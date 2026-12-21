@@ -1,430 +1,469 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Moves into the words that hold the sums between turns.
-from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lane use lane, per
-from Rattle.lanes_theory.specs.Lemmas.Moving use lane-zero
-from Rattle.lanes_theory.specs.Lemmas.Words use lane_splat
+-- The words that each sum is given, one sum after the other.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.lower_build.specs.Emits use Whole
-from Rattle.lower_kit.specs.Lemmas.Lines use Computes-both, Computes-done, Computes-set
-from Rattle.lower_theory.specs.Rules use Computes
-from Rattle.machine.specs.Sizes use size, width
+from Rattle.machine.specs.Sizes use size
 from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Meaning use Regs, effect
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use BinOp, Inst, Operand
-from Rattle.vector.specs.Groups use Added, group_of, out_of, regs_of, splat_of, top_lane
-from Rattle.vector.specs.Lanes.Asked use Picking, pick_of
-from Rattle.vector.specs.Lanes.Totals use move_line, unit_of, words_by
-from Rattle.vector.specs.Lemmas.Gathering.Meeting use Semi-picks
+from Rattle.mid.specs.Graph use Line
+from Rattle.mid.types use Func, Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Uses use inputs
+from Rattle.vector.specs.Groups use Added, Held, New, Ready, out_of, regs_of, words_of
+from Rattle.vector.specs.Lanes.Totals use Within, first_of
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-none, Added-then, Whole-back, regs_up
+from Rattle.vector.specs.Lemmas.Gathering.Adding.Parts use set_words, with_words
+from Rattle.vector.specs.Lemmas.Gathering.Taking use Within-held
+from Rattle.vector.specs.Lemmas.Planning.RowBounds use row-Below
+from Rattle.vector.specs.Lemmas.RowLines.Moments use set_on, with
+from Rattle.vector.specs.Lemmas.Source.Rows use carried_later
+from Rattle.vector.specs.Lemmas.Source.Viewing use row_carried
 from Rattle.vector.specs.Sums use
-    Closes, Fit, FoldsIn, Summed, SummedBy, SumsOk, count_for, end_of, len_for, nsums_of, row_of,
-    sum_at, told, unit_for, whole_of
-from Rattle.vector.specs.Turns.Moment use Scene, scene_of
-from Rattle.vector.specs.Turns.Tied use Tied
+    FoldsIn, Named, Opened, Opens, SumsOk, count_for, no_reg, nsums_of, row_of, sum_at, tip_of,
+    whole_of
+from Rattle.vector.specs.Tags.RolesFold use the_tag as fold_tag
+from Rattle.vector.specs.Turns.Bounds use Most, Small
+from Rattle.vector.specs.Turns.Moment use Scene, Set, loop, scene_of
+from Rattle.vector.specs.Turns.Tied use Among, Outer
+from Rattle.vector.specs.View use Found, carried_of, len_of, row_at, row_of as row_of', writes_after
 from Rattle.vector.types use
-    body-Body as Body, groups-Emitter as Emitter, groups-Group as Group, roles-Fold as Fold,
-    sums-Held as Held
-from Rattle.vector_theory.specs.Carries use word_of
-from Rattle.vector_theory.specs.Guards use GivesFrom
-from Rattle.vector_theory.specs.Lemmas.Across use up_to
-from Rattle.vector_theory.specs.Lemmas.Folding.Orders use Semi-and
-from Rattle.vector_theory.specs.Lemmas.Folding.Picks use held_start
-from Rattle.vector_theory.specs.Lemmas.Folding.Sums use Owes-nothing, held-neutral
-from Rattle.vector_theory.specs.Lemmas.Guards use gives_so, gives_then
-from Rattle.vector_theory.specs.Picks use Semi, folded, held_of
-from Rattle.vector_theory.specs.Sums use Gathers, Owes, adds, held, muls, ors, xors
-from Rattle.wide_run.specs.Run use Mem
-from RattleLemmas.Proofs.Memory use update_other, update_same
+    body-Body as Body, groups-Emitter as Emitter, groups-Group as Row, roles-Fold as Fold,
+    sums-Held as Words, turn-Turn as Turn
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from RattleLemmas.Proofs.Tests use not_listed
+from RattleLemmas.Tests use OneOf
 from RattleLemmas.Widths use bits
-from RattleLemmas.Words use truncate
-from native.Bits use bit_and-two-pow-sub-one, two-pow-pos
 from native.Decide use ℕ_discrete
-from native.Nat use mod-eq_of_lt
+from native.List use get_or-set_same, length, length-set, set
 from std.Bool use true
-from std.List use [], ◌∷◌
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev Outside : ℕ → ℕ → ℕ → Type 0
-Outside first len r = (r < first) ⊎ (first + len ≤ r)
+mod _ (σ : Scene) (k : ℕ) where
+  -- how many words hold the sum
+  abbrev pub len_at : Words → ℕ → ℕ
+  len_at h i = count_for (sum_at σ i).fold k (row_of h.lanes i).w
 
--- the first n words took theirs, and the other registers stand
-abbrev Took : Group → Group → ℕ → Regs → Regs → Type 0
-Took to from n ρ ρ' =
-    ((q : ℕ) → q < n → ρ' (to.first.id + q) ≡ ρ (word_of (group_of from) q))
-    × ((r : ℕ) → Outside to.first.id n r → ρ' r ≡ ρ r)
-
-abbrev Safe : Group → Group → ℕ → Type 0
-Safe to from len =
-    (q : ℕ)
-    → q < len
-    → (word_of (group_of from) q ≡ to.first.id + q)
-      ⊎ Outside to.first.id len (word_of (group_of from) q)
-
-narrower : (first n len r : ℕ) → n ≤ len → Outside first len r → Outside first n r
-narrower first n len r l (inl low) = inl low
-narrower first n len r l (inr high) = inr omega
-
-not_at : (first n r : ℕ) → Outside first (suc n) r → ¬ (r ≡ first + n)
-not_at first n r (inl low) e = omega
-not_at first n r (inr high) e = omega
-
-moved_lines : (area t len : ℕ) (to from : Group) (ρ : Regs) (m : Mem)
-    → t ≤ to.first.id
-    → Safe to from len
-    → (n : ℕ) → n ≤ len
-    → Computes area t (up_to n (move_line to from)) ρ m (Took to from n ρ)
-unfolding effect
-moved_lines area t len to from ρ m low safe zero few =
-    Computes-done area (λ q l. absurd omega, λ r out. refl)
-moved_lines area t len to from ρ m low safe (suc n) few =
-    let d = to.first.id + n in
-    let x = word_of (group_of from) n in
-    let clear : Outside to.first.id n x = elim (safe n omega) [
-      | inl same ↦ inr omega
-      | inr out ↦ narrower _ n len x omega out
-    ] in
-    Computes-both area (up_to n (move_line to from)) [ move_line to from n ]
-      (moved_lines area t len to from ρ m low safe n omega)
-      λ ρ₁ below p.
-        Computes-set area (Inst.Move (record { id = d }) (Operand.Reg record { id = x })) [] d
-          (ρ₁ x) omega refl
-          (Computes-done area
-            (λ q l. elim (ℕ_discrete q n) [
-              | yes here ↦ rw here (update_same ρ₁ d (ρ₁ x) ∙ p.1 x clear)
-              | no there ↦
-                  update_other ρ₁ d (ρ₁ x) (to.first.id + q) (λ e. there omega) ∙ p.0 q omega
-            ],
-              λ r out.
-                update_other ρ₁ d (ρ₁ x) r (not_at _ n r out)
-                ∙ p.1 r (narrower _ n (suc n) r omega out)))
-
-moves : (e e' : Emitter) (t len : ℕ) (to from : Group)
-    → Added e e' (up_to len (move_line to from))
-    → (Whole (out_of e') → (t ≤ to.first.id) × Safe to from len)
-    → GivesFrom t (out_of e) (out_of e') λ area ρ ρ'. Took to from len ρ ρ'
-moves e e' t len to from a facts = (_, a.1,
-    λ whole area ρ m. moved_lines area t len to from ρ m (facts whole).0 (facts whole).1 len omega)
-
-mod _ (b : Body) (h : Held) where
-  abbrev lanes_at : ℕ → Group
-  lanes_at i = row_of h.lanes i
-
-  -- the sums before n have gone home, and no other register moved
-  abbrev pub Homed : ℕ → Regs → Regs → Type 0
-  Homed n ρ ρ' =
-      ((i : ℕ)
+  -- what holds of the first n sums
+  pub record Laid (e : Emitter) (tips : List Reg) (h : Words) (n : ℕ) : Type 0 where
+    pub start : (i : ℕ) → i < n → Within e (first_of (row_of h.lanes i) (len_at h i))
+    pub above : Whole (out_of e) → (i : ℕ) → i < n → σ.trip.all.id < (row_of h.lanes i).first.id
+    pub flat : (i : ℕ) → i < n → (row_of h.lanes i).step ≡ 1
+    pub laid :
+        Whole (out_of e)
+        → (i j : ℕ) → i < j
+        → j < n
+        → (row_of h.lanes i).first.id + len_at h i ≤ (row_of h.lanes j).first.id
+    pub ends :
+        Whole (out_of e) → (i : ℕ) → i < n → (row_of h.lanes i).first.id + len_at h i ≤ regs_of e
+    pub most : (i : ℕ)
         → i < n
-        → (q : ℕ) → q < len_for b h i
-        → ρ' (word_of (group_of (lanes_at i)) q) ≡ ρ (word_of (group_of (row_of b.sums i)) q))
-      × ((r : ℕ) → ((i : ℕ) → i < n → end_of b h i ≤ r) → ρ' r ≡ ρ r)
+        → Most
+            (loop σ)
+            (Small σ.p.bounds)
+            (Operand.Reg (sum_at σ i).tip)
+            (2 ^ bits (size (whole_of h i)) - 1)
+    pub outer :
+        e.ok ≡ true
+        → (i : ℕ) → i < n
+        → Outer σ.f σ.t (sum_at σ i).phi.id
+          × (Whole (out_of e) → (sum_at σ i).phi.id ≤ σ.trip.all.id)
+    pub fits :
+        e.ok ≡ true
+        → (i : ℕ) → i < n
+        → FoldsIn (sum_at σ i).fold (whole_of h i) (row_of h.lanes i).w
+    pub opened : e.ok ≡ true → (i : ℕ) → i < n → Opened σ tips i
 
-  abbrev pub unit_at : ℕ → Operand
-  unit_at i = unit_for (sum_at (scene_of b) i).fold (Operand.Reg (sum_at (scene_of b) i).phi)
+  pub laid_none : (e : Emitter) (tips : List Reg) (h : Words) → Laid e tips h 0
+  laid_none e tips h = record {
+    start = λ i l. absurd omega;
+    above = λ whole i l. absurd omega;
+    flat = λ i l. absurd omega;
+    laid = λ whole i j l m. absurd omega;
+    ends = λ whole i l. absurd omega;
+    most = λ i l. absurd omega;
+    outer = λ ok i l. absurd omega;
+    fits = λ ok i l. absurd omega;
+    opened = λ ok i l. absurd omega;
+  }
 
-  -- the words of the sums before n hold their units
-  abbrev pub Begun : ℕ → Regs → Regs → Type 0
-  Begun n ρ ρ' =
-      b.e.ok ≡ true
-      → (i : ℕ) → i < n
-      → (q : ℕ) → q < len_for b h i
-      → ρ' (word_of (group_of (lanes_at i)) q) ≡ unit_of (lanes_at i).w ρ (unit_at i)
+  pub Laid-on : (e e' : Emitter) (ls : List Line) (tips : List Reg) (h : Words) (n : ℕ)
+      → Added e e' ls
+      → Laid e tips h n
+      → Laid e' tips h n
+  Laid-on e e' ls tips h n a x = record {
+    start = λ i l.
+        let w = x.start i l in
+        (w.0, w.1, w.2,
+          λ whole q low. omega (w.3 (Whole-back e e' ls a whole) q low, regs_up e e' ls a whole));
+    above = λ whole. x.above (Whole-back e e' ls a whole);
+    flat = x.flat;
+    laid = λ whole. x.laid (Whole-back e e' ls a whole);
+    ends = λ whole i l. omega (x.ends (Whole-back e e' ls a whole) i l, regs_up e e' ls a whole);
+    most = x.most;
+    outer = λ ok i l.
+        let y = x.outer (a.0.3 ok) i l in (y.0, λ whole. y.1 (Whole-back e e' ls a whole));
+    fits = λ ok. x.fits (a.0.3 ok);
+    opened = λ ok. x.opened (a.0.3 ok);
+  }
 
-mod _ (b : Body) (h : Held) (ok : SumsOk b h) where
-  abbrev base : ℕ
-  base = b.trip.all.id + 1
+  pub Laid-tips : (e : Emitter) (tips tips' : List Reg) (h : Words) (n : ℕ)
+      → ((i : ℕ) → i < n → tip_of tips' i ≡ tip_of tips i)
+      → Laid e tips h n
+      → Laid e tips' h n
+  Laid-tips e tips tips' h n same x = record {
+    start = x.start;
+    above = x.above;
+    flat = x.flat;
+    laid = x.laid;
+    ends = x.ends;
+    most = x.most;
+    outer = x.outer;
+    fits = x.fits;
+    opened = λ ok i l. let y = x.opened ok i l in (y.0, y.1, y.2, same i l ∙ y.3);
+  }
 
-  word_at : (i q : ℕ)
-      → i < nsums_of b
-      → word_of (group_of (lanes_at b h i)) q ≡ (lanes_at b h i).first.id + q
-  word_at i q l = rw (ok.flat i l) omega
+  -- one more sum, whose words g stand above all the others
+  pub Laid-next : (e : Emitter) (tips : List Reg) (h : Words) (n : ℕ) (g : Row) (c : Size)
+      → n < length h.lanes
+      → n < length h.wholes
+      → Laid e tips h n
+      → g.step ≡ 1
+      → Within e (first_of g (count_for (sum_at σ n).fold k g.w))
+      → (Whole (out_of e)
+          → ((i : ℕ) → i < n → (row_of h.lanes i).first.id + len_at h i ≤ g.first.id)
+            × (σ.trip.all.id < g.first.id)
+            × (g.first.id + count_for (sum_at σ n).fold k g.w ≤ regs_of e))
+      → Most (loop σ) (Small σ.p.bounds) (Operand.Reg (sum_at σ n).tip) (2 ^ bits (size c) - 1)
+      → (e.ok ≡ true
+          → Outer σ.f σ.t (sum_at σ n).phi.id
+            × (Whole (out_of e) → (sum_at σ n).phi.id ≤ σ.trip.all.id))
+      → (e.ok ≡ true → FoldsIn (sum_at σ n).fold c g.w)
+      → (e.ok ≡ true → Opened σ tips n)
+      → Laid e tips (record { lanes = set h.lanes n g; wholes = set h.wholes n c }) (n + 1)
+  Laid-next e tips h n g c in_lanes in_wholes x step within lies most outer fits opened =
+      let none : Row = record { first = no_reg; step = 0; w = Width.W8 } in
+      let new : row_of (set h.lanes n g) n ≡ g = get_or-set_same h.lanes n g none in_lanes in
+      let old : (i : ℕ) → ¬ (i ≡ n) → row_of (set h.lanes n g) i ≡ row_of h.lanes i =
+        λ i other. get_or-set_other h.lanes n i g none other in
+      let new_c : whole_of (record { lanes = h.lanes; wholes = set h.wholes n c }) n ≡ c =
+        get_or-set_same h.wholes n c Size.S32 in_wholes in
+      let old_c : (i : ℕ)
+          → ¬ (i ≡ n)
+          → whole_of (record { lanes = h.lanes; wholes = set h.wholes n c }) i ≡ whole_of h i =
+        λ i other. get_or-set_other h.wholes n i c Size.S32 other in
+      record {
+        start = λ i l. elim (ℕ_discrete i n) [
+          | yes same ↦ rw (same, new) within
+          | no other ↦ rw (old i other) (x.start i omega)
+        ];
+        above = λ whole i l. elim (ℕ_discrete i n) [
+          | yes same ↦ rw (same, new) (lies whole).1
+          | no other ↦ rw (old i other) (x.above whole i omega)
+        ];
+        flat = λ i l. elim (ℕ_discrete i n) [
+          | yes same ↦ rw (same, new) step
+          | no other ↦ rw (old i other) (x.flat i omega)
+        ];
+        laid = λ whole i j l m. elim (ℕ_discrete j n) [
+          | yes same ↦ rw (same, new, old i omega) ((lies whole).0 i omega)
+          | no other ↦ rw (old j other, old i omega) (x.laid whole i j l omega)
+        ];
+        ends = λ whole i l. elim (ℕ_discrete i n) [
+          | yes same ↦ rw (same, new) (lies whole).2
+          | no other ↦ rw (old i other) (x.ends whole i omega)
+        ];
+        most = λ i l. elim (ℕ_discrete i n) [
+          | yes same ↦ rw (same, new_c) most
+          | no other ↦ rw (old_c i other) (x.most i omega)
+        ];
+        outer = λ ok i l. elim (ℕ_discrete i n) [
+          | yes same ↦ rw same (outer ok)
+          | no other ↦ x.outer ok i omega
+        ];
+        fits = λ ok i l. elim (ℕ_discrete i n) [
+          | yes same ↦ rw (same, new, new_c) (fits ok)
+          | no other ↦ rw (old i other, old_c i other) (x.fits ok i omega)
+        ];
+        opened = λ ok i l. elim (ℕ_discrete i n) [
+          | yes same ↦ rw same (opened ok)
+          | no other ↦ x.opened ok i omega
+        ];
+      }
 
-  pub Homed-more : (e e' : Emitter) (n len : ℕ)
-      → n < nsums_of b
-      → len ≡ len_for b h n
-      → GivesFrom base (out_of b.e) (out_of e) (λ area ρ ρ'. Homed b h n ρ ρ')
-      → Added e e' (up_to len (move_line (lanes_at b h n) (row_of b.sums n)))
-      → GivesFrom base (out_of b.e) (out_of e') λ area ρ ρ'. Homed b h (n + 1) ρ ρ'
-  Homed-more e e' n len l count so_far a =
-      let start : Whole (out_of e') → Whole (out_of b.e) =
-        λ whole. (so_far.1.0 (a.1.0 whole).0).0 in
-      let safe : Whole (out_of e') → Safe (lanes_at b h n) (row_of b.sums n) len = λ whole q few.
-        elim (ok.apart (start whole) n l) [
-          | inl same ↦ inl (rw same (word_at n q l))
-          | inr above ↦ inr (inr (omega (above n l)))
-        ] in
-      gives_then base base base (out_of b.e) (out_of e) (out_of e') _ _ _ so_far
-        (moves e e' base len (lanes_at b h n) (row_of b.sums n) a
-          λ whole. (omega (ok.above (start whole) n l), safe whole))
-        (λ whole. (omega, omega))
-        λ whole area ρ ρ₁ ρ₂ b₁ b₂ p q.
-          (λ i early x few. elim (ℕ_discrete i n) [
-            | yes here ↦
-                let unmoved : (j : ℕ)
-                    → j < n
-                    → end_of b h j ≤ word_of (group_of (row_of b.sums n)) x =
-                  λ j low. elim (ok.apart (start whole) n l) [
-                    | inl same ↦ rw same (omega (ok.laid (start whole) j n low l))
-                    | inr above ↦ omega (above j omega)
-                  ] in
-                rw (here, word_at n x l) (q.0 x (rw (count, ← here) few) ∙ p.1 _ unmoved)
-            | no there ↦
-                let low : i < n = omega in
-                q.1 _ (inl (omega (word_at i x omega, ok.laid (start whole) i n low l)))
-                ∙ p.0 i low x few
-          ],
-            λ r above. q.1 r (inr (omega (above n omega))) ∙ p.1 r λ i low. above i omega)
+pub Laid-done : (b : Body) (h : Words)
+    → nsums_of b ≤ 8
+    → b.e.turns ≤ 64
+    → b.e.turns ≡ b.trip.turns
+    → (length h.lanes ≡ 8) × (length h.wholes ≡ 8) × (length b.tips ≡ 8) × (length b.sums ≡ 8)
+    → b.sums ≡ h.lanes
+    → Laid (scene_of b) b.e.turns b.e b.tips h (nsums_of b)
+    → SumsOk b h
+Laid-done b h few turns count sizes same x = record {
+  few = few;
+  turns = turns;
+  count = count;
+  sizes = sizes;
+  start = x.start;
+  words = λ i l. rw same (x.start i l);
+  same = λ i l. rw same refl;
+  above = x.above;
+  flat = x.flat;
+  laid = λ whole i j l m. x.laid whole i j l m;
+  apart = λ whole i l. inl (rw same refl);
+  most = x.most;
+  outer = x.outer;
+  fits = x.fits;
+}
 
-  pub Homed-all : (e : Emitter) (n : ℕ)
-      → n ≡ nsums_of b
-      → GivesFrom base (out_of b.e) (out_of e) (λ area ρ ρ'. Homed b h n ρ ρ')
-      → GivesFrom base (out_of b.e) (out_of e) λ area ρ ρ'. Closes b h ρ ρ'
-  Homed-all e n all x =
-      gives_so base base (out_of b.e) (out_of e) _ _ x (λ whole. omega)
-        λ whole area ρ ρ' below p i l. p.0 i omega
+Reg-same : (p q : Reg) → p.id ≡ q.id → p ≡ q
+Reg-same p q same = ap (λ (i : ℕ). record { id = i }) same
 
-  unit_kept : (w : Width) (ρ ρ' : Regs) (x : Fold) (p : ℕ)
-      → ρ' p ≡ ρ p
-      → unit_of w ρ' (unit_for x (Operand.Reg record { id = p }))
-        ≡ unit_of w ρ (unit_for x (Operand.Reg record { id = p }))
-  unit_kept w ρ ρ' Fold.Unseen p same = refl
-  unit_kept w ρ ρ' (Fold.Picks o first) p same = ap (splat_of w) same
-  unit_kept w ρ ρ' Fold.Latest p same = ap (splat_of w) same
-  unit_kept w ρ ρ' (Fold.By BinOp.Add s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Sub s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Mul s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.MulHigh s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.And s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Or s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Xor s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Shl s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Shr s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Sar s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Rol s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Deposit s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.Extract s) p same = refl
-  unit_kept w ρ ρ' (Fold.By BinOp.MulHighSigned s) p same = refl
+-- the register that a row takes from the turn before
+pub phi_row : (f : Func) (t : Turn) (found : Found f t) (u : ℕ) (d p : Reg) (a : Operand)
+    → u < len_of f t
+    → row_at f t u ≡ Inst.Move d a
+    → carried_of (row_of' f t u) ≡ Option.some p
+    → Outer f t p.id × (p.id < f.nregs)
+phi_row f t found u d p a l is carried =
+    let later = carried_later (writes_after f t u) (row_at f t u) p carried in
+    let row = row_carried f t u d p a l is carried in
+    let read : Among p.id (inputs (row_at f t u)) = rw later.2 λ all. all.0 refl in
+    let below = rw later.2 at (row-Below f t u found.shaped found.table l) in
+    ((inl (u, l, read), inr (u, d, p, row, refl)), below.0)
 
-  pub Begun-more : (e e₁ e₂ : Emitter) (n len : ℕ) (from : Group)
-      → n < nsums_of b
-      → len ≡ len_for b h n
-      → GivesFrom base (out_of b.e) (out_of e) (λ area ρ ρ'. Begun b h n ρ ρ')
-      → from.step ≡ 0
-      → (Whole (out_of e₁) → regs_of e ≤ from.first.id)
-      → GivesFrom
-          (regs_of e)
-          (out_of e)
-          (out_of e₁)
-          (λ area ρ ρ'. ρ' from.first.id ≡ unit_of (lanes_at b h n).w ρ (unit_at b h n))
-      → Added e₁ e₂ (up_to len (move_line (lanes_at b h n) from))
-      → GivesFrom base (out_of b.e) (out_of e₂) λ area ρ ρ'. Begun b h (n + 1) ρ ρ'
-  Begun-more e e₁ e₂ n len from l count so_far still new unit a =
-      let mid : Whole (out_of e₂) → Whole (out_of e₁) = λ whole. (a.1.0 whole).0 in
-      let here : Whole (out_of e₂) → Whole (out_of e) = λ whole. (unit.1.0 (mid whole)).0 in
-      let start : Whole (out_of e₂) → Whole (out_of b.e) = λ whole. (so_far.1.0 (here whole)).0 in
-      let more : Whole (out_of e₂) → regs_of b.e ≤ regs_of e =
-        λ whole. (so_far.1.1 (here whole)).2.0 in
-      let under : Whole (out_of e₂)
-          → (i q : ℕ) → i < nsums_of b
-          → q < len_for b h i
-          → (lanes_at b h i).first.id + q < regs_of e =
-        λ whole i q low few.
-          omega ((ok.start i low).3 (start whole) q few, word_at i q low, more whole) in
-      let one : (q : ℕ) → word_of (group_of from) q ≡ from.first.id = λ q. rw still omega in
-      let safe : Whole (out_of e₂) → Safe (lanes_at b h n) from len = λ whole q few.
-        inr (inr (omega (one q, new (mid whole), under whole n (len - 1) l omega))) in
-      let filled =
-        gives_then base (regs_of e) base (out_of e) (out_of e₁) (out_of e₂) _ _
-          (λ area ρ ρ'.
-            ((q : ℕ)
-              → q < len
-              → ρ' ((lanes_at b h n).first.id + q) ≡ unit_of (lanes_at b h n).w ρ (unit_at b h n))
-            × ((r : ℕ) → r < (lanes_at b h n).first.id → ρ' r ≡ ρ r))
-          unit
-          (moves e₁ e₂ base len (lanes_at b h n) from a
-            λ whole. (omega (ok.above (start whole) n l), safe whole))
-          (λ whole. (omega (ok.above (start whole) n l, under whole n 0 l (ok.start n l).1), omega))
-          λ whole area ρ ρ₁ ρ₂ b₁ b₂ p q. (λ x few. q.0 x few ∙ ap ρ₁ (one x) ∙ p,
-            λ r low. q.1 r (inl low) ∙ b₁ r (omega (under whole n 0 l (ok.start n l).1))) in
-      gives_then base base base (out_of b.e) (out_of e) (out_of e₂) _ _ _ so_far filled
-        (λ whole. (omega, omega))
-        λ whole area ρ ρ₁ ρ₂ b₁ b₂ p q fine i early x few. elim (ℕ_discrete i n) [
-          | yes is ↦
-              rw (is, word_at n x l)
-                (q.0 x (rw (count, ← is) few)
-                  ∙ unit_kept (lanes_at b h n).w ρ ρ₁ (sum_at (scene_of b) n).fold _
-                      (b₁ _ (omega ((ok.outer fine n l).1 (start whole)))))
-          | no other ↦
-              let low : i < n = omega in
-              q.1 _ (omega (word_at i x omega, ok.laid (start whole) i n low l))
-              ∙ p fine i low x few
-        ]
+-- open finds the row that takes the sum's phi
+pub Opens-at : (b₀ b : Body) (nth u : ℕ) (d p : Reg) (a : Operand)
+    → b ≡ b₀
+    → Set b
+    → nth < 8
+    → length b.tips ≡ 8
+    → u < len_of b.f.now b.t.now
+    → row_at b.f.now b.t.now u ≡ Inst.Move d a
+    → carried_of (row_of' b.f.now b.t.now u) ≡ Option.some p
+    → p.id ≡ (sum_at (scene_of b) nth).phi.id
+    → Opens b₀ (with_words b b.e (set b.tips nth d) b.sums) nth
+Opens-at b₀ b nth u d p a same s few len inside is carried phi =
+    let f = b.f.now in
+    let t = b.t.now in
+    let at = phi_row f t s.found u d p a inside is carried in
+    let row = row_carried f t u d p a inside is carried in
+    let new : tip_of (set b.tips nth d) nth ≡ d.id =
+      ap (λ (r : Reg). r.id) (get_or-set_same b.tips nth d no_reg (rw len few)) in
+    rw (← same) (record {
+      set = set_words b b.e [] (set b.tips nth d) b.sums s (Added-none b.e s.ready);
+      scene = refl;
+      groups = refl;
+      waiting = refl;
+      sums = refl;
+      added = Added-none b.e s.ready;
+      tips = length-set b.tips nth d ∙ len;
+      others = λ n other. ap (λ (r : Reg). r.id) (get_or-set_other b.tips nth n d no_reg other);
+      opened = λ ok. ((u, d, rw (Reg-same p (sum_at (scene_of b) nth).phi phi) at row, new),
+          rw phi at at.0, rw phi at at.1);
+    })
 
--- ---- what the units come to
-below_power : (n : ℕ) → 2 ^ n - 1 < 2 ^ n
-below_power n = omega (two-pow-pos n)
+-- or fails
+pub Opens-not : (b₀ b : Body) (e : Emitter) (nth : ℕ)
+    → b ≡ b₀
+    → Set b
+    → length b.tips ≡ 8
+    → Added b.e e []
+    → ¬ (e.ok ≡ true)
+    → Opens b₀ (with b e) nth
+Opens-not b₀ b e nth same s len a failed = rw (← same) (record {
+  set = set_on b e [] s a;
+  scene = refl;
+  groups = refl;
+  waiting = refl;
+  sums = refl;
+  added = a;
+  tips = len;
+  others = λ n other. refl;
+  opened = λ ok. absurd (failed ok);
+})
 
-ones_splat : (w : Width) → splat_of w (2 ^ 64 - 1) ≡ 2 ^ 64 - 1
-ones_splat Width.W8 = refl
-ones_splat Width.W16 = refl
-ones_splat Width.W32 = refl
-ones_splat Width.W64 = refl
+-- the state of the loop that names the sums: the first n of them have words
+pub record Going (b₀ b : Body) (h : Words) (n end : ℕ) : Type 0 where
+  pub set : Set b
+  pub scene : scene_of b ≡ scene_of b₀
+  pub groups : b.groups ≡ b₀.groups
+  pub waiting : b.waiting ≡ b₀.waiting
+  pub added : Added b₀.e b.e []
+  pub same : b.sums ≡ h.lanes
+  pub sizes :
+      (length h.lanes ≡ 8) × (length h.wholes ≡ 8) × (length b.tips ≡ 8) × (length b.sums ≡ 8)
+  pub laid : Laid (scene_of b₀) b₀.e.turns b.e b.tips h n
+  pub low : n ≤ end
+  pub whole : end ≡ nsums_of b₀
+  pub turns : b₀.e.turns ≤ 64
+  pub room : Whole (out_of b.e) → (b₀.trip.all.id < regs_of b.e) × (b₀.f.now.nregs ≤ b₀.trip.all.id)
 
-ones_cut : (w : Width) → truncate (width w) (2 ^ 64 - 1) ≡ 2 ^ bits (width w) - 1
-ones_cut Width.W8 = refl
-ones_cut Width.W16 = refl
-ones_cut Width.W32 = refl
-ones_cut Width.W64 = refl
-
-ones_owe : (c : Size) (w : Width) (x : ℕ) → Owes BinOp.And (told c w) x x (2 ^ bits (width w) - 1)
-unfolding bin
-ones_owe Size.S32 Width.W8 x = sym (bit_and-two-pow-sub-one 8 (x % 2 ^ 8) ∙ omega)
-ones_owe Size.S32 Width.W16 x = sym (bit_and-two-pow-sub-one 16 (x % 2 ^ 16) ∙ omega)
-ones_owe Size.S32 Width.W32 x = sym (bit_and-two-pow-sub-one 32 (x % 2 ^ 32) ∙ omega)
-ones_owe Size.S32 Width.W64 x = sym (bit_and-two-pow-sub-one 32 (x % 2 ^ 32) ∙ omega)
-ones_owe Size.S64 Width.W8 x = sym (bit_and-two-pow-sub-one 8 (x % 2 ^ 8) ∙ omega)
-ones_owe Size.S64 Width.W16 x = sym (bit_and-two-pow-sub-one 16 (x % 2 ^ 16) ∙ omega)
-ones_owe Size.S64 Width.W32 x = sym (bit_and-two-pow-sub-one 32 (x % 2 ^ 32) ∙ omega)
-ones_owe Size.S64 Width.W64 x = sym (bit_and-two-pow-sub-one 64 (x % 2 ^ 64) ∙ omega)
-
-mod _ (f : ℕ → ℕ → ℕ) (w : Width) (semi : Semi f w) (X x : ℕ) (fits : X < 2 ^ bits (width w))
-    (small : x < 2 ^ bits (width w)) where
-  again : (n : ℕ) (g : ℕ → ℕ) → ((i : ℕ) → i < n → g i ≡ x) → folded f (f X x) n g ≡ f X x
-  again zero g all = refl
-  again (suc n) g all =
-      rw (again n g λ i l. all i omega, all n omega)
-        (semi.assoc X x x fits small small ∙ ap (f X) (semi.idem x small))
-
-  first : (n : ℕ) (g : ℕ → ℕ) → 0 < n → ((i : ℕ) → i < n → g i ≡ x) → folded f X n g ≡ f X x
-  first zero g any all = absurd omega
-  first (suc zero) g any all = ap (f X) (all 0 omega)
-  first (suc (suc n)) g any all =
-      rw (first (suc n) g omega λ i l. all i omega, all (suc n) omega)
-        (semi.assoc X x x fits small small ∙ ap (f X) (semi.idem x small))
-
-  -- lanes that all hold x bring in x
-  brought : (v : ℕ → ℕ) (n : ℕ)
-      → 0 < n
-      → 0 < per w
-      → ((q i : ℕ) → q < n → i < per w → lane w (v q) i ≡ x)
-      → held_of f w v n X ≡ f X x
-  brought v zero any lanes all = absurd omega
-  brought v (suc zero) any lanes all = first (per w) (lane w (v 0)) lanes λ i l. all 0 i omega l
-  brought v (suc (suc n)) any lanes all =
-      ap (λ y. folded f y (per w) (lane w (v (suc n))))
-        (brought v (suc n) omega lanes λ q i l. all q i omega)
-      ∙ again (per w) (lane w (v (suc n))) λ i l. all (suc n) i omega l
-
-some_lanes : (w : Width) → 0 < per w
-some_lanes Width.W8 = omega
-some_lanes Width.W16 = omega
-some_lanes Width.W32 = omega
-some_lanes Width.W64 = omega
-
--- the top lane of a word made of one lane
-top_splat : (w : Width) (x : ℕ) → x < 2 ^ bits (width w) → top_lane w (splat_of w x) ≡ x
-top_splat w x small = lane_splat w x (per w - 1) (omega (some_lanes w)) ∙ mod-eq_of_lt small
-
-summed_unit : (b : Body) (x : Fold) (c : Size) (p : ℕ) (g : Group) (ρ₀ ρ ρ' : Regs)
-    → FoldsIn x c g.w
-    → ρ₀ p ≡ ρ p
-    → (Picking x → ρ p < 2 ^ bits (width g.w))
-    → 0 < count_for x b.trip.turns g.w
-    → ((q : ℕ)
-        → q < count_for x b.trip.turns g.w
-        → ρ' (word_of (group_of g) q) ≡ unit_of g.w ρ (unit_for x (Operand.Reg record { id = p })))
-    → SummedBy (scene_of b) x c p g ρ₀ ρ₀ ρ'
-summed_unit b Fold.Unseen c p g ρ₀ ρ ρ' folds tied fit any words = tt
-summed_unit b (Fold.Picks o first) c p g ρ₀ ρ ρ' folds tied fit any words = (rw tied (fit tt),
-    λ X small. rw tied (
-      brought (pick_of o first g.w) g.w (Semi-picks o first g.w folds) X (ρ p) small (fit tt)
-        (λ q. ρ' (word_of (group_of g) q)) _ any (some_lanes g.w)
-        λ q i l inside. rw (words q l) (lane_splat g.w (ρ p) i inside ∙ mod-eq_of_lt (fit tt))))
-summed_unit b Fold.Latest c p g ρ₀ ρ ρ' folds tied fit any words =
-    rw (tied, words 1 omega) (sym (top_splat g.w (ρ p) (fit tt)))
-summed_unit b (Fold.By op s) c p g ρ₀ ρ ρ' folds tied fit any words =
-    (gathered op folds.3 words, anded op folds words)
-  where
-    gathered : (o : BinOp)
-        → (o ≡ BinOp.Mul → g.w ≡ Width.W32)
-        → ((q : ℕ)
-            → q < words_by o
-            → ρ' (word_of (group_of g) q)
-              ≡ unit_of g.w ρ (unit_for (Fold.By o s) (Operand.Reg record { id = p })))
-        → (y : Gathers o) → Owes o (size c) (ρ₀ p) (ρ₀ p) (held o ρ' (group_of g) (words_by o))
-    gathered o half all adds =
-        rw
-          (held-neutral BinOp.Add adds c ρ' (group_of g) 4
-            λ q i l h. rw (all q l) (lane-zero g.w i))
-          (Owes-nothing BinOp.Add adds c (ρ₀ p))
-    gathered o half all ors =
-        rw (held-neutral BinOp.Or ors c ρ' (group_of g) 4 λ q i l h. rw (all q l) (lane-zero g.w i))
-          (Owes-nothing BinOp.Or ors c (ρ₀ p))
-    gathered o half all xors =
-        rw
-          (held-neutral BinOp.Xor xors c ρ' (group_of g) 4
-            λ q i l h. rw (all q l) (lane-zero g.w i))
-          (Owes-nothing BinOp.Xor xors c (ρ₀ p))
-    gathered o half all muls =
-        let is = half refl in
-        rw
-          (held-neutral BinOp.Mul muls c ρ' (group_of g) 16
-            λ q i l h. rw (all q l, is) (lane_splat Width.W32 1 i (rw is at h)))
-          (Owes-nothing BinOp.Mul muls c (ρ₀ p))
-
-    anded : (o : BinOp)
-        → FoldsIn (Fold.By o s) c g.w
-        → ((q : ℕ)
-            → q < words_by o
-            → ρ' (word_of (group_of g) q)
-              ≡ unit_of g.w ρ (unit_for (Fold.By o s) (Operand.Reg record { id = p })))
-        → o ≡ BinOp.And
-        → Owes BinOp.And (told c g.w) (ρ₀ p) (ρ₀ p) (
-            held_of bit_and g.w
-              (λ q. ρ' (word_of (group_of g) q))
-              (words_by o)
-              (2 ^ bits (width g.w) - 1))
-    anded o in_lanes all is =
-        let ones : (q : ℕ)
-            → q < words_by o
-            → ρ' (word_of (group_of g) q) ≡ splat_of g.w (2 ^ 64 - 1) =
-          λ q l. rw is at (all q l) ∙ sym (ones_splat g.w) in
-        rw
-          (held_start bit_and g.w (Semi-and g.w) (λ q. ρ' (word_of (group_of g) q)) (words_by o) _
-            (below_power (bits (width g.w)))
-            λ q i l inside. rw (ones q l) (lane_splat g.w _ i inside ∙ ones_cut g.w))
-          (ones_owe c g.w (ρ₀ p))
-
-pub Begun-all : (b : Body) (h : Held) (ok : SumsOk b h) (e : Emitter) (n : ℕ)
-    → n ≡ nsums_of b
-    → (e.ok ≡ true → b.e.ok ≡ true)
-    → GivesFrom (b.trip.all.id + 1) (out_of b.e) (out_of e) (λ area ρ ρ'. Begun b h n ρ ρ')
-    → GivesFrom (b.trip.all.id + 1) (out_of b.e) (out_of e) λ area ρ ρ'.
-      e.ok ≡ true
-      → (σ : Scene) → σ ≡ scene_of b
-      → (ρ₀ : ℕ → ℕ) → Tied σ.f σ.t ρ₀ ρ
-      → ((r : ℕ) → ρ₀ r < 2 ^ 64)
-      → Fit σ h ρ
-      → Summed σ h ρ₀ ρ₀ ρ'
-Begun-all b h ok e n all back x =
-    gives_so _ _ (out_of b.e) (out_of e) _ _ x (λ whole. omega)
-      λ whole area ρ ρ' below p fine σ is.
+pub Going-next : (b₀ b b₁ : Body) (h : Words) (n end : ℕ) (e₂ e₃ : Emitter) (c : Size) (g : Row)
+    → Going b₀ b h n end
+    → n < end
+    → Opens b b₁ n
+    → Most
+        (loop (scene_of b₀))
+        (Small (scene_of b₀).p.bounds)
+        (Operand.Reg (sum_at (scene_of b₀) n).tip)
+        (2 ^ bits (size c) - 1)
+    → Added b₁.e e₂ []
+    → (e₂.ok ≡ true → FoldsIn (sum_at (scene_of b₀) n).fold c g.w)
+    → Added e₂ e₃ []
+    → g.step ≡ 1
+    → Within e₃ (first_of g (count_for (sum_at (scene_of b₀) n).fold b₀.e.turns g.w))
+    → (Whole (out_of e₃)
+        → (g.first.id ≡ regs_of e₂)
+          × (regs_of e₃ ≡ regs_of e₂ + count_for (sum_at (scene_of b₀) n).fold b₀.e.turns g.w))
+    → Going b₀
+        (with_words b₁ e₃ b₁.tips (set b₁.sums n g))
+        (record { lanes = set h.lanes n g; wholes = set h.wholes n c })
+        (n + 1)
+        end
+Going-next b₀ b b₁ h n end e₂ e₃ c g x l o most a₂ folds a₃ step within new =
+    let a₁ = o.added in
+    let a₁₂ = Added-then b.e b₁.e e₂ [] [] a₁ a₂ in
+    let a₁₃ = Added-then b.e e₂ e₃ [] [] a₁₂ a₃ in
+    let all = Added-then b₀.e b.e e₃ [] [] x.added a₁₃ in
+    let same_count : nsums_of b ≡ nsums_of b₀ = ap (λ (y : Scene). y.p.roles.nsums) x.scene in
+    let few : end ≤ 8 = rw (x.whole, ← same_count) x.set.rolled.3 in
+    let opening : b₁.e.ok ≡ true
+        → Opened (scene_of b₀) b₁.tips n
+          × Outer b₀.f.now b₀.t.now (sum_at (scene_of b₀) n).phi.id
+          × ((sum_at (scene_of b₀) n).phi.id < b₀.f.now.nregs) =
+      λ ok.
         subst
           (λ (y : Scene).
-            (ρ₀ : ℕ → ℕ)
-            → Tied y.f y.t ρ₀ ρ
-            → ((r : ℕ) → ρ₀ r < 2 ^ 64)
-            → Fit y h ρ
-            → Summed y h ρ₀ ρ₀ ρ')
-          (sym is)
-          λ ρ₀ tied words fit i l.
-            let sum = sum_at (scene_of b) i in
-            let g = row_of h.lanes i in
-            let same = tied sum.phi.id (ok.outer (back fine) i l).0 in
-            let word : ρ sum.phi.id < 2 ^ 64 = rw (← same) (words sum.phi.id) in
-            (words sum.phi.id,
-              summed_unit b sum.fold (whole_of h i) sum.phi.id g ρ₀ ρ ρ' (ok.fits (back fine) i l)
-                same (λ picks. omega (fit i l picks, two-pow-pos (bits (width g.w))))
-                (rw (← ok.count) (ok.start i l).1) (rw (← ok.count) (p (back fine) i omega)))
+            Opened y b₁.tips n
+            × Outer y.f y.t (sum_at y n).phi.id
+            × ((sum_at y n).phi.id < y.f.nregs))
+          x.scene (o.opened ok) in
+    let ok₁ : e₃.ok ≡ true → b₁.e.ok ≡ true = λ ok. a₂.0.3 (a₃.0.3 ok) in
+    let on = Laid-on (scene_of b₀) b₀.e.turns b.e e₃ [] b.tips h n a₁₃ x.laid in
+    let tipped =
+      Laid-tips (scene_of b₀) b₀.e.turns e₃ b.tips b₁.tips h n (λ i low. o.others i omega) on in
+    let whole_b : Whole (out_of e₃) → Whole (out_of b.e) = Whole-back b.e e₃ [] a₁₃ in
+    let lies : Whole (out_of e₃)
+        → ((i : ℕ)
+            → i < n
+            → (row_of h.lanes i).first.id + len_at (scene_of b₀) b₀.e.turns h i ≤ g.first.id)
+          × (b₀.trip.all.id < g.first.id)
+          × (g.first.id + count_for (sum_at (scene_of b₀) n).fold b₀.e.turns g.w ≤ regs_of e₃) =
+      λ whole.
+        let up₂ = regs_up b.e e₂ [] a₁₂ (Whole-back e₂ e₃ [] a₃ whole) in
+        let at = new whole in
+        (λ i low. omega (x.laid.ends (whole_b whole) i low), omega ((x.room (whole_b whole)).0),
+          omega) in
+    record {
+      set = set_words b₁ e₃ [] b₁.tips (set b₁.sums n g) o.set (Added-then b₁.e e₂ e₃ [] [] a₂ a₃);
+      scene = o.scene ∙ x.scene;
+      groups = o.groups ∙ x.groups;
+      waiting = o.waiting ∙ x.waiting;
+      added = all;
+      same = rw (o.sums, x.same) refl;
+      sizes = (length-set h.lanes n g ∙ x.sizes.0, length-set h.wholes n c ∙ x.sizes.1, o.tips,
+          length-set b₁.sums n g ∙ rw o.sums x.sizes.3);
+      laid =
+          Laid-next (scene_of b₀) b₀.e.turns e₃ b₁.tips h n g c (rw x.sizes.0 omega)
+            (rw x.sizes.1 omega) tipped step within lies most
+            (λ ok.
+              let y = opening (ok₁ ok) in (y.1, λ whole. omega (y.2, (x.room (whole_b whole)).1)))
+            (λ ok. folds (a₃.0.3 ok)) λ ok. (opening (ok₁ ok)).0;
+      low = omega;
+      whole = x.whole;
+      turns = x.turns;
+      room = λ whole. (omega ((x.room (whole_b whole)).0, regs_up b.e e₃ [] a₁₃ whole),
+          (x.room (whole_b whole)).1);
+    }
+
+-- the same, with what the loop reads told of the scene of its body
+pub Going-on : (b₀ b b₁ : Body) (h : Words) (n end : ℕ) (e₂ e₃ : Emitter) (c : Size) (g : Row)
+    → Going b₀ b h n end
+    → n < end
+    → Opens b b₁ n
+    → Most
+        (loop (scene_of b₁))
+        (Small (scene_of b₁).p.bounds)
+        (Operand.Reg (sum_at (scene_of b₁) n).tip)
+        (2 ^ bits (size c) - 1)
+    → Added b₁.e e₂ []
+    → (e₂.ok ≡ true → FoldsIn (sum_at (scene_of b₁) n).fold c g.w)
+    → Added e₂ e₃ []
+    → g.step ≡ 1
+    → Within e₃ (first_of g (count_for (sum_at (scene_of b₁) n).fold b₀.e.turns g.w))
+    → (Whole (out_of e₃)
+        → (g.first.id ≡ regs_of e₂)
+          × (regs_of e₃ ≡ regs_of e₂ + count_for (sum_at (scene_of b₁) n).fold b₀.e.turns g.w))
+    → Going b₀
+        (with_words b₁ e₃ b₁.tips (set b₁.sums n g))
+        (record { lanes = set h.lanes n g; wholes = set h.wholes n c })
+        (n + 1)
+        end
+Going-on b₀ b b₁ h n end e₂ e₃ c g x l o most a₂ folds a₃ step within new =
+    let same = o.scene ∙ x.scene in
+    Going-next b₀ b b₁ h n end e₂ e₃ c g x l o
+      (subst
+        (λ (y : Scene).
+          Most (loop y) (Small y.p.bounds) (Operand.Reg (sum_at y n).tip) (2 ^ bits (size c) - 1))
+        same most)
+      a₂ (λ ok. subst (λ (y : Scene). FoldsIn (sum_at y n).fold c g.w) same (folds ok)) a₃ step
+      (subst (λ (y : Scene). Within e₃ (first_of g (count_for (sum_at y n).fold b₀.e.turns g.w)))
+        same within)
+      λ whole.
+        subst
+          (λ (y : Scene).
+            (g.first.id ≡ regs_of e₂)
+            × (regs_of e₃ ≡ regs_of e₂ + count_for (sum_at y n).fold b₀.e.turns g.w))
+          same (new whole)
+
+-- a group of words made for a sum that is picked
+pub Within-New : (e e' : Emitter) (g : Row) (f : Fold) (k : ℕ)
+    → Ready e'
+    → Added e e' []
+    → Held e' g
+    → e.turns ≡ k
+    → count_for f k g.w ≡ words_of k g.w
+    → g.step ≡ 1
+    → New e e' g
+    → Within e' (first_of g (count_for f k g.w))
+      × (Whole (out_of e')
+          → (g.first.id ≡ regs_of e) × (regs_of e' ≡ regs_of e + count_for f k g.w))
+Within-New e e' g f k ready a held same count step new =
+    let turns = a.0.1 ∙ same in
+    (Within-held e' g g.w (count_for f k g.w) ready held (rw turns count),
+      λ whole. let at = new whole in (at.0, rw (count, ← same) (rw step at at.1)))
+
+-- a sum that is neither picked nor by an operation has two words
+pub two_words :
+    (f : Fold) (k : ℕ) (w : Width) → (fold_tag f ≡ 0) ⊎ (fold_tag f ≡ 3) → count_for f k w ≡ 2
+two_words Fold.Unseen k w e = refl
+two_words (Fold.By op s) k w e = elim e [ inl u ↦ absurd (omega u) | inr u ↦ absurd (omega u) ]
+two_words (Fold.Picks o first) k w e = elim e [
+  | inl u ↦ absurd (omega u)
+  | inr u ↦ absurd (omega u)
+]
+two_words Fold.Latest k w e = refl
+
+pub Going-done : (b₀ b : Body) (h : Words) (m n : ℕ) → Going b₀ b h m n → n ≤ m → Named b₀ b h
+Going-done b₀ b h m n y ended =
+    let e : m ≡ n = omega y.low in
+    let x : Going b₀ b h n n = subst (λ (i : ℕ). Going b₀ b h i n) e y in
+    let s = x.set in
+    let same_k : b₀.e.turns ≡ b.e.turns = sym x.added.0.1 in
+    let moved : Laid (scene_of b) b.e.turns b.e b.tips h n =
+      subst (λ (k : ℕ). Laid (scene_of b) k b.e b.tips h n) same_k
+        (subst (λ (y : Scene). Laid y b₀.e.turns b.e b.tips h n) (sym x.scene) x.laid) in
+    let count : n ≡ nsums_of b = x.whole ∙ ap (λ (y : Scene). y.p.roles.nsums) (sym x.scene) in
+    record {
+      set = s;
+      scene = x.scene;
+      groups = x.groups;
+      waiting = x.waiting;
+      added = x.added;
+      kept = Laid-done b h s.rolled.3 (omega x.turns) s.count x.sizes x.same (rw count at moved);
+      sums = x.same;
+      opened = λ ok i l. x.laid.opened ok i (rw x.whole l);
+    }

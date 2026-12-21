@@ -1,12 +1,10 @@
 -- expect: reject [TypeMismatch] claim
--- theory: X1-ext, J8.c7, J8.f
--- twin: accept/theory/J8CongruenceAtASplitForm.core.antt; broken: under i = 1 the second split is a line in B, a further variable
+-- theory: X1-face, J8.f
+-- twin: accept/theory/X1FaceASplitFormIsItsComponentWhereTheFaceHolds.core.antt; broken: the component named is that of φ, and only ψ is assumed
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, X1-ext asks J = J' under EACH face, and J8 (c) at J7 asks each pair of
--- components equal.
+-- docs/kernel/theory.md, X1-face: the split form equals Jₖ WHERE φₖ IS TRUE. Under ψ alone this
+-- one is [χ ∧ φ] → A, not [χ] → A.
 
-claim : (χ : 𝔽) (A B : Type 0) (i : 𝕀) →
-  ([i = 0 ∨ i = 1] → [i = 0 ↦ [χ] → A | i = 1 ↦ 𝕀 → A]) →
-  [i = 0 ∨ i = 1] → [i = 0 ↦ [χ ∧ χ] → A | i = 1 ↦ 𝕀 → B]
-claim = λ (χ : 𝔽) A B (i : 𝕀) u. u
+claim : (φ ψ χ : 𝔽) (A : Type 0) → ([ψ] → [φ ↦ [χ] → A | ψ ↦ [χ ∧ φ] → A]) → [ψ] → [χ] → A
+claim = λ (φ ψ χ : 𝔽) A u. u

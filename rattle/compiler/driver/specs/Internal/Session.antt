@@ -1,28 +1,48 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each input that a session can lead a query to has been set.
-from Prim.Native.Nat use ℕ
-from Rattle.driver.specs.Inputs use HasBatch, IsOwner, IsShared
+-- The kind of value that each key holds.
 from Rattle.driver.types use
-    batch-Batch as Batch, batch-Batches as Batches, query-Key as Key, query-Value as Value
-from Rattle.engine.specs.Inputs use AreInputs
-from Rattle.engine.specs.Table use Table
-from Rattle.parallel.types use shards-Shards as Shards
-from Rattle.std.specs.Collections.Hashed use Map
-from Rattle.std_lemmas.specs.Maps use values
-from Rattle.std_lemmas.specs.Owners use arc_value
-from RattleLemmas.Quantifiers use All
-from std.List use List
-from std.Option use some as Some
+    query-Key as Key, query-Key as key, query-Value as Value, query-Value as value,
+    results-Layer as Layer, results-Layer as layer
 from std.Path use ◌≡◌
 
-abbrev pub HasBatches : Table Key Value → List Batch → Type 0
-HasBatches inputs = All λ (batch : Batch). HasBatch inputs (batch).id
+pub data ValueKind : Type 0 where
+  batch ids imported text mir code owners made_up layout header : ValueKind
 
-pub record HasInputs (inputs : Table Key Value) (batches : Batches) (batch_of : Shards (Map ℕ ℕ))
-    : Type 0 where
-  pub shared : AreInputs inputs IsShared
-  pub files : All (λ file. HasBatches inputs file.batches) (values batches.files)
-  pub built_ins : (id : ℕ) → batches.built_ins ≡ Some id → HasBatch inputs id
-  pub owners : AreInputs inputs (IsOwner batch_of)
+abbrev pub kind_at : Key → ValueKind
+kind_at (key.Batch _) = batch
+kind_at key.Generators = ids
+kind_at key.Imported = imported
+kind_at (key.Text _) = text
+kind_at (key.Mir _) = mir
+kind_at (key.Mentions _) = ids
+kind_at (key.Code _) = code
+kind_at key.Owners = owners
+kind_at key.MadeUp = made_up
+kind_at (key.Layout _) = layout
+kind_at (key.Header _) = header
+
+abbrev pub kind_of : Value → ValueKind
+kind_of (value.Batch _) = batch
+kind_of (value.Ids _) = ids
+kind_of (value.Imported _) = imported
+kind_of (value.Text _) = text
+kind_of (value.Mir _) = mir
+kind_of (value.Code _) = code
+kind_of (value.Owners _) = owners
+kind_of (value.MadeUp _) = made_up
+kind_of (value.Layout _) = layout
+kind_of (value.Header _) = header
+
+abbrev pub kind_in : Layer → ValueKind
+kind_in layer.Text = text
+kind_in layer.Mir = mir
+kind_in layer.Mentions = ids
+kind_in layer.Code = code
+
+abbrev pub HasKind : ValueKind → Key → Type 0
+HasKind kind place = kind_at place ≡ kind
+
+abbrev pub CanHold : Key → Value → Type 0
+CanHold place it = kind_of it ≡ kind_at place

@@ -1,81 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The cases of a jump on an integer's value.
+-- The forms that a function is given, once its caller has told them from the others.
 
-from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Binds, Draft, Fragment, Label, Nothing, ◌▹◌
-from Rattle.assembler.specs.Labels use IsMade, open_labels
-from Rattle.mir.specs.Types.BodyArm use Arm
-from Rattle.x64_backend.specs.Emits use Adds, Agrees
-from Rattle.x64_backend.specs.Types.Codegen use Codegen
-from Rattle.x64_refinement.specs.Internal.Frame use Plan, ShapeId
-from Rattle.x64_refinement.specs.Internal.Place use Landings, tag_cases
-from Rattle.x64_refinement.specs.Internal.Statement.Cases use
-    Case, JumpWithin, target_of, with_label
-from RattleLemmas.Quantifiers use All
-from native.Bool use eqb, ltb
-from native.List use get_or, length
-from std.Bool use Bool, cond
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none as None, some as Some
-from std.Path use ◌≡◌
+from Rattle.mir.specs.Types.BodyStatement use Statement
+from Rattle.mir.specs.Types.OperatorIntrinsic use Intrinsic
+from Rattle.mir.specs.Types.Rvalues.Rvalue use Rvalue
+from Rattle.mir.specs.Types.Rvalues.RvalueVectorOp use VectorOp
+from Rattle.mir.types use
+    body-Statement as Statement-variants, operator-BinaryOp as BinaryOp,
+    operator-Intrinsic as Intrinsic-variants, rvalue-Rvalue as Rvalue-variants,
+    rvalue-VectorOp as VectorOp-variants
+use RattleLanguage.Syntax as Mir
+from std.Bool use Bool, false, true
 
-abbrev pub key_at : List Case → (index : ℕ) → ℕ
-key_at cases index = (get_or cases index (0, 0)).0
+-- It may be computed in 128 bits.
+abbrev pub is_arithmetic : Rvalue → Bool
+is_arithmetic (Rvalue-variants.Unary _ _ _) = true
+is_arithmetic (Rvalue-variants.Binary _ _ _ _) = true
+is_arithmetic (Rvalue-variants.Cast _ _ _) = true
+is_arithmetic (Rvalue-variants.TruncatingCast _ _ _) = true
+is_arithmetic (Rvalue-variants.SaturatingCast _ _ _) = true
+is_arithmetic (Rvalue-variants.RoundingCast _ _ _ _) = true
+is_arithmetic _ = false
 
-abbrev pub HasLabels : Draft → List Case → Type 0
-HasLabels draft = All λ case. IsMade draft case.1
+abbrev pub saturates : Rvalue → Bool
+saturates (Rvalue-variants.SaturatingCast _ _ _) = true
+saturates _ = false
 
-abbrev pub AreMade : Draft → List Case → (default : Label) → Type 0
-AreMade draft cases default = HasLabels draft cases × IsMade draft default
+-- It is computed in `rax`, and then stored.
+abbrev pub gives_scalar : Rvalue → Bool
+gives_scalar (Rvalue-variants.Operand _) = false
+gives_scalar (Rvalue-variants.Construct _ _ _) = false
+gives_scalar (Rvalue-variants.Extract _ _ _) = false
+gives_scalar (Rvalue-variants.Intrinsic _ _) = false
+gives_scalar (Rvalue-variants.Load _) = false
+gives_scalar (Rvalue-variants.FunctionPointer _) = false
+gives_scalar (Rvalue-variants.SaturatingCast _ _ _) = false
+gives_scalar _ = true
 
--- ## Parts of a search
+abbrev pub compares : BinaryOp → Bool
+compares BinaryOp.Eq = true
+compares BinaryOp.Ne = true
+compares BinaryOp.Lt = true
+compares BinaryOp.Le = true
+compares BinaryOp.Gt = true
+compares BinaryOp.Ge = true
+compares BinaryOp.ThreeWay = true
+compares (BinaryOp.Min _) = true
+compares (BinaryOp.Max _) = true
+compares _ = false
 
-mod _ (is_long : Bool) (cases : List Case) (default : Label) where
-  -- The least value that reaches the part which starts at this index.
-  abbrev pub low_at : (start : ℕ) → ℕ
-  low_at start = cond (eqb start 0) 0 (key_at cases start)
+-- One loop makes each lane in turn.
+abbrev pub is_lanewise : VectorOp → Bool
+is_lanewise (VectorOp-variants.EachLane _) = true
+is_lanewise (VectorOp-variants.AllOnesIf _) = true
+is_lanewise VectorOp-variants.LaneIndices = true
+is_lanewise (VectorOp-variants.Select _ _ _) = true
+is_lanewise (VectorOp-variants.SetLane _ _ _) = true
+is_lanewise (VectorOp-variants.ShuffleBy _ _ _) = true
+is_lanewise (VectorOp-variants.Swizzle _ _ _) = true
+is_lanewise (VectorOp-variants.ToBools _) = true
+is_lanewise (VectorOp-variants.MaskedLoad _ _ _) = true
+is_lanewise (VectorOp-variants.Gather _ _ _) = true
+is_lanewise _ = false
 
-  -- The least value that is past the part which ends at this index.
-  abbrev pub high_at : (end : ℕ) → ℕ
-  high_at end = cond (ltb end (length cases)) (key_at cases end) (2 ^ 128)
+-- It gives a lane, and isn't an intrinsic.
+abbrev pub computes_lane : Rvalue → Bool
+computes_lane (Rvalue-variants.Operand _) = true
+computes_lane (Rvalue-variants.MulAdd _ _ _ _ _) = true
+computes_lane (Rvalue-variants.BitCast _ _ _) = true
+computes_lane (Rvalue-variants.ChooseBits _ _) = true
+computes_lane rvalue = is_arithmetic rvalue
 
-  abbrev pub Searches : (start end : ℕ) → Fragment
-  Searches start end =
-      JumpWithin is_long (target_of cases default) default (low_at start) (high_at end)
+abbrev pub is_for_lanes : Intrinsic → Bool
+is_for_lanes Intrinsic-variants.Offset = true
+is_for_lanes Intrinsic-variants.Addr = true
+is_for_lanes Intrinsic-variants.WithAddr = true
+is_for_lanes Intrinsic-variants.ExposeProvenance = true
+is_for_lanes Intrinsic-variants.WithExposedProvenance = true
+is_for_lanes Intrinsic-variants.FunnelShl = true
+is_for_lanes Intrinsic-variants.FunnelShr = true
+is_for_lanes _ = false
 
-  -- The parts to come, each of which starts where the one before ends.
-  abbrev pub SearchesLater : (start : ℕ) → List (Label × ℕ) → Fragment
-  SearchesLater _ [] = Nothing
-  SearchesLater start (next ∷ rest) =
-      Binds next.0 ▹ Searches start next.1 ▹ SearchesLater next.1 rest
+-- It puts scalars in registers for an instruction or a routine.
+abbrev pub is_on_scalars : Intrinsic → Bool
+is_on_scalars (Intrinsic-variants.Wide _ _) = false
+is_on_scalars Intrinsic-variants.FunnelShl = false
+is_on_scalars Intrinsic-variants.FunnelShr = false
+is_on_scalars (Intrinsic-variants.Select _) = false
+is_on_scalars (Intrinsic-variants.Repeat _) = false
+is_on_scalars (Intrinsic-variants.BlackBox _) = false
+is_on_scalars (Intrinsic-variants.Transmute _ _) = false
+is_on_scalars _ = true
 
--- ## Arms
+abbrev pub has_body : Statement → Bool
+has_body (Statement-variants.WithStorage _ _ _) = true
+has_body (Statement-variants.WithWitness _ _ _ _ _) = true
+has_body (Statement-variants.Cond _ _ _) = true
+has_body (Statement-variants.Switch _ _ _) = true
+has_body (Statement-variants.Block _) = true
+has_body (Statement-variants.Loop _) = true
+has_body _ = false
 
-abbrev pub LabeledArms : Type 0
-LabeledArms = List Arm × List Label
-
-abbrev pub cases_of : List Arm → List Label → List Case
-cases_of (arm ∷ rest) (label ∷ later) = with_label arm.keys label ++ cases_of rest later
-cases_of _ _ = []
-
-abbrev pub OpensAll : (old new : Draft) → List Label → Type 0
-OpensAll old new labels =
-    (open_labels new.labels ≡ labels ++ open_labels old.labels)
-    × (length old.labels ≤ length new.labels)
-    × All (IsMade new) labels
-
-abbrev pub TakesArm : (old : LabeledArms) → Option (Arm × Label) → (new : LabeledArms) → Type 0
-TakesArm old None new = (old.0 ≡ []) × (old.1 ≡ [])
-TakesArm old (Some first) new = (old.0 ≡ first.0 ∷ new.0) × (old.1 ≡ first.1 ∷ new.1)
-
--- ## A search for an enum's tag
-
-pub record HasLandings (old new : Codegen) (shape : ShapeId) (found : Label) (count : ℕ)
-    (cases : List Case) : Type 0 where
-  pub labels : List Label
-  pub are_all : length labels ≡ count
-  pub adds : Adds old new (Landings found labels)
-  pub has_cases : (plan : Plan) → Agrees plan old → cases ≡ tag_cases plan shape labels
-  pub are_made : HasLabels new.asm cases
+abbrev pub IsOnResult : Mir.Statement → Type 0
+IsOnResult (Mir.assign _ _) = Unit
+IsOnResult (Mir.call _ _ _) = Unit
+IsOnResult (Mir.return _) = Unit
+IsOnResult _ = ⊥

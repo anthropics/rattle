@@ -1,40 +1,78 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsPurelyInseparable`.
+-- What the library has under `IsPushout`.
 
-pub from mathlib.FieldTheory.IsPerfectClosure.IsPurelyInseparable use is_p_radical
-pub from mathlib.FieldTheory.PurelyInseparable.Basic use IsPurelyInseparable
-pub from mathlib.FieldTheory.PurelyInseparable.Basic.IsPurelyInseparable use
-    Bijective-algebra_map_of_IsSeparable, Bijective-comp-algebra_map, Bijective-restrict_domain,
-    Injective-comp-algebra_map, Injective-restrict_domain, Surjective-algebra_map_of_IsSeparable,
-    encodes, exists_pow-mem-range-TensorProduct, exists_pow-pow-mem-range-TensorProduct_of_ExpChar,
-    fin_insep_degree-eq, fin_sep_degree-eq-one, finrank-eq-pow, iff, iff_Subsingleton-Emb,
-    iff_fd-IsPurelyInseparable, iff_fin_sep_degree-eq-one, iff_minpoly-eq-X-pow-sub-C,
-    iff_minpoly-eq-X-sub-C-pow, iff_nat_sep_degree-eq-one, iff_pow-mem, insep_degree-eq,
-    inseparable, inseparable', is_algebraic, is_integral', mere, minpoly-eq-X-pow-sub-C,
-    minpoly-eq-X-sub-C-pow, mk, nat_sep_degree-eq-one, nonempty_alg_hom, normal,
-    of_Injective-comp-algebra_map, of_fin_sep_degree-eq-one, pow-mem, sep_degree-eq-one, tower_bot,
-    tower_top, trans
-pub from mathlib.FieldTheory.PurelyInseparable.Exponent.IsPurelyInseparable use
-    HasExponent, HasExponentᵖ, algebra_map-elem_reduct-eq, algebra_map-elem_reduct-eq',
-    algebra_map-iterate_frobenius, algebra_map-iterate_frobenius_aux,
-    algebra_map-iterate_frobeniusₛₗ, elem_exponent-eq-zero_of_CharZero,
-    elem_exponent-eq-zero_of_mem-range, elem_exponent-le-exponent, elem_exponent-le_of_pow-mem,
-    elem_exponent-le_of_pow-mem', elem_exponent-min, elem_exponent-min', elem_exponent_def,
-    elem_exponent_def', exponent-min, exponent-min', exponent_def, exponent_def',
-    has_exponent_of_finite_dimensional, iterate_frobenius-algebra_map,
-    iterate_frobeniusₛₗ-algebra_map, iterate_frobeniusₛₗ-algebra_map-base, minpoly-eq, minpoly-eq',
-    minpoly-nat_degree-eq, minpoly-nat_degree-eq', of_has_exponent
-unfoldable pub from mathlib.FieldTheory.PurelyInseparable.Exponent.IsPurelyInseparable use
-    elem_exponent, elem_reduct, exponent, iterate_frobenius, iterate_frobenius_aux,
-    iterate_frobeniusₛₗ
-pub from mathlib.FieldTheory.PurelyInseparable.PerfectClosure.IsPurelyInseparable use
-    iff_perfect_closure-eq-top
-pub mod HasExponent where
-  pub from mathlib.FieldTheory.PurelyInseparable.Exponent.IsPurelyInseparable.HasExponent use
-      encodes, has_exponent, iff, iff', intro, mere, mk
+pub from mathlib.Algebra.Homology.CommSq.IsPushout use Epi-short_complex-g
+unfoldable pub from mathlib.Algebra.Homology.CommSq.IsPushout use is_colimit_cokernel_cofork
+pub from mathlib.AlgebraicGeometry.Morphisms.Affine.IsPushout use app_top_of_IsPullback
+pub from mathlib.CategoryTheory.Abelian.CommSq.IsPushout use
+    Exact-short_complex, Mono-of_IsPullback_of_Mono, hom-eq-add-up_to_refinements
+pub from mathlib.CategoryTheory.Adhesive.Basic.IsPushout use IsVanKampen, desc_mono_of_is_pullback
+unfoldable pub from mathlib.CategoryTheory.Adhesive.Basic.IsPushout use IsVanKampenᵖ
+pub from mathlib.CategoryTheory.LiftingProperties.Limits.IsPushout use has_lifting_property
+pub from mathlib.CategoryTheory.Limits.Shapes.Diagonal.IsPushout use map-codiagonal
+pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Equalizer.IsPushout use coequalizer-coprod
+pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPushout use
+    Epi-inl_of_Epi, Epi-inr_of_Epi, IsIso-inl-iso_of_Epi, IsIso-inl_of_IsIso, IsIso-inr-iso_of_Epi,
+    IsIso-inr_of_IsIso, PreservesColimit-span_iff, app, id_horiz, id_vert,
+    iff_IsColimit-BinaryCofan_of_IsThin, iff_app, map, map_iff, mk', of_HasBinaryCoproduct',
+    of_IsColimit-BinaryCofan_of_IsInitial, of_coprod-inl_with_id, of_forall_IsPushout-app,
+    of_horiz_IsIso, of_horiz_IsIso-Epi, of_id-fst, of_id-snd, of_is_coproduct, of_is_coproduct',
+    of_iso, of_iso', of_iso-pushout, of_left, of_left', of_map, of_map_of_Faithful, of_top, of_top',
+    of_vert_IsIso, of_vert_IsIso-Epi, paste_horiz, paste_horiz_iff, paste_vert, paste_vert_iff
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPushout use
+    is_colimit_of_is_colimit_of_is_pushout, is_limit_fork
+pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPushout use
+    has_pushout_biprod_fst_biprod_snd, inl-snd, inl-snd', inr-fst, inr-fst', of_HasBinaryBiproduct,
+    of_HasBinaryCoproduct, of_HasBiproduct, of_IsBilimit, of_IsBilimit', zero-bot, zero-top,
+    zero_left, zero_right
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPushout use
+    pushout_biprod_fst_biprod_snd
+pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
+pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use
+    cocone, cocone-inl, cocone-inr, coded, encodes, exists_desc, flip, flip_iff, has_pushout,
+    hom_ext, inl-desc, inl-desc_assoc, inl-iso_is_pushout-hom, inl-iso_is_pushout-hom_assoc,
+    inl-iso_is_pushout-inv, inl-iso_is_pushout-inv_assoc, inl-iso_pushout-hom,
+    inl-iso_pushout-hom_assoc, inl-iso_pushout-inv, inl-iso_pushout-inv_assoc, inr-desc,
+    inr-desc_assoc, inr-iso_is_pushout-hom, inr-iso_is_pushout-hom_assoc, inr-iso_is_pushout-inv,
+    inr-iso_is_pushout-inv_assoc, inr-iso_pushout-hom, inr-iso_pushout-hom_assoc,
+    inr-iso_pushout-inv, inr-iso_pushout-inv_assoc, is_colimit', mere, mk, of_HasPushout,
+    of_IsColimit, of_IsColimit', of_IsColimit-Cocone, op, op_iff, to_comm_sq, unop, unop_iff
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use
+    desc, is_colimit, iso_is_pushout, iso_pushout
+pub mod IsVanKampen where
+  pub from mathlib.CategoryTheory.Adhesive.Basic.IsPushout.IsVanKampen use
+      IsPullback-IsPullback-hom_ext, IsPullback-of_Mono_left, IsPullback-of_Mono_right,
+      Mono-of_Mono_left, Mono-of_Mono_right, exists_cube_filling, flip, fold, iff, iff', inl,
+      «unfold»
 
 -- ── rulesets
-pub ruleset unmarked = (mathlib.FieldTheory.IsPerfectClosure.IsPurelyInseparable.is_p_radical,
-    mathlib.FieldTheory.PurelyInseparable.Exponent.IsPurelyInseparable.has_exponent_of_finite_dimensional)
+pub ruleset unmarked = (mathlib.CategoryTheory.Adhesive.Basic.IsPushout.desc_mono_of_is_pullback)
+
+pub ruleset simps =
+    (mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPushout.of_HasBiproduct,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPushout.zero-bot,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPushout.zero-top,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPushout.zero_left,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.BicartesianSq.IsPushout.zero_right,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-desc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-desc_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-iso_is_pushout-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-iso_is_pushout-hom_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-iso_is_pushout-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-iso_is_pushout-inv_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-iso_pushout-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-iso_pushout-hom_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-iso_pushout-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inl-iso_pushout-inv_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-desc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-desc_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-iso_is_pushout-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-iso_is_pushout-hom_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-iso_is_pushout-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-iso_is_pushout-inv_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-iso_pushout-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-iso_pushout-hom_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-iso_pushout-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout.inr-iso_pushout-inv_assoc)

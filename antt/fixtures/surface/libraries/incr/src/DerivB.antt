@@ -1,16 +1,37 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module DerivB: a record that is a set by DerivA's lemma — so this module reads `Tri-isSet`'s
--- TYPE. Its group keys and reads must come out the same whether the
--- session checked DerivA first (a directory) or loaded it (this file alone).
-from incr.DerivA use Tri, t1, Tri-isSet
+-- Module DerivP: what antt derives for a type with PARAMETERS, and its users in blocks. A constructor added to `List` changes it, so
+-- its users must re-elaborate; an edit to `plain` touches none of it.
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-pub record Tagged : Type 0 where
-  pub tag : Tri
+infixr 5 ◌∷◌
+pub data List (A : Type 0) : Type 0 where
+  [] : List A
+  ◌∷◌ : A → List A → List A
 
-Tagged-isSet : IsSet Tagged
-Tagged-isSet = hlevel Tri-isSet
+abbrev List-isSet : {A : Type 0} → IsSet A → IsSet (List A)
+List-isSet {A = A} h = List.set_by_fields A h
 
-abbrev one-tag : Tagged
-one-tag = record { tag = t1 }
+abbrev plain : Type 1
+plain = Type 0
+
+mod _ {A : Type 0} where
+  abbrev head : A → List A → A
+  head d [] = d
+  head d (x ∷ xs) = x
+
+  abbrev heads : (x y : A) (xs ys : List A) → Path (List A) (x ∷ xs) (y ∷ ys) → Path A x y
+  heads x y xs ys e = λ i. head x (e i)
+
+  abbrev inBlock : Prim.IsSet A → Prim.IsSet (List A)
+  inBlock h = List-isSet h
+
+mod _ (A : Type 0) where
+  pub record Kept (B : Type 0) : Type 0 where
+    pub left : List A
+    pub right : B
+
+abbrev below : (A B : Type 0) → Prim.IsSet A → Prim.IsSet B → Prim.IsSet (Kept A B)
+below A B h k = hlevel

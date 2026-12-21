@@ -1,10 +1,9 @@
 -- expect: reject [BoundaryMismatch] claim
--- theory: H5.1
--- twin: accept/theory/H2CoeLandsInItsExtent.core.antt; broken: r = s is not assumed; the line is constant, so that both sides are typed
+-- theory: H5.3
+-- twin: accept/theory/H1HcomLandsInItsExtent.core.antt; broken: no hypothesis makes the face true; the tube is total, so that both sides are typed
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row H5: coe is its argument where r = s. No rule makes it so along a
--- constant line.
+-- docs/kernel/theory.md, row H5: hcom equals its tube WHERE A FACE HOLDS.
 
-claim : (A : Type 0) (r s : 𝕀) (a : A) → Path A (coe r s (_. A) a) a
-claim = λ A (r s : 𝕀) a. ⟨_⟩ a
+claim : (r s : 𝕀) (φ : 𝔽) (A : Type 0) (t : 𝕀 → A) → Path A (hcom r s A [φ ↦ i. t i] (t r)) (t s)
+claim = λ (r s : 𝕀) (φ : 𝔽) A t. ⟨_⟩ t s

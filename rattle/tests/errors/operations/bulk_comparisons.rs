@@ -1,22 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: the trait has no such member
+  --> bulk_comparisons.rs:11:5
+   |
+11 |     fn eq_in_bulk(_left: &[Byte], _right: &[Byte]) -> Result<bool, bool> {
+   |     ^
 
-struct Byte(u8);
+error: this type or trait has no member `cmp_in_bulk`
+  --> bulk_comparisons.rs:17:8
+   |
+17 |     T::cmp_in_bulk(items, items).is_ok()
+   |        ^^^^^^^^^^^
 
-impl PartialEq for Byte {
-    fn eq(&self, other: &Byte) -> bool {
-        self.0 == other.0
-    }
+error: this type or trait has no member `partial_cmp_in_bulk`
+  --> bulk_comparisons.rs:21:9
+   |
+21 |     u8::partial_cmp_in_bulk(&[], &[]).is_ok()
+   |         ^^^^^^^^^^^^^^^^^^^
 
-    fn eq_in_bulk(_left: &[Byte], _right: &[Byte]) -> Result<bool, bool> {
-        Ok(true)
-    }
-}
-
-fn through_bound<T: Ord>(items: &[T]) -> bool {
-    T::cmp_in_bulk(items, items).is_ok()
-}
-
-fn through_type() -> bool {
-    u8::partial_cmp_in_bulk(&[], &[]).is_ok()
-}
+found 3 errors

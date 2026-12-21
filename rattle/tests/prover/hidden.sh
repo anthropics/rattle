@@ -2,99 +2,97 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# Three errors about hidden types reword antt's, so they depend on its words.
-source "$(dirname "$0")/steps.sh"
-library=lib
+# The tactic isn't given the law of a type that neither its goal nor proofs/ mentions.
+set -euo pipefail
 
-proving_step() {
-  step "$@" "$work/$2.rt" "${logic[@]}" --checked-logic "$work/lib.logic" --untracked
+work=$1
+shift
+logic=(--logic-hashes "$LOGIC_HASHES")
+while (($#)); do
+  logic+=(--logic "$1=$2")
+  shift 2
+done
+mkdir -p "$work"
+
+step() {
+  "$RATTLE" "$1" --crate-name lib --library-crates lib --threads 8 --output "$work/$1" "${logic[@]}" "${@:2}"
 }
 
-# refused MESSAGE COMMAND...
-refused() {
-  if ! fails "${@:2}" || ! grep -qF -- "$1" "$work/errors"; then
-    echo "expected the refusal: $1"
-    cat "$work/errors"
-    exit 1
-  fi
-}
-
-cat > "$work/specs.antt" << END
-from RattleOwnership.Formula use Definition, ftrue
-from std.Option use none
-pub from RattleOwnership.Model use number_of
-abbrev pub owns_nothing {𝓁} : Definition {𝓁}
-owns_nothing = record { owned = λ _ _. ftrue; lent = λ _ _ _. ftrue; pinned = none }
-END
-
-# prove_lib MEMBERS, of a token that a hidden type holds.
-prove_lib() {
-  cat > "$work/lib.rt" << END
+cat > "$work/lib.rt" << 'END'
 #[lang = "prelude"] pub mod prelude {}
-#[lang = "model"] pub trait Model {}
 #[lang = "owns"] pub unsafe trait Owns {}
-pub struct Token;
-unsafe impl<level l> Owns for Token logic l { ghost Value = { ℕ }; $1 ghost definition = { specs.owns_nothing }; }
-pub struct Holder { token: Token }
-impl Model for Holder { ghost Value = { ℕ }; ghost Holder = { λ token. token }; }
-END
-  proving_step contracts lib --antt "Lib.antt=$work/specs.antt" &&
-    proving_step theorem lib --contracts "$work/lib.contracts"
+
+pub struct Token<T>(T);
+
+unsafe impl<T> Owns for Token<T> {
+    ghost Value = { ℕ };
+    ghost decode = { λ _ _. 0 };
+    ghost agrees = { true };
+    ghost definition = {
+        record { owned = λ _ _. specs.ftrue; lent = λ _ _ _. specs.ftrue; pinned = None }
+    };
 }
 
-# prove_app BINDERS, of a definition that cites a goal.
-prove_app() {
-  cat > "$work/proofs.antt" << END
+pub fn smaller(x: u8) requires { x < 3 } ensures { x < 4 } {}
+END
+
+printf 'mod specs {𝓁} where\npub from RattleOwnership.Formula use ftrue\n' > "$work/Specs.antt"
+cat > "$work/Proofs.antt" << 'END'
 from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-use Rattle.app.crate.goals as goals
-from Rattle.lib.contracts use Holder-read-Hidden
-from RattleAssertions.Assertion use Resources
-from RattleOwnership.Setting use Setting
-same {𝓁} : $1 ⦃R : Resources {𝓁}⦄ ⦃S : Setting {𝓁}⦄ → goals.keep {𝓁} → goals.keep {𝓁}
-same it = it
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.lib.crate.goals {𝓁} as goals
+pub from native.List use lengths as default_tactic
+
+pub Token-agrees-by_hand : goals.Token-agrees
+Token-agrees-by_hand = grind
 END
-  proving_step theorem app "${below[@]}" --contracts "$work/app.contracts" --antt "Lib.antt=$work/proofs.antt"
-}
 
-step logic lib "${logic[@]}"
-settled='ghost decode = { λ ends model. specs.number_of (ends (specs.number_of model)) };'
-refused 'add `ghost reads_ends' prove_lib "$settled"
-prove_lib "$settled ghost reads_ends = { true };"
+step logic
+source=(--checked-logic "$work/logic" "$work/lib.rt")
+step contracts "${source[@]}" --antt "Lib.antt=$work/Specs.antt"
+step theorem "${source[@]}" --contracts "$work/contracts" --antt "Lib.antt=$work/Proofs.antt"
 
-prove_lib 'ghost decode = { λ _. specs.number_of };'
-step interface lib "$work/lib.rt"
-below=(--interface "$work/lib.interface" --contracts "$work/lib.contracts")
-echo 'pub fn keep(holder: lib::Holder) -> lib::Holder { holder }' > "$work/app.rt"
-proving_step contracts app "${below[@]}"
+answers=$work/theorem.cache/Rattle-lib-crate-answers.oantt
+grep -q Token-agrees-Hidden "$work/contracts"
+grep -q smaller-returns "$answers"
+if grep -q Token-agrees-Hidden "$answers"; then
+  echo "the tactic was given Token's law"
+  exit 1
+fi
 
-binder='⦃the-Holder-read : Holder-read-Hidden {𝓁}⦄'
-refused "$binder" prove_app ''
-prove_app "$binder"
-
-# prove_loop BINDERS, of an invariant that mentions no hidden type.
-prove_loop() {
-  cat > "$work/invariants.antt" << END
+# A lemma of its set may ask for the law.
+"$RATTLE" interface --crate-name lib --library-crates lib --threads 8 --output "$work/interface" "$work/lib.rt"
+echo 'fn three() -> u8 ensures { result ≡ specs.n } { 3 } fn main() {}' > "$work/app.rt"
+printf 'from Prim.Native.Nat use ℕ\nunfoldable pub n : ℕ\nn = 3\n' > "$work/AppSpecs.antt"
+cat > "$work/AppProofs.antt" << 'END'
 from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
-from Rattle.app.crate.given use spin-given
-from Rattle.lib.contracts use Holder-read-Hidden
-abbrev pub spin {𝓁} : $1 spin-given {𝓁, _}
-spin = record { forever = λ _. Unit {0} }
-END
-  proving_step theorem app "${below[@]}" --contracts "$work/app.contracts" --antt "Invariants.antt=$work/invariants.antt"
-}
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.lib.contracts {𝓁} use Token-agrees-Hidden
+from Rattle.app.specs use n
+from native.List use lengths
+from std.Path use refl, ◌≡◌
 
-echo "pub fn spin() { 'forever: loop {} }" > "$work/app.rt"
-proving_step contracts app "${below[@]}"
-refused '`spin` takes `Holder-read-Hidden`' prove_loop "$binder →"
+pub by_its_law : ⦃law : Token-agrees-Hidden⦄ → n ≡ 3
+unfolding n
+by_its_law = refl
 
-# Two variants can't share a model's function.
-cat > "$work/lib.rt" << END
-#[lang = "prelude"] pub mod prelude {}
-#[lang = "model"] pub trait Model {}
-pub enum Twins { given, make_given }
-impl Model for Twins { ghost Value = { ℕ }; ghost make_given = { 1 }; }
+pub ruleset default_tactic = (lengths, by_its_law)
 END
-proving_step contracts lib
-refused "can't yet check" proving_step theorem lib --contracts "$work/lib.contracts"
+"$RATTLE" theorem --crate-name app --library-crates lib --threads 8 --output "$work/app.theorem" "${logic[@]}" \
+  --checked-logic "$work/logic" --untracked "$work/app.rt" --interface "$work/interface" \
+  --contracts "$work/contracts" --antt "Lib.antt=$work/AppProofs.antt" --spec "Lib.antt=$work/AppSpecs.antt"
+
+# The lemma may be among the invariants, so that no other file names the law.
+sed 's/^mod proofs/mod invariants/; /default_tactic/d; /native.List/d' "$work/AppProofs.antt" > "$work/AppInvariants.antt"
+cat > "$work/AppProofs.antt" << 'END'
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.app.crate.invariants {𝓁} use by_its_law
+from native.List use lengths
+
+pub ruleset default_tactic = (lengths, by_its_law)
+END
+"$RATTLE" theorem --crate-name app --library-crates lib --threads 8 --output "$work/app.theorem" "${logic[@]}" \
+  --checked-logic "$work/logic" --untracked "$work/app.rt" --interface "$work/interface" \
+  --contracts "$work/contracts" --antt "Lib.antt=$work/AppProofs.antt" --spec "Lib.antt=$work/AppSpecs.antt" \
+  --antt "Invariants.antt=$work/AppInvariants.antt"

@@ -3,1128 +3,854 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Resolutions for a morphism of localizers
+-- # Shrinking morphisms in localized categories
 --
--- Given a morphism of localizers `Φ : LocalizerMorphism W₁ W₂` (i.e. `W₁` and `W₂` are
--- morphism properties on categories `C₁` and `C₂`, and we have a functor
--- `Φ.functor : 𝒞₁ ⥤ 𝒞₂` which sends morphisms in `W₁` to morphisms in `W₂`), we introduce
--- the notion of right resolutions of objects in `C₂`, for `X₂ : C₂`.
--- A right resolution consists of an object `X₁ : C₁` and a morphism
--- `w : X₂ ⟶ Φ.functor.obj X₁` that is in `W₂`. Then, the class
--- `LocalizerMorphism.HasRightResolutions Φ` holds when any `X₂ : C₂` has a right resolution.
---
--- The type of right resolutions `LocalizerMorphism.RightResolution Φ X₂` is endowed with a category
--- structure.
---
--- Similar definitions are done for left resolutions.
---
--- ## References
--- * [Bruno Kahn and Georges Maltsiniotis, *Structures de dérivabilité*][KahnMaltsiniotis2008]
+-- Given a class of morphisms `W : MorphismProperty C`, and two objects `X` and `Y`, we introduce a
+-- class `CategoryTheory.Localization.HasSmallLocalizedHom {_, _, μ} W X Y` which expresses that in
+-- the localized category with respect to `W`, the type of morphisms from `X` to `Y` is `μ`-small
+-- for a certain universe `μ`. Under this assumption, we define
+-- `CategoryTheory.Localization.SmallHom {_, _, μ} W X Y : Type μ` as the shrunk type. For any
+-- localization functor `L : 𝒞 ⥤ 𝒟` for `W`, we provide a bijection
+-- `CategoryTheory.Localization.SmallHom.equiv {_, _, _, _, μ} W L :
+-- CategoryTheory.Localization.SmallHom {_, _, μ} W X Y ≃ (L.obj X ⟶ L.obj Y)` that is compatible
+-- with the composition of morphisms.
 
-use mathlib.Basic.Nonempty.Classical
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.CatCommSq use CatCommSq-iso
+use mathlib.CategoryTheory.CatCommSq.CatCommSq
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Arrow use Arrow-category
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.Localization.Construction use
+    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
+use mathlib.CategoryTheory.Localization.Construction.MorphismProperty
 from mathlib.CategoryTheory.Localization.LocalizerMorphism use LocalizerMorphism
-from mathlib.CategoryTheory.MorphismProperty.Basic use
-    MorphismProperty, MorphismProperty-respects_iso_arrow_arrow
-use mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty
-use mathlib.CategoryTheory.MorphismProperty.Basic.NatTrans
+from mathlib.CategoryTheory.Localization.Predicate use
+    CategoryTheory-Localization-Lifting-comp_left, Functor-q_is_localization
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
 use mathlib.CategoryTheory.NatIso.NatIso
 use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Defs use
+    Shrink, Shrink-coded, Small, Small-encodes, Smallᵖ, equiv_shrink, small_self
+use mathlib.Logic.Small.Defs.Shrink
+use mathlib.Logic.Small.Defs.Small
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Enc, Mere, Nonempty, ap, back, by_fields, code_of, dec, enc, in_all, in_eq,
-    in_ex, in_refl, nonempty_elim, obtain, out_eq, out_ex, refl, subst, sym, Π_reads, Ω, ⇑, ⇓, ∃₃,
-    ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟨◌⟩
-from mathlib.Prelude.Basic use Injectiveᵖ, Opposite-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
+    Coded, El, El-encodes, Enc, Mere, ap, by_prf, eqv, in_eq, obtain, out_eq, refl, sym, Π_encodes,
+    Ω, ⇓, ≡_mere, ◌↔◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Injectiveᵖ
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-to_quiver, Comma-coded, Functor-IsEquivalence-ess_surj,
-    Functor-IsEquivalence-full, Functor-category, Functor-coded, IsIso, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟭, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≌◌, ◌≪≫◌,
-    ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod Arrow where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use iso_mk
-  pub from mathlib.CategoryTheory.Comma.CatCommSq.Arrow use cat_comm_sq
+    Category, Category-to_category_struct, CategoryStruct-comp, Functor-category, Functor-coded,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌,
+    𝟙⟨◌⟩
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
 
-mod CategoryTheory where
+pub mod CategoryTheory where
   pub mod Localization where
+    pub from mathlib.CategoryTheory.Localization.HomEquiv.CategoryTheory.Localization use
+        hom_equiv-comp, hom_equiv-eq, hom_equiv-iso_of_hom-inv, hom_equiv-map, hom_equiv_refl,
+        hom_equiv_trans
     pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        ess_surj, iso_of_hom
+        Lifting-iso, comp_uniq_functor, iso_of_hom, iso_of_hom-hom-inv-id, iso_of_hom-inv-hom-id,
+        lift_nat_trans, lift_nat_trans-app, uniq
+    unfoldable pub from mathlib.CategoryTheory.Localization.HomEquiv.CategoryTheory.Localization use
+        hom_equiv
+    unfoldable pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+        lift_nat_iso
+
+    pub mod Lifting where
+      pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization.Lifting use
+          comp_left-iso
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use
-      ess_surj_map_arrow, is_equivalence_map_arrow
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, IsEquivalence-full
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use
-      EssSurj, obj_obj_preimage_iso, obj_preimage
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Full, map-preimage, preimage
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use
+      associator, associator-hom-app, associator-inv-app
   pub from mathlib.CategoryTheory.Iso.Functor use map_iso
   pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
-  pub from mathlib.CategoryTheory.Opposites.Functor use right_op
-  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
-
-  pub mod EssSurj where
-    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mem-ess_image, mk
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, iso_whisker_right
 
 mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id_assoc, inv-hom-id-map, refl, symm, trans
-  pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app_assoc, inv-hom-id-app_assoc
+  pub from mathlib.CategoryTheory.HomCongr.Iso use hom_congr, hom_congr_apply
+  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, refl, refl_hom, refl_inv, symm, trans
+  pub from mathlib.CategoryTheory.NatIso.Iso use
+      app, hom-inv-id-app-map_assoc, hom-inv-id-app_assoc, inv-hom-id-app, inv-hom-id-app_assoc
 
 pub mod LocalizerMorphism where
   pub from mathlib.CategoryTheory.Localization.LocalizerMorphism.LocalizerMorphism use
-      IsInduced, arrow, inverse_image-eq, is_induced_arrow_arrow_arrow, op
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Quiver where
-  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op_inj, Hom-unop_inj
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unop_ext
+      cat_comm_sq, localized_functor
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
-pub mod LocalizerMorphism where
-  -- The category of right resolutions of an object in the target category
-  -- of a localizer morphism.
-  pub record RightResolution {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ}
-      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-      {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (X₂ : C₂) : Type (ℓ ⊔ ν) where
-    -- an object in the source category
-    pub X₁ : C₁
-    -- a morphism to an object of the form `Φ.functor.obj X₁`
-    pub w : X₂ ⟶⟨ 𝒞₂ ⟩ Φ.functor.obj X₁
-    pub hw' : El (W₂ X₂ (Φ.functor.obj X₁) w)
+pub mod CategoryTheory where
+  pub mod Localization where
+    -- This property holds if the type of morphisms between `X` and `Y`
+    -- in the localized category with respect to `W : MorphismProperty C`
+    -- is small.
+    pub record HasSmallLocalizedHom {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        (W : MorphismProperty (𝒞 ˢᵗ)) (X Y : C) : Type 0 where
+      pub small : Small {ℓ ⊔ κ, μ} (
+          (MorphismProperty.Q W).obj X
+          ⟶⟨ MorphismProperty.Localization.category W ⟩ (MorphismProperty.Q W).obj Y)
 
-  pub mod RightResolution where
-    mod _ {ℓ κ} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} where
-      mod _ {μ ν} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-          {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-          {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} where
-        instance abbrev pub coded : Coded (RightResolution Φ X₂)
-        coded =
-            by_fields (_ × (_ × _)) (λ s. (s.X₁, (s.w, s.hw')))
-              (λ t. record { X₁ = t.0; w = t.1.0; hw' = t.1.1 }) λ _. Id.refl
+    abbrev pub HasSmallLocalizedHomᵖ {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ)) (X Y : C)
+        → Ω
+    HasSmallLocalizedHomᵖ W X Y = ⟪ HasSmallLocalizedHom {ℓ, κ, μ} W X Y ⟫
 
-        abbrev pub mk :
-            {X₁ : C₁} (w : X₂ ⟶⟨ 𝒞₂ ⟩ Φ.functor.obj X₁) (hw : El (W₂ X₂ (Φ.functor.obj X₁) w))
-            → RightResolution Φ X₂
-        mk {X₁} w hw = record { X₁ = X₁; w = w; hw' = hw }
+    pub mod HasSmallLocalizedHom where
+      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+          {X Y : C} where
+        instance abbrev pub encodes {μ} : Enc (HasSmallLocalizedHom {ℓ, κ, μ} W X Y)
+        encodes = by_prf λ x _ _. x
 
-      pub hw {μ ν} :
-          ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-          {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-          {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} (r : RightResolution Φ X₂)
-          → El (W₂ X₂ (Φ.functor.obj r.X₁) r.w)
-      hw r = dec r.hw'
+        instance pub mere {μ} : Mere (HasSmallLocalizedHom {ℓ, κ, μ} W X Y)
+        mere = Root.mere λ x _ _. x
 
-  from RightResolution use coded as RightResolution-coded
+        pub mk {μ} :
+            (small : Small {ℓ ⊔ κ, μ} (
+              (MorphismProperty.Q W).obj X
+              ⟶⟨ MorphismProperty.Localization.category W ⟩ (MorphismProperty.Q W).obj Y))
+            → HasSmallLocalizedHom {ℓ, κ, μ} W X Y
+        mk small = record { small = small }
 
-  -- The category of left resolutions of an object in the target category
-  -- of a localizer morphism.
-  pub record LeftResolution {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ}
-      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-      {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (X₂ : C₂) : Type (ℓ ⊔ ν) where
-    -- an object in the source category
-    pub X₁ : C₁
-    -- a morphism from an object of the form `Φ.functor.obj X₁`
-    pub w : Φ.functor.obj X₁ ⟶⟨ 𝒞₂ ⟩ X₂
-    pub hw' : El (W₂ (Φ.functor.obj X₁) X₂ w)
+    from HasSmallLocalizedHom use
+        encodes as HasSmallLocalizedHom-encodes, mere as HasSmallLocalizedHom-mere
 
-  pub mod LeftResolution where
-    mod _ {ℓ κ} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} where
-      mod _ {μ ν} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-          {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-          {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} where
-        instance abbrev pub coded : Coded (LeftResolution Φ X₂)
-        coded =
-            by_fields (_ × (_ × _)) (λ s. (s.X₁, (s.w, s.hw')))
-              (λ t. record { X₁ = t.0; w = t.1.0; hw' = t.1.1 }) λ _. Id.refl
+    instance pub HasSmallLocalizedHom-small {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)} {X Y : C}
+        ⦃i : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+        → Small {ℓ ⊔ κ, μ} (
+            (MorphismProperty.Q W).obj X
+            ⟶⟨ MorphismProperty.Localization.category W ⟩ (MorphismProperty.Q W).obj Y)
+    HasSmallLocalizedHom-small ⦃i⦄ = i.small
 
-        abbrev pub mk :
-            {X₁ : C₁} (w : Φ.functor.obj X₁ ⟶⟨ 𝒞₂ ⟩ X₂) (hw : El (W₂ (Φ.functor.obj X₁) X₂ w))
-            → LeftResolution Φ X₂
-        mk {X₁} w hw = record { X₁ = X₁; w = w; hw' = hw }
+    pub mod HasSmallLocalizedHom where
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+          (W : MorphismProperty (𝒞 ˢᵗ)) {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+          (L : 𝒞 ⥤ 𝒟) ⦃locLW : Functor.IsLocalization L W⦄ {X Y : C} where
+        pub iff {ℓ₅} :
+            HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W X Y ↔ Small {ℓ₄, ℓ₅} (L.obj X ⟶⟨ 𝒟 ⟩ L.obj Y)
+        iff =
+            (λ h.
+                Small.map ⦃hβ = HasSmallLocalizedHom-small ⦃i = h⦄⦄
+                  (Equiv.symm (hom_equiv W (MorphismProperty.Q W) L)),
+              λ h. mk (Small.map ⦃hβ = h⦄ (hom_equiv W (MorphismProperty.Q W) L)))
 
-      pub hw {μ ν} :
-          ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-          {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-          {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} (r : LeftResolution Φ X₂)
-          → El (W₂ (Φ.functor.obj r.X₁) X₂ r.w)
-      hw r = dec r.hw'
+        pub iffᵖ {ℓ₅} :
+            HasSmallLocalizedHomᵖ {ℓ₁, ℓ₂, ℓ₅} W X Y ≡ Smallᵖ {ℓ₄, ℓ₅} (L.obj X ⟶⟨ 𝒟 ⟩ L.obj Y)
+        iffᵖ = eqv (iff {ℓ₅})
 
-  from LeftResolution use coded as LeftResolution-coded
+      pub of_IsLocalization {ℓ κ μ ν} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+          {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (L : 𝒞 ⥤ 𝒟)
+          ⦃locLW : Functor.IsLocalization L W⦄ {X Y : C}
+          → HasSmallLocalizedHom {ℓ, κ, ν} W X Y
+      of_IsLocalization W L = (iff W L).1 (small_self _)
 
-  pub mod RightResolution where
-    pub mk_surjective {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} (R : RightResolution Φ X₂)
-        → ∃₃ λ (X₁ : C₁) (w : X₂ ⟶⟨ 𝒞₂ ⟩ Φ.functor.obj X₁) (hw : El (W₂ X₂ (Φ.functor.obj X₁) w)).
-          R ≡ record { X₁ = X₁; w = w; hw' = hw }
-    mk_surjective R = ∣ (R.X₁, ∣ (R.w, ∣ (R.hw', refl) ∣₁) ∣₁) ∣₁
+    pub Small-of_HasSmallLocalizedHom {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+        {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (L : 𝒞 ⥤ 𝒟)
+        ⦃locLW : Functor.IsLocalization L W⦄ (X Y : C)
+        ⦃slhW : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W X Y⦄
+        → Small {ℓ₄, ℓ₅} (L.obj X ⟶⟨ 𝒟 ⟩ L.obj Y)
+    Small-of_HasSmallLocalizedHom W L X Y ⦃slhW⦄ = (HasSmallLocalizedHom.iff W L).0 slhW
 
-  pub mod LeftResolution where
-    pub mk_surjective {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} (L : LeftResolution Φ X₂)
-        → ∃₃ λ (X₁ : C₁) (w : Φ.functor.obj X₁ ⟶⟨ 𝒞₂ ⟩ X₂) (hw : El (W₂ (Φ.functor.obj X₁) X₂ w)).
-          L ≡ record { X₁ = X₁; w = w; hw' = hw }
-    mk_surjective L = ∣ (L.X₁, ∣ (L.w, ∣ (L.hw', refl) ∣₁) ∣₁) ∣₁
+    pub mod HasSmallLocalizedHom where
+      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+          (W : MorphismProperty (𝒞 ˢᵗ)) where
+        pub iff_of_isos {μ} : {X Y X' Y' : C} (e : X ≅⟨ 𝒞 ⟩ X') (e' : Y ≅⟨ 𝒞 ⟩ Y')
+            → HasSmallLocalizedHom {ℓ, κ, μ} W X Y ↔ HasSmallLocalizedHom {ℓ, κ, μ} W X' Y'
+        iff_of_isos e e' = Iff.trans (iff W (MorphismProperty.Q W)) (
+            Iff.trans
+              (Small.congr (
+                Iso.hom_congr (Functor.map_iso (MorphismProperty.Q W) e)
+                  (Functor.map_iso (MorphismProperty.Q W) e')))
+              (Iff.symm (iff W (MorphismProperty.Q W))))
 
-  abbrev pub HasRightResolutionsᵖ {ℓ κ μ ν} :
-      {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-      ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-      (Φ : LocalizerMorphism W₁ W₂)
-      → Ω
-  HasRightResolutionsᵖ {C₂} Φ = code_of ((X₂ : C₂) → Nonempty (RightResolution Φ X₂))
+        pub of_isos {μ} :
+            {X Y X' Y' : C} (e : X ≅⟨ 𝒞 ⟩ X') (e' : Y ≅⟨ 𝒞 ⟩ Y')
+            ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+            → HasSmallLocalizedHom {ℓ, κ, μ} W X' Y'
+        of_isos e e' ⦃slhW⦄ = (iff_of_isos e e').0 slhW
 
-  -- A localizer morphism has right resolutions when any object has a right resolution.
-  pub record HasRightResolutions {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ}
-      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-      {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) : Type 0 where
-    pub out : El (HasRightResolutionsᵖ Φ)
+        pub iff_target {μ} : (X : C) {Y Y' : C} (f : Y ⟶⟨ 𝒞 ⟩ Y') (hf : El (W Y Y' f))
+            → HasSmallLocalizedHom {ℓ, κ, μ} W X Y ↔ HasSmallLocalizedHom {ℓ, κ, μ} W X Y'
+        iff_target X f hf =
+            simp (iff W (MorphismProperty.Q W)) (
+              Small.congr (Iso.hom_congr (Iso.refl _ _) (iso_of_hom (MorphismProperty.Q W) W f hf)))
 
-  pub mod HasRightResolutions where
-    mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-        ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} where
-      pub fold : (h : (X₂ : C₂) → Nonempty (RightResolution Φ X₂)) → HasRightResolutions Φ
-      fold h = record { out = enc h }
+        pub iff_source {μ} : {X X' : C} (f : X ⟶⟨ 𝒞 ⟩ X') (hf : El (W X X' f)) (Y : C)
+            → HasSmallLocalizedHom {ℓ, κ, μ} W X Y ↔ HasSmallLocalizedHom {ℓ, κ, μ} W X' Y
+        iff_source f hf Y =
+            simp (iff W (MorphismProperty.Q W)) (
+              Small.congr (Iso.hom_congr (iso_of_hom (MorphismProperty.Q W) W f hf) (Iso.refl _ _)))
 
-      pub «unfold» : (h : HasRightResolutions Φ) (X₂ : C₂) → Nonempty (RightResolution Φ X₂)
-      «unfold» h = dec h.out
+    -- The type of morphisms from `X` to `Y` in the localized category
+    -- with respect to `W : MorphismProperty C` that is shrunk to `Type μ`
+    -- when `HasSmallLocalizedHom {_, _, μ} W X Y` holds.
+    -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+    abbrev pub SmallHom {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ)) (X Y : C)
+        ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+        → Type μ
+    SmallHom W X Y = Shrink (
+        (MorphismProperty.Q W).obj X
+        ⟶⟨ MorphismProperty.Localization.category W ⟩ (MorphismProperty.Q W).obj Y)
 
-    instance abbrev pub encodes {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂}
-        → Enc (HasRightResolutions Φ)
-    encodes {Φ} = record {
-      code = HasRightResolutionsᵖ Φ;
-      enc = λ h. h.out;
-      dec = λ h. record { out = h };
-    }
+    pub mod SmallHom where
+      abbrev pub coded {ℓ κ μ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+          {X Y : C} ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+          → Coded (SmallHom {ℓ, κ, μ} W X Y)
+      coded = Shrink.coded
 
-    instance pub mere {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂}
-        → Mere (HasRightResolutions Φ)
-    mere = Root.mere λ x _ _. x
+      mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
+        -- The canonical bijection
+        -- `SmallHom {_, _, ℓ₅} W X Y ≃ (L.obj X ⟶ L.obj Y)` when `L` is a
+        -- localization functor for `W : MorphismProperty C` and that
+        -- `HasSmallLocalizedHom {_, _, ℓ₅} W X Y` holds.
+        unfoldable pub equiv {ℓ₃ ℓ₄ ℓ₅} :
+            (W : MorphismProperty (𝒞 ˢᵗ)) {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+            (L : 𝒞 ⥤ 𝒟) ⦃locLW : Functor.IsLocalization L W⦄ {X Y : C}
+            ⦃slhW : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W X Y⦄
+            → SmallHom {ℓ₁, ℓ₂, ℓ₅} W X Y ≃ L.obj X ⟶⟨ 𝒟 ⟩ L.obj Y
+        equiv W L {X} {Y} =
+            Equiv.trans
+              (Equiv.symm (equiv_shrink (
+                  (MorphismProperty.Q W).obj X
+                  ⟶⟨ MorphismProperty.Localization.category W ⟩ (MorphismProperty.Q W).obj Y)))
+              (hom_equiv W (MorphismProperty.Q W) L)
 
-  from HasRightResolutions use
-      encodes as HasRightResolutions-encodes, mere as HasRightResolutions-mere
+        pub equiv-equiv_symm {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+            (W : MorphismProperty (𝒞 ˢᵗ)) {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+            {D' : Type ℓ₅} ⦃cD' : Coded D'⦄ ⦃𝒟' : Category {ℓ₅, ℓ₆} D'⦄ (L : 𝒞 ⥤ 𝒟)
+            ⦃locLW : Functor.IsLocalization L W⦄ (L' : 𝒞 ⥤ 𝒟')
+            ⦃locL'W : Functor.IsLocalization L' W⦄ (G : 𝒟 ⥤ 𝒟') (e : L ⋙ G ≅ᶠ L') {X Y : C}
+            ⦃slhW : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₇} W X Y⦄ (f : L.obj X ⟶⟨ 𝒟 ⟩ L.obj Y)
+            → ⟦ equiv W L' ⦃slhW = slhW⦄ ⟧ (⟦ Equiv.symm (equiv W L ⦃slhW = slhW⦄) ⟧ f)
+              ≡ (⇓ e.inv).app X ≫ G $₁ f ≫ (⇓ e.hom).app Y
+        unfolding equiv hom_equiv DFunLike.coe Equiv.trans
+        equiv-equiv_symm W L L' G e {X} {Y} f =
+            let Q = MorphismProperty.Q W in
+            rw
+              (Equiv.symm_apply_apply
+                  (equiv_shrink (Q.obj X ⟶⟨ MorphismProperty.Localization.category W ⟩ Q.obj Y))
+                  (⟦ hom_equiv W L Q {X = X} {Y = Y} ⟧ f),
+                hom_equiv_trans W L Q L' f)
+              (hom_equiv-eq W L L' G e f)
 
-  abbrev pub HasLeftResolutionsᵖ {ℓ κ μ ν} :
-      {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-      ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-      (Φ : LocalizerMorphism W₁ W₂)
-      → Ω
-  HasLeftResolutionsᵖ {C₂} Φ = code_of ((X₂ : C₂) → Nonempty (LeftResolution Φ X₂))
+      -- The element in `SmallHom W X Y` induced by `f : X ⟶ Y`.
+      unfoldable pub mk {ℓ κ μ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+          {X Y : C} ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → SmallHom {ℓ, κ, μ} W X Y
+      mk W ⦃slhW⦄ f =
+          ⟦ Equiv.symm (equiv W (MorphismProperty.Q W) ⦃slhW = slhW⦄) ⟧ (MorphismProperty.Q W $₁ f)
 
-  -- A localizer morphism has left resolutions when any object has a left resolution.
-  pub record HasLeftResolutions {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ}
-      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-      {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) : Type 0 where
-    pub out : El (HasLeftResolutionsᵖ Φ)
+      pub equiv-mk {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+          {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (L : 𝒞 ⥤ 𝒟)
+          ⦃locLW : Functor.IsLocalization L W⦄ {X Y : C}
+          ⦃slhW : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W X Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → ⟦ equiv W L ⦃slhW = slhW⦄ ⟧ (mk W f) ≡ L $₁ f
+      unfolding equiv mk hom_equiv DFunLike.coe Equiv.trans
+      equiv-mk W L {X} {Y} f = simp (hom_equiv_refl,
+          Equiv.symm_apply_apply
+            {α = ((MorphismProperty.Q W).obj X)
+              ⟶⟨ MorphismProperty.Localization.category W ⟩ ((MorphismProperty.Q W).obj Y)}
+            {β = Shrink {ℓ₁ ⊔ ℓ₂, ℓ₅} (
+              ◌⟶⟨◌⟩◌ ((MorphismProperty.Q W).obj X) (MorphismProperty.Localization.category W)
+                ((MorphismProperty.Q W).obj Y))},
+          hom_equiv-map)
 
-  pub mod HasLeftResolutions where
-    mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-        ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} where
-      pub fold : (h : (X₂ : C₂) → Nonempty (LeftResolution Φ X₂)) → HasLeftResolutions Φ
-      fold h = record { out = enc h }
+      -- The formal inverse in `SmallHom W X Y` of a morphism `f : Y ⟶ X` such
+      -- that `W Y X f`.
+      unfoldable pub mk_inv {ℓ κ μ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+          {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (W Y X f))
+          ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+          → SmallHom {ℓ, κ, μ} W X Y
+      mk_inv {W} f hf ⦃slhW⦄ =
+          ⟦ Equiv.symm (equiv W (MorphismProperty.Q W) ⦃slhW = slhW⦄) ⟧
+            (iso_of_hom (MorphismProperty.Q W) W f hf).inv
 
-      pub «unfold» : (h : HasLeftResolutions Φ) (X₂ : C₂) → Nonempty (LeftResolution Φ X₂)
-      «unfold» h = dec h.out
+      pub equiv-mk_inv {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+          ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {W : MorphismProperty (𝒞 ˢᵗ)} (L : 𝒞 ⥤ 𝒟)
+          ⦃locLW : Functor.IsLocalization L W⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (W Y X f))
+          ⦃slhW : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W X Y⦄
+          → ⟦ equiv W L ⦃slhW = slhW⦄ ⟧ (mk_inv f hf) ≡ (iso_of_hom L W f hf).inv
+      unfolding equiv mk_inv hom_equiv DFunLike.coe Equiv.trans
+      equiv-mk_inv {C} {W} L {X} {Y} f hf = simp (hom_equiv-iso_of_hom-inv,
+          Equiv.symm_apply_apply
+            {α = ◌⟶⟨◌⟩◌ {ℓ₁, ℓ₁ ⊔ ℓ₂} ((MorphismProperty.Q {ℓ₁, ℓ₂} {C = C} W).obj X)
+              (MorphismProperty.Localization.category {ℓ₁, ℓ₂} {C = C} W)
+              ((MorphismProperty.Q {ℓ₁, ℓ₂} {C = C} W).obj Y)})
 
-    instance abbrev pub encodes {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂}
-        → Enc (HasLeftResolutions Φ)
-    encodes {Φ} = record {
-      code = HasLeftResolutionsᵖ Φ;
-      enc = λ h. h.out;
-      dec = λ h. record { out = h };
-    }
+      -- The composition on `SmallHom W`.
+      unfoldable pub comp {ℓ κ μ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+          {X Y Z : C} ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+          ⦃slhW' : HasSmallLocalizedHom {ℓ, κ, μ} W Y Z⦄
+          ⦃slhW'' : HasSmallLocalizedHom {ℓ, κ, μ} W X Z⦄ (α : SmallHom {ℓ, κ, μ} W X Y)
+          (β : SmallHom {ℓ, κ, μ} W Y Z)
+          → SmallHom {ℓ, κ, μ} W X Z
+      comp {W} ⦃slhW⦄ ⦃slhW'⦄ ⦃slhW''⦄ α β =
+          ⟦ Equiv.symm (equiv W (MorphismProperty.Q W) ⦃slhW = slhW''⦄) ⟧ (
+            ⟦ equiv W (MorphismProperty.Q W) ⦃slhW = slhW⦄ ⟧ α
+            ≫ ⟦ equiv W (MorphismProperty.Q W) ⦃slhW = slhW'⦄ ⟧ β)
 
-    instance pub mere {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂}
-        → Mere (HasLeftResolutions Φ)
-    mere = Root.mere λ x _ _. x
+      pub equiv-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+          ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {W : MorphismProperty (𝒞 ˢᵗ)} (L : 𝒞 ⥤ 𝒟)
+          ⦃locLW : Functor.IsLocalization L W⦄ {X Y Z : C}
+          ⦃slhW : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W X Y⦄
+          ⦃slhW' : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W Y Z⦄
+          ⦃slhW'' : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W X Z⦄ (α : SmallHom {ℓ₁, ℓ₂, ℓ₅} W X Y)
+          (β : SmallHom {ℓ₁, ℓ₂, ℓ₅} W Y Z)
+          → ⟦ equiv W L ⦃slhW = slhW''⦄ ⟧ (comp α β)
+            ≡ ⟦ equiv W L ⦃slhW = slhW⦄ ⟧ α ≫ ⟦ equiv W L ⦃slhW = slhW'⦄ ⟧ β
+      unfolding comp equiv hom_equiv DFunLike.coe Equiv.trans
+      equiv-comp {W} L {X} {Z} α β =
+          let Q = MorphismProperty.Q W in
+          simp
+            (Equiv.symm_apply_apply (equiv_shrink
+                  (Q.obj X ⟶⟨ MorphismProperty.Localization.category W ⟩ Q.obj Z)),
+              hom_equiv_refl, hom_equiv-comp)
 
-  from HasLeftResolutions use encodes as HasLeftResolutions-encodes, mere as HasLeftResolutions-mere
+      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+          {X Y : C} where
+        pub mk-comp-mk {μ} :
+            {Z : C} ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+            ⦃slhW' : HasSmallLocalizedHom {ℓ, κ, μ} W Y Z⦄
+            ⦃slhW'' : HasSmallLocalizedHom {ℓ, κ, μ} W X Z⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+            → comp ⦃slhW'' = slhW''⦄ (mk W f) (mk W g) ≡ mk W (f ≫ g)
+        unfolding Injectiveᵖ
+        mk-comp-mk f g = out_eq (
+            Equiv.injective (equiv W (MorphismProperty.Q W))
+            ⬝ _
+            ⬝ _
+            ⬝ in_eq (
+                rw (equiv-comp (MorphismProperty.Q W), equiv-mk W (MorphismProperty.Q W),
+                    equiv-mk W (MorphismProperty.Q W), equiv-mk W (MorphismProperty.Q W))
+                  (sym (Functor.map-comp (MorphismProperty.Q W) f g))))
 
-  pub mod RightResolution where
-    -- The type of morphisms in the category `RightResolution Φ X₂`.
-    pub record Hom {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} (R R' : RightResolution Φ X₂) : Type μ where
-      -- a morphism in the source category
-      pub f : R.X₁ ⟶⟨ 𝒞₁ ⟩ R'.X₁
-      pub comm' : R.w ≫ Φ.functor $₁ f ≐ R'.w
+        pub comp-mk-id {μ} :
+            ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+            ⦃slhW' : HasSmallLocalizedHom {ℓ, κ, μ} W Y Y⦄ (α : SmallHom {ℓ, κ, μ} W X Y)
+            → comp α (mk W (𝟙⟨ 𝒞 ⟩ Y)) ≡ α
+        comp-mk-id ⦃slhW⦄ α =
+            let Q = MorphismProperty.Q W in
+            let m = mk W (𝟙⟨ 𝒞 ⟩ Y) in
+            Injective.unfold (Equiv.injective (equiv W Q)) (comp α m) α (
+              simp (equiv-comp Q α m, equiv-mk W Q (𝟙⟨ 𝒞 ⟩ Y), Functor.map-id Q Y,
+                  Category.comp-id (⟦ equiv W Q ⦃slhW = slhW⦄ ⟧ α))
+                refl)
 
-    pub mod Hom where
-      mod _ {ℓ κ} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} where
-        instance abbrev pub coded {μ ν} :
-            ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-            {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂}
-            {R R' : RightResolution Φ X₂}
-            → Coded (Hom R R')
-        coded =
-            by_fields (_ × _) (λ s. (s.f, s.comm')) (λ t. record { f = t.0; comm' = t.1 })
-              λ _. Id.refl
+        pub mk-id-comp {μ} :
+            ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+            ⦃slhW' : HasSmallLocalizedHom {ℓ, κ, μ} W X X⦄ (α : SmallHom {ℓ, κ, μ} W X Y)
+            → comp (mk W (𝟙⟨ 𝒞 ⟩ X)) α ≡ α
+        unfolding Injectiveᵖ
+        mk-id-comp α = out_eq (
+            Equiv.injective (equiv W (MorphismProperty.Q W))
+            ⬝ _
+            ⬝ _
+            ⬝ in_eq (
+                simp (equiv-comp (MorphismProperty.Q W), equiv-mk W (MorphismProperty.Q W),
+                    Functor.map-id (MorphismProperty.Q W), Category.id-comp)
+                  refl))
 
-        mod _ {μ ν} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-            {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-            {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} {R R' : RightResolution Φ X₂} where
-          pub comm : (f : Hom R R') → R.w ≫ Φ.functor $₁ f.f ≡ R'.w
-          comm f = dec f.comm'
+        pub comp_assoc {μ} :
+            {Z T : C} ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+            ⦃slhW' : HasSmallLocalizedHom {ℓ, κ, μ} W X Z⦄
+            ⦃slhW'' : HasSmallLocalizedHom {ℓ, κ, μ} W X T⦄
+            ⦃slhW''' : HasSmallLocalizedHom {ℓ, κ, μ} W Y Z⦄
+            ⦃slhW'''' : HasSmallLocalizedHom {ℓ, κ, μ} W Y T⦄
+            ⦃slhW''''' : HasSmallLocalizedHom {ℓ, κ, μ} W Z T⦄ (α : SmallHom {ℓ, κ, μ} W X Y)
+            (β : SmallHom {ℓ, κ, μ} W Y Z) (γ : SmallHom {ℓ, κ, μ} W Z T)
+            → comp (comp α β) γ ≡ comp α (comp β γ)
+        unfolding Injectiveᵖ
+        comp_assoc α β γ = out_eq (
+            Equiv.injective (equiv W (MorphismProperty.Q W))
+            ⬝ _
+            ⬝ _
+            ⬝ in_eq (
+                rw (equiv-comp (MorphismProperty.Q W), equiv-comp (MorphismProperty.Q W),
+                  equiv-comp (MorphismProperty.Q W), equiv-comp (MorphismProperty.Q W),
+                  Category.assoc)))
 
-          pub ext : {x y : Hom R R'} (f : x.f ≡ y.f) → x ≡ y
-          ext {x} f i = record { f = f i; comm' = rw (back f i) x.comm' }
+        pub mk-comp-mk_inv {μ} :
+            ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+            ⦃slhW' : HasSmallLocalizedHom {ℓ, κ, μ} W Y X⦄
+            ⦃slhW'' : HasSmallLocalizedHom {ℓ, κ, μ} W Y Y⦄ (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (W Y X f))
+            → comp (mk W f) (mk_inv f hf ⦃slhW = slhW⦄) ≡ mk W (𝟙⟨ 𝒞 ⟩ Y)
+        unfolding Injectiveᵖ
+        mk-comp-mk_inv f hf = out_eq (
+            Equiv.injective (equiv W (MorphismProperty.Q W))
+            ⬝ _
+            ⬝ _
+            ⬝ in_eq (
+                simp (equiv-comp (MorphismProperty.Q W), equiv-mk W (MorphismProperty.Q W),
+                    equiv-mk_inv (MorphismProperty.Q W),
+                    iso_of_hom-hom-inv-id (MorphismProperty.Q W) W,
+                    Functor.map-id (MorphismProperty.Q W))
+                  refl))
 
-          pub ext_iff : {x y : Hom R R'} → x ≡ y ↔ x.f ≡ y.f
-          ext_iff = (ap λ z. z.f, ext)
+        pub mk_inv-comp-mk {μ} :
+            ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} W X X⦄
+            ⦃slhW' : HasSmallLocalizedHom {ℓ, κ, μ} W X Y⦄
+            ⦃slhW'' : HasSmallLocalizedHom {ℓ, κ, μ} W Y X⦄ (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (W Y X f))
+            → comp (mk_inv f hf ⦃slhW = slhW'⦄) (mk W f) ≡ mk W (𝟙⟨ 𝒞 ⟩ X)
+        unfolding Injectiveᵖ
+        mk_inv-comp-mk f hf = out_eq (
+            Equiv.injective (equiv W (MorphismProperty.Q W))
+            ⬝ _
+            ⬝ _
+            ⬝ in_eq (
+                simp (equiv-comp (MorphismProperty.Q W), equiv-mk W (MorphismProperty.Q W),
+                    equiv-mk_inv (MorphismProperty.Q W),
+                    iso_of_hom-inv-hom-id (MorphismProperty.Q W) W,
+                    Functor.map-id (MorphismProperty.Q W))
+                  refl))
 
-          pub comm_assoc : (f : Hom R R') {Z : C₂} (h : Φ.functor.obj R'.X₁ ⟶⟨ 𝒞₂ ⟩ Z)
-              → R.w ≫ Φ.functor $₁ f.f ≫ h ≡ R'.w ≫ h
-          comm_assoc f h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec f.comm') h
+      -- Up to an equivalence, the type `SmallHom {_, _, μ} W X Y` does not
+      -- depend on the universe `μ`.
+      unfoldable pub chg_univ {ℓ κ μ ν} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {W : MorphismProperty (𝒞 ˢᵗ)}
+          {X Y : C} ⦃slhW : HasSmallLocalizedHom {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ W X Y⦄
+          ⦃slhW' : HasSmallLocalizedHom {ℓ, κ, ν} ⦃𝒞 = 𝒞⦄ W X Y⦄
+          → SmallHom {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ W X Y ≃ SmallHom {ℓ, κ, ν} ⦃𝒞 = 𝒞⦄ W X Y
+      chg_univ 𝒞 {W} {X} {Y} ⦃slhW⦄ =
+          let instance i𝒞 = 𝒞 in
+          Equiv.trans (equiv W (MorphismProperty.Q W)) (Equiv.symm (equiv W (MorphismProperty.Q W)))
 
-        -- The identity of an object in `RightResolution Φ X₂`.
-        unfoldable pub id {μ ν} :
-            ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-            {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂}
-            (R : RightResolution Φ X₂)
-            → Hom R R
-        id ⦃𝒞₁⦄ ⦃𝒞₂⦄ {Φ} {X₂} R = record {
-          f = 𝟙⟨ 𝒞₁ ⟩ R.X₁;
-          comm' = in_eq (
-              rw (out_eq (Φ.functor.map_id' R.X₁),
-                out_eq (𝒞₂.comp_id' X₂ (Φ.functor.obj R.X₁) R.w)));
-        }
+      pub equiv-chg_univ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+          {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+          ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {W : MorphismProperty (𝒞 ˢᵗ)} (L : 𝒞 ⥤ 𝒟)
+          ⦃locLW : Functor.IsLocalization L W⦄ {X Y : C}
+          ⦃slhW : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W X Y⦄
+          ⦃slhW' : HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₆} W X Y⦄ (e : SmallHom W X Y)
+          → ⟦ equiv W L ⦃slhW = slhW'⦄ ⟧ (⟦ chg_univ 𝒞 ⦃slhW = slhW⦄ ⦃slhW' = slhW'⦄ ⟧ e)
+            ≡ ⟦ equiv W L ⦃slhW = slhW⦄ ⟧ e
+      unfolding chg_univ DFunLike.coe Equiv.trans
+      equiv-chg_univ {W} L {X} {Y} ⦃slhW⦄ e =
+          let Q = MorphismProperty.Q W in
+          let G = (uniq Q L W).functor in
+          let i = comp_uniq_functor Q L W in
+          obtain (Surjective.unfold (Equiv.surjective (Equiv.symm (equiv W Q))) e) λ _ h. rw (← h) (
+            simp
+              (Equiv.apply_symm_apply {α = SmallHom W X Y}
+                  {β = ((MorphismProperty.Q W).obj X)
+                    ⟶⟨ MorphismProperty.Localization.category W ⟩ ((MorphismProperty.Q W).obj Y)},
+                equiv-equiv_symm _ Q _ G i, equiv-equiv_symm _ Q _ G i))
 
-        mod _ {μ ν} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-            {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-            {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} where
-          pub id-f : (R : RightResolution Φ X₂) → (id R).f ≡ 𝟙⟨ 𝒞₁ ⟩ R.X₁
-          unfolding CategoryStruct-id id
-          id-f R = refl
+  from Localization.HasSmallLocalizedHom use
+      encodes as Localization-HasSmallLocalizedHom-encodes,
+      mere as Localization-HasSmallLocalizedHom-mere
+  from Localization use HasSmallLocalizedHom-small as Localization-HasSmallLocalizedHom-small
 
-          -- The composition of morphisms in `RightResolution Φ X₂`.
-          unfoldable pub comp :
-              {R R' R'' : RightResolution Φ X₂} (φ : Hom R R') (ψ : Hom R' R'') → Hom R R''
-          comp φ ψ = record {
-            f = φ.f ≫ ψ.f;
-            comm' = in_eq (rw (Functor.map-comp, comm_assoc, comm));
-          }
-
-          pub comp-f : {R R' R'' : RightResolution Φ X₂} (φ : Hom R R') (ψ : Hom R' R'')
-              → (comp φ ψ).f ≡ φ.f ≫ ψ.f
-          unfolding CategoryStruct-comp comp
-          comp-f φ ψ = refl
-
-    from Hom use coded as Hom-coded
-
-    instance abbrev pub category {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂}
-        → Category {ℓ ⊔ ν, μ} (RightResolution Φ X₂)
-    category = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
-        id = λ X. ⇑ (Hom.id X);
-        comp = λ _ _ _ a a'. ⇑ (Hom.comp (⇓ a) (⇓ a'));
-      };
-      id_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap (λ h. ⇑ h) (Hom.ext (rw (Hom.comp-f, Hom.id-f, Category.id-comp))));
-      comp_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap (λ h. ⇑ h) (Hom.ext (rw (Hom.comp-f, Hom.id-f, Category.comp-id))));
-      assoc' =
-          unfold CategoryStruct-comp in
-          λ _ _ _ _ f g h. in_eq (ap (λ k. ⇑ k) (Hom.ext (simp (Hom.comp-f, Category.assoc))));
-    }
-
-  from RightResolution.Hom use coded as RightResolution-Hom-coded
-  from RightResolution use category as RightResolution-category
-
-pub from LocalizerMorphism.RightResolution use
-    coded as LocalizerMorphism-RightResolution-coded,
-    category as LocalizerMorphism-RightResolution-category
-pub from LocalizerMorphism.LeftResolution use coded as LocalizerMorphism-LeftResolution-coded
-pub from LocalizerMorphism.HasRightResolutions use
-    encodes as LocalizerMorphism-HasRightResolutions-encodes,
-    mere as LocalizerMorphism-HasRightResolutions-mere
-pub from LocalizerMorphism.HasLeftResolutions use
-    encodes as LocalizerMorphism-HasLeftResolutions-encodes,
-    mere as LocalizerMorphism-HasLeftResolutions-mere
-pub from LocalizerMorphism.RightResolution.Hom use
-    coded as LocalizerMorphism-RightResolution-Hom-coded
-
-abbrev pub RightResolutionᶜ {ℓ κ μ ν} :
-    {C₁ : Type ℓ} {cC₁ : Coded C₁} {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ {𝒞₁ : Category {ℓ, μ} C₁}
-    {𝒞₂ : Category {κ, ν} C₂} {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-    (Φ : LocalizerMorphism ⦃cC₁ = cC₁⦄ ⦃𝒞₁ = 𝒞₁⦄ ⦃𝒞₂ = 𝒞₂⦄ W₁ W₂) (X₂ : C₂)
-    → Category {ℓ ⊔ ν, μ} (LocalizerMorphism.RightResolution ⦃cC₁ = cC₁⦄ ⦃𝒞₁ = 𝒞₁⦄ ⦃𝒞₂ = 𝒞₂⦄ Φ X₂)
-RightResolutionᶜ {cC₁} {𝒞₁} {𝒞₂} Φ X₂ =
-    LocalizerMorphism.RightResolution.category ⦃cC₁ = cC₁⦄ ⦃𝒞₁ = 𝒞₁⦄ ⦃𝒞₂ = 𝒞₂⦄
-
-pub mod LocalizerMorphism where
-  pub mod RightResolution where
-    mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-        ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} where
-      pub id-f : (R : RightResolution Φ X₂) → (⇓ (𝟙⟨ RightResolutionᶜ Φ X₂ ⟩ R)).f ≡ 𝟙⟨ 𝒞₁ ⟩ R.X₁
-      unfolding CategoryStruct-id Hom.id
-      id-f R = refl
-
-      pub comp-f :
-          {R R' R'' : RightResolution Φ X₂} (φ : R ⟶⟨ RightResolutionᶜ Φ X₂ ⟩ R')
-          (ψ : R' ⟶⟨ RightResolutionᶜ Φ X₂ ⟩ R'')
-          → (⇓ (φ ≫ ψ)).f ≡ (⇓ φ).f ≫ (⇓ ψ).f
-      unfolding CategoryStruct-comp Hom.comp
-      comp-f φ ψ = refl
-
-      pub comp-f_assoc :
-          {R R' R'' : RightResolution Φ X₂} (φ : R ⟶⟨ RightResolutionᶜ Φ X₂ ⟩ R')
-          (ψ : R' ⟶⟨ RightResolutionᶜ Φ X₂ ⟩ R'') {Z : C₁} (h : R''.X₁ ⟶⟨ 𝒞₁ ⟩ Z)
-          → (⇓ (φ ≫ ψ)).f ≫ h ≡ (⇓ φ).f ≫ (⇓ ψ).f ≫ h
-      comp-f_assoc φ ψ h = simp (comp-f, Category.assoc)
-
-      pub hom_ext :
-          {R R' : RightResolution Φ X₂} {φ₁ φ₂ : R ⟶⟨ RightResolutionᶜ Φ X₂ ⟩ R'}
-          (h : (⇓ φ₁).f ≡ (⇓ φ₂).f)
-          → φ₁ ≡ φ₂
-      hom_ext {φ₂} h = rw (Hom.ext {y = ⇓ φ₂} h)
-
-      pub hom_ext_iff : {R R' : RightResolution Φ X₂} {φ₁ φ₂ : R ⟶⟨ RightResolutionᶜ Φ X₂ ⟩ R'}
-          → φ₁ ≡ φ₂ ↔ (⇓ φ₁).f ≡ (⇓ φ₂).f
-      hom_ext_iff = (ap λ φ. (⇓ φ).f, hom_ext)
-
-  pub mod LeftResolution where
-    -- The type of morphisms in the category `LeftResolution Φ X₂`.
-    pub record Hom {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} (L L' : LeftResolution Φ X₂) : Type μ where
-      -- a morphism in the source category
-      pub f : L.X₁ ⟶⟨ 𝒞₁ ⟩ L'.X₁
-      pub comm' : Φ.functor $₁ f ≫ L'.w ≐ L.w
-
-    pub mod Hom where
-      mod _ {ℓ κ} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} where
-        instance abbrev pub coded {μ ν} :
-            ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-            {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂}
-            {L L' : LeftResolution Φ X₂}
-            → Coded (Hom L L')
-        coded =
-            by_fields (_ × _) (λ s. (s.f, s.comm')) (λ t. record { f = t.0; comm' = t.1 })
-              λ _. Id.refl
-
-        mod _ {μ ν} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-            {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-            {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} {L L' : LeftResolution Φ X₂} where
-          pub ext : {x y : Hom L L'} (f : x.f ≡ y.f) → x ≡ y
-          ext {x} {y} f =
-              subst (λ g. (c : El (Φ.functor $₁ g ≫ L'.w ≡ᵖ L.w)) → x ≡ record { f = g; comm' = c })
-                f (λ c. refl) y.comm'
-
-          pub ext_iff : {x y : Hom L L'} → x ≡ y ↔ x.f ≡ y.f
-          ext_iff = (ap λ z. z.f, ext)
-
-          pub comm_assoc :
-              (f : Hom L L') {Z : C₂} (h : X₂ ⟶⟨ 𝒞₂ ⟩ Z) → Φ.functor $₁ f.f ≫ L'.w ≫ h ≡ L.w ≫ h
-          comm_assoc f h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec f.comm') h
-
-        -- The identity of an object in `LeftResolution Φ X₂`.
-        unfoldable pub id {μ ν} :
-            ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-            {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂}
-            (L : LeftResolution Φ X₂)
-            → Hom L L
-        id ⦃𝒞₁⦄ ⦃𝒞₂⦄ {Φ} {X₂} L = record {
-          f = 𝟙⟨ 𝒞₁ ⟩ L.X₁;
-          comm' = in_eq (
-              rw (out_eq (Φ.functor.map_id' L.X₁),
-                out_eq (𝒞₂.id_comp' (Φ.functor.obj L.X₁) X₂ L.w)));
-        }
-
-        pub id-f {μ ν} :
-            ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-            {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-            {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} (L : LeftResolution Φ X₂)
-            → (id L).f ≡ 𝟙⟨ 𝒞₁ ⟩ L.X₁
-        unfolding CategoryStruct-id id
-        id-f L = refl
-
-        -- The composition of morphisms in `LeftResolution Φ X₂`.
-        unfoldable pub comp {μ ν} :
-            ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-            {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂}
-            {L L' L'' : LeftResolution Φ X₂} (φ : Hom L L') (ψ : Hom L' L'')
-            → Hom L L''
-        comp ⦃𝒞₂⦄ {Φ} {X₂} {L} {L'} {L''} φ ψ = record {
-          f = φ.f ≫ ψ.f;
-          comm' = in_eq (
-              rw (out_eq (Φ.functor.map_comp' L.X₁ L'.X₁ L''.X₁ φ.f ψ.f),
-                out_eq (
-                  𝒞₂.assoc' (Φ.functor.obj L.X₁) (Φ.functor.obj L'.X₁) (Φ.functor.obj L''.X₁) X₂
-                    (Φ.functor $₁ φ.f) (Φ.functor $₁ ψ.f) L''.w),
-                out_eq ψ.comm', out_eq φ.comm'));
-        }
-
-        pub comp-f {μ ν} :
-            ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄
-            {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-            {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} {L L' L'' : LeftResolution Φ X₂} (φ : Hom L L')
-            (ψ : Hom L' L'')
-            → (comp φ ψ).f ≡ φ.f ≫ ψ.f
-        unfolding CategoryStruct-comp comp
-        comp-f φ ψ = refl
-
-      pub comm {ℓ κ μ ν} :
-          {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-          ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-          {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂} {L L' : LeftResolution Φ X₂} (s : Hom L L')
-          → Φ.functor $₁ s.f ≫ L'.w ≡ L.w
-      comm s = out_eq s.comm'
-
-    from Hom use coded as Hom-coded
-
-    instance abbrev pub category {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {Φ : LocalizerMorphism W₁ W₂} {X₂ : C₂}
-        → Category {ℓ ⊔ ν, μ} (LeftResolution Φ X₂)
-    category = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
-        id = λ X. ⇑ (Hom.id X);
-        comp = λ _ _ _ a a'. ⇑ (Hom.comp (⇓ a) (⇓ a'));
-      };
-      id_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap ⇑ (Hom.ext (rw (Hom.comp-f, Hom.id-f, Category.id-comp))));
-      comp_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap ⇑ (Hom.ext (rw (Hom.comp-f, Hom.id-f, Category.comp-id))));
-      assoc' =
-          unfold CategoryStruct-comp in
-          λ _ _ _ _ f g h. in_eq (ap ⇑ (Hom.ext (simp (Hom.comp-f, Category.assoc))));
-    }
-
-  from LeftResolution.Hom use coded as LeftResolution-Hom-coded
-  from LeftResolution use category as LeftResolution-category
-
-pub from LocalizerMorphism.LeftResolution.Hom use
-    coded as LocalizerMorphism-LeftResolution-Hom-coded
-pub from LocalizerMorphism.LeftResolution use category as LocalizerMorphism-LeftResolution-category
-
-abbrev pub LeftResolutionᶜ {ℓ κ μ ν} :
-    {C₁ : Type ℓ} {cC₁ : Coded C₁} {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ {𝒞₁ : Category {ℓ, μ} C₁}
-    {𝒞₂ : Category {κ, ν} C₂} {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-    (Φ : LocalizerMorphism ⦃cC₁ = cC₁⦄ ⦃𝒞₁ = 𝒞₁⦄ ⦃𝒞₂ = 𝒞₂⦄ W₁ W₂) (X₂ : C₂)
-    → Category {ℓ ⊔ ν, μ} (LocalizerMorphism.LeftResolution ⦃cC₁ = cC₁⦄ ⦃𝒞₁ = 𝒞₁⦄ ⦃𝒞₂ = 𝒞₂⦄ Φ X₂)
-LeftResolutionᶜ {cC₁} {𝒞₁} {𝒞₂} Φ X₂ =
-    LocalizerMorphism.LeftResolution.category ⦃cC₁ = cC₁⦄ ⦃𝒞₁ = 𝒞₁⦄ ⦃𝒞₂ = 𝒞₂⦄
+pub from CategoryTheory.Localization.HasSmallLocalizedHom use
+    encodes as CategoryTheory-Localization-HasSmallLocalizedHom-encodes,
+    mere as CategoryTheory-Localization-HasSmallLocalizedHom-mere
+pub from CategoryTheory.Localization use
+    HasSmallLocalizedHom-small as CategoryTheory-Localization-HasSmallLocalizedHom-small
 
 pub mod LocalizerMorphism where
-  pub mod LeftResolution where
-    mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-        ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} where
-      pub id-f :
-          {X₂ : C₂} (L : LeftResolution Φ X₂) → (⇓ (𝟙⟨ LeftResolutionᶜ Φ X₂ ⟩ L)).f ≡ 𝟙⟨ 𝒞₁ ⟩ L.X₁
-      unfolding CategoryStruct-id Hom.id
-      id-f L = refl
-
-      pub comp-f :
-          {X₂ : C₂} {L L' L'' : LeftResolution Φ X₂} (φ : L ⟶⟨ LeftResolutionᶜ Φ X₂ ⟩ L')
-          (ψ : L' ⟶⟨ LeftResolutionᶜ Φ X₂ ⟩ L'')
-          → (⇓ (φ ≫ ψ)).f ≡ (⇓ φ).f ≫ (⇓ ψ).f
-      unfolding CategoryStruct-comp Hom.comp
-      comp-f φ ψ = refl
-
-      pub comp-f_assoc :
-          {X₂ : C₂} {L L' L'' : LeftResolution Φ X₂} (φ : L ⟶⟨ LeftResolutionᶜ Φ X₂ ⟩ L')
-          (ψ : L' ⟶⟨ LeftResolutionᶜ Φ X₂ ⟩ L'') {Z : C₁} (h : L''.X₁ ⟶⟨ 𝒞₁ ⟩ Z)
-          → (⇓ (φ ≫ ψ)).f ≫ h ≡ (⇓ φ).f ≫ (⇓ ψ).f ≫ h
-      comp-f_assoc φ ψ h = simp (comp-f, Category.assoc)
-
-      pub hom_ext :
-          {X₂ : C₂} {L L' : LeftResolution Φ X₂} {φ₁ φ₂ : L ⟶⟨ LeftResolutionᶜ Φ X₂ ⟩ L'}
-          (h : (⇓ φ₁).f ≡ (⇓ φ₂).f)
-          → φ₁ ≡ φ₂
-      hom_ext {φ₁} {φ₂} h i = ⇑ (Hom.ext {x = ⇓ φ₁} {y = ⇓ φ₂} h i)
-
-      pub hom_ext_iff :
-          {X₂ : C₂} {L L' : LeftResolution Φ X₂} {φ₁ φ₂ : L ⟶⟨ LeftResolutionᶜ Φ X₂ ⟩ L'}
-          → φ₁ ≡ φ₂ ↔ (⇓ φ₁).f ≡ (⇓ φ₂).f
-      hom_ext_iff = (ap λ φ. (⇓ φ).f, hom_ext)
-
-      -- The canonical map `LeftResolution Φ X₂ → RightResolution
-      -- (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀)`.
-      abbrev pub op :
-          {X₂ : C₂} (L : LeftResolution Φ X₂) → RightResolution (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀)
-      op L = record { X₁ = record { unop = L.X₁ }; w = L.w ᵒᵖ₁; hw' = L.hw' }
-
-      pub op_w : {X₂ : C₂} (L : LeftResolution Φ X₂) → (op L).w ≡ L.w ᵒᵖ₁
-      op_w L = refl
-
-      pub op-X₁ : {X₂ : C₂} (L : LeftResolution Φ X₂) → (op L).X₁ ≡ L.X₁ ᵒᵖ₀
-      op-X₁ L = refl
-
-      -- The canonical map `LeftResolution (LocalizerMorphism.op Φ) X₂ →
-      -- RightResolution Φ X₂.unop`.
-      abbrev pub unop :
-          {X₂ : C₂ ᵒᵖ} (L : LeftResolution (LocalizerMorphism.op Φ) X₂) → RightResolution Φ X₂.unop
-      unop L = record { X₁ = L.X₁.unop; w = L.w ᵘⁿᵒᵖ₁; hw' = L.hw' }
-
-      pub unop-X₁ :
-          {X₂ : C₂ ᵒᵖ} (L : LeftResolution (LocalizerMorphism.op Φ) X₂) → (unop L).X₁ ≡ L.X₁.unop
-      unop-X₁ L = refl
-
-      pub unop_w :
-          {X₂ : C₂ ᵒᵖ} (L : LeftResolution (LocalizerMorphism.op Φ) X₂) → (unop L).w ≡ L.w ᵘⁿᵒᵖ₁
-      unop_w L = refl
-
-  pub mod RightResolution where
-    mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-        ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} {Φ : LocalizerMorphism W₁ W₂} where
-      mod _ {X₂ : C₂} (L : RightResolution Φ X₂) where
-        -- The canonical map `RightResolution Φ X₂ → LeftResolution
-        -- (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀)`.
-        abbrev pub op : LeftResolution (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀)
-        op = record { X₁ = record { unop = L.X₁ }; w = L.w ᵒᵖ₁; hw' = L.hw' }
-
-        pub op_w : op.w ≡ L.w ᵒᵖ₁
-        op_w = refl
-
-        pub op-X₁ : op.X₁ ≡ L.X₁ ᵒᵖ₀
-        op-X₁ = refl
-
-      mod _ {X₂ : C₂ ᵒᵖ} (L : RightResolution (LocalizerMorphism.op Φ) X₂) where
-        -- The canonical map `RightResolution (LocalizerMorphism.op Φ) X₂ →
-        -- LeftResolution Φ X₂.unop`.
-        abbrev pub unop : LeftResolution Φ X₂.unop
-        unop = record { X₁ = L.X₁.unop; w = L.w ᵘⁿᵒᵖ₁; hw' = L.hw' }
-
-        pub unop-X₁ : unop.X₁ ≡ L.X₁.unop
-        unop-X₁ = refl
-
-        pub unop_w : unop.w ≡ L.w ᵘⁿᵒᵖ₁
-        unop_w = refl
-
-  mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-      {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (X₂ : C₂) where
-    pub Nonempty-LeftResolution_iff_op :
-        Nonempty (LeftResolution Φ X₂) ↔ Nonempty (RightResolution (op Φ) (X₂ ᵒᵖ₀))
-    Nonempty-LeftResolution_iff_op =
-        (λ h. nonempty_elim h λ L. Nonempty.intro (LeftResolution.op L),
-          λ h. nonempty_elim h λ R. Nonempty.intro (RightResolution.unop R))
-
-    pub Nonempty-RightResolution_iff_op :
-        Nonempty (RightResolution Φ X₂) ↔ Nonempty (LeftResolution (op Φ) (X₂ ᵒᵖ₀))
-    Nonempty-RightResolution_iff_op =
-        (λ h. nonempty_elim h λ R. Nonempty.intro (RightResolution.op R),
-          λ h. nonempty_elim h λ L. Nonempty.intro (LeftResolution.unop L))
-
-  pub mod HasLeftResolutions where
-    pub iff_op {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        (Φ : LocalizerMorphism W₁ W₂)
-        → HasLeftResolutions Φ ↔ HasRightResolutions (op Φ)
-    iff_op Φ =
-        (λ h.
-            dec (
-              in_all λ X. nonempty_elim (h.out ⬝ X.unop) λ L. Nonempty.intro (LeftResolution.op L)),
-          λ h. dec (
-            in_all
-              λ X. nonempty_elim (h.out ⬝ (X ᵒᵖ₀)) λ R. Nonempty.intro (RightResolution.unop R)))
-
-  pub mod HasRightResolutions where
-    pub iff_op {ℓ κ μ ν} :
-        {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-        ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        (Φ : LocalizerMorphism W₁ W₂)
-        → HasRightResolutions Φ ↔ HasLeftResolutions (op Φ)
-    iff_op Φ =
-        (λ h.
-            dec (
-              in_all
-                λ X. nonempty_elim (h.out ⬝ X.unop) λ R. Nonempty.intro (RightResolution.op R)),
-          λ h. dec (
-            in_all
-              λ X. nonempty_elim (h.out ⬝ (X ᵒᵖ₀)) λ L. Nonempty.intro (LeftResolution.unop L)))
-
-  mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-      ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-      {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) where
-    pub has_left_resolutions_opposite_op_op :
-        ⦃rrΦ : HasRightResolutions Φ⦄ → HasLeftResolutions (op Φ)
-    has_left_resolutions_opposite_op_op ⦃rrΦ⦄ = (HasRightResolutions.iff_op Φ).0 rrΦ
-
-    pub has_right_resolutions_opposite_op_op :
-        ⦃lrΦ : HasLeftResolutions Φ⦄ → HasRightResolutions (op Φ)
-    has_right_resolutions_opposite_op_op ⦃lrΦ⦄ = (HasLeftResolutions.iff_op Φ).0 lrΦ
-
-  pub mod LeftResolution where
-    mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-        ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (X₂ : C₂) where
-      -- The functor from the opposite of the category of left resolutions of X₂ for Φ to the
-      -- category of right resolutions of X₂ in the opposite category for `LocalizerMorphism.op Φ`.
-      abbrev pub op_functor :
-          (LeftResolutionᶜ Φ X₂) ᵒᵖᶜ ⥤ RightResolutionᶜ (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀)
-      op_functor = record {
-        obj = λ L. op L.unop;
-        map = λ _ _ φ. record {
-          out = record {
-            f = (⇓ (φ ᵘⁿᵒᵖ₁)).f ᵒᵖ₁;
-            comm' =
-                unfold CategoryStruct-comp in
-                in_eq (Injective.unfold Quiver.Hom-unop_inj _ _ (dec (⇓ (φ ᵘⁿᵒᵖ₁)).comm'));
-          };
-        };
-        map_id' =
-            unfold CategoryStruct-comp CategoryStruct-id Hom.id RightResolution.Hom.id in
-            λ _. in_refl;
-        map_comp' =
-            unfold CategoryStruct-comp Hom.comp RightResolution.Hom.comp in λ _ _ _ _ _. in_refl;
-      }
-
-      pub op_functor-map-f :
-          {X Y : (LeftResolution Φ X₂) ᵒᵖ} (φ : X ⟶⟨ (LeftResolutionᶜ Φ X₂) ᵒᵖᶜ ⟩ Y)
-          → (⇓ (op_functor $₁ φ)).f ≡ (⇓ (φ ᵘⁿᵒᵖ₁)).f ᵒᵖ₁
-      op_functor-map-f φ = refl
-
-      pub op_functor-obj : (L : (LeftResolution Φ X₂) ᵒᵖ) → op_functor.obj L ≡ op L.unop
-      op_functor-obj L = refl
-
-  pub mod RightResolution where
-    mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-        ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (X₂ : C₂ ᵒᵖ) where
-      -- The functor from the opposite of the category of right resolutions of X₂ for
-      -- `LocalizerMorphism.op Φ` to the category of left resolutions of `X₂.unop` for Φ.
-      abbrev pub unop_functor :
-          (RightResolutionᶜ (LocalizerMorphism.op Φ) X₂) ᵒᵖᶜ ⥤ LeftResolutionᶜ Φ X₂.unop
-      unop_functor = record {
-        obj = λ R. unop R.unop;
-        map = λ _ _ φ. record {
-          out = record {
-            f = (⇓ (φ ᵘⁿᵒᵖ₁)).f ᵘⁿᵒᵖ₁;
-            comm' =
-                unfold CategoryStruct-comp Injectiveᵖ in
-                in_eq (Injective.unfold Quiver.Hom-op_inj _ _ (dec (⇓ (φ ᵘⁿᵒᵖ₁)).comm'));
-          };
-        };
-        map_id' = unfold CategoryStruct-id LeftResolution.Hom.id Hom.id in λ X. in_refl;
-        map_comp' =
-            unfold CategoryStruct-comp LeftResolution.Hom.comp Hom.comp in λ X Y Z f g. in_refl;
-      }
-
-      pub unop_functor-map-f :
-          {X Y : (RightResolution (LocalizerMorphism.op Φ) X₂) ᵒᵖ}
-          (φ : X ⟶⟨ (RightResolutionᶜ (LocalizerMorphism.op Φ) X₂) ᵒᵖᶜ ⟩ Y)
-          → (⇓ (unop_functor $₁ φ)).f ≡ (⇓ (φ ᵘⁿᵒᵖ₁)).f ᵘⁿᵒᵖ₁
-      unop_functor-map-f φ = refl
-
-      pub unop_functor-obj :
-          (R : (RightResolution (LocalizerMorphism.op Φ) X₂) ᵒᵖ) → unop_functor.obj R ≡ unop R.unop
-      unop_functor-obj R = refl
-
-  pub mod LeftResolution where
-    mod _ {ℓ κ μ ν} {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄
-        ⦃𝒞₁ : Category {ℓ, μ} C₁⦄ ⦃𝒞₂ : Category {κ, ν} C₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (X₂ : C₂) where
-      pub op_equivalence-functor-unit_iso-comp : (X : (LeftResolution Φ X₂) ᵒᵖ)
-          → op_functor Φ X₂
-                $₁ (⇓
-                      (Iso.refl
-                        ((LeftResolutionᶜ Φ X₂) ᵒᵖᶜ ⥤ᶜ (LeftResolutionᶜ Φ X₂) ᵒᵖᶜ)
-                        (𝟭 ((LeftResolutionᶜ Φ X₂) ᵒᵖᶜ))).hom).app
-                    X
-              ≫ (⇓
-                    (Iso.refl
-                      (RightResolutionᶜ (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀)
-                        ⥤ᶜ RightResolutionᶜ (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀))
-                      (Functor.right_op (RightResolution.unop_functor Φ (X₂ ᵒᵖ₀))
-                        ⋙ op_functor Φ X₂)).hom).app
-                  ((op_functor Φ X₂).obj X)
-            ≐ 𝟙⟨ RightResolutionᶜ (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀) ⟩ ((op_functor Φ X₂).obj X)
-      unfolding CategoryStruct-id Hom.id
-      op_equivalence-functor-unit_iso-comp _ = in_eq (RightResolution.hom_ext (Quiver.Hom-unop_ext
-            (simp (RightResolution.id-f, Category.comp-id))))
-
-      -- The equivalence of categories between the opposite of the category of left resolutions of
-      -- X₂ for Φ and the category of right resolutions of X₂ in the opposite category for
-      -- `LocalizerMorphism.op Φ`.
-      abbrev pub op_equivalence :
-          (LeftResolutionᶜ Φ X₂) ᵒᵖᶜ ≌ RightResolutionᶜ (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀)
-      op_equivalence = record {
-        functor = op_functor Φ X₂;
-        inverse = Functor.right_op (RightResolution.unop_functor Φ (X₂ ᵒᵖ₀));
-        unit_iso = Iso.refl _ _;
-        counit_iso = Iso.refl _ _;
-        functor_unit_iso_comp' = op_equivalence-functor-unit_iso-comp;
-      }
-
-      pub op_equivalence-counit_iso :
-          op_equivalence.counit_iso ≡ Iso.refl
-            (RightResolutionᶜ (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀)
-              ⥤ᶜ RightResolutionᶜ (LocalizerMorphism.op Φ) (X₂ ᵒᵖ₀))
-            (Functor.right_op (RightResolution.unop_functor Φ (X₂ ᵒᵖ₀)) ⋙ op_functor Φ X₂)
-      op_equivalence-counit_iso = refl
-
-      pub op_equivalence-inverse :
-          op_equivalence.inverse ≡ Functor.right_op (RightResolution.unop_functor Φ (X₂ ᵒᵖ₀))
-      op_equivalence-inverse = refl
-
-      pub op_equivalence-unit_iso :
-          op_equivalence.unit_iso ≡ Iso.refl
-            ((LeftResolutionᶜ Φ X₂) ᵒᵖᶜ ⥤ᶜ (LeftResolutionᶜ Φ X₂) ᵒᵖᶜ)
-            (𝟭 ((LeftResolutionᶜ Φ X₂) ᵒᵖᶜ))
-      op_equivalence-unit_iso = refl
-
-      pub op_equivalence-functor : op_equivalence.functor ≡ op_functor Φ X₂
-      op_equivalence-functor = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₂ : Type ℓ₃}
-      ⦃cD₂ : Coded D₂⦄ where
-    pub EssSurj-of_HasRightResolutions {ℓ₄ ℓ₅ ℓ₆} :
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄ ⦃𝒟₂ : Category {ℓ₃, ℓ₆} D₂⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₂} C₁⦄ {C₂ : Type ℓ₃}
+      ⦃cC₂ : Coded C₂⦄ ⦃𝒞₂ : Category {ℓ₃, ℓ₄} C₂⦄ where
+    -- The action of a localizer morphism on `CategoryTheory.Localization.SmallHom`.
+    unfoldable pub small_hom_map {ℓ₅ ℓ₆} :
         {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        (Φ : LocalizerMorphism W₁ W₂) (L₂ : 𝒞₂ ⥤ 𝒟₂) ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
-        ⦃rrΦ : HasRightResolutions Φ⦄
-        → Functor.EssSurj (Φ.functor ⋙ L₂)
-    unfolding Functor.ess_image
-    EssSurj-of_HasRightResolutions {W₂} Φ L₂ ⦃rrΦ⦄ = Functor.EssSurj.mk λ X₂.
-        let hL = CategoryTheory.Localization.ess_surj L₂ W₂ in
-        let R =
-          Classical.arbitrary (RightResolution Φ (Functor.obj_preimage L₂ ⦃esF = hL⦄ X₂))
-            ⦃h = rrΦ.out ⬝ _⦄ in
-        in_ex R.X₁ (
-          Nonempty.intro (
-            Iso.trans (Iso.symm (CategoryTheory.Localization.iso_of_hom L₂ W₂ R.w R.hw'))
-              (Functor.obj_obj_preimage_iso L₂ ⦃esF = hL⦄ X₂)))
+        (Φ : LocalizerMorphism W₁ W₂) {X Y : C₁}
+        ⦃slhW₁ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y⦄
+        ⦃slhW₂ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂
+          (Φ.functor.obj X)
+          (Φ.functor.obj Y)⦄
+        (f : CategoryTheory.Localization.SmallHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y)
+        → CategoryTheory.Localization.SmallHom {ℓ₃, ℓ₄, ℓ₆} W₂ (Φ.functor.obj X) (Φ.functor.obj Y)
+    small_hom_map {W₁} {W₂} Φ {X} {Y} ⦃slhW₁⦄ ⦃slhW₂⦄ f =
+        let instance iΦ = cat_comm_sq Φ (MorphismProperty.Q W₁) (MorphismProperty.Q W₂) in
+        ⟦ Equiv.symm
+            (CategoryTheory.Localization.SmallHom.equiv W₂ (MorphismProperty.Q W₂) ⦃slhW = slhW₂⦄) ⟧
+          (⟦ Iso.hom_congr
+              (Iso.app
+                (Iso.symm (
+                  CatCommSq-iso Φ.functor (MorphismProperty.Q W₁) (MorphismProperty.Q W₂)
+                    (localized_functor Φ (MorphismProperty.Q W₁) (MorphismProperty.Q W₂))))
+                X)
+              (Iso.app
+                (Iso.symm (
+                  CatCommSq-iso Φ.functor (MorphismProperty.Q W₁) (MorphismProperty.Q W₂)
+                    (localized_functor Φ (MorphismProperty.Q W₁) (MorphismProperty.Q W₂))))
+                Y) ⟧
+            (localized_functor Φ (MorphismProperty.Q W₁) (MorphismProperty.Q W₂)
+              $₁ ⟦ CategoryTheory.Localization.SmallHom.equiv W₁ (MorphismProperty.Q W₁)
+                    ⦃slhW = slhW₁⦄ ⟧
+                  f))
 
-    pub IsIso-iff_of_HasRightResolutions {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {H : Type ℓ₄} ⦃cH : Coded H⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄
-        ⦃𝒟₂ : Category {ℓ₃, ℓ₇} D₂⦄ ⦃ℋ : Category {ℓ₄, ℓ₈} H⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (L₂ : 𝒞₂ ⥤ 𝒟₂)
-        ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄ ⦃rrΦ : HasRightResolutions Φ⦄ {F G : 𝒟₂ ⥤ ℋ}
-        (α : F ⟹ G)
-        → IsIso α ↔ ((X₁ : C₁) → IsIso ((⇓ α).app (L₂.obj (Φ.functor.obj X₁))))
-    IsIso-iff_of_HasRightResolutions Φ L₂ α = (λ h X₁. NatIso.is_iso_app_of_is_iso α ⦃isoα = h⦄ _,
-        λ h.
-          NatIso.IsIso-of_IsIso-app α
-            ⦃isoα = λ X₂.
-              (NatTrans.IsIso-app_iff_of_iso α (
-                  Functor.obj_obj_preimage_iso (Φ.functor ⋙ L₂)
-                    ⦃esF = EssSurj-of_HasRightResolutions Φ L₂⦄ X₂)).0
-                (h _)⦄)
+    equiv-small_hom_map-map-comp₃ {μ ν ρ σ} :
+        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {E : Type ρ} ⦃cE : Coded E⦄
+        ⦃ℰ : Category {ρ, σ} E⦄ (F : 𝒟 ⥤ ℰ) {a b c d : D} (u : a ⟶⟨ 𝒟 ⟩ b) (v : b ⟶⟨ 𝒟 ⟩ c)
+        (w : c ⟶⟨ 𝒟 ⟩ d)
+        → F $₁ (u ≫ v ≫ w) ≡ F $₁ u ≫ F $₁ v ≫ F $₁ w
+    equiv-small_hom_map-map-comp₃ F u v w = rw (Functor.map-comp F, Functor.map-comp F)
 
-    pub EssSurj-of_HasLeftResolutions {ℓ₄ ℓ₅ ℓ₆} :
-        ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄ ⦃𝒟₂ : Category {ℓ₃, ℓ₆} D₂⦄
+    pub equiv-small_hom_map {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+        {D₁ : Type ℓ₅} ⦃cD₁ : Coded D₁⦄ ⦃𝒟₁ : Category {ℓ₅, ℓ₆} D₁⦄ {D₂ : Type ℓ₇} ⦃cD₂ : Coded D₂⦄
+        ⦃𝒟₂ : Category {ℓ₇, ℓ₈} D₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+        (Φ : LocalizerMorphism W₁ W₂) (L₁ : 𝒞₁ ⥤ 𝒟₁) ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄
+        (L₂ : 𝒞₂ ⥤ 𝒟₂) ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄ {X Y : C₁}
+        ⦃slhW₁ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₉} W₁ X Y⦄
+        ⦃slhW₂ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₁₀} W₂
+          (Φ.functor.obj X)
+          (Φ.functor.obj Y)⦄
+        (G : 𝒟₁ ⥤ 𝒟₂) (e : Φ.functor ⋙ L₂ ≅ᶠ L₁ ⋙ G)
+        (f : CategoryTheory.Localization.SmallHom W₁ X Y)
+        → ⟦ CategoryTheory.Localization.SmallHom.equiv W₂ L₂ ⦃slhW = slhW₂⦄ ⟧ (small_hom_map Φ f)
+          ≡ (⇓ e.hom).app X
+            ≫ G $₁ ⟦ CategoryTheory.Localization.SmallHom.equiv W₁ L₁ ⦃slhW = slhW₁⦄ ⟧ f
+            ≫ (⇓ e.inv).app Y
+    unfolding CategoryStruct-comp
+    equiv-small_hom_map {D₂} ⦃𝒟₂⦄ {W₁} {W₂} Φ L₁ L₂ {X} {Y} ⦃slhW₁⦄ ⦃slhW₂⦄ G e f =
+        let Q₁ = MorphismProperty.Q W₁ in
+        let Q₂ = MorphismProperty.Q W₂ in
+        let G' = localized_functor Φ Q₁ Q₂ in
+        let instance iΦ = cat_comm_sq Φ Q₁ Q₂ in
+        let β = CatCommSq-iso Φ.functor Q₁ Q₂ G' in
+        let E₁ = (CategoryTheory.Localization.uniq Q₁ L₁ W₁).functor in
+        let α₁ = CategoryTheory.Localization.comp_uniq_functor Q₁ L₁ W₁ in
+        let E₂ = (CategoryTheory.Localization.uniq Q₂ L₂ W₂).functor in
+        let α₂ = CategoryTheory.Localization.comp_uniq_functor Q₂ L₂ W₂ in
+        let eQ = CategoryTheory.Localization.SmallHom.equiv W₁ Q₁ ⦃slhW = slhW₁⦄ in
+        let g = ⟦ eQ ⟧ f in
+        let big : Q₁ ⋙ (G' ⋙ E₂) ≅ᶠ Q₁ ⋙ (E₁ ⋙ G) =
+          Iso.trans (Iso.symm (Functor.associator Q₁ G' E₂)) (
+            Iso.trans (Functor.iso_whisker_right (Iso.symm β) E₂) (
+              Iso.trans (Functor.associator Φ.functor Q₂ E₂) (
+                Iso.trans (Functor.iso_whisker_left Φ.functor α₂) (
+                  Iso.trans e (
+                    Iso.trans (Functor.iso_whisker_right (Iso.symm α₁) G)
+                      (Functor.associator Q₁ E₁ G)))))) in
+        let γh = CategoryTheory.Localization.lift_nat_trans Q₁ W₁ _ _ (G' ⋙ E₂) (E₁ ⋙ G) big.hom in
+        let γi = CategoryTheory.Localization.lift_nat_trans Q₁ W₁ _ _ (E₁ ⋙ G) (G' ⋙ E₂) big.inv in
+        let idA = refl_app (CategoryTheory.Localization.Lifting.comp_left-iso Q₁ W₁ (G' ⋙ E₂)) in
+        let idB = refl_app (CategoryTheory.Localization.Lifting.comp_left-iso Q₁ W₁ (E₁ ⋙ G)) in
+        let nat : E₂ $₁ (G' $₁ g) ≡ (⇓ γh).app (Q₁.obj X) ≫ G $₁ (E₁ $₁ g) ≫ (⇓ γi).app (Q₁.obj Y) =
+          unfold CategoryTheory.Localization.lift_nat_iso in
+          sym (
+            NatIso.naturality_1
+              (Iso.symm (CategoryTheory.Localization.lift_nat_iso Q₁ W₁ _ _ (G' ⋙ E₂) (E₁ ⋙ G) big))
+              g) in
+        let hγ =
+          CategoryTheory.Localization.lift_nat_trans-app Q₁ W₁ _ _ (G' ⋙ E₂) (E₁ ⋙ G) big.hom X
+          ∙ idl (idA X).0 (idB X).1
+          ∙ id3 (Functor.associator-inv-app Q₁ G' E₂ X)
+              (Functor.associator-hom-app Φ.functor Q₂ E₂ X)
+              (Functor.associator-hom-app Q₁ E₁ G X) in
+        let hγ' =
+          CategoryTheory.Localization.lift_nat_trans-app Q₁ W₁ _ _ (E₁ ⋙ G) (G' ⋙ E₂) big.inv Y
+          ∙ idl (idB Y).0 (idA Y).1
+          ∙ cl (Functor.associator-inv-app Q₁ E₁ G Y) (Functor.associator-inv-app Φ.functor Q₂ E₂ Y)
+              (Functor.associator-hom-app Q₁ G' E₂ Y) in
+        let fin : (⇓ α₂.inv).app (Φ.functor.obj X)
+              ≫ E₂ $₁ ((⇓ β.hom).app X ≫ G' $₁ g ≫ (⇓ β.inv).app Y)
+              ≫ (⇓ α₂.hom).app (Φ.functor.obj Y)
+            ≡ (⇓ e.hom).app X
+              ≫ G $₁ ((⇓ α₁.inv).app X ≫ E₁ $₁ g ≫ (⇓ α₁.hom).app Y)
+              ≫ (⇓ e.inv).app Y =
+          ap (λ z. (⇓ α₂.inv).app (Φ.functor.obj X) ≫ z ≫ (⇓ α₂.hom).app (Φ.functor.obj Y))
+            (equiv-small_hom_map-map-comp₃ E₂ ((⇓ β.hom).app X) (G' $₁ g) ((⇓ β.inv).app Y))
+          ∙ alg nat hγ hγ' (λ Z. Iso.hom-inv-id-app-map_assoc β X E₂)
+              (λ Z. Iso.inv-hom-id-app_assoc α₂ (Φ.functor.obj X))
+              (Iso.hom-inv-id-app-map_assoc β Y E₂ _) (Iso.inv-hom-id-app α₂ (Φ.functor.obj Y))
+          ∙ sym (
+              ap (λ z. (⇓ e.hom).app X ≫ z ≫ (⇓ e.inv).app Y)
+                (equiv-small_hom_map-map-comp₃ G ((⇓ α₁.inv).app X) (E₁ $₁ g)
+                  ((⇓ α₁.hom).app Y))) in
+        unfold small_hom_map in
+        rw (← Equiv.symm_apply_apply eQ f, Equiv.apply_symm_apply eQ g,
+            CategoryTheory.Localization.SmallHom.equiv-equiv_symm W₂ Q₂ L₂ E₂ α₂,
+            Iso.hom_congr_apply (Iso.app (Iso.symm β) X) (Iso.app (Iso.symm β) Y),
+            CategoryTheory.Localization.SmallHom.equiv-equiv_symm W₁ Q₁ L₁ E₁ α₁)
+          fin
+      where
+        refl_app : {F : 𝒞₁ ⥤ 𝒟₂} {I : F ≅ᶠ F}
+            → I ≡ Iso.refl (𝒞₁ ⥤ᶜ 𝒟₂) F
+            → (x : C₁)
+            → ((⇓ I.hom).app x ≡ 𝟙⟨ 𝒟₂ ⟩ (F.obj x)) × ((⇓ I.inv).app x ≡ 𝟙⟨ 𝒟₂ ⟩ (F.obj x))
+        refl_app c x =
+            rw c (rw (Iso.refl_hom, NatTrans.id-app) refl, rw (Iso.refl_inv, NatTrans.id-app) refl)
+
+        idl : {x y : D₂} {a : x ⟶⟨ 𝒟₂ ⟩ x} {f : x ⟶⟨ 𝒟₂ ⟩ y} {c : y ⟶⟨ 𝒟₂ ⟩ y}
+            → a ≡ 𝟙⟨ 𝒟₂ ⟩ x
+            → c ≡ 𝟙⟨ 𝒟₂ ⟩ y
+            → a ≫ f ≫ c ≡ f
+        idl ha hc = rw (ha, hc, Category.id-comp, Category.comp-id)
+
+        cl :
+            {o0 o1 o2 o3 o4 : D₂} {u1 : o0 ⟶⟨ 𝒟₂ ⟩ o0} {a : o0 ⟶⟨ 𝒟₂ ⟩ o1} {b : o1 ⟶⟨ 𝒟₂ ⟩ o2}
+            {c : o2 ⟶⟨ 𝒟₂ ⟩ o3} {u2 : o3 ⟶⟨ 𝒟₂ ⟩ o3} {d : o3 ⟶⟨ 𝒟₂ ⟩ o4} {u3 : o4 ⟶⟨ 𝒟₂ ⟩ o4}
+            → u1 ≡ 𝟙⟨ 𝒟₂ ⟩ o0
+            → u2 ≡ 𝟙⟨ 𝒟₂ ⟩ o3
+            → u3 ≡ 𝟙⟨ 𝒟₂ ⟩ o4
+            → ((((((u1 ≫ a) ≫ b) ≫ c) ≫ u2) ≫ d) ≫ u3) ≡ ((a ≫ b) ≫ c) ≫ d
+        cl h1 h2 h3 = rw (h1, h2, h3, Category.id-comp, Category.comp-id, Category.comp-id)
+
+        id3 :
+            {o0 o1 o2 o3 o4 : D₂} {u1 : o0 ⟶⟨ 𝒟₂ ⟩ o0} {a : o0 ⟶⟨ 𝒟₂ ⟩ o1} {u2 : o1 ⟶⟨ 𝒟₂ ⟩ o1}
+            {b : o1 ⟶⟨ 𝒟₂ ⟩ o2} {c : o2 ⟶⟨ 𝒟₂ ⟩ o3} {d : o3 ⟶⟨ 𝒟₂ ⟩ o4} {u3 : o4 ⟶⟨ 𝒟₂ ⟩ o4}
+            → u1 ≡ 𝟙⟨ 𝒟₂ ⟩ o0
+            → u2 ≡ 𝟙⟨ 𝒟₂ ⟩ o1
+            → u3 ≡ 𝟙⟨ 𝒟₂ ⟩ o4
+            → u1 ≫ a ≫ u2 ≫ b ≫ c ≫ d ≫ u3 ≡ a ≫ b ≫ c ≫ d
+        id3 h1 h2 h3 = rw (h1, h2, h3, Category.id-comp, Category.id-comp, Category.comp-id)
+
+        alg :
+            {o1 o2 o3 o4 o5 o6 o7 o8 o9 o10 : D₂} {a2i : o1 ⟶⟨ 𝒟₂ ⟩ o2} {b1 : o2 ⟶⟨ 𝒟₂ ⟩ o3}
+            {m : o3 ⟶⟨ 𝒟₂ ⟩ o4} {b2 : o4 ⟶⟨ 𝒟₂ ⟩ o5} {a2h : o5 ⟶⟨ 𝒟₂ ⟩ o6} {c1 : o3 ⟶⟨ 𝒟₂ ⟩ o7}
+            {n : o7 ⟶⟨ 𝒟₂ ⟩ o8} {c2 : o8 ⟶⟨ 𝒟₂ ⟩ o4} {b1' : o3 ⟶⟨ 𝒟₂ ⟩ o2} {ah : o2 ⟶⟨ 𝒟₂ ⟩ o1}
+            {eh : o1 ⟶⟨ 𝒟₂ ⟩ o9} {gi : o9 ⟶⟨ 𝒟₂ ⟩ o7} {gh : o8 ⟶⟨ 𝒟₂ ⟩ o10} {ei : o10 ⟶⟨ 𝒟₂ ⟩ o6}
+            {ai : o6 ⟶⟨ 𝒟₂ ⟩ o5} {b2' : o5 ⟶⟨ 𝒟₂ ⟩ o4}
+            → m ≡ c1 ≫ n ≫ c2
+            → c1 ≡ b1' ≫ ah ≫ eh ≫ gi
+            → c2 ≡ ((gh ≫ ei) ≫ ai) ≫ b2'
+            → ((Z : D₂) (r : o2 ⟶⟨ 𝒟₂ ⟩ Z) → b1 ≫ b1' ≫ r ≡ r)
+            → ((Z : D₂) (r : o1 ⟶⟨ 𝒟₂ ⟩ Z) → a2i ≫ ah ≫ r ≡ r)
+            → b2' ≫ b2 ≫ a2h ≡ a2h
+            → ai ≫ a2h ≡ 𝟙⟨ 𝒟₂ ⟩ o6
+            → a2i ≫ (b1 ≫ m ≫ b2) ≫ a2h ≡ eh ≫ (gi ≫ n ≫ gh) ≫ ei
+        alg hm h1 h2 k1 k2 k3 k4 =
+            rw (hm, h1, h2) (simp Category.assoc (rw (k1 _, k2 _, k3, k4, Category.comp-id)))
+
+    pub small_hom_map-mk {ℓ₅ ℓ₆} :
         {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        (Φ : LocalizerMorphism W₁ W₂) (L₂ : 𝒞₂ ⥤ 𝒟₂) ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄
-        ⦃lrΦ : HasLeftResolutions Φ⦄
-        → Functor.EssSurj (Φ.functor ⋙ L₂)
-    unfolding Functor.ess_image
-    EssSurj-of_HasLeftResolutions {W₂} Φ L₂ ⦃lrΦ⦄ = Functor.EssSurj.mk λ X₂.
-        let hL = CategoryTheory.Localization.ess_surj L₂ W₂ in
-        let R =
-          Classical.arbitrary (LeftResolution Φ (Functor.obj_preimage L₂ ⦃esF = hL⦄ X₂))
-            ⦃h = lrΦ.out ⬝ _⦄ in
-        in_ex R.X₁ (
-          Nonempty.intro (
-            Iso.trans (CategoryTheory.Localization.iso_of_hom L₂ W₂ R.w R.hw')
-              (Functor.obj_obj_preimage_iso L₂ ⦃esF = hL⦄ X₂)))
+        (Φ : LocalizerMorphism W₁ W₂) {X Y : C₁}
+        ⦃slhW₁ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y⦄
+        ⦃slhW₂ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂
+          (Φ.functor.obj X)
+          (Φ.functor.obj Y)⦄
+        (f : X ⟶⟨ 𝒞₁ ⟩ Y)
+        → small_hom_map Φ ⦃slhW₁ = slhW₁⦄ ⦃slhW₂ = slhW₂⦄
+            (CategoryTheory.Localization.SmallHom.mk W₁ f)
+          ≡ CategoryTheory.Localization.SmallHom.mk W₂ (Φ.functor $₁ f)
+    small_hom_map-mk {W₁} {W₂} Φ {X} f =
+        let Q₁ = MorphismProperty.Q W₁ in
+        let Q₂ = MorphismProperty.Q W₂ in
+        let G = localized_functor Φ Q₁ Q₂ in
+        let instance sq = cat_comm_sq Φ Q₁ Q₂ in
+        let I = CatCommSq-iso Φ.functor Q₁ Q₂ G in
+        Injective.unfold (Equiv.injective (CategoryTheory.Localization.SmallHom.equiv W₂ Q₂)) _ _ (
+          simp (equiv-small_hom_map Φ Q₁ Q₂ G I,
+              CategoryTheory.Localization.SmallHom.equiv-mk W₁ Q₁,
+              CategoryTheory.Localization.SmallHom.equiv-mk W₂ Q₂)
+            (ap (λ k. (⇓ I.hom).app X ≫ k) (CatCommSq.iso-inv_naturality Φ.functor Q₁ Q₂ G f)
+              ∙ Iso.hom-inv-id-app_assoc I X _))
 
-    pub IsIso-iff_of_HasLeftResolutions {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {H : Type ℓ₄} ⦃cH : Coded H⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄
-        ⦃𝒟₂ : Category {ℓ₃, ℓ₇} D₂⦄ ⦃ℋ : Category {ℓ₄, ℓ₈} H⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)}
-        {W₂ : MorphismProperty (𝒞₂ ˢᵗ)} (Φ : LocalizerMorphism W₁ W₂) (L₂ : 𝒞₂ ⥤ 𝒟₂)
-        ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄ ⦃lrΦ : HasLeftResolutions Φ⦄ {F G : 𝒟₂ ⥤ ℋ}
-        (α : F ⟹ G)
-        → IsIso α ↔ ((X₁ : C₁) → IsIso ((⇓ α).app (L₂.obj (Φ.functor.obj X₁))))
-    IsIso-iff_of_HasLeftResolutions Φ L₂ α = (λ h X₁. NatIso.is_iso_app_of_is_iso α ⦃isoα = h⦄ _,
-        λ h.
-          NatIso.IsIso-of_IsIso-app α
-            ⦃isoα = λ X₂.
-              (NatTrans.IsIso-app_iff_of_iso α (
-                  Functor.obj_obj_preimage_iso (Φ.functor ⋙ L₂)
-                    ⦃esF = EssSurj-of_HasLeftResolutions Φ L₂⦄ X₂)).0
-                (h _)⦄)
-
-  pub mod HasRightResolutions where
-    pub of_iso_of_EssSurj {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
+    pub small_hom_map-comp {ℓ₅ ℓ₆} :
         {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃esR : Functor.EssSurj R.functor⦄
-        ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor) ⦃rrT : HasRightResolutions T⦄
-        → HasRightResolutions B
-    unfolding Functor.ess_image MorphismProperty.inverse_image ◌≤ᵖ◌
-    of_iso_of_EssSurj {W₂'} {T} {L} {R} iso ⦃rrT⦄ = dec (
-        in_all λ Y₂. obtain (out_ex (Functor.EssSurj.mem-ess_image R.functor Y₂)) λ X₂ h.
-          nonempty_elim h λ e.
-            let ρ = Classical.arbitrary (RightResolution T X₂) ⦃h = rrT.out ⬝ X₂⦄ in
-            let f = R.functor $₁ ρ.w in
-            let g = e.inv ≫ f ≫ (⇓ iso.hom).app ρ.X₁ in
-            Nonempty.intro (record {
-              X₁ = L.functor.obj ρ.X₁;
-              w = g;
-              hw' =
-                  (MorphismProperty.Arrow.mk-iso_iff W₂'
-                      (Arrow.iso_mk e (Iso.app iso ρ.X₁) (in_eq (simp Iso.hom-inv-id_assoc)))).0
-                    (R.map' ⬝ X₂ ⬝ T.functor.obj ρ.X₁ ⬝ ρ.w ⬝ ρ.hw');
-            }))
+        (Φ : LocalizerMorphism W₁ W₂) {X Y Z : C₁}
+        ⦃slhW₁ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y⦄
+        ⦃slhW₁' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ Y Z⦄
+        ⦃slhW₁'' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Z⦄
+        ⦃slhW₂ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂
+          (Φ.functor.obj X)
+          (Φ.functor.obj Y)⦄
+        ⦃slhW₂' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂
+          (Φ.functor.obj Y)
+          (Φ.functor.obj Z)⦄
+        ⦃slhW₂'' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂
+          (Φ.functor.obj X)
+          (Φ.functor.obj Z)⦄
+        (f : CategoryTheory.Localization.SmallHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y)
+        (g : CategoryTheory.Localization.SmallHom {ℓ₁, ℓ₂, ℓ₅} W₁ Y Z)
+        → small_hom_map Φ ⦃slhW₂ = slhW₂''⦄ (CategoryTheory.Localization.SmallHom.comp f g)
+          ≡ CategoryTheory.Localization.SmallHom.comp (small_hom_map Φ f) (small_hom_map Φ g)
+    small_hom_map-comp {W₁} {W₂} Φ {X} {Y} {Z} ⦃slhW₁⦄ ⦃slhW₁'⦄ ⦃slhW₁''⦄ ⦃slhW₂⦄ ⦃slhW₂'⦄ ⦃slhW₂''⦄
+          f g =
+        let Q₁ = MorphismProperty.Q W₁ in
+        let Q₂ = MorphismProperty.Q W₂ in
+        let instance iΦ = cat_comm_sq Φ Q₁ Q₂ in
+        let G = localized_functor Φ Q₁ Q₂ in
+        let β = CatCommSq-iso Φ.functor Q₁ Q₂ G in
+        let a = ⟦ CategoryTheory.Localization.SmallHom.equiv W₁ Q₁ ⦃slhW = slhW₁⦄ ⟧ f in
+        let b = ⟦ CategoryTheory.Localization.SmallHom.equiv W₁ Q₁ ⦃slhW = slhW₁'⦄ ⟧ g in
+        let Ga = G $₁ a in
+        let Gb = G $₁ b in
+        let iv = (⇓ β.inv).app in
+        let hm = (⇓ β.hom).app in
+        let f' = small_hom_map Φ f in
+        let g' = small_hom_map Φ g in
+        let t = Gb ≫ iv Z in
+        let u = hm Y ≫ t in
+        Injective.unfold (Equiv.injective (CategoryTheory.Localization.SmallHom.equiv W₂ Q₂))
+          (small_hom_map Φ (CategoryTheory.Localization.SmallHom.comp f g))
+          (CategoryTheory.Localization.SmallHom.comp f' g')
+          (simp (equiv-small_hom_map Φ Q₁ Q₂ G β (CategoryTheory.Localization.SmallHom.comp f g),
+            CategoryTheory.Localization.SmallHom.equiv-comp Q₁ f g, Functor.map-comp G a b,
+            Category.assoc Ga Gb (iv Z), CategoryTheory.Localization.SmallHom.equiv-comp Q₂ f' g',
+            equiv-small_hom_map Φ Q₁ Q₂ G β f, equiv-small_hom_map Φ Q₁ Q₂ G β g,
+            Category.assoc (hm X) (Ga ≫ iv Y) u, Category.assoc Ga (iv Y) u,
+            Iso.inv-hom-id-app_assoc β Y t))
 
-  pub mod HasLeftResolutions where
-    pub of_iso_of_EssSurj {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
+    -- The action of a localizer morphism `Φ` on `CategoryTheory.Localization.SmallHom`. In this
+    -- version, we allow the replacement of objects `Φ.functor.obj` by isomorphic objects.
+    unfoldable pub small_hom_map' {ℓ₅ ℓ₆} :
         {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃esR : Functor.EssSurj R.functor⦄
-        ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor) ⦃lrT : HasLeftResolutions T⦄
-        → HasLeftResolutions B
-    unfolding Functor.ess_image MorphismProperty.inverse_image ◌≤ᵖ◌
-    of_iso_of_EssSurj {W₂'} {T} {L} {R} iso ⦃lrT⦄ = dec (
-        in_all λ Y₂. obtain (out_ex (Functor.EssSurj.mem-ess_image R.functor Y₂)) λ X₂ h.
-          nonempty_elim h λ e.
-            let ρ = Classical.arbitrary (LeftResolution T X₂) ⦃h = lrT.out ⬝ X₂⦄ in
-            let f = R.functor $₁ ρ.w in
-            let g = (⇓ iso.inv).app ρ.X₁ ≫ f ≫ e.hom in
-            Nonempty.intro (record {
-              X₁ = L.functor.obj ρ.X₁;
-              w = g;
-              hw' =
-                  (MorphismProperty.Arrow.mk-iso_iff W₂'
-                      (Arrow.iso_mk (Iso.app iso ρ.X₁) e (in_eq (simp Iso.hom-inv-id-app_assoc)))).0
-                    (R.map' ⬝ T.functor.obj ρ.X₁ ⬝ X₂ ⬝ ρ.w ⬝ ρ.hw');
-            }))
+        (Φ : LocalizerMorphism W₁ W₂) {X Y : C₁}
+        ⦃slhW₁ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y⦄ {X' Y' : C₂}
+        ⦃slhW₂ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ X' X'⦄
+        ⦃slhW₂' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ X' Y'⦄
+        ⦃slhW₂'' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ Y' Y'⦄
+        (eX : Φ.functor.obj X ≅⟨ 𝒞₂ ⟩ X') (eY : Φ.functor.obj Y ≅⟨ 𝒞₂ ⟩ Y')
+        (f : CategoryTheory.Localization.SmallHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y)
+        → CategoryTheory.Localization.SmallHom {ℓ₃, ℓ₄, ℓ₆} W₂ X' Y'
+    small_hom_map' {W₂} Φ {X'} {Y'} eX eY f =
+        CategoryTheory.Localization.SmallHom.comp
+          ⦃slhW = CategoryTheory.Localization.HasSmallLocalizedHom.of_isos W₂ (Iso.refl 𝒞₂ X')
+            (Iso.symm eX)⦄
+          ⦃slhW' = CategoryTheory.Localization.HasSmallLocalizedHom.of_isos W₂ (Iso.symm eX)
+            (Iso.refl 𝒞₂ Y')⦄
+          (CategoryTheory.Localization.SmallHom.mk W₂
+            ⦃slhW = CategoryTheory.Localization.HasSmallLocalizedHom.of_isos W₂ (Iso.refl 𝒞₂ X')
+              (Iso.symm eX)⦄
+            eX.inv)
+          (CategoryTheory.Localization.SmallHom.comp
+            ⦃slhW = CategoryTheory.Localization.HasSmallLocalizedHom.of_isos W₂ (Iso.symm eX)
+              (Iso.symm eY)⦄
+            ⦃slhW' = CategoryTheory.Localization.HasSmallLocalizedHom.of_isos W₂ (Iso.symm eY)
+              (Iso.refl 𝒞₂ Y')⦄
+            ⦃slhW'' = CategoryTheory.Localization.HasSmallLocalizedHom.of_isos W₂ (Iso.symm eX)
+              (Iso.refl 𝒞₂ Y')⦄
+            (small_hom_map Φ
+              ⦃slhW₂ = CategoryTheory.Localization.HasSmallLocalizedHom.of_isos W₂ (Iso.symm eX)
+                (Iso.symm eY)⦄
+              f)
+            (CategoryTheory.Localization.SmallHom.mk W₂
+              ⦃slhW = CategoryTheory.Localization.HasSmallLocalizedHom.of_isos W₂ (Iso.symm eY)
+                (Iso.refl 𝒞₂ Y')⦄
+              eY.hom))
 
-  pub mod HasRightResolutions where
-    pub of_iso_of_EssSurj_of_Full {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
-        {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃esL : Functor.EssSurj L.functor⦄
-        ⦃fullR : Functor.Full R.functor⦄ ⦃indR : IsInduced R⦄
-        ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor) ⦃rrB : HasRightResolutions B⦄
-        → HasRightResolutions T
-    unfolding Functor.ess_image
-    of_iso_of_EssSurj_of_Full ⦃𝒟₂⦄ {W₂'} {T} {L} {R} {B} iso ⦃rrB⦄ = dec (
-        in_all λ X₂.
-          let R' =
-            Classical.arbitrary (RightResolution B (R.functor.obj X₂))
-              ⦃h = rrB.out ⬝ R.functor.obj X₂⦄ in
-          obtain (out_ex (Functor.EssSurj.mem-ess_image L.functor R'.X₁)) λ X₁ h.
-            nonempty_elim h λ e.
-              Nonempty.intro
-                let w' = R'.w ≫ B.functor $₁ e.inv ≫ (⇓ iso.inv).app X₁ in
-                  record {
-                    X₁ = X₁;
-                    w = Functor.preimage R.functor w';
-                    hw' =
-                        coe 0 1
-                          (i. El (
-                            inverse_image-eq R i X₂ (T.functor.obj X₁)
-                              (Functor.preimage R.functor w')))
-                          (rw (MorphismProperty.inverse_image_iffᵖ, Functor.map-preimage)
-                            ((MorphismProperty.Arrow.mk-iso_iff W₂' (
-                                Arrow.iso_mk (Iso.refl 𝒟₂ (R.functor.obj X₂))
-                                  (Iso.app iso X₁ ≪≫ Functor.map_iso B.functor e)
-                                  (in_eq (
-                                    simp (Category.id-comp, Category.assoc,
-                                      Iso.inv-hom-id-app_assoc, Iso.inv-hom-id-map _,
-                                      Category.comp-id))))).1
-                              R'.hw'));
-                  })
+    pub equiv-small_hom_map' {ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+        {D₁ : Type ℓ₅} ⦃cD₁ : Coded D₁⦄ ⦃𝒟₁ : Category {ℓ₅, ℓ₆} D₁⦄ {D₂ : Type ℓ₇} ⦃cD₂ : Coded D₂⦄
+        ⦃𝒟₂ : Category {ℓ₇, ℓ₈} D₂⦄ {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
+        (Φ : LocalizerMorphism W₁ W₂) (L₁ : 𝒞₁ ⥤ 𝒟₁) ⦃locL₁W₁ : Functor.IsLocalization L₁ W₁⦄
+        (L₂ : 𝒞₂ ⥤ 𝒟₂) ⦃locL₂W₂ : Functor.IsLocalization L₂ W₂⦄ {X Y : C₁}
+        ⦃slhW₁ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₉} W₁ X Y⦄ {X' Y' : C₂}
+        ⦃slhW₂ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₁₀} W₂ X' X'⦄
+        ⦃slhW₂' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₁₀} W₂ X' Y'⦄
+        ⦃slhW₂'' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₁₀} W₂ Y' Y'⦄
+        (eX : Φ.functor.obj X ≅⟨ 𝒞₂ ⟩ X') (eY : Φ.functor.obj Y ≅⟨ 𝒞₂ ⟩ Y') (G : 𝒟₁ ⥤ 𝒟₂)
+        (e : Φ.functor ⋙ L₂ ≅ᶠ L₁ ⋙ G) (f : CategoryTheory.Localization.SmallHom W₁ X Y)
+        → ⟦ CategoryTheory.Localization.SmallHom.equiv W₂ L₂ ⦃slhW = slhW₂'⦄ ⟧
+            (small_hom_map' Φ eX eY f)
+          ≡ L₂ $₁ eX.inv
+            ≫ (⇓ e.hom).app X
+            ≫ G $₁ ⟦ CategoryTheory.Localization.SmallHom.equiv W₁ L₁ ⦃slhW = slhW₁⦄ ⟧ f
+            ≫ (⇓ e.inv).app Y
+            ≫ L₂ $₁ eY.hom
+    unfolding small_hom_map'
+    equiv-small_hom_map' {W₂} Φ L₁ L₂ eX eY G e f =
+        simp (CategoryTheory.Localization.SmallHom.equiv-comp L₂,
+            CategoryTheory.Localization.SmallHom.equiv-mk W₂ L₂, equiv-small_hom_map Φ L₁ L₂ G e,
+            Category.assoc)
+          refl
 
-  pub mod HasLeftResolutions where
-    pub of_iso_of_EssSurj_of_Full {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
+    pub small_hom_map'-mk {ℓ₅ ℓ₆} :
         {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃esL : Functor.EssSurj L.functor⦄
-        ⦃fullR : Functor.Full R.functor⦄ ⦃indR : IsInduced R⦄
-        ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor) ⦃lrB : HasLeftResolutions B⦄
-        → HasLeftResolutions T
-    unfolding Functor.ess_image
-    of_iso_of_EssSurj_of_Full ⦃𝒟₂⦄ {W₂'} {T} {L} {R} {B} iso ⦃lrB⦄ = dec (
-        in_all λ X₂.
-          let instance i = lrB.out ⬝ R.functor.obj X₂ in
-          let ρ = Classical.arbitrary (LeftResolution B (R.functor.obj X₂)) in
-          obtain (out_ex (Functor.EssSurj.mem-ess_image L.functor ρ.X₁)) λ X₁ h.
-            nonempty_elim h λ e.
-              let s = (⇓ iso.hom).app X₁ ≫ B.functor $₁ e.hom ≫ ρ.w in
-              Nonempty.intro record {
-                X₁ = X₁;
-                w = Functor.preimage R.functor s;
-                hw' =
-                    coe 0 1
-                      (i.
-                        El (
-                          inverse_image-eq R i (T.functor.obj X₁) X₂
-                            (Functor.preimage R.functor s)))
-                      (rw (MorphismProperty.inverse_image_iffᵖ, Functor.map-preimage)
-                        ((MorphismProperty.Arrow.mk-iso_iff W₂' (
-                            Arrow.iso_mk (Iso.app iso X₁ ≪≫ Functor.map_iso B.functor e)
-                              (Iso.refl 𝒟₂ (R.functor.obj X₂))
-                              (in_eq (
-                                simp (Category.assoc ((⇓ iso.hom).app X₁) (B.functor $₁ e.hom) ρ.w,
-                                  Category.comp-id))))).1
-                          ρ.hw'));
-              })
+        (Φ : LocalizerMorphism W₁ W₂) {X Y : C₁}
+        ⦃slhW₁ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y⦄ {X' Y' : C₂}
+        ⦃slhW₂ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ X' X'⦄
+        ⦃slhW₂' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ X' Y'⦄
+        ⦃slhW₂'' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ Y' Y'⦄
+        (eX : Φ.functor.obj X ≅⟨ 𝒞₂ ⟩ X') (eY : Φ.functor.obj Y ≅⟨ 𝒞₂ ⟩ Y') (f : X ⟶⟨ 𝒞₁ ⟩ Y)
+        → small_hom_map' Φ ⦃slhW₁ = slhW₁⦄ ⦃slhW₂ = slhW₂⦄ eX eY
+            (CategoryTheory.Localization.SmallHom.mk W₁ f)
+          ≡ CategoryTheory.Localization.SmallHom.mk W₂ (eX.inv ≫ Φ.functor $₁ f ≫ eY.hom)
+    unfolding small_hom_map'
+    small_hom_map'-mk Φ eX eY f = rw (small_hom_map-mk,
+        CategoryTheory.Localization.SmallHom.mk-comp-mk,
+        CategoryTheory.Localization.SmallHom.mk-comp-mk)
 
-  pub mod HasRightResolutions where
-    pub iff_iso_of_EssSurj_of_Full {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
+    pub small_hom_map'-comp {ℓ₅ ℓ₆} :
         {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃esR : Functor.EssSurj R.functor⦄
-        ⦃fullR : Functor.Full R.functor⦄ ⦃indR : IsInduced R⦄ ⦃esL : Functor.EssSurj L.functor⦄
-        ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor)
-        → HasRightResolutions T ↔ HasRightResolutions B
-    iff_iso_of_EssSurj_of_Full {L} {R} iso = (λ h. of_iso_of_EssSurj {L = L} {R = R} iso ⦃rrT = h⦄,
-        λ h. of_iso_of_EssSurj_of_Full {L = L} {R = R} iso ⦃rrB = h⦄)
-
-  pub mod HasLeftResolutions where
-    pub iff_iso_of_EssSurj_of_Full {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
-        {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃esR : Functor.EssSurj R.functor⦄
-        ⦃fullR : Functor.Full R.functor⦄ ⦃indR : IsInduced R⦄ ⦃esL : Functor.EssSurj L.functor⦄
-        ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor)
-        → HasLeftResolutions T ↔ HasLeftResolutions B
-    iff_iso_of_EssSurj_of_Full {L} {R} iso = (λ h. of_iso_of_EssSurj {L = L} {R = R} iso ⦃lrT = h⦄,
-        λ h. of_iso_of_EssSurj_of_Full {L = L} {R = R} iso ⦃lrB = h⦄)
-
-  pub mod HasRightResolutions where
-    pub arrow_of_EssSurj_of_Full {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
-        {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃esR : Functor.EssSurj R.functor⦄
-        ⦃fullR : Functor.Full R.functor⦄ ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor) ⦃rrT : HasRightResolutions (arrow T)⦄
-        → HasRightResolutions (arrow B)
-    arrow_of_EssSurj_of_Full {T} {L} {R} {B} iso ⦃rrT⦄ =
-        of_iso_of_EssSurj {L = arrow L} {R = arrow R} ⦃esR = Functor.ess_surj_map_arrow R.functor⦄
-          (Arrow.cat_comm_sq T.functor L.functor R.functor B.functor
-            ⦃ccsT = record { iso = iso }⦄).iso
-          ⦃rrT = rrT⦄
-
-  pub mod HasLeftResolutions where
-    pub arrow_of_EssSurj_of_Full {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
-        {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃esR : Functor.EssSurj R.functor⦄
-        ⦃fullR : Functor.Full R.functor⦄ ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor) ⦃lrT : HasLeftResolutions (arrow T)⦄
-        → HasLeftResolutions (arrow B)
-    arrow_of_EssSurj_of_Full {T} {L} {R} {B} iso ⦃lrT⦄ =
-        of_iso_of_EssSurj {L = arrow L} {R = arrow R} ⦃esR = Functor.ess_surj_map_arrow R.functor⦄
-          (Arrow.cat_comm_sq T.functor L.functor R.functor B.functor
-            ⦃ccsT = record { iso = iso }⦄).iso
-          ⦃lrT = lrT⦄
-
-  pub mod HasRightResolutions where
-    pub arrow_iff_of_equivalences {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
-        {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃equR : Functor.IsEquivalence R.functor⦄
-        ⦃indR : IsInduced R⦄ ⦃equL : Functor.IsEquivalence L.functor⦄
-        ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor)
-        → HasRightResolutions (arrow T) ↔ HasRightResolutions (arrow B)
-    arrow_iff_of_equivalences {T} {L} {R} {B} iso =
-        iff_iso_of_EssSurj_of_Full {L = arrow L} ⦃esR = Functor.ess_surj_map_arrow R.functor⦄
-          ⦃fullR = Functor.IsEquivalence-full ⦃i = Functor.is_equivalence_map_arrow R.functor⦄⦄
-          ⦃indR = is_induced_arrow_arrow_arrow R⦄ ⦃esL = Functor.ess_surj_map_arrow L.functor⦄
-          (Arrow.cat_comm_sq T.functor L.functor R.functor B.functor
-            ⦃ccsT = record { iso = iso }⦄).iso
-
-  pub mod HasLeftResolutions where
-    pub arrow_iff_of_equivalences {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D₁ : Type ℓ₃}
-        ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
-        {W₁ : MorphismProperty (𝒞₁ ˢᵗ)} {W₂ : MorphismProperty (𝒞₂ ˢᵗ)}
-        {W₁' : MorphismProperty (𝒟₁ ˢᵗ)} {W₂' : MorphismProperty (𝒟₂ ˢᵗ)}
-        {T : LocalizerMorphism W₁ W₂} {L : LocalizerMorphism W₁ W₁'} {R : LocalizerMorphism W₂ W₂'}
-        {B : LocalizerMorphism W₁' W₂'} ⦃equR : Functor.IsEquivalence R.functor⦄
-        ⦃indR : IsInduced R⦄ ⦃equL : Functor.IsEquivalence L.functor⦄
-        ⦃riW₂' : MorphismProperty.RespectsIso W₂'⦄
-        (iso : T.functor ⋙ R.functor ≅ᶠ L.functor ⋙ B.functor)
-        → HasLeftResolutions (arrow T) ↔ HasLeftResolutions (arrow B)
-    arrow_iff_of_equivalences {T} {L} {R} {B} iso =
-        iff_iso_of_EssSurj_of_Full {L = arrow L} ⦃esR = Functor.ess_surj_map_arrow R.functor⦄
-          ⦃fullR = Functor.IsEquivalence-full ⦃i = Functor.is_equivalence_map_arrow R.functor⦄⦄
-          ⦃indR = is_induced_arrow_arrow_arrow R⦄ ⦃esL = Functor.ess_surj_map_arrow L.functor⦄
-          (Arrow.cat_comm_sq T.functor L.functor R.functor B.functor
-            ⦃ccsT = record { iso = iso }⦄).iso
+        (Φ : LocalizerMorphism W₁ W₂) {X Y Z : C₁}
+        ⦃slhW₁ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y⦄
+        ⦃slhW₁' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ Y Z⦄
+        ⦃slhW₁'' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Z⦄
+        {X' Y' Z' : C₂}
+        ⦃slhW₂ : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ X' X'⦄
+        ⦃slhW₂' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ Y' Y'⦄
+        ⦃slhW₂'' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ Z' Z'⦄
+        ⦃slhW₂''' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ X' Y'⦄
+        ⦃slhW₂'''' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ Y' Z'⦄
+        ⦃slhW₂''''' : CategoryTheory.Localization.HasSmallLocalizedHom {ℓ₃, ℓ₄, ℓ₆} W₂ X' Z'⦄
+        (eX : Φ.functor.obj X ≅⟨ 𝒞₂ ⟩ X') (eY : Φ.functor.obj Y ≅⟨ 𝒞₂ ⟩ Y')
+        (eZ : Φ.functor.obj Z ≅⟨ 𝒞₂ ⟩ Z')
+        (f : CategoryTheory.Localization.SmallHom {ℓ₁, ℓ₂, ℓ₅} W₁ X Y)
+        (g : CategoryTheory.Localization.SmallHom {ℓ₁, ℓ₂, ℓ₅} W₁ Y Z)
+        → small_hom_map' Φ ⦃slhW₂ = slhW₂⦄ eX eZ (CategoryTheory.Localization.SmallHom.comp f g)
+          ≡ CategoryTheory.Localization.SmallHom.comp
+              (small_hom_map' Φ eX eY f)
+              (small_hom_map' Φ eY eZ g)
+    unfolding small_hom_map'
+    small_hom_map'-comp {W₂} Φ {X'} {Y'} {Z'} ⦃slhW₂⦄ ⦃slhW₂'⦄ ⦃slhW₂''⦄ eX eY eZ f g =
+        let x = Iso.symm eX in
+        let y = Iso.symm eY in
+        let z = Iso.symm eZ in
+        let r = Iso.refl 𝒞₂ in
+        let instance a =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ (r X') x in
+        let instance b =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ x y in
+        let instance c =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ y (r Y') in
+        let instance d =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ x (r Z') in
+        let instance e =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ y z in
+        let instance h =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ y (r Z') in
+        let instance i =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ (r Y') y in
+        let instance j =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ y y in
+        let instance k =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ x z in
+        let instance l =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ z (r Z') in
+        let instance m =
+          CategoryTheory.Localization.HasSmallLocalizedHom.of_isos {ℓ₃, ℓ₄, ℓ₆} W₂ x (r Y') in
+        let A = CategoryTheory.Localization.SmallHom.mk W₂ eX.inv in
+        let B = CategoryTheory.Localization.SmallHom.mk W₂ eZ.hom in
+        let P = CategoryTheory.Localization.SmallHom.mk W₂ eY.hom in
+        let Q = CategoryTheory.Localization.SmallHom.mk W₂ eY.inv in
+        let F = small_hom_map Φ f in
+        let G = small_hom_map Φ g in
+        let S = CategoryTheory.Localization.SmallHom.comp G B in
+        let R = CategoryTheory.Localization.SmallHom.comp Q S in
+        let E =
+          rw (← Iso.hom-inv-id eY, ← CategoryTheory.Localization.SmallHom.mk-comp-mk eY.hom eY.inv)
+            at (CategoryTheory.Localization.SmallHom.mk-id-comp S) in
+        ap (CategoryTheory.Localization.SmallHom.comp A) (
+          ap (λ t. CategoryTheory.Localization.SmallHom.comp t B)
+            (small_hom_map-comp Φ ⦃slhW₂ = b⦄ f g)
+          ∙ CategoryTheory.Localization.SmallHom.comp_assoc F G B
+          ∙ ap (CategoryTheory.Localization.SmallHom.comp F)
+              (sym E ∙ CategoryTheory.Localization.SmallHom.comp_assoc P Q S)
+          ∙ sym (CategoryTheory.Localization.SmallHom.comp_assoc F P R))
+        ∙ sym (
+            CategoryTheory.Localization.SmallHom.comp_assoc A
+              (CategoryTheory.Localization.SmallHom.comp F P) R)
 
 -- ── rulesets
-pub ruleset simps = (LocalizerMorphism.RightResolution.Hom.comm,
-    LocalizerMorphism.RightResolution.Hom.comm_assoc, LocalizerMorphism.RightResolution.Hom.comp-f,
-    LocalizerMorphism.RightResolution.Hom.id-f, LocalizerMorphism.LeftResolution.Hom.comp-f,
-    LocalizerMorphism.LeftResolution.Hom.id-f, LocalizerMorphism.LeftResolution.Hom.comm_assoc,
-    LocalizerMorphism.LeftResolution.comp-f, LocalizerMorphism.RightResolution.comp-f,
-    LocalizerMorphism.RightResolution.id-f, LocalizerMorphism.LeftResolution.id-f)
-
-pub ruleset unmarked = (LocalizerMorphism.has_left_resolutions_opposite_op_op,
-    LocalizerMorphism.has_right_resolutions_opposite_op_op)
+pub ruleset simps = (CategoryTheory.Localization.SmallHom.equiv-mk,
+    CategoryTheory.Localization.SmallHom.equiv-mk_inv,
+    CategoryTheory.Localization.SmallHom.mk-comp-mk_inv,
+    CategoryTheory.Localization.SmallHom.comp_assoc,
+    CategoryTheory.Localization.SmallHom.mk-id-comp, LocalizerMorphism.small_hom_map-mk,
+    CategoryTheory.Localization.SmallHom.mk_inv-comp-mk,
+    CategoryTheory.Localization.SmallHom.comp-mk-id, LocalizerMorphism.small_hom_map'-mk)

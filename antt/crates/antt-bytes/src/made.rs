@@ -1,232 +1,408 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A name is a dotted run of SEGMENTS, and a segment is either a user's or one that antt made. The kernel keeps the name as the string that is printed here.
-//!
-//! Other code has this from `antt_text::names`. `antt-tree` compiles this file by its path, so it names nothing else of this crate.
+//! What a check read of other modules, and what a module shows its readers: lists of one shape.
 
-use std::fmt::{Display, Formatter, Result};
+use crate::hash::Digest;
+use crate::span::Span;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-/// What a segment that antt made begins with. No name of the surface language holds it, escaped or not, so a name reads back as the segments that it was printed from.
-const MARK: char = '@';
-
-/// One segment of a name.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Segment<'n> {
-    /// What a text or a host declared. (A core file may take any string for a name, so this is all that is not [`Segment::Made`].)
-    User(&'n str),
-    Made(Made<'n>),
+/// What kind of thing a group's elaboration read of a name. Variants are declared in tag order,
+/// which is also the derived `Ord` the recorder sorts a group's reads by — do not reorder them.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub enum ReadKind {
+    /// the name was resolved; the hash covers its interface record as the elaborator sees it
+    /// (`antt_elab::incr::key::rhash`): kind, whether the kernel admitted it and with which type,
+    /// level parameters, the implicit-argument skeleton (names, determinedness), a data
+    /// type's constructors, a record's fields, a record FIELD's fixity. An operator definition's
+    /// own fixity is not covered: it belongs to the declaring group and reaches importers
+    /// through the export set.
+    Scope,
+    /// the kernel read the item's interface
+    Iface,
+    /// the kernel unfolded the item's body
+    Body,
+    /// a term printed into the group's REPORT (a note, a goal) mentions
+    /// the constructor `name` ("<first sort> <constructor>", as the recorder names constructors);
+    /// the hash covers the set of OTHER data declarations that declare a constructor of the same
+    /// kernel name — what decides whether the printer writes it bare or by its sort, `X.c`
+    /// (antt-terms print.rs `con_name`)
+    ConShared,
+    /// something asked whether a kernel item named exactly `name` exists (the rule that no binder
+    /// prints as a global's exact name; the search for a free auxiliary name); the hash says
+    /// whether one did ([`NAME_TAKEN`], [`NAME_FREE`])
+    NameTaken,
+    /// the display asked whether some kernel item's name begins `name.` — a module of that name,
+    /// as its items carry it (the rule that no binder prints as a module's name: `Nat` beside
+    /// `Nat.add`); the hash says whether one did ([`NAME_TAKEN`], [`NAME_FREE`]). Since format 4.
+    ModuleNamed,
+    /// conversion chose which of two definitions to unfold: the one of greater rank
+    /// (`antt_terms::globals::Def::unfold_rank`), and of two of one rank the one admitted later. (The ranks of one
+    /// module's definitions differ in their low 64 bits alone, which rise in the order of admission. The definitions of all the modules
+    /// begun in one entry have one rank.) `name`: the definitions
+    /// whose ranks it looked at, with a space between, least first: by rank, and within one rank in the order of
+    /// admission. The read holds while they still stand in that order. The hash says nothing
+    /// ([`NAME_TAKEN`]). A record has one. A cached file has one for each group and each other module of which the group
+    /// looked at two or more definitions. (In the list of what a module SHOWS, `antt_elab::artifact::shows`, an entry
+    /// of this kind has one definition's name, and for a hash its place among the module's definitions.)
+    Standing,
+    /// the display asked how the file's header lets something be written (`antt_text::show::Home::ways`):
+    /// the item `name` of another module, an operator of the module's own, or any own item in a host's term, which a term printed into the group's REPORT mentions.
+    /// The hash says what it was answered: by its own name and in no other way ([`NAME_TAKEN`]), whole ([`NAME_FREE`]), or else a hash of
+    /// all the texts that stand for it, in their order, and of whether it can be used in operator form,
+    /// with its fixity if so, and of the path for its whole name if its library is mounted at one. Where the display would have written the whole name, and so went on to ask whether a path
+    /// leads from the file to the item's module, the hash is one of that hash and the second answer. Only a
+    /// declaration group's record holds such reads. A module's cached file holds none: what its header brings follows from its own
+    /// text and what it asked of the tables of the modules that it imports ([`ReadKind::Named`]).
+    Brought,
+    /// the display asked whether a `use` line of the file's header brings `name`, as a name or as what the names behind a qualifier begin
+    /// with, so as to keep that spelling from a binder which nobody named, whether or not what is printed mentions the item; or another question to the header.
+    /// `name` is made by `antt_elab::elab::OfTheHeader::read_of`. The hash is the answer ([`NAME_TAKEN`], [`NAME_FREE`]). Only a
+    /// declaration group's record holds such reads. A module's cached file needs none: the answer follows from its own text and what it asked of the
+    /// tables of the modules that it imports ([`ReadKind::Named`]). Since format 12.
+    HeaderBrings,
+    /// something asked a view of another module's TABLE for a spelling: the scope check, of what the text writes (an item of a `use`
+    /// line, a step of a dotted name), or the display, of the own name of an item that a report prints. `name`: the view and the
+    /// spelling (`antt_elab::artifact::named_read`); the module is the read's owner. The hash covers all that the view says of the
+    /// spelling (`antt_elab::artifact::Spelled`), and is [`NAME_FREE`] where it says nothing: what was looked for and not found is
+    /// asked again when the table has grown. Only a module's cached file holds such reads (format 32). A declaration group's record
+    /// needs none: its key covers what its names resolved to, and a file is scope-checked afresh before its records are looked at.
+    Named,
+    /// A kernel item of the module mentions `name`, an item of another module. The hash is of the axioms that this item is or rests on
+    /// (`antt_elab::session::hash_of_axioms`), and is [`NAME_FREE`] where there is none. It holds the file's list of what the module rests on.
+    /// Only a module's cached file holds such reads (format 52): a declaration group's record keeps no such list.
+    RestsOn,
+    /// A look-up went through the definitions marked `instance` that are in scope. The hash is of their names, in their order. `name`: the number of the `module _` block in whose parameters it was made, or empty. Only a
+    /// declaration group's record holds such a read: for a module's cached file the list follows from its own text and what it asked of the tables ([`ReadKind::Named`]). Since format 19.
+    Instances,
+    /// The display asked whether the project lets a path begin with `name`, a variable's: by a dependency or a mount. The hash says whether it does ([`NAME_TAKEN`], [`NAME_FREE`]). Only a
+    /// declaration group's record holds such reads; a module's cached file has them on a line of its head. Since format 20.
+    BeginsAPath,
+    /// The kernel read the interface of the symbol `name`, whose bound is long, and of each symbol that it entails. The read stands for those reads
+    /// (`antt_text::digest::DigestsOf::entailed_hash`). Only a declaration group's record holds such reads; a module's cached file has them one by one. Since format 23.
+    Entails,
 }
 
-/// A segment that antt made: one case for each source of names.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Made<'n> {
-    /// `f.@3`: a motive, a case or a solution that is worth sharing
-    Shared(u32),
-    /// `f.@call-1`: the term that a tactic's call gave in a clause of `f`
-    Call(u32),
-    /// `x.@unfold-1`: the constant that an `unfold … in` of `x` stands for
-    Form(u32),
-    /// `@passing-0`: a definition that is admitted for one question and then withdrawn
-    Passing(u32),
-    /// `f.@clauses`: the equations of those clauses of `f` that call a function of its block
-    Clauses,
-    /// `f.@where.g`: what follows is a function of a `where` block of `f`
-    Where,
-    /// `f.@where.g.@again-2`: the second definition that would have the name before it
-    Again(u32),
-    /// `f.@unfolding`: the definition that holds the body of a sealed `f`
-    Unfolding,
-    /// `h.@abbrev`: the twin of an `abbrev` of a `module _` block
-    Abbrev,
-    /// `hint.@generated`: what stands before it is a hint, and no text's name
-    Generated,
-    /// `Y.@belows`: the record of the `Below`s of a `mutual` signature, whose first sort is `Y`
-    Belows,
-    /// `f.@elim`: the variable to which the compiler of matches binds the eliminator of `f`
-    Eliminator,
-    /// `M.@{even,odd}`: the proposition symbol under which these definitions of `M` unfold. It is the last segment, and holds what stands between the braces.
-    Symbol(&'n str),
-}
+/// The two hash values of the reads that hold a yes or a no, as [`ReadKind::NameTaken`].
+pub const NAME_TAKEN: Digest = Digest([1; 32]);
 
-impl Made<'_> {
-    /// The name that goes on from `of` with this segment.
-    pub fn below(self, of: &str) -> String {
-        format!("{of}.{self}")
-    }
+pub const NAME_FREE: Digest = Digest([0; 32]);
 
-    /// [`Made::below`] read back: what `name` goes on from, if this is its last segment.
-    pub fn above(self, name: &str) -> Option<&str> {
-        let (of, last) = cut_before_its_last(name);
-        of.filter(|_| Made::at_the_start_of(last) == Some((self, "")))
-    }
+/// The hash of a [`ReadKind::Named`] read that found nothing in the table of a part which lacks rows: the module may have the name.
+pub const NAME_NOT_CARRIED: Digest = Digest([2; 32]);
 
-    /// The segment with which `text` begins, if antt made it, and what follows it.
-    pub fn at_the_start_of(text: &str) -> Option<(Made<'_>, &str)> {
-        let text = text.strip_prefix(MARK)?;
-        if let Some(members) = text.strip_prefix('{') {
-            let (members, rest) = members.split_once('}')?;
-            return Some((Made::Symbol(members), rest));
-        }
-        let (word, rest) = text.split_at(text.bytes().take_while(u8::is_ascii_lowercase).count());
-        let (numbered, rest): (fn(u32) -> Made<'static>, _) = match word {
-            "where" => return Some((Made::Where, rest)),
-            "unfolding" => return Some((Made::Unfolding, rest)),
-            "abbrev" => return Some((Made::Abbrev, rest)),
-            "generated" => return Some((Made::Generated, rest)),
-            "belows" => return Some((Made::Belows, rest)),
-            "elim" => return Some((Made::Eliminator, rest)),
-            "clauses" => return Some((Made::Clauses, rest)),
-            "" => (Made::Shared, rest),
-            "call" => (Made::Call, rest.strip_prefix('-')?),
-            "unfold" => (Made::Form, rest.strip_prefix('-')?),
-            "passing" => (Made::Passing, rest.strip_prefix('-')?),
-            "again" => (Made::Again, rest.strip_prefix('-')?),
-            _ => return None,
-        };
-        let (digits, rest) = rest.split_at(rest.bytes().take_while(u8::is_ascii_digit).count());
-        let k = (digits.parse().ok()).filter(|_| digits == "0" || !digits.starts_with('0'))?;
-        Some((numbered(k), rest))
-    }
-}
-
-impl Display for Made<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+impl ReadKind {
+    /// The kind's name in text (`antt print` of a pack or an artifact; cache-debug lines).
+    pub fn word(self) -> &'static str {
         match self {
-            Made::Shared(k) => write!(f, "{MARK}{k}"),
-            Made::Call(k) => write!(f, "{MARK}call-{k}"),
-            Made::Form(k) => write!(f, "{MARK}unfold-{k}"),
-            Made::Passing(k) => write!(f, "{MARK}passing-{k}"),
-            Made::Clauses => write!(f, "{MARK}clauses"),
-            Made::Where => write!(f, "{MARK}where"),
-            Made::Again(k) => write!(f, "{MARK}again-{k}"),
-            Made::Unfolding => write!(f, "{MARK}unfolding"),
-            Made::Abbrev => write!(f, "{MARK}abbrev"),
-            Made::Generated => write!(f, "{MARK}generated"),
-            Made::Belows => write!(f, "{MARK}belows"),
-            Made::Eliminator => write!(f, "{MARK}elim"),
-            Made::Symbol(members) => write!(f, "{MARK}{{{members}}}"),
+            ReadKind::Scope => "scope",
+            ReadKind::Iface => "interface",
+            ReadKind::Body => "body",
+            ReadKind::ConShared => "con-shared",
+            ReadKind::NameTaken => "name-taken",
+            ReadKind::ModuleNamed => "module-named",
+            ReadKind::Standing => "standing",
+            ReadKind::Brought => "brought",
+            ReadKind::HeaderBrings => "header-brings",
+            ReadKind::Named => "named",
+            ReadKind::RestsOn => "rests-on",
+            ReadKind::Instances => "instances",
+            ReadKind::BeginsAPath => "begins-a-path",
+            ReadKind::Entails => "entails",
         }
     }
-}
 
-impl Display for Segment<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+    #[inline]
+    pub fn tag(self) -> u8 {
         match self {
-            Segment::User(text) => f.write_str(text),
-            Segment::Made(made) => made.fmt(f),
+            ReadKind::Scope => 0,
+            ReadKind::Iface => 1,
+            ReadKind::Body => 2,
+            ReadKind::ConShared => 5,
+            ReadKind::NameTaken => 6,
+            ReadKind::ModuleNamed => 7,
+            ReadKind::Standing => 8,
+            ReadKind::Brought => 9,
+            ReadKind::Named => 10,
+            ReadKind::HeaderBrings => 11,
+            ReadKind::RestsOn => 12,
+            ReadKind::Instances => 13,
+            ReadKind::BeginsAPath => 14,
+            ReadKind::Entails => 15,
+        }
+    }
+    /// (tags 3 and 4 are reserved and never written; there is no read per
+    /// constructor CANDIDATE, since candidate sets are folded into the group's key)
+    #[inline]
+    pub fn of_tag(t: u8) -> Option<ReadKind> {
+        match t {
+            0 => Some(ReadKind::Scope),
+            1 => Some(ReadKind::Iface),
+            2 => Some(ReadKind::Body),
+            5 => Some(ReadKind::ConShared),
+            6 => Some(ReadKind::NameTaken),
+            7 => Some(ReadKind::ModuleNamed),
+            8 => Some(ReadKind::Standing),
+            9 => Some(ReadKind::Brought),
+            10 => Some(ReadKind::Named),
+            11 => Some(ReadKind::HeaderBrings),
+            12 => Some(ReadKind::RestsOn),
+            13 => Some(ReadKind::Instances),
+            14 => Some(ReadKind::BeginsAPath),
+            15 => Some(ReadKind::Entails),
+            _ => None,
         }
     }
 }
 
-/// What stands before the last segment of `name`, if anything does, and that segment's text. (A symbol's members may hold dots.)
-fn cut_before_its_last(name: &str) -> (Option<&str>, &str) {
-    let brace = name.strip_suffix('}').and_then(|it| it.find('{'));
-    match name[..brace.unwrap_or(name.len())].rfind('.') {
-        Some(dot) => (Some(&name[..dot]), &name[dot + 1..]),
-        None => (None, name),
-    }
+/// One read: what was read (a stable name), how, and the hash of what was seen.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Read {
+    pub kind: ReadKind,
+    pub name: Arc<str>,
+    pub hash: Digest,
 }
 
-/// The segments of `name`, a kernel name or what is shown of one.
-pub fn segments(name: &str) -> impl DoubleEndedIterator<Item = Segment<'_>> {
-    let (before, last) = cut_before_its_last(name);
-    let texts = before.into_iter().flat_map(|it| it.split('.'));
-    (texts.chain([last])).map(|text| match Made::at_the_start_of(text) {
-        Some((made, "")) => Segment::Made(made),
-        _ => Segment::User(text),
-    })
+/// A read that a cached file lists, with the module that owns what it names (format 26): `None` for a read that
+/// needs no owner, since no edit of another module can move it (the build's own items; a bare name found free; what
+/// counts as a module's name); or, in a file marked `--@ unowned`, for one that was found to be nobody's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnedRead {
+    pub read: Read,
+    pub owner: Option<Arc<str>>,
 }
 
-/// The first segment of `name`, if antt made it.
-pub fn made_first(name: &str) -> Option<Made<'_>> {
-    match segments(name).next()? {
-        Segment::Made(made) => Some(made),
-        Segment::User(_) => None,
-    }
-}
-
-/// The last segment of `name`, if antt made it.
-pub fn made_last(name: &str) -> Option<Made<'_>> {
-    match segments(name).next_back()? {
-        Segment::Made(made) => Some(made),
-        Segment::User(_) => None,
-    }
-}
-
-/// A name as a text declares it, without the named blocks around: `f` of `X.f`.
-pub fn bare(declared: &str) -> &str {
-    &declared[made_for(declared).rfind('.').map_or(0, |dot| dot + 1)..]
-}
-
-/// The name of the function `g` of a `where` block of `f`.
-pub fn where_bound(f: &str, g: &str) -> String {
-    format!("{}.{g}", Made::Where.below(f))
-}
-
-/// Whether antt made the definition of this name, and numbered it. ([`Made::Belows`] and [`Made::Clauses`] count too: of each signature or function there is one.)
-pub fn numbered_by_antt(name: &str) -> bool {
-    use Made::{Again, Belows, Call, Clauses, Form, Passing, Shared};
-    matches!(
-        made_last(name),
-        Some(Shared(_) | Call(_) | Form(_) | Passing(_) | Again(_) | Belows | Clauses)
-    )
-}
-
-/// Whether the definition of this name holds the term of a tactic's call.
-pub fn names_a_calls_term(name: &str) -> bool {
-    matches!(made_last(name), Some(Made::Call(_)))
-}
-
-/// Whether `name` is that of the constant of an `unfold … in`.
-pub fn names_a_form(name: &str) -> bool {
-    matches!(made_last(name), Some(Made::Form(_)))
-}
-
-/// Whether the definition of this name holds a part of a declaration's text that antt lifted out of it: a function of a `where` block, a sealed body, a twin.
-pub fn lifted_out(name: &str) -> bool {
-    use Made::{Abbrev, Unfolding, Where};
-    segments(name).any(|it| matches!(it, Segment::Made(Where | Unfolding | Abbrev)))
-}
-
-/// The name of the declaration for which antt made the definition `name`, or `name` itself.
-pub fn made_for(name: &str) -> &str {
-    let (mut end, mut all) = (0, segments(name));
-    let first = all.find_map(|it| match it {
-        Segment::User(text) => {
-            end += text.len() + 1;
-            None
-        }
-        Segment::Made(made) => Some(made),
+/// The reads blob: `ARD2`, the distinct names (a count, each a length and its
+/// UTF-8), among them the owners', then the reads (a count; each a kind
+/// tag byte as in the record packs, an index into the names, the 32-byte hash, and its owner: 0 for none, else
+/// one more than an index into the names) — integers in the
+/// packs' varint form ([`crate::bytes`]). The reads are written sorted by
+/// (name, kind), whatever order they come in, so the bytes are a function of the set.
+pub fn encode_reads(reads: &[OwnedRead]) -> Vec<u8> {
+    use crate::bytes::{put_str, put_uint};
+    let mut reads: Vec<&OwnedRead> = reads.iter().collect();
+    reads.sort_by(|a, b| {
+        (&*a.read.name, a.read.kind.tag()).cmp(&(&*b.read.name, b.read.kind.tag()))
     });
-    match first {
-        None | Some(Made::Symbol(_)) => name,
-        Some(_) => &name[..end.saturating_sub(1)],
+    // (the reads' names are in order by now, and the owners are few)
+    let owners: BTreeSet<&str> = reads.iter().filter_map(|r| r.owner.as_deref()).collect();
+    let mut table: Vec<&str> = reads.iter().map(|r| &*r.read.name).collect();
+    table.dedup();
+    table.extend(&owners);
+    table.sort();
+    table.dedup();
+    let place = |name: &str| table.binary_search(&name).expect("it is in the table") as u64;
+    let index: BTreeMap<&str, u64> = owners.iter().map(|it| (*it, place(it))).collect();
+    let mut out = Vec::with_capacity(
+        16 + table.iter().map(|n| n.len() + 2).sum::<usize>() + reads.len() * 38,
+    );
+    out.extend_from_slice(b"ARD2");
+    put_uint(&mut out, table.len() as u64);
+    for name in &table {
+        put_str(&mut out, name);
+    }
+    put_uint(&mut out, reads.len() as u64);
+    let mut at = 0;
+    for r in &reads {
+        at += table[at..]
+            .iter()
+            .take_while(|it| ***it != *r.read.name)
+            .count();
+        out.push(r.read.kind.tag());
+        put_uint(&mut out, at as u64);
+        out.extend_from_slice(&r.read.hash.0);
+        put_uint(&mut out, r.owner.as_deref().map_or(0, |o| index[o] + 1));
+    }
+    out
+}
+
+/// A reads blob ([`encode_reads`]) taken apart where it lies: the names are pieces of the blob, and nothing of it is copied but the hashes. A run judges
+/// every kept file by its reads, and then lets go of them.
+#[derive(Clone, Debug)]
+pub struct ReadsIn<'b> {
+    /// the blob's table of names, the owners' among them
+    names: Vec<&'b str>,
+    reads: Vec<ReadIn>,
+}
+
+/// One read of a [`ReadsIn`].
+#[derive(Clone, Copy, Debug)]
+struct ReadIn {
+    kind: ReadKind,
+    /// its name's place in the table
+    name: usize,
+    hash: Digest,
+    /// its owner's place in the table
+    owner: Option<usize>,
+}
+
+/// A read that a cached file lists, as an [`OwnedRead`] has it, with the texts borrowed.
+#[derive(Clone, Copy, Debug)]
+pub struct ReadRef<'a> {
+    pub kind: ReadKind,
+    pub name: &'a str,
+    pub hash: Digest,
+    pub owner: Option<&'a str>,
+}
+
+impl OwnedRead {
+    pub fn by_ref(&self) -> ReadRef<'_> {
+        ReadRef {
+            kind: self.read.kind,
+            name: &self.read.name,
+            hash: self.read.hash,
+            owner: self.owner.as_deref(),
+        }
     }
 }
 
-/// The kernel name of a proposition symbol read back: what it begins with, its module's name with the dot, and the own names of the definitions that
-/// unfold under it. `lib.M.`, `even` and `odd` for `lib.M.@{even,odd}`. `None` if the name is not so made.
-pub fn symbol_parts(symbol: &str) -> Option<(&str, Vec<&str>)> {
-    let made @ Made::Symbol(members) = made_last(symbol)? else {
-        return None;
-    };
-    let home = made.above(symbol).map_or(0, |module| module.len() + 1);
-    Some((&symbol[..home], members.split(',').collect()))
-}
+impl<'b> ReadsIn<'b> {
+    /// `Err` names what is malformed.
+    pub fn decode(blob: &'b [u8]) -> Result<ReadsIn<'b>, String> {
+        let mut c = crate::bytes::Reader {
+            bytes: blob,
+            pos: 0,
+        };
+        if c.take(4)? != b"ARD2" {
+            return Err("no ARD2 magic".into());
+        }
+        let n_names = c.uint()? as usize;
+        let mut names: Vec<&'b str> = Vec::with_capacity(n_names.min(1 << 16));
+        for _ in 0..n_names {
+            names.push(c.str()?);
+        }
+        let named = |ix: usize| match ix < names.len() {
+            true => Ok(ix),
+            false => Err(format!("read name index {ix} of {}", names.len())),
+        };
+        let n_reads = c.uint()? as usize;
+        let mut reads = Vec::with_capacity(n_reads.min(1 << 16));
+        for _ in 0..n_reads {
+            let tag = c.take(1)?[0];
+            let kind =
+                ReadKind::of_tag(tag).ok_or_else(|| format!("unknown read kind tag {tag}"))?;
+            let name = named(c.uint()? as usize)?;
+            let hash = Digest(c.hash()?);
+            let owner = match c.uint()? as usize {
+                0 => None,
+                ix => Some(named(ix - 1)?),
+            };
+            reads.push(ReadIn {
+                kind,
+                name,
+                hash,
+                owner,
+            });
+        }
+        if c.pos != blob.len() {
+            return Err(format!(
+                "{} stray byte(s) after the reads",
+                blob.len() - c.pos
+            ));
+        }
+        Ok(ReadsIn { names, reads })
+    }
 
-/// The whole names by which a line assumes the symbol: its members, or its own name if a text has declared it.
-pub fn names_for_a_symbol(symbol: &str) -> Vec<String> {
-    let members = symbol_members(symbol);
-    match members.is_empty() {
-        true => vec![symbol.to_string()],
-        false => members,
+    /// How many reads there are.
+    pub fn len(&self) -> usize {
+        self.reads.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.reads.is_empty()
+    }
+
+    /// How many names the table has: every place that [`ReadsIn::with_owners_places`] gives is less.
+    pub fn names(&self) -> usize {
+        self.names.len()
+    }
+
+    /// The reads, in the blob's order.
+    pub fn iter(&self) -> impl Iterator<Item = ReadRef<'b>> + '_ {
+        self.with_owners_places().map(|(r, _)| r)
+    }
+
+    /// The reads, in the blob's order, each with its owner's place in the table of names. Reads that have one place have one owner, so what is found out
+    /// about an owner can be kept by its place.
+    pub fn with_owners_places(&self) -> impl Iterator<Item = (ReadRef<'b>, Option<usize>)> + '_ {
+        self.reads.iter().map(|r| {
+            let read = ReadRef {
+                kind: r.kind,
+                name: self.names[r.name],
+                hash: r.hash,
+                owner: r.owner.map(|at| self.names[at]),
+            };
+            (read, r.owner)
+        })
+    }
+
+    /// Drops the reads that have no owner.
+    pub fn keep_the_owned(&mut self) {
+        self.reads.retain(|r| r.owner.is_some());
+    }
+
+    /// The reads with their texts copied: each name of the table that a read has, once.
+    pub fn owned(&self) -> Vec<OwnedRead> {
+        self.owned_if(|_, _| true)
+    }
+
+    /// [`ReadsIn::owned`], of those that are `wanted`, which is handed what [`ReadsIn::with_owners_places`] gives.
+    pub fn owned_if(
+        &self,
+        mut wanted: impl FnMut(ReadRef<'b>, Option<usize>) -> bool,
+    ) -> Vec<OwnedRead> {
+        let mut copies: Vec<Option<Arc<str>>> = vec![None; self.names.len()];
+        let mut copy =
+            |at: usize| Arc::clone(copies[at].get_or_insert_with(|| self.names[at].into()));
+        (self.reads.iter().zip(self.with_owners_places()))
+            .filter(|(_, (read, owner))| wanted(*read, *owner))
+            .map(|(r, _)| OwnedRead {
+                read: Read {
+                    kind: r.kind,
+                    name: copy(r.name),
+                    hash: r.hash,
+                },
+                owner: r.owner.map(&mut copy),
+            })
+            .collect()
     }
 }
 
-/// The whole names of those definitions ([`symbol_parts`]): `lib.M.even` and `lib.M.odd`. Empty if the name is not so made.
-pub fn symbol_members(symbol: &str) -> Vec<String> {
-    let whole =
-        |(home, own): (&str, Vec<&str>)| own.iter().map(|own| format!("{home}{own}")).collect();
-    symbol_parts(symbol).map_or_else(Vec::new, whole)
+/// The name of a [`ReadKind::Named`] read: the view (`all` rows, or the `pub` ones) and the spelling. (A spelling holds no blank.)
+pub fn named_read(whole: bool, spelling: &str) -> String {
+    format!("{} {spelling}", if whole { "all" } else { "pub" })
+}
+
+/// A module that the reading of a text's names led to. The text's own module is none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Walked {
+    /// the module's own whole name, whatever the text writes for it
+    pub module: Arc<str>,
+    /// the first name whose reading led to it, in the order in which antt reads the text; for [`Led::ByName`], the first that led into it
+    pub at: Span,
+    /// whether a name led into the module, or it only declares an item that was named
+    pub by: Led,
+}
+
+impl Walked {
+    pub fn words(&self) -> String {
+        let how = match self.by {
+            Led::ByName => "n",
+            Led::ByAnItem => "i",
+        };
+        format!("{} {} {} {how}", self.module, self.at.start, self.at.end)
+    }
+}
+
+/// How the reading of names led to a module ([`Walked::by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Led {
+    /// A name led into the module itself: a `use` line names it, or a path goes through it or ends in it, through any alias or `pub use`. (A
+    /// module that a path only passes by its `mod` line, as `lib` and `lib.A` in `lib.A.B.x`, is not listed unless the file holds its table for
+    /// another reason: the name `lib.A.B` tells of them.)
+    ByName,
+    /// No name led into the module, but it declares an item that a `use` leaf brings or that a path ends in: another module passes the item on by
+    /// `pub use`.
+    ByAnItem,
 }

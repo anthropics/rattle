@@ -3,36 +3,21 @@
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Additional definitions on `ForInStep`
+-- # Additional theorems on `ForInStep`
 
 from mathlib.Core.Core use ForInStep, ForInStep-coded
-from mathlib.Core.Prelude use Monad, pure⟨◌⟩, ◌>>=⟨◌⟩◌
-from mathlib.Prelude.Base use Coded, List, U, ⟨◌⟩
-from std.List use [], ◌∷◌
+from mathlib.Core.Prelude use Monad, pure⟨◌⟩
+from mathlib.Prelude.Base use Coded, List, U, ◌≡◌, ⟨◌⟩
+pub mod ForInStep where
+  unfoldable pub from mathlib.Batteries.Control.ForInStep.Basic.ForInStep use bind, bind_list
 
 pub mod ForInStep where
-  -- This is similar to a monadic `bind` operator, except that the two type parameters have to be
-  -- the same, which prevents putting a monad structure on the type constructor α ↦ m (ForInStep α).
-  unfoldable pub bind {ℓ κ} : {m : U {ℓ} → Type κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃monadm : Monad m⦄
-      → ForInStep α
-      → (f : α → m ⟨ ForInStep α ⟩) → m ⟨ ForInStep α ⟩
-  bind ⦃monadm⦄ a f = elim a [
-    | ForInStep.done a ↦ pure⟨ monadm.to_pure ⟩ (ForInStep.done a)
-    | ForInStep.yield a ↦ f a
-  ]
+  pub done-bind_list {ℓ κ μ} :
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type μ} ⦃cα : Coded α⦄ {β : Type ℓ}
+      ⦃cβ : Coded β⦄ ⦃monadm : Monad m⦄ (f : α → β → m ⟨ ForInStep β ⟩) (a : β) (l : List α)
+      → bind_list {m = m} f l (ForInStep.done a) ≡ pure⟨ monadm.to_pure ⟩ (ForInStep.done a)
+  unfolding bind bind_list
+  done-bind_list f a l = grind
 
-  -- Get the value out of a `ForInStep`.
-  unfoldable pub run {ℓ} : {α : Type ℓ} → ForInStep α → α
-  run a = elim a [ ForInStep.done a ↦ a | ForInStep.yield a ↦ a ]
-
-  -- Applies function `f` to each element of a list to accumulate a `ForInStep` value.
-  unfoldable pub bind_list {ℓ κ μ} :
-      {m : U {ℓ} → Type κ} {α : Type μ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃monadm : Monad m⦄
-      (f : α → β → m ⟨ ForInStep β ⟩)
-      → List α
-      → ForInStep β
-      → m ⟨ ForInStep β ⟩
-  bind_list ⦃monadm⦄ f [] s = pure⟨ monadm.to_pure ⟩ s
-  bind_list {m} {β} ⦃monadm⦄ f (a' ∷ l') s = bind {m = m} s λ b.
-      ◌>>=⟨◌⟩◌ {β = ForInStep β} (f a' b) monadm.to_bind
-        λ (x : ForInStep β). bind_list {m = m} f l' x
+-- ── rulesets
+pub ruleset simps = (ForInStep.done-bind_list)

@@ -1,17 +1,20 @@
-2 levels of data: 6
-3 levels of data: 8
-8 levels of data: 18
-40 levels of data: 82
-a chain of 400: 400
-a growing cycle of 1: 3
-a growing cycle of 2: 6
-a growing cycle of 90: 270
-a growing cycle of 300: 900
-growing two ways: 7
-growing inside: 7
-doubling types: 7
-around them, a large callee stays: true
-300 methods: 300
-40 supertraits: 41
-one hash, two terms: 2
-one hash, in doubling terms: 2
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+printing_test(
+    name = "optimizer_keys",
+    const_eval = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/passes/optimize/tests/rewritten",
+        "//compiler/backend/passes/optimize:mir_optimizer",
+        "//compiler/base",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

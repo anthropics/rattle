@@ -1,795 +1,504 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Methods that have no source: derived ones, and a closure's other than its body.
+//! Derived comparisons, which go by variant and then by each field in written order.
 
+ghost { from Rattle.elaborate.specs.Internal.Balance use IsOpener };
 ghost { from Rattle.elaborate.specs.Internal.Bound use bound };
-ghost { from Rattle.elaborate.specs.Internal.Deriving use HasThis };
+ghost { from Rattle.elaborate.specs.Internal.Deriving use HasBoth, comparison_terms };
 ghost {
   from Rattle.elaborate.specs.Internal.Drafting use
-    Grows, Has, HasAny, HasCallee, HasRvalue, HasValue, HasValues, IsInSwitch, IsWhole, Keeps
+    Closes, Has, HasOp, HasValue, IsInBranch, IsInSwitch, IsWhole, Keeps, OpensBy, OpensSwitch
 };
-ghost {
-  from Rattle.elaborate.specs.Internal.Ends use
-    callee_terms, place_end, rvalue_terms, step_end, ty_end, value_terms
-};
-ghost {
-  from Rattle.elaborate.specs.Internal.Typing use
-    Extends, Fits, HasAnyTy, HasMethod, HasOwner, HasTy, HasTys, NamesTrait
-};
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from Rattle.elaborate.specs.Internal.Ends use op_terms, place_end, value_terms };
+ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, Fits, HasTy };
 
-mod comparisons;
-mod hash;
-mod plain;
-mod supplied;
-
-use crate::Error;
-use crate::closures::{inferred, parameters_in, parameters_of};
+use super::{Method, derives, has_type_parameter, step_to, variants_with_fields};
 use crate::context::Context;
-use crate::context::lang::TraitMethod;
-use crate::context::own::OwnImpl;
 use crate::draft::Draft;
-use crate::op::{Callee, Name, Op, Rvalue, Value, in_declared_order};
-use crate::place::{Place, Step, Use};
+use crate::op::{Name, Op, Rvalue, Value};
+use crate::place::{Place, Step};
 use crate::walk::unnamed;
-use base::{ItemId, Span};
-pub(crate) use comparisons::comparison_method;
-pub(crate) use hash::hash_method;
-pub(crate) use plain::plain_method;
-pub(crate) use supplied::{saying_no, saying_yes};
-use types::{Access, Head, IntTy, Item, LangItem, Lifetime, Origin, Parameter, Scalar, Ty};
+use base::Span;
+use body::BinaryOp;
+use types::variants::{EQUAL, GREATER, LESS, SOME};
+use types::{Access, Head, IntTy, LangItem, Scalar, Ty};
 
 #[derive(Drop)]
-struct Method {
-    draft: Draft,
+struct Comparison {
+    method: Method,
     span: Span,
-    /// `self` or what it points to, or else the result.
-    this: Place,
+    lang: LangItem,
+    other: Place,
+    output: Ty,
+    /// The arms share it, since a proof carries each variable in memory through all of them.
+    answer: Place,
 }
 
-/// Drops each field in turn. A constant also runs this for a `drop` that is written with no body.
-pub(crate) fn drop_method(cx: &mut Context<'_>, span: Span, ty: Ty) -> Draft
-    requires known { HasTy cx.old.types ty }
+/// `PartialEq`'s, `PartialOrd`'s or `Ord`'s. With no laws a field's two orders may differ, so it shows that
+/// `partial_cmp` calls `cmp` in a type that derives both and has no type parameter.
+pub(crate) fn comparison_method(
+    cx: &mut Context<'_>,
+    span: Span,
+    lang: LangItem,
+    ty: Ty,
+    output: Ty,
+) -> Draft
+    requires known { HasTy cx.old.types ty × HasTy cx.old.types output }
     ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
 {
-    let mut method = Method::new(cx, span, LangItem::Drop, ty);
-    method.draft.mark(method.this, Use::Split);
-    let receiver = method.draft.places().root(method.this);
-    method.draft.mark(receiver, Use::Split);
+    let mut it = Comparison::new(cx, span, lang, ty, output);
+    if lang == LangItem::LoosePartialOrd
+        && !has_type_parameter(cx.header())
+        && derives(cx, LangItem::LooseOrd, ty)
+    {
+        it.order_totally(cx);
+        return it.method.finish();
+    }
+    match cx.variant_count(ty) {
+        0 => {
+            it.method.begin_variants(cx);
+        }
+        1 => it.compare_fields(cx, 0),
+        _ => it.compare_variants(cx, ty),
+    }
+    it.method.finish()
+}
 
-    let may_borrow = !cx.types.lifetimes(ty).is_empty()
-        || matches!(cx.types.head(ty), Head::Closure(_));
-    let is_enum = method.begin_variants(cx);
-    for variant in 0..cx.variant_count(ty) {
-        if is_enum {
-            method.draft.arm(span, &[variant as u64]);
+impl Comparison {
+    fn new(cx: &mut Context<'_>, span: Span, lang: LangItem, ty: Ty, output: Ty) -> Self
+        requires known { HasTy cx.old.types ty × HasTy cx.old.types output }
+        ensures has { HasBoth result }
+        ensures typed {
+            Extends cx.old.types cx.new.types × (comparison_terms result ≤ cx.new.types.terms)
         }
-        // A proof can discard a reference whose lifetime has ended, but not a struct that holds one.
-        if cx.is_dropped_whole(ty) || may_borrow && cx.has_trivial_fields(ty) {
-            method.draft.push(span, Op::Unpack(method.this, variant));
-        }
-        for &(_, field) in &method.fields(cx, variant) {
-            method.draft.push(span, Op::Release(field));
-        }
-        method
+    {
+        let mut method = Method::new(cx, span, lang, ty);
+        let reference = method
             .draft
-            .push(span, Op::Return(Value::Constant(cx.types.unit(), 0)));
-    }
-    method.finish()
-}
-
-/// Drops a future where it is.
-pub(crate) fn finish_method(cx: &mut Context<'_>, span: Span, ty: Ty) -> Draft
-    requires known { HasTy cx.old.types ty }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let mut method = Method::with_receiver(cx, span, Some(Access::OwningPinned), ty);
-    let receiver = method.draft.places().root(method.this);
-    method.draft.push(span, Op::Release(receiver));
-    method
-        .draft
-        .push(span, Op::Return(Value::Constant(cx.types.unit(), 0)));
-    method.finish()
-}
-
-/// Whether a type's derived `clone` just copies it, as it does if that derives `Copy` and has no type parameter.
-pub(crate) fn clones_by_copy(cx: &Context<'_>, head: Head) -> bool {
-    let Head::Named(id) = head else {
-        return false;
-    };
-    matches!(cx.types.items().find_child(id, "impl-Copy"), Some(it) if !has_type_parameter(it))
-}
-
-/// Clones each field in turn, unless it just copies.
-pub(crate) fn clone_method(cx: &mut Context<'_>, span: Span, ty: Ty) -> Draft
-    requires known { HasTy cx.old.types ty }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let mut method = Method::new(cx, span, LangItem::Clone, ty);
-    if clones_by_copy(cx, cx.types.head(ty)) {
-        let this = method.this;
-        let copy = method.computed(ty, Rvalue::Value(Value::Copy(this)));
-        method.draft.push(span, Op::Return(copy));
-        return method.finish();
-    }
-
-    let is_enum = method.begin_variants(cx);
-    for variant in 0..cx.variant_count(ty) {
-        if is_enum {
-            method.draft.arm(span, &[variant as u64]);
-        }
-        let mut clones = Vec::new();
-        for &(index, field) in &method.fields(cx, variant) {
-            let field_ty = method.draft.places().ty(field);
-            let clone = method.call(cx, LangItem::Clone, field, None, field_ty);
-            clones.push((index, clone));
-        }
-
-        let clone = method.constructed(ty, variant, in_declared_order(clones).as_slice());
-        method.draft.push(span, Op::Return(clone));
-    }
-    method.finish()
-}
-
-/// `clone_in_bulk` of a `Copy` type, which `core` does.
-pub(crate) fn bulk_method(cx: &mut Context<'_>, span: Span, ty: Ty) -> Draft
-    requires known { HasTy cx.old.types ty }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let (method, copy) = (cx.header(), cx.witness(LangItem::Copy, ty));
-    let own = parameters_of(cx, method);
-    let mut draft = cx.memory.draft();
-    let (Some(signature), Some(core), Some(copy)) = (
-        method.ty(),
-        cx.crate_of(LangItem::Clone),
-        copy,
-    ) else {
-        cx.wrong_shape();
-        return draft;
-    };
-    let target = ItemId::root(core).child("clone").child("copy_in_bulk");
-    if cx.types.find(target).is_none() {
-        cx.report(span, Error::MissingFromCore);
-        return draft;
-    }
-    let function = cx.instantiate(method, signature, own.as_slice());
-    let list = cx.list_types(&mut draft, &[ty, copy]);
-    pass_on(cx, span, draft, Callee::Item(target, list), function)
-}
-
-fn has_type_parameter(item: &Item) -> bool {
-    for parameter in item.generics().parameters() {
-        if matches!(parameter, Parameter::Type(_)) {
-            return true;
+            .add_parameter(unnamed(span), cx.types.reference(Access::Shared, ty));
+        let other = method.draft.child(reference, Step::Deref, ty);
+        let answer = method.draft.add_temporary(span, output);
+        Comparison {
+            method,
+            span,
+            lang,
+            other,
+            output,
+            answer,
         }
     }
-    false
-}
 
-fn derives(cx: &mut Context<'_>, lang: LangItem, ty: Ty) -> bool
-    requires known { HasTy cx.old.types ty × NamesTrait lang }
-    ensures typed { Extends cx.old.types cx.new.types }
-{
-    let Some(witness) = cx.witness(lang, ty) else {
-        return false;
-    };
-    matches!(cx.types.head(witness), Head::Impl(id) if cx.types.impl_of(id).origin() == Origin::Derived)
-}
+    // Each of these four returns the answer.
 
-/// A struct of its fields' defaults, or the variant that is marked `#[default]`.
-pub(crate) fn default_method(cx: &mut Context<'_>, span: Span, ty: Ty) -> Draft
-    requires known { HasTy cx.old.types ty }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let mut draft = cx.memory.draft();
-    let this = draft.add_temporary(span, ty);
-    let mut method = Method { draft, span, this };
-
-    let variant = default_variant(cx, ty).unwrap_or(0);
-    let mut fields = Vec::new();
-    for &(index, field) in cx.drop_order(ty, variant).as_slice() {
-        let value = method.call_with(cx, LangItem::Default, field, None, &[], field);
-        fields.push((index, Value::Move(value)));
-    }
-
-    let values = in_declared_order(fields);
-    let list = method.draft.add_values(values.as_slice());
-    method
-        .draft
-        .push(span, Op::Assign(this, Rvalue::Construct(variant, list)));
-    method.draft.push(span, Op::Return(Value::Move(this)));
-    method.finish()
-}
-
-fn default_variant(cx: &Context<'_>, ty: Ty) -> Option<u32>
-    requires known { HasTy cx.now.types ty }
-{
-    let index = cx
-        .definition(ty)?
-        .variants()
-        .iter()
-        .position(|it| it.is_default())?;
-    u32::try_from(index).ok()
-}
-
-/// A closure's method for a weaker trait than its body's, which calls the body.
-pub(crate) fn forwarding_method(
-    cx: &mut Context<'_>,
-    span: Span,
-    closure: Ty,
-    kind: LangItem,
-    weaker: TraitMethod,
-) -> Draft
-    requires known { HasTy cx.old.types closure × HasMethod cx.old.types weaker }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let mut method = Method::with_receiver(cx, span, weaker.passing(), closure);
-    let (output, parameters) = cx.split_signature(cx.types.child(closure, 0));
-    let tuple = cx.tuple(parameters.as_slice());
-    let arguments = method.draft.add_parameter(unnamed(span), tuple);
-
-    let this = method.this;
-    let result = method.call(cx, kind, this, Some(arguments), output);
-    let receiver = method.draft.places().root(this);
-    method.draft.push(span, Op::Release(receiver));
-    method.draft.push(span, Op::Return(result));
-    method.finish()
-}
-
-/// The method for a built-in witness that calls a pointer to a `dyn`.
-pub(crate) fn dyn_call_method(
-    cx: &mut Context<'_>,
-    span: Span,
-    witness: Ty,
-    own: TraitMethod,
-) -> Option<Draft>
-    requires known { HasTy cx.old.types witness × HasMethod cx.old.types own }
-    ensures typed {
-        Extends cx.old.types cx.new.types × IfSome result (λ it. Fits cx.new.types it × IsWhole it)
-    }
-{
-    let (pointer, tuple) = (cx.types.child(witness, 0), cx.types.child(witness, 1));
-    let (output, object) = (cx.types.child(witness, 2), cx.types.child(pointer, 0));
-    let mut method = Method::with_receiver(cx, span, own.passing(), pointer);
-    let arguments = method.draft.add_parameter(unnamed(span), tuple);
-
-    let (id, passed) = match own.passing() {
-        Some(access) => (own.id, method.lent_dyn(cx, access, object)?),
-        None => (cx.lang_method(span, LangItem::DynFnOnce)?.id, method.this),
-    };
-    let callee = Callee::Dyn(
-        id,
-        cx.list_types(&mut method.draft, &[object, tuple, object]),
-    );
-    let operands = method
-        .draft
-        .add_values(&[Value::Move(passed), Value::Move(arguments)]);
-    let result = method.draft.add_temporary(span, output);
-    method.draft.push(span, Op::Call(result, callee, operands));
-
-    let receiver = method.draft.places().root(method.this);
-    method.draft.push(span, Op::Release(receiver));
-    method.draft.push(span, Op::Return(Value::Move(result)));
-    Some(method.finish())
-}
-
-pub(crate) fn uncalled_method(
-    cx: &mut Context<'_>,
-    span: Span,
-    closure: Ty,
-    own: TraitMethod,
-) -> Draft
-    requires known { HasTy cx.old.types closure × HasMethod cx.old.types own }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let mut method = Method::with_receiver(cx, span, own.passing(), closure);
-    let (_, parameters) = cx.split_signature(cx.types.child(closure, 0));
-    let tuple = cx.tuple(parameters.as_slice());
-    method.draft.add_parameter(unnamed(span), tuple);
-    method.draft.push(span, Op::Unreachable);
-    method.finish()
-}
-
-/// Makes a closure that captures nothing, and calls it.
-pub(crate) fn closure_as_function(
-    cx: &mut Context<'_>,
-    span: Span,
-    closure: Ty,
-    kind: LangItem,
-) -> Draft
-    requires known { HasTy cx.old.types closure }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let (output, parameters) = cx.split_signature(cx.types.child(closure, 0));
-    let mut draft = cx.memory.draft();
-    let arguments = gather_parameters(cx, span, &mut draft, parameters.as_slice());
-
-    let (this, nothing) = (draft.add_temporary(span, closure), draft.add_values(&[]));
-    draft.push(span, Op::Assign(this, Rvalue::Construct(0, nothing)));
-
-    let mut method = Method { draft, span, this };
-    if kind == LangItem::FnOnce {
-        return method.call_once(cx, arguments, output);
-    }
-    let result = method.call(cx, kind, this, Some(arguments), output);
-    method.draft.push(span, Op::Return(result));
-    method.finish()
-}
-
-/// Adds the parameters, and a temporary with the tuple of them. Those past `TUPLE_WIDTH` come as one.
-fn gather_parameters(
-    cx: &mut Context<'_>,
-    span: Span,
-    draft: &mut Draft,
-    parameters: &[Ty],
-) -> Place
-    requires known { Fits cx.old.types draft.old × HasTys cx.old.types parameters.now }
-    ensures has { Has draft.new result }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types draft.new }
-    ensures grows { Grows draft.old draft.new }
-{
-    let (tuple, mut values) = (cx.tuple(parameters), Vec::new());
-    for &ty in cx.children(tuple).as_slice() {
-        values.push(Value::Move(draft.add_parameter(unnamed(span), ty)));
-    }
-    let value = if values.is_empty() {
-        Rvalue::Value(Value::Constant(tuple, 0))
-    } else {
-        Rvalue::Construct(0, draft.add_values(&values))
-    };
-    let gathered = draft.add_temporary(span, tuple);
-    draft.push(span, Op::Assign(gathered, value));
-    gathered
-}
-
-/// Passes its arguments on to the default body of a method of this impl's trait, or to a `dyn`'s method.
-pub(crate) fn inherited_method(
-    cx: &mut Context<'_>,
-    span: Span,
-    owner: OwnImpl<'_>,
-    target: ItemId,
-    is_through_dyn: bool,
-) -> Draft
-    requires known { HasOwner cx.old.types owner }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let method = cx.header();
-    let own = parameters_of(cx, method);
-    let arguments = trait_arguments(cx, owner, own.len());
-    let mut draft = cx.memory.draft();
-    let Some(signature) = method.ty() else {
-        cx.wrong_shape();
-        return draft;
-    };
-    let function = cx.instantiate(method, signature, own.as_slice());
-    let list = cx.list_types(&mut draft, &arguments);
-    let callee = if is_through_dyn {
-        Callee::Dyn(target, list)
-    } else {
-        Callee::Default(target, list)
-    };
-    pass_on(cx, span, draft, callee, function)
-}
-
-/// Those of an impl's trait, then the impl as their witness, and then the method's own.
-fn trait_arguments(cx: &mut Context<'_>, owner: OwnImpl<'_>, end: usize) -> Vec<Ty>
-    requires known { HasOwner cx.old.types owner }
-    ensures typed { Extends cx.old.types cx.new.types × HasTys cx.new.types result }
-{
-    let of_impl = parameters_of(cx, owner.item);
-    let (table, mut arguments) = (owner.item.table(), Vec::new());
-    if let Some(header) = owner.header.implements() {
-        for &argument in table.children_at(header) {
-            if !matches!(table.head_at(argument), Head::Binding(_)) {
-                arguments.push(cx.instantiate(owner.item, argument, of_impl.as_slice()));
-            }
-        }
-    }
-    let lifetimes = inferred(owner.item.generics().lifetimes().len());
-    let count = owner.item.generics().parameters().len();
-
-    let witness = cx.types.make(
-        Head::Impl(owner.item.id()),
-        lifetimes.as_slice(),
-        of_impl.as_slice(),
-    );
-    arguments.push(witness);
-    arguments.extend_from_slice(parameters_in(cx, count, end).as_slice());
-    arguments
-}
-
-/// Finishes a draft that only calls a function with the same signature.
-fn pass_on(
-    cx: &mut Context<'_>,
-    span: Span,
-    mut draft: Draft,
-    callee: Callee,
-    signature: Ty,
-) -> Draft
-    requires callee { HasCallee draft callee }
-    requires known {
-        Fits cx.old.types draft
-        × IsWhole draft
-        × (callee_terms callee ≤ cx.old.types.terms)
-        × HasTy cx.old.types signature
-    }
-    ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result }
-{
-    let ((output, parameters), mut values) = (cx.split_signature(signature), Vec::new());
-    for &ty in parameters.as_slice() {
-        values.push(Value::Move(draft.add_parameter(unnamed(span), ty)));
-    }
-
-    let list = draft.add_values(&values);
-    let result = draft.add_temporary(span, output);
-    draft.push(span, Op::Call(result, callee, list));
-    draft.push(span, Op::Return(Value::Move(result)));
-    draft
-}
-
-impl Method {
-    fn new(cx: &mut Context<'_>, span: Span, lang: LangItem, ty: Ty) -> Self
-        requires known { HasTy cx.old.types ty }
-        ensures has { HasThis result }
+    fn order_totally(&mut self, cx: &mut Context<'_>)
+        requires is_open { HasBoth self.old }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
         ensures typed {
-            Extends cx.old.types cx.new.types × (result.draft.terms ≤ cx.new.types.terms)
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
         }
     {
-        let access = passing(cx, span, lang);
-        Method::with_receiver(cx, span, access, ty)
+        let (this, other) = (self.method.this, self.other);
+        let operands = [
+            self.method.borrowed(cx, Access::Shared, this),
+            self.method.borrowed(cx, Access::Shared, other),
+        ];
+        let (ty, output) = (
+            self.method.draft.places().ty(this),
+            cx.types.child(self.output, 0),
+        );
+        let ordering = self
+            .method
+            .call_with(cx, LangItem::LooseOrd, ty, None, &operands, output);
+
+        let answer = self
+            .method
+            .constructed(self.output, SOME, &[Value::Move(ordering)]);
+        self.method.draft.push(self.span, Op::Return(answer));
     }
 
-    fn with_receiver(cx: &mut Context<'_>, span: Span, access: Option<Access>, ty: Ty) -> Self
-        requires known { HasTy cx.old.types ty }
-        ensures has { HasThis result }
+    fn compare_variants(&mut self, cx: &mut Context<'_>, ty: Ty)
+        requires is_open { HasBoth self.old }
+        requires known { (comparison_terms self.old ≤ cx.old.types.terms) × HasTy cx.old.types ty }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
         ensures typed {
-            Extends cx.old.types cx.new.types × (result.draft.terms ≤ cx.new.types.terms)
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
         }
     {
-        let mut draft = cx.memory.draft();
-        let this = match access {
-            None => draft.add_parameter(unnamed(span), ty),
-            Some(access) => {
-                let reference = draft.add_parameter(unnamed(span), cx.types.reference(access, ty));
-                draft.child(reference, Step::Deref, ty)
-            }
+        if self.lang.lawful() == LangItem::PartialEq
+            && let Some(int) = cx.bare_tag(ty)
+        {
+            let left = self.method.raw_tag_of(cx, self.method.this, int);
+            let right = self.method.raw_tag_of(cx, self.other, int);
+            let are_same = self.test(cx, BinaryOp::Eq, left, right);
+            return self.method.draft.push(self.span, Op::Return(are_same));
+        }
+
+        let with_fields = variants_with_fields(cx, ty);
+        let left = self.method.variant_of(cx, self.method.this);
+        let right = self.method.variant_of(cx, self.other);
+        let are_same = self.test(cx, BinaryOp::Eq, left, right);
+        if self.lang.lawful() == LangItem::PartialEq && with_fields.is_empty() {
+            return self.method.draft.push(self.span, Op::Return(are_same));
+        }
+
+        self.open(Op::Branch(are_same));
+        self.method.draft.otherwise(self.span);
+        self.compare_different(cx, ty, left, right);
+        self.method.draft.close(self.span);
+        if with_fields.is_empty() {
+            return self.return_equal(cx);
+        }
+
+        self.open(Op::Switch(self.method.this));
+        for &variant in &with_fields {
+            self.method.draft.arm(self.span, &[variant as u64]);
+            self.compare_fields(cx, variant);
+        }
+        if with_fields.len() < cx.variant_count(ty) as usize {
+            self.method.draft.otherwise(self.span);
+            self.return_equal(cx);
+        }
+        self.method.draft.close(self.span);
+    }
+
+    /// For two different variants, given their positions.
+    fn compare_different(&mut self, cx: &mut Context<'_>, ty: Ty, left: Place, right: Place)
+        requires both { HasBoth self.old }
+        requires left { Has self.old.method.draft left }
+        requires right { Has self.old.method.draft right }
+        requires known { (comparison_terms self.old ≤ cx.old.types.terms) × HasTy cx.old.types ty }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures typed {
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
+        }
+    {
+        if self.lang.lawful() == LangItem::PartialEq {
+            let unequal = Value::Constant(self.output, 0);
+            return self.method.draft.push(self.span, Op::Return(unequal));
+        }
+
+        let order = sorted_variants(cx, ty);
+        let is_less = if order.iter().is_sorted() {
+            self.test(cx, BinaryOp::Lt, left, right)
+        } else {
+            let own = self.rank(cx, self.method.this, &order);
+            let other = self.rank(cx, self.other, &order);
+            self.test(cx, BinaryOp::Lt, own, other)
         };
-        Method { draft, span, this }
+        self.open(Op::Branch(is_less));
+        self.return_ordering(cx, LESS);
+        self.method.draft.otherwise(self.span);
+        self.return_ordering(cx, GREATER);
+        self.method.draft.close(self.span);
     }
 
-    fn finish(mut self) -> Draft
-        ensures typed { result.terms ≤ self.draft.terms }
-        ensures closed { IsWhole result }
-    {
-        while self.draft.depth() > 1 {
-            self.draft.close(self.span);
-        }
-        self.draft
-    }
-
-    fn begin_variants(&mut self, cx: &Context<'_>) -> bool
-        requires is_open { HasThis self.old }
-        requires known { self.old.draft.terms ≤ cx.now.types.terms }
-        ensures grows { Grows self.old.draft self.new.draft }
-        ensures opens { IsTrue result → IsInSwitch self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures typed { self.new.draft.terms ≤ cx.now.types.terms }
-    {
-        let is_enum = cx.variant_count(self.draft.places().ty(self.this)) != 1;
-        if is_enum {
-            self.draft
-                .open(self.span, Name::None, Op::Switch(self.this));
-        }
-        is_enum
-    }
-
-    /// A temporary with the position of the value's variant.
-    fn variant_of(&mut self, cx: &mut Context<'_>, value: Place) -> Place
-        requires value { Has self.old.draft value }
-        requires known { self.old.draft.terms ≤ cx.old.types.terms }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures has { Has self.new.draft result }
+    /// For a variant that both values have.
+    fn compare_fields(&mut self, cx: &mut Context<'_>, variant: u32)
+        requires is_open { HasBoth self.old }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
         ensures typed {
-            Extends cx.old.types cx.new.types × (self.new.draft.terms ≤ cx.new.types.terms)
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
+        }
+    {
+        if self.lang.lawful() == LangItem::PartialEq {
+            self.equate_fields(cx, variant);
+        } else {
+            self.order_fields(cx, variant);
+        }
+        self.return_equal(cx);
+    }
+
+    // Each of these three returns the answer, unless what it compares is equal.
+
+    fn equate_fields(&mut self, cx: &mut Context<'_>, variant: u32)
+        requires is_open { HasBoth self.old }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures typed {
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
+        }
+    {
+        for &(left, right) in &self.fields(cx, variant) {
+            let are_equal = if self.scalar(cx, left).is_some() {
+                self.test(cx, BinaryOp::Eq, left, right)
+            } else {
+                Value::Move(self.call(cx, left, right))
+            };
+            self.open(Op::Branch(are_equal));
+            self.or_return(Value::Constant(self.output, 0));
+        }
+    }
+
+    fn order_fields(&mut self, cx: &mut Context<'_>, variant: u32)
+        requires is_open { HasBoth self.old }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures typed {
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
+        }
+    {
+        for &(left, right) in &self.fields(cx, variant) {
+            if matches!(self.scalar(cx, left), Some(Scalar::Int(_))) {
+                self.order_scalars(cx, left, right);
+                continue;
+            }
+
+            let answer = self.call(cx, left, right);
+            if self.lang.lawful() == LangItem::Ord {
+                self.begin_variant(answer, EQUAL);
+            } else {
+                self.begin_variant(answer, SOME);
+                let (step, ty) = (
+                    Step::Payload {
+                        variant: SOME,
+                        index: 0,
+                    },
+                    cx.types.child(self.output, 0),
+                );
+                let ordering = self.method.draft.child(answer, step, ty);
+                self.begin_variant(ordering, EQUAL);
+                self.or_return(Value::Copy(answer));
+            }
+            self.or_return(Value::Copy(answer));
+        }
+    }
+
+    fn order_scalars(&mut self, cx: &mut Context<'_>, left: Place, right: Place)
+        requires both { HasBoth self.old }
+        requires left { Has self.old.method.draft left }
+        requires right { Has self.old.method.draft right }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures typed {
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
+        }
+    {
+        for (op, ordering) in [(BinaryOp::Lt, LESS), (BinaryOp::Gt, GREATER)] {
+            let holds = self.test(cx, op, left, right);
+            self.open(Op::Branch(holds));
+            self.return_ordering(cx, ordering);
+            self.method.draft.otherwise(self.span);
+            self.method.draft.close(self.span);
+        }
+    }
+
+    /// A temporary with the position of the value's variant, in this order.
+    fn rank(&mut self, cx: &mut Context<'_>, value: Place, order: &[u64]) -> Place
+        requires both { HasBoth self.old }
+        requires value { Has self.old.method.draft value }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures has { Has self.new.method.draft result }
+        ensures typed {
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
         }
     {
         let number = cx.types.leaf(Head::Scalar(Scalar::Int(IntTy::U32)));
-        let position = self.draft.add_temporary(self.span, number);
-        self.draft
-            .push(self.span, Op::Assign(position, Rvalue::VariantOf(value)));
-        position
+        let rank = self.method.draft.add_temporary(self.span, number);
+
+        self.open(Op::Switch(value));
+        for (position, &variant) in order.iter().enumerate() {
+            let known = Value::Constant(number, position as u64);
+            self.method.draft.arm(self.span, &[variant]);
+            self.method
+                .draft
+                .push(self.span, Op::Assign(rank, Rvalue::Value(known)));
+        }
+        self.method.draft.close(self.span);
+        rank
     }
 
-    /// A temporary with the value's bytes, as an unsigned integer of this one's size. It copies the
-    /// value even if its type isn't `Copy`, since it owns nothing.
-    fn raw_tag_of(&mut self, cx: &mut Context<'_>, value: Place, int: IntTy) -> Place
-        requires value { Has self.old.draft value }
-        requires known { Fits cx.old.types self.old.draft }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures has { Has self.new.draft result }
+    /// Each field of `self`, with the same one of `other`.
+    fn fields(&mut self, cx: &mut Context<'_>, variant: u32) -> Vec<(Place, Place)>
+        requires is_open { HasBoth self.old }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures has {
+            bound result (λ it. max (place_end it.0) (place_end it.1))
+            ≤ self.new.method.draft.places
+        }
         ensures typed {
-            Extends cx.old.types cx.new.types × (self.new.draft.terms ≤ cx.new.types.terms)
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
         }
     {
-        let ty = self.draft.places().ty(value);
-        let number = cx.types.leaf(Head::Scalar(Scalar::Int(unsigned(int))));
-        let tag = self.draft.add_temporary(self.span, number);
-        if let Some(id) = cx.required(self.span, LangItem::RawTag) {
-            let callee = Callee::Item(id, cx.list_types(&mut self.draft, &[ty, number]));
-            let list = self.draft.add_values(&[Value::Copy(value)]);
-            self.draft.push(self.span, Op::Call(tag, callee, list));
-        }
-        tag
-    }
-
-    /// With their indices, in the order that they are written.
-    fn fields(&mut self, cx: &mut Context<'_>, variant: u32) -> Vec<(u32, Place)>
-        requires is_open { HasThis self.old }
-        requires known { self.old.draft.terms ≤ cx.old.types.terms }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures has { bound result (λ it. place_end it.1) ≤ self.new.draft.places }
-        ensures typed {
-            Extends cx.old.types cx.new.types × (self.new.draft.terms ≤ cx.new.types.terms)
-        }
-    {
-        let ty = self.draft.places().ty(self.this);
-        let mut fields = Vec::new();
+        let (ty, mut pairs) = (self.method.draft.places().ty(self.other), Vec::new());
         for &(index, field) in cx.drop_order(ty, variant).as_slice() {
             let step = step_to(cx, ty, variant, index);
-            fields.push((index, self.draft.child(self.this, step, field)));
+            let left = self.method.draft.child(self.method.this, step, field);
+            pairs.push((left, self.method.draft.child(self.other, step, field)));
         }
-        fields
+        pairs
     }
 
-    fn computed(&mut self, ty: Ty, rvalue: Rvalue) -> Value
-        requires { HasRvalue self.old.draft rvalue }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures has { HasValue self.new.draft result }
-        ensures typed {
-            (self.new.draft.terms ≤ max self.old.draft.terms
-                (max (ty_end ty) (rvalue_terms rvalue)))
-            × (value_terms result ≡ 0)
-        }
+    /// Its type, if that has built-in comparisons and no import overrides them.
+    fn scalar(&self, cx: &Context<'_>, place: Place) -> Option<Scalar>
+        requires place { Has self.now.method.draft place }
+        requires known { comparison_terms self.now ≤ cx.now.types.terms }
     {
-        let temporary = self.draft.add_temporary(self.span, ty);
-        self.draft.push(self.span, Op::Assign(temporary, rvalue));
-        Value::Move(temporary)
-    }
-
-    fn constructed(&mut self, ty: Ty, variant: u32, fields: &[Value]) -> Value
-        requires { HasValues self.old.draft fields.now }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures has { HasValue self.new.draft result }
-        ensures typed {
-            (self.new.draft.terms ≤ max
-                (max self.old.draft.terms (ty_end ty))
-                (bound fields.now value_terms))
-            × (value_terms result ≡ 0)
+        let ty = self.method.draft.places().ty(place);
+        match cx.types.head(ty) {
+            Head::Scalar(Scalar::Unit) => None,
+            _ if cx.types.is_overridden(cx.types.lang(self.lang)?, ty) => None,
+            Head::Scalar(scalar) => Some(scalar),
+            _ => None,
         }
-    {
-        let list = self.draft.add_values(fields);
-        self.computed(ty, Rvalue::Construct(variant, list))
     }
 
-    /// A temporary that borrows the `dyn` which this points to. A box lends by a call.
-    fn lent_dyn(&mut self, cx: &mut Context<'_>, access: Access, object: Ty) -> Option<Place>
-        requires is_open { HasThis self.old }
-        requires known { Fits cx.old.types self.old.draft × HasTy cx.old.types object }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures has { HasAny self.new.draft result }
-        ensures typed { Extends cx.old.types cx.new.types × Fits cx.new.types self.new.draft }
-    {
-        let (reference, lender) = match access {
-            Access::Shared => (LangItem::RefDyn, LangItem::BoxDynRef),
-            _ => (LangItem::MutDyn, LangItem::BoxDynMut),
-        };
-        let ty = cx.lang_type(self.span, reference, &[Lifetime::Inferred], object);
-        let (pointer, lent) = (
-            self.draft.places().ty(self.this),
-            self.draft.add_temporary(self.span, ty),
-        );
-        if cx.lang_of(pointer) != Some(LangItem::BoxDyn) {
-            self.draft.push(
-                self.span,
-                Op::Assign(lent, Rvalue::Reborrow(access, self.this)),
-            );
-            return Some(lent);
-        }
-
-        let id = cx.required(self.span, lender)?;
-        let boxed = self.computed(
-            cx.types.reference(access, pointer),
-            Rvalue::Borrow(access, self.this),
-        );
-        let callee = Callee::Item(id, cx.list_types(&mut self.draft, &[object]));
-        let operands = self.draft.add_values(&[boxed]);
-        self.draft.push(self.span, Op::Call(lent, callee, operands));
-        Some(lent)
-    }
-
-    /// Finishes by calling a closure that this uses up.
-    fn call_once(mut self, cx: &mut Context<'_>, arguments: Place, output: Ty) -> Draft
-        requires places { HasThis self × Has self.draft arguments }
-        requires known { (self.draft.terms ≤ cx.old.types.terms) × HasTy cx.old.types output }
-        ensures typed {
-            Extends cx.old.types cx.new.types × Fits cx.new.types result × IsWhole result
-        }
-    {
-        let (closure, tuple) = (
-            self.draft.places().ty(self.this),
-            self.draft.places().ty(arguments),
-        );
-        let operands = [Value::Move(self.this), Value::Move(arguments)];
-        let value = self.call_with(
-            cx,
-            LangItem::FnOnce,
-            closure,
-            Some(tuple),
-            &operands,
-            output,
-        );
-        self.draft.push(self.span, Op::Return(Value::Move(value)));
-        self.finish()
-    }
-
-    /// Calls a trait's method that borrows its receiver.
-    fn call(
-        &mut self,
-        cx: &mut Context<'_>,
-        lang: LangItem,
-        receiver: Place,
-        argument: Option<Place>,
-        output: Ty,
-    ) -> Value
-        requires receiver { Has self.old.draft receiver }
-        requires argument { HasAny self.old.draft argument }
-        requires known { (self.old.draft.terms ≤ cx.old.types.terms) × HasTy cx.old.types output }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures has { HasValue self.new.draft result }
+    fn test(&mut self, cx: &mut Context<'_>, op: BinaryOp, left: Place, right: Place) -> Value
+        requires both { HasBoth self.old }
+        requires left { Has self.old.method.draft left }
+        requires right { Has self.old.method.draft right }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures has { HasValue self.new.method.draft result }
         ensures typed {
             Extends cx.old.types cx.new.types
-            × (self.new.draft.terms ≤ cx.new.types.terms)
+            × (comparison_terms self.new ≤ cx.new.types.terms)
             × (value_terms result ≤ cx.new.types.terms)
         }
     {
-        let ty = self.draft.places().ty(receiver);
-        let access = lending(cx, self.span, lang);
-        let reference = self.computed(
-            cx.types.reference(access, ty),
-            Rvalue::Borrow(access, receiver),
-        );
-
-        let (mut other, mut operands) = (None, vec![reference]);
-        if let Some(place) = argument {
-            other = Some(self.draft.places().ty(place));
-            operands.push(Value::Move(place));
-        }
-        Value::Move(self.call_with(cx, lang, ty, other, &operands, output))
+        let rvalue = Rvalue::Binary(op, Value::Copy(left), Value::Copy(right));
+        self.method
+            .computed(cx.types.leaf(Head::Scalar(Scalar::Bool)), rvalue)
     }
 
-    /// Calls a trait's first method, given `Self` and the trait's other argument.
-    fn call_with(
-        &mut self,
-        cx: &mut Context<'_>,
-        lang: LangItem,
-        self_ty: Ty,
-        other: Option<Ty>,
-        operands: &[Value],
-        output: Ty,
-    ) -> Place
-        requires operands { HasValues self.old.draft operands.now }
-        requires known {
-            (self.old.draft.terms ≤ cx.old.types.terms)
-            × HasTy cx.old.types self_ty
-            × HasAnyTy cx.old.types other
-            × (bound operands.now value_terms ≤ cx.old.types.terms)
-            × HasTy cx.old.types output
-        }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
-        ensures has { Has self.new.draft result }
+    fn call(&mut self, cx: &mut Context<'_>, left: Place, right: Place) -> Place
+        requires both { HasBoth self.old }
+        requires left { Has self.old.method.draft left }
+        requires right { Has self.old.method.draft right }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures has { Has self.new.method.draft result }
         ensures typed {
-            Extends cx.old.types cx.new.types × (self.new.draft.terms ≤ cx.new.types.terms)
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
         }
     {
-        let destination = self.draft.add_temporary(self.span, output);
-        self.call_into(cx, lang, self_ty, other, operands, destination);
-        destination
+        let ty = self.method.draft.places().ty(left);
+        let reference = cx.types.reference(Access::Shared, ty);
+        let operands = [
+            self.method
+                .computed(reference, Rvalue::Borrow(Access::Shared, left)),
+            self.method
+                .computed(reference, Rvalue::Borrow(Access::Shared, right)),
+        ];
+        let other = if self.lang.compares_two_types() {
+            Some(ty)
+        } else {
+            None
+        };
+        self.method
+            .call_into(cx, self.lang, ty, other, &operands, self.answer);
+        self.answer
     }
 
-    fn call_into(
-        &mut self,
-        cx: &mut Context<'_>,
-        lang: LangItem,
-        self_ty: Ty,
-        other: Option<Ty>,
-        operands: &[Value],
-        destination: Place,
-    )
-        requires operands { HasValues self.old.draft operands.now }
-        requires destination { Has self.old.draft destination }
-        requires known {
-            (self.old.draft.terms ≤ cx.old.types.terms)
-            × HasTy cx.old.types self_ty
-            × HasAnyTy cx.old.types other
-            × (bound operands.now value_terms ≤ cx.old.types.terms)
-        }
-        ensures keeps { Keeps self.old.draft self.new.draft }
-        ensures same { self.new.this ≡ self.old.this }
+    fn open(&mut self, op: Op)
+        requires both { HasBoth self.old }
+        requires op { HasOp self.old.method.draft op × IsOpener op }
+        ensures opens { OpensBy self.old.method.draft self.new.method.draft op }
+        ensures both { HasBoth self.new }
+        ensures typed { comparison_terms self.new ≤ max (comparison_terms self.old) (op_terms op) }
+    {
+        self.method.draft.open(self.span, Name::None, op);
+    }
+
+    fn begin_variant(&mut self, place: Place, variant: u32)
+        requires both { HasBoth self.old }
+        requires place { Has self.old.method.draft place }
+        ensures opens { OpensSwitch self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures typed { comparison_terms self.new ≤ comparison_terms self.old }
+    {
+        self.open(Op::Switch(place));
+        self.method.draft.arm(self.span, &[variant as u64]);
+    }
+
+    /// Ends a branch or a switch, whose other cases return.
+    fn or_return(&mut self, value: Value)
+        requires both { HasBoth self.old }
+        requires value { HasValue self.old.method.draft value }
+        requires is_open { 1 < self.old.method.draft.depth }
+        requires arm { IsInBranch self.old.method.draft ⊎ IsInSwitch self.old.method.draft }
+        ensures closes { Closes self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
         ensures typed {
-            Extends cx.old.types cx.new.types × (self.new.draft.terms ≤ cx.new.types.terms)
+            comparison_terms self.new ≤ max (comparison_terms self.old) (value_terms value)
         }
     {
-        if let Some(trait_id) = cx.required(self.span, lang)
-            && let Some((id, arguments)) = cx.method(self.span, trait_id, self_ty, other)
-        {
-            let callee = Callee::Item(id, cx.list_types(&mut self.draft, arguments.as_slice()));
-            let list = self.draft.add_values(operands);
-            self.draft
-                .push(self.span, Op::Call(destination, callee, list));
+        self.method.draft.otherwise(self.span);
+        self.method.draft.push(self.span, Op::Return(value));
+        self.method.draft.close(self.span);
+    }
+
+    fn return_equal(&mut self, cx: &mut Context<'_>)
+        requires is_open { HasBoth self.old }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures typed {
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
         }
+    {
+        if self.lang.lawful() == LangItem::PartialEq {
+            let equal = Value::Constant(self.output, 1);
+            self.method.draft.push(self.span, Op::Return(equal));
+        } else {
+            self.return_ordering(cx, EQUAL);
+        }
+    }
+
+    fn return_ordering(&mut self, cx: &mut Context<'_>, variant: u32)
+        requires is_open { HasBoth self.old }
+        requires known { comparison_terms self.old ≤ cx.old.types.terms }
+        ensures keeps { Keeps self.old.method.draft self.new.method.draft }
+        ensures both { HasBoth self.new }
+        ensures typed {
+            Extends cx.old.types cx.new.types × (comparison_terms self.new ≤ cx.new.types.terms)
+        }
+    {
+        let answer = if self.lang.lawful() == LangItem::Ord {
+            Rvalue::Construct(variant, self.method.draft.add_values(&[]))
+        } else {
+            let ordering = self
+                .method
+                .constructed(cx.types.child(self.output, 0), variant, &[]);
+            Rvalue::Construct(SOME, self.method.draft.add_values(&[ordering]))
+        };
+        self.method
+            .draft
+            .push(self.span, Op::Assign(self.answer, answer));
+        self.method
+            .draft
+            .push(self.span, Op::Return(Value::Move(self.answer)));
     }
 }
 
-fn unsigned(int: IntTy) -> IntTy {
-    match int {
-        IntTy::I8 => IntTy::U8,
-        IntTy::I16 => IntTy::U16,
-        IntTy::I32 => IntTy::U32,
-        IntTy::I64 => IntTy::U64,
-        other => other,
-    }
-}
-
-fn variants_with_fields(cx: &mut Context<'_>, ty: Ty) -> Vec<u32>
+/// In order of discriminants.
+fn sorted_variants(cx: &mut Context<'_>, ty: Ty) -> Vec<u64>
     requires known { HasTy cx.old.types ty }
     ensures typed { Extends cx.old.types cx.new.types }
 {
-    let mut found = Vec::new();
-    for variant in 0..cx.variant_count(ty) {
-        if !cx.fields(ty, variant).is_empty() {
-            found.push(variant);
-        }
-    }
-    found
-}
-
-/// How a trait's first method takes `self`.
-fn passing(cx: &mut Context<'_>, span: Span, lang: LangItem) -> Option<Access>
-    ensures typed { Extends cx.old.types cx.new.types }
-{
-    cx.lang_method(span, lang)?.passing()
-}
-
-/// The same, for a method that takes a reference.
-fn lending(cx: &mut Context<'_>, span: Span, lang: LangItem) -> Access
-    ensures typed { Extends cx.old.types cx.new.types }
-{
-    if let Some(access) = passing(cx, span, lang) {
-        return access;
-    }
-    if cx.errors.is_empty() {
+    let Some(values) = cx.discriminants(ty) else {
         cx.wrong_shape();
+        return Vec::new();
+    };
+    let mut keyed = Vec::new();
+    for variant in 0..values.len() {
+        keyed.push((values[variant], variant as u64));
     }
-    Access::Shared
-}
-
-fn step_to(cx: &Context<'_>, whole: Ty, variant: u32, index: u32) -> Step
-    requires known { HasTy cx.now.types whole }
-    ensures { step_end result ≡ 0 }
-{
-    if cx.is_dropped_whole(whole) {
-        Step::Payload { variant, index }
-    } else {
-        Step::Field(index)
-    }
+    keyed.sort_by_key(|it| it.0);
+    keyed.iter().map(|it| it.1).collect()
 }

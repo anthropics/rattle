@@ -1,23 +1,18 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dropped text: an ill-typed argument that a `where` function of a `mutual` block ignores.
--- WATCH: f g
+-- A clause's patterns: `first` gives the first field as written. `absurd` is the misread proof at a signature that names no `first`.
+-- WATCH: first
+-- FALSE: absurd
 
-mutual
-  data T : Type 0 where
-    tl : T
-    tn : U → T
-  data U : Type 0 where
-    ul : U
-    un : T → U
+abbrev first : Pair → ℕ
+first (mk a b) = a
 
-mutual
-  f : T → ℕ
-  f tl = zero
-  f (tn u) = k (ign bt zero) where
-    k : ℕ → ℕ
-    k z = zero
-  g : U → ℕ
-  g ul = zero
-  g (un w) = f w
+reads-true : Eq ℕ (first (mk zero (suc zero))) zero
+reads-true = rfl
+
+reads-false : Eq ℕ (first (mk zero (suc zero))) (suc zero)
+reads-false = rfl
+
+absurd : Eq ℕ zero (suc zero)
+absurd = reads-false

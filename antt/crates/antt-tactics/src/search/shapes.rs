@@ -1,122 +1,152 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rules that a goal's own shape gives: the constructor of a record type, and the congruence of a constructor.
+//! The side conditions of `simp` and `rw`: the same search, with no later means.
 
-use super::fit::Built;
-use super::proof::Head;
+use super::proof::Proof;
 use super::seeker::Seeker;
-use crate::fields;
+use super::table::Came;
+use crate::added::*;
+use crate::lemma::Lemma;
+use crate::list::Function;
+use crate::no::Res;
+use crate::rules::{FITS, Given, HEIGHT, Lists, Rules, Taken, Unopened};
 use crate::tc::Tc;
-use antt_values::{Cx, Node, Scope, Tm, Val, View};
+use antt_tree::syntax::TmId;
+use antt_values::{Cx, Entry, Tm, Val, View};
+use std::rc::Rc;
 
-/// Of a record type in head form whose fields can all be written here: its value over its fields.
-pub(super) fn constructor(tc: &mut Tc, cx: Cx, head: Val) -> Option<Built> {
-    has_no_private_field(tc, head).then_some(())?;
-    let (at, types, labels) = tc.m.record_fields(head)?;
-    let fields = Vec::from_iter((0..types.len() as u32).rev().map(|x| tc.m.out().var(x)));
-    let value = tc.mk(Node::Rec(labels, &fields));
-    // (nobody looks at what the telescope ends in)
-    let level = tc.m.level_nat(0);
-    let end = tc.mk(Node::Type(level));
-    let telescope = tc.m.out().pis(types, end);
-    let telescope = tc.m.eval_in(at, telescope);
-    let premise = match names_no_field(tc, types) {
-        true => vec![true; types.len()],
-        false => tc.premises(cx, telescope, &[]),
-    };
-    (premise.len() == types.len()).then_some(())?;
-    Some((Head::Body(value), telescope, premise.into()))
-}
-
-fn has_no_private_field(tc: &mut Tc, head: Val) -> bool {
-    fields::declared_record(tc.m, head).is_none_or(|r| fields::private_field(tc, r).is_none())
-}
-
-fn names_no_field(tc: &Tc, types: &[Tm]) -> bool {
-    (types.iter().zip(0..)).all(|(&ty, before)| !tc.m.terms.mentions(ty, 0, before))
-}
-
-/// All fields are premises of the constructor.
-pub(super) fn goes_by_fields(tc: &mut Tc, cx: Cx, head: Val) -> bool {
-    let plain = has_no_private_field(tc, head)
-        && (tc.m.record_fields(head)).is_some_and(|it| names_no_field(tc, it.1));
-    plain || constructor(tc, cx, head).is_some_and(|it| !it.2.contains(&false))
+/// Searches for `ty` in `cx` on the fits that `rules` has left. The givens that a proof uses go on `rules.tried`.
+/// A failure tells whether the fits ran out (`true`), or the `height` (`false`), or neither.
+pub fn condition(
+    tc: &mut Tc,
+    cx: Cx,
+    rules: &mut Rules,
+    ty: Val,
+    height: u32,
+) -> Res<Result<Val, Option<bool>>> {
+    tc.tells_what_is_open(tc.at);
+    let made = rules.search.makings.len();
+    let came = Seeker::new(tc, rules, cx).deepens(ty, height)?;
+    let used = (came.as_ref().ok()).map(|it| rules.search.used_by(it.by));
+    rules.tried.extend(used.into_iter().flatten());
+    rules.search.makings.truncate(made);
+    Ok(came.map(|it| it.val))
 }
 
 impl Seeker<'_, '_, '_> {
-    /// Of a path between two applications of one constructor: the path over the paths of the arguments that differ.
-    /// No later argument's type, and not the constructor's own, may depend on such an argument.
-    pub(super) fn congruence(&mut self, goal: Val) -> Option<Built> {
-        let (cx, tc) = (self.cx, &mut *self.tc);
-        let (a, b, ty) = tc.ends(goal)?;
-        let line = tc.m.force(goal);
-        let View::Ext(1, family, _) = tc.m.view(line) else {
-            return None;
-        };
-        let (under, i) = tc.m.assume(cx, Val::INTERVAL);
-        let along = tc.m.eval_with(tc.m.scope_of(line), &[i], family);
-        tc.m.conv_ty(under.depth as usize, along, ty)
-            .then_some(())?;
-        let [a, b, ty] = [a, b, ty].map(|it| tc.m.force(it));
-        let ((c, from), (other, to)) = (tc.m.as_con(a)?, tc.m.as_con(b)?);
-        let View::Data(d, sort, lv, given) = tc.m.view(ty) else {
-            return None;
-        };
-        (c == other && tc.builds(c, ty)).then_some(())?;
-        let (_, data, _, info) = tc.m.con_of(c);
-        let (at, depth) = (Scope::empty(lv), cx.depth as usize);
-        let params = given.to(data.params.len()).to_vec();
-        // The arguments so far: of the first end, and twice with new variables for those that differ.
-        let [mut here, mut one, mut other] = [(); 3].map(|()| params.clone());
-        let (mut types, mut differ) = (Vec::new(), Vec::new());
-        for (k, &text) in info.fields.iter().enumerate() {
-            let its = tc.m.eval_with(at, &here, text);
-            if info.dependent[k] && !differ.is_empty() {
-                let [x, y] = [&one, &other].map(|it| tc.m.eval_with(at, it, text));
-                tc.m.conv_ty(depth, x, y).then_some(())?;
-            }
-            let (x, y) = (from.get(k), to.get(k));
-            let same = tc.m.conv(depth, its, x, y);
-            differ.extend((!same).then_some((k, [its, x, y])));
-            for it in [&mut one, &mut other] {
-                it.push(if same { x } else { tc.rigid(its).1 });
-            }
-            here.push(x);
-            types.push(its);
+    /// `simp`'s rounds at a goal that is a path. What they ask for has the height that is left.
+    pub(super) fn by_rounds(&mut self, goal: Val, height: u32) -> Res<Came> {
+        let head = self.tc.m.force(goal);
+        if !matches!(self.tc.m.view(head), View::Ext(..)) || self.rules.has.equations.is_empty() {
+            return Ok(Came::default());
         }
-        if !info.target.is_empty() {
-            let [x, y] = [&one, &other].map(|it| {
-                let indices = info.target.iter().map(|&x| tc.m.eval_with(at, it, x));
-                let all = [params.clone(), indices.collect()].concat();
-                tc.m.data_value(d, sort, lv, &all)
-            });
-            tc.m.conv_ty(depth, x, y).then_some(())?;
-        }
-        // The telescope stands under the three values of each path type; the body under the paths alone, so the other arguments are written.
-        let (n, mut doms) = (differ.len() as u32, Vec::new());
-        for j in 0..n {
-            let [family, from, to] = [3, 1, 0].map(|x| tc.m.out().var(3 * (n - 1 - j) + j + x));
-            doms.push(tc.path_type(family, from, to));
-        }
-        let level = tc.m.level_nat(0);
-        let end = tc.mk(Node::Type(level));
-        let telescope = tc.m.out().pis(&doms, end);
-        let values = Vec::from_iter(differ.iter().flat_map(|it| it.1));
-        let telescope = tc.m.eval_with(cx.env, &values, telescope);
-        let argument = |k: usize| match differ.iter().position(|it| it.0 == k) {
-            Some(j) => {
-                let [path, i] = [n - j as u32, 0].map(|x| tc.m.out().var(x));
-                tc.mk(Node::ExtApp(path, &[i]))
+        let (left, cuts) = (self.rules.left.0, self.rules.cut.len());
+        self.rules.left.0 = height;
+        let proof = self.rules.by_simp(self.tc, self.cx, goal)?;
+        self.rules.left.0 = left;
+        let cut = self.rules.cut.drain(cuts..).any(|it| !it.0);
+        Ok(Came {
+            proof: proof.map(Proof::plain),
+            cut,
+            varies: cut,
+        })
+    }
+}
+
+/// The innermost variable of a type whose elements η makes equal. Any one will do, so the other hypotheses are not asked for.
+pub fn its_one_element(tc: &mut Tc, cx: Cx, ty: Val) -> Option<Val> {
+    tc.m.only_element(cx.depth, ty)?;
+    let since = (tc.cx.depth..cx.depth).rev();
+    let levels = Vec::from_iter(since.chain(tc.reach.iter().rev().copied()));
+    levels.into_iter().find_map(|l| {
+        let its = tc.m.type_at(cx, l);
+        let plain = tc.m.entry_at(cx, l) == Entry::Var && its != Val::NONE;
+        (plain && tc.m.first_open(its).is_none() && tc.m.conv_ty(cx.depth as usize, its, ty))
+            .then(|| tc.m.value_at(cx, l))
+    })
+}
+
+/// The entries of `rw` that are no equations.
+#[derive(Default)]
+pub struct Lent {
+    /// text, term and type
+    pub terms: Vec<(TmId, Tm, Val)>,
+    /// the functions; of a term, the text is also among `terms`
+    pub rules: Vec<(TmId, Lemma, Function)>,
+    /// as the first condition that needs them finds them, with the text of each entry
+    read: Option<(Lists, Vec<TmId>)>,
+    used: Vec<TmId>,
+}
+
+impl Lent {
+    /// Some condition has taken up this entry.
+    pub fn of_use(&self, text: TmId) -> bool {
+        self.used.contains(&text)
+    }
+
+    /// The entries in which no blank is open.
+    fn lists(&self, tc: &mut Tc) -> (Lists, Vec<TmId>) {
+        let (cx, mut texts, mut givens) = (tc.cx, Vec::new(), Vec::new());
+        for &(text, term, ty) in &self.terms {
+            let term = tc.m.zonk(cx, term);
+            let val = tc.m.eval_in(cx.env, term);
+            if tc.m.first_open(val).is_none() && tc.m.first_open(ty).is_none() {
+                let mut it = Given::new(val, ty, Some(texts.len()));
+                it.variable = tc.m.terms.var(term).map(|x| cx.depth - 1 - x);
+                givens.push(it);
+                texts.push(text);
             }
-            None => {
-                let written = tc.m.quote_at(cx, from.get(k), types[k]);
-                tc.m.shift(written, n + 1)
+        }
+        let (names, terms): (Vec<_>, Vec<_>) =
+            (self.rules.iter()).partition(|it| !matches!(it.1, Lemma::Term(_)));
+        let mut heads = Vec::new();
+        for (text, lemma, f) in names.into_iter().chain(terms) {
+            let given = texts[..givens.len()].iter().position(|it| it == text);
+            let val = tc.m.eval_in(cx.env, f.term);
+            if given.is_none() && tc.m.first_open(val).is_some() {
+                continue;
             }
+            let (entry, proves) = (given.unwrap_or(texts.len()), false);
+            texts.extend(given.is_none().then_some(*text));
+            let taken = Taken::Fact { given, proves };
+            let lemma = match *lemma {
+                Lemma::Term(term) => Lemma::Term(tc.m.zonk(cx, term)),
+                ref name => name.clone(),
+            };
+            heads.push(Unopened::new(lemma, f, entry, false, taken));
+        }
+        let facts = tc.opened_all(heads, &givens, false);
+        let facts = facts.map_or(Rc::default(), |it| it.1.into());
+        let equations = Rc::default();
+        let has = Lists {
+            equations,
+            givens,
+            facts,
         };
-        let arguments = Vec::from_iter((0..from.len()).map(argument));
-        let body = tc.mk(Node::Con(c, &arguments));
-        let premise = vec![true; differ.len()].into();
-        Some((Head::Body(tc.path(body)), telescope, premise))
+        (has, texts)
+    }
+
+    /// One condition where the call stands, on bounds of its own; the constant path goes first. A note on open hypotheses goes to `at`.
+    pub fn side_condition(
+        &mut self,
+        tc: &mut Tc,
+        ty: Val,
+        at: antt_tree::Place,
+    ) -> Res<Result<Val, Option<bool>>> {
+        if let Some(path) = tc.refl(tc.cx, ty) {
+            return Ok(Ok(tc.m.eval_in(tc.cx.env, path)));
+        }
+        tc.tells_what_is_open(at);
+        let read = self.read.take().unwrap_or_else(|| self.lists(tc));
+        let (has, texts) = self.read.insert(read);
+        let mut rules = Rules::of(has.clone(), Rc::default(), Rc::default());
+        rules.left = (HEIGHT, tc.more(FITS.into()) as u32);
+        let came = condition(tc, tc.cx, &mut rules, ty, HEIGHT)?;
+        let fitted = rules.has.facts.iter().filter(|it| it.fitted.get());
+        let closed = rules.tried.iter().map(|&k| rules.has.givens[k].entry);
+        let used = fitted.map(|it| it.of.entry).chain(closed.flatten());
+        self.used.extend(used.map(|k| texts[k]));
+        Ok(came)
     }
 }

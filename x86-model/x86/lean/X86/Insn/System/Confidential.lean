@@ -2,146 +2,217 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Msr.Msr
-public import X86.Insn.ReadWrite
-public import X86.Syntax.System
+public import X86.Sem.PageRoot
+public import X86.Insn.General.FlagChange
+public import X86.Sem.Fault
+public import X86.Msr.Masks
 
-/-! Enclaves, trusted launch, memory encryption and wrapped keys. No modelled state has an enclave,
-an encrypted guest or memory under a programmed key. -/
+/-! MOV to and from control registers. Under `controlsKeepTlb` and `keysKeepTlb` only invalidations
+that both manuals promise are made. SDM 3A 5.10.4.1, APM 2 5.5.3. -/
 
 @[expose] public section
-namespace X86.Insn
+namespace X86
 open Sem
 
-def udUnlessCpl0 : Sem Unit := do udIf ((← regs).cpl != ring0)
+/-- Bits above 10 exist only with a feature. -/
+def Cr4.optional : List (Nat × Feature) :=
+  [(11, .umip), (12, .la57), (13, .vmx), (14, .smx), (16, .fsgsbase), (17, .pcid), (18, .xsave),
+   (19, .keyLocker), (20, .smep), (21, .smap), (22, .pku), (23, .cetSs), (23, .cetIbt),
+   (24, .pks), (25, .uintr), (27, .lass), (28, .lam), (32, .fred)]
 
-def blockAt (g : Gpr) (alignment : Nat) : Sem Address := do
-  let a : Address := .inReg .ds g (if (← regs).in64BitMode then .b64 else .b32)
-  requireAligned a alignment
-  pure a
+def Cr4.implemented (c : CpuModel) : Bits 64 :=
+  0x7FF#64 ||| Bits.ofFlags 64 ((Cr4.optional.filter (c.has ·.2)).map fun x => (x.1, true))
 
-def requireEnclaves : Sem Unit := do
-  gpIf (!(← regs).cr0.pg)
-  gpIf (!(← PlatformMsr.setting IntelMsr.featureControl).any IntelMsr.enablesEnclaves)
+namespace Insn.ControlReg
 
-def requireSmx : Sem Unit := do udIf (!(← regs).cr4.smxe)
+def number : ControlReg → Nat
+  | .cr0 => 0
+  | .cr2 => 2
+  | .cr3 => 3
+  | .cr4 => 4
+  | .cr8 => 8
 
-def execEncls : Sem Unit := do
-  udIn8086Mode
-  udUnlessCpl0
-  requireEnclaves
-  stuck .system
+def read (r : Regs) : ControlReg → Bits 64
+  | .cr0 => r.cr0.toBits
+  | .cr2 => r.cr2
+  | .cr3 => r.cr3.toBits
+  | .cr4 => r.cr4.toBits
+  | .cr8 => Bits.zext 64 r.cr8
 
-def eenter : Bits 32 := 2#32
-def eresume : Bits 32 := 3#32
+/-- What MOV reads. The value that CR8 had before INIT is not tracked. -/
+def shown : ControlReg → Sem (Bits 64)
+  | .cr8 => do
+    let kept ← if ← shows .initKeepsCr8 then do pure (← ask .readApic).priorityReset
+      else pure false
+    if kept then anyWithin 15#64 else do pure (read (← regs) .cr8)
+  | cr => do return cr.read (← regs)
 
-/-- Outside an enclave only these two functions are allowed. They fault if RBX points to RAM;
-enclave memory is not RAM, so reaching it is stuck. -/
-def execEnclu : Sem Unit := do
+def loadPdptes (r : Paging) : Sem (List PageEntry) := do
+  checkShortRoot r
+  let top ← pdptes r
+  let bad ← badPdptes r top
+  gpIf (bad.any (·.present) && !(← quirk .pdptesOnDemand))
+  gpIf (← showsIf .pdptesRefused (!bad.isEmpty))
+  keepPdptes top
+  pure top
+
+/-- Before a new root or paging mode takes effect. -/
+def checkPdptes (r : Paging) : Sem Unit := do
+  when r.usesPae (fence .drain)
+  void (loadPdptes r)
+
+def mayCheckPdptes (r : Paging) : Sem Unit := do
+  when (← showsBare .writeProtectLoadsPdptes) (checkPdptes r)
+
+/-- Old walks of the context being entered go before the walker can use them. -/
+def reloadAfter (change : Regs → Regs) (v : TlbOp) : Sem Unit := do
+  fence .drain
+  ask (.changeTlb v)
+  persist change
+  dropPdptes
+  changeTlbAfter change v
+
+/-- Code that switches paging must have equal linear and physical addresses. If the host's tables
+refuse the next address within this page, the next fetch exits instead. -/
+def requireIdentity : Sem Unit := do
   let r ← regs
-  udIn8086Mode
-  nmIf r.cr0.ts
-  udIf (!r.inUserMode)
-  gpIf (![eenter, eresume].contains (← readGpr .b32 .rax))
-  gpIf (!r.cr0.ne || r.cs.codeSize == .code16)
-  requireEnclaves
-  mayGpIf (!r.in64BitMode)
-  let thread ← blockAt .rbx pageBytes
-  let kind ← anyOf AccessKind.read [.write]
-  void (locateMem thread 1 kind)
-  let la ← linearPart thread 0 1 kind
-  raise (.pageFault la (← programAccess kind) (← anyOf .notEnclave [.permissions]))
+  let la := Segmentation.instructionStart r
+  let same : Sem Bool := do
+    let found ← translateLinear la .execute
+    pure (found == (← hostAddress la.toNat .execute))
+  stuckUnless (← onFault same fun e => pure (e.isNestedPageFault && la.toNat % pageBytes != 0))
 
-/-- Functions 0 and 6 report what the platform supports. The others are for the kernel. -/
-def execGetsec : Sem Unit := do
-  requireSmx
-  let function ← readGpr .b32 .rax
-  let report := fun (g : Gpr) => do setGpr g (← anyBits 64)
-  when (function != 0#32) (maybe ud)
-  if function == 0#32 then report .rax
-  else if function == 6#32 then Sem.forM report [.rax, .rbx, .rcx]
+/-- With EFER.LME set this enters long mode (SDM 3A 12.8.5, APM 2 14.6). Walks cached before an
+INIT, which clears EFER.NXE, may remain, and so may those of a guest. -/
+def enablePaging (x : Cr0) : Sem Unit := do
+  let r ← regs
+  let change := fun (s : Regs) => { s with cr0 := x, efer.lma := s.efer.lme }
+  gpIf (r.efer.lme && (!r.cr4.pae || r.cs.codeSize == .code64 || r.cs.codeSize == .reserved))
+  gpIf (r.efer.lme && r.tr.size == .b16 && (← quirk .longModeChecksTask))
+  checkPdptes (change r).paging
+  when (!r.virt.inGuest && !(← showsBare .keysKeepTlb)) (ask (.changeTlb .dropAll))
+  changeTlbAfter change .newControls
+  whenShown .pagingSwitchNeedsIdentity requireIdentity
+  when r.efer.lme (usuallyKeepUpperHalves .legacyUpperHalvesLost)
+
+/-- General and vector register `n`, as far as they exist; R16 to R31 only if XCR0 enables them. -/
+def forgetRegisters (n : Nat) : Sem Unit := do
+  let c ← cpu
+  let narrow := if 16 ≤ᵇ n then 0 else if c.has .avx then 256 else 128
+  let v ← anyBits (if c.has .avx512f then 512 else narrow)
+  when (n <ᵇ 16 || (← regs).xcr0.apx) do setGpr (.ofNumber n) (← anyBits 64)
+  modifyRegs fun r => { r with vec := r.vec.set (Bits.ofNat 5 n) (Bits.zext 512 v) }
+
+/-- Long mode ends with paging. APM 2 14.7 does not say what this does in 64-bit code. -/
+def disablePaging (x : Cr0) : Sem Unit := do
+  let r ← startRegs
+  gpIf (r.in64BitMode && (← quirk .pagingModeLocked))
+  stuckIf r.in64BitMode
+  whenShown .pagingSwitchNeedsIdentity requireIdentity
+  whenShownIf .pagingOffLosesRegisters r.efer.lma (Sem.forM forgetRegisters (List.range' 8 24))
+  changeTlbAfter (fun s => { s with cr0 := x, efer.lma := false }) .dropAll
+
+/-- The value a write leaves. On AMD it usually keeps unused bits. -/
+def storedCr0 (v : Bits 64) : Sem Cr0 := do
+  let x := Cr0.ofBits v
+  let unused := if ← quirk .unusedControlBitsLoose then v &&& Cr0.unused else 0#64
+  if ← showsIf .cr0DropsUnused (unused != 0#64) then do
+    maybe gp
+    pure { x with spare := ← anyWithin unused }
+  else pure { x with spare := unused }
+
+def switchPaging (old x : Cr0) : Sem Unit :=
+  if x.pg == old.pg then serialize else if x.pg then enablePaging x else disablePaging x
+
+/-- Running with caches disabled is not modelled. -/
+def writeCr0 (v : Bits 64) : Sem Unit := do
+  gpIf (v >>> 32 != 0#64)
+  let x ← storedCr0 v
+  let r ← regs
+  gpIf ((x.pg && !x.pe) || (x.nw && !x.cd) || (!x.pg && r.cr4.pcide) || (!x.wp && r.cr4.cet))
+  when (r.paging.usesPae && x.pg && x.wp != r.cr0.wp) (mayCheckPdptes r.paging)
+  modifyRegs fun s => { s with cr0 := x }
+  switchPaging r.cr0 x
+  stuckIf x.cd
+
+/-- Without context identifiers some low bits are unused. -/
+def keptLow (x : Cr3) : Sem (Bits 12) := do
+  let used := x.low &&& usedRootBits (← regs).paging
+  if ← showsIf .cr3DropsUnused (x.low != used) then do
+    mayGpIf (← quirk .unusedControlBitsLoose)
+    pure used
+  else pure x.low
+
+/-- With context identifiers on, the top bit asks to keep cached translations. -/
+def writeCr3 (v : Bits 64) : Sem Unit := do
+  let c ← cpu
+  let r ← regs
+  let pcide := r.cr4.pcide
+  let keep := pcide && v.msb
+  let x := Cr3.ofBits v
+  let address := v &&& ~~~Bits.ofFlags 64 [(61, c.has .lam), (62, c.has .lam), (63, pcide)]
+  let tooHigh := address >>> c.physBits != 0#64
+  gpIf (address >>> 52 != 0#64 || (tooHigh && !c.hasQuirk .unusedControlBitsLoose))
+  mayGpIf tooHigh
+  let low ← if pcide then pure x.low else keptLow x
+  let change := fun (s : Regs) => { s with cr3 := { x with low := low } }
+  let reload := reloadAfter change
+    (if keep then .dropFailedWalks else .invpcidContext (if pcide then low else 0#12))
+  if ← showsIf .pdptesPassStores r.paging.usesPae then do
+    let top ← loadPdptes (change r).paging
+    reload
+    ask (.changeTlb (.addPdptes top))
   else do
-    requireCpl0
-    stuck .system
+    checkPdptes (change r).paging
+    reload
 
-/-- Invalid until bit 24 enables the table of page owners, which a hypervisor may hide.
-Narrower code faults as user code does. APM 2 3.2.1 and 15.36.2. -/
-def refuseSnp : Sem Unit := do
-  if (← regs).cpl == ring0 && (← regs).in64BitMode then do
-    stuckIf ((← cpu).has .hypervisor)
-    stuckIf (← PlatformMsr.isSet AmdMsr.syscfg 24)
-  else maybe gp
-  ud
+def writeCr4 (v : Bits 64) : Sem Unit := do
+  let r ← regs
+  gpIf (!Bits.subsetOf v (Cr4.implemented (← cpu)))
+  mayGpIf (!Bits.subsetOf v (Cr4.implemented (← cpu).asReported))
+  let x := Cr4.ofBits v
+  gpIf (if r.efer.lma then !x.pae else x.pcide)
+  gpIf ((x.cet && !r.cr0.wp) || (x.pcide && !r.cr4.pcide && r.cr3.low != 0#12))
+  stuckIf (← showsIf .la57Changes (r.efer.lma && x.la57 != r.cr4.la57))
+  gpIf (r.efer.lma && x.la57 != r.cr4.la57)
+  stuckUnless (!x.fred || (← quirk .fredDocumented))
+  when ([Cr4.pae, Cr4.pge, Cr4.pse, Cr4.smep].any fun bit => bit x != bit r.cr4)
+    (checkPdptes { r.paging with cr4 := x })
+  when (r.paging.usesPae && x.cet != r.cr4.cet) (mayCheckPdptes { r.paging with cr4 := x })
+  let change := fun (s : Regs) => { s with cr4 := x }
+  let flush := x.pge != r.cr4.pge || x.pae != r.cr4.pae || (r.cr4.pcide && !x.pcide)
+  let kept ←
+    if x.pse != r.cr4.pse || (x.smep && !r.cr4.smep) then showsBare .controlsKeepTlb
+    else if x.pke && !r.cr4.pke then showsBare .keysKeepTlb
+    else pure true
+  let drop := if kept && !flush then TlbOp.dropFailedWalks else .dropAll
+  let reloads := x.pse != r.cr4.pse || (x.smep != r.cr4.smep && !(← quirk .pdptesOnDemand))
+  if flush || reloads then reloadAfter change drop else changeTlbAfter change drop
 
-/-- RMPADJUST and RMPQUERY need an encrypted guest. -/
-def SnpOp.run : SnpOp → Sem Unit
-  | .rmpadjust | .rmpquery => udWithoutVm
-  | .rmpread | .rmpupdate | .psmash => refuseSnp
+def write (v : Bits 64) : ControlReg → Sem Unit
+  | .cr0 => writeCr0 v
+  | .cr2 => do
+    modifyRegs fun r => { r with cr2 := v }
+    serialize
+  | .cr3 => writeCr3 v
+  | .cr4 => writeCr4 v
+  | .cr8 => do
+    gpIf (v >>> 4 != 0#64)
+    -- On AMD a write of the value that CR8 shows may change nothing, against APM 2 16.6.4.
+    let a ← ask .readApic
+    let same := (← quirk .amdApic) && v.slice 0 4 == (← regs).cr8
+    let low ← anyOf 0#4 (if same then [a.subPriority] else [])
+    let update := setTpr (v.slice 0 4 ++ low)
+    if ← showsIf .initKeepsCr8 (a.priorityReset && !same) then maybe update else update
+    unlessShown .cr8WriteKeepsBuffer serialize
+    writeApic fun b => { b with priorityMoved := true }
 
-/-- Outside an encrypted guest it returns 0, and CF says that the page is unchanged. -/
-def execPvalidate (seg : Seg) (addressSize : Size16Up) : Sem Unit := do
-  requireCpl0
-  let page := Bits.zext 64 (← readGpr addressSize.size .rax) &&& ~~~0xFFF#64
-  whenShown .pvalidateChecksPage (void (locate seg page 1 .read))
-  setGpr .rax 0#64
-  setOnlyFlag .cf true
-  setFlags fun f => { f with zf := true, pf := true }
+def clobberFlags (moved : Gpr) : Sem Unit := do
+  let old ← startRegs
+  let r ← regs
+  let same := r.cr0.toBits == old.cr0.toBits && r.cr4.toBits == old.cr4.toBits
+  let u := if same then ChipResult.controlMove else .modeChange
+  whenQuirk .controlMoveClobbersFlags (undefinedFlags u [← gpr moved]).write
 
-/-- Any byte of a block may be the first to fault. -/
-def touchBlock (a : Address) (kind : AccessKind) : Sem Unit := do
-  void (locatePart a (← anyBits 8).toNat 1 kind)
-
-def reportStatus (code : Bits 64) : Sem Unit := do
-  setGpr .rax code
-  setOnlyFlag .zf (code != 0#64)
-
-/-- The keys are not modelled, so any request may be refused or fail. A bad request may give an
-unlisted status instead of #GP (Intel erratum ADL077). SDM 2B PCONFIG. -/
-def execPconfig : Sem Unit := do
-  udUnlessCpl0
-  let function ← readGpr .b32 .rax
-  gpIf (Bits.ult (if (← regs).in64BitMode then 2#32 else 0#32) function)
-  maybe gp
-  touchBlock (← blockAt (if function == 2#32 then .rcx else .rbx) 256) .read
-  maybe gp
-  reportStatus (Bits.zext 64 (← anyBits 3))
-
-def blockField (firstByte bits : Nat) : Bits 2048 :=
-  Bits.zext 2048 (Bits.allOnes bits) <<< (8 * firstByte)
-
-/-- The fields that depend on the platform's secret key get any value. SDM 2B Table 4-13. -/
-def execPbndkb : Sem Unit := do
-  udUnlessCpl0
-  let src ← blockAt .rbx 256
-  let dst ← blockAt .rcx 256
-  gpIf ((← gpr .rbx) == (← gpr .rcx))
-  maybe (touchBlock dst .write)
-  touchBlock src .read
-  let block ← loadAt .bytewise .ds (← gpr .rbx) 2048
-  let sealed := blockField 0 128 ||| blockField 24 96 ||| blockField 64 512
-  let challenge := blockField 128 256
-  let control := blockField 160 1
-  gpIf (block &&& ~~~(sealed ||| challenge ||| control) != 0#2048)
-  if ← anyBool then reportStatus 1#64 else do
-    touchBlock dst .write
-    let result := ((← anyBits 2048) &&& sealed) ||| (block &&& control)
-    storeAt .bytewise .plain .ds (← gpr .rcx) result
-    reportStatus 0#64
-
-def Confidential.run : Confidential → Sem Unit
-  | .encls => execEncls
-  | .enclu => execEnclu
-  | .getsec => execGetsec
-  | .pconfig => execPconfig
-  | .pbndkb => execPbndkb
-  | .tdcall => do
-    udIf (!(← cpu).has .hypervisor)
-    requireCpl0
-    stuck .system
-  | .snp op => op.run
-  | .pvalidate seg addressSize => execPvalidate seg addressSize
-  | .keyLocker _ => do
-    udIf (!(← regs).cr4.kl)
-    stuck .system
-
-end X86.Insn
+end Insn.ControlReg
+end X86

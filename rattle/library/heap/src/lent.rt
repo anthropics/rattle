@@ -1,296 +1,195 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The empty pages that a heap was lent and keeps, and the counts that pace its lending.
+//! An allocator after "Mimalloc: Free List Sharding in Action" (MSR-TR-2019-18).
+//!
+//! Each thread allocates from its own heap, and any thread can free any block.
+//! A thread may spin while another is part of the way through a free, so calls end only on fair runs.
 
-use crate::abandoned;
-use crate::page::Page;
-use crate::queue::{self, Link};
-use crate::segment::{self, lending};
-use crate::size::{MAX_PAGES, MEDIUM_PAGES};
+#![total]
+
+mod abandoned;
+mod alloc;
+mod hints;
+mod lent;
+mod local;
+mod mapping;
+mod page;
+mod queue;
+mod recent;
+mod run;
+mod segment;
+mod shared;
+mod size;
+mod slots;
+mod stack;
+mod vacant;
+
+pub use alloc::{Heap, has_kept, release_kept};
+
+use core::cell::UnsafeCell;
+use core::marker::Owns;
 use core::operations;
+use local::Local;
+use os::thread_local;
+use size::SEGMENT;
 
-/// A blank page keeps its segment mapped, so they lie in no more than this many.
-pub const SEGMENTS: usize = 8;
-
-/// What stays unused for this many sweeps goes back.
-const SWEEPS_PER_ROUND: usize = 16;
-
-pub struct Lent {
-    /// Small pages, how many there are, and the fewest in this round.
-    pub blank: *mut Link,
-    pub blanks: usize,
-    pub fewest: usize,
-    pub sweeps: usize,
-
-    /// How many pages it holds that were lent with no blocks.
-    pub held: usize,
-
-    /// One medium page at most.
-    pub medium: *mut Link,
-
-    /// The segments that the small pages lie in, and how many lie in each.
-    pub segments: [usize; SEGMENTS],
-    pub counts: [usize; SEGMENTS],
-
-    /// How many of the heap's unfilled segments have small pages, and how many larger ones.
-    pub small_unfilled: usize,
-    pub larger_unfilled: usize,
-
-    /// How many pages it has gained.
-    pub gains: usize,
-}
-
-/// Whether it had room. If not, the caller still has the small page.
-pub unsafe fn keep(lent: *mut Lent, page: *mut Page) -> bool
-    requires* { specs.lent lent }
-    requires* { specs.some_blank page 32 }
-    ensures* { specs.lent lent }
-    ensures* { specs.blank_unless result page 32 }
+/// It gives null if the host refuses memory, or if this thread needs a heap and a `usize` can't number another.
+/// It aborts only if unproved code calls it after `ENDING` is destroyed.
+#[inline(always)]
+pub fn allocate(size: usize, align: usize) -> *mut u8
+    requires { specs.IsAlignment align × size + align ≤ specs.max_size }
+    ensures* { specs.unless_failed result (specs.newly_leased result size align) }
 {
     unsafe {
-        if !count(lent, operations::addr(segment::of(page as *mut u8))) {
-            (*lent).held = one_less((*lent).held);
-            return false;
+        let heap = *(&raw const HEAP.0 as *mut *mut Local);
+        if operations::addr(heap) == 0 {
+            return allocate_first(size, align);
         }
-        (*lent).blanks = sum((*lent).blanks, 1);
-        queue::push(&raw mut (*lent).blank, page as *mut Link);
-        true
+        local::allocate(heap, size, align)
     }
 }
 
-/// Whether one more may lie in the segment at this address.
-unsafe fn count(lent: *mut Lent, address: usize) -> bool
-    requires* { specs.spread lent }
-    ensures* { specs.spread lent }
+#[inline(never)]
+fn allocate_first(size: usize, align: usize) -> *mut u8
+    requires { specs.IsAlignment align × size + align ≤ specs.max_size }
+    ensures* { specs.unless_failed result (specs.newly_leased result size align) }
 {
     unsafe {
-        let mut free = SEGMENTS;
-        let mut index = 0;
-        while index < SEGMENTS {
-            let count = (*lent).counts[index];
-            if count == 0 {
-                free = index;
-            } else if (*lent).segments[index] == address {
-                (*lent).counts[index] = sum(count, 1);
-                return true;
-            }
-            index += 1;
+        let heap = local::new();
+        if operations::addr(heap) == 0 {
+            return heap as *mut u8;
         }
-        if free == SEGMENTS {
-            return false;
+        let start = local::allocate(heap, size, align);
+        replace_heap(heap);
+        end_with_thread();
+        start
+    }
+}
+
+/// It may give null where `allocate` wouldn't.
+fn allocate_zeros(size: usize, align: usize) -> *mut u8
+    requires { specs.IsAlignment align × size + align ≤ specs.max_size }
+    ensures* { specs.unless_failed result (specs.newly_zeroed result size align) }
+{
+    unsafe {
+        let heap = *(&raw const HEAP.0 as *mut *mut Local);
+        if operations::addr(heap) == 0 {
+            return local::zeros::cleared(allocate_first(size, align), size);
         }
-        (*lent).segments[free] = address;
-        (*lent).counts[free] = 1;
-        true
+        local::zeros::allocate(heap, size, align)
     }
 }
 
-unsafe fn uncount(lent: *mut Lent, address: usize)
-    requires* { specs.spread lent }
-    ensures* { specs.spread lent }
+#[inline(always)]
+pub unsafe fn deallocate<level l>(start: *mut u8, size: usize, align: usize)
+    logic l
+    total_if { AreAlive [ types.ENDING-stage {l} ] this-call }
+    requires* { specs.bytes_at start size }
+    requires* { specs.may_free start size align }
 {
     unsafe {
-        let mut index = 0;
-        while index < SEGMENTS {
-            if (*lent).segments[index] == address {
-                (*lent).counts[index] = one_less((*lent).counts[index]);
-            }
-            index += 1;
+        let heap = *(&raw const HEAP.0 as *mut *mut Local);
+        if operations::addr(heap) == 0 {
+            return local::deallocate_remote(start);
         }
+        local::deallocate(heap, start, size, align)
     }
 }
 
-unsafe fn count_all(lent: *mut Lent)
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
+/// Frees the blocks that this heap kept, looks at the segments of ended heaps, and unmaps the empty ones, but
+/// for one that is kept for reuse.
+/// On a thread with no heap, it does all but the first.
+pub fn trim<level l>()
+    logic l
+    total_if { AreAlive [ types.ENDING-stage {l} ] this-call }
 {
     unsafe {
-        let mut link = (*lent).blank;
-        while operations::addr(link) != 0 {
-            let next = (*link).next;
-            count(lent, operations::addr(segment::of(link as *mut u8)));
-            link = next;
-        }
-    }
-}
-
-/// A small page. This is null if there is none.
-pub unsafe fn take(lent: *mut Lent) -> *mut Page
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
-    ensures* { specs.maybe_blank result 32 }
-{
-    unsafe {
-        let page = (*lent).blank;
-        if operations::addr(page) == 0 {
-            return page as *mut Page;
-        }
-        queue::remove(&raw mut (*lent).blank, page);
-        let blanks = one_less((*lent).blanks);
-        (*lent).blanks = blanks;
-        (*lent).fewest = least((*lent).fewest, blanks);
-        uncount(lent, operations::addr(segment::of(page as *mut u8)));
-        page as *mut Page
-    }
-}
-
-/// It is lent a small page, and as many more as it holds. This is null if there is none.
-pub unsafe fn borrow(lent: *mut Lent, start: usize) -> *mut Page
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
-    ensures* { specs.maybe_blank result 32 }
-{
-    unsafe {
-        let most = least(sum((*lent).held, 1), MAX_PAGES);
-        let gained = abandoned::lend_free(MAX_PAGES, &raw mut (*lent).blank, most, start);
-        (*lent).held = sum((*lent).held, gained);
-        (*lent).blanks = sum((*lent).blanks, gained);
-        count_all(lent);
-        take(lent)
-    }
-}
-
-/// Whether it had room. If not, the caller still has the medium page.
-pub unsafe fn keep_medium(lent: *mut Lent, page: *mut Page) -> bool
-    requires* { specs.lent lent }
-    requires* { specs.some_blank page 4 }
-    ensures* { specs.lent lent }
-    ensures* { specs.blank_unless result page 4 }
-{
-    unsafe {
-        if operations::addr((*lent).medium) != 0 {
-            return false;
-        }
-        queue::push(&raw mut (*lent).medium, page as *mut Link);
-        true
-    }
-}
-
-/// This is null if there is none.
-pub unsafe fn take_medium(lent: *mut Lent) -> *mut Page
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
-    ensures* { specs.maybe_blank result 4 }
-{
-    unsafe {
-        let page = (*lent).medium;
-        if operations::addr(page) == 0 {
-            return page as *mut Page;
-        }
-        queue::remove(&raw mut (*lent).medium, page);
-        page as *mut Page
-    }
-}
-
-/// It is lent a medium page. This is null if there is none.
-pub unsafe fn borrow_medium(lent: *mut Lent, start: usize) -> *mut Page
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
-    ensures* { specs.maybe_blank result 4 }
-{
-    unsafe {
-        abandoned::lend_free(MEDIUM_PAGES, &raw mut (*lent).medium, 1, start);
-        take_medium(lent)
-    }
-}
-
-/// The medium page, and at most this many small ones.
-pub unsafe fn hand_back(lent: *mut Lent, most: usize)
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
-{
-    unsafe {
-        let medium = take_medium(lent);
-        if operations::addr(medium) != 0 {
-            give_up(medium);
-        }
-        let mut left = most;
-        while left > 0 {
-            let page = take(lent);
-            if operations::addr(page) == 0 {
-                return;
-            }
-            (*lent).held = one_less((*lent).held);
-            give_up(page);
-            left -= 1;
-        }
-    }
-}
-
-unsafe fn give_up(page: *mut Page)
-    ghost page_count: { ℕ }
-    requires* { specs.some_blank page page_count }
-{
-    unsafe {
-        let address = operations::addr(segment::of(page as *mut u8));
-        lending::hand_back_blank(page);
-        abandoned::note_free(address);
-    }
-}
-
-pub unsafe fn note_sweep(lent: *mut Lent)
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
-{
-    unsafe {
-        let sweeps = sum((*lent).sweeps, 1);
-        if sweeps < SWEEPS_PER_ROUND {
-            (*lent).sweeps = sweeps;
-            return;
-        }
-        (*lent).sweeps = 0;
-        hand_back(lent, (*lent).fewest);
-        (*lent).fewest = (*lent).blanks;
-    }
-}
-
-/// How many it has gained with this one, counted from `first`.
-pub unsafe fn note_gain(lent: *mut Lent, first: usize) -> usize
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
-{
-    unsafe {
-        let gains = sum((*lent).gains, 1);
-        (*lent).gains = gains;
-        sum(gains, first)
-    }
-}
-
-pub unsafe fn count_unfilled(lent: *mut Lent, page_count: usize, change: usize)
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
-{
-    unsafe {
-        if page_count == MAX_PAGES {
-            (*lent).small_unfilled = sum((*lent).small_unfilled, change);
+        let heap = *(&raw const HEAP.0 as *mut *mut Local);
+        if operations::addr(heap) != 0 {
+            local::trim(heap);
         } else {
-            (*lent).larger_unfilled = sum((*lent).larger_unfilled, change);
+            abandoned::reclaim_all();
+            vacant::clear(shared::spares());
         }
     }
 }
 
-pub unsafe fn has_unfilled(lent: *mut Lent, page_count: usize) -> bool
-    requires* { specs.lent lent }
-    ensures* { specs.lent lent }
+/// For a caller that is about to ask the host for this many bytes. For a large size, the heap hands back empty
+/// pages that it was lent. It frees the segments of ended heaps that others have emptied, and looks at more of them
+/// for a larger size. Some may be kept for reuse.
+fn make_room<level l>(size: usize)
+    logic l
+    total_if { AreAlive [ types.ENDING-stage {l} ] this-call }
+{
+    if size >= SEGMENT {
+        unsafe {
+            let heap = *(&raw const HEAP.0 as *mut *mut Local);
+            if operations::addr(heap) != 0 {
+                local::give_back(heap, size / BYTES_PER_PAGE);
+            }
+        }
+    }
+    abandoned::reclaim_for(size);
+}
+
+/// A heap gives back a page that it was lent for each this many bytes.
+const BYTES_PER_PAGE: usize = 32768;
+
+/// It owns this thread's heap. It is null if there is none.
+#[derive(Drop)]
+struct Current(UnsafeCell<*mut Local>);
+
+unsafe impl Owns for Current {
+    ghost Value = { Unit };
+    ghost decode = { λ _ _. tt };
+    ghost definition = { specs.heap_definition Self-mir };
+}
+
+#[thread_local]
+static HEAP: Current;
+
+#[inline]
+unsafe fn replace_heap(new: *mut Local) -> *mut Local
+    total_if { specs.IsFree this-call.alive }
+    requires* { specs.maybe_local new }
+    ensures* { specs.maybe_local result }
 {
     unsafe {
-        if page_count == MAX_PAGES {
-            (*lent).small_unfilled != 0
-        } else {
-            (*lent).larger_unfilled != 0
+        let cell = &raw const HEAP.0 as *mut *mut Local;
+        let old = *cell;
+        *cell = new;
+        old
+    }
+}
+
+/// Dropping it ends this thread's heap, and hands its live blocks' segments on to other heaps.
+#[non_exhaustive]
+pub struct Ending;
+
+impl Drop for Ending {
+    fn drop(&mut self)
+        total_if { specs.IsFree this-call.alive }
+    {
+        unsafe {
+            let heap = replace_heap(0 as *mut Local);
+            if operations::addr(heap) != 0 {
+                local::end(heap);
+            }
         }
     }
 }
 
-fn sum(left: usize, right: usize) -> usize {
-    left.wrapping_add(right)
+/// A thread local whose destructor allocates or frees `uses` this one.
+#[thread_local]
+pub static ENDING: thread_local::ThreadLocal<Ending>;
+
+fn end_with_thread() {
+    core::mem::forget(replace_ending(Some(Ending)));
 }
 
-fn one_less(count: usize) -> usize {
-    count.saturating_sub(1)
-}
-
-fn least(left: usize, right: usize) -> usize {
-    if left < right { left } else { right }
+fn replace_ending(ending: Option<Ending>) -> Option<Ending> {
+    unsafe {
+        thread_local::replace(&raw const ENDING, ending, thread_local::destroy::<Ending>, thread_local::stage(&raw const ENDING))
+    }
 }

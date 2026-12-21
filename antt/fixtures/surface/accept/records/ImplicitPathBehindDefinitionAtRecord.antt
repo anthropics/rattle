@@ -1,54 +1,58 @@
 -- expect: accept
+-- nf: rinv-true
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A PATH-valued implicit of record type met only through a path application and then a
--- projection — `kp`'s {p} below, determined by `W (rid (p i))` against `W (rid (q i))` — must be
--- solved: `?p x̄ @ i ≡ q @ i` inverts to the one solution `?p x̄ := q` (the dimension is a pattern
--- variable). Before the record-type extension of the unfolding regime (conv.rs `at_record`) the
--- two sides `rid (?p x̄ @ i)` and `rid (q @ i)`, one definition at a record type, were projected
--- field by field first, so the unifier only ever met the metavariable as `(?p x̄ @ i).0` — a
--- projection AFTER a path application, which it can neither η-split nor invert — and {p} was
--- reported undetermined; with it, the optimistic comparison of the two spines fails (a
--- metavariable inside) and the unfoldings are compared whole, where `?p x̄ @ i` is met as it
--- stands and inverted. `tq*` are the same programs
--- without `rid`, admitted either way; `tp3` — the metavariable's side under `rid`, the other a
--- literal tuple — is NOT of this shape (one folded side keeps the fieldwise order) and stays out.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- docs/surface-syntax.md §1.5 verbatim: the record `Iso` whose later fields mention the earlier
+-- (`rinv` states `fun (inv b) ≡ b`), `not` and `not-not` by `elim` λs, `notIso` by a
+-- one-line record literal and `isoComp` by a multi-line one with leading `;` separators,
+-- composing the inverse laws with `ap` and ◌∙◌ through postfix projections `g.fun`
+-- (docs/elaborator/s4 §4.6; §2.1 on separators). The §1.6 vocabulary it uses comes first.
+--   The pinned normal form is the right-inverse law of `isoComp notIso notIso` at true,
+-- `ap not (not-not (not true)) ∙ not-not true`: both laws compute to refl at a constructor, and
+-- the composite's hcom at Bool then has cap true and both tubes constantly true, so it computes
+-- to true (composition through a shared constructor at a plain sort, docs/kernel/kan-data.md).
+abbrev PathP {ℓ} : (A : 𝕀 → Type ℓ) → A 0 → A 1 → Type ℓ
+PathP A a b = (i : 𝕀) → A i [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev R : Type 0
-R = (a : ℕ) × ℕ
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = PathP (λ _. A) a b         -- an implicit given by name; a path constructor's  base ≡ base
+                                             --   is literally (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
 
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ i. a
 
-abbrev rid : R → R
-rid r = r
+abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+ap f p = λ i. f (p i)
 
-data W (r : R) : Type 0 where
-  mkW : W r
+infixr 30 ◌∙◌
+abbrev ◌∙◌ {ℓ} : {A : Type ℓ} {a b c : A} → a ≡ b → b ≡ c → a ≡ c
+◌∙◌ {a = a} p q = λ i. hcom 0 1 (p i) [ i = 0 ↦ j. a | i = 1 ↦ j. q j ]
 
-abbrev kp : (u v : R) {p : Path R u v} → ((i : 𝕀) → W (rid (p i))) → ℕ
-kp u v f = zero
+data Bool : Type 0 where
+  true false : Bool
 
-abbrev tp1 : (u v : R) (q : Path R u v) → ((i : 𝕀) → W (rid (q i))) → ℕ
-tp1 u v q f = kp u v f
+pub record Iso {ℓ} (A B : Type ℓ) : Type ℓ where
+  pub fun  : A → B
+  pub inv  : B → A
+  pub rinv : (b : B) → fun (inv b) ≡ b
+  pub linv : (a : A) → inv (fun a) ≡ a
 
-abbrev tp2 : (t : R) → ((i : 𝕀) → W (rid t)) → ℕ
-tp2 t f = kp t t f
+abbrev not : Bool → Bool
+not = elim [ true ↦ false | false ↦ true ]
 
-abbrev tp4 : (t : R) → ((i : 𝕀) → W (rid (t.0 , t.1))) → ℕ
-tp4 t f = kp t t f
+abbrev not-not : (b : Bool) → not (not b) ≡ b
+not-not = elim [ true ↦ refl | false ↦ refl ]
 
-abbrev kq : (u v : R) {p : Path R u v} → ((i : 𝕀) → W (p i)) → ℕ
-kq u v f = zero
+abbrev notIso : Iso Bool Bool
+notIso = record { fun = not ; inv = not ; rinv = not-not ; linv = not-not }
 
-abbrev tq1 : (u v : R) (q : Path R u v) → ((i : 𝕀) → W (q i)) → ℕ
-tq1 u v q f = kq u v f
+abbrev isoComp {ℓ} : {A B C : Type ℓ} → Iso A B → Iso B C → Iso A C
+isoComp f g = record
+  { fun  = λ a. g.fun (f.fun a)
+  ; inv  = λ c. f.inv (g.inv c)
+  ; rinv = λ c. ap g.fun (f.rinv (g.inv c)) ∙ g.rinv c
+  ; linv = λ a. ap f.inv (g.linv (f.fun a)) ∙ f.linv a }
 
-abbrev tq2 : (t : R) → ((i : 𝕀) → W t) → ℕ
-tq2 t f = kq t t f
-
-abbrev tq3 : (t : R) → ((i : 𝕀) → W (t.0 , t.1)) → ℕ
-tq3 t f = kq t t f
+abbrev rinv-true : not (not (not (not true))) ≡ true
+rinv-true = (isoComp notIso notIso).rinv true

@@ -2,36 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Statics {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod ImplMachineConstantCForInitializerStart
-pub mod ImplMachineConstantCForInitializerResume
+mod ImplMachineConstantCForInitializerResume {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.interpreter.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use common_steps
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+from Rattle.interpreter.specs.Initializing {𝓁} use ConstructsRest, HasSameParts, initializing
+from Rattle.interpreter.specs.Lemmas.Steps use goes_or_error
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, ◌∙◌
 
-pub machine-statics-function_symbol-loop-index-preserved :
-    goal.machine-statics-function_symbol-loop-index-preserved-goal
-machine-statics-function_symbol-loop-index-preserved known = grind (usual, common_steps)
-
-pub machine-statics-impl-Initializer-add_field-construct_rest-requires :
-    goal.machine-statics-impl-Initializer-add_field-construct_rest-requires-goal
-machine-statics-impl-Initializer-add_field-construct_rest-requires known =
-    grind (usual, common_steps)
-
-pub machine-statics-impl-Initializer-place-loop-earlier-preserved :
-    goal.machine-statics-impl-Initializer-place-loop-earlier-preserved-goal
-machine-statics-impl-Initializer-place-loop-earlier-preserved known =
-    let earlier-loop = known.loop-earlier.invariant in
-    let earlier-steps : known.loop-earlier.earlier-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step earlier-loop earlier-steps grind_qf
-
-pub machine-statics-impl-Initializer-place-any_pointer-pointer-requires :
-    goal.machine-statics-impl-Initializer-place-any_pointer-pointer-requires-goal
-machine-statics-impl-Initializer-place-any_pointer-pointer-requires known =
-    known.copy.ensures.value known.args.self.old.evaluator.old.types known.requires
+pub machine-statics-impl-Machine-Constant-c-for-Initializer-resume-returns :
+    goal.machine-statics-impl-Machine-Constant-c-for-Initializer-resume-returns-goal
+machine-statics-impl-Machine-Constant-c-for-Initializer-resume-returns known = record {
+  goes = elim known.match-field.branch [
+    | inl way ↦ bridge.but (way.field-is 0) (
+        simp (way.field-is, way.value-is, way.field-is_full-is, way.frame-is_full-is)
+          (λ how.
+              let (first, before, _, _) = how.awaits.lower in
+              let (second, (after, _)) = rw way.in-Ok.is at how.returned.lower in
+              let same : HasSameParts how.old known.args.self.old =
+                (second.0 ∙ first.0, second.1 ∙ first.1) in
+              let third = way.add_field.ensures.same in
+              let new = known.args.self.new in
+              rw way.or_error.ensures.value (
+                goes_or_error initializing how.old how.task new
+                  (ConstructsRest known.args.self.old new) way.add_field.result
+                  way.add_field.ensures.goes
+                  (λ _ goes. goes how.old how.task same λ it holds. after it (before it holds))
+                  λ _. ((third.0 ∙ same.0, third.1 ∙ same.1), tt)),
+            refl))
+    | inr way ↦ grind_qf
+  ];
+  shrinks = elim known.match-field.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ];
+}

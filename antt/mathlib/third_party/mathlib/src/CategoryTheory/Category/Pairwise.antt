@@ -1,895 +1,1484 @@
--- Copyright (c) 2020 Kim Morrison. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # The category of "pairwise intersections".
+-- # The category of types with partial functions
 --
--- Given `ι : Type κ`, we build the diagram category `CategoryTheory.Pairwise ι`
--- with objects `single i` and `pair i j`, for `i j : ι`,
--- whose only non-identity morphisms are
--- `left : pair i j ⟶ single i` and `right : pair i j ⟶ single j`.
+-- This defines `PartialFun`, the category of types equipped with partial functions.
 --
--- We use this later in describing (one formulation of) the sheaf condition.
+-- This category is classically equivalent to the category of pointed types. The reason it doesn't
+-- hold constructively stems from the difference between `Part` and `Option`. Both can model partial
+-- functions, but the latter forces a decidable domain.
 --
--- Given any function `U : ι → α`, where `α` is some complete lattice (e.g. `(Opens X) ᵒᵖ`),
--- we produce a functor `CategoryTheory.Pairwise ι ⥤ α` in the obvious way,
--- and show that `i_sup U` provides a colimit cocone over this functor.
+-- Precisely, `partial_fun_to_pointed` turns a partial function `α →∙ β` into a function
+-- `Option α → Option β` by sending to `none` the undefined values (and `none` to `none`). But being
+-- defined is (generally) undecidable while being sent to `none` is decidable. So it can't be
+-- constructive.
+--
+-- ## References
+--
+-- * [nLab, *The category of sets and partial functions*]
+--   (https://ncatlab.org/nlab/show/partial+function)
 
-from mathlib.Base.Codes.Inductive use
-    first_of, ind_field, ind_pair, ind_tag, leaf, leaf_inj, rest_of, same_refit, tags_apart, untag
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
-from mathlib.CategoryTheory.FinCategory.Basic use FinCategory
-use mathlib.CategoryTheory.FinCategory.Basic.FinCategory
-use mathlib.CategoryTheory.Functor.Const.Functor
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Prelude.Bool
-use mathlib.Core.Prelude.Decidable
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
-use mathlib.Data.Fintype.OfMap.Fintype
-from mathlib.Data.Fintype.Sigma use Sigma-fintype
-from mathlib.Data.Fintype.Sum use Sum-fintype
-use mathlib.Data.Set.Operations.Set
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Equiv.EquivLike
+from mathlib.CategoryTheory.Category.Pointed use
+    Pointed, Pointed-Hom-coded, Pointed-X-type, Pointed-coded, Pointed-large_category,
+    type_to_pointed
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.Types.Basic as CategoryTheory
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Prelude.Option use coded as Option-coded
+from mathlib.Data.PFun use ◌→∙◌
+use mathlib.Data.PFun.PFun
+from mathlib.Data.Part use Part, Part-coded, Part-has_membership
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, L-back, L-move, L-on, P-line, PUnit, Point, Prf, U,
-    U-coded, V⁰, ap, ap₂, dec, enc, eq_of_heq, heq_of_eq, in_all, in_eq, in_refl, logicᵖ,
-    no_confusion_of_nat, obtain, out_eq, out_ex, refl, subst, sym, Π_coded, Π_encodes, Σ_coded, Ω,
-    ℕ, ⇑, ⇓, ∅, ≡_encodes, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ⟨◌⟩
+    Coded, El, Option, PUnit, Subtype, U, U-coded, ap, by_em, dec, enc, fun_ext, in_all, in_eq,
+    in_not, in_refl, in_true, none, obtain, out_eq, out_false, out_not, propext, refl, some, sym,
+    true, Π_coded, Ω, →_encodes, ↔_symm, ↔_trans, ⇑, ⇓, ∀ᵖ, ∃, ∃_congr, ∥∥₁_map, ≡_encodes, ⊤ᵖ, ⊥ᵖ,
+    ↥₁◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≭◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    And-decidable, CompleteLattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set, Decidable,
-    Decidable-coded, DecidableEq, Finset, Finset-coded, Finset-has_empty_collection,
-    Finset-set_like, Fintype, Inhabited, Lattice-to_semilattice_inf, PUnit-coded,
-    PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, Set, SetLike-has_membership, Sigma, Sigma-coded, Sum-coded,
-    decide, default, dite, dite-eq_left, dite-eq_left_of_eq-true, i_sup, inf-le_left, inf-le_right,
-    le-i_sup, s_sup-le, ◌≍◌, ⨆◌, ｛◌｝ᶠ
+    Decidable, Equiv-equiv_like, Equiv-equiv_like-coe, EquivLike-to_fun_like, Inhabited,
+    LeftInverse, RightInverse, classical, classical_eq, dite, dite-eq_left_of_eq-true,
+    dite-eq_right_of_eq-false, not-not, ◌∘◌, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct, CategoryStruct-comp, CategoryStruct-id,
-    Cocone, Functor-coded, IsColimit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, 𝟙ᶜ, 𝟙ₛ, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶ₛ◌, ◌⥤◌
+    CategoryStruct-comp, CategoryStruct-id, Functor-coded, LargeCategory, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category,
+    TypeCat-Fun-concrete_category-coe, 𝟙ˡ, 𝟙ᶜ, 𝟭, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≅⟨◌⟩◌, ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌,
+    ◌⟶q⟨◌⟩◌, ◌⟶◌, ◌⥤ᶜ◌, ◌⥤◌
 from std.Equiv use ◌≃◌
-mod DecidableEq where
-  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use ndrec
+use std.Logic.Iff
+pub mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_like, mk, self_comp_symm, symm, symm_comp_self
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Logic.Equiv.Option.Equiv use option_subtype, option_subtype_ne
 mod False where
   pub from mathlib.Base.Lemmas.False use «elim»
-mod Finset where
-  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union_left, mem-union_right
-mod HEq where
-  pub from mathlib.Base.Primitives.HEq use refl
-mod Quiver where
-  pub from mathlib.CategoryTheory.Category.Preorder.Quiver use Hom-le
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-path, Hom-point, Hom-unwrap-cast
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at
 
-mod Root where
-  pub mod Id where
-    pub from mathlib.Base.Codes.Inductive.Id use cong, cong₂
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
 
-pub mod CategoryTheory where
-  -- An inductive type representing either a single term of a type `ι`, or a pair of terms.
-  -- We use this as the objects of a category to describe the sheaf condition.
-  pub data Pairwise {ℓ} (ι : Type ℓ) : Type ℓ where
-    single : ι → Pairwise ι
-    pair : ι → ι → Pairwise ι
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
 
-  pub mod Pairwise where
-    mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-      abbrev pub code : Pairwise ι → V⁰ {ℓ}
-      code (Pairwise.single a) = ind_tag 0 (leaf a)
-      code (Pairwise.pair a a') = ind_tag 1 (ind_pair (leaf a) (leaf a'))
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
 
-      abbrev pub code_inj : (x y : Pairwise ι) → Prf (code x ≡ code y) → Id {ℓ} (Pairwise ι) x y
-      code_inj (Pairwise.single _) (Pairwise.single _) p =
-          Root.Id.cong Pairwise.single (leaf_inj (untag p))
-      code_inj (Pairwise.pair _ _) (Pairwise.pair _ _) p =
-          Root.Id.cong₂ Pairwise.pair (leaf_inj (first_of (untag p))) (leaf_inj (rest_of (untag p)))
-      code_inj _ _ p = tags_apart p tt
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-      instance abbrev pub coded : Coded (Pairwise ι)
-      coded = record { code = code; inj = code_inj }
+mod Option where
+  pub from mathlib.Core.Data.Option.Basic.Option use get, get-none-not-is_some, is_some, some-get
+  pub from mathlib.Core.Data.Option.Instances.Option use mem_def
+  pub from mathlib.Core.Data.Option.Lemmas.Option use ne-none_iff_is_some, some-ne-none
+  pub from mathlib.Core.Prelude.Option use coded, map
+  pub from mathlib.Data.Option.Defs.Option use elim'_none
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
+  unfoldable pub from mathlib.Data.Option.Basic.Option use cases_on'
+  unfoldable pub from mathlib.Data.Option.Defs.Option use elim'
 
-    abbrev pub single-at {ℓ} : {ι : Type ℓ} → ι → Pairwise ι
-    single-at a = Pairwise.single a
+pub mod Part where
+  pub from mathlib.Data.Part.Part use
+      bind-some, bind-to_option, coded, mem-bind_iff, mem-some_iff, mem-to_option, some-to_option,
+      to_option-eq-some_iff
+  unfoldable pub from mathlib.Data.Part.Part use bind, of_option, some, to_option
 
-    abbrev pub pair-at {ℓ} : {ι : Type ℓ} → ι → ι → Pairwise ι
-    pair-at a b = Pairwise.pair a b
+pub mod Pointed where
+  pub from mathlib.CategoryTheory.Category.Pointed.Pointed use Hom, X-type, coded, large_category
 
-    abbrev pub cases_on {ℓ κ} :
-        {ι : Type ℓ} {motive : Pairwise ι → Type κ} (t : Pairwise ι)
-        (single' : (a : ι) → motive (Pairwise.single a))
-        (pair' : (a a' : ι) → motive (Pairwise.pair a a'))
-        → motive t
-    cases_on {motive} t single' pair' = elim t as motive [
-      | Pairwise.single a ↦ single' a
-      | Pairwise.pair a a' ↦ pair' a a'
-    ]
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Category.Pointed.Pointed.Hom use ext, map-point
+    unfoldable pub from mathlib.CategoryTheory.Category.Pointed.Pointed.Hom use comp, id
 
-    abbrev pub NoConfusionType {ℓ κ} :
-        (P : Type ℓ) ⦃cP : Coded P⦄ {ι : Type κ} ⦃cι : Coded ι⦄ (t : Pairwise ι) {ι' : Type κ}
-        ⦃cι' : Coded ι'⦄ (t' : Pairwise ι')
-        → Type ℓ
-    NoConfusionType P t t' =
-        (elim t as (λ _. U) [
-          | Pairwise.single a ↦ elim t' [
-            | Pairwise.single a' ↦ ⟨ ((a ≍ a' → P) → P) ⟩
-            | Pairwise.pair _ _ ↦ ⟨ P ⟩
-          ]
-          | Pairwise.pair a a' ↦ elim t' [
-            | Pairwise.single _ ↦ ⟨ P ⟩
-            | Pairwise.pair a'' a₃ ↦ ⟨ ((a ≍ a'' → a' ≍ a₃ → P) → P) ⟩
-          ]
-        ]).carrier
+  pub mod Iso where
+    unfoldable pub from mathlib.CategoryTheory.Category.Pointed.Pointed.Iso use mk
 
-  from Pairwise use coded as Pairwise-coded
+pub mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Core.Prelude.Subtype use coded, property
+  pub from mathlib.Data.Subtype.Subtype use coe_inj
 
-  abbrev pub Pairwise-no_confusion {ℓ κ} :
-      {P : Type ℓ} ⦃cP : Coded P⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄
-      {t : Pairwise ι} {t' : Pairwise ι'} (eq₁ : ⟨ ι ⟩ ≐ ⟨ ι' ⟩) (eq₂ : t ≍ t')
-      → Pairwise.NoConfusionType P t t'
-  Pairwise-no_confusion {P} {ι} {t} {t'} eq₁ eq₂ =
-      Eq.ndrec
-        {motive = λ ι'.
-          let instance cι'' = ι'.coded in
-          (t' : Pairwise ι'.carrier) → t ≍ t' → Pairwise.NoConfusionType P t t'}
-        (λ t' eq.
-          Eq.ndrec {motive = Pairwise.NoConfusionType P t {ι' = ι}}
-            (elim t as (λ t'. Pairwise.NoConfusionType P t' t') [
-              | Pairwise.single a ↦ λ k. k (HEq.refl a)
-              | Pairwise.pair a a' ↦ λ k. k (HEq.refl a) (HEq.refl a')
-            ])
-            (in_eq (eq_of_heq {a = t} eq)))
-        eq₁ t' eq₂
+mod TypeCat where
+  pub mod Fun where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext
 
-  pub mod Pairwise where
-    abbrev pub ctor_idx {ℓ} : {ι : Type ℓ} (x : Pairwise ι) → ℕ
-    ctor_idx x = elim x [ Pairwise.single _ ↦ 0 | Pairwise.pair _ _ ↦ 1 ]
+-- The category of types equipped with partial functions.
+unfoldable pub PartialFun {ℓ} : Type (ℓ + 1)
+PartialFun = U
 
-    abbrev pub fintype-cases {ℓ κ} :
-        (ι : Type ℓ) (motive : Pairwise ι → Type κ) (x : Pairwise ι)
-        (h₁ : (a : ι) → motive (Pairwise.single a)) (h₂ : (a a' : ι) → motive (Pairwise.pair a a'))
-        → motive x
-    fintype-cases ι motive x h₁ h₂ = elim x as motive [
-      | Pairwise.single a ↦ h₁ a
-      | Pairwise.pair a a' ↦ h₂ a a'
-    ]
+pub mod PartialFun where
+  instance unfoldable abbrev pub coded {ℓ} : Coded (PartialFun {ℓ})
+  unfolding PartialFun
+  coded = U-coded
 
-    abbrev pub fintype-cases_sum {ℓ κ} :
-        (ι : Type ℓ) (motive : ι ⊎ Sigma (λ (_ : ι). ι) → Type κ) (x : ι ⊎ Sigma λ (_ : ι). ι)
-        (h₁ : (a : ι) → motive (Sum.inl a)) (h₂ : (a a' : ι) → motive (Sum.inr (Sigma.mk a a')))
-        → motive x
-    fintype-cases_sum ι motive x h₁ h₂ = elim x as motive [
-      | Sum.inl val ↦ h₁ val
-      | Sum.inr val ↦ h₂ val.fst val.snd
-    ]
+  unfoldable abbrev pub wrap {ℓ} : (x : Type ℓ) ⦃cx : Coded x⦄ → PartialFun {ℓ}
+  unfolding PartialFun
+  wrap x = ⟨ x ⟩
 
-    abbrev pub proxy_type_equiv {ℓ} :
-        (ι : Type ℓ) ⦃cι : Coded ι⦄ → ι ⊎ Sigma (λ (_ : ι). ι) ≃ Pairwise ι
-    proxy_type_equiv ι =
-        Equiv.mk
-          (λ x. elim x as (λ _. Pairwise ι) [
-            | Sum.inl a ↦ Pairwise.single a
-            | Sum.inr val ↦ Pairwise.pair val.fst val.snd
-          ])
-          (λ x. elim x as (λ _. ι ⊎ Sigma λ (_ : ι). ι) [
-            | Pairwise.single a ↦ Sum.inl a
-            | Pairwise.pair a a' ↦ Sum.inr (Sigma.mk a a')
-          ])
-          (in_all λ x.
-            in_eq
-              (elim x
-                as (λ x.
-                  fintype-cases ι (λ _. ι ⊎ Sigma λ (_ : ι). ι)
-                    (fintype-cases_sum ι (λ _. Pairwise ι) x single-at pair-at)
-                    (Sum.inl-at {β = Sigma λ (_ : ι). ι}) (λ a a'. Sum.inr (Sigma.mk a a'))
-                  ≡ x) [ Sum.inl _ ↦ refl | Sum.inr _ ↦ refl ]))
-          (in_all λ x.
-            in_eq
-              (elim x
-                as (λ x.
-                  fintype-cases_sum ι (λ _. Pairwise ι)
-                    (fintype-cases ι (λ _. ι ⊎ Sigma λ (_ : ι). ι) x
-                      (Sum.inl-at {β = Sigma λ (_ : ι). ι}) λ a a'. Sum.inr (Sigma.mk a a'))
-                    single-at pair-at
-                  ≡ x) [ Pairwise.single _ ↦ refl | Pairwise.pair _ _ ↦ refl ]))
+  -- Turns a type into a `PartialFun`.
+  abbrev pub of {ℓ} : (A : Type ℓ) ⦃cA : Coded A⦄ → PartialFun {ℓ}
+  of A = wrap (⟨ A ⟩).carrier ⦃cx = (⟨ A ⟩).coded⦄
 
-    mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-      unfoldable pub decidable_eq-dec_eq :
-          ⦃dι : DecidableEq ι⦄ (x y : Pairwise ι) → Decidable (x ≡ᵖ y)
-      decidable_eq-dec_eq ⦃dι⦄ x y = DecidableEq.of_discrete (hlevel (DecidableEq.discrete dι)) x y
+  instance abbrev pub inhabited {ℓ} : Inhabited (PartialFun {ℓ})
+  inhabited = record { default = of PUnit }
 
-      instance abbrev pub fintype : ⦃ftι : Fintype ι⦄ → Fintype (Pairwise ι)
-      fintype = Fintype.of_equiv _ (proxy_type_equiv ι)
+  unfoldable abbrev pub Unwrap {ℓ} : (x : PartialFun {ℓ}) → Type ℓ
+  unfolding PartialFun
+  Unwrap x = x.carrier
 
-      instance abbrev pub decidable_eq : ⦃dι : DecidableEq ι⦄ → DecidableEq (Pairwise ι)
-      decidable_eq = decidable_eq-dec_eq
+  pub mod Unwrap where
+    instance unfoldable abbrev pub coded {ℓ} : {x : PartialFun {ℓ}} → Coded (Unwrap x)
+    unfolding PartialFun
+    coded {x} = x.coded
 
-    instance abbrev pub pairwise_inhabited {ℓ} :
-        {ι : Type ℓ} ⦃inhι : Inhabited ι⦄ → Inhabited (Pairwise ι)
-    pairwise_inhabited = record { default = Pairwise.single default }
+  from Unwrap use coded as Unwrap-coded
 
-    -- Morphisms in the category `Pairwise ι`. The only non-identity morphisms are
-    -- `Hom.left i j : pair i j ⟶ single i` and
-    -- `Hom.right i j : pair i j ⟶ single j`.
-    pub data Hom {ℓ} {ι : Type ℓ} : Pairwise ι → Pairwise ι → Type ℓ where
-      id_single : (i : ι) → Hom (Pairwise.single i) (Pairwise.single i)
-      id_pair : (i j : ι) → Hom (Pairwise.pair i j) (Pairwise.pair i j)
-      left : (i j : ι) → Hom (Pairwise.pair i j) (Pairwise.single i)
-      right : (i j : ι) → Hom (Pairwise.pair i j) (Pairwise.single j)
+  pub large_category-id-comp {ℓ} :
+      (X Y : PartialFun {ℓ})
+      (f : X ⟶q⟨ Quiver.mk (λ (X Y : PartialFun {ℓ}). ⟨ Unwrap X →∙ Unwrap Y ⟩) ⟩ Y)
+      → ◌≫◌
+          ⦃catC = record {
+            to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+            id = λ X. ⇑ (PFun.id (Unwrap X));
+            comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+          }⦄
+          (𝟙ᶜ
+            ⦃catC = record {
+              to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+              id = λ X. ⇑ (PFun.id (Unwrap X));
+              comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+            }⦄
+            X)
+          f
+        ≐ f
+  unfolding CategoryStruct-comp CategoryStruct-id
+  large_category-id-comp = λ x x' x''. in_eq (
+      ap {B = x ⟶q⟨ Quiver.mk {ℓ + 1, ℓ} (λ (X Y : PartialFun {ℓ}). ⟨ Unwrap X →∙ Unwrap Y ⟩) ⟩ x'}
+        (λ (x : Unwrap x →∙ Unwrap x'). ⇑ x) {x = PFun.comp (⇓ x'') (PFun.id (Unwrap x))}
+        {y = ⇓ x''} (PFun.comp-id _))
 
-    pub mod Hom where
-      mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-        abbrev pub code : (a a' : Pairwise ι) → Hom a a' → V⁰ {ℓ}
-        code _ _ (Hom.id_single i) = ind_tag 0 (ind_field {ℓ, ℓ} ι cι i)
-        code _ _ (Hom.id_pair i j) = ind_tag 1 (ind_field {ℓ, ℓ} (ι × ι) Σ_coded (i, j))
-        code _ _ (Hom.left i j) = ind_tag 2 (ind_field {ℓ, ℓ} (ι × ι) Σ_coded (i, j))
-        code _ _ (Hom.right i j) = ind_tag 3 (ind_field {ℓ, ℓ} (ι × ι) Σ_coded (i, j))
+  pub large_category-comp-id {ℓ} :
+      (X Y : PartialFun {ℓ})
+      (f : X ⟶q⟨ Quiver.mk (λ (X Y : PartialFun {ℓ}). ⟨ Unwrap X →∙ Unwrap Y ⟩) ⟩ Y)
+      → ◌≫◌
+          ⦃catC = record {
+            to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+            id = λ X. ⇑ (PFun.id (Unwrap X));
+            comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+          }⦄
+          f
+          (𝟙ᶜ
+            ⦃catC = record {
+              to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+              id = λ X. ⇑ (PFun.id (Unwrap X));
+              comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+            }⦄
+            Y)
+        ≐ f
+  unfolding CategoryStruct-comp CategoryStruct-id
+  large_category-comp-id = λ x x' x''. in_eq (
+      ap {B = x ⟶q⟨ Quiver.mk {ℓ + 1, ℓ} (λ (X Y : PartialFun {ℓ}). ⟨ Unwrap X →∙ Unwrap Y ⟩) ⟩ x'}
+        (λ (x : Unwrap x →∙ Unwrap x'). ⇑ x) {x = PFun.comp (PFun.id (Unwrap x')) (⇓ x'')}
+        {y = ⇓ x''} (PFun.id-comp _))
 
-        abbrev pub code_inj :
-            (a a' : Pairwise ι) (x : Hom a a') (a'' a₃ : Pairwise ι) (x' : Hom a'' a₃)
-            → Prf (code a a' x ≡ code a'' a₃ x')
-            → Id {ℓ} ((w : Pairwise ι × Pairwise ι) × Hom w.0 w.1) ((a, a'), x) ((a'', a₃), x')
-        code_inj _ _ (Hom.id_single i) _ _ (Hom.id_single j) p =
-            J {ℓ, ℓ} ι i
-              (λ w _.
-                Id {ℓ} ((w : Pairwise ι × Pairwise ι) × Hom w.0 w.1)
-                  ((Pairwise.single i, Pairwise.single i), Hom.id_single i)
-                  ((Pairwise.single w, Pairwise.single w), Hom.id_single w))
-              Id.refl j (leaf_inj (untag p))
-        code_inj _ _ (Hom.id_pair i j) _ _ (Hom.id_pair k j') p =
-            let p' = untag p in
-            J {ℓ, ℓ} (ι × ι) (i, j)
-              (λ w _.
-                Id {ℓ} ((w : Pairwise ι × Pairwise ι) × Hom w.0 w.1)
-                  ((Pairwise.pair i j, Pairwise.pair i j), Hom.id_pair i j)
-                  ((Pairwise.pair w.0 w.1, Pairwise.pair w.0 w.1), Hom.id_pair w.0 w.1))
-              Id.refl (k, j') (leaf_inj p')
-        code_inj _ _ (Hom.left i j) _ _ (Hom.left k j') p =
-            let p' = untag p in
-            J {ℓ, ℓ} (ι × ι) (i, j)
-              (λ w _.
-                Id {ℓ} ((w : Pairwise ι × Pairwise ι) × Hom w.0 w.1)
-                  ((Pairwise.pair i j, Pairwise.single i), Hom.left i j)
-                  ((Pairwise.pair w.0 w.1, Pairwise.single w.0), Hom.left w.0 w.1))
-              Id.refl (k, j') (leaf_inj p')
-        code_inj _ _ (Hom.right i j) _ _ (Hom.right k j') p =
-            let p' = untag p in
-            J {ℓ, ℓ} (ι × ι) (i, j)
-              (λ w _.
-                Id {ℓ} ((w : Pairwise ι × Pairwise ι) × Hom w.0 w.1)
-                  ((Pairwise.pair i j, Pairwise.single j), Hom.right i j)
-                  ((Pairwise.pair w.0 w.1, Pairwise.single w.1), Hom.right w.0 w.1))
-              Id.refl (k, j') (leaf_inj p')
-        code_inj _ _ _ _ _ _ p = tags_apart p tt
+  pub large_category-assoc {ℓ} :
+      (W X Y Z : PartialFun {ℓ})
+      (f : W ⟶q⟨ Quiver.mk (λ (X Y : PartialFun {ℓ}). ⟨ Unwrap X →∙ Unwrap Y ⟩) ⟩ X)
+      (g : X ⟶q⟨ Quiver.mk (λ (X Y : PartialFun {ℓ}). ⟨ Unwrap X →∙ Unwrap Y ⟩) ⟩ Y)
+      (h : Y ⟶q⟨ Quiver.mk (λ (X Y : PartialFun {ℓ}). ⟨ Unwrap X →∙ Unwrap Y ⟩) ⟩ Z)
+      → ◌≫◌
+          ⦃catC = record {
+            to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+            id = λ X. ⇑ (PFun.id (Unwrap X));
+            comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+          }⦄
+          (◌≫◌
+            ⦃catC = record {
+              to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+              id = λ X. ⇑ (PFun.id (Unwrap X));
+              comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+            }⦄
+            f g)
+          h
+        ≐ ◌≫◌
+            ⦃catC = record {
+              to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+              id = λ X. ⇑ (PFun.id (Unwrap X));
+              comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+            }⦄
+            f
+            (◌≫◌
+              ⦃catC = record {
+                to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+                id = λ X. ⇑ (PFun.id (Unwrap X));
+                comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+              }⦄
+              g h)
+  unfolding CategoryStruct-comp
+  large_category-assoc = λ x _ _ x' x'' x₃ x₄. in_eq (
+      ap {B = x ⟶q⟨ Quiver.mk {ℓ + 1, ℓ} (λ (X Y : PartialFun {ℓ}). ⟨ Unwrap X →∙ Unwrap Y ⟩) ⟩ x'}
+        (λ (x : Unwrap x →∙ Unwrap x'). ⇑ x) {x = PFun.comp (⇓ x₄) (PFun.comp (⇓ x₃) (⇓ x''))}
+        {y = PFun.comp (PFun.comp (⇓ x₄) (⇓ x₃)) (⇓ x'')} (rw PFun.comp_assoc))
 
-        instance abbrev pub coded : {a b : Pairwise ι} → Coded (Hom a b)
-        coded {a} {b} = record {
-          code = code a b;
-          inj = λ x y p.
-              same_refit (Pairwise ι × Pairwise ι) Σ_coded (λ w. Hom w.0 w.1) (a, b) x y
-                (code_inj a b x a b y p);
-        }
+  instance abbrev pub large_category {ℓ} : LargeCategory (PartialFun {ℓ})
+  large_category = record {
+    to_category_struct = record {
+      to_quiver = record { Hom = λ X Y. ⟨ Unwrap X →∙ Unwrap Y ⟩ };
+      id = λ X. ⇑ (PFun.id (Unwrap X));
+      comp = λ _ _ _ f g. ⇑ (PFun.comp (⇓ g) (⇓ f));
+    };
+    id_comp' = large_category-id-comp;
+    comp_id' = large_category-comp-id;
+    assoc' = large_category-assoc;
+  }
 
-      abbrev pub left-at {ℓ} : {ι : Type ℓ} (i j : ι) → Hom (Pairwise.pair i j) (Pairwise.single i)
-      left-at i j = Hom.left i j
-
-      abbrev pub right-at {ℓ} : {ι : Type ℓ} (i j : ι) → Hom (Pairwise.pair i j) (Pairwise.single j)
-      right-at i j = Hom.right i j
-
-    from Hom use coded as Hom-coded
-
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {P : Type κ} ⦃cP : Coded P⦄ {a : ι} where
-      abbrev pub single-no_confusion :
-          {a' : ι} (eq : Pairwise.single a ≐ Pairwise.single a') (k : a ≍ a' → P) → P
-      single-no_confusion eq k = Pairwise-no_confusion in_refl (heq_of_eq (out_eq eq)) k
-
-      abbrev pub pair-no_confusion :
-          {b a' a'' : ι} (eq : Pairwise.pair a b ≐ Pairwise.pair a' a'') (k : a ≍ a' → b ≍ a'' → P)
-          → P
-      pair-no_confusion eq k = Pairwise-no_confusion in_refl (heq_of_eq (out_eq eq)) k
-
-    pub mod Hom where
-      abbrev pub decidable_eq-dec_eq-cases_hom_pair {ℓ κ} :
-          {ι : Type ℓ} ⦃cι : Coded ι⦄ (motive : (a a' : Pairwise ι) → Hom a a' → Hom a a' → Type κ)
-          ⦃c_motive : (a a' : Pairwise ι) (x x' : Hom a a') → Coded (motive a a' x x')⦄
-          (a b : Pairwise ι) (x y : Hom a b)
-          (h₁ : (a : ι)
-            → motive (Pairwise.single a) (Pairwise.single a) (Hom.id_single a) (Hom.id_single a))
-          (h₂ : (a a'' : ι)
-            → motive
-                (Pairwise.pair a a'')
-                (Pairwise.pair a a'')
-                (Hom.id_pair a a'')
-                (Hom.id_pair a a''))
-          (h₃ : (a a'' : ι)
-            → motive (Pairwise.pair a a'') (Pairwise.single a) (Hom.left a a'') (Hom.left a a''))
-          (h₄ : (i : ι)
-            → motive (Pairwise.pair i i) (Pairwise.single i) (Hom.left i i) (Hom.right i i))
-          (h₅ : (i : ι)
-            → motive (Pairwise.pair i i) (Pairwise.single i) (Hom.right i i) (Hom.left i i))
-          (h₆ : (a a'' : ι)
-            → motive
-                (Pairwise.pair a a'')
-                (Pairwise.single a'')
-                (Hom.right a a'')
-                (Hom.right a a''))
-          → motive a b x y
-      decidable_eq-dec_eq-cases_hom_pair {ι} motive a b x y h₁ h₂ h₃ h₄ h₅ h₆ =
-          let S : ι → Pairwise ι = single-at in
-          let P : ι → ι → Pairwise ι = pair-at in
-          (elim x as (λ a a' t. (x : Hom a a') → motive a a' t x) [
-            | Hom.id_single i ↦ λ x.
-                let s = motive (S i) (S i) (Hom.id_single i) x in
-                (elim x as (λ a a' z. S i ≐ a → S i ≐ a' → x ≍ z → s) [
-                  | Hom.id_single j ↦ λ h. single-no_confusion h λ e.
-                      Eq.ndrec {motive = λ k. S i ≐ S k → x ≍ Hom.id_single k → s}
-                        (λ _ h.
-                          Eq.ndrec {motive = motive (S i) (S i) (Hom.id_single i)} (h₁ i)
-                            (in_eq (sym (eq_of_heq h))))
-                        (in_eq (eq_of_heq e))
-                  | Hom.id_pair _ _ ↦ λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h))
-                  | Hom.left _ _ ↦ λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h))
-                  | Hom.right _ _ ↦ λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h))
-                ])
-                  in_refl in_refl (HEq.refl x)
-            | Hom.id_pair i j ↦ λ x.
-                let s = motive (P i j) (P i j) (Hom.id_pair i j) x in
-                (elim x as (λ a a' z. P i j ≐ a → P i j ≐ a' → x ≍ z → s) [
-                  | Hom.id_single _ ↦ λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h))
-                  | Hom.id_pair k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → P i j ≐ P l n → x ≍ Hom.id_pair l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. P i j ≐ P i m → x ≍ Hom.id_pair i m → s}
-                            (λ _ h.
-                              Eq.ndrec {motive = motive (P i j) (P i j) (Hom.id_pair i j)} (h₂ i j)
-                                (in_eq (sym (eq_of_heq h))))
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                  | Hom.left k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → P i j ≐ S l → x ≍ Hom.left l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. P i j ≐ S i → x ≍ Hom.left i m → s}
-                            (λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h)))
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                  | Hom.right k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → P i j ≐ S n → x ≍ Hom.right l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. P i j ≐ S m → x ≍ Hom.right i m → s}
-                            (λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h)))
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                ])
-                  in_refl in_refl (HEq.refl x)
-            | Hom.left i j ↦ λ x.
-                let s = motive (P i j) (S i) (Hom.left i j) x in
-                (elim x as (λ a a' z. P i j ≐ a → S i ≐ a' → x ≍ z → s) [
-                  | Hom.id_single _ ↦ λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h))
-                  | Hom.id_pair k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → S i ≐ P l n → x ≍ Hom.id_pair l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. S i ≐ P i m → x ≍ Hom.id_pair i m → s}
-                            (λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h)))
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                  | Hom.left k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → S i ≐ S l → x ≍ Hom.left l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. S i ≐ S i → x ≍ Hom.left i m → s}
-                            (λ _ h.
-                              Eq.ndrec {motive = motive (P i j) (S i) (Hom.left i j)} (h₃ i j)
-                                (in_eq (sym (eq_of_heq h))))
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                  | Hom.right k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → S i ≐ S n → x ≍ Hom.right l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. S i ≐ S m → x ≍ Hom.right i m → s}
-                            (λ h. single-no_confusion h λ e.
-                              Eq.ndrec
-                                {motive = λ j.
-                                  (x : Hom (P i j) (S i))
-                                  → x ≍ Hom.right i j
-                                  → motive (P i j) (S i) (Hom.left i j) x}
-                                (λ x h.
-                                  Eq.ndrec {motive = motive (P i i) (S i) (Hom.left i i)} (h₄ i)
-                                    (in_eq (sym (eq_of_heq h))))
-                                (in_eq (eq_of_heq e)) x)
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                ])
-                  in_refl in_refl (HEq.refl x)
-            | Hom.right i j ↦ λ x.
-                let s = motive (P i j) (S j) (Hom.right i j) x in
-                (elim x as (λ a a' z. P i j ≐ a → S j ≐ a' → x ≍ z → s) [
-                  | Hom.id_single _ ↦ λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h))
-                  | Hom.id_pair k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → S j ≐ P l n → x ≍ Hom.id_pair l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. S j ≐ P i m → x ≍ Hom.id_pair i m → s}
-                            (λ h. False.elim (no_confusion_of_nat ctor_idx (out_eq h)))
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                  | Hom.left k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → S j ≐ S l → x ≍ Hom.left l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. S j ≐ S i → x ≍ Hom.left i m → s}
-                            (λ h. single-no_confusion h λ e.
-                              Eq.ndrec
-                                {motive = λ j.
-                                  (x : Hom (P i j) (S j))
-                                  → x ≍ Hom.left i j
-                                  → motive (P i j) (S j) (Hom.right i j) x}
-                                (λ x h.
-                                  Eq.ndrec {motive = motive (P i i) (S i) (Hom.right i i)} (h₅ i)
-                                    (in_eq (sym (eq_of_heq h))))
-                                (in_eq (sym (eq_of_heq e))) x)
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                  | Hom.right k n ↦ λ h. pair-no_confusion h λ e.
-                      Eq.ndrec {motive = λ l. j ≍ n → S j ≐ S n → x ≍ Hom.right l n → s}
-                        (λ e.
-                          Eq.ndrec {motive = λ m. S j ≐ S m → x ≍ Hom.right i m → s}
-                            (λ _ h.
-                              Eq.ndrec {motive = motive (P i j) (S j) (Hom.right i j)} (h₆ i j)
-                                (in_eq (sym (eq_of_heq h))))
-                            (in_eq (eq_of_heq e)))
-                        (in_eq (eq_of_heq e))
-                ])
-                  in_refl in_refl (HEq.refl x)
-          ])
-            y
-
-      mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {a b : Pairwise ι} where
-        unfoldable pub decidable_eq-dec_eq : (x y : Hom a b) → Decidable (x ≡ᵖ y)
-        decidable_eq-dec_eq x y =
-            decidable_eq-dec_eq-cases_hom_pair (λ _ _ x x''. Decidable (x ≡ᵖ x'')) a b x y
-              (λ _. Decidable.is_true in_refl) (λ _ _. Decidable.is_true in_refl)
-              (λ _ _. Decidable.is_true in_refl) (λ i. Decidable.is_false λ x. cc only (out_eq x))
-              (λ i. Decidable.is_false λ x. cc only (out_eq x)) λ _ _. Decidable.is_true in_refl
-
-        instance abbrev pub decidable_eq : DecidableEq (Hom a b)
-        decidable_eq = decidable_eq-dec_eq
-
-    from Hom use decidable_eq as Hom-decidable_eq
-
-    instance abbrev pub hom_inhabited {ℓ} : {ι : Type ℓ} ⦃inhι : Inhabited ι⦄
-        → Inhabited (Hom (Pairwise.single (default {α = ι})) (Pairwise.single default))
-    hom_inhabited = record { default = Hom.id_single default }
-
-    -- The identity morphism in `Pairwise ι`.
-    unfoldable pub id {ℓ} : {ι : Type ℓ} (o : Pairwise ι) → Hom o o
-    id o = elim o as (λ x. Hom x x) [
-      | Pairwise.single i ↦ Hom.id_single i
-      | Pairwise.pair i j ↦ Hom.id_pair i j
-    ]
-
-    abbrev pub comp-cases_comp {ℓ κ} :
-        {ι : Type ℓ} (motive : (x x' x'' : Pairwise ι) → Hom x x' → Hom x' x'' → Type κ)
-        ⦃c_motive : (x x' x'' : Pairwise ι) (x₃ : Hom x x') (x₄ : Hom x' x'')
-          → Coded (motive x x' x'' x₃ x₄)⦄
-        (x₁ x₂ x₃ : Pairwise ι) (x₄ : Hom x₁ x₂) (x₅ : Hom x₂ x₃)
-        (h₁ : (x : Pairwise ι) (i : ι) (g : Hom (Pairwise.single i) x)
-          → motive (Pairwise.single i) (Pairwise.single i) x (Hom.id_single i) g)
-        (h₂ : (x : Pairwise ι) (i j : ι) (g : Hom (Pairwise.pair i j) x)
-          → motive (Pairwise.pair i j) (Pairwise.pair i j) x (Hom.id_pair i j) g)
-        (h₃ : (i j : ι)
-          → motive
-              (Pairwise.pair i j)
-              (Pairwise.single i)
-              (Pairwise.single i)
-              (Hom.left i j)
-              (Hom.id_single i))
-        (h₄ : (i j : ι)
-          → motive
-              (Pairwise.pair i j)
-              (Pairwise.single j)
-              (Pairwise.single j)
-              (Hom.right i j)
-              (Hom.id_single j))
-        → motive x₁ x₂ x₃ x₄ x₅
-    comp-cases_comp motive x₁ x₂ x₃ x₄ x₅ h₁ h₂ h₃ h₄ =
-        (elim x₄ as (λ a a' t. (x : Hom a' x₃) → motive a a' x₃ t x) [
-          | Hom.id_single i ↦ h₁ x₃ i
-          | Hom.id_pair i j ↦ h₂ x₃ i j
-          | Hom.left _ j ↦ λ x.
-              elim x
-                as (λ a a' t.
-                  ((elim a as (λ t. Hom t a' → U) [
-                    | Pairwise.single a ↦
-                        λ x. ⟨ motive (Pairwise.pair a j) (Pairwise.single a) a' (Hom.left a j) x ⟩
-                    | Pairwise.pair _ _ ↦ λ _. ⟨ PUnit ⟩
-                  ])
-                    t).carrier) [ Hom.id_single i ↦ h₃ i j | _ ↦ record {} ]
-          | Hom.right i _ ↦ λ x.
-              elim x
-                as (λ a a' t.
-                  ((elim a as (λ t. Hom t a' → U) [
-                    | Pairwise.single a ↦
-                        λ x. ⟨ motive (Pairwise.pair i a) (Pairwise.single a) a' (Hom.right i a) x ⟩
-                    | Pairwise.pair _ _ ↦ λ _. ⟨ PUnit ⟩
-                  ])
-                    t).carrier) [ Hom.id_single j ↦ h₄ i j | _ ↦ record {} ]
-        ])
-          x₅
-
-    mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-      -- Composition of morphisms in `Pairwise ι`.
-      unfoldable pub comp : {o₁ o₂ o₃ : Pairwise ι} (x : Hom o₁ o₂) (y : Hom o₂ o₃) → Hom o₁ o₃
-      comp x y =
-          comp-cases_comp (λ a _ c _ _. Hom a c) _ _ _ x y (λ _ _ g. g) (λ _ _ _ g. g) Hom.left-at
-            Hom.right-at
-
-      instance abbrev pub category_struct : CategoryStruct {ℓ, ℓ} (Pairwise ι)
-      category_struct = record {
-        to_quiver = record { Hom = λ a a'. ⟨ Hom a a' ⟩ };
-        id = λ X. ⇑ (id X);
-        comp = λ _ _ _ a a'. ⇑ (comp (⇓ a) (⇓ a'));
+  pub mod Iso where
+    mod _ {ℓ} {α β : PartialFun {ℓ}} (e : Unwrap α ≃ Unwrap β) where
+      -- Constructs a partial function isomorphism between types from an equivalence between them.
+      unfoldable pub mk : α ≅ β
+      mk = record {
+        hom =
+            Quiver.Hom-wrap ⦃cV = coded⦄
+              λ x. Part.of_option (some (⟦ e ⟧⟨ EquivLike.to_fun_like ⟩ x));
+        inv = Quiver.Hom-wrap ⦃cV = coded⦄ λ x.
+            Part.of_option (some (⟦ Equiv.symm ⦃cα = Unwrap.coded⦄ e ⟧⟨ EquivLike.to_fun_like ⟩ x));
+        hom_inv_id' =
+            unfold CategoryStruct-comp CategoryStruct-id PFun.lift Part.of_option in
+            in_eq (
+              ap (λ (x : Unwrap α →∙ Unwrap α). ⇑ x)
+                (sym (PFun.coe-comp _ _) ∙ dec (simp (Equiv.symm_comp_self, PFun.coe-id) in_refl)));
+        inv_hom_id' =
+            unfold CategoryStruct-comp CategoryStruct-id PFun.lift Part.of_option in
+            in_eq (
+              ap (λ (x : Unwrap β →∙ Unwrap β). ⇑ x)
+                (sym (PFun.coe-comp _ _) ∙ dec (simp (Equiv.self_comp_symm, PFun.coe-id) in_refl)));
       }
 
-      pub category-assoc :
-          (W X Y Z : Pairwise ι) (f : W ⟶ˢ⟨ category_struct ⟩ X) (g : X ⟶ˢ⟨ category_struct ⟩ Y)
-          (h : Y ⟶ˢ⟨ category_struct ⟩ Z)
-          → (f ≫ g) ≫ h ≐ f ≫ g ≫ h
-      unfolding CategoryStruct-comp comp
-      category-assoc _ _ _ _ record { out = Hom.id_single _ } _ _ = in_refl
-      category-assoc _ _ _ _ record { out = Hom.id_pair _ _ } _ _ = in_refl
-      category-assoc _ _ _ _ record { out = Hom.left _ _ } record { out = Hom.id_single _ }
-            record { out = Hom.id_single _ } =
-          in_refl
-      category-assoc _ _ _ _ record { out = Hom.right _ _ } record { out = Hom.id_single _ }
-            record { out = Hom.id_single _ } =
-          in_refl
+      pub mk-hom : (x : Unwrap α) → ⇓ mk.hom x ≡ Part.of_option (some (⟦ e ⟧ x))
+      unfolding mk
+      mk-hom x = refl
 
-      pub category-id-comp : (X Y : Pairwise ι) (f : X ⟶ˢ⟨ category_struct ⟩ Y) → 𝟙ᶜ X ≫ f ≐ f
-      unfolding CategoryStruct-comp CategoryStruct-id comp id
-      category-id-comp _ _ record { out = Hom.id_single _ } = in_refl
-      category-id-comp _ _ record { out = Hom.id_pair _ _ } = in_refl
-      category-id-comp _ _ record { out = Hom.left _ _ } = in_refl
-      category-id-comp _ _ record { out = Hom.right _ _ } = in_refl
+      pub mk-inv : (x : Unwrap β) → ⇓ mk.inv x ≡ Part.of_option (some (⟦ Equiv.symm e ⟧ x))
+      unfolding mk
+      mk-inv x = refl
 
-      pub category-comp-id : (X Y : Pairwise ι) (f : X ⟶ˢ⟨ category_struct ⟩ Y) → f ≫ 𝟙ᶜ Y ≐ f
-      unfolding CategoryStruct-comp CategoryStruct-id comp id
-      category-comp-id _ _ record { out = Hom.id_single _ } = in_refl
-      category-comp-id _ _ record { out = Hom.id_pair _ _ } = in_refl
-      category-comp-id _ _ record { out = Hom.left _ _ } = in_refl
-      category-comp-id _ _ record { out = Hom.right _ _ } = in_refl
+unfoldable pub from PartialFun use coded as PartialFun-coded
+unfoldable pub from PartialFun.Unwrap use coded as PartialFun-Unwrap-coded
+pub from PartialFun use
+    inhabited as PartialFun-inhabited, large_category as PartialFun-large_category
 
-      instance abbrev pub category : Category {ℓ, ℓ} (Pairwise ι)
-      category = record {
-        to_category_struct = category_struct;
-        id_comp' = category-id-comp;
-        comp_id' = category-comp-id;
-        assoc' = category-assoc;
-      }
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  unfoldable abbrev pub type_to_partial_fun-cast_part : (x : Part (⟨ α ⟩).carrier)
+      → Part (PartialFun.Unwrap (PartialFun.wrap (⟨ α ⟩).carrier ⦃cx = (⟨ α ⟩).coded⦄))
+  unfolding PartialFun
+  type_to_partial_fun-cast_part x = x
 
-      instance abbrev pub decidable_eq_hom :
-          ⦃dι : DecidableEq ι⦄ {i j : Pairwise ι} → DecidableEq (i ⟶ˢ⟨ category_struct ⟩ j)
-      decidable_eq_hom {i} {j} a b = record {
-        decide = decide (⇓ a ≡ᵖ ⇓ b);
-        reflects_decide' =
-            L-move
-              (λ k.
-                let x : Ω =
-                  P-line Ω
-                    (λ l.
-                      let x' : U = L-back U (λ i₄. Quiver.Hom-path i₄) l in
-                      let x'' : x'.carrier =
-                        L-on (λ i. L-back Point (λ i. Quiver.Hom-point a i) i)
-                          (λ i₄.
-                            let x₃ : U =
-                              L-back U
-                                (λ i₅.
-                                  Quiver.Hom-path {i = category_struct.to_quiver} {a = i} {b = j}
-                                    i₅)
-                                i₄ in
-                            x₃)
-                          l in
-                      let x₃ : x'.carrier =
-                        L-on (λ i. L-back Point (λ i. Quiver.Hom-point b i) i)
-                          (λ i₄.
-                            let x₄ : U =
-                              L-back U
-                                (λ i₅.
-                                  Quiver.Hom-path {i = category_struct.to_quiver} {a = i} {b = j}
-                                    i₅)
-                                i₄ in
-                            x₄)
-                          l in
-                      x'' ≡ᵖ x₃)
-                    k in
-                Bool.Reflectsᵖ (decide (⇓ a ≡ᵖ ⇓ b)) x)
-              (Hom.decidable_eq (⇓ a) (⇓ b)).reflects_decide';
-      }
+  unfoldable abbrev pub type_to_partial_fun-cast :
+      (x : PartialFun.Unwrap (PartialFun.wrap (⟨ α ⟩).carrier ⦃cx = (⟨ α ⟩).coded⦄))
+      → (⟨ α ⟩).carrier
+  unfolding PartialFun
+  type_to_partial_fun-cast x = x
 
-      pub fin_category-complete-pair-single :
-          ⦃dι : DecidableEq ι⦄ (i j k : ι) (x : Pairwise.pair i j ⟶ₛ Pairwise.single k)
-          → x ∈ dite
-                (i ≡ᵖ k)
-                (λ h.
-                  ｛ ⇑ {F = Pairwise.pair i j ⟶ˢ⟨ category_struct ⟩ Pairwise.single i} (Hom.left i j)
-                    ≫ eq_to_hom category_struct (in_eq (ap single-at (out_eq h))) ｝ᶠ)
-                (λ _. ∅)
-              ∪ dite
-                  (j ≡ᵖ k)
-                  (λ h.
-                    ｛ ⇑ {F = Pairwise.pair i j ⟶ˢ⟨ category_struct ⟩ Pairwise.single j}
-                        (Hom.right i j)
-                      ≫ eq_to_hom category_struct (in_eq (ap single-at (out_eq h))) ｝ᶠ)
-                  λ _. ∅
-      fin_category-complete-pair-single i j k x =
-          let y : Hom (Pairwise.pair i j) (Pairwise.single k) = ⇓ ⦃d = Quiver.Hom-unwrap-cast⦄ x in
-          go y
-        where
-          go : {a b c : ι} (f : Hom (Pairwise.pair a b) (Pairwise.single c))
-              → ◌∈◌ {α = Pairwise.pair a b ⟶ₛ Pairwise.single c}
-                  {γ = Finset (Pairwise.pair a b ⟶ₛ Pairwise.single c)}
-                  (⇑ f)
-                  (dite
-                      (a ≡ᵖ c)
-                      (λ h.
-                        ｛ CategoryStruct-comp ⦃i = Category-to_category_struct⦄
-                          (⇑ (Hom.left a b))
-                          (eq_to_hom category_struct (in_eq (ap single-at (out_eq h)))) ｝ᶠ)
-                      (λ _. ∅)
-                    ∪ dite
-                        (b ≡ᵖ c)
-                        (λ h.
-                          ｛ CategoryStruct-comp ⦃i = Category-to_category_struct⦄
-                            (⇑ (Hom.right a b))
-                            (eq_to_hom category_struct (in_eq (ap single-at (out_eq h)))) ｝ᶠ)
-                        λ _. ∅)
-          go (Hom.left a b) =
+-- The forgetful functor from `Type` to `PartialFun` which forgets that the maps are total.
+abbrev pub type_to_partial_fun {ℓ} : CategoryTheory.types {ℓ} ⥤ PartialFun.large_category {ℓ}
+type_to_partial_fun = record {
+  obj = λ a. PartialFun.wrap a.carrier ⦃cx = a.coded⦄;
+  map = λ X.
+      let instance cX = X.coded in
+      λ Y.
+        let instance cY = Y.coded in
+        λ f.
+          Quiver.Hom-wrap ⦃cV = PartialFun.coded⦄
+            λ a. type_to_partial_fun-cast_part (PFun.lift ⟦ f ⟧ (type_to_partial_fun-cast a));
+  map_id' =
+      unfold CategoryStruct-id DFunLike.coe PFun.id PFun.lift Part.some PartialFun in λ _. in_refl;
+  map_comp' =
+      unfold CategoryStruct-comp DFunLike.coe PFun.comp PFun.lift Part.bind Part.some PartialFun in
+      let instance i = (CategoryTheory.types {ℓ}).to_category_struct in
+      λ x _ x' x'' x₃. in_eq (
+        ap (λ x. Quiver.Hom-wrap ⦃cV = PartialFun.coded⦄ x)
+          (PFun.coe-comp ⦃cα = x.coded⦄ ⦃cβ = x.coded⦄ ⦃cγ = x'.coded⦄ ⟦ x'' ≫ x₃ ⟧ λ x. x));
+}
+
+instance pub faithful_partial_fun_type_to_partial_fun {ℓ} :
+    Functor.Faithful ⦃𝒞 = _⦄ (type_to_partial_fun {ℓ})
+unfolding DFunLike.coe
+faithful_partial_fun_type_to_partial_fun = Functor.Faithful.mk ⦃𝒞 = CategoryTheory.types⦄ λ X Y.
+    let instance cX = X.coded in
+    let instance cY = Y.coded in
+    Injective.fold λ f g h.
+      ConcreteCategory.ext ⦃𝒞 = CategoryTheory.types⦄
+        ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+        ⦃conCFC = TypeCat.Fun.concrete_category⦄
+        (TypeCat.Fun.ext
+          (Injective.unfold PFun.lift-Injective _ _ unfold PartialFun in ap (λ q. q.out) h))
+
+pub mod Part where
+  unfoldable abbrev pub cast_of {ℓ} :
+      {a : Pointed {ℓ}} (x : Part (Subtype λ (x : ↥₁ a). x ≢ᵖ a.point))
+      → let instance ca = a.X.coded in
+        Part (PartialFun.Unwrap (PartialFun.of (Subtype λ (x : ↥₁ a). x ≢ᵖ a.point)))
+  unfolding PartialFun
+  cast_of x = x
+
+pub mod Subtype where
+  unfoldable abbrev pub cast_unwrap_ne_point {ℓ} :
+      {a : Pointed {ℓ}}
+      (x : let instance ca = a.X.coded in
+        PartialFun.Unwrap (PartialFun.of (Subtype λ (x : ↥₁ a). x ≢ᵖ a.point)))
+      → Subtype λ (x : ↥₁ a). x ≢ᵖ a.point
+  unfolding PartialFun
+  cast_unwrap_ne_point x = x
+
+pub pointed_to_partial_fun-map-id {ℓ} : (x : Pointed {ℓ})
+    → let instance cx = x.X.coded in
+      (λ (a : ↥₁ x). Part.cast_of (PFun.to_subtype (◌≢ᵖ x.point) (⇓ (𝟙ˡ x)).to_fun a))
+        ∘ (λ a. (Subtype.cast_unwrap_ne_point a).0)
+      ≐ ⇓ (𝟙ˡ (PartialFun.of (Subtype λ (x' : ↥₁ x). x' ≢ᵖ x.point)))
+unfolding CategoryStruct-id PFun.id Pointed.Hom.id
+pointed_to_partial_fun-map-id x =
+    let instance cx = x.X.coded in
+    in_eq (
+      PFun.ext λ a b.
+        unfold Part.cast_of PartialFun PartialFun.Unwrap Subtype.cast_unwrap_ne_point in
+        ↔_trans (PFun.mem-to_subtype_iff ⦃cα = x.X.coded⦄ ⦃cβ = x.X.coded⦄) (
+          ↔_trans {b = b ≡ a} (Subtype.coe_inj ⦃cα = x.X.coded⦄)
+            (↔_symm (Part.mem-some_iff ⦃cα = Subtype.coded ⦃cα = x.X.coded⦄⦄))))
+
+pub pointed_to_partial_fun-map-comp {ℓ} : (X : Pointed {ℓ})
+    → let instance cX = X.X.coded in
+      (Y : Pointed {ℓ})
+      → let instance cY = Y.X.coded in
+        (Z : Pointed {ℓ})
+        → let instance cZ = Z.X.coded in
+          (f : X ⟶ Y) (g : Y ⟶ Z)
+          → ⇑
+              {F = PartialFun.of (Subtype λ (x : ↥₁ X). x ≢ᵖ X.point)
+                ⟶ PartialFun.of (Subtype λ (x : ↥₁ Z). x ≢ᵖ Z.point)}
+              ((λ (a : ↥₁ X).
+                  Part.cast_of (PFun.to_subtype (◌≢ᵖ Z.point) (⇓ (f ≫⟨ ⌜ Pointed ⌝ ⟩ g)).to_fun a))
+                ∘ λ a. (Subtype.cast_unwrap_ne_point a).0)
+            ≐ ⇑
+                {F = PartialFun.of (Subtype λ (x : ↥₁ X). x ≢ᵖ X.point)
+                  ⟶ PartialFun.of (Subtype λ (x : ↥₁ Y). x ≢ᵖ Y.point)}
+                ((λ (a : ↥₁ X). Part.cast_of (PFun.to_subtype (◌≢ᵖ Y.point) (⇓ f).to_fun a)) ∘ λ a.
+                  (Subtype.cast_unwrap_ne_point a).0)
+              ≫⟨ ⌜ PartialFun ⌝ ⟩
+                ⇑ (
+                  (λ (a : ↥₁ Y). Part.cast_of (PFun.to_subtype (◌≢ᵖ Z.point) (⇓ g).to_fun a)) ∘ λ a.
+                  (Subtype.cast_unwrap_ne_point a).0)
+unfolding CategoryStruct-comp PFun.comp Pointed.Hom.comp
+pointed_to_partial_fun-map-comp X Y Z f g =
+    let instance i₁ = X.X.coded in
+    let instance i₂ = Z.X.coded in
+    let instance i₃ = Y.X.coded in
+    let e : Path (Subtype (◌≢ᵖ X.point) →∙ Subtype (◌≢ᵖ Z.point))
+        (λ a. PFun.to_subtype (◌≢ᵖ Z.point) (⇓ (f ≫⟨ ⌜ Pointed ⌝ ⟩ g)).to_fun a.0)
+        (λ a.
+          Part.bind (PFun.to_subtype (◌≢ᵖ Y.point) (⇓ f).to_fun a.0)
+            λ b. PFun.to_subtype (◌≢ᵖ Z.point) (⇓ g).to_fun b.0) =
+      PFun.ext λ a c. Iff.trans PFun.mem-to_subtype_iff (
+        Iff.trans (h (⇓ f).to_fun (⇓ g).to_fun (Pointed.Hom.map-point (⇓ g)) a c)
+          (Iff.symm Part.mem-bind_iff)) in
+    unfold Subtype.cast_unwrap_ne_point in
+    in_eq (ap (⇑ ⦃d = Quiver.Hom-wrap-cast ⦃cV = PartialFun.coded⦄⦄) e)
+  where
+    h :
+        (u : ↥₁ X → ↥₁ Y) (v : ↥₁ Y → ↥₁ Z) (hv : v Y.point ≡ Z.point) (a : Subtype (◌≢ᵖ X.point))
+        (c : Subtype (◌≢ᵖ Z.point))
+        → c.0 ≡ v (u a.0)
+          ↔ ∃ λ (b : Subtype (◌≢ᵖ Y.point)).
+            b ∈ PFun.to_subtype (◌≢ᵖ Y.point) u a.0 × c ∈ PFun.to_subtype (◌≢ᵖ Z.point) v b.0
+    h u v hv a c =
+        let instance i₁ = X.X.coded in
+        let instance i₂ = Y.X.coded in
+        let instance i₃ = Z.X.coded in
+        (λ e. ∣ ((u a.0, in_not λ k. out_not c.1 (in_eq (e ∙ ap v (out_eq k) ∙ hv))),
+            (PFun.mem-to_subtype_iff.1 refl, PFun.mem-to_subtype_iff.1 e)) ∣₁,
+          λ t.
+            obtain t
+              λ b hbc. PFun.mem-to_subtype_iff.0 hbc.1 ∙ ap v (PFun.mem-to_subtype_iff.0 hbc.0))
+
+-- The functor which deletes the point of a pointed type. In return, this makes the maps partial.
+-- This is one part of the equivalence `partial_fun_equiv_pointed`.
+abbrev pub pointed_to_partial_fun {ℓ} : ⌜ Pointed {ℓ} ⌝ ⥤ ⌜ PartialFun {ℓ} ⌝
+pointed_to_partial_fun = record {
+  obj = λ X. let instance cX = X.X.coded in PartialFun.of (Subtype λ (x : ↥₁ X). x ≢ᵖ X.point);
+  map = λ X Y f.
+      let instance cX = X.X.coded in
+      let instance cY = Y.X.coded in
+      ⇑ (
+        (λ (a : ↥₁ X). Part.cast_of {a = Y} (PFun.to_subtype (◌≢ᵖ Y.point) (⇓ f).to_fun a)) ∘ λ a.
+        (Subtype.cast_unwrap_ne_point {a = X} a).0);
+  map_id' = λ x. in_eq (ap ⇑ (out_eq (pointed_to_partial_fun-map-id x)));
+  map_comp' = pointed_to_partial_fun-map-comp;
+}
+
+pub pointed_to_partial_fun-map {ℓ} :
+    {X Y : Pointed {ℓ}} (f : X ⟶ Y)
+    (a : let instance cX = X.X.coded in
+      PartialFun.Unwrap (PartialFun.of (Subtype λ (x : ↥₁ X). x ≢ᵖ X.point)))
+    → ⇓ (pointed_to_partial_fun $₁ f) a
+      ≡ ((λ a. Part.cast_of (PFun.to_subtype (◌≢ᵖ Y.point) (⇓ f).to_fun a)) ∘ λ a.
+            (Subtype.cast_unwrap_ne_point a).0)
+          a
+pointed_to_partial_fun-map f a = refl
+
+pub pointed_to_partial_fun-obj {ℓ} : (X : Pointed {ℓ})
+    → let instance cX = X.X.coded in
+      pointed_to_partial_fun.obj X ≡ PartialFun.of (Subtype λ (x : ↥₁ X). x ≢ᵖ X.point)
+pointed_to_partial_fun-obj X = refl
+
+-- The functor which maps undefined values to a new point. This makes the maps total and creates
+-- pointed types. This is one part of the equivalence `partial_fun_equiv_pointed`.
+abbrev pub partial_fun_to_pointed {ℓ} : ⌜ PartialFun {ℓ} ⌝ ⥤ ⌜ Pointed {ℓ} ⌝
+partial_fun_to_pointed = record {
+  obj = λ X. record { X = ⟨ Option (PartialFun.Unwrap X) ⟩; point = none };
+  map = λ X Y f. ⇑ (record {
+    to_fun = Option.elim' none λ a. Part.to_option (⇓ f a) ⦃do' = classical⦄;
+    map_point' = in_eq (Option.elim'_none _ _);
+  });
+  map_id' =
+      unfold CategoryStruct-id Option.elim' PFun.id Part.some Pointed.Hom.id in
+      λ X. in_eq (
+        ap ⇑ (
+          Pointed.Hom.ext (
+            fun_ext λ o.
+              elim o
+                as (λ z.
+                  Option.elim' none (λ a. Part.to_option (⇓ (𝟙ˡ X) a) ⦃do' = classical⦄) z ≡ z) [
+                    | none ↦ refl
+                    | some a ↦ Part.some-to_option a ⦃da = classical⦄
+                  ])));
+  map_comp' =
+      unfold CategoryStruct-comp Option.elim Option.elim' PFun.comp Pointed.Hom.comp in
+      λ X Y Z f g. in_eq (
+        ap ⇑ (
+          Pointed.Hom.ext (
+            fun_ext λ o.
+              elim o
+                as (λ z.
+                  Option.elim' none
+                    (λ a.
+                      Part.to_option
+                        (⇓ (◌≫◌ ⦃catC = (PartialFun.large_category).to_category_struct⦄ f g) a)
+                        ⦃do' = classical⦄)
+                    z
+                  ≡ Option.elim' none (λ b. Part.to_option (⇓ g b) ⦃do' = classical⦄)
+                      (Option.elim' none (λ b. Part.to_option (⇓ f b) ⦃do' = classical⦄) z)) [
+                        | none ↦ refl
+                        | some a ↦
+                            Part.bind-to_option (⇓ g) (⇓ f a) ⦃do' = classical⦄
+                              ⦃df = λ _. classical⦄ ⦃dof = classical⦄
+                      ])));
+}
+
+pub partial_fun_to_pointed-map {ℓ} : {X Y : PartialFun {ℓ}} (f : X ⟶ Y)
+    → ⇓ (partial_fun_to_pointed $₁ f) ≡ record {
+      to_fun = Option.elim' none λ a. Part.to_option (⇓ f a) ⦃do' = classical⦄;
+      map_point' = unfold Option.elim' PartialFun in in_refl;
+    }
+partial_fun_to_pointed-map f = refl
+
+pub partial_fun_to_pointed-obj {ℓ} : (X : PartialFun {ℓ})
+    → partial_fun_to_pointed.obj X ≡ record { X = ⟨ Option (PartialFun.Unwrap X) ⟩; point = none }
+partial_fun_to_pointed-obj X = refl
+
+pub partial_fun_equiv_pointed-some-ne-none {ℓ} :
+    (X : PartialFun {ℓ}) (a : PartialFun.Unwrap ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X)) → some a ≢ none
+unfolding PartialFun
+partial_fun_equiv_pointed-some-ne-none X a =
+    Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ a
+
+unfoldable abbrev pub partial_fun_equiv_pointed-cast {ℓ} :
+    {a : Pointed {ℓ}} (x : Option (Subtype λ (x : ↥₁ a). x ≢ᵖ a.point) ≃ ↥₁ a)
+    → ↥₁ ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj a)
+      ≃ ↥₁ ((𝟭 ⌜ Pointed {ℓ} ⌝).obj a)
+unfolding PartialFun
+partial_fun_equiv_pointed-cast x = x
+
+unfoldable abbrev pub partial_fun_equiv_pointed-cast_to_subtype {ℓ} :
+    {a : PartialFun {ℓ}}
+    (x : PartialFun.Unwrap ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj a))
+    → Subtype
+        λ (x : ↥₁ ((partial_fun_to_pointed).obj a)). x ≢ᵖ ((partial_fun_to_pointed).obj a).point
+unfolding PartialFun
+partial_fun_equiv_pointed-cast_to_subtype x = x
+
+pub partial_fun_equiv_pointed-is_some {ℓ} :
+    (X : PartialFun {ℓ})
+    (a : PartialFun.Unwrap ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj X))
+    → Option.is_some (partial_fun_equiv_pointed-cast_to_subtype a).0 ≐ true
+unfolding PartialFun
+partial_fun_equiv_pointed-is_some X a = in_eq (
+    (Option.ne-none_iff_is_some ⦃cα = ((𝟭 (PartialFun.large_category {ℓ})).obj X).coded⦄
+        {o = a.0}).0
+      λ x.
+        out_not (Subtype.property ⦃cα = ((partial_fun_to_pointed {ℓ}).obj X).X.coded⦄ a) (in_eq x))
+
+unfoldable abbrev pub partial_fun_equiv_pointed-cast_from_subtype {ℓ} :
+    {a : PartialFun {ℓ}}
+    (x : Subtype
+      λ (x : ↥₁ ((partial_fun_to_pointed).obj a)). x ≢ᵖ ((partial_fun_to_pointed).obj a).point)
+    → PartialFun.Unwrap ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj a)
+unfolding PartialFun
+partial_fun_equiv_pointed-cast_from_subtype x = x
+
+partial_fun_equiv_pointed-right_inv {ℓ} :
+    (X : PartialFun {ℓ})
+    (a : PartialFun.Unwrap ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj X))
+    → partial_fun_equiv_pointed-cast_from_subtype {a = X}
+        (some (
+            Option.get
+              (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+              unfold PartialFun in
+                let l =
+                  ≡_encodes {a = a.0} {b = none}
+                    ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄ in
+                let l' = →_encodes {P = a.0 ≡ none} {Q = ⊥} ⦃a = l⦄ in
+                in_eq (
+                  (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄
+                      {o = a.0}).0
+                    (dec ⦃d = l'⦄ a.1))),
+          unfold PartialFun in
+            let l = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded in
+            let l' =
+              ≡_encodes {a = a.0} {b = none}
+                ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄ in
+            let l'' = →_encodes {P = a.0 ≡ none} {Q = ⊥} ⦃a = l'⦄ in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = l⦄ (
+                Option.get a.0 (
+                  in_eq (
+                    (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄
+                        {o = a.0}).0
+                      (dec ⦃d = l''⦄ a.1))))))
+      ≐ a
+unfolding PartialFun.Unwrap
+partial_fun_equiv_pointed-right_inv X (none, p) = absurd (out_false (p ⬝ in_refl))
+partial_fun_equiv_pointed-right_inv X (some x, p) = in_refl
+
+pub partial_fun_equiv_pointed-naturality_mem-left_inv {ℓ} : {Y : PartialFun {ℓ}}
+    → LeftInverse
+        (λ (a : PartialFun.Unwrap
+            ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj Y)).
+          Option.get
+            (partial_fun_equiv_pointed-cast_to_subtype {a = Y} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. partial_fun_equiv_pointed-cast_from_subtype {a = Y} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ a))
+unfolding PartialFun
+partial_fun_equiv_pointed-naturality_mem-left_inv = in_all λ _. in_refl
+
+pub partial_fun_equiv_pointed-naturality_mem-right_inv {ℓ} : {Y : PartialFun {ℓ}}
+    → RightInverse
+        (λ (a : PartialFun.Unwrap
+            ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj Y)).
+          Option.get
+            (partial_fun_equiv_pointed-cast_to_subtype {a = Y} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. partial_fun_equiv_pointed-cast_from_subtype {a = Y} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ a))
+unfolding PartialFun PartialFun.Unwrap partial_fun_equiv_pointed-cast_from_subtype
+    partial_fun_equiv_pointed-cast_to_subtype
+partial_fun_equiv_pointed-naturality_mem-right_inv {Y} = in_all λ x. in_eq (
+    (Subtype.coe_inj ⦃cα = (partial_fun_to_pointed.obj Y).X.coded⦄).0 (
+      elim x.0 as (λ o. (q : Option.is_some o ≐ true) → some (Option.get o q) ≡ o) [
+        | none ↦ λ q. False.elim (Option.get-none-not-is_some {α = PartialFun.Unwrap Y} q)
+        | some b ↦ λ _. refl
+      ]
+        _))
+
+pub partial_fun_equiv_pointed-counit-left_inv {ℓ} : {X : PartialFun {ℓ}}
+    → LeftInverse
+        (λ (a : PartialFun.Unwrap
+            ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj X)).
+          Option.get
+            (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. partial_fun_equiv_pointed-cast_from_subtype {a = X} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ a))
+unfolding PartialFun
+partial_fun_equiv_pointed-counit-left_inv = in_all λ _. in_refl
+
+pub partial_fun_equiv_pointed-counit-right_inv {ℓ} : {X : PartialFun {ℓ}}
+    → RightInverse
+        (λ (a : PartialFun.Unwrap
+            ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj X)).
+          Option.get
+            (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. partial_fun_equiv_pointed-cast_from_subtype {a = X} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ a))
+unfolding PartialFun PartialFun.Unwrap partial_fun_equiv_pointed-cast_from_subtype
+    partial_fun_equiv_pointed-cast_to_subtype
+partial_fun_equiv_pointed-counit-right_inv {X} = in_all λ x. in_eq (
+    (Subtype.coe_inj ⦃cα = (partial_fun_to_pointed.obj X).X.coded⦄).0 (
+      elim x.0 as (λ o. (q : Option.is_some o ≐ true) → some (Option.get o q) ≡ o) [
+        | none ↦ λ q. False.elim (Option.get-none-not-is_some {α = PartialFun.Unwrap X} q)
+        | some b ↦ λ _. refl
+      ]
+        _))
+
+pub partial_fun_equiv_pointed-naturality_mem {ℓ} :
+    {X Y : PartialFun {ℓ}} (f : X ⟶ Y) (a : PartialFun.Unwrap ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X))
+    (b : PartialFun.Unwrap ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj Y))
+    → let instance i = (PartialFun.large_category {ℓ}).to_category_struct in
+      b ∈ ⇓
+          (𝟭 ⌜ PartialFun {ℓ} ⌝ $₁ f
+            ≫ (PartialFun.Iso.mk {α = (𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y}
+                {β = (partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj Y}
+                (Equiv.mk
+                  (λ a. partial_fun_equiv_pointed-cast_from_subtype {a = Y} (some a,
+                    unfold PartialFun in
+                      enc
+                        ⦃d = →_encodes
+                          ⦃a = ≡_encodes
+                            ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+                        (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ a)))
+                  (λ a.
+                    Option.get
+                      (partial_fun_equiv_pointed-cast_to_subtype {a = Y} a).0
+                      unfold PartialFun in
+                        in_eq (
+                          (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄
+                              {o = a.0}).0
+                            (dec
+                              ⦃d = →_encodes
+                                ⦃a = ≡_encodes
+                                  ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+                              a.1)))
+                  (partial_fun_equiv_pointed-naturality_mem-left_inv {Y = Y})
+                  (partial_fun_equiv_pointed-naturality_mem-right_inv {Y = Y}))).hom)
+          a
+      ↔ b ∈ ⇓
+          ((PartialFun.Iso.mk {α = (𝟭 ⌜ PartialFun {ℓ} ⌝).obj X}
+              {β = (partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj X}
+              (Equiv.mk
+                (λ a. partial_fun_equiv_pointed-cast_from_subtype {a = X} (some a,
+                  unfold PartialFun in
+                    let l = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded in
+                    enc
+                      ⦃d = →_encodes
+                        ⦃a = ≡_encodes
+                          ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                      (Option.some-ne-none ⦃cα = l⦄ a)))
+                (λ a.
+                  Option.get
+                    (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+                    unfold PartialFun in
+                      in_eq (
+                        (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄
+                            {o = a.0}).0
+                          (dec
+                            ⦃d = →_encodes
+                              ⦃a = ≡_encodes
+                                ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                            a.1)))
+                (partial_fun_equiv_pointed-counit-left_inv {X = X})
+                (partial_fun_equiv_pointed-counit-right_inv {X = X}))).hom
+            ≫ (partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}) $₁ f)
+          a
+unfolding CategoryStruct-comp DFunLike.coe Option.elim' PFun.comp Part.of_option PartialFun.Iso.mk
+partial_fun_equiv_pointed-naturality_mem {X} {Y} f a b =
+    unfold PartialFun in
+    let instance cX = (partial_fun_to_pointed.obj X).X.coded in
+    let instance cY = (partial_fun_to_pointed.obj Y).X.coded in
+    let F = partial_fun_to_pointed ⋙ pointed_to_partial_fun in
+    let u = PartialFun.Unwrap.coded {x = Y} in
+    let v = PartialFun.Unwrap.coded {x = F.obj Y} in
+    let hs = (Option.ne-none_iff_is_some ⦃cα = u⦄).0 λ e. out_false (b.1 ⬝ in_eq e) in
+    let sg = Option.some-get ⦃cα = u⦄ (in_eq hs) in
+    rw (Part.bind-some ⦃cα = PartialFun.Unwrap.coded⦄ ⦃cβ = v⦄) (
+      Iff.trans
+        (Iff.trans (Part.mem-bind_iff ⦃cα = u⦄ ⦃cβ = v⦄)
+          (λ x. out_eq ⦃c = cY⦄ (
+              obtain x λ w (hw, h). in_eq (
+                ap (λ s. s.0) ((Part.mem-some_iff ⦃cα = v⦄).0 h)
+                ∙ sym
+                    ((Option.mem_def ⦃cα = u⦄).0 ((Part.mem-to_option ⦃cα = u⦄ ⦃do' = _⦄).1 hw)))),
+            λ h. ∣ (Option.get b.0 (in_eq hs),
+              ((Part.mem-to_option ⦃cα = u⦄ ⦃do' = _⦄).0
+                ((Option.mem_def ⦃cα = u⦄).1 (sym (sg ∙ h))),
+              (Part.mem-some_iff ⦃cα = v⦄).1 ((Subtype.ext_iff ⦃cα = cY⦄).1 (sym sg)))) ∣₁))
+        (Iff.symm (PFun.mem-to_subtype_iff ⦃cα = cX⦄ ⦃cβ = cY⦄)))
+
+partial_fun_equiv_pointed-counit_naturality {ℓ} :
+    {X Y : Pointed {ℓ}} (f : X ⟶ Y)
+    (a : ↥₁ ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X))
+    → let instance i = (Pointed.large_category {ℓ}).to_category_struct in
+      let instance iY = classical_eq {α = ↥₁ Y} in
+      let instance iX = classical_eq {α = ↥₁ X} in
+      (⇓ (
+          (pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}) $₁ f
+          ≫ (Pointed.Iso.mk {α = (pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj Y}
+              {β = (𝟭 ⌜ Pointed {ℓ} ⌝).obj Y}
+              (partial_fun_equiv_pointed-cast {a = Y}
+                (Equiv.option_subtype_ne ⦃cα = Y.X.coded⦄ Y.point))
+              unfold DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Option.cases_on'
+                  PartialFun in
+                in_refl).hom)).to_fun
+        a
+      ≐ (⇓ (
+            (Pointed.Iso.mk {α = (pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X}
+              {β = (𝟭 ⌜ Pointed {ℓ} ⌝).obj X}
+              (partial_fun_equiv_pointed-cast {a = X}
+                (Equiv.option_subtype_ne ⦃cα = X.X.coded⦄ X.point))
+              unfold DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Option.cases_on'
+                  PartialFun in
+                in_refl).hom
+            ≫ 𝟭 ⌜ Pointed {ℓ} ⌝ $₁ f)).to_fun
+          a
+unfolding CategoryStruct-comp DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Equiv.refl
+    Option.cases_on' Option.elim Option.elim' PFun.to_subtype Part.to_option Pointed.Hom.comp
+    Pointed.Iso.mk
+partial_fun_equiv_pointed-counit_naturality {X} {Y} f a = in_eq (go a)
+  where
+    key : (y : ↥₁ Y)
+        → let instance cY = Y.X.coded in
+          let instance iY = classical_eq {α = ↥₁ Y} in
+          (d : Decidable (y ≢ᵖ Y.point))
+          → ⟦ Equiv.option_subtype_ne Y.point ⟧ (
+              dite {α = Option (Subtype λ (b : ↥₁ Y). b ≢ᵖ Y.point)}
+                (y ≢ᵖ Y.point)
+                ⦃h = d⦄
+                (λ h. some (y, h))
+                λ _. none)
+            ≡ y
+    key y d =
+        let instance cY = Y.X.coded in
+        let instance iY = classical_eq {α = ↥₁ Y} in
+        by_em (El (y ≢ᵖ Y.point))
+          (λ h.
+            let h1 : (y ≢ᵖ Y.point) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
+            rw (dite-eq_left_of_eq-true {dc = d} h1) refl)
+          λ n.
+            let h2 : (y ≢ᵖ Y.point) ≡ ⊥ᵖ =
+              propext (λ h'. absurd (n h'), λ e. absurd (out_false e)) in
+            rw (dite-eq_right_of_eq-false {dc = d} h2)
+              (sym (out_eq ((not-not {a = El (y ≡ᵖ Y.point)}).0 λ k. n (in_not k))))
+
+    go :
+        let instance cX = X.X.coded in
+        let instance cY = Y.X.coded in
+        let instance iY = classical_eq {α = ↥₁ Y} in
+        let instance iX = classical_eq {α = ↥₁ X} in
+        (x : Option (PartialFun.Unwrap (pointed_to_partial_fun.obj X)))
+        → ⟦ partial_fun_equiv_pointed-cast {a = Y} (Equiv.option_subtype_ne Y.point) ⟧ (
+            Option.elim' none
+              (λ (b : PartialFun.Unwrap (pointed_to_partial_fun.obj X)).
+                Part.to_option (⇓ (pointed_to_partial_fun $₁ f) b) ⦃do' = classical⦄)
+              x)
+          ≡ (⇓ f).to_fun
+              (⟦ partial_fun_equiv_pointed-cast {a = X} (Equiv.option_subtype_ne X.point) ⟧ x)
+    go none =
+        let m = sym (Pointed.Hom.map-point (⇓ f)) in
+        unfold PartialFun partial_fun_equiv_pointed-cast in m
+    go (some val) =
+        let g = (⇓ f).to_fun in
+        unfold Part.cast_of PartialFun PartialFun.Unwrap Subtype.cast_unwrap_ne_point
+          partial_fun_equiv_pointed-cast in
+        key (g val.0) _
+
+pub partial_fun_equiv_pointed-functor-unit_iso-comp-left_inv {ℓ} : (X : PartialFun {ℓ})
+    → LeftInverse
+        (λ (a : PartialFun.Unwrap
+            ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj X)).
+          Option.get
+            (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. partial_fun_equiv_pointed-cast_from_subtype {a = X} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ a))
+unfolding PartialFun
+partial_fun_equiv_pointed-functor-unit_iso-comp-left_inv X = in_all λ _. in_refl
+
+pub partial_fun_equiv_pointed-functor-unit_iso-comp-right_inv {ℓ} : (X : PartialFun {ℓ})
+    → RightInverse
+        (λ (a : PartialFun.Unwrap
+            ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj X)).
+          Option.get
+            (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. partial_fun_equiv_pointed-cast_from_subtype {a = X} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ a))
+unfolding PartialFun
+partial_fun_equiv_pointed-functor-unit_iso-comp-right_inv X =
+    in_all (partial_fun_equiv_pointed-right_inv X)
+
+pub partial_fun_equiv_pointed-functor-unit_iso-comp-option_get-left_inv {ℓ} : (Y : PartialFun {ℓ})
+    → LeftInverse
+        (λ (a : PartialFun.Unwrap
+            ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj Y)).
+          Option.get
+            (partial_fun_equiv_pointed-cast_to_subtype {a = Y} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. partial_fun_equiv_pointed-cast_from_subtype {a = Y} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ a))
+unfolding PartialFun
+partial_fun_equiv_pointed-functor-unit_iso-comp-option_get-left_inv Y = in_all λ _. in_refl
+
+pub partial_fun_equiv_pointed-functor-unit_iso-comp-option_get-right_inv {ℓ} : (Y : PartialFun {ℓ})
+    → RightInverse
+        (λ (a : PartialFun.Unwrap
+            ((partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun {ℓ}).obj Y)).
+          Option.get
+            (partial_fun_equiv_pointed-cast_to_subtype {a = Y} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. partial_fun_equiv_pointed-cast_from_subtype {a = Y} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj Y).coded⦄ a))
+unfolding PartialFun
+partial_fun_equiv_pointed-functor-unit_iso-comp-option_get-right_inv Y =
+    in_all (partial_fun_equiv_pointed-right_inv Y)
+
+pub partial_fun_equiv_pointed-functor-unit_iso-comp-naturality {ℓ} :
+    let instance i = (PartialFun.large_category {ℓ}).to_category_struct in
+    (X Y : PartialFun {ℓ}) (f : X ⟶ Y)
+    → 𝟭 ⌜ PartialFun ⌝ $₁ f
+        ≫ (PartialFun.Iso.mk {α = (𝟭 ⌜ PartialFun ⌝).obj Y}
+            {β = (partial_fun_to_pointed ⋙ pointed_to_partial_fun).obj Y}
+            (Equiv.mk
+              (λ a. partial_fun_equiv_pointed-cast_from_subtype {a = Y} (some a,
+                unfold PartialFun in
+                  let l = ((𝟭 ⌜ PartialFun ⌝).obj Y).coded in
+                  enc
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun ⌝).obj Y).coded⦄⦄⦄⦄
+                    (Option.some-ne-none ⦃cα = l⦄ a)))
+              (λ a.
+                Option.get
+                  (partial_fun_equiv_pointed-cast_to_subtype {a = Y} a).0
+                  unfold PartialFun in
+                    in_eq (
+                      (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun ⌝).obj Y).coded⦄
+                          {o = a.0}).0
+                        (dec
+                          ⦃d = →_encodes
+                            ⦃a = ≡_encodes
+                              ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun ⌝).obj Y).coded⦄⦄⦄⦄
+                          a.1)))
+              (partial_fun_equiv_pointed-functor-unit_iso-comp-option_get-left_inv Y)
+              (partial_fun_equiv_pointed-functor-unit_iso-comp-option_get-right_inv Y))).hom
+      ≐ (PartialFun.Iso.mk {α = (𝟭 ⌜ PartialFun ⌝).obj X}
+          {β = (partial_fun_to_pointed ⋙ pointed_to_partial_fun).obj X}
+          (Equiv.mk
+            (λ a. partial_fun_equiv_pointed-cast_from_subtype {a = X} (some a,
+              unfold PartialFun in
+                let l = ((𝟭 ⌜ PartialFun ⌝).obj X).coded in
+                enc
+                  ⦃d = →_encodes
+                    ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun ⌝).obj X).coded⦄⦄⦄⦄
+                  (Option.some-ne-none ⦃cα = l⦄ a)))
+            (λ a.
+              Option.get
+                (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+                unfold PartialFun in
+                  in_eq (
+                    (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun ⌝).obj X).coded⦄ {o = a.0}).0
+                      (dec
+                        ⦃d = →_encodes
+                          ⦃a = ≡_encodes
+                            ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun ⌝).obj X).coded⦄⦄⦄⦄
+                        a.1)))
+            (partial_fun_equiv_pointed-functor-unit_iso-comp-left_inv X)
+            (partial_fun_equiv_pointed-functor-unit_iso-comp-right_inv X))).hom
+        ≫ (partial_fun_to_pointed ⋙ pointed_to_partial_fun) $₁ f
+unfolding CategoryStruct-comp DFunLike.coe Option.elim Option.elim' PFun.comp Part.of_option
+    PartialFun.Iso.mk
+partial_fun_equiv_pointed-functor-unit_iso-comp-naturality X Y f = in_eq (
+    ap (λ h. ⇑ h)
+      (PFun.ext λ a b.
+        let g = ⇓ f in
+        let F = (⇓ (partial_fun_to_pointed $₁ f)).to_fun in
+        unfold PartialFun partial_fun_equiv_pointed-cast_from_subtype in
+        Iff.trans (L ⦃c = Y.coded⦄ (g a) ⦃d = classical⦄ b)
+          (Iff.symm (R ⦃c = X.coded⦄ ⦃k = Y.coded⦄ F a b))))
+  where
+    G : {B : Type ℓ} ⦃c : Coded B⦄ (o : Part B) ⦃d : Decidable o.Dom⦄ (x : Option B)
+        → x ≢ none
+        → x ≡ Part.to_option o
+        → ∃ λ (w : B). w ∈ o × x ≡ some w
+    G o none n e = absurd (n refl)
+    G ⦃c⦄ o (some w) n e = ∣ (w, ((Part.to_option-eq-some_iff ⦃cα = c⦄).0 (sym e), refl)) ∣₁
+
+    L :
+        {B : Type ℓ} ⦃c : Coded B⦄ (o : Part B) ⦃d : Decidable o.Dom⦄
+        (b : Subtype λ (x : Option B). x ≢ᵖ none)
+        → b ∈ Part.bind o (λ x.
+          Part.some {α = Subtype λ (y : Option B). y ≢ᵖ none} (some x, enc (Option.some-ne-none x)))
+          ↔ b.0 ≡ Part.to_option o
+    L ⦃c⦄ o b =
+        Iff.trans (Iff.trans Part.mem-bind_iff (∃_congr λ w. Iff.and Iff.rfl Part.mem-some_iff))
+          (λ h.
+              obtain h λ w q. ap (λ s. s.0) q.1 ∙ sym ((Part.to_option-eq-some_iff ⦃cα = c⦄).1 q.0),
+            λ e. ∥∥₁_map (G o b.0 (dec b.1) e) λ (w, q). (w, (q.0, Subtype.ext q.1)))
+
+    R :
+        {A B : Type ℓ} ⦃c : Coded A⦄ ⦃k : Coded B⦄ {p : Option B → Ω} (F : Option A → Option B)
+        (a : A) (b : Subtype p)
+        → b ∈ Part.bind
+              (Part.some {α = Subtype λ (x : Option A). x ≢ᵖ none}
+                (some a, enc (Option.some-ne-none a)))
+              (PFun.to_subtype p F ∘ λ s. s.0)
+          ↔ b.0 ≡ F (some a)
+    R F a b = rw Part.bind-some PFun.mem-to_subtype_iff
+
+pub partial_fun_equiv_pointed-functor-unit_iso-comp-unit_iso_naturality {ℓ} :
+    let instance i = (Pointed.large_category {ℓ}).to_category_struct in
+    (X : Pointed {ℓ})
+    → let instance iX = classical_eq {α = ↥₁ X} in
+      (Y : Pointed {ℓ})
+      → let instance iY = classical_eq {α = ↥₁ Y} in
+        (f : X ⟶ Y)
+        → (pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}) $₁ f
+            ≫ (Pointed.Iso.mk {β = (𝟭 ⌜ Pointed {ℓ} ⌝).obj Y}
+                (partial_fun_equiv_pointed-cast {a = Y}
+                  (Equiv.option_subtype_ne ⦃cα = Y.X.coded⦄ Y.point))
+                unfold DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Option.cases_on'
+                    PartialFun in
+                  in_refl).hom
+          ≐ (Pointed.Iso.mk {α = (pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X}
+              {β = (𝟭 ⌜ Pointed {ℓ} ⌝).obj X}
+              (partial_fun_equiv_pointed-cast {a = X}
+                (Equiv.option_subtype_ne ⦃cα = X.X.coded⦄ X.point))
+              unfold DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Option.cases_on'
+                  PartialFun in
+                in_refl).hom
+            ≫ 𝟭 ⌜ Pointed {ℓ} ⌝ $₁ f
+unfolding Equiv.option_subtype Equiv.option_subtype_ne Option.cases_on'
+partial_fun_equiv_pointed-functor-unit_iso-comp-unit_iso_naturality = λ X Y f.
+    unfold PartialFun in
+    in_eq
+      let out₁ =
+          ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}) $₁ f
+            ≫⟨ Pointed.large_category {ℓ} ⟩
+              (Pointed.Iso.mk {α = (pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj Y}
+                {β = (𝟭 (Pointed.large_category {ℓ})).obj Y}
+                (Equiv.option_subtype_ne ⦃cα = Y.X.coded⦄
+                  ⦃dα = classical_eq {α = ↥₁◌ ⦃d = Pointed.X-type {ℓ}⦄ Y}⦄ Y.point)
+                unfold DFunLike.coe in
+                  in_refl
+                    {a = ⟦ Equiv.option_subtype_ne ⦃cα = Y.X.coded⦄
+                        ⦃dα = classical_eq {α = ↥₁◌ ⦃d = Pointed.X-type {ℓ}⦄ Y}⦄
+                        Y.point ⟧⟨ EquivLike.to_fun_like
+                          ⦃cα = ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj
+                            Y).X.coded⦄
+                          ⦃cβ = ((𝟭 (Pointed.large_category {ℓ})).obj Y).X.coded⦄
+                          ⦃elE = Equiv.equiv_like
+                            ⦃cα = ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj
+                              Y).X.coded⦄
+                            ⦃cβ = ((𝟭 (Pointed.large_category {ℓ})).obj Y).X.coded⦄⦄ ⟩
+                      ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj
+                        Y).point}).hom).out in
+        let out₂ =
+          ((Pointed.Iso.mk {α = (pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X}
+              {β = (𝟭 (Pointed.large_category {ℓ})).obj X}
+              (Equiv.option_subtype_ne ⦃cα = X.X.coded⦄
+                ⦃dα = classical_eq {α = ↥₁◌ ⦃d = Pointed.X-type {ℓ}⦄ X}⦄ X.point)
+              unfold DFunLike.coe in
+                in_refl
+                  {a = ⟦ Equiv.option_subtype_ne ⦃cα = X.X.coded⦄
+                      ⦃dα = classical_eq {α = ↥₁◌ ⦃d = Pointed.X-type {ℓ}⦄ X}⦄
+                      X.point ⟧⟨ EquivLike.to_fun_like
+                        ⦃cα = ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj
+                          X).X.coded⦄
+                        ⦃cβ = ((𝟭 (Pointed.large_category {ℓ})).obj X).X.coded⦄
+                        ⦃elE = Equiv.equiv_like
+                          ⦃cα = ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj
+                            X).X.coded⦄
+                          ⦃cβ = ((𝟭 (Pointed.large_category {ℓ})).obj X).X.coded⦄⦄ ⟩
+                    ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X).point}).hom
+            ≫⟨ Pointed.large_category {ℓ} ⟩ 𝟭 (Pointed.large_category {ℓ}) $₁ f).out in
+        ap
+          (λ (x : Pointed.Hom ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X)
+              ((𝟭 (Pointed.large_category {ℓ})).obj Y)).
+            Quiver.Hom-wrap ⦃cV = Pointed.coded {ℓ}⦄ {i = (Pointed.large_category {ℓ}).to_quiver}
+              {a = (pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X}
+              {b = (𝟭 (Pointed.large_category {ℓ})).obj Y} x)
+          {x = out₁} {y = out₂}
+          (Pointed.Hom.ext {x = out₁} {y = out₂} (
+            fun_ext {f = out₁.to_fun} {g = out₂.to_fun}
+              λ (a : ↥₁◌ ⦃d = Pointed.X-type {ℓ}⦄
+                  ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X)).
+                out_eq ⦃c = ((𝟭 (Pointed.large_category {ℓ})).obj Y).X.coded⦄ {a = out₁.to_fun a}
+                  {b = out₂.to_fun a} (partial_fun_equiv_pointed-counit_naturality f a)))
+
+pub partial_fun_equiv_pointed-functor-unit_iso-comp {ℓ} : (X : PartialFun {ℓ})
+    → ◌≫◌ ⦃catC = (Pointed.large_category {ℓ}).to_category_struct⦄
+        (partial_fun_to_pointed
+          $₁ (⇓
+                (NatIso.of_components ⦃cC = PartialFun.coded⦄ ⦃𝒞 = PartialFun.large_category {ℓ}⦄
+                  ⦃cD = PartialFun.coded⦄ ⦃𝒟 = PartialFun.large_category {ℓ}⦄
+                  {F = 𝟭 ⌜ PartialFun {ℓ} ⌝}
+                  {G = partial_fun_to_pointed {ℓ} ⋙ pointed_to_partial_fun}
+                  (λ X. PartialFun.Iso.mk (
+                    Equiv.mk
+                      (λ a. partial_fun_equiv_pointed-cast_from_subtype {a = X} (some a,
+                        unfold PartialFun in
+                          let l = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded in
+                          enc
+                            ⦃d = →_encodes
+                              ⦃a = ≡_encodes
+                                ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                            (Option.some-ne-none ⦃cα = l⦄ a)))
+                      (λ a.
+                        Option.get
+                          (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+                          unfold PartialFun in
+                            in_eq (
+                              (Option.ne-none_iff_is_some
+                                  ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ {o = a.0}).0
+                                (dec
+                                  ⦃d = →_encodes
+                                    ⦃a = ≡_encodes
+                                      ⦃c = Option.coded
+                                        ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                                  a.1)))
+                      (partial_fun_equiv_pointed-functor-unit_iso-comp-left_inv X)
+                      (partial_fun_equiv_pointed-functor-unit_iso-comp-right_inv X)))
+                  (partial_fun_equiv_pointed-functor-unit_iso-comp-naturality {ℓ})).hom).app
+              X)
+        ((⇓
+            ⦃d = Quiver.Hom-unwrap-cast
+              ⦃cV = Functor.coded ⦃cC = Pointed.coded⦄ ⦃cD = Pointed.coded⦄⦄⦄
+            (NatIso.of_components ⦃cC = Pointed.coded⦄ ⦃𝒞 = Pointed.large_category {ℓ}⦄
+              ⦃cD = Pointed.coded⦄ ⦃𝒟 = Pointed.large_category {ℓ}⦄
+              {F = pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed} {G = 𝟭 ⌜ Pointed {ℓ} ⌝}
+              (λ X.
+                let instance iX = classical_eq {α = ↥₁ X} in
+                Pointed.Iso.mk
+                  (partial_fun_equiv_pointed-cast {a = X}
+                    (Equiv.option_subtype_ne ⦃cα = X.X.coded⦄ X.point))
+                  unfold DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Option.cases_on'
+                      PartialFun in
+                    in_refl)
+              (partial_fun_equiv_pointed-functor-unit_iso-comp-unit_iso_naturality {ℓ})).hom).app
+          (partial_fun_to_pointed.obj X))
+      ≐ 𝟙ˡ (partial_fun_to_pointed.obj X)
+unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.option_subtype
+    Equiv.option_subtype_ne Equiv.refl Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left
+    Nat.shift_right Nat.sub Option.cases_on' Option.elim' Part.of_option Part.some Part.to_option
+    PartialFun.Iso.mk Pointed.Hom.comp Pointed.Hom.id Pointed.Iso.mk
+partial_fun_equiv_pointed-functor-unit_iso-comp X = in_eq (
+    ap ⇑ (
+      Pointed.Hom.ext (
+        fun_ext
+          unfold PartialFun in
+            go _ refl λ z.
               rw
-                (dite-eq_left {c = a ≡ᵖ a} in_refl
-                  {α = Finset (Pairwise.pair a b ⟶ₛ Pairwise.single a)})
-                (Finset.mem-union_left _ (
-                  Finset.mem-singleton.1 (sym (
-                    ap (CategoryStruct-comp ⦃i = Category-to_category_struct⦄ (⇑ (Hom.left a b)))
-                      (eq_to_hom_refl ⦃catC = category_struct⦄ (single-at a) in_refl)
-                    ∙ Category.comp-id _))))
-          go (Hom.right a b) =
-              rw
-                (dite-eq_left {c = b ≡ᵖ b} in_refl
-                  {α = Finset (Pairwise.pair a b ⟶ₛ Pairwise.single b)})
-                (Finset.mem-union_right
-                  (dite (a ≡ᵖ b)
-                    (λ h.
-                      ｛ CategoryStruct-comp ⦃i = Category-to_category_struct⦄ (⇑ (Hom.left a b))
-                        (eq_to_hom category_struct (in_eq (ap single-at (out_eq h)))) ｝ᶠ)
-                    λ _. ∅)
-                  (Finset.mem-singleton.1 (sym (
-                      ap (CategoryStruct-comp ⦃i = Category-to_category_struct⦄ (⇑ (Hom.right a b)))
-                        (eq_to_hom_refl ⦃catC = category_struct⦄ (single-at b) in_refl)
-                      ∙ Category.comp-id _))))
+                (dite-eq_left_of_eq-true
+                  ⦃cα = (partial_fun_to_pointed.obj
+                    ((partial_fun_to_pointed ⋙ pointed_to_partial_fun).obj X)).X.coded⦄
+                  refl)
+                refl)))
+  where
+    go : {A : Type ℓ} (h : Option A → Option A)
+        → h none ≡ none
+        → ((z : A) → h (some z) ≡ some z)
+        → (o : Option A) → h o ≡ o
+    go h hn hs none = hn
+    go h hn hs (some z) = hs z
 
-      pub fin_category-complete :
-          ⦃dι : DecidableEq ι⦄ (i j : ι) (x : Pairwise.single i ⟶ₛ Pairwise.single j)
-          → x ∈ dite {α = Finset (Pairwise.single i ⟶ₛ Pairwise.single j)}
-              (i ≡ᵖ j)
-              (λ h. ｛ eq_to_hom category_struct (in_eq (ap (single-at {ι = ι}) (out_eq h))) ｝ᶠ)
-              λ _. ∅
-      unfolding CategoryStruct-id id
-      fin_category-complete i j x = let e : x ≡ ⇑ (⇓ x) = refl in rw e (go j (⇓ x))
-        where
-          go : (j : ι) (h : Hom (Pairwise.single i) (Pairwise.single j))
-              → ◌∈◌ {α = Pairwise.single i ⟶ₛ Pairwise.single j}
-                  {γ = Finset (Pairwise.single i ⟶ₛ Pairwise.single j)}
-                  (⇑ h)
-                  (dite
-                    (i ≡ᵖ j)
-                    (λ h. ｛ eq_to_hom category_struct (in_eq (ap single-at (dec h))) ｝ᶠ)
-                    λ _. ∅)
-          go j (Hom.id_single _) =
-              rw
-                (dite-eq_left_of_eq-true {α = Finset ((Pairwise.single i) ⟶ₛ (Pairwise.single i))}
-                  (simp logicᵖ))
-                (Finset.mem-singleton.1 (refl ∙ sym (eq_to_hom_refl (Pairwise.single i) in_refl)))
+pub partial_fun_equiv_pointed-option_subtype_ne-point {ℓ} : (X : Pointed {ℓ})
+    → let instance cX = X.X.coded in
+      let instance iX = classical_eq {α = ↥₁ X} in
+      ⟦ partial_fun_equiv_pointed-cast {a = X} (Equiv.option_subtype_ne X.point) ⟧
+        ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X).point
+      ≐ ((𝟭 ⌜ Pointed {ℓ} ⌝).obj X).point
+unfolding DFunLike.coe Equiv.option_subtype Equiv.option_subtype_ne Option.cases_on' PartialFun
+partial_fun_equiv_pointed-option_subtype_ne-point X = in_refl
 
-      pub fin_category-complete-pair-pair :
-          ⦃dι : DecidableEq ι⦄ (i j k l : ι) (x : Pairwise.pair i j ⟶ₛ Pairwise.pair k l)
-          → x ∈ dite {α = Finset (Pairwise.pair i j ⟶ₛ Pairwise.pair k l)}
-              (i ≡ᵖ k ∧ᵖ j ≡ᵖ l)
-              (λ h.
-                ｛ eq_to_hom category_struct (
-                  coe 0 1 (i₄. Pairwise.pair i j ≐ Pairwise.pair (out_eq (h ⬝₀) i₄) l) (
-                    coe 0 1
-                      (i₄. Pairwise.pair i j ≐ Pairwise.pair i (out_eq (h ⬝₁) i₄))
-                      in_refl)) ｝ᶠ)
-              λ _. ∅
-      unfolding CategoryStruct-id id
-      fin_category-complete-pair-pair i j k l x = let e : x ≡ ⇑ (⇓ x) = refl in rw e (go k l (⇓ x))
-        where
-          go : (k l : ι) (h : Hom (Pairwise.pair i j) (Pairwise.pair k l))
-              → ◌∈◌ {α = Pairwise.pair i j ⟶ₛ Pairwise.pair k l}
-                  {γ = Finset (Pairwise.pair i j ⟶ₛ Pairwise.pair k l)}
-                  (⇑ h)
-                  (dite
-                    (i ≡ᵖ k ∧ᵖ j ≡ᵖ l)
-                    (λ h.
-                      ｛ eq_to_hom category_struct
-                        (rw (← out_eq (h ⬝₀)) (in_eq (ap (Pairwise.pair i) (dec (h ⬝₁))))) ｝ᶠ)
-                    λ _. ∅)
-          go k l (Hom.id_pair _ _) =
-              rw
-                (dite-eq_left_of_eq-true {α = Finset ((Pairwise.pair i j) ⟶ₛ (Pairwise.pair i j))}
-                  (simp logicᵖ))
-                (Finset.mem-singleton.1 (refl ∙ sym (eq_to_hom_refl (Pairwise.pair i j) in_refl)))
+-- The equivalence induced by `partial_fun_to_pointed` and `pointed_to_partial_fun`.
+-- `Part.equiv_option` made functorial.
+abbrev pub partial_fun_equiv_pointed {ℓ} : ⌜ PartialFun {ℓ} ⌝ ≌ ⌜ Pointed {ℓ} ⌝
+partial_fun_equiv_pointed = record {
+  functor = partial_fun_to_pointed;
+  inverse = pointed_to_partial_fun;
+  unit_iso =
+      NatIso.of_components
+        (λ X. PartialFun.Iso.mk (
+          Equiv.mk
+            (λ a.
+              partial_fun_equiv_pointed-cast_from_subtype {a = X}
+                (some a, enc (partial_fun_equiv_pointed-some-ne-none X a)))
+            (λ a.
+              Option.get (partial_fun_equiv_pointed-cast_to_subtype {a = X} a).0
+                (partial_fun_equiv_pointed-is_some X a))
+            (partial_fun_equiv_pointed-functor-unit_iso-comp-left_inv X)
+            (partial_fun_equiv_pointed-functor-unit_iso-comp-right_inv X)))
+        λ X Y f. in_eq (ap ⇑ (PFun.ext λ a b. partial_fun_equiv_pointed-naturality_mem f a b));
+  counit_iso =
+      NatIso.of_components
+        (λ X.
+          Pointed.Iso.mk
+            (partial_fun_equiv_pointed-cast {a = X}
+              (Equiv.option_subtype_ne ⦃cα = X.X.coded⦄ ⦃dα = classical_eq⦄ X.point))
+            (partial_fun_equiv_pointed-option_subtype_ne-point X))
+        (partial_fun_equiv_pointed-functor-unit_iso-comp-unit_iso_naturality {ℓ});
+  functor_unit_iso_comp' = partial_fun_equiv_pointed-functor-unit_iso-comp {ℓ};
+}
 
-      instance abbrev pub fin_category :
-          ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ → FinCategory (Pairwise ι)
-      fin_category = FinCategory.of_defaults fintype λ x x'.
-          let at₁ = single-at in
-          let s = category_struct in
-          elim x as (λ x. Fintype (x ⟶ₛ x')) [
-            | Pairwise.single a ↦ elim x' as (λ x. Fintype (Pairwise.single a ⟶ₛ x)) [
-              | Pairwise.single j ↦ record {
-                elems = dite (a ≡ᵖ j) (λ h. ｛ eq_to_hom s (in_eq (ap at₁ (dec h))) ｝ᶠ) λ _. ∅;
-                complete' = fin_category-complete a j;
-              }
-              | Pairwise.pair j k ↦ record {
-                elems = ∅;
-                complete' = λ y. absurd (g (⇓ y) refl refl);
-              }
-            ]
-            | Pairwise.pair a j ↦ elim x' as (λ x. Fintype (Pairwise.pair a j ⟶ₛ x)) [
-              | Pairwise.single k ↦ record {
-                elems =
-                    dite (a ≡ᵖ k)
-                      (λ h. ｛ ⇑ (Hom.left a j) ≫ eq_to_hom s (in_eq (ap at₁ (dec h))) ｝ᶠ) (λ _. ∅)
-                    ∪ dite (j ≡ᵖ k)
-                        (λ h. ｛ ⇑ (Hom.right a j) ≫ eq_to_hom s (in_eq (ap at₁ (dec h))) ｝ᶠ) λ _. ∅;
-                complete' = fin_category-complete-pair-single a j k;
-              }
-              | Pairwise.pair k l ↦ record {
-                elems =
-                    dite (a ≡ᵖ k ∧ᵖ j ≡ᵖ l)
-                      (λ h.
-                        ｛ eq_to_hom s
-                          (in_eq (ap₂ Pairwise.pair (out_eq (h ⬝₀)) (out_eq (h ⬝₁)))) ｝ᶠ)
-                      λ _. ∅;
-                complete' = fin_category-complete-pair-pair a j k l;
-              }
-            ]
-          ]
-        where
-          g : {i j k : ι} {a b : Pairwise ι}
-              → Hom a b
-              → Pairwise.single i ≡ a
-              → Pairwise.pair j k ≡ b
-              → ⊥
-          g (Hom.id_single _) p q = cc only q
-          g (Hom.id_pair _ _) p q = cc only p
-          g (Hom.left _ _) p q = cc only p
-          g (Hom.right _ _) p q = cc only p
+pub mod Equiv where
+  unfoldable abbrev pub cast_of {ℓ} :
+      {a : Pointed {ℓ}} (x : Option (Subtype λ (x : ↥₁ a). x ≢ᵖ a.point) ≃ ↥₁ a)
+      → let instance ca = a.X.coded in
+        Option (PartialFun.Unwrap (PartialFun.of (Subtype λ (x : ↥₁ a). x ≢ᵖ a.point))) ≃ ↥₁ a
+  unfolding PartialFun
+  cast_of x = x
 
-    -- Auxiliary definition for `diagram`.
-    abbrev pub diagram_obj {ℓ κ} :
-        {ι : Type ℓ} {α : Type κ} (U : ι → α) ⦃lα : SemilatticeInf α⦄ → Pairwise ι → α
-    diagram_obj U a = elim a [ Pairwise.single i ↦ U i | Pairwise.pair i j ↦ U i ⊓ U j ]
+pub partial_fun_equiv_pointed-counit_iso-inv-app-to_fun {ℓ} :
+    (X : Pointed {ℓ}) (a : ↥₁ ((𝟭 ⌜ Pointed {ℓ} ⌝).obj X))
+    → let instance cX = X.X.coded in
+      (⇓ ((⇓ (partial_fun_equiv_pointed {ℓ}).counit_iso.inv).app X)).to_fun a
+      ≡ ⟦ Equiv.symm (Equiv.cast_of {a = X} (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ X.point)) ⟧
+          a
+unfolding Equiv.cast_of Pointed.Iso.mk partial_fun_equiv_pointed-cast
+partial_fun_equiv_pointed-counit_iso-inv-app-to_fun X a = refl
 
-    abbrev pub diagram_map-cases_hom {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄
-        (motive : (x x' : Pairwise ι) → (x ⟶ˢ⟨ category_struct ⟩ x') → Type κ) (x y : Pairwise ι)
-        (z : x ⟶ˢ⟨ category_struct ⟩ y)
-        (h₁ : (i : ι) → motive (Pairwise.single i) (Pairwise.single i) (⇑ (Hom.id_single i)))
-        (h₂ : (i j : ι) → motive (Pairwise.pair i j) (Pairwise.pair i j) (⇑ (Hom.id_pair i j)))
-        (h₃ : (i j : ι) → motive (Pairwise.pair i j) (Pairwise.single i) (⇑ (Hom.left i j)))
-        (h₄ : (i j : ι) → motive (Pairwise.pair i j) (Pairwise.single j) (⇑ (Hom.right i j)))
-        → motive x y z
-    diagram_map-cases_hom motive x y z h₁ h₂ h₃ h₄ =
-        elim (⇓ z) as (λ x x'' x₃. motive x x'' (⇑ x₃)) [
-          | Hom.id_single i ↦ h₁ i
-          | Hom.id_pair i j ↦ h₂ i j
-          | Hom.left i j ↦ h₃ i j
-          | Hom.right i j ↦ h₄ i j
-        ]
+pub mod PartialFun where
+  pub mod Unwrap where
+    unfoldable abbrev pub cast_of {ℓ} :
+        {a : PartialFun {ℓ}} (x : Subtype λ (x : Option (Unwrap a)). x ≢ᵖ none)
+        → Unwrap (of (Subtype λ (x : Option (Unwrap a)). x ≢ᵖ none))
+    unfolding PartialFun
+    cast_of x = x
 
-    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ (U : ι → α) where
-      mod _ ⦃lα : SemilatticeInf α⦄ where
-        -- Auxiliary definition for `diagram`.
-        unfoldable pub diagram_map : {o₁ o₂ : Pairwise ι} (x : o₁ ⟶ˢ⟨ category_struct ⟩ o₂)
-            → diagram_obj U o₁ ⟶ₛ diagram_obj U o₂
-        diagram_map x =
-            diagram_map-cases_hom (λ a b _. diagram_obj U a ⟶ₛ diagram_obj U b) _ _ x (λ _. 𝟙ₛ _)
-              (λ _ _. 𝟙ₛ _) (λ _ j. hom_of_le (inf-le_left {b = U j}))
-              λ i _. hom_of_le (inf-le_right {a = U i})
+pub mod Subtype where
+  unfoldable abbrev pub cast_of {ℓ} :
+      {a : PartialFun {ℓ}}
+      (x : PartialFun.Unwrap (PartialFun.of
+          (Subtype λ (x : Option (PartialFun.Unwrap a)). x ≢ᵖ none)))
+      → Subtype λ (x : Option (PartialFun.Unwrap a)). x ≢ᵖ none
+  unfolding PartialFun
+  cast_of x = x
 
-        pub diagram-map-id : (X : Pairwise ι) → diagram_map (𝟙ₛ X) ≐ 𝟙ₛ (diagram_obj U X)
-        diagram-map-id _ = in_refl
+pub partial_fun_equiv_pointed-unit_iso-inv-app-left_inv {ℓ} : (X : PartialFun {ℓ})
+    → LeftInverse
+        (λ (a : PartialFun.Unwrap (PartialFun.of
+              (Subtype λ (x : Option (PartialFun.Unwrap X)). x ≢ᵖ none))).
+          Option.get
+            (Subtype.cast_of {a = X} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. PartialFun.Unwrap.cast_of {a = X} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ a))
+unfolding PartialFun
+partial_fun_equiv_pointed-unit_iso-inv-app-left_inv X = in_all λ _. in_refl
 
-        pub diagram-map-comp : (X Y Z : Pairwise ι) (f : X ⟶ₛ Y) (g : Y ⟶ₛ Z)
-            → diagram_map (f ≫ g) ≐ diagram_map f ≫⟨ ⌜ α ⌝ₛ ⟩ diagram_map g
-        diagram-map-comp _ _ _ _ _ = in_refl
+pub partial_fun_equiv_pointed-unit_iso-inv-app-right_inv {ℓ} : (X : PartialFun {ℓ})
+    → RightInverse
+        (λ (a : PartialFun.Unwrap (PartialFun.of
+              (Subtype λ (x : Option (PartialFun.Unwrap X)). x ≢ᵖ none))).
+          Option.get
+            (Subtype.cast_of {a = X} a).0
+            unfold PartialFun in
+              in_eq (
+                (Option.ne-none_iff_is_some ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ {o = a.0}).0
+                  (dec
+                    ⦃d = →_encodes
+                      ⦃a = ≡_encodes
+                        ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+                    a.1)))
+        λ a. PartialFun.Unwrap.cast_of {a = X} (some a,
+          unfold PartialFun in
+            enc
+              ⦃d = →_encodes
+                ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄⦄⦄⦄
+              (Option.some-ne-none ⦃cα = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded⦄ a))
+unfolding PartialFun
+partial_fun_equiv_pointed-unit_iso-inv-app-right_inv X =
+    in_all (partial_fun_equiv_pointed-right_inv X)
 
-        -- Given a function `U : ι → α` for `SemilatticeInf α`, we obtain a functor
-        -- `Pairwise ι ⥤ α`,
-        -- sending `single i` to `U i` and `pair i j` to `U i ⊓ U j`,
-        -- and the morphisms to the obvious inequalities.
-        abbrev pub diagram : ⌜ Pairwise ι ⌝ₛ ⥤ ⌜ α ⌝ₛ
-        diagram = record {
-          obj = diagram_obj U;
-          map = λ _ _. diagram_map;
-          map_id' = diagram-map-id;
-          map_comp' = diagram-map-comp;
-        }
+pub partial_fun_equiv_pointed-unit_iso-inv-app {ℓ} : (X : PartialFun {ℓ})
+    → (⇓ (partial_fun_equiv_pointed {ℓ}).unit_iso.inv).app X
+      ≡ (PartialFun.Iso.mk {α = X}
+          {β = PartialFun.of (Subtype λ (x : Option (PartialFun.Unwrap X)). x ≢ᵖ none)}
+          (Equiv.mk
+            (λ a. PartialFun.Unwrap.cast_of {a = X} (some a,
+              unfold PartialFun in
+                let l = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded in
+                enc ⦃d = →_encodes ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = l⦄⦄⦄⦄
+                  (Option.some-ne-none ⦃cα = l⦄ a)))
+            (λ a.
+              Option.get
+                (Subtype.cast_of {a = X} a).0
+                unfold PartialFun in
+                  let l = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded in
+                  in_eq (
+                    (Option.ne-none_iff_is_some ⦃cα = l⦄ {o = a.0}).0
+                      (dec ⦃d = →_encodes ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = l⦄⦄⦄⦄ a.1)))
+            (partial_fun_equiv_pointed-unit_iso-inv-app-left_inv X)
+            (partial_fun_equiv_pointed-unit_iso-inv-app-right_inv X))).inv
+unfolding PartialFun
+partial_fun_equiv_pointed-unit_iso-inv-app X = refl
 
-        pub diagram-map :
-            {X Y : Pairwise ι} (x : X ⟶ˢ⟨ category_struct ⟩ Y) → diagram $₁ x ≡ diagram_map x
-        diagram-map x = refl
+pub partial_fun_equiv_pointed-inverse-obj {ℓ} : (X : Pointed {ℓ})
+    → let instance cX = X.X.coded in
+      partial_fun_equiv_pointed.inverse.obj X ≡ PartialFun.of (Subtype λ (x : ↥₁ X). x ≢ᵖ X.point)
+partial_fun_equiv_pointed-inverse-obj X = refl
 
-        pub diagram-obj : (a : Pairwise ι) → diagram.obj a ≡ diagram_obj U a
-        diagram-obj a = refl
+pub partial_fun_equiv_pointed-inverse-map-get-coe {ℓ} :
+    {X Y : Pointed {ℓ}} (f : X ⟶ Y)
+    (a : let instance cX = X.X.coded in
+      PartialFun.Unwrap (PartialFun.of (Subtype λ (x : ↥₁ X). x ≢ᵖ X.point)))
+    (property : (⇓ f).to_fun (Subtype.cast_unwrap_ne_point a).0 ≭ Y.point)
+    → (Subtype.cast_unwrap_ne_point (
+        (⇓ ((partial_fun_equiv_pointed {ℓ}).inverse $₁ f) a).get
+          unfold PFun.to_subtype PartialFun in property)).0
+      ≡ (⇓ f).to_fun (Subtype.cast_unwrap_ne_point a).0
+unfolding PFun.to_subtype Subtype.cast_unwrap_ne_point
+partial_fun_equiv_pointed-inverse-map-get-coe f a property = refl
 
-      mod _ ⦃lα : CompleteLattice α⦄ where
-        -- Auxiliary definition for `cocone`.
-        unfoldable pub cocone_ι_app : (o : Pairwise ι) → diagram_obj U o ⟶ₛ ⨆ U
-        cocone_ι_app o = elim o as (λ x. diagram_obj U x ⟶ₛ ⨆ U) [
-          | Pairwise.single i ↦ hom_of_le (le-i_sup U i)
-          | Pairwise.pair i a ↦
-              hom_of_le (inf-le_left {b = U a}) ≫⟨ ⌜ α ⌝ₛ ⟩ hom_of_le (le-i_sup U i)
-        ]
+pub partial_fun_equiv_pointed-unit_iso-hom-app {ℓ} : (X : PartialFun {ℓ})
+    → (⇓ (partial_fun_equiv_pointed {ℓ}).unit_iso.hom).app X
+      ≡ (PartialFun.Iso.mk {α = X}
+          {β = PartialFun.of (Subtype λ (x : Option (PartialFun.Unwrap X)). x ≢ᵖ none)}
+          (Equiv.mk
+            (λ a. PartialFun.Unwrap.cast_of (some a,
+              unfold PartialFun in
+                let l = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded in
+                enc ⦃d = →_encodes ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = l⦄⦄⦄⦄
+                  (Option.some-ne-none ⦃cα = l⦄ a)))
+            (λ a.
+              Option.get
+                (Subtype.cast_of a).0
+                unfold PartialFun in
+                  let l = ((𝟭 ⌜ PartialFun {ℓ} ⌝).obj X).coded in
+                  in_eq (
+                    (Option.ne-none_iff_is_some ⦃cα = l⦄ {o = a.0}).0
+                      (dec ⦃d = →_encodes ⦃a = ≡_encodes ⦃c = Option.coded ⦃cα = l⦄⦄⦄⦄ a.1)))
+            (partial_fun_equiv_pointed-unit_iso-inv-app-left_inv X)
+            (partial_fun_equiv_pointed-unit_iso-inv-app-right_inv X))).hom
+unfolding PartialFun
+partial_fun_equiv_pointed-unit_iso-hom-app X = refl
 
-        pub cocone-naturality :
-            let instance i = (Preorder.small_category α).to_category_struct in
-            (X Y : Pairwise ι) (f : X ⟶ₛ Y)
-            → diagram $₁ f ≫ cocone_ι_app Y
-              ≐ cocone_ι_app X ≫ (Functor.const ⌜ Pairwise ι ⌝ₛ ⌜ α ⌝ₛ).obj (⨆ U) $₁ f
-        cocone-naturality _ _ _ = in_refl
+pub partial_fun_equiv_pointed-functor-obj-point {ℓ} :
+    (X : PartialFun {ℓ}) → (partial_fun_equiv_pointed.functor.obj X).point ≡ none
+partial_fun_equiv_pointed-functor-obj-point X = refl
 
-        -- Given a function `U : ι → α` for `CompleteLattice α`,
-        -- `i_sup U` provides a cocone over `diagram U`.
-        abbrev pub cocone : Cocone diagram
-        cocone = record {
-          pt = ⨆ U;
-          ι = ⇑ (record { app = cocone_ι_app; naturality' = enc cocone-naturality });
-        }
+pub partial_fun_equiv_pointed-counit_iso-hom-app-to_fun {ℓ} :
+    (X : Pointed {ℓ}) (a : ↥₁ ((pointed_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X))
+    → let instance cX = X.X.coded in
+      (⇓ ((⇓ (partial_fun_equiv_pointed {ℓ}).counit_iso.hom).app X)).to_fun a
+      ≡ ⟦ Equiv.cast_of {a = X} (Equiv.option_subtype_ne ⦃dα = classical_eq⦄ X.point) ⟧ a
+unfolding Equiv.cast_of Pointed.Iso.mk partial_fun_equiv_pointed-cast
+partial_fun_equiv_pointed-counit_iso-hom-app-to_fun X a = refl
 
-        pub cocone-pt : cocone.pt ≡ ⨆ U
-        cocone-pt = refl
+pub partial_fun_equiv_pointed-functor-obj-X {ℓ} : (X : PartialFun {ℓ})
+    → (partial_fun_equiv_pointed.functor.obj X).X ≡ ⟨ Option (PartialFun.Unwrap X) ⟩
+partial_fun_equiv_pointed-functor-obj-X X = refl
 
-        pub cocone-ι-app : (o : Pairwise ι) → (⇓ cocone.ι).app o ≡ cocone_ι_app o
-        cocone-ι-app o = refl
+pub partial_fun_equiv_pointed-inverse-map-Dom {ℓ} :
+    {X Y : Pointed {ℓ}} (f : X ⟶ Y)
+    (a : let instance cX = X.X.coded in
+      PartialFun.Unwrap (PartialFun.of (Subtype λ (x : ↥₁ X). x ≢ᵖ X.point)))
+    → (⇓ (partial_fun_equiv_pointed.inverse $₁ f) a).Dom
+      ≡ (⇓ f).to_fun (Subtype.cast_unwrap_ne_point a).0 ≢ᵖ Y.point
+unfolding PFun.to_subtype Part.cast_of ∀ᵖ
+partial_fun_equiv_pointed-inverse-map-Dom f a = refl
 
-        -- Given a function `U : ι → α` for `CompleteLattice α`, `i_sup U` provides a colimit cocone
-        -- over `diagram U`.
-        unfoldable pub cocone_is_colimit : IsColimit cocone
-        unfolding CategoryStruct-comp Set Set.range i_sup ◌∈ᵖ◌
-        cocone_is_colimit = record {
-          desc = λ s. hom_of_le (
-              s_sup-le {s = Set.range U} λ _ a. obtain (out_ex a) λ j h.
-                subst (λ (b : α). b ≤ s.pt) (out_eq h)
-                  (Quiver.Hom-le ((⇓ s.ι).app (Pairwise.single j))));
-          fac' = λ _ _. in_refl;
-          uniq' = λ _ _ _. in_refl;
-        }
+pub partial_fun_equiv_pointed-functor-map-to_fun {ℓ} :
+    {X Y : PartialFun {ℓ}} (f : X ⟶ Y) (a : Option (PartialFun.Unwrap X))
+    → (⇓ (partial_fun_equiv_pointed.functor $₁ f)).to_fun a
+      ≡ Option.elim' none (λ a. Part.to_option (⇓ f a) ⦃do' = classical⦄) a
+partial_fun_equiv_pointed-functor-map-to_fun f a = refl
 
-  from Pairwise use
-      fintype as Pairwise-fintype, decidable_eq as Pairwise-decidable_eq,
-      pairwise_inhabited as Pairwise-pairwise_inhabited, hom_inhabited as Pairwise-hom_inhabited,
-      category_struct as Pairwise-category_struct, category as Pairwise-category,
-      decidable_eq_hom as Pairwise-decidable_eq_hom, fin_category as Pairwise-fin_category
-  from Pairwise.Hom use coded as Pairwise-Hom-coded, decidable_eq as Pairwise-Hom-decidable_eq
+pub mod Pointed where
+  unfoldable abbrev pub X-cast_partial_fun {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄
+      (x : ↥₁ ((type_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj ⟨ α ⟩))
+      → ↥₁ ((type_to_pointed).obj ⟨ α ⟩)
+  unfolding PartialFun
+  X-cast_partial_fun x = x
 
-pub from CategoryTheory.Pairwise use
-    coded as CategoryTheory-Pairwise-coded, fintype as CategoryTheory-Pairwise-fintype,
-    decidable_eq as CategoryTheory-Pairwise-decidable_eq,
-    pairwise_inhabited as CategoryTheory-Pairwise-pairwise_inhabited,
-    hom_inhabited as CategoryTheory-Pairwise-hom_inhabited,
-    category_struct as CategoryTheory-Pairwise-category_struct,
-    category as CategoryTheory-Pairwise-category,
-    decidable_eq_hom as CategoryTheory-Pairwise-decidable_eq_hom,
-    fin_category as CategoryTheory-Pairwise-fin_category
-pub from CategoryTheory.Pairwise.Hom use
-    coded as CategoryTheory-Pairwise-Hom-coded,
-    decidable_eq as CategoryTheory-Pairwise-Hom-decidable_eq
+  unfoldable abbrev pub X-cast_partial_fun_comp {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (x : ↥₁ ((type_to_pointed).obj ⟨ α ⟩))
+      → ↥₁ ((type_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj ⟨ α ⟩)
+  unfolding PartialFun
+  X-cast_partial_fun_comp x = x
+
+-- Forgetting that maps are total and making them total again by adding a point is the same as just
+-- adding a point.
+unfoldable pub type_to_partial_fun-Iso-partial_fun_to_pointed {ℓ} :
+    type_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed
+    ≅⟨ CategoryTheory.types ⥤ᶜ ⌜ Pointed ⌝ ⟩ type_to_pointed
+unfolding CategoryStruct-comp CategoryStruct-id Option.elim Option.elim' PFun.lift PartialFun
+    Pointed.X-cast_partial_fun Pointed.X-cast_partial_fun_comp Pointed.Hom.comp Pointed.Hom.id
+type_to_partial_fun-Iso-partial_fun_to_pointed =
+    NatIso.of_components ⦃cC = U-coded {ℓ}⦄ ⦃𝒞 = CategoryTheory.types⦄ ⦃cD = Pointed.coded⦄
+      (λ x. record {
+        hom =
+            Quiver.Hom-wrap ⦃cV = Pointed.coded⦄
+              (record { to_fun = Pointed.X-cast_partial_fun ⦃cα = x.coded⦄; map_point' = in_refl });
+        inv = Quiver.Hom-wrap ⦃cV = Pointed.coded⦄ (record {
+          to_fun = Pointed.X-cast_partial_fun_comp ⦃cα = x.coded⦄;
+          map_point' = in_refl;
+        });
+        hom_inv_id' = in_refl;
+        inv_hom_id' = in_refl;
+      })
+      λ X Y f.
+        let instance cX = X.coded in
+        let instance cY = Y.coded in
+        in_eq (
+          ap
+            (⇑
+              ⦃d = record {
+                Inner =
+                    Pointed.Hom ((type_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X)
+                      ((type_to_pointed {ℓ}).obj Y);
+                fn =
+                    (Quiver.Hom-wrap-cast {ℓ + 1, ℓ} {V = Pointed {ℓ}} ⦃cV = Pointed.coded {ℓ}⦄
+                      {i = record {
+                        Hom = λ a a'.
+                            ⟨◌⟩ {ℓ} (Pointed.Hom {ℓ} a a')
+                              ⦃c = mathlib.CategoryTheory.Category.Pointed.Pointed.Hom.coded {ℓ}
+                                {X = a} {Y = a'}⦄;
+                      }}
+                      {a = (type_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X}
+                      {b = (type_to_pointed {ℓ}).obj Y}).fn;
+              }⦄)
+            (Pointed.Hom.ext {X = (type_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj X}
+              {Y = (type_to_pointed {ℓ}).obj Y}
+              (fun_ext λ a.
+                elim a
+                  as (λ z.
+                    Option.elim' none
+                      (λ a'. Part.to_option (Part.some (⟦ f ⟧ a')) ⦃do' = classical⦄) z
+                    ≡ Option.map ⟦ f ⟧ z) [
+                      | none ↦ refl
+                      | some b ↦ Part.some-to_option ⦃cα = Y.coded⦄ (⟦ f ⟧ b) ⦃da = classical⦄
+                    ])))
+
+mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ where
+  pub type_to_partial_fun-Iso-partial_fun_to_pointed-inv-app-to_fun :
+      (a : ↥₁ (type_to_pointed.obj ⟨ X ⟩))
+      → Pointed.X-cast_partial_fun
+          ((⇓ ((⇓ (type_to_partial_fun-Iso-partial_fun_to_pointed {ℓ}).inv).app ⟨ X ⟩)).to_fun a)
+        ≡ a
+  unfolding type_to_partial_fun-Iso-partial_fun_to_pointed
+  type_to_partial_fun-Iso-partial_fun_to_pointed-inv-app-to_fun a = refl
+
+  pub type_to_partial_fun-Iso-partial_fun_to_pointed-hom-app-to_fun :
+      (a : ↥₁ ((type_to_partial_fun {ℓ} ⋙ partial_fun_to_pointed {ℓ}).obj ⟨ X ⟩))
+      → Pointed.X-cast_partial_fun_comp
+          ((⇓ ((⇓ (type_to_partial_fun-Iso-partial_fun_to_pointed {ℓ}).hom).app ⟨ X ⟩)).to_fun a)
+        ≡ a
+  unfolding type_to_partial_fun-Iso-partial_fun_to_pointed
+  type_to_partial_fun-Iso-partial_fun_to_pointed-hom-app-to_fun a = refl
+
+-- ── rulesets
+pub ruleset simps = (PartialFun.Iso.mk-hom, partial_fun_equiv_pointed-counit_iso-inv-app-to_fun,
+    partial_fun_equiv_pointed-unit_iso-inv-app, PartialFun.Iso.mk-inv,
+    partial_fun_equiv_pointed-inverse-map-get-coe, partial_fun_equiv_pointed-unit_iso-hom-app,
+    partial_fun_equiv_pointed-counit_iso-hom-app-to_fun, partial_fun_equiv_pointed-inverse-map-Dom,
+    type_to_partial_fun-Iso-partial_fun_to_pointed-inv-app-to_fun,
+    type_to_partial_fun-Iso-partial_fun_to_pointed-hom-app-to_fun)

@@ -2,655 +2,599 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `search closure_rules` proves a property of a term from its parts: `t ∈` a subgroup, an ideal, a
--- span …, `a ∣ t`, `t ≢ 𝟘`, `IsUnit`, `Commute`, `IsIntegral`, `IsCoprime`, `IsNilpotent`, `Monic`,
--- `Splits`, `IsSymm`, `Even` and their kin; with `depth 7`, `span ｛ a ， b ｝ˢ ≤ W`.
-from mathlib.Algebra.Algebra.Defs use Algebra, algebra_map
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra, Subalgebra-partial_order, Subalgebra-set_like-coe
-from mathlib.Algebra.Arithmetic.Int use has_dvd as Int-has_dvd, has_lt as Int-has_lt, ℤ↑
+-- `grw (h, grw_rules)` and `search gcongr_rules`, for `≤`, `<` and `⊆`.
+-- Many laws restate a lemma over the ordered rings and fields, so that a call looks up those
+-- classes alone.
+from mathlib.Algebra.Arithmetic.Int use has_le as Int-has_le, has_lt as Int-has_lt, ℤ↑
+from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero as Nat-succ-ne-zero
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
-from mathlib.Algebra.Arithmetic.Rat use has_lt as Rat-has_lt, ℚ
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈
-from mathlib.Algebra.CharZero.Defs use CharZero
-from mathlib.Algebra.Divisibility.Basic use
-    dvd-mul_of_dvd_left, dvd-mul_of_dvd_right, dvd-pow, dvd_refl, dvd_trans, mul-dvd-mul,
-    pow-dvd-pow_of_dvd
-from mathlib.Algebra.Field.Defs use DivisionRing, Field
-from mathlib.Algebra.Field.Rat use Rat-field
-from mathlib.Algebra.Group.Basic use neg-ne-zero, sub-ne-zero_of_ne
-from mathlib.Algebra.Group.Defs use AddGroup, Group
-from mathlib.Algebra.Group.DivInvMonoid use SubtractionMonoid
-from mathlib.Algebra.Group.Even use Even
-from mathlib.Algebra.Group.Hom.Defs use ◌→*◌
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-comm_monoid
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-from mathlib.Algebra.Group.Monoid use AddCommMonoid, Monoid
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-comm_monoid
-from mathlib.Algebra.Group.Subgroup.Defs use
-    AddSubgroup, AddSubgroup-partial_order, AddSubgroup-set_like-coe, Subgroup,
-    Subgroup-partial_order, Subgroup-set_like, Subgroup-set_like-coe, div-mem, inv-mem, neg-mem,
-    sub-mem, zpow-mem, zsmul-mem
-from mathlib.Algebra.Group.Subgroup.Lattice use Subgroup-has_min
-from mathlib.Algebra.Group.Submonoid.BigOperators use prod-mem, sum-mem
-from mathlib.Algebra.Group.Submonoid.Defs use nsmul-mem, one-mem, pow-mem, zero-mem
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem, mul-mem
-from mathlib.Algebra.Group.Units.Defs use IsUnit, ◌ˣ
-from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent, IsReduced, mul-ne-zero, pow-ne-zero
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_lt as Nat-has_lt
+from mathlib.Algebra.Arithmetic.Rat use has_le as Rat-has_le, has_lt as Rat-has_lt, ℚ
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
+from mathlib.Algebra.Divisibility.Basic use pow-dvd-pow
+from mathlib.Algebra.Field.Defs use
+    DivisionRing-to_division_semiring, DivisionRing-to_rat_cast, DivisionSemiring-to_semiring,
+    Field, Field-to_division_ring, Semifield
+from mathlib.Algebra.Field.Defs.DivisionSemiring use
+    to_group_with_zero as DivisionSemiring-to_group_with_zero
+from mathlib.Algebra.Field.Defs.Semifield use
+    to_comm_group_with_zero as Semifield-to_comm_group_with_zero,
+    to_division_semiring as Semifield-to_division_semiring
+from mathlib.Algebra.Group.Action.Defs use MulAction-to_semigroup_action, SemigroupAction-to_smul
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.Basic.DivisionMonoid use
+    to_div_inv_one_monoid as DivisionMonoid-to_div_inv_one_monoid
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.Defs.AddCommGroup use
+    to_add_cancel_comm_monoid as AddCommGroup-to_add_cancel_comm_monoid,
+    to_add_comm_monoid as AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Group.Defs.AddGroup use to_add_cancel_monoid as AddGroup-to_add_cancel_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_zpow,
+    DivInvOneMonoid-to_div_inv_monoid, DivInvOneMonoid-to_inv_one_class,
+    DivisionCommMonoid-to_division_monoid, InvOneClass-to_one, InvolutiveNeg-to_neg,
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_involutive_neg, ZPow-to_pow
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_add, CommMonoid-to_monoid, Monoid-to_mul,
+    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_one, Monoid-to_semigroup
+from mathlib.Algebra.Group.Monoid.AddCancelCommMonoid use
+    to_add_left_cancel_monoid as AddCancelCommMonoid-to_add_left_cancel_monoid
+from mathlib.Algebra.Group.Monoid.AddCancelMonoid use
+    to_add_right_cancel_monoid as AddCancelMonoid-to_add_right_cancel_monoid
+from mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid use
+    to_add_left_cancel_semigroup as AddLeftCancelMonoid-to_add_left_cancel_semigroup
+from mathlib.Algebra.Group.Monoid.AddMonoid use to_add_zero_class as AddMonoid-to_add_zero_class
+from mathlib.Algebra.Group.Monoid.AddRightCancelMonoid use
+    to_add_right_cancel_semigroup as AddRightCancelMonoid-to_add_right_cancel_semigroup
+from mathlib.Algebra.Group.Monoid.AddZeroClass use to_add_zero as AddZeroClass-to_add_zero
+from mathlib.Algebra.Group.Monoid.NPow use to_pow as NPow-to_pow
+from mathlib.Algebra.Group.Nat.Defs use Nat-comm_monoid
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddRightCancelSemigroup-to_is_right_cancel_add,
+    IsCancelAdd-to_is_left_cancel_add, IsCancelAdd-to_is_right_cancel_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
 from mathlib.Algebra.GroupWithZero.Defs use
-    CommMonoidWithZero, GroupWithZero, IsCancelMulZero, MonoidWithZero, MulZeroOneClass,
-    NoZeroDivisors
-from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
-from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
-from mathlib.Algebra.GroupWithZero.Units.Basic use div-ne-zero, zpow-ne-zero
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-ne-zero
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-coded, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_min
-from mathlib.Algebra.Module.Torsion.Free use smul-ne-zero
-from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-preorder
-from mathlib.Algebra.Polynomial.Basic use Polynomial-ring, Polynomial-semiring, 𝐗, ◌[X], 𝐂◌
-from mathlib.Algebra.Prime.Defs use Prime
-from mathlib.Algebra.Ring.Defs use CommRing, CommSemiring, NonAssocRing, Ring, Semiring
-from mathlib.Algebra.Ring.Divisibility.Basic use dvd-add, dvd-sub
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHomClass
-from mathlib.Algebra.Ring.Subring.Defs use
-    Subring, Subring-partial_order, Subring-set_like-coe, int_cast-mem
-from mathlib.Algebra.Ring.Subsemiring.Defs use nat_cast-mem
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.Complex.Basic use Complex-field, ↑ℂ◌
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
-from mathlib.Basic.Real.Basic use Real-field, Real-has_lt, Real-preorder, ℝ
-from mathlib.Basic.SetLike.Basic use SetLike, SetLike-has_membership, is_concrete_le
+    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_comm_monoid,
+    MonoidWithZero-to_monoid, MulZeroClass-to_mul, MulZeroClass-to_zero
+from mathlib.Algebra.GroupWithZero.Defs.CommMonoidWithZero use
+    to_monoid_with_zero as CommMonoidWithZero-to_monoid_with_zero
+from mathlib.Algebra.GroupWithZero.Defs.MonoidWithZero use
+    to_mul_zero_one_class as MonoidWithZero-to_mul_zero_one_class
+from mathlib.Algebra.GroupWithZero.Defs.MulZeroOneClass use
+    to_mul_zero_class as MulZeroOneClass-to_mul_zero_class
+from mathlib.Algebra.GroupWithZero.Units.Basic.CommGroupWithZero use
+    to_division_comm_monoid as CommGroupWithZero-to_division_comm_monoid
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
+from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module
+from mathlib.Algebra.Notation use ◌⁺, ◌⁻
+from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum as Finset-sum-le-sum
+from mathlib.Algebra.Order.Field.Basic use div-le_self, div-lt_self
+from mathlib.Algebra.Order.Group.Defs use
+    inv-le-inv', neg-le-neg, neg-lt-neg, neg-neg_of_pos, neg_nonpos_of_nonneg
+from mathlib.Algebra.Order.Group.PosPart use
+    has_neg_part, has_pos_part, neg_part_anti, pos_part_mono
+from mathlib.Algebra.Order.Group.Unbundled.Abs use
+    abs-le-abs_of_nonneg, le-abs_self, neg-abs-le, neg-le-abs, ∣◌∣
+from mathlib.Algebra.Order.Group.Unbundled.Basic use
+    div-le-div'', sub-le-sub, sub-le_self, sub-lt-sub_left, sub-lt-sub_right, sub-lt_self
+from mathlib.Algebra.Order.GroupWithZero.Basic use
+    MulPosStrictMono-to_mul_pos_mono, PosMulStrictMono-to_pos_mul_mono, div-le-div_of_nonneg_right,
+    div-le-div₀, div-lt-div_of_pos_left, div-lt-div_of_pos_right, div-lt-div₀, div-lt-div₀',
+    inv-StrictAnti₀, inv_anti₀, le-mul_of_one-le_left, le-mul_of_one-le_right,
+    mul-le_of_le-one_left, mul-le_of_le-one_right, mul-lt-mul'', one-le-mul_of_one-le_of_one-le,
+    one-le-pow₀, pow-le-one₀, pow-le-pow_left₀, pow-le-pow_of_le-one, pow-le-pow_right₀,
+    pow-lt-pow_left₀, pow-lt-pow_right₀, zpow-le-zpow_left₀, zpow-le-zpow_right₀,
+    zpow-lt-zpow_right₀
+from mathlib.Algebra.Order.GroupWithZero.Basic.MulPosReflectLe use
+    to_mul_pos_reflect_lt as MulPosReflectLe-to_mul_pos_reflect_lt
+from mathlib.Algebra.Order.GroupWithZero.Basic.PosMulReflectLe use
+    to_pos_mul_reflect_lt as PosMulReflectLe-to_pos_mul_reflect_lt
+from mathlib.Algebra.Order.GroupWithZero.Defs use
+    mul-le-mul, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-lt-mul, mul-lt-mul',
+    mul-lt-mul_of_pos_left, mul-lt-mul_of_pos_right
+from mathlib.Algebra.Order.GroupWithZero.Defs.MulPosStrictMono use
+    to_mul_pos_reflect_le as MulPosStrictMono-to_mul_pos_reflect_le
+from mathlib.Algebra.Order.GroupWithZero.Defs.PosMulStrictMono use
+    to_pos_mul_reflect_le as PosMulStrictMono-to_pos_mul_reflect_le
+from mathlib.Algebra.Order.Module.Defs use
+    smul-le-smul_of_nonneg_left, smul-le-smul_of_nonneg_right, smul-lt-smul_of_pos_left,
+    smul-lt-smul_of_pos_right
+from mathlib.Algebra.Order.Monoid.Defs use
+    IsOrderedAddMonoid, IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
+from mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid use
+    to_add_left_mono as IsOrderedAddMonoid-to_add_left_mono,
+    to_add_right_mono as IsOrderedAddMonoid-to_add_right_mono
+from mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid use
+    to_is_cancel_add as IsOrderedCancelAddMonoid-to_is_cancel_add
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
+    add-le-add, add-lt-add_of_le_of_lt, add-lt-add_of_lt_of_le, le-add_of_le_of_nonneg,
+    le-add_of_nonneg_of_le, lt-add_of_le_of_pos, lt-add_of_pos_of_le, mul-le-mul'
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddGroup-add_right_reflect_le_of_add_right_mono, AddLeftStrictMono-to_add_right_strict_mono
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd use
+    add_left_strict_mono_of_add_left_mono as IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd use
+    add_right_strict_mono_of_add_right_mono as IsRightCancelAdd-add_right_strict_mono_of_add_right_mono
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Algebra.Order.Monoid.Unbundled.Pow use nsmul-le-nsmul_right, pow-le-pow_left'
+from mathlib.Algebra.Order.Ring.Defs use
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_nontrivial, IsStrictOrderedRing-to_pos_mul_strict_mono
+from mathlib.Algebra.Order.Ring.Defs.IsStrictOrderedRing use
+    to_char_zero as IsStrictOrderedRing-to_char_zero,
+    to_is_ordered_ring as IsStrictOrderedRing-to_is_ordered_ring
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use
+    mul-le-mul_of_nonpos_left, mul-le-mul_of_nonpos_right
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring,
+    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring, Ring-to_add_group_with_one,
+    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring
+from mathlib.Algebra.Ring.Defs.NonAssocSemiring use
+    to_add_comm_monoid_with_one as NonAssocSemiring-to_add_comm_monoid_with_one
+from mathlib.Algebra.Ring.Defs.Semiring use
+    to_monoid_with_zero as Semiring-to_monoid_with_zero,
+    to_non_assoc_semiring as Semiring-to_non_assoc_semiring
+from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Data use suc, ℕ
+from mathlib.Base.Notation use
+    Add, Add-coded, Le, Le-coded, Lt-coded, Neg, Neg-coded, Sub, Sub-coded, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌∈◌, ◌≢◌, ◌≤◌
+from mathlib.Base.Sets.Iter use Coded
+from mathlib.Basic.SetLike.Basic.SetLike use has_membership as SetLike-has_membership
 from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Core.Data.NeZero use NeZero
 from mathlib.Core.Prelude use ◌⊆◌
-from mathlib.Data.Finset.Defs use Finset, Finset-set_like
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne
-from mathlib.Data.Int.Order.Basic use Int-preorder
-from mathlib.Data.Nat.Basic use Nat-preorder
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Data.Set.Defs use Set, Set-has_insert, Set-has_le, Set-has_membership, ｛◌｝ˢ
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-partial_order, IntermediateField-set_like-coe
-from mathlib.FieldTheory.Minpoly.Basic use minpoly-monic
-from mathlib.Instances.Algebra use all_algebra
-from mathlib.Order.Defs.PartialOrder use Preorder, ne_of_gt, ne_of_lt
-from mathlib.Prelude.Base use
-    Coded, Mul, Zero, insert, suc, sym, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈◌,
-    ◌∙◌, ◌∣◌, ◌≤◌, ◌⊓◌, ⟦◌⟧
-from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic use is_integral-algebra_map
-from mathlib.SolverAdapter.Steps.Sets use out_le, out_subset
-mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use
-      closure, closure-le, mem-closure_of_mem, mem-sup_left, mem-sup_right, mem-top
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup use mem-zmultiples
-mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use mem-closure_of_mem
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use
-      Commute-algebra_map_left, Commute-algebra_map_right
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
-      adjoin, adjoin-le, mem-adjoin_of_mem
-mod Associated where
-  pub from mathlib.Algebra.GroupWithZero.Associated.Associated use mul-mul, pow-pow, refl, symm
-mod Commute where
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Commute use sum_left, sum_right
-  pub from mathlib.Algebra.Group.Action.Defs.Commute use smul_left, smul_right
-  pub from mathlib.Algebra.Group.Commute.Basic.Commute use
-      inv_left, inv_right, zpow_left, zpow_right
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use
-      all, mul_left, mul_right, one_left, one_right, pow_left, pow_right, refl, symm
-  pub from mathlib.Algebra.GroupWithZero.Commute.Commute use zero_left, zero_right
-  pub from mathlib.Algebra.Ring.Commute.Commute use
-      add_left, add_right, neg_left, neg_right, sub_left, sub_right
-  pub from mathlib.Data.Int.Cast.Lemmas.Commute use int_cast_left, int_cast_right
-  pub from mathlib.RingTheory.Nilpotent.Basic.Commute use IsNilpotent-add, IsNilpotent-sub
-  pub from mathlib.RingTheory.Nilpotent.Defs.Commute use IsNilpotent-mul_left, IsNilpotent-mul_right
-mod Complex where
-  pub from mathlib.Basic.Complex.Basic.Complex use I, I-ne-zero, of_real-ne-zero
-mod Dvd where
-  pub from mathlib.Algebra.Ring.Divisibility.Basic.Dvd use dvd-neg_right
-mod Even where
-  pub from mathlib.Algebra.Group.Even.Even use add, neg, sub, zero
-  pub from mathlib.Algebra.Ring.Parity.Even use
-      add-Odd, mul_left, mul_right, pow_of_ne-zero, sub-Odd, two
+from mathlib.Data.Finset.Card.Finset use card-le-card as Finset-card-le-card
+from mathlib.Data.Finset.Defs use Finset, Finset-has_subset_sign, Finset-partial_order
+from mathlib.Data.Finset.Defs.Finset use set_like as Finset-set_like
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_int_cast
+from mathlib.Data.Nat.Basic.Nat use preorder as Nat-preorder
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast
+from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt as Nat-cast-lt, mono_cast as Nat-mono_cast
+from mathlib.Data.Set.Basic.Set use
+    inter-subset-inter as Set-inter-subset-inter, union-subset-union as Set-union-subset-union
+from mathlib.Data.Set.Image.Set use image_mono as Set-image_mono, preimage_mono as Set-preimage_mono
+from mathlib.Order.BooleanAlgebra.Set.Set use
+    compl-subset-compl_of_subset as Set-compl-subset-compl_of_subset,
+    sdiff-subset-sdiff as Set-sdiff-subset-sdiff
+from mathlib.Order.BoundedOrder.Basic use bot-le, le-top
+from mathlib.Order.CompleteLattice.Basic use i_inf_mono, i_sup_mono
+from mathlib.Order.ConditionallyCompleteLattice.Basic use cs_inf-le-cs_inf, cs_sup-le-cs_sup
+from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_inf_mono, ci_sup_mono
+from mathlib.Order.Defs.Lattice use
+    DistribLattice-to_lattice, SemilatticeInf-to_partial_order, inf-le-inf, inf-le_left,
+    inf-le_right, le-sup_left, le-sup_right, sup-le-sup
+from mathlib.Order.Defs.Lattice.Lattice use to_semilattice_inf as Lattice-to_semilattice_inf
+from mathlib.Order.Defs.LinearOrder use LinearOrder, max-le, max-lt
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, le_refl,
+    le_trans, lt_of_le_of_lt, lt_of_lt_of_le
+from mathlib.Order.Lattice use distrib_lattice_of_linear_order
+from mathlib.Order.MinMax use
+    max-lt-max, min-le_of_left_le, min-le_of_right_le, min-lt-min, min-lt_of_left_lt,
+    min-lt_of_right_lt
+from mathlib.Order.Monotone.Defs.Monotone use imp as Monotone-imp
+from mathlib.Prelude.Base use Lt, ℤ, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌•◌
+from mathlib.SolverAdapter.Search.Modular use dvd_rules
+from mathlib.SolverAdapter.Search.Monotone use
+    grw_le-lt, grw_lt-le, int_abs-le-abs_of_nonneg, monotone_rules
+from mathlib.SolverAdapter.Search.Positivity use positivity
+from mathlib.SolverAdapter.Search.Same use Is, is_eq
+mod Antitone where
+  pub from mathlib.Order.Monotone.Defs.Antitone use imp
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-ne-zero_iff
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use dvd-sum
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_left, mul-mem_right, pow-mem_of_mem
-  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use mem-inf, mem-sup_left, mem-sup_right
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, mem-comap, mem-map_of_mem
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
-      le-radical, mul-mem-mul, pow-mem-pow, radical
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-le, subset-span
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
+      prod-le-prod, sum-le-sum_of_subset_of_nonneg, sum-lt-sum_of_Nonempty
+  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use prod-le-prod₀
+  pub from mathlib.Data.Finset.Card.Finset use card-lt-card
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
+  pub from mathlib.Data.Finset.Erase.Finset use erase-subset
+  pub from mathlib.Data.Finset.Filter.Finset use filter-subset
+  pub from mathlib.Data.Finset.SDiff.Finset use sdiff-subset
+  pub from mathlib.Data.Fintype.Defs.Finset use subset-univ
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use
-      dvd-add, dvd-mul_of_dvd_left, dvd-mul_of_dvd_right, dvd-sub, mul-dvd-mul
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use dvd-neg, dvd-zero, dvd_refl, dvd_trans
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-ne-zero
-mod IntermediateField where
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, adjoin-le_iff, mem-adjoin_of_mem
-  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra_map-mem, smul-mem
-mod Irreducible where
-  pub from mathlib.Algebra.Prime.Defs.Irreducible use ne-zero
-mod IsAlgebraic where
-  pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use int_cast, inv, nat_cast, one, zero
-  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use add, mul, neg, pow, sub
-mod IsCoprime where
-  pub from mathlib.RingTheory.Coprime.Basic.IsCoprime use
-      mul_left, mul_right, neg_left, neg_right, one_left, one_right, symm
-  pub from mathlib.RingTheory.Coprime.Lemmas.IsCoprime use
-      pow_left, pow_right, prod_left, prod_right
-mod IsIdempotentElem where
-  pub from mathlib.Algebra.Group.Idempotent.IsIdempotentElem use mul, mul_of_Commute, one
-  pub from mathlib.Algebra.Ring.Idempotent.IsIdempotentElem use one-sub
-  pub from mathlib.Algebra.GroupWithZero.Idempotent.IsIdempotentElem use zero
-mod IsIntegral where
-  pub from mathlib.RingTheory.Algebraic.Integral.IsIntegral use is_algebraic
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral use
-      add, int_cast, mul, nat_cast, neg, sub
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use one, zero
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral use
-      inv, pow, prod, sum
-mod IsNilpotent where
-  pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use pow-succ, zero
-  pub from mathlib.RingTheory.Nilpotent.Basic.IsNilpotent use
-      IsUnit-add-one, IsUnit-one-add, IsUnit-one-sub, IsUnit-sub-one, neg
-mod IsOfFinOrder where
-  pub from mathlib.GroupTheory.OrderOfElement.IsOfFinOrder use inv, mul, one, pow, zpow
-mod IsRegular where
-  pub from mathlib.Algebra.Regular.Basic.IsRegular use mul, one, pow
-mod IsSelfAdjoint where
-  pub from mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint use
-      add, add-star_self, mul-star_self, neg, one, pow, star-mul_self, sub, zero
-mod IsSquare where
-  pub from mathlib.Algebra.Group.Even.IsSquare use mul, mul_self, one, pow, sq
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use inv, mul, one, pow
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use ne-zero
-  pub from mathlib.Algebra.Regular.Basic.IsUnit use is_regular
-  pub from mathlib.Algebra.Ring.Units.IsUnit use neg
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range_self
-
-mod Matrix where
-  pub mod IsSymm where
-    pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix.IsSymm use
-        add, add-transpose_self, diagonal, mul-transpose_self, neg, one, pow, smul, sub, transpose,
-        transpose-mul_self, zero
-
-mod Module where
-  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
-
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use ediv-le-ediv
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le, le-ceil
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use fract-lt-one, lt-floor-add-one
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
+mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use imp
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatDvd use
-      dvd-add, dvd-mul_left_of_dvd, dvd-mul_right_of_dvd, dvd-sub, dvd-zero, dvd_refl, dvd_trans,
-      mul-dvd-mul
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero, cast-eq-zero, cast-ne-zero
-  pub from mathlib.Data.Nat.Cast.Commute.Nat use Commute-cast, cast-Commute
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
-
-  pub mod Coprime where
-    pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
-        mul_left, mul_right, one_left, one_right, pow_left, pow_right, symm
-    pub from mathlib.Data.Nat.Gcd.BigOperators.Nat.Coprime use prod_left, prod_right
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero
-
+  pub from mathlib.Algebra.Arithmetic.Nat use pow-le-pow_right, pow-lt-pow_left, succ-le_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div-le_self, mod-le
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use pow-lt-pow_right
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self, sub-le, succ-le-succ
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use floor-le, le-ceil, lt-floor-add-one
+  pub from mathlib.Core.Data.Nat.Div.Lemmas.Nat use div-le-div
+  pub from mathlib.Core.Prelude.Nat use mod-lt
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-le-cast
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-dvd-factorial, factorial-lt_of_lt
 mod NeZero where
   pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-  pub from mathlib.Core.Data.NeZero.NeZero use mk
-
-mod Odd where
-  pub from mathlib.Algebra.Ring.Parity.Odd use
-      add-Even, add-Odd, mul, neg, one, pow, sub-Even, sub-Odd
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C-ne-zero, C_1, X-ne-zero
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use Monic
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      X-add-C-ne-zero, X-sub-C-ne-zero
-
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use X, X-pow, ne-zero, one
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use
-        X-add-C, X-sub-C, map, mul, pow, prod_of_Monic
-
-  pub mod Splits where
-    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use
-        C, X, X-sub-C, mul, neg, pow, prod
-
-mod Prime where
-  pub from mathlib.Algebra.Prime.Defs.Prime use ne-zero
-
 mod Rat where
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-ne-zero
-
+  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-le, cast-lt
 mod Set where
-  pub from mathlib.Data.Set.Insert.Set use
-      insert-subset_iff, mem-insert, mem-insert_of_mem, mem-singleton, singleton-subset_iff
+  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator-le-indicator
+  pub from mathlib.Data.Set.Basic.Set use
+      empty-subset, inter-subset_left, inter-subset_right, subset-union_left, subset-union_right,
+      subset-univ
+  pub from mathlib.Data.Set.Card.Set use ncard-le-ncard
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_mono
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_mono, i_union_mono
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
+
+mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃o : PartialOrder M⦄ where
+  mod _ ⦃m : AddCommMonoid M⦄ where
+    pub gcongr_le-add : ⦃h : IsOrderedAddMonoid M⦄ {a b c d : M} → a ≤ b → c ≤ d → a + c ≤ b + d
+    gcongr_le-add = add-le-add
+
+    pub gcongr_le-sum {κ} :
+        ⦃h : IsOrderedAddMonoid M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f g : ι → M} {t : Finset ι}
+        → ((i : ι) → i ∈ t → f i ≤ g i)
+        → ∑∈ t f ≤ ∑∈ t g
+    gcongr_le-sum = Finset-sum-le-sum
+
+    pub gcongr_le-sum-subset {κ} :
+        ⦃h : IsOrderedAddMonoid M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f g : ι → M} {s t : Finset ι}
+        → s ⊆ t
+        → ((i : ι) → i ∈ s → f i ≤ g i)
+        → ((i : ι) → i ∈ t → 𝟘 ≤ g i)
+        → ∑∈ s f ≤ ∑∈ t g
+    gcongr_le-sum-subset p q r =
+        le_trans (gcongr_le-sum q) (Finset.sum-le-sum_of_subset_of_nonneg p λ i k _. r i k)
 
-mod SetLike where
-  pub from mathlib.Basic.SetLike.Basic.SetLike use mem-coe, «coe»
+    pub gcongr_lt-sum {κ} :
+        ⦃h : IsOrderedCancelAddMonoid M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f g : ι → M} {t : Finset ι}
+        → ((i : ι) → i ∈ t → f i < g i)
+        → Finset.Nonempty t
+        → ∑∈ t f < ∑∈ t g
+    gcongr_lt-sum p q = Finset.sum-lt-sum_of_Nonempty q p
+
+    pub gcongr_lt-add :
+        ⦃h : IsOrderedCancelAddMonoid M⦄ {a b c d : M} → a < b → c ≤ d → a + c < b + d
+    gcongr_lt-add = add-lt-add_of_lt_of_le
+
+    pub gcongr_lt-add' :
+        ⦃h : IsOrderedCancelAddMonoid M⦄ {a b c d : M} → a ≤ b → c < d → a + c < b + d
+    gcongr_lt-add' = add-lt-add_of_le_of_lt
+
+  mod _ ⦃g : AddCommGroup M⦄ ⦃h : IsOrderedAddMonoid M⦄ where
+    pub gcongr_le-sub : {a b c d : M} → a ≤ b → d ≤ c → a - c ≤ b - d
+    gcongr_le-sub = sub-le-sub
+
+    pub gcongr_lt-sub : {a b c d : M} → a < b → d ≤ c → a - c < b - d
+    gcongr_lt-sub {b} {c} p q = lt_of_lt_of_le (sub-lt-sub_right p c) (sub-le-sub (le_refl b) q)
+
+    pub gcongr_lt-sub' : {a b c d : M} → a ≤ b → d < c → a - c < b - d
+    gcongr_lt-sub' {b} {c} p q = lt_of_le_of_lt (sub-le-sub p (le_refl c)) (sub-lt-sub_left q b)
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄ where
+  mod _ ⦃h : IsOrderedRing R⦄ where
+    pub gcongr_le-mul_left : (c : R) {a b : R} → 𝟘 ≤ c → a ≤ b → c * a ≤ c * b
+    gcongr_le-mul_left c p q = mul-le-mul_of_nonneg_left q p
+
+    pub gcongr_le-mul_right : (c : R) {a b : R} → 𝟘 ≤ c → a ≤ b → a * c ≤ b * c
+    gcongr_le-mul_right c p q = mul-le-mul_of_nonneg_right q p
+
+    pub gcongr_le-mul : {a b c d : R} → a ≤ b → c ≤ d → 𝟘 ≤ c → 𝟘 ≤ b → a * c ≤ b * d
+    gcongr_le-mul = mul-le-mul
 
-mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use algebra_map-mem, smul-mem
+    pub gcongr_le-pow : {a b : R} {n : ℕ} → 𝟘 ≤ a → a ≤ b → a ^ n ≤ b ^ n
+    gcongr_le-pow p q = pow-le-pow_left₀ p q _
 
-mod Subfield where
-  pub from mathlib.Algebra.Field.Subfield.Basic.Subfield use mem-closure_of_mem
+    pub gcongr_le_exponent : {a : R} {m n : ℕ} → 𝟙 ≤ a → m ≤ n → a ^ m ≤ a ^ n
+    gcongr_le_exponent = pow-le-pow_right₀
 
-mod SubfieldClass where
-  pub from mathlib.Algebra.Field.Subfield.Defs.SubfieldClass use rat_cast-mem
+    pub gcongr_le-cast : {m n : ℕ} → m ≤ n → ℕ↑ {R = R} m ≤ ℕ↑ n
+    gcongr_le-cast = Monotone-imp Nat-mono_cast
 
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use
-      closure, closure-le, mem-closure_of_mem, mem-inf, mem-sup_left, mem-sup_right, mem-top
-  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap, mem-comap, mem-map_of_mem
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use mem-zpowers
+  mod _ ⦃h : IsStrictOrderedRing R⦄ where
+    pub gcongr_lt-mul_left : (c : R) {a b : R} → 𝟘 < c → a < b → c * a < c * b
+    gcongr_lt-mul_left c p q = mul-lt-mul_of_pos_left q p
 
-  pub mod Normal where
-    pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup.Normal use conj-mem, conj-mem'
+    pub gcongr_lt-mul_right : (c : R) {a b : R} → 𝟘 < c → a < b → a * c < b * c
+    gcongr_lt-mul_right c p q = mul-lt-mul_of_pos_right q p
 
-mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use smul-mem-smul
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use
-      mem-sup_left, mem-sup_right, mem-top
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use mem-map_of_mem
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span_of_mem, span, span-le
+    pub gcongr_lt-mul : {a b c d : R} → a < b → c < d → 𝟘 ≤ a → 𝟘 ≤ c → a * c < b * d
+    gcongr_lt-mul = mul-lt-mul''
 
-  pub mod Fg where
-    pub from mathlib.RingTheory.Finiteness.Basic.Submodule.Fg use bot, map, span-singleton, sup
+    pub gcongr_lt-pow : {a b : R} {n : ℕ} → 𝟘 ≤ a → a < b → a ^ₙ suc n < b ^ₙ suc n
+    gcongr_lt-pow {n} p q = pow-lt-pow_left₀ q p (Nat-succ-ne-zero n)
 
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.Submonoid use mem-closure_of_mem
-  pub from mathlib.Algebra.Group.Submonoid.Membership.Submonoid use mem-powers
-
-mod Subring where
-  pub from mathlib.Algebra.Ring.Subring.Basic.Subring use closure, closure-le, mem-closure_of_mem
-
-mod Subsemiring where
-  pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use mem-closure_of_mem
-
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use is_unit
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
-
--- `t ≢ 𝟘` goes through `NeZero t`. That is a record, so a law about it matches however the
--- operations in `t` compute.
-pub ne-zero_of {ℓ} : {R : Type ℓ} {z : Zero R} {a : R} → NeZero ⦃zeroR = z⦄ a → a ≢ 𝟘 ⦃i = z⦄
-ne-zero_of h = h.out'
+    pub gcongr_lt-cast : {m n : ℕ} → m < n → ℕ↑ {R = R} m < ℕ↑ n
+    gcongr_lt-cast = Nat-cast-lt.1
 
-pub nat_ne-zero_of : {a : ℕ} → NeZero a → a ≢ 0
-nat_ne-zero_of h = h.out'
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Semifield K⦄ ⦃o : LinearOrder K⦄
+    ⦃h : IsStrictOrderedRing K⦄ where
+  pub gcongr_le-div_left : (c : K) {a b : K} → 𝟘 ≤ c → a ≤ b → a / c ≤ b / c
+  gcongr_le-div_left c p q = div-le-div_of_nonneg_right q p
 
-pub nz_of_ne {ℓ} : {R : Type ℓ} ⦃z : Zero R⦄ {a : R} → a ≢ 𝟘 → NeZero a
-nz_of_ne = NeZero.mk
+  pub gcongr_le-div : {a b c d : K} → a ≤ b → d ≤ c → 𝟘 ≤ b → 𝟘 < d → a / c ≤ b / d
+  gcongr_le-div p q r s = div-le-div₀ r p s q
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  pub nz_of_pos : ⦃z : Zero R⦄ ⦃o : Preorder R⦄ {a : R} → 𝟘 < a → NeZero a
-  nz_of_pos h = nz_of_ne (ne_of_gt h)
+  pub gcongr_le-inv : {a b : K} → b ≤ a → 𝟘 < b → a ⁻¹ ≤ b ⁻¹
+  gcongr_le-inv p q = inv_anti₀ q p
 
-  pub nz_of_neg : ⦃z : Zero R⦄ ⦃o : Preorder R⦄ {a : R} → a < 𝟘 → NeZero a
-  nz_of_neg h = nz_of_ne (ne_of_lt h)
+  pub gcongr_lt-div_left : (c : K) {a b : K} → 𝟘 < c → a < b → a / c < b / c
+  gcongr_lt-div_left c p q = div-lt-div_of_pos_right q p
 
-  pub nz_one : ⦃m : MulZeroOneClass R⦄ ⦃n : Nontrivial R⦄ → NeZero (𝟙 {α = R})
-  nz_one = NeZero.one
+  pub gcongr_lt-div_right : (c : K) {a b : K} → 𝟘 < c → b < a → 𝟘 < b → c / a < c / b
+  gcongr_lt-div_right c p q r = div-lt-div_of_pos_left p r q
 
-  pub nz_neg : ⦃m : SubtractionMonoid R⦄ {a : R} → NeZero a → NeZero (- a)
-  nz_neg h = nz_of_ne (neg-ne-zero.1 (ne-zero_of h))
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄ where
+  mod _ ⦃h : IsOrderedRing R⦄ where
+    pub gcongr_ge_exponent : {a : R} {m n : ℕ} → 𝟘 ≤ a → a ≤ 𝟙 → n ≤ m → a ^ m ≤ a ^ n
+    gcongr_ge_exponent p q r = pow-le-pow_of_le-one p q r
 
-  pub nz_sub : ⦃m : SubtractionMonoid R⦄ {a b : R} → a ≢ b → NeZero (a - b)
-  nz_sub h = nz_of_ne (sub-ne-zero_of_ne h)
+    pub gcongr_le-nsmul : {a b : R} {n : ℕ} → a ≤ b → n • a ≤ n • b
+    gcongr_le-nsmul {n} p = nsmul-le-nsmul_right p n
 
-  pub nz_sub' : ⦃m : SubtractionMonoid R⦄ {a b : R} → b ≢ a → NeZero (a - b)
-  nz_sub' h = nz_sub λ e. h (sym e)
+  mod _ ⦃h : IsStrictOrderedRing R⦄ where
+    pub gcongr_lt_exponent : {a : R} {m n : ℕ} → 𝟙 < a → m < n → a ^ m < a ^ n
+    gcongr_lt_exponent = pow-lt-pow_right₀
 
-  pub nz_mul : ⦃m : Mul R⦄ ⦃z : Zero R⦄ ⦃d : NoZeroDivisors R⦄ {a b : R}
-      → NeZero a
-      → NeZero b
-      → NeZero (a * b)
-  nz_mul h k = nz_of_ne (mul-ne-zero (ne-zero_of h) (ne-zero_of k))
+    pub gcongr_lt-pow' : {a b : R} {n : ℕ} → 𝟘 ≤ a → a < b → n ≢ 0 → a ^ n < b ^ n
+    gcongr_lt-pow' p q = pow-lt-pow_left₀ q p
 
-  pub nz_pow : ⦃m : MonoidWithZero R⦄ ⦃d : IsReduced R⦄ {a : R} {n : ℕ} → NeZero a → NeZero (a ^ n)
-  nz_pow {n} h = nz_of_ne (pow-ne-zero n (ne-zero_of h))
+    pub gcongr_lt-mul_of_lt_of_le : {a b c d : R} → a < b → c ≤ d → 𝟘 < c → 𝟘 ≤ b → a * c < b * d
+    gcongr_lt-mul_of_lt_of_le = mul-lt-mul
 
-  pub nz_prod {κ} :
-      ⦃m : CommMonoidWithZero R⦄ ⦃n : Nontrivial R⦄ ⦃d : NoZeroDivisors R⦄ {ι : Type κ}
-      ⦃cι : Coded ι⦄ {s : Finset ι} {f : ι → R}
-      → ((i : ι) → i ∈ s → NeZero (f i))
-      → NeZero (∏∈ s f)
-  nz_prod h = nz_of_ne (Finset.prod-ne-zero_iff.1 λ i hi. ne-zero_of (h i hi))
+    pub gcongr_lt-mul_of_le_of_lt : {a b c d : R} → a ≤ b → c < d → 𝟘 ≤ c → 𝟘 < b → a * c < b * d
+    gcongr_lt-mul_of_le_of_lt = mul-lt-mul'
 
-  mod _ ⦃g : GroupWithZero R⦄ {a : R} (h : NeZero a) where
-    pub nz_inv : NeZero (a ⁻¹)
-    nz_inv = nz_of_ne (inv-ne-zero (ne-zero_of h))
+pub gcongr_le-prod {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : CommSemiring R⦄ ⦃o : PartialOrder R⦄ ⦃h : IsOrderedRing R⦄
+    {ι : Type κ} ⦃cι : Coded ι⦄ {f g : ι → R} {t : Finset ι}
+    → ((i : ι) → i ∈ t → f i ≤ g i)
+    → ((i : ι) → i ∈ t → 𝟘 ≤ f i)
+    → ∏∈ t f ≤ ∏∈ t g
+gcongr_le-prod p q = Finset.prod-le-prod₀ q p
 
-    pub nz_div : {b : R} → NeZero b → NeZero (a / b)
-    nz_div k = nz_of_ne (div-ne-zero (ne-zero_of h) (ne-zero_of k))
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃r : Ring R⦄ ⦃o : LinearOrder R⦄
+    ⦃h : IsStrictOrderedRing R⦄ where
+  pub gcongr_le-abs : {a b : R} → 𝟘 ≤ a → a ≤ b → ∣ a ∣ ≤ ∣ b ∣
+  gcongr_le-abs = abs-le-abs_of_nonneg
 
-    pub nz_zpow : {n : ℤ} → NeZero (a ^ n)
-    nz_zpow {n} = nz_of_ne (zpow-ne-zero n (ne-zero_of h))
+  pub gcongr_ge-mul_left : {a b c : R} → b ≤ a → c ≤ 𝟘 → c * a ≤ c * b
+  gcongr_ge-mul_left = mul-le-mul_of_nonpos_left
 
-  pub nz_cast : ⦃m : AddMonoidWithOne R⦄ ⦃z : CharZero R⦄ {n : ℕ} → NeZero n → NeZero (ℕ↑ {R = R} n)
-  nz_cast h = nz_of_ne (Nat.cast-ne-zero.1 (ne-zero_of h))
+  pub gcongr_ge-mul_right : {a b c : R} → b ≤ a → c ≤ 𝟘 → a * c ≤ b * c
+  gcongr_ge-mul_right = mul-le-mul_of_nonpos_right
 
-  pub nz_cast-add-one :
-      ⦃m : AddMonoidWithOne R⦄ ⦃z : CharZero R⦄ {n : ℕ} → NeZero (ℕ↑ {R = R} n + 𝟙)
-  nz_cast-add-one {n} = nz_of_ne (Nat.cast-add-one-ne-zero n)
+  pub gcongr_le-int_cast : {m n : ℤ} → m ≤ n → ℤ↑ {R = R} m ≤ ℤ↑ n
+  gcongr_le-int_cast = (Int.cast-le ⦃h = NeZero.one⦄).1
 
-  pub nz_cast-add :
-      ⦃m : AddMonoidWithOne R⦄ ⦃z : CharZero R⦄ {n k : ℕ} → NeZero (ℕ↑ {R = R} n + ℕ↑ (suc k))
-  nz_cast-add {n} {k} =
-      nz_of_ne λ e. Nat.succ-ne-zero (n + k) (Nat.cast-eq-zero.0 (Nat.cast-add n (suc k) ∙ e))
+  pub gcongr_lt-int_cast : {m n : ℤ} → m < n → ℤ↑ {R = R} m < ℤ↑ n
+  gcongr_lt-int_cast = (Int.cast-lt ⦃h = NeZero.one⦄).1
 
-  pub nz_int_cast :
-      ⦃m : AddGroupWithOne R⦄ ⦃z : CharZero R⦄ {n : ℤ} → NeZero n → NeZero (ℤ↑ {R = R} n)
-  nz_int_cast h = nz_of_ne (Int.cast-ne-zero.1 (ne-zero_of h))
+  pub gcongr_le-pos_part : {a b : R} → a ≤ b → a ⁺ ≤ b ⁺
+  gcongr_le-pos_part = Monotone.imp pos_part_mono
 
-  pub nz_rat_cast : ⦃m : DivisionRing R⦄ ⦃z : CharZero R⦄ {q : ℚ} → NeZero q → NeZero (ℚ↑ {R = R} q)
-  nz_rat_cast h = nz_of_ne (Rat.cast-ne-zero.1 (ne-zero_of h))
+  pub gcongr_le-neg_part : {a b : R} → b ≤ a → a ⁻ ≤ b ⁻
+  gcongr_le-neg_part = Antitone.imp neg_part_anti
 
-  pub nz_algebra_map {κ} :
-      ⦃f : Field R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃s : Semiring A⦄ ⦃n : Nontrivial A⦄
-      ⦃alg : Algebra R A⦄ {a : R}
-      → NeZero a
-      → NeZero (⟦ algebra_map R A ⟧ a)
-  nz_algebra_map {A} h = nz_of_ne ((map-ne-zero {M₀' = A} (algebra_map R A)).1 (ne-zero_of h))
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Semifield K⦄ ⦃o : LinearOrder K⦄
+    ⦃h : IsStrictOrderedRing K⦄ where
+  pub gcongr_lt-inv : {a b : K} → b < a → 𝟘 < b → a ⁻¹ < b ⁻¹
+  gcongr_lt-inv p q = inv-StrictAnti₀ q p
 
-  pub nz_smul {κ} :
-      ⦃s : Semiring R⦄ ⦃c : IsCancelMulZero R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃m : AddCommMonoid M⦄
-      ⦃w : Module R M⦄ ⦃t : Module.IsTorsionFree R M⦄ {a : R} {x : M}
-      → NeZero a
-      → NeZero x
-      → NeZero (a • x)
-  nz_smul h k = nz_of_ne (smul-ne-zero (ne-zero_of h) (ne-zero_of k))
+  pub gcongr_lt-div : {a b c d : K} → a < b → d ≤ c → 𝟘 ≤ b → 𝟘 < d → a / c < b / d
+  gcongr_lt-div = div-lt-div₀
 
-  mod _ ⦃m : MonoidWithZero R⦄ where
-    pub nz_unit : ⦃n : Nontrivial R⦄ {u : R ˣ} → NeZero u.val
-    nz_unit {u} = nz_of_ne (Units.ne-zero u)
+  pub gcongr_lt-div' : {a b c d : K} → a ≤ b → d < c → 𝟘 < b → 𝟘 < d → a / c < b / d
+  gcongr_lt-div' = div-lt-div₀'
 
-    pub nz_of_IsUnit : ⦃n : Nontrivial R⦄ {a : R} → IsUnit a → NeZero a
-    nz_of_IsUnit h = nz_of_ne (IsUnit.ne-zero h)
+  pub gcongr_le-zpow : {a b : K} {n : ℤ} → 𝟘 ≤ a → a ≤ b → 𝟘 ≤ n → a ^ n ≤ b ^ n
+  gcongr_le-zpow p q r = zpow-le-zpow_left₀ r p q
 
-    pub nz_of_Irreducible : {a : R} → Irreducible a → NeZero a
-    nz_of_Irreducible h = nz_of_ne (Irreducible.ne-zero h)
+  pub gcongr_le_zexponent : {a : K} {m n : ℤ} → 𝟙 ≤ a → m ≤ n → a ^ m ≤ a ^ n
+  gcongr_le_zexponent = zpow-le-zpow_right₀
 
-  pub nz_of_Prime : ⦃m : CommMonoidWithZero R⦄ {a : R} → Prime a → NeZero a
-  nz_of_Prime h = nz_of_ne (Prime.ne-zero h)
+  pub gcongr_lt_zexponent : {a : K} {m n : ℤ} → 𝟙 < a → m < n → a ^ m < a ^ n
+  gcongr_lt_zexponent = zpow-lt-zpow_right₀
 
-  mod _ ⦃s : Semiring R⦄ where
-    pub nz_C : {a : R} → NeZero a → NeZero (𝐂 a)
-    nz_C h = nz_of_ne (Polynomial.C-ne-zero.1 (ne-zero_of h))
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Field K⦄ ⦃o : LinearOrder K⦄ ⦃h : IsStrictOrderedRing K⦄
+    {p q : ℚ} where
+  pub gcongr_le-rat_cast : p ≤ q → ℚ↑ {R = K} p ≤ ℚ↑ q
+  gcongr_le-rat_cast = Rat.cast-le.1
 
-    pub nz_X : ⦃n : Nontrivial R⦄ → NeZero (𝐗 {R = R})
-    nz_X = nz_of_ne Polynomial.X-ne-zero
+  pub gcongr_lt-rat_cast : p < q → ℚ↑ {R = K} p < ℚ↑ q
+  gcongr_lt-rat_cast = Rat.cast-lt.1
 
-    pub nz_X-add-C : ⦃n : Nontrivial R⦄ {a : R} → NeZero (𝐗 + 𝐂 a)
-    nz_X-add-C {a} = nz_of_ne (Polynomial.X-add-C-ne-zero a)
+pub nat_exponent_le : {a m n : ℕ} → 0 < a → m ≤ n → a ^ m ≤ a ^ n
+nat_exponent_le h = Nat.pow-le-pow_right h
 
-    pub nz_of_Monic : ⦃n : Nontrivial R⦄ {p : R [X]} → Polynomial.Monic p → NeZero p
-    nz_of_Monic h = nz_of_ne (Polynomial.Monic.ne-zero h)
+-- ---- bounds between sides of two shapes
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄
+    ⦃h : IsStrictOrderedRing R⦄ {a b c : R} where
+  pub bound_le-add_nonneg : a ≤ b → 𝟘 ≤ c → a ≤ b + c
+  bound_le-add_nonneg = le-add_of_le_of_nonneg
 
-  pub nz_X-sub-C : ⦃r : Ring R⦄ ⦃n : Nontrivial R⦄ {a : R} → NeZero (𝐗 - 𝐂 a)
-  nz_X-sub-C {a} = nz_of_ne (Polynomial.X-sub-C-ne-zero a)
+  pub bound_le_nonneg_add : a ≤ b → 𝟘 ≤ c → a ≤ c + b
+  bound_le_nonneg_add p q = le-add_of_nonneg_of_le q p
 
-pub nz_nat_pos : {a : ℕ} → 0 < a → NeZero a
-nz_nat_pos = nz_of_pos
+  pub bound_lt-add-pos : a ≤ b → 𝟘 < c → a < b + c
+  bound_lt-add-pos = lt-add_of_le_of_pos
 
-pub nz_int_pos : {a : ℤ} → 𝟘 < a → NeZero a
-nz_int_pos = nz_of_pos
+  pub bound_lt-pos-add : a ≤ b → 𝟘 < c → a < c + b
+  bound_lt-pos-add p q = lt-add_of_pos_of_le q p
 
-pub nz_int_neg : {a : ℤ} → a < 𝟘 → NeZero a
-nz_int_neg = nz_of_neg
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄
+    ⦃h : IsStrictOrderedRing R⦄ {a b : R} where
+  pub bound_le-mul_large : 𝟘 ≤ a → 𝟙 ≤ b → a ≤ a * b
+  bound_le-mul_large = le-mul_of_one-le_right
 
-pub nz_rat_pos : {a : ℚ} → 𝟘 < a → NeZero a
-nz_rat_pos = nz_of_pos
+  pub bound_le_large_mul : 𝟘 ≤ a → 𝟙 ≤ b → a ≤ b * a
+  bound_le_large_mul = le-mul_of_one-le_left
 
-pub nz_rat_neg : {a : ℚ} → a < 𝟘 → NeZero a
-nz_rat_neg = nz_of_neg
+  pub bound_mul_small_le : 𝟘 ≤ a → b ≤ 𝟙 → a * b ≤ a
+  bound_mul_small_le = mul-le_of_le-one_right
 
-pub nz_real_pos : {a : ℝ} → 𝟘 < a → NeZero a
-nz_real_pos = nz_of_pos
-
-pub nz_real_neg : {a : ℝ} → a < 𝟘 → NeZero a
-nz_real_neg = nz_of_neg
-
-pub nz_suc : {n : ℕ} → NeZero (suc n)
-nz_suc {n} = nz_of_ne (Nat.succ-ne-zero n)
-
-pub nz_factorial : {n : ℕ} → NeZero (n !)
-nz_factorial {n} = nz_of_ne (Nat.factorial-ne-zero n)
-
-pub nz_of_nat_prime : {p : ℕ} → Nat.Prime p → NeZero p
-nz_of_nat_prime h = nz_of_ne (Nat.Prime.ne-zero h)
-
-pub nz_I : NeZero Complex.I
-nz_I = nz_of_ne Complex.I-ne-zero
-
-pub nz_of_real : {x : ℝ} → NeZero x → NeZero (↑ℂ x)
-nz_of_real h = nz_of_ne (Complex.of_real-ne-zero.1 (ne-zero_of h))
+  pub bound_small_mul-le : 𝟘 ≤ a → b ≤ 𝟙 → b * a ≤ a
+  bound_small_mul-le = mul-le_of_le-one_left
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  pub even_pow-suc : ⦃s : Semiring R⦄ {a : R} {n : ℕ} → Even a → Even (a ^ suc n)
-  even_pow-suc {n} h = Even.pow_of_ne-zero h (Nat.succ-ne-zero n)
+  pub bound_mul-le-one : a ≤ 𝟙 → 𝟘 ≤ b → b ≤ 𝟙 → a * b ≤ 𝟙
+  bound_mul-le-one p q r = le_trans (small_mul_le' q p) r
+    where
+      small_mul_le' : 𝟘 ≤ b → a ≤ 𝟙 → a * b ≤ b
+      small_mul_le' = mul-le_of_le-one_left
 
-  mod _ ⦃s : CommSemiring R⦄ {a b : R} where
-    pub nilpotent_add : IsNilpotent a → IsNilpotent b → IsNilpotent (a + b)
-    nilpotent_add = Commute.IsNilpotent-add (Commute.all a b)
+  pub bound_one-le-mul : 𝟙 ≤ a → 𝟙 ≤ b → 𝟙 ≤ a * b
+  bound_one-le-mul = one-le-mul_of_one-le_of_one-le
 
-    pub nilpotent_mul_left : IsNilpotent b → IsNilpotent (a * b)
-    nilpotent_mul_left = Commute.IsNilpotent-mul_left (Commute.all a b)
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃r : Ring R⦄ ⦃o : LinearOrder R⦄ ⦃h : IsStrictOrderedRing R⦄
+    {a b c : R} where
+  pub bound_sub_nonneg_le : a ≤ b → 𝟘 ≤ c → a - c ≤ b
+  bound_sub_nonneg_le p q = le_trans (sub-le_self a q) p
 
-    pub nilpotent_mul_right : IsNilpotent a → IsNilpotent (a * b)
-    nilpotent_mul_right = Commute.IsNilpotent-mul_right (Commute.all a b)
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-  pub ideal_span-mem : {s : Set R} {x : R} → x ∈ s → x ∈ Ideal.span s
-  ideal_span-mem h = SetLike.mem-coe.0 (out_subset Ideal.subset-span _ h)
-
-  pub ideal_pow-mem : {I : Ideal R} {a : R} {n : ℕ} → a ∈ I → a ^ suc n ∈ I
-  ideal_pow-mem {I} {n} h = Ideal.pow-mem_of_mem I h (suc n) (Nat.succ-pos n)
-
-pub normal_conj-mem {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} ⦃nH : Subgroup.Normal H⦄ {g x : G}
-    → x ∈ H
-    → g * x * g ⁻¹ ∈ H
-normal_conj-mem ⦃nH⦄ {g} {x} h = Subgroup.Normal.conj-mem nH x h g
-
-pub normal_conj-mem' {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} ⦃nH : Subgroup.Normal H⦄ {g x : G}
-    → x ∈ H
-    → g ⁻¹ * x * g ∈ H
-normal_conj-mem' ⦃nH⦄ {g} {x} h = Subgroup.Normal.conj-mem' nH x h g
-
-mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃slS : SetLike S α⦄ {W : S}
-    {a : α} where
-  pub singleton_within : a ∈ W → ｛ a ｝ˢ ⊆ SetLike.coe W
-  singleton_within h = Set.singleton-subset_iff.1 (SetLike.mem-coe.1 h)
-
-  pub insert_within : {s : Set α} → a ∈ W → s ⊆ SetLike.coe W → insert a s ⊆ SetLike.coe W
-  insert_within h k = Set.insert-subset_iff.1 (SetLike.mem-coe.1 h, k)
-
-pub ideal_span-le {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {s : Set R} {I : Ideal R}
-    → s ⊆ ⟦ I ⟧
-    → Ideal.span s ≤ I
-ideal_span-le = Ideal.span-le.1
-
-pub span-le {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃w : Module R M⦄ {s : Set M} {W : Submodule R M}
-    → s ⊆ ⟦ W ⟧
-    → Submodule.span R s ≤ W
-span-le = Submodule.span-le.1
-
-pub subgroup_closure-le {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {s : Set G} {H : Subgroup G}
-    → s ⊆ ⟦ H ⟧
-    → Subgroup.closure s ≤ H
-subgroup_closure-le {H} = (Subgroup.closure-le H).1
-
-pub add_subgroup_closure-le {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {s : Set G} {H : AddSubgroup G}
-    → s ⊆ ⟦ H ⟧
-    → AddSubgroup.closure s ≤ H
-add_subgroup_closure-le {H} = (AddSubgroup.closure-le H).1
-
-pub subring_closure-le {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ {s : Set R} {S : Subring R}
-    → s ⊆ ⟦ S ⟧
-    → Subring.closure s ≤ S
-subring_closure-le = Subring.closure-le.1
-
-pub algebra_adjoin-le {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-    ⦃alg : Algebra R A⦄ {s : Set A} {S : Subalgebra R A}
-    → s ⊆ ⟦ S ⟧
-    → Algebra.adjoin R s ≤ S
-algebra_adjoin-le = Algebra.adjoin-le
-
-pub field_adjoin-le {ℓ κ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-    ⦃alg : Algebra K L⦄ {s : Set L} {F : IntermediateField K L}
-    → s ⊆ ⟦ F ⟧
-    → IntermediateField.adjoin K s ≤ F
-field_adjoin-le = IntermediateField.adjoin-le_iff.1
-
-pub dvd-pow-suc {ℓ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃m : Monoid M⦄ {a b : M} {n : ℕ} → a ∣ b → a ∣ b ^ suc n
-dvd-pow-suc {n} h = dvd-pow h (Nat.succ-ne-zero n)
-
-pub nat_dvd-pow : {a b n : ℕ} → a ∣ b → a ∣ b ^ suc n
-nat_dvd-pow = dvd-pow-suc
-
-pub int_dvd-pow : {a b : ℤ} {n : ℕ} → a ∣ b → a ∣ b ^ suc n
-int_dvd-pow = dvd-pow-suc
-
-pub int_dvd-neg : {a b : ℤ} → a ∣ b → a ∣ - b
-int_dvd-neg = Int.dvd-neg.1
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  mod _ ⦃r : CommRing R⦄ {a b : R} where
-    pub nilpotent_sub : IsNilpotent a → IsNilpotent b → IsNilpotent (a - b)
-    nilpotent_sub = Commute.IsNilpotent-sub (Commute.all a b)
-
-  pub nilpotent_pow :
-      ⦃m : MonoidWithZero R⦄ {a : R} {n : ℕ} → IsNilpotent a → IsNilpotent (a ^ suc n)
-  nilpotent_pow {n} h = IsNilpotent.pow-succ n h
-
-  pub monic_X-sub-one : ⦃r : Ring R⦄ → Polynomial.Monic {R = R} (𝐗 - 𝟙)
-  monic_X-sub-one = rw Polynomial.C_1 at (Polynomial.Monic.X-sub-C (𝟙 {α = R}))
-
-  pub monic_X-add-one : ⦃s : Semiring R⦄ → Polynomial.Monic {R = R} (𝐗 + 𝟙)
-  monic_X-add-one = rw Polynomial.C_1 at (Polynomial.Monic.X-add-C (𝟙 {α = R}))
-
-  pub radical_mem : ⦃s : CommSemiring R⦄ {I : Ideal R} {a : R} → a ∈ I → a ∈ Ideal.radical I
-  radical_mem {a} h = out_le R Ideal.le-radical a h
-
-  pub ideal_comap-mem {κ μ} :
-      {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-      ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄ {f : F} {I : Ideal S} {a : R}
-      → ⟦ f ⟧⟨ flF ⟩ a ∈ I
-      → a ∈ Ideal.comap {R = R} f I
-  ideal_comap-mem = Ideal.mem-comap.1
-
-  pub ideal_inf-mem : ⦃s : Semiring R⦄ {I J : Ideal R} {a : R} → a ∈ I → a ∈ J → a ∈ I ⊓ J
-  ideal_inf-mem h k = Ideal.mem-inf.1 (h, k)
-
-  pub subgroup_inf-mem : ⦃g : Group R⦄ {H K : Subgroup R} {a : R} → a ∈ H → a ∈ K → a ∈ H ⊓ K
-  subgroup_inf-mem h k = Subgroup.mem-inf.1 (h, k)
-
-  pub subgroup_comap-mem {κ} :
-      ⦃g : Group R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃gS : Group S⦄ {f : R →* S} {H : Subgroup S} {a : R}
-      → ⟦ f ⟧ a ∈ H
-      → a ∈ Subgroup.comap f H
-  subgroup_comap-mem = Subgroup.mem-comap.1
-
-pub ruleset closure_rules = (zero-mem, one-mem, add-mem, sub-mem, neg-mem, mul-mem, inv-mem,
-    div-mem, pow-mem, zpow-mem, nsmul-mem, zsmul-mem, nat_cast-mem, int_cast-mem,
-    SubfieldClass.rat_cast-mem, sum-mem, prod-mem, Submodule.smul-mem, Subalgebra.smul-mem,
-    IntermediateField.smul-mem, Subalgebra.algebra_map-mem, IntermediateField.algebra_map-mem,
-    Ideal.mul-mem_left, Ideal.mul-mem_right, ideal_pow-mem, Ideal.mul-mem-mul, Ideal.pow-mem-pow,
-    Submodule.smul-mem-smul, normal_conj-mem, normal_conj-mem', ideal_span-mem,
-    Submodule.mem-span_of_mem, Subgroup.mem-closure_of_mem, AddSubgroup.mem-closure_of_mem,
-    Submonoid.mem-closure_of_mem, AddSubmonoid.mem-closure_of_mem, Subsemiring.mem-closure_of_mem,
-    Subring.mem-closure_of_mem, Subfield.mem-closure_of_mem, Algebra.mem-adjoin_of_mem,
-    IntermediateField.mem-adjoin_of_mem, Subgroup.mem-zpowers, AddSubgroup.mem-zmultiples,
-    Submonoid.mem-powers, Set.mem-singleton, Set.mem-insert, Set.mem-insert_of_mem,
-    Submodule.mem-sup_left, Submodule.mem-sup_right, Ideal.mem-sup_left, Ideal.mem-sup_right,
-    Subgroup.mem-sup_left, Subgroup.mem-sup_right, AddSubgroup.mem-sup_left,
-    AddSubgroup.mem-sup_right, Submodule.mem-top, Subgroup.mem-top, AddSubgroup.mem-top,
-    Ideal.mem-map_of_mem, Submodule.mem-map_of_mem, Subgroup.mem-map_of_mem,
-    LinearMap.mem-range_self, singleton_within, insert_within, ideal_span-le, span-le,
-    subgroup_closure-le, add_subgroup_closure-le, subring_closure-le, algebra_adjoin-le,
-    field_adjoin-le, Nat.dvd_refl, Nat.dvd-add, Nat.dvd-sub, Nat.mul-dvd-mul,
-    Nat.dvd-mul_left_of_dvd, Nat.dvd-mul_right_of_dvd, Nat.dvd-zero, nat_dvd-pow, Int.dvd_refl,
-    Int.dvd-add, Int.dvd-sub, int_dvd-neg, Int.mul-dvd-mul, Int.dvd-mul_of_dvd_left,
-    Int.dvd-mul_of_dvd_right, Int.dvd-zero, int_dvd-pow, dvd_refl, dvd-add, dvd-sub,
-    Dvd.dvd-neg_right, mul-dvd-mul, dvd-mul_of_dvd_left, dvd-mul_of_dvd_right, dvd-zero,
-    dvd-pow-suc, pow-dvd-pow_of_dvd, Finset.dvd-sum, Nat.dvd_trans, Int.dvd_trans, dvd_trans,
-    IsUnit.one, IsUnit.mul, IsUnit.pow, IsUnit.neg, IsUnit.inv, Units.is_unit, IsUnit.map,
-    Commute.refl, Commute.one_left, Commute.one_right, Commute.zero_left, Commute.zero_right,
-    Commute.mul_left, Commute.mul_right, Commute.add_left, Commute.add_right, Commute.sub_left,
-    Commute.sub_right, Commute.neg_left, Commute.neg_right, Commute.pow_left, Commute.pow_right,
-    Commute.inv_left, Commute.inv_right, Commute.zpow_left, Commute.zpow_right, Commute.smul_left,
-    Commute.smul_right, Nat.cast-Commute, Nat.Commute-cast, Commute.int_cast_left,
-    Commute.int_cast_right, Algebra.Commute-algebra_map_left, Algebra.Commute-algebra_map_right,
-    Commute.sum_left, Commute.sum_right, Commute.symm, IsIntegral.zero, IsIntegral.one,
-    IsIntegral.add, IsIntegral.sub, IsIntegral.neg, IsIntegral.mul, IsIntegral.pow, IsIntegral.sum,
-    IsIntegral.prod, IsIntegral.nat_cast, IsIntegral.int_cast, is_integral-algebra_map,
-    IsIntegral.inv, IsAlgebraic.zero, IsAlgebraic.one, IsAlgebraic.add, IsAlgebraic.sub,
-    IsAlgebraic.neg, IsAlgebraic.mul, IsAlgebraic.pow, IsAlgebraic.inv, IsAlgebraic.nat_cast,
-    IsAlgebraic.int_cast, is_algebraic-algebra_map, IsIntegral.is_algebraic, IsCoprime.one_left,
-    IsCoprime.one_right, IsCoprime.mul_left, IsCoprime.mul_right, IsCoprime.pow_left,
-    IsCoprime.pow_right, IsCoprime.neg_left, IsCoprime.neg_right, IsCoprime.prod_left,
-    IsCoprime.prod_right, IsCoprime.symm, Nat.Coprime.one_left, Nat.Coprime.one_right,
-    Nat.Coprime.mul_left, Nat.Coprime.mul_right, Nat.Coprime.pow_left, Nat.Coprime.pow_right,
-    Nat.Coprime.prod_left, Nat.Coprime.prod_right, Nat.Coprime.symm, IsNilpotent.zero,
-    IsNilpotent.neg, nilpotent_add, nilpotent_mul_left, nilpotent_mul_right, nilpotent_sub,
-    nilpotent_pow, IsNilpotent.IsUnit-one-sub, IsNilpotent.IsUnit-one-add,
-    IsNilpotent.IsUnit-sub-one, IsNilpotent.IsUnit-add-one, Polynomial.Monic.one,
-    Polynomial.Monic.X, Polynomial.Monic.X-pow, Polynomial.Monic.X-sub-C, Polynomial.Monic.X-add-C,
-    monic_X-sub-one, monic_X-add-one, Polynomial.Monic.mul, Polynomial.Monic.pow,
-    Polynomial.Monic.prod_of_Monic, Polynomial.Monic.map, minpoly-monic, Polynomial.Splits.C,
-    Polynomial.Splits.X, Polynomial.Splits.X-sub-C, Polynomial.Splits.mul, Polynomial.Splits.pow,
-    Polynomial.Splits.neg, Polynomial.Splits.prod, IsIdempotentElem.zero, IsIdempotentElem.one,
-    IsIdempotentElem.one-sub, IsIdempotentElem.mul, IsIdempotentElem.mul_of_Commute,
-    Associated.refl, Associated.mul-mul, Associated.pow-pow, Associated.symm, IsSelfAdjoint.zero,
-    IsSelfAdjoint.one, IsSelfAdjoint.add, IsSelfAdjoint.sub, IsSelfAdjoint.neg, IsSelfAdjoint.pow,
-    IsSelfAdjoint.star-mul_self, IsSelfAdjoint.mul-star_self, IsSelfAdjoint.add-star_self,
-    Matrix.IsSymm.zero, Matrix.IsSymm.one, Matrix.IsSymm.add, Matrix.IsSymm.sub, Matrix.IsSymm.neg,
-    Matrix.IsSymm.smul, Matrix.IsSymm.pow, Matrix.IsSymm.transpose,
-    Matrix.IsSymm.mul-transpose_self, Matrix.IsSymm.transpose-mul_self,
-    Matrix.IsSymm.add-transpose_self, Matrix.IsSymm.diagonal, Submodule.Fg.bot,
-    Submodule.Fg.span-singleton, Submodule.Fg.sup, Submodule.Fg.map, IsOfFinOrder.one,
-    IsOfFinOrder.mul, IsOfFinOrder.inv, IsOfFinOrder.pow, IsOfFinOrder.zpow, IsRegular.one,
-    IsRegular.mul, IsRegular.pow, IsUnit.is_regular, radical_mem, ideal_comap-mem, ideal_inf-mem,
-    subgroup_inf-mem, subgroup_comap-mem, IsSquare.one, IsSquare.mul, IsSquare.pow, IsSquare.sq,
-    IsSquare.mul_self, Even.zero, Even.two, Even.add, Even.sub, Even.neg, Even.mul_left,
-    Even.mul_right, even_pow-suc, Odd.add-Odd, Odd.sub-Odd, Odd.one, Odd.mul, Odd.pow, Odd.neg,
-    Even.add-Odd, Odd.add-Even, Odd.sub-Even, Even.sub-Odd, ne-zero_of, nat_ne-zero_of, nz_of_ne,
-    nz_of_pos, nz_of_neg, nz_nat_pos, nz_int_pos, nz_int_neg, nz_rat_pos, nz_rat_neg, nz_real_pos,
-    nz_real_neg, nz_one, nz_neg, nz_sub, nz_sub', nz_mul, nz_pow, nz_prod, nz_inv, nz_div, nz_zpow,
-    nz_cast, nz_cast-add-one, nz_cast-add, nz_int_cast, nz_rat_cast, nz_algebra_map, nz_smul,
-    nz_unit, nz_of_IsUnit, nz_of_Irreducible, nz_of_Prime, nz_C, nz_X, nz_X-add-C, nz_X-sub-C,
-    nz_of_Monic, nz_suc, nz_factorial, nz_of_nat_prime, nz_I, nz_of_real)
+  pub bound_sub-pos-lt : a ≤ b → 𝟘 < c → a - c < b
+  bound_sub-pos-lt p q = lt_of_lt_of_le (sub-lt_self a q) p
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃r : Ring R⦄ ⦃o : LinearOrder R⦄ ⦃h : IsStrictOrderedRing R⦄
+    {a : R} where
+  pub bound_le-abs_self : a ≤ ∣ a ∣
+  bound_le-abs_self = le-abs_self a
+
+  pub bound_neg-le-abs : - a ≤ ∣ a ∣
+  bound_neg-le-abs = neg-le-abs a
+
+  pub bound_neg-abs-le : - ∣ a ∣ ≤ a
+  bound_neg-abs-le = neg-abs-le a
+
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Semifield K⦄ ⦃o : LinearOrder K⦄
+    ⦃h : IsStrictOrderedRing K⦄ {a b : K} where
+  pub bound_div_large_le : 𝟘 ≤ a → 𝟙 ≤ b → a / b ≤ a
+  bound_div_large_le = div-le_self
+
+  pub bound_div_large_lt : 𝟘 < a → 𝟙 < b → a / b < a
+  bound_div_large_lt = div-lt_self
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄
+    ⦃h : IsStrictOrderedRing R⦄ {n : ℕ} where
+  pub bound_pow-le-one : {a : R} → 𝟘 ≤ a → a ≤ 𝟙 → a ^ n ≤ 𝟙
+  bound_pow-le-one = pow-le-one₀
+
+  pub bound_one-le-pow : {a : R} → 𝟙 ≤ a → 𝟙 ≤ a ^ n
+  bound_one-le-pow p = one-le-pow₀ p
+
+  pub bound_one-le-cast : 0 < n → 𝟙 {α = R} ≤ ℕ↑ n
+  bound_one-le-cast h = Nat.one-le-cast.1 (Nat.succ-le_of_lt h)
+
+-- ---- `grw` looks no structure up from the fields that a goal shows
+mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ {i : Le M} where
+  abbrev Below : M → M → Type 0
+  Below = ◌≤◌ ⦃i = i⦄
+
+  mod _ ⦃o : Preorder M⦄ ⦃e : Is i o.to_le⦄ where
+    pub grw_refl : (a : M) → Below a a
+    grw_refl a = rw (is_eq e) (le_refl a)
+
+    pub grw_trans : {a b c : M} → Below a b → Below b c → Below a c
+    grw_trans {a} {b} {c} = rw (is_eq e) le_trans
+
+  mod _ ⦃o : PartialOrder M⦄ ⦃e : Is i o.to_le⦄ where
+    pub grw_add :
+        {j : Add M} ⦃m : AddCommMonoid M⦄ ⦃h : IsOrderedAddMonoid M⦄ ⦃f : Is j m.to_add⦄
+        {a b c d : M}
+        → Below a b
+        → Below c d
+        → Below (◌+◌ ⦃i = j⦄ a c) (◌+◌ ⦃i = j⦄ b d)
+    grw_add ⦃f⦄ {a} {b} {c} {d} = rw (is_eq e, is_eq f) gcongr_le-add
+
+    pub grw_sub :
+        {j : Sub M} ⦃g : AddCommGroup M⦄ ⦃h : IsOrderedAddMonoid M⦄ ⦃f : Is j g.to_sub⦄
+        {a b c d : M}
+        → Below a b
+        → Below d c
+        → Below (◌-◌ ⦃i = j⦄ a c) (◌-◌ ⦃i = j⦄ b d)
+    grw_sub ⦃f⦄ {a} {b} {c} {d} = rw (is_eq e, is_eq f) gcongr_le-sub
+
+    pub grw_neg :
+        {j : Neg M} ⦃g : AddCommGroup M⦄ ⦃h : IsOrderedAddMonoid M⦄ ⦃f : Is j g.to_neg⦄ {a b : M}
+        → Below b a
+        → Below (-◌ ⦃i = j⦄ a) (-◌ ⦃i = j⦄ b)
+    grw_neg ⦃f⦄ {a} {b} = rw (is_eq e, is_eq f) neg-le-neg
+
+mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ {i : Lt M} where
+  abbrev Under : M → M → Type 0
+  Under = ◌<◌ ⦃i = i⦄
+
+  mod _ ⦃o : PartialOrder M⦄ ⦃e : Is i o.to_lt⦄ where
+    mod _ {j : Add M} ⦃m : AddCommMonoid M⦄ ⦃h : IsOrderedCancelAddMonoid M⦄ ⦃f : Is j m.to_add⦄
+        {a b c : M} where
+      pub grw_add-lt : Under a b → Under (a +⟬ j ⟭ c) (b +⟬ j ⟭ c)
+      grw_add-lt = rw (is_eq e, is_eq f) λ p. gcongr_lt-add p (le_refl c)
+
+      pub grw_add-lt' : Under a b → Under (c +⟬ j ⟭ a) (c +⟬ j ⟭ b)
+      grw_add-lt' = rw (is_eq e, is_eq f) (gcongr_lt-add' (le_refl c))
+
+    mod _ ⦃g : AddCommGroup M⦄ ⦃h : IsOrderedAddMonoid M⦄ where
+      pub grw_sub-lt :
+          {j : Sub M} ⦃f : Is j g.to_sub⦄ {a b c : M} → Under a b → Under (a -⟬ j ⟭ c) (b -⟬ j ⟭ c)
+      grw_sub-lt ⦃f⦄ {a} {b} {c} = rw (is_eq e, is_eq f) λ p. gcongr_lt-sub p (le_refl c)
+
+      pub grw_sub-lt' :
+          {j : Sub M} ⦃f : Is j g.to_sub⦄ {a b c : M} → Under b a → Under (c -⟬ j ⟭ a) (c -⟬ j ⟭ b)
+      grw_sub-lt' ⦃f⦄ {a} {b} {c} = rw (is_eq e, is_eq f) (gcongr_lt-sub' (le_refl c))
+
+      pub grw_neg-lt : {j : Neg M} ⦃f : Is j g.to_neg⦄ {a b : M}
+          → Under b a
+          → Under (-◌ ⦃i = j⦄ a) (-◌ ⦃i = j⦄ b)
+      grw_neg-lt ⦃f⦄ {a} {b} = rw (is_eq e, is_eq f) neg-lt-neg
+
+-- `grw (h, grw_rules) t`, by `h : a ≤ b`, `a < b` or `a ⊆ b`. Under a product list the sign of the
+-- other factor, unless it is a numeral: `gcongr_le-mul_left c hc`. Where a law asks something of
+-- the term that moves, give the step itself: `grw (gcongr_le-pow ha h, grw_rules) t`.
+pub ruleset grw_rules = (grw_refl, grw_trans, grw_add, grw_sub, grw_neg, sup-le-sup, inf-le-inf,
+    gcongr_le-cast, Set-union-subset-union, Set-inter-subset-inter, Set-sdiff-subset-sdiff,
+    Set-compl-subset-compl_of_subset, Set-image_mono, Set-preimage_mono, Finset-card-le-card,
+    grw_le-lt, grw_lt-le, grw_add-lt, grw_add-lt', grw_sub-lt, grw_sub-lt', grw_neg-lt,
+    monotone_rules)
+
+pub ruleset bound_rules = (bound_le-add_nonneg, bound_le_nonneg_add, bound_lt-add-pos,
+    bound_lt-pos-add, bound_le-mul_large, bound_le_large_mul, bound_mul_small_le,
+    bound_small_mul-le, bound_mul-le-one, bound_one-le-mul, bound_pow-le-one, bound_one-le-pow,
+    bound_one-le-cast, bound_sub_nonneg_le, bound_sub-pos-lt, bound_le-abs_self, bound_neg-le-abs,
+    bound_neg-abs-le, neg_nonpos_of_nonneg, neg-neg_of_pos, bound_div_large_le, bound_div_large_lt,
+    min-le_of_left_le, min-le_of_right_le, min-lt_of_left_lt, min-lt_of_right_lt, max-le, max-lt,
+    Nat.sub-le, Nat.div-le_self, Nat.mod-le, Nat.mod-lt, Nat.floor-le, Nat.le-ceil, Int.floor-le,
+    Int.le-ceil, Int.lt-floor-add-one, Nat.lt-floor-add-one, Int.fract-lt-one, Nat.lt-succ_self,
+    Set.subset-union_left, Set.subset-union_right, Set.inter-subset_left, Set.inter-subset_right,
+    Set.sdiff-subset, Set.subset-univ, Set.empty-subset, le-sup_left, le-sup_right, inf-le_left,
+    inf-le_right, le-top, bot-le, Finset.filter-subset, Finset.subset-univ, Finset.erase-subset,
+    Finset.sdiff-subset)
+
+-- `search gcongr_rules` compares two sides of one shape, by the hypotheses, `positivity` and simple
+-- bounds such as `a ≤ a + 𝟙`. For a monotone function of your own list `Monotone.imp hf`.
+pub ruleset gcongr_rules = (le_refl, gcongr_le-add, gcongr_lt-add, gcongr_lt-add', gcongr_le-sub,
+    gcongr_lt-sub, gcongr_lt-sub', neg-le-neg, neg-lt-neg, gcongr_le-mul_left, gcongr_le-mul_right,
+    gcongr_le-mul, gcongr_lt-mul_left, gcongr_lt-mul_right, gcongr_lt-mul, gcongr_le-div_left,
+    gcongr_le-div, gcongr_le-inv, gcongr_lt-div_left, gcongr_lt-div_right, gcongr_le-pow,
+    gcongr_le_exponent, gcongr_lt-pow, gcongr_le-cast, gcongr_lt-cast, gcongr_le-sum, sup-le-sup,
+    inf-le-inf, Set-union-subset-union, Set-inter-subset-inter, Set-sdiff-subset-sdiff,
+    Set-compl-subset-compl_of_subset, Set-image_mono, Set-preimage_mono, Finset-card-le-card,
+    gcongr_ge_exponent, gcongr_le-nsmul, gcongr_le-sum-subset, gcongr_lt_exponent, gcongr_lt-pow',
+    gcongr_lt-mul_of_lt_of_le, gcongr_lt-mul_of_le_of_lt, gcongr_lt-sum, gcongr_le-prod,
+    gcongr_le-abs, int_abs-le-abs_of_nonneg, gcongr_ge-mul_left, gcongr_ge-mul_right,
+    gcongr_le-int_cast, gcongr_lt-int_cast, gcongr_le-pos_part, gcongr_le-neg_part, gcongr_lt-inv,
+    gcongr_lt-div, gcongr_lt-div', gcongr_le-zpow, gcongr_le_zexponent, gcongr_lt_zexponent,
+    gcongr_le-rat_cast, gcongr_lt-rat_cast, nat_exponent_le, Nat.pow-lt-pow_right,
+    Nat.pow-lt-pow_left, Nat.div-le-div, Nat.factorial-lt_of_lt, Nat.succ-le-succ,
+    Nat.factorial-dvd-factorial, pow-dvd-pow, Int.ediv-le-ediv, smul-le-smul_of_nonneg_left,
+    smul-le-smul_of_nonneg_right, smul-lt-smul_of_pos_left, smul-lt-smul_of_pos_right,
+    cs_sup-le-cs_sup, cs_inf-le-cs_inf, ci_sup_mono, ci_inf_mono, i_sup_mono, i_inf_mono,
+    Set.indicator-le-indicator, Set.i_union_mono, Set.i_inter_mono, Set.bi_union_mono,
+    Finset.card-lt-card, Set.ncard-le-ncard, mul-le-mul', inv-le-inv', pow-le-pow_left',
+    div-le-div'', Finset.prod-le-prod, max-lt-max, min-lt-min, dvd_rules, monotone_rules,
+    positivity, bound_rules)

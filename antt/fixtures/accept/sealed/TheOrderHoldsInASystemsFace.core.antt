@@ -1,8 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The symbol": a symbol is assumed with what it entails wherever it is assumed, in a system's face too.
--- The component under Υ υk is typed, and agrees with the other, only because f unfolds there.
+-- docs/kernel/sealed.md, "The symbol": Υ υm ≤ Υ υk ≤ Υ υf, each step one declaration's bound. Under Υ υm alone all three unfold.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -17,5 +16,17 @@ sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
 symbol υk ≤ Υ υf
 
-partial : [Υ υk ∨ Υ υf] → Path ℕ (f zero) (suc (suc zero))
-partial = λ [Υ υk ∨ Υ υf]. [Υ υk ↦ ⟨_⟩ suc (suc zero) | Υ υf ↦ ⟨_⟩ f zero]
+δk : [Υ υf] → ℕ
+δk = λ [Υ υf]. f zero
+
+sealed k : Sub ℕ [Υ υk ↦ δk *]
+
+symbol υm ≤ Υ υk
+
+δm : [Υ υk] → ℕ
+δm = λ [Υ υk]. suc k
+
+sealed m : Sub ℕ [Υ υm ↦ δm *]
+
+all : [Υ υm] → Path ℕ m (suc (f zero))
+all = λ [Υ υm]. ⟨_⟩ suc (suc (suc zero))

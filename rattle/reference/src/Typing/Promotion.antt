@@ -1,171 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A shared borrow of a constant expression lasts for ever, and in a constant so does one of any value
--- that reads no variable from outside it.
+-- The typed tree, in which every coercion is explicit. `&&`, `||`, `while` and `?` are sugar.
 
 from Rattle.body.specs.Syntax use Variable
-from Rattle.body.specs.Types use shared
-from RattleReference.Names.Items use Id, a_constant, a_function, item
-from RattleReference.Names.Queries use contents_of, has_written_drop, is_among, lang_bound
-from RattleReference.Prelude use
-    Bool, List, [], accepted, all, any, false, is_empty, not, pure, suc, true, zero, ℕ,
-    if◌then◌else◌, ◌&&◌, ◌++◌, ◌==◌, ◌>>=◌, ◌||◌, ◌∷◌
-from RattleReference.Traits use ParamEnv, holds
-from RattleReference.Types use Ty, fuel, head, of_array, of_named, of_tuple
-from RattleReference.Typing.Tree use
-    Adjustment, Expr, Operation, Sort, Tree, adjusted, apply, autoref, between, binary, bind,
-    binding, block, call, case, cast, closure, cons, construct, declare, deref, discard, do_finally,
-    either, elements, equal_to, field, if_else, index, labeled, literal, local, loop, match,
-    matches, nil, operation, pointee, present, promoted, reborrow, repeat, static, subslice, to_dyn,
-    to_pointer, to_slice, type_of, unary, unchanged, variant, written
-mod Promotion (env : ParamEnv) (here : Id) where
-from RattleReference.Typing.Rules env use Rule, new_number
+from Rattle.body.specs.Types use Access
+from RattleLanguage.Syntax use BinaryOp, UnaryOp
+from RattleReference.Prelude use Bool, List, Option, String, [], count_from, length, true, ℕ, ◌∷◌
+from RattleReference.Types use Ty
 
-abbrev is_copy : Ty → Bool
-is_copy τ = elim (holds env (lang_bound env.items "copy" [ τ ]) tt) [
-  | accepted it ↦ it.0
-  | _ ↦ false
-]
+abbrev pub Label : Type 0
+Label = ℕ
 
--- It holds no cell, and no written `Drop`. A `MaybeUninit` may hide a cell, unless it is `Copy`.
-abbrev is_frozen : (depth : ℕ) → Ty → Bool
-is_frozen zero _ = false
-is_frozen (suc depth) τ =
-    let may_be : Bool = elim (head τ) [
-      | of_named id ↦
-          let it = item env.items id in
-          let may_be_cell = is_among [ "unsafe_cell", "maybe_uninit" ] it || it.is_extern in
-          not (has_written_drop env.items τ || may_be_cell)
-      | of_tuple ↦ true
-      | of_array ↦ true
-      | _ ↦ false
-    ] in
-    let copies = is_copy τ in
-    elim (may_be && not copies) [
-      | true ↦ all (is_frozen depth) (contents_of env.items τ)
-      | false ↦ copies
-    ]
+pub data Literal : Type 0 where
+  truth : Bool → Literal
+  bytes : List ℕ → Literal  -- an array, which is always promoted
+  fraction : (is_negative : Bool) (numerator denominator : ℕ) → Literal
 
-abbrev is_coercion : Adjustment → Bool
-is_coercion = elim [
-  | autoref shared ↦ true
-  | to_slice ↦ true
-  | to_dyn ↦ true
-  | reborrow ↦ true
-  | unchanged ↦ true
-  | _ ↦ false
-]
+pub data Adjustment : Type 0 where
+  deref overloaded_deref : Adjustment
+  autoref : Access → Adjustment
+  to_raw : Adjustment  -- of a place
+  to_const : Adjustment  -- of a `*mut`
+  to_slice : Adjustment  -- of a reference to an array
+  reborrow : Adjustment  -- `&*` or `&mut *`, of a pointer to a slice or a `dyn`
+  to_dyn : Adjustment  -- by `FromSized`
+  never_to_any : Adjustment
+  unchanged : Adjustment  -- the same value, which is no longer a place
 
--- It gives a value with nothing to drop and no cell, if its operands do.
-abbrev is_inert : Ty → Operation → Bool
-is_inert τ = elim [
-  | construct _ _ _ ↦ not (has_written_drop env.items τ)
-  | call id _ ↦ elim (item env.items id).kind [ a_constant _ _ ↦ is_frozen fuel τ | _ ↦ false ]
-  | written it ↦ is_coercion it
-  | adjusted it ↦ is_coercion it
-  | unary _ ↦ true
-  | binary _ ↦ true
-  | cast ↦ true
-  | repeat ↦ true
-  | field _ ↦ true
-  | index ↦ true
-  | to_pointer _ _ ↦ true
-  | _ ↦ false
-]
+pub data Operation : Type 0 where
+  unary : UnaryOp → Operation
+  binary : BinaryOp → Operation
+  comparison : BinaryOp → (trait method : String) → Operation  -- only until the types are known
+  assign : Option BinaryOp → Operation
+  written adjusted : Adjustment → Operation
+  -- `Enum::A(&f())` extends a temporary's life, and `Self::A(&f())` doesn't.
+  construct : (variant : ℕ) (fields : List ℕ) (extends : Bool) → Operation  -- tuples and arrays too
+  -- A constant is a function. A trait's method goes through a table if its `Self` is a `dyn`.
+  call to_pointer : (function : ℕ) (arguments : List Ty) → Operation
+  -- The first operand is the callee. A closure or a function pointer has no trait here.
+  call_value : (trait : Option ℕ) → Operation
+  field static : ℕ → Operation
+  const_parameter : Ty → Operation
+  promoted : (number : ℕ) → Operation  -- a place that holds its operand for ever
+  break continue : Label → Operation
+  update : (fields : List ℕ) → Operation  -- the last operand gives the other fields
+  index subslice overloaded_index : Operation
+  cast repeat await return : Operation
 
-abbrev is_constant : {s : Sort} → Tree s → Bool
-is_constant (literal _ _) = true
-is_constant (apply _ (promoted _) _) = true
-is_constant (apply _ (static _) _) = true
-is_constant (apply _ (adjusted deref) pointer) = is_constant pointer
-is_constant (apply τ how operands) = let below = is_constant operands in is_inert τ how && below
-is_constant (block _ nil (present last)) = is_constant last
-is_constant nil = true
-is_constant (cons first rest) = let later = is_constant rest in is_constant first && later
-is_constant _ = false
+pub data Mode : Type 0 where
+  by_value : Mode
+  by_ref : (is_written : Bool) → Access → Mode
 
--- Each variable in it, with whether it is declared there.
-abbrev variables : {s : Sort} → Tree s → List (Variable × Bool)
-variables (present a) = variables a
-variables (cons a b) = variables a ++ variables b
-variables (local _ x) = [ (x, false) ]
-variables (apply _ _ a) = variables a
-variables (closure _ _ _ a b) = variables a ++ variables b
-variables (block _ a b) = variables a ++ variables b
-variables (do_finally _ a b) = variables a ++ variables b
-variables (if_else _ a b c) = variables a ++ variables b ++ variables c
-variables (match _ a b) = variables a ++ variables b
-variables (labeled _ _ a) = variables a
-variables (loop _ _ a) = variables a
-variables (discard a) = variables a
-variables (declare a) = variables a
-variables (bind a b c) = variables a ++ variables b ++ variables c
-variables (Tree.holds a) = variables a
-variables (matches a b) = variables a ++ variables b
-variables (case a b c) = variables a ++ variables b ++ variables c
-variables (binding _ x _ a) = (x, true) ∷ variables a
-variables (pointee _ a) = variables a
-variables (between _ a _ b) = variables a ++ variables b
-variables (equal_to _ a) = variables a
-variables (elements _ a b c) = variables a ++ variables b ++ variables c
-variables (either _ a b) = variables a ++ variables b
-variables (variant _ _ _ a) = variables a
-variables _ = []
+pub data Sort : Type 0 where
+  expr statement test arm pat : Sort
+  many maybe : Sort → Sort
 
--- So it has the same value each time.
-abbrev is_closed : Expr → Bool
-is_closed value =
-    let found = variables value in
-    all (λ it. any (λ other. other.1 && other.0 == it.0) found) found
+pub data Tree : Sort → Type 0 where
+  absent : {s : Sort} → Tree (maybe s)
+  present : {s : Sort} → Tree s → Tree (maybe s)
+  nil : {s : Sort} → Tree (many s)
+  cons : {s : Sort} → Tree s → Tree (many s) → Tree (many s)
+  local : Ty → Variable → Tree expr
+  literal : Ty → Literal → Tree expr
+  apply : Ty → Operation → Tree (many expr) → Tree expr
+  -- Its `kind` is the `Fn` trait that was expected of it.
+  closure : Ty → (is_move : Bool) (kind : Option ℕ) → Tree (many pat) → Tree expr → Tree expr
+  block : Ty → Tree (many statement) → Tree (maybe expr) → Tree expr
+  do_finally : Ty → (body cleanup : Tree expr) → Tree expr
+  if_else : Ty → Tree (many test) → (on_true on_false : Tree expr) → Tree expr
+  match : Ty → Tree expr → Tree (many arm) → Tree expr
+  labeled loop : Ty → Label → Tree expr → Tree expr
+  discard : Tree expr → Tree statement
+  declare : Tree pat → Tree statement
+  bind : Tree pat → Tree expr → (otherwise : Tree (maybe expr)) → Tree statement
+  holds : Tree expr → Tree test
+  matches : Tree pat → Tree expr → Tree test
+  case : Tree pat → (guard : Tree (many test)) → Tree expr → Tree arm
+  wild : Ty → Tree pat
+  binding : Ty → Variable → Mode → Tree pat → Tree pat  -- `x @ p`
+  pointee : Ty → Tree pat → Tree pat
+  between :
+      Ty → (low : Tree (maybe expr)) (is_inclusive : Bool) (high : Tree (maybe expr)) → Tree pat
+  equal_to : Ty → (constant : Tree expr) → Tree pat  -- by `PartialEq`
+  elements :
+      Ty → (front : Tree (many pat)) (rest : Tree (maybe pat)) (back : Tree (many pat)) → Tree pat
+  either : Ty → Tree pat → Tree pat → Tree pat
+  variant : Ty → ℕ → (fields : List ℕ) → Tree (many pat) → Tree pat
 
-abbrev is_promoted : Expr → Bool
-is_promoted (literal _ _) = true
-is_promoted (apply τ how operands) = elim (item env.items here).kind [
-  | a_function _ ↦ is_inert τ how && is_constant operands
-  | _ ↦
-      elim how [ call _ _ ↦ true | construct _ _ _ ↦ true | other ↦ is_inert τ other ]
-      && is_closed (apply τ how operands)
-]
-is_promoted (local _ _) = false
-is_promoted other = elim (item env.items here).kind [
-  | a_function _ ↦ is_constant other
-  | _ ↦ is_closed other
-]
+abbrev pub Expr : Type 0
+Expr = Tree expr
 
-abbrev is_shared_borrow : Ty → Operation → Bool
-is_shared_borrow τ = elim [
-  | written (autoref shared) ↦ true
-  | adjusted (autoref shared) ↦ true
-  | written reborrow ↦ is_copy τ
-  | adjusted reborrow ↦ is_copy τ
-  | _ ↦ false
-]
+abbrev pub Pattern : Type 0
+Pattern = Tree pat
 
-abbrev promote_value : Expr → Rule Expr
-promote_value value =
-    if not (is_promoted value)
-    then pure value
-    else do pure (operation (type_of value) (promoted (← new_number)) [ value ])
+pub record TypedFunction : Type 0 where
+  pub parameters : List Pattern
+  pub body : Expr
+  pub promoted : List (ℕ × Expr)
 
--- Borrowing a field or an element promotes the whole.
-abbrev promote_place : Tree Sort.expr → Rule Expr
-promote_place (apply τ how (cons base rest)) =
-    let whole = promote_place base in
-    if elim how [ field _ ↦ true | index ↦ true | subslice ↦ true | _ ↦ false ]
-    then do pure (apply τ how (cons (← whole) rest))
-    else promote_value (apply τ how (cons base rest))
-promote_place other = promote_value other
+abbrev pub type_of : Expr → Ty
+type_of (local τ _) = τ
+type_of (literal τ _) = τ
+type_of (apply τ _ _) = τ
+type_of (closure τ _ _ _ _) = τ
+type_of (block τ _ _) = τ
+type_of (do_finally τ _ _) = τ
+type_of (if_else τ _ _ _) = τ
+type_of (match τ _ _) = τ
+type_of (labeled τ _ _) = τ
+type_of (loop τ _ _) = τ
 
-abbrev pub promote : Expr → Rule Expr
-promote (apply τ how (cons place nil)) =
-    if is_shared_borrow τ how
-    then do pure (operation τ how [ (← promote_place place) ])
-    else pure (operation τ how [ place ])
-promote (apply τ index (cons (apply σ (call id []) nil) rest)) =
-    -- So a constant table isn't built again for each element that is read.
-    let table = apply σ (call id []) nil in
-    if is_inert σ (call id []) && is_empty (item env.items here).generics.parameters
-    then do pure (apply τ index (cons (← promote_value table) rest))
-    else pure (apply τ index (cons table rest))
-promote other = pure other
+abbrev pub to_many : {s : Sort} → List (Tree s) → Tree (many s)
+to_many [] = nil
+to_many (first ∷ rest) = cons first (to_many rest)
+
+abbrev pub from_many : {s : Sort} → Tree (many s) → List (Tree s)
+from_many nil = []
+from_many (cons first rest) = first ∷ from_many rest
+
+abbrev pub operation : Ty → Operation → List Expr → Expr
+operation τ how operands = apply τ how (to_many operands)
+
+abbrev pub construction : Ty → (which : ℕ) → List Expr → Expr
+construction τ which fields =
+    operation τ (construct which (count_from 0 (length fields)) true) fields

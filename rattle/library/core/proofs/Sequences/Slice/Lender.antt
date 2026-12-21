@@ -1,461 +1,384 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The proofs of `slice/disjoint/lender.rt`.
+-- Numbers as bytes in memory, for the proofs of `slice/loading.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod Lender {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.core.contracts {𝓁} as contracts
-use Rattle.core.crate.contracts {𝓁} as private
-use Rattle.core.crate.goals {𝓁} as goals
-from Rattle.core.crate.proofs.Sequences.Slice.Functions {𝓁} use
-    element_contract, for_element, from_element, to_element
-use Rattle.core.crate.src
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    calls_down, naming_latest_pointer, naming_size, rewriting_latest, scalars, the_callee
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use past_words
-from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
-    arguments_of, decoded_append, decoded_drop, decoded_take, from_fields, id_of, open_slice,
-    slice_parts, slices_used
-from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use as_tuple
-from Rattle.core.specs.Lemmas.Written use asked_possible, fact_of, to_clause, with_clause
-from Rattle.core.specs.Sequences.Slice.Disjoint use AreKept, Cuts, IsFree, Joins, Piece
-from Rattle.core.specs.Sequences.Slice.Lender use
-    decode, decode_piece, definition, fpiece, fpieces, lender_value, position, size
-use Rattle.core.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, given
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.DataType {𝓁} use fields_use, fixed_in, parameters_in
-from RattleDescriptions.Heads use TypeHead
-from RattleDescriptions.Tuple {𝓁} use tuple_type
-use RattleGenerated.Logic.Types.Forms {𝓁} as Forms
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Target use address_space, unsigned_word
-from RattleLanguage.Types use Concrete, instance_of, to_args
-from RattleLanguage.Value use Pointer, Value, ptr
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, field_names
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula {𝓁} use Definition
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use defining, mean, own
-from RattleOwnership.Model use
-    Model, left_of, listed, nil, number, number_of, pair, right_of, unlisted
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, a_witness, args, concrete_of, datum, fixed, item, region, sub_args, sub_fixed,
-    sub_nothing, sub_region
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
-from RattleOwnership.References use as_long_as, mut, mut_name, mut_now, variant
+mod Loading {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.core.specs.Numbers.Bits as bits
+from Rattle.core.specs.Text.Bytes use from_digits
+from RattleAssertions.Assertion {𝓁} use Resources, ◌-∗◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use truth
+from RattleAssertions.Shares use Share, half
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use Bytes, byte_number, from_offset, read_digits, read_number
+from RattleLanguage.Layout.Scalars use int_layout, is_byte
+from RattleLanguage.Layout.Shapes use aggregate_layout, array_shape, decode_fields, elements
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use IntTy, Ty, u16, u8
+from RattleLanguage.Target use Endianness, Target, big_endian, little_endian
+from RattleLanguage.Types use Concrete, array_of
+from RattleLanguage.Value use
+    Byte, Pointer, Value, Values, byte, fits, from_bits, next_value, no_values, uninit, width
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, ffields
+from RattleOwnership.Meaning {𝓁} use mean, own
+from RattleOwnership.Model use Model, listed, number, number_of, pair, unlisted
+from RattleOwnership.References use scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use Array, element_at
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
+from RattleOwnership.Slice {𝓁} use Array, U8, array_arguments, as_struct, element_names
 from RattleOwnership.Values use
-    a_usize, first_value, pointer_of, slice_length, slice_start, slice_value, type_size
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Runs {𝓁} use offset_twice
-from RattleSep.Places.Typing use declared_variants
-from RattleSep.Quantifiers use learned
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Scalars use as_raw
-from RattleSep.Statements.Steps {𝓁} use returning, rewriting, typing
+    AreBytes, HasType, first_value, int_type, layout_for, other_values, type_size, values_in
+from RattleSep.Ghost {𝓁} use each_mono
+from RattleSep.Places.Arrays {𝓁} use array_size
+from RattleSep.Places.Laws {𝓁} use run_join, run_split
+from RattleSep.Places.Offsets {𝓁} use array_is
+from RattleSep.Places.Runs {𝓁} use each_append, each_cut, offset_twice, same_bytes
+from RattleSep.Places.Typing use array_variants, int_typed, layout_is, structure_of
+from RattleSep.Statements.Conversions {𝓁} use TransmutesTo
+from RattleSep.Statements.Unaligned {𝓁} use points_unaligned
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, along, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    along, assoc, assuming, comm, forget, itself, mono, rotate, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
-from RattleStatements.Use {𝓁} use calls_function
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, ◌>>=◌, ◌>>◌
 from RattleTriples.Locations use offset_by
-from RattleTypes.Builtin.Mutable {𝓁} use mut_drop, mut_shape
-from RattleTypes.Builtin.Owned {𝓁} use sub_mut
-from RattleTypes.Observing use observed_always, observed_from_both, observed_mono
-from RattleTypes.Rules.Ownership {𝓁} use pack, subtype, unpack
+from RattleTriples.Memory {𝓁} use byte_at, bytes_at
+from RattleTypes.Builtin.Owned {𝓁} use data_out, scalar_out
 from RattleTypes.Slice {𝓁} use HasSlices
-from RattleTypes.Slice.Arrays {𝓁} use array_end
-from RattleTypes.Slice.Elements {𝓁} use unlisted_listed
-from RattleTypes.Slice.Lengths {𝓁} use halves_as_long, keeps_length, read_last, slice_ends
-from RattleTypes.Slice.References {𝓁} use joined, mut_array_facts, mut_slice_in, mut_split
-from RattleTypes.Tracking {𝓁} use tracks_ends
-from RattleTyping.Givens {𝓁} use use_among
-from native.List use drop, length, length-map, lengths, take, take-append-drop
-from native.Nat use add-mul
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none
+from RattleTypes.Slice.Arrays {𝓁} use array_unpack
+from RattleTypes.Slice.Buffers {𝓁} use AreNumbers, IsNumber, byte_models, byte_value
+from native.Bool use ltb
+from native.List use get_or, length
+from std.Bool use cond, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev head : TypeHead
-head = types.slice-disjoint-lender-Lender-head
+abbrev bytes_of : (count n : ℕ) → List ℕ
+bytes_of = bits.little_endian
 
-abbrev lender_arguments : Concrete → Lifetime → Name → Name
-lender_arguments c κ T =
-    args (fixed (field_names [ datum (a_witness c) ])) (field_names [ region κ, fixed T ])
+-- ---- Numbers in either order
 
-abbrev Lender : Concrete → Lifetime → Name → Name
-Lender c κ T = item c head.id (lender_arguments c κ T)
+abbrev pub digit_at : Endianness → (size : ℕ) → (ℕ → ℕ) → ℕ → ℕ
+digit_at little_endian _ digit i = digit i
+digit_at big_endian size digit i = digit (size - 1 - i)
 
-abbrev piece_at : (start name : ℕ) → List Model → Model
-piece_at start name items = pair (number start) (mut name (listed items))
+digits_read : (digit : ℕ → ℕ) (first count : ℕ) (xs : Bytes)
+    → ((i : ℕ) → i < count → byte_number (xs i) ≡ some (digit (first + i)))
+    → read_digits count xs ≡ some (from_digits digit first count)
+digits_read _ _ zero _ _ = refl
+digits_read digit first (suc count) xs each =
+    let at = λ (i : ℕ). some (digit i) in
+    let low : byte_number (xs 0) ≡ at first = each 0 omega ∙ ap at omega in
+    let high = digits_read digit (suc first) count (λ i. xs (suc i))
+        λ i below. each (suc i) (omega only below) ∙ ap at omega in
+    grind only (low, high)
 
-abbrev items_of : Model → List Model
-items_of piece = unlisted (mut_now (right_of piece))
+pub number_read : (order : Endianness) (digit : ℕ → ℕ) (count : ℕ) (xs : Bytes)
+    → ((i : ℕ) → i < count → byte_number (xs i) ≡ some (digit i))
+    → read_number order count xs ≡ some (from_digits (digit_at order count digit) 0 count)
+number_read little_endian digit count xs each =
+    digits_read digit 0 count xs λ i below. each i below ∙ ap (λ k. some (digit k)) omega
+number_read big_endian digit count xs each =
+    digits_read (digit_at big_endian count digit) 0 count (λ i. xs (count - 1 - i)) λ i below.
+      each (count - 1 - i) (omega only below) ∙ ap (λ k. some (digit k)) omega
 
-halves_join : {A : Type 0} (shown : Ends → Model → A) (π : Ends) (piece : Model) (middle a b : ℕ)
-    → middle ≤ size piece
-    → let front = take middle (items_of piece) in
-      let back = drop middle (items_of piece) in
-      π (mut_name (right_of piece))
-        ≡ joined (as_long_as (listed front) (π a)) (as_long_as (listed back) (π b))
-      → Joins (decode_piece shown π piece) (decode_piece shown π (piece_at (position piece) a front))
-          (decode_piece shown π (piece_at (position piece + middle) b back))
-halves_join shown π piece middle a b inside ends =
-    let items = items_of piece in
-    let front = decoded_take (shown π) middle items in
-    let back = decoded_drop (shown π) middle items in
-    let one = unlisted (as_long_as (listed (take middle items)) (π a)) in
-    let other = unlisted (as_long_as (listed (drop middle items)) (π b)) in
-    (refl,
-      grind only (lengths, ap length front, length-map items (shown π), inside),
-      keeps_length shown π (listed (take middle items)) (π a),
-      sym (take-append-drop middle (map (shown π) items)) ∙ (λ i. sym front i ++ sym back i),
-      read_last shown π (right_of piece) (one ++ other) ends (halves_as_long items middle (π a) (π b))
-        ∙ decoded_append (shown π) one other)
+pub number_fits : (digit : ℕ → ℕ) (first count : ℕ)
+    → ((i : ℕ) → digit i < 256) → from_digits digit first count < 256 ^ count
+number_fits _ _ zero _ = omega
+number_fits digit first (suc count) small =
+    let rest = number_fits digit (suc first) count small in
+    let low = small first in
+    grind only (rest, low)
+
+pub digits_fit : (order : Endianness) (size : ℕ) (digit : ℕ → ℕ)
+    → ((i : ℕ) → digit i < 256) → (i : ℕ) → digit_at order size digit i < 256
+digits_fit little_endian _ _ small i = small i
+digits_fit big_endian size _ small i = small (size - 1 - i)
+
+is_small : (x : Byte) (n : ℕ) → byte_number x ≡ some n → n < 256 → is_byte x ≡ true
+is_small uninit _ _ _ = refl
+is_small (byte _ _) _ is small = grind only (is, small)
+
+small_number : (x : Byte) (n : ℕ) → is_byte x ≡ true → byte_number x ≡ some n → IsNumber x × (byte_value x ≡ n)
+small_number uninit _ _ never = absurd (cc only never)
+small_number (byte _ _) _ small is = ((refl, grind only small), cc only is)
+
+digits_found : (count : ℕ) (xs : Bytes) (n : ℕ)
+    → AreBytes xs
+    → read_digits count xs ≡ some n
+    → AreNumbers count xs × (map number_of (byte_models count xs) ≡ bytes_of count n) × n < 256 ^ count
+digits_found zero _ _ _ is = (λ _ never. absurd (omega only never), refl, grind only is)
+digits_found (suc count) xs n good is =
+    let later = λ (i : ℕ). xs (suc i) in
+    let (low, is_low, rest) = bind_found (byte_number (xs 0)) _ is in
+    let (high, is_high, sum) = bind_found (read_digits count later) _ rest in
+    let (numbers, spelled, below) = digits_found count later high (λ i. good (suc i)) is_high in
+    let (is_number, value) = small_number (xs 0) low (good 0) is_low in
+    let small = is_number.1 in
+    let parts : (low ≡ n % 256) × (high ≡ n / 256) = grind only (sum, small, value) in
+    (elim [ zero ↦ λ _. is_number | suc i ↦ λ inside. numbers i (omega only inside) ],
+      λ j. (value ∙ parts.0) j ∷ (spelled ∙ ap (bytes_of count) parts.1) j,
+      grind only (sum, small, value, below))
+
+pub number_found : (order : Endianness) (count : ℕ) (xs : Bytes) (n : ℕ)
+    → AreBytes xs
+    → read_number order count xs ≡ some n
+    → AreNumbers count xs
+      × (order ≡ little_endian → map number_of (byte_models count xs) ≡ bytes_of count n)
+      × n < 256 ^ count
+number_found little_endian count xs n good is =
+    let (numbers, spelled, below) = digits_found count xs n good is in (numbers, λ _. spelled, below)
+number_found big_endian count xs n good is =
+    let (numbers, _, below) =
+      digits_found count (λ i. xs (count - 1 - i)) n (λ i. good (count - 1 - i)) is in
+    (λ i inside.
+        subst (λ k. IsNumber (xs k)) (omega only inside) (numbers (count - 1 - i) (omega only inside)),
+      λ never. absurd (cc only never), below)
+
+-- ---- An array's elements as bytes
+
+abbrev pub as_int : IntTy → Option ℕ → Option Value
+as_int ty found = bind found λ bits. some (Value.int ty (from_bits ty bits))
+
+abbrev pub AreModels : List Model → Values → Type 0
+AreModels [] _ = Unit {0}
+AreModels (m ∷ ms) values = (scalar_model (first_value values) ≡ m) × AreModels ms (other_values values)
+
+abbrev pub digits_in : List Model → ℕ → ℕ
+digits_in ms i = get_or (map number_of ms) i 0
+
+byte_read : (x : Byte) (v : Value)
+    → is_byte x ≡ true
+    → as_int u8 (read_digits 1 λ _. x) ≡ some v
+    → let n = number_of (scalar_model v) in (byte_number x ≡ some n) × n < 256
+byte_read uninit _ _ never = absurd (cc only never)
+byte_read (byte n _) v small is =
+    let value : Value.int u8 (pos n) ≡ v = grind only (small, is) in
+    subst (λ w. let k = number_of (scalar_model w) in (some n ≡ some k) × k < 256) value
+      (refl, grind only small)
+
+one_byte : (order : Endianness) (xs : Bytes) → read_number order 1 xs ≡ read_digits 1 λ _. xs 0
+one_byte little_endian _ = refl
+one_byte big_endian _ = refl
+
+elements_read : (target : Target) (ms : List Model) (start : ℕ) (xs : Bytes) (values : Values)
+    → AreBytes xs
+    → decode_fields (elements (int_layout target u8) start (length ms)) xs ≡ some values
+    → AreModels ms values
+    → ((i : ℕ) → i < length ms → byte_number (xs (start + i)) ≡ some (digits_in ms i))
+      × ((i : ℕ) → digits_in ms i < 256)
+elements_read _ [] _ _ _ _ _ _ = (λ _ never. absurd (omega only never), λ _. omega)
+elements_read target (m ∷ ms) start xs values good is models =
+    let each = int_layout target u8 in
+    let (v, is_v, rest) = bind_found (each.decode (from_offset start xs)) _ is in
+    let (vs, is_vs, all) = bind_found (decode_fields (elements each (start + 1) (length ms)) xs) _ rest in
+    let (model, others) =
+      subst (AreModels (m ∷ ms)) (sym (some-injective (next_value v vs) values all)) models in
+    let (low, small) =
+      byte_read (xs (start + 0)) v (good _)
+        (ap (as_int u8) (sym (one_byte target.endianness (from_offset start xs))) ∙ is_v) in
+    let (later, smalls) = elements_read target ms (start + 1) xs vs good is_vs others in
+    (elim [
+        | zero ↦ λ _. low ∙ ap (λ it. some (number_of it)) model
+        | suc i ↦ λ inside. ap (λ k. byte_number (xs k)) omega ∙ later i (omega only inside)
+      ],
+      elim [ zero ↦ subst (λ it. number_of it < 256) model small | suc i ↦ smalls i ])
+
+-- ---- The bytes 1 and 0
+
+abbrev pub Tells : Endianness → Value → Type 0
+Tells order w = (n : ℕ) × (w ≡ Value.int u16 (pos n)) × (n ≡ 1 → order ≡ little_endian)
+
+abbrev one_zero : List Model
+one_zero = [ number 1, number 0 ]
+
+order_told : (order : Endianness)
+    → from_digits (digit_at order 2 (digits_in one_zero)) 0 2 ≡ 1
+    → order ≡ little_endian
+order_told little_endian _ = refl
+order_told big_endian never = absurd (grind only never)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- ---- The type
+  abbrev pub order : Endianness
+  order = S.declarations.target.endianness
 
-  abbrev meaning : Name → Definition
-  meaning a =
-      let it = parameters_in head a in definition (it.type 1) (it.lifetime 0) (fixed_in a).self
+  pub int_size : (ty : IntTy) → type_size (int_type ty) ≡ width ty / 8
+  int_size ty = λ i. (layout_is (int_type ty) (int_layout S.declarations.target ty) refl i).size
 
-  pieces_shorter : {κ ρ : Lifetime} (T : Name) (p : Pointer) (pieces : List Model)
-      → κ ⊑ ρ
-      → mean (fpieces T ρ p pieces) ⊢ mean (fpieces T κ p pieces)
-  pieces_shorter _ _ [] _ = itself
-  pieces_shorter T p (_ ∷ rest) longer =
-      mono (subtype _ _ (sub_mut longer)) (pieces_shorter T p rest longer)
+  -- ---- Part of a run
 
-  pieces_defining : (T : Name) (κ : Lifetime) (p : Pointer) (pieces : List Model)
-      → mean (fpieces T κ p pieces) ⊢ defining (fpieces T κ p pieces)
-  pieces_defining _ _ _ [] = itself
-  pieces_defining T κ p (_ ∷ rest) = mono itself (pieces_defining T κ p rest)
+  pub middle_of : {len : ℕ} (q : Share) (p : Pointer) (at count : ℕ) (xs : Bytes)
+      → at + count ≤ len
+      → let part = bytes_at q (offset_by p at) count λ i. xs (at + i) in
+        bytes_at q p len xs ⊢ part ∗ (part -∗ bytes_at q p len xs)
+  unfolding bytes_at
+  middle_of {len} q p at count xs fits =
+      let each = λ (i : ℕ). byte_at q (offset_by p i) (xs i) in
+      let later = λ (i : ℕ). each (at + i) in
+      let moved = λ (i : ℕ). byte_at q (offset_by (offset_by p at) i) (xs (at + i)) in
+      let rest = len - at - count in
+      let in_three : len ≡ at + (count + rest) = omega only fits in
+      along (λ n. bytes_at q p n xs) in_three
+      ⨾ each_cut at (count + rest) each
+      ⨾ mono itself (each_cut count rest later)
+      ⨾ rotate _ _ _
+      ⨾ mono
+          (each_mono count later moved
+            λ j _. along (λ x. byte_at q x (xs (at + j))) (sym (offset_twice p at j)))
+          (assuming _ _ _ (
+            mono itself (
+              each_mono count moved later
+                λ j _. along (λ x. byte_at q x (xs (at + j))) (offset_twice p at j))
+            ⨾ assoc _ _ _
+            ⨾ mono itself (comm _ _ ⨾ each_append count rest later)
+            ⨾ each_append at (count + rest) each
+            ⨾ along (λ n. bytes_at q p n xs) (sym in_three)))
 
-  mod _ (it : Defines head.id meaning) (c : Concrete) (T : Name) (κ : Lifetime) where
-    lender_in : (pieces : List Model) (slice : Concrete) (p : Pointer) (len : Value)
-        → mean (fpieces T κ p pieces) ⊢ own (Lender c κ T) (listed pieces) (lender_value c slice p len)
-    lender_in pieces slice p len =
-        along (λ all. mean (fpieces T κ p all)) (sym (unlisted_listed pieces))
-        ⨾ pieces_defining T κ p (unlisted (listed pieces))
-        ⨾ choosing _ (p, slice, len, refl) itself
-        ⨾ pack (listed pieces) (lender_value c slice p len) it c (lender_arguments c κ T)
+  -- ---- A run as a number. Half of the share remembers the bytes.
 
-    lender_out : (m : Model) (v : Value)
-        → own (Lender c κ T) m v ⊢ mean ((definition T κ c).owned m v)
-    lender_out m v = unpack c m v it (lender_arguments c κ T) varies
-      where
-        varies : (b : Name)
-            → Subtype b (lender_arguments c κ T)
-            → mean ((meaning b).owned m v) ⊢ mean ((definition T κ c).owned m v)
-        varies _ (sub_args sub_fixed (sub_args (sub_region longer) (sub_args sub_fixed sub_nothing))) =
-            for_each λ z. choosing _ z (pieces_shorter T z.0 (unlisted m) longer)
+  mod _ (ty : IntTy) (q : Share) (p : Pointer) (xs : Bytes) where
+    abbrev size : ℕ
+    size = width ty / 8
 
-  -- ---- The pieces
+    pub as_number : (digit : ℕ → ℕ) (n : ℕ)
+        → ((i : ℕ) → i < size → byte_number (xs i) ≡ some (digit i))
+        → ((i : ℕ) → digit i < 256)
+        → from_digits (digit_at order size digit) 0 size ≡ n
+        → fits ty (pos n) ≡ true
+        → bytes_at q p size xs
+          ⊢ bytes_at (half q) p size xs
+            ∗ points_unaligned (int_type ty) (half q) p (Value.int ty (pos n))
+    unfolding bytes_at
+    as_number digit n each small is fitting =
+        let kept = λ (i : ℕ). cond (ltb i size) (xs i) uninit in
+        let same : (i : ℕ) → i < size → xs i ≡ kept i = λ i below.
+          let inside : true ≡ ltb i size = grind only below in
+          ap (λ b. cond b (xs i) uninit) inside in
+        let are_bytes : AreBytes kept = λ i.
+          (elim (ltb i size) as (λ b. ltb i size ≡ b → is_byte (cond b (xs i) uninit) ≡ true) [
+            | true ↦ λ below. is_small (xs i) _ (each i (grind only below)) (small i)
+            | false ↦ λ _. refl
+          ]) refl in
+        let reads : read_number order size kept ≡ some n =
+          number_read order digit size kept
+            (λ i below. ap byte_number (sym (same i below)) ∙ each i below)
+          ∙ ap some is in
+        let decodes : (layout_for (int_type ty)).decode kept ≡ some (Value.int ty (pos n)) =
+          (λ i. (layout_is (int_type ty) (int_layout S.declarations.target ty) refl i).decode kept)
+          ∙ ap (λ found. bind found λ bits. some (Value.int ty (from_bits ty bits))) reads
+          ∙ grind only fitting in
+        run_split q p size xs
+        ⨾ mono itself (
+            same_bytes (λ _. half q) (λ _. half q) p size xs kept (λ i below. (refl, same i below))
+            ⨾ along (λ k. bytes_at (half q) p k kept) (sym (int_size ty))
+            ⨾ choosing _ (kept, decodes, int_typed ty (pos n) fitting, are_bytes) itself)
 
-  mod _ ⦃builtins : HasBuiltins⦄ {A : Type 0} (shown : Ends → Model → A) (T : Name) (κ : Lifetime)
-      (p : Pointer) where
-    as_mut : (piece : Model)
-        → let whole = right_of piece in
-          mean (fpiece T κ p piece)
-          ⊢ own (Mut κ (Array T (size piece))) (mut (mut_name whole) (mut_now whole))
-              (ptr (element_at T p (position piece)))
-    as_mut piece =
-        let U = Array T (size piece) in
-        let v = ptr (element_at T p (position piece)) in
-        learned _ (mut_shape κ U (right_of piece) v) ⨾ for_each (along λ y. own (Mut κ U) y v)
+    pub as_run : (v : Value)
+        → points_unaligned (int_type ty) (half q) p v ∗ bytes_at (half q) p size xs
+          ⊢ bytes_at q p size xs
+    as_run v = by do
+      from [ "number", "run" ]
+      z ← obtain "number" itself
+      exact [ "run", "number" ] (
+          mono itself (along (λ k. bytes_at (half q) p k z.0) (int_size ty))
+          ⨾ run_join q p size xs z.0)
 
-    as_piece : (start name count : ℕ) (items : List Model) (q : Pointer)
-        → count ≡ length items
-        → q ≡ element_at T p start
-        → own (Mut κ (Array T count)) (mut name (listed items)) (ptr q)
-          ⊢ mean (fpiece T κ p (piece_at start name items))
-    as_piece start name count items q as_long at =
-        let m = mut name (listed items) in
-        along (λ n. own (Mut κ (Array T n)) m (ptr q))
-            (as_long ∙ ap length (sym (unlisted_listed items)))
-        ⨾ along (λ r. own (Mut κ (Array T (length (unlisted (listed items))))) m (ptr r)) at
+  -- ---- An array as a number
 
-    further :
-        (start offset : ℕ) → element_at T (element_at T p start) offset ≡ element_at T p (start + offset)
-    further start offset =
-        let bytes = type_size (concrete_of T) in
-        offset_twice p (start * bytes) (offset * bytes)
-        ∙ ap (offset_by p) (sym (add-mul start offset bytes))
+  mod _ (ty : IntTy) where
+    abbrev count : ℕ
+    count = width ty / 8
 
-    all_end : (pieces : List Model)
-        → mean (fpieces T κ p pieces) ⊢ observed λ π. AreKept (map (decode_piece shown π) pieces)
-    all_end [] = observed_always λ _. tt
-    all_end (piece ∷ rest) =
-        let whole = right_of piece in
-        mono
-          (as_mut piece ⨾ mut_drop κ _ _ _ _ ⨾ tracks_ends (mut_name whole) (mut_now whole))
-          (all_end rest)
-        ⨾ observed_from_both _ _ λ π ends later. (slice_ends shown π whole ends, later)
+    abbrev array : Concrete
+    array = array_of (int_type u8) count
 
-    mod _ ⦃slices : HasSlices⦄ (τ : Token) (lasts : τ.lifetime ⊑ κ) where
-      abbrev halves : Model → (middle : ℕ) → Assertion
-      halves piece middle = exists λ (ε : ℕ × ℕ).
-          let front = piece_at (position piece) ε.0 (take middle (items_of piece)) in
-          let back = piece_at (position piece + middle) ε.1 (drop middle (items_of piece)) in
-          mean (fpiece T κ p front)
-          ∗ mean (fpiece T κ p back)
-          ∗ observed (λ π.
-              Joins (decode_piece shown π piece) (decode_piece shown π front) (decode_piece shown π back))
-          ∗ alive τ
+    pub same_size : {v : Value} → HasType array v → type_size array ≡ type_size (int_type ty)
+    same_size typed =
+        (array_size S.valid_target typed.has_layout).0
+        ∙ ap (λ n. count * n) (int_size u8)
+        ∙ omega
+        ∙ sym (int_size ty)
 
-      split : (piece : Model) (middle : ℕ)
-          → middle ≤ size piece
-          → mean (fpiece T κ p piece) ∗ alive τ ⇛ halves piece middle
-      split piece middle inside = by do
-        begin [ "piece", "alive" ]
-        let whole = right_of piece
-        let q = element_at T p (position piece)
-        have [ "piece" ] [ "piece" ] (as_mut piece)
-        update [ "piece", "alive" ] [ "all" ] (
-            mut_split emp τ T (size piece) (mut_name whole) (mut_now whole) (ptr q) lasts middle inside)
-        ε ← obtain "all" itself
-        have [ "all" ] [ "front", "back", "ends", "alive" ] itself
-        have [ "front" ] [ "front" ] (
-            as_piece (position piece) ε.0 middle (take middle (items_of piece)) q
-              (grind only (lengths, inside)) refl)
-        have [ "back" ] [ "back" ] (
-            as_piece (position piece + middle) ε.1 (size piece - middle)
-              (drop middle (items_of piece)) (element_at T q middle) (grind only lengths)
-              (further (position piece) middle))
-        have [ "ends" ] [ "ends" ]
-            (observed_mono λ π. halves_join shown π piece middle ε.0 ε.1 inside)
-        finish [ "front", "back", "ends", "alive" ] (choosing _ ε itself)
+    abbrev pub joined : List Model → ℕ
+    joined ms = from_digits (digit_at order count (digits_in ms)) 0 count
 
-      abbrev Cut : (start len : ℕ) → Type 0
-      Cut start len =
-          (part : Model) × (left : List Model) × (position part ≡ start) × (size part ≡ len)
+    abbrev pub Joins : List Model → Value → Type 0
+    Joins ms w = (w ≡ Value.int ty (pos (joined ms))) × ((i : ℕ) → digits_in ms i < 256)
 
-      abbrev cut : List Model → (start len : ℕ) → Assertion
-      cut pieces start len = exists λ (z : Cut start len).
-          mean (fpiece T κ p z.0)
-          ∗ mean (fpieces T κ p z.1)
-          ∗ observed (λ π.
-              Cuts (map (decode_piece shown π) pieces) (decode_piece shown π z.0)
-                (map (decode_piece shown π) z.1))
-          ∗ alive τ
+    pub joins : {v : Value} (ms : List Model)
+        → HasType array v
+        → (length ms ≡ count) × AreModels ms (values_in v)
+        → ((n : ℕ) → n < 256 ^ count → fits ty (pos n) ≡ true)
+        → TransmutesTo array (int_type ty) v (Joins ms)
+    joins {v} ms typed (long, models) fit _ it =
+        let target = S.declarations.target in
+        let laid = typed.has_layout in
+        let b = it.bytes in
+        let each = int_layout target u8 in
+        let of_array : aggregate_layout target array (array_shape each count) ≡ layout_for array =
+          ap (λ l. aggregate_layout target array (array_shape l count))
+            (sym (layout_is (int_type u8) each refl))
+          ∙ ap (aggregate_layout target array) (array_is laid).1
+          ∙ (structure_of laid (array_variants (int_type u8) count)).is in
+        let (values, is, whole) =
+          bind_found (decode_fields (elements each 0 count) b) _ ((λ j. (of_array j).decode b) ∙ it.decodes) in
+        let (spelled, small) =
+          elements_read target ms 0 b values it.are_bytes
+            (ap (λ n. decode_fields (elements each 0 n) b) long ∙ is)
+            (subst (λ w. AreModels ms (values_in w))
+              (sym (some-injective (Value.aggregate array 0 values) v whole)) models) in
+        let digits = λ (i : ℕ) (inside : i < count).
+          ap (λ k. byte_number (b k)) omega ∙ spelled i (omega only (inside, long)) in
+        let fitting = fit _ (number_fits _ 0 count (digits_fit order count (digits_in ms) small)) in
+        (Value.int ty (pos (joined ms)),
+          (λ i. (layout_is (int_type ty) (int_layout target ty) refl i).decode b)
+            ∙ ap (as_int ty) (number_read order (digits_in ms) count b digits)
+            ∙ grind only fitting,
+          int_typed ty (pos (joined ms)) fitting,
+          (refl, small))
 
-      cutting : (π₀ : Ends) (pieces : List Model) (start len : ℕ)
-          → IsFree (map (decode_piece shown π₀) pieces) (start, start + len)
-          → mean (fpieces T κ p pieces) ∗ alive τ ⇛ cut pieces start len
-      cutting _ [] _ _ never = absurd never
-      cutting π₀ (piece ∷ rest) start len (inr free) = by do
-        begin [ "pieces", "alive" ]
-        have [ "pieces" ] [ "piece", "rest" ] itself
-        update [ "rest", "alive" ] [ "all" ] (cutting π₀ rest start len free)
-        z ← obtain "all" itself
-        have [ "all" ] [ "part", "left", "cuts", "alive" ] itself
-        have [ "piece", "left" ] [ "left" ] itself
-        have [ "cuts" ] [ "cuts" ] (observed_mono λ π cuts. inr (_, cuts, refl))
-        finish [ "part", "left", "cuts", "alive" ] (choosing _ (z.0, piece ∷ z.1, z.2, z.3) itself)
-      cutting π₀ (piece ∷ rest) start len (inl holds) = by do
-        begin [ "pieces", "alive" ]
-        have [ "pieces" ] [ "piece", "rest" ] itself
-        let as_long = length-map (items_of piece) (shown π₀)
-        let end = start + len - position piece
-        let fits : end ≤ size piece = omega only (holds, as_long)
-        update [ "piece", "alive" ] [ "all" ] (split piece end fits)
-        ε ← obtain "all" itself
-        have [ "all" ] [ "front", "after", "outer", "alive" ] itself
-        let front = piece_at (position piece) ε.0 (take end (items_of piece))
-        let after = piece_at (position piece + end) ε.1 (drop end (items_of piece))
-        let middle = start - position piece
-        let front_size : size front ≡ end =
-            grind only (lengths, ap length (unlisted_listed (take end (items_of piece))), fits)
-        update [ "front", "alive" ] [ "all" ] (split front middle (omega only (front_size, holds)))
-        δ ← obtain "all" itself
-        have [ "all" ] [ "before", "part", "inner", "alive" ] itself
-        let before = piece_at (position front) δ.0 (take middle (items_of front))
-        let part = piece_at (position front + middle) δ.1 (drop middle (items_of front))
-        let part_size : size part ≡ len =
-            grind only
-              (lengths, ap length (unlisted_listed (drop middle (items_of front))), front_size, holds)
-        have [ "before", "after", "rest" ] [ "left" ] itself
-        have [ "outer", "inner" ] [ "cuts" ]
-            (observed_from_both _ _ λ π outer inner. inl (_, _, _, outer, inner, refl))
-        finish [ "part", "left", "cuts", "alive" ]
-            (choosing _ (part, before ∷ after ∷ rest, omega only holds, part_size) itself)
+  mod _ ⦃B : HasBuiltins⦄ ⦃A : HasSlices⦄ where
+    fields_modeled : (ms : List Model) (values : Values)
+        → mean (ffields (element_names U8 (length ms)) (listed ms) values) ⊢ truth (AreModels ms values)
+    unfolding element_names
+    fields_modeled [] _ = forget ⨾ give tt
+    fields_modeled (m ∷ ms) values =
+        mono (scalar_out (Ty.int u8) m _) (fields_modeled ms (other_values values))
+        ⨾ for_each_beside _ _ λ model. second _ ⨾ for_each λ others. give (model, others)
 
-  -- ---- The methods
+    pub array_modeled : (count : ℕ) (m : Model) (v : Value)
+        → own (Array U8 count) m v
+          ⊢ truth ((length (unlisted m) ≡ count) × AreModels (unlisted m) (values_in v))
+    array_modeled count m v =
+        let ms = unlisted m in
+        let values = values_in v in
+        array_unpack U8 count m v
+        ⨾ for_each λ z.
+          let (long, is) = z.1 in
+          along (λ r. own (as_struct (array_arguments U8 count)) r v) (sym is)
+          ⨾ data_out _ _ (pair (number 0) m) v
+          ⨾ along (λ n. mean (ffields (element_names U8 n) m values)) (sym long.1)
+          ⨾ along (λ x. mean (ffields (element_names U8 (length ms)) x values)) (sym long.0)
+          ⨾ fields_modeled ms values
+          ⨾ for_each λ models. give (long.1, models)
 
-  pub slice-disjoint-lender-impl-Lender-a-T-new-by_hand :
-      goals.slice-disjoint-lender-impl-Lender-a-T-new
-  slice-disjoint-lender-impl-Lender-a-T-new-by_hand G B x uses met _ =
-      let used = goals.slice-disjoint-lender-impl-Lender-a-T-new-uses in
-      let has = use_among G B.callees used uses in
-      let K = known_by G B.callees used uses in
-      let instance builtins = G.runtime.builtins in
-      let instance slices = slices_used G B.callees used uses refl in
-      implementing src.slice-disjoint-lender-impl-Lender-a-T-new [ concrete_of x.T.name ]
-        (goal_contract private.slice-disjoint-lender-impl-Lender-a-T-new-contract none B x) K refl refl
-        λ (a, _) τ _ lasts _. do
-          let T = x.T.name
-          let κ = x.lifetime-a
-          let id = types.slice-MutSlice-head.id
-          let c = instance_of id (to_args [ concrete_of T ])
-          let v = first_value a.values
-          let m = left_of a.models
-          let p = pointer_of (slice_start v)
-          typed ← typing 0 refl
-          rewriting 0 refl
-              (slice_parts
-                (declared_variants (K.has_types id _ refl) (to_args [ concrete_of T ]) refl) typed).0
-          have [ "pre" ] [ "slice" ] (first _ ⨾ first _)
-          update [ "slice", "alive" ] [ "both" ]
-              (open_slice c τ T m v (⊑_trans lasts (fact_of met.0.satisfied)))
-          is ← obtain "both" itself
-          have [ "both" ] [ "slice", "alive" ] itself
-          let items = unlisted (mut_now m)
-          let piece = piece_at 0 (mut_name m) items
-          let same : p.address ≡ (element_at T p 0).address = omega
-          let at_start : p ≡ element_at T p 0 = λ i. record p { address = same i }
-          have [ "slice" ] [ "slice" ] (
-              along (λ y. own (Mut κ (Array T (slice_length v))) (mut (mut_name m) y) (ptr p))
-                  (sym is.0.0)
-              ⨾ as_piece x.T.decode T κ p 0 (mut_name m) (slice_length v) items p (sym is.0.1) at_start
-              ⨾ alone
-              ⨾ lender_in (has contracts.slice-disjoint-lender-Lender-ownership refl)
-                  (instance_of head.id (to_args [ concrete_of T ])) T κ [ piece ] c p
-                  (a_usize (slice_length v)))
-          past_words refl
-          returning refl
-          leaving [ "slice" ] refl (
-              choosing _ (listed [ piece ]) (
-                with_clause λ π.
-                  ap (λ y. [ decode_piece x.T.decode π (pair (number 0) (mut (mut_name m) y)) ])
-                      is.0.0))
+  -- ---- The probe
 
-  pub slice-disjoint-lender-impl-Lender-a-T-give_back-by_hand :
-      goals.slice-disjoint-lender-impl-Lender-a-T-give_back
-  slice-disjoint-lender-impl-Lender-a-T-give_back-by_hand G B x uses _ _ =
-      let used = goals.slice-disjoint-lender-impl-Lender-a-T-give_back-uses in
-      let has = use_among G B.callees used uses in
-      let instance builtins = G.runtime.builtins in
-      let defines = has contracts.slice-disjoint-lender-Lender-ownership refl in
-      implementing src.slice-disjoint-lender-impl-Lender-a-T-give_back [ concrete_of x.T.name ]
-        (goal_contract private.slice-disjoint-lender-impl-Lender-a-T-give_back-contract none B x)
-        (known_by G B.callees used uses) refl refl
-        λ (a, _) _ _ _ _. do
-          let T = x.T.name
-          let κ = x.lifetime-a
-          let c = instance_of head.id (to_args [ concrete_of T ])
-          let m = left_of a.models
-          z ← obtain "pre" (first _ ⨾ first _ ⨾ lender_out defines c T κ m (first_value a.values))
-          rewriting 0 refl (sym z.3)
-          have [ "pre" ] [ "ends" ] (all_end x.T.decode T κ z.0 (unlisted m))
-          have [] [ "lender" ] (lender_in defines c T κ [] z.1 z.0 z.2)
-          past_copies refl
-          returning refl
-          leaving [ "lender", "ends" ] refl (
-              choosing _ nil (mono itself (to_clause λ _ kept. kept)))
+  abbrev two_bytes : Concrete
+  two_bytes = array_of (int_type u8) 2
 
-  pub slice-disjoint-lender-impl-Lender-a-T-lend-by_hand :
-      goals.slice-disjoint-lender-impl-Lender-a-T-lend
-  slice-disjoint-lender-impl-Lender-a-T-lend-by_hand G B x uses met _ =
-      let own_contract = private.slice-disjoint-lender-impl-Lender-a-T-lend-contract in
-      let used = goals.slice-disjoint-lender-impl-Lender-a-T-lend-uses in
-      let has = use_among G B.callees used uses in
-      let K = known_by G B.callees used uses in
-      let instance builtins = G.runtime.builtins in
-      let instance slices = slices_used G B.callees used uses refl in
-      let defines = has contracts.slice-disjoint-lender-Lender-ownership refl in
-      implementing src.slice-disjoint-lender-impl-Lender-a-T-lend [ concrete_of x.T.name ]
-        (goal_contract own_contract none B x) K refl refl
-        λ (a, _) τ t lasts suits. do
-          let instance calm = entered B t suits
-          let T = x.T.name
-          let κ = x.lifetime-a
-          let c = instance_of head.id (to_args [ concrete_of T ])
-          let slice = instance_of types.slice-MutSlice-head.id (to_args [ concrete_of T ])
-          let word = Ty.int (unsigned_word S.declarations.target)
-          let m = left_of a.models
-          let start = number_of (left_of (right_of a.models))
-          let len = number_of (left_of (right_of (right_of a.models)))
-          let in_use = ⊑_trans lasts (fact_of met.0.satisfied)
-          have [ "pre" ] [ "arguments", "requires" ] itself
-          have [ "arguments" ] [ "lender", "numbers" ] itself
-          _ ← naming_size word (left_of (right_of a.models)) G 1 "numbers" refl
-          _ ← naming_size word (left_of (right_of (right_of a.models))) G 2 "numbers" refl
-          z ← obtain "lender" (lender_out defines c T κ m (first_value a.values))
-          rewriting 0 refl (sym z.3)
-          let p = z.0
-          free ← learn [ "requires" ] (asked_possible _)
-          update [ "lender", "alive" ] [ "all" ]
-              (cutting x.T.decode T κ p τ in_use free.0 (unlisted m) start len free.1.0)
-          y ← obtain "all" itself
-          have [ "all" ] [ "part", "left", "cuts", "alive" ] itself
-          let whole = right_of y.0
-          let part = mut (mut_name whole) (mut_now whole)
-          let q = element_at T p start
-          have [ "part" ] [ "part" ] (
-              as_mut x.T.decode T κ p y.0
-              ⨾ along (λ n. own (Mut κ (Array T n)) part (ptr (element_at T p (position y.0)))) y.3
-              ⨾ along (λ n. own (Mut κ (Array T len)) part (ptr (element_at T p n))) y.2)
-          update [ "part", "alive" ] [ "both" ]
-              (mut_array_facts emp τ T len (mut_name whole) (mut_now whole) (ptr q) in_use)
-          is ← obtain "both" itself
-          have [ "both" ] [ "part", "alive" ] itself
-          let has_end = array_end T is.1
-          let u = slice_value slice (ptr q) (a_usize len)
-          let w = lender_value c slice p z.2
-          have [ "part", "left" ] [ "both" ]
-              (mono (mut_slice_in slice κ T part u) (lender_in defines c T κ y.1 slice p z.2))
-          let Pair = ((own_contract.at_generics S.declarations x).callable.stated a.ghost).result
-          let pair_type = tuple_type (id_of Pair) 2 Forms.no_layout
-          have [ "both" ] [ "both" ] (
-              mono itself alone
-              ⨾ from_fields pair_type (has (fields_use (as_tuple Pair 2)) refl) (arguments_of Pair) 0
-                  [ part, listed y.1 ] [ u, w ] refl λ _. tt)
-          past_words refl
-          _ ←
-              invoking τ t
-                (the_callee G B element_contract (for_element x.T)
-                  (has (calls_function element_contract) refl) (tt, tt))
-                (scalars [ ptr p, a_usize start ]) [] "element" refl ⊑_static (passed_on B t _ suits)
-                (calls_down B 1)
-                (to_element G B x.T p start start (omega only has_end) omega)
-          naming_latest_pointer refl as_raw
-          is_element ← learn [ "element" ] (from_element B x.T p start _)
-          rewriting_latest refl (ap ptr is_element)
-          past_words refl
-          returning refl
-          leaving [ "both", "cuts" ] refl (
-              choosing _ (variant 0 [ part, listed y.1 ]) (
-                mono itself (
-                  to_clause λ π cuts.
-                    let piece = decode_piece x.T.decode π in
-                    record {
-                      length = length-map (items_of y.0) (x.T.decode π) ∙ y.3;
-                      cuts =
-                          subst
-                            (λ left.
-                              Cuts (map piece (unlisted m)) (record (piece y.0) { start = start })
-                                (map piece left))
-                            (sym (unlisted_listed y.1))
-                            (subst
-                              (λ n.
-                                Cuts (map piece (unlisted m)) (record (piece y.0) { start = n })
-                                  (map piece y.1))
-                              y.2 cuts);
-                    })))
+  abbrev pub one_and_zero : Value
+  one_and_zero =
+      Value.aggregate two_bytes 0
+        (next_value (Value.int u8 (pos 1)) (next_value (Value.int u8 (pos 0)) no_values))
+
+  pub probes :
+      HasType two_bytes one_and_zero → TransmutesTo two_bytes (int_type u16) one_and_zero (Tells order)
+  probes typed nans it =
+      let (w, decodes, is_typed, is) =
+        joins u16 one_zero typed (refl, (refl, (refl, tt))) (λ _ below. grind only below) nans it in
+      (w, decodes, is_typed, (joined u16 one_zero, is.0, order_told order))

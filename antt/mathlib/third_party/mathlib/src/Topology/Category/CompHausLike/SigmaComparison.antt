@@ -3,307 +3,337 @@
 -- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # The sigma-comparison map
+-- # Compactly generated topological spaces
 --
--- This file defines the map `CompHausLike.sigma_comparison` associated to a presheaf `X` on
--- `CompHausLike P`, and a finite family S₁,...,Sₙ of spaces in `CompHausLike P`, where `P` is
--- stable under taking finite disjoint unions.
---
--- The map `CompHausLike.sigma_comparison` is the canonical map X(S₁ ⊔ ... ⊔ Sₙ) ⟶ X(S₁) × ... ×
--- X(Sₙ) induced by the inclusion maps Sᵢ ⟶ S₁ ⊔ ... ⊔ Sₙ, and it is an isomorphism when `X`
--- preserves finite products.
+-- This file defines the category of compactly generated topological spaces. These are spaces `X`
+-- such that a map `f : X → Y` is continuous whenever the composition `S → X → Y` is continuous for
+-- all compact Hausdorff spaces `S` mapping continuously to `X`.
 
+from mathlib.Base.Std.Lifts use ULift
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Opposite.Opposite
-from mathlib.Basic.UnivLe use univ_le_of_max
-use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Preserves.Finite use PreservesFiniteProducts
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Products.PreservesProduct
-from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products use
-    has_product_opposite_op, op_coproduct_iso_product'
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasProduct, pi_comparison-comp-π, product_is_product
-from mathlib.Instances.Parts.Limits use basics, categories, limits, type_categories
+use mathlib.CategoryTheory.Functor.FullyFaithful.Functor
+from mathlib.CategoryTheory.InducedCategory use
+    InducedCategory, InducedCategory-Hom-coded, InducedCategory-coded,
+    fully_faithful_induced_functor', induced_functor'
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use basics, continuous_maps
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, U, ap, dec, enc, fun_ext, recode, sym, Π_coded', Ω, ⇓, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use Finite, Set, Sigma, ◌ᵒᵖ₀
+    Coded, CoeFun, Fin, codes, enc, in_all, in_eq, in_refl, law, refl, ⇓, ↥₁◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Inhabited, Set
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, Discrete, IsIso, IsIso-comp_is_iso, types, ↾◌, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌,
-    ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
+    hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≫◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
 from mathlib.Prelude.Topology use
-    CompactSpace, Sigma-t2_space, Sigma-topological_space, T2Space, TopologicalSpace
-use mathlib.Topology.Category.CompHausLike as Up
-from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike, CompHausLike-HasProp-encodes, CompHausLike-category, CompHausLike-coded
-from mathlib.Topology.Category.CompHausLike.Limits use
-    CompHausLike-HasExplicitFiniteCoproducts-has_prop
-from mathlib.Topology.Category.TopCat.Basic use TopCat, TopCat-carrier
-from mathlib.Topology.Compactness.Compact use Sigma-compact_space
-use mathlib.Topology.Constructions.Continuous
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+    Fin-discrete_topology, Fin-topological_space, TopologicalSpace, ULift-discrete_topology,
+    ULift-topological_space, ◌→ᶜ◌
+from mathlib.Topology.Category.TopCat.Basic use
+    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-str
+use mathlib.Topology.Category.TopCat.Basic.TopCat
+from mathlib.Topology.Compactness.CompactlyGeneratedSpace use
+    UCompactlyGeneratedSpace, u_compactly_generated_space_discrete
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-coded, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+from std.Equiv use ◌≃◌
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use mk
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coded, continuous, ext
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
+mod Fin where
+  pub from mathlib.Core.Prelude.Fin use coded
+  pub from mathlib.Topology.Order.Defs.Fin use topological_space
+mod InducedCategory where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
+      concrete_category-comp_apply, concrete_category-comp_apply'
+  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use
+      category, hom_mk, category', hom_mk'
+mod Iso where
+  pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply, inv-hom-id_apply
+  pub from mathlib.CategoryTheory.Iso.Iso use coded
+mod ULift where
+  pub from mathlib.Core.Prelude.ULift use coded
+  pub from mathlib.Topology.Constructions.ULift use discrete_topology, topological_space
 
-mod Cofan where
-  pub mod IsColimit where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products.Cofan.IsColimit use op
+-- `CompactlyGenerated {ℓ, κ}` is the type of `κ`-compactly generated `ℓ`-small topological spaces.
+pub record CompactlyGenerated {ℓ κ} : Type (ℓ + 1) where
+  -- The underlying topological space of an object of `CompactlyGenerated`.
+  pub to_top : TopCat {ℓ}
+  -- The underlying topological space is compactly generated.
+  pub is_compactly_generated : UCompactlyGeneratedSpace {ℓ, κ} (↥₁ to_top)
 
-pub mod CompHausLike where
-  pub from mathlib.Topology.Category.CompHausLike.Basic.CompHausLike use HasProp, of, of_hom
-  pub from mathlib.Topology.Category.CompHausLike.Limits.CompHausLike use
-      HasExplicitFiniteCoproducts, finite_coproduct-cofan, finite_coproduct-is_colimit,
-      has_coproduct
-  unfoldable pub from mathlib.Topology.Category.CompHausLike.Limits.CompHausLike use
-      finite_coproduct-ι, finite_coproduct-ι-cast
+pub mod CompactlyGenerated where
+  instance pub coded {ℓ κ} : Coded (CompactlyGenerated {ℓ, κ})
+  coded = hlevel (codes, TopCat.coded)
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  instance abbrev pub inhabited {ℓ κ} : Inhabited (CompactlyGenerated {ℓ, κ})
+  inhabited = record {
+    default = record {
+      to_top = record { carrier = ⟨ ULift (Fin 37) ⟩; str = ULift.topological_space };
+      is_compactly_generated =
+          unfold Set TopCat-carrier in
+          u_compactly_generated_space_discrete
+            (↥₁ (
+              TopCat.of (⟨◌⟩ (ULift (Fin 37)) ⦃c = ULift.coded ⦃cα = Fin.coded⦄⦄)
+                ⦃str = ULift.topological_space ⦃cX = Fin.coded⦄ ⦃t = Fin.topological_space⦄⦄))
+            ⦃cX = TopCat.carrier-coded
+              {s = record {
+                carrier = ⟨◌⟩ (ULift (Fin 37)) ⦃c = ULift.coded ⦃cα = Fin.coded⦄⦄;
+                str = ULift.topological_space ⦃cX = Fin.coded⦄ ⦃t = Fin.topological_space⦄;
+              }}⦄
+            ⦃t = TopCat-str (record {
+              carrier = ⟨◌⟩ (ULift (Fin 37)) ⦃c = ULift.coded ⦃cα = Fin.coded⦄⦄;
+              str = ULift.topological_space ⦃cX = Fin.coded⦄ ⦃t = Fin.topological_space⦄;
+            })⦄
+            ⦃dtX = ULift.discrete_topology ⦃cX = Fin.coded⦄ ⦃tX = _⦄⦄;
+    };
+  }
 
-mod HasProduct where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Products.HasProduct use of
+  instance abbrev pub category {ℓ κ} : Category {ℓ + 1, ℓ} (CompactlyGenerated {ℓ, κ})
+  category = InducedCategory.category' {F = λ a. a.to_top}
 
-mod Limits where
-  pub mod Pi where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use π
+  pub concrete_category-comp_apply {ℓ κ} :
+      (X Y Z : CompactlyGenerated {ℓ, κ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ X.to_top)
+      → ⟦ (⇓ (f ≫ g)).hom ⟧ x ≐ ⟦ (⇓ g).hom ⟧ (⟦ (⇓ f).hom ⟧ x)
+  unfolding CategoryStruct-comp
+  concrete_category-comp_apply =
+      InducedCategory.concrete_category-comp_apply' ⦃conDFD = TopCat.concrete_category⦄
+        λ s. s.to_top
 
-mod Sigma where
-  pub from mathlib.Core.Core.Sigma use coded, mk
-  pub from mathlib.Topology.Compactness.Compact.Sigma use compact_space
-  pub from mathlib.Topology.Constructions.Sigma use topological_space
-  pub from mathlib.Topology.Separation.Hausdorff.Sigma use t2_space
+  instance abbrev pub concrete_category {ℓ κ} :
+      ConcreteCategory
+        ⌜ CompactlyGenerated {ℓ, κ} ⌝
+        (λ x₁ x₂. ↥₁ x₁.to_top →ᶜ ↥₁ x₂.to_top)
+        λ X. ↥₁ X.to_top
+  concrete_category = record {
+    hom = λ _ _ f. hom⟨ TopCat.concrete_category ⟩ (⇓ f).hom;
+    of_hom = λ _ _ g.
+        InducedCategory.hom_mk' {F = λ s. s.to_top}
+          (ConcreteCategory-of_hom ⌜ TopCat ⌝ ↥₁◌ ⦃i = TopCat.concrete_category⦄ g);
+    hom_of_hom' =
+        unfold law in
+        let instance c = TopCat.hom_coded {ℓ} in
+        let instance c' = TopCat.carrier_coded {ℓ} in
+        let instance i = TopCat.hom_fun_like {ℓ} in
+        λ X Y x. in_eq (ConcreteCategory.hom-of_hom ⦃i = TopCat.concrete_category⦄ x);
+    of_hom_hom' = λ _ _ _. in_refl;
+    id_apply' =
+        unfold CategoryStruct-id in
+        let instance c = TopCat.hom_coded {ℓ} in
+        let instance c' = TopCat.carrier_coded {ℓ} in
+        let instance i = TopCat.hom_fun_like {ℓ} in
+        in_all₂ λ X x. in_eq (ConcreteCategory.id_apply ⦃i = TopCat.concrete_category⦄ x);
+    comp_apply' = unfold law in enc (concrete_category-comp_apply {ℓ, κ});
+  }
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use coded, concrete_category, ext
+  -- Constructor for objects of the category `CompactlyGenerated`.
+  abbrev pub of {ℓ κ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃ucgX : UCompactlyGeneratedSpace {ℓ, κ} X⦄
+      → CompactlyGenerated {ℓ, κ}
+  of X ⦃tX⦄ ⦃ucgX⦄ = record {
+    to_top = record { carrier = ⟨ X ⟩; str = tX };
+    is_compactly_generated = unfold Set TopCat-carrier in ucgX;
+  }
 
-mod Types where
-  pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use has_limit
-  pub from mathlib.CategoryTheory.Limits.Types.Products.Types use
-      product_iso, product_iso-hom-comp-eval_apply
-
-pub mod CompHausLike where
-  instance pub has_prop_sigma {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {P : TopCat → Ω}
-      ⦃efcP : HasExplicitFiniteCoproducts {ℓ, ℓ} P⦄ (σ : α → Type ℓ) ⦃cσ : (a : α) → Coded (σ a)⦄
-      ⦃tσ : (a : α) → TopologicalSpace (σ a)⦄ ⦃cptσ : (a : α) → CompactSpace (σ a)⦄
-      ⦃t2σ : (a : α) → T2Space (σ a)⦄ ⦃propPσ : (a : α) → HasProp P (σ a)⦄
-      → HasProp P (Sigma σ)
+  unfoldable abbrev pub of_hom-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃tα₁ : TopologicalSpace α₁⦄
+      ⦃ucgα₁ : UCompactlyGeneratedSpace {ℓ, κ} α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄
+      ⦃tα₂ : TopologicalSpace α₂⦄ ⦃ucgα₂ : UCompactlyGeneratedSpace {ℓ, κ} α₂⦄ (x : α₁ →ᶜ α₂)
+      → ↥₁ (of {ℓ, κ} α₁).to_top →ᶜ ↥₁ (of {ℓ, κ} α₂).to_top
   unfolding Set TopCat-carrier
-  has_prop_sigma {α} ⦃cα⦄ ⦃finα⦄ {P} ⦃efcP⦄ σ ⦃cσ⦄ ⦃tσ⦄ =
-      dec (efcP.has_prop (⟨◌⟩ α ⦃c = cα⦄) finα λ a. of P (σ a) ⦃cX = cσ a⦄ ⦃tX = tσ a⦄).out
+  of_hom-cast x = x
 
-  -- The comparison map from the value of a condensed set on a finite coproduct to the product of
-  -- the values on the components.
-  unfoldable pub sigma_comparison {ℓ κ} :
-      {P : TopCat {ℓ} → Ω} ⦃efcP : HasExplicitFiniteCoproducts {ℓ, ℓ} P⦄
-      (X : ⌜ CompHausLike P ⌝ ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄
-      (σ : α → Type ℓ) ⦃cσ : (a : α) → Coded (σ a)⦄ ⦃tσ : (a : α) → TopologicalSpace (σ a)⦄
-      ⦃cptσ : (a : α) → CompactSpace (σ a)⦄ ⦃t2σ : (a : α) → T2Space (σ a)⦄
-      ⦃propPσ : (a : α) → HasProp P (σ a)⦄
-      → X.obj ((of P (Sigma σ)) ᵒᵖ₀)
-        ⟶⟨ types ⟩
-          ⟨ ((a : α) → (X.obj ((of P (σ a)) ᵒᵖ₀)).carrier) ⟩
-            ⦃c = Π_coded' α
-              (λ a. (X.obj ((of P (σ a)) ᵒᵖ₀)).carrier)
-              cα
-              λ a. (X.obj ((of P (σ a)) ᵒᵖ₀)).coded⦄
-  sigma_comparison {P} X σ =
-      ↾◌ ⦃cX = (X.obj (record { unop = of P (Sigma σ) })).coded⦄ ⦃cY = _⦄
-        λ x a. ⟦ X $₁ (of_hom P (ContinuousMap.mk (Sigma.mk {β = σ} a) Continuous.sigma_mk)) ᵒᵖ₁ ⟧ x
+  -- A continuous map as a morphism in `CompactlyGenerated`.
+  abbrev pub of_hom {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃ucgX : UCompactlyGeneratedSpace {ℓ, κ} X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃ucgY : UCompactlyGeneratedSpace {ℓ, κ} Y⦄ (f : X →ᶜ Y)
+      → of {ℓ, κ} X ⟶ of Y
+  of_hom f =
+      ConcreteCategory-of_hom ⌜ CompactlyGenerated ⌝ (λ X. ↥₁ X.to_top) ⦃i = concrete_category⦄
+        (of_hom-cast {ℓ, κ} f)
 
-  unfoldable abbrev pub sigma_comparison-eq-comp_isos-cast {ℓ κ} :
-      {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃finα₂ : Finite α₂⦄ {α₃ : α₂ → Type ℓ}
-      ⦃cα₃ : (a : α₂) → Coded (α₃ a)⦄ ⦃tα₃ : (a : α₂) → TopologicalSpace (α₃ a)⦄
-      ⦃cptα₃ : (a : α₂) → CompactSpace (α₃ a)⦄ ⦃t2α₃ : (a : α₂) → T2Space (α₃ a)⦄ {α₁ : TopCat → Ω}
-      ⦃efcα₁ : HasExplicitFiniteCoproducts {ℓ, ℓ} α₁⦄ {a : ⌜ CompHausLike α₁ ⌝ ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}}
-      ⦃propα₁α₃ : (a : α₂) → HasProp α₁ (α₃ a)⦄
-      (x : a.obj ((finite_coproduct-cofan {ℓ, ℓ} λ (a : α₂). of α₁ (α₃ a)).pt ᵒᵖ₀)
-        ⟶⟨ types ⟩
-          ⟨◌⟩
-            ((a' : α₂) → (a.obj ((of α₁ (α₃ a')) ᵒᵖ₀)).carrier)
-            ⦃c = Π_coded' α₂
-              (λ a'. (a.obj ((of α₁ (α₃ a')) ᵒᵖ₀)).carrier)
-              cα₂
-              λ a'. (a.obj ((of α₁ (α₃ a')) ᵒᵖ₀)).coded⦄)
-      → a.obj ((of α₁ (Sigma α₃)) ᵒᵖ₀)
-        ⟶⟨ types ⟩
-          ⟨◌⟩
-            ((a' : α₂) → (a.obj ((of α₁ (α₃ a')) ᵒᵖ₀)).carrier)
-            ⦃c = Π_coded' α₂
-              (λ a'. (a.obj ((of α₁ (α₃ a')) ᵒᵖ₀)).carrier)
-              cα₂
-              λ a'. (a.obj ((of α₁ (α₃ a')) ᵒᵖ₀)).coded⦄
+  -- The fully faithful embedding of `CompactlyGenerated` in `TopCat`.
+  abbrev pub compactly_generated_to_top {ℓ κ} : ⌜ CompactlyGenerated {ℓ, κ} ⌝ ⥤ ⌜ TopCat {ℓ} ⌝
+  compactly_generated_to_top = induced_functor' ⌜ TopCat ⌝ λ a. a.to_top
+
+  pub compactly_generated_to_top-map {ℓ κ} :
+      {X Y : InducedCategory (TopCat {ℓ}) λ (a : CompactlyGenerated {ℓ, κ}). a.to_top}
+      (f : X ⟶⟨ InducedCategory.category ⟩ Y)
+      → compactly_generated_to_top $₁ InducedCategory.hom_mk' {X = X.out} {Y = Y.out} f.out.hom
+        ≡ (⇓ f).hom
+  compactly_generated_to_top-map f = refl
+
+  -- `compactly_generated_to_top-map` for `category'`.
+  pub compactly_generated_to_top-map' {ℓ κ} :
+      {X Y : CompactlyGenerated {ℓ, κ}} (f : X ⟶⟨ InducedCategory.category' ⟩ Y)
+      → compactly_generated_to_top $₁ f ≡ (⇓ f).hom
+  compactly_generated_to_top-map' f = refl
+
+  pub compactly_generated_to_top-obj {ℓ κ} :
+      (g : CompactlyGenerated {ℓ, κ}) → compactly_generated_to_top.obj g ≡ g.to_top
+  compactly_generated_to_top-obj g = refl
+
+  -- `compactly_generated_to_top` is fully faithful.
+  unfoldable pub fully_faithful_compactly_generated_to_top {ℓ κ} :
+      Functor.FullyFaithful (compactly_generated_to_top {ℓ, κ})
+  fully_faithful_compactly_generated_to_top =
+      fully_faithful_induced_functor' ⌜ TopCat ⌝ λ a. a.to_top
+
+  instance pub full_top_cat {ℓ κ} : Functor.Full (compactly_generated_to_top {ℓ, κ})
+  full_top_cat = Functor.FullyFaithful.full fully_faithful_compactly_generated_to_top
+
+  instance pub faithful_top_cat {ℓ κ} : Functor.Faithful (compactly_generated_to_top {ℓ, κ})
+  faithful_top_cat = Functor.FullyFaithful.faithful fully_faithful_compactly_generated_to_top
+
+  abbrev pub hom_coded {ℓ κ} :
+      (x x' : CompactlyGenerated {ℓ, κ}) → Coded (↥₁ x.to_top →ᶜ ↥₁ x'.to_top)
+  hom_coded _ _ = ContinuousMap.coded
+
+  abbrev pub carrier_coded {ℓ κ} : (x : CompactlyGenerated {ℓ, κ}) → Coded (↥₁ x.to_top)
+  carrier_coded _ = TopCat.carrier-coded
+
+  mod _ {ℓ κ} {a b : CompactlyGenerated {ℓ, κ}} where
+    unfoldable abbrev pub iso_of_homeo-cast :
+        (x : of (↥₁ b.to_top) ⦃ucgX = b.is_compactly_generated⦄
+          ⟶ of (↥₁ a.to_top) ⦃ucgX = a.is_compactly_generated⦄)
+        → b ⟶ a
+    unfolding Set TopCat-carrier
+    iso_of_homeo-cast x = x
+
+    unfoldable abbrev pub iso_of_homeo-cast_hom :
+        (x : of (↥₁ a.to_top) ⦃ucgX = a.is_compactly_generated⦄
+          ⟶ of (↥₁ b.to_top) ⦃ucgX = b.is_compactly_generated⦄)
+        → a ⟶ b
+    unfolding Set TopCat-carrier
+    iso_of_homeo-cast_hom x = x
+
+  -- Construct an isomorphism from a homeomorphism.
+  unfoldable pub iso_of_homeo {ℓ κ} :
+      {X Y : CompactlyGenerated {ℓ, κ}} (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top) → X ≅ Y
+  iso_of_homeo {X} {Y} f =
+      let instance iX = X.is_compactly_generated in
+      let instance iY = Y.is_compactly_generated in
+      let cd = carrier_coded in
+      record {
+        hom = iso_of_homeo-cast_hom (of_hom
+              (record { to_fun = ⟦ f ⟧; continuous_to_fun' = Homeomorph.continuous f }));
+        inv = iso_of_homeo-cast (of_hom (record {
+          to_fun = ⟦ Homeomorph.symm f ⟧;
+          continuous_to_fun' = Homeomorph.continuous (Homeomorph.symm f);
+        }));
+        hom_inv_id' =
+            unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe Set
+              TopCat-carrier in
+            in_eq (
+              ConcreteCategory.ext ⦃cC = coded⦄ ⦃cFC = hom_coded⦄ ⦃cCC = cd⦄ ⦃flFC = _⦄
+                ⦃conCFC = concrete_category⦄
+                (ContinuousMap.ext ⦃cX = cd X⦄ ⦃cY = cd X⦄ ⦃tX = _⦄ ⦃tY = _⦄
+                  (Homeomorph.symm_apply_apply ⦃cX = cd X⦄ ⦃cY = cd Y⦄ ⦃tX = _⦄ ⦃tY = _⦄ f)));
+        inv_hom_id' =
+            unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe Set
+              TopCat-carrier in
+            in_eq (
+              ConcreteCategory.ext ⦃cC = coded⦄ ⦃cFC = hom_coded⦄ ⦃cCC = cd⦄ ⦃flFC = _⦄
+                ⦃conCFC = concrete_category⦄
+                (ContinuousMap.ext ⦃cX = cd Y⦄ ⦃cY = cd Y⦄ ⦃tX = _⦄ ⦃tY = _⦄
+                  (Homeomorph.apply_symm_apply ⦃cX = cd X⦄ ⦃cY = cd Y⦄ ⦃tX = _⦄ ⦃tY = _⦄ f)));
+      }
+
+  unfoldable abbrev pub iso_of_homeo-hom-cast {ℓ κ} : {a b : CompactlyGenerated {ℓ, κ}} (x : a ⟶ b)
+      → of (↥₁ a.to_top) ⦃ucgX = a.is_compactly_generated⦄
+        ⟶ of (↥₁ b.to_top) ⦃ucgX = b.is_compactly_generated⦄
   unfolding Set TopCat-carrier
-  sigma_comparison-eq-comp_isos-cast x = x
+  iso_of_homeo-hom-cast x = x
 
-  pub sigma_comparison-eq-comp_isos-has_product {ℓ κ} :
-      {P : TopCat {ℓ} → Ω} (X : ⌜ CompHausLike {ℓ} P ⌝ ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) {α : Type ℓ}
-      ⦃cα : Coded α⦄ (σ : α → Type ℓ) ⦃cσ : (a : α) → Coded (σ a)⦄
-      ⦃tσ : (a : α) → TopologicalSpace (σ a)⦄ ⦃cptσ : (a : α) → CompactSpace (σ a)⦄
-      ⦃t2σ : (a : α) → T2Space (σ a)⦄ ⦃propPσ : (a : α) → HasProp P (σ a)⦄
-      → HasProduct {ℓ, (ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} types λ (j : α). X.obj ((of P (σ j)) ᵒᵖ₀)
-  sigma_comparison-eq-comp_isos-has_product {P} X {α} σ =
-      let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-      recode (Types.has_limit {ℓ, ℓ, ℓ ⊔ κ} (Discrete.functor types λ j. X.obj ((of P (σ j)) ᵒᵖ₀)))
+  pub iso_of_homeo-hom {ℓ κ} : {X Y : CompactlyGenerated {ℓ, κ}} (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top)
+      → let instance iX = X.is_compactly_generated in
+        let instance iY = Y.is_compactly_generated in
+        iso_of_homeo-hom-cast (iso_of_homeo f).hom
+        ≡ of_hom {ℓ, κ} (ContinuousMap.mk ⟦ f ⟧ (Homeomorph.continuous f))
+  unfolding iso_of_homeo iso_of_homeo-hom-cast
+  iso_of_homeo-hom f = refl
 
-  pub sigma_comparison-eq-comp_isos-has_product_op {ℓ} :
-      (P : TopCat {ℓ} → Ω) ⦃efcP : HasExplicitFiniteCoproducts {ℓ, ℓ} P⦄ {α : Type ℓ} ⦃cα : Coded α⦄
-      ⦃finα : Finite α⦄ (σ : α → Type ℓ) ⦃cσ : (a : α) → Coded (σ a)⦄
-      ⦃tσ : (a : α) → TopologicalSpace (σ a)⦄ ⦃cptσ : (a : α) → CompactSpace (σ a)⦄
-      ⦃t2σ : (a : α) → T2Space (σ a)⦄ ⦃propPσ : (a : α) → HasProp P (σ a)⦄
-      → HasProduct (⌜ CompHausLike {ℓ} P ⌝ ᵒᵖᶜ) λ (x : α). (of P (σ x)) ᵒᵖ₀
-  sigma_comparison-eq-comp_isos-has_product_op P σ =
-      has_product_opposite_op ⦃copZ = has_coproduct {ℓ, ℓ} λ a. of P (σ a)⦄
+  unfoldable abbrev pub iso_of_homeo-inv-cast {ℓ κ} : {a b : CompactlyGenerated {ℓ, κ}} (x : b ⟶ a)
+      → of (↥₁ b.to_top) ⦃ucgX = b.is_compactly_generated⦄
+        ⟶ of (↥₁ a.to_top) ⦃ucgX = a.is_compactly_generated⦄
+  unfolding Set TopCat-carrier
+  iso_of_homeo-inv-cast x = x
 
-  mod _ {ℓ κ} {P : TopCat {ℓ} → Ω} ⦃efcP : HasExplicitFiniteCoproducts {ℓ, ℓ} P⦄
-      (X : ⌜ CompHausLike P ⌝ ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄
-      ⦃pfpX : PreservesFiniteProducts X⦄ (σ : α → Type ℓ) ⦃cσ : (a : α) → Coded (σ a)⦄
-      ⦃tσ : (a : α) → TopologicalSpace (σ a)⦄ ⦃cptσ : (a : α) → CompactSpace (σ a)⦄
-      ⦃t2σ : (a : α) → T2Space (σ a)⦄ ⦃propPσ : (a : α) → HasProp P (σ a)⦄ where
-    pub sigma_comparison-eq-comp_isos :
-        let instance k = sigma_comparison-eq-comp_isos-has_product_op P σ in
-        sigma_comparison {ℓ, κ} X σ
-        ≡ sigma_comparison-eq-comp_isos-cast {ℓ, κ} {α₃ = σ} {a = X} (
-            (Functor.map_iso X (
-              op_coproduct_iso_product' {Z = λ a. of P (σ a)}
-                (finite_coproduct-is_colimit {ℓ, ℓ} λ (a : α). of P (σ a))
-                (product_is_product (⌜ CompHausLike {ℓ} P ⌝ ᵒᵖᶜ) λ (x : α). (of P (σ x)) ᵒᵖ₀))).hom
-            ≫ (PreservesProduct.iso X λ (x : α). (of P (σ x)) ᵒᵖ₀).hom
-            ≫ (Types.product_iso {ℓ, ℓ ⊔ κ}
-                (λ (j : α). (X.obj ((of P (σ j)) ᵒᵖ₀)).carrier)
-                ⦃cF = λ j. (X.obj ((of P (σ j)) ᵒᵖ₀)).coded⦄).hom)
-    unfolding sigma_comparison-eq-comp_isos-cast
-    sigma_comparison-eq-comp_isos =
-        let instance code₂ : (x : α)
-            → Coded
-                (X.obj (
-                  of P (σ x) ⦃cX = cσ x⦄ ⦃tX = tσ x⦄ ⦃cptX = cptσ x⦄ ⦃t2X = t2σ x⦄
-                    ⦃propPX = propPσ x⦄ ᵒᵖ₀)).carrier =
-          λ x.
-            (X.obj (
-              of P (σ x) ⦃cX = cσ x⦄ ⦃tX = tσ x⦄ ⦃cptX = cptσ x⦄ ⦃t2X = t2σ x⦄
-                ⦃propPX = propPσ x⦄ ᵒᵖ₀)).coded in
-        let instance code₁ =
-          (X.obj (
-            of P (Sigma {α = α} λ a. σ a)
-              ⦃cX = Sigma.coded {α = α} ⦃cα = cα⦄ {β = λ a. σ a} ⦃cβ = λ a. cσ a⦄⦄
-              ⦃tX = Sigma.topological_space {ι = α} ⦃cι = cα⦄ {X = λ a. σ a} ⦃cX = λ a. cσ a⦄
-                ⦃t₂ = tσ⦄⦄
-              ⦃cptX = Sigma.compact_space {ι = α} ⦃cι = cα⦄ {X = σ} ⦃cX = cσ⦄ ⦃tX = tσ⦄
-                ⦃cptX = cptσ⦄⦄
-              ⦃t2X = Sigma.t2_space {ι = α} ⦃cι = cα⦄ {X = σ} ⦃cX = cσ⦄ ⦃tX = tσ⦄ ⦃t2X = t2σ⦄⦄
-              ⦃propPX = has_prop_sigma ⦃cα = cα⦄ {P = P} σ ⦃cσ = cσ⦄ ⦃tσ = tσ⦄ ⦃cptσ = cptσ⦄
-                ⦃t2σ = t2σ⦄ ⦃propPσ = propPσ⦄⦄ ᵒᵖ₀)).coded in
-        ConcreteCategory.ext ⦃cFC = λ A B. TypeCat.Fun.coded ⦃cX = A.coded⦄ ⦃cY = B.coded⦄⦄
-          ⦃cCC = λ A. A.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
-          (TypeCat.Fun.ext (
-            fun_ext λ x. fun_ext λ a.
-              unfold sigma_comparison sigma_comparison-eq-comp_isos-cast finite_coproduct-ι
-                finite_coproduct-ι-cast DFunLike.coe in
-              sym (pt x a)))
-      where
-        app : {A B : U {ℓ ⊔ κ}} (f : A ⟶⟨ types ⟩ B) (y : A.carrier) → B.carrier
-        app f y = (⇓ f).hom'.to_fun y
+  mod _ {ℓ κ} {X Y : CompactlyGenerated {ℓ, κ}} where
+    pub iso_of_homeo-inv : (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top)
+        → let instance iY = Y.is_compactly_generated in
+          let instance iX = X.is_compactly_generated in
+          iso_of_homeo-inv-cast (iso_of_homeo f).inv
+          ≡ of_hom {ℓ, κ}
+              (ContinuousMap.mk ⟦ Homeomorph.symm f ⟧ (Homeomorph.continuous (Homeomorph.symm f)))
+    unfolding iso_of_homeo iso_of_homeo-inv-cast
+    iso_of_homeo-inv f = refl
 
-        key : (a : α)
-            → let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-              let instance ipropPσ = has_coproduct {ℓ, ℓ} λ (a : α). of P (σ a) in
-              (op_coproduct_iso_product' {Z = λ a. of P (σ a)}
-                  (finite_coproduct-is_colimit {ℓ, ℓ} λ (a : α). of P (σ a))
-                  (product_is_product (⌜ CompHausLike P ⌝ ᵒᵖᶜ) λ (x : α). of P (σ x) ᵒᵖ₀)).hom
-                ≫ Limits.Pi.π (⌜ CompHausLike P ⌝ ᵒᵖᶜ) (λ (x : α). of P (σ x) ᵒᵖ₀) a
-              ≡ finite_coproduct-ι {ℓ, ℓ} (λ (a : α). of P (σ a)) a ᵒᵖ₁
-        key a =
-            let instance ipropPσ = has_coproduct {ℓ, ℓ} λ (a : α). of P (σ a) in
-            unfold op_coproduct_iso_product' in
-            IsLimit.cone_point_unique_up_to_iso-hom-comp
-              (Cofan.IsColimit.op (finite_coproduct-is_colimit {ℓ, ℓ} λ (a : α). of P (σ a)))
-              (product_is_product (⌜ CompHausLike P ⌝ ᵒᵖᶜ) λ (x : α). of P (σ x) ᵒᵖ₀)
-              (Discrete.mk a)
+    instance abbrev pub concrete_category-coe : CoeFun (X ⟶ Y)
+    concrete_category-coe = record {
+      Arrow = ↥₁ X.to_top → ↥₁ Y.to_top;
+      fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧;
+    }
 
-        K : (a : α)
-            → let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-              let instance ipropPσ = has_coproduct {ℓ, ℓ} λ (a : α). of P (σ a) in
-              ((Functor.map_iso X (
-                    op_coproduct_iso_product' {Z = λ a. of P (σ a)}
-                      (finite_coproduct-is_colimit {ℓ, ℓ} λ (a : α). of P (σ a))
-                      (product_is_product (⌜ CompHausLike P ⌝ ᵒᵖᶜ) λ (x : α). of P (σ x) ᵒᵖ₀))).hom
-                  ≫ (PreservesProduct.iso X
-                      (λ (x : α). of P (σ x) ᵒᵖ₀)
-                      ⦃proJG = HasProduct.of⦄).hom)
-                ≫ Limits.Pi.π types (λ (x : α). X.obj (of P (σ x) ᵒᵖ₀)) ⦃prof = HasProduct.of⦄ a
-              ≡ X $₁ (finite_coproduct-ι {ℓ, ℓ} (λ (a : α). of P (σ a)) a ᵒᵖ₁)
-        K a =
-            let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-            let instance ipropPσ = has_coproduct {ℓ, ℓ} λ (a : α). of P (σ a) in
-            let h =
-              (op_coproduct_iso_product' {Z = λ a. of P (σ a)}
-                (finite_coproduct-is_colimit {ℓ, ℓ} λ (a : α). of P (σ a))
-                (product_is_product (⌜ CompHausLike P ⌝ ᵒᵖᶜ) λ (x : α). of P (σ x) ᵒᵖ₀)).hom in
-            Category.assoc (X $₁ h) _ _
-            ∙ ap
-                (λ g.
-                  X $₁ h
-                  ≫ g
-                  ≫ Limits.Pi.π types (λ (x : α). X.obj (of P (σ x) ᵒᵖ₀)) ⦃prof = HasProduct.of⦄ a)
-                (PreservesProduct.iso-hom X (λ (x : α). of P (σ x) ᵒᵖ₀) ⦃proJG = _⦄)
-            ∙ ap (λ g. X $₁ h ≫ g)
-                (pi_comparison-comp-π X (λ (x : α). of P (σ x) ᵒᵖ₀) ⦃proβG = _⦄ a)
-            ∙ sym (Functor.map-comp X h _)
-            ∙ ap (λ g. X $₁ g) (key a)
+  mod _ {ℓ κ} {X Y : CompactlyGenerated {ℓ, κ}} where
+    -- Construct a homeomorphism from an isomorphism.
+    unfoldable pub homeo_of_iso : (f : X ≅ Y) → ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top
+    homeo_of_iso f = record {
+      to_equiv =
+          Equiv.mk ⟦ f.hom ⟧ ⟦ f.inv ⟧ (enc (Iso.hom-inv-id_apply f ⦃conCF = concrete_category⦄))
+            (enc (Iso.inv-hom-id_apply f ⦃conCF = concrete_category⦄));
+      continuous_to_fun' = ContinuousMap.continuous (TopCat.Hom.hom (⇓ (⇓ f.hom).hom));
+      continuous_inv_fun' = ContinuousMap.continuous (TopCat.Hom.hom (⇓ (⇓ f.inv).hom));
+    }
 
-        pt :
-            (x : (X.obj ((finite_coproduct-cofan {ℓ, ℓ} λ (a : α). of P (σ a)).pt ᵒᵖ₀)).carrier)
-            (a : α)
-            → let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-              let instance ipropPσ = has_coproduct {ℓ, ℓ} λ (a : α). of P (σ a) in
-              app
-                ((Functor.map_iso X (
-                    op_coproduct_iso_product' {Z = λ a. of P (σ a)}
-                      (finite_coproduct-is_colimit {ℓ, ℓ} λ (a : α). of P (σ a))
-                      (product_is_product (⌜ CompHausLike P ⌝ ᵒᵖᶜ) λ (x : α). of P (σ x) ᵒᵖ₀))).hom
-                  ≫ (PreservesProduct.iso X (λ (x : α). of P (σ x) ᵒᵖ₀) ⦃proJG = HasProduct.of⦄).hom
-                  ≫ (Types.product_iso {ℓ, ℓ ⊔ κ}
-                      (λ (j : α). (X.obj (of P (σ j) ᵒᵖ₀)).carrier)
-                      ⦃cF = λ j. (X.obj (of P (σ j) ᵒᵖ₀)).coded⦄).hom)
-                x a
-              ≡ app (X $₁ (finite_coproduct-ι {ℓ, ℓ} (λ (a : α). of P (σ a)) a ᵒᵖ₁)) x
-        pt x a =
-            let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-            let instance ipropPσ = has_coproduct {ℓ, ℓ} λ (a : α). of P (σ a) in
-            unfold CategoryStruct-comp DFunLike.coe in
-            Types.product_iso-hom-comp-eval_apply {ℓ, ℓ ⊔ κ}
-              (λ (j : α). (X.obj (of P (σ j) ᵒᵖ₀)).carrier)
-              ⦃cF = λ j. (X.obj (of P (σ j) ᵒᵖ₀)).coded⦄ a _
-            ∙ ap (λ f. app f x) (K a)
+    pub homeo_of_iso_symm_apply :
+        (f : X ≅ Y) (a : ↥₁ Y.to_top) → ⟦ Homeomorph.symm (homeo_of_iso f) ⟧ a ≡ ⟦ f.inv ⟧ a
+    unfolding homeo_of_iso DFunLike.coe Homeomorph.symm
+    homeo_of_iso_symm_apply f a = refl
 
-    pub is_iso_sigma_comparison : IsIso (sigma_comparison {ℓ, κ} X σ)
-    unfolding sigma_comparison-eq-comp_isos-cast
-    is_iso_sigma_comparison =
-        let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-        let instance ihPσ = has_coproduct {ℓ, ℓ} λ (a : α). of P (σ a) in
-        rw (Up.SigmaComparison.CompHausLike.sigma_comparison-eq-comp_isos {ℓ, κ} _) (
-          IsIso.comp_is_iso
-            ⦃isof = Iso.is_iso_hom (
-              Functor.map_iso X (
-                op_coproduct_iso_product' (finite_coproduct-is_colimit {ℓ, ℓ} λ (a : α). of P (σ a))
-                  (product_is_product (⌜ CompHausLike {ℓ} P ⌝ ᵒᵖᶜ)
-                    λ (x : α). Opposite.op (of P (σ x)))))⦄
-            ⦃isoh = IsIso.comp_is_iso
-              ⦃isof = Iso.is_iso_hom (
-                PreservesProduct.iso X _
-                  ⦃proJG = dec (enc (
-                      Types.has_limit {ℓ, ℓ, ℓ ⊔ κ} {J = Discrete α}
-                        (Discrete.functor types λ j. X.obj (Opposite.op (of P (σ j))))))⦄)⦄
-              ⦃isoh = Iso.is_iso_hom (
-                Types.product_iso {ℓ, ℓ ⊔ κ} (λ j. (X.obj (Opposite.op (of P (σ j)))).carrier)
-                  ⦃cF = λ j. (X.obj (Opposite.op (of P (σ j)))).coded⦄)⦄⦄)
+    pub homeo_of_iso_apply : (f : X ≅ Y) (a : ↥₁ X.to_top) → ⟦ homeo_of_iso f ⟧ a ≡ ⟦ f.hom ⟧ a
+    unfolding homeo_of_iso DFunLike.coe
+    homeo_of_iso_apply f a = refl
 
-pub from CompHausLike use has_prop_sigma as CompHausLike-has_prop_sigma
+    -- The equivalence between isomorphisms in `CompactlyGenerated` and homeomorphisms
+    -- of topological spaces.
+    unfoldable pub iso_equiv_homeo : X ≅ Y ≃ (↥₁ X.to_top ≃ₜ ↥₁ Y.to_top)
+    unfolding homeo_of_iso iso_of_homeo iso_of_homeo-cast_hom DFunLike.coe Homeomorph.symm Set
+        TopCat-carrier
+    iso_equiv_homeo =
+        Equiv.mk ⦃cα = Iso.coded⦄
+          ⦃cβ = Homeomorph.coded ⦃cX = TopCat.carrier-coded {s = X.to_top}⦄
+            ⦃cY = TopCat.carrier-coded {s = Y.to_top}⦄ ⦃tX = TopCat-str X.to_top⦄
+            ⦃tY = TopCat-str Y.to_top⦄⦄
+          homeo_of_iso iso_of_homeo (in_all λ _. in_refl)
+          (in_all λ x. in_eq (
+            Homeomorph.ext ⦃cX = TopCat.carrier-coded {s = X.to_top}⦄
+              ⦃cY = TopCat.carrier-coded {s = Y.to_top}⦄ ⦃tX = TopCat-str X.to_top⦄
+              ⦃tY = TopCat-str Y.to_top⦄ λ x'. refl))
+
+    pub iso_equiv_homeo_apply : (f : X ≅ Y) → ⟦ iso_equiv_homeo ⟧ f ≡ homeo_of_iso f
+    unfolding iso_equiv_homeo DFunLike.coe
+    iso_equiv_homeo_apply f = refl
+
+    pub iso_equiv_homeo_symm_apply :
+        (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top) → ⟦ Equiv.symm iso_equiv_homeo ⟧ f ≡ iso_of_homeo f
+    unfolding iso_equiv_homeo DFunLike.coe
+    iso_equiv_homeo_symm_apply f = refl
+
+pub from CompactlyGenerated use
+    coded as CompactlyGenerated-coded, inhabited as CompactlyGenerated-inhabited,
+    category as CompactlyGenerated-category,
+    concrete_category as CompactlyGenerated-concrete_category,
+    full_top_cat as CompactlyGenerated-full_top_cat,
+    faithful_top_cat as CompactlyGenerated-faithful_top_cat,
+    concrete_category-coe as CompactlyGenerated-concrete_category-coe
 
 -- ── rulesets
-pub ruleset unmarked = (CompHausLike.is_iso_sigma_comparison)
+pub ruleset simps = (CompactlyGenerated.iso_equiv_homeo_apply,
+    CompactlyGenerated.homeo_of_iso_symm_apply, CompactlyGenerated.iso_of_homeo-hom,
+    CompactlyGenerated.iso_of_homeo-inv, CompactlyGenerated.homeo_of_iso_apply,
+    CompactlyGenerated.iso_equiv_homeo_symm_apply)

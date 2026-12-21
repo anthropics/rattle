@@ -1,41 +1,55 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Runs jobs of three kinds on four threads, and prints what they add up to.
+//! A queue of jobs that several threads empty.
 
-use library::{Output, Queue, Random, mix};
-use std::sync::Arc;
-use std::thread;
+use collections::List;
+pub use collections::{Output, Random, mix};
+use std::sync::Mutex;
 
-const ROUNDS: u64 = 100;
+type Job = Box<dyn FnOnce(u64) -> u64 + Drop + Send>;
 
-const KEY: u64 = 77;
+#[derive(Drop)]
+struct Jobs(List<Job>);
 
-fn fill(queue: &Queue) {
-    let mut random = Random::new(3);
-    let mut round = 0;
-    while round < ROUNDS {
-        let (number, boxed) = (random.next(), Box::new(random.below(1000)));
-        queue.add(move |key: u64| mix(number ^ key));
-        queue.add(move |key: u64| *boxed * key);
-        queue.add(|key: u64| key + 1);
-        round += 1;
+unsafe impl Send for Jobs {}
+
+#[derive(Drop)]
+pub struct Queue {
+    jobs: Mutex<Jobs>,
+    total: Mutex<u64>,
+}
+
+impl Queue {
+    pub fn new() -> Queue {
+        Queue {
+            jobs: Mutex::new(Jobs(List::new())),
+            total: Mutex::new(0),
+        }
     }
-}
 
-fn start(queue: &Arc<Queue>) -> thread::JoinHandle<u64> {
-    let own = queue.clone();
-    thread::spawn(move || own.work(KEY))
-}
+    pub fn add<F: FnOnce(u64) -> u64 + Drop + Send + 'static>(&self, job: F) {
+        let boxed: Job = Box::new(job);
+        self.jobs.lock().0.push(boxed);
+    }
 
-fn main() -> u8 {
-    let queue = Arc::new(Queue::new());
-    fill(&queue);
-    let (first, second, third) = (start(&queue), start(&queue), start(&queue));
-    let count = queue.work(KEY) + first.join() + second.join() + third.join();
+    fn take(&self) -> Option<Job> {
+        self.jobs.lock().0.pop()
+    }
 
-    let mut output = Output::new();
-    output.line(b'n', count);
-    output.line(b't', queue.total());
-    if output.finish() { 0 } else { 1 }
+    /// Gives how many jobs this thread ran. The total doesn't depend on their order.
+    pub fn work(&self, key: u64) -> u64 {
+        let mut count = 0;
+        while let Some(job) = self.take() {
+            let found = job(key);
+            let mut total = self.total.lock();
+            *total = total.wrapping_add(found);
+            count += 1;
+        }
+        count
+    }
+
+    pub fn total(&self) -> u64 {
+        *self.total.lock()
+    }
 }

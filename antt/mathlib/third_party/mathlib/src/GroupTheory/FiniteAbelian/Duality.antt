@@ -1,540 +1,642 @@
--- Copyright (c) 2024 Michael Stoll. All rights reserved.
+-- Copyright (c) 2026 Adam Topaz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Stoll
+-- Authors: Adam Topaz
 -- Modified by Anthropic, 2026-12-13
 --
--- # Duality for finite abelian groups
+-- # Finite-index normal subgroups
 --
--- Let `G` be a finite abelian group.
+-- This file builds the lattice `FiniteIndexNormalSubgroup G` of finite-index normal subgroups of a
+-- group `G`, and its additive version `FiniteIndexNormalAddSubgroup`.
 --
--- For `M` a commutative monoid that has enough `n`th roots of unity, where `n` is the exponent of
--- `G`, the main results in this file are:
--- * `CommGroup.exists_apply_ne-one_of_HasEnoughRootsOfUnity`: Homomorphisms `G →* M ˣ` separate
---   elements of `G`.
--- * `CommGroup.MonoidHom-MulEquiv_of_HasEnoughRootsOfUnity`: `G` is isomorphic to `G →* M ˣ`.
--- * `CommGroup.monoid_hom_monoid_hom_equiv`: `G` is isomorphic to its double dual
---   `(G →* M ˣ) →* M ˣ`.
--- * `CommGroup.subgroup_order_iso_subgroup_monoid_hom`: the order reversing bijection that sends a
---   subgroup of `G` to its dual subgroup in `G →* M ˣ`.
+-- This is used primarily in the definition of the profinite completion of a group.
 
-from mathlib.Algebra.Group.Hom.Basic use MonoidHom-mul
-from mathlib.Algebra.Group.Hom.Instances use MonoidHom-comm_group, MonoidHom-comm_monoid
-from mathlib.Algebra.Group.Subgroup.Finite use Subgroup-finite_subtype_mem
+from mathlib.Algebra.Group.Subgroup.Basic use
+    AddSubgroup-normal_comap, AddSubgroup-normal_inf_normal, Subgroup-normal_comap,
+    Subgroup-normal_inf_normal
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
+use mathlib.Algebra.Group.Subgroup.Defs.InvMemClass
+use mathlib.Algebra.Group.Subgroup.Defs.NegMemClass
+use mathlib.Algebra.Group.Subgroup.Defs.SubgroupClass
+from mathlib.Algebra.Group.Subgroup.Finite use
+    AddSubgroup-finite_subtype_mem, Subgroup-finite_subtype_mem
+from mathlib.Algebra.Group.Subgroup.Lattice use
+    AddSubgroup-complete_lattice, AddSubgroup-has_min, Subgroup-complete_lattice, Subgroup-has_min
+from mathlib.Algebra.Group.Subgroup.Pointwise use AddSubgroup-sup_normal, Subgroup-sup_normal
+use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid
+use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass
+use mathlib.Algebra.Group.Submonoid.Defs.OneMemClass
+use mathlib.Algebra.Group.Submonoid.Defs.Submonoid
 use mathlib.Algebra.Group.Submonoid.Defs.SubmonoidClass
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Multiplicative, Multiplicative-comm_group, Multiplicative-has_one
-from mathlib.Algebra.Group.TypeTags.Finite use Multiplicative-finite, Multiplicative-fintype
-use mathlib.Algebra.Group.Units.Defs.Units
-use mathlib.Algebra.Quotient.HasQuotient
+use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddMemClass
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup
+use mathlib.Algebra.Group.Subsemigroup.Defs.MulMemClass
+use mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.SetLike.Basic.PartialOrder
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Data.Fintype.EquivFin.Finite
-use mathlib.Data.Fintype.EquivFin.Quotient
-from mathlib.Data.ZMod.Defs use ZMod
-from mathlib.GroupTheory.Exponent use Monoid-ne_zero_exponent_of_finite
-use mathlib.GroupTheory.Exponent.Monoid
+use mathlib.Data.Set.Defs.Set
 from mathlib.GroupTheory.Index use
-    Subgroup-finite_index_of_finite, Subgroup-finite_quotient_of_finite_index
-from mathlib.GroupTheory.OrderOfElement use add_order_of, order_of, order_of-pi_mul_single
-from mathlib.GroupTheory.QuotientGroup.Defs use QuotientGroup-Quotient-comm_group
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use is_cyclic_multiplicative
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs use ZMod-is_add_cyclic
-from mathlib.Instances.Parts.Ring use
-    basics, groups_with_zero, linear_ordered_monoids, monoid_homs, orders, subgroups, type_tags,
-    units, zmods
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Hom.Basic.OrderIso
-use mathlib.Order.OrderDual.OrderDual
-use mathlib.Order.RelIso.Basic.RelIso
+    AddSubgroup-finite_index_ker, AddSubgroup-finite_index_min,
+    AddSubgroup-finite_quotient_of_finite_index, Subgroup-finite_index_ker,
+    Subgroup-finite_index_min, Subgroup-finite_quotient_of_finite_index
+from mathlib.GroupTheory.QuotientGroup.Defs use
+    QuotientAddGroup-Quotient-add_group, QuotientGroup-Quotient-group
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup
+from mathlib.Instances.Parts.Data use
+    add_groups, basics, complete_lattices, groups, set_like as set_like_instances
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one,
-    CancelCommMonoid-to_left_cancel_monoid, CommGroup, CommGroup-to_cancel_comm_monoid,
-    CommGroup-to_group, CommMagma-to_is_commutative, CommMonoid, CommMonoid-to_comm_semigroup,
-    CommMonoid-to_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemigroup-to_comm_magma,
-    CommSemiring-to_semiring, DivInvMonoid-to_monoid, Group-to_division_monoid,
-    HasQuotient-Quotient, HasQuotient-Quotient-coded, InvOneClass-to_inv, InvOneClass-to_one,
-    Monoid, Monoid-to_mul_one_class, MonoidHom-inhabited, MonoidHomClass-to_mul_hom_class,
-    MulOne-to_mul, MulOne-to_one, Nat-has_div, Nat-has_dvd,
-    Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid_with_zero, Nat-mul_div_cancel_class,
-    Nat-mul_zero_class, One-nonempty, Pi-monoid, Pi-mul_one_class, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Subgroup, Subgroup-to_comm_group, Subgroup-to_group,
-    distrib_of_semiring, map-inv, map-mul, mul-div_cancel_right₀, mul-inv-eq-oneᵖ, mul-inv_cancel,
-    mul_zero_class_of_semiring, ∣◌∣, ◌ˣ, ◌→*◌, ◌≃*◌, ◌⧸◌
+    AddGroup, AddGroup-to_subtraction_monoid, AddMonoidHom-fun_like-coe, AddSubgroup,
+    AddSubgroup-coded, AddSubgroup-set_like, AddSubgroupClass, AddZero-to_add, AddZero-to_zero,
+    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, Group, HasQuotient-Quotient-coded,
+    Monoid-to_mul_one_class, MonoidHom-fun_like-coe, MulOne-to_mul, MulOne-to_one,
+    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, Subgroup, Subgroup-coded,
+    Subgroup-set_like, SubgroupClass, ◌→*◌, ◌→+◌
 from mathlib.Prelude.Base use
-    Coded, H, Nonempty, ap, fun_ext, iff_by, in_all, in_eq, logicᵖ, obtain, obtain₃, refl, subst,
-    sym, via, Π_coded', ℕ, ↔_trans, ∃, 𝟘, 𝟙, ↥◌, ◌*◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≡⟨◌⟩◌, ⟦◌⟧
+    Coded, CoeFun, Max, Min, ap, codes, dec, in_all, in_refl, law, refl, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌<ᵖ◌, ◌<◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Finite, Finite-of_fintype, Nat-preorder, OrderDual-coded,
-    OrderDual-has_le, OrderIso-fun_like-coe, Surjective, classical_eq, exists_constᵖ, le_of_eq,
-    nonempty_of_inhabited, not-not, not-notᵖ, not_exists, ◌ᵒᵈ, ◌≃o◌
-from mathlib.RingTheory.RootsOfUnity.EnoughRootsOfUnity use
-    HasEnoughRootsOfUnity, MonoidHom-finite_units_of_has_enough_roots
-use mathlib.RingTheory.RootsOfUnity.EnoughRootsOfUnity.HasEnoughRootsOfUnity
-use mathlib.RingTheory.RootsOfUnity.EnoughRootsOfUnity.IsCyclic
-use mathlib.Tactic.Contrapose.Contrapose
-from std.Logic use ◌≢◌
+    Injective, Lattice, PartialOrder, SemilatticeInf, SemilatticeInf-inf, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, SemilatticeSup, Set, Set-complete_atomic_boolean_algebra,
+    Set-has_membership, SetLike, le-sup_left, ◌⊂◌, ◌⊆◌
 use std.Logic.Iff
-pub mod CommGroup where
-  pub from mathlib.GroupTheory.FiniteAbelian.Basic.CommGroup use
-      equiv-prod-Multiplicative-ZMod_of_Finite
-mod Fintype where
-  pub from mathlib.Algebra.Group.TypeTags.Finite.Fintype use card-Multiplicative
-  pub from mathlib.Data.Fintype.Card.Fintype use card-ne-zero
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
-  pub from mathlib.SetTheory.Cardinal.Finite.Fintype use card-eq-Nat-card
-mod Group where
-  pub from mathlib.Algebra.Group.Defs.Group use to_cancel_monoid
-  pub from mathlib.GroupTheory.Exponent.Group use exponent-quotient-dvd
-pub mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Basic.MonoidHom use mul_apply
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use
-      coded, comp, ext, map-one, of_class, one_apply
-  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use ker, mem-ker, mem-kerᵖ
-  pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use
-      dom_restrict, dom_restrict-eq-one_iff, dom_restrict-eq-one_iffᵖ, dom_restrict_hom,
-      dom_restrict_hom_apply
-  pub from mathlib.GroupTheory.Index.MonoidHom use Surjective-of_card-ker-le-div
-  pub from mathlib.GroupTheory.QuotientGroup.Basic.MonoidHom use dom_restrict_hom_ker_equiv
-  pub from mathlib.RingTheory.RootsOfUnity.EnoughRootsOfUnity.MonoidHom use
-      finite_units_of_has_enough_roots
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Basic.MulEquiv use monoid_hom_congr_left, pi_congr_right
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use map-eq-one_iff, symm_apply_apply, trans
-  pub from mathlib.Algebra.Group.Subgroup.Map.MulEquiv use coe-map_subgroup, map_subgroup_apply
-  pub from mathlib.GroupTheory.OrderOfElement.MulEquiv use order_of-eq
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use mk', symm, to_monoid_hom
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.MulEquiv use map_subgroup
-mod Multiplicative where
-  pub from mathlib.Algebra.Group.TypeTags.Basic.Multiplicative use
-      coded, has_one, of_add, of_add·, to_add
-  pub from mathlib.Algebra.Group.TypeTags.Finite.Multiplicative use finite, fintype
+mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp, id
+  pub from mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom use comap-ker
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDvd use eq-zero_of_zero-dvd
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use
-      Bijective-iff_Injective-and-card, card, card-eq-Fintype-card, card_congr
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use normal_comap, normal_inf_normal
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use Normal, coded, mk, neg-mem'
+  pub from mathlib.Algebra.Group.Subgroup.Pointwise.AddSubgroup use sup_normal
+  pub from mathlib.GroupTheory.Index.AddSubgroup use FiniteIndex, finite_index_ker, finite_index_min
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use comap
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+  pub mod FiniteIndex where
+    pub from mathlib.GroupTheory.Index.AddSubgroup.FiniteIndex use of_le
 
-mod NeZero where
-  pub from mathlib.Algebra.Order.IsBotOne.NeZero use of_gt
-  pub from mathlib.Core.Data.NeZero.NeZero use mk, ne
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Order.Lattice.Injective use semilattice_inf, semilattice_sup
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-
-mod Pi where
-  pub from mathlib.Algebra.BigOperators.Pi.Pi use monoid_hom_mul_equiv
-  pub from mathlib.Algebra.Group.Pi.Lemmas.Pi use eval_monoid_hom, eval_monoid_hom_apply
-  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use mul_single
-
-mod QuotientGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use has_quotient_subgroup, left_rel
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use eq-one_iff
-  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use mk'
-
-  pub mod Quotient where
-    pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup.Quotient use comm_group
+mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, id
+  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use comap-ker
 
 mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use ext, normal_of_is_mul_commutative
-  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use mem-map, mem-map-equiv
-  pub from mathlib.GroupTheory.Coset.Card.Subgroup use card-eq-card-quotient-mul-card-Subgroup
+  pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use normal_comap, normal_inf_normal
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal, coded, inv-mem', mk
+  pub from mathlib.Algebra.Group.Subgroup.Pointwise.Subgroup use sup_normal
+  pub from mathlib.GroupTheory.Index.Subgroup use FiniteIndex, finite_index_ker, finite_index_min
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap
 
-mod ZMod where
-  pub from mathlib.Data.ZMod.Basic.ZMod use add_order_of-one
-  pub from mathlib.Data.ZMod.Defs.ZMod use card, fintype
-  pub from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.ZMod use exists_MonoidHom_apply_ne-one
+  pub mod FiniteIndex where
+    pub from mathlib.GroupTheory.Index.Subgroup.FiniteIndex use of_le
 
-pub mod CommGroup where
-  dvd-exponent {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ {n : ι → ℕ}
-      (e : G ≃* ((i : ι) → Multiplicative (ZMod (n i)))) (i : ι)
-      → n i ∣ Monoid.exponent G
-  unfolding DFunLike.coe add_order_of order_of
-  dvd-exponent {G} {n} e i =
-      subst (λ k. k ∣ Monoid.exponent G)
-        (MulEquiv.order_of-eq (MulEquiv.symm e) (
-            Pi.mul_single ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ i
-              (⟦ Multiplicative.of_add {α = ZMod (n i)} ⟧ 𝟙))
-          ∙ order_of-pi_mul_single ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ i
-              (⟦ Multiplicative.of_add {α = ZMod (n i)} ⟧ 𝟙)
-          ∙ eq
-          ∙ ZMod.add_order_of-one (n i))
-        (Monoid.order-dvd-exponent _)
-    where
-      eq : order_of (⟦ Multiplicative.of_add {α = ZMod (n i)} ⟧ 𝟙) ≡ add_order_of {G = ZMod (n i)} 𝟙
-      eq = unfold Multiplicative in refl
+-- The type of finite-index normal subgroups of a group.
+pub record FiniteIndexNormalSubgroup {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ : Type ℓ where
+  pub to_subgroup : Subgroup G
+  pub open to_subgroup use *
+  pub is_normal'' : Subgroup.Normal to_subgroup
+  pub is_finite_index'' : Subgroup.FiniteIndex to_subgroup
 
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ where
-    exists_apply_ne-one_aux {κ} :
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄ ⦃mM : CommMonoid M⦄
-        (H : (n : ℕ)
-          → n ∣ Monoid.exponent G
-          → (a : ZMod n) → a ≢ 𝟘
-          → ∃ λ (φ : Multiplicative (ZMod n) →* M). ⟦ φ ⟧ (Multiplicative.of_add· a) ≢ 𝟙)
-        {a : G} (ha : a ≢ 𝟙)
-        → ∃ λ (φ : G →* M). ⟦ φ ⟧ a ≢ 𝟙
-    unfolding DFunLike.coe Multiplicative
-    exists_apply_ne-one_aux M H {a} ha = obtain₃ (equiv-prod-Multiplicative-ZMod_of_Finite G) λ ι.
-        let instance c = ι.coded in
-        λ _ n (_, h).
-          let e = Nonempty.some h in
-          obtain {P = λ i. ⟦ e ⟧ a i ≢ 𝟙 ⦃i = Multiplicative.has_one⦄}
-            (Contrapose.contrapose₂
-              (simp (not_exists, not-not) λ k. (MulEquiv.map-eq-one_iff e).0 (fun_ext k)) ha)
-            λ i hi.
-              obtain
-                (H (n i) (dvd-exponent e i) (⟦ Multiplicative.to_add {α = ZMod (n i)} ⟧ (⟦ e ⟧ a i))
-                  hi)
-                λ φ hφ.
-                  ∣ (MonoidHom.comp
-                      (MonoidHom.comp φ (Pi.eval_monoid_hom (λ i. Multiplicative (ZMod (n i))) i))
-                      (MonoidHom.of_class e),
-                    via hφ (simp Pi.eval_monoid_hom_apply)) ∣₁
+pub mod FiniteIndexNormalSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    instance pub coded : Coded (FiniteIndexNormalSubgroup G)
+    coded = hlevel (codes, Subgroup.coded)
 
-    -- If `G` is a finite commutative group of exponent `n` and `M` is a commutative monoid
-    -- with enough `n`th roots of unity, then for each `a ≢ 𝟙` in `G`, there exists a
-    -- group homomorphism `φ : G → M ˣ` such that `φ a ≢ 𝟙`.
-    pub exists_apply_ne-one_of_HasEnoughRootsOfUnity {κ} :
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄ ⦃mM : CommMonoid M⦄
-        ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄ {a : G} (ha : a ≢ 𝟙)
-        → ∃ λ (φ : G →* M ˣ). ⟦ φ ⟧ a ≢ 𝟙
-    exists_apply_ne-one_of_HasEnoughRootsOfUnity M ha =
-        exists_apply_ne-one_aux (M ˣ)
-          (λ n hn _ ha₀.
-            let this : NeZero n =
-              NeZero.mk
-                λ H. NeZero.ne (Monoid.exponent G) (Nat.eq-zero_of_zero-dvd (rw (← H) hn)) in
-            let this' = HasEnoughRootsOfUnity.of_dvd M hn in
-            ZMod.exists_MonoidHom_apply_ne-one ⦃nzn = this⦄
-              (HasEnoughRootsOfUnity.exists_IsPrimitiveRoot M n ⦃erouMn = this'⦄) ha₀)
-          ha
+    abbrev pub mk :
+        (to_subgroup : Subgroup G) (is_normal' : Subgroup.Normal to_subgroup)
+        (is_finite_index' : Subgroup.FiniteIndex to_subgroup)
+        → FiniteIndexNormalSubgroup G
+    mk to_subgroup is_normal' is_finite_index' = record {
+      to_subgroup = to_subgroup;
+      is_normal'' = is_normal';
+      is_finite_index'' = is_finite_index';
+    }
 
-    pub forall_apply_eq_apply_iff {κ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄ ⦃mM : CommMonoid M⦄
-        ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄ {g g' : G}
-        → ((φ : G →* M ˣ) → ⟦ φ ⟧ g ≡ ⟦ φ ⟧ g') ↔ g ≡ g'
-    forall_apply_eq_apply_iff {M} {g} {g'} =
-        (λ h. via (exists_apply_ne-one_of_HasEnoughRootsOfUnity M {a = g * g' ⁻¹}) (
-            simp (mul-inv-eq-oneᵖ, map-mul, h, map-inv, mul-inv_cancel {G = M ˣ} _, exists_constᵖ,
-              not-notᵖ, logicᵖ)),
-          λ h _. rw h)
+    pub ext : {x y : FiniteIndexNormalSubgroup G} (carrier : x.carrier ≡ y.carrier) → x ≡ y
+    ext {x} {y} carrier =
+        let x' : (m : (a b : G) → a ∈ y.carrier → b ∈ y.carrier → a * b ∈ y.carrier)
+              (o : 𝟙 ∈ y.carrier) (i : (a : G) → a ∈ y.carrier → a ⁻¹ ∈ y.carrier)
+            → let s =
+                Subgroup.mk
+                  (record {
+                    to_subsemigroup = record { carrier = y.carrier; mul_mem'' = m };
+                    one_mem'' = o;
+                  })
+                  i in
+              (n : Subgroup.Normal s) (f : Subgroup.FiniteIndex s) → x ≡ mk s n f =
+          rw (← carrier) λ _ _ _ _ _. refl in
+        x' y.mul_mem'' y.one_mem'' y.inv_mem'' y.is_normal'' y.is_finite_index''
 
-    -- A finite commutative group `G` is (noncanonically) isomorphic to the group `G →* M ˣ`
-    -- when `M` is a commutative monoid with enough `n`th roots of unity, where `n` is the exponent
-    -- of `G`.
-    pub MonoidHom-MulEquiv_of_HasEnoughRootsOfUnity {κ} :
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄ ⦃mM : CommMonoid M⦄
-        ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄
-        → Nonempty ((G →* M ˣ) ≃* G)
-    MonoidHom-MulEquiv_of_HasEnoughRootsOfUnity M ⦃finG⦄ =
-        obtain₃ (equiv-prod-Multiplicative-ZMod_of_Finite G) λ ι w n (h₁, h₂).
-          let instance s =
-            Π_coded' ι.carrier (λ i. Multiplicative (ZMod (n i))) ι.coded
-              λ i. Multiplicative.coded in
-          let instance s'' =
-            Π_coded' ι.carrier (λ i. Multiplicative (ZMod (n i)) →* M ˣ) ι.coded
-              λ i. MonoidHom.coded in
-          let nz : (i : ι.carrier) → NeZero (n i) = λ i. NeZero.of_gt (h₁ i) in
-          let e = Nonempty.some h₂ in
-          Nonempty.intro (
-            MulEquiv.trans (MulEquiv.monoid_hom_congr_left e) (
-              MulEquiv.trans
-                (Pi.monoid_hom_mul_equiv ⦃cι = ι.coded⦄ ⦃ftι = w⦄
-                  ⦃dι = classical_eq {α = ι.carrier}⦄ (λ i. Multiplicative (ZMod (n i))) (M ˣ))
-                (MulEquiv.trans
-                  (MulEquiv.pi_congr_right ⦃cη = ι.coded⦄ λ j.
-                    let f = ZMod.fintype (n j) ⦃nzn = nz j⦄ in
-                    let d : Nat.card (Multiplicative (ZMod (n j))) ∣ Monoid.exponent G =
-                      rw (Nat.card-eq-Fintype-card ⦃ftα = Multiplicative.fintype ⦃ftα = f⦄⦄,
-                          Fintype.card-Multiplicative (ZMod (n j)) ⦃ftα = f⦄, ZMod.card)
-                        (dvd-exponent ⦃cι = ι.coded⦄ e j) in
-                    let r : HasEnoughRootsOfUnity M (Nat.card (Multiplicative (ZMod (n j)))) =
-                      HasEnoughRootsOfUnity.of_dvd M d in
-                    Nonempty.some (
-                      IsCyclic.MonoidHom-equiv_self (Multiplicative (ZMod (n j))) M
-                        ⦃finG = Multiplicative.finite
-                          ⦃finα = Finite.of_fintype (ZMod (n j)) ⦃ftα = f⦄⦄⦄
-                        ⦃erouMG = r⦄))
-                  (MulEquiv.symm e))))
+    pub ext_iff : {x y : FiniteIndexNormalSubgroup G} → x ≡ y ↔ x.carrier ≡ y.carrier
+    ext_iff = (ap λ z. z.carrier, ext)
 
-  pub card-MonoidHom_of_HasEnoughRootsOfUnity {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
-      ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄
-      → Nat.card (G →* M ˣ) ≡ Nat.card G
-  card-MonoidHom_of_HasEnoughRootsOfUnity G M =
-      Nat.card_congr (Nonempty.some (MonoidHom-MulEquiv_of_HasEnoughRootsOfUnity G M)).to_equiv
+    pub is_normal' : (s : FiniteIndexNormalSubgroup G) → Subgroup.Normal s.to_subgroup
+    is_normal' s = s.is_normal''
 
-pub mod MonoidHom where
-  -- Let `G` be a finite commutative group and let `H` be a subgroup. If `M` is a commutative monoid
-  -- such that `G →* M ˣ` and `H →* M ˣ` are both finite (this is the case for example if `M` is a
-  -- commutative domain) and with enough `n`th roots of unity, where `n` is the exponent
-  -- of `G`, then any homomorphism `H →* M ˣ` can be extended to an homomorphism `G →* M ˣ`.
-  pub dom_restrict-Surjective {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
-      ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄ (H : Subgroup G)
-      → Surjective ⟦ dom_restrict_hom {M = G} H (M ˣ) ⟧
-  dom_restrict-Surjective {G} M ⦃hM⦄ H =
-      let this =
-        HasEnoughRootsOfUnity.of_dvd M {m = Monoid.exponent (↥ H) ⦃mG = SubmonoidClass.to_monoid H⦄}
-          (unfold SetLike.coe ◌∈ᵖ◌ in Monoid.exponent-Submonoid-dvd H.to_submonoid) ⦃erouMn = hM⦄ in
-      let this' = HasEnoughRootsOfUnity.of_dvd M (Group.exponent-quotient-dvd H) in
-      Surjective-of_card-ker-le-div ⦃finG = finite_units_of_has_enough_roots⦄
-        ⦃finM = finite_units_of_has_enough_roots ⦃erouMG = this⦄⦄ (dom_restrict_hom H (M ˣ))
-        (le_of_eq (
-          _
-          ≡⟨ rw (Nat.card_congr (dom_restrict_hom_ker_equiv (M ˣ) H).to_equiv) ⟩
-            Nat.card (G ⧸ H →* M ˣ)
-          ≡⟨ sym (
-              let e : Nat.card (↥ H →* M ˣ) ≡ _ =
-                CommGroup.card-MonoidHom_of_HasEnoughRootsOfUnity (↥ H) M ⦃hM = this⦄ in
-              rw (CommGroup.card-MonoidHom_of_HasEnoughRootsOfUnity G M, e,
-                Subgroup.card-eq-card-quotient-mul-card-Subgroup H,
-                mul-div_cancel_right₀ {M₀ = ℕ} _ {b = Nat.card (↥ H)} (
-                  rw (← Fintype.card-eq-Nat-card {ftα = Fintype.of_finite (↥ H)})
-                    (Fintype.card-ne-zero ⦃ftα = Fintype.of_finite (↥ H)⦄)),
-                ← CommGroup.card-MonoidHom_of_HasEnoughRootsOfUnity (G ⧸ H) M ⦃hM = this'⦄)) ⟩
-            ◌∎ {A = ℕ} _))
+    pub is_finite_index' : (s : FiniteIndexNormalSubgroup G) → Subgroup.FiniteIndex s.to_subgroup
+    is_finite_index' s = s.is_finite_index''
 
-pub mod CommGroup where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄
-      ⦃finG : Finite G⦄ ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄
-      (H : Subgroup G) where
-    pub forall_MonoidHom_apply_eq-one_iff :
-        (x : G) → ((φ : G →* M ˣ) → ((y : G) → y ∈ H → ⟦ φ ⟧ y ≡ 𝟙) → ⟦ φ ⟧ x ≡ 𝟙) ↔ x ∈ H
-    unfolding DFunLike.coe MonoidHom.mk' Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-        QuotientGroup.mk'
-    forall_MonoidHom_apply_eq-one_iff x =
-        let n = Subgroup.normal_of_is_mul_commutative ⦃cG = cG⦄ ⦃mcG = _⦄ H in
-        let q = HasQuotient.Quotient-coded {i = QuotientGroup.has_quotient_subgroup ⦃cα = cG⦄} in
-        let u = Units.coded ⦃cα = cM⦄ in
-        let e = QuotientGroup.eq-one_iff ⦃cG = cG⦄ ⦃norN = n⦄ in
-        (λ h. (e x).0 (
-            (forall_apply_eq_apply_iff
-                (HasQuotient-Quotient G {B = Subgroup G}
-                  ⦃i = QuotientGroup.has_quotient_subgroup ⦃cα = cG⦄⦄ H)
-                ⦃cG = q⦄ ⦃cM = cM⦄ ⦃gG = QuotientGroup.Quotient.comm_group ⦃cG = cG⦄ H⦄
-                ⦃finG = Quotient.finite ⦃cα = cG⦄ (QuotientGroup.left_rel ⦃cα = cG⦄ H)⦄
-                ⦃hM = HasEnoughRootsOfUnity.of_dvd M ⦃cM = cM⦄
-                  ⦃nzn = Monoid.ne_zero_exponent_of_finite ⦃cG = cG⦄
-                    ⦃mG = mathlib.Algebra.Group.Monoid.CancelMonoid-to_left_cancel_monoid
-                      ⦃i = Group.to_cancel_monoid ⦃cG = cG⦄⦄⦄⦄
-                  (Group.exponent-quotient-dvd ⦃cG = cG⦄ H ⦃norH = n⦄)⦄).0
-              λ ψ.
-                let o = MonoidHom.map-one ⦃cM = q⦄ ⦃cN = u⦄ ⦃moM = _⦄ ⦃moN = _⦄ ψ in
-                h (MonoidHom.comp ⦃moN = _⦄ ⦃moP = _⦄ ψ (QuotientGroup.mk' ⦃cG = cG⦄ H ⦃nN = n⦄))
-                  (λ y hy. cc ((e y).1 hy, o))
-                ∙ sym o),
-          λ hx _ hφ. hφ x hx)
+pub from FiniteIndexNormalSubgroup use coded as FiniteIndexNormalSubgroup-coded
 
-    pub card-dom_restrict_hom-ker :
-        Nat.card (↥ (MonoidHom.ker (MonoidHom.dom_restrict_hom {M = G} H (M ˣ)))) ≡ Nat.card (G ⧸ H)
-    card-dom_restrict_hom-ker =
-        rw (Nat.card_congr (MonoidHom.dom_restrict_hom_ker_equiv (M ˣ) H).to_equiv,
-          card-MonoidHom_of_HasEnoughRootsOfUnity (G ⧸ H) M
-            ⦃hM = HasEnoughRootsOfUnity.of_dvd M (Group.exponent-quotient-dvd H)⦄)
+-- The type of finite-index normal additive subgroups of an additive group.
+pub record FiniteIndexNormalAddSubgroup {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+    : Type ℓ where
+  pub to_add_subgroup : AddSubgroup G
+  pub open to_add_subgroup use *
+  pub is_normal'' : AddSubgroup.Normal to_add_subgroup
+  pub is_finite_index'' : AddSubgroup.FiniteIndex to_add_subgroup
 
-  pub monoid_hom_monoid_hom_equiv-has_enough_roots_of_unity {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
-      ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄
-      → HasEnoughRootsOfUnity M (Monoid.exponent (G →* M ˣ))
-  monoid_hom_monoid_hom_equiv-has_enough_roots_of_unity G M ⦃hM⦄ =
-      rw
-        (Monoid.exponent-eq_of_MulEquiv (Nonempty.some
-            (MonoidHom-MulEquiv_of_HasEnoughRootsOfUnity G M)))
-        hM
+pub mod FiniteIndexNormalAddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    instance pub coded : Coded (FiniteIndexNormalAddSubgroup G)
+    coded = hlevel (codes, AddSubgroup.coded)
 
-  -- The `MulEquiv` between the double dual `(G →* M ˣ) →* M ˣ` of a finite commutative group `G`
-  -- and itself where `M` is a commutative monoid with enough `n`th roots of unity, where `n` is the
-  -- exponent of `G`. The image `g` of `η : (G →* M ˣ) →* M ˣ` is such that, for all `φ : G →* M ˣ`,
-  -- we have `φ g ≡ η g`, see `CommGroup.apply_monoid_hom_monoid_hom_equiv`.
-  unfoldable pub monoid_hom_monoid_hom_equiv {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
-      ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄
-      → ((G →* M ˣ) →* M ˣ) ≃* G
-  unfolding DFunLike.coe Equiv.of_bijective
-  monoid_hom_monoid_hom_equiv G M = MulEquiv.symm (
-      MulEquiv.mk'
-        (Equiv.of_bijective
-          (λ g. record {
-            to_one_hom = record {
-              to_fun = λ φ. ⟦ φ ⟧ g;
-              map_one'' = in_eq (MonoidHom.one_apply g);
-            };
-            map_mul'' = λ x y. in_eq (MonoidHom.mul_apply x y g);
-          })
-          let instance i = monoid_hom_monoid_hom_equiv-has_enough_roots_of_unity G M in
-            (Nat.Bijective-iff_Injective-and-card _).1
-              (Injective.fold λ x x' h. (forall_apply_eq_apply_iff _).0 λ φ. ap (λ F. ⟦ F ⟧ φ) h,
-                rw (card-MonoidHom_of_HasEnoughRootsOfUnity (G →* M ˣ) M,
-                  card-MonoidHom_of_HasEnoughRootsOfUnity)))
-        λ x x'. in_eq (MonoidHom.ext λ φ. map-mul φ x x'))
+    abbrev pub mk :
+        (to_add_subgroup : AddSubgroup G) (is_normal' : AddSubgroup.Normal to_add_subgroup)
+        (is_finite_index' : AddSubgroup.FiniteIndex to_add_subgroup)
+        → FiniteIndexNormalAddSubgroup G
+    mk to_add_subgroup is_normal' is_finite_index' = record {
+      to_add_subgroup = to_add_subgroup;
+      is_normal'' = is_normal';
+      is_finite_index'' = is_finite_index';
+    }
 
-  pub monoid_hom_monoid_hom_equiv_symm_apply_apply {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
-      ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄ (a : G) (φ : G →* M ˣ)
-      → ⟦ ⟦ MulEquiv.symm (monoid_hom_monoid_hom_equiv G M) ⟧ a ⟧ φ ≡ ⟦ φ ⟧ a
-  unfolding monoid_hom_monoid_hom_equiv DFunLike.coe Equiv.of_bijective MulEquiv.mk' MulEquiv.symm
-  monoid_hom_monoid_hom_equiv_symm_apply_apply G M a φ = refl
+    pub ext : {x y : FiniteIndexNormalAddSubgroup G} (carrier : x.carrier ≡ y.carrier) → x ≡ y
+    ext {x} {y} carrier =
+        let x' : (m : (a b : G) → a ∈ y.carrier → b ∈ y.carrier → a + b ∈ y.carrier)
+              (o : 𝟘 ∈ y.carrier) (i : (a : G) → a ∈ y.carrier → - a ∈ y.carrier)
+            → let s =
+                AddSubgroup.mk
+                  (record {
+                    to_add_subsemigroup = record { carrier = y.carrier; add_mem'' = m };
+                    zero_mem'' = o;
+                  })
+                  i in
+              (n : AddSubgroup.Normal s) (f : AddSubgroup.FiniteIndex s) → x ≡ mk s n f =
+          rw (← carrier) λ _ _ _ _ _. refl in
+        x' y.add_mem'' y.zero_mem'' y.neg_mem'' y.is_normal'' y.is_finite_index''
 
-  pub apply_monoid_hom_monoid_hom_equiv {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
-      ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄ (φ : G →* M ˣ)
-      (η : (G →* M ˣ) →* M ˣ)
-      → ⟦ φ ⟧ (⟦ monoid_hom_monoid_hom_equiv G M ⟧ η) ≡ ⟦ η ⟧ φ
-  apply_monoid_hom_monoid_hom_equiv {G} M φ η =
-      rw
-        (← monoid_hom_monoid_hom_equiv_symm_apply_apply G M (⟦ monoid_hom_monoid_hom_equiv G M ⟧ η)
-            φ,
-          MulEquiv.symm_apply_apply)
+    pub ext_iff : {x y : FiniteIndexNormalAddSubgroup G} → x ≡ y ↔ x.carrier ≡ y.carrier
+    ext_iff = (ap λ z. z.carrier, ext)
 
-  pub subgroup_order_iso_subgroup_monoid_hom-left_inv {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
-      ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄ (H : Subgroup G)
-      → ⟦ MulEquiv.map_subgroup (monoid_hom_monoid_hom_equiv G M) ⟧ (
-          MonoidHom.ker (
-            MonoidHom.dom_restrict_hom {M = G →* M ˣ}
-              (OrderDual.of_dual· (OrderDual.to_dual· (MonoidHom.ker
-                  (MonoidHom.dom_restrict_hom {M = G} H (M ˣ)))))
-              (M ˣ)))
-        ≐ H
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
-  subgroup_order_iso_subgroup_monoid_hom-left_inv G M _ = in_eq (
-      Subgroup.ext λ _. rw (MulEquiv.coe-map_subgroup (monoid_hom_monoid_hom_equiv G M)) (
-        Iff.trans Subgroup.mem-map-equiv (
-          Iff.trans MonoidHom.mem-ker (
-            simp (MonoidHom.dom_restrict_hom_apply, MonoidHom.dom_restrict-eq-one_iff,
-                MonoidHom.mem-ker, monoid_hom_monoid_hom_equiv_symm_apply_apply,
-                forall_MonoidHom_apply_eq-one_iff)
-              Iff.rfl))))
+    pub is_normal' : (s : FiniteIndexNormalAddSubgroup G) → AddSubgroup.Normal s.to_add_subgroup
+    is_normal' s = s.is_normal''
 
-  -- The order reversing bijection that sends a subgroup of `G` to its dual subgroup in `G →* M ˣ`
-  -- where `G` is a finite commutative group and `M` is a commutative monoid with enough `n`th roots
-  -- of unity, where `n` is the exponent of `G`.
-  unfoldable pub subgroup_order_iso_subgroup_monoid_hom {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
-      ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄
-      → Subgroup G ≃o (Subgroup (G →* M ˣ)) ᵒᵈ
-  unfolding DFunLike.coe
-  subgroup_order_iso_subgroup_monoid_hom G M ⦃hM⦄ = record {
-    to_equiv =
-        Equiv.mk
-          (λ H. OrderDual.to_dual· (MonoidHom.ker (MonoidHom.dom_restrict_hom {M = G} H (M ˣ))))
-          (λ Φ. ⟦ MulEquiv.map_subgroup (monoid_hom_monoid_hom_equiv G M) ⟧ (
-            MonoidHom.ker (MonoidHom.dom_restrict_hom {M = G →* M ˣ} (OrderDual.of_dual· Φ) (M ˣ))))
-          (in_all (subgroup_order_iso_subgroup_monoid_hom-left_inv G M))
-          (in_all λ Φ.
-            let this : HasEnoughRootsOfUnity M (Monoid.exponent (G →* M ˣ)) =
-              subst (λ n. HasEnoughRootsOfUnity M n)
-                (sym (Monoid.exponent-eq_of_MulEquiv (Nonempty.some
-                    (MonoidHom-MulEquiv_of_HasEnoughRootsOfUnity G M))))
-                hM in
-            in_eq (OrderDual.ext (
-              OrderDual.of_dual-to_dual _
-              ∙ Subgroup.ext λ φ.
-                (λ h.
-                    (forall_MonoidHom_apply_eq-one_iff M ⦃hM = this⦄ (OrderDual.of_dual· Φ) φ).0
-                      λ η hη.
-                        sym (apply_monoid_hom_monoid_hom_equiv M φ η)
-                        ∙ MonoidHom.dom_restrict-eq-one_iff.0
-                            (sym (MonoidHom.dom_restrict_hom_apply _ (M ˣ) φ)
-                              ∙ MonoidHom.mem-ker.0 h)
-                            (⟦ monoid_hom_monoid_hom_equiv G M ⟧ η)
-                            (subst (λ S. (⟦ monoid_hom_monoid_hom_equiv G M ⟧ η) ∈ S)
-                              (sym
-                                (MulEquiv.map_subgroup_apply (monoid_hom_monoid_hom_equiv G M) _))
-                              (Subgroup.mem-map.1 (
-                                ∣ (η,
-                                  (MonoidHom.mem-ker.1 (
-                                    MonoidHom.dom_restrict_hom_apply _ (M ˣ) η
-                                    ∙ MonoidHom.dom_restrict-eq-one_iff.1 hη),
-                                  refl)) ∣₁))),
-                  λ hφ. MonoidHom.mem-ker.1 (
-                    MonoidHom.dom_restrict_hom_apply _ (M ˣ) φ
-                    ∙ MonoidHom.dom_restrict-eq-one_iff.1 λ y hy.
-                      obtain
-                        (Subgroup.mem-map.0 (
-                          subst (λ S. y ∈ S)
-                            (MulEquiv.map_subgroup_apply (monoid_hom_monoid_hom_equiv G M) _) hy))
-                        λ η (hη, hey).
-                          subst (λ z. ⟦ φ ⟧ z ≡ 𝟙) hey
-                            (apply_monoid_hom_monoid_hom_equiv M φ η
-                              ∙ MonoidHom.dom_restrict-eq-one_iff.0
-                                  (sym (MonoidHom.dom_restrict_hom_apply _ (M ˣ) η)
-                                    ∙ MonoidHom.mem-ker.0 hη)
-                                  φ hφ))))));
-    map_rel_iff'' = λ H₁ H₂.
-        ↔_trans (OrderDual.to_dual-le-to_dual {α = Subgroup (G →* M ˣ)})
-          (λ h. (IsConcreteLe.le_iff {B = G}).1 λ x hx.
-              (forall_MonoidHom_apply_eq-one_iff M H₂ x).0 λ φ hφ.
-                MonoidHom.dom_restrict-eq-one_iff.0
-                  (sym (MonoidHom.dom_restrict_hom_apply H₁ (M ˣ) φ)
-                    ∙ MonoidHom.mem-ker.0 (
-                        (IsConcreteLe.le_iff {B = G →* M ˣ}).0 h φ (
-                          MonoidHom.mem-ker.1 (
-                            MonoidHom.dom_restrict_hom_apply H₂ (M ˣ) φ
-                            ∙ MonoidHom.dom_restrict-eq-one_iff.1 hφ))))
-                  x hx,
-            λ h. (IsConcreteLe.le_iff {B = G →* M ˣ}).1 λ φ hφ. MonoidHom.mem-ker.1 (
-              MonoidHom.dom_restrict_hom_apply H₁ (M ˣ) φ
-              ∙ MonoidHom.dom_restrict-eq-one_iff.1 λ x hx.
-                MonoidHom.dom_restrict-eq-one_iff.0
-                  (sym (MonoidHom.dom_restrict_hom_apply H₂ (M ˣ) φ) ∙ MonoidHom.mem-ker.0 hφ) x
-                  ((IsConcreteLe.le_iff {B = G}).0 h x hx)));
+    pub is_finite_index' :
+        (s : FiniteIndexNormalAddSubgroup G) → AddSubgroup.FiniteIndex s.to_add_subgroup
+    is_finite_index' s = s.is_finite_index''
+
+    pub to_add_subgroup-Injective :
+        Injective λ (H : FiniteIndexNormalAddSubgroup G). H.to_add_subgroup
+    to_add_subgroup-Injective = Injective.fold λ A B h. ext (ap (λ S. S.carrier) h)
+
+pub from FiniteIndexNormalAddSubgroup use coded as FiniteIndexNormalAddSubgroup-coded
+
+pub mod FiniteIndexNormalSubgroup where
+  pub to_subgroup-Injective {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      → Injective λ (H : FiniteIndexNormalSubgroup G). H.to_subgroup
+  to_subgroup-Injective = Injective.fold λ A B h. ext (ap (λ S. S.carrier) h)
+
+pub mod FiniteIndexNormalAddSubgroup where
+  instance abbrev pub set_like {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → SetLike (FiniteIndexNormalAddSubgroup G) G
+  set_like = record {
+    coe' = λ U. U.carrier;
+    coe_injective' =
+        unfold SetLike.coe in
+        Injective.fold λ x x' h. Injective.unfold to_add_subgroup-Injective x x' (SetLike.ext' h);
   }
 
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄
-      ⦃finG : Finite G⦄ ⦃mM : CommMonoid M⦄ ⦃hM : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄ where
-    pub mem-subgroup_order_iso_subgroup_monoid_hom_iff : (H : Subgroup G) (φ : G →* M ˣ)
-        → φ ∈ OrderDual.of_dual· (⟦ subgroup_order_iso_subgroup_monoid_hom G M ⟧ H)
-          ↔ ((g : G) → g ∈ H → ⟦ φ ⟧ g ≡ 𝟙)
-    unfolding subgroup_order_iso_subgroup_monoid_hom DFunLike.coe Equiv.refl OrderDual.of_dual
-        OrderDual.to_dual
-    mem-subgroup_order_iso_subgroup_monoid_hom_iff H φ =
-        iff_by
-          let e : φ ∈ᵖ MonoidHom.ker (MonoidHom.dom_restrict_hom H (M ˣ)) ≡ _ =
-              MonoidHom.mem-kerᵖ in
-            let e' : ⟦ MonoidHom.dom_restrict_hom {M = G} H (M ˣ) ⟧ φ ≡ _ =
-              MonoidHom.dom_restrict_hom_apply H (M ˣ) φ in
-            let e'' : MonoidHom.dom_restrict φ H ≡ᵖ 𝟙 ≡ _ = MonoidHom.dom_restrict-eq-one_iffᵖ in
-            simp (e, e', e'')
+pub from FiniteIndexNormalAddSubgroup use set_like as FiniteIndexNormalAddSubgroup-set_like
 
-    pub mem-subgroup_order_iso_subgroup_monoid_hom_symm_iff : (Φ : Subgroup (G →* M ˣ)) (g : G)
-        → g ∈ ⟦ OrderIso.symm (subgroup_order_iso_subgroup_monoid_hom G M) ⟧ (OrderDual.to_dual· Φ)
-          ↔ ((φ : G →* M ˣ) → φ ∈ Φ → ⟦ φ ⟧ g ≡ 𝟙)
-    unfolding subgroup_order_iso_subgroup_monoid_hom DFunLike.coe Equiv.refl MulEquiv.map_subgroup
-        MulEquiv.to_monoid_hom OrderDual.of_dual OrderDual.to_dual OrderIso.symm RelIso.symm
-    mem-subgroup_order_iso_subgroup_monoid_hom_symm_iff Φ g =
-        Iff.trans (Subgroup.mem-map-equiv {f = monoid_hom_monoid_hom_equiv G M}) (
-          Iff.trans MonoidHom.mem-ker (
-            rw MonoidHom.dom_restrict_hom_apply (
-              Iff.trans MonoidHom.dom_restrict-eq-one_iff
-                (simp monoid_hom_monoid_hom_equiv_symm_apply_apply Iff.rfl))))
+pub mod FiniteIndexNormalSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    instance abbrev pub set_like : SetLike (FiniteIndexNormalSubgroup G) G
+    set_like = record {
+      coe' = λ U. U.carrier;
+      coe_injective' =
+          unfold SetLike.coe in
+          Injective.fold λ x x' h. Injective.unfold to_subgroup-Injective x x' (SetLike.ext' h);
+    }
 
-    -- The cardinality of the dual subgroup of `G →* M ˣ` associated to a subgroup `H` of `G`
-    -- equals the index of `H` in `G`.
-    pub card-subgroup_order_iso_subgroup_monoid_hom : (H : Subgroup G)
-        → Nat.card (↥ (OrderDual.of_dual· (⟦ subgroup_order_iso_subgroup_monoid_hom G M ⟧ H)))
-          ≡ Nat.card (G ⧸ H)
-    unfolding subgroup_order_iso_subgroup_monoid_hom DFunLike.coe Equiv.refl OrderDual.of_dual
-        OrderDual.to_dual
-    card-subgroup_order_iso_subgroup_monoid_hom H = card-dom_restrict_hom-ker M H
+    instance abbrev pub has_partial_order : PartialOrder (FiniteIndexNormalSubgroup G)
+    has_partial_order = PartialOrder.of_set_like (FiniteIndexNormalSubgroup G) G
+
+pub from FiniteIndexNormalSubgroup use
+    set_like as FiniteIndexNormalSubgroup-set_like,
+    has_partial_order as FiniteIndexNormalSubgroup-has_partial_order
+
+pub mod FiniteIndexNormalAddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    instance abbrev pub has_partial_order : PartialOrder (FiniteIndexNormalAddSubgroup G)
+    has_partial_order = PartialOrder.of_set_like (FiniteIndexNormalAddSubgroup G) G
+
+    instance pub add_subgroup_class : AddSubgroupClass (FiniteIndexNormalAddSubgroup G) G
+    unfolding SetLike.coe ◌∈ᵖ◌
+    add_subgroup_class =
+        AddSubgroupClass.mk
+          ⦃to_add_submonoid_class = AddSubmonoidClass.mk
+            ⦃to_add_mem_class = AddMemClass.mk λ s a b.
+              AddSubsemigroup.add-mem' s.to_add_subgroup.to_add_submonoid.to_add_subsemigroup⦄
+            ⦃to_zero_mem_class = ZeroMemClass.mk
+              λ U. AddSubmonoid.zero-mem' U.to_add_subgroup.to_add_submonoid⦄⦄
+          ⦃to_neg_mem_class = NegMemClass.mk λ s x. AddSubgroup.neg-mem' s.to_add_subgroup⦄
+
+pub from FiniteIndexNormalAddSubgroup use
+    has_partial_order as FiniteIndexNormalAddSubgroup-has_partial_order,
+    add_subgroup_class as FiniteIndexNormalAddSubgroup-add_subgroup_class
+
+pub mod FiniteIndexNormalSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    instance pub subgroup_class : SubgroupClass (FiniteIndexNormalSubgroup G) G
+    unfolding SetLike.coe ◌∈ᵖ◌
+    subgroup_class =
+        SubgroupClass.mk
+          ⦃to_submonoid_class = SubmonoidClass.mk
+            ⦃to_mul_mem_class = MulMemClass.mk
+              λ s a b. Subsemigroup.mul-mem' s.to_subgroup.to_submonoid.to_subsemigroup⦄
+            ⦃to_one_mem_class = OneMemClass.mk λ U. Submonoid.one-mem' U.to_subgroup.to_submonoid⦄⦄
+          ⦃to_inv_mem_class = InvMemClass.mk λ s x. Subgroup.inv-mem' s.to_subgroup⦄
+
+    pub normal : (H : FiniteIndexNormalSubgroup G) → Subgroup.Normal H.to_subgroup
+    normal H = H.is_normal''
+
+pub from FiniteIndexNormalSubgroup use subgroup_class as FiniteIndexNormalSubgroup-subgroup_class
+
+pub mod FiniteIndexNormalAddSubgroup where
+  pub normal {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : FiniteIndexNormalAddSubgroup G)
+      → AddSubgroup.Normal H.to_add_subgroup
+  normal H = H.is_normal''
+
+pub mod FiniteIndexNormalSubgroup where
+  pub finite_index {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : FiniteIndexNormalSubgroup G)
+      → Subgroup.FiniteIndex H.to_subgroup
+  finite_index H = H.is_finite_index''
+
+pub mod FiniteIndexNormalAddSubgroup where
+  pub finite_index {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : FiniteIndexNormalAddSubgroup G)
+      → AddSubgroup.FiniteIndex H.to_add_subgroup
+  finite_index H = H.is_finite_index''
+
+pub mod FiniteIndexNormalSubgroup where
+  instance abbrev pub partial_order {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → PartialOrder (FiniteIndexNormalSubgroup G)
+  partial_order = record {
+    to_preorder = has_partial_order.to_preorder;
+    le_antisymm' = has_partial_order.le_antisymm';
+  }
+
+pub from FiniteIndexNormalSubgroup use partial_order as FiniteIndexNormalSubgroup-partial_order
+
+pub mod FiniteIndexNormalAddSubgroup where
+  instance abbrev pub partial_order {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → PartialOrder (FiniteIndexNormalAddSubgroup G)
+  partial_order = record {
+    to_preorder = has_partial_order.to_preorder;
+    le_antisymm' = has_partial_order.le_antisymm';
+  }
+
+pub from FiniteIndexNormalAddSubgroup use
+    partial_order as FiniteIndexNormalAddSubgroup-partial_order
+
+pub mod FiniteIndexNormalSubgroup where
+  instance abbrev pub inf_finite_index_normal_subgroup {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Min (FiniteIndexNormalSubgroup G)
+  inf_finite_index_normal_subgroup {G} = record {
+    min = λ U V.
+        let x : Subgroup G = U.to_subgroup ⊓ V.to_subgroup in
+        record {
+          to_subgroup = x;
+          is_normal'' =
+              Subgroup.normal_inf_normal U.to_subgroup V.to_subgroup ⦃hH = is_normal' U⦄
+                ⦃hK = is_normal' V⦄;
+          is_finite_index'' =
+              Subgroup.finite_index_min ⦃fiH = is_finite_index' U⦄ ⦃fiK = is_finite_index' V⦄;
+        };
+  }
+
+pub from FiniteIndexNormalSubgroup use
+    inf_finite_index_normal_subgroup as FiniteIndexNormalSubgroup-inf_finite_index_normal_subgroup
+
+pub mod FiniteIndexNormalAddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    instance abbrev pub inf_finite_index_normal_add_subgroup : Min (FiniteIndexNormalAddSubgroup G)
+    inf_finite_index_normal_add_subgroup = record {
+      min = λ U V.
+          let x : AddSubgroup G = U.to_add_subgroup ⊓ V.to_add_subgroup in
+          record {
+            to_add_subgroup = x;
+            is_normal'' =
+                AddSubgroup.normal_inf_normal U.to_add_subgroup V.to_add_subgroup
+                  ⦃hH = is_normal' U⦄ ⦃hK = is_normal' V⦄;
+            is_finite_index'' =
+                AddSubgroup.finite_index_min ⦃fiH = is_finite_index' U⦄ ⦃fiK = is_finite_index' V⦄;
+          };
+    }
+
+    instance abbrev pub set_like-coe : CoeFun (FiniteIndexNormalAddSubgroup G)
+    set_like-coe = record { Arrow = Set G; fn = SetLike.coe }
+
+pub from FiniteIndexNormalAddSubgroup use
+    inf_finite_index_normal_add_subgroup as FiniteIndexNormalAddSubgroup-inf_finite_index_normal_add_subgroup,
+    set_like-coe as FiniteIndexNormalAddSubgroup-set_like-coe
+
+pub mod FiniteIndexNormalSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    instance abbrev pub set_like-coe : CoeFun (FiniteIndexNormalSubgroup G)
+    set_like-coe = record { Arrow = Set G; fn = SetLike.coe }
+
+    pub semilattice_inf-coe-subset_iff : (x y : FiniteIndexNormalSubgroup G) → ⟦ y ⟧ ⊆ ⟦ x ⟧ ↔ y ≤ x
+    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    semilattice_inf-coe-subset_iff _ _ = Iff.rfl
+
+    pub semilattice_inf-coe-ssubset_iff :
+        (x y : FiniteIndexNormalSubgroup G) → ⟦ y ⟧ ⊂ ⟦ x ⟧ ↔ y < x
+    unfolding Set.Subsetᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+    semilattice_inf-coe-ssubset_iff _ _ = Iff.rfl
+
+    pub semilattice_inf-map-inf : (a b : FiniteIndexNormalSubgroup G) → ⟦ a ⊓ b ⟧ ≐ ⟦ a ⟧ ⊓ ⟦ b ⟧
+    unfolding SetLike.coe
+    semilattice_inf-map-inf _ _ = in_refl
+
+    instance abbrev pub semilattice_inf : SemilatticeInf (FiniteIndexNormalSubgroup G)
+    semilattice_inf =
+        record (Injective.semilattice_inf (⟦◌⟧ {F = FiniteIndexNormalSubgroup G})
+          SetLike.coe-Injective semilattice_inf-coe-subset_iff semilattice_inf-coe-ssubset_iff
+          semilattice_inf-map-inf) { to_partial_order = has_partial_order }
+
+pub from FiniteIndexNormalSubgroup use
+    set_like-coe as FiniteIndexNormalSubgroup-set_like-coe,
+    semilattice_inf as FiniteIndexNormalSubgroup-semilattice_inf
+
+pub mod FiniteIndexNormalAddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    pub semilattice_inf-coe-subset_iff :
+        (x y : FiniteIndexNormalAddSubgroup G) → ⟦ y ⟧ ⊆ ⟦ x ⟧ ↔ y ≤ x
+    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    semilattice_inf-coe-subset_iff _ _ = Iff.rfl
+
+    pub semilattice_inf-coe-ssubset_iff :
+        (x y : FiniteIndexNormalAddSubgroup G) → ⟦ y ⟧ ⊂ ⟦ x ⟧ ↔ y < x
+    unfolding Set.Subsetᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+    semilattice_inf-coe-ssubset_iff _ _ = Iff.rfl
+
+    pub semilattice_inf-map-inf : (a b : FiniteIndexNormalAddSubgroup G) → ⟦ a ⊓ b ⟧ ≐ ⟦ a ⟧ ⊓ ⟦ b ⟧
+    unfolding SetLike.coe
+    semilattice_inf-map-inf _ _ = in_refl
+
+    instance abbrev pub semilattice_inf : SemilatticeInf (FiniteIndexNormalAddSubgroup G)
+    semilattice_inf =
+        Injective.semilattice_inf ⟦◌⟧ SetLike.coe-Injective semilattice_inf-coe-subset_iff
+          semilattice_inf-coe-ssubset_iff semilattice_inf-map-inf
+
+pub from FiniteIndexNormalAddSubgroup use
+    semilattice_inf as FiniteIndexNormalAddSubgroup-semilattice_inf
+
+pub mod FiniteIndexNormalSubgroup where
+  instance abbrev pub has_max {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Max (FiniteIndexNormalSubgroup G)
+  has_max {G} = record {
+    max = λ U V.
+        let x : Subgroup G = U.to_subgroup ⊔ V.to_subgroup in
+        record {
+          to_subgroup = x;
+          is_normal'' =
+              Subgroup.sup_normal U.to_subgroup V.to_subgroup ⦃hH = is_normal' U⦄
+                ⦃hK = is_normal' V⦄;
+          is_finite_index'' =
+              unfold law in Subgroup.FiniteIndex.of_le ⦃fiH = is_finite_index' U⦄ le-sup_left;
+        };
+  }
+
+pub from FiniteIndexNormalSubgroup use has_max as FiniteIndexNormalSubgroup-has_max
+
+pub mod FiniteIndexNormalAddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    instance abbrev pub has_max : Max (FiniteIndexNormalAddSubgroup G)
+    has_max = record {
+      max = λ U V.
+          let x : AddSubgroup G = U.to_add_subgroup ⊔ V.to_add_subgroup in
+          record {
+            to_add_subgroup = x;
+            is_normal'' =
+                AddSubgroup.sup_normal U.to_add_subgroup V.to_add_subgroup ⦃hH = is_normal' U⦄
+                  ⦃hK = is_normal' V⦄;
+            is_finite_index'' =
+                unfold law in AddSubgroup.FiniteIndex.of_le ⦃fiH = is_finite_index' U⦄ le-sup_left;
+          };
+    }
+
+    pub semilattice_sup-le_iff :
+        (x y : FiniteIndexNormalAddSubgroup G) → x.to_add_subgroup ≤ y.to_add_subgroup ↔ x ≤ y
+    unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    semilattice_sup-le_iff _ _ = Iff.rfl
+
+    pub semilattice_sup-lt_iff :
+        (x y : FiniteIndexNormalAddSubgroup G) → x.to_add_subgroup < y.to_add_subgroup ↔ x < y
+    unfolding SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+    semilattice_sup-lt_iff _ _ = Iff.rfl
+
+    instance abbrev pub semilattice_sup : SemilatticeSup (FiniteIndexNormalAddSubgroup G)
+    semilattice_sup =
+        record (Injective.semilattice_sup
+          (λ (H : FiniteIndexNormalAddSubgroup G). H.to_add_subgroup) to_add_subgroup-Injective
+          semilattice_sup-le_iff semilattice_sup-lt_iff λ _ _. in_refl) {
+            to_partial_order = has_partial_order;
+          }
+
+pub from FiniteIndexNormalAddSubgroup use
+    has_max as FiniteIndexNormalAddSubgroup-has_max,
+    semilattice_sup as FiniteIndexNormalAddSubgroup-semilattice_sup
+
+pub mod FiniteIndexNormalSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub semilattice_sup-le_iff :
+        (x y : FiniteIndexNormalSubgroup G) → x.to_subgroup ≤ y.to_subgroup ↔ x ≤ y
+    unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    semilattice_sup-le_iff _ _ = Iff.rfl
+
+    pub semilattice_sup-lt_iff :
+        (x y : FiniteIndexNormalSubgroup G) → x.to_subgroup < y.to_subgroup ↔ x < y
+    unfolding SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+    semilattice_sup-lt_iff _ _ = Iff.rfl
+
+    instance abbrev pub semilattice_sup : SemilatticeSup (FiniteIndexNormalSubgroup G)
+    semilattice_sup =
+        record (Injective.semilattice_sup (λ (H : FiniteIndexNormalSubgroup G). H.to_subgroup)
+          to_subgroup-Injective semilattice_sup-le_iff semilattice_sup-lt_iff λ _ _. in_refl) {
+            to_partial_order = has_partial_order;
+          }
+
+    instance abbrev pub lattice : Lattice (FiniteIndexNormalSubgroup G)
+    lattice = record {
+      to_semilattice_sup = semilattice_sup;
+      inf = SemilatticeInf-inf;
+      inf_le_left' = semilattice_inf.inf_le_left';
+      inf_le_right' = semilattice_inf.inf_le_right';
+      le_inf' = semilattice_inf.le_inf';
+    }
+
+pub from FiniteIndexNormalSubgroup use
+    semilattice_sup as FiniteIndexNormalSubgroup-semilattice_sup,
+    lattice as FiniteIndexNormalSubgroup-lattice
+
+pub mod FiniteIndexNormalAddSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
+    instance abbrev pub lattice : Lattice (FiniteIndexNormalAddSubgroup G)
+    lattice = record {
+      to_semilattice_sup = semilattice_sup;
+      inf = SemilatticeInf-inf;
+      inf_le_left' = semilattice_inf.inf_le_left';
+      inf_le_right' = semilattice_inf.inf_le_right';
+      le_inf' = semilattice_inf.le_inf';
+    }
+
+    pub mem-to_add_subgroup_iff :
+        {H : FiniteIndexNormalAddSubgroup G} {g : G} → g ∈ H.to_add_subgroup ↔ g ∈ H
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-to_add_subgroup_iff = (λ x. x, λ x. x)
+
+    mod _ (H : AddSubgroup G) ⦃norH : AddSubgroup.Normal H⦄ ⦃fiH : AddSubgroup.FiniteIndex H⦄ where
+      -- Bundle an additive subgroup with class assumptions of normality and finite index.
+      unfoldable pub of_add_subgroup : FiniteIndexNormalAddSubgroup G
+      of_add_subgroup = record { to_add_subgroup = H; is_normal'' = norH; is_finite_index'' = fiH }
+
+      pub to_add_subgroup-of_add_subgroup : of_add_subgroup.to_add_subgroup ≡ H
+      unfolding of_add_subgroup
+      to_add_subgroup-of_add_subgroup = refl
+
+pub from FiniteIndexNormalAddSubgroup use lattice as FiniteIndexNormalAddSubgroup-lattice
+
+pub mod FiniteIndexNormalSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub mem-to_subgroup_iff : {H : FiniteIndexNormalSubgroup G} {g : G} → g ∈ H.to_subgroup ↔ g ∈ H
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-to_subgroup_iff = Iff.rfl
+
+    mod _ (H : Subgroup G) ⦃norH : Subgroup.Normal H⦄ ⦃fiH : Subgroup.FiniteIndex H⦄ where
+      -- Bundle a subgroup with class assumptions of normality and finite index.
+      unfoldable pub of_subgroup : FiniteIndexNormalSubgroup G
+      of_subgroup = record { to_subgroup = H; is_normal'' = norH; is_finite_index'' = fiH }
+
+      pub to_subgroup-of_subgroup : of_subgroup.to_subgroup ≡ H
+      unfolding of_subgroup
+      to_subgroup-of_subgroup = refl
+
+    -- The preimage of a finite-index normal subgroup under a group homomorphism.
+    unfoldable pub comap {κ} :
+        {H : Type κ} ⦃cH : Coded H⦄ ⦃gH : Group H⦄ (f : G →* H) (K : FiniteIndexNormalSubgroup H)
+        → FiniteIndexNormalSubgroup G
+    comap f K =
+        let x : Subgroup G = Subgroup.comap f K.to_subgroup in
+        record {
+          to_subgroup = x;
+          is_normal'' = Subgroup.normal_comap ⦃nH = normal K⦄ f;
+          is_finite_index'' =
+              let instance iK = normal K in
+              let instance iK' = finite_index K in
+              let hker =
+                rw QuotientGroup.ker-mk' at
+                  (MonoidHom.comap-ker (QuotientGroup.mk' K.to_subgroup) f) in
+              rw hker
+                (Subgroup.finite_index_ker (MonoidHom.comp (QuotientGroup.mk' K.to_subgroup) f));
+        }
+
+pub mod FiniteIndexNormalAddSubgroup where
+  -- The preimage of a finite-index normal additive subgroup under an additive homomorphism.
+  unfoldable pub comap {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gH : AddGroup H⦄
+      (f : G →+ H) (K : FiniteIndexNormalAddSubgroup H)
+      → FiniteIndexNormalAddSubgroup G
+  comap {G} f K =
+      let x : AddSubgroup G = AddSubgroup.comap f K.to_add_subgroup in
+      record {
+        to_add_subgroup = x;
+        is_normal'' = AddSubgroup.normal_comap ⦃nH = normal K⦄ f;
+        is_finite_index'' =
+            let instance iK = normal K in
+            let instance iK' = finite_index K in
+            let hker =
+              rw QuotientAddGroup.ker-mk' at
+                (AddMonoidHom.comap-ker (QuotientAddGroup.mk' K.to_add_subgroup) f) in
+            rw hker (
+              AddSubgroup.finite_index_ker
+                (AddMonoidHom.comp (QuotientAddGroup.mk' K.to_add_subgroup) f));
+      }
+
+pub mod FiniteIndexNormalSubgroup where
+  pub to_subgroup-comap {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gH : Group H⦄
+      (f : G →* H) (K : FiniteIndexNormalSubgroup H)
+      → (comap f K).to_subgroup ≡ Subgroup.comap f K.to_subgroup
+  unfolding comap
+  to_subgroup-comap f K = refl
+
+pub mod FiniteIndexNormalAddSubgroup where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : Type κ} ⦃cH : Coded H⦄
+      ⦃gH : AddGroup H⦄ (f : G →+ H) where
+    pub to_add_subgroup-comap : (K : FiniteIndexNormalAddSubgroup H)
+        → (comap f K).to_add_subgroup ≡ AddSubgroup.comap f K.to_add_subgroup
+    unfolding comap
+    to_add_subgroup-comap K = refl
+
+    pub comap_mono : {K L : FiniteIndexNormalAddSubgroup H} (h : K ≤ L) → comap f K ≤ comap f L
+    unfolding AddSubgroup.comap comap Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    comap_mono h = dec (in_all λ x. in_all ((h ⬝ ⟦ f ⟧ x) ⬝◌))
+
+pub mod FiniteIndexNormalSubgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub comap_mono {κ} :
+        {H : Type κ} ⦃cH : Coded H⦄ ⦃gH : Group H⦄ (f : G →* H) {K L : FiniteIndexNormalSubgroup H}
+        (h : K ≤ L)
+        → comap f K ≤ comap f L
+    unfolding comap Set SetLike.coe Subgroup.comap ◌∈ᵖ◌ ◌≤ᵖ◌
+    comap_mono f h = in_all λ x. in_all ((h ⬝ ⟦ f ⟧ x) ⬝◌)
+
+    pub comap-id : (K : FiniteIndexNormalSubgroup G) → comap (MonoidHom.id G) K ≡ K
+    unfolding DFunLike.coe comap Set SetLike.coe Subgroup.comap ◌∈ᵖ◌
+    comap-id K = refl
+
+pub mod FiniteIndexNormalAddSubgroup where
+  pub comap-id {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (K : FiniteIndexNormalAddSubgroup G)
+      → comap (AddMonoidHom.id G) K ≡ K
+  unfolding AddSubgroup.comap DFunLike.coe comap Set SetLike.coe ◌∈ᵖ◌
+  comap-id K = refl
+
+pub mod FiniteIndexNormalSubgroup where
+  pub comap-comp {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Type κ} ⦃cH : Coded H⦄ {N : Type μ}
+      ⦃cN : Coded N⦄ ⦃gH : Group H⦄ ⦃gN : Group N⦄ (f : G →* H) (g : H →* N)
+      (K : FiniteIndexNormalSubgroup N)
+      → comap (MonoidHom.comp g f) K ≡ comap f (comap g K)
+  unfolding DFunLike.coe comap Set Set.Unwrapᵖ SetLike.coe Subgroup.comap ◌∈ᵖ◌
+  comap-comp f g K = refl
+
+pub mod FiniteIndexNormalAddSubgroup where
+  pub comap-comp {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : Type κ} ⦃cH : Coded H⦄ {N : Type μ}
+      ⦃cN : Coded N⦄ ⦃gH : AddGroup H⦄ ⦃gN : AddGroup N⦄ (f : G →+ H) (g : H →+ N)
+      (K : FiniteIndexNormalAddSubgroup N)
+      → comap (AddMonoidHom.comp g f) K ≡ comap f (comap g K)
+  unfolding AddSubgroup.comap DFunLike.coe comap Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+  comap-comp f g K = refl
 
 -- ── rulesets
-pub ruleset simps = (CommGroup.forall_apply_eq_apply_iff,
-    CommGroup.forall_MonoidHom_apply_eq-one_iff,
-    CommGroup.monoid_hom_monoid_hom_equiv_symm_apply_apply,
-    CommGroup.apply_monoid_hom_monoid_hom_equiv,
-    CommGroup.mem-subgroup_order_iso_subgroup_monoid_hom_symm_iff,
-    CommGroup.mem-subgroup_order_iso_subgroup_monoid_hom_iff)
+pub ruleset unmarked = (FiniteIndexNormalSubgroup.normal, FiniteIndexNormalSubgroup.finite_index,
+    FiniteIndexNormalAddSubgroup.normal, FiniteIndexNormalAddSubgroup.finite_index)
+
+pub ruleset simps = (FiniteIndexNormalSubgroup.comap-id, FiniteIndexNormalAddSubgroup.comap-id,
+    FiniteIndexNormalSubgroup.comap-comp, FiniteIndexNormalSubgroup.to_subgroup-comap,
+    FiniteIndexNormalAddSubgroup.comap-comp, FiniteIndexNormalAddSubgroup.to_add_subgroup-comap)
+
+pub ruleset gcongr = (FiniteIndexNormalAddSubgroup.comap_mono, FiniteIndexNormalSubgroup.comap_mono)
+
+pub ruleset grw_rules =
+    (FiniteIndexNormalAddSubgroup.comap_mono, FiniteIndexNormalSubgroup.comap_mono)

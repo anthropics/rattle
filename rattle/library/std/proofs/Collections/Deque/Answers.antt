@@ -1,239 +1,122 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals that the default tactics leave.
+-- Comparing and hashing a queue.
 from RattleGenerated.Prelude use ThisTarget
-mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌
-from Rattle.core.specs.Lemmas.Traits.Clone use append-clones
+mod Comparing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, list_partial_cmp
+from Rattle.core.specs.Lemmas.Traits.CmpLoops use lengths_differ, one_ended, partly_ended, passing
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
 use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Deque.Elements use
-    determines, on_positions, on_rings, positions
-from Rattle.std.crate.proofs.Collections.Deque.Lists use by_index, is_there
-from Rattle.std.crate.proofs.Collections.Deque.Pieces use
-    by_any_head, by_position, gains, halves_refilled, in_one_piece, keeps, kept_before,
-    opened_front, pushed_front, turned_back
-from native.List use lengths
-from std.Path use sym, ◌∙◌
+from native.List use drop_of_length-le, length, take-append-drop
+from std.Bool use Bool, ◌&&◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
 
-pub collections-vec_deque-from_vec-invariant_of-result :
-    needs.collections-vec_deque-from_vec-invariant_of-result-goal
-collections-vec_deque-from_vec-invariant_of-result _ known = grind (on_positions, is_there)
+mod _ {A : Type 0} (eq : A → A → Bool) where
+  in_halves : (a b c d : List A) → length a ≡ length b
+      → list_eq eq (a ++ c) (b ++ d) ≡ (list_eq eq a b && list_eq eq c d)
+  in_halves [] [] _ _ _ = refl
+  in_halves [] (_ ∷ _) _ _ same = absurd (omega only same)
+  in_halves (_ ∷ _) [] _ _ same = absurd (omega only same)
+  in_halves (_ ∷ a) (_ ∷ b) c d same = grind only (same, in_halves a b c d)
 
-pub collections-vec_deque-from_vec-returns : needs.collections-vec_deque-from_vec-returns-goal
-collections-vec_deque-from_vec-returns _ known =
-    determines _ _ _ _ (grind on_positions) λ i below. grind on_positions
+pub collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-then-len-len-clause-ours :
+    needs.collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-then-len-len-clause-ours-goal
+collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-then-len-len-clause-ours _ known =
+    grind take-append-drop
 
-pub collections-vec_deque-impl-Clone-for-VecDeque-T-clone-returns :
-    needs.collections-vec_deque-impl-Clone-for-VecDeque-T-clone-returns-goal
-collections-vec_deque-impl-Clone-for-VecDeque-T-clone-returns g known =
-    let front = known.extend_from_slice.ensures.value in
-    let back = known.extend_from_slice-2.ensures.value in
-    grind (append-clones g.T-Clone.is_clone _ front.0 _ back.0 front.1 back.1)
+pub collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-then-len-len-clause-theirs :
+    needs.collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-then-len-len-clause-theirs-goal
+collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-then-len-len-clause-theirs _ known =
+    grind (take-append-drop, append_assoc known.split_at-other_front.result.0.now)
 
-pub collections-vec_deque-impl-VecDeque-T-pop_back-returns-clause-rest :
-    needs.collections-vec_deque-impl-VecDeque-T-pop_back-returns-clause-rest-goal
-collections-vec_deque-impl-VecDeque-T-pop_back-returns-clause-rest _ known =
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind on_rings)
+pub collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-clause-ours :
+    needs.collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-clause-ours-goal
+collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-clause-ours _ known =
+    grind (take-append-drop, append_assoc known.split_at-front.result.0.now)
 
-pub collections-vec_deque-impl-VecDeque-T-pop_front-returns-clause-rest :
-    needs.collections-vec_deque-impl-VecDeque-T-pop_front-returns-clause-rest-goal
-collections-vec_deque-impl-VecDeque-T-pop_front-returns-clause-rest _ known =
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind on_rings)
+pub collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-clause-theirs :
+    needs.collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-clause-theirs-goal
+collections-vec_deque-impl-VecDeque-T-3-cut_alike-returns-clause-theirs _ known =
+    grind take-append-drop
 
-pub collections-vec_deque-editing-impl-VecDeque-T-skip_front-returns :
-    needs.collections-vec_deque-editing-impl-VecDeque-T-skip_front-returns-goal
-collections-vec_deque-editing-impl-VecDeque-T-skip_front-returns _ known =
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind on_rings)
+pub collections-vec_deque-impl-PartialEq-for-VecDeque-T-eq-returns-then-len-len :
+    needs.collections-vec_deque-impl-PartialEq-for-VecDeque-T-eq-returns-then-len-len-goal
+collections-vec_deque-impl-PartialEq-for-VecDeque-T-eq-returns-then-len-len g known =
+    grind (lengths_differ g.T-PartialEq.eq known.args.self.now known.args.other.now)
 
-pub collections-vec_deque-impl-VecDeque-T-push_back-returns :
-    needs.collections-vec_deque-impl-VecDeque-T-push_back-returns-goal
-collections-vec_deque-impl-VecDeque-T-push_back-returns _ known =
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind on_rings)
+pub collections-vec_deque-impl-PartialEq-for-VecDeque-T-eq-returns :
+    needs.collections-vec_deque-impl-PartialEq-for-VecDeque-T-eq-returns-goal
+collections-vec_deque-impl-PartialEq-for-VecDeque-T-eq-returns g known =
+    let (ours, theirs) = known.cut_alike-ours.result in
+    grind (in_halves g.T-PartialEq.eq ours.0.now theirs.0.now (ours.1.now ++ ours.2.now) (theirs.1.now ++ theirs.2.now),
+      in_halves g.T-PartialEq.eq ours.1.now theirs.1.now ours.2.now theirs.2.now)
 
-pub collections-vec_deque-impl-VecDeque-T-push_front-returns :
-    needs.collections-vec_deque-impl-VecDeque-T-push_front-returns-goal
-collections-vec_deque-impl-VecDeque-T-push_front-returns _ known =
-    let room = known.make_room.ensures in
-    grind_qf (pushed_front _ _ known.fields_of-self.len known.args.value room.fits room.full)
+pub collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns-in_err-partial_cmp :
+    needs.collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns-in_err-partial_cmp-goal
+collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns-in_err-partial_cmp g
+      known =
+    let step =
+      passing (list_partial_cmp g.T-PartialOrd.partial_cmp) known.args.self.now known.args.other.now
+        known.loop-index.index known.loop-index.invariant known.at.ensures.value
+        known.at-then-index-theirs.ensures.value in
+    grind step
 
-pub collections-vec_deque-impl-VecDeque-T-truncate-returns :
-    needs.collections-vec_deque-impl-VecDeque-T-truncate-returns-goal
-collections-vec_deque-impl-VecDeque-T-truncate-returns _ known =
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind on_rings)
+pub collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns-in_default :
+    needs.collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns-in_default-goal
+collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns-in_default g known =
+    let step =
+      passing (list_partial_cmp g.T-PartialOrd.partial_cmp) known.args.self.now known.args.other.now
+        known.loop-index.index known.loop-index.invariant known.at.ensures.value
+        known.at-then-index-theirs.ensures.value in
+    grind step
 
-pub collections-vec_deque-capacity-move_to-returns-clause-same :
-    needs.collections-vec_deque-capacity-move_to-returns-clause-same-goal
-collections-vec_deque-capacity-move_to-returns-clause-same _ known =
-    determines _ _ _ _ (grind on_rings) λ i below. grind on_rings
+pub collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-loop-index-preserved :
+    needs.collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-loop-index-preserved-goal
+collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-loop-index-preserved g known =
+    let step =
+      passing (list_partial_cmp g.T-PartialOrd.partial_cmp) known.args.self.now known.args.other.now
+        known.loop-index.index known.loop-index.invariant known.at.ensures.value
+        known.at-then-index-theirs.ensures.value in
+    (omega, omega, grind step)
 
-pub collections-vec_deque-editing-impl-VecDeque-T-append-returns-clause-gains :
-    needs.collections-vec_deque-editing-impl-VecDeque-T-append-returns-clause-gains-goal
-collections-vec_deque-editing-impl-VecDeque-T-append-returns-clause-gains _ known =
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind on_rings)
+pub collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns :
+    needs.collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns-goal
+collections-vec_deque-impl-PartialOrd-for-VecDeque-T-partial_cmp-returns g known =
+    grind (known.loop-index.invariant.2,
+      partly_ended g.T-PartialOrd.partial_cmp known.args.self.now known.args.other.now
+        known.loop-index.index omega omega grind)
 
-pub collections-vec_deque-editing-impl-VecDeque-T-insert-returns :
-    needs.collections-vec_deque-editing-impl-VecDeque-T-insert-returns-goal
-collections-vec_deque-editing-impl-VecDeque-T-insert-returns _ known =
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind on_rings)
+pub collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-returns-in_default :
+    needs.collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-returns-in_default-goal
+collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-returns-in_default g known =
+    let step =
+      passing (list_cmp g.T-Ord.cmp) known.args.self.now known.args.other.now known.loop-index.index
+        known.loop-index.invariant known.at.ensures.value known.at-then-index-theirs.ensures.value in
+    grind step
 
-pub collections-vec_deque-editing-impl-VecDeque-T-remove-returns-clause-rest :
-    needs.collections-vec_deque-editing-impl-VecDeque-T-remove-returns-clause-rest-goal
-collections-vec_deque-editing-impl-VecDeque-T-remove-returns-clause-rest _ known =
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind on_rings)
+pub collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-loop-index-preserved :
+    needs.collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-loop-index-preserved-goal
+collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-loop-index-preserved g known =
+    let step =
+      passing (list_cmp g.T-Ord.cmp) known.args.self.now known.args.other.now known.loop-index.index
+        known.loop-index.invariant known.at.ensures.value known.at-then-index-theirs.ensures.value in
+    (omega, omega, grind step)
 
-pub collections-vec_deque-editing-impl-VecDeque-T-split_off-invariant_of-self :
-    needs.collections-vec_deque-editing-impl-VecDeque-T-split_off-invariant_of-self-goal
-collections-vec_deque-editing-impl-VecDeque-T-split_off-invariant_of-self _ known =
-    let it = known.fields_of-self in
-    let kept = kept_before it.slots known.borrow-as_mut_slice-2.new it.head known.args.start 0
-      known.len.result grind grind in
-    grind kept
+pub collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-returns :
+    needs.collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-returns-goal
+collections-vec_deque-impl-Ord-for-VecDeque-T-cmp-returns g known =
+    grind (known.loop-index.invariant.2,
+      one_ended g.T-Ord.cmp known.args.self.now known.args.other.now known.loop-index.index omega
+        omega grind)
 
-pub collections-vec_deque-editing-impl-VecDeque-T-split_off-returns-clause-kept :
-    needs.collections-vec_deque-editing-impl-VecDeque-T-split_off-returns-clause-kept-goal
-collections-vec_deque-editing-impl-VecDeque-T-split_off-returns-clause-kept _ known =
-    let it = known.fields_of-self in
-    let kept = kept_before it.slots known.borrow-as_mut_slice-2.new it.head known.args.start 0
-      known.len.result grind grind in
-    known.end-self ∙ (determines _ _ _ _ (grind on_rings) λ i below. grind (on_rings, kept i))
+pub collections-vec_deque-impl-Hash-for-VecDeque-T-hash-loop-index-preserved :
+    needs.collections-vec_deque-impl-Hash-for-VecDeque-T-hash-loop-index-preserved-goal
+collections-vec_deque-impl-Hash-for-VecDeque-T-hash-loop-index-preserved _ known =
+    grind (drop_at known.args.self.now known.loop-index.index known.at.ensures.value)
 
-pub collections-vec_deque-editing-impl-VecDeque-T-split_off-returns-clause-rest :
-    needs.collections-vec_deque-editing-impl-VecDeque-T-split_off-returns-clause-rest-goal
-collections-vec_deque-editing-impl-VecDeque-T-split_off-returns-clause-rest _ known =
-    determines _ _ _ _ (grind on_rings) λ i below. grind on_rings
-
-pub collections-vec_deque-editing-open_gap-returns-clause-after :
-    needs.collections-vec_deque-editing-open_gap-returns-clause-after-goal
-collections-vec_deque-editing-open_gap-returns-clause-after _ known =
-    let it = known.args in
-    grind (opened_front it.slots.old it.slots.new it.head it.index it.len grind grind grind).1
-
-pub collections-vec_deque-editing-open_gap-returns-clause-before :
-    needs.collections-vec_deque-editing-open_gap-returns-clause-before-goal
-collections-vec_deque-editing-open_gap-returns-clause-before _ known =
-    let it = known.args in
-    grind (opened_front it.slots.old it.slots.new it.head it.index it.len grind grind grind).0
-
-pub collections-vec_deque-editing-turn-returns-clause-full :
-    needs.collections-vec_deque-editing-turn-returns-clause-full-goal
-collections-vec_deque-editing-turn-returns-clause-full _ known =
-    let it = known.args in
-    grind (turned_back it.slots.old it.slots.new it.head it.len it.count grind known.requires.full grind grind)
-
-pub collections-vec_deque-ring-halves-returns : needs.collections-vec_deque-ring-halves-returns-goal
-collections-vec_deque-ring-halves-returns _ known =
-    sym (determines _ _ _ _ (grind on_positions) λ i below. grind on_positions)
-
-pub collections-vec_deque-ring-halves-values-back-requires :
-    needs.collections-vec_deque-ring-halves-values-back-requires-goal
-collections-vec_deque-ring-halves-values-back-requires _ known =
-    let it = known.args in
-    let empty = by_position it.slots.now it.head it.len known.requires.fits known.requires.full in
-    grind (by_index, empty)
-
-pub collections-vec_deque-ring-halves-values-front-requires :
-    needs.collections-vec_deque-ring-halves-values-front-requires-goal
-collections-vec_deque-ring-halves-values-front-requires _ known =
-    let it = known.args in
-    let empty = by_position it.slots.now it.head it.len known.requires.fits known.requires.full in
-    grind (by_index, empty)
-
-pub collections-vec_deque-ring-halves_mut-returns-clause-full :
-    needs.collections-vec_deque-ring-halves_mut-returns-clause-full-goal
-collections-vec_deque-ring-halves_mut-returns-clause-full _ known =
-    let slots = known.args.slots in
-    let refilled = halves_refilled slots.old known.args.head known.values_mut-front.result.new
-      known.values_mut-back.result.new (grind by_index) in
-    by_any_head slots.old slots.new grind (grind (lengths, refilled))
-
-pub collections-vec_deque-ring-halves_mut-values_mut-back-requires :
-    needs.collections-vec_deque-ring-halves_mut-values_mut-back-requires-goal
-collections-vec_deque-ring-halves_mut-values_mut-back-requires _ known =
-    let it = known.args in
-    let empty = by_position it.slots.old it.head it.len known.requires.fits known.requires.full in
-    grind (by_index, empty)
-
-pub collections-vec_deque-ring-halves_mut-values_mut-front-requires :
-    needs.collections-vec_deque-ring-halves_mut-values_mut-front-requires-goal
-collections-vec_deque-ring-halves_mut-values_mut-front-requires _ known =
-    let it = known.args in
-    let empty = by_position it.slots.old it.head it.len known.requires.fits known.requires.full in
-    grind (by_index, empty)
-
-pub collections-vec_deque-ring-move_down-loop-moved-preserved :
-    needs.collections-vec_deque-ring-move_down-loop-moved-preserved-goal
-collections-vec_deque-ring-move_down-loop-moved-preserved _ known =
-    let it = known.args in
-    let old = known.loop-moved.slots in
-    let new = known.borrow-move_within.new in
-    let piece = known.least-piece.result in
-    let from = it.from + known.loop-moved.moved in
-    let to = it.to + known.loop-moved.moved in
-    grind (
-      gains old new it.head it.head from to _ _ piece (grind positions) known.move_within.ensures.gains,
-      keeps old new it.head from to _ _ piece (grind positions) known.move_within.ensures.keeps)
-
-pub collections-vec_deque-ring-move_in-loop-moved-preserved :
-    needs.collections-vec_deque-ring-move_in-loop-moved-preserved-goal
-collections-vec_deque-ring-move_in-loop-moved-preserved _ known =
-    let it = known.args in
-    let now = known.loop-moved in
-    let new = known.borrow-move_piece-2.new in
-    let piece = known.least-piece.result in
-    let moves = known.move_piece.ensures in
-    let to = it.to + now.moved in
-    grind (
-      gains now.other new it.other_head it.head now.moved to _ _ piece (grind positions) moves.gains,
-      keeps now.slots new it.head to to known.position-target.result _ piece (grind positions)
-        (λ at outside _. moves.keeps at outside),
-      keeps now.other known.borrow-move_piece.new it.other_head now.moved now.moved
-        known.position-source.result _ piece (grind positions) λ at outside _. moves.leaves at outside)
-
-pub collections-vec_deque-ring-move_up-loop-left-preserved :
-    needs.collections-vec_deque-ring-move_up-loop-left-preserved-goal
-collections-vec_deque-ring-move_up-loop-left-preserved _ known =
-    let it = known.args in
-    let old = known.loop-left.slots in
-    let new = known.borrow-move_within.new in
-    let piece = known.least-piece.result in
-    let from = it.from + known.left.result in
-    let to = it.to + known.left.result in
-    grind (
-      gains old new it.head it.head from to _ _ piece (grind positions) known.move_within.ensures.gains,
-      keeps old new it.head from to _ _ piece (grind positions) known.move_within.ensures.keeps)
-
-pub collections-vec_deque-ring-straighten-returns-then-back-free-clause-full :
-    needs.collections-vec_deque-ring-straighten-returns-then-back-free-clause-full-goal
-collections-vec_deque-ring-straighten-returns-then-back-free-clause-full _ known =
-    let it = known.args in
-    let empty = by_position it.slots.old it.head it.len known.requires.fits known.requires.full in
-    in_one_piece it.slots.new known.back.result it.len grind (grind empty)
-
-pub collections-vec_deque-ring-straighten-returns-then-front-free-clause-full :
-    needs.collections-vec_deque-ring-straighten-returns-then-front-free-clause-full-goal
-collections-vec_deque-ring-straighten-returns-then-front-free-clause-full _ known =
-    let it = known.args in
-    let empty = by_position it.slots.old it.head it.len known.requires.fits known.requires.full in
-    in_one_piece it.slots.new 0 it.len grind (grind empty)
-
-pub collections-vec_deque-ring-straighten-rotate-requires-clause-full :
-    needs.collections-vec_deque-ring-straighten-rotate-requires-clause-full-goal
-collections-vec_deque-ring-straighten-rotate-requires-clause-full _ known =
-    let it = known.args in
-    let empty = by_position it.slots.old it.head it.len known.requires.fits known.requires.full in
-    in_one_piece known.borrow-move_within-2.new 0 it.len grind (grind empty)
-
-pub collections-vec_deque-ring-to_start-returns-clause-full :
-    needs.collections-vec_deque-ring-to_start-returns-clause-full-goal
-collections-vec_deque-ring-to_start-returns-clause-full _ known =
-    let straight = known.straighten-head in
-    grind (by_index, by_position known.borrow-straighten.new straight.result known.args.len grind
-      straight.ensures.full)
-
-pub collections-vec_deque-ring-to_start-returns-then-head-eq0-clause-full :
-    needs.collections-vec_deque-ring-to_start-returns-then-head-eq0-clause-full-goal
-collections-vec_deque-ring-to_start-returns-then-head-eq0-clause-full _ known =
-    let straight = known.straighten-head in
-    grind (by_index, by_position known.borrow-straighten.new straight.result known.args.len grind
-      straight.ensures.full)
+pub collections-vec_deque-impl-Hash-for-VecDeque-T-hash-returns :
+    needs.collections-vec_deque-impl-Hash-for-VecDeque-T-hash-returns-goal
+collections-vec_deque-impl-Hash-for-VecDeque-T-hash-returns _ known =
+    grind (drop_of_length-le known.args.self.now {i = known.loop-index.index} omega)

@@ -3,11 +3,10 @@
 
 #![dialect(Rust)]
 
-fn shift(a: u8, b: i128) -> u8 {
+fn word_shift(a: usize, b: usize) -> usize {
     a >> b
 }
 
-/// The amount's low half is in range.
 fn main() -> u8 {
-    shift(1, i128::MIN + 1)
+    word_shift(1, 64) as u8
 }

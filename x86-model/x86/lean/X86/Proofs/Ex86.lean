@@ -2,520 +2,394 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Proofs.Bytes
-public import X86.Theory.Theorems
+public import X86.Exec.EarlyReads
+public import X86.Proofs.Paging
 
-/-! Memory and the reference simulate each other. The reference cannot buffer an MFENCE, so it owes
-that event, and those buffered behind it, until the fence leaves. It owes what was buffered at the
-start until the agent first steps. -/
+/-! The paging rules for guests: monotone in the profile, and equal to their interpreter. -/
 
 @[expose] public section
-namespace X86
-variable {π : Type} [DecidableEq π] {p : Profile} {shared : PAddr → Bool}
+namespace X86.GuestTlb
 
-namespace Ex86
+variable {p q : Profile} {cpu : CpuModel} {isRam : PAddr → Bool} {r : Paging} {g g' : GuestTlb}
+  {site : GuestUse} {t t' : Tlb} {x : GuestAccess} {l : Lookup} {m : MemEvent} {e : Option MemEvent} {a : Translation}
 
-def Agree (shared : PAddr → Bool) (t u : Contents) : Prop :=
-  ∀ a, shared a = true → t.get a = u.get a
+theorem Resolve.mono (le : p.Le q) (h : Resolve p cpu isRam r g site x e a) :
+    Resolve q cpu isRam r g site x e a := by
+  cases h with
+  | unnested h => exact .unnested h
+  | beyond _ h1 h2 => exact .beyond _ h1 h2
+  | misplacedTable _ _ h1 h2 h3 => exact .misplacedTable _ _ h1 h2 h3
+  | hit _ _ h1 h2 h3 =>
+    exact .hit _ _ h1 h2 (Bool.or_eq_true_iff.2 ((Bool.or_eq_true_iff.1 h3).imp_right (le _ _)))
+  | fault _ _ _ _ h1 h2 h3 => exact .fault _ _ _ _ h1 h2 h3
+  | stale w _ h0 h1 h2 =>
+    exact .stale _ _ (by have := le .spuriousPageFault true; cases h : w.failed <;> simp_all) h1 h2
+  | logFull _ h1 h2 => exact .logFull _ h1 h2
+  | largeApic h => exact .largeApic h
+  | wideTable h => exact .wideTable h
 
-theorem written_filter {a} (h : shared a = true) (bytes : Bytes) (b) :
-    byteAfter a b (bytes.filter (shared ·.1)) = byteAfter a b bytes := by
-  induction bytes generalizing b with
-  | nil => rfl
-  | cons x bytes ih =>
-    rw [List.filter_cons]
-    split
-    · rw [written_cons, written_cons, ih]
-    · rw [written_cons, ih, if_neg]
-      rintro rfl
-      contradiction
+theorem Translate.mono (le : p.Le q) (h : Translate p cpu isRam r g l e a g') :
+    Translate q cpu isRam r g l e a g' := by
+  cases h with
+  | markRefused => apply Translate.markRefused <;> assumption
+  | pageFault h1 h2 => exact .pageFault (h1.mono le) h2
+  | nested _ h1 h2 h3 => exact .nested _ h1 (h2.mono le) h3
 
-theorem Agree.write {t u} (h : Agree shared t u) (bytes : Bytes) :
-    Agree shared (t.write (bytes.filter (shared ·.1))) (u.write bytes) := fun a s => by
-  rw [Contents.get_write, Contents.get_write, written_filter s, h a s]
+theorem SetNestedDirty.mono (le : p.Le q) (h : SetNestedDirty p cpu r g x m g') :
+    SetNestedDirty q cpu r g x m g' := by
+  cases h with
+  | mark => apply SetNestedDirty.mark <;> assumption
+  | apart old _ _ page _ _ h =>
+    have := le _ _ h; apply SetNestedDirty.apart old (page := page) <;> assumption
 
-theorem Agree.skip {t u} (h : Agree shared t u) {bytes : Bytes} (o : bytes.outside shared = true) :
-    Agree shared t (u.write bytes) := fun a s => by
-  rw [Contents.get_write, written_outside, h a s]
-  intro m
-  simp [Bytes.outside, List.any_eq_true.2 ⟨a, m, s⟩] at o
+theorem Fill.mono (le : p.Le q) (h : Fill p cpu r g m g') : Fill q cpu r g m g' := by
+  cases h with
+  | guest h1 h2 => exact .guest (h1.mono le) h2
+  | extend _ _ _ _ h1 h2 h3 => 
+    exact .extend _ _ _ _ h1 h2 (by simpa using (Bool.or_eq_true_iff.1 h3).imp (by simp) (le _ _))
+  | setAccessed _ _ _ _ h1 h2 h3 h4 h5 => exact .setAccessed _ _ _ _ h1 h2 h3 h4 h5
+  | tableDirty _ _ h1 h2 h3 => exact .tableDirty _ _ h1 h2 (h3.mono le)
 
-theorem Agree.holds {t u} (h : Agree shared t u) {bytes : Bytes} (k : u.holds bytes = true) :
-    t.holds (bytes.filter (shared ·.1)) = true :=
-  Contents.holds_iff.2 fun x m =>
-    have ⟨m, s⟩ := List.mem_filter.1 m
-    (h _ s).trans (Contents.holds_iff.1 k x m)
+theorem SetDirty.mono {n} (le : p.Le q) (h : SetDirty p cpu r g l n m g') :
+    SetDirty q cpu r g l n m g' := by
+  cases h with
+  | guest h1 h2 h3 => exact .guest (h1.mono le) h2 h3
+  | apart h1 h2 => exact .apart (h1.mono le) h2
+  | nested _ h1 h2 => exact .nested _ h1 (h2.mono le)
 
-theorem write_append (t : Contents) (x y : Bytes) : t.write (x ++ y) = (t.write x).write y :=
-  List.foldl_append
+theorem linear?_some {y} : l.linear? = some y ↔ l = .linear y.1 y.2 := by
+  cases l <;> simp [Lookup.linear?, Prod.ext_iff]
 
-inductive Image (shared : PAddr → Bool) : BufferEntry → Ex86Entry → Prop
-  | write {bytes} : Image shared (.write .plain bytes) (.write (bytes.filter (shared ·.1)))
-  | stream {bytes} : Image shared (.write .nonTemporal bytes)
-    (.nonTemporal (bytes.filter (shared ·.1)))
-  | string {bytes} : Image shared (.write .string bytes) (.string (bytes.filter (shared ·.1)))
-  | sfence : Image shared (.fence .sfence) .sfence
-  | endString : Image shared (.fence .endString) .endString
+theorem serves_some {w : NestedWalk} {page} (h : w.serves x = some page) :
+    w.result = .page page ∧ w.faultCause x site = none := by
+  unfold NestedWalk.serves at h
+  split at h
+  next f =>
+    split at h <;> cases h
+    simp_all [NestedWalk.faultCause]
+  next => cases h
 
-theorem Image.total (e : BufferEntry) : e = .fence .mfence ∨ ∃ x, Image shared e x := by
-  rcases e with ⟨_ | _ | _, _⟩ | _ | _ | _ <;>
-    first | exact .inl rfl | exact .inr ⟨_, by constructor⟩
-
-theorem Image.event {e x} (h : Image shared e x) : e.event.within shared = some x.event := by
-  cases h <;> rfl
-
-theorem Image.bytes {e x} (h : Image shared e x) : x.bytes = e.bytes.filter (shared ·.1) := by
-  cases h <;> rfl
-
-theorem Image.passes {e x o y} (h : Image shared e x) (k : Image shared o y)
-    (ok : e.passes p o = true) : x.passes p y = true := by
-  have sub (b : Bytes) {a} (m : a ∈ Bytes.loc (b.filter (shared ·.1))) : a ∈ b.loc :=
-    (List.filter_sublist.map _).subset m
-  have apart : (!overlap x.bytes.loc y.bytes.loc) = true := by
-    rw [h.bytes, k.bytes, overlap_eq_false.2 fun a m m' =>
-      BufferEntry.passes_apart ok a (sub _ m) (sub _ m')]
-    rfl
-  cases h <;> cases k <;> first
-    | exact apart | exact Bool.and_eq_true_iff.2 ⟨(Bool.and_eq_true_iff.1 ok).1, apart⟩ | cases ok
-
-abbrev mfence : MemEvent := .fence (.buffered .mfence)
-
-/-- A buffer, the buffer that stands for it, and the events still owed. -/
-inductive Tracks (shared : PAddr → Bool) : List BufferEntry → List Ex86Entry → List MemEvent → Prop
-  | nil : Tracks shared [] [] []
-  | held {e x q b o} (image : Image shared e x) (rest : Tracks shared q b o) :
-      Tracks shared (e :: q) (x :: b) o
-  | fence {q b o} (rest : Tracks shared q b o) :
-      Tracks shared (.fence .mfence :: q) [] (mfence :: (b.map Ex86Entry.event ++ o))
-
-/-- How the reference answers when `e` leaves and `q` remains. -/
-inductive Left (p : Profile) (shared : PAddr → Bool) (q : List BufferEntry) :
-    BufferEntry → List Ex86Entry → List MemEvent → Prop
-  | held {e x b c o} (image : Image shared e x) (ready : b.all (x.passes p) = true)
-      (rest : Tracks shared q (b ++ c) o) : Left p shared q e (b ++ x :: c) o
-  | fence {b o} (rest : Tracks shared q b o) :
-      Left p shared q (.fence .mfence) [] (mfence :: (b.map Ex86Entry.event ++ o))
-
-/-- The same once the reference has buffered what it can. -/
-def Lags (shared : PAddr → Bool) (q : List BufferEntry) (b : List Ex86Entry) (o : List MemEvent) :
-    Prop :=
-  ∃ c rest, Tracks shared q (b ++ c) rest ∧ o = c.map Ex86Entry.event ++ rest
-
-variable {q : List BufferEntry} {b : List Ex86Entry} {o : List MemEvent} {e : BufferEntry}
-
-theorem Lags.start (q : List BufferEntry) :
-    Lags shared q [] ((q.map BufferEntry.event).filterMap (·.within shared)) := by
-  induction q with
-  | nil => exact ⟨[], [], .nil, rfl⟩
-  | cons e q ih =>
-    obtain ⟨c, o, h, k⟩ := ih
-    obtain rfl | ⟨x, image⟩ := Image.total (shared := shared) e
-    · exact ⟨[], _, .fence h, congrArg (mfence :: ·) k⟩
-    · exact ⟨x :: c, o, .held image h,
-        by rw [List.map_cons, List.filterMap_cons, image.event, k]; rfl⟩
-
-theorem Lags.of_events
-    (e : b.map Ex86Entry.event ++ o = (q.map BufferEntry.event).filterMap (·.within shared)) :
-    Lags shared q b o := by
-  induction b generalizing q with
-  | nil => exact (show o = _ from e) ▸ .start q
-  | cons x b ih =>
-    obtain _ | ⟨y, q⟩ := q
-    · cases e
-    obtain rfl | ⟨z, image⟩ := Image.total (shared := shared) y
-    · cases x <;> cases e
-    rw [List.map_cons, List.map_cons, List.filterMap_cons, image.event] at e
-    obtain ⟨c, r, t, k⟩ := ih (List.cons.inj e).2
-    obtain rfl : x = z := by have := (List.cons.inj e).1; cases x <;> cases z <;> cases this <;> rfl
-    exact ⟨c, r, .held image t, k⟩
-
-theorem Tracks.events (h : Tracks shared q b o) :
-    b.map Ex86Entry.event ++ o = (q.map BufferEntry.event).filterMap (·.within shared) := by
-  induction h with
-  | nil => rfl
-  | held x _ ih => rw [List.map_cons, List.map_cons, List.filterMap_cons, x.event, ← ih]; rfl
-  | fence _ ih => exact congrArg (mfence :: ·) ih
-
-theorem Tracks.addFence (h : Tracks shared q b o) :
-    Tracks shared (q ++ [.fence .mfence]) b (o ++ [mfence]) := by
-  induction h with
-  | nil => exact .fence .nil
-  | held x _ ih => exact .held x ih
-  | fence _ ih => simpa using ih.fence
-
-theorem Tracks.add {x} (h : Tracks shared q b o) (image : Image shared e x) :
-    o = [] ∧ Tracks shared (q ++ [e]) (b ++ [x]) o ∨
-      Tracks shared (q ++ [e]) b (o ++ [x.event]) := by
-  induction h with
-  | nil => exact .inl ⟨rfl, .held image .nil⟩
-  | held y _ ih => exact ih.imp (fun z => ⟨z.1, .held y z.2⟩) (.held y)
-  | fence _ ih =>
-    rcases ih with ⟨rfl, ih⟩ | ih <;> exact .inr (by simpa using ih.fence)
-
-theorem Tracks.unfenced {t u} (h : Tracks shared q b o) (free : q.any (·.isFence .mfence) = false)
-    (mem : Agree shared t u) : o = [] ∧ Agree shared (t.write (b.flatMap Ex86Entry.bytes))
-      ((q.map BufferEntry.bytes).foldl Contents.write u) := by
-  induction h generalizing t u with
-  | nil => exact ⟨rfl, mem⟩
-  | held x _ ih =>
-    rw [List.flatMap_cons, write_append, x.bytes]
-    exact ih (Bool.or_eq_false_iff.1 free).2 (mem.write _)
-  | fence => cases free
-
-theorem Tracks.leave {older newer} (h : Tracks shared (older ++ e :: newer) b o)
-    (ready : older.all (e.passes p) = true) : Left p shared (older ++ newer) e b o := by
-  induction older generalizing b with
-  | nil =>
+theorem resolve_iff : Resolve p cpu isRam r g site x e a ↔
+    ∃ y c, resolve p cpu isRam r g y site x c = some (e, a) := by
+  constructor
+  · intro h
     cases h with
-    | held x h => exact .held (b := []) x rfl h
-    | fence h => exact .fence h
-  | cons f older ih =>
-    have ⟨first, ready⟩ := Bool.and_eq_true_iff.1 ready
+    | unnested h => exact ⟨0, .noWalk, by simp [resolve, unwalked, h]⟩
+    | beyond _ h1 h2 => exact ⟨0, .noWalk, by simp [resolve, unwalked, guardThen, h1, h2]⟩
+    | misplacedTable w tb h1 h2 h3 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      refine ⟨0, .cached k, ?_⟩
+      simp only
+        [resolve, consult, NestedWalk.faultCause, bind, hk, Option.bind_some, h2, h3, ite_self]
+      rfl
+    | hit w pg h1 h2 h3 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨0, .cached k, by
+        simp only [resolve, consult, bind, Option.bind_some, serves_some (site := site) h2, *]; rfl⟩
+    | fault w tb y cause h1 h2 h3 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨y, .fault k, by simp [resolve, WalkResult.table?, *]⟩
+    | stale w cause h0 h1 h2 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨0, .cached k, by simp only [resolve, consult, bind, Option.bind_some, *]; rfl⟩
+    | logFull w h1 h2 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨0, .logFull k, by simp only [resolve, bind, Option.bind_some, *]; rfl⟩
+    | largeApic h => exact ⟨0, .largeApic, by simp only [resolve, h]; rfl⟩
+    | wideTable h => exact ⟨0, .wideTable, by simp only [resolve, h]; rfl⟩
+  · rintro ⟨y, c, h⟩
+    cases c <;> simp only [resolve, bind, pure, Option.bind_eq_some_iff, Prod.mk.injEq,
+      Option.some.injEq, WalkResult.table?_some, reduceCtorEq] at h
+    · obtain ⟨b, h, rfl, rfl⟩ := h
+      unfold unwalked at h
+      split at h
+      · cases h; exact .unnested ‹_›
+      · obtain ⟨wide, rfl⟩ := provided_some.1 h
+        exact .beyond _ ‹_› (by simpa using wide)
+    · obtain ⟨w, hw, b, h, rfl, rfl⟩ := h
+      have hw := List.mem_of_getElem? hw
+      unfold consult at h
+      split at h <;> simp only [provided_some, Bool.not_eq_true', Option.bind_eq_some_iff] at h
+      · obtain ⟨h, rfl⟩ := h; exact .stale _ _ h hw ‹_›
+      · obtain ⟨h, rfl⟩ := h; exact .misplacedTable _ _ hw ‹_› h
+      · obtain ⟨_, h, k, rfl⟩ := h; exact .hit _ _ hw h k
+    · obtain ⟨w, hw, tb, h1, cause, h2, rfl, rfl⟩ := h
+      exact .fault _ _ _ _ (List.mem_of_getElem? hw) h1 h2
+    · obtain ⟨w, hw, h⟩ := h
+      obtain ⟨holds, same⟩ := provided_some.1 h
+      cases same
+      exact .logFull _ (List.mem_of_getElem? hw) holds
+    · obtain ⟨holds, same⟩ := provided_some.1 h
+      cases same
+      exact .largeApic holds
+    · obtain ⟨holds, same⟩ := provided_some.1 h
+      cases same
+      exact .wideTable holds
+
+theorem translate_iff : Translate p cpu isRam r g l e a g' ↔
+    ∃ y c, translate p cpu isRam r g y l c = some (e, a, g') := by
+  constructor
+  · intro h
     cases h with
-    | held y h =>
-      cases ih h ready with
-      | held x r h =>
-        exact .held (b := _ :: _) x (Bool.and_eq_true_iff.2 ⟨x.passes y first, r⟩) (.held y h)
-      | fence => cases y <;> cases first
-    | fence => rcases e with ⟨_ | _ | _, _⟩ | _ | _ | _ <;> cases first
+    | markRefused w tb y v pg _ _ h1 h2 h3 h4 h5 =>
+      subst h4
+      obtain ⟨j, hj⟩ := List.getElem?_of_mem h1
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h5
+      refine ⟨y, .markRefused j k, ?_⟩
+      simp only [translate, Lookup.linear?, WalkResult.table?, bind, Option.bind_some, *]
+      rfl
+    | pageFault h1 h2 =>
+      obtain ⟨y, c, hc⟩ := Tlb.translate_complete h1
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h2
+      exact ⟨y, .placed c k,
+        by simp [translate, Lookup.linear?, guardThen, Translation.isPageFault, hc, hk]⟩
+    | nested _ h1 h2 h3 =>
+      obtain ⟨y, c, hc⟩ := resolve_iff.1 h2
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      refine ⟨y, .nested k c, ?_⟩
+      simp only [translate, bind, hk, hc, Option.bind_some, h3]
+      rfl
+  · rintro ⟨y, c, h⟩
+    cases c <;> simp only [translate, bind, Option.bind_eq_some_iff, Prod.mk.injEq, provided_some,
+      linear?_some, reduceCtorEq, WalkResult.table?_some] at h
+    · obtain ⟨_, rfl, ⟨_, b, _⟩, h1, _, h2, h3, rfl, rfl, rfl⟩ := h
+      cases b <;> cases h3
+      exact .pageFault (Tlb.translate_sound h1) (List.mem_of_getElem? h2)
+    · obtain ⟨_, h1, _, h2, h3, rfl, rfl, rfl⟩ := h
+      exact .nested _ (List.mem_of_getElem? h1) (resolve_iff.2 ⟨_, _, h2⟩) h3
+    · obtain ⟨_, rfl, _, h1, _, h2, _, h3, _, h4, _, h5, h6, rfl, rfl, rfl⟩ := h
+      exact .markRefused _ _ _ _ _ _ _ (List.mem_of_getElem? h1) h2 h6 rfl
+        (List.mem_of_getElem? h3) h4 h5
 
-abbrev History (π : Type) := List (Agent π × MemEvent)
-abbrev Owed (π : Type) := Table (Agent π) (List MemEvent)
+theorem dirty_iff : SetNestedDirty p cpu r g x m g' ↔ ∃ y k, setNestedDirty p cpu r g y x k =
+    some (m, g') := by
+  constructor
+  · intro h
+    cases h with
+    | mark w tb pg y h1 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact
+        ⟨y, .mark k, by simp [setNestedDirty, guardThen, WalkResult.table?, WalkResult.page?, *]⟩
+    | apart o w tb pg now y _ h1 _ _ _ h2 =>
+      obtain ⟨j, hj⟩ := List.getElem?_of_mem h1
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h2
+      exact ⟨y, .apart j k, by
+        simp_all [setNestedDirty, guardThen, WalkResult.table?, WalkResult.page?]⟩
+  · rintro ⟨y, c, h⟩
+    cases c <;> simp only
+      [setNestedDirty, bind, Option.bind_eq_some_iff, provided_some, Prod.mk.injEq,
+      WalkResult.table?_some, WalkResult.page?_some, Bool.and_eq_true, Bool.not_eq_true'] at h
+    · obtain ⟨w, hk, tb, h2, pg, h5, ⟨⟨⟨h3, h4⟩, h6⟩, h7⟩, rfl, rfl⟩ := h
+      exact .mark _ _ _ _ (List.mem_of_getElem? hk) h2 h3 h4 h5 h6 h7
+    · obtain ⟨_, ho, _, h1, _, hw, _, h2, _, h3, ⟨⟨⟨⟨h4, h5⟩, h6⟩, h7⟩, h8⟩, rfl, rfl⟩ := h
+      exact .apart _ _ _ _ _ _ h4 (List.mem_of_getElem? ho) h1 h5 h6 (List.mem_of_getElem? hw) h2 h7
+        h8 h3
 
-abbrev Queues (π : Type) := Table (Agent π) (List BufferEntry)
+theorem fill_iff : Fill p cpu r g m g' ↔ ∃ y c, fill p cpu r g y c = some (m, g') := by
+  constructor
+  · intro h
+    cases h with
+    | guest h1 h2 =>
+      obtain ⟨y, c, hc⟩ := Tlb.fill_iff.1 h1
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h2
+      exact ⟨y, .guest c k, by simp [fill, hc, hk]⟩
+    | extend w tb b y h1 h2 h3 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨y, .extend k b, by simp only [fill, WalkResult.table?, bind, Option.bind_some, *]; rfl⟩
+    | setAccessed w tb b y h1 h2 h3 h4 h5 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨y, .setAccessed k b, by simp [fill, provided_some, WalkResult.table?, *]⟩
+    | tableDirty l _ h1 h2 h3 =>
+      obtain ⟨y, k, hk⟩ := dirty_iff.1 h3
+      obtain ⟨j, hj⟩ := List.getElem?_of_mem h1
+      exact ⟨y, .tableDirty l j k, by simp [fill, provided_some, *]⟩
+  · rintro ⟨y, c, h⟩
+    cases c <;> simp only [fill, bind, pure, Option.bind_eq_some_iff, provided_some, Prod.mk.injEq,
+      Option.some.injEq, WalkResult.table?_some, Bool.and_eq_true, Bool.not_eq_true'] at h
+    · obtain ⟨_, h1, _, h2, rfl, rfl⟩ := h
+      exact .guest (Tlb.fill_iff.2 ⟨_, _, h1⟩) (List.mem_of_getElem? h2)
+    · obtain ⟨w, hw, tb, h1, h2, rfl, rfl⟩ := h
+      exact .extend _ _ _ _ (List.mem_of_getElem? hw) h1 h2
+    · obtain ⟨w, hw, tb, h1, ⟨⟨h2, h3⟩, h4⟩, rfl, rfl⟩ := h
+      exact .setAccessed _ _ _ _ (List.mem_of_getElem? hw) h1 h2 h3 h4
+    · obtain ⟨_, h1, _, h2, h3, rfl⟩ := h
+      exact .tableDirty _ _ (List.mem_of_getElem? h1) h3 (dirty_iff.2 ⟨_, _, h2⟩)
 
-structure Sim (shared : PAddr → Bool) (c : Contents) (Q : Queues π) (s : Ex86 π) (owed : Owed π) :
-    Prop where
-  mem : Agree shared s.contents c
-  queues : ∀ i, Lags shared (Q.get i) (s.buffer.get i) (owed.get i)
+theorem mark_iff {n} : SetDirty p cpu r g l n m g' ↔
+    ∃ y c, c.isNested = n ∧ setDirty p cpu r g y l c = some (m, g') := by
+  constructor
+  · intro h
+    cases h with
+    | guest h1 h2 h3 =>
+      obtain ⟨y, c, hc⟩ := Tlb.translate_complete h1
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h2
+      exact ⟨y, .guest c k, rfl,
+        by simp [setDirty, Lookup.linear?, guardThen, h3, hc, hk]⟩
+    | apart h1 h2 =>
+      obtain ⟨y, i, j, hc⟩ := Tlb.mark_iff.1 h1
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h2
+      exact ⟨y, .apart i j k, rfl, by simp [setDirty, Lookup.linear?, hc, hk]⟩
+    | nested _ h1 h2 =>
+      obtain ⟨y, k, hk⟩ := dirty_iff.1 h2
+      obtain ⟨j, hj⟩ := List.getElem?_of_mem h1
+      exact ⟨y, .nested j k, rfl, by simp [setDirty, *]⟩
+  · rintro ⟨y, c, rfl, h⟩
+    cases c <;> simp only
+      [setDirty, bind, pure, Option.bind_eq_some_iff, provided_some, Prod.mk.injEq,
+      Option.some.injEq, linear?_some] at h
+    · obtain ⟨_, rfl, ⟨_, b, _⟩, h1, _, rfl, _, h2, h3, rfl, rfl⟩ := h
+      exact .guest (Tlb.translate_sound h1) (List.mem_of_getElem? h2) (by simpa using h3)
+    · obtain ⟨_, rfl, _, h1, _, h2, rfl, rfl⟩ := h
+      exact .apart (Tlb.mark_iff.2 ⟨_, _, _, h1⟩) (List.mem_of_getElem? h2)
+    · obtain ⟨_, h1, h2⟩ := h
+      exact .nested _ (List.mem_of_getElem? h1) (dirty_iff.2 ⟨_, _, h2⟩)
 
-/-- From `s`, the reference pays what it owes and serves `seen`. -/
-def Finishes (p : Profile) (shared : PAddr → Bool) (final : Memory π) (s : Ex86 π) (owed : Owed π)
-    (seen : History π) : Prop :=
-  ∃ k last, (ex86Memory p).Trace s k last ∧ Agree shared last.contents final.contents ∧
-    (∀ i, ∃ late, eventsOf i k ++ late = owed.get i ++ eventsOf i seen ∧
-      (last.buffer.get i).map Ex86Entry.event ++ late =
-        (final.buffered i).filterMap (·.within shared)) ∧
-    k.filter (·.2.immediate) = seen.filter (·.2.immediate)
+end X86.GuestTlb
 
-variable {m t : Memory π} {s s' : Ex86 π} {owed : Owed π} {i : Agent π} {x : MemEvent}
-  {final : Memory π} {seen : History π} {c : Contents} {Q : Queues π}
+namespace X86.Mmu
+variable {p q : Profile} {cpu : CpuModel} {isRam : PAddr → Bool} {r : Paging} {u u' : Mmu}
+  {l : Lookup} {m : MemEvent} {e : Option MemEvent} {a : Translation}
 
-theorem eventsOf_cons (i j : Agent π) (x) (h : History π) :
-    eventsOf j ((i, x) :: h) = if j = i then x :: eventsOf j h else eventsOf j h := by
-  by_cases c : j = i
-  · simp [eventsOf, c]
-  · simp [eventsOf, c, Ne.symm c]
+theorem Translate.mono (le : p.Le q) : Translate p cpu isRam r u l e a u' →
+    Translate q cpu isRam r u l e a u'
+  | .host h o => .host (h.mono le) o
+  | .guest h i => .guest (h.mono le) i
 
-theorem Finishes.now (step : s.Serve i x s') (paid : owed.get i = [])
-    (rest : Finishes p shared final s' owed seen) :
-    Finishes p shared final s owed ((i, x) :: seen) := by
-  obtain ⟨k, last, trace, mem, each, all⟩ := rest
-  refine ⟨(i, x) :: k, last, .event step trace, mem, fun j => (each j).imp fun _ => .imp_left ?_,
-    by simp only [List.filter_cons, all]⟩
-  simp only [eventsOf_cons]
-  split <;> simp [*]
+theorem Fill.mono (le : p.Le q) : Fill p cpu r u m u' → Fill q cpu r u m u'
+  | .host h o => .host (h.mono le) o
+  | .guest h i => .guest (h.mono le) i
 
-theorem Finishes.later (lags : x.immediate = false)
-    (rest : Finishes p shared final s (owed.set i (owed.get i ++ [x])) seen) :
-    Finishes p shared final s owed ((i, x) :: seen) := by
-  obtain ⟨k, last, trace, mem, each, all⟩ := rest
-  refine ⟨k, last, trace, mem, fun j => (each j).imp fun _ => .imp_left ?_, by simp [lags, all]⟩
-  simp only [eventsOf_cons, Table.get_set']
-  split <;> simp [*]
+theorem SetDirty.mono {n} (le : p.Le q) : SetDirty p cpu r u l n m u' → SetDirty q cpu r u l n m u'
+  | .host h o => .host (h.mono le) o
+  | .guest h i => .guest (h.mono le) i
 
-theorem Finishes.pay (step : s.Serve i x s') (lags : x.immediate = false)
-    (rest : Finishes p shared final s' (owed.set i o) seen) :
-    Finishes p shared final s (owed.set i (x :: o)) seen := by
-  obtain ⟨k, last, trace, mem, each, all⟩ := rest
-  refine ⟨(i, x) :: k, last, .event step trace, mem, fun j => (each j).imp fun _ => .imp_left ?_,
-    by simp [lags, all]⟩
-  simp only [eventsOf_cons, Table.get_set']
-  split <;> simp [*]
+/-! Outside guests these are the rules of `Tlb`. -/
 
-theorem Finishes.refill {mem buffer c}
-    (rest : Finishes p shared final ⟨mem, Table.set buffer i (c ++ b)⟩ (owed.set i o) seen) :
-    Finishes p shared final ⟨mem, buffer.set i c⟩ (owed.set i (b.map Ex86Entry.event ++ o))
-      seen := by
-  induction b generalizing c with
-  | nil => simpa using rest
-  | cons y b ih =>
-    refine .pay (.enqueue y) (by cases y <;> rfl) ?_
-    simp only [Table.get_set_self, Table.set_set]
-    exact ih (by simpa using rest)
+theorem Translate.bare {la acc} (h : Translate p cpu isRam r u (.linear la acc) e a u')
+    (o : r.inGuest = false) :
+    ∃ t, Tlb.Translate p cpu isRam r la acc u.tlb e a t ∧ u' = { u with tlb := t } := by
+  cases h with
+  | host h => exact ⟨_, h, rfl⟩
+  | guest _ i => simp [o, Lookup.linear?] at i
 
-theorem Sim.set {d c'} (h : Sim shared c Q s owed) (mem : Agree shared d c')
-    (queue : Tracks shared q b o) :
-    Sim shared c' (Q.set i q) ⟨d, s.buffer.set i b⟩ (owed.set i o) := by
-  refine ⟨mem, fun j => ?_⟩
-  simp only [Table.get_set']
-  split
-  · exact ⟨[], _, by rwa [List.append_nil], rfl⟩
-  · exact h.queues j
+theorem Fill.bare (h : Fill p cpu r u m u') (o : r.inGuest = false) :
+    ∃ t, Tlb.Fill p cpu r u.tlb m t ∧ u' = { u with tlb := t } := by
+  cases h with
+  | host h => exact ⟨_, h, rfl⟩
+  | guest _ i => simp [o] at i
 
-omit [DecidableEq π] in
-theorem Sim.drained (h : Sim shared c Q s owed) (d : Q.get i = []) :
-    s.buffer.get i = [] ∧ owed.get i = [] := by
-  obtain ⟨b, o, k, e⟩ := d ▸ h.queues i
-  generalize z : s.buffer.get i ++ b = y at k
-  cases k
-  simp_all
+theorem SetDirty.bare {n} (h : SetDirty p cpu r u l n m u') (o : r.inGuest = false) :
+    ∃ la acc t, Tlb.SetDirty p cpu r la acc u.tlb m t ∧ u' = { u with tlb := t } := by
+  cases h with
+  | host h => exact ⟨_, _, _, h, rfl⟩
+  | guest _ i => simp [o] at i
 
-/-- What the rest of a run gives, from these contents and buffers. -/
-def Rest (p : Profile) (shared : PAddr → Bool) (final : Memory π) (c : Contents) (Q : Queues π)
-    (seen : History π) : Prop :=
-  ∀ s owed, Sim shared c Q s owed → Finishes p shared final s owed seen
+theorem Evict.subset (h : Evict u u') : ∀ w ∈ u'.tlb, w ∈ u.tlb := by
+  cases h with
+  | host _ _ _ held => exact fun _ m => held ▸ List.mem_append.2 ((List.mem_append.1 m).imp_right (.tail _))
+  | _ => exact fun _ => id
 
-theorem Rest.paid (i) (rest : ∀ s owed, Sim shared c Q s owed →
-    Tracks shared (Q.get i) (s.buffer.get i) (owed.get i) → Finishes p shared final s owed seen) :
-    Rest p shared final c Q seen := fun s owed h => by
-  obtain ⟨b, o, k, e⟩ := h.queues i
-  have now := h.set (i := i) h.mem k
-  rw [Table.set_get] at now
-  simpa only [← e, Table.set_get] using (rest _ _ now (by simpa only [Table.get_set_self])).refill
+theorem entries_bare {la acc b level} (h : (b, level) ∈ u.entries cpu r la acc)
+    (o : r.inGuest = false) : ∃ w ∈ u.tlb.lookup r la, ∃ table, w.result = .table table ∧
+      b = w.entryAddress table la ∧ level = w.level := by
+  simp only [entries, o, Tlb.entries, Bool.false_eq_true, if_false, List.mem_filterMap] at h
+  obtain ⟨w, held, h⟩ := h
+  split at h <;> cases h
+  exact ⟨w, held, _, ‹_›, rfl, rfl⟩
 
-theorem Rest.skip {bytes : Bytes} (out : bytes.outside shared = true)
-    (rest : Rest p shared final (c.write bytes) Q seen) : Rest p shared final c Q seen :=
-  fun _ _ h => rest _ _ ⟨h.mem.skip out, h.queues⟩
+theorem _root_.X86.ReadAhead.Step.mono (le : p.Le q) {la acc old x}
+    (h : ReadAhead.Step p cpu isRam r la acc u old m u' x) :
+    ReadAhead.Step q cpu isRam r la acc u old m u' x := by
+  cases h with
+  | watch _ _ _ h => exact .watch _ _ _ h
+  | fill _ _ _ h1 h2 => exact .fill _ _ _ h1 (h2.mono le)
+  | dirty _ _ _ h1 h2 => exact .dirty _ _ _ h1 (h2.mono le)
+  | read _ _ _ _ _ _ _ h1 h2 h3 => exact .read _ _ _ _ _ _ _ h1 h2 h3
 
-def cut (shared : PAddr → Bool) (h : History π) : History π :=
-  h.filterMap fun x => (x.2.within shared).map fun e => (x.1, e)
+theorem _root_.X86.ReadAhead.step_iff {la acc old x} :
+    ReadAhead.Step p cpu isRam r la acc u old m u' x ↔
+    ∃ c, ReadAhead.step p cpu isRam r la acc u old c = some (m, u', x) := by
+  constructor
+  · intro h
+    cases h with
+    | watch b level e h =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h
+      exact ⟨.watch k e, by simp [ReadAhead.step, *]⟩
+    | fill y _ _ h1 h2 =>
+      cases h2 with
+      | host h2 =>
+        obtain ⟨e, a, h⟩ := Tlb.fill_iff.1 h2
+        exact ⟨.fill e a, by simp [ReadAhead.step, guardThen, *]⟩
+      | guest h2 =>
+        obtain ⟨e, a, h⟩ := GuestTlb.fill_iff.1 h2
+        exact ⟨.guestFill e a, by simp [ReadAhead.step, guardThen, *]⟩
+    | dirty y _ _ h1 h2 =>
+      cases h2 with | guest h2 =>
+      obtain ⟨e, a, _, h⟩ := GuestTlb.mark_iff.1 h2
+      exact ⟨.dirty e a, by simp [ReadAhead.step, guardThen, *]⟩
+    | read y w la b values missed code h0 h1 h2 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨.read k la values missed code, by simp [ReadAhead.step, provided_some, *]⟩
+  · rintro ⟨c, h⟩
+    cases c <;> simp only [ReadAhead.step, bind, pure, Option.bind_eq_some_iff, provided_some,
+      Prod.mk.injEq, Option.some.injEq, Bool.and_eq_true, Bool.not_eq_true', leb_iff] at h
+    · obtain ⟨w, hw, rfl, rfl, rfl⟩ := h
+      exact .watch _ _ _ (List.mem_of_getElem? hw)
+    · obtain ⟨y, h0, z, h1, g, rfl, rfl, rfl⟩ := h
+      exact .fill _ _ _ h0 (.host (Tlb.fill_iff.2 ⟨_, _, h1⟩) g)
+    · obtain ⟨y, h0, z, h1, g, rfl, rfl, rfl⟩ := h
+      exact .fill _ _ _ h0 (.guest (GuestTlb.fill_iff.2 ⟨_, _, h1⟩) g)
+    · obtain ⟨y, h0, z, h1, g, rfl, rfl, rfl⟩ := h
+      exact .dirty _ _ _ h0 (.guest (GuestTlb.mark_iff.2 ⟨_, _, g.2, h1⟩) g.1)
+    · obtain ⟨y, h0, w, hw, h2, rfl, rfl, rfl⟩ := h
+      exact .read _ _ _ _ _ _ _ h0 (List.mem_of_getElem? hw) (by simp [h2])
 
-theorem Rest.enqueue (rest : Rest p shared final c (Q.set i (Q.get i ++ [e])) seen) :
-    Rest p shared final c Q (cut shared [(i, e.event)] ++ seen) := .paid i fun s owed h k => by
-  obtain rfl | ⟨y, image⟩ := Image.total (shared := shared) e
-  · have := rest _ _ (h.set h.mem k.addFence)
-    exact .later rfl (by rwa [Table.set_get] at this)
-  rw [show cut shared [(i, e.event)] = [(i, y.event)] by simp [cut, image.event],
-    List.singleton_append]
-  rcases k.add image with ⟨paid, k⟩ | k
-  · exact .now (.enqueue y) paid (by simpa only [Table.set_get] using rest _ _ (h.set h.mem k))
-  · exact .later (by cases y <;> rfl) (by simpa only [Table.set_get] using rest _ _ (h.set h.mem k))
+def _root_.X86.MemEvent.paging : MemEvent → Bool
+  | .walkRead _ _ | .walkUpdate _ => true
+  | _ => false
 
-/-- A load through `q` may give these bytes. -/
-def Sees (shared : PAddr → Bool) (c : Contents) (q : List BufferEntry) (bytes : Bytes) : Prop :=
-  q.any (·.isFence .mfence) = false ∧ ∀ y ∈ bytes, shared y.1 = true →
-    ((q.map BufferEntry.bytes).foldl Contents.write c).get y.1 = y.2
+theorem placed_paging {g : GuestTlb} {r e e'} (h : e' ∈ g.places r e) :
+    e'.paging = e.paging := by
+  simp only [GuestTlb.places] at h
+  split at h
+  · cases List.mem_singleton.1 h; rfl
+  · simp only [List.mem_filterMap, Option.map_eq_some_iff] at h
+    obtain ⟨_, _, _, _, rfl⟩ := h
+    cases e <;> rfl
 
-theorem Sees.served {bytes} (step : m.Serve p i (.load bytes) t) :
-    Sees shared m.contents (m.buffer.get i) bytes := by
-  cases step with
-  | load _ ready current =>
-    exact ⟨show m.fenced i = false by simpa using (Bool.and_eq_true_iff.1 ready).1,
-      fun y k _ => Contents.holds_iff.1 (m.seenBy_eq i ▸ current :) y k⟩
+theorem guest_paging {p cpu ram r g l e a g'}
+    (h : GuestTlb.Translate p cpu ram r g l (some e) a g') :
+    e.paging = true := by
+  cases h with
+  | nested _ _ h => cases h; rfl
+  | markRefused => rfl
+  | @pageFault _ _ x _ _ _ h placed =>
+    cases x <;> simp only [GuestTlb.placesOf, List.mem_map, Option.some.injEq, exists_eq_right,
+      List.mem_singleton, reduceCtorEq, List.mem_ite_nil_right] at placed
+    replace placed := placed.2
+    generalize Translation.pageFault _ = a at h
+    cases h <;> exact placed_paging placed
 
-theorem Rest.load {bytes} (sees : Sees shared c (Q.get i) bytes)
-    (rest : Rest p shared final c Q seen) :
-    Rest p shared final c Q (cut shared [(i, .load bytes)] ++ seen) := .paid i fun _ _ h k =>
-  have ⟨paid, view⟩ := k.unfenced sees.1 h.mem
-  .now (.load _ (Contents.holds_iff.2 fun y z =>
-    have ⟨z, s⟩ := List.mem_filter.1 z
-    (view _ s).trans (sees.2 y z s))) paid (rest _ _ h)
+theorem Translate.paging {l a} (h : Translate p cpu isRam r u l (some m) a u') :
+    m.paging = true := by
+  obtain ⟨h⟩ | ⟨h⟩ := h
+  · cases h <;> rfl
+  · exact guest_paging h
 
-theorem Rest.lfence (free : (Q.get i).any (·.isFence .mfence) = false)
-    (rest : Rest p shared final c Q seen) :
-    Rest p shared final c Q ((i, .fence .lfence) :: seen) :=
-  .paid i fun _ _ h k => .now .lfence (k.unfenced free h.mem).1 (rest _ _ h)
+theorem Fill.paging (h : Fill p cpu r u m u') : m.paging = true := by
+  obtain ⟨h⟩ | ⟨h⟩ := h
+  · cases h <;> rfl
+  cases h with
+  | guest h placed => cases h <;> exact placed_paging placed
+  | tableDirty _ _ _ _ h => cases h <;> rfl
+  | _ => rfl
 
-theorem Rest.serve {q} (step : m.Serve q i x t) (out : x.foreign.outside shared = true)
-    (same : m.buffer.get i = Q.get i)
-    (rest : Rest p shared final t.contents (Q.set i (t.buffer.get i)) seen) :
-    Rest p shared final m.contents Q (cut shared [(i, x)] ++ seen) := by
-  have kept {c} (rest : Rest p shared final c (Q.set i (m.buffer.get i)) seen) :
-      Rest p shared final c Q seen := by rwa [same, Table.set_get] at rest
-  have grown {e}
-      (rest : Rest p shared final m.contents (Q.set i ((m.enqueue i e).buffer.get i)) seen) :=
-    Rest.enqueue (e := e) (same ▸ (Table.get_set_self .. : (m.enqueue i e).buffer.get i = _) ▸ rest)
-  have empty (d : m.drained i = true) := same ▸ Memory.drained_iff.1 d
-  cases step with
-  | load _ ready current => exact (kept rest).load (same ▸ Sees.served (.load _ ready current))
-  | store | buffered => exact grown rest
-  | rmw who changes ready current =>
-    cases who with
-    | implicit => exact (kept rest).skip out
-    | lock =>
-      intro s owed h
-      have ⟨a, b⟩ := h.drained (empty ready)
-      refine .now (.rmw _ a ?_) b (kept rest _ _ ⟨?_, h.queues⟩)
-      · have := h.mem.holds current
-        rwa [oldBytes, List.filter_map] at this
-      · have := h.mem.write (newBytes changes)
-        rwa [newBytes, List.filter_map] at this
-  | lfence ready => exact (kept rest).lfence (same ▸ ready)
-  | drain ready =>
-    exact fun _ _ h => have ⟨a, b⟩ := h.drained (empty ready); .now (.drain a) b (kept rest _ _ h)
-  | walkUpdate => exact (kept rest).skip out
-  | _ => exact kept rest
+theorem SetDirty.paging {l b} (h : SetDirty p cpu r u l b m u') : m.paging = true := by
+  obtain ⟨h⟩ | ⟨h⟩ := h
+  · cases h; rfl
+  cases h with
+  | guest h placed => cases h <;> exact placed_paging placed
+  | apart h placed => cases h; exact placed_paging placed
+  | nested _ _ h => cases h <;> rfl
 
-theorem Rest.internal (step : m.Internal p i t) (more : Q.get i = m.buffer.get i ++ q)
-    (rest : Rest p shared final t.contents (Q.set i (t.buffer.get i ++ q)) seen) :
-    Rest p shared final m.contents Q seen := .paid i fun s owed h k => by
-  generalize hb : s.buffer.get i = b, ho : owed.get i = o at k
-  cases step with
-  | repeatStore _ _ _ queue ready allowed string =>
-    rw [Memory.land, Memory.overwrite, ← more, Table.set_get] at rest
-    rw [more, queue, List.append_assoc] at k
-    cases k.leave ready with
-    | held image r =>
-      cases image <;> cases string
-      obtain ⟨_, _, trace, z⟩ := rest ⟨_, _⟩ _ ⟨h.mem.write _, h.queues⟩
-      exact ⟨_, _, .silent (Internal.repeatStore _ _ _ hb r allowed) trace, z⟩
-    | fence => cases string
-  | propagate _ _ _ queue ready =>
-    rw [Memory.setBuffer, Table.get_set_self, List.append_assoc] at rest
-    rw [more, queue, List.append_assoc] at k
-    cases k.leave ready with
-    | held image r l =>
-      obtain ⟨_, _, trace, z⟩ := rest _ _ (h.set (image.bytes ▸ h.mem.write _ :) l)
-      exact ⟨_, _, .silent (Internal.propagate _ _ _ hb r) trace,
-        by simpa only [← ho, Table.set_get] using z⟩
-    | fence l =>
-      have := Finishes.pay (.mfence (Table.get_set_self ..)) rfl
-        (Finishes.refill (c := []) (rest _ _ (h.set h.mem l)))
-      simpa only [← ho, ← hb, Table.set_get] using this
-
-theorem Rest.nil : Rest p shared final final.contents final.buffer [] := fun s owed h =>
-  ⟨[], s, .nil, h.mem, fun i => ⟨owed.get i, (List.append_nil _).symm, by
-    obtain ⟨_, _, k, e⟩ := h.queues i
-    rw [e, ← List.append_assoc, ← List.map_append]
-    exact k.events⟩, rfl⟩
-
-theorem Rest.follows {h} (rest : Rest p shared final m.contents m.buffer (cut shared h)) :
-    Ex86Follows p shared m final h := fun s owed trails =>
-  have ⟨k, t, a, b, c, d⟩ := rest s (.ofFn owed) ⟨trails.1, fun i => .of_events (trails.2 i)⟩
-  ⟨k, t, fun i => (c i).choose, a, ⟨b, fun i => (c i).choose_spec.2⟩,
-    fun i => (c i).choose_spec.1, d⟩
-
-omit [DecidableEq π] in
-theorem Trails.idle :
-    (idle m.contents).Trails shared m fun i => (m.buffered i).filterMap (·.within shared) :=
-  ⟨fun _ _ => rfl, fun _ => rfl⟩
-
-theorem others {e} (step : x86Memory p m (i, e) t) :
-    m.buffer.set i (t.buffer.get i) = t.buffer := by
-  cases e <;> cases step <;>
-    first | exact Table.set_get .. | exact congrArg _ (Table.get_set_self ..)
-
-theorem Rest.trace {h} (trace : (x86Memory p).Trace m h t)
-    (out : h.all (·.2.foreign.outside shared)) :
-    Rest p shared t m.contents m.buffer (cut shared h) := by
-  induction trace with
-  | nil => exact .nil
-  | event step _ ih =>
-    rw [List.all_cons, Bool.and_eq_true] at out
-    rw [← List.singleton_append, cut, List.filterMap_append]
-    exact .serve step out.1 rfl (by rw [others step]; exact ih out.2)
-  | silent step _ ih =>
-    exact .internal step (List.append_nil _).symm
-      (by rw [List.append_nil, others step]; exact ih out)
-
-/-! The other direction. -/
-
-def entry : Ex86Entry → BufferEntry
-  | .write bytes => .write .plain bytes
-  | .nonTemporal bytes => .write .nonTemporal bytes
-  | .string bytes => .write .string bytes
-  | .sfence => .fence .sfence
-  | .endString => .fence .endString
-
-structure Same (m : Memory π) (s : Ex86 π) : Prop where
-  mem : m.contents = s.contents
-  queues : ∀ i, m.buffer.get i = (s.buffer.get i).map entry
-
-theorem entry_bytes (y : Ex86Entry) : (entry y).bytes = y.bytes := by cases y <;> rfl
-
-omit [DecidableEq π] in
-theorem same_iff : Same m s ↔ m.Mirrors s := by
-  have event (y) : (entry y).event = y.event := by cases y <;> rfl
-  have one {x y : BufferEntry} (h : x.event = y.event) : x = y := by
-    cases x <;> cases y <;> cases h <;> rfl
-  refine ⟨fun h => ⟨h.1, fun i => ?_⟩, fun h => ⟨h.1, fun i => ?_⟩⟩
-  · simp [Memory.buffered, h.2, event]
-  · exact (List.map_inj_right fun _ _ => one).1 ((h.2 i).trans (by simp [event]))
-
-theorem entry_passes {y} (streams : p.allows .nonTemporalStoresReorder = true)
-    (ready : b.all (y.passes p) = true) : (b.map entry).all ((entry y).passes p) = true := by
-  rw [List.all_map]
-  refine List.all_eq_true.2 fun z hz => ?_
-  have := List.all_eq_true.1 ready z hz
-  cases y <;> cases z <;>
-    first | exact Bool.and_eq_true_iff.2 ⟨streams, this⟩ | exact this
-
-theorem Same.set {f} (h : Same m s) (queue : q = b.map entry) :
-    Same ⟨c, m.buffer.set i q, f⟩ ⟨c, s.buffer.set i b⟩ := by
-  refine ⟨rfl, fun j => ?_⟩
-  simp only [Table.get_set']
-  split
-  · exact queue
-  · exact h.queues j
-
-theorem unfenced (b : List Ex86Entry) : (b.map entry).any (BufferEntry.isFence .mfence) =
-    false := by
-  induction b with
-  | nil => rfl
-  | cons y _ ih => cases y <;> exact ih
-
-theorem write_all (b : List Ex86Entry) (t : Contents) :
-    ((b.map entry).map BufferEntry.bytes).foldl Contents.write t =
-      t.write (b.flatMap Ex86Entry.bytes) := by
-  induction b generalizing t with
-  | nil => rfl
-  | cons y _ ih => rw [List.flatMap_cons, write_append, ← entry_bytes]; exact ih _
-
-theorem covers {h} (mixes : p.allows .partialForwarding = true)
-    (streams : p.allows .nonTemporalStoresReorder = true) (trace : (ex86Memory p).Trace s h s')
-    (same : Same m s) : ∃ t, (x86Memory p).Trace m h t ∧ Same t s' := by
-  induction trace generalizing m with
-  | nil => exact ⟨m, .nil, same⟩
-  | @silent _ _ _ i _ step _ ih =>
-    cases step with
-    | propagate older y newer held ready =>
-      obtain ⟨t, trace, last⟩ := ih (same.set
-        (f := (m.land i.isProcessor (entry y).bytes).prefetched) List.map_append.symm)
-      rw [← same.mem, ← entry_bytes] at trace
-      exact ⟨t, .silent (i := i) (.propagate _ _ (newer.map entry) (by simp [same.queues, held])
-        (entry_passes streams ready)) trace, last⟩
-    | repeatStore older y newer held ready allowed =>
-      obtain ⟨t, trace, last⟩ :=
-        ih (m := m.land i.isProcessor y) ⟨congrArg (Contents.write · _) same.mem, same.queues⟩
-      exact ⟨t, .silent (i := i) (.repeatStore _ _ (newer.map entry) (by simp [same.queues, held])
-        (entry_passes streams ready) allowed rfl) trace, last⟩
-  | @event s _ _ i _ _ step _ ih =>
-    have free : m.fenced i = false := by rw [Memory.fenced, same.queues, unfenced]
-    have drained (empty : s.buffer.get i = []) : m.drained i = true :=
-      Memory.drained_iff.2 (by rw [same.queues, empty]; rfl)
-    have next {x t s'} (served : m.Serve p i x t) {h} :
-        (∃ u, (x86Memory p).Trace t h u ∧ Same u s') →
-        ∃ u, (x86Memory p).Trace m ((i, x) :: h) u ∧ Same u s' :=
-      fun ⟨u, trace, last⟩ => ⟨u, .event served trace, last⟩
-    cases step with
-    | load _ current =>
-      refine next (.load _ (by simp [Memory.canLoad, free, mixes]) ?_) (ih same)
-      rwa [Memory.seenBy_eq, Memory.pending, same.queues, write_all, same.mem]
-    | enqueue y =>
-      have k {f} : Same ⟨m.contents, m.buffer.set i (m.buffer.get i ++ [entry y]), f⟩
-          ⟨s.contents, s.buffer.set i (s.buffer.get i ++ [y])⟩ :=
-        same.mem ▸ same.set (by simp [same.queues])
-      cases y <;> first | exact next (.store ..) (ih k) | exact next (.buffered _) (ih k)
-    | rmw _ empty current =>
-      exact next (.rmw .lock _ (drained empty) (same.mem ▸ current))
-        (ih ⟨congrArg (Contents.write · _) same.mem, same.queues⟩)
-    | mfence empty =>
-      have none := Memory.drained_iff.1 (drained empty)
-      obtain ⟨u, trace, last⟩ := ih (m := m.land i.isProcessor []) ⟨same.mem, same.queues⟩
-      refine next (.buffered _)
-        ⟨u, .silent (Memory.Internal.propagate (i := i) [] (.fence .mfence) []
-        ((Table.get_set_self ..).trans (none ▸ rfl)) rfl) ?_, last⟩
-      show Lts.Trace _ (Memory.mk _ ((m.buffer.set i _).set i []) _) _ _
-      rw [Table.set_set, ← none, Table.set_get]
-      exact trace
-    | drain empty => exact next (.drain (drained empty)) (ih same)
-    | lfence => exact next (.lfence free) (ih same)
-
-end Ex86
-
-theorem memoryIsEx86 : Theorems.MemoryIsEx86 := fun _ _ _ _ _ =>
-  ⟨fun _ _ trace out => (Ex86.Rest.trace trace out).follows, fun _ _ mixes streams start trace =>
-    (Ex86.covers mixes streams trace (Ex86.same_iff.2 start)).imp fun _ => .imp_right Ex86.same_iff.1⟩
-
-end X86
+end X86.Mmu

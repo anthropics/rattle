@@ -1,65 +1,43 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
-from cubical.Agda.Builtin.Nat use Nat, suc
-from cubical.Cubical.Foundations.HLevels use IsOfHLevel
-from cubical.Cubical.Foundations.Prelude use ◌∙◌, subst
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌, join, rev
+from cubical.Cubical.Foundations.Prelude use ◌∙◌, sym
 from cubical.Cubical.Hits.Sn.Base use S₊
-from cubical.Cubical.Hits.Truncation.Base use HubAndSpoke, hub, spoke, ∣◌∣, ∥◌∥◌
+from cubical.Cubical.Hits.Susp.Base use Susp, merid, north, south
 
--- The spoke clause is a dependent path over i ↦ B (spoke f x i) from the hub's filled center to the
--- hypothesis at f x. Agda writes it as toPathP over B ∘ sym spoke, run backward (~ i); here that
--- would be a PathP over a double-reversed line of types. Built forward instead: the coercion filler
--- coe 1 i (B ∘ spoke) from the f x end, its i = 0 end corrected to the center by the filling's own
--- path (center ≡ transport along B ∘ sym spoke) followed by -coeRev (that transport ≡ the backward
--- coercion along B ∘ spoke — the two differ here, see Functions.Fibration's FiberIso.r).
-abbrev elim₊-coe_rev {ℓ ℓ'} :
+-- Agda: one hcomp over c north (~ i ∧ ~ j) with a (k ∨ ~ i) tube — De Morgan algebra on the
+-- contraction c = (h' f').snd. Cartesian, in two moves glued by one outer composite: the square
+-- Q j k = c (merid s j) k has cap top, far side f'' s and sides c north, c south, so composing it
+-- FROM height i (`E`) runs from the double composite D = [c north ⁻¹, c south] on top (i = 0) to
+-- f'' s (i = 1); and D is sym (c north) ∙ c south once rev's filler is slid in under the j = 0 tube,
+-- that tube bent from c north to the constant x' by the ∨-connection join (`W`, m = 0 ↦ D, m = 1 ↦
+-- the stated composite).
+abbrev pub r {ℓ} :
     {A : Type ℓ}
-    → (n : Nat) → (B : ∥◌∥◌ {ℓ} A (suc n) → Type ℓ') → {u : ∥◌∥◌ {ℓ} A (suc n)}
-    → {v : ∥◌∥◌ {ℓ} A (suc n)} → (q : ◌≡◌ {ℓ} {A = ∥◌∥◌ {ℓ} A (suc n)} u v) → (z : B v)
-    → ◌≡◌ {ℓ'} {A = B u}
-        (coe 0 1 (i. B (rev {A = HubAndSpoke {ℓ} A n} (λ k. q k) i)) z)
-        (coe 1 0 (i. B (q i)) z)
-elim₊-coe_rev {A = A} n B {u = u} {v = v} q z =
-    ◌∙◌ {ℓ'} {A = B u} {x = coe 0 1 (i. B (rev {A = HubAndSpoke {ℓ} A n} (λ k. q k) i)) z}
-      {y = coe 0 1 (_. B u) (coe 1 0 (m. B (q m)) z)} {z = coe 1 0 (m. B (q m)) z}
-      (λ t.
-        rev {A = B u}
-          (λ m'.
-            coe 0 1 (i. B (hcom 0 m' u [ i = 0 ↦ k. q k | i = 1 ↦ _. u ]))
-              (coe 1 m' (m. B (q m)) z))
-          t)
-      (λ k. coe k 1 (_. B u) (coe 1 0 (m. B (q m)) z))
-
-abbrev pub elim₊ {ℓ ℓ'} :
-    {A : Type ℓ}
-    → (n : Nat) → (B : ∥◌∥◌ {ℓ} A (suc n) → Type ℓ')
-    → (hB : (x : ∥◌∥◌ {ℓ} A (suc n)) → IsOfHLevel {ℓ'} (suc n) (B x)) → (g : (a : A) → B (∣◌∣ a))
-    → (x : ∥◌∥◌ {ℓ} A (suc n)) → B x
-elim₊ {A = A} n B hB g x = elim x as (λ t. B t) [
-  | ∣◌∣ a ↦ g a
-  | hub (f' → f'ᴰ) ↦
-      (IsOfHLevel→IsSphereFilled {ℓ'} (B (hub f')) n (hB (hub f')) (λ x'.
-        subst {ℓ, ℓ'} {A = ∥◌∥◌ {ℓ} A (suc n)} {x = f' x'} {y = hub f'} B
-          (λ i. rev {A = HubAndSpoke {ℓ} A n} (λ k. spoke f' x' k) i) (f'ᴰ x'))).0
-  | spoke (f' → f'ᴰ) x i ↦ hcom 0 1 (coe 1 i (k. B (spoke f' x k)) (f'ᴰ x)) [
-    | i = 0 ↦ k.
-        rev {A = B (hub f')}
-          (λ m.
-            ◌∙◌ {ℓ'} {A = B (hub f')}
-              {x = (IsOfHLevel→IsSphereFilled {ℓ'} (B (hub f')) n (hB (hub f')) (λ x'.
-                subst {ℓ, ℓ'} {A = ∥◌∥◌ {ℓ} A (suc n)} {x = f' x'} {y = hub f'} B
-                  (λ i. rev {A = HubAndSpoke {ℓ} A n} (λ k. spoke f' x' k) i) (f'ᴰ x'))).0}
-              {y = coe 0 1 (i'. B (rev {A = HubAndSpoke {ℓ} A n} (λ k'. spoke f' x k') i')) (f'ᴰ x)}
-              {z = coe 1 0 (i'. B (spoke f' x i')) (f'ᴰ x)}
-              ((IsOfHLevel→IsSphereFilled {ℓ'} (B (hub f')) n (hB (hub f')) (λ x'.
-                  subst {ℓ, ℓ'} {A = ∥◌∥◌ {ℓ} A (suc n)} {x = f' x'} {y = hub f'} B
-                    (λ i. rev {A = HubAndSpoke {ℓ} A n} (λ k. spoke f' x' k) i) (f'ᴰ x'))).1
-                x)
-              (elim₊-coe_rev {ℓ, ℓ'} {A = A} n B {u = hub f'} {v = f' x} (λ k'. spoke f' x k')
-                (f'ᴰ x))
-              m)
-          k
-    | i = 1 ↦ _. f'ᴰ x
-  ]
-]
+    → (n : Nat) → (h : IsSphereFilled {ℓ} (suc (suc n)) A) → (x : A) → (y : A) → (n' : Nat)
+    → (h' : IsSphereFilled {ℓ} (suc (suc n')) A) → (x' : A) → (y' : A)
+    → (f'' : S₊ (suc n') → ◌≡◌ {ℓ} {A = A} x' y') → (s : S₊ (suc n'))
+    → ◌≡◌ {ℓ}
+        {A = ◌≡◌ {ℓ} {A = A}
+          (f' {ℓ} {A = A} n h x y n' h' x' y' f'' north)
+          (f' {ℓ} {A = A} n h x y n' h' x' y' f'' south)}
+        (◌∙◌ {ℓ} {A = A} {x = f' {ℓ} {A = A} n h x y n' h' x' y' f'' north}
+          {y = (h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).0}
+          {z = f' {ℓ} {A = A} n h x y n' h' x' y' f'' south}
+          (sym {ℓ} {A = A} {x = (h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).0}
+            {y = f' {ℓ} {A = A} n h x y n' h' x' y' f'' north}
+            ((h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).1 north))
+          ((h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).1 south))
+        (f'' s)
+r {A = A} n h x y n' h' x' y' f'' s =
+    let top : A = (h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).0 in
+    let c : (z : Susp {0} (S₊ (suc n')))
+        → ◌≡◌ {ℓ} {A = A} top (f' {ℓ} {A = A} n h x y n' h' x' y' f'' z) =
+      (h' (f' {ℓ} {A = A} n h x y n' h' x' y' f'')).1 in
+    let E : (i j : 𝕀) → A =
+      λ i j. hcom i 1 (c (merid s j) i) [ j = 0 ↦ k. c north k | j = 1 ↦ k. c south k ] in
+    let W : (m j : 𝕀) → A = λ m j.
+      hcom 0 1 (hcom 0 m top [ j = 0 ↦ k. c north k | j = 1 ↦ _. top ])
+        [ j = 0 ↦ k. join {A = A} (λ k'. c north k') m k | j = 1 ↦ k. c south k ] in
+    λ i j.
+      hcom 0 1 (E i j) [ i = 0 ↦ m. W m j | i = 1 ↦ _. f'' s j | j = 0 ↦ _. x' | j = 1 ↦ _. y' ]

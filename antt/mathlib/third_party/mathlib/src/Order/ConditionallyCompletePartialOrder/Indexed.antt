@@ -1,661 +1,535 @@
--- Copyright (c) 2026 Jireh Loreaux. All rights reserved.
+-- Copyright (c) 2020 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jireh Loreaux
+-- Authors: Johan Commelin, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Indexed sup / inf in conditionally complete lattices
+-- # Tooling to make copies of lattice structures
 --
--- This file proves lemmas about `i_sup` and `i_inf` for functions valued in a conditionally
--- complete partial order, as opposed to a conditionally complete lattice.
+-- Sometimes it is useful to make a copy of a lattice structure where one replaces the data parts
+-- with provably equal definitions.
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Classical
-from mathlib.Basic.Unique use Unique, Unique-inhabited
-from mathlib.Core.Core use Subsingleton
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Prelude use Decidable, default, dite, infer_instance, nonempty_of_inhabited, ⟮◌，◌⟯
-from mathlib.Core.SimpLemmas use dite-eq_left_of_eq-true, dite-eq_right_of_eq-false
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use Set, Set-has_empty_collection, Set-has_membership, ◌''◌
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.BooleanAlgebra.Basic use BooleanAlgebra-to_biheyting_algebra
-from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
-from mathlib.Order.Bounds.Basic use
-    i_inf_of_IsEmpty, i_sup_of_empty', le-IsGlb_iff, mem-upper_bounds
-use mathlib.Order.Bounds.Basic.IsGlb
-use mathlib.Order.Bounds.Basic.IsLub
-from mathlib.Order.Bounds.Defs use
-    BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ, IsGlb, IsLub, lower_bounds, s_inf, s_sup, upper_bounds
-from mathlib.Order.CompleteLattice.Basic use i_inf-range', i_sup-range', s_inf-image', s_sup-image'
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
-    ConditionallyCompletePartialOrder,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup, ConditionallyCompletePartialOrderSup-to_partial_order
-from mathlib.Order.ConditionallyCompletePartialOrder.Basic use cs_inf-singleton, cs_sup-singleton
-from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
-    ConditionallyCompletePartialOrderInf, ConditionallyCompletePartialOrderInf-to_inf_set,
-    ConditionallyCompletePartialOrderInf-to_partial_order,
-    ConditionallyCompletePartialOrderSup-to_sup_set
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.PartialOrder use
-    Preorder, ge_antisymm, ge_trans, le_antisymm, le_refl, le_trans
-from mathlib.Order.Defs.Prop use Pi-has_le
-from mathlib.Order.Directed use Directed, DirectedOn, IsDirectedOrder
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection
-from mathlib.Order.Heyting.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, CoheytingAlgebra-to_generalized_coheyting_algebra,
-    GeneralizedCoheytingAlgebra-to_lattice
-from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌≃o◌
-from mathlib.Order.Interval.Set.Basic use Set-nonempty_ici_subtype, Set-nonempty_iic_subtype
-from mathlib.Order.Monotone.Defs use Antitone, Monotone, Monotoneᵖ
-use mathlib.Order.Monotone.Defs.Antitone
-from mathlib.Order.SetNotation use i_inf, i_sup, ⨅∈, ⨆∈, ⋂◌, ⨅◌, ⨆◌
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Order.CompleteBooleanAlgebra.Order
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Subtype, ap, by_em, enc, fun_ext, in_all, in_and, in_eq, in_ex, in_refl,
-    in_true, le_of_le_of_eq, obtain, or_elim, out_false, propext, refl, sym, Ω, ∀ᵖ, ∃, ∃ᵖ, ∅,
-    ∥∥₁_map, ↥◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Tactic.ToDual use le_of_le_of_eq''
+    Coded, El-coded, El-encodes, Le, ap₂, fun_ext⁻, iff_by, in_eq, law, logic, out_eq, refl, sym,
+    ×_encodes, Π_coded, Π_encodes, Ω, Ω_coded, ↔-true, ⊥_encodes, ¬ᵖ◌, ◌<ᵖ◌, ◌<⟬◌⟭◌, ◌↔◌, ◌∖◌, ◌∙◌,
+    ◌∧ᵖ◌, ◌≐◌, ◌≤ᵖ◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌⊓◌, ◌⊔◌
+from mathlib.Prelude.Basic use
+    BiheytingAlgebra, BiheytingAlgebra-to_coheyting_algebra, BoundedOrder,
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CoheytingAlgebra,
+    CoheytingAlgebra-to_bounded_order, CoheytingAlgebra-to_generalized_coheyting_algebra,
+    CoheytingAlgebra-to_hnot, CompleteDistribLattice, CompleteDistribLattice-to_coframe,
+    CompleteDistribLattice-to_frame, CompleteLattice, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_inf_set,
+    CompleteLattice-to_lattice, CompleteLattice-to_sup_set, ConditionallyCompleteLattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderInf-to_inf_set,
+    ConditionallyCompletePartialOrderSup-to_partial_order,
+    ConditionallyCompletePartialOrderSup-to_sup_set, DistribLattice, DistribLattice-to_lattice,
+    GeneralizedCoheytingAlgebra, GeneralizedCoheytingAlgebra-to_lattice,
+    GeneralizedCoheytingAlgebra-to_order_bot, GeneralizedCoheytingAlgebra-to_sdiff,
+    GeneralizedHeytingAlgebra, GeneralizedHeytingAlgebra-to_himp,
+    GeneralizedHeytingAlgebra-to_lattice, GeneralizedHeytingAlgebra-to_order_top, HeytingAlgebra,
+    HeytingAlgebra-to_bounded_order, HeytingAlgebra-to_compl,
+    HeytingAlgebra-to_generalized_heyting_algebra, Lattice, Lattice-to_semilattice_inf,
+    Lattice-to_semilattice_sup, Le-le-refl, Order-Coframe-to_coheyting_algebra,
+    Order-Coframe-to_complete_lattice, Order-Frame-to_complete_lattice,
+    Order-Frame-to_heyting_algebra, OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top,
+    PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, SemilatticeSup-to_max, SemilatticeSup-to_partial_order, Set,
+    Set-coded, bot-le, himp-bot, inf-le_left, inf-le_right, le-himp_iff, le-inf_iff, le-sup_left,
+    le-sup_right, le-top, le_antisymm, le_trans, s_inf, s_sup, sdiff-le_iff, sup-le_iff, ⊤, ⊥ₒ, ◌ᶜ,
+    ◌⇨◌, ￢◌
 use std.Logic.Iff
-pub mod Directed where
-  pub from mathlib.Order.ConditionallyCompletePartialOrder.Defs.Directed use
-      ci_inf-le, ci_sup-le, le-ci_inf, le-ci_sup
-  pub from mathlib.Order.Directed.Directed use DirectedOn-range, fold
-pub mod DirectedOn where
-  pub from mathlib.Order.ConditionallyCompletePartialOrder.Basic.DirectedOn use
-      cs_inf-eq_of_forall_ge_of_forall_gt_exists_lt, cs_sup-eq_of_forall_le_of_forall_lt_exists_gt
-  pub from mathlib.Order.ConditionallyCompletePartialOrder.Defs.DirectedOn use
-      IsGlb-cs_inf, IsLub-cs_sup, cs_inf-le, le-cs_sup
-  pub from mathlib.Order.Directed.DirectedOn use mono_comp, range
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
-  pub from mathlib.Order.CompleteLattice.Basic.Equiv use i_inf-comp, i_sup-comp
-pub mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use IsGlb-u-image, IsLub-l-image
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use Monotone-l, Monotone-u, fold
-mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty, prop
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use mk
-pub mod Monotone where
-  pub from mathlib.Order.Bounds.Image.Monotone use map-BddAbove, map-BddBelow
-  pub from mathlib.Order.Directed.Monotone use Directed-le, forall_le_of_Antitone
-  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod OrderIso where
-  pub from mathlib.Order.GaloisConnection.Basic.OrderIso use to_GaloisConnection
-  pub from mathlib.Order.Hom.Basic.OrderIso use symm_apply_le
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use not_mem-empty
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use
-      forall_mem-image, forall_mem-range, image-eq-range, range-Nonempty, range-const,
-      range-eq-empty_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-range
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, mem-Ici, mem-Iic
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use subset-Icc_iff
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
-    pub from mathlib.Data.Set.Image.Set.Nonempty use image
-
-mod Unique where
-  pub from mathlib.Basic.Unique.Unique use eq_default
-
-pub mod DirectedOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub IsLub-ci_sup-Set :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {f : β → α} {s : Set β}
-        (hd : DirectedOn ◌≤ᵖ◌ (f '' s)) (H : BddAbove (f '' s)) (Hne : Set.Nonempty s)
-        → IsLub (f '' s) (⨆ λ (i : ↥ s). f i.0)
-    IsLub-ci_sup-Set {f} hd H Hne =
-        rw (← s_sup-image' {f = f}) (IsLub-cs_sup hd (Set.Nonempty.image f Hne) H)
-
-    pub IsGlb-ci_inf-Set :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {f : β → α} {s : Set β}
-        (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) (f '' s)) (H : BddBelow (f '' s))
-        (Hne : Set.Nonempty s)
-        → IsGlb (f '' s) (⨅ λ (i : ↥ s). f i.0)
-    IsGlb-ci_inf-Set {f} hd H Hne =
-        rw (← s_inf-image' {f = f}) (IsGlb-cs_inf hd (Set.Nonempty.image f Hne) H)
-
-pub mod Directed where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-    pub IsGlb-ci_inf :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃neι : Nonempty ι⦄ {f : ι → α}
-        (hd : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f) (H : BddBelow (Set.range f))
-        → IsGlb (Set.range f) (⨅ f)
-    unfolding i_inf
-    IsGlb-ci_inf {f} hd H = DirectedOn.IsGlb-cs_inf (DirectedOn-range hd) (Set.range-Nonempty f) H
-
-    pub IsLub-ci_sup :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃neι : Nonempty ι⦄ {f : ι → α}
-        (hd : Directed ◌≤ᵖ◌ f) (H : BddAbove (Set.range f))
-        → IsLub (Set.range f) (⨆ f)
-    unfolding i_sup
-    IsLub-ci_sup {f} hd H = DirectedOn.IsLub-cs_sup (DirectedOn-range hd) (Set.range-Nonempty f) H
-
-    pub ci_sup-le_iff :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃neι : Nonempty ι⦄ {f : ι → α} {a : α}
-        (hd : Directed ◌≤ᵖ◌ f) (hf : BddAbove (Set.range f))
-        → ⨆ f ≤ a ↔ ((i : ι) → f i ≤ a)
-    unfolding Set.Unwrapᵖ Set.range upper_bounds ∀ᵖ ◌∈ᵖ◌
-    ci_sup-le_iff hd hf = Iff.trans (IsLub.le_iff (IsLub-ci_sup hd hf)) (
-        Iff.trans (λ h x m. h ⬝ x ⬝ m, λ h. in_all₂ h)
-          (Iff.trans Set.forall_mem-range (λ h. h, λ h. h)))
-
-    pub le-ci_inf_iff :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃neι : Nonempty ι⦄ {f : ι → α} {a : α}
-        (hd : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f) (hf : BddBelow (Set.range f))
-        → a ≤ ⨅ f ↔ ((i : ι) → a ≤ f i)
-    unfolding Set.Unwrapᵖ Set.range lower_bounds ∀ᵖ ◌∈ᵖ◌
-    le-ci_inf_iff hd hf = Iff.trans (le-IsGlb_iff (IsGlb-ci_inf hd hf)) (
-        Iff.trans (λ h x m. h ⬝ x ⬝ m, λ h. in_all₂ h)
-          (Iff.trans Set.forall_mem-range (λ h. h, λ h. h)))
-
-pub mod DirectedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub ci_sup-Set-le_iff {κ} :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {s : Set ι}
-        {f : ι → α} {a : α} (hs : Set.Nonempty s) (hd : DirectedOn ◌≤ᵖ◌ (f '' s))
-        (hf : BddAbove (f '' s))
-        → ⨆ (λ (i : ↥ s). f i.0) ≤ a ↔ ((i : ι) → i ∈ s → f i ≤ a)
-    unfolding Set upper_bounds ∀ᵖ ◌∈ᵖ◌
-    ci_sup-Set-le_iff hs hd hf = Iff.trans (IsLub.le_iff (IsLub-ci_sup-Set hd hf hs)) (
-        Iff.trans (λ h x m. h ⬝ x ⬝ m, λ h. in_all₂ h)
-          (Iff.trans Set.forall_mem-image (λ h. h, λ h. h)))
-
-    pub le-ci_inf-Set_iff {κ} :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {s : Set ι}
-        {f : ι → α} {a : α} (hs : Set.Nonempty s) (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) (f '' s))
-        (hf : BddBelow (f '' s))
-        → a ≤ ⨅ (λ (i : ↥ s). f i.0) ↔ ((i : ι) → i ∈ s → a ≤ f i)
-    unfolding Set lower_bounds ∀ᵖ ◌∈ᵖ◌
-    le-ci_inf-Set_iff hs hd hf = Iff.trans (le-IsGlb_iff (IsGlb-ci_inf-Set hd hf hs)) (
-        Iff.trans (λ h x m. h ⬝ x ⬝ m, λ h. in_all₂ h)
-          (Iff.trans Set.forall_mem-image (λ h. h, λ h. h)))
-
-    pub ci_inf-Set-le {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {f : β → α}
-        {s : Set β} (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) (f '' s)) (H : BddBelow (f '' s)) {c : β}
-        (hc : c ∈ s)
-        → ⨅ (λ (i : ↥ s). f i.0) ≤ f c
-    ci_inf-Set-le hd H hc = grind (cs_inf-le, s_inf-image', Set.mem-image_of_mem, le_of_le_of_eq'')
-
-    pub le-ci_sup-Set {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {f : β → α}
-        {s : Set β} (hd : DirectedOn ◌≤ᵖ◌ (f '' s)) (H : BddAbove (f '' s)) {c : β} (hc : c ∈ s)
-        → f c ≤ ⨆ λ (i : ↥ s). f i.0
-    le-ci_sup-Set hd H hc = grind (le-cs_sup, s_sup-image', Set.mem-image_of_mem, le_of_le_of_eq)
-
-pub mod Directed where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-    pub ci_inf-le_of_le :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {a : α} {f : ι → α}
-        (hd : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f) (H : BddBelow (Set.range f)) (c : ι) (h : f c ≤ a)
-        → ⨅ f ≤ a
-    ci_inf-le_of_le hd H c h = search (ci_inf-le, ge_trans)
-
-    pub le-ci_sup_of_le :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {a : α} {f : ι → α} (hd : Directed ◌≤ᵖ◌ f)
-        (H : BddAbove (Set.range f)) (c : ι) (h : a ≤ f c)
-        → a ≤ ⨆ f
-    le-ci_sup_of_le hd H c h = search (le-ci_sup, le_trans)
-
-    -- The indexed suprema of two functions are comparable if the functions are pointwise comparable
-    pub ci_sup_mono :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {f g : ι → α} (hdf : Directed ◌≤ᵖ◌ f)
-        (hdg : Directed ◌≤ᵖ◌ g) (B : BddAbove (Set.range g)) (H : (x : ι) → f x ≤ g x)
-        → ⨆ f ≤ ⨆ g
-    ci_sup_mono {f} {g} hdf hdg B H =
-        or_elim (IsEmpty.or-Nonempty ι)
-          (λ e. rw (i_sup_of_empty' ⦃empι = e⦄ f, i_sup_of_empty' ⦃empι = e⦄ g) (le_refl _))
-          λ ne. ci_sup-le ⦃neι = ne⦄ hdf λ x. le-ci_sup_of_le hdg B x (H x)
-
-    -- The indexed infimum of two functions are comparable if the functions are pointwise
-    -- comparable
-    pub ci_inf_mono :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {f g : ι → α}
-        (hdf : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f) (hdg : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) g)
-        (B : BddBelow (Set.range g)) (H : (x : ι) → g x ≤ f x)
-        → ⨅ g ≤ ⨅ f
-    ci_inf_mono {f} {g} hdf hdg B H =
-        or_elim (IsEmpty.or-Nonempty ι)
-          (λ e. rw (i_inf_of_IsEmpty ⦃empι = e⦄ f, i_inf_of_IsEmpty ⦃empι = e⦄ g) (le_refl _))
-          λ ne. le-ci_inf ⦃neι = ne⦄ hdf λ x. ci_inf-le_of_le hdg B x (H x)
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-  pub ci_inf-const :
-      ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃hι : Nonempty ι⦄ {a : α} → ⨅ (λ (_ : ι). a) ≡ a
-  unfolding i_inf
-  ci_inf-const = simp (cs_inf-singleton, Set.range-const)
-
-  pub ci_sup-const :
-      ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃hι : Nonempty ι⦄ {a : α} → ⨆ (λ (_ : ι). a) ≡ a
-  unfolding i_sup
-  ci_sup-const = simp (cs_sup-singleton, Set.range-const)
-
-  pub ci_sup-Unique :
-      ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃uqι : Unique ι⦄ {s : ι → α} → ⨆ s ≡ s default
-  ci_sup-Unique {s} = ap i_sup (fun_ext λ i. ap s (Unique.eq_default i)) ∙ ci_sup-const
-
-  pub ci_inf-Unique :
-      ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃uqι : Unique ι⦄ {s : ι → α} → ⨅ s ≡ s default
-  ci_inf-Unique {s} = ap i_inf (fun_ext λ i. ap s (Unique.eq_default i)) ∙ ci_inf-const
-
-  pub ci_sup-Subsingleton :
-      ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃ssι : Subsingleton ι⦄ (i : ι) (s : ι → α)
-      → ⨆ s ≡ s i
-  ci_sup-Subsingleton i s =
-      ci_sup-Unique
-        ⦃uqι = record {
-          to_inhabited = record { default = i };
-          uniq' = λ j. in_eq (Subsingleton.elim j i);
-        }⦄
-
-  pub ci_inf-Subsingleton :
-      ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃ssι : Subsingleton ι⦄ (i : ι) (s : ι → α)
-      → ⨅ s ≡ s i
-  ci_inf-Subsingleton ⦃ssι⦄ i s =
-      ci_inf-Unique
-        ⦃uqι = record { to_inhabited = record { default = i }; uniq' = λ j. ssι.all_eq' j i }⦄
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub ci_sup-pos :
-      ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {p : Ω} {f : El p → α} (hp : El p) → ⨆ f ≡ f hp
-  ci_sup-pos hp = ap i_sup (fun_ext λ h. refl) ∙ ci_sup-const ⦃hι = Nonempty.intro hp⦄
-
-  pub ci_inf-pos :
-      ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {p : Ω} {f : El p → α} (hp : El p) → ⨅ f ≡ f hp
-  ci_inf-pos hp =
-      ci_inf-Unique ⦃uqι = record { to_inhabited = record { default = hp }; uniq' = λ j. in_refl }⦄
-
-  pub ci_inf-neg :
-      ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {p : Ω} {f : El p → α} (hp : ¬ El p)
-      → ⨅ f ≡ s_inf ∅
-  unfolding i_inf
-  ci_inf-neg hp = ap s_inf (Set.range-eq-empty_iff.1 (IsEmpty.prop.1 hp))
-
-  pub ci_sup-neg :
-      ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {p : Ω} {f : El p → α} (hp : ¬ El p)
-      → ⨆ f ≡ s_sup ∅
-  unfolding i_sup
-  ci_sup-neg hp = ap s_sup (Set.range-eq-empty_iff.1 (IsEmpty.prop.1 hp))
-
-  pub ci_sup-eq-ite :
-      ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {p : Ω} ⦃dp : Decidable p⦄ {f : El p → α}
-      → ⨆ f ≡ dite p f λ _. s_sup ∅
-  ci_sup-eq-ite {p} =
-      by_em (El p)
-        (λ h.
-          ci_sup-pos h
-          ∙ sym (dite-eq_left_of_eq-true {dc = infer_instance} (propext (λ _. in_true, λ _. h))))
-        λ n.
-          ci_sup-neg n
-          ∙ sym (
-              dite-eq_right_of_eq-false {dc = infer_instance}
-                (propext (λ x. absurd (n x), λ x. absurd (out_false x))))
-
-  pub ci_inf-eq-ite :
-      ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {p : Ω} ⦃dp : Decidable p⦄ {f : El p → α}
-      → ⨅ f ≡ dite p f λ _. s_inf ∅
-  ci_inf-eq-ite {p} =
-      by_em (El p)
-        (λ h.
-          ci_inf-pos h
-          ∙ sym (dite-eq_left_of_eq-true {dc = infer_instance} (propext (λ _. in_true, λ _. h))))
-        λ n.
-          ci_inf-neg n
-          ∙ sym (
-              dite-eq_right_of_eq-false {dc = infer_instance}
-                (propext (λ x. absurd (n x), λ x. absurd (out_false x))))
-
-  pub cbi_sup-eq_of_forall {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {p : ι → Ω}
-      {f : Subtype p → α} (hp : (i : ι) → El (p i))
-      → ⨆ (λ (i : ι). ⨆ λ (h : El (p i)). f (i, h)) ≡ ⨆ f
-  unfolding DFunLike.coe
-  cbi_sup-eq_of_forall hp =
-      ap i_sup (
-        fun_ext λ i.
-          ci_sup-Unique
-            ⦃uqι = record { to_inhabited = record { default = hp i }; uniq' = λ _. in_refl }⦄)
-      ∙ Equiv.i_sup-comp
-          (Equiv.mk (λ i. (i, hp i)) (λ s. s.0) (in_all λ _. in_refl) (in_all λ _. in_refl))
-
-  pub cbi_inf-eq_of_forall {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {p : ι → Ω}
-      {f : Subtype p → α} (hp : (i : ι) → El (p i))
-      → ⨅ (λ (i : ι). ⨅ λ (h : El (p i)). f (i, h)) ≡ ⨅ f
-  unfolding DFunLike.coe
-  cbi_inf-eq_of_forall hp =
-      ap i_inf (
-        fun_ext λ i.
-          ci_inf-Unique
-            ⦃uqι = record { to_inhabited = record { default = hp i }; uniq' = λ _. in_refl }⦄)
-      ∙ Equiv.i_inf-comp
-          (Equiv.mk (λ i. (i, hp i)) (λ s. s.0) (in_all λ _. in_refl) (in_all λ _. in_refl))
-
-  pub cbi_inf-eq_of_forall_not {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {p : ι → Ω}
-      {f : (i : ι) → El (p i) → α} (hp : (i : ι) → ¬ El (p i))
-      → ⨅ (λ (i : ι). ⨅ (f i)) ≡ s_inf ∅
-  cbi_inf-eq_of_forall_not {ι} hp =
-      or_elim (IsEmpty.or-Nonempty ι) (λ e. i_inf_of_IsEmpty ⦃empι = e⦄ _)
-        λ ne.
-          ap i_inf (fun_ext λ i. i_inf_of_IsEmpty ⦃empι = IsEmpty.mk λ h. absurd (hp i h)⦄ _)
-          ∙ ci_inf-const ⦃hι = ne⦄
-
-  pub cbi_sup-eq_of_forall_not {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {p : ι → Ω}
-      {f : (i : ι) → El (p i) → α} (hp : (i : ι) → ¬ El (p i))
-      → ⨆ (λ (i : ι). ⨆ (f i)) ≡ s_sup ∅
-  cbi_sup-eq_of_forall_not {ι} hp =
-      or_elim (IsEmpty.or-Nonempty ι) (λ e. i_sup_of_empty' ⦃empι = e⦄ _)
-        λ ne.
-          ap i_sup (fun_ext λ i. i_sup_of_empty' ⦃empι = IsEmpty.mk λ h. absurd (hp i h)⦄ _)
-          ∙ ci_sup-const ⦃hι = ne⦄
-
-  pub cbi_inf-empty {κ} :
-      {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : ConditionallyCompletePartialOrderInf α⦄ {f : β → α}
-      → ⨅∈ (∅ {α = Set β}) f ≡ s_inf ∅
-  cbi_inf-empty = cbi_inf-eq_of_forall_not Set.not_mem-empty
-
-  pub cbi_sup-empty {κ} :
-      {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : ConditionallyCompletePartialOrderSup α⦄ {f : β → α}
-      → ⨆∈ (∅ {α = Set β}) f ≡ s_sup ∅
-  cbi_sup-empty = cbi_sup-eq_of_forall_not Set.not_mem-empty
-
-pub mod Directed where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-    -- Introduction rule to prove that `b` is the supremum of `f`: it suffices to check that `b`
-    -- is larger than `f i` for all `i`, and that this is not the case of any w<b.
-    -- See `i_sup-eq_of_forall_le_of_forall_lt_exists_gt` for a version in complete lattices.
-    pub ci_sup-eq_of_forall_le_of_forall_lt_exists_gt :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃neι : Nonempty ι⦄ {b : α} {f : ι → α}
-        (hd : Directed ◌≤ᵖ◌ f) (h₁ : (i : ι) → f i ≤ b)
-        (h₂ : (w : α) → w < b → ∃ λ (i : ι). w < f i)
-        → ⨆ f ≡ b
-    unfolding i_sup
-    ci_sup-eq_of_forall_le_of_forall_lt_exists_gt {f} hd h₁ h₂ =
-        DirectedOn.cs_sup-eq_of_forall_le_of_forall_lt_exists_gt (DirectedOn-range hd)
-          (Set.range-Nonempty f) (λ a ha. obtain (Set.mem-range.0 ha) λ y e. rw (← e) (h₁ y))
-          λ w hw. ∥∥₁_map (h₂ w hw) λ (i, hi). (f i, (Set.mem-range.1 (∣ (i, refl) ∣₁), hi))
-
-    -- Introduction rule to prove that `b` is the infimum of `f`: it suffices to check that `b`
-    -- is smaller than `f i` for all `i`, and that this is not the case of any w>b.
-    -- See `i_inf-eq_of_forall_ge_of_forall_gt_exists_lt` for a version in complete lattices.
-    pub ci_inf-eq_of_forall_ge_of_forall_gt_exists_lt :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃neι : Nonempty ι⦄ {b : α} {f : ι → α}
-        (hd : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f) (h₁ : (i : ι) → b ≤ f i)
-        (h₂ : (w : α) → b < w → ∃ λ (i : ι). f i < w)
-        → ⨅ f ≡ b
-    unfolding i_inf
-    ci_inf-eq_of_forall_ge_of_forall_gt_exists_lt {f} hd h₁ h₂ =
-        DirectedOn.cs_inf-eq_of_forall_ge_of_forall_gt_exists_lt (DirectedOn-range hd)
-          (Set.range-Nonempty f) (λ a ha. obtain (Set.mem-range.0 ha) λ y e. rw (← e) (h₁ y))
-          λ w hw. ∥∥₁_map (h₂ w hw) λ (i, hi). (f i, (Set.mem-range.1 (∣ (i, refl) ∣₁), hi))
-
-pub mod Monotone where
-  -- **Nested intervals lemma**: if `f` is a monotone sequence, `g` is an antitone sequence, and
-  -- `f n ≤ g n` for all `n`, then `⨆ λ n. f n` belongs to all the intervals [f n, g n].
-  pub ci_sup-mem-i_inter-Icc_of_Antitone {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃oβ : Preorder β⦄ ⦃doβ : IsDirectedOrder β⦄
-      {f g : β → α} (hf : Monotone f) (hg : Antitone g) (h : f ≤ g)
-      → ⨆ f ∈ ⋂ λ (n : β). Set.Icc (f n) (g n)
-  unfolding BddAboveᵖ Set.Icc Set.Nonemptyᵖ Set.Unwrapᵖ upper_bounds ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
-  ci_sup-mem-i_inter-Icc_of_Antitone {α} {β} {f} {g} hf hg h = Set.mem-i_inter.1 λ n.
-      let h₁ : (m : β) → f m ≤ g n = λ m. forall_le_of_Antitone hf hg h m n in
-      let k : (a : α) → a ∈ Set.range f → El (a ≤ᵖ g n) = Set.forall_mem-range.1 h₁ in
-      in_and (Directed.le-ci_sup (Directed-le hf) (in_ex (g n) (in_all₂ λ a ha. k a ha)) n)
-        (Directed.ci_sup-le ⦃neι = Nonempty.intro n⦄ (Directed-le hf) h₁)
-
--- Nested intervals lemma: if [f n, g n] is an antitone sequence of nonempty
--- closed intervals, then `⨆ λ n. f n` belongs to all the intervals [f n, g n].
-pub ci_sup-mem-i_inter-Icc_of_Antitone-Icc {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-    ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃oβ : Preorder β⦄ ⦃doβ : IsDirectedOrder β⦄
-    {f g : β → α} (h : Antitone λ (n : β). Set.Icc (f n) (g n)) (h' : (n : β) → f n ≤ g n)
-    → ⨆ f ∈ ⋂ λ (n : β). Set.Icc (f n) (g n)
-unfolding Monotoneᵖ ◌≤ᵖ◌
-ci_sup-mem-i_inter-Icc_of_Antitone-Icc {β} {f} {g} h h' =
-    Monotone.ci_sup-mem-i_inter-Icc_of_Antitone (enc mo) (Antitone.fold λ m n hmn. (an m n hmn).1)
-      (in_all h')
-  where
-    an : (m n : β) → m ≤ n → f m ≤ f n × g n ≤ g m
-    an m n hmn = (Set.Icc.subset-Icc_iff (h' n)).0 (Antitone.unfold h m n hmn)
-
-    mo : (m n : β) → m ≤ n → f m ≤ f n
-    mo m n hmn = (an m n hmn).0
-
-pub mod Directed where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-    pub Iic-ci_inf :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃neι : Nonempty ι⦄ {f : ι → α}
-        (hd : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f) (hf : BddBelow (Set.range f))
-        → Set.Iic (⨅ f) ≡ ⋂ λ (i : ι). Set.Iic (f i)
-    Iic-ci_inf hd hf = Set.ext λ x. Iff.trans Set.mem-Iic (
-        Iff.trans (le-ci_inf_iff hd hf) (λ h. Set.mem-i_inter.1 λ i. Set.mem-Iic.1 (h i),
-          λ h i. Set.mem-Iic.0 (Set.mem-i_inter.0 h i)))
-
-    pub Ici-ci_sup :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃neι : Nonempty ι⦄ {f : ι → α}
-        (hd : Directed ◌≤ᵖ◌ f) (hf : BddAbove (Set.range f))
-        → Set.Ici (⨆ f) ≡ ⋂ λ (i : ι). Set.Ici (f i)
-    Ici-ci_sup hd hf = Set.ext λ x. Iff.trans Set.mem-Ici (
-        Iff.trans (ci_sup-le_iff hd hf) (λ h. Set.mem-i_inter.1 λ i. Set.mem-Ici.1 (h i),
-          λ h i. Set.mem-Ici.0 (Set.mem-i_inter.0 h i)))
-
-    pub ci_inf-le-ci_sup :
-        ⦃oα : ConditionallyCompletePartialOrder α⦄ ⦃neι : Nonempty ι⦄ {f : ι → α}
-        (hd : Directed ◌≥ᵖ◌ f) (hf : BddBelow (Set.range f)) (hd' : Directed ◌≤ᵖ◌ f)
-        (hf' : BddAbove (Set.range f))
-        → ⨅ f ≤ ⨆ f
-    ci_inf-le-ci_sup hd hf hd' hf' =
-        le_trans (ci_inf-le hd hf (Classical.arbitrary ι))
-          (le-ci_sup hd' hf' (Classical.arbitrary ι))
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-  pub ci_inf-Ici :
-      ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃oβ : Preorder β⦄ {f : β → α} (a : β)
-      (hf : Monotone f)
-      → ⨅ (λ (x : ↥ (Set.Ici a)). f x.0) ≡ f a
-  unfolding BddBelowᵖ Set.Nonemptyᵖ Set.Unwrapᵖ lower_bounds ∀ᵖ ∃ᵖ ◌∈ᵖ◌
-  ci_inf-Ici {f} a hf =
-      le_antisymm (Directed.ci_inf-le hd H ⟮ a ， ma ⟯) ((Directed.le-ci_inf_iff hd H).1 mo)
-    where
-      ma : El (a ∈ᵖ Set.Ici a)
-      ma = Set.mem-Ici.1 (le_refl a)
-
-      mo : (x : ↥ (Set.Ici a)) → f a ≤ f x.0
-      mo x = Monotone.unfold hf a x.0 (Set.mem-Ici.0 x.1)
-
-      hd : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) λ (x : ↥ (Set.Ici a)). f x.0
-      hd = Directed.fold λ x y. ∣ (⟮ a ， ma ⟯, (mo x, mo y)) ∣₁
-
-      H : BddBelow (Set.range λ (x : ↥ (Set.Ici a)). f x.0)
-      H = in_ex (f a) (in_all₂ λ y hy. obtain (Set.mem-range.0 hy) λ x e. rw (← e) (mo x))
-
-  pub ci_sup-Iic :
-      ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃oβ : Preorder β⦄ {f : β → α} (a : β)
-      (hf : Monotone f)
-      → ⨆ (λ (x : ↥ (Set.Iic a)). f x.0) ≡ f a
-  unfolding BddAboveᵖ Set.Nonemptyᵖ
-  ci_sup-Iic {f} a hf =
-      ge_antisymm (Directed.le-ci_sup hd H ⟮ a ， ma ⟯) ((Directed.ci_sup-le_iff hd H).1 mo)
-    where
-      ma : El (a ∈ᵖ Set.Iic a)
-      ma = Set.mem-Iic.1 (le_refl a)
-
-      mo : (x : ↥ (Set.Iic a)) → f x.0 ≤ f a
-      mo x = Monotone.unfold hf x.0 a (Set.mem-Iic.0 x.1)
-
-      hd : Directed (λ x₁ x₂. x₁ ≤ᵖ x₂) λ (x : ↥ (Set.Iic a)). f x.0
-      hd = Directed.fold λ x y. ∣ (⟮ a ， ma ⟯, (mo x, mo y)) ∣₁
-
-      H : BddAbove (Set.range λ (x : ↥ (Set.Iic a)). f x.0)
-      H =
-          in_ex (f a)
-            (mem-upper_bounds.1 λ y hy. obtain (Set.mem-range.0 hy) λ x e. rw (← e) (mo x))
-
-pub mod GaloisConnection where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub l-cs_sup_of_DirectedOn' :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃oβ : ConditionallyCompletePartialOrderSup β⦄
-        {l : α → β} {u : β → α} (gc : GaloisConnection l u) {s : Set α} (hd : DirectedOn ◌≤ᵖ◌ s)
-        (hne : Set.Nonempty s) (hbdd : BddAbove s)
-        → l (s_sup s) ≡ s_sup (l '' s)
-    l-cs_sup_of_DirectedOn' {l} gc hd hne hbdd =
-        IsLub.unique (IsLub-l-image gc (DirectedOn.IsLub-cs_sup hd hne hbdd)) (
-          DirectedOn.IsLub-cs_sup (DirectedOn.mono_comp (Monotone.unfold (Monotone-l gc)) hd)
-            (Set.Nonempty.image l hne) (Monotone.map-BddAbove (Monotone-l gc) hbdd))
-
-    pub u-cs_inf_of_DirectedOn' :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃oβ : ConditionallyCompletePartialOrderInf β⦄
-        {l : α → β} {u : β → α} (gc : GaloisConnection u l) {s : Set α}
-        (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s) (hne : Set.Nonempty s) (hbdd : BddBelow s)
-        → l (s_inf s) ≡ s_inf (l '' s)
-    u-cs_inf_of_DirectedOn' {l} gc hd hne hbdd =
-        IsGlb.unique (IsGlb-u-image gc (DirectedOn.IsGlb-cs_inf hd hne hbdd)) (
-          DirectedOn.IsGlb-cs_inf
-            (DirectedOn.mono_comp (λ x y. Monotone.unfold (Monotone-u gc) y x) hd)
-            (Set.Nonempty.image l hne) (Monotone.map-BddBelow (Monotone-u gc) hbdd))
-
-    pub l-cs_sup_of_DirectedOn :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃oβ : ConditionallyCompletePartialOrderSup β⦄
-        {l : α → β} {u : β → α} (gc : GaloisConnection l u) {s : Set α} (hd : DirectedOn ◌≤ᵖ◌ s)
-        (hne : Set.Nonempty s) (hbdd : BddAbove s)
-        → l (s_sup s) ≡ ⨆ λ (x : ↥ s). l x.0
-    unfolding i_sup
-    l-cs_sup_of_DirectedOn {l} gc {s} hd hne hbdd =
-        rw (l-cs_sup_of_DirectedOn' gc hd hne hbdd, Set.image-eq-range l s)
-
-    pub u-cs_inf_of_DirectedOn :
-        ⦃oα : ConditionallyCompletePartialOrderInf α⦄ ⦃oβ : ConditionallyCompletePartialOrderInf β⦄
-        {l : α → β} {u : β → α} (gc : GaloisConnection u l) {s : Set α}
-        (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s) (hne : Set.Nonempty s) (hbdd : BddBelow s)
-        → l (s_inf s) ≡ ⨅ λ (x : ↥ s). l x.0
-    unfolding i_inf
-    u-cs_inf_of_DirectedOn {l} gc {s} hd hne hbdd =
-        rw (u-cs_inf_of_DirectedOn' gc hd hne hbdd, Set.image-eq-range l s)
-
-    pub u-ci_inf_of_Directed {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃oα : ConditionallyCompletePartialOrderInf α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderInf β⦄ ⦃neι : Nonempty ι⦄ {l : α → β} {u : β → α}
-        (gc : GaloisConnection u l) {f : ι → α} (hd : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f)
-        (hf : BddBelow (Set.range f))
-        → l (⨅ f) ≡ ⨅ λ (i : ι). l (f i)
-    unfolding i_inf
-    u-ci_inf_of_Directed {l} gc {f} hd hf =
-        rw (u-cs_inf_of_DirectedOn gc (Directed.DirectedOn-range hd) (Set.range-Nonempty f) hf)
-          (i_inf-range' l f)
-
-    pub l-ci_sup_of_Directed {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃oα : ConditionallyCompletePartialOrderSup α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderSup β⦄ ⦃neι : Nonempty ι⦄ {l : α → β} {u : β → α}
-        (gc : GaloisConnection l u) {f : ι → α} (hd : Directed ◌≤ᵖ◌ f) (hf : BddAbove (Set.range f))
-        → l (⨆ f) ≡ ⨆ λ (i : ι). l (f i)
-    unfolding i_sup
-    l-ci_sup_of_Directed {l} gc {f} hd hf =
-        rw (l-cs_sup_of_DirectedOn gc (Directed.DirectedOn-range hd) (Set.range-Nonempty f) hf)
-          (i_sup-range' l f)
-
-    pub u-ci_inf-Set_of_DirectedOn {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : ConditionallyCompletePartialOrderInf α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderInf β⦄ {l : α → β} {u : β → α}
-        (gc : GaloisConnection u l) {s : Set γ} {f : γ → α}
-        (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) (f '' s)) (hf : BddBelow (f '' s))
-        (hne : Set.Nonempty s)
-        → l (⨅ λ (i : ↥ s). f i.0) ≡ ⨅ λ (i : ↥ s). l (f i.0)
-    u-ci_inf-Set_of_DirectedOn gc {s} {f} hd hf hne =
-        u-ci_inf_of_Directed ⦃neι = Set.Nonempty.to_subtype hne⦄ gc
-          (DirectedOn.range.0 (rw (Set.image-eq-range f s) at hd))
-          (rw (Set.image-eq-range f s) at hf)
-
-    pub l-ci_sup-Set_of_DirectedOn {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : ConditionallyCompletePartialOrderSup α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderSup β⦄ {l : α → β} {u : β → α}
-        (gc : GaloisConnection l u) {s : Set γ} {f : γ → α} (hd : DirectedOn ◌≤ᵖ◌ (f '' s))
-        (hf : BddAbove (f '' s)) (hne : Set.Nonempty s)
-        → l (⨆ λ (i : ↥ s). f i.0) ≡ ⨆ λ (i : ↥ s). l (f i.0)
-    l-ci_sup-Set_of_DirectedOn gc {s} {f} hd hf hne =
-        l-ci_sup_of_Directed ⦃neι = Set.Nonempty.to_subtype hne⦄ gc
-          (DirectedOn.range.0 (rw (Set.image-eq-range f s) at hd))
-          (rw (Set.image-eq-range f s) at hf)
-
-pub mod OrderIso where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub map-cs_sup_of_DirectedOn :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃oβ : ConditionallyCompletePartialOrderSup β⦄
-        (e : α ≃o β) {s : Set α} (hd : DirectedOn ◌≤ᵖ◌ s) (hne : Set.Nonempty s) (hbdd : BddAbove s)
-        → ⟦ e ⟧ (s_sup s) ≡ ⨆ λ (x : ↥ s). ⟦ e ⟧ x.0
-    map-cs_sup_of_DirectedOn e hd hne hbdd =
-        GaloisConnection.l-cs_sup_of_DirectedOn (to_GaloisConnection e) hd hne hbdd
-
-    mod _ ⦃oα : ConditionallyCompletePartialOrderInf α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderInf β⦄ (e : α ≃o β) {s : Set α}
-        (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s) (hne : Set.Nonempty s) (hbdd : BddBelow s) where
-      pub map-cs_inf_of_DirectedOn : ⟦ e ⟧ (s_inf s) ≡ ⨅ λ (x : ↥ s). ⟦ e ⟧ x.0
-      map-cs_inf_of_DirectedOn =
-          GaloisConnection.u-cs_inf_of_DirectedOn (GaloisConnection.fold λ a b. symm_apply_le e) hd
-            hne hbdd
-
-      pub map-cs_inf_of_DirectedOn' : ⟦ e ⟧ (s_inf s) ≡ s_inf (⟦ e ⟧ '' s)
-      map-cs_inf_of_DirectedOn' =
-          GaloisConnection.u-cs_inf_of_DirectedOn' (GaloisConnection.fold λ a b. symm_apply_le e) hd
-            hne hbdd
-
-    pub map-cs_sup_of_DirectedOn' :
-        ⦃oα : ConditionallyCompletePartialOrderSup α⦄ ⦃oβ : ConditionallyCompletePartialOrderSup β⦄
-        (e : α ≃o β) {s : Set α} (hd : DirectedOn ◌≤ᵖ◌ s) (hne : Set.Nonempty s) (hbdd : BddAbove s)
-        → ⟦ e ⟧ (s_sup s) ≡ s_sup (⟦ e ⟧ '' s)
-    map-cs_sup_of_DirectedOn' e hd hne hbdd =
-        grind (GaloisConnection.l-cs_sup_of_DirectedOn', to_GaloisConnection)
-
-    pub map-ci_inf_of_Directed {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃oα : ConditionallyCompletePartialOrderInf α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderInf β⦄ ⦃neι : Nonempty ι⦄ (e : α ≃o β) {f : ι → α}
-        (hd : Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f) (hf : BddBelow (Set.range f))
-        → ⟦ e ⟧ (⨅ f) ≡ ⨅ λ (i : ι). ⟦ e ⟧ (f i)
-    map-ci_inf_of_Directed e hd hf =
-        GaloisConnection.u-ci_inf_of_Directed (GaloisConnection.fold λ a b. symm_apply_le e) hd hf
-
-    pub map-ci_sup_of_Directed {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃oα : ConditionallyCompletePartialOrderSup α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderSup β⦄ ⦃neι : Nonempty ι⦄ (e : α ≃o β) {f : ι → α}
-        (hd : Directed ◌≤ᵖ◌ f) (hf : BddAbove (Set.range f))
-        → ⟦ e ⟧ (⨆ f) ≡ ⨆ λ (i : ι). ⟦ e ⟧ (f i)
-    map-ci_sup_of_Directed e hd hf =
-        GaloisConnection.l-ci_sup_of_Directed (to_GaloisConnection e) hd hf
-
-    pub map-ci_inf-Set_of_DirectedOn {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : ConditionallyCompletePartialOrderInf α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderInf β⦄ (e : α ≃o β) {s : Set γ} {f : γ → α}
-        (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) (f '' s)) (hf : BddBelow (f '' s))
-        (hne : Set.Nonempty s)
-        → ⟦ e ⟧ (⨅ λ (i : ↥ s). f i.0) ≡ ⨅ λ (i : ↥ s). ⟦ e ⟧ (f i.0)
-    map-ci_inf-Set_of_DirectedOn e hd hf hne =
-        GaloisConnection.u-ci_inf-Set_of_DirectedOn (GaloisConnection.fold λ a b. symm_apply_le e)
-          hd hf hne
-
-    pub map-ci_sup-Set_of_DirectedOn {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : ConditionallyCompletePartialOrderSup α⦄
-        ⦃oβ : ConditionallyCompletePartialOrderSup β⦄ (e : α ≃o β) {s : Set γ} {f : γ → α}
-        (hd : DirectedOn ◌≤ᵖ◌ (f '' s)) (hf : BddAbove (f '' s)) (hne : Set.Nonempty s)
-        → ⟦ e ⟧ (⨆ λ (i : ↥ s). f i.0) ≡ ⨆ λ (i : ↥ s). ⟦ e ⟧ (f i.0)
-    map-ci_sup-Set_of_DirectedOn e hd hf hne =
-        GaloisConnection.l-ci_sup-Set_of_DirectedOn (to_GaloisConnection e) hd hf hne
-
--- ── rulesets
-pub ruleset simps = (ci_inf-const, ci_sup-const, ci_sup-Unique, ci_inf-Unique)
-
-pub ruleset gcongr = (Directed.ci_sup_mono, Directed.ci_inf_mono)
+mod Root where
+  pub from mathlib.Order.Bounds.Defs use s_sup
+  pub from mathlib.Order.Bounds.Defs use s_inf
+pub mod BiheytingAlgebra where
+  pub from mathlib.Order.Heyting.Basic.BiheytingAlgebra use to_coheyting_algebra
+pub mod CompleteDistribLattice where
+  pub from mathlib.Order.CompleteBooleanAlgebra.CompleteDistribLattice use to_coframe
+pub mod ConditionallyCompleteLattice where
+  pub from mathlib.Order.ConditionallyCompleteLattice.Defs.ConditionallyCompleteLattice use
+      IsGlb-cs_inf, IsLub-cs_sup
+mod Le where
+  pub from mathlib.Base.Notation.Classes.Le use mk
+mod Lt where
+  pub from mathlib.Base.Notation.Classes.Lt use mk
+
+pub mod OrderTop where
+  -- A function to create a provable equal copy of a top order.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {h h' : Le α} (c : OrderTop α ⦃leα = h'⦄) (top : α)
+      (eq_top : top ≐ ⊤ ⦃topα = c.to_top⦄) (le_eq : (x y : α) → x ≤⟬ h ⟭ y ↔ x ≤⟬ h' ⟭ y)
+      → OrderTop α ⦃leα = h⦄
+  copy {h'} c top eq_top le_eq = record {
+    to_top = record { top = top };
+    le_top' =
+        unfold law in
+        let instance ih' = h' in let instance ic = c in λ x. simp (out_eq eq_top, le_eq x ⊤) le-top;
+  }
+
+pub mod OrderBot where
+  -- A function to create a provable equal copy of a bottom order.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {h h' : Le α} (c : OrderBot α ⦃leα = h'⦄) (bot : α)
+      (eq_bot : bot ≐ ⊥ₒ ⦃botα = c.to_bot⦄) (le_eq : (x y : α) → x ≤⟬ h ⟭ y ↔ x ≤⟬ h' ⟭ y)
+      → OrderBot α ⦃leα = h⦄
+  copy {h'} c bot eq_bot le_eq = record {
+    to_bot = record { bot = bot };
+    bot_le' =
+        unfold law in
+        let instance ih' = h' in
+        let instance ic = c in λ x. simp (out_eq eq_bot, le_eq ⊥ₒ x) bot-le;
+  }
+
+pub mod BoundedOrder where
+  -- A function to create a provable equal copy of a bounded order.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {h h' : Le α} (c : BoundedOrder α ⦃leα = h'⦄) (top : α)
+      (eq_top : top ≐ ⊤ ⦃topα = c.to_top⦄) (bot : α) (eq_bot : bot ≐ ⊥ₒ ⦃botα = c.to_bot⦄)
+      (le_eq : (x y : α) → x ≤⟬ h ⟭ y ↔ x ≤⟬ h' ⟭ y)
+      → BoundedOrder α ⦃leα = h⦄
+  copy {h'} c top eq_top bot eq_bot le_eq = record {
+    to_order_top = record {
+      to_top = record { top = top };
+      le_top' =
+          unfold law in
+          let instance ih' = h' in
+          let instance ic = c in λ x. simp (out_eq eq_top, le_eq x ⊤) le-top;
+    };
+    to_order_bot = record {
+      to_bot = record { bot = bot };
+      bot_le' =
+          unfold law in
+          let instance ih' = h' in
+          let instance ic = c in λ x. simp (out_eq eq_bot, le_eq ⊥ₒ x) bot-le;
+    };
+  }
+
+pub mod Lattice where
+  pub copy-lt_iff_le-not-ge {ℓ} : {α : Type ℓ} (le : α → α → Ω)
+      → let instance i = Le.mk le in
+        (a b : α) → a <⟬ Lt.mk (λ (a b : α). le a b ∧ᵖ ¬ᵖ le b a) ⟭ b ↔ a ≤ b × ¬ b ≤ a
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  copy-lt_iff_le-not-ge le _ _ = iff_by refl
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (c : Lattice α) (le : α → α → Ω)
+      (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) where
+    pub copy-le_refl : (a : α) → a ≤⟬ Le.mk le ⟭ a
+    unfolding ◌≤ᵖ◌
+    copy-le_refl = let instance ic = c in λ a. rw (out_eq eq_le) (Std.le_refl a)
+
+    pub copy-le_trans : let instance i = Le.mk le in (a b c : α) → a ≤ b → b ≤ c → a ≤ c
+    unfolding ◌≤ᵖ◌
+    copy-le_trans =
+        let instance ic = c in
+        λ a b c hab hbc.
+          rw (out_eq eq_le) (le_trans {b = b} (rw (out_eq eq_le) at hab) (rw (out_eq eq_le) at hbc))
+
+    pub copy-le_antisymm : let instance i = Le.mk le in (a b : α) → a ≤ b → b ≤ a → a ≐ b
+    unfolding ◌≤ᵖ◌
+    copy-le_antisymm =
+        let instance ic = c in
+        λ _ _ hab hba. in_eq (le_antisymm (rw (out_eq eq_le) at hab) (rw (out_eq eq_le) at hba))
+
+    pub copy-le-sup_left : (sup : α → α → α) (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (a b : α)
+        → a ≤⟬ Le.mk le ⟭ sup a b
+    unfolding ◌≤ᵖ◌
+    copy-le-sup_left sup eq_sup =
+        let instance ic = c in λ a b. simp (out_eq eq_le, out_eq eq_sup) (le-sup_left {a = a})
+
+    pub copy-le-sup_right : (sup : α → α → α) (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (a b : α)
+        → b ≤⟬ Le.mk le ⟭ sup a b
+    unfolding ◌≤ᵖ◌
+    copy-le-sup_right sup eq_sup =
+        let instance ic = c in λ a b. simp (out_eq eq_le, out_eq eq_sup) (le-sup_right {b = b})
+
+    pub copy-sup-le : (sup : α → α → α) (eq_sup : let instance ic = c in sup ≐ ◌⊔◌)
+        → let instance i = Le.mk le in (a b c : α) → a ≤ c → b ≤ c → sup a b ≤ c
+    unfolding ◌≤ᵖ◌
+    copy-sup-le sup eq_sup _ _ _ hac hbc = rw (out_eq eq_le) (
+        simp (out_eq eq_sup, sup-le_iff, ↔-true (rw (out_eq eq_le) at hac),
+            ↔-true (rw (out_eq eq_le) at hbc), logic)
+          tt)
+
+    mod _ (sup : α → α → α) (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+        (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) where
+      pub copy-inf-le_left : (a b : α) → inf a b ≤⟬ Le.mk le ⟭ a
+      unfolding ◌≤ᵖ◌
+      copy-inf-le_left =
+          let instance ic = c in λ a b. simp (out_eq eq_le, out_eq eq_inf) (inf-le_left {b = b})
+
+      pub copy-inf-le_right : (a b : α) → inf a b ≤⟬ Le.mk le ⟭ b
+      unfolding ◌≤ᵖ◌
+      copy-inf-le_right =
+          let instance ic = c in λ a b. simp (out_eq eq_le, out_eq eq_inf) (inf-le_right {b = b})
+
+      pub copy-le-inf : let instance i = Le.mk le in (a b c : α) → a ≤ b → a ≤ c → a ≤ inf b c
+      unfolding ◌≤ᵖ◌
+      copy-le-inf =
+          let instance ic = c in
+          λ _ _ _ hac hbc. rw (out_eq eq_le) (
+            simp (out_eq eq_inf, le-inf_iff, ↔-true (rw (out_eq eq_le) at hac),
+                ↔-true (rw (out_eq eq_le) at hbc), logic)
+              tt)
+
+      -- A function to create a provable equal copy of a lattice.
+      abbrev pub copy : Lattice α
+      copy = record {
+        to_semilattice_sup = record {
+          to_partial_order = record {
+            to_preorder = record {
+              to_le = record { le = le };
+              to_lt = record { lt = λ a b. le a b ∧ᵖ ¬ᵖ le b a };
+              le_refl' = copy-le_refl;
+              le_trans' = copy-le_trans;
+              lt_iff_le_not_ge' = copy-lt_iff_le-not-ge le;
+            };
+            le_antisymm' = copy-le_antisymm;
+          };
+          sup = sup;
+          le_sup_left' = copy-le-sup_left sup eq_sup;
+          le_sup_right' = copy-le-sup_right sup eq_sup;
+          sup_le' = copy-sup-le sup eq_sup;
+        };
+        inf = inf;
+        inf_le_left' = copy-inf-le_left;
+        inf_le_right' = copy-inf-le_right;
+        le_inf' = copy-le-inf;
+      }
+
+pub mod DistribLattice where
+  -- A function to create a provable equal copy of a distributive lattice.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (c : DistribLattice α) (le : α → α → Ω)
+      (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌)
+      → DistribLattice α
+  copy c le eq_le sp eq_sup inf eq_inf = record {
+    to_lattice = Lattice.copy c.to_lattice le eq_le sp eq_sup inf eq_inf;
+    le_sup_inf' =
+        unfold ◌≤ᵖ◌ in
+        λ x y z. rw (out_eq eq_le, out_eq eq_sup, out_eq eq_inf) (c.le_sup_inf' x y z);
+  }
+
+pub mod GeneralizedHeytingAlgebra {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (c : GeneralizedHeytingAlgebra α)
+    (le : α → α → Ω) (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) where
+  pub copy-le-eq :
+      (sup : α → α → α) (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (x y : α)
+      → x ≤⟬ (Lattice.copy c.to_lattice le eq_le sup eq_sup inf eq_inf).to_le ⟭ y ↔ x ≤⟬ c.to_le ⟭ y
+  unfolding ◌≤ᵖ◌
+  copy-le-eq sup eq_sup inf eq_inf = rw (← out_eq eq_le) λ _ _. Iff.rfl
+
+  -- A function to create a provable equal copy of a generalized heyting algebra.
+  abbrev pub copy :
+      (top : α) (eq_top : let instance ic = c in top ≐ ⊤) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (himp : α → α → α)
+      (eq_himp : himp ≐ ◌⇨◌ ⦃hiα = c.to_himp⦄)
+      → GeneralizedHeytingAlgebra α
+  copy top eq_top su eq_sup inf eq_inf himp eq_himp = record {
+    to_lattice = Lattice.copy c.to_lattice le eq_le su eq_sup inf eq_inf;
+    to_order_top = OrderTop.copy c.to_order_top top eq_top (copy-le-eq su eq_sup inf eq_inf);
+    to_himp = record { himp = himp };
+    le_himp_iff' =
+        unfold ◌≤ᵖ◌ in
+        λ x x' x''. rw (out_eq eq_le, out_eq eq_himp, out_eq eq_inf) (le-himp_iff ⦃algα = c⦄);
+  }
+
+pub mod GeneralizedCoheytingAlgebra {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄
+    (c : GeneralizedCoheytingAlgebra α) (le : α → α → Ω)
+    (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) where
+  pub copy-le-eq :
+      (sup : α → α → α) (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (x y : α)
+      → x ≤⟬ (Lattice.copy c.to_lattice le eq_le sup eq_sup inf eq_inf).to_le ⟭ y ↔ x ≤⟬ c.to_le ⟭ y
+  unfolding ◌≤ᵖ◌
+  copy-le-eq sup eq_sup inf eq_inf = rw (← out_eq eq_le) λ _ _. Iff.rfl
+
+  -- A function to create a provable equal copy of a generalized co-Heyting algebra.
+  abbrev pub copy :
+      (bot : α) (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (sdiff : α → α → α)
+      (eq_sdiff : sdiff ≐ ◌∖◌ ⦃i = c.to_sdiff⦄)
+      → GeneralizedCoheytingAlgebra α
+  copy bot eq_bot sp eq_sup inf eq_inf sd eq_sdiff = record {
+    to_lattice = Lattice.copy c.to_lattice le eq_le sp eq_sup inf eq_inf;
+    to_order_bot = OrderBot.copy c.to_order_bot bot eq_bot (copy-le-eq sp eq_sup inf eq_inf);
+    to_sdiff = record { sdiff = sd };
+    sdiff_le_iff' =
+        unfold ◌≤ᵖ◌ in
+        λ a b c'. rw (out_eq eq_le, out_eq eq_sdiff, out_eq eq_sup) (sdiff-le_iff ⦃algα = c⦄);
+  }
+
+pub mod HeytingAlgebra {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (c : HeytingAlgebra α) (le : α → α → Ω)
+    (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) (top : α)
+    (eq_top : let instance ic = c in top ≐ ⊤) where
+  pub copy-le-eq :
+      (sup : α → α → α) (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (himp : α → α → α)
+      (eq_himp : himp ≐ ◌⇨◌ ⦃hiα = c.to_himp⦄) (x y : α)
+      → x
+          ≤⟬ (GeneralizedHeytingAlgebra.copy c.to_generalized_heyting_algebra le eq_le top eq_top
+              sup eq_sup inf eq_inf himp eq_himp).to_le ⟭
+            y
+        ↔ x ≤⟬ c.to_le ⟭ y
+  unfolding ◌≤ᵖ◌
+  copy-le-eq sup eq_sup inf eq_inf himp eq_himp = rw (← out_eq eq_le) λ _ _. Iff.rfl
+
+  -- A function to create a provable equal copy of a heyting algebra.
+  abbrev pub copy :
+      (bot : α) (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (himp : α → α → α)
+      (eq_himp : himp ≐ ◌⇨◌ ⦃hiα = c.to_himp⦄) (compl : α → α)
+      (eq_compl : compl ≐ ◌ᶜ ⦃complα = c.to_compl⦄)
+      → HeytingAlgebra α
+  copy bot eq_bot su eq_sup inf eq_inf himp eq_himp compl eq_compl = record {
+    to_generalized_heyting_algebra =
+        GeneralizedHeytingAlgebra.copy c.to_generalized_heyting_algebra le eq_le top eq_top su
+          eq_sup inf eq_inf himp eq_himp;
+    to_order_bot =
+        OrderBot.copy c.to_order_bot bot eq_bot (copy-le-eq su eq_sup inf eq_inf himp eq_himp);
+    to_compl = record { compl = compl };
+    himp_bot' =
+        unfold law in
+        λ a.
+          in_eq
+            (rw (out_eq eq_himp, out_eq eq_bot, out_eq eq_compl) let instance ic = c in himp-bot a);
+  }
+
+pub mod CoheytingAlgebra {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (c : CoheytingAlgebra α) (le : α → α → Ω)
+    (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) where
+  pub copy-le-eq :
+      (bot : α) (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (sdiff : α → α → α)
+      (eq_sdiff : sdiff ≐ ◌∖◌ ⦃i = c.to_sdiff⦄) (x y : α)
+      → x
+          ≤⟬ (GeneralizedCoheytingAlgebra.copy c.to_generalized_coheyting_algebra le eq_le bot
+              eq_bot sup eq_sup inf eq_inf sdiff eq_sdiff).to_le ⟭
+            y
+        ↔ x ≤⟬ c.to_le ⟭ y
+  unfolding ◌≤ᵖ◌
+  copy-le-eq bot eq_bot sup eq_sup inf eq_inf sdiff eq_sdiff = rw (← out_eq eq_le) λ _ _. Iff.rfl
+
+  -- A function to create a provable equal copy of a co-Heyting algebra.
+  abbrev pub copy :
+      (top : α) (eq_top : let instance ic = c in top ≐ ⊤) (bot : α)
+      (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (sdiff : α → α → α)
+      (eq_sdiff : sdiff ≐ ◌∖◌ ⦃i = c.to_sdiff⦄) (hnot : α → α)
+      (eq_hnot : hnot ≐ ￢◌ ⦃hnα = c.to_hnot⦄)
+      → CoheytingAlgebra α
+  copy top eq_top bot eq_bot sp eq_sup inf eq_inf sdiff eq_sdiff hnot eq_hnot = record {
+    to_generalized_coheyting_algebra =
+        GeneralizedCoheytingAlgebra.copy c.to_generalized_coheyting_algebra le eq_le bot eq_bot sp
+          eq_sup inf eq_inf sdiff eq_sdiff;
+    to_order_top =
+        OrderTop.copy c.to_order_top top eq_top
+          (copy-le-eq bot eq_bot sp eq_sup inf eq_inf sdiff eq_sdiff);
+    to_hnot = record { hnot = hnot };
+    top_sdiff' = λ a. in_eq (
+        ap₂ (λ f t. f t a) (out_eq eq_sdiff) (out_eq eq_top)
+        ∙ out_eq (c.top_sdiff' a)
+        ∙ sym (fun_ext⁻ (out_eq eq_hnot) a));
+  }
+
+pub mod BiheytingAlgebra where
+  -- A function to create a provable equal copy of a bi-Heyting algebra.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (c : BiheytingAlgebra α) (le : α → α → Ω)
+      (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) (top : α) (eq_top : let instance ic = c in top ≐ ⊤)
+      (bot : α) (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (sdiff : α → α → α)
+      (eq_sdiff : let instance ic = c in sdiff ≐ ◌∖◌) (hnot : α → α)
+      (eq_hnot : let instance ic = c in hnot ≐ ￢◌) (himp : α → α → α)
+      (eq_himp : himp ≐ ◌⇨◌ ⦃hiα = c.to_himp⦄) (compl : α → α)
+      (eq_compl : compl ≐ ◌ᶜ ⦃complα = c.to_compl⦄)
+      → BiheytingAlgebra α
+  copy c le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf sdiff eq_sdiff hnot eq_hnot himp
+        eq_himp compl eq_compl =
+      let instance ic = c in
+      record {
+        to_heyting_algebra =
+            HeytingAlgebra.copy c.to_heyting_algebra le eq_le top eq_top bot eq_bot sup eq_sup inf
+              eq_inf himp eq_himp compl eq_compl;
+        to_sdiff =
+            (CoheytingAlgebra.copy to_coheyting_algebra le eq_le top eq_top bot eq_bot sup eq_sup
+              inf eq_inf sdiff eq_sdiff hnot eq_hnot).to_sdiff;
+        sdiff_le_iff' =
+            (CoheytingAlgebra.copy to_coheyting_algebra le eq_le top eq_top bot eq_bot sup eq_sup
+              inf eq_inf sdiff eq_sdiff hnot eq_hnot).sdiff_le_iff';
+        to_hnot =
+            (CoheytingAlgebra.copy to_coheyting_algebra le eq_le top eq_top bot eq_bot sup eq_sup
+              inf eq_inf sdiff eq_sdiff hnot eq_hnot).to_hnot;
+        top_sdiff' =
+            (CoheytingAlgebra.copy to_coheyting_algebra le eq_le top eq_top bot eq_bot sup eq_sup
+              inf eq_inf sdiff eq_sdiff hnot eq_hnot).top_sdiff';
+      }
+
+pub mod CompleteLattice where
+  -- A function to create a provable equal copy of a complete lattice.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (c : CompleteLattice α) (le : α → α → Ω)
+      (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) (top : α) (eq_top : let instance ic = c in top ≐ ⊤)
+      (bot : α) (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (s_sup : Set α → α)
+      (eq_s_sup : let instance ic = c in s_sup ≐ Root.s_sup) (s_inf : Set α → α)
+      (eq_s_inf : let instance ic = c in s_inf ≐ Root.s_inf)
+      → CompleteLattice α
+  copy c le eq_le top eq_top bot eq_bot sp eq_sup nf eq_inf s_sup eq_s_sup s_inf eq_s_inf = record {
+    to_lattice = Lattice.copy c.to_lattice le eq_le sp eq_sup nf eq_inf;
+    to_sup_set = record { s_sup = s_sup };
+    is_lub_s_sup' = unfold ◌≤ᵖ◌ in λ x. rw (out_eq eq_le, out_eq eq_s_sup) (c.is_lub_s_sup' x);
+    to_inf_set = record { s_inf = s_inf };
+    is_glb_s_inf' = unfold ◌≤ᵖ◌ in λ x. rw (out_eq eq_le, out_eq eq_s_inf) (c.is_glb_s_inf' x);
+    to_bounded_order = record {
+      to_order_top = record {
+        to_top = record { top = top };
+        le_top' =
+            unfold ◌≤ᵖ◌ in
+            λ a. rw (out_eq eq_le, out_eq eq_top) (le-top ⦃leα = _⦄ ⦃oα = c.to_order_top⦄);
+      };
+      to_order_bot = record {
+        to_bot = record { bot = bot };
+        bot_le' =
+            unfold ◌≤ᵖ◌ in
+            λ a. rw (out_eq eq_le, out_eq eq_bot) (bot-le ⦃leα = _⦄ ⦃oα = c.to_order_bot⦄);
+      };
+    };
+  }
+
+pub mod Frame where
+  -- A function to create a provable equal copy of a frame.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (c : Order.Frame α) (le : α → α → Ω)
+      (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) (top : α) (eq_top : let instance ic = c in top ≐ ⊤)
+      (bot : α) (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (himp : α → α → α)
+      (eq_himp : let instance ic = c in himp ≐ ◌⇨◌) (compl : α → α)
+      (eq_compl : let instance ic = c in compl ≐ ◌ᶜ) (s_sup : Set α → α)
+      (eq_s_sup : let instance ic = c in s_sup ≐ Root.s_sup) (s_inf : Set α → α)
+      (eq_s_inf : let instance ic = c in s_inf ≐ Root.s_inf)
+      → Order.Frame α
+  copy c le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf himp eq_himp compl eq_compl s_sup
+        eq_s_sup s_inf eq_s_inf =
+      let instance ic = c in
+      record {
+        to_complete_lattice =
+            CompleteLattice.copy c.to_complete_lattice le eq_le top eq_top bot eq_bot sup eq_sup inf
+              eq_inf s_sup eq_s_sup s_inf eq_s_inf;
+        to_himp =
+            (HeytingAlgebra.copy Order.Frame.to_heyting_algebra le eq_le top eq_top bot eq_bot sup
+              eq_sup inf eq_inf himp eq_himp compl eq_compl).to_himp;
+        le_himp_iff' =
+            (HeytingAlgebra.copy Order.Frame.to_heyting_algebra le eq_le top eq_top bot eq_bot sup
+              eq_sup inf eq_inf himp eq_himp compl eq_compl).le_himp_iff';
+        to_compl =
+            (HeytingAlgebra.copy Order.Frame.to_heyting_algebra le eq_le top eq_top bot eq_bot sup
+              eq_sup inf eq_inf himp eq_himp compl eq_compl).to_compl;
+        himp_bot' =
+            (HeytingAlgebra.copy Order.Frame.to_heyting_algebra le eq_le top eq_top bot eq_bot sup
+              eq_sup inf eq_inf himp eq_himp compl eq_compl).himp_bot';
+      }
+
+pub mod Coframe where
+  -- A function to create a provable equal copy of a coframe.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (c : Order.Coframe α) (le : α → α → Ω)
+      (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) (top : α) (eq_top : let instance ic = c in top ≐ ⊤)
+      (bot : α) (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (sdiff : α → α → α)
+      (eq_sdiff : let instance ic = c in sdiff ≐ ◌∖◌) (hnot : α → α)
+      (eq_hnot : let instance ic = c in hnot ≐ ￢◌) (s_sup : Set α → α)
+      (eq_s_sup : let instance ic = c in s_sup ≐ Root.s_sup) (s_inf : Set α → α)
+      (eq_s_inf : let instance ic = c in s_inf ≐ Root.s_inf)
+      → Order.Coframe α
+  copy c le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf sdiff eq_sdiff hnot eq_hnot s_sup
+        eq_s_sup s_inf eq_s_inf =
+      let instance ic = c in
+      record {
+        to_complete_lattice =
+            CompleteLattice.copy c.to_complete_lattice le eq_le top eq_top bot eq_bot sup eq_sup inf
+              eq_inf s_sup eq_s_sup s_inf eq_s_inf;
+        to_sdiff =
+            (CoheytingAlgebra.copy Order.Coframe.to_coheyting_algebra le eq_le top eq_top bot eq_bot
+              sup eq_sup inf eq_inf sdiff eq_sdiff hnot eq_hnot).to_sdiff;
+        sdiff_le_iff' =
+            (CoheytingAlgebra.copy Order.Coframe.to_coheyting_algebra le eq_le top eq_top bot eq_bot
+              sup eq_sup inf eq_inf sdiff eq_sdiff hnot eq_hnot).sdiff_le_iff';
+        to_hnot =
+            (CoheytingAlgebra.copy Order.Coframe.to_coheyting_algebra le eq_le top eq_top bot eq_bot
+              sup eq_sup inf eq_inf sdiff eq_sdiff hnot eq_hnot).to_hnot;
+        top_sdiff' =
+            (CoheytingAlgebra.copy Order.Coframe.to_coheyting_algebra le eq_le top eq_top bot eq_bot
+              sup eq_sup inf eq_inf sdiff eq_sdiff hnot eq_hnot).top_sdiff';
+      }
+
+pub mod CompleteDistribLattice where
+  -- A function to create a provable equal copy of a complete distributive lattice.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (c : CompleteDistribLattice α) (le : α → α → Ω)
+      (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) (top : α) (eq_top : let instance ic = c in top ≐ ⊤)
+      (bot : α) (eq_bot : let instance ic = c in bot ≐ ⊥ₒ) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (sdiff : α → α → α)
+      (eq_sdiff : let instance ic = c in sdiff ≐ ◌∖◌) (hnot : α → α)
+      (eq_hnot : let instance ic = c in hnot ≐ ￢◌) (himp : α → α → α)
+      (eq_himp : let instance ic = c in himp ≐ ◌⇨◌) (compl : α → α)
+      (eq_compl : let instance ic = c in compl ≐ ◌ᶜ) (s_sup : Set α → α)
+      (eq_s_sup : let instance ic = c in s_sup ≐ Root.s_sup) (s_inf : Set α → α)
+      (eq_s_inf : let instance ic = c in s_inf ≐ Root.s_inf)
+      → CompleteDistribLattice α
+  copy c le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf sdiff eq_sdiff hnot eq_hnot himp
+        eq_himp compl eq_compl s_sup eq_s_sup s_inf eq_s_inf =
+      let instance ic = c in
+      record {
+        to_frame =
+            Frame.copy c.to_frame le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf himp eq_himp
+              compl eq_compl s_sup eq_s_sup s_inf eq_s_inf;
+        to_sdiff =
+            (Coframe.copy to_coframe le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf sdiff
+              eq_sdiff hnot eq_hnot s_sup eq_s_sup s_inf eq_s_inf).to_sdiff;
+        sdiff_le_iff' =
+            (Coframe.copy to_coframe le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf sdiff
+              eq_sdiff hnot eq_hnot s_sup eq_s_sup s_inf eq_s_inf).sdiff_le_iff';
+        to_hnot =
+            (Coframe.copy to_coframe le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf sdiff
+              eq_sdiff hnot eq_hnot s_sup eq_s_sup s_inf eq_s_inf).to_hnot;
+        top_sdiff' =
+            (Coframe.copy to_coframe le eq_le top eq_top bot eq_bot sup eq_sup inf eq_inf sdiff
+              eq_sdiff hnot eq_hnot s_sup eq_s_sup s_inf eq_s_inf).top_sdiff';
+      }
+
+pub mod ConditionallyCompleteLattice where
+  -- A function to create a provable equal copy of a conditionally complete lattice.
+  abbrev pub copy {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (c : ConditionallyCompleteLattice α) (le : α → α → Ω)
+      (eq_le : let instance ic = c in le ≐ ◌≤ᵖ◌) (sup : α → α → α)
+      (eq_sup : let instance ic = c in sup ≐ ◌⊔◌) (inf : α → α → α)
+      (eq_inf : let instance ic = c in inf ≐ ◌⊓◌) (s_sup : Set α → α)
+      (eq_s_sup : let instance ic = c in s_sup ≐ Root.s_sup) (s_inf : Set α → α)
+      (eq_s_inf : let instance ic = c in s_inf ≐ Root.s_inf)
+      → ConditionallyCompleteLattice α
+  copy c le eq_le sup eq_sup inf eq_inf s_sup eq_s_sup s_inf eq_s_inf = record {
+    to_lattice = Lattice.copy c.to_lattice le eq_le sup eq_sup inf eq_inf;
+    to_sup_set = record { s_sup = s_sup };
+    to_inf_set = record { s_inf = s_inf };
+    is_lub_cs_sup' =
+        unfold ◌≤ᵖ◌ in let instance ic = c in rw (out_eq eq_le, out_eq eq_s_sup) IsLub-cs_sup;
+    is_glb_cs_inf' =
+        unfold ◌≤ᵖ◌ in let instance ic = c in rw (out_eq eq_le, out_eq eq_s_inf) IsGlb-cs_inf;
+  }

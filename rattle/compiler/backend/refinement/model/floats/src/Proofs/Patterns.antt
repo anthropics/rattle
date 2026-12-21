@@ -1,183 +1,170 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The model lays out a float's bits as `RattleIeee` does.
+-- The two square roots agree. Each replaces an irrational root by a fraction near it, but the model
+-- finds it to half a unit and `RattleIeee` far more finely. Both fractions lie strictly between the
+-- same two halves of a unit, where rounding can't tell them apart.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleIeee.Bits use hid, nan_bits, of_bits, of_fields, ones, top
-from RattleIeee.Float use Float, Format, binary32, binary64, fin, is_nan, low, prec
-from RattleIeee.Round use odd
-from RattleLemmas.Floats use quieted
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleFloats.Proofs.Closest use closest_is
+from RattleFloats.Proofs.Root use Root, whole_part
+from RattleIeee.Arithmetic use closest, root_twice, sqrt
+from RattleIeee.Float use Float, Format, binary32, binary64, down, fin, low, up
+from RattleIeee.Round use round, units
+from RattleIntegers.Integer use ℤ
+from RattleLemmas.Proofs.Tests use eq_of_eqb, eqb_of_eq
 from RattleLists.Cases use by_test
-from RattleSep.Proofs.Ieee.Bits use nan_bits_is
-from RattleSep.Proofs.Ieee.Exact use HasValue, odd_sign
-from RattleX86Floats.Formats use Pattern, controls_for, infinity_bits, layout_of, sign_bits
-from RattleX86Floats.Results use default_nan
-from RattleX86Floats.Values use Denotes, finites, infinities, nans, one
-from RattleX86Words.Proofs.Bits use msb-eq-leb, toNat-setBit
-from RattleX86Words.Proofs.Words use field_value, toNat-ofNat_of_lt
+from RattleSep.Proofs.Ieee.Fits use down_pos
+from RattleX86Floats.Formats use layout_of
+from RattleX86Floats.Proofs.Exact use zero_together
+from RattleX86Floats.Proofs.Numbers use lt_of_square-lt, sqrt-root_below
+from RattleX86Floats.Proofs.Patterns use one-layout_of
+from RattleX86Floats.Proofs.Rounding use round_units-eq-round, round_units-zero, round_units_same
+from RattleX86Floats.Values use
+    Denotes, dropped, finites, infinities, nearest_float, one, round_units
 use X86.Arith.Ieee as Model
-from X86.Arith.Ieee use FloatValue, finite, infinity, infinityCode, pack, smallestNormal, unpack
-from X86.Base.Bits use bit, field, msb, ofNat, toNat
-from X86.State.Mxcsr use Mxcsr, RoundMode
-from native.Bool use eqb, leb
-from std.Bool use Bool, cond, false, not, true
+from X86.Arith.Ieee use FloatValue, finite, invalid, ratio
+from native.Bits use two-pow-pos
+from native.Bool use eqb
+from native.Nat use
+    div-eq_of_eq-mul_left, div-eq_of_lt-le, div-mul-le_self, lt-div-mul-add, mul-le-mul_right,
+    mul-lt-mul_of_pos_right, mul-pos, mul_assoc
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Constants
+-- ## Between two halves
 
-pub one-layout_of : (format : Format) → Model.one (layout_of format) ≡ one format
-unfolding Model.one
-one-layout_of binary32 = refl
-one-layout_of binary64 = refl
+-- `a / b` is strictly between `halves / 2` and `(halves + 1) / 2`.
+abbrev IsJustAbove : (halves a b : ℕ) → Type 0
+IsJustAbove halves a b = (halves * b < 2 * a) × 2 * a < (halves + 1) * b
 
-pub smallestNormal-layout_of : (format : Format) → smallestNormal (layout_of format) ≡ hid format
-unfolding smallestNormal
-smallestNormal-layout_of binary32 = refl
-smallestNormal-layout_of binary64 = refl
+mod _ (halves a b : ℕ) (between : IsJustAbove halves a b) where
+  div_between : a / b ≡ halves / 2
+  div_between =
+      div-eq_of_lt-le b (omega (between.0, mul-le-mul_right b (div-mul-le_self halves 2)))
+        (omega (between.1, mul-le-mul_right b (lt-div-mul-add {a = halves} {b = 2} omega)))
 
-pub infinityCode-layout_of :
-    (format : Format) → infinityCode (layout_of format) ≡ infinity_bits format
-unfolding infinityCode
-infinityCode-layout_of binary32 = refl
-infinityCode-layout_of binary64 = refl
+  closest_between : (step : ℕ) → 0 < step → closest a (b * step) ≡ (halves + step) / (2 * step)
+  closest_between step positive =
+      closest_is _ a (b * step)
+        (omega (between.0, mul-le-mul_right b (div-mul-le_self (halves + step) (2 * step))))
+        (omega
+          (between.1, mul-le-mul_right b (lt-div-mul-add {a = halves + step} {b = 2 * step} omega)))
 
--- What the proofs need to know of both formats.
-pub format_sizes : (format : Format)
-    → (1 < hid format)
-      × (2 ^ prec format ≡ 2 * hid format)
-      × (0 < prec format)
-      × low format + 2 ≤ ones format
-format_sizes binary32 = omega
-format_sizes binary64 = omega
+  round_units_between : (format : Format) (sign : Bool)
+      → let shift = dropped format (halves / 2) in
+        round_units format sign a b
+        ≡ units format sign ((halves + 2 ^ shift) / (2 * 2 ^ shift)) shift
+  unfolding round_units
+  round_units_between format _ =
+      rw (div_between, closest_between _ (two-pow-pos (dropped format (halves / 2))))
 
--- ## Writing
+-- ## More places change nothing
 
-pub toNat-pack : (format : Format) (sign : Bool) (magnitude : ℕ)
-    → magnitude < top format
-    → toNat (pack (layout_of format) sign magnitude) ≡ sign_bits format sign + magnitude
-unfolding pack
-toNat-pack binary32 sign magnitude fits =
-    omega (toNat-setBit (ofNat 32 magnitude) 31 sign omega, toNat-ofNat_of_lt 32 magnitude omega)
-toNat-pack binary64 sign magnitude fits =
-    omega (toNat-setBit (ofNat 64 magnitude) 63 sign omega, toNat-ofNat_of_lt 64 magnitude omega)
+-- `root_twice`, given the root's whole part.
+abbrev marked : (root n : ℕ) → ℕ
+marked root n = 2 * root + cond (eqb (root * root) n) 0 1
 
-pub toNat-quiet : (format : Format) (x : Pattern format)
-    → toNat (Model.quiet (layout_of format) x) ≡ quieted format (toNat x)
-unfolding Model.quiet
-toNat-quiet binary32 x = grind_qf (toNat-setBit x 22 true omega)
-toNat-quiet binary64 x = grind_qf (toNat-setBit x 51 true omega)
+round_units-marked : (format : Format) (sign : Bool) (n factor coarse fine : ℕ)
+    → 0 < factor
+    → Root coarse n
+    → Root fine (n * (factor * factor))
+    → round_units format sign (marked coarse n) 4
+      ≡ round_units format sign (marked fine (n * (factor * factor))) (4 * factor)
+round_units-marked format sign n factor coarse fine positive is_coarse is_fine =
+    let square = factor * factor in
+    let lower =
+      lt_of_square-lt (coarse * factor) (fine + 1)
+        (omega (is_fine.1, mul-le-mul_right square is_coarse.0)) in
+    let upper =
+      lt_of_square-lt fine ((coarse + 1) * factor)
+        (omega (is_fine.0, mul-lt-mul_of_pos_right is_coarse.1 (mul-pos positive positive))) in
+    by_test (eqb (coarse * coarse) n)
+      (λ is_exact.
+        let is_square : coarse * coarse * square ≡ n * square =
+          ap (◌* square) (grind_qf only is_exact) in
+        let scaled : fine ≡ coarse * factor =
+          omega (lt_of_square-lt fine (coarse * factor + 1) (omega is_fine.0)) in
+        let stays_exact = eqb_of_eq (fine * fine) (n * square) (rw scaled omega) in
+        rw (is_exact, stays_exact)
+          (round_units_same format sign _ 4 _ (4 * factor) omega omega omega))
+      λ is_inexact.
+        let is_short : coarse * coarse * square < n * square =
+          mul-lt-mul_of_pos_right (grind_qf only (is_inexact, is_coarse.0))
+            (mul-pos positive positive) in
+        let is_above : 2 * (coarse * factor) < marked fine (n * square) =
+          by_test (eqb (fine * fine) (n * square))
+            (λ exact.
+              rw exact
+                (omega (lt_of_square-lt (coarse * factor) fine (omega (eq_of_eqb _ _ exact)))))
+            λ inexact. rw inexact omega in
+        let is_near : marked fine (n * square) ≤ 2 * fine + 1 = grind_qf in
+        round_units_between coarse (marked coarse n) 4 (rw is_inexact omega) format sign
+        ∙ sym (round_units_between coarse (marked fine (n * square)) (4 * factor) omega format sign)
 
-pub toNat-quiet-pack : (format : Format) (sign : Bool) (magnitude : ℕ)
-    → magnitude < top format
-    → toNat (Model.quiet (layout_of format) (pack (layout_of format) sign magnitude))
-      ≡ quieted format (sign_bits format sign + magnitude)
-toNat-quiet-pack format sign magnitude fits =
-    toNat-quiet format _ ∙ ap (quieted format) (toNat-pack format sign magnitude fits)
+-- How many times finer `RattleIeee`'s root is than the model's. The model's denominator is
+-- `4 * 2 ^ low`. `sqrt`'s is 2 ^ 2272, since it scales its operand by 2 ^ 4542 and doubles
+-- the root.
+abbrev fineness : Format → ℕ
+fineness format = 2 ^ (2270 - low format)
 
-pub toNat-defaultNan :
-    (format : Format) → toNat (Model.defaultNan (layout_of format)) ≡ default_nan format
-unfolding Model.defaultNan infinityCode
-toNat-defaultNan binary32 = toNat-quiet-pack binary32 true _ omega
-toNat-defaultNan binary64 = toNat-quiet-pack binary64 true _ omega
+fineness_scales : (format : Format)
+    → (2 ^ 2272 ≡ one format * (4 * fineness format))
+      × (2 ^ 4542 ≡ one format * (4 * one format * (fineness format * fineness format)))
+fineness_scales binary32 = (refl, refl)
+fineness_scales binary64 = (refl, refl)
 
--- ## Reading
+round_units-root_twice : (format : Format) (count digits : ℕ) (exponent : ℤ)
+    → digits * up exponent * one format ≡ count * down exponent
+    → round_units format false (root_twice (4 * count * one format)) 4
+      ≡ round format false (root_twice (digits * up exponent * 2 ^ 4542 / down exponent)) (2 ^ 2272)
+round_units-root_twice format count digits exponent same =
+    let factor = fineness format in
+    let positive = two-pow-pos (2270 - low format) in
+    let n = 4 * count * one format in
+    let root = root_twice (n * (factor * factor)) in
+    let radicand : digits * up exponent * 2 ^ 4542 / down exponent ≡ n * (factor * factor) =
+      div-eq_of_eq-mul_left (down_pos exponent) (
+        ap (digits * up exponent *◌) (fineness_scales format).1
+        ∙ omega (ap (◌* (4 * one format * (factor * factor))) same)) in
+    round_units-marked format false n factor _ _ positive (whole_part n)
+      (whole_part (n * (factor * factor)))
+    ∙ round_units-eq-round format false root (4 * factor) root (2 ^ 2272) omega omega
+        (ap (root *◌) (fineness_scales format).0 ∙ sym (mul_assoc _ _ _))
+    ∙ ap (λ it. round format false (root_twice it) (2 ^ 2272)) (sym radicand)
 
-pub sign_field : (format : Format) (x : Pattern format) → msb x ≡ leb (top format) (toNat x)
-sign_field binary32 = msb-eq-leb
-sign_field binary64 = msb-eq-leb
+-- ## The operation
 
-exponent_field : (format : Format) (x : Pattern format)
-    → field x (layout_of format).fraction (layout_of format).exponent
-      ≡ toNat x % top format / hid format
-exponent_field binary32 x = omega (field_value x 23 8)
-exponent_field binary64 x = omega (field_value x 52 11)
+sqrt-finite : (format : Format) (sign : Bool) (count : ℕ)
+    → Model.sqrt (layout_of format) (finite sign count)
+      ≡ cond
+          (sign && not (eqb count 0))
+          invalid
+          (ratio sign (root_twice (4 * count * one format)) 4)
+unfolding Model.sqrt
+sqrt-finite format sign count =
+    rw (one-layout_of format, sqrt-root_below (4 * count * one format), as_sum)
+  where
+    as_sum : (is_exact : Bool) (n : ℕ) → cond is_exact n (n + 1) ≡ n + cond is_exact 0 1
+    as_sum _ _ = grind_qf
 
-pub fraction_field : (format : Format) (x : Pattern format)
-    → field x 0 (layout_of format).fraction ≡ toNat x % hid format
-fraction_field binary32 x = omega (field_value x 0 23)
-fraction_field binary64 x = omega (field_value x 0 52)
-
-fields_fit : (format : Format) (n : ℕ)
-    → (n % top format / hid format ≤ ones format) × n % hid format < hid format
-fields_fit binary32 _ = omega
-fields_fit binary64 _ = omega
-
-is_all_ones : (format : Format) (exponent : ℕ)
-    → eqb (exponent + 1) (2 ^ (layout_of format).exponent) ≡ eqb exponent (ones format)
-is_all_ones binary32 _ = grind_qf
-is_all_ones binary64 _ = grind_qf
-
-mod _ (format : Format) (sign : Bool) where
-  Denotes-odd : (significand shift count : ℕ)
-      → count ≡ significand * 2 ^ shift
-      → significand < 2 ^ prec format
-      → shift + 2 ≤ ones format
-      → Denotes format (finite sign count) (odd (prec format) sign significand shift (low format))
-  Denotes-odd significand shift count is_product is_short is_finite =
-      of_value _ (odd_sign (prec format) sign significand shift (low format))
-    where
-      of_value : (x : Float)
-          → HasValue x sign (significand * 2 ^ shift) (one format)
-          → Denotes format (finite sign count) x
-      of_value (fin _ digits exponent) (same_sign, same_size) = rw same_sign (
-          finites sign count digits exponent (rw is_product same_size) (record {
-            significand = significand;
-            shift = shift;
-            is_product = is_product;
-            is_short = is_short;
-            is_finite = is_finite;
-          }))
-      of_value _ never = absurd never
-
-  -- The body of `unpack`, over the fields.
-  abbrev unpacked : (signaling : Bool) (exponent fraction : ℕ) → FloatValue
-  unpacked signaling exponent fraction =
-      let normal = finite sign ((hid format + fraction) * 2 ^ (exponent - 1)) in
-      let special = cond (eqb fraction 0) (infinity sign) (FloatValue.nan signaling) in
-      cond (eqb exponent 0) (finite sign fraction)
-        (cond (not (eqb exponent (ones format))) normal special)
-
-  Denotes-of_fields : (signaling : Bool) (exponent fraction : ℕ)
-      → (exponent ≤ ones format) × fraction < hid format
-      → Denotes format
-          (unpacked signaling exponent fraction)
-          (of_fields format sign exponent fraction)
-  Denotes-of_fields _ zero fraction fit =
-      let sizes = format_sizes format in Denotes-odd fraction 0 fraction omega omega omega
-  Denotes-of_fields _ (suc shift) fraction fit =
-      let sizes = format_sizes format in
-      let is_nonzero : eqb (suc shift) 0 ≡ false = grind_qf in
-      let same_shift : suc shift - 1 ≡ shift = omega in
-      by_test (eqb (suc shift) (ones format))
-        (λ is_special.
-          by_test (eqb fraction 0)
-            (λ is_infinite. rw (is_nonzero, is_special, is_infinite) (infinities sign))
-            λ has_payload. rw (is_nonzero, is_special, has_payload) (nans _ _ _ _))
-        λ is_normal.
-          rw (is_nonzero, is_normal, same_shift)
-            (Denotes-odd (hid format + fraction) shift _ refl omega
-              (grind_qf only (is_normal, fit.0)))
-
-mod _ (format : Format) (mode : RoundMode) (mxcsr : Mxcsr) (x : Pattern format) where
-  pub Denotes-unpack :
-      Denotes format
-        (unpack (layout_of format) (controls_for mode mxcsr) x)
-        (of_bits format (toNat x))
-  unfolding unpack
-  Denotes-unpack =
-      rw (is_all_ones format, sign_field format x, exponent_field format x, fraction_field format x,
-          smallestNormal-layout_of format)
-        (Denotes-of_fields format (leb (top format) (toNat x))
-          (not (bit x ((layout_of format).fraction - 1))) _ _ (fields_fit format (toNat x)))
-
-  pub isNan-unpack :
-      Model.isNan (unpack (layout_of format) (controls_for mode mxcsr) x)
-      ≡ nan_bits format (toNat x)
-  unfolding Model.isNan
-  isNan-unpack = agree Denotes-unpack ∙ sym (nan_bits_is format (toNat x))
-    where
-      agree :
-          {value : FloatValue} {y : Float} → Denotes format value y → Model.isNan value ≡ is_nan y
-      agree (nans _ _ _ _) = refl
-      agree _ = refl
+pub nearest-sqrt : {format : Format} {a : FloatValue} {x : Float}
+    → Denotes format a x
+    → nearest_float format (Model.sqrt (layout_of format) a) ≡ sqrt format x
+nearest-sqrt {format} (finites sign count zero exponent same _) =
+    let is_zero = zero_together format count 0 exponent same in
+    let is_valid : (sign && not (eqb count 0)) ≡ false = grind_qf only is_zero in
+    let radicand : 4 * count * one format ≡ 0 = rw (eq_of_eqb count 0 is_zero) omega in
+    rw (sqrt-finite format sign count, is_valid, radicand) (round_units-zero format sign 4 omega)
+nearest-sqrt {format} (finites sign count (suc digits) exponent same _) =
+    let is_nonzero : eqb count 0 ≡ false =
+      zero_together format count (suc digits) exponent same ∙ grind_qf in
+    elim sign
+      as (λ sign.
+        nearest_float format (Model.sqrt (layout_of format) (finite sign count))
+        ≡ sqrt format (fin sign (suc digits) exponent)) [
+          | true ↦ rw (sqrt-finite, is_nonzero)
+          | false ↦ rw sqrt-finite (round_units-root_twice format count (suc digits) exponent same)
+        ]
+nearest-sqrt (infinities true) = unfold Model.sqrt in refl
+nearest-sqrt _ = unfold Model.sqrt in refl

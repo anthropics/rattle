@@ -1,72 +1,141 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `FreeAbelianGroup`.
+-- What the library has under `FreeAddGroup`.
 
-pub from mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup use
-    Nonempty-support_iff, card-support-eq-zero, eq-sum-support-coeff-smul_of, equiv_finsupp_apply,
-    equiv_finsupp_symm_apply, mem-support_iff, not_mem-support_iff, support-add, support-eq-empty,
-    support-neg, support-nsmul, support-zero, support-zsmul, support_of,
-    to_finsupp-comp-to_free_abelian_group, to_finsupp-to_free_abelian_group, to_finsupp_of
-unfoldable pub from mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup use
-    coeff, equiv_finsupp, support, to_finsupp
-pub from mathlib.Algebra.FreeAbelianGroup.UniqueSums.FreeAbelianGroup use two_unique_sums
-unfoldable pub from mathlib.GroupTheory.FreeAbelianGroup use FreeAbelianGroup
-pub from mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup use
-    add-bind, add-seq, comm_applicative, induction_on, induction_on', inhabited, lawful_monad,
-    lift-add, lift-add_apply, lift-comp, lift-comp_apply, lift-neg, lift-neg_apply,
-    lift_add_equiv_apply_apply, lift_add_equiv_symm_apply, lift_add_group_hom_apply, lift_apply_of,
-    lift_ext, lift_ext_iff, lift_unique, map-add, map-comp, map-comp_apply, map-id, map-id_apply,
-    map-neg, map-pure, map-sub, map-zero, map_of, map_of_apply, monad, neg-bind, neg-seq,
-    nontrivial, of_Injective, of_ne-zero, pure-bind, pure-seq, seq-add, seq-neg, seq-sub, seq-zero,
-    sub-bind, sub-seq, unique, zero-bind, zero-ne_of, zero-seq
-unfoldable pub from mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup use
-    add_comm_group, coded, equiv_of_equiv, lift, lift_add_equiv, lift_add_group_hom, map, of,
-    seq_add_group_hom, unique_equiv, unwrap, wrap
-unfoldable pub from mathlib.GroupTheory.FreeGroup.GeneratorEquiv.FreeAbelianGroup use basis
-pub from mathlib.LinearAlgebra.Finsupp.VectorSpace.FreeAbelianGroup use free_int
-pub from mathlib.RingTheory.Finiteness.Finsupp.FreeAbelianGroup use fg, finite_int
-pub from mathlib.SetTheory.Cardinal.Free.FreeAbelianGroup use countable, infinite
+pub from mathlib.GroupTheory.Finiteness.FreeAddGroup use fg
+unfoldable pub from mathlib.GroupTheory.FreeGroup.Basic use FreeAddGroup
+pub from mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup use
+    Equivalence-Join-Red, EqvGen-Step_iff_Join-Red, IsReduced, Join-Red_of_Step, Red, add-bind,
+    add-mk, add_group, closure-eq-range, closure-range_of, ext_hom, ext_hom_iff,
+    free_add_group_congr_apply, free_add_group_congr_refl, free_add_group_congr_symm,
+    free_add_group_congr_trans, has_add, has_neg, has_zero, induction_on, inhabited, lawful_monad,
+    lift-Surjective_iff_closure-range-eq-top, lift-Surjective_of_Surjective, lift-eq-sum-map,
+    lift-mk, lift_apply_of, lift_of_apply, lift_of_eq-id, lift_symm_apply, lift_unique,
+    map-Bijective, map-Injective, map-Surjective, map-add, map-comp, map-eq-lift, map-id, map-id',
+    map-mk, map-neg, map-of, map-pure, map-unique, map-zero, monad, neg-bind, neg-mk,
+    neg_rev-Bijective, neg_rev-Injective, neg_rev-Involutive, neg_rev-Surjective, neg_rev-append,
+    neg_rev-cons, neg_rev-empty, neg_rev-length, neg_rev-neg_rev, nsmul-mk, of_Injective, pure-bind,
+    quot-lift-mk, quot-lift_on-mk, quot-map-mk, quot-mk-eq-mk, range-lift-eq-closure, range-lift-le,
+    range-map, sum-Surjective, sum-mk, sum-of, sum-unique, unique, zero-bind, zero-eq-mk
+unfoldable pub from mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup use
+    IsReducedᵖ, Lift-aux, Redᵖ, add, add_equiv_int_of_unique, coded, free_add_group_congr, lift,
+    map, mk, neg, neg_rev, of, sum, unwrap, wrap
+pub from mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup use
+    IsCyclicallyReduced, insthas_unique_div,
+    reduce_cyclically-add_conj-conjugator-reduce_cyclically,
+    reduce_cyclically-conjugator-cons-append, reduce_cyclically-conjugator-nil,
+    reduce_cyclically-conjugator-singleton, reduce_cyclically-cons-append,
+    reduce_cyclically-is_cyclically_reduced, reduce_cyclically-nil,
+    reduce_cyclically-reduce-flatten-replicate, reduce_cyclically-reduce-flatten-replicate-succ,
+    reduce_cyclically-singleton
+unfoldable pub from mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup use
+    IsCyclicallyReducedᵖ, reduce_cyclically, reduce_cyclically-conjugator
+pub from mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup use
+    decidable_eq, eq_of_of_nsmul-eq_of_nsmul, eq_of_of_zsmul-eq_of_zsmul, idx_of-to_word-add_of_eq,
+    idx_of-to_word_of_add-eq, mk-to_word, nontrivial, norm-Surjective, norm-add-le, norm-eq-zero,
+    norm-mk-le, norm-neg-eq, norm-zero, norm_of, norm_of_nsmul, norm_of_zsmul, of_ne-zero,
+    reduce-Step-eq, reduce-append-reduce-reduce, reduce-cons, reduce-cons-reduce, reduce-eq_of_Red,
+    reduce-exact, reduce-idem, reduce-min, reduce-neg_rev, reduce-neg_rev_left_cancel, reduce-nil,
+    reduce-not, reduce-red, reduce-replicate, reduce-rev, reduce-self, reduce-singleton,
+    reduce-sound, reduce-to_word, to_word-Injective, to_word-add, to_word-add-mk-eq,
+    to_word-add-sublist, to_word-eq-nil_iff, to_word-mk, to_word-mk-add-eq, to_word-neg,
+    to_word-nsmul, to_word-zero, to_word_inj, to_word_of, to_word_of_nsmul, to_word_of_zsmul,
+    zero-ne_of
+unfoldable pub from mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup use
+    norm, reduce, reduce-church_rosser, to_word
+pub from mathlib.SetTheory.Cardinal.Free.FreeAddGroup use countable, infinite
+pub mod IsCyclicallyReduced where
+  pub from mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup.IsCyclicallyReduced use
+      cons-append_iff, flatten-replicate, fold, iff, is_reduced, nil, singleton, «unfold»
+pub mod IsReduced where
+  pub from mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.IsReduced use
+      Red-iff_eq, append_overlap, cons-cons, fold, iff_not-Step, «infix», nil, not-Step,
+      of_forall_not-Step, singleton, «unfold»
+  pub from mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup.IsReduced use
+      append-flatten-replicate-append
+  pub from mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.IsReduced use
+      iff_reduce-eq, of_reduce-eq, reduce-eq, to_word
+
+pub mod Red where
+  pub from mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red use
+      Red-iff_AddIrreducible, Step, Stepᴰ, antisymm, append-append, append-append_left_iff,
+      church_rosser, cons-cons, cons-cons_iff, cons-nil_iff_singleton, exact, fold, length,
+      length-le, neg_of_Red_of_ne, neg_rev, neg_rev_iff, nil_iff, not-Step-nil, not-Step-singleton,
+      refl, singleton_iff, sublist, to_append_iff, trans, «unfold»
+  pub from mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.Red use reduce_left, reduce_right
+  unfoldable pub from mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red use Stepᵖ
+
+  pub mod Step where
+    pub from mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red.Step use
+        append_left, append_left_iff, append_right, close, cons, cons-cons_iff, cons-not,
+        cons-not_rev, cons_left_iff, diamond, diamond_aux, length, lift, neg_rev, neg_rev_iff, not,
+        not_rev, «open», rec, sublist, to_Red
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.Nonempty-support_iff,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.equiv_finsupp_apply,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.equiv_finsupp_symm_apply,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.mem-support_iff,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.support-eq-empty,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.support-neg,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.support-nsmul,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.support-zero,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.support-zsmul,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.support_of,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.to_finsupp-comp-to_free_abelian_group,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.to_finsupp-to_free_abelian_group,
-    mathlib.Algebra.FreeAbelianGroup.Finsupp.FreeAbelianGroup.to_finsupp_of,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.add-bind,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.add-seq,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.lift-add,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.lift-neg,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.lift_add_equiv_apply_apply,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.lift_add_equiv_symm_apply,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.lift_add_group_hom_apply,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.lift_apply_of,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.map-add,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.map-neg,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.map-pure,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.map-sub,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.map-zero,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.map_of,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.map_of_apply,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.neg-bind,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.neg-seq,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.of_ne-zero,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.pure-seq,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.seq-add,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.seq-neg,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.seq-sub,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.seq-zero,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.sub-bind,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.sub-seq,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.zero-bind,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.zero-ne_of,
-    mathlib.GroupTheory.FreeAbelianGroup.FreeAbelianGroup.zero-seq)
+pub ruleset simps = (mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.IsReduced.cons-cons,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.IsReduced.nil,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.IsReduced.singleton,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red.Step.cons-not,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red.Step.cons-not_rev,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red.Step.neg_rev_iff,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red.Step.not,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red.Step.not_rev,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.Red.neg_rev_iff,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.add-bind,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.add-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.closure-range_of,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.free_add_group_congr_apply,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.free_add_group_congr_refl,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.free_add_group_congr_symm,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.lift-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.lift_apply_of,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.lift_symm_apply,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.map-add,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.map-id,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.map-id',
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.map-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.map-neg,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.map-of,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.map-zero,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.neg-bind,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.neg-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.neg_rev-append,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.neg_rev-empty,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.neg_rev-length,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.neg_rev-neg_rev,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.nsmul-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.quot-lift-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.quot-lift_on-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.quot-map-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.quot-mk-eq-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.sum-mk,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.sum-of,
+    mathlib.GroupTheory.FreeGroup.Basic.FreeAddGroup.zero-bind,
+    mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup.IsCyclicallyReduced.nil,
+    mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup.IsCyclicallyReduced.singleton,
+    mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup.reduce_cyclically-conjugator-nil,
+    mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup.reduce_cyclically-conjugator-singleton,
+    mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup.reduce_cyclically-nil,
+    mathlib.GroupTheory.FreeGroup.CyclicallyReduced.FreeAddGroup.reduce_cyclically-singleton,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.norm-eq-zero,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.norm-neg-eq,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.norm-zero,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.norm_of,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.norm_of_nsmul,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.norm_of_zsmul,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.of_ne-zero,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.reduce-cons,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.reduce-idem,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.reduce-nil,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.reduce-replicate,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.reduce-to_word,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.to_word-eq-nil_iff,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.to_word-mk,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.to_word-neg,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.to_word-zero,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.to_word_inj,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.to_word_of,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.to_word_of_nsmul,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.to_word_of_zsmul,
+    mathlib.GroupTheory.FreeGroup.Reduce.FreeAddGroup.zero-ne_of)

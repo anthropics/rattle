@@ -1,37 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Terms are equal only if their heads and children are, and are larger than their children.
+-- A variant with no fields is its tag. These find it by computing.
+from Prim.Native.Nat use ℕ
+from Rattle.base.specs.Text use Bytes
+from Rattle.encoding.specs.Format use Format, Reads, Writes, fail, return
+from Rattle.encoding.specs.Lemmas.Rules use Reads-bind, Reads-return, Writes-bind, Writes-return
+from Rattle.encoding.specs.Primitives use little_endian, one_of
+from RattleLemmas.Widths use w8
+from native.List use get_or
+from std.List use List
+from std.Option use Option, some as Some
+from std.Path use refl, subst, sym, ◌≡◌
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.types.specs.Unify use Term, apply, atom, head_of, size, term
-from Rattle.types.types use head-Head as Head, table-Ty as Ty
-from native.List use get_or, length
-from std.List use List, [], map, ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+mod _ {A : Type 0} (variants : List (Format A)) {a : A} {old new : Bytes} where
+  pub Writes-variant : (tag : ℕ) {value : A}
+      → get_or variants tag fail ≡ return a
+      → Writes (little_endian w8) tag old new
+      → a ≡ value
+      → Writes (one_of variants) value old new
+  unfolding one_of
+  Writes-variant tag {value} picks writes_tag is_value =
+      Writes-bind (λ tag. get_or variants tag fail) writes_tag
+        (subst (λ format. Writes format value new new) (sym picks) (Writes-return a is_value refl))
 
-pub head_of-term : (head : Head) (children : List Term) → head_of (term head children) ≡ head
-head_of-term head [] = refl
-head_of-term head (_ ∷ children) = head_of-term head children
+  pub Reads-variant : (tag : ℕ) {byte : Option ℕ}
+      → get_or variants tag fail ≡ return a
+      → Reads (little_endian w8) byte old new
+      → byte ≡ Some tag
+      → Reads (one_of variants) (Some a) old new
+  unfolding one_of
+  Reads-variant tag picks reads_byte is_tag =
+      Reads-bind (λ tag. get_or variants tag fail)
+        (subst (λ byte. Reads (little_endian w8) byte old new) is_tag reads_byte)
+        (subst (λ format. Reads format (Some a) new new) (sym picks) (Reads-return a refl refl))
 
-abbrev children_of : Term → List Term
-children_of (atom _) = []
-children_of (apply rest child) = child ∷ children_of rest
-
-children_of-term :
-    (head : Head) (children : List Term) → children_of (term head children) ≡ children
-children_of-term head [] = refl
-children_of-term head (child ∷ children) = rw (children_of-term head children)
-
-pub term_injective : (a b : Head) (xs ys : List Term) → term a xs ≡ term b ys → (a ≡ b) × (xs ≡ ys)
-term_injective a b xs ys same = (sym (head_of-term a xs) ∙ ap head_of same ∙ head_of-term b ys,
-    sym (children_of-term a xs) ∙ ap children_of same ∙ children_of-term b ys)
-
-pub child_is_smaller :
-    (head : Head) (of_type : Ty → Term) (children : List Ty) (index : ℕ) (default : Ty)
-    → index < length children
-    → size (of_type (get_or children index default)) < size (term head (map of_type children))
-child_is_smaller head of_type [] index default in_range = absurd omega
-child_is_smaller head of_type (first ∷ rest) zero default in_range = grind_qf
-child_is_smaller head of_type (first ∷ rest) (suc index) default in_range =
-    grind_qf (child_is_smaller head of_type rest index default omega)
+-- The same for a variant with fields.
+pub Reads-fields :
+    {A : Type 0} (variants : List (Format A)) (tag : ℕ) {fields : Format A} {byte : Option ℕ}
+    {result : Option A} {old middle new : Bytes}
+    → get_or variants tag fail ≡ fields
+    → Reads (little_endian w8) byte old middle
+    → byte ≡ Some tag
+    → Reads fields result middle new
+    → Reads (one_of variants) result old new
+unfolding one_of
+Reads-fields variants tag {fields} {byte} {result} {old} {middle} {new} picks reads_byte is_tag
+      reads =
+    Reads-bind (λ tag. get_or variants tag fail)
+      (subst (λ it. Reads (little_endian w8) it old middle) is_tag reads_byte)
+      (subst (λ it. Reads it result middle new) (sym picks) reads)

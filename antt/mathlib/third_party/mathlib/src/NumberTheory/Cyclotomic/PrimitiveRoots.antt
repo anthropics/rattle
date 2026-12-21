@@ -1,1096 +1,1496 @@
--- Copyright (c) 2022 Riccardo Brasca. All rights reserved.
+-- Copyright (c) 2017 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Alex J. Best, Riccardo Brasca, Eric Rodriguez
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Primitive roots in cyclotomic fields
+-- # Diophantine functions and Matiyasevic's theorem
 --
--- If `IsCyclotomicExtension ｛ n ｝ A B`, we define an element `zeta n A B : B` that is a primitive
--- `n`th-root of unity in `B` and we study its properties. We also prove related theorems under the
--- more general assumption of just being a primitive root, for reasons described in the
--- implementation details section.
+-- Hilbert's tenth problem asked whether there exists an algorithm which for a given integer
+-- polynomial determines whether this polynomial has integer solutions. It was answered in the
+-- negative in 1970, the final step being completed by Matiyasevic who showed that the power
+-- function is Diophantine.
+--
+-- Here a function is called Diophantine if its graph is Diophantine as a set. A subset S ⊆ ℕ^α in
+-- turn is called Diophantine if there exists an integer polynomial p on `α ⊎ β` such that v ∈ S iff
+-- there exists t ∈ ℕ^β with p (v, t) = 0.
 --
 -- ## Main definitions
--- * `IsCyclotomicExtension.zeta n A B`: if `IsCyclotomicExtension ｛ n ｝ A B`, then `zeta n A B`
---   is a primitive `n`-th root of unity in `B`.
--- * `IsPrimitiveRoot.power_basis`: if `K` and `L` are fields such that
---   `IsCyclotomicExtension ｛ n ｝ K L`, then `IsPrimitiveRoot.power_basis`
---   gives a `K`-power basis for `L` given a primitive root `ζ`.
--- * `IsPrimitiveRoot.embeddings_equiv_primitive_roots`: the equivalence between `L →ₐ⟨ K ⟩ A`
---   and `primitive_roots n A` given by the choice of `ζ`.
 --
--- ## Main results
--- * `IsCyclotomicExtension.zeta_spec`: `zeta n A B` is a primitive `n`-th root of unity.
--- * `IsCyclotomicExtension.finrank`: if `Irreducible (Polynomial.cyclotomic n K)` (in particular
---   for `K ≡ ℚ`), then the `finrank` of a cyclotomic extension is `Nat.totient n`.
--- * `IsPrimitiveRoot.norm-eq-one`: if `Irreducible (Polynomial.cyclotomic n K)` (in particular for
---   `K ≡ ℚ`), the norm of a primitive root is `1` if `n ≢ 2`.
--- * `IsPrimitiveRoot.sub-one-norm-eq-eval-cyclotomic`: if `Irreducible (Polynomial.cyclotomic n K)`
---   (in particular for `K ≡ ℚ`), then the norm of `ζ - 𝟙` is
---   `Polynomial.eval 𝟙 (Polynomial.cyclotomic n ℤ)`, for a primitive root `ζ`. We also prove the
---   analogous of this result for `zeta`.
--- * `IsPrimitiveRoot.norm-pow-sub-one_of_Prime-pow-ne-two` : if
---   `Irreducible (Polynomial.cyclotomic (p ^ (k + 1)) K)` (in particular for `K ≡ ℚ`) and `p` is a
---   prime, then the norm of `ζ ^ (p ^ s) - 𝟙` is `p ^ (p ^ s)` if `p ^ (k - s + 1) ≢ 2`. See the
---   following lemmas for similar results. We also prove the analogous of this result for `zeta`.
--- * `IsPrimitiveRoot.norm-sub-one_of_Prime-ne-two` : if
---   `Irreducible (Polynomial.cyclotomic (p ^ (k + 1)) K)` (in particular for `K ≡ ℚ`) and `p` is an
---   odd prime, then the norm of `ζ - 𝟙` is `p`. We also prove the analogous of this result for
---   `zeta`.
--- * `IsPrimitiveRoot.embeddings_equiv_primitive_roots`: the equivalence between `L →ₐ⟨ K ⟩ A`
---   and `primitive_roots n A` given by the choice of `ζ`.
+-- * `IsPoly`: a predicate stating that a function is a multivariate integer polynomial.
+-- * `Poly`: the type of multivariate integer polynomial functions.
+-- * `Dioph`: a predicate stating that a set is Diophantine, i.e. a set S ⊆ ℕ^α is Diophantine if
+--   there exists a polynomial p on `α ⊎ β` such that v ∈ S iff there exists t ∈ ℕ^β with p (v, t) =
+--   0.
+-- * `Dioph.DiophFn`: a predicate on a function stating that it is Diophantine in the sense that its
+--   graph is Diophantine as a set.
 --
--- ## Implementation details
--- `zeta n A B` is defined as any primitive root of unity in `B`, - this must exist, by definition
--- of `IsCyclotomicExtension`. It is not true in general that it is a root of
--- `Polynomial.cyclotomic n B`, but this holds if `IsDomain B` and the image of n in B is nonzero.
+-- ## Main statements
 --
--- `zeta n A B` is defined using choice, which means we cannot control it. For example, in normal
--- mathematics, we can demand that the image of zeta p ℤ ℤ[ζₚ] in ℚ(ζₚ) is equal to zeta p ℚ ℚ(ζₚ),
--- as we are just choosing "an arbitrary primitive root" and we can internally specify that our
--- choices agree. This is not the case here, and it is indeed impossible to prove that these two are
--- equal. Therefore, whenever possible, we prove our results for any primitive root, and only at the
--- "final step", when we need to provide an "explicit" primitive root, we use `zeta`.
+-- * `Dioph.pell-Dioph` states that solutions to Pell's equation form a Diophantine set.
+-- * `Dioph.pow-dioph` states that the power function is Diophantine, a version of Matiyasevic's
+--   theorem.
+--
+-- ## References
+--
+-- * [M. Carneiro, _A Lean formalization of Matiyasevic's theorem_][carneiro2018matiyasevic]
+-- * [M. Davis, _Hilbert's tenth problem is unsolvable_][MR317916]
+--
+-- ## Tags
+--
+-- Matiyasevic's theorem, Hilbert's tenth problem
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.IsSimpleRing use faithful_smul
-from mathlib.Algebra.Algebra.Rat use DivisionRing-to_rat_algebra
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-is_domain
-from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype
-from mathlib.Algebra.CharP.Defs use ring_char, ring_char-eq-zero
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Field.Rat use Rat-field
-from mathlib.Algebra.GcdMonoid.Basic use dvd-lcm_left, dvd-lcm_right, lcm-eq-zero_iff
-from mathlib.Algebra.GcdMonoid.Nat use Nat-gcd_monoid
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
-from mathlib.Algebra.GroupWithZero.Associated use eq_of_Prime-pow-eq
-from mathlib.Algebra.GroupWithZero.Divisibility use zero-dvd_iff
-from mathlib.Algebra.IsPrimePow use IsPrimePow
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Monoid.NatCast use one-lt-two, zero-lt-two
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-from mathlib.Algebra.Order.Sub.Basic use tsub-pos_iff_lt
-from mathlib.Algebra.Ring.Commute use neg-one-sq, neg-pow
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Parity use Odd
-use mathlib.Algebra.Ring.Parity.Even
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.Group.Monoid.Monoid
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_nonneg
+from mathlib.Base.Notation use Unwrap, Wrap
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero, ne_zero_nat_hmul
-use mathlib.Data.Finsupp.Defs.Finsupp
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast, map-int_cast
-from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt', Nat-fact_prime_two
-from mathlib.Data.PNat.Defs use NeZero-pnat
-use mathlib.Data.Set.Insert.Set
-use mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-module_subtype_mem
-from mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure use
-    AlgebraicClosure, AlgebraicClosure-algebra, AlgebraicClosure-coded, AlgebraicClosure-field,
-    AlgebraicClosure-is_alg_closed
-use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed
-from mathlib.FieldTheory.Minpoly.Basic use minpoly
-from mathlib.FieldTheory.Minpoly.Field use minpoly-AlgHom-fintype, minpoly-add-algebra_map
-from mathlib.GroupTheory.OrderOfElement use
-    IsOfFinOrder, order_of, order_of-neg-one, pow-mod-order_of
-use mathlib.GroupTheory.OrderOfElement.IsOfFinOrder
-from mathlib.Instances.Parts.Commutative use
-    algebra_homs, algebras, basics, cancel_orders, commutative_algebra, domains, equivs, finsets,
-    lattices, linear_ordered_monoids, monoid_homs, naturals, ordered_rings, rings, subalgebras
-use mathlib.LinearAlgebra.Dimension.Constructions.Submodule
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-use mathlib.LinearAlgebra.Dimension.Free.Module
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.NumberTheory.Cyclotomic.Basic use IsCyclotomicExtension
-from mathlib.NumberTheory.NumberField.Basic use
-    NumberField, NumberField-to_char_zero, NumberField-to_finite_dimensional
-use mathlib.Order.Monotone.Basic.StrictMono
+use mathlib.Core.Core.Eq
+use mathlib.Core.Core.PEmpty
+from mathlib.Core.Data.Zero use nsmul_rec
+use mathlib.Core.Prelude.Function
+from mathlib.Data.Fin.Fin2 use Fin2, Fin2-IsLt-succ, Fin2-IsLt-zero, Fin2-coded
+use mathlib.Data.Fin.Fin2.Fin2
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+use mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne
+from mathlib.Data.Nat.ModEq use ◌≡modᵖ⟨◌⟩◌, ◌≡mod⟨◌⟩◌
+from mathlib.Data.PFun use ◌→∙◌
+use mathlib.Data.PFun.PFun
+use mathlib.Data.Part.Part
+use mathlib.Data.Set.Defs.Set
+from mathlib.Data.Vector3 use Vector3, VectorAllP
+use mathlib.Data.Vector3.Vector3
+use mathlib.Data.Vector3.VectorAllP
+from mathlib.Instances.Parts.Data use
+    add_groups, basics, integers, lattices, monoids_with_zero, naturals, ordered_rings, readings,
+    sets
+use mathlib.NumberTheory.PellMatiyasevic.Pell
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
-    AddZero-to_add, AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module, CommMonoid-to_monoid,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_non_unital_comm_semiring, DivisionRing-to_ring, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Int-comm_ring, Int-has_nat_cast,
-    InvolutiveNeg-to_neg, IsDomain, IsDomain-to_nontrivial, IsStrictOrderedRing,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one,
-    MulZeroOneClass-to_mul_zero_class, Nat-add_cancel_comm_monoid, Nat-comm_monoid_with_zero,
-    Nat-comm_semigroup, Nat-comm_semiring, Nat-is_cancel_mul_zero, Nat-is_domain, Nat-mul_one_class,
-    Nat-ne_zero_hpow, Nat-semigroup, Nat-semigroup_with_zero, NeZero-of_gt', NegZeroClass-to_neg,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
-    NonAssocSemiring-to_mul_zero_one_class,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Polynomial-coded, Polynomial-has_add, Polynomial-ring,
-    Polynomial-semiring, Ring-to_add_comm_group, Semifield-to_comm_semiring, Semigroup-to_mul,
-    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_sub_neg_monoid, Submodule-coded, Submodule-partial_order,
-    SubmonoidClass-to_comm_monoid, SubmonoidClass-to_one_mem_class,
-    SubtractionMonoid-to_sub_neg_monoid, Units-coded, add-eq_right, add-sub_cancel_right, add_comm,
-    algebra_map, dvd-mul_of_dvd_right, eq-zero_of_pow-eq-zero,
-    is_left_cancel_add_of_add_left_reflect_le, map-add, map-neg, map-of_nat, map-one, map-pow,
-    map-sub, mul-le_iff_le-one_right, mul-one, mul-pow, mul-zero, mul_assoc, mul_comm,
-    mul_left_cancel₀, neg-eq-neg-one-mul, neg-mul, one-mem, one-mul, one-pow, pow-add, pow-dvd-pow,
-    pow-mul, pow-ne-zero, pow-one, sub-add_cancel, sub-eq-add-neg, sub-mem, sub-neg-eq-add,
-    two-ne-zero, zero-le, ℕ↑, ℤ↑, ∏∈, 𝐗, #◌, #⟨◌⟩, -#◌, ∏◌, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroupWithOne,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add, AddMonoid-to_zero,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, CommRing, Distrib-left_distrib_class,
+    Distrib-right_distrib_class, Distrib-to_mul, Int-add_comm_group, Int-comm_ring, Int-has_add,
+    Pi-has_mul, Pi-sub_neg_monoid, Pi-subtraction_monoid, PosMulStrictMono-to_pos_mul_mono,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, ZSMul-to_smul,
+    add-eq-zero_iff_of_nonnegᵖ, add-mul, add_nonneg, distrib_of_semiring, eq_of_sub-eq-zero,
+    mul-add, mul-eq-zero, mul-eq-zeroᵖ, mul-one, mul-zero, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, neg-add_cancel, one-mul, sub-eq-zero_of_eq, sub-neg-eq-add,
+    zero-mul, zero-sub, zsmul_rec, ℕ↑, #◌, -⟨◌+1⟩, ↑ℤ◌
 from mathlib.Prelude.Base use
-    #', Coded, ap, ap_left, ap₂, by_em, dec, decode, enc, fun_ext, in_all, in_eq, in_exists,
-    in_refl, logic, obtain, of_eq-false, or_elim, out_eq, out_ex, refl, subst, suc, sym, zero, ℕ,
-    ℕ#, ℤ, ↔-false, ↔_mp, ↔_mpr, ∃, ∥∥₁_map, ∨-false, 𝟘, 𝟙, -◌, ↥◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
-    ◌<◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Add, Coded, CoeFun, El, List, Mere, Mul, Neg, One, Option, PEmpty, Sub, Subtype, U, Zero, ap,
+    by_em, code_of, dec, dec_iff, enc, enc_iff, eqv, fun_ext, iff_by, in_all, in_and, in_eq, in_ex,
+    in_left, in_refl, in_right, in_true, inl, inr, law, none, obtain, obtain₂, or_elim, or_inl,
+    or_inr, out_eq, out_ex, out_or, prf, recode, refl, some, subst, suc, sym, witness₂, zero, Ω, ℕ,
+    ℤ, ∀ᵖ, ∃, ∃ᵖ, ∃ᵖ_elim, ∃ᵖ_intro, ∃₂, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌,
+    ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌,
+    ◌⟺◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Fact, Finite-of_fintype,
-    LinearOrder, OrderTop-to_top, SemilatticeInf-to_partial_order, Set-fintype_singleton,
-    Unique-subsingleton, WithBot-coded, WithBot-preorder, ite-eq_left, ite-eq_right, le_antisymm,
-    le_refl, le_trans, lt_of_le_of_ne, lt_of_lt_of_le, ne_of_gt, ne_of_lt, ⊤, if◌then◌else◌, ｛◌｝ˢ
-from mathlib.RingTheory.Polynomial.Cyclotomic.Roots use IsRoot-of_unity_iff
-from mathlib.RingTheory.PowerBasis use PowerBasis
-from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use
-    IsPrimitiveRoot, IsPrimitiveRoot-encodes, mem-primitive_roots, primitive_roots
-use mathlib.RingTheory.SimpleRing.Basic.RingHom
+    FunLike, Inhabited, LinearOrder-to_partial_order, PEmpty-coded, SemilatticeInf-to_partial_order,
+    Set, and_congr, le_refl, lt-or-lt_iff_ne, or_congr, or_self, set_of, some-at, ◌∘◌, （◌，◌）
+from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
-from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-use std.Logic.Or
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use mem-range
-  pub from mathlib.FieldTheory.PrimitiveElement.AlgHom use card
-
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin
-  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
-  pub from mathlib.RingTheory.Adjoin.Polynomial.Basic.Algebra use adjoin-singleton-eq-range-aeval
-  pub from mathlib.RingTheory.Norm.Basic.Algebra use PowerBasis-norm-gen-eq-coeff-zero-minpoly
-  pub from mathlib.RingTheory.Norm.Defs.Algebra use norm, norm-algebra_map
-  pub from mathlib.RingTheory.Norm.Transitivity.Algebra use
-      norm-eq-norm-adjoin, norm-eq-prod_embeddings
-  unfoldable pub from mathlib.RingTheory.Adjoin.PowerBasis.Algebra use adjoin-power_basis
-
-  pub mod IsIntegral where
-    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
-
-mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all
-  pub from mathlib.GroupTheory.OrderOfElement.Commute use order_of-mul-eq-mul-order_of_of_Coprime
-
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-attach, prod-const, prod-mul_distrib
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
-  pub from mathlib.Data.Fintype.Card.Finset use card-univ
-  pub from mathlib.Data.Fintype.Sets.Finset use univ-eq-attach
-  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
-  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-
+from std.List use [], ◌∷◌
+use std.Logic.Iff
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use cast-id
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-of_nat, cast-one
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom
-
-pub mod IsCyclotomicExtension where
-  pub from mathlib.NumberTheory.Cyclotomic.Basic.IsCyclotomicExtension use
-      adjoin_primitive_root-eq-top, exists_IsPrimitiveRoot, finite_dimensional, integral, is_galois,
-      ne_zero'
-
-mod IsIntegral where
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral use sub
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use one
-
-mod IsPrimePow where
-  pub from mathlib.Algebra.IsPrimePow.IsPrimePow use ne-one, ne-zero, one-lt, pow
-  pub from mathlib.Data.Nat.Factorization.PrimePow.IsPrimePow use min_fac-pow-factorization-eq
-
-pub mod IsPrimitiveRoot where
-  pub from mathlib.NumberTheory.Cyclotomic.Basic.IsPrimitiveRoot use
-      IntermediateField-adjoin-IsCyclotomicExtension, adjoin-IsCyclotomicExtension
-  pub from mathlib.RingTheory.Polynomial.Cyclotomic.Roots.IsPrimitiveRoot use
-      minpoly-eq-cyclotomic_of_Irreducible
-  pub from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot use
-      coe-SubmonoidClass_iff, eq-neg-one_of_two_right, eq-order_of, eq-pow_of_pow-eq-one, iff_def,
-      one_right_iff, order_of, pow, pow-eq-one, pow-mul-pow-lcm, pow_of_dvd
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use of_nat_inj
+  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-eq_iff_mul-eq-zero
+  pub from mathlib.Base.Int.Int use add-eq-rec, mul-eq-rec, nat_abs
+  unfoldable pub from mathlib.Algebra.Arithmetic.Int use sub
+  unfoldable pub from mathlib.Base.Int.Int use computes
 
 mod List where
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use filter, range, range-loop
-  unfoldable pub from mathlib.Data.Finset.Dedup.List use to_finset
+  pub from mathlib.Core.Prelude.List use map
+  pub from mathlib.Data.List.Basic.List use forall_cons, forall_consᵖ, forall_map_iff
+  pub from mathlib.Data.List.Defs.List use Forall
+  unfoldable pub from mathlib.Data.List.Defs.List use Forallᵖ
 
-mod Multiset where
-  unfoldable pub from mathlib.Data.Finsupp.Multiset.Multiset use to_finsupp
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
-  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+  pub mod Forall where
+    pub from mathlib.Data.List.Basic.List.Forall use imp
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      eq-zero-or-pos, exists_eq-succ_of_ne-zero, pos_of_NeZero, pos_of_ne-zero, sub-add_cancel,
-      sub_self, succ-le_of_lt, succ-ne-zero, succ-sub
-  pub from mathlib.Algebra.Arithmetic.NatLcm use lcm, lcm-pos, lcm-zero_left, lcm-zero_right
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      pow-div, pow-lt-pow_right, sub-add_comm, sub-eq-zero_iff_le
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      le-succ, succ-pos, succ-sub-succ-eq-sub, zero-le, zero-lt-succ
+  pub from mathlib.Algebra.Arithmetic.Nat.Le use dest as Le-dest, intro as Le-intro
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero, succ-mul
+  pub from mathlib.Algebra.Arithmetic.NatDiv use
+      add-mul-mod_self_left, div-zero, mod-add-div, mod-eq_of_lt, mod-zero
+  pub from mathlib.Core.Data.Nat.Div.Lemmas.Nat use div-eq_iff
   pub from mathlib.Core.Prelude.Nat use mod-lt
-  pub from mathlib.Data.Nat.Factorization.Defs.Nat use
-      factorization_lcm_left, factorization_lcm_right
-  pub from mathlib.Data.Nat.Factors.Nat use mem-prime_factors_list
-  pub from mathlib.Data.Nat.Init.Nat use two-le_iff
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use
-      Prime, Primeᵖ, dvd-Prime, min_fac, min_fac-Prime, min_fac-dvd
-  pub from mathlib.Data.Nat.Prime.Pow.Nat use pow-min_fac
-  pub from mathlib.Data.Nat.PrimeFin.Nat use mem-prime_factors_iff_mem-prime_factors_list
-  pub from mathlib.Data.Nat.Totient.Nat use
-      dvd-two_of_totient-le-one, totient-Even, totient-Prime-pow, totient-pos,
-      totient_super_multiplicative
-  pub from mathlib.NumberTheory.Divisors.Nat use mem-divisors
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatGcd use gcd, gcd-unary
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, sub
-  unfoldable pub from mathlib.Data.Nat.Factorization.Defs.Nat use factorization
-  unfoldable pub from mathlib.Data.Nat.PrimeFin.Nat use prime_factors
-  unfoldable pub from mathlib.Data.Nat.Totient.Nat use totient
+  unfoldable pub from mathlib.Data.Nat.ModEq.Nat use ModEqᵖ
 
-  pub mod Coprime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Coprime use two_left
+mod Option where
+  pub from mathlib.Core.Prelude.Option use map
+  unfoldable pub from mathlib.Data.Option.Defs.Option use elim'
 
-  pub mod Even where
-    pub from mathlib.Algebra.Ring.Parity.Nat.Even use or-Odd
+mod Prf where
+  pub from mathlib.Base.Codes.Inductive.Prf use bind
+  pub from mathlib.Base.Mere.Prf use «open»
+  pub from mathlib.Base.Prop.Prf use map
 
-  pub mod Prime where
-    pub from mathlib.Algebra.IsPrimePow.Nat.Prime use is_prime_pow
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use pow-eq_iff
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use iff, min_fac-eq, ne-zero, one-lt, two
+mod Subtype where
+  pub from mathlib.Core.Prelude.Subtype use coded, property
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
 
-mod NeZero where
-  pub from mathlib.Algebra.Algebra.Basic.NeZero use of_FaithfulSMul
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero
-  pub from mathlib.Algebra.Order.IsBotOne.NeZero use pos
-  pub from mathlib.Core.Data.NeZero.NeZero use mk, ne, out
-  pub from mathlib.Data.Nat.Cast.NeZero.NeZero use nat_cast-ne
-  pub from mathlib.Data.PNat.Defs.NeZero use pnat
+-- ### Multivariate integer polynomials
+--
+-- Note that this duplicates `MvPolynomial`.
 
-mod Odd where
-  pub from mathlib.Algebra.Order.Ring.Basic.Odd use StrictMono-pow
-  pub from mathlib.Algebra.Ring.Parity.Odd use neg-one-pow
+pub mod IsPoly where
+  pub data IsPolyᴰ {ℓ} {α : Type ℓ} : ((α → ℕ) → ℤ) → Type ℓ where
+    projᴰ : (i : α) → IsPolyᴰ {α = α} λ x. ↑ℤ (x i)
+    constᴰ : (n : ℤ) → IsPolyᴰ {α = α} λ _. n
+    subᴰ : (f g : (α → ℕ) → ℤ) → IsPolyᴰ f → IsPolyᴰ g → IsPolyᴰ {α = α} λ x. f x - g x
+    mulᴰ : (f g : (α → ℕ) → ℤ) → IsPolyᴰ f → IsPolyᴰ g → IsPolyᴰ {α = α} λ x. f x * g x
 
-mod PNat where
-  unfoldable pub from mathlib.Data.PNat.Notation.PNat use val
-  unfoldable pub from mathlib.Data.PNat.Prime.PNat use lcm
+pub from IsPoly use IsPolyᴰ
 
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval-X, aeval_def, aeval·, eval-map-algebra_map
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use eval-int_cast-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      IsRoot, comp, eval, eval-C, eval-X, eval-prod, eval-sub, eval₂-eq-eval-map, map
-  pub from mathlib.RingTheory.Polynomial.Cyclotomic.Basic.Polynomial use
-      cyclotomic, cyclotomic-coeff-zero, cyclotomic-eq-prod-X-sub-primitive_roots,
-      degree-cyclotomic-pos, map-cyclotomic, map-cyclotomic_int, nat_degree-cyclotomic
-  pub from mathlib.RingTheory.Polynomial.Cyclotomic.Eval.Polynomial use
-      eval-one-cyclotomic-Prime-pow
-  pub from mathlib.RingTheory.Polynomial.Cyclotomic.Expand.Polynomial use
-      cyclotomic-Irreducible-pow_of_Irreducible-pow
-  pub from mathlib.RingTheory.Polynomial.Cyclotomic.Roots.Polynomial use cyclotomic-Irreducible_rat
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
+unfoldable pub IsPolyᵖ {ℓ} : {α : Type ℓ} → ((α → ℕ) → ℤ) → Ω
+IsPolyᵖ f = ⟪ IsPolyᴰ f ⟫
 
-  pub mod IsRoot where
-    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use def, defᵖ, fold
-    pub from mathlib.RingTheory.Polynomial.Cyclotomic.Roots.Polynomial.IsRoot use cyclotomic_iff
+pub mod IsPoly where
+  mod _ {ℓ} {α : Type ℓ} {f : (α → ℕ) → ℤ} where
+    pub close : IsPolyᴰ f → El (IsPolyᵖ f)
+    unfolding IsPolyᵖ
+    close = prf
 
-mod PowerBasis where
-  pub from mathlib.RingTheory.PowerBasis.PowerBasis use adjoin-eq-top_of_gen-mem-adjoin, finrank
-  unfoldable pub from mathlib.RingTheory.Adjoin.PowerBasis.PowerBasis use of_adjoin_eq_top
-  unfoldable pub from mathlib.RingTheory.PowerBasis.PowerBasis use lift_equiv, map
+    pub «open» {κ} :
+        {Goal : Type κ} ⦃mGoal : Mere Goal⦄ → El (IsPolyᵖ f) → (IsPolyᴰ f → Goal) → Goal
+    unfolding IsPolyᵖ
+    «open» = Prf.open
 
-mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use is_domain, to_submodule
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use equiv_of_eq, val
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subalgebra use top_equiv
+-- A predicate asserting that a function is a multivariate integer polynomial.
+-- (We are being a bit lazy here by allowing many representations for multiplication,
+-- rather than only allowing monomials and addition, but the definition is equivalent
+-- and this is easier to use.)
+abbrev pub IsPoly {ℓ} : {α : Type ℓ} → ((α → ℕ) → ℤ) → Type 0
+IsPoly f = El (IsPolyᵖ f)
 
-mod WithBot where
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
-  unfoldable pub from mathlib.Order.WithBot.WithBot use unbot_d
+pub mod IsPoly where
+  pub proj {ℓ} : {α : Type ℓ} (i : α) → IsPoly λ x. ↑ℤ (x i)
+  unfolding IsPolyᵖ
+  proj i = prf (projᴰ i)
 
-mod Root where
-  pub from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+  pub const {ℓ} : {α : Type ℓ} (n : ℤ) → IsPoly {α = α} λ _. n
+  unfolding IsPolyᵖ
+  const n = prf (constᴰ n)
 
-pub mod IsCyclotomicExtension where
-  mod _ {ℓ} (n : ℕ) ⦃nzn : NeZero n⦄ (A : Type ℓ) where
-    -- If `B` is an `n`-th cyclotomic extension of `A`, then `zeta n A B` is a
-    -- primitive root of unity in `B`.
-    unfoldable pub zeta {κ} :
-        (B : Type κ) ⦃cB : Coded B⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄
-        ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ A B⦄
-        → B
-    zeta B ⦃cen⦄ =
-        Exists.choose (cen.exists_is_primitive_root' n (Set.mem-singleton n) (NeZero.ne n))
+  mod _ {ℓ} {α : Type ℓ} {f g : (α → ℕ) → ℤ} where
+    pub sub : IsPoly f → IsPoly g → IsPoly λ x. f x - g x
+    unfolding IsPolyᵖ
+    sub h₁ h₂ = Prf.bind (λ h₁'. Prf.map (subᴰ f g h₁') h₂) h₁
 
-    mod _ {κ} ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄
-        ⦃algAB : Algebra A B⦄ where
-      -- `zeta n A B` is a primitive `n`-th root of unity.
-      pub zeta_spec : ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ A B⦄ → IsPrimitiveRoot (zeta B) n
-      unfolding zeta
-      zeta_spec = dec (Exists.choose_spec (in_exists (
-            ∥∥₁_map (exists_IsPrimitiveRoot A B (Set.mem-singleton n) (NeZero.ne n))
-              λ (x, hx). (x, enc hx))))
+    pub mul : IsPoly f → IsPoly g → IsPoly λ x. f x * g x
+    unfolding IsPolyᵖ
+    mul h₁ h₂ = Prf.bind (λ h₁'. Prf.map (mulᴰ f g h₁') h₂) h₁
 
-      pub aeval-zeta :
-          ⦃domB : IsDomain B⦄ ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ A B⦄
-          ⦃nzn' : NeZero (ℕ↑ {R = B} n)⦄
-          → Polynomial.aeval· (zeta B) (Polynomial.cyclotomic n A) ≡ 𝟘
-      aeval-zeta =
-          rw (← Polynomial.eval-map-algebra_map, Polynomial.map-cyclotomic)
-            (Polynomial.IsRoot.def.0 (Polynomial.IsRoot.cyclotomic_iff.1 zeta_spec))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub neg : {f : (α → ℕ) → ℤ} → IsPoly f → IsPoly (- f)
+    neg h = rw (← zero-sub) (sub (const 𝟘) h)
 
-      pub zeta-IsRoot :
-          ⦃domB : IsDomain B⦄ ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ A B⦄
-          ⦃nzn' : NeZero (ℕ↑ {R = B} n)⦄
-          → Polynomial.IsRoot (Polynomial.cyclotomic n B) (zeta B)
-      zeta-IsRoot = Polynomial.IsRoot.fold (
-          rw (← Polynomial.map-cyclotomic n (algebra_map A B), ← Polynomial.eval₂-eq-eval-map,
-              ← Polynomial.aeval_def)
-            aeval-zeta)
+    pub add : {f g : (α → ℕ) → ℤ} (hf : IsPoly f) (hg : IsPoly g) → IsPoly (f + g)
+    add hf hg = rw (← sub-neg-eq-add) (sub hf (neg hg))
 
-      pub zeta-pow : ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ A B⦄ → zeta B ^ n ≡ 𝟙
-      zeta-pow = IsPrimitiveRoot.pow-eq-one zeta_spec
+-- The type of multivariate integer polynomials
+unfoldable pub Poly {ℓ} : (α : Type ℓ) → Type ℓ
+Poly α = Subtype λ (f : (α → ℕ) → ℤ). IsPolyᵖ f
 
-pub mod IsPrimitiveRoot where
-  mod _ {ℓ κ} {n : ℕ} ⦃nzn : NeZero n⦄ (K : Type ℓ) ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄
-      ⦃fK : Field K⦄ ⦃rL : CommRing L⦄ ⦃domL : IsDomain L⦄ ⦃algKL : Algebra K L⦄
-      ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄ {ζ : L} (hζ : IsPrimitiveRoot ζ n) where
-    -- The `PowerBasis` given by a primitive root `η`.
-    unfoldable pub power_basis : PowerBasis K L
-    power_basis =
-        PowerBasis.map
-          (Algebra.adjoin-power_basis
-            (Algebra.IsIntegral.is_integral ⦃i = IsCyclotomicExtension.integral ｛ n ｝ˢ K L⦄ ζ))
-          (AlgEquiv.trans
-            (Subalgebra.equiv_of_eq (Algebra.adjoin K ｛ ζ ｝ˢ) ⊤
-              (in_eq (IsCyclotomicExtension.adjoin_primitive_root-eq-top hζ)))
-            Subalgebra.top_equiv)
+pub mod Poly where
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Poly α)
+  unfolding Poly
+  coded = Subtype.coded
 
-    pub power_basis-gen : power_basis.gen ≡ ζ
-    unfolding AlgEquiv.of_alg_hom AlgEquiv.trans Algebra.adjoin-power_basis DFunLike.coe Equiv.trans
-        power_basis MulEquiv.trans PowerBasis.map RingEquiv.trans Subalgebra.equiv_of_eq
-        Subalgebra.top_equiv Subalgebra.val
-    power_basis-gen = refl
+  unfoldable abbrev pub unwrap {ℓ} :
+      {α : Type ℓ} (x : Poly α) → Subtype λ (f : (α → ℕ) → ℤ). IsPolyᵖ f
+  unfolding Poly
+  unwrap x = x
 
-    pub power_basis-dim : power_basis.dim ≡ Polynomial.nat_degree (minpoly K ζ)
-    unfolding Algebra.adjoin-power_basis power_basis Polynomial.nat_degree PowerBasis.map
-        WithBot.rec_bot_coe WithBot.unbot_d
-    power_basis-dim = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance abbrev pub fun_like : FunLike (Poly α) (α → ℕ) ℤ
+    fun_like = record {
+      coe' = λ a. (unwrap a).0;
+      coe_injective' = unfold Poly in Subtype.val-Injective;
+    }
 
-    pub power_basis-gen-mem-adjoin-zeta-sub-one : power_basis.gen ∈ Algebra.adjoin K ｛ ζ - 𝟙 ｝ˢ
-    power_basis-gen-mem-adjoin-zeta-sub-one =
-        let a = Polynomial.aeval {R = K} (ζ - 𝟙) in
-        rw (power_basis-gen, Algebra.adjoin-singleton-eq-range-aeval K (ζ - 𝟙))
-          ((AlgHom.mem-range _).1 (
-            ∣ (𝐗 + 𝟙,
-              map-add a 𝐗 𝟙
-                ∙ ap₂ ◌+◌ (Polynomial.aeval-X (ζ - 𝟙)) (map-one a)
-                ∙ sub-add_cancel ζ 𝟙) ∣₁))
+    instance abbrev pub fun_like-coe : CoeFun (Poly α)
+    fun_like-coe = record { Arrow = (α → ℕ) → ℤ; fn = DFunLike.coe {β = λ _. ℤ} }
 
-    -- The `PowerBasis` given by `η - 𝟙`.
-    unfoldable pub sub_one_power_basis : PowerBasis K L
-    sub_one_power_basis =
-        PowerBasis.of_adjoin_eq_top
-          (IsIntegral.sub
-            (Algebra.IsIntegral.is_integral ⦃i = IsCyclotomicExtension.integral ｛ n ｝ˢ K L⦄ ζ)
-            IsIntegral.one)
-          (in_eq (
-            PowerBasis.adjoin-eq-top_of_gen-mem-adjoin {B = power_basis}
-              power_basis-gen-mem-adjoin-zeta-sub-one))
+    -- The underlying function of a `Poly` is a polynomial
+    pub is_poly : (f : Poly α) → IsPoly ⟦ f ⟧
+    unfolding DFunLike.coe Poly
+    is_poly f = Subtype.property f
 
-    pub sub_one_power_basis-dim :
-        sub_one_power_basis.dim ≡ Polynomial.nat_degree (minpoly K (ζ - 𝟙))
-    unfolding Algebra.adjoin-power_basis sub_one_power_basis PowerBasis.map
-        PowerBasis.of_adjoin_eq_top
-    sub_one_power_basis-dim = refl
+    -- Extensionality for `Poly α`
+    pub ext : {f g : Poly α} → ((x : α → ℕ) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x) → f ≡ g
+    ext {f} {g} h = DFunLike.ext f g h
 
-    pub sub_one_power_basis-gen : sub_one_power_basis.gen ≡ ζ - 𝟙
-    unfolding AlgEquiv.of_alg_hom AlgEquiv.trans Algebra.adjoin-power_basis DFunLike.coe Equiv.trans
-        sub_one_power_basis MulEquiv.trans PowerBasis.map PowerBasis.of_adjoin_eq_top
-        RingEquiv.trans Subalgebra.equiv_of_eq Subalgebra.top_equiv Subalgebra.val
-    sub_one_power_basis-gen = refl
+    pub ext_iff : {f g : Poly α} → f ≡ g ↔ ((x : α → ℕ) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x)
+    ext_iff = (λ e x. ap (λ k. ⟦ k ⟧ x) e, ext)
 
-  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄
-      ⦃rL : CommRing L⦄ ⦃domL : IsDomain L⦄ ⦃algKL : Algebra K L⦄ {n : ℕ} ⦃nzn : NeZero n⦄
-      ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄ {ζ : L} (hζ : IsPrimitiveRoot ζ n) (C : Type μ)
-      ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄ ⦃domC : IsDomain C⦄ ⦃algKC : Algebra K C⦄
-      (hirr : Irreducible (Polynomial.cyclotomic n K)) where
-    -- The equivalence between `L →ₐ⟨ K ⟩ C` and `primitive_roots n C` given by a primitive root
-    -- `ζ`.
-    unfoldable pub embeddings_equiv_primitive_roots : (L →ₐ⟨ K ⟩ C) ≃ ↥ (primitive_roots n C)
-    embeddings_equiv_primitive_roots = Equiv.trans (PowerBasis.lift_equiv (power_basis K hζ)) (
-        Equiv.mk
-          (λ x. (x.0,
-            let instance icen = IsCyclotomicExtension.ne_zero' n K L in
-              ↔_mpr (mem-primitive_roots (NeZero.pos n)) (
-                ↔_mp (Polynomial.IsRoot.cyclotomic_iff ⦃nzn = NeZero.of_FaithfulSMul K C n⦄) (
-                  rw (Polynomial.aeval_def x.0 (minpoly K (power_basis K hζ).gen),
-                      Polynomial.eval₂-eq-eval-map, power_basis-gen K hζ,
-                      ← minpoly-eq-cyclotomic_of_Irreducible hζ hirr, Polynomial.map-cyclotomic _,
-                      ← Polynomial.IsRoot.defᵖ {R = C})
-                    at x.1))))
-          (λ x. (x.0,
-            let instance icen = IsCyclotomicExtension.ne_zero' n K L in
-              rw (Polynomial.aeval_def x.0 (minpoly K (power_basis K hζ).gen),
-                  Polynomial.eval₂-eq-eval-map, power_basis-gen K hζ,
-                  ← minpoly-eq-cyclotomic_of_Irreducible hζ hirr, Polynomial.map-cyclotomic _,
-                  ← Polynomial.IsRoot.defᵖ {R = C})
-                (↔_mpr (Polynomial.IsRoot.cyclotomic_iff ⦃nzn = NeZero.of_FaithfulSMul K C n⦄)
-                  (↔_mp (mem-primitive_roots (NeZero.pos n)) x.1))))
-          (in_all λ _. in_refl) (in_all λ _. in_refl))
+  -- The `i`th projection function, x_i.
+  unfoldable pub proj {ℓ} : {α : Type ℓ} (i : α) → Poly α
+  unfolding Poly
+  proj i = (λ x. ↑ℤ (x i), IsPoly.proj i)
 
-    pub embeddings_equiv_primitive_roots_apply_coe :
-        (φ' : L →ₐ⟨ K ⟩ C) → (⟦ embeddings_equiv_primitive_roots ⟧ φ').0 ≡ ⟦ φ' ⟧ ζ
-    unfolding AlgEquiv.of_alg_hom AlgEquiv.trans Algebra.adjoin-power_basis DFunLike.coe Equiv.trans
-        embeddings_equiv_primitive_roots power_basis MulEquiv.trans PowerBasis.lift_equiv
-        PowerBasis.map RingEquiv.trans Subalgebra.equiv_of_eq Subalgebra.top_equiv Subalgebra.val
-    embeddings_equiv_primitive_roots_apply_coe φ' = refl
+  pub proj_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (i : α) (x : α → ℕ) → ⟦ proj i ⟧ x ≡ ↑ℤ (x i)
+  unfolding DFunLike.coe proj
+  proj_apply i x = refl
 
-pub mod IsCyclotomicExtension where
-  -- If `Irreducible (cyclotomic n K)` (in particular for `K ≡ ℚ`), then the `finrank` of a
-  -- cyclotomic extension is `Nat.totient n`.
-  pub finrank {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (L : Type κ) ⦃cL : Coded L⦄
-      ⦃fK : Field K⦄ ⦃rL : CommRing L⦄ ⦃domL : IsDomain L⦄ ⦃algKL : Algebra K L⦄
-      ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄ (hirr : Irreducible (Polynomial.cyclotomic n K))
-      → Root.finrank K L ≡ Nat.totient n
-  finrank {K} {n} L hirr =
-      let hζ = zeta_spec n K L in
-      PowerBasis.finrank (IsPrimitiveRoot.power_basis K hζ)
-      ∙ IsPrimitiveRoot.power_basis-dim K hζ
-      ∙ ap Polynomial.nat_degree (
-          sym (IsPrimitiveRoot.minpoly-eq-cyclotomic_of_Irreducible hζ hirr ⦃nzn = ne_zero' n K L⦄))
-      ∙ Polynomial.nat_degree-cyclotomic n K
+  -- The constant function with value `n : ℤ`.
+  unfoldable pub const {ℓ} : {α : Type ℓ} (n : ℤ) → Poly α
+  unfolding Poly
+  const n = (λ _. n, IsPoly.const n)
 
-pub mod IsPrimitiveRoot where
-  -- If `L` contains both a primitive `p`-th root of unity and `q`-th root of unity, and
-  -- `Irreducible (cyclotomic (lcm p q) K)` (in particular for `K ≡ ℚ`), then the `finrank K L` is
-  -- at least `Nat.totient (lcm p q)`.
-  pub lcm-totient-le-finrank {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃rL : CommRing L⦄
-      ⦃domL : IsDomain L⦄ ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ {p q : ℕ} {x y : L}
-      (hx : IsPrimitiveRoot x p) (hy : IsPrimitiveRoot y q)
-      (hirr : Irreducible (Polynomial.cyclotomic (Nat.lcm p q) K))
-      → Nat.totient (Nat.lcm p q) ≤ finrank K L
-  unfolding DFunLike.coe Finset.card Finset.filter Finset.range List.filter List.range
-      List.range-loop Multiset.card Multiset.filter Multiset.of_list Multiset.range Nat.totient
-      PNat.lcm PNat.val SetLike.coe ◌∈ᵖ◌
-  lcm-totient-le-finrank {K} {L} ⦃algKL⦄ {p} {q} {x} {y} hx hy hirr =
-      or_elim (Nat.eq-zero-or-pos p) (λ h. rw (h, Nat.lcm-zero_left q) zero-le)
-        λ hp.
-          or_elim (Nat.eq-zero-or-pos q) (λ h. rw (h, Nat.lcm-zero_right p) zero-le)
-            λ hq.
-              let l = NeZero.pnat {a = PNat.lcm (p, hp) (q, hq)} in
-              let s =
-                Algebra.adjoin K
-                  ｛ x ^ (p / Nat.factorization_lcm_left p q)
-                    * y ^ (q / Nat.factorization_lcm_right p q) ｝ˢ in
-              let c : IsPrimitiveRoot _ (PNat.val (PNat.lcm (p, hp) (q, hq))) =
-                pow-mul-pow-lcm hx hy (ne_of_gt hp) (ne_of_gt hq) in
-              subst (λ (n : ℕ). n ≤ finrank K L)
-                (IsCyclotomicExtension.finrank ⦃nzn = l⦄ (↥ s) ⦃rL = _⦄
-                  ⦃domL = Subalgebra.is_domain s⦄ ⦃algKL = _⦄
-                  ⦃cen = adjoin-IsCyclotomicExtension K ⦃nzn = l⦄ c⦄ hirr)
-                (Submodule.finrank-le (⟦ Subalgebra.to_submodule ⦃algRA = algKL⦄ ⟧ s))
+  pub const_apply {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (n : ℤ) (x : α → ℕ) → ⟦ const {α = α} n ⟧ x ≡ n
+  unfolding DFunLike.coe const
+  const_apply n x = refl
 
-  -- If an `n`-th cyclotomic extension of `ℚ` contains a primitive `l`-th root of unity, then
-  -- `l ∣ 2 * n`.
-  pub dvd_of_IsCyclotomicExtension {ℓ} :
-      (n : ℕ) {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ ⦃nzn : NeZero n⦄
-      ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ ℚ K⦄ {ζ : K} {l : ℕ} (hζ : IsPrimitiveRoot ζ l)
-      (hl : l ≢ 0)
-      → l ∣ 2 * n
-  unfolding ◌∣ᵖ◌
-  dvd_of_IsCyclotomicExtension n {K} ⦃nzn⦄ {l} hζ hl =
-      let key = lcm-totient-le-finrank hζ (IsCyclotomicExtension.zeta_spec n ⦃nzn = nzn⦄ ℚ K) (
-        Polynomial.cyclotomic-Irreducible_rat
-          (Nat.lcm-pos (Nat.pos_of_ne-zero hl) (NeZero.pos n ⦃nza = nzn⦄))) in
-      obtain (out_ex (dvd-lcm_right l n)) λ r hr.
-        let key' = (mul-le_iff_le-one_right (Nat.totient-pos.1 (NeZero.pos n ⦃nza = nzn⦄))).0 (
-          le_trans (rw (← out_eq hr) at (Nat.totient_super_multiplicative n r)) (
-            rw
-              (IsCyclotomicExtension.finrank ⦃nzn = nzn⦄ K
-                (Polynomial.cyclotomic-Irreducible_rat (NeZero.pos n ⦃nza = nzn⦄)))
-              at key)) in
-        let rpos = Nat.pos_of_ne-zero λ h.
-          simp (h, mul-zero n, lcm-eq-zero_iff _, ↔-false hl, ↔-false (NeZero.ne n ⦃h = nzn⦄),
-              ∨-false, decode, logic)
-            at hr in
-        or_elim ((Nat.dvd-Prime Nat.Prime.two).0 (Nat.dvd-two_of_totient-le-one rpos key'))
-          (λ e.
-            rw (← out_eq (rw (e, mul-one n) at hr))
-              (dvd-mul_of_dvd_right (dvd-lcm_left l n) (ℕ# 2)))
-          λ e. simp (← out_eq (rw (e, mul_comm n 2) at hr)) (dvd-lcm_left l n)
+  instance abbrev pub has_zero {ℓ} : {α : Type ℓ} → Zero (Poly α)
+  has_zero = record { zero = const (# 0) }
 
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {n : ℕ}
-      ⦃nzn : NeZero n⦄ ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ ℚ K⦄ (hno : Odd n) {ζ x : K} where
-    -- If `x` is a root of unity (spelled as `IsOfFinOrder x`) in an `n`-th cyclotomic extension of
-    -- `ℚ`, where `n` is odd, and `ζ` is a primitive `n`-th root of unity, then there exist `r`
-    -- such that `x ≡ (- ζ) ^ r`.
-    pub exists_neg-pow_of_IsOfFinOrder :
-        (hζ : IsPrimitiveRoot ζ n) (hx : IsOfFinOrder x) → ∃ λ (r : ℕ). x ≡ (- ζ) ^ r
-    unfolding ◌∣ᵖ◌
-    exists_neg-pow_of_IsOfFinOrder hζ hx =
-        let c =
-          of_eq-false {p = ring_char K ≡ᵖ 2} (rw (ring_char-eq-zero, OfNat.zero-ne-of_natᵖ 2)) in
-        let e = eq-order_of hζ in
-        let a : 2 * n ≡ mathlib.GroupTheory.OrderOfElement.order_of (- ζ) =
-          rw (neg-eq-neg-one-mul ζ,
-              Commute.order_of-mul-eq-mul-order_of_of_Coprime (Commute.all (- 𝟙) ζ)
-                (simp (order_of-neg-one, ite-eq_right c, ← e, Nat.Coprime.two_left) hno))
-            (simp (e, order_of-neg-one, ite-eq_right c)) in
-        let g : IsPrimitiveRoot (- ζ) (2 * n) = rw a (order_of _) in
-        obtain (IsOfFinOrder.iff_pow-eq-one.0 hx) λ _ (k, f).
-          obtain ((IsRoot-of_unity_iff k _).0 f) λ l (hl, r).
-            let instance z : NeZero l =
-              NeZero.mk
-                λ h. let (d, m) = Nat.mem-divisors.0 hl in m ((zero-dvd_iff).0 (rw h at d)) in
-            let p =
-              simp
-                (Polynomial.IsRoot.cyclotomic_iff
-                  ⦃nzn = NeZero.mk (NeZero.nat_cast-ne l K ⦃h = NeZero.char_zero⦄)⦄)
-                at r in
-            obtain (out_ex (dvd_of_IsCyclotomicExtension n p NeZero.out)) λ _ d.
-              obtain
-                (eq-pow_of_pow-eq-one ⦃nzk = ne_zero_nat_hmul {n = 2}⦄ g
-                  (rw (out_eq d, pow-mul, pow-eq-one p, one-pow)))
-                λ s (_, t). ∣ (s, sym t) ∣₁
+  instance abbrev pub has_one {ℓ} : {α : Type ℓ} → One (Poly α)
+  has_one = record { one = const (# 1) }
 
-    -- If `x` is a root of unity (spelled as `IsOfFinOrder x`) in an `n`-th cyclotomic extension of
-    -- `ℚ`, where `n` is odd, and `ζ` is a primitive `n`-th root of unity, then there exists `r < n`
-    -- such that `x ≡ ζ ^ r` or `x ≡ - ζ ^ r`.
-    pub exists_pow-or-neg-mul-pow_of_IsOfFinOrder : (hζ : IsPrimitiveRoot ζ n) (hx : IsOfFinOrder x)
-        → ∃ λ (r : ℕ). r < n × (x ≡ ζ ^ r ∨₁ x ≡ - ζ ^ r)
-    exists_pow-or-neg-mul-pow_of_IsOfFinOrder z y =
-        obtain (exists_neg-pow_of_IsOfFinOrder z y) λ r e. ∣ (r % _, (Nat.mod-lt r (NeZero.pos _),
-          rw (eq-order_of z, pow-mod-order_of, e)
-            (simp (neg-pow ζ r) (
-              Or.imp (λ h. rw (Even.neg-one-pow h, one-mul))
-                (λ h. simp (Odd.neg-one-pow {α = K} h, neg-mul {α = K} _, one-mul {M = K}))
-                (Nat.Even.or-Odd r))))) ∣₁
+  unfoldable abbrev pub wrap {ℓ} :
+      {α : Type ℓ} (x : Subtype λ (f : (α → ℕ) → ℤ). IsPolyᵖ f) → Poly α
+  unfolding Poly
+  wrap x = x
 
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rL : CommRing L⦄
-      ⦃fK : Field K⦄ ⦃algKL : Algebra K L⦄ where
-    -- This mathematically trivial result is complementary to `IsPrimitiveRoot.norm-eq-one` below.
-    pub norm-eq-neg-one-pow : {ζ : L} (hζ : IsPrimitiveRoot ζ 2) ⦃domL : IsDomain L⦄
-        → ⟦ Algebra.norm K {S = L} ⟧ ζ ≡ (- 𝟙) ^ finrank K L
-    norm-eq-neg-one-pow hζ =
-        let e : - 𝟙 ≡ ⟦ algebra_map K L ⟧ (- 𝟙) =
-          sym (map-neg (algebra_map K L) 𝟙 ∙ ap (λ y. - y) (map-one (algebra_map K L))) in
-        rw (eq-neg-one_of_two_right hζ, e) (Algebra.norm-algebra_map (- 𝟙))
+  mod _ {ℓ} {α : Type ℓ} where
+    instance abbrev pub wrap-cast : Wrap (Poly α)
+    wrap-cast = record { Inner = Subtype λ (f : (α → ℕ) → ℤ). IsPolyᵖ f; fn = wrap }
 
-    -- If `Irreducible (cyclotomic n K)` (in particular for `K ≡ ℚ`), the norm of a primitive root
-    -- is `𝟙` if `n ≢ 2`.
-    pub norm-eq-one :
-        {n : ℕ} ⦃nzn : NeZero n⦄ {ζ : L} (hζ : IsPrimitiveRoot ζ n) ⦃domL : IsDomain L⦄
-        ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄ (hn : n ≢ 2)
-        (hirr : Irreducible (Polynomial.cyclotomic n K))
-        → ⟦ Algebra.norm K {S = L} ⟧ ζ ≡ 𝟙
-    norm-eq-one {n} hζ hn hirr =
-        by_em (n ≡ 1) (λ h1. rw (one_right_iff.0 (rw h1 at hζ)) (map-one (Algebra.norm K)))
-          λ h1.
-            let instance nz = IsCyclotomicExtension.ne_zero' n K L in
-            let h2 : 2 ≤ n = (Nat.two-le_iff n).1 (NeZero.ne n, h1) in
-            let h1n : 1 < n = unfold ◌<ᵖ◌ ◌≤ᵖ◌ in h2 in
-            rw (← power_basis-gen K hζ,
-                Algebra.PowerBasis-norm-gen-eq-coeff-zero-minpoly (power_basis K hζ),
-                power_basis-gen K hζ, ← minpoly-eq-cyclotomic_of_Irreducible hζ hirr,
-                Polynomial.cyclotomic-coeff-zero K h1n, mul-one {M = K}, power_basis-dim K hζ,
-                ← minpoly-eq-cyclotomic_of_Irreducible hζ hirr,
-                Polynomial.nat_degree-cyclotomic n K)
-              (Even.neg-one-pow (Nat.totient-Even (lt_of_le_of_ne h2 (Ne.symm hn))))
+    instance abbrev pub unwrap-cast : Unwrap (Poly α)
+    unwrap-cast = record { Inner = Subtype λ (f : (α → ℕ) → ℤ). IsPolyᵖ f; fn = unwrap }
 
-  -- If `K` is linearly ordered, the norm of a primitive root is `𝟙` if `n` is odd.
-  pub norm-eq-one_of_linearly_ordered {ℓ κ} :
-      {L : Type ℓ} ⦃cL : Coded L⦄ ⦃rL : CommRing L⦄ {n : ℕ} {ζ : L} (hζ : IsPrimitiveRoot ζ n)
-      {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄ ⦃sorK : IsStrictOrderedRing K⦄
-      ⦃algKL : Algebra K L⦄ (hodd : Odd n)
-      → ⟦ Algebra.norm K {S = L} ⟧ ζ ≡ 𝟙
-  norm-eq-one_of_linearly_ordered {L} {n} {ζ} hζ {K} hodd =
-      Injective.unfold (StrictMono.injective (Odd.StrictMono-pow hodd)) _ _ (
-        sym (map-pow (Algebra.norm K) ζ n)
-        ∙ ap (λ z. ⟦ Algebra.norm K {S = L} ⟧ z) ((iff_def ζ n).0 hζ).0
-        ∙ map-one (Algebra.norm K)
-        ∙ sym (one-pow n))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub has_neg-neg-IsPoly : (f : Poly α) → IsPoly (- ⟦ f ⟧)
+    unfolding DFunLike.coe Poly
+    has_neg-neg-IsPoly f = IsPoly.neg f.1
 
-  pub norm_of_cyclotomic-Irreducible {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rL : CommRing L⦄ ⦃fK : Field K⦄
-      ⦃algKL : Algebra K L⦄ {n : ℕ} ⦃nzn : NeZero n⦄ {ζ : L} (hζ : IsPrimitiveRoot ζ n)
-      ⦃domL : IsDomain L⦄ ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄
-      (hirr : Irreducible (Polynomial.cyclotomic n K))
-      → ⟦ Algebra.norm K {S = L} ⟧ ζ ≡ (if n ≡ᵖ 2 then - 𝟙 else 𝟙)
-  unfolding Finset.card Finset.filter Finset.range List.filter List.range List.range-loop
-      Multiset.card Multiset.filter Multiset.range Nat.gcd Nat.gcd-unary Nat.totient
-  norm_of_cyclotomic-Irreducible {L} {n} {ζ} hζ hirr =
-      by_em (n ≡ 2)
-        (λ e.
-          let t : Nat.totient 2 ≡ 1 = refl in
-          ◌∙◌ {b = - 𝟙}
-            (norm-eq-neg-one-pow (subst (IsPrimitiveRoot ζ) e hζ)
-              ∙ rw (IsCyclotomicExtension.finrank L hirr, e, t, pow-one) refl)
-            (sym (ite-eq_left (in_eq e) {e = 𝟙})))
-        λ hn. norm-eq-one hζ hn hirr ∙ sym (ite-eq_right (λ x. hn (dec x)) {t = - 𝟙})
+    instance abbrev pub has_neg : Neg (Poly α)
+    has_neg = record { neg = λ f. wrap (- ⟦ f ⟧, has_neg-neg-IsPoly f) }
 
-  -- If `Irreducible (cyclotomic n K)` (in particular for `K ≡ ℚ`), then the norm of
-  -- `ζ - 𝟙` is `eval 𝟙 (cyclotomic n ℤ)`.
-  pub sub-one-norm-eq-eval-cyclotomic {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃fK : Field K⦄
-      ⦃algKL : Algebra K L⦄ {n : ℕ} ⦃nzn : NeZero n⦄ {ζ : L} (hζ : IsPrimitiveRoot ζ n)
-      ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄ (h : 2 < n)
-      (hirr : Irreducible (Polynomial.cyclotomic n K))
-      → ⟦ Algebra.norm K {S = L} ⟧ (ζ - 𝟙) ≡ ℤ↑ (Polynomial.eval 𝟙 (Polynomial.cyclotomic n ℤ))
-  sub-one-norm-eq-eval-cyclotomic {K} {L} {n} ⦃nzn⦄ {ζ} hζ h hirr =
-      obtain
-        (IsAlgClosed.exists_root (Polynomial.cyclotomic n (AlgebraicClosure L))
-          (Ne.symm (ne_of_lt (Polynomial.degree-cyclotomic-pos n _ (NeZero.pos n)))))
-        λ z hz. Injective.unfold (RingHom.injective (algebra_map K (AlgebraicClosure L))) _ _ (
-          Algebra.norm-eq-prod_embeddings K (AlgebraicClosure L) ⦃fdKL = fd⦄ ⦃sepKL = sep⦄ (ζ - 𝟙)
-          ∙ S ⦃ifd = fd⦄ ⦃isep = sep⦄
-          ∙ H z hz
-          ∙ sym (map-int_cast (algebra_map K (AlgebraicClosure L)) _))
+    pub has_add-add-IsPoly : (f g : Poly α) → IsPoly (⟦ f ⟧ + ⟦ g ⟧)
+    unfolding DFunLike.coe Poly
+    has_add-add-IsPoly f g = IsPoly.add f.1 g.1
+
+    instance abbrev pub has_add : Add (Poly α)
+    has_add = record { add = λ f g. wrap (⟦ f ⟧ + ⟦ g ⟧, has_add-add-IsPoly f g) }
+
+    pub has_sub-sub-IsPoly : (f g : Poly α) → IsPoly (⟦ f ⟧ - ⟦ g ⟧)
+    unfolding DFunLike.coe Poly
+    has_sub-sub-IsPoly f g = IsPoly.sub f.1 g.1
+
+    instance abbrev pub has_sub : Sub (Poly α)
+    has_sub = record { sub = λ f g. wrap (⟦ f ⟧ - ⟦ g ⟧, has_sub-sub-IsPoly f g) }
+
+    pub has_mul-mul-IsPoly : (f g : Poly α) → IsPoly (⟦ f ⟧ * ⟦ g ⟧)
+    unfolding DFunLike.coe Poly
+    has_mul-mul-IsPoly f g = IsPoly.mul f.1 g.1
+
+    instance abbrev pub has_mul : Mul (Poly α)
+    has_mul = record { mul = λ f g. wrap (⟦ f ⟧ * ⟦ g ⟧, has_mul-mul-IsPoly f g) }
+
+    pub coe-zero : ⟦ 𝟘 {α = Poly α} ⟧ ≡ ⟦ const {α = α} 𝟘 ⟧
+    coe-zero = refl
+
+    pub coe-one : ⟦ 𝟙 {α = Poly α} ⟧ ≡ ⟦ const {α = α} (# 1) ⟧
+    coe-one = refl
+
+    pub coe-neg : (f : Poly α) → ⟦ - f ⟧ ≡ - ⟦ f ⟧
+    unfolding DFunLike.coe Poly
+    coe-neg f = refl
+
+    pub coe-add : (f g : Poly α) → ⟦ f + g ⟧ ≡ ⟦ f ⟧ + ⟦ g ⟧
+    unfolding DFunLike.coe Poly
+    coe-add f g = refl
+
+    pub coe-sub : (f g : Poly α) → ⟦ f - g ⟧ ≡ ⟦ f ⟧ - ⟦ g ⟧
+    unfolding DFunLike.coe Poly
+    coe-sub f g = refl
+
+    pub coe-mul : (f g : Poly α) → ⟦ f * g ⟧ ≡ ⟦ f ⟧ * ⟦ g ⟧
+    unfolding DFunLike.coe Poly
+    coe-mul f g = refl
+
+    pub zero_apply : (x : α → ℕ) → ⟦ 𝟘 {α = Poly α} ⟧ x ≡ # 0
+    unfolding DFunLike.coe const
+    zero_apply x = refl
+
+    pub one_apply : (x : α → ℕ) → ⟦ 𝟙 {α = Poly α} ⟧ x ≡ # 1
+    unfolding DFunLike.coe const
+    one_apply x = refl
+
+    pub neg_apply : (f : Poly α) (x : α → ℕ) → ⟦ - f ⟧ x ≡ - ⟦ f ⟧ x
+    unfolding DFunLike.coe Poly
+    neg_apply f x = refl
+
+    pub add_apply : (f g : Poly α) (x : α → ℕ) → ⟦ f + g ⟧ x ≡ ⟦ f ⟧ x + ⟦ g ⟧ x
+    unfolding DFunLike.coe Poly
+    add_apply f g x = refl
+
+    pub sub_apply : (f g : Poly α) (x : α → ℕ) → ⟦ f - g ⟧ x ≡ ⟦ f ⟧ x - ⟦ g ⟧ x
+    unfolding DFunLike.coe Poly
+    sub_apply f g x = refl
+
+    pub mul_apply : (f g : Poly α) (x : α → ℕ) → ⟦ f * g ⟧ x ≡ ⟦ f ⟧ x * ⟦ g ⟧ x
+    unfolding DFunLike.coe Poly
+    mul_apply f g x = refl
+
+  instance abbrev pub inhabited {ℓ} : (α : Type ℓ) → Inhabited (Poly α)
+  inhabited α = record { default = 𝟘 }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub add_comm_group-add_assoc : (x x' x'' : Poly α) → x + x' + x'' ≐ x + (x' + x'')
+    add_comm_group-add_assoc _ _ _ = in_eq (ext λ _. simp coe-add (by_ring (reify terms) tt))
+
+    pub add_comm_group-zero-add : (x : Poly α) → 𝟘 + x ≐ x
+    unfolding DFunLike.coe const
+    add_comm_group-zero-add _ = in_eq (ext λ _. by_ring (reify terms) tt)
+
+    pub add_comm_group-add-zero : (x : Poly α) → x + 𝟘 ≐ x
+    unfolding DFunLike.coe const
+    add_comm_group-add-zero _ = in_eq (ext λ _. by_ring (reify terms) tt)
+
+    pub add_comm_group-sub-eq-add-neg : (a b : Poly α) → a - b ≐ a + - b
+    unfolding DFunLike.coe Int.sub Poly
+    add_comm_group-sub-eq-add-neg _ _ = in_refl
+
+    pub add_comm_group-zsmul-zero' : (a : Poly α) → zsmul_rec nsmul_rec (# 0) a ≐ 𝟘
+    unfolding nsmul_rec zsmul_rec
+    add_comm_group-zsmul-zero' _ = unfold Int.computes in in_refl
+
+    pub add_comm_group-zsmul-succ' :
+        (n : ℕ) (a : Poly α) → zsmul_rec nsmul_rec (↑ℤ (suc n)) a ≐ zsmul_rec nsmul_rec (↑ℤ n) a + a
+    unfolding nsmul_rec zsmul_rec
+    add_comm_group-zsmul-succ' _ _ = unfold Int.computes in in_refl
+
+    pub add_comm_group-zsmul-neg' :
+        (n : ℕ) (a : Poly α) → zsmul_rec nsmul_rec -⟨ n +1⟩ a ≐ - zsmul_rec nsmul_rec (↑ℤ (suc n)) a
+    unfolding zsmul_rec
+    add_comm_group-zsmul-neg' _ _ = unfold Int.computes in in_refl
+
+    pub add_comm_group-neg-add_cancel : (x : Poly α) → - x + x ≐ 𝟘
+    add_comm_group-neg-add_cancel _ =
+        in_eq (ext λ _. simp (coe-add, coe-neg, neg-add_cancel {G = ℤ} _) (simp zero_apply refl))
+
+    pub add_comm_group-add_comm : (x x' : Poly α) → x + x' ≐ x' + x
+    add_comm_group-add_comm _ _ = in_eq (ext λ _. simp coe-add (by_ring (reify terms) tt))
+
+    instance abbrev pub add_comm_group : AddCommGroup (Poly α)
+    add_comm_group = record {
+      to_add_group = record {
+        to_sub_neg_monoid = record {
+          to_add_monoid =
+              AddMonoid.of_defaults add_comm_group-add_assoc add_comm_group-zero-add
+                add_comm_group-add-zero;
+          to_neg = has_neg;
+          to_sub = has_sub;
+          to_zsmul = record { zsmul = zsmul_rec nsmul_rec };
+          sub_eq_add_neg' = add_comm_group-sub-eq-add-neg;
+          zsmul_zero'' = add_comm_group-zsmul-zero';
+          zsmul_succ'' = add_comm_group-zsmul-succ';
+          zsmul_neg'' = add_comm_group-zsmul-neg';
+        };
+        neg_add_cancel' = add_comm_group-neg-add_cancel;
+      };
+      add_comm' = add_comm_group-add_comm;
+    }
+
+    instance abbrev pub add_group_with_one : AddGroupWithOne (Poly α)
+    add_group_with_one = record {
+      to_int_cast = record { int_cast = const };
+      to_add_monoid_with_one = record {
+        to_nat_cast = record { nat_cast = λ n. const (↑ℤ n) };
+        to_add_monoid = (add_comm_group).to_add_monoid;
+        to_one = has_one;
+        nat_cast_zero' = in_refl;
+        nat_cast_succ' =
+            unfold DFunLike.coe Int.computes Poly const in
+            λ n. in_eq (ext λ x. omega (nat_arith, int_arith));
+      };
+      to_neg = (add_comm_group).to_neg;
+      to_sub = (add_comm_group).to_sub;
+      to_zsmul = (add_comm_group).to_zsmul;
+      sub_eq_add_neg' = (add_comm_group).sub_eq_add_neg';
+      zsmul_zero'' = (add_comm_group).zsmul_zero'';
+      zsmul_succ'' = (add_comm_group).zsmul_succ'';
+      zsmul_neg'' = (add_comm_group).zsmul_neg'';
+      neg_add_cancel' = (add_comm_group).neg_add_cancel';
+      int_cast_of_nat' = λ _. in_refl;
+      int_cast_neg_succ' = unfold DFunLike.coe Int.computes const in λ _. in_refl;
+    }
+
+    instance abbrev pub comm_ring : CommRing (Poly α)
+    comm_ring = record {
+      to_ring = record {
+        to_semiring = record {
+          to_add_comm_monoid = record {
+            to_add_monoid = (add_comm_group).to_add_monoid;
+            add_comm' = unfold law in (add_comm_group).add_comm';
+          };
+          to_monoid =
+              Monoid.of_defaults
+                (λ _ _ _. in_eq (ext λ _. simp mul_apply (by_ring (reify terms) tt)))
+                (λ x. in_eq (ext λ y. rw (mul_apply, one_apply, one-mul (⟦ x ⟧ y))))
+                λ x. in_eq (ext λ y. rw (mul_apply, one_apply, mul-one (⟦ x ⟧ y)));
+          zero_mul' =
+              unfold law in λ x. in_eq (ext λ y. rw (mul_apply, zero_apply, zero-mul (⟦ x ⟧ y)));
+          mul_zero' =
+              unfold law in λ x. in_eq (ext λ y. rw (mul_apply, zero_apply, mul-zero (⟦ x ⟧ y)));
+          left_distrib' =
+              unfold DFunLike.coe Poly in
+              λ x x' x''.
+                in_eq (ext λ x₃. mul-add (⟦ x ⟧ x₃) (DFunLike.coe x' x₃) (DFunLike.coe x'' x₃));
+          right_distrib' =
+              unfold DFunLike.coe Poly in
+              λ x x' x''.
+                in_eq (
+                  ext λ x₃. add-mul (DFunLike.coe x x₃) (DFunLike.coe x' x₃) (DFunLike.coe x'' x₃));
+          to_nat_cast = (add_group_with_one).to_nat_cast;
+          nat_cast_zero' = unfold law in in_eq AddMonoidWithOne.nat_cast-zero;
+          nat_cast_succ' = unfold law in (add_group_with_one).nat_cast_succ';
+        };
+        to_neg = (add_comm_group).to_neg;
+        to_sub = (add_comm_group).to_sub;
+        to_zsmul = (add_comm_group).to_zsmul;
+        sub_eq_add_neg' = unfold law in (add_comm_group).sub_eq_add_neg';
+        zsmul_zero'' = unfold law in (add_comm_group).zsmul_zero'';
+        zsmul_succ'' = unfold law in (add_comm_group).zsmul_succ'';
+        zsmul_neg'' = unfold law in (add_comm_group).zsmul_neg'';
+        neg_add_cancel' = unfold law in (add_comm_group).neg_add_cancel';
+        to_int_cast = (add_group_with_one).to_int_cast;
+        int_cast_of_nat' = unfold law in (add_group_with_one).int_cast_of_nat';
+        int_cast_neg_succ' = unfold law in (add_group_with_one).int_cast_neg_succ';
+      };
+      mul_comm' = unfold law in λ _ _. in_eq (ext λ _. simp mul_apply (by_ring (reify terms) tt));
+    }
+
+    pub induction {κ} :
+        {C : Poly α → Type κ} ⦃mC : (a : Poly α) → Mere (C a)⦄ (H1 : (i : α) → C (proj i))
+        (H2 : (n : ℤ) → C (const n)) (H3 : (f g : Poly α) → C f → C g → C (f - g))
+        (H4 : (f g : Poly α) → C f → C g → C (f * g)) (f : Poly α)
+        → C f
+    unfolding DFunLike.coe const proj
+    induction {C} H1 H2 H3 H4 f = IsPoly.open f.1 λ d. elim d as (λ f pf. C (f, IsPoly.close pf)) [
+      | IsPoly.projᴰ i ↦ H1 i
+      | IsPoly.constᴰ n ↦ H2 n
+      | IsPoly.subᴰ f g (a → ihf) (a' → ihg) ↦ H3 (f, IsPoly.close a) (g, IsPoly.close a') ihf ihg
+      | IsPoly.mulᴰ f g (a → ihf) (a' → ihg) ↦ H4 (f, IsPoly.close a) (g, IsPoly.close a') ihf ihg
+    ]
+
+  -- The sum of squares of a list of polynomials. This is relevant for
+  -- Diophantine equations, because it means that a list of equations
+  -- can be encoded as a single equation: `x ≡ 𝟘 × y ≡ 𝟘 × z ≡ 𝟘` is
+  -- equivalent to `x ^ₙ 2 + y ^ₙ 2 + z ^ₙ 2 ≡ 𝟘`.
+  unfoldable pub sumsq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → List (Poly α) → Poly α
+  sumsq [] = 𝟘
+  sumsq (p ∷ ps) = p * p + sumsq ps
+
+  pub sumsq_nonneg {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (x : α → ℕ) (l : List (Poly α)) → 𝟘 ≤ ⟦ sumsq l ⟧ x
+  unfolding DFunLike.coe const sumsq
+  sumsq_nonneg x [] = le_refl _
+  sumsq_nonneg x (p ∷ ps) = add_nonneg (mul_self_nonneg _) (sumsq_nonneg x ps)
+
+  pub sumsq-eq-zero {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x : α → ℕ) (l : List (Poly α))
+      → ⟦ sumsq l ⟧ x ≡ 𝟘 ↔ List.Forall (λ a. ⟦ a ⟧ x ≡ᵖ 𝟘) l
+  unfolding DFunLike.coe List.Forallᵖ const sumsq
+  sumsq-eq-zero x [] = (λ _. in_true, λ _. refl)
+  sumsq-eq-zero x (p ∷ l) = iff_by (
+      simp (add-eq-zero_iff_of_nonnegᵖ (mul_self_nonneg _) (sumsq_nonneg x l), mul-eq-zeroᵖ,
+        or_self, eqv (sumsq-eq-zero x l), List.forall_consᵖ))
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} where
+    -- Map the index set of variables, replacing x_i with x_(f i).
+    unfoldable pub map : (f : α → β) (g : Poly α) → Poly β
+    unfolding Poly
+    map f g = (λ v. ⟦ g ⟧ (v ∘ f),
+        unfold DFunLike.coe const proj in
+          induction {C = λ g. IsPoly λ v. ⟦ g ⟧ (v ∘ f)} (λ i. IsPoly.proj (f i)) IsPoly.const
+            (λ _ _. IsPoly.sub) (λ _ _. IsPoly.mul) g)
+
+    pub map_apply :
+        ⦃cβ : Coded β⦄ (f : α → β) (g : Poly α) (v : β → ℕ) → ⟦ map f g ⟧ v ≡ ⟦ g ⟧ (v ∘ f)
+    unfolding DFunLike.coe map
+    map_apply f g v = refl
+
+pub from Poly use wrap-cast as Poly-wrap-cast, unwrap-cast as Poly-unwrap-cast
+unfoldable pub from Poly use coded as Poly-coded
+pub from Poly use
+    fun_like as Poly-fun_like, fun_like-coe as Poly-fun_like-coe, has_zero as Poly-has_zero,
+    has_one as Poly-has_one, has_neg as Poly-has_neg, has_add as Poly-has_add,
+    has_sub as Poly-has_sub, has_mul as Poly-has_mul, inhabited as Poly-inhabited,
+    add_comm_group as Poly-add_comm_group, add_group_with_one as Poly-add_group_with_one,
+    comm_ring as Poly-comm_ring
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (S : Set (α → ℕ)) where
+  -- ### Diophantine sets
+
+  unfoldable pub Diophᵖ : Ω
+  Diophᵖ = code_of (
+      ∃₂ λ (β : U {ℓ}).
+        let instance cβ = β.coded in
+        λ (p : Poly (α ⊎ β.carrier)).
+          (v : α → ℕ) → v ∈ᵖ S ⟺ ∃ᵖ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ᵖ # 0)
+
+  -- A set S ⊆ ℕ^α is Diophantine if there exists a polynomial p on `α ⊎ β` such that v ∈ S iff
+  -- there exists t ∈ ℕ^β with p (v, t) = 0.
+  abbrev pub Dioph : Type 0
+  Dioph = El Diophᵖ
+
+pub mod Dioph where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {S : Set (α → ℕ)} where
+    pub ext : {S' : Set (α → ℕ)} (d : Dioph S) (H : (v : α → ℕ) → v ∈ S ↔ v ∈ S') → Dioph S'
+    ext d H = rw (← Set.ext H) d
+
+    pub fold :
+        (h : ∃₂ λ (β : U {ℓ}).
+          let instance cβ = β.coded in
+          λ (p : Poly (α ⊎ β.carrier)).
+            (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ 𝟘)
+        → Dioph S
+    unfolding Diophᵖ
+    fold h =
+        ∃ᵖ_intro U
+          (λ β.
+            let instance cβ = β.coded in
+            ∃ᵖ λ (p : Poly (α ⊎ β.carrier)).
+              ∀ᵖ λ (v : α → ℕ). v ∈ᵖ S ↔ᵖ ∃ᵖ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ᵖ # 0)
+          (λ β.
+            let instance cβ = β.coded in
+            ∃ λ (p : Poly (α ⊎ β.carrier)).
+              (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ # 0)
+          (λ β.
+            let instance cβ = β.coded in
+            λ x.
+              ∃ᵖ_intro (Poly (α ⊎ β.carrier))
+                (λ p.
+                  ∀ᵖ λ (v : α → ℕ). v ∈ᵖ S ↔ᵖ ∃ᵖ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ᵖ # 0)
+                (λ p. (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ # 0)
+                (λ _ x. in_all λ v. enc_iff (x v)) x)
+          h
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub of_no_dummies :
+        (S : Set (α → ℕ)) (p : Poly α) (h : (v : α → ℕ) → v ∈ S ↔ ⟦ p ⟧ v ≡ 𝟘) → Dioph S
+    unfolding DFunLike.coe Poly.map Sum.elim
+    of_no_dummies S p h = fold (
+        witness₂ ⟨ PEmpty ⟩ (Poly.map Sum.inl p)
+          λ v. Iff.trans (h v) (λ e. ∣ (PEmpty.elim, e) ∣₁, λ ex. obtain ex λ t ht. ht))
+
+    pub inject_dummies_lem :
+        {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄ (f : β → γ) (g : γ → Option β)
+        (inv : (x : β) → g (f x) ≡ some x) (p : Poly (α ⊎ β)) (v : α → ℕ)
+        → ∃ (λ (t : β → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ 𝟘)
+          ↔ ∃ λ (t : γ → ℕ). ⟦ Poly.map (Sum.elim Sum.inl (Sum.inr ∘ f)) p ⟧ (Sum.elim v t) ≡ 𝟘
+    unfolding DFunLike.coe Option.elim' Poly.map Sum.elim
+    inject_dummies_lem {β} {γ} f g inv p v =
+        (λ e. ∥∥₁_map e λ (t, ht). (Option.elim' 0 t ∘ g, rw (fun_ext (e₁ t)) ht),
+          λ e. ∥∥₁_map e λ (t, ht). (t ∘ f, rw (fun_ext (e₂ t)) ht))
+      where
+        e₁ : (t : β → ℕ) (s : α ⊎ β)
+            → Sum.elim v (Option.elim' 0 t ∘ g) (Sum.elim Sum.inl (Sum.inr ∘ f) s) ≡ Sum.elim v t s
+        e₁ t (Sum.inl a) = refl
+        e₁ t (Sum.inr b) = ap (Option.elim' 0 t) (inv b)
+
+        e₂ : (t : γ → ℕ) (s : α ⊎ β)
+            → Sum.elim v (t ∘ f) s ≡ Sum.elim v t (Sum.elim Sum.inl (Sum.inr ∘ f) s)
+        e₂ t (Sum.inl a) = refl
+        e₂ t (Sum.inr b) = refl
+
+    pub inject_dummies :
+        {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type ℓ} ⦃cγ : Coded γ⦄ {S : Set (α → ℕ)} (f : β → γ)
+        (g : γ → Option β) (inv : (x : β) → g (f x) ≡ some x) (p : Poly (α ⊎ β))
+        (h : (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : β → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ 𝟘)
+        → ∃ λ (q : Poly (α ⊎ γ)). (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : γ → ℕ). ⟦ q ⟧ (Sum.elim v t) ≡ 𝟘
+    inject_dummies f g inv p h = ∣ (Poly.map (Sum.elim Sum.inl (Sum.inr ∘ f)) p,
+        λ v. Iff.trans (h v) (inject_dummies_lem f g inv p v)) ∣₁
+
+    pub «unfold» : {S : Set (α → ℕ)} (h : Dioph S)
+        → ∃₂ λ (β : U {ℓ}).
+          let instance cβ = β.coded in
+          λ (p : Poly (α ⊎ β.carrier)).
+            (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ 𝟘
+    unfolding Diophᵖ
+    «unfold» {S} h =
+        ∃ᵖ_elim U
+          (λ β.
+            let instance cβ = β.coded in
+            ∃ᵖ λ (p : Poly (α ⊎ β.carrier)).
+              ∀ᵖ λ (v : α → ℕ). v ∈ᵖ S ↔ᵖ ∃ᵖ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ᵖ # 0)
+          (λ β.
+            let instance cβ = β.coded in
+            ∃ λ (p : Poly (α ⊎ β.carrier)).
+              (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ # 0)
+          (λ β.
+            let instance cβ = β.coded in
+            λ x.
+              ∃ᵖ_elim (Poly (α ⊎ β.carrier))
+                (λ p.
+                  ∀ᵖ λ (v : α → ℕ). v ∈ᵖ S ↔ᵖ ∃ᵖ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ᵖ # 0)
+                (λ p. (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : β.carrier → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ # 0)
+                (λ _ x v. dec_iff (x ⬝ v)) x)
+          h
+
+    pub reindex-Dioph : (β : Type ℓ) ⦃cβ : Coded β⦄ {S : Set (α → ℕ)} (f : α → β)
+        → Dioph S
+        → Dioph (set_of λ v. v ∘ f ∈ᵖ S)
+    unfolding DFunLike.coe Poly.map Set Sum.elim ◌∈ᵖ◌
+    reindex-Dioph β f h = fold (
+        obtain₂ («unfold» h) λ γ p pe.
+          let instance cγ = γ.coded in
+          witness₂ γ (Poly.map (Sum.elim (Sum.inl ∘ f) Sum.inr) p) λ v.
+            Iff.trans (pe (v ∘ f))
+              (λ m. ∥∥₁_map m λ (t, ht). (t, subst (λ x. ⟦ p ⟧ x ≡ # 0) (fun_ext (e γ v t)) ht),
+                λ m.
+                  ∥∥₁_map m
+                    λ (t, ht). (t, subst (λ x. ⟦ p ⟧ x ≡ # 0) (sym (fun_ext (e γ v t))) ht)))
+      where
+        e : (δ : U {ℓ}) (v : β → ℕ) (t : δ.carrier → ℕ) (s : α ⊎ δ.carrier)
+            → Sum.elim (v ∘ f) t s ≡ Sum.elim v t (Sum.elim (Sum.inl ∘ f) Sum.inr s)
+        e δ v t (Sum.inl a) = refl
+        e δ v t (Sum.inr b) = refl
+
+    pub DiophList-forall : (l : List (Set (α → ℕ))) (d : List.Forall Diophᵖ l)
+        → Dioph {α = α} (set_of λ v. List.Forallᵖ (v ∈ᵖ◌) l)
+    unfolding List.Forallᵖ Sum.elim
+    DiophList-forall l d = fold (
+        obtain₂ (aux l d) λ β pl h.
+          let instance cβ = β.coded in
+          witness₂ β (Poly.sumsq pl) λ v. Iff.trans (mem v) (
+            Iff.trans (h v)
+              (λ hh. ∥∥₁_map hh λ (t, ht). (t, (Poly.sumsq-eq-zero (Sum.elim v t) pl).1 ht),
+                λ hh. ∥∥₁_map hh λ (t, ht). (t, (Poly.sumsq-eq-zero (Sum.elim v t) pl).0 ht))))
+      where
+        mem : (v : α → ℕ)
+            → v ∈ set_of {α = α → ℕ} (λ w. List.Forallᵖ (w ∈ᵖ◌) l) ↔ List.Forall (λ S. v ∈ᵖ S) l
+        mem v = unfold Set ◌∈ᵖ◌ in Iff.rfl
+
+        pj :
+            {B C : Type ℓ} ⦃cB : Coded B⦄ ⦃cC : Coded C⦄ (j : B → C) (v : α → ℕ) (t : C → ℕ)
+            (p : Poly (α ⊎ B))
+            → ⟦ p ⟧ (Sum.elim v (t ∘ j)) ≡ ⟦ Poly.map (Sum.elim inl (◌∘◌ inr j)) p ⟧ (Sum.elim v t)
+        pj j v t p = sym (
+            Poly.map_apply _ p (Sum.elim v t)
+            ∙ ap (λ w. ⟦ p ⟧ w)
+                (fun_ext λ x.
+                  elim x
+                    as (λ z. Sum.elim v t (Sum.elim inl (◌∘◌ inr j) z) ≡ Sum.elim v (t ∘ j) z) [
+                      | inl a ↦ refl
+                      | inr b ↦ refl
+                    ]))
+
+        fl :
+            {B C : Type ℓ} ⦃cB : Coded B⦄ ⦃cC : Coded C⦄ (j : B → C) (v : α → ℕ) (t : C → ℕ)
+            (pl : List (Poly (α ⊎ B)))
+            → List.Forall (λ (q : Poly (α ⊎ B)). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v (t ∘ j))) (# 0)) pl
+              ↔ List.Forall
+                  (λ (q : Poly (α ⊎ C)). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v t)) (# 0))
+                  (List.map (Poly.map (Sum.elim inl (◌∘◌ inr j))) pl)
+        fl {C} j v t pl =
+            (λ h.
+                (List.forall_map_iff {p = λ (q : Poly (α ⊎ C)). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v t)) (# 0)}
+                    _).1
+                  (List.Forall.imp (λ q hq. in_eq (sym (pj j v t q) ∙ out_eq hq)) h),
+              λ h.
+                List.Forall.imp (λ q hq. in_eq (pj j v t q ∙ out_eq hq))
+                  ((List.forall_map_iff
+                      {p = λ (q : Poly (α ⊎ C)). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v t)) (# 0)} _).0
+                    h))
+
+        cons_case :
+            {S : Set (α → ℕ)} {l : List (Set (α → ℕ))} {β γ : Type ℓ} ⦃cβ : Coded β⦄ ⦃cγ : Coded γ⦄
+            {p : Poly (α ⊎ β)} {pl : List (Poly (α ⊎ γ))}
+            (pe : (v : α → ℕ) → v ∈ S ↔ ∃ λ (t : β → ℕ). ⟦ p ⟧ (Sum.elim v t) ≡ # 0)
+            (ple : (v : α → ℕ)
+              → List.Forall (λ S. v ∈ᵖ S) l
+                ↔ ∃ λ (t : γ → ℕ).
+                  List.Forall (λ (q : Poly (α ⊎ γ)). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v t)) (# 0)) pl)
+            (v : α → ℕ)
+            → List.Forall (λ S. v ∈ᵖ S) (S ∷ l)
+              ↔ ∃ λ (t : β ⊎ γ → ℕ).
+                List.Forall
+                  (λ (q : Poly (α ⊎ (β ⊎ γ))). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v t)) (# 0))
+                  (Poly.map (Sum.elim inl (◌∘◌ inr inl)) p
+                    ∷ List.map (Poly.map (Sum.elim inl (◌∘◌ inr inr))) pl)
+        cons_case {S} {l} {β} {γ} {p} {pl} pe ple v =
+            (λ h.
+                let h' = (List.forall_cons _ S l).0 h in
+                obtain ((pe v).0 h'.0) λ m hm. obtain ((ple v).0 h'.1) λ n hn. ∣ (Sum.elim m n,
+                  (List.forall_cons
+                      (λ (q : Poly (α ⊎ (β ⊎ γ))). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v (Sum.elim m n))) (# 0)) _
+                      _).1
+                    (in_eq (sym (pj inl v (Sum.elim m n) p) ∙ hm),
+                      (fl inr v (Sum.elim m n) pl).0 hn)) ∣₁,
+              λ h. obtain h λ t ht.
+                let h' =
+                  (List.forall_cons (λ (q : Poly (α ⊎ (β ⊎ γ))). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v t)) (# 0))
+                      _ _).0
+                    ht in
+                (List.forall_cons _ S l).1 ((pe v).1 (∣ (t ∘ inl, pj inl v t p ∙ out_eq h'.0) ∣₁),
+                  (ple v).1 (∣ (t ∘ inr, (fl inr v t pl).1 h'.1) ∣₁)))
+
+        aux : (l : List (Set (α → ℕ)))
+            → List.Forall Diophᵖ l
+            → ∃₂ λ (β : U {ℓ}).
+              let instance cβ = β.coded in
+              λ (pl : List (Poly (α ⊎ β.carrier))). (v : α → ℕ)
+                → List.Forall (λ S. v ∈ᵖ S) l
+                  ↔ ∃ λ (t : β.carrier → ℕ).
+                    List.Forall (λ (q : Poly (α ⊎ β.carrier)). ◌≡ᵖ◌ (⟦ q ⟧ (Sum.elim v t)) (# 0)) pl
+        aux [] d = witness₂ ⟨ α ⟩ [] λ v. (λ _. ∣ (λ _. 0, in_true) ∣₁, λ _. in_true)
+        aux (S ∷ l) d =
+            let e = (List.forall_cons _ S l).0 d in
+            obtain₂ (Dioph.unfold e.0) λ β p pe. obtain₂ (aux l e.1) λ γ pl ple.
+              let instance cβ = β.coded in
+              let instance cγ = γ.coded in
+              witness₂ ⟨ β.carrier ⊎ γ.carrier ⟩
+                (Poly.map (Sum.elim inl (◌∘◌ inr inl)) p
+                  ∷ List.map (Poly.map (Sum.elim inl (◌∘◌ inr inr))) pl)
+                (cons_case pe ple)
+
+    -- Diophantine sets are closed under intersection.
+    pub inter : {S S' : Set (α → ℕ)} (d : Dioph S) (d' : Dioph S') → Dioph (S ∩ S')
+    unfolding List.Forallᵖ Set.inter
+    inter {S} {S'} d d' = DiophList-forall [ S, S' ] (in_and d d')
+
+    -- Diophantine sets are closed under union.
+    pub union : {S S' : Set (α → ℕ)} → Dioph S → Dioph S' → Dioph (S ∪ S')
+    unfolding DFunLike.coe Poly Set Set.union Sum.elim ◌∈ᵖ◌
+    union h₁ h₂ = obtain₂ («unfold» h₁) λ β p pe. obtain₂ («unfold» h₂) λ γ q qe.
+        let instance cβ = β.coded in
+        let instance cγ = γ.coded in
+        fold (
+          witness₂ ⟨ β.carrier ⊎ γ.carrier ⟩
+            (Poly.map (Sum.elim Sum.inl (Sum.inr ∘ Sum.inl)) p
+              * Poly.map (Sum.elim Sum.inl (Sum.inr ∘ Sum.inr)) q)
+            λ v.
+              let A =
+                Iff.trans (pe v)
+                  (inject_dummies_lem Sum.inl (Sum.elim some λ _. none) (λ _. refl) p v) in
+              let B =
+                Iff.trans (qe v)
+                  (inject_dummies_lem Sum.inr (Sum.elim (λ _. none) some) (λ _. refl) q v) in
+              (λ h.
+                  or_elim (out_or h) (λ a. ∥∥₁_map (A.0 a) λ (t, e). (t, mul-eq-zero.1 (or_inl e)))
+                    λ b. ∥∥₁_map (B.0 b) λ (t, e). (t, mul-eq-zero.1 (or_inr e)),
+                λ h. obtain h λ t e.
+                  or_elim (mul-eq-zero.0 e) (λ e. in_left (A.1 (∣ (t, e) ∣₁)))
+                    λ e. in_right (B.1 (∣ (t, e) ∣₁))))
+
+    unfoldable pub DiophPFunᵖ : (f : (α → ℕ) →∙ ℕ) → Ω
+    DiophPFunᵖ f = Diophᵖ (set_of λ v. （ v ∘ some-at {α = α} ， v none ） ∈ᵖ PFun.graph f)
+
+    -- A partial function is Diophantine if its graph is Diophantine.
+    abbrev pub DiophPFun : (f : (α → ℕ) →∙ ℕ) → Type 0
+    DiophPFun f = El (DiophPFunᵖ f)
+
+    unfoldable pub DiophFnᵖ : (f : (α → ℕ) → ℕ) → Ω
+    DiophFnᵖ f = Diophᵖ (set_of λ v. f (v ∘ some) ≡ᵖ v none)
+
+    -- A function is Diophantine if its graph is Diophantine.
+    abbrev pub DiophFn : (f : (α → ℕ) → ℕ) → Type 0
+    DiophFn f = El (DiophFnᵖ f)
+
+  pub mod DiophPFun where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : (α → ℕ) →∙ ℕ} where
+      pub fold :
+          (h : Dioph (set_of λ v. （ v ∘ some-at {α = α} ， v none ） ∈ᵖ PFun.graph f)) → DiophPFun f
+      unfolding DiophPFunᵖ
+      fold h = h
+
+      pub «unfold» :
+          (h : DiophPFun f) → Dioph (set_of λ v. （ v ∘ some-at {α = α} ， v none ） ∈ᵖ PFun.graph f)
+      unfolding DiophPFunᵖ
+      «unfold» h = h
+
+  pub mod DiophFn where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : (α → ℕ) → ℕ} where
+      pub fold : (h : Dioph (set_of λ v. f (v ∘ some) ≡ᵖ v none)) → DiophFn f
+      unfolding DiophFnᵖ
+      fold h = h
+
+      pub «unfold» : (h : DiophFn f) → Dioph (set_of λ v. f (v ∘ some) ≡ᵖ v none)
+      unfolding DiophFnᵖ
+      «unfold» h = h
+
+    pub iff_PFun {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ (f : (α → ℕ) → ℕ) → DiophFnᵖ f ≡ DiophPFunᵖ (PFun.lift f)
+    unfolding DiophFnᵖ DiophPFunᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    iff_PFun f =
+        ap Diophᵖ (Set.ext λ v. (λ h. PFun.lift-graph.1 (dec h), λ h. enc (PFun.lift-graph.0 h)))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub reindex-DiophFn : {β : Type ℓ} ⦃cβ : Coded β⦄ {f : (α → ℕ) → ℕ} (g : α → β) (d : DiophFn f)
+        → DiophFn λ v. f (v ∘ g)
+    unfolding DiophFnᵖ Set ◌∈ᵖ◌
+    reindex-DiophFn g d = ext (reindex-Dioph _ (Option.map g) d) λ v. Iff.rfl
+
+    pub ex-Dioph : {β : Type ℓ} ⦃cβ : Coded β⦄ {S : Set (α ⊎ β → ℕ)}
+        → Dioph S
+        → Dioph {α = α} (set_of λ v. ∃ᵖ λ (x : β → ℕ). Sum.elim v x ∈ᵖ S)
+    unfolding DFunLike.coe Poly Poly.map Set Sum.elim ◌∈ᵖ◌
+    ex-Dioph {β} h = obtain₂ («unfold» h) λ γ p pe.
+        let instance cγ = γ.coded in
+        let F : (α ⊎ β) ⊎ γ.carrier → α ⊎ (β ⊎ γ.carrier) =
+          Sum.elim (Sum.elim Sum.inl (Function.comp Sum.inr Sum.inl))
+            (Function.comp Sum.inr Sum.inr) in
+        fold (
+          witness₂ ⟨ β ⊎ γ.carrier ⟩ (Poly.map F p) λ q.
+            (λ hv. obtain (out_ex hv) λ x hx. obtain ((pe (Sum.elim q x)).0 hx) λ t ht.
+                ∣ (Sum.elim x t,
+                  ap (λ r. ⟦ p ⟧ r)
+                      (fun_ext λ s.
+                        elim s
+                          as (λ z. Sum.elim q (Sum.elim x t) (F z) ≡ Sum.elim (Sum.elim q x) t z) [
+                            | Sum.inl a ↦
+                                elim a
+                                  as (λ y.
+                                    Sum.elim q (Sum.elim x t) (F (Sum.inl y))
+                                    ≡ Sum.elim (Sum.elim q x) t (Sum.inl y)) [
+                                      | Sum.inl b ↦ refl
+                                      | Sum.inr b ↦ refl
+                                    ]
+                            | Sum.inr c ↦ refl
+                          ])
+                    ∙ ht) ∣₁,
+              λ hv. obtain hv λ t ht. in_ex (Function.comp t Sum.inl) (
+                (pe (Sum.elim q (Function.comp t Sum.inl))).1 (
+                  ∣ (Function.comp t Sum.inr,
+                    sym (
+                        ap (λ r. ⟦ p ⟧ r)
+                          (fun_ext λ s.
+                            elim s
+                              as (λ z.
+                                Sum.elim q t (F z)
+                                ≡ Sum.elim (Sum.elim q (Function.comp t Sum.inl))
+                                    (Function.comp t Sum.inr) z) [
+                                      | Sum.inl a ↦
+                                          elim a
+                                            as (λ y.
+                                              Sum.elim q t (F (Sum.inl y))
+                                              ≡ Sum.elim (Sum.elim q (Function.comp t Sum.inl))
+                                                  (Function.comp t Sum.inr) (Sum.inl y)) [
+                                                    | Sum.inl b ↦ refl
+                                                    | Sum.inr b ↦ refl
+                                                  ]
+                                      | Sum.inr c ↦ refl
+                                    ]))
+                      ∙ ht) ∣₁))))
+
+    pub ex1-Dioph : {S : Set (Option α → ℕ)}
+        → Dioph S
+        → Dioph {α = α} (set_of λ v. ∃ᵖ λ (x : ℕ). Option.elim' x v ∈ᵖ S)
+    unfolding DFunLike.coe Option.elim' Poly Poly.map Set Sum.elim ◌∈ᵖ◌
+    ex1-Dioph h = obtain₂ («unfold» h) λ γ p pe.
+        let instance cγ = γ.coded in
+        let F : Option α ⊎ γ.carrier → α ⊎ Option γ.carrier =
+          Sum.elim (Option.elim' (Sum.inr none) Sum.inl) (Function.comp Sum.inr some) in
+        fold (
+          witness₂ ⟨ Option γ.carrier ⟩ (Poly.map F p) λ q.
+            (λ hv. obtain (out_ex hv) λ x hx. obtain ((pe (Option.elim' x q)).0 hx) λ t ht.
+                ∣ (Option.elim' x t,
+                  ap (λ r. ⟦ p ⟧ r)
+                      (fun_ext λ s.
+                        elim s
+                          as (λ z.
+                            Sum.elim q (Option.elim' x t) (F z) ≡ Sum.elim (Option.elim' x q) t z) [
+                              | Sum.inl a ↦
+                                  elim a
+                                    as (λ y.
+                                      Sum.elim q (Option.elim' x t) (F (Sum.inl y))
+                                      ≡ Sum.elim (Option.elim' x q) t (Sum.inl y)) [
+                                        | none ↦ refl
+                                        | some b ↦ refl
+                                      ]
+                              | Sum.inr c ↦ refl
+                            ])
+                    ∙ ht) ∣₁,
+              λ hv. obtain hv λ t ht. in_ex (t none) (
+                (pe (Option.elim' (t none) q)).1 (
+                  ∣ (Function.comp t some,
+                    sym (
+                        ap (λ r. ⟦ p ⟧ r)
+                          (fun_ext λ s.
+                            elim s
+                              as (λ z.
+                                Sum.elim q t (F z)
+                                ≡ Sum.elim (Option.elim' (t none) q) (Function.comp t some) z) [
+                                  | Sum.inl a ↦
+                                      elim a
+                                        as (λ y.
+                                          Sum.elim q t (F (Sum.inl y))
+                                          ≡ Sum.elim (Option.elim' (t none) q)
+                                              (Function.comp t some) (Sum.inl y)) [
+                                                | none ↦ refl
+                                                | some b ↦ refl
+                                              ]
+                                  | Sum.inr c ↦ refl
+                                ]))
+                      ∙ ht) ∣₁))))
+
+    pub Dom-Dioph : {f : (α → ℕ) →∙ ℕ} (d : DiophPFun f) → Dioph (PFun.Dom f)
+    unfolding DiophPFunᵖ Option.elim' Set ◌∈ᵖ◌
+    Dom-Dioph {f} d =
+        subst Dioph (Set.ext λ x. iff_by (sym (eqv (PFun.Dom-iff_graph f x)))) (ex1-Dioph d)
+
+    pub abs-Poly-dioph : (p : Poly α) → DiophFn λ v. Int.nat_abs (⟦ p ⟧ v)
+    unfolding DFunLike.coe DiophFnᵖ Poly Poly.map Poly.proj Set.Unwrapᵖ ◌∈ᵖ◌
+    abs-Poly-dioph p =
+        of_no_dummies _ ((Poly.map some p - Poly.proj none) * (Poly.map some p + Poly.proj none))
+          λ v. Iff.trans (dec, enc) Int.nat_abs-eq_iff_mul-eq-zero
+
+    pub proj-dioph : (i : α) → DiophFn λ v. v i
+    unfolding DFunLike.coe Int.computes Poly.proj
+    proj-dioph i = abs-Poly-dioph (Poly.proj i)
+
+  pub mod DiophPFun where
+    pub comp1 {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {S : Set (Option α → ℕ)} (d : Dioph S) {f : (α → ℕ) →∙ ℕ}
+        (df : DiophPFun f)
+        → Dioph (set_of λ v. ∃ᵖ λ (h : v ∈ PFun.Dom f). Option.elim' (PFun.fn f v h) v ∈ᵖ S)
+    unfolding DiophPFunᵖ Option.elim' PFun.Dom PFun.fn PFun.graph Part.Memᵖ Set.Unwrapᵖ Set.inter
+        ◌∈ᵖ◌
+    comp1 {S} d {f} df = ext (ex1-Dioph (inter d df)) λ v.
+        (λ e. obtain (out_ex e) λ x hx.
+            obtain (out_ex (hx ⬝₁))
+              λ hd hg. in_ex hd (subst (λ y. El (Option.elim' y v ∈ᵖ S)) (sym (out_eq hg)) (hx ⬝₀)),
+          λ e. obtain (out_ex e) λ hd hs. in_ex ((f v).get hd) (in_and hs (in_ex hd in_refl)))
+
+  pub mod DiophFn where
+    pub comp1 {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {S : Set (Option α → ℕ)} (d : Dioph S) {f : (α → ℕ) → ℕ}
+        (df : DiophFn f)
+        → Dioph (set_of λ v. Option.elim' (f v) v ∈ᵖ S)
+    unfolding PFun.Dom PFun.fn PFun.lift Part.some ◌∈ᵖ◌
+    comp1 d {f} df =
+        ext (DiophPFun.comp1 d (subst El (iff_PFun f) df))
+          λ v. (λ e. obtain (out_ex e) λ a h. h, λ h. in_ex in_true h)
+
+    pub vec-comp1 :
+        {n : ℕ} {S : Set (Vector3 ℕ (suc n))} (d : Dioph S) {f : Vector3 ℕ n → ℕ} (df : DiophFn f)
+        → Dioph (set_of λ v. Vector3.cons (f v) v ∈ᵖ S)
+    unfolding Fin2.cases' Option.elim' Set Vector3.cons ◌∈ᵖ◌
+    vec-comp1 {n} {S} d {f} df = ext (comp1 (reindex-Dioph _ (Vector3.cons none some) d) df) λ v.
+        let h = subst (λ x. El (x ∈ᵖ S) ↔ El (Vector3.cons (f v) v ∈ᵖ S)) (sym (e' v)) Iff.rfl in h
+      where
+        e : (v : Vector3 ℕ n) (i : Fin2 (suc n))
+            → Option.elim' (f v) v (Vector3.cons none some i) ≡ Vector3.cons (f v) v i
+        e v Fin2.fz = refl
+        e v (Fin2.fs i) = refl
+
+        e' :
+            (v : Vector3 ℕ n) → Option.elim' (f v) v ∘ Vector3.cons none some ≡ Vector3.cons (f v) v
+        e' v = fun_ext (e v)
+
+  -- Deleting the first component preserves the Diophantine property.
+  pub vec-ex1-Dioph : (n : ℕ) {S : Set (Vector3 ℕ (suc n))} (d : Dioph S)
+      → Dioph {α = Fin2 n} (set_of λ v. ∃ᵖ λ (x : ℕ). Vector3.cons x v ∈ᵖ S)
+  unfolding Fin2.cases' Option.elim' Set Vector3.cons ◌∈ᵖ◌
+  vec-ex1-Dioph n {S} d = ext (ex1-Dioph (reindex-Dioph _ (Vector3.cons none some) d)) λ v.
+      (λ m. obtain (out_ex m) λ x hx. in_ex x (subst (λ w. El (w ∈ᵖ S)) (fun_ext (q x v)) hx),
+        λ m.
+          obtain (out_ex m) λ x hx. in_ex x (subst (λ w. El (w ∈ᵖ S)) (sym (fun_ext (q x v))) hx))
     where
-      fd : FiniteDimensional K L
-      fd = IsCyclotomicExtension.finite_dimensional ｛ n ｝ˢ K L
+      q : (x : ℕ) (v : Fin2 n → ℕ) (i : Fin2 (suc n))
+          → Option.elim' x v (Vector3.cons none some i) ≡ Vector3.cons x v i
+      q x v Fin2.fz = refl
+      q x v (Fin2.fs j) = refl
 
-      sep : Algebra.IsSeparable K L
-      sep = (IsCyclotomicExtension.is_galois ｛ n ｝ˢ K L).to_is_separable
+  pub mod DiophFn where
+    pub vec : {n : ℕ} (f : Vector3 ℕ n → ℕ)
+        → DiophFn f ↔ Dioph (set_of λ v. f (v ∘ Fin2.fs) ≡ᵖ v Fin2.fz-at)
+    unfolding DiophFnᵖ Fin2.cases' Option.elim' Set.Unwrapᵖ Vector3.cons ◌∈ᵖ◌
+    vec f =
+        (reindex-Dioph _ (Option.elim' Fin2.fz Fin2.fs), reindex-Dioph _ (Vector3.cons none some))
 
-      P : (σ : L →ₐ⟨ K ⟩ AlgebraicClosure L) → ⟦ σ ⟧ (ζ - 𝟙) ≡ - 𝟙 * (𝟙 - ⟦ σ ⟧ ζ)
-      P σ =
-          let r : ⟦ σ ⟧ ζ - 𝟙 ≡ - 𝟙 * (𝟙 - ⟦ σ ⟧ ζ) = by_ring (reify terms) tt in
-          map-sub σ ζ 𝟙 ∙ ap (λ y. ⟦ σ ⟧ ζ - y) (map-one σ) ∙ r
+  pub mod DiophPFun where
+    pub vec : {n : ℕ} (f : Vector3 ℕ n →∙ ℕ)
+        → DiophPFun f
+          ↔ Dioph {α = Fin2 (n + 1)} (set_of λ v. （ v ∘ Fin2.fs-at ， v Fin2.fz-at ） ∈ᵖ PFun.graph f)
+    unfolding DiophPFunᵖ Fin2.cases' Option.elim' Set.Unwrapᵖ Vector3.cons ◌∈ᵖ◌
+    vec f =
+        (reindex-Dioph _ (Option.elim' Fin2.fz Fin2.fs), reindex-Dioph _ (Vector3.cons none some))
 
-      S : ⦃ifd : FiniteDimensional K L⦄ ⦃isep : Algebra.IsSeparable K L⦄
-          → (∏ λ (σ : L →ₐ⟨ K ⟩ AlgebraicClosure L). ⟦ σ ⟧ (ζ - 𝟙))
-            ≡ ∏∈ (primitive_roots n (AlgebraicClosure L)) λ μ. 𝟙 - μ
-      S =
-          ap (λ f. ∏ f) (fun_ext P)
-          ∙ Finset.prod-mul_distrib
-          ∙ ap (λ x. x * ∏ λ (σ : L →ₐ⟨ K ⟩ AlgebraicClosure L). 𝟙 - ⟦ σ ⟧ ζ)
-              (Finset.prod-const _
-                ∙ ap ((- 𝟙) ^◌) (
-                    Finset.card-univ
-                    ∙ AlgHom.card K L (AlgebraicClosure L)
-                    ∙ IsCyclotomicExtension.finrank L hirr)
-                ∙ Even.neg-one-pow (Nat.totient-Even h))
-          ∙ one-mul _
-          ∙ Fintype.prod-equiv (embeddings_equiv_primitive_roots hζ (AlgebraicClosure L) hirr)
-              (λ σ. 𝟙 - ⟦ σ ⟧ ζ) (λ μ. 𝟙 - μ.0)
-              (λ σ.
-                unfold AlgEquiv.of_alg_hom AlgEquiv.trans Algebra.adjoin-power_basis DFunLike.coe
-                  Equiv.trans embeddings_equiv_primitive_roots power_basis MulEquiv.trans
-                  PowerBasis.lift_equiv PowerBasis.map RingEquiv.trans Subalgebra.equiv_of_eq
-                  Subalgebra.top_equiv Subalgebra.val in
-                refl)
-          ∙ ap (λ t. ∏∈ t λ (μ : ↥ (primitive_roots n (AlgebraicClosure L))). 𝟙 - μ.0)
-              (Finset.univ-eq-attach _)
-          ∙ Finset.prod-attach _ _
-
-      H : (z : AlgebraicClosure L)
-          → Polynomial.IsRoot (Polynomial.cyclotomic n (AlgebraicClosure L)) z
-          → (∏∈ (primitive_roots n (AlgebraicClosure L)) λ μ. 𝟙 - μ)
-            ≡ ℤ↑ (Polynomial.eval (# 1) (Polynomial.cyclotomic n ℤ))
-      H z hz =
-          sym (
-            ap (Polynomial.eval 𝟙) (
-              Polynomial.cyclotomic-eq-prod-X-sub-primitive_roots (
-                (Polynomial.IsRoot.cyclotomic_iff
-                    ⦃nzn = NeZero.of_FaithfulSMul K (AlgebraicClosure L) n
-                      ⦃nzn = IsCyclotomicExtension.ne_zero' n K L⦄⦄).0
-                  hz))
-            ∙ Polynomial.eval-prod _ _ 𝟙
-            ∙ ap (Finset.prod (primitive_roots n (AlgebraicClosure L))) (
-                fun_ext
-                  λ μ. Polynomial.eval-sub _ _ 𝟙 ∙ ap₂ ◌-◌ Polynomial.eval-X Polynomial.eval-C))
-          ∙ ap (Polynomial.eval 𝟙) (sym (Polynomial.map-cyclotomic_int n _))
-          ∙ ap
-              (λ x. Polynomial.eval x (
-                Polynomial.map (Int.cast_ring_hom (AlgebraicClosure L))
-                  (Polynomial.cyclotomic n ℤ)))
-              (sym Int.cast-one)
-          ∙ Polynomial.eval-int_cast-map _ _ (# 1)
-          ∙ ap
-              (λ x.
-                ⟦ Int.cast_ring_hom (AlgebraicClosure L) ⟧
-                  (Polynomial.eval x (Polynomial.cyclotomic n ℤ)))
-              Int.cast-id
-          ∙ eq-int_cast _ _
-
-  -- If `IsPrimePow n`, `n ≢ 2` and `Irreducible (cyclotomic n K)` (in particular for
-  -- `K ≡ ℚ`), then the norm of `ζ - 𝟙` is `Nat.min_fac n`.
-  pub sub-one-norm-IsPrimePow {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃fK : Field K⦄
-      ⦃algKL : Algebra K L⦄ {n : ℕ} ⦃nzn : NeZero n⦄ {ζ : L} (hζ : IsPrimitiveRoot ζ n)
-      (hn : IsPrimePow n) ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄
-      (hirr : Irreducible (Polynomial.cyclotomic n K)) (h : n ≢ 2)
-      → ⟦ Algebra.norm K {S = L} ⟧ (ζ - 𝟙) ≡ ℕ↑ (Nat.min_fac n)
-  unfolding DFunLike.coe List.to_finset Multiset.to_finsupp Nat.factorization Nat.prime_factors
-  sub-one-norm-IsPrimePow {n} hζ hn hirr h =
-      let h2 : 2 < n = lt_of_le_of_ne (Nat.succ-le_of_lt (IsPrimePow.one-lt hn)) (Ne.symm h) in
-      let hpr : Nat.Prime (Nat.min_fac n) = Nat.min_fac-Prime (IsPrimePow.ne-one hn) in
-      rw (sub-one-norm-eq-eval-cyclotomic hζ h2 hirr) (
-        obtain
-          (Nat.exists_eq-succ_of_ne-zero (
-            (Finsupp.mem-support-to_fun (Nat.factorization n) (Nat.min_fac n)).0 (
-              Nat.mem-prime_factors_iff_mem-prime_factors_list.1
-                ((Nat.mem-prime_factors_list (IsPrimePow.ne-zero hn)).1 (hpr, Nat.min_fac-dvd n)))))
-          λ k hk.
-            let e : Nat.min_fac n ^ (k + 1) ≡ n =
-              rw hk at (IsPrimePow.min_fac-pow-factorization-eq hn) in
-            subst (λ m. ℤ↑ (Polynomial.eval (# 1) (Polynomial.cyclotomic m ℤ)) ≡ ℕ↑ (Nat.min_fac n))
-              e
-              (rw (Polynomial.eval-one-cyclotomic-Prime-pow k ⦃hn = Fact.mk hpr⦄)
-                (Int.cast-nat_cast (Nat.min_fac n))))
-
-  pub minpoly-sub-one-eq-cyclotomic-comp {ℓ κ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
-      ⦃algKA : Algebra K A⦄ ⦃domA : IsDomain A⦄ {n : ℕ} ⦃nzn : NeZero n⦄ {ζ : A}
-      ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K A⦄ (hζ : IsPrimitiveRoot ζ n)
-      (h : Irreducible (Polynomial.cyclotomic n K))
-      → minpoly K (ζ - 𝟙) ≡ Polynomial.comp (Polynomial.cyclotomic n K) (𝐗 + 𝟙)
-  minpoly-sub-one-eq-cyclotomic-comp {A} {K} {n} {ζ} hζ h =
-      let this = IsCyclotomicExtension.ne_zero' n K A in
-      rw
-        (let a : ζ - 𝟙 ≡ ζ + ⟦ algebra_map K A ⟧ (- 𝟙) =
-              simp (sub-eq-add-neg {G = A} _, map-neg {G = K} {H = A} {F = K →+* A} _, map-one) in
-            a,
-          minpoly-add-algebra_map, minpoly-eq-cyclotomic_of_Irreducible hζ h ⦃nzn = this⦄)
-        (simp
-          (map-neg {G = K} {H = K [X]} {F = K →+* K [X]} _, map-one, sub-neg-eq-add {α = K [X]} _))
-
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃fK : Field K⦄
-      ⦃algKL : Algebra K L⦄ where
-    -- If `Irreducible (cyclotomic (p ^ (k + 1)) K)` (in particular for `K ≡ ℚ`) and `p` is a prime,
-    -- then the norm of `ζ ^ (p ^ s) - 𝟙` is `p ^ (p ^ s)` if `p ^ (k - s + 1) ≢ 2`. See the next
-    -- lemmas for similar results.
-    pub norm-pow-sub-one_of_Prime-pow-ne-two :
-        {p : ℕ} {ζ : L} {k s : ℕ} (hζ : IsPrimitiveRoot ζ (p ^ (k + 1)))
-        ⦃hpri : Fact (Nat.Primeᵖ p)⦄ ⦃cep : IsCyclotomicExtension ｛ p ^ (k + 1) ｝ˢ K L⦄
-        (hirr : Irreducible (Polynomial.cyclotomic (p ^ (k + 1)) K)) (hs : s ≤ k)
-        (htwo : p ^ (k - s + 1) ≢ 2)
-        → ⟦ Algebra.norm K {S = L} ⟧ (ζ ^ p ^ s - 𝟙) ≡ ℕ↑ p ^ p ^ s
-    unfolding IntermediateField.AdjoinSimple.gen Nat.sub
-    norm-pow-sub-one_of_Prime-pow-ne-two {p} {ζ} {k} {s} hζ hirr hs htwo =
-        Algebra.norm-eq-norm-adjoin K (ζ ^ p ^ s - 𝟙) ∙ ap₂ (λ a b. a ^ b) (H ∙ ap ℕ↑ hmin) hfr
+  pub mod DiophFn where
+    pub compn : {α : Type 0} ⦃cα : Coded α⦄ {n : ℕ} {S : Set (α ⊎ Fin2 n → ℕ)}
+        → Dioph S
+        → {f : Vector3 ((α → ℕ) → ℕ) n} → VectorAllP DiophFnᵖ f
+        → Dioph (set_of λ v. Sum.elim v (λ (i : Fin2 n). f i v) ∈ᵖ S)
+    unfolding Fin2.cases' Option.elim' Sum.elim Vector3.cons
+    compn {α} {n} {S} h₁ {f} h₂ = go n S h₁ f h₂
       where
-        hpr : Nat.Prime p
-        hpr = Fact.out
+        zc : (g : Vector3 ((α → ℕ) → ℕ) zero) (v : α → ℕ) (x : α ⊎ Fin2 zero)
+            → v (Sum.elim (λ a. a) Fin2.elim0 x) ≡ Sum.elim v (λ i. g i v) x
+        zc g v (Sum.inl a) = refl
+        zc g v (Sum.inr i) =
+            Fin2.elim0
+              {C = λ x.
+                v (Sum.elim (λ a. a) Fin2.elim0 (Sum.inr i))
+                ≡ Sum.elim v (λ i'. g i' v) (Sum.inr i)}
+              i
 
-        nz1 : NeZero (p ^ (k + 1))
-        nz1 = record { out' = pow-ne-zero (k + 1) (Nat.Prime.ne-zero hpr) }
+        sc :
+            (m : ℕ) (f0 : (α → ℕ) → ℕ) (fl : Vector3 ((α → ℕ) → ℕ) m) (v : α → ℕ)
+            (x : α ⊎ Fin2 (suc m))
+            → Option.elim'
+                (f0 λ a. Sum.elim v (λ i. fl i v) (Sum.inl a))
+                (Sum.elim v λ i. fl i v)
+                (Sum.elim (λ a. some (Sum.inl a)) (Vector3.cons none λ i. some (Sum.inr i)) x)
+              ≡ Sum.elim v (λ i. Vector3.cons f0 fl i v) x
+        sc m f0 fl v (Sum.inl a) = refl
+        sc m f0 fl v (Sum.inr Fin2.fz) = refl
+        sc m f0 fl v (Sum.inr (Fin2.fs i)) = refl
 
-        nz2 : NeZero (p ^ (k - s + 1))
-        nz2 = record { out' = pow-ne-zero (k - s + 1) (Nat.Prime.ne-zero hpr) }
+        go : (m : ℕ) (T : Set (α ⊎ Fin2 m → ℕ))
+            → Dioph T
+            → (g : Vector3 ((α → ℕ) → ℕ) m) → VectorAllP DiophFnᵖ g
+            → Dioph (set_of λ v. Sum.elim v (λ i. g i v) ∈ᵖ T)
+        go zero T d g _ =
+            subst Dioph (ap set_of (fun_ext λ v. ap (λ w. w ∈ᵖ T) (fun_ext (zc g v))))
+              (reindex-Dioph α (Sum.elim (λ a. a) Fin2.elim0) d)
+        go (suc m) T d g h =
+            Vector3.cons_elim
+              {C = λ g. VectorAllP DiophFnᵖ g → Dioph (set_of λ v. Sum.elim v (λ i. g i v) ∈ᵖ T)}
+              (λ f0 fl h.
+                let (df, dfl) = (VectorAllP.cons DiophFnᵖ f0 fl).0 h in
+                subst Dioph
+                  (unfold Set ◌∈ᵖ◌ in
+                    ap set_of (fun_ext λ v. ap (λ w. w ∈ᵖ T) (fun_ext (sc m f0 fl v))))
+                  (go m _
+                    (comp1
+                      (reindex-Dioph (Option (α ⊎ Fin2 m))
+                        (Sum.elim (λ a. some (Sum.inl a)) (Vector3.cons none λ i. some (Sum.inr i)))
+                        d)
+                      (reindex-DiophFn Sum.inl df))
+                    fl dfl))
+              g h
 
-        hle : k - s + 1 ≤ k + 1
-        hle = omega nat_arith
+  pub Dioph-comp :
+      {α : Type 0} ⦃cα : Coded α⦄ {n : ℕ} {S : Set (Vector3 ℕ n)} (d : Dioph S)
+      (f : Vector3 ((α → ℕ) → ℕ) n) (df : VectorAllP DiophFnᵖ f)
+      → Dioph (set_of λ v. ◌∈ᵖ◌ {α = Fin2 n → ℕ} (λ i. f i v) S)
+  unfolding Set Set.Unwrapᵖ Sum.elim ◌∈ᵖ◌
+  Dioph-comp d f df = DiophFn.compn (reindex-Dioph _ inr d) df
 
-        hirr₁ : Irreducible (Polynomial.cyclotomic (p ^ (k - s + 1)) K)
-        hirr₁ = Polynomial.cyclotomic-Irreducible-pow_of_Irreducible-pow hpr hle hirr
+  pub mod DiophFn where
+    pub comp :
+        {α : Type 0} ⦃cα : Coded α⦄ {n : ℕ} {f : Vector3 ℕ n → ℕ} (df : DiophFn f)
+        (g : Vector3 ((α → ℕ) → ℕ) n) (dg : VectorAllP DiophFnᵖ g)
+        → DiophFn λ v. f λ i. g i v
+    unfolding DiophFnᵖ Fin2.cases' Set.Unwrapᵖ Vector3.cons ◌∈ᵖ◌
+    comp {f} df g dg =
+        Dioph-comp ((vec f).0 df) (Vector3.cons (λ v. v none) λ i v. g i (v ∘ some)) (
+          (VectorAllP.cons DiophFnᵖ _ _).1 (proj-dioph none,
+            (VectorAllP.iff_forall DiophFnᵖ _).1
+              λ i. reindex-DiophFn {f = g i} some ((VectorAllP.iff_forall DiophFnᵖ g).0 dg i)))
 
-        hη : IsPrimitiveRoot (ζ ^ p ^ s - 𝟙 + 𝟙) (p ^ (k + 1 - s))
-        hη = rw (sub-add_cancel (ζ ^ p ^ s) 𝟙) (
-            pow (Nat.pos_of_NeZero (p ^ (k + 1))) hζ (
-              rw (← pow-add p s (k + 1 - s), add_comm s,
-                  Nat.sub-add_cancel (le_trans hs (Nat.le-succ k)))
-                refl))
+  pub proj-dioph_of_nat :
+      {n : ℕ} (m : ℕ) ⦃ltmn : Fin2.IsLt m n⦄ → DiophFn {α = Fin2 n} λ v. v (Fin2.of_nat' m)
+  proj-dioph_of_nat m = proj-dioph _
 
-        hη' : IsPrimitiveRoot (ζ ^ p ^ s - 𝟙 + 𝟙) (p ^ (k - s + 1))
-        hη' = rw (Nat.sub-add_comm hs) at hη
+  mod _ {α : Type 0} ⦃cα : Coded α⦄ where
+    pub const-dioph : (n : ℕ) → DiophFn (Function.const (α → ℕ) n)
+    unfolding DFunLike.coe Function.const Int.computes Poly.const
+    const-dioph n = abs-Poly-dioph (Poly.const (ℕ↑ n))
 
-        m1 : ζ ^ p ^ s - 𝟙 ∈ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 + 𝟙 ｝ˢ
-        m1 = rw (add-sub_cancel_right (ζ ^ p ^ s - 𝟙) 𝟙) at (
-            sub-mem (IntermediateField.mem-adjoin_simple_self K (ζ ^ p ^ s - 𝟙 + 𝟙))
-              (one-mem (IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 + 𝟙 ｝ˢ)))
-
-        m2 : ζ ^ p ^ s - 𝟙 + 𝟙 ∈ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ
-        m2 =
-            add-mem (IntermediateField.mem-adjoin_simple_self K (ζ ^ p ^ s - 𝟙))
-              (one-mem (IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ))
-
-        hEq :
-            IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ
-            ≡ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 + 𝟙 ｝ˢ
-        hEq =
-            le_antisymm (IntermediateField.adjoin_simple_le_iff.1 m1)
-              (IntermediateField.adjoin_simple_le_iff.1 m2)
-
-        hcyc' :
-            IsCyclotomicExtension
-              ｛ p ^ (k - s + 1) ｝ˢ
-              K
-              (↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 + 𝟙 ｝ˢ)
-        hcyc' =
-            IntermediateField-adjoin-IsCyclotomicExtension K
-              ⦃intKL = IsCyclotomicExtension.integral ｛ p ^ (k + 1) ｝ˢ K L⦄ hη'
-
-        hcyc :
-            IsCyclotomicExtension
-              ｛ p ^ (k - s + 1) ｝ˢ
-              K
-              (↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ)
-        hcyc =
-            subst
-              (λ (F : IntermediateField K L). IsCyclotomicExtension ｛ p ^ (k - s + 1) ｝ˢ K (↥ F))
-              (sym hEq) hcyc'
-
-        hη₁ :
-            IsPrimitiveRoot
-              (IntermediateField.AdjoinSimple.gen K (ζ ^ p ^ s - 𝟙) + 𝟙)
-              (p ^ (k - s + 1))
-        hη₁ = coe-SubmonoidClass_iff.0 hη'
-
-        H :
-            ⟦ Algebra.norm K {S = ↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ} ⟧
-              (IntermediateField.AdjoinSimple.gen K (ζ ^ p ^ s - 𝟙))
-            ≡ ℕ↑ (Nat.min_fac (p ^ (k - s + 1)))
-        H =
-            ap (λ x. ⟦ Algebra.norm K {S = ↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ} ⟧ x)
-              (sym (add-sub_cancel_right (IntermediateField.AdjoinSimple.gen K (ζ ^ p ^ s - 𝟙)) 𝟙))
-            ∙ sub-one-norm-IsPrimePow hη₁
-                (IsPrimePow.pow (Nat.Prime.is_prime_pow hpr) (Nat.succ-ne-zero (k - s)))
-                ⦃cen = hcyc⦄ hirr₁ htwo
-
-        hmin : Nat.min_fac (p ^ (k - s + 1)) ≡ p
-        hmin = Nat.pow-min_fac (Nat.succ-ne-zero (k - s)) ∙ Nat.Prime.min_fac-eq hpr
-
-        cancel : (a b : ℕ) {x y : ℕ} → a ≢ 0 → b ≢ 0 → a * b * x ≡ a * b * y → x ≡ y
-        cancel a b {x} {y} ha hb h =
-            mul_left_cancel₀ hb (mul_left_cancel₀ ha (sym (mul_assoc a b x) ∙ h ∙ mul_assoc a b y))
-
-        hp1 : p - 1 ≢ 0
-        hp1 = ne_of_gt (tsub-pos_iff_lt.1 (Nat.Prime.one-lt hpr))
-
-        hpk : p ^ (k - s) ≢ 0
-        hpk = pow-ne-zero (k - s) (Nat.Prime.ne-zero hpr)
-
-        e :
-            p ^ (k - s) * (p - 1) * finrank (↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ) L
-            ≡ p ^ k * (p - 1)
-        e =
-            ap (λ a. a * finrank (↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ) L)
-              (sym (
-                IsCyclotomicExtension.finrank (↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ)
-                  ⦃cen = hcyc⦄ hirr₁
-                ∙ Nat.totient-Prime-pow hpr (Nat.succ-pos (k - s))))
-            ∙ Module.finrank-mul-finrank K (↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ) L
-            ∙ IsCyclotomicExtension.finrank L hirr
-            ∙ Nat.totient-Prime-pow hpr (Nat.succ-pos k)
-
-        r : p ^ (k - s) * (p - 1) * p ^ s ≡ p ^ k * (p - 1)
-        r =
-            rw (mul_assoc (p ^ (k - s)), mul_comm (p - 1) (p ^ s), ← mul_assoc (p ^ (k - s)),
-                ← pow-add p (k - s) s, Nat.sub-add_cancel hs)
-              refl
-
-        hfr : finrank (↥ IntermediateField.adjoin K ｛ ζ ^ p ^ s - 𝟙 ｝ˢ) L ≡ p ^ s
-        hfr = cancel (p ^ (k - s)) (p - 1) hpk hp1 (e ∙ sym r)
-
-    -- If `Irreducible (cyclotomic (p ^ (k + 1)) K)` (in particular for `K ≡ ℚ`) and `p` is a prime,
-    -- then the norm of `ζ ^ (p ^ s) - 𝟙` is `p ^ (p ^ s)` if `p ≢ 2`.
-    pub norm-pow-sub-one_of_Prime-ne-two :
-        {p : ℕ} {ζ : L} {k : ℕ} (hζ : IsPrimitiveRoot ζ (p ^ (k + 1))) ⦃hpri : Fact (Nat.Primeᵖ p)⦄
-        ⦃cep : IsCyclotomicExtension ｛ p ^ (k + 1) ｝ˢ K L⦄
-        (hirr : Irreducible (Polynomial.cyclotomic (p ^ (k + 1)) K)) {s : ℕ} (hs : s ≤ k)
-        (hodd : p ≢ 2)
-        → ⟦ Algebra.norm K {S = L} ⟧ (ζ ^ p ^ s - 𝟙) ≡ ℕ↑ p ^ p ^ s
-    unfolding Nat.pow
-    norm-pow-sub-one_of_Prime-ne-two {k} hζ hirr {s} hs hodd =
-        norm-pow-sub-one_of_Prime-pow-ne-two hζ hirr hs λ e. hodd (
-          eq_of_Prime-pow-eq {k₂ = 1} (Nat.Prime.iff.0 Fact.out) (Nat.Prime.iff.0 Nat.Prime.two)
-            (Nat.succ-pos (k - s)) e)
-
-    -- If `Irreducible (cyclotomic (p ^ (k + 1)) K)` (in particular for `K ≡ ℚ`) and `p` is an odd
-    -- prime, then the norm of `ζ - 𝟙` is `p`.
-    pub norm-sub-one_of_Prime-ne-two :
-        {p : ℕ} {ζ : L} {k : ℕ} (hζ : IsPrimitiveRoot ζ (p ^ (k + 1))) ⦃hpri : Fact (Nat.Primeᵖ p)⦄
-        ⦃cep : IsCyclotomicExtension ｛ p ^ (k + 1) ｝ˢ K L⦄
-        (hirr : Irreducible (Polynomial.cyclotomic (p ^ (k + 1)) K)) (h : p ≢ 2)
-        → ⟦ Algebra.norm K {S = L} ⟧ (ζ - 𝟙) ≡ ℕ↑ p
-    unfolding Nat.pow
-    norm-sub-one_of_Prime-ne-two {p} {ζ} {k} hζ hirr h =
-        let H = norm-pow-sub-one_of_Prime-ne-two hζ hirr (Nat.zero-le k) h in
-        ap (λ x. ⟦ Algebra.norm K {S = L} ⟧ (x - 𝟙)) (sym (pow-one ζ)) ∙ H ∙ pow-one (ℕ↑ p)
-
-    -- If `Irreducible (cyclotomic p K)` (in particular for `K ≡ ℚ`) and `p` is an odd prime,
-    -- then the norm of `ζ - 𝟙` is `p`.
-    pub norm-sub-one_of_Prime-ne-two' :
-        {p : ℕ} {ζ : L} ⦃hpri : Fact (Nat.Primeᵖ p)⦄ ⦃hcyc : IsCyclotomicExtension ｛ p ｝ˢ K L⦄
-        (hζ : IsPrimitiveRoot ζ p) (hirr : Irreducible (Polynomial.cyclotomic p K)) (h : p ≢ 2)
-        → ⟦ Algebra.norm K {S = L} ⟧ (ζ - 𝟙) ≡ ℕ↑ p
-    norm-sub-one_of_Prime-ne-two' {p} {ζ} ⦃hcyc⦄ hζ hirr h =
-        let e = sym (pow-one p) in
-        norm-sub-one_of_Prime-ne-two {k = 0} (subst (IsPrimitiveRoot ζ) e hζ)
-          ⦃cep = subst (λ m. IsCyclotomicExtension ｛ m ｝ˢ K L) e hcyc⦄
-          (subst (λ m. Irreducible (Polynomial.cyclotomic m K)) e hirr) h
-
-    -- If `Irreducible (cyclotomic (2 ^ (k + 1)) K)` (in particular for `K ≡ ℚ`), then the norm of
-    -- `ζ ^ (# 2 ^ k) - 𝟙` is `(- # 2) ^ (# 2 ^ k)`.
-    pub norm-pow-sub-one-two :
-        {ζ : L} {k : ℕ} (hζ : IsPrimitiveRoot ζ (2 ^ (k + 1)))
-        ⦃cek : IsCyclotomicExtension ｛ 2 ^ (k + 1) ｝ˢ K L⦄
-        (hirr : Irreducible (Polynomial.cyclotomic (2 ^ (k + 1)) K))
-        → ⟦ Algebra.norm K {S = L} ⟧ (ζ ^ ℕ# 2 ^ k - 𝟙) ≡ (-# 2) ^ ℕ# 2 ^ k
-    unfolding Nat.sub
-    norm-pow-sub-one-two {ζ} {k} hζ hirr =
-        let this : IsPrimitiveRoot (ζ ^ #' {α = ℕ} 2 ^ k) (2 ^ (k + 1) / #' 2 ^ k) =
-          pow_of_dvd hζ (λ h. two-ne-zero {α = ℕ} (eq-zero_of_pow-eq-zero {n = k} h))
-            (pow-dvd-pow (#' {α = ℕ} 2) (Nat.le-succ k)) in
-        let H : - 𝟙 - 𝟙 ≡ ⟦ algebra_map K L ⟧ (-# 2) =
-          simp (map-neg {G = K} {H = L} {F = K →+* L} _,
-              map-of_nat {R = K} {S = L} (algebra_map K L) 2)
-            (by_ring (reify terms) tt) in
-        rw
-          (eq-neg-one_of_two_right (
-              rw (Nat.pow-div (Nat.le-succ k) zero-lt-two, Nat.succ-sub (le_refl k), Nat.sub_self,
-                  pow-one (ℕ# 2))
-                at this),
-            H, Algebra.norm-algebra_map {S = L} (- #⟨ K ⟩ 2), IsCyclotomicExtension.finrank _ hirr,
-            Nat.totient-Prime-pow Nat.Prime.two (Nat.zero-lt-succ k), Nat.succ-sub-succ-eq-sub k 0)
-          (simp (mul-one {M = ℕ} _))
-
-    -- If `Irreducible (cyclotomic (2 ^ k) K)` (in particular for `K ≡ ℚ`) and `k` is at least `2`,
-    -- then the norm of `ζ - 𝟙` is `# 2`.
-    pub norm-sub-one-two :
-        {ζ : L} {k : ℕ} (hζ : IsPrimitiveRoot ζ (2 ^ k)) (hk : 2 ≤ k)
-        ⦃H : IsCyclotomicExtension ｛ 2 ^ k ｝ˢ K L⦄
-        (hirr : Irreducible (Polynomial.cyclotomic (2 ^ k) K))
-        → ⟦ Algebra.norm K {S = L} ⟧ (ζ - 𝟙) ≡ # 2
-    norm-sub-one-two {k} hζ hk hirr =
-        let l = IsOrderedCancelAddMonoid.to_add_left_reflect_le {α = ℕ} in
-        let l' = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} ⦃alrlα = l⦄ in
-        let this : ℕ# 2 < 2 ^ k = Eq.mpr⁰ (ap_left ◌<ᵖ◌ (sym (pow-one 2))) (
-          Nat.pow-lt-pow_right
-            (one-lt-two
-              ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℕ ⦃lcaN = l'⦄⦄)
-            (lt_of_lt_of_le
-              (one-lt-two
-                ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℕ ⦃lcaN = l'⦄⦄)
-              hk)) in
-        obtain
-          (Nat.exists_eq-succ_of_ne-zero (Ne.symm (ne_of_lt
-              (lt_of_lt_of_le (zero-lt-two {α = ℕ}) hk))))
-          λ (_ : ℕ) hk₁.
-            simp (hk₁, Polynomial.eval-one-cyclotomic-Prime-pow {R = ℤ} {p = _} _,
-                Int.cast-of_nat {R = K} _)
-              at (sub-one-norm-eq-eval-cyclotomic hζ this hirr)
-
-    -- If `Irreducible (cyclotomic (p ^ (k + 1)) K)` (in particular for `K ≡ ℚ`) and `p` is a prime,
-    -- then the norm of `ζ ^ (p ^ s) - 𝟙` is `p ^ (p ^ s)` if `k ≢ 0` and `s ≤ k`.
-    pub norm-pow-sub-one-eq-Prime-pow_of_ne-zero :
-        {p : ℕ} {ζ : L} {k s : ℕ} (hζ : IsPrimitiveRoot ζ (p ^ (k + 1)))
-        ⦃hpri : Fact (Nat.Primeᵖ p)⦄ ⦃hcycl : IsCyclotomicExtension ｛ p ^ (k + 1) ｝ˢ K L⦄
-        (hirr : Irreducible (Polynomial.cyclotomic (p ^ (k + 1)) K)) (hs : s ≤ k) (hk : k ≢ 0)
-        → ⟦ Algebra.norm K {S = L} ⟧ (ζ ^ p ^ s - 𝟙) ≡ ℕ↑ p ^ p ^ s
-    norm-pow-sub-one-eq-Prime-pow_of_ne-zero {p} {ζ} {k} {s} hζ ⦃hcycl⦄ hirr hs hk =
-        by_em (p ^ (k - s + 1) ≡ 2)
-          (λ htwo.
-            let hh : p ≡ 2 × k - s + 1 ≡ 1 =
-              (Nat.Prime.pow-eq_iff {p = 2} {a = p} {k = k - s + 1} Nat.Prime.two).0 htwo in
-            let hsk : s ≡ k = le_antisymm hs (
-              (Nat.sub-eq-zero_iff_le {n = k} {m = s}).0 (
-                (add-eq_right
-                    ⦃rcaM = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
-                      ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄
-                    {a = k - s} {b = 1}).0
-                  hh.1)) in
-            let hζ' = subst (λ q. IsPrimitiveRoot ζ (q ^ (k + 1))) hh.0 hζ in
-            let hirr' =
-              subst (λ q. Irreducible (Polynomial.cyclotomic (q ^ (k + 1)) K)) hh.0 hirr in
-            let hc' = subst (λ q. IsCyclotomicExtension ｛ q ^ (k + 1) ｝ˢ K L) hh.0 hcycl in
-            rw (hsk, hh.0) (norm-pow-sub-one-two {k = k} hζ' ⦃cek = hc'⦄ hirr' ∙ X k hk))
-          (norm-pow-sub-one_of_Prime-pow-ne-two hζ hirr hs)
+    pub Dioph-comp2 :
+        {f g : (α → ℕ) → ℕ} (df : DiophFn f) (dg : DiophFn g) {S : ℕ → ℕ → Ω}
+        (d : Dioph {α = Fin2 2} (set_of λ v. S (v (Fin2.of_nat' 0)) (v (Fin2.of_nat' 1))))
+        → Dioph (set_of λ v. S (f v) (g v))
+    unfolding DiophFnᵖ Diophᵖ Eq.mpr Fin2.cases' Fin2.of_nat' Set Vector3.cons Vector3.cons_elim
+        ◌∈ᵖ◌
+    Dioph-comp2 {f} {g} df dg d =
+        Dioph-comp d (Vector3.cons f (Vector3.cons g Vector3.nil))
+          ((VectorAllP.iff_forall DiophFnᵖ (Vector3.cons f (Vector3.cons g Vector3.nil))).1 w)
       where
-        X : (m : ℕ) → m ≢ 0 → (- ℕ↑ {R = K} 2) ^ Nat.pow 2 m ≡ ℕ↑ {R = K} 2 ^ Nat.pow 2 m
-        X zero nz = absurd (nz refl)
-        X (suc m) _ =
-            let e : Nat.pow 2 (suc m) ≡ 2 * Nat.pow 2 m = omega nat_arith in
-            rw (e, pow-mul (- ℕ↑ {R = K} 2) 2 (Nat.pow 2 m), neg-eq-neg-one-mul (ℕ↑ {R = K} 2),
-                mul-pow (- 𝟙) (ℕ↑ {R = K} 2) 2, neg-one-sq {R = K}, one-mul,
-                pow-mul (ℕ↑ {R = K} 2) 2 (Nat.pow 2 m))
-              refl
+        w : (i : Fin2 2) → DiophFn (Vector3.cons f (Vector3.cons g Vector3.nil) i)
+        w Fin2.fz = df
+        w (Fin2.fs Fin2.fz) = dg
+        w (Fin2.fs (Fin2.fs x3)) = elim x3 [ ]
 
-pub mod IsCyclotomicExtension where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
-    mod _ {κ} {n : ℕ} ⦃nzn : NeZero n⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-        ⦃algKL : Algebra K L⦄ where
-      -- If `Irreducible (cyclotomic n K)` (in particular for `K ≡ ℚ`), the norm of
-      -- `zeta n K L` is `𝟙` if `n` is odd.
-      pub norm-zeta-eq-one :
-          ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄ (hn : n ≢ 2)
-          (hirr : Irreducible (Polynomial.cyclotomic n K))
-          → ⟦ Algebra.norm K {S = L} ⟧ (zeta n K L) ≡ 𝟙
-      norm-zeta-eq-one hn hirr = IsPrimitiveRoot.norm-eq-one (zeta_spec n K L) hn hirr
+  pub mod DiophFn where
+    pub comp2 :
+        {α : Type 0} ⦃cα : Coded α⦄ {f g : (α → ℕ) → ℕ} (df : DiophFn f) (dg : DiophFn g)
+        {h : ℕ → ℕ → ℕ} (d : DiophFn {α = Fin2 2} λ v. h (v (Fin2.of_nat' 0)) (v (Fin2.of_nat' 1)))
+        → DiophFn λ v. h (f v) (g v)
+    unfolding DiophFnᵖ Diophᵖ Fin2.cases' Fin2.of_nat' Vector3.cons
+    comp2 {f} {g} df dg {h} d =
+        comp {f = λ v. h (v (Fin2.of_nat' 0)) (v (Fin2.of_nat' 1))} d
+          (Vector3.cons f (Vector3.cons g Vector3.nil))
+          ((VectorAllP.iff_forall DiophFnᵖ (Vector3.cons f (Vector3.cons g Vector3.nil))).1 w)
+      where
+        w : (i : Fin2 2) → DiophFn (Vector3.cons f (Vector3.cons g Vector3.nil) i)
+        w Fin2.fz = df
+        w (Fin2.fs Fin2.fz) = dg
+        w (Fin2.fs (Fin2.fs x3)) = elim x3 [ ]
 
-      -- If `IsPrimePow n`, `n ≢ 2` and `Irreducible (cyclotomic n K)` (in particular for `K ≡ ℚ`),
-      -- then the norm of `zeta n K L - 𝟙` is `Nat.min_fac n`.
-      pub norm-zeta-sub-one_of_IsPrimePow :
-          (hn : IsPrimePow n) ⦃cen : IsCyclotomicExtension ｛ n ｝ˢ K L⦄
-          (hirr : Irreducible (Polynomial.cyclotomic n K)) (h : n ≢ 2)
-          → ⟦ Algebra.norm K {S = L} ⟧ (zeta n K L - 𝟙) ≡ ℕ↑ (Nat.min_fac n)
-      norm-zeta-sub-one_of_IsPrimePow hn hirr h =
-          IsPrimitiveRoot.sub-one-norm-IsPrimePow (zeta_spec n K L) hn hirr h
+  mod _ {α : Type 0} ⦃cα : Coded α⦄ {f g : (α → ℕ) → ℕ} (df : DiophFn f) (dg : DiophFn g) where
+    -- The set of places where two Diophantine functions are equal is Diophantine.
+    pub eq-Dioph : Dioph (set_of λ v. f v ≡ᵖ g v)
+    unfolding DFunLike.coe Poly.proj Set ◌∈ᵖ◌
+    eq-Dioph = Dioph-comp2 df dg {S = ◌≡ᵖ◌} (
+        of_no_dummies (set_of λ v. v (Fin2.of_nat' 0) ≡ᵖ v (Fin2.of_nat' 1))
+          (Poly.proj (Fin2.of_nat' 0) - Poly.proj (Fin2.of_nat' 1))
+          λ v.
+            Iff.trans
+              (Iff.symm (iff_by (eqv
+                  (Int.of_nat_inj {m = v (Fin2.of_nat' 0)} {n = v (Fin2.of_nat' 1)}))))
+              (sub-eq-zero_of_eq, eq_of_sub-eq-zero))
 
-    mod _ {κ} {p : ℕ} (L : Type κ) ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-        ⦃algKL : Algebra K L⦄ where
-      mod _ {k : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃cep : IsCyclotomicExtension ｛ p ^ (k + 1) ｝ˢ K L⦄
-          (hirr : Irreducible (Polynomial.cyclotomic (p ^ (k + 1)) K)) where
-        -- If `Irreducible (cyclotomic (p ^ (k + 1)) K)` (in particular for `K ≡ ℚ`) and `p` is a
-        -- prime, then the norm of `(zeta (p ^ (k + 1)) K L) ^ (p ^ s) - 𝟙` is
-        -- `p ^ (p ^ s)` if `p ^ (k - s + 1) ≢ 2`.
-        pub norm-zeta-pow-sub-one_of_Prime-pow-ne-two :
-            {s : ℕ} (hs : s ≤ k) (htwo : p ^ (k - s + 1) ≢ 2)
-            → ⟦ Algebra.norm K {S = L} ⟧ (zeta (p ^ (k + 1)) K L ^ p ^ s - 𝟙) ≡ ℕ↑ p ^ p ^ s
-        norm-zeta-pow-sub-one_of_Prime-pow-ne-two hs htwo =
-            IsPrimitiveRoot.norm-pow-sub-one_of_Prime-pow-ne-two (zeta_spec _ K L) hirr hs htwo
+    -- Diophantine functions are closed under addition.
+    pub add-dioph : DiophFn λ v. f v + g v
+    unfolding DFunLike.coe Int.computes Poly.proj
+    add-dioph = DiophFn.comp2 df dg {h = ◌+◌} (
+        subst DiophFn
+          (fun_ext λ v. ap Int.nat_abs (
+            Int.add-eq-rec (⟦ Poly.proj (Fin2.of_nat' {n = 2} 0) ⟧ v)
+              (⟦ Poly.proj (Fin2.of_nat' {n = 2} 1) ⟧ v)))
+          (abs-Poly-dioph (Poly.proj (Fin2.of_nat' 0) + Poly.proj (Fin2.of_nat' 1))))
 
-        -- If `Irreducible (cyclotomic (p ^ (k + 1)) K)` (in particular for `K ≡ ℚ`) and `p` is an
-        -- odd prime, then the norm of `zeta (p ^ (k + 1)) K L - 𝟙` is `p`.
-        pub norm-zeta-pow-sub-one_of_Prime-ne-two :
-            (h : p ≢ 2) → ⟦ Algebra.norm K {S = L} ⟧ (zeta (p ^ (k + 1)) K L - 𝟙) ≡ ℕ↑ p
-        norm-zeta-pow-sub-one_of_Prime-ne-two h =
-            IsPrimitiveRoot.norm-sub-one_of_Prime-ne-two (zeta_spec _ K L) hirr h
+    -- Diophantine functions are closed under multiplication.
+    pub mul-dioph : DiophFn λ v. f v * g v
+    unfolding DFunLike.coe Int.computes Poly.proj
+    mul-dioph = DiophFn.comp2 df dg {h = ◌*◌} (
+        subst DiophFn
+          (fun_ext λ v. ap Int.nat_abs (
+            Int.mul-eq-rec (⟦ Poly.proj (Fin2.of_nat' {n = 2} 0) ⟧ v)
+              (⟦ Poly.proj (Fin2.of_nat' {n = 2} 1) ⟧ v)))
+          (abs-Poly-dioph (Poly.proj (Fin2.of_nat' 0) * Poly.proj (Fin2.of_nat' 1))))
 
-      -- If `Irreducible (cyclotomic p K)` (in particular for `K ≡ ℚ`) and `p` is an odd prime,
-      -- then the norm of `zeta p K L - 𝟙` is `p`.
-      pub norm-zeta-sub-one_of_Prime-ne-two :
-          ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃cep : IsCyclotomicExtension ｛ p ｝ˢ K L⦄
-          (hirr : Irreducible (Polynomial.cyclotomic p K)) (h : p ≢ 2)
-          → ⟦ Algebra.norm K {S = L} ⟧ (zeta p K L - 𝟙) ≡ ℕ↑ p
-      norm-zeta-sub-one_of_Prime-ne-two hirr h =
-          IsPrimitiveRoot.norm-sub-one_of_Prime-ne-two' (zeta_spec p K L) hirr h
+  mod _ {α : Type 0} ⦃cα : Coded α⦄ where
+    -- The set of places where one Diophantine function is at most another is Diophantine.
+    pub le-Dioph :
+        {f g : (α → ℕ) → ℕ} (df : DiophFn f) (dg : DiophFn g) → Dioph (set_of λ v. f v ≤ᵖ g v)
+    unfolding Fin2.cases' Fin2.of_nat' Set Vector3.cons ◌∈ᵖ◌
+    le-Dioph df dg =
+        let l2 : Fin2.IsLt 2 3 = Fin2.IsLt.succ 1 2 in
+        Dioph-comp2 df dg {S = ◌≤ᵖ◌} (
+          ext
+            (vec-ex1-Dioph 2 (
+              eq-Dioph (add-dioph (proj-dioph_of_nat 1) (proj-dioph_of_nat 0))
+                (proj-dioph_of_nat 2 ⦃ltmn = l2⦄)))
+            λ x.
+              (λ x'.
+                  obtain (out_ex x')
+                    λ w hx. Nat.Le-intro {k = Vector3.cons w x (Fin2.of_nat' 0)} (dec hx),
+                recode (Nat.Le-dest {n = x (Fin2.of_nat' 0)} {m = x (Fin2.of_nat' 1)})))
 
-    -- If `Irreducible (cyclotomic (2 ^ k) K)` (in particular for `K ≡ ℚ`) and `k` is at least `2`,
-    -- then the norm of `zeta (2 ^ k) K L - 𝟙` is `2`.
-    pub norm-zeta-pow-sub-one-two {κ} :
-        (L : Type κ) ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ {k : ℕ}
-        (hk : 2 ≤ k) ⦃cek : IsCyclotomicExtension ｛ 2 ^ k ｝ˢ K L⦄
-        (hirr : Irreducible (Polynomial.cyclotomic (2 ^ k) K))
-        → ⟦ Algebra.norm K {S = L} ⟧ (zeta (2 ^ k) K L - 𝟙) ≡ # 2
-    norm-zeta-pow-sub-one-two L {k} hk hirr =
-        IsPrimitiveRoot.norm-sub-one-two (zeta_spec (2 ^ k) K L) hk hirr
+    -- The set of places where one Diophantine function is less than another is Diophantine.
+    pub lt-Dioph :
+        {f g : (α → ℕ) → ℕ} (df : DiophFn f) (dg : DiophFn g) → Dioph (set_of λ v. f v <ᵖ g v)
+    unfolding Function.const ◌<ᵖ◌ ◌≤ᵖ◌
+    lt-Dioph df dg = le-Dioph (add-dioph df (const-dioph 1)) dg
+
+  mod _ {α : Type 0} ⦃cα : Coded α⦄ {f g : (α → ℕ) → ℕ} (df : DiophFn f) (dg : DiophFn g) where
+    -- The set of places where two Diophantine functions are unequal is Diophantine.
+    pub ne-Dioph : Dioph (set_of λ v. f v ≢ᵖ g v)
+    unfolding Set Set.union ◌∈ᵖ◌
+    ne-Dioph = ext (union (lt-Dioph df dg) (lt-Dioph dg df)) λ v.
+        (λ h. recode ((lt-or-lt_iff_ne {a = f v} {b = g v}).0 (recode h)),
+          λ h. recode ((lt-or-lt_iff_ne {a = f v} {b = g v}).1 (recode h)))
+
+    -- Diophantine functions are closed under subtraction.
+    pub sub-dioph : DiophFn λ v. f v - g v
+    unfolding Fin2.of_nat' Function.const Set Set.inter Set.union ◌∈ᵖ◌
+    sub-dioph =
+        let l2 : Fin2.IsLt 2 3 = Fin2.IsLt.succ 1 2 in
+        DiophFn.comp2 df dg {h = λ a b. a - b} (
+          (DiophFn.vec _).1 (
+            ext
+              (union
+                (eq-Dioph (proj-dioph_of_nat 1)
+                  (add-dioph (proj-dioph_of_nat 0) (proj-dioph_of_nat 2 ⦃ltmn = l2⦄)))
+                (inter (le-Dioph (proj-dioph_of_nat 1) (proj-dioph_of_nat 2 ⦃ltmn = l2⦄))
+                  (eq-Dioph (proj-dioph_of_nat 0) (const-dioph 0))))
+              λ v.
+                let q =
+                  k (v (Fin2.of_nat' 0)) (v (Fin2.of_nat' 1)) (v (Fin2.of_nat' 2 ⦃ltmn = l2⦄)) in
+                (λ m. in_eq (q.0 (dec m)), λ m. enc (q.1 (out_eq m)))))
+      where
+        k : (x y z : ℕ) → (y ≡ x + z) ∨₁ (y ≤ z × x ≡ 0) ↔ (y - z ≡ x)
+        k x y z = grind nat_arith
+
+    -- The set of places where one Diophantine function divides another is Diophantine.
+    pub dvd-Dioph : Dioph (set_of λ v. f v ∣ᵖ g v)
+    unfolding DiophFnᵖ Diophᵖ Eq.mpr Fin2.cases' Fin2.of_nat' Set Vector3.cons Vector3.cons_elim
+        ◌∈ᵖ◌ ◌∣ᵖ◌
+    dvd-Dioph =
+        Dioph-comp
+          (vec-ex1-Dioph 2 (
+            eq-Dioph {f = λ v. v (Fin2.of_nat' 2 ⦃ltmn = q2⦄)}
+              {g = λ v. v (Fin2.of_nat' 1) * v (Fin2.of_nat' 0)} (proj-dioph_of_nat 2 ⦃ltmn = q2⦄)
+              (mul-dioph {f = λ v. v (Fin2.of_nat' 1)} {g = λ v. v (Fin2.of_nat' 0)}
+                (proj-dioph_of_nat 1) (proj-dioph_of_nat 0))))
+          (Vector3.cons f (Vector3.cons g Vector3.nil))
+          ((VectorAllP.iff_forall DiophFnᵖ (Vector3.cons f (Vector3.cons g Vector3.nil))).1 w)
+      where
+        q2 : Fin2.IsLt 2 3
+        q2 = Fin2.IsLt.mk (omega nat_arith)
+
+        q1 : Fin2.IsLt 1 3
+        q1 = Fin2.IsLt.mk (omega nat_arith)
+
+        w : (i : Fin2 2) → DiophFn (Vector3.cons f (Vector3.cons g Vector3.nil) i)
+        w Fin2.fz = df
+        w (Fin2.fs Fin2.fz) = dg
+        w (Fin2.fs (Fin2.fs x3)) = elim x3 [ ]
+
+    -- Diophantine functions are closed under the modulo operation.
+    pub mod-dioph : DiophFn λ v. f v % g v
+    unfolding Fin2.cases' Fin2.of_nat' Function.const Set Set.inter Set.union Vector3.cons ◌∈ᵖ◌
+    mod-dioph =
+        let l2 : Fin2.IsLt 2 3 = Fin2.IsLt.succ 1 2 in
+        let l3 : Fin2.IsLt 3 4 = Fin2.IsLt.succ 2 3 ⦃l = l2⦄ in
+        let l24 : Fin2.IsLt 2 4 = Fin2.IsLt.succ 1 3 in
+        DiophFn.comp2 df dg {h = ◌%◌} (
+          (DiophFn.vec _).1 (
+            ext
+              (inter
+                (union (eq-Dioph (proj-dioph_of_nat 2 ⦃ltmn = l2⦄) (const-dioph 0))
+                  (lt-Dioph (proj-dioph_of_nat 0) (proj-dioph_of_nat 2 ⦃ltmn = l2⦄)))
+                (vec-ex1-Dioph 3 (
+                  eq-Dioph
+                    (add-dioph (proj-dioph_of_nat 1)
+                      (mul-dioph (proj-dioph_of_nat 3 ⦃ltmn = l3⦄) (proj-dioph_of_nat 0)))
+                    (proj-dioph_of_nat 2 ⦃ltmn = l24⦄))))
+              λ v.
+                let q =
+                  key (v (Fin2.of_nat' 0)) (v (Fin2.of_nat' 1)) (v (Fin2.of_nat' 2 ⦃ltmn = l2⦄)) in
+                (λ m. enc (q.0 (dec m)), λ m. enc (q.1 (dec m)))))
+      where
+        key : (z x y : ℕ) → ((y ≡ 0 ∨₁ z < y) × ∃ λ (c : ℕ). z + y * c ≡ x) ↔ x % y ≡ z
+        key z x y =
+            (λ (o, e). obtain e λ c hc.
+                rw (← hc, Nat.add-mul-mod_self_left)
+                  (or_elim o (λ y0. rw (y0, Nat.mod-zero)) Nat.mod-eq_of_lt),
+              λ e. rw (← e) (by_em (y ≡ 0) or_inl λ n. or_inr (Nat.mod-lt x (Nat.pos_of_ne-zero n)),
+                ∣ (x / y, Nat.mod-add-div x y) ∣₁))
+
+  mod _ {α : Type 0} ⦃cα : Coded α⦄ {f g : (α → ℕ) → ℕ} (df : DiophFn f) (dg : DiophFn g) where
+    -- The set of places where two Diophantine functions are congruent modulo a third
+    -- is Diophantine.
+    pub ModEq-Dioph : {h : (α → ℕ) → ℕ} (dh : DiophFn h) → Dioph (set_of λ v. f v ≡modᵖ⟨ h v ⟩ g v)
+    unfolding Nat.ModEqᵖ
+    ModEq-Dioph dh = eq-Dioph (mod-dioph df dh) (mod-dioph dg dh)
+
+    -- Diophantine functions are closed under integer division.
+    pub div-dioph : DiophFn λ v. f v / g v
+    unfolding Fin2.of_nat' Function.const Set Set.inter Set.union ◌∈ᵖ◌
+    div-dioph = DiophFn.comp2 df dg {h = λ a b. a / b} (
+        (DiophFn.vec _).1 (
+          ext
+            (union
+              (inter (eq-Dioph (proj-dioph_of_nat 2 ⦃ltmn = q2⦄) (const-dioph 0))
+                (eq-Dioph (proj-dioph_of_nat 0) (const-dioph 0)))
+              (inter
+                (le-Dioph (mul-dioph (proj-dioph_of_nat 0) (proj-dioph_of_nat 2 ⦃ltmn = q2⦄))
+                  (proj-dioph_of_nat 1))
+                (lt-Dioph (proj-dioph_of_nat 1) (
+                  mul-dioph (add-dioph (proj-dioph_of_nat 0) (const-dioph 1))
+                    (proj-dioph_of_nat 2 ⦃ltmn = q2⦄)))))
+            λ v.
+              let k = key (v (Fin2.fs Fin2.fz)) (v (Fin2.fs (Fin2.fs Fin2.fz))) (v Fin2.fz) in
+              (λ m. enc (k.0 (dec m)), λ m. enc (k.1 (dec m)))))
+      where
+        q2 : Fin2.IsLt 2 3
+        q2 = Fin2.IsLt.mk (omega nat_arith)
+
+        q1 : Fin2.IsLt 1 3
+        q1 = Fin2.IsLt.mk (omega nat_arith)
+
+        key : (x y z : ℕ) → (y ≡ 0 × z ≡ 0 ∨₁ z * y ≤ x × x < (z + 1) * y) ↔ x / y ≡ z
+        key x zero z = rw (Nat.div-zero x) (grind (nat_arith, mul-zero))
+        key x (suc n) z =
+            let hy : 0 < suc n = omega nat_arith in
+            let g : (suc n ≡ 0 × z ≡ 0 ∨₁ z * suc n ≤ x × x < (z + 1) * suc n)
+                ↔ (z * suc n ≤ x × x ≤ z * suc n + suc n - 1) =
+              grind (nat_arith, Nat.succ-mul) in
+            Iff.trans g (Iff.symm (Nat.div-eq_iff hy))
+
+  pub pell-Dioph : Dioph (
+      set_of λ v. ∃ᵖ λ (h : 1 < v (Fin2.of_nat' 0)).
+        Pell.xn h (v (Fin2.of_nat' 1)) ≡ᵖ v (Fin2.of_nat' 2 ⦃ltmn = Fin2.IsLt.succ 1 3⦄)
+        ∧ᵖ Pell.yn h (v (Fin2.of_nat' 1))
+          ≡ᵖ v (Fin2.of_nat' 3 ⦃ltmn = Fin2.IsLt.succ 2 3 ⦃l = Fin2.IsLt.succ 1 2⦄⦄))
+  unfolding Fin2.cases' Fin2.of_nat' Function.const Set Set.inter Set.union Vector3.cons ◌∈ᵖ◌
+  pell-Dioph =
+      ext
+        (inter (lt-Dioph (c 1) (p 0)) (
+          inter (le-Dioph (p 1) (p 3)) (
+            union (inter (eq-Dioph (p 2) (c 1)) (eq-Dioph (p 3) (c 0))) (
+              vec-ex1-Dioph 4 (
+                vec-ex1-Dioph 5 (
+                  vec-ex1-Dioph 6 (
+                    vec-ex1-Dioph 7 (
+                      vec-ex1-Dioph 8 (
+                        inter
+                          (eq-Dioph
+                            (sub-dioph (mul-dioph (p 7) (p 7)) (
+                              mul-dioph (mul-dioph (sub-dioph (mul-dioph (p 5) (p 5)) (c 1)) (p 8))
+                                (p 8)))
+                            (c 1))
+                          (inter
+                            (eq-Dioph
+                              (sub-dioph (mul-dioph (p 4) (p 4)) (
+                                mul-dioph
+                                  (mul-dioph (sub-dioph (mul-dioph (p 5) (p 5)) (c 1)) (p 3))
+                                  (p 3)))
+                              (c 1))
+                            (inter
+                              (eq-Dioph
+                                (sub-dioph (mul-dioph (p 2) (p 2)) (
+                                  mul-dioph
+                                    (mul-dioph (sub-dioph (mul-dioph (p 0) (p 0)) (c 1)) (p 1))
+                                    (p 1)))
+                                (c 1))
+                              (inter (lt-Dioph (c 1) (p 0)) (
+                                inter (ModEq-Dioph (p 0) (c 1) (mul-dioph (c 4) (p 8))) (
+                                  inter (ModEq-Dioph (p 0) (p 5) (p 4)) (
+                                    inter (lt-Dioph (c 0) (p 3)) (
+                                      inter (dvd-Dioph (mul-dioph (p 8) (p 8)) (p 3)) (
+                                        inter (ModEq-Dioph (p 2) (p 7) (p 4)) (
+                                          ModEq-Dioph (p 1) (p 6)
+                                            (mul-dioph (c 4) (p 8))))))))))))))))))))
+        λ v. Iff.symm (iff_by (eqv (
+            Pell.matiyasevic {a = v (Fin2.of_nat' 0)} {k = v (Fin2.of_nat' 1)}
+              {x = v (Fin2.of_nat' 2 ⦃ltmn = l 2 1⦄)} {y = v (Fin2.of_nat' 3 ⦃ltmn = l 3 0⦄)})))
+    where
+      T : ℕ → ℕ → ℕ
+      T zero k = suc k
+      T (suc m) k = suc (T m k)
+
+      g : {m n : ℕ} ⦃h : Fin2.IsLt m n⦄ → Fin2.IsLt m n
+      g ⦃h⦄ = h
+
+      l : (m k : ℕ) → Fin2.IsLt m (T m k)
+      l zero k = g
+      l (suc m) k = let instance i = l m k in g
+
+      p : (m : ℕ) {k : ℕ} → DiophFn λ v. v (Fin2.of_nat' m ⦃ltmn = l m k⦄)
+      p m {k} = proj-dioph_of_nat m ⦃ltmn = l m k⦄
+
+      c : {n : ℕ} (k : ℕ) → DiophFn (Function.const (Fin2 n → ℕ) k)
+      c k = const-dioph k
+
+  pub xn-dioph :
+      DiophPFun {α = Fin2 2}
+        λ v. Part.mk (1 <ᵖ v (Fin2.of_nat' 0)) λ h. Pell.xn h (v (Fin2.of_nat' 1))
+  unfolding Fin2.cases' Fin2.of_nat' PFun.graph Part.Memᵖ Set Vector3.cons ◌∈ᵖ◌
+  xn-dioph = (DiophPFun.vec _).1 (
+      ext
+        (vec-ex1-Dioph 3 (
+          reindex-Dioph (Fin2 4)
+            (Vector3.cons (Fin2.fs (Fin2.fs Fin2.fz)) (
+              Vector3.cons (Fin2.fs (Fin2.fs (Fin2.fs Fin2.fz)))
+                (Vector3.cons (Fin2.fs Fin2.fz) (Vector3.cons Fin2.fz Vector3.nil))))
+            pell-Dioph))
+        λ x. (λ m. obtain (out_ex m) λ y k. obtain (out_ex k) λ h e. in_ex h (e ⬝₀),
+          λ m. obtain (out_ex m) λ h e.
+            in_ex (Pell.yn (dec h) (x (Fin2.fs (Fin2.fs Fin2.fz)))) (in_ex h (in_and e in_refl))))
+
+  -- A version of **Matiyasevic's theorem**
+  pub pow-dioph : {α : Type 0} ⦃cα : Coded α⦄ {f g : (α → ℕ) → ℕ} (df : DiophFn f) (dg : DiophFn g)
+      → DiophFn λ v. f v ^ g v
+  unfolding Fin2.cases' Fin2.of_nat' Function.const Set Set.inter Set.union Vector3.cons ◌∈ᵖ◌
+  pow-dioph df dg = DiophFn.comp2 df dg {h = λ a b. a ^ b} (
+      (DiophFn.vec _).1 (
+        ext
+          (union (inter (eq-Dioph (P 2 2) (C 0)) (eq-Dioph (P 2 0) (C 1))) (
+            inter (lt-Dioph (C 0) (P 2 2)) (
+              union (inter (eq-Dioph (P 2 1) (C 0)) (eq-Dioph (P 2 0) (C 0))) (
+                inter (lt-Dioph (C 0) (P 2 1)) (
+                  vec-ex1-Dioph 3 (
+                    vec-ex1-Dioph 4 (
+                      vec-ex1-Dioph 5 (
+                        vec-ex1-Dioph 6 (
+                          vec-ex1-Dioph 7 (
+                            vec-ex1-Dioph 8 (
+                              inter
+                                (reindex-Dioph (Fin2 9)
+                                  (Vector3.cons (I 8 4) (
+                                    Vector3.cons (I 8 8)
+                                      (Vector3.cons (I 8 1) (Vector3.cons (I 8 0) Vector3.nil))))
+                                  pell-Dioph)
+                                (inter
+                                  (ModEq-Dioph (P 8 1)
+                                    (add-dioph (mul-dioph (P 8 0) (sub-dioph (P 8 4) (P 8 7)))
+                                      (P 8 6))
+                                    (P 8 3))
+                                  (inter
+                                    (eq-Dioph (mul-dioph (mul-dioph (C 2) (P 8 4)) (P 8 7)) (
+                                      add-dioph (P 8 3)
+                                        (add-dioph (mul-dioph (P 8 7) (P 8 7)) (C 1))))
+                                    (inter (lt-Dioph (P 8 6) (P 8 3)) (
+                                      inter (le-Dioph (P 8 7) (P 8 5)) (
+                                        inter (le-Dioph (P 8 8) (P 8 5)) (
+                                          eq-Dioph
+                                            (sub-dioph (mul-dioph (P 8 4) (P 8 4)) (
+                                              mul-dioph
+                                                (mul-dioph
+                                                  (sub-dioph
+                                                    (mul-dioph (add-dioph (P 8 5) (C 1))
+                                                      (add-dioph (P 8 5) (C 1)))
+                                                    (C 1))
+                                                  (mul-dioph (P 8 5) (P 8 2)))
+                                                (mul-dioph (P 8 5) (P 8 2))))
+                                            (C 1))))))))))))))))))
+          λ v.
+            let e = Hh (v (I 2 2)) (v (I 2 1)) (v (I 2 0)) in
+            (λ h. enc (e.1 (dec h)), λ h. enc (e.0 (dec h)))))
+    where
+      I : (n k : ℕ) → Fin2 (suc n)
+      I n zero = Fin2.fz
+      I zero (suc k) = Fin2.fz
+      I (suc n) (suc k) = Fin2.fs (I n k)
+
+      P : (n k : ℕ) → DiophFn λ v. v (I n k)
+      P n k = proj-dioph (I n k)
+
+      C : {n : ℕ} (i : ℕ) → DiophFn (Function.const (Fin2 n → ℕ) i)
+      C i = const-dioph i
+
+      Hh : (k n m : ℕ)
+          → (n ^ k ≡ m) ↔ (
+              (k ≡ 0 × m ≡ 1)
+              ∨₁ (0 < k
+                  × ((n ≡ 0 × m ≡ 0)
+                      ∨₁ (0 < n
+                          × ∃ λ (w : ℕ). ∃ λ (a : ℕ). ∃ λ (t : ℕ). ∃ λ (z : ℕ). ∃ λ (x : ℕ).
+                            ∃ λ (y : ℕ).
+                              (∃ λ (i : El (1 <ᵖ a)).
+                                Pell.xn {a = a} (dec i) k ≡ x × Pell.yn {a = a} (dec i) k ≡ y)
+                              × ((x ≡mod⟨ t ⟩ y * (a - n) + m)
+                                  × (2 * a * n ≡ t + (n * n + 1)
+                                      × (m < t
+                                          × (n ≤ w
+                                              × (k ≤ w
+                                                  × a * a
+                                                      - ((w + 1) * (w + 1) - 1) * (w * z) * (w * z)
+                                                    ≡ 1)))))))))
+      Hh k n m = Iff.trans Pell.eq-pow_of_pell (
+          or_congr Iff.rfl (
+            and_congr Iff.rfl (
+              or_congr Iff.rfl (
+                and_congr Iff.rfl
+                  (λ o. obtain o λ w o. obtain o λ a o. obtain o λ t o. obtain o λ z o.
+                      obtain o λ i (q, r). ∣ (w,
+                        ∣ (a,
+                          ∣ (t,
+                            ∣ (z,
+                              ∣ (_, ∣ (_, (∣ (i, (refl, refl)) ∣₁, (q, r))) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁,
+                    λ o. obtain o λ w o. obtain o λ a o. obtain o λ t o. obtain o λ z o.
+                      obtain o λ x o. obtain o λ y (p, r). obtain p λ i (e1, e2). ∣ (w,
+                        ∣ (a, ∣ (t, ∣ (z, ∣ (i, (rw (e1, e2) r.0, r.1)) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁)))))
 
 -- ── rulesets
-pub ruleset simps = (IsPrimitiveRoot.power_basis-gen,
-    IsPrimitiveRoot.embeddings_equiv_primitive_roots_apply_coe, IsCyclotomicExtension.zeta_spec,
-    IsPrimitiveRoot.power_basis-dim, IsPrimitiveRoot.sub_one_power_basis-dim,
-    IsPrimitiveRoot.sub_one_power_basis-gen)
+pub ruleset simps = (Poly.sumsq_nonneg, Poly.mul_apply, Poly.one_apply, Poly.coe-mul,
+    Poly.sub_apply, Poly.coe-add, Poly.zero_apply, Poly.coe-sub, Poly.neg_apply, Poly.const_apply,
+    Poly.map_apply, Poly.proj_apply, Poly.add_apply, Poly.coe-neg)

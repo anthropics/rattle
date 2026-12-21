@@ -3,8 +3,6 @@
 
 //= returns 5
 
-macro_rules! length_of {
-    ($name:ident) => { stringify!($name).len() };
-}
+#![dialect(Rust)]
 
-fn main() -> u8 { length_of!(Chain) as u8 }
+fn main() -> u8 { stringify!(a + b).len() as u8 }

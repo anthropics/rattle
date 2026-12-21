@@ -1,13 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Fin : ℕ → Type 0 where
-  fz : (n : ℕ) → Fin (suc n)
-  fs : (n : ℕ) → Fin n → Fin (suc n)
-pub data Wr : Type 0 where
-  wr : (n : ℕ) → Fin n → Wr
-pub data W : Wr → Type 0 where
-  w : (n : ℕ) (i : Fin n) → W (wr n i)
+from fx.Prelude use ℕ, zero, suc, Fin, fz, fs, Wr, wr, W, w
+from fx.src use f
+from fx.hand use f·hand
+agree : (m : ℕ) (j : Fin m) (x : W (wr m j)) → Id ℕ (f m j x) (f·hand m j x)
+agree m j x = refl

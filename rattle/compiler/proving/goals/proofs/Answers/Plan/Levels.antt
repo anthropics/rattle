@@ -2,18 +2,18 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Levels {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Opaque {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.goals.crate.needs {𝓁} as goal
 from std.List use ◌∷◌
 from std.Path use ◌≡◌
 
-pub plan-levels-impl-Plan-a-add_types-loop-item-preserved :
-    goal.plan-levels-impl-Plan-a-add_types-loop-item-preserved-goal
-plan-levels-impl-Plan-a-add_types-loop-item-preserved known =
-    let item-loop = known.loop-item.invariant in
-    let item-steps : known.loop-item.item-iterator ≡ known.in-Some-next-2.field-0.now
+pub plan-opaque-impl-Plan-a-opaque_in_order-loop-cycle-preserved :
+    goal.plan-opaque-impl-Plan-a-opaque_in_order-loop-cycle-preserved-goal
+plan-opaque-impl-Plan-a-opaque_in_order-loop-cycle-preserved known =
+    let cycle-loop = known.loop-cycle.invariant in
+    let cycle-steps : known.loop-cycle.cycle-iterator ≡ known.in-Some-next.field-0.now
           ∷ known.borrow-next-2.new =
-      rw known.in-Some-next-2.is at known.next-2.ensures.value.lower in
-    loops.counted_step item-loop item-steps grind_qf
+      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
+    loops.counted_step cycle-loop cycle-steps grind_qf

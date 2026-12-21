@@ -1,30 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the tests found of the bodies that one function becomes, with no handle in it.
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.body.specs.Internal.Testing use IsFit, IsReceived
-from Rattle.body.specs.Reading use read
-from Rattle.body.specs.Types.Ranged use Ranged
-from Rattle.known.specs.Bodies use AllStart
-from Rattle.known.specs.Calls use IsReached
-from Rattle.known.specs.World use IsSound, reach_of
-from Rattle.types.specs.Layout.Lookup use Items
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Views use world_of
-from RattleLemmas.Quantifiers use All
-from native.List use length
-from std.Bool use Bool
-from std.List use List
+mod Allows {𝓁} where
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
 
-mod _ (items : Items) (marks : List Bool) (local : List Header) (inherited : ℕ)
-    (bodies : List (ℕ × Ranged)) where
-  pub record IsAdmitted : Type 0 where
-    pub sound : IsSound items marks local
-    pub some : 0 < length bodies
-    pub start : AllStart bodies
-    pub fit : All (IsFit (world_of items local) inherited) bodies
-    pub received : All (IsReceived (world_of items local) inherited bodies) local
-    pub reached :
-        All (λ (it : ℕ × Ranged). IsReached (reach_of items marks local) (read it.1)) bodies
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+  ("items", allocations),
+  ("items::Hidden::impl-Clone::clone", no_more),
+  ("items::Known::impl-Clone::clone", no_more),
+  ("items::admission::Admission::impl-Drop::drop", fallible_allocations),
+  ("items::admitted::Admitted::impl-Drop::drop", fallible_allocations),
+  ("items::handles::Body::impl-Clone::clone", no_more),
+  ("items::handles::BuiltIns::impl-Clone::clone", no_more),
+  ("items::handles::Coroutine::impl-Clone::clone", no_more),
+  ("items::handles::Declared::impl-Clone::clone", no_more),
+  ("items::handles::Described::impl-Clone::clone", no_more),
+  ("items::handles::Function::impl-Clone::clone", no_more),
+  ("items::handles::InView::impl-Clone::clone", no_more),
+  ("items::handles::Source::impl-Clone::clone", no_more),
+  ("items::listing::Listing::impl-Drop::drop", fallible_allocations),
+  ("scope", no_more),
+  ("scope::impl-Scope-a", allocations),
+]

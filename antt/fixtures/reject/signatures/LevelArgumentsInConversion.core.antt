@@ -1,10 +1,17 @@
--- expect: reject [TypeMismatch] x
+-- expect: reject [NotStrictlyPositive] T
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Conversion of sort formers compares their LEVEL arguments (docs/kernel/interface.md: the published
--- type former is `X{ℓ̄}` applied to parameters; two glued heads are the same only
--- when their level arguments coincide): U {0} and U {1} are different types (a level-polymorphic closed universe-like data). If conv ignored the level environment, code {1} (Type 0) : U {1} would inhabit U {0} : Type 1 and large elimination would resize Type 1 into Type 0 (Girard).
-data U {a} : Type (a + 1) where
-  code : Type a → U
-x : U {0}
-x = the (U {1}) (code (Type 0))
+-- R1 (docs/kernel/signatures.md): an external field's type may mention the parameters and the
+-- constructor's earlier *external* fields only — never a recursive one, or the sort would be
+-- reachable through that field's type (the counterexample at the end of signatures.md derives ⊥
+-- from exactly this). Here the type of the second argument mentions the recursive argument r;
+-- it is refused on scope alone, before any typing (it would also be ill-typed). Twin:
+-- accept/signatures/W.core.antt, whose later field mentions an earlier *external* one (P s).
+
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+data T (Q : ℕ → Type 0) : Type 0 where
+  leaf : T Q
+  bad  : (r : T Q) → Q r → T Q

@@ -1,190 +1,155 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The test that what is used names nothing else, statics included.
+//! How much room the hidden statics take.
 
-ghost { from Rattle.codegen.specs.Internal.Index use Every };
-ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
-ghost { from Rattle.mir.specs.Constants use constant_of };
-ghost { from Rattle.mir.specs.Meaning use impl_constant_of, rvalue_of };
-ghost { from Rattle.pruning.specs.Names use Adds };
-ghost { from Rattle.pruning.specs.Selected use All, outside_bodies };
-ghost {
-  from Rattle.pruning.specs.Shown use
-    DeclarationShows, FunctionShows, UnitShows, held_in, id_of, statics_in
-};
+ghost { from Rattle.layout.specs.Internal.Memos use Includes };
+ghost { from Rattle.mir.specs.Items use static_of };
+ghost { from Rattle.pruning.specs.Shown use AreDeclared, HasRoom, Measures, declarations_in };
 ghost { from Rattle.pruning.specs.Walk use is_gone };
-ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from RattlePruning.Selections use by_body, by_rvalue };
-ghost { from RattlePruning.Vacated use may_select, pointed_to };
-ghost { from RattleTables.Table use gather };
-ghost { from std.List use map };
+ghost { from RattleLanguage.Types use Declarations };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::emptying::check::{all_true, all_used};
 use crate::emptying::is_used;
-use crate::names::{add_declaration, add_function};
 use crate::walk::Waiting;
-use base::ItemId;
 use codegen::{Named, Unit};
-use mir::{
-    AllStatements, Body, Constant, Declaration, ImplConstant, List, PackedDeclaration,
-    PackedFunction, Rvalue, Statement, VectorOp,
-};
-use pool::Pool;
+use layout::{ItemMap, Layouts};
+use limits::CompilationConfig;
+use mir::{Declaration, Generics, PackedDeclaration, Static};
 
-pub(crate) fn add_statics(declaration: Declaration<'_>, out: &mut Vec<ItemId>)
-    ensures { Adds out.old (statics_in declaration) out.new }
-{
-    match declaration {
-        Declaration::Static(it) => add_pointed(it.initial, out),
-        Declaration::Impl(it) => add_held(it.constants, out),
-        _ => {}
-    }
+#[derive(Clone, Copy)]
+pub(crate) struct Hidden {
+    pub count: u64,
+    pub room: u64,
 }
 
-fn add_pointed(constant: Constant<'_>, out: &mut Vec<ItemId>)
-    ensures { Adds out.old (pointed_to (constant_of constant)) out.new }
-{
-    for part in constant.parts() {
-        if let Constant::Static(id, _) = part {
-            out.push(id);
-        }
-    }
-}
-
-fn add_held<'a>(mut constants: List<'a, ImplConstant>, out: &mut Vec<ItemId>)
+pub(crate) fn items_of(units: &[Unit], limits: CompilationConfig) -> ItemMap
     ensures {
-        Adds out.old (gather held_in (map impl_constant_of constants)) out.new
+        (program : Declarations)
+        → program.limits ≡ limits
+        → AreDeclared program (declarations_in units.now)
+        → Includes program result
     }
 {
-    while let Some(constant) = constants.next() {
-        if let ImplConstant::InStatic(id) = constant {
-            out.push(id);
-        }
-    }
-}
-
-#[partial]
-#[never_panics]
-pub(crate) fn units_show(waiting: &Waiting<'_>, units: &[Unit], pool: &Pool) -> bool
-    ensures { IsTrue result → Every (UnitShows (is_gone waiting.now)) units.now }
-{
+    let mut items = ItemMap::new(limits);
     for unit in units {
-        if !unit_shows(waiting, unit, pool) {
-            return false;
-        }
+        add_items(&mut items, unit.declarations());
     }
-    true
+    items
 }
 
-#[partial]
-#[never_panics]
-fn unit_shows(waiting: &Waiting<'_>, unit: &Unit, pool: &Pool) -> bool
-    ensures { IsTrue result → UnitShows (is_gone waiting.now) unit.now }
-{
-    if !functions_show(waiting, unit.functions(), pool) {
-        return false;
+fn add_items(items: &mut ItemMap, declarations: &[Named<PackedDeclaration>])
+    ensures {
+        (program : Declarations)
+        → AreDeclared program declarations.now
+        → Includes program items.old
+        → Includes program items.new
     }
-    declarations_show(waiting, unit.declarations())
-}
-
-#[partial]
-#[never_panics]
-fn functions_show(waiting: &Waiting<'_>, functions: &[Named<PackedFunction>], pool: &Pool) -> bool
-    ensures { IsTrue result → Every (FunctionShows (is_gone waiting.now)) functions.now }
-{
-    let answers = pool.map(
-        functions,
-        |named: &Named<PackedFunction>| -> bool
-            ensures { IsTrue result → FunctionShows (is_gone waiting.now) named.now }
-        { function_shows(waiting, named) },
-    );
-    all_true(&answers)
-}
-
-fn declarations_show(waiting: &Waiting<'_>, declarations: &[Named<PackedDeclaration>]) -> bool
-    ensures { IsTrue result → Every (DeclarationShows (is_gone waiting.now)) declarations.now }
 {
     for named in declarations {
-        if !declaration_shows(waiting, named) {
-            return false;
-        }
+        add_item(items, named);
     }
-    true
 }
 
-fn function_shows(waiting: &Waiting<'_>, named: &Named<PackedFunction>) -> bool
-    ensures { IsTrue result → FunctionShows (is_gone waiting.now) named.now }
-{
-    if !is_used(waiting, named.id()) {
-        return true;
-    }
-    let mut names = Vec::new();
-    add_function(named.item().get(), &mut names);
-    if !all_used(waiting, names.as_slice()) {
-        return false;
-    }
-    body_shows(waiting, named.item().get().body)
-}
-
-/// A coroutine runs only parts of its body.
-fn body_shows(waiting: &Waiting<'_>, body: Body<'_>) -> bool
+fn add_item(items: &mut ItemMap, named: &Named<PackedDeclaration>)
     ensures {
-        IsTrue result → All (may_select (is_gone waiting.now)) (by_body (body_of body))
+        (program : Declarations)
+        → AreDeclared program [ named.now ]
+        → Includes program items.old
+        → Includes program items.new
     }
 {
-    for statement in AllStatements::new(body) {
-        if !statement_shows(waiting, statement) {
-            return false;
-        }
+    let declaration = named.item().get();
+    if !matches!(declaration, Declaration::Static(_)) {
+        items.insert(named.id(), &declaration);
     }
-    true
 }
 
-/// Of the statement's own pointers, and not those in the bodies inside it.
-fn statement_shows(waiting: &Waiting<'_>, statement: Statement<'_>) -> bool
+#[partial]
+#[never_panics]
+pub(crate) fn measure(units: &[Unit], waiting: &Waiting<'_>, items: &ItemMap) -> Option<Hidden>
     ensures {
-        IsTrue result
-        → All (may_select (is_gone waiting.now)) (outside_bodies (statement_of statement))
+        IfSome result λ it.
+          Measures items.now (is_gone waiting.now) 0 0 (declarations_in units.now) it.count it.room
     }
 {
-    match statement {
-        Statement::Assign(_, rvalue) => rvalue_shows(waiting, rvalue),
-        Statement::Vector(_, VectorOp::EachLane(rvalue)) => rvalue_shows(waiting, rvalue),
-        Statement::Vector(_, VectorOp::AllOnesIf(rvalue)) => rvalue_shows(waiting, rvalue),
-        _ => true,
+    let mut hidden = Hidden { count: 0, room: 0 };
+    for unit in units {
+        hidden = measure_all(unit.declarations(), waiting, items, hidden)?;
     }
+    Some(hidden)
 }
 
-fn rvalue_shows(waiting: &Waiting<'_>, rvalue: Rvalue<'_>) -> bool
+#[partial]
+#[never_panics]
+fn measure_all(
+    declarations: &[Named<PackedDeclaration>],
+    waiting: &Waiting<'_>,
+    items: &ItemMap,
+    before: Hidden,
+) -> Option<Hidden>
     ensures {
-        IsTrue result → All (may_select (is_gone waiting.now)) (by_rvalue (rvalue_of rvalue))
+        IfSome result λ it.
+          Measures items.now
+            (is_gone waiting.now)
+            before.count before.room declarations.now it.count it.room
     }
 {
-    match rvalue {
-        Rvalue::StaticPointer(id) => is_used(waiting, id),
-        _ => true,
+    let mut hidden = before;
+    for named in declarations {
+        hidden = measure_one(named, waiting, items, hidden)?;
     }
+    Some(hidden)
 }
 
-fn declaration_shows(waiting: &Waiting<'_>, named: &Named<PackedDeclaration>) -> bool
-    ensures { IsTrue result → DeclarationShows (is_gone waiting.now) named.now }
-{
-    if !is_used(waiting, own_id(named)) {
-        return true;
+#[partial]
+#[never_panics]
+fn measure_one(
+    named: &Named<PackedDeclaration>,
+    waiting: &Waiting<'_>,
+    items: &ItemMap,
+    before: Hidden,
+) -> Option<Hidden>
+    ensures {
+        IfSome result λ it.
+          Measures items.now
+            (is_gone waiting.now)
+            before.count before.room
+            [ named.now ]
+            it.count it.room
     }
-    let mut names = Vec::new();
-    add_declaration(named.item().get(), &mut names);
-    add_statics(named.item().get(), &mut names);
-    all_used(waiting, names.as_slice())
+{
+    let Declaration::Static(it) = named.item().get() else {
+        return Some(before);
+    };
+    if is_used(waiting, it.id) {
+        return Some(before);
+    }
+    let own = room_of(&it, items)?;
+    Some(Hidden {
+        count: before.count.checked_add(1)?,
+        room: before.room.checked_add(own)?,
+    })
 }
 
-/// A run finds a static by the id inside it.
-fn own_id(named: &Named<PackedDeclaration>) -> ItemId
-    ensures { result ≡ id_of named.now }
+/// Its size, and room to align it.
+#[partial]
+#[never_panics]
+fn room_of(item: &Static<'_>, items: &ItemMap) -> Option<u64>
+    ensures { IfSome result (HasRoom items.now (static_of item.now)) }
 {
-    match named.item().get() {
-        Declaration::Static(it) => it.id,
-        _ => named.id(),
+    let generics = Generics {
+        parameter_count: 0,
+        terms: item.terms.clone(),
+    };
+    let mut source = items;
+    let layouts = Layouts::new(&generics, &mut source).ok()?;
+    if !layouts.terms_have_values() {
+        return None;
     }
+    let layout = layouts.layout(layouts.shape(item.ty)?);
+    if layout.align() == 0 {
+        return None;
+    }
+    layout.size().checked_add(layout.align())
 }

@@ -1,69 +1,144 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Cryptography.
-use X86.Arith.Crypto.Aes
-use X86.Arith.Crypto.Aes.{AesRound-apply}
-use X86.Arith.Crypto.Galois.{AffineInput-transform}
-use X86.Arith.Crypto.Polynomial
-use X86.Arith.Crypto.Sha.{Sha2-schedule, Sha2-twoRounds, ShaOp-apply, sha512}
-use X86.Arith.Crypto.Sm.{Sm3Op-apply, Sm4Op-round}
-use X86.Arith.Crypto.Words.{recurrence}
-use X86.Arith.Lanes.{mapLanes, zipLanes}
+-- Estimates of `1 / x` and `1 / √x`. The processor picks a number within the documented relative
+-- error; no exception is raised. SDM 2B RCPPS, 2C VRCP14PD and VRCPPH; APM 4 the same;
+-- AVX10.2 7.12 and 7.15.
+use X86.Arith.FloatArith.{Rounding-apply}
+use X86.Arith.FloatCompare.{Precision-format}
+use X86.Arith.Ieee.{
+  ExactResult, FloatFormat, FloatFormat-width, FloatValue, div, one, smallestNormal, unary, unpack,
+}
+use X86.Arith.Ieee.ExactResult.{infinite, invalid, ratio}
+use X86.Arith.Ieee.FloatValue.{finite, infinity}
+use X86.Arith.Lanes.{setLanes}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Size.Size.{b64, b8}
-use X86.Config.Quirk.{Quirk}
-use X86.Init.{id, if◌then◌else◌, ◌^^^◌}
-use X86.Insn.Simd.VecOperand.{
-  Operands-run, Shape-allLanesOf, Shape-faultSuppression, readSource, readUnaligned, readVec, runAt,
-  writeVec,
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
+use X86.Config.ChipResult.{ChipResult}
+use X86.Config.ChipResult.ChipResult.{rcp, rcp14, rcpBf16, rsqrt, rsqrt14, rsqrtBf16}
+use X86.Config.Choice.{Choice}
+use X86.Init.{
+  Bool, List, Nat, [], addNat, divNat, eqBool, eqNat, false, modNat, mulNat, subNat, true,
+  if◌then◌else◌, ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌^◌, ◌∷◌,
 }
-use X86.Sem.Sem.{Sem, quirk, ◌>>=◌}
-use X86.Syntax.Operand.{Unmasked, VecMem}
-use X86.Syntax.Operand.Encoding.{legacy, vex}
-use X86.Syntax.Operand.Length.{v128, v256}
-use X86.Syntax.Simd.{Crypto}
-use X86.Syntax.Simd.Crypto.{
-  aes, aesimc, aeskeygenassist, gf2p8affine, gf2p8mulb, pclmulqdq, sha, sha512msg, sha512rnds2, sm3,
-  sm4,
-}
-use X86.Syntax.VecShape.{
-  Half-index, Packed-operands, Shape-whole, Unmasked-operands, VecMem-source, xmm0,
-}
+use X86.Sem.Sem
+use X86.Sem.Sem.{Sem, boundedResult, pure, regs, shows, usuallyIf, ◌>>=◌}
+use X86.State.Mxcsr
+use X86.State.Mxcsr.{Mxcsr, RoundMode}
+use X86.Std.List
+use X86.Std.Nat
+use X86.Syntax.Operand.{Rounding}
+use X86.Syntax.Simd.{EstimateOp, Precision}
+use X86.Syntax.Simd.EstimateOp.{rcp, rsqrt}
+use X86.Syntax.Simd.Precision.{bfloat16, half, single}
 
--- Each 128-bit block is computed on its own.
-unfoldable pub Unmasked-runBlocks :
-    (v : Unmasked) (f : (left right : Bits 128) → Bits 128) → Sem Unit
-Unmasked-runBlocks v f =
-    Operands-run (Unmasked-operands v) Shape-faultSuppression
-      λ _ _ left right. zipLanes 128 f left right
+pub data Accuracy : Type 0 where
+  coarse : Accuracy
+  fine : (precision : Precision) → Accuracy
 
-unfoldable pub readShaSource : (src : VecMem) → Sem (Bits 128)
-readShaSource src = do
-  if (← quirk Quirk.shaAcceptsMisaligned)
-      then readUnaligned 128 src
-      else readSource (Shape-whole legacy v128 b64) 128 (VecMem-source src)
+abbrev pub Accuracy-precision : Accuracy → Precision
+Accuracy-precision coarse = single
+Accuracy-precision (fine p) = p
 
-unfoldable pub run : Crypto → Sem Unit
-run (aes round v) = Unmasked-runBlocks v λ state key. AesRound-apply state round ^^^ key
-run (aesimc encoding dst src) = runAt encoding v128 dst dst src λ _ _ x. Aes.invMixColumns x
-run (aeskeygenassist encoding dst src roundConstant) =
-    runAt encoding v128 dst dst src λ _ _ x. mapLanes 64 (Aes.keyWords roundConstant) x
-run (sha op dst src) = do
-  writeVec legacy dst
-      (ShaOp-apply (← readVec 128 dst) (← readShaSource src) (← readVec 128 xmm0) op)
-run (sha512msg step dst src) =
-    runAt vex v256 dst dst (VecMem.reg src) λ old _ x. Sha2-schedule sha512 old x step
-run (sha512rnds2 dst left right) =
-    runAt vex v256 dst left (VecMem.reg right) (Sha2-twoRounds sha512)
-run (sm3 op dst left right) = runAt vex v128 dst left right λ old x y. Sm3Op-apply old x y op
-run (sm4 op v) = Unmasked-runBlocks v (recurrence (Sm4Op-round op))
-run (pclmulqdq v leftHalf rightHalf) = Unmasked-runBlocks v λ x y.
-    Polynomial.mul (Bits.lane x 64 (Half-index leftHalf)) (Bits.lane y 64 (Half-index rightHalf))
-run (gf2p8mulb v) =
-    Operands-run (Packed-operands VecMem-source b8 v) Shape-faultSuppression
-      λ _ _ x y. zipLanes 8 Aes.mul x y
-run (gf2p8affine input v constant) =
-    Operands-run (Packed-operands id b8 v) (Shape-allLanesOf b64)
-      λ _ _ xs matrices. zipLanes 64 (AffineInput-transform input constant) xs matrices
+-- The bound on the relative error, in multiples of `2 ^ -14`.
+unfoldable pub Accuracy-error : Accuracy → Nat
+Accuracy-error coarse = 6
+Accuracy-error (fine half) = 9
+Accuracy-error (fine bfloat16) = 65
+Accuracy-error (fine _) = 1
+
+-- The order of the bound: the coarse and half-precision estimates may reach it.
+unfoldable pub Accuracy-within : (x y : Nat) → Accuracy → Bool
+Accuracy-within x y coarse = x ≤ᵇ y
+Accuracy-within x y (fine half) = x ≤ᵇ y
+Accuracy-within x y (fine _) = x <ᵇ y
+
+-- The result `y` solves `y ^ root * x = 1`.
+unfoldable pub EstimateOp-root : EstimateOp → Nat
+EstimateOp-root rcp = 1
+EstimateOp-root rsqrt = 2
+
+unfoldable pub EstimateOp-result : EstimateOp → Accuracy → ChipResult
+EstimateOp-result rcp coarse = rcp
+EstimateOp-result rsqrt coarse = rsqrt
+EstimateOp-result rcp (fine bfloat16) = rcpBf16
+EstimateOp-result rsqrt (fine bfloat16) = rsqrtBf16
+EstimateOp-result rcp (fine _) = rcp14
+EstimateOp-result rsqrt (fine _) = rsqrt14
+
+-- The true result; a root is rounded down to a whole unit.
+unfoldable pub EstimateOp-exact : (t : FloatFormat) → EstimateOp → FloatValue → ExactResult
+EstimateOp-exact t rsqrt (finite false u) =
+    if u == 0 then infinite false else ratio false (Nat.sqrt (one t ^ 3 / u)) 1
+EstimateOp-exact t rsqrt (finite true u) = if u == 0 then infinite true else invalid
+EstimateOp-exact t rsqrt (infinity true) = invalid
+EstimateOp-exact t _ v = div t (finite false (one t)) v
+
+-- Whether a magnitude is allowed for an operand of `u` units. An estimate below the normal range
+-- becomes zero, or a denormal that may be off by one more unit.
+unfoldable pub withinError :
+    (t : FloatFormat) (c : Mxcsr) (a : Accuracy) (root u : Nat) (result : FloatValue) → Bool
+withinError t c a root u result =
+    let product : Nat → Nat = λ v. (2 ^ 14 * v) ^ root * u in
+    let low = (2 ^ 14 - Accuracy-error a) ^ root * one t ^ (root + 1) in
+    let high = (2 ^ 14 + Accuracy-error a) ^ root * one t ^ (root + 1) in
+    elim result [
+      | finite _ v ↦
+          if smallestNormal t ≤ᵇ v
+          then Accuracy-within low (product v) a && Accuracy-within (product v) high a
+          else if c.flushToZero then v == 0 && low <ᵇ product (smallestNormal t)
+          else Accuracy-within low (product (v + 1)) a && Accuracy-within (product (v - 1)) high a
+      | _ ↦ false
+    ]
+
+-- A fine estimate is exact when the result is a power of two. SDM 2C VRCP14PD, VRSQRT14PD.
+unfoldable pub Accuracy-exactOn : (root u : Nat) → Accuracy → Bool
+Accuracy-exactOn root u coarse = false
+Accuracy-exactOn root u (fine p) =
+    u == 2 ^ Nat.log2 u && (Nat.log2 u + Nat.log2 (one (Precision-format p))) % root == 0
+
+-- Only the two denormal switches matter.
+unfoldable pub Accuracy-control : Accuracy → Sem Mxcsr
+Accuracy-control coarse = pure Mxcsr.flushing
+Accuracy-control (fine bfloat16) = pure Mxcsr.flushing
+Accuracy-control (fine half) = do
+  pure (if (← shows Choice.halfEstimateFlushes) then Mxcsr.flushing else Mxcsr.initial)
+Accuracy-control (fine _) = do
+  pure (Rounding-apply (← regs).mxcsr (Rounding.static RoundMode.nearest))
+
+unfoldable pub estimate :
+    (op : EstimateOp) (a : Accuracy) (c : Mxcsr)
+    (x : Bits (FloatFormat-width (Precision-format (Accuracy-precision a))))
+    → Sem (Bits (FloatFormat-width (Precision-format (Accuracy-precision a))))
+estimate op a c x =
+    let t = Precision-format (Accuracy-precision a) in
+    let best = (unary t c (EstimateOp-exact t op) x).value in
+    elim (unpack t c x) [
+      | finite s u ↦ elim (unpack t c best) [
+        | finite _ _ ↦ do
+          if (← usuallyIf Choice.estimateOnlyBounded true
+                (Accuracy-exactOn (EstimateOp-root op) u a))
+              then pure best
+              else boundedResult (EstimateOp-result op a)
+                  [ Bits.toNat x, if c.flushToZero then 1 else 0 ]
+                  (λ y.
+                    Bits.msb y == s
+                    && withinError t c a (EstimateOp-root op) u (unpack t Mxcsr.initial y))
+                  best
+        | _ ↦ pure best
+      ]
+      | _ ↦ pure best
+    ]
+
+unfoldable pub estimateLanes :
+    {n : Nat} (op : EstimateOp) (a : Accuracy) (lanes : List Nat) (x : Bits n) → Sem (Bits n)
+estimateLanes op a lanes x = do
+  c ← Accuracy-control a
+  results ←
+      Sem.mapM
+        (λ i.
+          estimate op a c
+            (Bits.lane x (FloatFormat-width (Precision-format (Accuracy-precision a))) i))
+        lanes
+  pure (setLanes x (List.zip lanes results))

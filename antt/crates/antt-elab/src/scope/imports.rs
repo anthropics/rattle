@@ -1,2082 +1,1076 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `use` and `mod` lines (docs/packaging.md §1).
+//! `use` lines that are read where declarations are: those among the declarations, and those of the header that give terms to a module or go through a name that such a line brings.
 
 use super::*;
+use crate::matter::scope::Finding;
+use antt_text::show::Step;
+use layers::{Module, Takes};
+
+/// A name that such a line has brought, or such a name of the header's, if it passes terms or leads to names that do.
+pub(super) struct UsedHere {
+    name: String,
+    /// [`OpenedFrom::Used`] or [`OpenedFrom::UsedBehind`]
+    means: OpenedFrom,
+    fixity: Option<Fixity>,
+    /// its line was read here, and not with the header
+    late: bool,
+    /// it is told with the others of its kind ([`Scoper::plain_names_in_force`])
+    plain: bool,
+}
+
+/// What is told with each group, until a block or a line begins or ends, or a name is bound that a line brings.
+#[derive(Default)]
+pub(super) struct InForce {
+    /// [`Scoper::used_in_force`]
+    used: std::cell::OnceCell<Vec<OpenedHere>>,
+    /// [`Scoper::covered_for_good`]
+    covered: std::cell::OnceCell<Vec<String>>,
+}
+
+/// Whether it is a block's table behind a name that has arguments, so that a line gives it the rest of its terms.
+fn takes_the_rest(table: &ModuleExports) -> bool {
+    let given = &table.taken_at;
+    table.block_in > 0 && !given.is_empty() && !given.is_same() && given.all_given()
+}
 
 impl<'a, 't> Scoper<'a, 't> {
-    /// `mod B`: the child's name is a row of this module's table, so nothing else here may have its spelling.
-    /// (That the child's file is there is the session's to see.)
-    /// Never inlined: its one caller is [`Self::block_decls`], whose frame is on the stack once for each level of a nest of blocks, and what this function's refusals are made of would lie
-    /// in that frame.
-    #[inline(never)]
-    pub(super) fn mod_decl(&mut self, name: TokIx, public: bool) -> SResult<()> {
-        let child = Unmarked::of(self.text(name));
-        let text = child.characters();
-        // (a segment of a module's name, which is held to less than a name that stands in a term: it is written
-        // before a dot alone)
-        if let Err(why) = crate::project::check_module_segment(text) {
-            return self.err(self.span(name), why);
-        }
-        if self.children_named.contains(text) {
-            return self.err(
-                self.span(name),
-                format!("`mod {}` is written twice", crate::names::written(text)),
-            );
-        }
-        // (a `use` line above that brings this very child under its own name is the same thing under the same name)
-        let own = self.module_name.as_deref().map(|m| format!("{m}.{text}"));
-        let own = own.map(|own| self.mounted_as(&own).map_or(own, |it| it.1.clone()));
-        if let Some(made_by) = self.row_spelled_for(RowFor::ModLine(&child), own.as_deref()) {
-            return self.finds_cold(self.span(name), |_| {
-                crate::matter::scope::Finding::AlreadyANameOfThisModule {
-                    name: Self::name_spelling(text),
-                    made_by,
-                    wanted_for: crate::matter::scope::WantedFor::AModLine,
-                }
-            });
-        }
-        if let Some((_, why)) = self.absent.iter().find(|(a, _)| a == text) {
-            let here = self.module_name.as_deref().unwrap_or("…");
-            return self.err(
-                self.span(name),
-                // (the two names as a text writes them; the file's as the folder has it)
-                format!(
-                    "module `{}`: {why}. `mod {}` declares the child whose text stands in this module's folder, as `{text}.antt` or `{text}/Lib.antt` (the folder is named after this file; a `Lib.antt` lies in it)",
-                    crate::names::written(&self.mounts.written(&format!("{here}.{text}"))),
-                    crate::names::written(text)
-                ),
-            );
-        }
-        self.children.push((name, public));
-        self.children_named.insert(text.to_string());
-        Ok(())
-    }
-
-    /// What makes `name` a row of this module's table already, if something in the header does: a `use` line or a
-    /// `mod` line. A `use` of the module `but` under its own child's name is passed over: it is the same thing
-    /// under the same name.
-    pub(super) fn row_spelled(
-        &self,
-        name: &str,
-        but: Option<&str>,
-    ) -> Option<crate::matter::scope::MadeARow> {
-        self.row_spelled_for(RowFor::Declaration(name), but)
-    }
-
-    /// The children that the `mod` lines read so far declare.
-    pub(super) fn declared_children(&self) -> impl Iterator<Item = Unmarked<'_>> {
-        (self.children.iter()).map(|(c, _)| Unmarked::of(self.text(*c)))
-    }
-
-    /// [`Self::row_spelled`], by what the row is to be made for ([`RowFor`]).
-    pub(super) fn row_spelled_for(
-        &self,
-        row_for: RowFor<'_>,
-        but: Option<&str>,
-    ) -> Option<crate::matter::scope::MadeARow> {
-        use crate::matter::scope::MadeARow;
-        let an_item_has_it = |item: &str| match row_for {
-            RowFor::Declaration(name) | RowFor::Definition(name) => item == name,
-            RowFor::ModLine(name) => takes_the_name(item, name),
-            RowFor::ModuleBrought(_) => false,
-        };
-        let a_module_has_it = |module: &Unmarked<'_>| match row_for {
-            RowFor::Declaration(name) | RowFor::Definition(name) => takes_the_name(name, module),
-            RowFor::ModLine(name) | RowFor::ModuleBrought(name) => name == module,
-        };
-        if self.rows().any(|r| an_item_has_it(&r.spelling)) {
-            return Some(MadeARow::AUseLineBringsIt);
-        }
-        let at_the_top = self.frames.join_the_file();
-        // (a line can bring no other module under a child's name; a child that is given can come with the text as it was, and stays refused)
-        if matches!(row_for, RowFor::Definition(_))
-            && at_the_top
-            && self.declared_children().any(|c| a_module_has_it(&c))
-            && !self.some_given_child(a_module_has_it)
-        {
-            return None;
-        }
-        if let Some(row) = (self.module_rows()).find(|r| a_module_has_it(&r.spelling))
-            && but != Some(row.table.module.as_str())
-        {
-            return Some(match self.holds_the_block(&row.table) {
-                true => MadeARow::ANamedBlock,
-                false => MadeARow::AUseLineBringsAModuleUnderIt,
-            });
-        }
-        if self.in_a_named_block() {
-            return None;
-        }
-        if let RowFor::ModuleBrought(name) = row_for {
-            self.a_line_brings(name);
-        }
-        let own_child = |c: &Unmarked<'_>| {
-            (self.module_name.as_deref()).is_some_and(|m| {
-                but.and_then(|b| b.strip_prefix(m)?.strip_prefix('.')) == Some(c.characters())
-                    || (self.mounted_as(&format!("{m}.{c}"))).is_some_and(|it| Some(&*it.1) == but)
-            })
-        };
-        // (a `mod` line that is written twice is told so by [`Self::mod_decl`])
-        if matches!(row_for, RowFor::ModLine(_)) {
-            return None;
-        }
-        // TODO: a type beside a child of its name
-        if !matches!(row_for, RowFor::Definition(_))
-            && (self.declared_children()).any(|c| a_module_has_it(&c) && !own_child(&c))
-        {
-            return Some(MadeARow::AModLineDeclaresAChild);
-        }
-        if self.some_given_child(|c| a_module_has_it(c) && !own_child(c)) {
-            return Some(MadeARow::TheLibraryHasAChild);
-        }
-        None
-    }
-
-    /// Whether the loader has made a module available under `path`, a beginning of the path of `leaf`. That is a module's own name, or a way that goes down by `mod` lines from a row which
-    /// denotes a module. The loader found such a way in the modules' headers: it counts only if their tables lead to the same module.
-    fn leads_to_a_module(&self, path: &str, leaf: &Leaf<'_>) -> bool {
-        let module = match self.available.get(path) {
-            None => return false,
-            Some(Ok(table)) if table.module == path => return true,
-            Some(found) => found.as_ref().ok().map(|table| &table.module),
-        };
-        let (mut here, mut table): (String, Option<Arc<ModuleExports>>) = Default::default();
-        let (mut end, mut by_a_row, mut by_rows) = (0, [false; 2], false);
-        for name in path.split('.') {
-            end += name.len();
-            let row =
-                (table.as_ref()).and_then(|t| self.asked.module_named(t, &Unmarked::of(name)));
-            by_a_row = [by_a_row[1], row.is_some()];
-            by_rows |= row.is_some();
-            (here, table) = match row {
-                Some(row) => (
-                    row.table.module.clone(),
-                    Some(self.as_this_file_sees(&row.table)),
-                ),
-                None => {
-                    let below = format!("{here}{}{name}", if here.is_empty() { "" } else { "." });
-                    let below = self.mounted_as(&below).map_or(below, |it| it.1.clone());
-                    let had = self
-                        .available
-                        .get(&path[..end])
-                        .and_then(|had| had.clone().ok());
-                    let had = had.filter(|table| table.module == below);
-                    (below, had)
-                }
-            };
-            if table.is_some() {
-                self.asked.led_into(&here, leaf.at);
-            }
-            end += 1;
-        }
-        // (Syntax is not taken through a row. Right behind a row the last name may be a member of an item of the row's spelling.)
-        let all = path == Unmarked::of(leaf.whole).characters();
-        let held_back = all && by_a_row[0] && leaf.form != Some(LeafForm::Module);
-        // (a host may hand a table over under a name of its own)
-        let by_itself =
-            || !(path.match_indices('.')).any(|(dot, _)| self.available.contains_key(&path[..dot]));
-        match module {
-            _ if here == path => module.is_none() || by_itself(),
-            _ => {
-                !(held_back || leaf.syntax && by_rows)
-                    && module.is_none_or(|module| here == *module)
-            }
-        }
-    }
-
-    /// The table of the module of which a row shows `shown`, as this file sees it: who may see a name goes by where the reader stands, whatever the path.
-    pub(super) fn as_this_file_sees(&self, shown: &Arc<ModuleExports>) -> Arc<ModuleExports> {
-        if let Some(here) = self.view_of_a_block(shown) {
-            return here;
-        }
-        match self.available.get(shown.home()) {
-            Some(Ok(own_view)) if self.sees_the_whole_of(shown.home()) => {
-                match shown.block_path() {
-                    Some(path) => Arc::clone(own_view.block(path, true).unwrap_or(shown)),
-                    None => Arc::clone(own_view),
-                }
-            }
-            _ => Arc::clone(shown),
-        }
-    }
-
-    /// What a name that is taken from `row` of `table` passes. A constructor gets its arguments from its type.
-    pub(super) fn levels_passed(&self, table: &ModuleExports, row: &Import) -> Passes {
-        match self.is_a_constructor(row.global) {
-            true => Passes::default(),
-            false => table.passes(row),
-        }
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the id is of a row that a line asked a table for"
-    )]
-    pub(super) fn is_a_constructor(&self, g: GlobalId) -> bool {
-        let said = self.globals.looks().as_its_table_says();
-        said.data_type_of(g).is_some()
-    }
-
-    /// `passes`, unless it needs the parameters of a module on the way to `name`, at `at`, which was not applied.
-    pub(super) fn all_given(&self, passes: Passes, (name, at): (&str, Span)) -> SResult<Passes> {
-        match passes.all_given() || self.brings_nothing {
-            true => Ok(passes),
-            false => self.finds_cold(at, |_| {
-                crate::matter::scope::Finding::PassedOnAtLevelsThatAreNotGiven {
-                    name: Self::as_it_is_kept(name),
-                }
-            }),
-        }
-    }
-
-    /// `table`, taken at `levels`.
-    pub(super) fn taken_at(&self, table: Arc<ModuleExports>, levels: Passes) -> Arc<ModuleExports> {
-        // (a row for a block hands on what its table is given, and has not marked the block's own rows)
-        if table.taken_at == levels && (table.block_in == 0 || !levels.is_same()) {
-            return table;
-        }
-        let table = self.view_of_a_block(&table).unwrap_or(table);
-        if self.holds_the_block(&table) && table.taken_at == levels {
-            return table;
-        }
-        let mut views = self.views.borrow_mut();
-        let made = |(of, view): &&(Arc<ModuleExports>, Arc<ModuleExports>)| {
-            Arc::ptr_eq(of, &table) && view.taken_at == levels
-        };
-        if let Some((_, view)) = views.iter().find(made) {
-            return Arc::clone(view);
-        }
-        let own = |g| self.globals.file_of(g) == table.file;
-        // (`==` passes over `Passes::fewest`, which only steps that give terms have)
-        let kept = levels.rows().next().is_none();
-        let view = match kept {
-            true => table.kept_at(levels, &own),
-            false => Arc::new(table.at(levels, &own)),
-        };
-        views.push((table, Arc::clone(&view)));
-        view
-    }
-
-    /// `seen`, the table of the module that `row` of `from` denotes, at the levels at which that row takes it.
-    pub(super) fn behind_the_row(
-        &self,
-        from: &ModuleExports,
-        row: &ModuleRow,
-        seen: Arc<ModuleExports>,
-    ) -> Arc<ModuleExports> {
-        self.behind_the_terms_of(from, self.taken_at(seen, from.takes_the_module_at(row)))
-    }
-
-    /// `table`, to which a path goes on from the table `from`. If that was given terms, and this one takes terms and gets none, its names want them.
-    pub(super) fn behind_the_terms_of(
-        &self,
-        from: &ModuleExports,
-        table: Arc<ModuleExports>,
-    ) -> Arc<ModuleExports> {
-        let given = from.taken_at.rows().next().is_some() || from.wants_its_terms();
-        match given && table.taken_at.is_empty() && self.asked.has_a_row(&table, PARAMETERS) {
-            true => self.taken_at(table, Passes::wanting()),
-            false => table,
-        }
-    }
-
-    /// `table`, to which the first `names` names of the line's path lead: taken at the line's levels, if it is the module that the line applies.
-    fn as_applied(
-        &self,
-        i: &ImportWords<'_>,
-        names: usize,
-        table: Arc<ModuleExports>,
-    ) -> SResult<Arc<ModuleExports>> {
-        let mut here = i.applied.iter().filter(|it| it.names == names);
-        let Some(applied) = here.next() else {
-            return Ok(table);
-        };
-        applied.owed.set(false);
-        let table = (here.next().into_iter()).try_fold(table, |table, it| {
-            self.applied_to(table, it.levels.clone(), it.at)
-        })?;
-        self.applied_to(table, applied.levels.clone(), applied.at)
-    }
-
-    /// `table`, to which the line whose path stands at `at` gives `passes`.
-    pub(super) fn applied_to(
-        &self,
-        table: Arc<ModuleExports>,
-        passes: Passes,
-        at: Span,
-    ) -> SResult<Arc<ModuleExports>> {
-        use crate::matter::scope::Finding;
-        use antt_terms::level::{Level, LevelParam};
-        // (what the place shares with a block comes first)
-        let shared = self.shared_with_a_block(&table, passes.gives_terms(), at)?;
-        let takes = self.asked.takes(&table) - shared.unwrap_or(0);
-        let (given, module) = (passes.levels().len(), || self.module_had(&table));
-        if shared.is_none() && !table.taken_at.is_empty() && !table.wants_its_terms() {
-            let module = module();
-            return self.finds(at, Finding::ModuleIsAppliedAlready { module });
-        }
-        if passes.is_same() {
-            let line = |table: &ModuleExports| {
-                let terms = self.asked.named(table, PARAMETERS);
-                (self.asked.takes(table), terms.first().map(|it| it.global))
-            };
-            let first = self.parameters_of.get_or_init(|| Arc::clone(&table));
-            if line(first) != line(&table) {
-                let (module, first) = (module(), self.module_had(first));
-                return self.finds(at, Finding::TwoDotsForOtherParameters { module, first });
-            }
-        } else if takes as usize != given && !passes.gives_terms() {
-            let module = module();
-            let finding = Finding::WrongNumberOfLevelsForAModule {
-                module,
-                takes: takes as usize,
-                given,
-            };
-            return self.finds(at, finding);
-        }
-        let before = (0..shared.unwrap_or(0)).map(|k| Some(Level::param(LevelParam(k), 0)));
-        Ok(match (shared, passes.gives_terms()) {
-            (Some(_), false) if given == 0 => table,
-            (Some(_), false) => {
-                let all = before.chain(passes.levels().iter().cloned());
-                self.taken_at(table, Passes::new(all.collect()))
-            }
-            _ => self.taken_at(table, passes),
-        })
-    }
-
-    /// The modules that are applied on the path of `leaf`, of the line `u`: by that line, and by the lines that bring the name with which the path begins. `None`: one of them gives terms.
-    fn applied_on_the_way(
+    /// The definition [`PARAMETERS`] of the block that is named at `at`, under the name that is made of `hint`.
+    pub(super) fn make_the_parameters(
         &mut self,
-        u: &cst::UseDecl,
-        leaf: &cst::UseLeaf,
-    ) -> SResult<Option<Vec<Applied>>> {
-        let leaves = Arc::clone(self.leaves_by_name.get_or_init(|| {
-            let mut by_name = LeavesByName::default();
-            let any = self.whole.use_lines().any(|line| line.applied.is_some());
-            for line in self.whole.use_lines().filter(|_| any) {
-                for it in line.leaves(false, false) {
-                    let name = self.text(it.local()).rsplit('.').next().unwrap_or_default();
-                    by_name.entry(name).or_default().push((line, it));
-                }
-            }
-            by_name.into()
-        }));
-        let (own, mut u, mut leaf, mut applied) = (u, u, leaf, Vec::new());
-        // (the bound ends a circle of lines; a name may be passed twice, as an item's and as a module's)
-        for _ in 0..=2 * leaves.len() {
-            let first = u.tree.span_tokens().0;
-            let (whole, _, settled) = self.path_from_a_library_on(leaf);
-            if let Some(it) = &u.applied {
-                let Some(levels) = &it.levels else {
-                    return Ok(None);
-                };
-                let names = |path: &str| path.split('.').count();
-                let behind = names(&leaf.whole(self.src, self.toks)) - names(self.text(first));
-                let levels = levels.iter().map(|l| self.level_to_pass(l).map(Some));
-                let levels = Passes::new(levels.collect::<SResult<_>>()?);
-                applied.push(Applied {
-                    names: names(&whole).saturating_sub(behind),
-                    levels: it.rest.map_or(levels, |_| Passes::same()),
-                    at: self.span(first),
-                    owed: std::ptr::eq(u, own).into(),
-                });
-            }
-            if !self.heads.contains_key(&self.span(leaf.path)) {
-                break;
-            }
-            // (a module and an item may share the name: the path goes through one of them)
-            let brings = |(_, it): &&(_, cst::UseLeaf)| {
-                it.path != leaf.path && it.groups.is_empty() == (settled > 0)
-            };
-            let named = leaves.get(antt_text::show::first_name(self.text(first)));
-            let Some((line, it)) = named.into_iter().flatten().find(brings) else {
-                break;
-            };
-            (u, leaf) = (line, it);
-        }
-        Ok(Some(applied))
+        admit: &mut dyn Admit,
+        (hint, public): (&str, bool),
+        at: Span,
+    ) -> SResult<(Option<Scoped>, Import)> {
+        let mut g = self.new_group(None, true);
+        let from = g.nodes();
+        let nothing = g.record_lit(Vec::new(), at);
+        g.made_for_no_text(from);
+        let name = self.generated_for_an_open(hint, at);
+        let name = crate::names::NameRef::of_name_tok(name);
+        self.admit_made(admit, g.arguments(nothing, name), public)
     }
 
-    /// A level of `(a.b {ℓ̄})`, over the level parameters of the file's `module` line, or among declarations of the blocks around.
-    pub(super) fn level_to_pass(&mut self, l: &cst::Level) -> SResult<antt_terms::level::Level> {
-        self.level_over(l, usize::MAX)
+    fn admit_made(
+        &mut self,
+        admit: &mut dyn Admit,
+        built: Result<crate::session::entry::Built<'t>, b::Misuse>,
+        public: bool,
+    ) -> SResult<(Option<Scoped>, Import)> {
+        let built = built.unwrap_or_else(|m| crate::build::scope_checker_misused_the_builder(&m));
+        let mut g = built.into_scoped();
+        g.private = !public;
+        let (tok, names) = (g.declared_names()[0], shown::bodies_of(&g, true));
+        let name = self.text(tok).to_string();
+        let (back, made) = self.admit_unnamed(admit, g)?;
+        self.note_definitions(&[(tok, made)], &Sealing::default(), false, names);
+        // (both answers are dropped: the session reports the refusal)
+        _ = (admit.fields_of_the_open(), admit.refused_the_open());
+        Ok((back, Import::lent_as(name, made, None)))
     }
 
-    /// [`Self::level_to_pass`], over the first `most` parameters. One with a bound stands for its join with it.
-    fn level_over(&mut self, l: &cst::Level, most: usize) -> SResult<antt_terms::level::Level> {
-        use crate::matter::scope::Finding;
-        use antt_terms::level::Level;
-        let number = |t: TokIx| match self.toks.kind(t) {
-            TokKind::Numeral(n) => n,
-            _ => unreachable!("the parser admits only numerals here"),
-        };
-        // (`ℓ + m + n …` may be longer than the stack is deep)
-        let (mut base, mut up) = (l, Some(0u32));
-        while let cst::Level::Plus(a, _, n) = base {
-            (base, up) = (a, up.and_then(|up| up.checked_add(number(*n))));
-        }
-        let at = self.span(cst::level_toks(base).0);
-        self.probe(at)?;
-        let level = match base {
-            cst::Level::Num(t) => Level::constant(number(*t)),
-            cst::Level::Var(t) if !self.is_name_tok(*t) => {
-                return self.finds(at, Finding::BlankLevelForAModule);
-            }
-            cst::Level::Var(t) => {
-                let declared = match self.in_the_body {
-                    true => &self.levels[..],
-                    false => self.levels_of_the_module_line(),
-                };
-                let Some(k) =
-                    (declared.iter().take(most)).position(|it| self.text(*it) == self.text(*t))
-                else {
-                    let name = self.named_at(*t);
-                    return self.finds(at, Finding::NoLevelOfTheModuleLine { name });
-                };
-                let site = self.site(self.span(declared[k]));
-                let its = declared[k];
-                self.record(at, site, ResKind::LevelParam);
-                self.with_its_bound(its, k)?
-            }
-            cst::Level::Max(a, _, b) => self.level_over(a, most)?.max(&self.level_over(b, most)?),
-            cst::Level::Paren { inner, .. } => self.level_over(inner, most)?,
-            cst::Level::Plus(..) => unreachable!("gone through above"),
-        };
-        match up.and_then(|up| level.plus(up)).filter(Level::is_small) {
-            Some(level) => Ok(level),
-            None => self.finds(at, Finding::LevelForAModuleIsTooLarge),
-        }
-    }
-
-    /// The level parameter number `k`, which `its` declares, joined with its bound.
-    fn with_its_bound(&mut self, its: TokIx, k: usize) -> SResult<antt_terms::level::Level> {
-        use antt_terms::level::{Level, LevelParam};
-        let own = Level::param(LevelParam(k as u32), 0);
-        let bound = (self.cst.bounds).binary_search_by_key(&its, |it| it.0);
-        Ok(match (bound, self.bounds_read.get(&its)) {
-            (Ok(_), Some(least)) => own.max(least),
-            (Ok(at), None) => {
-                let least = self.level_over(&self.cst.bounds[at].1, k)?;
-                own.max(self.bounds_read.entry(its).or_insert(least))
-            }
-            (Err(_), _) => own,
-        })
-    }
-
-    /// What [`Self::import_line`] is to read for one leaf of a `use` line, written or given as data. The longest beginning of the leaf's
-    /// path that the loader made available is the module (but see below, of an item beside a child); what is left is the item, and where nothing is left the leaf brings the
-    /// module itself. `module_at`: where the beginning of so many segments stands.
-    pub(super) fn words_of_a_leaf<'l>(
-        &self,
-        leaf: &Leaf<'l>,
-        module_at: impl Fn(usize) -> Span,
-    ) -> SResult<ImportWords<'l>> {
-        let (whole, at) = (leaf.whole, leaf.at);
-        let mut cut = leaf.within;
-        // (a leaf that brings an item goes past a child of its spelling, if the module above has such an item)
-        if let (Some(LeafForm::Item), false) = (leaf.form, leaf.syntax)
-            && let Some((above, last)) = whole.rsplit_once('.')
-            && self
-                .available
-                .contains_key(Unmarked::of(whole).characters())
-            && let Some(Ok(table)) = self.available.get(Unmarked::of(above).characters())
-            && (self.asked.has_a_row(table, last) || self.asked.hides(table, last))
-        {
-            cut = above.len();
-        }
-        let module = loop {
-            if self.leads_to_a_module(&whole[..cut], leaf) {
-                break &whole[..cut];
-            }
-            match whole[..cut].rfind('.') {
-                Some(dot) => cut = dot,
-                None => {
-                    let first = whole.split('.').next().expect("a path has a segment");
-                    return self.err(
-                        at,
-                        format!("module `{}` not found", crate::names::written(first)),
-                    );
-                }
-            }
-        };
-        if module == crate::session::PRIM_MODULE_NAME
-            && whole.starts_with(crate::session::NATIVE_MODULE_PREFIX)
-        {
-            return self.err(
-                at,
-                format!(
-                    "`{}`: {NO_EXTENSION_SHIPS_IT}",
-                    crate::names::written(whole)
-                ),
-            );
-        }
-        let module = ImportWord::given(module, module_at(module.split('.').count()));
-        let (qualifier, using) = match whole[cut..].strip_prefix('.') {
-            // the module itself, under its last segment or the alias
-            None => {
-                if leaf.syntax {
-                    return self.err(
-                        at,
-                        format!("`{}` is a module, not syntax", crate::names::written(whole)),
-                    );
-                }
-                if let Some(y) = &leaf.alias {
-                    self.check_usable_word(y.text, y.at)?;
-                    if atoms::has_a_hole(y.text) {
-                        let why = "`◌` cannot stand in a module's name: it marks an operator's argument place";
-                        return self.err(y.at, why);
-                    }
-                }
-                let last = whole.rsplit('.').next().expect("a path has a segment");
-                let qualifier = leaf.alias.unwrap_or(ImportWord::given(last, at));
-                (Some(qualifier), Vec::new())
-            }
-            Some(rest) => {
-                let item = ImportItem {
-                    syntax: leaf.syntax,
-                    name: ImportWord { text: rest, at },
-                    rename: leaf.alias,
-                };
-                (None, vec![item])
-            }
-        };
-        Ok(ImportWords {
-            module: ModuleWord::of(module),
-            settled: leaf.settled,
-            qualifier: qualifier.map(ModuleWord::of),
-            using,
-            public: leaf.public,
-            unfoldable: leaf.unfoldable,
-            form: leaf.form,
-            written: leaf.written,
-            applied: leaf.applied.clone(),
-        })
-    }
-
-    /// `use tree`: each leaf's path begins with a module that the loader made available, the longest such
-    /// beginning, and goes on with a row of that module's table (or ends there: the module itself). The leaf makes
-    /// one row of this module's table, under the path's last segment or the alias. A glob is kept for the header's end ([`Self::read_the_globs`]).
-    pub(super) fn use_decl(&mut self, u: &'a cst::UseDecl, marks: &Marks) -> SResult<()> {
-        let (public, unfoldable) = (marks.public.is_some(), marks.unfoldable.is_some());
-        let leaves = u.leaves(public, unfoldable);
-        // (such a line gives the file its parameters, whether or not its names are used)
-        let two_dots = u.applied.as_ref().is_some_and(|it| it.rest.is_some());
-        self.keep_the_empty_groups(u);
-        // (a line that brings no name still has its arguments checked)
-        if leaves.is_empty() && u.applied.is_some() && !two_dots {
-            self.waiting_lines.push((u, (public, unfoldable)));
-        }
-        // (what this line has been refused for already: a module, and its missing child if that was the cause)
-        let mut told_of = Vec::new();
-        for (k, leaf) in leaves.iter().enumerate() {
-            let applied = self.applied_on_the_way(u, leaf)?;
-            let (waits, applied) = (applied.is_none(), applied.unwrap_or_default());
-            if waits && k == 0 {
-                self.waiting_lines.push((u, (public, unfoldable)));
-            }
-            let (mut whole, more, settled) = self.path_from_a_library_on(leaf);
-            let mounted = self.by_its_mount(leaf);
-            let fewer = mounted.as_ref().map_or(0, |(_, names)| names - 1);
-            // (a hidden name leads nowhere, though another line has its module at hand)
-            let first = antt_text::show::first_name(&whole);
-            if more.is_none() && mounted.is_none() && self.mounts.hide(first) {
-                let at = leaf.place_of(self.src, self.toks, 1);
-                return self.err(at, self.leads_nowhere(first));
-            }
-            if more.is_none()
-                && let written = leaf.whole(self.src, self.toks)
-                && let Some(first) = written.split('.').next()
-                && first != crate::session::PRIM_MODULE_NAME
-            {
-                let first = Unmarked::of(first).kept();
-                match leaf.rooted(self.src, self.toks) {
-                    true => self.behind_package.push(first),
-                    false => self.read_as_libraries.push(first),
-                }
-            }
-            let (read_in_scope, more) = (more.is_some(), more.unwrap_or(0));
-            let through = read_in_scope.then(|| {
-                let begins = self.text(*leaf.groups.first().unwrap_or(&leaf.path));
-                Unmarked::of(begins.split('.').next().unwrap_or(begins)).kept()
-            });
-            let at = self.span(leaf.path);
-            // (of a glob, `a.b.*`, the path is what stands before the `.*`)
-            let glob = leaf.glob(self.src, self.toks);
-            if glob {
-                whole.truncate(whole.len() - ".*".len());
-            }
-            if let (true, Some(alias)) = (glob, leaf.alias) {
-                return self.err(self.span(alias), format!("the glob of `{whole}` brings each name under its own spelling, so it takes no `as`: remove `as {}`, or name the one thing that is to be renamed, `from {} use … as …`", self.toks.written(self.src, alias), self.on_a_line(&whole), whole = crate::names::shown(&whole)));
-            }
-            if leaf.syntax && (public || unfoldable) {
-                return self.err(at, "syntax is not passed on: a module's table holds names, and only a plug-in's module has syntax to give. Bring it in by a `use` line of its own, without `pub` or `unfoldable`");
-            }
-            // (A path of one name that stands for a longer one brings what it names under the name as it is written: `use Q` beside `use c.M as Q`.)
-            let one_name = leaf.groups.is_empty() && !self.text(leaf.path).contains('.');
-            let named_by = (leaf.alias).or((read_in_scope && one_name).then_some(leaf.path));
-            let alias = named_by.map(|a| ImportWord {
-                text: self.text(a),
-                at: self.span(a),
-            });
-            // (a library that is named by its mount is brought under the last name of that path)
-            let last = self.text(leaf.path).rsplit('.').next().unwrap_or_default();
-            let by_its_mount = leaf.groups.is_empty() && !glob && !whole.contains('.');
-            let alias = alias.or(by_its_mount.then(|| ImportWord::given(last, at)));
-            if glob && (waits || !applied.is_empty()) {
-                return self.finds(at, crate::matter::scope::Finding::LevelsReachNoModule);
-            }
-            let mut line = self.words_of_a_leaf(
-                &Leaf {
-                    whole: &whole,
-                    within: match leaf.syntax {
-                        true => whole.len() - self.text(leaf.path).len() - 1,
-                        false => whole.len(),
-                    },
-                    settled,
-                    syntax: leaf.syntax,
-                    alias,
-                    at,
-                    public,
-                    unfoldable,
-                    form: match leaf.groups.is_empty() || glob {
-                        true => Some(LeafForm::Module),
-                        false => Some(LeafForm::Item),
-                    },
-                    written: Some(match leaf.rooted(self.src, self.toks) {
-                        true => "package.",
-                        false => "",
-                    }),
-                    applied,
-                },
-                |names| {
-                    let written = names.saturating_sub(more).max(1) + fewer;
-                    leaf.place_of(self.src, self.toks, written)
-                },
-            )?;
-            let module = line.module.clone();
-            let rest = line.using.first().map(|it| it.name.text);
-            // (what is named covers what a glob brings, whichever stands first: so the globs are read when the header has ended)
-            if glob {
-                self.globs.push(glob::Glob {
-                    mounts: self.mounts.clone(),
-                    module: module.name.to_string(),
-                    module_at: module.at,
-                    rest: rest.map(str::to_string),
-                    at,
-                    public,
-                    unfoldable,
-                });
-                continue;
-            }
-            self.leaves.push(HeaderLeaf {
-                at: match u.applied.as_ref().filter(|_| leaf.groups.is_empty()) {
-                    Some(it) => self.span(it.open).join(self.span(u.span_tokens().1)),
-                    None => alias.map_or(at, |alias| at.join(alias.at)),
-                },
-                name: match (&line.qualifier, line.using.first()) {
-                    (Some(qualifier), _) => qualifier.name.to_string(),
-                    (None, Some(item)) => item.local().text.to_string(),
-                    (None, None) => String::new(),
-                },
-                module: String::new(),
-                items: Vec::new(),
-                brought: None,
-                counts: public || leaf.syntax || waits || two_dots,
-                unfolds: false,
-                through,
-            });
-            // (load the module now; bind the names later)
-            if waits {
-                (line.qualifier, line.using, line.form) = (None, Vec::new(), None);
-                self.import_line(&line)?;
-                continue;
-            }
-            if let Err(mut refusal) = self.import_line(&line) {
-                let of = module.name.kept();
-                let lacking = rest.filter(|name| {
-                    !name.contains('.')
-                        && !leaf.syntax
-                        && self.not_to_be_had(of.characters(), name).is_some()
-                });
-                let in_braces = !leaf.groups.is_empty();
-                // (a missing module: `M.Gone` or `M.Gone.Sub` with no braces, or `M.Gone.{x}`. What the leaf was to bring is the path's last name.)
-                let gone = (rest.filter(|rest| !leaf.syntax && (!in_braces || rest.contains('.'))))
-                    .map(antt_text::show::first_name)
-                    .filter(|child| self.has_no_such_module(of.characters(), child));
-                let gone_past = (gone.map(|child| (child, last)))
-                    .or(lacking.filter(|_| in_braces).map(|name| (name, name)))
-                    .map(|(name, local)| (name, alias.map_or(local, |alias| alias.text)))
-                    .filter(|(name, local)| {
-                        !(public || unfoldable || in_braces && self.text(leaf.path).contains('.'))
-                            && self.may_be_gone_past(of.characters(), name, local, gone.is_some())
-                    });
-                // (such a leaf has a refusal of its own, so that a tool can take it out)
-                let built_in = gone_past.is_some_and(|(name, local)| {
-                    self.is_built_in_alone(of.characters(), name, local)
-                });
-                // (the refusal goes on with the line's later plain names that the module does not offer)
-                if lacking.is_some() && !built_in {
-                    let named = |l: &&cst::UseLeaf| !l.syntax && !l.glob(self.src, self.toks);
-                    let by_itself = |l: &&cst::UseLeaf| {
-                        let name = self.text(l.path);
-                        (gone_past.is_some() && l.alias.is_none())
-                            && self.is_built_in_alone(of.characters(), name, name)
-                    };
-                    let later: Vec<String> = (leaves[k + 1..].iter().filter(named))
-                        .filter(|l| !by_itself(l))
-                        .map(|l| self.path_from_a_library_on(l).0)
-                        .collect();
-                    let others = self.others_not_to_be_had(of.characters(), &later);
-                    if !others.is_empty() {
-                        refusal.message.append(others);
-                    }
-                }
-                let begins = self.text(*leaf.groups.first().unwrap_or(&leaf.path));
-                if let Some(covered) = self.of_a_covered_library(at, begins) {
-                    refusal.message.append(covered);
-                }
-                if let Some((_, local)) = gone_past {
-                    self.leaves.pop();
-                    // (what is built in means in the file what it will mean once the leaf is gone)
-                    if built_in {
-                        self.errors.push(refusal);
-                        continue;
-                    }
-                    let of = (of, gone.map(str::to_string));
-                    if !told_of.contains(&of) {
-                        told_of.push(of);
-                        self.errors.push(refusal.clone());
-                    }
-                    let named_by = leaf.alias.unwrap_or(leaf.path);
-                    (self.refused_leaves).push((named_by, local.to_string(), refusal));
-                    continue;
-                }
-                return Err(refusal);
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether the file can be read on without the item `name`, which `module` does not offer and a leaf asks for as `local`. Not without an operator that is not built in, whose fixity
-    /// the parser wants (`_+_` is a common way to write one); not if `name` is a child module, or `*`, by which a glob may be meant; and not if the module shows nothing at all, as one that comes as a part does,
-    /// unless `gone`: `name` is a missing module.
-    fn may_be_gone_past(&self, module: &str, name: &str, local: &str, gone: bool) -> bool {
-        let Some(Ok(exports)) = self.available.get(module) else {
-            return false;
-        };
-        let operator = atoms::has_a_hole(local) || local.starts_with('_') || local.ends_with('_');
-        (!operator || self.is_built_in_alone(module, name, local))
-            && name != "*"
-            && self.a_child_to_be_named(module, name).is_none()
-            && (gone
-                || self.asked.hides(exports, name)
-                || self.asked.has_names(exports, self.header_told))
-    }
-
-    /// Whether `module` has no name and no child called `name`, private or not. False where parts give its children.
-    fn has_no_such_module(&self, module: &str, name: &str) -> bool {
-        let lines = self.mod_lines_for_the_leaves.as_ref();
-        lines.is_some_and(|it| it.lacks_the_child(module, Unmarked::of(name).characters()))
-            && self.not_to_be_had(module, name) == Some(false)
-    }
-
-    /// What `name` spells, if that needs no `use` line: a name of the prelude that is open here, or a symbol of the syntax, as `×` for `◌×◌`.
-    fn built_in<'n>(&self, name: &'n str) -> Option<&'n str> {
-        if (self.header().imports.members(name)).any(|m| m.came == Came::Unasked) {
-            return Some(name);
-        }
-        let symbol = name.trim_matches([atoms::HOLE, '_']);
-        let word = crate::token::Rw::lookup(symbol).filter(|_| symbol != name);
-        word.filter(|word| !word.is_wordlike()).map(|_| symbol)
-    }
-
-    /// Whether a leaf asks `module`, which has no such name at all, for what is built in, under its own name.
-    fn is_built_in_alone(&self, module: &str, name: &str, local: &str) -> bool {
-        local == name
-            && self.built_in(name).is_some()
-            && self.not_to_be_had(module, name) == Some(false)
-    }
-
-    /// The header has ended: the name of each of [`Self::refused_leaves`] is brought in as a definition that was not admitted, so that its users are skipped. The row is
-    /// marked `pattern`, since the name may have been meant for a constructor. A name that another leaf brings, or that the file declares, keeps that meaning.
-    pub(super) fn enter_refused_leaves(&mut self, decls: &[DeclId], admit: &mut dyn Admit) {
-        if self.refused_leaves.is_empty() {
-            return;
-        }
-        let declared = self.declared_anywhere(decls);
-        for (tok, name, e) in std::mem::take(&mut self.refused_leaves) {
-            if declared.contains(&name.as_str())
-                || self.header().qualifiers.has(&Unmarked::of(&name))
-                    && (self.module_rows()).any(|row| row.spelling == Unmarked::of(&name))
-                || self.header().imports.is_asked_for(&name, false)
-            {
-                continue;
-            }
-            let table = self.globals.for_the_session();
-            table.mark_pattern(GlobalId(table.len() as u32));
-            let row = [(tok, GlobalKind::Def, None)];
-            let entered = admit.unscoped(
-                self.toks_view(),
-                self.globals.for_the_session(),
-                self.file,
-                None,
-                &row,
-                &e,
-            );
-            for (_, g) in entered {
-                self.may_unfold.insert(g);
-                self.names_of_refused_leaves.push(g);
-                let row = Import::lent_as(name.clone(), g, None);
-                let header = &mut self.frames.lines_mut(HEADER).imports;
-                header.enter(row, Came::Asked, &|_| None, &mut self.ops);
-            }
-        }
-    }
-
-    /// `e`, or a note in its place if it stands at the name of a refused leaf, or at a path that begins with one: what the name is cannot be told yet.
-    pub(super) fn or_for_a_refused_leaf(&self, e: ScopeError) -> ScopeError {
-        if self.names_of_refused_leaves.is_empty() {
-            return e;
-        }
-        let first = e.span.text(self.src).split('.').next().unwrap_or_default();
-        match self.lookup_frames(first.trim_matches(['«', '»'])) {
-            Some(Visible::Global(g)) if self.names_of_refused_leaves.contains(&g) => ScopeError {
-                message: format!(
-                    "not checked: a `use` line that is refused asks for `{first}`. Once that line is accepted, this is checked"
-                )
-                .into(),
-                kind: ScopeErrorKind::NotChecked,
-                ..e
-            },
-            _ => e,
-        }
-    }
-
-    /// For the refusal of the path `path` at `at`, in a `use` line or in a term, whose first name the loader read in this module's own scope. If that name is also a library's that the
-    /// file may name: what it stands for here, and how the library is written. The author may have meant the library.
-    pub(super) fn of_a_covered_library(&self, at: Span, path: &str) -> Option<String> {
-        let nearer = self.heads.get(&at).filter(|n| n.covers_a_library)?;
-        Some(format!(
-            ". Here `{first}` stands for `{}`, which is nearer than the library `{first}`: the library is written `package.{first}`",
-            crate::names::shown(&self.mounts.written(&nearer.path)),
-            first = crate::names::shown(path.split('.').next().unwrap_or(path))
-        ))
-    }
-
-    /// If `leaf`'s path begins with a mount: the path from the library's name on, and how many of its names the mount's path has.
-    fn by_its_mount(&self, leaf: &cst::UseLeaf) -> Option<(String, usize)> {
-        let written = leaf.whole(self.src, self.toks);
-        let module = match leaf.groups.is_empty() {
-            true => &written,
-            false => written.rsplit_once('.').map_or("", |(before, _)| before),
-        };
-        let at_the_top = !self.heads.contains_key(&self.span(leaf.path));
-        let (whole, names) = at_the_top.then(|| self.by_the_mounts(module))??;
-        Some((format!("{whole}{}", &written[module.len()..]), names))
-    }
-
-    /// The whole path of `leaf`, a leaf of a `use` line of this text, from a library's name on. Where the loader read the path's first name in this module's own scope, what the name
-    /// stands for there is put in its place ([`Self::with_heads`]), and the number says how many names that adds. The loader knows the modules on the way by such paths. Last: [`ImportWords::settled`].
-    pub(super) fn path_from_a_library_on(
-        &self,
-        leaf: &cst::UseLeaf,
-    ) -> (String, Option<usize>, usize) {
-        let written = leaf.whole(self.src, self.toks);
-        let Some(nearer) = self.heads.get(&self.span(leaf.path)) else {
-            let mounted = self.by_its_mount(leaf);
-            return (mounted.map_or(written, |(whole, _)| whole), None, 0);
-        };
-        let rest = written.split_once('.').map(|(_, rest)| rest);
-        // (an item and a module under one name)
-        let (through, a_module) = match (&nearer.item, rest) {
-            (Some(item), Some(rest)) if self.is_read_behind_the_item(item, &nearer.path, rest) => {
-                (item, false)
-            }
-            _ => (&nearer.path, nearer.a_module),
-        };
-        let more = through.split('.').count() - 1;
-        let settled = if a_module { more + 1 } else { 0 };
-        let whole = rest.map_or(through.clone(), |rest| format!("{through}.{rest}"));
-        let module = match leaf.groups.is_empty() {
-            true => &whole,
-            false => whole.rsplit_once('.').map_or("", |(before, _)| before),
-        };
-        match self.below_a_mount(module) {
-            Some((below, _)) => (format!("{below}{}", &whole[module.len()..]), Some(0), 0),
-            None => (whole, Some(more), settled),
-        }
-    }
-
-    /// Whether `rest`, behind a first name that means both the item at the path `item` and the module `module`, is read among the item's members: it is one name, the item has a
-    /// member of that name, and the module does not have that very thing under the name. So [`Self::a_use_path_goes_into`] has it for a table that has both under one spelling.
-    fn is_read_behind_the_item(&self, item: &str, module: &str, rest: &str) -> bool {
-        // the module in whose table the item's path ends, through rows that denote modules, and the item's name there
-        let mut cut = item.len();
-        let table = loop {
-            match self.available.get(Unmarked::of(&item[..cut]).characters()) {
-                Some(Ok(table)) => break table,
-                Some(Err(_)) => return false,
-                None => match item[..cut].rfind('.') {
-                    Some(dot) => cut = dot,
-                    None => return false,
-                },
-            }
-        };
-        let (mut table, Some(mut name)) = (Arc::clone(table), item[cut..].strip_prefix('.')) else {
-            return false;
-        };
-        while let Some((head, further)) = name.split_once('.') {
-            let Some(row) = self.asked.module_named(&table, &Unmarked::of(head)) else {
-                return false;
-            };
-            (table, name) = (self.as_this_file_sees(&row.table), further);
-        }
-        if !self.is_a_member_behind_a_row(&table, name, rest) {
-            return false;
-        }
-        let named = self.asked.named(&table, name);
-        let module = self.available.get(Unmarked::of(module).characters());
-        let ([item], Some(Ok(module))) = (&named[..], module) else {
-            return true;
-        };
-        let there = self.asked.named(module, rest);
-        there.is_empty() || there.iter().any(|r| self.covers(item.global, r))
-    }
-
-    /// If the module `module` offers this file nothing under the plain name `name`: whether it has that name and keeps it private.
-    fn not_to_be_had(&self, module: &str, name: &str) -> Option<bool> {
-        let Some(Ok(exports)) = self.available.get(module) else {
-            return None;
-        };
-        let there = self.asked.has_a_row(exports, name)
-            || (self.asked.module_named(exports, &Unmarked::of(name))).is_some()
-            || self.asked.has_syntax(exports, name, self.header_told);
-        (!there).then(|| self.asked.hides(exports, name))
-    }
-
-    /// For the end of the refusal of a name that `module` does not offer: those of `later`, the whole paths of the leaves further on in the
-    /// `use` line, that are plain names of that module and are not offered either.
-    #[cold]
-    #[inline(never)]
-    fn others_not_to_be_had(&self, module: &str, later: &[String]) -> String {
-        let (mut private, mut absent, mut built_in) = (Vec::new(), Vec::new(), Vec::new());
-        let names = (later.iter())
-            // (a path that is itself a module, a child of this one, asks nothing of this one's table)
-            .filter(|whole| self.available.get(whole.as_str()).is_none())
-            .filter_map(|whole| whole.strip_prefix(module)?.strip_prefix('.'))
-            .filter(|name| !name.contains('.'));
-        for name in names {
-            let mut shown = format!("`{}`", crate::names::shown(&name));
-            let list = match self.not_to_be_had(module, name) {
-                Some(true) => &mut private,
-                Some(false) if self.a_child_to_be_named(module, name).is_some() => continue,
-                Some(false) if self.built_in(name).is_some() => &mut built_in,
-                Some(false) => {
-                    if let Some(Ok(table)) = self.available.get(module)
-                        && let Some(crate::matter::scope::Hint::DidYouMean { name }) =
-                            self.the_nearest_in(table, name)
-                    {
-                        shown += &format!(" (did you mean `{}`?)", name.spelled());
-                    }
-                    &mut absent
-                }
-                None => continue,
-            };
-            if !list.contains(&shown) {
-                list.push(shown);
-            }
-        }
-        let told = |what: &str, names: Vec<String>| {
-            (!names.is_empty()).then(|| format!("{what}: {}", names.join(", ")))
-        };
-        let parts = [
-            told("private", private),
-            told("not found", absent),
-            told("built in", built_in),
-        ];
-        let parts: Vec<String> = parts.into_iter().flatten().collect();
-        match parts.is_empty() {
-            true => String::new(),
-            false => format!(". Further on in this line, {}", parts.join("; ")),
-        }
-    }
-
-    /// One module's part of a `use` line, written or given as data.
-    ///
-    /// The module must be one that the loader made available. Its `qualifier`, if the line gives it one, must be new here
-    /// ([`Self::qualifier_is_new`]). Each item must be a row of the module's table as this file
-    /// sees it (all constructors of that spelling come together), and enters under its own name or its alias.
-    pub(super) fn import_line(&mut self, i: &ImportWords<'_>) -> SResult<()> {
-        // (no check of an operator's name here: a module's name is one atom for each segment)
-        let mname = i.module.name.to_string();
-        let refused = |why: WhyNot| crate::message::ImportRefused {
-            mounts: self.mounts.clone(),
-            written: mname.clone(),
-            from: self.module_name.clone(),
-            why,
-        };
-        if i.using.iter().any(|it| it.syntax) && self.plugins.of_module(&mname).is_none() {
-            return self.err(
-                i.module.at,
-                refused(crate::plugin::not_registered(&mname).why),
-            );
-        }
-        let exports = match self.available.get(&mname) {
-            Some(Ok(e)) => Arc::clone(e),
-            Some(Err(
-                WhyNot::NoSuchBeginning { .. }
-                | WhyNot::InWords { .. }
-                | WhyNot::NeitherChildNorName { .. },
-            )) if i.written == Some("")
-                && let Some(line) = self.line_of_the_block(antt_text::show::first_name(&mname)) =>
-            {
-                let finding = crate::matter::scope::Finding::LineBeginsAtABlockBelow { line };
-                return self.finds(i.module.at, finding);
-            }
-            Some(Err(why)) => {
-                let by_a_glob = match why {
-                    WhyNot::NoSuchBeginning { first, .. } => {
-                        self.begins_with_what_a_glob_brings(first)
-                    }
-                    _ => None,
-                };
-                let finding = crate::matter::scope::Finding::ImportRefused {
-                    refused: Box::new(refused(why.clone())),
-                    by_a_glob,
-                };
-                let mut told = ScopeError::of(i.module.at, finding);
-                // (a child of that name may have been meant, which this file can have without the module above it, where the file may name that module)
-                if let (Some(LeafForm::Item), Some(rooted), [it]) =
-                    (i.form, i.written, &i.using[..])
-                    && matches!(
-                        why,
-                        WhyNot::Cycle { .. }
-                            | WhyNot::Stopped { .. }
-                            | WhyNot::AtALimit { .. }
-                            | WhyNot::InWords {
-                                module: Some(_),
-                                ..
-                            }
-                    )
-                    && let Some(child) = self.a_child_to_be_named(&mname, it.name.text)
-                    && !self.sees_the_whole_of(&child)
-                {
-                    let rename = it.rename.map(|rename| rename.text);
-                    let line = self.on_a_line_of_its_own(i, &child, rename, rooted, &child);
-                    let shown = crate::names::written(&self.mounts.written(&child)).into_owned();
-                    told.message.append(crate::m![
-                        format!(". If the child module `{shown}` is meant, write `"),
-                        *line,
-                        "`"
-                    ]);
-                }
-                // (a next name with no `mod` line is looked for among this module's own items, and to wait for those may close a cycle)
-                let a_cycle = |why: &WhyNot| matches!(why, WhyNot::Cycle { .. });
-                let by_a_cycle = match why {
-                    WhyNot::Stopped { bottom, .. } => (bottom.error().message.found().iter()).any(
-                        |it| matches!(it, crate::message::Part::ImportRefused(it) if a_cycle(&it.why)),
-                    ),
-                    _ => a_cycle(why),
-                };
-                if let (true, [it]) = (by_a_cycle, &i.using[..])
-                    && self.module_name.as_deref() != Some(&mname)
-                    && let Some(lines) = &self.mod_lines_for_the_leaves
-                    && (it.name.text.contains('.') || i.form == Some(LeafForm::Module))
-                    && let next = antt_text::show::first_name(it.name.text)
-                    && lines.states_no_child(&mname, Unmarked::of(next).characters())
-                {
-                    let (module, next) = (self.on_a_line(&mname), crate::names::written(next));
-                    told.message.append(format!(
-                        ". `{module}` has no `mod {next}` line: if `{next}` is a module, add that line, or correct the name"
-                    ));
-                }
-                self.waits_on = Some(mname);
-                return Err(told);
-            }
-            None if mname.starts_with(crate::session::NATIVE_MODULE_PREFIX) => {
-                return self.err(
-                    i.module.at,
-                    format!(
-                        "module `{}` not found: {NO_EXTENSION_SHIPS_IT}",
-                        crate::names::written(&mname)
-                    ),
-                );
-            }
-            None => {
-                return self.err(
-                    i.module.at,
-                    format!("module `{}` not found", self.on_a_line(&mname)),
-                );
-            }
-        };
-        self.taken_from.enter(&i.module.name, Arc::clone(&exports));
-        let mut exports = self.as_applied(i, mname.split('.').count(), exports)?;
-        // (the loader has come to a child through rows, which may give terms)
-        if let Some((above, _)) = mname.rsplit_once('.').filter(|_| exports.module != mname) {
-            let by_rows = |(dot, _)| {
-                let holder = Arc::clone(self.available.get(&above[..dot])?.as_ref().ok()?);
-                above[dot + 1..].split('.').try_fold(holder, |from, name| {
-                    let row = self.asked.module_named(&from, &Unmarked::of(name))?;
-                    Some(self.behind_the_row(&from, row, Arc::clone(&row.table)))
+    /// The header's lines that waited for the file's parameters.
+    // TODO: they should cover what a glob brings, as other lines do
+    pub(super) fn read_the_lines_that_waited(
+        &mut self,
+        admit: &mut dyn Admit,
+    ) -> SResult<Vec<Scoped>> {
+        let mut waiting = std::mem::take(&mut self.waiting_lines);
+        let names = (waiting.iter().flat_map(|it| it.0.leaves(false, false)))
+            .map(|it| (it.local(), Takes::Applied(false, false)));
+        (self.frames).cover(self.frames.top(), self.by_name(names));
+        let mut out = Vec::new();
+        while !waiting.is_empty() {
+            // (a line whose path begins with a name of a later one comes after that)
+            let free = |it: &(&cst::UseDecl, _)| {
+                let path = self.text(it.0.tree.span_tokens().0);
+                (self.covered_below(antt_text::show::first_name(path))).is_none_or(|by| {
+                    let (first, last) = it.0.span_tokens();
+                    (first..=last).contains(&by.0)
                 })
             };
-            if let Some(from) = above.match_indices('.').find_map(by_rows) {
-                exports = self.behind_the_terms_of(&from, exports);
-            }
+            let (line, marks) = waiting.remove(waiting.iter().position(free).unwrap_or(0));
+            out.extend(self.late_line(line, marks, admit)?);
         }
-        self.import_from(i, exports)
+        self.share_constructors_with_the_header();
+        self.read_the_empty_groups();
+        Ok(out)
     }
 
-    /// [`Self::import_line`], given the table of the line's module as the line takes it.
-    pub(super) fn import_from(
-        &mut self,
-        i: &ImportWords<'_>,
-        exports: Arc<ModuleExports>,
-    ) -> SResult<()> {
-        let mname = i.module.name.to_string();
-        let refused = |why: WhyNot| crate::message::ImportRefused {
-            mounts: self.mounts.clone(),
-            written: mname.clone(),
-            from: self.module_name.clone(),
-            why,
-        };
-        if let Some(q) = (i.qualifier.as_ref()).filter(|_| exports.wants_its_terms()) {
-            self.all_given(Passes::wanting(), (q.name.characters(), q.at))?;
-        }
-        // (other modules read the name as the child itself)
-        if let Some(q) = (i.qualifier.as_ref()).filter(|_| !exports.taken_at.is_empty())
-            && self.own_child_named(q.name.characters()).is_some()
-            && self.meets_the_children(q.name.characters())
-        {
-            return self.finds(
-                q.at,
-                crate::matter::scope::Finding::ChildAppliedUnderItsName,
-            );
-        }
-        if i.unfoldable && i.qualifier.is_some() {
-            return self.err(i.module.at, format!("`{}` is a module: only a definition has a body to unfold, so `unfoldable` has nothing to pass on here; remove the word", crate::names::written(&self.mounts.written(&mname))));
-        }
-        if i.public && i.qualifier.is_some() && self.private_links.contains(&mname) {
-            // (behind a row the path does not say which child it is)
-            let alike = |(child, library): &&(String, String)| {
-                *library == exports.module && child.rsplit('.').next() == mname.rsplit('.').next()
-            };
-            let mounted =
-                (self.mounts.child(&mname)).or_else(|| self.mounts.children.iter().find(alike));
-            let module = mounted.map_or(&exports.module, |(child, _)| child);
-            let (parent, child) = module.rsplit_once('.').unwrap_or(("", module));
-            let why = WhyNot::NotPassedOn {
-                module: module.clone(),
-                parent: parent.to_string(),
-                child: child.to_string(),
-            };
-            return self.err(i.module.at, refused(why));
-        }
-        if i.qualifier.is_some() {
-            self.may_pass_on(i, &exports, i.module.at)?;
-        }
-        let requalify = match &i.qualifier {
-            None => false,
-            Some(y) => self.qualifier_is_new(y, &mname, &exports)?,
-        };
-        // (Asked last of what the line's own words can fail by, so that the line that it says to write is not refused for its marks or its new name.)
-        if let (Some(LeafForm::Item), Some(y)) = (i.form, &i.qualifier) {
-            let rename = (y.name != i.module.name.last()).then(|| y.name.characters());
-            let why = self.a_module_and_no_item(i, (&mname, None), rename, (&exports.module, None));
-            return self.err(i.module.at, why);
-        }
-        let top = Site {
-            file: exports.file,
-            span: Span { start: 0, end: 0 },
-        };
-        self.record(i.module.at, top, ResKind::Module);
-        // (the name behind `as` leads where the module's own name leads)
-        if let Some(alias) = (i.qualifier.as_ref()).filter(|q| q.at != i.module.at) {
-            self.record(alias.at, top, ResKind::Module);
-        }
-        *self.no_module_has.get_mut() = Default::default();
-        self.asked.led_into(&exports.module, i.module.at);
-        if let Some(leaf) = self.leaves.last_mut() {
-            leaf.module = exports.module.clone();
-            leaf.brought = (i.qualifier.is_some()).then(|| exports.module.clone());
-        }
-        for it in &i.using {
-            self.import_item(i, it, &exports)?;
-        }
-        if let Some(owed) = i.applied.iter().find(|it| it.owed.get()) {
-            return self.finds(owed.at, crate::matter::scope::Finding::LevelsReachNoModule);
-        }
-        if let Some(q) = (i.qualifier.as_ref()).filter(|_| mname != exports.module) {
-            (self.frames.lines_mut(self.lines_of).through_rows).push((q.name.kept(), mname));
-        }
-        if let Some(q) = &i.qualifier {
-            // (whoever reaches it through this row sees what any module sees. This file was handed the whole
-            // table if it stands below the module, and else that view already)
-            let below = |here| ModuleExports::seen_whole_from(exports.home(), here);
-            match requalify {
-                true => {
-                    let row = match self.module_name.as_deref().is_some_and(below) {
-                        true => Arc::new(exports.outside()),
-                        false => Arc::clone(&exports),
-                    };
-                    self.enter_a_module((&q.name, q.at), &exports, row, i.public);
-                }
-                false => self.marks_the_row(&q.name, i.public),
-            }
-        }
-        Ok(())
+    /// Keeps `u`'s empty groups for [`Self::read_the_empty_groups`], but for a path that is given arguments, which is read with them.
+    pub(super) fn keep_the_empty_groups(&mut self, u: &cst::UseDecl) {
+        let given = u.applied.as_ref().is_some_and(|it| it.rest.is_none());
+        let groups = u.empty_groups().into_iter();
+        (self.empty_groups).extend(groups.filter(|it| !given || !it.groups.is_empty()));
     }
 
-    /// The line in hand brings the module of `table` under `name`, written at `at`; `row` is what its row shows.
-    pub(super) fn enter_a_module(
-        &mut self,
-        (name, at): (&Unmarked<'_>, Span),
-        table: &Arc<ModuleExports>,
-        row: Arc<ModuleExports>,
-        public: bool,
-    ) {
-        let lines = self.frames.lines_mut(self.lines_of);
-        lines.qualifiers.enter(name, Arc::clone(table));
-        lines.used_modules.push(ModuleRow {
-            spelling: name.kept(),
-            table: row,
-            public,
-        });
-        self.settle_what_is_shared(name.characters(), at, self.lines_of);
-    }
-
-    /// Whether no named block has `name`, or gets it by the line in hand.
-    fn meets_the_children(&self, name: &str) -> bool {
-        self.frames[self.lines_of].block.is_none() && !self.frames.a_table_has(name)
-    }
-
-    /// The same module under the same name by two lines is one row, `pub` if either line is.
-    fn marks_the_row(&mut self, name: &Unmarked<'_>, public: bool) {
-        let rows = self.frames.lines_mut(self.lines_of).used_modules.iter_mut();
-        (rows.filter(|r| r.spelling == *name)).for_each(|row| row.public |= public);
-    }
-
-    /// Refuses a `pub` line for a named block inside another, which may be private.
-    fn may_pass_on(&self, i: &ImportWords<'_>, table: &ModuleExports, at: Span) -> SResult<()> {
-        match i.public && table.block_path().is_some_and(|it| it.contains('.')) {
-            true => self.err(at, "a block inside another block cannot be passed on by itself: pass on the outer block, or names of this one"),
-            false => Ok(()),
-        }
-    }
-
-    /// The type that a line brings under `name`, or the prelude's, if a module has the name too. Before a dot its members come first.
-    pub(super) fn shared(&self, name: &str) -> Option<GlobalId> {
-        self.frames.qualifier(name)?;
-        (name != crate::session::PRIM_MODULE_NAME).then_some(())?;
-        let it = self.frames.brought(name)?;
-        self.type_of(&it)
-    }
-
-    /// A module or an item has come under `name`, written at `at`, in the block `frame`: if the name now means both, that is noted for the warning.
-    pub(super) fn settle_what_is_shared(&mut self, name: &str, at: Span, frame: usize) {
-        let Some(item) = self.shared(name) else {
+    /// Refuses each empty group whose path leads to no module. The path is read like a path in a term. A path that begins with a name from a waiting line is kept for later.
+    pub(super) fn read_the_empty_groups(&mut self) {
+        if self.empty_groups.is_empty() {
             return;
-        };
-        let shared = &mut self.frames.lines_mut(frame).shared;
-        // (a line that only brings the same thing again moves nothing)
-        if shared.get(name).is_none_or(|had| had.0 != item) {
-            shared.insert(name.to_string(), (item, at));
         }
-        // (its block may have ended when the warnings are asked for)
-        if frame > FILE {
-            let covered = self.covered_under(name, &(item, at));
-            self.covered_on_the_way.borrow_mut().extend(covered);
+        let waiting = (self.waiting_lines.iter()).flat_map(|it| it.0.leaves(false, false));
+        let later =
+            TextSet::from_iter(waiting.filter_map(|it| self.text(it.local()).rsplit('.').next()));
+        for group in std::mem::take(&mut self.empty_groups) {
+            let (path, at) = (group.whole(self.src, self.toks), self.span(group.path));
+            let rooted = group.rooted(self.src, self.toks);
+            if !rooted && later.contains(antt_text::show::first_name(&path)) {
+                self.empty_groups.push(group);
+            } else if let Err(e) = self.module_at_the_end_of(&path, rooted, at) {
+                let e = self.or_for_a_refused_leaf(e);
+                if e.kind != ScopeErrorKind::NotChecked {
+                    self.empty_groups_refused.push(e);
+                }
+            }
         }
     }
 
-    /// Whether `y`, under which a line brings the module `mname` whose table is `exports`, is a new qualifier here:
-    /// `false` if the same line was read before, and a refusal if the name is taken.
-    pub(super) fn qualifier_is_new(
+    /// The table of the module to which `path`, at `at`, leads.
+    pub(super) fn module_at_the_end_of(
         &self,
-        y: &ModuleWord<'_>,
-        mname: &str,
-        exports: &Arc<ModuleExports>,
-    ) -> SResult<bool> {
-        use crate::matter::scope::Finding;
-        let (q_at, q) = (y.at, &y.name);
-        let line = || self.module_brought(&ImportWord::given(q.characters(), q_at), exports);
-        // (the line as it is, under a name of the author's choice)
-        let under_another_name = || {
-            crate::message::Import::module(&exports.module)
-                .by_the_path(mname)
-                .renamed("…")
+        path: &str,
+        rooted: bool,
+        at: Span,
+    ) -> SResult<Arc<ModuleExports>> {
+        // (`_` is no item's name, so the walk ends at the module)
+        let names = &format!("{path}._");
+        if let Some((table, "_")) = self.module_path_read(Dotted { rooted, names }, at)
+            && let Some(table) = self.for_a_line(table)
+        {
+            return Ok(table);
+        }
+        let first = antt_text::show::first_name(path);
+        let past = |e| self.or_past_what_hides(e, (first, rooted));
+        let block = self.block_named(first).filter(|_| !rooted);
+        if let Some((k, _)) = block.filter(|it| self.is_below(it.0).is_some()) {
+            let line = self.line_below(k, at)?;
+            return (self.finds(at, Finding::LineBeginsAtABlockBelow { line })).map_err(past);
+        }
+        let begins = || self.path_begins(Dotted { rooted, names });
+        let bars = match self.asked.for_what_only_a_refusal_tells(begins) {
+            it if matches!(it, Begins::Own(_)) || self.named.by_the_own_path.get() => {
+                return self.finds(at, Finding::UseOfTheFilesOwnPath);
+            }
+            means::Begins::NotHad(module, rest) => {
+                let whole = format!("{module}.{rest}");
+                self.not_had_on_the_way(whole.trim_end_matches("._"), "_", true)
+            }
+            _ => self.not_had_on_the_way(path, "_", rooted),
         };
-        // one qualifier per module per file; the same line twice changes nothing
-        let prim = q.characters() == crate::session::PRIM_MODULE_NAME;
-        let own = &self.frames[if prim { HEADER } else { self.lines_of }].lines;
-        let requalify = match own.qualifiers.get(q) {
-            Some(prev) if prev.module == exports.module && prev.taken_at == exports.taken_at => {
-                false
-            }
-            Some(prev) => {
-                return self.finds(
-                    q_at,
-                    Finding::ModulesNameNamesAnother {
-                        line: line(),
-                        holds: self.module_had(prev),
-                        write: Box::new(under_another_name()),
-                    },
-                );
-            }
+        let names = path;
+        match bars {
+            Some(bars) => self.err(at, Self::barred(Dotted { rooted, names }, bars)),
             None => {
-                // (at other levels it is another view of the module)
-                let alike = |t: &Arc<ModuleExports>| {
-                    t.module == exports.module && t.taken_at == exports.taken_at
-                };
-                let has = |it: &Lines<'_>| it.qualifiers.of_module(&exports.module).is_some();
-                if self.frames.lines().any(has)
-                    && !(self.in_the_body && self.in_a_named_block())
-                    && !self.holds_the_block(exports)
-                    && let Some((other, _)) = (own.qualifiers.in_words())
-                        .chain(self.frames.qualifiers())
-                        .find(|it| alike(it.1) && it.0 != q.characters())
-                {
-                    return self.finds(
-                        q_at,
-                        Finding::ModuleHasAnotherName {
-                            line: line(),
-                            already_as: self.named_by(other, &[]),
-                        },
-                    );
-                }
-                true
+                let path = Self::dotted_name(Dotted { rooted, names });
+                (self.finds(at, Finding::PathOfAUseLeadsToNoModule { path })).map_err(past)
             }
-        };
-        // (a module may share its spelling with an item)
-        if requalify
-            && let Some(made_by) =
-                self.row_spelled_for(RowFor::ModuleBrought(q), Some(&exports.module))
-        {
-            return self.finds_cold(q_at, |_| Finding::AlreadyANameOfThisModule {
-                name: Self::name_spelling(q.characters()),
-                made_by,
-                wanted_for: crate::matter::scope::WantedFor::AModuleBrought {
-                    write: Box::new(under_another_name()),
-                },
-            });
-        }
-        Ok(requalify)
-    }
-
-    /// The path `path`, from a library's name on, as a `use` line that a refusal shows for this file writes it ([`OwnScope::written`]). It is for a line with a stand-in in it,
-    /// `from a.b use …`. A line that can be added as it is shown is a part of its own ([`crate::message::Import`]), which [`Self::file`] spells.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn on_a_line(&self, path: &str) -> String {
-        match self.mentioned {
-            Some(_) => self.own_scope().written(path),
-            None => crate::names::written(&self.mounts.written(path)).into_owned(),
         }
     }
 
-    /// What this text's own scope has at its top ([`OwnScope::of_a_text`]). Beside what the text shows: the children that are given, and what the lines read so far have brought,
-    /// which tells what a glob brings; and the whole names of its outermost named blocks.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn own_scope(&self) -> OwnScope {
-        let items = (self.frames.lines().flat_map(|it| it.imports.asked()))
-            .map(|name| Unmarked::of(name).to_string());
-        let modules = self.module_rows().map(|row| row.spelling.to_string());
-        let here = self.module_name.as_deref().unwrap_or_default();
-        let blocks = self.frames[FILE].blocks.sorted();
-        let beside: Vec<String> = (self.given_children.iter().map(Unmarked::to_string))
-            .chain(items)
-            .chain(modules)
-            .chain(blocks.map(|it| format!("{here}.{}", it.0)))
-            .collect();
-        OwnScope::of_a_text(self.src, self.toks, self.whole, &beside).among(&self.mounts)
-    }
-
-    /// The refusal of a leaf of the line `i` that is to bring an item, and whose path `whole` ends at a module and at no item. Of a written leaf it says what to write: the path
-    /// with no braces, on a line of its own, with the line's `pub` and the leaf's new name `rename`. `table`: the module whose table
-    /// has the module's row and no item's, where the path ends at a row. `module`: the module at which the path ends. `item`: also advise the line for an item of this name in the module.
-    fn a_module_and_no_item(
-        &self,
-        i: &ImportWords<'_>,
-        (whole, item): (&str, Option<&str>),
-        rename: Option<&str>,
-        (module, table): (&str, Option<&ModuleExports>),
-    ) -> crate::message::Message {
-        use crate::matter::scope::{Finding, ToBringTheModule};
-        let instead = match i.written {
-            Some(rooted) => ToBringTheModule::Write {
-                write: self.on_a_line_of_its_own(i, whole, rename, rooted, module),
-                item: item.map(|it| self.its_namesake(i, (whole, it), rename, rooted, module)),
-            },
-            None => ToBringTheModule::GiveItAsAModule,
-        };
-        let finding = Finding::EndsAtAModule {
-            path: Box::new(self.module_named_so(module, whole)),
-            table: table.map(|table| Box::new(self.module_had(table))),
-            instead,
-        };
-        crate::message::Message::of(finding)
-    }
-
-    /// The whole name of the child `name` of the module `parent`, if there is one that this file may name.
-    pub(super) fn a_child_to_be_named(&self, parent: &str, name: &str) -> Option<String> {
-        let (child, here) = (Unmarked::of(name), self.module_name.as_deref()?);
-        let lines = self.mod_lines_for_the_leaves.as_ref()?;
-        let line = lines.child(parent, child.characters(), here)?;
-        line.ok()?.map(|_| format!("{parent}.{child}"))
-    }
-
-    /// The refusal of the item `it` of the line `i`, whose path has come to the module of `exports` and ends in `name`, if that is a child of the module.
-    #[cold]
-    fn a_child_in_braces(
-        &self,
-        i: &ImportWords<'_>,
-        it: &ImportItem<'_>,
-        exports: &ModuleExports,
-        name: &str,
-    ) -> Option<crate::message::Message> {
-        let parent = &*exports.module;
-        let (child, here) = (Unmarked::of(name).to_string(), self.module_name.as_deref()?);
-        let (module, whole) = (
-            format!("{parent}.{child}"),
-            format!("{}.{}", i.module.name, it.name.text),
-        );
-        let lines = self.mod_lines_for_the_leaves.as_ref()?;
-        let why = match lines.child(parent, &child, here)? {
-            Ok(None) => return None,
-            Ok(Some(public)) if public || !i.public => {
-                let rename = it.rename.map(|rename| rename.text);
-                // (No item line in the parent, where the name is the child's, or where the parent has a private item of it.)
-                let item = (parent != here && !self.asked.hides(exports, name)).then_some(&*child);
-                let at = (&*module, None);
-                return Some(self.a_module_and_no_item(i, (&whole, item), rename, at));
-            }
-            Ok(Some(_)) => WhyNot::NotPassedOn {
-                module,
-                parent: parent.to_string(),
-                child,
-            },
-            Err(why) => why,
-        };
-        let by_a_mod_line = matches!(
-            why,
-            WhyNot::Private {
-                children_given: false,
-                ..
-            }
-        );
-        let from = Some(here.to_string());
-        let refused = crate::message::ImportRefused {
-            mounts: self.mounts.clone(),
-            written: whole,
-            from,
-            why,
-        };
-        let mut told = crate::message::Message::from(refused);
-        // (a `mod` line covers a glob's item of the child's name)
-        if by_a_mod_line && i.form == Some(LeafForm::Item) && !self.asked.hides(exports, name) {
-            told.append(format!(
-                ". If you mean an item `{}` inside the child: a `use` line of `{}` cannot bring it under the child's name, and a glob leaves it out. Rename the child, and pass the item on by a `pub` line",
-                crate::names::shown(&name),
-                self.on_a_line(parent)
-            ));
+    /// `e`, with the way to the child or library `first`, if a name of a named block hides it.
+    fn or_past_what_hides(&self, mut e: ScopeError, (first, rooted): (&str, bool)) -> ScopeError {
+        let library = || self.leads_on(first).then(|| first.to_string());
+        let hidden = (!rooted && self.frames.a_table_has(first))
+            .then(|| self.own_child_named(first).or_else(library));
+        if let Some(it) = hidden.flatten() {
+            let it = crate::names::written_behind_package(&self.mounts.written(&it));
+            let first = crate::names::shown(first);
+            (e.message).advise(format!("what `{first}` hides is written `{it}`"));
         }
-        Some(told)
+        e
     }
 
-    /// One item `it` of the line `i`, which takes it from the module whose table, as this file sees it, is `exports`.
-    pub(super) fn import_item(
+    /// Reads `u`. `marks`: `pub` and `unfoldable`. A refused line of the header that is `pub` or brings a module stops the file, but not a reading of the names alone; of another, the names are entered as not admitted.
+    pub(super) fn late_line(
         &mut self,
-        i: &ImportWords<'_>,
-        it: &ImportItem<'_>,
-        exports: &Arc<ModuleExports>,
-    ) -> SResult<()> {
-        use crate::matter::scope::{Finding, Hint};
-        if it.syntax {
-            return self.import_syntax(i, it, exports);
-        }
-        let taken_from = exports;
-        // a path may go on through rows that denote modules: `lib.Nat.add`, where `lib` says `pub use lib.Data.Nat`
-        let (mut exports, mut name) = (Arc::clone(exports), it.name.text);
-        // and end in a member of a record or of a data type, which is an item like any other
-        let mut member: Option<Import> = None;
-        let mut taken = i.module.name.characters().split('.').count();
-        while let Some((head, rest)) = name.split_once('.') {
-            taken += 1;
-            // (Where the table has an item and a module under one spelling, the item's members come first, as in a term.)
-            // (a row that denotes a module is spelled plainly: a module's name has no holes)
-            let row = self.asked.module_named(&exports, &Unmarked::of(head));
-            match row.map(|row| (row, self.as_this_file_sees(&row.table))) {
-                Some((row, seen))
-                    if taken <= i.settled
-                        || self.a_use_path_goes_into(&seen, &exports, head, rest) =>
-                {
-                    self.asked.led_into(&seen.module, it.name.at);
-                    let seen = self.behind_the_row(&exports, row, seen);
-                    (exports, name) = (self.as_applied(i, taken, seen)?, rest)
-                }
-                _ if !self.asked.has_a_row(&exports, head) => break,
-                row => {
-                    // (the table has a module under that spelling too, and the path stops at the item's member)
-                    if let Some((row, seen)) = row {
-                        let gone = &it.name.text[..it.name.text.len() - name.len()];
-                        let path = format!("{}.{gone}{head}", i.module.name);
-                        let path = self.mounts.written(&path).into_owned();
-                        let path = (path, i.written.is_some_and(|rooted| !rooted.is_empty()));
-                        let tables = (&*exports, row, &*seen);
-                        let covered = self.covered_behind(tables, (head, rest), path, it.name.at);
-                        self.covered_on_the_way.borrow_mut().extend(covered);
-                    }
-                    let found = self.member_row((i, it, &**taken_from), &exports, head, rest);
-                    member = Some(found.map_err(|mut refusal| {
-                        if let Some(dashed) = self.dashed_in(&exports, name) {
-                            let shown = crate::names::shown(&dashed);
-                            (refusal.message).advise_perhaps(format!("did you mean `{shown}`?"));
-                        }
-                        refusal
-                    })?);
-                    name = rest;
-                    break;
-                }
-            }
-        }
-        // (unless a member was found, the path may end at a row that denotes a module)
-        let module_row = match member {
-            Some(_) => None,
-            None => self.asked.module_named(&exports, &Unmarked::of(name)),
+        u: &'a cst::UseDecl,
+        marks: (bool, bool),
+        admit: &mut dyn Admit,
+    ) -> SResult<Vec<Scoped>> {
+        self.known = None;
+        let leaves = u.leaves(marks.0, marks.1);
+        let (in_the_body, top) = (u.in_the_body, self.frames.top());
+        self.lines_of = match self.frames[top].module {
+            _ if !in_the_body => HEADER,
+            Some(ModuleId::OF_THE_LINE) => FILE,
+            _ => top,
         };
-        // (a leaf that brings an item goes past a module of its spelling)
-        // (an item that is there and private is told as ever, further down)
-        if i.form == Some(LeafForm::Item)
-            && let Some(row) = module_row
-            && !self.asked.has_a_row(&exports, name)
-            && !self.asked.hides(&exports, name)
-        {
-            // (what the line with no braces would be refused for comes first, so that no line is advised that would be refused)
-            if i.public && !row.public {
-                let asked = self.named_by(name, &[]);
-                return self.finds(
-                    it.name.at,
-                    Finding::PrivateIsNotPassedOn {
-                        leaf: self.leaf_read(i, it, taken_from, &exports, asked),
-                        module: Some(self.module_spelled(&row.table, name)),
-                        a_block: exports.block_in > 0,
-                    },
-                );
-            }
-            if i.unfoldable {
-                let asked = self.named_by(name, &[]);
-                return self.finds(
-                    it.name.at,
-                    Finding::UnfoldableModule {
-                        leaf: self.leaf_read(i, it, taken_from, &exports, asked),
-                        module: self.module_spelled(&row.table, name),
-                    },
-                );
-            }
-            let (y, table) = (ModuleWord::of(it.local()), Arc::clone(&row.table));
-            self.qualifier_is_new(&y.last(), &table.module, &table)?;
-            let whole = format!("{}.{}", i.module.name, it.name.text);
-            let rename = it.rename.map(|rename| rename.text);
-            let at = (&*table.module, Some(&*exports));
-            let why = self.a_module_and_no_item(i, (&whole, None), rename, at);
-            return self.err(it.name.at, why);
-        }
-        if let Some(row) = module_row.filter(|_| i.form != Some(LeafForm::Item)) {
-            let table = self.behind_the_row(&exports, row, Arc::clone(&row.table));
-            let (table, public) = (self.as_applied(i, taken + 1, table)?, row.public);
-            if table.wants_its_terms() {
-                self.all_given(Passes::wanting(), (it.name.text, it.name.at))?;
-            }
-            // (a table may have an item under the module's spelling: a leaf that does not say which it brings then brings both)
-            let an_item_too = i.form.is_none() && self.asked.has_a_row(&exports, name);
-            self.asked.led_into(&table.module, it.name.at);
-            if i.public && !public {
-                let asked = self.named_by(name, &[]);
-                return self.finds(
-                    it.name.at,
-                    Finding::PrivateIsNotPassedOn {
-                        leaf: self.leaf_read(i, it, taken_from, &exports, asked),
-                        module: Some(self.module_spelled(&table, name)),
-                        a_block: exports.block_in > 0,
-                    },
-                );
-            }
-            self.may_pass_on(i, &table, it.name.at)?;
-            // (With no braces the module alone is meant. An item of that spelling stands in braces, and is spoken of only if the line in braces would be admitted: if it is
-            // a definition whose body this line may pass on.)
-            if let (Some(LeafForm::Module), Some(rooted)) = (i.form, i.written)
-                && i.unfoldable
-            {
-                let items = self.asked.named(&exports, name);
-                let has_a_body_to_pass_on = !items.is_empty()
-                    && items.iter().all(|h| {
-                        self.globals.get(h.global).kind.may_be_unfolded()
-                            && h.unfold
-                            && (h.public || !i.public)
-                            && self.asked.unfolds_outside(&exports, h)
-                    });
-                if has_a_body_to_pass_on {
-                    let asked = self.named_by(name, &items);
-                    return self.finds(
-                        it.name.at,
-                        Finding::UnfoldableModuleBesideAnItem {
-                            leaf: self.leaf_read(i, it, taken_from, &exports, asked),
-                            module: self.module_spelled(&table, name),
-                            write: self.with_what_it_brings_in_braces(
-                                i,
-                                it,
-                                rooted,
-                                &exports,
-                                (name, false),
-                            ),
-                        },
-                    );
-                }
-            }
-            if i.unfoldable && !an_item_too {
-                let asked = self.named_by(name, &[]);
-                return self.finds(
-                    it.name.at,
-                    Finding::UnfoldableModule {
-                        leaf: self.leaf_read(i, it, taken_from, &exports, asked),
-                        module: self.module_spelled(&table, name),
-                    },
-                );
-            }
-            self.leaf_brought.0 = true;
-            let y = ModuleWord::of(it.local());
-            let y = y.last();
-            if let Some(leaf) = self.leaves.last_mut() {
-                leaf.brought = Some(table.module.clone());
-                leaf.name = y.name.to_string();
-            }
-            // (also where another line has given the module this name by its own path: the loader goes by the last line for a name)
-            let as_written = format!("{}.{}", i.module.name, it.name.text);
-            (self.frames.lines_mut(self.lines_of).through_rows).push((y.name.kept(), as_written));
-            (self.from_private_rows).extend((!public).then(|| y.name.kept()));
-            match self.qualifier_is_new(&y, &table.module, &table)? {
-                true => self.enter_a_module((&y.name, y.at), &table, Arc::clone(&table), i.public),
-                false => self.marks_the_row(&y.name, i.public),
-            }
-            if !an_item_too {
-                return Ok(());
-            }
-        }
-        self.leaf_brought.1 = true;
-        let hits = match &member {
-            Some(row) => vec![row],
-            None => self.asked.named(&exports, name),
-        };
-        if hits.is_empty() && self.asked.has_syntax(&exports, name, self.header_told) {
-            let asked = Self::name_of_syntax(name);
-            return self.finds(
-                it.name.at,
-                Finding::SyntaxAsAName {
-                    leaf: self.leaf_read(i, it, taken_from, &exports, asked),
-                },
-            );
-        }
-        if hits.is_empty()
-            && let Some(mut why) = self.a_child_in_braces(i, it, &exports, name)
-        {
-            if self.asked.hides(&exports, name) {
-                let module = self.on_a_line(&exports.module);
-                why.append(format!(
-                    " (`{module}` also has a name `{}`, which is private)",
-                    crate::names::shown(&name)
-                ));
-            }
-            return self.err(it.name.at, why);
-        }
-        if hits.is_empty() {
-            // (of a path that goes on, the step that is missing)
-            let of_a_file = self.plugins.leave_to_a_file(&exports.module) && exports.block_in == 0;
-            let ends = !name.contains('.');
-            let goes_on = !ends && self.mod_lines.is_some() && of_a_file;
-            // (the line's path up to this table, through the rows that denote modules)
-            let gone = &it.name.text[..it.name.text.len() - name.len()];
-            let led_to = format!("{}.{gone}", i.module.name);
-            let led_to = Unmarked::of(led_to.trim_end_matches('.')).to_string();
-            let path = format!("{}.{name}", self.mounts.written(&led_to));
-            let dashed = self.dashed_in(&exports, name);
-            let name = name.split('.').next().unwrap_or(name);
-            // (a folder on the way to a mount, which the path names or leaves)
-            if (self.mounts).lie_below(&format!("{}.{name}", self.mounts.written(&led_to))) {
-                let (past, _) = self.mounts.past_the_folders(&path);
-                return self.err(it.name.at, self.leads_nowhere(past));
-            }
-            let known = match self.why_it_is_left_out(&exports, name, it.name.at) {
-                None => (self.of_prim(None, &exports.module, name))
-                    .map(|hint| Hint::OfPrim { hint })
-                    .or(
-                        (self.built_in(name).filter(|_| ends && it.rename.is_none())).map(|word| {
-                            Hint::BuiltIn {
-                                word: Self::word_of_antts(word),
-                            }
-                        }),
-                    )
-                    .or(dashed.map(|name| Hint::DidYouMean {
-                        name: Self::name_spelling(&name),
-                    }))
-                    .or_else(|| self.the_nearest_in(&exports, name).filter(|_| ends))
-                    .or_else(|| {
-                        // (in the file's own library a sibling's name must not hide that a `mod` line may be missing)
-                        let library = |module: &str| module.split('.').next().map(str::to_string);
-                        let own = self.module_name.as_deref().and_then(library);
-                        let a_line = of_a_file && own == library(&exports.module);
-                        self.the_nearest_module_in(&exports, name, if a_line { 0 } else { 2 })
-                    })
-                    .or(goes_on.then(|| Hint::NoModLine {
-                        module: self.module_had(&exports),
-                        name: self.named_by(name, &[]),
-                    })),
-                known => known,
-            };
-            // (spelled as a line of this file writes it: [`Self::on_a_line`])
-            let glob = (name == "*")
-                .then(|| Self::module_in_text(&exports, self.on_a_line(&exports.module)));
-            let refused = crate::message::ImportRefused {
-                mounts: self.mounts.clone(),
-                written: led_to,
-                from: self.module_name.clone(),
-                why: WhyNot::NoSuchName {
-                    module: exports.module.clone(),
-                    name: name.to_string(),
-                },
-            };
-            let asked = self.named_by(name, &[]);
-            return self.finds(
-                it.name.at,
-                Finding::NoSuchName {
-                    leaf: self.leaf_read(i, it, taken_from, &exports, asked),
-                    refused: Box::new(refused),
-                    hint: known.map(Box::new),
-                    glob: glob.map(Box::new),
-                },
-            );
-        }
-        // (what each finding below holds of the line and of the rows that answered)
-        let leaf = |s: &Self| {
-            let asked = s.named_by(name, &hits);
-            s.leaf_read(i, it, taken_from, &exports, asked)
-        };
-        if i.public && hits.iter().any(|h| !h.public) {
-            return self.finds(
-                it.name.at,
-                Finding::PrivateIsNotPassedOn {
-                    leaf: leaf(self),
-                    module: None,
-                    a_block: exports.block_in > 0,
-                },
-            );
-        }
-        // (a type, a constructor, a record or a field has no body, whoever asks)
-        if i.unfoldable && (hits.iter()).any(|h| !self.globals.get(h.global).kind.may_be_unfolded())
-        {
-            return self.finds(
-                it.name.at,
-                Finding::UnfoldableNoDefinition { leaf: leaf(self) },
-            );
-        }
-        if i.unfoldable && hits.iter().any(|h| !h.unfold) {
-            return self.finds(
-                it.name.at,
-                Finding::UnfoldableNotFromHere { leaf: leaf(self) },
-            );
-        }
-        // (Refuses the word on a row that only a module below may unfold. A line without `pub` too: beside a plain `pub use` of the name
-        // it would make one row with both marks, and that row would claim the right for everyone.)
-        if i.unfoldable && (hits.iter()).any(|h| !self.asked.unfolds_outside(&exports, h)) {
-            return self.finds(
-                it.name.at,
-                Finding::UnfoldableOnlyBelow { leaf: leaf(self) },
-            );
-        }
-        if let Some(b) = it.rename {
-            self.check_usable_word(b.text, b.at)?;
-        }
-        // (Asked last of what the line's own words can fail by, so that the line that it says to write is not refused for its marks or its new name.)
-        if i.form == Some(LeafForm::Module) {
-            let left = (name, member.is_some());
-            return self.finds(
-                it.name.at,
-                Finding::EndsAtNoModule {
-                    leaf: leaf(self),
-                    write: (i.written).map(|rooted| {
-                        self.with_what_it_brings_in_braces(i, it, rooted, &exports, left)
-                    }),
-                },
-            );
-        }
-        let local = match it.rename {
-            Some(b) => b.text.to_string(),
-            None => name.to_string(),
-        };
-        // (an item may share its spelling with a module that a line brings, but not with a child)
-        // ([`takes_the_name`], with the item's marks dropped once)
-        let unmarked = Unmarked::of(&local);
-        let is_a_childs = |c: &Unmarked<'_>| unmarked == *c;
-        let declared_child = self.declared_children().any(|c| is_a_childs(&c));
-        self.a_line_brings(&unmarked);
-        let given_child = self.some_given_child(is_a_childs);
-        if (declared_child || given_child) && self.meets_the_children(&local) {
-            return self.finds(
-                it.local().at,
-                Finding::UnderAChildsName {
-                    leaf: leaf(self),
-                    local: self.named_by(&local, &[]),
-                    given: !declared_child,
-                },
-            );
-        }
-        // (of what a line brings, the table's row says whether it is a constructor, and of which type)
+        self.uncover(leaves.iter().map(cst::UseLeaf::local));
+        let lines = self.lines_in_hand();
+        let had = (
+            lines.used.len(),
+            lines.used_modules.len(),
+            self.leaves.len(),
+        );
+        let rows = lines.used.iter().take_while(|_| marks.0 && in_the_body);
+        let public = Vec::from_iter(rows.map(|it| it.public));
+        let mut back = Vec::new();
+        let read = (self.late_leaves((u, marks), &leaves, (&mut back, admit)))
+            .and_then(|()| self.pass_nothing_private(&leaves))
+            .and_then(|()| self.in_one_step(&leaves, (&mut back, admit)));
         #[expect(
             clippy::disallowed_methods,
-            reason = "the ids are of rows that this line, or a line before it, asked a table for"
+            reason = "the ids are of rows that the line asked a table for"
         )]
         let said = self.globals.looks().as_its_table_says();
-        let is_con = |g: GlobalId| said.data_type_of(g).is_some();
-        // two different rows under one name: an error here, not on use
-        // (constructors of one spelling may share it: they overload)
-        let imports = &self.lines_in_hand().imports;
-        if let Some(taken_by) = imports.held_against(&local).find(|m| {
-            // neither the same row again nor one more constructor of the spelling
-            let again = |one: &&Import| {
-                one.global == m.global
-                    && self.levels_passed(&exports, one) == imports.passes(&local, m.global)
-            };
-            !(hits.iter().any(again)
-                || (is_con(m.global) && hits.iter().all(|one| is_con(one.global))))
-        }) {
-            return self.finds(
-                it.local().at,
-                Finding::UnderATakenName {
-                    leaf: leaf(self),
-                    local: self.named_by(&local, &[]),
-                    taken_by: self.item(taken_by.global, crate::names::shown(&local).into_owned()),
-                },
-            );
+        let lines = self.lines_in_hand();
+        let brought = (lines.used[had.0..].iter()).map(|row| UsedHere {
+            plain: in_the_body
+                && u.applied.is_none()
+                && row.passes.is_empty()
+                && !atoms::has_a_hole(&row.spelling)
+                && said.data_type_of(row.global).is_none()
+                && !said.is_an_instance(row.global),
+            name: row.spelling.clone(),
+            means: OpenedFrom::Used(row.global, row.passes.clone()),
+            fixity: row.fixity,
+            late: true,
+        });
+        let mut here = Vec::from_iter(brought);
+        // (a type that has come beside a module's name covers some of what was told)
+        let told = |name: &&str| {
+            let behind = |it: &UsedHere| matches!(it.means, OpenedFrom::UsedBehind(_));
+            lines.shared.contains_key(*name)
+                && (lines.told.iter()).any(|it| it.name == *name && behind(it))
+        };
+        let shared = here.iter().map(|it| &*it.name).filter(told);
+        let modules = lines.used_modules[had.1..].iter();
+        let modules = (modules.map(|it| it.spelling.characters()).chain(shared))
+            .filter_map(|it| self.told_behind(it));
+        let mut modules = Vec::from_iter(modules);
+        self.leaves.truncate(had.2);
+        let lines = self.frames.lines_mut(self.lines_of);
+        let anew = |it: &UsedHere| modules.iter().any(|new| new.name == it.name);
+        if !modules.is_empty() {
+            (lines.told).retain(|it| matches!(it.means, OpenedFrom::Used(..)) || !anew(it));
         }
-        let hits: Vec<Import> = hits.into_iter().cloned().collect();
-        for h in hits {
-            if let Some(leaf) = self.leaves.last_mut() {
-                leaf.items.push(h.global);
-                leaf.name.clone_from(&local);
-                leaf.unfolds |= h.unfold;
-            }
-            self.notes_the_home_of(h.global, it.name.at);
-            let site = self.globals.for_the_editor(h.global);
-            let kind = self.res_kind_for_the_editor(h.global);
-            self.record(it.name.at, site, kind);
-            if let Some(b) = it.rename {
-                self.record(b.at, site, kind);
-            }
-            // (whichever line brings the right to unfold it: the file has it from then on)
-            if h.unfold {
-                self.may_unfold.insert(h.global);
-            }
-            // the same row listed twice (or by two lines) is one, with the marks of both
-            let a_type = matches!(kind, ResKind::Sort | ResKind::Record);
-            let lines = self.frames.lines_mut(self.lines_of);
-            if a_type && self.toks.in_blocks.get().is_some() {
-                let from = (Arc::clone(&exports), h.spelling.clone());
-                lines.types.entry(local.clone()).or_default().push(from);
-            }
-            if (lines.imports.held_against(&local)).any(|m| m.global == h.global) {
-                for row in
-                    (lines.used.iter_mut()).filter(|r| r.global == h.global && r.spelling == local)
-                {
-                    row.public |= i.public;
-                    row.unfold |= i.unfoldable;
-                }
-                continue;
-            }
-            let joining = Import {
-                spelling: local.clone(),
-                global: h.global,
-                // (a line that is read among declarations is in a block, whose fixity lines may name what it brings)
-                fixity: (self.frames.fixity(self.frames.len() - 1, &local))
-                    .filter(|_| self.in_the_body)
-                    .or(h.fixity),
-                public: i.public,
-                // (what the line passes on to whoever holds THIS module's row)
-                unfold: i.unfoldable,
-                passes: self
-                    .all_given(self.levels_passed(&exports, &h), (it.name.text, it.name.at))?,
-                own: false,
-            };
-            // (two constructors may share a spelling only if the order of the lines decides
-            // nothing between them)
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the ids are of rows that this line, or a line before it, asked a table for"
-            )]
-            let said = self.globals.looks().as_its_table_says();
-            let imports = &self.lines_in_hand().imports;
-            if let Some(clash) = imports.clash(&joining, &|g| said.data_type_of(g)) {
-                let asked = self.named_by(name, &[&h]);
-                return self.finds(
-                    it.local().at,
-                    Finding::ImportsClash {
-                        leaf: self.leaf_read(i, it, taken_from, &exports, asked),
-                        clash: self.clash_found(&joining, &clash),
-                    },
-                );
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the ids are of rows that this line, or a line before it, asked a table for"
-            )]
-            let said = self.globals.looks().as_its_table_says();
-            (self.frames.sorts).extend(said.data_type_of(h.global).map(|it| (h.global, it)));
-            let lines = self.frames.lines_mut(self.lines_of);
-            lines.used.push(joining.clone());
-            if said.is_a_pattern(h.global) {
-                lines.marked.push((local.clone(), h.global));
-                if !self.marked.iter().any(|t| t.module == exports.module) {
-                    self.marked.push(Arc::clone(&exports));
-                }
-            }
-            let data_type_of = |g: GlobalId| said.data_type_of(g);
-            (lines.imports).enter(joining, Came::Asked, &data_type_of, &mut self.ops);
+        lines.told.append(&mut here);
+        lines.told.append(&mut modules);
+        if in_the_body {
+            let rows = (lines.used.iter_mut()).take_while(|_| marks.0 && read.is_err());
+            let was = public.into_iter().chain(std::iter::repeat(false));
+            rows.zip(was).for_each(|(row, was)| row.public = was);
+            lines.used_modules.truncate(had.1);
         }
-        self.settle_what_is_shared(&local, it.local().at, self.lines_of);
-        // (Not under a new name: the line that brings the module would have to give it that name too, and an advised line's `as` is a stand-in, [`crate::message::Import::renamed`].)
-        if let (Some(LeafForm::Item), Some(row), None) = (i.form, module_row, it.rename) {
-            let path = format!("{}.{}", i.module.name, it.name.text);
-            self.passed_by.push((local, Arc::clone(&row.table), path));
-        } else if let (Some(LeafForm::Item), None) = (i.form, it.rename)
-            && self.a_child_to_be_named(&exports.module, name).is_some()
-        {
-            let path = format!("{}.{}", i.module.name, it.name.text);
-            self.children_passed_by.push((local, path));
+        self.lines_of = HEADER;
+        self.in_force = Default::default();
+        match read {
+            // (other modules are found by the header's rows for modules)
+            // (if that reading stopped, no module would be fetched for the paths in the file's terms)
+            Err(e)
+                if !in_the_body
+                    && leaves.iter().any(|it| it.public || it.groups.is_empty())
+                    && !self.goes_on_past(&e) =>
+            {
+                return Err(e);
+            }
+            Err(e) => self.refuse_leaves(admit, &leaves, e),
+            Ok(()) => {}
+        }
+        if in_the_body {
+            self.keep_the_empty_groups(u);
+            self.read_the_empty_groups();
+        }
+        Ok(back)
+    }
+
+    /// What the rows pass that `leaves` have made or marked.
+    fn passed_by_the_rows_of(&self, leaves: &[cst::UseLeaf]) -> impl Iterator<Item = &Passes> {
+        let named = move |row: &str, module: bool| {
+            (leaves.iter().filter(|it| it.groups.is_empty() == module))
+                .any(|it| self.last_name(it.local()) == row)
+        };
+        let lines = self.lines_in_hand();
+        let modules =
+            (lines.used_modules.iter()).filter(move |row| named(row.spelling.characters(), true));
+        (lines
+            .used
+            .iter()
+            .filter(move |row| named(&row.spelling, false)))
+        .map(|row| &row.passes)
+        .chain(modules.map(|row| &row.table.taken_at))
+    }
+
+    /// Refuses the rows of a `pub` line, if they pass the arguments of a line of this file that name something private.
+    fn pass_nothing_private(&self, leaves: &[cst::UseLeaf]) -> SResult<()> {
+        let Some(leaf) = leaves.first().filter(|leaf| leaf.public) else {
+            return Ok(());
+        };
+        (self.passed_by_the_rows_of(leaves))
+            .flat_map(|passes| passes.rows().map(GlobalId))
+            .try_for_each(|line| {
+                self.arguments_show_nothing_private((self.span(leaf.local()), line), leaf.local())
+            })
+    }
+
+    /// Where the rows of a `pub` line give terms to a line that gives terms, a definition is made that lists what that comes to. So terms do not double from one module that passes them on to the next.
+    fn in_one_step(
+        &mut self,
+        leaves: &[cst::UseLeaf],
+        (back, admit): (&mut Vec<Scoped>, &mut dyn Admit),
+    ) -> SResult<()> {
+        let Some(leaf) = (leaves.first()).filter(|it| it.public && !self.in_a_named_block()) else {
+            return Ok(());
+        };
+        let (at, mut made) = (self.span(leaf.local()), Vec::<Passes>::new());
+        for passes in Vec::from_iter(self.passed_by_the_rows_of(leaves).cloned()) {
+            // (Only where they begin at a line of this file: the definition takes its parameters, and so must the steps that it stands for.)
+            if let [Step::Terms(_), ..] = passes.steps()
+                && passes.all_given()
+                && let [.., Step::Terms(_), Step::Terms(last)] = passes.fewest()
+                && !made.contains(&passes)
+            {
+                let before = passes.fewest().split_last().expect("two").1;
+                let mut g = self.new_group(None, true);
+                let from = g.nodes();
+                let listed = g.global_at(GlobalId(*last), Passes::by(before.to_vec()), at);
+                g.made_for_no_text(from);
+                let hint = self.text(leaf.local()).rsplit('.').next();
+                let name = self.name_for_a_value(hint.unwrap_or_default(), at);
+                let (group, row) = self.admit_made(admit, g.arguments(listed, name), true)?;
+                back.extend(group);
+                made.push(passes.by_way_of(&[Step::Terms(row.global.0)]));
+                self.made_rows.push(row);
+            }
+        }
+        let one = |passes: &Passes| made.iter().find(|it| *it == passes).cloned();
+        let lines = self.frames.lines_mut(self.lines_of);
+        for row in &mut lines.used {
+            row.passes = one(&row.passes).unwrap_or(row.passes.clone());
+        }
+        for row in &mut lines.used_modules {
+            if let Some(one) = one(&row.table.taken_at) {
+                Arc::make_mut(&mut row.table).taken_at = one;
+            }
         }
         Ok(())
     }
 
-    /// Whether a `use` path that has come to the table `exports` and goes on `head.rest` steps into the module that the table's row `head` denotes, whose table is
-    /// `seen`. Not where `rest` is a member of an item that the table has under `head` too. Unless the module has that very thing under the name, as a data
-    /// type's own module has its constructors: then the module's row brings it, with the fixity and the marks that it has there.
-    fn a_use_path_goes_into(
-        &self,
-        seen: &ModuleExports,
-        exports: &ModuleExports,
-        head: &str,
-        rest: &str,
-    ) -> bool {
-        if !self.is_a_member_behind_a_row(exports, head, rest) {
-            return true;
+    fn refuse_leaves(&mut self, admit: &mut dyn Admit, leaves: &[cst::UseLeaf], e: ScopeError) {
+        let named = leaves.iter().filter(|it| !it.glob(self.src, self.toks));
+        let list = named.map(|leaf| cst::UsingItem {
+            under: [].into(),
+            name: match self.text(leaf.local()).rsplit_once('.') {
+                Some((_, last)) => self.given_for_an_open(last, self.span(leaf.local())),
+                None => leaf.local(),
+            },
+            alias: None,
+        });
+        let list = Vec::from_iter(list);
+        self.enter_failed_names(admit, &list, &e);
+        if e.kind != ScopeErrorKind::NotChecked {
+            self.errors.push(e);
         }
-        let [item] = self.asked.named(exports, head)[..] else {
-            return true;
-        };
-        let there = self.asked.named(seen, rest);
-        !there.is_empty() && there.iter().all(|r| !self.covers(item.global, r))
     }
 
-    /// Whether `head.member`, read in the table `exports`, is a member of the item that the table has under `head`: the table has one item of that
-    /// spelling, it has members, and `member` is the name of one. (A dotted path is no member's name: no member has members.)
-    pub(super) fn is_a_member_behind_a_row(
+    fn late_leaves(
+        &mut self,
+        (u, marks): (&'a cst::UseDecl, (bool, bool)),
+        leaves: &[cst::UseLeaf],
+        (back, admit): (&mut Vec<Scoped>, &mut dyn Admit),
+    ) -> SResult<()> {
+        let empty = u.empty_groups();
+        let (first, Some(some)) = (u.tree.span_tokens().0, leaves.first().or(empty.first())) else {
+            return Ok(());
+        };
+        let (path, at) = (self.text(first), self.span(first));
+        let in_the_body = u.in_the_body;
+        if in_the_body && u.applied.as_ref().is_some_and(|it| it.rest.is_some()) {
+            return self.finds(at, Finding::TwoDotsBelowTheHeader);
+        }
+        let plain = in_the_body && u.applied.is_none();
+        if let Some(it) = (leaves.iter()).find(|it| plain && it.glob(self.src, self.toks)) {
+            return self.finds(self.span(it.path), Finding::GlobAmongDeclarations);
+        }
+        if in_the_body && (marks.0 || marks.1) {
+            let named = self.frames[self.lines_of].block.is_some();
+            if !(marks.0 && (named || self.lines_of == FILE && u.applied.is_none())) {
+                return self.finds(self.span(u.kw), Finding::MarkOnAUseAmongDeclarations);
+            }
+            if u.applied.as_ref().is_some_and(|it| it.levels.is_none()) {
+                return self.finds(self.span(u.kw), Finding::PubLineInABlockGivesArguments);
+            }
+            if leaves.iter().any(|it| it.groups.is_empty()) {
+                return self.finds(at, Finding::ModulePassedOnAmongDeclarations);
+            }
+        }
+        let (rooted, first) = (
+            some.rooted(self.src, self.toks),
+            antt_text::show::first_name(path),
+        );
+        // (`use T.{T}` further down leaves the module in sight, if `T` is a type)
+        let held = (plain || self.in_a_named_block()) && !rooted;
+        let taken = self.covered_before_a_dot(path).filter(|_| held);
+        let itself =
+            |it: &(_, Takes)| matches!(it.1, Takes::Line(_, true) | Takes::Applied(_, true));
+        let below = self.frames.uncover(first, itself);
+        let read = (|| {
+            if taken.is_some() && self.covered_before_a_dot(path).is_some() {
+                (self.refuse_hidden_as((first, path, at), false, taken))
+                    .map_err(|e| self.or_past_what_hides(e, (first, rooted)))?;
+            }
+            let brought = (self.frames.qualifier(first)).is_some_and(|it| self.holds_the_block(it));
+            let a_block = !rooted && (brought || self.block_named(first).is_some());
+            if plain && self.lines_of == FILE && !a_block {
+                if !rooted && self.a_block_that_has(first, false).is_some() {
+                    return self.err(at, self.is_not_in_scope(first));
+                }
+                return self.err(
+                    at,
+                    "no block of this name is in scope here, so move this line to the header",
+                );
+            }
+            if (leaves.iter()).any(|it| !plain && (it.syntax || it.glob(self.src, self.toks))) {
+                return self.finds(at, Finding::LevelsReachNoModule);
+            }
+            // (all paths are read before a leaf hides their first name)
+            Ok(match plain {
+                true => {
+                    Vec::from_iter(leaves.iter().map(|it| self.path_of_a_late_leaf(it, rooted)))
+                }
+                false => vec![Ok((self.module_at_the_end_of(path, rooted, at)?, None, at))],
+            })
+        })();
+        (below.into_iter()).for_each(|(at, it)| self.frames.cover(at, it));
+        let mut read = read?;
+        if let (Some(_), Some(Ok((table, ..)))) = (taken, read.first()) {
+            let rows = |it: &cst::UseLeaf| self.asked.named(table, self.last_name(it.path));
+            if !matches!(self.asked.named(table, first)[..], [of] if self.asked.is_namespace(table, of)
+                && !leaves.iter().flat_map(rows).any(|it| self.covers(of.global, it)))
+            {
+                self.refuse_hidden_as((first, path, at), false, taken)?;
+            }
+        }
+        if plain {
+            for (leaf, from) in leaves.iter().zip(read) {
+                match from.and_then(|it| self.plain_late_leaf((u, leaf), it, rooted, admit)) {
+                    Err(e) if !leaf.public => {
+                        self.refuse_leaves(admit, std::slice::from_ref(leaf), e);
+                    }
+                    read => read?,
+                }
+            }
+            return Ok(());
+        }
+        let mut table = read.remove(0)?.0;
+        if some.groups.is_empty() && self.came_by_a_private_row.get() {
+            if some.public {
+                let module = self.module_had(&table);
+                return self.finds(at, Finding::PrivateModuleIsNotPassedOn { module });
+            }
+            let name = Unmarked::of(self.last_name(some.local())).kept();
+            self.from_private_rows.push(name);
+        }
+        if let Some(applied) = &u.applied {
+            let passes = match &applied.levels {
+                Some(levels) => {
+                    let levels = levels.iter().map(|l| self.level_to_pass(l).map(Some));
+                    Passes::new(levels.collect::<SResult<_>>()?)
+                }
+                None => {
+                    let (group, made) = self.arguments(applied, (&table, some), admit)?;
+                    back.extend(group);
+                    Passes::by([Step::Terms(made.0)])
+                }
+            };
+            if marks.0 && in_the_body && !passes.begins_below(0) {
+                return self.finds(at, Finding::PubLineInABlockGivesArguments);
+            }
+            table = match applied.levels.is_none() && takes_the_rest(&table) {
+                true => self.taken_at(table, passes),
+                false => self.applied_to(table, passes, at)?,
+            };
+        }
+        (self.frames.lines_mut(self.lines_of).read).push((u, Arc::clone(&table)));
+        let item = |it| {
+            let whole = cst::UseLeaf::whole(it, self.src, self.toks);
+            (it, whole.get(path.len() + 1..).map(String::from))
+        };
+        let leaves = Vec::from_iter(leaves.iter().map(item));
+        self.late_leaves_from((table, at), (&leaves, [in_the_body, false, rooted]), admit)
+    }
+
+    /// The table from which a leaf of a line among declarations takes, if the line applies nothing; with what is taken, and the place of the path to it, which is read as a term's is.
+    fn path_of_a_late_leaf(
         &self,
-        exports: &ModuleExports,
-        head: &str,
-        member: &str,
-    ) -> bool {
-        match self.asked.named(exports, head)[..] {
-            [item] if self.asked.is_namespace(exports, item) => {
-                self.has_member(item.global, member)
+        leaf: &cst::UseLeaf,
+        rooted: bool,
+    ) -> SResult<(Arc<ModuleExports>, Option<String>, Span)> {
+        let whole = leaf.whole(self.src, self.toks);
+        let path = match whole.rsplit_once('.') {
+            Some((before, _)) if !leaf.groups.is_empty() => before,
+            _ => &whole,
+        };
+        let at = leaf.place_of(self.src, self.toks, path.split('.').count());
+        let mut from = (self.module_at_the_end_of(path, rooted, at), path);
+        let an_item = whole.len() > path.len();
+        // (the last name may be a type's, whose members come first; or its module is still to be fetched)
+        if let (true, Some((before, last))) = (an_item, path.rsplit_once('.'))
+            && (from.0.is_err() || self.named.came_by_a_row.get())
+            && let was = (self.asked.after_a_refusal).replace(from.0.is_err())
+            && let above = self.module_at_the_end_of(before, rooted, at)
+            && let (Ok(above), ()) = (above, self.asked.after_a_refusal.set(was))
+            && match from.0 {
+                Ok(_) => self.is_a_member_behind_a_row(&above, last, &whole[path.len() + 1..]),
+                Err(_) => self.asked.has_a_row(&above, last),
+            }
+        {
+            from = (Ok(above), before);
+        }
+        // (or the first, if a line has brought it)
+        if let (Err(_), true, false) = (&from.0, an_item, rooted)
+            && let (Some(of), None) = (self.type_named(path), self.lookup_local(path))
+            && let member = &whole[path.len() + 1..]
+            && (self.block_named(path).is_none() || self.has_member(of, member))
+            && let Some(it) = self.frames.means(path)
+        {
+            // (a member alone, from a table that shows it under its own name)
+            let con = self.globals.looks().con_of(of, member);
+            let shows = |(table, spelling): &(Arc<ModuleExports>, String)| {
+                let rows = self.asked.named(table, con.map_or(spelling, |_| member));
+                Some(
+                    rows.iter()
+                        .find(|it| it.global == con.unwrap_or(of))?
+                        .public,
+                )
+            };
+            let all = self.frames[it.at].lines.types.get(path);
+            let all = all.filter(|_| !it.own && self.has_member(of, member));
+            let from = (all.into_iter().flatten()).filter_map(|it| Some((shows(it)?, it)));
+            let Some((_, (table, spelling))) = from.max_by_key(|it| it.0) else {
+                let (name, member) = (crate::names::shown(path), crate::names::shown(member));
+                return self.err(at, format!("`{name}` is a type here, and no line has brought it from a module that shows a member `{member}` of it: write the member behind the type's name, or begin at its module"));
+            };
+            self.lookup_frames(path);
+            return Ok((Arc::clone(table), Some(format!("{spelling}.{member}")), at));
+        }
+        let table = from.0?;
+        if an_item && !rooted && !path.contains('.') {
+            self.is_not_covered(path, &whole[path.len() + 1..], &table, self.span(leaf.path))?;
+        }
+        Ok((table, whole.get(from.1.len() + 1..).map(String::from), at))
+    }
+
+    fn plain_late_leaf(
+        &mut self,
+        (u, leaf): (&'a cst::UseDecl, &cst::UseLeaf),
+        (table, item, at): (Arc<ModuleExports>, Option<String>, Span),
+        rooted: bool,
+        admit: &mut dyn Admit,
+    ) -> SResult<()> {
+        // (not one that begins at a type: its path does not name the module)
+        let names = |it: &str| it.split('.').count();
+        if item.as_deref().map_or(0, names) < names(&leaf.whole(self.src, self.toks)) {
+            (self.frames.lines_mut(self.lines_of).read).push((u, Arc::clone(&table)));
+        }
+        let (from, leaves) = ((table, at), [(leaf, item)]);
+        self.late_leaves_from(from, (&leaves, [true, true, rooted]), admit)
+    }
+
+    /// `leaves`, each with the item that it takes from `table`, to which the path at `at` leads.
+    fn late_leaves_from(
+        &mut self,
+        (table, at): (Arc<ModuleExports>, Span),
+        (leaves, [in_the_body, plain, rooted]): (&[(&cst::UseLeaf, Option<String>)], [bool; 3]),
+        admit: &mut dyn Admit,
+    ) -> SResult<()> {
+        let module = table.module.clone();
+        for &(leaf, ref item) in leaves {
+            let local = self.last_name(leaf.local());
+            let named = ImportWord::given(local, self.span(leaf.local()));
+            let item = item.as_ref().map(|rest| ImportItem {
+                syntax: false,
+                name: ImportWord::given(rest, self.span(leaf.path)),
+                rename: leaf.alias.map(|_| named),
+            });
+            let line = ImportWords {
+                module: ModuleWord::of(ImportWord::given(&module, at)),
+                settled: 0,
+                qualifier: item.is_none().then(|| ModuleWord::of(named)),
+                using: Vec::from_iter(item),
+                public: leaf.public,
+                unfoldable: leaf.unfoldable,
+                form: Some(match leaf.groups.is_empty() {
+                    true => LeafForm::Module,
+                    false => LeafForm::Item,
+                }),
+                written: Some(if rooted { "package." } else { "" }),
+                applied: Vec::new(),
+            };
+            if item.is_none() && self.is_open(&table) {
+                return self.err(
+                    at,
+                    "this block is open here: write its names bare, or behind its own name",
+                );
+            }
+            // (a block under its own name is there already)
+            let top = self.frames.last().expect("a frame");
+            if (self.frames.qualifier(local)).is_some_and(|it| Arc::ptr_eq(it, &table))
+                && item.is_none()
+                && self.holds_the_block(&table)
+                && (top.block.is_none() || top.blocks.contains_key(local))
+            {
+                continue;
+            }
+            // (the loader goes by the header's text, which does not show this name)
+            if in_the_body && line.qualifier.is_some() {
+                let through = (Unmarked::of(local).kept(), module.clone());
+                (self.frames.lines_mut(self.lines_of).through_rows).push(through);
+            }
+            self.leaves.push(HeaderLeaf::default());
+            let (mut fixity, first) = (None, !self.lines_in_hand().bring(local));
+            let hidden = if in_the_body {
+                let own = self.last_name(leaf.path);
+                let mut rows = self.asked.named(&table, own);
+                // (behind a type only its constructors are rows of the table)
+                let behind = item.map(|it| it.name.text.len() > own.len());
+                let of = item.map_or("", |it| antt_text::show::first_name(it.name.text));
+                let of = self.asked.named(&table, of).first().map(|it| it.global);
+                let con = |it: &&Import| {
+                    of.map(|sort| GlobalKind::Con { sort })
+                        == Some(self.globals.get(it.global).kind)
+                };
+                rows.retain(|it| behind == Some(false) || behind.is_some() && (!plain || con(it)));
+                fixity = rows.first().and_then(|it| it.fixity);
+                self.may_bring(named, (&table, &rows), [plain, leaf.public])
+            } else {
+                Ok(())
+            };
+            match hidden.and_then(|()| self.import_late(&line, &table, in_the_body)) {
+                Err(e) if !leaf.public && (in_the_body || !leaf.groups.is_empty()) => {
+                    self.refuse_leaves(admit, std::slice::from_ref(leaf), e);
+                }
+                read => read?,
+            }
+            let brought = self.lines_in_hand().imports.denotes(local);
+            if let (true, Some(Visible::Cons(_))) = (in_the_body, brought) {
+                self.frames.constructors_came(self.lines_of, local);
+                if first {
+                    let how = (fixity, [false, !plain]);
+                    (self.frames).share((self.lines_of, local), how, &mut self.ops);
+                }
+            }
+            let a_type = self.type_named(local);
+            let through = item.map_or(local.into(), |it| format!("{local}.{}", it.name.text));
+            if (leaf.whole(self.src, self.toks) == through && !rooted && self.in_a_named_block())
+                && (plain && item.is_some() || a_type.is_some())
+            {
+                (self.frames.lines_mut(self.lines_of).itself).insert(local.to_string());
+                let covered = a_type.and_then(|it| self.covered_in(&table, local, &(it, named.at)));
+                self.covered_on_the_way.borrow_mut().extend(covered);
+            }
+        }
+        Ok(())
+    }
+
+    /// The definition that lists the arguments of `applied`, given to the module of `table`. It is named after `leaf`.
+    fn arguments(
+        &mut self,
+        applied: &cst::Applied,
+        (table, leaf): (&ModuleExports, &cst::UseLeaf),
+        admit: &mut dyn Admit,
+    ) -> SResult<(Option<Scoped>, GlobalId)> {
+        let at = self.cst.expr_span(self.toks, applied.whole);
+        let head = applied.head(self.cst);
+        if !takes_the_rest(table) {
+            self.shared_with_a_block(table, true, self.span(head))?;
+        }
+        if table.block_in == 0 && !table.taken_at.is_empty() && !table.wants_its_terms() {
+            let module = self.module_had(table);
+            return self.finds(self.span(head), Finding::ModuleIsAppliedAlready { module });
+        }
+        let [parameters] = self.asked.named(table, PARAMETERS)[..] else {
+            let module = self.module_had(table);
+            return match table.block_in {
+                0 => self.finds(at, Finding::ModuleTakesNoTerms { module }),
+                _ if self.asked.all_of(table).names().iter().next().is_none() => {
+                    self.finds(at, Finding::BlockShowsNothingToApply { module })
+                }
+                _ => self.finds(at, Finding::BlockTakesNoTerms { module }),
+            };
+        };
+        let before = match takes_the_rest(table) {
+            true => table.passes(parameters),
+            false => Passes::default(),
+        };
+        self.head_of_a_line = Some((head, parameters.global, before.clone()));
+        let g = self.new_group(None, true);
+        let (g, term) = self.guest_term(applied.whole, g);
+        self.head_of_a_line = None;
+        let term = term?;
+        let (ast, mut t) = (g.raw_ast_ref(), g.raw_ref(&term));
+        while let Tm::App(f, _) = ast.get(t) {
+            t = *f;
+        }
+        if *ast.get(t) != Tm::Head(Head::Global(parameters.global, before)) {
+            return self.finds(at, Finding::ArgumentsOfAModuleAreNoList);
+        }
+        let name = self.name_for_a_value(self.last_name(leaf.local()), at);
+        let (back, made) = self.admit_made(admit, g.arguments(term, name), leaf.public)?;
+        let global = made.global;
+        self.made_rows.extend(leaf.public.then_some(made));
+        Ok((back, global))
+    }
+
+    /// Refuses a line among declarations that may not bring `rows`, or a module, under `name`. A named block's own line hides what is further out. Another hides no block and nothing that the text binds,
+    /// and if it is `plain`, applies nothing, it brings new names alone. Constructors share a name, and an item may stand beside a block.
+    fn may_bring(
+        &mut self,
+        name: ImportWord<'_>,
+        (table, rows): (&ModuleExports, &[&Import]),
+        [plain, public]: [bool; 2],
+    ) -> SResult<()> {
+        let (text, top, scope) = (name.text, self.frames.top(), self.frames.scope());
+        let named = self.frames[top].block.is_some();
+        let line = self.frames[top].fixities.get(text).copied();
+        let constructors =
+            !rows.is_empty() && rows.iter().all(|it| self.is_a_constructor(it.global));
+        if public {
+            self.is_no_member_beside(text, name.at, rows)?;
+        }
+        match (line, rows) {
+            (Some(_), _) if public => {
+                let (at, name) = (name.at, Self::name_spelling(text));
+                return self.finds(at, Finding::FixityOfWhatTheBlockDoesNotDeclare { name });
+            }
+            (Some(own), [row, ..]) if plain && constructors => {
+                (row.fixity).map_or(Ok(()), |it| self.restates(it, own))?
+            }
+            _ => {}
+        }
+        let beside = self.frames[scope].blocks.get(text).copied();
+        if beside.is_some_and(|k| !matches!(rows, [it] if self.may_come_beside(k, it.global))) {
+            let (at, name) = (name.at, Self::name_spelling(text));
+            return self.finds(at, Finding::NameOfAUseIsABlocks { name });
+        }
+        let fixity = |it: &Import| line.map(|it| it.0).or(it.fixity);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the ids are of the file's own rows, or of rows that a line asked a table for"
+        )]
+        let said = self.globals.looks().as_its_table_says();
+        // (a table between may declare the name further down)
+        let between = |it: &(_, Takes, usize)| it.1 == Takes::Declaration && it.2 < scope;
+        let below = self.frames.below(text).filter(between);
+        let meant = (self.frames.means(text)).filter(|it| below.is_none_or(|by| by.2 <= it.at));
+        // (an item and a module that the lines of one block bring share a name that nothing around has)
+        let has = |(at, f): (usize, &Frame<'_>)| {
+            f.names.contains_key(text) || at < self.lines_of && f.lines.bring(text)
+        };
+        let alone = !self.frames.outward().any(has);
+        let taken = match &meant {
+            Some(it) if let (Visible::Cons(all), true) = (&*it.it, constructors) => {
+                let theirs = self.frames.fixity_of(it, text);
+                let kind = |g| said.data_type_of(g);
+                let alike = |row: &&Import| {
+                    (all.iter()).any(|it| *it != row.global && kind(*it) == kind(row.global))
+                };
+                let shared = self.header().imports.is_asked_for(text, it.at > HEADER);
+                let again = it.at == self.lines_of;
+                let new = again || plain && !named;
+                let outer = |row: &Import| !(named || again || all.contains(&row.global));
+                let parts = |row: &&Import| {
+                    let shares = all.iter().any(|it| kind(*it) != kind(row.global));
+                    layers::takes_a_fixity(text)
+                        && (plain && (it.bound || outer(row)) && row.fixity != theirs
+                            || fixity(row) != theirs && (new || shares && row.fixity == theirs))
+                };
+                it.bound && (!plain || public && it.own && it.at >= scope)
+                    || shared && rows.iter().any(|it| new && alike(it) || parts(it))
+            }
+            Some(it) if it.bound => !named || it.at >= scope,
+            Some(it) if rows.is_empty() && alone && matches!(*it.it, Visible::Global(_)) => false,
+            Some(it) if plain && !named => {
+                let imports = &self.frames[it.at].lines.imports;
+                let same = |m: &layers::Member| {
+                    rows.iter().any(|row| {
+                        (row.global, fixity(row)) == (m.global, m.fixity)
+                            && self.levels_passed(table, row) == imports.passes(text, m.global)
+                    })
+                };
+                !imports.held_against(text).all(same)
             }
             _ => false,
+        };
+        let further_out = || match self.frames.module(text) {
+            _ if beside.is_some() => false,
+            Some((_, Module::Block(_))) => true,
+            Some(_) if alone && !(rows.is_empty() || constructors) => false,
+            it => plain && it.is_some(),
+        };
+        let below = |it: (_, Takes, usize)| {
+            it.1.declares() || it.2 < self.lines_of && self.in_a_named_block()
+        };
+        let spoken_for = || {
+            let all = self.frames.outward();
+            let mut all = all.flat_map(|(at, f)| Some((at, f.below.get(text)?)));
+            self.own_child_named(text).is_some()
+                || !constructors && all.any(|(at, it)| it.iter().any(|it| below((it.0, it.1, at))))
+        };
+        let again = |it: &Import| !constructors || rows.iter().any(|row| row.global == it.global);
+        let a_row = || (self.header().used.iter()).any(|it| it.spelling == text && again(it));
+        if taken
+            || self.lookup_local(text).is_some()
+            || !named && (further_out() || plain && spoken_for() || public && a_row())
+        {
+            let taken = Self::name_spelling(text);
+            return self.finds(name.at, Finding::NameOfAUseIsBoundHere { name: taken });
+        }
+        (self.frames.lines_mut(self.lines_of).hide).extend((!plain).then(|| text.to_string()));
+        Ok(())
+    }
+
+    fn import_late(
+        &mut self,
+        line: &ImportWords<'_>,
+        table: &Arc<ModuleExports>,
+        in_the_body: bool,
+    ) -> SResult<()> {
+        self.import_from(line, Arc::clone(table))?;
+        let item = line.using.first().filter(|_| in_the_body && line.public);
+        let Some(local) = item.and_then(|it| it.local().text.rsplit('.').next()) else {
+            return Ok(());
+        };
+        let mut rows = (self.lines_in_hand().used.iter()).filter(|it| it.spelling == local);
+        rows.try_for_each(|row| self.may_be_passed_on(row, table, line.module.at))
+    }
+
+    /// What the named block `name`, which has ended, passes on may be printed behind its name in the block `scope`.
+    pub(super) fn tell_of_the_block(&mut self, name: &str, scope: usize) {
+        let some = |told: &UsedHere| matches!(&told.means, OpenedFrom::UsedBehind(it) if !it.paths.is_empty());
+        let told = self.told_behind(name).filter(some);
+        let all = &mut self.frames.lines_mut(scope).told;
+        all.retain(|it| it.name != name || matches!(it.means, OpenedFrom::Used(..)));
+        all.extend(told);
+    }
+
+    /// What can be written behind `name`, if a module has it.
+    fn told_behind(&self, name: &str) -> Option<UsedHere> {
+        let table = self.frames.qualifier(name)?;
+        let behind = self.behind_a_qualifier(name, table, None);
+        let paths = behind.into_iter().map(|it| (it.item, it.path, it.passes));
+        Some(self.used_behind(name, paths.collect(), true))
+    }
+
+    /// What the lines of each block have to tell, with that block.
+    fn told(&self) -> impl Iterator<Item = (usize, &UsedHere)> {
+        let all = Vec::from_iter(self.frames.outward()).into_iter().rev();
+        all.flat_map(|(at, f)| f.lines.told.iter().map(move |it| (at, it)))
+    }
+
+    /// Whether a line that was read among declarations has brought what `name` means.
+    pub(super) fn came_late(frames: &Frames<'_>, at: usize, name: &str) -> bool {
+        (frames[at].lines.told.iter()).any(|it| it.late && it.name == name)
+    }
+
+    /// The instances that lines which are read here have brought or hidden so far, for [`Ast::instances_told`]. `at`: the place that it says.
+    pub(super) fn instances_told(&self, at: u32) -> Vec<InstanceTold> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the ids are of rows that a line asked a table for"
+        )]
+        let said = self.globals.looks().as_its_table_says();
+        let hide = (self.frames.outward()).filter(|it| self.frames.scope_of(it.0) == FILE);
+        let is_hidden = |from: usize, name: &str| {
+            let mut nearer = hide.clone().take_while(|it| it.0 > from);
+            nearer.any(|it| it.1.lines.hide.iter().any(|it| it == name))
+        };
+        let brought = |(from, it): (_, &UsedHere)| match &it.means {
+            OpenedFrom::Used(g, passes) if it.late && !it.plain && said.is_an_instance(*g) => {
+                (!is_hidden(from, &it.name)).then(|| (at, *g, passes.clone(), false))
+            }
+            _ => None,
+        };
+        // (not one that another name still means)
+        let rows = &self.header().used;
+        let names = hide.clone().flat_map(|it| &it.1.lines.hide);
+        let hidden = names.flat_map(|name| rows.iter().filter(move |it| it.spelling == *name));
+        let meant = |it: &&Import| {
+            (rows.iter().filter(|row| row.global == it.global))
+                .any(|row| row.passes == it.passes && !is_hidden(HEADER, &row.spelling))
+        };
+        (hidden.filter(|it| said.is_an_instance(it.global) && !meant(it)))
+            .map(|it| (at, it.global, it.passes.clone(), true))
+            .chain(self.told().filter_map(brought))
+            .collect()
+    }
+
+    pub(super) fn a_block_or_a_line_is_read(&mut self) {
+        (self.known.iter_mut()).for_each(|words| *words = Default::default());
+        self.in_force = Default::default();
+    }
+
+    /// Takes the names that pass terms out of `names`, which the header brings: they are told with each group.
+    pub(super) fn those_that_pass_terms_apart(
+        &mut self,
+        names: &mut Vec<(String, GlobalId)>,
+        passes: &mut Vec<(String, Passes)>,
+    ) {
+        let apart = passes.extract_if(.., |it| it.1.rows().next().is_some());
+        let apart: TextMap<String, Passes> = apart.collect();
+        let mut behind: TextMap<String, Vec<_>> = TextMap::default();
+        for (name, item) in names.extract_if(.., |it| apart.contains_key(&it.0)) {
+            let passes = apart[&name].clone();
+            match name.split_once('.') {
+                Some((first, _)) => {
+                    (behind.entry(first.to_string()).or_default()).push((item, name, passes))
+                }
+                None => {
+                    let lines = self.frames.lines_mut(HEADER);
+                    lines.told.push(UsedHere {
+                        fixity: lines.imports.fixity(&name),
+                        means: OpenedFrom::Used(item, passes),
+                        late: false,
+                        plain: false,
+                        name,
+                    })
+                }
+            }
+        }
+        for (name, paths) in behind.into_sorted() {
+            let told = self.used_behind(&name, paths, false);
+            self.frames.lines_mut(HEADER).told.push(told);
         }
     }
 
-    /// `head.member` at the end of a `use` path, where `head` is a row of `exports` that denotes no module: the row for the member.
-    /// - A data type's constructor is a row of the table already. Of the rows that the bare `member` would bring, it is the one that is
-    ///   a constructor of `head`, as it stands there, with its own marks and fixity.
-    /// - A record's field (its projection function) is a row of no table. The row is made
-    ///   here, with `head`'s `pub` and `unfoldable` marks.
-    ///
-    /// What else a data type's name is followed by in a term (`ℕ.NoConfusion`, `ℕ.Below`) is made where it is written and is no item, so no
-    /// row can denote it.
-    ///
-    /// `(i, it, taken_from)`: the line, its item whose path this is, and the table that the line takes it from, for a finding ([`Self::leaf_read`]).
-    pub(super) fn member_row(
-        &mut self,
-        (i, it, taken_from): (&ImportWords<'_>, &ImportItem<'_>, &ModuleExports),
-        exports: &ModuleExports,
-        head: &str,
-        member: &str,
-    ) -> SResult<Import> {
-        use crate::matter::scope::{Finding, NoItem};
-        let at = it.name.at;
-        let shown = |n: &str| crate::names::shown(&n).into_owned();
-        let rows = self.asked.named(exports, head);
-        // (what a finding here holds of the line, and of the rows that answered to `head`)
-        let leaf = |s: &Self| {
-            let asked = s.named_by(head, &rows);
-            s.leaf_read(i, it, taken_from, exports, asked)
+    /// The module's name `name`, with those of `paths` by which an item may be printed.
+    fn used_behind(
+        &self,
+        name: &str,
+        mut paths: Vec<(GlobalId, String, Passes)>,
+        late: bool,
+    ) -> UsedHere {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the ids are of rows that a line asked a table for"
+        )]
+        let said = self.globals.looks().as_its_table_says();
+        // (by its own name alone, as behind the header's qualifiers: `Admit::brought`)
+        // (behind a block of this file: every path, except one that ends the name of this file's item and passes nothing)
+        let table = self.frames.qualifier(name).expect("a qualifier");
+        let by_its_name = |it: &(GlobalId, String, Passes)| match self.holds_the_block(table) {
+            true => {
+                said.file_of(it.0) != self.file
+                    || !said.name(it.0).ends_with(&it.1)
+                    || !it.2.is_empty()
+            }
+            false => it.1.rsplit('.').next() == Some(antt_text::names::bare(said.name(it.0))),
         };
-        let [row] = rows[..] else {
-            return self.finds(
-                at,
-                Finding::ThroughAConstructor {
-                    leaf: leaf(self),
-                    member: self.named_by(member, &[]),
-                },
-            );
+        paths.retain(|it| by_its_name(it) && it.2.all_given());
+        paths.sort_by_key(|it| it.0);
+        let lines = paths.iter().flat_map(|it| it.2.rows().map(GlobalId));
+        let lines = std::collections::BTreeSet::from_iter(lines);
+        let behind = UsedBehind {
+            lines: lines.into_iter().collect(),
+            paths,
+            of_the_header: !late || self.block_named(name).is_some(),
+            in_a_key: Default::default(),
         };
-        let kind = self.globals.get(row.global).kind;
-        let of_head = |s: &Self, r: &Import| matches!(s.globals.get(r.global).kind, GlobalKind::Con { sort } if sort == row.global);
-        if kind == GlobalKind::Sort
-            && let Some(own) = (self.asked.named(exports, member).iter()).find(|r| of_head(self, r))
-        {
-            return Ok((*own).clone());
+        UsedHere {
+            name: name.to_string(),
+            means: OpenedFrom::UsedBehind(Arc::new(behind)),
+            fixity: None,
+            late,
+            plain: false,
         }
-        let found = match kind {
-            GlobalKind::Record => self.globals.looks().field_of(row.global, member),
+    }
+
+    /// Whether the name that a line of the block `at` has brought still means that; with `waits`, also if constructors share it, or if it is a module's and an item is to come under it.
+    fn holds(&self, (at, it): &(usize, &UsedHere), waits: bool) -> bool {
+        let means = self.frames.means(&it.name);
+        let nearest = match it.means {
+            OpenedFrom::Used(..) => means.as_ref().filter(|it| !it.own).map(|it| it.at),
+            _ if means.as_ref().is_some_and(|it| it.own || it.at > *at) => None,
+            _ => self.frames.module(&it.name).map(|it| it.0),
+        };
+        nearest == Some(*at)
+            && self.lookup_local(&it.name).is_none()
+            && (self.frames.below(&it.name)).is_none_or(|it| it.2 < *at || waits && it.2 == *at)
+            && (waits
+                || !matches!(means.as_ref().map(|it| &*it.it), Some(Visible::Cons(all)) if all.len() > 1))
+    }
+
+    /// What lines have brought and can be written here, for [`Scoped::opened`].
+    // TODO: each group pays for every name that such lines list in braces
+    pub(super) fn used_in_force(&self) -> Vec<OpenedHere> {
+        let closed =
+            |name: &str| !atoms::begins_with_a_hole(name) && !atoms::ends_with_a_hole(name);
+        // (a line may repeat one that stands further out)
+        let mut outermost = TextMap::default();
+        for it in self.told().filter(|it| !it.1.plain) {
+            outermost.entry(&*it.1.name).or_insert(it);
+        }
+        let under = |at, it: &UsedHere| {
+            let (at, it) = match outermost[&*it.name] {
+                first if first.1.means == it.means => first,
+                _ => (at, it),
+            };
+            self.blocks_around(at, it.late)
+        };
+        // (such a name is taken, and nothing is written behind it)
+        let told = |(at, it): (_, &UsedHere)| OpenedHere {
+            name: it.name.clone(),
+            head: match self.holds(&(at, it), false) {
+                true => it.means.clone(),
+                false => OpenedFrom::UsedBehind(Default::default()),
+            },
+            labels: Vec::new(),
+            field: None,
+            operator: fixity::is_operator_name(&it.name)
+                && matches!(it.means, OpenedFrom::Used(..))
+                && (it.fixity.is_some() || closed(&it.name))
+                && self.opened_alone.binary_search(&it.name).is_ok(),
+            fixity: it.fixity,
+            through: None,
+            bound_in_the_group: false,
+            lent: false,
+            under: under(at, it),
+        };
+        let all = (self.told()).filter(|it| !it.1.plain && self.holds(it, true));
+        let all = || all.map(told).chain(self.plain_names_in_force()).collect();
+        self.in_force.used.get_or_init(all).clone()
+    }
+
+    pub(super) fn covered_here(&self) -> &[String] {
+        (self.in_force.covered).get_or_init(|| self.covered_for_good())
+    }
+
+    /// [`OpenedHere::under`] of a line of the block `at`. One that is read `late` stands below the file's `mod … where` line.
+    pub(super) fn blocks_around(&self, at: usize, late: bool) -> u32 {
+        let of_the_line = |it: &Frame<'_>| late && it.module == Some(ModuleId::OF_THE_LINE);
+        let around =
+            |(k, it): &(usize, &Frame<'_>)| *k <= at && it.module.is_some() || of_the_line(it);
+        self.frames.iter().enumerate().filter(around).count() as u32
+    }
+
+    /// The plain names that can be written here, as entries with no name: one for those under as many blocks.
+    fn plain_names_in_force(&self) -> Vec<OpenedHere> {
+        let in_force = |it: (_, &UsedHere)| match it.1.means {
+            OpenedFrom::Used(item, _) if it.1.plain && self.holds(&it, false) => {
+                let path = (item, it.1.name.clone(), Passes::default());
+                Some((self.blocks_around(it.0, true), path))
+            }
             _ => None,
         };
-        let Some(global) = found else {
-            let derived =
-                kind == GlobalKind::Sort && self.derived_named(row.global, member).is_some();
-            let constructor = (kind == GlobalKind::Sort)
-                .then(|| self.globals.looks().con_of(row.global, member))
-                .flatten();
-            let elsewhere = constructor.is_some();
-            let finding = Finding::EndsInNoItem {
-                leaf: leaf(self),
-                member: match constructor {
-                    Some(constructor) => self.item(constructor, shown(member)),
-                    None if kind == GlobalKind::Record => Self::label_spelling(member),
-                    None => self.named_by(member, &[]),
-                },
-                why: match kind {
-                    _ if derived => NoItem::Derived,
-                    _ if elsewhere => NoItem::ConstructorNotPassedOn,
-                    GlobalKind::Sort => NoItem::NoConstructor,
-                    GlobalKind::Record => NoItem::NoField,
-                    _ => NoItem::NoMember,
-                },
-            };
-            return self.finds(at, finding);
+        let mut all = Vec::from_iter(self.told().filter_map(in_force));
+        all.sort_by_key(|it| (it.0, it.1.0));
+        let entry = |some: &[(u32, _)]| OpenedHere {
+            name: String::new(),
+            head: OpenedFrom::UsedBehind(Arc::new(UsedBehind {
+                paths: some.iter().map(|it| Clone::clone(&it.1)).collect(),
+                ..Default::default()
+            })),
+            under: some[0].0,
+            labels: Vec::new(),
+            field: None,
+            operator: false,
+            fixity: None,
+            through: None,
+            bound_in_the_group: false,
+            lent: false,
         };
-        self.field_refused(global, crate::names::shown(&head), at)?;
-        let (fixity, field_public) = match self.globals.get(global).kind {
-            GlobalKind::Field { fixity, public, .. } => (fixity, public),
-            _ => (None, true),
-        };
-        Ok(Import {
-            spelling: member.to_string(),
-            global,
-            fixity,
-            public: row.public && field_public,
-            unfold: row.unfold,
-            passes: row.passes.clone(),
-            own: row.own,
-        })
+        all.chunk_by(|a, b| a.0 == b.0).map(entry).collect()
     }
 }

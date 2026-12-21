@@ -2,42 +2,38 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Worker {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod ImplWorkerCompileDirectly
-pub mod ImplWorkerCompile
+mod ImplWorkerCompile {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.specializer.specs.Handles use specializer_in
 use Rattle.specializing.crate.needs {𝓁} as goal
 from Rattle.specializing.specs.Internal.Working use bench
-from Rattle.specializing.specs.Lemmas.Working use adds_made
-from Rattle.specializing.types use worker-Made as Made
-from std.Path use refl
+from Rattle.specializing.specs.Lemmas.Compiling use
+    after_both, after_step, becomes_packed, still_code
 
-pub worker-impl-Worker-add-returns-clause-adds :
-    goal.worker-impl-Worker-add-returns-clause-adds-goal
-worker-impl-Worker-add-returns-clause-adds known = bridge.but known.args.self.new (
-    simp known.end-self
-      (λ program working from gives.
-          let compiled =
-            ((simp known.end-self at
-                (bridge.beside known.args.self.new known.compile-item.ensures.compiles)).0)
-              program working in
-          let made : Made = record {
-            shown = record {
-              id = known.args.id;
-              name = known.clone.result;
-              item = known.compile-item.result.0;
-            };
-            description = known.args.description;
-            origin = known.args.origin;
-            code = known.compile-item.result.1;
-          } in
-          adds_made (bench known.args.written.new known.borrow-compile-2.new) _ program made
-            compiled.is_working
-            (record {
-              from = from;
-              becomes =
-                  λ read. compiled.becomes from.callee (gives (compiled.grows.read program read));
-            })
-            (rw known.new.ensures.value at known.push.ensures.value) refl,
-        refl))
+pub worker-impl-Worker-compile-returns-clause-keeps :
+    goal.worker-impl-Worker-compile-returns-clause-keeps-goal
+worker-impl-Worker-compile-returns-clause-keeps known =
+    after_both _ _ _ known.compile_directly.ensures.keeps
+      (after_step _ _ known.args.self.new known.pack.ensures.stays)
+
+pub worker-impl-Worker-compile-returns-clause-compiles :
+    goal.worker-impl-Worker-compile-returns-clause-compiles-goal
+worker-impl-Worker-compile-returns-clause-compiles known = λ program working.
+    let old = bench known.args.written.old known.args.self.old in
+    let between = bench known.borrow-compile_directly.new known.args.self.new in
+    let code = known.args.written.old.code in
+    let (still, kept, _) = known.compile_directly.ensures.keeps program working in
+    let (last, keeps, _) =
+      after_both old between _ known.compile_directly.ensures.keeps
+        (after_step _ _ between.out known.pack.ensures.stays) program working in
+    record {
+      is_working = last;
+      grows = keeps.grows;
+      becomes = λ callee it.
+          let packs = rw known.compile_directly.ensures.same.1 at known.pack.ensures.packs in
+          let (rewrites, owes) =
+            packs program it.f still.is_ready
+              (still_code old.specializer between.specializer program code it.f kept it.is_code) in
+          becomes_packed old.specializer (specializer_in known.args.written.new) program code callee
+            working.is_ready keeps it _ rewrites owes;
+    }

@@ -1,97 +1,81 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The calls and returns before which the upper halves of the vector registers hold nothing, so
-//! that no `vzeroupper` is needed. A wrong answer costs time alone.
+//! Checks on the emitted code: no virtual register is left, and each label is defined once.
 
-ghost { from Rattle.x64_layout.specs.View use CallsFit, Shaped };
+ghost { from Rattle.x64_asm.specs.Fine use Below };
+ghost { from Rattle.x64_asm.specs.TheConstants use LABELS };
+ghost {
+  from Rattle.x64_layout.specs.Fits use CodedInst, CodedItems, Encodes, ItemOk, ItemsNamed, Marked
+};
+ghost { from Rattle.x64_layout_theory.specs.Running use Room, Stand, items_of };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::steps;
-use ids::Signatures;
-use low_func::regs;
-use wide_low::{BLOCKS, INSTS, Loc};
-use wide_x64_low::{Func, Inst};
-use x64::Op;
+use x64::{Coding, Inst};
+use x64_asm::{Code, Item, LABELS};
 
-#[derive(Drop)]
-pub struct Uppers {
-    /// Whether some way into the block may leave them in use.
-    pub used: [bool; BLOCKS],
-    /// For a row that is a call, whether the upper halves hold nothing before it, so that it needs no
-    /// `vzeroupper`.
-    pub clean: [bool; INSTS],
-    /// The same, of a block's end.
-    pub ends_clean: [bool; BLOCKS],
+fn mark_labels(code: &Code, defined: &mut [bool; LABELS]) -> bool
+    requires { Room code.now × ItemsNamed code.now }
+    ensures { T result → Marked code.now defined.new }
+{
+    for k in 0..code.nlabels {
+        defined[k] = false;
+    }
+    for k in 0..code.nitems {
+        if let Item::Here { label } = code.items[k] {
+            if defined[label.id as usize] {
+                return false;
+            }
+            defined[label.id as usize] = true;
+        }
+    }
+    true
 }
 
-/// A move of a vector register takes its whole span.
-fn uses(inst: Inst) -> bool {
-    match inst {
+/// Where `long`, the function uses the bits above 128, so an operation on vector registers needs
+/// VEX: without it the bits stay, where Low's meaning clears them.
+fn is_coded(inst: &Inst, long: bool) -> bool
+    ensures { T result → T long → CodedInst inst.now }
+{
+    match *inst {
         Inst::Op {
-            op: Op::Long { .. },
-        } => true,
-        Inst::Move {
-            dst: Loc::Xmm { .. },
-            ..
-        } => true,
-        _ => false,
+            coding: Coding::Plain,
+            op,
+        } => !long || !x64_support::is_vector(op),
+        _ => true,
     }
 }
 
-impl Uppers {
-    /// Returns whether a successor's `used` changed.
-    fn walk(&mut self, f: &Func, sigs: &Signatures, b: usize) -> bool
-        requires { Shaped f.now × (b < f.now.nblocks) × CallsFit sigs.now f.now }
-    {
-        let block = f.blocks[b];
-        let mut used = self.used[b];
-        for row in block.insts.first..block.insts.first + block.insts.len {
-            let inst = f.insts[row as usize];
-            if let Inst::Call { callee } = inst {
-                self.clean[row as usize] = !used;
-                let sig = sigs.of[callee.id as usize];
-                used = used && (sig.in_line || steps::suits(sigs, sig));
-            }
-            used = used || uses(inst);
-        }
-        self.ends_clean[b] = !used;
-        let mut changed = false;
-        for k in 0..regs::edges(&block.term) {
-            let to = regs::edge(f, &block.term, k).id as usize % BLOCKS;
-            if used && !self.used[to] {
-                self.used[to] = true;
-                changed = true;
-            }
-        }
-        changed
+fn item_is_well_formed(item: &Item, defined: &[bool; LABELS], long: bool) -> bool
+    requires { Below LABELS item.now }
+    ensures { T result → ItemOk defined.now long item.now }
+{
+    match item {
+        Item::Inst { inst } => x64_encode::can_encode(inst) && is_coded(inst, long),
+        Item::Here { .. } | Item::Call { .. } | Item::CallVia { .. } | Item::Tail { .. } => true,
+        Item::Jmp { to } | Item::Jcc { to, .. } => defined[to.id as usize],
+        Item::AddrOf { dst, label } => dst.n < wide_x64_low::GPRS && defined[label.id as usize],
+        Item::Address { dst, .. } => dst.n < wide_x64_low::GPRS,
+        Item::Entry { table, to } => defined[table.id as usize] && defined[to.id as usize],
     }
+}
 
-    /// `span` is how many bytes of a vector register the function uses. At 16 nothing has a
-    /// `vzeroupper`, so the answers may stay as the last function left them.
-    pub fn find(&mut self, f: &Func, sigs: &Signatures, span: u32)
-        requires { Shaped f.now × CallsFit sigs.now f.now }
-    {
-        if span <= 16 {
-            return;
-        }
-        for b in 0..f.nblocks {
-            self.used[b] = false;
-        }
-        // Each round but the last marks a block.
-        for counter in 0..f.nblocks + 1 {
-            let mut changed = false;
-            for b in 0..f.nblocks {
-                changed |= self.walk(f, sigs, b);
-            }
-            if !changed {
-                return;
-            }
-        }
-        for row in 0..f.ninsts {
-            self.clean[row] = false;
-        }
-        for b in 0..f.nblocks {
-            self.ends_clean[b] = false;
+pub fn is_well_formed(code: &Code, defined: &mut [bool; LABELS], long: bool) -> bool
+    requires { Room code.now × ItemsNamed code.now }
+    ensures {
+        T result
+        → Stand (items_of code.now)
+          × Encodes (items_of code.now)
+          × (T long → CodedItems (items_of code.now))
+    }
+{
+    if !mark_labels(code, defined) {
+        return false;
+    }
+    for k in 0..code.nitems {
+        if !item_is_well_formed(&code.items[k], defined, long) {
+            return false;
         }
     }
+    true
 }

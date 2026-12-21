@@ -1,35 +1,35 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= 02 01 08 09 01 02 08 09 04 03 returns 0
+//= 98 04 05 06 99 98 03 02 01 07 05 06 04 99 03 02 01 98 09 10 08 07 05 06 04 99 03 02 01 09 10 08 07
+//= 05 06 04 04 99 returns 0
 
 mod support;
 use support::*;
 
-fn slot<T>(o: &mut Option<T>) -> &mut T {
-    match o {
-        Some(x) => x,
-        None => loop {},
-    }
+async fn inner(a: L, _: L) -> u32 {
+    let k = L(3);
+    Pause(false).await;
+    k.get()
 }
-fn a() {
-    let mut x = [(L(8), L(9))];
-    x[if y() { return } else { 0 }] = (L(1), L(2));
-}
-fn b() {
-    let mut x = [S { a: L(8), b: L(9), n: 0 }];
-    x[if y() { return } else { 0 }] = S { a: L(1), b: L(2), n: 0 };
-}
-fn c() {
-    let a = L(3);
-    let z = L(4);
-    let mut o = None;
-    *slot(if y() { return } else { &mut o }) = move || a.get();
+async fn outer(p: L, (q, _): (L, L)) -> u32 {
+    let arr = [[1u32, 2], [3, 4]];
+    let i = 1usize;
+    let t = (L(7), arr[i][(inner(L(1), L(2)).await - 2) as usize]);
+    let late = L(8);
+    f3(L(9), L(10).get(), {
+        Pause(false).await;
+        0
+    });
+    t.1
 }
 fn t() {
-    a();
-    b();
-    c();
+    let mut n = 0u32;
+    while n < 4 {
+        run(n, outer(L(4), (L(5), L(6))));
+        end();
+        n += 1;
+    }
 }
 fn main() -> u8 {
     t();

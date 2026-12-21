@@ -1,336 +1,380 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Beginning and ending a lifetime.
-mod Lifetimes {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
+-- Reading, moving, borrowing and writing.
+mod Moves {𝓁} where
+from Prim.Native.Nat use suc, ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Goals {𝓁} use Models
+from RattleChecker.Goals {𝓁} use
+    Exists, Models, argument_model, model_of, put_along, with_model, with_value
 from RattleChecker.Invariant {𝓁} use
-    Always, Around, Holds, IsSound, Seat, SeatedIn, World, ahead, context_of, holding_for, site_for
+    Always, Around, Holds, IsSound, Safe, World, ahead, context_of, site_for
+from RattleChecker.Lowering {𝓁} use
+    Location, at_place, held_in, load_code, operand_of, place_of, sets_local, with_place
 from RattleChecker.Meaning {𝓁} use
-    Laws, Scene, When, atom_for, key_lifetime, lifetime_for, lifetimes_of, region_under
-from RattleChecker.Places {𝓁} use binding_of, changed_within, is_bound, no_binding
-from RattleChecker.Proofs.Invariant {𝓁} use seat_with
-from RattleChecker.Proofs.Invariant.Retyping {𝓁} use retyping_all
-from RattleChecker.Proofs.Invariant.Snapshots {𝓁} use
-    Snapshot, beyond_all, bound_listed, by_snapshot, exactly_seated, seated_holding,
-    variables_below, with_optional, world_of
-from RattleChecker.Proofs.Keyed {𝓁} use changed_list
-from RattleChecker.Proofs.Paths.Footprints {𝓁} use
-    KeepsDamage, ending_keeps_damage, narrowed_fits, narrowed_guards, narrowed_within
-from RattleChecker.Proofs.Regions {𝓁} use live_of
-from RattleChecker.Proofs.Tests {𝓁} use by_truth, for_listed, is_itself, neither_of, same_number
-from RattleChecker.Rules {𝓁} use
-    each_changed, has_no_guard, mentions, outdated_by, retype_all, with_key, without_loans_of
-from RattleChecker.Rules.Damage {𝓁} use narrowed, no_marks
-from RattleChecker.Rules.Keyed use Keyed, entries, in_each_list, is_in_list, list_for, value_in_list
-from RattleChecker.Rules.StepRules {𝓁} use is_unused
-from RattleChecker.Steps {𝓁} use Binding, Case, State, Variable, begin_lifetime, end_lifetime
-from RattleChecker.Tables {𝓁} use Region
-from RattleChecker.Tests use Passes, for_every, isn't, nth
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
+    Laws, Scene, When, atom_for, concrete_for, key_lifetime, lifetime_for, lifetime_of,
+    lifetimes_of, name_of, referent_in
+from RattleChecker.Places {𝓁} use
+    Access, Spot, accessed, binding_of, changing, is_free, is_memory, is_present, reading, spot_of
+from RattleChecker.Places.Pinned {𝓁} use may_visit
+from RattleChecker.Proofs.Access {𝓁} use
+    Sets, after_path, defining, models_after, pushing, rooted, sets_now
+from RattleChecker.Proofs.Invariant {𝓁} use holds_forgetting, holds_without_model, standing
+from RattleChecker.Proofs.Paths {𝓁} use At, Cursor, IsAt, at_memory, follows_at, is_passable
+from RattleChecker.Proofs.Paths.Visits {𝓁} use left_with, visiting
+from RattleChecker.Proofs.Planting {𝓁} use Bare, Has, as_stored, as_value, when_stored
+from RattleChecker.Proofs.Regions {𝓁} use
+    ends_with_atom, ends_with_caller, live_of, mut_erases, mut_name_is, region_has, scheme_name_is,
+    subtype_means, type_laws, value_local, within_means
+from RattleChecker.Proofs.Tests {𝓁} use kind_is, passed, same_number, when_so
+from RattleChecker.Rules {𝓁} use argument_rule, define_rule, ends_with, is_loaded_into, is_spared
+from RattleChecker.Steps {𝓁} use
+    Argument, Projection, State, Variable, Where, assign, borrow, copy_of, discard, in_local,
+    move_of, read, release, take
+from RattleChecker.Tables {𝓁} use
+    Kind, Region, entered_region, holds_value, info, is_subtype, referent_kind
+from RattleChecker.Tests use Passes, isn't, nth, ◌&◌
+from RattleLanguage.Options use bind
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Concrete, same_type
+from RattleLanguage.Value use Pointer, Value, fits, ptr
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Lifetime use Lifetime, meet
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from RattleOwnership.References use mut, mut_name, mut_now
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Statements.Control {𝓁} use Position, before_body, to_go_on
+from RattleOwnership.Values use non_null_type
+from RattleSep.Statements.Control {𝓁} use
+    Position, Stack, about, advance, advance_by, before_body, to_go_on, to_run
+from RattleSep.Statements.Symbolic use
+    Assigned, Frame, Outcome, Typed, assignment, local_type, local_value, operand_in, outcome_of,
+    place_in, types_of
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use first, second
-from RattleTyping.Context {𝓁} use Derivation, Holding, Variables, variable_in
-from RattleTyping.Loans {𝓁} use Key, Loans, after_end, has_key, is_live_key, without_key
-from RattleTyping.Proofs.Context {𝓁} use with_loans
-from RattleTyping.Proofs.Loans {𝓁} use now_live, still_live
-from RattleTyping.Rules.Escapes {𝓁} use has_any_guard, is_guarded_by
-from RattleTyping.Rules.Lifetimes {𝓁} use by_begin, by_end
-from native.Bool use eqb, leb, ltb
-from std.Bool use cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
+from RattleSpecs.Markers {𝓁} use CopyLaws
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
+from RattleTriples.Memory {𝓁} use untouched
+from RattleTypes.Name {𝓁} use sub_refl
+from RattleTyping.Context {𝓁} use Context, Derivation, all_alive, held_by, with_operand
+from RattleTyping.Cursor {𝓁} use Purpose, Reached, Route, to_change, to_read
+from RattleTyping.Holder {𝓁} use Form
+from RattleTyping.Loans {𝓁} use EndsBy, Key, Loans, forever, has_key, lent_to, moved_out
+from RattleTyping.Memory {𝓁} use in_memory
+from RattleTyping.Proofs.Loans {𝓁} use each_of, one_of
+from RattleTyping.Rules.Accesses {𝓁} use
+    Addresses, by_read, by_release, by_take, read_local, take_local
+from RattleTyping.Rules.Lending {𝓁} use by_borrow
+from RattleTyping.Rules.Places {𝓁} use leave
+from RattleTyping.Rules.Variables {𝓁} use by_assign
+from RattleTyping.Skeleton {𝓁} use Skeleton, by_referent
+from RattleTyping.Values {𝓁} use Later
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev live_atom : Key → ℕ → Key × ℕ
-live_atom key a = (key, a)
-
-abbrev pub with_atom_of : Key → ℕ → (Key → ℕ) → Key → ℕ
-with_atom_of key a atoms other = cond (eqb key other) a (atoms other)
-
-mod _ (key : Key) (a : ℕ) (atoms : Key → ℕ) where
-  pub same_live : (keys : List Key)
-      → has_key keys key ≡ false
-      → live_of (with_atom_of key a atoms) keys ≡ live_of atoms keys
-  same_live [] _ = refl
-  same_live (k ∷ rest) e =
-      let (this, later) = neither_of (eqb key k) (has_key rest key) e in
-      λ i. live_atom k (cond (this i) a (atoms k)) ∷ same_live rest later i
-
-  one_more_live : (keys : List Key)
-      → has_key keys key ≡ false
-      → live_of (with_atom_of key a atoms) (with_key key keys)
-        ≡ now_live (live_atom key a) (live_of atoms keys)
-  one_more_live [] _ = λ i. [ live_atom key (cond (is_itself key i) a (atoms key)) ]
-  one_more_live (k ∷ rest) e =
-      let (this, later) = neither_of (eqb key k) (has_key rest key) e in
-      elim (ltb key k)
-        as (λ b.
-          live_of (with_atom_of key a atoms) (cond b (k ∷ with_key key rest) (key ∷ k ∷ rest))
-          ≡ cond b (live_atom k (atoms k) ∷ now_live (live_atom key a) (live_of atoms rest))
-              (live_atom key a ∷ live_of atoms (k ∷ rest))) [
-                | true ↦ λ i. live_atom k (cond (this i) a (atoms k)) ∷ one_more_live rest later i
-                | false ↦ λ i.
-                    live_atom key (cond (is_itself key i) a (atoms key)) ∷ same_live (k ∷ rest) e i
-              ]
-
-same_lifetime : (first second : Key → Lifetime) (key : Key) (region : Region)
-    → ((other : Key) → eqb key other ≡ false → first other ≡ second other)
-    → has_key region key ≡ false
-    → region_under first region ≡ region_under second region
-same_lifetime first second key [] _ _ = refl
-same_lifetime first second key [ k ] agree e = agree k (neither_of (eqb key k) false e).0
-same_lifetime first second key (k ∷ j ∷ rest) agree e =
-    let (this, later) = neither_of (eqb key k) (has_key (j ∷ rest) key) e in
-    λ i. meet (agree k this i) (same_lifetime first second key (j ∷ rest) agree later i)
-
-not_mentioned : (key : Key) (regions : List Region) (i : ℕ)
-    → mentions key regions ≡ false
-    → has_key (nth [] regions i) key ≡ false
-not_mentioned key [] _ _ = refl
-not_mentioned key (region ∷ rest) zero e = (neither_of (has_key region key) (mentions key rest) e).0
-not_mentioned key (region ∷ rest) (suc i) e =
-    not_mentioned key rest i (neither_of (has_key region key) (mentions key rest) e).1
-
-pub one_fewer_live : (key : Key) (atoms : Key → ℕ) (keys : List Key)
-    → live_of atoms (without_key key keys) ≡ still_live key (live_of atoms keys)
-one_fewer_live key atoms [] = refl
-one_fewer_live key atoms (k ∷ rest) =
-    let later = one_fewer_live key atoms rest in
-    let kept = still_live key (live_of atoms rest) in
-    elim (eqb k key)
-      as (λ b.
-        live_of atoms (cond b (without_key key rest) (k ∷ without_key key rest))
-        ≡ cond b kept (live_atom k (atoms k) ∷ kept)) [
-          | true ↦ later
-          | false ↦ λ i. live_atom k (atoms k) ∷ later i
-        ]
-
-pub is_live_is : (key : Key) (atoms : Key → ℕ) (keys : List Key)
-    → is_live_key key (live_of atoms keys) ≡ has_key keys key
-is_live_is key atoms [] = refl
-is_live_is key atoms (k ∷ rest) = ap (λ b. eqb key k || b) (is_live_is key atoms rest)
-
-each_in_list : (change : Loans → Loans) (all : List (Variable × Binding)) (x : Variable)
-    → let changed = each_changed change all in
-      (is_in_list all x ≡ is_in_list changed x)
-      × (changed_within no_marks change (value_in_list no_binding all x)
-          ≡ value_in_list no_binding changed x)
-each_in_list change [] x = (refl, refl)
-each_in_list change (y ∷ rest) x =
-    let later = each_in_list change rest x in
-    (ap (cond (eqb x y.0) true) later.0,
-      elim (eqb x y.0)
-        as (λ b.
-          changed_within no_marks change (cond b y.1 (value_in_list no_binding rest x))
-          ≡ cond b (changed_within no_marks change y.1) (later.1 1)) [
-            | true ↦ refl
-            | false ↦ later.1
-          ])
-
-pub each_binding : (change : Loans → Loans) (all : Keyed Binding) (x : Variable)
-    → let changed = in_each_list (each_changed change) all in
-      (is_bound all x ≡ is_bound changed x)
-      × (changed_within no_marks change (binding_of all x) ≡ binding_of changed x)
-each_binding change all x =
-    let in_list = each_in_list change (list_for all x) x in
-    let same = changed_list (each_changed change) all x in
-    (in_list.0 ∙ λ i. is_in_list (same i) x, in_list.1 ∙ λ i. value_in_list no_binding (same i) x)
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  abbrev with_changed : (Loans → Loans) → Option Holding → Option Holding
-  with_changed _ none = none
-  with_changed change (some h) = some (record h { loans = change h.loans })
+  pub copying : (F : Frame) (A : Assigned) (x : ℕ) (source : Mir.Operand) (c : Concrete) (r : Value)
+      → local_type F x ≡ some c
+      → operand_in A source ≡ some (c, r)
+      → assignment F A x (Mir.operand source) ≡ some (([ c ], c), (([ c ], c), some r))
+  copying F A x source c r typed found i =
+      bind {B = (List Concrete × Concrete) × Outcome} (typed i) λ d.
+        bind (bind {B = List Typed} (found i) λ it. some [ it ])
+          λ all. bind (outcome_of F (Mir.operand source) all) λ o. some ((types_of all, d), o)
 
-  pub each_variable : (change : Loans → Loans) (all : Variables) (x : ℕ)
-      → variable_in (with_loans change all) x ≡ with_changed change (variable_in all x)
-  each_variable change [] x = refl
-  each_variable change (y ∷ rest) x =
-      elim (eqb x y.0)
-        as (λ b.
-          cond b (with_changed change (some y.1)) (variable_in (with_loans change rest) x)
-          ≡ with_changed change (cond b (some y.1) (variable_in rest x))) [
-            | true ↦ refl
-            | false ↦ each_variable change rest x
-          ]
+  pub operand_kept : (a : Argument) (first second : Assigned) (path : List Projection)
+      → Passes (is_spared path a)
+      → ((y : ℕ) → sets_local path y ≡ false → local_value second y ≡ local_value first y)
+      → operand_in second (operand_of a) ≡ operand_in first (operand_of a)
+  operand_kept (copy_of x) _ _ _ e untouched = untouched x e
+  operand_kept (move_of x) _ _ _ e untouched = untouched x e
+  operand_kept _ _ _ _ _ _ = refl
 
-  pub sets_atom : (Z : Scene) (key : Key) (a : ℕ) (atoms : Key → ℕ)
-      → has_key Z.tables.fixed_keys key ≡ false
-      → with_atom_of key a (atom_for Z atoms) ≡ atom_for Z (with_atom_of key a atoms)
-  sets_atom Z key a atoms is_free =
-      let each = λ (other : Key).
-        by_truth (eqb key other)
-          (λ b.
-            cond b a (atom_for Z atoms other)
-            ≡ cond (has_key Z.tables.fixed_keys other) (Z.fixed_atoms other)
-                (cond b a (atoms other)))
-          (λ e.
-            ap (λ b. cond b (Z.fixed_atoms other) a)
-              (sym is_free ∙ ap (has_key Z.tables.fixed_keys) (same_number key other e)))
-          λ _. refl in
-      λ i other. each other i
+  pub taking_address :
+      (F : Frame) (A : Assigned) (x : ℕ) (source : Mir.Place) (c : Concrete) (p : Pointer)
+      → local_type F x ≡ some non_null_type
+      → place_in F A source ≡ some ((c, p), true)
+      → Addresses F A x source non_null_type c p
+  taking_address F A x source c p typed found i = ((typed i, true), found i)
 
   mod _ {Z : Scene} (laws : Laws Z) where
-    -- Nothing depends on the atom of a key that no variable has.
-    pub holds_with_atom : (key : Key) (a : ℕ) (s : State) (around : Around) (W : World)
-        → Passes (is_unused Z.tables key s)
-        → Holds laws s around W
-        → Holds laws s around (record W { atoms = with_atom_of key a W.atoms })
-    holds_with_atom key a s around W (_, is_fresh) holds x is_there =
-        let atoms = with_atom_of key a W.atoms in
-        let agree = λ (other : Key) (e : eqb key other ≡ false).
-          ap
-            (λ b.
-              cond {A = Lifetime} (leb other Z.tables.lifetime_count)
-                (lifetime_for Z.parameters other)
-                [ cond (has_key Z.tables.fixed_keys other) (Z.fixed_atoms other)
-                    (cond b a (W.atoms other)) ])
-            (sym e) in
-        let it = holds x is_there in
-        let b = binding_of s.variables x in
-        let unmentioned =
-          for_listed (λ (y : Variable × Binding). isn't (mentions key y.1.kind.regions))
-            (entries s.variables) (x, b) is_fresh (bound_listed s.variables x is_there) in
-        let unchanged : lifetimes_of Z W.atoms b.kind.regions
-            ≡ lifetimes_of Z atoms b.kind.regions =
-          λ j i.
-            same_lifetime (key_lifetime Z W.atoms) (key_lifetime Z atoms) key
-              (nth [] b.kind.regions i) agree (not_mentioned key b.kind.regions i unmentioned) j in
-        let site = site_for b.is_in_memory (around.slots x) it.seat.value in
-        record {
-          seat = it.seat;
-          loans = it.loans;
-          fits = it.fits;
-          within = it.within;
-          is =
-              it.is
-              ∙ ap (λ κ. some (holding_for laws b.kind κ site it.loans λ π. W.models π x))
-                  unchanged;
-        }
+    pub erased : (atoms : Key → ℕ) (it : Kind)
+        → concrete_for Z.types it.type ≡ concrete_of (name_of Z atoms it)
+    erased atoms it = sym ((type_laws laws it.type).erases (lifetimes_of Z atoms it.regions))
 
-    pub begin_is_sound : (key : Key) → IsSound laws (begin_lifetime key)
-    begin_is_sound key earlier around Next rest stack (may_empty, ((_, is_unguarded), unused)) next
-          n V held_earlier goal =
+    pub copies_of : (atoms : Key → ℕ) (it : Kind)
+        → (info Z.tables it.type).is_copy ≡ true
+        → CopyLaws (name_of Z atoms it)
+    copies_of atoms it is_copy =
+        when_so _ is_copy (type_laws laws it.type).copies (lifetimes_of Z atoms it.regions)
+
+    mod _ {s : State} {W : World} {ϝ : Lifetime} {depth : ℕ} {t : Spot}
+        (it : Cursor Z s W ϝ (suc depth) t) where
+      pub is_at_name :
+          IsAt Z.typing.frame it.assigned
+            (concrete_of (name_of Z W.atoms t.kind))
+            it.value it.pointer t.location
+      is_at_name =
+          subst (λ c. IsAt Z.typing.frame it.assigned c it.value it.pointer t.location)
+            (erased W.atoms t.kind) it.is_at
+
+      -- A rule for a place in memory goes inside this.
+      pub in_its_memory :
+          (Γ : Context) (purpose : Purpose) (L : Loans) (v : Later) (n : ℕ) (position : Position)
+          → is_memory t.location ≡ true
+          → advance position ≡ position
+          → let T = name_of Z W.atoms t.kind in
+            ((form : Form (in_memory T it.pointer)) (H : Skeleton ϝ (in_memory T it.pointer) form)
+              → place_in Z.typing.frame it.assigned (place_of t.location)
+                ≡ some ((concrete_of T, it.pointer), true)
+              → Reached Z.typing Γ purpose it.route (held_by H L v) (it.assigned, position))
+            → At laws Γ purpose it L v (advance_by n position)
+      in_its_memory Γ purpose L v n position e stays next =
+          standing (At laws Γ purpose it L v) n position stays (
+            when_stored
+              (λ b.
+                Reached Z.typing Γ purpose it.route (held_by b.skeleton L v)
+                  (it.assigned, position))
+              (follows_at laws it true e).0
+              λ form H. next form H (
+                at_memory Z.typing.frame it.assigned _ it.value it.pointer t.location e is_at_name))
+
+    -- Whether a load copies, and then how.
+    abbrev load_access : Bool → Access
+    load_access true = reading
+    load_access false = changing is_free moved_out
+
+    load_has_code : (is_copy : Bool) → (load_access is_copy).has_code ≡ true
+    load_has_code true = refl
+    load_has_code false = refl
+
+    loading_from :
+        (is_copy : Bool) (Γ : Context) (route : Route) {ϝ : Lifetime} (T : Name) (value : Value)
+        (p : Pointer) (b : Bare ϝ) (L : Loans) (v : Later) (A : Assigned) (x n : ℕ)
+        (rest : Mir.Body) (stack : Stack) (l : Location)
+        → let access = load_access is_copy in
+          When is_copy (CopyLaws T)
+          → Has ϝ T (site_for (is_memory l) p value) b
+          → IsAt Z.typing.frame A (concrete_of T) value p l
+          → Passes (is_loaded_into Z.tables x l)
+          → local_type Z.typing.frame x ≡ some (concrete_of T)
+          → Passes (access.allows L)
+          → all_alive Γ ⊑ ϝ
+          → ((later : ℕ) (r : Value) (now : Assigned)
+              → Sets x (concrete_of T, r) A now
+              → Reached Z.typing
+                  (with_operand T r v Γ)
+                  access.purpose route
+                  (held_by b.skeleton (access.change L) v)
+                  (now, ahead later to_go_on (before_body rest stack)))
+          → Reached Z.typing Γ access.purpose route
+              (held_by b.skeleton L v)
+              (A, ahead n to_go_on (before_body (load_code Z.tables x rest l) stack))
+    loading_from true Γ route T _ p _ L v A x n rest stack (held_in y) copies (as_value r _ H) found
+          e _ free in_use next =
+        (read_local {H = H} copies free in_use).run
+          (next n r A (record { this = ap (local_value A) (sym e) ∙ found; others = λ _ _. refl }))
+    loading_from false Γ route T _ p _ L v A x n rest stack (held_in y) _ (as_value r _ H) found e _
+          free in_use next =
+        (take_local {H = H} free in_use).run
+          (next n r A (record { this = ap (local_value A) (sym e) ∙ found; others = λ _ _. refl }))
+    loading_from true Γ route T _ _ _ L v A x n rest stack (at_place source) copies (as_stored p H)
+          found _ typed free in_use next =
+        standing (λ position. Reached Z.typing Γ to_read route (held_by H L v) (A, position)) n
+          (about (to_run (Mir.assign x (Mir.load source))) (before_body rest stack)) refl
+          (by_read {H = H} copies free in_use (λ i. (typed i, found i))
+            λ r. next 31 r _ (sets_now x (concrete_of T, r) A))
+    loading_from false Γ route T _ _ _ L v A x n rest stack (at_place source) _ (as_stored p H)
+          found _ typed free in_use next =
+        standing (λ position. Reached Z.typing Γ to_change route (held_by H L v) (A, position)) n
+          (about (to_run (Mir.assign x (Mir.load source))) (before_body rest stack)) refl
+          (by_take {H = H} free in_use (λ i. (typed i, found i))
+            λ r. next 31 r _ (sets_now x (concrete_of T, r) A))
+
+    -- The end of `read` and of `take`.
+    load_is_sound :
+        (is_copy : Bool) (x : Variable) (it : Kind) (w : Where) (s : State) (around : Around)
+        (W : World) (Next : Ends → Models → Type 𝓁) (rest : Mir.Body) (stack : Stack) (n : ℕ)
+        → let access = load_access is_copy in
+          let t = spot_of Z.tables s w in
+          let v : Later = λ π. model_of w (W.models π) in
+          let models =
+            models_after access.purpose w.variable
+              (λ π. put_along (W.models π) w.path (v π) (W.models π w.variable))
+              W.models in
+          When is_copy (CopyLaws (name_of Z W.atoms t.kind))
+          → Passes (may_visit Z.tables s access w)
+          → Passes (is_loaded_into Z.tables x t.location & is_subtype Z.tables t.kind it)
+          → Passes (holds_value Z.tables x it.type)
+          → Holds laws s around W
+          → Always W (λ π all. Exists w all (Next π (with_model x (v π) (models π))))
+          → ((later : ℕ)
+              → Safe laws
+                  (define_rule Z.tables x it (accessed access w s)).after
+                  around Next
+                  (ahead later to_go_on (before_body rest stack)))
+          → Derivation Z.typing (context_of Z s around W []) (W.assigned,
+              ahead n to_go_on
+                (before_body (with_place Z.tables w (load_code Z.tables x rest)) stack))
+    load_is_sound is_copy x it w s around W Next rest stack n copies test (is_into, is_subtype)
+          is_its holds goal next =
+        let access = load_access is_copy in
+        let t = spot_of Z.tables s w in
+        let T = name_of Z W.atoms t.kind in
+        let v : Later = λ π. model_of w (W.models π) in
+        let models =
+          models_after access.purpose w.variable
+            (λ π. put_along (W.models π) w.path (v π) (W.models π w.variable)) W.models in
+        let Rest = λ (π : Ends). Next π (with_model x (v π) (models π)) in
+        let same : concrete_for Z.types it.type ≡ concrete_of T =
+          ap (concrete_for Z.types) (sym is_subtype.0) ∙ erased W.atoms t.kind in
+        visiting laws s around W access (load_has_code is_copy) w [] n stack
+          (load_code Z.tables x rest) Rest holds test goal
+          λ later visit.
+            let there = visit.cursor in
+            loading_from is_copy (context_of Z s around W []) there.route T there.value
+              there.pointer there.bare visit.loans v there.assigned x later rest stack t.location
+              copies there.follows.0 (is_at_name there) is_into
+              ((value_local laws x it.type is_its).0 ∙ ap some same) visit.allowed visit.in_use
+              λ m r A sets. do
+                leave visit.leaves
+                defining laws (accessed access w s) around (left_with laws s around W visit v) x it
+                    T r v A Next _ (visit.holds v) is_its
+                    (subtype_means laws W.atoms t.kind it is_subtype)
+                    (subst (λ c. Sets x (c, r) there.assigned A) (sym same) sets)
+                    (λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts)) (next m)
+
+    pub read_is_sound : (x : Variable) (it : Kind) (w : Where) → IsSound laws (read x it w)
+    read_is_sound x it w s around Next rest stack ((test, (is_copy, fits)), is_its) next n W holds
+          goal =
+        load_is_sound true x it w s around W Next rest stack n
+          (copies_of W.atoms (spot_of Z.tables s w).kind is_copy) test fits is_its holds goal next
+
+    pub take_is_sound : (x : Variable) (it : Kind) (w : Where) → IsSound laws (take x it w)
+    take_is_sound x it w s around Next rest stack ((test, fits), is_its) next n W holds goal =
+        load_is_sound false x it w s around W Next rest stack n tt test fits is_its holds goal next
+
+    pub assign_is_sound : (x : Variable) (it : Kind) (a : Argument) → IsSound laws (assign x it a)
+    assign_is_sound x it a s around Next rest stack (test, is_its) next n W holds goal =
+        let T = name_of Z W.atoms it in
+        let c = concrete_for Z.types it.type in
+        let position =
+          about (to_run (Mir.assign x (Mir.operand (operand_of a)))) (before_body rest stack) in
+        standing (λ p. Derivation Z.typing (context_of Z s around W []) (W.assigned, p)) n position
+          refl
+          (pushing laws s around W a it [] position holds test λ r remaining found. do
+            by_assign (
+                copying Z.typing.frame W.assigned x (operand_of a) c r
+                  (value_local laws x it.type is_its).0
+                  (found ∙ λ i. some (sym (erased W.atoms it) i, r)))
+            defining laws (argument_rule Z.tables a it s).after around
+                (record W { variables = remaining.variables }) x it T r
+                (λ π. argument_model a (W.models π)) _ Next _ remaining.holds is_its (sub_refl T)
+                (sets_now x (c, r) W.assigned) goal (next 31))
+
+    pub loan_ends : (atoms : Key → ℕ) (s : State) (key : Key) (region : Region)
+        → Passes (ends_with Z.tables s key region)
+        → EndsBy (live_of (atom_for Z atoms) s.alive) key (lifetime_of Z atoms region)
+    loan_ends atoms s key region e =
+        let α = lifetime_of Z atoms region in
+        let is_parameter = leb key Z.tables.lifetime_count in
+        let both = has_key s.alive key && has_key region key in
+        elim (one_of (eqb key forever) (not is_parameter && both) e) [
+          | inl h ↦ ends_with_caller (atom_for Z atoms) s.alive key α (same_number key forever h)
+          | inr h ↦
+              let (is_local, later) = each_of (not is_parameter) both h in
+              let (alive, within) = each_of (has_key s.alive key) (has_key region key) later in
+              ends_with_atom (atom_for Z atoms) s.alive key α alive (
+                subst (λ b. α ⊑ cond b (lifetime_for Z.parameters key) [ atom_for Z atoms key ])
+                  (passed (isn't is_parameter) is_local)
+                  (region_has (key_lifetime Z atoms) region key within))
+        ]
+
+    pub borrow_is_sound :
+        (x : Variable) (it : Kind) (key : Key) (w : Where) → IsSound laws (borrow x it key w)
+    borrow_is_sound x it key w s around Next rest stack
+          ((test, (is_stored, (is_mut, (same_type, (within, ends))))), is_its) next n W holds goal =
+        let access = changing is_free (lent_to key) in
+        let t = spot_of Z.tables s w in
+        let T = name_of Z W.atoms t.kind in
+        let region = nth [] it.regions 0 in
+        let α = lifetime_of Z W.atoms region in
+        let v : Later = λ π. model_of w (W.models π) in
+        let Rest = λ (π : Ends).
+          (ε : ℕ) → Next π (with_model x (mut ε (v π)) (with_value w (π ε) (W.models π))) in
+        let statement = λ (l : Location). Mir.assign x (Mir.address_of (place_of l)) in
+        let is_reference : name_of Z W.atoms it ≡ Mut α T =
+          mut_name_is laws it.type (lifetimes_of Z W.atoms it.regions) is_mut
+          ∙ ap (Mut α) (
+              scheme_name_is laws W.atoms it.regions (info Z.tables it.type).referent
+              ∙ ap (name_of Z W.atoms)
+                  (sym (kind_is t.kind (referent_kind Z.tables it) same_type))) in
+        let is_pointer_type = mut_erases laws it.type is_mut in
+        visiting laws s around W access refl w [] n stack (λ l. Mir.seq (statement l) rest) Rest
+          holds test goal
+          λ later visit.
+            let there = visit.cursor in
+            let r = ptr there.pointer in
+            in_its_memory there (context_of Z s around W []) to_change visit.loans v later
+              (about (to_run (statement t.location)) (before_body rest stack)) is_stored refl
+              λ form H found. do
+                ε ←
+                    by_borrow {H = H} key α visit.allowed visit.in_use
+                      (⊑_trans (within_means laws W.atoms region t.behind within) there.behind)
+                      (loan_ends W.atoms s key region ends)
+                      (taking_address Z.typing.frame there.assigned x (place_of t.location)
+                        (concrete_of T) there.pointer
+                        ((value_local laws x it.type is_its).0 ∙ ap some is_pointer_type) found)
+                let A : Assigned = (x, (non_null_type, r)) ∷ there.assigned
+                leave visit.leaves
+                defining laws (accessed access w s) around
+                    (left_with laws s around W visit λ π. π ε) x it (Mut α T) r (λ π. mut ε (v π)) A
+                    Next _ (visit.holds λ π. π ε) is_its
+                    (subst (Subtype (Mut α T)) (sym is_reference) (sub_refl _))
+                    (subst (λ c. Sets x (c, r) there.assigned A) (sym is_pointer_type)
+                      (sets_now x (non_null_type, r) there.assigned))
+                    (λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts) ε)
+                    (next 31)
+
+    pub release_is_sound : (x : Variable) → IsSound laws (release x)
+    release_is_sound x s around Next rest stack (test, (is_mut, within)) next n W holds goal =
+        let access = changing is_present moved_out in
+        let it = (binding_of s.variables x).kind in
+        let κ = lifetimes_of Z W.atoms it.regions in
+        let v : Later = λ π. W.models π x in
         let position = ahead n to_go_on (before_body rest stack) in
-        let outdated = outdated_by key (entries earlier.variables) in
-        let s = (retype_all outdated earlier).after in
-        retyping_all laws around position outdated earlier V [] held_earlier may_empty λ emptied.
-          let W : World = record V { variables = emptied.variables } in
-          by_begin key
-            (λ i.
-              not ((is_live_is key (atom_for Z W.atoms) s.alive ∙ unused.0.0) i) && is_unguarded i)
-            λ a.
-              subst
-                (λ live.
-                  Derivation Z.typing (record (context_of Z s around W []) { live = live })
-                    (W.assigned, position))
-                (ap (λ all. live_of all (with_key key s.alive))
-                    (sym (sets_atom Z key a W.atoms unused.0.1))
-                  ∙ one_more_live key a (atom_for Z W.atoms) s.alive unused.0.0)
-                (next n (record W { atoms = with_atom_of key a W.atoms })
-                  (holds_with_atom key a s around W unused emptied.holds) goal)
-
-    -- The world is first made exact, since the end of a lifetime changes every variable.
-    no_guard_below : (key : Key) (s : State) (around : Around) (it : Snapshot Z s around)
-        → Passes
-            (for_every (λ (y : Variable × Binding). has_no_guard key y.1) (entries s.variables))
-        → (count : ℕ)
-        → let each = λ (x : Variable).
-          seated_holding laws s around it.atoms it.models it.assigned x
-            (is_bound s.variables x)
-            (it.seats x) in
-          has_any_guard key (variables_below each count) ≡ false
-    no_guard_below _ _ _ _ _ zero = refl
-    no_guard_below key s around it test (suc x) =
-        let seated = seated_holding laws s around it.atoms it.models it.assigned in
-        let others = variables_below (λ y. seated y (is_bound s.variables y) (it.seats y)) x in
-        let b = binding_of s.variables x in
-        let later = no_guard_below key s around it test x in
-        by_truth (is_bound s.variables x)
-          (λ c.
-            (seat : When c (Seat Z (around.slots x) it.assigned x b))
-            → has_any_guard key (with_optional x (seated x c seat) others) ≡ false)
-          (λ is_there seat.
-            let its =
-              for_listed (λ (y : Variable × Binding). has_no_guard key y.1) (entries s.variables)
-                (x, b) test (bound_listed s.variables x is_there) in
-            λ i.
-              (narrowed_guards key seat.case.loans seat.damage
-                  ∙ for_listed (λ (c : Case). isn't (is_guarded_by key c.loans)) b.cases seat.case
-                      its seat.listed)
-                i
-              || later i)
-          (λ _ _. later) (it.seats x)
-
-    pub ending :
-        (key : Key) (change : Loans → Loans) (keeps : KeepsDamage change) (s : State)
-        (around : Around) (W : World) (Next : Ends → Models → Type 𝓁) (position : Position)
-        → Holds laws s around W
-        → Always W Next
-        → ((V : World)
-            → (W.atoms ≡ V.atoms)
-              × (Passes (
-                    for_every
-                      (λ (y : Variable × Binding). has_no_guard key y.1)
-                      (entries s.variables))
-                  → has_any_guard key V.variables ≡ false)
-            → Holds laws
-                (without_loans_of key change s)
-                around
-                (record V { variables = with_loans change V.variables })
-            → Always V Next
-            → Derivation Z.typing (context_of Z s around V []) (V.assigned, position))
-        → Derivation Z.typing (context_of Z s around W []) (W.assigned, position)
-    ending key change keeps s around W Next position holds goal next =
-        by_snapshot laws s around W Next position holds goal λ seats.
-          let it : Snapshot Z s around = record {
-            atoms = W.atoms;
-            models = W.models;
-            assigned = W.assigned;
-            seats = seats;
+        rooted laws s around W access (in_local x []) [] position holds test λ root.
+          let opened = root.follows.1.as_mut is_mut (
+            ⊑_trans root.is_entered (
+              within_means laws W.atoms (entered_region Z.tables it) (nth [] it.regions 0)
+                within)) in
+          let h =
+            held_by
+              (by_referent (κ 0) (referent_in Z it.type κ) root.value opened.outlives
+                opened.skeleton)
+              root.loans v in
+          let after : World = record W {
+            variables = root.route.variables moved_out v;
+            Facts = λ π. W.Facts π × (π (mut_name (v π)) ≡ mut_now (v π));
           } in
-          let exact_world = world_of laws s around it Next in
-          let ended : World = record exact_world {
-            variables = with_loans change exact_world.variables;
-          } in
-          let still : Holds laws (without_loans_of key change s) around ended = λ x is_there.
-            let (was_there, changed) = each_binding change s.variables x in
-            let (seat, found) = exactly_seated laws s around it Next x (was_there ∙ is_there) in
-            let b = binding_of s.variables x in
-            let L = change seat.case.loans in
-            let held_with = λ (K : Loans).
-              holding_for laws b.kind (lifetimes_of Z W.atoms b.kind.regions)
-                (site_for b.is_in_memory (around.slots x) seat.value) K λ π. W.models π x in
-            subst (SeatedIn laws around ended x) changed (record {
-              seat = seat_with no_marks change seat;
-              loans = narrowed L seat.damage;
-              fits = λ E. narrowed_fits E L seat.damage;
-              within = (narrowed_within L seat.damage).1;
-              is =
-                  each_variable change exact_world.variables x
-                  ∙ ap (with_changed change) found
-                  ∙ ap (λ K. some (held_with K)) (keeps seat.case.loans seat.damage);
-            }) in
-          next exact_world
-            (refl, λ test. no_guard_below key s around it test (beyond_all s.variables)) still
-            λ _ h. h
+          subst
+            (λ (b : Bare root.lifetime).
+              Reached Z.typing (context_of Z s around W []) to_change root.route
+                (held_by b.skeleton root.loans v) (W.assigned, position))
+            opened.is
+            do
+              by_release {h = h} (is_passable h root.allowed)
+              leave root.leaves
+              next n after
+                  (holds_without_model laws (accessed access (in_local x []) s) around after x v
+                    (root.holds v))
+                  λ π facts. goal π facts.0 facts.1
 
-    pub end_is_sound : (key : Key) → IsSound laws (end_lifetime key)
-    end_is_sound key s around Next rest stack has_atom next n W holds goal =
-        let position = ahead n to_go_on (before_body rest stack) in
-        ending key (after_end key) (ending_keeps_damage key) s around W Next position holds goal
-          λ V _ still shown.
-            let ended : World = record V { variables = with_loans (after_end key) V.variables } in
-            (by_end key has_atom).run (
-              subst
-                (λ live.
-                  Derivation Z.typing (record (context_of Z s around ended []) { live = live })
-                    (V.assigned, position))
-                (one_fewer_live key (atom_for Z V.atoms) s.alive) (next n ended still shown))
+    pub discard_is_sound : (x : Variable) → IsSound laws (discard x)
+    discard_is_sound x s around Next rest stack _ next n W holds =
+        next n W (holds_forgetting laws s around W x holds)

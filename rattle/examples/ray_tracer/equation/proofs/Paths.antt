@@ -1,208 +1,159 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The equation's solution is the mean of the spec's exact paths.
+-- Equal pieces of the interval from 0 to 1, and means over them.
 
 use Prim.Native.Nat as Nat
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.equation.crate.proofs.Averages use
-    Averages, affine, coin, constant, cosine, restated, uniform, widened, ◌then◌
-from Rattle.equation.crate.proofs.Lambert use IsDirection
-from Rattle.equation.specs.Bias use GlossIsAByte, dice_for
-from Rattle.equation.specs.Equation use Channel, gather, over_pixel, red, ◌!◌
-from Rattle.lemmas.specs.Lengths use aims, length-≤, loosely, same_vec, unit_of, unit_squared
-from Rattle.lemmas.specs.Linear use atom, follows, linear, multiple, of_≡, to_≡, ◌&◌, ◌≤±◌
-from Rattle.lemmas.specs.Reals use up_to
-from Rattle.optics.specs.Light use
-    Dice, Reaches, after, black, on_sphere, radiance, sunlight, things
-from Rattle.optics.specs.May use May, only, ◌>>=◌, ◌∈◌
-from Rattle.optics.specs.Picture use sample
-from Rattle.optics.specs.Solids use Ray, Strikes, aim
-from Rattle.optics.specs.Space use
-    In, Vec, color, length, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌·◌, ◌≤◌, ◌⊕◌, ◌⊖◌,
-    ◌⊙◌, ◌⊛◌
-from Rattle.optics.types use Scene, Thing
-from reals.Field.FieldLaws use add_assoc, mul-add
-from std.Logic use inl, inr
-from std.Path use ap, fun_ext, refl, subst, ◌∙◌, ◌≡◌
+from Rattle.darboux.specs.Darboux use Piece, mean
+from Rattle.darboux.specs.Mean use mean-const, mean-scale, mean_mono, mean_telescopes
+from Rattle.lemmas.specs.Pixels use one_over
+from Rattle.lemmas.specs.Prelude use
+    In, ap, ap₂, atom, follows, fun_ext, inr, linear, mul-inv, multiple, neg, of_≡, rat, suc, sym,
+    to_≡, whole, whole-add, whole-mul, whole-suc, whole_mono, whole_nonneg, zero, ℕ, ℝ,
+    ℝ_archimedean, ℝ_field, ∥∥₁_elim, ≤_antisymm, ≤_of_not-≤, ≤_of_≡, ≤±_cancel, 𝟘, 𝟙, ◌&◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌//◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤±◌, ◌≤◌, ◌≺◌, ◌✕◌
+from native.Nat use div-add-mod, div-eq_of_lt-le, div-lt_iff_lt-mul, mod-lt, mul-pos
+from reals.Field.CompleteField use inv
+from reals.Field.FieldLaws use
+    add-lt-add, add-neg, mul_nonneg, not-≤_of_<, one-mul, zero-mul, ≤_of_not-lt
+from reals.Field.Size use below_whole, neg-mul
+from reals.Field.Sum use sum, sum-scale, sum-split, sum_mono
 
-abbrev pub seen_in : Channel → May Vec → May ℝ
-seen_in c lights = do only ((← lights) ! c)
-
-pub !-black : (c : Channel) → black ! c ≡ 𝟘
-!-black red = refl
-!-black _ = refl
-
-pub !-⊕ : (c : Channel) (u v : Vec) → (u ⊕ v) ! c ≡ u ! c + v ! c
-!-⊕ red u v = refl
-!-⊕ _ u v = refl
-
-pub !-⊛ : (c : Channel) (v : Vec) (k : ℝ) → (v ⊛ k) ! c ≡ v ! c * k
-!-⊛ red v k = refl
-!-⊛ _ v k = refl
-
-pub !-shaded : (c : Channel) (u v w : Vec) → (u ⊕ v ⊙ w) ! c ≡ u ! c + v ! c * w ! c
-!-shaded red u v w = refl
-!-shaded _ u v w = refl
-
--- A sum that computes, as the native one doesn't.
-abbrev plus : ℕ → ℕ → ℕ
-plus zero i = i
-plus (suc n) i = suc (plus n i)
-
-plus_adds : (n i : ℕ) → plus n i ≡ n Nat.+ i
-plus_adds zero i = omega
-plus_adds (suc n) i = omega (plus_adds n i)
-
-later : {scene : Scene} {sun v : Vec} {ray : Ray} (left used : ℕ) (dice : Dice)
-    → v ∈ radiance 𝟘 scene sun left (λ i. dice (plus used i)) ray
-    → v ∈ radiance 𝟘 scene sun left (after used dice) ray
-later {scene} {sun} {v} {ray} left used dice =
-    subst (λ d. v ∈ radiance 𝟘 scene sun left d ray) (fun_ext λ i. ap dice (plus_adds used i))
+abbrev pub mean² : (n : ℕ) → (ℕ → ℕ → ℝ) → ℝ
+mean² n f = mean n λ i. mean n (f i)
 
 mod _ where
   unfolding follows
 
-  aimed_exactly : (p v ω : Vec) → IsDirection v ω → record { from = p; toward = ω } ∈ aim 𝟘 p v
-  aimed_exactly p v ω toward =
-      aims p ω v v toward (length-≤ (v ⊖ v) (linear tt (reify atom)) (linear tt (reify atom)))
+  pub small_part : (n : ℕ) → In 𝟘 𝟙 (𝟙 / (n Nat.+ 2)) × ((whole n + whole 2) / (n Nat.+ 2) ≡ 𝟙)
+  small_part n =
+      let (sign, cancels) = one_over (n Nat.+ 2) omega in
+      let facts = sign & sign ✕ whole_nonneg ℝ n & of_≡ (rw (whole-add n 2) at cancels) in
+      (linear facts (reify atom), to_≡ (linear facts (reify atom)))
 
-  pub mirrored : (v n : Vec)
-      → length v ≡ 𝟙
-      → length n ≡ 𝟙
-      → let ω = v ⊖ n ⊛ (whole 2 * (v · n)) in IsDirection ω ω
-  mirrored v n long normal =
+  pub in_the_limit : {x y : ℝ} (C : ℝ) → ((n : ℕ) → x ≤ y + C / (n Nat.+ 2)) → x ≤ y
+  in_the_limit {x} {y} C h = ≤_of_not-lt x y λ above.
+      let wide : 𝟘 < x - y = rw (← add-neg y) ((add-lt-add y x (neg y)).0 above) in
+      ∥∥₁_elim (below_whole (C * inv (x - y) (inr wide))) hlevel λ (n, big).
+        let sign = not-≤_of_< _ _ wide in
+        let cancels =
+          multiple C (of_≡ (mul-inv (x - y) (inr wide))) & multiple C (of_≡ (small_part n).1) in
+        linear (h n & h n ✕ whole_nonneg ℝ n & big ✕ sign & sign & cancels) (reify atom)
+
+  pub one_over-mul : (m n : ℕ) → 0 Nat.< m → 0 Nat.< n → rat (1 // (m Nat.* n)) ≡ 𝟙 / m / n
+  one_over-mul m n h k =
+      let both = rw (whole-mul m n) at (one_over (m Nat.* n) (mul-pos h k)).1 in
+      let each = ap₂ ◌*◌ (one_over m h).1 (one_over n k).1 in
+      to_≡ (
+        linear (multiple (𝟙 / m / n) (of_≡ both) & multiple (𝟙 / (m Nat.* n)) (of_≡ each))
+          (reify atom))
+
+  pub piece_ends : (n i : ℕ)
+      → i Nat.< n
+      → Piece {R = ℝ} n i (whole i / n) × Piece {R = ℝ} n i (whole (suc i) / n)
+  piece_ends n i h =
+      let cancels = of_≡ (one_over n omega).1 in
       let facts =
-        of_≡ (unit_squared v long) & multiple (v · n * (v · n)) (of_≡ (unit_squared n normal)) in
-      let unit = unit_of (v ⊖ n ⊛ (whole 2 * (v · n))) (to_≡ (linear facts (reify atom))) in
-      (unit, rw unit (same_vec (linear tt (reify atom))))
+        multiple (whole i) cancels & multiple (whole (suc i)) cancels & of_≡ (whole-suc i) in
+      ((h, linear facts (reify atom)), (h, linear facts (reify atom)))
 
-abbrev pub paths : Scene → Channel → (sun : Vec) (bounces : ℕ) → Ray → Dice → May ℝ
-paths scene c sun left ray dice = seen_in c (radiance 𝟘 scene sun left dice ray)
+  pub in_piece :
+      (n i : ℕ) (t : ℝ) → Piece n i t → (In 𝟘 t (whole i / n) × (t ≤ 𝟙)) × (t - whole i / n ≤ 𝟙 / n)
+  in_piece n i t (h, range) =
+      let (sign, cancels) = one_over n omega in
+      let facts = range & of_≡ (whole-suc i) & whole_nonneg ℝ i & whole_mono ℝ (suc i) n omega in
+      linear (facts ✕ sign & of_≡ cancels & multiple t (of_≡ cancels)) (reify atom)
 
-abbrev pub leaving : (p ω : Vec) → Ray
-leaving p ω = record { from = p; toward = ω }
+  pub some_piece : (n : ℕ) (t : ℝ) → 0 Nat.< n → In 𝟘 𝟙 t → ¬ ¬ ((i : ℕ) × Piece n i t)
+  some_piece zero t many _ _ = omega
+  some_piece (suc n) t _ h found = beyond n omega (linear (h ✕ whole_nonneg ℝ (suc n)) (reify atom))
+    where
+      beyond : (i : ℕ) → i Nat.≤ n → whole (suc i) ≺ whole (suc n) * t
+      beyond zero _ below = found (0, (omega, (mul_nonneg _ _ (whole_nonneg ℝ _) h.0, below)))
+      beyond (suc i) within below = found (suc i, (omega, (≤_of_not-≤ _ _ (beyond i omega), below)))
 
-abbrev shaded : Thing → Channel → ℝ → ℝ
-shaded it c light = color it.glow ! c + color it.color ! c * light
+  pub mean-neg : (n : ℕ) (f : ℕ → ℝ) → mean n (λ i. neg (f i)) ≡ neg (mean n f)
+  mean-neg n f = simp (neg-mul, one-mul) at (mean-scale n (neg 𝟙) f)
 
--- ---- A path that goes on from a hit is a path with one more bounce
+  pub ≤±-mean : (n : ℕ) (f g : ℕ → ℝ) → ((i : ℕ) → i Nat.< n → f i ≤± g i) → mean n f ≤± mean n g
+  ≤±-mean n f g h =
+      (rw (← mean-neg) (mean_mono n _ f λ i k. (h i k).0), mean_mono n f g λ i k. (h i k).1)
 
-mod _ (scene : Scene) (c : Channel) (sun : Vec) (left : ℕ) (ray : Ray) (it : Thing) (t : ℝ)
-    (p n : Vec) (member : it ∈ things scene)
-    (hit : Reaches scene ray t × Strikes 𝟘 ray it.shape t p n) (ω : Vec) (a b g : ℝ) where
-  unfolding radiance
+  -- The mean of the steps that f takes on its way from 0 to 1.
+  pub mean_step : (n : ℕ) (f : ℝ → ℝ)
+      → 0 Nat.< n
+      → whole n * mean n (λ i. f (whole (suc i) / n) - f (whole i / n)) ≡ f 𝟙 - f 𝟘
+  mean_step n f many =
+      let cancels = of_≡ (one_over n many).1 in
+      let last : whole n / n ≡ 𝟙 = to_≡ (linear cancels (reify atom)) in
+      rw (mean_telescopes n λ i. f (whole i / n), last, zero-mul)
+        (to_≡ (linear (multiple (f 𝟙 - f 𝟘) cancels) (reify atom)))
 
-  by_mirror :
-      g < whole it.gloss / 255
-      → IsDirection (ray.toward ⊖ n ⊛ (whole 2 * (ray.toward · n))) ω
-      → (dice : Dice) (y : ℝ) → y ∈ paths scene c sun left (leaving p ω) dice
-      → shaded it c y ∈ paths scene c sun (suc left) ray (a then b then g then dice)
-  by_mirror glossy toward dice y (v, rest, is) =
-      let onward = later left 3 (a then b then g then dice) rest in
-      (_,
-        inr (
-          inr (it, member, ((t, p, n), tt, (hit, (v,
-            inl (glossy, (_, aimed_exactly p _ ω toward, onward)), refl))))),
-        rw (← is) (!-shaded c (color it.glow) (color it.color) v))
+  -- ---- Each piece cut into parts
 
-  by_matte :
-      whole it.gloss / 255 < g
-      → IsDirection (n ⊕ on_sphere a b) ω
-      → (direct : Vec) → direct ∈ sunlight 𝟘 scene sun p n
-      → (dice : Dice) (y : ℝ) → y ∈ paths scene c sun left (leaving p ω) dice
-      → shaded it c (direct ! c) + color it.color ! c * y
-        ∈ paths scene c sun (suc left) ray (a then b then g then dice)
-  by_matte matte toward direct lit dice y (v, rest, is) =
-      let onward = later left 3 (a then b then g then dice) rest in
-      (_,
-        inr (
-          inr (it, member, ((t, p, n), tt, (hit, (direct ⊕ v,
-            inr (matte, (direct, lit, (v, (_, aimed_exactly p _ ω toward, onward), refl))),
-            refl))))),
-        !-shaded c (color it.glow) (color it.color) (direct ⊕ v)
-          ∙ rw (!-⊕ c direct v, is, mul-add, add_assoc))
+  pub in_part : (n parts i : ℕ) (t : ℝ)
+      → Piece (n Nat.* parts) i t
+      → ((i Nat./ parts Nat.< n) × (i Nat.% parts Nat.< parts))
+        × In
+            (whole (i Nat.% parts))
+            (whole (i Nat.% parts) + 𝟙)
+            (whole parts * (whole n * t - whole (i Nat./ parts)))
+  in_part n zero i t (h, _) = absurd omega
+  in_part n (suc m) i t (h, range) =
+      let digits = ap (whole {R = ℝ}) (sym (div-add-mod i (suc m))) ∙ whole-add _ _ in
+      let facts = of_≡ digits & of_≡ (whole-mul (suc m) (i Nat./ suc m)) & of_≡ (whole-suc i) in
+      (((div-lt_iff_lt-mul omega).1 h, mod-lt i omega),
+        linear (range & facts & multiple t (of_≡ (whole-mul n (suc m)))) (reify atom))
 
-abbrev pub steering : (bounces : ℕ) → ℕ
-steering zero = 0
-steering (suc left) = plus 3 (steering left)
+  pub whole-< : (m n : ℕ) → m Nat.< n → In 𝟘 (whole n - 𝟙) (whole {R = ℝ} m)
+  whole-< m n h =
+      linear (whole_nonneg ℝ m & whole_mono ℝ (suc m) n omega & of_≡ (whole-suc m)) (reify atom)
 
-steering_counts : (bounces : ℕ) → steering bounces ≡ 3 Nat.* bounces
-steering_counts zero = omega
-steering_counts (suc left) = omega (steering_counts left)
+  pub coarser : (n parts i : ℕ) (t : ℝ) → Piece (n Nat.* parts) i t → Piece n (i Nat./ parts) t
+  coarser n parts i t piece =
+      let ((h, k), range) = in_part n parts i t piece in
+      let facts = range & whole-< _ _ k in
+      let inside =
+        ≤±_cancel (whole parts) (whole n * t - whole (i Nat./ parts) - 𝟙 / 2) (𝟙 / 2)
+          (linear facts (reify atom)) (linear facts (reify atom)) in
+      (h, linear (inside & of_≡ (whole-suc (i Nat./ parts))) (reify atom))
 
-abbrev pub within : (gap : ℝ) → May ℝ → May ℝ
-within gap set y = (z : ℝ) × (z ∈ set) × (y - z ≤± gap)
+  sum-mul : (n parts : ℕ) (f : ℕ → ℕ → ℝ)
+      → sum (λ i. f (i Nat./ parts) (i Nat.% parts)) (n Nat.* parts) ≡ sum (λ i. sum (f i) parts) n
+  unfolding sum
+  sum-mul zero parts f = rw (native.Nat.zero-mul parts)
+  sum-mul (suc n) parts f =
+      let count : suc n Nat.* parts ≡ n Nat.* parts Nat.+ parts = omega in
+      ap (sum _) count
+      ∙ sum-split _ _ _
+      ∙ ap₂ ◌+◌ (sum-mul n parts f) (
+          ≤_antisymm _ _ (sum_mono _ _ parts λ j h. ≤_of_≡ _ _ (same j h))
+            (sum_mono _ _ parts λ j h. ≤_of_≡ _ _ (sym (same j h))))
+    where
+      same : (j : ℕ)
+          → j Nat.< parts
+          → f ((n Nat.* parts Nat.+ j) Nat./ parts) ((n Nat.* parts Nat.+ j) Nat.% parts) ≡ f n j
+      same j h =
+          let quotient : (n Nat.* parts Nat.+ j) Nat./ parts ≡ n =
+            div-eq_of_lt-le parts omega omega in
+          let digits = rw quotient at (div-add-mod (n Nat.* parts Nat.+ j) parts) in
+          ap₂ f quotient omega
 
-abbrev pub PathsAverage :
-    Scene → Channel → (sun : Vec) (bounces : ℕ) (gap : ℝ) → (Ray → May ℝ) → Type 1
-PathsAverage scene c sun bounces gap L =
-    (ray : Ray) (light : ℝ)
-    → length ray.toward ≡ 𝟙
-    → light ∈ L ray
-    → Averages (steering bounces) (λ dice. within gap (paths scene c sun bounces ray dice)) light
+  pub mean-mul : (n parts : ℕ) (f : ℕ → ℕ → ℝ)
+      → 0 Nat.< n
+      → 0 Nat.< parts
+      → mean (n Nat.* parts) (λ i. f (i Nat./ parts) (i Nat.% parts)) ≡ mean n λ i. mean parts (f i)
+  unfolding mean
+  mean-mul n parts f h k =
+      rw (sum-mul n parts f, sum-scale, one_over-mul n parts h k) (to_≡ (linear tt (reify atom)))
 
-mod _ (scene : Scene) (c : Channel) where
-  unfolding gather radiance Strikes follows over_pixel sample aim
-
-  pub no_bounce : (sun : Vec) (ray : Ray) (light gap : ℝ)
-      → light ≤± gap
-      → Averages 0 (λ dice. within gap (paths scene c sun 0 ray dice)) light
-  no_bounce sun ray light gap small =
-      constant _ _ _ λ _. (𝟘, (black, refl, !-black c), linear small (reify atom))
-
-  pub one_more : (sun : Vec) (left : ℕ) (gap less : ℝ) (L : Ray → May ℝ)
-      → GlossIsAByte scene × (𝟘 ≤ less)
-      → ((it : Thing) (e : ℝ) → it ∈ things scene → e ≤± gap → color it.color ! c * e ≤± less)
-      → PathsAverage scene c sun left gap L
-      → PathsAverage scene c sun (suc left) less (gather scene c sun L)
-  one_more sun left gap less L (bytes, sign) dims so_far ray light unit = elim [
-    | inl (free, sky) ↦
-        constant _ _ _ λ _. (light, (_, inl (free, refl), sky), linear sign (reify atom))
-    | inr (inl (it, member, (inside, dark))) ↦ constant _ _ _ λ _. (light,
-        (black, inr (inl (it, member, (inside, refl))), !-black c ∙ dark), linear sign (reify atom))
-    | inr (inr (it, member, ((t, p, n), _, (hit, rest)))) ↦
-        let (mirror, in_mirror, (_, integral, (direct, lit, total))) = rest in
-        let tint = color it.color ! c in
-        let gloss = whole it.gloss / 255 in
-        let chance : In 𝟘 𝟙 gloss = linear (up_to 255 it.gloss (bytes it member)) (reify atom) in
-        let normal = hit.1.2.1 in
-        let reflects = mirrored ray.toward n unit normal in
-        let spikes = shaded it c (gloss * mirror + (𝟙 - gloss) * direct ! c) in
-        restated
-          (cosine n (λ ω. L (leaving p ω)) spikes (tint * (𝟙 - gloss)) normal integral
-            λ a b y ω scatters incoming.
-              restated
-                (coin gloss chance
-                  (λ g glossy.
-                    affine (color it.glow ! c) tint (so_far _ mirror reflects.0 in_mirror)
-                      λ dice _ (z, is, near). (_,
-                        by_mirror scene c sun left ray it t p n member hit _ a b g glossy reflects
-                          dice z is,
-                        linear (dims it _ member near) (reify atom)))
-                  λ g matte.
-                    affine (shaded it c (direct ! c)) tint (so_far _ y scatters.0 incoming)
-                      λ dice _ (z, is, near). (_,
-                        by_matte scene c sun left ray it t p n member hit ω a b g matte scatters
-                          direct lit dice z is,
-                        linear (dims it _ member near) (reify atom)))
-                (linear tt (reify atom)))
-          (linear (of_≡ total) (reify atom))
-  ]
-
-  pub pixel_averages : (x y bounces : ℕ) (gap truth : ℝ) (L : Vec → Ray → May ℝ)
-      → ((sun : Vec) → PathsAverage scene c sun bounces gap (L sun))
-      → truth ∈ over_pixel scene x y L
-      → Averages
-          (dice_for bounces)
-          (λ dice. within gap (seen_in c (sample 𝟘 scene bounces x y dice)))
-          truth
-  pixel_averages x y bounces gap truth L averages solves =
-      let count : dice_for bounces ≡ plus 4 (steering bounces) = omega (steering_counts bounces) in
-      rw count (
-        uniform solves λ u _ column. uniform column λ v _ spot. uniform spot λ a _ ring.
-          uniform ring λ b light (ray, aimed, arrives).
-            widened (averages _ ray light aimed.1 arrives) λ dice _ (z, (seen, rest, is), near). (z,
-              (seen, (ray, loosely (linear tt (reify atom)) aimed,
-                later bounces 4 (u then v then a then b then dice) rest), is),
-              near))
+  pub mean²-div : (n parts : ℕ) (f : ℕ → ℕ → ℝ)
+      → 0 Nat.< n
+      → 0 Nat.< parts
+      → mean² (n Nat.* parts) (λ i j. f (i Nat./ parts) (j Nat./ parts)) ≡ mean² n f
+  mean²-div n parts f h k =
+      ap (mean _) (fun_ext λ i. same (f (i Nat./ parts))) ∙ same λ i. mean n (f i)
+    where
+      same : (g : ℕ → ℝ) → mean (n Nat.* parts) (λ i. g (i Nat./ parts)) ≡ mean n g
+      same g =
+          mean-mul n parts (λ i _. g i) h k ∙ ap (mean n) (fun_ext λ i. mean-const parts (g i) k)

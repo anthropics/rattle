@@ -3,56 +3,34 @@
 module
 
 public import X86.Insn.ReadWrite
-public import X86.Syntax.General
-public import X86.Sem.Breakpoint
+public import X86.Arith.Scalar
 
-/-! Fences and cache control. -/
+/-! Correcting a binary result to decimal digits. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
 
-/-- The translation a store would make, without its faults. -/
-def touchForWrite (a : Address) : Sem Unit := void (toOption (locateMem a 1 .write))
+def lowDigitCarries : Sem Bool := do
+  pure (9 <ᵇ Bits.field (← gpr .rax) 0 4 || (← regs).flags.af)
 
-/-- A byte load's checks and breakpoints, but execute-only code passes in CS, and may pass in
-another segment register, where only a host can put it. -/
-def checkLine (a : Address) : Sem Unit := do
-  let r ← regs
-  let s := r.segment a.seg
-  let code := a.seg == .cs || (← anyBoolIf (!r.in64BitMode && s.isCode && !s.readable))
-  let la ← linearAddress a.seg (← effectiveAddress a) 1 (if code then .execute else .read)
-  checkLass a.seg la 1 .read
-  void (translateLinear la .read)
-  watchAsRead la
+def Adjusted.carries : Adjusted → Sem Bool
+  | .sum => lowDigitCarries
+  | .difference => do
+    let low ← lowDigitCarries
+    pure (low || (← showsIf .aasTestsByte (!low && 9 <ᵇ Bits.field (← gpr .rax) 0 8)))
 
-/-- A page fault names the start of the line, or the addressed byte under `clzeroFaultsInLine`. -/
-def execClzero (seg : Seg) (offset : Bits 64) : Sem Unit := do
-  let la ← linearAddress seg offset 1 .write
-  let inLine := la &&& 63#64
-  whenShownIf .clzeroFaultsInLine (inLine != 0#64) (void (locate seg offset 1 .write))
-  let whole := void (linearAddress seg ((← regs).addressWidth.wrap (offset - inLine)) 64 .write)
-  if (← regs).in64BitMode then maybe whole else whole
-  storeAs .nonTemporal .nonTemporal (← locatePages (la - inLine) 64 .write) 0#512
+/-- AX after AAA or AAS, before the upper digit of AL is cleared. -/
+def Adjusted.digits (result : Adjusted) (carry : Bool) : Sem (Bits 16) := do
+  let x := result.apply (← readGpr .b16 .rax) (if carry then 0x106#16 else 0#16)
+  let apart := x.splice 8 (result.apply (← readReg (.high .ah)) (Bits.ofBool 8 carry))
+  pure (if ← showsIf .digitsApart (apart != x) then apart else x)
 
-/-- An MFENCE that serializes, as AMD's does, need not wait for a write through CR8. -/
-def CacheInstr.run : CacheInstr → Sem Unit
-  | .sfence => fence (.buffered .sfence)
-  | .lfence => fence .lfence
-  | .mfence => do
-    if ← shows .mfenceOrdersDataOnly then fence (.buffered .mfence) else do
-      fence .drain
-      discardPrefetch
-  | .serialize => Sem.serialize
-  | .mcommit => ud
-  | .pause => pure ()
-  | .prefetch .w a => do
-    whenShownIf .prefetchwMarks (← quirk .prefetchSetsDirty) (touchForWrite a)
-  | .prefetch _ _ | .cldemote _ => pure ()
-  | .clflush a => do
-    checkLine a
-    unlessShown .clflushOrdersNothing (fence (.buffered .sfence))
-  | .clflushopt a | .clwb a => checkLine a
-  | .clzero seg addressSize => do execClzero seg (Bits.zext 64 (← readGpr addressSize.size .rax))
+/-- The flags follow the low digit. -/
+def setDigits (u : ChipResult) (base high low : Bits 8) : Sem Unit := do
+  let old ← readGpr .b16 .rax
+  writeGpr .b16 .rax (high ++ low)
+  setFlags (resultFlags low)
+  undefine u [old, Bits.zext 16 base] [.cf, .af, .of]
 
 end X86.Insn

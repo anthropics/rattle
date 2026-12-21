@@ -1,1484 +1,838 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The deciding part: whether a function's clauses cover, from its patterns, its written type and
-//! the data declarations it matches on. There is no type checker here and no evaluator but one step:
-//! a definition of one clause whose patterns are all variables is replaced by its body. A written
-//! term is read as far as it is then visibly a variable, a constructor applied, a data type applied,
-//! a `×` type or a function type ([`Scope::read`]), and everything else is [`Term::Unread`] with the
-//! reason. A verdict that would rest on an unread term is [`Verdict::Undecided`] with that reason,
-//! never a guess; the one thing read where the type is unread is a column's sort
-//! ([`Walk::sort_named`]), and what rests on that is counted apart.
+//! A second reading of coverage. antt compiles a function's clauses to eliminators; the kernel types
+//! the result, but that the clauses are ALL the cases is the word of the compiler of matches
+//! alone. This test reads coverage a
+//! second time, from the parsed and scoped source, with code that shares nothing with the compiler
+//! (`crates/antt-matches`), and compares the two verdicts on every function by clauses, and
+//! on the cases of every `elim` expression, of the trees it is given. It is still not the kernel's
+//! word: the two readings would have to fail alike.
 //!
-//! The words used below. A *sort* is a declared data type's name. A *place* is an argument position
-//! of a function, constructor or sort. The patterns are a matrix: a *row* per clause, a *column* per
-//! place that the patterns reach. A *leaf* is where some row has no constructor left to match. An
-//! *absurd clause* is one whose whole body is `elim y [ ]`, `y` a variable of its own patterns. A
-//! *tail* is a body `elim [ … ]`, which matches the function's next argument.
+//! RED, and the test fails naming file and function: antt admits what this reading finds a case
+//! missing in, or antt reports `MissingCases` where this reading finds every case covered. Where this
+//! reading cannot decide it counts the function under the reason and never guesses.
 //!
-//! The rules are those of docs/elaborator/matches/: matches §4.1 (which argument place a
-//! pattern stands at), matches §8.1 (tuples are taken apart on the spot; a pattern at a place that a match
-//! elsewhere has determined), matches §4.5 (which argument is split)
-//! and matches §7.2 (when a constructor cannot occur at the indices wanted). A case that no clause reaches
-//! needs none only if its own index equations rule it out: no other argument is searched for an empty
-//! type. Where one shows that a case is impossible, the text says so by an absurd clause, which is a
-//! split of that argument with every case ruled out. And, for an `elim` with a motive
-//! for each sort of a `mutual` block, s4 §4.10 ([`Walk::constructor_without_a_case`]). The walk over the pattern
-//! matrix is Maranget's ("Warnings for pattern matching", JFP 2007, §3.1), asked of a row of
-//! wildcards.
+//! How sharp it is on a tree's own code is measured in the same run: of every function on which the
+//! two agree, each clause is left out in turn and the rest read again. The figures printed per tree
+//! say how often the reading then finds the case missing, how often it cannot decide (there a slip
+//! of the compiler's would go unseen), and how often the rest still covers; about each of the last,
+//! antt is asked what it makes of the text without that clause, and `MissingCases` there is RED too.
+//!
+//! The trees: the repository's `lib`, `bench`, `port/*`, `fixtures/surface/{accept,reject}`, and every
+//! directory named in the environment variable `ANTT_COVER_TREES` (colon-separated). With
+//! `ANTT_COVER_LIST` set, every clause that can be left out is listed by name. To ask about files of
+//! one's own: `ANTT_COVER_EACH=dir:dir` reads those directories ALONE and prints, for each function
+//! and each `elim` expression, both verdicts on a line that begins `EACH`.
+//!
+//! The test fails on RED, on a job that panics, on a `MissingCases` of antt's that it cannot lay to a
+//! function, and if it compares next to nothing. Every other count is printed only, per tree in words
+//! and once more as JSON on the last line, which begins `COVERAGE-JSON`.
+//!
+//! `read.rs` gets the patterns and declarations out of a text, `decide.rs` decides, `strikes.rs` shows
+//! on small programs that the test bites.
 
-use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::rc::Rc;
+mod decide;
+#[path = "../../../antt-elab/tests/common/internal.rs"]
+mod internal;
+mod read;
+mod strikes;
 
-use antt_elab::ast::{
-    Arg, ArgPat, Ast, Binder, BinderId, BinderKind, Case, GlobalId, Head, LamBinder, Pat, PatHead,
-    Tm, TmRef,
-};
-use antt_elab::scope::{Clause, ClauseLhs, FileId, GlobalKind, GlobalTable};
-use antt_elab::token::{TokIx, Tokens};
+use std::collections::{BTreeMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
-// ------------------------------------------------------------------------------ what is read
+use antt_elab::ast::TmRef;
+use antt_elab::elab::error::{ElabError, ElabErrorKind};
+use antt_elab::project::{PROJECT_FILE, Project};
+use antt_elab::scope::Clause;
+use antt_elab::session::{self, CheckOptions, DeclReport, ProjectModules, Status};
+use antt_elab::span::Span;
 
-/// A source text after scope checking: what its tokens spell, and the global each declaring token
-/// became.
-pub struct Text {
-    pub file: FileId,
-    pub src: String,
-    pub toks: Tokens,
-    pub declared: BTreeMap<TokIx, GlobalId>,
-}
+use decide::{Reading, Verdict, Why};
+use read::{Function, Module, Reader};
 
-impl Text {
-    pub fn spelled(&self, t: TokIx) -> &str {
-        self.toks.text(&self.src, t)
-    }
-
-    fn binder(&self, t: TokIx) -> BinderId {
-        BinderId::at(self.toks.span(t))
-    }
-}
-
-/// Where one declaration group's terms live: its arena, and the text its tokens index.
-pub struct Home {
-    pub text: Rc<Text>,
-    pub ast: Ast,
-}
-
-/// How a pattern (or an argument) reaches an argument place.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Takes {
-    /// an explicit place: the next pattern written without braces
-    Positional,
-    /// an implicit place: `{x}` or `{x = p}`, or nothing
-    ByName,
-    /// a `[φ]` proof: never written
-    Nothing,
-}
-
-/// One argument place of a function, a constructor or a data type.
-#[derive(Clone)]
-pub struct Place {
-    pub name: Option<TokIx>,
-    pub spelled: Option<String>,
-    pub takes: Takes,
-    /// its type as written; `None` for a dimension or a `[φ]` proof, where nothing is matched
-    pub ty: Option<TmRef>,
-}
-
-impl Place {
-    pub fn of(home: &Home, b: &Binder) -> Place {
-        let takes = match b.kind {
-            BinderKind::Explicit => Takes::Positional,
-            BinderKind::Implicit | BinderKind::Instance => Takes::ByName,
-            BinderKind::Cof => Takes::Nothing,
-        };
-        let matched = takes != Takes::Nothing && !matches!(home.ast.get(b.ty), Tm::I);
-        Place {
-            name: b.name,
-            spelled: b.name.map(|n| home.text.spelled(n).to_string()),
-            takes,
-            ty: matched.then_some(b.ty),
-        }
-    }
-
-    fn is_dimension(&self) -> bool {
-        self.ty.is_none() && self.takes == Takes::Positional
-    }
-}
-
-/// The places that the written type `(x : A) → {y : B} → (i : 𝕀) → C [ … ]` binds, and what stands
-/// after them.
-pub fn telescope(home: &Home, mut t: TmRef) -> (Vec<Place>, TmRef) {
-    let mut places = Vec::new();
-    loop {
-        match home.ast.get(t) {
-            Tm::Pi(binders, after) => {
-                places.extend(binders.iter().map(|b| Place::of(home, b)));
-                t = *after;
-            }
-            Tm::Ext(dimensions, after, _) => {
-                places.extend(dimensions.iter().map(|d| Place {
-                    name: Some(*d),
-                    spelled: None,
-                    takes: Takes::Positional,
-                    ty: None,
-                }));
-                t = *after;
-            }
-            _ => return (places, t),
-        }
-    }
-}
-
-/// What matches §7 may conclude from two constructors of a sort standing against each other.
+/// What antt said of one function's clauses, or of one `elim` expression's cases.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Shape {
-    /// No sort of its declaration has an index or a path constructor: constructors are injective
-    /// and disjoint. `alone`: the declaration has this one sort, so the cycle rule applies too.
-    Plain { alone: bool },
-    /// It has a path constructor: its constructors are neither injective nor disjoint, ever.
-    Higher,
-    /// Indexed, or declared together with an indexed or a higher sort: this reading does not say.
-    Mixed,
-}
-
-pub struct Sort {
-    pub home: Rc<Home>,
-    pub params: Vec<Place>,
-    pub indices: Vec<Place>,
-    pub cons: Vec<GlobalId>,
-    pub shape: Shape,
-    /// the sorts of its declaration, in order, itself among them: those of a `mutual` block, or it alone
-    pub block: Vec<GlobalId>,
-}
-
-#[derive(Clone)]
-pub struct Con {
-    pub sort: GlobalId,
-    /// its fields, a path constructor's written dimensions among them
-    pub fields: Vec<Place>,
-    /// per field: its type is the constructor's own sort applied (a direct recursive field)
-    pub direct: Vec<bool>,
-    pub target: TmRef,
-}
-
-impl Con {
-    /// Whether it visibly takes a dimension, or ends in something other than its sort applied (a
-    /// path type by a library's name, `x ≡ y`).
-    pub fn is_path(&self, ends_in_its_sort: bool) -> bool {
-        !ends_in_its_sort || self.fields.iter().any(Place::is_dimension)
-    }
-}
-
-/// A definition that a type may be unfolded through: `f x̄ = e`, one clause, every pattern a variable.
-pub struct Def {
-    pub home: Rc<Home>,
-    /// the places of its written type
-    pub places: Vec<Place>,
-    pub pats: Vec<ArgPat>,
-    pub body: TmRef,
-}
-
-impl Def {
-    /// The names of its explicit arguments, on the left and under the λs that begin its body, and what stands beneath those.
-    pub fn under_its_binders(&self) -> Option<(Vec<TokIx>, TmRef)> {
-        let explicit = |p: &ArgPat| match p {
-            ArgPat::Explicit(Pat::Var(x)) => Some(*x),
-            _ => None,
-        };
-        let (mut names, mut body): (Vec<_>, _) =
-            (self.pats.iter().filter_map(explicit).collect(), self.body);
-        while let Tm::Lam(binders, under) = self.home.ast.get(body) {
-            for b in binders {
-                let (LamBinder::Name(x) | LamBinder::Typed { name: x, .. }) = b else {
-                    return None;
-                };
-                names.push(*x);
-            }
-            body = *under;
-        }
-        Some((names, body))
-    }
-}
-
-/// Every name, every data declaration and every such definition of the texts read.
-#[derive(Default)]
-pub struct Program {
-    pub table: GlobalTable,
-    pub sorts: BTreeMap<GlobalId, Sort>,
-    pub cons: BTreeMap<GlobalId, Con>,
-    pub defs: BTreeMap<GlobalId, Def>,
-}
-
-/// Why the reading cannot decide. Each is counted on its own.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Why {
-    Definition,
-    AppliedVariable,
-    Numeral,
-    OtherTerm,
-    OverloadedConstructor,
-    ImplicitNotWritten,
-    ImplicitIndex,
-    PartialApplication,
-    DeclarationNotFound,
-    PathConstructorTarget,
-    OuterVariable,
-    FixedVariable,
-    VariableFromBeforeTheElim,
-    IndexNotPlain,
-    IndexNoConstructorForm,
-    OccursOtherwise,
-    NamedArgumentNotFound,
-    PatternBeyondWrittenType,
-    PatternAtNoDataType,
-    PatternAtDeterminedPlace,
-    TupleShape,
-    ScrutineeNotRead,
-    EmptyHigherFamily,
-    TooManyCases,
-    TooManyUnfoldings,
-}
-
-impl Why {
-    pub fn words(self) -> &'static str {
-        match self {
-            Why::Definition => "a type or index is a definition that this reading does not unfold",
-            Why::AppliedVariable => {
-                "a type or index is one of the function's own variables applied"
-            }
-            Why::Numeral => "a numeral in a type",
-            Why::OtherTerm => {
-                "a type or index is some other term (λ, let, projection, section, hole, tuple)"
-            }
-            Why::OverloadedConstructor => {
-                "an overloaded constructor in a type, at a place whose sort is not visible"
-            }
-            Why::ImplicitNotWritten => {
-                "an implicit argument of a data type or constructor is left out in a type"
-            }
-            Why::ImplicitIndex => "a data type with an implicit index",
-            Why::PartialApplication => {
-                "a data type or constructor applied to too few or too many arguments"
-            }
-            Why::DeclarationNotFound => "the data declaration was not found",
-            Why::PathConstructorTarget => {
-                "a path constructor of an indexed family whose indices are not visible"
-            }
-            Why::OuterVariable => {
-                "a type or index mentions a variable of the enclosing clause, or (in a data declaration) of a module block"
-            }
-            Why::FixedVariable => "an index equation at a variable bound outside the function",
-            Why::VariableFromBeforeTheElim => {
-                "inside an elim expression, an index equation at a variable from before it"
-            }
-            Why::IndexNotPlain => {
-                "an index equation between constructors of an indexed or mixed declaration"
-            }
-            Why::IndexNoConstructorForm => "an index equation at a tuple, a type or a function",
-            Why::OccursOtherwise => {
-                "an index equation between a variable and a term holding it, not a cycle of matches §7.4"
-            }
-            Why::NamedArgumentNotFound => {
-                "a pattern {x = p} whose place is not in the written type"
-            }
-            Why::PatternBeyondWrittenType => "more patterns than the written type has places",
-            Why::PatternAtNoDataType => {
-                "a constructor pattern at a type that is a variable, a function type or a record"
-            }
-            Why::PatternAtDeterminedPlace => {
-                "a pattern where a match elsewhere has fixed the value, and not to a constructor applied"
-            }
-            Why::TupleShape => {
-                "a record's pattern, or a tuple pattern at no × type or of another arity"
-            }
-            Why::ScrutineeNotRead => "an elim expression whose scrutinee's type is not read",
-            Why::EmptyHigherFamily => {
-                "a case that only an indexed higher inductive type with no constructor that fits would excuse"
-            }
-            Why::TooManyCases => "the walk gave up after 200,000 nodes",
-            Why::TooManyUnfoldings => "the reading gave up after unfolding 10,000 definitions",
-        }
-    }
-}
-
-/// A variable that the function's patterns range over: an argument, a constructor's field, a
-/// tuple's component. An index into [`State`].
-pub type Var = usize;
-
-/// A written term or type, as far as it can be seen without evaluating anything.
-#[derive(Clone)]
-pub enum Term {
-    Var(Var),
-    /// one of those variables applied: no data type and no constructor form while it has no value
-    Applied(Var),
-    /// a variable bound outside the function that nothing the function does can refine
-    /// ([`Scope::fixed`])
-    Fixed,
-    /// a constructor on all its fields
-    Con(GlobalId, Vec<Term>),
-    Tuple(Vec<Term>),
-    /// a data type: its sort, its own parameters, its indices
-    Data(GlobalId, Vec<Term>, Vec<Term>),
-    /// a `×` type; each component's type is read when a tuple pattern takes it apart
-    Product(Rc<Scope>, Rc<[Binder]>),
-    /// a function type or a path type, at its node; its places are read when patterns reach them
-    Function(Rc<Scope>, TmRef),
-    /// visibly none of these, whatever is substituted: a universe, a cubical subtype, a record
-    /// type, a module parameter applied
-    Neither,
-    Unread(Why),
-}
-
-/// What the local variables of one arena stand for. One that is bound neither here nor in `fixed` is
-/// bound further out and is unread: for a `where`-bound function, by the clause it belongs to, whose
-/// own matches have determined it; for a data declaration, by a `mod _` block, which a use from
-/// outside instantiates.
-#[derive(Clone)]
-pub struct Scope {
-    home: Rc<Home>,
-    env: Rc<BTreeMap<BinderId, Term>>,
-    /// The variables bound outside the function being read that nothing it does can refine: the
-    /// parameters of the `mod _` blocks it stands in (whatever else those blocks declare means,
-    /// seen from the function, itself at these same parameters) and, for a `where`-bound function,
-    /// the variables of the enclosing clauses that no match there has determined.
-    fixed: Rc<BTreeSet<(FileId, BinderId)>>,
-    /// how many definitions deep this scope may still unfold
-    depth: u8,
-    /// how many unfoldings the reading of this function may still make, all its scopes together
-    unfoldings: Rc<Cell<u32>>,
-}
-
-impl Scope {
-    /// The scope of a function to which the variables `fixed` are bound outside it and fixed.
-    fn new(home: &Rc<Home>, fixed: &[TokIx]) -> Scope {
-        let place = |t: &TokIx| (home.text.file, home.text.binder(*t));
-        Scope {
-            home: Rc::clone(home),
-            env: Rc::default(),
-            fixed: Rc::new(fixed.iter().map(place).collect()),
-            depth: 32,
-            unfoldings: Rc::new(Cell::new(10_000)),
-        }
-    }
-
-    /// A scope for another declaration's terms, nothing bound yet, seen from the same function.
-    fn of(&self, home: &Rc<Home>) -> Scope {
-        Scope {
-            home: Rc::clone(home),
-            env: Rc::default(),
-            ..self.clone()
-        }
-    }
-
-    fn bind(&mut self, name: Option<TokIx>, value: Term) {
-        if let Some(t) = name {
-            Rc::make_mut(&mut self.env).insert(self.home.text.binder(t), value);
-        }
-    }
-
-    /// The written term `t`. `want` is the sort of the type it stands at, where that is visible:
-    /// it picks among constructors that share a name.
-    pub fn read(&self, prog: &Program, t: TmRef, want: Option<GlobalId>) -> Term {
-        let ast = &self.home.ast;
-        // the head of the application and its arguments, level arguments apart
-        let (mut head, mut args) = (t, Vec::new());
-        while let Tm::App(f, a) = ast.get(head) {
-            if !matches!(a, Arg::Levels(_)) {
-                args.push(a.clone());
-            }
-            head = *f;
-        }
-        args.reverse();
-        let head = match ast.get(head) {
-            Tm::Head(h) => h,
-            Tm::OpApp {
-                op, args: holes, ..
-            } => {
-                let Some(filled) = holes.iter().copied().collect::<Option<Vec<TmRef>>>() else {
-                    return Term::Unread(Why::OtherTerm); // a section
-                };
-                args.splice(0..0, filled.into_iter().map(Arg::Explicit));
-                op
-            }
-            Tm::Pi(..) | Tm::Ext(..) => return Term::Function(Rc::new(self.clone()), t),
-            Tm::Sub(..) | Tm::Type(_) | Tm::I | Tm::F | Tm::Prf(_) => return Term::Neither,
-            Tm::Times(parts) => return Term::Product(Rc::new(self.clone()), parts.clone().into()),
-            Tm::Numeral(_) | Tm::Dim(_) => return Term::Unread(Why::Numeral),
-            _ => return Term::Unread(Why::OtherTerm),
-        };
-        let global = |g: GlobalId| match prog.table.get(g).kind {
-            GlobalKind::Sort => self.data(prog, g, &args),
-            GlobalKind::Con { .. } => self.con(prog, g, &args),
-            GlobalKind::Record => Term::Neither,
-            _ => self.unfold(prog, g, &args, want),
-        };
-        match head {
-            Head::Local(b) => match (self.env.get(b), args.is_empty()) {
-                (Some(value), true) => value.clone(),
-                (Some(Term::Var(x)), false) => Term::Applied(*x),
-                (Some(_), false) => Term::Unread(Why::AppliedVariable),
-                (None, bare) if self.fixed.contains(&(self.home.text.file, *b)) => {
-                    if bare {
-                        Term::Fixed
-                    } else {
-                        Term::Neither
-                    }
-                }
-                (None, _) => Term::Unread(Why::OuterVariable),
-            },
-            Head::Global(g, _) => global(*g),
-            Head::Sibling(tok) => match self.home.text.declared.get(tok) {
-                Some(g) => global(*g),
-                None => Term::Unread(Why::Definition),
-            },
-            Head::Con(named) => {
-                let wanted = |c: &&GlobalId| prog.cons.get(c).map(|k| k.sort) == want;
-                match (named.iter().find(wanted), named.as_slice()) {
-                    (Some(c), _) | (None, [c]) => self.con(prog, *c, &args),
-                    _ => Term::Unread(Why::OverloadedConstructor),
-                }
-            }
-            Head::Where(_) | Head::Derived(_) => Term::Unread(Why::Definition),
-            _ => Term::Unread(Why::OtherTerm),
-        }
-    }
-
-    /// Definition `g` applied to `args`: its body, read with its clause's variables standing for
-    /// the arguments, if it is a [`Def`] applied to exactly what its clause takes.
-    fn unfold(&self, prog: &Program, g: GlobalId, args: &[Arg], want: Option<GlobalId>) -> Term {
-        let (Some(def), Some(depth)) = (prog.defs.get(&g), self.depth.checked_sub(1)) else {
-            return Term::Unread(Why::Definition);
-        };
-        let Some(left) = self.unfoldings.get().checked_sub(1) else {
-            return Term::Unread(Why::TooManyUnfoldings);
-        };
-        self.unfoldings.set(left);
-        let Ok((cells, [])) = align(&def.home.text, &def.places, &def.pats) else {
-            return Term::Unread(Why::Definition);
-        };
-        let mut body = self.of(&def.home);
-        body.depth = depth;
-        let mut written = args.iter().filter_map(explicit);
-        for (place, cell) in def.places.iter().zip(cells) {
-            let value = match (place.takes, &place.spelled) {
-                (Takes::Positional, _) => match written.next() {
-                    Some(e) => self.read(prog, e, None),
-                    None => return Term::Unread(Why::PartialApplication),
-                },
-                (Takes::ByName, Some(name)) => self.named(prog, name, args, None),
-                _ => Term::Unread(Why::ImplicitNotWritten),
-            };
-            if let Some(Pat::Var(x)) = cell {
-                body.bind(Some(*x), value);
-            }
-        }
-        match written.next() {
-            Some(_) => Term::Unread(Why::Definition),
-            None => body.read(prog, def.body, want),
-        }
-    }
-
-    /// The sort of the data type that the written type `ty` visibly is.
-    fn sort_of(&self, prog: &Program, ty: Option<TmRef>) -> Option<GlobalId> {
-        match self.read(prog, ty?, None) {
-            Term::Data(sort, ..) => Some(sort),
-            _ => None,
-        }
-    }
-
-    /// The argument written `{name = e}` among `args`.
-    fn named(&self, prog: &Program, name: &str, args: &[Arg], want: Option<GlobalId>) -> Term {
-        let written = args.iter().find_map(|a| match a {
-            Arg::Named(n, e) if self.home.text.spelled(n.tok) == name => Some(*e),
-            _ => None,
-        });
-        written.map_or(Term::Unread(Why::ImplicitNotWritten), |e| {
-            self.read(prog, e, want)
-        })
-    }
-
-    /// Sort `g` applied to `args`. Its indices are the last explicit arguments and its own
-    /// parameters stand before those; from outside a `mod _` block that the sort is declared
-    /// in, the block's parameters come first, and are passed over.
-    fn data(&self, prog: &Program, g: GlobalId, args: &[Arg]) -> Term {
-        let Some(sort) = prog.sorts.get(&g) else {
-            return Term::Unread(Why::DeclarationNotFound);
-        };
-        if sort.indices.iter().any(|p| p.takes != Takes::Positional) {
-            return Term::Unread(Why::ImplicitIndex);
-        }
-        let explicit: Vec<TmRef> = args.iter().filter_map(explicit).collect();
-        let own = sort
-            .params
-            .iter()
-            .filter(|p| p.takes == Takes::Positional)
-            .count();
-        let Some(first) = explicit.len().checked_sub(own + sort.indices.len()) else {
-            return Term::Unread(Why::PartialApplication);
-        };
-        let mut written = explicit[first..].iter();
-        let mut decl = self.of(&sort.home);
-        let mut at = |place: &Place| {
-            let want = decl.sort_of(prog, place.ty);
-            let value = match (place.takes, &place.spelled) {
-                (Takes::Positional, _) => self.read(prog, *written.next().unwrap(), want),
-                (_, Some(name)) => self.named(prog, name, args, want),
-                (_, None) => Term::Unread(Why::ImplicitNotWritten),
-            };
-            decl.bind(place.name, value.clone());
-            value
-        };
-        let params = sort.params.iter().map(&mut at).collect();
-        let indices = sort.indices.iter().map(&mut at).collect();
-        Term::Data(g, params, indices)
-    }
-
-    /// Constructor `c` applied to `args`: one term per field.
-    fn con(&self, prog: &Program, c: GlobalId, args: &[Arg]) -> Term {
-        let Some(con) = prog.cons.get(&c) else {
-            return Term::Unread(Why::DeclarationNotFound);
-        };
-        let home = &prog.sorts[&con.sort].home;
-        let decl = self.of(home);
-        let mut written = args.iter().filter_map(explicit);
-        let mut fields = Vec::with_capacity(con.fields.len());
-        for place in &con.fields {
-            let want = decl.sort_of(prog, place.ty);
-            fields.push(match (place.takes, &place.spelled) {
-                (Takes::Positional, _) => match written.next() {
-                    Some(e) => self.read(prog, e, want),
-                    None => return Term::Unread(Why::PartialApplication),
-                },
-                (Takes::ByName, Some(name)) => self.named(prog, name, args, want),
-                _ => Term::Unread(Why::ImplicitNotWritten),
-            });
-        }
-        match written.next() {
-            Some(_) => Term::Unread(Why::PartialApplication),
-            None => Term::Con(c, fields),
-        }
-    }
-}
-
-fn explicit(a: &Arg) -> Option<TmRef> {
-    match a {
-        Arg::Explicit(e) => Some(*e),
-        _ => None,
-    }
-}
-
-// ------------------------------------------------------------------------------ index equations
-
-/// The variables met so far on one path of the walk: each one's type, and its value once a split
-/// or an index equation has given it one.
-#[derive(Clone, Default)]
-pub struct State {
-    types: Vec<Term>,
-    values: Vec<Option<Term>>,
-    /// An index equation above was beyond this reading, so antt may know more here than this
-    /// reading does: "a case is missing" can no longer be said on this path, "impossible" still can.
-    doubt: Option<Why>,
-    /// Inside an `elim` expression: the first variable that descends from its scrutinee. Only from
-    /// there on does this reading solve a variable.
-    from: Var,
-}
-
-/// What came of a constructor's index equations (matches §7).
-enum Fit {
-    /// conflict or cycle: the constructor cannot occur
-    No,
-    /// every equation solved
-    Yes,
-    /// An equation that no rule of matches §7.4 simplifies and no evaluation could change (one of the
-    /// function's variables against itself, two constructors of a higher inductive type): the
-    /// constructor stays, and antt learns nothing from the later equations either.
-    Kept,
-    Stuck(Why),
-}
-
-enum Occurs {
-    No,
-    /// beneath constructors of its own plain sort, at direct recursive fields all the way down
-    Cycle,
+pub enum Antt {
+    Admits,
+    /// `MissingCases`, reported at these very clauses or cases
+    MissingCases,
+    /// The declaration was not admitted for another reason: another error, a hole, a declaration it
+    /// waits on, a `MissingCases` reported elsewhere in it.
     Otherwise,
 }
 
-impl State {
-    fn fresh(&mut self, ty: Term) -> Term {
-        self.types.push(ty);
-        self.values.push(None);
-        Term::Var(self.types.len() - 1)
+/// The comparisons made in one tree, over functions by clauses or over `elim` expressions.
+#[derive(Default)]
+pub struct Tally {
+    pub read: usize,
+    /// functions in which no pattern is a constructor or a tuple: they cover whatever the types
+    /// are, and are counted in `agreed_covered` too
+    pub only_variables: usize,
+    pub agreed_covered: usize,
+    pub agreed_missing: usize,
+    /// of the agreed, those where some column's type was unread and its sort was taken from the
+    /// constructors that the patterns name
+    pub by_patterns: usize,
+    /// antt did not admit the declaration, for a reason other than this coverage: not compared
+    pub not_compared: usize,
+    /// per reason: how many, and the first one's place
+    pub undecided: BTreeMap<Why, (usize, String)>,
+    pub red: Vec<String>,
+}
+
+impl Tally {
+    fn add(&mut self, other: Tally) {
+        self.read += other.read;
+        self.only_variables += other.only_variables;
+        self.agreed_covered += other.agreed_covered;
+        self.agreed_missing += other.agreed_missing;
+        self.by_patterns += other.by_patterns;
+        self.not_compared += other.not_compared;
+        for (why, (n, example)) in other.undecided {
+            self.undecided.entry(why).or_insert((0, example)).0 += n;
+        }
+        self.red.extend(other.red);
     }
 
-    /// `t` with every variable that has a value replaced by it.
-    fn resolve(&self, t: &Term) -> Term {
-        let all = |ts: &[Term]| ts.iter().map(|t| self.resolve(t)).collect();
-        match t {
-            Term::Var(x) => self.values[*x]
-                .as_ref()
-                .map_or(Term::Var(*x), |v| self.resolve(v)),
-            Term::Applied(x) => match self.resolve(&Term::Var(*x)) {
-                Term::Var(y) => Term::Applied(y),
-                Term::Fixed => Term::Neither,
-                _ => Term::Unread(Why::AppliedVariable),
-            },
-            Term::Con(c, fields) => Term::Con(*c, all(fields)),
-            Term::Tuple(parts) => Term::Tuple(all(parts)),
-            Term::Data(s, params, indices) => Term::Data(*s, all(params), all(indices)),
-            other => other.clone(),
-        }
-    }
-
-    /// Constructor `c` at parameters `params`, a fresh variable for each field: the fields, and
-    /// the indices of its target.
-    fn instance(
-        &mut self,
-        prog: &Program,
-        from: &Scope,
-        c: GlobalId,
-        params: &[Term],
-    ) -> (Vec<Term>, Vec<Term>) {
-        let con = &prog.cons[&c];
-        let sort = &prog.sorts[&con.sort];
-        let mut scope = from.of(&sort.home);
-        for (place, value) in sort.params.iter().zip(params) {
-            scope.bind(place.name, value.clone());
-        }
-        let mut fields = Vec::with_capacity(con.fields.len());
-        for place in &con.fields {
-            let ty = place
-                .ty
-                .map_or(Term::Neither, |ty| scope.read(prog, ty, None));
-            let field = self.fresh(ty);
-            scope.bind(place.name, field.clone());
-            fields.push(field);
-        }
-        let indices = match scope.read(prog, con.target, None) {
-            Term::Data(s, _, indices) if s == con.sort => indices,
-            _ => vec![Term::Unread(Why::PathConstructorTarget); sort.indices.len()],
-        };
-        (fields, indices)
-    }
-
-    /// matches §7's work list, head first, stopping where antt's stops.
-    fn unify(&mut self, prog: &Program, equations: impl Iterator<Item = (Term, Term)>) -> Fit {
-        let mut work: VecDeque<(Term, Term)> = equations.collect();
-        // A variable was solved to a term with an unread part. antt, which sees that part, may have
-        // found the variable in it (a cycle, or an equation it leaves stuck): the solution is kept
-        // for what follows, and neither "it fits" nor a later conflict is relied on.
-        let mut past_unread: Option<Why> = None;
-        while let Some((a, b)) = work.pop_front() {
-            match (self.resolve(&a), self.resolve(&b)) {
-                (Term::Var(x), Term::Var(y)) if x == y => return Fit::Kept,
-                (Term::Var(x), Term::Var(y)) if x < self.from && self.from <= y => {
-                    self.values[y] = Some(Term::Var(x));
-                }
-                (Term::Var(x), t) | (t, Term::Var(x)) => match occurs(prog, x, &t, true) {
-                    // (Whether an `elim` expression refines a variable from before it depends on how
-                    // its motive is made, matches §5.1: in the goal it may, in the context never.)
-                    Occurs::No if x < self.from => {
-                        return Fit::Stuck(Why::VariableFromBeforeTheElim);
-                    }
-                    Occurs::No => {
-                        past_unread = past_unread.or(unread_in(&t));
-                        self.values[x] = Some(t);
-                    }
-                    Occurs::Cycle => return past_unread.map_or(Fit::No, Fit::Stuck),
-                    Occurs::Otherwise => return Fit::Stuck(Why::OccursOtherwise),
-                },
-                (Term::Con(c, xs), Term::Con(d, ys)) => match prog.sorts[&prog.cons[&c].sort].shape
-                {
-                    Shape::Higher => return Fit::Kept,
-                    Shape::Mixed => return Fit::Stuck(Why::IndexNotPlain),
-                    Shape::Plain { .. } if c != d => {
-                        return past_unread.map_or(Fit::No, Fit::Stuck);
-                    }
-                    Shape::Plain { .. } => {
-                        for equation in xs.into_iter().zip(ys).rev() {
-                            work.push_front(equation);
-                        }
-                    }
-                },
-                (Term::Unread(why), _) | (_, Term::Unread(why)) => return Fit::Stuck(why),
-                (Term::Fixed, _) | (_, Term::Fixed) => return Fit::Stuck(Why::FixedVariable),
-                _ => return Fit::Stuck(Why::IndexNoConstructorForm),
+    /// Compare the two verdicts on one function's clauses or one `elim`'s cases.
+    pub fn compare(&mut self, place: &str, antt: Antt, reading: Reading) {
+        self.read += 1;
+        let agreed = usize::from(reading.by_patterns);
+        match (antt, reading.verdict) {
+            (Antt::Otherwise, _) => self.not_compared += 1,
+            (_, Verdict::Undecided(why)) => {
+                self.undecided.entry(why).or_insert((0, place.to_string())).0 += 1;
             }
-        }
-        past_unread.map_or(Fit::Yes, Fit::Stuck)
-    }
-}
-
-/// The first unread part of the resolved term `t`.
-fn unread_in(t: &Term) -> Option<Why> {
-    match t {
-        Term::Unread(why) => Some(*why),
-        // (an applied variable's arguments, and what a type closes over, are not looked into)
-        Term::Applied(_) => Some(Why::AppliedVariable),
-        Term::Function(..) | Term::Product(..) => Some(Why::IndexNoConstructorForm),
-        Term::Con(_, parts) | Term::Tuple(parts) => parts.iter().find_map(unread_in),
-        Term::Data(_, params, indices) => params.iter().chain(indices).find_map(unread_in),
-        _ => None,
-    }
-}
-
-/// Where variable `x` stands in the resolved term `t`; `direct`: every layer above `t` was a
-/// constructor of one plain sort declared alone, entered at a direct recursive field. (What an
-/// unread part holds cannot be seen: `x` then gets a value with an unread part, and whatever
-/// comes to rest on that part is undecided.)
-fn occurs(prog: &Program, x: Var, t: &Term, direct: bool) -> Occurs {
-    let among = |parts: &mut dyn Iterator<Item = (&Term, bool)>| {
-        let mut found = Occurs::No;
-        for (part, direct) in parts {
-            match occurs(prog, x, part, direct) {
-                Occurs::Cycle => return Occurs::Cycle,
-                Occurs::Otherwise => found = Occurs::Otherwise,
-                Occurs::No => {}
+            (Antt::Admits, Verdict::Covered) => {
+                self.agreed_covered += 1;
+                self.by_patterns += agreed;
             }
-        }
-        found
-    };
-    match t {
-        Term::Var(y) if *y == x && direct => Occurs::Cycle,
-        Term::Var(y) | Term::Applied(y) if *y == x => Occurs::Otherwise,
-        Term::Con(c, fields) => {
-            let con = &prog.cons[c];
-            let alone = prog.sorts[&con.sort].shape == Shape::Plain { alone: true };
-            among(
-                &mut fields
-                    .iter()
-                    .zip(con.direct.iter().map(|d| direct && alone && *d)),
-            )
-        }
-        Term::Tuple(parts) => among(&mut parts.iter().map(|p| (p, false))),
-        Term::Data(_, params, indices) => {
-            among(&mut params.iter().chain(indices).map(|p| (p, false)))
-        }
-        _ => Occurs::No,
-    }
-}
-
-// ------------------------------------------------------------------------------ the walk
-
-pub enum Verdict {
-    Covered,
-    /// the case no clause covers, as a pattern row
-    Missing(String),
-    Undecided(Why),
-}
-
-pub struct Reading {
-    pub verdict: Verdict,
-    /// the verdict rests on a sort read off the patterns, the column's type being unread
-    /// ([`Walk::sort_named`])
-    pub by_patterns: bool,
-}
-
-enum Found {
-    Covered,
-    Missing(Box<State>),
-    Undecided(Why),
-}
-
-/// One clause's patterns still to be met, one cell per column; `None` where nothing was written.
-#[derive(Clone)]
-struct Row<'a> {
-    cells: Vec<Option<&'a Pat>>,
-    body: TmRef,
-}
-
-fn is_con(cell: &Option<&Pat>) -> bool {
-    matches!(cell, Some(Pat::Con { .. }))
-}
-
-/// The patterns `pats` laid against `places` (matches §4.1): a cell per place up to the last one that a
-/// pattern reaches, and the patterns left over when the places run out.
-fn align<'a>(
-    written_in: &Text,
-    places: &[Place],
-    pats: &'a [ArgPat],
-) -> Result<(Vec<Option<&'a Pat>>, &'a [ArgPat]), Why> {
-    let (mut cells, mut places) = (Vec::new(), places.iter());
-    'patterns: for (k, pat) in pats.iter().enumerate() {
-        for place in places.by_ref() {
-            match (pat, place.takes) {
-                (ArgPat::Explicit(p), Takes::Positional) => {
-                    cells.push(Some(p));
-                    continue 'patterns;
-                }
-                (ArgPat::Named(n, p), Takes::ByName)
-                    if place.spelled.as_deref() == Some(written_in.spelled(n.tok)) =>
-                {
-                    cells.push(Some(p));
-                    continue 'patterns;
-                }
-                (ArgPat::Named(..), Takes::Positional) => return Err(Why::NamedArgumentNotFound),
-                _ => cells.push(None),
+            (Antt::MissingCases, Verdict::Missing(_)) => {
+                self.agreed_missing += 1;
+                self.by_patterns += agreed;
             }
-        }
-        return Ok((cells, &pats[k..]));
-    }
-    Ok((cells, &[]))
-}
-
-/// What is left of the function's type: the places that no pattern has reached yet. A body
-/// `elim [ … ]` goes on to match the next of them (a "tail" of further columns).
-#[derive(Clone)]
-struct Tail {
-    scope: Scope,
-    places: VecDeque<Place>,
-    /// what stands after `places`, itself perhaps a function type once read; `None` if it is not
-    after: Option<TmRef>,
-}
-
-impl Tail {
-    /// Introduce the next place: the place, and the fresh variable that stands for it.
-    fn next(&mut self, prog: &Program, st: &mut State) -> Option<(Place, Term)> {
-        while self.places.is_empty() {
-            let Term::Function(scope, node) = self.scope.read(prog, self.after?, None) else {
-                self.after = None;
-                return None;
-            };
-            let (places, after) = telescope(&scope.home, node);
-            *self = Tail {
-                scope: (*scope).clone(),
-                places: places.into(),
-                after: Some(after),
-            };
-        }
-        let place = self.places.pop_front()?;
-        let ty = place
-            .ty
-            .map_or(Term::Neither, |ty| self.scope.read(prog, ty, None));
-        let introduced = st.fresh(ty);
-        self.scope.bind(place.name, introduced.clone());
-        Some((place, introduced))
-    }
-}
-
-struct Walk<'a> {
-    prog: &'a Program,
-    home: &'a Rc<Home>,
-    /// the function's own scope, nothing bound
-    scope: Scope,
-    /// the cases of every `elim` of the arena, each as a constructor pattern, by the `elim`'s node
-    cases: &'a BTreeMap<u32, Vec<(Pat, TmRef)>>,
-    /// nodes still allowed
-    fuel: u32,
-    /// some column's sort was read off its patterns ([`Walk::sort_named`])
-    by_patterns: bool,
-    /// what came of each `elim` whose scrutinee's type was known where it was met
-    elims: Vec<(TmRef, Reading)>,
-    /// per body reached: the row's variables that are still variables there
-    free: Vec<(TmRef, TokIx)>,
-    /// the bodies reached, once per leaf
-    reached: Vec<TmRef>,
-    /// the bodies of the absurd clauses met: each is a split of the function's own, or of an `elim`'s own, and no expression to be read by itself
-    of_the_tree: Vec<TmRef>,
-}
-
-impl<'a> Walk<'a> {
-    /// Whether some value of the columns is matched by no row.
-    fn cover(
-        &mut self,
-        mut st: State,
-        mut columns: Vec<Term>,
-        mut rows: Vec<Row<'a>>,
-        tail: &Rc<Tail>,
-    ) -> Found {
-        let Some(fuel) = self.fuel.checked_sub(1) else {
-            return Found::Undecided(Why::TooManyCases);
-        };
-        self.fuel = fuel;
-        if (rows.iter().flat_map(|r| &r.cells)).any(|p| matches!(p, Some(Pat::Record(..)))) {
-            return Found::Undecided(Why::TupleShape);
-        }
-        let tuple_at = |rows: &[Row<'a>], j: usize| {
-            rows.iter().find_map(|r| match r.cells[j] {
-                Some(Pat::Tuple(parts)) => Some(parts.len()),
-                _ => None,
-            })
-        };
-        while let Some((j, arity)) = (0..columns.len()).find_map(|j| Some((j, tuple_at(&rows, j)?)))
-        {
-            if let Err(why) = self.untuple(&mut st, &mut columns, &mut rows, j, arity) {
-                return Found::Undecided(why);
-            }
-        }
-        if rows.is_empty() {
-            return self.no_clause_left(st);
-        }
-        if let Some(k) = rows.iter().position(|r| !r.cells.iter().any(is_con)) {
-            let row = rows[k].clone();
-            let Some(j) = self.absurd_at(&st, &columns, &row) else {
-                self.leaf(st, &columns, &row, tail);
-                return Found::Covered;
-            };
-            // (an absurd row below other rows speaks only of the cases that they leave)
-            if k == 0 {
-                self.reached.push(row.body);
-                self.of_the_tree.push(row.body);
-                return self.split(st, &columns, &[], j, tail);
-            }
-        }
-        // matches §4.4: the leftmost column where every row has a constructor; a clause set that is no
-        // exact split has none, and coverage does not depend on the choice
-        let asking = |j: usize| rows.iter().filter(|r| is_con(&r.cells[j])).count();
-        let j = (0..columns.len())
-            .find(|&j| asking(j) == rows.len())
-            .or_else(|| (0..columns.len()).find(|&j| asking(j) > 0))
-            .expect("some row has a constructor pattern");
-        self.split(st, &columns, &rows, j, tail)
-    }
-
-    /// The walk with column `j` taken apart, one branch per constructor that fits.
-    fn split(
-        &mut self,
-        st: State,
-        columns: &[Term],
-        rows: &[Row<'a>],
-        j: usize,
-        tail: &Rc<Tail>,
-    ) -> Found {
-        match st.resolve(&columns[j]) {
-            // a match elsewhere has determined this place (matches §4.1)
-            Term::Con(c, fields) => self.branch(st, columns, rows, j, c, fields, tail),
-            Term::Var(x) => {
-                let (sort, params, indices) = match st.resolve(&st.types[x]) {
-                    Term::Data(sort, params, indices) => (sort, params, indices),
-                    Term::Unread(why) => match self.sort_named(rows, j) {
-                        Some(sort) => {
-                            self.by_patterns = true;
-                            let s = &self.prog.sorts[&sort];
-                            let unread = |n: usize| vec![Term::Unread(why); n];
-                            (sort, unread(s.params.len()), unread(s.indices.len()))
-                        }
-                        None => return Found::Undecided(why),
-                    },
-                    _ => return Found::Undecided(Why::PatternAtNoDataType),
-                };
-                // (no constructor of a family with a path constructor fits: this reading does not say what antt makes of that)
-                let mut found = match self.prog.sorts[&sort].shape {
-                    Shape::Higher => Found::Undecided(Why::EmptyHigherFamily),
-                    _ => Found::Covered,
-                };
-                let mut fits = false;
-                for &c in &self.prog.sorts[&sort].cons {
-                    let mut st = st.clone();
-                    let (fields, target) = st.instance(self.prog, &self.scope, c, &params);
-                    let fit = st.unify(self.prog, target.into_iter().zip(indices.iter().cloned()));
-                    if !matches!(fit, Fit::No) && !std::mem::replace(&mut fits, true) {
-                        found = Found::Covered;
-                    }
-                    match fit {
-                        Fit::No => continue,
-                        Fit::Stuck(why) => st.doubt = st.doubt.or(Some(why)),
-                        Fit::Yes | Fit::Kept => {}
-                    }
-                    st.values[x] = Some(Term::Con(c, fields.clone()));
-                    match self.branch(st, columns, rows, j, c, fields, tail) {
-                        Found::Covered => {}
-                        missing @ Found::Missing(_) => return missing,
-                        undecided => found = undecided,
-                    }
-                }
-                found
-            }
-            _ => Found::Undecided(Why::PatternAtDeterminedPlace),
+            (Antt::Admits, Verdict::Missing(row)) => self.red.push(format!(
+                "{place}: antt admits it, and the second reading finds nothing for: {row}"
+            )),
+            (Antt::MissingCases, Verdict::Covered) => self.red.push(format!(
+                "{place}: antt reports MissingCases, and the second reading finds every case covered"
+            )),
         }
     }
 
-    /// Where a column's type cannot be read: the one sort that has a constructor of every name its
-    /// patterns write. That the column IS of that sort rests on antt's type check of the patterns
-    /// and the kernel's of the eliminator, not on antt's coverage. Its parameters and indices stay
-    /// unread, so a constructor left out of an indexed family stays undecided.
-    fn sort_named(&self, rows: &[Row<'a>], j: usize) -> Option<GlobalId> {
-        let sort_of = |c: &GlobalId| Some(self.prog.cons.get(c)?.sort);
-        let mut sorts: Option<Vec<GlobalId>> = None;
-        for row in rows {
-            let Some(Pat::Con { con, .. }) = row.cells[j] else {
-                continue;
-            };
-            let here: Vec<GlobalId> = match con {
-                PatHead::Con(named) => named.iter().filter_map(sort_of).collect(),
-                PatHead::Def(_) | PatHead::As(..) | PatHead::Rest => {
-                    unreachable!("the reader has written it out")
-                }
-                PatHead::Sibling(tok) => (self
-                    .home
-                    .text
-                    .declared
-                    .get(tok)
-                    .and_then(sort_of)
-                    .into_iter())
-                .collect(),
-            };
-            sorts = Some(match sorts {
-                None => here,
-                Some(so_far) => so_far.into_iter().filter(|s| here.contains(s)).collect(),
-            });
-        }
-        match sorts?.as_slice() {
-            [one] => Some(*one),
-            _ => None,
-        }
+    /// How many got a verdict from both, those apart whose patterns are all variables.
+    fn compared(&self) -> usize {
+        self.agreed_covered - self.only_variables + self.agreed_missing + self.red.len()
     }
 
-    /// The walk below column `j` being constructor `c` on `fields`: the rows that name another
-    /// constructor there drop out, and the fields take the column's place.
-    fn branch(
-        &mut self,
-        st: State,
-        columns: &[Term],
-        rows: &[Row<'a>],
-        j: usize,
-        c: GlobalId,
-        fields: Vec<Term>,
-        tail: &Rc<Tail>,
-    ) -> Found {
-        let con = &self.prog.cons[&c];
-        let mut kept = Vec::new();
-        for row in rows {
-            let mut inner = match row.cells[j] {
-                Some(Pat::Con {
-                    con: head, pats, ..
-                }) => {
-                    let names_c = match head {
-                        PatHead::Con(named) => named.contains(&c),
-                        PatHead::Def(_) | PatHead::As(..) | PatHead::Rest => {
-                            unreachable!("the reader has written it out")
-                        }
-                        PatHead::Sibling(tok) => self.home.text.declared.get(tok) == Some(&c),
-                    };
-                    if !names_c {
-                        continue;
-                    }
-                    match align(&self.home.text, &con.fields, pats) {
-                        // (what is left over binds the dimensions of a path constructor whose
-                        // type ends in a path type by name)
-                        Ok((cells, over)) if !over.iter().any(refutable) => cells,
-                        Ok(_) => return Found::Undecided(Why::PatternBeyondWrittenType),
-                        Err(why) => return Found::Undecided(why),
-                    }
-                }
-                _ => Vec::new(),
-            };
-            inner.resize(fields.len(), None);
-            let mut cells = row.cells.clone();
-            cells.splice(j..=j, inner);
-            kept.push(Row {
-                cells,
-                body: row.body,
-            });
-        }
-        let mut columns = columns.to_vec();
-        columns.splice(j..=j, fields);
-        self.cover(st, columns, kept, tail)
-    }
-
-    /// matches §8.1: a column at which some row writes a tuple of `arity` is replaced by its components.
-    fn untuple(
-        &mut self,
-        st: &mut State,
-        columns: &mut Vec<Term>,
-        rows: &mut [Row<'a>],
-        j: usize,
-        arity: usize,
-    ) -> Result<(), Why> {
-        let parts = match st.resolve(&columns[j]) {
-            Term::Tuple(parts) => parts,
-            Term::Var(x) => {
-                let parts: Vec<Term> = match st.resolve(&st.types[x]) {
-                    Term::Product(scope, binders) => {
-                        let mut scope = (*scope).clone();
-                        let mut parts = Vec::with_capacity(binders.len());
-                        for b in binders.iter() {
-                            let part = st.fresh(scope.read(self.prog, b.ty, None));
-                            scope.bind(b.name, part.clone());
-                            parts.push(part);
-                        }
-                        parts
-                    }
-                    Term::Unread(why) => (0..arity).map(|_| st.fresh(Term::Unread(why))).collect(),
-                    _ => return Err(Why::TupleShape),
-                };
-                st.values[x] = Some(Term::Tuple(parts.clone()));
-                parts
-            }
-            _ => return Err(Why::PatternAtDeterminedPlace),
-        };
-        for row in rows {
-            let inner = match row.cells[j] {
-                Some(Pat::Tuple(ps)) if ps.len() == parts.len() => ps.iter().map(Some).collect(),
-                Some(Pat::Tuple(_) | Pat::Con { .. }) => return Err(Why::TupleShape),
-                _ => vec![None; parts.len()],
-            };
-            row.cells.splice(j..=j, inner);
-        }
-        columns.splice(j..=j, parts);
-        Ok(())
-    }
-
-    /// No clause is left for a case that its own index equations have not ruled out: it is missing. No other variable is
-    /// searched for an empty type.
-    fn no_clause_left(&self, st: State) -> Found {
-        match st.doubt {
-            Some(why) => Found::Undecided(why),
-            None => Found::Missing(Box::new(st)),
-        }
-    }
-
-    /// If `row`, which has no constructor left to match, is an absurd clause: the column of the variable that its body
-    /// eliminates. The clause is then a split of that column with no clause beneath it, and no leaf. Where a match elsewhere
-    /// has determined the variable, the clause is a leaf, and its body an `elim` expression like any other.
-    fn absurd_at(&self, st: &State, columns: &[Term], row: &Row<'a>) -> Option<usize> {
-        let Tm::Elim {
-            scrut: Some(y),
-            motives,
-            cases,
-        } = self.home.ast.get(row.body)
-        else {
-            return None;
-        };
-        let Tm::Head(Head::Local(y)) = self.home.ast.get(*y) else {
-            return None;
-        };
-        if !motives.is_empty() || !cases.is_empty() {
-            return None;
-        }
-        (0..columns.len()).find(|&j| {
-            matches!(row.cells[j], Some(Pat::Var(name)) if self.home.text.binder(*name) == *y)
-                && matches!(st.resolve(&columns[j]), Term::Var(_))
+    fn json(&self) -> serde_json::Value {
+        let undecided: serde_json::Map<String, serde_json::Value> = (self.undecided.iter())
+            .map(|(why, (n, _))| (format!("{why:?}"), (*n).into()))
+            .collect();
+        serde_json::json!({
+            "read": self.read,
+            "agreed_covered": self.agreed_covered,
+            "only_variables": self.only_variables,
+            "agreed_missing": self.agreed_missing,
+            "by_patterns": self.by_patterns,
+            "not_compared": self.not_compared,
+            "undecided": undecided,
+            "red": self.red.len(),
         })
     }
 
-    /// A row asks nothing more here, so the case is covered. This is also where the types of the
-    /// row's variables are known, so the `elim` expressions on them are read here, each as one more
-    /// column; and a body that is `elim [ … ]`, which matches the function's next argument.
-    fn leaf(&mut self, st: State, columns: &[Term], row: &Row<'a>, tail: &Rc<Tail>) {
-        let cases = self.cases;
-        self.reached.push(row.body);
-        for (j, cell) in row.cells.iter().enumerate() {
-            let Some(Pat::Var(name)) = cell else {
-                continue;
-            };
-            if st.doubt.is_none() && matches!(st.resolve(&columns[j]), Term::Var(_)) {
-                self.free.push((row.body, *name));
-            }
-            let is_on_it = |node: &TmRef| match self.home.ast.get(*node) {
-                Tm::Elim { scrut: Some(y), .. } => {
-                    matches!(self.home.ast.get(*y), Tm::Head(Head::Local(y)) if *y == self.home.text.binder(*name))
-                }
-                _ => false,
-            };
-            for node in cases.keys().map(|n| TmRef(*n)).filter(is_on_it) {
-                // (where a match has determined the variable, an `elim` expression on it still
-                // wants a case for every constructor that fits its type)
-                let mut st = st.clone();
-                let column = match (&columns[j], st.resolve(&columns[j])) {
-                    (_, now @ Term::Var(_)) => now,
-                    (Term::Var(x), _) => st.fresh(st.types[*x].clone()),
-                    _ => st.fresh(Term::Unread(Why::ScrutineeNotRead)),
-                };
-                let reading = self.elim(st, column, node, tail);
-                self.elims.push((node, reading));
-            }
+    fn line(&self, what: &str) -> String {
+        let undecided: usize = self.undecided.values().map(|(n, _)| n).sum();
+        let mut line = format!(
+            "{} {what}: {} agreed covered ({} with variables only), {} agreed missing (in {} of the agreed some column's data type was read off its patterns), {} not compared, {undecided} undecided, {} RED",
+            self.read,
+            self.agreed_covered,
+            self.only_variables,
+            self.agreed_missing,
+            self.by_patterns,
+            self.not_compared,
+            self.red.len(),
+        );
+        for (why, (n, example)) in &self.undecided {
+            line.push_str(&format!(
+                "\n      undecided {n}: {} (e.g. {example})",
+                why.words()
+            ));
         }
-        if let Tm::Elim { scrut: None, .. } = self.home.ast.get(row.body) {
-            let (mut st, mut tail) = (st, (**tail).clone());
-            let column = loop {
-                match tail.next(self.prog, &mut st) {
-                    Some((place, introduced)) if place.takes == Takes::Positional => {
-                        break introduced;
-                    }
-                    Some(_) => {}
-                    None => break st.fresh(Term::Unread(Why::PatternBeyondWrittenType)),
-                }
-            };
-            let reading = self.elim(st, column, row.body, &Rc::new(tail));
-            self.elims.push((row.body, reading));
+        line
+    }
+}
+
+/// Everything counted in one tree.
+#[derive(Default)]
+struct Tree {
+    clauses: Tally,
+    elims: Tally,
+    /// texts that antt itself stopped on (a parse error, an import it cannot resolve): what it
+    /// reported before the stop is compared, the rest is nobody's
+    antt_stopped: usize,
+    /// texts that only THIS reading's parse or scope pass stopped on, and declaration groups that
+    /// only it could not read although antt admitted them: nothing of them is read
+    stopped: Vec<String>,
+    unscoped: Vec<String>,
+    /// functions for whose declaration antt gave no report
+    unreported: Vec<String>,
+    /// `elim` expressions outside functions with clauses (in data and record declarations, say),
+    /// which this reading does not read
+    elims_elsewhere: usize,
+    /// jobs that panicked, antt's session or this reading, and faults of antt's own that its reports show: the test fails
+    panicked: Vec<String>,
+    /// under `ANTT_COVER_EACH`: both verdicts on each function and each `elim` expression, a line each
+    each: Vec<String>,
+    /// texts in which a `MissingCases` of antt's could not be laid to any function: it would go
+    /// uncompared, so the test fails
+    unplaced: Vec<String>,
+    /// How sharp the reading is on this tree's own code. Of every function agreed covered that has
+    /// two clauses or more and some constructor or tuple pattern, each clause was left out in turn
+    /// and the rest read again (antt is not asked): how often the reading then finds a case
+    /// missing, cannot decide, or still finds the clauses covering (the case left out is excused by
+    /// an empty argument, or another clause overlaps it).
+    struck_missing: usize,
+    struck_undecided: BTreeMap<Why, usize>,
+    /// … and of those, the ones that antt, asked about the text without that clause, admits too
+    struck_covered_with_antt: Vec<String>,
+    /// … and the rest, each with what antt said instead (a `MissingCases` there is RED)
+    struck_covered: Vec<String>,
+}
+
+/// A clause that the reading does not miss when it is left out.
+struct Spare {
+    place: String,
+    /// where the name of the declaration stands under which antt reports the function
+    owner: Span,
+    function: Span,
+    clause: Span,
+}
+
+impl Tree {
+    fn add(&mut self, other: Tree) {
+        self.clauses.add(other.clauses);
+        self.elims.add(other.elims);
+        self.antt_stopped += other.antt_stopped;
+        self.stopped.extend(other.stopped);
+        self.unscoped.extend(other.unscoped);
+        self.unreported.extend(other.unreported);
+        self.unplaced.extend(other.unplaced);
+        self.each.extend(other.each);
+        self.elims_elsewhere += other.elims_elsewhere;
+        self.panicked.extend(other.panicked);
+        self.struck_missing += other.struck_missing;
+        for (why, n) in other.struck_undecided {
+            *self.struck_undecided.entry(why).or_default() += n;
         }
+        self.struck_covered_with_antt
+            .extend(other.struck_covered_with_antt);
+        self.struck_covered.extend(other.struck_covered);
     }
 
-    /// Whether the cases of the `elim` at `node` cover `column`.
-    fn elim(&mut self, mut st: State, column: Term, node: TmRef, tail: &Rc<Tail>) -> Reading {
-        let cases: &'a Vec<(Pat, TmRef)> = &self.cases[&node.0];
-        let rows: Vec<Row<'a>> = (cases.iter())
-            .map(|(pat, body)| Row {
-                cells: vec![Some(pat)],
-                body: *body,
-            })
+    fn json(&self) -> serde_json::Value {
+        let undecided: serde_json::Map<String, serde_json::Value> = (self.struck_undecided.iter())
+            .map(|(why, n)| (format!("{why:?}"), (*n).into()))
             .collect();
-        let without = self.constructor_without_a_case(&st, &column, node, cases);
-        st.from = st.types.len();
-        let outer = std::mem::replace(&mut self.by_patterns, false);
-        // (an `elim` splits its scrutinee whatever its cases are, none included)
-        let found = self.split(st, std::slice::from_ref(&column), &rows, 0, tail);
-        Reading {
-            by_patterns: std::mem::replace(&mut self.by_patterns, outer),
-            verdict: match (without, found) {
-                (Some(constructor), _) => Verdict::Missing(constructor),
-                (None, Found::Covered) => Verdict::Covered,
-                (None, Found::Undecided(why)) => Verdict::Undecided(why),
-                (None, Found::Missing(st)) => Verdict::Missing(show(self.prog, &st, &column)),
+        serde_json::json!({
+            "functions": self.clauses.json(),
+            "elims": self.elims.json(),
+            "not_read": {
+                "texts_antt_stopped_on": self.antt_stopped,
+                "texts_only_the_reading_stopped_on": self.stopped.len(),
+                "groups_only_the_reading_could_not_scope": self.unscoped.len(),
+                "functions_without_a_report": self.unreported.len(),
+                "elims_outside_functions_with_clauses": self.elims_elsewhere,
             },
-        }
-    }
-
-    /// `elim e as P Q [ … ]`, with a motive for each sort of a `mutual` block, is the eliminator itself (spec §4.10, "Several motives, as built"). So it wants a case
-    /// for each constructor of each sort of the block, whatever the indices. This gives the first constructor that has none, by its name. `None` too for an `elim`
-    /// with one motive or none, and where the block cannot be told.
-    fn constructor_without_a_case(
-        &self,
-        st: &State,
-        column: &Term,
-        node: TmRef,
-        cases: &[(Pat, TmRef)],
-    ) -> Option<String> {
-        let Tm::Elim { motives, .. } = self.home.ast.get(node) else {
-            return None;
-        };
-        if motives.len() < 2 || cases.iter().any(|(pat, _)| !matches!(pat, Pat::Con { .. })) {
-            return None;
-        }
-        let named = |pat: &Pat| -> Vec<GlobalId> {
-            match pat {
-                Pat::Con {
-                    con: PatHead::Con(named),
-                    ..
-                } => named.clone(),
-                Pat::Con {
-                    con: PatHead::Sibling(tok),
-                    ..
-                } => (self.home.text.declared.get(tok).copied().into_iter()).collect(),
-                _ => Vec::new(),
-            }
-        };
-        let of_the_column = match st.resolve(column) {
-            Term::Var(x) => match st.resolve(&st.types[x]) {
-                Term::Data(sort, ..) => Some(sort),
-                _ => None,
+            "a_clause_left_out": {
+                "found_missing": self.struck_missing,
+                "undecided": undecided,
+                "still_covered_and_antt_admits": self.struck_covered_with_antt.len(),
+                "still_covered_otherwise": self.struck_covered.len(),
             },
-            _ => None,
-        };
-        // (Where the scrutinee's type is not read: the sort of a constructor that the first case names, if its block has a sort for each motive. The name
-        // may be another type's too.)
-        let by_the_first_case = || {
-            named(&cases.first()?.0).iter().find_map(|c| {
-                let sort = self.prog.cons.get(c)?.sort;
-                (self.prog.sorts[&sort].block.len() == motives.len()).then_some(sort)
-            })
-        };
-        let sort = of_the_column.or_else(by_the_first_case)?;
-        let written: Vec<GlobalId> = cases.iter().flat_map(|(pat, _)| named(pat)).collect();
-        let block = &self.prog.sorts.get(&sort)?.block;
-        (block.iter().flat_map(|s| &self.prog.sorts[s].cons))
-            .find(|c| !written.contains(c))
-            .map(|c| self.prog.table.get(*c).name.clone())
+        })
     }
-}
 
-pub fn refutable(p: &ArgPat) -> bool {
-    let (ArgPat::Explicit(p) | ArgPat::Named(_, p)) = p;
-    matches!(p, Pat::Con { .. } | Pat::Tuple(_) | Pat::Record(..))
-}
-
-/// Everything read of one function.
-pub struct Readings {
-    /// whether its clauses cover; `None` for `f = e`, which has no pattern
-    pub clauses: Option<Reading>,
-    /// whether the cases of each `elim` expression in its arena cover, by the expression's node
-    pub elims: Vec<(TmRef, Reading)>,
-    /// Per clause, by its body: the variables of its patterns that no match has determined. To a
-    /// function of the clause's `where` block they are what a module's parameters are.
-    pub free: Vec<(TmRef, TokIx)>,
-    /// the bodies that the walk reached, once per leaf
-    pub reached: Vec<TmRef>,
-}
-
-/// Read the function `name : ty` with its `clauses`.
-pub fn read_function(
-    prog: &Program,
-    home: &Rc<Home>,
-    name: TokIx,
-    ty: TmRef,
-    clauses: &[Clause],
-    fixed: &[TokIx],
-) -> Readings {
-    let ast = &home.ast;
-    let mut cases = BTreeMap::new();
-    for node in (0..ast.len() as u32).map(TmRef) {
-        if let Tm::Elim { cases: written, .. } = ast.get(node) {
-            let as_pattern = |c: &Case| (c.pattern(), c.body);
-            cases.insert(node.0, written.iter().map(as_pattern).collect::<Vec<_>>());
+    fn lines(&self, tree: &str) -> String {
+        let mut lines = format!(
+            "COVERAGE {tree}: {}\n  and {}\n  not read: {} text(s) antt stopped on, {} text(s) only this reading stopped on, {} group(s) only it could not read, {} function(s) without a report, {} elim expression(s) outside functions with clauses\n  a clause left out: {} time(s) found missing, {} undecided, {} still covered and antt admits it so too, {} still covered otherwise",
+            self.clauses.line("function(s) by clauses"),
+            self.elims.line("elim expression(s)"),
+            self.antt_stopped,
+            self.stopped.len(),
+            self.unscoped.len(),
+            self.unreported.len(),
+            self.elims_elsewhere,
+            self.struck_missing,
+            self.struck_undecided.values().sum::<usize>(),
+            self.struck_covered_with_antt.len(),
+            self.struck_covered.len(),
+        );
+        for (why, n) in &self.struck_undecided {
+            lines.push_str(&format!("\n      then undecided {n}: {}", why.words()));
         }
-    }
-    let scope = Scope::new(home, fixed);
-    let mut walk = Walk {
-        prog,
-        home,
-        scope: scope.clone(),
-        cases: &cases,
-        fuel: 200_000,
-        by_patterns: false,
-        elims: Vec::new(),
-        free: Vec::new(),
-        reached: Vec::new(),
-        of_the_tree: Vec::new(),
-    };
-    let whole = Tail {
-        scope: scope.clone(),
-        places: VecDeque::new(),
-        after: Some(ty),
-    };
-    let verdict = walk.clauses(name, clauses, whole);
-    let by_clauses = clauses
-        .iter()
-        .all(|c| matches!(c.lhs, ClauseLhs::Patterns { .. }));
-    let clauses = by_clauses.then_some(Reading {
-        verdict,
-        by_patterns: walk.by_patterns,
-    });
-    // the other `elim` expressions, each on its own: nothing is known of the scrutinee's type
-    let nowhere = Rc::new(Tail {
-        scope,
-        places: VecDeque::new(),
-        after: None,
-    });
-    for node in cases.keys().map(|n| TmRef(*n)) {
-        if !walk.elims.iter().any(|(read, _)| *read == node) && !walk.of_the_tree.contains(&node) {
-            let mut st = State::default();
-            let column = st.fresh(Term::Unread(Why::ScrutineeNotRead));
-            let reading = walk.elim(st, column, node, &nowhere);
-            walk.elims.push((node, reading));
-        }
-    }
-    // (when the clauses are not an exact split, one clause can reach several leaves: the worst
-    // reading stands)
-    let rank = |r: &Reading| match r.verdict {
-        Verdict::Missing(_) => 0,
-        Verdict::Undecided(_) => 1,
-        Verdict::Covered => 2,
-    };
-    let mut elims = walk.elims;
-    elims.sort_by_key(|(node, reading)| (node.0, rank(reading)));
-    elims.dedup_by_key(|(node, _)| *node);
-    // (in an exact split each clause reaches one leaf, matches §13; about a clause that reaches several,
-    // nothing is said)
-    let (mut free, reached) = (walk.free, walk.reached);
-    free.retain(|(body, _)| reached.iter().filter(|b| *b == body).count() == 1);
-    Readings {
-        clauses,
-        elims,
-        free,
-        reached,
-    }
-}
-
-impl<'a> Walk<'a> {
-    /// Whether the clauses of the function `name` cover (`f = e` is one clause with no pattern).
-    fn clauses(&mut self, name: TokIx, clauses: &'a [Clause], mut tail: Tail) -> Verdict {
-        let (prog, home) = (self.prog, self.home);
-        // the places of the whole type, as far as it can be read (on a copy: nothing is introduced)
-        let (mut ahead, mut scratch) = (tail.clone(), State::default());
-        let places: Vec<Place> = std::iter::from_fn(|| Some(ahead.next(prog, &mut scratch)?.0))
-            .take(1000)
-            .collect();
-        // matches §4.1: the places introduced are those that some clause's patterns reach
-        let (mut rows, mut beyond) = (Vec::new(), Vec::new());
-        for clause in clauses {
-            let pats = match &clause.lhs {
-                ClauseLhs::Patterns { pats, .. } => pats.as_slice(),
-                ClauseLhs::Alias => &[],
-            };
-            match align(&home.text, &places, pats) {
-                Ok((cells, over)) => {
-                    rows.push(Row {
-                        cells,
-                        body: clause.body,
-                    });
-                    beyond.push(over);
-                }
-                Err(why) => return Verdict::Undecided(why),
-            }
-        }
-        // (past the end of what can be read, patterns are laid by position: one by name has no place)
-        if beyond
-            .iter()
-            .flat_map(|o| o.iter())
-            .any(|p| matches!(p, ArgPat::Named(..)))
+        for first in [&self.stopped, &self.unscoped, &self.unreported]
+            .into_iter()
+            .filter_map(|v| v.first())
         {
-            return Verdict::Undecided(Why::NamedArgumentNotFound);
+            lines.push_str(&format!("\n      e.g. {first}"));
         }
-        let reached = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
-        let over = beyond.iter().map(|o| o.len()).max().unwrap_or(0);
-        let mut st = State::default();
-        let mut columns: Vec<Term> = Vec::new();
-        for _ in 0..reached {
-            // `ahead` shares `tail`'s count of unfoldings, so `tail` can run out before it
-            // reaches the places that `ahead` found
-            let Some((_, column)) = tail.next(prog, &mut st) else {
-                return Verdict::Undecided(Why::TooManyUnfoldings);
-            };
-            columns.push(column);
+        lines
+    }
+}
+
+fn within(outer: Span, at: Span) -> bool {
+    outer.start <= at.start && at.end <= outer.end
+}
+
+/// What antt said of each thing read of `f`, from the report of the declaration `f` belongs to: of
+/// its clauses, then of the `elim` expressions `nodes`. A `MissingCases` error belongs to the
+/// innermost `elim` expression it is reported inside; inside none, to the innermost function whose
+/// text it is reported inside. Last, how many such errors were found to belong to `f`.
+fn antt_says(
+    f: &Function,
+    all: &[Function],
+    nodes: &[TmRef],
+    report: &DeclReport,
+) -> (Antt, Vec<Antt>, usize) {
+    if report.status == Status::Admitted {
+        return (Antt::Admits, vec![Antt::Admits; nodes.len()], 0);
+    }
+    let span = |n: &TmRef| f.home.ast.span(*n);
+    let (mut clauses, mut elims) = (Antt::Otherwise, vec![Antt::Otherwise; nodes.len()]);
+    let mut placed = 0;
+    for e in report
+        .errors
+        .iter()
+        .filter(|e| e.kind == ElabErrorKind::MissingCases)
+    {
+        let deeper = |g: &Function| {
+            g.owner == f.owner
+                && g.name != f.name
+                && within(f.extent(), g.extent())
+                && within(g.extent(), e.span)
+        };
+        if !within(f.extent(), e.span) || all.iter().any(deeper) {
+            continue;
         }
-        columns.extend((0..over).map(|_| st.fresh(Term::Unread(Why::PatternBeyondWrittenType))));
-        for (row, over) in rows.iter_mut().zip(beyond) {
-            row.cells.resize(reached, None);
-            row.cells.extend(over.iter().map(|p| {
-                let (ArgPat::Explicit(p) | ArgPat::Named(_, p)) = p;
-                Some(p)
-            }));
-            row.cells.resize(columns.len(), None);
+        placed += 1;
+        let holding = (0..nodes.len()).filter(|&k| within(span(&nodes[k]), e.span));
+        match holding.min_by_key(|&k| span(&nodes[k]).end - span(&nodes[k]).start) {
+            Some(k) => elims[k] = Antt::MissingCases,
+            None => clauses = Antt::MissingCases,
         }
-        match self.cover(st, columns.clone(), rows, &Rc::new(tail)) {
-            Found::Covered => Verdict::Covered,
-            Found::Undecided(why) => Verdict::Undecided(why),
-            Found::Missing(st) => {
-                let mut row = home.text.spelled(name).to_string();
-                for (k, column) in columns.iter().enumerate() {
-                    let by_name = places.get(k).filter(|p| p.takes != Takes::Positional);
-                    show_at(prog, &st, by_name, column, &mut row);
+    }
+    (clauses, elims, placed)
+}
+
+/// Read every function of one text and compare with antt's reports of the same text. What comes
+/// back: the clauses that the reading does not miss when they are left out.
+fn compare_text(
+    tree: &mut Tree,
+    reader: &Reader,
+    shown: &str,
+    module: &Module,
+    reports: &[DeclReport],
+    each: bool,
+) -> Vec<Spare> {
+    let (mut spares, mut placed): (Vec<Spare>, usize) = (Vec::new(), 0);
+    tree.elims_elsewhere += module.elims_elsewhere;
+    let both = |place: &str, reading: &Reading, report: &DeclReport, antt: Antt| {
+        let read = match &reading.verdict {
+            Verdict::Covered => "covered".to_string(),
+            Verdict::Missing(row) => format!("MISSING {row}"),
+            Verdict::Undecided(why) => format!("undecided ({})", why.words()),
+        };
+        let by = if reading.by_patterns {
+            ", some column's data type read off its patterns"
+        } else {
+            ""
+        };
+        let first = report.errors.first().map_or(String::new(), |e| {
+            format!(", first error {}", e.kind.name())
+        });
+        let compared = match antt {
+            Antt::Admits => "compared as admitted",
+            Antt::MissingCases => "compared as MissingCases",
+            Antt::Otherwise => "not compared (antt refused the declaration, but not over this)",
+        };
+        format!(
+            "EACH {place}: the reading: {read}{by}; antt: {}{first}; {compared}",
+            report.status.name()
+        )
+    };
+    let report_at = |at: Span| reports.iter().find(|d| within(d.span, at));
+    // a group that antt refused too (a scope error is a scope error) is no gap of this reading's
+    for (name, at, why) in &module.unscoped {
+        if report_at(*at).is_none_or(|d| d.status == Status::Admitted) {
+            tree.unscoped.push(format!("{shown}: {name} ({why})"));
+        }
+    }
+    for (f, (readings, fixed)) in module.functions.iter().zip(module.readings(&reader.prog)) {
+        let place = format!("{shown}: {}", f.spelled());
+        let Some(report) = report_at(module.text.toks.span(f.owner)) else {
+            tree.unreported.push(place);
+            continue;
+        };
+        let reached = readings.reached;
+        let nodes: Vec<TmRef> = readings.elims.iter().map(|(node, _)| *node).collect();
+        let (of_clauses, of_elims, here) = antt_says(f, &module.functions, &nodes, report);
+        placed += here;
+        if let Some(reading) = readings.clauses {
+            let agreed = of_clauses == Antt::Admits && matches!(reading.verdict, Verdict::Covered);
+            tree.clauses.only_variables += usize::from(agreed && f.only_variables());
+            tree.each
+                .extend(each.then(|| both(&place, &reading, report, of_clauses)));
+            tree.clauses.compare(&place, of_clauses, reading);
+            // would the reading have noticed? each clause left out in turn
+            if agreed && !f.only_variables() && f.clauses.len() > 1 {
+                for k in 0..f.clauses.len() {
+                    let struck = f.readings(&reader.prog, &fixed, Some(k));
+                    // why the rest may still cover: by the leaves that each clause reaches
+                    let leaves =
+                        |all: &[TmRef], c: &Clause| all.iter().filter(|b| **b == c.body).count();
+                    let mut others = f.clauses.iter().enumerate().filter(|(i, _)| *i != k);
+                    let same =
+                        others.all(|(_, c)| leaves(&struck.reached, c) == leaves(&reached, c));
+                    let how = match (leaves(&reached, &f.clauses[k]), same) {
+                        (0, _) => "the clause reached no case in the first place",
+                        (_, false) => "another clause takes the case over",
+                        (_, true) => {
+                            "no other clause takes the case over: an empty argument excuses it"
+                        }
+                    };
+                    match struck.clauses.map(|r| r.verdict) {
+                        Some(Verdict::Missing(_)) => tree.struck_missing += 1,
+                        Some(Verdict::Undecided(why)) => {
+                            *tree.struck_undecided.entry(why).or_default() += 1;
+                        }
+                        _ => spares.push(Spare {
+                            place: format!("{place}, clause {}: {how}", k + 1),
+                            owner: module.text.toks.span(f.owner),
+                            function: module.text.toks.span(f.name),
+                            clause: f.clauses[k].span,
+                        }),
+                    }
                 }
-                Verdict::Missing(row)
             }
+        }
+        for ((node, reading), antt) in readings.elims.into_iter().zip(of_elims) {
+            let before = &module.text.src[..f.home.ast.span(node).start as usize];
+            let place = format!(
+                "{place}, the elim in line {}",
+                before.lines().count().max(1)
+            );
+            tree.each
+                .extend(each.then(|| both(&place, &reading, report, antt)));
+            tree.elims.compare(&place, antt, reading);
+        }
+    }
+    let missing = |e: &&ElabError| e.kind == ElabErrorKind::MissingCases;
+    let told = reports
+        .iter()
+        .filter(|d| !module.unscoped.iter().any(|it| within(d.span, it.1)))
+        .flat_map(|d| d.errors.iter().filter(missing))
+        .count();
+    if told != placed {
+        tree.unplaced.push(format!(
+            "{shown}: {told} such error(s), {placed} laid to something"
+        ));
+    }
+    spares
+}
+
+/// A piece of work that takes one session of antt's.
+enum Job {
+    Library(Project, usize),
+    File(PathBuf),
+    /// What does antt make of the text `src` of the file `path` without the clauses `spares`?
+    Without {
+        path: PathBuf,
+        src: String,
+        spares: Vec<Spare>,
+    },
+}
+
+impl Job {
+    fn shown(&self) -> String {
+        match self {
+            Job::Library(project, k) => {
+                format!(
+                    "library {} of {}",
+                    project.libraries[*k].name,
+                    project.file.display()
+                )
+            }
+            Job::File(path) => path.display().to_string(),
+            Job::Without { path, .. } => format!("{} less some clauses", path.display()),
         }
     }
 }
 
-/// Append the pattern that `t` has become; at an implicit place only if it is more than a variable.
-fn show_at(prog: &Program, st: &State, by_name: Option<&Place>, t: &Term, out: &mut String) {
-    let shown = show(prog, st, t);
-    match by_name {
-        None => out.push_str(&format!(" {shown}")),
-        Some(_) if shown == "_" => {}
-        Some(p) => out.push_str(&format!(
-            " {{{} = {shown}}}",
-            p.spelled.as_deref().unwrap_or("_")
-        )),
+/// The jobs that ask antt about `spares`: one clause of each function at a time, all the functions of
+/// the text together.
+fn ask_antt(path: Option<&Path>, src: &str, mut spares: Vec<Spare>, tree: &mut Tree) -> Vec<Job> {
+    let Some(path) = path else {
+        tree.struck_covered.extend(
+            spares
+                .into_iter()
+                .map(|s| format!("{} (antt not asked)", s.place)),
+        );
+        return Vec::new();
+    };
+    let mut jobs = Vec::new();
+    while !spares.is_empty() {
+        let mut round: Vec<Spare> = Vec::new();
+        let (first, later) = spares.into_iter().partition(|s: &Spare| {
+            let first = !round.iter().any(|r: &Spare| r.function == s.function);
+            if first {
+                round.push(Spare {
+                    place: String::new(),
+                    ..*s
+                });
+            }
+            first
+        });
+        spares = later;
+        jobs.push(Job::Without {
+            path: path.to_path_buf(),
+            src: src.to_string(),
+            spares: first,
+        });
+    }
+    jobs
+}
+
+/// Do one job: what it counted, and the jobs that follow from it.
+fn run(job: Job, root: &Path, each: bool, stack: antt_terms::StackBudget) -> (Tree, Vec<Job>) {
+    let (mut tree, mut more) = (Tree::default(), Vec::new());
+    // (with the `nat` extension on, for the texts that import its module: the others meet nothing of it)
+    let opts = CheckOptions {
+        natives: antt_terms::native::NativeRegistry::new(antt_native::ALL)
+            .select("nat")
+            .expect("nat is offered"),
+        ..CheckOptions::on(stack)
+    };
+    let shown = |p: &Path| p.strip_prefix(root).unwrap_or(p).display().to_string();
+    let mut reader = Reader::new();
+    // one text: antt's reports of it against this reading of it
+    let mut text = |reader: &Reader,
+                    path: Option<&Path>,
+                    name: &str,
+                    module: Option<&Module>,
+                    stopped: bool,
+                    reports: &[DeclReport]| {
+        let shown = path.map_or_else(|| name.to_string(), shown);
+        tree.antt_stopped += usize::from(stopped);
+        match (module, stopped) {
+            (None, false) => tree.stopped.push(format!("{shown}: could not be read")),
+            (None, true) => {}
+            (Some(module), _) => {
+                if let (Some(why), false) = (&module.stopped, stopped) {
+                    tree.stopped.push(format!("{shown}: {why}"));
+                }
+                let spares = compare_text(&mut tree, reader, &shown, module, reports, each);
+                more.extend(ask_antt(path, &module.text.src, spares, &mut tree));
+            }
+        }
+    };
+    // faults of antt's own in its reports
+    let mut caught: Vec<String> = Vec::new();
+    match job {
+        Job::Library(project, library) => {
+            let checked = session::check_library(&project, library, opts)
+                .unwrap_or_else(|e| panic!("{}: {e}", project.file.display()));
+            caught.extend(internal::in_modules(checked.own_modules()));
+            let mut resolve = ProjectModules::new(project, library);
+            for m in checked.own_modules() {
+                let _ = reader.module(&m.name, &mut resolve);
+                let module = reader.modules.get(&m.name);
+                text(
+                    &reader,
+                    m.path.as_deref(),
+                    &m.name,
+                    module,
+                    m.stopped.is_some(),
+                    &m.decls,
+                );
+            }
+        }
+        Job::File(path) => {
+            let src = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            // (a text that is no module of a library, as one of port/cubical/overrides is: antt checks none of it, so
+            // there is nothing to hold a reading against)
+            let stack = antt_terms::StackBudget::UNLIMITED;
+            if let Ok((name, mut resolve)) = session::resolver_for(&path, stack) {
+                let checked = session::check_path(&path, &src, opts);
+                caught.extend(internal::in_checked(&shown(&path), &checked));
+                let (module, _) = reader.text(&name, src, &mut *resolve);
+                text(
+                    &reader,
+                    Some(&path),
+                    "",
+                    Some(&module),
+                    checked.stopped.is_some(),
+                    &checked.decls,
+                );
+            }
+        }
+        Job::Without { path, src, spares } => {
+            // (blanked, not cut, so that everything else stays where antt's reports place it)
+            let mut text = String::with_capacity(src.len());
+            for (at, c) in src.char_indices() {
+                let out = spares
+                    .iter()
+                    .any(|s| s.clause.start as usize <= at && at < s.clause.end as usize);
+                match c {
+                    _ if !out || c == '\n' => text.push(c),
+                    _ => text.extend(std::iter::repeat_n(' ', c.len_utf8())),
+                }
+            }
+            let reports = session::check_path(&path, &text, opts).decls;
+            let together = spares.len() > 1;
+            for spare in spares {
+                let missing = |e: &&ElabError| e.kind == ElabErrorKind::MissingCases;
+                let (said, words) = match reports.iter().find(|d| within(d.span, spare.owner)) {
+                    None => ("no report of it".to_string(), String::new()),
+                    Some(report) if report.status == Status::Admitted => {
+                        tree.struck_covered_with_antt.push(spare.place);
+                        continue;
+                    }
+                    Some(report) => {
+                        match report.errors.iter().find(missing).or(report.errors.first()) {
+                            None => (report.status.name().to_string(), String::new()),
+                            Some(e) => (
+                                e.kind.name(),
+                                e.message.finding().chars().take(200).collect(),
+                            ),
+                        }
+                    }
+                };
+                if together {
+                    // (it may only be waiting on another function struck in the same text)
+                    let (path, src) = (path.clone(), src.clone());
+                    more.push(Job::Without {
+                        path,
+                        src,
+                        spares: vec![spare],
+                    });
+                } else if said == ElabErrorKind::MissingCases.name() {
+                    tree.clauses.red.push(format!(
+                        "{}: left out, antt reports MissingCases, and the second reading finds the rest covering",
+                        spare.place
+                    ));
+                } else {
+                    tree.struck_covered
+                        .push(format!("{} (antt then: {said}: {words})", spare.place));
+                }
+            }
+        }
+    }
+    // (only the repository's own texts: a tree from `ANTT_COVER_TREES` may be ill typed)
+    if root.starts_with(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")) {
+        tree.panicked.extend(caught);
+    }
+    (tree, more)
+}
+
+/// Every file below `dir`, sorted.
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            walk(&p, out)
+        } else {
+            out.push(p)
+        }
     }
 }
 
-fn show(prog: &Program, st: &State, t: &Term) -> String {
-    match st.resolve(t) {
-        Term::Con(c, fields) => {
-            let con = &prog.cons[&c];
-            let mut out = prog.table.get(c).name.clone();
-            for (place, field) in con.fields.iter().zip(&fields) {
-                let by_name = Some(place).filter(|p| p.takes != Takes::Positional);
-                show_at(prog, st, by_name, field, &mut out);
-            }
-            if out.contains(' ') {
-                format!("({out})")
-            } else {
-                out
+/// The jobs of one tree: each library whose sources lie below `tree`, whole; every other surface file
+/// on its own.
+fn jobs(tree: &Path) -> Vec<Job> {
+    let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let (mut files, mut jobs, mut roots) = (Vec::new(), Vec::new(), Vec::<PathBuf>::new());
+    walk(tree, &mut files);
+    for file in files
+        .iter()
+        .filter(|p| p.file_name().is_some_and(|n| n == PROJECT_FILE))
+    {
+        let project = Project::read(file).unwrap_or_else(|e| panic!("{e}"));
+        for (k, library) in project.libraries.iter().enumerate() {
+            let src = canon(library.src().expect("a library of files"));
+            if src.starts_with(canon(tree)) && !roots.contains(&src) {
+                roots.push(src);
+                jobs.push(Job::Library(project.clone(), k));
             }
         }
-        Term::Tuple(parts) => {
-            let parts: Vec<String> = parts.iter().map(|p| show(prog, st, p)).collect();
-            format!("({})", parts.join(" , "))
-        }
-        _ => "_".to_string(),
     }
+    for file in files {
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let surface = name.ends_with(".antt") && !name.ends_with(".core.antt");
+        // (by its folder: under Bazel the file itself can be a link to another tree)
+        let folder = canon(file.parent().expect("a file has a folder"));
+        if surface && !roots.iter().any(|r| folder.starts_with(r)) {
+            jobs.push(Job::File(file));
+        }
+    }
+    jobs
+}
+
+/// Do the jobs of `queue`, each with the index of its tree, and those that follow from them, at most
+/// 16 at a time: what was counted, per tree. A job that panics is named in its tree's `panicked`.
+fn work(trees: &[PathBuf], queue: VecDeque<(usize, Job)>, each: bool) -> Vec<Tree> {
+    // (with the count of jobs being done, each of which may add to the queue)
+    let queue = Mutex::new((queue, 0usize));
+    let counted: Mutex<Vec<Tree>> = Mutex::new(trees.iter().map(|_| Tree::default()).collect());
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(16));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let next = {
+                        let mut queue = queue.lock().unwrap();
+                        let next = queue.0.pop_front();
+                        if next.is_none() && queue.1 == 0 {
+                            return;
+                        }
+                        queue.1 += usize::from(next.is_some());
+                        next
+                    };
+                    let Some((k, job)) = next else {
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        continue;
+                    };
+                    let (root, what) = (trees[k].clone(), job.shown());
+                    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                        antt_terms::with_large_stack(move |stack| run(job, &root, each, stack))
+                    }));
+                    let more = match done {
+                        Ok((tree, more)) => {
+                            counted.lock().unwrap()[k].add(tree);
+                            more
+                        }
+                        Err(_) => {
+                            counted.lock().unwrap()[k].panicked.push(what);
+                            Vec::new()
+                        }
+                    };
+                    let mut queue = queue.lock().unwrap();
+                    queue.0.extend(more.into_iter().map(|job| (k, job)));
+                    queue.1 -= 1;
+                }
+            });
+        }
+    });
+    counted.into_inner().unwrap()
+}
+
+#[test]
+fn the_two_readings_of_coverage_agree() {
+    let started = std::time::Instant::now();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut trees: Vec<PathBuf> = [
+        "lib",
+        "bench",
+        "fixtures/surface/accept",
+        "fixtures/surface/reject",
+    ]
+    .iter()
+    .map(|t| repo.join(t))
+    .collect();
+    let mut ports: Vec<PathBuf> = std::fs::read_dir(repo.join("port"))
+        .expect("the repository has port/")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    ports.sort();
+    trees.extend(ports);
+    let named = |list: String| -> Vec<PathBuf> {
+        list.split(':')
+            .filter(|t| !t.is_empty())
+            .map(PathBuf::from)
+            .collect()
+    };
+    let of_the_repository = trees.len();
+    trees.extend(std::env::var("ANTT_COVER_TREES").map_or(Vec::new(), named));
+    let each = std::env::var("ANTT_COVER_EACH").ok().map(named);
+    if let Some(alone) = &each {
+        trees.clone_from(alone);
+    }
+    let each = each.is_some();
+    // the libraries first (the longest jobs), then the files; at most 16 at a time
+    let mut queue: VecDeque<(usize, Job)> = VecDeque::new();
+    for (k, tree) in trees.iter().enumerate() {
+        assert!(tree.is_dir(), "{} is no directory", tree.display());
+        for job in jobs(tree) {
+            match job {
+                Job::Library(..) => queue.push_front((k, job)),
+                _ => queue.push_back((k, job)),
+            }
+        }
+    }
+    let counted = work(&trees, queue, each);
+    let (mut total, mut compared, mut json) = (Tree::default(), 0, serde_json::Map::new());
+    for (k, (tree, counts)) in trees.iter().zip(counted).enumerate() {
+        let shown = tree
+            .strip_prefix(&repo)
+            .unwrap_or(tree)
+            .display()
+            .to_string();
+        let mut each = counts.each.clone();
+        each.sort();
+        each.iter().for_each(|line| eprintln!("{line}"));
+        eprintln!("{}", counts.lines(&shown));
+        if k < of_the_repository {
+            compared += counts.clauses.compared();
+        }
+        json.insert(shown, counts.json());
+        total.add(counts);
+    }
+    eprintln!("{}", total.lines("TOTAL"));
+    for place in &total.struck_covered {
+        eprintln!("COVERAGE still covered without {place}");
+    }
+    if std::env::var_os("ANTT_COVER_LIST").is_some() {
+        for place in &total.struck_covered_with_antt {
+            eprintln!("COVERAGE still covered, and admitted by antt, without {place}");
+        }
+    }
+    eprintln!("COVERAGE took {:.0?}", started.elapsed());
+    // every count once more, on one line, for whoever keeps the figures from run to run
+    json.insert("TOTAL".to_string(), total.json());
+    json.insert("seconds".to_string(), started.elapsed().as_secs().into());
+    eprintln!("COVERAGE-JSON {}", serde_json::Value::Object(json));
+    assert!(
+        total.panicked.is_empty(),
+        "these jobs panicked (the panic's own message is above), so nothing of them was compared, or antt reported a fault of its own: {:#?}",
+        total.panicked
+    );
+    assert!(
+        total.clauses.read > 0,
+        "no function by clauses was read: the test refuses to pass vacuously"
+    );
+    assert!(
+        total.unplaced.is_empty(),
+        "a fault of this test, not of antt: in these texts it could not tell which function or elim expression some MissingCases error of antt's is about, so that error went uncompared (see antt_says): {:#?}",
+        total.unplaced
+    );
+    let red: Vec<&String> = total.clauses.red.iter().chain(&total.elims.red).collect();
+    assert!(
+        red.is_empty(),
+        "the two readings of coverage differ in {} place(s). Either may be at fault: the clause compiler, or this test's reading (decide.rs). To see both verdicts on a small program, put it in a directory and run this test with ANTT_COVER_EACH=<that directory>.\n{red:#?}",
+        red.len()
+    );
+    // (a guard against reading next to nothing, set far below what the trees hold)
+    assert!(
+        each || compared >= 2_000,
+        "only {compared} functions with a constructor or tuple pattern, of the repository's own trees, were compared with antt's verdict: this reading has lost sight of the rest (the lines \"not read\", \"not compared\" and \"undecided\" above say where)"
+    );
 }

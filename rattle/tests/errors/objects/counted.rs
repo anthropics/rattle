@@ -1,32 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a lifetime may not live long enough
+  --> counted.rs:11:5
+   |
+11 |     object
+   |     ^^^^^^
 
-use std::sync::Arc;
+error: a lifetime may not live long enough
+  --> counted.rs:19:5
+   |
+19 |     object.get()
+   |     ^^^^^^^^^^^^
 
-trait Base {}
+error: a lifetime may not live long enough
+  --> counted.rs:29:5
+   |
+29 |     object.keep()
+   |     ^^^^^^^^^^^^^
 
-trait Both: Base {}
-
-fn upcast<'a>(object: Arc<dyn Both + 'a>) -> Arc<dyn Base + 'static> {
-    object
-}
-
-trait Lends<'a> {
-    fn get(self: Arc<Self>) -> &'a u8;
-}
-
-fn opened<'a>(object: Arc<dyn Lends<'a> + 'a>) -> &'static u8 {
-    object.get()
-}
-
-trait Keeps {
-    fn keep(self: Arc<Self>) -> Box<dyn Fn()>
-    where
-        Self: 'static;
-}
-
-fn kept<'a>(object: Arc<dyn Keeps + 'a>) -> Box<dyn Fn()> {
-    object.keep()
-}
-
-fn main() {}
+found 3 errors

@@ -1,532 +1,1118 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `open t use …`: the type of the value says which fields the names are.
+//! A record that opens a field `m`, a parent: where `c`'s record has no field `x`, `c.x` means `c.m.x`, and so on down
+//! ([`crate::elab::Elab::record_sig`] for what is asked where the record is declared).
 
-use super::modules::{Tree, refused_in, run_as};
-use crate::elab::error::ElabError;
-use crate::session::{CheckOptions, NoModules, Status, check_with};
+use crate::session::{CheckOptions, Checked, DeclReport, Status, check_file_with};
+use antt_text::digest::Hashed as _;
 
-const LIB: (&str, &str) = ("antt-project.json", r#"{"name":"lib"}"#);
+const PRE: &str = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-/// Two records with one operator, under these fixities.
-fn records(left: &str, right: &str) -> String {
-    format!(
-        "pub data N : Type 0 where\n  z : N\n\n\
-         pub record Left : Type 0 where\n  {left} 7 ◌∙◌\n  pub ◌∙◌ : N → N → N\n  hidden : N\n\n\
-         pub record Right : Type 0 where\n  {right} 7 ◌∙◌\n  pub ◌∙◌ : N → N → N\n"
-    )
-}
+data At (n : ℕ) : Type 0 where
+  at : At n
 
-/// A type that stands for `record`, a record that holds a value of it, and a function.
-fn values(record: &str) -> String {
-    format!(
-        "from lib.R use {record}\n\nabbrev pub Ops : Type 0\nOps = {record}\n\n\
-         pub record Box : Type 0 where\n  pub ops : Ops\n\npub same : Box → Box\nsame b = b\n"
-    )
-}
+record P0 : Type 0 where
+  start : ℕ
+  i : ℕ
 
-/// A text that names neither record. Each statement holds only if the operator groups to the left.
-fn reader(line: &str) -> String {
-    format!(
-        "from lib.R use N\nfrom lib.V use Box, same\n\npub kept : Box → Box\nkept b = same b\n\nmod _ (b : Box) where\n  {line}\n\n  \
-         pub t : (x : N) → Id N (x ∙ x ∙ x) ((x ∙ x) ∙ x)\n  t x = refl\n"
-    )
-}
+record P1 : Type 0 where
+  before : P0
+  open before use *
+  known : At before.start
 
-/// The same in a `where` block.
-fn in_a_clause(line: &str) -> String {
-    format!(
-        "from lib.R use N\nfrom lib.V use Box, same\n\npub kept : Box → Box\nkept b = same b\n\npub t : Box → N → N\nt b x = x\n  where\n    {line}\n\n    \
-         grouped : Id N (x ∙ x ∙ x) ((x ∙ x) ∙ x)\n    grouped = refl\n"
-    )
-}
+record P2 : Type 0 where
+  before : P1
+  open before use *
+  last : At before.before.i
 
-const LINES: [&str; 5] = [
-    "open b.ops use ◌∙◌",
-    "open b use ops.{◌∙◌}",
-    "open b use ops.◌∙◌",
-    "open (same b).ops use ◌∙◌",
-    "open same b use ops.{◌∙◌}",
-];
+";
 
-/// A check over the cache says what a check from nothing says: after the fixity of the record has changed, after the value's type has come to be another record, and
-/// after an edit of the file itself, over which the line comes from its record.
-#[test]
-fn over_the_cache_an_opened_operator_has_the_fixity_that_it_has_from_nothing() {
-    let readers = [reader, in_a_clause].map(|reader| LINES.map(|line| (line, reader)));
-    for (n, (line, reader)) in readers.into_iter().flatten().enumerate() {
-        let tree = Tree::new(
-            &format!("open-by-type-{n}"),
-            &[
-                LIB,
-                ("src/R.antt", &records("infixl", "infixr")),
-                ("src/V.antt", &values("Left")),
-                ("src/U.antt", &reader(line)),
-            ],
-        );
-        let more = format!("{}\npub more : Type 0\nmore = N\n", reader(line));
-        for (file, text, admitted) in [
-            ("src/U.antt", reader(line), true),
-            ("src/U.antt", more.clone(), true),
-            ("src/R.antt", records("infixr", "infixr"), false),
-            ("src/R.antt", records("infixl", "infixr"), true),
-            ("src/V.antt", values("Right"), false),
-            ("src/U.antt", reader(line), false),
-            ("src/R.antt", records("infixl", "infixl"), true),
-            ("src/U.antt", more, true),
-            ("src/V.antt", values("Left"), true),
-        ] {
-            std::fs::write(tree.path(file), &text).expect("written");
-            let from_nothing = refused_in(&tree, &["U"], false);
-            assert_eq!(
-                from_nothing.is_empty(),
-                admitted,
-                "{line}: {from_nothing:?}"
-            );
-            for _ in 0..2 {
-                assert_eq!(
-                    refused_in(&tree, &["U"], true),
-                    from_nothing,
-                    "{line}: {text}"
-                );
-            }
-        }
-    }
-}
-
-/// Ahead of the text below the line the match has no recursive call, and a case `z`, where `o` is an `L`. With the call the match has no such case, and `o` is an `R`. The controls: a
-/// fixity line; one record in both cases.
-#[test]
-fn a_line_that_opens_another_record_than_was_found_ahead_is_refused() {
-    let text = "record R : Type 0 where\n  infixr 6 ◌∙◌\n  ◌∙◌ : N → N → N\n\nabbrev T : N → Type 0\nT z = L\nT (s n) = R\n\n\
-                data Fin : N → Type 0 where\n  fz : {n : N} → Fin (s n)\n  fs : {n : N} → Fin n → Fin (s n)\n\n\
-                data D : N → Type 0 where\n  c0 : (m : N) → D m\n  c : (m : N) → D m → D m\n\n\
-                f : (n : N) (b : Fin n) → D n → T n → N\nf n b (c0 m) o = z\nf (s n) fz (c m d) o = z\nf n b (c m d) o = f n b d o ∙ z ∙ z\n  where\n    open o use ◌∙◌\n";
-    let all = antt_terms::store::Limits::DEFAULT_MAX_STEPS;
-    let (status, errors, _) = told(text, false, all);
-    assert_eq!(
-        (status, &errors[..]),
-        (Status::Rejected, &["Scope ◌∙◌".into()][..])
-    );
-    for (this, that) in [
-        ("    open o", "    infixl 6 ◌∙◌\n    open o"),
-        ("T z = L", "T z = R"),
-    ] {
-        assert_eq!(
-            told(&text.replace(this, that), false, all).0,
-            Status::Admitted
-        );
-    }
-}
-
-/// Ahead of the text below it the line's first search stops at its bound, and the second opens `L`. So it is in the function's own run, though `computed` has been computed there: a call
-/// is a task of its own. `grouped` holds of `L`'s operator, and of `R`'s under no fixity line.
-#[test]
-fn a_line_opens_the_record_that_was_found_ahead() {
-    let text = "record R : Type 0 where\n  infixr 6 ◌∙◌\n  ◌∙◌ : N → N → N\n\nrecord Packed : Type 1 where\n  T : Type 0\n  value : T\n\n\
-                abbrev unpacked : (p : Packed) → p.T\nunpacked p = p.value\n\nabbrev add : N → N → N\nadd z b = b\nadd (s a) b = s (add a b)\n\n\
-                abbrev mul : N → N → N\nmul z b = z\nmul (s a) b = add b (mul a b)\n\nabbrev drop : N → N\ndrop z = z\ndrop (s n) = drop n\n\n\
-                abbrev Same : N → N → Type 0\nSame a b = (i : 𝕀) → N [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev dear : N\ndear = drop (mul 60 60)\n\n\
-                abbrev by_r : R → Same dear z → Packed\nby_r m p = record { T = R; value = m }\n\nabbrev by_l : L → Packed\nby_l m = record { T = L; value = m }\n\n\
-                f : L → R → N\nf m n = unfold sealed in z\n  where\n    computed : Same dear z\n    computed i = z\n\n    \
-                open unpacked (first_of (search (by_r n) steps 800, search (by_l m))) use ◌∙◌\n\n    \
-                grouped : Same (n.◌∙◌ (n.◌∙◌ z z) z) (n.◌∙◌ (n.◌∙◌ z z) z)\n    grouped i = z ∙ z ∙ z\n";
-    let all = antt_terms::store::Limits::DEFAULT_MAX_STEPS;
-    let with_a_line = text.replace("    open unpacked", "    infixl 6 ◌∙◌\n    open unpacked");
-    for text in [text, &with_a_line] {
-        assert_eq!(told(text, false, all).0, Status::Rejected);
-        let of_l = text.replace("n.◌∙◌", "m.◌∙◌");
-        assert_eq!(told(&of_l, false, all).0, Status::Admitted);
-    }
-}
-
-/// The reading that finds which modules a text needs types nothing, and knows no fixity of an opened operator. It still reads every name: a leaf that
-/// is used behind such an operator counts as used, and one that nothing uses as unused.
-#[test]
-fn the_unused_leaves_of_a_text_with_an_opened_operator_are_exact() {
-    let (records, values) = (records("infixl", "infixr"), values("Left"));
-    for reader in [
-        "from lib.R use N, z, Right\nfrom lib.V use Box\n\nmod _ (b : Box) where\n  open b use ops.{◌∙◌}\n\n  pub t : N → N\n  t x = x ∙ x ∙ z\n",
-        "from lib.R use N, z, Right\nfrom lib.V use Box\n\npub t : Box → N → N\nt b x = x ∙ x ∙ z\n  where\n    open b use ops.{◌∙◌}\n",
-    ] {
-        let files = [("lib.R", &*records), ("lib.V", &values), ("lib.U", reader)];
-        let above = run_as(&files, "lib.App", "from lib.U use t\n");
-        let below = (above.modules.iter().find(|m| m.name == "lib.U")).expect("it is reported");
-        let itself = run_as(&files[..2], "lib.U", reader);
-        assert!(above.accepted() && itself.accepted());
-        for unused in [&below.unused, &itself.unused] {
-            let unused: Vec<_> = unused.iter().map(|at| at.text(reader)).collect();
-            assert_eq!(unused, ["Right"]);
-        }
-    }
-}
-
-const SIDES: &str = "data N : Type 0 where\n  z : N\n  s : N → N\n\ndata Side : Type 0 where\n  l : Side\n  r : Side\n\n\
-                     record L : Type 0 where\n  infixl 6 ◌∙◌\n  ◌∙◌ : N → N → N\n  e : N\n\nabbrev Of : Side → Type 0\nOf l = L\nOf r = N\n\n\
-                     wrong : Type 0\nwrong = Type 0\n\nsealed : Type 0\nsealed = L\n\n";
-
-/// Of `f` in `text`: its status, each error's kind and place and each note, and whether it stands by its signature.
-fn told(text: &str, allow_holes: bool, max_steps: u64) -> (Status, Vec<String>, bool) {
-    let text = format!("{SIDES}{text}");
+fn check(text: &str) -> Checked {
+    let src = format!("{PRE}{text}");
     antt_terms::with_large_stack(move |stack| {
-        let limits = antt_terms::store::Limits::on(stack).with_max_steps(max_steps);
         let options = CheckOptions {
-            allow_holes,
-            ..CheckOptions::under(limits)
+            allow_holes: true,
+            ..CheckOptions::on(stack)
         };
-        let c = check_with(&text, "lib.U", &mut NoModules, options);
-        let mut named = c.decls.iter().filter(|d| d.name == "f");
-        let f = named.next().expect("it is reported");
-        assert!(named.next().is_none() && c.stopped.is_none(), "{text}");
-        let said = |e: &ElabError| format!("{:?} {}", e.kind, e.span.text(&text));
-        let notes = f.notes.iter().map(|(_, words)| words.clone());
-        let said = f.errors.iter().map(said).chain(notes);
-        // (a place may hold the right side, with the operator or without)
-        let said = said.map(|said| said.replace(" ∙ e", ""));
-        (f.status, said.collect(), f.assumed)
+        check_file_with(&src, options)
     })
 }
 
-/// A line that lists an operator is asked about before the text below it is read, and one that lists none is not. The function gets the same status, errors and notes
-/// either way, with holes allowed too: where the question finds nothing, the function's own run reports.
-#[test]
-fn an_operator_in_the_list_of_a_where_blocks_line_moves_no_verdict() {
-    let all = antt_terms::store::Limits::DEFAULT_MAX_STEPS;
-    for (head, value, status) in [
-        ("f : L → N\nf m", "m", Status::Admitted),
-        ("f : (d : Side) → Of d → N\nf d m", "m", Status::Rejected),
-        ("f : N → N\nf m", "m", Status::Rejected),
-        ("f : L → z\nf m", "m", Status::Rejected),
-        ("f : _ → N\nf m", "m", Status::Unsolved),
-        ("f : ? → N\nf m", "m", Status::Rejected),
-        ("f : L → ?\nf m", "m", Status::HasHoles),
-        ("f : Side → L → N\nf l m = z\nf z m", "m", Status::Rejected),
-        (
-            "f : Side → L → N\nf l m n = z\nf r m n",
-            "m",
-            Status::Rejected,
-        ),
-        ("f : Side → L → N\nf r m", "m", Status::Rejected),
-        ("f : N → N\nf z = z\nf (s (n → m))", "m", Status::Rejected),
-        (
-            "f : Side → L → N\nf l m = z\nf r m = z\nf l m",
-            "m",
-            Status::Rejected,
-        ),
-        ("f : Id Side l r → L → N\nf refl m", "m", Status::Rejected),
-        ("f : N → L → N\nf (s n) m = z\nf l m", "m", Status::Rejected),
-        ("f : {! L !} → N\nf m", "m", Status::Rejected),
-        (
-            "f : (p : Side × N) → Id Side p.0 l → Of p.0 → N\nf p refl m",
-            "m",
-            Status::Admitted,
-        ),
-        ("f : L → N\nf m", "m.e", Status::Rejected),
-        ("f : L → N\nf m", "m.nope", Status::Rejected),
-        ("f : wrong → L → N\nf w m", "m", Status::Skipped),
-    ] {
-        let text = |list: &str| {
-            let body = if list == "e" { "e" } else { "e ∙ e ∙ e" };
-            format!("{head} = {body}\n  where\n    open {value} use {list}\n")
-        };
-        assert_eq!(told(&text("e"), false, all).0, status, "{head}");
-        for holes in [false, true] {
-            let (without, with) = (
-                told(&text("e"), holes, all),
-                told(&text("e, ◌∙◌"), holes, all),
-            );
-            assert_eq!(without, with, "{head}, {value}, {holes}");
-        }
-    }
+fn decl<'c>(c: &'c Checked, name: &str) -> &'c DeclReport {
+    (c.decls.iter().find(|d| d.name == name))
+        .unwrap_or_else(|| panic!("no {name}: {:?}", c.stopped))
 }
 
-/// A term is read once, where the line stands: what is wrong with it is told there, and a written signature `_` still says nothing.
-#[test]
-fn a_term_that_a_where_block_opens_is_refused_at_its_place() {
-    let all = antt_terms::store::Limits::DEFAULT_MAX_STEPS;
-    let same = "same : L → N → L\nsame m n = m\n\n";
-    for (block, said) in [
-        ("open same m z use e", None),
-        ("open s m.e use e", Some("ExpectedRecord s m.e")),
-        ("open same l z use e", Some("ConstructorOfWrongType l")),
-        ("open same m _ use e", Some("CannotInfer _")),
-        (
-            "open record { e = z } use e",
-            Some("CannotInfer record { e = z }"),
-        ),
-        ("open f m use e", Some("Scope f")),
-        (
-            "k : _\n    k = m\n\n    open k use e",
-            Some("CannotInfer _"),
-        ),
-    ] {
-        for list in ["use e", "use e, ◌∙◌"] {
-            let block = block.replace("use e", list);
-            let text = format!("{same}f : L → N\nf m = e\n  where\n    {block}\n");
-            let errors = told(&text, false, all).1;
-            assert_eq!(errors.first().map(String::as_str), said, "{block}");
-        }
-    }
+#[track_caller]
+fn admitted(c: &Checked, name: &str) {
+    let d = decl(c, name);
+    assert_eq!(d.status, Status::Admitted, "{name}: {:?}", d.errors);
 }
 
-/// A goal below such a line shows the term, which can be pasted, and not the name that antt made for it.
+/// A name in the list of an `open` line is found as `c.x` finds it.
 #[test]
-fn a_goal_shows_the_term_that_a_where_block_opens() {
-    let text = format!(
-        "{SIDES}same : L → L\nsame m = m\n\nf : L → N\nf m = g ?\n  where\n    open same m use e\n\n    g : Id N e e → N\n    g p = z\n"
+fn the_list_of_an_open_line_looks_through_a_parent() {
+    let c = check(
+        "mod _ (c : P2) where\n  open c use start as s\n\n  t : At c.before.before.start → At s\n  t a = a\n",
     );
-    let c = run_as(&[], "lib.U", &text);
-    let f = c.decls.iter().find(|d| d.name == "f").expect("reported");
-    let goal = f.goals[0].goal.as_ref().expect("it has a type");
-    assert_eq!(goal.glued, "Id N (same m).e (same m).e");
+    admitted(&c, "t");
+    let c = check(
+        "mod _ (c : P2) where\n  open c use start as s\n\n  t : At c.before.before.start\n  t = ?\n",
+    );
+    let goal = &decl(&c, "t").goals[0];
+    assert_eq!(goal.goal.as_ref().expect("a goal").glued, "At s");
+    assert_eq!(goal.opened.len(), 1);
+    let c = check("t : P2 → ℕ\nt c = ?\n  where\n    open c use start as s, before.i\n");
+    assert_eq!(decl(&c, "t").goals[0].opened.len(), 2);
 }
 
-/// A function with a text that was not parsed is refused at the operator that it uses, though nothing reads that text: under a face that cannot hold, in a pattern. A fixity
-/// line avoids it. An operator of a line above the function that was refused is not taken for one of these.
-#[test]
-fn a_text_that_was_not_parsed_is_never_admitted() {
-    let all = antt_terms::store::Limits::DEFAULT_MAX_STEPS;
-    let never = "f : (i : 𝕀) → [ i = 0 ∧ i = 1 ] → L → K → N\nf i m n =";
-    let text = |head: &str, lines: &str| {
-        format!(
-            "record K : Type 0 where\n  ◌⊕◌ : N → N → N\n  ◌*◌ : N → N → N\n\nopen z use ◌*◌\n\n{head}\n  where\n    {lines}\n"
-        )
+/// The words of `name`'s one error.
+#[track_caller]
+fn refused(c: &Checked, name: &str) -> String {
+    let [e] = &decl(c, name).errors[..] else {
+        panic!("{name} has not one error: {:?}", decl(c, name).errors)
     };
-    let both = "open m use ◌∙◌\n    open n use ◌⊕◌";
-    let at = |part: &str| (Status::Rejected, format!("Scope {part}"));
-    for (head, lines, wanted) in [
-        (format!("{never} z ∙ ∙ z"), both.to_string(), at("∙")),
-        (format!("{never} z ∙ z"), both.to_string(), at("∙")),
-        (format!("{never} z ⊕ z"), both.to_string(), at("⊕")),
-        (
-            "f : N → L → K → N\nf l m n = z".to_string(),
-            format!("{both}\n    g : N → N\n    g (x ∙ y) = z"),
-            at("∙"),
-        ),
+    e.words().into_owned()
+}
+
+/// The kernel's hash of the body of the admitted definition `name`.
+#[track_caller]
+fn body(c: &Checked, name: &str) -> String {
+    admitted(c, name);
+    let d = c.globals.lookup(&super::own(name)).expect("a definition");
+    format!("{:?}", c.globals.body_hash(d).expect("a body"))
+}
+
+/// The kernel gets the long path: the two texts make one term.
+#[test]
+fn a_field_further_down_is_found_and_the_kernel_sees_the_long_path() {
+    let c = check(
+        "short : P2 → ℕ
+short c = c.start
+long : P2 → ℕ
+long c = c.before.before.start
+
+short1 : (c : P2) → At c.start
+short1 c = c.known
+long1 : (c : P2) → At c.before.before.start
+long1 c = c.before.known
+
+own : (c : P2) → At c.i
+own c = c.last
+
+dotted : P2 → ℕ
+dotted c = c.start
+",
+    );
+    assert_eq!(body(&c, "short"), body(&c, "long"));
+    assert_eq!(body(&c, "short1"), body(&c, "long1"));
+    assert_eq!(body(&c, "dotted"), body(&c, "long"));
+    admitted(&c, "own");
+}
+
+/// Every record of a chain may call its parent the same: a record's own field is found first, so `c.before.before` stays a path.
+#[test]
+fn a_path_that_ends_in_a_whole_earlier_record_stays_as_it_is() {
+    let c = check(
+        "one : P2 → P1
+one c = c.before
+two : P2 → P0
+two c = c.before.before
+three : P2 → ℕ
+three c = c.before.before.before
+",
+    );
+    admitted(&c, "one");
+    admitted(&c, "two");
+    assert!(refused(&c, "three").starts_with("record `P0` has no field `before`"));
+}
+
+#[test]
+fn a_field_that_is_nowhere_is_refused_with_the_fields_of_the_parents_too() {
+    let c = check("f : P2 → ℕ\nf c = c.nowhere\ng : P0 → ℕ\ng c = c.nowhere\n");
+    assert_eq!(
+        refused(&c, "f"),
+        "record `P2` has no field `nowhere` — the fields that can be named here are `before`, `last`, `known`, `start`, `i`"
+    );
+    assert_eq!(
+        refused(&c, "g"),
+        "record `P0` has no field `nowhere` — the fields that can be named here are `start`, `i`"
+    );
+}
+
+/// Which record a value is of goes by the head of its type once that is computed, as for a field of the record itself. So the short path is read wherever the
+/// long one is, and nowhere else.
+#[test]
+fn the_record_is_found_by_the_computed_head_of_the_type() {
+    let c = check(
+        "abbrev A2 : Type 0
+A2 = P2
+through-an-abbrev : A2 → ℕ
+through-an-abbrev c = c.start
+
+D2 : Type 0
+D2 = P2
+shut : D2 → ℕ
+shut c = c.start
+shut-long : D2 → ℕ
+shut-long c = c.before.before.start
+unfolded : D2 → ℕ
+unfolding D2
+unfolded c = c.start
+
+abbrev F : ℕ → Type 0
+F zero = P2
+F (suc n) = ℕ
+stuck : (n : ℕ) → F n → ℕ
+stuck n c = c.start
+computed : F zero → ℕ
+computed c = c.start
+
+ap' : {A B : Type 0} → (A → B) → A → B
+ap' f a = f a
+solved-later : P2 → ℕ
+solved-later c = ap' (λ r. r.start) c
+never-solved : ℕ
+never-solved = (λ r. r.start) ?
+
+of-a-subtype : (i : 𝕀) (d : P2) → P2 [ i = 0 ↦ d ] → ℕ
+of-a-subtype i d c = c.start
+of-a-call : (ℕ → P2) → ℕ
+of-a-call f = (f zero).start
+",
+    );
+    for name in [
+        "through-an-abbrev",
+        "unfolded",
+        "computed",
+        "solved-later",
+        "of-a-subtype",
+        "of-a-call",
     ] {
-        let (status, said, _) = told(&text(&head, &lines), false, all);
-        assert_eq!((status, said[0].clone()), wanted, "{head}");
+        admitted(&c, name);
     }
-    let told = |body: &str, lines: &str| told(&text(&format!("{never} {body}"), lines), false, all);
-    assert_eq!(told("z", both).0, Status::Admitted);
-    let declared = format!("infixl 6 ◌∙◌\n    {both}");
-    assert_eq!(told("z ∙ z", &declared).0, Status::Admitted);
-    assert!(told("z * z", both).1[0].starts_with("not checked: `◌*◌`"));
+    // (the same refusal, word for word but for the field, as the long path gets)
+    assert_eq!(
+        refused(&c, "shut").replace(".start", ".before"),
+        refused(&c, "shut-long")
+    );
+    assert!(
+        refused(&c, "stuck")
+            .starts_with("`.start` projects from a record, but this has type `F n`"),
+        "{}",
+        refused(&c, "stuck")
+    );
+    assert!(!decl(&c, "never-solved").errors.is_empty());
 }
 
-/// Under a sealed type the text below the line was not parsed, so the trial run with the type unfolded comes to no verdict, and still names the line to write.
+/// A text that is admitted stays admitted, and means the same, when a term is put in for a variable: which fields are put in hangs on the records' declarations alone.
 #[test]
-fn a_trial_run_that_gets_past_the_line_comes_to_no_verdict() {
-    let text = "f : sealed → N\nf m = e ∙ e ∙ e\n  where\n    open m use e, ◌∙◌\n";
-    let all = antt_terms::store::Limits::DEFAULT_MAX_STEPS;
-    let (status, said, _) = told(text, false, all);
-    assert_eq!((status, &*said[0]), (Status::Rejected, "ExpectedRecord m"));
-    assert!(said[1].contains("came to no verdict") && said[1].contains("`unfolding sealed`"));
-    let written = text.replace("N\nf m", "N\nunfolding sealed\nf m");
-    assert_eq!(told(&written, false, all).0, Status::Admitted);
+fn what_is_put_in_is_stable_under_substitution() {
+    let c = check(
+        "record Q (n : ℕ) : Type 0 where
+  before : P2
+  open before use *
+  here : At n
+
+open-term : (n : ℕ) → Q n → ℕ
+open-term n c = c.start
+closed-term : Q zero → ℕ
+closed-term c = c.start
+closed-long : Q zero → ℕ
+closed-long c = c.before.before.before.start
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+instance-of : (c : Q zero) → open-term zero c ≡ closed-term c
+unfolding open-term closed-term
+instance-of c = λ i. c.start
+",
+    );
+    admitted(&c, "open-term");
+    assert_eq!(body(&c, "closed-term"), body(&c, "closed-long"));
+    admitted(&c, "instance-of");
 }
 
-/// A break in the question is the function's, as a bug of antt's. Over the cache the question is answered from its record, so a break that is planted there is not met.
+/// What can be reached from a record is a fact of its declaration, where nothing unfolds but an `abbrev`.
 #[test]
-fn the_question_is_answered_from_its_record() {
-    use crate::session::{Cache, Fault, FaultAt, check_with_fault};
-    let dir = std::env::temp_dir().join(format!("antt-open-ahead-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let broke = |cached: bool, declaration: &str| {
-        let text = format!("{SIDES}f : L → N\nf m = e ∙ e ∙ e\n  where\n    open m use ◌∙◌, e\n");
-        let cache = cached.then(|| Cache {
-            dir: dir.clone(),
-            threads: 0,
-        });
-        let (declaration, at) = (declaration.to_string(), FaultAt::Body);
-        antt_terms::with_large_stack(move |stack| {
-            let options = CheckOptions {
-                cache,
-                ..CheckOptions::on(stack)
-            };
-            let fault = Fault { declaration, at };
-            let c = check_with_fault(&text, "lib.U", &mut NoModules, options, fault);
-            let f = c.decls.iter().find(|d| d.name == "f").expect("reported");
-            (f.status, f.antt_bug())
-        })
-    };
-    assert_eq!(broke(false, "f"), (Status::Rejected, true));
-    assert_eq!(broke(true, "none"), (Status::Admitted, false));
-    assert_eq!(broke(true, "f"), (Status::Admitted, false));
-    let _ = std::fs::remove_dir_all(&dir);
-}
+fn the_fields_type_is_a_declared_record() {
+    let c = check(
+        "abbrev A0 : Type 0
+A0 = P0
+record ThroughAnAbbrev : Type 0 where
+  f : A0
+  open f use *
 
-/// The question runs under the declaration's limit on steps. One that meets it is told as a limit, and the function does not stand by its signature for it.
-#[test]
-fn a_limit_that_the_question_meets_is_told_as_a_limit() {
-    let text = "abbrev twice : N → N\ntwice z = z\ntwice (s n) = s (s (twice n))\n\nabbrev T : N → Type 0\nT z = L\nT (s n) = T n\n\n\
-                abbrev big : N\nbig = twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (twice (s z))))))))))))))))\n\n\
-                f : T big → N\nf m = e ∙ e ∙ e\n  where\n    open m use ◌∙◌, e\n";
-    assert_eq!(told(text, false, 10_000_000).0, Status::Admitted);
-    for holes in [false, true] {
-        let (status, errors, stands) = told(text, holes, 20_000);
-        assert_eq!((status, stands), (Status::Rejected, false));
-        assert!(errors[0].contains("ResourceLimit"), "{errors:?}");
+record AtAParameter (A : Type 0) : Type 0 where
+  f : A
+  open f use *
+
+D0 : Type 0
+D0 = P0
+record AtAShutDefinition : Type 0 where
+  f : D0
+  open f use *
+
+record AtADataType : Type 0 where
+  f : ℕ
+  open f use *
+
+record AtARecordWithNoName : Type 0 where
+  f : record { x : ℕ }
+  open f use *
+
+record AtAProduct : Type 0 where
+  f : ℕ × ℕ
+  open f use *
+
+record AtAFunction : Type 0 where
+  f : ℕ → P0
+  open f use *
+
+used : ThroughAnAbbrev → ℕ
+used c = c.start
+",
+    );
+    admitted(&c, "ThroughAnAbbrev");
+    admitted(&c, "used");
+    for (name, ty) in [
+        ("AtAParameter", "A"),
+        ("AtAShutDefinition", "D0"),
+        ("AtADataType", "ℕ"),
+        ("AtARecordWithNoName", "record {x : ℕ}"),
+        ("AtAProduct", "ℕ × ℕ"),
+        ("AtAFunction", "ℕ → P0"),
+    ] {
+        let said = refused(&c, name);
+        let begins = format!(
+            "a field can be opened if its type is a declared record, and `{ty}` is not one"
+        );
+        assert!(said.starts_with(&begins), "{name}: {said}");
     }
-    // (also where the function's own run comes to the unparsed text in fewer steps than the question takes, whatever is refused below it)
-    let text = "f : L → (i : 𝕀) → (Side → N) [ ]\nf m i l = z\nf m i r = e ∙ e ∙ e\n  where\n    open m use ◌∙◌, e\n\ng : N → N\ng n = nope\n";
-    for (holes, steps) in [false, true]
-        .into_iter()
-        .flat_map(|holes| (40..200).map(move |n| (holes, n)))
+}
+
+/// A field named like one further down is refused where its record is declared.
+#[test]
+fn a_clash_of_names() {
+    let c = check(
+        "record N1 : Type 0 where
+  before : P0
+  open before use *
+  i : At zero
+
+record N2 : Type 0 where
+  before : P1
+  open before use *
+  start : At zero
+
+record Unmarked : Type 0 where
+  back : P1
+  open back use *
+  before : ℕ
+",
+    );
     {
-        let (status, errors, stands) = told(text, holes, steps);
-        let not_told = errors.iter().any(|e| e.starts_with("Scope"));
-        assert!(
-            !not_told && !stands && (status == Status::Admitted || !errors.is_empty()),
-            "{steps}: {errors:?}"
+        assert_eq!(
+            refused(&c, "N1"),
+            "the field `i` is named like a field of record `P0`, to which this record's `open` leads: rename one of them"
+        );
+        assert_eq!(
+            refused(&c, "N2"),
+            "the field `start` is named like a field of record `P0`, to which this record's `open` leads: rename one of them"
+        );
+        assert_eq!(
+            refused(&c, "Unmarked"),
+            "the field `before` is named like a field of record `P1`, to which this record's `open` leads: rename one of them"
         );
     }
 }
 
-/// Below a line that is refused the check leaves a declaration at the operator, and the reading before it has read the path behind: no fault of antt's.
+/// Behind lines whose types are written records, a line's type may go by the arguments and fields on the way.
 #[test]
-fn a_path_behind_an_operator_of_a_refused_line_is_read_by_the_first_reading_alone() {
-    let records = records("infixl", "infixr");
-    let reader =
-        "from lib.R use N, z\n\nopen z use ◌∙◌\n\npub t : N\nt = let a = z ∙ z in lib.W.w\n";
-    let w = "from lib.R use N, z\n\npub w : N\nw = z\n";
-    let files = [("lib.R", &*records), ("lib.W", w), ("lib.U", reader)];
-    let above = run_as(&files, "lib.App", "from lib.U use t\n");
-    assert!(!above.accepted() && above.caught.is_empty());
+fn a_clash_behind_a_type_that_is_computed() {
+    let c = check(
+        "abbrev Same : ℕ → Type 0
+Same n = P0
+
+record Low (n : ℕ) : Type 0 where
+  count : ℕ
+  picked : Same count
+  open picked use *
+
+record Mid (n : ℕ) : Type 0 where
+  size : ℕ
+  low : Low size
+  open low use *
+
+record High : Type 0 where
+  size' : ℕ
+  mid : Mid size'
+  open mid use *
+  bare : At start
+
+record Clash : Type 0 where
+  high : High
+  open high use *
+  i : ℕ
+",
+    );
+    admitted(&c, "High");
+    assert_eq!(
+        refused(&c, "Clash"),
+        "the field `i` is named like a field of record `P0`, to which this record's `open` leads: rename one of them"
+    );
 }
 
-/// Under a header that has a hole the value is not admitted, and its type is known all the same: what writes the operator is read, and has holes as all else in the block has.
+/// A pattern and a literal name a record's own fields.
 #[test]
-fn under_a_header_with_a_hole_an_opened_operator_has_its_fixity() {
-    let (records, values) = (records("infixl", "infixr"), values("Left"));
-    let files = [("lib.R", &*records), ("lib.V", &values)];
-    for line in LINES {
-        let text = reader(line).replace("(b : Box) where", "(b : Box) (h : ?) where");
-        let c = run_as(&files, "lib.U", &text);
-        let t = c.decls.iter().find(|d| d.name == "t").expect("reported");
-        assert_ne!(t.status, crate::session::Status::Rejected, "{line}");
+fn a_pattern_and_a_literal_look_through_nothing() {
+    let c = check(
+        "pattern : P1 → ℕ
+pattern = λ record { before = b ; known = k ; start = s }. s
+own-pattern : P1 → ℕ
+own-pattern = λ record { before = b ; known = k }. b.start
+literal : P0 → P1
+literal p = record { start = zero ; i = zero ; known = at }
+own-literal : P0 → P1
+own-literal p = record { before = p ; known = at }
+",
+    );
+    assert!(!decl(&c, "pattern").errors.is_empty());
+    assert!(!decl(&c, "literal").errors.is_empty());
+    admitted(&c, "own-pattern");
+    admitted(&c, "own-literal");
+}
+
+/// A chain of `n` records, each with a field of its own, and the two paths from the last to the first one's field.
+fn chain(n: usize) -> String {
+    use std::fmt::Write as _;
+    let mut text = String::from("record C0 : Type 0 where\n  x0 : ℕ\n\n");
+    for k in 1..=n {
+        let _ = write!(
+            text,
+            "record C{k} : Type 0 where\n  before : C{}\n  open before use *\n  x{k} : ℕ\n\n",
+            k - 1
+        );
+    }
+    let _ = write!(
+        text,
+        "short : C{n} → ℕ\nshort c = c.x0\nlong : C{n} → ℕ\nlong c = (c{}).x0\nnowhere : C{n} → ℕ\nnowhere c = c.y\n",
+        ".before".repeat(n)
+    );
+    text
+}
+
+/// The longest chain in Rattle's tree has 49 links. The looking is a loop, so a far longer one takes no stack.
+#[test]
+fn a_long_chain() {
+    for n in [49, 1000] {
+        let c = check(&chain(n));
+        assert_eq!(body(&c, "short"), body(&c, "long"), "{n}");
+        assert!(
+            refused(&c, "nowhere").starts_with(&format!("record `C{n}` has no field `y`")),
+            "{n}"
+        );
+        // (the short path costs no more than a fixed share over the long one)
+        let steps = |name| decl(&c, name).steps.elaboration;
+        assert!(
+            steps("short") <= steps("long") * 2 + 100,
+            "{n}: {} against {}",
+            steps("short"),
+            steps("long")
+        );
     }
 }
 
-/// A goal lists the names that the line brought, those under a part of a `×` type too.
-#[test]
-fn a_goal_lists_the_names_of_groups() {
-    let records = records("infixl", "infixr");
-    let text = "from lib.R use N, Left\n\nmod _ (p : N × Left) where\n  open p use 0 as a, 1.{◌∙◌}\n\n  t : N\n  t = ?\n";
-    let c = run_as(&[("lib.R", &records)], "lib.U", text);
-    let t = c.decls.iter().find(|d| d.name == "t").expect("reported");
-    let listed: Vec<_> = t.goals[0].opened.iter().map(|e| &*e.name).collect();
-    assert_eq!(listed, ["a", "◌∙◌"]);
-}
-
-/// A variable with projections is that however it is spelled: the line makes no definition of it.
-#[test]
-fn a_value_is_one_however_it_is_spelled() {
-    let (records, values) = (records("infixl", "infixr"), values("Left"));
-    let files = [("lib.R", &*records), ("lib.V", &values)];
-    for value in ["b.ops", "(b.ops)", "(b).ops", "((b).ops)"] {
-        let text = reader(&format!("open {value} use ◌∙◌"));
-        let c = run_as(&files, "lib.U", &text);
-        let declared: Vec<_> = c.decls.iter().map(|d| &*d.name).collect();
-        assert!(c.accepted(), "{value}");
-        assert_eq!(declared, ["kept", "t"], "{value}");
-    }
-}
-
-/// Each refusal is told once, under the line's first name or the definition that it makes, and what uses its names is skipped, in operator form too.
-#[test]
-fn a_refused_line_is_told_once() {
-    let (records, values) = (records("infixl", "infixr"), values("Left"));
-    let files = [("lib.R", &*records), ("lib.V", &values)];
-    for (value, list, code, at) in [
-        ("b", "ops.{◌∙◌, nope}", "record-has-no-field", "nope"),
-        ("b", "ops.{◌∙◌, hidden}", "private-field", "hidden"),
-        ("b", "nope.{◌∙◌}", "record-has-no-field", "nope"),
-        ("b.ops", "◌∙◌.{◌∙◌}", "open-at-no-record", "◌∙◌"),
-        ("same", "◌∙◌", "open-at-no-record", "same"),
-        ("same b", "ops.{◌∙◌, nope}", "record-has-no-field", "nope"),
-        ("same b", "ops.{◌∙◌, hidden}", "private-field", "hidden"),
-        (
-            "(same b).ops.◌∙◌",
-            "◌∙◌",
-            "open-at-no-record",
-            "same b).ops.◌∙◌",
-        ),
-    ] {
-        let text = reader(&format!("open {value} use {list}"));
-        let c = run_as(&files, "lib.U", &text);
-        let errors: Vec<_> = (c.decls.iter().flat_map(|d| &d.errors))
-            .filter(|e| e.kind != crate::elab::error::ElabErrorKind::DependsOnUnadmitted)
-            .map(|e| (e.message.matter().map(|m| m.code()), e.span.text(&text)))
-            .collect();
-        assert_eq!(errors, [(Some(code), at)], "{text}");
-        assert!(c.stopped.is_none() && !c.accepted(), "{text}");
-    }
-}
-
-/// The editor goes from a name in the list, from a group's field and from a use to the field's declaration, in a block and in a `where` block.
-#[test]
-fn the_editor_is_led_to_the_fields() {
-    use antt_ide::{Analysis, DefSite, Span};
-    let src = "data N : Type 0 where\n  z : N\n\nrecord In : Type 0 where\n  a : N\n\nrecord Out : Type 0 where\n  inner : In\n\n\
-               mod _ (o : Out) where\n  open o use inner.{a as b}\n\n  t : N\n  t = b\n\nu : Out → N\nu p = c\n  where\n    open p use inner.{a as c}\n\n\
-               record Op : Type 0 where\n  ◌∙◌ : N → N → N\n\nv : Op → N\nv q = z ∙ z\n  where\n    infixl 6 ◌∙◌\n    open q use ◌∙◌\n";
-    let analyzed = super::with_large_stack(move |_| {
-        let unlimited = antt_terms::StackBudget::UNLIMITED;
-        crate::ide::analyze_path(super::scratch_path(), src, unlimited, None)
-    });
-    let at = |text: &str| src.find(text).expect("it is there");
-    let declared = |text: &str, name: &str| {
-        vec![DefSite::ThisFile(Span::new(
-            at(text),
-            at(text) + name.len(),
-        ))]
+/// The type of `name`'s one goal, as stated.
+#[track_caller]
+fn goal(c: &Checked, name: &str) -> String {
+    let [goal] = &decl(c, name).goals[..] else {
+        panic!("{name} has not one goal: {:?}", decl(c, name).errors)
     };
-    for (text, field, name) in [
-        ("inner.{a as b", "inner : In", "inner"),
-        ("a as b", "a : N", "a"),
-        ("b}", "a : N", "a"),
-        ("b\n\nu :", "a : N", "a"),
-        ("inner.{a as c", "inner : In", "inner"),
-        ("a as c", "a : N", "a"),
-        ("c}", "a : N", "a"),
-        ("c\n  where", "a : N", "a"),
-        ("∙ z", "◌∙◌ : N", "◌∙◌"),
-    ] {
-        let led = analyzed.definition(at(text) as u32);
-        assert_eq!(led, declared(field, name), "{text}");
+    goal.goal.as_ref().expect("a type").glued.clone()
+}
+
+/// A goal shows the short path where the declared types tell the record, and what it shows is read back as the same type.
+#[test]
+fn a_goal_shows_the_short_path_and_the_short_path_reads_back() {
+    let stated = [
+        // (the statement as its author wrote it, long; what the goal shows)
+        ("At c.before.before.start", "At c.start"),
+        ("At c.before.before.i", "At c.i"),
+        // (a path that ends in a whole earlier record stays)
+        ("Whole c.before.before", "Whole c.before.before"),
+        ("Whole1 c.before", "Whole1 c.before"),
+        // (from a call, which stands in parentheses)
+        (
+            "(f : ℕ → P2) → At (f zero).before.before.start",
+            "At (f 0).start",
+        ),
+    ];
+    let mut text = String::from(
+        "data Whole (p : P0) : Type 0 where\n  whole : Whole p\ndata Whole1 (p : P1) : Type 0 where\n  whole1 : Whole1 p\n",
+    );
+    for (k, (long, _)) in stated.iter().enumerate() {
+        let binds = if long.starts_with("(f") { " f" } else { "" };
+        text += &format!("g{k} : (c : P2) → {long}\ng{k} c{binds} = ?\n");
+    }
+    let c = check(&text);
+    let mut back = text.clone();
+    for (k, (long, short)) in stated.iter().enumerate() {
+        assert_eq!(goal(&c, &format!("g{k}")), *short, "{long}");
+        // (the print, pasted where the statement stood, states the same: the one is handed over for the other)
+        let (binder, result) = match long.strip_prefix("(f : ℕ → P2) → ") {
+            Some(result) => ("(f : ℕ → P2) ", result),
+            None => ("", *long),
+        };
+        let f = if binder.is_empty() { "" } else { " f" };
+        back += &format!("b{k} : (c : P2) {binder}→ {result} → {short}\nb{k} c{f} x = x\n");
+    }
+    let c = check(&back);
+    (0..stated.len()).for_each(|k| admitted(&c, &format!("b{k}")));
+}
+
+/// Parents that are named after places reach a whole earlier record from any later one, and it is shown so. A parent named like the one above it is no clash, and the nearest is meant.
+#[test]
+fn a_parents_own_name_reaches_a_whole_earlier_record() {
+    let c = check(
+        "data Is (p : P0) : Type 0 where
+  is : Is p
+record Q1 : Type 0 where
+  at-start : P0
+  open at-start use *
+  a : ℕ
+record Q2 : Type 0 where
+  at-loop : Q1
+  open at-loop use *
+  b : ℕ
+short : Q2 → P0
+short c = c.at-start
+long : Q2 → P0
+long c = c.at-loop.at-start
+shown : (c : Q2) → Is c.at-loop.at-start
+shown c = ?
+record Q3 : Type 0 where
+  at-start : Q2
+  open at-start use *
+nearest : Q3 → Q2
+nearest c = c.at-start
+",
+    );
+    assert_eq!(body(&c, "short"), body(&c, "long"));
+    assert_eq!(goal(&c, "shown"), "Is c.at-start");
+    admitted(&c, "nearest");
+}
+
+/// A plain `open` is seen in its module and below it, `pub open` everywhere. A private field down the chain clashes as a public one does, behind a plain `open` too.
+#[test]
+fn what_is_private_down_the_chain() {
+    let low = "pub data ℕ : Type 0 where\n  zero : ℕ\n\npub data At (n : ℕ) : Type 0 where\n\npub record T : Type 0 where\n  pub x : ℕ\n  y : ℕ\n\n\
+               pub record Wide : Type 0 where\n  pub t : T\n  pub open t use *\n\npub record Shut : Type 0 where\n  pub t : T\n  open t use *\n\npub home : Shut → ℕ\nhome c = c.x\n";
+    let app = "from lib.Low use ℕ, At, T, Wide, Shut\n\nwide : Wide → ℕ\nwide c = c.x\n\nhidden : Wide → ℕ\nhidden c = c.y\n\nshut : Shut → ℕ\nshut c = c.x\n\n\
+               shown : (c : Shut) → At c.t.x\nshown c = ?\n\nrecord R : Type 0 where\n  m : T\n  open m use *\n  y : ℕ\n\nrecord S : Type 0 where\n  m : Shut\n  open m use *\n  x : ℕ\n\n\
+               record Z : Type 0 where\n  t : Shut\n  open t use *\n\nlisted : Z → ℕ\nlisted c = ?\n";
+    let from = |module: &'static str| {
+        antt_terms::with_large_stack(move |stack| {
+            let low = [("lib.Low".to_string(), low.to_string())];
+            let mut low = crate::session::MemoryModules(low.into_iter().collect());
+            let options = CheckOptions {
+                allow_holes: true,
+                ..CheckOptions::on(stack)
+            };
+            crate::session::check_with(app, module, &mut low, options)
+        })
+    };
+    let (outside, below) = (from("lib.App"), from("lib.Low.Below"));
+    assert!(refused(&outside, "hidden").contains("the field `y` of record `T` is private"));
+    assert!(refused(&outside, "shut").starts_with("record `Shut` has no field `x`"));
+    assert_eq!(goal(&outside, "shown"), "At c.t.x");
+    assert_eq!(goal(&below, "shown"), "At c.x");
+    // (`c.t` means the nearer field, so the one behind it is not listed under that name)
+    let listed = crate::report::lines_beside_the_context(&decl(&outside, "listed").goals[0]);
+    assert_eq!(listed, ["c.t : Shut"]);
+    for name in ["hidden", "shut"] {
+        assert_eq!(decl(&below, name).status, Status::Admitted, "{name}");
+    }
+    for c in [&outside, &below] {
+        assert_eq!(decl(c, "wide").status, Status::Admitted);
+        assert!(refused(c, "R").starts_with("the field `y` is named like a field of record `T`"));
+        assert!(refused(c, "S").starts_with("the field `x` is named like a field of record `T`"));
     }
 }
 
-/// `antt fmt` lays the list out as it does a `use` line's groups.
+/// A label that is a number is a label like another.
 #[test]
-fn the_list_is_formatted_as_a_use_lines_groups_are() {
-    let stack = antt_terms::StackBudget::UNLIMITED;
-    let format = |text: &str| crate::fmt::format(text, stack).expect("it parses");
-    for (text, laid) in [
-        (
-            "open  f x  use   a ,b.{ c as d, 0.{1 as e,} } , \n",
-            "open f x use a, b.{c as d, 0.{1 as e}}\n",
-        ),
-        (
-            "open r use -_, f.{ -_, _! }\n",
-            "open r use -_, f.{ -_, _! }\n",
-        ),
-        (
-            "open do\n      b\n    use unit\n",
-            "open do b\n  use unit\n",
-        ),
-        (
-            "open r use a.b as c,\n d.0.{e.f}\n",
-            "open r use a.b as c, d.0.{e.f}\n",
-        ),
-        (
-            "open r use\n  a, b.{ -- why\n c}\n",
-            "open r use\n    a,\n    b.{ -- why\n      c,\n    }\n",
-        ),
+fn a_number_is_looked_for_too() {
+    let c = check(
+        "record N0 : Type 0 where
+  0 : ℕ
+  1 : ℕ
+record N1 : Type 0 where
+  before : N0
+  open before use *
+  2 : ℕ
+record Clash : Type 0 where
+  before : N0
+  open before use *
+  0 : ℕ
+short : N1 → ℕ
+short c = c.1
+long : N1 → ℕ
+long c = c.before.1
+shown : (c : N1) → At c.before.1
+shown c = ?
+",
+    );
+    assert_eq!(body(&c, "short"), body(&c, "long"));
+    assert!(refused(&c, "Clash").starts_with("the field `0` is named like a field of record `N0`"));
+    assert_eq!(goal(&c, "shown"), "At c.1");
+}
+
+/// A refusal's two sides show the short path too, and are told apart where they would read alike.
+#[test]
+fn a_refusal_shows_the_short_path() {
+    let c = check("r : (c : P2) → At c.before.before.start → At c.before.before.i\nr c x = x\n");
+    let said = refused(&c, "r");
+    assert!(
+        said.contains("At c.start") && said.contains("At c.i") && !said.contains(".before"),
+        "{said}"
+    );
+}
+
+/// At 49 links, the longest chain of Rattle's tree, and far past it.
+#[test]
+fn a_goal_at_the_end_of_a_long_chain() {
+    for n in [49, 300] {
+        let text = format!(
+            "{}g : (c : C{n}) → At (c{}).x0\ng c = ?\n",
+            chain(n),
+            ".before".repeat(n)
+        );
+        assert_eq!(goal(&check(&text), "g"), "At c.x0", "{n}");
+    }
+}
+
+/// The lists at a hole go on behind the parent, the nearest record first, and name each field as the text writes it.
+#[test]
+fn the_lists_at_a_hole_follow_the_parent() {
+    let c = check("g : P2 → ℕ\ng c = ?\n");
+    let goal = &decl(&c, "g").goals[0];
+    assert_eq!(
+        crate::report::lines_beside_the_context(goal),
+        [
+            "c.last : At c.i",
+            "c.before : P1",
+            "c.known : At c.start",
+            "c.i : ℕ",
+            "c.start : ℕ"
+        ]
+    );
+    let paths: Vec<String> = (goal.records[0].paths.iter().map(|p| p.join("."))).collect();
+    assert_eq!(paths, ["last", "before", "known", "i", "start"]);
+    let c = check(&format!("{}g : C300 → ℕ\ng c = ?\n", chain(300)));
+    let record = &decl(&c, "g").goals[0].records[0];
+    assert_eq!((record.fields.len(), record.left_out), (96, 206));
+    assert_eq!((record.paths.len(), record.paths_are_whole), (302, true));
+}
+
+/// A tactic goes down a chain of parents past its bounds on records and depth, and into a parent above `Type 0`.
+#[test]
+fn a_tactic_follows_the_parent() {
+    let far = chain(200).replace("x0 : ℕ\n\n", "x0 : ℕ\n  found : At (suc zero)\n\n");
+    let large = "record L0 : Type 1 where\n  T : Type 0\n  t : T\n\nrecord L1 : Type 1 where\n  before : L0\n  open before use *\n  n : ℕ\n\n";
+    let c = check(&format!(
+        "{far}{large}g : C200 → At (suc zero)\ng c = search\nh : (c : L1) → c.T\nh c = search\n"
+    ));
+    admitted(&c, "g");
+    admitted(&c, "h");
+}
+
+/// The facts come in the order that one flat record would give: near steps with many inner records do not use up the bound before the oldest steps are entered.
+#[test]
+fn a_tactic_takes_the_chain_as_one_record() {
+    let inner = "record In : Type 0 where\n  y : ℕ\n\nrecord Step : Type 0 where\n  a : In\n  b : In\n  c : In\n\nrecord First : Type 0 where\n  found : At (suc zero)\n\n";
+    let steps = (1..=60).fold(chain(60), |text, k| {
+        text.replace(&format!("x{k} : ℕ"), &format!("x{k} : Step"))
+    });
+    let steps = steps.replace("x0 : ℕ\n\n", "x0 : ℕ\n  first : First\n\n");
+    let c = check(&format!(
+        "{inner}{steps}g : C60 → At (suc zero)\ng c = search\n"
+    ));
+    admitted(&c, "g");
+}
+
+/// Where many old steps use up the bound, a fact deep in the newest step is found all the same.
+#[test]
+fn a_tactic_comes_deep_into_the_newest_step() {
+    let inner = "record In : Type 0 where\n  y : ℕ\n\nrecord Step : Type 0 where\n  a : In\n  b : In\n  c : In\n\n\
+                 record Deep : Type 0 where\n  found : At (suc zero)\n\nrecord Last : Type 0 where\n  deep : Deep\n\n";
+    let steps = (1..60).fold(chain(60), |text, k| {
+        text.replace(&format!("x{k} : ℕ"), &format!("x{k} : Step"))
+    });
+    let steps = steps.replace("x60 : ℕ", "x60 : Last");
+    let c = check(&format!(
+        "{inner}{steps}g : C60 → At (suc zero)\ng c = search\n"
+    ));
+    admitted(&c, "g");
+}
+
+/// A record that opens an empty one and adds nothing is not counted, as an empty record is not; and many long chains at one call are cut by the walk's steps.
+#[test]
+fn the_walk_keeps_its_bounds_along_chains() {
+    let many = |ty: &str, n| {
+        (0..n)
+            .map(|k| format!("  e{k} : {ty}\n"))
+            .collect::<String>()
+    };
+    let first = "record First : Type 0 where\n  found : At (suc zero)\n\n";
+    let empty =
+        "record E0 : Type 0 where\n\nrecord E1 : Type 0 where\n  p : E0\n  open p use *\n\n";
+    let c = check(&format!(
+        "{first}{empty}record O : Type 0 where\n{}  first : First\n\ng : O → At (suc zero)\ng c = search\n",
+        many("E1", 132)
+    ));
+    admitted(&c, "g");
+    let c = check(&format!(
+        "{}record O : Type 0 where\n{}\ng : O → At (suc zero)\ng c = search\n",
+        chain(1000),
+        many("C1000", 120)
+    ));
+    assert!(refused(&c, "g").contains("1000000"), "{}", refused(&c, "g"));
+}
+
+#[test]
+fn the_formatter_keeps_the_line() {
+    for text in [
+        "pub record R {ℓ} (A : Type ℓ) : Type ℓ where\n  pub p : M.P (A × A)\n  pub open p use *\n  pub x : ℕ\n",
+        "record R : Type 0 where\n  p : P\n  open p use *\n\nf : ℕ\n",
     ] {
-        assert_eq!(format(text), laid);
-        assert_eq!(format(laid), laid);
+        let formatted = crate::fmt::format(text, antt_terms::StackBudget::UNLIMITED);
+        assert_eq!(formatted.expect("parses"), text);
+    }
+}
+
+#[test]
+fn where_the_line_may_stand() {
+    let c = check(
+        "record Private : Type 0 where
+  p : P0
+  pub open p use *
+",
+    );
+    assert!(
+        refused(&c, "Private").starts_with("this `open` is marked `pub`, and the field `p` is not")
+    );
+    for (body, words) in [
+        ("open p use *", "directly under the field"),
+        (
+            "p : P0\n  q : P0\n  open p use *",
+            "directly under the field",
+        ),
+        (
+            "p : P0\n  open p use *\n  open p use *",
+            "directly under the field",
+        ),
+        ("p : P0\n  open (p) use *", "a field name"),
+        ("p : P0\n  open p", "`use *`"),
+        ("open : P0", "«open»"),
+    ] {
+        let text = format!("record R : Type 0 where\n  {body}\n");
+        let Err(refused) = crate::parse_file(&text, antt_terms::StackBudget::UNLIMITED) else {
+            panic!("{text}")
+        };
+        let said = refused.render(&text);
+        assert!(said.contains(words), "{said}");
+    }
+}
+
+/// The advice on where a field is names nothing that antt put in, and is given behind a parent too.
+#[test]
+fn the_advice_on_a_missing_field_holds_beside_parents() {
+    let c = check(
+        "record W : Type 0 where
+  w : ℕ
+record C0 : Type 0 where
+  b : W
+record C1 : Type 0 where
+  before : C0
+  open before use *
+  y : ℕ
+record C2 : Type 0 where
+  before : C1
+f : C2 → ℕ
+f c = c.before.b.y
+g : C1 → ℕ
+g c = c.w
+",
+    );
+    assert_eq!(
+        refused(&c, "f"),
+        "record `W` has no field `y` — the fields that can be named here are `w`"
+    );
+    assert!(refused(&c, "g").ends_with("write `.before.b.w` in place of `.w`"));
+}
+
+/// Any field may be opened, and several.
+#[test]
+fn several_fields_are_opened() {
+    let c = check(
+        "record Fam (n : ℕ) : Type 0 where
+  holds : At n
+  pick : {m : ℕ} → At m → ℕ
+record Two : Type 0 where
+  n : ℕ
+  p : P2
+  open p use *
+  q : Fam p.start
+  open q use *
+  again : At p.start
+short : (c : Two) → At c.p.before.before.start
+short c = c.holds
+long : (c : Two) → At c.p.before.before.start
+long c = c.q.holds
+found : (c : Two) → At c.start
+found c = search
+shown : (c : Two) → At (c.q.pick c.p.last)
+shown c = ?
+record Numbered : Type 0 where
+  0 : P0
+  open 0 use *
+numbered : Numbered → ℕ
+numbered c = c.start
+record Diamond : Type 0 where
+  p : P1
+  open p use *
+  q : P0
+  open q use *
+record Renamed : Type 0 where
+  p : P1
+  open p use *
+  q : P0
+  open q use start as again
+record Branches : Type 0 where
+  p : P1
+  open p use *
+  q : Q1
+  open q use *
+".replace("record Branches", "record Z : Type 0 where\n  z : ℕ\nrecord Q1 : Type 0 where\n  before : Z\n  open before use *\nrecord Branches").as_str(),
+    );
+    assert_eq!(body(&c, "short"), body(&c, "long"));
+    for name in ["Two", "found", "numbered", "Renamed"] {
+        admitted(&c, name);
+    }
+    assert_eq!(goal(&c, "shown"), "At (c.pick c.last)");
+    assert!(refused(&c, "Diamond").contains("lead to record `P0` twice"));
+    assert!(refused(&c, "Diamond").contains("`open f use x as y`"));
+    assert!(refused(&c, "Branches").contains("two fields named `before`"));
+}
+
+const MONOID: &str = "record Mag (A : Type 0) : Type 0 where
+  infixl 7 ◌∙◌
+  ◌∙◌ : A → A → A
+  unit : A
+record Pointed (A : Type 0) : Type 0 where
+  mag : Mag A
+  open mag use *
+  point : A
+";
+
+/// Below `use *` a field behind the opened one is named bare, an operator with its fixity, unless something in scope has the name.
+#[test]
+fn what_a_star_brings_is_named_bare() {
+    let c = check(&format!(
+        "{MONOID}point : ℕ
+point = zero
+record Laws : Type 0 where
+  p : Pointed ℕ
+  open p use *
+  assoc : (a b c : ℕ) → At (a ∙ b ∙ c) → At (unit ∙ a)
+  outer : At point
+long : (l : Laws) (a b c : ℕ) → At (l.◌∙◌ (l.◌∙◌ a b) c) → At (l.◌∙◌ l.unit a)
+long l = l.assoc
+not_the_field : (l : Laws) → At point
+not_the_field l = l.outer
+record Dotted : Type 0 where
+  p : Pointed ℕ
+  open p use *
+  x : At mag.unit → At (mag).unit
+dotted : (d : Dotted) → At d.p.mag.unit → At d.unit
+dotted d = d.x
+record Bound : Type 0 where
+  p : Pointed ℕ
+  open p use *
+  x : (∙ : ℕ) → At ∙
+record Ops : Type 0 where
+  infix 2 if◌then◌ if◌then◌else◌
+  if◌then◌ : ℕ → ℕ → ℕ
+  if◌then◌else◌ : ℕ → ℕ → ℕ → ℕ
+record Shared : Type 0 where
+  p : Ops
+  open p use *
+  x : At (if zero then zero else zero)
+record Part : Type 0 where
+  p : Ops
+  open p use *
+  then : ℕ
+record Snake : Type 0 where
+  max_len : ℕ
+record Letters : Type 0 where
+  p : Snake
+  open p use *
+  len : At max_len
+record Fixity : Type 0 where
+  p : Pointed ℕ
+  open p use *
+  infixl 3 ◌∙◌
+  x : At (unit ∙ unit)
+record Plain : Type 0 where
+  ◌⊕◌ : ℕ → ℕ → ℕ
+record NoFixity : Type 0 where
+  p : Plain
+  open p use *
+  x : At (zero ⊕ zero)
+record Nowhere : Type 0 where
+  p : P0
+  open p use *
+  x : At strt
+record Untold : Type 0 where
+  p : ℕ
+  open p use *
+  x : At start → At start.i
+record Second : Type 0 where
+  p : P0
+  open p use *
+  x : At i
+  q : Pointed ℕ
+  open q use *
+  y : At (start ∙ unit)
+"
+    ));
+    for name in [
+        "long",
+        "not_the_field",
+        "dotted",
+        "Bound",
+        "Shared",
+        "Part",
+        "Letters",
+        "Second",
+    ] {
+        admitted(&c, name);
+    }
+    assert!(refused(&c, "Fixity").starts_with("this fixity names"));
+    assert!(refused(&c, "NoFixity").contains("declare one where it is declared"));
+    assert!(refused(&c, "Nowhere").starts_with("`strt` is not in scope"));
+    assert!(
+        refused(&c, "Untold").starts_with("a field can be opened if its type is a declared record")
+    );
+}
+
+/// What `*` brings yields to the parts of an operator that is bound below the line, and not to what another `*` brings.
+#[test]
+fn a_star_yields_to_operators_bound_below() {
+    let c = check(
+        "record Near : Type 0 where
+  infix 2 a◌b◌ ◌y
+  y : ℕ
+  a◌b◌ : ℕ → ℕ → ℕ
+  ◌y : ℕ → ℕ → ℕ
+record Own : Type 0 where
+  infix 2 ◌y◌
+  p : Near
+  open p use *
+  ◌y◌ : ℕ → ℕ → ℕ
+  part : At (zero y zero)
+  section : At ((◌y zero) zero)
+  binder : (a◌b : ℕ → ℕ → ℕ) → At (a zero b zero)
+section : (o : Own) → At (o.◌y◌ zero zero)
+section o = o.section
+binder : (o : Own) (f : ℕ → ℕ → ℕ) → At (f zero zero)
+binder o = o.binder
+record Listed : Type 0 where
+  p : Near
+  open p use *
+  q : Own
+  open q use ◌y◌
+  part : At (zero y zero)
+record Neg : Type 0 where
+  infix 8 -◌
+  -◌ : ℕ → ℕ
+record Sub : Type 0 where
+  infixl 6 ◌-◌
+  ◌-◌ : ℕ → ℕ → ℕ
+record Both : Type 0 where
+  neg : Neg
+  open neg use *
+  sub : Sub
+  open sub use *
+  x : At (zero - - zero)
+record Op : Type 0 where
+  infix 2 ◌start◌
+  ◌start◌ : ℕ → ℕ → ℕ
+record Either : Type 0 where
+  p : P0
+  open p use *
+  q : Op
+  open q use *
+  x : At (zero start zero)
+",
+    );
+    for name in ["section", "binder", "Listed", "Both"] {
+        admitted(&c, name);
+    }
+    assert!(refused(&c, "Either").starts_with("`start` is both a name and a part"));
+}
+
+/// Before a dot a module comes first, and in parentheses the name is the field.
+#[test]
+fn a_module_comes_before_what_a_star_brings() {
+    let low = "pub data ℕ : Type 0 where\n  zero : ℕ\n\npub data At (n : ℕ) : Type 0 where\n\npub record T : Type 0 where\n  pub x : ℕ\n\n\
+               pub record U : Type 0 where\n  pub low : T\n\nabbrev pub x : ℕ\nx = zero\n";
+    let app = "from lib.Low use At, U, zero\nuse lib.Low as low\n\nrecord R : Type 0 where\n  u : U\n  open u use *\n  both : At low.x → At (low).x\n\n\
+               read : (r : R) → At zero → At r.u.low.x\nread r = r.both\n";
+    let c = antt_terms::with_large_stack(move |stack| {
+        let low = [("lib.Low".to_string(), low.to_string())];
+        let mut low = crate::session::MemoryModules(low.into_iter().collect());
+        crate::session::check_with(app, "lib.App", &mut low, CheckOptions::on(stack))
+    });
+    admitted(&c, "read");
+}
+
+/// A list lets its names through, and no other; below the line they hide what is called so outside.
+#[test]
+fn a_list_narrows_what_comes_through() {
+    let c = check(&format!(
+        "{MONOID}record Listed : Type 0 where
+  p : Pointed ℕ
+  open p use ◌∙◌, point
+  q : Pointed ℕ
+  open q use unit
+  law : At (point ∙ unit ∙ point)
+long : (l : Listed) → At (l.p.◌∙◌ (l.p.◌∙◌ l.p.point l.q.unit) l.p.point)
+long l = l.law
+short : (l : Listed) → At (l.◌∙◌ l.point l.unit)
+short l = ?
+unlisted : Listed → Mag ℕ
+unlisted l = l.mag
+shown : (l : Listed) → At l.p.mag.unit
+shown l = ?
+record Above : Type 0 where
+  l : Listed
+  open l use *
+  mag : At unit
+record Clash : Type 0 where
+  l : Listed
+  open l use *
+  unit : ℕ
+record Twice : Type 0 where
+  p : Pointed ℕ
+  open p use unit
+  q : Pointed ℕ
+  open q use unit
+record Missing : Type 0 where
+  p : Pointed ℕ
+  open p use none
+record Hides : Type 0 where
+  p : P0
+  open p use i
+  x : At i
+"
+    ));
+    for name in ["Listed", "long", "Above", "Hides"] {
+        admitted(&c, name);
+    }
+    assert_eq!(goal(&c, "short"), "At (l.◌∙◌ l.point l.unit)");
+    assert_eq!(goal(&c, "shown"), "At l.p.unit");
+    assert!(refused(&c, "unlisted").starts_with("record `Listed` has no field `mag`"));
+    assert!(refused(&c, "Clash").starts_with("the field `unit` is named like"));
+    assert!(refused(&c, "Missing").starts_with("record `Pointed` has no field `none`"));
+    assert!(!decl(&c, "Twice").errors.is_empty());
+}
+
+/// A list may give a field another name, and reach into a field of the opened one. The name holds below the line, after a value, and through a record above.
+#[test]
+fn a_list_renames_and_has_groups() {
+    let c = check(&format!(
+        "{MONOID}record Pair : Type 0 where
+  left : Pointed ℕ
+  open left use ◌∙◌ as ◌◃◌, point as unit
+  right : record {{ inner : Pointed ℕ }} × ℕ
+  law : At (unit ◃ unit ◃ unit)
+record Deep : Type 0 where
+  p : Pair
+  open p use unit as one, right.{{0.{{inner.{{unit as other}}}}}}
+  x : At other
+record Above : Type 0 where
+  d : Deep
+  open d use *
+  y : At one
+short : (a : Above) → At a.one → At a.other
+short a h = a.x
+long : (a : Above) → At a.d.p.left.point → At a.d.p.right.0.inner.mag.unit
+long = short
+shown : (a : Above) → At a.one
+shown a = ?
+old_name : Pair → ℕ
+old_name c = c.point
+record Onto : Type 0 where
+  p : Pointed ℕ
+  open p use point as later
+  later : ℕ
+"
+    ));
+    for name in ["Pair", "Deep", "Above", "short", "long"] {
+        admitted(&c, name);
+    }
+    assert_eq!(goal(&c, "shown"), "At a.p.left.point");
+    assert!(refused(&c, "old_name").starts_with("record `Pair` has no field `point`"));
+    assert!(refused(&c, "Onto").starts_with("the field `later` is named like"));
+    assert!(refused(&c, "Onto").ends_with("where `as` can give it another name)"));
+}
+
+/// A listed name may have a fixity line of its own, which goes with the name to a record above and to a block.
+#[test]
+fn a_listed_name_takes_its_fixity_along() {
+    let c = check(&format!(
+        "{MONOID}record Ring : Type 0 where
+  add : Mag ℕ
+  open add use ◌∙◌ as ◌+◌, unit as naught
+  mul : Mag ℕ
+  open mul use ◌∙◌ as ◌*◌
+  infixl 6 ◌+◌
+  infixr 7 ◌*◌
+  law : At (naught + naught * naught * naught)
+record Above : Type 0 where
+  ring : Ring
+  open ring use *
+  again : At (naught + naught * naught * naught)
+same : (a : Above) → At (a.◌+◌ a.naught (a.◌*◌ a.naught (a.◌*◌ a.naught a.naught)))
+same a = a.again
+record Again : Type 0 where
+  above : Above
+  open above use ◌*◌, naught
+  infixl 7 ◌*◌
+record Top : Type 0 where
+  again : Again
+  open again use *
+  left : At (naught * naught * naught)
+nearest : (t : Top) → At (t.◌*◌ (t.◌*◌ t.naught t.naught) t.naught)
+nearest t = t.left
+mod _ (a : Above) where
+  open a use ◌+◌, ◌*◌, naught, law
+  in_a_block : At (naught + naught * naught * naught)
+  in_a_block = law
+in_a_clause : (a : Above) → ℕ
+in_a_clause a = naught + naught * naught * naught
+  where
+    open a use ◌+◌, ◌*◌, naught
+"
+    ));
+    for name in ["Above", "same", "nearest", "in_a_block", "in_a_clause"] {
+        admitted(&c, name);
     }
 }

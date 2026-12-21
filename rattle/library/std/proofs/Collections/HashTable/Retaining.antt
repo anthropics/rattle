@@ -1,256 +1,141 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of `hash_map/sifting.rt`.
+-- The goals of a search.
 from RattleGenerated.Prelude use ThisTarget
-mod Retaining {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set_same, drop_at
-from Rattle.core.specs.Unsafe.Slot use contents
+mod Searching {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from Rattle.core.specs.Lemmas.Traits.Hash use hashes_alike
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
 use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.HashTable.Changes use one_apart, unchanged
-from Rattle.std.crate.proofs.Collections.HashTable.Passing {𝓁} use none_left, one_more
-from Rattle.std.crate.proofs.Collections.HashTable.Slots {𝓁} use empty_at, none_is_picked
-from Rattle.std.crate.proofs.Collections.Hashed.Hashes use by_writing, same_hashes, then_keeps
-from Rattle.std.crate.proofs.Collections.Sifting {𝓁} use begins
-from Rattle.std.specs.Collections.HashTable use Steps, is_ahead, is_used
-from Rattle.std.specs.Collections.HashTable.Slots use IsLaidOut
-from Rattle.std.specs.Collections.Hashed.Visiting use
-    OnKeys, Progress, Seeks, Tests, ends, keeps, takes
-from Rattle.std.specs.Collections.RawMap use Holds, Raw, ahead, entries, progress
-from Rattle.std.specs.Collections.Sifting {𝓁} use Keeper
-from RattleOwnership.References use MutValue
-from native.List use drop, drop_of_length-le, get_elem?, set, set-set
-from std.Bool use Bool, cond, false, true
-from std.List use List, Permᴰ, [], ◌∷◌
-use std.List.Permᴰ
+from Rattle.std.crate.proofs.Collections.HashTable.Changes use from_index, to_index
+from Rattle.std.crate.proofs.Collections.HashTable.Probes use
+    AreMatches, are_used, goes_on, is_later, tries_later, will_try
+from Rattle.std.crate.proofs.Collections.HashTable.Slots {𝓁} use when_picked
+from Rattle.std.specs.Collections.HashTable.Layout use Leads, entries
+from Rattle.std.specs.Collections.Query use against
+from Rattle.std.specs.Lemmas.Hashed use absent
+from std.Bool use Bool
 from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Retaining
-
-pub collections-hash_map-sifting-impl-RawMap-K-V-retain-new-cursor-requires :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-retain-new-cursor-requires-goal
-collections-hash_map-sifting-impl-RawMap-K-V-retain-new-cursor-requires _ it = none_is_picked it.invariant_of-self.is_laid_out
-
-pub collections-hash_map-sifting-impl-RawMap-K-V-retain-loop-cursor-init :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-retain-loop-cursor-init-goal
-collections-hash_map-sifting-impl-RawMap-K-V-retain-loop-cursor-init g it = ((0,
-      λ i. grind only (it.new-cursor.ensures.value i, it.fields_of-self.is),
-      begins g.F-FnMut.post it.args.keep _ _ _ refl refl),
-    same_hashes _)
-
-pub collections-hash_map-sifting-impl-RawMap-K-V-retain-loop-cursor-preserved :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-retain-loop-cursor-preserved-goal
-collections-hash_map-sifting-impl-RawMap-K-V-retain-loop-cursor-preserved g it =
-    let old = it.loop-cursor in
-    let slot = it.in-Some.field-0 in
-    let opened = sym it.fields_of-self-2.is in
-    let lent = it.at_mut-key in
-    let key = (lent.result.0).now in
-    let value = lent.result.1 in
-    let written = then_keeps old.invariant.1 (by_writing lent.ensures.writes).hashes in
-    let overwrites = lent.ensures.overwrites in
-    (one_more g.F-FnMut.post old.self it.if-not-keep.self slot (key, value.old) value.new
-        it.keep.result old.invariant.0
-        (subst (λ map. IsLaidOut (is_used map.table) map.table map.table.len map.slots) opened
-          it.invariant_of-self-2.is_laid_out)
-        (subst (λ map. Steps map.table old.cursor slot it.borrow-next.new) opened
-          (it.next.ensures.steps slot it.in-Some.is))
-        overwrites.was it.keep.ensures.value
-        (elim it.if-not-keep.branch [
-          | inl way ↦ grind only (way.self-is, way.if-not-keep.is, way.take.ensures.empties,
-              overwrites.slots, set-set old.self.slots slot (some (key, value.new)) none)
-          | inr way ↦ grind only (way.self-is, way.if-not-keep.is, overwrites.slots)
-        ])
-        λ other differs. elim it.if-not-keep.branch [
-          | inl way ↦
-              grind only (way.self-is, way.take.ensures.uses other differs, overwrites.table)
-          | inr way ↦ grind only (way.self-is, overwrites.table)
-        ],
-      elim it.if-not-keep.branch [
-        | inl way ↦ rw way.self-is (then_keeps written way.take.ensures.takes.hashes)
-        | inr way ↦ rw way.self-is written
+pub collections-hash_map-by_position-impl-RawMap-K-V-find_by-loop-lanes-init :
+    needs.collections-hash_map-by_position-impl-RawMap-K-V-find_by-loop-lanes-init-goal
+collections-hash_map-by_position-impl-RawMap-K-V-find_by-loop-lanes-init _ it =
+    let table = it.args.self.now.table in
+    let (at, missed) = it.homes.invariant in
+    let same : it.windows.result.bytes ≡ table.bytes = grind in
+    let matches =
+      subst (λ bytes. AreMatches bytes it.homes.probe it.tags.result it.matches-lanes.result) same
+        it.matches-lanes.ensures.value in
+    (are_used table at it.tags.ensures.value (rw it.fields_of-self.is it.windows.ensures.is_table)
+        matches,
+      λ slot entry found leads. elim (missed slot entry found leads) [
+        | inl later ↦ inl (will_try table at it.tags.ensures.value matches later)
+        | inr refused ↦ inr refused
       ])
 
-pub collections-hash_map-sifting-impl-RawMap-K-V-retain-returns-clause-retains :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-retain-returns-clause-retains-goal
-collections-hash_map-sifting-impl-RawMap-K-V-retain-returns-clause-retains g it =
-    let last = it.loop-cursor in
-    let opened = sym it.fields_of-self-2.is in
-    rw it.end-self (_, _, Permᴰ.refl _,
-      none_left g.F-FnMut.post last.self last.invariant.0
-        (subst (λ map. IsLaidOut (is_used map.table) map.table map.table.len map.slots) opened
-          it.invariant_of-self-2.is_laid_out)
-        (subst (λ map. (i : _) → is_ahead map.table last.cursor i ≡ false) opened
-          λ i. (it.next.ensures.ends it.in-None.is i).0),
-      Permᴰ.refl _)
+pub collections-hash_map-by_position-impl-RawMap-K-V-find_by-key_at-requires :
+    needs.collections-hash_map-by_position-impl-RawMap-K-V-find_by-key_at-requires-goal
+collections-hash_map-by_position-impl-RawMap-K-V-find_by-key_at-requires _ it =
+    rw it.as_slice.ensures.value (
+      when_picked it.invariant_of-self.is_laid_out _
+        (grind (it.loop-lanes.invariant.0 _ it.first_lane.ensures.value.has)))
 
--- ---- Extracting
+pub collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-test-clause-found :
+    needs.collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-test-clause-found-goal
+collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-test-clause-found g it slot
+      e =
+    let (value, found) = it.key_at.ensures.value in
+    ((it.key_at.result.now, value),
+      (to_index it.args.self.now.slots slot
+        (grind only (e, found, it.fields_of-self.is, it.as_slice.ensures)),
+      subst (g.F-Fn.post it.args.test _) it.if-test.is it.test.ensures.value))
 
-mod _ {A : Type 0} where
-  from_here : (slots : List A) (slot : ℕ) {x : A}
-      → get_elem? slots slot ≡ some x
-      → drop slot slots ≡ x ∷ drop (slot + 1) slots
-  from_here slots slot {x} found =
-      let next : suc slot ≡ slot + 1 = omega in
-      drop_at slots slot found ∙ ap (λ n. x ∷ drop n slots) next
-
-  later_stay : (slots : List A) (slot next : ℕ) (x : A)
-      → next ≡ suc slot
-      → drop next (set slots slot x) ≡ drop next slots
-  later_stay [] _ _ _ _ = refl
-  later_stay (_ ∷ _) zero _ _ e = rw e refl
-  later_stay (_ ∷ rest) (suc slot) _ x e = rw e (later_stay rest slot (suc slot) x refl)
-
-tested :
-    {K V F : Type 0} (gives : Keeper F K V) (old new : Raw K V) (slot : ℕ) (entry : K × V)
-    (value : V) (passes : Bool) (test next : F)
-    → Holds old slot entry
-    → gives test (record { now = entry.0 }, record { old = entry.1; new = value }) passes next
-    → new.slots ≡ set old.slots slot (cond passes none (some (entry.0, value)))
-    → Tests gives (progress old slot test) entry value passes (progress new (slot + 1) next)
-tested {K} {V} _ old _ slot entry value passes _ _ found gave written =
-    let others = contents (set old.slots slot none) in
-    let kept : K × V = (entry.0, value) in
-    record {
-      rest =
-          rw (written, later_stay old.slots slot (slot + 1) (cond passes none (some kept)) omega,
-              from_here old.slots slot found)
-            (Permᴰ.refl _);
-      answer = gave;
-      others = others;
-      was =
-          subst (λ it. Permᴰ (contents it) (entry ∷ others)) (unchanged old.slots slot found)
-            (Permᴰ.symm (one_apart old.slots slot entry found));
-      is =
-          rw written
-            (elim passes
-              as (λ it.
-                Permᴰ (cond it others (kept ∷ others))
-                  (contents (set old.slots slot (cond it none (some kept))))) [
-                    | true ↦ Permᴰ.refl _
-                    | false ↦ one_apart old.slots slot kept found
-                  ]);
-    }
-
--- A closure that only calls the one that it borrows.
-mod _ {K V Outer F : Type 0} (gives : Keeper F K V) (outer : Keeper Outer K V)
-    (inner : Outer → MutValue F)
-    (calls : (it : Outer) (entry : _) (answer : Bool) (next : Outer)
-      → outer it entry answer next
-      → gives (inner it).old entry answer (inner next).old
-        × ((inner next).new ≡ (inner it).new)) where
-  abbrev within : Progress K V Outer → Progress K V F
-  within it = record { map = it.map; rest = it.rest; test = (inner it.test).old }
-
-  tests_within : {before after : Progress K V Outer} {entry : K × V} {value : V} {passes : Bool}
-      → Tests outer before entry value passes after
-      → Tests gives (within before) entry value passes (within after)
-  tests_within it = record {
-    rest = it.rest;
-    answer = (calls _ _ _ _ it.answer).0;
-    others = it.others;
-    was = it.was;
-    is = it.is;
-  }
-
-  seeks_within : {before after : Progress K V Outer} {item : Option (K × V)}
-      → Seeks outer before item after
-      → Seeks gives (within before) item (within after)
-        × ((inner after.test).new ≡ (inner before.test).new)
-  seeks_within (ends _ done) = (ends _ done, refl)
-  seeks_within (takes _ entry value _ it) =
-      (takes _ entry value _ (tests_within it), (calls _ _ _ _ it.answer).1)
-  seeks_within (keeps _ entry value next _ _ it rest) =
-      let (later, same) = seeks_within rest in
-      (keeps _ entry value (within next) _ _ (tests_within it) later,
-        same ∙ (calls _ _ _ _ it.answer).1)
-
-pub collections-hash_map-sifting-impl-RawMap-K-V-extract-loop-next-init :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-extract-loop-next-init-goal
-collections-hash_map-sifting-impl-RawMap-K-V-extract-loop-next-init _ _ =
-    (λ _ _ seeks. seeks, same_hashes _)
-
-pub collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-then-test-clause-seeks :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-then-test-clause-seeks-goal
-collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-then-test-clause-seeks g it =
-    let now = it.loop-next in
-    let lent = it.at_mut-key in
-    let key = (lent.result.0).now in
-    let value = lent.result.1 in
-    let write = lent.ensures.writes in
-    let is_taken : (key, value.new) ≡ it.take.result = cc only (it.take.ensures.takes.was_at,
-      write.sets, write.stays,
-      at_set_same (entries now.self) _ (key, value.new)
-        (at_bound (entries now.self) _ write.was_at)) in
-    now.invariant.0 _ _ (
-      rw (it.end-test, it.end-next, ← is_taken)
-        (takes _ (key, value.old) value.new _
-          (tested g.F-FnMut.post now.self it.args.self.new now.next _ _ true _ _
-            lent.ensures.overwrites.was (rw (← it.if-test.is) it.test.ensures.value)
-            (grind only (it.take.ensures.empties, lent.ensures.overwrites.slots,
-              set-set now.self.slots now.next (some (key, value.new)) none)))))
-
-pub collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-then-test-clause-hashes :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-then-test-clause-hashes-goal
-collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-then-test-clause-hashes _ it =
-    then_keeps
-      (then_keeps it.loop-next.invariant.1 (by_writing it.at_mut-key.ensures.writes).hashes)
-      it.take.ensures.takes.hashes
-
-pub collections-hash_map-sifting-impl-RawMap-K-V-extract-loop-next-preserved :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-extract-loop-next-preserved-goal
-collections-hash_map-sifting-impl-RawMap-K-V-extract-loop-next-preserved g it =
-    let now = it.loop-next in
-    elim it.if-is_used.branch [
-      | inl way ↦
-          let lent = way.at_mut-key in
-          let key = (lent.result.0).now in
-          let value = lent.result.1 in
-          rw (way.self-is, way.test-is)
-            (λ item after seeks. now.invariant.0 item after (
-                keeps _ (key, value.old) value.new _ item after
-                  (tested g.F-FnMut.post now.self way.borrow-at_mut.new now.next _ _ false _
-                    way.borrow-test.new lent.ensures.overwrites.was
-                    (rw (← way.if-test.is) way.test.ensures.value) lent.ensures.overwrites.slots)
-                  seeks),
-              then_keeps now.invariant.1 (by_writing lent.ensures.writes).hashes)
-      | inr way ↦
-          let is_empty = empty_at now.self.slots now.next grind grind in
-          let same : ahead now.self (now.next + 1) ≡ ahead now.self now.next =
-            ap contents (sym (from_here now.self.slots now.next is_empty)) in
-          rw (way.self-is, way.test-is)
-            (λ item after seeks. now.invariant.0 item after (
+pub collections-hash_map-by_position-impl-RawMap-K-V-find_by-loop-lanes-preserved :
+    needs.collections-hash_map-by_position-impl-RawMap-K-V-find_by-loop-lanes-preserved-goal
+collections-hash_map-by_position-impl-RawMap-K-V-find_by-loop-lanes-preserved g it =
+    let (used, missed) = it.loop-lanes.invariant in
+    let first = it.first_lane.ensures.value in
+    let rest = it.other_lanes-lanes.ensures.value in
+    (λ lane e. used lane (grind only (e, rest _ first lane)),
+      λ slot entry found leads.
+        elim (same_or_not slot (it.homes.probe.home + it.first_lane.result)) [
+          | inl same ↦
+              let key : it.key_at.result.now ≡ entry.0 =
+                grind (same, found, it.key_at.ensures.value.1) in
+              inr (
                 subst
-                  (λ rest.
-                    Seeks g.F-FnMut.post
-                      (record { map = entries now.self; rest = rest; test = now.test }) item after)
-                  same seeks),
-              now.invariant.1)
+                  (λ (z : g.K.Value × Bool). g.F-Fn.post it.args.test (record { now = z.0 }) z.1)
+                  (λ i. (key i, it.if-test.is i)) it.test.ensures.value)
+          | inr other ↦ elim (missed slot entry found leads) [
+            | inl tries ↦ inl (tries_later it.homes.probe first rest other tries)
+            | inr refused ↦ inr refused
+          ]
+        ])
+
+pub collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-not-goes_on-clause-tries_each :
+    needs.collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-not-goes_on-clause-tries_each-goal
+collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-not-goes_on-clause-tries_each
+      _ it _ slot entry found leads =
+    elim (it.loop-lanes.invariant.1 slot entry found leads) [
+      | inl tries ↦
+          let later = is_later it.homes.probe it.loop-lanes-test.is tries in
+          absurd (grind
+            (goes_on it.args.self.now.table it.homes.invariant.0 it.tags.ensures.value later))
+      | inr refused ↦ refused
     ]
 
-pub collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-clause-seeks :
-    needs.collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-clause-seeks-goal
-collections-hash_map-sifting-impl-RawMap-K-V-extract-returns-clause-seeks _ it =
-    let now = it.loop-next in
-    rw (it.end-test, it.end-next, it.end-self)
-      (now.invariant.0 _ _
-        (ends _ (ap contents (drop_of_length-le now.self.slots {i = now.next} grind))))
+pub collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-not-goes_on-clause-absent :
+    needs.collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-not-goes_on-clause-absent-goal
+collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-not-goes_on-clause-absent g it
+      e =
+    record {
+      each = λ _ hashed index entry is_at same.
+          let (slot, found, _) = from_index it.args.self.now.slots index is_at in
+          let (_, gives, leads) = hashed.each slot entry found in
+          collections-hash_map-by_position-impl-RawMap-K-V-find_by-returns-then-not-goes_on-clause-tries_each
+            g it e slot entry found
+            (subst (λ n. Leads it.args.self.now n slot) (gives ∙ same) leads);
+    }
 
-pub collections-hash_map-sifting-impl-RawMap-K-extract_key-returns-in_err-key-clause-seeks :
-    needs.collections-hash_map-sifting-impl-RawMap-K-extract_key-returns-in_err-key-clause-seeks-goal
-collections-hash_map-sifting-impl-RawMap-K-extract_key-returns-in_err-key-clause-seeks g it =
-    let (seeks, same) =
-      seeks_within (OnKeys g.F-FnMut.post) _ (λ closure. closure.test) (λ _ _ _ _ gave. gave.lower)
-        it.extract-key.ensures.seeks in
-    rw (sym same ∙ it.end-on_key.0) (rw it.in_err-key.is at seeks)
+pub collections-hash_map-by_position-impl-RawMap-K-V-find_by-homes-preserved :
+    needs.collections-hash_map-by_position-impl-RawMap-K-V-find_by-homes-preserved-goal
+collections-hash_map-by_position-impl-RawMap-K-V-find_by-homes-preserved _ it =
+    let same : it.windows.result.mask ≡ it.args.self.now.table.mask = grind in
+    (rw (← same) (it.advance-probe.ensures.value it.args.hash (rw same it.homes.invariant.0)),
+      λ slot entry found leads. elim (it.loop-lanes.invariant.1 slot entry found leads) [
+        | inl tries ↦ inl (
+            rw it.advance-probe.ensures.steps (is_later it.homes.probe it.loop-lanes-test.is tries))
+        | inr refused ↦ inr refused
+      ])
 
-pub collections-hash_map-sifting-impl-RawMap-K-extract_key-returns-clause-seeks :
-    needs.collections-hash_map-sifting-impl-RawMap-K-extract_key-returns-clause-seeks-goal
-collections-hash_map-sifting-impl-RawMap-K-extract_key-returns-clause-seeks g it =
-    let (seeks, same) =
-      seeks_within (OnKeys g.F-FnMut.post) _ (λ closure. closure.test) (λ _ _ _ _ gave. gave.lower)
-        it.extract-key.ensures.seeks in
-    rw (sym same ∙ it.end-on_key.0) (rw it.in_ok-key.is at seeks)
+-- ---- By a key's own equality
+
+pub collections-hash_map-slots-impl-RawMap-K-V-find-returns-clause-found :
+    needs.collections-hash_map-slots-impl-RawMap-K-V-find-returns-clause-found-goal
+collections-hash_map-slots-impl-RawMap-K-V-find-returns-clause-found _ it slot e =
+    let (entry, (found, passes)) = it.find_by.ensures.found slot e in
+    (entry, found, sym passes.lower)
+
+pub collections-hash_map-slots-impl-RawMap-K-V-find-returns-clause-absent :
+    needs.collections-hash_map-slots-impl-RawMap-K-V-find-returns-clause-absent-goal
+collections-hash_map-slots-impl-RawMap-K-V-find-returns-clause-absent g it valid is_hash e =
+    let query = it.args.key in
+    let test = against g.Q-PartialEq.eq g.K-Borrow.borrowed query in
+    absent test (entries it.args.self.now) λ index entry is_at.
+      let (slot, found, _) = from_index it.args.self.now.slots index is_at in
+      by_bool (test entry.0)
+        (λ passes.
+          let (number, gives, leads) = valid.is_hashed.each slot entry found in
+          let same = valid.is_map.is_function entry.0 number it.args.hash gives (
+            hashes_alike g.K-Hash.hash entry.0
+              (λ state.
+                g.Q-Hash.respects_eq query (g.K-Borrow.borrowed entry.0) passes state
+                ∙ g.K-HashKey.keeps_hash entry.0 state)
+              is_hash) in
+          sym
+            (it.find_by.ensures.tries_each e slot entry found
+              (subst (λ n. Leads it.args.self.now n slot) same leads)).lower)
+        λ fails. fails

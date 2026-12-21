@@ -1,256 +1,249 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The equations of the first block can hold where a call starts.
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.alloc_theory.specs.Allocated use Entered, Met, virtual
-from Rattle.alloc_theory.specs.Lemmas.Calls use
-    SameOn, receive-unnamed, receive_inside, receive_outside
-from Rattle.alloc_theory.specs.Lemmas.Knows use Holds, Numbers, constant
+-- What the names say of the numbers that two functions' locations hold.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌<◌, ◌^◌
+from Rattle.alloc_theory.specs.Allocated use Blank, with_after, with_before
 from Rattle.alloc_theory.specs.Lemmas.Locs use
-    Held, first, held, held-put, none_of, parts, same_Loc, unnamed, upper, upper-above, ◌&◌
-from Rattle.alloc_theory.specs.Names use All, reg, same_loc, set, vreg
-from Rattle.equation.types use Equation, Val
-from Rattle.wide_low.specs.Meaning use
-    Regs, any_flags, any_masks, any_regs, get, holds_bits, put, put_both, receive, receive_all
-from Rattle.wide_low.specs.Target use Target, below
+    Held, held, held-put, held-unnamed, parts, upper, with_unnamed
+from Rattle.alloc_theory.specs.Names use
+    Agree, All, Demand, Names, Read, Side, const_entry, consts, entries, entry_const, locals,
+    same_loc, set, write, write_after, write_before
+from Rattle.equation.types use Equation, Pair, Val
+from Rattle.wide_low.specs.Meaning use Regs, put_both
+from Rattle.wide_low.specs.Target use Target
 from Rattle.wide_low.types use Loc
-from Rattle.wide_run.specs.Places use Where, gpr, stack, vec
-from Rattle.wide_run.specs.Run use AreWords, Junk
-from RattleIeee.Float use binary64
 from RattleLemmas.Proofs.Tests use
-    Passes-not, both_pass, both_pass as and_r, false_unless_Passes, le_of_Passes-leb,
-    lt_of_Passes-ltb, lt_of_numerals, not_both_pass, true_of_Passes
-from RattleLemmas.Proofs.Words use replace_low-lt
-from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use width_of
-from native.Bits use two-pow-pos
-from native.Bool use eqb, leb, ltb
-from native.Nat use
-    add-mul-div_left, add-mul-mod_self_left, div-eq_of_lt, lt_trans, mod-eq_of_lt, mod-lt, mod-mod,
-    zero-add
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some, some-ne-none
-from std.Path use ap, ap₂, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
+from native.Bool use eqb
+from std.Bool use cond, false, true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- the stack pointer and the saved registers are the processor's own
-all-below : (n : ℕ) (rs : List ℕ) → Passes (below n rs) → All (λ r. Passes (not (leb n r))) rs
-all-below n [] t = none_of _
-all-below n (r ∷ rs) t =
-    Passes-not (leb n r) (λ u.
-      absurd (omega (le_of_Passes-leb n r u, lt_of_Passes-ltb r n ((both_pass (ltb r n) _ t).0))))
-    & all-below n rs ((and_r (ltb r n) _ t).1)
+abbrev pub Numbers : Type 0
+Numbers = Loc → Held
 
-pub real : {O C : Type 0} (τ : Target O C)
-    → All (λ r. Passes (not (virtual τ (reg r)))) (τ.isa.sp ∷ τ.saved)
-real τ = all-below τ.first _ τ.real
+abbrev pub constant : ℕ → Held
+constant c = parts (c % 2 ^ 64) 0
 
--- ---- each location's number fits it
-abbrev Small : {O C : Type 0} {τ : Target O C} → Regs τ → Type 0
-Small ρ = (x : Loc) → get ρ x < 2 ^ holds_bits x
+abbrev pub Holds : Numbers → Numbers → Equation → Type 0
+Holds f f' (Equation.Same x l) = f x ≡ f' l
+Holds f f' (Equation.BeforeIs x c) = f x ≡ constant c
+Holds f f' (Equation.AfterIs l c) = constant c ≡ f' l
 
-Small-put : {O C : Type 0} {τ : Target O C} (ρ : Regs τ) (d : Loc) (v u : ℕ)
-    → Small ρ
-    → v < 2 ^ holds_bits d
-    → Small (put_both ρ d v u)
-unfolding set
-Small-put ρ d v u h k x =
-    subst (λ (p : Held). p.0 < 2 ^ holds_bits x) (sym (held-put ρ d v u x)) (go (same_loc x d) refl)
-  where
-    go : (b : Bool)
-        → same_loc x d ≡ b
-        → (cond b (parts v (upper d u)) (held ρ x)).0 < 2 ^ holds_bits x
-    go true e = rw (same_Loc x d (rw e tt)) k
-    go false e = h x
+-- `start` is what the locations held where the block starts, and `written` what the first n writes
+-- gave
+mod _ (start : Numbers) (written : ℕ → Held) (n : ℕ) where
+  abbrev pub Is : Option Val → Held → Type 0
+  Is none v = Unit {0}
+  Is (some (Val.Entry x)) v = v ≡ start x
+  Is (some (Val.Local k)) v = (k < n) × (v ≡ written k)
+  Is (some (Val.Const c)) v = v ≡ constant c
 
-Small-one : {O C : Type 0} {τ : Target O C} (ρ : Regs τ) (p : Where) (w : ℕ)
-    → Small ρ
-    → w < 2 ^ 64
-    → Small (receive ρ p w)
-Small-one ρ (gpr r) w h k = Small-put ρ (reg r) w 0 h k
-Small-one ρ (vec x) w h k =
-    Small-put ρ (vreg x) _ (ρ.high x) h
-      (replace_low-lt (width_of binary64) (ρ.vec x) w (h (vreg x)) k)
-Small-one ρ (stack n) w h k = Small-put ρ (Loc.In n) w 0 h k
+  abbrev pub Named : Side → Numbers → Type 0
+  Named s f = (x : Loc) → Is (s x) (f x)
 
-Small-all : {O C : Type 0} {τ : Target O C} (ρ : Regs τ) (ps : List Where) (ws : List ℕ)
-    → Small ρ
-    → AreWords ws
-    → Small (receive_all ρ ps ws)
-Small-all ρ [] ws h k = h
-Small-all ρ (p ∷ ps) [] h k = Small-all (receive ρ p 0) ps [] (Small-one ρ p 0 h omega) k
-Small-all ρ (p ∷ ps) (w ∷ ws) h k =
-    Small-all (receive ρ p w) ps ws (Small-one ρ p w h (k 0)) λ i. k (suc i)
-
-Small-any : {O C : Type 0} (τ : Target O C) (z : Junk) → Small (any_regs τ z)
-Small-any τ z = elim [
-  | Loc.Gpr r ↦ omega
-  | Loc.Xmm r ↦ mod-lt _ (two-pow-pos 128)
-  | Loc.In k ↦ omega
-  | Loc.Out k ↦ omega
-]
-
--- ---- junk that gives each register x from `from` on what v x says, and is z elsewhere
-abbrev joined : Held → ℕ
-joined p = p.0 % 2 ^ 128 + 2 ^ 128 * p.1
-
-split-joined :
-    (p : Held) → parts (joined p % 2 ^ 128) (joined p / 2 ^ 128) ≡ parts (p.0 % 2 ^ 128) p.1
-split-joined p =
-    ap₂ parts (add-mul-mod_self_left (p.0 % 2 ^ 128) (2 ^ 128) p.1 ∙ mod-mod p.0 (2 ^ 128)) (
-      add-mul-div_left (p.0 % 2 ^ 128) p.1 (two-pow-pos 128)
-      ∙ ap (λ n. n + p.1) (div-eq_of_lt (mod-lt p.0 (two-pow-pos 128)))
-      ∙ zero-add p.1)
-
-abbrev chosen : ℕ → Numbers → Junk → Junk
-chosen from v z n =
-    cond (eqb (n % 4) 0 && leb from (n / 4)) (v (reg (n / 4))).0
-      (cond (eqb (n % 4) 1 && leb from (n / 4)) (joined (v (vreg (n / 4)))) (z n))
-
--- as much as the location takes
-abbrev fitted : Loc → Held → Held
-fitted x p = parts (p.0 % 2 ^ holds_bits x) (upper x p.1)
-
-held-chosen : {O C : Type 0} (τ : Target O C) (v : Numbers) (z : Junk) (x : Loc)
-    → held (any_regs τ (chosen τ.first v z)) x
-      ≡ cond (virtual τ x) (fitted x (v x)) (held (any_regs τ z) x)
-held-chosen τ v z (Loc.Gpr r) =
-    let kind : 4 * r.n % 4 ≡ 0 = omega in
-    let nth : 4 * r.n / 4 ≡ r.n = omega in
-    let dealt : chosen τ.first v z (4 * r.n)
-        ≡ cond (leb τ.first r.n) (v (Loc.Gpr r)).0 (z (4 * r.n)) =
-      rw (kind, nth) in
-    ap (λ n. parts (n % 2 ^ 64) 0) dealt
-    ∙ elim (leb τ.first r.n)
-        as (λ b.
-          parts (cond b (v (Loc.Gpr r)).0 (z (4 * r.n)) % 2 ^ 64) 0
-          ≡ cond b (fitted (Loc.Gpr r) (v (Loc.Gpr r))) (held (any_regs τ z) (Loc.Gpr r))) [
-            | true ↦ refl
-            | false ↦ refl
-          ]
-held-chosen τ v z (Loc.Xmm r) =
-    let kind : (4 * r.n + 1) % 4 ≡ 1 = omega in
-    let nth : (4 * r.n + 1) / 4 ≡ r.n = omega in
-    let cut : ℕ → Held = λ n. parts (n % 2 ^ 128) (n / 2 ^ 128) in
-    let dealt : chosen τ.first v z (4 * r.n + 1)
-        ≡ cond (leb τ.first r.n) (joined (v (Loc.Xmm r))) (z (4 * r.n + 1)) =
-      rw (kind, nth) in
-    ap cut dealt
-    ∙ elim (leb τ.first r.n)
-        as (λ b.
-          cut (cond b (joined (v (Loc.Xmm r))) (z (4 * r.n + 1)))
-          ≡ cond b (fitted (Loc.Xmm r) (v (Loc.Xmm r))) (held (any_regs τ z) (Loc.Xmm r))) [
-            | true ↦ split-joined (v (Loc.Xmm r))
-            | false ↦ refl
-          ]
-held-chosen τ v z (Loc.In k) =
-    let kind : (8 * k + 2) % 4 ≡ 2 = omega in ap (λ n. parts n 0) (rw kind)
-held-chosen τ v z (Loc.Out k) =
-    let kind : (8 * k + 6) % 4 ≡ 2 = omega in ap (λ n. parts n 0) (rw kind)
-
-unnamed-chosen : {O C : Type 0} (τ : Target O C) (v : Numbers) (z : Junk)
-    → unnamed (any_regs τ (chosen τ.first v z)) ≡ unnamed (any_regs τ z)
-unnamed-chosen τ v z =
-    let flags : any_flags τ (chosen τ.first v z) ≡ any_flags τ z =
-      ap τ.any_flags (fun_ext λ k. let kind : (4 * k + 3) % 4 ≡ 3 = omega in rw kind) in
-    let masks : any_masks (chosen τ.first v z) ≡ any_masks z =
-      fun_ext λ k. let kind : (8 * k + 2) % 4 ≡ 2 = omega in rw kind in
-    λ i. (flags i, masks i)
-
-abbrev value : Numbers → Option Val → Held
-value g none = parts 0 0
-value g (some (Val.Entry l)) = g l
-value g (some (Val.Local n)) = parts 0 0
-value g (some (Val.Const c)) = constant c
-
-mod _ {O C : Type 0} (τ : Target O C) (ps : List Where) (eqs : List Equation) (h : Entered τ ps eqs)
-    (top : ℕ) (ws : List ℕ) (z' : Junk) where
-  abbrev pub start : Junk → Regs τ
-  start z = receive_all (put (any_regs τ z) (reg τ.isa.sp) (top % 2 ^ 64)) ps ws
-
-  abbrev picked : Numbers
-  picked x = value (held (start z')) (h.pick x)
-
-  abbrev stacked : Junk → Loc → Held
-  stacked z x = cond (same_loc x (reg τ.isa.sp)) (parts (top % 2 ^ 64) 0) (held (any_regs τ z) x)
-
-  held-stacked :
-      (z : Junk) (x : Loc) → held (put (any_regs τ z) (reg τ.isa.sp) (top % 2 ^ 64)) x ≡ stacked z x
+  pub Named-set : (s : Side) (f : Numbers) (d : Loc) (a : Option Val) (v : Held)
+      → Named s f
+      → Is a v
+      → Named (set s d a) (set f d v)
   unfolding set
-  held-stacked z x = held-put (any_regs τ z) (reg τ.isa.sp) (top % 2 ^ 64) 0 x
+  Named-set s f d a v h k x = elim (same_loc x d) as (λ b. Is (cond b a (s x)) (cond b v (f x))) [
+    | true ↦ k
+    | false ↦ h x
+  ]
 
-  real_same : SameOn (λ x. not (virtual τ x)) (start (chosen τ.first picked z')) (start z')
-  real_same =
-      receive_inside (λ x. not (virtual τ x)) _ _ ps ws h.real
-        λ x t.
-          held-stacked (chosen τ.first picked z') x
-          ∙ ap (cond (same_loc x (reg τ.isa.sp)) (parts (top % 2 ^ 64) 0)) (
-              held-chosen τ picked z' x
-              ∙ ap (λ b. cond b (fitted x (picked x)) (held (any_regs τ z') x))
-                  (false_unless_Passes (virtual τ x) (not_both_pass (virtual τ x) t)))
-          ∙ sym (held-stacked z' x)
+  pub Named-put :
+      {O C : Type 0} {τ : Target O C} (s : Side) (ρ : Regs τ) (d : Loc) (a : Option Val) (v u : ℕ)
+      → Named s (held ρ)
+      → Is a (parts v (upper d u))
+      → Named (set s d a) (held (put_both ρ d v u))
+  Named-put s ρ d a v u h k x =
+      subst (Is (set s d a x)) (sym (held-put ρ d v u x)) (Named-set s (held ρ) d a _ h k x)
 
-  virtual-picked : (x : Loc)
-      → Passes (virtual τ x)
-      → held (start (chosen τ.first picked z')) x ≡ fitted x (picked x)
-  virtual-picked x t =
-      receive_outside (λ y. not (virtual τ y)) _ ps ws h.real x
-        (λ u. not_both_pass (virtual τ x) u t)
-      ∙ held-stacked (chosen τ.first picked z') x
-      ∙ ap (λ b. cond b (parts (top % 2 ^ 64) 0) (held (any_regs τ (chosen τ.first picked z')) x))
-          (false_unless_Passes (same_loc x (reg τ.isa.sp)) λ e.
-            not_both_pass _ (first (real τ))
-              (subst (λ y. Passes (virtual τ y)) (same_Loc x (reg τ.isa.sp) e) t))
-      ∙ held-chosen τ picked z' x
-      ∙ ap (λ b. cond b (fitted x (picked x)) (held (any_regs τ z') x))
-          (true_of_Passes (virtual τ x) t)
+  -- a location of which nothing is known may change
+  pub Named-again :
+      (s : Side) (f g : Numbers) → ((x : Loc) → (s x ≡ none) ⊎ (f x ≡ g x)) → Named s f → Named s g
+  Named-again s f g e h x = elim (e x) [ inl p ↦ rw p tt | inr p ↦ subst (Is (s x)) p (h x) ]
 
-  -- a location holds what is picked for it
-  holds_picked : (x : Loc) (a : Val)
-      → h.pick x ≡ some a
-      → fitted x (value (held (start z')) (some a)) ≡ value (held (start z')) (some a)
-      → held (start (chosen τ.first picked z')) x ≡ value (held (start z')) (some a)
-  holds_picked x a e fits = go (virtual τ x) refl
-    where
-      go : (b : Bool)
-          → virtual τ x ≡ b
-          → held (start (chosen τ.first picked z')) x ≡ value (held (start z')) (some a)
-      go true v =
-          virtual-picked x (rw v tt) ∙ ap (λ o. fitted x (value (held (start z')) o)) e ∙ fits
-      go false v = elim (h.fixed x (rw v tt)) [
-        | inl p ↦ real_same x (rw v tt) ∙ ap (value (held (start z'))) (sym p ∙ e)
-        | inr p ↦ absurd (some-ne-none a (sym e ∙ p))
-      ]
+abbrev extend : (ℕ → Held) → ℕ → Held → ℕ → Held
+extend written n u k = cond (eqb k n) u (written k)
 
-  Met-Holds :
-      AreWords ws
-      → (e : Equation) → Met h.pick e
-      → Holds (held (start (chosen τ.first picked z'))) (held (start z')) e
-  Met-Holds words (Equation.Same x l) m =
-      let small : get (start z') l < 2 ^ holds_bits x = rw m.1 (
-        Small-all _ ps ws (Small-put (any_regs τ z') (reg τ.isa.sp) _ 0 (Small-any τ z') omega)
-          words l) in
-      holds_picked x (Val.Entry l) m.0
-        (ap₂ parts (mod-eq_of_lt small) (upper-above (start z') x l m.1))
-  Met-Holds words (Equation.BeforeIs x c) m =
-      let word : c % 2 ^ 64 % 2 ^ 64 ≡ c % 2 ^ 64 = mod-mod c (2 ^ 64) in
-      holds_picked x (Val.Const c) m (elim x as (λ y. fitted y (constant c) ≡ constant c) [
-        | Loc.Gpr r ↦ ap (λ n. parts n 0) word
-        | Loc.Xmm r ↦
-            ap (λ n. parts n 0)
-              (mod-eq_of_lt (lt_trans (mod-lt c (two-pow-pos 64)) (lt_of_numerals tt)))
-        | Loc.In k ↦ ap (λ n. parts n 0) word
-        | Loc.Out k ↦ ap (λ n. parts n 0) word
-      ])
-  Met-Holds words (Equation.AfterIs l c) m = absurd m
+is_later : (start : Numbers) (written : ℕ → Held) (n : ℕ) (u : Held) (a : Option Val) (v : Held)
+    → Is start written n a v
+    → Is start (extend written n u) (suc n) a v
+is_later start written n u none v h = tt
+is_later start written n u (some (Val.Entry x)) v h = h
+is_later start written n u (some (Val.Local k)) v h = (omega,
+    h.1
+      ∙ ap (λ b. cond b u (written k))
+          (sym (false_unless_Passes (eqb k n) λ e. omega (eq_of_Passes-eqb k n e))))
+is_later start written n u (some (Val.Const c)) v h = h
 
-  pub enters :
-      AreWords ws
-      → (z : Junk) × All (Holds (held (start z)) (held (start z'))) eqs
-        × (unnamed (start z) ≡ unnamed (start z'))
-        × SameOn (λ x. not (virtual τ x)) (start z) (start z')
-  enters words = (chosen τ.first picked z', λ e m. Met-Holds words e (h.met e m),
-      receive-unnamed _ ps ws ∙ unnamed-chosen τ picked z' ∙ sym (receive-unnamed _ ps ws),
-      real_same)
+Named-Blank : (f : Numbers) (written : ℕ → Held) (n : ℕ) (s : Side)
+    → ((x : Loc) → Blank s x)
+    → Named f written n s f
+Named-Blank f written n s h x = elim (h x) [ inl p ↦ rw p refl | inr p ↦ rw p tt ]
+
+mod _ (here : List Equation) where
+  pub record Knows (σ : Names) (f f' : Numbers) : Type 0 where
+    pub start : Numbers
+    pub start' : Numbers
+    pub written : ℕ → Held
+    pub holds : All (Holds start start') here
+    pub before : Named start written σ.locals σ.before f
+    pub after : Named start' written σ.locals σ.after f'
+
+  mod _ {σ : Names} {f f' : Numbers} (k : Knows σ f f') where
+    agree : {a b : Option Val} (u v : Held)
+        → Agree here a b
+        → Is k.start k.written σ.locals a u
+        → Is k.start' k.written σ.locals b v
+        → u ≡ v
+    agree u v (entries m) p q = p ∙ k.holds _ m ∙ sym q
+    agree u v (entry_const m) p q = p ∙ k.holds _ m ∙ sym q
+    agree u v (const_entry m) p q = p ∙ k.holds _ m ∙ sym q
+    agree u v consts p q = p ∙ sym q
+    agree u v locals p q = p.1 ∙ sym q.1
+
+    pub knows_Read : (p : Pair) → Read here σ p → f p.before ≡ f' p.after
+    knows_Read p r = agree _ _ r (k.before p.before) (k.after p.after)
+
+    pub knows_Demand : (e : Equation) → Demand here σ e → Holds f f' e
+    knows_Demand (Equation.Same x l) d = agree _ _ d (k.before x) (k.after l)
+    knows_Demand (Equation.BeforeIs x c) d = agree _ _ d (k.before x) refl
+    knows_Demand (Equation.AfterIs l c) d = agree _ _ d refl (k.after l)
+
+    pub Knows-before : (s : Side) (g : Numbers)
+        → Named k.start k.written σ.locals s g
+        → Knows (with_before σ s) g f'
+    Knows-before s g h = record {
+      start = k.start;
+      start' = k.start';
+      written = k.written;
+      holds = k.holds;
+      before = h;
+      after = k.after;
+    }
+
+    pub Knows-after : (s : Side) (g : Numbers)
+        → Named k.start' k.written σ.locals s g
+        → Knows (with_after σ s) f g
+    Knows-after s g h = record {
+      start = k.start;
+      start' = k.start';
+      written = k.written;
+      holds = k.holds;
+      before = k.before;
+      after = h;
+    }
+
+    pub Knows-again : (g g' : Numbers)
+        → ((x : Loc) → (σ.before x ≡ none) ⊎ (f x ≡ g x))
+        → ((l : Loc) → (σ.after l ≡ none) ⊎ (f' l ≡ g' l))
+        → Knows σ g g'
+    Knows-again g g' e e' = record {
+      start = k.start;
+      start' = k.start';
+      written = k.written;
+      holds = k.holds;
+      before = Named-again _ _ _ σ.before f g e k.before;
+      after = Named-again _ _ _ σ.after f' g' e' k.after;
+    }
+
+    pub Knows-write :
+        (p : Pair) (v : Held) → Knows (write σ p) (set f p.before v) (set f' p.after v)
+    Knows-write p v =
+        let n = σ.locals in
+        let new : (n < suc n) × (v ≡ extend k.written n v n) = (omega,
+          ap (λ b. cond b v (k.written n)) (sym (true_of_Passes (eqb n n) (Passes-eqb_self n)))) in
+        record {
+          start = k.start;
+          start' = k.start';
+          written = extend k.written n v;
+          holds = k.holds;
+          before =
+              Named-set _ _ _ σ.before f p.before _ v
+                (λ x. is_later _ _ _ v (σ.before x) (f x) (k.before x)) new;
+          after =
+              Named-set _ _ _ σ.after f' p.after _ v
+                (λ l. is_later _ _ _ v (σ.after l) (f' l) (k.after l)) new;
+        }
+
+    pub Knows-write_before : (x : Loc) (v : Held) → Knows (write_before σ x) (set f x v) f'
+    Knows-write_before x v =
+        let n = σ.locals in
+        let new : (n < suc n) × (v ≡ extend k.written n v n) = (omega,
+          ap (λ b. cond b v (k.written n)) (sym (true_of_Passes (eqb n n) (Passes-eqb_self n)))) in
+        record {
+          start = k.start;
+          start' = k.start';
+          written = extend k.written n v;
+          holds = k.holds;
+          before =
+              Named-set _ _ _ σ.before f x _ v
+                (λ y. is_later _ _ _ v (σ.before y) (f y) (k.before y)) new;
+          after = λ l. is_later _ _ _ v (σ.after l) (f' l) (k.after l);
+        }
+
+    pub Knows-write_after : (l : Loc) (v : Held) → Knows (write_after σ l) f (set f' l v)
+    Knows-write_after l v =
+        let n = σ.locals in
+        let new : (n < suc n) × (v ≡ extend k.written n v n) = (omega,
+          ap (λ b. cond b v (k.written n)) (sym (true_of_Passes (eqb n n) (Passes-eqb_self n)))) in
+        record {
+          start = k.start;
+          start' = k.start';
+          written = extend k.written n v;
+          holds = k.holds;
+          before = λ x. is_later _ _ _ v (σ.before x) (f x) (k.before x);
+          after =
+              Named-set _ _ _ σ.after f' l _ v
+                (λ y. is_later _ _ _ v (σ.after y) (f' y) (k.after y)) new;
+        }
+
+  pub Knows-put_before : {O C : Type 0} {τ : Target O C} {σ : Names} (ρ ρ' : Regs τ)
+      → Knows σ (held ρ) (held ρ')
+      → (x : Loc) (v u : ℕ) → Knows (write_before σ x) (held (put_both ρ x v u)) (held ρ')
+  Knows-put_before ρ ρ' k x v u =
+      Knows-again (Knows-write_before k x (parts v (upper x u))) _ _
+        (λ y. inr (sym (held-put ρ x v u y))) λ l. inr refl
+
+  pub Knows-put_after : {O C : Type 0} {τ : Target O C} {σ : Names} (ρ ρ' : Regs τ)
+      → Knows σ (held ρ) (held ρ')
+      → (l : Loc) (v u : ℕ) → Knows (write_after σ l) (held ρ) (held (put_both ρ' l v u))
+  Knows-put_after ρ ρ' k l v u =
+      Knows-again (Knows-write_after k l (parts v (upper l u))) _ _ (λ x. inr refl)
+        λ y. inr (sym (held-put ρ' l v u y))
+
+  pub Knows-put : {O C : Type 0} {τ : Target O C} {σ : Names} (ρ ρ' : Regs τ)
+      → Knows σ (held ρ) (held ρ')
+      → (p : Pair) (v u : ℕ) → upper p.after u ≡ upper p.before u
+      → Knows (write σ p) (held (put_both ρ p.before v u)) (held (put_both ρ' p.after v u))
+  Knows-put ρ ρ' k p v u e =
+      Knows-again (Knows-write k p (parts v (upper p.before u))) _ _
+        (λ x. inr (sym (held-put ρ p.before v u x)))
+        λ l. inr (sym (held-put ρ' p.after v u l ∙ ap (λ h. set (held ρ') p.after (parts v h) l) e))
+
+  pub knows-unnamed : {O C : Type 0} {τ : Target O C} {σ : Names} (ρ ρ' : Regs τ)
+      → Knows σ (held ρ) (held ρ')
+      → (f f' : τ.isa.Flags) (j j' : ℕ → ℕ)
+      → Knows σ (held (with_unnamed ρ f j)) (held (with_unnamed ρ' f' j'))
+  knows-unnamed ρ ρ' k f f' j j' =
+      Knows-again k _ _ (λ x. inr (held-unnamed ρ f j x)) λ l. inr (held-unnamed ρ' f' j' l)
+
+  pub Knows-start : (σ : Names) (f f' : Numbers)
+      → ((x : Loc) → Blank σ.before x)
+      → ((l : Loc) → Blank σ.after l)
+      → All (Holds f f') here
+      → Knows σ f f'
+  Knows-start σ f f' b b' h = record {
+    start = f;
+    start' = f';
+    written = λ n. parts 0 0;
+    holds = h;
+    before = Named-Blank f _ _ σ.before b;
+    after = Named-Blank f' _ _ σ.after b';
+  }

@@ -1,177 +1,172 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A `&File` or an `Arc<File>` is a stream too, since Linux keeps the position.
+//! This is its own module so that `use std::fs::*` doesn't make `read` and `write` ambiguous.
 
-use crate::fs::File;
-use crate::fs::system::read_rest;
-use crate::io::{self, IoSlice, IoSliceMut, Read, Seek, SeekFrom, Write};
-use crate::sync::Arc;
-use crate::string::String;
-use crate::vec::Vec;
+mod stream;
 
-impl Read for &File {
-    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
+use crate::fs::Metadata;
+use crate::io;
+pub use crate::fs::directory::Names;
+pub use crate::fs::file::access::AnyAccess;
+pub use crate::fs::file::permits::{AnyPrint, AnyRead, AnyScan, AnyWrite};
+pub use stream::access::Accessor;
+pub use stream::{Printer, Reader, Scanner, Stream, Writer};
 
-    ghost read_to_end_gives = { specs.streams.AppendsRest };
+/// A file's calls that keep a program's claim. A program with a claim imports this in place of `Read`
+/// and `Write`, which only unconfined code can call.
+pub trait Logged<level l> logic l {
+    ghost allows: { specs.fs.Ends → specs.fs.Model → Type l };
+    ghost file: { Self → specs.fs.OpenFile };
 
-    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
+    /// Fills the start of the buffer, and returns how many bytes that was. It is 0 at the end of the file.
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize>
+        requires not_empty { 0 < length buffer.old }
+        requires allowed {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.fs.IsRead (file self.old).descriptor (length buffer.old))
+        }
+        ensures same_length { length buffer.new ≡ length buffer.old }
+        ensures reads {
+            (call : specs.io.Exchange)
+            × specs.fs.IsRead (file self.old).descriptor (length buffer.old) call
+            × specs.fs.Made (file self.old) call (file self.new)
+            × specs.io.StartsWith buffer.new call
+            × (result ≡ specs.io.decode Ok Err call.result)
+        };
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        io::described(io::read(self.descriptor(), buffer))
-    }
+    /// Writes the start of the bytes, and returns how many that was.
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize>
+        requires not_empty { 0 < length bytes.now }
+        requires allowed {
+            specs.fs.MayDo allows (file self.old).session (specs.fs.IsWrite (file self.old).descriptor bytes.now)
+        }
+        ensures {
+            (call : specs.io.Exchange)
+            × specs.fs.IsWrite (file self.old).descriptor bytes.now call
+            × specs.fs.Made (file self.old) call (file self.new)
+            × (result ≡ specs.io.decode Ok Err call.result)
+        };
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
-        read_rest(self.descriptor(), bytes)
-    }
+    /// The file's size, kind and so on. Call it as `Logged::metadata(&mut file)`, since `File` has an
+    /// unconfined method of this name.
+    fn metadata(&mut self) -> io::Result<Metadata>
+        requires { specs.fs.MayDo allows (file self.old).session (specs.status.IsStatus (file self.old).descriptor) }
+        ensures {
+            (call : specs.io.Exchange)
+            × specs.status.IsStatus (file self.old).descriptor call
+            × specs.fs.Made (file self.old) call (file self.new)
+            × (result ≡ specs.status.answer call)
+        };
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
-        let mut bytes = Vec::new();
-        let answer = self.read_to_end(&mut bytes);
-        io::append_text(text, bytes.as_slice(), answer)
-    }
+    /// Waits until the file is on its device. Like `metadata`, this and the next two are called by their paths.
+    fn sync_all(&mut self) -> io::Result<()>
+        requires {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsSync (file self.old).descriptor)
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsSync (file self.old).descriptor)
+              λ call. result ≡ specs.paths.done (λ error. error) call.result
+        };
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
-        io::fill_by_reading(self, buffer)
-    }
+    /// Like `sync_all`, less the metadata that reading doesn't need.
+    fn sync_data(&mut self) -> io::Result<()>
+        requires {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsDataSync (file self.old).descriptor)
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsDataSync (file self.old).descriptor)
+              λ call. result ≡ specs.paths.done (λ error. error) call.result
+        };
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
-        io::described(io::read_vectored(self.descriptor(), buffers))
-    }
-}
+    /// Cuts the file, or extends it with zeros. Its position stays where it is.
+    fn set_len(&mut self, size: usize) -> io::Result<()>
+        requires {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsResize (file self.old).descriptor size)
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsResize (file self.old).descriptor size)
+              λ call. result ≡ specs.paths.done (λ error. error) call.result
+        };
 
-impl Write for &File {
-    ghost write_gives = { λ _ bytes result _. specs.streams.AtMost bytes result };
+    /// This and the next two return the position, from the start of the file.
+    fn seek_to(&mut self, offset: usize) -> io::Result<usize>
+        requires {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsSeek (file self.old).descriptor offset 0)
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsSeek (file self.old).descriptor offset 0)
+              λ call. result ≡ specs.control.position call.result
+        };
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        io::described(io::write(self.descriptor(), bytes))
-    }
+    fn seek_to_end(&mut self) -> io::Result<usize>
+        requires {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsSeek (file self.old).descriptor 0 2)
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsSeek (file self.old).descriptor 0 2)
+              λ call. result ≡ specs.control.position call.result
+        };
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        io::write_all(self.descriptor(), bytes)
-    }
+    fn position(&mut self) -> io::Result<usize>
+        requires {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsSeek (file self.old).descriptor 0 1)
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsSeek (file self.old).descriptor 0 1)
+              λ call. result ≡ specs.control.position call.result
+        };
 
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
+    /// Like `read`, at an offset. The file's position stays where it is.
+    fn read_at(&mut self, buffer: &mut [u8], offset: usize) -> io::Result<usize>
+        requires {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsReadAt (file self.old).descriptor (length buffer.old) offset)
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsReadAt (file self.old).descriptor (length buffer.old) offset)
+              λ call. specs.linux.AreFilled [ (buffer.old, buffer.new) ] call.received × (result ≡ specs.io.decode Ok Err call.result)
+        }
+        ensures same_length { length buffer.new ≡ length buffer.old }
+        ensures at_most { (count : ℕ) → result ≡ Ok count → count ≤ length buffer.old };
 
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
-        io::described(io::write_vectored(self.descriptor(), buffers))
-    }
-}
+    /// Like `write`, at an offset. But Linux ignores that if the file was opened to append.
+    fn write_at(&mut self, bytes: &[u8], offset: usize) -> io::Result<usize>
+        requires {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsWriteAt (file self.old).descriptor bytes.now offset)
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsWriteAt (file self.old).descriptor bytes.now offset)
+              λ call. result ≡ specs.io.decode Ok Err call.result
+        }
+        ensures at_most { (count : ℕ) → result ≡ Ok count → count ≤ length bytes.now };
 
-impl Seek for &File {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
-        io::seek_descriptor(self.descriptor(), position)
-    }
-}
-
-impl Read for Arc<File> {
-    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
-
-    ghost read_to_end_gives = { specs.streams.AppendsRest };
-
-    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        io::described(io::read(self.descriptor(), buffer))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
-        read_rest(self.descriptor(), bytes)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
-        let mut bytes = Vec::new();
-        let answer = self.read_to_end(&mut bytes);
-        io::append_text(text, bytes.as_slice(), answer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
-        io::described(io::read_vectored(self.descriptor(), buffers))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
-        io::fill_by_reading(self, buffer)
-    }
-}
-
-impl Write for Arc<File> {
-    ghost write_gives = { λ _ bytes result _. specs.streams.AtMost bytes result };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        io::described(io::write(self.descriptor(), bytes))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        io::write_all(self.descriptor(), bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
-        io::described(io::write_vectored(self.descriptor(), buffers))
-    }
-}
-
-impl Seek for Arc<File> {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
-        io::seek_descriptor(self.descriptor(), position)
-    }
+    /// Fills the start of the buffer with a directory's next entries, which `Names` can read. It returns how many
+    /// bytes that was, which is 0 after the last. `File::open` opens a directory too.
+    fn read_entries(&mut self, buffer: &mut [u8]) -> io::Result<usize>
+        requires fits { 0 < length buffer.old × length buffer.old < 2 ^ 32 }
+        requires allowed {
+            specs.fs.MayDo allows (file self.old).session
+              (specs.control.IsListing (file self.old).descriptor (length buffer.old))
+        }
+        ensures {
+            specs.control.Did (file self.old) (file self.new)
+              (specs.control.IsListing (file self.old).descriptor (length buffer.old))
+              λ call. specs.linux.AreFilled [ (buffer.old, buffer.new) ] call.received × (result ≡ specs.io.decode Ok Err call.result)
+        };
 }

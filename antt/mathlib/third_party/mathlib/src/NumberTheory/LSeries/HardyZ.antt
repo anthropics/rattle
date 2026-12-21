@@ -1,290 +1,357 @@
--- Copyright (c) 2026 Thomas Lince. All rights reserved.
+-- Copyright (c) 2024 David Loeffler. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Thomas Lince
+-- Authors: David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Hardy's Z function
+-- # The Hurwitz zeta function
 --
--- Hardy's `Z` function is the real-valued function on `ℝ` whose zeros are exactly the heights of
--- the zeros of `ζ` on the critical line. It is defined here by dividing the completed zeta
--- function `Λ` on the critical line by the modulus of its archimedean factor:
+-- This file gives the definition and properties of the following two functions:
 --
--- Z(t) = (Λ(1/2 + it)) / (|Γ_ℝ(1/2 + it)|).
+-- * The **Hurwitz zeta function**, which is the meromorphic continuation to all `s ∈ ℂ` of the
+--   function defined for `𝟙 < re s` by the series
 --
--- The numerator is real, by `completed_riemann_zeta-conj` together with the functional equation
--- `completed_riemann_zeta-one-sub`, and the denominator is a positive real, so `Z` is real-valued.
+--   `∑' λ n. 𝟙 / (n + a) ^ s`
 --
--- ### Main results
+--   for a parameter `a ∈ ℝ`, with the sum taken over all `n` such that `n + a > 0`;
 --
--- * `hardy_z`: the definition, as a function `ℝ → ℝ`.
--- * `abs-hardy_z`: `∣ Z t ∣ ≡ ‖ ζ (𝟙 / # 2 + ↑ℂ t * Complex.I) ‖`.
--- * `hardy_z-neg`: `Z` is even.
--- * `hardy_z-eq-zero_iff`: `Z t ≡ 𝟘 ↔ ζ (𝟙 / # 2 + ↑ℂ t * Complex.I) ≡ 𝟘`, the reason the
---   definition exists.
--- * `Continuous.hardy_z`: `Z` is continuous, so the intermediate value theorem applies to it and
---   sign changes of `Z` locate zeros of `ζ` on the critical line.
+-- * the related sum, which we call the "**exponential zeta function**" (does it have a standard
+--   name?)
 --
--- ### References
+--   `∑' λ (n : ℕ). exp (# 2 * π * I * n * a) / n ^ s`.
 --
--- * [E. C. Titchmarsh, *The theory of the Riemann zeta-function*, §4.17][Titchmarsh1986]
+-- ## Main definitions and results
+--
+-- * `hurwitz_zeta`: the Hurwitz zeta function (defined to be periodic in `a` with period 1)
+-- * `exp_zeta`: the exponential zeta function
+-- * `HasSum.hurwitz_zeta_of_one-lt-re` and `HasSum.exp_zeta_of_one-lt-re`: relation to Dirichlet
+--   series for `𝟙 < s.re`
+-- * `hurwitz_zeta_residue_one` shows that the residue at `s ≡ 𝟙` equals `𝟙`
+-- * `DifferentiableAt.hurwitz_zeta` and `DifferentiableAt.exp_zeta`: analyticity away from `s ≡ 𝟙`
+-- * `hurwitz_zeta-one-sub` and `exp_zeta-one-sub`: functional equations s ↔ 1 - s.
 
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.SpecialFunctions.Pow.Continuity use continuous_at-const-cpow
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
-from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring, Grind-Field-to_div
+from mathlib.Algebra.Field.Basic use add-div
+use mathlib.Algebra.Group.Semigroup.CommSemigroup
+from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable, DifferentiableAt, Differentiableᵖ
+use mathlib.Analysis.Complex.Trigonometric.Real
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+use mathlib.Data.Nat.Cast.Defs.Nat
+use mathlib.GroupTheory.Coset.Defs.QuotientAddGroup
+from mathlib.GroupTheory.QuotientGroup.Defs use QuotientAddGroup-Quotient-add_comm_group
 from mathlib.Instances.Parts.Analysis use
-    basics, complex_numbers, fields, modules, normed_fields, ordered_monoids, real_line, ring_homs
-from mathlib.NumberTheory.Harmonic.ZetaAsymp use completed_riemann_zeta-conj
+    add_groups, basics, complex_numbers, modules, normed_spaces, semirings, sets
 use mathlib.NumberTheory.LSeries as Up
-from mathlib.NumberTheory.LSeries.RiemannZeta use
-    completed_riemann_zeta, completed_riemann_zeta-one-sub, riemann_zeta,
-    riemann_zeta_def_of_ne-zero
+from mathlib.NumberTheory.LSeries.Basic use LSeriesHasSum, LSeriesHasSumᵖ, l_series-term_of_ne-zero'
+from mathlib.NumberTheory.LSeries.HurwitzZetaEven use
+    cos_zeta, cos_zeta-neg, cos_zeta-one-sub, hurwitz_zeta_even, hurwitz_zeta_even-neg,
+    hurwitz_zeta_even-one-sub, hurwitz_zeta_even_residue_one
+from mathlib.NumberTheory.LSeries.HurwitzZetaOdd use
+    hurwitz_zeta_odd, hurwitz_zeta_odd-neg, hurwitz_zeta_odd-one-sub, sin_zeta, sin_zeta-neg,
+    sin_zeta-one-sub
+use mathlib.Order.Interval.Set.Defs.Set
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddZero-to_zero,
-    DivInvMonoid-to_inv, DivisionRing-to_division_semiring, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, Int-has_nat_cast, MulZeroClass-to_mul, Nat-ne_zero_succ,
-    NegZeroClass-to_neg, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, abs, abs-div, abs-eq-zero, add-zero,
-    conj, div-mul_cancel₀, div_self, div_self_mul_self', map-mul, mul-div_assoc, mul-one, mul-zero,
-    neg-zero, one-div, ordered_ring_of_is_strict_ordered_ring, ℕ↑, #◌, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddZero-to_add, AddZero-to_zero, DivInvMonoid-to_div,
+    DivisionRing-to_ring, DivisionSemiring-to_semiring, Field-to_division_ring, Field-to_semifield,
+    Nat-has_add, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, SubNegMonoid-to_add_monoid, add-sub-add_comm,
+    add-sub_right_comm, add-zero, mul-add, mul-div, mul_comm, sub_self, zero-mul, ℕ↑, #◌
 from mathlib.Prelude.Analysis use
-    Complex-re, NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedField-to_field,
-    Real-add_comm_group, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space,
-    SeminormedRing-to_pseudo_metric_space, abs-norm, continuous-norm, norm-eq-zero, norm-mul,
-    norm-ne-zero_iff, ℂ, ℝ, ‖◌‖, ↑ℂ◌
+    InnerProductSpace-to_normed_space, NonUnitalSeminormedRing-to_seminormed_add_comm_group,
+    NormedAlgebra-id, NormedAlgebra-to_normed_space, NormedField-to_field,
+    NormedRing-to_seminormed_ring, RcLike-inner_product_space, Real-add_comm_group, Real-has_lt,
+    Real-has_mul, Real-has_nat_cast, Real-has_one, Real-preorder,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℂ, ℝ, 𝟘ℝ, 𝟙ℂ, ↑ℂ◌
 from mathlib.Prelude.Base use
-    ap, ap₂, refl, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∣◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Nat-at_least_two_hadd, is_preorder, lawful_order_lt', lt_irrefl
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousAt, separately_continuous_mul_of_continuous_mul
+    ap, ap₂, fun_ext, in_all, or_inr, refl, subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌,
+    ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌⬝◌
+from mathlib.Prelude.Topology use Tendsto, 𝓝≠◌, 𝓝◌
+from mathlib.SolverAdapter.Clearing use field_simp
 from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith
-from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.FieldSimp use in_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
 from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-use std.Logic.Iff
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
+use mathlib.Topology.Continuous.Continuous
+use mathlib.Topology.Continuous.ContinuousAt
+from mathlib.Topology.Instances.AddCircle.Real use UnitAddCircle
+from mathlib.Topology.NhdsWithin use nhds_within-le-nhds
+from std.Logic use ◌≢◌
 mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real, Continuous-re
-  pub from mathlib.Analysis.Complex.Norm.Complex use norm-conj, norm_def
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Deligne.Complex use
-      gamma_ℝ-conj, gamma_ℝ-ne-zero_of_re-pos
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Deriv.Complex use ContinuousAt-gamma
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      conj-I, conj-eq_iff_im, conj-eq_iff_re, conj-of_nat, conj-of_real, div-of_nat-re, inv-re,
-      mul-re, nat_cast-re, neg-re, norm_sq-of_nat, norm_sq_apply, of_real-div, of_real-eq-zero,
-      of_real-neg, of_real-of_nat, of_real-one
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Gamma.Deligne.Complex use gamma_ℝ
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I, add
-pub mod Continuous where
-  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div, div-const
-  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at, id', iff_ContinuousAt
-mod ContinuousAt where
-  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use fun-neg
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use const-add, mul, mul-const
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp', id'
-mod DifferentiableAt where
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use ne-zero_of_one-lt-re
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
+      cos-add-sin-I, cos-eq_1, of_real-cos, of_real-sin, sin-eq_1
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Complex use gamma
+  pub from mathlib.Analysis.SpecialFunctions.Gamma.Deligne.Complex use gamma_ℝ
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-ne-zero, I-sq, of_real-mul, of_real-nat_cast
+  unfoldable pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, sin
+pub mod Differentiable where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.Differentiable use add, sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use continuous
+  pub from mathlib.NumberTheory.LSeries.HurwitzZetaEven.Differentiable use
+      hurwitz_zeta_even-sub-hurwitz_zeta_even
+  pub from mathlib.NumberTheory.LSeries.HurwitzZetaOdd.Differentiable use hurwitz_zeta_odd
+pub mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableAt use add
   pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use continuous_at
-  pub from mathlib.NumberTheory.LSeries.RiemannZeta.DifferentiableAt use completed_zeta
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableAt use const
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableAt use mul
+  pub from mathlib.NumberTheory.LSeries.HurwitzZetaEven.DifferentiableAt use
+      cos_zeta, hurwitz_zeta_even, hurwitz_zeta_even-sub-one-div
+  pub from mathlib.NumberTheory.LSeries.HurwitzZetaOdd.DifferentiableAt use sin_zeta
+pub mod HasSum where
+  pub from mathlib.NumberTheory.LSeries.HurwitzZetaEven.HasSum use
+      Nat-cos_zeta, Nat-hurwitz_zeta_even_of_mem-Icc
+  pub from mathlib.NumberTheory.LSeries.HurwitzZetaOdd.HasSum use
+      Nat-hurwitz_zeta_odd_of_mem-Icc, Nat-sin_zeta
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use add, congr_fun
+  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.HasSum use mul_left
+pub mod Tendsto where
+  pub from mathlib.NumberTheory.LSeries.HurwitzZetaEven.Tendsto use
+      hurwitz_zeta_even-sub-one-div-nhds-one
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use id, mono_left
+  pub from mathlib.Topology.Algebra.Group.ContinuousDiv.Tendsto use sub-const
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add, mul
+mod Root where
+  pub from mathlib.NumberTheory.LSeries.HurwitzZetaEven use hurwitz_zeta_even
 
-mod Grind where
-  pub mod OrderedRing where
-    pub from mathlib.Core.Grind.Ordered.Ring.Grind.OrderedRing use nat_cast_nonneg
+-- ## The Hurwitz zeta function
 
-mod Real where
-  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-mul_self_eq-abs
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-ne-zero
-  unfoldable pub from mathlib.Analysis.Real.Sqrt.Real use sqrt
+-- The Hurwitz zeta function, which is the meromorphic continuation of ∑_{n ∈ ℕ} 1 / (n + a) ^ s if
+-- 0 ≤ a ≤ 1. See `HasSum.hurwitz_zeta_of_one-lt-re` for the relation to the Dirichlet series in the
+-- convergence range.
+unfoldable pub hurwitz_zeta : UnitAddCircle → (s : ℂ) → ℂ
+hurwitz_zeta a s = hurwitz_zeta_even a s + hurwitz_zeta_odd a s
 
-mod Tactic where
-  pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use zero-mul
+pub hurwitz_zeta_even-eq : (a : UnitAddCircle) (s : ℂ)
+    → hurwitz_zeta_even a s ≡ (hurwitz_zeta a s + hurwitz_zeta (- a) s) / # 2
+unfolding hurwitz_zeta
+hurwitz_zeta_even-eq a s =
+    simp (hurwitz_zeta_even-neg, hurwitz_zeta_odd-neg) (by_field (reify terms) tt)
 
-half-add-mul-I-re : (t : ℝ) → (𝟙 / # 2 + ↑ℂ t * Complex.I).re ≡ 𝟙 / # 2
-unfolding Complex.I Complex.add DivInvMonoid.div'
-half-add-mul-I-re t =
-    simp (Complex.mul-re, Complex.inv-re, Complex.norm_sq-of_nat,
-        div_self_mul_self' {G₀ = mathlib.Base.Real.Cut.Real},
-        mul-zero {M₀ = mathlib.Base.Real.Cut.Real},
-        Tactic.Ring.zero-mul {R = mathlib.Base.Real.Cut.Real}, one-div {G = ℝ},
-        one-div {G = mathlib.Base.Real.Cut.Real}, add-zero {M = mathlib.Base.Real.Cut.Real},
-        add-zero {M = ℝ}, neg-zero {G = mathlib.Base.Real.Cut.Real})
-      refl
+pub hurwitz_zeta_odd-eq : (a : UnitAddCircle) (s : ℂ)
+    → hurwitz_zeta_odd a s ≡ (hurwitz_zeta a s - hurwitz_zeta (- a) s) / # 2
+unfolding hurwitz_zeta
+hurwitz_zeta_odd-eq a s =
+    simp (hurwitz_zeta_even-neg, hurwitz_zeta_odd-neg) (by_field (reify terms) tt)
 
-half-add-mul-I-ne-zero : (t : ℝ) → 𝟙 / # 2 + ↑ℂ t * Complex.I ≢ 𝟘
-half-add-mul-I-ne-zero t h =
-    linarith (over_field ℝ ⨾ (sym (half-add-mul-I-re t) ∙ ap Complex-re h)) (reify terms) found tt
+pub mod DifferentiableAt where
+  -- The Hurwitz zeta function is differentiable away from `s ≡ 𝟙`.
+  pub hurwitz_zeta : (a : UnitAddCircle) {s : ℂ} (hs : s ≢ 𝟙)
+      → DifferentiableAt ℂ (Up.HurwitzZeta.hurwitz_zeta a) s
+  unfolding Differentiableᵖ Up.HurwitzZeta.hurwitz_zeta
+  hurwitz_zeta a {s} hs =
+      DifferentiableAt.add (DifferentiableAt.hurwitz_zeta_even a hs)
+        (Differentiable.hurwitz_zeta_odd a ⬝ s)
 
--- The completed zeta function is real on the critical line.
-pub conj-completed_riemann_zeta-half-add-mul-I : (t : ℝ)
-    → ⟦ conj ℂ ⟧ (completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I))
-      ≡ completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I)
-conj-completed_riemann_zeta-half-add-mul-I t =
-    sym (completed_riemann_zeta-conj _)
-    ∙ ap completed_riemann_zeta h
-    ∙ completed_riemann_zeta-one-sub _
-  where
-    e3 : ⟦ conj ℂ ⟧ (𝟙 / # 2) ≡ 𝟙 / # 2
-    e3 =
-        ap (λ z. ⟦ conj ℂ ⟧ z) (one-div (# 2))
-        ∙ map-inv₀ (conj ℂ) (# 2)
-        ∙ ap (λ z. z ⁻¹) (Complex.conj-of_nat 2)
-        ∙ sym (one-div (# 2))
-
-    k : 𝟙 / # 2 + ↑ℂ t * - Complex.I ≡ 𝟙 - (𝟙 / # 2 + ↑ℂ t * Complex.I)
-    k = by_field (reify terms) tt
-
-    h : ⟦ conj ℂ ⟧ (𝟙 / # 2 + ↑ℂ t * Complex.I) ≡ 𝟙 - (𝟙 / # 2 + ↑ℂ t * Complex.I)
-    h =
-        RingHom.map-add (conj ℂ) (𝟙 / # 2) (↑ℂ t * Complex.I)
-        ∙ ap₂ ◌+◌ e3
-            (map-mul (conj ℂ) (↑ℂ t) Complex.I ∙ ap₂ ◌*◌ (Complex.conj-of_real t) Complex.conj-I)
-        ∙ k
-
-pub completed_riemann_zeta-half-add-mul-I-im :
-    (t : ℝ) → (completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I)).im ≡ 𝟘
-completed_riemann_zeta-half-add-mul-I-im t =
-    Complex.conj-eq_iff_im.0 (conj-completed_riemann_zeta-half-add-mul-I t)
-
-of_real-completed_riemann_zeta-half-add-mul-I-re : (t : ℝ)
-    → ↑ℂ (completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I)).re
-      ≡ completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I)
-of_real-completed_riemann_zeta-half-add-mul-I-re t =
-    Complex.conj-eq_iff_re.0 (conj-completed_riemann_zeta-half-add-mul-I t)
-
-gamma_ℝ-half-add-mul-I-ne-zero : (t : ℝ) → Complex.gamma_ℝ (𝟙 / # 2 + ↑ℂ t * Complex.I) ≢ 𝟘
-gamma_ℝ-half-add-mul-I-ne-zero t =
-    Complex.gamma_ℝ-ne-zero_of_re-pos
-      (rw (half-add-mul-I-re t) (by_numbers (over_field ℝ) (reify terms) tt))
-
--- **Hardy's Z function**: the real-valued function on `ℝ` obtained by dividing `Λ` on the
--- critical line by the modulus of its archimedean factor. Its zeros are exactly the heights of
--- the zeros of `ζ` on the critical line.
-unfoldable pub hardy_z : (t : ℝ) → ℝ
-hardy_z t =
-    (completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I)).re
-    / ‖ Complex.gamma_ℝ (𝟙 / # 2 + ↑ℂ t * Complex.I) ‖
-
-pub of_real-hardy_z : (t : ℝ)
-    → ↑ℂ (hardy_z t)
-      ≡ completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I)
-        / ↑ℂ ‖ Complex.gamma_ℝ (𝟙 / # 2 + ↑ℂ t * Complex.I) ‖
-unfolding hardy_z
-of_real-hardy_z t = rw (Complex.of_real-div, of_real-completed_riemann_zeta-half-add-mul-I-re t)
-
--- `Z` has the same modulus as `ζ` on the critical line.
-pub abs-hardy_z : (t : ℝ) → ∣ hardy_z t ∣ ≡ ‖ riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I) ‖
-unfolding Real.sqrt abs hardy_z
-abs-hardy_z t =
-    g _ (gamma_ℝ-half-add-mul-I-ne-zero t) (half-add-mul-I-ne-zero t)
-      (completed_riemann_zeta-half-add-mul-I-im t)
-  where
-    g : (s : ℂ)
-        → Complex.gamma_ℝ s ≢ 𝟘
-        → s ≢ 𝟘
-        → (completed_riemann_zeta s).im ≡ 𝟘
-        → ∣ (completed_riemann_zeta s).re / ‖ Complex.gamma_ℝ s ‖ ∣ ≡ ‖ riemann_zeta s ‖
-    g s hg hs hi =
-        let hL : completed_riemann_zeta s ≡ riemann_zeta s * Complex.gamma_ℝ s =
-          rw (riemann_zeta_def_of_ne-zero hs) (sym (div-mul_cancel₀ _ hg)) in
-        let h1 : ∣ (completed_riemann_zeta s).re ∣ ≡ ‖ completed_riemann_zeta s ‖ =
-          rw (Complex.norm_def, Complex.norm_sq_apply, hi, mul-zero (𝟘 {α = ℝ}), add-zero {M = ℝ} _,
-            Real.sqrt-mul_self_eq-abs) in
-        rw (abs-div {α = ℝ} _, h1, hL, norm-mul {α = ℂ} _, abs-norm {E = ℂ} _,
-          mul-div_assoc {G = ℝ} _, div_self (norm-ne-zero_iff.1 hg), mul-one {M = ℝ} _)
-
--- `Z` is an even function.
-pub hardy_z-neg : (t : ℝ) → hardy_z (- t) ≡ hardy_z t
-unfolding hardy_z
-hardy_z-neg t =
-    ap₂ (λ (a : ℂ) (b : ℝ). a.re / b)
-      (ap completed_riemann_zeta h1 ∙ completed_riemann_zeta-one-sub (𝟙 / # 2 + ↑ℂ t * Complex.I))
-      (ap (λ (w : ℂ). ‖ Complex.gamma_ℝ w ‖) h2
-        ∙ ap (λ (w : ℂ). ‖ w ‖) (Complex.gamma_ℝ-conj (𝟙 / # 2 + ↑ℂ t * Complex.I))
-        ∙ Complex.norm-conj (Complex.gamma_ℝ (𝟙 / # 2 + ↑ℂ t * Complex.I)))
-  where
-    h1 : 𝟙 / # 2 + ↑ℂ (- t) * Complex.I ≡ 𝟙 - (𝟙 / # 2 + ↑ℂ t * Complex.I)
-    h1 = rw (Complex.of_real-neg t) (by_field (reify terms) tt)
-
-    e4 : ↑ℂ (𝟙 / # 2) ≡ 𝟙 / # 2
-    e4 = simp (Complex.of_real-div, Complex.of_real-one, Complex.of_real-of_nat 2) refl
-
-    e3 : ⟦ conj ℂ ⟧ (𝟙 / # 2) ≡ 𝟙 / # 2
-    e3 = ap (λ (w : ℂ). ⟦ conj ℂ ⟧ w) (sym e4) ∙ Complex.conj-of_real (𝟙 / # 2) ∙ e4
-
-    e1 :
-        ⟦ conj ℂ ⟧ (𝟙 / # 2 + ↑ℂ t * Complex.I)
-        ≡ ⟦ conj ℂ ⟧ (𝟙 / # 2) + ⟦ conj ℂ ⟧ (↑ℂ t * Complex.I)
-    e1 = RingHom.map-add (conj ℂ) _ _
-
-    e2 : ⟦ conj ℂ ⟧ (↑ℂ t * Complex.I) ≡ ⟦ conj ℂ ⟧ (↑ℂ t) * ⟦ conj ℂ ⟧ Complex.I
-    e2 = RingHom.map-mul (conj ℂ) _ _
-
-    e5 : 𝟙 / # 2 + ↑ℂ t * - Complex.I ≡ 𝟙 / # 2 + ↑ℂ (- t) * Complex.I
-    e5 = rw (Complex.of_real-neg t) (by_field (reify terms) tt)
-
-    h2 : 𝟙 / # 2 + ↑ℂ (- t) * Complex.I ≡ ⟦ conj ℂ ⟧ (𝟙 / # 2 + ↑ℂ t * Complex.I)
-    h2 = sym (e1 ∙ ap₂ ◌+◌ e3 (e2 ∙ ap₂ ◌*◌ (Complex.conj-of_real t) Complex.conj-I) ∙ e5)
-
--- The zeros of `Z` on `ℝ` are exactly the heights of the zeros of `ζ` on the critical line.
-pub hardy_z-eq-zero_iff : (t : ℝ) → hardy_z t ≡ 𝟘 ↔ riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I) ≡ 𝟘
-hardy_z-eq-zero_iff t =
-    simp (← abs-eq-zero {a = hardy_z t}, abs-hardy_z, norm-eq-zero {E = ℂ} {a = _}) Iff.rfl
-
-half-add-mul-I-ne-one : (t : ℝ) → 𝟙 / # 2 + ↑ℂ t * Complex.I ≢ 𝟙
-half-add-mul-I-ne-one t h =
-    linarith (over_field ℝ ⨾ (sym (half-add-mul-I-re t) ∙ ap Complex-re h)) (reify terms) found tt
-
-pub mod Continuous where
-  -- Hardy's `Z`-function is continuous.
-  pub hardy_z : Continuous Up.HardyZ.hardy_z
-  unfolding Complex.gamma_ℝ Up.HardyZ.hardy_z
-  hardy_z = Continuous.div hnum hden λ t. norm-ne-zero_iff.1 (gamma_ℝ-half-add-mul-I-ne-zero t)
+pub mod HasSum where
+  -- Formula for `hurwitz_zeta s` as a Dirichlet series in the convergence range. We
+  -- restrict to `a ∈ Icc 𝟘 𝟙` to simplify the statement.
+  pub hurwitz_zeta_of_one-lt-re : {a : ℝ} (ha : a ∈ Set.Icc 𝟘ℝ 𝟙) {s : ℂ} (hs : 𝟙 < s.re)
+      → HasSumᵘ (λ (n : ℕ). 𝟙 / (ℕ↑ n + ↑ℂ a) ^ s) (hurwitz_zeta (QuotientAddGroup.mk a) s)
+  unfolding hurwitz_zeta
+  hurwitz_zeta_of_one-lt-re {a} ha {s} hs =
+      rw (fun_ext λ n. h (𝟙 / (ℕ↑ n + ↑ℂ a) ^ s) (𝟙 / (ℕ↑ n + 𝟙 - ↑ℂ a) ^ s))
+        (add (Nat-hurwitz_zeta_even_of_mem-Icc ha hs) (Nat-hurwitz_zeta_odd_of_mem-Icc ha hs))
     where
-      hs : (t : ℝ) → ContinuousAt (λ (t : ℝ). 𝟙 / # 2 + ↑ℂ t * Complex.I) t
-      hs t =
-          ContinuousAt.const-add
-            (ContinuousAt.mul-const (Continuous.continuous_at Complex.Continuous-of_real) Complex.I)
-            (𝟙 / # 2)
+      h : (x y : ℂ) → x ≡ (x + y) / # 2 + (x - y) / # 2
+      h x y = by_field (reify terms) tt
 
-      hz : Continuous λ (t : ℝ). completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I)
-      hz = Continuous.iff_ContinuousAt.1 λ t.
-          ContinuousAt.comp'
-            (DifferentiableAt.continuous_at (
-              DifferentiableAt.completed_zeta (half-add-mul-I-ne-zero t) (half-add-mul-I-ne-one t)))
-            (hs t)
+-- The residue of the Hurwitz zeta function at `s ≡ 𝟙` is `𝟙`.
+pub hurwitz_zeta_residue_one :
+    (a : UnitAddCircle) → Tendsto (λ (s : ℂ). (s - 𝟙) * hurwitz_zeta a s) (𝓝≠ 𝟙) (𝓝 𝟙)
+unfolding hurwitz_zeta
+hurwitz_zeta_residue_one a =
+    simp (mul-add {R = ℂ} _,
+        let a' : 𝓝 𝟙 ≡ 𝓝 (𝟙 + (𝟙 - 𝟙) * hurwitz_zeta_odd a 𝟙) =
+            simp (sub_self {G = ℂ} _, zero-mul {M₀ = ℂ} _, add-zero {M = ℂ} _) in
+          a')
+      (Tendsto.add (hurwitz_zeta_even_residue_one a) (
+        Tendsto.mono_left {y = 𝓝≠ 𝟙}
+          (Tendsto.mul (Tendsto.sub-const (Tendsto.id {α = ℂ} {x = 𝓝 𝟙}) 𝟙ℂ)
+            (Continuous.tendsto (Differentiable.continuous (Differentiable.hurwitz_zeta_odd a)) 𝟙))
+          nhds_within-le-nhds))
 
-      hnum : Continuous λ (t : ℝ). (completed_riemann_zeta (𝟙 / # 2 + ↑ℂ t * Complex.I)).re
-      hnum = Continuous.comp Complex.Continuous-re hz
+pub mod DifferentiableAt where
+  pub hurwitz_zeta-sub-one-div : (a : UnitAddCircle)
+      → DifferentiableAt ℂ
+          (λ (s : ℂ). Up.HurwitzZeta.hurwitz_zeta a s - 𝟙 / (s - 𝟙) / Complex.gamma_ℝ s)
+          𝟙
+  unfolding Differentiableᵖ Up.HurwitzZeta.hurwitz_zeta
+  hurwitz_zeta-sub-one-div a =
+      subst (λ (h : ℂ → ℂ). DifferentiableAt ℂ h 𝟙)
+        (fun_ext λ s. sym (
+          add-sub_right_comm (Root.hurwitz_zeta_even a s) (hurwitz_zeta_odd a s)
+            (𝟙 / (s - 𝟙) / Complex.gamma_ℝ s)))
+        (add (hurwitz_zeta_even-sub-one-div a) (Differentiable.hurwitz_zeta_odd a ⬝ 𝟙))
 
-      hne : (t : ℝ) (m : ℕ) → (𝟙 / # 2 + ↑ℂ t * Complex.I) / # 2 ≢ - ℕ↑ m
-      hne t m hm = lt_irrefl {α = ℝ} 𝟘 (
-          linarith
-            (over_field ℝ
-              ⨾ (rw (Complex.div-of_nat-re, half-add-mul-I-re, Complex.neg-re, Complex.nat_cast-re)
-                  at (ap (λ (z : ℂ). z.re) hm))
-              ⨾ (Grind.OrderedRing.nat_cast_nonneg {R = ℝ} {a = m}))
-            (reify terms) found tt)
+pub mod Tendsto where
+  -- Expression for `hurwitz_zeta a 𝟙` as a limit. (Mathematically `hurwitz_zeta a 𝟙` is
+  -- undefined, but our construction assigns some value to it; this lemma is mostly of interest for
+  -- determining what that value is).
+  pub hurwitz_zeta-sub-one-div-nhds-one : (a : UnitAddCircle)
+      → Tendsto
+          (λ (s : ℂ). hurwitz_zeta a s - 𝟙 / (s - 𝟙) / Complex.gamma_ℝ s)
+          (𝓝 𝟙)
+          (𝓝 (hurwitz_zeta a 𝟙))
+  unfolding Differentiableᵖ hurwitz_zeta
+  hurwitz_zeta-sub-one-div-nhds-one a = simp (add-sub_right_comm {α = ℂ} _) (
+      add (hurwitz_zeta_even-sub-one-div-nhds-one a) (
+        ContinuousAt.tendsto (DifferentiableAt.continuous_at
+          (Differentiable.hurwitz_zeta_odd a ⬝ 𝟙))))
 
-      hG : (t : ℝ) → ContinuousAt Complex.gamma_ℝ (𝟙 / # 2 + ↑ℂ t * Complex.I)
-      hG t =
-          ContinuousAt.mul
-            (ContinuousAt.comp'
-              (continuous_at-const-cpow λ e. Real.pi-ne-zero (Complex.of_real-eq-zero.0 e))
-              (Continuous.continuous_at (
-                Continuous.div-const
-                  (Continuous.iff_ContinuousAt.1 λ z. ContinuousAt.fun-neg (ContinuousAt.id' z))
-                  (# 2))))
-            (ContinuousAt.comp' (Complex.ContinuousAt-gamma _ (hne t))
-              (Continuous.continuous_at (Continuous.div-const Continuous.id' (# 2))))
+pub mod Differentiable where
+  -- The difference of two Hurwitz zeta functions is differentiable everywhere.
+  pub hurwitz_zeta-sub-hurwitz_zeta :
+      (a b : UnitAddCircle) → Differentiable ℂ λ (s : ℂ). hurwitz_zeta a s - hurwitz_zeta b s
+  unfolding hurwitz_zeta
+  hurwitz_zeta-sub-hurwitz_zeta a b = simp (add-sub-add_comm {α = ℂ} _) (
+      add (hurwitz_zeta_even-sub-hurwitz_zeta_even a b)
+        (sub (hurwitz_zeta_odd a) (hurwitz_zeta_odd b)))
 
-      hden : Continuous λ (t : ℝ). ‖ Complex.gamma_ℝ (𝟙 / # 2 + ↑ℂ t * Complex.I) ‖
-      hden =
-          Continuous.comp continuous-norm
-            (Continuous.iff_ContinuousAt.1 λ t. ContinuousAt.comp' (hG t) (hs t))
+-- ## The exponential zeta function
+
+-- Meromorphic continuation of the series `∑' λ (n : ℕ). exp (# 2 * π * I * a * n) / n ^ s`.  See
+-- `HasSum.exp_zeta_of_one-lt-re` for the relation to the Dirichlet series.
+unfoldable pub exp_zeta : UnitAddCircle → (s : ℂ) → ℂ
+exp_zeta a s = cos_zeta a s + Complex.I * sin_zeta a s
+
+exp_zeta-eq_1 : (a : UnitAddCircle) (s : ℂ) → exp_zeta a s ≡ cos_zeta a s + Complex.I * sin_zeta a s
+unfolding exp_zeta
+exp_zeta-eq_1 a s = refl
+
+pub cos_zeta-eq :
+    (a : UnitAddCircle) (s : ℂ) → cos_zeta a s ≡ (exp_zeta a s + exp_zeta (- a) s) / # 2
+cos_zeta-eq a s =
+    rw (exp_zeta-eq_1 a s, exp_zeta-eq_1, cos_zeta-neg, sin_zeta-neg) (by_field (reify terms) tt)
+
+pub sin_zeta-eq : (a : UnitAddCircle) (s : ℂ)
+    → sin_zeta a s ≡ (exp_zeta a s - exp_zeta (- a) s) / (# 2 * Complex.I)
+unfolding exp_zeta
+sin_zeta-eq a s =
+    rw (cos_zeta-neg, sin_zeta-neg)
+      (field_simp (in_field ℂ ⨾ Complex.I-ne-zero) (reify terms) found tt)
+
+pub mod HasSum where
+  pub exp_zeta_of_one-lt-re : (a : ℝ) {s : ℂ} (hs : 𝟙 < s.re)
+      → HasSumᵘ
+          (λ (n : ℕ). Complex.exp (# 2 * ↑ℂ π * Complex.I * ↑ℂ a * ℕ↑ n) / ℕ↑ n ^ s)
+          (exp_zeta (QuotientAddGroup.mk a) s)
+  unfolding exp_zeta
+  exp_zeta_of_one-lt-re a {s} hs =
+      rw (fun_ext e) (add (Nat-cos_zeta a hs) (mul_left Complex.I (Nat-sin_zeta a hs)))
+    where
+      p : (n : ℕ) → # 2 * ↑ℂ π * Complex.I * ↑ℂ a * ℕ↑ n ≡ # 2 * ↑ℂ π * ↑ℂ a * ℕ↑ n * Complex.I
+      p n = by_ring (reify terms) tt
+
+      e : (n : ℕ)
+          → Complex.exp (# 2 * ↑ℂ π * Complex.I * ↑ℂ a * ℕ↑ n) / ℕ↑ n ^ s
+            ≡ ↑ℂ (Real.cos (# 2 * π * a * ℕ↑ n)) / ℕ↑ n ^ s
+              + Complex.I * (↑ℂ (Real.sin (# 2 * π * a * ℕ↑ n)) / ℕ↑ n ^ s)
+      e n =
+          rw (Complex.of_real-cos (# 2 * π * a * ℕ↑ n), Complex.of_real-sin (# 2 * π * a * ℕ↑ n),
+              Complex.of_real-mul (# 2 * π * a) (ℕ↑ n), Complex.of_real-mul (# 2 * π) a,
+              Complex.of_real-mul (# 2) π, Complex.of_real-nat_cast 2, Complex.of_real-nat_cast n,
+              p n, ← Complex.cos-add-sin-I, add-div, mul-div Complex.I,
+              mul_comm ⦃cmG = CommSemigroup.to_comm_magma⦄ Complex.I)
+            refl
+
+pub mod DifferentiableAt where
+  pub exp_zeta : (a : UnitAddCircle) (s : ℂ) (hs : s ≢ 𝟙 ∨₁ a ≢ 𝟘)
+      → DifferentiableAt ℂ (Up.HurwitzZeta.exp_zeta a) s
+  unfolding Differentiableᵖ Up.HurwitzZeta.exp_zeta
+  exp_zeta a s hs =
+      DifferentiableAt.add (DifferentiableAt.cos_zeta a hs)
+        (DifferentiableAt.mul (DifferentiableAt.const Complex.I) (DifferentiableAt.sin_zeta a ⬝ s))
+
+pub mod Differentiable where
+  -- If `a ≢ 𝟘` then the exponential zeta function is analytic everywhere.
+  pub exp_zeta_of_ne-zero : {a : UnitAddCircle} (ha : a ≢ 𝟘) → Differentiable ℂ (exp_zeta a)
+  unfolding Differentiableᵖ
+  exp_zeta_of_ne-zero {a} ha = in_all λ x. DifferentiableAt.exp_zeta a x (or_inr ha)
+
+pub mod LSeriesHasSum where
+  -- Reformulation of `HasSum.exp_zeta_of_one-lt-re` using `LSeriesHasSum`.
+  pub exp : (a : ℝ) {s : ℂ} (hs : 𝟙 < s.re)
+      → LSeriesHasSum
+          (λ x. Complex.exp (# 2 * ↑ℂ π * Complex.I * ↑ℂ a * ℕ↑ x))
+          s
+          (exp_zeta (QuotientAddGroup.mk a) s)
+  unfolding LSeriesHasSumᵖ
+  exp a hs =
+      HasSum.congr_fun (HasSum.exp_zeta_of_one-lt-re a hs)
+        (l_series-term_of_ne-zero' (Complex.ne-zero_of_one-lt-re hs) _)
+
+-- ## The functional equation
+
+hurwitz_zeta-eq_1 :
+    (a : UnitAddCircle) (s : ℂ) → hurwitz_zeta a s ≡ hurwitz_zeta_even a s + hurwitz_zeta_odd a s
+unfolding hurwitz_zeta
+hurwitz_zeta-eq_1 a s = refl
+
+pub hurwitz_zeta-one-sub :
+    (a : UnitAddCircle) {s : ℂ} (hs : (n : ℕ) → s ≢ - ℕ↑ n) (hs' : a ≢ 𝟘 ∨₁ s ≢ 𝟙)
+    → hurwitz_zeta a (𝟙 - s)
+      ≡ (# 2 * ↑ℂ π) ^ (- s)
+        * Complex.gamma s
+        * (Complex.exp (- ↑ℂ π * Complex.I * s / # 2) * exp_zeta a s
+            + Complex.exp (↑ℂ π * Complex.I * s / # 2) * exp_zeta (- a) s)
+hurwitz_zeta-one-sub a {s} hs hs' =
+    rw (hurwitz_zeta-eq_1 a (𝟙 - s), hurwitz_zeta_even-one-sub a hs hs',
+        hurwitz_zeta_odd-one-sub a hs, exp_zeta-eq_1 a s, exp_zeta-eq_1, Complex.cos-eq_1,
+        Complex.sin-eq_1, sin_zeta-neg a s, cos_zeta-neg a s,
+        by_field {s = ↑ℂ π * Complex.I * s / # 2} {t = ↑ℂ π * s / # 2 * Complex.I} (reify terms) tt,
+        by_field {s = - ↑ℂ π * Complex.I * s / # 2} {t = - (↑ℂ π * s / # 2) * Complex.I}
+          (reify terms) tt)
+      (by_field (reify terms) tt)
+
+-- Functional equation for the exponential zeta function.
+pub exp_zeta-one-sub : (a : UnitAddCircle) {s : ℂ} (hs : (n : ℕ) → s ≢ 𝟙 - ℕ↑ n)
+    → exp_zeta a (𝟙 - s)
+      ≡ (# 2 * ↑ℂ π) ^ (- s)
+        * Complex.gamma s
+        * (Complex.exp (↑ℂ π * Complex.I * s / # 2) * hurwitz_zeta a s
+            + Complex.exp (- ↑ℂ π * Complex.I * s / # 2) * hurwitz_zeta (- a) s)
+unfolding Complex.cos Complex.sin exp_zeta hurwitz_zeta
+exp_zeta-one-sub a {s} hs =
+    rw (e, f, ap₂ ◌+◌ (hurwitz_zeta_even-neg a s) (hurwitz_zeta_odd-neg a s))
+      (ap₂ ◌+◌ (cos_zeta-one-sub a hs) (
+          ap (Complex.I *◌) (
+            sin_zeta-one-sub a λ k q.
+              hs (k + 1) (rw (q, Nat.cast-add k 1, Nat.cast-one) (by_ring (reify terms) tt))))
+        ∙ h hI m m)
+  where
+    hI : Complex.I * Complex.I ≡ - 𝟙
+    hI = rw (← Complex.I-sq) (by_ring (reify terms) tt)
+
+    m : {y : ℂ} → # 2 * (y / # 2) ≡ y
+    m = by_field (reify terms) tt
+
+    e : ↑ℂ π * Complex.I * s / # 2 ≡ ↑ℂ π * s / # 2 * Complex.I
+    e = by_field (reify terms) tt
+
+    f : - ↑ℂ π * Complex.I * s / # 2 ≡ - (↑ℂ π * s / # 2) * Complex.I
+    f = by_field (reify terms) tt
+
+    h : {x G A B E O j c d : ℂ}
+        → j * j ≡ - 𝟙
+        → # 2 * c ≡ A + B
+        → # 2 * d ≡ (B - A) * j
+        → # 2 * x * G * c * E + j * (# 2 * x * G * d * O) ≡ x * G * (A * (E + O) + B * (E + - O))
+    h {x} {G} {A} {B} {E} {O} {j} {c} {d} hj hc hd =
+        let p : # 2 * x * G * c * E + j * (# 2 * x * G * d * O)
+            ≡ x * G * (# 2 * c) * E + x * G * (# 2 * d) * (j * O) =
+          by_ring (reify terms) tt in
+        p
+        ∙ rw (hc, hd)
+            let r : x * G * (A + B) * E + x * G * ((B - A) * j) * (j * O)
+                  ≡ x * G * (A + B) * E + j * j * (x * G * (B - A) * O) =
+                by_ring (reify terms) tt in
+              r ∙ rw hj (by_ring (reify terms) tt)

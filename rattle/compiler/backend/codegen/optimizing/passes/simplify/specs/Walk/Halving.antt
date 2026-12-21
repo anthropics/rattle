@@ -1,74 +1,48 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the steps of memory.rt are given and leave, where they put a word together from its halves.
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.machine.types use Width
-from Rattle.mid.types use Inst, Operand
-from Rattle.shallow.specs.Levels use Levels
-from Rattle.simplify.specs.Rules.Addressing use AddrLive, AddrPremise
-from Rattle.simplify.specs.Walk.Storing use HalfIs, NumberIs, UpperIs
-from Rattle.simplify.specs.Walk.Told use Valued, WalkOk, inst_word, no_reg, out_of
-from Rattle.simplify.types use
-    walk-memory-Halves as Halves, walk-memory-Numbers as Numbers, walk-memory-Part as Part,
-    walk-state-Dest as Dest, walk-state-Walk as Walk
-from Rattle.stack.specs.Machine use Contract
-from std.Option use Option
-from std.Path use ◌≡◌
+-- A Known of the pass as the walk's theory reads it.
+from Prim.Native.Nat use ◌≤◌
+from Rattle.mid.types use BinOp
+from Rattle.simplify.types use values-known-Known as Known, values-known-Truth as Truth
+from Rattle.walk_theory.specs.Facts use Known as Fact_known
+from std.Bool use Bool, false, true
 
--- how many times the width can be halved
-abbrev pub halvings : Width → ℕ
-halvings Width.W8 = 0
-halvings Width.W16 = 1
-halvings Width.W32 = 2
-halvings Width.W64 = 3
+abbrev pub k_of : Known → Fact_known
+k_of k = record { lo = k.lo; hi = k.hi; zeros = k.zeros }
 
-pub record IsUpper (whole upper : Part) : Type 0 where
-  pub half : HalfIs whole.width (Option.some upper.width)
-  pub place : UpperIs upper.width whole.addr (Option.some upper.addr)
-  pub level : halvings upper.width + 1 ≡ halvings whole.width
+-- a range that no empty Known has: the pass makes only these
+abbrev pub Ordered : Fact_known → Type 0
+Ordered k = k.lo ≤ k.hi
 
-abbrev pub lower_of : (whole upper : Part) → Part
-lower_of whole upper = record whole { width = upper.width }
+-- what an outcome says of a property of a test's result
+abbrev pub Says : Truth → (Bool → Type 0) → Type 0
+Says Truth.Holds P = P true
+Says Truth.Fails P = P false
+Says Truth.Unknown P = Unit {0}
 
-abbrev pub AreHalves : (whole lower upper : Part) → Type 0
-AreHalves whole lower upper = (lower ≡ lower_of whole upper) × IsUpper whole upper
+abbrev pub truth_of : Bool → Truth
+truth_of true = Truth.Holds
+truth_of false = Truth.Fails
 
-abbrev pub levels_of_parts : {V : Type 0} → Levels Part (Halves V)
-levels_of_parts = record {
-  task = λ part. halvings part.width;
-  frame = λ it. elim it [ Halves.Low upper ↦ halvings upper.width + 1 | Halves.High _ _ ↦ 0 ];
-  calls = λ it. elim it [ Halves.Low _ ↦ 1 | Halves.High _ _ ↦ 0 ];
-  width = 2;
-}
+abbrev pub other_of : Truth → Truth
+other_of Truth.Holds = Truth.Fails
+other_of Truth.Fails = Truth.Holds
+other_of Truth.Unknown = Truth.Unknown
 
-mod _ {State V : Type 0} (Pre : State → Part → Type 0)
-    (Gave : State → Part → State → V → Type 0) where
-  abbrev pub AwaitsHalf : Halves V → State → Part → State → Part → Type 0
-  AwaitsHalf (Halves.Low upper) old whole middle inner =
-      (middle ≡ old) × Pre old whole × AreHalves whole inner upper
-  AwaitsHalf (Halves.High half low) old whole middle inner =
-      (half ≡ inner.width) × IsUpper whole inner × Gave old (lower_of whole inner) middle low
-
-abbrev pub FoundNumber : Numbers → Part → Numbers → Option ℕ → Type 0
-FoundNumber old part new found = (new ≡ old) × NumberIs old.field-0.now part.width part.addr found
-
-abbrev pub joining : Contract {0} Numbers Part (Halves ℕ) (Option ℕ)
-joining = record {
-  Pre = λ it _. WalkOk it.field-0.now;
-  Post = FoundNumber;
-  Awaits =
-      AwaitsHalf (λ it _. WalkOk it.field-0.now)
-        λ old part new n. FoundNumber old part new (Option.some n);
-}
-
-abbrev pub MayLoad : Walk → Part → Type 0
-MayLoad w part = WalkOk w × AddrLive (out_of w) part.addr
-
-abbrev pub Loaded : Walk → Part → Walk → Operand → Type 0
-Loaded w part w' r =
-    Valued w w' Dest.Fresh (AddrPremise part.addr)
-      (inst_word (Inst.Load part.width no_reg part.addr)) r
-
-abbrev pub assembling : Contract {0} Walk Part (Halves Operand) Operand
-assembling = record { Pre = MayLoad; Post = Loaded; Awaits = AwaitsHalf MayLoad Loaded }
+-- the operations that `shifted` answers for
+abbrev pub Shifts : BinOp → Type 0
+Shifts BinOp.Shl = Unit {0}
+Shifts BinOp.Shr = Unit {0}
+Shifts BinOp.Sar = Unit {0}
+Shifts BinOp.Rol = Unit {0}
+Shifts BinOp.Add = ⊥
+Shifts BinOp.Sub = ⊥
+Shifts BinOp.Mul = ⊥
+Shifts BinOp.MulHigh = ⊥
+Shifts BinOp.Deposit = ⊥
+Shifts BinOp.Extract = ⊥
+Shifts BinOp.MulHighSigned = ⊥
+Shifts BinOp.And = ⊥
+Shifts BinOp.Or = ⊥
+Shifts BinOp.Xor = ⊥

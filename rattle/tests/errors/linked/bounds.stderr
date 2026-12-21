@@ -1,19 +1,32 @@
-error: this doesn't have the lifetimes and bounds of what it defines
- --> bounds.rt:4:1
-  |
-4 | #[unsafe(defines(low::read))]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this doesn't have the signature of the function that it defines
- --> bounds.rt:7:1
-  |
-7 | #[unsafe(defines(low::read))]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unsafe extern "Rattle" {
+    #[derived]
+    safe fn misplaced();
 
-error: this doesn't have the signature of the function that it defines
-  --> bounds.rt:10:1
-   |
-10 | #[unsafe(defines(low::next))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    #[total(never)]
+    safe fn argued();
 
-found 3 errors
+    #[total]
+    #[partial]
+    safe fn both();
+
+    #[total]
+    #![never_panics]
+    safe fn inner();
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    safe fn fine();
+}
+
+unsafe extern "C" {
+    #[never_panics = "yes"]
+    fn valued();
+}
+
+#[partial]
+#[total]
+fn written() {}

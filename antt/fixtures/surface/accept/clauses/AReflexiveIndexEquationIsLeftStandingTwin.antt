@@ -1,49 +1,48 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- reject/clauses/AReflexiveIndexEquationIsLeftStanding by its remedy: each function is stated at two indices, `Id A a b`, and used at `a` and `a`; in
--- `two` the second equation stays a variable (matches §7.10). The honest twin of the reject fixtures on K and UIP, too:
--- reject/clauses/UipByAMatchOnRefl and those named there.
+-- A right program. In antt's first attempt two things are refused. The `where`-bound `g`, which is compiled while its clause is read, is refused as `ExpectedRecord`: its call moves its first argument
+-- to a path constructor, and a later argument is then no tuple. And `f`'s own call `f (mk2 zero zero) k` has `zero` where the hypothesis's pattern has `suc a`. The
+-- second is a `NotStructural`, which starts the next attempt; and in that attempt, which splits first the argument that decreases, both functions are admitted. Where the clauses are refused as
+-- they are read, that refusal is the one told, and not the compiler's at a call with another constructor (matches §11.8). It
+-- must start the next attempt all the same, whatever its kind. Guards against ending here with `ExpectedRecord`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Same (A : Type 0) (k : A) : A → Type 0 where
-  same : Same A k k
+data S : Type 0 where
+  p0 : S
+  p1 : ℕ → S
+  seg : (i : 𝕀) → S [ ]
 
-abbrev f : (A : Type 0) → (a b : A) → Id A a b → ℕ
-f A a b refl = zero
+abbrev T : S → Type 0
+T p0 = (a : ℕ) × ℕ
+T (p1 n) = ℕ
+T (seg i) = ℕ
 
-abbrev f-refl : Id ℕ (f ℕ (suc zero) (suc zero) refl) zero
-f-refl = refl
+data P : Type 0 where
+  mk : (n : S) → T n → P
 
--- the same function by hand: the two agree at `refl` by computation, and elsewhere up to a path
-abbrev f' : (A : Type 0) → (a : A) → Id A a a → ℕ
-f' A a e = J A a (λ y p. ℕ) zero a e
+abbrev pn : P → S
+pn (mk n g) = n
 
--- a family of one's own that repeats its parameter
-abbrev g : (A : Type 0) → (a b : A) → Same A a b → ℕ
-g A a b same = suc zero
+data K : Type 0 where
+  ks : K → K
+  kz : K
 
-abbrev g-same : Id ℕ (g ℕ zero zero same) (suc zero)
-g-same = refl
+data P2 : Type 0 where
+  mk2 : ℕ → ℕ → P2
 
--- the second match's equation is reflexive once the first has determined `b`
-abbrev two : (A : Type 0) → (a b : A) → Id A a b → Id A a b → ℕ
-two A a b refl e = zero
-
--- the result type may depend on what does not depend on the matched value
-abbrev keep : (A : Type 0) → (a b : A) → Id A a b → Id A a b
-keep A a b refl = refl
-
--- a closed index: `suc zero = suc zero` is taken apart by injectivity as ever, down to `zero = zero`
-data At : ℕ → Type 0 where
-  one : At (suc zero)
-  up : {n : ℕ} → At n → At (suc n)
-
-abbrev h : At (suc zero) → ℕ
-h one = zero
-h (up x) = suc zero
-
-abbrev h-one : Id ℕ (h one) zero
-h-one = refl
+abbrev f : P2 → K → ℕ
+f (mk2 zero y) (ks k) = zero
+f (mk2 zero y) kz = zero
+f (mk2 (suc a) y) (ks k) = f (mk2 zero zero) k
+f (mk2 (suc a) y) kz = g (mk (p1 zero) zero) zero zero
+  where
+    g : (p : P) → T (pn p) → ℕ → ℕ
+    g (mk (p1 n) h) q zero = zero
+    g (mk (p1 n) h) q (suc k) = zero
+    g (mk (seg i) h) q zero = zero
+    g (mk (seg i) h) q (suc k) = zero
+    g (mk p0 y) (u , v) zero = zero
+    g (mk p0 y) (u , v) (suc k) = g (mk (seg 0) zero) zero k

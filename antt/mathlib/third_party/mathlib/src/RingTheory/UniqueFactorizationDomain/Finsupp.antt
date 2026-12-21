@@ -3,97 +3,162 @@
 -- Authors: Johannes Hölzl, Jens Wagemaker, Aaron Anderson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Factors as finsupp
+-- # Building GCD out of unique factorization
 --
--- ## Main definitions
--- * `factorization`: the multiset of irreducible factors as a `Finsupp`.
+-- ## Main results
+-- * `UniqueFactorizationMonoid.to_gcd_monoid`: choose a GCD monoid structure given unique
+--   factorization.
 
-from mathlib.Algebra.GcdMonoid.Basic use NormalizationMonoid
-from mathlib.Algebra.Group.Equiv.Defs use AddEquivClass-to_add_hom_class
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-from mathlib.Algebra.Group.Finsupp use
-    Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-has_add, Finsupp-nat_smul
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-add, map-nsmul
+from mathlib.Algebra.GcdMonoid.Basic use
+    GcdMonoid, IsGcdMonoid, NormalizationMonoid, NormalizedGcdMonoid, StrongNormalizationMonoid,
+    StrongNormalizationMonoid-to_normalization_monoid, StrongNormalizedGcdMonoid,
+    normalize-Associated
+use mathlib.Algebra.GcdMonoid.Basic.IsGcdMonoid
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid-to_add_monoid, MulOne-to_one
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid
-from mathlib.Algebra.GroupWithZero.Associated use ◌~ᵤ◌
+    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul
+from mathlib.Algebra.Group.Semigroup use CommSemigroup-to_comm_magma, mul_comm
+from mathlib.Algebra.Group.Units.Defs use Units-coded
+from mathlib.Algebra.GroupWithZero.Associated use
+    Associates-comm_monoid, Associates-comm_monoid_with_zero, Associates-has_mul,
+    Associates-order_top, Associates-unique_units
+use mathlib.Algebra.GroupWithZero.Associated.Associated
 from mathlib.Algebra.GroupWithZero.Defs use
-    CommMonoidWithZero, CommMonoidWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-from mathlib.Algebra.Order.Group.Multiset use Multiset-add_cancel_comm_monoid
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.Finsupp.Defs.Finsupp
-from mathlib.Data.Multiset.AddSub use Multiset-has_add
-from mathlib.Instances.Parts.Algebra use basics, class_codes, monoid_homs, semirings
-from mathlib.Prelude.Base use Coded, ap, refl, ℕ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Finsupp-coded, Finsupp-fun_like-coe, Finsupp-has_zero, Multiset-coded,
-    Multiset-has_zero, ◌→₀◌
-from mathlib.RingTheory.UniqueFactorizationDomain.Defs use UniqueFactorizationMonoid
-use mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid
-from std.Logic use ◌≢◌
-mod Multiset where
-  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
-  unfoldable pub from mathlib.Data.Finsupp.Multiset.Multiset use to_finsupp
-  unfoldable pub from mathlib.Data.Multiset.Count.Multiset use count, count_p
+    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroOneClass-to_mul_zero_class
+from mathlib.Base.Encode use the
+from mathlib.Basic.Unique use Unique-subsingleton
+from mathlib.Batteries.Logic use congr_fun₂'
+from mathlib.Core.Core use HasEquiv-Equivˢ⁰-encodes, Quotient-coded, Quotient-unwrap-cast
+use mathlib.Data.Quot.Quot
+from mathlib.Instances.Parts.Algebra use monoids_with_zero, orders
+from mathlib.Order.BoundedOrder.Basic use le-top
+from mathlib.Order.Defs.Lattice use
+    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, SemilatticeSup-to_partial_order,
+    inf-le_left, inf-le_right, le-inf_iff, sup_of_le_left, sup_of_le_right
+from mathlib.Prelude.Base use Coded, in_eq, law, Ω_coded, ↔_mpr, ⇓, ◌*◌, ◌⊓◌, ◌⊔◌
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
+    UniqueFactorizationMonoid, UniqueFactorizationMonoid-to_is_cancel_mul_zero
+from mathlib.RingTheory.UniqueFactorizationDomain.FactorSet use
+    Associates-has_max, Associates-has_min, Associates-lattice
+mod Associates where
+  pub from mathlib.Algebra.GcdMonoid.Basic.Associates use
+      dvd-out_iff, normalize-out, out, out-dvd_iff, out-mk, out-mul', out-top
+  pub from mathlib.Algebra.GroupWithZero.Associated.Associates use
+      dvd-eq-le, le-zero, mk, mk-dvd-mk, mk-eq-mk_iff_Associated, mk-le-mk_iff_dvd, mk-mul-mk,
+      quot-out, quot-out-zero
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.FactorSet.Associates use sup-mul-inf
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoidWithZero α⦄
-    ⦃ufmα : UniqueFactorizationMonoid α⦄ ⦃mα' : NormalizationMonoid α⦄ ⦃dα : DecidableEq α⦄ where
-  -- This returns the multiset of irreducible factors as a `Finsupp`.
-  unfoldable pub factorization : (n : α) → α →₀ ℕ
-  factorization n = ⟦ Multiset.to_finsupp {α = α} ⟧ (UniqueFactorizationMonoid.normalized_factors n)
+pub mod UniqueFactorizationMonoid where
+  -- `to_gcd_monoid` constructs a GCD monoid out of a unique factorization
+  -- domain.
+  abbrev pub to_gcd_monoid {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : CommMonoidWithZero α⦄ ⦃ufmα : UniqueFactorizationMonoid α⦄
+      → GcdMonoid α
+  to_gcd_monoid α = record {
+    to_is_cancel_mul_zero = UniqueFactorizationMonoid-to_is_cancel_mul_zero;
+    gcd = λ a b. Quot.out (⇓ (Associates.mk a ⊓ Associates.mk b));
+    lcm = λ a b. Quot.out (⇓ (Associates.mk a ⊔ Associates.mk b));
+    gcd_dvd_left' =
+        unfold law in
+        λ a b. Associates.mk-dvd-mk.0 (
+          rw (Associates.quot-out (Associates.mk a ⊓ Associates.mk b),
+              congr_fun₂' Associates.dvd-eq-le (Associates.mk a ⊓ Associates.mk b)
+                (Associates.mk a))
+            inf-le_left);
+    gcd_dvd_right' =
+        unfold law in
+        λ a b. Associates.mk-dvd-mk.0 (
+          rw (Associates.quot-out (Associates.mk a ⊓ Associates.mk b),
+              congr_fun₂' Associates.dvd-eq-le (Associates.mk a ⊓ Associates.mk b)
+                (Associates.mk b))
+            inf-le_right);
+    dvd_gcd' =
+        unfold law in
+        λ a b c hac hab. Associates.mk-dvd-mk.0 (
+          rw (Associates.quot-out (Associates.mk c ⊓ Associates.mk b),
+              congr_fun₂' Associates.dvd-eq-le (Associates.mk a)
+                (Associates.mk c ⊓ Associates.mk b))
+            (le-inf_iff.1 (simp Associates.mk-le-mk_iff_dvd (hac, hab))));
+    gcd_mul_lcm' =
+        unfold law in
+        λ a b.
+          let g = Associates.mk a ⊓ Associates.mk b in
+          let l = Associates.mk a ⊔ Associates.mk b in
+          Associates.mk-eq-mk_iff_Associated.0 (
+            rw (← Associates.mk-mul-mk) (
+              Associated.iff_eq.0 (
+                rw (Associates.quot-out g, Associates.quot-out l, mul_comm g l,
+                    Associates.sup-mul-inf, Associates.mk-mul-mk)
+                  (Associated.refl (Associates.mk (a * b))))));
+    lcm_zero_left' =
+        unfold law in
+        λ a. in_eq (
+          simp (sup_of_le_left (Associates.le-zero (Associates.mk a)),
+            the (Associates.quot-out-zero {M = α})));
+    lcm_zero_right' =
+        unfold law in
+        λ a. in_eq (
+          simp (sup_of_le_right (Associates.le-zero (Associates.mk a)),
+            the (Associates.quot-out-zero {M = α})));
+  }
 
-  pub factorization-eq-count : {n p : α}
-      → ⟦ factorization n ⟧ p ≡ Multiset.count p (UniqueFactorizationMonoid.normalized_factors n)
-  unfolding DFunLike.coe Multiset.count Multiset.count_p Multiset.to_finsupp factorization
-  factorization-eq-count = refl
+instance pub is_gcd_monoid_of_unique_factorization_monoid {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : CommMonoidWithZero α⦄ ⦃ufmα : UniqueFactorizationMonoid α⦄
+    → IsGcdMonoid α
+is_gcd_monoid_of_unique_factorization_monoid α =
+    IsGcdMonoid.intro (UniqueFactorizationMonoid.to_gcd_monoid α)
 
-  pub factorization-zero : factorization 𝟘 ≡ 𝟘
-  unfolding factorization
-  factorization-zero = rw (UniqueFactorizationMonoid.normalized_factors-zero,
-      AddEquiv.map-zero (Multiset.to_finsupp {α = α}))
+pub mod UniqueFactorizationMonoid where
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : CommMonoidWithZero α⦄
+      ⦃ufmα : UniqueFactorizationMonoid α⦄ where
+    -- `to_normalized_gcd_monoid` constructs a GCD monoid out of a
+    -- normalization on a unique factorization domain.
+    abbrev pub to_normalized_gcd_monoid : ⦃mα' : NormalizationMonoid α⦄ → NormalizedGcdMonoid α
+    to_normalized_gcd_monoid ⦃mα'⦄ = record {
+      to_normalization_monoid = mα';
+      to_gcd_monoid = record {
+        to_is_cancel_mul_zero = UniqueFactorizationMonoid-to_is_cancel_mul_zero;
+        gcd = λ a b. Associates.out (Associates.mk a ⊓ Associates.mk b);
+        lcm = λ a b. Associates.out (Associates.mk a ⊔ Associates.mk b);
+        gcd_dvd_left' = λ a b. ↔_mpr (Associates.out-dvd_iff _ _) inf-le_left;
+        gcd_dvd_right' = λ a b. ↔_mpr (Associates.out-dvd_iff _ _) inf-le_right;
+        dvd_gcd' =
+            unfold law in
+            λ _ _ _ hac hab.
+              (Associates.dvd-out_iff _ _).1
+                (le-inf_iff.1 (simp Associates.mk-le-mk_iff_dvd (hac, hab)));
+        gcd_mul_lcm' =
+            unfold law in
+            λ a b.
+              Associated.trans
+                (Associated.symm (
+                  Associates.out-mul' (Associates.mk a ⊓ Associates.mk b)
+                    (Associates.mk a ⊔ Associates.mk b)))
+                (rw
+                  (mul_comm (Associates.mk a ⊓ Associates.mk b) (Associates.mk a ⊔ Associates.mk b),
+                    Associates.sup-mul-inf, Associates.mk-mul-mk, Associates.out-mk)
+                  (normalize-Associated (a * b)));
+        lcm_zero_left' =
+            unfold law in
+            λ a. in_eq (simp (sup_of_le_left (le-top {a = Associates.mk a}), Associates.out-top));
+        lcm_zero_right' =
+            unfold law in
+            λ a. in_eq (simp (sup_of_le_right (le-top {a = Associates.mk a}), Associates.out-top));
+      };
+      normalize_gcd' =
+          unfold law in λ a b. in_eq (Associates.normalize-out (Associates.mk a ⊓ Associates.mk b));
+      normalize_lcm' =
+          unfold law in λ a b. in_eq (Associates.normalize-out (Associates.mk a ⊔ Associates.mk b));
+    }
 
-  pub factorization-one : factorization 𝟙 ≡ 𝟘
-  unfolding factorization
-  factorization-one = rw (UniqueFactorizationMonoid.normalized_factors-one,
-      AddEquiv.map-zero (Multiset.to_finsupp {α = α}))
-
-  -- The support of `factorization n` is exactly the Finset of normalized factors
-  pub support-factorization : {n : α}
-      → (factorization n).support
-        ≡ Multiset.to_finset (UniqueFactorizationMonoid.normalized_factors n)
-  unfolding DFunLike.coe Multiset.to_finset Multiset.to_finsupp factorization
-  support-factorization = refl
-
-  -- For nonzero `a` and `b`, the power of `p` in `a * b` is the sum of the powers in `a` and `b`
-  pub factorization-mul : {a b : α} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘)
-      → factorization (a * b) ≡ factorization a + factorization b
-  unfolding factorization
-  factorization-mul ha hb =
-      rw (UniqueFactorizationMonoid.normalized_factors-mul ha hb, map-add Multiset.to_finsupp)
-
-  -- For any `p`, the power of `p` in `x ^ n` is `n` times the power in `x`
-  pub factorization-pow : {x : α} {n : ℕ} → factorization (x ^ n) ≡ n • factorization x
-  unfolding DFunLike.coe factorization
-  factorization-pow {x} {n} = Finsupp.ext λ a.
-      simp (UniqueFactorizationMonoid.normalized_factors-pow n) (
-        ap (λ f. ⟦ f ⟧ a)
-          (map-nsmul {H = α →₀ ℕ} (Multiset.to_finsupp {α = α}) n
-            (UniqueFactorizationMonoid.normalized_factors x)))
-
-pub mod Associated where
-  pub of_factorization-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoidWithZero α⦄ ⦃ufmα : UniqueFactorizationMonoid α⦄
-      ⦃mα' : NormalizationMonoid α⦄ ⦃dα : DecidableEq α⦄ (a b : α) (ha : a ≢ 𝟘) (hb : b ≢ 𝟘)
-      (h : factorization a ≡ factorization b)
-      → a ~ᵤ b
-  unfolding factorization
-  of_factorization-eq a b ha hb h =
-      (UniqueFactorizationMonoid.Associated-iff_normalized_factors-eq-normalized_factors ha hb).1
-        ((AddEquiv.apply_eq_iff_eq Multiset.to_finsupp).0 h)
-
--- ── rulesets
-pub ruleset simps =
-    (factorization-zero, factorization-mul, factorization-one, support-factorization)
+    -- `to_strong_normalized_gcd_monoid` constructs a GCD monoid out of a
+    -- strong normalization on a unique factorization domain.
+    abbrev pub to_strong_normalized_gcd_monoid :
+        ⦃mα' : StrongNormalizationMonoid α⦄ → StrongNormalizedGcdMonoid α
+    to_strong_normalized_gcd_monoid ⦃mα'⦄ = record {
+      to_strong_normalization_monoid = mα';
+      to_gcd_monoid = (to_normalized_gcd_monoid).to_gcd_monoid;
+      normalize_gcd' = (to_normalized_gcd_monoid).normalize_gcd';
+      normalize_lcm' = (to_normalized_gcd_monoid).normalize_lcm';
+    }

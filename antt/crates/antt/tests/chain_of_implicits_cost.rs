@@ -1,93 +1,67 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard for a chain: two chains that are equal and not one, `a(k+1) = a(k) → a(k)` and `b`
-//! likewise, are compared in steps that grow with their length. With the typing context in the key of conversion's record they doubled
-//! with each link: the codomains stand under a binder that the domains do not stand under.
+//! Cost guard:
+//! `depth` nested dimension binders leave a chain of thunks, one branch each, that `Store::hop` never shortens. If every
+//! field walked it, that would cost 2^`doublings` × 16 × (`depth` − 2) units of toil: the lookup of the variable passes the first
+//! thunk, and the last hop, to `zero`, is not metered. The toil limit allows 32 units for each step of the step limit.
 
-use std::path::Path;
+use antt_elab::session::{CheckOptions, Status, check_file_with};
+use antt_terms::StackBudget;
+use antt_terms::store::Limits;
 
-/// The elaboration and the kernel steps of `name`, admitted, in the fixture `accept/{fixture}.antt`.
-fn steps_of(fixture: &'static str, name: &'static str) -> (u64, u64) {
+/// `end`: what the chain ends at, a term over the variable `x`.
+fn climbing(depth: usize, doublings: usize, end: &str) -> String {
+    let mut s = String::from(
+        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata T : Type 0 where\n  leaf : T\n  node : ",
+    );
+    s += &"ℕ → ".repeat(16);
+    s += "T → T\n\nabbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\n\
+          abbrev dbl : ℕ → ℕ\ndbl = elim [ zero ↦ zero | suc (m → h) ↦ suc (suc h) ]\n\nabbrev depth : T → ℕ\n\
+          depth = elim [ leaf ↦ zero | node ";
+    s += &"_ ".repeat(16);
+    s += "(t → h) ↦ suc h ]\n\nabbrev big : ℕ\nbig = ";
+    s += &"dbl (".repeat(doublings);
+    s += "suc zero";
+    s += &")".repeat(doublings);
+    s += "\n\nprobe : (x : ℕ) (";
+    for k in 1..=depth {
+        s += &format!("i{k} ");
+    }
+    s += &format!(": 𝕀) → ℕ\nprobe = λ x i1. let y1 : ℕ = {end} in\n");
+    for k in 2..=depth {
+        s += &format!("  λ i{k}. let y{k} : ℕ = y{} in\n", k - 1);
+    }
+    s += &format!("  let f0 : Path ℕ y{depth} ({end}) = λ _. {end} in\n");
+    s += "  let t : T = elim big as (λ _. T) [ zero ↦ leaf | suc (m → h) ↦ node ";
+    s += &format!("y{depth} ").repeat(16);
+    s += "h ] in\n  let f1 : Path ℕ (depth t) big = λ _. depth t in\n  zero\n";
+    s
+}
+
+/// 2^10 values over a chain of 100 thunks would cost 1,605,632 units if each field walked the chain. A step limit of 40,000 allows
+/// 1,280,000. A chain that ends at an open value is never shortened: there the first field alone walks it.
+#[test]
+fn values_built_over_a_chain_through_many_branches_do_not_walk_it_each_time() {
+    admitted("zero");
+    admitted("suc x");
+}
+
+fn admitted(end: &'static str) {
     antt_terms::with_large_stack(move |stack| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("../../fixtures/surface/accept/{fixture}.antt"))
-            .canonicalize()
-            .expect("the fixture beside crates/");
-        let src = std::fs::read_to_string(&path).expect("readable");
-        let opts = antt_elab::session::CheckOptions::on(stack);
-        let checked = antt_elab::session::check_path(&path, &src, opts);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let d = (checked.decls.iter())
-            .find(|d| d.name == name)
-            .unwrap_or_else(|| panic!("no declaration {name}: {:?}", checked.decls));
-        assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-        (d.steps.elaboration, d.steps.kernel)
-    })
-}
-
-/// The chain in a clause, its implicit arguments inferred: thirty links.
-#[test]
-fn a_chain_of_inferred_implicits_in_a_clause_is_checked_in_steps_that_grow_with_it() {
-    let (e, k) = steps_of("clauses/AChainOfThirtyInferredImplicitsInAClause", "f");
-    assert!(
-        e <= 6_300 && k <= 8_900,
-        "`f` took {e} elaboration and {k} kernel steps (bounds 6,300 and 8,900; 5,809 and 8,234 when set; the kernel once met the limit of 10,000,000)"
-    );
-}
-
-/// The kernel's half, with no clause and no blank: `a(k+1) = a(k) → a(k)`, `b` likewise, and `refl : Id a30 b30`. Thirty links. The text
-/// is made here and is no fixture: the reference checker reads every accepted surface fixture, remembers no comparison, and would meet
-/// the thirty links in 2³⁰ contexts. It gives its own verdict on the shape at sixteen (`accept/core/TwoEqualChainsOfSixteenArrows`).
-#[test]
-fn two_equal_chains_of_arrows_are_found_equal_in_steps_that_grow_with_them() {
-    let (e, k) = steps_of_two_chains(0);
-    assert!(
-        e <= 500 && k <= 550,
-        "`same` took {e} elaboration and {k} kernel steps (bounds 500 and 550; 449 and 492 when set; the elaboration once met the limit of 10,000,000)"
-    );
-}
-
-/// The same under twelve module parameters, so that each link is a call of twelve arguments. Conversion's record finds a pair of calls
-/// again only if the evaluator's memory of calls made each of them one row, so this holds only while that memory keeps calls of
-/// twelve arguments.
-#[test]
-fn two_equal_chains_of_arrows_under_twelve_module_parameters_are_found_equal_in_few_steps() {
-    let (e, k) = steps_of_two_chains(12);
-    assert!(
-        e <= 310 && k <= 2_800,
-        "`same` took {e} elaboration and {k} kernel steps (bounds 310 and 2,800; 278 and 2,544 when set; 194 and 2,332 under eight parameters; once the limit from nine on)"
-    );
-}
-
-/// The elaboration and the kernel steps of `same`, admitted, with the two chains under `parameters` module parameters.
-fn steps_of_two_chains(parameters: usize) -> (u64, u64) {
-    let mut src = "data Id (A : Type 1) (a : A) : A → Type 1 where\n  refl : Id A a a\n\n\
-                   data 𝟙 : Type 0 where\n  tt : 𝟙\n\n"
-        .to_string();
-    let indent = if parameters == 0 { "" } else { "  " };
-    if parameters > 0 {
-        let names: Vec<String> = (1..=parameters).map(|i| format!("p{i}")).collect();
-        src += &format!("mod _ ({} : 𝟙) where\n", names.join(" "));
-    }
-    for x in ["a", "b"] {
-        src += &format!("{indent}abbrev {x}1 : Type 0\n{indent}{x}1 = 𝟙\n\n");
-    }
-    for k in 2..=30 {
-        for x in ["a", "b"] {
-            let below = format!("{x}{}", k - 1);
-            src +=
-                &format!("{indent}abbrev {x}{k} : Type 0\n{indent}{x}{k} = {below} → {below}\n\n");
-        }
-    }
-    src += &format!("{indent}same : Id (Type 0) a30 b30\n{indent}same = refl\n");
-    antt_terms::with_large_stack(move |stack| {
-        let checked = antt_elab::session::check_file(&src, stack);
-        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let d = (checked.decls.iter())
-            .find(|d| d.name == "same")
-            .expect("same");
-        assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-        (d.steps.elaboration, d.steps.kernel)
-    })
+        let limits = Limits {
+            stack,
+            ..Limits::on(StackBudget::UNLIMITED).with_max_steps(40_000)
+        };
+        let checked = check_file_with(&climbing(100, 10, end), CheckOptions::under(limits));
+        let d = (checked.decls.iter().find(|d| d.name == "probe"))
+            .unwrap_or_else(|| panic!("`probe` is not in the report: {:?}", checked.stopped));
+        assert_eq!(
+            d.status,
+            Status::Admitted,
+            "steps {:?}: {:?}",
+            d.steps,
+            d.errors
+        );
+    });
 }

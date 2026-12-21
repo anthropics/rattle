@@ -1,160 +1,161 @@
--- Copyright (c) 2026 Weiyi Wang. All rights reserved.
+-- Copyright (c) 2021 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Weiyi Wang
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Shifting an affine subspace toward a point
+-- # Affine bases and barycentric coordinates
 --
--- This file introduces a "shift" transformation of affine subspace, where the subspace is
--- translated relatively to a point `c`. This is equivalent to mapping the subspace by a
--- translation, but hides the detail of arbitrarily choosing a point in the subspace.
+-- Suppose `P` is an affine space modeled on the module `V` over the ring `k`, and `p : ι → P` is an
+-- affine-independent family of points spanning `P`. Given this data, each point `q : P` may be
+-- written uniquely as an affine combination: q = w₀ p₀ + w₁ p₁ + ⋯ for some (finitely-supported)
+-- weights `wᵢ`. For each `i : ι`, we thus have an affine map `P →ᵃ⟨ k ， V ， k ⟩ k`, namely
+-- `λ q. wᵢ`. This family of maps is known as the family of barycentric coordinates. It is defined
+-- in this file.
 --
--- Shifting is controlled by a parameter `r`, indicating how far the output space is to `c`. We set
--- `r ≡ 𝟘` to mean the output space passes through `c` (See `AffineSubspace.shift-zero`), while
--- `r ≡ 𝟙` means not moving the input space at all (See `AffineSubspace.shift-one`). With this
--- convention, this transformation is also equivalent to
--- `AffineSubspace.map (AffineMap.homothety c r)` when `r` is a unit.
+-- ## The construction
 --
--- ## Main declarations
--- * `AffineSubspace.shift` defines the shift transformation.
--- * `AffineSubspace.shift-eq` shows the shift transformation is equivalent to translation.
--- * `AffineSubspace.shift-eq-map-homothety` shows the shift transformation is equivalent to
---   homothety.
+-- Fixing `i : ι`, and allowing `j : ι` to range over the values `j ≢ i`, we obtain a basis `bᵢ` of
+-- `V` defined by `bᵢ j ≡ p j -ᵥ p i`. Let `fᵢ j : V →ₗ⟨ k ⟩ k` be the corresponding dual basis and
+-- let `fᵢ ≡ ∑ (λ j. fᵢ j) : V →ₗ⟨ k ⟩ k` be the corresponding "sum of all coordinates" form. Then
+-- the `i`th barycentric coordinate of `q : P` is `𝟙 - fᵢ (q -ᵥ p i)`.
+--
+-- ## Main definitions
+--
+-- * `fintype_affine_coords`: the `AffineSubspace` of `ι → k` (for `Fintype ι`) where coordinates
+--   sum to `𝟙`.
+-- * `finsupp_affine_coords`: the `AffineSubspace` of `ι →₀ k` where coordinates sum to `𝟙`.
+-- * `AffineBasis`: a structure representing an affine basis of an affine space.
+-- * `AffineBasis.coord`: the map `P →ᵃ⟨ k ， V ， k ⟩ k` corresponding to `i : ι`.
+-- * `AffineBasis.coord_apply_eq`: the behavior of `AffineBasis.coord i` on `p i`.
+-- * `AffineBasis.coord_apply_ne`: the behavior of `AffineBasis.coord i` on `p j` when `j ≢ i`.
+-- * `AffineBasis.coord_apply`: the behavior of `AffineBasis.coord i` on `p j` for general `j`.
+-- * `AffineBasis.coord_apply_combination_of_mem`: the characterization of `AffineBasis.coord i` in
+--   terms of affine combinations, i.e., `AffineBasis.coord i` applied to w₀ p₀ + w₁ p₁ + ⋯ is wᵢ.
 
-from mathlib.Algebra.Field.Basic use Field-is_domain
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-use mathlib.Algebra.Module.Defs.Module
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+from mathlib.Algebra.Group.PUnit use PUnit-add_comm_group
+use mathlib.Algebra.Group.Units.Defs.Group
+use mathlib.Algebra.Module.Equiv.Basic.DistribMulAction
 use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-use mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Ring.Defs.IsOrderedRing
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_nonneg_iff_of_pos_left
-from mathlib.Algebra.Torsor.Defs use
-    AddTorsor, neg-vsub-eq-vsub_rev, vadd-vsub_assoc, vsub-add-vsub_cancel, vsub-vadd, vsub_self
-use mathlib.Algebra.Torsor.Defs.AddTorsor
-from mathlib.Base.Notation use ◌≢◌
+from mathlib.Algebra.Module.PUnit use PUnit-has_module
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Torsor.Basic use vadd-vsub-vadd_cancel_left
+from mathlib.Algebra.Torsor.Defs use AddTorsor, vadd-vsub_assoc, vsub-vadd-eq-vsub-sub, vsub_self
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Subsingleton
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.Zero.Zero
-use mathlib.Core.Prelude.Function
-from mathlib.Data.Fin.Basic use Fin-nontrivial
-use mathlib.Data.Fin.Basic.Fin
-from mathlib.Instances.Parts.Ring use
-    add_actions, basics, cancel_orders, complete_lattices, fields, fins, finsets, modules, naturals,
-    ordered_rings, sets, submodules
-from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use AffineEquiv-equiv_like
+from mathlib.Basic.IsEmpty.Basic use not-IsEmpty_iff
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+use mathlib.Data.Fintype.Basic.Nonempty
+use mathlib.Data.Set.Image.Subtype
+use mathlib.Data.Set.Operations.InjOn
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Data use
+    add_actions, basics, fields, finsets, finsupps, lattices, linear_maps, modules
+use mathlib.LinearAlgebra.AffineSpace as Up
 use mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
+use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use
+    vector_span-range-eq-span-range-vsub_right_ne
 from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
-    AffineSubspace, AffineSubspace-coded, AffineSubspace-complete_lattice, AffineSubspace-set_like,
-    AffineSubspace-set_like-coe, AffineSubspace-set_like-sort, Subtype-nonempty, affine_span,
-    affine_span-eq-top_iff_Nonempty_of_Subsingleton, affine_span_mono, mem-affine_span
-use mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.Subtype
+    AffineSubspace, AffineSubspace-coded, AffineSubspace-complete_lattice,
+    AffineSubspace-nontrivial, AffineSubspace-partial_order, AffineSubspace-set_like,
+    AffineSubspace-set_like-coe, affine_span, direction-affine_span
 from mathlib.LinearAlgebra.AffineSpace.Combination use
-    Finset-add_torsor_forall, affine_combination-mem-affine_span-image,
-    eq-affine_combination_of_mem-affine_span-image,
     eq-affine_combination_of_mem-affine_span_of_Fintype
-from mathlib.LinearAlgebra.AffineSpace.Independent use AffineIndependent
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.LinearAlgebra.AffineSpace.Independent use
+    AffineIndependent, affine_independent_of_Subsingleton, exists_AffineIndependent
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Basis.SMul use Basis-has_smul
+use mathlib.LinearAlgebra.Finsupp.LinearCombination.Fintype
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddLeftCancelMonoid-to_is_left_cancel_add,
-    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, DivInvMonoid-to_inv,
-    DivisionRing-to_nontrivial, DivisionRing-to_ring, Field, Field-to_comm_ring, Function-has_smul,
-    GroupWithZero-to_div_inv_monoid, Int-has_nat_cast, InvOneClass-to_inv, IsOrderedAddMonoid,
-    IsOrderedCancelAddMonoid-to_add_left_reflect_lt, IsOrderedRing,
-    IsOrderedRing-to_is_ordered_add_monoid, IsUnit, Module, MulZeroClass-to_mul,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-Function-has_module, Pi-add_comm_group, Pi-has_add, Pi-has_sub, Ring, Ring-to_add_comm_group,
-    Ring-to_non_assoc_ring, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubtractionCommMonoid-to_add_comm_monoid,
-    ZeroLeOneClass, add-eq_right, add-zero, inv-mul-le-one₀, inv-pos, inv_nonneg,
-    is_right_cancel_add_of_add_right_reflect_le, mul-inv_cancel₀, mul-one, mul-sub, mul-zero,
-    mul_nonneg, neg-add_cancel, neg-sub, one-smul, smul-add, smul-eq-mul, smul-smul, sub-eq-add-neg,
-    sub-le_self_iff, sub-sub_cancel, sub-zero, sub_nonneg, sub_self, vadd-neg-vadd, vadd-vadd,
-    zero-add, zero-mem, zero-smul, ∑∈, ∑◌, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌
+    AddAction, AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddMonoidHomClass-to_zero_hom_class,
+    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, CharZero, DistribMulAction,
+    DivInvMonoid-to_monoid, DivisionRing, DivisionRing-to_division_semiring, DivisionRing-to_ring,
+    Finsupp-add_comm_group, Group, InvOneClass-to_inv, IsScalarTower, LinearMap-has_neg, Module,
+    Monoid-to_semigroup, MulAction, NegZeroClass-to_neg, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocSemiring-to_distrib, Pi-Function-has_module, Pi-add_action, Pi-add_comm_group,
+    Pi-has_one, Pi-mul_action, Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring, SMulCommClass,
+    SMulZeroClass-to_smul, SemigroupAction-to_smul, SemilinearMapClass-to_mul_action_semi_hom_class,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule-coded,
+    Submodule-has_top, Submodule-partial_order, SubtractionMonoid-to_sub_neg_monoid, add-sub_cancel,
+    add_comm, inv-smul-smul, map-add, map-sub, map-zero, mul-neg, mul-one, mul_boole, neg-add,
+    neg-add-eq-sub, smul-sub, smul_assoc, smul_comm, sub-add-eq-sub-sub-swap, sub-eq-add-neg,
+    sub-zero, sub_self, ℕ↑, ∑∈, ∑◌, ◌-ᵥ◌, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, Fin, Nonempty, Nonemptyᵖ, ap, ap₂, by_em, dec, enc, eq-true, fun_ext, fun_ext⁻,
-    le_of_le_of_eq, obtain, obtain₂, or_elim, out_ex, refl, subst, suppose_not, sym, ℕ, ∃, ∃_congr,
-    𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌,
-    ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ⟦◌⟧
+    Coded, CoeFun, Nonempty, PUnit, SMul, Subtype, VAdd, ap, ap₂, back, codes, dec, enc, enc_iff,
+    eq-false, fun_ext, fun_ext⁻, in_eq, in_ex, in_refl, in_true, law, logic, nonempty_elim, obtain,
+    of_true, or_elim, out_eq, out_false, out_iff, propext, recode, refl, subst, sym, ↔-false, ↔_mp,
+    ∀ᵖ, ∃, ∃ᵖ, ∃₂, ⊥ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌+ᵥ◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≢ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    ChainCompletePartialOrder-to_partial_order, DecidableEq, Disjoint, EquivLike-to_fun_like,
-    Finset, Fintype, LinearOrder, Nontrivial, OrderBot-to_bot, OrderTop-to_top, PartialOrder,
-    SemilatticeInf-to_partial_order, classical, classical_eq, dite-eq_left, dite-eq_left_of_eq-true,
-    dite-eq_right, diteᶜ, eq-or-lt_of_le, exists_ne, iff_of_false, ite-eq_left,
-    ite-eq_left_of_eq-true, ite_self, le_of_lt, lt_irrefl, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_lt,
-    not-not, subset_antisymm, ⊤, ⊥ₒ, ◌''◌, ◌ᶜ, ◌⊆◌, ⟮◌，◌⟯, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ,
-    ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ, ｛◌｝ᶠ
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field'
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Module use by_module
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Vectors use vectors
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_lattice, DecidableEq, Equiv-equiv_like-coe, False-decidable, Finite, Finset,
+    Finset-has_singleton, Fintype, FunLike, Inhabited, InjOn, Injective, Injectiveᵖ, Nontrivial,
+    OrderBot-to_bot, OrderTop-to_top, PUnit-subsingleton_punit, Set, Set-Elem-sort, Set-has_le,
+    Subsingleton, Surjective, bot-ne-top, classical, classical_eq, eq-or-ne,
+    eq_iff_true_of_Subsingletonᵖ, exists_ne, id, ite-cond_congr, ite-eq_left,
+    ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false, le_refl, ⊤, ifᶜ◌then◌else◌,
+    if◌then◌else◌, ◌→₀◌, ◌∘◌, ◌⊆◌, ♯◌, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ,
+    ｛◌｝ˢ, ｛◌｝ᶠ
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-
-pub mod Affine where
-  pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine use Simplex
-
-  pub mod Simplex where
-    pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use
-        Nonempty-closed_interior, affine_combination-mem-closed_interior-face_iff_mem-Icc,
-        affine_combination-mem-closed_interior_iff, closed_interior,
-        closed_interior-subset-affine_span, face_opposite-card-compl, independent,
-        point_mem-closed_interior, range-face_opposite-points
-    unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use
-        face_opposite
-
 pub mod AffineIndependent where
   pub from mathlib.LinearAlgebra.AffineSpace.Independent.AffineIndependent use
-      affine_combination-eq_iff_eq
-
-mod AffineMap where
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
-      homothety-eq_iff_of_mul-eq-one, homothety-zero, line_map, line_map_apply,
-      line_map_apply_Module', line_map_apply_one-sub
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineMap use
-      homothety-mem, map-top_of_Surjective
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use const, homothety, id
-
-pub mod AffineSubspace where
+      comp-Embedding, iff_LinearIndependent-vsub, iff_eq_of_Fintype-affine_combination-eq, smul,
+      vadd
+mod AffineSubspace where
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      map, map-bot, map-direction, map-id, mem-map
+      Subsingleton-of_Subsingleton-span-eq-top, affine_span-singleton, comap, mem-comap
   pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
-      direction, direction-bot, direction-mk', eq-bot-or-Nonempty, ext, ext_of_direction-eq,
-      le_def', mem-mk', mem-top, mk', vadd-mem_of_mem-direction, vsub-mem-direction
-
+      direction-top, mem-singleton_iff, mem-top, span-empty, span-univ
+  pub from mathlib.LinearAlgebra.AffineSpace.Pointwise.AffineSubspace use
+      pointwise_vadd-span, pointwise_vadd-top, smul-span, smul-top
+mod Basis where
+  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use coe-mk, mk
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use
+      coe-reindex, eq_of_apply_eq, reindex, sum_coords-reindex, sum_coords_self_apply
+  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use map, sum_coords
+mod Equiv where
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use eq_symm_apply, surjective, symm
+  unfoldable pub from mathlib.Algebra.Torsor.Defs.Equiv use const_vadd
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
 mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-erase-add, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Indicator.Finset use sum-indicator-subset
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-pi-single'
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      add-le-sum, single-le-sum, sum-eq-zero_iff_of_nonneg
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use mem-compl
-  pub from mathlib.Data.Finset.Erase.Finset use mem-erase
-  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, subset-univ, univ
+      sum-pair, sum-singleton, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
+  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
+  pub from mathlib.Data.Finset.Insert.Finset use mem-insert, mem-singleton
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.LinearAlgebra.AffineSpace.Centroid.Finset use
+      sum-centroid_weights-eq-one_of_Nonempty
   pub from mathlib.LinearAlgebra.AffineSpace.Combination.Finset use
-      affine_combination, affine_combination-indicator-subset, affine_combination-pi_single,
-      affine_combination-vsub, homothety-affine_combination, weighted_vsub,
-      weighted_vsub-vadd-affine_combination
+      affine_combination, affine_combination-eq-linear_combination, map-affine_combination
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Centroid.Finset use
+      centroid, centroid_weights
+mod Finsupp where
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
+mod Function where
+  pub from mathlib.Algebra.Notation.Pi.Defs.Function use const-one
+  pub from mathlib.Core.Core.Function use const_apply
+  unfoldable pub from mathlib.Core.Prelude.Function use const
+mod Injective where
+  pub from mathlib.Algebra.Group.Action.Defs.Injective use add_action, mul_action
+  pub from mathlib.Core.Data.Function.Injective use fold
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use neg_apply
+  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap use to_affine_map
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_NeZero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-le-succ
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
 
   pub mod Subtype where
     unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
@@ -162,799 +163,583 @@ mod Nat where
 mod Ne where
   pub from mathlib.Base.Lemmas.Ne use symm
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some, subtype
-
-mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use
-      single-eq_of_ne, single-eq_of_ne', single-eq_same, single₁
-  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use add_apply, neg_apply, smul_apply, sub_apply
-
 mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator, indicator_of_not_mem
-  pub from mathlib.Data.Set.Basic.Set use
-      mem-inter_iff, mem_of_subset_of_mem, subset-inter_iff, subset-univ
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-Nonempty, image-subset_iff, preimage-range
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image, mem-image_of_mem, mem-range, range
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      mem-compl-singleton_iff, subset-compl-singleton_iff
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use smul-Set-range, vadd-Set-range
+  pub from mathlib.Data.Set.Image.Set use image-univ, range-eq-empty, range-id
+  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Image.Set.Subsingleton use image
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use of_Subsingleton
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-    pub from mathlib.Data.Set.Image.Set.Nonempty use image, image-const
-    pub from mathlib.Order.BooleanAlgebra.Set.Set.Nonempty use compl_of_Nontrivial
+mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use fold
+  pub from mathlib.Data.Set.Image.Surjective use range-comp
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+mod Root where
+  pub mod Iff where
+    pub from mathlib.Basic.Logic.Basic.Iff use not
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map-id
+-- The space of coordinates for affine combinations indexed by a `Fintype`.
+unfoldable pub fintype_affine_coords {ℓ κ} :
+    (ι : Type ℓ) ⦃cι : Coded ι⦄ (k : Type κ) ⦃ck : Coded k⦄ ⦃rk : Ring k⦄ ⦃ftι : Fintype ι⦄
+    → AffineSubspace k (ι → k) (ι → k)
+fintype_affine_coords ι k =
+    AffineSubspace.comap (LinearMap.to_affine_map (Fintype.linear_combination k (𝟙 {α = ι → k})))
+      (affine_span k ｛ 𝟙 ｝ˢ)
 
-pub mod AffineSubspace where
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃modkV : Module k V⦄ where
-    -- `shift s c r` is an affine subspace parallel to `s`, where an arbitrary point on
-    -- `s` is moved toward `c` with linear interpolation by `r`. When `r ≡ 𝟘`, that point is moved
-    -- onto `c`. When `r ≡ 𝟙`, that point stays at the original position. A different choice of the
-    -- point will not affect the output (See `AffineSubspace.shift-eq`).
-    --
-    -- We define `shift ⊥ₒ c r ≡ ⊥ₒ` (See `AffineSubspace.shift-bot`).
-    unfoldable pub shift : (s : AffineSubspace k V P) (c : P) (r : k) → AffineSubspace k V P
-    shift s c r =
-        diteᶜ (Nonemptyᵖ (↥ s))
-          (λ h.
-            map
-              (AffineEquiv.to_affine_map
-                (AffineEquiv.const_vadd k P ((𝟙 - r) • (c -ᵥ (Nonempty.some h).0))))
-              s)
-          λ _. ⊥ₒ
-
-    pub direction-shift :
-        (s : AffineSubspace k V P) (c : P) (r : k) → direction (shift s c r) ≡ direction s
-    unfolding AffineEquiv.to_affine_map shift LinearEquiv.refl
-    direction-shift s c r =
-        by_em (El (Nonemptyᵖ (↥ s)))
-          (λ hn.
-            rw (dite-eq_left hn, map-direction, AffineEquiv.linear-const_vadd k P)
-              (Submodule.map-id (direction s)))
-          λ hn.
-            rw (dite-eq_right hn, direction-bot k V P)
-              (or_elim (eq-bot-or-Nonempty s) (λ h. rw (h, direction-bot k V P) refl)
-                λ h. absurd (
-                  obtain (Set.Nonempty.unfold h)
-                    λ p hp. hn (enc (Nonempty.intro {α = ↥ s} (p, SetLike.mem-coe.0 hp)))))
-
-    pub shift-top : (c : P) (r : k) → shift ⊤ c r ≡ ⊤
-    unfolding AffineEquiv.to_affine_map shift DFunLike.coe
-    shift-top c r =
-        rw
-          (dite-eq_left_of_eq-true {α = AffineSubspace k V P} {dc = classical} {t = _}
-            (eq-true (Nonempty.intro (c, mem-top k V c))))
-          (AffineMap.map-top_of_Surjective _
-            (AffineEquiv.surjective (AffineEquiv.const_vadd k P _)))
-
-    pub shift-bot : (c : P) (r : k) → shift ⊥ₒ c r ≡ ⊥ₒ
-    unfolding shift
-    shift-bot c r = simp (map-bot, ite_self {α = AffineSubspace k V P}) refl
-
-    -- `shift s c r` can be represented by moving a point in the subspace
-    -- toward `c`.
-    pub shift-eq : {s : AffineSubspace k V P} (p : ↥ s) (c : P) (r : k)
-        → shift s c r
-          ≡ map (AffineEquiv.to_affine_map (AffineEquiv.const_vadd k P ((𝟙 - r) • (c -ᵥ p.0)))) s
-    unfolding AffineEquiv.to_affine_map shift DFunLike.coe
-    shift-eq {s} p c r =
-        rw
-          (dite-eq_left_of_eq-true {α = AffineSubspace k V P} {dc = classical} {t = _}
-            (eq-true (Nonempty.intro p)))
-          (ext λ x. (hlp (Nonempty.some (Nonempty.intro p)) p x,
-            hlp p (Nonempty.some (Nonempty.intro p)) x))
-      where
-        hlp : (q₁ q₂ : ↥ s) (x : P)
-            → x ∈ map
-                (AffineEquiv.to_affine_map
-                  (AffineEquiv.const_vadd k P ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q₁.0)))
-                s
-            → x ∈ map
-                (AffineEquiv.to_affine_map
-                  (AffineEquiv.const_vadd k P ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q₂.0)))
-                s
-        hlp q₁ q₂ x h = mem-map.1 (
-            obtain (mem-map.0 h) λ y (hy, he). ∣ ((𝟙 - r) • ◌-ᵥ◌ {G = V} q₂.0 q₁.0 +ᵥ y,
-              (vadd-mem_of_mem-direction
-                (Submodule.smul-mem _ _ (vsub-mem-direction (dec q₂.1) (dec q₁.1))) hy,
-              AffineEquiv.const_vadd_apply k P _ _
-                ∙ vadd-vadd {M = V} _ _ y
-                ∙ ap (λ v. v +ᵥ y)
-                    (sym (smul-add {M = k} {A = V} (𝟙 - r) _ _)
-                      ∙ ap (λ v. (𝟙 - r) • v) (vsub-add-vsub_cancel {G = V} c q₂.0 q₁.0))
-                ∙ sym (AffineEquiv.const_vadd_apply k P _ y)
-                ∙ he)) ∣₁)
-
-    pub shift-zero :
-        (s : AffineSubspace k V P) ⦃h : Nonempty (↥ s)⦄ (c : P) → shift s c 𝟘 ≡ mk' c (direction s)
-    unfolding AffineEquiv.to_affine_map shift DFunLike.coe
-    shift-zero s ⦃h⦄ c =
-        let h0 : El (Nonemptyᵖ (↥ s)) = enc h in
-        let m1 : c ∈ shift s c 𝟘 = rw (dite-eq_left {h = _} h0 {α = AffineSubspace k V P}) (
-          mem-map.1 (
-            ∣ ((Nonempty.some h0).0, (SetLike.coe-mem (Nonempty.some h0),
-              rw (AffineEquiv.const_vadd_apply k P, sub-zero {G = k} 𝟙, one-smul k {α = V},
-                  vsub-vadd c _)
-                refl)) ∣₁)) in
-        let m2 : c ∈ mk' c (direction s) = mem-mk'.1 (rw (vsub_self c) (zero-mem _)) in
-        ext_of_direction-eq (direction-shift s c 𝟘 ∙ sym (direction-mk' c _)) (
-          Set.Nonempty.fold
-            (∣ (c, (Set.mem-inter_iff c _ _).1 (SetLike.mem-coe.1 m1, SetLike.mem-coe.1 m2)) ∣₁))
-
-    pub shift-one : (s : AffineSubspace k V P) (c : P) → shift s c 𝟙 ≡ s
-    unfolding AffineEquiv.refl AffineEquiv.to_affine_map AffineMap.id Equiv.refl LinearEquiv.refl
-    shift-one s c =
-        or_elim (eq-bot-or-Nonempty s) (λ h. rw (h, shift-bot) refl)
-          λ h. obtain (Set.Nonempty.unfold h) λ p hp.
-            rw (shift-eq (p, SetLike.mem-coe.0 hp) c 𝟙, sub_self {G = k} 𝟙, zero-smul k {A = V},
-                AffineEquiv.const_vadd-zero k P)
-              (map-id s)
-
-    pub vadd-mem-shift : {s : AffineSubspace k V P} {p : P} (hp : p ∈ s) (c : P) (r : k)
-        → (𝟙 - r) • (c -ᵥ⟨ V ⟩ p) +ᵥ p ∈ shift s c r
-    unfolding AffineEquiv.to_affine_map DFunLike.coe
-    vadd-mem-shift {p} hp c r =
-        rw (shift-eq (p, hp) c r) (mem-map.1 (∣ (p, (hp, AffineEquiv.const_vadd_apply k P _ p)) ∣₁))
-
-    pub line_map-mem-shift : {s : AffineSubspace k V P} {p : P} (hp : p ∈ s) (c : P) (r : k)
-        → ⟦ AffineMap.line_map {V1 = V} c p ⟧ᵃ r ∈ shift s c r
-    line_map-mem-shift hp c r =
-        rw (← AffineMap.line_map_apply_one-sub, AffineMap.line_map_apply) (vadd-mem-shift hp c r)
-
-    -- Consider a point `A` with barycentric coordinates associated to a collection of points `P`.
-    -- If the coordinate associated to one of the points `Pᵢ` is `r`, then the point `A` is on the
-    -- span of P \ {Pᵢ} shifted toward `Pᵢ` with parameter `𝟙 - r`.
-    pub affine_combination-mem-shift {ν} :
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃ntι : Nontrivial ι⦄ (p : ι → P) (i : ι)
-        {w : ι → k} (hw : ∑ w ≡ 𝟙)
-        → ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w
-          ∈ shift (affine_span k {V = V} (p '' ｛ i ｝ˢ ᶜ)) (p i) (𝟙 - w i)
-    affine_combination-mem-shift {ι} p i {w} hw =
-        or_elim (Subsingleton.or-Nontrivial k)
-          (λ hs.
-            rw
-              ((affine_span-eq-top_iff_Nonempty_of_Subsingleton k {V = V}
-                    ⦃ssP = (AddTorsor.Subsingleton-iff V P).0
-                      (Module.subsingleton k V ⦃ssR = hs⦄)⦄).1
-                  (Set.image-Nonempty.1 (Set.Nonempty.compl_of_Nontrivial i)),
-                shift-top)
-              (mem-top k V _))
-          λ hk. obtain (exists_ne i) λ j hj.
-            let instance d = classical_eq {α = ι} in
-            rw
-              (shift-eq
-                  ⟮ p j ， mem-affine_span k {V = V}
-                    (Set.mem-image_of_mem p (Set.mem-compl-singleton_iff.1 hj)) ⟯
-                  (p i) (𝟙 - w i),
-                sub-sub_cancel)
-              (mem-map.1 (
-                ∣ (◌+ᵥ◌ {G = V} (- (w i • (p i -ᵥ p j)))
-                    (⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w),
-                  (rw (ew j)
-                    (affine_combination-mem-affine_span-image ⦃ntk = hk⦄ (hs j) (hz j hj) p),
-                  rw (AffineEquiv.coe-to_affine_map, AffineEquiv.const_vadd_apply k P,
-                    vadd-neg-vadd))) ∣₁))
-      where
-        pt : (j : ι) ⦃d : DecidableEq ι⦄ (x : ι)
-            → (- (w i • (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙)) + w) x
-              ≡ w i * Pi.single₁ j 𝟙 x - w i * Pi.single₁ i 𝟙 x + w x
-        pt j x = rw (Pi.add_apply _ w x, Pi.neg_apply _ x, Pi.smul_apply (w i) _ x,
-            Pi.sub_apply _ _ x, smul-eq-mul (w i), mul-sub (w i), neg-sub (w i * Pi.single₁ i 𝟙 x))
-
-        ew : (j : ι) ⦃d : DecidableEq ι⦄
-            → ◌+ᵥ◌ {G = V}
-                (- (w i • (p i -ᵥ p j)))
-                (⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w)
-              ≡ ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ
-                  (- (w i • (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙)) + w)
-        ew j =
-            ap
-              (λ v.
-                ◌+ᵥ◌ {G = V} (- (w i • v))
-                  (⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w))
-              (sym (
-                  ap₂ (◌-ᵥ◌ {G = V})
-                    (Finset.affine_combination-pi_single k {V = V} Finset.univ p
-                      (Finset.mem-univ i))
-                    (Finset.affine_combination-pi_single k {V = V} Finset.univ p
-                      (Finset.mem-univ j)))
-                ∙ Finset.affine_combination-vsub {k = k} {V = V} Finset.univ _ _ p)
-            ∙ ap (λ v. ◌+ᵥ◌ {G = V} v (⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w))
-                (sym (
-                  LinearMap.map-neg (Finset.weighted_vsub {k = k} {V = V} Finset.univ p) _
-                  ∙ ap (λ v. - v)
-                      (LinearMap.map-smul (Finset.weighted_vsub {k = k} {V = V} Finset.univ p) (w i)
-                        _)))
-            ∙ Finset.weighted_vsub-vadd-affine_combination {V = V} Finset.univ _ w p
-
-        hs : (j : ι) ⦃d : DecidableEq ι⦄ → ∑ (- (w i • (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙)) + w) ≡ 𝟙
-        hs j =
-            Finset.sum_congr {g = λ x. w i * Pi.single₁ j 𝟙 x - w i * Pi.single₁ i 𝟙 x + w x} refl
-              (λ x _. pt j x)
-            ∙ Finset.sum-add_distrib
-            ∙ rw (Finset.sum-sub_distrib {s = Finset.univ} (λ x. w i * Pi.single₁ j 𝟙 x) _,
-                ← Finset.mul-sum, ← Finset.mul-sum, Finset.sum-pi-single', Finset.sum-pi-single',
-                ite-eq_left_of_eq-true _ _ (eq-true (Finset.mem-univ j)),
-                ite-eq_left_of_eq-true _ _ (eq-true (Finset.mem-univ i)), sub_self, zero-add, hw)
-
-        hz : (j : ι)
-            → j ≢ i
-            → ⦃d : DecidableEq ι⦄ (i' : ι) → i' ∈ Finset.univ {α = ι}
-            → i' ∉ ｛ i ｝ˢ ᶜ
-            → (- (w i • (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙)) + w) i' ≡ 𝟘
-        hz j hj i' _ hi =
-            let hm : i' ∈ ｛ i ｝ˢ = suppose_not λ n. hi ((Set.mem-compl_iff _ i').1 n) in
-            rw (Set.mem-singleton_iff.0 hm, pt j i, Pi.single-eq_of_ne' hj, Pi.single-eq_same,
-              mul-zero (w i), mul-one (w i), sub-eq-add-neg 𝟘 (w i), zero-add (- w i),
-              neg-add_cancel (w i))
+pub mem-fintype_affine_coords_iff_sum {ℓ κ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ ⦃rk : Ring k⦄ ⦃ftι : Fintype ι⦄
+    {w : ι → k}
+    → w ∈ fintype_affine_coords ι k ↔ ∑ w ≡ 𝟙
+unfolding DFunLike.coe Fintype.linear_combination LinearMap.to_affine_map fintype_affine_coords
+mem-fintype_affine_coords_iff_sum {k} =
+    simp (AffineSubspace.affine_span-singleton _ _, AffineSubspace.mem-comap, mul-one {M = k} _,
+        AffineSubspace.mem-singleton_iff)
+      Iff.rfl
 
 pub mod AffineIndependent where
-  -- The iff version of `AffineSubspace.affine_combination-mem-shift` for affine independent points.
-  pub affine_combination-mem-shift_iff {ℓ κ μ ν} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃modkV : Module k V⦄ {ι : Type ν}
-      ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃ntι : Nontrivial ι⦄ {p : ι → P}
-      (h : AffineIndependent k V p) (i : ι) {w : ι → k} (hw : ∑ w ≡ 𝟙) (c : k)
-      → ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w
-          ∈ AffineSubspace.shift (affine_span k {V = V} (p '' ｛ i ｝ˢ ᶜ)) (p i) c
-        ↔ w i ≡ 𝟙 - c
-  affine_combination-mem-shift_iff {k} {V} {P} {ι} {p} h i {w} hw c =
-      (λ hm. obtain (exists_ne i) λ j hj.
-          obtain
-            (AffineSubspace.mem-map.0 (
-              subst
-                (λ (S : AffineSubspace k V P).
-                  ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w ∈ S)
-                (AffineSubspace.shift-eq (p j, pj j hj) (p i) c) hm))
-            λ q (hq, he).
-              obtain₂ (eq-affine_combination_of_mem-affine_span-image hq) λ t w' (ht, (hw', hqe)).
-                let instance dq = classical_eq {α = ι} in
-                key j hj t w' ht hw' (
-                  subst
-                    (λ (x : P).
-                      ◌+ᵥ◌ {G = V} ((𝟙 - c) • (p i -ᵥ p j)) x
-                      ≡ ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w)
-                    hqe (sym (cv _ q) ∙ he)),
-        bwd)
-    where
-      pj : (j : ι) → j ≢ i → p j ∈ affine_span k {V = V} (p '' ｛ i ｝ˢ ᶜ)
-      pj j hj = mem-affine_span k (Set.mem-image_of_mem p (Set.mem-compl-singleton_iff.1 hj))
+  pub InjOn-affine_combination-fintype_affine_coords {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄
+      {P : Type ν} ⦃cP : Coded P⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+      ⦃atVP : AddTorsor V P⦄ ⦃ftι : Fintype ι⦄ {p : ι → P} (h : AffineIndependent k V p)
+      → InjOn ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ ⟦ fintype_affine_coords ι k ⟧
+  unfolding Set fintype_affine_coords ◌∈ᵖ◌
+  InjOn-affine_combination-fintype_affine_coords {k} {p} h = InjOn.fold λ w₁ hw₁ w₂ hw₂.
+      (iff_eq_of_Fintype-affine_combination-eq k p).0 h w₁ w₂
+        (mem-fintype_affine_coords_iff_sum.0 hw₁) (mem-fintype_affine_coords_iff_sum.0 hw₂)
 
-      cv :
-          (v : V) (q : P) → ⟦ AffineEquiv.to_affine_map (AffineEquiv.const_vadd k P v) ⟧ᵃ q ≡ v +ᵥ q
-      cv v q = unfold AffineEquiv.to_affine_map DFunLike.coe in AffineEquiv.const_vadd_apply k P v q
+-- The space of coordinates for affine combinations indexed by a general type.
+unfoldable pub finsupp_affine_coords {ℓ κ} :
+    (ι : Type ℓ) ⦃cι : Coded ι⦄ (k : Type κ) ⦃ck : Coded k⦄ ⦃rk : Ring k⦄
+    → AffineSubspace k (ι →₀ k) (ι →₀ k)
+finsupp_affine_coords ι k =
+    AffineSubspace.comap (LinearMap.to_affine_map (Finsupp.linear_combination k (𝟙 {α = ι → k})))
+      (affine_span k ｛ 𝟙 ｝ˢ)
 
-      ce : w i ≡ 𝟙 - c → 𝟙 - w i ≡ c
-      ce e = rw (e, sub-sub_cancel 𝟙 c)
+pub mem-finsupp_affine_coords_iff_linear_combination {ℓ κ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ ⦃rk : Ring k⦄ {w : ι →₀ k}
+    → w ∈ finsupp_affine_coords ι k ↔ ⟦ Finsupp.linear_combination k (𝟙 {α = ι → k}) ⟧ w ≡ 𝟙
+unfolding DFunLike.coe LinearMap.to_affine_map finsupp_affine_coords
+mem-finsupp_affine_coords_iff_linear_combination {ι} {k} {w} = Iff.trans AffineSubspace.mem-comap (
+    subst
+      (λ S.
+        (⟦ Finsupp.linear_combination k (𝟙 {α = ι → k}) ⟧ w ∈ S)
+        ↔ (⟦ Finsupp.linear_combination k (𝟙 {α = ι → k}) ⟧ w ≡ 𝟙))
+      (sym (AffineSubspace.affine_span-singleton k k 𝟙)) (AffineSubspace.mem-singleton_iff _ _))
 
-      bwd :
-          w i ≡ 𝟙 - c
-          → ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w
-            ∈ AffineSubspace.shift (affine_span k {V = V} (p '' ｛ i ｝ˢ ᶜ)) (p i) c
-      bwd e =
-          subst
-            (λ x.
-              ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w
-              ∈ AffineSubspace.shift (affine_span k {V = V} (p '' ｛ i ｝ˢ ᶜ)) (p i) x)
-            (ce e) (AffineSubspace.affine_combination-mem-shift p i hw)
+-- An affine basis is a family of affine-independent points whose span is the top subspace.
+pub record AffineBasis {ℓ κ μ ν} (ι : Type ℓ) ⦃cι : Coded ι⦄ (k : Type κ) ⦃ck : Coded k⦄
+    (V : Type μ) ⦃cV : Coded V⦄ (P : Type ν) ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄
+    ⦃atVP : AddTorsor V P⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ : Type (ℓ ⊔ ν) where
+  -- The underlying family of points.
+  pub to_fun : ι → P
+  pub ind'' : AffineIndependent k V to_fun
+  pub tot'' : affine_span k {V = V} (Set.range to_fun) ≐ ⊤
 
-      z : ⦃dq : DecidableEq ι⦄ (j : ι) → Path k (∑ λ x. Pi.single₁ i 𝟙 x - Pi.single₁ j 𝟙 x) 𝟘
-      z j =
-          Finset.sum-sub_distrib (Pi.single₁ i 𝟙) (Pi.single₁ j 𝟙)
-          ∙ simp (Finset.sum-pi-single' i 𝟙 Finset.univ, Finset.sum-pi-single' j 𝟙 Finset.univ,
-                ite-eq_left (Finset.mem-univ i), ite-eq_left (Finset.mem-univ j),
-                sub_self {G = k} 𝟙)
-              refl
+pub mod AffineBasis where
+  instance pub coded {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄
+      {P : Type ν} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃rk : Ring k⦄
+      ⦃modkV : Module k V⦄
+      → Coded (AffineBasis ι k V P)
+  coded = hlevel codes
 
-      sm : ⦃dq : DecidableEq ι⦄ (j : ι) (t : Finset ι) (w' : ι → k)
-          → ∑∈ t w' ≡ 𝟙
-          → ∑ ((𝟙 - c) • (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙) + Set.indicator ⟦ t ⟧ w') ≡ 𝟙
-      sm j t w' hw' =
-          Finset.sum_congr refl (λ x _. refl)
-          ∙ simp
-              (Finset.sum-add_distrib, Finset.sum-indicator-subset w' (Finset.subset-univ t), hw')
-              (ap (◌+ 𝟙) (
-                  sym
-                    (Finset.mul-sum Finset.univ (λ x. Pi.single₁ i 𝟙 x - Pi.single₁ j 𝟙 x) (𝟙 - c))
-                  ∙ ap ((𝟙 - c) *◌) (z j)
-                  ∙ mul-zero (𝟙 - c))
-                ∙ zero-add 𝟙)
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ}
+      ⦃cV : Coded V⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ (s : AffineBasis ι k V P) where
+    pub ind' : AffineIndependent k V s.to_fun
+    ind' = s.ind''
 
-      fi : ⦃dq : DecidableEq ι⦄ (j : ι)
-          → j ≢ i
-          → (t : Finset ι) (w' : ι → k) → ⟦ t ⟧ ⊆ ｛ i ｝ˢ ᶜ
-          → ((𝟙 - c) • (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙) + Set.indicator ⟦ t ⟧ w') i ≡ w i
-          → w i ≡ 𝟙 - c
-      fi j hj t w' ht e =
-          sym e
-          ∙ rw (Pi.single-eq_same {M = λ _. k} i 𝟙, Pi.single-eq_of_ne {M = λ _. k} (Ne.symm hj) 𝟙,
-              Set.indicator_of_not_mem (Set.subset-compl-singleton_iff.0 ht) w', sub-zero {G = k} 𝟙,
-              mul-one {M = k} (𝟙 - c), add-zero {M = k} (𝟙 - c))
+    pub tot' : affine_span k {V = V} (Set.range s.to_fun) ≡ ⊤
+    tot' = out_eq s.tot''
 
-      key : ⦃dq : DecidableEq ι⦄ (j : ι)
-          → j ≢ i
-          → (t : Finset ι) (w' : ι → k) → ⟦ t ⟧ ⊆ ｛ i ｝ˢ ᶜ
-          → ∑∈ t w' ≡ 𝟙
-          → ◌+ᵥ◌ {G = V} ((𝟙 - c) • (p i -ᵥ p j)) (⟦ Finset.affine_combination k {V = V} t p ⟧ᵃ w')
-            ≡ ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w
-          → w i ≡ 𝟙 - c
-      key j hj t w' ht hw' he =
-          let eq : ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ
-                ((𝟙 - c) • (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙) + Set.indicator ⟦ t ⟧ w')
-              ≡ ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w =
-            sym (
-              Finset.weighted_vsub-vadd-affine_combination Finset.univ
-                ((𝟙 - c) • (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙)) (Set.indicator ⟦ t ⟧ w') p)
-            ∙ ap
-                (λ (v : V).
-                  v
-                  +ᵥ ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ
-                      (Set.indicator ⟦ t ⟧ w'))
-                (LinearMap.map-smul (Finset.weighted_vsub {V = V} Finset.univ p) (𝟙 - c)
-                    (Pi.single₁ i 𝟙 - Pi.single₁ j 𝟙)
-                  ∙ ap (λ (v : V). (𝟙 - c) • v)
-                      (sym (
-                          Finset.affine_combination-vsub {V = V} Finset.univ (Pi.single₁ i 𝟙)
-                            (Pi.single₁ j 𝟙) p)
-                        ∙ ap₂ (λ (a b : P). a -ᵥ b)
-                            (Finset.affine_combination-pi_single k Finset.univ p
-                              (Finset.mem-univ i))
-                            (Finset.affine_combination-pi_single k Finset.univ p
-                              (Finset.mem-univ j))))
-            ∙ ap (λ (q : P). ◌+ᵥ◌ {G = V} ((𝟙 - c) • (p i -ᵥ p j)) q)
-                (sym
-                  (Finset.affine_combination-indicator-subset {V = V} w' p (Finset.subset-univ t)))
-            ∙ he in
-          fi j hj t w' ht
-            ((affine_combination-eq_iff_eq h (sm j t w' hw') hw).0 eq i (Finset.mem-univ i))
+  -- The unique point in a single-point space is the simplest example of an affine basis.
+  instance abbrev pub inhabited {ℓ κ} : {k : Type ℓ} ⦃ck : Coded k⦄ ⦃rk : Ring k⦄
+      → Inhabited (AffineBasis (PUnit {κ}) k (PUnit {κ}) (PUnit {κ}))
+  inhabited {k} = record {
+    default = record {
+      to_fun = id;
+      ind'' = unfold law in affine_independent_of_Subsingleton k id;
+      tot'' = unfold law in in_eq (rw (Set.range-id, AffineSubspace.span-univ));
+    };
+  }
 
-pub mod AffineSubspace where
-  -- For a unit parameter, shifting is the same as mapping by homothety.
-  pub shift-eq-map-homothety {ℓ κ μ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
-      ⦃rk : CommRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃modkV : Module k V⦄
-      (s : AffineSubspace k V P) (c : P) {r : k} (hr : IsUnit r)
-      → shift s c r ≡ map (AffineMap.homothety c r) s
-  shift-eq-map-homothety {k} {V} {P} s c {r} hr = obtain (IsUnit.exists_right_inv hr) λ t ht.
-      or_elim (eq-bot-or-Nonempty s)
-        (λ h.
-          ap (λ S. shift S c r) h
-          ∙ shift-bot c r
-          ∙ sym (map-bot (AffineMap.homothety c r))
-          ∙ ap (map (AffineMap.homothety c r)) (sym h))
-        λ h.
-          let ne : Nonempty (↥ s) = unfold Set.Nonemptyᵖ ◌∈ᵖ◌ in Nonempty.subtype.1 (out_ex h) in
-          let o = Nonempty.some ne in
-          let hq : o.0 ∈ s = dec o.1 in
-          shift-eq o c r
-          ∙ ext λ p. Iff.trans mem-map (
-              Iff.trans (∃_congr λ y. Iff.and Iff.rfl (eq_l o.0 y p)) (
-                Iff.trans (K o.0 hq t ht p)
-                  (Iff.symm (Iff.trans mem-map (∃_congr λ y. Iff.and Iff.rfl (eq_r y p))))))
-    where
-      hh : (y : P) → ⟦ AffineMap.homothety {V1 = V} c r ⟧ᵃ y ≡ r • ◌-ᵥ◌ {G = V} y c +ᵥ c
-      hh y =
-          unfold AffineMap.const AffineMap.homothety AffineMap.id DFunLike.coe Function.const in
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ}
+      ⦃cV : Coded V⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ where
+    pub fun_like-coe-Injective : Injective λ (a : AffineBasis ι k V P). a.to_fun
+    fun_like-coe-Injective = Injective.fold λ f _ h i. record {
+      to_fun = h i;
+      ind'' = rw (back h i) f.ind'';
+      tot'' = rw (back h i) f.tot'';
+    }
+
+    instance abbrev pub fun_like : FunLike (AffineBasis ι k V P) ι P
+    fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
+
+    instance abbrev pub fun_like-coe : CoeFun (AffineBasis ι k V P)
+    fun_like-coe = record { Arrow = ι → P; fn = DFunLike.coe {β = λ _. P} }
+
+    pub ext : {b₁ b₂ : AffineBasis ι k V P} (h : ⟦ b₁ ⟧ ≡ ⟦ b₂ ⟧) → b₁ ≡ b₂
+    unfolding Injectiveᵖ ∀ᵖ
+    ext {b₁} {b₂} h = out_eq (DFunLike.coe-Injective ⬝ b₁ ⬝ b₂ ⬝ in_eq h)
+
+    pub ext_iff : {b₁ b₂ : AffineBasis ι k V P} → b₁ ≡ b₂ ↔ ⟦ b₁ ⟧ ≡ ⟦ b₂ ⟧
+    ext_iff = (ap DFunLike.coe, ext)
+
+    pub ind : (b : AffineBasis ι k V P) → AffineIndependent k V ⟦ b ⟧
+    unfolding DFunLike.coe
+    ind b = b.ind''
+
+    pub tot : (b : AffineBasis ι k V P) → affine_span k {V = V} (Set.range ⟦ b ⟧) ≡ ⊤
+    unfolding DFunLike.coe
+    tot b = dec b.tot''
+
+    pub nonempty : (b : AffineBasis ι k V P) → Nonempty ι
+    nonempty b =
+        not-IsEmpty_iff.0
+          λ hι. simp (Set.range-eq-empty, AffineSubspace.span-empty, ↔-false bot-ne-top) at (tot b)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {ι' : Type ℓ₂} ⦃cι' : Coded ι'⦄ {k : Type ℓ₃}
+      ⦃ck : Coded k⦄ {V : Type ℓ₄} ⦃cV : Coded V⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄
+      ⦃atVP : AddTorsor V P⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ (b : AffineBasis ι k V P)
+      (e : ι ≃ ι') where
+    -- Composition of an affine basis and an equivalence of index types.
+    unfoldable pub reindex : AffineBasis ι' k V P
+    reindex = record {
+      to_fun = ⟦ b ⟧ ∘ ⟦ Equiv.symm e ⟧;
+      ind'' =
+          unfold DFunLike.coe in
+          AffineIndependent.comp-Embedding (Equiv.to_embedding (Equiv.symm e)) (ind b);
+      tot'' =
+          unfold DFunLike.coe in
+          rw (Surjective.range-comp (Equiv.surjective (Equiv.symm e)) ⟦ b ⟧) (in_eq (dec b.tot''));
+    }
+
+    pub coe-reindex : ⟦ reindex ⟧ ≡ ⟦ b ⟧ ∘ ⟦ Equiv.symm e ⟧
+    unfolding reindex DFunLike.coe
+    coe-reindex = refl
+
+    pub reindex_apply : (i' : ι') → ⟦ reindex ⟧ i' ≡ ⟦ b ⟧ (⟦ Equiv.symm e ⟧ i')
+    unfolding reindex DFunLike.coe
+    reindex_apply i' = refl
+
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ}
+      ⦃cV : Coded V⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ (b : AffineBasis ι k V P) where
+    pub reindex_refl : reindex b (Equiv.refl ι) ≡ b
+    unfolding reindex DFunLike.coe Equiv.refl
+    reindex_refl = refl
+
+    -- Given an affine basis for an affine space `P`, if we single out one member of the family, we
+    -- obtain a linear basis for the model space `V`.
+    --
+    -- The linear basis corresponding to the singled-out member `i : ι` is indexed by
+    -- `Subtype λ (j : ι). j ≢ᵖ i` and its `j`th element is `b j -ᵥ b i`. (See
+    -- `AffineBasis.basis_of_apply`.)
+    unfoldable pub basis_of : (i : ι) → Basis (Subtype λ (j : ι). j ≢ᵖ i) k V
+    basis_of i = Basis.mk (↔_mp (AffineIndependent.iff_LinearIndependent-vsub k ⟦ b ⟧ i) (ind b)) (
+        rw (← vector_span-range-eq-span-range-vsub_right_ne k ⟦ b ⟧ i, ← direction-affine_span,
+            tot b, AffineSubspace.direction-top)
+          (le_refl _))
+
+    pub basis_of_apply :
+        (i : ι) (j : Subtype λ (j : ι). j ≢ᵖ i) → ⟦ basis_of i ⟧ᵇ j ≡ ⟦ b ⟧ j.0 -ᵥ ⟦ b ⟧ i
+    unfolding basis_of
+    basis_of_apply i j = fun_ext⁻ (Basis.coe-mk _ _) j
+
+  pub basis_of-reindex {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {ι' : Type ℓ₂} ⦃cι' : Coded ι'⦄ {k : Type ℓ₃} ⦃ck : Coded k⦄
+      {V : Type ℓ₄} ⦃cV : Coded V⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄
+      ⦃atVP : AddTorsor V P⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ (b : AffineBasis ι k V P)
+      (e : ι ≃ ι') (i : ι')
+      → basis_of (reindex b e) i
+        ≡ Basis.reindex (basis_of b (⟦ Equiv.symm e ⟧ i)) (
+            Equiv.subtype_equiv e
+              λ x. out_iff (enc_iff (Root.Iff.not (Equiv.eq_symm_apply e {x = i} {y = x}))))
+  unfolding reindex DFunLike.coe Equiv.subtype_equiv
+  basis_of-reindex b e i = Basis.eq_of_apply_eq λ j.
+      basis_of_apply (reindex b e) i j
+      ∙ sym (fun_ext⁻ (Basis.coe-reindex _ _) j ∙ basis_of_apply b _ _)
+
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ}
+      ⦃cV : Coded V⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄
+      ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ (b : AffineBasis ι k V P) (i : ι) where
+    -- The `i`th barycentric coordinate of a point.
+    unfoldable pub coord : P →ᵃ⟨ k ， V ， k ⟩ k
+    coord = record {
+      to_fun = λ q. 𝟙 - ⟦ Basis.sum_coords (basis_of b i) ⟧ (q -ᵥ ⟦ b ⟧ i);
+      linear = - Basis.sum_coords (basis_of b i);
+      map_vadd'' = λ q v.
+          rw (vadd-vsub_assoc v q ((⟦ b ⟧) i), map-add,
+              LinearMap.neg_apply (Basis.sum_coords (basis_of b i)) v,
+              sub-add-eq-sub-sub-swap {α = k} _, add_comm {G = k} _,
+              sub-eq-add-neg (𝟙 - ⟦ Basis.sum_coords (basis_of b i) ⟧ (q -ᵥ ⟦ b ⟧ i))
+                (⟦ Basis.sum_coords (basis_of b i) ⟧ v))
+            in_refl;
+    }
+
+    pub linear-eq-sum_coords : coord.linear ≡ - Basis.sum_coords (basis_of b i)
+    unfolding coord
+    linear-eq-sum_coords = refl
+
+  pub coord-reindex {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {ι' : Type ℓ₂} ⦃cι' : Coded ι'⦄ {k : Type ℓ₃} ⦃ck : Coded k⦄
+      {V : Type ℓ₄} ⦃cV : Coded V⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄
+      ⦃atVP : AddTorsor V P⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ (b : AffineBasis ι k V P)
+      (e : ι ≃ ι') (i : ι')
+      → coord (reindex b e) i ≡ coord b (⟦ Equiv.symm e ⟧ i)
+  unfolding coord reindex DFunLike.coe
+  coord-reindex b e i =
+      AffineMap.ext λ p. rw (basis_of-reindex b e i, Basis.sum_coords-reindex) refl
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ}
+      ⦃cV : Coded V⦄ where
+    mod _ {ν} {P : Type ν} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃rk : Ring k⦄
+        ⦃modkV : Module k V⦄ (b : AffineBasis ι k V P) where
+      pub coord_apply_eq : (i : ι) → ⟦ coord b i ⟧ᵃ (⟦ b ⟧ i) ≡ 𝟙
+      unfolding coord DFunLike.coe
+      coord_apply_eq i =
+          ap (λ x. 𝟙 - ⟦ Basis.sum_coords (basis_of b i) ⟧ x) (vsub_self (⟦ b ⟧ i))
+          ∙ ap (λ y. 𝟙 - y) (map-zero {M = V} (Basis.sum_coords (basis_of b i)))
+          ∙ sub-zero 𝟙
+
+      pub coord_apply_ne : {i j : ι} (h : i ≢ j) → ⟦ coord b i ⟧ᵃ (⟦ b ⟧ j) ≡ 𝟘
+      unfolding coord DFunLike.coe
+      coord_apply_ne {i} {j} h =
+          ap (λ (x : k). 𝟙 - x)
+            (sym (ap ⟦ Basis.sum_coords (basis_of b i) ⟧ (basis_of_apply b i (j, enc (Ne.symm h))))
+              ∙ Basis.sum_coords_self_apply (basis_of b i) (j, enc (Ne.symm h)))
+          ∙ sub_self 𝟙
+
+      pub coord_apply :
+          ⦃dι : DecidableEq ι⦄ (i j : ι) → ⟦ coord b i ⟧ᵃ (⟦ b ⟧ j) ≡ (if i ≡ᵖ j then 𝟙 else 𝟘)
+      coord_apply i j =
+          or_elim (eq-or-ne i j)
+            (λ h.
+              rw (ite-eq_left_of_eq-true {α = k} 𝟙 𝟘 (propext (λ _. in_true, λ _. in_eq h)), ← h)
+                (coord_apply_eq i))
+            λ n.
+              rw
+                (ite-eq_right_of_eq-false {α = k} 𝟙 𝟘
+                  (propext (λ e. absurd (n (out_eq e)), λ e. absurd (out_false e))))
+                (coord_apply_ne n)
+
+      pub coord_apply_combination_of_mem :
+          {s : Finset ι} {i : ι} (hi : i ∈ s) {w : ι → k} (hw : ∑∈ s w ≡ 𝟙)
+          → ⟦ coord b i ⟧ᵃ (⟦ Finset.affine_combination k {V = V} s ⟦ b ⟧ ⟧ᵃ w) ≡ w i
+      coord_apply_combination_of_mem {s} {i} hi {w} hw =
+          rw (Finset.map-affine_combination s ⟦ b ⟧ w hw (coord b i),
+              Finset.affine_combination-eq-linear_combination s _ w hw)
+            let dι : DecidableEq ι = λ a c. Classical.prop_decidable (a ≡ᵖ c) in
+              Finset.sum_congr refl
+                (λ x _. rw (coord_apply ⦃dι = dι⦄ i x) (mul_boole (i ≡ᵖ x) ⦃dP = _⦄ (w x)))
+              ∙ Finset.sum-ite-eq ⦃dι = dι⦄ s i w
+              ∙ ite-eq_left_of_eq-true (w i) 𝟘 (propext (λ _. in_true, λ _. hi))
+
+      pub coord_apply_combination_of_not_mem :
+          {s : Finset ι} {i : ι} (hi : i ∉ s) {w : ι → k} (hw : ∑∈ s w ≡ 𝟙)
+          → ⟦ coord b i ⟧ᵃ (⟦ Finset.affine_combination k {V = V} s ⟦ b ⟧ ⟧ᵃ w) ≡ 𝟘
+      coord_apply_combination_of_not_mem {s} {i} hi {w} hw =
+          let instance iι = classical_eq {α = ι} in
+          simp (Finset.map-affine_combination _ _ _ hw,
+            Finset.affine_combination-eq-linear_combination s _ w (simp hw),
+            Up.Basis.AffineBasis.coord_apply, λ (x : ι). mul_boole (i ≡ᵖ x) ⦃dP = classical⦄ (w x),
+            Finset.sum-ite-eq {ι = ι} {M = k} _,
+            ite-cond_congr {b = i ∈ᵖ s} {c = ⊥ᵖ} {s = Finset.decidable_mem i s} {x = w i} {y = 𝟘}
+              (eq-false hi))
+
+      pub sum-coord_apply_eq-one : ⦃ftι : Fintype ι⦄ (q : P) → ∑ (λ (i : ι). ⟦ coord b i ⟧ᵃ q) ≡ 𝟙
+      sum-coord_apply_eq-one q =
+          let hq : q ∈ affine_span k {V = V} (Set.range ⟦ b ⟧) =
+            rw (tot b) (AffineSubspace.mem-top k V q) in
+          obtain (eq-affine_combination_of_mem-affine_span_of_Fintype hq) λ w hw. rw hw.1 (
+            rw
+              (Finset.sum_congr refl λ i _. coord_apply_combination_of_mem (Finset.mem-univ i) hw.0)
+              hw.0)
+
+      pub affine_combination-coord-eq_self : ⦃ftι : Fintype ι⦄ (q : P)
+          → ⟦ Finset.affine_combination k {V = V} Finset.univ ⟦ b ⟧ ⟧ᵃ (λ i. ⟦ coord b i ⟧ᵃ q) ≡ q
+      affine_combination-coord-eq_self q =
+          let hq : q ∈ affine_span k {V = V} (Set.range ⟦ b ⟧) =
+            rw tot (AffineSubspace.mem-top k V q) in
+          obtain (eq-affine_combination_of_mem-affine_span_of_Fintype hq) λ _ (hw, right).
+            rw right (simp λ (i : ι). coord_apply_combination_of_mem (Finset.mem-univ i) hw)
+
+    -- A variant of `affine_combination-coord-eq_self` for the special case when the
+    -- affine space is a module so we can talk about linear combinations.
+    pub linear_combination-coord-eq_self :
+        ⦃gV : AddCommGroup V⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ ⦃ftι : Fintype ι⦄
+        (b : AffineBasis ι k V V) (v : V)
+        → ∑ (λ (i : ι). ⟦ coord b i ⟧ᵃ v • ⟦ b ⟧ i) ≡ v
+    linear_combination-coord-eq_self b v =
+        rw
+          (Finset.affine_combination-eq-linear_combination Finset.univ ⟦ b ⟧ _
+            (sum-coord_apply_eq-one b v))
+          at (affine_combination-coord-eq_self b v)
+
+    mod _ {ν} {P : Type ν} ⦃cP : Coded P⦄ ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃rk : Ring k⦄
+        ⦃modkV : Module k V⦄ where
+      pub ext_elem :
+          (b : AffineBasis ι k V P) ⦃finι : Finite ι⦄ {q₁ q₂ : P}
+          (h : (i : ι) → ⟦ coord b i ⟧ᵃ q₁ ≡ ⟦ coord b i ⟧ᵃ q₂)
+          → q₁ ≡ q₂
+      ext_elem b {q₁} {q₂} h = nonempty_elim (Nonempty.fintype ι) λ fι.
+          sym (affine_combination-coord-eq_self b ⦃ftι = fι⦄ q₁)
+          ∙ ap (DFunLike.coe ⦃i = _⦄ (Finset.affine_combination k (Finset.univ ⦃ftα = fι⦄) ⟦ b ⟧))
+              (fun_ext h)
+          ∙ affine_combination-coord-eq_self b ⦃ftι = fι⦄ q₂
+
+      pub coe-coord_of_Subsingleton-eq-one :
+          (b : AffineBasis ι k V P) ⦃ssι : Subsingleton ι⦄ (i : ι) → ⟦ coord b i ⟧ᵃ ≡ 𝟙
+      unfolding Function.const
+      coe-coord_of_Subsingleton-eq-one b i = fun_ext λ q.
+          let hp : Set.Subsingleton (Set.range ⟦ b ⟧) =
+            rw (← Set.image-univ) (Set.Subsingleton.image Set.Subsingleton.of_Subsingleton ⟦ b ⟧) in
+          let this = AffineSubspace.Subsingleton-of_Subsingleton-span-eq-top hp (tot b) in
+          let hi : i ∈ ｛ i ｝ᶠ = simp Finset.mem-singleton in
+          let hw : ∑∈ {M = k} ｛ i ｝ᶠ (Function.const ι 𝟙) ≡ 𝟙 =
+            simp (Function.const-one, Finset.sum-singleton) in
+          let hq : q ≡ ⟦ Finset.affine_combination k {V = V} ｛ i ｝ᶠ ⟦ b ⟧ ⟧ᵃ (Function.const ι 𝟙) =
+            simp Function.const-one (of_true (simp eq_iff_true_of_Subsingletonᵖ)) in
+          rw (hq, coord_apply_combination_of_mem _ hi hw)
+
+      pub Surjective-coord :
+          (b : AffineBasis ι k V P) ⦃ntι : Nontrivial ι⦄ (i : ι) → Surjective ⟦ coord b i ⟧ᵃ
+      Surjective-coord b i =
+          let instance iι = classical_eq {α = ι} in
+          Surjective.fold λ x. obtain (exists_ne i) λ j hij.
+            let hi : i ∈ ｛ i ， j ｝ᶠ = simp (Finset.mem-insert, Finset.mem-singleton, logic) tt in
+            let hw : ∑∈ ｛ i ， j ｝ᶠ (λ j'. ifᶜ j' ≡ᵖ i then x else 𝟙 - x) ≡ 𝟙 =
+              rw (Finset.sum-pair λ e. hij (sym e), ite-eq_left in_refl,
+                  ite-eq_right λ e. hij (dec e))
+                (add-sub_cancel x 𝟙) in
+            ∣ (_, coord_apply_combination_of_mem b hi hw ∙ ite-eq_left in_refl {e = 𝟙 - x}) ∣₁
+
+      -- Barycentric coordinates as an affine map.
+      unfoldable pub coords : (b : AffineBasis ι k V P) → P →ᵃ⟨ k ， V ， (ι → k) ⟩ (ι → k)
+      coords b = record {
+        to_fun = λ q i. ⟦ coord b i ⟧ᵃ q;
+        linear = record {
+          to_add_hom = record {
+            to_fun = λ v i. - ⟦ Basis.sum_coords (basis_of b i) ⟧ v;
+            map_add'' = λ _ _. in_eq (fun_ext λ _. simp (map-add, neg-add {α = k} _));
+          };
+          map_smul'' =
+              unfold Basis.sum_coords DFunLike.coe Finsupp.lsum in
+              in_all₂ λ t v. in_eq (
+                fun_ext λ i.
+                  rw
+                    (map-smul {F = V →ₗ⟨ k ⟩ k} {M = k} {X = V} {Y = k}
+                      ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id k}⦄
+                      (Basis.sum_coords (basis_of b i)) t v)
+                    (sym (mul-neg t _)));
+        };
+        map_vadd'' =
+            unfold coord Basis.sum_coords DFunLike.coe Finsupp.lsum in
+            λ _ _.
+              in_eq (
+                fun_ext λ _. simp (AffineMap.map-vadd {k = k} {V1 = V} {P1 = P} {V2 = k} {P2 = k}));
+      }
+
+      pub coords_apply :
+          (b : AffineBasis ι k V P) (q : P) (i : ι) → ⟦ coords b ⟧ᵃ q i ≡ ⟦ coord b i ⟧ᵃ q
+      unfolding coord coords DFunLike.coe
+      coords_apply b q i = refl
+
+      instance abbrev pub has_vadd : VAdd V (AffineBasis ι k V P)
+      has_vadd = record {
+        vadd = λ x b. record {
+          to_fun = x +ᵥ ⟦ b ⟧;
+          ind'' = unfold DFunLike.coe in AffineIndependent.vadd k b.ind'';
+          tot'' =
+              unfold law in
+              rw (← Set.vadd-Set-range, ← AffineSubspace.pointwise_vadd-span, tot)
+                (in_eq (AffineSubspace.pointwise_vadd-top x));
+        };
+      }
+
+      pub coe-vadd : (v : V) (b : AffineBasis ι k V P) → ⟦ v +ᵥ b ⟧ ≡ v +ᵥ ⟦ b ⟧
+      unfolding DFunLike.coe
+      coe-vadd v b = refl
+
+      pub basis_of-vadd : (v : V) (b : AffineBasis ι k V P) → basis_of (v +ᵥ b) ≡ basis_of b
+      unfolding DFunLike.coe
+      basis_of-vadd v b = fun_ext λ i. Basis.eq_of_apply_eq λ j.
+          basis_of_apply (v +ᵥ b) i j
+          ∙ vadd-vsub-vadd_cancel_left {P = P} v _ _
+          ∙ sym (basis_of_apply b i j)
+
+      pub add_action-coe-Injective : Injective (⟦◌⟧ {F = AffineBasis ι k V P})
+      unfolding DFunLike.coe
+      add_action-coe-Injective = fun_like.coe_injective'
+
+      instance abbrev pub add_action : AddAction V (AffineBasis ι k V P)
+      add_action = Injective.add_action {α = ι → P} ⟦◌⟧ add_action-coe-Injective (recode coe-vadd)
+
+      pub coord-vadd : {i : ι} (v : V) (b : AffineBasis ι k V P)
+          → coord (v +ᵥ b) i
+            ≡ AffineMap.comp
+                (coord b i)
+                (AffineEquiv.to_affine_map (AffineEquiv.symm (AffineEquiv.const_vadd k P v)))
+      unfolding coord AffineEquiv.const_vadd AffineEquiv.to_affine_map AffineMap.comp DFunLike.coe
+          Equiv.const_vadd
+      coord-vadd {i} v b = AffineMap.ext λ p.
+          rw (basis_of-vadd v b, AffineEquiv.const_vadd_symm, vadd-vsub_assoc (- v) p (⟦ b ⟧ i),
+              vsub-vadd-eq-vsub-sub p (⟦ b ⟧ i) v, neg-add-eq-sub v)
+            refl
+
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ {k : Type μ}
+      ⦃ck : Coded k⦄ {V : Type ν} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃rk : Ring k⦄
+      ⦃modkV : Module k V⦄ ⦃gG : Group G⦄ ⦃actGV : DistribMulAction G V⦄
+      ⦃scG : SMulCommClass G k V⦄ where
+    -- In an affine space that is also a vector space, an `AffineBasis` can be scaled.
+    instance abbrev pub has_smul : SMul G (AffineBasis ι k V V)
+    has_smul = record {
+      smul = λ a b. record {
+        to_fun = a • ⟦ b ⟧;
+        ind'' = unfold DFunLike.coe in AffineIndependent.smul k {a = a} b.ind'';
+        tot'' =
+            unfold law in
+            rw (← Set.smul-Set-range, ← AffineSubspace.smul-span _, tot)
+              (in_eq (AffineSubspace.smul-top (Group.is_unit a)));
+      };
+    }
+
+    pub coe-smul : (a : G) (b : AffineBasis ι k V V) → ⟦ a • b ⟧ ≡ a • ⟦ b ⟧
+    unfolding DFunLike.coe
+    coe-smul a b = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {G' : Type ℓ₃}
+      ⦃cG' : Coded G'⦄ {k : Type ℓ₄} ⦃ck : Coded k⦄ {V : Type ℓ₅} ⦃cV : Coded V⦄
+      ⦃gV : AddCommGroup V⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ ⦃gG : Group G⦄ ⦃gG' : Group G'⦄
+      ⦃actGV : DistribMulAction G V⦄ ⦃actG'V : DistribMulAction G' V⦄ ⦃scG : SMulCommClass G k V⦄
+      ⦃scG' : SMulCommClass G' k V⦄ where
+    instance pub smul_comm_class :
+        ⦃scG'' : SMulCommClass G G' V⦄ → SMulCommClass G G' (AffineBasis ι k V V)
+    unfolding DFunLike.coe
+    smul_comm_class =
+        SMulCommClass.mk
+          λ g g' b. in_eq (DFunLike.ext {α = ι} {β = λ _. V} _ _ λ x. smul_comm g g' _)
+
+    instance pub is_scalar_tower : ⦃smulGG' : SMul G G'⦄ ⦃stG : IsScalarTower G G' V⦄
+        → IsScalarTower G G' (AffineBasis ι k V V)
+    unfolding DFunLike.coe
+    is_scalar_tower =
+        IsScalarTower.intro
+          λ a c d. DFunLike.ext ((a • c) • d) (a • c • d) λ (y : ι). smul_assoc a c (⟦ d ⟧ y)
+
+  pub basis_of-smul {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ {k : Type μ} ⦃ck : Coded k⦄
+      {V : Type ν} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄
+      ⦃gG : Group G⦄ ⦃actGV : DistribMulAction G V⦄ ⦃scG : SMulCommClass G k V⦄ (a : G)
+      (b : AffineBasis ι k V V) (i : ι)
+      → basis_of (a • b) i ≡ a • basis_of b i
+  unfolding Basis.map DFunLike.coe DistribMulAction.to_linear_equiv Equiv.trans LinearEquiv.trans
+  basis_of-smul {G} {V} a b i =
+      Basis.eq_of_apply_eq λ _. simp (basis_of_apply, smul-sub {M = G} {A = V} _)
+
+  pub reindex-smul {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {ι' : Type ℓ₂} ⦃cι' : Coded ι'⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
+      {k : Type ℓ₄} ⦃ck : Coded k⦄ {V : Type ℓ₅} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃rk : Ring k⦄
+      ⦃modkV : Module k V⦄ ⦃gG : Group G⦄ ⦃actGV : DistribMulAction G V⦄ ⦃scG : SMulCommClass G k V⦄
+      (a : G) (b : AffineBasis ι k V V) (e : ι ≃ ι')
+      → reindex (a • b) e ≡ a • reindex b e
+  unfolding reindex DFunLike.coe
+  reindex-smul a b e = refl
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    pub coord-smul {κ μ ν} :
+        {G : Type κ} ⦃cG : Coded G⦄ {k : Type μ} ⦃ck : Coded k⦄ {V : Type ν} ⦃cV : Coded V⦄
+        ⦃gV : AddCommGroup V⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ ⦃gG : Group G⦄
+        ⦃actGV : DistribMulAction G V⦄ ⦃scG : SMulCommClass G k V⦄ (a : G) (b : AffineBasis ι k V V)
+        (i : ι)
+        → coord (a • b) i
+          ≡ AffineMap.comp (coord b i) (
+              LinearMap.to_affine_map
+                (LinearEquiv.symm (DistribMulAction.to_linear_equiv k V a)).to_linear_map)
+    unfolding coord AffineMap.comp Basis.map Basis.sum_coords DFunLike.coe Finsupp.lsum
+        LinearEquiv.trans LinearMap.to_affine_map Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+    coord-smul {G} {k} {V} a b i = AffineMap.ext λ v.
+        ap (λ (c : k). 𝟙 - c)
+          (ap (λ c. ⟦ Basis.sum_coords c ⟧ (v -ᵥ ⟦ a • b ⟧ i)) (basis_of-smul a b i)
+            ∙ map-sub {G = V} {H = k} (Basis.sum_coords (a • basis_of b i)) v (a • ⟦ b ⟧ i)
+            ∙ ap₂ ◌-◌ refl (
+                ap ⟦ Basis.sum_coords (basis_of b i) ⟧ (
+                  DistribMulAction.to_linear_equiv_symm_apply k V a (a • ⟦ b ⟧ i)
+                  ∙ inv-smul-smul a (⟦ b ⟧ i)))
+            ∙ sym (
+                map-sub {G = V} {H = k} (Basis.sum_coords (basis_of b i))
+                  (⟦ LinearEquiv.symm (DistribMulAction.to_linear_equiv k V a) ⟧ v) (⟦ b ⟧ i)))
+
+    pub mul_action-coe-Injective {κ μ} :
+        {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃rk : Ring k⦄
+        ⦃modkV : Module k V⦄
+        → Injective (⟦◌⟧ {F = AffineBasis ι k V V})
+    unfolding DFunLike.coe
+    mul_action-coe-Injective = fun_like.coe_injective'
+
+    instance abbrev pub mul_action {κ μ ν} :
+        {G : Type κ} ⦃cG : Coded G⦄ {k : Type μ} ⦃ck : Coded k⦄ {V : Type ν} ⦃cV : Coded V⦄
+        ⦃gV : AddCommGroup V⦄ ⦃rk : Ring k⦄ ⦃modkV : Module k V⦄ ⦃gG : Group G⦄
+        ⦃actGV : DistribMulAction G V⦄ ⦃scG : SMulCommClass G k V⦄
+        → MulAction G (AffineBasis ι k V V)
+    mul_action {V} ⦃scG⦄ =
+        Injective.mul_action {α = ι → V} ⟦◌⟧ mul_action-coe-Injective
+          (recode (coe-smul {ι = ι} ⦃scG = scG⦄))
+
+    pub coord_apply_centroid {κ μ ν} :
+        {k : Type κ} ⦃ck : Coded k⦄ {V : Type μ} ⦃cV : Coded V⦄ {P : Type ν} ⦃cP : Coded P⦄
+        ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃rk : DivisionRing k⦄ ⦃modkV : Module k V⦄
+        ⦃czk : CharZero k⦄ (b : AffineBasis ι k V P) {s : Finset ι} {i : ι} (hi : i ∈ s)
+        → ⟦ coord b i ⟧ᵃ (Finset.centroid k V s ⟦ b ⟧) ≡ (ℕ↑ (♯ s)) ⁻¹
+    unfolding Finset.Nonemptyᵖ Finset.centroid Finset.centroid_weights ∃ᵖ
+    coord_apply_centroid {k} b {s} {i} hi =
+        rw
+          (coord_apply_combination_of_mem b hi
+              (Finset.sum-centroid_weights-eq-one_of_Nonempty k s (in_ex i hi)),
+            Function.const_apply)
           refl
 
-      eq_r : (y p : P)
-          → (⟦ AffineMap.homothety {V1 = V} c r ⟧ᵃ y ≡ p) ↔ (r • ◌-ᵥ◌ {G = V} y c +ᵥ c ≡ p)
-      eq_r y p = subst (λ z. (z ≡ p) ↔ (r • ◌-ᵥ◌ {G = V} y c +ᵥ c ≡ p)) (sym (hh y)) Iff.rfl
+  pub exists_affine_subbasis {ℓ κ μ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄
+      ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃rk : DivisionRing k⦄ ⦃modkV : Module k V⦄
+      {t : Set P} (ht : affine_span k {V = V} t ≡ ⊤)
+      → ∃ λ (s : Set P). s ⊆ t × ∃ λ (b : AffineBasis (↥ s) k V P). ⟦ b ⟧ ≡ λ s. s.0
+  unfolding DFunLike.coe
+  exists_affine_subbasis {k} {V} {t} ht = obtain (exists_AffineIndependent k V t) λ s hs. ∣ (s,
+      (hs.0,
+      ∣ (record {
+        to_fun = λ a. a.0;
+        ind'' = hs.1.1;
+        tot'' = in_eq (rw (Subtype.range-coe, hs.1.0, ht) refl);
+      },
+        refl) ∣₁)) ∣₁
 
-      eq_l : (q y p : P)
-          → (⟦ AffineEquiv.to_affine_map
-                  (AffineEquiv.const_vadd k P ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q)) ⟧ᵃ
-                y
-              ≡ p)
-            ↔ ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q +ᵥ y ≡ p)
-      eq_l q y p =
-          subst (λ z. (z ≡ p) ↔ ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q +ᵥ y ≡ p))
-            (sym (
-              fun_ext⁻
-                (AffineEquiv.coe-to_affine_map
-                  (AffineEquiv.const_vadd k P ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q)))
-                y
-              ∙ AffineEquiv.const_vadd_apply k P _ y))
-            Iff.rfl
+  pub exists_AffineBasis {ℓ κ μ} :
+      (k : Type ℓ) ⦃ck : Coded k⦄ (V : Type κ) ⦃cV : Coded V⦄ (P : Type μ) ⦃cP : Coded P⦄
+      ⦃gV : AddCommGroup V⦄ ⦃atVP : AddTorsor V P⦄ ⦃rk : DivisionRing k⦄ ⦃modkV : Module k V⦄
+      → ∃₂ λ (s : Set P) (b : AffineBasis (↥ s) k V P). ⟦ b ⟧ ≡ λ s. s.0
+  exists_AffineBasis k V P =
+      obtain (exists_affine_subbasis (AffineSubspace.span-univ k V P)) λ s h. ∣ (s, h.1) ∣₁
 
-      m : (q : P) (hq : q ∈ s) (a : k) (x : P) (hx : x ∈ s) → a • ◌-ᵥ◌ {G = V} x q +ᵥ q ∈ s
-      m q hq a x hx =
-          vadd-mem_of_mem-direction (Submodule.smul-mem _ a (vsub-mem-direction hx hq)) hq
-
-      vm : (a b : V) → (𝟙 - r) • (- b) + (a + b) ≡ a + r • b
-      vm a b = by_module k (reify vectors) tt
-
-      vm2 : (a b : V) → (𝟙 - r) • (- b) + r • a + b ≡ r • (a + b)
-      vm2 a b = by_module k (reify vectors) tt
-
-      E1 : (q : P) (t : k) (ht : r * t ≡ 𝟙) (x : P)
-          → r • ◌-ᵥ◌ {G = V} (t • ◌-ᵥ◌ {G = V} x q +ᵥ q) c +ᵥ c ≡ (𝟙 - r) • ◌-ᵥ◌ {G = V} c q +ᵥ x
-      E1 q t ht x =
-          ap (λ v. r • v +ᵥ c) (vadd-vsub_assoc (t • ◌-ᵥ◌ {G = V} x q) q c)
-          ∙ ap (λ v. v +ᵥ c)
-              (smul-add r (t • ◌-ᵥ◌ {G = V} x q) (◌-ᵥ◌ {G = V} q c)
-                ∙ ap (λ u. u + r • ◌-ᵥ◌ {G = V} q c)
-                    (smul-smul r t (◌-ᵥ◌ {G = V} x q)
-                      ∙ ap (λ z. z • ◌-ᵥ◌ {G = V} x q) ht
-                      ∙ one-smul k (◌-ᵥ◌ {G = V} x q))
-                ∙ sym (vm (◌-ᵥ◌ {G = V} x q) (◌-ᵥ◌ {G = V} q c)))
-          ∙ sym (vadd-vadd ((𝟙 - r) • (- ◌-ᵥ◌ {G = V} q c)) (◌-ᵥ◌ {G = V} x q + ◌-ᵥ◌ {G = V} q c) c)
-          ∙ ap₂ (λ u z. (𝟙 - r) • u +ᵥ z) (neg-vsub-eq-vsub_rev {G = V} q c)
-              (ap (λ v. v +ᵥ c) (vsub-add-vsub_cancel {G = V} x q c) ∙ vsub-vadd {G = V} x c)
-
-      E2 : (q x : P)
-          → (𝟙 - r) • ◌-ᵥ◌ {G = V} c q +ᵥ (r • ◌-ᵥ◌ {G = V} x q +ᵥ q) ≡ r • ◌-ᵥ◌ {G = V} x c +ᵥ c
-      E2 q x =
-          vadd-vadd ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q) (r • ◌-ᵥ◌ {G = V} x q) q
-          ∙ ap (λ z. ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q + r • ◌-ᵥ◌ {G = V} x q) +ᵥ z)
-              (sym (vsub-vadd {G = V} q c))
-          ∙ vadd-vadd ((𝟙 - r) • ◌-ᵥ◌ {G = V} c q + r • ◌-ᵥ◌ {G = V} x q) (◌-ᵥ◌ {G = V} q c) c
-          ∙ ap (λ u. ((𝟙 - r) • u + r • ◌-ᵥ◌ {G = V} x q + ◌-ᵥ◌ {G = V} q c) +ᵥ c)
-              (sym (neg-vsub-eq-vsub_rev q c))
-          ∙ ap (λ v. v +ᵥ c) (vm2 (◌-ᵥ◌ {G = V} x q) (◌-ᵥ◌ {G = V} q c))
-          ∙ ap (λ v. r • v +ᵥ c) (vsub-add-vsub_cancel {G = V} x q c)
-
-      K : (q : P) (hq : q ∈ s) (t : k) (ht : r * t ≡ 𝟙) (p : P)
-          → ∃ (λ (y : P). y ∈ s × (𝟙 - r) • ◌-ᵥ◌ {G = V} c q +ᵥ y ≡ p)
-            ↔ ∃ λ (y : P). y ∈ s × r • ◌-ᵥ◌ {G = V} y c +ᵥ c ≡ p
-      K q hq t ht p =
-          (λ h. obtain h λ x (hmem, heq).
-              subst (λ z. ∃ λ (y : P). y ∈ s × r • ◌-ᵥ◌ {G = V} y c +ᵥ c ≡ z) heq
-                (∣ (t • ◌-ᵥ◌ {G = V} x q +ᵥ q, (m q hq t x hmem, E1 q t ht x)) ∣₁),
-            λ h. obtain h λ x (hmem, heq).
-              subst (λ z. ∃ λ (y : P). y ∈ s × (𝟙 - r) • ◌-ᵥ◌ {G = V} c q +ᵥ y ≡ z) heq
-                (∣ (r • ◌-ᵥ◌ {G = V} x q +ᵥ q, (m q hq r x hmem, E2 q x)) ∣₁))
-
-pub mod Affine where
-  pub mod Simplex where
-    mod _ {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ where
-      mod _ {κ μ} {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄ ⦃rk : Ring k⦄
-          ⦃ok : PartialOrder k⦄ ⦃oamk : IsOrderedAddMonoid k⦄ ⦃gV : AddCommGroup V⦄
-          ⦃atVP : AddTorsor V P⦄ ⦃modkV : Module k V⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n)
-          (i : Fin (n + 1)) where
-        -- The base of a simplex shifted with parameter 0 intersects the closed interior only at the
-        -- vertex.
-        pub closed_interior-inter-shift-zero : ⦃zlok : ZeroLeOneClass k⦄
-            → closed_interior s
-                ∩ ⟦ AffineSubspace.shift
-                    (affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ))
-                    (s.points i)
-                    𝟘 ⟧
-              ≡ ｛ s.points i ｝ˢ
-        unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
-            Set.Unwrapᵖ ◌<ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
-        closed_interior-inter-shift-zero =
-            subset_antisymm
-              (Set.Subset.fold λ p hp. let (a, b) = (Set.mem-inter_iff p _ _).0 hp in D p a b)
-              (Set.subset-inter_iff.1 (Set.singleton-subset_iff.1 (point_mem-closed_interior s i),
-                Set.singleton-subset_iff.1 (SetLike.mem-coe.1 hm)))
-          where
-            hm :
-                s.points i
-                ∈ AffineSubspace.shift {V = V}
-                    (affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ))
-                    (s.points i)
-                    𝟘
-            hm =
-                rw
-                  (AffineSubspace.shift-zero _
-                    ⦃h = Subtype.nonempty k
-                      ⦃nes = Set.Nonempty.to_subtype (
-                        Set.Nonempty.image s.points (
-                          Set.Nonempty.compl_of_Nontrivial
-                            ⦃ntα = Fin.Nontrivial-iff_two-le.1 (Nat.succ-le-succ
-                                (Nat.pos_of_NeZero n))⦄
-                            i))⦄⦄
-                    (s.points i))
-                  (AffineSubspace.mem-mk'.1 (rw (vsub_self {G = V} (s.points i)) (zero-mem _)))
-
-            W : (w : Fin (n + 1) → k)
-                → ∑ w ≡ 𝟙
-                → ((j : Fin (n + 1)) → w j ∈ Set.Icc {α = k} 𝟘 𝟙)
-                → w i ≡ 𝟙
-                → w ≡ Pi.single₁ i 𝟙
-            W w hw hp hq =
-                let instance ic = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid {α = k} in
-                fun_ext λ j.
-                  by_em (j ≡ i) (λ hj. rw (hj, Pi.single-eq_same) hq)
-                    λ hj. rw (Pi.single-eq_of_ne hj 𝟙) (
-                      (Finset.sum-eq-zero_iff_of_nonneg λ j _. unfold Set.Icc ◌∈ᵖ◌ in (hp j) ⬝₀).0
-                        (add-eq_right.0
-                          (rw hq at (Finset.sum-erase-add Finset.univ w (Finset.mem-univ i) ∙ hw)))
-                        j (Finset.mem-erase.1 (hj, Finset.mem-univ j)))
-
-            E : (w : Fin (n + 1) → k)
-                → ∑ w ≡ 𝟙
-                → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w
-                  ∈ closed_interior s
-                → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w
-                  ∈ ⟦ AffineSubspace.shift {V = V}
-                      (affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ))
-                      (s.points i)
-                      𝟘 ⟧
-                → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w ∈ ｛ s.points i ｝ˢ
-            E w hw hp hq =
-                rw
-                  (W w hw ((affine_combination-mem-closed_interior_iff hw).0 hp) (
-                      rw sub-zero at (
-                        (AffineIndependent.affine_combination-mem-shift_iff (independent s) i hw
-                            𝟘).0
-                          (SetLike.mem-coe.0 hq))),
-                    Finset.affine_combination-pi_single k Finset.univ s.points (Finset.mem-univ i))
-                  (Set.mem-singleton_iff.1 refl)
-
-            D : (p : P)
-                → p ∈ closed_interior s
-                → p ∈ ⟦ AffineSubspace.shift {V = V}
-                    (affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ))
-                    (s.points i)
-                    𝟘 ⟧
-                → p ∈ ｛ s.points i ｝ˢ
-            D p hp hq =
-                obtain
-                  (eq-affine_combination_of_mem-affine_span_of_Fintype (SetLike.mem-coe.0
-                      (Set.Subset.unfold closed_interior-subset-affine_span p hp)))
-                  λ w (hw, e). rw e (E w hw (rw e at hp) (rw e at hq))
-
-        -- The base of a simplex shifted with parameter outside [0, 1] does not intersect the closed
-        -- interior.
-        pub Disjoint-closed_interior-shift : {x : k} (hx : x < 𝟘 ∨₁ 𝟙 < x)
-            → Disjoint
-                (closed_interior s)
-                ⟦ AffineSubspace.shift
-                  (affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ))
-                  (s.points i)
-                  x ⟧
-        unfolding ◌≤ᵖ◌
-        Disjoint-closed_interior-shift {x} hx = Set.Disjoint.left.1 λ q hl hr.
-            obtain
-              (eq-affine_combination_of_mem-affine_span_of_Fintype {k = k} {p = s.points} (
-                SetLike.mem-coe.0 (
-                  Set.Subset.unfold {s₁ = closed_interior s}
-                    {s₂ = ⟦ affine_span k {V = V} (Set.range s.points) ⟧}
-                    (closed_interior-subset-affine_span {s = s}) q hl)))
-              λ w' wh.
-                let m : q ∈ AffineSubspace.shift (affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ))
-                      (s.points i) x =
-                  SetLike.mem-coe.0 hr in
-                let e =
-                  (AffineIndependent.affine_combination-mem-shift_iff (independent s) i wh.0 x).0
-                    (rw wh.1 at m) in
-                let b =
-                  Set.mem-Icc.0
-                    ((affine_combination-mem-closed_interior_iff wh.0).0 (rw wh.1 at hl) i) in
-                or_elim hx
-                  (λ a.
-                    lt_irrefl _ (lt_of_le_of_lt ((sub-le_self_iff {α = k} 𝟙).0 (rw e at b.1)) a))
-                  λ a. lt_irrefl _ (lt_of_lt_of_le a ((sub_nonneg {α = k}).0 (rw e at b.0)))
-
-      closed_interior-inter-shift_aux :
-          ⦃fk : Field k⦄ ⦃ok : LinearOrder k⦄ ⦃ork : IsOrderedRing k⦄ {n : ℕ} (i : Fin n) {x : k}
-          (hxpos : 𝟘 < x) (hx1 : x ≤ 𝟙) {w : Fin n → k} (hw : ∑ w ≡ 𝟙)
-          → ((j : Fin n) → w j ∈ Set.Icc (𝟘 {α = k}) 𝟙) × w i ≡ 𝟙 - x
-            ↔ ((j : Fin n) → j ≢ i → x ⁻¹ * w j ∈ Set.Icc (𝟘 {α = k}) 𝟙) × x ⁻¹ * (w i - 𝟙) + 𝟙 ≡ 𝟘
-      closed_interior-inter-shift_aux {n} i {x} hxpos hx1 {w} hw =
-          (λ (hj, wi). (mem1 hj wi, key1 wi),
-            λ (hj', e).
-              let wi = key2 e in
-              (λ j. Set.mem-Icc.1 (nn hj' wi j,
-                  le_of_le_of_eq (Finset.single-le-sum (λ m _. nn hj' wi m) (Finset.mem-univ j))
-                    hw),
-                wi))
-        where
-          xne : x ≢ 𝟘
-          xne e = ne_of_lt hxpos (sym e)
-
-          key1 : w i ≡ 𝟙 - x → x ⁻¹ * (w i - 𝟙) + 𝟙 ≡ 𝟘
-          key1 h = field_simp (in_field' k ⨾ xne ⨾ h) (reify terms) found tt
-
-          key2 : x ⁻¹ * (w i - 𝟙) + 𝟙 ≡ 𝟘 → w i ≡ 𝟙 - x
-          key2 h = field_simp (in_field' k ⨾ xne ⨾ h) (reify terms) found tt
-
-          mem1 :
-              ((j : Fin n) → w j ∈ Set.Icc {α = k} 𝟘 𝟙)
-              → w i ≡ 𝟙 - x
-              → (j : Fin n) → j ≢ i
-              → x ⁻¹ * w j ∈ Set.Icc {α = k} 𝟘 𝟙
-          mem1 hj wi j hji =
-              let instance sk = IsOrderedRing.to_is_strict_ordered_ring k in
-              let h1 : w i + w j ≤ 𝟙 =
-                le_of_le_of_eq
-                  (Finset.add-le-sum (λ m _. (Set.mem-Icc.0 (hj m)).0) (Finset.mem-univ i)
-                    (Finset.mem-univ j) λ e. hji (sym e))
-                  hw in
-              let h2 : w j ≤ x = linarith (over_field k ⨾ h1 ⨾ wi) (reify terms) found tt in
-              Set.mem-Icc.1 (mul_nonneg (inv_nonneg.1 (le_of_lt hxpos)) (Set.mem-Icc.0 (hj j)).0,
-                (inv-mul-le-one₀ hxpos).1 h2)
-
-          nn :
-              ((j : Fin n) → j ≢ i → x ⁻¹ * w j ∈ Set.Icc {α = k} 𝟘 𝟙)
-              → w i ≡ 𝟙 - x
-              → (j : Fin n) → 𝟘 ≤ w j
-          nn hj' wi j =
-              let instance sk = IsOrderedRing.to_is_strict_ordered_ring k in
-              by_em (j ≡ i) (λ e. rw (e, wi) (sub_nonneg.1 hx1))
-                λ ne. (mul_nonneg_iff_of_pos_left (inv-pos.1 hxpos)).0 (Set.mem-Icc.0 (hj' j ne)).0
-
-      -- A parallel cross-section of a simplex is the image of the base under a homothety.
-      pub closed_interior-inter-shift-eq-homothety {κ μ} :
-          {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ} ⦃cP : Coded P⦄ ⦃fk : Field k⦄
-          ⦃ok : LinearOrder k⦄ ⦃ork : IsOrderedRing k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-          ⦃atVP : AddTorsor V P⦄ {n : ℕ} ⦃nzn : NeZero n⦄ (s : Simplex k V P n) (i : Fin (n + 1))
-          {x : k} (hx : x ∈ Set.Icc (𝟘 {α = k}) 𝟙)
-          → closed_interior s
-              ∩ ⟦ AffineSubspace.shift
-                  (affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ))
-                  (s.points i)
-                  x ⟧
-            ≡ ⟦ AffineMap.homothety {V1 = V} (s.points i) x ⟧ᵃ
-              '' closed_interior (face_opposite s i)
-      closed_interior-inter-shift-eq-homothety {V} {P} {n} s i {x} hx = Set.ext λ p.
-          or_elim (eq-or-lt_of_le (Set.mem-Icc.0 hx).0) (λ h0. rw (← h0, case0) Iff.rfl)
-            λ hpos.
-              by_em (p ∈ affine_span k {V = V} (Set.range s.points))
-                (λ hp. obtain (eq-affine_combination_of_mem-affine_span_of_Fintype hp) λ w he.
-                  rw he.1 (
-                    Iff.trans (Set.mem-inter_iff _ _ _) (
-                      Iff.trans
-                        (Iff.and (affine_combination-mem-closed_interior_iff he.0) (
-                          Iff.trans SetLike.mem-coe (
-                            AffineIndependent.affine_combination-mem-shift_iff (independent s) i
-                              he.0 x)))
-                        (Iff.trans
-                          (closed_interior-inter-shift_aux i hpos (Set.mem-Icc.0 hx).1 he.0)
-                          (Iff.symm (rhsiff hpos w he.0))))))
-                λ hp.
-                  iff_of_false
-                    (λ h. hp (SetLike.mem-coe.0 (
-                        Set.mem_of_subset_of_mem closed_interior-subset-affine_span
-                          ((Set.mem-inter_iff p _ _).0 h).0)))
-                    λ h. obtain ((Set.mem-image _ _ _).0 h) λ q hq. hp (
-                      rw (← hq.1) (
-                        AffineMap.homothety-mem
-                          (mem-affine_span k (Set.mem-range.1 (∣ (i, refl) ∣₁))) x (hsub q hq.0)))
-        where
-          case0 :
-              closed_interior s
-                ∩ ⟦ AffineSubspace.shift
-                    (affine_span k {V = V} (s.points '' ｛ i ｝ˢ ᶜ))
-                    (s.points i)
-                    𝟘 ⟧
-              ≡ ⟦ AffineMap.homothety {k = k} {V1 = V} (s.points i) 𝟘 ⟧ᵃ
-                '' closed_interior (face_opposite s i)
-          case0 =
-              let instance z : ZeroLeOneClass k =
-                mathlib.Algebra.Order.Ring.Defs.IsOrderedRing-to_zero_le_one_class in
-              closed_interior-inter-shift-zero s i
-              ∙ sym (
-                  ap (λ f. ⟦ f ⟧ᵃ '' closed_interior (face_opposite s i))
-                    (AffineMap.homothety-zero {V1 = V} (s.points i))
-                  ∙ unfold AffineMap.const DFunLike.coe Function.const in
-                    Set.Nonempty.image-const (Nonempty-closed_interior (face_opposite s i))
-                      (s.points i))
-
-          hr : Set.range (face_opposite s i).points ⊆ Set.range s.points
-          hr =
-              rw (range-face_opposite-points s i)
-                (Set.image-subset_iff.1 (rw (Set.preimage-range s.points) (Set.subset-univ _)))
-
-          hsub : (q : P)
-              → q ∈ closed_interior (face_opposite s i)
-              → q ∈ affine_span k {V = V} (Set.range s.points)
-          hsub q hq =
-              (AffineSubspace.le_def' _ _).0 (affine_span_mono k hr) q
-                (SetLike.mem-coe.0 (Set.mem_of_subset_of_mem closed_interior-subset-affine_span hq))
-
-          vj : (w : Fin (n + 1) → k) (j : Fin (n + 1))
-              → ⟦ AffineMap.line_map {V1 = Fin (n + 1) → k} (Pi.single₁ i 𝟙) w ⟧ᵃ (x ⁻¹) j
-                ≡ x ⁻¹ * (w j - Pi.single₁ i 𝟙 j) + Pi.single₁ i 𝟙 j
-          vj w j = rw (AffineMap.line_map_apply_Module', Pi.add_apply, Pi.smul_apply, Pi.sub_apply,
-              smul-eq-mul)
-
-          vi : (w : Fin (n + 1) → k)
-              → ⟦ AffineMap.line_map {V1 = Fin (n + 1) → k} (Pi.single₁ i 𝟙) w ⟧ᵃ (x ⁻¹) i
-                ≡ x ⁻¹ * (w i - 𝟙) + 𝟙
-          vi w = vj w i ∙ rw (Pi.single-eq_same i 𝟙)
-
-          vne : (w : Fin (n + 1) → k) (j : Fin (n + 1))
-              → j ≢ i
-              → ⟦ AffineMap.line_map {V1 = Fin (n + 1) → k} (Pi.single₁ i 𝟙) w ⟧ᵃ (x ⁻¹) j
-                ≡ x ⁻¹ * w j
-          vne w j hj = vj w j ∙ rw (Pi.single-eq_of_ne hj 𝟙, sub-zero (w j), add-zero (x ⁻¹ * w j))
-
-          hsum : (w : Fin (n + 1) → k)
-              → ∑ w ≡ 𝟙
-              → ∑ (⟦ AffineMap.line_map {V1 = Fin (n + 1) → k} (Pi.single₁ i 𝟙) w ⟧ᵃ (x ⁻¹)) ≡ 𝟙
-          hsum w hw =
-              -- the sum of the indicator of i
-              let ps =
-                Finset.sum-pi-single' i 𝟙 Finset.univ
-                ∙ ite-eq_left (Finset.mem-univ i) {e = (Zero.to_of_nat0 {α = k}).of_nat} in
-              Finset.sum_congr refl (λ j _. vj w j)
-              ∙ Finset.sum-add_distrib {g = Pi.single₁ i 𝟙}
-              ∙ ap₂ (λ a b. a + b)
-                  (sym (Finset.mul-sum Finset.univ (λ j. w j - Pi.single₁ i 𝟙 j) (x ⁻¹))
-                    ∙ ap (λ a. x ⁻¹ * a)
-                        (Finset.sum-sub_distrib w (Pi.single₁ i 𝟙)
-                          ∙ ap₂ (λ a b. a - b) hw ps
-                          ∙ sub_self 𝟙)
-                    ∙ mul-zero _)
-                  ps
-              ∙ zero-add 𝟙
-
-          mc : (j : Fin (n + 1)) → j ∈ ｛ i ｝ᶠ ᶜ ↔ j ≢ i
-          mc j = (λ m e. Finset.mem-compl.0 m (Finset.mem-singleton.1 e),
-              λ hj. Finset.mem-compl.1 λ m. hj (Finset.mem-singleton.0 m))
-
-          step4 : (w : Fin (n + 1) → k)
-              → ((j : Fin (n + 1))
-                    → j ∈ ｛ i ｝ᶠ ᶜ
-                    → ⟦ AffineMap.line_map {V1 = Fin (n + 1) → k} (Pi.single₁ i 𝟙) w ⟧ᵃ (x ⁻¹) j
-                      ∈ Set.Icc {α = k} 𝟘 𝟙)
-                  × ((j : Fin (n + 1))
-                      → j ∉ ｛ i ｝ᶠ ᶜ
-                      → ⟦ AffineMap.line_map {V1 = Fin (n + 1) → k} (Pi.single₁ i 𝟙) w ⟧ᵃ (x ⁻¹) j
-                        ≡ 𝟘)
-                ↔ ((j : Fin (n + 1)) → j ≢ i → x ⁻¹ * w j ∈ Set.Icc {α = k} 𝟘 𝟙)
-                  × x ⁻¹ * (w i - 𝟙) + 𝟙 ≡ 𝟘
-          step4 w =
-              Iff.and (λ h j hj. rw (vne w j hj) at (h j ((mc j).1 hj)),
-                  λ h j hj. rw (vne w j ((mc j).0 hj)) (h j ((mc j).0 hj)))
-                (λ h. sym (vi w) ∙ h i λ m. (mc i).0 m refl,
-                  λ h j hj.
-                    rw (Finset.mem-singleton.0 (not-not.0 λ m. hj (Finset.mem-compl.1 m)))
-                      (vi w ∙ h))
-
-          rhsiff :
-              𝟘 < x
-              → (w : Fin (n + 1) → k) → ∑ w ≡ 𝟙
-              → ⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w
-                  ∈ ⟦ AffineMap.homothety {k = k} {V1 = V} (s.points i) x ⟧ᵃ
-                    '' closed_interior (face_opposite s i)
-                ↔ ((j : Fin (n + 1)) → j ≢ i → x ⁻¹ * w j ∈ Set.Icc {α = k} 𝟘 𝟙)
-                  × x ⁻¹ * (w i - 𝟙) + 𝟙 ≡ 𝟘
-          rhsiff hpos w hw =
-              let hm : x * x ⁻¹ ≡ 𝟙 = mul-inv_cancel₀ (Ne.symm (ne_of_lt hpos)) in
-              Iff.trans (Set.mem-image _ _ _) (
-                Iff.trans
-                  (λ h.
-                      obtain h
-                        λ q hq. rw ((AffineMap.homothety-eq_iff_of_mul-eq-one hm).0 hq.1) hq.0,
-                    λ h. ∣ (_, (h, (AffineMap.homothety-eq_iff_of_mul-eq-one hm).1 refl)) ∣₁)
-                  (Iff.trans
-                    (subst
-                      (λ z.
-                        ⟦ AffineMap.homothety {k = k} {V1 = V} (s.points i) (x ⁻¹) ⟧ᵃ
-                            (⟦ Finset.affine_combination k {V = V} Finset.univ s.points ⟧ᵃ w)
-                          ∈ closed_interior (face_opposite s i)
-                        ↔ z ∈ closed_interior (face_opposite s i))
-                      (Finset.homothety-affine_combination Finset.univ s.points w
-                        (Finset.mem-univ i) (x ⁻¹))
-                      Iff.rfl)
-                    (Iff.trans
-                      (unfold face_opposite in
-                        affine_combination-mem-closed_interior-face_iff_mem-Icc s
-                          (face_opposite-card-compl {n = n} i) (hsum w hw))
-                      (step4 w))))
+pub from AffineBasis use
+    coded as AffineBasis-coded, inhabited as AffineBasis-inhabited,
+    fun_like as AffineBasis-fun_like, fun_like-coe as AffineBasis-fun_like-coe,
+    has_vadd as AffineBasis-has_vadd, add_action as AffineBasis-add_action,
+    has_smul as AffineBasis-has_smul, smul_comm_class as AffineBasis-smul_comm_class,
+    is_scalar_tower as AffineBasis-is_scalar_tower, mul_action as AffineBasis-mul_action
 
 -- ── rulesets
-pub ruleset simps = (AffineSubspace.shift-top, AffineSubspace.direction-shift,
-    AffineSubspace.shift-zero, AffineSubspace.shift-bot, AffineSubspace.shift-one)
+pub ruleset simps = (AffineBasis.basis_of_apply, AffineBasis.basis_of-reindex,
+    AffineBasis.coord-reindex, AffineBasis.linear-eq-sum_coords, AffineBasis.coe-smul,
+    AffineBasis.coord_apply_eq, AffineBasis.coord_apply_ne,
+    AffineBasis.coord_apply_combination_of_mem, AffineBasis.affine_combination-coord-eq_self,
+    AffineBasis.coe-reindex, AffineBasis.coe-vadd, AffineBasis.coe-coord_of_Subsingleton-eq-one,
+    AffineBasis.basis_of-smul, AffineBasis.basis_of-vadd, AffineBasis.reindex_refl,
+    AffineBasis.coord_apply_centroid, AffineBasis.coords_apply, AffineBasis.reindex_apply,
+    AffineBasis.coord_apply_combination_of_not_mem, AffineBasis.sum-coord_apply_eq-one,
+    AffineBasis.linear_combination-coord-eq_self, AffineBasis.coord-vadd, AffineBasis.coord-smul,
+    AffineBasis.reindex-smul)

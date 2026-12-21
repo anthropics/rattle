@@ -1,19 +1,19 @@
--- expect: reject [BoundaryMismatch] claim
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md: with no symbol assumed T is a neutral type, and coe along it is stuck, as along a type variable (no regularity).
--- Twin of accept/sealed/CoeInASealedTypeComputesUnderItsSymbol.core.antt.
+-- docs/kernel/sealed.md, "A reference to a sealed constant", "What can no longer be written": f already is out_s of the constant. It has the type ℕ → ℕ, which is no subtype.
+-- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: out_s around the reference
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υT
+symbol υf
 
-δT : Type 0
-δT = ℕ
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
 
-sealed T : Sub (Type 0) [Υ υT ↦ δT]
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-claim : (x : T) → Path (T) (coe 0 1 (i. T) x) x
-claim = λ x. ⟨_⟩ x
+claim : ℕ
+claim = out_s f zero

@@ -1,4 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-pub const NAME: &str = "far";
+load("//tests:defs.bzl", "program_test")
+
+# Don't regenerate the output with the compiler that it tests.
+program_test(
+    name = "moves",
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

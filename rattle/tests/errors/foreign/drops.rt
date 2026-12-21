@@ -1,18 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: an impl is `unsafe` exactly when its trait is, it has `#[may_dangle]`, or it is a foreign type's `Drop`
+  --> drops.rt:10:15
+   |
+10 | impl Drop for Unvouched {
+   |               ^^^^^^^^^
 
-#[rust_path = "a"]
-extern "Rust" {
-    type Unvouched;
-    type Claimed;
-}
+error: this item can't go here
+  --> drops.rt:14:22
+   |
+14 | unsafe impl Drop for Claimed {
+   |                      ^^^^^^^
 
-impl Drop for Unvouched {
-    fn drop(&mut self);
-}
-
-unsafe impl Drop for Claimed {
-    ghost dropped = { λ _. ⊥ };
-
-    fn drop(&mut self);
-}
+found 2 errors

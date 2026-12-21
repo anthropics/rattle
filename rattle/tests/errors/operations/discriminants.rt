@@ -1,18 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: only an enum has a discriminant, and `T` isn't known to be one here
+  --> discriminants.rt:12:5
+   |
+12 |     discriminant(a) == discriminant(b)
+   |     ^^^^^^^^^^^^^^^
 
-use std::mem::discriminant;
+error: only an enum has a discriminant, and `T` isn't known to be one here
+  --> discriminants.rt:12:24
+   |
+12 |     discriminant(a) == discriminant(b)
+   |                        ^^^^^^^^^^^^^^^
 
-#[derive(Drop)]
-struct Plain {
-    byte: u8,
-}
+error: only an enum has a discriminant, and `u8` isn't known to be one here
+  --> discriminants.rt:16:5
+   |
+16 |     discriminant(&1u8);
+   |     ^^^^^^^^^^^^^^^^^^
 
-fn same<T>(a: &T, b: &T) -> bool {
-    discriminant(a) == discriminant(b)
-}
+error: only an enum has a discriminant, and `Plain` isn't known to be one here
+  --> discriminants.rt:17:5
+   |
+17 |     discriminant(&Plain { byte: 0 });
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn main() {
-    discriminant(&1u8);
-    discriminant(&Plain { byte: 0 });
-}
+found 4 errors

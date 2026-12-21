@@ -1,13 +1,19 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Preorder
-pub mod OwnedPreorder
-pub mod Members
-pub from Rattle.walk.crate.invariants.Members {𝓁} use members-impl-Members-T-hash_all
-pub from Rattle.walk.crate.invariants.OwnedPreorder {𝓁} use
-    owned_preorder-impl-OwnedPreorder-T-enter
-pub from Rattle.walk.crate.invariants.Preorder {𝓁} use
-    preorder-impl-Preorder-A-B-enter_pairs, preorder-impl-Preorder-A-B-enter_with,
-    preorder-impl-Preorder-T-enter, preorder-impl-Preorder-a-N-enter_refs
+from RattleGenerated.Prelude use ThisTarget
+mod Members {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.std.contracts {𝓁} use
+    collections-hash_set-HashSet-kept_invariants-Hidden, collections-hash_set-HashSet-read-Hidden
+use Rattle.walk.crate.given {𝓁} as goal
+from native.List use length
+
+abbrev pub members-impl-Members-T-hash_all :
+    ⦃hidden-0 : collections-hash_set-HashSet-read-Hidden⦄
+    ⦃hidden-1 : collections-hash_set-HashSet-kept_invariants-Hidden⦄ (generics : _)
+    → goal.members-impl-Members-T-hash_all-given {0} generics
+members-impl-Members-T-hash_all generics = record {
+  loop-list = λ now. Unit;
+  loop-list-measure = λ now. length now.list - now.self.hashed_count;
+}

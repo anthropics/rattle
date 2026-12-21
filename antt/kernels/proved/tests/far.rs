@@ -1,181 +1,161 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The class of a variable of index 64 or more is tested even under the cofibration ⊥, beside a text that is shared under many scopes.
-use antt_proved::Kernel;
+use antt_proved::{Census, Kernel};
 
-const APP: u64 = 7;
-const LAM: u64 = 6;
-const BOT: u64 = 24;
-const DIM_LAM: u64 = 28;
-
-/// Node 2 is Type 0, node 3 is [⊥] → Type 0, and node 4 is variable 64.
-fn begin() -> Vec<Vec<u64>> {
-    let nodes: [&[u64]; 5] = [&[BOT], &[25, 1], &[4, 0, 0, 0], &[5, 0, 0, 2, 1], &[0, 64]];
-    nodes.map(Vec::from).into()
+/// The first byte of the answer to a frame of one part, or 255 if that is no frame.
+fn ask(kernel: &Kernel, part: &[u8]) -> u8 {
+    let (limits, mut answer) = ([0xff, 0xff, 0x7f, 0xff, 0xff, 0xff, 0x7f], Vec::new());
+    let frame = [&limits, part].concat();
+    let deep = std::thread::Builder::new().stack_size(1 << 26);
+    let exchange = || kernel.connect().exchange(&frame, 0, &mut answer);
+    let framed = std::thread::scope(|s| deep.spawn_scoped(s, exchange).expect("a thread").join());
+    let framed = framed.expect("it never unwinds");
+    assert_eq!(framed, !answer.is_empty());
+    answer.first().map_or(255, |it| *it)
 }
 
-/// The answer to a definition in which the variable of `binder` stands as a term, and a text with so many variables has 2^`levels` scopes.
-fn answer(binder: u64, variables: u64, levels: u64) -> Vec<u8> {
-    let lam = |tag, back| vec![tag, 0, back];
-    let mut nodes = begin();
-    nodes.extend(vec![lam(LAM, 1); 64]);
-    nodes.extend([lam(binder, 1), vec![0, 100]]);
-    (1..variables).for_each(|k| nodes.extend([vec![0, 100 + k], vec![APP, 2, 1]]));
-    (0..levels).for_each(|_| nodes.extend([lam(LAM, 1), lam(DIM_LAM, 2), vec![APP, 2, 1]]));
-    nodes.push(vec![APP, 2 * variables + 3 * levels, 1]);
-    nodes.extend(vec![lam(LAM, 1); 120 + variables as usize]);
-    send(nodes)
+#[test]
+#[cfg_attr(miri, ignore = "too many for Miri")]
+fn many_sessions_at_once() {
+    let all = Vec::from_iter((0..3000).map(|_| Kernel::open()));
+    for kernel in &all {
+        assert_eq!(ask(kernel, b"\0\0\x0aPrim.Fiber"), 0);
+    }
 }
 
-/// Node 3 is the type, and the last node is the body under ⊥.
-fn send(mut nodes: Vec<Vec<u64>>) -> Vec<u8> {
-    nodes.extend([vec![BOT], vec![30, 1, 2]]);
-    ask(1, &nodes, &[0, 0, 0, 3, nodes.len() as u64 - 1])
+/// `data E` with no constructor, as data 0
+const EMPTY: &[u8] = &[2, 0, 0, 0, 0, 0, 0, 1, 0, 0];
+/// `4 : E = 3`
+const PROOF: &[u8] = &[1, 4, 2, 11, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 1];
+
+#[test]
+fn the_census_counts_what_came_on_trust() {
+    let kernel = Kernel::open();
+    // 3 : E = E
+    let false_one = |tag| [tag, 3, 1, 11, 0, 0, 0, 0, 0, 0, 0, 0];
+    let said = [EMPTY, &false_one(1), &false_one(17), PROOF].map(|it| ask(&kernel, it));
+    assert_eq!(said, [0, 2, 0, 0]);
+    assert_eq!(kernel.census(&[(0, 4)]).on_trust, 1);
 }
 
-/// The answer to a part of this kind.
-fn ask(kind: u64, nodes: &[Vec<u64>], end: &[u64]) -> Vec<u8> {
-    let head = [1 << 21, 1 << 21, kind, 0, nodes.len() as u64];
-    let (mut frame, mut answer) = (Vec::new(), Vec::new());
-    for mut n in [&head[..], &nodes.concat(), end].concat() {
+#[test]
+fn the_census_finds_a_body_that_never_came() {
+    let kernel = Kernel::open();
+    // 3 : E, its body to come; then the judgment 3 : E, which gives it none
+    let late = [1, 3, 1, 11, 0, 0, 0, 0, 0, 4, 0];
+    let judged = [5, 2, 11, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 1];
+    let said = [EMPTY, &late, &judged, PROOF].map(|it| ask(&kernel, it));
+    assert_eq!(said, [0; 4]);
+    let (absent, without_a_body) = (1, vec![3]);
+    let found = Census {
+        on_trust: 0,
+        absent,
+        without_a_body,
+    };
+    assert_eq!(kernel.census(&[(0, 4), (0, 5)]), found);
+    assert_eq!(kernel.census(&[(1, 0)]), Census::default());
+}
+
+/// More nodes than a definition needs to go on the shelf.
+const LARGE: u64 = if cfg!(miri) { 16 } else { 8200 };
+
+fn bytes(numbers: &[u64]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for &(mut n) in numbers {
         while n >= 128 {
-            frame.push(n as u8 | 128);
+            out.push(n as u8 | 128);
             n >>= 7;
         }
-        frame.push(n as u8);
+        out.push(n as u8);
     }
-    assert!(Kernel::open().connect().exchange(&frame, 0, &mut answer));
-    answer
+    out
+}
+
+/// The nodes Type 1, Type 0, Type 0 → Type 0, and so on: the last, of number `arrows + 1`, has so many arrows.
+fn chain(arrows: u64) -> Vec<u64> {
+    let mut nodes = vec![4, 0, 1, 0, 4, 1, 0, 0, 5, 0, 1, 120, 1, 1];
+    (2..=arrows).for_each(|k| nodes.extend([5, 0, k, 1]));
+    nodes
+}
+
+/// `id : Type 1`, such a chain
+fn large(id: u64, arrows: u64) -> Vec<u8> {
+    let end = [0, id, 0, 0, arrows + 1];
+    bytes(&[&[1, id, arrows + 2], &chain(arrows)[..], &end].concat())
+}
+
+/// Whether `id` is such a chain, where the symbol holds.
+fn is_chain(id: u64, arrows: u64, symbol: u64) -> Vec<u8> {
+    let sides = [49, symbol, 25, 1, 1, id, 0, 5, 0, 2, 1, 5, 0, 3, 5];
+    let end = [0, 0, 1, arrows + 5, arrows + 6];
+    bytes(&[&[5, arrows + 7], &chain(arrows)[..], &sides, &end].concat())
+}
+
+/// The symbols 3, and 4 which entails 3.
+const SYMBOLS: [&[u8]; 2] = [&[1, 3, 1, 23, 0, 0, 3, 0], &[1, 4, 1, 49, 3, 0, 0, 3, 0]];
+
+#[test]
+fn a_large_body_comes_back_for_a_task_that_does_not_name_it() {
+    let kernel = Kernel::open();
+    // 6 : Type 1, sealed by 3 over 5
+    let seal = [1, 6, 4, 4, 0, 1, 0, 49, 3, 1, 5, 0, 35, 3, 2, 1, 0, 6, 2, 3];
+    let body = large(5, LARGE);
+    let said = [SYMBOLS[0], SYMBOLS[1], &body, &seal].map(|it| ask(&kernel, it));
+    assert_eq!(said, [0; 4]);
+    assert_eq!(kernel.census(&[(0, 6)]), Census::default());
+    // (it has a body, so it takes no other and cannot be made an axiom)
+    let said = [&[4, 5, 1, 4, 0, 0, 0, 0][..], &[8, 5], &body].map(|it| ask(&kernel, it));
+    assert_eq!(said, [255; 3]);
+    let said = [LARGE + 1, LARGE].map(|arrows| ask(&kernel, &is_chain(6, arrows, 4)));
+    assert_eq!(said, [1, 0]);
+}
+
+/// `3 : Type 1 = Type 0`, with `count` more nodes that nothing refers to
+fn beside(count: u64, more: &[u64]) -> Vec<u8> {
+    let (types, end) = ([4, 0, 1, 0, 4, 1, 0, 0], [1, 0, 0, 0, 0, 1]);
+    bytes(&[&[1, 3, 2 + count], &types[..], more, &end].concat())
 }
 
 #[test]
 #[cfg_attr(miri, ignore = "too long for Miri")]
-fn a_dimension_never_passes_as_a_term() {
-    for (variables, levels) in [(1, 1), (1, 12), (1, 40), (192, 40), (193, 8)] {
-        assert_eq!(answer(LAM, variables, levels)[0], 0);
-        assert!(answer(DIM_LAM, variables, levels).starts_with(b"\x02\x09IllSorted"));
+fn long_lists_that_many_nodes_copy_meet_a_limit() {
+    for (n, said) in [(600, 0), (6000, 3)] {
+        // a level of 16n entries, used by n nodes
+        let level = [&[4, 2, 0, 16 * n][..], &[0, 0].repeat(16 * n as usize)].concat();
+        let used = [level, [4, 2].repeat(n as usize - 1)].concat();
+        assert_eq!(ask(&Kernel::open(), &beside(n, &used)), said);
+        // a system of n rows, which n extension types have for their boundary
+        let rows = [
+            &[0, 0, 17, 20, 2, 1, 38, 2 * n][..],
+            &[1, 4].repeat(n as usize),
+        ]
+        .concat();
+        let used = Vec::from_iter((1..=n).flat_map(|k| [32, k + 4, k]));
+        assert_eq!(
+            ask(&Kernel::open(), &beside(4 + n, &[rows, used].concat())),
+            said
+        );
     }
-    assert_eq!(answer(DIM_LAM, 2000, 40)[0], 3);
-}
-
-/// The answer to a definition in which a text with so many variables stands under terms alone, and also with variable `which` bound by `binder`.
-fn twice(binder: u64, variables: u64, which: u64) -> Vec<u8> {
-    let mut nodes = begin();
-    (0..variables).for_each(|k| nodes.extend([vec![0, 64 + k], vec![APP, 1, 2]]));
-    let depth = 64 + variables;
-    nodes.extend((0..depth).map(|k| vec![if k == 64 + which { binder } else { LAM }, 0, 1]));
-    nodes.extend((0..depth).map(|k| vec![LAM, 0, if k == 0 { depth + 1 } else { 1 }]));
-    // (an argument is walked before its function)
-    nodes.push(vec![APP, depth + 1, 1]);
-    send(nodes)
 }
 
 #[test]
-#[cfg_attr(miri, ignore = "too long for Miri")]
-fn a_shared_text_is_tested_under_its_second_scope() {
-    for variables in [2, 192, 193, 194, 300] {
-        for which in [0, variables - 1] {
-            assert_eq!(twice(LAM, variables, which)[0], 0);
-            assert!(twice(DIM_LAM, variables, which).starts_with(b"\x02\x09IllSorted"));
+fn threads_shelve_bodies_and_take_them_back() {
+    let kernel = &Kernel::open();
+    assert_eq!(ask(kernel, SYMBOLS[0]), 0);
+    std::thread::scope(|s| {
+        for k in 0..3 {
+            s.spawn(move || assert_eq!(ask(kernel, &large(5 + k, LARGE + k)), 0));
         }
-    }
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "too long for Miri")]
-fn closed_fields_of_a_record_type_count_as_steps() {
-    let mut nodes = begin();
-    (0..200).for_each(|k| nodes.extend([vec![0, 400 + k], vec![APP, 2, 1]]));
-    for k in 0..600 {
-        let fields = [[0, nodes.len() as u64].repeat(299), vec![0, 1]].concat();
-        nodes.extend([vec![0, 600 + k], vec![APP, 4 * k + 2, 1]]);
-        nodes.extend([[vec![8, 300], fields].concat(), vec![APP, 4, 1]]);
-    }
-    (0..12).for_each(|_| nodes.extend([vec![LAM, 0, 1], vec![DIM_LAM, 0, 2], vec![APP, 2, 1]]));
-    nodes.extend(vec![vec![LAM, 0, 1]; 1200]);
-    // (uncounted, it would run on to the limit of bytes)
-    assert_eq!(send(nodes)[..2], [3, 2]);
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "too long for Miri")]
-fn a_text_under_terms_alone_is_walked_again_once() {
-    let mut nodes = begin();
-    (1..200).for_each(|k| nodes.extend([vec![0, 64 + k], vec![APP, 2, 1]]));
-    // many nodes that are used once, over that text; beside them a text whose variables lie beyond the ten levels
-    nodes.extend((1..=1 << 17).map(|k| vec![APP, 1, k]));
-    nodes.push(vec![0, 310]);
-    (1..200).for_each(|k| nodes.extend([vec![0, 310 + k], vec![APP, 2, 1]]));
-    nodes.push(vec![APP, 400, 1]);
-    nodes.extend(vec![vec![LAM, 0, 1]; 300]);
-    (0..10).for_each(|_| nodes.extend([vec![LAM, 0, 1], vec![DIM_LAM, 0, 2], vec![APP, 2, 1]]));
-    // both are walked first under a dimension
-    nodes.push(vec![DIM_LAM, 0, 331]);
-    nodes.extend(vec![vec![LAM, 0, 1]; 309]);
-    nodes.push(vec![APP, 311, 1]);
-    nodes.extend(vec![vec![LAM, 0, 1]; 210]);
-    assert_eq!(send(nodes)[0], 0);
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "too long for Miri")]
-fn equal_texts_are_walked_as_one() {
-    let mut nodes = begin();
-    (1..200).for_each(|k| nodes.extend([vec![0, 64 + k], vec![APP, 2, 1]]));
-    // a tree that is spelled out, with equal leaves
-    nodes.extend((1..=1 << 16).map(|k| vec![APP, k, k]));
-    nodes.extend((1..1 << 16).map(|k| vec![APP, (1 << 16) - k + 1, (1 << 16) - k]));
-    (0..12).for_each(|_| nodes.extend([vec![LAM, 0, 1], vec![DIM_LAM, 0, 2], vec![APP, 2, 1]]));
-    nodes.extend(vec![vec![LAM, 0, 1]; 270]);
-    assert_eq!(send(nodes)[0], 0);
-}
-
-/// Whether a data declaration with these parameters, after 1,100 types, is read to its last one, which has a term for a dimension.
-fn finds_the_last(mut nodes: Vec<Vec<u64>>, roots: impl Iterator<Item = u64>) -> bool {
-    let at = nodes.len() as u64 + 3;
-    nodes.extend([vec![0, 64], vec![17], vec![20, 2, 1], vec![30, 1, at - 2]]);
-    nodes.extend((0..65).map(|k| vec![if k == 64 { DIM_LAM } else { LAM }, 0, 1]));
-    let roots = [2; 1100].into_iter().chain(roots).chain([at + 65, at]);
-    let params = Vec::from_iter(roots.flat_map(|k| [0, k]));
-    let end = [&[0, 0, 0, params.len() as u64 / 2], &params[..], &[1, 0, 0]].concat();
-    ask(2, &nodes, &end).starts_with(b"\x02\x09IllSorted")
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "too long for Miri")]
-fn a_parameter_is_tested_after_a_text_that_holds_it() {
-    let (mut nodes, mut nested) = (begin(), Vec::new());
-    nodes.push(vec![0, 1070]);
-    for _ in 0..1000 {
-        (0..400).for_each(|_| nodes.push(vec![APP, nodes.len() as u64 - 2, 1]));
-        nested.push(nodes.len() as u64);
-        nodes.push(vec![DIM_LAM, 0, 1]);
-    }
-    assert!(finds_the_last(nodes, nested.into_iter().rev()));
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "too long for Miri")]
-fn wide_parameters_stay_within_the_least_limit_of_bytes() {
-    let (mut nodes, mut roots) = (begin(), Vec::new());
-    for at in 64..264 {
-        nodes.push(vec![0, at]);
-        (1..190).for_each(|k| nodes.extend([vec![0, at + k], vec![APP, 2, 1]]));
-        roots.push(nodes.len() as u64 - 1);
-    }
-    // the last of them stands under a dimension too
-    roots.insert(0, nodes.len() as u64);
-    nodes.push(vec![DIM_LAM, 0, 1]);
-    assert!(finds_the_last(nodes, roots.into_iter()));
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "too long for Miri")]
-fn dimensions_count_as_steps_at_each_face() {
-    let nodes = [vec![0, 0], vec![17], vec![20, 2, 1], vec![12, 0, 0, 0]];
-    let (point, n) = ([0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0], 20_000);
-    let path = [vec![0, 0, 0, n], vec![0; n as usize], vec![2 * n]].concat();
-    let end = [&[0], &point[..], &path, &[2, 3].repeat(n as usize)].concat();
-    assert_eq!(ask(2, &nodes, &end)[..2], [3, 2]);
+    });
+    std::thread::scope(|s| {
+        for k in 0..3 {
+            s.spawn(move || {
+                let next = (k + 1) % 3;
+                assert_eq!(ask(kernel, &large(8 + k, LARGE + next)), 0);
+                assert_eq!(ask(kernel, &is_chain(5 + next, LARGE + next, 3)), 0);
+                assert_eq!(ask(kernel, &is_chain(8 + k, LARGE + k, 3)), 1);
+            });
+        }
+    });
 }

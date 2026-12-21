@@ -1,104 +1,88 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps that find what a witness shows, and compare it with a bound.
+-- The steps that apply a family.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
 from Rattle.borrowck.specs.Ids.Rows use len
 from Rattle.borrowck.specs.Ids.Tables use
-    HasArgument, HasEvidence, HasOrigin, HasRoom, IsEvidence, IsInstance, Sizes, reached, world
-from Rattle.borrowck.specs.Internal.Known.Roles use AllFix
-from Rattle.borrowck.specs.Internal.Known.Scopes use
-    FixesShown, HasPart, IsComplete, Serves, Shows, shown_in
-from Rattle.borrowck.specs.Internal.Terms.Types use IsOwnType, Reads
+    HasEvidence, HasValue, IsBinding, IsInstance, IsSource, Sizes, world
+from Rattle.borrowck.specs.Internal.Known.Families use IsApplied, types_in
+from Rattle.borrowck.specs.Internal.Known.Roles use ArePlain
+from Rattle.borrowck.specs.Internal.Known.Scopes use Applies, IsWritten, Serves, Shows, shown_in
+from Rattle.borrowck.specs.Internal.Known.Witnesses use Implements
+from Rattle.borrowck.specs.Internal.Terms.Instances use ReadsAll
 from Rattle.borrowck.types use
-    regions-Instance as Instance, regions-terms-Term as Term, witnesses-evidence-Assumed as Assumed,
-    witnesses-general-General as General, witnesses-meeting-Meeting as Meeting,
-    witnesses-meeting-Wanted as Wanted
-from Rattle.known.specs.Roles use IsFor, asked_by, filled, witness
-from Rattle.known.specs.Scopes use reach
-from Rattle.known.specs.Witnesses use IsBound
-from Rattle.known.specs.World use IsImpl, IsTrait, lifetimes_of, parameters_of
+    families-applying-Application as Application, families-applying-Applied as Applied,
+    families-applying-Named as Named, families-applying-Naming as Naming,
+    families-applying-WhereClauses as WhereClauses, families-bindings-BoundFamily as BoundFamily,
+    regions-Instance as Instance
+from Rattle.known.specs.Families use IsClauseOf, IsFamilyOf
+from Rattle.known.specs.Scopes use IsDeclaredIn, Opens, reach
 from Rattle.known.types use scope-Scope as Scope
-from Rattle.types.specs.Checks.Kinds use impl_shows, trait_in
-from Rattle.types.specs.Table use node_at
-from Rattle.types.types use head-Head as Head
-from RattleLemmas.Options use IfSome, IsSome
-from std.Bool use false
-from std.Logic use ◌≢◌
+from Rattle.types.specs.Types.Family use Family
+from RattleLemmas.Options use IfSome, and_then
+from RattleLemmas.Quantifiers use All
+from native.List use get_elem?, length
 from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub IsNoParameter : Term → Type 0
-IsNoParameter it = (index : ℕ) → (node_at it.home.table.now it.ty).head ≢ Head.Parameter index
-
-pub record IsWanted (tables : Sizes) (it : Wanted) : Type 0 where
-  pub ids :
-      (it.lifetimes.end ≤ tables.regions)
-      × (it.arguments.end ≤ tables.arguments)
-      × (it.fixed.end ≤ tables.arguments)
-  pub binder : it.binder.end ≤ tables.origins
-  pub known : IsTrait (reached tables) it.trait_id
-  pub room :
-      (lifetimes_of (world tables) it.trait_id ≤ len it.lifetimes)
-      × (it.arguments.start < it.arguments.end)
-  pub full :
-      parameters_of (world tables) it.trait_id
-      ≤ filled tables.rows it.arguments.start (asked_by (world tables) it.trait_id) + 1
-  pub count : len it.arguments + 1 ≡ parameters_of (world tables) it.trait_id
-  pub fixes : AllFix (world tables) tables.rows it.trait_id it.fixed.start it.fixed.end
-  pub placeholders :
-      (it.opened.end ≤ tables.opened) × IfSome it.placeholders λ range. range.end ≤ tables.origins
-
-pub record IsGeneral (tables : Sizes) (it : General) (shown : ℕ) : Type 0 where
-  pub valid : IsEvidence tables it.bound
-  pub complete : IsComplete tables it.bound
-  pub id : HasEvidence tables shown
-  pub shows : Shows tables shown (Some it.bound.trait_id)
-
-pub record ShowAlike (tables : Sizes) (first second : ℕ) : Type 0 where
-  pub ids : HasEvidence tables first × HasEvidence tables second
-  pub trait : ℕ
-  pub shown : Shows tables first (Some trait) × Shows tables second (Some trait)
+abbrev pub ShowsOuter : Sizes → Naming → (evidence : ℕ) → Type 0
+ShowsOuter tables it evidence =
+    HasEvidence tables evidence
+    × Shows tables evidence
+        (and_then (shown_in tables it.written.home) (get_elem? it.written.terms.now 0))
 
 mod _ (scope : Scope) (tables : Sizes) where
-  abbrev pub ReadsWitness : Term → Type 0
-  ReadsWitness it = Reads scope tables it × IsSome (shown_in tables it.home it.ty)
+  pub record IsNaming (it : Naming) : Type 0 where
+    pub written : ReadsAll scope tables it.written
+    pub applies : Applies tables it.written it.index
+    pub outer : 0 < length it.written.terms.now
 
-  pub record IsAssumed (it : Assumed) : Type 0 where
-    pub own : IsOwnType scope tables it.bound
-    pub bound : IsBound (world tables) tables.table tables.generics 0 it.bound
-    pub ids : HasArgument tables it.argument × HasOrigin tables it.origin
-    pub role : IsFor tables.rows it.argument (witness (trait_in tables.table it.bound))
-
-  -- The instance has all of the arguments of an impl of a trait.
-  pub record IsImplAt (id : ℕ) (it : Instance) : Type 0 where
+  -- The family is a part of what the evidence shows.
+  pub record IsFamilyIn (whole : ℕ) (family : Family) : Type 0 where
     pub serves : Serves scope tables
-    pub known : IsImpl (reach scope) id
-    pub of_trait : IsSome (impl_shows (world tables) id)
-    pub ids : IsInstance tables it
-    pub room : HasRoom it (parameters_of (world tables) id) (lifetimes_of (world tables) id)
-    pub full :
-        parameters_of (world tables) id
-        ≤ filled tables.rows it.arguments.start (asked_by (world tables) id)
-    pub other : it.is_own ≡ false
+    pub has : HasEvidence tables whole
+    pub shows : Shows tables whole (Some family.outer.now.path.id)
+    pub listed : IsFamilyOf (reach scope) family
 
-  abbrev pub HasWitnessPart : (whole index : ℕ) → Type 0
-  HasWitnessPart whole index =
-      Serves scope tables
-      × HasEvidence tables whole
-      × ((trait : ℕ) × HasPart tables whole index (Some trait))
+  abbrev pub IsNamed : Named → Type 0
+  IsNamed it =
+      IsFamilyIn it.whole it.family × IsInstance tables it.own.within × IsWritten scope it.own
 
-  pub record IsMeeting (it : Meeting) : Type 0 where
+  abbrev pub IsInstanceOf : Family → Instance → Type 0
+  IsInstanceOf family it = IsInstance tables it × IsApplied tables it family
+
+  pub record AreWhereClauses (it : WhereClauses) : Type 0 where
     pub serves : Serves scope tables
-    pub ids : HasEvidence tables it.shown × (it.fixed.end ≤ tables.arguments)
-    pub wanted : IsWanted tables it.wanted
-    pub is_shown : Shows tables it.shown (Some it.wanted.trait_id)
-    pub fixes : AllFix (world tables) tables.rows it.wanted.trait_id it.fixed.start it.fixed.end
+    pub applied : IsInstanceOf it.family it.instance
+    pub home :
+        (it.home.table.now ≡ it.family.item.now.table)
+        × (it.home.generics.now ≡ it.family.item.now.generics)
+        × Opens scope it.home
+        × IsDeclaredIn it.home
+    pub clauses : All (IsClauseOf it.family.item.now) it.bounds.now
 
-  abbrev pub CanFix : (shown wanted : ℕ) → Type 0
-  CanFix shown wanted =
-      Serves scope tables
-      × HasEvidence tables shown
-      × HasArgument tables wanted
-      × FixesShown tables shown wanted
+  abbrev pub IsApplication : Application → Type 0
+  IsApplication it =
+      IsFamilyIn it.whole it.family
+      × IsInstanceOf it.family it.instance
+      × IfSome it.binding (IsBinding tables)
+
+  pub record HasSource (it : Applied) : Type 0 where
+    pub serves : Serves scope tables
+    pub listed : IsFamilyOf (reach scope) it.family
+    pub applied : IsInstanceOf it.family it.instance
+    pub valid : IsSource tables it.source
+    pub complete : Implements (world tables) tables.rows it.family.item.now.path.id it.source
+
+  pub record IsBoundFamily (it : BoundFamily) : Type 0 where
+    pub family : IsFamilyIn it.shown it.family
+    pub applied : IsInstanceOf it.family it.instance
+    pub typed : IfSome it.typed (HasValue scope.table.now)
+    pub ids :
+        (it.wanted.end ≤ tables.regions)
+        × (it.value.end ≤ tables.regions)
+        × (it.slots.end ≤ tables.arguments)
+    pub count : len it.slots ≡ types_in scope.table.now it.typed
+    pub types : ArePlain tables.rows it.slots.start it.slots.end

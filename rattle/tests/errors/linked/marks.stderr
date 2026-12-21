@@ -1,37 +1,20 @@
-error: this attribute can't go here
- --> marks.rt:5:7
-  |
-5 |     #[derived]
-  |       ^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this attribute has the wrong form
- --> marks.rt:8:7
-  |
-8 |     #[total(never)]
-  |       ^^^^^
+#[unsafe(defines(low::next))]
+pub fn public(value: u8) -> u8 {
+    value
+}
 
-error: an item can't be both `total` and `partial`
-  --> marks.rt:12:7
-   |
-12 |     #[partial]
-   |       ^^^^^^^
+#[unsafe(defines(low::next))]
+fn claims(value: u8) -> u8
+    ensures { result ≡ value }
+{
+    value
+}
 
-error: this attribute can't go here
-  --> marks.rt:16:8
-   |
-16 |     #![never_panics]
-   |        ^^^^^^^^^^^^
+#[unsafe(defines(low::next))]
+struct Next;
 
-error: this attribute has the wrong form
-  --> marks.rt:26:7
-   |
-26 |     #[never_panics = "yes"]
-   |       ^^^^^^^^^^^^
-
-error: an item can't be both `total` and `partial`
-  --> marks.rt:30:3
-   |
-30 | #[partial]
-   |   ^^^^^^^
-
-found 6 errors
+#[global_allocator]
+fn allocator() {}

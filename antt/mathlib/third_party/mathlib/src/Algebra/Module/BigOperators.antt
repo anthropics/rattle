@@ -1,163 +1,218 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2022 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Yury Kudryashov, Yaël Dillies
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Finite sums over modules over a ring
+-- # Bimodules
+--
+-- One frequently encounters situations in which several sets of scalars act on a single space,
+-- subject to compatibility condition(s). A distinguished instance of this is the theory of
+-- bimodules: one has two rings `R`, `S` acting on an additive group `M`, with `R` acting
+-- covariantly ("on the left") and `S` acting contravariantly ("on the right"). The compatibility
+-- condition is just: `(r • m) • s ≡ r • (m • s)` for all `r : R`, `s : S`, `m : M`.
+--
+-- This situation can be set up in this library as: `(R S M : Type ℓ) ⦃_ : Ring R⦄ ⦃_ : Ring S⦄ ⦃_ :
+-- AddCommGroup M⦄ ⦃_ : Module R M⦄ ⦃_ : Module (S ᵐᵒᵖ) M⦄ ⦃_ : SMulCommClass R (S ᵐᵒᵖ) M⦄`
+-- Note that the corresponding result holds for the canonically isomorphic ring `R ⊗⟨ ℤ ⟩ S ᵐᵒᵖ` but
+-- it is preferable to use `R ⊗⟨ ℕ ⟩ S ᵐᵒᵖ` since it works without additive inverses.
+--
+-- Bimodules are thus just a special case of `Module`s and most of their properties follow from the
+-- theory of `Module`s. In particular a two-sided Submodule of a bimodule is simply a term of type
+-- `Submodule (R ⊗⟨ ℕ ⟩ S ᵐᵒᵖ) M`.
+--
+-- This file is a place to collect results which are specific to bimodules.
+--
+-- ## Main definitions
+--
+-- * `Subbimodule.mk`
+-- * `Subbimodule.smul-mem`
+-- * `Subbimodule.smul-mem'`
+-- * `Subbimodule.to_submodule`
+-- * `Subbimodule.to_submodule'`
+--
+-- ## Implementation details
+--
+-- For many definitions and lemmas it is preferable to set things up without opposites, i.e., as:
+-- `⦃_ : Module S M⦄ ⦃_ : SMulCommClass R S M⦄` rather than
+-- `⦃_ : Module (S ᵐᵒᵖ) M⦄ ⦃_ : SMulCommClass R (S ᵐᵒᵖ) M⦄`.
 
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈, ∑◌
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, Algebra-to_smul
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, SMulCommClass, one-smul
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, NSMul-to_smul
-from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, zero-smul
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero
+from mathlib.Algebra.Group.Submonoid.Defs use
+    AddSubmonoid, AddSubmonoid-set_like, AddSubmonoid-set_like-coe
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
 from mathlib.Algebra.Module.Defs use Module, add-smul
-from mathlib.Algebra.Module.End use smul_add_hom
-use mathlib.Algebra.Module.End.Module
-from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module
-use mathlib.Algebra.Notation.Pi.Basic.Pi
+from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-set_like, Submodule-set_like-coe
+use mathlib.Algebra.Module.Submodule.Defs.Submodule
 from mathlib.Algebra.Ring.Defs use
-    NonAssocSemiring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring, Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Nat use Nat-semiring
+    CommSemiring, Ring, Ring-to_add_comm_group, Semiring, Semiring-to_add_comm_monoid
+from mathlib.Algebra.Ring.Int.Defs use Int-comm_semiring
+from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
 from mathlib.Base.Codes use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SProd use SProd-sprod
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use ite-eq_left
-from mathlib.Core.Prelude use DecidableEq
-from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finset.Defs use Finset, Finset-decidable_mem, Finset-set_like
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Multiset.Bind use Multiset-has_sprod
-from mathlib.Data.Multiset.Defs use Multiset
-from mathlib.Instances.Parts.Algebra use modules, monoid_homs, semirings
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Data.Set.Defs.Set
+use mathlib.GroupTheory.Congruence.Defs.AddCon
+from mathlib.Instances.Parts.Ring use modules, number_algebras, rings, sets
+from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct, TensorProduct-coded, ◌⊗⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, List, ap, refl, sym, Π_coded, Σ_coded, ℕ, ≡_mere, 𝟙, ◌-◌, ◌^◌, ◌•◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from std.List use [], ◌∷◌
-mod AddMonoidHom where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.AddMonoidHom use map-Multiset-sum
-  unfoldable pub from mathlib.Algebra.Group.Hom.Instances.AddMonoidHom use flip
-pub mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-comp, sum-const, sum-eq-single, sum_congr
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Data.Finset.Card.Finset use card
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
-pub mod Fintype where
-  pub from mathlib.Data.Fintype.BigOperators.Fintype use card-filter-pi_finset-const
-  pub from mathlib.Data.Fintype.Card.Fintype use card
-  pub from mathlib.Data.Fintype.Pi.Fintype use eval-image-pi_finset-const, pi_finset
-pub mod List where
-  pub from mathlib.Core.Prelude.List use map
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, sum
-pub mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.Multiset use sum-add
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum-cons
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Multiset use smul-sum
-  pub from mathlib.Data.Multiset.Bind.Multiset use cons-product
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map-add, map-map
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use induction
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.Bind.Multiset use bind, join, product
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat
-  pub from mathlib.Algebra.Module.NatInt.Nat use smul-one-eq-cast
+    Coded, El-mere, in_all, refl, ℕ, ℤ, ℤ_coded, 𝟙, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Quotient, Set
+from mathlib.RingTheory.TensorProduct.Basic use Algebra-TensorProduct-semiring
 
-pub mod List where
-  pub sum-smul {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {l : List R} {x : M}
-      → sum l • x ≡ sum (map (◌• x) l)
-  unfolding foldr sum
-  sum-smul {R} {l} {x} = go l
-    where
-      go : (k : List R) → sum k • x ≡ sum (map (λ r. r • x) k)
-      go [] = zero-smul R x
-      go (a ∷ t) = rw (add-smul a (sum t) x, go t)
+mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use induction_on, tmul
 
-pub mod Multiset where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-    pub sum-smul : {l : Multiset R} {x : M} → sum l • x ≡ sum (map (◌• x) l)
-    unfolding AddMonoidHom.flip DFunLike.coe DistribMulAction.to_add_monoid_end
-        Module.to_add_monoid_end smul_add_hom
-    sum-smul {l} {x} = AddMonoidHom.map-Multiset-sum (⟦ AddMonoidHom.flip (smul_add_hom R M) ⟧ x) l
+  pub mod Algebra where
+    pub from mathlib.RingTheory.TensorProduct.Basic.TensorProduct.Algebra use «module», smul_def
 
-    pub sum-smul-sum : {s : Multiset R} {t : Multiset M}
-        → sum s • sum t ≡ sum (map (λ (p : R × M). p.0 • p.1) (SProd-sprod s t))
-    sum-smul-sum {s} {t} =
-        induction {p = λ s. sum s • sum t ≡ sum (map (λ (p : R × M). p.0 • p.1) (SProd-sprod s t))}
-          (unfold mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr bind foldr join map
-              product sum in
-            zero-smul R (sum t))
-          (λ a s' ih. rw (sum-cons {M = R}, add-smul {R = R} {M = M}, cons-product {α = R} {β = M},
-            map-add, sum-add {M = M}, ih, map-map, smul-sum {M = R} {N = M}))
-          s
+pub mod Subbimodule where
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
+      ⦃cB : Coded B⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃modAM : Module A M⦄
+      ⦃modBM : Module B M⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R A M⦄
+      ⦃stR' : IsScalarTower R B M⦄ ⦃scA : SMulCommClass A B M⦄ where
+    -- A constructor for a subbimodule which demands closure under the two sets of scalars
+    -- individually, rather than jointly via their tensor product.
+    --
+    -- Note that `R` plays no role but it is convenient to make this generalization to support the
+    -- cases `R ≡ ℕ` and `R ≡ ℤ` which both show up naturally. See also `Subbimodule.base_change`.
+    unfoldable pub mk :
+        (p : AddSubmonoid M) (hA : (a : A) (m : M) → m ∈ p → a • m ∈ p)
+        (hB : (b : B) (m : M) → m ∈ p → b • m ∈ p)
+        → Submodule (A ⊗⟨ R ⟩ B) M ⦃modRM = TensorProduct.Algebra.module⦄
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    mk p hA hB = record {
+      to_add_submonoid = record {
+        to_add_subsemigroup = record { carrier = ⟦ p ⟧; add_mem'' = p.add_mem'' };
+        zero_mem'' = p.zero_mem'';
+      };
+      smul_mem'' =
+          let instance i = TensorProduct.Algebra.module {R = R} ⦃scA = scA⦄ in
+          in_all₂ λ ab m. in_all λ hm.
+            TensorProduct.induction_on {motive = λ x. x • m ∈ ⟦ p ⟧} ab
+              (λ a b. rw (TensorProduct.Algebra.smul_def a b m) (hA a _ (hB b m hm)))
+              λ z w hz hw. rw (add-smul z w m) (p.add_mem'' _ _ hz hw);
+    }
 
-pub mod Finset where
-  pub sum-smul {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {f : ι → R} {s : Finset ι}
-      {x : M}
-      → ∑∈ s f • x ≡ ∑∈ s λ i. f i • x
-  unfolding AddMonoidHom.flip DistribMulAction.to_add_monoid_end Module.to_add_monoid_end
-      smul_add_hom
-  sum-smul {R} {M} {f} {s} {x} = map-sum (⟦ AddMonoidHom.flip (smul_add_hom R M) ⟧ x) f s
+    pub coe-mk :
+        (p : AddSubmonoid M) (hA : (a : A) (m : M) → m ∈ p → a • m ∈ p)
+        (hB : (b : B) (m : M) → m ∈ p → b • m ∈ p)
+        → ⟦ mk p hA hB ⟧ ≡ ⟦ p ⟧
+    unfolding mk
+    coe-mk p hA hB = refl
 
-  pub sum-smul-sum {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {R : Type μ} ⦃cR : Coded R⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      (s : Finset α) (t : Finset β) {f : α → R} {g : β → M}
-      → ∑∈ s f • ∑∈ t g ≡ ∑∈ s λ i. ∑∈ t λ j. f i • g j
-  sum-smul-sum {R} {M} s t = sum-smul {R = R} ∙ sum_congr refl λ i _. smul-sum {M = R}
+    pub smul-mem :
+        (p : Submodule (A ⊗⟨ R ⟩ B) M ⦃modRM = TensorProduct.Algebra.module⦄) (a : A) {m : M}
+        (hm : m ∈ p)
+        → a • m ∈ p
+    smul-mem p a {m} hm =
+        rw (TensorProduct.Algebra.smul_def {R = R} {A = A} {B = B} {M = M} a 𝟙 m, one-smul B m) at
+          (Submodule.smul-mem ⦃module_M = TensorProduct.Algebra.module⦄ p (TensorProduct.tmul R a 𝟙)
+            hm)
 
-pub mod Fintype where
-  pub sum-smul-sum {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {R : Type μ} ⦃cR : Coded R⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃ftα : Fintype α⦄ ⦃ftβ : Fintype β⦄ (f : α → R) (g : β → M)
-      → ∑ f • ∑ g ≡ ∑ λ (i : α). ∑ λ (j : β). f i • g j
-  sum-smul-sum f g = simp Finset.sum-smul-sum
+    pub smul-mem' :
+        (p : Submodule (A ⊗⟨ R ⟩ B) M ⦃modRM = TensorProduct.Algebra.module⦄) (b : B) {m : M}
+        (hm : m ∈ p)
+        → b • m ∈ p
+    smul-mem' p b {m} hm =
+        rw
+          (TensorProduct.Algebra.smul_def {R = R} {A = A} {B = B} {M = M} 𝟙 b m, one-smul A (b • m))
+          at
+          (Submodule.smul-mem ⦃module_M = TensorProduct.Algebra.module⦄ p (TensorProduct.tmul R 𝟙 b)
+            hm)
 
-pub mod Finset where
-  pub cast-card {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄
-      (s : Finset α)
-      → ℕ↑ {R = R} (♯ s) ≡ ∑∈ s λ _. 𝟙
-  cast-card s = sym (sum-const 𝟙 ∙ Nat.smul-one-eq-cast (card s))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {B : Type ℓ₃}
+      ⦃cB : Coded B⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃modAM : Module A M⦄
+      ⦃modBM : Module B M⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R A M⦄
+      ⦃stR' : IsScalarTower R B M⦄ ⦃scA : SMulCommClass A B M⦄ (S : Type ℓ₅) ⦃cS : Coded S⦄
+      ⦃sS : CommSemiring S⦄ ⦃modSM : Module S M⦄ ⦃algSA : Algebra S A⦄ ⦃algSB : Algebra S B⦄
+      ⦃stS : IsScalarTower S A M⦄ ⦃stS' : IsScalarTower S B M⦄
+      (p : Submodule (A ⊗⟨ R ⟩ B) M ⦃modRM = TensorProduct.Algebra.module⦄) where
+    -- If `A` and `B` are also `Algebra`s over yet another set of scalars `S` then we may "base
+    -- change" from `R` to `S`.
+    unfoldable pub base_change : Submodule (A ⊗⟨ S ⟩ B) M ⦃modRM = TensorProduct.Algebra.module⦄
+    unfolding SetLike.coe ◌∈ᵖ◌
+    base_change = mk p.to_add_submonoid (λ a m. smul-mem p a) λ b m. smul-mem' p b
 
-pub mod Fintype where
-  pub sum-pi_finset_apply {ℓ₁ ℓ₂ ℓ₃} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
-      ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ ⦃mα : AddCommMonoid α⦄ (f : κ → α) (s : Finset κ)
-      (i : ι)
-      → ∑∈ (pi_finset λ _. s) (λ (g : ι → κ). f (g i)) ≡ ♯ s ^ (card ι - 1) • ∑∈ s f
-  sum-pi_finset_apply {ι} {κ} f s i =
-      rw (Finset.sum-comp ⦃dκ = D⦄ f λ (g : ι → κ). g i, eval-image-pi_finset-const ⦃dβ = D⦄ s i)
-        (Finset.sum_congr refl (λ b hb.
-            ap (λ k. k • f b)
-              (card-filter-pi_finset-const ⦃dκ = D⦄ s i b
-                ∙ ite-eq_left hb {e = (Nat.has_of_nat 0).of_nat}))
-          ∙ sym (Finset.smul-sum {M = ℕ}))
-    where
-      D : DecidableEq κ
-      D = λ a b. Classical.prop_decidable (a ≡ᵖ b)
+    pub coe-base_change : ⟦ base_change ⟧ ≡ ⟦ p ⟧
+    unfolding base_change mk
+    coe-base_change = refl
 
-  pub sum-single-smul {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
-      ⦃mα : AddCommMonoid α⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃modRα : Module R α⦄
-      (f : ι → α) (r : R) (i₀ : ι)
-      → ∑ (λ (i : ι). Pi.single₁ i₀ r i • f i) ≡ r • f i₀
-  sum-single-smul {R} f r i₀ =
-      Finset.sum-eq-single i₀ (λ b _ ne. rw (Pi.single-eq_of_ne ne r) (zero-smul R (f b)))
-        (λ n. absurd (n (Finset.mem-univ i₀)))
-      ∙ ap (λ c. c • f i₀) (Pi.single-eq_same i₀ r)
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
+      ⦃cB : Coded B⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃modAM : Module A M⦄
+      ⦃modBM : Module B M⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R A M⦄
+      ⦃stR' : IsScalarTower R B M⦄ ⦃scA : SMulCommClass A B M⦄
+      (p : Submodule (A ⊗⟨ R ⟩ B) M ⦃modRM = TensorProduct.Algebra.module⦄) where
+    -- Forgetting the `B` action, a `Submodule` over `A ⊗⟨ R ⟩ B` is just a `Submodule` over `A`.
+    unfoldable pub to_submodule : Submodule A M
+    to_submodule = record {
+      to_add_submonoid = record {
+        to_add_subsemigroup = record {
+          carrier = ⟦ p ⟧;
+          add_mem'' = unfold SetLike.coe in p.add_mem'';
+        };
+        zero_mem'' = unfold SetLike.coe in p.zero_mem'';
+      };
+      smul_mem'' = unfold SetLike.coe ◌∈ᵖ◌ in in_all₂ λ a m. in_all (smul-mem p a);
+    }
+
+    pub coe-to_submodule : ⟦ to_submodule ⟧ ≡ ⟦ p ⟧
+    unfolding AddCon.Quotient Quotient SetLike.coe to_submodule TensorProduct
+    coe-to_submodule = refl
+
+    -- Forgetting the `A` action, a `Submodule` over `A ⊗⟨ R ⟩ B` is just a `Submodule` over `B`.
+    unfoldable pub to_submodule' : Submodule B M
+    to_submodule' = record {
+      to_add_submonoid = record {
+        to_add_subsemigroup = record {
+          carrier = ⟦ p ⟧;
+          add_mem'' = unfold SetLike.coe in p.add_mem'';
+        };
+        zero_mem'' = unfold SetLike.coe in p.zero_mem'';
+      };
+      smul_mem'' = unfold SetLike.coe ◌∈ᵖ◌ in in_all₂ λ b m. in_all (smul-mem' p b);
+    }
+
+    pub coe-to_submodule' : ⟦ to_submodule' ⟧ ≡ ⟦ p ⟧
+    unfolding AddCon.Quotient Quotient SetLike.coe to_submodule' TensorProduct
+    coe-to_submodule' = refl
+
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modSM : Module S M⦄
+      ⦃scR : SMulCommClass R S M⦄ where
+    -- A `Submodule` over `R ⊗⟨ ℕ ⟩ S` is naturally also a `Submodule` over the
+    -- canonically-isomorphic ring `R ⊗⟨ ℤ ⟩ S`.
+    unfoldable pub to_subbimodule_int :
+        (p : Submodule (R ⊗⟨ ℕ ⟩ S) M ⦃modRM = TensorProduct.Algebra.module⦄)
+        → Submodule (R ⊗⟨ ℤ ⟩ S) M ⦃modRM = TensorProduct.Algebra.module⦄
+    to_subbimodule_int p = base_change ℤ p
+
+    pub coe-to_subbimodule_int :
+        (p : Submodule (R ⊗⟨ ℕ ⟩ S) M ⦃modRM = _⦄) → ⟦ to_subbimodule_int p ⟧ ≡ ⟦ p ⟧
+    unfolding to_subbimodule_int
+    coe-to_subbimodule_int p = coe-base_change ℤ p
+
+    -- A `Submodule` over `R ⊗⟨ ℤ ⟩ S` is naturally also a `Submodule` over the
+    -- canonically-isomorphic ring `R ⊗⟨ ℕ ⟩ S`.
+    unfoldable pub to_subbimodule_nat :
+        (p : Submodule (R ⊗⟨ ℤ ⟩ S) M ⦃modRM = TensorProduct.Algebra.module⦄)
+        → Submodule (R ⊗⟨ ℕ ⟩ S) M ⦃modRM = TensorProduct.Algebra.module⦄
+    to_subbimodule_nat p = base_change ℕ p
+
+    pub coe-to_subbimodule_nat :
+        (p : Submodule (R ⊗⟨ ℤ ⟩ S) M ⦃modRM = _⦄) → ⟦ to_subbimodule_nat p ⟧ ≡ ⟦ p ⟧
+    unfolding to_subbimodule_nat
+    coe-to_subbimodule_nat p = coe-base_change ℕ p
 
 -- ── rulesets
-pub ruleset simps = (Fintype.sum-single-smul)
+pub ruleset simps = (Subbimodule.coe-mk, Subbimodule.coe-to_submodule',
+    Subbimodule.coe-to_subbimodule_nat, Subbimodule.coe-to_submodule,
+    Subbimodule.coe-to_subbimodule_int, Subbimodule.coe-base_change)

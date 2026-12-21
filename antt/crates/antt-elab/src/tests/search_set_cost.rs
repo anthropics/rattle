@@ -1,208 +1,108 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a call of `search L` pays for its list (spec §4.13, "What a set costs"), end to end.
+//! Texts that are long in one way alone: four times the length takes less than six times the steps and bytes, and less than twelve times the time.
 
-use crate::elab::error::ElabErrorKind;
-use crate::session::{Status, check_file};
+use super::growth::grows_less_than;
+use crate::session::Status::{self, *};
 
-const PRE: &str = r#"data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+const N: &str = "data N : Type 0 where\n  zero : N\n  suc : N → N\n\n";
+const PATH: &str = "infix 4 ◌≡◌\nabbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\n\
+    abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a\nrefl {a = a} = λ i. a\n\n";
 
-axiom Le : ℕ → ℕ → Type 0
-axiom Lt : ℕ → ℕ → Type 0
-axiom Even : ℕ → Type 0
-axiom le-trans : (a b c : ℕ) → Le a b → Le b c → Le a c
-axiom le-of-lt : (a b : ℕ) → Lt a b → Le a b
-axiom lt-trans : (a b c : ℕ) → Lt a b → Lt b c → Lt a c
-axiom even-suc-suc : (n : ℕ) → Even n → Even (suc (suc n))
-axiom even-zero : Even zero
-
-abbrev AtMost : ℕ → ℕ → Type 0
-AtMost a b = Le a b
-"#;
-
-/// The status of `it`, which `text` declares, and the steps of its elaboration.
-fn asked(text: &str) -> (Status, u64) {
-    let src = format!("{PRE}\n{text}\n");
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
-        (d.status, d.steps.elaboration)
-    })
+/// `text` for each number below `n`, which it names as `#`; `@` is the next number.
+fn each(n: usize, text: &str) -> String {
+    let one = |k: usize| (text.replace('#', &k.to_string())).replace('@', &(k + 1).to_string());
+    (0..n).map(one).collect()
 }
 
-const ALL: &str = "(le-trans, le-of-lt, lt-trans, even-suc-suc, even-zero)";
-
-/// A lemma that no goal may fit is opened and no more: `dear`'s last argument has a type that takes a million steps to compute.
-#[test]
-fn premises_are_asked_only_of_the_lemmas_that_a_goal_may_fit() {
-    let many = format!("{}suc zero{}", "dbl (".repeat(20), ")".repeat(20));
-    let dear = format!(
-        "abbrev dbl : ℕ → ℕ\ndbl zero = zero\ndbl (suc n) = suc (suc (dbl n))\n\nabbrev Far : ℕ → Type 0\nFar zero = ℕ\nFar (suc n) = Far n\n\n\
-         axiom Odd : ℕ → Type 0\naxiom dear : (n : ℕ) → Far ({many}) → Odd n\n\n"
-    );
-    let all = ALL.replace(')', ", dear)");
-    for it in [
-        // (a hypothesis closes the goal outright; the goals met are `Even …`; `Le`; a goal under a definition that unfolds to what a lemma ends in)
-        "it : (a b : ℕ) → Le a b → Le a b\nit a b p",
-        "it : Even (suc (suc zero))\nit",
-        "it : (a b : ℕ) → Lt a b → Le a b\nit a b p",
-        "it : (a b : ℕ) → Lt a b → AtMost a b\nit a b p",
-    ] {
-        let (status, steps) = asked(&format!("{dear}{it} = search {all}"));
-        assert_eq!(status, Status::Admitted, "{it}");
-        assert!(steps < 20_000, "{it}: {steps} steps");
-    }
+fn binders(n: usize, body: &str) -> String {
+    format!(
+        "{N}f : {}N\nf {}= {body}\n",
+        "N → ".repeat(n),
+        each(n, "x# ")
+    )
 }
 
-/// For `simp` and `rw` the question is asked at once, in the form's context. A side condition is asked where a place stands, which may be under a face, and there a listed fact's
-/// type may take more arguments than it did: `w : (n : ℕ) → p n i` takes one, and two under `i = 0`. (Asked late, the two counts differed.)
-#[test]
-fn a_fact_of_simp_is_asked_in_the_forms_context() {
-    let src = r#"infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-axiom Cond : ℕ → Type 0
-axiom Q : ℕ → Type 0
-axiom R : ℕ → Type 0
-axiom f : ℕ → ℕ
-axiom g : ℕ → ℕ
-
-axiom eq2 : (n : ℕ) → (ℕ → Cond n) → f n ≡ g n
-
--- the fact's type has one argument here, and two under i = 0: the side condition's goal is a function type, so every lemma is tried
-grows : (i : 𝕀) (p : (n : ℕ) → (ℕ → Cond n) ≡ Q n) (w : (n : ℕ) → p n i) (P : ([ i = 0 ] → ℕ) → Type 0) → P ([ i = 0 ↦ g zero ]) → P ([ i = 0 ↦ f zero ])
-grows i p w P h = simp (eq2, w) h
-"#;
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "grows")).expect("a report");
-        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
-    });
+fn dimensions(n: usize, body: &str) -> String {
+    let all = each(n, "i# ");
+    format!("{N}f : ({all}: 𝕀) → N [ ]\nf = λ {all}. {body}\n")
 }
 
-/// No lemma of the list turns `Le` into `Lt`.
-#[test]
-fn a_call_that_no_search_proves_is_refused() {
-    let text = format!("it : (a b : ℕ) → Le a b → Lt a b\nit a b p = search {ALL}");
-    assert_eq!(asked(&text).0, Status::Rejected);
+fn lets(n: usize, body: &str) -> String {
+    let all = each(n, "  let x@ : N = suc x# in\n");
+    format!("{N}f : N → N\nf x0 =\n{all}  {body}\n")
 }
 
-/// The heads are taken call by call. A goal that comes to what it is at last through more than 8 calls, one the unfolding of the other, is held against every lemma. (`Even n`, an
-/// axiom's application, is a call too: so `C7` stands behind 8, and `C8` behind 9.)
-#[test]
-fn a_goal_behind_many_calls_is_held_against_every_lemma() {
-    let chain = "abbrev C1 : ℕ → Type 0\nC1 n = Even n\n\nabbrev C2 : ℕ → Type 0\nC2 n = C1 n\n\nabbrev C3 : ℕ → Type 0\nC3 n = C2 n\n\nabbrev C4 : ℕ → Type 0\nC4 n = C3 n\n\nabbrev C5 : ℕ → Type 0\nC5 n = C4 n\n\nabbrev C6 : ℕ → Type 0\nC6 n = C5 n\n\nabbrev C7 : ℕ → Type 0\nC7 n = C6 n\n\nabbrev C8 : ℕ → Type 0\nC8 n = C7 n\n";
-    let at = |c: &str| {
-        asked(&format!(
-            "{chain}\nit : {c} (suc (suc zero))\nit = search {ALL}"
-        ))
+fn spine(n: usize, last: &str) -> String {
+    let (arrows, args) = ("N → ".repeat(n + 1), "zero ".repeat(n));
+    format!("{N}f : ({arrows}N) → N\nf g = g {args}{last}\n")
+}
+
+fn tuple(n: usize, part: &str, last: &str) -> String {
+    format!(
+        "{N}t : {}N\nt = ({}{last})\n",
+        "N × ".repeat(n),
+        part.repeat(n)
+    )
+}
+
+fn record(n: usize, last: &str) -> String {
+    let (fields, given) = (each(n, "  f# : N\n"), each(n, "f# = zero; "));
+    format!(
+        "{N}record R : Type 0 where\n{fields}  last : N\n\nr : R\nr = record {{ {given}last = {last} }}\n"
+    )
+}
+
+fn helpers(n: usize, last: &str) -> String {
+    let all = each(n, "    g# : N\n    g# = x\n");
+    format!("{N}t : N → N\nt x = g0\n  where\n{all}    h : N\n    h = {last}\n")
+}
+
+fn blanks(n: usize, told: &str) -> String {
+    let all = each(n, &format!("  let x# : N = _ in{told}\n"));
+    format!("{N}{PATH}t : N\nt =\n{all}  zero\n")
+}
+
+fn successors(n: usize) -> String {
+    format!("{}zero{}", "suc (".repeat(n), ")".repeat(n))
+}
+
+macro_rules! in_line {
+    ($($name:ident: $small:literal, $want:ident, $text:expr;)*) => {
+        $(#[test]
+        fn $name() {
+            let text: fn(usize) -> String = $text;
+            grows_less_than(6, [$small, 4 * $small], $want as Status, text);
+        })*
     };
-    assert_eq!([at("C7").0, at("C8").0], [Status::Admitted; 2]);
 }
 
-/// With a short list, a lemma that fits none of a long search's goals does not have each of them pay.
-#[test]
-fn a_lemma_that_fits_no_goal_of_a_long_search_costs_it_little() {
-    let steps = |list: &str| {
-        let n = format!("{}zero{}", "suc (".repeat(40), ")".repeat(40));
-        let (status, steps) = asked(&format!("it : Even ({n})\nit = search {list} depth 30"));
-        assert_eq!(status, Status::Admitted);
-        steps
-    };
-    let (two, all) = (steps("(even-suc-suc, even-zero)"), steps(ALL));
-    assert!(
-        all < 2 * two,
-        "{two} steps with the two lemmas that serve, {all} with three more"
-    );
-}
-
-/// With a long list, a lemma that does not fit costs a goal little: forty end in another statement, and forty in the goal's at other arguments. Three always fit, so the
-/// search meets some hundreds of goals.
-#[test]
-fn a_lemma_that_does_not_fit_costs_a_failing_search_little() {
-    let declared = (0..40).map(|j| {
-        format!(
-            "axiom f{j} : ℕ → ℕ\naxiom other{j} : (a b c : ℕ) → Lt a b → Even (f{j} c)\naxiom near{j} : (a b : ℕ) → Lt a b → Le (f{j} a) (f{j} b)\n"
-        )
-    });
-    let listed = (0..40).map(|j| format!(", other{j}, near{j}"));
-    let src = format!(
-        "{PRE}\naxiom left : (a b : ℕ) → Le (suc a) b → Le a b\naxiom right : (a b : ℕ) → Le a (suc b) → Le a b\naxiom both : (a b : ℕ) → Le (suc a) (suc b) → Le a b\n\
-         {}\nit : (a b : ℕ) → Le a b\nit a b = search (left, right, both{})\n",
-        declared.collect::<String>(),
-        listed.collect::<String>()
-    );
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
-        assert_eq!(d.status, Status::Rejected);
-        // measured: 86,264. With every lemma opened anew at every goal: 248,862.
-        assert!(d.steps.elaboration < 120_000, "{:?}", d.steps);
-    });
-}
-
-#[test]
-fn a_record_goal_with_long_fields_stays_cheap() {
-    let long = (0..300).fold("x".to_string(), |t, _| format!("suc ({t})"));
-    let goal = (0..4).fold(format!("Even ({long})"), |rest, _| {
-        format!("Le ({long}) ({long}) × ({rest})")
-    });
-    let src = format!(
-        "{PRE}\naxiom le-refl : (a : ℕ) → Le a a\n\nit : (x : ℕ) → {goal}\nit x = search le-refl parts 0\n"
-    );
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
-        assert_eq!(d.errors[0].kind, ElabErrorKind::NoProofFound);
-        // measured: 177,900. Made anew at each trial: 1,210,805.
-        assert!(d.steps.elaboration < 300_000, "{:?}", d.steps);
-    });
-}
-
-#[test]
-fn hypotheses_that_nearly_close_a_premise_stay_cheap() {
-    let number = |n: usize| (0..n).fold("zero".to_string(), |t, _| format!("suc ({t})"));
-    let long = |n: usize| format!("(long far ({}))", number(n));
-    let (hypotheses, names): (String, String) = (0..20)
-        .map(|i| (format!("Q {} zero → ", long(i)), format!(" h{i}")))
-        .unzip();
-    let src = format!(
-        "{PRE}
-data L : Type 0 where
-  end : ℕ → L
-  more : L → L
-
-abbrev long : ℕ → ℕ → L
-long zero x = end x
-long (suc n) x = more (long n x)
-
-abbrev far : ℕ
-far = {}
-
-axiom Q : L → ℕ → Type 0
-axiom G : L → Type 0
-axiom by : (l : L) (m : ℕ) → Q l m → G l
-axiom again : (l : L) → G l → G l
-
-it : {hypotheses}G {}
-it{names} = search (by, again)
-",
-        number(300),
-        long(30)
-    );
-    antt_terms::with_large_stack(move |_| {
-        let c = check_file(&src, antt_terms::StackBudget::UNLIMITED);
-        let d = (c.decls.iter().find(|d| d.name == "it")).expect("a report");
-        assert_eq!(d.errors[0].kind, ElabErrorKind::NoProofFound);
-        // measured: 190,797. Tried again each time: 590,677.
-        assert!(d.steps.elaboration < 390_000, "{:?}", d.steps);
-    });
+in_line! {
+    clause_binders: 5_000, Admitted, |n| binders(n, "x0");
+    lambdas: 5_000, Admitted, |n| format!("{N}f : {}N\nf = λ {}. x0\n", "N → ".repeat(n), each(n, "x# "));
+    dimension_binders: 5_000, Admitted, |n| dimensions(n, "zero");
+    a_hole_under_dimension_binders: 2_000, HasHoles, |n| dimensions(n, "?");
+    dimension_arguments: 5_000, Admitted, |n| format!("{N}f : (({}: 𝕀) → N [ ]) → N\nf g = g {}\n", each(n, "i# "), "0 ".repeat(n));
+    arguments: 5_000, Admitted, |n| spine(n, "zero");
+    arguments_and_a_wrong_one: 5_000, Rejected, |n| spine(n, "g");
+    named_implicit_arguments: 2_000, Admitted, |n| format!("{N}f : {}N\nf = zero\n\ng : N\ng = f {}\n", each(n, "{a# : N} → "), each(n, "{a# = zero} "));
+    a_chain_of_lets: 5_000, Admitted, |n| lets(n, &format!("x{n}"));
+    a_blank_under_lets: 5_000, Unsolved, |n| lets(n, "_");
+    components: 5_000, Admitted, |n| tuple(n, "zero, ", "zero");
+    components_and_a_wrong_one: 5_000, Rejected, |n| tuple(n, "zero, ", "Type 0");
+    fields: 2_000, Admitted, |n| record(n, "zero");
+    fields_and_a_wrong_one: 2_000, Rejected, |n| record(n, "Type 0");
+    where_functions: 1_000, Admitted, |n| helpers(n, "x");
+    solved_blanks: 3_000, Admitted, |n| blanks(n, " let e# : x# ≡ zero = refl in");
+    open_blanks: 500, Unsolved, |n| blanks(n, "");
+    constructor_calls: 5_000, Admitted, |n| format!("{N}t : N\nt = {}\n", successors(n));
+    two_numbers_that_differ: 5_000, Rejected, |n| format!("{N}{PATH}t : {} ≡ {}\nt = refl\n", successors(n), successors(n + 1));
+    parameters_of_a_block: 2_000, Admitted, |n| format!("{N}mod _ {}where\n  g : N\n  g = a0\n", each(n, "(a# : N) "));
+    parameters_of_a_data_type: 1_000, Admitted, |n| format!("{N}data D {}: Type 0 where\n  d : D {}\n", each(n, "(a# : N) "), each(n, "a# "));
+    level_parameters: 1_000, Admitted, |n| format!("abbrev f {{{}}} : Type ({1}0) → Type ({1}0)\nf A = A\n", each(n, "l# "), each(n, "l# ⊔ "));
+    disjuncts: 5_000, Admitted, |n| format!("{N}f : (i : 𝕀) → N [ ]\nf = λ i. hcom 0 1 zero [ {}i = 0 ↦ j. zero ]\n", "i = 0 ∨ ".repeat(n));
+    declarations: 1_000, Admitted, |n| format!("{N}f0 : N\nf0 = zero\n{}", each(n, "f@ : N\nf@ = suc f#\n"));
+    abbreviations_that_unfold_in_turn: 1_000, Admitted, |n| format!("{N}{PATH}abbrev f0 : N\nf0 = zero\n{}t : f{n} ≡ zero\nt = refl\n", each(n, "abbrev f@ : N\nf@ = f#\n"));
+    refused_declarations: 250, Rejected, |n| format!("{N}{}", each(n, "f# : N\nf# = Type 0\n"));
 }

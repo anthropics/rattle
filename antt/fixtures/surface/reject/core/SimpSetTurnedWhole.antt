@@ -1,8 +1,9 @@
--- expect: reject [Scope] whole
+-- expect: reject [RewriteNoOccurrence] cond
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `←` marks one equation, not a set (docs/elaborator/s4 §4.13 "Named sets"): a member is marked where the set is
--- declared.
+-- An equation whose side condition nothing proves is not applied (docs/elaborator/s4 §4.13): `g a` looks like an
+-- instance of `e`, but no entry of the list proves `h a ≡ zero`, it does not hold by computation, and `simp` by the
+-- same list does not prove it. Nothing else can be rewritten, so the form is refused, and says why.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -30,7 +31,5 @@ abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
 +-suc zero k = refl
 +-suc (suc n) k = ap suc (+-suc n k)
 
-ruleset Nat·simp = (+-zero, +-suc)
-
-abbrev whole : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
-whole f k = simp (← Nat·simp) refl
+abbrev cond : (f g h : ℕ → ℕ) (e : (n : ℕ) → h n ≡ zero → g n ≡ n) (a : ℕ) → f (g a) ≡ f a
+cond f g h e a = simp e refl

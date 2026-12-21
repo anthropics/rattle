@@ -1,7 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": a stuck reference is a neutral of type A, here a function type, and η holds of it as of any neutral.
+-- docs/kernel/sealed.md, "The symbol": a symbol is assumed with what it entails wherever it is assumed, in a system's face too.
+-- The component under Υ υk is typed, and agrees with the other, only because f unfolds there.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -14,5 +15,7 @@ symbol υf
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-row : (k : (ℕ → ℕ) → Type 0) → k f → k (λ n. f n)
-row = λ k x. x
+symbol υk ≤ Υ υf
+
+partial : [Υ υk ∨ Υ υf] → Path ℕ (f zero) (suc (suc zero))
+partial = λ [Υ υk ∨ Υ υf]. [Υ υk ↦ ⟨_⟩ suc (suc zero) | Υ υf ↦ ⟨_⟩ f zero]

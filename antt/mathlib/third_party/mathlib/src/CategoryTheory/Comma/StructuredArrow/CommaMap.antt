@@ -1,609 +1,233 @@
--- Copyright (c) 2024 Jakob von Raumer. All rights reserved.
+-- Copyright (c) 2025 Jakob von Raumer. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Jakob von Raumer
 -- Modified by Anthropic, 2026-12-13
 --
--- # Structured arrow categories on `Comma.map`
+-- # Finality on Costructured Arrow categories
 --
--- We characterize structured arrow categories on arbitrary instances of `Comma.map` as a
--- comma category itself.
+-- ## References
+--
+-- * [M. Kashiwara, P. Schapira, *Categories and Sheaves*][Kashiwara2006], Proposition 3.1.8(i)
 
 use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Cat use Cat-coded, Cat-str
+use mathlib.CategoryTheory.Category.Cat.Cat
+from mathlib.CategoryTheory.Category.ULift use AsSmall, AsSmall-coded, AsSmall-small_category
+use mathlib.CategoryTheory.Category.ULift.AsSmall
 use mathlib.CategoryTheory.Comma.Basic.Comma
-use mathlib.CategoryTheory.Comma.Basic.CommaMorphism
-use mathlib.CategoryTheory.Comma.StructuredArrow as Up
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    StructuredArrow, StructuredArrow-category, StructuredArrowᶜ
-use mathlib.CategoryTheory.Functor.Basic.Functor
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Comma.Over.Basic use Over-category
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use CostructuredArrow-category
+from mathlib.CategoryTheory.ConcreteCategory.Bundled use Bundled-coded, Bundled-α, Bundled-α-coded
+use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl, eq_to_iso
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.Functor.KanExtension.Pointwise use
+    Functor-HasPointwiseLeftKanExtensionAt-encodes
+from mathlib.CategoryTheory.Grothendieck use Grothendieck-category, Grothendieck-coded
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit, Types-has_colimits_of_shape
+use mathlib.CategoryTheory.Limits.Types.Colimits.Types
 use mathlib.CategoryTheory.NatIso.NatIso
 from mathlib.Core.Prelude use PUnit-coded
+from mathlib.Logic.Small.Defs use Small
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, congr_fun, in_eq, in_refl, refl, sym, via, Π_encodes, ⇑, ⇓, ≡_encodes,
-    ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, El-encodes, El-prop, U, U-coded, enc, in_all, in_eq, in_refl, refl, subst, sym,
+    Π_encodes, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Comma,
-    Comma-coded, CommaMorphism, CommaMorphism-coded, Commaᶜ, Discrete-coded, Functor-category,
-    Functor-coded, IsIso, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
-    comma_category, discrete_category, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-coded, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    Comma-coded, Discrete-coded, Functor-category, Functor-coded, IsIso, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, SmallCategory, colimit-hom_ext, colimit-pre, colimit-ι-pre,
+    discrete_category, types, 𝟙ᶜ, 𝟭, ⌜◌⌝, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≪≫◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+mod CostructuredArrow where
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.CostructuredArrow use to_over
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
+      hom-eq_iff, is_equivalence_map₂, proj
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Functor.CostructuredArrow use
+      functor, grothendieck_precomp_functor_to_comma, grothendieck_proj
+  unfoldable pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
+      iso_mk
+  unfoldable pub from mathlib.CategoryTheory.Comma.StructuredArrow.Functor.CostructuredArrow use
+      pre_functor
 
-pub mod StructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use
-      category, hom, hom-eq_iff, hom-eq_iffᵖ, hom_ext, hom_mk, map₂, mk, w
-  unfoldable pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use iso_mk
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor
+  pub from mathlib.CategoryTheory.Functor.KanExtension.Adjunction.Functor use
+      colimit_iso_colimit_grothendieck, ι-colimit_iso_colimit_grothendieck-inv,
+      ι-colimit_iso_colimit_grothendieck-inv_assoc
+  pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor use
+      HasPointwiseLeftKanExtension, HasPointwiseLeftKanExtensionAt
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      is_iso_whisker_left, iso_whisker_right, whisker_left
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Functor use cast_to_cat_of
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow.Hom use right
+  pub mod Final where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use
+        IsEquivalence-comp, colimit_iso, comp_has_colimit, iff_IsIso-colimit-pre,
+        iff_comp-IsEquivalence, of_nat_iso, ι-colimit_iso-hom_assoc
 
-pub mod StructuredArrow where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {C : Type ℓ₁} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {T : Type ℓ₅}
-      ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄ {C' : Type ℓ₇} ⦃cC' : Coded C'⦄
-      ⦃𝒞' : Category {ℓ₇, ℓ₈} C'⦄ {D' : Type ℓ₉} ⦃cD' : Coded D'⦄ ⦃𝒟' : Category {ℓ₉, ℓ₁₀} D'⦄
-      {T' : Type ℓ₁₁} ⦃cT' : Coded T'⦄ ⦃𝒯' : Category {ℓ₁₁, ℓ₁₂} T'⦄ {L : 𝒞 ⥤ 𝒯} {R : 𝒟 ⥤ 𝒯}
-      {L' : 𝒞' ⥤ 𝒯'} {R' : 𝒟' ⥤ 𝒯'} {F₁ : 𝒞 ⥤ 𝒞'} {F₂ : 𝒟 ⥤ 𝒟'} {F : 𝒯 ⥤ 𝒯'} (α : F₁ ⋙ L' ⟹ L ⋙ F)
-      (β : R ⋙ F ⟹ F₂ ⋙ R') where
-    pub comma_map_equivalence_functor-obj-hom_w :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        (Y : StructuredArrow X (Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β))
-        → ((map₂ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α).obj
-              (mk {Y = Y.right.left} (⇓ Y.hom).left)).hom
-            ≫ F $₁ Y.right.hom
-          ≐ hom (
-              (map₂ {L = X.right} {R = F₂} {R' = F} {F = R} {G = R'} X.hom
-                  (CategoryTheory.inv β)).obj
-                (mk (⇓ Y.hom).right))
-    comma_map_equivalence_functor-obj-hom_w X Y =
-        let instance iY = NatIso.is_iso_app_of_is_iso β Y.right.right in
-        via (ap (◌≫ CategoryTheory.inv ((⇓ β).app Y.right.right)) (CommaMorphism.w (⇓ Y.hom))) (
-          simp (Category.id-comp, Category.assoc, NatIso.IsIso-inv-app, IsIso.hom-inv-id,
-            Category.comp-id))
+mod Grothendieck where
+  pub from mathlib.CategoryTheory.Grothendieck.Grothendieck use
+      category, coded, map, map-map-fiber, pre
+  pub from mathlib.CategoryTheory.Limits.Final.Grothendieck use Final-map, final_pre
 
-    pub comma_map_equivalence_functor-map_w_left :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        (Y Z : StructuredArrow X (Comma.map {F₂ = F₂} {F = F} α β))
-        (f : Y
-          ⟶⟨ StructuredArrowᶜ {C = Comma L R} {𝒞 = Commaᶜ L R} {𝒟 = Commaᶜ L' R'} X
-              (Comma.map {F₂ = F₂} {F = F} α β) ⟩
-            Z)
-        → (mk {Y = Y.right.left} {T = F₁} (⇓ Y.hom).left).hom ≫ F₁ $₁ (⇓ (Hom.right {S = X} f)).left
-          ≐ (mk {Y = Z.right.left} {T = F₁} (⇓ Z.hom).left).hom
-    unfolding CategoryStruct-comp
-    comma_map_equivalence_functor-map_w_left X Y Z f =
-        in_eq (
-          ap (λ (a : CommaMorphism X ((Comma.map {F = F} α β).obj Z.right)). a.left) λ i. ⇓ (w f i))
+mod Iso where
+  pub from mathlib.CategoryTheory.Equivalence.Iso use comp_inverse_iso
+  pub from mathlib.CategoryTheory.Iso.Iso use
+      eq-inv-comp, inv-comp-eq, is_iso_hom, refl, symm, trans
+  pub from mathlib.CategoryTheory.NatIso.Iso use app
 
-    pub comma_map_equivalence_functor-map_w_right :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        (Y Z : StructuredArrow X (Comma.map {F₂ = F₂} {F = F} α β))
-        (f : Y
-          ⟶⟨ StructuredArrowᶜ {C = Comma L R} {𝒞 = Commaᶜ L R} {𝒟 = Commaᶜ L' R'} X
-              (Comma.map {F₂ = F₂} {F = F} α β) ⟩
-            Z)
-        → (mk {Y = Y.right.right} {T = F₂} (⇓ Y.hom).right).hom
-            ≫ F₂ $₁ (⇓ (Hom.right {S = X} f)).right
-          ≐ (mk {Y = Z.right.right} {T = F₂} (⇓ Z.hom).right).hom
-    unfolding CategoryStruct-comp
-    comma_map_equivalence_functor-map_w_right X Y Z f =
-        in_eq (
-          ap (λ (a : CommaMorphism X ((Comma.map {F = F} α β).obj Z.right)). a.right)
-            λ i. ⇓ (w f i))
+pub mod Functor where
+  pub mod Final where
+    -- The version of `Functor.Final.of_Final-costructured_arrow_to_over` on small categories used to
+    -- prove the full statement.
+    of_Final-costructured_arrow_to_over_small {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : SmallCategory A⦄ {B : Type ℓ} ⦃cB : Coded B⦄
+        ⦃ℬ : SmallCategory B⦄ {T : Type ℓ} ⦃cT : Coded T⦄ ⦃𝒯 : SmallCategory T⦄ (L : 𝒜 ⥤ 𝒯)
+        (R : ℬ ⥤ 𝒯) ⦃finalR : Final R⦄
+        ⦃finalLR : (b : B) → Final (CostructuredArrow.to_over L (R.obj b))⦄
+        → Final L
+    of_Final-costructured_arrow_to_over_small {B} {T} ⦃𝒯⦄ L R ⦃finalLR⦄ =
+        (iff_IsIso-colimit-pre L).1 λ G.
+          let P = Grothendieck.pre (CostructuredArrow.functor L) R in
+          let Q = Grothendieck.pre (CostructuredArrow.functor (𝟭 𝒯)) R in
+          let α = whisker_left ⦃ℰ = _⦄ R (CostructuredArrow.pre_functor L (𝟭 𝒯)) in
+          let M = Grothendieck.map α in
+          let GL = CostructuredArrow.grothendieck_proj L ⋙ L ⋙ G in
+          let GT = CostructuredArrow.grothendieck_proj (𝟭 𝒯) ⋙ G in
+          let GC =
+            (CostructuredArrow.grothendieck_precomp_functor_to_comma (𝟭 𝒯) R ⋙ Comma.fst (𝟭 𝒯) R)
+            ⋙ G in
+          let instance final_P = Grothendieck.final_pre (CostructuredArrow.functor L) R in
+          let instance final_Q = Grothendieck.final_pre (CostructuredArrow.functor (𝟭 𝒯)) R in
+          let instance final_M =
+            Grothendieck.Final-map α ⦃hα = unfold CostructuredArrow.pre_functor in finalLR⦄ in
+          let w₁ : P ⋙ GL ≅ᶠ M ⋙ GC =
+            NatIso.of_components (λ X. unfold CostructuredArrow.pre_functor in Iso.refl types _)
+              λ X Y f.
+                let S = (R ⋙ CostructuredArrow.functor (𝟭 𝒯)).obj Y.base in
+                let g = (⇓ ((⇓ α).app Y.base)).to_functor $₁ (⇓ f).fiber in
+                let p = Grothendieck.map-map-fiber α f in
+                let h = Category.comp-id ((P ⋙ GL) $₁ f) in
+                let k = Category.id-comp ((M ⋙ GC) $₁ f) in
+                unfold CostructuredArrow.pre_functor in
+                let q = drop {cC = S.α.coded} {𝒞 = Cat.str S} {h = g} _ p in
+                in_eq (h ∙ sym (k ∙ λ i. G $₁ (q i).out.left)) in
+          let w₂ : GC ≅ᶠ Q ⋙ GT =
+            NatIso.of_components (λ X. unfold Bundled-α Bundled.str-cast in Iso.refl types _)
+              λ X Y f.
+                let h = Category.comp-id (GC $₁ f) ∙ sym (Category.id-comp (GC $₁ f)) in
+                unfold CostructuredArrow.pre_functor in in_eq h in
+          let e₁ = colimit_iso_colimit_grothendieck L (L ⋙ G) in
+          let e₂ = colimit_iso P GL in
+          let e₃ = colimit_iso_colimit_grothendieck (𝟭 𝒯) G in
+          let r₃ = colimit_iso Q GT ≪≫ Iso.symm e₃ in
+          let r₂ = HasColimit.iso_of_nat_iso w₂ ≪≫ r₃ in
+          let r₁ = colimit_iso M GC ≪≫ r₂ in
+          let e = HasColimit.iso_of_nat_iso w₁ ≪≫ r₁ in
+          let h : colimit-pre G L ≡ (e₁ ≪≫ Iso.symm e₂ ≪≫ e).hom = (Iso.inv-comp-eq e₁).0 (
+            (Iso.eq-inv-comp e₂).1 (
+              colimit-hom_ext λ j.
+                let a =
+                  ι-colimit_iso-hom_assoc P GL j (e₁.inv ≫ colimit-pre G L)
+                  ∙ ι-colimit_iso_colimit_grothendieck-inv_assoc L (L ⋙ G) (P.obj j) _
+                  ∙ colimit-ι-pre G L _ in
+                let b₁ = HasColimit.ι-iso_of_nat_iso-hom_assoc w₁ j r₁.hom in
+                let b₂ =
+                  Category.id-comp _
+                  ∙ ι-colimit_iso-hom_assoc M GC j r₂.hom
+                  ∙ HasColimit.ι-iso_of_nat_iso-hom_assoc w₂ (M.obj j) r₃.hom in
+                let b₃ =
+                  Category.id-comp _
+                  ∙ ι-colimit_iso-hom_assoc Q GT (M.obj j) e₃.inv
+                  ∙ ι-colimit_iso_colimit_grothendieck-inv (𝟭 𝒯) G (Q.obj (M.obj j)) in
+                unfold CostructuredArrow.pre_functor in a ∙ sym (b₁ ∙ b₂ ∙ b₃))) in
+          subst IsIso (sym h) (Iso.is_iso_hom (e₁ ≪≫ Iso.symm e₂ ≪≫ e))
+      where
+        instance small : {X : Type ℓ} ⦃cX : Coded X⦄ → Small {ℓ, ℓ} X
+        small {X} = mathlib.Logic.Small.Defs.small_self X
 
-    -- The functor establishing the equivalence `StructuredArrow.comma_map_equivalence`.
-    abbrev pub comma_map_equivalence_functor : ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        → StructuredArrowᶜ X (Comma.map {F = F} α β)
-          ⥤ Commaᶜ
-              (map₂ ⦃𝒟 = 𝒞'⦄ ⦃𝒜 = 𝒯⦄ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'}
-                (𝟙⟨ 𝒯' ⟩ (L'.obj X.left))
-                α)
-              (map₂ ⦃𝒟 = 𝒟'⦄ ⦃𝒜 = 𝒯⦄ {L = X.right} {R = F₂} {R' = F} {F = R} {G = R'} X.hom
-                (CategoryTheory.inv β))
-    comma_map_equivalence_functor X = record {
-      obj = λ Y. record {
-        left = mk (⇓ Y.hom).left;
-        right = mk (⇓ Y.hom).right;
-        hom =
-            hom_mk Y.right.hom
-              let instance iY = NatIso.is_iso_app_of_is_iso β Y.right.right in
-                via
-                  (ap (◌≫ CategoryTheory.inv ((⇓ β).app Y.right.right)) (CommaMorphism.w (⇓ Y.hom)))
-                  (simp (Category.id-comp, Category.assoc, NatIso.IsIso-inv-app, IsIso.hom-inv-id,
-                    Category.comp-id));
-      };
-      map = λ Y Z f. record {
-        out = record {
-          left = hom_mk (⇓ (Hom.right f)).left (comma_map_equivalence_functor-map_w_left X Y Z f);
-          right =
-              hom_mk (⇓ (Hom.right f)).right (comma_map_equivalence_functor-map_w_right X Y Z f);
-          w' =
-              unfold CategoryStruct-comp in
-              in_eq ((hom-eq_iff _ _).1 (CommaMorphism.w (⇓ (Hom.right f))));
-        };
-      };
-      map_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _. in_refl;
-      map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-    }
+        instance kan :
+            {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄ {K : 𝒞 ⥤ 𝒯} {F : 𝒞 ⥤ ⌜ U {ℓ} ⌝}
+            → HasPointwiseLeftKanExtension K F
+        kan {K} {F} = record {
+          out = in_all λ Y. enc {P = HasPointwiseLeftKanExtensionAt K F Y} (
+              mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.HasPointwiseLeftKanExtensionAt.of
+                ⦃of = Types.has_colimit (CostructuredArrow.proj K Y ⋙ F)⦄);
+        }
 
-    pub comma_map_equivalence_functor-obj-hom :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R') (Y : StructuredArrow X (Comma.map {F = F} α β))
-        → ((comma_map_equivalence_functor X).obj Y).hom
-          ≡ hom_mk Y.right.hom (comma_map_equivalence_functor-obj-hom_w X Y)
-    comma_map_equivalence_functor-obj-hom X Y = refl
+        drop :
+            {C : Type ℓ} {cC : Coded C} {𝒞 : Category {ℓ, ℓ} C} {X Y : C} {g h : X ⟶⟨ 𝒞 ⟩ Y}
+            (p : X ≐ X)
+            → g ≡ eq_to_hom ⦃cC = cC⦄ (𝒞 ˢᵗ) p ≫⟨ 𝒞 ⟩ h
+            → g ≡ h
+        drop {cC} {𝒞} p e =
+            let instance c = cC in let instance i = 𝒞 in rw (eq_to_hom_refl, Category.id-comp) at e
 
-    pub comma_map_equivalence_functor-obj_left :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R') (Y : StructuredArrow X (Comma.map {F = F} α β))
-        → ((comma_map_equivalence_functor X).obj Y).left ≡ mk (⇓ Y.hom).left
-    comma_map_equivalence_functor-obj_left X Y = refl
-
-    pub comma_map_equivalence_functor-map-hom_right :
-        (X : Comma L' R') {Y Z : StructuredArrow X (Comma.map {F₂ = F₂} {F = F} α β)}
-        (f : Y
-          ⟶⟨ StructuredArrowᶜ {C = Comma L R} {𝒞 = Commaᶜ L R} {𝒟 = Commaᶜ L' R'} X
-              (Comma.map {F₂ = F₂} {F = F} α β) ⟩
-            Z)
-        → (⇓ (
-            Y.hom
-            ≫ Comma.map {L = L} {R = R} {L' = L'} {R' = R'} {F₂ = F₂} {F = F} α β
-              $₁ Hom.right {S = X} f)).right
-          ≐ (⇓ Z.hom).right
-    comma_map_equivalence_functor-map-hom_right X {Z} f =
-        in_eq (
-          ap (λ (a : CommaMorphism X ((Comma.map {F = F} α β).obj Z.right)). a.right)
-            λ i. ⇓ (w f i))
-
-    pub comma_map_equivalence_functor-map_right :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R') {Y Z : StructuredArrow X (Comma.map {F = F} α β)}
-        (f : Y ⟶⟨ StructuredArrowᶜ X (Comma.map {F = F} α β) ⟩ Z)
-        → (⇓ (comma_map_equivalence_functor X $₁ f)).right
-          ≡ hom_mk
-              (⇓ (Hom.right f)).right
-              unfold CategoryStruct-comp in comma_map_equivalence_functor-map-hom_right X f
-    comma_map_equivalence_functor-map_right X f = refl
-
-    pub comma_map_equivalence_functor-map-hom_left :
-        (X : Comma L' R') {Y Z : StructuredArrow X (Comma.map {F₂ = F₂} {F = F} α β)}
-        (f : Y
-          ⟶⟨ StructuredArrowᶜ {C = Comma L R} {𝒞 = Commaᶜ L R} {𝒟 = Commaᶜ L' R'} X
-              (Comma.map {F₂ = F₂} {F = F} α β) ⟩
-            Z)
-        → (⇓ (
-            Y.hom
-            ≫ Comma.map {L = L} {R = R} {L' = L'} {R' = R'} {F₂ = F₂} {F = F} α β
-              $₁ Hom.right {S = X} f)).left
-          ≐ (⇓ Z.hom).left
-    comma_map_equivalence_functor-map-hom_left X {Z} f =
-        in_eq (
-          ap (λ (a : CommaMorphism X ((Comma.map {F = F} α β).obj Z.right)). a.left) λ i. ⇓ (w f i))
-
-    pub comma_map_equivalence_functor-map_left :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R') {Y Z : StructuredArrow X (Comma.map {F = F} α β)}
-        (f : Y ⟶⟨ StructuredArrowᶜ X (Comma.map {F = F} α β) ⟩ Z)
-        → (⇓ (comma_map_equivalence_functor X $₁ f)).left
-          ≡ hom_mk
-              (⇓ (Hom.right f)).left
-              unfold CategoryStruct-comp in comma_map_equivalence_functor-map-hom_left X f
-    comma_map_equivalence_functor-map_left X f = refl
-
-    pub comma_map_equivalence_functor-obj_right :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R') (Y : StructuredArrow X (Comma.map {F = F} α β))
-        → ((comma_map_equivalence_functor X).obj Y).right ≡ mk (⇓ Y.hom).right
-    comma_map_equivalence_functor-obj_right X Y = refl
-
-    pub comma_map_equivalence_inverse-w :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        (Y : Comma
-          (map₂ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-          (map₂ {L = X.right} {F = R} {G = R'} X.hom (CategoryTheory.inv β)))
-        → L' $₁ Y.left.hom
-            ≫ ((Comma.map {R = R} {L' = L'} {R' = R'} {F₁ = F₁} {F₂ = F₂} {F = F} α β).obj
-                (Comma.mk Y.left.right Y.right.right (Hom.right {S = L'.obj X.left} Y.hom))).hom
-          ≐ X.hom ≫ R' $₁ Y.right.hom
-    comma_map_equivalence_inverse-w X Y = in_eq (
-        simp (Category.id-comp, Category.assoc, NatIso.IsIso-inv-app, IsIso.inv-hom-id,
-            Category.comp-id)
-          at
-          (congr_fun
-            {f = (hom ((map₂ {R' = F} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α).obj Y.left)
-                ≫ F $₁ Hom.right Y.hom)
-              ≫◌}
-            {g = hom ((map₂ {R' = F} {G = R'} X.hom (CategoryTheory.inv β)).obj Y.right) ≫◌}
-            (rw (w Y.hom)) ((⇓ β).app Y.right.right)))
-
-    pub comma_map_equivalence_inverse-map_w :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        {Y Z : Comma
-          (map₂ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-          (map₂ {L = X.right} {F = R} {G = R'} X.hom (CategoryTheory.inv β))}
-        (f : Y
-          ⟶⟨ Commaᶜ
-              (map₂ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-              (map₂ {L = X.right} {R = F₂} {R' = F} {F = R} {G = R'} X.hom (CategoryTheory.inv β)) ⟩
-            Z)
-        → L $₁ Hom.right {S = X.left} (⇓ f).left
-            ≫ (mk {S = X}
-                {Y = Comma.mk Z.left.right Z.right.right (Hom.right {S = L'.obj X.left} Z.hom)}
-                {T = Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β}
-                (⇑ (record {
-                  left = hom Z.left;
-                  right = hom Z.right;
-                  w' = comma_map_equivalence_inverse-w X Z;
-                }))).right.hom
-          ≐ (mk {S = X}
-              {Y = record {
-                left = Y.left.right;
-                right = Y.right.right;
-                hom = Hom.right {S = L'.obj X.left} Y.hom;
-              }}
-              {T = Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β}
-              (⇑ (record {
-                left = hom Y.left;
-                right = hom Y.right;
-                w' = comma_map_equivalence_inverse-w X Y;
-              }))).right.hom
-            ≫ R $₁ Hom.right {S = X.right} (⇓ f).right
-    unfolding CategoryStruct-comp
-    comma_map_equivalence_inverse-map_w X f = in_eq (ap (λ s. (⇓ s).right) (CommaMorphism.w (⇓ f)))
-
-    pub comma_map_equivalence_inverse-map-hom_w :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        {Y Z : Comma
-          (map₂ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-          (map₂ {L = X.right} {F = R} {G = R'} X.hom (CategoryTheory.inv β))}
-        (f : Y
-          ⟶⟨ Commaᶜ
-              (map₂ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-              (map₂ {L = X.right} {R = F₂} {R' = F} {F = R} {G = R'} X.hom (CategoryTheory.inv β)) ⟩
-            Z)
-        → (mk {S = X}
-              {Y = Comma.mk Y.left.right Y.right.right (Hom.right {S = L'.obj X.left} Y.hom)}
-              {T = Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β}
-              (⇑ (record {
-                left = hom Y.left;
-                right = hom Y.right;
-                w' = comma_map_equivalence_inverse-w X Y;
-              }))).hom
-            ≫ Comma.map {L = L} {R = R} {L' = L'} {R' = R'} {F₁ = F₁} {F₂ = F₂} {F = F} α β
-              $₁ ⇑
-                  {F = (mk {S = X}
-                      {Y = record {
-                        left = Y.left.right;
-                        right = Y.right.right;
-                        hom = Hom.right {S = L'.obj X.left} Y.hom;
-                      }}
-                      {T = Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β}
-                      (⇑ (record {
-                        left = hom Y.left;
-                        right = hom Y.right;
-                        w' = comma_map_equivalence_inverse-w X Y;
-                      }))).right
-                    ⟶⟨ Commaᶜ L R ⟩
-                      (mk {S = X}
-                        {Y = record {
-                          left = Z.left.right;
-                          right = Z.right.right;
-                          hom = Hom.right {S = L'.obj X.left} Z.hom;
-                        }}
-                        {T = Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β}
-                        (⇑ (record {
-                          left = hom Z.left;
-                          right = hom Z.right;
-                          w' = comma_map_equivalence_inverse-w X Z;
-                        }))).right}
-                  (record {
-                    left = Hom.right {S = X.left} (⇓ f).left;
-                    right = Hom.right {S = X.right} (⇓ f).right;
-                    w' = comma_map_equivalence_inverse-map_w X f;
-                  })
-          ≐ hom (
-              mk {S = X}
-                {Y = record {
-                  left = Z.left.right;
-                  right = Z.right.right;
-                  hom = Hom.right {S = L'.obj X.left} Z.hom;
-                }}
-                {T = Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β}
-                (⇑ (record {
-                  left = hom Z.left;
-                  right = hom Z.right;
-                  w' = comma_map_equivalence_inverse-w X Z;
-                })))
-    unfolding CategoryStruct-comp
-    comma_map_equivalence_inverse-map-hom_w X f =
-        in_eq (Comma.hom_ext _ _ (w (⇓ f).left) (w (⇓ f).right))
-
-    -- The inverse functor establishing the equivalence `StructuredArrow.comma_map_equivalence`.
-    abbrev pub comma_map_equivalence_inverse : ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        → Commaᶜ
-            (map₂ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-            (map₂ {L = X.right} {R = F₂} {R' = F} {F = R} {G = R'} X.hom (CategoryTheory.inv β))
-          ⥤ StructuredArrowᶜ {ℓ₁ ⊔ ℓ₃ ⊔ ℓ₆, ℓ₂ ⊔ ℓ₄, ℓ₇ ⊔ ℓ₉ ⊔ ℓ₁₂, ℓ₈ ⊔ ℓ₁₀} {C = Comma L R}
-              {𝒞 = Commaᶜ L R} {𝒟 = Commaᶜ L' R'} X
-              (Comma.map {F = F} α β)
-    comma_map_equivalence_inverse X = record {
-      obj = λ Y.
-          mk {S = X}
-            {Y = record {
-              left = Y.left.right;
-              right = Y.right.right;
-              hom = Hom.right {S = L'.obj X.left} Y.hom;
-            }}
-            (⇑ (record {
-              left = hom Y.left;
-              right = hom Y.right;
-              w' = comma_map_equivalence_inverse-w X Y;
-            }));
-      map = λ _ _ f.
-          hom_mk
-            (⇑ (record {
-              left = Hom.right {S = X.left} (⇓ f).left;
-              right = Hom.right {S = X.right} (⇓ f).right;
-              w' = comma_map_equivalence_inverse-map_w X f;
-            }))
-            (comma_map_equivalence_inverse-map-hom_w X f);
-      map_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _. in_refl;
-      map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-    }
-
-    pub comma_map_equivalence_inverse-obj :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        (Y : Comma
-          (map₂ {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-          (map₂ {G = R'} X.hom (CategoryTheory.inv β)))
-        → (comma_map_equivalence_inverse X).obj Y
-          ≡ mk {Y = Comma.mk Y.left.right Y.right.right (Hom.right Y.hom)} (
-              ⇑ (record {
-                left = hom Y.left;
-                right = hom Y.right;
-                w' = comma_map_equivalence_inverse-w X Y;
-              }))
-    comma_map_equivalence_inverse-obj X Y = refl
-
-    pub comma_map_equivalence_inverse-map :
-        ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-        {Y Z : Comma
-          (map₂ {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-          (map₂ {G = R'} X.hom (CategoryTheory.inv β))}
-        (f : Y
-          ⟶⟨ Commaᶜ
-              (map₂ {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-              (map₂ {G = R'} X.hom (CategoryTheory.inv β)) ⟩
-            Z)
-        → comma_map_equivalence_inverse X $₁ f
-          ≡ hom_mk
-              (⇑ (record {
-                left = Hom.right (⇓ f).left;
-                right = Hom.right (⇓ f).right;
-                w' = comma_map_equivalence_inverse-map_w X f;
-              }))
-              (comma_map_equivalence_inverse-map-hom_w X f)
-    comma_map_equivalence_inverse-map X f = refl
-
-  pub comma_map_equivalence_unit_iso-unit_w {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄
-      {C' : Type ℓ₇} ⦃cC' : Coded C'⦄ ⦃𝒞' : Category {ℓ₇, ℓ₈} C'⦄ {D' : Type ℓ₉} ⦃cD' : Coded D'⦄
-      ⦃𝒟' : Category {ℓ₉, ℓ₁₀} D'⦄ {T' : Type ℓ₁₁} ⦃cT' : Coded T'⦄ ⦃𝒯' : Category {ℓ₁₁, ℓ₁₂} T'⦄
-      {L : 𝒞 ⥤ 𝒯} {R : 𝒟 ⥤ 𝒯} {L' : 𝒞' ⥤ 𝒯'} {R' : 𝒟' ⥤ 𝒯'} {F₁ : 𝒞 ⥤ 𝒞'} {F₂ : 𝒟 ⥤ 𝒟'} {F : 𝒯 ⥤ 𝒯'}
-      (α : F₁ ⋙ L' ⟹ L ⋙ F) (β : R ⋙ F ⟹ F₂ ⋙ R') ⦃isoβ : IsIso β⦄ (X : Comma L' R')
-      (x : StructuredArrow X (Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β))
-      → ((𝟭 (StructuredArrowᶜ X (Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β))).obj x).hom
-          ≫ Comma.map {L = L} {R = R} {L' = L'} {R' = R'} {F₁ = F₁} {F₂ = F₂} {F = F} α β
-            $₁ (Iso.refl
-                (Commaᶜ L R)
-                ((𝟭 (StructuredArrowᶜ X (Comma.map {F₁ = F₁} {F₂ = F₂} {F = F} α β))).obj
-                  x).right).hom
-        ≐ hom (
-            (comma_map_equivalence_functor {L = L} {R = R} {F₁ = F₁} {F₂ = F₂} {F = F} α β X
-                ⋙ comma_map_equivalence_inverse {L = L} {R = R} {F₁ = F₁} {F₂ = F₂} {F = F} α β
-                    X).obj
-              x)
-  comma_map_equivalence_unit_iso-unit_w {L} {R} {L'} {R'} α β X x =
-      simp
-        (Functor.map-id ⦃𝒞 = Commaᶜ L R⦄ ⦃𝒟 = Commaᶜ L' R'⦄ _, Category.comp-id ⦃i = Commaᶜ L' R'⦄)
-        in_refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {C : Type ℓ₁} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {T : Type ℓ₅}
-      ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄ {C' : Type ℓ₇} ⦃cC' : Coded C'⦄
-      ⦃𝒞' : Category {ℓ₇, ℓ₈} C'⦄ {D' : Type ℓ₉} ⦃cD' : Coded D'⦄ ⦃𝒟' : Category {ℓ₉, ℓ₁₀} D'⦄
-      {T' : Type ℓ₁₁} ⦃cT' : Coded T'⦄ ⦃𝒯' : Category {ℓ₁₁, ℓ₁₂} T'⦄ {L : 𝒞 ⥤ 𝒯} {R : 𝒟 ⥤ 𝒯}
-      {L' : 𝒞' ⥤ 𝒯'} {R' : 𝒟' ⥤ 𝒯'} {F₁ : 𝒞 ⥤ 𝒞'} {F₂ : 𝒟 ⥤ 𝒟'} {F : 𝒯 ⥤ 𝒯'} (α : F₁ ⋙ L' ⟹ L ⋙ F)
-      (β : R ⋙ F ⟹ F₂ ⋙ R') ⦃isoβ : IsIso β⦄ where
-    -- The unit establishing the equivalence `StructuredArrow.comma_map_equivalence`.
-    unfoldable pub comma_map_equivalence_unit_iso : (X : Comma L' R')
-        → 𝟭 (StructuredArrowᶜ X (Comma.map {F = F} α β))
-          ≅ᶠ comma_map_equivalence_functor {F = F} α β X ⋙ comma_map_equivalence_inverse α β X
-    unfolding CategoryStruct-comp Comma.iso_mk iso_mk
-    comma_map_equivalence_unit_iso X =
-        NatIso.of_components
-          (λ x.
-            iso_mk (Iso.refl (Commaᶜ L R) _)
-              (comma_map_equivalence_unit_iso-unit_w {F = F} α β X x))
-          λ _ _ _.
-            simp (hom-eq_iffᵖ ⦃𝒞 = Commaᶜ L R⦄ ⦃𝒟 = Commaᶜ L' R'⦄ {S = _},
-                Category.comp-id ⦃i = Commaᶜ L R⦄ {X = _},
-                Category.id-comp ⦃i = Commaᶜ L R⦄ {X = _})
-              in_refl
-
-    pub comma_map_equivalence_unit_iso-inv-app_right_left :
-        (X₁ : Comma L' R') (X₂ : StructuredArrow X₁ (Comma.map {F = F} α β))
-        → (⇓ (⇓ ((⇓ (comma_map_equivalence_unit_iso X₁).inv).app X₂)).right).left
-          ≡ 𝟙⟨ 𝒞 ⟩ X₂.right.left
-    unfolding CategoryStruct-id Comma.iso_mk comma_map_equivalence_unit_iso iso_mk
-    comma_map_equivalence_unit_iso-inv-app_right_left X₁ X₂ = refl
-
-    pub comma_map_equivalence_unit_iso-hom-app_right_left :
-        (X₁ : Comma L' R') (X₂ : StructuredArrow X₁ (Comma.map {F = F} α β))
-        → (⇓ (⇓ ((⇓ (comma_map_equivalence_unit_iso X₁).hom).app X₂)).right).left
-          ≡ 𝟙⟨ 𝒞 ⟩ X₂.right.left
-    unfolding CategoryStruct-id Comma.iso_mk comma_map_equivalence_unit_iso iso_mk
-    comma_map_equivalence_unit_iso-hom-app_right_left X₁ X₂ = refl
-
-    pub comma_map_equivalence_unit_iso-hom-app_right_right :
-        (X₁ : Comma L' R') (X₂ : StructuredArrow X₁ (Comma.map {F = F} α β))
-        → (⇓ (⇓ ((⇓ (comma_map_equivalence_unit_iso X₁).hom).app X₂)).right).right
-          ≡ 𝟙⟨ 𝒟 ⟩ X₂.right.right
-    unfolding CategoryStruct-id Comma.iso_mk comma_map_equivalence_unit_iso iso_mk
-    comma_map_equivalence_unit_iso-hom-app_right_right X₁ X₂ = refl
-
-    pub comma_map_equivalence_unit_iso-inv-app_right_right :
-        (X₁ : Comma L' R') (X₂ : StructuredArrow X₁ (Comma.map {F = F} α β))
-        → (⇓ (⇓ ((⇓ (comma_map_equivalence_unit_iso X₁).inv).app X₂)).right).right
-          ≡ 𝟙⟨ 𝒟 ⟩ X₂.right.right
-    unfolding CategoryStruct-id Comma.iso_mk comma_map_equivalence_unit_iso iso_mk
-    comma_map_equivalence_unit_iso-inv-app_right_right X₁ X₂ = refl
-
-    pub comma_map_equivalence_counit_iso-counit_w :
-        (X : Comma L' R')
-        (x : Comma
-          (map₂ {L = X.left} {R = F₁} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-          (map₂ {L = X.right} {F = R} {G = R'} X.hom (CategoryTheory.inv β)))
-        → map₂ {L = X.left} {R = F₁} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α
-              $₁ (Iso.refl
-                  (StructuredArrowᶜ X.left F₁)
-                  ((comma_map_equivalence_inverse α β X
-                      ⋙ comma_map_equivalence_functor {L = L} {R = R} {F₁ = F₁} {F₂ = F₂} {F = F} α
-                          β X).obj
-                    x).left).hom
-            ≫ ((𝟭 (
-                  Commaᶜ (map₂ {L = X.left} {R = F₁} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α) (
-                    map₂ {L = X.right} {R = F₂} {F = R} {G = R'} X.hom (CategoryTheory.inv β)))).obj
-                x).hom
-          ≐ ((comma_map_equivalence_inverse α β X
-                ⋙ comma_map_equivalence_functor {L = L} {R = R} {F₁ = F₁} {F₂ = F₂} {F = F} α β
-                    X).obj
-              x).hom
-            ≫ map₂ {L = X.right} {R = F₂} {F = R} {G = R'} X.hom (CategoryTheory.inv β)
-              $₁ (Iso.refl
-                  (StructuredArrowᶜ X.right F₂)
-                  ((comma_map_equivalence_inverse α β X
-                      ⋙ comma_map_equivalence_functor {L = L} {R = R} {F₁ = F₁} {F₂ = F₂} {F = F} α
-                          β X).obj
-                    x).right).hom
-    comma_map_equivalence_counit_iso-counit_w X x = in_eq (
-        ap (◌≫ x.hom) (Functor.map-id (map₂ {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α) _)
-        ∙ Category.id-comp _
-        ∙ sym (
-            ap (x.hom ≫◌) (Functor.map-id (map₂ {G = R'} X.hom (CategoryTheory.inv β)) _)
-            ∙ Category.comp-id _))
-
-    pub comma_map_equivalence_counit_iso-naturality : (X : Comma L' R')
-        → let left_map =
-            map₂ {L = X.left} {R = F₁} {R' = F} {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α in
-          let comma₂ =
-            Commaᶜ left_map (
-              map₂ {L = X.right} {R = F₂} {R' = F} {F = R} {G = R'} X.hom (CategoryTheory.inv β)) in
-          (X' Y : Comma left_map (map₂ {L = X.right} {F = R} {G = R'} X.hom (CategoryTheory.inv β)))
-          (f : X' ⟶⟨ comma₂ ⟩ Y)
-          → let round_trip =
-              comma_map_equivalence_inverse α β X ⋙ comma_map_equivalence_functor α β X in
-            let obj₁ = round_trip.obj in
-            let idF = 𝟭 comma₂ in
-            let obj₂ = idF.obj in
-            round_trip $₁ f
-              ≫ (let obj₃ = obj₁ Y in
-                  Comma.iso_mk {X = obj₃} {Y = obj₂ Y}
-                    (Iso.refl (StructuredArrowᶜ X.left F₁) obj₃.left)
-                    (Iso.refl (StructuredArrowᶜ X.right F₂) obj₃.right)
-                    (comma_map_equivalence_counit_iso-counit_w X Y)).hom
-            ≐ (let obj₃ = obj₁ X' in
-                Comma.iso_mk {X = obj₃} {Y = obj₂ X'}
-                  (Iso.refl (StructuredArrowᶜ X.left F₁) obj₃.left)
-                  (Iso.refl (StructuredArrowᶜ X.right F₂) obj₃.right)
-                  (comma_map_equivalence_counit_iso-counit_w X X')).hom
-              ≫ idF $₁ f
-    unfolding CategoryStruct-comp CategoryStruct-id Comma.iso_mk
-    comma_map_equivalence_counit_iso-naturality X X' Y f = in_eq (
-        Comma.hom_ext _ _ (hom_ext {S = X.left} _ _ (Category.comp-id _ ∙ sym (Category.id-comp _)))
-          (hom_ext {S = X.right} _ _ (Category.comp-id _ ∙ sym (Category.id-comp _))))
-
-    -- The counit functor establishing the equivalence `StructuredArrow.comma_map_equivalence`.
-    unfoldable pub comma_map_equivalence_counit_iso : (X : Comma L' R')
-        → comma_map_equivalence_inverse {F = F} α β X ⋙ comma_map_equivalence_functor α β X
-          ≅ᶠ 𝟭 (
-              Commaᶜ
-                (map₂ {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-                (map₂ {G = R'} X.hom (CategoryTheory.inv β)))
-    comma_map_equivalence_counit_iso X =
-        NatIso.of_components
-          (λ x. Comma.iso_mk (Iso.refl _ _) (Iso.refl _ _) (
-            in_eq (
-              ap (λ f. f ≫ x.hom) (Functor.map-id (map₂ {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α) _)
-              ∙ Category.id-comp ⦃i = category⦄ _
-              ∙ sym (Category.comp-id ⦃i = category⦄ _)
-              ∙ ap (λ g. x.hom ≫ g)
-                  (sym (Functor.map-id (map₂ {F = R} {G = R'} X.hom (CategoryTheory.inv β)) _)))))
-          (comma_map_equivalence_counit_iso-naturality X)
-
-    pub comma_map_equivalence_counit_iso-hom-app_right_right :
-        (X₁ : Comma L' R')
-        (X₂ : Comma
-          (map₂ {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X₁.left)) α)
-          (map₂ {F = R} {G = R'} X₁.hom (CategoryTheory.inv β)))
-        → (⇓ (⇓ ((⇓ (comma_map_equivalence_counit_iso X₁).hom).app X₂)).right).right
-          ≡ 𝟙⟨ 𝒟 ⟩ X₂.right.right
-    unfolding CategoryStruct-id Comma.iso_mk comma_map_equivalence_counit_iso
-    comma_map_equivalence_counit_iso-hom-app_right_right X₁ X₂ = refl
-
-    pub comma_map_equivalence_counit_iso-hom-app_left_right :
-        (X₁ : Comma L' R')
-        (X₂ : Comma
-          (map₂ {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X₁.left)) α)
-          (map₂ {F = R} {G = R'} X₁.hom (CategoryTheory.inv β)))
-        → (⇓ (⇓ ((⇓ (comma_map_equivalence_counit_iso X₁).hom).app X₂)).left).right
-          ≡ 𝟙⟨ 𝒞 ⟩ X₂.left.right
-    unfolding CategoryStruct-id Comma.iso_mk comma_map_equivalence_counit_iso
-    comma_map_equivalence_counit_iso-hom-app_left_right X₁ X₂ = refl
-
-    pub comma_map_equivalence_counit_iso-inv-app_left_right :
-        (X₁ : Comma L' R')
-        (X₂ : Comma
-          (map₂ {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X₁.left)) α)
-          (map₂ {F = R} {G = R'} X₁.hom (CategoryTheory.inv β)))
-        → (⇓ (⇓ ((⇓ (comma_map_equivalence_counit_iso X₁).inv).app X₂)).left).right
-          ≡ 𝟙⟨ 𝒞 ⟩ X₂.left.right
-    unfolding CategoryStruct-id Comma.iso_mk comma_map_equivalence_counit_iso
-    comma_map_equivalence_counit_iso-inv-app_left_right X₁ X₂ = refl
-
-    pub comma_map_equivalence_counit_iso-inv-app_right_right :
-        (X₁ : Comma L' R')
-        (X₂ : Comma
-          (map₂ {F = L} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X₁.left)) α)
-          (map₂ {F = R} {G = R'} X₁.hom (CategoryTheory.inv β)))
-        → (⇓ (⇓ ((⇓ (comma_map_equivalence_counit_iso X₁).inv).app X₂)).right).right
-          ≡ 𝟙⟨ 𝒟 ⟩ X₂.right.right
-    unfolding CategoryStruct-id Comma.iso_mk comma_map_equivalence_counit_iso
-    comma_map_equivalence_counit_iso-inv-app_right_right X₁ X₂ = refl
-
-    -- The structured arrow category on the functor `Comma.map α β`, with `β` a natural isomorphism,
-    -- is equivalent to a comma category on two instances of `StructuredArrow.map₂`.
-    unfoldable pub comma_map_equivalence : (X : Comma L' R')
-        → StructuredArrowᶜ X (Comma.map {F = F} α β)
-          ≌ Commaᶜ
-              (map₂ {R' = F} {G = L'} (𝟙⟨ 𝒯' ⟩ (L'.obj X.left)) α)
-              (map₂ {R' = F} {G = R'} X.hom (CategoryTheory.inv β))
-    comma_map_equivalence X = record {
-      functor = comma_map_equivalence_functor α β X;
-      inverse = comma_map_equivalence_inverse α β X;
-      unit_iso = comma_map_equivalence_unit_iso X;
-      counit_iso = comma_map_equivalence_counit_iso X;
-      functor_unit_iso_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id Comma.iso_mk iso_mk
-            Up.CommaMap.StructuredArrow.comma_map_equivalence_counit_iso
-            Up.CommaMap.StructuredArrow.comma_map_equivalence_unit_iso in
-          λ X'. in_eq (
-            Comma.hom_ext _ _ (hom_ext {S = X.left} _ _ (simp Category.comp-id))
-              (hom_ext {S = X.right} _ _ (simp Category.comp-id)));
-    }
-
--- ── rulesets
-pub ruleset simps = (StructuredArrow.comma_map_equivalence_unit_iso-inv-app_right_left,
-    StructuredArrow.comma_map_equivalence_unit_iso-hom-app_right_left,
-    StructuredArrow.comma_map_equivalence_counit_iso-hom-app_right_right,
-    StructuredArrow.comma_map_equivalence_unit_iso-hom-app_right_right,
-    StructuredArrow.comma_map_equivalence_unit_iso-inv-app_right_right,
-    StructuredArrow.comma_map_equivalence_counit_iso-hom-app_left_right,
-    StructuredArrow.comma_map_equivalence_counit_iso-inv-app_left_right,
-    StructuredArrow.comma_map_equivalence_counit_iso-inv-app_right_right)
+    -- A functor `L : 𝒜 ⥤ 𝒯` is final if there is a final functor `R : ℬ ⥤ 𝒯` such that for all
+    -- `b : B`, the canonical functor `CostructuredArrow L (R.obj b) ⥤ Over (R.obj b)` is final.
+    pub of_Final-costructured_arrow_to_over {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+        ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄ (L : 𝒜 ⥤ 𝒯)
+        (R : ℬ ⥤ 𝒯) ⦃finalR : Final R⦄
+        ⦃hB : (b : B) → Final (CostructuredArrow.to_over L (R.obj b))⦄
+        → Final L
+    of_Final-costructured_arrow_to_over ⦃𝒜⦄ ⦃ℬ⦄ {T} ⦃𝒯⦄ L R ⦃finalR⦄ ⦃hB⦄ =
+        let sA = AsSmall.equiv {ℓ₁, ℓ₂, ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆} 𝒜 in
+        let sB = AsSmall.equiv ℬ in
+        let sT = AsSmall.equiv {ℓ₅, ℓ₆, ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆} 𝒯 in
+        let LT = L ⋙ sT.functor in
+        let L' = sA.inverse ⋙ LT in
+        let R' = sB.inverse ⋙ R ⋙ sT.functor in
+        let u = Equivalence.unit sT in
+        let fR' : Final R' =
+          IsEquivalence-comp sB.inverse (R ⋙ sT.functor)
+            ⦃equF = Equivalence.is_equivalence_inverse sB⦄
+            ⦃finalG = (iff_comp-IsEquivalence R sT.functor
+                ⦃equG = Equivalence.is_equivalence_functor sT⦄).0
+              finalR⦄ in
+        let h : (b : AsSmall {ℓ₃, ℓ₄, ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆} ℬ)
+            → Final (CostructuredArrow.to_over L' (R'.obj b)) =
+          λ b.
+            let x = R.obj (sB.inverse.obj b) in
+            let β = Iso.app (Iso.symm sT.unit_iso) x in
+            of_nat_iso
+              ⦃finalF = IsEquivalence-comp _ _
+                ⦃equF = CostructuredArrow.is_equivalence_map₂ _ _
+                  ⦃equF = Equivalence.is_equivalence_inverse sA⦄
+                  ⦃faiG = Equivalence.faithful_inverse sT⦄ ⦃fullG = Equivalence.full_inverse sT⦄
+                  ⦃isoα = is_iso_whisker_left (sA.inverse ⋙ L) u
+                    ⦃isoα = Iso.is_iso_hom sT.unit_iso⦄⦄
+                  ⦃isoβ = Iso.is_iso_hom β⦄⦄
+                ⦃finalG = (iff_comp-IsEquivalence _ _
+                    ⦃equG = CostructuredArrow.is_equivalence_map₂ _ _
+                      ⦃equF = Equivalence.is_equivalence_functor sT⦄
+                      ⦃faiG = Equivalence.faithful_functor sT⦄ ⦃fullG = Equivalence.full_functor sT⦄
+                      ⦃isoα = Iso.is_iso_hom (Iso.refl _ _)⦄
+                      ⦃isoβ = Iso.is_iso_hom (Iso.refl _ _)⦄⦄).0
+                  (hB (sB.inverse.obj b))⦄⦄
+              (NatIso.of_components
+                (λ X. CostructuredArrow.iso_mk (Iso.refl _ _) (
+                  in_eq
+                    unfold AsSmall CategoryStruct-comp CategoryStruct-id eq_to_iso in
+                      grind only (etr, map-id, Category.id-comp, Category.comp-id, El-prop, refl)))
+                λ X Y f. in_eq (
+                  (CostructuredArrow.hom-eq_iff _ _).1
+                    unfold CategoryStruct-comp CategoryStruct-id Comma.iso_mk
+                        CostructuredArrow.iso_mk in
+                      grind only
+                        (etr, map-id, Category.id-comp, Category.comp-id, El-prop, refl))) in
+        of_nat_iso
+          ⦃finalF = IsEquivalence-comp sA.functor (L' ⋙ sT.inverse)
+            ⦃equF = Equivalence.is_equivalence_functor sA⦄
+            ⦃finalG = (iff_comp-IsEquivalence L' sT.inverse
+                ⦃equG = Equivalence.is_equivalence_inverse sT⦄).0
+              (of_Final-costructured_arrow_to_over_small L' R' ⦃finalR = fR'⦄ ⦃finalLR = h⦄)⦄⦄
+          (Iso.trans (Iso.symm (associator sA.functor L' sT.inverse)) (
+            Iso.comp_inverse_iso {H = sT} (
+              Iso.trans (Iso.symm (associator sA.functor sA.inverse LT))
+                (Iso.trans (iso_whisker_right (Iso.symm sA.unit_iso) LT) (left_unitor LT)))))
+      where
+        etr : (x : T) (p : x ≐ x) → eq_to_hom (𝒯 ˢᵗ) p ≡ 𝟙ᶜ x
+        etr x p = eq_to_hom_refl x in_refl

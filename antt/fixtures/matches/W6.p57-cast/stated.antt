@@ -1,15 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use cast, castF
-
--- the clauses, stated of the compiler's term
-abbrev cl-cast-0 : (A : Type 0) (m : ℕ) (a₈ : Vec A m) → Id (Vec A m) (cast {A = A} {m = m} {n = m} refl a₈) (a₈)
-cl-cast-0 A m a₈ = refl
-abbrev wl-cast-0 : (A₁ : Type 0) (m₁ : ℕ) (n₂ : ℕ) (a₉ : Id ℕ m₁ n₂) (a₁₀ : Vec A₁ m₁) (a₁₁ : Id ℕ m₁ m₁) (a₁₂ : Vec A₁ m₁) (a₁₃ : Vec A₁ m₁) → Id (Vec A₁ m₁) (cast {A = A₁} {m = m₁} {n = m₁} refl a₁₃) (a₁₃)
-wl-cast-0 A₁ m₁ n₂ a₉ a₁₀ a₁₁ a₁₂ a₁₃ = refl
-abbrev cl-castF-0 : (n : ℕ) (a₂₁ : Fin n) → Id (Fin n) (castF {n = n} {m = n} refl a₂₁) (a₂₁)
-cl-castF-0 n a₂₁ = refl
-abbrev wl-castF-0 : (n₃ : ℕ) (m₃ : ℕ) (a₂₂ : Id ℕ m₃ n₃) (a₂₃ : Fin m₃) (a₂₄ : Id ℕ n₃ n₃) (a₂₅ : Fin n₃) (a₂₆ : Fin n₃) → Id (Fin n₃) (castF {n = n₃} {m = n₃} refl a₂₆) (a₂₆)
-wl-castF-0 n₃ m₃ a₂₂ a₂₃ a₂₄ a₂₅ a₂₆ = refl
+=== tr2
+3.8 root: [a : ℕ , b : ℕ , c : ℕ , a₁ : Le' a b , a₂ : Le' b c ⊢ Le' a c]
+11.3: node ind on a₁ (Le' a b); serves calls (tr2 p (down q)); reach Σ = (b , c) named by: b (an index)
+split a₁ : Le' a b ; Δ₂ = (a₂) [ind, Σ = (b , c)]
+case lrefl: [a : ℕ , b₂ : ℕ , c₂ : ℕ , q₁ : a ≗ b₂ , a₅ : Le' b₂ c₂ ⊢ Le' a c₂]
+  in hand q₁ : a ≗ b₂ at ℕ place [0]
+  Binder (scrutinee side): b₂ ≔ a by J; Ξ = (c₂ , a₅) → [a : ℕ , c₄ : ℕ , a₈ : Le' a c₄ ⊢ Le' a c₄]
+  leaf of clause 0: [a : ℕ , c₄ : ℕ , a₈ : Le' a c₄ ⊢ Le' a c₄]
+case lstep: [a : ℕ , n₁ : ℕ , p₁ : Le' a n₁ , h₁ : (b₁ : ℕ) → (c₁ : ℕ) → (e₁ : Id ℕ n₁ b₁) → (a₄ : Le' b₁ c₁) → Le' a c₁ , b₄ : ℕ , c₅ : ℕ , q₃ : suc n₁ ≗ b₄ , a₉ : Le' b₄ c₅ ⊢ Le' a c₅]
+  in hand q₃ : suc n₁ ≗ b₄ at ℕ place [0]
+  Binder (scrutinee side): b₄ ≔ suc n₁ by J; Ξ = (c₅ , a₉) → [a : ℕ , n₁ : ℕ , p₁ : Le' a n₁ , h₁ : (b₁ : ℕ) → (c₁ : ℕ) → (e₁ : Id ℕ n₁ b₁) → (a₄ : Le' b₁ c₁) → Le' a c₁ , c₇ : ℕ , a₁₂ : Le' (suc n₁) c₇ ⊢ Le' a c₇]
+  leaf of clause 1: [a : ℕ , n₁ : ℕ , p₁ : Le' a n₁ , h₁ : (b₁ : ℕ) → (c₁ : ℕ) → (e₁ : Id ℕ n₁ b₁) → (a₄ : Le' b₁ c₁) → Le' a c₁ , c₇ : ℕ , a₁₂ : Le' (suc n₁) c₇ ⊢ Le' a c₇]
+  11.8: tr2 p (down q) ↦ ind node on a₁; part p₁; Σ := (n₁ , c₇); Δ₂ := (down a₁₂)
+WALK clause 0: Λ has 9 binders: a₁₃ †b₆ †c₈ †a₁₄ †a₁₅ c₉ †a₁₆ †a₁₇ a₁₈
+WALK clause 1: Λ has 12 binders: a₁₉ †b₇ †c₁₀ †a₂₀ †a₂₁ n₂ †f2₁ c₁₁ †a₂₂ †a₂₃ f2₂ a₂₄

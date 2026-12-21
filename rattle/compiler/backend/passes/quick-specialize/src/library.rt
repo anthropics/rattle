@@ -1,584 +1,497 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The MIR that the specializer may look into. It borrows that, and writes each coroutine again.
+//! Takes the statements that are an `Op::Other` apart, and puts them together again.
 
-ghost { from Rattle.layout.specs.Types.Item use Item };
-ghost { from Rattle.specializer.specs.Keys use AllAre, HasEither };
-ghost { from Rattle.specializer.specs.Library use IsItemFor };
-ghost { from Rattle.std_lemmas.specs.Maps use ContainsKey, get };
+ghost { from Rattle.mir.specs.Bodies use statement_of };
+ghost {
+  from Rattle.mir.specs.Meaning use
+    function_ref_of, generic_arg_of, intrinsic_of, operand_of, place_of, rvalue_of, ty_of
+};
+ghost {
+  from Rattle.specializer.specs.Internal.Leaves use
+    Adds, CanRemake, Gives, Holds, HoldsParts, IsLeaf, IsLeafValue, ListsLeaf, ListsRvalue, Remakes,
+    ReplaysLeaf, ReplaysRvalue, has_terms
+};
+ghost { from Rattle.specializer.specs.Internal.Nested.Writing use Appends };
 ghost { from RattleLanguage.Options use is_some };
-ghost { from RattleLemmas.Options use IsNone };
-ghost { from native.Bool use eqb as nat_eq };
+ghost { use RattleLanguage.Syntax };
+ghost {
+  from RattleSpecializer.Leaves use
+    argument_parts, arguments_parts, callee_parts, intrinsic_parts, leaf_parts, of_term, of_type,
+    rvalue_parts
+};
+ghost { from std.List use map };
 
-use base::{ItemId, Name};
-use layout::{Item, Items};
-use limits::CompilationConfig;
-use mir::{Declaration, PackedDeclaration, PackedFunction};
-use resume::Coroutine;
-use std::collections::HashMap;
+pub mod vectors;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Hint {
-    Unmarked,
-    Inline,
-    Always,
-    Never,
-}
+use crate::pack::writer::Writer;
+use crate::table::Table;
+use mir::{
+    BodyBuf, FunctionRef, GenericArg, Intrinsic, List, Local, Operand, Place, Projection, Rvalue,
+    Statement, TermIndex, Ty,
+};
 
-#[derive(Clone, Copy)]
-pub struct Defined<'a> {
-    pub name: &'a Name,
-    /// What the linker compares, if it compares anything.
-    pub header: Option<&'a PackedFunction>,
-    pub body: Option<&'a PackedFunction>,
-    pub hint: Hint,
-    pub is_generic: bool,
-}
-
-#[derive(Clone, Copy)]
-pub struct Declared<'a> {
-    pub name: &'a Name,
-    pub declaration: &'a PackedDeclaration,
-}
-
-/// The items that are compiled together: one crate, or a whole program.
+/// What a leaf mentions, in order. A term counts as a type.
 #[derive(Drop)]
-pub struct Shelf<'a> {
-    ids: Vec<ItemId>,
-    statics: Vec<ItemId>,
-    thread_locals: Vec<ItemId>,
-    items: HashMap<ItemId, Item>,
-    functions: HashMap<ItemId, Defined<'a>>,
-    coroutines: HashMap<ItemId, Coroutine<'a>>,
-    declarations: HashMap<ItemId, Declared<'a>>,
-    /// An id that two items have.
-    clash: Option<ItemId>,
-    ghost plain: {
-        (id : ℕ) (item : Item) → get nat_eq items id ≡ Some item → (item.id ≡ id) × IsNone item.root
-    },
-    ghost listed: { AllAre (HasEither functions declarations) ids },
-    ghost stored: {
-        AllAre (ContainsKey nat_eq declarations) statics
-        × AllAre (ContainsKey nat_eq declarations) thread_locals
-    },
+pub struct Mentions {
+    pub operands: Table<Operand>,
+    pub types: Table<Ty>,
 }
 
-/// Some items for a shelf, which any thread can gather.
+/// What a leaf is to mention, last first. It takes the first of each pair for a type.
 #[derive(Drop)]
-pub struct Loan<'a> {
-    functions: Vec<(ItemId, Defined<'a>)>,
-    coroutines: Vec<(ItemId, Coroutine<'a>)>,
-    declarations: Vec<(ItemId, Declared<'a>, Kind)>,
-    laid_out: usize,
+pub struct Replay {
+    pub operands: Table<Operand>,
+    pub terms: Table<(Ty, TermIndex)>,
+    pub target: Local,
 }
 
-/// What a shelf keeps of a declaration, besides its name.
-#[derive(Drop)]
-enum Kind {
-    /// A type or an impl, with the copy that the shelf's item will own.
-    LaidOut(PackedDeclaration),
-    Static,
-    ThreadLocal,
-}
-
-#[never_panics]
-fn kind_of(declared: Declared<'_>) -> Kind {
-    match declared.declaration.get() {
-        Declaration::Static(_) => Kind::Static,
-        Declaration::ThreadLocal(_) => Kind::ThreadLocal,
-        _ => Kind::LaidOut(declared.declaration.clone()),
-    }
-}
-
-impl<'a> Loan<'a> {
+impl Mentions {
+    #[inline]
     #[never_panics]
-    pub fn new() -> Self {
-        Loan {
-            functions: Vec::new(),
-            coroutines: Vec::new(),
-            declarations: Vec::new(),
-            laid_out: 0,
-        }
-    }
-
-    #[never_panics]
-    pub fn define(&mut self, id: ItemId, function: Defined<'a>) {
-        if let Some(coroutine) = coroutine_of(function.body) {
-            self.coroutines.push((id, coroutine));
-        }
-        self.functions.push((id, function));
-    }
-
-    #[never_panics]
-    pub fn declare(&mut self, id: ItemId, declared: Declared<'a>) {
-        let kind = kind_of(declared);
-        if let Kind::LaidOut(_) = &kind {
-            self.laid_out = self.laid_out.saturating_add(1);
-        }
-        self.declarations.push((id, declared, kind));
-    }
-}
-
-impl<'a> Shelf<'a> {
-    ghost { from Rattle.specializer.specs.Library use IsShelf };
-    ghost { from Rattle.specializer.specs.Shelves use IsFoundAs, item_on };
-
-    #[never_panics]
-    pub fn new() -> Self
-        ensures { IsShelf result }
+    fn operand(&mut self, operand: Operand)
+        ensures { Adds self.old self.new [ operand_of operand ] [] }
     {
-        Shelf {
-            ids: Vec::new(),
-            statics: Vec::new(),
-            thread_locals: Vec::new(),
-            items: HashMap::new(),
-            functions: HashMap::new(),
-            coroutines: HashMap::new(),
-            declarations: HashMap::new(),
-            clash: None,
-        }
-    }
-
-    #[never_panics]
-    pub fn define(&mut self, id: ItemId, function: Defined<'a>)
-        ensures { IsShelf self.old → IsShelf self.new }
-    {
-        if let Some(coroutine) = coroutine_of(function.body) {
-            self.coroutines.insert(id, coroutine);
-        }
-        self.add_function(id, function);
-    }
-
-    #[never_panics]
-    fn add_function(&mut self, id: ItemId, function: Defined<'a>)
-        ensures { IsShelf self.old → IsShelf self.new }
-    {
-        self.ids.push(id);
-        let is_taken = self.functions.insert(id, function).is_some();
-        self.clash = self.clash.or(is_taken.then_some(id));
-    }
-
-    #[never_panics]
-    pub fn declare(&mut self, id: ItemId, declared: Declared<'a>)
-        ensures { IsShelf self.old → IsShelf self.new }
-    {
-        self.add_declaration(id, declared, kind_of(declared));
-    }
-
-    #[never_panics]
-    fn add_declaration(&mut self, id: ItemId, declared: Declared<'a>, kind: Kind)
-        ensures { IsShelf self.old → IsShelf self.new }
-    {
-        self.ids.push(id);
-        note_storage(&mut self.statics, &mut self.thread_locals, id, &kind);
-        add_item(&mut self.items, id, kind);
-        let is_taken = self.declarations.insert(id, declared).is_some();
-        self.clash = self.clash.or(is_taken.then_some(id));
-    }
-
-    #[never_panics]
-    pub fn extend(&mut self, loans: Vec<Loan<'a>>)
-        ensures { IsShelf self.old → IsShelf self.new }
-    {
-        self.make_room(&loans);
-        for loan in loans {
-            self.add_loan(loan);
-        }
-    }
-
-    #[total]
-    fn item(&self, id: ItemId) -> Option<&Item>
-        ensures { IsFoundAs result (item_on self.now id) }
-    {
-        self.items.get(&id)
-    }
-
-    #[never_panics]
-    fn make_room(&mut self, loans: &[Loan<'a>])
-        ensures { IsShelf self.old → IsShelf self.new }
-    {
-        let (mut functions, mut declarations, mut items) = (0usize, 0usize, 0usize);
-        for loan in loans {
-            functions = functions.saturating_add(loan.functions.len());
-            declarations = declarations.saturating_add(loan.declarations.len());
-            items = items.saturating_add(loan.laid_out);
-        }
-        self.functions.reserve(functions);
-        self.declarations.reserve(declarations);
-        self.items.reserve(items);
-    }
-
-    #[never_panics]
-    fn add_loan(&mut self, loan: Loan<'a>)
-        ensures { IsShelf self.old → IsShelf self.new }
-    {
-        let Loan {
-            functions,
-            coroutines,
-            declarations,
-            ..
-        } = loan;
-        'functions: for (id, function) in functions {
-            self.add_function(id, function);
-        }
-        'coroutines: for (id, coroutine) in coroutines {
-            self.coroutines.insert(id, coroutine);
-        }
-        'declarations: for (id, declared, kind) in declarations {
-            self.add_declaration(id, declared, kind);
-        }
-    }
-}
-
-#[never_panics]
-fn coroutine_of<'a>(body: Option<&'a PackedFunction>) -> Option<Coroutine<'a>> {
-    Coroutine::new(body?)
-}
-
-#[never_panics]
-fn note_storage<level l>(
-    statics: &mut Vec<ItemId>,
-    thread_locals: &mut Vec<ItemId>,
-    id: ItemId,
-    kind: &Kind,
-)
-where
-    l >= 1,
-    logic l
-    ensures {
-        (P : ℕ → Type 0)
-        → P id
-        → (AllAre P statics.old → AllAre P statics.new)
-          × (AllAre P thread_locals.old → AllAre P thread_locals.new)
-    }
-{
-    match kind {
-        Kind::Static => statics.push(id),
-        Kind::ThreadLocal => thread_locals.push(id),
-        Kind::LaidOut(_) => {}
-    }
-}
-
-#[never_panics]
-fn add_item<level l>(items: &mut HashMap<ItemId, Item>, id: ItemId, kind: Kind)
-where
-    l >= 1,
-    logic l
-    ensures plain {
-        ((key : ℕ) (it : Item) → get nat_eq items.old key ≡ Some it → (it.id ≡ key) × IsNone it.root)
-        → (key : ℕ) (it : Item) → get nat_eq items.new key ≡ Some it → (it.id ≡ key) × IsNone it.root
-    }
-    ensures each {
-        ((key : ℕ) (it : Item) → get nat_eq items.old key ≡ Some it → IsItemFor key it)
-        → (key : ℕ) (it : Item) → get nat_eq items.new key ≡ Some it → IsItemFor key it
-    }
-{
-    let Kind::LaidOut(copy) = kind else {
-        return;
-    };
-    items.insert(id, Item::from_packed(id, copy));
-}
-
-#[never_panics]
-fn add_storage(shelf: &Shelf<'_>, out: &mut Vec<ItemId>)
-    ensures {
-        out.new ≡ (out.old ++ shelf.now.statics) ++ shelf.now.thread_locals
-    }
-{
-    out.extend_from_slice(shelf.statics.as_slice());
-    out.extend_from_slice(shelf.thread_locals.as_slice());
-}
-
-#[derive(Drop)]
-pub struct Library<'s, 'a> {
-    own: &'s Shelf<'a>,
-    below: Vec<&'s Shelf<'a>>,
-    limits: CompilationConfig,
-}
-
-/// The declarations that a specializer has been lent so far.
-#[derive(Drop)]
-pub struct Lent<'s> {
-    limits: CompilationConfig,
-    items: HashMap<ItemId, &'s Item>,
-}
-
-impl<'s> Lent<'s> {
-    ghost { from Rattle.layout.specs.Internal.Memos use Has };
-    ghost { from Rattle.specializer.specs.Library use Lends };
-    ghost { from RattleLemmas.Options use IfSome };
-    ghost { from RattleLanguage.Target use x86_64 };
-    ghost { from RattleLanguage.Types use Declarations };
-
-    #[never_panics]
-    pub(crate) fn new(limits: CompilationConfig) -> Self
-        ensures {
-            (declarations : Declarations)
-            → declarations.target ≡ x86_64
-            → declarations.limits ≡ limits
-            → Lends result declarations
-        }
-    {
-        Lent {
-            limits,
-            items: HashMap::with_capacity(64),
-        }
-    }
-
-    #[never_panics]
-    pub(crate) fn add(&mut self, id: ItemId, item: &'s Item)
-        ensures {
-            (declarations : Declarations)
-            → (item.now.id ≡ id) × Has declarations item.now
-            → Lends self.old declarations
-            → Lends self.new declarations
-        }
-    {
-        self.items.insert(id, item);
+        self.operands.push(operand);
     }
 
     #[inline]
-    #[total]
-    pub fn item(&self, id: ItemId) -> Option<&'s Item>
-        ensures {
-            (declarations : Declarations)
-            → Lends self.now declarations
-            → IfSome result λ it. (it.now.id ≡ id) × Has declarations it.now
-        }
+    #[never_panics]
+    fn ty(&mut self, ty: Ty)
+        ensures { Adds self.old self.new [] [ of_type (ty_of ty) ] }
     {
-        Some(*self.items.get(&id)?)
+        self.types.push(ty);
     }
 
     #[inline]
-    #[total]
-    pub fn limits(&self) -> CompilationConfig
-        ensures { result ≡ self.now.limits }
+    #[never_panics]
+    fn term(&mut self, index: TermIndex)
+        ensures { Adds self.old self.new [] [ of_term index ] }
     {
-        self.limits
+        self.types.push(Ty::Term(index));
     }
 }
 
-impl<'s, 'a> Library<'s, 'a> {
-    ghost { from Rattle.specializer.specs.Library use IsItemFor, IsLibrary, IsShelf };
-    ghost {
-      from Rattle.specializer.specs.Shelves use
-        AllAre, DeclaresOwn, DefinesOwn, IsFoundAs, IsOwn, item_in
-    };
-    ghost { from RattleLemmas.Options use IfSome, IsSome };
-    ghost { from RattleUsable.Conditions use Each };
-
-    /// Of the shelves below, only the generic and the inline bodies are looked into.
+impl Replay {
+    #[inline]
     #[never_panics]
-    pub fn new(own: &'s Shelf<'a>, below: Vec<&'s Shelf<'a>>, limits: CompilationConfig) -> Self
-        ensures {
-            IsShelf own.now → Each (λ it. IsShelf it.now) below → IsLibrary result
-        }
+    fn operand(&mut self) -> Operand
+        requires { Holds self.old 1 0 }
+        ensures { (kind : _) → Gives kind self.old self.new [ operand_of result ] [] }
     {
-        Library { own, below, limits }
+        self.operands.pop().unwrap()
     }
 
-    #[total]
-    pub fn limits(&self) -> CompilationConfig
-        ensures { result ≡ self.now.limits }
+    #[inline]
+    #[never_panics]
+    fn one(&mut self) -> Operand
+        requires { Holds self.old 1 0 }
+        ensures { Gives false self.old self.new [ operand_of result ] [] }
     {
-        self.limits
+        self.operand()
     }
 
-    /// Adds the statics and the thread locals.
+    #[inline]
     #[never_panics]
-    pub fn add_own_storage(&self, out: &mut Vec<ItemId>)
-        ensures { AllAre (IsOwn self.now) out.old → AllAre (IsOwn self.now) out.new }
+    fn two(&mut self) -> (Operand, Operand)
+        requires { Holds self.old 2 0 }
+        ensures { Gives false self.old self.new [ operand_of result.0, operand_of result.1 ] [] }
     {
-        add_storage(self.own, out);
+        let first = self.one();
+        (first, self.one())
     }
 
+    #[inline]
     #[never_panics]
-    pub fn add_storage_below(&self, out: &mut Vec<ItemId>) {
-        for index in 0..self.below.len() {
-            add_storage(self.below[index], out);
-        }
-    }
-
-    /// Adds the types, impls and statics that a session may be lent from below.
-    #[never_panics]
-    pub fn add_lendable_below(&self, out: &mut Vec<ItemId>) {
-        for index in 0..self.below.len() {
-            out.extend(self.below[index].items.keys().copied());
-            out.extend_from_slice(self.below[index].statics.as_slice());
-        }
-    }
-
-    /// An id that two items have, on any shelves. Only one of them is lent.
-    #[never_panics]
-    pub fn clash(&self) -> Option<ItemId> {
-        let mut found = self.clash_from(self.own, 0);
-        for index in 0..self.below.len() {
-            found = found.or(self.clash_from(self.below[index], index + 1));
-        }
-        found
-    }
-
-    /// Compares the shelf with itself, and with those below from `first` on.
-    #[never_panics]
-    fn clash_from(&self, shelf: &Shelf<'_>, first: usize) -> Option<ItemId> {
-        let mut found = shelf.clash.or(clash_of_kinds(shelf));
-        for index in first..self.below.len() {
-            found = found.or(clash_between(shelf, self.below[index]));
-        }
-        found
-    }
-
-    #[never_panics]
-    pub fn own_ids(&self) -> &'s [ItemId]
-        ensures { AllAre (IsOwn self.now) result.now }
+    fn ty(&mut self) -> Ty
+        requires { Holds self.old 0 1 }
+        ensures { Gives false self.old self.new [] [ of_type (ty_of result) ] }
     {
-        let own = self.own;
-        own.ids.as_slice()
+        self.terms.pop().unwrap().0
     }
 
+    #[inline]
     #[never_panics]
-    pub fn is_own(&self, id: ItemId) -> bool {
-        is_on(self.own, id)
-    }
-
-    #[never_panics]
-    pub fn own_function(&self, id: ItemId) -> Option<Defined<'a>>
-        ensures { IsSome result ↔ DefinesOwn self.now id }
+    fn term(&mut self) -> TermIndex
+        requires { Holds self.old 0 1 }
+        ensures { Gives true self.old self.new [] [ of_term result ] }
     {
-        Some(*self.own.functions.get(&id)?)
-    }
-
-    #[never_panics]
-    pub fn function(&self, id: ItemId) -> Option<Defined<'a>>
-        ensures { DefinesOwn self.now id → IsSome result }
-    {
-        if let Some(found) = self.own_function(id) {
-            return Some(found);
-        }
-        for index in 0..self.below.len() {
-            if let Some(found) = visible(self.below[index], id) {
-                return Some(found);
-            }
-        }
-        None
-    }
-
-    #[never_panics]
-    pub(crate) fn coroutine(&self, id: ItemId) -> Option<&'s Coroutine<'a>> {
-        if let Some(found) = coroutine_on(self.own, id) {
-            return Some(found);
-        }
-        for index in 0..self.below.len() {
-            if let Some(found) = coroutine_on(self.below[index], id) {
-                return Some(found);
-            }
-        }
-        None
-    }
-
-    #[never_panics]
-    pub fn declaration(&self, id: ItemId) -> Option<Declared<'a>>
-        ensures { DeclaresOwn self.now id → IsSome result }
-    {
-        if let Some(found) = declared_on(self.own, id) {
-            return Some(found);
-        }
-        for index in 0..self.below.len() {
-            if let Some(found) = declared_on(self.below[index], id) {
-                return Some(found);
-            }
-        }
-        None
-    }
-
-    #[total]
-    pub fn item(&self, id: ItemId) -> Option<&'s Item>
-        ensures is_plain { IfSome result λ it. IsItemFor id it.now }
-        ensures plain { IsLibrary self.now → IfSome result λ it. IsItemFor id it.now }
-        ensures first { IsFoundAs result (item_in self.now id) }
-    {
-        let own: &'s Shelf<'a> = self.own;
-        if let Some(found) = own.item(id) {
-            return Some(found);
-        }
-        for index in 0..self.below.len() {
-            let shelf: &'s Shelf<'a> = self.below[index];
-            if let Some(found) = shelf.item(id) {
-                return Some(found);
-            }
-        }
-        None
+        self.terms.pop().unwrap().1
     }
 }
 
+/// Whether the leaf mentions terms. Otherwise it mentions types.
 #[never_panics]
-fn is_on(shelf: &Shelf<'_>, id: ItemId) -> bool {
-    shelf.functions.contains_key(&id) || shelf.declarations.contains_key(&id)
-}
-
-#[never_panics]
-fn clash_of_kinds(shelf: &Shelf<'_>) -> Option<ItemId> {
-    for id in &shelf.ids {
-        if shelf.declarations.contains_key(id) && shelf.functions.contains_key(id) {
-            return Some(*id);
-        }
-    }
-    None
-}
-
-#[never_panics]
-fn clash_between(one: &Shelf<'_>, other: &Shelf<'_>) -> Option<ItemId> {
-    if one.ids.len() <= other.ids.len() {
-        first_on(other, one.ids.as_slice())
-    } else {
-        first_on(one, other.ids.as_slice())
-    }
-}
-
-#[never_panics]
-fn first_on(shelf: &Shelf<'_>, ids: &[ItemId]) -> Option<ItemId> {
-    for id in ids {
-        if is_on(shelf, *id) {
-            return Some(*id);
-        }
-    }
-    None
-}
-
-#[never_panics]
-fn coroutine_on<'s, 'a>(shelf: &'s Shelf<'a>, id: ItemId) -> Option<&'s Coroutine<'a>> {
-    shelf.coroutines.get(&id)
-}
-
-#[never_panics]
-fn declared_on<'a>(shelf: &Shelf<'a>, id: ItemId) -> Option<Declared<'a>>
-    ensures { is_some result ≡ is_some (get nat_eq shelf.now.declarations id) }
+pub fn mentions_terms(leaf: &Statement<'_>) -> bool
+    ensures { result ≡ has_terms (statement_of leaf.now) }
 {
-    Some(*shelf.declarations.get(&id)?)
+    match leaf {
+        Statement::Assign(_, rvalue) => matches!(
+            rvalue,
+            Rvalue::SizeFrom(_)
+                | Rvalue::AlignFrom(_)
+                | Rvalue::IsSame(..)
+                | Rvalue::TablePointer(_)
+                | Rvalue::FunctionPointer(_)
+        ),
+        Statement::Vector(..) => false,
+        _ => true,
+    }
+}
+
+/// Whether it is what a pointer points to, at any address. A load of that is copied.
+#[never_panics]
+pub fn is_unaligned(place: &Place<'_>) -> bool
+    ensures { result ≡ is_some (rvalue_parts (Syntax.load (place_of place.now))) }
+{
+    let mut steps = place.projections.clone();
+    let Some(Projection::Unaligned) = steps.next() else {
+        return false;
+    };
+    steps.len() == 0
 }
 
 #[never_panics]
-fn visible<'a>(shelf: &Shelf<'a>, id: ItemId) -> Option<Defined<'a>> {
-    let found = *shelf.functions.get(&id)?;
-    if found.is_generic || matches!(found.hint, Hint::Inline | Hint::Always) {
-        return Some(found);
+pub fn list_leaf(leaf: Statement<'_>, out: &mut Mentions)
+    ensures { let it = statement_of leaf in IsLeaf it → ListsLeaf out.old out.new it }
+{
+    match leaf {
+        Statement::Assign(_, rvalue) => list_rvalue(rvalue, out),
+        Statement::Bulk(_, _, operands) => list_operands(operands, out),
+        Statement::Vector(_, op) => vectors::list(op, out),
+        Statement::Call(_, callee, operands) => {
+            list_callee(callee, out);
+            list_operands(operands, out);
+        }
+        _ => {}
     }
-    Some(Defined {
-        body: None,
-        ..found
-    })
 }
 
-impl<'l, 's, 'a> Items<'s> for &'l Library<'s, 'a> {
-    #[total]
-    fn get(&mut self, id: ItemId) -> Option<&'s Item> {
-        let library: &'l Library<'s, 'a> = *self;
-        library.item(id)
+#[never_panics]
+fn list_rvalue(rvalue: Rvalue<'_>, out: &mut Mentions)
+    ensures { let it = rvalue_of rvalue in IsLeafValue it → ListsRvalue out.old out.new it }
+{
+    match rvalue {
+        Rvalue::MulAdd(_, ty, a, b, c) => {
+            out.ty(ty);
+            out.operand(a);
+            out.operand(b);
+            out.operand(c);
+        }
+        Rvalue::SaturatingCast(from, to, a) => list_cast(from, to, a, out),
+        Rvalue::BitCast(from, to, a) => list_cast(from, to, a, out),
+        Rvalue::RoundingCast(_, from, to, a) => list_cast(from, to, a, out),
+        Rvalue::ChooseBits(_, a) => out.operand(a),
+        Rvalue::SizeFrom(a) => list_argument(a, out),
+        Rvalue::AlignFrom(a) => list_argument(a, out),
+        Rvalue::IsSame(a, b) => {
+            list_argument(a, out);
+            list_argument(b, out);
+        }
+        Rvalue::CFunctionPointer(_) => {}
+        Rvalue::StaticPointer(_) => {}
+        Rvalue::ThreadLocalPointer(_) => {}
+        Rvalue::TablePointer(index) => out.term(index),
+        Rvalue::FunctionPointer(callee) => list_callee(callee, out),
+        Rvalue::Intrinsic(intrinsic, operands) => {
+            list_intrinsic(intrinsic, out);
+            list_operands(operands, out);
+        }
+        Rvalue::Load(place) => {
+            out.ty(place.ty);
+            out.operand(place.pointer);
+        }
+        _ => {}
     }
+}
 
-    #[total]
-    fn limits(&self) -> CompilationConfig {
-        self.limits
+#[never_panics]
+fn list_cast(from: Ty, to: Ty, operand: Operand, out: &mut Mentions)
+    ensures {
+        Adds out.old out.new [ operand_of operand ] [ of_type (ty_of from), of_type (ty_of to) ]
+    }
+{
+    out.ty(from);
+    out.ty(to);
+    out.operand(operand);
+}
+
+#[never_panics]
+fn list_operands(mut operands: List<'_, Operand>, out: &mut Mentions)
+    ensures { Adds out.old out.new (map operand_of operands) [] }
+{
+    while let Some(operand) = operands.next() {
+        out.operand(operand);
+    }
+}
+
+#[never_panics]
+fn list_callee(callee: FunctionRef<'_>, out: &mut Mentions)
+    ensures {
+        let parts = callee_parts (function_ref_of callee) in
+        Adds out.old out.new parts.operands parts.mentions
+    }
+{
+    match callee {
+        FunctionRef::Function(_, arguments) => list_arguments(arguments, out),
+        FunctionRef::Method(witness, _, _, arguments) => {
+            list_argument(witness, out);
+            list_arguments(arguments, out);
+        }
+        FunctionRef::Indirect(pointer) => out.operand(pointer),
+        FunctionRef::IndirectC(pointer) => out.operand(pointer),
+    }
+}
+
+#[never_panics]
+fn list_arguments(mut arguments: List<'_, GenericArg>, out: &mut Mentions)
+    ensures {
+        let parts = arguments_parts (map generic_arg_of arguments) in
+        Adds out.old out.new parts.operands parts.mentions
+    }
+{
+    while let Some(argument) = arguments.next() {
+        list_argument(argument, out);
+    }
+}
+
+#[never_panics]
+fn list_argument(argument: GenericArg, out: &mut Mentions)
+    ensures {
+        let parts = argument_parts (generic_arg_of argument) in
+        Adds out.old out.new parts.operands parts.mentions
+    }
+{
+    match argument {
+        GenericArg::Known(index) => out.term(index),
+        GenericArg::FromTable(table) => out.operand(table),
+        GenericArg::TablePart(table, _) => out.operand(table),
+    }
+}
+
+#[never_panics]
+fn list_intrinsic(intrinsic: Intrinsic<'_>, out: &mut Mentions)
+    ensures { Adds out.old out.new [] (intrinsic_parts (intrinsic_of intrinsic)).mentions }
+{
+    match intrinsic {
+        Intrinsic::Wide(_, ty) => out.ty(ty),
+        Intrinsic::Select(ty) => out.ty(ty),
+        Intrinsic::Repeat(ty) => out.ty(ty),
+        Intrinsic::BlackBox(ty) => out.ty(ty),
+        Intrinsic::AtomicLoad(_, ty) => out.ty(ty),
+        Intrinsic::AtomicStore(_, ty) => out.ty(ty),
+        Intrinsic::Swap(_, ty) => out.ty(ty),
+        Intrinsic::CompareExchange(_, ty) => out.ty(ty),
+        Intrinsic::Fetch(_, _, ty) => out.ty(ty),
+        Intrinsic::Transmute(from, to) => {
+            out.ty(from);
+            out.ty(to);
+        }
+        _ => {}
+    }
+}
+
+/// Writes the leaf, with what `from` has in place of what it mentions.
+#[never_panics]
+pub fn replay_leaf(leaf: Statement<'_>, from: &mut Replay, out: &mut Writer)
+    requires { CanRemake from.old (leaf_parts (statement_of leaf)) }
+    ensures { ReplaysLeaf from.old from.new out.old.body out.new.body (statement_of leaf) }
+{
+    let target = from.target;
+    match leaf {
+        Statement::Assign(_, rvalue) => replay_rvalue(rvalue, from, out),
+        Statement::Bulk(_, op, operands) => {
+            let operands = replay_operands(operands.len(), from, &mut out.operands);
+            out.body.push(&Statement::Bulk(target, op, operands));
+        }
+        Statement::Vector(_, op) => {
+            let op = vectors::replay(op, from, &mut out.operands);
+            out.body.push(&Statement::Vector(target, op));
+        }
+        Statement::Call(_, callee, operands) => {
+            let callee = replay_callee(callee, from, &mut out.arguments);
+            let operands = replay_operands(operands.len(), from, &mut out.operands);
+            out.body.push(&Statement::Call(target, callee, operands));
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[never_panics]
+fn replay_rvalue(rvalue: Rvalue<'_>, from: &mut Replay, out: &mut Writer)
+    requires { CanRemake from.old (rvalue_parts (rvalue_of rvalue)) }
+    ensures { ReplaysRvalue from.old from.new out.old.body out.new.body (rvalue_of rvalue) }
+{
+    let (target, body) = (from.target, &mut out.body);
+    match rvalue {
+        Rvalue::MulAdd(mode, ..) => {
+            let (ty, a) = (from.ty(), from.operand());
+            let (b, c) = (from.operand(), from.operand());
+            assign(body, target, Rvalue::MulAdd(mode, ty, a, b, c));
+        }
+        Rvalue::SaturatingCast(..) => {
+            let (old, new, a) = (from.ty(), from.ty(), from.operand());
+            assign(body, target, Rvalue::SaturatingCast(old, new, a));
+        }
+        Rvalue::BitCast(..) => {
+            let (old, new, a) = (from.ty(), from.ty(), from.operand());
+            assign(body, target, Rvalue::BitCast(old, new, a));
+        }
+        Rvalue::RoundingCast(mode, ..) => {
+            let (old, new, a) = (from.ty(), from.ty(), from.operand());
+            assign(body, target, Rvalue::RoundingCast(mode, old, new, a));
+        }
+        Rvalue::ChooseBits(format, _) => {
+            assign(body, target, Rvalue::ChooseBits(format, from.operand()));
+        }
+        Rvalue::SizeFrom(a) => assign(body, target, Rvalue::SizeFrom(replay_argument(a, from))),
+        Rvalue::AlignFrom(a) => assign(body, target, Rvalue::AlignFrom(replay_argument(a, from))),
+        Rvalue::IsSame(a, b) => {
+            let (a, b) = (replay_argument(a, from), replay_argument(b, from));
+            assign(body, target, Rvalue::IsSame(a, b));
+        }
+        Rvalue::CFunctionPointer(id) => assign(body, target, Rvalue::CFunctionPointer(id)),
+        Rvalue::StaticPointer(id) => assign(body, target, Rvalue::StaticPointer(id)),
+        Rvalue::ThreadLocalPointer(id) => assign(body, target, Rvalue::ThreadLocalPointer(id)),
+        Rvalue::TablePointer(_) => assign(body, target, Rvalue::TablePointer(from.term())),
+        Rvalue::FunctionPointer(callee) => {
+            let callee = replay_callee(callee, from, &mut out.arguments);
+            assign(body, target, Rvalue::FunctionPointer(callee));
+        }
+        Rvalue::Intrinsic(intrinsic, operands) => {
+            let intrinsic = replay_intrinsic(intrinsic, from);
+            let operands = replay_operands(operands.len(), from, &mut out.operands);
+            assign(body, target, Rvalue::Intrinsic(intrinsic, operands));
+        }
+        Rvalue::Load(place) => {
+            let (ty, pointer) = (from.ty(), from.operand());
+            let moved = Place {
+                pointer,
+                ty,
+                ..place
+            };
+            assign(body, target, Rvalue::Load(moved));
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[inline]
+#[never_panics]
+fn assign(body: &mut BodyBuf, target: Local, rvalue: Rvalue<'_>)
+    ensures { Appends body.old body.new (Syntax.assign target (rvalue_of rvalue)) }
+{
+    body.push(&Statement::Assign(target, rvalue));
+}
+
+#[never_panics]
+fn replay_operands<'b>(
+    count: usize,
+    from: &mut Replay,
+    buffer: &'b mut Vec<Operand>,
+) -> List<'b, Operand>
+    requires { Holds from.old count 0 }
+    ensures {
+        ((kind : _) → Gives kind from.old from.new (map operand_of result) [])
+        × (length (map operand_of result) ≡ count)
+    }
+{
+    buffer.clear();
+    for _operand in 0..count {
+        buffer.push(from.operand());
+    }
+    List::new(buffer.as_slice())
+}
+
+#[never_panics]
+fn replay_callee<'b>(
+    callee: FunctionRef<'_>,
+    from: &mut Replay,
+    buffer: &'b mut Vec<GenericArg>,
+) -> FunctionRef<'b>
+    requires { HoldsParts from.old (callee_parts (function_ref_of callee)) }
+    ensures {
+        Remakes true from.old from.new
+          (callee_parts (function_ref_of callee))
+          (callee_parts (function_ref_of result))
+    }
+{
+    match callee {
+        FunctionRef::Function(id, arguments) => {
+            FunctionRef::Function(id, replay_arguments(arguments, from, buffer))
+        }
+        FunctionRef::Method(witness, trait_id, index, arguments) => {
+            let witness = replay_argument(witness, from);
+            let arguments = replay_arguments(arguments, from, buffer);
+            FunctionRef::Method(witness, trait_id, index, arguments)
+        }
+        FunctionRef::Indirect(_) => FunctionRef::Indirect(from.operand()),
+        FunctionRef::IndirectC(_) => FunctionRef::IndirectC(from.operand()),
+    }
+}
+
+#[never_panics]
+fn replay_arguments<'b>(
+    mut arguments: List<'_, GenericArg>,
+    from: &mut Replay,
+    buffer: &'b mut Vec<GenericArg>,
+) -> List<'b, GenericArg>
+    requires { HoldsParts from.old (arguments_parts (map generic_arg_of arguments)) }
+    ensures {
+        Remakes true from.old from.new
+          (arguments_parts (map generic_arg_of arguments))
+          (arguments_parts (map generic_arg_of result))
+    }
+{
+    buffer.clear();
+    while let Some(argument) = arguments.next() {
+        buffer.push(replay_argument(argument, from));
+    }
+    List::new(buffer.as_slice())
+}
+
+#[never_panics]
+fn replay_argument(argument: GenericArg, from: &mut Replay) -> GenericArg
+    requires { HoldsParts from.old (argument_parts (generic_arg_of argument)) }
+    ensures {
+        Remakes true from.old from.new
+          (argument_parts (generic_arg_of argument))
+          (argument_parts (generic_arg_of result))
+    }
+{
+    match argument {
+        GenericArg::Known(_) => GenericArg::Known(from.term()),
+        GenericArg::FromTable(_) => GenericArg::FromTable(from.operand()),
+        GenericArg::TablePart(_, index) => GenericArg::TablePart(from.operand(), index),
+    }
+}
+
+#[never_panics]
+fn replay_intrinsic<'b>(intrinsic: Intrinsic<'b>, from: &mut Replay) -> Intrinsic<'b>
+    requires { Holds from.old 0 (length (intrinsic_parts (intrinsic_of intrinsic)).mentions) }
+    ensures {
+        let source = intrinsic_parts (intrinsic_of intrinsic) in
+        let made = intrinsic_parts (intrinsic_of result) in
+        (made.left ≡ source.left)
+        × Gives false from.old from.new [] made.mentions
+        × (length made.mentions ≡ length source.mentions)
+    }
+{
+    match intrinsic {
+        Intrinsic::Wide(op, _) => Intrinsic::Wide(op, from.ty()),
+        Intrinsic::Select(_) => Intrinsic::Select(from.ty()),
+        Intrinsic::Repeat(_) => Intrinsic::Repeat(from.ty()),
+        Intrinsic::BlackBox(_) => Intrinsic::BlackBox(from.ty()),
+        Intrinsic::AtomicLoad(order, _) => Intrinsic::AtomicLoad(order, from.ty()),
+        Intrinsic::AtomicStore(order, _) => Intrinsic::AtomicStore(order, from.ty()),
+        Intrinsic::Swap(order, _) => Intrinsic::Swap(order, from.ty()),
+        Intrinsic::CompareExchange(order, _) => Intrinsic::CompareExchange(order, from.ty()),
+        Intrinsic::Fetch(op, order, _) => Intrinsic::Fetch(op, order, from.ty()),
+        Intrinsic::Transmute(..) => {
+            let (old, new) = (from.ty(), from.ty());
+            Intrinsic::Transmute(old, new)
+        }
+        other => other,
     }
 }

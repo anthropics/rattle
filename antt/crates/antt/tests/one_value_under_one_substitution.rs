@@ -1,113 +1,227 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A value is not walked as a tree because a substitution is pending on it.
+//! The parallel checker's determinism oracle (`docs/parallelism.md`, stage two): a file loaded
+//! with its checking phase on ONE thread in file order, on several threads taking the lowest
+//! ready item, and on several threads under a CHAOS schedule (a random ready item each time, a
+//! random pause before each check, several seeds) must be observationally identical — outcome
+//! and error text, every admitted item's content hashes and dependency trace, every definition's
+//! normal form, and the refs the editor sees — on every fixture, the benchmark files and the
+//! workload library. The schedule decides only WHEN each item's check runs; this is the test
+//! that nothing else leaks through (a scratch handle published, an id minted by arrival, a
+//! duplicate decided by who got there first).
 
-use antt_elab::session::{DeclReport, Status, check_file};
+#[path = "common/core_text.rs"]
+mod core_text;
 
-/// The report on `t`, whose text stands after ℕ's declaration.
-fn report(t: String) -> DeclReport {
-    let text = format!("data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n{t}");
-    antt_terms::with_large_stack(move |stack| {
-        let checked = check_file(&text, stack);
-        checked
-            .decls
-            .into_iter()
-            .find(|d| d.name == "t")
-            .expect("t")
-    })
+use antt_terms::StackBudget;
+use antt_terms::globals::ItemRef;
+use antt_terms::trace::{ReadKind, Trace};
+use antt_text::digest::HashedAsStored as _;
+use antt_text::{Pool, Schedule};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+fn antt_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The kernel's steps on `t`, which is admitted.
-fn steps(t: String) -> u64 {
-    let t = report(t);
-    assert_eq!(t.status, Status::Admitted, "{t:?}");
-    t.steps.kernel
-}
-
-fn nest(depth: usize, at: &str) -> String {
-    format!("{}{at}{}", "g (".repeat(depth), ")".repeat(depth))
-}
-
-/// `uses` pairs of types whose boundaries read one composition on its face.
-#[test]
-fn both_sides_under_one_substitution() {
-    let cost = |depth, uses: usize| {
-        let side = "(i : 𝕀) → (ℕ [ m = 0 ↦ H zero ])";
-        let each = |k| format!("  let c{k} : ({side}) → {side} = λ s. s in\n");
-        steps(format!(
-            "t : (g q : ℕ → ℕ) (x : 𝕀 → ℕ) (m : 𝕀) → ℕ\nt g q x m =\n  let H : ℕ → ℕ = hcom 0 1 (let e : ℕ = {} in λ y. q e) \
-             [ m = 0 ↦ k. let e : ℕ = {} in λ y. q e ] in\n{}  zero\n",
-            nest(depth, "x 0"),
-            nest(depth, "x k"),
-            (0..uses).map(each).collect::<String>()
-        ))
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
     };
-    let (small, large) = (cost(50, 10), cost(100, 20));
-    assert!(2 * large < 5 * small, "kernel steps: {small}, {large}");
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            walk(&p, out);
+        } else if p.extension().is_some_and(|e| e == "antt") {
+            out.push(p);
+        }
+    }
 }
 
-/// Two transports along one line, written apart. The line holds a call that names its argument twice, `depth` deep.
-#[test]
-fn a_call_made_outside_the_line() {
-    let cost = |depth| {
-        let e = format!(
-            "{}x{}",
-            "((λ (y : ℕ). c y y) ".repeat(depth),
-            ")".repeat(depth)
+/// In order: a kernel gives what a check read as a set.
+fn sorted<X: Ord>(reads: impl IntoIterator<Item = X>) -> Vec<X> {
+    let mut all = Vec::from_iter(reads);
+    all.sort();
+    all
+}
+
+fn reads(trace: &Trace) -> Vec<(ItemRef, ReadKind)> {
+    sorted(trace.reads.iter().map(|r| (r.item(), r.kind)))
+}
+
+/// Everything observable about loading `src` on `pool` under `schedule`.
+/// `stack` is the calling thread's stack budget (the pool's threads have their own): a normal form
+/// too deep to take is then an `Err` among what is observed, and not a stack overflow, which names
+/// no file.
+fn observe(src: &str, pool: &Pool, schedule: Schedule, stack: StackBudget) -> String {
+    let mut session = core_text::session(stack);
+    let mut out = String::new();
+    match session.load_on(src, pool, schedule) {
+        Ok(o) => writeln!(out, "ok: {o:?}").unwrap(),
+        Err(e) => writeln!(out, "err: {e}").unwrap(),
+    }
+    for (i, d) in session
+        .globals()
+        .defs()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, d)| Some((i, d?)))
+    {
+        let id = antt_terms::syntax::DefId(i as u32);
+        let (iface_hash, body_hash) = (
+            session.globals().iface_hash(id),
+            session.globals().body_hash(id),
         );
-        let along = |f| {
-            format!(
-                "{f} : (T : ℕ → Type 0) (w : ℕ → 𝕀 → ℕ) (e : ℕ) → T (w e 0) → T (w e 1)\n{f} T w e t = coe 0 1 (k. T (w e k)) t\n\n"
+        writeln!(
+            out,
+            "def {} {iface_hash:?} {body_hash:?} {:?} {:?}",
+            d.name,
+            reads(&d.trace),
+            d.mentions
+        )
+        .unwrap();
+        if !session
+            .globals()
+            .is_prelude(antt_terms::syntax::DefId(i as u32))
+        {
+            writeln!(
+                out,
+                "  nf {:?}",
+                session.normal_form(&d.name, core_text::BY)
             )
-        };
-        steps(format!(
-            "c : ℕ → ℕ → ℕ\nc zero y = y\nc (suc a) y = suc (c a y)\n\n{}{}\
-             t : (T : ℕ → Type 0) (w : ℕ → 𝕀 → ℕ) (x : ℕ) (a : T (w {e} 0)) → Path (T (w {e} 1)) (L T w {e} a) (M T w {e} a)\n\
-             unfolding L M\nt T w x a = λ _. L T w {e} a\n",
-            along("L"),
-            along("M")
-        ))
-    };
-    let (small, large) = (cost(8), cost(16));
-    assert!(2 * large < 5 * small, "kernel steps: {small}, {large}");
+            .unwrap();
+        }
+    }
+    for d in session.globals().datas().iter().flatten() {
+        writeln!(
+            out,
+            "data {} {:?} {:?} {:?}",
+            d.sorts[0].name,
+            session.globals().data_hash(d.id).expect("held"),
+            reads(&d.trace),
+            d.mentions
+        )
+        .unwrap();
+    }
+    for d in session.globals().records().iter().flatten() {
+        writeln!(
+            out,
+            "record {} {:?} {:?} {:?}",
+            d.name,
+            session.globals().record_hash(d.id).expect("held"),
+            reads(&d.trace),
+            d.mentions
+        )
+        .unwrap();
+    }
+    writeln!(out, "refs {:?}", session.refs()).unwrap();
+    // every --timings column but the microseconds: an admitted item's steps and peak store
+    // bytes are a function of its check, not of when it ran (a stack-refused item's would not be
+    // — they are the count and the store's size when the probe fired — but timings record
+    // admitted items only)
+    writeln!(
+        out,
+        "timed {:?}",
+        session
+            .timings()
+            .iter()
+            .map(|t| (
+                &t.name,
+                t.steps,
+                sorted(&t.interfaces),
+                sorted(&t.bodies),
+                t.peak_store_bytes,
+                &t.store_census
+            ))
+            .collect::<Vec<_>>()
+    )
+    .unwrap();
+    out
 }
 
-/// A composition's tube at its end, against the same term written there. Each level names its argument twice.
 #[test]
-fn one_side_under_a_substitution() {
-    let cost = |depth| {
-        let e = |x| {
-            let open = "((λ (y : ℕ). g y y) ".repeat(depth);
-            format!("{open}(x {x}){}", ")".repeat(depth))
-        };
-        steps(format!(
-            "t : (g : ℕ → ℕ → ℕ) (x : 𝕀 → ℕ) (m : 𝕀) → ℕ\nt g x m =\n  let H : ℕ = hcom 0 1 {} [ m = 0 ↦ k. {} ] in\n  \
-             let c : (ℕ [ m = 0 ↦ H ]) → (ℕ [ m = 0 ↦ {} ]) = λ s. s in\n  zero\n",
-            e("0"),
-            e("k"),
-            e("1")
-        ))
-    };
-    let (small, large) = (cost(20), cost(40));
-    assert!(2 * large < 5 * small, "kernel steps: {small}, {large}");
-}
-
-/// `p j` under the tube's substitution is `a` where `j = 0`. What it came to there is not taken where `j` is free.
-#[test]
-fn what_a_substitution_came_to_under_a_face_stays_there() {
-    let status = |face: &str| {
-        let same = |name, face| {
-            format!("  let {name} : (ℕ [ {face} ↦ H ]) → (ℕ [ {face} ↦ g (x 1) a ]) = λ s. s in\n")
-        };
-        report(format!(
-            "t : (g : ℕ → ℕ → ℕ) (x : 𝕀 → ℕ) (a b : ℕ) (p : Path ℕ a b) (m j : 𝕀) → ℕ\nt g x a b p m j =\n  \
-             let H : ℕ = hcom 0 1 (g (x 0) (p j)) [ m = 0 ↦ k. g (x k) (p j) ] in\n{}{}  zero\n",
-            same("c", "m = 0 ∧ j = 0"),
-            same("d", face)
-        ))
-        .status
-    };
-    assert_eq!(status("j = 0 ∧ m = 0"), Status::Admitted);
-    assert_eq!(status("m = 0"), Status::Rejected);
+fn every_schedule_gives_the_sequential_observations() {
+    let root = antt_root();
+    let mut files = Vec::new();
+    walk(&root.join("fixtures"), &mut files);
+    walk(&root.join("bench"), &mut files);
+    // left out: the full normal forms of their definitions overflow a debug build's stack
+    files.retain(|f| !f.ends_with("nat-rec.core.antt") && !f.ends_with("negpath.core.antt"));
+    // and bench/cross/ (the cross-system comparison's inputs: Church numerals to ten million) likewise
+    let cross = root.join("bench").join("cross");
+    files.retain(|f| !f.starts_with(&cross));
+    assert!(
+        files.len() > 100,
+        "fixture tree not found from {}",
+        root.display()
+    );
+    let failures = antt_terms::with_large_stack(move |stack| {
+        // the pools are made once and serve every file: the same threads checking load after
+        // load, for session after session, is itself part of what is under test
+        let alone = Pool::new(0);
+        let three = Pool::new(2);
+        let six = Pool::new(5);
+        let sixteen = Pool::new(15);
+        let mut failures = String::new();
+        for f in &files {
+            let src = std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+            let sequential = observe(&src, &alone, Schedule::Fifo, stack);
+            let others = [
+                (&three, Schedule::Fifo),
+                (&sixteen, Schedule::Fifo),
+                (
+                    &three,
+                    Schedule::Chaos {
+                        seed: 1,
+                        max_pause_micros: 200,
+                    },
+                ),
+                (
+                    &six,
+                    Schedule::Chaos {
+                        seed: 0x9e37_79b9,
+                        max_pause_micros: 50,
+                    },
+                ),
+                (
+                    &sixteen,
+                    Schedule::Chaos {
+                        seed: 42,
+                        max_pause_micros: 0,
+                    },
+                ),
+            ];
+            for (pool, schedule) in others {
+                let other = observe(&src, pool, schedule, stack);
+                if other != sequential {
+                    let line = sequential
+                        .lines()
+                        .zip(other.lines())
+                        .position(|(a, b)| a != b)
+                        .map_or("(length differs)".to_string(), |k| {
+                            format!(
+                                "first difference at line {k}:\n  -j 1:  {}\n  other: {}",
+                                sequential.lines().nth(k).unwrap_or(""),
+                                other.lines().nth(k).unwrap_or("")
+                            )
+                        });
+                    writeln!(
+                        failures,
+                        "{} on {} thread(s) under {schedule:?}: {line}",
+                        f.display(),
+                        pool.helpers() + 1
+                    )
+                    .unwrap();
+                }
+            }
+        }
+        failures
+    });
+    assert!(
+        failures.is_empty(),
+        "a schedule changed something observable:\n{failures}"
+    );
 }

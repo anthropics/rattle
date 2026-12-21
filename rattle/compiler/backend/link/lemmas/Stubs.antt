@@ -1,130 +1,196 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Stubs only add room.
+-- How a shard grows, and what the shards hold together.
 
-from Prim.Native.Nat use ◌<◌, ◌≤◌
-from Rattle.limits.specs.TheConstants use MAX_OFFSET
-from Rattle.link.specs.Link use
-    CanLayOut, IsPlaceable, all_relocations, definitions_of, footprint, image_size, suits
-from Rattle.link.specs.Stubs use as_linked, stubbed, stubbed_contents, stubbed_object
-from Rattle.object.specs.Code use Code, has_near
-from Rattle.object.specs.Contents use align_of, relocations_of
-from Rattle.object.specs.Lemmas.Relocate use has_near-append
-from Rattle.object.specs.Lemmas.Stubs use needs_no_stubs, only_grows
-from Rattle.object.specs.Object use Definition, Object, symbol_of
-from Rattle.object.specs.Stubs use with_stubs
-from Rattle.object.specs.Types.Contents use Contents
-from Rattle.object.types use
-    Runtime, Start, contents-Contents as Contents-variants, symbol-Symbol as Symbol
-from RattleLemmas.Lists use flat_map, sum_by
-from RattleLemmas.Proofs.Lists.Sums use sum_by-cons
-from native.Bool use leb
-from native.List use get_or, get_or-map, length-map
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌/◌, ◌<◌
+from Rattle.link.specs.Internal.Shards use AreNumbers, IsCount, shard_of
+from Rattle.link.specs.Internal.Table use
+    AreDistinct, AreFilled, Finds, IsEntryOf, IsFilled, find_in
+from Rattle.link.specs.Types.SectionSizes use Sizes
+from Rattle.link.types use
+    layout-table-Entry as Entry, layout-table-Shard as Shard, layout-table-Table as Table
+from Rattle.object.specs.Lemmas.Keys use key_of-injective
+from Rattle.object.specs.Object use Definition, symbol_of
+from Rattle.object.specs.Symbol use key_of
+from Rattle.object.types use symbol-Symbol as Symbol
+from Rattle.std_lemmas.specs.Maps use get
+from RattleGenerated.Prelude use ⊤
+from RattleLemmas.Options use IsSome, IsSomeAnd
+from RattleLemmas.Proofs.Lists.Appending use get_or-append-cons
+from RattleLemmas.Proofs.Quantifiers use AllPairs-push, AllZip-length, Any-push
+from RattleLemmas.Quantifiers use All, AllZip, Any
+from native.Bool use eqb
+from native.List use
+    get_elem?-eq-get_or, get_or, get_or-append, length, length-append, take, take-append_of_le,
+    take_of_length-le
+from native.Nat use mul-le-mul
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none as None, some as Some
+from std.Path use refl, refl as the-refl, sym, sym as the-sym, ◌∙◌, ◌≡◌
 
-pub by_size {ℓ} : (P : List Object → Type ℓ) (objects : List Object)
-    → (image_size objects ≤ MAX_OFFSET → P objects)
-    → (MAX_OFFSET < image_size objects → P (map stubbed_object objects))
-    → P (as_linked objects)
-unfolding as_linked
-by_size P objects small large = by _ refl
-  where
-    by : (fits : Bool)
-        → leb (image_size objects) MAX_OFFSET ≡ fits
-        → P (cond fits objects (map stubbed_object objects))
-    by true fits = small (grind_qf only fits)
-    by false fits = large (grind_qf only fits)
+pub shard_of-inside : (key count : ℕ) → IsCount count → shard_of key count < count
+unfolding shard_of
+shard_of-inside key count is_count =
+    omega only
+      (is_count, mul-le-mul {n₁ = key / 16 % 256} {m₁ = count} {n₂ = 255} {m₂ = count} omega omega)
 
-pub stays_small :
-    (objects : List Object) → image_size objects ≤ MAX_OFFSET → as_linked objects ≡ objects
-stays_small objects small =
-    by_size (◌≡ objects) objects (λ _. refl) λ large. absurd (omega only (small, large))
+cond-differs : (a b : ℕ) (x y : Option Entry) → a ≢ b → cond (eqb a b) x y ≡ y
+cond-differs a b x y differs = grind_qf
 
-pub gets_stubs : (objects : List Object)
-    → MAX_OFFSET < image_size objects
-    → as_linked objects ≡ map stubbed_object objects
-gets_stubs objects large =
-    by_size (◌≡ map stubbed_object objects) objects (λ small. absurd (omega only (small, large)))
-      λ _. refl
+mod _ {sizes : Sizes} {IsWanted : Symbol → Type 0} {old : Symbol → Option Entry}
+    {before : List Definition} (finds : Finds sizes IsWanted old before) (added : Definition) where
+  still_has : (symbol : Symbol)
+      → IsSome (old symbol)
+      → Any (λ it. symbol_of it ≡ symbol) (before ++ [ added ])
+  still_has symbol found =
+      let (k, it, inside, is_it, same) = finds.has_only symbol found in
+      (k, it, omega only (inside, length-append before [ added ]),
+        rw (get_or-append before [ added ] it k inside) is_it, same)
 
-pub stubbed_definitions : (objects : List Object)
-    → definitions_of (map stubbed_object objects) ≡ map stubbed (definitions_of objects)
-stubbed_definitions [] = refl
-stubbed_definitions (first ∷ rest) =
-    ap (map stubbed first.definitions ++◌) (stubbed_definitions rest)
-    ∙ sym (map-append stubbed first.definitions (definitions_of rest))
+  pub taken_symbol_clashes : IsSome (old (symbol_of added)) → ¬ AreDistinct (before ++ [ added ])
+  taken_symbol_clashes taken whole =
+      let (k, earlier, inside, is_earlier, same) = finds.has_only (symbol_of added) taken in
+      whole k (length before) earlier inside (omega only (length-append before [ added ])) (
+        rw (get_or-append before [ added ] earlier k inside,
+            get_or-append-cons before added [] earlier _ the-refl, is_earlier)
+          same)
 
-pub stubbed_batches : (batches : List (List Definition))
-    → flat_map (λ it. it) (map (map stubbed) batches) ≡ map stubbed (flat_map (λ it. it) batches)
-stubbed_batches [] = refl
-stubbed_batches (first ∷ rest) =
-    ap (map stubbed first ++◌) (stubbed_batches rest) ∙ sym (map-append stubbed first _)
+  pub Finds-skip : ¬ IsWanted (symbol_of added) → Finds sizes IsWanted old (before ++ [ added ])
+  Finds-skip unwanted = record {
+    has_each = λ k d inside.
+        let cases : (k < length before) ⊎ (k ≡ length before) =
+          omega only (inside, length-append before [ added ]) in
+        rw (take-append_of_le k before [ added ] (omega only cases)) (elim cases [
+          | inl earlier ↦
+              rw (get_or-append before [ added ] d k earlier) (finds.has_each k d earlier)
+          | inr last ↦
+              rw (last, get_or-append-cons before added [] d _ the-refl)
+                λ wanted. absurd (unwanted wanted)
+        ]);
+    has_only = still_has;
+    are_distinct =
+        AllPairs-push (λ a b. IsWanted (symbol_of b) → symbol_of a ≢ symbol_of b) before added
+          finds.are_distinct λ _ _ _ wanted. absurd (unwanted wanted);
+  }
 
-stays : (it : Contents) → has_near (relocations_of it) ≡ false → stubbed_contents it ≡ it
-stays (Contents-variants.Code code) far = ap Contents-variants.Code (needs_no_stubs code far)
-stays _ _ = refl
+  pub Finds-push : (new : Symbol → Option Entry) (entry : Entry)
+      → old (symbol_of added) ≡ None
+      → ((symbol : Symbol)
+          → new symbol
+            ≡ cond (eqb (key_of (symbol_of added)) (key_of symbol)) (Some entry) (old symbol))
+      → IsEntryOf sizes before added entry
+      → Finds sizes IsWanted new (before ++ [ added ])
+  Finds-push new entry fresh updated is_its = record {
+    has_each = λ k d inside.
+        let cases : (k < length before) ⊎ (k ≡ length before) =
+          omega only (inside, length-append before [ added ]) in
+        rw (take-append_of_le k before [ added ] (omega only cases)) (elim cases [
+          | inl earlier ↦ rw (get_or-append before [ added ] d k earlier) λ wanted.
+              rw (keeps (symbol_of (get_or before k d)) (differs k d earlier wanted))
+                (finds.has_each k d earlier wanted)
+          | inr last ↦
+              let is_found : new (symbol_of added) ≡ Some entry =
+                grind_qf only (updated (symbol_of added)) in
+              rw (last, get_or-append-cons before added [] d _ the-refl,
+                  take_of_length-le before {i = length before} omega)
+                λ _. rw is_found is_its
+        ]);
+    has_only = λ symbol found.
+        let cases : (key_of (symbol_of added) ≡ key_of symbol) ⊎ IsSome (old symbol) =
+          grind_qf only (found, updated symbol) in
+        elim cases [
+          | inl same ↦ Any-push _ before added (key_of-injective (symbol_of added) symbol same)
+          | inr earlier ↦ still_has symbol earlier
+        ];
+    are_distinct =
+        AllPairs-push (λ a b. IsWanted (symbol_of b) → symbol_of a ≢ symbol_of b) before added
+          finds.are_distinct λ k d inside wanted same. differs k d inside (rw same wanted) same;
+  }
+    where
+      differs : (k : ℕ) (d : Definition)
+          → k < length before
+          → IsWanted (symbol_of (get_or before k d))
+          → symbol_of (get_or before k d) ≢ symbol_of added
+      differs k d inside wanted same = rw (same, fresh) at (finds.has_each k d inside wanted)
 
-pub stay : (definitions : List Definition)
-    → has_near (all_relocations definitions) ≡ false
-    → map stubbed definitions ≡ definitions
-stay [] _ = refl
-stay (it ∷ rest) far =
-    let both = has_near-append (relocations_of it.contents) (all_relocations rest) in
-    let first = stays it.contents (grind_qf only (both, far)) in
-    let later = stay rest (grind_qf only (both, far)) in
-    λ i. record it { contents = first i } ∷ later i
+      keeps : (symbol : Symbol) → symbol ≢ symbol_of added → new symbol ≡ old symbol
+      keeps symbol other =
+          updated symbol
+          ∙ cond-differs (key_of (symbol_of added)) (key_of symbol) (Some entry) (old symbol)
+              λ same. other (sym (key_of-injective (symbol_of added) symbol same))
 
-suits_any_code : (symbol : Symbol) (a b : Code)
-    → suits symbol (Contents-variants.Code a) ≡ suits symbol (Contents-variants.Code b)
-suits_any_code (Runtime Start) _ _ = refl
-suits_any_code _ _ _ = refl
+pub AreDistinct-prefix : (xs ys : List Definition) → AreDistinct (xs ++ ys) → AreDistinct xs
+AreDistinct-prefix xs ys whole i j d before inside =
+    rw (get_or-append xs ys d i omega, get_or-append xs ys d j inside) at
+      (whole i j d before (omega (length-append xs ys)))
 
-was_placeable : (it : Definition) → IsPlaceable (stubbed it) → IsPlaceable it
-was_placeable record { contents = Contents-variants.Code code; declaration = own } can =
-    ((rw (suits_any_code own.symbol code (with_stubs code)) can.0.0, λ _ _ never. absurd omega),
-      can.1)
-was_placeable _ can = can
+AllZip-at : {X Y : Type 0} (R : X → Y → Type 0) (xs : List X) (ys : List Y) (i : ℕ) (x : X) (y : Y)
+    → AllZip R xs ys
+    → i < length ys
+    → R (get_or xs i x) (get_or ys i y)
+AllZip-at _ _ [] _ _ _ _ inside = absurd omega
+AllZip-at _ [] (_ ∷ _) _ _ _ each _ = absurd each
+AllZip-at _ (_ ∷ _) (_ ∷ _) zero _ _ each _ = each.0
+AllZip-at R (_ ∷ xs) (_ ∷ ys) (suc i) x y each inside = AllZip-at R xs ys i x y each.1 omega
 
-keeps_align : (it : Contents) → align_of (stubbed_contents it) ≡ align_of it
-keeps_align (Contents-variants.Code _) = refl
-keeps_align _ = refl
+first_of : {X : Type 0} (xs : List X) → 0 < length xs → X
+first_of [] never = absurd omega
+first_of (x ∷ _) _ = x
 
-takes_more : (it : Contents) → footprint it ≤ footprint (stubbed_contents it)
-takes_more (Contents-variants.Code code) = omega only (only_grows code)
-takes_more _ = omega only
+mod _ {sizes : Sizes} {definitions : List Definition} where
+  pub filled_in_order : (count : ℕ) (numbers : List ℕ) (shards : List Shard)
+      → AreNumbers count numbers
+      → AllZip (IsFilled sizes definitions count) numbers shards
+      → (length shards ≡ count) × AreFilled sizes definitions shards
+  filled_in_order count numbers shards are_numbers each =
+      let size : length shards ≡ count =
+        the-sym (AllZip-length _ numbers shards each) ∙ are_numbers.size in
+      (size,
+        λ index default inside. rw size (
+          rw (are_numbers.each index (omega only (inside, size))) at (
+            AllZip-at (IsFilled sizes definitions count) numbers shards index 0 default each
+              inside)))
 
-take_more : (definitions : List Definition)
-    → sum_by (λ it. footprint it.contents) definitions
-      ≤ sum_by (λ it. footprint it.contents) (map stubbed definitions)
-take_more [] = omega only
-take_more (it ∷ rest) =
-    let room = λ (own : Definition). footprint own.contents in
-    rw (sum_by-cons room it rest, sum_by-cons room (stubbed it) (map stubbed rest))
-      (omega only (takes_more it.contents, take_more rest))
+  mod _ (table : Table) (has_shards : IsCount (length table.shards))
+      (filled : AreFilled sizes definitions table.shards)
+      (agree : All (λ it. it.conflict ≡ None) table.shards) where
+    abbrev count : ℕ
+    count = length table.shards
 
-could_lay_out :
-    (definitions : List Definition) → CanLayOut (map stubbed definitions) → CanLayOut definitions
-could_lay_out all can = record {
-  are_distinct = λ i j d before inside same.
-      can.are_distinct i j (stubbed d) before (omega only (inside, length-map all stubbed)) (
-        ap symbol_of (get_or-map all d i stubbed)
-        ∙ same
-        ∙ sym (ap symbol_of (get_or-map all d j stubbed)));
-  are_placeable = λ k d inside. was_placeable (get_or all k d) (
-      subst IsPlaceable (get_or-map all d k stubbed)
-        (can.are_placeable k (stubbed d) (omega only (inside, length-map all stubbed))));
-  fits = omega only (can.fits, take_more all);
-  can_align = λ k d inside. omega only (take_more all, keeps_align (get_or all k d).contents,
-      rw (get_or-map all d k stubbed) at
-        (can.can_align k (stubbed d) (omega only (inside, length-map all stubbed))));
-}
+    mod _ (symbol : Symbol) (default : Shard) where
+      abbrev index : ℕ
+      index = shard_of (key_of symbol) count
 
-pub can_lay_out_first : (objects : List Object)
-    → CanLayOut (definitions_of (as_linked objects))
-    → CanLayOut (definitions_of objects)
-can_lay_out_first objects =
-    by_size (λ it. CanLayOut (definitions_of it) → CanLayOut (definitions_of objects)) objects
-      (λ _ can. can) λ _ can. could_lay_out _ (subst CanLayOut (stubbed_definitions objects) can)
+      abbrev shard : Shard
+      shard = get_or table.shards index default
+
+      inside : index < count
+      inside = shard_of-inside _ count has_shards
+
+      looks_there : find_in table symbol ≡ get eqb shard.entries (key_of symbol)
+      looks_there = rw (get_elem?-eq-get_or table.shards default {n = index} inside)
+
+      shard_finds :
+          Finds sizes
+            (λ it. shard_of (key_of it) count ≡ index)
+            (λ it. get eqb shard.entries (key_of it))
+            definitions
+      shard_finds = rw (agree index default inside) at (filled index default inside)
+
+    default : Shard
+    default = first_of table.shards has_shards.0
+
+    pub shards_find : Finds sizes (λ _. ⊤) (find_in table) definitions
+    shards_find = record {
+      has_each = λ k d within _.
+          let symbol = symbol_of (get_or definitions k d) in
+          rw (looks_there symbol default) ((shard_finds symbol default).has_each k d within refl);
+      has_only = λ symbol found.
+          (shard_finds symbol default).has_only symbol (rw (looks_there symbol default) at found);
+      are_distinct = λ i j d before within _.
+          (shard_finds (symbol_of (get_or definitions j d)) default).are_distinct i j d before
+            within refl;
+    }

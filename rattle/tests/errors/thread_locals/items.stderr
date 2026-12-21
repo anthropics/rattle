@@ -1,19 +1,8 @@
-error: expected a thread local, or a type that has `uses`
- --> items.rt:8:21
-  |
-8 | #[thread_local(uses(SHARED))]
-  |                     ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this attribute is given twice
-  --> items.rt:12:3
-   |
-12 | #[thread_local(uses(USER))]
-   |   ^^^^^^^^^^^^
+#[thread_local = "no"]
+static COUNT: u8 = 0;
 
-error: this needs a body or a value
-  --> items.rt:15:1
-   |
-15 | static NO_VALUE: u8;
-   | ^^^^^^^^^^^^^^^^^^^^
-
-found 3 errors
+#[thread_local(after(COUNT))]
+static OTHER: u8 = 0;

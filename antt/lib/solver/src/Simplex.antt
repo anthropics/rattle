@@ -1,323 +1,453 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The search for a certificate of `Linear`. Nothing is proved of it: `Linear` checks what it finds.
--- Each product of facts that may serve is a column, and each monomial a row, which says that it cancels.
--- The simplex method looks for multipliers of the columns, none negative, with one positive on a strict column.
-from Prim.Native.Nat use Ordering, compare, pred, suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌
-from solver.Algebra use Numbers
-from solver.Exponent use at
-use solver.Linear
-from solver.Linear use Certificate, Fact, Factor, given, natural, square
-use solver.Numbers.Q
-from solver.Numbers.Q use Q, frac
-use solver.Numbers.Z
-from solver.Numbers.Z use Z, neg_suc, pos
-use solver.Poly
-from solver.Poly use Base, Exp, Mono, Poly, by_order, cast, factor, nil, term, unit
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
+-- `tauto (over L & h & k) (reify atoms) tt` proves what follows from the listed facts by classical propositional logic, in `L : Logic Ω`.
+-- It reads the connectives of L under `El`, and around it `¬`, `×`, `→`, `↔`, `⊎`, `∨₁`, `∥ ∥₁` and `Unit`. All else is an atom, a product of four or more parts too.
+-- Facts and goal lie in the universe of `El`, or are ⊥.
+-- The goal has to end in `El`, `¬` or ⊥. `not_not` proves the double negation of any goal that follows; where there is no Ω, take `types {κ}` for L.
+from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌
+from solver.Algebra use Holds
+from solver.Exponent use at, by_order_ind, of_compare
+from solver.Facts use Facts, Passes, of_Passes
+pub from solver.Facts use ◌&◌
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from std.HLevel use ⊥_prop
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ⊎_elim, ◌↔◌, ◌⊎◌
+from std.Path use ap₂, subst, sym, transport, ◌≡◌
 
--- An equation: the sum of the multipliers times these numbers is 0. The columns ascend, and no number is 0.
-pub data Row : Type 0 where
-  end : Row
-  cell : ℕ → Z → Row → Row
+-- A universe of propositions, each of which follows from its double negation.
+pub record Logic {ℓ κ} (Ω : Type ℓ) : Type (ℓ ⊔ (κ + 1)) where
+  pub El : Ω → Type κ
+  pub top : Ω
+  pub bot : Ω
+  pub neg : Ω → Ω
+  pub and : Ω → Ω → Ω
+  pub or : Ω → Ω → Ω
+  pub imp : Ω → Ω → Ω
+  pub iff : Ω → Ω → Ω
+  pub stable : (p : Ω) → ¬ ¬ El p → El p
+  pub top-in : El top
+  pub bot-out : ¬ El bot
+  pub neg_iff : (p : Ω) → El (neg p) ↔ (¬ El p)
+  pub and_iff : (p q : Ω) → El (and p q) ↔ (El p × El q)
+  pub not-or_iff : (p q : Ω) → (¬ El (or p q)) ↔ (¬ El p × ¬ El q)
+  pub imp_iff : (p q : Ω) → El (imp p q) ↔ (El p → El q)
+  pub iff_iff : (p q : Ω) → El (iff p q) ↔ (El p ↔ El q)
 
-abbrev pub gcd : ℕ → ℕ → ℕ
-gcd = Q.gcd 100000
+-- ---- the search: it assumes the facts and denies the goal, and has to meet an atom and its denial in every case
+-- the atoms that hold, and those that fail
+abbrev pub Known : Type 0
+Known = List ℕ × List ℕ
 
-abbrev pub lcm : ℕ → ℕ → ℕ
-lcm a b = a / gcd a b * b
+-- the cases that wait
+abbrev pub Later : Type 0
+Later = Known → Bool
 
-abbrev pub entry : ℕ → Row → Z
-entry e end = pos 0
-entry e (cell i x r) = elim (compare i e) [
-  | Ordering.lt ↦ entry e r
-  | Ordering.eq ↦ x
-  | Ordering.gt ↦ pos 0
+-- what is still to be assumed
+abbrev pub Rest : Type 0
+Rest = Later → Later
+
+-- how to assume a statement, or its denial
+abbrev pub Step : Type 0
+Step = Bool → Rest → Rest
+
+abbrev pub member : ℕ → List ℕ → Bool
+member i [] = false
+member i (j ∷ l) = elim (compare i j) [
+  | Ordering.lt ↦ member i l
+  | Ordering.eq ↦ true
+  | Ordering.gt ↦ member i l
 ]
 
-abbrev pub scale : Z → Row → Row
-scale a end = end
-scale a (cell i x r) = cell i (Z.mul a x) (scale a r)
+abbrev pub literal : ℕ → Step
+literal i true rest later k = let on = rest later (i ∷ k.0, k.1) in member i k.1 || on
+literal i false rest later k = let on = rest later (k.0, i ∷ k.1) in member i k.0 || on
 
-abbrev pub keep : ℕ → Z → Row → Row
-keep i x r = cond (Z.is_zero x) r (cell i x r)
+abbrev pub done : Rest
+done later = later
 
--- the cell, what `rest` adds, and b times the row
-abbrev pub merge : Z → ℕ → Z → (Row → Row) → Row → Row
-merge b i x rest end = cell i x (rest end)
-merge b i x rest (cell j y r) = elim (compare i j) [
-  | Ordering.lt ↦ cell i x (rest (cell j y r))
-  | Ordering.eq ↦ keep i (Z.add x (Z.mul b y)) (rest r)
-  | Ordering.gt ↦ cell j (Z.mul b y) (merge b i x rest r)
-]
+abbrev pub verum : Step
+verum true rest = rest
+verum false rest = λ later k. true
 
--- a times the first row and b times the second
-abbrev pub combine : Z → Z → Row → Row → Row
-combine a b end = scale b
-combine a b (cell i x s) = merge b i (Z.mul a x) (combine a b s)
+abbrev pub negated : Step → Step
+negated a true = a false
+negated a false = a true
 
-abbrev pub content : Row → ℕ → ℕ
-content end g = g
-content (cell i x r) zero = content r (Z.abs x)
-content (cell i x r) (suc zero) = 1
-content (cell i x r) (suc (suc g)) = content r (gcd (Z.abs x) (suc (suc g)))
+-- The two cases of a denial wait until nothing else is left, and exclude one another.
+abbrev pub conj : Step → Step → Step
+conj a b true rest later = a true (b true rest) later
+conj a b false rest later = rest λ k. a false done later k && a true (b false done) later k
 
-abbrev pub divide : ℕ → Row → Row
-divide g end = end
-divide g (cell i x r) = cell i (Z.div_nat x g) (divide g r)
+abbrev pub disj : Step → Step → Step
+disj a b = negated (conj (negated a) (negated b))
 
-abbrev pub reduce : Row → Row
-reduce r = let g = content r 0 in by_order (compare g 1) r r (divide g r)
+abbrev pub impl : Step → Step → Step
+impl a b = negated (conj a (negated b))
 
--- The second row without column e, by the first, whose number there is negative. The signs of its basic column stay.
-abbrev pub eliminate : ℕ → Row → Row → Row
-eliminate e r s =
-    let x = entry e s in cond (Z.is_zero x) s (reduce (combine (Z.neg (entry e r)) x s r))
+abbrev pub equiv : Step → Step → Step
+equiv a b true rest later = rest λ k. a true (b true done) later k && a false (b false done) later k
+equiv a b false rest later =
+    rest λ k. a true (b false done) later k && a false (b true done) later k
 
-abbrev pub skip : ℕ → Z → (Row → Row) → Row → Row
-skip i x rest end = cell i x (rest end)
-skip i x rest (cell j y d) = elim (compare i j) [
-  | Ordering.lt ↦ cell i x (rest (cell j y d))
-  | Ordering.eq ↦ rest d
-  | Ordering.gt ↦ skip i x rest d
-]
+pub halves : (a b : Bool) → Holds (a && b) → Holds a × Holds b
+halves true b t = (tt, t)
+halves false b t = absurd t
 
--- the first row without the columns of the second
-abbrev pub without : Row → Row → Row
-without end = λ d. end
-without (cell i x s) = skip i x (without s)
+pub second : (a b : Bool) → Holds (a || b) → ¬ Holds a → Holds b
+second true b t n = absurd (n tt)
+second false b t n = t
 
-abbrev pub first_positive : Row → Option ℕ
-first_positive end = none
-first_positive (cell i (pos n) r) = some i
-first_positive (cell i (neg_suc n) r) = first_positive r
+abbrev All {κ} : (ℕ → Type κ) → List ℕ → Type κ
+All P [] = Unit
+All P (i ∷ l) = P i × All P l
 
-abbrev pub first_negative : Row → Option ℕ
-first_negative end = none
-first_negative (cell i (pos n) r) = first_negative r
-first_negative (cell i (neg_suc n) r) = some i
+of_member {κ} : (P : ℕ → Type κ) (i : ℕ) (l : List ℕ) → All P l → Holds (member i l) → P i
+of_member P i [] h = absurd
+of_member P i (j ∷ l) h =
+    by_order_ind (λ r. Holds r → P i) (compare i j) (of_member P i l h.1)
+      (λ e _. subst P (sym (of_compare i j e)) h.0) (of_member P i l h.1)
 
-abbrev pub is_none : Option ℕ → Bool
-is_none none = true
-is_none (some i) = false
+mod _ {κ} (V : ℕ → Type κ) where
+  abbrev Refutes : Later → Type κ
+  Refutes later = (k : Known) → All V k.0 → All (λ i. ¬ V i) k.1 → ¬ Holds (later k)
 
--- the column of the greatest number, if that is greater than n
-abbrev pub greatest : Row → ℕ → Option ℕ → Option ℕ
-greatest end n best = best
-greatest (cell i (pos k) r) n best = elim (compare n k) [
-  | Ordering.lt ↦ greatest r k (some i)
-  | _ ↦ greatest r n best
-]
-greatest (cell i (neg_suc k) r) n best = greatest r n best
+  abbrev Keeps : Rest → Type κ
+  Keeps rest = (later : Later) → Refutes later → Refutes (rest later)
 
--- the column of the number that is least in size, and that number
-abbrev pub least : Row → ℕ → Z → ℕ × Z
-least end j y = (j, y)
-least (cell i x r) j y = elim (compare (Z.abs y) (Z.abs x)) [
-  | Ordering.lt ↦ least r j y
-  | _ ↦ least r i x
-]
+  record Sound {μ} (A : Type μ) (a : Step) : Type (κ ⊔ μ) where
+    assumed : A → (rest : Rest) → Keeps rest → Keeps (a true rest)
+    denied : ¬ A → (rest : Rest) → Keeps rest → Keeps (a false rest)
 
--- A row with its basic column, where its number is negative and those of the other rows are 0.
-abbrev pub Basic : Type 0
-Basic = ℕ × Row
+  sound-literal : (i : ℕ) → Sound (V i) (literal i)
+  sound-literal i = record {
+    assumed = λ x rest h later r k p q t.
+        h later r (i ∷ k.0, k.1) (x, p) q
+          (second (member i k.1) _ t λ m. of_member (λ j. ¬ V j) i k.1 q m x);
+    denied = λ n rest h later r k p q t.
+        h later r (k.0, i ∷ k.1) p (n, q)
+          (second (member i k.0) _ t λ m. n (of_member V i k.0 p m));
+  }
 
--- Column 0 holds a positive number by which each equation is moved. That decides ties, and changes no answer.
-abbrev pub moved : Basic → Basic
-moved r = (r.0, cell 0 (pos (Z.abs (entry r.0 r.1) * suc (r.0 * 7919 % 1009))) r.1)
+  sound-verum {μ} : {A : Type μ} → A → Sound A verum
+  sound-verum x = record { assumed = λ _ rest h. h; denied = λ n. absurd (n x) }
 
-abbrev pub unmoved : Row → Row
-unmoved end = end
-unmoved (cell zero x r) = r
-unmoved (cell (suc i) x r) = cell (suc i) x r
+  sound-negated {μ} : {A : Type μ} {a : Step} → Sound A a → Sound (¬ A) (negated a)
+  sound-negated s = record {
+    assumed = s.denied;
+    denied = λ n rest h later r k p q t. n λ x. s.assumed x rest h later r k p q t;
+  }
 
--- Of the rows that are negative at e, one that is negative throughout, or else the one that bounds e most.
-abbrev pub leaving : ℕ → List Basic → Option Basic → Option Basic
-leaving e [] best = best
-leaving e (r ∷ rs) best = elim (entry e r.1) [
-  | pos _ ↦ leaving e rs best
-  | neg_suc _ ↦ elim (first_positive (unmoved r.1)) [
-    | none ↦ some r
-    | some _ ↦ elim best [
-      | none ↦ leaving e rs (some r)
-      | some b ↦
-          let bound = λ (s : Basic) (t : Basic). Z.abs (entry 0 s.1) * Z.abs (entry e t.1) in
-          leaving e rs (some (by_order (compare (bound r b) (bound b r)) r b b))
-    ]
-  ]
-]
+  sound-conj {μ ν} :
+      {A : Type μ} {B : Type ν} {a b : Step} → Sound A a → Sound B b → Sound (A × B) (conj a b)
+  sound-conj {a} {b} s z = record {
+    assumed = λ x rest h. s.assumed x.0 (b true rest) (z.assumed x.1 rest h);
+    denied = λ n rest h later r.
+        h (λ k. a false done later k && a true (b false done) later k)
+          λ k p q t.
+            let u = halves (a false done later k) (a true (b false done) later k) t in
+            s.denied
+              (λ x.
+                s.assumed x (b false done) (z.denied (λ y. n (x, y)) done λ _ w. w) later r k p q
+                  u.1)
+              done (λ _ w. w) later r k p q u.0;
+  }
 
-abbrev pub pivot : ℕ → Basic → List Basic → List Basic
-pivot e r [] = []
-pivot e r (s ∷ rs) =
-    let other : Basic = (s.0, eliminate e r.1 s.1) in
-    by_order (compare r.0 s.0) other (e, r.1) other ∷ pivot e r rs
+  sound-equiv {μ} : {A B : Type μ} {a b : Step} → Sound A a → Sound B b → Sound (A ↔ B) (equiv a b)
+  sound-equiv {A} {B} {a} {b} s z = record {
+    assumed = λ e rest h later r.
+        h (λ k. a true (b true done) later k && a false (b false done) later k)
+          λ k p q t.
+            let u = halves (a true (b true done) later k) (a false (b false done) later k) t in
+            let n : ¬ A =
+              λ x. s.assumed x (b true done) (z.assumed (e.0 x) done λ _ w. w) later r k p q u.0 in
+            s.denied n (b false done) (z.denied (λ y. n (e.1 y)) done λ _ w. w) later r k p q u.1;
+    denied = λ n rest h later r.
+        h (λ k. a true (b false done) later k && a false (b true done) later k)
+          λ k p q t.
+            let u = halves (a true (b false done) later k) (a false (b true done) later k) t in
+            let m : ¬ A = λ x.
+              s.assumed x (b false done) (z.denied (λ y. n (λ _. y, λ _. x)) done λ _ w. w) later r
+                k p q u.0 in
+            n (λ x. absurd (m x),
+              λ y. absurd (s.denied m (b true done) (z.assumed y done λ _ w. w) later r k p q u.1));
+  }
 
-abbrev pub common : ℕ → List Basic → ℕ
-common e [] = 1
-common e (r ∷ rs) =
-    let rest = common e rs in cond (Z.is_zero (entry e r.1)) rest (lcm (Z.abs (entry r.0 r.1)) rest)
+  -- only the double negation counts
+  alike {μ ν} :
+      {A : Type μ} {B : Type ν} {a : Step} → (B → ¬ ¬ A) → (¬ B → ¬ A) → Sound A a → Sound B a
+  alike f g s = record {
+    assumed = λ y rest h later r k p q t. f y λ x. s.assumed x rest h later r k p q t;
+    denied = λ n. s.denied (g n);
+  }
 
--- the multipliers of the basic columns, where that of column e is n
-abbrev pub ray : ℕ → ℕ → List Basic → List (ℕ × ℕ)
-ray e n [] = [ (e, n) ]
-ray e n (r ∷ rs) =
-    let x = entry e r.1 in
-    elim (Z.is_zero x) [
-      | true ↦ ray e n rs
-      | false ↦ (r.0, n / Z.abs (entry r.0 r.1) * Z.abs x) ∷ ray e n rs
-    ]
+  of_iff {μ ν} : {A : Type μ} {B : Type ν} {a : Step} → (B ↔ A) → Sound A a → Sound B a
+  of_iff e = alike (λ y n. n (e.0 y)) λ n x. n (e.1 x)
 
--- A row that is negative throughout makes its multipliers 0, so its columns go.
-abbrev pub simplex : ℕ → List Basic → Row → List (ℕ × ℕ)
-simplex zero rows goal = []
-simplex (suc fuel) rows goal = elim (greatest (unmoved goal) 0 none) [
-  | none ↦ []
-  | some e ↦ elim (leaving e rows none) [
-    | none ↦ ray e (common e rows) rows
-    | some r ↦
-        let d = unmoved r.1 in
-        elim (first_positive d) [
-          | none ↦ simplex fuel (map (λ s. (s.0, without s.1 d)) rows) (without goal d)
-          | some _ ↦ simplex fuel (pivot e r rows) (eliminate e r.1 goal)
-        ]
-  ]
-]
+  sound-disj {μ} : {A B C : Type μ} {a b : Step}
+      → ((¬ C) ↔ (¬ A × ¬ B))
+      → Sound A a
+      → Sound B b
+      → Sound C (disj a b)
+  sound-disj e s z =
+      alike (λ c n. n λ w. e.1 w c) (λ n m. m (e.0 n))
+        (sound-negated (sound-conj (sound-negated s) (sound-negated z)))
 
-abbrev pub clear : List Basic → Row → Row
-clear [] t = t
-clear (r ∷ rs) t = clear rs (eliminate r.0 r.1 t)
+  sound-impl {μ} : {A B : Type μ} {a b : Step} → Sound A a → Sound B b → Sound (A → B) (impl a b)
+  sound-impl s z =
+      alike (λ f n. n λ w. w.1 (f w.0)) (λ n m. n λ x. absurd (m (x, λ y. n λ _. y)))
+        (sound-negated (sound-conj s (sound-negated z)))
 
-abbrev pub with_basic : Row → Option Basic
-with_basic end = none
-with_basic (cell i x r) =
-    let p = least r i x in
-    some (p.0, cond (Z.is_nonneg p.1) (scale Z.minus_one (cell i x r)) (cell i x r))
+-- ---- what is read
+pub data Formula : Type 0 where
+  atom : ℕ → Formula
+  top bot : Formula
+  neg : Formula → Formula
+  and or imp iff : Formula → Formula → Formula
 
-abbrev pub gauss : List Row → List Basic → Row → List (ℕ × ℕ)
-gauss [] done goal = simplex 100000 (map moved done) goal
-gauss (t ∷ ts) done goal = elim (with_basic (clear done t)) [
-  | none ↦ gauss ts done goal
-  | some r ↦ gauss ts (r ∷ map (λ s. (s.0, eliminate r.0 r.1 s.1)) done) (eliminate r.0 r.1 goal)
-]
+pub data Statement : Type 0 where
+  other : ℕ → Statement
+  holds : Formula → Statement
+  trivial : Statement
+  never vacuous merely : Statement → Statement
+  both either implies : Statement → Statement → Statement
+  three : Statement → Statement → Statement → Statement
 
--- the columns of the rows that have one sign
-abbrev pub useless : List Row → Row
-useless [] = end
-useless (r ∷ rs) =
-    let rest = useless rs in
-    cond (is_none (first_positive r)) (combine Z.one Z.one r rest)
-      (cond (is_none (first_negative r)) (combine Z.minus_one Z.one r rest) rest)
+pub data Claims : Type 0 where
+  none : Claims
+  absurdity : Claims → Claims
+  claim : Claims → Statement → Claims
 
-abbrev pub prune : ℕ → List Row → Row → List (ℕ × ℕ)
-prune zero rows goal = gauss rows [] goal
-prune (suc fuel) rows goal = elim (useless rows) [
-  | end ↦ gauss rows [] goal
-  | cell i x d ↦ prune fuel (map (λ r. without r (cell i x d)) rows) (without goal (cell i x d))
-]
+pub ruleset atoms = (atom, other)
 
-abbrev pub add_new : ℕ → List ℕ → List ℕ
-add_new i [] = [ i ]
-add_new i (j ∷ l) = elim (compare i j) [
-  | Ordering.lt ↦ i ∷ j ∷ l
-  | Ordering.eq ↦ j ∷ l
-  | Ordering.gt ↦ j ∷ add_new i l
-]
+abbrev pub formula : Formula → Step
+formula (atom i) = literal (2 * i)
+formula top = verum
+formula bot = negated verum
+formula (neg a) = negated (formula a)
+formula (and a b) = conj (formula a) (formula b)
+formula (or a b) = disj (formula a) (formula b)
+formula (imp a b) = impl (formula a) (formula b)
+formula (iff a b) = equiv (formula a) (formula b)
 
-mod _ {C : Type 0} (K : Numbers C) (ratio : C → Q) where
-  abbrev pub denominator : Poly C → ℕ
-  denominator nil = 1
-  denominator (term c m p) = elim (ratio c) [ frac a d ↦ lcm (suc d) (denominator p) ]
+abbrev pub statement : Statement → Step
+statement (other i) = literal (suc (2 * i))
+statement (holds a) = formula a
+statement trivial = verum
+statement (never s) = negated (statement s)
+statement (vacuous s) = verum
+statement (merely s) = statement s
+statement (both s t) = conj (statement s) (statement t)
+statement (either s t) = disj (statement s) (statement t)
+statement (implies s t) = impl (statement s) (statement t)
+statement (three s t u) = conj (statement s) (conj (statement t) (statement u))
 
-  abbrev pub Table : Type 0
-  Table = List (Mono C × Row)
+abbrev pub claims : Claims → Step
+claims none = verum
+claims (absurdity c) = negated verum
+claims (claim c s) = conj (claims c) (statement s)
 
-  abbrev pub into : ℕ → Z → Mono C → (Table → Table) → Table → Table
-  into j x m rest [] = (m, cell j x end) ∷ rest []
-  into j x m rest (r ∷ t) = elim (Poly.order K m r.0) [
-    | Ordering.lt ↦ r ∷ into j x m rest t
-    | Ordering.eq ↦ (m, cell j x r.1) ∷ rest t
-    | Ordering.gt ↦ (m, cell j x end) ∷ rest (r ∷ t)
-  ]
+abbrev pub follows : Claims → Claims → Bool
+follows f g = claims f true (claims g false done) (λ k. false) ([], [])
 
-  -- n times the polynomial, as column j
-  abbrev pub put : ℕ → ℕ → Poly C → Table → Table
-  put j n nil = λ t. t
-  put j n (term c m p) =
-      into j (elim (ratio c) [ frac a d ↦ Z.mul a (pos (n / suc d)) ]) m (put j n p)
+-- it follows from its double negation
+abbrev pub is_stable : Statement → Bool
+is_stable (holds a) = true
+is_stable trivial = true
+is_stable (never s) = true
+is_stable (vacuous s) = true
+is_stable (both s t) = is_stable s && is_stable t
+is_stable (implies s t) = is_stable t
+is_stable (three s t u) = is_stable s && (is_stable t && is_stable u)
+is_stable s = false
 
-  abbrev pub table : ℕ → List (Fact C) → Table
-  table j [] = []
-  table j (f ∷ fs) = put j (denominator f.1) f.1 (table (suc j) fs)
+abbrev pub all_stable : Claims → Bool
+all_stable none = true
+all_stable (absurdity c) = true
+all_stable (claim c s) = all_stable c && is_stable s
 
-  abbrev pub strict : ℕ → List (Fact C) → Row
-  strict j [] = end
-  strict j (f ∷ fs) = let rest = strict (suc j) fs in cond f.0 (cell j Z.one rest) rest
+-- No term has this type.
+pub data GoalNotStable : Type 0 where
 
-  abbrev pub evident_factor : Base C → Exp → ℕ → Option (Factor C)
-  evident_factor (cast i) e k = some (natural i e k)
-  evident_factor b e k = elim (k % 2) [
-    | zero ↦ none
-    | suc _ ↦ some (square (Poly.of_base K b e (k / 2)))
-  ]
+abbrev pub IfStable : Bool → Type 0 → Type 0
+IfStable true A = A
+IfStable false A = GoalNotStable
 
-  -- a monomial as a product of casts and squares
-  abbrev pub evident : Mono C → Option (List (Factor C))
-  evident unit = some []
-  evident (factor b e k m) = elim (evident_factor b e k) [
-    | none ↦ none
-    | some x ↦ elim (evident m) [ none ↦ none | some xs ↦ some (x ∷ xs) ]
-  ]
+pub of_IfStable : (b : Bool) (A : Type 0) → IfStable b A → Holds b × A
+of_IfStable true A t = (tt, t)
+of_IfStable false A t = elim t [ ]
 
-  abbrev pub evident_rows : Table → List (List (Factor C))
-  evident_rows [] = []
-  evident_rows (r ∷ t) = elim (evident r.0) [
-    | none ↦ evident_rows t
-    | some xs ↦ xs ∷ evident_rows t
-  ]
+pub over {ℓ κ} : {Ω : Type ℓ} (L : Logic {ℓ, κ} Ω) → Facts L (Unit {κ})
+over L = record { out = tt }
 
-  abbrev pub casts_in : Mono C → List ℕ → List ℕ
-  casts_in unit l = l
-  casts_in (factor (cast i) e k m) l = add_new i (casts_in m l)
-  casts_in (factor b e k m) l = casts_in m l
+mod _ {ℓ κ} {Ω : Type ℓ} (L : Logic {ℓ, κ} Ω) where
+  abbrev pub run : List Ω → Formula → Ω
+  run ρ (atom i) = at L.top ρ i
+  run ρ top = L.top
+  run ρ bot = L.bot
+  run ρ (neg a) = L.neg (run ρ a)
+  run ρ (and a b) = L.and (run ρ a) (run ρ b)
+  run ρ (or a b) = L.or (run ρ a) (run ρ b)
+  run ρ (imp a b) = L.imp (run ρ a) (run ρ b)
+  run ρ (iff a b) = L.iff (run ρ a) (run ρ b)
 
-  abbrev pub casts : Table → List ℕ
-  casts [] = []
-  casts (r ∷ t) = casts_in r.0 (casts t)
+  abbrev pub says : List Ω → List (Type κ) → Statement → Type κ
+  says ρ τ (other i) = at (Unit {κ}) τ i
+  says ρ τ (holds a) = L.El (run ρ a)
+  says ρ τ trivial = Unit {κ}
+  says ρ τ (never s) = ¬ says ρ τ s
+  says ρ τ (vacuous s) = ⊥ → says ρ τ s
+  says ρ τ (merely s) = ∥ says ρ τ s ∥₁
+  says ρ τ (both s t) = says ρ τ s × says ρ τ t
+  says ρ τ (either s t) = says ρ τ s ⊎ says ρ τ t
+  says ρ τ (implies s t) = says ρ τ s → says ρ τ t
+  says ρ τ (three s t u) = says ρ τ s × says ρ τ t × says ρ τ u
 
-  abbrev pub singles : ℕ → List (Fact C) → List (List (Factor C))
-  singles i [] = []
-  singles i (f ∷ fs) = [ given i ] ∷ singles (suc i) fs
+  abbrev pub say {μ} : List Ω → List (Type κ) → Claims → Type (κ ⊔ μ)
+  say ρ τ none = Unit {κ ⊔ μ}
+  say ρ τ (absurdity c) = say ρ τ c × ⊥
+  say ρ τ (claim c s) = say ρ τ c × says ρ τ s
 
-  abbrev pub pairs : List (List (Factor C)) → List (List (Factor C))
-  pairs [] = []
-  pairs (x ∷ xs) = map (x ++◌) (x ∷ xs) ++ pairs xs
+  mod _ (ρ : List Ω) (τ : List (Type κ)) where
+    abbrev of_kind : ℕ → ℕ → Type κ
+    of_kind zero i = L.El (at L.top ρ i)
+    of_kind (suc k) i = at (Unit {κ}) τ i
 
-  -- the certificate among these products and those of their monomials that are never negative, 1 among them
-  abbrev pub among : List (Fact C) → List (List (Factor C)) → Certificate C
-  among fs listed =
-      let some_columns = map (Linear.product K fs 0) listed in
-      let more = evident_rows (table 0 some_columns) in
-      let columns = map (Linear.product K fs 0) more ++ some_columns in
-      map
-        (λ y. (pred (y.1 * denominator (at (false, nil) columns (pred y.0)).1),
-          at [] (more ++ listed) (pred y.0)))
-        (prune 1000 (map (λ r. r.1) (table 1 columns)) (strict 1 columns))
+    -- the atoms of Ω have the even numbers
+    abbrev V : ℕ → Type κ
+    V n = of_kind (n % 2) (n / 2)
 
-  abbrev pub linear : List (Fact C) → Certificate C
-  linear fs = among fs (singles 0 fs)
+    sound-atom : (n k i : ℕ) → n % 2 ≡ k → n / 2 ≡ i → Sound V (of_kind k i) (literal n)
+    sound-atom n k i e f = subst (λ A. Sound V A (literal n)) (ap₂ of_kind e f) (sound-literal V n)
 
-  -- failing that, also the products of two among the facts, the casts and these squares
-  abbrev pub nonlinear : List (Poly C) → List (Fact C) → Certificate C
-  nonlinear squares fs = elim (linear fs) [
-    | c ∷ cs ↦ c ∷ cs
-    | [] ↦
-        let xs =
-          singles 0 fs
-          ++ map (λ i. [ natural i [] 0 ]) (casts (table 0 fs))
-          ++ map (λ p. [ square p ]) squares in
-        among fs (xs ++ pairs xs)
-  ]
+    sound-formula : (a : Formula) → Sound V (L.El (run ρ a)) (formula a)
+    sound-formula (atom i) = sound-atom (2 * i) 0 i omega omega
+    sound-formula top = sound-verum V L.top-in
+    sound-formula bot =
+        alike V (λ x. absurd (L.bot-out x)) (λ _ n. n (tt {0})) (sound-negated V (sound-verum V tt))
+    sound-formula (neg a) = of_iff V (L.neg_iff _) (sound-negated V (sound-formula a))
+    sound-formula (and a b) =
+        of_iff V (L.and_iff _ _) (sound-conj V (sound-formula a) (sound-formula b))
+    sound-formula (or a b) = sound-disj V (L.not-or_iff _ _) (sound-formula a) (sound-formula b)
+    sound-formula (imp a b) =
+        of_iff V (L.imp_iff _ _) (sound-impl V (sound-formula a) (sound-formula b))
+    sound-formula (iff a b) =
+        of_iff V (L.iff_iff _ _) (sound-equiv V (sound-formula a) (sound-formula b))
+
+    sound-statement : (s : Statement) → Sound V (says ρ τ s) (statement s)
+    sound-statement (other i) = sound-atom (suc (2 * i)) 1 i omega omega
+    sound-statement (holds a) = sound-formula a
+    sound-statement trivial = sound-verum V tt
+    sound-statement (never s) = sound-negated V (sound-statement s)
+    sound-statement (vacuous s) = sound-verum V absurd
+    sound-statement (merely s) =
+        alike V (λ x n. ∥∥₁_rec ⊥_prop n x) (λ n x. n ∣ x ∣₁) (sound-statement s)
+    sound-statement (both s t) = sound-conj V (sound-statement s) (sound-statement t)
+    sound-statement (either s t) =
+        sound-disj V (λ n. (λ x. n (inl x), λ y. n (inr y)), λ w. ⊎_elim w.0 w.1)
+          (sound-statement s) (sound-statement t)
+    sound-statement (implies s t) = sound-impl V (sound-statement s) (sound-statement t)
+    sound-statement (three s t u) =
+        of_iff V (λ x. (x.0, (x.1, x.2)), λ x. (x.0, x.1.0, x.1.1))
+          (sound-conj V (sound-statement s) (sound-conj V (sound-statement t) (sound-statement u)))
+
+    sound-claims {μ} : (c : Claims) → Sound V (say {μ} ρ τ c) (claims c)
+    sound-claims none = sound-verum V tt
+    sound-claims (absurdity c) =
+        alike V (λ x. absurd x.1) (λ _ n. n (tt {0})) (sound-negated V (sound-verum V tt))
+    sound-claims (claim c s) = sound-conj V (sound-claims c) (sound-statement s)
+
+    of_follows {μ} : (f g : Claims) → Holds (follows f g) → say {0} ρ τ f → ¬ ¬ say {μ} ρ τ g
+    of_follows f g t h n =
+        (sound-claims {0} f).assumed h (claims g false done)
+          ((sound-claims {μ} g).denied n done λ _ w. w) (λ k. false) (λ k p q u. u) ([], []) tt tt t
+
+    stable : (s : Statement) → Holds (is_stable s) → ¬ ¬ says ρ τ s → says ρ τ s
+    stable (holds a) t n = L.stable _ n
+    stable trivial t n = tt
+    stable (never s) t n = λ x. n λ m. m x
+    stable (vacuous s) t n = absurd
+    stable (both s z) t n =
+        let u = halves (is_stable s) (is_stable z) t in
+        (stable s u.0 λ m. n λ x. m x.0, stable z u.1 λ m. n λ x. m x.1)
+    stable (implies s z) t n = λ x. stable z t λ m. n λ f. m (f x)
+    stable (three s z y) t n =
+        let u = halves (is_stable s) (is_stable z && is_stable y) t in
+        let w = halves (is_stable z) (is_stable y) u.1 in
+        (stable s u.0 λ m. n λ x. m x.0, stable z w.0 λ m. n λ x. m x.1,
+          stable y w.1 λ m. n λ x. m x.2)
+    stable s t n = absurd t
+
+    stable_claims {μ} : (c : Claims) → Holds (all_stable c) → ¬ ¬ say {μ} ρ τ c → say {μ} ρ τ c
+    stable_claims none t n = tt
+    stable_claims (absurdity c) t n = absurd (n λ x. x.1)
+    stable_claims (claim c s) t n =
+        let u = halves (all_stable c) (is_stable s) t in
+        (stable_claims c u.0 λ m. n λ x. m x.0, stable s u.1 λ m. n λ x. m x.1)
+
+  -- what `reify` finds for the facts and the goal
+  abbrev pub Read {μ} : Type κ → Type μ → Type (ℓ ⊔ ((κ ⊔ μ) + 1))
+  Read F G =
+      (ρ : List Ω) × (τ : List (Type κ)) × (f : Claims) × (g : Claims) × (say {0} ρ τ f ≡ F)
+      × (say {μ} ρ τ g ≡ (Unit {κ ⊔ μ} × G))
+
+pub not_not {ℓ κ μ} : {Ω : Type ℓ} {L : Logic {ℓ, κ} Ω} {F : Type κ} {G : Type μ}
+    → Facts L F
+    → (q : Read L F G) → Passes (follows q.2 q.3)
+    → ¬ ¬ G
+not_not {L} h (ρ, τ, f, g, e, e') t n =
+    of_follows {ℓ, κ, μ} L ρ τ f g (of_Passes _ t) (transport (sym e) h.out)
+      λ x. n (transport e' x).1
+
+pub tauto {ℓ κ μ} : {Ω : Type ℓ} {L : Logic {ℓ, κ} Ω} {F : Type κ} {G : Type μ}
+    → Facts L F
+    → (q : Read L F G) → IfStable (all_stable q.3) (Passes (follows q.2 q.3))
+    → G
+tauto {L} h (ρ, τ, f, g, e, e') t =
+    let (s, u) = of_IfStable (all_stable g) (Passes (follows f g)) t in
+    (transport e' (
+      stable_claims {ℓ, κ, μ} L ρ τ g s
+        (of_follows {ℓ, κ, μ} L ρ τ f g (of_Passes _ u) (transport (sym e) h.out)))).1
+
+-- ---- the types that follow from their double negation
+pub record Stable {κ} : Type (κ + 1) where
+  pub type : Type κ
+  pub stable : ¬ ¬ type → type
+
+mod _ {κ} where
+  abbrev denial : Type κ → Stable {κ}
+  denial A = record { type = ¬ A; stable = λ n x. n λ m. m x }
+
+  abbrev pair : Stable {κ} → Stable {κ} → Stable {κ}
+  pair p q = record {
+    type = p.type × q.type;
+    stable = λ n. (p.stable λ m. n λ x. m x.0, q.stable λ m. n λ x. m x.1);
+  }
+
+  abbrev arrow : Stable {κ} → Stable {κ} → Stable {κ}
+  arrow p q = record { type = p.type → q.type; stable = λ n x. q.stable λ m. n λ f. m (f x) }
+
+  pub types : Logic {κ + 1, κ} (Stable {κ})
+  types = record {
+    El = λ p. p.type;
+    top = record { type = Unit; stable = λ _. tt };
+    bot = denial Unit;
+    neg = λ p. denial p.type;
+    and = pair;
+    or = λ p q. denial (¬ p.type × ¬ q.type);
+    imp = arrow;
+    iff = λ p q. pair (arrow p q) (arrow q p);
+    stable = λ p. p.stable;
+    top-in = tt;
+    bot-out = λ n. n tt;
+    neg_iff = λ p. (λ x. x, λ x. x);
+    and_iff = λ p q. (λ x. x, λ x. x);
+    not-or_iff = λ p q. (λ n. (λ x. n λ w. w.0 x, λ y. n λ w. w.1 y), λ w n. n w);
+    imp_iff = λ p q. (λ x. x, λ x. x);
+    iff_iff = λ p q. (λ x. x, λ x. x);
+  }
+
+  pub El-types : (p : Stable {κ}) → types.El p ↔ p.type
+  unfolding types
+  El-types p = (λ x. x, λ x. x)

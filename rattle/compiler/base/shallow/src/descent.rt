@@ -1,76 +1,66 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-ghost { from Rattle.shallow.specs.Descent use Fits, work };
+ghost { from Rattle.shallow.specs.Fixed use top_first };
 ghost { from Rattle.stack.specs.Stack use Pops };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from std.Option use get_or as unwrap_or };
 
-use crate::FixedStack;
+use std::marker::Model;
 
-/// Gives the nodes of a tree, each before its children, with how much deeper the walk may go.
-/// A loop over it has `work` as its measure.
+/// A stack of at most `N` items. A contract sees a list, with the top first. Leave the fields alone.
 #[derive(Drop)]
-pub struct Descent<T: Copy, const N: usize> {
-    pending: FixedStack<(T, u32), N>,
-    /// The depth of the last node, until it is entered.
-    depth: u32,
-
-    ghost fits: { Fits N pending depth },
+pub struct FixedStack<T: Copy, const N: usize> {
+    // TODO(hidden-readers): hide these fields, once `is_parametric` can be shown through a hidden reader.
+    pub len: usize,
+    /// It starts as `None`, since an array needs an initial value.
+    pub items: Option<[T; N]>,
+    ghost invariant: {
+        len ≤ length (unwrap_or items [])
+    },
 }
 
-impl<T: Copy, const N: usize> Descent<T, N> {
+impl<T: Copy, const N: usize> Model for FixedStack<T, N> {
+    ghost Value = { List T };
+
+    ghost FixedStack = {
+        λ len items. top_first len (unwrap_or items [])
+    };
+}
+
+impl<T: Copy, const N: usize> FixedStack<T, N> {
     #[inline]
-    pub fn new(root: T, depth: u32) -> Self
-        requires { depth < N }
-        ensures { result.pending ≡ [ (root, depth) ] }
+    pub fn new() -> Self
+        ensures { result ≡ [] }
     {
-        let mut pending = FixedStack::new();
-        pending.push((root, depth));
-        Descent { pending, depth: 0 }
+        FixedStack {
+            len: 0,
+            items: None,
+        }
     }
 
     #[inline]
-    pub fn next(&mut self) -> Option<(T, u32)>
-        ensures steps { Pops self.old.pending result self.new.pending }
-        ensures depth { IfSome result λ it. self.new.depth ≡ it.1 }
-        ensures shrinks {
-            IfSome result
-              λ _. work self.new.pending self.new.depth < work self.old.pending self.old.depth
-        }
+    pub fn push(&mut self, item: T)
+        requires { length self.old < N }
+        ensures { self.new ≡ item ∷ self.old }
     {
-        let (node, depth) = self.pending.pop()?;
-        self.depth = depth;
-        Some((node, depth))
+        let len = self.len;
+        self.len = len + 1;
+        match &mut self.items {
+            Some(items) => items[len] = item,
+            None => self.items = Some([item; N]),
+        }
     }
 
-    /// The last node's only child comes next.
     #[inline]
-    pub fn enter(&mut self, child: T)
-        requires { 0 < self.old.depth }
-        ensures steps { self.new.pending ≡ (child, self.old.depth - 1) ∷ self.old.pending }
-        ensures shrinks {
-            work self.new.pending self.new.depth ≤ work self.old.pending self.old.depth
-        }
+    pub fn pop(&mut self) -> Option<T>
+        ensures { Pops self.old result self.new }
     {
-        self.pending.push((child, self.depth - 1));
-        self.depth = 0;
-    }
-
-    /// The last node's two children come next, in this order.
-    #[inline]
-    pub fn enter_both(&mut self, first: T, second: T)
-        requires { 0 < self.old.depth }
-        ensures steps {
-            self.new.pending ≡ (first, self.old.depth - 1)
-              ∷ (second, self.old.depth - 1)
-              ∷ self.old.pending
+        match &self.items {
+            Some(items) if self.len > 0 => {
+                self.len -= 1;
+                Some(items[self.len])
+            }
+            _ => None,
         }
-        ensures shrinks {
-            work self.new.pending self.new.depth ≤ work self.old.pending self.old.depth
-        }
-    {
-        self.pending.push((second, self.depth - 1));
-        self.pending.push((first, self.depth - 1));
-        self.depth = 0;
     }
 }

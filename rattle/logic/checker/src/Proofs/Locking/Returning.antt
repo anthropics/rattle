@@ -1,161 +1,149 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The laws of a whole function that takes locks.
-mod Returning {𝓁} where
+-- What generated proofs use at a call that may change the account in any way.
+mod Swaps {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Contracts {𝓁} use scene_of, words_law
-from RattleChecker.Function.Locking {𝓁} use
-    LockingCertificate, OwnTriple, locking_scene, own_givens, own_typing
-from RattleChecker.Generics.Openings {𝓁} use CallLaws
-from RattleChecker.Goals.Accounts {𝓁} use account_in
-from RattleChecker.Meaning {𝓁} use
-    HasPostcondition, Laws, Moment, Scene, TypeMeaning, context_at, name_of, without_dangling
-from RattleChecker.Proofs.Contracts {𝓁} use all_lasting
-from RattleChecker.Proofs.Function {𝓁} use all_below
-from RattleChecker.Proofs.Locking.Changes {𝓁} use ledger_laws
-from RattleChecker.Tables {𝓁} use Tables
-from RattleContracts.Threads.Joining {𝓁} use restate
-from RattleLanguage.Value use Value
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Lifetime use ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Obtaining use learn
-from RattleSep.Statements.Control {𝓁} use about, in_function, to_return
-from RattleSep.Statements.Symbolic use Assigned
+from RattleChecker.Goals.Accounts {𝓁} use IsOnTop, IsOwing, account_in, debts_in, limit_under
+from RattleChecker.Proofs.Locking.Accounts {𝓁} use listed_above, nothing_after
+from RattleChecker.Proofs.Locking.Guards {𝓁} use IsFree
+from RattleChecker.Proofs.Locking.Held {𝓁} use
+    HasTaken, also_taken, back_at_base, has_paid, owing_all, unowed_or_owing, within_limit
+from RattleChecker.Proofs.Locking.Paying {𝓁} use AboveHeap
+from RattleContracts.Forms.Debts {𝓁} use in_order, second_first
+from RattleDescriptions.Locking use Acquires, Debt, Owes, owed_with, paying
+from RattleOwnership.Model use Model, left_of
 from RattleSpecs.Accounts use Account
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, itself, mono
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Observing use observed_both, observed_possible
-from RattleTypes.Tracking {𝓁} use tracks_agree
-from RattleTyping.Context {𝓁} use Context, Derivation, Shows, atoms_of, going_on
-from RattleTyping.Entry {𝓁} use
-    Entry, Subject, own_call, own_clauses, own_instance, region_at, region_lasts
-from RattleTyping.Rules.Calls.Changes {𝓁} use at_account
-from RattleTyping.Values {𝓁} use Later
-from std.List use List, [], ◌∷◌
-from std.Option use none
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleSpecs.Forms.Debts use SameDebts
+from RattleSpecs.Forms.Needs use AllFrom
+from RattleTriples.Obligations use Obligation
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  abbrev pub at_return : {subject : Subject} (e : Entry subject)
-      → Tables
-      → List TypeMeaning
-      → Moment
-      → Name
-      → Value
-      → Later
-      → Context
-  at_return e tables types now T r v =
-      let Z = scene_of e tables types [] in
-      context_at Z (record now {
-        live = [];
-        variables = [];
-        operands = [ record { type = T; value = r; model = v } ];
-        storages = [];
-        guards = [];
-        frame = Z.frame [] [];
-      })
+-- ---- In a function that knows which locks it holds
 
-  abbrev pub Returns : {subject : Subject} {e : Entry subject} → OwnTriple e → Type (𝓁 + 2)
-  Returns {e} own =
-      (tables : Tables) (types : List TypeMeaning) (T : Name) (now : Moment) (A : Assigned)
-      (r : Value) (v : Later) (after : Account)
-      → let Γ = at_return e tables types now T r v in
-        T ≡ (own_clauses e).result
-        → none ≡ (own_instance e).callable.starred
-        → Shows Γ (λ π. (own_clauses e).Ensures (own_call e π) e.arguments.models (v π))
-        → Shows Γ (λ π. own.Leaves π (v π) after)
-        → Derivation (at_account after (own_typing own)) Γ (A, about (to_return r) in_function)
+-- `Total` is the function's own `total_if`. Without it, the thread started with no debts.
+pub record OwesAbove {κ} (Total : Type κ) (lock_limit : ℕ) (held : List Debt) (it : Account)
+    : Type κ where
+  pub is_allowed : AllFrom (limit_under held lock_limit) it.owes
+  pub or_free : (Total ⊎ IsOwing held) ⊎ (it.owes ≡ [])
 
-  mod _ {subject : Subject} {e : Entry subject} (own : OwnTriple e) (returns : Returns own) (γ : ℕ)
-      (it : LockingCertificate own γ) where
-    abbrev pub Z : Scene
-    Z = locking_scene own γ it.tables it.types it.callees it.hands it.changing it.restated
+-- What the precondition of a call that pays the debt may rely on.
+pub record HoldsDebt {κ} (Total : Type κ) (lock_limit : ℕ) (held : List Debt) (debt : Debt)
+    (rest : List Debt) (it : Account) : Type κ where
+  pub owes : Owes it debt (paying debt it).owes
+  pub before : OwesAbove Total lock_limit held it
+  pub once_paid : OwesAbove Total lock_limit rest (paying debt it)
 
-    its_laws : CallLaws Z → Laws Z
-    its_laws calls =
-        let fits = it.fits λ _. 0 in
-        record {
-          type_count = λ i. (fits i).2.0;
-          types = it.type_laws;
-          same_claims = λ _. refl;
-          same_facts = λ _. refl;
-          is_bool = λ κ i. (fits i).2.1 κ;
-          target = refl;
-          constants = refl;
-          words = words_law it.tables it.pointer_size;
-          callees = calls.callees;
-          panics = calls.panics;
-          hands = calls.hands;
-          ghost_calls = calls.ghost_calls;
-          ghost_drops = calls.ghost_drops;
-          same_hands = (refl, refl);
-          locals = λ i. (fits i).2.2;
-          result = λ i. (fits i).2.3;
-          lasts =
-              all_below it.tables.lifetime_count
-                (λ i. e.token.lifetime ⊑ without_dangling it.tables.dangling (region_at e) i)
-                (all_lasting it.tables.dangling (region_at e) (region_lasts e));
-          bounds = it.bounds;
-          AlwaysEnds = calls.AlwaysEnds;
-          may_loop = calls.may_loop;
-          is_total = calls.is_total;
-          returns = λ atoms now A r v ensures has_post. record {
-            it = λ ended. do
-              let T = name_of Z atoms it.tables.result
-              let Γ = context_at Z (record now {
-                live = [];
-                operands = [ record { type = T; value = r; model = v } ];
-                storages = [];
-                guards = [];
-                frame = Z.frame [] [];
-              })
-              let (w, ends_well, take_it) =
-                  subst (HasPostcondition Z Γ v) (λ i. (sym it.starred i).1) has_post
-              update [ "tools", "variables" ] [ "tools", "rest" ] (take_it (atoms_of Γ ended))
-              last ← obtain "rest" itself
-              have [ "rest" ] [ "rest", "its model" ]
-                  (mono (along mean λ i. (sym it.starred i).3 last) itself)
-              m ← obtain "thread" itself
-              have [ "thread" ] [ "thread", "ledger" ] itself
-              is_last ← learn [ "ledger", "rest" ] (tracks_agree γ m last)
-              let Known = λ (π : Ends). now.Facts π × (w π ≡ last)
-              have [ "facts", "its model" ] [ "facts" ] (observed_both now.Facts λ π. w π ≡ last)
-              some_ends ← learn [ "facts" ] (observed_possible Known)
-              let as_it_ends = λ (π : Ends) (known : Known π).
-                  subst (Z.claims.Leaves π (v π)) (known.1 ∙ sym is_last) (ends_well π known.0)
-              update [ "thread" ] [ "thread" ] (
-                  restate e.thread (account_in own.base m) (it.restated m)
-                    (as_it_ends some_ends.0 some_ends.1).same)
-              have [] [ "variables" ] itself
-              going_on
-                  (returns it.tables it.types T (record now { Facts = Known }) A r v (it.restated m)
-                    (λ i. (it.fits atoms i).0) (λ i. (it.starred i).0)
-                    (λ π known. ensures π known.0) λ π known. (as_it_ends π known).as_stated)
-                  ended itself;
-          };
-          ends_there = λ _. refl;
-        }
+same_under : (debt : Debt) {a b : List Obligation}
+    → SameDebts a b
+    → SameDebts (owed_with debt a) (owed_with debt b)
+same_under (record { is_owed = false; .. }) same = same
+same_under (record { is_owed = true; .. }) same = record {
+  forth = λ o listed. elim listed [ inl first ↦ inl first | inr later ↦ inr (same.forth o later) ];
+  back = λ o listed. elim listed [ inl first ↦ inl first | inr later ↦ inr (same.back o later) ];
+}
 
-    pub locking_laws : Laws Z
-    locking_laws = its_laws (
-        ledger_laws (own_givens own) γ
-          (record {
-            scene = Z;
-            callees = it.callees;
-            changing = it.changing;
-            account_variable = it.account_variable;
-            account_type = it.account_type;
-            described = it.described;
-            changing_described = it.changing_described;
-            starred = λ i. ((it.starred i).1, (it.starred i).3);
-          })
-          it.hand_proofs)
+either_first : (a b : Debt) (rest : List Obligation)
+    → SameDebts (owed_with a (owed_with b rest)) (owed_with b (owed_with a rest))
+either_first (record { is_owed = false; .. }) _ _ = in_order
+either_first (record { is_owed = true; .. }) (record { is_owed = false; .. }) _ = in_order
+either_first (record { is_owed = true; .. }) (record { is_owed = true; .. }) _ = second_first
+
+to_front : (newer : List Debt) (debt : Debt) (older : List Debt) (others : List Obligation)
+    → SameDebts
+        (owing_all (newer ++ (debt ∷ older)) others)
+        (owed_with debt (owing_all (newer ++ older) others))
+to_front [] _ _ _ = in_order
+to_front (newest ∷ newer) debt older others =
+    let inside = same_under newest (to_front newer debt older others) in
+    let outside = either_first newest debt (owing_all (newer ++ older) others) in
+    record {
+      forth = λ o listed. outside.forth o (inside.forth o listed);
+      back = λ o listed. inside.back o (outside.back o listed);
+    }
+
+abbrev StartsWithin : (Own : Type 𝓁) (lock_limit : ℕ) (base : Account) → Type 𝓁
+StartsWithin Own limit base = (base.owes ≡ []) ⊎ (Own × AllFrom limit base.owes)
+
+owes_above {κ} : {Own : Type 𝓁} (base : Account) (held : List Debt) (now : Account)
+    → HasTaken base held now
+    → (Total : Type κ) (limit : ℕ) → (Own → Total)
+    → StartsWithin Own limit base
+    → OwesAbove Total limit held now
+owes_above base held now taken _ limit total entered =
+    let above : AllFrom limit base.owes = elim entered [
+      | inl free ↦ subst (AllFrom limit) (sym free) tt
+      | inr own ↦ own.1
+    ] in
+    record {
+      is_allowed =
+          subst (λ (it : Account). AllFrom (limit_under held limit) it.owes) taken.1
+            (within_limit held base.owes limit above taken.0);
+      or_free = elim entered [
+        | inr own ↦ inl (inl (total own.0))
+        | inl free ↦ elim (unowed_or_owing held) [
+          | inr owes ↦ inl (inr owes)
+          | inl unowed ↦ inr (subst IsFree (back_at_base base held now taken unowed) free)
+        ]
+      ];
+    }
+
+pub holds_debt {κ} :
+    (base : Account) (newer : List Debt) (debt : Debt) (older : List Debt) (now : Account)
+    → HasTaken base (newer ++ (debt ∷ older)) now
+    → (Own : Type 𝓁) (Total : Type κ) (limit : ℕ) → (Own → Total)
+    → StartsWithin Own limit base
+    → HoldsDebt Total limit (newer ++ (debt ∷ older)) debt (newer ++ older) now
+holds_debt base newer debt older now taken _ Total limit total entered =
+    let paid = has_paid base newer debt older now taken debt refl in
+    record {
+      owes =
+          subst (λ (both : Account × Account). Owes both.0 debt both.1.owes)
+            (λ i. (taken.1 i, paid.1 i)) (to_front newer debt older base.owes);
+      before = owes_above base (newer ++ (debt ∷ older)) now taken Total limit total entered;
+      once_paid = owes_above base (newer ++ older) (paying debt now) paid Total limit total entered;
+    }
+
+mod _ (base : Account) (newer : List Debt) (paid : Debt) (older : List Debt) (now : Account)
+    (taken : HasTaken base (newer ++ (paid ∷ older)) now) where
+  pub has_given_up :
+      (after : Account) → paying paid now ≡ after → HasTaken base (newer ++ older) after
+  has_given_up _ pays =
+      subst (HasTaken base (newer ++ older)) pays
+        (has_paid base newer paid older now taken paid refl)
+
+  pub has_swapped : (debt : Debt) (after : Account)
+      → Acquires debt (paying paid now) after
+      → HasTaken base (debt ∷ (newer ++ older)) after
+  has_swapped = also_taken base (newer ++ older) (paying paid now) (has_given_up _ refl)
+
+-- ---- In a function whose own spec binds the account, so that its base owes nothing
+
+abbrev pub IsInDebt : Account → Type 0
+IsInDebt it = ¬ (it.owes ≡ [])
+
+none_or_some : (these those : List Obligation) → (these ≡ []) ⊎ ¬ (these ++ those ≡ [])
+none_or_some [] _ = inl refl
+none_or_some (_ ∷ _) _ = inr λ clash. cc only clash
+
+mod _ (base : Account) (clear : base.owes ≡ []) where
+  pub listed_above_heap : (m : Model) → AboveHeap (account_in base m)
+  listed_above_heap m =
+      subst (AllFrom 1) (sym (ap (λ all. debts_in m ++ all) clear ∙ nothing_after (debts_in m)))
+        (listed_above (left_of m))
+
+  pub on_top_if_above : (after : Account) → AboveHeap after → IsOnTop base after
+  on_top_if_above after above =
+      (after.owes, above, ap (λ all. after.owes ++ all) clear ∙ nothing_after after.owes)
+
+pub own_or_in_debt {κ} : {Own : Type κ} (base : Account) (m : Model) (now : Account)
+    → account_in base m ≡ now
+    → (debts_in m ≡ [] → Own)
+    → Own ⊎ IsInDebt now
+own_or_in_debt base m _ is_now relies = elim (none_or_some (debts_in m) base.owes) [
+  | inl free ↦ inl (relies free)
+  | inr owes ↦ inr (subst IsInDebt is_now owes)
+]

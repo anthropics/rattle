@@ -2,419 +2,198 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Flow {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Slots {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌
 use Rattle.borrowck.crate.needs {𝓁} as goal
-from Rattle.borrowck.specs.Lemmas.OnMoves.Joins use length_sizes, same_sizes, sizes_pushed
-from Rattle.borrowck.specs.Lemmas.OnMoves.Nests use
-    ends, enters, enters_here, goes_back, is_back, keeps_in, pops, resumes, starts, stays
-from Rattle.borrowck.specs.Lemmas.OnMoves.Slots use grows_by_ending
+from Rattle.borrowck.specs.Lemmas.OnMoves.Slots use
+    cleared_at_first, clears_next, cut_after_set, cut_at_end, laid_after_push, laid_after_set,
+    laid_after_truncate, laid_within, none_laid, owner_exists
+use Rattle.borrowck.types as borrowck-types
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 from RattleLemmas.Proofs.Rules use common_steps, elements
-from native.List use length
-from std.List use [], ◌∷◌
+from native.List use get_or, get_or-eq_default, length, set
 from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, sym, ◌≡◌
 
-pub moves-flow-impl-Moves-block-returns : goal.moves-flow-impl-Moves-block-returns-goal
-moves-flow-impl-Moves-block-returns known =
-    let now = keeps_in known.requires.ready known.new_join-join.ensures.keeps in
-    let count : length known.borrow-push.new ≡ length known.args.nest.old.targets + 1 =
-      grind usual in
-    bridge.but known.args.nest.new (
-      simp known.end-nest
-        (enters_here _ _ _ now (refl,
-              rw
-                ((simp known.end-nest at
-                    (bridge.beside known.args.nest.new known.push.ensures.value)).0,
-                  ← now.is_for.state, known.new_join-join.ensures.keeps.state,
-                  ← known.new_join-join.ensures.size)
-                (sizes_pushed _ _))
-            (rw count known.requires.given)
-            ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.enter.ensures.rest)).0)
-            ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.enter.ensures.open)).0),
+pub moves-slots-impl-Layout-close-in_bounds-value-2 :
+    goal.moves-slots-impl-Layout-close-in_bounds-value-2-goal
+moves-slots-impl-Layout-close-in_bounds-value-2 known =
+    let same_0 = sym (
+      bridge.element_is known.deref.result.now known.args.start known.element-value.value 0
+        known.element-value.is) in
+    let inside = rw known.fields_of-self.is at known.requires in
+    bridge.but known.element-value.value (
+      simp (same_0, known.place.is, known.len.ensures.value)
+        (grind (elements, inside,
+            owner_exists _ _ known.args.start known.invariant_of-self.invariant inside),
           refl))
 
-pub moves-flow-impl-Moves-branch-returns : goal.moves-flow-impl-Moves-branch-returns-goal
-moves-flow-impl-Moves-branch-returns known =
-    let choice = known.new_choice-choice.ensures in
-    let now = keeps_in known.requires.ready choice.keeps in
-    bridge.but known.args.nest.new (
-      simp known.end-nest
-        (enters_here _ _ _ now ((refl, refl),
-              rw (← now.is_for.state, choice.keeps.state) choice.size,
-              rw (length_sizes _) known.requires.given.1)
-            known.requires.given.0
-            ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.enter.ensures.rest)).0)
-            ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.enter.ensures.open)).0),
+pub moves-slots-impl-Layout-close-invariant_of-self :
+    goal.moves-slots-impl-Layout-close-invariant_of-self-goal
+moves-slots-impl-Layout-close-invariant_of-self known =
+    let inside = rw known.fields_of-self.is at known.requires in
+    record {
+      invariant =
+          rw (← known.deref_mut.ensures.after, known.end-value, known.deref_mut.ensures.before)
+            (laid_after_set _ _ _ _ known.invariant_of-self.invariant
+              (inr (grind (usual, inside), grind (usual, inside), grind (usual, inside))));
+    }
+
+pub moves-slots-impl-Layout-close-returns : goal.moves-slots-impl-Layout-close-returns-goal
+moves-slots-impl-Layout-close-returns known =
+    simp (known.deref.ensures.value, known.deref-2.ensures.value, ← known.deref_mut.ensures.after,
+        known.deref_mut.ensures.before, known.end-value, known.end-self)
+      (rw known.fields_of-self.is (record {
+        places = grind elements;
+        owners = refl;
+        cuts = λ at before. cut_after_set _ _ at _ (inr before);
+      }))
+
+pub moves-slots-impl-Layout-len-returns-clause-cut :
+    goal.moves-slots-impl-Layout-len-returns-clause-cut-goal
+moves-slots-impl-Layout-len-returns-clause-cut known =
+    let count : known.len.result ≡ length known.fields_of-self.owners = grind in
+    rw (known.fields_of-self.is, count) (cut_at_end _ _ known.invariant_of-self.invariant)
+
+pub moves-slots-impl-Layout-new-invariant_of-result :
+    goal.moves-slots-impl-Layout-new-invariant_of-result-goal
+moves-slots-impl-Layout-new-invariant_of-result known = record {
+  invariant = rw (known.new.ensures.value, known.new-2.ensures.value) (none_laid _ λ _. refl);
+}
+
+pub moves-slots-impl-Layout-of-returns : goal.moves-slots-impl-Layout-of-returns-goal
+moves-slots-impl-Layout-of-returns known =
+    let same_0 = sym (
+      bridge.element_is known.deref.result.now known.index.result known.element-value.value
+        (record { start = 0; end = 0; tracking = borrowck-types.None }) known.element-value.is) in
+    let inside = known.fields_of-self in
+    bridge.but known.element-value.value (
+      simp same_0
+        (grind (elements,
+            laid_within inside.by_place inside.owners known.args.place.field-0
+              known.invariant_of-self.invariant),
           refl))
 
-pub moves-flow-impl-Moves-declare-is_plain_temporary-requires :
-    goal.moves-flow-impl-Moves-declare-is_plain_temporary-requires-goal
-moves-flow-impl-Moves-declare-is_plain_temporary-requires known =
-    let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let variable-item =
-      loops.counted_item variable-loop variable-same variable-steps known.in-Some.field-0.now in
-    grind usual
+pub moves-slots-impl-Layout-open-invariant_of-self :
+    goal.moves-slots-impl-Layout-open-invariant_of-self-goal
+moves-slots-impl-Layout-open-invariant_of-self known = record {
+  invariant = rw known.push.ensures.value (
+      laid_after_push _ _ _ known.invariant_of-self.invariant
+        (grind (known.requires, sym known.fields_of-self.is)));
+}
 
-pub moves-flow-impl-Moves-declare-add_slots-requires-clause-variable :
-    goal.moves-flow-impl-Moves-declare-add_slots-requires-clause-variable-goal
-moves-flow-impl-Moves-declare-add_slots-requires-clause-variable known =
-    let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let variable-item =
-      loops.counted_item variable-loop variable-same variable-steps known.in-Some.field-0.now in
-    grind usual
+pub moves-slots-impl-Layout-open-returns-clause-grows :
+    goal.moves-slots-impl-Layout-open-returns-clause-grows-goal
+moves-slots-impl-Layout-open-returns-clause-grows known = grind (usual, common_steps)
 
-pub moves-flow-impl-Moves-declare-loop-variable-preserved :
-    goal.moves-flow-impl-Moves-declare-loop-variable-preserved-goal
-moves-flow-impl-Moves-declare-loop-variable-preserved known =
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step variable-loop variable-steps grind_qf
-
-pub moves-flow-impl-Moves-end_block-land-requires :
-    goal.moves-flow-impl-Moves-end_block-land-requires-goal
-moves-flow-impl-Moves-end_block-land-requires known =
-    let restated-0 = bridge.popped _ known.pop.ensures.last known.pop.ensures.rest in
-    grind (usual, common_steps)
-
-pub moves-flow-impl-Moves-end_block-returns : goal.moves-flow-impl-Moves-end_block-returns-goal
-moves-flow-impl-Moves-end_block-returns known =
-    let (back, _) =
-      pops (record { bodies = known.args.nest.old.bodies; targets = known.borrow-pop.new })
-        known.unwrap-end.result known.requires known.requires.links.frame
-        (grind only
-          (bridge.popped _
-              ((simp known.end-nest at
-                (bridge.beside known.args.nest.new known.pop.ensures.last)).0)
-              ((simp known.end-nest at
-                (bridge.beside known.args.nest.new known.pop.ensures.rest)).0),
-            known.unwrap-end.ensures.value))
-        refl in
-    bridge.but known.args.nest.new
-      (simp known.end-nest (keeps_in back known.land.ensures.value, refl))
-
-pub moves-flow-impl-Moves-end_scope-returns : goal.moves-flow-impl-Moves-end_scope-returns-goal
-moves-flow-impl-Moves-end_scope-returns known =
-    let (outer, _, targets) = known.requires.links.frame in
-    let same : known.if-len-consumed.self.layout ≡ known.args.self.old.layout = grind in
-    let ended = rw (same, outer) at known.truncate-3.ensures.value in
-    rw known.end-self (
-      goes_back _ known.requires
-        (record { state = grind usual; places = grind; point = grind; may_drop = grind })
-        (grows_by_ending known.requires.links.layout ended) (ended.slots, targets) refl)
-
-pub moves-flow-impl-Moves-end_turn-returns-then-not-has_grown :
-    goal.moves-flow-impl-Moves-end_turn-returns-then-not-has_grown-goal
-moves-flow-impl-Moves-end_turn-returns-then-not-has_grown known =
-    let (back, head) =
-      pops (record { bodies = known.args.nest.old.bodies; targets = known.borrow-pop.new })
-        known.unwrap-head.result known.requires known.requires.links.frame.0
-        (grind only
-          ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.exit.ensures.targets.each)).0,
-            bridge.popped _ known.pop.ensures.last known.pop.ensures.rest,
-            known.unwrap-head.ensures.value))
-        refl in
-    bridge.but known.args.nest.new (
-      simp known.end-nest
-        (keeps_in
-            (keeps_in back (
-              (simp known.end-nest at
-                (bridge.beside known.args.nest.new known.exit.ensures.keeps)).0))
-            known.recycle.ensures.value,
+pub moves-slots-impl-Layout-owner-returns : goal.moves-slots-impl-Layout-owner-returns-goal
+moves-slots-impl-Layout-owner-returns known =
+    let same_0 = sym (
+      bridge.element_is known.deref.result.now known.args.slot known.element-value.value 0
+        known.element-value.is) in
+    let inside = known.fields_of-self in
+    bridge.but known.element-value.value (
+      simp same_0
+        (grind (elements,
+            owner_exists inside.by_place inside.owners known.args.slot
+              known.invariant_of-self.invariant),
           refl))
 
-pub moves-flow-impl-Moves-end_turn-turn-requires-clause-ready :
-    goal.moves-flow-impl-Moves-end_turn-turn-requires-clause-ready-goal
-moves-flow-impl-Moves-end_turn-turn-requires-clause-ready known =
-    let (back, head) =
-      pops (record { bodies = known.args.nest.old.bodies; targets = known.borrow-pop.new })
-        known.unwrap-head.result known.requires known.requires.links.frame.0
-        (grind (usual, known.exit.ensures.targets.each,
-          bridge.popped _ known.pop.ensures.last known.pop.ensures.rest,
-          known.unwrap-head.ensures.value))
-        refl in
-    let keeps = known.exit.ensures.keeps in
-    let same = known.resume.ensures.same in
-    resumes (keeps_in back keeps) same (rw (known.resume.ensures.size, keeps.layout) head)
+pub moves-slots-impl-Layout-reset-invariant_of-self :
+    goal.moves-slots-impl-Layout-reset-invariant_of-self-goal
+moves-slots-impl-Layout-reset-invariant_of-self known = record {
+  invariant = rw known.clear-2.ensures.empties (
+      none_laid _ λ place. grind (usual, elements, get_or-eq_default, known.clear.ensures.empties,
+        known.none.ensures.value));
+}
 
-pub moves-flow-impl-Moves-end_turn-turn-requires-clause-head :
-    goal.moves-flow-impl-Moves-end_turn-turn-requires-clause-head-goal
-moves-flow-impl-Moves-end_turn-turn-requires-clause-head known =
-    let restated-0 = bridge.popped _ known.pop.ensures.last known.pop.ensures.rest in
-    let restated-1 = bridge.copied known.clone.ensures.value in
-    let restated-2 =
-      bridge.assigned known.borrow-resume.new.heads known.borrow-insert.new known.index.result
-        (known.insert.ensures.value bridge.default_hasher).1 in
-    grind (usual, common_steps)
+pub moves-slots-impl-Layout-track-invariant_of-self :
+    goal.moves-slots-impl-Layout-track-invariant_of-self-goal
+moves-slots-impl-Layout-track-invariant_of-self known = record {
+  invariant =
+      rw (← known.deref_mut.ensures.after, known.end-value, known.deref_mut.ensures.before)
+        (laid_after_set _ _ _ _ known.invariant_of-self.invariant
+          (inl known.none-deref_mut.ensures.value.1));
+}
 
-pub moves-flow-impl-Moves-ended-last_arm-requires-clause-ready :
-    goal.moves-flow-impl-Moves-ended-last_arm-requires-clause-ready-goal
-moves-flow-impl-Moves-ended-last_arm-requires-clause-ready known =
-    keeps_in (is_back known.requires (rw known.in-OnTrue.is at known.requires.links.frame).0)
-      known.reach.ensures.keeps
+pub moves-slots-impl-Layout-truncate-loop-slot-init :
+    goal.moves-slots-impl-Layout-truncate-loop-slot-init-goal
+moves-slots-impl-Layout-truncate-loop-slot-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = record {
+    places = refl;
+    laid = known.invariant_of-self.invariant;
+    cleared = cleared_at_first _ _ (rw known.fields_of-self.is at known.requires).1;
+    cuts = λ _ cut. cut;
+  };
+}
 
-pub moves-flow-impl-Moves-ended-next_arm-requires-clause-ready :
-    goal.moves-flow-impl-Moves-ended-next_arm-requires-clause-ready-goal
-moves-flow-impl-Moves-ended-next_arm-requires-clause-ready known =
-    keeps_in (is_back known.requires (rw known.in-Arm.is at known.requires.links.frame).0)
-      known.reach-in-Arm.ensures.keeps
+pub moves-slots-impl-Layout-truncate-in_bounds-value-2 :
+    goal.moves-slots-impl-Layout-truncate-in_bounds-value-2-goal
+moves-slots-impl-Layout-truncate-in_bounds-value-2 known =
+    let slot-loop = known.loop-slot.invariant in
+    let slot-holds = slot-loop.holds in
+    let owners = known.fields_of-self.owners in
+    let inside : known.loop-slot.slot < length owners = omega in
+    grind (usual, owner_exists _ _ known.loop-slot.slot slot-holds.laid inside)
 
-pub moves-flow-impl-Moves-ended-returns : goal.moves-flow-impl-Moves-ended-returns-goal
-moves-flow-impl-Moves-ended-returns known = elim known.match-frame.branch [
-  | inl way ↦ grind_qf
-  | inr (inl way) ↦ grind_qf
-  | inr (inr (inl way)) ↦ grind_qf
-  | inr (inr (inr (inl way))) ↦ bridge.but known.args.nest.new (
-      simp (way.end-nest, way.frame-is, way.frame-is_full-is)
-        (keeps_in (is_back known.requires (rw way.in-LastArm.is at known.requires.links.frame).0)
-            way.end_choice.ensures.value,
-          refl))
-  | inr (inr (inr (inr (inl way)))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inl way))))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
-      let back = is_back known.requires (rw way.in-OnCancel.is at known.requires.links.frame).0 in
-      bridge.but known.args.nest.new (
-        simp (way.end-nest, way.frame-is, way.frame-is_full-is)
-          (keeps_in
-              (stays back way.end_cancel.ensures.value.is_for way.end_cancel.ensures.value.layout)
-              way.wake.ensures.value,
-            refl))
-  | inr (inr (inr (inr (inr (inr (inr way)))))) ↦
-      let back =
-        is_back known.requires (rw way.in-OnFunctionCancel.is at known.requires.links.frame).0 in
-      let ended = way.end_cancel-in-OnFunctionCancel.ensures.value in
-      bridge.but known.args.nest.new (
-        simp (way.end-nest, way.frame-is, way.frame-is_full-is)
-          (stays back ended.is_for ended.layout, refl))
-]
+pub moves-slots-impl-Layout-truncate-loop-slot-preserved :
+    goal.moves-slots-impl-Layout-truncate-loop-slot-preserved-goal
+moves-slots-impl-Layout-truncate-loop-slot-preserved known =
+    let slot-loop = known.loop-slot.invariant in
+    let slot-holds = slot-loop.holds in
+    loops.ranged_at (known.loop-slot.slot + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let owners = known.fields_of-self.owners in
+          let slot = known.loop-slot.slot in
+          let none = known.none-deref_mut in
+          let inside : slot < length owners = omega in
+          let owner : known.place.result ≡ get_or owners slot 0 = grind usual in
+          let written : known.borrow-deref_mut.new ≡ set known.loop-slot.self-by_place
+                (get_or owners slot 0) none.result =
+            grind_qf only (owner, known.end-value, known.deref_mut.ensures.before,
+              known.deref_mut.ensures.after) in
+          rw written (record {
+            places = grind only (elements, slot-holds.places);
+            laid = laid_after_set _ _ _ _ slot-holds.laid (inl none.ensures.value.1);
+            cleared =
+                clears_next _ _ _ _ _ slot-holds.laid slot-holds.cleared inside
+                  none.ensures.value.1;
+            cuts = λ at cut.
+                cut_after_set _ _ at _ (inl (omega only none.ensures.value.1))
+                  (slot-holds.cuts at cut);
+          });
+    })
 
-pub moves-flow-impl-Moves-enter-returns : goal.moves-flow-impl-Moves-enter-returns-goal
-moves-flow-impl-Moves-enter-returns known = elim known.if-not-is_empty.branch [
-  | inl way ↦
-      let started =
-        starts _ (record { bodies = known.borrow-start.new; targets = known.borrow-clear.new })
-          known.requires.ready
-          (rw (known.clear.ensures.empties,
-              (simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is) at
-                (bridge.beside known.args.nest.new known.start.ensures.rest)).0,
-              known.body.ensures.value)
-            known.requires.given.0)
-          ((simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is) at
-            (bridge.beside known.args.nest.new known.start.ensures.open)).0) in
-      let now = keeps_in started (
-        (simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is) at
-          (bridge.beside known.args.nest.new way.save.ensures.keeps)).0) in
-      let on_cancel = known.on_cancel-on_cancel.ensures in
-      bridge.but known.args.nest.new (
-        simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is)
-          (enters_here _ _ _ now ((refl, refl),
-                rw (← now.is_for.state,
-                    (simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is) at
-                      (bridge.beside known.args.nest.new way.save.ensures.keeps.state)).0)
-                  ((simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is) at
-                    (bridge.beside known.args.nest.new way.save.ensures.size)).0),
-                now.is_for.point)
-              (rw (known.clear.ensures.empties, on_cancel.start, on_cancel.end)
-                known.requires.given.1)
-              way.enter.ensures.rest way.enter.ensures.open,
-            refl))
-  | inr way ↦ bridge.but known.args.nest.new (
-      simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is)
-        (starts _ _ known.requires.ready
-            (rw (known.clear.ensures.empties,
-                (simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is) at
-                  (bridge.beside known.args.nest.new known.start.ensures.rest)).0,
-                known.body.ensures.value)
-              known.requires.given.0)
-            ((simp (known.end-nest, known.end-self, way.self-is, way.nest-bodies-is) at
-              (bridge.beside known.args.nest.new known.start.ensures.open)).0),
-          refl))
-]
+pub moves-slots-impl-Layout-truncate-invariant_of-self :
+    goal.moves-slots-impl-Layout-truncate-invariant_of-self-goal
+moves-slots-impl-Layout-truncate-invariant_of-self known =
+    let slot-loop = known.loop-slot.invariant in
+    let slot-holds = slot-loop.holds in
+    let slot-stays = slot-loop.stays in
+    let count = length known.fields_of-self.owners in
+    let within = (rw known.fields_of-self.is at known.requires).0 in
+    let done : known.loop-slot.slot ≡ count = omega (within, slot-stays) in
+    record {
+      invariant =
+          rw known.truncate.ensures.keeps
+            (laid_after_truncate _ _ _ slot-holds.laid (rw done at slot-holds.cleared) within);
+    }
 
-pub moves-flow-impl-Moves-forget_all_but-of-requires :
-    goal.moves-flow-impl-Moves-forget_all_but-of-requires-goal
-moves-flow-impl-Moves-forget_all_but-of-requires known =
-    let variable-same : known.into_iter.result ≡ known.args.kept.now = grind_qf in
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let variable-item =
-      loops.counted_item variable-loop variable-same variable-steps known.in-Some.field-0.now in
-    grind usual
-
-pub moves-flow-impl-Moves-forget_all_but-loop-variable-preserved :
-    goal.moves-flow-impl-Moves-forget_all_but-loop-variable-preserved-goal
-moves-flow-impl-Moves-forget_all_but-loop-variable-preserved known =
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step variable-loop variable-steps grind_qf
-
-pub moves-flow-impl-Moves-forget_all_but-of-2-requires :
-    goal.moves-flow-impl-Moves-forget_all_but-of-2-requires-goal
-moves-flow-impl-Moves-forget_all_but-of-2-requires known =
-    let variable-same : known.into_iter.result ≡ known.args.kept.now = grind_qf in
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let variable-2-same : known.into_iter-2.result ≡ known.args.kept.now = grind_qf in
-    let variable-2-loop = known.loop-variable-2.invariant in
-    let variable-2-steps : known.loop-variable-2.variable-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    let variable-2-item =
-      loops.counted_item variable-2-loop variable-2-same variable-2-steps
-        known.in-Some-next.field-0.now in
-    grind usual
-
-pub moves-flow-impl-Moves-forget_all_but-loop-variable-2-preserved :
-    goal.moves-flow-impl-Moves-forget_all_but-loop-variable-2-preserved-goal
-moves-flow-impl-Moves-forget_all_but-loop-variable-2-preserved known =
-    let variable-2-loop = known.loop-variable-2.invariant in
-    let variable-2-steps : known.loop-variable-2.variable-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step variable-2-loop variable-2-steps grind_qf
-
-pub moves-flow-impl-Moves-last_arm-returns : goal.moves-flow-impl-Moves-last_arm-returns-goal
-moves-flow-impl-Moves-last_arm-returns known =
-    let same = known.resume.ensures.same in
-    bridge.but known.args.nest.new (
-      simp known.end-nest
-        (enters_here _ _ _
-            (resumes known.requires.ready same
-              (known.resume.ensures.size ∙ known.requires.choice.0))
-            ((refl, refl), rw same.0 known.requires.choice) known.requires.given
-            ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.enter.ensures.rest)).0)
-            ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.enter.ensures.open)).0),
-          refl))
-
-pub moves-flow-impl-Moves-next_arm-returns : goal.moves-flow-impl-Moves-next_arm-returns-goal
-moves-flow-impl-Moves-next_arm-returns known =
-    let same_1 = sym (
-      bridge.element_is known.arms-arms.result.now known.args.switch.next known.element-arms.value
-        (record {
-          keys = record { start = 0; end = 0 };
-          body = record { field-0 = record { start = 0; end = 0 } };
-        })
-        known.element-arms.is) in
-    let same = known.resume.ensures.same in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, same_1, known.end-nest)
-        (enters_here _ _ _
-            (resumes known.requires.ready same
-              (known.resume.ensures.size ∙ known.requires.choice.0))
-            ((refl, refl), rw same.0 known.requires.choice,
-              rw (length_sizes _) known.requires.given)
-            (rw
-              ((simp (known.len.ensures.value, same_1, known.end-nest) at
-                (bridge.beside known.len.result known.body.ensures.value)).0)
-              ((rw (← known.arms-arms.ensures.value) at known.requires.given.1) _ _ (
-                (simp (known.len.ensures.value, same_1, known.end-nest) at
-                  (bridge.beside known.len.result known.if-next-len.is)).0)))
-            ((simp (known.len.ensures.value, same_1, known.end-nest) at
-              (bridge.beside known.len.result known.enter.ensures.rest)).0)
-            ((simp (known.len.ensures.value, same_1, known.end-nest) at
-              (bridge.beside known.len.result known.enter.ensures.open)).0),
-          refl))
-
-pub moves-flow-impl-Moves-reach_target-returns-clause-targets :
-    goal.moves-flow-impl-Moves-reach_target-returns-clause-targets-goal
-moves-flow-impl-Moves-reach_target-returns-clause-targets known =
-    elim known.if-is_reachable.branch [
-      | inl way ↦
-          let old = way.element-value.value in
-          let found =
-            bridge.element_is known.args.targets.old way.index.result old old
-              (rw way.deref_mut.ensures.before at way.element-value.is) in
-          rw (← way.deref_mut.ensures.after, way.end-value, way.deref_mut.ensures.before)
-            (record {
-              each =
-                  same_sizes known.args.targets.old way.index.result old way.borrow-add.new
-                    (sym found) way.add.ensures.value;
-              count = grind elements;
-            })
-      | inr way ↦ grind_qf
-    ]
-
-pub moves-flow-impl-Moves-scope-returns : goal.moves-flow-impl-Moves-scope-returns-goal
-moves-flow-impl-Moves-scope-returns known =
-    let count = known.len.ensures.count in
-    bridge.but known.len-2.result (
-      simp (known.len-2.ensures.value, known.end-nest)
-        (enters _ _ _ known.requires.ready known.declare.ensures.value.is_for
-            known.declare.ensures.value.layout (count, rw count at known.len.ensures.cut, refl)
-            known.requires.given.1
-            ((simp (known.len-2.ensures.value, known.end-nest) at
-              (bridge.beside known.len-2.result known.enter.ensures.rest)).0)
-            ((simp (known.len-2.ensures.value, known.end-nest) at
-              (bridge.beside known.len-2.result known.enter.ensures.open)).0),
-          refl))
-
-pub moves-flow-impl-Moves-suspend-returns : goal.moves-flow-impl-Moves-suspend-returns-goal
-moves-flow-impl-Moves-suspend-returns known =
-    let now =
-      keeps_in
-        (keeps_in known.requires.ready (
-          (simp (known.end-nest, known.end-self) at
-            (bridge.beside known.args.nest.new known.forget_all_but.ensures.value)).0))
-        known.save.ensures.keeps in
-    bridge.but known.args.nest.new (
-      simp (known.end-nest, known.end-self)
-        (enters_here _ _ _ now ((refl, refl),
-              rw (← now.is_for.state, known.save.ensures.keeps.state) known.save.ensures.size,
-              now.is_for.point, known.requires.given.0)
-            known.requires.given.1
-            ((simp (known.end-nest, known.end-self) at
-              (bridge.beside known.args.nest.new known.enter.ensures.rest)).0)
-            ((simp (known.end-nest, known.end-self) at
-              (bridge.beside known.args.nest.new known.enter.ensures.open)).0),
-          refl))
-
-pub moves-flow-impl-Moves-turn-returns : goal.moves-flow-impl-Moves-turn-returns-goal
-moves-flow-impl-Moves-turn-returns known =
-    let count : length known.borrow-push.new ≡ length known.args.nest.old.targets + 1 =
-      grind usual in
-    bridge.but known.args.nest.new (
-      simp known.end-nest
-        (enters_here _ _ _ known.requires.ready ((refl,
-                rw
-                  ((simp known.end-nest at
-                      (bridge.beside known.args.nest.new known.push.ensures.value)).0,
-                    ← known.requires.head)
-                  (sizes_pushed _ _)),
-              rw (length_sizes _, count) known.requires.given)
-            (rw count known.requires.given)
-            ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.enter.ensures.rest)).0)
-            ((simp known.end-nest at
-              (bridge.beside known.args.nest.new known.enter.ensures.open)).0),
-          refl))
-
-pub moves-flow-impl-Moves-walk-ended-requires : goal.moves-flow-impl-Moves-walk-ended-requires-goal
-moves-flow-impl-Moves-walk-ended-requires known =
-    let same : known.if-is_reachable.nest-bodies.open ≡ known.loop-next.nest.bodies.open = grind in
-    ends _ _ known.loop-next.invariant.is_for (rw same known.loop-next.invariant.nested)
-      (rw known.in-Some-leave.is at known.leave.ensures.value)
+pub moves-slots-impl-Layout-truncate-returns : goal.moves-slots-impl-Layout-truncate-returns-goal
+moves-slots-impl-Layout-truncate-returns known =
+    let slot-loop = known.loop-slot.invariant in
+    let slot-holds = slot-loop.holds in
+    let within = (rw known.fields_of-self.is at known.requires).0 in
+    rw (known.end-self, known.fields_of-self.is, known.truncate.ensures.keeps)
+      (record {
+        places = slot-holds.places;
+        slots = grind only (elements, within);
+        cuts = slot-holds.cuts;
+        owners = λ _ before. grind only (elements, before);
+      })

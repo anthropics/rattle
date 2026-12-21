@@ -1,43 +1,55 @@
-error: an associated type here isn't the type that is needed
-  --> searched.rt:48:32
-   |
-48 |     fn through_two_bounds() -> impl Make<Out = Box<u8>> + Remake + Drop {
-   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: the impl that this calls doesn't give the type that is needed here
-  --> searched.rt:98:34
-   |
-98 |     let made: &Made<Unboxed> = &*source;
-   |                                  ^^^^^^
+//! Each callee can also use an impl that rests on the default.
 
-error: the impl that this calls doesn't give the type that is needed here
-   --> searched.rt:104:33
-    |
-104 |     let made: &Made<Unboxed> = &source[true];
-    |                                 ^^^^^^^^^^^^
+use sorted::{Key, Point};
 
-error: the impl that this calls doesn't give the type that is needed here
-   --> searched.rt:110:5
-    |
-110 |     source()
-    |     ^^^^^^^^
+trait Ranked: Key {}
 
-error: the impl that this calls doesn't give the type that is needed here
-   --> searched.rt:115:34
-    |
-115 |     let made: &[Made<Unboxed>] = &sources;
-    |                                  ^^^^^^^^
+impl Ranked for Point {}
 
-error: this impl applies to some of the same types as `core::ops::impl-FnOnce-Arguments-for-F`
-   --> searched.rt:132:1
-    |
-132 | impl FnOnce<()> for Callable {
-    | ^
+fn as_object(point: &Point) -> &dyn Ranked
+where
+    Point: Key,
+{
+    point
+}
 
-error: expected `Box<u8, Global>`, found `usize`
-   --> searched.rt:153:5
-    |
-153 |     <Source<Callable> as Caller>::run(Callable)
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mod by_x {
+    use across::ByX;
 
-found 7 errors
+    fn key_of(point: &sorted::Point) -> u8 {
+        super::as_object(point).key()
+    }
+}
+
+trait Shown {}
+
+impl<T: Key> Shown for T {}
+
+impl Shown for Point as Tersely {}
+
+fn with_both<T: Key + Shown>() {}
+
+fn with_one<T: Shown>() {}
+
+fn by_blanket() {
+    with_one::<Tersely>();
+    with_both::<Tersely>();
+}
+
+// This is accepted, since `From<T> for T` doesn't fit the bound.
+impl From<u8> for Point as Diagonal {
+    fn from(x: u8) -> Point {
+        Point { x, y: x }
+    }
+}
+
+mod diagonal {
+    use super::Diagonal;
+
+    fn both() -> (sorted::Point, sorted::Point) {
+        (sorted::Point::from(1u8), 2u8.into())
+    }
+}

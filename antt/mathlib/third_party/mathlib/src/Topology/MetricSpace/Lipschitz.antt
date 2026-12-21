@@ -1,557 +1,382 @@
--- Copyright (c) 2018 Rohan Mitta. All rights reserved.
+-- Copyright (c) 2021 Yury Kudryashov, Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rohan Mitta, Kevin Buzzard, Alistair Tucker, Johannes Hölzl, Yury Kudryashov
+-- Authors: Yury Kudryashov, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lipschitz continuous functions
+-- # Metric separation
 --
--- A map `f : α → β` between two (extended) metric spaces is called *Lipschitz continuous*
--- with constant `K ≥ 𝟘` if for all `x, y` we have `edist (f x) (f y) ≤ K * edist x y`.
--- For a metric space, the latter inequality is equivalent to `dist (f x) (f y) ≤ K * dist x y`.
--- There is also a version asserting this inequality only for `x` and `y` in some set `s`.
--- Finally, `f : α → β` is called *locally Lipschitz continuous* if each `x : α` has a neighborhood
--- on which `f` is Lipschitz continuous (with some constant).
+-- This file defines a few notions of separations of sets in a metric space.
 --
--- In this file we specialize various facts about Lipschitz continuous maps
--- to the case of (pseudo) metric spaces.
+-- The first notion (`Metric.IsSeparated`) is quantitative and describes a single set: a set `s` is
+-- `ε`-separated if the distance between any two distinct elements is strictly greater than `ε`
 --
--- ## Implementation notes
---
--- The parameter `K` has type `ℝ≥0`. This way we avoid conjunction in the definition and have
--- canonical maps both to `ℝ` and `ℝ≥0∞`. Constructors whose names end with a prime take `K : ℝ` as
--- an argument, and return `LipschitzWith (Real.to_nn_real K) f`.
+-- The second notion (`Metric.AreSeparated`) is qualitative and about two sets: Two sets `s` and `t`
+-- are separated if the distance between `x ∈ s` and `y ∈ t` is bounded from below by a positive
+-- constant.
 
-from mathlib.Algebra.Order.Group.Abs use abs-sub-le_iff
-from mathlib.Algebra.Order.Group.MinMax use abs-max-sub-max-le-max, abs-min-sub-min-le-max
-from mathlib.Base.Real use Real-coded
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use ℝ≥0, ↑ℝ◌
-use mathlib.Basic.NnReal.Defs.NnReal
-from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-add_semigroup, ℝ, 𝟘ℝ
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Data.Zero use npow_rec
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Basic.EnnReal.Inv.EnnReal
+use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.Basic.Rel.Separated.SetRel
 from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, extended_real_line, linear_ordered_monoids, metric_spaces, monoids,
-    ordered_rings, real_line, sets
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_inf-le, le-ci_inf
-use mathlib.Order.Filter.Defs.Filter
+    basics, complete_lattices, extended_real_line, metric_spaces, readings, sets
+use mathlib.Order.Disjoint.Disjoint
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddSemigroup-to_add,
-    CommRing-to_non_unital_comm_ring, Distrib-left_distrib_class, Distrib-to_mul,
-    MulZeroOneClass-to_mul_one_class, Nat-has_add, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_sub, add-le-add, add-zero, add_assoc, add_comm, distrib_of_semiring,
-    le-abs_self, mul-add, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right,
-    mul-lt-mul_of_pos_left, mul-zero, mul_comm, mul_nonneg, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring, one-add-one-eq-two, one-mul, sub-le_iff_le-add,
-    sub-le_iff_le-add', zero-le, #◌
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, Distrib-to_mul,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, distrib_of_semiring, is_bot_zero_class, mul_comm,
+    mul_zero_one_class_of_semiring, nonpos_iff_eq-zero, one-ne-zero, pos_iff_ne-zero
+from mathlib.Prelude.Analysis use EnnReal-comm_semiring, EnnReal-has_min, ℝ≥0, ℝ≥0∞, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, dec, enc, fun_ext, in_and, in_ex, max, min, obtain, or_elim, out_and,
-    out_eq, out_ex, refl, subst, ℕ, ∀ᵖ, ∃, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ⟦◌⟧
+    Coded, El, ap, code_of, dec, dec_iff, enc, eq-true, eqv, in_all, in_and, in_false, in_iff,
+    in_not, insert, min, obtain, of_true, or_elim, out_false, out_iff, out_or, propext, sym, Ω, ∀ᵖ,
+    ∃, ∅, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, ◌*◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌,
+    ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    BddBelow, BddBelowᵖ, EqOn, Fintype, MapsTo, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, Set, le-max_left, le_antisymm, le_refl, le_trans, lower_bounds,
-    lt_of_le_of_lt, lt_of_le_of_ne', max-le, max_comm, min-le_left, min_comm, ne-top_of_le-ne-top,
-    set_of, sup_of_le_left, ◌''◌, ⨅◌
+    ConditionallyCompletePartialOrderSup-to_partial_order, Disjoint, False-is_empty, Finset,
+    Finset-set_like, LinearOrder-to_partial_order, Set, and_congr, implies_true, le_refl, le_trans,
+    lt-min, lt_imp_lt_of_le_of_le, lt_of_lt_of_le, min-le_left, min-le_right, ne_of_gt, not-le,
+    set_of, ⋃∈, ◌''◌, ◌ᶜ, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    EMetricSpace-to_pseudo_emetric_space, Filter-partial_order, Prod-pseudo_emetric_space_max,
-    ProperSpace, PseudoEMetricSpace, PseudoMetricSpace, Subtype-pseudo_emetric_space, ball,
-    closed_ball, dist, dist-dist-dist-le_left, dist-nndist, dist_comm, dist_nonneg, dist_self,
-    dist_triangle, dist_triangle_left, dist_triangle_right, edist-nndist, nndist
-from mathlib.Topology.Bornology.Basic use cobounded
-from mathlib.Topology.Bornology.Hom use
-    LocallyBoundedMap, LocallyBoundedMap-coded, LocallyBoundedMap-fun_like,
-    LocallyBoundedMap-fun_like-coe, LocallyBoundedMap-locally_bounded_map_class
-use mathlib.Topology.Bornology.Hom.LocallyBoundedMap
-from mathlib.Topology.EMetricSpace.Lipschitz use
-    LipschitzOnWith, LipschitzWith, LipschitzWithᵖ, LocallyLipschitz
-from mathlib.Topology.EMetricSpace.Pi use pseudo_emetric_space_pi
-from mathlib.Topology.Maps.Proper.Basic use IsProperMap
-use mathlib.Topology.Maps.Proper.Basic.IsProperMap
-from mathlib.Topology.MetricSpace.Defs use
-    MetricSpace, MetricSpace-to_pseudo_metric_space, dist-eq-zero
-use mathlib.Topology.MetricSpace.ProperSpace.ProperSpace
-from mathlib.Topology.MetricSpace.Pseudo.Constructions use
-    Prod-pseudo_metric_space_max, dist-prod_same_right
-from mathlib.Topology.MetricSpace.Pseudo.Pi use
-    dist-le-pi-dist, dist-pi-le_iff, pseudo_metric_space_pi
+    EMetricSpace, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
+    PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space, edist, edist-pos, edist_comm,
+    edist_self
+from mathlib.Topology.MetricSpace.Antilipschitz use AntilipschitzWith
+use mathlib.Topology.MetricSpace.Antilipschitz.AntilipschitzWith
 from std.Logic use ◌≢◌
-
-mod Bornology where
-  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded
-
-  pub mod IsBounded where
-    pub from mathlib.Topology.Bornology.Hom.Bornology.IsBounded use image
-    pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsBounded use ediam-ne-top
-
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-le-coe, coe-mul, coe-ne-top
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use add-ne-top, mul-ne-top
-
-mod EqOn where
-  pub from mathlib.Data.Set.Function.EqOn use empty
-  pub from mathlib.Data.Set.Operations.EqOn use fold, «unfold»
-
-mod Function where
-  pub from mathlib.Core.Data.Function.Function use uncurry
-  pub from mathlib.Logic.Function.Iterate.Function use iterate-succ
-
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use of_IsClosed-subset
-  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use closed_ball
-
-pub mod LipschitzOnWith where
-  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzOnWith use
-      ediam-image2-le, fold, «unfold»
-
-pub mod LipschitzWith where
-  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use
-      Subtype-mk, comp, const, fold, id, iterate, locally_lipschitz, prod_mk, uncurry, «unfold»,
-      weaken
-
-pub mod LocallyLipschitz where
-  pub from mathlib.Topology.EMetricSpace.Lipschitz.LocallyLipschitz use comp, const, prod_mk
-
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use subset-preimage
-  pub from mathlib.Data.Set.Operations.MapsTo use fold
-
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Bounded.Metric use
-      IsBounded-iff_ediam-ne-top, diam, diam-le_of_forall_dist-le, diam_nonneg, dist-le-diam_of_mem
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsBounded-iff
-  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use IsClosed-closed_ball
-
-mod Positivity where
-  pub from mathlib.Basic.NnReal.Defs.Positivity use NnReal-coe-pos
-
-pub mod Real where
-  pub from mathlib.Basic.NnReal.Defs.Real use le-coe-to_nn_real, to_nn_real-coe
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use dist-eq, pseudo_metric_space
-  unfoldable pub from mathlib.Basic.NnReal.Defs.Real use to_nn_real
-  pub from mathlib.Base.Real.Cut.Real use coded
+use std.Logic.Iff
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
 
 pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, nonempty-coe-sort
-  pub from mathlib.Data.Set.Image.Set use forall_mem-image
-  pub from mathlib.Data.Set.Operations.Set use image2
-  pub from mathlib.Logic.Function.Basic.Set use SeparatesPoints
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-  unfoldable pub from mathlib.Order.Interval.Set.ProjIcc.Set use proj_icc
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use not_mem-emptyᵖ, subset-union_left, subset-union_right
+  pub from mathlib.Data.Set.Insert.Set use forall_mem-insertᵖ
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union-insert, i_union_of_empty
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-empty
+  pub from mathlib.Data.Set.Pairwise.Basic.Set use pairwise_insert_of_symm
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ, Pairwise
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, inter, union
 
-  pub mod SeparatesPoints where
-    pub from mathlib.Logic.Function.Basic.Set.SeparatesPoints use fold
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use induction_on
+
+  pub mod Pairwise where
+    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use
+        emptyᵖ, insert_of_symm_of_not_mem, mono, singletonᵖ
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Pairwise.Basic.Set.Subsingleton use pairwise
 
 mod Root where
-  unfoldable pub from mathlib.Prelude.Topology use dist
-  pub from mathlib.Prelude.Base use max, min
+  pub from mathlib.Prelude.Base use insert
 
-pub mod LipschitzWith where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃metβ : PseudoMetricSpace β⦄ {K : ℝ≥0} {f : α → β} where
-    pub iff_dist-le-mul :
-        LipschitzWith K f ↔ ((x y : α) → Root.dist (f x) (f y) ≤ ↑ℝ K * Root.dist x y)
-    iff_dist-le-mul =
-        (λ h x y.
-            rw (dist-nndist (f x) (f y), dist-nndist x y, ← NnReal.coe-mul)
-              (NnReal.coe-le-coe.1 (EnnReal.coe-le-coe.0 (
-                  rw (edist-nndist (f x) (f y), edist-nndist x y, ← EnnReal.coe-mul) at
-                    (LipschitzWith.unfold h x y)))),
-          λ hd. fold λ x y.
-            rw (edist-nndist (f x) (f y), edist-nndist x y, ← EnnReal.coe-mul)
-              (EnnReal.coe-le-coe.1 (NnReal.coe-le-coe.0
-                  (rw (dist-nndist (f x) (f y), dist-nndist x y, ← NnReal.coe-mul) at (hd x y)))))
+pub mod Metric where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ (ε : ℝ≥0∞) (s : Set X) where
+    -- ### Metric-separated sets
+    --
+    -- In this section we define the predicate `Metric.IsSeparated` for `ε`-separated sets.
 
-    pub dist-le-mul : LipschitzWith K f → (x y : α) → Root.dist (f x) (f y) ≤ ↑ℝ K * Root.dist x y
-    dist-le-mul h x y = grind iff_dist-le-mul
+    unfoldable pub IsSeparatedᵖ : Ω
+    IsSeparatedᵖ = Set.Pairwiseᵖ s λ x₁ x₂. ε <ᵖ edist x₁ x₂
 
-    pub of_dist-le-mul :
-        ((x y : α) → Root.dist (f x) (f y) ≤ ↑ℝ K * Root.dist x y) → LipschitzWith K f
-    of_dist-le-mul h = grind iff_dist-le-mul
+    -- A set `s` is `ε`-separated if the extended distance between any two distinct
+    -- elements is strictly greater than `ε`.
+    abbrev pub IsSeparated : Type 0
+    IsSeparated = El IsSeparatedᵖ
 
-pub mod LipschitzOnWith where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃metβ : PseudoMetricSpace β⦄ {K : ℝ≥0} {s : Set α} {f : α → β} where
-    pub iff_dist-le-mul :
-        LipschitzOnWith K f s
-        ↔ ((x : α) → x ∈ s → (y : α) → y ∈ s → dist (f x) (f y) ≤ ↑ℝ K * dist x y)
-    iff_dist-le-mul =
-        (λ h x hx y hy.
-            rw (dist-nndist (f x) (f y), dist-nndist x y, ← NnReal.coe-mul)
-              (NnReal.coe-le-coe.1 (EnnReal.coe-le-coe.0 (
-                  rw (edist-nndist (f x) (f y), edist-nndist x y, ← EnnReal.coe-mul) at
-                    (LipschitzOnWith.unfold h x hx y hy)))),
-          λ hd. fold λ x hx y hy.
-            rw (edist-nndist (f x) (f y), edist-nndist x y, ← EnnReal.coe-mul)
-              (EnnReal.coe-le-coe.1 (NnReal.coe-le-coe.0 (
-                  rw (dist-nndist (f x) (f y), dist-nndist x y, ← NnReal.coe-mul) at
-                    (hd x hx y hy)))))
+  pub mod IsSeparated where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {ε : ℝ≥0∞} {s : Set X} where
+      pub fold : (h : Set.Pairwise s λ x₁ x₂. ε <ᵖ edist x₁ x₂) → IsSeparated ε s
+      unfolding IsSeparatedᵖ
+      fold h = h
 
-    pub of_dist-le-mul :
-        ((x : α) → x ∈ s → (y : α) → y ∈ s → dist (f x) (f y) ≤ ↑ℝ K * dist x y)
-        → LipschitzOnWith K f s
-    of_dist-le-mul h = iff_dist-le-mul.1 h
+      pub «unfold» : (h : IsSeparated ε s) → Set.Pairwise s λ x₁ x₂. ε <ᵖ edist x₁ x₂
+      unfolding IsSeparatedᵖ
+      «unfold» h = h
 
-    pub dist-le-mul :
-        LipschitzOnWith K f s
-        → (x : α) → x ∈ s
-        → (y : α) → y ∈ s
-        → dist (f x) (f y) ≤ ↑ℝ K * dist x y
-    dist-le-mul h₁ x h₂ y h₃ = iff_dist-le-mul.0 h₁ x h₂ y h₃
+    abbrev pub iff_set_rel_is_separated-cases_pair {ℓ κ} :
+        {X : Type ℓ} (motive : X × X → Type κ) (x : X × X) (h₁ : (x y : X) → motive (x, y))
+        → motive x
+    iff_set_rel_is_separated-cases_pair motive x h₁ = h₁ x.0 x.1
 
-pub mod LipschitzWith where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃metβ : PseudoMetricSpace β⦄ {f : α → β} where
-    pub of_dist-le' : {K : ℝ} (h : (x y : α) → Root.dist (f x) (f y) ≤ K * Root.dist x y)
-        → LipschitzWith (Real.to_nn_real K) f
-    of_dist-le' {K} h = of_dist-le-mul λ x y.
-        le_trans (h x y)
-          (mul-le-mul_of_nonneg_right (Real.le-coe-to_nn_real K) (dist_nonneg {α = α}))
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
+      pub iff_set_rel_is_separated : {s : Set X} {ε : ℝ≥0∞}
+          → IsSeparated ε s ↔ SetRel.IsSeparated (set_of λ x. edist x.0 x.1 ≤ᵖ ε) s
+      unfolding IsSeparatedᵖ Set.Unwrapᵖ SetRel.IsSeparatedᵖ ◌∈ᵖ◌
+      iff_set_rel_is_separated =
+          (λ h. Set.Pairwise.fold λ x hx y hy ne.
+              in_all λ m. in_false (not-le.1 (Set.Pairwise.unfold h x hx y hy ne) m),
+            λ h.
+              Set.Pairwise.fold
+                λ x hx y hy ne. not-le.0 λ l. out_false (Set.Pairwise.unfold h x hx y hy ne ⬝ l))
 
-    pub mk-one : (h : (x y : α) → Root.dist (f x) (f y) ≤ Root.dist x y) → LipschitzWith 𝟙 f
-    unfolding NnReal.mk NnReal.to_real
-    mk-one h = of_dist-le-mul λ x y. rw (one-mul (mathlib.Prelude.Topology.dist x y)) (h x y)
+      pub iff_set_rel_is_separatedᵖ : {s : Set X} {ε : ℝ≥0∞}
+          → IsSeparatedᵖ ε s
+            ≡ SetRel.IsSeparatedᵖ
+                (set_of λ x. iff_set_rel_is_separated-cases_pair (λ _. Ω) x λ x y. edist x y ≤ᵖ ε)
+                s
+      iff_set_rel_is_separatedᵖ = propext iff_set_rel_is_separated
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ where
-    -- For functions to `ℝ`, it suffices to prove `f x ≤ f y + K * dist x y`; this version doesn't
-    -- assume `𝟘 ≤ K`.
-    pub of_le-add-mul' : {f : α → ℝ} (K : ℝ) (h : (x y : α) → f x ≤ f y + K * Root.dist x y)
-        → LipschitzWith (Real.to_nn_real K) f
-    of_le-add-mul' {f} K h =
-        of_dist-le' λ x y.
-          rw (Real.dist-eq (f x) (f y)) (abs-sub-le_iff.1 (I x y, rw (dist_comm x y) (I y x)))
-      where
-        I : (x y : α) → f x - f y ≤ K * Root.dist x y
-        I x y = sub-le_iff_le-add'.1 (h x y)
+      pub empty : {ε : ℝ≥0∞} → IsSeparated {X = X} ε ∅
+      unfolding IsSeparatedᵖ
+      empty = of_true (simp Set.Pairwise.emptyᵖ)
 
-    -- For functions to `ℝ`, it suffices to prove `f x ≤ f y + K * dist x y`; this version assumes
-    -- `𝟘 ≤ K`.
-    pub of_le-add-mul :
-        {f : α → ℝ} (K : ℝ≥0) (h : (x y : α) → f x ≤ f y + ↑ℝ K * Root.dist x y) → LipschitzWith K f
-    of_le-add-mul K h = rw Real.to_nn_real-coe at (of_le-add-mul' (↑ℝ K) h)
+      pub singleton : {ε : ℝ≥0∞} {x : X} → IsSeparated ε ｛ x ｝ˢ
+      unfolding IsSeparatedᵖ
+      singleton = of_true (simp Set.Pairwise.singletonᵖ)
 
-    pub of_le-add : {f : α → ℝ} (h : (x y : α) → f x ≤ f y + Root.dist x y) → LipschitzWith 𝟙 f
-    of_le-add h = of_le-add-mul 𝟙 λ x y. rw (NnReal.coe-one, one-mul (Root.dist x y)) (h x y)
+      pub of_Subsingleton : {s : Set X} {ε : ℝ≥0∞} (hs : Set.Subsingleton s) → IsSeparated ε s
+      unfolding IsSeparatedᵖ
+      of_Subsingleton hs = search Set.Subsingleton.pairwise
 
-    pub le-add-mul :
-        {f : α → ℝ} {K : ℝ≥0} (h : LipschitzWith K f) (x y : α) → f x ≤ f y + ↑ℝ K * Root.dist x y
-    unfolding Root.dist
-    le-add-mul h x y = sub-le_iff_le-add'.0 (le_trans (le-abs_self _) (dist-le-mul h x y))
-
-    pub iff_le-add-mul :
-        {f : α → ℝ} {K : ℝ≥0} → LipschitzWith K f ↔ ((x y : α) → f x ≤ f y + ↑ℝ K * Root.dist x y)
-    iff_le-add-mul = search (of_le-add-mul, le-add-mul)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄
-      ⦃metβ : PseudoMetricSpace β⦄ {K : ℝ≥0} where
-    pub nndist-le :
-        {f : α → β} (hf : LipschitzWith K f) (x y : α) → nndist (f x) (f y) ≤ K * nndist x y
-    unfolding NnReal.to_real ◌≤ᵖ◌ Root.dist nndist
-    nndist-le hf x y = dist-le-mul hf x y
-
-    pub dist-le-mul_of_le :
-        {f : α → β} {x y : α} {r : ℝ} (hf : LipschitzWith K f) (hr : Root.dist x y ≤ r)
-        → Root.dist (f x) (f y) ≤ ↑ℝ K * r
-    dist-le-mul_of_le {x} {y} hf hr =
-        le_trans (dist-le-mul hf x y) (mul-le-mul_of_nonneg_left hr (NnReal.coe_nonneg K))
-
-    pub MapsTo-closed_ball : {f : α → β} (hf : LipschitzWith K f) (x : α) (r : ℝ)
-        → MapsTo f (closed_ball x r) (closed_ball (f x) (↑ℝ K * r))
-    unfolding Set closed_ball ◌∈ᵖ◌
-    MapsTo-closed_ball {f} hf x r =
-        MapsTo.fold {t = closed_ball (f x) (↑ℝ K * r)} λ y. dist-le-mul_of_le hf
-
-    pub dist-lt-mul_of_lt :
-        {f : α → β} {x y : α} {r : ℝ} (hf : LipschitzWith K f) (hK : K ≢ 𝟘) (hr : Root.dist x y < r)
-        → Root.dist (f x) (f y) < ↑ℝ K * r
-    dist-lt-mul_of_lt {x} {y} hf hK hr =
-        lt_of_le_of_lt (dist-le-mul hf x y)
-          (mul-lt-mul_of_pos_left hr (Positivity.NnReal-coe-pos (lt_of_le_of_ne' zero-le hK)))
-
-    pub MapsTo-ball : {f : α → β} (hf : LipschitzWith K f) (hK : K ≢ 𝟘) (x : α) (r : ℝ)
-        → MapsTo f (ball x r) (ball (f x) (↑ℝ K * r))
-    unfolding Set ball ◌∈ᵖ◌
-    MapsTo-ball {f} hf hK x r = MapsTo.fold {t = ball (f x) (↑ℝ K * r)} λ y. dist-lt-mul_of_lt hf hK
-
-    -- A Lipschitz continuous map is a locally bounded map.
-    unfoldable pub to_locally_bounded_map :
-        (f : α → β) (hf : LipschitzWith K f) → LocallyBoundedMap α β
-    to_locally_bounded_map f hf = LocallyBoundedMap.of_map_bounded f λ x hs.
-        obtain (Metric.IsBounded-iff.0 hs) λ C hC. Metric.IsBounded-iff.1 (
-          ∣ (↑ℝ K * C,
-            dec (enc (
-                (Set.forall_mem-image
-                    {p = λ a. El (∀ᵖ λ b. b ∈ᵖ f '' x →ᵖ Root.dist a b ≤ᵖ ↑ℝ K * C)} {f = f}).1
-                  λ a ha. enc (
-                    (Set.forall_mem-image {p = λ b. El (Root.dist (f a) b ≤ᵖ ↑ℝ K * C)} {f = f}).1
-                      λ b hb. dist-le-mul_of_le hf (hC a ha b hb))))) ∣₁)
-
-    pub coe-to_locally_bounded_map :
-        {f : α → β} (hf : LipschitzWith K f) → ⟦ to_locally_bounded_map f hf ⟧ ≡ f
-    unfolding DFunLike.coe to_locally_bounded_map LocallyBoundedMap.of_map_bounded
-    coe-to_locally_bounded_map hf = refl
-
-    pub comap-cobounded-le :
-        {f : α → β} (hf : LipschitzWith K f) → Filter.comap f (cobounded β) ≤ cobounded α
-    unfolding to_locally_bounded_map LocallyBoundedMap.of_map_bounded
-    comap-cobounded-le {f} hf = LocallyBoundedMap.comap-cobounded-le' (to_locally_bounded_map f hf)
-
-    -- The image of a bounded set under a Lipschitz map is bounded.
-    pub IsBounded-image :
-        {f : α → β} (hf : LipschitzWith K f) {s : Set α} (hs : Bornology.IsBounded s)
-        → Bornology.IsBounded (f '' s)
-    unfolding DFunLike.coe to_locally_bounded_map LocallyBoundedMap.of_map_bounded Set.image
-    IsBounded-image {f} hf hs = Bornology.IsBounded.image (to_locally_bounded_map f hf) hs
-
-    pub diam-image-le :
-        {f : α → β} (hf : LipschitzWith K f) (s : Set α) (hs : Bornology.IsBounded s)
-        → Metric.diam (f '' s) ≤ ↑ℝ K * Metric.diam s
-    diam-image-le hf s hs =
-        Metric.diam-le_of_forall_dist-le (mul_nonneg (NnReal.coe_nonneg K) Metric.diam_nonneg) (
-          Set.forall_mem-image.1 λ x hx.
-            Set.forall_mem-image.1
-              λ x' hy. dist-le-mul_of_le hf (Metric.dist-le-diam_of_mem hs hx hy))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ where
-    pub dist_left : (y : α) → LipschitzWith 𝟙 λ (x : α). Root.dist x y
-    dist_left y = search (mk-one, dist-dist-dist-le_left)
-
-    pub dist_right : (x : α) → LipschitzWith 𝟙 (Root.dist x)
-    dist_right x = search (of_le-add, dist_triangle_right)
-
-    pub dist : LipschitzWith (# 2) (Function.uncurry (Root.dist {α = α}))
-    dist = rw (← one-add-one-eq-two {R = ℝ≥0}) (uncurry dist_left dist_right)
-
-    pub dist-iterate-succ-le_geometric :
-        {K : ℝ≥0} {f : α → α} (hf : LipschitzWith K f) (x : α) (n : ℕ)
-        → Root.dist ((f ^⟨ n ⟩) x) ((f ^⟨ n + 1 ⟩) x) ≤ Root.dist x (f x) * ↑ℝ K ^ n
-    unfolding NnReal.to_real npow_rec
-    dist-iterate-succ-le_geometric {f} hf x n =
-        rw (Function.iterate-succ f n, mul_comm (mathlib.Prelude.Topology.dist x (f x)))
-          (dist-le-mul (iterate hf n) x (f x))
-
-pub lipschitz_with-max : LipschitzWith 𝟙 λ (p : ℝ × ℝ). max p.0 p.1
-unfolding dist
-lipschitz_with-max =
-    LipschitzWith.of_le-add
-      λ p q. sub-le_iff_le-add'.0 (le_trans (le-abs_self _) (abs-max-sub-max-le-max _ _ _ _))
-
-pub lipschitz_with-min : LipschitzWith 𝟙 λ (p : ℝ × ℝ). min p.0 p.1
-unfolding dist
-lipschitz_with-min =
-    LipschitzWith.of_le-add
-      λ a b. sub-le_iff_le-add'.0 (le_trans (le-abs_self _) (abs-min-sub-min-le-max _ _ _ _))
-
-pub mod Real where
-  pub LipschitzWith-to_nn_real : LipschitzWith 𝟙 to_nn_real
-  unfolding NnReal.mk to_nn_real dist
-  LipschitzWith-to_nn_real = LipschitzWith.iff_dist-le-mul.1 λ x y.
-      rw dist-prod_same_right at (LipschitzWith.iff_dist-le-mul.0 lipschitz_with-max (x, 𝟘) (y, 𝟘))
+      pub of_Subsingletonᵖ :
+          {s : Set X} {ε : ℝ≥0∞} (hs : Set.Subsingleton s) → IsSeparatedᵖ ε s ≡ ⊤ᵖ
+      of_Subsingletonᵖ hs = eq-true (of_Subsingleton hs)
 
 pub mod Set where
-  pub mod SeparatesPoints where
-    -- The set of functions which are 1-Lipschitz on a metric space separates points.
-    pub LipschitzWith-one {ℓ} : (E : Type ℓ) ⦃cE : Coded E⦄ ⦃metE : MetricSpace E⦄
-        → SeparatesPoints (set_of λ (f : E → ℝ). LipschitzWithᵖ 𝟙 f)
-    unfolding Set ◌∈ᵖ◌
-    LipschitzWith-one E = fold λ x y hxy. ∣ (λ z. dist z y, (LipschitzWith.dist_left y,
-        λ e. hxy (dist-eq-zero.0 (e ∙ dist_self y)))) ∣₁
+  pub mod Subsingleton where
+    pub is_separated {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {s : Set X} {ε : ℝ≥0∞}
+        (hs : Subsingleton s)
+        → Metric.IsSeparated ε s
+    is_separated hs = of_true (simp Metric.IsSeparated.of_Subsingletonᵖ)
 
-pub mod LipschitzWith where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ {f : α → ℝ} where
-    mod _ {g : α → ℝ} {Kf Kg : ℝ≥0} (hf : LipschitzWith Kf f) (hg : LipschitzWith Kg g) where
-      pub max : LipschitzWith (Root.max Kf Kg) λ (x : α). Root.max (f x) (g x)
-      max = rw (one-mul (Kf ⊔ Kg)) at (comp lipschitz_with-max (prod_mk hf hg))
+pub mod Metric where
+  pub mod IsSeparated where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {s : Set X} where
+      pub anti : {ε δ : ℝ≥0∞} (hεδ : ε ≤ δ) (hs : IsSeparated δ s) → IsSeparated ε s
+      unfolding IsSeparatedᵖ
+      anti hεδ hs = Set.Pairwise.fold λ x hx y hy ne.
+          lt_imp_lt_of_le_of_le hεδ (le_refl (edist x y)) (Set.Pairwise.unfold hs x hx y hy ne)
 
-      pub min : LipschitzWith (Root.max Kf Kg) λ (x : α). Root.min (f x) (g x)
-      min = rw (one-mul (Root.max Kf Kg)) at (comp lipschitz_with-min (prod_mk hf hg))
+      pub subset : {t : Set X} {ε : ℝ≥0∞} (hst : s ⊆ t) (hs : IsSeparated ε t) → IsSeparated ε s
+      unfolding IsSeparatedᵖ
+      subset hst hs = search Set.Pairwise.mono
 
-    mod _ {Kf : ℝ≥0} (hf : LipschitzWith Kf f) (a : ℝ) where
-      pub max-const : LipschitzWith Kf λ (x : α). Root.max (f x) a
-      max-const = rw (sup_of_le_left {a = Kf} zero-le) at (max hf (const a))
+  pub is_separated-insert {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {s : Set X} {ε : ℝ≥0∞} {x : X}
+      → IsSeparated ε (insert x s) ↔ IsSeparated ε s × ((y : X) → y ∈ s → x ≢ y → ε < edist x y)
+  unfolding IsSeparatedᵖ
+  is_separated-insert =
+      let L =
+        Set.pairwise_insert_of_symm ⦃symmr = record { symm' = λ a b h. rw (edist_comm b a) h }⦄ in
+      (λ h. let p = L.0 h in (p.0, p.1), λ q. L.1 (q.0, q.1))
 
-      pub const-max : LipschitzWith Kf λ (x : α). Root.max a (f x)
-      const-max = subst (LipschitzWith Kf) (fun_ext λ x. max_comm (f x) a) max-const
+  pub mod IsSeparated where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {s : Set X} {ε : ℝ≥0∞}
+        {x : X} where
+      pub insert_of_not_mem : (hx : x ∉ s)
+          → IsSeparated ε (Root.insert x s) ↔ IsSeparated ε s × ((y : X) → y ∈ s → ε < edist x y)
+      unfolding IsSeparatedᵖ
+      insert_of_not_mem hx =
+          let L =
+            Set.Pairwise.insert_of_symm_of_not_mem
+              ⦃symmr = record { symm' = λ a b h. rw (edist_comm b a) h }⦄ hx in
+          (λ h. let p = L.0 h in (p.0, p.1), λ q. L.1 (q.0, q.1))
 
-      pub min-const : LipschitzWith Kf λ (x : α). Root.min (f x) a
-      min-const = rw (sup_of_le_left {α = ℝ≥0} zero-le) at (min hf (const a))
+      pub insert : (hs : IsSeparated ε s) (h : (y : X) → y ∈ s → x ≢ y → ε < edist x y)
+          → IsSeparated ε (Root.insert x s)
+      insert hs h = is_separated-insert.1 (hs, h)
 
-      pub const-min : LipschitzWith Kf λ (x : α). Root.min a (f x)
-      const-min = subst (LipschitzWith Kf) (fun_ext λ x. min_comm (f x) a) min-const
+    pub zero {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : EMetricSpace X⦄ (s : Set X) → IsSeparated 𝟘 s
+    unfolding IsSeparatedᵖ
+    zero s = Set.Pairwise.fold λ x hx y hy. edist-pos.1
 
-  pub proj_icc : {a b : ℝ} (h : a ≤ b) → LipschitzWith 𝟙 (Set.proj_icc a b h)
-  unfolding Set Set.Icc Set.proj_icc ◌∈ᵖ◌
-  proj_icc {a} {b} h =
-      Subtype-mk (const-max (const-min id b) a)
-        λ x. in_and (le-max_left a (Root.min b x)) (max-le h (min-le_left b x))
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+      pub zeroᵖ : ⦃metX : EMetricSpace X⦄ (s : Set X) → IsSeparatedᵖ 𝟘 s ≡ ⊤ᵖ
+      zeroᵖ s = eq-true (zero s)
 
-  -- The preimage of a proper space under a Lipschitz proper map is proper.
-  pub proper_space {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoMetricSpace X⦄
-      ⦃metY : PseudoMetricSpace Y⦄ ⦃proY : ProperSpace Y⦄ {f : X → Y} (hf : IsProperMap f) {K : ℝ≥0}
-      (hf' : LipschitzWith K f)
-      → ProperSpace X
-  proper_space {f} hf {K} hf' = ProperSpace.mk λ x r.
-      IsCompact.of_IsClosed-subset
-        (IsProperMap.IsCompact-preimage hf (IsCompact.closed_ball (f x) (↑ℝ K * r)))
-        Metric.IsClosed-closed_ball (MapsTo.subset-preimage (MapsTo-closed_ball hf' x r))
+      pub image_antilipschitz {κ} :
+          {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄ ⦃metY : PseudoEMetricSpace Y⦄
+          {s : Set X} {ε K₁ : ℝ≥0} {f : X → Y} (hs : IsSeparated (↑ℝ≥0∞ ε) s)
+          (hf : AntilipschitzWith K₁ f) (hK₁ : 𝟘 < K₁)
+          → IsSeparated (↑ℝ≥0∞ (ε / K₁)) (f '' s)
+      unfolding IsSeparatedᵖ Set Set.image ◌∈ᵖ◌
+      image_antilipschitz {s} {K₁} {f} hs hf hK₁ = Set.Pairwise.fold λ x' a y' b n.
+          obtain {P = λ x. x ∈ s × f x ≡ x'} (dec a) λ x (hx, e).
+            obtain {P = λ y. y ∈ s × f y ≡ y'} (dec b) λ y (hy, d).
+              rw (← e, ← d, EnnReal.coe-div (ne_of_gt hK₁))
+                (EnnReal.div-lt_of_lt-mul (
+                  lt_of_lt_of_le {c = edist (f x) (f y) * ↑ℝ≥0∞ K₁}
+                    (Set.Pairwise.unfold hs x hx y hy λ q. n (sym e ∙ ap f q ∙ d))
+                    (rw (mul_comm {G = ℝ≥0∞} _) (AntilipschitzWith.unfold hf x y))))
 
-pub mod LipschitzOnWith where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃metβ : PseudoMetricSpace β⦄
-        {s : Set α} {f : α → β} where
-      pub of_dist-le' :
-          {K : ℝ} (h : (x : α) → x ∈ s → (y : α) → y ∈ s → dist (f x) (f y) ≤ K * dist x y)
-          → LipschitzOnWith (Real.to_nn_real K) f s
-      of_dist-le' {K} h = of_dist-le-mul λ x hx y hy.
-          le_trans (h x hx y hy)
-            (mul-le-mul_of_nonneg_right (Real.le-coe-to_nn_real K) (dist_nonneg {α = α}))
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ (s t : Set X) where
+    -- ### Metric separated pairs of sets
+    --
+    -- In this section we define the predicate `Metric.AreSeparated`. We say that two sets in an
+    -- (extended) metric space are *metric separated* if the (extended) distance between `x ∈ s` and
+    -- `y ∈ t` is bounded from below by a positive constant.
+    --
+    -- This notion is useful, e.g., to define metric outer measures.
 
-      pub mk-one : (h : (x : α) → x ∈ s → (y : α) → y ∈ s → dist (f x) (f y) ≤ dist x y)
-          → LipschitzOnWith 𝟙 f s
-      mk-one h = of_dist-le-mul λ x hx y hy. rw (NnReal.coe-one, one-mul (dist x y)) (h x hx y hy)
+    unfoldable pub AreSeparatedᵖ : Ω
+    AreSeparatedᵖ =
+        code_of (∃ λ (r : ℝ≥0∞). ¬ r ≐ 𝟘 × ((x : X) → x ∈ s → (y : X) → y ∈ t → r ≤ edist x y))
 
-    -- For functions to `ℝ`, it suffices to prove `f x ≤ f y + K * dist x y`; this version doesn't
-    -- assume `𝟘 ≤ K`.
-    pub of_le-add-mul' :
-        ⦃metα : PseudoMetricSpace α⦄ {s : Set α} {f : α → ℝ} (K : ℝ)
-        (h : (x : α) → x ∈ s → (y : α) → y ∈ s → f x ≤ f y + K * dist x y)
-        → LipschitzOnWith (Real.to_nn_real K) f s
-    unfolding dist
-    of_le-add-mul' {s} {f} K h =
-        of_dist-le' λ x hx y hy. abs-sub-le_iff.1 (I x hx y hy, rw (dist_comm x y) (I y hy x hx))
-      where
-        I : (x : α) → x ∈ s → (y : α) → y ∈ s → f x - f y ≤ K * dist x y
-        I x hx y hy = sub-le_iff_le-add'.1 (h x hx y hy)
+    -- Two sets in an (extended) metric space are called *metric separated* if the (extended)
+    -- distance between `x ∈ s` and `y ∈ t` is bounded from below by a positive constant.
+    abbrev pub AreSeparated : Type 0
+    AreSeparated = El AreSeparatedᵖ
 
-    mod _ ⦃metα : PseudoMetricSpace α⦄ {s : Set α} {f : α → ℝ} where
-      -- For functions to `ℝ`, it suffices to prove `f x ≤ f y + K * dist x y`; this version assumes
-      -- `𝟘 ≤ K`.
-      pub of_le-add-mul :
-          (K : ℝ≥0) (h : (x : α) → x ∈ s → (y : α) → y ∈ s → f x ≤ f y + ↑ℝ K * dist x y)
-          → LipschitzOnWith K f s
-      of_le-add-mul K h = rw Real.to_nn_real-coe at (of_le-add-mul' (↑ℝ K) h)
+  pub mod AreSeparated where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
+      pub fold :
+          {s t : Set X}
+          (h : ∃ λ (r : ℝ≥0∞). r ≢ 𝟘 × ((x : X) → x ∈ s → (y : X) → y ∈ t → r ≤ edist x y))
+          → AreSeparated s t
+      unfolding AreSeparatedᵖ
+      fold h = enc h
 
-      pub of_le-add :
-          (h : (x : α) → x ∈ s → (y : α) → y ∈ s → f x ≤ f y + dist x y) → LipschitzOnWith 𝟙 f s
-      of_le-add h =
-          of_le-add-mul 𝟙 λ x hx y hy. rw (NnReal.coe-one, one-mul (dist x y)) (h x hx y hy)
+      pub «unfold» : {s t : Set X} (h : AreSeparated s t)
+          → ∃ λ (r : ℝ≥0∞). r ≢ 𝟘 × ((x : X) → x ∈ s → (y : X) → y ∈ t → r ≤ edist x y)
+      unfolding AreSeparatedᵖ
+      «unfold» h = dec h
 
-      pub le-add-mul :
-          {K : ℝ≥0} (h : LipschitzOnWith K f s) {x : α} (hx : x ∈ s) {y : α} (hy : y ∈ s)
-          → f x ≤ f y + ↑ℝ K * dist x y
-      unfolding dist
-      le-add-mul h {x} hx {y} hy =
-          sub-le_iff_le-add'.0 (le_trans (le-abs_self _) (dist-le-mul h x hx y hy))
+      pub symm : {s t : Set X} (h : AreSeparated s t) → AreSeparated t s
+      symm h = fold (
+          obtain («unfold» h)
+            λ r hr. ∣ (r, (hr.0, λ y hy x hx. rw (edist_comm y x) (hr.1 x hx y hy))) ∣₁)
 
-      pub iff_le-add-mul : {K : ℝ≥0}
-          → LipschitzOnWith K f s
-            ↔ ((x : α) → x ∈ s → (y : α) → y ∈ s → f x ≤ f y + ↑ℝ K * dist x y)
-      iff_le-add-mul = search (le-add-mul, of_le-add-mul)
+      pub comm : {s t : Set X} → AreSeparated s t ↔ AreSeparated t s
+      comm = search symm
 
-    pub IsBounded-image2 {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃metα : PseudoMetricSpace α⦄
-        ⦃metβ : PseudoMetricSpace β⦄ ⦃metγ : PseudoMetricSpace γ⦄ (f : α → β → γ) {K₁ K₂ : ℝ≥0}
-        {s : Set α} {t : Set β} (hs : Bornology.IsBounded s) (ht : Bornology.IsBounded t)
-        (hf₁ : (b : β) → b ∈ t → LipschitzOnWith K₁ (λ a. f a b) s)
-        (hf₂ : (a : α) → a ∈ s → LipschitzOnWith K₂ (f a) t)
-        → Bornology.IsBounded (Set.image2 f s t)
-    IsBounded-image2 f {s} {t} hs ht hf₁ hf₂ = Metric.IsBounded-iff_ediam-ne-top.1 (
-        ne-top_of_le-ne-top
-          (EnnReal.add-ne-top.1
-            (EnnReal.mul-ne-top EnnReal.coe-ne-top (Bornology.IsBounded.ediam-ne-top hs),
-              EnnReal.mul-ne-top EnnReal.coe-ne-top (Bornology.IsBounded.ediam-ne-top ht)))
-          (ediam-image2-le f s t hf₁ hf₂))
+      pub empty_left : (s : Set X) → AreSeparated ∅ s
+      unfolding Set ◌∈ᵖ◌
+      empty_left s = fold (∣ (𝟙, (one-ne-zero ⦃h = NeZero.one⦄, λ x hx. absurd (out_false hx))) ∣₁)
 
-pub mod LocallyLipschitz where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoEMetricSpace α⦄ where
-    mod _ {f g : α → ℝ} (hf : LocallyLipschitz f) (hg : LocallyLipschitz g) where
-      -- The minimum of locally Lipschitz functions is locally Lipschitz.
-      pub min : LocallyLipschitz λ (x : α). Root.min (f x) (g x)
-      min = comp (LipschitzWith.locally_lipschitz lipschitz_with-min) (prod_mk hf hg)
+      pub empty_right : (s : Set X) → AreSeparated s ∅
+      empty_right s = search (empty_left, symm)
 
-      -- The maximum of locally Lipschitz functions is locally Lipschitz.
-      pub max : LocallyLipschitz λ (x : α). Root.max (f x) (g x)
-      max = comp (LipschitzWith.locally_lipschitz lipschitz_with-max) (prod_mk hf hg)
+      pub disjoint : {s t : Set X} (h : AreSeparated s t) → Disjoint s t
+      disjoint h = Set.Disjoint.left.1 λ x hx1 hx2.
+          obtain («unfold» h)
+            λ r hr. hr.0 (nonpos_iff_eq-zero.0 (rw (edist_self x) at (hr.1 x hx1 x hx2)))
 
-    mod _ {f : α → ℝ} (hf : LocallyLipschitz f) (a : ℝ) where
-      pub max-const : LocallyLipschitz λ (x : α). Root.max (f x) a
-      max-const = search (max, const)
+      pub subset-compl_right : {s t : Set X} (h : AreSeparated s t) → s ⊆ t ᶜ
+      unfolding Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+      subset-compl_right h = dec (
+          Set.Subset.fold λ x hs.
+            in_not
+              λ ht. out_false (Set.Subset.unfold (Disjoint.le-bot (disjoint h)) x (in_and hs ht)))
 
-      pub const-max : LocallyLipschitz λ (x : α). Root.max a (f x)
-      const-max = subst LocallyLipschitz (fun_ext λ x. max_comm (f x) a) max-const
+      pub mono :
+          {s t s' t' : Set X} (hs : s ⊆ s') (ht : t ⊆ t') → AreSeparated s' t' → AreSeparated s t
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      mono hs ht h = fold (
+          ∥∥₁_map («unfold» h) λ (r, (r0, hr)).
+            (r, (r0, λ x hx y hy. hr x (Set.Subset.unfold hs x hx) y (Set.Subset.unfold ht y hy))))
 
-      pub min-const : LocallyLipschitz λ (x : α). Root.min (f x) a
-      min-const = search (min, const)
+      pub mono_left : {s t s' : Set X} (h' : AreSeparated s' t) (hs : s ⊆ s') → AreSeparated s t
+      mono_left h' hs = search (mono, Set.Subset.rfl)
 
-      pub const-min : LocallyLipschitz λ (x : α). Root.min a (f x)
-      const-min = subst LocallyLipschitz (fun_ext λ x. min_comm (f x) a) min-const
+      pub mono_right : {s t t' : Set X} (h' : AreSeparated s t') (ht : t ⊆ t') → AreSeparated s t
+      mono_right h' ht = search (mono, Set.Subset.rfl)
 
-pub mod LipschitzOnWith where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- A function `f : α → ℝ` which is `K`-Lipschitz on a subset `s` admits a `K`-Lipschitz
-    -- extension to the whole space.
-    pub extend_real :
-        ⦃metα : PseudoMetricSpace α⦄ {f : α → ℝ} {s : Set α} {K : ℝ≥0} (hf : LipschitzOnWith K f s)
-        → ∃ λ (g : α → ℝ). LipschitzWith K g × EqOn f g s
-    unfolding BddBelowᵖ Set Set.Nonemptyᵖ Set.range lower_bounds ◌∈ᵖ◌
-    extend_real {f} {s} {K} hf =
-        or_elim (Set.eq-empty-or-Nonempty s)
-          (λ h. rw h (
-            ∣ (λ _. 𝟘, (LipschitzWith.weaken (LipschitzWith.const {α = α} 𝟘ℝ) zero-le,
-              EqOn.empty f λ _. 𝟘)) ∣₁))
-          λ hs.
-            let this : Nonempty (↥ s) = simp Set.nonempty-coe-sort hs in
-            let B : (y : α) → BddBelow (Set.range λ (x : ↥ s). f x.0 + ↑ℝ K * dist y x.0) = λ y.
-              obtain (out_ex hs) λ z hz. in_ex (f z - ↑ℝ K * dist y z) (
-                in_all₂ λ _ a. obtain (out_ex a) λ t h. rw (← out_eq h) (
-                  sub-le_iff_le-add.1 (
-                    rw (add_assoc {G = ℝ} _, ← mul-add {R = ℝ} _, add_comm (dist y t.0) (dist y z))
-                      (le_trans (le-add-mul hf hz t.1) (
-                        add-le-add (le_refl _) (
-                          mul-le-mul_of_nonneg_left (dist_triangle_left z t.0 y)
-                            (NnReal.coe_nonneg K))))))) in
-            ∣ (λ y. ⨅ λ (x : ↥ s). f x.0 + ↑ℝ K * dist y x.0,
-              (LipschitzWith.of_le-add-mul K λ x y. sub-le_iff_le-add.0 (
-                le-ci_inf ⦃neι = this⦄ λ z. sub-le_iff_le-add.1 (
-                  le_trans (ci_inf-le (B x) z) (
-                    rw (add_assoc {G = ℝ} _, ← mul-add {R = ℝ} _, add_comm (dist y z.0) (dist x y))
-                      (add-le-add (le_refl _) (
-                        mul-le-mul_of_nonneg_left (dist_triangle x y z.0)
-                          (NnReal.coe_nonneg K)))))),
-              EqOn.fold λ x hx. le_antisymm (le-ci_inf ⦃neι = this⦄ λ y. le-add-mul hf hx y.1) (
-                simp (dist_self, mul-zero {M₀ = ℝ} _, add-zero {M = ℝ} _) at
-                  (ci_inf-le (B x) (x, hx))))) ∣₁
+      pub union_left :
+          {s t s' : Set X} (h : AreSeparated s t) (h' : AreSeparated s' t) → AreSeparated (s ∪ s') t
+      unfolding Set Set.union ◌∈ᵖ◌
+      union_left h h' = obtain («unfold» h) λ r p. obtain («unfold» h') λ r' p'. fold (
+          ∣ (min r r', (pos_iff_ne-zero.0 (lt-min (pos_iff_ne-zero.1 p.0) (pos_iff_ne-zero.1 p'.0)),
+            λ x hx y hy.
+              or_elim (out_or hx) (λ a. le_trans (min-le_left r r') (p.1 x a y hy))
+                λ b. le_trans (min-le_right r r') (p'.1 x b y hy))) ∣₁)
 
-    -- A function `f : α → (ι → ℝ)` which is `K`-Lipschitz on a subset `s` admits a `K`-Lipschitz
-    -- extension to the whole space. The same result for the space ℓ^∞ (ι, ℝ) over a possibly
-    -- infinite type `ι` is implemented in `LipschitzOnWith.extend-lp-infty`.
-    pub extend-pi {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃metα : PseudoMetricSpace α⦄ ⦃ftι : Fintype ι⦄ {f : α → ι → ℝ}
-        {s : Set α} {K : ℝ≥0} (hf : LipschitzOnWith K f s)
-        → ∃ λ (g : α → ι → ℝ). LipschitzWith K g × EqOn f g s
-    unfolding NnReal.to_real
-    extend-pi {ι} {f} {K} hf =
-        let h = λ (i : ι). enc (
-          extend_real {K = K} (
-            of_dist-le-mul
-              λ x hx y hy. le_trans (dist-le-pi-dist (f x) (f y) i) (dist-le-mul hf x hx y hy))) in
-        let hg = λ (i : ι). out_and (Classical.choose_spec (h i)) in
-        ∣ (λ x i. Classical.choose (h i) x,
-          (LipschitzWith.of_dist-le-mul λ x y.
-            (dist-pi-le_iff ⦃cX = λ _. Real.coded⦄ ⦃metX = λ _. Real.pseudo_metric_space⦄
-                (mul_nonneg (dec K.1) (dist_nonneg {x = x}))).1
-              λ i. LipschitzWith.dist-le-mul (hg i).0 x y,
-          EqOn.fold λ x hx. fun_ext λ i. EqOn.unfold (hg i).1 x hx)) ∣₁
+      pub union_left_iff :
+          {s t s' : Set X} → AreSeparated (s ∪ s') t ↔ AreSeparated s t × AreSeparated s' t
+      union_left_iff =
+          (λ h. (mono_left h Set.subset-union_left, mono_left h Set.subset-union_right),
+            λ h. union_left h.0 h.1)
+
+      union_left_iffᵖ :
+          {s t s' : Set X} → AreSeparatedᵖ (s ∪ s') t ≡ AreSeparatedᵖ s t ∧ᵖ AreSeparatedᵖ s' t
+      union_left_iffᵖ {s} {t} {s'} = eqv (union_left_iff {s = s} {t = t} {s' = s'})
+
+      pub union_right :
+          {s t t' : Set X} (h : AreSeparated s t) (h' : AreSeparated s t') → AreSeparated s (t ∪ t')
+      union_right h h' = search (union_left, symm)
+
+      pub union_right_iff :
+          {s t t' : Set X} → AreSeparated s (t ∪ t') ↔ AreSeparated s t × AreSeparated s t'
+      union_right_iff = Iff.trans comm (Iff.trans union_left_iff (and_congr comm comm))
+
+      empty_leftᵖ : (s : Set X) → AreSeparatedᵖ ∅ s ≡ ⊤ᵖ
+      empty_leftᵖ s = eq-true (empty_left s)
+
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {ι : Type κ}
+        ⦃cι : Coded ι⦄ where
+      pub Finite-i_union_left_iff : {I : Set ι} (hI : Set.Finite I) {s : ι → Set X} {t : Set X}
+          → AreSeparated (⋃∈ I s) t ↔ ((i : ι) → i ∈ I → AreSeparated (s i) t)
+      Finite-i_union_left_iff {I} hI {s} {t} = dec_iff (
+          Set.Finite.induction_on
+            {motive = λ I _.
+              El (AreSeparatedᵖ (⋃∈ I s) t ↔ᵖ ∀ᵖ λ (i : ι). i ∈ᵖ I →ᵖ AreSeparatedᵖ (s i) t)}
+            I hI
+            (simp (Set.not_mem-emptyᵖ, Set.i_union_of_empty, Set.i_union-empty, empty_leftᵖ,
+                IsEmpty.forall_iffᵖ, implies_true)
+              (in_iff (λ x. x) λ x. x))
+            λ a r _ _ h.
+              rw (Set.bi_union-insert, Set.forall_mem-insertᵖ, union_left_iffᵖ, propext (out_iff h))
+                (in_iff (λ x. x) λ x. x))
+
+      pub Finite-i_union_left : {I : Set ι} (hI : Set.Finite I) {s : ι → Set X} {t : Set X}
+          → ((i : ι) → i ∈ I → AreSeparated (s i) t)
+          → AreSeparated (⋃∈ I s) t
+      Finite-i_union_left hI h = (Finite-i_union_left_iff hI).1 h
+
+      pub Finite-i_union_right_iff : {I : Set ι} (hI : Set.Finite I) {s : Set X} {t : ι → Set X}
+          → AreSeparated s (⋃∈ I t) ↔ ((i : ι) → i ∈ I → AreSeparated s (t i))
+      Finite-i_union_right_iff hI =
+          (λ h i hi. comm.0 ((Finite-i_union_left_iff hI).0 (comm.0 h) i hi),
+            λ h. comm.0 ((Finite-i_union_left_iff hI).1 λ i hi. comm.0 (h i hi)))
+
+      pub Finset-i_union_left_iff : {I : Finset ι} {s : ι → Set X} {t : Set X}
+          → AreSeparated (⋃∈ I s) t ↔ ((i : ι) → i ∈ I → AreSeparated (s i) t)
+      unfolding ◌∈ᵖ◌
+      Finset-i_union_left_iff {I} =
+          (λ h i hi. (Finite-i_union_left_iff (Finset.Finite-to_set I)).0 h i (Finset.mem-coe.1 hi),
+            λ h.
+              (Finite-i_union_left_iff (Finset.Finite-to_set I)).1
+                λ i hi. h i (Finset.mem-coe.0 hi))
+
+      pub Finset-i_union_left : {I : Finset ι} {s : ι → Set X} {t : Set X}
+          → ((i : ι) → i ∈ I → AreSeparated (s i) t)
+          → AreSeparated (⋃∈ I s) t
+      Finset-i_union_left h = Finset-i_union_left_iff.1 h
+
+      pub Finset-i_union_right_iff : {I : Finset ι} {s : Set X} {t : ι → Set X}
+          → AreSeparated s (⋃∈ I t) ↔ ((i : ι) → i ∈ I → AreSeparated s (t i))
+      unfolding ◌∈ᵖ◌
+      Finset-i_union_right_iff {I} =
+          (λ h i hi.
+              (Finite-i_union_right_iff (Finset.Finite-to_set I)).0 h i (Finset.mem-coe.1 hi),
+            λ h.
+              (Finite-i_union_right_iff (Finset.Finite-to_set I)).1
+                λ i hi. h i (Finset.mem-coe.0 hi))
+
+      pub Finset-i_union_right : {I : Finset ι} {s : Set X} {t : ι → Set X}
+          → ((i : ι) → i ∈ I → AreSeparated s (t i))
+          → AreSeparated s (⋃∈ I t)
+      Finset-i_union_right h = Finset-i_union_right_iff.1 h
 
 -- ── rulesets
-pub ruleset simps = (LipschitzWith.coe-to_locally_bounded_map)
+pub ruleset simps = (Metric.AreSeparated.empty_left, Metric.AreSeparated.union_left_iff,
+    Metric.AreSeparated.Finset-i_union_right_iff, Metric.AreSeparated.union_right_iff,
+    Metric.AreSeparated.Finset-i_union_left_iff, Metric.IsSeparated.of_Subsingleton,
+    Metric.IsSeparated.of_Subsingletonᵖ, Metric.IsSeparated.zero, Metric.IsSeparated.zeroᵖ,
+    Metric.AreSeparated.empty_right)
+
+pub ruleset gcongr = (Metric.AreSeparated.mono)

@@ -1,11 +1,10 @@
 -- expect: accept
--- theory: E5
+-- theory: E5, P3.η
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row E5: a declaration with no constructor and no index has any two
--- elements equal. A parameter and a level do not count.
+-- With η at Π and at records, two proofs of a double negation are equal, also as a field.
 
-data Void {α} (A : Type α) : Type α where
+data Void : Type 0 where
 
-row {α} : (A : Type α) (x y : Void {α} A) → Path (Void {α} A) x y
-row = λ A x y. ⟨_⟩ x
+row : (P : Type 0) (F : {holds : (P → Void) → Void} → Type 0) (a b : {holds : (P → Void) → Void}) → F a → F b
+row = λ P F a b u. u

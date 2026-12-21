@@ -1,26 +1,25 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-mod specs {𝓁} where
-from Rattle.core.specs use value_at
-from Rattle.core.specs.Threads.Atomic use definition_marked, only_latest
-from Rattle.core.specs.Threads.AtomicWord use AtomicInvariant, Kind, only_updates, pointers
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer
-from RattleOwnership.Formula {𝓁} use Definition, Formula
-from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name
+//! An invariant on an atomic names a type parameter that only a `PhantomData` mentions.
 
-instance abbrev pub pointer_kind : Kind
-pointer_kind = pointers
+use core::marker::{Owns, PhantomData};
+use core::operations::load;
+use core::sync::atomic::{AtomicPtr, Ordering};
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub letter : Name → Pointer → Formula
-  letter T place = fsome Model (value_at T place)
+/// It owns the `T` that it points to.
+pub struct Slot<T>(AtomicPtr<u8>, PhantomData<*mut T>);
 
-  abbrev pub has_a_letter : Name → AtomicInvariant {𝓁}
-  has_a_letter T = only_latest only_updates (letter T)
+unsafe impl<T> Owns for Slot<T> {
+    ghost Value = { Unit };
+    ghost decode = { λ _ _. tt };
+    ghost definition = { specs.definition Self-mir T-name };
+}
 
-  abbrev pub definition : (self : Concrete) → Name → Definition
-  definition self T = definition_marked self λ _. has_a_letter T
+#[total]
+pub unsafe fn trade<T>(slot: &Slot<T>, given: *mut u8) -> T
+    requires* { specs.letter T-name given }
+{
+    let taken = slot.0.swap(given, Ordering::AcqRel);
+    unsafe { load(taken as *const T) }
+}

@@ -2,39 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Separate {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+mod Split {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Wholes
+pub mod Plan
+pub mod Part
+pub mod Keeping
+pub mod Groups
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mir.types use ty-Ty as MirTy
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Terms use KeepsItems, Learns
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Quantifiers use All
-from native.List use length
-from std.Path use ◌≡◌
+from Rattle.mir_optimizer.specs.Locals.Splitting use Fits, splitting_by
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use StaysTyped
+from Rattle.mir_optimizer.specs.Traversal.Scoping use StaysScoped
+from Rattle.mir_optimizer.specs.Traversal.Taming use AddsNoExit
+from Rattle.mir_optimizer.specs.Traversal.Walking use Wrote
+from RattleDenotation.Context use Context
+from RattleMirOptimizer.Split use Starts
+from std.List use List
 
-abbrev pub passes-separate-large_locals : goal.passes-separate-large_locals-given {0}
-passes-separate-large_locals = record {
-  loop-local = λ now.
-      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
-        now.local
-        λ local-at. record {
-          locals : All (λ local. local < length now.locals.now) now.large;
-          learns : Learns now.args.terms.old now.terms.old λ _. ⊤;
-          items : KeepsItems now.args.terms.old now.terms.old;
-        };
-}
-
-abbrev pub passes-separate-separate_body : goal.passes-separate-separate_body-given {0}
-passes-separate-separate_body = record {
-  loop-local = λ now.
-      loops.Counted now.local-iterator-initial now.local-iterator
-        λ local-index. length now.assignments ≡ length now.assignments-initial;
-}
-
-abbrev pub passes-separate-count_arguments : goal.passes-separate-count_arguments-given {0}
-passes-separate-count_arguments = record {
+abbrev pub passes-split-scatter_parameters : goal.passes-split-scatter_parameters-given {0}
+passes-split-scatter_parameters = record {
   loop-parameter = λ now.
       loops.Ranged now.parameter-initial
         (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
-        λ _. length now.assignments.old ≡ length now.args.assignments.old;
+        λ parameter-at. record {
+          starts : Wrote now.args.out.old now.out.old λ new.
+              (context : Context) (locals : List MirTy)
+              → Starts (splitting_by context now.plan.now locals) parameter-at new;
+          scoped :
+              (room : ℕ) → Fits room now.plan.now → StaysScoped now.args.out.old now.out.old room;
+          tame : AddsNoExit now.args.out.old now.out.old;
+          typed : (count : ℕ) → StaysTyped now.args.out.old now.out.old count;
+        };
 }

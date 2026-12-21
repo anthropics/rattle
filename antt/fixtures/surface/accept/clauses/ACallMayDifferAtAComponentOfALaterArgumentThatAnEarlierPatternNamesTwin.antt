@@ -1,36 +1,20 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/clauses/ACallMayDifferAtAComponentOfALaterArgumentThatAnEarlierPatternNames with `g` declared before `w`. The call
--- differs from the clause's patterns at the component `m` of the last argument, which the hypothesis takes from the call (matches §11.8).
+-- A right program. A tuple pattern takes the first argument apart, and the induction hypothesis at the split of the last argument takes both components from the call. A split below that one
+-- refines the first component to `suc u`. The call writes `zero` there, which it may: the hypothesis holds for any first component. So the walk that refuses a call with another constructor
+-- than the hypothesis's pattern must read that component as a variable, as the comparison after the pass does (matches §11.8, "A call with another constructor is refused at
+-- once"). Guards against a walk that reads the pattern as refined and refuses this program.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data P : Type 0 where
+  leaf : P
+  mk : ℕ → P → P
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-data Vw : ℕ → ℕ → Type 0 where
-  vw : (y : ℕ) → Vw y (dbl y)
-
-data R : Type 0 where
-  rz : R
-  rs : R → R
-
-data W3 : Type 0 where
-  w3 : ℕ → ℕ → ℕ → W3
-
-abbrev w1 : W3 → ℕ
-w1 (w3 a b z) = a
-
-abbrev w2 : W3 → ℕ
-w2 (w3 a b z) = b
-
-abbrev f : (g : ℕ) → (w : W3) → Vw (suc g) (w2 w) → (t : (m : ℕ) × Eq ℕ m (w1 w) × ℕ) → ℕ
-f g (w3 a b z) (vw _) (m , rfl , zero) = zero
-f g (w3 a b z) (vw _) (zero , rfl , suc c) = zero
-f g (w3 a b z) (vw _) (suc m , rfl , suc c) = f g (w3 zero (dbl (suc g)) zero) (vw _) (zero , rfl , c)
+abbrev f : (t : ℕ × P) → ℕ → ℕ
+f (u , leaf) k = zero
+f (u , mk n r) zero = zero
+f (zero , mk n r) (suc k) = zero
+f (suc u , mk n r) (suc k) = f (zero , mk zero r) k

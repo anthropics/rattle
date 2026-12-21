@@ -22,7 +22,7 @@ module
 
 public import X86.Encode.GeneralField
 
-/-! Forms of instructions on segment registers and descriptors.
+/-! Forms of shifts and rotates.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -30,37 +30,62 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Encode
 open Insn Decode
 
-def baseOp (n : Nat) (sz : Size32Up) (r : Gpr) : List Form :=
-  op 0x0FAE [.only64, .mandatory .pF3, .register, .digit n, .has .fsgsbase]
-    [opSize32or64 sz, rmGpr r]
+def shiftPlace : ShiftOp → Nat
+  | .rol => 0
+  | .ror => 1
+  | .shl => 4
+  | .shr => 5
+  | .sar => 7
 
-def segmentForms : SegmentInstr → List Form
-  | .movToSeg dst src => op 0x8E [] [loadableSeg dst, rm src]  -- MOV
-  | .movFromSeg dst src => op 0x8C [] [regMem16 dst, segReg src]  -- MOV
-  | .pushSeg sz .es => op 0x06 [.not64] [stackOpSize sz]  -- PUSH
-  | .pushSeg sz .cs => op 0x0E [.not64] [stackOpSize sz]  -- PUSH
-  | .pushSeg sz .ss => op 0x16 [.not64] [stackOpSize sz]  -- PUSH
-  | .pushSeg sz .ds => op 0x1E [.not64] [stackOpSize sz]  -- PUSH
-  | .pushSeg sz .fs => op 0x0FA0 [] [stackOpSize sz]  -- PUSH
-  | .pushSeg sz .gs => op 0x0FA8 [] [stackOpSize sz]  -- PUSH
-  | .popSeg sz .es => op 0x07 [.not64] [stackOpSize sz]  -- POP
-  | .popSeg sz .ss => op 0x17 [.not64] [stackOpSize sz]  -- POP
-  | .popSeg sz .ds => op 0x1F [.not64] [stackOpSize sz]  -- POP
-  | .popSeg sz .fs => op 0x0FA1 [] [stackOpSize sz]  -- POP
-  | .popSeg sz .gs => op 0x0FA9 [] [stackOpSize sz]  -- POP
-  | .loadFar sz .es dst src => op 0xC4 [.not64] [opSize sz, regGpr dst, mem src]  -- LES
-  | .loadFar sz .ss dst src => op 0x0FB2 [] [opSize sz, regGpr dst, mem src]  -- LSS
-  | .loadFar sz .ds dst src => op 0xC5 [.not64] [opSize sz, regGpr dst, mem src]  -- LDS
-  | .loadFar sz .fs dst src => op 0x0FB4 [] [opSize sz, regGpr dst, mem src]  -- LFS
-  | .loadFar sz .gs dst src => op 0x0FB5 [] [opSize sz, regGpr dst, mem src]  -- LGS
-  | .readBase sz dst .fs => baseOp 0 sz dst  -- RDFSBASE
-  | .readBase sz dst .gs => baseOp 1 sz dst  -- RDGSBASE
-  | .writeBase sz .fs src => baseOp 2 sz src  -- WRFSBASE
-  | .writeBase sz .gs src => baseOp 3 sz src  -- WRGSBASE
-  | .lar sz dst selector => op 0x0F02 [] [opSize sz, regGpr dst, rm selector]
-  | .lsl sz dst selector => op 0x0F03 [] [opSize sz, regGpr dst, rm selector]
-  | .verr selector => op 0x0F00 [.digit 4] [rm selector]
-  | .verw selector => op 0x0F00 [.digit 5] [rm selector]
-  | .arpl dst src => op 0x63 [.not64] [rm dst, regGpr src]
+def carryRotatePlace : Direction → Nat
+  | .left => 2  -- RCL
+  | .right => 3  -- RCR
+
+/-- By one, by a constant and by CL. `forms` takes the last opcode byte and the count. -/
+def counted (forms : Nat → List Operands → List Form) : ShiftCount → List Form
+  | .imm k => onlyIf (k == 1#8) (forms 0xD0 []) ++ forms 0xC0 [imm8 k]
+  | .cl => forms 0xD2 []
+
+def doubleShiftPlace : Direction → Nat
+  | .left => 0  -- SHLD
+  | .right => 8  -- SHRD
+
+def shiftxPrefix : PlainShift → MandatoryPrefix
+  | .shl => .p66  -- SHLX
+  | .shr => .pF2  -- SHRX
+  | .sar => .pF3  -- SARX
+
+def legacyShift : Shift → List Form
+  | .shift o sz (.inPlace dst) count .set =>
+    counted (fun code k => op code [.digit (shiftPlace o)] (opSizeOrByte sz :: rm dst :: k)) count
+  | .doubleShift o sz (.inPlace dst) fill (.imm k) .set =>
+    op (0x0FA4 + doubleShiftPlace o) [] [opSize sz, rm dst, regGpr fill, imm8 k]
+  | .doubleShift o sz (.inPlace dst) fill .cl .set =>
+    op (0x0FA5 + doubleShiftPlace o) [] [opSize sz, rm dst, regGpr fill]
+  | .carryRotate o sz (.inPlace dst) count =>
+    counted (fun code k => op code [.digit (carryRotatePlace o)] (opSizeOrByte sz :: rm dst :: k))
+      count
+  | .shiftx o sz dst src count =>
+    vector (shiftxPrefix o) 0x0F38F7 [vexOrApx [.bmi2] .wig]
+      [opSize32or64 sz, regGpr dst, rm src, vvvvGpr count]
+  | .rorx sz dst src count =>
+    vector .pF2 0x0F3AF0 [vexOrApx [.bmi2] .wig] [opSize32or64 sz, regGpr dst, rm src, imm8 count]
+  | _ => []
+
+def promotedShift : Shift → List Form
+  | .shift o sz x count e =>
+    counted (fun code k => promoted (0x0400 + code) [.digit (shiftPlace o)]
+      (opSizeOrByte sz :: ndd rm x :: k ++ [flagEffect e])) count
+  | .doubleShift o sz x fill (.imm k) e =>
+    promoted (0x0424 + doubleShiftPlace o) []
+      [opSize sz, ndd rm x, regGpr fill, imm8 k, flagEffect e]
+  | .doubleShift o sz x fill .cl e =>
+    promoted (0x04A5 + doubleShiftPlace o) [] [opSize sz, ndd rm x, regGpr fill, flagEffect e]
+  | .carryRotate o sz x count =>
+    counted (fun code k => promoted (0x0400 + code) [.digit (carryRotatePlace o)]
+      (opSizeOrByte sz :: ndd rm x :: k)) count
+  | _ => []
+
+def shiftForms (i : Shift) : List Form := legacyShift i ++ promotedShift i
 
 end X86.Encode

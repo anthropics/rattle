@@ -1,661 +1,862 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `from a.b use c`, `use a.b t` and `open r use c`: each beside the form with brackets that means the same.
+//! Names that stand in no text: what a front end generates as it translates,
+//! through the public API as a front end uses it, and the tests' rig for records (`Entry::open_recording`).
+//!
+//! The "front end" here reads one line of a made-up language. Every generated name is anchored at
+//! the bracket `[..]` of that line.
 
-use super::sexp;
-use crate::cst::{Cst, Decl, UseLeaf};
-use crate::session::{CheckOptions, MemoryModules, check_modules};
-use crate::span::Span;
-use crate::token::{Rw, TokKind, Tokens};
-use antt_terms::StackBudget;
+use antt_elab::ast::{BinderKind, GlobalId};
+use antt_elab::build::{
+    ArgPat, Argument, Bind, Group, LamBind, Level, Lhs, MisuseKind, Node, Pat, PatHead, Var,
+};
+use antt_elab::names::{NameTable, Origin, branded};
+use antt_elab::session::entry::{Entry, Records, Submitted};
+use antt_elab::session::{CheckOptions, DeclReport, NoModules, Status};
+use antt_elab::span::Span;
 
-const ANY: StackBudget = StackBudget::UNLIMITED;
-
-/// A text with no brackets, and the text with brackets that it turns from.
-const TWINS: [(&str, &str); 27] = [
-    (
-        "from M use a, b as c, N.d, syntax ⟦◌⟧\nx = ⟦ ( ⟧",
-        "use M.{a, b as c, N.d, syntax ⟦◌⟧}\nx = ⟦ ( ⟧",
-    ),
-    (
-        "unfoldable pub from a.b use c as d",
-        "unfoldable pub use a.b.{c as d}",
-    ),
-    ("from M x {ℓ} y use a", "use (M x {ℓ} y).{a}"),
-    ("from M {0, 1} use a", "use (M {0, 1}).{a}"),
-    ("pub from M .. use f", "pub use (M ..).{f}"),
-    ("from Basic use *", "use Basic.*"),
-    ("pub from a.«in» use *", "pub use a.«in».*"),
-    ("from package.a.b use *", "use package.a.b.*"),
-    ("from M use * as x", "use M.* as x"),
-    ("from M use N.*, «*», T.«*»", "use M.{N.*, *, T.«*»}"),
-    ("from M use\nx = y", "use M.{}\nx = y"),
-    ("from M x use\nx = y", "use (M x).{}\nx = y"),
-    ("from package.M use a", "use package.M.{a}"),
-    ("from package.M x use a", "use (package.M x).{a}"),
-    ("use M x y", "use (M x y)"),
-    ("pub use package.M x y as N", "pub use (package.M x y) as N"),
-    ("use M ..\nuse M .. as N", "use (M ..)\nuse (M ..) as N"),
-    ("use M\nuse a.b as N", "use M\nuse a.b as N"),
-    (
-        "from from from use from, syntax\nfrom : T",
-        "use (from from).{from, syntax}\nfrom : T",
-    ),
-    (
-        "from P use syntax quote {◌} as q (◌), a\nx = q ( { )",
-        "use P.{syntax quote {◌} as q (◌), a}\nx = q ( { )",
-    ),
-    (
-        "from P use syntax ⟦◌⟧\nfrom M ⟦ (f {x = y}) use a\nuse M ⟧\nx = ⟦ ( ⟧",
-        "use P.{syntax ⟦◌⟧}\nuse (M ⟦ (f {x = y})).{a}\nuse (M ⟧)\nx = ⟦ ( ⟧",
-    ),
-    (
-        "x = y\nfrom M x use a\nuse M x as N\nmod _ where\n  from M x use b\n  use M {0}",
-        "x = y\nuse (M x).{a}\nuse (M x) as N\nmod _ where\n  use (M x).{b}\n  use (M {0})",
-    ),
-    ("mod _ where from M x use b", "mod _ where use (M x).{b}"),
-    (
-        "open r use a, b as c, f.d, f.{g, h.{i}}, 0 as z, «*», f.*\nx = M.y",
-        "open r use {a, b as c, f.d, f.{g, h.{i}}, 0 as z, *, f.*}\nx = M.y",
-    ),
-    (
-        "f = a.b where open r.s use a, f.d\ng = a.b",
-        "f = a.b where open r.s use {a, f.d}\ng = a.b",
-    ),
-    (
-        "record R : T where\n  f : S\n  pub open f use a, g.b\n  h : M.S\n  open h use *",
-        "record R : T where\n  f : S\n  pub open f use {a, g.b}\n  h : M.S\n  open h use *",
-    ),
-    ("open f\n    from use from", "open f\n    from use {from}"),
-];
-
-#[track_caller]
-fn parsed(text: &str) -> (Tokens, Cst) {
-    crate::parse_file(text, ANY).unwrap_or_else(|e| panic!("{text}: {}", e.render(text)))
+/// The name that `text` spells in antt's own notation, or else the atom of those characters.
+fn nm(text: &str) -> antt_elab::names::Name {
+    use antt_elab::names::Name;
+    (Name::read(text).or_else(|_| Name::atom(text))).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// All that the tree says of a text, but for places.
-#[track_caller]
-fn told(text: &str) -> String {
-    let (toks, cst) = parsed(text);
-    let word = |t| (toks.text(text, t), toks.kind(t));
-    let leaf = |it: &UseLeaf| {
-        let groups = Vec::from_iter(it.groups.iter().map(|t| word(*t)));
-        let marks = (it.public, it.unfoldable, it.syntax);
-        let last = |at: &Span| (at.text(text).rsplit('.').next()).map(crate::token::name_spelled);
-        let places = Vec::from_iter(it.places(text, &toks).iter().map(last));
-        let asked = (it.rooted(text, &toks), it.glob(text, &toks));
-        assert_eq!(it.places(text, &toks).last(), Some(&toks.span(it.path)));
-        let places = (places.len(), &places[..places.len() - 1]);
-        let names = (word(it.path), it.alias.map(word), it.whole(text, &toks));
-        format!("{groups:?} {names:?} {marks:?} {asked:?} {places:?}")
-    };
-    let applied = cst.decls.iter().filter_map(|d| match d {
-        Decl::Use(line) => line.applied.as_ref().map(|it| {
-            let (first, last) = cst.expr_toks(it.whole);
-            let words = Vec::from_iter((first.0..=last.0).map(|k| word(crate::token::TokIx(k))));
-            let levels = it.levels.as_ref().map(Vec::len);
-            format!(
-                "{words:?} {levels:?} {:?} {}",
-                it.rest.map(word),
-                line.in_the_body
-            )
-        }),
-        _ => None,
-    });
-    let syntax = (toks.syntax.iter()).map(|it| format!("{} {} {}", it.module, it.export, it.open));
-    let leaves = [cst.uses(), cst.uses_in_the_body()].map(|all| all.iter().map(leaf).collect());
-    let all: [Vec<String>; 2] = leaves;
-    let rest = Vec::from_iter(applied.chain(syntax));
-    format!("{}\n{all:#?}\n{rest:#?}", sexp::file(text, &toks, &cst))
+const SRC: &str = "fn f A B x y = [..] aux N zero suc";
+const BY: &str = "the test's front end";
+
+fn at(what: &str) -> Span {
+    let s = SRC
+        .find(what)
+        .unwrap_or_else(|| panic!("{what} is in the text"));
+    Span::new(s, s + what.len())
+}
+fn anchor() -> Span {
+    at("[..]")
+}
+fn whole() -> Span {
+    Span::new(0, SRC.len())
+}
+fn open<'t>() -> Entry<'t> {
+    Entry::open(
+        "M",
+        &[],
+        &mut NoModules,
+        CheckOptions::on(antt_terms::StackBudget::UNLIMITED),
+    )
+    .expect("opens")
+}
+/// Call `test` with a new entry and a new name table over `SRC`.
+fn front_end(test: impl for<'t> FnOnce(Entry<'t>, NameTable<'_, 't>)) {
+    branded(|brand| test(open(), NameTable::new(SRC, brand)))
+}
+fn generated<'t>(names: &mut NameTable<'_, 't>, hint: &str) -> Var<'t> {
+    Var::generated(names, &nm(hint), BY, anchor()).unwrap_or_else(|e| panic!("{hint}: {e}"))
+}
+fn explicit<'t>(name: Var<'t>, ty: Node) -> Bind<'t> {
+    let kind = BinderKind::Explicit;
+    Bind::Named { name, kind, ty }
+}
+fn type0(g: &mut Group<'_>) -> Node {
+    g.universe(Level::num(0), whole())
 }
 
-#[track_caller]
-fn turned(text: &str) -> String {
-    let new = crate::fmt::with_the_new_imports((text, None), ANY, &Default::default(), None);
-    // (with no plug-in at hand, a use of syntax is read by its pair alone)
-    new.unwrap_or_else(|_| {
-        let (toks, cst) = parsed(text);
-        Some(crate::fmt::uses::with_no_brackets(text, &toks, &cst, None).text)
-    })
-    .expect(text)
-}
-
-fn words(text: &str) -> Vec<&str> {
-    text.split_whitespace().collect()
-}
-
-#[test]
-fn each_form_has_the_tree_of_its_twin() {
-    for (new, old) in TWINS {
-        assert_eq!(told(new), told(old), "{new}");
-        let (scanned, parsed) = crate::session::header_scanned_and_parsed(new, ANY);
-        assert_eq!(Some(scanned), parsed, "{new}");
-        assert_eq!((turned(old), turned(new)), (new.into(), new.into()));
-    }
-}
-
-#[test]
-fn a_list_goes_on_over_indented_lines_and_may_end_in_a_comma() {
-    for (new, old) in [
-        (
-            "from M\n  x\n  use\n  a\n  , b,\nx = y",
-            "use (M x).{a, b}\nx = y",
-        ),
-        ("pub\n  from M use a,\n b\nx = y", "pub use M.{a, b}\nx = y"),
-        ("from M (f\n  x\n) use a", "use (M (f x)).{a}"),
-        ("use M\n  x\n  as N\nx = y", "use (M x) as N\nx = y"),
-        (
-            "from P use syntax ⟦◌⟧,\n⟦ ( ⟧ = y",
-            "use P.{syntax ⟦◌⟧}\n⟦ ( ⟧ = y",
-        ),
-        ("from P use syntax\n◌+◌ = y", "use P.{syntax}\n◌+◌ = y"),
-        (
-            "open r use a,\n  f.b,\nM.c + x = y",
-            "open r use {a, f.b}\nM.c + x = y",
-        ),
-        (
-            "open (f\n  x\n) use a.b\n! x = M.y",
-            "open (f x) use {a.b}\n! x = M.y",
-        ),
-        (
-            "open do\n    x\n    use a.b",
-            "open do\n    x\n    use {a.b}",
-        ),
-    ] {
-        assert_eq!(told(new), told(old), "{new}");
-        let (scanned, parsed) = crate::session::header_scanned_and_parsed(new, ANY);
-        assert_eq!(Some(scanned), parsed, "{new}");
-    }
-}
-
-#[test]
-fn which_tokens_stand_for_the_brackets() {
-    let text = "from M x y use a, b,\nuse M x as N\nfrom M use *\nfrom M use\nopen r use a, f.b\n";
-    let (toks, cst) = parsed(text);
-    let word = |t| toks.written(text, t);
-    let of = |d: &Decl| match d {
-        Decl::Use(line) => {
-            let applied = (line.applied.iter()).flat_map(|it| [it.open, it.close]);
-            let group = match line.tree {
-                crate::cst::UseTree::Group {
-                    dot, open, close, ..
-                } => vec![dot, open, close],
-                _ => Vec::new(),
-            };
-            let ends = <[_; 2]>::from(line.span_tokens());
-            Vec::from_iter(applied.chain(group).chain(ends).map(word)).join(" ")
-        }
-        Decl::Open(line) => [line.using.open, line.using.close].map(word).join(" "),
-        _ => unreachable!("no other line"),
-    };
-    assert_eq!(
-        Vec::from_iter(cst.decls.iter().map(of)),
-        [
-            "M y use use , from ,",
-            "M x use N",
-            "from *",
-            "use use use from use",
-            "use b"
-        ]
+/// `(A B : Type 0) → A → B → A`, by binders of its own.
+fn first_of_two<'t>(names: &mut NameTable<'_, 't>, g: &mut Group<'t>) -> Node {
+    let (a, b) = (generated(names, "A"), generated(names, "B"));
+    let (p, q) = (generated(names, "p"), generated(names, "q"));
+    let (ta, tb) = (type0(g), type0(g));
+    let (pa, qb, cod) = (
+        g.local(a, whole()),
+        g.local(b, whole()),
+        g.local(a, whole()),
     );
+    let binds = vec![
+        explicit(a, ta),
+        explicit(b, tb),
+        explicit(p, pa),
+        explicit(q, qb),
+    ];
+    g.pi(binds, cod, whole())
 }
 
+/// Submit `name : (A B : Type 0) → A → B → A`, `name = λ A B first second. body`.
+fn submit_choice<'t>(
+    entry: &mut Entry<'t>,
+    names: &mut NameTable<'_, 't>,
+    [first, second]: [Var<'t>; 2],
+    body: impl FnOnce(&mut Group<'t>) -> Node,
+) -> Submitted<'t> {
+    let f = names.name(&nm("f"), at("f")).expect("f");
+    let (a, b) = (
+        Var::named(names, &nm("A"), at("A")).expect("A"),
+        Var::named(names, &nm("B"), at("B")).expect("B"),
+    );
+    let mut builder = entry.builder();
+    let mut g = builder.group(&[], &[]);
+    let ty = first_of_two(names, &mut g);
+    let body = body(&mut g);
+    let binds = [a, b, first, second].map(LamBind::Name).into();
+    let lam = g.lam(binds, body, whole());
+    g.clause(Lhs::Alias, lam, Vec::new(), whole());
+    let built = g.function(f, ty).expect("well shaped");
+    entry.submit(names, &built)
+}
+
+fn status(out: &Submitted<'_>) -> Status {
+    assert!(out.refused.is_none(), "{:?}", out.refused);
+    out.reports.last().expect("a report").status
+}
+
+/// A generated binder spelled like a written one around it captures no use of the written one, and
+/// a use of the generated one means that one.
 #[test]
-fn elsewhere_from_is_a_name() {
-    for text in [
-        "from : T\nfrom = x",
-        "from {ℓ} : T\nfrom x (c y) = x\nfrom package.a.c = y\nuse M x",
-        "pub from : T\nuse M x",
-        "record R : T where\n  from : S\n  open from use a",
-        "data D : T where\n  from to : D",
-        "f = λ from. from\ng from = record {\n  from = from }",
-        "f = do\n  from x\n  from ← y\n  from",
-        "f = g\n  from\nuse M x",
-        "x =\n  from zero\n    where open r use {from}",
-        "x = do\n  from zero\n  where\n    open r use {from}",
-        "use P.{syntax ⟦◌⟧}\nmodule (x :\n  from ⟦ use ⟧)\ny : T",
-        "use P.{syntax ⟦◌⟧}\nmod A (x :\n  from ⟦ use ⟧) where\ny =\n  from ⟦ use ⟧",
-        "f r =\n  from a where open r use {a}",
-        "f r from = k a\n  from\n   where open r use {a}",
-        "f r = let y = a in\n  from y\n   where open r use {a}",
-        "mod _ (x : T) where\n f =\n  from x\n use (M x).{a}",
-        "data D :\n  from T where\nuse (M x).{a}",
-        "use M.{\n  from,\n  to\n}\nuse N",
-        "use from\nuse from as x\nuse M.{from as x}",
-        "open r use {\n  from\n}\nopen s use a",
-        "«from» x = y",
-    ] {
-        let from = TokKind::Rw(Rw::From);
-        assert!(parsed(text).0.toks.iter().all(|t| t.kind != from), "{text}");
+fn a_generated_binder_captures_nothing_of_its_spelling() {
+    for (use_generated, expected) in [(false, Status::Admitted), (true, Status::Rejected)] {
+        front_end(|mut entry, mut names| {
+            let x = Var::named(&mut names, &nm("x"), at("x")).expect("x");
+            let inner = generated(&mut names, "x");
+            let used = if use_generated { inner } else { x };
+            // (λ A B x x. x : … → A → B → A holds only of the outer x)
+            let out = submit_choice(&mut entry, &mut names, [x, inner], |g| {
+                g.local(used, at("x"))
+            });
+            assert_eq!(status(&out), expected, "{:?}", out.reports);
+        });
     }
 }
 
+/// Two generated binders of one hint at one anchor are two binders, each in the other's scope.
 #[test]
-fn what_is_refused() {
-    for (text, code, at) in [
-        ("from M use {a}", "brace-on-a-from-line", "{"),
-        ("from M use a, N.{b}", "brace-on-a-from-line", "{"),
-        ("from M use *, a", "star-beside-more", "*"),
-        ("from M use a, *", "star-beside-more", "*"),
-        ("from M x use *", "star-beside-more", "*"),
-        ("open r use a, *", "star-beside-more", "*"),
-        ("open r use *", "expected-and-found", "*"),
-        ("open r use\nx = y", "expected-and-found", ""),
-        ("from M, N use a", "expected-and-found", ","),
-        ("from (M x) use a", "expected-and-found", "("),
-        ("from M use (from N use a)", "expected-and-found", "("),
-        ("from M use from N use a", "cannot-continue", "N"),
-        ("from M use a b", "cannot-continue", "b"),
-        ("from M ? use a", "hole-given-to-a-module", "?"),
-        ("use M ?", "hole-given-to-a-module", "?"),
-        ("use M x.{a}", "module-applied-in-another-form", "."),
-        ("from M x .. use a", "module-applied-in-another-form", ".."),
-        (
-            "from M use package.a",
-            "package-elsewhere-in-a-header",
-            "package.a",
-        ),
-        (
-            "x = y\nfrom M use a",
-            "header-line-below-a-declaration",
-            "from",
-        ),
-        ("x = y where from M x use a", "not-in-a-where-block", "from"),
-        (
-            "abbrev from M use a",
-            "marks-before-what-takes-none",
-            "from",
-        ),
-        ("from M .. use a\nx = y", "two-dots-beside-more", ".."),
-        ("from M t use a\nx = @", "unexpected-character", "@"),
-        (
-            "from package.package use M",
-            "package-after-use-package",
-            "p",
-        ),
-        (
-            "from M t use\nuse N t as P\nx = @",
-            "unexpected-character",
-            "@",
-        ),
-        // (the parser's refusal goes before the lexer's, which lacks the syntax)
-        (
-            "use P {syntax ⟦◌⟧}\nx = ⟦ \" ⟧",
-            "expected-and-found",
-            "⟦◌⟧",
-        ),
-    ] {
-        let e = crate::parse_file(text, ANY).expect_err(text);
-        let said = e.message.matter().map_or("", |it| it.code());
-        assert_eq!((said, e.span.text(text)), (code, at), "{text}");
+fn two_generated_binders_share_a_hint_and_an_anchor() {
+    for (use_inner, expected) in [(false, Status::Admitted), (true, Status::Rejected)] {
+        front_end(|mut entry, mut names| {
+            let (outer, inner) = (generated(&mut names, "v"), generated(&mut names, "v"));
+            assert_ne!(outer, inner);
+            assert_ne!(outer.id(), inner.id());
+            assert_eq!((outer.name(), outer.id().place()), (None, None));
+            let used = if use_inner { inner } else { outer };
+            let out = submit_choice(&mut entry, &mut names, [outer, inner], |g| {
+                g.local(used, anchor())
+            });
+            assert_eq!(status(&out), expected, "{:?}", out.reports);
+        });
     }
 }
 
+/// A goal shows a generated binder by its hint, told apart from what else is so spelled, and as
+/// out of the text's reach. The written binder of the same spelling around it stays in reach.
 #[test]
-fn a_file_as_read_has_the_word_package() {
-    for text in [
-        "from package.M use a",
-        "use (package.M x)",
-        "use package.M x",
-    ] {
-        let read = crate::plugin::file_as_read(text, crate::token::Guests::NONE).expect(text);
-        assert!(read.iter().any(|it| it.text == "package.M"), "{text}");
-    }
-}
-
-#[test]
-fn a_hosts_tree_has_the_forms_with_brackets_alone() {
-    for text in ["from M use a", "M x", "M .."] {
-        let all = Span::new(0, text.len());
-        assert!(crate::plugin::use_tree_at(text, all, ANY).is_err());
-        let end = crate::plugin::use_tree_end(text, 0).expect("an end");
-        assert_eq!(&text[..end], words(text)[0]);
-    }
-}
-
-#[test]
-fn a_hosts_line_has_either_form() {
-    use crate::plugin::{import_line_at, use_tree_at};
-    let all = |text: &str| Span::new(0, text.len());
-    let said = |leaves: Vec<crate::session::entry::GuestUse>| {
-        Vec::from_iter(
-            (leaves.into_iter())
-                .map(|it| (it.path, it.rooted, it.brings, it.places.len(), it.applied)),
-        )
-    };
-    let line = |text: &str| said(import_line_at(text, all(text), ANY).expect(text));
-    let place = crate::fmt::Place {
-        column: 8,
-        indent: 0,
-    };
-    for (tree, new) in [
-        (
-            "a.b.{c, N.{d as e, *}, syntax ⟦◌⟧}",
-            "from a.b use c, N.d as e, N.«*», syntax ⟦◌⟧",
-        ),
-        ("package.a.*", "from package.a use *"),
-        ("a.b as N", "use a.b as N"),
-        ("from.{from}", "from from use from"),
-        ("a.{}", "from a use"),
-        ("a.{N.{}}", "use a.{N.{}}"),
-        ("a.{b, -- one\nc}", "from a use\n    b,  -- one\n    c"),
-    ] {
-        let old = said(use_tree_at(tree, all(tree), ANY).expect(tree));
+fn a_goal_lists_a_generated_binder_as_one_that_cannot_be_written() {
+    front_end(|mut entry, mut names| {
+        let x = Var::named(&mut names, &nm("x"), at("x")).expect("x");
+        let inner = generated(&mut names, "x");
+        let out = submit_choice(&mut entry, &mut names, [x, inner], |g| {
+            g.hole(None, None, anchor())
+        });
+        let report = out.reports.last().expect("a report");
+        let [goal] = report.goals.as_slice() else {
+            panic!("one goal: {:?}", report.goals)
+        };
+        let shown: Vec<(&str, bool)> =
+            (goal.context.iter().map(|e| (e.name.as_str(), e.in_scope))).collect();
         assert_eq!(
-            (line(new), line(&format!("use {tree}"))),
-            (old.clone(), old)
+            shown,
+            [("A", true), ("B", true), ("x", true), ("x'", false)]
         );
-        let turned = crate::fmt::import_line_of_a_tree(tree, all(tree), place, 100, ANY);
-        assert_eq!(turned.as_deref(), Ok(new));
-        let again = crate::fmt::format_import_line(new, all(new), place, 100, ANY);
-        assert_eq!(again.as_deref(), Ok(new));
-    }
-    let read = |text: &str| crate::plugin::import_line_as_read(text, all(text), ANY).expect(text);
-    assert_eq!(read("from a use b,"), read("from a\nuse b -- c"));
-    assert_ne!(read("from package.a use b"), read("from a use b"));
-    let levels = [2, 3].map(|n| Some(antt_terms::level::Level::constant(n)));
-    let given = Some((2, crate::ast::Passes::new(levels.into())));
-    for text in [
-        "from a.b {2, (1 ⊔ 2) + 1}\nuse c",
-        "use (a.b {2, 3}).{c}",
-        "use a.b {2, 3} as c",
-    ] {
-        assert_eq!(line(text)[0].4, given, "{text}");
-    }
-    for (text, at) in [
-        ("from a x y use c", "x y"),
-        ("use a {ℓ}", "{ℓ}"),
-        ("use a ..", ".."),
-        ("use a {99999999}", "{99999999}"),
-        ("from a {1} use", "a"),
-        ("pub use a", "pub"),
-        ("a.{b}", "a"),
-        ("use a\nuse b", "use"),
-        ("from a", ""),
-        ("", ""),
-    ] {
-        let e = import_line_at(text, all(text), ANY).expect_err(text);
-        assert_eq!(e.at.text(text), at, "{text}");
-    }
-}
-
-#[test]
-fn cut_and_doubtful_texts_are_read_alike_by_the_scan_and_the_parser() {
-    let pieces = [
-        "from", "use", "*", ",", "{", "}", "(", ")", "\n", "\n  ", "=", "..", "pub", "{-",
-    ];
-    let cuts = TWINS.iter().flat_map(|(text, _)| {
-        let places = text.char_indices().map(|it| it.0);
-        places.flat_map(move |at| {
-            let put = pieces.map(|it| format!("{} {it} {}", &text[..at], &text[at..]));
-            (put.into_iter()).chain([text[..at].to_string(), text[at..].to_string()])
-        })
     });
-    let deeper = (1..3_000).map(|k| format!("{}from x\n", " ".repeat(k)));
-    let long = ["from x\n", "from (\n", "from (use {\n", "where from "].map(|it| it.repeat(20_000));
-    for text in cuts
-        .chain(long)
-        .chain([format!("f =\n{}", deeper.collect::<String>())])
-    {
-        let (scanned, parsed) = crate::session::header_scanned_and_parsed(&text, ANY);
-        assert!(parsed.is_none_or(|it| it.paths == scanned.paths), "{text}");
-        if let (Ok(once), false) = (crate::fmt::format(&text, ANY), text.contains('◌')) {
-            assert_eq!(crate::fmt::format(&once, ANY).as_ref(), Ok(&once), "{text}");
+}
+
+/// A clause's generated pattern variable is listed under its hint, not under the signature's name
+/// for its argument place, and as out of reach: `f : (x : Type 0) → Type 1`, `f y = ?`.
+#[test]
+fn a_goal_lists_a_generated_pattern_variable_by_its_hint() {
+    front_end(|mut entry, mut names| {
+        let f = names.name(&nm("f"), at("f")).expect("f");
+        let x = Var::named(&mut names, &nm("x"), at("x")).expect("x");
+        let y = generated(&mut names, "y");
+        let mut builder = entry.builder();
+        let mut g = builder.group(&[], &[]);
+        let (dom, cod) = (type0(&mut g), g.universe(Level::num(1), whole()));
+        let ty = g.pi(vec![explicit(x, dom)], cod, whole());
+        let body = g.hole(None, None, anchor());
+        let lhs = Lhs::Patterns {
+            pats: vec![ArgPat::explicit(Pat::var(y))],
+            head_parts: vec![at("f")],
+        };
+        g.clause(lhs, body, Vec::new(), whole());
+        let out = entry.submit(&names, &g.function(f, ty).expect("well shaped"));
+        assert!(out.refused.is_none(), "{:?}", out.refused);
+        let context = &out.reports[0].goals[0].context;
+        let shown: Vec<(&str, bool)> =
+            (context.iter().map(|e| (e.name.as_str(), e.in_scope))).collect();
+        assert_eq!(shown, [("y", false)]);
+    });
+}
+
+/// A use of a generated binder outside its scope, and one bound inside its own scope, are refused
+/// as a written one's are. The first refusal says whose name it is.
+#[test]
+fn the_scoping_checks_hold_a_generated_binder_too() {
+    front_end(|mut entry, mut names| {
+        let (p, q) = (generated(&mut names, "p"), generated(&mut names, "q"));
+        let stray = generated(&mut names, "stray");
+        let out = submit_choice(&mut entry, &mut names, [p, q], |g| g.local(stray, anchor()));
+        let why = out.refused.expect("refused").message.finding();
+        assert!(why.contains("`stray`") && why.contains(BY), "{why}");
+    });
+
+    front_end(|mut entry, mut names| {
+        let p = generated(&mut names, "p");
+        let out = submit_choice(&mut entry, &mut names, [p, p], |g| g.local(p, anchor()));
+        let why = out.refused.expect("refused").message.finding();
+        assert!(why.contains("inside the scope of the first"), "{why}");
+    });
+}
+
+/// Where a binder's name is also a label, which text finds by its spelling, a generated one is a
+/// misuse: an implicit binder, a record's field. (A product's named component is no label: its components are projected by `.0`, `.1`.
+/// `shapes_that_no_text_gives_read_back` in src/tests/print.rs builds one under a generated name.)
+#[test]
+fn a_generated_name_is_no_label() {
+    let refused = |build: &dyn for<'t> Fn(&mut NameTable<'_, 't>, &mut Group<'t>, Var<'t>)| {
+        front_end(|entry, mut names| {
+            let mut builder = entry.builder();
+            let mut g = builder.group(&[], &[]);
+            let x = generated(&mut names, "x");
+            build(&mut names, &mut g, x);
+            let misuse = g.misuse().expect("a misuse");
+            assert!(
+                matches!(misuse.kind, MisuseKind::WrongShape(why) if why.contains("generated name")),
+                "{misuse}"
+            );
+        });
+    };
+    refused(&|_, g, x| {
+        let (ty, cod) = (type0(g), type0(g));
+        let kind = BinderKind::Implicit;
+        let _ = g.pi(vec![Bind::Named { name: x, kind, ty }], cod, whole());
+    });
+    refused(&|_, g, x| {
+        let ty = type0(g);
+        g.field_decl(x, ty, None);
+    });
+}
+
+/// What is refused as a hint or as an anchor, and what a generated name says of itself.
+#[test]
+fn a_hint_is_a_name_and_an_anchor_lies_in_the_text() {
+    branded(|brand| {
+        let mut names = NameTable::new(SRC, brand);
+        // (a hint is a name by its type: what is none is refused where the name is made)
+        for hint in ["", "_", "a b", "?h", "deriving", "@generated"] {
+            assert!(antt_elab::names::Name::atom(hint).is_err(), "{hint}");
+            assert!(antt_elab::names::Name::read(hint).is_err(), "{hint}");
         }
-    }
+        let past = Span::new(SRC.len(), SRC.len() + 1);
+        let why = names
+            .generated(&nm("h"), BY, past)
+            .expect_err("refused")
+            .to_string();
+        assert!(why.contains("anchor"), "{why}");
+        // (the text at the anchor is not read: it need not spell the hint; a reserved word is a name
+        // that antt's own text writes escaped)
+        // (a hint with a hole that is no operator's name is the atom of its characters)
+        for (given, hint) in [
+            ("h", "h"),
+            ("in", "in"),
+            ("x₁", "x₁"),
+            ("count_0", "count_0"),
+        ] {
+            let n = names
+                .generated(&nm(given), BY, anchor())
+                .unwrap_or_else(|e| panic!("{given}: {e}"));
+            let (by, anchor) = (BY, anchor());
+            assert_eq!(names.origin(n), Origin::Generated { hint, by, anchor });
+        }
+    });
 }
 
-#[track_caller]
-fn laid(text: &str, width: usize) -> String {
-    let lay = |text| crate::fmt::format_among(text, ANY, &Default::default(), &[], width);
-    let once = lay(text).expect("it parses");
-    assert_eq!(lay(&once).expect("it parses"), once, "{text}");
-    once
+/// `name : Type 1`, `name = Type 0`, or a mention of `of` in place of `Type 0`.
+fn constant<'t>(
+    entry: &mut Entry<'t>,
+    names: &NameTable<'_, 't>,
+    name: impl Into<antt_elab::build::Declaring<'t>>,
+    of: Option<GlobalId>,
+) -> Submitted<'t> {
+    let mut builder = entry.builder();
+    let mut g = builder.group(&[], &[]);
+    let ty = g.universe(Level::num(1), whole());
+    let body = match of {
+        Some(id) => g.global(id, anchor()),
+        None => type0(&mut g),
+    };
+    g.clause(Lhs::Alias, body, Vec::new(), whole());
+    entry.submit(names, &g.function(name, ty).expect("well shaped"))
 }
 
+/// Declarations by generated names: two at one anchor and a written one spelled like the first
+/// stand side by side; none of the generated is exported; a later group mentions one by its id;
+/// and each report is tied to its own kernel item. A second declaration by one hint is a duplicate.
 #[test]
-fn the_formatter_keeps_the_form_that_is_written() {
-    for (text, width, is) in [
-        (
-            "from B use z\nuse A.{y}\nfrom A use N.c, b,\nfrom A use a\npub from A use d\nuse A.*\nfrom C use *\nuse B\n",
-            100,
-            "use A.{y}\nfrom A use a, b\npub from A use d\nuse A.*\nfrom A.N use c\nuse B\nfrom B use z\nfrom C use *\n",
-        ),
-        (
-            "from A use T.«*», N.*\n",
-            100,
-            "from A.N use *\nfrom A.T use «*»\n",
-        ),
-        (
-            "from Aaa use bbb, ccc, ddd as eee, fff, ggg\n",
-            20,
-            "from Aaa use\n    bbb, ccc,\n    ddd as eee, fff,\n    ggg\n",
-        ),
-        (
-            "from  package.M  x use b ,a,\nuse M  x (y) as  N\nfrom M use\n",
-            100,
-            "from package.M x use b, a\nuse M x (y) as N\nfrom M use\n",
-        ),
-        (
-            "from Mmm aaa bbb ccc ddd eee use f\nuse Mmm aaa bbb ccc ddd eee as N\n",
-            20,
-            "from Mmm aaa bbb ccc\n    ddd eee use f\nuse Mmm aaa bbb ccc\n    ddd eee as N\n",
-        ),
-        (
-            "from M use a, -- one\n  b, -- two\nx = y\n",
-            100,
-            "from M use\n    a,  -- one\n    b  -- two\n\nx = y\n",
-        ),
-        (
-            "open r use a ,f . {b,},\n".replace(" . ", ".").as_str(),
-            100,
-            "open r use a, f.{b}\n",
-        ),
-        (
-            "open r use aaa, f.{bbb, ccc}, g.ddd as e\n",
-            20,
-            "open r use\n    aaa,\n    f.{bbb, ccc},\n    g.ddd as e\n",
-        ),
-    ] {
-        assert_eq!(laid(text, width), is);
-    }
-}
-
-#[test]
-fn the_turn_flattens_groups_keeps_comments_and_leaves_what_has_no_other_form() {
-    for (text, is) in [
-        (
-            "use (M x).{N.{a, b as c, *, T.{d,},}, e}\n",
-            "from M x use N.a, N.b as c, N.«*», N.T.d, e\n",
-        ),
-        (
-            "unfoldable pub use A.{N.{a as b}, c}\n",
-            "unfoldable pub from A use c\nunfoldable pub from A.N use a as b\n",
-        ),
-        (
-            "use A.{\n  -- one\n  a, -- two\n  b,\n} -- three\n",
-            "from A use\n    -- one\n    a,  -- two\n    b  -- three\n",
-        ),
-        ("use (M x\n)as N\n", "use M x as N\n"),
-        ("open r use{ -x, y }\n", "open r use -x, y\n"),
-        ("use A.{N.{}, c}\n", "use A.{N.{}, c}\n"),
-        (
-            "use (M coe r s (i. A) let x = y in x).{a}\n",
-            "use (M coe r s (i. A) let x = y in x).{a}\n",
-        ),
-    ] {
-        assert_eq!(laid(&turned(text), 100), is);
-    }
-}
-
-#[test]
-fn the_turn_keeps_what_is_brought_wherever_a_comment_stands() {
-    let nested = [
-        "use (M x).{N.{a, T.{d,},}, N.{e}, *}\nx = y",
-        "use c.{M.{K.{k}}, b as g}",
-        "module (x : T)\nopen r use {*.0 as x, *.{a, b}, *,}",
-    ];
-    for old in TWINS.iter().map(|it| it.1).chain(nested) {
-        let ends = |t: &crate::token::Token| [t.span.start as usize, t.span.end as usize];
-        let starts = Vec::from_iter(parsed(old).0.toks.iter().flat_map(ends));
-        for (at, put) in starts
+fn a_generated_name_declares_what_no_text_can_cite() {
+    front_end(|mut entry, mut names| {
+        let (g0, g1) = (
+            names.generated(&nm("aux"), BY, anchor()).expect("aux"),
+            names.generated(&nm("aux₁"), BY, anchor()).expect("aux₁"),
+        );
+        let written = names.name(&nm("aux"), at("aux")).expect("aux");
+        let first = constant(&mut entry, &names, g0, None);
+        let [(n0, id0)] = first.generated.as_slice() else {
+            panic!("one id: {:?}", first.generated)
+        };
+        assert!(first.minted.is_empty() && *n0 == g0);
+        let second = constant(&mut entry, &names, g1, Some(*id0));
+        let third = constant(&mut entry, &names, written, Some(second.generated[0].1));
+        assert!(third.generated.is_empty() && third.minted[0].0 == written);
+        let outs = [&first, &second, &third];
+        let reports: Vec<_> = outs
             .iter()
-            .flat_map(|at| [" -- c\n ", "-- c\n ", "\n", " {- c -} "].map(|it| (*at, it)))
-        {
-            let text = format!("{}{put}{}", &old[..at], &old[at..]);
-            // (the column of a path is counted behind its `package.`, which no `from` line allows for)
-            let read = crate::parse_file(&text, ANY).ok();
-            let Some((toks, cst)) = read.filter(|_| !text.contains("\npackage.")) else {
-                continue;
+            .flat_map(|o| o.reports.iter().cloned())
+            .collect();
+        let said: Vec<(&str, Status, Span)> =
+            (reports.iter().map(|r| (r.name.as_str(), r.status, r.span))).collect();
+        assert_eq!(
+            said,
+            [
+                ("aux.@generated", Status::Admitted, anchor()),
+                ("aux₁.@generated", Status::Admitted, anchor()),
+                ("aux", Status::Admitted, at("aux")),
+            ]
+        );
+        let held: Vec<String> = (entry.kernel_views(&reports).into_iter())
+            .map(|v| v.expect("the kernel holds it").name)
+            .collect();
+        assert_eq!(held, ["M.aux.@generated", "M.aux₁.@generated", "M.aux"]);
+        let exported: Vec<String> =
+            (entry.exports().names.iter().map(|i| i.spelling.clone())).collect();
+        assert_eq!(exported, ["aux"]);
+        let again = names.generated(&nm("aux"), BY, anchor()).expect("aux");
+        let fourth = constant(&mut entry, &names, again, None);
+        assert_eq!(status(&fourth), Status::Rejected);
+        let why = &fourth.reports[0].errors[0];
+        assert_eq!(why.kind.name(), "DuplicateDefinition", "{why:?}");
+    });
+}
+
+/// `data N : Type 0 where zero : N; suc : (x : N) → N`, by written names: the ids of the three.
+fn declare_nat<'t>(entry: &mut Entry<'t>, names: &mut NameTable<'_, 't>) -> [GlobalId; 3] {
+    let declared = ["N", "zero", "suc"].map(|n| names.name(&nm(n), at(n)).expect(n));
+    let [nat, zero, suc] = declared;
+    let x = Var::named(names, &nm("x"), at("x")).expect("x");
+    let mut builder = entry.builder();
+    let mut g = builder.group(&[], &[]);
+    let ty = g.sibling(nat, at("N"));
+    g.constructor_decl(&[zero], ty);
+    let (dom, cod) = (g.sibling(nat, at("N")), g.sibling(nat, at("N")));
+    let ty = g.pi(vec![explicit(x, dom)], cod, whole());
+    g.constructor_decl(&[suc], ty);
+    let ty = type0(&mut g);
+    let data = g.data(nat, Vec::new(), ty).expect("well shaped");
+    let out = entry.submit(names, &data);
+    assert_eq!(status(&out), Status::Admitted);
+    declared.map(|n| {
+        (out.minted.iter().find(|(m, _)| *m == n))
+            .expect("minted")
+            .1
+    })
+}
+
+/// Under a constructor pattern too a generated variable is listed under its hint, as out of reach:
+/// `f : N → N`, `f zero = zero`, `f (suc y) = ?`, where the constructor calls its field `x`.
+#[test]
+fn a_goal_lists_a_generated_variable_under_a_constructor_pattern() {
+    fn test<'t>(mut entry: Entry<'t>, mut names: NameTable<'_, 't>) {
+        let [nat, zero, suc] = declare_nat(&mut entry, &mut names);
+        let f = names.name(&nm("f"), at("f")).expect("f");
+        let y = generated(&mut names, "y");
+        let mut builder = entry.builder();
+        let mut g = builder.group(&[], &[]);
+        let clause = |pat: Pat<'t>| Lhs::Patterns {
+            pats: vec![ArgPat::explicit(pat)],
+            head_parts: vec![at("f")],
+        };
+        let pat = g.pat_con(PatHead::Con(vec![zero]), Vec::new(), anchor());
+        let body = g.constructor_ref(vec![zero], anchor());
+        g.clause(clause(pat), body, Vec::new(), whole());
+        let pats = vec![ArgPat::explicit(Pat::var(y))];
+        let pat = g.pat_con(PatHead::Con(vec![suc]), pats, anchor());
+        let body = g.hole(None, None, anchor());
+        g.clause(clause(pat), body, Vec::new(), whole());
+        let (dom, cod) = (g.global(nat, anchor()), g.global(nat, anchor()));
+        let (kind, marker) = (BinderKind::Explicit, at("N"));
+        let ty = g.pi(
+            vec![Bind::Domain {
+                kind,
+                ty: dom,
+                marker,
+            }],
+            cod,
+            whole(),
+        );
+        let out = entry.submit(&names, &g.function(f, ty).expect("well shaped"));
+        assert!(out.refused.is_none(), "{:?}", out.refused);
+        let context = &out.reports[0].goals[0].context;
+        let shown: Vec<(&str, bool)> =
+            (context.iter().map(|e| (e.name.as_str(), e.in_scope))).collect();
+        assert_eq!(shown, [("y", false)]);
+    }
+    front_end(test);
+}
+
+/// Two generated variables of one hint on one left-hand side are two variables, and the body names each by its binder, whatever they are
+/// shown as: `f : N → (N → N) → N`, `f zero v = v zero`, `f (suc v) v = v v`, where the function is the second `v` and its argument the first.
+#[test]
+fn two_generated_variables_of_one_hint_stand_on_one_left_hand_side() {
+    fn test<'t>(mut entry: Entry<'t>, mut names: NameTable<'_, 't>) {
+        let [nat, zero, suc] = declare_nat(&mut entry, &mut names);
+        let f = names.name(&nm("f"), at("f")).expect("f");
+        let mut builder = entry.builder();
+        let mut g = builder.group(&[], &[]);
+        let clause = |first: Pat<'t>, second: Pat<'t>| Lhs::Patterns {
+            pats: vec![ArgPat::explicit(first), ArgPat::explicit(second)],
+            head_parts: vec![at("f")],
+        };
+        let v = generated(&mut names, "v");
+        let pat = g.pat_con(PatHead::Con(vec![zero]), Vec::new(), anchor());
+        let (function, argument) = (
+            g.local(v, anchor()),
+            g.constructor_ref(vec![zero], anchor()),
+        );
+        let body = g.app(function, Argument::Explicit(argument), anchor());
+        g.clause(clause(pat, Pat::var(v)), body, Vec::new(), whole());
+        let (field, second) = (generated(&mut names, "v"), generated(&mut names, "v"));
+        let pats = vec![ArgPat::explicit(Pat::var(field))];
+        let pat = g.pat_con(PatHead::Con(vec![suc]), pats, anchor());
+        let (function, argument) = (g.local(second, anchor()), g.local(field, anchor()));
+        let body = g.app(function, Argument::Explicit(argument), anchor());
+        g.clause(clause(pat, Pat::var(second)), body, Vec::new(), whole());
+        let (kind, marker) = (BinderKind::Explicit, at("N"));
+        let domain = |ty: Node| Bind::Domain { kind, ty, marker };
+        let (dom, cod) = (g.global(nat, anchor()), g.global(nat, anchor()));
+        let endo = g.pi(vec![domain(dom)], cod, whole());
+        let (dom, cod) = (g.global(nat, anchor()), g.global(nat, anchor()));
+        let ty = g.pi(vec![domain(dom), domain(endo)], cod, whole());
+        let out = entry.submit(&names, &g.function(f, ty).expect("well shaped"));
+        assert!(out.refused.is_none(), "{:?}", out.refused);
+        let report = &out.reports[0];
+        assert_eq!(report.status, Status::Admitted, "{:?}", report.errors);
+    }
+    front_end(test);
+}
+
+/// A recursive function by clauses, declared by a generated name, whose pattern variable is
+/// generated. Each clause has a `where`-function of the same hint, with one nested in it, all at
+/// the function's own anchor:
+///
+/// ```text
+/// double zero    = twice zero       where twice = λ m. suc (next m) where next = λ m. suc m
+/// double (suc n) = twice (double n) where twice = λ m. suc (next m) where next = λ m. suc m
+/// ```
+#[test]
+fn clauses_recursion_and_where_functions_go_by_generated_names() {
+    fn test<'t>(mut entry: Entry<'t>, mut names: NameTable<'_, 't>) {
+        let [nat, zero, suc] = declare_nat(&mut entry, &mut names);
+        let mut builder = entry.builder();
+        let (kind, marker) = (BinderKind::Explicit, at("N"));
+
+        let endo = |g: &mut Group<'t>| {
+            let (dom, cod) = (g.global(nat, anchor()), g.global(nat, anchor()));
+            g.pi(
+                vec![Bind::Domain {
+                    kind,
+                    ty: dom,
+                    marker,
+                }],
+                cod,
+                anchor(),
+            )
+        };
+        let apply = |g: &mut Group<'t>, f: Node, a: Node| g.app(f, Argument::Explicit(a), anchor());
+        // λ m. suc (inner m), or λ m. suc m
+        let successor = |names: &mut NameTable<'_, 't>, g: &mut Group<'t>, inner: Option<Node>| {
+            let m = generated(names, "n");
+            let mut body = g.local(m, anchor());
+            if let Some(f) = inner {
+                body = apply(g, f, body);
+            }
+            let s = g.constructor_ref(vec![suc], anchor());
+            let body = apply(g, s, body);
+            g.lam(vec![LamBind::Name(m)], body, anchor())
+        };
+        let double = names
+            .generated(&nm("double"), BY, anchor())
+            .expect("double");
+        let mut g = builder.group(&[], &[]);
+        for recursive in [false, true] {
+            let twice = names.generated(&nm("twice"), BY, anchor()).expect("twice");
+            let next = names.generated(&nm("next"), BY, anchor()).expect("next");
+            let mut h = builder.group(&[], &[]);
+            let lam = successor(&mut names, &mut h, None);
+            h.clause(Lhs::Alias, lam, Vec::new(), anchor());
+            let ty = endo(&mut h);
+            let nested = h.where_function(next, ty).expect("well shaped");
+            let mut w = builder.group(&[], &[]);
+            let inner = w.where_ref(next, anchor());
+            let lam = successor(&mut names, &mut w, Some(inner));
+            w.clause(Lhs::Alias, lam, vec![nested], anchor());
+            let ty = endo(&mut w);
+            let helper = w.where_function(twice, ty).expect("well shaped");
+
+            let (pat, arg) = if recursive {
+                let n = generated(&mut names, "n");
+                let pats = vec![ArgPat::explicit(Pat::var(n))];
+                let (rec, n) = (g.sibling(double, anchor()), g.local(n, anchor()));
+                let pat = g.pat_con(PatHead::Con(vec![suc]), pats, anchor());
+                (pat, apply(&mut g, rec, n))
+            } else {
+                let pat = g.pat_con(PatHead::Con(vec![zero]), Vec::new(), anchor());
+                (pat, g.constructor_ref(vec![zero], anchor()))
             };
-            let new = crate::fmt::uses::with_no_brackets(&text, &toks, &cst, Some("M")).text;
-            let brought = crate::fmt::uses::brought_and_comments;
-            let (now, was) = (parsed(&new), brought(&text, &toks, &cst));
-            assert_eq!(brought(&new, &now.0, &now.1), was, "{text}\n{new}");
+            let head = g.where_ref(twice, anchor());
+            let body = apply(&mut g, head, arg);
+            let lhs = Lhs::Patterns {
+                pats: vec![ArgPat::explicit(pat)],
+                head_parts: vec![anchor()],
+            };
+            g.clause(lhs, body, vec![helper], anchor());
+        }
+        let ty = endo(&mut g);
+        let out = entry.submit(&names, &g.function(double, ty).expect("well shaped"));
+        assert!(out.refused.is_none(), "{:?}", out.refused);
+        let said: Vec<(&str, Status)> =
+            (out.reports.iter().map(|r| (r.name.as_str(), r.status))).collect();
+        assert!(
+            said.iter().all(|(_, s)| *s == Status::Admitted),
+            "{:?}",
+            out.reports
+        );
+        assert!(
+            said.iter().any(|(n, _)| *n == "double.@generated"),
+            "{said:?}"
+        );
+        assert_eq!(out.generated.len(), 1, "a where-function has no id");
+        let fin = entry.finish(&names);
+        for name in [
+            "M.double.@generated",
+            "M.double.@generated.@where.twice.@generated",
+            "M.double.@generated.@where.twice.@generated.@where.next.@generated",
+            "M.double.@generated.@where.twice.@generated.@again-2",
+            "M.double.@generated.@where.twice.@generated.@again-2.@where.next.@generated",
+        ] {
+            assert!(fin.kernel().named(name).is_some(), "{name}");
         }
     }
+    front_end(test);
 }
 
+/// A GIVEN name stands in no text and is a name like a written one. It declares and is exported
+/// under its spelling, and a written declaration of that spelling is a duplicate. It may be an
+/// implicit binder and the label that cites one. Two given binders at one anchor are two binders,
+/// and a goal lists them as in scope, the outer one of a spelling as hidden by the inner.
 #[test]
-fn the_turn_writes_mod_and_moves_no_block() {
-    let text = "module {a} (x : T) -- one\nuse A\n\nmodule _ where use (M (do x\n                          y)).{a}\n               f = g\n";
-    let laid = laid(text, 100);
-    let turn = |text, own, laid| {
-        crate::fmt::with_the_new_imports((text, own), ANY, &Default::default(), laid).expect(text)
-    };
-    for moves in [text, "module _ where f = g do a\n                      b\n"] {
-        assert_eq!(turn(moves, None, None), None);
-    }
-    for (text, is) in [
-        (
-            "use A.{\n  a,  b,\n  N.{\n    c\n  },\n}\n",
-            "from A use\n  a,  b,\n    N.c\n",
-        ),
-        ("use(M x\n).{ -a }  -- one\n", "from M x\n use -a  -- one\n"),
-        (
-            "use A.{ }\nuse ( M x ) as N\n",
-            "from A use\nuse M x as N\n",
-        ),
-        ("open r use {\n  a, -- one\n}\n", "open r use\n  a -- one\n"),
-        (
-            "use c.{M.{K.{k -- one\n  }}, M.b as g}\n",
-            "from c use M.K.k -- one\n   , M.b as g\n",
-        ),
-        (
-            "mod _ where\n  use (M x\n  ).{f\n  }\n",
-            "mod _ where\n  from M x\n   use f\n",
-        ),
-    ] {
-        assert_eq!(turned(text), is);
-    }
-    let block = "use A\n\nmod _ where\n  from M (do x; y) use a\n\n  f = g\n";
-    for (own, line) in [
-        (Some("in"), "mod «in» {a} (x : T) where  -- one\n"),
-        (None, "module {a} (x : T)  -- one\n"),
-    ] {
-        let new = turn(&laid, own, Some((&[], 100)));
-        assert_eq!(new, Some(format!("{line}{block}")));
-    }
-}
-
-const MODULES: [(&str, &str); 6] = [
-    (
-        "L.Base",
-        "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nunfoldable pub * : ℕ\n* = zero\n\npub record Two : Type 0 where\n  pub a : ℕ\n  pub * : ℕ\n\npub record Four : Type 0 where\n  pub l : Two\n  pub open l use {a as x}\n  pub r : Two\n",
-    ),
-    (
-        "L.Own",
-        "use L.Base.{ℕ}\nmodule {ℓ} (j : ℕ)\n\npub f : ℕ\nf = j\n\npub data D : Type ℓ where\n  d : D\n",
-    ),
-    (
-        "L.Face",
-        "mod In\npub use (L.Own ..).{f}\nunfoldable pub use L.Base.{* as star}\npub use In.*\n",
-    ),
-    ("L.Face.In", "pub data I : Type 0 where\n  i : I\n"),
-    ("L.Up", "module {κ}\n\npub data U : Type κ where\n  u : U\n"),
-    (
-        "L.App",
-        "use L.Base.{ℕ, zero, *, Four}\nuse (L.Own {0} zero).{f, D.{d}}\nuse (L.Face {0} zero) as F\nuse (L.Up {1}).{U}\nuse (L.Up {2}) as V\n\npub g : U → V.U → ℕ\ng _ _ = f\n\nmodule _ (n : ℕ) (p : Four) where\n  use (L.Own {1} n).{f as h}\n  open p use {l.{a}, r.{a as b, * as c}}\n\n  pub k : ℕ\n  k = h\n\n  pub m : ℕ\n  m = c\n\npub o : L.Face.I → ℕ\no _ = F.f\n",
-    ),
-];
-
-fn modules(turn: bool) -> MemoryModules {
-    let text = |it| if turn { turned(it) } else { String::from(it) };
-    MemoryModules((MODULES.iter().map(|it| (it.0.to_string(), text(it.1)))).collect())
-}
-
-#[test]
-fn a_turned_library_has_the_same_items() {
-    let hashes = |turn: bool| {
-        antt_terms::with_large_stack(move |stack| {
-            let options = CheckOptions {
-                session_wanted: true,
-                ..CheckOptions::on(stack)
-            };
-            let c = check_modules(&["L.App".to_string()], &mut modules(turn), options);
-            let c = c.expect("the session opens");
-            for m in &c.modules {
-                let errors = Vec::from_iter(m.decls.iter().flat_map(|d| &d.errors));
-                assert!(
-                    m.stopped.is_none() && errors.is_empty(),
-                    "{:?} {errors:?}",
-                    m.stopped
-                );
+fn a_given_name_is_a_name_that_stands_nowhere() {
+    front_end(|mut entry, mut names| {
+        let pick = names.given(&nm("pick"), BY, anchor()).expect("pick");
+        let (by, anchor_) = (BY, anchor());
+        assert_eq!((names.text(pick), names.span(pick)), ("pick", anchor()));
+        let origin = names.toks().origin(pick.tok());
+        assert_eq!(
+            origin,
+            Origin::Given {
+                name: "pick",
+                by,
+                anchor: anchor_
             }
-            let items = crate::items::KernelItems::of(&c.globals);
-            ["g", "k", "m", "o"].map(|name| {
-                let hash = items.hash_of_all_beneath(&c.table, &format!("L.App.{name}"));
-                hash.expect("an item")
-            })
+        );
+        // pick : {T : Type 0} → T → T → T ; pick = λ {T = T} v v. ?
+        let t = Var::given(&mut names, &nm("T"), BY, anchor()).expect("T");
+        let (outer, inner) = (
+            Var::given(&mut names, &nm("v"), BY, anchor()).expect("v"),
+            Var::given(&mut names, &nm("v"), BY, anchor()).expect("v"),
+        );
+        assert_ne!(outer.id(), inner.id());
+        assert!(outer.id().nameable() && outer.id().place().is_none() && outer.name().is_some());
+        let mut builder = entry.builder();
+        let mut g = builder.group(&[], &[]);
+        let (p, q) = (generated(&mut names, "p"), generated(&mut names, "q"));
+        let ty = type0(&mut g);
+        let [a, b, c] = [(); 3].map(|()| g.local(t, anchor()));
+        let kind = BinderKind::Implicit;
+        let binds = vec![
+            Bind::Named { name: t, kind, ty },
+            explicit(p, a),
+            explicit(q, b),
+        ];
+        let ty = g.pi(binds, c, whole());
+        let t2 = Var::given(&mut names, &nm("T"), BY, anchor()).expect("T");
+        let field = names.given(&nm("T"), BY, anchor()).expect("T");
+        let body = g.hole(None, None, anchor());
+        let binds = vec![
+            LamBind::Implicit { field, name: t2 },
+            LamBind::Name(outer),
+            LamBind::Name(inner),
+        ];
+        let lam = g.lam(binds, body, whole());
+        g.clause(Lhs::Alias, lam, Vec::new(), whole());
+        let out = entry.submit(&names, &g.function(pick, ty).expect("well shaped"));
+        assert!(out.refused.is_none(), "{:?}", out.refused);
+        assert!(out.generated.is_empty() && out.minted[0].0 == pick);
+        assert_eq!(out.reports[0].name, "pick");
+        let context = &out.reports[0].goals[0].context;
+        let shown: Vec<(&str, bool)> =
+            (context.iter().map(|e| (e.name.as_str(), e.in_scope))).collect();
+        assert_eq!(shown, [("T", true), ("v'", false), ("v", true)]);
+        let exported: Vec<String> =
+            (entry.exports().names.iter().map(|i| i.spelling.clone())).collect();
+        assert_eq!(exported, ["pick"]);
+
+        let aux = names.given(&nm("aux"), BY, anchor()).expect("aux");
+        let written = names.name(&nm("aux"), at("aux")).expect("aux");
+        assert_eq!(
+            status(&constant(&mut entry, &names, aux, None)),
+            Status::Admitted
+        );
+        let second = constant(&mut entry, &names, written, None);
+        assert_eq!(status(&second), Status::Rejected);
+        assert_eq!(
+            second.reports[0].errors[0].kind.name(),
+            "DuplicateDefinition"
+        );
+    });
+}
+
+/// Given names declare a data type with its constructor and a record with its field, stand as the
+/// labels that cite the field, and name what a front end refused itself.
+///
+/// ```text
+/// data D : Type 0 where c : D          get : R → D ; get = λ x. x .fld
+/// record R : Type 0 where fld : D      mk : R ; mk = record { fld = c }
+/// ```
+#[test]
+fn given_names_declare_types_and_stand_as_labels() {
+    use antt_elab::session::entry::{Declared, DeclaredKind};
+    fn test<'t>(mut entry: Entry<'t>, mut names: NameTable<'_, 't>) {
+        let give = |names: &mut NameTable<'_, 't>, n: &str| {
+            names.given(&nm(n), BY, anchor()).expect("a name")
+        };
+        let mut builder = entry.builder();
+        let admitted = |out: &Submitted<'t>, n| {
+            assert_eq!(status(out), Status::Admitted, "{:?}", out.reports);
+            (out.minted.iter().find(|(m, _)| *m == n))
+                .expect("minted")
+                .1
+        };
+
+        let (d, c) = (give(&mut names, "D"), give(&mut names, "c"));
+        let mut g = builder.group(&[], &[]);
+        let ty = g.sibling(d, anchor());
+        g.constructor_decl(&[c], ty);
+        let ty = type0(&mut g);
+        let out = entry.submit(&names, &g.data(d, Vec::new(), ty).expect("well shaped"));
+        let (d, c) = (admitted(&out, d), admitted(&out, c));
+
+        let r = give(&mut names, "R");
+        let fld = Var::given(&mut names, &nm("fld"), BY, anchor()).expect("fld");
+        let mut g = builder.group(&[], &[]);
+        let ty = g.global(d, anchor());
+        g.field_decl(fld, ty, None);
+        let ty = type0(&mut g);
+        let out = entry.submit(&names, &g.record(r, Vec::new(), ty).expect("well shaped"));
+        let r = admitted(&out, r);
+
+        let get = give(&mut names, "get");
+        let x = generated(&mut names, "x");
+        let mut g = builder.group(&[], &[]);
+        let (dom, cod) = (g.global(r, anchor()), g.global(d, anchor()));
+        let (kind, marker) = (BinderKind::Explicit, anchor());
+        let ty = g.pi(
+            vec![Bind::Domain {
+                kind,
+                ty: dom,
+                marker,
+            }],
+            cod,
+            anchor(),
+        );
+        let of = g.local(x, anchor());
+        let label = give(&mut names, "fld");
+        let body = g.proj(of, label, anchor());
+        let lam = g.lam(vec![LamBind::Name(x)], body, anchor());
+        g.clause(Lhs::Alias, lam, Vec::new(), anchor());
+        let out = entry.submit(&names, &g.function(get, ty).expect("well shaped"));
+        admitted(&out, get);
+
+        let mk = give(&mut names, "mk");
+        let mut g = builder.group(&[], &[]);
+        let ty = g.global(r, anchor());
+        let value = g.constructor_ref(vec![c], anchor());
+        let label = give(&mut names, "fld");
+        let body = g.record_lit(vec![(label, value)], anchor());
+        g.clause(Lhs::Alias, body, Vec::new(), anchor());
+        let out = entry.submit(&names, &g.function(mk, ty).expect("well shaped"));
+        admitted(&out, mk);
+
+        let broken = give(&mut names, "broken");
+        let declared = Declared {
+            name: broken,
+            kind: DeclaredKind::Def,
+            private: false,
+            fixity: None,
+        };
+        let err = antt_elab::scope::ScopeError {
+            span: anchor(),
+            message: "the front end's own refusal".into(),
+            kind: Default::default(),
+        };
+        let out = entry.submit_refused(&names, &[declared], err);
+        assert!(out.refused.is_none() && out.minted[0].0 == broken);
+        assert_eq!(
+            (out.reports[0].name.as_str(), out.reports[0].status),
+            ("broken", Status::Rejected)
+        );
+        let exported: Vec<String> =
+            (entry.exports().names.iter().map(|i| i.spelling.clone())).collect();
+        assert_eq!(exported, ["D", "R", "broken", "c", "get", "mk"]);
+    }
+    front_end(test);
+}
+
+/// How the inner binder `y` of [`a_run`] is made.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Made {
+    Written,
+    Given,
+    Generated,
+}
+
+/// What of a [`Submitted`] outlives the run's name table.
+struct Out {
+    installed: bool,
+    /// the ids of the names generated to declare by
+    generated: Vec<GlobalId>,
+    reports: Vec<DeclReport>,
+}
+
+/// One run of a module with a generated declaration and, beneath two binders, a hole.
+fn a_run(earlier: &[&[u8]], inner: Made) -> (Vec<Out>, Vec<Vec<u8>>) {
+    branded(|brand| a_run_over(NameTable::new(SRC, brand), earlier, inner))
+}
+
+fn a_run_over(
+    mut names: NameTable<'_, '_>,
+    earlier: &[&[u8]],
+    inner: Made,
+) -> (Vec<Out>, Vec<Vec<u8>>) {
+    let records = Records { earlier };
+    // (a group with a hole is recorded only where it is admitted by its signature)
+    let opts = CheckOptions {
+        allow_holes: true,
+        ..CheckOptions::on(antt_terms::StackBudget::UNLIMITED)
+    };
+    let mut entry = Entry::open_recording("M", &[], &mut NoModules, opts, records).expect("opens");
+    let aux = names.generated(&nm("aux"), BY, anchor()).expect("aux");
+    let mut outs = vec![constant(&mut entry, &names, aux, None)];
+    assert_eq!(outs[0].generated[0].0, aux);
+    let x = Var::named(&mut names, &nm("x"), at("x")).expect("x");
+    // (all three at the place of the written `y`, so that nothing but the origin differs)
+    let inner = match inner {
+        Made::Written => Var::named(&mut names, &nm("y"), at("y")),
+        Made::Given => Var::given(&mut names, &nm("y"), BY, at("y")),
+        Made::Generated => Var::generated(&mut names, &nm("y"), BY, at("y")),
+    }
+    .expect("y");
+    outs.push(submit_choice(&mut entry, &mut names, [x, inner], |g| {
+        g.hole(None, None, anchor())
+    }));
+    let packs = (entry.finish(&names).records.into_iter())
+        .map(|r| r.bytes.expect("a pack"))
+        .collect();
+    let outs = (outs.into_iter())
+        .map(|o| Out {
+            installed: o.installed,
+            generated: o.generated.iter().map(|(_, id)| *id).collect(),
+            reports: o.reports,
         })
-    };
-    assert_eq!(hashes(true), hashes(false));
+        .collect();
+    (outs, packs)
 }
 
+/// The rule on private names holds texts alone: a front end's public function may have a private type.
 #[test]
-fn an_advised_line_is_read_as_the_line_that_brings_its_names() {
-    use crate::message::Import;
-    let names = [
-        "*",
-        "N.*",
-        "from",
-        "use",
-        "as",
-        "syntax",
-        "mod",
-        "-x",
-        "x-",
-        "!",
-        "◌*◌",
-        "◌，◌",
-        "N.use",
-    ];
-    let paths = ["M", "from", "use", "a.as", "package.M"].map(|it| (it, Import::module(it)));
-    let applied = ["(a.b {0} from)", "( a.b (x) )", "(a.b ..)"];
-    let applied = applied.map(|it| ("a.b", Import::module("a.b").by_the_path_as_written(it)));
-    for (path, module) in paths.into_iter().chain(applied) {
-        for (a, b) in names.iter().flat_map(|a| names.map(|b| (*a, b))) {
-            let both = Import {
-                names: vec![a.into(), b.into()],
-                ..module.clone()
-            };
-            let renamed = Import {
-                names: vec![a.into()],
-                ..module
-                    .clone()
-                    .name_as(b.rsplit('.').next().expect("a name"))
-            };
-            for (line, brings) in [(both, vec![a, b]), (renamed, vec![a])] {
-                let text = crate::names::use_line(&line.marked(true, true)) + "\nuse Z\n";
-                let (toks, cst) = parsed(&text);
-                let read = |it: &UseLeaf| (it.whole(&text, &toks), it.glob(&text, &toks));
-                let meant = brings.iter().map(|it| (format!("{path}.{it}"), false));
-                let meant = Vec::from_iter(meant.chain([("Z".into(), false)]));
-                assert_eq!(Vec::from_iter(cst.uses().iter().map(read)), meant, "{text}");
-                laid(&text, 12);
-            }
+fn what_is_built_may_show_a_private_type() {
+    front_end(|mut entry, mut names| {
+        let [q, con, f] = ["Q", "q", "f"].map(|it| names.given(&nm(it), BY, anchor()).expect(it));
+        let mut builder = entry.builder();
+        let mut g = builder.group(&[], &[]);
+        let (itself, universe) = (g.sibling(q, whole()), type0(&mut g));
+        g.constructor_decl(&[con], itself);
+        g.set_private();
+        let built = g.data(q, Vec::new(), universe).expect("well shaped");
+        let out = entry.submit(&names, &built);
+        let mut builder = entry.builder();
+        let mut g = builder.group(&[], &[]);
+        let ty = g.global(out.minted[0].1, whole());
+        let body = g.constructor_ref(vec![out.minted[1].1], whole());
+        g.clause(Lhs::Alias, body, Vec::new(), whole());
+        let built = g.function(f, ty).expect("well shaped");
+        assert_eq!(status(&entry.submit(&names, &built)), Status::Admitted);
+    });
+}
+
+/// A second run installs the first run's records and reports the same, goals and all. And a
+/// name's origin is in the key: those records do not serve the same tree over the same text with
+/// that binder of another origin, in the same spelling at the same place.
+#[test]
+fn records_serve_the_next_run_and_no_tree_of_another_origin() {
+    let all = [Made::Written, Made::Given, Made::Generated];
+    for made in all {
+        let (fresh, packs) = a_run(&[], made);
+        let slices: Vec<&[u8]> = packs.iter().map(|p| &p[..]).collect();
+        same_reports_from_records(&fresh, &a_run(&slices, made).0);
+        for other in all.into_iter().filter(|o| *o != made) {
+            let (outs, _) = a_run(&slices, other);
+            assert!(outs[0].installed, "the same declaration");
+            assert!(
+                !outs[1].installed,
+                "{other:?} where the record's was {made:?}"
+            );
+            let in_scope = outs[1].reports[0].goals[0]
+                .context
+                .last()
+                .map(|e| e.in_scope);
+            assert_eq!(in_scope, Some(other != Made::Generated), "{other:?}");
         }
+    }
+}
+
+fn same_reports_from_records(fresh: &[Out], warm: &[Out]) {
+    for (f, w) in fresh.iter().zip(warm) {
+        assert!(
+            !f.installed && w.installed,
+            "{:?}\n{:?}",
+            f.reports,
+            w.reports
+        );
+        assert_eq!(f.generated, w.generated);
+        let said = |o: &Out| -> Vec<_> {
+            (o.reports.iter())
+                .map(|r| {
+                    (
+                        r.name.clone(),
+                        r.status,
+                        r.span,
+                        r.goals.clone(),
+                        r.errors.clone(),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(said(f), said(w));
     }
 }

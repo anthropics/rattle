@@ -2,56 +2,34 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Lengths {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Sink {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.blocks.crate.given {𝓁} use
-    lengths-found-given, lengths-spread-given, lengths-sort-given, lengths-join-given,
-    lengths-ranked-given, lengths-fit-given, lengths-code_lengths-given
-from Rattle.lemmas.specs.Base use length, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+    sink-impl-Cursor-put_pairs-given, sink-impl-Sink-a-put_tokens-given
+from Rattle.blocks.specs use All, IsCoded, and, tokens_bits, written
+from Rattle.blocks.types use sink-BUFFER as BUFFER
+from Rattle.lemmas.specs.Base use drop, length, take, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌≡◌, ◌≤◌
 
-abbrev pub lengths-found : lengths-found-given
-lengths-found = record {
-  symbols = λ now. (now.n ≤ now.symbol) × (now.symbol ≤ 288);
-  symbols-measure = λ now. length now.counts - now.symbol;
+abbrev pub sink-impl-Cursor-put_pairs : sink-impl-Cursor-put_pairs-given
+sink-impl-Cursor-put_pairs = record {
+  pairs = λ now.
+      let c = now.args.self.old in
+      let done = drop now.args.from (take now.i now.tokens.now) in
+      ((now.args.from ≤ now.i) × (now.i ≤ now.end) × ((now.end - now.i) % 2 ≡ 0))
+      × (now.cursor.at + (now.end - now.i) * 4 ≤ length now.buffer.old)
+      × (written now.buffer.old now.cursor.at now.cursor.word now.cursor.count
+          ≡ written now.args.buffer.old c.at c.word c.count
+            ++ tokens_bits now.s.near.now now.s.far.now done)
+      × All (IsCoded now.s.near.now now.s.far.now) done;
+  pairs-measure = λ now. now.end - now.i;
 }
 
-abbrev pub lengths-spread : lengths-spread-given
-lengths-spread = record {
-  sizes = λ now. now.top < 512;
-  sizes-measure = λ now. now.n - now.i;
-  starts = λ _. Unit {0};
-  starts-measure = λ now. now.top + 1 - now.b;
-  places = λ _. Unit {0};
-  places-measure = λ now. now.n - now.i;
-}
-
-abbrev pub lengths-sort : lengths-sort-given
-lengths-sort = record {
-  insertions = λ _. Unit {0};
-  insertions-measure = λ now. now.n - now.i;
-  back = λ now. now.at ≤ now.i;
-  back-measure = λ now. now.at;
-}
-
-abbrev pub lengths-join : lengths-join-given
-lengths-join = record { joins = λ now. now.made ≤ 288; joins-measure = λ now. now.n - now.made }
-
-abbrev pub lengths-ranked : lengths-ranked-given
-lengths-ranked = record { depths = λ _. Unit {0}; depths-measure = λ now. now.n - now.depth }
-
-abbrev pub lengths-fit : lengths-fit-given
-lengths-fit = record {
-  times = λ _. Unit {0};
-  times-measure = λ now. now.times;
-  shorter = λ now. now.len < now.most;
-  shorter-measure = λ now. now.len;
-}
-
-abbrev pub lengths-code_lengths : lengths-code_lengths-given
-lengths-code_lengths = record {
-  zeros = λ _. Unit {0};
-  zeros-measure = λ now. length now.lengths - now.i;
-  lengths = λ now. (now.len ≤ 15) × (now.at ≤ now.n);
-  lengths-measure = λ now. now.len;
-  symbols = λ now. now.at ≤ now.n;
-  symbols-measure = λ now. now.end - now.at;
+abbrev pub sink-impl-Sink-a-put_tokens : sink-impl-Sink-a-put_tokens-given
+sink-impl-Sink-a-put_tokens = record {
+  tokens = λ now.
+      let done = take now.i now.tokens.now in
+      let f = now.fields_of-self in
+      (now.self.old ≡ and now.args.self.old (tokens_bits now.s.now.near.now now.s.now.far.now done))
+      × All (IsCoded now.s.now.near.now now.s.now.far.now) done
+      × ((f.cursor.at ≤ length f.buffer) × (8 ≤ length f.buffer) × (length f.buffer ≤ BUFFER));
+  tokens-measure = λ now. length now.tokens - now.i;
 }

@@ -1,13 +1,25 @@
-error: `Element` could mean more than one thing
-  --> own_namesakes.rt:19:21
-   |
-19 |     type Twin: Both<Element = u8>;
-   |                     ^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: `Element` could mean more than one thing
-  --> own_namesakes.rt:23:23
-   |
-23 |     type Twin: Deeper<Element = u8>;
-   |                       ^^^^^^^
+// Each error names its cause, and not what waits for that.
 
-found 2 errors
+trait Pair {
+    type First;
+    type Second;
+}
+
+struct Ahead<I: Iterator>(I);
+
+impl Pair for u8 {
+    type First = Option<Self::Second>;
+    type Second = Ahead<u8>;
+}
+
+impl Pair for u16 {
+    type First = Option<Self::Second>;
+    type Second = Missing;
+}
+
+trait Marked {}
+
+impl<I> Marked for Ahead<I> where Self: Pair {}

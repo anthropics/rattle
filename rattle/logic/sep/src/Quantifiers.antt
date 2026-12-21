@@ -1,29 +1,22 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas about `assertions/src/Quantifiers.antt`.
-mod Quantifiers {κ (𝓁 ≥ κ)} where
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, exists₀, exists₁, ◌⊢◌
-from RattleAssertions.Quantifiers {κ, 𝓁} use given, truth
-from RattleSep.Assertion {𝓁} use learned₁
-from std.Logic use Lift, ∥∥₁_elim
+-- What proofs need about `triples/src/Rule.antt`.
+mod Rule {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, upd, ◌at◌, ◌∗◌
+from RattleAssertions.Quantifiers use for_any, given
+from RattleDenotation.Operations use Request, RequestAnswer
+from RattleLanguage.Types use Declarations
+from RattleMachine.World use World
+from RattleMemory.Memory use ThreadId
+from RattleTriples.Memory {𝓁} use Machine
+from RattleTriples.Rule {𝓁} use IsDefined, Logic, Reply, everything, left_after
 
-mod _ ⦃R : Resources⦄ where
-  pub learned : {P : Assertion} (fact : Type κ) → P ⊢ truth fact → P ⊢ given fact P
-  unfolding exists₀
-  learned fact = learned₁ (Lift {𝓁, 𝓁 + 1} (Lift {κ, 𝓁} fact))
-
-  -- Facts that each follow from P follow together.
-  pub for_all_facts : {X : Type 0} {P : Assertion} (fact : X → Type κ)
-      → ((x : X) → IsProp (fact x))
-      → ((x : X) → P ⊢ truth (fact x))
-      → P ⊢ truth ((x : X) → fact x)
-  unfolding exists₀ exists₁ emp
-  for_all_facts {X} fact prop e = record {
-    at_view = λ V. record {
-      apply = λ r h.
-          let each =
-            λ (x : X). ∥∥₁_elim (((e x).at_view V).apply r h) (prop x) λ t. t.0.lower.lower in
-          ∣ (record { lower = record { lower = each } }, tt) ∣₁;
-    };
-  }
+mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
+  abbrev pub replies :
+      ThreadId → (request : Request) → World → ℕ → (RequestAnswer request → Assertion) → Assertion
+  replies me request w n Φ = given (IsDefined me request w) (
+      for_any λ (r : Reply me request w). upd (
+        everything r.after (left_after n request r.choice)
+        ∗ Φ r.answer at r.after.history.views me))

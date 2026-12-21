@@ -1,48 +1,24 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-import java.lang.ref.WeakReference;
-import java.util.concurrent.atomic.AtomicLong;
+# Java
 
-public class Demo extends Thread {
-    interface Tree { int size(); }
+The HotSpot virtual machine of OpenJDK 25.0.3 (early access) runs `Demo.java`. Four threads build and count trees while the G1 collector frees them and the two JIT compilers replace the code that the threads are running. The log of both is shown as it happens.
 
-    record Leaf() implements Tree {
-        public int size() { return 1; }
-    }
+    ./run.sh
 
-    record Node(Tree left, Tree right) implements Tree {
-        public int size() { return 1 + left.size() + right.size(); }
-    }
+About 150 million steps, 11 minutes. `SEED=2 ./run.sh` interleaves the threads differently.
 
-    record Stump() implements Tree {
-        public int size() { return 0; }
-    }
+## What it exercises
 
-    static Tree grow(int depth) {
-        return depth == 0 ? new Leaf() : new Node(grow(depth - 1), grow(depth - 1));
-    }
+- Machine code generated at run time: the bytecode interpreter, then C1 (levels 1 to 3 in the log) and C2 (level 4).
+- About 25 threads, with locked instructions, futexes and stop-the-world pauses.
+- Leaving optimized code when an assumption fails (deoptimization).
+- SIGSEGV as control flow: the null pointer and the stack overflow are faults whose handler edits the saved registers.
 
-    static int depth(int n) { return depth(n + 1) + 1; }
+The checked lines stay the same natively without C1, G1, the four threads or the fault for the null pointer. The check also passed on a model that does not restore flags, vector registers or the signal mask after a handler.
 
-    static final AtomicLong nodes = new AtomicLong();
-    static int trees;
+## Code that changes while it runs
 
-    public void run() {
-        for (int i = 0; i < 30; i++) {
-            nodes.addAndGet(grow(10).size());
-            synchronized (Demo.class) { trees++; }
-        }
-    }
+HotSpot writes code to pages that stay executable, and patches calls while other threads run them, with no `membarrier` or `mprotect` in between. So the model also has other runs of this program, as `../README.md` explains. `x86-run` does not reach them with any seed.
 
-    public static void main(String[] args) throws InterruptedException {
-        var garbage = new WeakReference<>(grow(3));
-        Demo[] threads = {new Demo(), new Demo(), new Demo(), new Demo()};
-        for (var thread : threads) thread.start();
-        for (var thread : threads) thread.join();
-        System.out.println("trees: " + trees + ", nodes: " + nodes);
-        System.out.println("collected: " + garbage.refersTo(null));
-        System.out.println("a class the compiler had not seen: " + new Node(new Stump(), grow(2)).size());
-        try { new Node(null, null).size(); } catch (NullPointerException e) { System.out.println(e); }
-        try { depth(0); } catch (StackOverflowError e) { System.out.println(e); }
-    }
-}
+## Not on the model
+
+`javac` compiles `Demo.java` natively. `-Xbatch` makes a thread wait for the compilation that it asks for, so that the checked lines do not depend on timing.

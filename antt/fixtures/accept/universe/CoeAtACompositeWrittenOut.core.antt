@@ -1,19 +1,46 @@
 -- expect: accept
+-- nf: throughAndBack
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- coe r r' along a line of formal composites, written out from the rule (docs/kernel/universe.md
--- "Formal composite types"; Angiuli's thesis App. B p.164) at the line x. hcom 0 1 (Type 0) [x =
--- 0 ↦ y. Q @ y] A, from r = i to r' = 0, on M = s i. The tube's face mentions x and 0 = 1 is
--- absurd, so P̃ has no tubes: P̃ = com i⇝0 (x. A) [] Õ[0], which is hcom i 0 A [] (coe i 0 (x. A)
--- Õ[0]). Õ[z] is hcom 1⇝z A [i = 0 ↦ z. coe z⇝0 (y. Q @ y) (coe 1⇝z (y. Q @ y) M)] (cap M): its
--- tube goes out to z and back, which without regularity is not the constant coe 1⇝0 M. At r' = 0
--- the tube's face holds, so the result is the box's side Q̃[1] = com 0⇝1 (y. Q @ y) [i = 0 ↦ z.
--- coe 1⇝z (y. Q @ y) M] P̃, and com unfolds to hcom 0 1 B [i = 0 ↦ z. coe z⇝1 (coe 1⇝z M)] (coe
--- 0⇝1 P̃).
+-- Coercion along a line of formal composite types (docs/kernel/universe.md; Angiuli App. B p.164,
+-- the rule redtt and cooltt implement). H j := hcom 0 1 (Type 0) [j = 0 ↦ z. Bool] Bool is a
+-- composite of types that is Bool on its face j = 0 and a genuine composite elsewhere; coercing
+-- the box of `true` along x. H x from a face into the composite and projecting its cap must give
+-- a boolean again, and on closed input it reaches the constructor (`throughAndBack` ≡ true);
+-- along a line whose composite has a tube on the line's own variable (K), the target type IS
+-- Bool and the coercion lands on a value directly (`alongOwnFace`).
 
-coeWrittenOut : (A B : Type 0) (Q : Path (Type 0) A B) (s : (z : 𝕀) → hcom 0 1 (Type 0) [z = 0 ↦ y. Q @ y] A) (i : 𝕀)
-  → Path B
-      (coe i 0 (z. hcom 0 1 (Type 0) [z = 0 ↦ y. Q @ y] A) (s i))
-      (hcom 0 1 B [i = 0 ↦ z. coe z 1 (y. Q @ y) (coe 1 z (y. Q @ y) (s i))]
-        (coe 0 1 (y. Q @ y) (hcom i 0 A [] (coe i 0 (z. A) (hcom 1 0 A [i = 0 ↦ z. coe z 0 (y. Q @ y) (coe 1 z (y. Q @ y) (s i))] (cap 0 1 A [i = 0 ↦ y. Q @ y] (s i)))))))
-coeWrittenOut = λ A B Q s (i : 𝕀). ⟨_⟩ coe i 0 (z. hcom 0 1 (Type 0) [z = 0 ↦ y. Q @ y] A) (s i)
+data Bool : Type 0 where
+  true  : Bool
+  false : Bool
+
+H : 𝕀 → Type 0
+H = λ (j : 𝕀). hcom 0 1 (Type 0) [j = 0 ↦ z. Bool] Bool
+
+-- a box in H j: cap true, side true (coe along the constant tube is the identity at a closed sort)
+bx : (j : 𝕀) → H j
+bx = λ (j : 𝕀). box 0 1 Bool [j = 0 ↦ (z. Bool) true] true
+
+-- coercing a box along the constant line x. H j is a box again; its cap is a boolean
+alongConstant : (j : 𝕀) → H j
+alongConstant = λ (j : 𝕀). coe 0 1 (x. H j) (bx j)
+
+throughAndBack : 𝕀 → Bool
+throughAndBack = λ (j : 𝕀). cap 0 1 Bool [j = 0 ↦ z. Bool] (alongConstant j)
+
+-- K k has its tube on the line variable itself: at x = k the tube k = k is true, so K k ≡ Bool
+K : 𝕀 → 𝕀 → Type 0
+K = λ (k x : 𝕀). hcom 0 1 (Type 0) [x = k ↦ z. Bool] Bool
+
+alongOwnFace : (k : 𝕀) → Bool
+alongOwnFace = λ (k : 𝕀). coe 0 k (x. K k x) (box 0 1 Bool [0 = k ↦ (z. Bool) true] true)
+
+alongOwnFaceIsTrue : (k : 𝕀) → Path Bool (alongOwnFace k) true
+alongOwnFaceIsTrue = λ (k : 𝕀). ⟨_⟩ true
+
+-- hcom IN a composite type re-boxes
+hcomInH : (j : 𝕀) (k : 𝕀) → H j
+hcomInH = λ (j k : 𝕀). hcom 0 1 (H j) [k = 0 ↦ y. bx j] (bx j)
+
+capOfHcomInH : (j k : 𝕀) → Path Bool (cap 0 1 Bool [j = 0 ↦ z. Bool] (hcomInH j k)) true
+capOfHcomInH = λ (j k : 𝕀). ⟨_⟩ true

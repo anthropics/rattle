@@ -1,5 +1,18 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! The proof that x86-64 does what the machine in `logic/assembly` says, with the bytes that it
-//! assembles. `specs/Follows.antt` has the statement.
+load("//bazel:antt.bzl", "antt_library")
+
+antt_library(
+    name = "behavior",
+    deps = [
+        "//logic/linux/inputs",
+        "//logic/semantics/denotation",
+        "//logic/semantics/ieee",
+        "//logic/semantics/integers",
+        "//logic/semantics/language",
+        "//logic/semantics/machine",
+        "//logic/semantics/memory",
+        "//logic/semantics/trees",
+    ],
+)

@@ -1,185 +1,167 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `MeasurableSet`.
+-- What the library has under `MeasurableSpace`.
 
-pub from mathlib.Analysis.Calculus.FDeriv.Measurable.MeasurableSet use
-    of_DifferentiableAt, of_DifferentiableAt_of_IsComplete,
-    of_DifferentiableAt_of_IsComplete_with_param, of_DifferentiableAt_with_param,
-    of_DifferentiableWithinAt-Ici, of_DifferentiableWithinAt-Ici_of_IsComplete,
-    of_DifferentiableWithinAt-Ioi
-pub from mathlib.Analysis.Calculus.LineDeriv.Measurable.MeasurableSet use
-    LineDifferentiableAt-uncurry, line_differentiable_at
-pub from mathlib.Analysis.SpecialFunctions.PolarCoord.MeasurableSet use pi-polar_coord-target
-pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.MeasurableSet use
-    closure, frontier, induction_on_IsOpen, interior, nhds_within-IsMeasurablyGenerated,
-    of_ContinuousAt
-pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet use
-    ball, closed_ball, eball
-pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metrizable.MeasurableSet use
-    of_tendsto_indicator
-pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use
-    BddAbove-range, BddBelow-range, icc, ici, ico, iic, iio, ioc, ioi, ioo, le, le', lt, lt',
-    of_mem-nhds_gt, of_mem-nhds_gt_aux, u_icc, u_ioc
-pub from mathlib.MeasureTheory.Constructions.Cylinders.MeasurableSet use
-    cylinder, eq-preimage-restrict-Countable, of_mem-measurable_cylinders
-pub from mathlib.MeasureTheory.Constructions.Polish.Basic.MeasurableSet use
-    AnalyticSet-image, Tendsto-fun, analytic_set, exists_Tendsto, image_of_AntitoneOn,
-    image_of_ContinuousOn-InjOn, image_of_Measurable-InjOn, image_of_MonotoneOn,
-    image_of_MonotoneOn_of_ContinuousOn, is_clopenable, is_clopenable',
-    range_of_Continuous-Injective, standard_borel
-pub from mathlib.MeasureTheory.Function.Floor.MeasurableSet use image-fract
-pub from mathlib.MeasureTheory.Group.Arithmetic.MeasurableSet use inv, neg
-pub from mathlib.MeasureTheory.Group.Measure.MeasurableSet use
-    add-closure-zero-eq, mul-closure-one-eq
-pub from mathlib.MeasureTheory.Group.Pointwise.MeasurableSet use
-    const-smul, const-smul_of_ne-zero, const-smul₀, const-vadd
-pub from mathlib.MeasureTheory.Integral.SetToL1.DominatedConvergence.MeasurableSet use integrable
-pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet use
-    generate_from_of_mem-sup_closure, mul_support, preimage, support
-pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use
-    Finset_iff, diagonal, disjointed, eq-fun, image-inclusion, image-inclusion', inl-image,
-    inr-image, measurable_atom_of_Countable, mem, mem-Finset, not_mem, not_mem-Finset,
-    of_Subtype-image, of_union_cover, pi, pi_of_Nonempty, preimage-down, preimage-up, prod,
-    prod_of_Nonempty, quotient, range-inl, range-inr, sep-Finite, sep-Infinite, set_of_pred,
-    set_of_pred-Finite, set_of_pred-Infinite, sum_iff, swap_iff, t_prod, univ-pi, univ-pi'
-pub from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSet
-pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use
-    bi_inter, bi_union, bihimp, compl, compl_iff, compl_iffᵖ, cond, congr, const, constᵖ, diff,
-    empty, emptyᵖ, eq, fold, himp, i_inter, i_union, i_unionᵖ, iff, imp, insert, inter, interᵖ, ite,
-    ite', of_compl, of_discrete, of_discreteᵖ, s_inter, s_union, singleton, symm_diff, «unfold»,
-    union, univ, univᵖ
-pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableSet use
-    exists_Measurable-proj, of_union-range_cover, of_union₃-range_cover
-pub from mathlib.MeasureTheory.MeasurableSpace.EventuallyMeasurable.MeasurableSet use
-    eventually_measurable_set
-pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet use
-    MeasurableSet-bliminf, MeasurableSet-blimsup, MeasurableSet-liminf, MeasurableSet-limsup,
-    coe-bot, coe-compl, coe-empty, coe-himp, coe-insert, coe-inter, coe-sdiff, coe-singleton,
-    coe-top, coe-union, generate_from-singleton_iff, i_inter_of_Antitone,
-    i_inter_of_Antitone_of_Frequently, i_union_of_Monotone, i_union_of_Monotone_of_Frequently,
-    inf-eq-inter, mem-coe, principal-IsMeasurablyGenerated, sup-eq-union, tendsto
-pub from mathlib.MeasureTheory.Measure.Decomposition.Exhaustion.MeasurableSet use
-    sigma_finite_set, sigma_finite_set_ge, sigma_finite_set_wrt, sigma_finite_set_wrt'
-pub from mathlib.MeasureTheory.Measure.EverywherePos.MeasurableSet use everywhere_pos_subset
-pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.MeasurableSet use
-    graph, region_between, region_between_cc, region_between_co, region_between_oc
-pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
-pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set, of_null
-pub from mathlib.MeasureTheory.Measure.Regular.MeasurableSet use
-    exists_IsClosed-lt-add, exists_IsClosed-sdiff-lt, exists_IsCompact-IsClosed-lt-add,
-    exists_IsCompact-IsClosed-sdiff-lt, exists_IsCompact-lt-add, exists_IsCompact-sdiff-lt,
-    exists_IsOpen-sdiff-lt, exists_IsOpen-symm_diff-lt, exists_lt-IsClosed_of_ne-top,
-    exists_lt-IsCompact, exists_lt-IsCompact_of_ne-top, measure-eq-i_sup-IsClosed_of_ne-top,
-    measure-eq-i_sup-IsCompact, measure-eq-i_sup-IsCompact_of_ne-top
-pub from mathlib.MeasureTheory.Measure.Restrict.MeasurableSet use map-coe-volume
-pub from mathlib.MeasureTheory.Measure.Stieltjes.MeasurableSet use bot_set
-pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.MeasurableSet use
-    spanning_sets, spanning_sets_index
-pub from mathlib.MeasureTheory.PiSystem.MeasurableSet use i_sup_of_mem-pii_union_inter
-pub from mathlib.Probability.Kernel.Disintegration.MeasurableStieltjes.MeasurableSet use
-    is_rat_stieltjes_point
-pub from mathlib.Probability.Kernel.MeasurableIntegral.MeasurableSet use
-    Kernel-Integrable, integrable_kernel
-pub from mathlib.Probability.Process.Filtration.MeasurableSet use
-    filtration_of_set, filtration_of_set', of_Filtration
-pub from mathlib.Probability.Process.PartitionFiltration.MeasurableSet use
-    countable_filtration-countable_partition_set, countable_filtration_of_mem,
-    partition_filtration-mem_partition_set, partition_filtration_of_mem
-pub from mathlib.Probability.Process.Predictable.MeasurableSet use
-    predictable-Ioc-prod, predictable-Ioi-prod, predictable-singleton-bot-prod,
-    predictable-singleton-prod, prod_mk-add-one_of_predictable
-pub from mathlib.Probability.Process.Stopping.MeasurableSet use preimage-stopped_value-inter
-pub from mathlib.Topology.Baire.BaireMeasurable.MeasurableSet use
-    baire_measurable_set, residual_eq-IsOpen
-pub mod Subtype where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.Subtype use image
-  pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet.Subtype use
-      boolean_algebra, bot-eq, has_bot, has_compl, has_empty_collection, has_himp, has_inf,
-      has_insert, has_inter, has_membership, has_sdiff, has_singleton, has_sup, has_top, has_union,
-      lawful_singleton
+pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use
+    MeasurableSet-comap, MeasurableSet-comapᵖ, Monotone-comap, Monotone-comap-gcongr, Monotone-map,
+    Monotone-map-gcongr, comap, comap-bot, comap-comp, comap-const, comap-eq-generate_from,
+    comap-generate_from, comap-i_sup, comap-id, comap-le-comap_of_eq-comp, comap-le_iff_le-map,
+    comap-map-le, comap-sup, comap_mono, gc-comap-map, le-map-comap, map,
+    map-comap-eq_of_Surjective, map-comp, map-const, map-i_inf, map-id, map-inf, map-top, map_def,
+    map_mono
+pub from mathlib.MeasureTheory.MeasurableSpace.Card.MeasurableSpace use
+    Cardinal-GenerateMeasurable-le, Cardinal-GenerateMeasurable-le-continuum,
+    Cardinal-MeasurableSet-le, Cardinal-MeasurableSet-le-continuum,
+    Cardinal-generate_measurable_rec-le, compl-mem-generate_measurable_rec,
+    empty-mem-generate_measurable_rec, generate_measurable_rec-omega-one,
+    generate_measurable_rec-subset, generate_measurable_rec_induction, generate_measurable_rec_mono,
+    generate_measurable_rec_of_omega-one-le, i_union-mem-generate_measurable_rec,
+    self_subset-generate_measurable_rec
+unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.Card.MeasurableSpace use
+    generate_measurable_rec
+pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSpace use
+    comap-le-comap-pi, comap_process_pi, pi, prod
+pub from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace use
+    Countable-countable_generating_set, CountableOrCountablyGenerated,
+    CountableOrCountablyGeneratedᵖ, CountablyGenerated, CountablyGeneratedᵖ, CountablySeparated,
+    CountablySeparatedᵖ, Disjoint-countable_partition, Disjoint-countably_generated_atom,
+    Finite-countable_partition, Injective-map_nat_bool,
+    Measurable-injection_Nat-Bool_of_CountablySeparated, Measurable-map_nat_bool,
+    MeasurableEquiv-Nat-Bool_of_CountablyGenerated, MeasurableSet-countable_generating_set,
+    MeasurableSet-countable_partition, MeasurableSet-countable_partition_set,
+    MeasurableSet-countably_generated_atom,
+    MeasurableSet-enumerate_countable-countable_generating_set,
+    MeasurableSet-generate_from-countable_partition_iff, MeasurableSet-generate_from-mem_partition,
+    MeasurableSet-generate_from-mem_partition_iff, MeasurableSet-measurable_atom,
+    MeasurableSet-mem_partition, MeasurableSet-mem_partition_set,
+    MeasurableSet-nat_generating_sequence, MeasurableSet-succ-countable_partition,
+    MeasurableSet-succ-mem_partition, MeasurableSingletonClass-of_CountablySeparated,
+    MeasurableSingletonClass-of_separates_points, Nonempty-countable_generating_set,
+    SeparatesPoints, SeparatesPointsᵖ, Subtype-countably_separated, Subtype-separates_points,
+    countable_or_countably_generated, countable_or_countably_generated_of_countable,
+    countable_or_countably_generated_prod, countable_partition_set-eq_iff,
+    countable_partition_set-mem, countable_partition_set_of_mem, countably_generated,
+    countably_generated_prod, countably_generated_subtype,
+    countably_separated_of_has_countable_separating_on, countably_separated_of_separates_points,
+    countably_separated_subtype_of_has_countable_separating_on, empty-mem-countable_generating_set,
+    exists_CountablyGenerated-le_of_CountablySeparated, exists_MeasurableSet_of_ne,
+    exists_eq-i_union-countably_generated_atom, finite_countable_partition,
+    generate_from-countable_generating_set, generate_from-countable_partition-le,
+    generate_from-countable_partition-le-succ, generate_from-i_union-countable_partition,
+    generate_from-i_union-mem_partition, generate_from-i_union-mem_partition-le,
+    generate_from-mem_partition-le, generate_from-mem_partition-le-range,
+    generate_from-mem_partition-le-succ, generate_from-nat_generating_sequence,
+    has_countable_separating_on_of_countably_separated,
+    has_countable_separating_on_of_countably_separated_subtype, i_union-countably_generated_atom,
+    measurable_atom-eq-countably_generated_atom-nat_generating_sequence,
+    mem-countable_partition_set, mem-countably_generated_atom-nat_generating_sequence,
+    s_union-countable_partition, separates_points_of_measurable_singleton_class,
+    separating_of_generate_from
+unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace use
+    countable_generating_set, countable_partition, countable_partition_set,
+    countably_generated_atom, map_nat_bool, nat_generating_sequence
+pub from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSpace
+pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use
+    GenerateMeasurable, MeasurableSet'ᵖ, MeasurableSet-Injective, MeasurableSet-bot_iff,
+    MeasurableSet-compl, MeasurableSet-copy, MeasurableSet-empty, MeasurableSet-generate_from,
+    MeasurableSet-i_inf, MeasurableSet-i_sup, MeasurableSet-i_union, MeasurableSet-inf,
+    MeasurableSet-s_inf, MeasurableSet-s_sup, MeasurableSet-sup, MeasurableSet-top,
+    MeasurableSpace-i_sup-eq, coded, complete_lattice, copy, copy-eq, ext, ext_iff,
+    forall_generate_from-mem_iff_mem_iff, generate_from, generate_from-MeasurableSet,
+    generate_from-empty, generate_from-i_union-MeasurableSet, generate_from-insert-empty,
+    generate_from-insert-univ, generate_from-le, generate_from-le_iff,
+    generate_from-singleton-empty, generate_from-singleton-univ, generate_from-sup-generate_from,
+    generate_from_induction, generate_from_mono, has_le, i_sup-generate_from, inhabited, le_def, mk,
+    mk_of_closure, mk_of_closure_sets, partial_order
+unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use
+    GenerateMeasurableᵖ, gi_generate_from
+pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableSpace use comap-compl, comap-not
+pub from mathlib.MeasureTheory.MeasurableSpace.Invariants.MeasurableSpace use
+    Measurable-invariants_dom, Measurable-invariants_of_Semiconj, MeasurableSet-invariants,
+    comp-eq_of_Measurable-invariants, inf-le-invariants-comp, invariants, invariants-id,
+    invariants-le, le-invariants-iterate
+pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSpace use
+    comap-indicator-const-le-generate_from-singleton, generate_from-singleton,
+    generate_from-singleton-le
+pub from mathlib.MeasureTheory.MeasurableSpace.Pi.MeasurableSpace use
+    pi-eq-generate_from_projections
+pub from mathlib.MeasureTheory.MeasurableSpace.Prod.MeasurableSpace use
+    comap-prod_map, comap-prod_mk
+pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSpace use ae_induction_on_inter
+pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace use
+    DynkinSystem, DynkinSystem-Has, IsPiSystem-MeasurableSet, induction_on_inter
+pub from mathlib.Probability.Process.Predictable.MeasurableSpace use le-predictable_of_MeasurableSet
+pub mod CountableOrCountablyGenerated where
+  pub from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace.CountableOrCountablyGenerated use
+      countable_or_countably_generated, encodes, intro, left_of_prod_left_of_Nonempty, mere, mk,
+      prod_left_swap, right_of_prod_left_of_Nonempty
+pub mod CountablyGenerated where
+  pub from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace.CountablyGenerated use
+      comap, encodes, intro, is_countably_generated, mere, mk, sup
+pub mod CountablySeparated where
+  pub from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace.CountablySeparated use
+      countably_separated, def, encodes, mere, mk, mono, subtype_iff
+
+pub mod DynkinSystem where
+  pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace.DynkinSystem use
+      GenerateHas, Hasᵖ, coded, ext, ext_iff, generate-inter, generate-le, generate_from-eq,
+      generate_has-compl, generate_has_subset-generate_measurable, has_compl, has_compl_iff,
+      has_empty, has_i_union, has_i_union_nat, has_le, has_sdiff, has_union, has_univ, inhabited,
+      le_def, of_measurable_space-le-of_measurable_space_iff,
+      of_measurable_space-to_measurable_space, partial_order, to_measurable_space
+  unfoldable pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace.DynkinSystem use
+      GenerateHasᵖ, generate, of_measurable_space, restrict_on
+
+  pub mod GenerateHas where
+    pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace.DynkinSystem.GenerateHas use
+        basic, compl, def, empty, encodes, fold, i_union, mere, rec, «unfold»
+
+pub mod GenerateMeasurable where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Card.MeasurableSpace.GenerateMeasurable use eq_rec
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.GenerateMeasurable use
+      basic, compl, empty, encodes, fold, i_union, mere, rec, «unfold»
+
+pub mod SeparatesPoints where
+  pub from mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace.SeparatesPoints use
+      def, encodes, iff, intro, mere, mk, mono, separates
 
 -- ── rulesets
+pub ruleset gcongr =
+    (mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.Monotone-comap-gcongr,
+      mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.Monotone-map-gcongr,
+      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.generate_from_mono)
+
+pub ruleset grw_rules =
+    (mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.Monotone-comap-gcongr,
+      mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.Monotone-map-gcongr,
+      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.generate_from_mono)
+
+pub ruleset simps = (mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.comap-bot,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.comap-comp,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.comap-const,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.comap-i_sup,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.comap-id,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.comap-sup,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.map-comp,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.map-const,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.map-i_inf,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.map-id,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.map-inf,
+    mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace.map-top,
+    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.MeasurableSet-inf,
+    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.MeasurableSet-s_inf,
+    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.MeasurableSet-top,
+    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.generate_from-MeasurableSet,
+    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.generate_from-insert-empty,
+    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.generate_from-insert-univ,
+    mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableSpace.comap-not,
+    mathlib.MeasureTheory.MeasurableSpace.Invariants.MeasurableSpace.invariants-id,
+    mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSpace.generate_from-singleton)
+
 pub ruleset measurability =
-    (mathlib.MeasureTheory.Constructions.BorelSpace.Basic.MeasurableSet.closure,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Basic.MeasurableSet.frontier,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Basic.MeasurableSet.interior,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet.ball,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet.closed_ball,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Metric.MeasurableSet.eball,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.icc,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ici,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ico,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.iic,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.iio,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ioc,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ioi,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ioo,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.u_icc,
-      mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.u_ioc,
-      mathlib.MeasureTheory.Constructions.Cylinders.MeasurableSet.of_mem-measurable_cylinders,
-      mathlib.MeasureTheory.Constructions.Polish.Basic.MeasurableSet.Tendsto-fun,
-      mathlib.MeasureTheory.Constructions.Polish.Basic.MeasurableSet.exists_Tendsto,
-      mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet.mul_support,
-      mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet.support,
-      mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.diagonal,
-      mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.disjointed,
-      mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.pi,
-      mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.prod,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.bihimp,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.compl,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.cond,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.diff,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.empty,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.himp,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.i_inter,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.i_union,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.insert,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.inter,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.ite,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.of_discrete,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.symm_diff,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.union,
-      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.univ,
-      mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet.MeasurableSet-bliminf,
-      mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet.MeasurableSet-blimsup,
-      mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet.MeasurableSet-liminf,
-      mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet.MeasurableSet-limsup,
-      mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet.tendsto,
-      mathlib.MeasureTheory.Measure.Decomposition.Exhaustion.MeasurableSet.sigma_finite_set,
-      mathlib.MeasureTheory.Measure.Decomposition.Exhaustion.MeasurableSet.sigma_finite_set_wrt,
-      mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet.null_measurable_set)
+    (mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace.MeasurableSet-countable_partition_set,
+      mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace.MeasurableSet-top)
 
-pub ruleset simps = (mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.icc,
-    mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ici,
-    mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ico,
-    mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.iic,
-    mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.iio,
-    mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ioc,
-    mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ioi,
-    mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet.ioo,
-    mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.disjointed,
-    mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.preimage-down,
-    mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.preimage-up,
-    mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.set_of_pred,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.bihimp,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.compl_iff,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.compl_iffᵖ,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.cond,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.diff,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.empty,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.emptyᵖ,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.himp,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.inter,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.interᵖ,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.ite,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.singleton,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.symm_diff,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.union,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.univ,
-    mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet.univᵖ,
-    mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet.mem-coe,
-    mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet.to_measurable,
-    mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet.null_measurable_set)
-
-pub ruleset fun_prop = (mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet.mem)
+pub ruleset unmarked =
+    (mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated.MeasurableSpace.separates_points_of_measurable_singleton_class)

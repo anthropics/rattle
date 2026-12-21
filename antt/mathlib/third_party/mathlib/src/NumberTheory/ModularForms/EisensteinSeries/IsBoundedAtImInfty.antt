@@ -3,211 +3,150 @@
 -- Authors: Chris Birkbeck
 -- Modified by Anthropic, 2026-12-13
 --
--- # Boundedness of Eisenstein series
+-- # Holomorphicity of Eisenstein series
 --
 -- We show that Eisenstein series of weight `k` and level Γ(N) with congruence condition
--- `a : Fin 2 → ZMod N` are bounded at infinity.
---
--- ## Outline of argument
---
--- We need to bound the value of the Eisenstein series (acted on by A : SL(2,ℤ)) at a given point
--- `z` in the upper half plane. Since these are modular forms of level Γ(N), it suffices to prove
--- this for `z ∈ UpperHalfPlane.vertical_strip N (UpperHalfPlane.im z)`.
---
--- We can then, first observe that the slash action just changes our `a` to `(a ᵥ* A)` and
--- we then use our bounds for Eisenstein series in these vertical strips to get the result.
+-- `a : Fin 2 → ZMod N` are holomorphic on the upper half plane, which is stated as being
+-- MDifferentiable.
 
-from mathlib.Algebra.Order.Monoid.NatCast use two-pos
-from mathlib.Analysis.Complex.Basic use Complex-normed_field
-from mathlib.Analysis.Complex.Norm use Complex-has_norm
-from mathlib.Analysis.Complex.UpperHalfPlane.Basic use UpperHalfPlane-coded, ℍ
-from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction use UpperHalfPlane-sl_action
-from mathlib.Analysis.Normed.Group.InfiniteSum use norm-tsum-le-tsum-norm
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Analysis.Normed.Ring.Lemmas use Int-normed_comm_ring, Pi-normed_ring
-from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
-use mathlib.Analysis.SpecialFunctions.Pow.Real.Real
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Real use Real-coded
-use mathlib.Basic.Complex.Basic.Complex
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Data.Matrix.Mul use Matrix-semiring
-from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring
+use mathlib.Algebra.Group.Pi.Basic.Function
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableOn
+from mathlib.Analysis.Complex.Basic use
+    Complex-complete_space, Complex-densely_normed_field, Complex-normed_field, Complex-rc_like
+use mathlib.Analysis.Complex.LocallyUniformLimit.TendstoLocallyUniformlyOn
+from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
+from mathlib.Analysis.Complex.UpperHalfPlane.Basic use UpperHalfPlane-can_lift, UpperHalfPlane-coded
+from mathlib.Analysis.Complex.UpperHalfPlane.Manifold use UpperHalfPlane-charted_space_complex
+from mathlib.Analysis.Complex.UpperHalfPlane.Topology use UpperHalfPlane-topological_space
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Data.Finset.Basic use Finset-is_directed_subset
+use mathlib.Data.Set.Defs.Set
+from mathlib.Data.ZMod.Defs use ZMod
+from mathlib.Geometry.Manifold.ChartedSpace use charted_space_self
+from mathlib.Geometry.Manifold.IsManifold.Basic use 𝓘
+use mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableAt
+from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiable, MDifferentiableAt
+use mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiable
+use mathlib.Geometry.Manifold.MFDeriv.FDeriv.DifferentiableAt
 from mathlib.LinearAlgebra.Matrix.Defs use Matrix-coded
-from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup use
-    Matrix-SpecialLinearGroup-coded, Sl, Sl-group, Sl-monoid
-use mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.ModularGroup
-from mathlib.NumberTheory.ModularForms.EisensteinSeries.Defs use eisenstein_series
-use mathlib.NumberTheory.ModularForms.Identities.SlashInvariantForm
-from mathlib.NumberTheory.ModularForms.SlashActions use ModularForm-sl_action, ◌∣ₛ⟨◌⟩◌
+from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup use Matrix-SpecialLinearGroup-coded
 from mathlib.NumberTheory.ModularForms.SlashInvariantForms use SlashInvariantForm-fun_like-coe
+use mathlib.Order.Filter.Basic.Eventually
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
-    Fin-has_of_nat, FloorRing-to_floor_semiring, FloorSemiring-char_zero, Group-to_div_inv_monoid,
-    Int-comm_ring, Int-has_le, Int-has_lt, Int-has_mul, Int-has_nat_cast, Int-has_neg,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_is_ordered_add_monoid,
-    IsOrderedRing-to_zero_le_one_class, LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-fun_like-coe,
-    MulAction-to_semigroup_action, MulOneClass-to_mul_one, MulZeroClass-to_zero,
-    Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_zero_class, Nat-ne_zero_succ,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-add_monoid, Real-floor_ring, Ring-to_add_group_with_one, Ring-to_int_algebra,
-    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, Units-coded, Units-group, ZPow-to_pow,
-    mul_zero_one_class_of_semiring, ℕ↑, ℤ↑, #◌, ↑ℤ◌
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, CommSemiring-to_semiring, DivInvMonoid-to_zpow,
+    Field-to_semifield, Fin-has_of_nat, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
+    Int-has_le, Int-has_nat_cast, Int-has_neg, Int-semiring, MulZeroClass-to_zero, Nat-ne_zero_succ,
+    NegZeroClass-to_zero, Pi-has_zero, Real-floor_ring, Ring-to_add_group_with_one,
+    Ring-to_semiring, Semifield-to_comm_semiring, Semiring-to_module,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_sub_neg_zero_monoid, ZPow-to_pow,
+    add-zero, mul_zero_class_of_semiring, zero-mul, ℤ↑, #◌
 from mathlib.Prelude.Analysis use
-    Complex-add_group_with_one, Complex-coded, Complex-has_add, Complex-has_int_cast,
-    Complex-has_mul, NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedCommRing-to_normed_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedRing-to_norm, Real-add_comm_group, Real-comm_ring,
-    Real-field, Real-has_int_cast, Real-has_le, Real-has_lt, Real-has_nat_cast, Real-has_neg,
-    Real-has_zero, Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice,
-    Real-linear_order, Real-nontrivial, Real-normed_add_comm_group, Real-partial_order,
-    Real-preorder, Real-ring, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_norm, SeminormedCommRing-to_non_unital_seminormed_comm_ring, norm-zpow,
-    norm_nonneg, ℝ, ℝ#, ‖◌‖
+    Complex-add_group_with_one, Complex-coded, Complex-div_inv_monoid, Complex-has_add,
+    Complex-has_int_cast, Complex-has_mul, DenselyNormedField-to_nontrivially_normed_field,
+    InnerProductSpace-to_normed_space, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAlgebra-id, NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedField-to_field, NormedField-to_normed_comm_ring, NormedSpace-to_module,
+    RcLike-inner_product_space, Real-has_lt, Real-linear_order, Real-partial_order, Real-ring,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, ℂ
 from mathlib.Prelude.Base use
-    #', El-coded, El-encodes, El-mere, Fin, U-coded, dec, fun_ext, obtain, sym, witness₂, Π_coded,
-    Π_encodes, Σ_coded, ℕ, ℚ_coded, ℤ, ℤ_coded, ≡_encodes, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌,
-    ◌•◌, ◌∈ᵖ◌, ◌∙◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    #', El-coded, El-encodes, El-mere, Fin, ap, dec, fun_ext, obtain, or_elim, or_inl, refl, subst,
+    sym, Π_coded, Π_encodes, Σ_coded, ℕ, ℚ_coded, ℤ, ℤ_coded, ≡_encodes, ≡_mere, 𝟘, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌<ᵖ◌, ◌^◌, ◌∈ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Fin-coded, Fin-decidable_eq, Fin-fintype, Nat-at_least_two_hadd, Nat-partial_order,
-    PartialOrder-to_preorder, Set-has_membership, le_of_lt, le_trans, lt_trans
+    Fin-coded, Finset-coded, Finset-inhabited_finset, Finset-partial_order,
+    PartialOrder-to_preorder, Set, Set-has_membership, ne-or-eq, nonempty_of_inhabited, set_of, ◌∘◌
 from mathlib.Prelude.Topology use
-    IsTopologicalRing-to_is_topological_semiring, PseudoMetricSpace-to_uniform_space,
-    Real-is_topological_ring, Real-is_uniform_add_group, Real-pseudo_metric_space,
-    UniformSpace-to_topological_space
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, ∑'◌
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
-from mathlib.Topology.UniformSpace.Real use Real-complete_space
+    Filter-at_top_ne_bot, PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space
+use mathlib.Tactic.Lift.CanLift
+use mathlib.Topology.Neighborhoods.IsOpen
+from mathlib.Topology.OpenPartialHomeomorph.Defs use ⟦◌⟧ʰ
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.Deriv.ZPow.DifferentiableOn use zpow
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableOn use add-const, fun-sum
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use differentiable_at, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Congr.DifferentiableOn use congr
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableOn use const
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableOn use const-mul
 pub mod EisensteinSeries where
   pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.Defs.EisensteinSeries use
-      eisenstein_series-slash_apply, eisenstein_series_sif, eisenstein_series_sif_apply, gamma_set
-  pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.Summable.EisensteinSeries use
-      Summable-one-div-norm-rpow, r, summand_bound, summand_bound_of_mem-vertical_strip
+      eisenstein_series_sif
+  pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.UniformConvergence.EisensteinSeries use
+      eisenstein_series-TendstoLocallyUniformlyOn
   unfoldable pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.Defs.EisensteinSeries use
       eis_summand
 mod Int where
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-lt
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-of_nat
-  unfoldable pub from mathlib.Algebra.Arithmetic.Int use Ltᵖ
-  unfoldable pub from mathlib.Base.Int.Int use computes
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-  pub from mathlib.Algebra.Order.IsBotOne.NeZero use pos
-
-mod Set where
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-mod Summable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
-  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use subtype
-  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use tsum-le-tsum, tsum-subtype-le
-  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Summable use mul_left
-
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-zero
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-Injective
 mod UpperHalfPlane where
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use im
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane use
-      IsBoundedAtImInfty
+  pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use
+      IsOpen-upper_half_plane_set, coe-im-pos
+  pub from mathlib.Analysis.Complex.UpperHalfPlane.Manifold.UpperHalfPlane use MDifferentiable-coe
+  pub from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane use linear_ne-zero
   pub from mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane use
-      ModularGroup-T-zpow-mem-vertical_strip, vertical_strip_anti_right
-
-  pub mod IsBoundedAtImInfty where
-    pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane.IsBoundedAtImInfty use
-        iff
+      comp-of_complex, of_complex
 
 pub mod EisensteinSeries where
-  pub Summable-norm-eis_summand :
-      {k : ℤ} (hk : # 3 ≤ k) (z : ℍ) → Summableᵘ λ (x : Fin 2 → ℤ). ‖ eis_summand k x z ‖
-  unfolding eis_summand Int.Ltᵖ ◌<ᵖ◌
-  Summable-norm-eis_summand {k} hk z =
-      let hk' : ℝ# 2 < ℤ↑ k =
-        simp (← Int.cast-of_nat {R = ℝ} 2, Int.cast-lt {R = ℝ} ⦃h = NeZero.char_zero_one⦄ {m = _})
-          unfold Int.computes in dec hk in
-      let h0 : 𝟘 ≤ ℤ↑ {R = ℝ} k = linarith (over_field ℝ ⨾ hk') (reify terms) found tt in
-      let hgf : (b : Fin 2 → ℤ)
-          → ‖ eis_summand k b z ‖ ≤ r z ^ (- ℤ↑ {R = ℝ} k) * ‖ b ‖ ^ (- ℤ↑ {R = ℝ} k) =
-        λ b.
-          let c = ℤ↑ (b (#' 0)) * z.coe' + ℤ↑ (b (#' 1)) in
-          rw (norm-zpow c (- k), ← Real.rpow-int_cast ‖ c ‖ (- k), Int.cast-neg {R = ℝ} k)
-            (summand_bound z {k = ℤ↑ k} h0 b) in
-      Summable.of_nonneg_of_le (λ x. norm_nonneg (eis_summand k x z)) hgf
-        (Summable.mul_left _ (Summable-one-div-norm-rpow hk'))
+  -- Auxiliary lemma showing that for any `k : ℤ` the function `λ z. 𝟙 / (c * z + d) ^ k` is
+  -- differentiable on `set_of λ (z : ℂ). 𝟘 <ᵖ z.im`.
+  pub div_linear_zpow-DifferentiableOn : (k : ℤ) (a : Fin 2 → ℤ)
+      → DifferentiableOn ℂ
+          (λ (z : ℂ). (ℤ↑ (a (#' 0)) * z + ℤ↑ (a (#' 1))) ^ (- k))
+          (set_of λ z. 𝟘 <ᵖ z.im)
+  unfolding Set ◌∈ᵖ◌
+  div_linear_zpow-DifferentiableOn k a =
+      or_elim (ne-or-eq a 𝟘)
+        (λ ha.
+          DifferentiableOn.zpow
+            (DifferentiableOn.add-const _ (
+              DifferentiableOn.const-mul
+                (DifferentiableOn.id {𝕜 = ℂ} {E = ℂ} {s = set_of λ z. 𝟘 <ᵖ z.im}) _))
+            (or_inl λ z hz.
+              UpperHalfPlane.linear_ne-zero (record { coe' = z; coe_im_pos' = dec hz })
+                ((Function.comp-ne-zero_iff _ Int.cast-Injective Int.cast-zero).1 ha)))
+        λ h.
+          subst
+            (λ b.
+              DifferentiableOn ℂ (λ (z : ℂ). (ℤ↑ (b (#' 0)) * z + ℤ↑ (b (#' 1))) ^ (- k))
+                (set_of λ z. 𝟘 <ᵖ z.im))
+            (sym h)
+            (subst (λ g. DifferentiableOn ℂ g (set_of λ z. 𝟘 <ᵖ z.im))
+              (fun_ext λ (z : ℂ).
+                let e : ℤ↑ (𝟘 {α = Fin 2 → ℤ} (#' 0)) * z + ℤ↑ (𝟘 {α = Fin 2 → ℤ} (#' 1))
+                    ≡ 𝟘 {α = ℂ} =
+                  simp (Int.cast-zero {R = ℂ}, zero-mul z, add-zero {M = ℂ} 𝟘) refl in
+                ap (λ w. w ^ (- k)) (sym e))
+              (DifferentiableOn.const _))
 
-  -- The norm of the restricted sum is less than the full sum of the norms.
-  pub norm-le-tsum-norm : (N : ℕ) (a : Fin 2 → ZMod N) (k : ℤ) (hk : # 3 ≤ k) (z : ℍ)
-      → ‖ eisenstein_series a k z ‖ ≤ ∑' λ (x : Fin 2 → ℤ). ‖ eis_summand k x z ‖
-  unfolding eisenstein_series
-  norm-le-tsum-norm N a k hk z =
-      let S = Summable-norm-eis_summand hk z in
-      le_trans
-        (norm-tsum-le-tsum-norm {f = λ i. eis_summand k i.0 z}
-          (Summable.subtype S λ x. x ∈ᵖ gamma_set N 1 a))
-        (Summable.tsum-subtype-le _ (gamma_set N 1 a) (λ x. norm_nonneg (eis_summand k x z)) S)
+  -- Auxiliary lemma showing that for any `k : ℤ` and `a : Fin 2 → ℤ` the extension of
+  -- `EisensteinSeries.eis_summand` is differentiable on `set_of λ (z : ℂ). 𝟘 <ᵖ z.im`.
+  pub eis_summand_extension_DifferentiableOn : (k : ℤ) (a : Fin 2 → ℤ)
+      → DifferentiableOn ℂ
+          (eis_summand k a ∘ ⟦ UpperHalfPlane.of_complex ⟧ʰ)
+          (set_of λ z. 𝟘 <ᵖ z.im)
+  unfolding eis_summand Set.Unwrapᵖ ◌∈ᵖ◌
+  eis_summand_extension_DifferentiableOn k a =
+      DifferentiableOn.congr (div_linear_zpow-DifferentiableOn k a) λ z hz.
+        obtain (CanLift.prf {cond = λ w. 𝟘 <ᵖ w.im} z hz)
+          λ y e. rw (← e) (UpperHalfPlane.comp-of_complex (eis_summand k a) y)
 
-  -- Eisenstein series are bounded at infinity.
-  pub IsBoundedAtImInfty-eisenstein_series_sif :
-      {N : ℕ} ⦃nzN : NeZero N⦄ (a : Fin 2 → ZMod N) {k : ℤ} (hk : # 3 ≤ k) (A : Sl (Fin 2) ℤ)
-      → UpperHalfPlane.IsBoundedAtImInfty (⟦ eisenstein_series_sif a k ⟧ ∣ₛ⟨ k ⟩ A)
-  unfolding eis_summand
-  IsBoundedAtImInfty-eisenstein_series_sif {N} a {k} hk A =
-      UpperHalfPlane.IsBoundedAtImInfty.iff.1 (
-        witness₂
-          (∑' λ (x : Fin 2 → ℤ).
-            r (record { coe' = Complex.mk (ℕ↑ N) (# 2); coe_im_pos' = t }) ^ (- ℤ↑ {R = ℝ} k)
-            * ‖ x ‖ ^ (- ℤ↑ {R = ℝ} k))
-          (# 2)
-          λ z hz.
-            rw (fun_ext (eisenstein_series_sif_apply a k), eisenstein_series-slash_apply)
-              (step _ z hz))
-    where
-      t : 𝟘 {α = ℝ} < # 2
-      t = two-pos ⦃h = NeZero.one⦄
-
-      hk' : # 2 < ℤ↑ {R = ℝ} k
-      hk' =
-          rw (← Int.cast-of_nat 2)
-            ((Int.cast-lt ⦃h = NeZero.char_zero_one⦄).1 (omega (nat_arith, int_arith)))
-
-      step : (b : Fin 2 → ZMod N) (z : ℍ)
-          → # 2 ≤ UpperHalfPlane.im z
-          → ‖ eisenstein_series b k z ‖ ≤ (
-              ∑' λ (x : Fin 2 → ℤ).
-                r (record { coe' = Complex.mk (ℕ↑ N) (# 2); coe_im_pos' = t }) ^ (- ℤ↑ {R = ℝ} k)
-                * ‖ x ‖ ^ (- ℤ↑ {R = ℝ} k))
-      step b z hz =
-          obtain (UpperHalfPlane.ModularGroup-T-zpow-mem-vertical_strip z (NeZero.pos N)) λ n hn.
-            let w = ModularGroup.T ^ (↑ℤ N * n) • z in
-            rw
-              (sym (eisenstein_series_sif_apply b k z)
-                ∙ sym
-                    (SlashInvariantForm.T-zpow_width_invariant N k n (eisenstein_series_sif b k) z)
-                ∙ eisenstein_series_sif_apply b k w)
-              (le_trans (norm-le-tsum-norm N b k hk w) (
-                Summable.tsum-le-tsum
-                  (λ x.
-                    rw (norm-zpow (ℤ↑ (x (#' 0)) * w.coe' + ℤ↑ (x (#' 1))) (- k),
-                        ← Real.rpow-int_cast ‖ ℤ↑ (x (#' 0)) * w.coe' + ℤ↑ (x (#' 1)) ‖ (- k),
-                        Int.cast-neg {R = ℝ} k)
-                      (summand_bound_of_mem-vertical_strip (le_of_lt (lt_trans t hk')) x t (
-                        Set.Subset.unfold
-                          (unfold ◌≤ᵖ◌ in
-                            UpperHalfPlane.vertical_strip_anti_right (ℕ↑ N) {B' = # 2} hz)
-                          w hn)))
-                  (Summable-norm-eis_summand hk w)
-                  (Summable.mul_left _ (Summable-one-div-norm-rpow hk'))))
+  -- Eisenstein series are MDifferentiable (i.e. holomorphic functions from `ℍ → ℂ`).
+  pub eisenstein_series_sif-MDifferentiable : {k : ℤ} {N : ℕ} (hk : # 3 ≤ k) (a : Fin 2 → ZMod N)
+      → MDifferentiable (𝓘 ℂ ℂ) (𝓘 ℂ ℂ) ⟦ eisenstein_series_sif a k ⟧
+  eisenstein_series_sif-MDifferentiable {k} hk a = MDifferentiable.fold λ τ.
+      subst (λ f. MDifferentiableAt (𝓘 ℂ ℂ) (𝓘 ℂ ℂ) f τ)
+        (fun_ext λ z. UpperHalfPlane.comp-of_complex ⟦ eisenstein_series_sif a k ⟧ z)
+        (MDifferentiableAt.comp τ
+          (DifferentiableAt.mdifferentiable_at (
+            DifferentiableOn.differentiable_at
+              (TendstoLocallyUniformlyOn.differentiable_on
+                (eisenstein_series-TendstoLocallyUniformlyOn hk a)
+                (Eventually.of_forall
+                  λ s. DifferentiableOn.fun-sum λ x _. eis_summand_extension_DifferentiableOn k x.0)
+                UpperHalfPlane.IsOpen-upper_half_plane_set)
+              (IsOpen.mem-nhds UpperHalfPlane.IsOpen-upper_half_plane_set
+                unfold Set ◌∈ᵖ◌ in UpperHalfPlane.coe-im-pos τ)))
+          (MDifferentiable.unfold UpperHalfPlane.MDifferentiable-coe τ))

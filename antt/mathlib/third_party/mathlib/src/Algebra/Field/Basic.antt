@@ -1,890 +1,998 @@
 -- Copyright (c) 2014 Robert Y. Lewis. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Robert Y. Lewis, Leonardo de Moura, Johannes Hölzl, Mario Carneiro
+-- Authors: Robert Y. Lewis, Leonardo de Moura, Johannes Hölzl, Mario Carneiro, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about division (semi)rings and (semi)fields
+-- # Division (semi)rings and (semi)fields
+--
+-- This file introduces fields and division rings (also known as skewfields) and proves some basic
+-- statements about them. For a more extensive theory of fields, see the `mathlib.FieldTheory`
+-- folder.
+--
+-- ## Main definitions
+--
+-- * `DivisionSemiring`: Nontrivial semiring with multiplicative inverses for nonzero elements.
+-- * `DivisionRing`: Nontrivial ring with multiplicative inverses for nonzero elements.
+-- * `Semifield`: Commutative division semiring.
+-- * `Field`: Commutative division ring.
+-- * `IsField` (in `mathlib.Algebra.Field.IsField`): Predicate on a (semi)ring that it is a
+--   (semi)field, i.e. that the multiplication is commutative, that it has more than one element and
+--   that all non-zero elements have a multiplicative inverse. In contrast to `Field`, which
+--   contains the data of a function associating to an element of the field its multiplicative
+--   inverse, this predicate only assumes the existence and can therefore more easily be used to
+--   e.g. transfer along ring isomorphisms.
+--
+-- ## Implementation details
+--
+-- By convention `𝟘 ⁻¹ ≡ 𝟘` in a field or division ring. This is due to the fact that working with
+-- total functions has the advantage of not constantly having to check that `x ≢ 𝟘` when writing
+-- `x ⁻¹`. With this convention in place, some statements like
+-- `(a + b) * c ⁻¹ ≡ a * c ⁻¹ + b * c ⁻¹` still remain true, while others like the defining property
+-- `a * a ⁻¹ ≡ 𝟙` need the assumption `a ≢ 𝟘`. You can read more about why this convention is taken
+-- in Kevin Buzzard's
+-- [blogpost](https://xenaproject.wordpress.com/2020/07/05/division-by-zero-in-type-theory-a-faq/)
+--
+-- A division ring or field is an example of a `GroupWithZero`. If you cannot find
+-- a division ring / field lemma that does not involve `+`, you can try looking for
+-- a `GroupWithZero` lemma instead.
+--
+-- ## Tags
+--
+-- field, division ring, skew field, skew-field, skewfield
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, ℤ↑, ↑ℤ◌, ◌^ℤ◌
-use mathlib.Algebra.Arithmetic.IntLemmas as Int
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌, #⟨◌⟩
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.Field as Up
-from mathlib.Algebra.Field.Defs use
-    DivisionRing, DivisionRing-nnqsmul, DivisionRing-qsmul, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_division_semiring, DivisionRing-to_nn_rat_cast, DivisionRing-to_nontrivial,
-    DivisionRing-to_rat_cast, DivisionRing-to_ring, DivisionSemiring, DivisionSemiring-nnqsmul,
-    DivisionSemiring-to_nn_rat_cast, DivisionSemiring-to_semiring, Field, Field-to_comm_ring,
-    Field-to_inv, NnRat-smul_division_semiring, Rat-smul_division_ring, Semifield,
-    Semifield-to_comm_semiring
-use mathlib.Algebra.Field.Defs.DivisionSemiring
-from mathlib.Algebra.Group.Basic use div-one, neg-sub, sub-eq_iff_eq-add, zpow-neg
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑, -⟨◌+1⟩, ↑ℤ◌, ◌^ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_of_nat as Nat-has_of_nat
+from mathlib.Algebra.Arithmetic.Rat use has_of_scientific, ℚ
+use mathlib.Algebra.Group.Defs.Group
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, InvOneClass-to_inv,
-    InvolutiveNeg-to_neg, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, ZSMul-to_smul, div-eq-mul-inv, inv-eq-one-div,
-    one-div, sub-eq-add-neg, zpow-nat_cast, zpow-of_nat
+    DivInvMonoid, DivInvMonoid-to_div, ZPow, ZPow-coded, ZPow-to_pow, zpow_rec
+use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+use mathlib.Algebra.Group.DivInvMonoid.ZPow
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_zero, AddZero-to_add, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_one, MulOne-to_mul, NSMul-to_smul, mul-one, one-mul,
-    pow-succ, pow-two, pow-zero
-from mathlib.Algebra.Group.SelfInv use IsSelfInv, IsSelfInvᵖ
-from mathlib.Algebra.Group.Semigroup use Commute, add_comm, mul_comm
-from mathlib.Algebra.Group.Units.Defs use IsUnitᵖ
-from mathlib.Algebra.GroupWithZero.Basic use zpow-add-one₀
+    AddCommMonoid-to_add_monoid, AddMonoid-to_zero, Monoid-to_mul, Monoid-to_one, mul-one,
+    npow_rec_auto
+use mathlib.Algebra.Group.Monoid.Monoid
+use mathlib.Algebra.Group.Monoid.NPow
+from mathlib.Algebra.Group.Semigroup use add_assoc, add_comm, mul_assoc, mul_comm
+use mathlib.Algebra.Group.Semigroup.Semigroup
 from mathlib.Algebra.GroupWithZero.Defs use
-    CommGroupWithZero-to_nontrivial, GroupWithZero, GroupWithZero-to_div_inv_monoid,
-    GroupWithZero-to_mul_div_cancel_class, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, inv-zero, mul-div_cancel_right₀
-use mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero
-from mathlib.Algebra.GroupWithZero.Invertible use invertible_of_nonzero
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.GroupWithZero.Units.Basic use
-    GroupWithZero-no_zero_divisors, div-mul_cancel₀, div_self, eq-div_iff_mul-eq,
-    group_with_zero_of_is_unit_or_eq_zero, mul-div-mul_right, mul-eq-one_iff_inv-eq₀
-from mathlib.Algebra.NeZero use one-ne-zero, two-ne-zero, zero-ne-one
-from mathlib.Algebra.Order.Group.Synonym use
-    Lex-div_inv_monoid, Lex-has_div, Lex-has_inv, OrderDual-div_inv_monoid, OrderDual-has_div,
-    OrderDual-has_inv
-from mathlib.Algebra.Order.Ring.Synonym use
-    Lex-comm_ring, Lex-comm_semiring, Lex-ring, Lex-semiring, OrderDual-comm_ring,
-    OrderDual-comm_semiring, OrderDual-ring, OrderDual-semiring
-from mathlib.Algebra.Ring.Basic use div-neg-eq-neg-div, neg-div
-use mathlib.Algebra.Ring.Basic.NoZeroDivisors
-from mathlib.Algebra.Ring.Commute use sq-eq-one_iff
+    CommGroupWithZero, GroupWithZero, GroupWithZero-to_div_inv_monoid,
+    MulZeroOneClass-to_mul_one_class
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring,
-    IsDomain, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_add_comm_group, Ring-to_int_cast,
-    Ring-to_non_assoc_ring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_nat_cast, add-mul, mul-neg, mul-two, right_distrib
-from mathlib.Algebra.Ring.GrindInstances use CommRing-to_grind_comm_ring
-use mathlib.Algebra.Ring.GrindInstances.CommRing
-from mathlib.Algebra.Ring.Invertible use inv_of-add-inv_of, inv_of-sub-inv_of
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Logic.Basic use eq-or-ne
+    CommRing, CommRing-coded, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-coded, CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring,
+    Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one, Ring, Ring-coded,
+    Ring-to_int_cast, Ring-to_semiring, Semiring, Semiring-coded, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_nat_cast,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring, left_distrib,
+    mul_zero_one_class_of_semiring, right_distrib
+use mathlib.Algebra.Ring.Defs.CommRing
+use mathlib.Algebra.Ring.Defs.CommSemiring
+use mathlib.Algebra.Ring.Defs.Ring
+use mathlib.Algebra.Ring.Defs.Semiring
+from mathlib.Base.Rat use ℚ_coded
 from mathlib.Basic.Nontrivial.Defs use Nontrivial
-from mathlib.Batteries.Classes.RatCast use RatCast, ℚ↑
-from mathlib.Core.Data.Function use Injective
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommRing-to_ring, Grind-Ring-to_semiring, Grind-Semiring-of_nat, Grind-Semiring-to_mul
-use mathlib.Core.Grind.Ring.Field.Grind
-from mathlib.Core.Prelude use has_hpow, ◌*⟨◌⟩◌
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Data.Rat.Init use NnRatCast, ℚ≥0, ℚ≥0↑
-from mathlib.Instances.Parts.Algebra use basics, fields
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Lex use Lex, Lex-unwrap-cast, Lex-wrap-cast, of_lex, of_lex·, to_lex, to_lex·
-from mathlib.Order.OrderDual use OrderDual, OrderDual-unwrap-cast, OrderDual-wrap-cast, ◌ᵒᵈ
+from mathlib.Batteries.Classes.RatCast use RatCast, RatCast-coded, ℚ↑
+use mathlib.Batteries.Classes.RatCast.RatCast
+from mathlib.Core.Data.OfScientific.Basic use OfScientific-of_scientific
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one
+from mathlib.Data.Rat.Init use NnRat-coded, NnRatCast, NnRatCast-coded, ℚ≥0, ℚ≥0↑
+use mathlib.Data.Rat.Init.NnRatCast
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    #', Add, Coded, Div, El, IntCast, Inv, Mul, NatCast, Neg, One, Pow, SMul, Sub, Zero, by_em,
-    eq_comm, eqv, iff_by, in_eq, in_refl, law, or_elim, or_inl, or_inr, out_eq, refl, sym, ℕ, ℤ, ⇑,
-    ⇓, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌/⟬◌⟭◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+    #', Add, Bool, Coded, Div, Div-coded, IntCast, Inv, Inv-coded, Mul, NatCast, Neg, One, SMul,
+    Zero, codes, dec, enc, in_refl, out_eq, refl, suc, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹,
+    ◌≐◌, ◌≡◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all, one_right
-  pub from mathlib.Algebra.Group.Semigroup.Commute use eq
-  pub from mathlib.Algebra.Ring.Commute.Commute use neg_right
-pub mod Injective where
-  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use comm_group_with_zero, group_with_zero
-  pub from mathlib.Algebra.Ring.InjSurj.Injective use comm_ring, comm_semiring, ring, semiring
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-pub mod Lex where
-  pub from mathlib.Algebra.Order.Group.Synonym.Lex use div_inv_monoid, has_div, has_inv
-  pub from mathlib.Algebra.Order.Ring.Synonym.Lex use comm_ring, comm_semiring, ring, semiring
-mod NnRat where
-  pub from mathlib.Algebra.Field.Defs.NnRat use cast_def, smul_def
-  pub from mathlib.Data.Rat.Init.NnRat use den, num
-  unfoldable pub from mathlib.Algebra.Field.Defs.NnRat use cast_rec
-pub mod OrderDual where
-  pub from mathlib.Algebra.Order.Group.Synonym.OrderDual use div_inv_monoid, has_div, has_inv
-  pub from mathlib.Algebra.Order.Ring.Synonym.OrderDual use comm_ring, comm_semiring, ring, semiring
-  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, to_dual·
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
-mod Rat where
-  pub from mathlib.Algebra.Field.Defs.Rat use cast_def, smul_def
+mod Div where
+  pub from mathlib.Base.Notation.Classes.Div use mk
+  pub from mathlib.Base.Notation.Div use coded
+mod Int where
+  pub from mathlib.Base.Int.Int use nat_abs
+  pub from mathlib.Data.Int.Cast.Defs.Int use cast_def
+mod IntCast where
+  pub from mathlib.Base.Notation.Classes.IntCast use mk
+mod Inv where
+  pub from mathlib.Base.Notation.Inv use coded
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use unary_cast
+mod NatCast where
+  pub from mathlib.Base.Notation.Classes.NatCast use mk
+pub mod NnRat where
+  pub from mathlib.Data.Rat.Init.NnRat use coded, den, num
+pub mod Rat where
+  pub from mathlib.Algebra.Arithmetic.Rat.Rat use mk'
+  pub from mathlib.Algebra.Arithmetic.Rat use den-mk', num-mk', of_scientific
   pub from mathlib.Base.Rat.Rat use den, num
-  unfoldable pub from mathlib.Algebra.Field.Defs.Rat use cast_rec
 
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ where
-  pub add-div : (a b c : K) → (a + b) / c ≡ a / c + b / c
-  add-div a b c = simp (add-mul {R = K}, div-eq-mul-inv {G = K})
+pub mod NnRat where
+  -- A definition of the canonical map `ℚ≥0 → K` for a division semiring `K`.
+  --
+  -- `cast_rec q` is defined as `ℕ↑ (num q) / ℕ↑ (den q)`.
+  unfoldable pub cast_rec {ℓ} : {K : Type ℓ} ⦃ncK : NatCast K⦄ ⦃divK : Div K⦄ (q : ℚ≥0) → K
+  cast_rec q = ℕ↑ (num q) / ℕ↑ (den q)
 
-  pub same_add-div : {a b : K} (h : b ≢ 𝟘) → (b + a) / b ≡ 𝟙 + a / b
-  same_add-div h = simp (add-div, div_self {G₀ = K})
+pub mod Rat where
+  -- A definition of the canonical map `ℚ → K` for a division ring `K`.
+  --
+  -- `cast_rec q` is defined as `ℤ↑ (Rat.num q) / ℕ↑ (Rat.den q)`.
+  unfoldable pub cast_rec {ℓ} :
+      {K : Type ℓ} ⦃ncK : NatCast K⦄ ⦃icK : IntCast K⦄ ⦃divK : Div K⦄ (q : ℚ) → K
+  cast_rec q = ℤ↑ (num q) / ℕ↑ (den q)
 
-  pub div-add_same : {a b : K} (h : b ≢ 𝟘) → (a + b) / b ≡ a / b + 𝟙
-  div-add_same h = simp (add-div, div_self {G₀ = K})
+-- A `DivisionSemiring` is a `Semiring` with multiplicative inverses for nonzero elements.
+--
+-- An instance of `DivisionSemiring K` includes a map ℚ≥0 → K (the field `to_nn_rat_cast`) and
+-- `nnqsmul : ℚ≥0 → K → K`.
+--
+-- If the division semiring has positive characteristic `p`, our division by zero convention forces
+-- the nonnegative rational cast of 1 / p to be 1 / 0 = 0.
+pub record DivisionSemiring {ℓ} (K : Type ℓ) : Type ℓ where
+  pub to_semiring : Semiring K
+  pub open to_semiring use *
+  pub to_inv : Inv K
+  pub open to_inv use *
+  pub to_div : Div K
+  pub open to_div use *
+  pub to_zpow : ZPow K
+  pub open to_zpow use *
+  pub div_eq_mul_inv' :
+      let instance i = to_semiring in
+      let instance j = to_inv in let instance k = to_div in (a b : K) → a / b ≐ a * b ⁻¹
+  pub zpow_zero'' :
+      let instance i = to_semiring in let instance j = to_zpow in (a : K) → a ^ℤ # 0 ≐ 𝟙
+  pub zpow_succ'' :
+      let instance i = to_semiring in
+      let instance j = to_zpow in (n : ℕ) (a : K) → a ^ ↑ℤ (suc n) ≐ a ^ ↑ℤ n * a
+  pub zpow_neg'' :
+      let instance i = to_inv in
+      let instance j = to_zpow in (n : ℕ) (a : K) → a ^ -⟨ n +1⟩ ≐ (a ^ ↑ℤ (suc n)) ⁻¹
+  pub to_nontrivial' : Nontrivial K
+  pub open to_nontrivial' use *
+  pub inv_zero' : let instance i = to_semiring in let instance j = to_inv in (𝟘 {α = K}) ⁻¹ ≐ 𝟘
+  pub mul_inv_cancel' :
+      let instance i = to_semiring in let instance j = to_inv in (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙
+  pub to_nn_rat_cast : NnRatCast K
+  pub open to_nn_rat_cast use *
+  -- However `NnRat.cast` is defined, it must be equal to `a / b`.
+  --
+  -- Do not use this lemma directly. Use `NnRat.cast_def` instead.
+  pub nnrat_cast_def' :
+      let instance i = to_semiring in
+      let instance j = to_div in
+      let instance k = to_nn_rat_cast in
+      (q : ℚ≥0) → ℚ≥0↑ {R = K} q ≐ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+  -- Scalar multiplication by a nonnegative rational number.
+  --
+  -- Do not use directly. Instead use the `•` notation.
+  pub nnqsmul : ℚ≥0 → K → K
+  -- However `qsmul` is defined, it must be propositionally equal to multiplication by `Rat.cast`.
+  --
+  -- Do not use this lemma directly. Use `NnRat.smul_def` instead.
+  pub nnqsmul_def' :
+      let instance i = to_semiring in
+      let instance j = to_nn_rat_cast in (q : ℚ≥0) (a : K) → nnqsmul q a ≐ ℚ≥0↑ q * a
 
-  pub one-add-div : {a b : K} (h : b ≢ 𝟘) → 𝟙 + a / b ≡ (b + a) / b
-  one-add-div h = simp same_add-div
+pub mod DivisionSemiring where
+  instance pub coded {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ → Coded (DivisionSemiring K)
+  coded =
+      hlevel (codes, Semiring.coded, Inv.coded, Div.coded, ZPow.coded, NnRatCast.coded, NnRat.coded)
 
-  pub div-add-one : {a b : K} (h : b ≢ 𝟘) → a / b + 𝟙 ≡ (a + b) / b
-  div-add-one h = simp div-add_same
+pub from DivisionSemiring use coded as DivisionSemiring-coded
 
-  -- See `inv-add-inv` for the more convenient version when `K` is commutative.
-  pub inv-add-inv' : {a b : K} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → a ⁻¹ + b ⁻¹ ≡ a ⁻¹ * (a + b) * b ⁻¹
-  inv-add-inv' {a} {b} ha hb =
-      inv_of-add-inv_of a b ⦃inva = invertible_of_nonzero ha⦄ ⦃invb = invertible_of_nonzero hb⦄
+mod _ {ℓ} {K : Type ℓ} ⦃i : DivisionSemiring K⦄ where
+  instance abbrev pub DivisionSemiring-to_semiring : Semiring K
+  DivisionSemiring-to_semiring = i.to_semiring
 
-  pub one-div-mul-add-mul-one-div-eq-one-div-add-one-div :
-      {a b : K} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → 𝟙 / a * (a + b) * (𝟙 / b) ≡ 𝟙 / a + 𝟙 / b
-  one-div-mul-add-mul-one-div-eq-one-div-add-one-div {a} {b} ha hb =
-      rw (one-div a, one-div b) (sym (inv-add-inv' ha hb))
+  instance abbrev pub DivisionSemiring-to_inv : Inv K
+  DivisionSemiring-to_inv = i.to_inv
 
-  pub add-div-eq-mul-add-div : {c : K} (a b : K) (hc : c ≢ 𝟘) → a + b / c ≡ (a * c + b) / c
-  add-div-eq-mul-add-div a b hc =
-      simp (eq-div_iff_mul-eq, div-mul_cancel₀ {G₀ = K}, right_distrib {R = K})
+pub mod DivisionSemiring where
+  pub mul-inv_cancel {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionSemiring K⦄ (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≡ 𝟙
+  mul-inv_cancel ⦃i⦄ = dec (enc i.mul_inv_cancel')
 
-  pub add-div' : (a b c : K) (hc : c ≢ 𝟘) → b + a / c ≡ (b * c + a) / c
-  add-div' a b c hc = simp (add-div, mul-div_cancel_right₀ {M₀ = K})
+instance abbrev pub DivisionSemiring-to_div {ℓ} : {K : Type ℓ} ⦃i : DivisionSemiring K⦄ → Div K
+DivisionSemiring-to_div ⦃i⦄ = i.to_div
 
-  pub div-add' : (a b c : K) (hc : c ≢ 𝟘) → a / c + b ≡ (a + b * c) / c
-  div-add' a b c hc = simp (add-div', add_comm {G = K})
+pub mod DivisionSemiring where
+  pub div-eq-mul-inv {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionSemiring K⦄ (a b : K) → a / b ≡ a * b ⁻¹
+  div-eq-mul-inv ⦃i⦄ = dec (enc i.div_eq_mul_inv')
 
-pub mod Commute where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ where
-    pub div-add-div :
-        {a b c d : K} (hbc : Commute b c) (hbd : Commute b d) (hb : b ≢ 𝟘) (hd : d ≢ 𝟘)
-        → a / b + c / d ≡ (a * d + b * c) / (b * d)
-    div-add-div {a} {b} {c} {d} hbc hbd hb hd = rw (add-div (a * d) (b * c) (b * d),
-        mul-div-mul_right a b hd, eq hbc, eq hbd, mul-div-mul_right c d hb)
+instance abbrev pub DivisionSemiring-to_zpow {ℓ} : {K : Type ℓ} ⦃i : DivisionSemiring K⦄ → ZPow K
+DivisionSemiring-to_zpow ⦃i⦄ = i.to_zpow
 
-    mod _ {a b : K} (hab : Commute a b) (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) where
-      pub one-div-add-one-div : 𝟙 / a + 𝟙 / b ≡ (a + b) / (a * b)
-      one-div-add-one-div =
-          search (div-add-div, one_right, mul-one {M = K}, one-mul {M = K}, add_comm {G = K})
+pub mod DivisionSemiring where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionSemiring K⦄ where
+    pub zpow-succ' : (n : ℕ) (a : K) → a ^ ↑ℤ (suc n) ≡ a ^ ↑ℤ n * a
+    zpow-succ' = dec (enc i.zpow_succ'')
 
-      pub inv-add-inv : a ⁻¹ + b ⁻¹ ≡ (a + b) / (a * b)
-      inv-add-inv = rw (inv-eq-one-div a, inv-eq-one-div b) one-div-add-one-div
+    pub zpow-zero' : (a : K) → a ^ℤ # 0 ≡ 𝟙
+    zpow-zero' = dec (enc i.zpow_zero'')
 
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ ⦃h : NeZero (#⟨ K ⟩ 2)⦄
-    (a : K) where
-  pub add_self_div-two : (a + a) / # 2 ≡ a
-  add_self_div-two = rw (← mul-two a) (mul-div_cancel_right₀ a (two-ne-zero ⦃onα = _⦄))
+    instance pub to_nontrivial : Nontrivial K
+    to_nontrivial = i.to_nontrivial'
 
-  pub add_halves : a / # 2 + a / # 2 ≡ a
-  add_halves = rw (← add-div, Up.Basic.add_self_div-two ⦃h = h⦄)
+    pub zpow-neg' : (n : ℕ) (a : K) → a ^ -⟨ n +1⟩ ≡ (a ^ ↑ℤ (suc n)) ⁻¹
+    zpow-neg' = dec (enc i.zpow_neg'')
 
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ where
-  pub div-neg_self : {a : K} (h : a ≢ 𝟘) → a / - a ≡ - 𝟙
-  div-neg_self h = simp (div_self {G₀ = K}, div-neg-eq-neg-div {R = K})
+pub from DivisionSemiring use to_nontrivial as DivisionSemiring-to_nontrivial
 
-  pub neg-div_self : {a : K} (h : a ≢ 𝟘) → - a / a ≡ - 𝟙
-  neg-div_self h = simp (div_self {G₀ = K}, neg-div {R = K})
+instance abbrev pub DivisionSemiring-to_nn_rat_cast {ℓ} :
+    {K : Type ℓ} ⦃i : DivisionSemiring K⦄ → NnRatCast K
+DivisionSemiring-to_nn_rat_cast ⦃i⦄ = i.to_nn_rat_cast
 
-  pub div-sub-div_same : (a b c : K) → a / c - b / c ≡ (a - b) / c
-  div-sub-div_same a b c = simp (add-div {K = K}, neg-div {R = K}, sub-eq-add-neg {G = K})
+pub mod DivisionSemiring where
+  pub nnrat_cast_def {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionSemiring K⦄ (q : ℚ≥0)
+      → ℚ≥0↑ {R = K} q ≡ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+  nnrat_cast_def ⦃i⦄ = dec (enc i.nnrat_cast_def')
 
-  pub same_sub-div : {a b : K} (h : b ≢ 𝟘) → (b - a) / b ≡ 𝟙 - a / b
-  same_sub-div {a} {b} h = rw (← div_self h) (sym (div-sub-div_same b a b))
+abbrev pub DivisionSemiring-nnqsmul {ℓ} : {K : Type ℓ} ⦃i : DivisionSemiring K⦄ → ℚ≥0 → K → K
+DivisionSemiring-nnqsmul ⦃i⦄ a b = i.nnqsmul a b
 
-  pub one-sub-div : {a b : K} (h : b ≢ 𝟘) → 𝟙 - a / b ≡ (b - a) / b
-  one-sub-div h = simp same_sub-div
+pub mod DivisionSemiring where
+  pub nnqsmul_def {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionSemiring K⦄ (q : ℚ≥0) (a : K)
+      → DivisionSemiring-nnqsmul q a ≡ ℚ≥0↑ q * a
+  nnqsmul_def ⦃i⦄ = dec (enc i.nnqsmul_def')
 
-  pub div-sub_same : {a b : K} (h : b ≢ 𝟘) → (a - b) / b ≡ a / b - 𝟙
-  div-sub_same h = grind (div-sub-div_same, div_self)
+  mod _ {ℓ} {K : Type ℓ} ⦃oneK : One K⦄ ⦃mulK : Mul K⦄
+      (mul_assoc : (a b c : K) → a * b * c ≐ a * (b * c)) where
+    pub of_defaults-npow_zero : (x : K) → npow_rec_auto ⦃sgM = Semigroup.mk mul_assoc⦄ 0 x ≐ 𝟙
+    unfolding npow_rec
+    of_defaults-npow_zero _ = in_refl
 
-  pub div-sub-one : {a b : K} (h : b ≢ 𝟘) → a / b - 𝟙 ≡ (a - b) / b
-  div-sub-one h = simp div-sub_same
+    pub of_defaults-npow_succ :
+        let instance i = Semigroup.mk mul_assoc in
+        (n : ℕ) (x : K) → npow_rec_auto (n + 1) x ≐ npow_rec_auto n x * x
+    unfolding npow_rec
+    of_defaults-npow_succ _ _ = in_refl
 
-  pub sub-div : (a b c : K) → (a - b) / c ≡ a / c - b / c
-  sub-div a b c = simp div-sub-div_same
-
-  -- See `inv-sub-inv` for the more convenient version when `K` is commutative.
-  pub inv-sub-inv' : {a b : K} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → a ⁻¹ - b ⁻¹ ≡ a ⁻¹ * (b - a) * b ⁻¹
-  inv-sub-inv' {a} {b} ha hb =
-      inv_of-sub-inv_of a b ⦃inva = invertible_of_nonzero ha⦄ ⦃invb = invertible_of_nonzero hb⦄
-
-  pub one-div-mul-sub-mul-one-div-eq-one-div-add-one-div :
-      {a b : K} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → 𝟙 / a * (b - a) * (𝟙 / b) ≡ 𝟙 / a - 𝟙 / b
-  one-div-mul-sub-mul-one-div-eq-one-div-add-one-div ha hb = simp (inv-sub-inv', one-div {G = K})
-
-  pub inv-eq_self₀ : {a : K} → a ⁻¹ ≡ a ↔ a ≡ - 𝟙 ∨₁ a ≡ 𝟘 ∨₁ a ≡ 𝟙
-  inv-eq_self₀ {a} =
-      or_elim (eq-or-ne a 𝟘) (λ e. rw e (λ _. or_inr (or_inl refl), λ _. inv-zero))
-        λ ha.
-          let s : a ⁻¹ ≡ a ↔ (a ≡ 𝟙 ∨₁ a ≡ - 𝟙) =
-            Iff.trans (Iff.symm (mul-eq-one_iff_inv-eq₀ ha))
-              (rw (pow-two a) at (sq-eq-one_iff {a = a})) in
-          (λ h. or_elim (s.0 h) (λ e. or_inr (or_inr e)) or_inl,
-            λ h. s.1 (or_elim h or_inr λ h2. or_elim h2 (λ z. absurd (ha z)) or_inl))
-
-pub mod IsSelfInv where
-  inv-eq_self₀ᵖ {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ {a : K}
-      → a ⁻¹ ≡ᵖ a ≡ a ≡ᵖ - 𝟙 ∨ᵖ a ≡ᵖ 𝟘 ∨ᵖ a ≡ᵖ 𝟙
-  inv-eq_self₀ᵖ {a} = eqv (inv-eq_self₀ {a = a})
-
-pub self_eq-inv₀ {ℓ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ {a : K} → a ≡ a ⁻¹ ↔ a ≡ - 𝟙 ∨₁ a ≡ 𝟘 ∨₁ a ≡ 𝟙
-self_eq-inv₀ = Iff.trans eq_comm inv-eq_self₀
-
-pub mod IsSelfInv where
-  pub iff_eq-neg-one-or-eq-zero-or-eq-one {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ {a : K}
-      → IsSelfInv a ↔ a ≡ - 𝟙 ∨₁ a ≡ 𝟘 ∨₁ a ≡ 𝟙
-  unfolding IsSelfInvᵖ
-  iff_eq-neg-one-or-eq-zero-or-eq-one = iff_by (simp IsSelfInv.inv-eq_self₀ᵖ)
-
-pub mod DivisionRing where
-  instance pub is_domain {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ → IsDomain K
-  is_domain = NoZeroDivisors.to_IsDomain _
-
-pub from DivisionRing use is_domain as DivisionRing-is_domain
-
-pub mod Commute where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ where
-    pub div-sub-div :
-        {a b c d : K} (hbc : Commute b c) (hbd : Commute b d) (hb : b ≢ 𝟘) (hd : d ≢ 𝟘)
-        → a / b - c / d ≡ (a * d - b * c) / (b * d)
-    div-sub-div {a} hbc hbd hb hd =
-        simp (mul-neg {α = K}, neg-div {R = K}, ← sub-eq-add-neg {G = K}) at
-          (div-add-div {a = a} (neg_right hbc) hbd hb hd)
-
-    pub inv-sub-inv :
-        {a b : K} (hab : Commute a b) (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → a ⁻¹ - b ⁻¹ ≡ (b - a) / (a * b)
-    inv-sub-inv {a} {b} hab ha hb =
-        rw (inv-eq-one-div a, inv-eq-one-div b, div-sub-div (one_right a) hab ha hb, one-mul b,
-            mul-one a)
-          refl
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ ⦃h : NeZero (#⟨ K ⟩ 2)⦄ (a : K) where
-  pub sub-half : a - a / # 2 ≡ a / # 2
-  sub-half = simp (add_halves, sub-eq_iff_eq-add)
-
-  pub half-sub : a / # 2 - a ≡ - (a / # 2)
-  half-sub = grind (Up.Basic.sub-half, neg-sub)
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Semifield K⦄ where
-  pub div-add-div :
-      {b d : K} (a c : K) (hb : b ≢ 𝟘) (hd : d ≢ 𝟘) → a / b + c / d ≡ (a * d + b * c) / (b * d)
-  div-add-div a c hb hd = search (Commute.div-add-div, Commute.all)
-
-  pub one-div-add-one-div : {a b : K} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → 𝟙 / a + 𝟙 / b ≡ (a + b) / (a * b)
-  one-div-add-one-div ha hb = search (Commute.one-div-add-one-div, Commute.all)
-
-  pub inv-add-inv : {a b : K} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → a ⁻¹ + b ⁻¹ ≡ (a + b) / (a * b)
-  inv-add-inv ha hb = search (Commute.inv-add-inv, Commute.all)
-
-pub mod Field where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-    pub to_grind_field-zpow-neg : (a : K) (n : ℤ) → a ^ (- n) ≐ (a ^ n) ⁻¹
-    to_grind_field-zpow-neg _ _ = in_eq (simp (zpow-neg _))
-
-    pub to_grind_field-zpow-succ : (a : K) (n : ℕ) → a ^ (↑ℤ n + # 1) ≐ a ^ ↑ℤ n * a
-    to_grind_field-zpow-succ = λ a n.
-        by_em (a ≡ 𝟘)
-          (λ _.
-            rw
-              (← Int.nat_cast-add-one, zpow-nat_cast a (n + 1), zpow-nat_cast a n, pow-succ {M = K})
-              in_refl)
-          λ h. rw (zpow-add-one₀ h (↑ℤ n)) in_refl
-
-    pub to_grind_field-zpow-zero : (a : K) → a ^ℤ # 0 ≐ #' 1
-    to_grind_field-zpow-zero _ = in_eq (simp (zpow-of_nat _, pow-zero))
-
-    instance abbrev pub to_grind_field : Grind.Field K
-    to_grind_field = record {
-      to_comm_ring = CommRing.to_grind_comm_ring K;
-      to_inv = fK.to_inv;
-      to_div = fK.to_div;
-      zpow = has_hpow;
-      div_eq_mul_inv' = fK.div_eq_mul_inv';
-      zero_ne_one' = unfold law in zero-ne-one ⦃h = NeZero.one⦄;
-      inv_zero' = fK.inv_zero';
-      mul_inv_cancel' = fK.mul_inv_cancel';
-      zpow_zero' = to_grind_field-zpow-zero;
-      zpow_succ' = to_grind_field-zpow-succ;
-      zpow_neg' = to_grind_field-zpow-neg;
-    }
-
-pub from Field use to_grind_field as Field-to_grind_field
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-  pub div-sub-div : (a : K) {b : K} (c : K) {d : K} (hb : b ≢ 𝟘) (hd : d ≢ 𝟘)
-      → a / b - c / d ≡ (a * d - b * c) / (b * d)
-  div-sub-div a c hb hd = search (Commute.div-sub-div, Commute.all)
-
-  pub inv-sub-inv : {a b : K} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → a ⁻¹ - b ⁻¹ ≡ (b - a) / (a * b)
-  inv-sub-inv ha hb = simp (div-sub-div, inv-eq-one-div {G = K}, mul-one {M = K}, one-mul {M = K})
-
-  pub sub-div' : {a b c : K} (hc : c ≢ 𝟘) → b - a / c ≡ (b * c - a) / c
-  sub-div' {a} {b} {c} hc =
-      let e : b / 𝟙 - a / c ≡ (b * c - 𝟙 * a) / (𝟙 * c) =
-        div-sub-div b a (one-ne-zero ⦃h = NeZero.one⦄) hc in
-      rw (div-one b, mul_comm 𝟙 a, mul-one a, mul_comm 𝟙 c, mul-one c) at e
-
-  pub div-sub' : {a b c : K} (hc : c ≢ 𝟘) → a / c - b ≡ (a - c * b) / c
-  div-sub' {a} {b} hc =
-      simp (div-one {G = K}, mul-one {M = K}) at (div-sub-div a b hc (one-ne-zero ⦃h = NeZero.one⦄))
-
-pub mod Field where
-  instance pub is_domain {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ → IsDomain K
-  is_domain = DivisionRing.is_domain
-
-pub from Field use is_domain as Field-is_domain
-
-pub mod DivisionRing where
-  -- Constructs a `DivisionRing` structure on a `Ring` consisting only of units and 0.
-  abbrev pub of_is_unit_or_eq_zero {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : Ring R⦄
-      (h : (a : R) → El (IsUnitᵖ a ∨ᵖ a ≡ᵖ 𝟘))
-      → DivisionRing R
-  of_is_unit_or_eq_zero {R} ⦃rR⦄ h = record {
-    to_ring = rR;
-    to_inv = g.to_inv;
-    to_div = g.to_div;
-    to_zpow = g.to_zpow;
-    div_eq_mul_inv' = g.div_eq_mul_inv';
-    zpow_zero'' = g.zpow_zero'';
-    zpow_succ'' = g.zpow_succ'';
-    zpow_neg'' = g.zpow_neg'';
-    to_nontrivial = g.to_nontrivial;
-    to_nn_rat_cast = record { nnrat_cast = NnRat.cast_rec ⦃divK = g.to_div⦄ };
-    to_rat_cast = record { rat_cast = Rat.cast_rec ⦃divK = g.to_div⦄ };
-    mul_inv_cancel' = g.mul_inv_cancel';
-    inv_zero' = g.inv_zero';
-    nnrat_cast_def' = unfold NnRat.cast_rec in λ _. in_refl;
-    nnqsmul = λ x. NnRat.cast_rec ⦃divK = g.to_div⦄ x *◌;
-    nnqsmul_def' = λ _ _. in_refl;
-    rat_cast_def' = unfold Rat.cast_rec in λ _. in_refl;
-    qsmul = λ x. Rat.cast_rec ⦃divK = g.to_div⦄ x *◌;
-    qsmul_def' = λ _ _. in_refl;
-  }
-    where
-      g : GroupWithZero R
-      g = group_with_zero_of_is_unit_or_eq_zero h
-
-pub mod Field where
-  -- Constructs a `Field` structure on a `CommRing` consisting only of units and 0.
-  abbrev pub of_is_unit_or_eq_zero {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃ntR : Nontrivial R⦄ ⦃rR : CommRing R⦄
-      (h : (a : R) → El (IsUnitᵖ a ∨ᵖ a ≡ᵖ 𝟘))
-      → Field R
-  of_is_unit_or_eq_zero ⦃rR⦄ h =
-      let d = DivisionRing.of_is_unit_or_eq_zero h in
+  abbrev pub of_defaults {ℓ} :
+      {K : Type ℓ} ⦃zeroK : Zero K⦄ ⦃addK : Add K⦄
+      (add_assoc : (a b c : K) → a + b + c ≐ a + (b + c)) (zero_add : (a : K) → 𝟘 + a ≐ a)
+      (add_zero : (a : K) → a + 𝟘 ≐ a) (add_comm : (a b : K) → a + b ≐ b + a) ⦃oneK : One K⦄
+      ⦃mulK : Mul K⦄ (mul_assoc : (a b c : K) → a * b * c ≐ a * (b * c))
+      (one_mul : (a : K) → 𝟙 * a ≐ a) (mul_one : (a : K) → a * 𝟙 ≐ a)
+      (zero_mul : (a : K) → 𝟘 * a ≐ 𝟘) (mul_zero : (a : K) → a * 𝟘 ≐ 𝟘)
+      (left_distrib : (a b c : K) → a * (b + c) ≐ a * b + a * c)
+      (right_distrib : (a b c : K) → (a + b) * c ≐ a * c + b * c) ⦃invK : Inv K⦄
+      ⦃ntK : Nontrivial K⦄ (inv_zero : (𝟘 {α = K}) ⁻¹ ≐ 𝟘)
+      (mul_inv_cancel : (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙)
+      → DivisionSemiring K
+  of_defaults {K} add_assoc zero_add add_zero add_comm mul_assoc one_mul mul_one zero_mul mul_zero
+        left_distrib right_distrib ⦃invK⦄ ⦃ntK⦄ inv_zero mul_inv_cancel =
+      let instance imul_assoc = Semigroup.mk mul_assoc in
+      let instance imul_assoc' = NPow.mk (npow_rec_auto {M = K}) in
+      let instance imul_one =
+        Monoid.mk mul_assoc one_mul mul_one (of_defaults-npow_zero mul_assoc)
+          (of_defaults-npow_succ mul_assoc) in
+      let instance ioneK = NatCast.mk (Nat.unary_cast {R = K}) in
+      let instance iinvK = Div.mk (DivInvMonoid.div' {G = K}) in
       record {
-        to_comm_ring = rR;
-        to_inv = d.to_inv;
-        to_div = d.to_div;
-        to_zpow = d.to_zpow;
-        div_eq_mul_inv' = d.div_eq_mul_inv';
-        zpow_zero'' = d.zpow_zero'';
-        zpow_succ'' = d.zpow_succ'';
-        zpow_neg'' = d.zpow_neg'';
-        to_nontrivial' = d.to_nontrivial;
-        to_nn_rat_cast = d.to_nn_rat_cast;
-        to_rat_cast = d.to_rat_cast;
-        mul_inv_cancel' = d.mul_inv_cancel';
-        inv_zero' = d.inv_zero';
-        nnrat_cast_def' = d.nnrat_cast_def';
-        nnqsmul = d.nnqsmul;
-        nnqsmul_def' = d.nnqsmul_def';
-        rat_cast_def' = d.rat_cast_def';
-        qsmul = d.qsmul;
-        qsmul_def' = d.qsmul_def';
+        to_semiring =
+            Semiring.of_defaults add_assoc zero_add add_zero add_comm mul_assoc one_mul mul_one
+              zero_mul mul_zero left_distrib right_distrib;
+        to_inv = invK;
+        to_div = record { div = DivInvMonoid.div' };
+        to_zpow = record { zpow = zpow_rec npow_rec };
+        div_eq_mul_inv' = unfold DivInvMonoid.div' npow_rec in λ _ _. in_refl;
+        zpow_zero'' = Group.of_defaults-zpow_zero mul_assoc one_mul mul_one;
+        zpow_succ'' = Group.of_defaults-zpow_succ mul_assoc one_mul mul_one;
+        zpow_neg'' = Group.of_defaults-zpow_neg;
+        to_nontrivial' = ntK;
+        inv_zero' = inv_zero;
+        mul_inv_cancel' = mul_inv_cancel;
+        to_nn_rat_cast = record { nnrat_cast = NnRat.cast_rec };
+        nnrat_cast_def' = unfold NnRat.cast_rec npow_rec in λ _. in_refl;
+        nnqsmul = λ x. NnRat.cast_rec x *◌;
+        nnqsmul_def' = λ _ _. in_refl;
       }
 
-pub mod Injective where
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃zeroK : Zero K⦄
-      ⦃addK : Add K⦄ where
-    pub division_semiring-nnrat_cast_def :
-        ⦃oneK : One K⦄ ⦃mulK : Mul K⦄ ⦃invK : Inv K⦄ ⦃divK : Div K⦄ ⦃smulK : SMul ℕ K⦄
-        ⦃powK : Pow K ℕ⦄ ⦃powK' : Pow K ℤ⦄ ⦃ncK : NatCast K⦄ ⦃nrcK : NnRatCast K⦄ (f : K → L)
-        (hf : Injective f) ⦃sL : DivisionSemiring L⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-        (add : (x y : K) → f (x + y) ≐ f x + f y) (mul : (x y : K) → f (x * y) ≐ f x * f y)
-        (inv : (x : K) → f (x ⁻¹) ≐ (f x) ⁻¹) (div : (x y : K) → f (x / y) ≐ f x / f y)
-        (nsmul : (n : ℕ) (x : K) → f (n • x) ≐ n • f x)
-        (npow : (x : K) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
-        (zpow : (x : K) (n : ℤ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (nnrat_cast : (q : ℚ≥0) → f (ℚ≥0↑ q) ≐ ℚ≥0↑ q) (q : ℚ≥0)
-        → ℚ≥0↑ q
-          ≐ ℕ↑ (NnRat.num q)
-            /⟬ (group_with_zero f hf zero' one mul inv div npow zpow).to_div ⟭ ℕ↑ (NnRat.den q)
-    division_semiring-nnrat_cast_def f hf zero' one add mul inv div nsmul npow zpow nat_cast
-          nnrat_cast q =
-        in_eq (
-          Injective.unfold hf _ _ (
-            rw (out_eq (nnrat_cast q), NnRat.cast_def,
-              out_eq (div (ℕ↑ (NnRat.num q)) (ℕ↑ (NnRat.den q))), out_eq (nat_cast (NnRat.num q)),
-              out_eq (nat_cast (NnRat.den q)))))
+  pub inv-zero {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionSemiring K⦄ → (𝟘 {α = K}) ⁻¹ ≡ 𝟘
+  inv-zero ⦃i⦄ = dec i.inv_zero'
 
-    pub division_semiring-nnqsmul_def :
-        ⦃oneK : One K⦄ ⦃mulK : Mul K⦄ ⦃smulK : SMul ℕ K⦄ ⦃smulK' : SMul ℚ≥0 K⦄ ⦃powK : Pow K ℕ⦄
-        ⦃ncK : NatCast K⦄ ⦃nrcK : NnRatCast K⦄ (f : K → L) (hf : Injective f)
-        ⦃sL : DivisionSemiring L⦄ (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙)
-        (add : (x y : K) → f (x + y) ≐ f x + f y) (mul : (x y : K) → f (x * y) ≐ f x * f y)
-        (nsmul : (n : ℕ) (x : K) → f (n • x) ≐ n • f x)
-        (nnqsmul : (q : ℚ≥0) (x : K) → f (q • x) ≐ q • f x)
-        (npow : (x : K) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (nnrat_cast : (q : ℚ≥0) → f (ℚ≥0↑ q) ≐ ℚ≥0↑ q) (q : ℚ≥0) (a : K)
-        → q • a ≐ ℚ≥0↑ q *⟨ (semiring f hf zero' one add mul nsmul npow nat_cast).to_mul ⟩ a
-    division_semiring-nnqsmul_def f hf zero' one add mul nsmul nnqsmul npow nat_cast nnrat_cast q
-          a =
-        in_eq (
-          Injective.unfold hf _ _ (
-            rw (out_eq (nnqsmul q a), NnRat.smul_def, out_eq (mul (ℚ≥0↑ q) a),
-              out_eq (nnrat_cast q))))
+  instance abbrev pub to_group_with_zero {ℓ} :
+      {K : Type ℓ} ⦃i : DivisionSemiring K⦄ → GroupWithZero K
+  to_group_with_zero ⦃i⦄ = record {
+    to_monoid_with_zero = Semiring.to_monoid_with_zero;
+    to_inv = i.to_inv;
+    to_div = i.to_div;
+    to_zpow = i.to_zpow;
+    div_eq_mul_inv' = i.div_eq_mul_inv';
+    zpow_zero'' = i.zpow_zero'';
+    zpow_succ'' = i.zpow_succ'';
+    zpow_neg'' = i.zpow_neg'';
+    to_nontrivial = i.to_nontrivial';
+    inv_zero' = i.inv_zero';
+    mul_inv_cancel' = i.mul_inv_cancel';
+  }
 
-    -- Pullback a `DivisionSemiring` along an injective function.
-    abbrev pub division_semiring :
-        ⦃oneK : One K⦄ ⦃mulK : Mul K⦄ ⦃invK : Inv K⦄ ⦃divK : Div K⦄ ⦃smulK : SMul ℕ K⦄
-        ⦃smulK' : SMul ℚ≥0 K⦄ ⦃powK : Pow K ℕ⦄ ⦃powK' : Pow K ℤ⦄ ⦃ncK : NatCast K⦄
-        ⦃nrcK : NnRatCast K⦄ (f : K → L) (hf : Injective f) ⦃sL : DivisionSemiring L⦄
-        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : K) → f (x + y) ≐ f x + f y)
-        (mul : (x y : K) → f (x * y) ≐ f x * f y) (inv : (x : K) → f (x ⁻¹) ≐ (f x) ⁻¹)
-        (div : (x y : K) → f (x / y) ≐ f x / f y) (nsmul : (n : ℕ) (x : K) → f (n • x) ≐ n • f x)
-        (nnqsmul : (q : ℚ≥0) (x : K) → f (q • x) ≐ q • f x)
-        (npow : (x : K) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
-        (zpow : (x : K) (n : ℤ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (nnrat_cast : (q : ℚ≥0) → f (ℚ≥0↑ q) ≐ ℚ≥0↑ q)
-        → DivisionSemiring K
-    division_semiring ⦃nrcK⦄ f hf zero' one add mul inv div nsmul nnqsmul npow zpow nat_cast
-          nnrat_cast =
-        record {
-          to_semiring = semiring f hf zero' one add mul nsmul npow nat_cast;
-          to_inv = (group_with_zero f hf zero' one mul inv div npow zpow).to_inv;
-          to_div = (group_with_zero f hf zero' one mul inv div npow zpow).to_div;
-          to_zpow = (group_with_zero f hf zero' one mul inv div npow zpow).to_zpow;
-          div_eq_mul_inv' = (group_with_zero f hf zero' one mul inv div npow zpow).div_eq_mul_inv';
-          zpow_zero'' = (group_with_zero f hf zero' one mul inv div npow zpow).zpow_zero'';
-          zpow_succ'' = (group_with_zero f hf zero' one mul inv div npow zpow).zpow_succ'';
-          zpow_neg'' = (group_with_zero f hf zero' one mul inv div npow zpow).zpow_neg'';
-          to_nontrivial' = (group_with_zero f hf zero' one mul inv div npow zpow).to_nontrivial;
-          inv_zero' = (group_with_zero f hf zero' one mul inv div npow zpow).inv_zero';
-          mul_inv_cancel' = (group_with_zero f hf zero' one mul inv div npow zpow).mul_inv_cancel';
-          to_nn_rat_cast = nrcK;
-          nnrat_cast_def' =
-              division_semiring-nnrat_cast_def f hf zero' one add mul inv div nsmul npow zpow
-                nat_cast nnrat_cast;
-          nnqsmul = ◌•◌;
-          nnqsmul_def' =
-              division_semiring-nnqsmul_def f hf zero' one add mul nsmul nnqsmul npow nat_cast
-                nnrat_cast;
-        }
+pub from DivisionSemiring use to_group_with_zero as DivisionSemiring-to_group_with_zero
 
-    pub division_ring-qsmul_def :
-        ⦃negK : Neg K⦄ ⦃subK : Sub K⦄ ⦃oneK : One K⦄ ⦃mulK : Mul K⦄ ⦃smulK : SMul ℕ K⦄
-        ⦃smulK' : SMul ℤ K⦄ ⦃smulK'' : SMul ℚ K⦄ ⦃powK : Pow K ℕ⦄ ⦃ncK : NatCast K⦄
-        ⦃icK : IntCast K⦄ ⦃rcK : RatCast K⦄ (f : K → L) (hf : Injective f) ⦃rL : DivisionRing L⦄
-        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : K) → f (x + y) ≐ f x + f y)
-        (mul : (x y : K) → f (x * y) ≐ f x * f y) (neg : (x : K) → f (- x) ≐ - f x)
-        (sub : (x y : K) → f (x - y) ≐ f x - f y) (nsmul : (n : ℕ) (x : K) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : K) → f (n • x) ≐ n • f x)
-        (qsmul : (q : ℚ) (x : K) → f (q • x) ≐ q • f x)
-        (npow : (x : K) (n : ℕ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) (rat_cast : (q : ℚ) → f (ℚ↑ q) ≐ ℚ↑ q) (q : ℚ)
-        (a : K)
-        → q • a ≐ ℚ↑ q * a
-    division_ring-qsmul_def f hf zero' one add mul neg sub nsmul zsmul qsmul npow nat_cast int_cast
-          rat_cast q a =
-        in_eq (
-          Injective.unfold hf _ _
-            (rw (out_eq (qsmul q a), out_eq (mul (ℚ↑ q) a), Rat.smul_def, out_eq (rat_cast q))))
+-- A `DivisionRing` is a `Ring` with multiplicative inverses for nonzero elements.
+--
+-- An instance of `DivisionRing K` includes a map ℚ → K (the field `to_rat_cast`) and
+-- `qsmul : ℚ → K → K`. Similarly, it includes a map ℚ≥0 → K (the field `to_nn_rat_cast`) and
+-- `nnqsmul : ℚ≥0 → K → K`.
+--
+-- If the division ring has positive characteristic `p`, our division by zero convention forces the
+-- rational cast of 1 / p to be 1 / 0 = 0.
+pub record DivisionRing {ℓ} (K : Type ℓ) : Type ℓ where
+  pub to_ring : Ring K
+  pub open to_ring use *
+  pub to_inv : Inv K
+  pub open to_inv use *
+  pub to_div : Div K
+  pub open to_div use *
+  pub to_zpow : ZPow K
+  pub open to_zpow use *
+  pub div_eq_mul_inv' :
+      let instance i = to_ring in
+      let instance j = to_inv in let instance k = to_div in (a b : K) → a / b ≐ a * b ⁻¹
+  pub zpow_zero'' : let instance i = to_ring in let instance j = to_zpow in (a : K) → a ^ℤ # 0 ≐ 𝟙
+  pub zpow_succ'' :
+      let instance i = to_ring in
+      let instance j = to_zpow in (n : ℕ) (a : K) → a ^ ↑ℤ (suc n) ≐ a ^ ↑ℤ n * a
+  pub zpow_neg'' :
+      let instance i = to_inv in
+      let instance j = to_zpow in (n : ℕ) (a : K) → a ^ -⟨ n +1⟩ ≐ (a ^ ↑ℤ (suc n)) ⁻¹
+  pub to_nontrivial : Nontrivial K
+  pub open to_nontrivial use *
+  pub to_nn_rat_cast : NnRatCast K
+  pub open to_nn_rat_cast use *
+  pub to_rat_cast : RatCast K
+  pub open to_rat_cast use *
+  -- For a nonzero `a`, `a ⁻¹` is a right multiplicative inverse.
+  pub mul_inv_cancel' :
+      let instance i = to_ring in let instance j = to_inv in (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙
+  -- The inverse of `𝟘` is `𝟘` by convention.
+  pub inv_zero' : let instance i = to_ring in let instance j = to_inv in (𝟘 {α = K}) ⁻¹ ≐ 𝟘
+  -- However `NnRat.cast` is defined, it must be equal to `a / b`.
+  --
+  -- Do not use this lemma directly. Use `NnRat.cast_def` instead.
+  pub nnrat_cast_def' :
+      let instance i = to_ring in
+      let instance j = to_div in
+      let instance k = to_nn_rat_cast in
+      (q : ℚ≥0) → ℚ≥0↑ {R = K} q ≐ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+  -- Scalar multiplication by a nonnegative rational number.
+  --
+  -- Do not use directly. Instead use the `•` notation.
+  pub nnqsmul : ℚ≥0 → K → K
+  -- However `qsmul` is defined, it must be propositionally equal to multiplication by `Rat.cast`.
+  --
+  -- Do not use this lemma directly. Use `NnRat.smul_def` instead.
+  pub nnqsmul_def' :
+      let instance i = to_ring in
+      let instance j = to_nn_rat_cast in (q : ℚ≥0) (a : K) → nnqsmul q a ≐ ℚ≥0↑ q * a
+  -- However `Rat.cast q` is defined, it must be equal to the quotient of the numerator of `q` by
+  -- its denominator.
+  --
+  -- Do not use this lemma directly. Use `Rat.cast_def` instead.
+  pub rat_cast_def' :
+      let instance i = to_ring in
+      let instance j = to_div in
+      let instance k = to_rat_cast in (q : ℚ) → ℚ↑ {R = K} q ≐ ℤ↑ (Rat.num q) / ℕ↑ (Rat.den q)
+  -- Scalar multiplication by a rational number.
+  --
+  -- Do not use directly. Instead use the `•` notation.
+  pub qsmul : ℚ → K → K
+  -- However `qsmul` is defined, it must be propositionally equal to multiplication by `Rat.cast`.
+  --
+  -- Do not use this lemma directly. Use `Rat.cast_def` instead.
+  pub qsmul_def' :
+      let instance i = to_ring in
+      let instance j = to_rat_cast in (a : ℚ) (x : K) → qsmul a x ≐ ℚ↑ a * x
 
-    pub division_ring-rat_cast_def :
-        ⦃negK : Neg K⦄ ⦃subK : Sub K⦄ ⦃oneK : One K⦄ ⦃mulK : Mul K⦄ ⦃invK : Inv K⦄ ⦃divK : Div K⦄
-        ⦃smulK : SMul ℕ K⦄ ⦃smulK' : SMul ℤ K⦄ ⦃powK : Pow K ℕ⦄ ⦃powK' : Pow K ℤ⦄ ⦃ncK : NatCast K⦄
-        ⦃icK : IntCast K⦄ ⦃rcK : RatCast K⦄ (f : K → L) (hf : Injective f) ⦃rL : DivisionRing L⦄
-        (zero' : f 𝟘 ≐ 𝟘) (one : f 𝟙 ≐ 𝟙) (add : (x y : K) → f (x + y) ≐ f x + f y)
-        (mul : (x y : K) → f (x * y) ≐ f x * f y) (neg : (x : K) → f (- x) ≐ - f x)
-        (sub : (x y : K) → f (x - y) ≐ f x - f y) (inv : (x : K) → f (x ⁻¹) ≐ (f x) ⁻¹)
-        (div : (x y : K) → f (x / y) ≐ f x / f y) (nsmul : (n : ℕ) (x : K) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : K) → f (n • x) ≐ n • f x)
-        (npow : (x : K) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
-        (zpow : (x : K) (n : ℤ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) (rat_cast : (q : ℚ) → f (ℚ↑ q) ≐ ℚ↑ q) (q : ℚ)
-        → ℚ↑ q
-          ≐ ℤ↑ (Rat.num q)
-            /⟬ (group_with_zero f hf zero' one mul inv div npow zpow).to_div ⟭ ℕ↑ (Rat.den q)
-    division_ring-rat_cast_def f hf zero' one add mul neg sub inv div nsmul zsmul npow zpow nat_cast
-          int_cast rat_cast q =
-        in_eq (
-          Injective.unfold hf _ _ (
-            rw (out_eq (rat_cast q), out_eq (div (ℤ↑ (Rat.num q)) (ℕ↑ (Rat.den q))),
-              out_eq (int_cast (Rat.num q)), out_eq (nat_cast (Rat.den q)), Rat.cast_def)))
+pub mod DivisionRing where
+  instance pub coded {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ → Coded (DivisionRing K)
+  coded = hlevel (codes, Ring.coded, Inv.coded, Div.coded, ZPow.coded, NnRatCast.coded,
+      RatCast.coded, NnRat.coded, ℚ_coded)
 
-    -- Pullback a `DivisionRing` along an injective function.
-    abbrev pub division_ring :
-        ⦃negK : Neg K⦄ ⦃subK : Sub K⦄ ⦃oneK : One K⦄ ⦃mulK : Mul K⦄ ⦃invK : Inv K⦄ ⦃divK : Div K⦄
-        ⦃smulK : SMul ℕ K⦄ ⦃smulK' : SMul ℤ K⦄ ⦃smulK'' : SMul ℚ≥0 K⦄ ⦃smulK''' : SMul ℚ K⦄
-        ⦃powK : Pow K ℕ⦄ ⦃powK' : Pow K ℤ⦄ ⦃ncK : NatCast K⦄ ⦃icK : IntCast K⦄ ⦃nrcK : NnRatCast K⦄
-        ⦃rcK : RatCast K⦄ (f : K → L) (hf : Injective f) ⦃rL : DivisionRing L⦄ (zero' : f 𝟘 ≐ 𝟘)
-        (one : f 𝟙 ≐ 𝟙) (add : (x y : K) → f (x + y) ≐ f x + f y)
-        (mul : (x y : K) → f (x * y) ≐ f x * f y) (neg : (x : K) → f (- x) ≐ - f x)
-        (sub : (x y : K) → f (x - y) ≐ f x - f y) (inv : (x : K) → f (x ⁻¹) ≐ (f x) ⁻¹)
-        (div : (x y : K) → f (x / y) ≐ f x / f y) (nsmul : (n : ℕ) (x : K) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : K) → f (n • x) ≐ n • f x)
-        (nnqsmul : (q : ℚ≥0) (x : K) → f (q • x) ≐ q • f x)
-        (qsmul : (q : ℚ) (x : K) → f (q • x) ≐ q • f x)
-        (npow : (x : K) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
-        (zpow : (x : K) (n : ℤ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) (nnrat_cast : (q : ℚ≥0) → f (ℚ≥0↑ q) ≐ ℚ≥0↑ q)
-        (rat_cast : (q : ℚ) → f (ℚ↑ q) ≐ ℚ↑ q)
-        → DivisionRing K
-    division_ring ⦃rcK⦄ f hf zero' one add mul neg sub inv div nsmul zsmul nnqsmul qsmul npow zpow
-          nat_cast int_cast nnrat_cast rat_cast =
-        let group_with_zero₁ = group_with_zero f hf zero' one mul inv div npow zpow in
-        let div_semiring =
-          division_semiring f hf zero' one add mul inv div nsmul nnqsmul npow zpow nat_cast
-            nnrat_cast in
-        record {
-          to_ring = ring f hf zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast;
-          to_inv = group_with_zero₁.to_inv;
-          to_div = group_with_zero₁.to_div;
-          to_zpow = group_with_zero₁.to_zpow;
-          div_eq_mul_inv' = group_with_zero₁.div_eq_mul_inv';
-          zpow_zero'' = group_with_zero₁.zpow_zero'';
-          zpow_succ'' = group_with_zero₁.zpow_succ'';
-          zpow_neg'' = group_with_zero₁.zpow_neg'';
-          to_nontrivial = group_with_zero₁.to_nontrivial;
-          to_nn_rat_cast = div_semiring.to_nn_rat_cast;
-          to_rat_cast = rcK;
-          mul_inv_cancel' = group_with_zero₁.mul_inv_cancel';
-          inv_zero' = group_with_zero₁.inv_zero';
-          nnrat_cast_def' = div_semiring.nnrat_cast_def';
-          nnqsmul = div_semiring.nnqsmul;
-          nnqsmul_def' = div_semiring.nnqsmul_def';
-          rat_cast_def' =
-              division_ring-rat_cast_def f hf zero' one add mul neg sub inv div nsmul zsmul npow
-                zpow nat_cast int_cast rat_cast;
-          qsmul = ◌•◌;
-          qsmul_def' =
-              division_ring-qsmul_def f hf zero' one add mul neg sub nsmul zsmul qsmul npow nat_cast
-                int_cast rat_cast;
-        }
+pub from DivisionRing use coded as DivisionRing-coded
 
-    -- Pullback a `Semifield` along an injective function.
-    abbrev pub semifield :
-        ⦃oneK : One K⦄ ⦃mulK : Mul K⦄ ⦃invK : Inv K⦄ ⦃divK : Div K⦄ ⦃smulK : SMul ℕ K⦄
-        ⦃smulK' : SMul ℚ≥0 K⦄ ⦃powK : Pow K ℕ⦄ ⦃powK' : Pow K ℤ⦄ ⦃ncK : NatCast K⦄
-        ⦃nrcK : NnRatCast K⦄ (f : K → L) (hf : Injective f) ⦃fL : Semifield L⦄ (zero' : f 𝟘 ≐ 𝟘)
-        (one : f 𝟙 ≐ 𝟙) (add : (x y : K) → f (x + y) ≐ f x + f y)
-        (mul : (x y : K) → f (x * y) ≐ f x * f y) (inv : (x : K) → f (x ⁻¹) ≐ (f x) ⁻¹)
-        (div : (x y : K) → f (x / y) ≐ f x / f y) (nsmul : (n : ℕ) (x : K) → f (n • x) ≐ n • f x)
-        (nnqsmul : (q : ℚ≥0) (x : K) → f (q • x) ≐ q • f x)
-        (npow : (x : K) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
-        (zpow : (x : K) (n : ℤ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (nnrat_cast : (q : ℚ≥0) → f (ℚ≥0↑ q) ≐ ℚ≥0↑ q)
-        → Semifield K
-    semifield f hf zero' one add mul inv div nsmul nnqsmul npow zpow nat_cast nnrat_cast =
-        let cgwz = comm_group_with_zero f hf zero' one mul inv div npow zpow in
-        let div_semiring =
-          division_semiring f hf zero' one add mul inv div nsmul nnqsmul npow zpow nat_cast
-            nnrat_cast in
-        record {
-          to_comm_semiring = comm_semiring f hf zero' one add mul nsmul npow nat_cast;
-          to_inv = cgwz.to_inv;
-          to_div = cgwz.to_div;
-          to_zpow = cgwz.to_zpow;
-          div_eq_mul_inv' = cgwz.div_eq_mul_inv';
-          zpow_zero'' = cgwz.zpow_zero'';
-          zpow_succ'' = cgwz.zpow_succ'';
-          zpow_neg'' = cgwz.zpow_neg'';
-          to_nontrivial' = CommGroupWithZero.to_nontrivial ⦃i = cgwz⦄;
-          inv_zero' = cgwz.inv_zero';
-          mul_inv_cancel' = cgwz.mul_inv_cancel';
-          to_nn_rat_cast = div_semiring.to_nn_rat_cast;
-          nnrat_cast_def' = div_semiring.nnrat_cast_def';
-          nnqsmul = div_semiring.nnqsmul;
-          nnqsmul_def' = div_semiring.nnqsmul_def';
-        }
+mod _ {ℓ} {K : Type ℓ} ⦃i : DivisionRing K⦄ where
+  instance pub DivisionRing-to_nontrivial : Nontrivial K
+  DivisionRing-to_nontrivial = i.to_nontrivial
 
-    -- Pullback a `Field` along an injective function.
-    abbrev pub field :
-        ⦃negK : Neg K⦄ ⦃subK : Sub K⦄ ⦃oneK : One K⦄ ⦃mulK : Mul K⦄ ⦃invK : Inv K⦄ ⦃divK : Div K⦄
-        ⦃smulK : SMul ℕ K⦄ ⦃smulK' : SMul ℤ K⦄ ⦃smulK'' : SMul ℚ≥0 K⦄ ⦃smulK''' : SMul ℚ K⦄
-        ⦃powK : Pow K ℕ⦄ ⦃powK' : Pow K ℤ⦄ ⦃ncK : NatCast K⦄ ⦃icK : IntCast K⦄ ⦃nrcK : NnRatCast K⦄
-        ⦃rcK : RatCast K⦄ (f : K → L) (hf : Injective f) ⦃fL : Field L⦄ (zero' : f 𝟘 ≐ 𝟘)
-        (one : f 𝟙 ≐ 𝟙) (add : (x y : K) → f (x + y) ≐ f x + f y)
-        (mul : (x y : K) → f (x * y) ≐ f x * f y) (neg : (x : K) → f (- x) ≐ - f x)
-        (sub : (x y : K) → f (x - y) ≐ f x - f y) (inv : (x : K) → f (x ⁻¹) ≐ (f x) ⁻¹)
-        (div : (x y : K) → f (x / y) ≐ f x / f y) (nsmul : (n : ℕ) (x : K) → f (n • x) ≐ n • f x)
-        (zsmul : (n : ℤ) (x : K) → f (n • x) ≐ n • f x)
-        (nnqsmul : (q : ℚ≥0) (x : K) → f (q • x) ≐ q • f x)
-        (qsmul : (q : ℚ) (x : K) → f (q • x) ≐ q • f x)
-        (npow : (x : K) (n : ℕ) → f (x ^ n) ≐ f x ^ n)
-        (zpow : (x : K) (n : ℤ) → f (x ^ n) ≐ f x ^ n) (nat_cast : (n : ℕ) → f (ℕ↑ n) ≐ ℕ↑ n)
-        (int_cast : (n : ℤ) → f (ℤ↑ n) ≐ ℤ↑ n) (nnrat_cast : (q : ℚ≥0) → f (ℚ≥0↑ q) ≐ ℚ≥0↑ q)
-        (rat_cast : (q : ℚ) → f (ℚ↑ q) ≐ ℚ↑ q)
-        → Field K
-    field f hf zero' one add mul neg sub inv div nsmul zsmul nnqsmul qsmul npow zpow nat_cast
-          int_cast nnrat_cast rat_cast =
-        let instance irat_cast =
-          division_ring f hf zero' one add mul neg sub inv div nsmul zsmul nnqsmul qsmul npow zpow
-            nat_cast int_cast nnrat_cast rat_cast in
-        let division_ring₁ =
-          division_ring f hf zero' one add mul neg sub inv div nsmul zsmul nnqsmul qsmul npow zpow
-            nat_cast int_cast nnrat_cast rat_cast in
-        record {
-          to_comm_ring =
-              comm_ring f hf zero' one add mul neg sub nsmul zsmul npow nat_cast int_cast;
-          to_inv = division_ring₁.to_inv;
-          to_div = division_ring₁.to_div;
-          to_zpow = division_ring₁.to_zpow;
-          div_eq_mul_inv' = division_ring₁.div_eq_mul_inv';
-          zpow_zero'' = division_ring₁.zpow_zero'';
-          zpow_succ'' = division_ring₁.zpow_succ'';
-          zpow_neg'' = division_ring₁.zpow_neg'';
-          to_nontrivial' = division_ring₁.to_nontrivial;
-          to_nn_rat_cast = division_ring₁.to_nn_rat_cast;
-          to_rat_cast = division_ring₁.to_rat_cast;
-          mul_inv_cancel' = division_ring₁.mul_inv_cancel';
-          inv_zero' = division_ring₁.inv_zero';
-          nnrat_cast_def' = division_ring₁.nnrat_cast_def';
-          nnqsmul = DivisionRing-nnqsmul;
-          nnqsmul_def' = division_ring₁.nnqsmul_def';
-          rat_cast_def' = division_ring₁.rat_cast_def';
-          qsmul = DivisionRing-qsmul;
-          qsmul_def' = division_ring₁.qsmul_def';
-        }
+  instance abbrev pub DivisionRing-to_nn_rat_cast : NnRatCast K
+  DivisionRing-to_nn_rat_cast = i.to_nn_rat_cast
 
--- ### Order dual
+  instance abbrev pub DivisionRing-to_div : Div K
+  DivisionRing-to_div = i.to_div
 
-pub mod RatCast where
-  abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : RatCast α) → RatCast (α ᵒᵈ)
-  via_order_dual x = record { rat_cast = λ a. ⇑ (x.rat_cast a) }
+  instance abbrev pub DivisionRing-to_ring : Ring K
+  DivisionRing-to_ring = i.to_ring
 
--- ### Order dual
+  instance abbrev pub DivisionRing-to_inv : Inv K
+  DivisionRing-to_inv = i.to_inv
 
-pub mod OrderDual where
-  instance abbrev pub has_rat_cast {ℓ} : {K : Type ℓ} ⦃rcK : RatCast K⦄ → RatCast (K ᵒᵈ)
-  has_rat_cast ⦃rcK⦄ = RatCast.via_order_dual rcK
+  instance abbrev pub DivisionRing-to_zpow : ZPow K
+  DivisionRing-to_zpow = i.to_zpow
 
-pub from OrderDual use has_rat_cast as OrderDual-has_rat_cast
+  instance abbrev pub DivisionRing-to_rat_cast : RatCast K
+  DivisionRing-to_rat_cast = i.to_rat_cast
 
-pub mod NnRatCast where
-  abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : NnRatCast α) → NnRatCast (α ᵒᵈ)
-  via_order_dual x = record { nnrat_cast = λ a. ⇑ (x.nnrat_cast a) }
+  abbrev pub DivisionRing-nnqsmul : ℚ≥0 → K → K
+  DivisionRing-nnqsmul a b = i.nnqsmul a b
 
-pub mod OrderDual where
-  instance abbrev pub has_nn_rat_cast {ℓ} : {K : Type ℓ} ⦃nrcK : NnRatCast K⦄ → NnRatCast (K ᵒᵈ)
-  has_nn_rat_cast ⦃nrcK⦄ = NnRatCast.via_order_dual nrcK
+pub mod DivisionRing where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionRing K⦄ where
+    pub div-eq-mul-inv : (a b : K) → a / b ≡ a * b ⁻¹
+    div-eq-mul-inv = dec (enc i.div_eq_mul_inv')
 
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
-    instance abbrev pub division_semiring : ⦃sK : DivisionSemiring K⦄ → DivisionSemiring (K ᵒᵈ)
-    division_semiring ⦃sK⦄ =
-        let m = div_inv_monoid in
-        record {
-          to_semiring = semiring;
-          to_inv = has_inv;
-          to_div = has_div;
-          to_zpow = m.to_zpow;
-          div_eq_mul_inv' = m.div_eq_mul_inv';
-          zpow_zero'' = m.zpow_zero'';
-          zpow_succ'' = m.zpow_succ'';
-          zpow_neg'' = m.zpow_neg'';
-          to_nontrivial' = unfold OrderDual in sK.to_nontrivial';
-          inv_zero' = unfold OrderDual in in_eq DivisionSemiring.inv-zero;
-          mul_inv_cancel' = unfold OrderDual in sK.mul_inv_cancel';
-          to_nn_rat_cast = has_nn_rat_cast;
-          nnrat_cast_def' = unfold OrderDual in sK.nnrat_cast_def';
-          nnqsmul = λ a a'. ⇑ (DivisionSemiring-nnqsmul a (⇓ a'));
-          nnqsmul_def' = unfold OrderDual in sK.nnqsmul_def';
-        }
+    pub zpow-succ' : (n : ℕ) (a : K) → a ^ ↑ℤ (suc n) ≡ a ^ ↑ℤ n * a
+    zpow-succ' = dec (enc i.zpow_succ'')
 
-    instance abbrev pub division_ring : ⦃rK : DivisionRing K⦄ → DivisionRing (K ᵒᵈ)
-    division_ring ⦃rK⦄ = record {
-      to_ring = ring;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = (div_inv_monoid).to_zpow;
-      div_eq_mul_inv' = unfold OrderDual in rK.div_eq_mul_inv';
-      zpow_zero'' = unfold OrderDual in rK.zpow_zero'';
-      zpow_succ'' = unfold OrderDual in rK.zpow_succ'';
-      zpow_neg'' = unfold OrderDual in rK.zpow_neg'';
-      to_nontrivial = unfold OrderDual in let u = cK in rK.to_nontrivial;
-      to_nn_rat_cast = has_nn_rat_cast;
-      to_rat_cast = has_rat_cast;
-      mul_inv_cancel' = unfold OrderDual in rK.mul_inv_cancel';
-      inv_zero' = unfold OrderDual in rK.inv_zero';
-      nnrat_cast_def' = unfold OrderDual in rK.nnrat_cast_def';
-      nnqsmul = λ a a'. ⇑ (DivisionRing-nnqsmul a (⇓ a'));
-      nnqsmul_def' = unfold OrderDual in rK.nnqsmul_def';
-      rat_cast_def' = unfold OrderDual in rK.rat_cast_def';
-      qsmul = λ a a'. ⇑ (DivisionRing-qsmul a (⇓ a'));
-      qsmul_def' = unfold OrderDual in rK.qsmul_def';
+    pub zpow-zero' : (a : K) → a ^ℤ # 0 ≡ 𝟙
+    zpow-zero' = dec (enc i.zpow_zero'')
+
+    pub zpow-neg' : (n : ℕ) (a : K) → a ^ -⟨ n +1⟩ ≡ (a ^ ↑ℤ (suc n)) ⁻¹
+    zpow-neg' = dec (enc i.zpow_neg'')
+
+    pub mul-inv_cancel : (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≡ 𝟙
+    mul-inv_cancel = dec (enc i.mul_inv_cancel')
+
+    pub nnrat_cast_def : (q : ℚ≥0) → ℚ≥0↑ {R = K} q ≡ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+    nnrat_cast_def = dec (enc i.nnrat_cast_def')
+
+    pub nnqsmul_def : (q : ℚ≥0) (a : K) → DivisionRing-nnqsmul q a ≡ ℚ≥0↑ q * a
+    nnqsmul_def = dec (enc i.nnqsmul_def')
+
+    pub rat_cast_def : (q : ℚ) → ℚ↑ {R = K} q ≡ ℤ↑ (Rat.num q) / ℕ↑ (Rat.den q)
+    rat_cast_def q = out_eq (i.rat_cast_def' q)
+
+abbrev pub DivisionRing-qsmul {ℓ} : {K : Type ℓ} ⦃i : DivisionRing K⦄ → ℚ → K → K
+DivisionRing-qsmul ⦃i⦄ a b = i.qsmul a b
+
+pub mod DivisionRing where
+  pub qsmul_def {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionRing K⦄ (a : ℚ) (x : K)
+      → DivisionRing-qsmul a x ≡ ℚ↑ a * x
+  qsmul_def ⦃i⦄ a x = out_eq (i.qsmul_def' a x)
+
+  abbrev pub of_defaults {ℓ} :
+      {K : Type ℓ} ⦃zeroK : Zero K⦄ ⦃addK : Add K⦄
+      (add_assoc : (a b c : K) → a + b + c ≐ a + (b + c)) (zero_add : (a : K) → 𝟘 + a ≐ a)
+      (add_zero : (a : K) → a + 𝟘 ≐ a) (add_comm : (a b : K) → a + b ≐ b + a) ⦃oneK : One K⦄
+      ⦃mulK : Mul K⦄ (mul_assoc : (a b c : K) → a * b * c ≐ a * (b * c))
+      (one_mul : (a : K) → 𝟙 * a ≐ a) (mul_one : (a : K) → a * 𝟙 ≐ a)
+      (zero_mul : (a : K) → 𝟘 * a ≐ 𝟘) (mul_zero : (a : K) → a * 𝟘 ≐ 𝟘)
+      (left_distrib : (a b c : K) → a * (b + c) ≐ a * b + a * c)
+      (right_distrib : (a b c : K) → (a + b) * c ≐ a * c + b * c) ⦃negK : Neg K⦄
+      (neg_add_cancel : (a : K) → - a + a ≐ 𝟘) ⦃invK : Inv K⦄ ⦃ntK : Nontrivial K⦄
+      (mul_inv_cancel : (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙) (inv_zero : (𝟘 {α = K}) ⁻¹ ≐ 𝟘)
+      → DivisionRing K
+  of_defaults {K} add_assoc zero_add add_zero add_comm mul_assoc one_mul mul_one zero_mul mul_zero
+        left_distrib right_distrib neg_add_cancel ⦃invK⦄ ⦃ntK⦄ mul_inv_cancel inv_zero =
+      let instance imul_assoc = Semigroup.mk mul_assoc in
+      let instance imul_assoc' = NPow.mk (npow_rec_auto {M = K}) in
+      let instance imul_one =
+        Monoid.mk mul_assoc one_mul mul_one (DivisionSemiring.of_defaults-npow_zero mul_assoc)
+          (DivisionSemiring.of_defaults-npow_succ mul_assoc) in
+      let instance ioneK = NatCast.mk (Nat.unary_cast {R = K}) in
+      let instance inegK = IntCast.mk (Int.cast_def {R = K}) in
+      let instance iinvK = Div.mk (DivInvMonoid.div' {G = K}) in
+      record {
+        to_ring =
+            Ring.of_defaults add_assoc zero_add add_zero add_comm mul_assoc one_mul mul_one zero_mul
+              mul_zero left_distrib right_distrib neg_add_cancel;
+        to_inv = invK;
+        to_div = record { div = DivInvMonoid.div' };
+        to_zpow = record { zpow = zpow_rec npow_rec };
+        div_eq_mul_inv' = unfold DivInvMonoid.div' npow_rec in λ _ _. in_refl;
+        zpow_zero'' = Group.of_defaults-zpow_zero mul_assoc one_mul mul_one;
+        zpow_succ'' = Group.of_defaults-zpow_succ mul_assoc one_mul mul_one;
+        zpow_neg'' = Group.of_defaults-zpow_neg;
+        to_nontrivial = ntK;
+        to_nn_rat_cast = record { nnrat_cast = NnRat.cast_rec };
+        to_rat_cast = record { rat_cast = Rat.cast_rec };
+        mul_inv_cancel' = mul_inv_cancel;
+        inv_zero' = inv_zero;
+        nnrat_cast_def' = unfold NnRat.cast_rec npow_rec in λ _. in_refl;
+        nnqsmul = λ x. NnRat.cast_rec x *◌;
+        nnqsmul_def' = λ _ _. in_refl;
+        rat_cast_def' = unfold Rat.cast_rec npow_rec in λ _. in_refl;
+        qsmul = λ x. Rat.cast_rec x *◌;
+        qsmul_def' = λ _ _. in_refl;
+      }
+
+  instance abbrev pub to_div_inv_monoid {ℓ} : {K : Type ℓ} ⦃i : DivisionRing K⦄ → DivInvMonoid K
+  to_div_inv_monoid ⦃i⦄ = record {
+    to_monoid = i.to_monoid;
+    to_inv = i.to_inv;
+    to_div = i.to_div;
+    to_zpow = i.to_zpow;
+    div_eq_mul_inv' = i.div_eq_mul_inv';
+    zpow_zero'' = i.zpow_zero'';
+    zpow_succ'' = i.zpow_succ'';
+    zpow_neg'' = i.zpow_neg'';
+  }
+
+  pub inv-zero {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : DivisionRing K⦄ → (𝟘 {α = K}) ⁻¹ ≡ 𝟘
+  inv-zero ⦃i⦄ = dec i.inv_zero'
+
+  instance abbrev pub to_division_semiring {ℓ} :
+      {K : Type ℓ} ⦃rK : DivisionRing K⦄ → DivisionSemiring K
+  to_division_semiring ⦃rK⦄ = record {
+    to_semiring = rK.to_semiring;
+    to_inv = rK.to_inv;
+    to_div = rK.to_div;
+    to_zpow = rK.to_zpow;
+    div_eq_mul_inv' = rK.div_eq_mul_inv';
+    zpow_zero'' = rK.zpow_zero'';
+    zpow_succ'' = rK.zpow_succ'';
+    zpow_neg'' = rK.zpow_neg'';
+    to_nontrivial' = rK.to_nontrivial;
+    inv_zero' = rK.inv_zero';
+    mul_inv_cancel' = rK.mul_inv_cancel';
+    to_nn_rat_cast = rK.to_nn_rat_cast;
+    nnrat_cast_def' = rK.nnrat_cast_def';
+    nnqsmul = DivisionRing-nnqsmul;
+    nnqsmul_def' = rK.nnqsmul_def';
+  }
+
+pub from DivisionRing use
+    to_div_inv_monoid as DivisionRing-to_div_inv_monoid,
+    to_division_semiring as DivisionRing-to_division_semiring
+
+-- A `Semifield` is a `CommSemiring` with multiplicative inverses for nonzero elements.
+--
+-- A value of `Semifield K` includes maps `ℚ≥0 → K` and `nnqsmul : ℚ≥0 → K → K`.
+--
+-- If the semifield has positive characteristic `p`, our division by zero convention forces the
+-- image of 1 / p under the cast from ℚ≥0 to be 1 / 0 = 0.
+pub record Semifield {ℓ} (K : Type ℓ) : Type ℓ where
+  pub to_comm_semiring : CommSemiring K
+  pub open to_comm_semiring use *
+  pub to_inv : Inv K
+  pub open to_inv use *
+  pub to_div : Div K
+  pub open to_div use *
+  pub to_zpow : ZPow K
+  pub open to_zpow use *
+  pub div_eq_mul_inv' :
+      let instance i = to_comm_semiring in
+      let instance j = to_inv in let instance k = to_div in (a b : K) → a / b ≐ a * b ⁻¹
+  pub zpow_zero'' :
+      let instance i = to_comm_semiring in let instance j = to_zpow in (a : K) → a ^ℤ # 0 ≐ 𝟙
+  pub zpow_succ'' :
+      let instance i = to_comm_semiring in
+      let instance j = to_zpow in (n : ℕ) (a : K) → a ^ ↑ℤ (suc n) ≐ a ^ ↑ℤ n * a
+  pub zpow_neg'' :
+      let instance i = to_inv in
+      let instance j = to_zpow in (n : ℕ) (a : K) → a ^ -⟨ n +1⟩ ≐ (a ^ ↑ℤ (suc n)) ⁻¹
+  pub to_nontrivial' : Nontrivial K
+  pub open to_nontrivial' use *
+  pub inv_zero' : let instance i = to_comm_semiring in let instance j = to_inv in (𝟘 {α = K}) ⁻¹ ≐ 𝟘
+  pub mul_inv_cancel' :
+      let instance i = to_comm_semiring in let instance j = to_inv in (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙
+  pub to_nn_rat_cast : NnRatCast K
+  pub open to_nn_rat_cast use *
+  pub nnrat_cast_def' :
+      let instance i = to_comm_semiring in
+      let instance j = to_div in
+      let instance k = to_nn_rat_cast in
+      (q : ℚ≥0) → ℚ≥0↑ {R = K} q ≐ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+  pub nnqsmul : ℚ≥0 → K → K
+  pub nnqsmul_def' :
+      let instance i = to_comm_semiring in
+      let instance j = to_nn_rat_cast in (q : ℚ≥0) (a : K) → nnqsmul q a ≐ ℚ≥0↑ q * a
+
+pub mod Semifield where
+  instance pub coded {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ → Coded (Semifield K)
+  coded =
+      hlevel
+        (codes, CommSemiring.coded, Inv.coded, Div.coded, ZPow.coded, NnRatCast.coded, NnRat.coded)
+
+pub from Semifield use coded as Semifield-coded
+
+mod _ {ℓ} {K : Type ℓ} ⦃i : Semifield K⦄ where
+  instance abbrev pub Semifield-to_comm_semiring : CommSemiring K
+  Semifield-to_comm_semiring = i.to_comm_semiring
+
+  instance abbrev pub Semifield-to_inv : Inv K
+  Semifield-to_inv = i.to_inv
+
+pub mod Semifield where
+  pub mul-inv_cancel {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Semifield K⦄ (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≡ 𝟙
+  mul-inv_cancel ⦃i⦄ = dec (enc i.mul_inv_cancel')
+
+instance abbrev pub Semifield-to_zpow {ℓ} : {K : Type ℓ} ⦃i : Semifield K⦄ → ZPow K
+Semifield-to_zpow ⦃i⦄ = i.to_zpow
+
+pub mod Semifield where
+  pub zpow-neg' {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Semifield K⦄ (n : ℕ) (a : K)
+      → a ^ -⟨ n +1⟩ ≡ (a ^ ↑ℤ (suc n)) ⁻¹
+  zpow-neg' ⦃i⦄ = dec (enc i.zpow_neg'')
+
+mod _ {ℓ} {K : Type ℓ} ⦃i : Semifield K⦄ where
+  abbrev pub Semifield-nnqsmul : ℚ≥0 → K → K
+  Semifield-nnqsmul a b = i.nnqsmul a b
+
+  instance abbrev pub Semifield-to_nn_rat_cast : NnRatCast K
+  Semifield-to_nn_rat_cast = i.to_nn_rat_cast
+
+pub mod Semifield where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Semifield K⦄ where
+    pub nnqsmul_def : (q : ℚ≥0) (a : K) → Semifield-nnqsmul q a ≡ ℚ≥0↑ q * a
+    nnqsmul_def = dec (enc i.nnqsmul_def')
+
+    pub zpow-zero' : (a : K) → a ^ℤ # 0 ≡ 𝟙
+    zpow-zero' = dec (enc i.zpow_zero'')
+
+    instance pub to_nontrivial : Nontrivial K
+    to_nontrivial = i.to_nontrivial'
+
+    pub zpow-succ' : (n : ℕ) (a : K) → a ^ ↑ℤ (suc n) ≡ a ^ ↑ℤ n * a
+    zpow-succ' = dec (enc i.zpow_succ'')
+
+pub from Semifield use to_nontrivial as Semifield-to_nontrivial
+
+instance abbrev pub Semifield-to_div {ℓ} : {K : Type ℓ} ⦃i : Semifield K⦄ → Div K
+Semifield-to_div ⦃i⦄ = i.to_div
+
+pub mod Semifield where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Semifield K⦄ where
+    pub div-eq-mul-inv : (a b : K) → a / b ≡ a * b ⁻¹
+    div-eq-mul-inv = dec (enc i.div_eq_mul_inv')
+
+    pub nnrat_cast_def : (q : ℚ≥0) → ℚ≥0↑ {R = K} q ≡ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+    nnrat_cast_def = dec (enc i.nnrat_cast_def')
+
+  abbrev pub of_defaults {ℓ} :
+      {K : Type ℓ} ⦃zeroK : Zero K⦄ ⦃addK : Add K⦄
+      (add_assoc : (a b c : K) → a + b + c ≐ a + (b + c)) (zero_add : (a : K) → 𝟘 + a ≐ a)
+      (add_zero : (a : K) → a + 𝟘 ≐ a) (add_comm : (a b : K) → a + b ≐ b + a) ⦃oneK : One K⦄
+      ⦃mulK : Mul K⦄ (mul_assoc : (a b c : K) → a * b * c ≐ a * (b * c))
+      (one_mul : (a : K) → 𝟙 * a ≐ a) (mul_one : (a : K) → a * 𝟙 ≐ a)
+      (zero_mul : (a : K) → 𝟘 * a ≐ 𝟘) (mul_zero : (a : K) → a * 𝟘 ≐ 𝟘)
+      (left_distrib : (a b c : K) → a * (b + c) ≐ a * b + a * c)
+      (right_distrib : (a b c : K) → (a + b) * c ≐ a * c + b * c)
+      (mul_comm : (a b : K) → a * b ≐ b * a) ⦃invK : Inv K⦄ ⦃ntK : Nontrivial K⦄
+      (inv_zero : (𝟘 {α = K}) ⁻¹ ≐ 𝟘) (mul_inv_cancel : (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙)
+      → Semifield K
+  of_defaults {K} add_assoc zero_add add_zero add_comm mul_assoc one_mul mul_one zero_mul mul_zero
+        left_distrib right_distrib mul_comm ⦃invK⦄ ⦃ntK⦄ inv_zero mul_inv_cancel =
+      let instance s = Semigroup.mk mul_assoc in
+      let instance p = NPow.mk (npow_rec_auto {M = K}) in
+      let instance m =
+        Monoid.mk mul_assoc one_mul mul_one (DivisionSemiring.of_defaults-npow_zero mul_assoc)
+          (DivisionSemiring.of_defaults-npow_succ mul_assoc) in
+      let instance c = NatCast.mk (Nat.unary_cast {R = K}) in
+      let instance d = Div.mk (DivInvMonoid.div' {G = K}) in
+      record {
+        to_comm_semiring =
+            CommSemiring.of_defaults add_assoc zero_add add_zero add_comm mul_assoc one_mul mul_one
+              zero_mul mul_zero left_distrib right_distrib mul_comm;
+        to_inv = invK;
+        to_div = d;
+        to_zpow = record { zpow = zpow_rec npow_rec };
+        div_eq_mul_inv' = unfold DivInvMonoid.div' npow_rec in λ _ _. in_refl;
+        zpow_zero'' = Group.of_defaults-zpow_zero mul_assoc one_mul mul_one;
+        zpow_succ'' = Group.of_defaults-zpow_succ mul_assoc one_mul mul_one;
+        zpow_neg'' = Group.of_defaults-zpow_neg;
+        to_nontrivial' = ntK;
+        inv_zero' = inv_zero;
+        mul_inv_cancel' = mul_inv_cancel;
+        to_nn_rat_cast = record { nnrat_cast = NnRat.cast_rec };
+        nnrat_cast_def' = unfold NnRat.cast_rec npow_rec in λ _. in_refl;
+        nnqsmul = λ x. NnRat.cast_rec x *◌;
+        nnqsmul_def' = λ _ _. in_refl;
+      }
+
+  pub inv-zero {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Semifield K⦄ → (𝟘 {α = K}) ⁻¹ ≡ 𝟘
+  inv-zero ⦃i⦄ = dec i.inv_zero'
+
+  mod _ {ℓ} {K : Type ℓ} ⦃i : Semifield K⦄ where
+    instance abbrev pub to_comm_group_with_zero : CommGroupWithZero K
+    to_comm_group_with_zero = record {
+      to_comm_monoid_with_zero = CommSemiring.to_comm_monoid_with_zero;
+      to_inv = i.to_inv;
+      to_div = i.to_div;
+      to_zpow = i.to_zpow;
+      div_eq_mul_inv' = i.div_eq_mul_inv';
+      zpow_zero'' = i.zpow_zero'';
+      zpow_succ'' = i.zpow_succ'';
+      zpow_neg'' = i.zpow_neg'';
+      to_nontrivial' = i.to_nontrivial';
+      inv_zero' = i.inv_zero';
+      mul_inv_cancel' = i.mul_inv_cancel';
     }
 
-    instance abbrev pub semifield : ⦃fK : Semifield K⦄ → Semifield (K ᵒᵈ)
-    semifield ⦃fK⦄ = record {
-      to_comm_semiring = comm_semiring;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = div_inv_monoid.to_zpow;
-      div_eq_mul_inv' = unfold OrderDual in fK.div_eq_mul_inv';
-      zpow_zero'' = unfold OrderDual in fK.zpow_zero'';
-      zpow_succ'' = unfold OrderDual in fK.zpow_succ'';
-      zpow_neg'' = unfold OrderDual in fK.zpow_neg'';
-      to_nontrivial' = unfold OrderDual in fK.to_nontrivial';
-      inv_zero' = unfold OrderDual in fK.inv_zero';
-      mul_inv_cancel' = unfold OrderDual in fK.mul_inv_cancel';
-      to_nn_rat_cast = has_nn_rat_cast;
-      nnrat_cast_def' = unfold OrderDual in fK.nnrat_cast_def';
-      nnqsmul = DivisionSemiring-nnqsmul;
-      nnqsmul_def' = unfold OrderDual in fK.nnqsmul_def';
+    instance abbrev pub to_division_semiring : DivisionSemiring K
+    to_division_semiring = record {
+      to_semiring = i.to_semiring;
+      to_inv = i.to_inv;
+      to_div = i.to_div;
+      to_zpow = i.to_zpow;
+      div_eq_mul_inv' = i.div_eq_mul_inv';
+      zpow_zero'' = i.zpow_zero'';
+      zpow_succ'' = i.zpow_succ'';
+      zpow_neg'' = i.zpow_neg'';
+      to_nontrivial' = i.to_nontrivial';
+      inv_zero' = i.inv_zero';
+      mul_inv_cancel' = i.mul_inv_cancel';
+      to_nn_rat_cast = i.to_nn_rat_cast;
+      nnrat_cast_def' = i.nnrat_cast_def';
+      nnqsmul = Semifield-nnqsmul;
+      nnqsmul_def' = i.nnqsmul_def';
     }
 
-    instance abbrev pub field : ⦃fK : Field K⦄ → Field (K ᵒᵈ)
-    field ⦃fK⦄ = record {
-      to_comm_ring = comm_ring;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = div_inv_monoid.to_zpow;
-      div_eq_mul_inv' = unfold OrderDual in fK.div_eq_mul_inv';
-      zpow_zero'' = unfold OrderDual in fK.zpow_zero'';
-      zpow_succ'' = unfold OrderDual in fK.zpow_succ'';
-      zpow_neg'' = unfold OrderDual in fK.zpow_neg'';
-      to_nontrivial' = unfold OrderDual in fK.to_nontrivial';
-      to_nn_rat_cast = has_nn_rat_cast;
-      to_rat_cast = has_rat_cast;
-      mul_inv_cancel' = unfold OrderDual in fK.mul_inv_cancel';
-      inv_zero' = unfold OrderDual in fK.inv_zero';
-      nnrat_cast_def' = unfold OrderDual in fK.nnrat_cast_def';
-      nnqsmul = DivisionRing-nnqsmul;
-      nnqsmul_def' = unfold OrderDual in fK.nnqsmul_def';
-      rat_cast_def' = unfold OrderDual in fK.rat_cast_def';
-      qsmul = DivisionRing-qsmul;
-      qsmul_def' = unfold OrderDual in fK.qsmul_def';
-    }
+pub from Semifield use
+    to_comm_group_with_zero as Semifield-to_comm_group_with_zero,
+    to_division_semiring as Semifield-to_division_semiring
 
-pub from OrderDual use
-    has_nn_rat_cast as OrderDual-has_nn_rat_cast, division_semiring as OrderDual-division_semiring,
-    division_ring as OrderDual-division_ring, semifield as OrderDual-semifield,
-    field as OrderDual-field
+-- A `Field` is a `CommRing` with multiplicative inverses for nonzero elements.
+--
+-- A value of `Field K` includes maps `ℚ → K` (the field `to_rat_cast`) and `qsmul : ℚ → K → K`.
+--
+-- If the field has positive characteristic `p`, our division by zero convention forces the image of
+-- 1 / p under the cast from ℚ to be 1 / 0 = 0.
+pub record Field {ℓ} (K : Type ℓ) : Type ℓ where
+  pub to_comm_ring : CommRing K
+  pub open to_comm_ring use *
+  pub to_inv : Inv K
+  pub open to_inv use *
+  pub to_div : Div K
+  pub open to_div use *
+  pub to_zpow : ZPow K
+  pub open to_zpow use *
+  pub div_eq_mul_inv' :
+      let instance i = to_comm_ring in
+      let instance j = to_inv in let instance k = to_div in (a b : K) → a / b ≐ a * b ⁻¹
+  pub zpow_zero'' :
+      let instance i = to_comm_ring in let instance j = to_zpow in (a : K) → a ^ℤ # 0 ≐ 𝟙
+  pub zpow_succ'' :
+      let instance i = to_comm_ring in
+      let instance j = to_zpow in (n : ℕ) (a : K) → a ^ ↑ℤ (suc n) ≐ a ^ ↑ℤ n * a
+  pub zpow_neg'' :
+      let instance i = to_inv in
+      let instance j = to_zpow in (n : ℕ) (a : K) → a ^ -⟨ n +1⟩ ≐ (a ^ ↑ℤ (suc n)) ⁻¹
+  pub to_nontrivial' : Nontrivial K
+  pub open to_nontrivial' use *
+  pub to_nn_rat_cast : NnRatCast K
+  pub open to_nn_rat_cast use *
+  pub to_rat_cast : RatCast K
+  pub open to_rat_cast use *
+  pub mul_inv_cancel' :
+      let instance i = to_comm_ring in let instance j = to_inv in (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙
+  pub inv_zero' : let instance i = to_comm_ring in let instance j = to_inv in (𝟘 {α = K}) ⁻¹ ≐ 𝟘
+  pub nnrat_cast_def' :
+      let instance i = to_comm_ring in
+      let instance j = to_div in
+      let instance k = to_nn_rat_cast in
+      (q : ℚ≥0) → ℚ≥0↑ {R = K} q ≐ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+  pub nnqsmul : ℚ≥0 → K → K
+  pub nnqsmul_def' :
+      let instance i = to_comm_ring in
+      let instance j = to_nn_rat_cast in (q : ℚ≥0) (a : K) → nnqsmul q a ≐ ℚ≥0↑ q * a
+  pub rat_cast_def' :
+      let instance i = to_comm_ring in
+      let instance j = to_div in
+      let instance k = to_rat_cast in (q : ℚ) → ℚ↑ {R = K} q ≐ ℤ↑ (Rat.num q) / ℕ↑ (Rat.den q)
+  pub qsmul : ℚ → K → K
+  pub qsmul_def' :
+      let instance i = to_comm_ring in
+      let instance j = to_rat_cast in (a : ℚ) (x : K) → qsmul a x ≐ ℚ↑ a * x
 
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rcK : RatCast K⦄ (n : ℚ) where
-  pub to_dual-rat_cast : OrderDual.to_dual· (ℚ↑ {R = K} n) ≡ ℚ↑ n
-  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
-  to_dual-rat_cast = refl
+pub mod Field where
+  instance pub coded {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ → Coded (Field K)
+  coded = hlevel (codes, CommRing.coded, Inv.coded, Div.coded, ZPow.coded, NnRatCast.coded,
+      RatCast.coded, NnRat.coded, ℚ_coded)
 
-  pub of_dual-rat_cast : OrderDual.of_dual· {α = K} (ℚ↑ n) ≡ ℚ↑ n
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual
-  of_dual-rat_cast = refl
+pub from Field use coded as Field-coded
 
--- ### Lexicographic order
+instance abbrev pub Field-to_zpow {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → ZPow K
+Field-to_zpow ⦃i⦄ = i.to_zpow
 
-pub mod RatCast where
-  abbrev pub via_lex {ℓ} : {α : Type ℓ} (x : RatCast α) → RatCast (Lex α)
-  via_lex x = record { rat_cast = λ a. ⇑ (x.rat_cast a) }
+instance abbrev pub Field-to_comm_ring {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → CommRing K
+Field-to_comm_ring ⦃i⦄ = i.to_comm_ring
 
--- ### Lexicographic order
+pub mod Field where
+  pub zpow-succ' {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Field K⦄ (n : ℕ) (a : K) → a ^ ↑ℤ (suc n) ≡ a ^ ↑ℤ n * a
+  zpow-succ' ⦃i⦄ = dec (enc i.zpow_succ'')
 
-pub mod Lex where
-  instance abbrev pub has_rat_cast {ℓ} : {K : Type ℓ} ⦃rcK : RatCast K⦄ → RatCast (Lex K)
-  has_rat_cast ⦃rcK⦄ = RatCast.via_lex rcK
+abbrev pub Field-qsmul {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → ℚ → K → K
+Field-qsmul ⦃i⦄ a b = i.qsmul a b
 
-pub from Lex use has_rat_cast as Lex-has_rat_cast
+instance abbrev pub Field-to_rat_cast {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → RatCast K
+Field-to_rat_cast ⦃i⦄ = i.to_rat_cast
 
-pub mod NnRatCast where
-  abbrev pub via_lex {ℓ} : {α : Type ℓ} (x : NnRatCast α) → NnRatCast (Lex α)
-  via_lex x = record { nnrat_cast = λ a. ⇑ (x.nnrat_cast a) }
+pub mod Field where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Field K⦄ where
+    pub qsmul_def : (a : ℚ) (x : K) → Field-qsmul a x ≡ ℚ↑ a * x
+    qsmul_def a x = out_eq (i.qsmul_def' a x)
 
-pub mod Lex where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ where
-    instance abbrev pub division_semiring : ⦃sK : DivisionSemiring K⦄ → DivisionSemiring (Lex K)
-    division_semiring ⦃sK⦄ = record {
-      to_semiring = semiring;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = div_inv_monoid.to_zpow;
-      div_eq_mul_inv' = div_inv_monoid.div_eq_mul_inv';
-      zpow_zero'' = div_inv_monoid.zpow_zero'';
-      zpow_succ'' = div_inv_monoid.zpow_succ'';
-      zpow_neg'' = div_inv_monoid.zpow_neg'';
-      to_nontrivial' = unfold Lex in sK.to_nontrivial';
-      inv_zero' = unfold Lex in in_eq DivisionSemiring.inv-zero;
-      mul_inv_cancel' = unfold Lex in sK.mul_inv_cancel';
-      to_nn_rat_cast = NnRatCast.via_lex sK.to_nn_rat_cast;
-      nnrat_cast_def' = unfold Lex in sK.nnrat_cast_def';
-      nnqsmul = λ a a'. ⇑ (DivisionSemiring-nnqsmul a (⇓ a'));
-      nnqsmul_def' = unfold Lex in sK.nnqsmul_def';
-    }
+    pub zpow-zero' : (a : K) → a ^ℤ # 0 ≡ 𝟙
+    zpow-zero' = dec (enc i.zpow_zero'')
 
-    instance abbrev pub division_ring : ⦃rK : DivisionRing K⦄ → DivisionRing (Lex K)
-    division_ring ⦃rK⦄ = record {
-      to_ring = ring;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = (div_inv_monoid).to_zpow;
-      div_eq_mul_inv' = unfold Lex in rK.div_eq_mul_inv';
-      zpow_zero'' = unfold Lex in rK.zpow_zero'';
-      zpow_succ'' = unfold Lex in rK.zpow_succ'';
-      zpow_neg'' = unfold Lex in rK.zpow_neg'';
-      to_nontrivial = unfold Lex in let u = cK in rK.to_nontrivial;
-      to_nn_rat_cast = (division_semiring).to_nn_rat_cast;
-      to_rat_cast = has_rat_cast;
-      mul_inv_cancel' = unfold Lex in rK.mul_inv_cancel';
-      inv_zero' = unfold Lex in rK.inv_zero';
-      nnrat_cast_def' = unfold Lex in rK.nnrat_cast_def';
-      nnqsmul = λ a a'. ⇑ (DivisionRing-nnqsmul a (⇓ a'));
-      nnqsmul_def' = unfold Lex in rK.nnqsmul_def';
-      rat_cast_def' = unfold Lex in rK.rat_cast_def';
-      qsmul = λ a a'. ⇑ (DivisionRing-qsmul a (⇓ a'));
-      qsmul_def' = unfold Lex in rK.qsmul_def';
-    }
+abbrev pub Field-nnqsmul {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → ℚ≥0 → K → K
+Field-nnqsmul ⦃i⦄ a b = i.nnqsmul a b
 
-    instance abbrev pub semifield : ⦃fK : Semifield K⦄ → Semifield (Lex K)
-    semifield ⦃fK⦄ = record {
-      to_comm_semiring = comm_semiring;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = div_inv_monoid.to_zpow;
-      div_eq_mul_inv' = unfold Lex in fK.div_eq_mul_inv';
-      zpow_zero'' = unfold Lex in fK.zpow_zero'';
-      zpow_succ'' = unfold Lex in fK.zpow_succ'';
-      zpow_neg'' = unfold Lex in fK.zpow_neg'';
-      to_nontrivial' = unfold Lex in fK.to_nontrivial';
-      inv_zero' = unfold Lex in fK.inv_zero';
-      mul_inv_cancel' = unfold Lex in fK.mul_inv_cancel';
-      to_nn_rat_cast = division_semiring.to_nn_rat_cast;
-      nnrat_cast_def' = unfold Lex in fK.nnrat_cast_def';
-      nnqsmul = DivisionSemiring-nnqsmul;
-      nnqsmul_def' = unfold Lex in fK.nnqsmul_def';
-    }
+pub mod Field where
+  instance pub to_nontrivial {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Field K⦄ → Nontrivial K
+  to_nontrivial ⦃i⦄ = i.to_nontrivial'
 
-    instance abbrev pub field : ⦃fK : Field K⦄ → Field (Lex K)
-    field ⦃fK⦄ = record {
-      to_comm_ring = comm_ring;
-      to_inv = has_inv;
-      to_div = has_div;
-      to_zpow = div_inv_monoid.to_zpow;
-      div_eq_mul_inv' = unfold Lex in fK.div_eq_mul_inv';
-      zpow_zero'' = unfold Lex in fK.zpow_zero'';
-      zpow_succ'' = unfold Lex in fK.zpow_succ'';
-      zpow_neg'' = unfold Lex in fK.zpow_neg'';
-      to_nontrivial' = unfold Lex in fK.to_nontrivial';
-      to_nn_rat_cast = division_ring.to_nn_rat_cast;
-      to_rat_cast = has_rat_cast;
-      mul_inv_cancel' = unfold Lex in fK.mul_inv_cancel';
-      inv_zero' = unfold Lex in fK.inv_zero';
-      nnrat_cast_def' = unfold Lex in fK.nnrat_cast_def';
-      nnqsmul = DivisionRing-nnqsmul;
-      nnqsmul_def' = unfold Lex in fK.nnqsmul_def';
-      rat_cast_def' = unfold Lex in fK.rat_cast_def';
-      qsmul = DivisionRing-qsmul;
-      qsmul_def' = unfold Lex in fK.qsmul_def';
-    }
+pub from Field use to_nontrivial as Field-to_nontrivial
 
-pub from Lex use
-    division_semiring as Lex-division_semiring, division_ring as Lex-division_ring,
-    semifield as Lex-semifield, field as Lex-field
+instance abbrev pub Field-to_inv {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → Inv K
+Field-to_inv ⦃i⦄ = i.to_inv
 
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rcK : RatCast K⦄ (n : ℚ) where
-  pub to_lex-rat_cast : to_lex· (ℚ↑ {R = K} n) ≡ ℚ↑ n
-  unfolding DFunLike.coe Equiv.refl to_lex
-  to_lex-rat_cast = refl
+pub mod Field where
+  pub zpow-neg' {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Field K⦄ (n : ℕ) (a : K) → a ^ -⟨ n +1⟩ ≡ (a ^ ↑ℤ (suc n)) ⁻¹
+  zpow-neg' ⦃i⦄ = dec (enc i.zpow_neg'')
 
-  pub of_lex-rat_cast : of_lex· {α = K} (ℚ↑ n) ≡ ℚ↑ n
-  unfolding DFunLike.coe Equiv.refl of_lex
-  of_lex-rat_cast = refl
+instance abbrev pub Field-to_nn_rat_cast {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → NnRatCast K
+Field-to_nn_rat_cast ⦃i⦄ = i.to_nn_rat_cast
+
+pub mod Field where
+  pub nnqsmul_def {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Field K⦄ (q : ℚ≥0) (a : K) → Field-nnqsmul q a ≡ ℚ≥0↑ q * a
+  nnqsmul_def ⦃i⦄ = dec (enc i.nnqsmul_def')
+
+instance abbrev pub Field-to_div {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → Div K
+Field-to_div ⦃i⦄ = i.to_div
+
+pub mod Field where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Field K⦄ where
+    pub rat_cast_def : (q : ℚ) → ℚ↑ {R = K} q ≡ ℤ↑ (Rat.num q) / ℕ↑ (Rat.den q)
+    rat_cast_def q = out_eq (i.rat_cast_def' q)
+
+    pub mul-inv_cancel : (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≡ 𝟙
+    mul-inv_cancel = dec (enc i.mul_inv_cancel')
+
+    pub nnrat_cast_def : (q : ℚ≥0) → ℚ≥0↑ {R = K} q ≡ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+    nnrat_cast_def = dec (enc i.nnrat_cast_def')
+
+    pub div-eq-mul-inv : (a b : K) → a / b ≡ a * b ⁻¹
+    div-eq-mul-inv = dec (enc i.div_eq_mul_inv')
+
+  abbrev pub of_defaults {ℓ} :
+      {K : Type ℓ} ⦃zeroK : Zero K⦄ ⦃addK : Add K⦄
+      (add_assoc : (a b c : K) → a + b + c ≐ a + (b + c)) (zero_add : (a : K) → 𝟘 + a ≐ a)
+      (add_zero : (a : K) → a + 𝟘 ≐ a) (add_comm : (a b : K) → a + b ≐ b + a) ⦃oneK : One K⦄
+      ⦃mulK : Mul K⦄ (mul_assoc : (a b c : K) → a * b * c ≐ a * (b * c))
+      (one_mul : (a : K) → 𝟙 * a ≐ a) (mul_one : (a : K) → a * 𝟙 ≐ a)
+      (zero_mul : (a : K) → 𝟘 * a ≐ 𝟘) (mul_zero : (a : K) → a * 𝟘 ≐ 𝟘)
+      (left_distrib : (a b c : K) → a * (b + c) ≐ a * b + a * c)
+      (right_distrib : (a b c : K) → (a + b) * c ≐ a * c + b * c) ⦃negK : Neg K⦄
+      (neg_add_cancel : (a : K) → - a + a ≐ 𝟘) (mul_comm : (a b : K) → a * b ≐ b * a) ⦃invK : Inv K⦄
+      ⦃ntK : Nontrivial K⦄ (mul_inv_cancel : (a : K) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙)
+      (inv_zero : (𝟘 {α = K}) ⁻¹ ≐ 𝟘)
+      → Field K
+  of_defaults {K} add_assoc zero_add add_zero add_comm mul_assoc one_mul mul_one zero_mul mul_zero
+        left_distrib right_distrib neg_add_cancel mul_comm ⦃invK⦄ ⦃ntK⦄ mul_inv_cancel inv_zero =
+      let instance imul_assoc = Semigroup.mk mul_assoc in
+      let instance imul_assoc' = NPow.mk (npow_rec_auto {M = K}) in
+      let instance imul_one =
+        Monoid.mk mul_assoc one_mul mul_one (DivisionSemiring.of_defaults-npow_zero mul_assoc)
+          (DivisionSemiring.of_defaults-npow_succ mul_assoc) in
+      let instance ioneK = NatCast.mk (Nat.unary_cast {R = K}) in
+      let instance inegK = IntCast.mk (Int.cast_def {R = K}) in
+      let instance iinvK = Div.mk (DivInvMonoid.div' {G = K}) in
+      record {
+        to_comm_ring =
+            CommRing.of_defaults add_assoc zero_add add_zero add_comm mul_assoc one_mul mul_one
+              zero_mul mul_zero left_distrib right_distrib neg_add_cancel mul_comm;
+        to_inv = invK;
+        to_div = iinvK;
+        to_zpow = record { zpow = zpow_rec npow_rec };
+        div_eq_mul_inv' = unfold DivInvMonoid.div' npow_rec in λ _ _. in_refl;
+        zpow_zero'' = Group.of_defaults-zpow_zero mul_assoc one_mul mul_one;
+        zpow_succ'' = Group.of_defaults-zpow_succ mul_assoc one_mul mul_one;
+        zpow_neg'' = Group.of_defaults-zpow_neg;
+        to_nontrivial' = ntK;
+        to_nn_rat_cast = record { nnrat_cast = NnRat.cast_rec };
+        to_rat_cast = record { rat_cast = Rat.cast_rec };
+        mul_inv_cancel' = mul_inv_cancel;
+        inv_zero' = inv_zero;
+        nnrat_cast_def' = unfold NnRat.cast_rec npow_rec in λ _. in_refl;
+        nnqsmul = λ x. NnRat.cast_rec x *◌;
+        nnqsmul_def' = λ _ _. in_refl;
+        rat_cast_def' = unfold Rat.cast_rec npow_rec in λ _. in_refl;
+        qsmul = λ x. Rat.cast_rec x *◌;
+        qsmul_def' = λ _ _. in_refl;
+      }
+
+  pub inv-zero {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃i : Field K⦄ → (𝟘 {α = K}) ⁻¹ ≡ 𝟘
+  inv-zero ⦃i⦄ = dec i.inv_zero'
+
+  instance abbrev pub to_division_ring {ℓ} : {K : Type ℓ} ⦃i : Field K⦄ → DivisionRing K
+  to_division_ring ⦃i⦄ = record {
+    to_ring = i.to_ring;
+    to_inv = i.to_inv;
+    to_div = i.to_div;
+    to_zpow = i.to_zpow;
+    div_eq_mul_inv' = i.div_eq_mul_inv';
+    zpow_zero'' = i.zpow_zero'';
+    zpow_succ'' = i.zpow_succ'';
+    zpow_neg'' = i.zpow_neg'';
+    to_nontrivial = i.to_nontrivial';
+    to_nn_rat_cast = i.to_nn_rat_cast;
+    to_rat_cast = i.to_rat_cast;
+    mul_inv_cancel' = i.mul_inv_cancel';
+    inv_zero' = i.inv_zero';
+    nnrat_cast_def' = i.nnrat_cast_def';
+    nnqsmul = Field-nnqsmul;
+    nnqsmul_def' = i.nnqsmul_def';
+    rat_cast_def' = i.rat_cast_def';
+    qsmul = Field-qsmul;
+    qsmul_def' = i.qsmul_def';
+  }
+
+  instance abbrev pub to_semifield {ℓ} : {K : Type ℓ} ⦃fK : Field K⦄ → Semifield K
+  to_semifield ⦃fK⦄ = record {
+    to_comm_semiring = CommRing.to_comm_semiring;
+    to_inv = fK.to_inv;
+    to_div = fK.to_div;
+    to_zpow = fK.to_zpow;
+    div_eq_mul_inv' = fK.div_eq_mul_inv';
+    zpow_zero'' = fK.zpow_zero'';
+    zpow_succ'' = fK.zpow_succ'';
+    zpow_neg'' = fK.zpow_neg'';
+    to_nontrivial' = fK.to_nontrivial';
+    inv_zero' = fK.inv_zero';
+    mul_inv_cancel' = fK.mul_inv_cancel';
+    to_nn_rat_cast = fK.to_nn_rat_cast;
+    nnrat_cast_def' = fK.nnrat_cast_def';
+    nnqsmul = Field-nnqsmul;
+    nnqsmul_def' = fK.nnqsmul_def';
+  }
+
+pub from Field use to_division_ring as Field-to_division_ring, to_semifield as Field-to_semifield
+
+pub mod NnRat where
+  instance abbrev pub smul_division_semiring {ℓ} :
+      {K : Type ℓ} ⦃sK : DivisionSemiring K⦄ → SMul ℚ≥0 K
+  smul_division_semiring = record { smul = DivisionSemiring-nnqsmul }
+
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ (q : ℚ≥0) where
+    pub cast_def : ℚ≥0↑ {R = K} q ≡ ℕ↑ (num q) / ℕ↑ (den q)
+    cast_def = DivisionSemiring.nnrat_cast_def _
+
+    pub smul_def : (a : K) → q • a ≡ ℚ≥0↑ q * a
+    smul_def a = DivisionSemiring.nnqsmul_def _ _
+
+  pub smul-one-eq-cast {ℓ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ (q : ℚ≥0) → q • 𝟙 {α = K} ≡ ℚ≥0↑ q
+  smul-one-eq-cast K q = simp (smul_def, mul-one)
+
+pub from NnRat use smul_division_semiring as NnRat-smul_division_semiring
+
+pub mod Rat where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ where
+    pub cast_def : (q : ℚ) → ℚ↑ {R = K} q ≡ ℤ↑ (num q) / ℕ↑ (den q)
+    cast_def q = DivisionRing.rat_cast_def _
+
+    pub cast-mk' : (a : ℤ) (b : ℕ) (h1 : b ≢ 0) (h2 : Nat.Coprime (Int.nat_abs a) b)
+        → ℚ↑ {R = K} (mk' a b h1 h2) ≡ ℤ↑ a / ℕ↑ b
+    cast-mk' a b h1 h2 = rw (cast_def (mk' a b h1 h2), num-mk' a b h1 h2, den-mk' a b h1 h2)
+
+  instance abbrev pub smul_division_ring {ℓ} : {K : Type ℓ} ⦃rK : DivisionRing K⦄ → SMul ℚ K
+  smul_division_ring = record { smul = DivisionRing-qsmul }
+
+  pub smul_def {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ (a : ℚ) (x : K) → a • x ≡ ℚ↑ a * x
+  smul_def a x = DivisionRing.qsmul_def _ _
+
+  pub smul-one-eq-cast {ℓ} :
+      (A : Type ℓ) ⦃cA : Coded A⦄ ⦃rA : DivisionRing A⦄ (m : ℚ) → m • 𝟙 {α = A} ≡ ℚ↑ m
+  smul-one-eq-cast A m = simp (smul_def, mul-one)
+
+  pub of_scientific-eq-of_scientific :
+      (m : ℕ) (s : Bool) (e : ℕ) → of_scientific (#' m) s (#' e) ≡ OfScientific-of_scientific m s e
+  of_scientific-eq-of_scientific m s e = refl
+
+pub from Rat use smul_division_ring as Rat-smul_division_ring
 
 -- ── rulesets
-pub ruleset simps = (add_self_div-two, add_halves, of_dual-rat_cast, of_lex-rat_cast, div-neg_self,
-    to_lex-rat_cast, to_dual-rat_cast, neg-div_self)
+pub ruleset simps = (Rat.smul-one-eq-cast, NnRat.smul-one-eq-cast)

@@ -1,344 +1,403 @@
--- Copyright (c) 2024 Frédéric Marbach. All rights reserved.
+-- Copyright (c) 2020 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Frédéric Marbach
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Derivations of finite-dimensional Killing Lie algebras
+-- # Direct sums of Lie algebras and Lie modules
 --
--- This file establishes that all derivations of finite-dimensional Killing Lie algebras are inner.
+-- Direct sums of Lie algebras and Lie modules carry natural algebra and module structures.
 --
--- ## Main statements
+-- ## Tags
 --
--- - `LieDerivation.IsKilling.ad-mem-orthogonal_of_mem-orthogonal`: if a derivation `D` is in the
---   Killing orthogonal of the range of the adjoint action, then, for any `x : L`, `ad (D x)` is
---   also in this orthogonal.
--- - `LieDerivation.IsKilling.range-ad-eq-top`: in a finite-dimensional Lie algebra with
---   non-degenerate Killing form, the range of the adjoint action is full,
--- - `LieDerivation.IsKilling.exists_eq-ad`: in a finite-dimensional Lie algebra with non-degenerate
---   Killing form, any derivation is an inner derivation.
+-- lie algebra, lie module, direct sum
 
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Semifield-to_comm_semiring
-from mathlib.Algebra.Field.IsField use is_domain_of_semifield
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Algebra.Basic use Module-End-algebra
+from mathlib.Algebra.DirectSum.Basic use ⨁◌
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
+from mathlib.Algebra.Group.Basic use neg_injᵖ
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, sub-add_cancel
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubtractionMonoid-to_involutive_neg
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-zero
+    InvolutiveNeg-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_involutive_neg
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-neg, map-zero, ◌→+◌
+use mathlib.Algebra.Group.Hom.Defs.AddHom
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid
-from mathlib.Algebra.Group.Subgroup.Defs use neg-mem_iff
-from mathlib.Algebra.Lie.Basic use LieAlgebra, LieHom-add_monoid_hom_class, LieRing
-from mathlib.Algebra.Lie.Derivation.Basic use
-    LieDerivation, LieDerivation-coded, LieDerivation-fun_like-coe, LieDerivation-is_noetherian,
-    LieDerivation-lie_algebra, LieDerivation-lie_ring, LieDerivation-lie_ring_module
-from mathlib.Algebra.Lie.Ideal use lie-mem_right
-from mathlib.Algebra.Lie.Killing use LieAlgebra-IsKilling-has_trivial_radical
-from mathlib.Algebra.Lie.Semisimple.Basic use LieAlgebra-is_faithful
-from mathlib.Algebra.Lie.Subalgebra use
-    LieSubalgebra-has_top, LieSubalgebra-lie_algebra, LieSubalgebra-lie_ring,
-    LieSubalgebra-set_like-sort
-use mathlib.Algebra.Lie.Subalgebra.LieSubalgebra
-from mathlib.Algebra.Lie.Submodule use LieSubmodule, LieSubmodule-set_like-coe
-use mathlib.Algebra.Lie.Submodule.LieSubmodule
-from mathlib.Algebra.Lie.TraceForm use killing_form
-use mathlib.Algebra.Lie.TraceForm.LieModule
-from mathlib.Algebra.Module.LinearMap.Defs use ⟦◌⟧₂
-from mathlib.Algebra.Module.Submodule.Defs use Submodule
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommSemiring-to_comm_monoid, Ring-to_add_comm_group,
-    Semiring-to_add_comm_monoid
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_zero,
+    Monoid-to_semigroup
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.Lie.Basic use
+    LieAlgebra, LieModule, LieModuleHom, LieRing, LieRing-to_bracket, LieRingModule, add-lie,
+    is_lie_tower, leibniz_lie, lie-add, lie-lie, lie-smul, lie-zero, lie_self, lie_skew, smul-lie,
+    zero-lie, ◌→ₗ⁅⁆⟨◌⟩◌
+use mathlib.Algebra.Lie.Basic.LieHom
+from mathlib.Algebra.Lie.Ideal use LieIdeal, LieIdeal-lie_algebra, LieIdeal-lie_ring
+from mathlib.Algebra.Lie.OfAssociative use
+    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
+use mathlib.Algebra.Lie.OfAssociative.LieAlgebra
+from mathlib.Algebra.Lie.Submodule use LieSubmodule-set_like, LieSubmodule-set_like-sort
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
+from mathlib.Algebra.Ring.Defs use CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Ring use algebras, fields, lie_algebras, linear_maps, submodules
-from mathlib.LinearAlgebra.FreeModule.Pid use Module-free_of_finite_type_torsion_free'
+use mathlib.Basic.Logic.Basic.Decidable
+from mathlib.Instances.Parts.Ring use
+    basics, direct_sums, lie_algebras, linear_maps, modules, monoid_homs, rings
+use mathlib.Logic.Pairwise.Pairwise
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, ap, dec, fun_ext, in_all, in_all₃, obtain, propext,
-    refl, subst, sym, Σ_coded, ∀ᵖ, ∃, 𝟘, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set-has_membership, exists_apply_eq_apply, set_of, ⊤
-from mathlib.RingTheory.Noetherian.Basic use
-    Module-IsNoetherian-finite, is_noetherian_of_is_noetherian_ring_of_finite
-use mathlib.RingTheory.PrincipalIdealDomain.PrincipalIdealRing
-from mathlib.RingTheory.SimpleModule.Basic use
-    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
-    is_simple_module
+    Coded, ap, by_em, dec, enc, in_eq, in_refl, is_false, or_elim, out_eq, recode, refl, subst, sym,
+    ∀₂ᵖ, 𝟘, ↥◌, ◌+◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Pairwise, dite, dite-eq_left, dite-eq_right, dite-eq_right_of_eq-false
+from std.Logic use ◌≢◌
+mod DFinsupp where
+  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use
+      coe-mk', ext, map_range_apply, single_apply, zip_with-single-single, zip_with_apply
+  unfoldable pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use lift_add_hom
+  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use
+      map_range, single, single_add_hom, zip_with
+  unfoldable pub from mathlib.LinearAlgebra.DFinsupp.DFinsupp use lapply, lsingle, lsum
+pub mod DirectSum where
+  pub from mathlib.Algebra.DirectSum.Basic.DirectSum use
+      add_apply, add_comm_group, ext, of_eq_of_ne, to_add_monoid_of, zero_apply
+  pub from mathlib.Algebra.DirectSum.Module.DirectSum use
+      LinearMap-ext, has_module, lof_apply, smul_apply
+  unfoldable pub from mathlib.Algebra.DirectSum.Basic.DirectSum use of, to_add_monoid
+  unfoldable pub from mathlib.Algebra.DirectSum.Module.DirectSum use component, lof, to_module
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec_refl
+  pub from mathlib.Core.Prelude.Eq use rec_on
+mod LieModule where
+  pub from mathlib.Algebra.Lie.Basic.LieModule use intro
+  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-mod LieAlgebra where
-  pub from mathlib.Algebra.Lie.Abelian.LieAlgebra use center-eq-bot
-  pub from mathlib.Algebra.Lie.Killing.LieAlgebra use IsKilling
-  pub from mathlib.Algebra.Lie.Semisimple.Basic.LieAlgebra use is_faithful
+pub mod DirectSum where
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : ι → Type μ}
+      ⦃cM : (a : ι) → Coded (M a)⦄ ⦃rL : LieRing L⦄ ⦃gM : (i : ι) → AddCommGroup (M i)⦄
+      ⦃modLM : (i : ι) → LieRingModule L (M i)⦄ where
+    -- The direct sum of Lie modules over a fixed Lie algebra carries a natural Lie module
+    -- structure.
 
-  pub mod InvariantForm where
-    unfoldable pub from mathlib.Algebra.Lie.InvariantForm.LieAlgebra.InvariantForm use orthogonal
+    instance abbrev pub lie_ring_module : LieRingModule L (⨁ M)
+    lie_ring_module = record {
+      to_bracket = record {
+        bracket = λ x m. DFinsupp.map_range (λ _ m'. ⁅ x ， m' ⁆) (λ _. in_eq (lie-zero x)) m;
+      };
+      add_lie' =
+          unfold DFinsupp.map_range DFinsupp.zip_with DFunLike.coe in
+          λ x y m. in_eq (ext λ i. add-lie x y (⟦ m ⟧ i));
+      lie_add' =
+          unfold DFinsupp.map_range DFinsupp.zip_with DFunLike.coe in
+          λ _ _ _. in_eq (ext λ _. simp lie-add);
+      leibniz_lie' =
+          unfold DFinsupp.map_range DFinsupp.zip_with DFunLike.coe in
+          λ x y m. in_eq (
+            ext λ i.
+              sym (ap (◌+ ⁅ y ， (⁅ x ， ⟦ m ⟧ i ⁆) ⁆) (lie-lie x y (⟦ m ⟧ i)) ∙ sub-add_cancel _ _));
+    }
 
-  pub mod IsKilling where
-    pub from mathlib.Algebra.Lie.Killing.LieAlgebra.IsKilling use
-        has_trivial_radical, ker-killing_form-eq-bot, killing_form-Nondegenerate
+    pub LieModule-bracket_apply : (x : L) (m : ⨁ M) (i : ι) → ⟦ ⁅ x ， m ⁆ ⟧ i ≡ ⁅ x ， ⟦ m ⟧ i ⁆
+    LieModule-bracket_apply x m i =
+        DFinsupp.map_range_apply {β₂ = M} _ (λ j. in_eq (lie-zero x)) m i
 
-pub mod LieDerivation where
-  pub from mathlib.Algebra.Lie.AdjointAction.Derivation.LieDerivation use
-      Injective-ad_of_center-eq-bot, ad-IsIdealMorphism, ad-ker-eq-center, lie-ad
-  pub from mathlib.Algebra.Lie.Derivation.Basic.LieDerivation use ext, is_noetherian
-  unfoldable pub from mathlib.Algebra.Lie.AdjointAction.Derivation.LieDerivation use ad
+  instance pub lie_module' {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ {L : Type μ}
+      ⦃cL : Coded L⦄ {M : ι → Type ν} ⦃cM : (a : ι) → Coded (M a)⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ ⦃gM : (i : ι) → AddCommGroup (M i)⦄
+      ⦃modRM : (i : ι) → Module R (M i)⦄ ⦃modLM : (i : ι) → LieRingModule L (M i)⦄
+      ⦃lmR : (i : ι) → LieModule R L (M i)⦄
+      → LieModule R L (⨁ M)
+  lie_module' {R} {L} {M} =
+      LieModule.intro
+        (λ t x m.
+          ext λ i.
+            simp (LieModule-bracket_apply, smul_apply, smul-lie {R = R} {L = L} {M = M i}) refl)
+        λ t x m. ext λ i. grind only (LieModule-bracket_apply, smul_apply, lie-smul)
 
-mod LieEquiv where
-  pub from mathlib.Algebra.Lie.Killing.LieEquiv use is_killing
-  pub from mathlib.Algebra.Lie.Subalgebra.LieEquiv use of_injective
+  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (ι : Type κ) ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄
+      (L : Type μ) ⦃cL : Coded L⦄ (M : ι → Type ν) ⦃cM : (a : ι) → Coded (M a)⦄ ⦃rL : LieRing L⦄
+      ⦃gM : (i : ι) → AddCommGroup (M i)⦄ ⦃modRM : (i : ι) → Module R (M i)⦄
+      ⦃modLM : (i : ι) → LieRingModule L (M i)⦄ where
+    -- The inclusion of each component into a direct sum as a morphism of Lie modules.
+    unfoldable pub lie_module_of : ⦃dι : DecidableEq ι⦄ (j : ι) → LieModuleHom R L (M j) (⨁ M)
+    lie_module_of j =
+        let x : M j →ₗ⟨ R ⟩ ⨁ M = lof R ι M j in
+        record {
+          to_linear_map = x;
+          map_lie'' =
+              unfold DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe lof in
+              enc
+                {P = (x : L) (m : M j)
+                  → (lof R ι M j).to_fun ⁅ x ， m ⁆ ≐ ⁅ x ， (lof R ι M j).to_fun m ⁆}
+                λ x m. in_eq (
+                  ext λ i.
+                    by_em (j ≡ i)
+                      (λ h. rw (← h) (
+                        simp (lof_apply R {M = M} j ⁅ x ， m ⁆,
+                          LieModule-bracket_apply x (⟦ lof R ι M j ⟧ m) j,
+                          lof_apply R {M = M} j m)))
+                      λ h. simp LieModule-bracket_apply (
+                        simp (DFinsupp.single_apply, dite-eq_right_of_eq-false (is_false h),
+                          lie-zero {L = L} {M = M i})));
+        }
 
-mod LieHom where
-  pub from mathlib.Algebra.Lie.Ideal.LieHom use ideal_range, mem-ker
-  pub from mathlib.Algebra.Lie.Subalgebra.LieHom use mem-range
-  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieHom use range
+    -- The projection map onto one component, as a morphism of Lie modules.
+    unfoldable pub lie_module_component : (j : ι) → LieModuleHom R L (⨁ M) (M j)
+    lie_module_component j =
+        let x : ⨁ M →ₗ⟨ R ⟩ M j = component R ι M j in
+        record {
+          to_linear_map = x;
+          map_lie'' =
+              unfold DFinsupp.lapply component in
+              enc
+                {P = (x : L) (m : ⨁ M)
+                  → (component R ι M j).to_fun ⁅ x ， m ⁆ ≐ ⁅ x ， (component R ι M j).to_fun m ⁆}
+                λ _ _. in_eq (simp LieModule-bracket_apply);
+        }
 
-  pub mod IsIdealMorphism where
-    pub from mathlib.Algebra.Lie.Ideal.LieHom.IsIdealMorphism use eq
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    -- The direct sum of Lie algebras carries a natural Lie algebra structure.
 
-mod LieIdeal where
-  pub from mathlib.Algebra.Lie.TraceForm.LieIdeal use killing_form-eq
-  unfoldable pub from mathlib.Algebra.Lie.Ideal.LieIdeal use to_lie_subalgebra
-  unfoldable pub from mathlib.Algebra.Lie.TraceForm.LieIdeal use killing_compl
+    pub lie_ring-leibniz-lie {κ} :
+        (L : ι → Type κ) ⦃cL : (a : ι) → Coded (L a)⦄ ⦃rL : (i : ι) → LieRing (L i)⦄ (x y z : ⨁ L)
+        → DFinsupp.zip_with
+            (λ _ x y. ⁅ x ， y ⁆)
+            (λ x. in_eq (lie-zero {L = L x} 𝟘))
+            x
+            (DFinsupp.zip_with (λ _ x y. ⁅ x ， y ⁆) (λ x. in_eq (lie-zero {L = L x} 𝟘)) y z)
+          ≐ DFinsupp.zip_with
+              (λ _ x y. ⁅ x ， y ⁆)
+              (λ x. in_eq (lie-zero {L = L x} 𝟘))
+              (DFinsupp.zip_with (λ _ x y. ⁅ x ， y ⁆) (λ x. in_eq (lie-zero {L = L x} 𝟘)) x y)
+              z
+            + DFinsupp.zip_with
+                (λ _ x y. ⁅ x ， y ⁆)
+                (λ x. in_eq (lie-zero {L = L x} 𝟘))
+                y
+                (DFinsupp.zip_with (λ _ x y. ⁅ x ， y ⁆) (λ x. in_eq (lie-zero {L = L x} 𝟘)) x z)
+    unfolding DFinsupp.zip_with DFunLike.coe
+    lie_ring-leibniz-lie L x y z = in_eq (ext λ i. leibniz_lie (⟦ x ⟧ i) (⟦ y ⟧ i) (⟦ z ⟧ i))
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use BilinForm
+    instance abbrev pub lie_ring {κ} :
+        (L : ι → Type κ) ⦃cL : (a : ι) → Coded (L a)⦄ ⦃rL : (i : ι) → LieRing (L i)⦄ → LieRing (⨁ L)
+    lie_ring L = record {
+      to_add_comm_group = add_comm_group;
+      to_bracket = record {
+        bracket = DFinsupp.zip_with (λ _ x y. ⁅ x ， y ⁆) λ x. in_eq (lie-zero {L = L x} 𝟘);
+      };
+      add_lie' =
+          unfold DFinsupp.zip_with DFunLike.coe in
+          λ _ _ _. in_eq (ext λ i. simp (add_apply {β = L} _, add-lie {L = L i} {M = L i} _));
+      lie_add' =
+          unfold DFinsupp.zip_with DFunLike.coe in
+          λ _ _ _. in_eq (ext λ i. simp (add_apply {β = L} _, lie-add {L = L i} {M = L i} _));
+      lie_self' =
+          unfold DFinsupp.zip_with in
+          λ _. in_eq (ext λ _. simp (zero_apply {β = L} _, DFinsupp.coe-mk', lie_self));
+      leibniz_lie' = lie_ring-leibniz-lie L;
+    }
 
-  pub mod BilinForm where
-    pub from mathlib.LinearAlgebra.BilinearForm.Basic.LinearMap.BilinForm use restrict
-    pub from mathlib.LinearAlgebra.BilinearForm.Orthogonal.LinearMap.BilinForm use
-        eq-top_of_restrict-Nondegenerate_of_orthogonal-eq-bot, inf-orthogonal_self_le-ker-restrict
-    pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use Nondegenerate
-    unfoldable pub from mathlib.Algebra.Lie.TraceForm.LinearMap.BilinForm use cast_to_lie_subalgebra
-    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Orthogonal.LinearMap.BilinForm use
-        orthogonal
-    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use
-        IsReflᵖ
+    mod _ {κ} (L : ι → Type κ) ⦃cL : (a : ι) → Coded (L a)⦄ ⦃rL : (i : ι) → LieRing (L i)⦄ where
+      pub bracket_apply : (x y : ⨁ L) (i : ι) → ⟦ ⁅ x ， y ⁆ ⟧ i ≡ ⁅ ⟦ x ⟧ i ， ⟦ y ⟧ i ⁆
+      bracket_apply x y i =
+          DFinsupp.zip_with_apply (λ j a b. ⁅ a ， b ⁆) (λ j. in_eq (lie-zero {L = L j} 𝟘)) x y i
 
-  pub mod IsSymm where
-    pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap.IsSymm use is_refl
+      pub lie_of_same : ⦃dι : DecidableEq ι⦄ {i : ι} (x y : L i)
+          → ⁅ ⟦ of L i ⟧ x ， ⟦ of L i ⟧ y ⁆ ≡ ⟦ of L i ⟧ ⁅ x ， y ⁆
+      unfolding DFinsupp.single DFinsupp.single_add_hom DFunLike.coe of
+      lie_of_same x y = DFinsupp.zip_with-single-single _ (λ k. in_eq (lie-zero {L = L k} 𝟘)) x y
 
-mod Module where
-  pub from mathlib.LinearAlgebra.FreeModule.Pid.Module use free_of_finite_type_torsion_free'
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-  pub from mathlib.RingTheory.Noetherian.Basic.Module use IsNoetherian-finite
+      pub lie_of_of_ne : ⦃dι : DecidableEq ι⦄ {i j : ι} (hij : i ≢ j) (x : L i) (y : L j)
+          → ⁅ ⟦ of L i ⟧ x ， ⟦ of L j ⟧ y ⁆ ≡ 𝟘
+      lie_of_of_ne {i} {j} hij x y = ext λ k.
+          rw (bracket_apply, zero_apply)
+            (or_elim (Decidable.eq-or-ne k i)
+              (λ e.
+                subst (λ k. ⁅ ⟦ ⟦ of L i ⟧ x ⟧ k ， ⟦ ⟦ of L j ⟧ y ⟧ k ⁆ ≡ 𝟘) (sym e)
+                  (rw (of_eq_of_ne j i y hij) (lie-zero {L = L i} _)))
+              λ n. rw (of_eq_of_ne i k x n) (zero-lie {L = L k} _))
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use has_module
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use eq-bot_iff, mem-bot, mem-inf
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map, map-bot
-  unfoldable pub from mathlib.LinearAlgebra.SesquilinearForm.Orthogonal.Submodule use
-      orthogonal_bilin
+      pub lie_of : ⦃dι : DecidableEq ι⦄ {i j : ι} (x : L i) (y : L j)
+          → ⁅ ⟦ of L i ⟧ x ， ⟦ of L j ⟧ y ⁆
+            ≡ dite
+                (i ≡ᵖ j)
+                (λ hij.
+                  ⟦ of L i ⟧ ⁅ x ， Eq.rec_on {motive = λ x _. L x} (in_eq (sym (out_eq hij))) y ⁆)
+                λ _. 𝟘
+      lie_of ⦃dι⦄ {i} {j} x y =
+          or_elim (Decidable.eq-or-ne i j)
+            (λ e.
+              subst
+                (λ j.
+                  (y : L j)
+                  → ⁅ ⟦ of L i ⟧ x ， ⟦ of L j ⟧ y ⁆
+                    ≡ dite (i ≡ᵖ j)
+                        (λ hij.
+                          ⟦ of L i ⟧
+                            ⁅ x ， Eq.rec_on {motive = λ x _. L x} (in_eq (sym (dec hij))) y ⁆)
+                        λ _. 𝟘)
+                e
+                (λ y.
+                  rw (lie_of_same x y, dite-eq_left {c = i ≡ᵖ i} {h = dι i i} in_refl {α = ⨁ L})
+                    (ap (λ z. ⟦ of L i ⟧ ⁅ x ， z ⁆)
+                      (sym (
+                        Eq.rec_refl ι cι i (λ x _. L x) y
+                          (in_eq (sym (dec {P = i ≡ i} in_refl)))))))
+                y)
+            λ n. rw (lie_of_of_ne n x y, dite-eq_right λ h. n (dec h))
 
-pub mod LieDerivation where
-  pub mod IsKilling where
-    unfoldable abbrev pub killing_form-restrict-range-ad-cast {ℓ κ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃fα₁ : Field α₁⦄
-        ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄
-        (x : LinearMap.BilinForm α₁ (↥ (LieHom.range (ad α₁ α₂))))
-        → LinearMap.BilinForm α₁ (↥ (LieHom.range (ad α₁ α₂)).to_submodule)
-    unfolding SetLike.coe ◌∈ᵖ◌
-    killing_form-restrict-range-ad-cast x = x
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ where
+    pub lie_algebra-lie-smul {μ} :
+        (L : ι → Type μ) ⦃cL : (a : ι) → Coded (L a)⦄ ⦃rL : (i : ι) → LieRing (L i)⦄
+        ⦃algRL : (i : ι) → LieAlgebra R (L i)⦄ (c : R) (x y : ⨁ L)
+        → ⁅ x ， c • y ⁆ ≐ c • ⁅ x ， y ⁆
+    lie_algebra-lie-smul L ⦃cL⦄ ⦃algRL⦄ _ _ _ = in_eq (
+        ext λ i.
+          simp
+            (bracket_apply, smul_apply {R = R} ⦃cM = cL⦄ _, lie-smul {M = L i} ⦃algRL = algRL i⦄ _))
 
-    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fR : Field R⦄
-        ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-      pub killing_form-restrict-range-ad : ⦃finRL : Module.Finite R L⦄
-          → LinearMap.BilinForm.restrict
-              (killing_form R (LieDerivation R L L))
-              (LieHom.range (ad R L)).to_submodule
-            ≡ killing_form-restrict-range-ad-cast (killing_form R (↥ (LieHom.range (ad R L))))
-      unfolding LieIdeal.to_lie_subalgebra LinearMap.BilinForm.cast_to_lie_subalgebra SetLike.coe
-          ◌∈ᵖ◌
-      killing_form-restrict-range-ad ⦃finRL⦄ =
-          let nL =
-            is_noetherian_of_is_noetherian_ring_of_finite R L
-              ⦃nrR = PrincipalIdealRing.is_noetherian_ring⦄ ⦃finRM = finRL⦄ in
-          let fD =
-            Module.IsNoetherian-finite R (LieDerivation R L L)
-              ⦃noeRM = is_noetherian R L ⦃noeRL = nL⦄⦄ in
-          let p = is_principal_ideal_ring_of_semisimple in
-          subst
-            (λ S.
-              LinearMap.BilinForm.restrict (killing_form R (LieDerivation R L L)) S.to_submodule
-              ≡ killing_form R (↥ S) ⦃rL = _⦄
-                  ⦃algRL = LieSubalgebra.lie_algebra R (LieDerivation R L L) S⦄)
-            (LieHom.IsIdealMorphism.eq (ad-IsIdealMorphism R L))
-            (sym (
-              LieIdeal.killing_form-eq R (LieDerivation R L L) (LieHom.ideal_range (ad R L))
-                ⦃freeRL = Module.free_of_finite_type_torsion_free' ⦃finRM = fD⦄⦄ ⦃finRL = fD⦄
-                ⦃pirR = p⦄))
+    instance abbrev pub lie_algebra {μ} :
+        (L : ι → Type μ) ⦃cL : (a : ι) → Coded (L a)⦄ ⦃rL : (i : ι) → LieRing (L i)⦄
+        ⦃algRL : (i : ι) → LieAlgebra R (L i)⦄
+        → LieAlgebra R (⨁ L)
+    lie_algebra L = record { to_module = has_module; lie_smul' = lie_algebra-lie-smul L }
 
-      -- The orthogonal complement of the inner derivations is a Lie submodule of all derivations.
-      unfoldable pub range_ad_orthogonal : LieSubmodule R L (LieDerivation R L L)
-      range_ad_orthogonal = record {
-        to_submodule =
-            LinearMap.BilinForm.orthogonal (killing_form R (LieDerivation R L L))
-              (LieHom.range (ad R L)).to_submodule;
-        lie_mem' =
-            unfold LieAlgebra.InvariantForm.orthogonal LieIdeal.killing_compl
-              LieIdeal.to_lie_subalgebra SetLike.coe ◌∈ᵖ◌ in
-            in_all₃ λ x D hD.
-              let K = LieIdeal.killing_compl R _ (LieHom.ideal_range (ad R L)) in
-              let O =
-                LinearMap.BilinForm.orthogonal (killing_form R (LieDerivation R L L))
-                  (LieHom.range (ad R L)).to_submodule in
-              let t : O ≡ (LieIdeal.to_lie_subalgebra R _ K).to_submodule =
-                simp (← LieHom.IsIdealMorphism.eq (ad-IsIdealMorphism R L)) in
-              let h : D ∈ O = dec hD in
-              dec (rw (t, ← lie-ad x D) (lie-mem_right R _ K _ D (dec (rw t at h))));
-      }
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (ι : Type κ) ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄
+      (L : ι → Type μ) ⦃cL : (a : ι) → Coded (L a)⦄ ⦃rL : (i : ι) → LieRing (L i)⦄
+      ⦃algRL : (i : ι) → LieAlgebra R (L i)⦄ where
+    -- The inclusion of each component into the direct sum as morphism of Lie algebras.
+    unfoldable pub lie_algebra_of : ⦃dι : DecidableEq ι⦄ (j : ι) → L j →ₗ⁅⁆⟨ R ⟩ ⨁ L
+    lie_algebra_of j = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = ⟦ of L j ⟧;
+          map_add'' =
+              unfold DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe lof of in
+              recode (AddHom.map-add' (lof R ι L j).to_add_hom);
+        };
+        map_smul'' =
+            unfold DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe lof of in
+            enc (LinearMap.map-smul' (lof R ι L j));
+      };
+      map_lie'' = λ x y. in_eq (sym (lie_of_same L x y));
+    }
 
-      pub range_ad_orthogonal-carrier :
-          ⟦ range_ad_orthogonal ⟧
-          ≡ set_of
-              λ y. ∀ᵖ λ (a : L). ⟦ killing_form R (LieDerivation R L L) ⟧₂ (⟦ ad R L ⟧ a) y ≡ᵖ 𝟘
-      unfolding DFunLike.coe range_ad_orthogonal LieHom.range LinearMap.BilinForm.orthogonal
-          SetLike.coe Submodule.orthogonal_bilin
-      range_ad_orthogonal-carrier = ap set_of (
-          fun_ext λ y.
-            propext (λ h. in_all λ a. h ⬝ (⟦ ad R L ⟧ a) ⬝ LinearMap.mem-range.1 (∣ (a, refl) ∣₁),
-              λ h. in_all λ x. in_all λ hx. obtain (LinearMap.mem-range.0 hx) λ a e.
-                subst (λ z. El (⟦ killing_form R (LieDerivation R L L) ⟧₂ z y ≡ᵖ 𝟘)) e (h ⬝ a)))
+    pub lie_algebra_of_apply :
+        ⦃dι : DecidableEq ι⦄ (j : ι) (a : L j) → ⟦ lie_algebra_of j ⟧ a ≡ ⟦ of L j ⟧ a
+    unfolding DFunLike.coe lie_algebra_of
+    lie_algebra_of_apply j a = refl
 
-    -- If a derivation `D` is in the Killing orthogonal of the range of the adjoint action, then,
-    -- for any `x : L`, `ad (D x)` is also in this orthogonal.
-    pub ad-mem-orthogonal_of_mem-orthogonal {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fR : Field R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ {D : LieDerivation R L L}
-        (hD : D ∈ LinearMap.BilinForm.orthogonal
-            (killing_form R (LieDerivation R L L))
-            (LieHom.range (ad R L)).to_submodule)
-        (x : L)
-        → ⟦ ad R L ⟧ (⟦ D ⟧ x)
-          ∈ LinearMap.BilinForm.orthogonal
-              (killing_form R (LieDerivation R L L))
-              (LieHom.range (ad R L)).to_submodule
-    unfolding DFunLike.coe range_ad_orthogonal ad LieHom.range SetLike.coe ◌∈ᵖ◌
-    ad-mem-orthogonal_of_mem-orthogonal {R} {L} hD x =
-        (neg-mem_iff
-            {H = LinearMap.BilinForm.orthogonal (killing_form R (LieDerivation R L L))
-              (LinearMap.range (ad R L).to_linear_map)}).1
-          (LieSubmodule.lie-mem (range_ad_orthogonal R L) hD)
+    -- The projection map onto one component, as a morphism of Lie algebras.
+    unfoldable pub lie_algebra_component : (j : ι) → ⨁ L →ₗ⁅⁆⟨ R ⟩ L j
+    lie_algebra_component j = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = ⟦ component R ι L j ⟧;
+          map_add'' =
+              unfold DFunLike.coe in recode (AddHom.map-add' (component R ι L j).to_add_hom);
+        };
+        map_smul'' = unfold DFunLike.coe in enc (LinearMap.map-smul' (component R ι L j));
+      };
+      map_lie'' =
+          unfold DFinsupp.lapply DFunLike.coe component in λ _ _. in_eq (simp bracket_apply);
+    }
 
-    unfoldable abbrev pub ad-mem-ker-killing_form-ad-range_of_mem-orthogonal-cast {ℓ κ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃fα₁ : Field α₁⦄
-        ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄
-        (x : Submodule α₁ (↥ (LieHom.range (ad α₁ α₂))))
-        → Submodule α₁ (↥ (LieHom.range (ad α₁ α₂)).to_submodule)
-    unfolding SetLike.coe ◌∈ᵖ◌
-    ad-mem-ker-killing_form-ad-range_of_mem-orthogonal-cast x = x
+    pub lie_algebra_component_apply :
+        (j : ι) (a : ⨁ L) → ⟦ lie_algebra_component j ⟧ a ≡ ⟦ component R ι L j ⟧ a
+    unfolding DFunLike.coe lie_algebra_component
+    lie_algebra_component_apply j a = refl
 
-    pub ad-mem-ker-killing_form-ad-range_of_mem-orthogonal {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fR : Field R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄ {D : LieDerivation R L L}
-        (hD : D ∈ LinearMap.BilinForm.orthogonal
-            (killing_form R (LieDerivation R L L))
-            (LieHom.range (ad R L)).to_submodule)
-        (x : L)
-        → ⟦ ad R L ⟧ (⟦ D ⟧ x)
-          ∈ Submodule.map (Submodule.subtype (LieHom.range (ad R L)).to_submodule) (
-              ad-mem-ker-killing_form-ad-range_of_mem-orthogonal-cast (LinearMap.ker
-                (killing_form R (↥ (LieHom.range (ad R L))))))
-    unfolding DFunLike.coe LieHom.range LinearMap.BilinForm.IsReflᵖ Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    ad-mem-ker-killing_form-ad-range_of_mem-orthogonal {R} {L} ⦃finRL⦄ {D} hD x =
-        let A = ad R L in
-        let W = (LieHom.range A).to_submodule in
-        let M = Submodule.has_module W in
-        let a = ⟦ A ⟧ (⟦ D ⟧ x) in
-        let K = killing_form R (LieDerivation R L L) in
-        subst
-          (λ b.
-            a ∈ Submodule.map ⦃mM = _⦄ ⦃modRM = M⦄ (Submodule.subtype W)
-              (LinearMap.ker ⦃mM = _⦄ ⦃modRM = M⦄ b))
-          (killing_form-restrict-range-ad R L ⦃finRL = finRL⦄)
-          (LinearMap.BilinForm.inf-orthogonal_self_le-ker-restrict (LinearMap.IsSymm.is_refl
-                (LieModule.trace_form-IsSymm R _ _))
-            ⬝ a
-            ⬝ (Submodule.mem-inf {p = W} {q = LinearMap.BilinForm.orthogonal K W}).1
-                (LinearMap.mem-range.1 (exists_apply_eq_apply ⟦ A ⟧ (⟦ D ⟧ x)),
-                  ad-mem-orthogonal_of_mem-orthogonal hD x))
+    pub lie_algebra_ext :
+        {x y : ⨁ L} (h : (i : ι) → ⟦ lie_algebra_component i ⟧ x ≡ ⟦ lie_algebra_component i ⟧ y)
+        → x ≡ y
+    unfolding DFinsupp.lapply DFunLike.coe lie_algebra_component component
+    lie_algebra_ext h = DFinsupp.ext h
 
-    pub ad_apply_eq-zero_iff {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fR : Field R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄ ⦃kilRL : LieAlgebra.IsKilling R L⦄
-        (x : L)
-        → ⟦ ad R L ⟧ x ≡ 𝟘 ↔ x ≡ 𝟘
-    ad_apply_eq-zero_iff R L x =
-        (λ h.
-            (LieSubmodule.mem-bot {R = R} x).0
-              (rw (ad-ker-eq-center R L, LieAlgebra.center-eq-bot) at (LieHom.mem-ker.1 h)),
-          λ h. rw (h, map-zero {M = L} {N = LieDerivation R L L} (ad R L)))
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ where
+    -- Given a family of Lie algebras `L i`, together with a family of morphisms of Lie algebras
+    -- `f i : L i →ₗ⁅⁆⟨ R ⟩ L'` into a fixed Lie algebra `L'`, we have a natural linear map:
+    -- `(⨁ λ i. L i) →ₗ⟨ R ⟩ L'`. If in addition `⁅ f i x ， f j y ⁆ ≡ 𝟘` for any `x ∈ L i` and
+    -- `y ∈ L j` (`i ≢ j`) then this map is a morphism of Lie algebras.
+    unfoldable pub to_lie_algebra {μ ν} :
+        {L : ι → Type μ} ⦃cL : (a : ι) → Coded (L a)⦄ ⦃rL : (i : ι) → LieRing (L i)⦄
+        ⦃algRL : (i : ι) → LieAlgebra R (L i)⦄ ⦃dι : DecidableEq ι⦄ (L' : Type ν) ⦃cL' : Coded L'⦄
+        ⦃rL' : LieRing L'⦄ ⦃algRL' : LieAlgebra R L'⦄ (f : (i : ι) → L i →ₗ⁅⁆⟨ R ⟩ L')
+        (hf : Pairwise λ (i j : ι). ∀₂ᵖ λ (x : L i) (y : L j). ⁅ ⟦ f i ⟧ x ， ⟦ f j ⟧ y ⁆ ≡ᵖ 𝟘)
+        → ⨁ L →ₗ⁅⁆⟨ R ⟩ L'
+    unfolding DFunLike.coe
+    to_lie_algebra {L} L' f hf = record {
+      to_linear_map = to_module R ι L' λ i. (f i).to_linear_map;
+      map_lie'' =
+          unfold DFinsupp.lift_add_hom DFinsupp.lsingle DFinsupp.lsum DFinsupp.single_add_hom lof of
+            to_add_monoid to_module LieAlgebra.ad LieModule.to_end LinearMap.to_add_monoid_hom in
+          λ x y.
+            let s = to_module R ι L' λ i. (f i).to_linear_map in
+            let h2 : (i j : ι) (y : L i) (x : L j)
+                → ⟦ s ⟧ ⁅ ⟦ of L j ⟧ x ， ⟦ of L i ⟧ y ⁆
+                  ≡ ⁅ ⟦ s ⟧ (⟦ of L j ⟧ x) ， ⟦ s ⟧ (⟦ of L i ⟧ y) ⁆ =
+              λ i j y x. simp to_add_monoid_of (
+                or_elim (Decidable.eq-or-ne i j)
+                  (λ h.
+                    let e : (x : L j)
+                        → ⟦ to_add_monoid
+                              (λ (i : ι). LinearMap.to_add_monoid_hom (f i).to_linear_map) ⟧
+                            ⁅ ⟦ of L j ⟧ x ， ⟦ of L i ⟧ y ⁆
+                          ≡ ⁅ ⟦ LinearMap.to_add_monoid_hom (f j).to_linear_map ⟧
+                              x ， ⟦ LinearMap.to_add_monoid_hom (f i).to_linear_map ⟧ y ⁆ =
+                      rw (← h) λ x. rw (lie_of_same, to_add_monoid_of) (LieHom.map-lie (f i) x y) in
+                    e x)
+                  λ hij. rw (lie_of_of_ne _ (Ne.symm hij),
+                    map-zero {M = ⨁ L} {N = L'} {F = ⨁ L →+ L'} _,
+                    out_eq (Pairwise.unfold hf j i (Ne.symm hij) ⬝ x ⬝ y))) in
+            let h1 : (i : ι) (y : L i)
+                → ⟦ s ⟧ ⁅ x ， ⟦ of L i ⟧ y ⁆ ≡ ⁅ ⟦ s ⟧ x ， ⟦ s ⟧ (⟦ of L i ⟧ y) ⁆ =
+              λ i y.
+                let a = ⟦ LieAlgebra.ad R (⨁ L) ⟧ (⟦ of L i ⟧ y) in
+                let b = ⟦ LieAlgebra.ad R L' ⟧ (⟦ s ⟧ (⟦ of L i ⟧ y)) in
+                rw (← lie_skew x (⟦ of L i ⟧ y), ← lie_skew (⟦ s ⟧ x) (⟦ s ⟧ (⟦ of L i ⟧ y)))
+                  (dec (
+                    simp (map-neg {H = L'} ⦃amhF = LinearMap.add_monoid_hom_class⦄ s (⟦ a ⟧ x),
+                        neg_injᵖ {a = ⟦ s ⟧ (⟦ a ⟧ x)} {b = ⟦ b ⟧ (⟦ s ⟧ x)})
+                      (subst (λ (z : ⨁ L →ₗ⟨ R ⟩ L'). ⟦ s ∘ₗ a ⟧ x ≐ ⟦ z ⟧ x) {x = s ∘ₗ a}
+                        {y = b ∘ₗ s} (LinearMap-ext R λ j. LinearMap.ext λ x. h2 j i x y)
+                        in_refl))) in
+            let e : s ∘ₗ ⟦ LieAlgebra.ad R (⨁ L) ⟧ x ≡ ⟦ LieAlgebra.ad R L' ⟧ (⟦ s ⟧ x) ∘ₗ s =
+              LinearMap-ext R λ i. LinearMap.ext (h1 i) in
+            subst (λ z. ⟦ s ∘ₗ ⟦ LieAlgebra.ad R (⨁ L) ⟧ x ⟧ y ≐ ⟦ z ⟧ y) e in_refl;
+    }
 
-    instance pub is_killing_range_ad {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃fR : Field R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄ ⦃kilRL : LieAlgebra.IsKilling R L⦄
-        → LieAlgebra.IsKilling R (↥ (LieHom.range (ad R L)))
-    is_killing_range_ad R L ⦃finRL⦄ = LieEquiv.is_killing (
-        LieEquiv.of_injective (ad R L) (
-          Injective-ad_of_center-eq-bot (
-            LieAlgebra.center-eq-bot R L
-              ⦃faiR = LieAlgebra.is_faithful R L
-                ⦃trRL = LieAlgebra.IsKilling.has_trivial_radical R L
-                  ⦃freeRL = Module.free_of_finite_type_torsion_free' ⦃finRM = finRL⦄⦄
-                  ⦃finRL = finRL⦄⦄⦄)))
+    pub to_lie_algebra_apply {μ ν} :
+        {L : ι → Type μ} ⦃cL : (a : ι) → Coded (L a)⦄ ⦃rL : (i : ι) → LieRing (L i)⦄
+        ⦃algRL : (i : ι) → LieAlgebra R (L i)⦄ ⦃dι : DecidableEq ι⦄ (L' : Type ν) ⦃cL' : Coded L'⦄
+        ⦃rL' : LieRing L'⦄ ⦃algRL' : LieAlgebra R L'⦄ (f : (i : ι) → L i →ₗ⁅⁆⟨ R ⟩ L')
+        (hf : Pairwise λ (i j : ι). ∀₂ᵖ λ (x : L i) (y : L j). ⁅ ⟦ f i ⟧ x ， ⟦ f j ⟧ y ⁆ ≡ᵖ 𝟘)
+        (a : ⨁ L)
+        → ⟦ to_lie_algebra L' f hf ⟧ a ≡ ⟦ to_module R ι L' (λ i. (f i).to_linear_map) ⟧ a
+    unfolding DFunLike.coe to_lie_algebra to_module
+    to_lie_algebra_apply L' f hf a = refl
 
-    mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
-      -- The restriction of the Killing form of a finite-dimensional Killing Lie algebra to the
-      -- range of the adjoint action is nondegenerate.
-      pub killing_form-restrict-range-ad-Nondegenerate {κ} :
-          (L : Type κ) ⦃cL : Coded L⦄ ⦃fR : Field R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
-          ⦃finRL : Module.Finite R L⦄ ⦃kilRL : LieAlgebra.IsKilling R L⦄
-          → LinearMap.BilinForm.Nondegenerate (
-              LinearMap.BilinForm.restrict
-                (killing_form R (LieDerivation R L L))
-                (LieHom.range (ad R L)).to_submodule)
-      unfolding SetLike.coe ◌∈ᵖ◌
-      killing_form-restrict-range-ad-Nondegenerate L = rw (killing_form-restrict-range-ad R L) (
-          LieAlgebra.IsKilling.killing_form-Nondegenerate R (↥ (LieHom.range (ad R L))) ⦃rL = _⦄
-            ⦃algRL = LieSubalgebra.lie_algebra R (LieDerivation R L L) (LieHom.range (ad R L))⦄)
+    instance abbrev pub lie_ring_of_ideals {μ} :
+        {L : Type μ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (I : ι → LieIdeal R L)
+        → LieRing (⨁ λ (i : ι). ↥ (I i))
+    lie_ring_of_ideals I = lie_ring λ i. ↥ (I i)
 
-      -- The range of the adjoint action on a finite-dimensional Killing Lie algebra is full.
-      pub range-ad-eq-top {κ} :
-          (L : Type κ) ⦃cL : Coded L⦄ ⦃fR : Field R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
-          ⦃finRL : Module.Finite R L⦄ ⦃kilRL : LieAlgebra.IsKilling R L⦄
-          → LieHom.range (ad R L) ≡ ⊤
-      unfolding DFunLike.coe LieHom.range LinearMap.BilinForm.IsReflᵖ SetLike.coe ◌∈ᵖ◌
-      range-ad-eq-top L ⦃finRL⦄ =
-          let instance ihRL =
-            is_noetherian_of_is_noetherian_ring_of_finite R L
-              ⦃nrR = PrincipalIdealRing.is_noetherian_ring⦄ ⦃finRM = finRL⦄ in
-          let instance nD = is_noetherian R L in
-          let f = ad R L in
-          let A = LieHom.range f in
-          let s = Submodule.subtype (LinearMap.range f.to_linear_map) in
-          (LieSubalgebra.to_submodule_inj _ _).0 (
-            LinearMap.BilinForm.eq-top_of_restrict-Nondegenerate_of_orthogonal-eq-bot
-              (LinearMap.IsSymm.is_refl
-                (LieModule.trace_form-IsSymm R (LieDerivation R L L) (LieDerivation R L L)))
-              (killing_form-restrict-range-ad-Nondegenerate L)
-              ((Submodule.eq-bot_iff _).1 λ D hD. ext λ x. (ad_apply_eq-zero_iff R L _).0 (
-                (Submodule.mem-bot R).0 (
-                  subst (λ S. ⟦ f ⟧ (⟦ D ⟧ x) ∈ S)
-                    (ap (Submodule.map ⦃mM = _⦄ ⦃modRM = _⦄ s) (
-                        LieAlgebra.IsKilling.ker-killing_form-eq-bot R (↥ A) ⦃rL = _⦄
-                          ⦃algRL = LieSubalgebra.lie_algebra R (LieDerivation R L L) A⦄)
-                      ∙ Submodule.map-bot ⦃mM = _⦄ ⦃modRM = _⦄ s)
-                    (ad-mem-ker-killing_form-ad-range_of_mem-orthogonal hD x)))))
+    -- See `lie_ring_of_ideals` comment.
+    instance abbrev pub lie_algebra_of_ideals {μ} :
+        {L : Type μ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (I : ι → LieIdeal R L)
+        → LieAlgebra R (⨁ λ (i : ι). ↥ (I i))
+    lie_algebra_of_ideals I = lie_algebra λ i. ↥ (I i)
 
-    -- Every derivation of a finite-dimensional Killing Lie algebra is an inner derivation.
-    pub exists_eq-ad {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fR : Field R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄ ⦃kilRL : LieAlgebra.IsKilling R L⦄
-        (D : LieDerivation R L L)
-        → ∃ λ (x : L). ⟦ ad R L ⟧ x ≡ D
-    exists_eq-ad {R} {L} D =
-        (LieHom.mem-range (ad R L) D).0 (rw (range-ad-eq-top R L) (LieSubalgebra.mem-top D))
-
-  from IsKilling use is_killing_range_ad as IsKilling-is_killing_range_ad
-
-pub from LieDerivation.IsKilling use
-    is_killing_range_ad as LieDerivation-IsKilling-is_killing_range_ad
+pub from DirectSum use
+    lie_ring_module as DirectSum-lie_ring_module, lie_module' as DirectSum-lie_module',
+    lie_ring as DirectSum-lie_ring, lie_algebra as DirectSum-lie_algebra,
+    lie_ring_of_ideals as DirectSum-lie_ring_of_ideals,
+    lie_algebra_of_ideals as DirectSum-lie_algebra_of_ideals
 
 -- ── rulesets
-pub ruleset simps = (LieDerivation.IsKilling.range_ad_orthogonal-carrier,
-    LieDerivation.IsKilling.ad_apply_eq-zero_iff, LieDerivation.IsKilling.range-ad-eq-top)
+pub ruleset simps = (DirectSum.LieModule-bracket_apply, DirectSum.bracket_apply,
+    DirectSum.lie_algebra_of_apply, DirectSum.lie_algebra_component_apply, DirectSum.lie_of,
+    DirectSum.to_lie_algebra_apply)

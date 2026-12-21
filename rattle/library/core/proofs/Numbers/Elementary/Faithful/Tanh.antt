@@ -1,748 +1,750 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The hyperbolic tangent of a number above 0.
-from Prim.Native.Nat use ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Polynomials use
-    eval-polynomial, is_within, polynomial, within
-from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Balls use
-    Ball, ball, by_horner, coefficients, given, horner_ball, mul, plainly, rounding, runs, small,
-    times
-from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Beside use Settles
+-- The sine and the cosine: taking whole half turns from the angle.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌/◌, ◌<◌ as ◌<ℕ◌, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.LinearForm use
+    all_from, all_from_lem, far, far_lem, sweeps
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.TrigSeries use
+    sin-turns, turned, turned-mod
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Balls use plus, small
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Beside use Settles, both_signs
 from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Bits use
-    Shifted-is, Shifted-steps, power_of_two, shift_is, shifted, unshifted
+    Fields-is, Shifted, Shifted-is, Shifted-steps, fields_between, flipped, shift, shift_is,
+    shifted, unshifted
 from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Grid use
-    Steps, Steps-add, Steps-large, Steps-same, Steps-sub, Steps-times, Steps-whole, exact,
-    in_binade, of_format, spacing, start, start-under_one, under_one, within_double, zero_or_large
+    Held-steps, Multiple-of_Steps, Steps, Steps-add, Steps-same, Steps-sub, Steps-times,
+    Steps-whole, exact, is_zero, of_format, short, spacing, spacing-add, start, start-under_one,
+    steps_or_small, under_one, undone, whole_reflects, zero_or_large
 from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Operations use
-    Is, Rounds, compared, difference, fused, least, literal, number, one_is, passes, product,
-    quotient, rat_size, restated, result, rounded, sum, unchanged, unit, unit_range
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use is_false, is_true
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Horner use horner
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use tanh-mul-cosh
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use ln_2_near
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use
-    exp2-add, exp2-neg-whole, exp2-whole, exp2_mono, exp_above, exp_first, exp_reduced, ln_2_bounds
+    Is, compared, difference, fused, half_is, least, literal, negated, number, product, rat-neg,
+    rat_size, restated, rounded, rounded_to, sum, tiny, unchanged, unit, unit_range
+from Rattle.core.crate.proofs.Numbers.Elementary.Faithful.Sine use small_sin, tiny_sin
+from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use three_parts, π/2_within
+from Rattle.core.specs.Numbers.Elementary.Faithful use RoundsFaithfully
 use Rattle.core.specs.Numbers.Elementary.Faithful.Model as It
-use Rattle.core.specs.Numbers.Elementary.Functions as Functions
-from Rattle.core.specs.Numbers.Elementary.Functions use exp2, ln_2, tanh
 use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, Format, binary32, binary64, fits, top
-from RattleFloats.Proofs.Compare use lt_iff
-from RattleFloats.Proofs.Real use rat-mul, rat_mono, rat_reflects, stable, ≤_trans
+from RattleFloats.Ieee use Float, Format, binary32, binary64, emax, fits, hid, low, prec
+from RattleFloats.Proofs.Exact use fl-val
+from RattleFloats.Proofs.ExactSteps use Leads, Leads-of_Multiple, Leads-of_≤
+from RattleFloats.Proofs.FloatOps use neg_val
+from RattleFloats.Proofs.Held use Held-neg, half
+from RattleFloats.Proofs.Real use rat-mul, rat_reflects, stable
 from RattleFloats.Rounds use real
 from RattleFloats.Solve.Real use alike, atom, follows, lin, multiple, of_≡, ring, to_≡, ◌&◌, ◌✕◌
-from RattleFloats.Value use IsFinite, unit_error, val
-from reals.Analysis.Exp use exp, exp-add, exp-neg, exp_lower, exp_mono, exp_nonneg, exp_remainder
-from reals.Analysis.Series use divided, factorial, partial
+from RattleFloats.Support.Numbers use pow_pos
+from RattleFloats.Value use IsFinite, val
+from RattleSep.Proofs.Ieee.Fits use neg-fits
+from reals.Analysis.Pi use π/2
+from reals.Analysis.Trig use cos, sin, sin_size
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
-from reals.Field.Size use ^_mono, square_nonneg, whole-add, whole_mono, ≤±-mul, ≤±_cancel
-use reals.Field.Sum as Sum
+from reals.Field.Size use whole-add, whole-mul, whole_mono, ≤±-mul, ≤±_nonneg
 from reals.Rational.Dec use T
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ℚ, ◌*◌ as ◌*ℚ◌, ◌//◌
-from reals.Solver.Poly use Expr, con, var, ⊖, ◌⊕◌, ◌⊗◌
-from reals.Solver.Ring use eval
-from std.Bool use Bool, cond
-from std.List use List, [], map, ◌∷◌
+from reals.Rational.Rat use ℚ, ◌*◌ as ◌*ℚ◌, ◌//◌
+from std.Bool use Bool
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-pub of_exp : (a : ℝ) → (𝟙 - tanh a ≡ exp (neg (a + a)) * (𝟙 + tanh a)) × (tanh a ≤± 𝟙)
-of_exp a =
-    let is : 𝟙 - tanh a ≡ exp (neg (a + a)) * (𝟙 + tanh a) = to_≡ (
+abbrev quarter_digits : ℕ
+quarter_digits = 0x1921fb54442d18469898cc51701b839a252049c11
+
+abbrev lack : ℝ
+lack = π/2 - rat (quarter_digits // (2 ^ 160))
+
+lack_small : lack ≤± rat (1 // (2 ^ 159))
+lack_small = lin three_parts (reify atom) unfold follows in tt
+
+abbrev limit : Format → ℝ
+limit f = real (It.constant f It.angle_limit)
+
+limit_small : (f : Format) → (limit f ≤ whole (10 ^ 9)) × (limit f ≤ rat (1 // 256) * whole (hid f))
+unfolding val
+limit_small binary32 = lin tt (reify atom) unfold follows in tt
+limit_small binary64 = lin tt (reify atom) unfold follows in tt
+
+-- ---- No float in range is this near to a multiple of a quarter turn, but for 0
+
+abbrev closest : Format → ℝ
+closest binary32 = rat (4 // (10 ^ 9))
+closest binary64 = rat (1 // (2 ^ 62))
+
+abbrev last_binade : Format → ℕ
+last_binade binary32 = 15
+last_binade binary64 = 29
+
+-- A little more than that distance, in the test's units.
+abbrev gap : Format → ℕ
+gap binary32 = 2 ^ 183 *ℕ 41 / 10 ^ 10
+gap binary64 = 2 ^ 151
+
+abbrev is_far : Format → ℕ → Bool
+is_far f i = far (2 ^ i *ℕ 2 ^ 160) (hid f *ℕ quarter_digits) (gap f) (2 *ℕ hid f)
+
+swept : (f : Format) → T (all_from (is_far f) 0 (suc (last_binade f)))
+unfolding sweeps
+swept binary32 = tt
+swept binary64 = tt
+
+in_units : (f : Format) (v n m : ℝ)
+    → (v - n * spacing f (under_one f 0) ≤± 𝟘)
+      × (v - m * π/2 ≤± closest f)
+      × (m * lack ≤± rat (1 // (2 ^ 100)))
+    → n * whole (2 ^ 160) - m * whole (hid f *ℕ quarter_digits) ≤± whole (gap f) - 𝟙
+in_units binary32 _ _ _ facts = lin facts (reify atom) unfold follows in tt
+in_units binary64 _ _ _ facts = lin facts (reify atom) unfold follows in tt
+
+of_range : (f : Format)
+    → let last = last_binade f +ℕ under_one f 0 in
+      last <ℕ 2 *ℕ emax f
+      × (¬ (whole 2 * start f last ≤ limit f)
+          × In (rat (1 // (2 ^ 62))) (rat (28 // 400) * unit f) (closest f))
+unfolding val
+of_range binary32 = (omega, lin tt (reify atom) unfold follows in tt)
+of_range binary64 = (omega, lin tt (reify atom) unfold follows in tt)
+
+far_above : {f : Format} {x : Float} {v m : ℝ}
+    → Is f x v
+    → Steps 𝟙 m
+    → ¬ ((v ≤ limit f) × (𝟙 ≤ m) × (v - m * π/2 ≤± closest f))
+far_above {f} {v} {m} X steps near =
+    let facts =
+      near
+      & (of_range f).1
+      & unit_range f
+      & (limit_small f).0
+      & π/2_within
+      & π/2_within ✕ near.1
+      & steps.value in
+    let (j, n, fields, binades) =
+      fields_between (under_one f 0) _ X (of_range f).0
+        (lin (facts & start-under_one f 0 omega) (reify atom) unfold follows in tt) in
+    let i = j -ℕ under_one f 0 in
+    let order =
+      whole_reflects steps.back steps.forward (lin facts (reify atom) unfold follows in tt) in
+    let count = steps.forward -ℕ steps.back in
+    let same : whole count ≡ m = to_≡ (
       lin
-        (multiple (exp (neg a)) (of_≡ (tanh-mul-cosh a))
-          & multiple (𝟙 - tanh a) (of_≡ (exp-neg a))
-          & multiple (𝟙 + tanh a) (
-              of_≡ (
-                ap exp {x = neg (a + a)} (ring (reify atom) unfold alike in tt)
-                ∙ exp-add (neg a) (neg a))))
+        (steps.value
+          & of_≡ (
+              sym (whole-add count steps.back)
+              ∙ ap (whole {R = ℝ}) {y = steps.forward} (omega only order)))
         (reify atom) unfold follows in tt) in
-    let positive = exp_nonneg (neg (a + a)) in
-    (is,
-      (stable _ _
-        λ wrong. lin (of_≡ is & wrong & wrong ✕ positive) (reify atom) unfold follows in tt,
-      stable _ _ λ wrong.
-        lin (of_≡ is & wrong & positive & wrong ✕ positive) (reify atom) unfold follows in tt))
-
--- ---- The rest r
-
-abbrev terms : Format → List ℚ
-terms f = coefficients f (It.tanh_terms f)
-
-abbrev bend : Format → ℝ → ℝ
-bend f r = r * r * horner (terms f) (r * r)
-
-abbrev widest : ℝ
-widest = rat (1733 // 10000)
-
--- Taylor's series for cosh r and sinh r / r in powers of r ^ 2, times 15!.
-abbrev even_series : List ℚ
-even_series =
-    map nat [ 1307674368000, 653837184000, 54486432000, 1816214400, 32432400, 360360, 2730, 15 ]
-
-abbrev odd_series : List ℚ
-odd_series = map nat [ 1307674368000, 217945728000, 10897286400, 259459200, 3603600, 32760, 210, 1 ]
-
-abbrev miss : Format → Expr
-miss f =
-    (con Q.𝟙 ⊕ var 0 ⊗ polynomial (terms f) (var 0)) ⊗ polynomial even_series (var 0)
-    ⊕ ⊖ (polynomial odd_series (var 0))
-
-abbrev bend_ball : Format → Ball
-bend_ball f =
-    let r = ball Q.𝟘 (1733 // 10000) Q.𝟘 in
-    let square = rounding f (times r r) in
-    rounding f (times square (horner_ball f (It.tanh_terms f) square))
-
-tests : (f : Format)
-    → T (is_within (miss f) Q.𝟘 (1969 // 65536) (nat (95 *ℕ 10 ^ 9) *ℚ unit_error f))
-      × T (bend_ball f).is_finite
-      × T (Q.leb (bend_ball f).error (1 // 40 *ℚ unit_error f))
-      × T (Q.leb (Q.abs (bend_ball f).middle) Q.𝟘)
-      × T (Q.leb (bend_ball f).radius (11 // 1000))
-unfolding runs is_within
-tests binary32 = (tt, tt, tt, tt, tt)
-tests binary64 = (tt, tt, tt, tt, tt)
-
-series : (f : Format) (r w : ℝ)
-    → (r ≤± w) × (w ≤ widest)
-    → r * bend f r + r - tanh r ≤± rat (74 // 1000) * unit f * w
-series f r w (size, top) =
-    let positive : 𝟘 ≤ w = lin size (reify atom) unfold follows in tt in
-    let ends : r ≤± widest = lin (size & top) (reify atom) unfold follows in tt in
-    let p = r * bend f r + r in
-    let most = nat (95 *ℕ 10 ^ 9) *ℚ unit_error f in
-    let Fits = λ (v : ℝ).
-      (𝟙 + r * r * v) * horner even_series (r * r) + neg (horner odd_series (r * r)) ≤± rat most in
-    let fit : Fits (horner (terms f) (r * r)) =
-      unfold eval in
-      subst Fits (eval-polynomial [ r * r ] (terms f) (var 0)) (
-        within (miss f) _ _ _ (tests f).0 (r * r)
-          (lin (square_nonneg r & ends ✕ ends) (reify atom) unfold follows in tt)) in
-    let slight = rat {R = ℝ} (1 // (2 ^ 75)) * w in
-    let sums : (Functions.cosh r - rat (1 // 1307674368000) * horner even_series (r * r) ≤± slight)
-        × (Functions.sinh r - rat (1 // 1307674368000) * r * horner odd_series (r * r) ≤± slight) =
-      unfold partial Sum.sum divided factorial in
+    let spaced = ap (spacing f) {x = j} (omega only binades) ∙ spacing-add f i (under_one f 0) in
+    let close = in_units f v (whole n * whole (2 ^ i)) m (
       lin
-        (exp_remainder 16 r w size (lin top (reify atom) unfold follows in tt)
-          & exp_remainder 16 (neg r) w (lin size (reify atom) unfold follows in tt)
-              (lin top (reify atom) unfold follows in tt)
-          & positive
-          & ^_mono w _ 15 positive top ✕ positive)
-        (reify atom) unfold follows in tt in
-    let even = rat (1 // 1307674368000) * horner even_series (r * r) in
-    let large : rat (999 // 1000) ≤ even =
-      lin (sums.0 & top & exp_lower r & exp_lower (neg r)) (reify atom) unfold follows in tt in
+        (near
+          & of_≡ (sym X.value ∙ (Fields-is fields).value)
+          & multiple (whole n) (of_≡ spaced)
+          & ≤±-mul m (whole (2 ^ 31)) _ _ (lin facts (reify atom) unfold follows in tt) lack_small)
+        (reify atom) unfold follows in tt) in
+    let a = n *ℕ (2 ^ i *ℕ 2 ^ 160) in
+    let b = count *ℕ (hid f *ℕ quarter_digits) in
+    let known =
+      close
+      & of_≡ (whole-mul n (2 ^ i *ℕ 2 ^ 160))
+      & multiple (whole n) (of_≡ (whole-mul (2 ^ i) (2 ^ 160)))
+      & of_≡ (whole-mul count (hid f *ℕ quarter_digits))
+      & multiple (whole (hid f *ℕ quarter_digits)) (of_≡ same) in
+    elim (far_lem (2 ^ i *ℕ 2 ^ 160) (hid f *ℕ quarter_digits) (gap f) (2 *ℕ hid f)
+      (all_from_lem (is_far f) 0 _ (swept f) i omega (omega only binades)) n count
+      (omega only (fields.ranges.0, pow_pos (prec f -ℕ 1))) fields.ranges.1) [
+        | inl above ↦
+            lin (known & whole_mono ℝ _ _ above & of_≡ (whole-add b (gap f))) (reify atom)
+              unfold follows in tt
+        | inr below ↦
+            lin (known & whole_mono ℝ _ _ below & of_≡ (whole-add a (gap f))) (reify atom)
+              unfold follows in tt
+      ]
+
+far_from_turns : {f : Format} {x : Float} {v m : ℝ}
+    → Is f x v
+    → Steps 𝟙 m
+    → (𝟙 ≤ m) ⊎ (m ≤ neg 𝟙)
+    → ¬ ((v ≤± limit f) × (v - m * π/2 ≤± closest f))
+far_from_turns X steps (inl above) near =
+    far_above X steps (lin (above & near) (reify atom) unfold follows in tt)
+far_from_turns {f} {x} {v} X steps (inr below) near =
+    let (is_finite, value) = neg_val x X.is_finite in
+    let Opposite : Is f (F.neg x) (neg v) = record {
+      is_finite = is_finite;
+      fit = neg-fits f x X.fit;
+      value = ap rat value ∙ rat-neg _ ∙ ap neg X.value;
+    } in
+    far_above Opposite (Steps-sub (Steps-whole 0) steps)
+      (lin (below & near) (reify atom) unfold follows in tt)
+
+-- ---- The reduction. The count c of half turns is whole, or for the cosine half of an odd number.
+
+abbrev left : (v c : ℝ) → ℝ
+left v c = v - (c + c) * π/2
+
+abbrev roughly : Format → (v c : ℝ) → ℝ
+roughly f v c = c * real (It.minus_pi_high f) + v
+
+-- What the lower parts of pi add to the excess.
+abbrev slack : Format → ℝ
+slack f = rat (1 // 28) * closest f
+
+abbrev middle_most : Format → ℝ
+middle_most binary32 = rat (1 // 600)
+middle_most binary64 = rat (1 // (10 ^ 7))
+
+abbrev IsCounted : Format → (v c : ℝ) → Type 0
+IsCounted f v c =
+    ((left v c ≤± rat (15744 // 10000))
+      × (roughly f v c - left v c ≤± rat (1 // 500))
+      × (v ≤± limit f))
+    × ((c * real (It.pi_middle f) ≤± middle_most f)
+        × (middle_most f ≤ rat (1 // 600))
+        × (unit f * middle_most f ≤ rat (7 // 10) * slack f)
+        × (c * real (It.pi_low f) ≤± rat (26 // 100) * slack f))
+    × (roughly f v c - c * (real (It.pi_middle f) + real (It.pi_low f)) - left v c
+        ≤± rat (1 // 800) * unit f * closest f)
+    × ((v ≤± 𝟙 → c ≤± rat (83 // 100))
+        × (real (It.pi_high f) + real (It.minus_pi_high f) ≤± 𝟘)
+        × In (rat (314 // 100)) (rat (315 // 100)) (real (It.pi_high f)))
+
+abbrev IsCount : Format → (v c : ℝ) → Type 0
+IsCount f v c = (v ≤± limit f) × (c - v * real (It.per_half_turn f) ≤± rat (5007 // 10000))
+
+counted : (f : Format) (v c : ℝ) → IsCount f v c → IsCounted f v c
+unfolding val
+counted binary32 _ c near =
+    lin
+      (near & ≤±-mul c (whole (2 ^ 29)) _ _ (lin near (reify atom) unfold follows in tt) lack_small)
+      (reify atom) unfold follows in tt
+counted binary64 _ c near =
+    lin
+      (near & ≤±-mul c (whole (2 ^ 29)) _ _ (lin near (reify atom) unfold follows in tt) lack_small)
+      (reify atom) unfold follows in tt
+
+abbrev size_of : Float → ℝ
+size_of x = rat (Q.abs (val x))
+
+-- The rough angle is a multiple of the spacing at 1, or isn't small.
+abbrev IsCoarse : Format → Float → Type 1
+IsCoarse f rough = Steps (spacing f (under_one f 0)) (real rough) ⊎ (rat (1 // 2) ≤ size_of rough)
+
+-- r is the rest, and e is what its excess should be.
+abbrev IsTurnedBack : Format → (t c r w a : ℝ) → Type 0
+IsTurnedBack f t c r w a =
+    let e = r - (t - c * (real (It.pi_middle f) + real (It.pi_low f))) in
+    (e ≤± unit f * w + rat (97 // 100) * slack f)
+    × (a - e ≤± rat (201 // 100) * unit f * (unit f * w + slack f))
+    × (r - t ≤± rat (1 // 500))
+    × (w ≤ whole 2)
+
+turned_back : {f : Format} {count rough : Float} {c t : ℝ} (v : ℝ)
+    → Is f count c
+    → Is f rough t
+    → IsCoarse f rough
+    → IsCounted f v c
+    → t ≤± rat (158 // 100)
+    → let rest = It.rest f count rough in
+      (a : ℝ) × Is f rest (real rest)
+      × Is f (It.excess f count rough) a
+      × IsTurnedBack f t c (real rest) (size_of rest) a
+unfolding fits
+turned_back {f} {count} {rough} {c} {t} v Count Rough coarse (_, parts, _, _) range =
+    let Middle = literal It.pi_middle (tt, tt) f in
+    let known = parts & range & unit_range f & (of_range f).1.1 & parts.1 ✕ (unit_range f).0 in
+    let (b, Taken, first) =
+      rounded (product Count Middle) (middle_most f)
+        (lin known (reify atom) unfold follows in tt) in
+    let taken = F.mul f count (It.pi_middle f) in
+    let made = difference Rough Taken in
+    let (Rest, second) = rounded_to made (lin (known & first) (reify atom) unfold follows in tt) in
+    let rest = It.rest f count rough in
+    let w = size_of rest in
+    let has = rat_size (val rest) refl in
+    let positive : 𝟘 ≤ w = lin has.most (reify atom) unfold follows in tt in
+    let before = known & first & second & has.most & positive ✕ unit_range f in
+    let facts =
+      before
+      & least (rat (16 // 10) + unit f * w) has (lin before (reify atom) unfold follows in tt) in
+    -- The rough angle leads what is taken from it, so the next difference is exact.
+    let j = under_one f 0 in
+    let Back = Held-neg f _ (fl-val f taken Taken.fit Taken.is_finite) in
+    let opposite = rat-neg (val taken) ∙ ap neg Taken.value in
+    let slight =
+      least (rat (1 // 2)) (rat_size _ opposite)
+        (lin (known & first) (reify atom) unfold follows in tt) in
+    let leads : Leads f (val rough) (Q.neg (val taken)) = elim coarse [
+      | inl steps ↦
+          Leads-of_Multiple f j _ _ (Multiple-of_Steps {f = f} {j = j} steps refl) Back (
+            short f j _
+              (lin (slight & start-under_one f 0 omega) (reify atom) unfold follows in tt))
+      | inr large ↦
+          Leads-of_≤ f _ _ (fl-val f rough Rough.fit Rough.is_finite) Back
+            (rat_reflects _ _ (lin (slight & large) (reify atom) unfold follows in tt))
+    ] in
+    let Moved =
+      undone made (fl-val f rough Rough.fit Rough.is_finite) leads (difference Rest Rough)
+        (lin (facts & of_≡ Rough.value & of_≡ opposite) (reify atom) unfold follows in tt) in
+    let most = rat (1001 // 1000) * unit f * w + rat (98 // 100) * slack f in
+    let some : rat (1 // (2 ^ 68)) ≤ most = lin facts (reify atom) unfold follows in tt in
+    let part : 𝟘 ≤ unit f * w =
+      lin (positive & positive ✕ (unit_range f).0) (reify atom) unfold follows in tt in
+    let near = (of_range f).1.1.0 in
+    let sizes : (most ≤ 𝟙) × (real rest - t ≤± rat (1 // 500)) × (w ≤ whole 2) =
+      lin facts (reify atom) unfold follows in tt in
+    let all =
+      first
+      & second
+      & parts.2
+      & parts.3
+      & part
+      & near
+      & sizes
+      & some ✕ (unit_range f).1
+      & (unit_range f).1 in
+    let (_, Partial, third) =
+      rounded (fused Count Middle Moved) most (lin all (reify atom) unfold follows in tt) in
+    let (a, Excess, fourth) =
+      rounded (fused Count (literal It.pi_low (tt, tt) f) Partial) most
+        (lin (all & third) (reify atom) unfold follows in tt) in
+    (a, Rest, Excess, (lin all (reify atom) unfold follows in tt,
+      lin
+        (third
+          & fourth
+          & part
+          & part ✕ (unit_range f).0
+          & near
+          & near ✕ (unit_range f).0
+          & unit_range f)
+        (reify atom) unfold follows in tt,
+      sizes.1, sizes.2))
+
+-- The rough angle t may itself be too large, by what the last excess b has more than a.
+settles : {f : Format} {x rest excess : Float} {v c b : ℝ} (t a : ℝ)
+    → Is f x v
+    → Steps 𝟙 (c + c)
+    → (𝟙 ≤ c + c) ⊎ (c + c ≤ neg 𝟙)
+    → IsCounted f v c
+    → Is f rest (real rest)
+    → Is f excess b
+    → IsTurnedBack f t c (real rest) (size_of rest) a
+    → let gained = t - roughly f v c in
+      (gained ≤± rat (1008 // 1000) * unit f * size_of rest)
+        × (b - (a + gained)
+            ≤± unit f * (rat (1 // 1000) * size_of rest + rat (105 // 100) * slack f))
+      → Settles f (It.small_sin f rest excess) (sin (left v c))
+settles {f} {rest} {v} {c} t a X steps some counts Rest Excess turned gains =
+    let w = size_of rest in
+    let has = rat_size (val rest) refl in
+    let positive : 𝟘 ≤ w = lin has.most (reify atom) unfold follows in tt in
     let part : 𝟘 ≤ unit f * w =
       lin (positive & positive ✕ unit_range f) (reify atom) unfold follows in tt in
-    ≤±_cancel even (p - tanh r) _ (lin large (reify atom) unfold follows in tt) (
-      lin
-        (≤±-mul _ _ _ _ size fit
-          & multiple w (of_≡ (rat-mul (nat (95 *ℕ 10 ^ 9)) (unit_error f)))
-          & sums.1
-          & ≤±-mul _ _ _ _ (of_exp r).1 sums.0
-          & of_≡ (tanh-mul-cosh r)
-          & large ✕ part
-          & positive
-          & positive ✕ unit_range f)
-        (reify atom) unfold follows in tt)
-
-bend_is : {f : Format} {x : Float} {r : ℝ} (w : ℝ)
-    → Is f x r
-    → (r ≤± w) × (w ≤ widest)
-    → (b : ℝ) × Is f (It.tanh_bend f x) b
-      × ((r * b ≤± rat (12 // 1000) * w) × (r * b + r - tanh r ≤± rat (1 // 10) * unit f * w))
-bend_is {f} {r} w R sizes =
-    let plain =
-      given 𝟙 r (ball Q.𝟘 (1733 // 10000) Q.𝟘) R (lin sizes (reify atom) unfold follows in tt) in
-    let square = plainly (mul plain plain) in
-    let (_, is_finite, close, centered, small) = tests f in
-    let (b, Bend, near) =
-      (plainly (mul square (by_horner square (It.tanh_terms f)))).holds is_finite in
+    let near = (of_range f).1.1 in
     let facts =
-      near
-      & passes close
-      & passes centered
-      & passes small
-      & (rat_size (bend_ball f).middle refl).most
-      & of_≡ (rat-mul (1 // 40) (unit_error f))
-      & unit_range f in
-    (b, Bend,
-      lin
-        (series f r w sizes
-          & ≤±-mul r w b (rat (12 // 1000)) sizes.0 (lin facts (reify atom) unfold follows in tt)
-          & ≤±-mul r w (b - bend f r) (rat (1 // 40) * unit f) sizes.0
-              (lin facts (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt)
-
--- ---- The quotient. It is the y at which this is 0, where c is the power of two and t is the rest's tangent.
-
-abbrev remainder : (c t y : ℝ) → ℝ
-remainder c t y = (𝟙 - y) * (𝟙 + t) - c * (𝟙 + y) * (𝟙 - t)
-
-abbrev IsQuotient : Format → (c t y : ℝ) → Type 0
-IsQuotient f c t y =
-    In 𝟘 (rat (1 // 2)) c
-    × (t ≤± rat (176 // 1000))
-    × In (rat (17 // 100)) 𝟙 y
-    × (remainder c t y ≤± rat (41 // 1000) * unit f)
-
-abbrev denominator : (c t : ℝ) → ℝ
-denominator c t = (𝟙 - c) * t + (𝟙 + c)
-
-coarse_is : (f : Format)
-    → let j = F.low f -ℕ 10 in
-      Is f (It.coarse f) (rat (3 // 2) * start f j)
-      × ((spacing f j - rat (1 // 1024) ≤± 𝟘) × In (whole 100) (whole (2 ^ 50)) (start f j))
-unfolding fits val
-coarse_is binary32 = (restated _ (number tt) (lin tt (reify atom) unfold follows in tt),
-    lin tt (reify atom) unfold follows in tt)
-coarse_is binary64 = (restated _ (number tt) (lin tt (reify atom) unfold follows in tt),
-    lin tt (reify atom) unfold follows in tt)
-
-coarsely : {f : Format} {x : Float} (v : ℝ)
-    → Rounds f x (v + rat (3 // 2) * start f (F.low f -ℕ 10))
-    → v ≤± whole 2
-    → (q : ℝ) × Is f (F.sub f x (It.coarse f)) q
-      × Steps (rat (1 // 1024)) q
-      × (q - v ≤± rat (1 // 2048))
-coarsely {f} v made size =
-    let j = F.low f -ℕ 10 in
-    let (Coarse, grid) = coarse_is f in
-    let known = size & grid & of_≡ made.value in
-    let facts =
-      known
-      & in_binade f j made.exact (
-          lin
-            (known
-              & least (rat (7 // 4) * start f j) (rat_size _ made.value)
-                  (lin known (reify atom) unfold follows in tt))
-            (reify atom) unfold follows in tt) in
-    let Sum = result made (lin known (reify atom) unfold follows in tt) in
-    (_, within_double Sum Coarse (lin facts (reify atom) unfold follows in tt),
-      Steps-same _
-        (Steps-sub (Steps-large f j Sum (lin facts (reify atom) unfold follows in tt))
-          (Steps-large f j Coarse (lin facts (reify atom) unfold follows in tt)))
-        (lin grid (reify atom) unfold follows in tt),
-      lin facts (reify atom) unfold follows in tt)
-
-guessed : {f : Format} {power x : Float} {c near : ℝ} (t y : ℝ)
-    → Is f power c
-    → Is f x near
-    → near - t ≤± whole 12 * unit f
-    → IsQuotient f c t y
-    → (i : ℝ) × (q : ℝ) × (Is f (It.inverse f power x) i
-        × Is f (It.guess f power x) q
-        × Steps (rat (1 // 1024)) q)
-      × ((i ≤± rat (122 // 100))
-          × (i * denominator c t - 𝟙 ≤± whole 21 * unit f)
-          × (y - q ≤± rat (1 // 2000)))
-guessed {f} {c} {near} t y Power Near off (powers, size, value, left) =
-    let known = powers & size & off & unit_range f in
-    let ends : near ≤± rat (18 // 100) = lin known (reify atom) unfold follows in tt in
-    let (a, Less, first) =
-      rounded (difference (one_is f) Power) 𝟙 (lin known (reify atom) unfold follows in tt) in
-    let (b, More, second) =
-      rounded (sum (one_is f) Power) (rat (3 // 2)) (lin known (reify atom) unfold follows in tt) in
-    let d = denominator c t in
-    let range : In (rat (824 // 1000)) (rat (159 // 100)) d =
-      lin (powers & size & powers ✕ size) (reify atom) unfold follows in tt in
-    let sums : (a * near + b - d ≤± rat (137 // 10) * unit f)
-        × (b * near + a - y * d ≤± whole 20 * unit f) =
-      lin
-        (first
-          & second
-          & left
-          & unit_range f
-          & ≤±-mul _ _ _ _ first ends
-          & ≤±-mul _ _ _ _ second ends
-          & ≤±-mul (𝟙 - c) 𝟙 _ _ (lin powers (reify atom) unfold follows in tt) off
-          & ≤±-mul (𝟙 + c) (rat (3 // 2)) _ _ (lin powers (reify atom) unfold follows in tt) off)
-        (reify atom) unfold follows in tt in
-    let (e, Under, third) =
-      rounded (fused Less Near More) (rat (16 // 10))
-        (lin (sums.0 & range & unit_range f) (reify atom) unfold follows in tt) in
-    let moved : e - d ≤± rat (154 // 10) * unit f =
-      lin (sums.0 & third & unit_range f) (reify atom) unfold follows in tt in
-    let large : rat (823 // 1000) ≤ e =
-      lin (moved & range & unit_range f) (reify atom) unfold follows in tt in
-    let (z, made, back) = quotient (one_is f) Under (lin large (reify atom) unfold follows in tt) in
-    let small =
-      ≤±_cancel e z (rat (1216 // 1000)) (lin large (reify atom) unfold follows in tt)
-        (lin (large & of_≡ back) (reify atom) unfold follows in tt) in
-    let (i, Inverse, fourth) =
-      rounded made (rat (1216 // 1000)) (lin small (reify atom) unfold follows in tt) in
-    let inverse : (i ≤± rat (122 // 100)) × (i * d - 𝟙 ≤± whole 21 * unit f) =
-      lin
-        (small
-          & fourth
-          & unit_range f
-          & of_≡ back
-          & ≤±-mul _ _ _ _ small moved
-          & ≤±-mul _ _ d (rat (159 // 100)) fourth (lin range (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt in
-    let (n, Over, fifth) = rounded (fused More Near Less) (whole 2) (
-      lin
-        (sums.1
-          & unit_range f
-          & ≤±-mul y 𝟙 d (rat (159 // 100)) (lin value (reify atom) unfold follows in tt)
-              (lin range (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt) in
-    let close : n * i - y ≤± rat (1 // 100000) =
-      lin
-        (unit_range f
-          & ≤±-mul y 𝟙 _ _ (lin value (reify atom) unfold follows in tt) inverse.1
-          & ≤±-mul (n - y * d) (whole 23 * unit f) _ _
-              (lin (sums.1 & fifth & unit_range f) (reify atom) unfold follows in tt) inverse.0)
-        (reify atom) unfold follows in tt in
-    let (q, Guess, steps, last) =
-      coarsely (n * i) (fused Over Inverse (coarse_is f).0)
-        (lin (close & value) (reify atom) unfold follows in tt) in
-    (i, q, (Inverse, Guess, steps), (inverse.0, inverse.1,
-      lin (close & last) (reify atom) unfold follows in tt))
-
--- The power of two is a multiple of 2 ^ -10, or less than that.
-abbrev IsCoarse : ℝ → Type 1
-IsCoarse c = Steps 𝟙 (whole 1024 * c) ⊎ (c ≤ rat (1 // 2048))
-
-abbrev HasTerms : Format → (power guess : Float) (c q : ℝ) → Type 1
-HasTerms f power guess c q =
-    let below = F.sub f (It.one f) guess in
-    let above = F.mul_add f guess power power in
-    (s : ℝ) × (d : ℝ) × (Is f (F.add f below above) s × Is f (F.sub f below above) d)
-    × ((s - (𝟙 - q + (q * c + c)) ≤± rat (6 // 1000) * unit f)
-        × (d - (𝟙 - q - (q * c + c)) ≤± rat (6 // 1000) * unit f))
-
-short_sums : {f : Format} {x : Float} {v : ℝ}
-    → Rounds f x v
-    → Steps 𝟙 (whole (2 ^ 20) * v)
-    → v ≤± whole 2
-    → Is f x v
-short_sums {f} {v} made steps size =
-    exact f (under_one f 0) made
-      (Steps-same v (Steps-times steps (fine f)) (lin tt (reify atom) unfold follows in tt))
-      (lin (size & start-under_one f 0 omega) (reify atom) unfold follows in tt)
-  where
-    fine : (f : Format) → Steps (spacing f (under_one f 0)) (rat (1 // (2 ^ 20)))
-    fine binary32 = record {
-      forward = 2 ^ 3;
-      back = 0;
-      value = lin tt (reify atom) unfold follows in tt;
-    }
-    fine binary64 = record {
-      forward = 2 ^ 32;
-      back = 0;
-      value = lin tt (reify atom) unfold follows in tt;
-    }
-
-two_terms : {f : Format} {power guess : Float} {c q : ℝ} (t y : ℝ)
-    → Is f power c
-    → Is f guess q
-    → Steps (rat (1 // 1024)) q
-    → IsQuotient f c t y
-    → y - q ≤± rat (1 // 2000)
-    → IsCoarse c
-    → HasTerms f power guess c q
-two_terms {f} {c} {q} _ _ Power Guess steps (powers, _, value, _) close (inl coarse) =
-    let sizes = powers & value & close & powers ✕ value & powers ✕ close in
-    let count : Steps 𝟙 (whole 1024 * q) = record {
-      forward = steps.forward;
-      back = steps.back;
-      value = lin steps.value (reify atom) unfold follows in tt;
-    } in
-    let less = Steps-times (Steps-whole 1024) (Steps-sub (Steps-whole 1024) count) in
-    let more = Steps-times coarse (Steps-add (Steps-whole 1024) count) in
-    let Below =
-      short_sums (difference (one_is f) Guess)
-        (Steps-same _ less (lin tt (reify atom) unfold follows in tt))
-        (lin sizes (reify atom) unfold follows in tt) in
-    let Above =
-      short_sums (fused Guess Power Power)
-        (Steps-same _ more (lin tt (reify atom) unfold follows in tt))
-        (lin sizes (reify atom) unfold follows in tt) in
-    (_, _,
-      (short_sums (sum Below Above)
-          (Steps-same _ (Steps-add less more) (lin tt (reify atom) unfold follows in tt))
-          (lin sizes (reify atom) unfold follows in tt),
-        short_sums (difference Below Above)
-          (Steps-same _ (Steps-sub less more) (lin tt (reify atom) unfold follows in tt))
-          (lin sizes (reify atom) unfold follows in tt)),
-      lin (unit_range f) (reify atom) unfold follows in tt)
-two_terms {f} {c} {q} t y Power Guess _ (powers, size, value, left) close (inr slight) =
-    let small : c ≤± rat (1 // 2048) = lin (powers & slight) (reify atom) unfold follows in tt in
-    let other =
-      ≤±-mul _ _ (𝟙 - t) (rat (1176 // 1000))
-        (≤±-mul _ _ (𝟙 + y) (whole 2) small (lin value (reify atom) unfold follows in tt))
-        (lin size (reify atom) unfold follows in tt) in
-    let nearly = stable (𝟙 - y) (rat (14 // 10000)) λ wrong.
-      lin (left & other & unit_range f & size & wrong & wrong ✕ size) (reify atom)
-        unfold follows in tt in
-    let facts =
-      nearly
-      & value
-      & close
+      counts.0
+      & counts.2
+      & turned.0
+      & turned.3
+      & gains.0
+      & has.most
+      & near
       & unit_range f
-      & ≤±-mul _ _ (𝟙 + q) (rat (2001 // 1000)) small
-          (lin (value & close) (reify atom) unfold follows in tt) in
-    let (_, Below, first) =
-      rounded (difference (one_is f) Guess) (rat (19 // 10000))
-        (lin facts (reify atom) unfold follows in tt) in
-    let (_, Above, second) =
-      rounded (fused Guess Power Power) (rat (1 // 1000))
-        (lin facts (reify atom) unfold follows in tt) in
-    let (s, Slope, third) =
-      rounded (sum Below Above) (rat (3 // 1000))
-        (lin (facts & first & second) (reify atom) unfold follows in tt) in
-    let (d, Gap, fourth) =
-      rounded (difference Below Above) (rat (3 // 1000))
-        (lin (facts & first & second) (reify atom) unfold follows in tt) in
-    (s, d, (Slope, Gap),
-      lin (unit_range f & first & second & third & fourth) (reify atom) unfold follows in tt)
-
-abbrev IsFar : Format → Float → ℝ → Type 1
-IsFar f x y = (v : ℝ) × Rounds f x v × ((v - y ≤± rat (8 // 100) * unit f) × (rat (17 // 100) ≤ y))
-
-corrected : {f : Format} {power rest low x : Float} {c r l near : ℝ} (y : ℝ)
-    → Is f power c
-    → Is f rest r
-    → Is f low l
-    → Is f x near
-    → IsCoarse c
-    → (l ≤± rat (21 // 10000)) × (near - (r + l) ≤± whole 12 * unit f)
-    → IsQuotient f c (r + l) y
-    → IsFar f (It.corrected f power rest low x) y
-corrected {f} {c} {r} {l} y Power Rest Low Near coarse (slight, off) it =
-    let (powers, size, value, left) = it in
-    let (i, q, (Inverse, Guess, steps), (small, inverse, close)) =
-      guessed (r + l) y Power Near off it in
-    let (s, d, (Slope, Gap), errors) = two_terms (r + l) y Power Guess steps it close coarse in
-    let wanted = (y - q) * denominator c (r + l) in
-    let near : (r + l) * s + d - wanted ≤± rat (481 // 10000) * unit f =
-      lin (left & errors.1 & ≤±-mul _ _ _ _ size errors.0 & unit_range f) (reify atom)
-        unfold follows in tt in
-    let facts =
-      near
-      & unit_range f
-      & ≤±-mul _ _ (denominator c (r + l)) (rat (159 // 100)) close
-          (lin (powers & size & powers ✕ size) (reify atom) unfold follows in tt)
-      & ≤±-mul _ _ s (rat (142 // 100)) slight (
-          lin (errors.0 & unit_range f & powers & value & close & powers ✕ value & powers ✕ close)
-            (reify atom) unfold follows in tt) in
-    let (_, Partial, first) =
-      rounded (fused Rest Slope Gap) (rat (38 // 10000))
-        (lin facts (reify atom) unfold follows in tt) in
-    let (m, Left, second) =
-      rounded (fused Low Slope Partial) (rat (8 // 10000))
-        (lin (facts & first) (reify atom) unfold follows in tt) in
-    (_, fused Left Inverse Guess,
-      (lin
-        (unit_range f
-          & ≤±-mul _ _ _ _ close inverse
-          & ≤±-mul (m - wanted) (rat (53 // 1000) * unit f) _ _
-              (lin (near & first & second & unit_range f) (reify atom) unfold follows in tt) small)
-        (reify atom) unfold follows in tt,
-      value.0))
-
--- The size is r + e less k halves of ln 2, where e is tiny.
-is_quotient : (f : Format) (a k r e t : ℝ)
-    → a + rat (1 // 2) * k * ln_2 ≡ r + e
-    → In (neg (whole 60)) (neg 𝟙) k × (r ≤± widest) × (e ≤± neg (rat (11 // 100) * unit f * k))
-    → (t ≤± rat (1755 // 10000)) × (t - (tanh r + e) ≤± rat (2 // 100) * unit f)
-    → IsQuotient f (exp2 k) t (tanh a)
-is_quotient f a k r e t is (few, rest, slight) (size, off) =
-    let c = exp2 k in
-    let y = tanh a in
-    let p = tanh r in
-    let g = exp (neg (r + r)) in
-    let h = exp (neg (e + e)) in
-    let positive : 𝟘 ≤ c = exp_nonneg _ in
-    let powers : In 𝟘 (rat (1 // 2)) c =
-      lin (positive & exp2_mono k (neg (whole 1)) few.1 & of_≡ (exp2-neg-whole 1)) (reify atom)
-        unfold follows in tt in
-    let little : e ≤± whole 7 * unit f =
-      lin (slight & unit_range f & few & few ✕ unit_range f) (reify atom) unfold follows in tt in
-    let line : h - 𝟙 + (e + e) ≤± rat (1 // 10000) * unit f =
+      & positive ✕ unit_range f
+      & near.0 ✕ unit_range f in
+    let large = stable (whole 25 * slack f) w λ wrong.
+      far_from_turns X steps some (lin (facts & wrong) (reify atom) unfold follows in tt) in
+    let unit_pos : 𝟘 ≤ unit f = lin (unit_range f) (reify atom) unfold follows in tt in
+    small_sin (left v c) (slack f) Rest has Excess (
       lin
-        (exp_first (neg (e + e)) (whole 14 * unit f) (lin little (reify atom) unfold follows in tt)
-            (lin (unit_range f) (reify atom) unfold follows in tt)
-          & unit_range f
-          & unit_range f ✕ unit_range f)
-        (reify atom) unfold follows in tt in
-    let tangent : p ≤± rat (176 // 1000) =
-      lin (size & off & little & unit_range f) (reify atom) unfold follows in tt in
-    let split =
-      (of_exp a).0
-      ∙ ap (λ v. v * (𝟙 + y))
-          (exp_reduced (neg (a + a)) k (neg (r + r) + neg (e + e))
-              (to_≡ (lin (of_≡ is) (reify atom) unfold follows in tt))
-            ∙ ap (λ v. c * v) (exp-add _ _)) in
-    let value : In (rat (17 // 100)) 𝟙 y =
-      let grown = rat {R = ℝ} (344 // 1000) in
-      let lower : rat (141 // 100) ≤ exp grown =
-        unfold partial Sum.sum divided factorial in
-        lin
-          (exp_remainder 5 grown grown (lin tt (reify atom) unfold follows in tt)
-            (lin tt (reify atom) unfold follows in tt))
-          (reify atom) unfold follows in tt in
-      let large = ≤_trans _ _ _ lower (
-        exp_mono grown (a + a) (
-          lin (of_≡ is & rest & little & unit_range f & few.1 & ln_2_bounds & few.1 ✕ ln_2_bounds)
-            (reify atom) unfold follows in tt)) in
-      let small : exp (neg (a + a)) ≤ rat (100 // 141) =
-        lin (large ✕ exp_nonneg (neg (a + a)) & of_≡ (exp-neg (a + a))) (reify atom)
-          unfold follows in tt in
-      lin (of_≡ (of_exp a).0 & (of_exp a).1 & small ✕ (of_exp a).1.0) (reify atom)
-        unfold follows in tt in
-    -- c * e is small, since c falls faster than k grows.
-    let damped : c * e ≤± rat (8 // 100) * unit f =
-      let undo =
-        of_≡ (
-          sym (exp2-add k (neg 𝟙 - k))
-          ∙ ap exp2 {y = neg (whole 1)} (ring (reify atom) unfold alike in tt))
-        & of_≡ (exp2-neg-whole 1) in
-      let steep : neg (rat (69 // 100) * k) ≤ exp2 (neg 𝟙 - k) =
-        lin (exp_lower ((neg 𝟙 - k) * ln_2) & few.1 & few.1 ✕ ln_2_bounds) (reify atom)
-          unfold follows in tt in
-      let product : neg (c * k) ≤ rat (725 // 1000) =
-        lin (undo & steep ✕ positive) (reify atom) unfold follows in tt in
-      let some : 𝟘 ≤ unit f = lin (unit_range f) (reify atom) unfold follows in tt in
-      lin (slight ✕ positive & product ✕ some & some) (reify atom) unfold follows in tt in
-    let curve =
-      ≤±_cancel (𝟙 + p) (g - 𝟙 + (p + p)) (rat (76 // 1000))
-        (lin tangent (reify atom) unfold follows in tt)
-        (lin (of_≡ (of_exp r).0 & tangent & tangent ✕ tangent & square_nonneg p) (reify atom)
-          unfold follows in tt) in
-    let factor : g * (𝟙 + p + e) ≤± whole 2 =
-      lin
-        (of_≡ (of_exp r).0
-          & tangent
-          & unit_range f
-          & ≤±-mul g (whole 2) _ _ (lin (curve & tangent) (reify atom) unfold follows in tt) little)
-        (reify atom) unfold follows in tt in
-    let inner : c * (g * h * (𝟙 + p + e) - (𝟙 - p - e)) ≤± rat (63 // 10000) * unit f =
-      lin
-        (≤±-mul _ _ _ _ damped curve
-          & ≤±-mul c (rat (1 // 2)) _ _ (lin powers (reify atom) unfold follows in tt)
-              (≤±-mul _ _ _ _ line factor)
-          & ≤±-mul _ _ (g * e) (rat (1 // 100000)) damped (
-              lin
-                (unit_range f
-                  & ≤±-mul g (whole 2) _ _ (lin (curve & tangent) (reify atom) unfold follows in tt)
-                      little)
-                (reify atom) unfold follows in tt)
-          & multiple (c * (𝟙 - (e + e))) (of_≡ (of_exp r).0)
-          & unit_range f)
-        (reify atom) unfold follows in tt in
-    (powers, lin size (reify atom) unfold follows in tt, value,
-      lin
-        (multiple (𝟙 + p + e) (of_≡ split)
-          & ≤±-mul (𝟙 + y) (whole 2) _ _ (lin value (reify atom) unfold follows in tt) inner
-          & unit_range f
-          & ≤±-mul _ _ (𝟙 - y + c * (𝟙 + y)) (rat (142 // 100)) off
-              (lin (powers & value & powers ✕ value) (reify atom) unfold follows in tt))
+        (facts
+          & least (rat (15746 // 10000)) has (lin facts (reify atom) unfold follows in tt)
+          & large
+          & large ✕ unit_pos
+          & turned.1
+          & gains.1
+          & part ✕ unit_range f)
         (reify atom) unfold follows in tt)
 
-is_coarse : {k : ℝ} → Steps 𝟙 k → IsCoarse (exp2 k)
-is_coarse {k} K =
-    let order : K.back ≤ℕ K.forward +ℕ 10 ⊎ K.forward +ℕ 11 ≤ℕ K.back = omega in
-    elim order [
-      | inl few ↦
-          let n = K.forward +ℕ 10 -ℕ K.back in
-          let count = of_≡ (
-            sym (whole-add n K.back)
-            ∙ ap (whole {R = ℝ}) (omega only few)
-            ∙ whole-add K.forward 10) in
-          let power =
-            sym (exp2-whole n)
-            ∙ ap exp2 (to_≡ (lin (count & K.value) (reify atom) unfold follows in tt))
-            ∙ exp2-add k (whole 10)
-            ∙ ap (λ v. exp2 k * v) (exp2-whole 10) in
-          inl (
-            Steps-same _ (Steps-whole (2 ^ n)) (lin (of_≡ power) (reify atom) unfold follows in tt))
-      | inr many ↦ inr (
-          lin
-            (exp2_mono k (neg (whole 11)) (
-                lin (K.value & whole_mono ℝ _ _ many & of_≡ (whole-add K.forward 11)) (reify atom)
-                  unfold follows in tt)
-              & of_≡ (exp2-neg-whole 11))
-            (reify atom) unfold follows in tt)
-    ]
-
--- ---- Any size
-
-pub saturation_is : (f : Format)
-    → Is f (It.saturation f) (whole 20)
-      × Is f (It.lit f 0 0) 𝟘
-      × (real (It.twos_per_size f) ≤± rat (29 // 10))
-unfolding fits val
-saturation_is binary32 = (restated _ (number tt) (lin tt (reify atom) unfold follows in tt),
-    restated _ (number tt) (lin tt (reify atom) unfold follows in tt),
-    lin tt (reify atom) unfold follows in tt)
-saturation_is binary64 = (restated _ (number tt) (lin tt (reify atom) unfold follows in tt),
-    restated _ (number tt) (lin tt (reify atom) unfold follows in tt),
-    lin tt (reify atom) unfold follows in tt)
-
-reduction : (f : Format) (a k : ℝ)
-    → In 𝟘 (whole 20) a × (k - a * real (It.twos_per_size f) ≤± rat (1 // 2))
-    → let e = k * (rat (1 // 2) * ln_2 - real (It.step_high f)) in
-      ((k * real (It.step_high f) + a ≤± widest)
-        × In (neg (whole 60)) (rat (1 // 2)) k
-        × (rat (1 // 4) ≤ real (It.step_high f))
-        × (neg (whole 3 * a) - rat (1 // 2) ≤ k))
-      × (k ≤ 𝟘
-          → (e ≤± neg (rat (11 // 100) * unit f * k))
-            × (e ≤± whole 7 * unit f)
-            × (k * real (It.step_low f) - e ≤± rat (1 // 10000) * unit f))
+quarter :
+    (f : Format) → Steps (spacing f (under_one f 0)) (rat (1 // 2) * real (It.minus_pi_high f))
 unfolding val
-reduction binary32 _ _ near = (lin near (reify atom) unfold follows in tt,
-    λ sign. lin (near & sign & sign ✕ ln_2_near) (reify atom) unfold follows in tt)
-reduction binary64 _ _ near = (lin near (reify atom) unfold follows in tt,
-    λ sign. lin (near & sign & sign ✕ ln_2_near) (reify atom) unfold follows in tt)
+quarter binary32 = record {
+  forward = 0;
+  back = 0xc90fda;
+  value = lin tt (reify atom) unfold follows in tt;
+}
+quarter binary64 = record {
+  forward = 0;
+  back = 0x1921fb54442d18;
+  value = lin tt (reify atom) unfold follows in tt;
+}
 
-pub chosen : {f : Format} {x y : Float} {a b : ℝ}
-    → Is f x a
-    → Is f y b
-    → (first second : Float)
-    → (¬ (b ≤ a) → It.if_below x y first second ≡ first)
-      × (b ≤ a → It.if_below x y first second ≡ second)
-unfolding It.if_below
-chosen {x} {y} X Y first second =
-    let (sound, complete) = lt_iff x y X.is_finite Y.is_finite in
-    let values = of_≡ X.value & of_≡ Y.value in
-    let pick = λ (test : Bool). cond test first second in
-    (λ below. ap pick (
-        is_true (F.lt x y) (
-          complete
-            λ wrong. below (lin (values & rat_mono _ _ wrong) (reify atom) unfold follows in tt))),
-      λ above. ap pick (
-        is_false (F.lt x y) λ test.
-          sound test (rat_reflects _ _ (lin (values & above) (reify atom) unfold follows in tt))))
-
-abbrev shifted_twos : Format → Float → Float
-shifted_twos f size = F.mul_add f size (It.twos_per_size f) (It.shift f)
-
-abbrev of_size : Format → Float → Float
-of_size f size =
-    It.tanh_of_size f size (F.sub f (shifted_twos f size) (It.shift f))
-      (It.scaled f (It.one f) (shifted_twos f size))
-
-moderate : {f : Format} {x : Float} {a : ℝ}
-    → Is f x a
-    → ¬ (a ≤ 𝟘) × (a ≤ whole 20)
-    → IsFinite (shifted_twos f x)
-      × (((a ≤ 𝟙) × Settles f (of_size f x) (tanh a)) ⊎ IsFar f (of_size f x) (tanh a))
+-- From 1 on, the first step is exact.
+rough_exactly : {f : Format} {x count : Float} {v c : ℝ}
+    → Is f x v
+    → Is f count c
+    → Steps 𝟙 (c + c)
+    → Steps (spacing f (under_one f 0)) v
+    → IsCounted f v c
+    → let rough = F.mul_add f count (It.minus_pi_high f) x in
+      Is f rough (roughly f v c) × IsCoarse f rough
 unfolding fits
-moderate {f} {x} {a} X range =
-    let (k, count, near) =
-      shifted _ (fused X (literal It.twos_per_size (tt, tt) f) (shift_is f).0) (
-        lin
-          (of_format f
-            & ≤±-mul a (whole 20) _ _ (lin range (reify atom) unfold follows in tt)
-                (saturation_is f).2)
-          (reify atom) unfold follows in tt) in
-    let (sizes, errors) = reduction f a k (lin (range & near) (reify atom) unfold follows in tt) in
-    let steps = Shifted-steps count in
-    let Twos = unshifted count in
-    let High = literal It.step_high (tt, tt) f in
-    let pick = chosen Twos (saturation_is f).1 in
-    ((Shifted-is count).0.is_finite,
-      elim (zero_or_large steps (lin tt (reify atom) unfold follows in tt)) [
-        | inr (inl above) ↦ absurd (lin (sizes & above) (reify atom) unfold follows in tt)
-        | inl none ↦
-            let facts = range & sizes & none & none ✕ sizes.2 in
-            let Rest =
-              unchanged (fused Twos High X) X (lin facts (reify atom) unfold follows in tt) in
-            let (_, Bend, close) = bend_is a Rest (lin facts (reify atom) unfold follows in tt) in
-            let all = close & range.0 & range.0 ✕ unit_range f in
-            inl (lin facts (reify atom) unfold follows in tt,
-              subst (λ r. Settles f r (tanh a))
-                (sym ((pick _ _).1 (lin none (reify atom) unfold follows in tt))) (_,
-                  rat (1 // 2) * a, fused Rest Bend Rest,
-                  (lin all (reify atom) unfold follows in tt,
-                    inl (lin all (reify atom) unfold follows in tt)),
-                  lin range (reify atom) unfold follows in tt))
-        | inr (inr below) ↦
-            let j = under_one f 3 in
-            let facts = sizes & below & start-under_one f 3 omega in
-            let r = k * real (It.step_high f) + a in
-            let Rest =
-              exact f j (fused Twos High X)
-                (Steps-add
-                  (Steps-times steps
-                    (Steps-large f j High (lin facts (reify atom) unfold follows in tt)))
-                  (Steps-large f j X (lin facts (reify atom) unfold follows in tt)))
-                (lin facts (reify atom) unfold follows in tt) in
-            let (_, Bend, close) =
-              bend_is widest Rest (lin sizes (reify atom) unfold follows in tt) in
-            let lacks = errors (lin below (reify atom) unfold follows in tt) in
-            let known = close & sizes.0 & lacks.1 & lacks.2 & unit_range f in
-            let (_, Lost, first) =
-              rounded (product Twos (literal It.step_low (tt, tt) f)) (rat (1 // 1000000))
-                (lin known (reify atom) unfold follows in tt) in
-            let (l, Low, second) =
-              rounded (fused Rest Bend Lost) (rat (209 // 100000))
-                (lin (known & first) (reify atom) unfold follows in tt) in
-            let (_, Near, third) =
-              rounded (fused Rest Bend Rest) 𝟙 (lin known (reify atom) unfold follows in tt) in
-            let all = known & first & second & third in
-            inr (
-              subst (λ r. IsFar f r (tanh a))
-                (sym ((pick _ _).0 (lin below (reify atom) unfold follows in tt)))
-                (corrected (tanh a)
-                  (power_of_two count (lin sizes (reify atom) unfold follows in tt)) Rest Low Near
-                  (is_coarse steps) (lin all (reify atom) unfold follows in tt)
-                  (is_quotient f a k r (k * (rat (1 // 2) * ln_2 - real (It.step_high f))) (r + l)
-                    (ring (reify atom) unfold alike in tt)
-                    (lin facts (reify atom) unfold follows in tt, sizes.0, lacks.0)
-                    (lin all (reify atom) unfold follows in tt))))
+rough_exactly {f} {v} {c} X Count whole_count steps counts =
+    let j = under_one f 0 in
+    let all : Steps (spacing f j) (roughly f v c) =
+      Steps-same _ (Steps-add (Steps-times whole_count (quarter f)) steps)
+        (lin tt (reify atom) unfold follows in tt) in
+    let Rough =
+      exact f j (fused Count (literal It.minus_pi_high (tt, tt) f) X) all
+        (lin (counts.0 & start-under_one f 0 omega) (reify atom) unfold follows in tt) in
+    (Rough, inl (subst (Steps _) (sym Rough.value) all))
+
+-- ---- The sign
+
+half_turns : {f : Format} {s : Float} {k : ℝ} (count : Shifted f s k) (angle : ℝ) (parity : ℕ)
+    → count.digits % 2 ≡ parity
+    → sin (angle + (k + k) * π/2) ≡ turned (2 *ℕ parity) angle
+half_turns {f} {k} count angle parity is =
+    let value : k + whole (shift f) ≡ whole count.digits =
+      to_≡ (lin count.value (reify atom) unfold follows in tt) in
+    let moved = λ (n : ℕ) (r : ℝ).
+      ap (λ v. sin (r + v * π/2)) (sym (whole-mul 2 n))
+      ∙ sin-turns (2 *ℕ n) r
+      ∙ turned-mod (2 *ℕ n) r in
+    sym (
+      moved (shift f) (angle + (k + k) * π/2) ∙ ap (λ i. turned i (angle + (k + k) * π/2)) (even f))
+    ∙ ap sin (to_≡ (lin (multiple π/2 (of_≡ value)) (reify atom) unfold follows in tt))
+    ∙ moved count.digits angle
+    ∙ ap (λ i. turned i angle) (omega only is)
+  where
+    even : (f : Format) → 2 *ℕ shift f % 4 ≡ 0
+    even binary32 = refl
+    even binary64 = refl
+
+abbrev pub IsWave : Format → (value : ℝ) (sine shifted : Float) → Type 0
+IsWave f value sine shifted =
+    IsFinite sine × IsFinite shifted × RoundsFaithfully f value (It.flipped f sine shifted)
+
+signed : {f : Format} {sine s : Float} {k angle : ℝ} (value : ℝ)
+    → Settles f sine (sin angle)
+    → Shifted f s k
+    → value ≡ sin (angle + (k + k) * π/2)
+    → IsWave f value sine s
+signed {f} {sine} {angle} value settled count is =
+    let (number, plus, minus) = both_signs settled (sin_size angle) in
+    (number.0, (Shifted-is count).0.is_finite,
+      elim (flipped sine number.0 number.1 count) [
+        | inl (even, kept) ↦
+            subst₂ (RoundsFaithfully f) (sym (is ∙ half_turns count angle 0 even)) (sym kept) plus
+        | inr (uneven, negated) ↦
+            subst₂ (RoundsFaithfully f) (sym (is ∙ half_turns count angle 1 uneven)) (sym negated)
+              minus
       ])
 
-nearly_one : (a : ℝ) → whole 20 ≤ a → In (𝟙 - rat (1 // (2 ^ 56))) 𝟙 (tanh a)
-nearly_one a large =
-    let small : exp (neg (a + a)) ≤ rat (1 // (2 ^ 57)) =
-      lin
-        (exp_above 57 (a + a) (lin large (reify atom) unfold follows in tt)
-            ✕ exp_nonneg (neg (a + a))
-          & of_≡ (exp-neg (a + a)))
-        (reify atom) unfold follows in tt in
-    lin (of_≡ (of_exp a).0 & (of_exp a).1 & small ✕ (of_exp a).1.0) (reify atom)
-      unfold follows in tt
+-- ---- The two functions
 
-pub any_size : {f : Format} {x : Float}
-    → Is f x (real x)
-    → ¬ (real x ≤ 𝟘)
-    → IsFinite (It.tanh_parts f x).1 × Settles f (It.tanh_parts f x).0 (tanh (real x))
-any_size {f} {x} X some =
-    let y = tanh (real x) in
-    let Goal = λ (size : Float). IsFinite (shifted_twos f size) × Settles f (of_size f size) y in
-    let (cut, kept) = chosen (saturation_is f).0 X (It.saturation f) x in
-    elim (compared (val x) (nat 20)) [
-      | inl inside ↦
-          let (is_finite, cases) = moderate X (some, inside) in
-          subst Goal (sym (kept inside)) (is_finite,
-            elim cases [
-              | inl (_, settled) ↦ settled
-              | inr (v, made, close) ↦ (v, rat (17 // 100), made,
-                  (lin (close & unit_range f) (reify atom) unfold follows in tt, inl close.1),
-                  lin tt (reify atom) unfold follows in tt)
-            ])
-      | inr past ↦
-          let (is_finite, cases) =
-            moderate (saturation_is f).0 (lin tt (reify atom) unfold follows in tt) in
-          let facts =
-            nearly_one (real x) (lin past (reify atom) unfold follows in tt)
-            & nearly_one (whole 20) (lin tt (reify atom) unfold follows in tt)
-            & unit_range f in
-          subst Goal (sym (cut past)) (is_finite,
-            elim cases [
-              | inl (small, _) ↦ absurd (lin small (reify atom) unfold follows in tt)
-              | inr (v, made, close) ↦ (v, rat (1 // 2), made,
-                  (lin (close & facts) (reify atom) unfold follows in tt,
-                    inl (lin facts (reify atom) unfold follows in tt)),
-                  lin tt (reify atom) unfold follows in tt)
-            ])
+per_turn_small : (f : Format)
+    → (real (It.per_half_turn f) ≤± rat (32 // 100))
+      × (real (It.quarter_turn f) ≤± whole 2)
+      × (real (It.quarter_turn f) * real (It.per_half_turn f) - rat (1 // 2) ≤± rat (1 // 1000000))
+      × (unit f * limit f ≤ rat (1 // 500))
+unfolding val
+per_turn_small binary32 = lin tt (reify atom) unfold follows in tt
+per_turn_small binary64 = lin tt (reify atom) unfold follows in tt
+
+unreduced : {f : Format} {rest excess : Float} (q : ℚ)
+    → Is f rest (rat q)
+    → Is f excess 𝟘
+    → ¬ (rat {R = ℝ} (Q.abs q) ≤ 𝟘)
+    → rat {R = ℝ} q ≤± rat (15744 // 10000)
+    → Settles f (It.small_sin f rest excess) (sin (rat q))
+unreduced {f} q Rest Excess some range =
+    let has = rat_size q refl in
+    elim (compared (Q.abs q) (1 // (2 ^ 70))) [
+      | inl slight ↦ tiny_sin Rest has Excess (some, slight)
+      | inr large ↦ small_sin (rat q) 𝟘 Rest has Excess (
+          lin (large & least _ has range & unit_range f & some ✕ unit_range f) (reify atom)
+            unfold follows in tt)
     ]
+
+pub sin_faithful : (f : Format) (x : Float)
+    → Is f x (real x)
+    → real x ≤± limit f
+    → ¬ (size_of x ≤ 𝟘)
+    → IsWave f (sin (real x)) (It.sin_parts f x).0 (It.sin_parts f x).1
+unfolding fits
+sin_faithful f x X range some =
+    let v = real x in
+    let (k, count, near) =
+      shifted _ (fused X (literal It.per_half_turn (tt, tt) f) (shift_is f).0) (
+        lin (limit_small f & of_format f & ≤±-mul _ _ _ _ range (per_turn_small f).0) (reify atom)
+          unfold follows in tt) in
+    let counts = counted f v k (lin (range & near) (reify atom) unfold follows in tt) in
+    let Count = unshifted count in
+    let steps = Shifted-steps count in
+    let without_turns = λ (none : k ≤± 𝟘).
+      let zero : k ≡ 𝟘 = to_≡ (lin none (reify atom) unfold follows in tt) in
+      let nothing = λ (y : ℝ). multiple y (of_≡ zero) in
+      let facts =
+        counts.0.0
+        & nothing π/2
+        & nothing (real (It.minus_pi_high f))
+        & nothing (real (It.pi_middle f))
+        & nothing (real (It.pi_low f)) in
+      let Zero = restated 𝟘 Count (lin none (reify atom) unfold follows in tt) in
+      let Middle = literal It.pi_middle (tt, tt) f in
+      let Rough =
+        unchanged (fused Count (literal It.minus_pi_high (tt, tt) f) X) X
+          (lin facts (reify atom) unfold follows in tt) in
+      let Rest =
+        unchanged
+          (difference Rough
+            (unchanged (product Count Middle) Zero (lin facts (reify atom) unfold follows in tt)))
+          X (lin facts (reify atom) unfold follows in tt) in
+      let Partial =
+        unchanged
+          (fused Count Middle
+            (unchanged (difference Rest Rough) Zero (lin tt (reify atom) unfold follows in tt)))
+          Zero (lin facts (reify atom) unfold follows in tt) in
+      unreduced (val x) Rest
+        (unchanged (fused Count (literal It.pi_low (tt, tt) f) Partial) Zero
+          (lin facts (reify atom) unfold follows in tt))
+        some (lin facts (reify atom) unfold follows in tt) in
+    let finish = λ (none : k ≤± 𝟘).
+      signed (sin v) (without_turns none) count
+        (ap sin (to_≡ (lin (none & none ✕ π/2_within) (reify atom) unfold follows in tt))) in
+    elim (steps_or_small f (under_one f 0) X) [
+      | inr small ↦ finish (
+          is_zero steps (
+            lin
+              (counts.3.0
+                (lin (small & start-under_one f 0 omega) (reify atom) unfold follows in tt))
+              (reify atom) unfold follows in tt))
+      | inl coarse ↦ elim (zero_or_large steps (lin tt (reify atom) unfold follows in tt)) [
+        | inl none ↦ finish none
+        | inr turns ↦
+            let (Rough, is_coarse) = rough_exactly X Count (Steps-add steps steps) coarse counts in
+            let (a, Rest, Excess, back) =
+              turned_back v Count Rough is_coarse counts
+                (lin counts.0 (reify atom) unfold follows in tt) in
+            let positive = ≤±_nonneg _ _ (rat_size _ Rest.value).most in
+            signed (sin v)
+              (settles (roughly f v k) a X (Steps-add steps steps)
+                (elim turns [
+                  | inl above ↦ inl (lin above (reify atom) unfold follows in tt)
+                  | inr below ↦ inr (lin below (reify atom) unfold follows in tt)
+                ])
+                counts Rest Excess back
+                (lin
+                  (positive
+                    & unit_range f
+                    & positive ✕ unit_range f
+                    & (of_range f).1.1.0
+                    & (of_range f).1.1.0 ✕ unit_range f)
+                  (reify atom) unfold follows in tt))
+              count (ap sin (ring (reify atom) unfold alike in tt))
+      ]
+    ]
+
+-- Below 1 the count is a half, so the first step is a sum of two floats, whose error is found exactly.
+rough_nearly : {f : Format} {x count : Float} {v c : ℝ}
+    → Is f x v
+    → Is f count c
+    → (c - rat (1 // 2) ≤± 𝟘) ⊎ (c + rat (1 // 2) ≤± 𝟘)
+    → Steps 𝟙 (c + c)
+    → v ≤± 𝟙
+    → IsCounted f v c
+    → let rough = F.mul_add f count (It.minus_pi_high f) x in
+      Is f rough (real rough)
+      × Is f (F.mul_add f count (It.pi_high f) rough) (c * real (It.pi_high f) + real rough)
+      × ((rat (1 // 2) ≤ size_of rough)
+          × (real rough - roughly f v c ≤± unit f * size_of rough + tiny)
+          × (size_of rough ≤ rat (158 // 100)))
+unfolding fits
+rough_nearly {f} {x} {count} {v} {c} X Count half steps small counts =
+    let made = fused Count (literal It.minus_pi_high (tt, tt) f) X in
+    let (Rough, close) = rounded_to made (lin counts.0 (reify atom) unfold follows in tt) in
+    let taken = val count *ℚ val (It.minus_pi_high f) in
+    let value : rat taken ≡ c * real (It.minus_pi_high f) =
+      rat-mul _ _ ∙ ap (λ y. y * real (It.minus_pi_high f)) Count.value in
+    let high : In (neg (rat (315 // 100))) (neg (rat (314 // 100))) (real (It.minus_pi_high f)) =
+      lin (counts.3.1 & counts.3.2) (reify atom) unfold follows in tt in
+    let has = rat_size _ Rough.value in
+    let positive = ≤±_nonneg _ _ has.most in
+    let known =
+      small
+      & close
+      & has.most
+      & positive ✕ unit_range f
+      & high
+      & (rat_size taken value).most
+      & counts.0 in
+    let sizes : (c * real (It.minus_pi_high f) ≤± whole 2)
+        × (𝟙 ≤ rat {R = ℝ} (Q.abs taken))
+        × (rat (1 // 2) ≤ size_of (F.mul_add f count (It.minus_pi_high f) x)) =
+      elim half [
+        | inl is ↦ lin (known & is & is ✕ high) (reify atom) unfold follows in tt
+        | inr is ↦ lin (known & is & is ✕ high) (reify atom) unfold follows in tt
+      ] in
+    let j = under_one f 0 in
+    let Taken =
+      Held-steps f j
+        (Steps-same _ (Steps-times steps (quarter f)) (lin tt (reify atom) unfold follows in tt))
+        value (lin (sizes & start-under_one f 0 omega) (reify atom) unfold follows in tt) in
+    let leads = Leads-of_≤ f taken (val x) Taken (fl-val f x X.fit X.is_finite) (
+      rat_reflects _ _
+        (lin (sizes & least _ (rat_size _ X.value) small) (reify atom) unfold follows in tt)) in
+    let opposite : real (It.pi_high f) ≡ neg (real (It.minus_pi_high f)) =
+      to_≡ (lin counts.3.1 (reify atom) unfold follows in tt) in
+    let most =
+      least (rat (1578 // 1000) + unit f * size_of (F.mul_add f count (It.minus_pi_high f) x)) has
+        (lin known (reify atom) unfold follows in tt) in
+    (Rough,
+      undone made Taken leads (fused Count (literal It.pi_high (tt, tt) f) Rough) (
+        lin (known & sizes & of_≡ value & of_≡ X.value & multiple c (of_≡ opposite) & most)
+          (reify atom) unfold follows in tt),
+      (sizes.2, close, lin (known & most) (reify atom) unfold follows in tt))
+
+abbrev Gains : Format → (count x : Float) (v c : ℝ) → Type 1
+Gains f count x v c =
+    let rough = F.mul_add f count (It.minus_pi_high f) x in
+    (t : ℝ) × (most : ℝ) × (Is f rough t
+      × IsCoarse f rough
+      × Is f (F.mul_add f count (It.pi_high f) rough) (v + (t - roughly f v c)))
+    × ((t ≤± rat (158 // 100)) × (t - roughly f v c ≤± unit f * most))
+    × ((w : ℝ) → 𝟘 ≤ w → t ≤± w + rat (1 // 500) → most ≤ rat (1006 // 1000) * w)
+
+gains : {f : Format} {x count : Float} {v k : ℝ}
+    → Is f x v
+    → Is f count (k - rat (1 // 2))
+    → Steps 𝟙 k
+    → Steps 𝟙 (k - rat (1 // 2) + (k - rat (1 // 2)))
+    → IsCounted f v (k - rat (1 // 2))
+    → Gains f count x v (k - rat (1 // 2))
+unfolding fits
+gains {f} {x} {count} {v} {k} X Count whole_count steps counts =
+    let c = k - rat (1 // 2) in
+    let opposite : real (It.pi_high f) ≡ neg (real (It.minus_pi_high f)) =
+      to_≡ (lin counts.3.1 (reify atom) unfold follows in tt) in
+    let facts = counts.0 & multiple c (of_≡ opposite) & limit_small f in
+    elim (steps_or_small f (under_one f 0) X) [
+      | inl coarse ↦
+          let (Rough, is_coarse) = rough_exactly X Count steps coarse counts in
+          let Back =
+            unchanged (fused Count (literal It.pi_high (tt, tt) f) Rough) X
+              (lin facts (reify atom) unfold follows in tt) in
+          (roughly f v c, 𝟘,
+            (Rough, is_coarse, restated _ Back (lin tt (reify atom) unfold follows in tt)),
+            lin facts (reify atom) unfold follows in tt,
+            λ _ positive _. lin positive (reify atom) unfold follows in tt)
+      | inr below ↦
+          let small : v ≤± 𝟙 =
+            lin (below & start-under_one f 0 omega) (reify atom) unfold follows in tt in
+          let few = counts.3.0 small in
+          let half : (c - rat (1 // 2) ≤± 𝟘) ⊎ (c + rat (1 // 2) ≤± 𝟘) =
+            elim (zero_or_large whole_count (lin tt (reify atom) unfold follows in tt)) [
+              | inl none ↦ inr (lin none (reify atom) unfold follows in tt)
+              | inr (inl above) ↦ inl (
+                  lin
+                    (is_zero (Steps-sub whole_count (Steps-whole 1))
+                      (lin (few & above) (reify atom) unfold follows in tt))
+                    (reify atom) unfold follows in tt)
+              | inr (inr under) ↦ absurd (lin (few & under) (reify atom) unfold follows in tt)
+            ] in
+          let (Rough, Back, sizes) = rough_nearly X Count half steps small counts in
+          let has = rat_size _ Rough.value in
+          (_, rat (1001 // 1000) * size_of (F.mul_add f count (It.minus_pi_high f) x),
+            (Rough, inr sizes.0, restated _ Back (lin facts (reify atom) unfold follows in tt)),
+            lin (sizes & has.most & unit_range f & sizes.0 ✕ unit_range f) (reify atom)
+              unfold follows in tt,
+            λ _ _ size. lin (sizes.0 & least _ has size) (reify atom) unfold follows in tt)
+    ]
+
+with_gain : {f : Format} {excess back x : Float} {a e v : ℝ} (w gained most : ℝ)
+    → Is f excess a
+    → Is f back (v + gained)
+    → Is f x v
+    → e ≤± unit f * w + rat (97 // 100) * slack f
+    → a - e ≤± rat (201 // 100) * unit f * (unit f * w + slack f)
+    → In 𝟘 (whole 2) w × (gained ≤± unit f * most) × (most ≤ rat (1006 // 1000) * w)
+    → (b : ℝ) × Is f (F.add f excess (F.sub f back x)) b
+      × ((gained ≤± rat (1008 // 1000) * unit f * w)
+          × (b - (a + gained) ≤± unit f * (rat (1 // 1000) * w + rat (105 // 100) * slack f)))
+with_gain {f} w gained most Excess Back X size close (weight, small, smaller) =
+    let near = (of_range f).1.1 in
+    let positive : 𝟘 ≤ unit f = lin (unit_range f) (reify atom) unfold follows in tt in
+    let part : 𝟘 ≤ unit f * w = lin (positive ✕ weight.0) (reify atom) unfold follows in tt in
+    let facts =
+      size
+      & close
+      & weight
+      & small
+      & smaller ✕ positive
+      & near
+      & unit_range f
+      & near.0 ✕ unit_range f
+      & weight ✕ unit_range f
+      & part ✕ unit_range f in
+    let (_, Gained, first) =
+      rounded (difference Back X) (whole 2 * unit f * w)
+        (lin facts (reify atom) unfold follows in tt) in
+    let (b, Last, second) =
+      rounded (sum Excess Gained) (whole 3 * unit f * w + slack f)
+        (lin (facts & first) (reify atom) unfold follows in tt) in
+    (b, Last, lin (facts & first & second) (reify atom) unfold follows in tt)
+
+pub cos_faithful : (f : Format) (x : Float)
+    → Is f x (real x)
+    → real x ≤± limit f
+    → IsWave f (cos (real x)) (It.cos_parts f x).0 (It.cos_parts f x).1
+unfolding fits
+cos_faithful f x X range =
+    let v = real x in
+    let known = range & limit_small f & of_format f & per_turn_small f & unit_range f in
+    let (ahead, Ahead, first) =
+      rounded (sum X (literal It.quarter_turn (tt, tt) f)) (limit f + whole 2)
+        (lin known (reify atom) unfold follows in tt) in
+    let before =
+      known
+      & ≤±-mul _ _ _ _ range (per_turn_small f).0
+      & ≤±-mul _ _ _ _ first (per_turn_small f).0 in
+    let (k, count, near) =
+      shifted _ (fused Ahead (literal It.per_half_turn (tt, tt) f) (shift_is f).0)
+        (lin before (reify atom) unfold follows in tt) in
+    let c = k - rat (1 // 2) in
+    let counts = counted f v c (lin (before & near) (reify atom) unfold follows in tt) in
+    let whole_count = Shifted-steps count in
+    let steps : Steps 𝟙 (c + c) =
+      Steps-same _ (Steps-sub (Steps-add whole_count whole_count) (Steps-whole 1))
+        (lin tt (reify atom) unfold follows in tt) in
+    let Count =
+      exact f (low f -ℕ 1) (difference (unshifted count) (half_is f))
+        (Steps-same _ (Steps-times steps (halves f).0) (lin tt (reify atom) unfold follows in tt))
+        (lin (before & near & (halves f).1) (reify atom) unfold follows in tt) in
+    let (t, most, (Rough, coarse, Back), sizes, smaller) = gains X Count whole_count steps counts in
+    let (a, Rest, Excess, back) = turned_back v Count Rough coarse counts sizes.0 in
+    let turns : (𝟙 ≤ c + c) ⊎ (c + c ≤ neg 𝟙) =
+      elim (zero_or_large whole_count (lin tt (reify atom) unfold follows in tt)) [
+        | inl none ↦ inr (lin none (reify atom) unfold follows in tt)
+        | inr (inl above) ↦ inl (lin above (reify atom) unfold follows in tt)
+        | inr (inr below) ↦ inr (lin below (reify atom) unfold follows in tt)
+      ] in
+    let own = (rat_size _ Rest.value).most in
+    let (_, Last, gained) = with_gain _ (t - roughly f v c) most Excess Back X back.0 back.1 (
+      lin
+        (sizes
+          & own
+          & back.3
+          & smaller _ (≤±_nonneg _ _ own) (lin (own & back.2) (reify atom) unfold follows in tt))
+        (reify atom) unfold follows in tt) in
+    signed (cos v) (settles t a X steps turns counts Rest Last back gained) count
+      (sym (sin-turns 1 v) ∙ ap sin (ring (reify atom) unfold alike in tt))
+  where
+    halves : (f : Format)
+        → Steps (spacing f (low f -ℕ 1)) (rat (1 // 2))
+          × (whole 2 * start f (low f -ℕ 1) - whole (hid f) ≤± 𝟘)
+    halves binary32 =
+        (record { forward = 1; back = 0; value = lin tt (reify atom) unfold follows in tt },
+          lin tt (reify atom) unfold follows in tt)
+    halves binary64 =
+        (record { forward = 1; back = 0; value = lin tt (reify atom) unfold follows in tt },
+          lin tt (reify atom) unfold follows in tt)

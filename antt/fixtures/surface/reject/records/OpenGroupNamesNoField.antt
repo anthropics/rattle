@@ -1,9 +1,9 @@
--- expect: reject [TypeMismatch] e
--- message: has no field `unit`
+-- expect: reject [ExpectedRecord] x
+-- message: `open` takes a value of a record type, but this has type `ℕ`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A name in a group is a field of the group's field.
--- twin: accept/records/OpenGroups.antt; its first block; broken: the name is a field of the value itself
+-- A field that has a group is of a record type.
+-- twin: accept/records/OpenGroups.antt; its first block; broken: the group's field is a number
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -21,7 +21,7 @@ Which zero = Left
 Which (suc n) = Both
 
 mod _ (b : Both) where
-  open b use unit as e, left.{unit}
+  open b use unit.{x}
 
   kept : ℕ
   kept = zero

@@ -1,24 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: the codegen interfaces don't describe `generated_5515cc7a453fbe40`, so one is out of date, or a constant needs it and the crate's rule lacks `const_eval = True`
+  --> lib.rt:18:1
+   |
+18 | const DROPS: (Option<u8>, u8) = (Some(1), {
+   | ^
 
-//! Without `const_eval`, no proof's step computes these. So only one that can't vary is accepted.
+error: the codegen interfaces don't describe `generated_5515cc7a453fbe40`, so one is out of date, or a constant needs it and the crate's rule lacks `const_eval = True`
+  --> lib.rt:24:1
+   |
+24 | const READS: (Option<u8>, u8) = (Some(1), unsafe { *&raw const COUNT });
+   | ^
 
-static COUNT: u8 = 0;
-
-struct Stamp<'a>(&'a mut u8);
-
-impl Drop for Stamp<'_> {
-    fn drop(&mut self) {
-        *self.0 = std::process::id() as u8;
-    }
-}
-
-const FIXED: (Option<u8>, u8) = (Some(1), 1 + 1);
-
-const DROPS: (Option<u8>, u8) = (Some(1), {
-    let mut stamp = 0;
-    Stamp(&mut stamp);
-    stamp
-});
-
-const READS: (Option<u8>, u8) = (Some(1), unsafe { *&raw const COUNT });
+found 2 errors

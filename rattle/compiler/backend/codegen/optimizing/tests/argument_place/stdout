@@ -1,11 +1,26 @@
-a row with a home: 3 copies
-a row that stays: 2 copies
-a row as planned: 2 copies
-a result that may lie over it: refused
-that result as planned: 3 copies
-a row that is written: refused
-a part that is read in parts: 0 copies
-a part that is stored: 1 copies
-a part in its place: 1 copies
-a part beside its place: refused
-a part that ends a part: 2 copies
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "o3_blanks",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/codegen/baseline:x64_backend",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/codegen/optimizing/lowering:to_mid",
+        "//compiler/backend/passes/optimize/tests/rewritten",
+        "//compiler/backend/passes/optimize:mir_optimizer",
+        "//compiler/base",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

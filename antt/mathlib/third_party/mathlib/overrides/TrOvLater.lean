@@ -1,98 +1,68 @@
--- Copyright (c) 2021 David Wärn. All rights reserved.
+-- Copyright (c) 2025 Michael Rothgang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: David Wärn
--- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
+-- Authors: Michael Rothgang
+-- Copyright (c) 2025 Michael Rothgang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson
--- Copyright (c) 2022 Yuma Mizuno. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yuma Mizuno, Junyan Xu
+-- Authors: Michael Rothgang, Samantha Naranjo Guevara
 -- Modified by Anthropic, 2026-12-13
-import Mathlib.GroupTheory.FreeGroup.NielsenSchreier
-import Mathlib.CategoryTheory.Countable
-import Mathlib.CategoryTheory.Bicategory.Coherence
-/-! Generators as elements of the group itself, a small category taken as it is, and a naturality with no cast. Changed from Mathlib's definitions and proofs. -/
-open CategoryTheory CategoryTheory.ActionCategory CategoryTheory.SingleObj Quiver FreeGroup
-universe v u
+import Mathlib.Geometry.Manifold.Immersion
+import Mathlib.Geometry.Manifold.Submersion
+/-! The structure of a chosen complement, chosen at the complement's own name. Changed from Mathlib's definitions. -/
+open Manifold
+open scoped ContDiff
+universe a b c d e g i
+variable {𝕜 E E' H G M N : Type*} [NontriviallyNormedField 𝕜] [NormedAddCommGroup E] [NormedSpace 𝕜 E] [NormedAddCommGroup E'] [NormedSpace 𝕜 E']
+  [TopologicalSpace H] [TopologicalSpace G] {I : ModelWithCorners 𝕜 E H} {J : ModelWithCorners 𝕜 E' G}
+  [TopologicalSpace M] [ChartedSpace H M] [TopologicalSpace N] [ChartedSpace G N] {n : ℕ∞ω} {f : M → N} {x : M}
 
-set_option backward.isDefEq.respectTransparency.types false in
-@[reducible] noncomputable def TrOv.IsFreeGroupoid.actionGroupoidIsFree {G A : Type u} [Group G] [IsFreeGroup G] [MulAction G A] :
-    IsFreeGroupoid (ActionCategory G A) where
-  quiverGenerators :=
-    ⟨fun a b => { e : IsFreeGroup.Generators G // IsFreeGroup.of e • a.back = b.back }⟩
-  of := fun (e : Subtype _) => ⟨@IsFreeGroup.of G _ _ e.1, e.property⟩
-  unique_lift := by
-    intro X _ f
-    let f' : IsFreeGroup.Generators G → (A → X) ⋊[mulAutArrow] G := fun e =>
-      ⟨fun b ↦ (@f (Functor.elementsMk _ () _) (Functor.elementsMk _ () b) ⟨e, smul_inv_smul _ b⟩),
-        IsFreeGroup.of e⟩
-    rcases IsFreeGroup.unique_lift f' with ⟨F', hF', uF'⟩
-    refine ⟨uncurry F' ?_, ?_, ?_⟩
-    · suffices SemidirectProduct.rightHom.comp F' = MonoidHom.id _ by
-        exact DFunLike.ext_iff.mp this
-      apply IsFreeGroup.ext_hom (fun x ↦ ?_)
-      rw [MonoidHom.comp_apply, hF']
-      rfl
-    · intro a b e
-      induction a with | mk a
-      induction b with | mk b
-      induction e with | mk e h
-      change A at a b
-      change IsFreeGroup.of e • a = b at h
-      change (F' (@IsFreeGroup.of G _ _ e)).left _ = _
-      rw [hF']
-      cases inv_smul_eq_iff.mpr h.symm
-      rfl
-    · intro E hE
-      have : curry E = F' := by
-        apply uF'
-        intro e
-        ext
-        · convert! hE _ _ _
-          rfl
-        · rfl
-      apply Functor.hext
-      · intro
-        apply Unit.ext
-      · refine ActionCategory.cases ?_
-        intros
-        simp only [← this, uncurry_map, curry_apply_left, coe_back, homOfPair_hom]
-        rfl
+theorem Manifold.IsImmersionAt.complement_spec (h : IsImmersionAt I J n f x) :
+    ∃ (_ : NormedAddCommGroup h.complement) (_ : NormedSpace 𝕜 h.complement), IsImmersionAtOfComplement h.complement I J n f x :=
+  Classical.choose_spec h
 
-@[reducible] noncomputable def TrOv.CategoryTheory.CountableCategory.instSmallCategoryHomAsType (α : Type u) [Category.{v} α] [CountableCategory α] :
-    SmallCategory (CountableCategory.HomAsType α) :=
-  ShrinkHoms.instCategory (CountableCategory.ObjAsType α)
+@[reducible] noncomputable def TrOv.Manifold.IsImmersionAt.instNormedAddCommGroupComplement : type_of% @IsImmersionAt.instNormedAddCommGroupComplement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose h.complement_spec
 
-namespace CategoryTheory.FreeBicategory
-open Bicategory Category Quiver.Path
-variable {B : Type u} [Quiver.{v} B]
-attribute [local instance] homCategory'
+@[reducible] noncomputable def TrOv.Manifold.IsImmersionAt.instNormedSpaceComplement : type_of% @IsImmersionAt.instNormedSpaceComplement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose (Classical.choose_spec h.complement_spec)
 
-set_option backward.defeqAttrib.useBackward true in
-set_option backward.isDefEq.respectTransparency false in
-theorem _root_.TrOv.CategoryTheory.FreeBicategory.normalize_naturality {a b c : B} (p : Path a b) {f g : Hom b c} (η : f ⟶ g) :
-    (preinclusion B).map ⟨p⟩ ◁ η ≫ (normalizeIso p g).hom =
-      (normalizeIso p f).hom ≫
-        (preinclusion B).map₂ (eqToHom (Discrete.ext (normalizeAux_congr p η))) := by
-  have pm : ∀ {a b : B} (f g : Discrete (Path.{v} a b)) (η : f ⟶ g),
-      (preinclusion B).map₂ η = eqToHom (congr_arg _ (Discrete.ext (Discrete.eq_of_hom η))) := preinclusion_map₂
-  rw [pm]
-  rcases η with ⟨η'⟩; clear η pm
-  induction η' with
-  | id => simp
-  | vcomp η θ ihf ihg =>
-    simp only [mk_vcomp, whiskerLeft_comp]
-    slice_lhs 2 3 => rw [ihg]
-    slice_lhs 1 2 => rw [ihf]
-    simp
-  | whisker_left _ _ ih =>
-    dsimp
-    rw [associator_inv_naturality_right_assoc, whisker_exchange_assoc, ih]
-    simp
-  | whisker_right h η' ih =>
-    dsimp
-    rw [associator_inv_naturality_middle_assoc, ← comp_whiskerRight_assoc, ih, comp_whiskerRight]
-    have := dcongr_arg (fun x => (normalizeIso x h).hom) (normalizeAux_congr p (Quot.mk _ η'))
-    dsimp at this; simp [this]
-  | _ => simp
-end CategoryTheory.FreeBicategory
+theorem TrOv.Manifold.IsImmersionAt.isImmersionAtOfComplement_complement : type_of% @IsImmersionAt.isImmersionAtOfComplement_complement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose_spec (Classical.choose_spec h.complement_spec)
+
+theorem Manifold.IsImmersion.complement_spec (h : IsImmersion I J n f) :
+    ∃ (_ : NormedAddCommGroup h.complement) (_ : NormedSpace 𝕜 h.complement), IsImmersionOfComplement h.complement I J n f :=
+  Classical.choose_spec h
+
+@[reducible] noncomputable def TrOv.Manifold.IsImmersion.instNormedAddCommGroupComplement : type_of% @IsImmersion.instNormedAddCommGroupComplement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose h.complement_spec
+
+@[reducible] noncomputable def TrOv.Manifold.IsImmersion.instNormedSpaceComplement : type_of% @IsImmersion.instNormedSpaceComplement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose (Classical.choose_spec h.complement_spec)
+
+theorem TrOv.Manifold.IsImmersion.isImmersionOfComplement_complement : type_of% @IsImmersion.isImmersionOfComplement_complement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose_spec (Classical.choose_spec h.complement_spec)
+
+theorem Manifold.IsSubmersionAt.complement_spec (h : IsSubmersionAt I J n f x) :
+    ∃ (_ : NormedAddCommGroup h.complement) (_ : NormedSpace 𝕜 h.complement), IsSubmersionAtOfComplement h.complement I J n f x :=
+  Classical.choose_spec h
+
+@[reducible] noncomputable def TrOv.Manifold.IsSubmersionAt.instNormedAddCommGroupComplement : type_of% @IsSubmersionAt.instNormedAddCommGroupComplement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose h.complement_spec
+
+@[reducible] noncomputable def TrOv.Manifold.IsSubmersionAt.instNormedSpaceComplement : type_of% @IsSubmersionAt.instNormedSpaceComplement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose (Classical.choose_spec h.complement_spec)
+
+theorem TrOv.Manifold.IsSubmersionAt.isSubmersionAtOfComplement_complement : type_of% @IsSubmersionAt.isSubmersionAtOfComplement_complement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose_spec (Classical.choose_spec h.complement_spec)
+
+theorem Manifold.IsSubmersion.complement_spec (h : IsSubmersion I J n f) :
+    ∃ (_ : NormedAddCommGroup h.complement) (_ : NormedSpace 𝕜 h.complement), IsSubmersionOfComplement h.complement I J n f :=
+  Classical.choose_spec h
+
+@[reducible] noncomputable def TrOv.Manifold.IsSubmersion.instNormedAddCommGroupComplement : type_of% @IsSubmersion.instNormedAddCommGroupComplement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose h.complement_spec
+
+@[reducible] noncomputable def TrOv.Manifold.IsSubmersion.instNormedSpaceComplement : type_of% @IsSubmersion.instNormedSpaceComplement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose (Classical.choose_spec h.complement_spec)
+
+theorem TrOv.Manifold.IsSubmersion.isSubmersionOfComplement_complement : type_of% @IsSubmersion.isSubmersionOfComplement_complement.{a, b, c, d, e, g, i} := by
+  intros; rename_i h; exact Classical.choose_spec (Classical.choose_spec h.complement_spec)

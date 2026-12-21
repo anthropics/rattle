@@ -1,14 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a supertrait, or the bound of an associated type, needs an impl of `Iterator`
+  --> in_traits.rs:11:5
+   |
+11 |     fn weights(&self) -> impl Iterator<Item = u16> {
+   |     ^
 
-// The real type has to meet the trait's bounds.
-
-trait Shelf {
-    fn weights(&self) -> impl Iterator<Item = u8>;
-}
-
-impl Shelf for u8 {
-    fn weights(&self) -> impl Iterator<Item = u16> {
-        0..1u16
-    }
-}
+found 1 error

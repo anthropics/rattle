@@ -1,51 +1,23 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! A core whose lang items aren't what the compiler expects. It has no `Drop` and no `Poll`.
+mod specs {𝓁} where
+from Prim.Native.Nat use ◌<◌
+use Rattle.app.types {𝓁} as types
+use Rattle.core.types {𝓁} as core_types
+from std.Path use ◌≡◌
 
-#[lang = "prelude"]
-pub mod prelude {}
+its_own_is_below : types.POOL-stage < types.BUFFER-stage
+its_own_is_below = types.BUFFER-uses-POOL
 
-#[lang = "dyn_drop"]
-pub unsafe trait DynDrop {}
+another_crates_is_below : core_types.POOL-stage < types.BUFFER-stage
+another_crates_is_below = types.BUFFER-uses-core-POOL
 
-pub fn needs_drop<D: DynDrop>() {}
+a_modules_is_below : types.memory-POOL-stage < types.BUFFER-stage
+a_modules_is_below = types.BUFFER-uses-app-memory-POOL
 
-#[lang = "context"]
-pub struct Context<'a>(&'a u8);
+a_type_is_between : types.POOL-stage < types.CACHE-stage
+a_type_is_between = omega only (types.Pooled-uses-POOL, types.CACHE-uses-Pooled)
 
-#[lang = "future"]
-pub trait Future {
-    type Output;
-
-    fn poll(&pin mut self, context: &mut Context<'_>) -> u8;
-
-    fn finish(pin self);
-}
-
-pub async fn needs_poll() {}
-
-#[lang = "fn_once"]
-pub trait FnOnce<Arguments> {
-    type Output;
-}
-
-pub trait NeedsCall: FnOnce() -> u8 {}
-
-impl NeedsCall for fn() -> u8 {}
-
-#[lang = "send"]
-pub unsafe trait Send {
-    fn send(&self);
-}
-
-pub trait Clone {}
-
-impl Clone for u8 {}
-
-#[lang = "copy"]
-pub trait Copy: Clone {}
-
-pub trait NeedsClone: Copy {}
-
-impl NeedsClone for u8 {}
+its_number : types.BUFFER-stage ≡ 3
+its_number = types.BUFFER-staged.is

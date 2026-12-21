@@ -3,694 +3,994 @@
 -- Authors: Kexing Ying, Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Adapted and progressively measurable processes
+-- # Filtrations
 --
--- This file defines the related notions of a process `u` being (strongly) `Adapted` or
--- `IsProgressive` (progressively measurable) with respect to a filtration `f`, and proves some
--- basic facts about them.
+-- This file defines filtrations of a measurable space and σ-finite filtrations.
 --
 -- ## Main definitions
 --
--- * `Adapted`: a sequence of functions `u` is said to be adapted to a
---   filtration `f` if at each point in time `i`, `u i` is `f i`-measurable
--- * `IsProgressive`: a sequence of functions `u` is said to be progressive with respect to a
---   filtration `f` if at each point in time `i`, `u` restricted to `Set.Iic i × Ω₀` is strongly
---   measurable with respect to the product `MeasurableSpace` structure where the σ-algebra used for
---   `Ω₀` is `f i`. We also provide the following variants, which use `StronglyMeasurable` instead
---   of `Measurable`:
--- * `StronglyAdapted`
--- * `IsStronglyProgressive`
+-- * `Filtration`: a filtration on a measurable space. That is, a monotone sequence of
+--   sub-σ-algebras.
+-- * `SigmaFiniteFiltration`: a filtration `f` is σ-finite with respect to a measure `μ` if for all
+--   `i`, `Measure.trim μ (f.le'' i)` is σ-finite.
+-- * `Filtration.natural`: the smallest filtration that makes a process adapted. That notion is not
+--   defined in this file; see `Adapted`.
+-- * `Filtration.right_cont`: the right-continuation of a filtration.
+-- * `Filtration.IsRightContinuous`: a filtration is right-continuous if it is equal
+--   to its right-continuation.
 --
 -- ## Main results
 --
--- * `StronglyAdapted.IsStronglyProgressive-of_Continuous`: a continuous strongly adapted process is
---   strongly progressive.
+-- * `Filtration.complete_lattice`: filtrations are a complete lattice.
 --
 -- ## Tags
 --
--- adapted, progressively measurable
+-- filtration, stochastic process
 
-from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
-from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
-use mathlib.Core.Data.Function.Function
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Prelude.Subtype
 from mathlib.Instances.Parts.Measure use
-    basics, fields, functions, measurable_spaces, naturals, normed_groups, order_topologies, orders,
-    product_spaces, sets, star_rings
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use
-    StronglyMeasurable, StronglyMeasurable⟬◌⟭
-from mathlib.MeasureTheory.Group.Arithmetic use
-    MeasurableAdd₂, MeasurableDiv₂, MeasurableInv, MeasurableMul₂, MeasurableNeg, MeasurableSMul,
-    MeasurableSMul-to_measurable_const_smul, MeasurableSub₂
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use measurable-snd
-use mathlib.Order.Filter.CountablyGenerated.Filter
+    basics, complete_lattices, decidables, filters, finsets, measures, monoids_with_zero,
+    normed_groups, order_duals, order_topologies, separation, sets
+use mathlib.Logic.Function.Basic.Function
+from mathlib.MeasureTheory.Constructions.Cylinders use
+    cylinder_events, cylinder_events-le-pi, cylinder_events_mono
+from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic use
+    cond_exp, cond_exp-cond_exp_of_le
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+use mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable
+from mathlib.MeasureTheory.Function.UniformIntegrable use UniformIntegrable
+from mathlib.MeasureTheory.MeasurableSpace.Basic use comap-Measurable
+use mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv
+from mathlib.MeasureTheory.Measure.Trim use is_finite_measure_trim
+use mathlib.MeasureTheory.Measure.Trim.Measure
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite
+use mathlib.Order.Defs.PartialOrder.PartialOrder
+from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrderBot
+use mathlib.Order.Interval.Set.Basic.IsMax
+from mathlib.Order.Max use IsMax, NoMaxOrder, not-IsMax, not-IsMax_iff
+use mathlib.Order.Max.IsTop
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.OrderDual.OrderDual
+from mathlib.Order.SuccPred.Basic use SuccOrder
 from mathlib.Prelude.Algebra use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroup, AddGroup-to_subtraction_monoid,
-    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, CommMonoid, CommMonoid-to_monoid,
-    Function-has_smul, Group, Group-to_division_monoid, InvOneClass-to_inv, Monoid-to_mul_one_class,
-    MulOne-to_mul, MulOne-to_one, Nat-comm_semiring, Nat-star_ring, NegZeroClass-to_neg,
-    Pi-add_comm_monoid, Pi-comm_monoid, Pi-has_div, Pi-has_inv, Pi-has_mul, SubNegMonoid-to_sub, ∏∈,
-    ∑∈
+    MulOne-to_one, MulZeroOneClass, MulZeroOneClass-to_mul_zero_class, Pi-has_one, one-ne-zero
 from mathlib.Prelude.Analysis use
-    NormedAddCommGroup, NormedAddCommGroup-to_norm, SeminormedAddCommGroup,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ, ‖◌‖
+    EnnReal-has_one, InnerProductSpace-to_normed_space, NormedAddCommGroup, NormedSpace,
+    Real-inner_product_space_real, Real-normed_add_comm_group, Real-normed_field, Real-rc_like,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Add, Coded, Div, El, El-reads, Mul, SMul, Sub, Subtype, Zero, code_of, dec, enc, fun_ext,
-    in_all, out_all, subst, Π_reads, Ω, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+    Coded, El, Enc, Le, Max, Mere, Min, ap, back, by_em, by_prf, codes, dec, enc, eq-false, eq-true,
+    fun_ext, in_all, in_and, in_eq, in_ex, in_refl, law, obtain, or_elim, out_ex, refl, subst,
+    suppose_not, sym, via, Ω, ∀ᵖ, ∃, ∃ᵖ, ∅, 𝟙, ↥◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌>◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫, ｛◌｝
 from mathlib.Prelude.Basic use
-    Finset, Finset-set_like, Preorder, Set, le-i_sup₂_of_le, le_refl, le_rfl, le_trans,
-    nonempty_of_inhabited
+    Bot, BoundedOrder-to_order_bot, CompleteLattice, CompleteLattice-to_lattice,
+    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeInf-to_partial_order,
+    CompleteSemilatticeSup-to_partial_order, CompleteSemilatticeSup-to_sup_set, DenselyOrdered,
+    Equiv-equiv_like-coe, Finset, InfSet, Inhabited, LinearOrder, Monotone, Nontrivial,
+    OrderBot-to_bot, PartialOrder, Pi-has_max, Pi-has_min, Pi-preorder, Preorder,
+    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-has_singleton, SupSet, Top,
+    and_impᵖ, bi_sup_mono, bot-le, classical, dite-eq_left, eq-or-ne, forall_apply_eq_imp_iff₂ᵖ,
+    forall_exists_indexᵖ, ge_trans, gt_iff_lt, i_inf₂-le, i_inf₂-le_of_le, i_sup-Subtype',
+    i_sup₂-le, inf-le_left, inf-le_right, ite-cond_congr, ite-eq_left, ite-eq_right, ite-true,
+    le-i_inf_iffᵖ, le-i_inf₂, le-inf, le-s_inf_iffᵖ, le-s_sup, le-sup_left, le-sup_right,
+    le_antisymm, le_of_eq, le_of_lt, le_refl, le_rfl, le_trans, lt_of_le_of_lt, lt_of_le_of_ne,
+    s_inf, s_inf-le, s_sup, s_sup-le, set_of, sup-le, ⊥ₒ, ifᶜ◌then◌else◌, ◌''◌, ◌ᵒᵈ, ◌ᶜ, ◌⁻¹'◌, ⨅◌,
+    ⨆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    BorelSpace, Measurable, MeasurableSpace, OpensMeasurableSpace, Subtype-opens_measurable_space
+    BorelSpace, Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure,
+    measurable_set-singleton, MeasurableSet⟬◌⟭, Measure⟬◌⟭, ◌=ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAdd, ContinuousDiv, ContinuousInv, ContinuousMul, ContinuousNeg,
-    ContinuousSub, DiscreteTopology, Filter, MetrizableSpace, MetrizableSpace-subtype,
-    MetrizableSpace-to_pseudo_metrizable_space, Nat-discrete_topology, Nat-topological_space, NeBot,
-    PseudoMetrizableSpace, Real-pseudo_metric_space, SecondCountableTopology, Tendsto,
-    TopologicalSpace, TopologicalSpace-DiscreteTopology-metrizable_space,
-    TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-Subtype-second_countable_topology, TopologicalSpace-second_countable_topology,
-    at_top, 𝓝◌
-from mathlib.Probability.Process.Filtration use Filtration
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
-use mathlib.Topology.Constructions.Tendsto
-mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use comp
-  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom, of_DiscreteTopology
-pub mod Filtration where
-  pub from mathlib.Probability.Process.Filtration.Filtration use le, mono
-  unfoldable pub from mathlib.Probability.Process.Filtration.Filtration use natural
+    CompleteSpace, MetrizableSpace, MetrizableSpace-to_pseudo_metrizable_space, NeBot, NeBot-mere,
+    NeBotᵖ, OrderTopology, TopologicalSpace, 𝓝>◌
+use mathlib.Probability.Process as Up
+from mathlib.Topology.NhdsWithin use mem-nhds_within_iff_exists_mem-nhds-inter, nhds_within-empty
+use mathlib.Topology.Order.Basic.OrderTopology
+from mathlib.Topology.Order.DenselyOrdered use nhds_gt-NeBot_of_exists_gt
+use mathlib.Topology.Order.OrderClosed.SuccOrder
+use std.Logic.Iff
+mod CovBy where
+  pub from mathlib.Order.Cover.CovBy use iff_Ioo-eq
+  pub from mathlib.Topology.Order.OrderClosed.CovBy use nhds_gt
+mod Root where
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite
+  pub from mathlib.Prelude.Base use mere
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec_refl
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm, symm_apply_apply
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_left, pi_congr_left'
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Order.Interval.Finset.Basic.Equiv use iic_finset_set
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod_induction, sum_induction
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use prod_apply, sum_apply
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Finset use Measurable-prod, Measurable-sum
+  pub from mathlib.Data.Finset.Pi.Finset use restrict₂, restrict₂-comp-restrict
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Finset use
+      Measurable-restrict, Measurable-restrict₂
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic
+  unfoldable pub from mathlib.Data.Finset.Pi.Finset use restrict
+mod Frequently where
+  pub from mathlib.Order.Filter.Basic.Frequently use exists
+  pub from mathlib.Topology.Order.LeftRight.Frequently use gt-nhds
+pub mod Integrable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Real.Integrable use
+      UniformIntegrable-cond_exp
+pub mod IsFiniteMeasure where
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.IsFiniteMeasure use to_sigma_finite
+mod IsGlb where
+  pub from mathlib.Order.Bounds.Basic.IsGlb use empty_iff
+  pub from mathlib.Order.Bounds.Image.IsGlb use of_image, pi
+  pub from mathlib.Order.CompleteLattice.Defs.IsGlb use s_inf
+mod IsLub where
+  pub from mathlib.Order.Bounds.Image.IsLub use of_image, piᵖ
+  pub from mathlib.Order.CompleteLattice.Defs.IsLub use s_sup
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Order.Basic.IsOpen use iio'
 mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metric.Measurable use norm
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Measurable use
-      strongly_measurable
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use
-      add, const-smul, div, inv, mul, neg, sub
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use iff_comap-le, mono
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      Subtype-mk, prod_mk, prod_mk_left
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, const
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use comap-le
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, «unfold»
+pub mod MeasurableSet where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, univ
 mod MeasurableSpace where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use comap
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSpace use prod
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use
+      comap, comap-comp, comap-eq-generate_from, comap_mono
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSpace use
+      comap_process_pi, pi
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use
+      MeasurableSet-empty, MeasurableSet-generate_from, MeasurableSpace-i_sup-eq, coded,
+      generate_from, generate_from-le, generate_from_mono
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+mod NeBot where
+  pub from mathlib.Order.Filter.Basic.NeBot use Nonempty-of_mem
+  pub from mathlib.Order.Filter.Defs.NeBot use iff
+mod Preorder where
+  pub from mathlib.MeasureTheory.MeasurableSpace.PreorderRestrict.Preorder use
+      Measurable-restrict_le, Measurable-restrict_le₂
+  pub from mathlib.Order.Restriction.Preorder use restrict_le₂, restrict_le₂-comp-restrict_le
+  pub from mathlib.Topology.Order.Basic.Preorder use topology
+  unfoldable pub from mathlib.Order.Restriction.Preorder use frestrict_le, restrict_le
+
 mod Set where
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic
-mod StronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
-      IsSeparable-range, add, comp-Measurable, const, const-smul, div', iff_Measurable-IsSeparable,
-      inv, measurable, mono, mul, neg, norm, of_Tendsto, sub,
-      uncurry_of_Continuous_of_StronglyMeasurable, zero
-mod Subtype where
-  pub from mathlib.Data.Subtype.Subtype use prop
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Subtype use measurable_space
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+      indicator, indicator-const-preimage, indicator_apply_eq_self
+  pub from mathlib.Data.Set.Basic.Set use not-Nonempty_iff_eq-empty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, univ
+  pub from mathlib.Data.Set.Image.Set use image-image
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-imageᵖ, mem-preimage
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-subset-compl_of_subset
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, inter, wrap
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic, Iio, Ioi, Ioo
 
-mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄
-    {β : ι → Type μ} ⦃msβ : (i : ι) → MeasurableSpace (β i)⦄ (f : Filtration ι m)
-    (u : (i : ι) → Ω₀ → β i) where
-  unfoldable pub Adaptedᵖ : Ω
-  Adaptedᵖ = code_of ((i : ι) → let instance ii = f.seq i in Measurable (u i))
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
-  -- A sequence of functions `u` is adapted to a filtration `f` if for all `i`,
-  -- `u i` is `f i`-measurable.
-  abbrev pub Adapted : Type 0
-  Adapted = El Adaptedᵖ
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-pub mod Adapted where
-  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-    mod _ {μ} {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ {β : ι → Type μ}
-        ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃msβ : (i : ι) → MeasurableSpace (β i)⦄ {f : Filtration ι m}
-        {u : (i : ι) → Ω₀ → β i} where
-      pub fold : (h : (i : ι) → Measurable ⦃msα = f.seq i⦄ (u i)) → Adapted f u
-      unfolding Adaptedᵖ
-      fold h = in_all h
+mod Root where
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite
 
-      pub «unfold» : (h : Adapted f u) (i : ι) → Measurable ⦃msα = f.seq i⦄ (u i)
-      unfolding Adaptedᵖ
-      «unfold» h = out_all h
-
-    mod _ {μ} {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ {β : ι → Type μ}
-        ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃msβ : (i : ι) → MeasurableSpace (β i)⦄ where
-      pub add :
-          ⦃addβ : (i : ι) → Add (β i)⦄ ⦃maβ : (i : ι) → MeasurableAdd₂ (β i)⦄ {f : Filtration ι m}
-          {u v : (i : ι) → Ω₀ → β i} (hu : Adapted f u) (hv : Adapted f v)
-          → Adapted f (u + v)
-      add hu hv = fold λ i. Measurable.add ⦃m = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub mul :
-          ⦃mulβ : (i : ι) → Mul (β i)⦄ ⦃mmβ : (i : ι) → MeasurableMul₂ (β i)⦄ {f : Filtration ι m}
-          {u v : (i : ι) → Ω₀ → β i} (hu : Adapted f u) (hv : Adapted f v)
-          → Adapted f (u * v)
-      mul hu hv = fold λ i. Measurable.mul ⦃m = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub div :
-          ⦃divβ : (i : ι) → Div (β i)⦄ ⦃mdβ : (i : ι) → MeasurableDiv₂ (β i)⦄ {f : Filtration ι m}
-          {u v : (i : ι) → Ω₀ → β i} (hu : Adapted f u) (hv : Adapted f v)
-          → Adapted f (u / v)
-      div hu hv = fold λ i. Measurable.div ⦃m = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub sub :
-          ⦃subβ : (i : ι) → Sub (β i)⦄ ⦃msβ' : (i : ι) → MeasurableSub₂ (β i)⦄ {f : Filtration ι m}
-          {u v : (i : ι) → Ω₀ → β i} (hu : Adapted f u) (hv : Adapted f v)
-          → Adapted f (u - v)
-      sub hu hv = fold λ i. Measurable.sub ⦃m = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub inv :
-          ⦃gβ : (i : ι) → Group (β i)⦄ ⦃miβ : (i : ι) → MeasurableInv (β i)⦄ {f : Filtration ι m}
-          {u : (i : ι) → Ω₀ → β i} (hu : Adapted f u)
-          → Adapted f (u ⁻¹)
-      inv hu = fold λ i. Measurable.inv ⦃m = _⦄ («unfold» hu i)
-
-      pub neg :
-          ⦃gβ : (i : ι) → AddGroup (β i)⦄ ⦃mnβ : (i : ι) → MeasurableNeg (β i)⦄ {f : Filtration ι m}
-          {u : (i : ι) → Ω₀ → β i} (hu : Adapted f u)
-          → Adapted f (- u)
-      neg hu = fold λ i. Measurable.neg ⦃m = _⦄ («unfold» hu i)
-
-      pub smul {ν} :
-          {𝕂 : Type ν} ⦃c𝕂 : Coded 𝕂⦄ ⦃ms𝕂 : MeasurableSpace 𝕂⦄ ⦃smul𝕂β : (i : ι) → SMul 𝕂 (β i)⦄
-          ⦃msm𝕂β : (i : ι) → MeasurableSMul 𝕂 (β i)⦄ {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i}
-          (c : 𝕂) (hu : Adapted f u)
-          → Adapted f (c • u)
-      smul c hu = fold λ i. Measurable.const-smul ⦃m = _⦄ («unfold» hu i) c
-
-    pub measurable {μ} :
-        ⦃m : MeasurableSpace Ω₀⦄ ⦃oι : Preorder ι⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-        ⦃msβ : (i : ι) → MeasurableSpace (β i)⦄ {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i}
-        {i : ι} (hf : Adapted f u)
-        → Measurable (u i)
-    measurable {f} {i} hf = Measurable.mono («unfold» hf i) (Filtration.le f i) (le_refl _)
-
-    mod _ {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ where
-      pub Measurable-le {μ} :
-          {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃msβ : (i : ι) → MeasurableSpace (β i)⦄
-          {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i} {i j : ι} (hf : Adapted f u) (hij : i ≤ j)
-          → Measurable ⦃msα = f.seq j⦄ (u i)
-      Measurable-le {f} {i} hf hij =
-          Measurable.mono («unfold» hf i) (Filtration.mono f hij) (le_refl _)
-
-      pub const' {μ} :
-          {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃msβ : (i : ι) → MeasurableSpace (β i)⦄
-          (f : Filtration ι m) (x : (i : ι) → β i)
-          → Adapted f λ i _. x i
-      const' ⦃msβ⦄ f x = fold λ i. Measurable.const ⦃mβ = _⦄
-
-      pub const {μ} :
-          {β : Type μ} ⦃cβ : Coded β⦄ ⦃msβ : MeasurableSpace β⦄ (f : Filtration ι m) (x : β)
-          → Adapted f λ _ _. x
-      const f x = const' _ _
-
-mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄
-    {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄
-    (f : Filtration ι m) (u : (i : ι) → Ω₀ → β i) where
-  unfoldable pub StronglyAdaptedᵖ : Ω
-  StronglyAdaptedᵖ = code_of ((i : ι) → let instance ii = f.seq i in StronglyMeasurable (u i))
-
-  -- A sequence of functions `u` is strongly adapted to a filtration `f` if for all `i`,
-  -- `u i` is `f i`-strongly measurable.
-  abbrev pub StronglyAdapted : Type 0
-  StronglyAdapted = El StronglyAdaptedᵖ
-
-pub mod StronglyAdapted where
-  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-      ⦃oι : Preorder ι⦄ where
-    mod _ {μ} {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄
-        {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i} where
-      pub fold : (h : (i : ι) → StronglyMeasurable⟬ f.seq i ⟭ (u i)) → StronglyAdapted f u
-      unfolding StronglyAdaptedᵖ
-      fold h = in_all h
-
-      pub «unfold» : (h : StronglyAdapted f u) (i : ι) → StronglyMeasurable⟬ f.seq i ⟭ (u i)
-      unfolding StronglyAdaptedᵖ
-      «unfold» h = out_all h
-
-    mod _ {μ} {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-        ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄ where
-      pub mul :
-          ⦃mulβ : (i : ι) → Mul (β i)⦄ ⦃cmβ : (i : ι) → ContinuousMul (β i)⦄ {f : Filtration ι m}
-          {u v : (i : ι) → Ω₀ → β i} (hu : StronglyAdapted f u) (hv : StronglyAdapted f v)
-          → StronglyAdapted f (u * v)
-      mul hu hv = fold λ i. StronglyMeasurable.mul ⦃mα = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub add :
-          ⦃addβ : (i : ι) → Add (β i)⦄ ⦃caβ : (i : ι) → ContinuousAdd (β i)⦄ {f : Filtration ι m}
-          {u v : (i : ι) → Ω₀ → β i} (hu : StronglyAdapted f u) (hv : StronglyAdapted f v)
-          → StronglyAdapted f (u + v)
-      add hu hv = fold λ i. StronglyMeasurable.add ⦃mα = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub div' :
-          ⦃divβ : (i : ι) → Div (β i)⦄ ⦃cdβ : (i : ι) → ContinuousDiv (β i)⦄ {f : Filtration ι m}
-          {u v : (i : ι) → Ω₀ → β i} (hu : StronglyAdapted f u) (hv : StronglyAdapted f v)
-          → StronglyAdapted f (u / v)
-      div' hu hv = fold λ i. StronglyMeasurable.div' ⦃mα = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub sub :
-          ⦃subβ : (i : ι) → Sub (β i)⦄ ⦃csβ : (i : ι) → ContinuousSub (β i)⦄ {f : Filtration ι m}
-          {u v : (i : ι) → Ω₀ → β i} (hu : StronglyAdapted f u) (hv : StronglyAdapted f v)
-          → StronglyAdapted f (u - v)
-      sub hu hv = fold λ i. StronglyMeasurable.sub ⦃mα = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub inv :
-          ⦃gβ : (i : ι) → Group (β i)⦄ ⦃ciβ : (i : ι) → ContinuousInv (β i)⦄ {f : Filtration ι m}
-          {u : (i : ι) → Ω₀ → β i} (hu : StronglyAdapted f u)
-          → StronglyAdapted f (u ⁻¹)
-      inv hu = fold λ i. StronglyMeasurable.inv ⦃mα = _⦄ («unfold» hu i)
-
-      pub neg :
-          ⦃gβ : (i : ι) → AddGroup (β i)⦄ ⦃cnβ : (i : ι) → ContinuousNeg (β i)⦄ {f : Filtration ι m}
-          {u : (i : ι) → Ω₀ → β i} (hu : StronglyAdapted f u)
-          → StronglyAdapted f (- u)
-      neg hu = fold λ i. StronglyMeasurable.neg ⦃mα = _⦄ («unfold» hu i)
-
-      pub smul :
-          ⦃smulβ : (i : ι) → SMul ℝ (β i)⦄ ⦃ccsmβ : (i : ι) → ContinuousConstSMul ℝ (β i)⦄
-          {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i} (c : ℝ) (hu : StronglyAdapted f u)
-          → StronglyAdapted f (c • u)
-      smul c hu = fold λ i. StronglyMeasurable.const-smul ⦃mα = _⦄ («unfold» hu i) c
-
-    -- The norm of a strongly adapted process is strongly adapted.
-    pub norm {μ} :
-        {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃gβ : (i : ι) → SeminormedAddCommGroup (β i)⦄
-        {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i} (hu : StronglyAdapted f u)
-        → StronglyAdapted f λ t ω. ‖ u t ω ‖
-    norm hu = fold λ i. StronglyMeasurable.norm ⦃msα = _⦄ («unfold» hu i)
-
-  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-    pub strongly_measurable {μ} :
-        ⦃m : MeasurableSpace Ω₀⦄ ⦃oι : Preorder ι⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-        ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄ {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i}
-        {i : ι} (hf : StronglyAdapted f u)
-        → StronglyMeasurable (u i)
-    strongly_measurable {f} {i} hf = StronglyMeasurable.mono («unfold» hf i) (Filtration.le f i)
-
-    mod _ {μ} {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ {β : ι → Type μ}
-        ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄ where
-      pub StronglyMeasurable-le :
-          {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i} {i j : ι} (hf : StronglyAdapted f u)
-          (hij : i ≤ j)
-          → StronglyMeasurable⟬ f.seq j ⟭ (u i)
-      StronglyMeasurable-le {f} {i} hf hij =
-          StronglyMeasurable.mono («unfold» hf i) (Filtration.mono f hij)
-
-      pub adapted :
-          ⦃mΒ : (i : ι) → MeasurableSpace (β i)⦄ ⦃borelβ : (i : ι) → BorelSpace (β i)⦄
-          ⦃pmβ : (i : ι) → PseudoMetrizableSpace (β i)⦄ {f : Filtration ι m}
-          {u : (i : ι) → Ω₀ → β i} (hf : StronglyAdapted f u)
-          → Adapted f u
-      adapted hf = Adapted.fold λ i. StronglyMeasurable.measurable ⦃msα = _⦄ («unfold» hf i)
-
-pub mod Adapted where
-  pub strongly_adapted {ℓ κ μ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-      ⦃oι : Preorder ι⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-      ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄ ⦃mΒ : (i : ι) → MeasurableSpace (β i)⦄
-      ⦃omβ : (i : ι) → OpensMeasurableSpace (β i)⦄ ⦃pmβ : (i : ι) → PseudoMetrizableSpace (β i)⦄
-      ⦃sctβ : (i : ι) → SecondCountableTopology (β i)⦄ {f : Filtration ι m} {u : (i : ι) → Ω₀ → β i}
-      (hf : Adapted f u)
-      → StronglyAdapted f u
-  strongly_adapted {Ω₀} hf =
-      StronglyAdapted.fold λ i. Measurable.strongly_measurable ⦃mα = _⦄ («unfold» hf i)
-
-pub mod StronglyAdapted where
-  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-      ⦃oι : Preorder ι⦄ where
-    pub iff_Adapted {μ} :
-        {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄
-        ⦃mΒ : (i : ι) → MeasurableSpace (β i)⦄ ⦃borelβ : (i : ι) → BorelSpace (β i)⦄
-        ⦃pmβ : (i : ι) → PseudoMetrizableSpace (β i)⦄
-        ⦃sctβ : (i : ι) → SecondCountableTopology (β i)⦄ {f : Filtration ι m}
-        {u : (i : ι) → Ω₀ → β i}
-        → StronglyAdapted f u ↔ Adapted f u
-    iff_Adapted = (adapted, Adapted.strongly_adapted)
-
-    pub const' {μ} :
-        {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄
-        (f : Filtration ι m) (x : (i : ι) → β i)
-        → StronglyAdapted f λ i _. x i
-    const' f x = fold λ i. StronglyMeasurable.const ⦃msα = _⦄
-
-    pub const {μ} :
-        {β : Type μ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ (f : Filtration ι m) (x : β)
-        → StronglyAdapted f λ _ _. x
-    const f x = const' _ _
-
-    pub zero' {μ} :
-        (β : ι → Type μ) ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄
-        ⦃zeroβ : (i : ι) → Zero (β i)⦄ (f : Filtration ι m)
-        → StronglyAdapted {β = β} f 𝟘
-    zero' β f = fold λ i. StronglyMeasurable.zero ⦃msα = _⦄
-
-  pub zero {ℓ κ μ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-      ⦃oι : Preorder ι⦄ (β : Type μ) ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃zeroβ : Zero β⦄
-      (f : Filtration ι m)
-      → StronglyAdapted {β = λ _. β} f 𝟘
-  zero β f = StronglyAdapted.fold λ i. StronglyMeasurable.zero ⦃msα = f.seq i⦄
+-- A `Filtration` on a measurable space `Ω₀` with σ-algebra `m` is a monotone
+-- sequence of sub-σ-algebras of `m`.
+pub record Filtration {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ (ι : Type κ) ⦃oι : Preorder ι⦄
+    (m : MeasurableSpace Ω₀) : Type (ℓ ⊔ κ) where
+  -- The sequence of sub-σ-algebras of `m`
+  pub seq : ι → MeasurableSpace Ω₀
+  pub mono'' : Monotone seq
+  pub le'' : (i : ι) → seq i ≤ m
 
 pub mod Filtration where
-  pub StronglyAdapted-natural {ℓ κ μ} :
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ where
+    instance pub coded {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {m : MeasurableSpace Ω₀}
+        → Coded (Filtration ι m)
+    coded = hlevel (codes, MeasurableSpace.coded)
+
+    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀} where
+      pub mono : ⦃oι : Preorder ι⦄ {i j : ι} (f : Filtration ι m) (hij : i ≤ j) → f.seq i ≤ f.seq j
+      mono {i} {j} f hij = Monotone.unfold f.mono'' i j hij
+
+      pub le : ⦃oι : Preorder ι⦄ (f : Filtration ι m) (i : ι) → f.seq i ≤ m
+      le f i = f.le'' i
+
+      pub right_cont-definition-le : ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m) (i : ι)
+          → (ifᶜ NeBotᵖ (𝓝>◌ ⦃tα = Preorder.topology ι⦄ i)
+              then ⨅ (λ (j : ι). ⨅ λ (_ : j > i). 𝓕.seq j)
+              else 𝓕.seq i)
+            ≤ m
+      right_cont-definition-le 𝓕 i =
+          let instance ioι = Preorder.topology ι in
+          by_em (NeBot (𝓝> i))
+            (λ hi. rw (ite-eq_left (enc hi)) (
+              obtain (Frequently.exists (Frequently.gt-nhds i ⦃nea = hi⦄))
+                λ j hj. i_inf₂-le_of_le j hj (le 𝓕 j)))
+            λ hi. rw (ite-eq_right λ x. hi (dec x)) (le 𝓕 i)
+
+      pub ext : ⦃oι : Preorder ι⦄ {f g : Filtration ι m} (h : f.seq ≡ g.seq) → f ≡ g
+      ext {f} h i = record {
+        seq = h i;
+        mono'' = rw (back h i) f.mono'';
+        le'' = rw (back h i) f.le'';
+      }
+
+      pub ext_iff : ⦃oι : Preorder ι⦄ {f g : Filtration ι m} → f ≡ g ↔ f.seq ≡ g.seq
+      ext_iff = (ap λ x. x.seq, ext)
+
+    -- The constant filtration which is equal to `m'` for all `i : ι`.
+    unfoldable pub const {κ} :
+        (ι : Type κ) ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄
+        (m' : MeasurableSpace Ω₀) (hm' : m' ≤ m)
+        → Filtration ι m
+    const ι m' hm' = record { seq = λ _. m'; mono'' = Monotone.const; le'' = λ _. hm' }
+
+    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ where
+      pub const_apply :
+          {m' : MeasurableSpace Ω₀} {hm' : m' ≤ m} (i : ι) → (const ι m' hm').seq i ≡ m'
+      unfolding const
+      const_apply i = refl
+
+      instance abbrev pub inhabited : Inhabited (Filtration ι m)
+      inhabited = record { default = const ι m le_rfl }
+
+    instance abbrev pub has_le {κ} :
+        {ι : Type κ} {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ → Le (Filtration ι m)
+    has_le {ι} = record { le = λ f g. ∀ᵖ λ (i : ι). f.seq i ≤ᵖ g.seq i }
+
+  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃oι : Preorder ι⦄ {m : MeasurableSpace Ω₀}
+      (s : Filtration ι m) where
+    pub mono' : Monotone s.seq
+    mono' = s.mono''
+
+    pub le' : (i : ι) → s.seq i ≤ m
+    le' = s.le''
+
+  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
+      ⦃oι : Preorder ι⦄ where
+    instance abbrev pub has_bot : Bot (Filtration ι m)
+    has_bot = record { bot = const ι ⊥ₒ bot-le }
+
+    instance abbrev pub has_top : Top (Filtration ι m)
+    has_top = record { top = const ι m le_rfl }
+
+    instance abbrev pub has_max : Max (Filtration ι m)
+    has_max = record {
+      max = λ f g. record {
+        seq = λ i. f.seq i ⊔ g.seq i;
+        mono'' =
+            unfold law in
+            Monotone.fold λ _ x hij.
+              sup-le (le_trans (mono f hij) le-sup_left) (le_trans (mono g hij) le-sup_right);
+        le'' = unfold law in λ i. sup-le (le f i) (le g i);
+      };
+    }
+
+    pub coe_fn-sup : {f g : Filtration ι m} → (f ⊔ g).seq ≡ f.seq ⊔ g.seq
+    coe_fn-sup = refl
+
+    instance abbrev pub has_min : Min (Filtration ι m)
+    has_min = record {
+      min = λ f g. record {
+        seq = λ i. f.seq i ⊓ g.seq i;
+        mono'' =
+            unfold law in
+            Monotone.fold λ x _ hij.
+              le-inf (le_trans inf-le_left (mono f hij)) (le_trans inf-le_right (mono g hij));
+        le'' = unfold law in λ i. le_trans inf-le_left (le f i);
+      };
+    }
+
+    pub coe_fn-inf : {f g : Filtration ι m} → (f ⊓ g).seq ≡ f.seq ⊓ g.seq
+    coe_fn-inf = refl
+
+    instance abbrev pub sup_set : SupSet (Filtration ι m)
+    sup_set = record {
+      s_sup = λ s. record {
+        seq = λ i. s_sup ((λ f. f.seq i) '' s);
+        mono'' =
+            unfold Set Set.image ◌∈ᵖ◌ in
+            Monotone.fold λ i j hij. s_sup-le λ _ hm'.
+              obtain (simp Set.mem-image at hm') λ f (hf_mem, hfm'). rw (← hfm') (
+                le_trans (mono f hij)
+                  let hfj_mem : f.seq j ∈ (λ f. f.seq j) '' s = in_ex f (in_and hf_mem in_refl) in
+                    le-s_sup hfj_mem);
+        le'' =
+            unfold law in
+            λ i.
+              s_sup-le
+                λ _ hm'. obtain (simp Set.mem-image at hm') λ f (_, hfm'). rw (← hfm') (le f i);
+      };
+    }
+
+    pub s_sup_def :
+        (s : Set (Filtration ι m)) (i : ι) → (s_sup s).seq i ≡ s_sup ((λ f. f.seq i) '' s)
+    s_sup_def s i = refl
+
+    instance abbrev pub inf_set : InfSet (Filtration ι m)
+    inf_set = record {
+      s_inf = λ s. record {
+        seq = λ i. ifᶜ Set.Nonemptyᵖ s then s_inf ((λ f. f.seq i) '' s) else m;
+        mono'' =
+            unfold Set Set.image ◌∈ᵖ◌ in
+            Monotone.fold λ i _ hij.
+              by_em (Set.Nonempty s)
+                (λ h.
+                  simp (ite-cond_congr (eq-true h), le-s_inf_iffᵖ {α = MeasurableSpace Ω₀} {s = _},
+                      Set.mem-imageᵖ {α = Filtration ι m} {β = MeasurableSpace Ω₀},
+                      forall_exists_indexᵖ {α = Filtration ι m}, and_impᵖ,
+                      forall_apply_eq_imp_iff₂ᵖ {α = Filtration ι m} {β = MeasurableSpace Ω₀})
+                    (in_all₂ λ f hf.
+                      le_trans (s_inf-le {s = (λ f. f.seq i) '' s} (in_ex f (in_and hf in_refl)))
+                        (mono f hij)))
+                λ h. simp (ite-cond_congr (eq-false h)) (le_refl m);
+        le'' =
+            unfold Set Set.Nonemptyᵖ Set.image ◌∈ᵖ◌ in
+            λ i.
+              by_em (Set.Nonempty s)
+                (λ h.
+                  simp (ite-cond_congr (eq-true h), ite-true {α = MeasurableSpace Ω₀})
+                    (obtain (out_ex h) λ f hf.
+                      le_trans (s_inf-le {s = (λ f. f.seq i) '' s} (in_ex f (in_and hf in_refl)))
+                        (le f i)))
+                λ h. simp (ite-cond_congr (eq-false h)) (le_refl m);
+      };
+    }
+
+    pub s_inf_def : (s : Set (Filtration ι m)) (i : ι)
+        → (s_inf s).seq i ≡ (ifᶜ Set.Nonemptyᵖ s then s_inf ((λ f. f.seq i) '' s) else m)
+    s_inf_def s i = refl
+
+    pub partial_order-le_antisymm : (x x' : Filtration ι m) → x ≤ x' → x' ≤ x → x ≐ x'
+    unfolding ◌≤ᵖ◌
+    partial_order-le_antisymm _ _ h_fg h_gf =
+        in_eq (ext (fun_ext λ i. le_antisymm (h_fg ⬝ i) (h_gf ⬝ i)))
+
+  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} where
+    pub partial_order-le_refl :
+        {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ (a : Filtration ι m) → a ≤ a
+    unfolding ◌≤ᵖ◌
+    partial_order-le_refl x = in_all λ x'. le_rfl {a = x.seq x'}
+
+    pub partial_order-le_trans :
+        {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ (a b c : Filtration ι m) → a ≤ b → b ≤ c → a ≤ c
+    unfolding ◌≤ᵖ◌
+    partial_order-le_trans x x' x'' h_fg h_gh =
+        in_all λ i. le_trans {a = x.seq i} (h_fg ⬝ i) (h_gh ⬝ i)
+
+    instance abbrev pub partial_order :
+        ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ → PartialOrder (Filtration ι m)
+    partial_order =
+        PartialOrder.of_defaults partial_order-le_refl partial_order-le_trans
+          partial_order-le_antisymm
+
+    instance abbrev pub complete_lattice :
+        ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ → CompleteLattice (Filtration ι m)
+    complete_lattice = record {
+      to_lattice = record {
+        to_semilattice_sup = record {
+          to_partial_order = partial_order;
+          sup = ◌⊔◌;
+          le_sup_left' = unfold ◌≤ᵖ◌ in λ x y. in_all λ i. le-sup_left {a = x.seq i} {b = y.seq i};
+          le_sup_right' = unfold ◌≤ᵖ◌ in λ x y. in_all λ i. le-sup_right {b = y.seq i};
+          sup_le' =
+              unfold ◌≤ᵖ◌ in
+              λ x y z h k.
+                in_all λ i. sup-le {a = x.seq i} {b = y.seq i} {c = z.seq i} (h ⬝ i) (k ⬝ i);
+        };
+        inf = ◌⊓◌;
+        inf_le_left' = unfold ◌≤ᵖ◌ in λ x y. in_all λ i. inf-le_left {a = x.seq i} {b = y.seq i};
+        inf_le_right' = unfold ◌≤ᵖ◌ in λ x y. in_all λ i. inf-le_right {a = x.seq i} {b = y.seq i};
+        le_inf' =
+            unfold ◌≤ᵖ◌ in
+            λ x y z h k.
+              in_all λ i. le-inf {c = x.seq i} {a = y.seq i} {b = z.seq i} (h ⬝ i) (k ⬝ i);
+      };
+      to_sup_set = sup_set;
+      is_lub_s_sup' =
+          unfold ◌≤ᵖ◌ in
+          λ x.
+            IsLub.of_image {f = λ a. a.seq} (λ _ _. Iff.rfl)
+              (simp (IsLub.piᵖ {f = (s_sup x).seq},
+                  λ (a : ι). Set.image-image (Function.eval a) (λ a. a.seq) x)
+                (in_all λ x'. IsLub.s_sup ((λ x. Function.eval x' x.seq) '' x)));
+      to_inf_set = inf_set;
+      is_glb_s_inf' =
+          unfold ◌≤ᵖ◌ in
+          λ x.
+            by_em (Set.Nonempty x)
+              (λ hn.
+                IsGlb.of_image {f = λ g. g.seq} (λ a b. Iff.rfl)
+                  (IsGlb.pi.1 λ i. rw (dite-eq_left hn, Set.image-image) (IsGlb.s_inf _)))
+              λ hn.
+                let e = Set.not-Nonempty_iff_eq-empty.0 hn in
+                rw e (
+                  IsGlb.empty_iff.1
+                    (IsTop.fold λ b. in_all λ i. rw (ite-eq_right (rw e at hn)) (le b i)));
+      to_bounded_order = record {
+        to_order_top = record {
+          to_top = has_top;
+          le_top' = unfold const ◌≤ᵖ◌ in λ f. in_all f.le'';
+        };
+        to_order_bot = record {
+          to_bot = has_bot;
+          bot_le' = unfold const ◌≤ᵖ◌ in λ x. in_all λ i. bot-le {a = x.seq i};
+        };
+      };
+    }
+
+pub from Filtration use
+    coded as Filtration-coded, inhabited as Filtration-inhabited, has_le as Filtration-has_le,
+    has_bot as Filtration-has_bot, has_top as Filtration-has_top, has_max as Filtration-has_max,
+    has_min as Filtration-has_min, sup_set as Filtration-sup_set, inf_set as Filtration-inf_set,
+    partial_order as Filtration-partial_order, complete_lattice as Filtration-complete_lattice
+
+pub mod MeasurableSet where
+  pub of_Filtration {ℓ κ} :
       {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
-      ⦃oι : Preorder ι⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-      ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄ ⦃metβ : (i : ι) → MetrizableSpace (β i)⦄
-      ⦃mβ : (i : ι) → MeasurableSpace (β i)⦄ ⦃borelβ : (i : ι) → BorelSpace (β i)⦄
-      {u : (i : ι) → Ω₀ → β i} (hum : (i : ι) → StronglyMeasurable (u i))
-      → StronglyAdapted (natural u hum) u
-  unfolding natural
-  StronglyAdapted-natural ⦃mβ⦄ {u} hum = StronglyAdapted.fold λ i.
-      StronglyMeasurable.mono
-        ((StronglyMeasurable.iff_Measurable-IsSeparable ⦃m = MeasurableSpace.comap (u i) (mβ i)⦄).1
-          ((Measurable.iff_comap-le ⦃m₁ = _⦄).1 le_rfl,
-            StronglyMeasurable.IsSeparable-range (hum i)))
-        (le-i_sup₂_of_le i (le_refl i) le_rfl)
+      ⦃oι : Preorder ι⦄ {f : Filtration ι m} {s : Set Ω₀} {i : ι} (hs : MeasurableSet⟬ f.seq i ⟭ s)
+      → MeasurableSet s
+  unfolding ◌≤ᵖ◌
+  of_Filtration {f} {s} {i} hs = Filtration.le f i ⬝ s ⬝ hs
 
-mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-    ⦃oι : Preorder ι⦄ {β : Type μ} where
-  mod _ ⦃msι : MeasurableSpace ι⦄ ⦃msβ : MeasurableSpace β⦄ (f : Filtration ι m)
-      (u : ι → Ω₀ → β) where
-    unfoldable pub IsProgressiveᵖ : Ω
-    IsProgressiveᵖ = code_of (
-        (i : ι)
-        → let instance ii =
-            MeasurableSpace.prod (Subtype.measurable_space {α = ι} {p = ◌∈ᵖ Set.Iic i}) (f.seq i) in
-          Measurable λ (p : Subtype (λ (x : ι). x ∈ᵖ Set.Iic i) × Ω₀). u p.0.0 p.1)
+-- A measure is σ-finite with respect to filtration if it is σ-finite with respect
+-- to all the sub-σ-algebra of the filtration.
+pub record SigmaFiniteFiltration {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+    {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ (μ : Measure⟬ m ⟭) (f : Filtration ι m)
+    : Type κ where
+  pub SigmaFinite' : (i : ι) → SigmaFinite (Measure.trim μ (Filtration.le f i))
 
-    -- Progressive process. A sequence of functions `u` is said to be progressive with respect to a
-    -- filtration `f` if at each point in time `i`, `u` restricted to `Set.Iic i × Ω₀` is measurable
-    -- with respect to the product `MeasurableSpace` structure where the σ-algebra used for `Ω₀` is
-    -- `f i`. The usual definition uses the interval [0,i], which we replace by `Set.Iic i`. We
-    -- recover the usual definition for index types `ℝ≥0` or `ℕ`.
-    abbrev pub IsProgressive : Type 0
-    IsProgressive = El IsProgressiveᵖ
+abbrev pub SigmaFiniteFiltrationᵖ {ℓ κ} :
+    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
+    ⦃oι : Preorder ι⦄ (μ : Measure⟬ m ⟭) (f : Filtration ι m)
+    → Ω
+SigmaFiniteFiltrationᵖ μ f = ⟪ SigmaFiniteFiltration μ f ⟫
 
-  mod _ ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃msι : MeasurableSpace ι⦄ (f : Filtration ι m)
-      (u : ι → Ω₀ → β) where
-    unfoldable pub IsStronglyProgressiveᵖ : Ω
-    IsStronglyProgressiveᵖ = code_of (
-        (i : ι)
-        → let instance ii =
-            MeasurableSpace.prod (Subtype.measurable_space {α = ι} {p = ◌∈ᵖ Set.Iic i}) (f.seq i) in
-          StronglyMeasurable λ (p : Subtype (λ (x : ι). x ∈ᵖ Set.Iic i) × Ω₀). u p.0.0 p.1)
+pub mod SigmaFiniteFiltration {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
+  mod _ {m : MeasurableSpace Ω₀} ⦃oι : Preorder ι⦄ {μ : Measure⟬ m ⟭} {f : Filtration ι m} where
+    instance abbrev pub encodes : Enc (SigmaFiniteFiltration μ f)
+    encodes = by_prf λ x _ _. x
 
-    -- Strongly progressive process. A sequence of functions `u` is said to be strongly progressive
-    -- with respect to a filtration `f` if at each point in time `i`, `u` restricted to
-    -- `Set.Iic i × Ω₀` is strongly measurable with respect to the product `MeasurableSpace`
-    -- structure where the σ-algebra used for `Ω₀` is `f i`.
-    -- The usual definition uses the interval [0,i], which we replace by `Set.Iic i`. We recover the
-    -- usual definition for index types `ℝ≥0` or `ℕ`.
-    abbrev pub IsStronglyProgressive : Type 0
-    IsStronglyProgressive = El IsStronglyProgressiveᵖ
+    instance pub mere : Mere (SigmaFiniteFiltration μ f)
+    mere = Root.mere λ x _ _. x
 
-pub mod IsProgressive where
-  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
+    pub mk : (SigmaFinite : (i : ι) → Root.SigmaFinite (Measure.trim μ (Filtration.le f i)))
+        → SigmaFiniteFiltration μ f
+    mk SigmaFinite = record { SigmaFinite' = SigmaFinite }
+
+  pub sigma_finite :
+      ⦃m : MeasurableSpace Ω₀⦄ ⦃oι : Preorder ι⦄ {μ : Measure Ω₀} {f : Filtration ι m}
+      ⦃sffμf : SigmaFiniteFiltration μ f⦄ (i : ι)
+      → SigmaFinite (Measure.trim μ (Filtration.le f i))
+  sigma_finite ⦃sffμf⦄ i = sffμf.SigmaFinite' i
+
+pub from SigmaFiniteFiltration use
+    encodes as SigmaFiniteFiltration-encodes, mere as SigmaFiniteFiltration-mere
+
+pub sigma_finite_of_sigma_finite_filtration {ℓ κ} :
+    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
+    ⦃oι : Preorder ι⦄ (μ : Measure Ω₀) (f : Filtration ι m) ⦃hf : SigmaFiniteFiltration μ f⦄ (i : ι)
+    → SigmaFinite (Measure.trim μ (Filtration.le f i))
+sigma_finite_of_sigma_finite_filtration μ f i = SigmaFiniteFiltration.sigma_finite {f = f} i
+
+pub mod IsFiniteMeasure where
+  instance pub sigma_finite_filtration {ℓ κ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
+      ⦃oι : Preorder ι⦄ (μ : Measure Ω₀) (f : Filtration ι m) ⦃fmμ : IsFiniteMeasure μ⦄
+      → SigmaFiniteFiltration μ f
+  sigma_finite_filtration {Ω₀} μ f = SigmaFiniteFiltration.mk λ i. to_sigma_finite ⦃m0 = _⦄ _
+
+pub from IsFiniteMeasure use sigma_finite_filtration as IsFiniteMeasure-sigma_finite_filtration
+
+pub mod Integrable where
+  -- Given an integrable function `g`, the conditional expectations of `g` with respect to a
+  -- filtration is uniformly integrable.
+  pub UniformIntegrable-cond_exp-Filtration {ℓ κ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
+      ⦃oι : Preorder ι⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Filtration ι m} {g : Ω₀ → ℝ}
+      (hg : Integrable g μ)
+      → UniformIntegrable (λ (i : ι). cond_exp (f.seq i) μ g) 𝟙 μ
+  UniformIntegrable-cond_exp-Filtration {f} hg = UniformIntegrable-cond_exp hg (Filtration.le f)
+
+pub mod Filtration where
+  pub cond_exp-cond_exp {ℓ₁ ℓ₂ ℓ₃} :
+      {Ω₀ : Type ℓ₁} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
+      ⦃oι : Preorder ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ (f : Ω₀ → E) {μ : Measure Ω₀}
+      (ℱ : Filtration ι m) {i j : ι} (hij : i ≤ j) ⦃sfμℱ : SigmaFinite (Measure.trim μ (le ℱ j))⦄
+      → cond_exp (ℱ.seq i) μ (cond_exp (ℱ.seq j) μ f) =ᵐ⟨ μ ⟩ cond_exp (ℱ.seq i) μ f
+  cond_exp-cond_exp f ℱ {j} hij = cond_exp-cond_exp_of_le (mono ℱ hij) (le ℱ j)
+
+mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
+    ⦃oι : Preorder ι⦄ where
+  -- Given a sequence of measurable sets `(sₙ)`, `filtration_of_set` is the smallest filtration
+  -- such that `sₙ` is measurable with respect to the `n`-th sub-σ-algebra in `filtration_of_set`.
+  unfoldable pub filtration_of_set :
+      {s : ι → Set Ω₀} (hsm : (i : ι) → MeasurableSet (s i)) → Filtration ι m
+  filtration_of_set {s} hsm = record {
+    seq = λ i. MeasurableSpace.generate_from (set_of λ t. ∃ᵖ λ (j : ι). j ≤ᵖ i ∧ᵖ s j ≡ᵖ t);
+    mono'' =
+        unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+        Monotone.fold λ x x' hnm. MeasurableSpace.generate_from_mono (
+          Set.Subset.fold λ x'' x₃.
+            obtain {P = λ k. k ≤ x × s k ≡ x''} (dec x₃)
+              λ (k : ι) (hk₁, hk₂). in_ex k (in_and (le_trans {a = k} hk₁ hnm) (in_eq hk₂)));
+    le'' =
+        unfold Set ◌∈ᵖ◌ in
+        λ x. MeasurableSpace.generate_from-le λ x' x''.
+          obtain {P = λ k. k ≤ x × s k ≡ x'} (dec x'') λ (k : ι) (_, hk₂). rw (← hk₂) (hsm k);
+  }
+
+pub mod MeasurableSet where
+  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
       ⦃oι : Preorder ι⦄ where
-    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃msι : MeasurableSpace ι⦄ ⦃msβ : MeasurableSpace β⦄
-        {f : Filtration ι m} {u : ι → Ω₀ → β} where
-      pub fold :
-          (h : (i : ι)
-            → Measurable ⦃msα = MeasurableSpace.prod Subtype.measurable_space (f.seq i)⦄
-                λ (p : Subtype (λ (x : ι). x ∈ᵖ Set.Iic i) × Ω₀). u p.0.0 p.1)
-          → IsProgressive f u
-      unfolding IsProgressiveᵖ
-      fold h = in_all h
+    pub filtration_of_set :
+        {s : ι → Set Ω₀} (hsm : (i : ι) → MeasurableSet (s i)) (i : ι) {j : ι} (hj : j ≤ i)
+        → MeasurableSet⟬ (Up.Filtration.filtration_of_set hsm).seq i ⟭ (s j)
+    unfolding Set Up.Filtration.filtration_of_set ◌∈ᵖ◌
+    filtration_of_set hsm i {j} hj =
+        MeasurableSpace.MeasurableSet-generate_from (in_ex j (in_and hj in_refl))
 
-      pub «unfold» : (h : IsProgressive f u) (i : ι)
-          → Measurable ⦃msα = MeasurableSpace.prod Subtype.measurable_space (f.seq i)⦄
-              λ (p : Subtype (λ (x : ι). x ∈ᵖ Set.Iic i) × Ω₀). u p.0.0 p.1
-      unfolding IsProgressiveᵖ
-      «unfold» h = out_all h
+  pub filtration_of_set' {ℓ κ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
+      ⦃oι : Preorder ι⦄ {s : ι → Set Ω₀} (hsm : (n : ι) → MeasurableSet (s n)) (i : ι)
+      → MeasurableSet⟬ (Up.Filtration.filtration_of_set hsm).seq i ⟭ (s i)
+  filtration_of_set' hsm i = filtration_of_set hsm i le_rfl
 
-    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃mi : MeasurableSpace ι⦄ ⦃mβ : MeasurableSpace β⦄ where
-      pub const : (f : Filtration ι m) (b : β) → IsProgressive f λ _ _. b
-      const f b = fold λ i. Measurable.const ⦃mβ = _⦄
+pub mod Filtration where
+  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      {m : MeasurableSpace Ω₀} where
+    -- Given a filtration `𝓕`, its **right continuation** is the filtration `right_cont 𝓕`,
+    -- written 𝓕₊ in comments, defined as follows:
+    -- - If `i` is isolated on the right, then 𝓕₊ i = 𝓕 i;
+    -- - Otherwise, 𝓕₊ i = ⨅_{j > i} 𝓕 j.
+    --
+    -- It is sometimes simply defined as 𝓕₊ i = ⨅_{j > i} 𝓕 j when the index type is `ℝ`. In the
+    -- general case this is not ideal however. If `i` is maximal for instance, then 𝓕₊ i = ⊤, which
+    -- is inconvenient because 𝓕₊ is not a `Filtration ι m` anymore. If the index type is discrete
+    -- (such as `ℕ`), then we would have 𝓕 = 𝓕₊ (i.e. `𝓕` is right-continuous) only if `𝓕` is
+    -- constant.
+    --
+    -- To avoid requiring a topology on `ι` in the definition, we endow `ι` with the order topology
+    -- `Preorder.topology ι` inside the definition.
+    unfoldable pub right_cont : ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m) → Filtration ι m
+    right_cont 𝓕 = record {
+      seq = λ i.
+          ifᶜ NeBotᵖ (𝓝>◌ ⦃tα = Preorder.topology ι⦄ i)
+          then ⨅ (λ (j : ι). ⨅ λ (_ : j > i). 𝓕.seq j)
+          else 𝓕.seq i;
+      mono'' =
+          let instance ioι = Preorder.topology ι in
+          Monotone.fold λ i j hij.
+            by_em (NeBot (𝓝> i))
+              (λ hi.
+                rw
+                  (ite-eq_left {h = classical} (enc hi) {t = ⨅ λ (j : ι). ⨅ λ (_ : i < j). 𝓕.seq j})
+                  (by_em (NeBot (𝓝> j))
+                    (λ hj.
+                      rw (ite-eq_left (enc hj))
+                        (le-i_inf₂ λ k hkj. i_inf₂-le k (lt_of_le_of_lt hij hkj)))
+                    λ hj. rw (ite-eq_right λ x. hj (dec x)) (
+                      or_elim (eq-or-ne j i)
+                        (λ h. rw (← h) let hi' = rw (← h) at hi in absurd (hj hi'))
+                        λ hj. i_inf₂-le j (lt_of_le_of_ne hij (Ne.symm hj)))))
+              λ hi.
+                rw
+                  (ite-eq_right {c = NeBotᵖ (𝓝> i)} {h = classical} (λ x. hi (dec x))
+                    {t = ⨅ λ (j : ι). ⨅ λ (_ : i < j). 𝓕.seq j})
+                  (by_em (NeBot (𝓝> j))
+                    (λ hj.
+                      rw (ite-eq_left (enc hj))
+                        (le-i_inf₂ λ _ hk. mono 𝓕 (le_trans hij (le_of_lt hk))))
+                    λ hj. rw (ite-eq_right λ a. hj (dec a)) (mono 𝓕 hij));
+      le'' = right_cont-definition-le 𝓕;
+    }
 
-      pub adapted : {f : Filtration ι m} {u : ι → Ω₀ → β} (h : IsProgressive f u) → Adapted f u
-      adapted h = Adapted.fold λ i.
-          Measurable.comp ⦃mα = _⦄ ⦃mβ = _⦄ («unfold» h i)
-            (Measurable.prod_mk_left ⦃mβ = _⦄ {x = (i, Set.mem-Iic.1 le_rfl)})
+    pub right_cont_def-mono : ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m)
+        → Monotone λ (i : ι).
+          ifᶜ NeBotᵖ (𝓝>◌ ⦃tα = Preorder.topology ι⦄ i)
+          then ⨅ (λ (j : ι). ⨅ λ (_ : j > i). 𝓕.seq j)
+          else 𝓕.seq i
+    right_cont_def-mono 𝓕 = Monotone.fold λ i j hij.
+        let instance ioι = Preorder.topology ι in
+        by_em (NeBot (𝓝> i))
+          (λ hi. rw (ite-eq_left (enc hi)) (
+            by_em (NeBot (𝓝> j))
+              (λ hj.
+                rw (ite-eq_left (enc hj)) (le-i_inf₂ λ k hkj. i_inf₂-le k (lt_of_le_of_lt hij hkj)))
+              λ hj. rw (ite-eq_right λ a. hj (dec a)) (
+                or_elim (eq-or-ne j i) (λ h. rw (← h) let hi' = rw (← h) at hi in absurd (hj hi'))
+                  λ hj. i_inf₂-le j (lt_of_le_of_ne hij (Ne.symm hj)))))
+          λ hi. rw (ite-eq_right λ a. hi (dec a)) (
+            by_em (NeBot (𝓝> j))
+              (λ hj.
+                rw (ite-eq_left (enc hj)) (le-i_inf₂ λ _ hk. mono 𝓕 (le_trans hij (le_of_lt hk))))
+              λ hj. rw (ite-eq_right λ a. hj (dec a)) (mono 𝓕 hij))
 
-      pub comp :
-          {f : Filtration ι m} {u : ι → Ω₀ → β} {t : ι → Ω₀ → ι} (h : IsProgressive f u)
-          (ht : IsProgressive f t) (ht_le : (i : ι) (ω : Ω₀) → t i ω ≤ i)
-          → IsProgressive f λ i ω. u (t i ω) ω
-      unfolding IsProgressiveᵖ Set Set.Iic ◌∈ᵖ◌
-      comp {f} {t} h ht ht_le = in_all λ i.
-          let instance ii = f.seq i in
-          let instance ii' =
-            MeasurableSpace.prod (Subtype.measurable_space {α = ι} {p = ◌∈ᵖ Set.Iic i}) (f.seq i) in
-          Measurable.comp
-            {f = λ p. ((t p.0.0 p.1, Set.mem-Iic.1 (le_trans (ht_le p.0.0 p.1) p.0.1)), p.1)}
-            (h ⬝ i) (Measurable.prod_mk (Measurable.Subtype-mk (ht ⬝ i)) measurable-snd)
+    pub right_cont_def : ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m)
+        → right_cont 𝓕 ≡ record {
+          seq = λ i.
+              ifᶜ NeBotᵖ (𝓝>◌ ⦃tα = _⦄ i) then ⨅ (λ (j : ι). ⨅ λ (_ : j > i). 𝓕.seq j) else 𝓕.seq i;
+          mono'' = right_cont_def-mono 𝓕;
+          le'' = right_cont-definition-le 𝓕;
+        }
+    unfolding right_cont
+    right_cont_def 𝓕 = refl
 
-      pub add :
-          ⦃addβ : Add β⦄ ⦃maβ : MeasurableAdd₂ β⦄ {f : Filtration ι m} {u v : ι → Ω₀ → β}
-          (hu : IsProgressive f u) (hv : IsProgressive f v)
-          → IsProgressive f λ i ω. u i ω + v i ω
-      add hu hv = fold λ i. Measurable.add ⦃m = _⦄ («unfold» hu i) («unfold» hv i)
+    pub right_cont_apply :
+        ⦃oι : PartialOrder ι⦄ ⦃tι : TopologicalSpace ι⦄ ⦃otι : OrderTopology ι⦄ (𝓕 : Filtration ι m)
+        (i : ι)
+        → (right_cont 𝓕).seq i
+          ≡ (ifᶜ NeBotᵖ (𝓝> i) then ⨅ (λ (j : ι). ⨅ λ (_ : j > i). 𝓕.seq j) else 𝓕.seq i)
+    right_cont_apply ⦃tι⦄ 𝓕 i =
+        rw (OrderTopology.topology-eq-generate_intervals ⦃t = tι⦄)
+          (ap (λ F. F.seq i) (right_cont_def 𝓕))
 
-      pub mul :
-          ⦃mulβ : Mul β⦄ ⦃mmβ : MeasurableMul₂ β⦄ {f : Filtration ι m} {u v : ι → Ω₀ → β}
-          (hu : IsProgressive f u) (hv : IsProgressive f v)
-          → IsProgressive f λ i ω. u i ω * v i ω
-      mul hu hv = fold λ i. Measurable.mul ⦃m = _⦄ («unfold» hu i) («unfold» hv i)
+    pub right_cont-eq_of_nhds_gt-eq-bot :
+        ⦃oι : PartialOrder ι⦄ ⦃tι : TopologicalSpace ι⦄ ⦃otι : OrderTopology ι⦄ (𝓕 : Filtration ι m)
+        {i : ι} (hi : 𝓝> i ≡ ⊥ₒ)
+        → (right_cont 𝓕).seq i ≡ 𝓕.seq i
+    right_cont-eq_of_nhds_gt-eq-bot 𝓕 {i} hi = rw (right_cont_apply 𝓕 i) (
+        ite-eq_right (λ h. NeBot.iff.0 (dec h) hi)
+          {t = ⨅ λ (j : ι). ⨅ λ (_ : El (j >ᵖ i)). 𝓕.seq j})
 
-      pub finset_prod {ν} :
-          {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃mβ' : CommMonoid β⦄ ⦃mmβ : MeasurableMul₂ β⦄
-          {f : Filtration ι m} {U : γ → ι → Ω₀ → β} {s : Finset γ}
-          (h : (c : γ) → c ∈ s → IsProgressive f (U c))
-          → IsProgressive f λ i ω. ∏∈ s λ c. U c i ω
-      finset_prod {s} h = fold λ i. Finset.Measurable-prod ⦃m = _⦄ s λ c hc. «unfold» (h c hc) i
+    -- If the index type is a `SuccOrder`, then `right_cont 𝓕 ≡ 𝓕`.
+    pub right_cont-eq_self :
+        ⦃oι : LinearOrder ι⦄ ⦃oι' : SuccOrder ι⦄ (𝓕 : Filtration ι m) → right_cont 𝓕 ≡ 𝓕
+    right_cont-eq_self 𝓕 =
+        let instance t = Preorder.topology ι in
+        let instance o = OrderTopology.mk ⦃t = t⦄ in_refl in
+        ext (fun_ext λ i. right_cont-eq_of_nhds_gt-eq-bot 𝓕 SuccOrder.nhds_gt)
 
-      pub finset_sum {ν} :
-          {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃mβ' : AddCommMonoid β⦄ ⦃maβ : MeasurableAdd₂ β⦄
-          {f : Filtration ι m} {U : γ → ι → Ω₀ → β} {s : Finset γ}
-          (h : (c : γ) → c ∈ s → IsProgressive f (U c))
-          → IsProgressive f λ i ω. ∑∈ s λ c. U c i ω
-      finset_sum {s} h = fold λ i. Finset.Measurable-sum ⦃m = _⦄ s λ c hc. «unfold» (h c hc) i
+    pub right_cont-eq_of_IsMax : ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m) {i : ι} (hi : IsMax i)
+        → (right_cont 𝓕).seq i ≡ 𝓕.seq i
+    right_cont-eq_of_IsMax 𝓕 {i} hi =
+        right_cont-eq_of_nhds_gt-eq-bot ⦃tι = Preorder.topology ι⦄
+          ⦃otι = OrderTopology.mk ⦃t = _⦄ in_refl⦄ 𝓕
+          (rw (IsMax.Ioi-eq hi) (nhds_within-empty ⦃tα = _⦄ i))
 
-      pub neg :
-          ⦃gβ : AddGroup β⦄ ⦃mnβ : MeasurableNeg β⦄ {f : Filtration ι m} {u : ι → Ω₀ → β}
-          (hu : IsProgressive f u)
-          → IsProgressive f λ i ω. - u i ω
-      neg hu = fold λ i. Measurable.neg ⦃m = _⦄ («unfold» hu i)
+    pub right_cont-eq_of_exists_gt :
+        ⦃oι : LinearOrder ι⦄ (𝓕 : Filtration ι m) {i : ι}
+        (hi : ∃ λ (j : ι). j > i × Set.Ioo i j ≡ ∅)
+        → (right_cont 𝓕).seq i ≡ 𝓕.seq i
+    right_cont-eq_of_exists_gt 𝓕 hi =
+        let instance t = Preorder.topology ι in
+        let instance o = OrderTopology.mk ⦃t = t⦄ in_refl in
+        obtain hi λ j (hij, hIoo).
+          right_cont-eq_of_nhds_gt-eq-bot 𝓕
+            (CovBy.nhds_gt (CovBy.iff_Ioo-eq.1 (gt_iff_lt.0 hij, hIoo)))
 
-      pub inv :
-          ⦃gβ : Group β⦄ ⦃miβ : MeasurableInv β⦄ {f : Filtration ι m} {u : ι → Ω₀ → β}
-          (hu : IsProgressive f u)
-          → IsProgressive f λ i ω. (u i ω) ⁻¹
-      inv hu = fold λ i. Measurable.inv ⦃m = _⦄ («unfold» hu i)
+    -- If `i` is not isolated on the right, then 𝓕₊ i = ⨅_{j > i} 𝓕 j. This is for instance the case
+    -- when `ι` is a densely ordered linear order with no maximal elements and equipped with the
+    -- order topology, see `Filtration.right_cont-eq`.
+    pub right_cont-eq_of_NeBot-nhds_gt :
+        ⦃oι : PartialOrder ι⦄ ⦃tι : TopologicalSpace ι⦄ ⦃otι : OrderTopology ι⦄ (𝓕 : Filtration ι m)
+        (i : ι) ⦃nei : NeBot (𝓝> i)⦄
+        → (right_cont 𝓕).seq i ≡ ⨅ λ (j : ι). ⨅ λ (_ : j > i). 𝓕.seq j
+    right_cont-eq_of_NeBot-nhds_gt 𝓕 i ⦃nei⦄ =
+        rw (right_cont_apply 𝓕 i) (ite-eq_left (enc nei) {e = 𝓕.seq i})
 
-      pub div :
-          ⦃gβ : Group β⦄ ⦃mdβ : MeasurableDiv₂ β⦄ {f : Filtration ι m} {u v : ι → Ω₀ → β}
-          (hu : IsProgressive f u) (hv : IsProgressive f v)
-          → IsProgressive f λ i ω. u i ω / v i ω
-      div hu hv = fold λ i. Measurable.div ⦃m = _⦄ («unfold» hu i) («unfold» hv i)
+    pub right_cont-eq_of_not-IsMax :
+        ⦃oι : LinearOrder ι⦄ ⦃doι : DenselyOrdered ι⦄ (𝓕 : Filtration ι m) {i : ι} (hi : ¬ IsMax i)
+        → (right_cont 𝓕).seq i ≡ ⨅ λ (j : ι). ⨅ λ (_ : j > i). 𝓕.seq j
+    right_cont-eq_of_not-IsMax 𝓕 {i} hi =
+        right_cont-eq_of_NeBot-nhds_gt ⦃tι = Preorder.topology ι⦄
+          ⦃otι = OrderTopology.mk ⦃t = Preorder.topology ι⦄ in_refl⦄ 𝓕 i
+          ⦃nei = nhds_gt-NeBot_of_exists_gt ⦃tα = _⦄
+            ⦃otα = OrderTopology.mk ⦃t = Preorder.topology ι⦄ in_refl⦄ (not-IsMax_iff.0 hi)⦄
 
-      pub sub :
-          ⦃gβ : AddGroup β⦄ ⦃msβ : MeasurableSub₂ β⦄ {f : Filtration ι m} {u v : ι → Ω₀ → β}
-          (hu : IsProgressive f u) (hv : IsProgressive f v)
-          → IsProgressive f λ i ω. u i ω - v i ω
-      sub hu hv = fold λ i. Measurable.sub ⦃m = _⦄ («unfold» hu i) («unfold» hv i)
+    -- If `ι` is a densely ordered linear order with no maximal element, then no point is isolated
+    -- on the right, so that 𝓕₊ i = ⨅_{j > i} 𝓕 j holds for all `i`. This is in particular the case
+    -- when `ι` is `ℝ≥0`.
+    pub right_cont-eq :
+        ⦃oι : LinearOrder ι⦄ ⦃doι : DenselyOrdered ι⦄ ⦃nmoι : NoMaxOrder ι⦄ (𝓕 : Filtration ι m)
+        (i : ι)
+        → (right_cont 𝓕).seq i ≡ ⨅ λ (j : ι). ⨅ λ (_ : j > i). 𝓕.seq j
+    right_cont-eq 𝓕 i = right_cont-eq_of_not-IsMax 𝓕 (not-IsMax i)
 
-      -- The norm of a progressive process is progressive.
-      pub norm :
-          ⦃gβ : NormedAddCommGroup β⦄ ⦃omβ : OpensMeasurableSpace β⦄ {f : Filtration ι m}
-          {u : ι → Ω₀ → β} (hu : IsProgressive f u)
-          → IsProgressive f λ t ω. ‖ u t ω ‖
-      norm hu = fold λ i. Measurable.norm ⦃msβ = _⦄ («unfold» hu i)
+    pub le-right_cont : ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m) → 𝓕 ≤ right_cont 𝓕
+    unfolding ◌≤ᵖ◌
+    le-right_cont 𝓕 =
+        let instance t = Preorder.topology ι in
+        let instance o = OrderTopology.intro {α = ι} refl in
+        dec (
+          in_all λ i.
+            by_em (El (NeBotᵖ (𝓝> i)))
+              (λ n.
+                rw (right_cont-eq_of_NeBot-nhds_gt _ _ ⦃nei = dec n⦄)
+                  (le-i_inf₂ {α = MeasurableSpace Ω₀} λ x e. mono 𝓕 (le_of_lt {α = ι} (dec e))))
+              λ n. rw (right_cont_apply, ite-eq_right n) (le_refl (𝓕.seq i)))
 
-pub mod IsStronglyProgressive where
-  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-      ⦃oι : Preorder ι⦄ where
-    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ ⦃msι : MeasurableSpace ι⦄ where
-      pub fold :
-          {f : Filtration ι m} {u : ι → Ω₀ → β}
-          (h : (i : ι)
-            → StronglyMeasurable⟬ MeasurableSpace.prod Subtype.measurable_space (f.seq i) ⟭
-                λ (p : Subtype (λ (x : ι). x ∈ᵖ Set.Iic i) × Ω₀). u p.0.0 p.1)
-          → IsStronglyProgressive f u
-      unfolding IsStronglyProgressiveᵖ
-      fold h = in_all h
-
-      pub «unfold» : {f : Filtration ι m} {u : ι → Ω₀ → β} (h : IsStronglyProgressive f u) (i : ι)
-          → StronglyMeasurable⟬ MeasurableSpace.prod Subtype.measurable_space (f.seq i) ⟭
-              λ (p : Subtype (λ (x : ι). x ∈ᵖ Set.Iic i) × Ω₀). u p.0.0 p.1
-      unfolding IsStronglyProgressiveᵖ
-      «unfold» h = out_all h
-
-      pub const : (f : Filtration ι m) (b : β) → IsStronglyProgressive f λ _ _. b
-      const f b = fold λ i. StronglyMeasurable.const ⦃msα = _⦄
-
-      pub strongly_adapted : {f : Filtration ι m} {u : ι → Ω₀ → β} (h : IsStronglyProgressive f u)
-          → StronglyAdapted f u
-      strongly_adapted h = StronglyAdapted.fold λ i.
-          StronglyMeasurable.comp-Measurable ⦃msα = _⦄ ⦃msγ = _⦄ («unfold» h i)
-            (Measurable.prod_mk_left ⦃mβ = _⦄ {x = (i, enc ((Set.mem-Iic {x = i}).1 le_rfl))})
-
-      pub comp :
-          ⦃tι : TopologicalSpace ι⦄ ⦃borelι : BorelSpace ι⦄ ⦃pmι : PseudoMetrizableSpace ι⦄
-          {f : Filtration ι m} {u : ι → Ω₀ → β} {t : ι → Ω₀ → ι} (h : IsStronglyProgressive f u)
-          (ht : IsStronglyProgressive f t) (ht_le : (i : ι) (ω : Ω₀) → t i ω ≤ i)
-          → IsStronglyProgressive f λ i ω. u (t i ω) ω
-      unfolding IsStronglyProgressiveᵖ Set Set.Iic ◌∈ᵖ◌
-      comp {f} {t} h ht ht_le = in_all λ i.
-          let instance ii = f.seq i in
-          let instance ii' =
-            MeasurableSpace.prod (Subtype.measurable_space {α = ι} {p = ◌∈ᵖ Set.Iic i}) (f.seq i) in
-          StronglyMeasurable.comp-Measurable
-            {g = λ p. ((t p.0.0 p.1, Set.mem-Iic.1 (le_trans (ht_le p.0.0 p.1) p.0.1)), p.1)}
-            (h ⬝ i)
-            (Measurable.prod_mk (Measurable.Subtype-mk (StronglyMeasurable.measurable (ht ⬝ i)))
-              measurable-snd)
-
-      pub mul :
-          ⦃mulβ : Mul β⦄ ⦃cmβ : ContinuousMul β⦄ {f : Filtration ι m} {u v : ι → Ω₀ → β}
-          (hu : IsStronglyProgressive f u) (hv : IsStronglyProgressive f v)
-          → IsStronglyProgressive f λ i ω. u i ω * v i ω
-      mul hu hv = fold λ i. StronglyMeasurable.mul ⦃mα = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub add :
-          ⦃addβ : Add β⦄ ⦃caβ : ContinuousAdd β⦄ {f : Filtration ι m} {u v : ι → Ω₀ → β}
-          (hu : IsStronglyProgressive f u) (hv : IsStronglyProgressive f v)
-          → IsStronglyProgressive f λ i ω. u i ω + v i ω
-      add hu hv = fold λ i. StronglyMeasurable.add ⦃mα = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub finset_sum' {ν} :
-          {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄
-          {f : Filtration ι m} {U : γ → ι → Ω₀ → β} {s : Finset γ}
-          (h : (c : γ) → c ∈ s → IsStronglyProgressive f (U c))
-          → IsStronglyProgressive f (∑∈ s U)
-      finset_sum' {f} {U} h =
-          Finset.sum_induction U (IsStronglyProgressive f) (λ _ _. add) (const f 𝟘) h
-
-      pub finset_prod' {ν} :
-          {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃mβ : CommMonoid β⦄ ⦃cmβ : ContinuousMul β⦄
-          {f : Filtration ι m} {U : γ → ι → Ω₀ → β} {s : Finset γ}
-          (h : (c : γ) → c ∈ s → IsStronglyProgressive f (U c))
-          → IsStronglyProgressive f (∏∈ s U)
-      finset_prod' {f} {U} h =
-          Finset.prod_induction U (IsStronglyProgressive f) (λ _ _. mul) (const f 𝟙) h
-
-      pub finset_prod {ν} :
-          {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃mβ : CommMonoid β⦄ ⦃cmβ : ContinuousMul β⦄
-          {f : Filtration ι m} {U : γ → ι → Ω₀ → β} {s : Finset γ}
-          (h : (c : γ) → c ∈ s → IsStronglyProgressive f (U c))
-          → IsStronglyProgressive f λ i a. ∏∈ s λ c. U c i a
-      finset_prod {f} {U} {s} h =
-          subst (IsStronglyProgressive f)
-            (fun_ext λ i. fun_ext λ a. Finset.prod_apply a s λ c. U c i)
-            (subst (IsStronglyProgressive f) (fun_ext λ i. Finset.prod_apply i s U)
-              (finset_prod' h))
-
-      pub finset_sum {ν} :
-          {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃mβ : AddCommMonoid β⦄ ⦃caβ : ContinuousAdd β⦄
-          {f : Filtration ι m} {U : γ → ι → Ω₀ → β} {s : Finset γ}
-          (h : (c : γ) → c ∈ s → IsStronglyProgressive f (U c))
-          → IsStronglyProgressive f λ i a. ∑∈ s λ c. U c i a
-      finset_sum {f} {U} {s} h =
-          subst (IsStronglyProgressive f)
-            (fun_ext λ i. fun_ext λ a. Finset.sum_apply a s λ c. U c i)
-            (subst (IsStronglyProgressive f) (fun_ext λ i. Finset.sum_apply i s U) (finset_sum' h))
-
-      pub neg :
-          ⦃gβ : AddGroup β⦄ ⦃cnβ : ContinuousNeg β⦄ {f : Filtration ι m} {u : ι → Ω₀ → β}
-          (hu : IsStronglyProgressive f u)
-          → IsStronglyProgressive f λ i ω. - u i ω
-      neg hu = fold λ i. StronglyMeasurable.neg ⦃mα = _⦄ («unfold» hu i)
-
-      pub inv :
-          ⦃gβ : Group β⦄ ⦃ciβ : ContinuousInv β⦄ {f : Filtration ι m} {u : ι → Ω₀ → β}
-          (hu : IsStronglyProgressive f u)
-          → IsStronglyProgressive f λ i ω. (u i ω) ⁻¹
-      inv hu = fold λ i. StronglyMeasurable.inv ⦃mα = _⦄ («unfold» hu i)
-
-      pub div' :
-          ⦃gβ : Group β⦄ ⦃cdβ : ContinuousDiv β⦄ {f : Filtration ι m} {u v : ι → Ω₀ → β}
-          (hu : IsStronglyProgressive f u) (hv : IsStronglyProgressive f v)
-          → IsStronglyProgressive f λ i ω. u i ω / v i ω
-      div' hu hv = fold λ i. StronglyMeasurable.div' ⦃mα = _⦄ («unfold» hu i) («unfold» hv i)
-
-      pub sub :
-          ⦃gβ : AddGroup β⦄ ⦃csβ : ContinuousSub β⦄ {f : Filtration ι m} {u v : ι → Ω₀ → β}
-          (hu : IsStronglyProgressive f u) (hv : IsStronglyProgressive f v)
-          → IsStronglyProgressive f λ i ω. u i ω - v i ω
-      sub hu hv = fold λ i. StronglyMeasurable.sub ⦃mα = _⦄ («unfold» hu i) («unfold» hv i)
-
-    -- The norm of a strongly progressive process is strongly progressive.
-    pub norm {μ} :
-        ⦃msι : MeasurableSpace ι⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃gβ : SeminormedAddCommGroup β⦄
-        {f : Filtration ι m} {u : ι → Ω₀ → β} (hu : IsStronglyProgressive f u)
-        → IsStronglyProgressive f λ t ω. ‖ u t ω ‖
-    norm hu = fold λ i. StronglyMeasurable.norm ⦃msα = _⦄ («unfold» hu i)
-
-pub mod IsProgressive where
-  pub is_strongly_progressive {ℓ κ μ} :
+  pub right_cont_self {ℓ κ} :
       {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-      ⦃oι : Preorder ι⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄
-      ⦃mi : MeasurableSpace ι⦄ ⦃mβ : MeasurableSpace β⦄ ⦃pmβ : PseudoMetrizableSpace β⦄
-      ⦃sctβ : SecondCountableTopology β⦄ ⦃omβ : OpensMeasurableSpace β⦄ {f : Filtration ι m}
-      {u : ι → Ω₀ → β} (h : IsProgressive f u)
-      → IsStronglyProgressive f u
-  is_strongly_progressive {Ω₀} h =
-      IsStronglyProgressive.fold λ i. Measurable.strongly_measurable ⦃mα = _⦄ («unfold» h i)
+      ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m)
+      → right_cont (right_cont 𝓕) ≡ right_cont 𝓕
+  unfolding Set Set.Iio Set.Ioi Set.Ioo Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+  right_cont_self {Ω₀} {ι} {m} 𝓕 =
+      let instance t = Preorder.topology ι in
+      let instance o = OrderTopology.intro {α = ι} refl in
+      let G = right_cont 𝓕 in
+      le_antisymm
+        (dec (
+          in_all λ i.
+            by_em (NeBot (𝓝> i))
+              (λ n.
+                let s = ⨅ λ (j : ι). ⨅ λ (_ : El (j >ᵖ i)). G.seq j in
+                let q : s ≤ ⨅ λ (j : ι). ⨅ λ (_ : El (j >ᵖ i)). 𝓕.seq j =
+                  le-i_inf₂ {α = MeasurableSpace Ω₀} {a = s} {f = λ j _. 𝓕.seq j} λ a e.
+                    let r : Set.Ioo i a ∈ 𝓝> i = mem-nhds_within_iff_exists_mem-nhds-inter.1 (
+                      ∣ (Set.Iio a, (IsOpen.mem-nhds (IsOpen.iio' a) (dec e),
+                        dec (Set.Subset.fold λ _ x. dec (in_and (x ⬝₁) (x ⬝₀))))) ∣₁) in
+                    obtain (Set.Nonempty.unfold (NeBot.Nonempty-of_mem n r)) λ b h.
+                      let k : G.seq b ≤ 𝓕.seq a =
+                        by_em (NeBot (𝓝> b))
+                          (λ m. simp (right_cont-eq_of_NeBot-nhds_gt _ _ ⦃nei = m⦄) (
+                            i_inf₂-le_of_le {α = MeasurableSpace Ω₀} {a = 𝓕.seq a}
+                              {f = λ j _. 𝓕.seq j} a (h ⬝₁) (le_rfl {α = MeasurableSpace Ω₀})))
+                          λ m.
+                            rw (right_cont_apply {Ω₀ = Ω₀},
+                                ite-eq_right {h = classical} λ x. m (dec x))
+                              (mono 𝓕 (le_of_lt {α = ι} (dec (h ⬝₁)))) in
+                      le_trans {α = MeasurableSpace Ω₀}
+                        (i_inf₂-le_of_le {α = MeasurableSpace Ω₀} {a = G.seq b} {f = λ j _. G.seq j}
+                          b (h ⬝₀) (le_rfl {α = MeasurableSpace Ω₀}))
+                        k in
+                via q (
+                  simp (right_cont-eq_of_NeBot-nhds_gt _ _ ⦃nei = n⦄,
+                    le-i_inf_iffᵖ {α = MeasurableSpace Ω₀} {ι = ι} {f = _},
+                    λ (j : ι). le-i_inf_iffᵖ {ι = El (i <ᵖ j)} {f = λ _. 𝓕.seq j} {a = s})))
+              λ n.
+                rw (right_cont_apply G i, ite-eq_right {h = classical} λ x. n (dec x))
+                  (le_refl (G.seq i))))
+        (le-right_cont G)
 
-pub mod IsStronglyProgressive where
-  mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-      ⦃oι : Preorder ι⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄ where
-    pub is_progressive :
-        ⦃mi : MeasurableSpace ι⦄ ⦃mβ : MeasurableSpace β⦄ ⦃pmβ : PseudoMetrizableSpace β⦄
-        ⦃borelβ : BorelSpace β⦄ {f : Filtration ι m} {u : ι → Ω₀ → β}
-        (h : IsStronglyProgressive f u)
-        → IsProgressive f u
-    is_progressive h =
-        IsProgressive.fold λ i. StronglyMeasurable.measurable ⦃msα = _⦄ («unfold» h i)
+  -- A filtration `𝓕` is right continuous if it is equal to its right continuation
+  -- `right_cont 𝓕`.
+  pub record IsRightContinuous {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      {m : MeasurableSpace Ω₀} ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m) : Type 0 where
+    -- The right continuity property.
+    pub Rc' : right_cont 𝓕 ≤ 𝓕
 
-    pub of_Tendsto' {ν} :
-        {γ : Type ν} ⦃cγ : Coded γ⦄ ⦃msι : MeasurableSpace ι⦄ ⦃pmβ : PseudoMetrizableSpace β⦄
-        {f : Filtration ι m} {u : ι → Ω₀ → β} (fltr : Filter γ) ⦃h' : NeBot fltr⦄
-        ⦃h'' : Filter.IsCountablyGenerated fltr⦄ {U : γ → ι → Ω₀ → β}
-        (h : (l : γ) → IsStronglyProgressive f (U l)) (h_tendsto : Tendsto U fltr (𝓝 u))
-        → IsStronglyProgressive f u
-    of_Tendsto' fltr h h_tendsto = fold λ i.
-        StronglyMeasurable.of_Tendsto ⦃m = _⦄ fltr (λ l. «unfold» (h l) i)
-          (Tendsto.pi-nhds.1 λ p. Tendsto.apply_nhds (Tendsto.apply_nhds h_tendsto p.0.0) p.1)
+  abbrev pub IsRightContinuousᵖ {ℓ κ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
+      ⦃oι : PartialOrder ι⦄ (𝓕 : Filtration ι m)
+      → Ω
+  IsRightContinuousᵖ 𝓕 = ⟪ IsRightContinuous 𝓕 ⟫
 
-    pub of_Tendsto :
-        ⦃msι : MeasurableSpace ι⦄ ⦃pmβ : PseudoMetrizableSpace β⦄ {f : Filtration ι m}
-        {u : ι → Ω₀ → β} {U : ℕ → ι → Ω₀ → β} (h : (l : ℕ) → IsStronglyProgressive f (U l))
-        (h_tendsto : Tendsto U at_top (𝓝 u))
-        → IsStronglyProgressive f u
-    of_Tendsto h h_tendsto = of_Tendsto' at_top h h_tendsto
+  pub mod IsRightContinuous where
+    mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
+      instance abbrev pub encodes :
+          {m : MeasurableSpace Ω₀} ⦃oι : PartialOrder ι⦄ {𝓕 : Filtration ι m}
+          → Enc (IsRightContinuous 𝓕)
+      encodes = by_prf λ x _ _. x
 
-pub mod StronglyAdapted where
-  mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
-      ⦃oι : Preorder ι⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄
-      ⦃tι : TopologicalSpace ι⦄ where
-    -- A continuous and strongly adapted process is strongly progressive.
-    pub IsStronglyProgressive-of_Continuous :
-        ⦃metι : MetrizableSpace ι⦄ ⦃sctι : SecondCountableTopology ι⦄ ⦃msι : MeasurableSpace ι⦄
-        ⦃omι : OpensMeasurableSpace ι⦄ ⦃pmβ : PseudoMetrizableSpace β⦄ {f : Filtration ι m}
-        {u : ι → Ω₀ → β} (h : StronglyAdapted f u)
-        (hu_cont : (ω : Ω₀) → Continuous λ (i : ι). u i ω)
-        → IsStronglyProgressive f u
-    unfolding Function.uncurry Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    IsStronglyProgressive-of_Continuous {f} h hu_cont = IsStronglyProgressive.fold λ i.
-        StronglyMeasurable.uncurry_of_Continuous_of_StronglyMeasurable ⦃msα = _⦄
-          (λ ω. Continuous.comp (hu_cont ω) Continuous.induced_dom)
-          λ j. StronglyMeasurable.mono («unfold» h j.0) (Filtration.mono f (dec (Subtype.prop j)))
+      instance pub mere : {m : MeasurableSpace Ω₀} ⦃oι : PartialOrder ι⦄ {𝓕 : Filtration ι m}
+          → Mere (IsRightContinuous 𝓕)
+      mere = Root.mere λ x _ _. x
 
-    -- For filtrations indexed by a discrete order, `StronglyAdapted` and `IsStronglyProgressive`
-    -- are equivalent. This lemma provides `StronglyAdapted f u → IsStronglyProgressive f u`. See
-    -- `IsStronglyProgressive.strongly_adapted` for the reverse direction, which is true more
-    -- generally.
-    pub IsStronglyProgressive-of_discrete :
-        ⦃dtι : DiscreteTopology ι⦄ ⦃sctι : SecondCountableTopology ι⦄ ⦃msι : MeasurableSpace ι⦄
-        ⦃omι : OpensMeasurableSpace ι⦄ ⦃pmβ : PseudoMetrizableSpace β⦄ {f : Filtration ι m}
-        {u : ι → Ω₀ → β} (h : StronglyAdapted f u)
-        → IsStronglyProgressive f u
-    IsStronglyProgressive-of_discrete h =
-        IsStronglyProgressive-of_Continuous h λ _. Continuous.of_DiscreteTopology
+      pub mk :
+          {m : MeasurableSpace Ω₀} ⦃oι : PartialOrder ι⦄ {𝓕 : Filtration ι m}
+          (Rc : right_cont 𝓕 ≤ 𝓕)
+          → IsRightContinuous 𝓕
+      mk Rc = record { Rc' = Rc }
+
+      pub rc :
+          ⦃m : MeasurableSpace Ω₀⦄ ⦃oι : PartialOrder ι⦄ {𝓕 : Filtration ι m}
+          ⦃i : IsRightContinuous 𝓕⦄
+          → right_cont 𝓕 ≤ 𝓕
+      rc ⦃i⦄ = i.Rc'
+
+      pub eq :
+          {m : MeasurableSpace Ω₀} ⦃oι : PartialOrder ι⦄ {𝓕 : Filtration ι m}
+          ⦃h : IsRightContinuous 𝓕⦄
+          → right_cont 𝓕 ≡ 𝓕
+      eq {m} {𝓕} = sym (le_antisymm (le-right_cont 𝓕) (rc ⦃m = m⦄))
+
+  from IsRightContinuous use encodes as IsRightContinuous-encodes, mere as IsRightContinuous-mere
+
+  instance pub is_right_continuous_right_cont {ℓ κ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
+      ⦃oι : PartialOrder ι⦄ {𝓕 : Filtration ι m}
+      → IsRightContinuous (right_cont 𝓕)
+  is_right_continuous_right_cont {𝓕} = IsRightContinuous.mk (le_of_eq (right_cont_self 𝓕))
+
+  pub mod IsRightContinuous where
+    pub measurable_set {ℓ κ} :
+        {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {m : MeasurableSpace Ω₀}
+        ⦃oι : PartialOrder ι⦄ {𝓕 : Filtration ι m} ⦃rc𝓕 : IsRightContinuous 𝓕⦄ {i : ι} {s : Set Ω₀}
+        (hs : MeasurableSet⟬ (right_cont 𝓕).seq i ⟭ s)
+        → MeasurableSet⟬ 𝓕.seq i ⟭ s
+    measurable_set {i} {s} hs = subst (λ F. MeasurableSet ⦃msα = F.seq i⦄ s) eq hs
+
+  -- Given a sequence of functions, the natural filtration is the smallest sequence
+  -- of σ-algebras such that the sequence of functions is measurable with respect to
+  -- the filtration.
+  unfoldable pub natural {ℓ κ μ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
+      {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄
+      ⦃metβ : (i : ι) → MetrizableSpace (β i)⦄ ⦃mβ : (i : ι) → MeasurableSpace (β i)⦄
+      ⦃borelβ : (i : ι) → BorelSpace (β i)⦄ ⦃oι : Preorder ι⦄ (u : (i : ι) → Ω₀ → β i)
+      (hum : (i : ι) → StronglyMeasurable (u i))
+      → Filtration ι m
+  natural {ι} ⦃m⦄ {β} ⦃mβ⦄ u hum = record {
+    seq = λ i. ⨆ λ (j : ι). ⨆ λ (_ : j ≤ i). MeasurableSpace.comap (u j) (mβ j);
+    mono'' = Monotone.fold λ _ _ hij. bi_sup_mono λ _. ge_trans hij;
+    le'' =
+        unfold MeasurableSetᵖ ◌≤ᵖ◌ in
+        λ i. i_sup₂-le {a = m} λ (j : ι) _. in_all₂ λ s a.
+          obtain {P = λ t. MeasurableSet t × u j ⁻¹' t ≡ s} (dec a) λ (t : Set (β j)) (ht, right).
+            rw (← right) (Measurable.unfold (StronglyMeasurable.measurable (hum j)) t ht);
+  }
+
+  mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃m : MeasurableSpace Ω₀⦄
+      {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃tβ : (i : ι) → TopologicalSpace (β i)⦄
+      ⦃metβ : (i : ι) → MetrizableSpace (β i)⦄ ⦃mβ : (i : ι) → MeasurableSpace (β i)⦄
+      ⦃borelβ : (i : ι) → BorelSpace (β i)⦄ ⦃oι : Preorder ι⦄ where
+    pub natural_eq-comap :
+        (u : (i : ι) → Ω₀ → β i) (hum : (i : ι) → StronglyMeasurable (u i)) (i : ι)
+        → (natural u hum).seq i
+          ≡ MeasurableSpace.comap {β = (j : ↥ (Set.Iic i)) → β j.0}
+              (λ ω j. u j.0 ω)
+              MeasurableSpace.pi
+    unfolding natural Set Set.Iic ◌∈ᵖ◌
+    natural_eq-comap u hum i =
+        rw (MeasurableSpace.comap_process_pi λ (j : ↥ (Set.Iic i)). u j.0, i_sup-Subtype') refl
+
+    pub filtration_of_set-eq_natural :
+        ⦃mzoβ : (i : ι) → MulZeroOneClass (β i)⦄ ⦃ntβ : (i : ι) → Nontrivial (β i)⦄ {s : ι → Set Ω₀}
+        (hsm : (i : ι) → MeasurableSet (s i))
+        → filtration_of_set hsm
+          ≡ natural {β = β}
+              (λ i. Set.indicator (s i) λ _. 𝟙)
+              λ i. StronglyMeasurable.indicator StronglyMeasurable.one (hsm i)
+    unfolding natural MeasurableSetᵖ filtration_of_set
+    filtration_of_set-eq_natural {s} hsm = ext (
+        fun_ext λ i.
+          unfold Set.Unwrapᵖ Set.wrap ◌∈ᵖ◌ in
+          le_antisymm
+            (MeasurableSpace.generate_from-le λ t h.
+              obtain {P = λ j. j ≤ i × s j ≡ t} (dec h) λ j (a, e). rw (← e) (
+                rw MeasurableSpace.MeasurableSpace-i_sup-eq (
+                  MeasurableSpace.MeasurableSet-generate_from (
+                    in_ex j (
+                      rw MeasurableSpace.MeasurableSpace-i_sup-eq (
+                        MeasurableSpace.MeasurableSet-generate_from (
+                          in_ex a (
+                            subst (λ M. MeasurableSet ⦃msα = M⦄ (s j))
+                              (sym (
+                                MeasurableSpace.comap-eq-generate_from (mβ j)
+                                  (Set.indicator (s j) λ _. 𝟙)))
+                              (MeasurableSpace.MeasurableSet-generate_from (
+                                in_ex (｛◌｝ {α = β j} 𝟙) (
+                                  in_and (measurable_set-singleton (𝟙 {α = β j}))
+                                    (in_eq (q j)))))))))))))
+            (i_sup₂-le λ j a.
+              rw (MeasurableSpace.comap-eq-generate_from (mβ j) (Set.indicator (s j) λ _. 𝟙)) (
+                MeasurableSpace.generate_from-le λ t h.
+                  obtain
+                    {P = λ u. MeasurableSet ⦃msα = mβ j⦄ u × Set.indicator (s j) (λ _. 𝟙) ⁻¹' u ≡ t}
+                    (dec h)
+                    λ u (_, e). rw (← e) (
+                      k {M = (filtration_of_set hsm).seq i}
+                        (MeasurableSpace.MeasurableSet-generate_from (in_ex j (in_and a in_refl)))
+                        (Set.indicator-const-preimage (s j) u 𝟙)))))
+      where
+        q : (j : ι) → Set.indicator (s j) (λ _. 𝟙 {α = β j}) ⁻¹' ｛ 𝟙 ｝ˢ ≡ s j
+        q j = Set.ext λ x.
+            (λ h. suppose_not λ n.
+                one-ne-zero ⦃h = NeZero.one⦄ (
+                  Set.indicator_apply_eq_self.0 (Set.mem-singleton_iff.0 (Set.mem-preimage.0 h)) n),
+              λ h. Set.mem-preimage.1 (Set.mem-singleton_iff.1
+                  (Set.indicator_apply_eq_self.1 λ n. absurd (n h))))
+
+        k : {M : MeasurableSpace Ω₀} {w v : Set Ω₀}
+            → MeasurableSet ⦃msα = M⦄ w
+            → v ∈ ｛ Set.univ ， w ， w ᶜ ， ∅ ｝ˢ
+            → MeasurableSet ⦃msα = M⦄ v
+        k {M} g hv =
+            or_elim (Set.mem-insert_iff.0 hv) (λ e. rw e (MeasurableSet.univ {α = Ω₀} ⦃m = M⦄))
+              λ h.
+                or_elim (Set.mem-insert_iff.0 h) (λ e. rw e g)
+                  λ h.
+                    or_elim (Set.mem-insert_iff.0 h) (λ e. rw e (MeasurableSet.compl ⦃m = M⦄ g))
+                      λ h. rw (Set.mem-singleton_iff.0 h) (MeasurableSpace.MeasurableSet-empty M)
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ {X : ι → Type κ}
+      ⦃cX : (a : ι) → Coded (X a)⦄ ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ where
+    -- ### Filtration of the first events
+
+    -- The canonical filtration on the product space `(i : _) → X i`, where `pi_le i`
+    -- consists of measurable sets depending only on coordinates `≤ i`.
+    unfoldable pub pi_le : Filtration ι (MeasurableSpace.pi {X = X})
+    pi_le = record {
+      seq = λ i. MeasurableSpace.comap (Preorder.restrict_le {π = X} i) MeasurableSpace.pi;
+      mono'' = Monotone.fold λ _ j hij.
+          rw (← Preorder.restrict_le₂-comp-restrict_le {π = X} hij,
+              ← MeasurableSpace.comap-comp {γ = (i : ι) → X i} {m = MeasurableSpace.pi}
+                {f = Preorder.restrict_le₂ {π = X} hij} {g = Preorder.restrict_le j})
+            (MeasurableSpace.comap_mono {g = Preorder.restrict_le j}
+              (Measurable.comap-le (Preorder.Measurable-restrict_le₂ {X = X} hij)));
+      le'' = λ i. Measurable.comap-le (Preorder.Measurable-restrict_le {X = X} i);
+    }
+
+    pub pi_le-eq-comap-frestrict_le : ⦃oι' : LocallyFiniteOrderBot ι⦄ (i : ι)
+        → pi_le.seq i ≡ MeasurableSpace.comap (Preorder.frestrict_le i) MeasurableSpace.pi
+    unfolding Equiv.iic_finset_set Equiv.pi_congr_left Equiv.pi_congr_left' pi_le Finset.restrict
+        MeasurableEquiv.pi_congr_left Preorder.frestrict_le Preorder.restrict_le Set.dom_restrict
+    pi_le-eq-comap-frestrict_le i =
+        let iic_equiv = Equiv.symm (Equiv.symm (Equiv.iic_finset_set i)) in
+        le_antisymm
+          (Measurable.comap-le (
+            subst
+              (Measurable
+                ⦃msα = MeasurableSpace.comap (Preorder.frestrict_le i) MeasurableSpace.pi⦄)
+              (fun_ext λ x. fun_ext λ y.
+                Eq.rec_refl (↥ (Set.Iic i)) Subtype.coded
+                  (⟦ iic_equiv ⟧ (⟦ Equiv.symm (Equiv.iic_finset_set i) ⟧ y)) (λ z _. X z.0)
+                  (Preorder.frestrict_le i x (⟦ Equiv.symm (Equiv.iic_finset_set i) ⟧ y))
+                  (in_eq (Equiv.symm_apply_apply (Equiv.symm (Equiv.iic_finset_set i)) y)))
+              (Measurable.comp ⦃mα = _⦄
+                (MeasurableEquiv.measurable
+                  (MeasurableEquiv.pi_congr_left (λ a. X a.0) (Equiv.iic_finset_set i)))
+                (comap-Measurable (Preorder.frestrict_le i)))))
+          (Measurable.comap-le (
+            subst
+              (Measurable ⦃msα = MeasurableSpace.comap (Preorder.restrict_le i) MeasurableSpace.pi⦄)
+              (fun_ext λ x. fun_ext λ y.
+                Eq.rec_refl (↥ (Finset.Iic i)) Subtype.coded
+                  (⟦ Equiv.symm iic_equiv ⟧ (⟦ iic_equiv ⟧ y)) (λ z _. X z.0)
+                  (Preorder.restrict_le i x (⟦ iic_equiv ⟧ y))
+                  (in_eq (Equiv.symm_apply_apply iic_equiv y)))
+              (Measurable.comp ⦃mα = _⦄
+                (MeasurableEquiv.measurable (
+                  MeasurableEquiv.pi_congr_left (λ a. X a.0) (Equiv.symm (Equiv.iic_finset_set i))))
+                (comap-Measurable (Preorder.restrict_le i)))))
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+      ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ where
+    -- The filtration of events which only depends on finitely many coordinates on the product space
+    -- `(i : _) → X i`, `pi_finset s` consists of measurable sets depending only on
+    -- coordinates in `s`, where `s : Finset ι`.
+    unfoldable pub pi_finset : Filtration (Finset ι) (MeasurableSpace.pi {X = X})
+    pi_finset = record {
+      seq = λ s. MeasurableSpace.comap (Finset.restrict {π = X} s) MeasurableSpace.pi;
+      mono'' = Monotone.fold λ _ t hst.
+          rw (← Finset.restrict₂-comp-restrict {π = X} hst,
+              ← MeasurableSpace.comap-comp {γ = (i : ι) → X i} {m = MeasurableSpace.pi}
+                {f = Finset.restrict₂ {π = X} hst} {g = Finset.restrict t})
+            (MeasurableSpace.comap_mono {g = Finset.restrict t}
+              (Measurable.comap-le (Finset.Measurable-restrict₂ {X = X} hst)));
+      le'' = λ s. Measurable.comap-le (Finset.Measurable-restrict {X = X} s);
+    }
+
+    pub pi_finset-eq-comap-restrict : (s : Finset ι)
+        → pi_finset.seq s ≡ MeasurableSpace.comap (Set.dom_restrict ⟦ s ⟧) MeasurableSpace.pi
+    unfolding pi_finset Finset.restrict Set.dom_restrict ◌∈ᵖ◌
+    pi_finset-eq-comap-restrict s = refl
+
+  -- The exterior σ-algebras of finite sets of `α` form a cofiltration indexed by `Finset α`.
+  unfoldable pub cylinder_events_compl {ℓ κ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m : MeasurableSpace Ω₀} {α : Type κ} ⦃cα : Coded α⦄
+      → Filtration {Ω₀ = α → Ω₀} ((Finset α) ᵒᵈ) (MeasurableSpace.pi ⦃m = λ _. m⦄)
+  cylinder_events_compl {m} = record {
+    seq = λ Λ. cylinder_events ⦃m = λ _. m⦄ (⟦ OrderDual.of_dual· Λ ⟧ ᶜ);
+    mono'' =
+        unfold DFunLike.coe Equiv.refl OrderDual.of_dual Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
+        Monotone.fold ⦃oα = _⦄ ⦃oβ = _⦄
+          λ x x' h. cylinder_events_mono ⦃m = λ _. m⦄ (Set.compl-subset-compl_of_subset h);
+    le'' = λ _. cylinder_events-le-pi ⦃m = λ _. m⦄;
+  }
+
+pub from Filtration.IsRightContinuous use
+    encodes as Filtration-IsRightContinuous-encodes, mere as Filtration-IsRightContinuous-mere
+pub from Filtration use is_right_continuous_right_cont as Filtration-is_right_continuous_right_cont
+
+-- ── rulesets
+pub ruleset simps = (Filtration.right_cont-eq_self, Filtration.right_cont_self)
+
+pub ruleset unmarked = (sigma_finite_of_sigma_finite_filtration)

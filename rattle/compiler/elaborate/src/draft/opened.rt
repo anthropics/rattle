@@ -1,146 +1,116 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The boxes whose value has been borrowed mutably, so that another of its fields can be borrowed too.
+//! Writing all of a finished draft's statements anew.
 
-ghost { from Rattle.elaborate.specs.Internal.Drafting use Has, HasAny, Keeps };
+ghost { from Rattle.elaborate.specs.Internal.Balance use Nests };
+ghost {
+  from Rattle.elaborate.specs.Internal.Drafting use Edits, HasAny, HasOp, HasOps, IsWhole, Sizes
+};
+ghost { from Rattle.elaborate.specs.Internal.Ends use op_terms };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::draft::scopes::has_another_way;
-use crate::draft::{Depth, Draft, Ending, Frame, Kind, ScopeId};
-use crate::op::{Op, Rvalue};
+use crate::draft::Draft;
+use crate::draft::balance::{Takes, add};
+use crate::op::{Name, Op};
 use crate::place::Place;
+use base::Span;
+use stack::Stack;
+use std::marker::Model;
 
-#[derive(Clone, Copy)]
-pub(super) struct OpenedBox {
-    boxed: Place,
-    /// The variable that leads to the box.
-    root: Place,
-    content: Place,
-    /// The borrow has surely been made until this statement, or its present arm, ends.
-    within: Depth,
-    /// How many loops were open.
-    loops: usize,
-    /// The innermost scope then.
-    scope: ScopeId,
-    /// How many ops there were.
-    position: usize,
-    /// No op before this position replaces the box through a raw pointer.
-    checked: usize,
+#[derive(Drop)]
+pub(crate) struct Rewrite<'a> {
+    draft: &'a Draft,
+    /// The variable that shared returns leave their value in.
+    kept: Option<Place>,
+    ops: Vec<(Op, Span, Name)>,
+    around: Stack<Takes>,
+    /// Whether each statement so far fits where it is.
+    fits: bool,
+    ghost invariant: {
+        (IsTrue fits → Nests ops around)
+          × (HasAny draft.now kept × HasOps draft.now ops)
+    },
 }
 
-impl Draft {
-    pub fn has_opened(&self) -> bool {
-        !self.opened.is_empty()
-    }
+/// A contract sees the draft.
+impl<'a> Model for Rewrite<'a> {
+    ghost Value = { Sizes };
 
-    /// `content` is behind a reference that lasts for `scope`.
-    pub fn note_opened(&mut self, boxed: Place, content: Place, scope: ScopeId)
-        requires { Has self.old boxed }
-        ensures keeps { Keeps self.old self.new }
-        ensures typed { self.new.terms ≤ self.old.terms }
+    ghost Rewrite = {
+        λ draft kept ops around fits. draft.now
+    };
+}
+
+impl<'a> Rewrite<'a> {
+    /// It uses the memory of `spare`.
+    pub fn new(draft: &'a Draft, kept: Option<Place>, mut spare: Vec<(Op, Span, Name)>) -> Self
+        requires { HasAny draft.now kept }
+        ensures { result ≡ draft.now }
     {
-        let it = OpenedBox {
-            boxed,
-            root: self.places.root(boxed),
-            content,
-            within: depth_of_certainty(&self.frames, scope),
-            loops: self.open_loops(),
-            scope: self.innermost_scope(),
-            position: self.ops.len(),
-            checked: self.ops.len(),
-        };
-        self.opened.push(it);
+        spare.clear();
+        spare.reserve(draft.op_count());
+        Rewrite {
+            draft,
+            kept,
+            ops: spare,
+            around: Stack::new(),
+            fits: true,
+        }
     }
 
-    /// Where the statements start that are new since the box was opened, or since this was last asked.
-    pub fn take_unchecked(&mut self, boxed: Place) -> Option<usize>
-        ensures keeps { Keeps self.old self.new }
-        ensures typed { self.new.terms ≤ self.old.terms }
+    #[inline(always)]
+    pub fn draft(&self) -> &'a Draft
+        ensures { result.now ≡ self.now }
     {
-        let end = self.ops.len();
-        check_until(&mut self.opened, boxed, end)
+        self.draft
     }
 
-    /// A later turn of a loop may have used the box.
-    pub fn opened_content(&self, boxed: Place, is_written: bool) -> Option<Place>
+    pub fn kept(&self) -> Option<Place>
         ensures { HasAny self.now result }
     {
-        let it = *self.opened.iter().find(|it| it.boxed == boxed)?;
-        let is_usable = it.loops == self.open_loops() && (is_written || self.is_still_lent(it));
-        if is_usable && it.content.index() < self.places.len() as usize {
-            Some(it.content)
+        self.kept
+    }
+
+    #[inline(always)]
+    pub fn push(&mut self, op: Op, span: Span, name: Name)
+        requires { HasOp self.old op × (op_terms op ≤ self.old.terms) }
+        ensures { self.new ≡ self.old }
+    {
+        if !add(&mut self.ops, &mut self.around, (op, span, name)) {
+            self.fits = false;
+        }
+    }
+
+    /// It gives the statements if they nest.
+    pub fn finish(self) -> Option<Vec<(Op, Span, Name)>>
+        ensures { IfSome result (λ it. HasOps self it × Nests it []) }
+    {
+        let Rewrite {
+            ops,
+            around,
+            fits,
+            ..
+        } = self;
+        if fits && around.is_empty() {
+            Some(ops)
         } else {
             None
         }
     }
+}
 
-    /// Whether nothing can have used up the first borrow yet. Only then does a read go through the
-    /// reference, since a shared borrow of that keeps the whole box from being read.
-    fn is_still_lent(&self, it: OpenedBox) -> bool {
-        if it.scope != self.innermost_scope() {
-            return false;
-        }
-        for index in it.position..self.ops.len() {
-            if matches!(self.ops[index].0, Op::Call(..)) {
-                return false;
-            }
-        }
-        true
+impl Draft {
+    pub fn op_count(&self) -> usize {
+        self.ops.len()
     }
 
-    /// The box that this place is inside. Its borrow is the op just before the call that opened it.
-    pub fn lender_of(&self, inside: Place) -> Option<Place>
-        requires { Has self.now inside }
-        ensures { HasAny self.now result }
+    /// It gives the old ones back.
+    pub fn set_ops(&mut self, ops: Vec<(Op, Span, Name)>) -> Vec<(Op, Span, Name)>
+        requires { IsWhole self.old × HasOps self.old ops × Nests ops [] }
+        ensures { Edits self.old self.new }
     {
-        let holder = self.places.root(inside);
-        let mut position = self.ops.len();
-        loop {
-            position = position.checked_sub(1)?;
-            if matches!(self.op(position)?.0, Op::Call(result, ..) if result == holder) {
-                return match self.op(position.checked_sub(1)?)?.0 {
-                    Op::Assign(_, Rvalue::Borrow(_, boxed)) => Some(boxed),
-                    _ => None,
-                };
-            }
-        }
+        std::mem::replace(&mut self.ops, ops)
     }
-
-    pub fn close_boxes(&mut self, ending: Ending)
-        ensures keeps { Keeps self.old self.new }
-        ensures typed { self.new.terms ≤ self.old.terms }
-    {
-        if self.has_opened() {
-            self.opened.retain(|it| stays_open(*it, ending));
-        }
-    }
-}
-
-fn check_until(opened: &mut Vec<OpenedBox>, boxed: Place, end: usize) -> Option<usize> {
-    for index in 0..opened.len() {
-        if let Some(it) = opened.get_mut(index)
-            && it.boxed == boxed
-        {
-            return Some(std::mem::replace(&mut it.checked, end));
-        }
-    }
-    None
-}
-
-fn stays_open(it: OpenedBox, ending: Ending) -> bool {
-    match ending {
-        Ending::Statement(ended) => it.within < ended,
-        Ending::Assigned(root) => it.root != root,
-    }
-}
-
-/// Of the innermost statement that is this scope's, or that may end without reaching here.
-fn depth_of_certainty(frames: &[Frame], scope: ScopeId) -> Depth {
-    for depth in (0..frames.len()).rev() {
-        let frame = frames[depth];
-        if has_another_way(frame) || (frame.kind == Kind::Scope && frame.scope == scope) {
-            return depth;
-        }
-    }
-    0
 }

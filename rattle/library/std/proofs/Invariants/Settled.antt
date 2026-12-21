@@ -1,120 +1,66 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A tree's size doesn't depend on the last value of any `&mut` in its keys and values.
+-- The loops that shift the entries of a B-tree's node.
 from RattleGenerated.Prelude use ThisTarget
-mod Settled {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌
-use Rattle.std.contracts {𝓁} as contracts
-from Rattle.std.contracts {𝓁} use
-    collections-btree_map-node-Node-any as any, collections-btree_map-node-Node-cases as cases,
-    collections-btree_map-node-Node-read as read
-use Rattle.std.crate.contracts {𝓁} as private
-from Rattle.std.crate.proofs.Collections.Ordered.Counts {𝓁} use parts
-from Rattle.std.crate.proofs.Collections.Ordered.Walks.Reading {𝓁} use read_shape
-from Rattle.std.specs.Collections.Nodes.Balance use total
-from Rattle.std.specs.Collections.Nodes use Node, sizes
-from RattleDescriptions.Function {𝓁} use no_ends
-from RattleDescriptions.Reader use model_size, recursively, to_a_depth
-from RattleGenerated.Linking {𝓁} use no_declarations
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use Model, left_of, number, pair, right_of, unlisted
-from RattleOwnership.References use mut_now
-from RattleOwnership.Source {𝓁} use SourceType
-from native.List use length
-from std.List use List, [], map, ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+mod Shifting {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use max, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.std.crate.given {𝓁} as asked_for
+from Rattle.std.specs.Collections.Nodes.Rows use KeepsAfter, KeepsBefore, Lowers, Raises
+from native.List use get_elem?, length
+from std.List use List
+from std.Path use ◌≡◌
 
-pub same_sizes : {K V : Type 0} (one other : Model → Node K V)
-    → ((m : Model) → (one m).size ≡ (other m).size)
-    → (models : List Model) → sizes (map one models) ≡ sizes (map other models)
-same_sizes _ _ _ [] = refl
-same_sizes one other same (first ∷ rest) = grind only (same first, same_sizes one other same rest)
+-- The slot at the place may have been taken.
+mod _ {A : Type 0} (old now : List A) (index place : ℕ) where
+  abbrev pub IsRaisedTo : (end : ℕ) → Type 0
+  IsRaisedTo end =
+      KeepsBefore old now (max index place) × Raises old now (max index place + 1) (end + 1) × KeepsAfter old now end
 
-mod _ (K V : SourceType) where
-  abbrev pub node_at : Ends → Model → Node K.Value V.Value
-  node_at π = read no_declarations K.Value V.Value π (K.decode π) (V.decode π)
+  abbrev pub IsLoweredTo : Type 0
+  IsLoweredTo = KeepsBefore old now index × Lowers old now index place × KeepsAfter old now place
 
-  abbrev to_depth : Ends → (depth : ℕ) → Model → Node K.Value V.Value
-  to_depth π =
-      to_a_depth (any no_declarations K.Value V.Value π (K.decode π) (V.decode π))
-        (cases no_declarations K.Value V.Value π (K.decode π) (V.decode π))
+abbrev pub collections-btree_map-shifting-raise : (g : _) → asked_for.collections-btree_map-shifting-raise-given g
+collections-btree_map-shifting-raise _ = record {
+  loop-place = λ it.
+      it.place ≤ it.args.end
+      × IsRaisedTo it.args.keys.old it.keys.old it.args.index it.place it.args.end
+      × IsRaisedTo it.args.values.old it.values.old it.args.index it.place it.args.end;
+  loop-place-measure = λ it. it.place;
+}
 
-  at_depth : (π : Ends) (depth : ℕ) (m : Model) → (to_depth no_ends depth m).size ≡ (to_depth π depth m).size
-  at_depth _ zero _ = refl
-  at_depth _ (suc _) (number _) = refl
-  at_depth π (suc depth) (pair _ fields) =
-      same_sizes (to_depth no_ends depth) (to_depth π depth) (at_depth π depth)
-        (unlisted (left_of (right_of fields)))
+abbrev pub collections-btree_map-shifting-lower : (g : _) → asked_for.collections-btree_map-shifting-lower-given g
+collections-btree_map-shifting-lower _ = record {
+  loop-place = λ it.
+      it.place ≤ it.args.end
+      × IsLoweredTo it.args.keys.old it.keys.old it.args.index it.place
+      × IsLoweredTo it.args.values.old it.values.old it.args.index it.place;
+  loop-place-measure = λ it. it.end - it.place;
+}
 
-  pub settled : (π : Ends) (m : Model) → (node_at no_ends m).size ≡ (node_at π m).size
-  unfolding recursively
-  settled π m = at_depth π (suc (model_size m)) m
+-- Here the slot just before the place may have been taken.
+abbrev pub collections-btree_map-shifting-raise_chunks :
+    (g : _) → asked_for.collections-btree_map-shifting-raise_chunks-given g
+collections-btree_map-shifting-raise_chunks _ = record {
+  loop-place = λ it.
+      let old = it.args.slots.old in
+      let now = it.slots.old in
+      it.place ≤ length old
+      × KeepsBefore old now it.args.index
+      × ((i : ℕ) → it.args.index + 16 ≤ i → i + 1 < it.place → get_elem? now i ≡ get_elem? old i)
+      × Raises old now (max (it.args.index + 17) it.place) (length old);
+  loop-place-measure = λ it. it.place;
+}
 
-  -- Given where the node is among a function's arguments.
-  abbrev pub Settled : (Model → Model) → Type 0
-  Settled node = (π : Ends) (m : Model) → (node_at no_ends (node m)).size ≡ (node_at π (node m)).size
-
-abbrev pub lent : Model → Model
-lent arguments = mut_now (left_of arguments)
-
-pub collections-btree_map-node-impl-Drop-for-Node-K-V-drop-size-settled :
-    (g : contracts.collections-btree_map-node-impl-Drop-for-Node-K-V-drop-contract.Generics) → Settled g.K g.V left_of
-collections-btree_map-node-impl-Drop-for-Node-K-V-drop-size-settled g π m = settled g.K g.V π (left_of m)
-
-pub collections-btree_map-cloning-duplicate-size-settled :
-    (g : private.collections-btree_map-cloning-duplicate-contract.Generics) (π : Ends) (m : Model)
-    → 2 * (node_at g.K g.V no_ends (left_of m)).size + 1 ≡ 2 * (node_at g.K g.V π (left_of m)).size + 1
-collections-btree_map-cloning-duplicate-size-settled g π m = λ i. 2 * settled g.K g.V π (left_of m) i + 1
-
-pub collections-btree_map-cloning-duplicate_inner-size-settled :
-    (g : private.collections-btree_map-cloning-duplicate_inner-contract.Generics) (π : Ends) (m : Model)
-    → 2 * (node_at g.K g.V no_ends (left_of m)).size ≡ 2 * (node_at g.K g.V π (left_of m)).size
-collections-btree_map-cloning-duplicate_inner-size-settled g π m = λ i. 2 * settled g.K g.V π (left_of m) i
-
-pub collections-btree_map-building-impl-Node-K-V-push_leaf-size-settled :
-    (g : private.collections-btree_map-building-impl-Node-K-V-push_leaf-contract.Generics) → Settled g.K g.V lent
-collections-btree_map-building-impl-Node-K-V-push_leaf-size-settled g π m = settled g.K g.V π (lent m)
-
-abbrev pub third : Model → Model
-third arguments = left_of (right_of (right_of arguments))
-
-pub collections-btree_map-merging-impl-RawMap-K-V-push_tree-size-settled :
-    (g : private.collections-btree_map-merging-impl-RawMap-K-V-push_tree-contract.Generics) → Settled g.K g.V third
-collections-btree_map-merging-impl-RawMap-K-V-push_tree-size-settled g π m = settled g.K g.V π (third m)
-
-pub collections-btree_map-node-impl-Node-K-V-3-clear-size-settled :
-    (g : private.collections-btree_map-node-impl-Node-K-V-3-clear-contract.Generics) → Settled g.K g.V lent
-collections-btree_map-node-impl-Node-K-V-3-clear-size-settled g π m = settled g.K g.V π (lent m)
-
-pub collections-btree_map-node-impl-Node-K-V-2-pop_last-size-settled :
-    (g : private.collections-btree_map-node-impl-Node-K-V-2-pop_last-contract.Generics) → Settled g.K g.V lent
-collections-btree_map-node-impl-Node-K-V-2-pop_last-size-settled g π m = settled g.K g.V π (lent m)
-
-pub collections-btree_map-editing-impl-Node-K-V-3-pop_first-size-settled :
-    (g : private.collections-btree_map-editing-impl-Node-K-V-3-pop_first-contract.Generics) → Settled g.K g.V lent
-collections-btree_map-editing-impl-Node-K-V-3-pop_first-size-settled g π m = settled g.K g.V π (lent m)
-
-pub collections-btree_map-walks-take_first-size-settled :
-    (g : private.collections-btree_map-walks-take_first-contract.Generics) → Settled g.K g.V lent
-collections-btree_map-walks-take_first-size-settled g π m = settled g.K g.V π (lent m)
-
-pub collections-btree_map-walks-take_last-size-settled :
-    (g : private.collections-btree_map-walks-take_last-contract.Generics) → Settled g.K g.V lent
-collections-btree_map-walks-take_last-size-settled g π m = settled g.K g.V π (lent m)
-
-pub collections-btree_map-editing-impl-Node-K-V-2-insert_at-size-settled :
-    (g : private.collections-btree_map-editing-impl-Node-K-V-2-insert_at-contract.Generics) → Settled g.K g.V lent
-collections-btree_map-editing-impl-Node-K-V-2-insert_at-size-settled g π m = settled g.K g.V π (lent m)
-
-pub collections-btree_map-editing-impl-Node-K-V-remove_at-size-settled :
-    (g : private.collections-btree_map-editing-impl-Node-K-V-remove_at-contract.Generics) → Settled g.K g.V lent
-collections-btree_map-editing-impl-Node-K-V-remove_at-size-settled g π m = settled g.K g.V π (lent m)
-
-pub collections-btree_map-fallible-impl-Node-K-V-2-try_spread-size-settled :
-    (g : private.collections-btree_map-fallible-impl-Node-K-V-2-try_spread-contract.Generics) (π : Ends) (m : Model)
-    → length (node_at g.K g.V no_ends (lent m)).all ≡ length (node_at g.K g.V π (lent m)).all
-collections-btree_map-fallible-impl-Node-K-V-2-try_spread-size-settled g π m =
-    let shape = λ (ρ : Ends). read_shape π ρ (g.K.decode ρ) (g.V.decode ρ) (lent m) in
-    let count = λ (ρ : Ends). (parts (node_at g.K g.V ρ (lent m))).1 in
-    sym (count no_ends) ∙ ap total (shape no_ends ∙ sym (shape π)) ∙ count π
+abbrev pub collections-btree_map-shifting-lower_chunks :
+    (g : _) → asked_for.collections-btree_map-shifting-lower_chunks-given g
+collections-btree_map-shifting-lower_chunks _ = record {
+  loop-place = λ it.
+      let old = it.args.slots.old in
+      let now = it.slots.old in
+      (it.place % 16 ≡ it.end % 16)
+      × KeepsBefore old now it.args.index
+      × Lowers old now (it.args.index + 16) it.place
+      × ((i : ℕ) → it.args.index + 16 < i → it.place < i → get_elem? now i ≡ get_elem? old i);
+  loop-place-measure = λ it. it.end - it.place;
+}

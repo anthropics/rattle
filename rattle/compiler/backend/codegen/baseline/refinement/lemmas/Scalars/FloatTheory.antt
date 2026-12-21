@@ -1,212 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Facts about bit patterns and rounding.
+-- Rounding halves away from zero, which x86 has no instruction for.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Machine use bit, direction, float_operation
-from Rattle.x64_refinement.specs.Instructions use
-    FloatOp, TiesEven, TowardNegative, TowardPositive, TowardZero
-from Rattle.x64_refinement.specs.Internal.Codegen use has_sign
-from Rattle.x64_refinement.specs.Internal.Number.Float use sign_pattern
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatRoundTrip use round_keeps
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Machine use Core, bit
+from Rattle.x64_refinement.specs.Instructions use And, FloatOp, Or, Rax, Rcx, TowardZero
+from Rattle.x64_refinement.specs.Internal.Number.Float use RoundFloat, almost_half, sign_pattern
+from Rattle.x64_refinement.specs.Lemmas.Activation use Activation, Aim, At, Heap, go
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatCode use
+    joined_sign, only_sign, run_arithmetic, run_mask
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatHalves use nearly_half, truncating_rounds_away
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatTheory use IsPattern, sign-of_bits
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatValues use IsResult, operation-same
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Results use WithWord
 use RattleIeee.Arithmetic
-from RattleIeee.Arithmetic use add, div, mul, mul_add, sqrt, sub, to_whole
-from RattleIeee.Bits use hid, nan_bits, of_bits, of_fields, ones, quiet, to_bits, top, top as X-top
-use RattleIeee.Compare
-from RattleIeee.Convert use of_int, rounded, rounded as X-rounded
+from RattleIeee.Bits use of_bits
 from RattleIeee.Float use
-    Float, Format, binary32, binary64, canonicalize, down, fin, inf, is_nan, is_sign_negative, low,
-    nan, prec, up, with_sign
-from RattleIeee.Round use odd, round, size
-from RattleIntegers.Integer use negsuc, negsuc as IntN-negsuc, pos, ℤ
-from RattleLemmas.Tests use Passes
-from RattleSep.Proofs.Ieee.Bits use
-    nan_bits_is, of_bits-fits, of_bits-to_bits, to_bits-lt, to_bits-of_bits as XBits-to_bits-of_bits
-from RattleSep.Proofs.Ieee.Class use fits
-from RattleSep.Proofs.Ieee.Fits use
-    add-fits, div-fits, down_pos, mul-fits, mul_add-fits, round-fits, rounded-fits, sqrt-fits,
-    sub-fits, to_whole-fits
-from RattleSep.Proofs.Ieee.Nearest use div_same
-from RattleSep.Proofs.Ieee.Signs use with_sign-round as XSigns-with_sign-round
-from native.Bool use eqb, leb
-from native.Nat use mul_right_comm
-from std.Bool use Bool, cond, false, true, ◌&&◌
+    Format, binary32, binary64, is_sign_negative, is_sign_negative as X-is_sign_negative
+from RattleMachine.Thread use Computation
+from RattleSep.Proofs.Ieee.Bits use of_bits-fits
+from native.Bool use leb
+from std.Bool use Bool, true
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev pub IsPattern : Format → (word : ℕ) → Type 0
-IsPattern format word = word < 2 * sign_pattern format
+half_pattern : (f : Format) (sign : Bool)
+    → of_bits f (bit sign * sign_pattern f + almost_half f) ≡ nearly_half f sign
+half_pattern binary32 true = refl
+half_pattern binary64 true = refl
+half_pattern _ _ = refl
 
-top-sign_pattern : (f : Format) → X-top f ≡ sign_pattern f
-top-sign_pattern binary32 = refl
-top-sign_pattern binary64 = refl
+half_is_pattern : (format : Format) (sign : Bool)
+    → IsPattern format (bit sign * sign_pattern format + almost_half format)
+      × (almost_half format < sign_pattern format)
+      × (sign_pattern format < 2 ^ 64)
+half_is_pattern binary32 true = omega
+half_is_pattern binary64 true = omega
+half_is_pattern _ _ = omega
 
-pub to_bits-of_bits : (format : Format) (word : ℕ)
-    → IsPattern format word
-    → to_bits format (of_bits format word) ≡ word
-to_bits-of_bits f word is_small =
-    XBits-to_bits-of_bits f word (subst⁻¹ (λ n. word < 2 * n) (top-sign_pattern f) is_small)
+abbrev RoundsAway : (word : ℕ) → Format → Type 0
+RoundsAway word format =
+    let half = bit (leb (sign_pattern format) word) * sign_pattern format + almost_half format in
+    Arithmetic.to_whole Arithmetic.toward_zero format
+      (Arithmetic.add format (of_bits format word) (of_bits format half))
+    ≡ Arithmetic.to_whole Arithmetic.ties_away format (of_bits format word)
 
-pub nan_bits-is_nan :
-    (format : Format) (word : ℕ) → nan_bits format word ≡ is_nan (of_bits format word)
-nan_bits-is_nan f word = nan_bits_is f word
+rounds_away : (word : ℕ) (format : Format) → RoundsAway word format
+rounds_away word f =
+    let format = f in
+    let x = of_bits f word in
+    let half = nearly_half f (X-is_sign_negative x) in
+    let has_sign = sym (sign-of_bits format word) in
+    ap (Arithmetic.to_whole Arithmetic.toward_zero format) (
+      ap (Arithmetic.add format (of_bits format word)) (
+        half_pattern f (leb (sign_pattern format) word) ∙ ap (λ sign. nearly_half f sign) has_sign))
+    ∙ truncating_rounds_away f x (of_bits-fits f word)
 
--- The float has a pattern in this format.
-pub record FitsFormat (format : Format) (x : Float) : Type 0 where
-  pub is_small : IsPattern format (to_bits format x)
-  pub reads_back : of_bits format (to_bits format x) ≡ x
-
-fits_format : (f : Format) (x : Float) → Passes (fits f x) → FitsFormat f x
-fits_format f x is_held = record {
-  is_small = subst (λ n. to_bits f x < 2 * n) (top-sign_pattern f) (to_bits-lt f x is_held);
-  reads_back = of_bits-to_bits f x is_held;
-}
-
-pub operation_fits :
-    (o : FloatOp) (format : Format) (x y : Float) → FitsFormat format (float_operation o format x y)
-operation_fits FloatOp.Add f x y = fits_format f (add f x y) (add-fits f x y)
-operation_fits FloatOp.Sub f x y = fits_format f (sub f x y) (sub-fits f x y)
-operation_fits FloatOp.Mul f x y = fits_format f (mul f x y) (mul-fits f x y)
-operation_fits FloatOp.Div f x y = fits_format f (div f x y) (div-fits f x y)
-operation_fits FloatOp.Sqrt f _ y = fits_format f (sqrt f y) (sqrt-fits f y)
-operation_fits (FloatOp.Round way) f _ y =
-    fits_format f (to_whole (direction way) f y) (to_whole-fits (direction way) f y)
-
-pub mul_add_fits :
-    (format : Format) (x y z : Float) → FitsFormat format (Arithmetic.mul_add format x y z)
-mul_add_fits f x y z = fits_format f (mul_add f x y z) (mul_add-fits f x y z)
-
-pub round_fits :
-    (sign : Bool) (num den : ℕ) (format : Format) → FitsFormat format (round format sign num den)
-round_fits sign num den f = fits_format f (round f sign num den) (round-fits f sign num den)
-
-pub of_int_fits : (format : Format) (n : ℤ) → FitsFormat format (of_int format n)
-of_int_fits format (pos n) = round_fits false n 1 format
-of_int_fits format (negsuc n) = round_fits true (suc n) 1 format
-
-pub rounded_fits : (format : Format) (x : Float) → FitsFormat format (rounded format x)
-rounded_fits f x = fits_format f (rounded f x) (rounded-fits f x)
-
-rounded_keeps : (f : Format) (x : Float) → Passes (fits f x) → rounded f x ≡ canonicalize x
-unfolding X-rounded
-rounded_keeps f (fin sign m e) is_held = round_keeps f sign m e is_held
-rounded_keeps f _ _ = refl
-
-pub rounded-of_bits : (word : ℕ) (format : Format)
-    → rounded format (of_bits format word) ≡ canonicalize (of_bits format word)
-rounded-of_bits word f = rounded_keeps f (of_bits f word) (of_bits-fits f word)
-
--- ## Signs
-
--- The floats differ only in their sign, which is the argument.
-abbrev IsSigned : (Bool → Float) → Type 0
-IsSigned x = (s t : Bool) → with_sign t (x s) ≡ x t
-
-odd_is_signed : (d q k l : ℕ) → IsSigned λ s. odd d s q k l
-odd_is_signed d zero k l _ _ = refl
-odd_is_signed d (suc q) k l _ _ = refl
-
-cond_is_signed :
-    (b : Bool) (x y : Bool → Float) → IsSigned x → IsSigned y → IsSigned λ s. cond b (x s) (y s)
-cond_is_signed true _ _ first _ = first
-cond_is_signed false _ _ _ second = second
-
-fields_are_signed :
-    (format : Format) (exponent fraction : ℕ) → IsSigned λ s. of_fields format s exponent fraction
-fields_are_signed format zero fraction = odd_is_signed (prec format) fraction 0 (low format)
-fields_are_signed format (suc exponent) fraction =
-    cond_is_signed (eqb (suc exponent) (ones format)) _ _
-      (cond_is_signed (eqb fraction 0) inf
-        (λ s. nan s (leb (quiet format) fraction) (fraction % quiet format)) (λ _ _. refl)
-        λ _ _. refl)
-      (odd_is_signed (prec format) (hid format + fraction) exponent (low format))
-
-pub sign-with_sign : (t : Bool) (x : Float) → is_sign_negative (with_sign t x) ≡ t
-sign-with_sign t (inf _) = refl
-sign-with_sign t _ = refl
-
-sign_of_signed : (x : Bool → Float) → IsSigned x → (s : Bool) → is_sign_negative (x s) ≡ s
-sign_of_signed x is s = ap is_sign_negative (sym (is s s)) ∙ sign-with_sign s (x s)
-
-abbrev pub signed_pattern : Format → (sign : Bool) (word : ℕ) → ℕ
-signed_pattern format sign word = bit sign * sign_pattern format + word % sign_pattern format
-
-signed_fields : (format : Format) (sign : Bool) (word : ℕ)
-    → (leb (top format) (signed_pattern format sign word) ≡ sign)
-      × (signed_pattern format sign word % top format ≡ word % top format)
-      × (signed_pattern format sign word % hid format ≡ word % hid format)
-      × IsPattern format (signed_pattern format sign word)
-signed_fields binary32 true word = (grind_qf, omega, omega, omega)
-signed_fields binary64 true word = (grind_qf, omega, omega, omega)
-signed_fields _ _ word = (grind_qf, omega, omega, omega)
-
-pub of_bits-signed_pattern : (format : Format) (sign : Bool) (word : ℕ)
-    → IsPattern format (signed_pattern format sign word)
-      × (of_bits format (signed_pattern format sign word) ≡ with_sign sign (of_bits format word))
-of_bits-signed_pattern format sign word =
-    let (has_sign, has_exponent, has_fraction, is_small) = signed_fields format sign word in
-    let new = signed_pattern format sign word in
-    (is_small,
-      ap (λ s. of_fields format s (new % top format / hid format) (new % hid format)) has_sign
-        ∙ ap (λ n. of_fields format sign (n / hid format) (new % hid format)) has_exponent
-        ∙ ap (of_fields format sign (word % top format / hid format)) has_fraction
-        ∙ sym (
-            fields_are_signed format (word % top format / hid format) (word % hid format)
-              (leb (top format) word) sign))
-
-pub sign-of_bits : (format : Format) (word : ℕ)
-    → is_sign_negative (of_bits format word) ≡ leb (sign_pattern format) word
-sign-of_bits format word =
-    sign_of_signed _ (fields_are_signed format (word % top format / hid format) (word % hid format))
-      (leb (top format) word)
-    ∙ (elim format as (λ f. leb (top f) word ≡ leb (sign_pattern f) word) [
-      | binary32 ↦ refl
-      | binary64 ↦ refl
-    ])
-
-pub with_sign-round : (num den : ℕ) (format : Format) (s t : Bool)
-    → with_sign t (round format s num den) ≡ round format t num den
-with_sign-round num den f s t = XSigns-with_sign-round t f s num den
-
--- ## Equal floats have the same bits
-
-pub down_is_positive : (e : ℤ) → 0 < down e
-down_is_positive (pos _) = omega
-down_is_positive (negsuc k) = down_pos (IntN-negsuc k)
-
-same_bits : (format : Format) (y : Float) (sign : Bool) (m : ℕ) (e : ℤ)
-    → is_sign_negative y ≡ sign
-    → Compare.eq y (fin sign m e) ≡ true
-    → (is_nan y ≡ false) × (to_bits format y ≡ to_bits format (fin sign m e))
-same_bits format (fin own n d) sign m e same_sign equal =
-    let cross : n * up d * down e ≡ m * up e * down d = level_words _ _ _ equal in
-    let scaled =
-      div_same (n * up d * 2 ^ low format) (down d) (m * up e * 2 ^ low format) (down e)
-        (down_is_positive d) (down_is_positive e)
-        (mul_right_comm (n * up d) _ (down e)
-          ∙ ap (λ k. k * 2 ^ low format) cross
-          ∙ mul_right_comm (m * up e) (down d) _) in
-    (refl,
-      ap (λ s. to_bits format (fin s n d)) same_sign
-        ∙ ap
-            (λ k.
-              cond sign (top format) 0
-              + (size k - prec format) * hid format
-              + k / 2 ^ (size k - prec format))
-            scaled)
-  where
-    level_words : (a b : ℕ) (rest : Bool) → eqb a b && rest ≡ true → a ≡ b
-    level_words a b rest both = grind_qf only both
-same_bits format _ sign m e _ equal = absurd (cc only equal)
-
-pub to_bits-rounded : (format : Format) (x : Float)
-    → Compare.eq (rounded format x) x ≡ true
-    → (is_nan (rounded format x) ≡ is_nan x)
-      × (to_bits format (rounded format x) ≡ to_bits format x)
-to_bits-rounded format (nan _ _ _) equal = absurd (cc only equal)
-to_bits-rounded format (inf _) _ = (refl, refl)
-to_bits-rounded format (fin sign m e) equal =
-    same_bits format (round format sign (m * up e) (down e)) sign m e
-      (sign_of_signed (λ s. round format s (m * up e) (down e))
-        (with_sign-round (m * up e) (down e) format) sign)
-      equal
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from : ℕ} (to : ℕ) {s : Core} (format : Format) where
+  pub run_ties_away :
+      RoundFloat format Arithmetic.ties_away at from to
+      → IsPattern format (s.register Rax)
+      → ((word : ℕ)
+          → IsResult format word
+              (Arithmetic.to_whole Arithmetic.ties_away format (of_bits format (s.register Rax)))
+          → WithWord aim tree h to s word)
+      → At aim tree h from s
+  run_ties_away code is_small rest =
+      let word = s.register Rax in
+      let n = sign_pattern format in
+      let (is_half, is_below_sign, is_word) = half_is_pattern format (leb n word) in
+      let half = bit (leb n word) * n + almost_half format in
+      let has_half : bit_or (bit_and word n) (almost_half format) ≡ half =
+        ap (λ sign. bit_or sign (almost_half format)) (only_sign format word is_small)
+        ∙ joined_sign format (bit (leb n word)) (almost_half format) is_below_sign in
+      let total = Arithmetic.add format (of_bits format word) (of_bits format half) in
+      let adding = code.rest.rest.rest in
+      go code.first tt tt refl (
+        run_mask at code.rest.middle And Rcx n code.rest.first is_word (λ _ _. tt)
+          λ _.
+            run_mask at code.rest.rest.middle Or Rcx (almost_half format) code.rest.rest.first
+              (omega only (is_below_sign, is_word)) (λ _ _. tt)
+              λ _.
+                run_arithmetic at adding.middle format FloatOp.Add Rcx adding.first is_small
+                  (subst⁻¹ (IsPattern format) has_half is_half)
+                  λ added has t keeps is_added.
+                    let has_total =
+                      subst⁻¹ (λ w. IsResult format w total) is_added
+                        (subst
+                          (λ w.
+                            IsResult format added
+                              (Arithmetic.add format (of_bits format word) (of_bits format w)))
+                          has_half has) in
+                    let x = of_bits format (t.register Rax) in
+                    run_arithmetic at to format (FloatOp.Round TowardZero) Rax adding.rest
+                      has_total.is_small has_total.is_small
+                      λ result truncates u still_keeps.
+                        rest result
+                          (subst (IsResult format result)
+                            (operation-same (FloatOp.Round TowardZero) format x total x total
+                                has_total.is has_total.is
+                              ∙ rounds_away word format)
+                            truncates)
+                          u (still_keeps ∙ keeps))

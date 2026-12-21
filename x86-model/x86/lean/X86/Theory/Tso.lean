@@ -2,109 +2,109 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Theory.Ex86
+public import X86.Delivery.Delivery
+public import X86.Msr.Msr
+public import X86.Machine.Guest.Route
 
-/-! The x86-TSO storage machine as Sewell et al. give it (CACM 2010), and the accesses it covers.
-Its locations are numbered; `Cells` says which bytes of memory make up each. -/
+/-! What both vendors share: the state of a guest, the description of events, and exits. In comments
+under `Virt/`, "usually" says what happens when the nearby `Choice` is not shown. -/
 
 @[expose] public section
 namespace X86
-variable {π : Type} [DecidableEq π]
+open Sem
 
-inductive TsoEvent
-  | read (a v : Nat)
-  | write (a v : Nat)
-  | fence
-  | lock
-  | unlock
+/-- The states in which an entry leaves a guest, and which an exit reports. SDM 3C 27.4.2. -/
+inductive ActivityState | active | halted | shutdown | waitForSipi
+  deriving DecidableEq
 
-structure Tso (π : Type) where
-  mem : Nat → Nat
-  /-- Oldest write first. -/
-  buffer : Table (Agent π) (List (Nat × Nat))
-  owner : Option (Agent π)
+/-- A processor in MWAIT counts as active. SDM 3C 30.1. -/
+def ActivityState.ofStop : Option Stop → ActivityState
+  | some .halted => .halted
+  | some .shutdown => .shutdown
+  | some .waitForSipi => .waitForSipi
+  | some (.waiting _) | none => .active
 
-namespace Tso
+/-- How a program ends that leaves the processor in this state. -/
+def ActivityState.ending : ActivityState → Exit
+  | .active => .resume
+  | .halted => .stop .halted
+  | .shutdown => .stop .shutdown
+  | .waitForSipi => .stop .waitForSipi
 
-def unblocked (s : Tso π) (i : Agent π) : Bool := s.owner.all (· == i)
+/-- An event as control blocks describe it, with any error code in the upper half. -/
+abbrev EventWord := Bits 64
 
-inductive Step (s : Tso π) (i : Agent π) : Option TsoEvent → Tso π → Prop
-  | readMemory {a : Nat} (free : s.unblocked i)
-      (unbuffered : (s.buffer.get i).lookup a = none) : Step s i (some (.read a (s.mem a))) s
-  | readBuffer {a v : Nat} (free : s.unblocked i)
-      (newest : (s.buffer.get i).reverse.lookup a = some v) : Step s i (some (.read a v)) s
-  | write {a v : Nat} :
-      Step s i (some (.write a v)) { s with buffer := s.buffer.set i (s.buffer.get i ++ [(a, v)]) }
-  | propagate {a v : Nat} {rest : List (Nat × Nat)} (free : s.unblocked i)
-      (oldest : s.buffer.get i = (a, v) :: rest) :
-      Step s i none
-        { s with mem := fun x => if x == a then v else s.mem x, buffer := s.buffer.set i rest }
-  | fence (empty : s.buffer.get i = []) : Step s i (some .fence) s
-  | lock (free : s.owner = none) : Step s i (some .lock) { s with owner := some i }
-  | unlock (held : s.owner = some i) (empty : s.buffer.get i = []) :
-      Step s i (some .unlock) { s with owner := none }
+namespace EventWord
+variable (w : EventWord)
 
-def lts : Lts (Agent π × Option TsoEvent) (Tso π)
-  | s, (i, e) => s.Step i e
+def vector : Bits 8 := w.slice 0 8
+def hasErrorCode : Bool := w.bit 11
+def nestedException : Bool := w.bit 13
+def valid : Bool := w.bit 31
+def errorCode : Option (Bits 32) := if w.hasErrorCode then some (w.slice 32 32) else none
 
-end Tso
+def kind : EventKind := EventKind.all.getD (w.field 8 3) .other
 
-/-- The bytes of each location. Sizes may differ. -/
-abbrev Cells := List Loc
+def isOneOf (kinds : List EventKind) : Bool := w.valid && kinds.contains w.kind
 
-def distinct : Loc → Bool
-  | [] => true
-  | a :: rest => !rest.contains a && distinct rest
+/-- The vector is that of INT3 or INTO. -/
+def namesTrap : Bool := [VectorOf.breakpoint, VectorOf.overflow].contains w.vector
 
-/-- No byte appears twice. -/
-def Cells.disjoint (cells : Cells) : Bool := distinct cells.flatten
+def marked (unblockedNmi inner : Bool) : EventWord := (w.setBit 12 unblockedNmi).setBit 13 inner
 
-/-- Locations past the end have no bytes and hold 0. -/
-abbrev Cells.loc (cells : Cells) (a : Nat) : Loc := cells.getD a []
+end EventWord
 
-def Cells.values (cells : Cells) (contents : Contents) (a : Nat) : Nat :=
-  (contents.read (8 * (cells.loc a).length) (cells.loc a)).toNat
+namespace Virt
+variable {α : Type}
 
-/-- A plain or locked access to one whole cell, or a fence. -/
-inductive CellAccess (cells : Cells)
-  | read (a : Nat) (v : (cells.loc a).Value)
-  | write (a : Nat) (v : (cells.loc a).Value)
-  | rmw (a : Nat) (old new : (cells.loc a).Value)
-  | fence
-  | drain
+def resume (a : ActivityState) : Sem α := do
+  commit
+  lift (.exit a.ending)
 
-variable {cells : Cells}
+def setVirt (f : Virt → Virt) : Sem Unit := modifyRegs fun r => { r with virt := f r.virt }
 
-def CellAccess.toMemory : CellAccess cells → MemEvent
-  | .read a v => .load ((cells.loc a).place v)
-  | .write a v => .store .plain ((cells.loc a).place v)
-  | .rmw a old new => .rmw .lock ((cells.loc a).change old new)
-  | .fence => .fence (.buffered .mfence)
-  | .drain => .fence .drain
+def setMode (x : VirtMode) : Sem Unit := setVirt fun v => { v with mode := x }
 
-def CellAccess.toTso : CellAccess cells → List TsoEvent
-  | .read a v => [.read a v.toNat]
-  | .write a v => [.write a v.toNat]
-  | .rmw a old new => [.lock, .read a old.toNat, .write a new.toNat, .unlock]
-  | .fence | .drain => [.fence]
+/-- Nothing is cached any more from guests that ran before the run began. -/
+def forgetPast : Sem Unit := setVirt fun v => { v with pastUnknown := false }
 
-/-- The weaker fences, and weaker stores of no bytes, which this machine lacks. -/
-def MemEvent.idle : MemEvent → Bool
-  | .fence (.buffered .sfence) | .fence (.buffered .endString) | .fence .lfence => true
-  | .store .nonTemporal [] | .store .string [] => true
-  | .load _ | .store _ _ | .rmw _ _ | .fence _ | .fetch _ _ | .prefetch _
-  | .walkRead _ _ | .walkUpdate _ => false
+/-- The change outlasts a fault. -/
+def persistVirt (f : Virt → Virt) : Sem Unit := persist fun r => { r with virt := f r.virt }
 
-/-- Each agent's events in `h` but the `idle` ones, with values read, are those in `accesses`. -/
-def Performs (h : List (Agent π × MemEvent)) (accesses : Agent π → List (CellAccess cells)) :
-    Prop :=
-  ∀ i, (eventsOf i h).filter (!·.idle) = (accesses i).map CellAccess.toMemory
+def persistMode (x : VirtMode) : Sem Unit := persistVirt fun v => { v with mode := x }
 
-/-- The machine can make these accesses, taking memory from `initial` to `final`. -/
-def TsoAllows (initial final : Nat → Nat) (accesses : Agent π → List (CellAccess cells)) :
-    Prop :=
-  ∃ h t, Tso.lts.Trace { mem := initial, buffer := Table.const [], owner := none } h t ∧
-    t.mem = final ∧
-    ∀ i, t.buffer.get i = [] ∧ eventsOf i h = (accesses i).flatMap CellAccess.toTso
+def orAny : Option (Bits 64) → Sem (Bits 64)
+  | some x => pure x
+  | none => anyBits 64
 
+def eventWord (kind : EventKind) (e : Interrupt) : Sem EventWord := do
+  let code ← if (← regs).inRealMode then pure none else Delivery.errorCode e
+  let low := Bits.ofFlags 32 [(11, code.isSome), (31, true)] |||
+    Bits.zext 32 (Bits.ofNat 3 kind.number ++ e.vector)
+  let word : Bits 64 := Bits.zext 32 (← orAny code) ++ low
+  pure word
+
+/-- End what the guest is doing. The saved registers are what the host sees. `supervise` replaces
+the rest of the program by the exit, so a guest never reaches `stuck`. -/
+def vmExit (x : VmExit) : Sem α := do
+  ask (.virt (.notify (.exit x)))
+  stuck .system
+
+/-- What the guest was doing when it exits. -/
+structure ExitContext where
+  /-- The event being delivered, and where it would return. -/
+  event : Option (Interrupt × Bits 64)
+  (began activity : ActivityState)
+  (lockedBus userInterrupt : Bool)
+  /-- Whether the instruction reads the operand that it was refused to write. -/
+  readsFirst : Option Bool
+  /-- The end of the instruction that faults. -/
+  next : Option (Bits 64)
+  apicWrite : Option Nat
+
+def ExitContext.start (a : ActivityState) : ExitContext :=
+  { event := none, began := a, activity := a, lockedBus := false, userInterrupt := false
+    readsFirst := none, next := none, apicWrite := none }
+
+end Virt
 end X86

@@ -1,2 +1,15 @@
-80 22499 159999 1209999 899999999
-5000 5001 82097 80000
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# Don't regenerate an output with the compiler that it tests.
+program_test(
+    name = "pointers",
+    srcs = ["main.rt"],
+    const_eval = True,
+    output = "main.stdout",
+    proved = False,
+    root = "main.rt",
+    deps = ["//library/std"],
+)

@@ -1,144 +1,214 @@
--- Copyright (c) 2018 Johan Commelin. All rights reserved.
+-- Copyright (c) 2022 Yakov Pechersky. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Simon Hudon
+-- Authors: Yakov Pechersky
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Following Are Equivalent
+-- # Lists as finsupp
 --
--- This file allows to state that all propositions in a list are equivalent.
+-- ## Main definitions
+--
+-- - `List.to_finsupp`: Interpret a list as a finitely supported function, where the indexing type
+--   is `ℕ`, and the values are either the elements of the list (accessing by indexing) or `𝟘`
+--   outside of the list.
+--
+-- ## Main theorems
+--
+-- - `List.to_finsupp-eq-sum-map_idx-single`: A `l : List M` over `M` an `AddMonoid`, when
+--   interpreted as a finitely supported function, is equal to the sum of `Finsupp.single` produced
+--   by mapping with index over `l`.
+--
+-- ## Implementation details
+--
+-- The functions defined here rely on a decidability predicate that each element in the list can be
+-- decidably determined to be not equal to zero or that one can decide one is out of the bounds of a
+-- list. For concretely defined lists that are made up of elements of decidable terms, this holds.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
+use mathlib.Algebra.Group.Basic.AddSemigroup
+from mathlib.Algebra.Group.Embedding use
+    add_left_embedding, add_left_embedding_apply, add_right_embedding
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Core.Classical.Classical
-from mathlib.Core.Data.List.Basic use ◌~◌
-from mathlib.Core.GetElem use ◌⟬◌⟭?
-from mathlib.Core.PropLemmas use forall_eqᵖ
-use mathlib.Core.PropLemmas.Decidable
-from mathlib.Core.SimpLemmas use or-false
-from mathlib.Instances.Parts.Base use basics, lists
+from mathlib.Core.GetElem use get_elem, ◌⟬◌⟭'◌
+from mathlib.Instances.Parts.Data use
+    add_monoids, finsets, finsupps, lists, mere_types, naturals, orders
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Prelude.Algebra use
+    AddCancelCommMonoid-to_add_cancel_monoid, AddMonoid,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_is_associative,
+    AddSemigroup-to_is_lawful_identity, AddZero-to_add, AddZero-to_zero, AddZeroClass,
+    Finsupp-add_monoid, Finsupp-add_zero_class, Nat-add_cancel_comm_monoid, add-zero, add_comm,
+    zero-add
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, List, code_of, dec, decode, enc_iff, in_all, in_all₄, in_iff, in_not,
-    logicᵖ, obtain, of_true, out_false, out_iff, out_not, propext, some, Π_congr, Π_reads, Ω, ℕ, ∀ᵖ,
-    ∃_congr, ∃ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌-◌, ◌↔◌, ◌∈◌, ◌≡◌, ◌⊆ₗᵖ◌, ◌⊆ₗ◌, ◌⟺◌, ◌⬝◌
+    Coded, Fin, List, Zero, ap, ap₂, decode, obtain, or_elim, out_eq, out_ex, refl, suc, sym, zero,
+    ℕ, ∃ᵖ, 𝟘, ◌++◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidablePred, LinearOrder-to_partial_order, and_iff_right_iff_imp, lt-or-ge, not-lt, ◌→₀◌, ◌⊆◌
+from mathlib.Solve.Omega use nat_arith
+use mathlib.Tactic.Contrapose.Contrapose
 from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.GetElem.Fin use has_get_elem_fin_val
+mod Finset where
+  pub from mathlib.Data.Finset.Filter.Finset use filter-subset, mem-filter
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
+mod Finsupp where
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use
+      emb_domain, emb_domain_apply_self, emb_domain_of_not_mem-range, ext
+  pub from mathlib.Data.Finsupp.Single.Finsupp use
+      emb_domain-single, single, single-eq_of_ne, single-eq_same
+pub mod List where
+  pub from mathlib.Core.Data.List.Lemmas.List use sum-append
+  pub from mathlib.Core.Data.List.MapIdx.List use map_idx-concat
+  pub from mathlib.Core.Prelude.List use length
+  pub from mathlib.Data.List.GetD.List use
+      get_d-append, get_d-append_right, get_d-eq-get_elem, get_d-eq_default
+  pub from mathlib.Data.List.Induction.List use reverse_rec_on
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, sum
+  unfoldable pub from mathlib.Core.Data.List.BasicAux.List use get_d
+  unfoldable pub from mathlib.Core.Data.List.MapIdx.List use map_idx, map_idx-go
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use add-sub_cancel_left, succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use exists_eq-add_of_le
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use reverse
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      forall_mem-map, forall_mem-nil, mem-consᵖ, mem-map, mem-map_of_mem, mem_of_get_elem?,
-      not-mem-nilᵖ
-  pub from mathlib.Core.Data.List.Perm.List use reverse-perm
-  pub from mathlib.Core.Prelude.List use map
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use Subsetᵖ
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃zeroM : Zero M⦄ (l : List M)
+      ⦃dl : DecidablePred λ (x : ℕ). get_d l x 𝟘 ≢ᵖ 𝟘⦄ where
+    -- Indexing into a `l : List M`, as a finitely-supported function,
+    -- where the support are all the indices within the length of the list
+    -- that index to a non-zero value. Indices beyond the end of the list are sent to 0.
+    --
+    -- This is a version of the `Finsupp.on_finset` construction.
+    unfoldable pub to_finsupp : ℕ →₀ M
+    to_finsupp = record {
+      support = Finset.filter (λ x. get_d l x 𝟘 ≢ᵖ 𝟘) (Finset.range (length l));
+      to_fun = λ i. get_d l i 𝟘;
+      mem_support_to_fun' = λ _.
+          simp (Finset.mem-filter, Finset.mem-range, and_iff_right_iff_imp, decode)
+            (Contrapose.contrapose₂ (simp (not-lt {α = ℕ} {a = _}) (get_d-eq_default l 𝟘)));
+    }
 
-  pub mod Perm where
-    pub from mathlib.Core.Data.List.Perm.List.Perm use subset, symm
+    pub coe-to_finsupp : ⟦ to_finsupp ⟧ ≡ λ x. get_d l x 𝟘
+    unfolding DFunLike.coe to_finsupp get_d
+    coe-to_finsupp = refl
 
-pub mod List where
-  unfoldable pub Tfaeᵖ : (l : List Ω) → Ω
-  Tfaeᵖ l = code_of ((x : Ω) → x ∈ l → (y : Ω) (h : y ∈ l) → x ⟺ y)
+    pub to_finsupp_apply : (i : ℕ) → ⟦ to_finsupp ⟧ i ≡ get_d l i 𝟘
+    unfolding DFunLike.coe to_finsupp get_d
+    to_finsupp_apply i = refl
 
-  -- TFAE: The Following (propositions) Are Equivalent.
-  abbrev pub Tfae : (l : List Ω) → Type 0
-  Tfae l = El (Tfaeᵖ l)
+    pub to_finsupp-support :
+        to_finsupp.support ≡ Finset.filter (λ x. get_d l x 𝟘 ≢ᵖ 𝟘) (Finset.range (length l))
+    unfolding Finset.filter to_finsupp
+    to_finsupp-support = refl
 
-  pub mod Tfae where
-    pub fold : {l : List Ω} (h : (x : Ω) → x ∈ l → (y : Ω) (h' : y ∈ l) → El x ↔ El y) → Tfae l
-    unfolding Tfaeᵖ
-    fold h = in_all₄ λ x a y a'. enc_iff (h x a y a')
+    pub to_finsupp-support-subset : to_finsupp.support ⊆ Finset.range (length l)
+    unfolding to_finsupp
+    to_finsupp-support-subset = Finset.filter-subset _ _
 
-    pub nil : Tfae []
-    unfolding Tfaeᵖ ∀ᵖ
-    nil = in_all λ x. in_all λ h. absurd (out_false (forall_mem-nil (λ _. El ⊥ᵖ) x (dec h)))
+    pub to_finsupp_apply_lt : (n : ℕ) (hn : n < length l) → ⟦ to_finsupp ⟧ n ≡ l ⟬ n ⟭' hn
+    unfolding DFunLike.coe to_finsupp get_d
+    to_finsupp_apply_lt n hn = get_d-eq-get_elem l 𝟘 hn
 
-    pub singleton : (p : Ω) → Tfae [ p ]
-    unfolding Tfaeᵖ
-    singleton p = of_true (simp (not-mem-nilᵖ, mem-consᵖ, forall_eqᵖ, or-false, logicᵖ))
+  pub to_finsupp_apply_Fin-val-lt-length {ℓ} :
+      {M : Type ℓ} (l : List M) (n : Fin (length l)) → n.val < length l
+  to_finsupp_apply_Fin-val-lt-length l n = omega only (nat_arith, Fin.is_lt n)
 
-    pub «unfold» : {l : List Ω} (h : Tfae l) (x : Ω) → x ∈ l → (y : Ω) (h' : y ∈ l) → El x ↔ El y
-    unfolding Tfaeᵖ
-    «unfold» h x a y a' = out_iff (h ⬝ x ⬝ a ⬝ y ⬝ a')
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃zeroM : Zero M⦄ where
+    mod _ (l : List M) ⦃dl : DecidablePred λ (x : ℕ). get_d l x 𝟘 ≢ᵖ 𝟘⦄ where
+      pub to_finsupp_apply_Fin : (n : Fin (length l))
+          → ⟦ to_finsupp l ⟧ n.val
+            ≡ get_elem {valid = λ xs i. i.val <ᵖ length xs} ⦃inst = Fin.has_get_elem_fin_val⦄ l n
+                (to_finsupp_apply_Fin-val-lt-length l n)
+      unfolding DFunLike.coe to_finsupp
+      to_finsupp_apply_Fin n = search get_d-eq-get_elem
 
-    pub subset : {l₁ l₂ : List Ω} (h : Tfae l₂) (hl : l₁ ⊆ₗ l₂) → Tfae l₁
-    unfolding Subsetᵖ ∀ᵖ ◌⊆ₗᵖ◌
-    subset h hl = fold λ p hp q hq. «unfold» h p (hl ⬝ p ⬝ hp) q (hl ⬝ q ⬝ hq)
+      pub to_finsupp_apply_le : (n : ℕ) (hn : length l ≤ n) → ⟦ to_finsupp l ⟧ n ≡ 𝟘
+      unfolding DFunLike.coe to_finsupp get_d
+      to_finsupp_apply_le n hn = get_d-eq_default l 𝟘 hn
 
-    pub congr : {l₁ l₂ : List Ω} (h₁₂ : l₁ ⊆ₗ l₂) (h₂₁ : l₂ ⊆ₗ l₁) → Tfae l₁ ↔ Tfae l₂
-    congr h₁₂ h₂₁ = search subset
+    pub to_finsupp-nil :
+        ⦃inst : DecidablePred λ (i : ℕ). get_d [] i (𝟘 {α = M}) ≢ᵖ 𝟘⦄ → to_finsupp {M = M} [] ≡ 𝟘
+    unfolding DFunLike.coe to_finsupp get_d
+    to_finsupp-nil = Finsupp.ext λ _. refl
 
-  pub mod Perm where
-    pub Tfae-iff : {l₁ l₂ : List Ω} (h : l₁ ~ l₂) → Tfae l₁ ↔ Tfae l₂
-    Tfae-iff h = search (symm, subset, Tfae.congr)
-
-  pub mod Tfae where
-    pub reverse : {l : List Ω} → Tfae (List.reverse l) ↔ Tfae l
-    reverse = search (reverse-perm, Perm.Tfae-iff)
-
-    pub of_forall {ℓ} : {b : Type ℓ} {l : List Ω} (h : (a : Ω) (h' : a ∈ l) → El a ↔ b) → Tfae l
-    of_forall h = fold λ a h₁ c h₂. Iff.trans (h a h₁) (Iff.symm (h c h₂))
-
-    mod _ {l : List Ω} (h : Tfae l) (i j : ℕ) {a b : Ω} (h₁ : l ⟬ i - 1 ⟭? ≡ some a)
-        (h₂ : l ⟬ j - 1 ⟭? ≡ some b) where
-      -- `out`, applied to a proof of `Tfae` for the list [P₁, P₂, P₃, ...] and to
-      -- indices `i`, `j`, which are the **1-indexed** indices for TFAE statements, yields a proof
-      -- of Pᵢ ↔ Pⱼ. Indices therefore must be greater than `0`.
-      pub out : (h₃ : i ≢ 0) (h₄ : j ≢ 0) → El a ↔ El b
-      out h₃ h₄ = «unfold» h a (mem_of_get_elem? h₁) b (mem_of_get_elem? h₂)
-
-      pub outᵖ : i ≢ 0 → j ≢ 0 → a ≡ b
-      outᵖ h₃ h₄ = propext (out h₃ h₄)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (l : List (α → Ω))
-      (H : (a : α) → Tfae (map (λ p. p a) l)) where
-    -- If P₁ x ↔ ... ↔ Pₙ x for all x, then (∀ x, P₁ x) ↔ ... ↔ (∀ x, Pₙ x).
-    pub forall_Tfae : Tfae (map (λ p. ∀ᵖ λ (a : α). p a) l)
-    unfolding Tfaeᵖ
-    forall_Tfae =
-        simp (forall_mem-map, decode)
-          λ p₁ hp₁ p₂ hp₂.
-            Π_congr λ a. Tfae.unfold (H a) (p₁ a) (mem-map_of_mem hp₁) (p₂ a) (mem-map_of_mem hp₂)
-
-    -- If P₁ x ↔ ... ↔ Pₙ x for all x, then (∃ x, P₁ x) ↔ ... ↔ (∃ x, Pₙ x).
-    pub exists_Tfae : Tfae (map (λ p. ∃ᵖ λ (a : α). p a) l)
-    unfolding Tfaeᵖ
-    exists_Tfae =
-        simp (forall_mem-map, decode)
-          λ p₁ hp₁ p₂ hp₂.
-            ∃_congr
-              λ (a : α). Tfae.unfold (H a) (p₁ a) (mem-map_of_mem hp₁) (p₂ a) (mem-map_of_mem hp₂)
-
-  pub mod Tfae where
-    pub not_iff : {l : List Ω} → Tfae (map ¬ᵖ◌ l) ↔ Tfae l
-    unfolding Tfaeᵖ
-    not_iff {l} = (mp, mpr)
+    pub to_finsupp-singleton : (x : M) ⦃dx : DecidablePred λ (x' : ℕ). get_d [ x ] x' 𝟘 ≢ᵖ 𝟘⦄
+        → to_finsupp [ x ] ≡ Finsupp.single 0 x
+    unfolding DFunLike.coe to_finsupp get_d
+    to_finsupp-singleton x ⦃dx⦄ = Finsupp.ext g
       where
-        mp : Tfae (map (λ b. ¬ᵖ b) l) → Tfae l
-        mp T = in_all λ x.
-            in_all
-              λ hx. in_all λ y. in_all λ hy. let r : El x ↔ El y = f x hx y hy in in_iff r.0 r.1
-          where
-            f : (x : Ω) → x ∈ l → (y : Ω) → y ∈ l → El x ↔ El y
-            f x hx y hy =
-                (Decidable.not_iff_not ⦃da = Classical.prop_decidable x⦄
-                    ⦃db = Classical.prop_decidable y⦄).0
-                  let e : El (¬ᵖ x) ↔ El (¬ᵖ y) =
-                      «unfold» T (¬ᵖ x) (mem-map_of_mem hx) (¬ᵖ y) (mem-map_of_mem hy) in
-                    (λ n. out_not (e.0 (in_not n)), λ n. out_not (e.1 (in_not n)))
+        g : (i : ℕ) → ⟦ to_finsupp [ x ] ⦃dl = dx⦄ ⟧ i ≡ ⟦ Finsupp.single {α = ℕ} 0 x ⟧ i
+        g zero = sym Finsupp.single-eq_same
+        g (suc i) = sym (Finsupp.single-eq_of_ne λ e. absurd (Nat.succ-ne-zero i e))
 
-        mpr : Tfae l → Tfae (map (λ b. ¬ᵖ b) l)
-        mpr T = in_all λ x.
-            in_all
-              λ hx. in_all λ y. in_all λ hy. let r : El x ↔ El y = g x hx y hy in in_iff r.0 r.1
-          where
-            g : (x : Ω) → x ∈ map (λ b. ¬ᵖ b) l → (y : Ω) → y ∈ map (λ b. ¬ᵖ b) l → El x ↔ El y
-            g x hx y hy = obtain (mem-map.0 hx) λ a ha. obtain (mem-map.0 hy) λ b hb.
-                rw (← ha.1, ← hb.1)
-                  let e : El a ↔ El b = «unfold» T a ha.0 b hb.0 in
-                    (λ n. in_not λ z. out_not n (e.1 z), λ n. in_not λ z. out_not n (e.0 z))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃azR : AddZeroClass R⦄ where
+    pub to_finsupp-append :
+        (l₁ l₂ : List R) ⦃dl₁l₂ : DecidablePred λ (x : ℕ). get_d (l₁ ++ l₂) x 𝟘 ≢ᵖ 𝟘⦄
+        ⦃dl₁ : DecidablePred λ (x : ℕ). get_d l₁ x 𝟘 ≢ᵖ 𝟘⦄
+        ⦃dl₂ : DecidablePred λ (x : ℕ). get_d l₂ x 𝟘 ≢ᵖ 𝟘⦄
+        → to_finsupp (l₁ ++ l₂)
+          ≡ to_finsupp l₁ + Finsupp.emb_domain (add_left_embedding (length l₁)) (to_finsupp l₂)
+    unfolding DFunLike.coe to_finsupp Set.Unwrapᵖ Set.range add_left_embedding ∃ᵖ ◌∈ᵖ◌
+    to_finsupp-append l₁ l₂ = Finsupp.ext λ n.
+        or_elim (lt-or-ge n (length l₁))
+          (λ h. rw (Finsupp.add_apply, get_d-append l₁ l₂ 𝟘 n h,
+            Finsupp.emb_domain_of_not_mem-range (add_left_embedding (length l₁)) (to_finsupp l₂) n
+              λ hm.
+                obtain (out_ex hm) λ y hy. let e : length l₁ + y ≡ n = out_eq hy in omega nat_arith,
+            add-zero))
+          λ h. obtain (Nat.exists_eq-add_of_le h) λ k e.
+            rw (Finsupp.add_apply, e, get_d-append_right l₁ l₂ 𝟘 (length l₁ + k) (rw e at h),
+                Nat.add-sub_cancel_left, get_d-eq_default l₁ 𝟘 (rw e at h), zero-add {M = R})
+              (sym
+                (Finsupp.emb_domain_apply_self (add_left_embedding (length l₁)) (to_finsupp l₂) k))
 
-    pub not : {l : List Ω} → Tfae l → Tfae (map ¬ᵖ◌ l)
-    not h = grind not_iff
+    pub to_finsupp-cons-eq-single-add-emb_domain :
+        (x : R) (xs : List R) ⦃dxxs : DecidablePred λ (x' : ℕ). get_d (x ∷ xs) x' 𝟘 ≢ᵖ 𝟘⦄
+        ⦃dxs : DecidablePred λ (x : ℕ). get_d xs x 𝟘 ≢ᵖ 𝟘⦄
+        → to_finsupp (x ∷ xs)
+          ≡ Finsupp.single 0 x + Finsupp.emb_domain (add_right_embedding 1) (to_finsupp xs)
+    unfolding DFunLike.coe add_right_embedding
+    to_finsupp-cons-eq-single-add-emb_domain x xs =
+        to_finsupp-append [ x ] xs ⦃dl₁ = λ _. Classical.prop_decidable _⦄
+        ∙ ap₂ ◌+◌ (to_finsupp-singleton x ⦃dx = λ _. Classical.prop_decidable _⦄) (
+            ap (λ e. Finsupp.emb_domain e (to_finsupp xs))
+              (Embedding.ext λ n. add_left_embedding_apply 1 n ∙ add_comm 1 n))
+
+    pub to_finsupp-concat-eq-to_finsupp-add-single :
+        (x : R) (xs : List R) ⦃dxsx : DecidablePred λ (i : ℕ). get_d (xs ++ x ∷ []) i 𝟘 ≢ᵖ 𝟘⦄
+        ⦃dxs : DecidablePred λ (i : ℕ). get_d xs i 𝟘 ≢ᵖ 𝟘⦄
+        → to_finsupp (xs ++ x ∷ []) ≡ to_finsupp xs + Finsupp.single (length xs) x
+    to_finsupp-concat-eq-to_finsupp-add-single x xs =
+        grind only (to_finsupp-append xs [ x ] ⦃dl₂ = λ _. Classical.prop_decidable _⦄,
+          to_finsupp-singleton x ⦃dx = λ _. Classical.prop_decidable _⦄, Finsupp.emb_domain-single,
+          add_left_embedding_apply, add-zero)
+
+  pub to_finsupp-eq-sum-map_idx-single {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddMonoid R⦄ (l : List R)
+      ⦃dl : DecidablePred λ (x : ℕ). get_d l x 𝟘 ≢ᵖ 𝟘⦄
+      → to_finsupp l ≡ sum (map_idx (λ n r. Finsupp.single n r) l)
+  unfolding foldr map_idx map_idx-go sum
+  to_finsupp-eq-sum-map_idx-single {R} l ⦃dl⦄ =
+      reverse_rec_on
+        {motive = λ l.
+          (d : DecidablePred λ (x : ℕ). get_d l x 𝟘 ≢ᵖ 𝟘)
+          → to_finsupp l ⦃dl = d⦄ ≡ sum (map_idx (λ n r. Finsupp.single n r) l)}
+        l (λ d. to_finsupp-nil ⦃inst = d⦄)
+        (λ xs x ih d.
+          rw
+            (to_finsupp-concat-eq-to_finsupp-add-single x xs ⦃dxsx = d⦄
+                ⦃dxs = λ _. Classical.prop_decidable _⦄,
+              ih λ _. Classical.prop_decidable _, map_idx-concat,
+              sum-append
+                ⦃lliα = (AddSemigroup.to_is_lawful_identity {M = ℕ →₀ R}).to_lawful_left_identity⦄
+                ⦃assα = AddSemigroup.to_is_associative⦄)
+            (ap (sum (map_idx (λ n r. Finsupp.single n r) xs) +◌) (sym (add-zero _))))
+        dl
 
 -- ── rulesets
-pub ruleset simps = (List.Tfae.singleton, List.Tfae.reverse)
+pub ruleset simps = (List.to_finsupp-nil, List.to_finsupp_apply)

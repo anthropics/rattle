@@ -1,277 +1,322 @@
--- Copyright (c) 2020 Johan Commelin. All rights reserved.
+-- Copyright (c) 2025 Matthew Jasper. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Jujian Zhang
+-- Authors: Matthew Jasper, Kevin Buzzard
 -- Modified by Anthropic, 2026-12-13
 --
--- # Flat modules
+-- # Relationships between flatness and torsionfreeness.
 --
--- `M` is flat if the functor N ↦ N ⊗ M preserves finite limits (equivalently, pullbacks, or
--- equalizers). If `R` is a ring, an `R`-module `M` is flat if and only if it is mono-flat, and to
--- show a module is flat, it suffices to check inclusions of finitely generated ideals into `R`. See
--- <https://stacks.math.columbia.edu/tag/00HD>.
+-- We show that flat implies torsion-free, and that they're the same
+-- concept for rings satisfying a certain property, including Dedekind
+-- domains and valuation rings.
 --
 -- ## Main theorems
 --
--- * `Module.Flat.iff_CharacterModule-Injective`: `CharacterModule M` is an injective module iff
---   `M` is flat.
--- * `Module.Flat.iff_l_tensor-Injective`, `Module.Flat.iff_r_tensor-Injective`,
---   `Module.Flat.iff_l_tensor-Injective'`, `Module.Flat.iff_r_tensor-Injective'`:
---   A module `M` over a ring `R` is flat iff for all (finitely generated) ideals `I` of `R`, the
---   tensor product of the inclusion `I → R` and the identity `M → M` is injective.
+-- * `Module.Flat.IsSMulRegular-of_non_zero_divisors`: Scalar multiplication by a nonzerodivisor of
+--   `R` is injective on a flat `R`-module.
+-- * `Module.Flat.torsion-eq-bot`: `Submodule.torsion R M ≡ ⊥ₒ` if `M` is a flat `R`-module.
+-- * `Module.Flat.Flat-iff_torsion-eq-bot_of_ValuationRing-Localization-IsMaximal`: if localizing
+--   `R` at the complement of any maximal ideal is a valuation ring then
+--   `Submodule.torsion R M ≡ ⊥ₒ` iff `M` is a flat `R`-module.
 
-from mathlib.Algebra.Group.Action.Defs use smul_comm_class_self
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_module
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul, one-smul
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegZeroMonoid-to_neg_zero_class
-from mathlib.Algebra.Group.Hom.Defs use map-zero
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid
-from mathlib.Algebra.Group.ULift use ULift-add_comm_group, ULift-add_comm_monoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
-from mathlib.Algebra.Module.CharacterModule use
-    CharacterModule, CharacterModule-add_comm_group, CharacterModule-coded,
-    CharacterModule-has_module, r_tensor-Injective_iff_lcomp-Surjective
-use mathlib.Algebra.Module.CharacterModule.CharacterModule
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-coded, LinearEquiv-equiv_like
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_monoid, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-semilinear_map_class, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module,
-    Submodule-set_like, Submodule-set_like-sort
-from mathlib.Algebra.Module.ULift use ULift-module'
-use mathlib.Algebra.Module.ULift.ULift
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomCompTriple-ids, RingHomInvPair-ids
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid,
+    Monoid-to_semigroup
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-zero
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use ◌⁰
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.LinearMap.Defs use ◌∘ₗ◌
+from mathlib.Algebra.Module.LocalizedModule.Basic use
+    IsLocalizedModule-is_torsion_free_localized_module
+use mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-unique_bot
+from mathlib.Algebra.Regular.Defs use IsRegular, IsRegular-encodes
+from mathlib.Algebra.Regular.SMul use IsSMulRegular, IsSMulRegularᵖ
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_semiring, Ring-to_add_comm_group, Ring-to_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_non_assoc_semiring
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_comm_monoid, IsDomain, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Ring.NonZeroDivisors use le-non_zero_divisors_iff_IsRegular
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Embedding.EmbeddingLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
-use mathlib.Core.Data.Function.Surjective
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
-from mathlib.LinearAlgebra.TensorProduct.Defs use
-    TensorProduct-add_comm_monoid, TensorProduct-add_zero_class, TensorProduct-coded,
-    TensorProduct-has_module
-from mathlib.Logic.Small.Defs use Small
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Prelude.List
+use mathlib.Data.Set.Defs.Set
+from mathlib.GroupTheory.MonoidLocalization.Basic use Localization
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, ideals, linear_maps, localizations, orders, rings, submonoids, tensor_products
+from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct-unique_left, ◌⊗ₜ⟨◌⟩◌
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, U, ap, obtain, refl, subst, sym, Π_congr, Π_encodes, Σ_coded,
-    ∥∥₁_map, ≡_mere, 𝟘, ↥◌, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+    Coded, ap, dec, fun_ext, in_eq, obtain, or_elim, out_ex, subst, sym, 𝟘, 𝟙, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    EquivLike-to_embedding_like, EquivLike-to_fun_like, Injective, SetLike-has_membership,
-    ULift-coded
-use mathlib.RingTheory.Finiteness.Defs.Ideal
+    Injective, Quotient, Surjective, Unique-subsingleton, eq-bot_iff, eq-or-ne, id, le_refl, ⊥ₒ, ◌∘◌
+from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain, IsDedekindDomain-to_is_domain
+from mathlib.RingTheory.DedekindDomain.Dvr use Localization-AtPrime-is_dedekind_domain
+from mathlib.RingTheory.DiscreteValuationRing.Tfae use IsDedekindDomain-is_principal_ideal_ring
 from mathlib.RingTheory.Ideal.Defs use Ideal
-use std.Logic.Iff
+from mathlib.RingTheory.Localization.AtPrime.Basic use
+    IsLocalization-is_domain_of_local_at_prime, Localization-AtPrime-is_local_ring
+from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
+from mathlib.RingTheory.PrincipalIdealDomain use IsBezout, IsBezout-of_is_principal_ideal_ring
+use mathlib.RingTheory.PrincipalIdealDomain.IsBezout
+from mathlib.RingTheory.Valuation.ValuationRing use ValuationRing, ValuationRing-is_bezout
+use mathlib.RingTheory.Valuation.ValuationRing.ValuationRing
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.IsPrincipal.Ideal use
+      iso_base_of_is_principal, subtype-iso_base_of_is_principal-eq-mul
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use prime_compl
 mod Injective where
-  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
+  pub from mathlib.Core.Data.Function.Injective use comp, fold, id, «unfold»
+  pub from mathlib.Logic.Function.Basic.Injective use of_comp_right
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      coe-to_linear_map, injective, surjective, symm
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearEquiv use coe-r_tensor, r_tensor
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
 mod LinearMap where
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lsmul
-  pub from mathlib.LinearAlgebra.TensorProduct.Associator.LinearMap use lid-comp-r_tensor
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use
-      comm_comp-r_tensor-comp_comm_eq, l_tensor, r_tensor, r_tensor-comp_apply
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, lcomp, lcompₛₗ, mk₂'ₛₗ
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use lift-lsmul-mul-eq-lsmul-lift-lsmul
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coe-comp, comp_assoc, id
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₂-id, lsmul-Injective, lsmul_apply
+  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton_apply
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      compl₂, flip, lcompₛₗ, lsmul, mk₂, mk₂', mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use r_tensor
 
 pub mod Module where
-  pub from mathlib.Algebra.Module.Injective.Module use Baer, Injective
+  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
   pub from mathlib.RingTheory.Flat.Basic.Module use Flat
 
-  pub mod Baer where
-    pub from mathlib.Algebra.Module.Injective.Module.Baer use congr, fold, iff_Injective, «unfold»
-
   pub mod Flat where
-    pub from mathlib.RingTheory.Flat.Basic.Module.Flat use
-        equiv_iff, iff_r_tensor_preserves_Injective-LinearMap'
+    pub from mathlib.RingTheory.Flat.Basic.Module.Flat use r_tensor_preserves_Injective-LinearMap
+    pub from mathlib.RingTheory.Flat.Localization.Module.Flat use
+        iff_of_IsLocalization, of_localized-IsMaximal
+    pub from mathlib.RingTheory.Flat.Tensor.Module.Flat use iff_lift-lsmul-comp-subtype-Injective
 
-  pub mod Injective where
-    pub from mathlib.Algebra.Module.Injective.Module.Injective use iff
+  pub mod IsTorsionFree where
+    pub from mathlib.Algebra.Module.Torsion.Free.Module.IsTorsionFree use mk
+
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
 mod Submodule where
-  pub from mathlib.RingTheory.TensorProduct.Finite.Submodule use exists_Fg-le-eq-r_tensor-inclusion
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, subtype
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  pub from mathlib.Algebra.Module.Torsion.Basic.Submodule use
+      IsTorsionFree-iff_torsion-eq-bot, torsion
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use IsPrincipal
+  unfoldable pub from mathlib.Algebra.Module.Torsion.Basic.Submodule use torsion'
+
+  pub mod IsPrincipal where
+    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use generator
+    pub from mathlib.RingTheory.PrincipalIdealDomain.Submodule.IsPrincipal use
+        eq-bot_iff_generator-eq-zero
 
 mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use lid
-  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use comm, lift
-
-mod Root where
-  pub from mathlib.Prelude.Basic use Injective
-
-  pub mod Injective where
-    pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
-    pub from mathlib.Core.Data.Function.Injective use «unfold»
+  pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use lid_symm_apply
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use lift-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use lift-comp-map
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use lid
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+      lift, lift_add_hom, lift_aux
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
 
 pub mod Module where
   pub mod Flat where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-      -- Define the character module of `M` to be `M →+ ℚ ⧸ ℤ`. The character module of `M` is an
-      -- injective module if and only if `LinearMap.r_tensor M f` is injective for any injective
-      -- linear map `f` in the same universe as `M`.
-      pub Injective-CharacterModule_iff_r_tensor_preserves_Injective-LinearMap :
-          Injective R (CharacterModule M) ↔ (
-            (N : U {κ})
-            → let instance cN = N.coded in
-              (N' : U {κ})
-              → let instance cN' = N'.coded in
-                (i : AddCommGroup N.carrier)
-                → let instance i' = i in
-                  (i : AddCommGroup N'.carrier)
-                  → let instance j = i in
-                    (i : Module R N.carrier)
-                    → let instance k = i in
-                      (i : Module R N'.carrier)
-                      → let instance l = i in
-                        (f : N.carrier →ₗ⟨ R ⟩ N'.carrier)
-                        → Root.Injective ⟦ f ⟧
-                        → Root.Injective ⟦ LinearMap.r_tensor M f ⟧)
-      unfolding DFunLike.coe LinearMap.flip LinearMap.lcomp LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ
-      Injective-CharacterModule_iff_r_tensor_preserves_Injective-LinearMap =
-          (λ h N N' i i' i'' i3 f hf.
-              let instance cN = N.coded in
-              let instance cN' = N'.coded in
-              (r_tensor-Injective_iff_lcomp-Surjective ⦃gA = i⦄ ⦃gA' = i'⦄ ⦃modRA = i''⦄
-                  ⦃modRA' = i3⦄).1
-                (Surjective.fold λ g.
-                  ∥∥₁_map ((Injective.iff R _).0 h N N' i i' i'' i3 f hf g)
-                    λ (g', e). (g', (DFunLike.ext_iff).1 e)),
-            λ H. (Injective.iff R _).1 λ X Y i i' i'' i3 f hf g.
-              let instance cX = X.coded in
-              let instance cY = Y.coded in
-              ∥∥₁_map
-                (Surjective.unfold
-                  ((r_tensor-Injective_iff_lcomp-Surjective ⦃gA = i⦄ ⦃gA' = i'⦄ ⦃modRA = i''⦄
-                      ⦃modRA' = i3⦄).0
-                    (H X Y i i' i'' i3 f hf))
-                  g)
-                λ (g', e). (g', DFunLike.ext_iff.0 e))
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+      mod _ ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
+        -- Scalar multiplication `λ m. r • m` by a regular `r` is injective on a flat module.
+        pub IsSMulRegular-of_IsRegular :
+            {r : R} (hr : IsRegular r) ⦃flatRM : Flat R M⦄ → IsSMulRegular M r
+        unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+            FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+            IsSMulRegularᵖ LinearEquiv.of_linear_map LinearMap.compl₂ LinearMap.flip
+            LinearMap.lcompₛₗ LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+            LinearMap.r_tensor LinearMap.smul_right LinearMap.to_add_monoid_hom
+            LinearMap.to_add_monoid_hom' LinearMap.to_span_singleton List.foldl Quotient
+            Quotient.lift_on' Quotient.mk TensorProduct.lid TensorProduct.lift
+            TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map TensorProduct.mk
+            TensorProduct.tmul
+        IsSMulRegular-of_IsRegular {r} hr = Injective.fold λ a b e.
+            Injective.unfold (LinearEquiv.injective (LinearEquiv.symm (TensorProduct.lid R M))) a b
+              (Injective.unfold
+                (r_tensor_preserves_Injective-LinearMap (LinearMap.to_span_singleton R R r)
+                  hr.right')
+                _ _
+                (Injective.unfold (LinearEquiv.injective (TensorProduct.lid R M)) _ _
+                  (rw (LinearMap.to_span_singleton_apply R R r (𝟙 ⦃i = _⦄), one-smul R r) e)))
 
-      -- `CharacterModule M` is an injective module iff `M` is flat.
-      -- See [Lambek_1964] for a self-contained proof.
-      pub iff_CharacterModule-Injective :
-          ⦃smallR : Small {ℓ, κ} R⦄ → Flat R M ↔ Injective R (CharacterModule M)
-      iff_CharacterModule-Injective =
-          Iff.trans iff_r_tensor_preserves_Injective-LinearMap'
-            (Iff.symm Injective-CharacterModule_iff_r_tensor_preserves_Injective-LinearMap)
+        pub is_torsion_free : ⦃flatRM : Flat R M⦄ → IsTorsionFree R M
+        is_torsion_free = IsTorsionFree.mk (dec (in_all₂ λ r e. IsSMulRegular-of_IsRegular (dec e)))
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-      -- `CharacterModule M` is Baer iff `M` is flat.
-      pub iff_CharacterModule-Baer : Flat R M ↔ Baer R (CharacterModule M)
-      iff_CharacterModule-Baer =
-          let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-          Iff.trans (equiv_iff (LinearEquiv.symm ULift.module_equiv)) (
-            Iff.trans iff_CharacterModule-Injective (
-              Iff.trans (Iff.symm Baer.iff_Injective)
-                (Baer.congr (CharacterModule.congr (ULift.module_equiv {ℓ, κ, ℓ})))))
+      mod _ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+        -- Scalar multiplication `λ m. r • m` by a nonzerodivisor `r` is injective on a flat module.
+        pub IsSMulRegular-of_non_zero_divisors :
+            {r : R} (hr : r ∈ R ⁰) ⦃flatRM : Flat R M⦄ → IsSMulRegular M r
+        IsSMulRegular-of_non_zero_divisors {r} hr =
+            IsSMulRegular-of_IsRegular
+              (le-non_zero_divisors_iff_IsRegular.0 (le_refl (R ⁰)) (r, hr))
 
-      -- An `R`-module `M` is flat iff for all ideals `I` of `R`, the tensor product of the
-      -- inclusion `I → R` and the identity `M → M` is injective. See
-      -- `Module.Flat.iff_r_tensor-Injective` to restrict to finitely generated ideals `I`.
-      pub iff_r_tensor-Injective' :
-          Flat R M ↔ ((I : Ideal R) → Root.Injective ⟦ LinearMap.r_tensor M (Submodule.subtype I) ⟧)
-      unfolding DFunLike.coe LinearMap.flip LinearMap.lcomp LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ
-          Submodule.subtype
-      iff_r_tensor-Injective' =
-          Iff.trans iff_CharacterModule-Baer
-            (λ h I. r_tensor-Injective_iff_lcomp-Surjective.1 (
-                Surjective.fold λ g.
-                  ∥∥₁_map (Baer.unfold h I g)
-                    λ (g', e). (g', (DFunLike.ext_iff {α = ↥ I}).1 λ y. e y.0 y.1)),
-              λ h. Baer.fold λ I g.
-                ∥∥₁_map (Surjective.unfold (r_tensor-Injective_iff_lcomp-Surjective.0 (h I)) g)
-                  λ (g', e). (g', λ x mem. ap (λ f. ⟦ f ⟧ (x, mem)) e))
+        -- Flat modules have no torsion.
+        pub torsion-eq-bot : ⦃flatRM : Flat R M⦄ → Submodule.torsion R M ≡ ⊥ₒ
+        unfolding IsSMulRegularᵖ Set.singleton SetLike.coe Submodule.torsion' ◌∈ᵖ◌ ◌≤ᵖ◌
+        torsion-eq-bot ⦃flatRM⦄ = eq-bot_iff.1 (
+            in_all₂ λ m a. obtain (out_ex a) λ (r, hr) h. in_eq (
+              Injective.unfold (IsSMulRegular-of_non_zero_divisors {r = r} hr ⦃flatRM = flatRM⦄) m 𝟘
+                (simp (smul-zero {M = R} {A = M} _) (dec h))))
 
-      -- The `LinearMap.l_tensor`-variant of `iff_r_tensor-Injective'`.
-      pub iff_l_tensor-Injective' :
-          Flat R M ↔ ((I : Ideal R) → Root.Injective ⟦ LinearMap.l_tensor M (Submodule.subtype I) ⟧)
-      unfolding DFunLike.coe
-      iff_l_tensor-Injective' = Iff.trans iff_r_tensor-Injective' (Π_congr K)
-        where
-          K : (I : Ideal R)
-              → mathlib.Prelude.Basic.Injective ⟦ LinearMap.r_tensor M (Submodule.subtype I) ⟧
-                ↔ mathlib.Prelude.Basic.Injective ⟦ LinearMap.l_tensor M (Submodule.subtype I) ⟧
-          K I = rw (← LinearMap.comm_comp-r_tensor-comp_comm_eq (Submodule.subtype I)) (
-              Iff.symm (
-                Iff.trans (EmbeddingLike.comp-Injective _ (TensorProduct.comm R R M))
-                  (EquivLike.Injective-comp (TensorProduct.comm R M (↥ I)) _)))
+        -- If `R` is Bezout then an `R`-module is flat iff it has no torsion.
+        pub Flat-iff_torsion-eq-bot_of_IsBezout :
+            ⦃bezR : IsBezout R⦄ ⦃domR : IsDomain R⦄ → Flat R M ↔ Submodule.torsion R M ≡ ⊥ₒ
+        Flat-iff_torsion-eq-bot_of_IsBezout = (λ f. torsion-eq-bot ⦃flatRM = f⦄,
+            λ ht. iff_lift-lsmul-comp-subtype-Injective.1 λ I hFG.
+              or_elim (eq-or-ne I ⊥ₒ) (bot_case I) λ h.
+                ne_case I h ⦃hp = IsBezout.IsPrincipal-of_Fg I hFG⦄
+                  (Submodule.IsTorsionFree-iff_torsion-eq-bot.1 ht))
+          where
+            bot_case : (I : Ideal R)
+                → I ≡ ⊥ₒ
+                → Injective ⟦ TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype I) ⟧
+            bot_case I e =
+                subst
+                  (λ J.
+                    Injective ⟦ TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype J) ⟧)
+                  (sym e) (Injective.fold λ x y _. Subsingleton.elim x y)
 
-      -- A module `M` over a ring `R` is flat iff for all finitely generated ideals `I` of `R`, the
-      -- tensor product of the inclusion `I → R` and the identity `M → M` is injective. See
-      -- `iff_r_tensor-Injective'` to extend to all ideals `I`.
-      pub iff_r_tensor-Injective : Flat R M ↔ (
-          (I : Ideal R)
-          → Ideal.Fg I
-          → Root.Injective ⟦ LinearMap.r_tensor M (Submodule.subtype I) ⟧)
-      iff_r_tensor-Injective = Iff.trans iff_r_tensor-Injective' (λ h I _. h I,
-          λ h I.
-            (Root.Injective.iff_map-eq-zero (LinearMap.r_tensor M (Submodule.subtype I))).1 λ x hx.
-              obtain (Submodule.exists_Fg-le-eq-r_tensor-inclusion x) λ J q. obtain q λ hfg q'.
-                obtain q' λ hle q''. obtain q'' λ y e.
-                  let c : Submodule.subtype I ∘ₗ Submodule.inclusion hle ≡ Submodule.subtype J =
-                    unfold DFunLike.coe LinearMap.cod_restrict Submodule.inclusion
-                      Submodule.subtype in
-                    refl in
-                  let hx' : ⟦ LinearMap.r_tensor M (Submodule.subtype J) ⟧ y ≡ 𝟘 =
-                    rw (← LinearMap.r_tensor-comp_apply M, c) at (rw e at hx) in
-                  e
-                  ∙ ap ⟦ LinearMap.r_tensor M (Submodule.inclusion hle) ⟧ (
-                      Root.Injective.unfold (h J unfold Ideal.Fgᵖ Submodule.Fgᵖ in hfg) y 𝟘 (
-                        hx'
-                        ∙ sym (
-                            map-zero
-                              ⦃zhF = mathlib.Algebra.Group.Hom.Defs.AddMonoidHomClass-to_zero_hom_class⦄
-                              (LinearMap.r_tensor M (Submodule.subtype J)))))
-                  ∙ map-zero
-                      ⦃zhF = mathlib.Algebra.Group.Hom.Defs.AddMonoidHomClass-to_zero_hom_class⦄ _)
+            q :
+                ⟦ TensorProduct.lift (LinearMap.lsmul R M) ⟧
+                  ∘ DFunLike.coe (LinearEquiv.symm (TensorProduct.lid R M))
+                ≡ id
+            q = fun_ext λ m.
+                let e : ⟦ TensorProduct.lift (LinearMap.lsmul R M) ⟧
+                      (DFunLike.coe (LinearEquiv.symm (TensorProduct.lid R M)) m)
+                    ≡ m =
+                  let e2 : ⟦ TensorProduct.lift (LinearMap.lsmul R M) ⟧
+                        ((𝟙 {α = R} ⦃i = _⦄) ⊗ₜ⟨ R ⟩ m)
+                      ≡ m =
+                    TensorProduct.lift-tmul _ m ∙ LinearMap.lsmul_apply _ m ∙ one-smul R m in
+                  ap ⟦ TensorProduct.lift (LinearMap.lsmul R M) ⟧ (TensorProduct.lid_symm_apply m)
+                  ∙ e2 in
+                e
 
-      -- The `LinearMap.l_tensor`-variant of `iff_r_tensor-Injective`.
-      pub iff_l_tensor-Injective : Flat R M ↔ (
-          (I : Ideal R)
-          → Ideal.Fg I
-          → Root.Injective ⟦ LinearMap.l_tensor M (Submodule.subtype I) ⟧)
-      unfolding DFunLike.coe
-      iff_l_tensor-Injective =
-          Iff.trans iff_r_tensor-Injective (λ h I hI. (K I).0 (h I hI), λ h I hI. (K I).1 (h I hI))
-        where
-          K : (I : Ideal R)
-              → mathlib.Prelude.Basic.Injective ⟦ LinearMap.r_tensor M (Submodule.subtype I) ⟧
-                ↔ mathlib.Prelude.Basic.Injective ⟦ LinearMap.l_tensor M (Submodule.subtype I) ⟧
-          K I = rw (← LinearMap.comm_comp-r_tensor-comp_comm_eq (Submodule.subtype I)) (
-              Iff.symm (
-                Iff.trans (EmbeddingLike.comp-Injective _ (TensorProduct.comm R R M))
-                  (EquivLike.Injective-comp (TensorProduct.comm R M (↥ I)) _)))
+            lid_inj : Injective ⟦ TensorProduct.lift (LinearMap.lsmul R M) ⟧
+            lid_inj =
+                Injective.of_comp_right (subst Injective (sym q) Injective.id)
+                  (LinearEquiv.surjective (LinearEquiv.symm (TensorProduct.lid R M)))
 
-      -- An `R`-module `M` is flat if for all finitely generated ideals `I` of `R`, the canonical
-      -- map I ⊗ M → M is injective.
-      pub iff_lift-lsmul-comp-subtype-Injective : Flat R M ↔ (
-          (I : Ideal R)
-          → Ideal.Fg I
-          → Root.Injective ⟦ TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype I) ⟧)
-      iff_lift-lsmul-comp-subtype-Injective =
-          Iff.trans iff_r_tensor-Injective (λ h I. (k I).0 (h I), λ h I. (k I).1 (h I))
-        where
-          k : (I : Ideal R)
-              → (Ideal.Fg I → Root.Injective ⟦ LinearMap.r_tensor M (Submodule.subtype I) ⟧) ↔ (
-                  Ideal.Fg I
-                  → Root.Injective
-                      ⟦ TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype I) ⟧)
-          k I =
-              (λ h hI.
-                  rw (← LinearMap.lid-comp-r_tensor M (Submodule.subtype I))
-                    unfold DFunLike.coe in
-                      (EmbeddingLike.comp-Injective _ (TensorProduct.lid R M)).1 (h hI),
-                λ h hI.
-                  (EmbeddingLike.comp-Injective {γ = M} _ (TensorProduct.lid R M)).0
-                    unfold DFunLike.coe in
-                      subst (λ f. Root.Injective ⟦ f ⟧)
-                        (sym (LinearMap.lid-comp-r_tensor M (Submodule.subtype I))) (h hI))
+            key : (I : Ideal R) (h : I ≢ ⊥ₒ) ⦃hp : Submodule.IsPrincipal I⦄
+                → TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype I)
+                    ∘ₗ (LinearEquiv.r_tensor M (Ideal.iso_base_of_is_principal h)).to_linear_map
+                  ≡ ⟦ LinearMap.lsmul R M ⟧ (Submodule.IsPrincipal.generator I)
+                    ∘ₗ TensorProduct.lift (LinearMap.lsmul R M)
+            key I h =
+                ap (λ f. TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype I) ∘ₗ f)
+                  (LinearEquiv.coe-r_tensor M (Ideal.iso_base_of_is_principal h))
+                ∙ unfold LinearMap.r_tensor in
+                  TensorProduct.lift-comp-map (LinearMap.lsmul R M ∘ₗ Submodule.subtype I)
+                    (Ideal.iso_base_of_is_principal h).to_linear_map (LinearMap.id {M = M})
+                  ∙ ap TensorProduct.lift (
+                      LinearMap.compl₂-id (
+                        (LinearMap.lsmul R M ∘ₗ Submodule.subtype I)
+                        ∘ₗ (Ideal.iso_base_of_is_principal h).to_linear_map)
+                      ∙ LinearMap.comp_assoc ⦃mM₄ = _⦄ ⦃modR₄M₄ = _⦄ {σ₁₃ = RingHom.id R}
+                          {σ₂₄ = RingHom.id R} (Ideal.iso_base_of_is_principal h).to_linear_map
+                          (Submodule.subtype I) (LinearMap.lsmul R M)
+                      ∙ ap (λ k. LinearMap.lsmul R M ∘ₗ k)
+                          (Ideal.subtype-iso_base_of_is_principal-eq-mul h))
+                  ∙ LinearMap.lift-lsmul-mul-eq-lsmul-lift-lsmul {M = M}
+                      {r = Submodule.IsPrincipal.generator I}
+
+            ne_case : (I : Ideal R) (h : I ≢ ⊥ₒ) ⦃hp : Submodule.IsPrincipal I⦄
+                → IsTorsionFree R M
+                → Injective ⟦ TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype I) ⟧
+            ne_case I h tf =
+                let c : Injective (
+                    ⟦ TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype I) ⟧
+                    ∘ ⟦ (LinearEquiv.r_tensor M
+                        (Ideal.iso_base_of_is_principal h)).to_linear_map ⟧) =
+                  subst Injective
+                    (LinearMap.coe-comp
+                      (TensorProduct.lift (LinearMap.lsmul R M ∘ₗ Submodule.subtype I))
+                      (LinearEquiv.r_tensor M (Ideal.iso_base_of_is_principal h)).to_linear_map)
+                    (subst (λ f. Injective ⟦ f ⟧) (sym (key I h))
+                      (subst Injective
+                        (sym (
+                          LinearMap.coe-comp
+                            (⟦ LinearMap.lsmul R M ⟧ (Submodule.IsPrincipal.generator I))
+                            (TensorProduct.lift (LinearMap.lsmul R M))))
+                        (Injective.comp
+                          (LinearMap.lsmul-Injective ⦃tfRM = tf⦄
+                            λ g. h ((Submodule.IsPrincipal.eq-bot_iff_generator-eq-zero I).1 g))
+                          lid_inj))) in
+                Injective.of_comp_right c (
+                  subst Surjective
+                    (sym (LinearEquiv.coe-to_linear_map
+                        (LinearEquiv.r_tensor M (Ideal.iso_base_of_is_principal h))))
+                    (LinearEquiv.surjective
+                      (LinearEquiv.r_tensor M (Ideal.iso_base_of_is_principal h))))
+
+    -- If every localization of `R` at a maximal ideal is a valuation ring then an `R`-module
+    -- is flat iff it has no torsion.
+    pub Flat-iff_torsion-eq-bot_of_ValuationRing-Localization-IsMaximal {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃domR : IsDomain R⦄
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+          → let instance i' = i in ValuationRing (Localization (Ideal.prime_compl P)))
+        → Flat R M ↔ Submodule.torsion R M ≡ ⊥ₒ
+    Flat-iff_torsion-eq-bot_of_ValuationRing-Localization-IsMaximal h =
+        (λ x. torsion-eq-bot ⦃flatRM = x⦄,
+          λ t. of_localized-IsMaximal _ λ P i.
+            let instance j = i in
+            (iff_of_IsLocalization _ (Ideal.prime_compl P) _).0 (
+              (Flat-iff_torsion-eq-bot_of_IsBezout ⦃bezR = ValuationRing.is_bezout ⦃vrR = h P i⦄⦄).1
+                (Submodule.IsTorsionFree-iff_torsion-eq-bot.0 (
+                  IsLocalizedModule.is_torsion_free_localized_module _
+                    ⦃tfRM = Submodule.IsTorsionFree-iff_torsion-eq-bot.1 t⦄))))
+
+pub mod IsDedekindDomain where
+  -- If `R` is a Dedekind domain then an `R`-module is flat iff it has no torsion.
+  pub Flat-iff_torsion-eq-bot {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃ddR : IsDedekindDomain R⦄
+      → Module.Flat R M ↔ Submodule.torsion R M ≡ ⊥ₒ
+  Flat-iff_torsion-eq-bot =
+      Module.Flat.Flat-iff_torsion-eq-bot_of_ValuationRing-Localization-IsMaximal
+        λ P i. ValuationRing.of_is_local_ring_of_is_bezout
+
+pub mod Module where
+  pub mod Flat where
+    instance pub of_is_dedekind_domain_of_is_torsion_free {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃ddR : IsDedekindDomain R⦄
+        ⦃tfRM : IsTorsionFree R M⦄
+        → Flat R M
+    of_is_dedekind_domain_of_is_torsion_free ⦃tfRM⦄ =
+        IsDedekindDomain.Flat-iff_torsion-eq-bot.1
+          (Submodule.IsTorsionFree-iff_torsion-eq-bot.0 tfRM)
+
+  from Flat use
+      of_is_dedekind_domain_of_is_torsion_free as Flat-of_is_dedekind_domain_of_is_torsion_free
+
+pub from Module.Flat use
+    of_is_dedekind_domain_of_is_torsion_free as Module-Flat-of_is_dedekind_domain_of_is_torsion_free
+
+-- ── rulesets
+pub ruleset unmarked = (Module.Flat.is_torsion_free)

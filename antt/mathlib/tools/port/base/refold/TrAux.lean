@@ -3,83 +3,77 @@
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
 import Mathlib
-/-! `inferInstanceAs` unfolds each operation of the instance that it copies into `c._aux_n`. Here that operation, and each law, is a projection of the instance again. -/
-open Lean Meta Elab Command
-namespace TrMeta
-def isAux (c : Name) : Name → Bool | .str p s => p == c && (s.startsWith "_aux_" || s.startsWith "_proof_") | _ => false
-/-- The instance of the same class at what the types unfold to. -/
-partial def source (ty : Expr) (fuel : Nat) : MetaM (Option Expr) := do
-  if fuel == 0 then return none
-  let info ← getFunInfo ty.getAppFn
-  let mut moved := false
-  let mut args : Array (Option Expr) := #[]
-  for a in ty.getAppArgs, p in info.paramInfo do
-    if p.isInstImplicit then args := args.push none
-    else if let some b ← (if !moved && (← isType a) then withTransparency .all (unfoldDefinition? a) else pure none) then
-      moved := true; args := args.push (some b.headBeta)
-    else args := args.push (some a)
-  unless moved do return none
-  let ty' ← try mkAppOptM ty.getAppFn.constName! args catch _ => return none
-  if let some i ← synthInstance? ty' then return some i
-  source ty' (fuel - 1)
-partial def walk (c : Name) (e i : Expr) : MetaM (Array Declaration) := do
-  let e := (← if ← isProof e then pure e else whnfI e).eta
-  let .const k ls := e.getAppFn | return #[]
-  if isAux c k then
-    let ys := e.getAppArgs
-    unless ys.all (·.isFVar) && ls.all (·.isParam) do return #[]
-    let d ← getConstInfo k
-    let v ← instantiateMVars (← mkLambdaFVars ys i)
-    if v.hasFVar || v.hasMVar then return #[]
-    let us := ls.map fun | .param u => u | _ => .anonymous
-    let type := d.type.instantiateLevelParams d.levelParams ls
-    if d.isTheorem then return #[.thmDecl { name := `TrOv ++ k, levelParams := us, type, value := v }]
-    unless ← withTransparency .all (isDefEq v (d.value!.instantiateLevelParams d.levelParams ls)) do throwError "another instance"
-    return #[.defnDecl { name := `TrOv ++ k, levelParams := us, type, value := v, hints := .abbrev, safety := .safe }]
-  let some (.ctorInfo ci) := (← getEnv).find? k | return #[]
-  let some s := getStructureInfo? (← getEnv) ci.induct | return #[]
-  let mut out := #[]
-  for f in s.fieldNames, a in e.getAppArgs[ci.numParams:] do
-    if a.getUsedConstants.any (isAux c) then out := out ++ (← walk c a (← withTransparency .all (mkProjection i f)))
-  return out
-/-- The same, as the proofs of the copy name it. -/
-def named (c : Name) (ty v : Expr) : MetaM (Option Expr) := do
-  let found ← IO.mkRef none
-  let calls ← IO.mkRef #[]
-  v.forEach fun e => do
-    if let .const (.str p s) _ := e.getAppFn then if p == c && s.startsWith "_proof_" && !e.hasLooseBVars then calls.modify (·.push e)
-  for e in (← calls.get)[:6] do
-    let d ← getConstInfo e.getAppFn.constName!
-    let some w := d.value? (allowOpaque := true) | continue
-    ((w.instantiateLevelParams d.levelParams e.getAppFn.constLevels!).beta e.getAppArgs).forEach fun t => do
-      if (← found.get).isNone && !t.hasLooseBVars && t.getAppFn.isConst && (← getConstInfo t.getAppFn.constName!).type.getForallBody.isAppOf ty.getAppFn.constName! then
-        let u ← inferType t
-        if u.isAppOf ty.getAppFn.constName! && !t.getUsedConstants.any (c.isPrefixOf ·) && !(← isProjectionFn t.getAppFn.constName!) then
-          if ← withTransparency .all (isDefEq u ty) then found.set (some t)
-  found.get
-def line (k : Name) : MetaM Nat := return ((← findDeclarationRanges? k).map (·.range.pos.line)).getD 0
-def one (c : Name) (d : DefinitionVal) : MetaM (Array Declaration) :=
-  withTheReader Core.Context ({ · with maxHeartbeats := 20000 * 1000 }) <| withCurrHeartbeats <| lambdaTelescope d.value fun xs v => do
-    let env ← getEnv
-    let ty ← instantiateForall d.type xs
-    let some i ← (do if let some i ← source ty 4 then pure (some i) else named c ty v) | return #[]
-    let m := (env.getModuleIdxFor? c).get!.toNat
-    for k in i.getUsedConstants do
-      let mk := ((env.getModuleIdxFor? k).map (·.toNat)).getD (m + 1)
-      if mk > m || (mk == m && (← line k) ≥ (← line c)) then return #[]
-    walk c v i
-def all : MetaM Unit := do
-  let env ← getEnv
-  let mut parents : NameSet := {}
-  for (n, _) in env.constants.map₁ do
-    if let .str p s := n then
-      if s.startsWith "_aux_" && !isPrivateName n && env.contains p then parents := parents.insert p
-  let r : DeclarationRange := ⟨⟨1, 0⟩, 0, ⟨1, 0⟩, 0⟩
-  for c in parents do
-    if let some (.defnInfo d) := env.find? c then
-      for x in ← tryCatchRuntimeEx (one c d) (fun _ => pure #[]) do
-        tryCatchRuntimeEx (do withCurrHeartbeats (addDecl x); addDeclarationRanges x.getTopLevelNames.head! ⟨r, r⟩) fun _ => pure ()
-end TrMeta
-set_option Elab.async false in
-set_option maxHeartbeats 0 in
-run_cmd liftTermElabM TrMeta.all
+
+/-! The laws of `OrderedField`, `Archimedean` and `Complete` in antt's library `reals`, of a linearly ordered field of Mathlib.
+Link.Field builds the instances from them. -/
+
+namespace FieldLink
+universe u
+variable {K : Type u} [Field K] [LinearOrder K] [IsStrictOrderedRing K] {z o : ℚ}
+
+/-! `z` and `o` are 0 and 1, however they are written. -/
+theorem zero_of (hz : ∀ q, q + z = q) : z = 0 := (zero_add z).symm.trans (hz 0)
+theorem one_of (ho : ∀ q, q * o = q) : o = 1 := (one_mul o).symm.trans (ho 1)
+
+omit [LinearOrder K] [IsStrictOrderedRing K] in
+section
+theorem add_assoc (x y z : K) : x + y + z = x + (y + z) := _root_.add_assoc x y z
+theorem add_comm (x y : K) : x + y = y + x := _root_.add_comm x y
+theorem mul_assoc (x y z : K) : x * y * z = x * (y * z) := _root_.mul_assoc x y z
+theorem mul_comm (x y : K) : x * y = y * x := _root_.mul_comm x y
+theorem mul_add (x y z : K) : x * (y + z) = x * y + x * z := _root_.mul_add x y z
+theorem add_zero (hz : ∀ q, q + z = q) (x : K) : x + (z : K) = x := by rw [zero_of hz, Rat.cast_zero, _root_.add_zero]
+theorem add_neg (hz : ∀ q, q + z = q) (x : K) : x + -x = (z : K) := by rw [zero_of hz, Rat.cast_zero, add_neg_cancel]
+theorem mul_one (ho : ∀ q, q * o = q) (x : K) : x * (o : K) = x := by rw [one_of ho, Rat.cast_one, _root_.mul_one]
+end
+
+omit [IsStrictOrderedRing K] in
+theorem mul_inv (hz : ∀ q, q + z = q) (ho : ∀ q, q * o = q) (x : K) (h : x < (z : K) ∨ (z : K) < x) : x * x⁻¹ = (o : K) := by
+  rw [zero_of hz, Rat.cast_zero] at h
+  rw [one_of ho, Rat.cast_one, mul_inv_cancel₀ (h.elim ne_of_lt ne_of_gt)]
+
+omit [IsStrictOrderedRing K] in
+theorem pos_of_mul (hz : ∀ q, q + z = q) (ho : ∀ q, q * o = q) (x y : K) (h : x * y = (o : K)) (n : ¬ x < (z : K)) :
+    (z : K) < x := by
+  rw [zero_of hz, Rat.cast_zero] at n ⊢
+  rw [one_of ho, Rat.cast_one] at h
+  exact lt_of_le_of_ne (not_lt.1 n) (left_ne_zero_of_mul_eq_one h).symm
+
+theorem rat_add (p q : ℚ) : ((p + q : ℚ) : K) = p + q := Rat.cast_add p q
+theorem rat_mul (p q : ℚ) : ((p * q : ℚ) : K) = p * q := Rat.cast_mul p q
+theorem rat_lt (p q : ℚ) : p < q ↔ (p : K) < q := Rat.cast_lt.symm
+
+omit [Field K] [IsStrictOrderedRing K] in
+section
+theorem lt_irrefl (x : K) : ¬ x < x := _root_.lt_irrefl x
+theorem lt_trans (x y z : K) (h : x < y) (k : y < z) : x < z := h.trans k
+theorem lt_cotrans (x y z : K) (h : x < y) : x < z ∨ z < y := (lt_or_ge x z).imp_right fun k => k.trans_lt h
+theorem le_iff (x y : K) : x ≤ y ↔ ¬ y < x := not_lt.symm
+theorem le_antisymm (x y : K) (h : x ≤ y) (k : y ≤ x) : x = y := _root_.le_antisymm h k
+theorem max_le (x y z : K) : max x y ≤ z ↔ x ≤ z ∧ y ≤ z := max_le_iff
+theorem le_min (x y z : K) : z ≤ min x y ↔ z ≤ x ∧ z ≤ y := le_min_iff
+end
+
+theorem add_lt_add (x y z : K) : x < y ↔ x + z < y + z := (add_lt_add_iff_right z).symm
+theorem mul_lt_mul (hz : ∀ q, q + z = q) (x y w : K) (h : (z : K) < w) (k : x < y) : x * w < y * w := by
+  rw [zero_of hz, Rat.cast_zero] at h
+  exact mul_lt_mul_of_pos_right k h
+
+theorem archimedean [Archimedean K] (x y : K) (h : x < y) : ∃ q : ℚ, x < q ∧ q < y := exists_rat_btwn h
+
+theorem complete [Archimedean K] [CauSeq.IsComplete K abs] (hz : ∀ q, q + z = q) (s : ℕ → K)
+    (h : ∀ ε : ℚ, z < ε → ∃ N, ∀ m n, Nat.ble N m = true → Nat.ble N n = true → -(ε : K) ≤ s m + -s n ∧ s m + -s n ≤ ε) :
+    ∃ y, ∀ ε : ℚ, z < ε → ∃ N, ∀ n, Nat.ble N n = true → -(ε : K) ≤ s n + -y ∧ s n + -y ≤ ε := by
+  obtain rfl := zero_of hz
+  have c : IsCauSeq abs s := fun e he => by
+    obtain ⟨ε, h0, h1⟩ := exists_rat_btwn he
+    obtain ⟨N, hN⟩ := h ε (Rat.cast_pos.1 h0)
+    refine ⟨N, fun j hj => ?_⟩
+    rw [sub_eq_add_neg]
+    exact (abs_le.2 (hN j N (Nat.ble_eq_true_of_le hj) (Nat.ble_eq_true_of_le le_rfl))).trans_lt h1
+  obtain ⟨y, hy⟩ := CauSeq.complete (⟨s, c⟩ : CauSeq K abs)
+  refine ⟨y, fun ε hε => (hy ε (Rat.cast_pos.2 hε)).imp fun N hN n l => ?_⟩
+  rw [← sub_eq_add_neg]
+  exact abs_le.1 (hN n (Nat.le_of_ble_eq_true l)).le
+
+end FieldLink

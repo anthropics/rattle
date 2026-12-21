@@ -1,19 +1,45 @@
-error: a type parameter can't be `str`, a slice or a `dyn`, even with `?Sized`, so write that type in its place, or make the pointer the parameter
-  --> unsized_arguments.rs:42:11
-   |
-42 |     stand.bars()
-   |           ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a type parameter can't be `str`, a slice or a `dyn`, even with `?Sized`, so write that type in its place, or make the pointer the parameter
-  --> unsized_arguments.rs:46:14
-   |
-46 |     rehearse(syllables, 3)
-   |              ^^^^^^^^^
+//! A constant that names such a function waits for its real type, and then runs like any other.
 
-error: expected `OnStand<&_>`, found `Option<&[Note]>`
-  --> unsized_arguments.rs:50:14
-   |
-50 |     rehearse(encore, 2)
-   |              ^^^^^^
+fn numbers() -> impl Iterator<Item = u8> {
+    (0..3).map(|it: u8| it + 1)
+}
 
-found 3 errors
+struct Loud;
+
+impl Drop for Loud {
+    fn drop(&mut self) {}
+}
+
+const FINE: u8 = {
+    let _make = numbers;
+    3
+};
+
+const OVERFLOWS: u8 = FINE + 254;
+
+const OUT_OF_RANGE: &str = {
+    let _make = numbers;
+    ["a", "b"][FINE as usize]
+};
+
+const DROPS: () = {
+    let _both = (numbers, Loud);
+};
+
+struct Slot<I, F: Fn() -> I>(F, Option<I>);
+
+const NEEDS_A_LAYOUT: u8 = {
+    let _slot = Slot(numbers, None);
+    FINE - 4
+};
+
+const ZERO: std::num::MaybeNan<f64> = 0.0;
+
+// Each use runs this body, though it gives a scalar.
+const NAN_BITS: u64 = {
+    let (_make, nan) = (numbers, ZERO / ZERO);
+    unsafe { *(&raw const nan as *const u64) }
+};

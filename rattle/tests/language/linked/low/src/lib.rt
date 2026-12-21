@@ -1,36 +1,15 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-unsafe extern "Rattle" {
-    #[total]
-    pub safe fn next(value: u8) -> u8
-        requires { value < 100 }
-        ensures { result ≡ value + 1 };
+load("//tests:defs.bzl", "program_test")
 
-    pub safe fn read(value: &impl Copy);
-
-    #[total]
-    pub safe fn keep(value: &(impl Copy + 'static));
-
-    #[total]
-    pub safe fn copy(value: &impl Copy)
-        ghost other: { impl-Copy }
-        requires { value.now ≡ other };
-}
-
-#[total]
-pub fn first() -> u8
-    ensures { result ≡ 1 }
-{
-    next(0)
-}
-
-pub mod token {
-    unsafe extern "Rattle" {
-        pub type Token;
-    }
-
-    pub const SIZE: usize = size_of::<Token>();
-
-    pub struct Tagged(pub Token, pub u8);
-}
+program_test(
+    name = "mains",
+    # It has forms that proofs don't support yet.
+    proved = False,
+    status = 7,
+    deps = [
+        "//library/std",
+        "//tests/language/linked/mains/tool",
+    ],
+)

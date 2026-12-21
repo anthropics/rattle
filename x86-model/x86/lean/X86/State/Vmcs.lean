@@ -2,207 +2,218 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.State.VmxState
+public import X86.State.Vmcs
 
-/-! The numbers of VMCS fields, and the layout of some. SDM 3D Appendix B. -/
+/-! The controls in a VMCS, and the fields that exist only with a control.
+SDM 3C 27.6 to 27.8, 3D Appendix B. -/
 
 @[expose] public section
 namespace X86
+
+structure VmxControl where
+  (field bit : Nat)
+
+namespace VmxControl
+open Vmcs
+
+def interruptExiting : VmxControl := ⟨pinControls, 0⟩
+def nmiExiting : VmxControl := ⟨pinControls, 3⟩
+def virtualNmis : VmxControl := ⟨pinControls, 5⟩
+def preemption : VmxControl := ⟨pinControls, 6⟩
+def postedInterrupts : VmxControl := ⟨pinControls, 7⟩
+
+def interruptWindow : VmxControl := ⟨primaryControls, 2⟩
+def tscOffsetting : VmxControl := ⟨primaryControls, 3⟩
+def hltExiting : VmxControl := ⟨primaryControls, 7⟩
+def invlpgExiting : VmxControl := ⟨primaryControls, 9⟩
+def mwaitExiting : VmxControl := ⟨primaryControls, 10⟩
+def rdpmcExiting : VmxControl := ⟨primaryControls, 11⟩
+def rdtscExiting : VmxControl := ⟨primaryControls, 12⟩
+def cr3LoadExiting : VmxControl := ⟨primaryControls, 15⟩
+def cr3StoreExiting : VmxControl := ⟨primaryControls, 16⟩
+def tertiary : VmxControl := ⟨primaryControls, 17⟩
+def cr8LoadExiting : VmxControl := ⟨primaryControls, 19⟩
+def cr8StoreExiting : VmxControl := ⟨primaryControls, 20⟩
+def tprShadow : VmxControl := ⟨primaryControls, 21⟩
+def nmiWindow : VmxControl := ⟨primaryControls, 22⟩
+def movDrExiting : VmxControl := ⟨primaryControls, 23⟩
+def ioExiting : VmxControl := ⟨primaryControls, 24⟩
+def ioBitmaps : VmxControl := ⟨primaryControls, 25⟩
+def monitorTrap : VmxControl := ⟨primaryControls, 27⟩
+def useMsrBitmaps : VmxControl := ⟨primaryControls, 28⟩
+def monitorExiting : VmxControl := ⟨primaryControls, 29⟩
+def pauseExiting : VmxControl := ⟨primaryControls, 30⟩
+def secondary : VmxControl := ⟨primaryControls, 31⟩
+
+def apicAccesses : VmxControl := ⟨secondaryControls, 0⟩
+def ept : VmxControl := ⟨secondaryControls, 1⟩
+def tableExiting : VmxControl := ⟨secondaryControls, 2⟩
+def enableRdtscp : VmxControl := ⟨secondaryControls, 3⟩
+def x2apicMode : VmxControl := ⟨secondaryControls, 4⟩
+def enableVpid : VmxControl := ⟨secondaryControls, 5⟩
+def wbinvdExiting : VmxControl := ⟨secondaryControls, 6⟩
+def unrestricted : VmxControl := ⟨secondaryControls, 7⟩
+def apicRegisters : VmxControl := ⟨secondaryControls, 8⟩
+def interruptDelivery : VmxControl := ⟨secondaryControls, 9⟩
+def pauseLoopExiting : VmxControl := ⟨secondaryControls, 10⟩
+def rdrandExiting : VmxControl := ⟨secondaryControls, 11⟩
+def enableInvpcid : VmxControl := ⟨secondaryControls, 12⟩
+def functions : VmxControl := ⟨secondaryControls, 13⟩
+def shadowing : VmxControl := ⟨secondaryControls, 14⟩
+def enclsExits : VmxControl := ⟨secondaryControls, 15⟩
+def rdseedExiting : VmxControl := ⟨secondaryControls, 16⟩
+def pml : VmxControl := ⟨secondaryControls, 17⟩
+def eptViolationVe : VmxControl := ⟨secondaryControls, 18⟩
+def concealInGuest : VmxControl := ⟨secondaryControls, 19⟩
+def enableXsaves : VmxControl := ⟨secondaryControls, 20⟩
+def pasidTranslation : VmxControl := ⟨secondaryControls, 21⟩
+def modeBasedExecute : VmxControl := ⟨secondaryControls, 22⟩
+def subPageWrites : VmxControl := ⟨secondaryControls, 23⟩
+def tracePhysical : VmxControl := ⟨secondaryControls, 24⟩
+def tscScaling : VmxControl := ⟨secondaryControls, 25⟩
+def enableUserWait : VmxControl := ⟨secondaryControls, 26⟩
+def enablePconfig : VmxControl := ⟨secondaryControls, 27⟩
+def busLockExiting : VmxControl := ⟨secondaryControls, 30⟩
+def instructionTimeout : VmxControl := ⟨secondaryControls, 31⟩
+
+def loadiwkeyExiting : VmxControl := ⟨tertiaryControls, 0⟩
+def hlat : VmxControl := ⟨tertiaryControls, 1⟩
+def pagingWrite : VmxControl := ⟨tertiaryControls, 2⟩
+def pagingVerification : VmxControl := ⟨tertiaryControls, 3⟩
+def ipiVirtualization : VmxControl := ⟨tertiaryControls, 4⟩
+def seamWidth : VmxControl := ⟨tertiaryControls, 5⟩
+def enableMsrLists : VmxControl := ⟨tertiaryControls, 6⟩
+def virtualSpecCtrl : VmxControl := ⟨tertiaryControls, 7⟩
+def apicTimer : VmxControl := ⟨tertiaryControls, 8⟩
+def enablePbndkb : VmxControl := ⟨tertiaryControls, 9⟩
+def pebsPhysical : VmxControl := ⟨tertiaryControls, 12⟩
+
+def eptpSwitching : VmxControl := ⟨functionControls, 0⟩
+
+def saveDebug : VmxControl := ⟨exitControls, 2⟩
+def host64 : VmxControl := ⟨exitControls, 9⟩
+def loadHostPerf : VmxControl := ⟨exitControls, 12⟩
+def acknowledge : VmxControl := ⟨exitControls, 15⟩
+def savePat : VmxControl := ⟨exitControls, 18⟩
+def loadHostPat : VmxControl := ⟨exitControls, 19⟩
+def saveEfer : VmxControl := ⟨exitControls, 20⟩
+def loadHostEfer : VmxControl := ⟨exitControls, 21⟩
+def saveTimer : VmxControl := ⟨exitControls, 22⟩
+def clearBndcfgs : VmxControl := ⟨exitControls, 23⟩
+def concealAtExit : VmxControl := ⟨exitControls, 24⟩
+def clearRtitCtl : VmxControl := ⟨exitControls, 25⟩
+def clearLbrCtl : VmxControl := ⟨exitControls, 26⟩
+def clearUinv : VmxControl := ⟨exitControls, 27⟩
+def loadHostCet : VmxControl := ⟨exitControls, 28⟩
+def loadHostPkrs : VmxControl := ⟨exitControls, 29⟩
+def savePerf : VmxControl := ⟨exitControls, 30⟩
+def secondaryExit : VmxControl := ⟨exitControls, 31⟩
+
+def saveFred : VmxControl := ⟨secondaryExitControls, 0⟩
+def loadHostFred : VmxControl := ⟨secondaryExitControls, 1⟩
+def loadHostSpecCtrl : VmxControl := ⟨secondaryExitControls, 2⟩
+def reportBusyStack : VmxControl := ⟨secondaryExitControls, 3⟩
+
+def loadDebug : VmxControl := ⟨entryControls, 2⟩
+def guest64 : VmxControl := ⟨entryControls, 9⟩
+def enterSmm : VmxControl := ⟨entryControls, 10⟩
+def endDualMonitor : VmxControl := ⟨entryControls, 11⟩
+def loadGuestPerf : VmxControl := ⟨entryControls, 13⟩
+def loadGuestPat : VmxControl := ⟨entryControls, 14⟩
+def loadGuestEfer : VmxControl := ⟨entryControls, 15⟩
+def loadBndcfgs : VmxControl := ⟨entryControls, 16⟩
+def concealAtEntry : VmxControl := ⟨entryControls, 17⟩
+def loadRtitCtl : VmxControl := ⟨entryControls, 18⟩
+def loadUinv : VmxControl := ⟨entryControls, 19⟩
+def loadGuestCet : VmxControl := ⟨entryControls, 20⟩
+def loadLbrCtl : VmxControl := ⟨entryControls, 21⟩
+def loadGuestPkrs : VmxControl := ⟨entryControls, 22⟩
+def loadGuestFred : VmxControl := ⟨entryControls, 23⟩
+def loadGuestSpecCtrl : VmxControl := ⟨entryControls, 24⟩
+def seamTelemetry : VmxControl := ⟨entryControls, 25⟩
+
+/-- Entering with any other control changed from its default is stuck. -/
+def modelled : List VmxControl :=
+  [interruptExiting, nmiExiting, virtualNmis, preemption, interruptWindow, tscOffsetting,
+   hltExiting, invlpgExiting, mwaitExiting, rdpmcExiting, rdtscExiting, cr3LoadExiting,
+   cr3StoreExiting, tertiary, cr8LoadExiting, cr8StoreExiting, tprShadow, nmiWindow,
+   movDrExiting, ioExiting, ioBitmaps, monitorTrap, useMsrBitmaps, monitorExiting, pauseExiting,
+   secondary, ept, tableExiting, enableRdtscp, enableVpid, wbinvdExiting, unrestricted,
+   pauseLoopExiting, rdrandExiting, enableInvpcid, functions, enclsExits, rdseedExiting,
+   concealInGuest, enableXsaves, modeBasedExecute, tscScaling, enableUserWait, enablePconfig,
+   busLockExiting, loadiwkeyExiting, enableMsrLists, virtualSpecCtrl, enablePbndkb,
+   eptpSwitching, saveDebug, host64, loadHostPerf, acknowledge, savePat, loadHostPat, saveEfer,
+   loadHostEfer, saveTimer, clearBndcfgs, concealAtExit, clearRtitCtl, clearLbrCtl, clearUinv,
+   loadHostCet, loadHostPkrs, savePerf, secondaryExit, saveFred, loadHostFred, loadHostSpecCtrl,
+   loadDebug, guest64, enterSmm, endDualMonitor, loadGuestPerf, loadGuestPat, loadGuestEfer,
+   loadBndcfgs, concealAtEntry, loadRtitCtl, loadUinv, loadGuestCet, loadLbrCtl, loadGuestPkrs,
+   loadGuestFred, loadGuestSpecCtrl, postedInterrupts, apicAccesses, x2apicMode, apicRegisters,
+   interruptDelivery, shadowing, pml, eptViolationVe, ipiVirtualization, instructionTimeout,
+   pagingWrite]
+
+/-- An entry checks these, and is stuck if it passes with one of them on. -/
+def checkedOnly : List VmxControl :=
+  [pasidTranslation, subPageWrites, tracePhysical, hlat, pagingVerification, seamWidth,
+   apicTimer, pebsPhysical, reportBusyStack, seamTelemetry]
+
+/-- The controls that must be on for a field of controls to count. -/
+def activators : List (Nat × List VmxControl) :=
+  [(secondaryControls, [secondary]), (tertiaryControls, [tertiary]),
+   (functionControls, [secondary, functions]), (secondaryExitControls, [secondaryExit])]
+
+end VmxControl
+
 namespace Vmcs
 
-def get (v : Vmcs) (field : Nat) : Bits 64 := (v.fields.lookup field).getD 0#64
-def set (v : Vmcs) (field : Nat) (x : Bits 64) : Vmcs :=
-  { v with fields := (field, x) :: v.fields.filter (·.1 != field) }
-def setAll (v : Vmcs) (xs : VmcsFields) : Vmcs := xs.foldl (fun w x => w.set x.1 x.2) v
+def counts (v : Vmcs) (field : Nat) : Bool :=
+  ((VmxControl.activators.lookup field).getD []).all fun c => (v.get c.field).bit c.bit
 
-/-! What a number says of its field. SDM 3C Table 27-22. -/
+def has (v : Vmcs) (c : VmxControl) : Bool := (v.get c.field).bit c.bit && v.counts c.field
 
-/-- The bits that a number may set. -/
-def numberBits : Bits 64 := 0x6FFF#64
-def widthCode (field : Nat) : Nat := field / 2 ^ 13 % 4
-def typeCode (field : Nat) : Nat := field / 2 ^ 10 % 4
+/-- Consecutive fields that exist if the processor allows one of the controls. -/
+structure Run where
+  (first count : Nat)
+  needs : List VmxControl
 
-def width (field : Nat) : Nat := [16, 64, 32, 64].getD (widthCode field) 0
-def hasUpperHalf (field : Nat) : Bool := widthCode field == 1
-def reportsExit (field : Nat) : Bool := typeCode field == 1
-def holdsGuest (field : Nat) : Bool := typeCode field == 2
+def Run.fields (x : Run) : List Nat := (List.range x.count).map (x.first + 2 * ·)
 
-/-! ## The fields -/
+def basicRuns : List Run :=
+  [⟨guestSelector .es, 8, []⟩, ⟨hostEsSelector, 7, []⟩, ⟨ioBitmapA, 2, []⟩, ⟨exitMsrStore, 4, []⟩,
+   ⟨tscOffset, 1, []⟩, ⟨linkPointer, 2, []⟩, ⟨pinControls, 14, []⟩, ⟨instructionError, 8, []⟩,
+   ⟨guestLimit .es, 22, []⟩, ⟨hostSysenterCs, 1, []⟩, ⟨cr0Mask, 8, []⟩, ⟨exitQualification, 6, []⟩,
+   ⟨guestCr0, 20, []⟩, ⟨hostCr0, 12, []⟩]
 
-def vpid : Nat := 0x0
-def notificationVector : Nat := 0x2
-def eptpIndex : Nat := 0x4
-def hlatPrefixSize : Nat := 0x6
-def lastPidPointer : Nat := 0x8
-def timerVector : Nat := 0xA
-def guestInterruptStatus : Nat := 0x810
-def pmlIndex : Nat := 0x812
-def guestUinv : Nat := 0x814
-def ioBitmapA : Nat := 0x2000
-def ioBitmapB : Nat := 0x2002
-def msrBitmaps : Nat := 0x2004
-def exitMsrStore : Nat := 0x2006
-def exitMsrLoad : Nat := 0x2008
-def entryMsrLoad : Nat := 0x200A
-def executiveVmcs : Nat := 0x200C
-def pmlAddress : Nat := 0x200E
-def tscOffset : Nat := 0x2010
-def virtualApic : Nat := 0x2012
-def apicAccess : Nat := 0x2014
-def postedDescriptor : Nat := 0x2016
-def functionControls : Nat := 0x2018
-def eptPointer : Nat := 0x201A
-def eoiExitBitmaps : Nat := 0x201C
-def eptpList : Nat := 0x2024
-def vmreadBitmap : Nat := 0x2026
-def vmwriteBitmap : Nat := 0x2028
-def veInformation : Nat := 0x202A
-def xssExiting : Nat := 0x202C
-def enclsExiting : Nat := 0x202E
-def subPageTable : Nat := 0x2030
-def tscMultiplier : Nat := 0x2032
-def tertiaryControls : Nat := 0x2034
-def lowPasidDirectory : Nat := 0x2038
-def highPasidDirectory : Nat := 0x203A
-def sharedEptPointer : Nat := 0x203C
-def pconfigExiting : Nat := 0x203E
-def hlatPointer : Nat := 0x2040
-def pidPointerTable : Nat := 0x2042
-def secondaryExitControls : Nat := 0x2044
-def specCtrlMask : Nat := 0x204A
-def specCtrlShadow : Nat := 0x204C
-def deadlineShadow : Nat := 0x204E
-def injectedData : Nat := 0x2052
-def guestPhysical : Nat := 0x2400
-def msrData : Nat := 0x2402
-def originalData : Nat := 0x2404
-def extendedInfo : Nat := 0x2406
-def linkPointer : Nat := 0x2800
-def guestDebugCtl : Nat := 0x2802
-def guestPat : Nat := 0x2804
-def guestEfer : Nat := 0x2806
-def guestPerfControl : Nat := 0x2808
-def guestPdpte0 : Nat := 0x280A
-def guestBndcfgs : Nat := 0x2812
-def guestRtitCtl : Nat := 0x2814
-def guestLbrCtl : Nat := 0x2816
-def guestPkrs : Nat := 0x2818
-def guestSpecCtrl : Nat := 0x282E
-def guestDeadline : Nat := 0x2830
-def hostPat : Nat := 0x2C00
-def hostEfer : Nat := 0x2C02
-def hostPerfControl : Nat := 0x2C04
-def hostPkrs : Nat := 0x2C06
-def hostSpecCtrl : Nat := 0x2C1A
-def pinControls : Nat := 0x4000
-def primaryControls : Nat := 0x4002
-def exceptionBitmap : Nat := 0x4004
-def pageFaultMask : Nat := 0x4006
-def pageFaultMatch : Nat := 0x4008
-def cr3TargetCount : Nat := 0x400A
-def exitControls : Nat := 0x400C
-def exitMsrStoreCount : Nat := 0x400E
-def exitMsrLoadCount : Nat := 0x4010
-def entryControls : Nat := 0x4012
-def entryMsrLoadCount : Nat := 0x4014
-def injectedEvent : Nat := 0x4016
-def injectedErrorCode : Nat := 0x4018
-def injectedLength : Nat := 0x401A
-def tprThreshold : Nat := 0x401C
-def secondaryControls : Nat := 0x401E
-def pauseGap : Nat := 0x4020
-def pauseWindow : Nat := 0x4022
-def timeoutControl : Nat := 0x4024
-def seamKeyId : Nat := 0x4026
-def instructionError : Nat := 0x4400
-def exitReason : Nat := 0x4402
-def exitingEvent : Nat := 0x4404
-def originalEvent : Nat := 0x4408
-def instructionLength : Nat := 0x440C
-def instructionInfo : Nat := 0x440E
-def guestGdtrLimit : Nat := 0x4810
-def guestIdtrLimit : Nat := 0x4812
-def interruptibility : Nat := 0x4824
-def activityState : Nat := 0x4826
-def guestSmbase : Nat := 0x4828
-def guestSysenterCs : Nat := 0x482A
-def preemptionTimer : Nat := 0x482E
-def hostSysenterCs : Nat := 0x4C00
-def cr0Mask : Nat := 0x6000
-def cr4Mask : Nat := 0x6002
-def cr0Shadow : Nat := 0x6004
-def cr4Shadow : Nat := 0x6006
-def cr3Targets : Nat := 0x6008
-def exitQualification : Nat := 0x6400
-def ioRcx : Nat := 0x6402
-def ioRsi : Nat := 0x6404
-def ioRdi : Nat := 0x6406
-def ioRip : Nat := 0x6408
-def guestLinear : Nat := 0x640A
-def guestCr0 : Nat := 0x6800
-def guestCr3 : Nat := 0x6802
-def guestCr4 : Nat := 0x6804
-def guestGdtrBase : Nat := 0x6816
-def guestIdtrBase : Nat := 0x6818
-def guestDr7 : Nat := 0x681A
-def guestRsp : Nat := 0x681C
-def guestRip : Nat := 0x681E
-def guestRflags : Nat := 0x6820
-def pendingDebug : Nat := 0x6822
-def guestSysenterEsp : Nat := 0x6824
-def guestSysenterEip : Nat := 0x6826
-def guestCet : Nat := 0x6828
-def guestSsp : Nat := 0x682A
-def hostCr0 : Nat := 0x6C00
-def hostCr3 : Nat := 0x6C02
-def hostCr4 : Nat := 0x6C04
-def hostFsBase : Nat := 0x6C06
-def hostGsBase : Nat := 0x6C08
-def hostTrBase : Nat := 0x6C0A
-def hostGdtrBase : Nat := 0x6C0C
-def hostIdtrBase : Nat := 0x6C0E
-def hostSysenterEsp : Nat := 0x6C10
-def hostSysenterEip : Nat := 0x6C12
-def hostRsp : Nat := 0x6C14
-def hostRip : Nat := 0x6C16
-def hostCet : Nat := 0x6C18
-def hostSsp : Nat := 0x6C1A
-
-/-- The segment registers, in the order of their fields. -/
-inductive Slot | es | cs | ss | ds | fs | gs | ldtr | tr
-  deriving DecidableEq
-
-def Slot.all : List Slot := [.es, .cs, .ss, .ds, .fs, .gs, .ldtr, .tr]
-
-def Slot.number (k : Slot) : Nat := all.idxOf k
-
-def guestSelector (k : Slot) : Nat := 0x800 + 2 * k.number
-def guestLimit (k : Slot) : Nat := 0x4800 + 2 * k.number
-def guestRights (k : Slot) : Nat := 0x4814 + 2 * k.number
-def guestBase (k : Slot) : Nat := 0x6806 + 2 * k.number
-def hostEsSelector : Nat := 0xC00
-def hostTrSelector : Nat := 0xC0C
-def guestPdptes : List Nat := (List.range 4).map (guestPdpte0 + 2 * ·)
-
-/-- The bits of `guestRights` that are not reserved. -/
-def definedRights : Bits 64 := 0x1F0FF#64
-
-/-- FRED's MSRs are numbered CONFIG, RSP1 to RSP3, STKLVLS, SSP1 to SSP3. -/
-def guestFred (k : Nat) : Nat := 0x281A + 2 * k
-def hostFred (k : Nat) : Nat := 0x2C08 + 2 * k
+def optionalRuns : List Run :=
+  [⟨vpid, 1, [.enableVpid]⟩, ⟨notificationVector, 1, [.postedInterrupts]⟩,
+   ⟨eptpIndex, 1, [.eptViolationVe]⟩, ⟨hlatPrefixSize, 1, [.hlat]⟩,
+   ⟨lastPidPointer, 1, [.ipiVirtualization]⟩, ⟨timerVector, 1, [.apicTimer]⟩,
+   ⟨guestInterruptStatus, 1, [.interruptDelivery]⟩, ⟨pmlIndex, 1, [.pml]⟩,
+   ⟨guestUinv, 1, [.clearUinv, .loadUinv]⟩, ⟨msrBitmaps, 1, [.useMsrBitmaps]⟩,
+   ⟨pmlAddress, 1, [.pml]⟩, ⟨virtualApic, 1, [.tprShadow]⟩, ⟨apicAccess, 1, [.apicAccesses]⟩,
+   ⟨postedDescriptor, 1, [.postedInterrupts]⟩, ⟨functionControls, 1, [.functions]⟩,
+   ⟨eptPointer, 1, [.ept]⟩, ⟨eoiExitBitmaps, 4, [.interruptDelivery]⟩,
+   ⟨eptpList, 1, [.eptpSwitching]⟩, ⟨vmreadBitmap, 2, [.shadowing]⟩,
+   ⟨veInformation, 1, [.eptViolationVe]⟩, ⟨xssExiting, 1, [.enableXsaves]⟩,
+   ⟨enclsExiting, 1, [.enclsExits]⟩, ⟨subPageTable, 1, [.subPageWrites]⟩,
+   ⟨tscMultiplier, 1, [.tscScaling]⟩, ⟨tertiaryControls, 1, [.tertiary]⟩,
+   ⟨lowPasidDirectory, 2, [.pasidTranslation]⟩, ⟨sharedEptPointer, 1, [.seamWidth]⟩,
+   ⟨pconfigExiting, 1, [.enablePconfig]⟩, ⟨hlatPointer, 1, [.hlat]⟩,
+   ⟨pidPointerTable, 1, [.ipiVirtualization]⟩, ⟨secondaryExitControls, 1, [.secondaryExit]⟩,
+   ⟨specCtrlMask, 2, [.virtualSpecCtrl]⟩, ⟨deadlineShadow, 1, [.apicTimer]⟩,
+   ⟨guestPhysical, 1, [.ept]⟩, ⟨msrData, 1, [.enableMsrLists]⟩,
+   ⟨guestPat, 1, [.loadGuestPat, .savePat]⟩, ⟨guestEfer, 1, [.loadGuestEfer, .saveEfer]⟩,
+   ⟨guestPerfControl, 1, [.loadGuestPerf]⟩, ⟨guestPdpte0, 4, [.ept]⟩,
+   ⟨guestBndcfgs, 1, [.loadBndcfgs, .clearBndcfgs]⟩,
+   ⟨guestRtitCtl, 1, [.loadRtitCtl, .clearRtitCtl]⟩, ⟨guestLbrCtl, 1, [.loadLbrCtl, .clearLbrCtl]⟩,
+   ⟨guestPkrs, 1, [.loadGuestPkrs]⟩, ⟨guestFred 0, 8, [.loadGuestFred, .saveFred]⟩,
+   ⟨guestSpecCtrl, 1, [.loadGuestSpecCtrl]⟩, ⟨guestDeadline, 1, [.apicTimer]⟩,
+   ⟨hostPat, 1, [.loadHostPat]⟩, ⟨hostEfer, 1, [.loadHostEfer]⟩,
+   ⟨hostPerfControl, 1, [.loadHostPerf]⟩, ⟨hostPkrs, 1, [.loadHostPkrs]⟩,
+   ⟨hostFred 0, 8, [.loadHostFred]⟩, ⟨hostSpecCtrl, 1, [.loadHostSpecCtrl]⟩,
+   ⟨tprThreshold, 1, [.tprShadow]⟩, ⟨secondaryControls, 1, [.secondary]⟩,
+   ⟨pauseGap, 2, [.pauseLoopExiting]⟩, ⟨timeoutControl, 1, [.instructionTimeout]⟩,
+   ⟨seamKeyId, 1, [.seamWidth]⟩, ⟨preemptionTimer, 1, [.preemption]⟩,
+   ⟨guestCet, 3, [.loadGuestCet]⟩, ⟨hostCet, 3, [.loadHostCet]⟩]
 
 end Vmcs
-
-/-- The root of EPT, with controls in its low bits. SDM 3C 27.6.11. -/
-abbrev EptPointer := Bits 64
-
-namespace EptPointer
-variable (p : EptPointer)
-
-def memoryType : Nat := p.field 0 3
-def levels : Nat := p.field 3 3 + 1
-def setsFlags : Bool := p.bit 6
-def checksShadowStacks : Bool := p.bit 7
-
-end EptPointer
 end X86

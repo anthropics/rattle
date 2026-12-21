@@ -1,58 +1,81 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `F a` is `F one`, so `a` is no reason to refuse the blank for its scope: the comparison waits, and the later argument solves the blank
--- (docs/elaborator/s5 §5.3).
+-- `cc L` proves a path from ground equations by congruence closure (docs/elaborator/s4 §4.13, "`cc`").
+-- The equations are the list's entries, each with its arguments written, and the hypotheses that are paths. They are taken in any
+-- order and either way round. A term and what it computes to count as one.
 data ℕ : Type 0 where
   zero : ℕ
+  suc : ℕ → ℕ
 
-data Eq {A : Type 0} (x : A) : A → Type 0 where
-  rf : Eq x x
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-record One : Type 0 where
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev one : One
-one = record {}
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
-F : One → ℕ
-F u = zero
+abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+ap f p = λ i. f (p i)
 
-by : (G : ℕ → Type 0) (f : ℕ) → ((a : One) → Eq f (F a)) → G f → ℕ
-by G f e g = zero
+abbrev +-zero : (n : ℕ) → n + zero ≡ n
++-zero zero = refl
++-zero (suc n) = ap suc (+-zero n)
 
-t : (G : ℕ → Type 0) → G (F one) → ℕ
-t G g = by G _ (λ a. rf) g
+mod _ (f : ℕ → ℕ) (g : ℕ → ℕ → ℕ) (a b c d : ℕ) (p : a ≡ b) (q : c ≡ b) (r : c ≡ d) where
+  abbrev chain : a ≡ d
+  chain = cc (r, p, q)
 
--- The same for a blank that is applied as a path.
-F2 : One → ℕ → ℕ
-F2 u n = n
+  abbrev backward : d ≡ a
+  backward = cc (p, q, r)
 
-along : (p : 𝕀 → ℕ) (m : (i : 𝕀) → ℕ [ ]) → ((a : One) (i : 𝕀) → Eq (m i) (F2 a (p i))) → Eq m (λ i. F2 one (p i)) → ℕ
-along p m e d = zero
+  abbrev nested : f (g a (f c)) ≡ f (g b (f d))
+  nested = cc (r, p)
 
-t_path : (𝕀 → ℕ) → ℕ
-t_path p = along p _ (λ a i. rf) rf
+  -- the hypotheses alone
+  abbrev no-list : suc (f a) ≡ suc (f d)
+  no-list = cc
 
--- A subtype solves no blank, so the term is taken out of it at once.
-map : {A B : Type 0} → (A → B) → A → B
-map f a = f a
+-- no rewriting by either equation in one direction gets there
+abbrev three-and-five : (f : ℕ → ℕ) (a : ℕ) → f (f (f a)) ≡ a → f (f (f (f (f a)))) ≡ a → f a ≡ a
+three-and-five f a p q = cc (p, q)
 
-t_subtype : (i : 𝕀) → ((a : One) → ℕ [ i = 0 ↦ F a ]) → ℕ
-t_subtype i g = map (λ (a : One). g a) one
+-- a lemma with its argument written, beside a hypothesis
+abbrev with-a-lemma : (f : ℕ → ℕ) (a b : ℕ) → a ≡ b → f (a + zero) ≡ f b
+with-a-lemma f a b p = cc (+-zero a)
 
--- `H a` does depend on `a`, so `const` does not fit, and `x` is the one instance.
-record C (A : Type 0) : Type 0 where
-  tag : ℕ
+-- `suc a + b` computes to `suc (a + b)`, in which `a + b` shows
+abbrev computes : (f : ℕ → ℕ) (a b c : ℕ) → a + b ≡ c → f (suc a + b) ≡ f (suc c)
+computes f a b c p = cc p
 
-get : (A : Type 0) ⦃c : C A⦄ → ℕ
-get A ⦃c⦄ = zero
+-- a form in between: `outer a b` opened once is `inner (a + b)`, of which the equation speaks. As it is written it
+-- shows no `a + b`, and computed to the end it is a λ
+abbrev inner : ℕ → ℕ → ℕ
+inner c = λ x. x + c
 
-H : ℕ → ℕ
-H n = n
+abbrev outer : ℕ → ℕ → ℕ → ℕ
+outer a b = inner (a + b)
 
-mod _ (T : (ℕ → ℕ) → Type 0) where
-  instance abbrev const : {n : ℕ} → C (T (λ a. n))
-  const = record { tag = zero }
+abbrev in-between : (a b c : ℕ) → a + b ≡ c → outer a b ≡ inner c
+in-between a b c p = cc p
 
-  u : ⦃x : C (T (λ a. H a))⦄ → ℕ
-  u ⦃x⦄ = get (T (λ a. H a))
+-- an implicit argument that the entry leaves open is found in the graph: here at `k + zero`, in the goal
+abbrev zero-right : {n : ℕ} → n + zero ≡ n
+zero-right {n} = +-zero n
+
+abbrev an-open-argument : (f : ℕ → ℕ) (k : ℕ) → f (k + zero) ≡ f k
+an-open-argument f k = cc zero-right
+
+-- after a step: `pick n x y` is stuck on `n`. Once the equation has joined `n` to `zero` the term is written anew as
+-- `pick zero x y`, which computes
+abbrev pick : ℕ → ℕ → ℕ → ℕ
+pick zero x y = x
+pick (suc _) x y = y
+
+abbrev after-a-step : (n x y : ℕ) → n ≡ zero → pick n x y ≡ x
+after-a-step n x y p = cc p

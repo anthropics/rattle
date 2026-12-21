@@ -1,35 +1,112 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a `MaybeUninit<T>` owns. Its models are a slot's.
-mod MaybeUninit {𝓁} where
-from Rattle.core.specs.Lemmas.Unsafe.Memory.SlotLayout {𝓁} use IsSlotFor
-from Rattle.core.specs.Unsafe.Slot.Owning use ReadsAs, if_full
-from RattleLanguage.Types use Concrete, Declarations
+-- The memory that unsafe code owns.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌
+from RattleAssertions.Shares use Share, whole
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Target use address_space
+from RattleLanguage.Types use Declarations
 from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Builtin {𝓁} use freadable
-from RattleOwnership.Formula {𝓁} use Definition, Formula, fown, fshared
-from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use Model, number, pair
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Values use IsPlace
-from std.Option use none
+from RattleOwnership.Atom use has_bytes, has_raw_bytes, has_room
+from RattleOwnership.Formula use Formula, fatom, fown, ftrue, fwand, ◌⋆◌
+from RattleOwnership.Formula.Binders use fall, fgiven, fsome
+from RattleOwnership.Formula.Forms use fplace
+from RattleOwnership.Model use Model
+from RattleOwnership.Name use Name, concrete_of
+from RattleOwnership.Slice use fplaces
+from RattleOwnership.Values use AreBytes, layout_for, pointer_of, type_align, type_size
+from RattleTriples.Locations use offset_by
+from native.List use length
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Option use some
+from std.Path use ◌≡◌
+
+-- How many empty places lie on each side of some values.
+pub record Margins : Type 0 where
+  pub before : ℕ
+  pub after : ℕ
+
+-- A move within one run of places.
+pub record Shift : Type 0 where
+  pub start : Pointer
+  pub from : Margins
+  pub to : Margins
+  pub same_run : from.before + from.after ≡ to.before + to.after
 
 mod _ ⦃D : Declarations⦄ where
-  abbrev pub Holds : (self inner : Concrete) (room : Value) → Type 0
-  Holds self inner room = (v : Value) × ReadsAs inner room v × IsSlotFor self inner
+  abbrev pub size_of {𝓁} : Name {𝓁} → ℕ
+  size_of T = type_size (concrete_of T)
 
-  -- One with no value lends its bytes, so that it can be copied.
-  abbrev pub lent : Concrete → Name → Lifetime → Model → Pointer → Formula
-  lent self T κ (pair value _) p =
-      fsome (IsSlotFor self (concrete_of T) × IsPlace self p) λ _. fshared T κ value p
-  lent self _ κ (number _) p = fsome Value λ v. freadable self κ p v
+  abbrev pub align_of {𝓁} : Name {𝓁} → ℕ
+  align_of T = type_align (concrete_of T)
 
-  abbrev pub definition : (self : Concrete) → Name → Definition
-  definition self T = record {
-    owned = λ m room. if_full m λ value.
-        fsome (Holds self (concrete_of T) room) λ z. fown T value z.0;
-    lent = lent self T;
-    pinned = none;
-  }
+  -- It fits an `isize`.
+  abbrev pub IsSize : ℕ → Type 0
+  IsSize n = 2 * n < address_space D.target
+
+  abbrev pub IsAddressable : Pointer → Type 0
+  IsAddressable p = p.address < address_space D.target
+
+  abbrev pub element {𝓁} : Name {𝓁} → (start : Pointer) (index : ℕ) → Pointer
+  element T start index = offset_by start (index * size_of T)
+
+  -- ---- One place
+
+  abbrev pub bytes_at {𝓁} : Pointer → (size : ℕ) → Formula {𝓁}
+  bytes_at p size = fatom (has_raw_bytes p size)
+
+  abbrev pub room_at {𝓁} : Name {𝓁} → Pointer → Formula {𝓁}
+  room_at T p = fatom (has_room (concrete_of T) p)
+
+  abbrev pub value_at {𝓁} : Name {𝓁} → Pointer → Model → Formula {𝓁}
+  value_at T p m = fplace T m p
+
+  -- Two places, or one that both pointers name.
+  abbrev pub values_in_both {𝓁} :
+      Name {𝓁} → (is_one : Bool) (one other : Pointer) (in_one in_other : Model) → Formula {𝓁}
+  values_in_both T false one other in_one in_other =
+      value_at T one in_one ⋆ value_at T other in_other
+  values_in_both T true one other in_one in_other =
+      fgiven ((other ≡ one) × (in_other ≡ in_one)) (value_at T one in_one)
+
+  -- ---- Bytes that are read as a type
+
+  abbrev pub read_as {𝓁} : Name {𝓁} → Bytes → Model → Formula {𝓁}
+  read_as T bytes m =
+      fsome ((v : Value) × ((layout_for (concrete_of T)).decode bytes ≡ some v)) λ z. fown T m z.0
+
+  abbrev pub shared_bytes {𝓁} : Pointer → Share → (size : ℕ) → Bytes → Formula {𝓁}
+  shared_bytes p share size bytes = fgiven (AreBytes bytes) (fatom (has_bytes share p size bytes))
+
+  -- As `value_at`, at any address.
+  abbrev pub stored_at {𝓁} : Name {𝓁} → Pointer → Model → Formula {𝓁}
+  stored_at T p m = fsome Bytes λ bytes. shared_bytes p whole (size_of T) bytes ⋆ read_as T bytes m
+
+  -- A share of the bytes behind a reference.
+  abbrev pub bytes_behind {𝓁} : (reference : Value) → Share → (size : ℕ) → Bytes → Formula {𝓁}
+  bytes_behind reference = shared_bytes (pointer_of reference)
+
+  -- Whichever bytes store the value, they are a `To` too, given what the value owns.
+  abbrev pub recasts {𝓁} : (From To : Name {𝓁}) → Value → (before after : Model) → Formula {𝓁}
+  recasts From To value before after =
+      fall
+        ((bytes : Bytes) × AreBytes bytes × ((layout_for (concrete_of From)).decode bytes ≡ some value))
+        λ z. fwand (fown From before value) (read_as To z.0 after)
+
+  -- ---- Places side by side
+
+  abbrev pub rooms_at {𝓁} : Name {𝓁} → Pointer → (count : ℕ) → Formula {𝓁}
+  rooms_at T p zero = ftrue
+  rooms_at T p (suc count) = room_at T p ⋆ rooms_at T (offset_by p (size_of T)) count
+
+  abbrev pub values_at {𝓁} : Name {𝓁} → Pointer → List Model → Formula {𝓁}
+  values_at = fplaces
+
+  abbrev pub values_among {𝓁} : Name {𝓁} → (start : Pointer) → Margins → List Model → Formula {𝓁}
+  values_among T start margins models =
+      let first = element T start margins.before in
+      rooms_at T start margins.before
+      ⋆ values_at T first models
+      ⋆ rooms_at T (element T first (length models)) margins.after

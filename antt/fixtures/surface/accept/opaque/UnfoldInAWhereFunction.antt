@@ -1,7 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.15: the form in a `where` function, which can take the result of a recursive call.
+-- docs/elaborator/s4 §4.15: under `λ i.` at a path type the path's ends are carried inward. The constant that the form
+-- stands for is stuck outside its face, so it has them by its type, as in cooltt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -21,13 +22,8 @@ suc m + n = suc (m + n)
 data D : ℕ → Type 0 where
   mk : (n : ℕ) → D n
 
-helped : ℕ → ℕ
-helped zero = zero
-helped (suc n) = h (helped n)
-  where
-    h : ℕ → ℕ
-    h m = unfold ◌+◌ in (zero + m)
+inside : suc zero ≡ suc zero
+inside = λ i. unfold ◌+◌ in (zero + suc zero)
 
-helped-is : helped (suc zero) ≡ zero
-unfolding helped ◌+◌
-helped-is = refl
+outside : suc zero ≡ suc zero
+outside = unfold ◌+◌ in (λ i. zero + suc zero)

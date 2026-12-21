@@ -1,187 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the code for a switch does. Its arms are written first, and each ends with a jump to `done`.
+-- The statements that name a lent local, as the pass sorts them.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.ids.types use Case, Label
-from Rattle.mid.specs.Graph use Code
-from Rattle.mid.types use Operand as Word, Otherwise, Reg-Type as Reg
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use rvalue-Operand as Operand, ty-Ty as Ty
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Admitting use is_closed
-from Rattle.o3_tracking.specs.Known use IsSettled, Known, Run, Shows, types
-from Rattle.o3_tracking.specs.Shared.Loans use Loans
-from Rattle.o3_tracking.specs.Statements use Passes, Steps, leaving
-from Rattle.o3_tracking.specs.Within use AreUsed
-from Rattle.std.specs.Collections.Hashed use value_of
-from Rattle.to_mid.specs.Internal.Code use block_at, jump_to, switch_on
-from Rattle.to_mid.specs.Internal.Control.Walking use
-    CoversArms, CoversBody, IsWalking, MayLend, Resumes, Walks, storage_of
-from Rattle.to_mid.specs.Internal.Statements use
-    Achieves, IsReady, exits_in, labels_of, loans_in, operand_type, pair_for, scope_of, setting,
-    types_of
-from Rattle.to_mid.specs.Internal.Words.Kinds use covers_local
-from Rattle.to_mid.specs.Internal.Words.Pairs use HasSize
+from Prim.Native.Nat use max, suc, ℕ
+from Rattle.layout.specs.Types.Layouts use Layouts
+from Rattle.mir.specs.Meaning use operand_of, place_of
+from Rattle.mir.types use rvalue-Operand as Operand
+from Rattle.o3_tracking.specs.Admitting use is_closed, place_is_closed
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreHidden, Loan, Loans
+from Rattle.to_mid.specs.Internal.Control.Lending use AreCarried
+from Rattle.to_mid.specs.Internal.Control.Overlays use AreGone
+from Rattle.to_mid.specs.Internal.Existing use named_by_place
+from Rattle.to_mid.specs.Internal.Shaped use lacked_by
+from Rattle.to_mid.specs.Internal.Slots use
+    fixed, is_lent_in, is_rooted_in, is_spare_in, is_special_in
+from Rattle.to_mid.specs.Internal.Statements use loans_in, target_of
 from Rattle.to_mid.types use
-    function-Lowering as Lowering, operator-long-Long as Long, shared-Shared as Shared,
-    statement-dispatch-Choice as Choice, statement-dispatch-Group as Group
-from Rattle.x64_refinement.specs.Internal.Uses use arms_uses, body_uses
-from RattleDenotation.Context use as_bits
-from RattleDenotation.Coroutine use from_label, inside_arms
-from RattleDenotation.Denotation use Flow, run_arms, run_body
-from RattleDenotation.Expressions use Locals, read
-from RattleDenotation.Operations use Call, Op
-from RattleLanguage.Options use bind
+    function-Lowering as Lowering, shared-spots-lent-Built as Built,
+    shared-spots-lent-Usage as Usage
 use RattleLanguage.Syntax as Mir
-from RattleTrees.Node use fault, ◌⊕◌
-from RattleTrees.Tree use Tree, node
-from native.Bool use eqb, eqb as Dec-eqb
-from std.Bool use cond, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option as prelude-Option, none as None, some, some as Some
+from RattleTables.Table use IsIn
+from native.List use get_elem?
+from std.Bool use Bool, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub choices_for : (keys : List ℕ) → Label → List Choice
-choices_for [] _ = []
-choices_for (key ∷ keys) to = record { key = key; to = to } ∷ choices_for keys to
+abbrev pub statement_for : Usage → Mir.Statement
+statement_for (Usage.Load local from) = Mir.assign local (Mir.load (place_of from))
+statement_for (Usage.Copy local source) = Mir.assign local (Mir.operand (Mir.copy source))
+statement_for (Usage.Extract local source variant index) =
+    Mir.assign local (Mir.extract (Mir.copy source) variant index)
+statement_for (Usage.Store to source) = Mir.store (place_of to) (Mir.copy source)
 
-abbrev pub chosen : List Choice → Otherwise → (bits : ℕ) → Otherwise
-chosen [] default _ = default
-chosen (first ∷ rest) default bits =
-    let later = chosen rest default bits in
-    cond (eqb first.key bits) (Otherwise.Goto first.to) later
+abbrev pub named_by_usage : Usage → ℕ
+named_by_usage (Usage.Load local from) = max (suc local) (named_by_place from)
+named_by_usage (Usage.Copy local source) = max (suc local) (suc source)
+named_by_usage (Usage.Extract local source _ _) = max (suc local) (suc source)
+named_by_usage (Usage.Store to source) = max (named_by_place to) (suc source)
 
-abbrev pub AreBelow : List Choice → (count : ℕ) → Type 0
-AreBelow choices count =
-    (default : Otherwise) (bits : ℕ) → count ≤ bits → chosen choices default bits ≡ default
+abbrev pub lent_in : Usage → ℕ
+lent_in (Usage.Load local _) = local
+lent_in (Usage.Copy _ source) = source
+lent_in (Usage.Extract _ source _ _) = source
+lent_in (Usage.Store _ source) = source
 
-abbrev pub ChoosesAlike : (rows choices : List Choice) → Otherwise → Type 0
-ChoosesAlike rows choices default =
-    (bits : ℕ) → chosen rows default bits ≡ chosen choices default bits
+abbrev pub IsUsage : Lowering → Usage → Type 0
+IsUsage pass usage = is_lent_in (fixed pass) (lent_in usage) ≡ true
 
-mod _ (pass : Lowering) (there : Loans) (end : Code) (it : Run) (graph : Graph) where
-  -- With no label, MIR faults.
-  abbrev pub IsArm : (run : Locals → Tree (Op ⊕ Call) Flow) → Otherwise → Type 1
-  IsArm run (Otherwise.Goto label) =
-      (code : Code) × (block_at graph label ≡ some code)
-      × Passes it (scope_of pass) (labels_of pass) (leaving there (exits_in pass)) run code end
-  IsArm run Otherwise.Stuck = ((locals : Locals) → run locals ≡ node fault) × Unit {1}
+abbrev pub place_is_read : (is_open : ℕ → Bool) → Usage → Bool
+place_is_read is_open (Usage.Load _ from) = place_is_closed is_open (place_of from)
+place_is_read is_open (Usage.Store to _) = place_is_closed is_open (place_of to)
+place_is_read _ _ = true
 
--- Each arm starts from the same loans, and ends with those that hold at `done`.
-mod _ (old new : Lowering) (before after : Shared) (done : Label) (there : Loans) where
-  abbrev pub WalksArm : Mir.Body → Otherwise → Type 1
-  WalksArm body label =
-      MayLend before.is_generic there
-      → IsWalking old before
-      → CoversBody (storage_of old before) body
-      → (new.out.depth ≡ old.out.depth)
-        × (loans_in new ≡ loans_in old)
-        × Walks old new before after λ it graph _ _.
-          AreUsed it (body_uses body)
-          → IsArm old there (jump_to done) it graph (run_body it.context (types it) body) label
-            × ((number : ℕ)
-                → Resumes old new (labels_of old) (leaving there (exits_in old))
-                    (λ own. from_label own body) it graph (jump_to done) number)
+abbrev pub WritesNoneLent : Lowering → Mir.Statement → Type 0
+WritesNoneLent pass statement =
+    (local : ℕ) → target_of statement ≡ some local → is_special_in (fixed pass) local ≡ false
 
-  abbrev pub WalksArms : Mir.Arms → (old_cases new_cases : List Choice) → Otherwise → Type 1
-  WalksArms arms old_cases new_cases default =
-      MayLend before.is_generic there
-      → IsWalking old before
-      → CoversArms (storage_of old before) arms
-      → (added : List Choice) × (new_cases ≡ old_cases ++ added)
-        × (new.out.depth ≡ old.out.depth)
-        × (loans_in new ≡ loans_in old)
-        × Walks old new before after λ it graph _ _.
-          AreUsed it (arms_uses arms)
-          → ((bits : ℕ)
-              → IsArm old there (jump_to done) it graph (run_arms it.context (types it) arms bits)
-                  (chosen added default bits))
-            × ((number : ℕ)
-                → Resumes old new (labels_of old) (leaving there (exits_in old))
-                    (λ own. inside_arms own arms) it graph (jump_to done) number)
+abbrev pub WritesNoRoot : Lowering → Mir.Statement → Type 0
+WritesNoRoot pass statement =
+    (local : ℕ) → target_of statement ≡ some local → is_rooted_in (fixed pass) local ≡ false
 
-abbrev pub IsWordSized : Lowering → Mir.Operand → Type 0
-IsWordSized pass source =
-    (written : Ty) × (operand_type (types_of pass) source ≡ ty_of written)
-    × ((covers_local (ty_of written) ≡ true)
-        ⊎ ((size : ℕ) × HasSize pass.layouts.now written size × size ≤ 8))
+-- All but the field at `lent`, counting from `index`.
+abbrev pub AreSizedFrom : Layouts → (lent index : ℕ) → List Operand → Type 0
+AreSizedFrom _ _ _ [] = Unit
+AreSizedFrom layouts lent index (first ∷ rest) =
+    (¬ (index ≡ lent) → lacked_by layouts first ≡ 0) × AreSizedFrom layouts lent (suc index) rest
 
-abbrev pub IsLonger : Lowering → Mir.Operand → Type 0
-IsLonger pass source =
-    (written : Ty) × (operand_type (types_of pass) source ≡ ty_of written)
-    × (size : ℕ) × HasSize pass.layouts.now written size
-    × 8 < size
+pub record IsBuilt (pass : Lowering) (built : Built) : Type 0 where
+  pub is_lent : is_lent_in (fixed pass) built.lent ≡ true
+  pub is_field : get_elem? built.fields built.index ≡ some (Operand.Copy built.lent)
+  pub are_sized : AreSizedFrom pass.layouts.now built.index 0 built.fields
 
--- The code goes to the block that the operand's bits pick.
-pub record Dispatches (pass : Lowering) (source : Mir.Operand) (cases : List Choice)
-    (default : Otherwise) (it : Run) (graph : Graph) (from to : Code) : Type 1 where
-  pub goes : (known : Known) (now : MirState) (bits : ℕ)
-      → is_closed it.plan.is_open source ≡ true
-      → IsSettled it (scope_of pass) known now
-      → bind (read it.context known.locals source) as_bits ≡ some bits
-      → (label : Label) (code : Code) → chosen cases default bits ≡ Otherwise.Goto label
-      → block_at graph label ≡ some code
-      → Steps it now from code (Shows it known now) (Shows it known now)
+abbrev pub AreClosedFrom : (is_open : ℕ → Bool) (lent index : ℕ) → List Operand → Type 0
+AreClosedFrom _ _ _ [] = Unit
+AreClosedFrom is_open lent index (first ∷ rest) =
+    (¬ (index ≡ lent) → is_closed is_open (operand_of first) ≡ true)
+    × AreClosedFrom is_open lent (suc index) rest
 
-abbrev pub LowersDispatch : (old new : Lowering) → Mir.Operand → List Choice → Otherwise → Type 1
-LowersDispatch old new source cases default =
-    IsReady old
-    → (setting new ≡ setting old)
-      × (new.out.depth ≡ old.out.depth)
-      × Achieves old new (Dispatches old source cases default)
+-- The code can read those fields.
+abbrev pub AreReadFrom : Lowering → (lent index : ℕ) → List Operand → Type 0
+AreReadFrom pass lent index fields =
+    AreSizedFrom pass.layouts.now lent index fields
+    × ((is_gone : ℕ → Bool) → AreGone pass is_gone → AreClosedFrom is_gone lent index fields)
 
--- ## Keys of two words
+pub record CanBuild (pass : Lowering) (rvalue : Mir.Rvalue) (place : Mir.Place) (built : Built)
+    : Type 0 where
+  pub is_built : IsBuilt pass built
+  pub stated : Mir.Ty
+  pub is_value : rvalue ≡ Mir.construct stated built.variant (map operand_of built.fields)
+  pub reads : (is_gone : ℕ → Bool)
+      → AreGone pass is_gone
+      → (place_is_closed is_gone place ≡ true) × AreClosedFrom is_gone built.index 0 built.fields
 
-abbrev pub low_case : Choice → Case
-low_case choice = record { key = choice.key % 2 ^ 64; to = choice.to }
-
-abbrev pub with_high : (high : ℕ) → List Choice → List Case
-with_high _ [] = []
-with_high high (first ∷ rest) =
-    let others = with_high high rest in
-    cond (eqb (first.key / 2 ^ 64) high) (low_case first ∷ others) others
-
--- Those of the first group with this high word.
-abbrev pub cases_at : (high : ℕ) → List Group → List Case
-cases_at _ [] = []
-cases_at high (first ∷ rest) = cond (eqb first.high high) first.cases (cases_at high rest)
-
-abbrev pub position_of : (high : ℕ) → List Group → (first : ℕ) → prelude-Option ℕ
-position_of _ [] _ = None
-position_of high (own ∷ rest) first =
-    cond (eqb own.high high) (Some first) (position_of high rest (suc first))
-
-abbrev pub AreFound : List Group → (positions : List (ℕ × ℕ)) → Type 0
-AreFound groups positions =
-    (high : ℕ) → value_of (Dec-eqb high) positions ≡ position_of high groups 0
-
-abbrev pub halves_for : (locals : ℕ) → Operand → Long
-halves_for _ (Operand.WideConstant _ bits) = record {
-  low = Word.Imm (bits % 2 ^ 64);
-  high = Word.Imm (bits / 2 ^ 64);
-}
-halves_for locals source = pair_for locals source
-
-mod _ (low : Reg) (default : Otherwise) (graph : Graph) where
-  -- Each case leads to the block that switches among its group.
-  abbrev pub Enter : List Group → List Case → Type 0
-  Enter [] entries = entries ≡ []
-  Enter (_ ∷ _) [] = ⊥
-  Enter (group ∷ groups) (entry ∷ entries) =
-      (entry.key ≡ group.high)
-      × (block_at graph entry.to ≡ some (switch_on low.id group.cases default))
-      × Enter groups entries
-
-pub record Routes (low high : Reg) (default : Otherwise) (graph : Graph) (choices : List Choice)
-    (from : Code) : Type 0 where
-  pub start : Label
-  pub groups : List Group
-  pub entries : List Case
-  pub jumps : from ≡ jump_to start
-  pub by_high : block_at graph start ≡ some (switch_on high.id entries default)
-  pub by_low : Enter low default graph groups entries
-  pub are_grouped : (own : ℕ) → cases_at own groups ≡ with_high own choices
+-- The pass keeps the loans that MIR can't reach, and these are the others that it needs.
+pub record Parts (old new : Lowering) (lent : Loans) : Type 0 where
+  pub is_new : new ≡ record old { loans = new.loans }
+  pub are_kept : AreAmong (loans_in new) (loans_in old) × AreHidden (loans_in new)
+  pub are_plain :
+      (loan : Loan) → IsIn loan (loans_in new) → is_spare_in (fixed old) loan.local ≡ false
+  pub are_lent :
+      AreAmong lent (loans_in old) × AreCarried (fixed old) (is_spare_in (fixed old)) lent

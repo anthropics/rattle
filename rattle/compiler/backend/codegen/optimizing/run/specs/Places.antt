@@ -1,22 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where the words of a call travel.
-from Prim.Native.Nat use ℕ
-from Rattle.wide_run.specs.Steps use Act
-from std.Bool use Bool
-from std.List use List
-from std.Option use Option
+-- What the middle languages read from a processor's state.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.wide_run.specs.Places use Where, gpr, stack, vec
+from RattleLemmas.Memory use executable, load_bytes, readable, shared, unmapped, writable
+from RattleLemmas.Processor use Architecture, Core
+from std.Bool use Bool, false, true
 
--- a general register, a vector register, or the nth word of the arguments on the stack
-pub data Where : Type 0 where
-  gpr vec stack : ℕ → Where
+abbrev pub sp : {I : Architecture} → Core I → ℕ
+sp {I} c = c.gpr I.sp
 
--- where a function's words travel, and how many words of the stack its arguments take
-pub record Places : Type 0 where
-  pub params : List Where
-  pub results : List Where
-  pub words : ℕ
-  pub in_line : Bool  -- whether the call is written in line, where it changes only its results
-  pub leaves : Bool  -- whether the callee may overwrite the bytes of the caller's area
-  pub step : Option Act  -- the step on a shared word that the function takes, if it is one
+abbrev pub read_only : {I : Architecture} → Core I → ℕ → Bool
+read_only c x = elim (c.perm x) [
+  | unmapped ↦ false
+  | shared ↦ false
+  | readable ↦ true
+  | writable ↦ false
+  | executable ↦ true
+]
+
+-- ---- values in words
+abbrev pub Within : ℕ → ℕ → ℕ → Type 0
+Within a n x = (a ≤ x) × (x < a + n)
+
+mod _ {I : Architecture} where
+  -- as the callee finds it, above what the call pushed
+  abbrev pub word_at : Core I → Where → ℕ
+  word_at c (gpr r) = c.gpr r
+  word_at c (vec x) = c.vec x % 2 ^ 64
+  word_at c (stack k) = load_bytes c.mem 8 (sp c + I.pushed + 8 * k)

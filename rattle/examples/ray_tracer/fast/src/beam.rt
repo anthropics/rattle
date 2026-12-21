@@ -1,116 +1,78 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A beam is a moving box that holds all of a pixel's rays. What it misses, they all miss.
+//! Where rays meet blocks.
 
-use crate::PACKETS;
-use crate::boxes::Boxes;
-use crate::rays::{FAR, Rays};
+use crate::boxes::{Boxes, HALFWAY};
+use crate::rays::{Landing, Meeting, Rays};
 use crate::spans::Span;
-use lanes::{Flags, Floats, Set, Vectors};
+use lanes::{Floats, Vectors};
 
-ghost { from Rattle.fast.specs.Beams use Culls, IsBeamOf, IsHull, IsPast, IsWidened, edge };
+ghost { from Rattle.fast.specs.Shapes use AllLand, AllMeet, Encloses, IsBlockOf };
+ghost { from Rattle.fast.specs.Slabs use IsFace, IsSlab };
 
-/// No edge gets this far while a ray is in the scene.
-const BEYOND: f32 = 2.0 * FAR;
-
-/// On each axis, every ray stays between two edges.
-#[derive(Clone, Copy)]
-pub struct Beam {
-    pub low: Edge,
-    pub high: Edge,
-}
-
-/// The beam's low or high corner. At the time `gone`, which may be past, it is far below the scene
-/// if it is the low one, and far above if it is the high one.
-#[derive(Clone, Copy)]
-pub struct Edge {
-    pub from: Vectors,
-    pub inverse: Vectors,
-    pub gone: Vectors,
-}
-
-impl<level l> Beam
-where
-    l >= 1,
-    logic l
-{
-    #[inline(never)]
-    pub fn around(rays: &[Rays; PACKETS], packets: Set) -> Beam
-        ensures { IsBeamOf rays.now packets result }
-    {
-        let (mut from, mut toward) = (Boxes::empty(), Boxes::empty());
-        for k in packets {
-            let live = rays[k].t.is_positive();
-            from = from.widened(rays[k].from, live);
-            toward = toward.widened(rays[k].toward, live);
-        }
-        let (from, toward) = (from.hull(), toward.hull());
-        let low = Edge::new(from.low, toward.low, -BEYOND);
-        Beam {
-            low,
-            high: Edge::new(from.high, toward.high, BEYOND),
-        }
-    }
-
-    #[inline(always)]
-    pub fn meet(&self, boxes: &Boxes) -> Flags
-        ensures { Culls self.now boxes.now result }
-    {
-        let (above, below) = (self.high.past(boxes.low), self.low.past(boxes.high));
-        above.and(below).before(Floats::all(FAR)).met
-    }
-}
-
-impl<level l> Edge
+impl<level l> Boxes
 where
     l >= 1,
     logic l
 {
     #[inline(always)]
-    fn new(from: Vectors, toward: Vectors, beyond: f32) -> Edge
-        ensures { result ≡ edge from toward beyond }
+    pub fn meet(&self, rays: &Rays) -> Meeting
+        ensures { AllMeet Encloses IsBlockOf self.now rays.now result }
     {
-        Edge {
-            from,
-            inverse: Vectors::all(1.0) / toward,
-            gone: Vectors::all(beyond) / toward,
+        let x = Boxes::slab(self.low.x, self.high.x, rays.from.x, rays.inverse.x);
+        let y = Boxes::slab(self.low.y, self.high.y, rays.from.y, rays.inverse.y);
+        let z = Boxes::slab(self.low.z, self.high.z, rays.from.z, rays.inverse.z);
+        x.and(y.and(z)).before(rays.t)
+    }
+
+    #[inline(always)]
+    fn slab(low: Floats, high: Floats, from: Floats, inverse: Floats) -> Span
+        ensures { IsSlab low high from inverse result }
+    {
+        Span::between((low - from) * inverse, (high - from) * inverse)
+    }
+
+    /// A ray needn't recall which face it came in by. The spec lets it bounce off the nearest.
+    #[inline(always)]
+    pub fn land(&self, rays: &Rays) -> Landing
+        ensures { AllLand IsBlockOf self.now rays.now result }
+    {
+        let stop = rays.from + rays.toward * rays.t;
+        let x = Boxes::face(self.low.x, self.high.x, stop.x, rays.toward.x);
+        let y = Boxes::face(self.low.y, self.high.y, stop.y, rays.toward.y);
+        let z = Boxes::face(self.low.z, self.high.z, stop.z, rays.toward.z);
+        let (on_x, on_y) = (
+            y.height.max(z.height).below(x.height),
+            z.height.below(y.height),
+        );
+        let normal = Vectors {
+            x: x.normal.only(on_x),
+            y: y.normal.only(!on_x & on_y),
+            z: z.normal.only(!on_x & !on_y),
+        };
+        let height = x.height.max(y.height.max(z.height));
+        Landing {
+            point: stop + normal * (Floats::all(HALFWAY) - height),
+            normal,
         }
     }
 
-    /// The times at which a high edge is above this corner, or a low edge is below it.
     #[inline(always)]
-    fn past(&self, corner: Vectors) -> Span
-        ensures { IsPast self.now corner result }
+    fn face(low: Floats, high: Floats, stop: Floats, speed: Floats) -> Face
+        ensures { IsFace low high stop speed result }
     {
-        let t = (corner - self.from) * self.inverse;
-        let x = Span::between(t.x, self.gone.x);
-        let y = Span::between(t.y, self.gone.y);
-        let z = Span::between(t.z, self.gone.z);
-        x.and(y.and(z))
+        let rises = speed.is_positive();
+        Face {
+            normal: Floats::select(rises, Floats::all(-1.0), Floats::all(1.0)),
+            height: Floats::select(rises, low - stop, stop - high),
+        }
     }
 }
 
-impl Boxes {
-    /// An idle lane becomes a NaN, which loses every comparison.
-    #[inline(always)]
-    fn widened(self, point: Vectors, live: Flags) -> Boxes
-        ensures { IsWidened self point live result }
-    {
-        let point = Vectors::select(live, point, Vectors::all(f32::NAN));
-        Boxes {
-            low: point.min(self.low),
-            high: point.max(self.high),
-        }
-    }
-
-    #[inline(always)]
-    fn hull(self) -> Boxes
-        ensures { IsHull self result }
-    {
-        Boxes {
-            low: self.low.least(),
-            high: self.high.most(),
-        }
-    }
+/// The side of a slab that is turned to a ray, and how far above it the ray has stopped.
+#[derive(Clone, Copy)]
+pub struct Face {
+    pub normal: Floats,
+    pub height: Floats,
 }

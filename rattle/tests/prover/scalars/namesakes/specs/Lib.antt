@@ -1,10 +1,44 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from Rattle.namesakes.types use Dir, E, N, N-Constant, W
+//! Constants and statics that have the names of variants.
 
-abbrev pub cost : Dir → ℕ
-cost E = 0
-cost (N steps) = steps
-cost W = N-Constant
+pub const E: u8 = 2;
+const N: u8 = 7;
+static END: u8 = 9;
+
+#[derive(Clone, Debug, Drop, PartialEq)]
+pub enum Dir {
+    E,
+    N(u8),
+    W,
+}
+
+#[derive(Drop)]
+pub enum Route {
+    END,
+    Step(Option<Box<Route>>),
+}
+
+pub fn east() -> (Dir, u8)
+    ensures { result ≡ (types.E, types.E-Constant) }
+{
+    (Dir::E, E)
+}
+
+pub fn cost(dir: Dir) -> u8
+    ensures { result ≡ specs.cost dir }
+{
+    match dir {
+        Dir::E => 0,
+        Dir::N(steps) => steps,
+        Dir::W => N,
+    }
+}
+
+pub fn empty() -> Route
+    ensures variant { result ≡ types.Route.END }
+    ensures value { types.END-Constant ≡ 9 }
+{
+    Route::END
+}

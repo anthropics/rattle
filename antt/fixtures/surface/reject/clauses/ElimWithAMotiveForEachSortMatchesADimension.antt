@@ -1,10 +1,7 @@
--- expect: reject [TypeMismatch] a
+-- expect: reject [BoundaryMismatch] a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: it is a dimension, which a pattern binds and does not match
--- message: write a variable or `_` for the dimension `i`
--- code: match-pattern-at-a-dimension a
--- A path constructor's dimension is bound, not matched: refused at the pattern, as under one motive (matches §15.3).
+-- The case of a path constructor of the sort that the scrutinee is NOT of is held to its boundary like any other: at `i = 0` it must be `wr`'s case.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -42,4 +39,4 @@ mutual
     np : (c : K) (i : 𝕀) → N [ i = 0 ↦ wr c | i = 1 ↦ wr c ]
 
 a : K → ℕ
-a x = elim x as (λ _. ℕ) (λ _. ℕ) [ k0 ↦ zero | kn (n → h) ↦ h | lf ↦ zero | wr c ↦ zero | np c (i , j) ↦ zero ]
+a x = elim x as (λ _. ℕ) (λ _. ℕ) [ k0 ↦ zero | kn (n → h) ↦ h | lf ↦ zero | wr c ↦ zero | np c i ↦ suc zero ]

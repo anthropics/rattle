@@ -1,165 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the tactic leaves of `patterns.rt`.
+-- The goals of `str/scanning.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod Patterns {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
-from Rattle.core.contracts {𝓁} use array-Emptying-Value as Emptying
+mod Scanning {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.specs.Lemmas.Written use impossible
-from Rattle.core.specs.Sequences.Array use MayStep, Steps
-from Rattle.core.specs.Unsafe.Slot use AreFull, contents, filled
-from native.List use drop, length, replicate, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use Lift
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.core.specs.Traits.Hash use gathered, read_u64, shifted
+from native.Bits use bit_and-div-two-pow, bit_and_step, bit_or_comm, mul-two-pow-bit_or
+from native.List use get_elem?-eq-get_or, get_or
+from std.List use List
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-mod _ {T : Type 0} where
-  filled_are_full : (items : List T) → AreFull (filled items)
-  filled_are_full [] _ e = absurd (grind only e)
-  filled_are_full (item ∷ _) zero e =
-      let clash : some (some item) ≡ some none = e in
-      absurd (cc only clash)
-  filled_are_full (_ ∷ rest) (suc i) e = filled_are_full rest i e
+joined : (low byte bits : ℕ)
+    → low < 2 ^ bits
+    → byte * 2 ^ bits < 2 ^ 64
+    → bit_or low (shifted byte bits) ≡ byte * 2 ^ bits + low
+joined low byte bits below fits =
+    let whole : shifted byte bits ≡ byte * 2 ^ bits = omega only fits in
+    ap (bit_or low) whole ∙ bit_or_comm _ _ ∙ mul-two-pow-bit_or bits byte low below
 
-  contents-filled : (items : List T) → contents (filled items) ≡ items
-  contents-filled [] = refl
-  contents-filled (item ∷ rest) = ap (λ others. item ∷ others) (contents-filled rest)
+abbrev AreBytes : List ℕ → (end : ℕ) → Type 0
+AreBytes bytes end = (i : ℕ) → end - 8 ≤ i → i < end → get_or bytes i 0 < 256
 
-  front_is_full : (count : ℕ) (slots : List (Option T)) → AreFull slots → AreFull (take count slots)
-  front_is_full zero _ _ = filled_are_full []
-  front_is_full (suc _) [] _ = filled_are_full []
-  front_is_full (suc count) (_ ∷ rest) full = elim [
-    | zero ↦ full 0
-    | suc i ↦ front_is_full count rest (λ j. full (suc j)) i
-  ]
+abbrev summed : (bytes : List ℕ) (end n : ℕ) → ℕ
+summed bytes end zero = get_or bytes (end - 8) 0
+summed bytes end (suc n) = get_or bytes (end - (8 - suc n)) 0 * 2 ^ (8 * suc n) + summed bytes end n
 
-  rest_is_full : (count : ℕ) (slots : List (Option T)) → AreFull slots → AreFull (drop count slots)
-  rest_is_full zero _ full = full
-  rest_is_full (suc _) [] full = full
-  rest_is_full (suc count) (_ ∷ rest) full = rest_is_full count rest λ j. full (suc j)
+as_a_sum : (bytes : List ℕ) (end : ℕ)
+    → 8 ≤ end
+    → AreBytes bytes end
+    → read_u64 bytes end ≡ summed bytes end 7
+unfolding read_u64
+as_a_sum bytes end long each =
+    let b0 = each (end - 8) omega omega in
+    let b1 = each (end - 7) omega omega in
+    let b2 = each (end - 6) omega omega in
+    let b3 = each (end - 5) omega omega in
+    let b4 = each (end - 4) omega omega in
+    let b5 = each (end - 3) omega omega in
+    let b6 = each (end - 2) omega omega in
+    let b7 = each (end - 1) omega omega in
+    let step =
+      λ (n : ℕ) (e : gathered bytes end 8 n ≡ summed bytes end n)
+          (below : summed bytes end n < 2 ^ (8 * suc n))
+          (fits : get_or bytes (end - (8 - suc n)) 0 * 2 ^ (8 * suc n) < 2 ^ 64).
+        let byte = get_or bytes (end - (8 - suc n)) 0 in
+        ap (λ low. bit_or low (shifted byte (8 * suc n))) e
+        ∙ joined _ byte (8 * suc n) below fits in
+    let half = step 2 (step 1 (step 0 refl omega omega) omega omega) omega omega in
+    step 6 (step 5 (step 4 (step 3 half omega omega) omega omega) omega omega) omega omega
 
-  length_of_rest : (count : ℕ) (slots : List (Option T))
-      → length (drop count slots) ≡ length slots - count
-  length_of_rest zero slots = let same : length slots ≡ length slots - 0 = omega in same
-  length_of_rest (suc count) [] = let same : 0 ≡ 0 - suc count = omega in same
-  length_of_rest (suc count) (_ ∷ rest) =
-      let same : length rest - count ≡ suc (length rest) - suc count = omega in
-      length_of_rest count rest ∙ same
+is_clear : (word mask k : ℕ) → bit_and word mask ≡ 0 → mask / 2 ^ k % 2 ≡ 1 → word / 2 ^ k % 2 ≡ 0
+is_clear word mask k is_zero is_set =
+    let moved : bit_and (word / 2 ^ k) (mask / 2 ^ k) ≡ 0 =
+      grind only (bit_and-div-two-pow k word mask, is_zero) in
+    grind only (bit_and_step (word / 2 ^ k) (mask / 2 ^ k), moved, is_set)
 
-  contents_in_two : (count : ℕ) (slots : List (Option T))
-      → contents slots ≡ contents (take count slots) ++ contents (drop count slots)
-  contents_in_two zero _ = refl
-  contents_in_two (suc _) [] = refl
-  contents_in_two (suc count) (none ∷ rest) = contents_in_two count rest
-  contents_in_two (suc count) (some item ∷ rest) =
-      ap (λ others. item ∷ others) (contents_in_two count rest)
+are_ascii : (bytes : List ℕ) (end : ℕ)
+    → 8 ≤ end
+    → AreBytes bytes end
+    → bit_and (read_u64 bytes end) 0x8080_8080_8080_8080 ≡ 0
+    → (i : ℕ) → end - 8 ≤ i
+    → i < end
+    → get_or bytes i 0 < 0x80
+are_ascii bytes end long each is_zero i low high =
+    let b0 = each (end - 8) (omega only long) (omega only long) in
+    let b1 = each (end - 7) (omega only long) (omega only long) in
+    let b2 = each (end - 6) (omega only long) (omega only long) in
+    let b3 = each (end - 5) (omega only long) (omega only long) in
+    let b4 = each (end - 4) (omega only long) (omega only long) in
+    let b5 = each (end - 3) (omega only long) (omega only long) in
+    let b6 = each (end - 2) (omega only long) (omega only long) in
+    let b7 = each (end - 1) (omega only long) (omega only long) in
+    let clear = λ (k : ℕ).
+        is_clear (summed bytes end 7) 0x8080_8080_8080_8080 k
+          (cc only (is_zero, as_a_sum bytes end long each)) in
+    let a0 : get_or bytes (end - 8) 0 < 0x80 =
+      omega only (clear 7 refl, b0, b1, b2, b3, b4, b5, b6, b7) in
+    let a1 : get_or bytes (end - 7) 0 < 0x80 =
+      omega only (clear 15 refl, b0, b1, b2, b3, b4, b5, b6, b7) in
+    let a2 : get_or bytes (end - 6) 0 < 0x80 =
+      omega only (clear 23 refl, b0, b1, b2, b3, b4, b5, b6, b7) in
+    let a3 : get_or bytes (end - 5) 0 < 0x80 =
+      omega only (clear 31 refl, b0, b1, b2, b3, b4, b5, b6, b7) in
+    let a4 : get_or bytes (end - 4) 0 < 0x80 =
+      omega only (clear 39 refl, b0, b1, b2, b3, b4, b5, b6, b7) in
+    let a5 : get_or bytes (end - 3) 0 < 0x80 =
+      omega only (clear 47 refl, b0, b1, b2, b3, b4, b5, b6, b7) in
+    let a6 : get_or bytes (end - 2) 0 < 0x80 =
+      omega only (clear 55 refl, b0, b1, b2, b3, b4, b5, b6, b7) in
+    let a7 : get_or bytes (end - 1) 0 < 0x80 =
+      omega only (clear 63 refl, b0, b1, b2, b3, b4, b5, b6, b7) in
+    grind only (low, high, long, a0, a1, a2, a3, a4, a5, a6, a7)
 
-pub patterns-open-invariant_of-result : needs.patterns-open-invariant_of-result-goal
-patterns-open-invariant_of-result _ it = record {
-  full = subst AreFull (sym it.fill_array.ensures.value) (filled_are_full it.args.items);
-  count = it.ranges-returned-room-field-0.room-field-0-length;
-}
+pub str-scanning-is_ascii_word-returns : needs.str-scanning-is_ascii_word-returns-goal
+str-scanning-is_ascii_word-returns it is_true =
+    are_ascii it.args.bytes.now it.args.end it.requires.0 it.read_u64.ensures.are_bytes
+      (grind only (is_true, it.read_u64.ensures.is))
 
-pub patterns-open-returns : needs.patterns-open-returns-goal
-patterns-open-returns _ it = ap contents it.fill_array.ensures.value ∙ contents-filled it.args.items
-
-pub patterns-take-take-requires : needs.patterns-take-take-requires-goal
-patterns-take-take-requires _ it is_empty =
-    subst AreFull it.split_first_mut-first.ensures.before it.invariant_of-left.full 0
-      (ap some is_empty)
-
-pub patterns-take-invariant_of-result : needs.patterns-take-invariant_of-result-goal
-patterns-take-invariant_of-result g it =
-    let split = it.split_first_mut-first.ensures in
-    let sum : g.N ≡ 1 + g.M = it.requires in
-    record {
-      full = λ i. subst AreFull split.before it.invariant_of-left.full (suc i);
-      count = omega only (sum, split.count, it.invariant_of-left.count);
-    }
-
-pub patterns-take_several-take_each-requires-clause-full :
-    needs.patterns-take_several-take_each-requires-clause-full-goal
-patterns-take_several-take_each-requires-clause-full g it =
-    subst AreFull (sym it.split_at_mut-front.ensures.front)
-      (front_is_full g.K it.fields_of-left.slots.old it.invariant_of-left.full)
-
-pub patterns-take_several-invariant_of-result : needs.patterns-take_several-invariant_of-result-goal
-patterns-take_several-invariant_of-result g it =
-    let rest = it.split_at_mut-front.ensures.rest in
-    let sum : g.N ≡ g.K + g.M = it.requires in
-    record {
-      full = subst AreFull (sym rest)
-          (rest_is_full g.K it.fields_of-left.slots.old it.invariant_of-left.full);
-      count = omega only (sum, ap length rest, it.invariant_of-left.count,
-        length_of_rest g.K it.fields_of-left.slots.old);
-    }
-
-pub patterns-take_several-returns : needs.patterns-take_several-returns-goal
-patterns-take_several-returns g it =
-    let split = it.split_at_mut-front.ensures in
-    let front = it.take_each.ensures.value ∙ ap contents split.front in
-    it.fields_of-left.is
-    ∙ contents_in_two g.K it.fields_of-left.slots.old
-    ∙ sym λ i. front i ++ contents (split.rest i)
-
--- ---- Emptying some slots into an array
-
-mod _ (T : Type 0) where
-  abbrev HasFirst : Emptying T → Unit {0} → Type 𝓁
-  HasFirst it _ =
-      Lift {0, 𝓁} ((item : T) × (others : List (Option T)) × (it.rest.old ≡ some item ∷ others))
-
-  abbrev TakesFirst : Emptying T → Unit {0} → T → Emptying T → Type 𝓁
-  TakesFirst it _ item after = Lift {0, 𝓁} (it.rest.old ≡ some item ∷ after.rest.old)
-
-  first_of : (slots : List (Option T)) (count : ℕ)
-      → AreFull slots
-      → length slots ≡ suc count
-      → (item : T) × (others : List (Option T)) × (slots ≡ some item ∷ others)
-  first_of [] count _ e = let never : 0 ≡ suc count = e in absurd (omega only never)
-  first_of (none ∷ _) _ full _ = absurd (full 0 refl)
-  first_of (some item ∷ others) _ _ _ = (item, others, refl)
-
-  may_empty : (count : ℕ) (it : Emptying T)
-      → AreFull it.rest.old
-      → length it.rest.old ≡ count
-      → MayStep HasFirst TakesFirst it (replicate count tt)
-  unfolding replicate
-  may_empty zero _ _ _ = tt
-  may_empty (suc count) it full e =
-      (record { lower = first_of it.rest.old count full e },
-        λ _ next took.
-          let fewer : suc (length next.rest.old) ≡ suc count = sym (ap length took.lower) ∙ e in
-          may_empty count next (λ i. subst AreFull took.lower full (suc i)) (omega only fewer))
-
-  empties : (count : ℕ) (it : Emptying T) (taken : List T)
-      → length it.rest.old ≡ count
-      → Steps TakesFirst it (replicate count tt) taken
-      → taken ≡ contents it.rest.old
-  unfolding replicate
-  empties zero it [] e _ =
-      (elim it.rest.old as (λ all. length all ≡ 0 → [] ≡ contents all) [
-        | [] ↦ λ _. refl
-        | _ ∷ _ ↦ λ never. absurd omega
-      ])
-        e
-  empties (suc count) it (item ∷ taken) e (next, took, later) =
-      let fewer : suc (length next.rest.old) ≡ suc count = sym (ap length took.lower) ∙ e in
-      ap (λ others. item ∷ others) (empties count next taken (omega only fewer) later)
-      ∙ sym (ap contents took.lower)
-  empties zero _ (_ ∷ _) _ never = impossible never
-  empties (suc _) _ [] _ never = impossible never
-
-pub array-take_each-step_through-requires : needs.array-take_each-step_through-requires-goal
-array-take_each-step_through-requires g it =
-    let slots = record it.args.slots { new = it.borrow-step_through.new } in
-    may_empty g.T.Value g.N (record { rest = slots }) it.requires.full it.requires.count
-
-pub array-take_each-returns : needs.array-take_each-returns-goal
-array-take_each-returns g it =
-    let slots = record it.args.slots { new = it.borrow-step_through.new } in
-    empties g.T.Value g.N (record { rest = slots }) it.step_through.result it.requires.count
-      it.step_through.ensures.value
+pub str-scanning-skip_ascii-loop-index-preserved :
+    needs.str-scanning-skip_ascii-loop-index-preserved-goal
+str-scanning-skip_ascii-loop-index-preserved it =
+    let here = get_elem?-eq-get_or it.args.bytes.now 0 {n = it.loop-index.index} in
+    (grind, λ i low high. grind (here, it.loop-index.invariant.1 i))

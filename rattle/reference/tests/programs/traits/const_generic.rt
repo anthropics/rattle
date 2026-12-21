@@ -3,10 +3,10 @@
 
 //= returns 0
 
-trait A {}
-impl<const N: usize> A for [u8; N] {}
-fn g<T: A>() {}
+fn g<A, R, F: Fn(A) -> R>(_: &F) -> Option<R> { None }
+fn f(x: u8) -> bool { true }
 fn main() -> u8 {
-    g::<[u8; 3]>();
+    let p: fn(u8) -> bool = f;
+    let _: Option<bool> = g(&p);
     0
 }

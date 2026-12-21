@@ -1,359 +1,520 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each way of adding to a graph keeps it in order.
+-- A plan's steps work out its roots.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.mir.specs.Types.Items.ItemGenerics use Generics as mir_generics-Generics
-from Rattle.mir.specs.Types.TyTerm use Term as mir_term-Term
-from Rattle.mir.types use
-    ty-Format as Format, ty-IntTy as IntTy, ty-Term as mir_term-Term-variants, ty-Ty as mir_ty-Ty
-from Rattle.recipes.specs.Cells use Each
-from Rattle.recipes.specs.Functions use Enters, IsScopeGraph
-from Rattle.recipes.specs.Graphs use
-    AddsAnswer, AddsAsk, AddsTerm, Call, Evaluates, Formula, IsGraphOf, Values, argument_of, built,
-    call_on, gone_out, gone_to, next_node, no_values, scalar_for, scalar_number, value_for,
-    with_answer, with_argument, with_arguments, with_holder, with_node, with_outer, with_risky,
-    with_term
-from Rattle.recipes.specs.Lemmas.Lists use all_along, bound_from
-from Rattle.recipes.specs.Loops use Repeats, again, never, times
-from Rattle.recipes.specs.Order use AreAmong, IsAmong, IsOrdered, held_in, uses_of
-from Rattle.recipes.specs.Slots use is_risky
-from Rattle.recipes.specs.Types.ScopeDescent use Descent
-from Rattle.recipes.specs.Types.SlotsAsk use Ask
-from Rattle.recipes.specs.Types.SlotsWants use Wants
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.recipes.specs.Graphs use Call
+from Rattle.recipes.specs.Lemmas.Following use
+    Acts, AreAllowed, Follows, acts, copies_in, follows_both, is_done, takes_step
+from Rattle.recipes.specs.Lemmas.Lists use all_of_both, at_either, second_at, the
+from Rattle.recipes.specs.Lemmas.Lying use Site, Spells, spells_none, spells_step, step_of
+from Rattle.recipes.specs.Lemmas.Results use
+    AreResults, AreTerms, GiveValues, Gives, IsResult, Results, World, action_of, computes,
+    found_in, gives_only, is_argument, is_node, is_plain_table, is_scalar_table, lacks_input,
+    lifted, makes_term, root_fails, source_of, takes_argument, value_in
+from Rattle.recipes.specs.Loops use
+    Reaches, Repeats, again, goes_on, never, no_pairs, one_more, stays
+from Rattle.recipes.specs.Plans use
+    AreHeld, AreNeeded, IsHeld, IsNeeded, IsPlan, Marks, MayPlace, MaySpread, Places, PlacesNeeded,
+    Planned, as_input, cell_operand, limit_of, unplanned
 from Rattle.recipes.types use
-    form-Shape as Shape, graph-Holder as Holder, graph-Operation as Operation, graph-Value as Value
-from Rattle.table_linking.specs.Written use Use
-from RattleLanguage.Options use traverse
-from RattleLists.Cases use either_way, not_none, same_some
-from RattleLists.Elements use front_or_end
-from RattleLists.Members use in_at, in_parts
-from RattleLists.Traversals use traversed
+    data-Operand as Operand, graph-Operation as Operation, graph-Value as Value
+from RattleLanguage.Options use all, bind, is_some, traverse
+from RattleLanguage.Syntax use FunctionId
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Callee
+from RattleLists.Cases use is_there, none_or_some, not_none, same_found, same_some
+from RattleLists.Elements use is_below, passes_at, same_or_set
+from RattleLists.Members use at_in, in_at, in_front, in_parts, last_is_in
+from RattleLists.Tests use among
+from RattleTables.Format use marked
+from RattleTables.Recipe use AreDestinations
+from RattleTables.Requests use FieldPath
+from RattleTables.Steps use
+    Found, Progress, Source, Step, a_plain_type, a_scalar, a_table, as_value, assigned, assigns,
+    destinations, from_argument, from_register, from_slot, is_term, lays_out, no_progress,
+    result_of, taking_argument
 from RattleTables.Table use IsIn
-from native.Bool use ltb
-from native.List use get_elem?, length, length-append
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
+from native.Bool use eqb, ltb
+from native.Decide use dec_lt
+from native.List use get_elem?, length, lengths, replicate
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use refl, subst, subst⁻¹, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-among_more : {few many : ℕ} → few ≤ many → (it : Value) → IsAmong few it → IsAmong many it
-among_more more (Value.Node _) inside = omega only (more, inside)
-among_more _ (Value.Scalar _) inside = inside
-among_more _ (Value.Argument _) _ = tt
-among_more _ (Value.Plain _) _ = tt
+abbrev pub cell_source : (first cell : ℕ) → Source
+cell_source first cell = source_of (cell_operand first cell)
 
-mod _ {count : ℕ} where
-  pub none_among : AreAmong count []
-  none_among = record { each = λ _ never. absurd never }
+pub cell_cases : (first cell : ℕ)
+    → (cell < 32 × (cell_source first cell ≡ from_register cell))
+      ⊎ (32 ≤ cell × (cell_source first cell ≡ from_slot (first + (cell - 32))))
+cell_cases first cell = elim (dec_lt cell 32) [
+  | yes low ↦ let test : ltb cell 32 ≡ true = grind_qf only low in inl (low, rw test)
+  | no high ↦ let test : ltb cell 32 ≡ false = grind_qf only high in inr (omega only high, rw test)
+]
 
-  pub one_more_among : {first : Value} {rest : List Value}
-      → IsAmong count first
-      → AreAmong count rest
-      → AreAmong count (first ∷ rest)
-  one_more_among first rest = record {
-    each = λ it is_in. elim is_in [
-      | inl same ↦ subst⁻¹ (IsAmong count) same first
-      | inr later ↦ rest.each it later
-    ];
-  }
+pub destinations_of_both :
+    (a b : List Step) → destinations (a ++ b) ≡ destinations a ++ destinations b
+destinations_of_both [] _ = refl
+destinations_of_both (assigns own _ ∷ rest) b = λ i. own ∷ destinations_of_both rest b i
+destinations_of_both (lays_out _ ∷ rest) b = destinations_of_both rest b
 
-  pub both_among : {front back : List Value}
-      → AreAmong count front
-      → AreAmong count back
-      → AreAmong count (front ++ back)
-  both_among {front} {back} early late = record {
-    each = λ it is_in. elim (in_parts front back it is_in) [
-      | inl here ↦ early.each it here
-      | inr there ↦ late.each it there
-    ];
-  }
+pub no_destinations : {first limit : ℕ} → AreDestinations first limit []
+no_destinations = record { fit = λ _ wrong. absurd wrong; differ = λ _ _ _ wrong _. absurd cc }
 
-  all_among_more :
-      {many : ℕ} {values : List Value} → count ≤ many → AreAmong count values → AreAmong many values
-  all_among_more more all = record { each = λ it is_in. among_more more it (all.each it is_in) }
+pub slot_fits : {first limit slot : ℕ} {all : List Source}
+    → AreDestinations first limit all
+    → IsIn (from_slot slot) all
+    → first ≤ slot × slot < limit
+slot_fits {slot = slot} each among =
+    let (index, fits) = each.fit _ among in
+    elim fits [
+      | inl (wrong, _) ↦ absurd (cc only wrong)
+      | inr (same, low, high) ↦ omega only (low, high, the (slot ≡ index) (cc only same))
+    ]
 
-  pub nodes_among :
-      {values : List Value} → AreAmong count values → Each (λ index. index < count) values
-  nodes_among all = record { node = λ index is_in. all.each (Value.Node index) is_in }
+pub wider : {first limit low high : ℕ} {all : List Source}
+    → AreDestinations first limit all
+    → low ≤ first × limit ≤ high
+    → AreDestinations low high all
+wider each more = record {
+  fit = λ it among.
+      let (index, fits) = each.fit it among in
+      elim fits [
+        | inl register ↦ (index, inl register)
+        | inr (same, low, high) ↦
+            (index, inr (same, omega only (low, more), omega only (high, more)))
+      ];
+  differ = each.differ;
+}
 
-  pub found_among : {A : Type 0} (find : A → Option Value) (items : List A) {values : List Value}
-      → ((item : A) (it : Value) → find item ≡ some it → IsAmong count it)
-      → traverse find items ≡ some values
-      → AreAmong count values
-  found_among _ [] _ found = subst (AreAmong count) (same_some found) none_among
-  found_among find (item ∷ rest) each found =
-      let (first, later, here, others, all) = traversed find item rest found in
-      subst⁻¹ (AreAmong count) all
-        (one_more_among (each item first here) (found_among find rest each others))
+pub both_destinations : {first limit : ℕ} (a b : List Source)
+    → AreDestinations first limit a
+    → AreDestinations first limit b
+    → ((slot : ℕ) → IsIn (from_slot slot) a → ¬ IsIn (from_slot slot) b)
+    → AreDestinations first limit (a ++ b)
+both_destinations a b one two apart = record {
+  fit = λ it among. elim (in_parts a b it among) [
+    | inl early ↦ one.fit it early
+    | inr late ↦ two.fit it late
+  ];
+  differ = λ i j slot at_i at_j. elim (at_either a b i at_i) [
+    | inl first ↦ elim (at_either a b j at_j) [
+      | inl second ↦ one.differ i j slot first second
+      | inr (k, _, second) ↦ absurd (apart slot (in_at a i first) (in_at b k second))
+    ]
+    | inr (k, is_i, first) ↦ elim (at_either a b j at_j) [
+      | inl second ↦ absurd (apart slot (in_at a j second) (in_at b k first))
+      | inr (l, is_j, second) ↦ omega only (is_i, is_j, two.differ k l slot first second)
+    ]
+  ];
+}
 
-few_scalars : (ty : mir_ty-Ty) (index : ℕ) → scalar_number ty ≡ some index → index < 18
-few_scalars (mir_ty-Ty.Term _) _ found = absurd (not_none found)
-few_scalars (mir_ty-Ty.Int IntTy.U8) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.U16) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.U32) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.U64) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.U128) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.I8) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.I16) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.I32) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.I64) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Int IntTy.I128) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Float Format.Binary32) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.Float Format.Binary64) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.MaybeNan Format.Binary32) _ found = omega only (same_some found)
-few_scalars (mir_ty-Ty.MaybeNan Format.Binary64) _ found = omega only (same_some found)
-few_scalars mir_ty-Ty.Unit _ found = omega only (same_some found)
-few_scalars mir_ty-Ty.Bool _ found = omega only (same_some found)
-few_scalars mir_ty-Ty.RawPointer _ found = omega only (same_some found)
-few_scalars mir_ty-Ty.NonNull _ found = omega only (same_some found)
-few_scalars mir_ty-Ty.Usize _ found = omega only (same_some found)
-few_scalars mir_ty-Ty.Isize _ found = omega only (same_some found)
+mod _ (world : World) (results : Results) where
+  abbrev pub IsFound : Progress → Value → Source → Type 0
+  IsFound now it source =
+      (result : Option Found)
+      → Gives world results it result
+      → (found_in world now source ≡ result) × (is_some result ≡ true)
 
-scalar_among :
-    (count : ℕ) (ty : mir_ty-Ty) (value : Value) → scalar_for ty ≡ some value → IsAmong count value
-scalar_among count ty _ found =
-    let (index, is_scalar, same) = bound_from (scalar_number ty) _ found in
-    subst (IsAmong count) (same_some same) (few_scalars ty index is_scalar)
+  pub record Tracks (plan : Planned) (now : Progress) : Type 0 where
+    pub each : (cell index : ℕ)
+        → get_elem? plan.holders cell ≡ some (Value.Node index)
+        → IsFound now (Value.Node index) (cell_source plan.first cell)
 
-mod _ {it : Values} (ordered : IsOrdered it) where
-  pub term_among : (index : ℕ) (value : Value)
-      → get_elem? it.terms index ≡ some value
-      → IsAmong (length it.nodes) value
-  term_among index value found = ordered.terms.each value (in_at it.terms index found)
+  mod _ {plan : Planned} {now : Progress} (tracks : Tracks plan now) where
+    pub is_found : (it : Value) (operand : Operand)
+        → IsHeld plan it operand
+        → IsFound now it (source_of operand)
+    is_found _ _ same _ (is_argument given) =
+        ((λ i. found_in world now (source_of (same i))) ∙ given.0, given.1)
+    is_found _ _ same _ (is_scalar_table given) =
+        ((λ i. found_in world now (source_of (same i))) ∙ given.0, given.1)
+    is_found _ _ same _ (is_plain_table given) =
+        ((λ i. found_in world now (source_of (same i))) ∙ given.0, given.1)
+    is_found _ _ held result (is_node {index} there) =
+        let (found, exists) = tracks.each held.cell index held.holds result (is_node there) in
+        ((λ i. found_in world now (source_of (held.is_cell i))) ∙ found, exists)
 
-  pub value_among : (ty : mir_ty-Ty) (value : Value)
-      → value_for it ty ≡ some value
-      → IsAmong (length it.nodes) value
-  value_among (mir_ty-Ty.Term index) value found = term_among index value found
-  value_among (mir_ty-Ty.Int kind) value found = scalar_among _ (mir_ty-Ty.Int kind) value found
-  value_among (mir_ty-Ty.Float kind) value found = scalar_among _ (mir_ty-Ty.Float kind) value found
-  value_among (mir_ty-Ty.MaybeNan kind) value found =
-      scalar_among _ (mir_ty-Ty.MaybeNan kind) value found
-  value_among mir_ty-Ty.Unit value found = scalar_among _ mir_ty-Ty.Unit value found
-  value_among mir_ty-Ty.Bool value found = scalar_among _ mir_ty-Ty.Bool value found
-  value_among mir_ty-Ty.RawPointer value found = scalar_among _ mir_ty-Ty.RawPointer value found
-  value_among mir_ty-Ty.NonNull value found = scalar_among _ mir_ty-Ty.NonNull value found
-  value_among mir_ty-Ty.Usize value found = scalar_among _ mir_ty-Ty.Usize value found
-  value_among mir_ty-Ty.Isize value found = scalar_among _ mir_ty-Ty.Isize value found
+    pub has_value : (it : Value) (operand : Operand) (value : Option Concrete)
+        → IsHeld plan it operand
+        → Gives world results it (lifted value)
+        → (value_in world now (source_of operand) ≡ value) × (is_some value ≡ true)
+    has_value it operand none held gives = absurd (cc only (is_found it operand held _ gives).1)
+    has_value it operand (some _) held gives =
+        (λ i. bind ((is_found it operand held _ gives).0 i) as_value, refl)
 
-  after_node :
-      (call : Call) → AreAmong (length it.nodes) (uses_of call) → IsOrdered (with_node it call)
-  after_node call uses =
-      let longer = length-append it.nodes [ call ] in
-      let more : length it.nodes ≤ length (it.nodes ++ [ call ]) = omega only longer in
+    pub have_values : {inputs : List Value} {operands : List Operand} {values : List Concrete}
+        → AreHeld plan inputs operands
+        → GiveValues world results inputs values
+        → traverse (value_in world now) (map source_of operands) ≡ some values
+    have_values no_pairs no_pairs = refl
+    have_values (one_more {a = it} {b = operand} held later) (one_more {b = value} gives rest) =
+        rw ((has_value it operand (some value) held gives).0, have_values later rest)
+
+    pub none_lacks : {inputs : List Value} {operands : List Operand} (it : Value)
+        → AreHeld plan inputs operands
+        → IsIn it inputs
+        → ¬ Gives world results it none
+    none_lacks {inputs} it held among lacks =
+        let (index, found) = at_in inputs among in
+        cc only
+          (is_found it (second_at held index found).0 (second_at held index found).2 none lacks).1
+
+    pub acts_as : {call : Call} {result : Option Found} {inputs : List Operand} (own : Operand)
+        → IsResult world results call result
+        → IsHeld plan call.subject own
+        → AreHeld plan call.inputs inputs
+        → Acts world now
+            (action_of call.operation (source_of own) (map source_of inputs) call.path)
+            result
+    acts_as {call} own (lacks_input it among lacks) one two =
+        absurd (none_lacks it (one_more {a = call.subject} {b = own} one two) among lacks)
+    acts_as {call} own (computes subject values gives give allowed) one two =
+        acts world now call.operation _ _ call.path subject values
+          (has_value call.subject own (some subject) one gives).0 (have_values two give) allowed
+    acts_as {call} {inputs = inputs} subject (takes_argument table it index same gives found) one
+          _ =
+        let takes : result_of world.declarations world.depth world.owner now
+              (taking_argument (source_of subject) index)
+            ≡ some (a_table it) =
+          rw ((is_found call.subject subject one _ gives).0, found) in
+        subst⁻¹
+          (λ (own : Operation).
+            Acts world now (action_of own (source_of subject) (map source_of inputs) call.path)
+              (some (a_table it)))
+          same.0
+          (record {
+            can = λ _. ap is_some takes;
+            gives = takes;
+            copies = λ _ _ _ wrong. absurd wrong;
+          })
+
+  after_assigning : (first cell other : ℕ) (found : Found) (now : Progress)
+      → found_in world (assigned (cell_source first cell) found now) (cell_source first other)
+        ≡ cond (eqb other cell) (some found) (found_in world now (cell_source first other))
+  after_assigning first cell other found now = elim (cell_cases first cell) [
+    | inl (one, is_one) ↦ elim (cell_cases first other) [
+      | inl (two, is_two) ↦ rw (is_one, is_two) (grind_qf only (one, two))
+      | inr (two, is_two) ↦ rw (is_one, is_two) (grind_qf only (one, two))
+    ]
+    | inr (one, is_one) ↦ elim (cell_cases first other) [
+      | inl (two, is_two) ↦ rw (is_one, is_two) (grind_qf only (one, two))
+      | inr (two, is_two) ↦ rw (is_one, is_two) (grind_qf only (one, two))
+    ]
+  ]
+
+  ignores_copies : (now : Progress) (copies : List (Callee × FunctionId)) (source : Source)
+      → found_in world (record now { copies = copies }) source ≡ found_in world now source
+  ignores_copies _ _ (from_argument _) = refl
+  ignores_copies _ _ (from_slot _) = refl
+  ignores_copies _ _ (from_register _) = refl
+  ignores_copies _ _ (a_scalar _) = refl
+  ignores_copies _ _ (a_plain_type _) = refl
+
+  abbrev pub LacksOne : List Value → Type 0
+  LacksOne roots = (root : Value) × IsIn root roots × Gives world results root none
+
+  pub follows_one :
+      {nodes : List Call} {roots : List Value} {old new : Planned} {now : Progress} (index : ℕ)
+      (call : Call)
+      → AreResults world nodes results
+      → get_elem? nodes index ≡ some call
+      → IsNeeded nodes roots (Value.Node index)
+      → (places : Places call index old new) → Tracks old now
+      → Follows world
+          (LacksOne roots)
+          (Tracks new)
+          [ step_of call.operation
+              (cell_operand old.first places.cell)
+              places.subject places.inputs call.path ]
+          now
+  follows_one {roots = roots} {old = old} {new = new} {now = now} index call solved is_call needed
+        places tracks =
+      let (result, is_there, is_result) = second_at solved index is_call in
+      let does = acts_as tracks places.subject is_result places.has_subject places.has_inputs in
+      let action =
+        action_of call.operation (source_of places.subject) (map source_of places.inputs)
+          call.path in
+      let noted =
+        λ (found : Found). record now { copies = copies_in world now action found ++ now.copies } in
+      let after =
+        λ (found : Found). assigned (cell_source old.first places.cell) found (noted found) in
+      let moves = λ (own : Option Found) (same : result ≡ own).
+        ap (λ (it : Option Found). bind it λ found. some (after found)) (does.gives ∙ same) in
+      elim (none_or_some result) [
+        | inl lacks ↦
+            takes_step world (does.can (cell_source old.first places.cell))
+              (λ _. root_fails world solved needed (is_node (is_there ∙ ap some lacks)))
+              λ _ same. absurd (not_none (sym (moves _ lacks) ∙ same))
+        | inr (found, has) ↦
+            takes_step world (does.can (cell_source old.first places.cell))
+              (λ wrong. absurd (not_none (sym wrong ∙ moves _ has)))
+              λ _ same.
+                subst
+                  (λ (next : Progress).
+                    (AreAllowed world now.copies → AreAllowed world next.copies)
+                    × Follows world (LacksOne roots) (Tracks new) [] next)
+                  (same_found (moves _ has) same)
+                  (λ allowed it among.
+                      elim (in_parts (copies_in world now action found) now.copies it (
+                        subst (IsIn it)
+                          (keeps_copies (cell_source old.first places.cell) found (noted found))
+                          among)) [
+                            | inl own ↦ does.copies found has it own
+                            | inr earlier ↦ allowed it earlier
+                          ],
+                    is_done (record {
+                      each = λ cell node holds own gives.
+                          let in_set =
+                            ap (λ (all : List Value). get_elem? all cell) (sym places.holders)
+                            ∙ holds in
+                          let reads =
+                            (λ i. found_in world (after found) (cell_source (places.first i) cell))
+                            ∙ after_assigning old.first places.cell cell found (noted found) in
+                          elim (same_or_set old.holders places.cell cell (Value.Node index)
+                            in_set) [
+                              | inl (here, is_new) ↦
+                                  let is_own : node ≡ index = cc only is_new in
+                                  let is_found : own ≡ some found =
+                                    gives_only world _ gives
+                                      (is_node (ap (get_elem? results) is_own ∙ is_there))
+                                    ∙ has in
+                                  let test : eqb cell places.cell ≡ true = grind_qf only here in
+                                  (reads ∙ rw (test, is_found), ap is_some is_found)
+                              | inr (elsewhere, was) ↦
+                                  let before = tracks.each cell node was own gives in
+                                  let test : eqb cell places.cell ≡ false =
+                                    grind_qf only elsewhere in
+                                  (reads
+                                      ∙ rw test (
+                                          ignores_copies now (noted found).copies
+                                            (cell_source old.first cell)
+                                          ∙ before.0),
+                                    before.1)
+                            ];
+                    }))
+      ]
+    where
+      keeps_copies : (source : Source) (found : Found) (it : Progress)
+          → (assigned source found it).copies ≡ it.copies
+      keeps_copies (from_argument _) _ _ = refl
+      keeps_copies (from_slot _) _ _ = refl
+      keeps_copies (from_register _) _ _ = refl
+      keeps_copies (a_scalar _) _ _ = refl
+      keeps_copies (a_plain_type _) _ _ = refl
+
+pub record HasPlan (nodes : List Call) (roots : List Value) (first : ℕ) (plan : Planned)
+    (steps : List Step) : Type 0 where
+  pub starts : plan.first ≡ first
+  pub spells : (site : Site) → Spells site plan.steps steps
+  pub writes : AreDestinations first (limit_of plan) (destinations steps)
+  pub are_taken : (slot : ℕ)
+      → IsIn (from_slot slot) (destinations steps)
+      → ¬ (get_elem? plan.holders (32 + (slot - first)) ≡ some (Value.Scalar 0))
+  pub are_terms : AreTerms nodes → all is_term steps ≡ true
+  pub follows : (world : World) (results : Results)
+      → AreResults world nodes results
+      → Follows world (LacksOne world results roots) (Tracks world results plan) steps no_progress
+
+term_step :
+    (operation : Operation) (destination subject : Operand) (inputs : List Operand)
+    (path : FieldPath)
+    → is_term (step_of operation destination subject inputs path) ≡ makes_term operation
+term_step (Operation.Named _) _ _ _ _ = refl
+term_step (Operation.Impl _) _ _ _ _ = refl
+term_step (Operation.Function _) _ _ _ _ = refl
+term_step (Operation.WithCode _ _) _ _ _ _ = refl
+term_step Operation.MoreArguments _ _ _ _ = refl
+term_step Operation.Array _ _ _ _ = refl
+term_step Operation.Simd _ _ _ _ = refl
+term_step Operation.MaybeUninit _ _ _ _ = refl
+term_step (Operation.Const _) _ _ _ _ = refl
+term_step (Operation.Part _) _ _ _ _ = refl
+term_step (Operation.ArgumentOf _) _ _ _ _ = refl
+term_step (Operation.Constant _) _ _ _ _ = refl
+term_step (Operation.Method _) _ _ _ _ = refl
+term_step Operation.Vtable _ _ _ _ = refl
+term_step Operation.Offset _ _ _ _ = refl
+term_step Operation.Field _ _ _ _ = refl
+
+is_filler : {A : Type 0} (count : ℕ) (filler : A) (index : ℕ) {it : A}
+    → get_elem? (replicate count filler) index ≡ some it
+    → filler ≡ it
+unfolding replicate
+is_filler zero _ _ wrong = absurd (not_none wrong)
+is_filler (suc _) _ zero here = same_some here
+is_filler (suc count) filler (suc index) later = is_filler count filler index later
+
+all_empty : (count cell index : ℕ)
+    → ¬ (get_elem? {A = Value} (replicate count (Value.Scalar 0)) cell ≡ some (Value.Node index))
+all_empty count cell index found = cc only (is_filler count (Value.Scalar 0) cell found)
+
+one_destination : (first cell count : ℕ)
+    → cell < count
+    → AreDestinations first (first + (count - 32)) [ cell_source first cell ]
+one_destination first cell count inside = record {
+  fit = λ it among. elim among [
+    | inl same ↦ elim (cell_cases first cell) [
+      | inl (low, is_it) ↦ (cell, inl (same ∙ is_it, low))
+      | inr (high, is_it) ↦
+          (first + (cell - 32), inr (same ∙ is_it, omega, omega only (high, inside)))
+    ]
+    | inr wrong ↦ absurd wrong
+  ];
+  differ = λ i j _ one two.
+      omega only
+        (is_below [ cell_source first cell ] i one, is_below [ cell_source first cell ] j two);
+}
+
+slot_cell : (first cell slot : ℕ)
+    → IsIn (from_slot slot) [ cell_source first cell ]
+    → cell ≡ 32 + (slot - first)
+slot_cell _ _ _ (inr wrong) = absurd wrong
+slot_cell first cell slot (inl same) = elim (cell_cases first cell) [
+  | inl (_, is_it) ↦ absurd (cc only (same ∙ is_it))
+  | inr (high, is_it) ↦ omega only (high, the (slot ≡ first + (cell - 32)) (cc only (same ∙ is_it)))
+]
+
+one_more_step :
+    {nodes : List Call} {roots : List Value} {first : ℕ} {old new : Planned} (steps : List Step)
+    → HasPlan nodes roots first old steps
+    → PlacesNeeded nodes roots old new
+    → (all : List Step) × HasPlan nodes roots first new all
+one_more_step {nodes} {roots} {first} {old} {new} steps before
+      (index, call, is_call, needed, places) =
+    let own = cell_source old.first places.cell in
+    let step =
+      step_of call.operation (cell_operand old.first places.cell) places.subject places.inputs
+        call.path in
+    let as_many : length new.holders ≡ length old.holders = grind only (places.holders, lengths) in
+    (steps ++ [ step ],
       record {
-        nodes = record {
-          each = λ index found there. elim (front_or_end it.nodes call index there) [
-            | inl earlier ↦ ordered.nodes.each index found earlier
-            | inr (is_last, same) ↦ rw (is_last, ← same) uses
-          ];
-        };
-        terms = all_among_more more ordered.terms;
-        risky = all_among_more more ordered.risky;
-        answers = all_among_more more ordered.answers;
-        holder = all_among_more more ordered.holder;
-        outer = all_among_more more ordered.outer;
-      }
+        starts = places.first ∙ before.starts;
+        spells = λ site. spells_step site call.operation _ _ _ _ (before.spells site) places.adds;
+        writes =
+            subst⁻¹ (AreDestinations first (limit_of new)) (destinations_of_both steps [ step ]) (
+              both_destinations _ [ own ] (wider before.writes (omega only (as_many, places.first)))
+                (wider (one_destination old.first places.cell _ places.is_inside)
+                  (omega only (as_many, places.first, before.starts)))
+                λ slot earlier last.
+                  let is_cell : places.cell ≡ 32 + (slot - first) =
+                    omega only (slot_cell _ _ slot last, before.starts) in
+                  before.are_taken slot earlier (
+                    ap (get_elem? old.holders) (sym is_cell)
+                    ∙ places.is_free (omega only is_cell)));
+        are_taken = λ slot among is_empty.
+            elim (same_or_set old.holders places.cell (32 + (slot - first)) (Value.Node index)
+              ((λ i. get_elem? (sym places.holders i) (32 + (slot - first))) ∙ is_empty)) [
+                | inl (_, wrong) ↦ cc only wrong
+                | inr (differs, was) ↦
+                    elim (in_parts (destinations steps) [ own ] _
+                      (subst (IsIn (from_slot slot)) (destinations_of_both steps [ step ]) among)) [
+                        | inl earlier ↦ before.are_taken slot earlier was
+                        | inr last ↦
+                            differs (
+                              omega only (slot_cell old.first places.cell slot last, before.starts))
+                      ]
+              ];
+        are_terms = λ terms. grind_qf only (all_of_both is_term steps [ step ],
+            before.are_terms terms,
+            the (is_term step ≡ true) (
+              term_step call.operation _ _ _ _
+              ∙ passes_at (λ (it : Call). makes_term it.operation) nodes index terms is_call));
+        follows = λ world results solved.
+            follows_both world steps [ step ] (before.follows world results solved) (λ why. why)
+              λ _ tracks. follows_one world results index call solved is_call needed places tracks;
+      })
 
-  mod _ {value : Value} (among : IsAmong (length it.nodes) value) where
-    after_term : IsOrdered (with_term it value)
-    after_term = record {
-      nodes = ordered.nodes;
-      terms = both_among ordered.terms (one_more_among among none_among);
-      risky = ordered.risky;
-      answers = ordered.answers;
-      holder = ordered.holder;
-      outer = ordered.outer;
-    }
+pub steps_for : {nodes : List Call} {roots : List Value} {first : ℕ} {plan : Planned}
+    → IsPlan nodes roots first plan
+    → (steps : List Step) × HasPlan nodes roots first plan steps
+steps_for {nodes} {roots} {first} it = along_it it.reaches
+  where
+    along_it : {own : Planned}
+        → Reaches (PlacesNeeded nodes roots) (unplanned first it.count) own
+        → (steps : List Step) × HasPlan nodes roots first own steps
+    along_it stays = ([],
+        record {
+          starts = refl;
+          spells = spells_none;
+          writes = no_destinations;
+          are_taken = λ _ wrong _. wrong;
+          are_terms = λ _. refl;
+          follows = λ _ _ _.
+              is_done (record {
+                each = λ cell index found. absurd (all_empty it.count cell index found);
+              });
+        })
+    along_it (goes_on earlier last) =
+        let (steps, before) = along_it earlier in one_more_step steps before last
 
-    after_risky : IsOrdered (with_risky it value)
-    after_risky = record {
-      nodes = ordered.nodes;
-      terms = ordered.terms;
-      risky = both_among ordered.risky (one_more_among among none_among);
-      answers = ordered.answers;
-      holder = ordered.holder;
-      outer = ordered.outer;
-    }
+pub same_plan :
+    {nodes other_nodes : List Call} {roots other_roots : List Value} {first other : ℕ}
+    {plan : Planned}
+    → IsPlan nodes roots first plan
+    → (nodes ≡ other_nodes) × (roots ≡ other_roots) × (first ≡ other)
+    → IsPlan other_nodes other_roots other plan
+same_plan {plan = plan} it same =
+    subst (λ (own : List Call × List Value × ℕ). IsPlan own.0 own.1 own.2 plan)
+      (λ i. (same.0 i, same.1 i, same.2 i)) it
 
-    after_answer : IsOrdered (with_answer it value)
-    after_answer = record {
-      nodes = ordered.nodes;
-      terms = ordered.terms;
-      risky = ordered.risky;
-      answers = both_among ordered.answers (one_more_among among none_among);
-      holder = ordered.holder;
-      outer = ordered.outer;
-    }
+-- ## Marks
 
-    after_outer : IsOrdered (with_outer it value)
-    after_outer = record {
-      nodes = ordered.nodes;
-      terms = ordered.terms;
-      risky = ordered.risky;
-      answers = ordered.answers;
-      holder = ordered.holder;
-      outer = both_among ordered.outer (one_more_among among none_among);
-    }
+mod _ (nodes : List Call) (roots : List Value) where
+  abbrev Needed : List Bool → Type 0
+  Needed = AreNeeded nodes roots
 
-  after_holder : (holder : Holder)
-      → AreAmong (length it.nodes) (held_in holder)
-      → IsOrdered (with_holder it holder)
-  after_holder _ held = record {
-    nodes = ordered.nodes;
-    terms = ordered.terms;
-    risky = ordered.risky;
-    answers = ordered.answers;
-    holder = held;
-    outer = ordered.outer;
+  pub unmarked : (count : ℕ) → Needed (replicate count false)
+  unmarked count = record {
+    each = λ index found. absurd (cc only (is_filler count false index found));
   }
 
-abbrev Gives : Values × Value → Type 0
-Gives made = IsOrdered made.0 × IsAmong (length made.0.nodes) made.1
+  marks_one : {old new : List Bool} {it : Value}
+      → Needed old
+      → IsNeeded nodes roots it
+      → Marks old it new
+      → Needed new
+  marks_one before _ (inl same) = subst⁻¹ Needed same before
+  marks_one {old} before needed (inr (index, is_call, sets)) = record {
+    each = λ other found.
+        elim (same_or_set old index other true ((λ i. get_elem? (sym sets i) other) ∙ found)) [
+          | inl (same, _) ↦
+              subst (IsNeeded nodes roots) (is_call ∙ λ i. Value.Node (sym same i)) needed
+          | inr (_, was) ↦ before.each other was
+        ];
+  }
 
-is_latest : (it : Values) (call : Call) → IsAmong (length (with_node it call).nodes) (next_node it)
-is_latest it call = omega only (length-append it.nodes [ call ])
+  pub marks_all : {old new : List Bool} {values : List Value}
+      → Needed old
+      → Repeats Marks old values new
+      → ((it : Value) → IsIn it values → IsNeeded nodes roots it)
+      → Needed new
+  marks_all before never _ = before
+  marks_all before (again {items} item earlier last) needed =
+      marks_one (marks_all before earlier λ it among. needed it (in_front items [ item ] it among))
+        (needed item (last_is_in items item)) last
 
-gives_added : {it : Values} (call : Call)
-    → IsOrdered it
-    → AreAmong (length it.nodes) (uses_of call)
-    → Gives (with_node it call, next_node it)
-gives_added {it} call ordered uses = (after_node ordered call uses, is_latest it call)
+  pub spreads : {old new : List Bool} → Needed old → Reaches (MaySpread nodes) old new → Needed new
+  spreads before stays = before
+  spreads before (goes_on earlier (inl same)) = subst⁻¹ Needed same (spreads before earlier)
+  spreads before (goes_on earlier (inr (index, it, _, marked, subject, inputs))) =
+      let now = spreads before earlier in
+      let uses = λ (value : Value) (among : IsIn value (it.subject ∷ it.inputs)).
+        the (IsNeeded nodes roots value)
+          (as_input index it (now.each index marked.1) marked.0 among) in
+      marks_all (marks_one now (uses _ (inl refl)) subject) inputs
+        λ value among. uses value (inr among)
 
-gives_argument : {it : Values} (holder : Holder) (index : ℕ)
-    → IsOrdered it
-    → AreAmong (length it.nodes) (held_in holder)
-    → Gives (argument_of it holder index)
-gives_argument Holder.Own _ ordered _ = (ordered, tt)
-gives_argument (Holder.Other table) index ordered held =
-    gives_added (call_on (Operation.ArgumentOf index) table [] []) ordered held
-
-gives_built : {it : Values} (shape : Shape) (call : Call)
-    → IsOrdered it
-    → AreAmong (length it.nodes) (uses_of call)
-    → Gives (built it shape call)
-gives_built Shape.Subject call ordered uses = (ordered, uses.each call.subject (inl refl))
-gives_built (Shape.Plain _) _ ordered _ = (ordered, tt)
-gives_built Shape.Node call ordered uses = gives_added call ordered uses
-gives_built {it} (Shape.Counted count) call ordered uses =
-    let number = call_on (Operation.Const count) (Value.Scalar 0) [] [] in
-    let (between, is_there) = gives_added number ordered (one_more_among omega none_among) in
-    let subject =
-      among_more (omega only (length-append it.nodes [ number ])) call.subject
-        (uses.each call.subject (inl refl)) in
-    gives_added (call_on call.operation call.subject [ next_node it ] []) between
-      (one_more_among subject (one_more_among is_there none_among))
-gives_built {it} Shape.Copied call ordered uses =
-    let wrapped = call_on Operation.MaybeUninit call.subject [] [] in
-    let (between, is_there) =
-      gives_added wrapped ordered (one_more_among (uses.each call.subject (inl refl)) none_among) in
-    gives_added (call_on (Operation.ArgumentOf 0) (next_node it) [] []) between
-      (one_more_among is_there none_among)
-
-gives_value : {old new : Values} {form : Formula} {value : Value}
-    → IsOrdered old
-    → Evaluates old form new value
-    → Gives (new, value)
-gives_value {old} {form = form} ordered it =
-    let uses =
-      one_more_among (value_among ordered form.subject it.subject it.has_subject)
-        (found_among _ form.terms (term_among ordered) it.has_inputs) in
-    rw (it.adds, it.gives)
-      (gives_built form.shape (call_on form.operation it.subject it.inputs form.path) ordered uses)
-
-each_time : (once : Values → ℕ → Values)
-    → ((it : Values) (count : ℕ) → IsOrdered it → IsOrdered (once it count))
-    → (first : Values) (count : ℕ) → IsOrdered first
-    → IsOrdered (times once first count)
-each_time _ _ _ zero ordered = ordered
-each_time once keeps first (suc count) ordered =
-    keeps _ count (each_time once keeps first count ordered)
-
-after_going : (it : Values) (level : ℕ) (known : Option Value)
-    → get_elem? it.outer level ≡ known
-    → IsOrdered it
-    → IsOrdered (gone_to it known)
-after_going it level (some table) found ordered =
-    after_holder ordered (Holder.Other table)
-      (one_more_among (ordered.outer.each table (in_at it.outer level found)) none_among)
-after_going it _ none _ ordered =
-    let (between, among) = gives_argument it.holder 1 ordered ordered.holder in
-    after_holder (after_outer between among) (Holder.Other _) (one_more_among among none_among)
-
-after_arguments :
-    (it : Values) (levels count : ℕ) → IsOrdered it → IsOrdered (with_arguments it levels count)
-after_arguments it levels count ordered =
-    let goes_out = λ (now : Values) (level : ℕ). after_going now level _ refl in
-    let takes = λ (now : Values) (index : ℕ) (holds : IsOrdered now).
-      let (between, among) = gives_argument now.holder index holds holds.holder in
-      after_term between among in
-    either_way IsOrdered (ltb 0 count) _ it
-      (each_time with_argument takes _ count
-        (each_time gone_out goes_out _ levels (after_holder ordered Holder.Own none_among)))
-      ordered
-
-repeatedly :
-    {A : Type 0} {Once : Values → A → Values → Type 0} {first last : Values} {items : List A}
-    → ((old new : Values) (item : A) → Once old item new → IsOrdered old → IsOrdered new)
-    → Repeats Once first items last
-    → IsOrdered first
-    → IsOrdered last
-repeatedly _ never ordered = ordered
-repeatedly keeps (again item earlier once) ordered =
-    keeps _ _ item once (repeatedly keeps earlier ordered)
-
-after_terms : {old new : Values} {terms : List mir_term-Term}
-    → Repeats AddsTerm old terms new
-    → IsOrdered old
-    → IsOrdered new
-after_terms = repeatedly λ _ _ term it ordered.
-    let (between, among) = gives_value ordered it.evaluates in
-    subst⁻¹ IsOrdered it.adds (
-      either_way (λ (now : Values). IsOrdered (with_term now it.value)) (is_risky term) _ _
-        (after_term (after_risky between among) among) (after_term between among))
-
-pub after_added_answer :
-    {old new : Values} {form : Formula} → AddsAnswer old form new → IsOrdered old → IsOrdered new
-after_added_answer it ordered =
-    let (between, among) = gives_value ordered it.evaluates in
-    subst⁻¹ IsOrdered it.adds (after_answer between among)
-
-pub after_asks : {uses : List Use} {old new : Values} {asks : List Ask}
-    → Repeats (AddsAsk uses) old asks new
-    → IsOrdered old
-    → IsOrdered new
-after_asks =
-    repeatedly
-      λ _ _ _. elim [ inl it ↦ after_added_answer it.1 | inr it ↦ after_added_answer it.adds ]
-
-pub started_in_order : {generics : mir_generics-Generics} {levels : ℕ} {it : Values}
-    → IsGraphOf generics levels it
-    → IsOrdered it
-started_in_order {generics} {levels} it = after_terms it (
-    after_arguments no_values levels generics.parameter_count record {
-      nodes = record { each = λ _ _ never. absurd (not_none never) };
-      terms = none_among;
-      risky = none_among;
-      answers = none_among;
-      holder = none_among;
-      outer = none_among;
-    })
-
-after_entering : {scope : Wants} {old new : Descent}
-    → Enters scope old new
-    → IsOrdered old.graph
-    → IsOrdered new.graph
-after_entering {old = old} {new = new} it ordered =
-    after_terms it.terms (after_arguments old.graph new.levels 1 ordered)
-
-pub scope_in_order :
-    {generics : mir_generics-Generics} {scopes : List Wants} {scope : Wants} {graph : Values}
-    → IsScopeGraph generics scopes scope graph
-    → IsOrdered graph
-scope_in_order {generics} it = subst⁻¹ IsOrdered it.ends.0 (
-    after_entering it.enters (
-      all_along (λ (now : Descent). IsOrdered now.graph) (λ _ _ step. after_entering step.2)
-        it.descends
-        (started_in_order {generics = generics} {levels = it.first.levels} it.begins.1)))
+  pub only_needed : {marks : List Bool} {old new : Planned}
+      → Needed marks
+      → Reaches (MayPlace nodes marks) old new
+      → Reaches (PlacesNeeded nodes roots) old new
+  only_needed _ stays = stays
+  only_needed {old = old} needed (goes_on earlier (inl same)) =
+      subst⁻¹ (Reaches (PlacesNeeded nodes roots) old) same (only_needed needed earlier)
+  only_needed needed (goes_on earlier (inr (index, it, marked, places))) =
+      goes_on (only_needed needed earlier) (index, it, marked.0, needed.each index marked.1, places)

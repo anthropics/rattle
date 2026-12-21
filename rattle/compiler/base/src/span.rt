@@ -1,49 +1,24 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Places in source text.
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
 
-ghost { from Rattle.base.specs.Span use Extent };
+rattle_library(
+    name = "stack",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    deps = [
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/limits",
+        "//library/std",
+    ],
+)
 
-use std::marker::Model;
-
-/// A range of bytes in a source file.
-///
-/// It counts from an origin: the start of the header or body that it is in. So moving an item
-/// changes none of its spans, and none of the results that hold them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Span {
-    start: u32,
-    len: u32,
-}
-
-impl Model for Span {
-    ghost Value = { Extent };
-
-    ghost Span = {
-        λ start len. record { start = start; len = len }
-    };
-}
-
-impl Span {
-    #[inline]
-    pub fn new(start: u32, len: u32) -> Self
-        ensures { result ≡ record { start = start; len = len } }
-    {
-        Span { start, len }
-    }
-
-    #[inline]
-    pub fn start(self) -> u32
-        ensures { result ≡ self.start }
-    {
-        self.start
-    }
-
-    #[inline]
-    pub fn len(self) -> u32
-        ensures { result ≡ self.len }
-    {
-        self.len
-    }
-}
+theorem_test(
+    name = "stack_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":stack",
+)

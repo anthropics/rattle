@@ -2,21 +2,17 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Instances {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Naming {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.proof_terms.crate.given {𝓁} use
-    terms-instances-impl-Builder-a-item_type-given,
-    terms-instances-impl-Builder-a-parameter_key-given
+    terms-naming-impl-Builder-a-evaluate-given, terms-naming-impl-Builder-a-evaluate_all-given
 
-abbrev pub terms-instances-impl-Builder-a-item_type :
-    terms-instances-impl-Builder-a-item_type-given {0}
-terms-instances-impl-Builder-a-item_type = record {
-  loop-visit = λ now. Unit;
-  loop-lifetime = λ now.
-      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
+abbrev pub terms-naming-impl-Builder-a-evaluate : terms-naming-impl-Builder-a-evaluate-given {0}
+terms-naming-impl-Builder-a-evaluate = record { loop-visit = λ now. Unit }
+
+abbrev pub terms-naming-impl-Builder-a-evaluate_all :
+    terms-naming-impl-Builder-a-evaluate_all-given {0}
+terms-naming-impl-Builder-a-evaluate_all = record {
+  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index. Unit;
 }
-
-abbrev pub terms-instances-impl-Builder-a-parameter_key :
-    terms-instances-impl-Builder-a-parameter_key-given {0}
-terms-instances-impl-Builder-a-parameter_key = record { loop-other = λ now. Unit }

@@ -1,124 +1,134 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the stages refuse: wrong code, wrong passes, and giving up as a way out.
+-- Small programs, as the readers and the passes write them.
 
-from Rattle.assembler.specs.Running use the_processor
-from Rattle.flat_ir.specs.Meaning use meaning
-from Rattle.flat_ir.specs.Operators use x86_floats
-from Rattle.flat_ir.specs.Program use names_of
-from Rattle.flat_stages.specs.Stages use Improves, IsCodeFor, IsWritten, ReadsCode
-from Rattle.flat_tests.specs.Samples use
-    aborting, calling, leaking, no_area, only_returning, returning_zero, spinning, storing,
-    subtracting, swapped, waiting
-from Rattle.o3_interface.specs.Compiled use IsEmitted, host_of
-from Rattle.o3_refinement_tests.specs.Effects use clobbering_code
-use Rattle.o3_refinement_tests.specs.Subtract
-from Rattle.o3_refinement_tests.specs.Subtract use
-    aborting_code, spinning_code, subtract, swapped_code
-from Rattle.o3_refinement_tests.specs.Witness use Call
+from Prim.Native.Nat use ℕ
+from Rattle.flat_ir.specs.Program use Placement, Program, nothing
+from Rattle.flat_ir.types use Kind, Op, Room
+from Rattle.o3_refinement_tests.specs.Subtract use plain_code
 from Rattle.object.specs.Code use Code
-from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
-from Rattle.x64_refinement.specs.Host use runner_of
-from Rattle.x86_processor.specs.Instruction use MayRun, Registers, Step
-from RattleFunction.Operations use number
-from RattleFunction.Processor use Cpu, Processor, Rights
-from RattleFunction.Simulation use plain_rights
-from RattleLanguage.Syntax use u64
-from std.Bool use false
-from std.List use [], ◌∷◌
-from std.Path use ◌≡◌
+from RattleLanguage.Syntax use
+    Function, assign, copy, deref, int, load, loop, non_null, raw_pointer, return, skip, store, u64,
+    with_storage, ◌⨾◌
+from std.Bool use Bool, false
+from std.List use List, [], ◌∷◌
 
--- ## Code that isn't right for `subtract`
+abbrev pub op : Kind → (x a b c d : ℕ) → Op
+op kind x a b c d = record nothing { kind = kind; x = x; a = a; b = b; c = c; d = d }
 
--- O3's `calls_happen` has the calls.
-abbrev pub Subtraction : Code → Type 1
-Subtraction = Call subtract [ number u64 5, number u64 3 ]
+abbrev pub any_word : Op
+any_word = record nothing { kind = Kind.Constant; class = 0 }
 
-abbrev pub IsRefused : Code → Type 1
-IsRefused code =
-    (it : Subtraction code) → IsCodeFor it.x86.setting.program.declarations subtract code → ⊥
+abbrev pub program : List Room → List Op → Program
+program objects ops = record {
+  ops = any_word ∷ ops;
+  objects = objects;
+  symbols = [];
+  is_float = λ _. false;
+  stack_parameters = 0;
+}
 
-abbrev pub RefusesAlwaysPanicking : Type 1
-RefusesAlwaysPanicking = IsRefused aborting_code
+abbrev pub returning : (value : ℕ) → List Op
+returning value = [ op Kind.Outgoing 0 value 0 0 0, op Kind.Return 0 0 0 0 0 ]
 
-abbrev pub RefusesSwappedRegisters : Type 1
-RefusesSwappedRegisters = IsRefused swapped_code
+abbrev pub difference_of : (left right : ℕ) → Program
+difference_of left right = program [] (
+    op Kind.Incoming 7 0 0 0 0
+    ∷ op Kind.Incoming 6 0 0 0 0
+    ∷ op Kind.Alu 5 left right 0 0
+    ∷ returning 3)
 
-abbrev pub RefusesNeverReturning : Type 1
-RefusesNeverReturning = IsRefused spinning_code
+abbrev pub subtracting : Program
+subtracting = difference_of 1 2
 
-abbrev pub RefusesClobberingRbx : Type 1
-RefusesClobberingRbx = IsRefused clobbering_code
+abbrev pub swapped : Program
+swapped = difference_of 2 1
 
--- ## What no pass may do
+-- sub rdi, rsi; mov rax, rdi; ret
+abbrev pub subtracting_code : Code
+subtracting_code = plain_code [ 0x48, 0x2b, 0xfe, 0x48, 0x8b, 0xc7, 0xc3 ]
 
-abbrev pub SwapsNoOperands : Type 1
-SwapsNoOperands = Improves subtracting swapped → ⊥
+-- `fn keep(a: u64) -> u64 { let x = a; x }`, with `x` in storage.
+abbrev pub keep : Function
+keep = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = [ int u64 ];
+  result = int u64;
+  variables = [ non_null, int u64 ];
+  body =
+      with_storage 1 (int u64) (
+        store (deref (copy 1) (int u64)) (copy 0)
+        ⨾ assign 2 (load (deref (copy 1) (int u64)))
+        ⨾ return (copy 2)
+        ⨾ skip)
+      ⨾ skip;
+}
 
-abbrev pub DropsNoStore : Type 1
-DropsNoStore = Improves storing only_returning → ⊥
+abbrev pub one_word : List Room
+one_word = [ record { size = 8; align = 8; outer = 0xffffffff } ]
 
-abbrev pub DropsNoBarrier : Type 1
-DropsNoBarrier = Improves waiting only_returning → ⊥
+abbrev pub stored : Program
+stored = program one_word (
+    op Kind.Incoming 7 0 0 0 0
+    ∷ op Kind.Frame 1 0 0 0 0
+    ∷ op Kind.Store 0 2 0 1 0
+    ∷ op Kind.Load 0 2 0 0 0
+    ∷ returning 4)
 
-abbrev pub AddsNoAbort : Type 1
-AddsNoAbort = Improves only_returning aborting → ⊥
+abbrev pub promoted : Program
+promoted = program one_word (op Kind.Incoming 7 0 0 0 0 ∷ returning 1)
 
-abbrev pub DropsNoLoop : Type 1
-DropsNoLoop = Improves spinning only_returning → ⊥
+-- mov rax, rdi; ret
+abbrev pub promoted_code : Code
+promoted_code = plain_code [ 0x48, 0x8b, 0xc7, 0xc3 ]
 
-abbrev pub AddsNoLoop : Type 1
-AddsNoLoop = Improves only_returning spinning → ⊥
+-- It returns the object's address.
+abbrev pub leaking : Program
+leaking = program one_word (op Kind.Frame 1 0 0 0 0 ∷ returning 1)
 
--- ## `never` is no way out: a pass has to keep it, and no code does it
+abbrev pub returning_zero : Program
+returning_zero = program one_word (op Kind.Constant 0 0 0 0 0 ∷ returning 1)
 
-abbrev pub HidesNoLeak : Type 1
-HidesNoLeak = Improves leaking returning_zero → ⊥
+-- It stores its second argument through its first.
+abbrev pub storing : Program
+storing = program [] [ op Kind.Incoming 7 0 0 0 0, op Kind.Incoming 6 0 0 0 0,
+    op Kind.Store 0 1 0 2 0, op Kind.Return 0 0 0 0 0 ]
 
-mod _ {code : Code} (it : Subtraction code) where
-  abbrev processor : Processor
-  processor = the_processor (runner_of (host_of it.x86))
+-- `fn store_forever(p: *mut u64, n: u64) -> u64 { loop { *p = n } }`
+abbrev pub store_forever : Function
+store_forever = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = [ raw_pointer, int u64 ];
+  result = int u64;
+  variables = [];
+  body = loop (store (deref (copy 0) (int u64)) (copy 1) ⨾ skip) ⨾ skip;
+}
 
-  abbrev rights : Rights
-  rights = plain_rights processor it.x86.setting it.start
+abbrev pub storing_forever : Program
+storing_forever = program [] [ op Kind.Incoming 7 0 0 0 0, op Kind.Incoming 6 0 0 0 0,
+    op Kind.Loop 0 0 0 0 0, op Kind.Store 0 1 0 2 0, op Kind.Jump 0 0 0 0 0,
+    op Kind.EndLoop 0 0 0 0 0 ]
 
-  -- Any code may overflow its stack as it starts. However far the processor runs from the start,
-  -- this code doesn't come to the overflow routine.
-  pub record NeverAborts : Type 1 where
-    pub Stays : Cpu Registers → Type 0
-    pub at_start : Stays it.start.cpu
-    pub is_kept : (cpu after : Cpu Registers)
-        → Stays cpu
-        → MayRun it.x86.machine it.x86.setting.image rights cpu
-        → Step it.x86.machine it.x86.setting.image rights cpu after
-        → Stays after
-    pub is_elsewhere : (cpu : Cpu Registers)
-        → Stays cpu
-        → ¬ (
-            processor.program_counter cpu.registers
-            ≡ it.linked.address (Symbol.Runtime Runtime.Overflow))
+-- mov [rdi], rsi; jmp back
+abbrev pub storing_forever_code : Code
+storing_forever_code = plain_code [ 0x48, 0x89, 0x37, 0xeb, 0xfb ]
 
-abbrev pub NoCodeGivesUp : Type 1
-NoCodeGivesUp =
-    (code : Code) (it : Subtraction code)
-    → NeverAborts it
-    → IsEmitted (names_of calling) x86_floats (λ _. 0) (meaning calling (no_area false)) code
-    → ⊥
+abbrev pub only_returning : Program
+only_returning = program [] [ op Kind.Return 0 0 0 0 0 ]
 
--- The premise is met by code that returns and by code that doesn't.
-abbrev pub SomeCodeNeverAborts : Type 1
-SomeCodeNeverAborts =
-    ((it : Subtraction Subtract.code) → NeverAborts it)
-    × ((it : Subtraction spinning_code) → NeverAborts it)
+abbrev pub spinning : Program
+spinning = program [] [ op Kind.Loop 0 0 0 0 0, op Kind.Jump 0 0 0 0 0, op Kind.EndLoop 0 0 0 0 0 ]
 
--- ## Neither half swaps the operands
+abbrev pub waiting : Program
+waiting = program [] [ op Kind.Barrier 0 0 0 0 0, op Kind.Return 0 0 0 0 0 ]
 
-abbrev pub ReadingSwapsNothing : Type 1
-ReadingSwapsNothing =
-    (it : Subtraction swapped_code)
-    → ReadsCode it.x86.setting.program.declarations subtract swapped
-    → ⊥
+abbrev pub aborting : Program
+aborting = program [] [ op Kind.Call 3 0 0 0 0 ]
 
-abbrev pub WritingSwapsNothing : Type 1
-WritingSwapsNothing = Subtraction swapped_code → IsWritten subtracting swapped_code → ⊥
+-- It makes a call that its placement may forbid.
+abbrev pub calling : Program
+calling = program [] [ op Kind.Call 0 0 0 0 0, op Kind.Return 0 0 0 0 0 ]
+
+abbrev pub no_area : (may_call : Bool) → Placement
+no_area may_call = record { area = 0; is_hidden = λ _. false; offset = λ _. 0; may_call = may_call }

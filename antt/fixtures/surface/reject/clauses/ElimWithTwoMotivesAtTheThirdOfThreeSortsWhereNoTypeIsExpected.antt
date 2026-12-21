@@ -1,8 +1,8 @@
 -- expect: reject [TypeMismatch] a
--- message: this `elim` has 2 motives after `as`, but the scrutinee's data type is declared in a `mutual` block of 3 types: `A`, `B`, `C`
+-- message: this `elim` has 2 motives after `as`, but `ℕ` is declared alone, so its eliminator takes one
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As reject/clauses/ElimWithTwoMotivesAtTheThirdOfThreeSorts, at the entrance where the form states its own type.
+-- `as F x` is two motives. A data type that is declared alone has one, and the refusal advises parentheses.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -29,18 +29,8 @@ n3 = suc n2
 abbrev n10 : ℕ
 n10 = (n2 + n3) + (n2 + n3)
 
-mutual
-  data A : Type 0 where
-    a0 : A
-    ab : B → A
+abbrev F : ℕ → ℕ → Type 0
+F m n = ℕ
 
-  data B : Type 0 where
-    b0 : B
-    bc : C → B
-
-  data C : Type 0 where
-    c0 : C
-    ca : A → C
-
-a : C → ℕ → ℕ
-a x m = (elim x as (λ _. ℕ → ℕ) (λ _. ℕ → ℕ) [ a0 ↦ λ k. k | ab b ↦ λ k. k | b0 ↦ λ k. k | bc c ↦ λ k. k | c0 ↦ λ k. k | ca y ↦ λ k. k ]) m
+a : ℕ → ℕ → ℕ
+a m n = elim n as F m [ zero ↦ zero | suc k ↦ k ]

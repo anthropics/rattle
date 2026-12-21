@@ -1,46 +1,63 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Traits.Cmp use is_eq, nat_cmp
-from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
-from Rattle.core.specs.Lemmas.Traits.Hash use default_hasher
-use Rattle.hash_entries.crate.needs {𝓁} as needs
-from Rattle.std.specs.Collections.Hashed use IsFor, is_occupied
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from std.Bool use Bool
-from std.Path use subst, ◌∙◌
+//! Callers that rely on what a hash map's entries and stored keys promise.
 
-abbrev eq : ℕ → ℕ → Bool
-eq x y = is_eq (nat_cmp x y)
+#![total]
 
-pub written-returns : needs.written-returns-goal
-written-returns it =
-    let key = it.args.key in
-    let made = it.insert_entry.ensures in
-    let is_for = it.entry.ensures.is_for in
-    grind only ((made.value default_hasher key is_for).0.lookups key,
-      it.get.ensures.value default_hasher key (made.goes_on.1 key is_for))
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
-pub modified-returns : needs.modified-returns-goal
-modified-returns it =
-    let key = it.args.key in
-    let is_for = it.entry.ensures.is_for in
-    let made = it.and_modify-entry.ensures in
-    let modifies = made.value default_hasher key is_for in
-    let gives = it.or_insert.ensures.value default_hasher key (made.goes_on.1 key is_for) in
-    by_bool (is_occupied it.entry.result)
-      (λ e.
-        let (value, is_three, (_, assigns)) = modifies.if_occupied e in
-        gives.if_present value.new (grind only (assigns.lookups key)) ∙ grind only is_three)
-      λ e. gives.if_absent (grind only (e, modifies.if_vacant e, it.entry.ensures.is_occupied default_hasher,
-        (it.entry.ensures.same default_hasher).lookups key))
+pub fn is_replaced(set: &mut HashSet<u32>, key: u32) -> bool
+    ensures { result ≡ true }
+{
+    set.replace(key);
+    set.get(&key).is_some()
+}
 
-pub is_removed-returns : needs.is_removed-returns-goal
-is_removed-returns it =
-    let key = it.args.key in
-    let entry = it.entry.ensures in
-    let removes = it.remove.ensures.value default_hasher key (subst (IsFor eq key) it.in-Occupied.is entry.is_for) in
-    grind only (removes.1.lookups key, entry.writes_back, it.in-Occupied.is, it.contains_key.ensures.value default_hasher)
+pub fn is_taken(map: &mut HashMap<u32, u8>, key: u32) -> bool
+    ensures { result ≡ true }
+{
+    map.remove_entry(&key);
+    !map.contains_key(&key)
+}
+
+pub fn written(map: &mut HashMap<u32, u8>, key: u32) -> u8
+    ensures { result ≡ 7 }
+{
+    *map.entry(key).insert_entry(7).get()
+}
+
+pub fn modified(map: &mut HashMap<u32, u8>, key: u32) -> u8
+    ensures { result ≡ 3 }
+{
+    let entry = map.entry(key).and_modify(
+        |value: &mut u8|
+            ensures { value.new ≡ 3 }
+        { *value = 3 },
+    );
+    *entry.or_insert(3)
+}
+
+pub fn is_removed(map: &mut HashMap<u32, u8>, key: u32) -> bool
+    ensures { result ≡ true }
+{
+    match map.entry(key) {
+        Entry::Occupied(entry) => {
+            entry.remove();
+        }
+        Entry::Vacant(entry) => {
+            entry.into_key();
+            return true;
+        }
+    }
+    !map.contains_key(&key)
+}
+
+/// An entry's variant says whether the key is there, and dropping it changes nothing.
+pub fn only_looks(map: &mut HashMap<u32, u8>, key: u32) -> bool
+    ensures { result ≡ true }
+{
+    let is_occupied = matches!(map.entry(key), Entry::Occupied(_));
+    is_occupied == map.contains_key(&key)
+}

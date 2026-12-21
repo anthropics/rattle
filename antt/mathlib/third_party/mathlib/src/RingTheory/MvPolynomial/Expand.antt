@@ -1,97 +1,231 @@
--- Copyright (c) 2025 Johan Commelin. All rights reserved.
+-- Copyright (c) 2023 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Wenrong Zou
+-- Authors: Chris Hughes
 -- Modified by Anthropic, 2026-12-13
 --
--- # Results on `MvPolynomial.expand`
+-- # Constructing Ring terms from MvPolynomial
 --
--- In this file we prove results about `MvPolynomial.expand` that require more than the basic API
--- available in the algebra modules of this library.
+-- This file provides tools for constructing ring terms that can be evaluated to particular
+-- `MvPolynomial`s. The main motivation is in model theory. It can be used to construct first-order
+-- formulas whose realization is a property of an `MvPolynomial`
+--
+-- ## Main definitions
+--
+-- * `FirstOrder.Ring.generic_poly_map` is a function that given a finite set of monomials
+--   `monoms : ι → Finset (κ →₀ ℕ)` returns a function
+--   `ι → FreeCommRing (Sigma (λ (i : ι). monoms i) ⊎ κ)` such that
+--   `FirstOrder.Ring.generic_poly_map monoms i` is a ring term that can be evaluated to a
+--   polynomial `p : MvPolynomial κ R` such that `MvPolynomial.support p ⊆ monoms i`.
 
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_hom_class
-from mathlib.Algebra.CharP.Defs use ExpChar, exp_char_prime
-use mathlib.Algebra.CharP.Defs.CharP
-from mathlib.Algebra.CharP.Frobenius use
-    iterate_frobenius-add, iterate_frobenius-eq-pow, iterate_frobenius-one, iterate_frobenius-zero
-from mathlib.Algebra.CharP.Lemmas use add-pow-ExpChar, frobenius, iterate_frobenius
-from mathlib.Algebra.Group.Hom.Basic use pow_monoid_hom_apply
-from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_semiring, AddMonoidAlgebra-non_assoc_semiring,
-    AddMonoidAlgebra-semiring
+use mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp
+use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
 from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Codes use ℕ_coded
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Data.Fintype.Card.Fintype
-use mathlib.Data.PNat.Notation.PNat
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Prelude.Nat
+from mathlib.Data.Finsupp.Defs.Finsupp use mk as Finsupp-mk
+from mathlib.Instances.Parts.Ring use
+    basics, finsets, finsupps, monoid_algebras, orders, ring_homs, semirings
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddMonoid-to_add_zero_class, AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid,
-    AddZeroClass-to_add_zero, AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, Algebra-id,
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_add, Field,
-    Field-to_semifield, Finsupp-add_comm_monoid, Finsupp-add_monoid, Finsupp-add_zero_class,
-    Monoid-to_npow, MulZeroClass-to_zero, NPow-to_pow, Nat-add_comm_monoid, Nat-add_comm_semigroup,
-    Nat-add_monoid, Nat-has_mul, Nat-monoid, Nat-mul_zero_class,
-    NonAssocSemiring-to_add_comm_monoid_with_one, RingHom-coded, RingHom-fun_like,
-    RingHom-ring_hom_class, RingHomClass-to_add_monoid_hom_class, Semifield-to_comm_semiring,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, add_comm, distrib_of_semiring, map-add,
-    pow-mul, pow-one, pow-succ
-from mathlib.Prelude.Base use Coded, obtain, suc, sym, zero, ℕ, ≡_mere, ◌^◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Finsupp-coded, Fintype
-from mathlib.RingTheory.MvPolynomial.Basic use MvPolynomial-exp_char
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use add_hom_class
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use id
-pub mod FiniteField where
-  pub from mathlib.FieldTheory.Finite.Basic.FiniteField use card, frobenius-pow
-pub mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use induction_on', monomial-pow
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use map-id, map-map, map-monomial, map·
-  pub from mathlib.Algebra.MvPolynomial.Expand.MvPolynomial use
-      expand, expand-monomial, expand-mul, expand-one, map-expand
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Monad.MvPolynomial use bind₁
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use mul_comm
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommSemiring-to_comm_monoid, Finsupp-add_zero_class, Nat-add_monoid,
+    Semiring-to_add_comm_monoid, map-prod, map-sum, zero-mul, ∏∈, ∑∈, ◌→+*◌
+from mathlib.Prelude.Base use
+    Coded, El, Subtype, ap, ap₂, by_em, dec, decode, enc, fun_ext, in_all, in_eq, in_ex, obtain,
+    out_ex, refl, suppose_not, sym, ℕ, ↔_refl, ∀ᵖ, ∃ᵖ, ∥∥₁_congr, 𝟘, ↥◌, ◌*◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∙◌, ◌≡◌, ◌≢ᵖ◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Equiv-equiv_like-coe, Finset, Nat-decidable_eq, Not-decidable, Sigma,
+    and_exists_self, dite, dite-eq_left, dite-eq_right, dite-eq_right_iff, exists_prop_decidable,
+    ite-eq_left, ite-eq_right, not_forall, ◌→₀◌, ◌∘◌, ◌⊆ᵖ◌
+from mathlib.RingTheory.FreeCommRing use FreeCommRing, FreeCommRing-coded, FreeCommRing-comm_ring
+use mathlib.RingTheory.FreeCommRing.FreeCommRing
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 
-pub mod MvPolynomial where
-  pub map-frobenius-expand {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (p : ℕ)
-      ⦃ecRp : ExpChar R p⦄ {f : MvPolynomial σ R}
-      → map· (frobenius R p) (⟦ expand {σ = σ} {R = R} p ⟧ f) ≡ f ^ p
-  unfolding DFunLike.coe frobenius
-  map-frobenius-expand {σ} {R} p {f} =
-      induction_on' {P = λ x. map· (frobenius R p) (⟦ expand {σ = σ} {R = R} p ⟧ x) ≡ x ^ p} f
-        (λ _ _. simp (expand-monomial, map-monomial, pow_monoid_hom_apply, monomial-pow))
-        λ x x' ha hb.
-          rw (map-add ⦃ahF = AlgHom.add_hom_class {A = MvPolynomial σ R} {B = MvPolynomial σ R}⦄ _,
-            map-add ⦃flF = RingHom.fun_like⦄ _, ha, hb, add-pow-ExpChar x x' p)
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod_congr, sum-attach, sum-filter, sum_congr
+  pub from mathlib.Data.Finset.Attach.Finset use attach
+  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem, mem_of_subset
+  pub from mathlib.Data.Finset.Filter.Finset use filter, filter-subset, mem-filter
 
-  pub map-iterate_frobenius-expand {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (p : ℕ)
-      ⦃ecRp : ExpChar R p⦄ (f : MvPolynomial σ R) (n : ℕ)
-      → map· (iterate_frobenius R p n) (⟦ expand {σ = σ} {R = R} (p ^ n) ⟧ f) ≡ f ^ p ^ n
-  unfolding AlgHom.id DFunLike.coe aeval bind₁ Nat.pow
-  map-iterate_frobenius-expand {σ} {R} p f zero =
-      simp (iterate_frobenius-zero, expand-one, map-id, pow-one {M = MvPolynomial σ R} _)
-  map-iterate_frobenius-expand {σ} {R} p f (suc k) = sym (
-      rw (pow-succ {M = ℕ} p k, pow-mul f (p ^ k) p, ← map-iterate_frobenius-expand p f k,
-        ← map-frobenius-expand {σ = σ} {R = R} p, ← map-expand, map-map, ← expand-mul p (p ^ k) f,
-        Nat.mul_comm p (p ^ k), ← iterate_frobenius-one R p, ← iterate_frobenius-add R p 1 k,
-        add_comm {G = ℕ} 1 k))
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use refl
 
-pub mod FiniteField where
-  pub MvPolynomial-expand-card {ℓ κ} :
-      {σ : Type ℓ} ⦃cσ : Coded σ⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃ftK : Fintype K⦄
-      (f : MvPolynomial σ K)
-      → ⟦ MvPolynomial.expand {σ = σ} {R = K} (Fintype.card K) ⟧ f ≡ f ^ Fintype.card K
-  unfolding PNat.val
-  MvPolynomial-expand-card {K} f = obtain (CharP.exists K) λ p hp.
-      let instance c = hp in
-      obtain (card K p) λ (n, _) (hp', hn).
-        let instance i = Fact.mk hp' in
-        rw (hn, ← MvPolynomial.map-iterate_frobenius-expand p f n, iterate_frobenius-eq-pow,
-          frobenius-pow hn, MvPolynomial.map-id)
+mod MvPolynomial where
+  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use ext, mem-support_iff
+  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use eval, eval-eq
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use support
+
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+
+pub mod FirstOrder where
+  pub mod Ring where
+    -- Given a finite set of monomials `monoms : ι → Finset (κ →₀ ℕ)`, the
+    -- `generic_poly_map monoms` is an indexed collection of elements of the
+    -- `FreeCommRing`, that can be evaluated to any collection `p : ι → MvPolynomial κ R` of
+    -- polynomials such that `(i : _) → MvPolynomial.support (p i) ⊆ monoms i`.
+    unfoldable pub generic_poly_map {ℓ₁ ℓ₂} :
+        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ (monoms : ι → Finset (κ →₀ ℕ))
+        → ι
+        → FreeCommRing (Sigma (λ (i : ι). ↥ (monoms i)) ⊎ κ)
+    generic_poly_map monoms a = ∑∈ (Finset.attach (monoms a)) λ m.
+        FreeCommRing.of (Sum.inl (Sigma.mk a m))
+        * Finsupp.prod m.0 λ j n. FreeCommRing.of (Sum.inr j) ^ n
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+        ⦃dκ : DecidableEq κ⦄ ⦃rR : CommRing R⦄ ⦃dR : DecidableEq R⦄ (monoms : ι → Finset (κ →₀ ℕ))
+        (p : Sigma (λ (i : ι). ↥ (monoms i)) → R) where
+      pub mv_polynomial_support_le_equiv-mem-support-to_fun : (i : ι) (a : κ →₀ ℕ)
+          → a ∈ Finset.filter
+                (λ m. ∃ᵖ λ (hm : m ∈ monoms i). p (Sigma.mk i (m, hm)) ≢ᵖ 𝟘)
+                ⦃dp = λ a.
+                  exists_prop_decidable
+                    (λ hm. p (Sigma.mk i (a, hm)) ≢ᵖ 𝟘)
+                    ⦃hp = Finset.decidable_mem a (monoms i)⦄⦄
+                (monoms i)
+            ↔ dite
+                (a ∈ᵖ monoms i)
+                ⦃h = Finset.decidable_mem a (monoms i)⦄
+                (λ hm. p (Sigma.mk i (a, hm)))
+                (λ _. 𝟘)
+              ≢ 𝟘
+      mv_polynomial_support_le_equiv-mem-support-to_fun i _ =
+          simp
+            (Finset.mem-filter, and_exists_self, dite-eq_right_iff, not_forall, decode, ∥∥₁_congr)
+            Iff.rfl
+
+      pub mv_polynomial_support_le_equiv-support-subset :
+          let instance i = Nat.decidable_eq in
+          El (
+            ∀ᵖ λ (i : ι).
+              MvPolynomial.support (AddMonoidAlgebra.of_coeff (
+                Finsupp-mk
+                  (Finset.filter
+                    (λ m. ∃ᵖ λ (hm : m ∈ monoms i). p (Sigma.mk i (m, hm)) ≢ᵖ 𝟘)
+                    ⦃dp = λ a.
+                      exists_prop_decidable
+                        (λ hm. p (Sigma.mk i (a, hm)) ≢ᵖ 𝟘)
+                        ⦃hp = Finset.decidable_mem a (monoms i)⦄⦄
+                    (monoms i))
+                  (λ m.
+                    dite
+                      (m ∈ᵖ monoms i)
+                      ⦃h = Finset.decidable_mem m (monoms i)⦄
+                      (λ hm. p (Sigma.mk i (m, hm)))
+                      λ _. 𝟘)
+                  (mv_polynomial_support_le_equiv-mem-support-to_fun i)))
+              ⊆ᵖ monoms i)
+      unfolding MvPolynomial.support
+      mv_polynomial_support_le_equiv-support-subset = in_all λ i.
+          Finset.filter-subset (λ m. ∃ᵖ λ (hm : m ∈ monoms i). p (Sigma.mk i (m, hm)) ≢ᵖ 𝟘)
+            ⦃dp = λ a.
+              exists_prop_decidable (λ hm. p (Sigma.mk i (a, hm)) ≢ᵖ 𝟘)
+                ⦃hp = Finset.decidable_mem a (monoms i)⦄⦄
+            (monoms i)
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {R : Type ℓ₃}
+        ⦃cR : Coded R⦄ ⦃dκ : DecidableEq κ⦄ ⦃rR : CommRing R⦄ ⦃dR : DecidableEq R⦄ where
+      -- Collections of `MvPolynomial`s, `p : ι → MvPolynomial κ R` such that
+      -- `(i : _) → MvPolynomial.support (p i) ⊆ monoms i` can be identified with functions
+      -- `(Sigma λ i. monoms i) → R` by using the coefficient function
+      unfoldable pub mv_polynomial_support_le_equiv : (monoms : ι → Finset (κ →₀ ℕ))
+          → Subtype
+              (λ (p : ι → MvPolynomial κ R). ∀ᵖ λ (i : ι). MvPolynomial.support (p i) ⊆ᵖ monoms i)
+            ≃ (Sigma (λ (i : ι). ↥ (monoms i)) → R)
+      unfolding DFunLike.coe
+      mv_polynomial_support_le_equiv monoms =
+          Equiv.mk (λ p i. ⟦ (p.0 i.fst).coeff ⟧ i.snd.0)
+            (λ p.
+              (λ i. AddMonoidAlgebra.of_coeff (record {
+                support =
+                    Finset.filter
+                      (λ m. ∃ᵖ λ (hm : m ∈ monoms i). p (record { fst = i; snd = (m, hm) }) ≢ᵖ 𝟘)
+                      ⦃dp = λ a.
+                        exists_prop_decidable (λ hm. p (record { fst = i; snd = (a, hm) }) ≢ᵖ 𝟘)
+                          ⦃hp = Finset.decidable_mem a (monoms i)⦄⦄
+                      (monoms i);
+                to_fun = λ m.
+                    dite (m ∈ᵖ monoms i) ⦃h = Finset.decidable_mem m (monoms i)⦄
+                      (λ hm. p (record { fst = i; snd = (m, hm) })) λ _. 𝟘;
+                mem_support_to_fun' = λ _.
+                    simp (Finset.mem-filter, and_exists_self, dite-eq_right_iff {α = R} {x = _},
+                        not_forall, decode, ∥∥₁_congr)
+                      ↔_refl;
+              }),
+                mv_polynomial_support_le_equiv-support-subset monoms p))
+            (in_all λ p. in_eq (Subtype.ext (
+                fun_ext λ i. MvPolynomial.ext _ _ λ m.
+                  by_em (m ∈ monoms i) (λ hm. rw (dite-eq_left hm {α = R}))
+                    λ hm. rw (dite-eq_right hm {α = R}) (
+                      suppose_not λ ne. hm (
+                        Finset.mem_of_subset (p.1 ⬝ i)
+                          (MvPolynomial.mem-support_iff.1 λ e. ne (sym e)))))))
+            (in_all λ p. in_eq (
+              fun_ext λ x.
+                dite-eq_left {h = Finset.decidable_mem x.snd.0 (monoms x.fst)} x.snd.1
+                  {t = λ hm. p (record { fst = x.fst; snd = (x.snd.0, hm) })} {e = λ _. 𝟘}))
+
+      pub mv_polynomial_support_le_equiv_symm_apply_coeff : (p : ι → MvPolynomial κ R)
+          → ⟦ Equiv.symm (mv_polynomial_support_le_equiv λ (i : ι). MvPolynomial.support (p i)) ⟧
+              (λ i. ⟦ (p i.fst).coeff ⟧ i.snd.0)
+            ≡ (p, in_all λ x. Finset.Subset.refl (MvPolynomial.support (p x)))
+      unfolding DFunLike.coe mv_polynomial_support_le_equiv
+      mv_polynomial_support_le_equiv_symm_apply_coeff p =
+          Equiv.symm_apply_apply
+            (mv_polynomial_support_le_equiv λ (i : ι). MvPolynomial.support (p i))
+            (p, in_all λ x. Finset.Subset.refl (MvPolynomial.support (p x)))
+
+      pub lift-generic_poly_map :
+          (monoms : ι → Finset (κ →₀ ℕ)) (f : Sigma (λ (i : ι). ↥ (monoms i)) ⊎ κ → R) (i : ι)
+          → ⟦ ⟦ FreeCommRing.lift {α = Sigma (λ (i : ι). ↥ (monoms i)) ⊎ κ} {R = R} ⟧ f ⟧
+              (generic_poly_map monoms i)
+            ≡ ⟦ MvPolynomial.eval (f ∘ Sum.inr) ⟧
+                ((⟦ Equiv.symm (mv_polynomial_support_le_equiv monoms) ⟧ (f ∘ Sum.inl)).0 i)
+      unfolding DFunLike.coe Finsupp.prod generic_poly_map mv_polynomial_support_le_equiv
+          MvPolynomial.support
+      lift-generic_poly_map monoms f i =
+          let g : FreeCommRing (Sigma (λ (i : ι). ↥ (monoms i)) ⊎ κ) →+* R =
+            ⟦ FreeCommRing.lift {α = Sigma (λ (i : ι). ↥ (monoms i)) ⊎ κ} {R = R} ⟧ f in
+          map-sum {M = FreeCommRing (Sigma (λ (i : ι). ↥ (monoms i)) ⊎ κ)} g _ _
+          ∙ sym (
+              (MvPolynomial.eval-eq _ _
+                ∙ Finset.sum-filter _ ⦃dp = _⦄ _
+                ∙ sym (Finset.sum-attach (monoms i) _))
+              ∙ sym (
+                  Finset.sum_congr refl λ m _.
+                    let P : R = ∏∈ m.0.support λ x. f (Sum.inr x) ^ ⟦ m.0 ⟧ x in
+                    let C : R =
+                      dite (m.0 ∈ᵖ monoms i) ⦃h = Finset.decidable_mem m.0 (monoms i)⦄
+                        (λ hm. f (Sum.inl (Sigma.mk i (m.0, hm)))) λ _. 𝟘 in
+                    (RingHom.map-mul g _ _
+                      ∙ ap₂ ◌*◌ (FreeCommRing.lift_of f _) (
+                          map-prod {M = FreeCommRing (Sigma (λ (i : ι). ↥ (monoms i)) ⊎ κ)}
+                            ⦃mhG = RingHomClass.to_monoid_hom_class⦄ g _ _
+                          ∙ Finset.prod_congr refl λ j _.
+                            RingHom.map-pow g _ _
+                            ∙ ap (λ y. y ^ ⟦ m.0 ⟧ j) (FreeCommRing.lift_of f _)))
+                    ∙ by_em (f (Sum.inl (Sigma.mk i m)) ≡ 𝟘)
+                        (λ h.
+                          ap (◌* P) h
+                          ∙ zero-mul _
+                          ∙ sym (
+                              ite-eq_right
+                                (λ e. obtain (out_ex e) λ hm ne.
+                                  dec {P = ¬ (f (Sum.inl (Sigma.mk i (m.0, hm))) ≡ 𝟘)} ne h)
+                                {t = C * P}))
+                        λ n.
+                          let c : C ≡ f (Sum.inl (Sigma.mk i m)) =
+                            dite-eq_left {h = Finset.decidable_mem m.0 (monoms i)} m.1 in
+                          sym (ite-eq_left (in_ex m.1 (enc n)) {e = 𝟘} ∙ ap (◌* P) c)))
+
+-- ── rulesets
+pub ruleset simps = (FirstOrder.Ring.lift-generic_poly_map,
+    FirstOrder.Ring.mv_polynomial_support_le_equiv_symm_apply_coeff)

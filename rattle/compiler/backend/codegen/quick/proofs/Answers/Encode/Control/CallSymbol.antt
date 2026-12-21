@@ -2,12 +2,12 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod CallSymbol {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod JumpToSymbol {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Lemmas.Writing.Encoding.Putting use adds_reference
 from std.Path use refl
 
-pub encode-control-call_symbol-returns : goal.encode-control-call_symbol-returns-goal
-encode-control-call_symbol-returns known =
+pub encode-control-jump_to_symbol-returns : goal.encode-control-jump_to_symbol-returns-goal
+encode-control-jump_to_symbol-returns known =
     adds_reference _ _ refl known.byte.ensures.value known.refer.ensures.value

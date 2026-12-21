@@ -2,44 +2,42 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Decode.Field
-public import X86.Syntax.Instr
+public import X86.Decode.Head
 
-/-! Readers that only a few x87 and system instructions use. -/
+/-! Opcodes that may belong to extensions the model omits. -/
 
 @[expose] public section
 namespace X86.Decode
-open Insn DecodeM Field
 
-def stackPos : DecodeM StackPos := do return ⟨← threeBits 0⟩
+def xeonPhiFeatures : List Feature := [.avx512pf, .avx512er, .avx512x4vnniw, .avx512x4fmaps]
 
-def x87Opcode : DecodeM (Bits 11) := do return (← head).opcode.zext 3 ++ (← modrm)
+/-- Retired extensions. -/
+def retiredFeatures : List Feature := [.xop, .lwp, .fma4, .tbm, .amd3dNow] ++ xeonPhiFeatures
 
-def x87Layout : DecodeM X87Layout := do return if (← opSize) == .b16 then .b16 else .b32
+/-- Where retired extensions had opcodes: the XOP prefix, 3DNow!, VEX map 3 (FMA4 and XOP) and EVEX
+map 2 (Xeon Phi). -/
+def Head.amongOmitted (h : Head) (c : CpuModel) : Bool :=
+  match h.encoding with
+  | .legacy => [0x8F, 0x0F0E, 0x0F0F].contains h.opcodeKey
+  | .vex => h.map == 3
+  | .evex => h.map == 2 && xeonPhiFeatures.any c.has
 
-/-- Outside 64-bit mode, some AMD processors ignore the top bit of `vvvv` here. -/
-def zeroUpper : DecodeM StateInstr := do
-  if (← head).vvvv == 8 && !(← in64BitMode) then amdMayIgnore .vzeroupperField .vvvv else pure ()
-  pure .vzeroupper
+/-- The span of AMD's FMA4 opcodes, with the string comparisons that lie inside it. -/
+def Head.amongFma4 (h : Head) : Bool := 0x0F3A5C ≤ᵇ h.opcodeKey && h.opcodeKey ≤ᵇ 0x0F3A7F
 
-/-- LOCK can stand in for REX.R. APM 3 MOV CRn. -/
-def controlNumber : DecodeM Nat := do
-  if (← head).lock && (← has .altMovCr8) then do
-    consume .lock
-    mayRejectUnless .lockedCr8WithRex ((← head).r == 0)
-    pure (regOf (← modrm) + 8)
-  else regNumber
+/-- Whether the processor may give this opcode a meaning that the model omits. Those without
+CLFLUSHOPT may ignore prefixes that later select other forms of `0F AE`. -/
+def Head.mayBeOmitted (h : Head) (c : CpuModel) : Bool :=
+  c.hasLaterAvx10 || (retiredFeatures.any c.has && h.amongOmitted c)
+    || (c.hidesFma4 && h.encoding != .evex && h.amongFma4)
+    || (!c.has .clflushopt && h.opcodeKey == 0x0FAE)
 
-def controlReg : DecodeM ControlReg := do
-  orInvalid (List.lookup (← controlNumber) [(0, .cr0), (2, .cr2), (3, .cr3), (4, .cr4), (8, .cr8)])
-
-def debugReg : DecodeM (Bits 3) := belowEight regNumber
-
-/-- APX 6.49 and 6.71 neither allow nor refuse EVEX.W. -/
-def checkMsrImmW : DecodeM Unit := do
-  require (!(← head).w || (← head).encoding == .evex)
-  mayRejectUnless .msrImmediateW (!(← head).w)
-
-def modeSize : DecodeM Size32Up := do pure (if ← in64BitMode then .b64 else .b32)
+/-- Rejected bytes may be valid in an extension that the model omits. -/
+def unlessOmitted {α : Type} (omits : Bool) : Parser α → Parser α
+  | .invalid => if omits then .unmodelled else .invalid
+  | .mayReject d rest => .mayReject d (unlessOmitted omits rest)
+  | .reserved d rest => .reserved d (unlessOmitted omits rest)
+  | .next k => .next fun b => unlessOmitted omits (k b)
+  | p => p
 
 end X86.Decode

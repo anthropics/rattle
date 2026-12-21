@@ -1,72 +1,69 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Rotates of rows, and bytes in the opposite order.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌
-from Rattle.machine.specs.Sizes use size, width
-from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Meaning use Regs
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use BinOp, LaneOp, VectorOp
-from Rattle.support.specs.Support use width_of
-from Rattle.vector.specs.Groups use GotAt, group_of
-from Rattle.vector.specs.Lemmas.Emitting.Turned use rol_carried
-from Rattle.vector.specs.Lemmas.RowLines.Working use Carries-so
-from Rattle.vector.types use groups-Group as Row
-from Rattle.vector_theory.specs.Carries use Carries, Group
-from Rattle.wide_run.specs.Run use Floats
-from RattleLemmas.Widths use bits, w32, w64
-from RattleLemmas.Words use rotate_left_within, truncate
-from std.Path use refl, subst, sym, ◌≡◌
+-- Saturating sums and differences, by the lesser of two numbers.
+from Prim.Native.Nat use bit_xor, min, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.lanes_theory.specs.Lemmas.Bits use not_is_xor
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.types use BinOp, Cond
+from RattleLemmas.Widths use bits
+from RattleLemmas.Words use truncate
+from native.Bool use ltb
+from std.Bool use cond
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- a rotate by a number below the size, as Mid's operation
-rol_same : (s : Size) (x n : ℕ)
-    → n < bits (width (width_of s))
-    → truncate
-        (width (width_of s))
-        (rotate_left_within (width (width_of s)) (truncate (width (width_of s)) x) n)
-      ≡ truncate
-          (width (width_of s))
-          (bin BinOp.Rol (size s) (truncate (size s) x) (truncate (size s) n))
+abbrev pub lesser_of : Width → ℕ → ℕ → ℕ
+lesser_of w x y = cond (compare Cond.Ult (width w) x y) x y
+
+is_least : (w : Width) (x y : ℕ) → lesser_of w x y ≡ min x y
+unfolding compare
+is_least w x y = let it : cond (ltb x y) x y ≡ min x y = grind_qf in it
+
+turned : (w : Width) (y : ℕ)
+    → let v = width w in
+      bin BinOp.Xor v (truncate v y) (truncate v (2 ^ bits v - 1)) ≡ 2 ^ bits v - 1 - truncate v y
 unfolding bin
-rol_same Size.S32 x n h = let e : truncate w32 n % 32 ≡ n = omega h in rw e refl
-rol_same Size.S64 x n h = let e : truncate w64 n % 64 ≡ n = omega h in rw e refl
+turned Width.W8 y = sym (not_is_xor 8 (truncate (width Width.W8) y) omega)
+turned Width.W16 y = sym (not_is_xor 16 (truncate (width Width.W16) y) omega)
+turned Width.W32 y = sym (not_is_xor 32 (truncate (width Width.W32) y) omega)
+turned Width.W64 y = sym (not_is_xor 64 (truncate (width Width.W64) y) omega)
 
-pub rol_row :
-    (k k' : ℕ) (count : k' ≡ k) (φ : Floats) (ρ ρ' : Regs) (s : Size) (w : Width) (d a : Row)
-    (n : ℕ) (f : ℕ → ℕ)
-    → n < 2 ^ 64
-    → w ≡ width_of s
-    → d.w ≡ w
-    → a.w ≡ w
-    → (0 < n)
-      × (n < bits (width w))
-      × GotAt k' φ ρ ρ' (group_of d) (LaneOp.Vector VectorOp.Rol) w (group_of a) n
-    → Carries k ρ (group_of a) f
-    → Carries k ρ'
-        (group_of d)
-        λ j. bin BinOp.Rol (size s) (truncate (size s) (f j)) (truncate (size s) n)
-rol_row k k' count φ ρ ρ' s w d a n f small same is_d is_a got carried =
-    let at =
-      subst (λ (m : ℕ). GotAt m φ ρ ρ' (group_of d) (LaneOp.Vector VectorOp.Rol) w (group_of a) n)
-        count got.2 in
-    let few : n < bits (width (width_of s)) =
-      subst (λ (u : Width). n < bits (width u)) same got.1 in
-    Carries-so k ρ' d w _ _ is_d
-      (λ j l.
-        subst
-          (λ (u : Width).
-            truncate (width u) (rotate_left_within (width u) (truncate (width u) (f j)) n)
-            ≡ truncate (width u)
-                (bin BinOp.Rol (size s) (truncate (size s) (f j)) (truncate (size s) n)))
-          (sym same) (rol_same s (f j) n few))
-      (rol_carried k φ ρ ρ' w (group_of d) (group_of a) n f small is_d is_a at carried)
+summed : (w : Width) (x y : ℕ)
+    → let v = width w in
+      truncate v (
+        bin BinOp.Add v
+          (truncate v (min (truncate v x) (truncate v (2 ^ bits v - 1 - truncate v y))))
+          (truncate v y))
+      ≡ truncate v (min (truncate v x + truncate v y) (2 ^ bits v - 1))
+unfolding bin
+summed Width.W8 x y = omega
+summed Width.W16 x y = omega
+summed Width.W32 x y = omega
+summed Width.W64 x y = omega
 
-pub carried_at :
-    (k k' : ℕ) (count : k' ≡ k) (ρ ρ' : Regs) (a d : Group) (F : (ℕ → ℕ) → ℕ → ℕ) (f : ℕ → ℕ)
-    → ((g : ℕ → ℕ) → Carries k' ρ a g → Carries k' ρ' d (F g))
-    → Carries k ρ a f
-    → Carries k ρ' d (F f)
-carried_at k k' count ρ ρ' a d F f h c =
-    subst (λ (n : ℕ). Carries n ρ' d (F f)) count
-      (h f (subst (λ (n : ℕ). Carries n ρ a f) (sym count) c))
+pub filled : (w : Width) (x y : ℕ)
+    → let v = width w in
+      let room = bin BinOp.Xor v (truncate v y) (truncate v (2 ^ bits v - 1)) in
+      truncate v
+        (bin BinOp.Add v (truncate v (lesser_of w (truncate v x) (truncate v room))) (truncate v y))
+      ≡ truncate v (min (truncate v x + truncate v y) (2 ^ bits v - 1))
+filled w x y = rw (turned w y, is_least w _ _) (summed w x y)
+
+less : (w : Width) (x y : ℕ)
+    → let v = width w in
+      truncate v (bin BinOp.Sub v (truncate v x) (truncate v (min (truncate v x) (truncate v y))))
+      ≡ truncate v (truncate v x - truncate v y)
+unfolding bin
+less Width.W8 x y = omega
+less Width.W16 x y = omega
+less Width.W32 x y = omega
+less Width.W64 x y = omega
+
+pub taken_off : (w : Width) (x y : ℕ)
+    → let v = width w in
+      truncate v
+        (bin BinOp.Sub v (truncate v x) (truncate v (lesser_of w (truncate v x) (truncate v y))))
+      ≡ truncate v (truncate v x - truncate v y)
+taken_off w x y = rw (is_least w (truncate (width w) x) (truncate (width w) y)) (less w x y)

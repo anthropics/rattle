@@ -1,4 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-fn main() {}
+load("//tests:defs.bzl", "PANICKED", "program_test")
+
+program_test(
+    name = "panic",
+    status = PANICKED,
+)

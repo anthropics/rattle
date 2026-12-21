@@ -3,53 +3,103 @@
 -- Authors: Kyle Miller
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about `Finite` and `Set`s
---
--- In this file we prove two lemmas about `Finite` and `Set`s.
---
--- ## Tags
---
--- finiteness, finite sets
+-- # Finiteness of sigma types
 
-from mathlib.Basic.Finite.Defs use Finite
-from mathlib.Core.Data.Function use Injective
+from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Base.Std.Pairs use PSigma
+use mathlib.Basic.Finite as Up
+from mathlib.Basic.Finite.Defs use Finite, Finite-encodes, PLift-finite
+from mathlib.Core.Core use PSigma-coded, Sigma, Sigma-coded
+from mathlib.Core.Prelude use PLift-coded, Subtype-coded
+from mathlib.Data.Fintype.EquivFin use Finite-of_fintype
+use mathlib.Data.Fintype.EquivFin.Fintype
+use mathlib.Data.Fintype.EquivFin.Subtype
+from mathlib.Data.Fintype.Sigma use Sigma-fintype
 from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use Set, ◌''◌
-use mathlib.Data.Set.Function.BijOn
-use mathlib.Data.Set.Function.InjOn
-from mathlib.Data.Set.Operations use InjOn
-use mathlib.Data.Set.Restrict.Injective
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use Coded, El-coded, Σ_coded, ↥◌
+from mathlib.Data.Set.Defs use Set, Set-has_membership
+from mathlib.Prelude.Base use
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
+    Zero-coded, in_all, in_and, in_refl, in_true, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere,
+    Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes,
+    ≡_mere, ⊥_encodes, ⊥_mere, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌⬝₀, ◌⬝₁
+
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, psigma_equiv_sigma_plift, symm
+
+  pub mod Set where
+    pub from mathlib.Logic.Equiv.Sigma.Equiv.Set use sigma
+
 pub mod Finite where
   pub from mathlib.Basic.Finite.Defs.Finite use of_equiv
-  pub from mathlib.Data.Fintype.EquivFin.Finite use of_Injective
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self, range
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range_factorization
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use cod_restrict
+  pub from mathlib.Data.Fintype.EquivFin.Finite use of_fintype
+
+pub mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite, to_finite
+  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
+  unfoldable pub from mathlib.Data.Set.Sigma.Set use sigma
+
+  pub mod Finite where
+    pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
 
 mod Root where
   pub from mathlib.Data.Set.Defs use Set
 
+  pub mod Finite where
+    pub from mathlib.Basic.Finite.Defs.Finite use of_equiv
+
   pub mod Set where
-    pub from mathlib.Data.Set.Operations.Set use range, range_factorization, mem-range_self
+    pub from mathlib.Data.Set.Sigma.Set use sigma
 
 pub mod Finite where
-  pub mod Set where
-    pub Finite-of_Finite-image {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (s : Root.Set α) {f : α → β}
-        (h : InjOn f s) ⦃finfs : Finite (↥ (f '' s))⦄
-        → Finite (↥ s)
-    Finite-of_Finite-image s h =
-        of_equiv _ (Equiv.symm (Equiv.of_bijective _ (BijOn.bijective (InjOn.BijOn-image h))))
+  instance pub has_sigma {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃finα : Finite α⦄
+      ⦃finβ : (a : α) → Finite (β a)⦄
+      → Finite (Sigma β)
+  has_sigma {α} {β} =
+      let instance i = Fintype.of_finite α in
+      let instance j = λ (a : α). Fintype.of_finite (β a) in of_fintype (Sigma β)
 
-  pub of_Injective-Finite-range {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α} (hf : Injective f)
-      ⦃finf : Finite (↥ (Root.Set.range f))⦄
-      → Finite ι
-  unfolding mathlib.Data.Set.Restrict.Set.cod_restrict
-      mathlib.Data.Set.Operations.Set.range_factorization
-  of_Injective-Finite-range {f} hf =
-      of_Injective (Root.Set.range_factorization f)
-        (Injective.cod_restrict Root.Set.mem-range_self hf)
+  instance pub has_psigma {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {π : ι → Type κ} ⦃cπ : (a : ι) → Coded (π a)⦄ ⦃finι : Finite ι⦄
+      ⦃finπ : (i : ι) → Finite (π i)⦄
+      → Finite (PSigma π)
+  has_psigma {π} = of_equiv _ (Equiv.symm (Equiv.psigma_equiv_sigma_plift π))
+
+  pub mod Set where
+    instance pub finite_sigma {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ (s : Root.Set α)
+        (t : (i : α) → Root.Set (β i)) ⦃fins : Finite (↥ s)⦄ ⦃fint : (i : α) → Finite (↥ (t i))⦄
+        → Finite (↥ (Root.Set.sigma s t))
+    finite_sigma s t = of_equiv _ (Equiv.symm (Equiv.Set.sigma s t))
+
+  from Set use finite_sigma as Set-finite_sigma
+
+pub from Finite use has_sigma as Finite-has_sigma, has_psigma as Finite-has_psigma
+pub from Finite.Set use finite_sigma as Finite-Set-finite_sigma
+
+pub mod Set where
+  pub mod Finite where
+    -- A finite sum of finite sets is finite
+    pub sigma {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {s : Set α}
+        {t : (i : α) → Set (β i)} (hs : Finite s) (ht : (i : α) → i ∈ s → Finite (t i))
+        → Finite (Set.sigma s t)
+    unfolding Set Set.sigma univ ◌∈ᵖ◌
+    sigma {s} {t} hs ht =
+        let instance i1 = to_subtype hs in
+        let i2 = λ (i : ↥ s). to_subtype (ht i.0 i.1) in
+        to_finite (Set.sigma s t)
+          ⦃fins = Root.Finite.of_equiv (↥ (Set.sigma (univ {α = ↥ s}) λ i. t i.0))
+            ⦃h = Up.Sigma.Finite.Set.finite_sigma (univ {α = ↥ s}) (λ i. t i.0)
+              ⦃fins = Subtype.finite⦄ ⦃fint = i2⦄⦄
+            (Equiv.mk (λ y. (record { fst = y.0.fst.0; snd = y.0.snd }, in_and y.0.fst.1 (y.1 ⬝₁)))
+              (λ x. (record { fst = (x.0.fst, x.1 ⬝₀); snd = x.0.snd }, in_and in_true (x.1 ⬝₁)))
+              (in_all λ x. in_refl) (in_all λ x. in_refl))⦄

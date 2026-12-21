@@ -1,61 +1,88 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Some registers are loose: the two functions agree on their low halves alone. Each line becomes one
--- that does the same, but for the upper half that it leaves in a loose register.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌
-from Rattle.mid.specs.Graph use Code, End, Graph, Line, branch, call, plain
-from Rattle.mid.specs.Meaning use Effect, Regs, effect, havoc, nothing, set, test, write
-from Rattle.mid.types use Inst, Operand
-from Rattle.simplify_theory.specs.Uses use All, Each, OfReg, end_inputs
-from Rattle.wide_run.specs.Run use Mem
-from std.Bool use Bool, false
+-- A target matches a source from a pair of states: each takes steps, alone where memory stays as it
+-- is and else together, until both return or reach states that R relates, or the source is stuck.
+-- What is junk to the source is chosen, after the target's is seen.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.wide_run.specs.Run use
+    AreBytes, AreWords, Around, Bytes, Fun, Junk, Mem, call, go, refill, ret, stuck
 from std.List use List
-from std.Option use some
 from std.Path use ◌≡◌
 
-mod _ (loose : ℕ → Bool) where
-  -- what the two sides may hold in the register
-  abbrev pub Close : (r v v' : ℕ) → Type 0
-  Close r v v' = (v % 2 ^ 32 ≡ v' % 2 ^ 32) × (loose r ≡ false → v ≡ v')
+-- where the area may start
+abbrev pub Placed : ℕ → Type 0
+Placed base = (0 < base) × (base < 2 ^ 63)
 
-  abbrev pub Near : Regs → Regs → Type 0
-  Near ρ ρ' = (r : ℕ) → Close r (ρ r) (ρ' r)
+mod _ (f f' : Fun) (R : f.S → f'.S → Mem → Type 0) where
+  pub data Match : f.S → f'.S → Mem → Type 0 where
+    halts : {s : f.S} {t : f'.S} {m : Mem} → f.act s m ≡ stuck → Match s t m
+    left : {s : f.S} {t : f'.S} {m : Mem} (k : Junk → f.S) (z : Junk)
+        → f.act s m ≡ go k m
+        → Match (k z) t m
+        → Match s t m
+    right : {s : f.S} {t : f'.S} {m : Mem} (k' : Junk → f'.S)
+        → f'.act t m ≡ go k' m
+        → ((z' : Junk) → Match s (k' z') m)
+        → Match s t m
+    both :
+        {s : f.S} {t : f'.S} {m : Mem} (k : Junk → f.S) (k' : Junk → f'.S) (m' : Mem)
+        (pick : Junk → Junk)
+        → f.act s m ≡ go k m'
+        → f'.act t m ≡ go k' m'
+        → ((z' : Junk) → Match (k (pick z')) (k' z') m')
+        → Match s t m
+    arrive :
+        {s : f.S} {t : f'.S} {m : Mem} (k : Junk → f.S) (k' : Junk → f'.S) (m' : Mem)
+        (pick : Junk → Junk)
+        → f.act s m ≡ go k m'
+        → f'.act t m ≡ go k' m'
+        → ((z' : Junk) → R (k (pick z')) (k' z') m')
+        → Match s t m
+    -- the source steps alone, and may write, to a state that matches a stuck target, so it never
+    -- returns
+    doomed : {s : f.S} {t : f'.S} {m : Mem} (k : Junk → f.S) (z : Junk) (m' : Mem) (u : f'.S)
+        → f.act s m ≡ go k m'
+        → f'.act u m' ≡ stuck
+        → Match (k z) u m'
+        → Match s t m
+    calls :
+        {s : f.S} {t : f'.S} {m : Mem} (g : ℕ) (ws : List ℕ) (k : List ℕ → Junk → f.S)
+        (k' : List ℕ → Junk → f'.S)
+        → f.act s m ≡ call g ws k
+        → f'.act t m ≡ call g ws k'
+        → ((rs : List ℕ) (at : Bytes) (w : Around) (z : Junk)
+            → AreWords rs
+            → AreBytes at
+            → Match (k rs z) (k' rs z) (refill m at w))
+        → Match s t m
+    returns : {s : f.S} {t : f'.S} {m : Mem} (rs : List ℕ)
+        → f.act s m ≡ ret rs
+        → f'.act t m ≡ ret rs
+        → Match s t m
 
-  pub data Alike : Effect → Effect → Type 0 where
-    idles : Alike nothing nothing
-    sets : (d v v' : ℕ) → Close d v v' → Alike (set d v) (set d v')
-    havocs : (d : ℕ) → Alike (havoc d) (havoc d)
-    -- any word may be this one
-    settles : (d v : ℕ) → v < 2 ^ 64 → Alike (havoc d) (set d v)
-    writes : (m : Mem) → Alike (write m) (write m)
+  -- the target may take steps before the junk in which the source starts is chosen
+  pub data Begins (k : Junk → f.S) : f'.S → Mem → Type 0 where
+    now : {t : f'.S} {m : Mem} (z : Junk) → Match (k z) t m → Begins k t m
+    soon : {t : f'.S} {m : Mem} (k' : Junk → f'.S)
+        → f'.act t m ≡ go k' m
+        → ((z' : Junk) → Begins k (k' z') m)
+        → Begins k t m
 
-  abbrev pub Becomes : Inst → Inst → Type 0
-  Becomes i i' =
-      (area : ℕ) (ρ ρ' : Regs) (m : Mem) (e : Effect)
-      → Near ρ ρ'
-      → effect area ρ m i ≡ some e
-      → (e' : Effect) × (effect area ρ' m i' ≡ some e') × Alike e e'
+  -- The same as below, for a target that may rest on where the area lies.
+  pub record MatchesPlaced : Type 0 where
+    pub area : f'.area ≡ f.area
+    pub entry : (base : ℕ) (ws : List ℕ) (m : Mem) (z' : Junk)
+        → AreWords ws
+        → AreBytes m.at
+        → Placed base
+        → Begins (f.enter base ws) (f'.enter base ws z') m
+    pub onward : (s : f.S) (t : f'.S) (m : Mem) → R s t m → Match s t m
 
-  -- none of the registers is loose
-  abbrev pub Firm : List Operand → Type 0
-  Firm = All (OfReg λ r. loose r ≡ false)
-
-  pub data Fate : Line → Line → Type 0 where
-    turns : (i i' : Inst) → Becomes i i' → Fate (plain i) (plain i')
-    calls : (g : ℕ) (args : List Operand) (results : List ℕ)
-        → Firm args
-        → Fate (call g args results) (call g args results)
-
-  abbrev pub Ends : End → Type 0
-  Ends (branch t a b) = (ρ ρ' : Regs) → Near ρ ρ' → test ρ t ≡ test ρ' t
-  Ends e = Firm (end_inputs e)
-
-  abbrev pub LooseCode : Code → Code → Type 0
-  LooseCode c c' = Each Fate c.0 c'.0 × (c'.1 ≡ c.1) × Ends c.1
-
-pub record Loosened (G G' : Graph) : Type 0 where
-  pub loose : ℕ → Bool
-  pub params : G'.params ≡ G.params
-  pub area : G'.area ≡ G.area
-  pub blocks : Each (LooseCode loose) G.blocks G'.blocks
+  pub record Matches : Type 0 where
+    pub area : f'.area ≡ f.area
+    pub entry : (base : ℕ) (ws : List ℕ) (m : Mem) (z' : Junk)
+        → AreWords ws
+        → AreBytes m.at
+        → Begins (f.enter base ws) (f'.enter base ws z') m
+    pub onward : (s : f.S) (t : f'.S) (m : Mem) → R s t m → Match s t m

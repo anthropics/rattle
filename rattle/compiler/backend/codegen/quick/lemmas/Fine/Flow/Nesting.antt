@@ -1,315 +1,324 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Code that makes its own labels, and finishes them.
+-- Parts of words, conversions and tests may follow.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Flow use
-    Closes, ClosesOwn, Enters, Flow, HasFlow, IsOwn, JumpsTo, KeepsFlow, KeepsFlowIf, Leaves,
-    MayJump, MayReach, MayStart, Opens, OpensOwn, Passes, Running, Tries, closing, entering, opening
-from Rattle.flat.specs.Lemmas.Fine.Flow.Building use
-    flows_in, jumps_are_late, open_exists, same_flow, starts_before
-from Rattle.flat.types use builder-Builder as Builder
-from RattleLists.Cases use by_test
-from RattleLists.Members use in_front_or_last
-from RattleTables.Table use IsIn
-from native.Bool use eqb, ltb
-from native.List use length
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.flat.specs.Adding use ideal
+from Rattle.flat.specs.Choices use Reaches, here, later
+from Rattle.flat.specs.Internal.Fine use
+    AreCompared, AreFine, AreWords, IsConstant, IsSide, IsStorable, IsTest, IsThere, IsWide
+from Rattle.flat.specs.Internal.Operating.Overflow use IsAluOf, TellsOverflow
+from Rattle.flat.specs.Lemmas.Fine.Adding use
+    any_side, are_live, fields_of, first_of, is_fine, second_of, sides_of
+from Rattle.flat.specs.Lemmas.Fine.Refining use any_is_live, made_of
+from Rattle.flat.specs.Parts use
+    ComesFrom, IsPlainKey, as_asked, at_first, by_extend, by_shift, unmoved, unwrapped
+from Rattle.flat.specs.View use program_of
+from Rattle.flat.types use builder-Builder as Builder, fold-overflow-Difference as Difference
+from Rattle.flat_ir.specs.Lemmas.Positions use op_found
+from Rattle.flat_ir.specs.Program use has_right_sides, is_among, op_at
+from Rattle.flat_ir.types use Kind, Op
+from RattleFunction.Proofs.Blocks use by_test
+from native.Bool use eqb
 from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
 
--- The later flow differs only in newer labels, and in loops inside.
-pub record IsAbove (labels : ℕ) (flow later : Flow) : Type 0 where
-  pub same : (label : ℕ)
-      → label < labels
-      → (later.is_open label ≡ flow.is_open label)
-        × (later.since label ≡ flow.since label)
-        × (later.is_unused label ≡ flow.is_unused label)
-  pub loops : (it : Running) → IsIn it flow.loops → IsIn it later.loops
+mod _ (b : Builder) (fine : AreFine b) where
+  abbrev at : ℕ → Op
+  at = op_at (program_of b)
 
-pub above_itself : (labels : ℕ) (flow : Flow) → IsAbove labels flow flow
-above_itself _ _ = record { same = λ _ _. (refl, refl, refl); loops = λ _ it. it }
+  pub own_side : (value : ℕ) → IsThere b value → IsSide b (eqb (at value).class 16) value
+  own_side _ there = record { is_there = there; side = grind_qf only }
 
-mod _ {labels : ℕ} {flow later : Flow} (above : IsAbove labels flow later) (label : ℕ)
-    (is_new : labels ≤ label) where
-  apart : (other : ℕ) → other < labels → eqb other label ≡ false
-  apart _ early = grind_qf only (early, is_new)
+  pub side_by_class : (value : ℕ) (is_float : Bool)
+      → IsThere b value
+      → eqb (at value).class 16 ≡ is_float
+      → IsSide b is_float value
+  side_by_class value _ there class = rw class at (own_side value there)
 
-  pub above_opening : (position : ℕ) (is_unused : Bool)
-      → IsAbove labels flow (opening label position is_unused later)
-  above_opening _ _ = record {
-    same = λ other early. rw (apart other early) (above.same other early);
-    loops = above.loops;
-  }
+  pub word_class : (value : ℕ) → IsSide b false value → eqb (at value).class 16 ≡ false
+  word_class value it =
+      by_test (eqb value 0)
+        (λ any.
+          let first : value ≡ 0 = grind_qf only any in
+          rw (first, op_found (program_of b) 0 _ fine.starts))
+        λ later. grind_qf only (rw later at it.side)
 
-  pub above_closing : IsAbove labels flow (closing label later)
-  above_closing = record {
-    same = λ other early. rw (apart other early) (above.same other early);
-    loops = above.loops;
-  }
+  pub constant_is_word : (value : ℕ) → IsThere b value → IsConstant b value → IsSide b false value
+  constant_is_word value there kind =
+      by_test (eqb value 0) (λ any. record { is_there = there; side = rw any })
+        λ later.
+          let valid = rw kind at (fine.each value (grind_qf only later, there.0)).0 in
+          side_by_class value false there (grind_qf only valid)
 
-  pub above_entering : (start : ℕ) → IsAbove labels flow (entering label start later)
-  above_entering _ = record {
-    same = λ other early. rw (apart other early) (above.same other early);
-    loops = λ it listed. inr (above.loops it listed);
-  }
+  pub wide_is_storable : (is_float : Bool) (width value : ℕ)
+      → IsWide width
+      → IsSide b is_float value
+      → IsStorable b width value
+  wide_is_storable false _ _ wide side = inl (side, grind_qf only wide)
+  wide_is_storable true _ _ wide side = inr (side, wide)
 
-mod _ (b : Builder) {flow later : Flow} (was : HasFlow b flow)
-    (above : IsAbove (length b.targets) flow later) where
-  pub still_may_jump : (label : ℕ) → MayJump flow label → MayJump later label
-  still_may_jump label (inl (is_open, used)) =
-      let (opened, _, unused) =
-        above.same label (open_exists b.ops b.targets flow label was is_open) in
-      inl (opened ∙ is_open, unused ∙ used)
-  still_may_jump _ (inr (it, listed, same)) = inr (it, above.loops it listed, same)
+  mod _ (width value : ℕ) (storable : IsStorable b width value) where
+    pub storable_is_there : IsThere b value
+    storable_is_there = elim storable [ inl (it, _) ↦ it.is_there | inr (it, _) ↦ it.is_there ]
 
-  pub still_may_reach : (labels : List ℕ) → MayReach flow labels → MayReach later labels
-  still_may_reach _ may label listed = still_may_jump label (may label listed)
-
-  pub still_own : (label : ℕ) → later.loops ≡ flow.loops → IsOwn flow label → IsOwn later label
-  still_own label loops own =
-      let (opened, since, unused) =
-        above.same label (open_exists b.ops b.targets flow label was own.is_open) in
-      record {
-        is_open = opened ∙ own.is_open;
-        is_used = unused ∙ own.is_used;
-        is_inside = rw (loops, since) own.is_inside;
-      }
-
-  -- Each newer label is closed again.
-  pub comes_back : (new : Builder)
-      → length b.targets ≤ length new.targets
-      → later.loops ≡ flow.loops
-      → ((label : ℕ) → length b.targets ≤ label → later.is_open label ≡ flow.is_open label)
-      → HasFlow new later
-      → HasFlow new flow
-  comes_back new more loops closed =
-      let exist = λ (label : ℕ). open_exists b.ops b.targets flow label was in
-      same_flow new.ops new.targets later flow (sym loops)
-        (λ label _.
-          by_test (ltb label (length b.targets))
-            (λ early.
-              let (opened, since, unused) = above.same label (grind_qf only early) in
-              (sym opened, λ _. (sym since, λ is_so. unused ∙ is_so)))
-            λ late.
-              let same = closed label (grind_qf only late) in
-              (sym same,
-                λ is_open. absurd (grind_qf only (late, exist label (sym same ∙ is_open)))))
-        λ label is_open. omega only (exist label is_open, more)
-
-pub is_own : (b : Builder) (flow : Flow) (label : ℕ)
-    → HasFlow b flow
-    → IsOwn (opening label (length b.ops) false flow) label
-is_own b flow label was =
-    let same : eqb label label ≡ true = grind_qf only in
-    record {
-      is_open = rw same refl;
-      is_used = rw same refl;
-      is_inside = rw same (starts_before b.ops b.targets flow was);
-    }
-
-pub own_may_jump : {flow : Flow} {label : ℕ} → IsOwn flow label → MayJump flow label
-own_may_jump own = inl (own.is_open, own.is_used)
-
-pub other_is_own : {flow : Flow} {label : ℕ} (other : ℕ)
-    → ¬ (label ≡ other)
-    → IsOwn flow label
-    → IsOwn (closing other flow) label
-other_is_own {label = label} other differs own =
-    let apart : eqb label other ≡ false = grind_qf only differs in
-    record { is_open = rw apart own.is_open; is_used = own.is_used; is_inside = own.is_inside }
-
-pub closes_own : (old new : Builder) (label : ℕ) → Closes old new label → ClosesOwn old new label
-closes_own old _ label closes flow own was =
-    closes flow (own.is_open,
-        λ it from listed is_it. omega only (own.is_inside it listed,
-          jumps_are_late old.ops old.targets flow label from was own.is_open is_it))
-      was
-
-pub opens_own : (old new : Builder) (label : ℕ) → Opens old new label → OpensOwn old new label
-opens_own _ _ _ (is_next, opens) = (is_next, λ flow. opens flow false)
-
-pub reaches_more : (flow : Flow) (labels : List ℕ) (label : ℕ)
-    → MayReach flow labels
-    → MayJump flow label
-    → MayReach flow (labels ++ [ label ])
-reaches_more _ labels label may own other listed =
-    elim (in_front_or_last labels label other listed) [
-      | inl early ↦ may other early
-      | inr same ↦ rw same own
+    pub float_is_wide : (at value).class ≡ 16 → IsWide width
+    float_is_wide class = elim storable [
+      | inl (it, _) ↦ absurd (grind_qf only (class, word_class value it))
+      | inr (_, wide) ↦ wide
     ]
 
-mod _ (Allows : Flow → Type 0) (first opened filled last : Builder) (label : ℕ)
-    (lasts : (flow later : Flow)
-      → HasFlow first flow
-      → IsAbove (length first.targets) flow later
-      → Allows flow
-      → Allows later)
-    (more : length first.targets ≤ length last.targets) where
-  -- The code between may jump to the label.
-  pub skips :
-      OpensOwn first opened label
-      → KeepsFlowIf opened filled (λ flow. Allows flow × IsOwn flow label)
-      → ClosesOwn filled last label
-      → KeepsFlowIf first last Allows
-  skips (is_next, opens) between closes flow allows was =
-      let labels = length first.targets in
-      let inside = opening label (length first.ops) false flow in
-      let above = above_opening (above_itself labels flow) label (omega only is_next) _ false in
-      let own = is_own first flow label was in
-      comes_back first was (above_closing above label (omega only is_next)) last more refl
-        (λ other _.
-          by_test (eqb other label)
-            (λ same.
-              by_test (flow.is_open other)
-                (λ is_open. absurd (
-                  grind_qf only
-                    (same, is_next, open_exists first.ops first.targets flow other was is_open)))
-                λ closed. rw (same, closed) refl)
-            λ apart. rw apart refl)
-        (closes inside own
-          (between inside (lasts flow inside was above allows, own) (opens flow was)))
+  mod _ (value : ℕ) (there : IsThere b value) where
+    pub extended_word : (at value).kind ≡ Kind.Extend → IsSide b false (at value).a
+    extended_word kind =
+        let other : ¬ (Kind.Extend ≡ Kind.Constant) = λ never. cc only never in
+        first_of b fine value there _ kind other false
+          (grind_qf only (sides_of b fine value there _ kind other))
 
-  -- The code between may jump back to the start.
-  pub repeats : (ready started : Builder)
-      → Opens first opened label × KeepsFlow opened ready
-      → Enters ready started label
-      → KeepsFlowIf started filled (λ flow. Allows flow × MayJump flow label)
-      → Leaves filled last label
-      → KeepsFlowIf first last Allows
-  repeats ready _ ((is_next, opens), prepares) enters between leaves flow allows was =
-      let labels = length first.targets in
-      let made = opening label (length first.ops) true flow in
-      let start = length ready.ops in
-      let inside = entering label start made in
-      let above = above_opening (above_itself labels flow) label (omega only is_next) _ true in
-      let within = above_entering above label (omega only is_next) start in
-      let same : eqb label label ≡ true = grind_qf only in
-      let is_ready = prepares made (opens flow true was) in
-      let own = (flows_in ready.ops ready.targets made is_ready).are_open label (rw same refl) in
-      let may : MayStart ready made label = (rw same refl,
-        λ from is_it. omega only ((own.if_unused (rw same refl)).1, (own.counts from is_it).1)) in
-      comes_back first was (above_closing above label (omega only is_next)) last more refl
-        (λ other _.
-          by_test (eqb other label)
-            (λ own_label.
-              by_test (flow.is_open other)
-                (λ is_open. absurd (
-                  grind_qf only (own_label, is_next,
-                    open_exists first.ops first.targets flow other was is_open)))
-                λ closed. rw (own_label, closed) refl)
-            λ apart. rw apart refl)
-        (leaves inside start flow.loops refl (
-          between inside (lasts flow inside was within allows,
-              inr (record { label = label; start = start }, inl refl, refl))
-            (enters made may is_ready)))
+    pub shifted_word : (at value).kind ≡ Kind.Shift → IsSide b false (at value).a
+    shifted_word kind =
+        let other : ¬ (Kind.Shift ≡ Kind.Constant) = λ never. cc only never in
+        first_of b fine value there _ kind other false
+          (grind_qf only (sides_of b fine value there _ kind other))
 
--- A test goes to `other`, and the first branch goes to `done`.
-pub forks :
-    (labels : List ℕ) (first named ready taken left otherwise filled last : Builder)
-    (other done : ℕ)
-    → (Opens first named other × (length named.targets ≡ suc other)) × Opens named ready done
-    → KeepsFlowIf ready taken (λ flow. MayReach flow labels × MayJump flow other)
-    → JumpsTo taken left done × Closes left otherwise other
-    → Passes otherwise filled labels × Closes filled last done
-    → length first.targets ≤ length last.targets
-    → Passes first last labels
-forks labels first named ready taken left otherwise filled last other done
-      (((is_other, opens), longer), (is_done, opens_too)) tests (jumps, binds) (passes, ends) more
-      flow may was =
-    let count = length first.targets in
-    let one = opening other (length first.ops) false flow in
-    let both = opening done (length named.ops) false one in
-    let later = closing other both in
-    let has_one = opens flow false was in
-    let above_one = above_opening (above_itself count flow) other (omega only is_other) _ false in
-    let late : count ≤ done = omega only (is_other, longer, is_done) in
-    let above_both = above_opening above_one done late _ false in
-    let above_later = above_closing above_both other (omega only is_other) in
-    let own_other =
-      still_own named has_one (above_opening (above_itself _ one) done (omega only is_done) _ false)
-        other refl (is_own first flow other was) in
-    let own_done = is_own named one done has_one in
-    let after_jump = jumps both (own_may_jump own_done) (
-      tests both (still_may_reach first was above_both labels may, own_may_jump own_other)
-        (opens_too one false has_one)) in
-    let closed = λ (label : ℕ). open_exists first.ops first.targets flow label was in
-    comes_back first was (above_closing above_later done late) last more refl
-      (λ label is_new.
-        by_test (flow.is_open label) (λ is_open. absurd (omega only (is_new, closed label is_open)))
-          λ is_closed. rw is_closed (grind_qf only))
-      (closes_own filled last done ends later
-        (other_is_own other (omega only (is_other, longer, is_done)) own_done)
-        (passes later (still_may_reach first was above_later labels may)
-          (closes_own left otherwise other binds both own_other after_jump)))
+    pub inserted_words : (at value).kind ≡ Kind.Insert → AreWords b (at value).a (at value).b
+    inserted_words kind =
+        let other : ¬ (Kind.Insert ≡ Kind.Constant) = λ never. cc only never in
+        let sides = sides_of b fine value there _ kind other in
+        (first_of b fine value there _ kind other false (grind_qf only sides),
+          second_of b fine value there _ kind other false (grind_qf only sides))
 
-mod _ (first : Builder) where
-  pub reach_lasts : (labels : List ℕ) (flow later : Flow)
-      → HasFlow first flow
-      → IsAbove (length first.targets) flow later
-      → MayReach flow labels
-      → MayReach later labels
-  reach_lasts labels _ _ was above = still_may_reach first was above labels
+    pub moved_word : (at value).kind ≡ Kind.ToFloat → IsSide b false (at value).a
+    moved_word kind =
+        let other : ¬ (Kind.ToFloat ≡ Kind.Constant) = λ never. cc only never in
+        first_of b fine value there _ kind other false
+          (grind_qf only (sides_of b fine value there _ kind other))
 
-  pub jump_lasts : (label : ℕ) (flow later : Flow)
-      → HasFlow first flow
-      → IsAbove (length first.targets) flow later
-      → MayJump flow label
-      → MayJump later label
-  jump_lasts label _ _ was above = still_may_jump first was above label
+    pub moved_float : (at value).kind ≡ Kind.FromFloat → IsSide b true (at value).a
+    moved_float kind =
+        let other : ¬ (Kind.FromFloat ≡ Kind.Constant) = λ never. cc only never in
+        first_of b fine value there _ kind other true
+          (grind_qf only (sides_of b fine value there _ kind other))
 
--- A word is filled in unless a test skips that.
-pub fills : (first opened filled last : Builder) (label : ℕ)
-    → length first.targets ≤ length last.targets
-    → OpensOwn first opened label
-    → KeepsFlow opened filled
-    → ClosesOwn filled last label
-    → KeepsFlow first last
-fills first opened filled last label more opens between closes flow =
-    skips (λ _. Unit) first opened filled last label (λ _ _ _ _ _. tt) more opens
-      (λ it _. between it) closes flow tt
+  pub under_extend : (value : ℕ) (is_float : Bool)
+      → IsSide b is_float value
+      → (at value).kind ≡ Kind.Extend
+      → IsSide b is_float (at value).a
+  under_extend value false it kind = extended_word value it.is_there kind
+  under_extend value true it kind =
+      let other : ¬ (Kind.Extend ≡ Kind.Constant) = λ never. cc only never in
+      let sides = sides_of b fine value it.is_there _ kind other in
+      by_test (eqb value 0)
+        (λ any.
+          let first : value ≡ 0 = grind_qf only any in
+          absurd (cc only (rw (first, op_found (program_of b) 0 _ fine.starts) at kind)))
+        λ later. absurd (grind_qf only (sides, rw later at it.side))
 
-mod _ (first middle last : Builder) (taken next : ℕ) (tried : Tries first middle taken next) where
-  pub tries_more :
-      KeepsFlowIf middle last (λ flow. MayJump flow taken × MayJump flow next)
-      → Tries first last taken next
-  tries_more tests = elim tried [
-    | inl (same, jumps) ↦
-        inl (same, λ flow may was. tests flow (rw same may, may) (jumps flow may was))
-    | inr (is_new, opens) ↦ inr (is_new,
-        λ flow may was.
-          let above =
-            above_opening (above_itself _ flow) taken (omega only is_new) (length first.ops)
-              false in
-          tests _
-            (own_may_jump (is_own first flow taken was), still_may_jump first was above next may)
-            (opens flow may was))
-  ]
+  mod _ (value : ℕ) (there : IsThere b value) (kind : (at value).kind ≡ Kind.Alu) where
+    alu_is_word : IsSide b false value × AreWords b (at value).a (at value).b
+    alu_is_word =
+        let other : ¬ (Kind.Alu ≡ Kind.Constant) = λ never. cc only never in
+        let sides = sides_of b fine value there _ kind other in
+        (side_by_class value false there (grind_qf only sides),
+          (first_of b fine value there _ kind other false (grind_qf only sides),
+          second_of b fine value there _ kind other false (grind_qf only sides)))
 
-  pub tried_all :
-      ¬ (taken ≡ next)
-      → length first.targets ≤ length last.targets
-      → Closes middle last taken
-      → JumpsTo first last next
-  tried_all differs more closes = elim tried [
-    | inl (same, _) ↦ absurd (differs same)
-    | inr (is_new, opens) ↦ λ flow may was.
-        let above =
-          above_opening (above_itself _ flow) taken (omega only is_new) (length first.ops) false in
-        comes_back first was (above_closing above taken (omega only is_new)) last more refl
-          (λ label late.
-            by_test (flow.is_open label)
-              (λ is_open.
-                absurd
-                  (omega only (late, open_exists first.ops first.targets flow label was is_open)))
-              λ is_closed. rw is_closed (grind_qf only))
-          (closes_own middle last taken closes _ (is_own first flow taken was) (opens flow may was))
-  ]
+  alu_words : (value width operator left right : ℕ)
+      → IsThere b value
+      → IsAluOf b value width operator left right
+      → IsSide b false value × AreWords b left right
+  alu_words value _ _ _ _ there is =
+      rw (← is.operands.0, ← is.operands.1)
+        (elim is.is_under [
+          | inl same ↦
+              let (own, words) = alu_is_word is.inner (rw same there) is.kind.0 in
+              (rw same at own, words)
+          | inr (kind, _, inner) ↦
+              let other : ¬ (Kind.Extend ≡ Kind.Constant) = λ never. cc only never in
+              let source = rw (← inner) at (extended_word value there kind) in
+              (side_by_class value false there
+                  (grind_qf only (sides_of b fine value there _ kind other)),
+                (alu_is_word is.inner source.is_there is.kind.0).1)
+        ])
 
-  pub tried_one : taken ≡ next → next < length first.targets → JumpsTo first middle next
-  tried_one same exists = elim tried [
-    | inl (_, jumps) ↦ jumps
-    | inr (is_new, _) ↦ absurd (omega only (same, exists, is_new))
-  ]
+  -- ## Tests
+
+  abbrev pub comparing : (width condition left right : ℕ) → Op
+  comparing width condition left right = record (ideal Kind.Compare width condition left right 0) {
+    class = 1;
+  }
+
+  may_compare : (width condition left right : ℕ)
+      → IsThere b left × IsThere b right
+      → (condition < 16) × (is_among [ 1, 4, 8 ] width ≡ true)
+      → (width ≡ 1 → IsConstant b right)
+      → has_right_sides (program_of b) (comparing width condition left right) ≡ true
+      → IsTest b (comparing width condition left right)
+  may_compare _ _ _ _ (first, second) fields byte sides =
+      (record {
+        is_valid = grind_qf only fields;
+        has_operands = record {
+          come_first =
+              (made_of b _ first, made_of b _ second, made_of b 0 (any_side b fine false).is_there);
+          byte_meets_constant = λ _. byte;
+          frame_exists = λ never. absurd (cc only never);
+          sides_are_right = sides;
+          class_is_true = refl;
+        };
+        has_variable = λ never. absurd (elim never [ inl it ↦ cc only it | inr it ↦ cc only it ]);
+        are_live = (first.2, second.2, any_is_live b);
+      },
+        inl refl, refl)
+
+  pub compares_words : (width condition left right : ℕ)
+      → AreWords b left right
+      → (condition < 16) × (is_among [ 1, 4, 8 ] width ≡ true)
+      → (width ≡ 1 → IsConstant b right)
+      → IsTest b (comparing width condition left right)
+  compares_words width condition left right (first, second) fields byte =
+      may_compare width condition left right (first.is_there, second.is_there) fields byte
+        (grind_qf only (word_class left first, word_class right second))
+
+  mod _ (condition width left right : ℕ) (are : AreCompared b condition width left right) where
+    pub both_there : IsThere b left × IsThere b right
+    both_there = elim are.sides [
+      | inl (words, _) ↦ (words.0.is_there, words.1.is_there)
+      | inr (first, second, _) ↦ (first.is_there, second.is_there)
+    ]
+
+    pub test_width : is_among [ 1, 4, 8 ] width ≡ true
+    test_width = elim are.sides [
+      | inl (_, inl wide) ↦ grind_qf only wide
+      | inl (_, inr (byte, _)) ↦ rw byte
+      | inr (_, _, wide) ↦ grind_qf only wide
+    ]
+
+    pub compares_as_asked : IsTest b (comparing width condition left right)
+    compares_as_asked = elim are.sides [
+      | inl (words, inl wide) ↦
+          compares_words width condition left right words (are.is_condition, test_width)
+            λ byte. absurd (grind_qf only (byte, wide))
+      | inl (words, inr (_, constant)) ↦
+          compares_words width condition left right words (are.is_condition, test_width)
+            λ _. constant
+      | inr (first, second, wide) ↦
+          may_compare width condition left right both_there (are.is_condition, test_width)
+            (λ byte. absurd (grind_qf only (byte, wide)))
+            (grind_qf only (first.side, second.side, wide))
+    ]
+
+  pub compares_for_overflow : (back sign condition : ℕ) (it : Difference)
+      → IsThere b back
+      → TellsOverflow b back sign it
+      → condition < 16
+      → IsTest b (comparing it.width condition it.from it.by)
+  compares_for_overflow back _ condition it there shape small =
+      let other : ¬ (Kind.Compare ≡ Kind.Constant) = λ never. cc only never in
+      let first =
+        (first_of b fine back there _ shape.kinds.0 other (eqb (at (at back).a).class 16)
+          (grind_qf only)).is_there in
+      let second =
+        (second_of b fine back there _ shape.kinds.0 other (eqb (at (at back).b).class 16)
+          (grind_qf only)).is_there in
+      let both : IsThere b it.from × IsThere b shape.more = elim shape.tests_order [
+        | inl (_, from, more) ↦ (rw from at first, rw more at second)
+        | inr (_, from, more) ↦ (rw from at second, rw more at first)
+      ] in
+      let words : AreWords b it.from it.by = elim shape.computes [
+        | inl sum ↦ let (own, operands) = alu_words _ _ _ _ _ both.0 sum in (own, operands.1)
+        | inr (inl sum) ↦ let (own, operands) = alu_words _ _ _ _ _ both.0 sum in (own, operands.0)
+        | inr (inr difference) ↦ (alu_words _ _ _ _ _ both.1 difference).1
+      ] in
+      let fields = rw shape.widths.0 at (fields_of b fine back there _ shape.kinds.0 other) in
+      compares_words it.width condition it.from it.by words (small, grind_qf only fields)
+        λ byte. absurd (omega only (byte, shape.widths.2))
+
+  pub compares_again : (value condition : ℕ)
+      → IsThere b value
+      → (at value).kind ≡ Kind.Compare
+      → ((at value).x < 16 → condition < 16)
+      → IsTest b (record (at value) { x = condition; class = 1 })
+  compares_again value condition there kind small =
+      let other : ¬ (Kind.Compare ≡ Kind.Constant) = λ never. cc only never in
+      let fields = fields_of b fine value there _ kind other in
+      let has = (is_fine b fine value there (rw kind other)).1 in
+      let (first, second, _) = has.come_first in
+      (record {
+        is_valid = rw kind (grind_qf only (fields, small (grind_qf only fields)));
+        has_operands = record {
+          come_first = ((omega only (first.0, there.0), first.1),
+              (omega only (second.0, there.0), second.1),
+              rw kind (made_of b 0 (any_side b fine false).is_there));
+          byte_meets_constant = has.byte_meets_constant;
+          frame_exists = has.frame_exists;
+          sides_are_right = rw kind (sides_of b fine value there _ kind other);
+          class_is_true = rw kind;
+        };
+        has_variable = λ never.
+            absurd (elim never [ inl it ↦ cc only (it, kind) | inr it ↦ cc only (it, kind) ]);
+        are_live = are_live b fine value there (rw kind other);
+      },
+        inl kind, refl)
+
+  pub test_is_there : {wanted test key link : ℕ}
+      → Reaches b.ops wanted test key link
+      → IsThere b link
+      → IsThere b test
+  test_is_there {link = link} (here picks is_test _) there =
+      let other : ¬ ((at link).kind ≡ Kind.Constant) = λ never. cc only (never, picks.0) in
+      let (earlier, kind) =
+        rw (picks.0, is_test) at (is_fine b fine link there other).1.come_first.2 in
+      (omega only (earlier, there.0), kind,
+        rw (picks.0, is_test) at (are_live b fine link there other).2)
+  test_is_there {link = link} (later _ picks _ _ rest) there =
+      let other : ¬ ((at link).kind ≡ Kind.Constant) = λ never. cc only (never, picks.0) in
+      let (earlier, kind) = (is_fine b fine link there other).1.come_first.1 in
+      test_is_there rest (omega only (earlier, there.0), kind, (are_live b fine link there other).1)
+
+  pub extended_width : (value : ℕ)
+      → IsThere b value
+      → (at value).kind ≡ Kind.Extend
+      → is_among [ 1, 2, 4 ] (at value).width ≡ true
+  extended_width value there kind =
+      grind_qf only (fields_of b fine value there _ kind λ never. cc only never)
+
+pub key_is_there : (b : Builder) (word width bits : ℕ) (plainly : ℕ × ℕ × ℕ)
+    → AreFine b × IsSide b false word
+    → IsWide width × (bits < 2 ^ 64)
+    → IsPlainKey b word width bits plainly
+    → IsSide b false plainly.0 × (IsWide plainly.1 ⊎ (plainly.1 ≡ 1)) × (plainly.2 < 2 ^ 64)
+key_is_there _ _ _ _ _ (_, side) (wide, small) as_asked = (side, inl wide, small)
+key_is_there b word _ _ _ (fine, side) (wide, _) (unmoved _ (same, moves)) =
+    let kind = rw same at moves.0 in
+    let other : ¬ (Kind.Address ≡ Kind.Constant) = λ never. cc only never in
+    (rw same (
+        first_of b fine word side.is_there _ kind other false
+          (grind_qf only (sides_of b fine word side.is_there _ kind other))),
+      inl wide, omega only)
+key_is_there b word _ _ _ (fine, side) _ (unwrapped _ _ (same, keeps, _) (is_inner, moves)) =
+    let kind = rw same at keeps.0 in
+    let other : ¬ (Kind.Alu ≡ Kind.Constant) = λ never. cc only never in
+    let below =
+      first_of b fine word side.is_there _ kind other false
+        (grind_qf only (sides_of b fine word side.is_there _ kind other)) in
+    let next = rw same at is_inner in
+    let moved = rw next at moves.0 in
+    let apart : ¬ (Kind.Address ≡ Kind.Constant) = λ never. cc only never in
+    (rw next (
+        first_of b fine _ below.is_there _ moved apart false
+          (grind_qf only (sides_of b fine _ below.is_there _ moved apart))),
+      inr refl, omega only)
+
+pub source_word : (b : Builder) {value width source start : ℕ}
+    → AreFine b
+    → IsSide b false value
+    → ComesFrom (program_of b) value width source start
+    → IsSide b false source
+source_word _ _ side at_first = side
+source_word b fine side (by_extend {at} earlier (kind, _)) =
+    extended_word b fine at (source_word b fine side earlier).is_there kind
+source_word b fine side (by_shift {at} earlier (moves, _)) =
+    shifted_word b fine at (source_word b fine side earlier).is_there moves.0

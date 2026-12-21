@@ -2,57 +2,53 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplErasureStart {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod ImplErasureStartDeclaration {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.lower.crate.needs {𝓁} as goal
-from Rattle.lower.specs.Internal.Erasures.Erasing use known_by
-from Rattle.lower.specs.Lemmas.Erasing.Starting use
-    HasParameters, IsInitial, adds_marker, adds_parameter, counts_generics, one_more_entry, starts
-from Rattle.lower.specs.Lemmas.Erasing.Traits use lang_by_item
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Starting use
-    empty_is_started, front_later, front_more, more_markers, no_front, seated_is_empty
-from RattleLemmas.Proofs.Lists.Hints use get_elem?_of_read
-from native.List use length
-from std.List use [], ◌∷◌
+from Rattle.lower.specs.Internal.Erasures.Erasing use Advances, Stops, known_by
+from Rattle.lower.specs.Items use bounds_of
+from Rattle.lower.specs.Known use trait_in
+from Rattle.lower.specs.Lemmas.Erasing.Filling use fails_after, fills_then
+from Rattle.lower.specs.Lemmas.Erasing.Following use reaches
+from Rattle.lower.specs.Lemmas.Erasing.Seating use follows_start
+from Rattle.lower.specs.Lemmas.Erasing.Visiting use
+    advances_more, advances_then, stays, stops_at, stops_early
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Admitted use bound_is_trait, start_is_asked
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Keeping use stays_then
+from Rattle.lower.specs.Order use bounds_among, past_bindings
+from Rattle.lower.specs.Terms use is_marker_trait
+from Rattle.types.specs.Table use Has
+from RattleLemmas.Proofs.Lists.Maps use flat_map-append
+from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
+from RattleLemmas.Proofs.Quantifiers use All-append, All-push
+from RattleLemmas.Proofs.Rules use common_steps
+from RattleLemmas.Quantifiers use All
+from native.List use take_of_length-le
+from std.Bool use false
+from std.List use [], append-nil, map, map-append, ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌≡◌
 
-pub erasure-impl-Erasure-start-loop-parameter-init :
-    goal.erasure-impl-Erasure-start-loop-parameter-init-goal
-erasure-impl-Erasure-start-loop-parameter-init known = record {
+pub erasure-impl-Erasure-start_declaration-start-requires :
+    goal.erasure-impl-Erasure-start_declaration-start-requires-goal
+erasure-impl-Erasure-start_declaration-start-requires known =
+    start_is_asked known.args.cx.now _ _ known.requires
+
+pub erasure-impl-Erasure-start_declaration-loop-parameter-init :
+    goal.erasure-impl-Erasure-start_declaration-loop-parameter-init-goal
+erasure-impl-Erasure-start_declaration-loop-parameter-init known = record {
   index = 0;
   fits = omega;
   rest_is = refl;
-  holds = record {
-    cleared = record {
-      non_null = known.lang-non_null.ensures.value ∙ sym (lang_by_item known.args.cx.now _);
-      dyn_table = known.lang-table.ensures.value ∙ sym (lang_by_item known.args.cx.now _);
-      is_open = refl;
-      terms = known.clear.ensures.value;
-      made = known.clear-4.ensures.empties;
-    };
-    entries = known.clear-3.ensures.empties;
-    parameters = λ _ _ _. rw known.clear-2.ensures.empties (record {
-      as_many = refl;
-      counts = refl;
-      each = λ _ _ _ _ _ found. absurd (cc only found);
-    });
-    seated = record {
-      front = no_front _ _ _ _ _ known.clear-2.ensures.empties;
-      arguments = known.clear-5.ensures.empties;
-      chains = known.start_chains.ensures.some;
-      latest = known.start_chains.ensures.empty;
-      markers = λ _ _ _ never. absurd (omega only never);
-    };
-    fewer = omega only;
-  };
+  holds = grind_qf;
 }
 
-pub erasure-impl-Erasure-start-shown_by-shows-requires :
-    goal.erasure-impl-Erasure-start-shown_by-shows-requires-goal
-erasure-impl-Erasure-start-shown_by-shows-requires known =
+pub erasure-impl-Erasure-start_declaration-trait_in-requires :
+    goal.erasure-impl-Erasure-start_declaration-trait_in-requires-goal
+erasure-impl-Erasure-start_declaration-trait_in-requires known =
     let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
     let parameter-loop = known.loop-parameter.invariant in
     let parameter-steps : known.loop-parameter.parameter-iterator ≡ known.in-Some.field-0.now
@@ -62,9 +58,15 @@ erasure-impl-Erasure-start-shown_by-shows-requires known =
       loops.counted_item parameter-loop parameter-same parameter-steps known.in-Some.field-0.now in
     grind usual
 
-pub erasure-impl-Erasure-start-is_marker-requires :
-    goal.erasure-impl-Erasure-start-is_marker-requires-goal
-erasure-impl-Erasure-start-is_marker-requires known =
+pub erasure-impl-Erasure-start_declaration-is_marker-requires :
+    goal.erasure-impl-Erasure-start_declaration-is_marker-requires-goal
+erasure-impl-Erasure-start_declaration-is_marker-requires known =
+    let (generics, _, can) = known.requires in
+    bound_is_trait known.args.cx.now _ generics can _ _ known.trait_in.ensures.kinds
+
+pub erasure-impl-Erasure-start_declaration-children_at-requires :
+    goal.erasure-impl-Erasure-start_declaration-children_at-requires-goal
+erasure-impl-Erasure-start_declaration-children_at-requires known =
     let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
     let parameter-loop = known.loop-parameter.invariant in
     let parameter-steps : known.loop-parameter.parameter-iterator ≡ known.in-Some.field-0.now
@@ -74,9 +76,38 @@ erasure-impl-Erasure-start-is_marker-requires known =
       loops.counted_item parameter-loop parameter-same parameter-steps known.in-Some.field-0.now in
     grind usual
 
-pub erasure-impl-Erasure-start-loop-parameter-preserved :
-    goal.erasure-impl-Erasure-start-loop-parameter-preserved-goal
-erasure-impl-Erasure-start-loop-parameter-preserved known =
+pub erasure-impl-Erasure-start_declaration-loop-argument-init :
+    goal.erasure-impl-Erasure-start_declaration-loop-argument-init-goal
+erasure-impl-Erasure-start_declaration-loop-argument-init known = record {
+  index = 0;
+  fits = omega;
+  rest_is = refl;
+  holds = grind_qf;
+}
+
+pub erasure-impl-Erasure-start_declaration-past_bindings-requires :
+    goal.erasure-impl-Erasure-start_declaration-past_bindings-requires-goal
+erasure-impl-Erasure-start_declaration-past_bindings-requires known =
+    let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
+    let parameter-loop = known.loop-parameter.invariant in
+    let parameter-steps : known.loop-parameter.parameter-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let argument-same : known.into_iter-then-not-is_marker.result ≡ known.children_at.result.now =
+      grind_qf in
+    let argument-loop = known.loop-argument.invariant in
+    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next-then-not-is_marker.new =
+      rw known.in-Some-next.is at known.next-then-not-is_marker.ensures.value.lower in
+    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
+    let argument-item =
+      loops.counted_item argument-loop argument-same argument-steps
+        known.in-Some-next.field-0.now in
+    grind usual
+
+pub erasure-impl-Erasure-start_declaration-returns-in_err-visit-clause-fills :
+    goal.erasure-impl-Erasure-start_declaration-returns-in_err-visit-clause-fills-goal
+erasure-impl-Erasure-start_declaration-returns-in_err-visit-clause-fills known =
     let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
     let parameter-loop = known.loop-parameter.invariant in
     let parameter-holds = parameter-loop.holds in
@@ -86,182 +117,215 @@ erasure-impl-Erasure-start-loop-parameter-preserved known =
     let parameter-test = loops.counted_inside parameter-loop parameter-same parameter-steps in
     let parameter-item =
       loops.counted_item parameter-loop parameter-same parameter-steps known.in-Some.field-0.now in
-    loops.counted_step parameter-loop parameter-steps
-      let knowledge = known_by known.args.cx.now in
-        let table = known.args.table.now in
-        let before = parameter-holds in
-        let it = known.in-Some.field-0.now in
-        let found =
-          get_elem?_of_read known.args.parameters.now _ _ it refl parameter-test parameter-item in
-        let shows = known.shown_by-shows.ensures.value knowledge in
-        let asked = known.shown_by-shows.ensures.kinds in
-        let seated = before.seated in
-        elim (known).if-is_marker.branch [
-          | inl v11 ↦
-              rw (v11.self-parameter_count-is, v11.self-parameters-is)
-                (record {
-                  cleared = record {
-                    non_null = before.cleared.non_null;
-                    dyn_table = before.cleared.dyn_table;
-                    is_open = before.cleared.is_open;
-                    terms = before.cleared.terms;
-                    made = before.cleared.made;
-                  };
-                  entries = before.entries;
-                  parameters = λ generics listing same.
-                      rw (v11.push.ensures.value, shows generics)
-                        (adds_marker knowledge generics table listing
-                          (before.parameters generics listing same) it (rw same found)
-                          (rw (← shows generics)
-                            (sym known.is_marker.ensures.value ∙ v11.if-is_marker.is)));
-                  seated =
-                      let marker = sym known.is_marker.ensures.settled ∙ v11.if-is_marker.is in
-                      record {
-                        front =
-                            front_more _ _ _ _ _ _ _ it seated.front (omega only)
-                              v11.push.ensures.value found asked (tt, sym marker) tt;
-                        arguments = seated.arguments;
-                        chains = seated.chains;
-                        latest = seated.latest;
-                        markers = λ none.
-                            more_markers known.args.cx.now table _ _ it found (rw (← asked) marker)
-                              (seated.markers none);
-                      };
-                  fewer = omega only before.fewer;
-                })
-          | inr v11 ↦
-              rw (v11.self-parameter_count-is, v11.self-parameters-is)
-                (record {
-                  cleared = record {
-                    non_null = before.cleared.non_null;
-                    dyn_table = before.cleared.dyn_table;
-                    is_open = before.cleared.is_open;
-                    terms = before.cleared.terms;
-                    made = before.cleared.made;
-                  };
-                  entries = before.entries;
-                  parameters = λ generics listing same.
-                      rw (v11.push-else-is_marker.ensures.value,
-                          v11.to_u32-parameter_count.ensures.value, shows generics)
-                        (adds_parameter knowledge generics table listing
-                          (before.parameters generics listing same) it (rw same found)
-                          (rw (← shows generics)
-                            (sym known.is_marker.ensures.value ∙ v11.if-is_marker.is)));
-                  seated =
-                      let is_not = sym known.is_marker.ensures.settled ∙ v11.if-is_marker.is in
-                      let count = v11.to_u32-parameter_count.ensures.value in
-                      record {
-                        front =
-                            front_more _ _ _ _ _ _ _ it seated.front (omega only count)
-                              v11.push-else-is_marker.ensures.value found asked (tt, sym is_not)
-                              (omega only count);
-                        arguments = seated.arguments;
-                        chains = seated.chains;
-                        latest = seated.latest;
-                        markers = λ none. absurd (omega only (none, count));
-                      };
-                  fewer = omega only (before.fewer, v11.to_u32-parameter_count.ensures.value);
-                })
-        ]
+    let argument-same : known.into_iter-then-not-is_marker.result ≡ known.children_at.result.now =
+      grind_qf in
+    let argument-loop = known.loop-argument.invariant in
+    let argument-holds = rw argument-same at argument-loop.holds in
+    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next-then-not-is_marker.new =
+      rw known.in-Some-next.is at known.next-then-not-is_marker.ensures.value.lower in
+    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
+    let argument-item =
+      loops.counted_item argument-loop argument-same argument-steps
+        known.in-Some-next.field-0.now in
+    bridge.but known.args.self.new (
+      simp known.end-self
+        (λ generics parameters.
+            let knowledge = known_by known.args.cx.now in
+            let table = known.args.table.now in
+            let it = known.in-Some.field-0.now in
+            let is_not : is_marker_trait knowledge (trait_in table known.in-Witness.field-0)
+                ≡ false =
+              rw (← known.trait_in.ensures.value, ← known.is_marker.ensures.value)
+                known.if-not-is_marker.is in
+            let in_bound =
+              stops_at (map (past_bindings known.args.table.now)) (map-append _)
+                known.children_at.result.now argument-loop.index known.in-Some-next.field-0.now
+                known.in-Some-next.field-0.now argument-test argument-item
+                ((simp known.end-self at (bridge.beside known.args.self.new argument-holds)).0
+                  ).advances
+                (rw known.past_bindings.ensures.value at
+                  (rw known.in_err-visit.is at known.visit.ensures).visits) in
+            let here : Stops knowledge table (bounds_among knowledge table [ it ])
+                known.loop-parameter.self (λ _. ⊥) known.in_err-visit.field-0 =
+              rw (known.in-Witness.is, is_not, ← known.children_at.ensures.value)
+                (stops_early _ ([], refl) in_bound) in
+            let stops =
+              stops_at (bounds_among knowledge table) (flat_map-append _) known.args.parameters.now
+                parameter-loop.index it it parameter-test parameter-item
+                ((simp known.end-self at (bridge.beside known.args.self.new parameter-holds)).0
+                  ).advances
+                here in
+            elim (fails_after generics [] stops
+              ((rw known.in_ok-start.is at known.start.ensures).fills generics parameters)) [
+                | inl explained ↦ explained
+                | inr other ↦ absurd other
+              ],
+          refl))
 
-pub erasure-impl-Erasure-start-loop-index-init :
-    goal.erasure-impl-Erasure-start-loop-index-init-goal
-erasure-impl-Erasure-start-loop-index-init known =
+pub erasure-impl-Erasure-start_declaration-loop-argument-preserved :
+    goal.erasure-impl-Erasure-start_declaration-loop-argument-preserved-goal
+erasure-impl-Erasure-start_declaration-loop-argument-preserved known =
+    let argument-same : known.into_iter-then-not-is_marker.result ≡ known.children_at.result.now =
+      grind_qf in
+    let argument-loop = known.loop-argument.invariant in
+    let argument-holds = rw argument-same at argument-loop.holds in
+    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next-then-not-is_marker.new =
+      rw known.in-Some-next.is at known.next-then-not-is_marker.ensures.value.lower in
+    let argument-test = loops.counted_inside argument-loop argument-same argument-steps in
+    let argument-item =
+      loops.counted_item argument-loop argument-same argument-steps
+        known.in-Some-next.field-0.now in
+    loops.counted_step argument-loop argument-steps (
+      rw argument-same (record {
+        advances =
+            advances_more (map (past_bindings known.args.table.now)) (map-append _)
+              known.children_at.result.now argument-loop.index known.in-Some-next.field-0.now
+              known.in-Some-next.field-0.now argument-test argument-item argument-holds.advances
+              (rw known.past_bindings.ensures.value at
+                (rw known.in_ok-visit.is at known.visit.ensures).visits);
+        inside =
+            let all = known.children_at.result.now in
+            rw
+              (take_next-get_or all argument-loop.index known.in-Some-next.field-0.now
+                  argument-test,
+                ← argument-item, map-append)
+              (All-push (Has known.args.table.now) _ _ argument-holds.inside
+                (rw known.past_bindings.ensures.value at known.past_bindings.ensures.has));
+        stays =
+            stays_then _ _ argument-holds.stays
+              (rw known.in_ok-visit.is at known.visit.ensures).ready;
+      }))
+
+pub erasure-impl-Erasure-start_declaration-loop-parameter-preserved :
+    goal.erasure-impl-Erasure-start_declaration-loop-parameter-preserved-goal
+erasure-impl-Erasure-start_declaration-loop-parameter-preserved known =
+    elim known.after-match-parameter.branch [
+      | inl way ↦
+          let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
+          let parameter-loop = known.loop-parameter.invariant in
+          let parameter-holds = parameter-loop.holds in
+          let parameter-fits = loops.counted_fits parameter-loop parameter-same in
+          let parameter-steps : known.loop-parameter.parameter-iterator ≡ known.in-Some.field-0.now
+                ∷ known.borrow-next.new =
+            rw known.in-Some.is at known.next.ensures.value.lower in
+          let parameter-test = loops.counted_inside parameter-loop parameter-same parameter-steps in
+          let parameter-item =
+            loops.counted_item parameter-loop parameter-same parameter-steps
+              known.in-Some.field-0.now in
+          let argument-same : way.into_iter-then-not-is_marker.result ≡ way.children_at.result.now =
+            grind_qf in
+          let argument-loop = way.loop-argument.invariant in
+          let argument-holds = rw argument-same at argument-loop.holds in
+          let argument-fits = loops.counted_fits argument-loop argument-same in
+          let argument-steps : way.loop-argument.argument-iterator ≡ [] =
+            (rw way.in-None.is at way.next-then-not-is_marker.ensures.value.lower).0 in
+          let argument-test = loops.counted_ended argument-loop argument-same argument-steps in
+          loops.counted_step parameter-loop parameter-steps
+            let seen = known_by known.args.cx.now in
+              let table = known.args.table.now in
+              let it = known.in-Some.field-0.now in
+              let children = way.children_at.result.now in
+              let is_not : is_marker_trait seen (trait_in table way.in-Witness.field-0) ≡ false =
+                rw (← way.trait_in.ensures.value, ← way.is_marker.ensures.value)
+                  way.if-not-is_marker.is in
+              let whole = take_of_length-le children argument-test in
+              let here : Advances seen table (bounds_among seen table [ it ])
+                    known.loop-parameter.self way.loop-argument.self
+                  × All (Has table) (bounds_among seen table [ it ]) =
+                rw (way.in-Witness.is, is_not, ← way.children_at.ensures.value)
+                  (advances_then (rw whole at argument-holds.advances) stays,
+                    rw append-nil (rw whole at argument-holds.inside)) in
+              rw way.self-is (record {
+                advances =
+                    advances_more (bounds_among seen table) (flat_map-append _)
+                      known.args.parameters.now parameter-loop.index it it parameter-test
+                      parameter-item parameter-holds.advances here.0;
+                inside =
+                    rw
+                      (take_next-get_or known.args.parameters.now parameter-loop.index it
+                          parameter-test,
+                        ← parameter-item, flat_map-append)
+                      (All-append (Has table) _ _ parameter-holds.inside here.1);
+                stays = stays_then _ _ parameter-holds.stays argument-holds.stays;
+              })
+      | inr way ↦ elim way.not-in-Witness.branch [
+        | inl way_2 ↦
+            let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
+            let parameter-loop = known.loop-parameter.invariant in
+            let parameter-holds = parameter-loop.holds in
+            let parameter-fits = loops.counted_fits parameter-loop parameter-same in
+            let parameter-steps : known.loop-parameter.parameter-iterator
+                ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+              rw known.in-Some.is at known.next.ensures.value.lower in
+            let parameter-test =
+              loops.counted_inside parameter-loop parameter-same parameter-steps in
+            let parameter-item =
+              loops.counted_item parameter-loop parameter-same parameter-steps
+                known.in-Some.field-0.now in
+            loops.counted_step parameter-loop parameter-steps (grind (usual, common_steps))
+        | inr way_2 ↦
+            let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
+            let parameter-loop = known.loop-parameter.invariant in
+            let parameter-holds = parameter-loop.holds in
+            let parameter-fits = loops.counted_fits parameter-loop parameter-same in
+            let parameter-steps : known.loop-parameter.parameter-iterator
+                ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+              rw known.in-Some.is at known.next.ensures.value.lower in
+            let parameter-test =
+              loops.counted_inside parameter-loop parameter-same parameter-steps in
+            let parameter-item =
+              loops.counted_item parameter-loop parameter-same parameter-steps
+                known.in-Some.field-0.now in
+            loops.counted_step parameter-loop parameter-steps (grind (usual, common_steps))
+      ]
+    ]
+
+pub erasure-impl-Erasure-start_declaration-returns-clause-fills :
+    goal.erasure-impl-Erasure-start_declaration-returns-clause-fills-goal
+erasure-impl-Erasure-start_declaration-returns-clause-fills known =
     let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
     let parameter-loop = known.loop-parameter.invariant in
+    let parameter-holds = parameter-loop.holds in
     let parameter-steps : known.loop-parameter.parameter-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+      (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
     let parameter-test = loops.counted_ended parameter-loop parameter-same parameter-steps in
-    record { starts = omega; stays = grind_qf; holds = grind_qf }
+    bridge.but known.args.self.new (
+      simp known.end-self
+        (λ generics parameters.
+            fills_then generics []
+              (rw (take_of_length-le known.args.parameters.now parameter-test) at
+                ((simp known.end-self at (bridge.beside known.args.self.new parameter-holds)).0
+                  ).advances)
+              ((rw known.in_ok-start.is at known.start.ensures).fills generics parameters),
+          refl))
 
-pub erasure-impl-Erasure-start-loop-index-preserved :
-    goal.erasure-impl-Erasure-start-loop-index-preserved-goal
-erasure-impl-Erasure-start-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let before = index-holds in
-          let ty = known.from_index.result in
-          let initial : IsInitial known.args.table.now ty (known).match-scalar_for.value =
-            elim (known).match-scalar_for.branch [
-              | inl v11 ↦
-                  rw (v11.value-is, ← known.head_at.ensures.value)
-                    (grind_qf only (rw v11.in-Some-scalar_for.is at known.scalar_for.ensures.value))
-              | inr v11 ↦
-                  rw (v11.value-is, ← known.head_at.ensures.value)
-                    (grind_qf only (rw v11.in-None-scalar_for.is at known.scalar_for.ensures.value))
-            ] in
-          record {
-            cleared = record {
-              non_null = before.cleared.non_null;
-              dyn_table = before.cleared.dyn_table;
-              is_open = before.cleared.is_open;
-              terms = before.cleared.terms;
-              made = before.cleared.made;
-            };
-            entries =
-                rw known.push-2.ensures.value
-                  (one_more_entry ty _ known.from_index.ensures.value initial before.entries);
-            parameters = before.parameters;
-            seated = record {
-              front = front_later _ _ _ _ _ (omega only) before.seated.front;
-              arguments = before.seated.arguments;
-              chains = before.seated.chains;
-              latest = before.seated.latest;
-              markers = before.seated.markers;
-            };
-            fewer = before.fewer;
-          };
-    })
-
-pub erasure-impl-Erasure-start-returns-clause-empty :
-    goal.erasure-impl-Erasure-start-returns-clause-empty-goal
-erasure-impl-Erasure-start-returns-clause-empty known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let index-starts = index-loop.starts in
-    let index-stays = index-loop.stays in
-    let all : known.loop-index.index ≡ length known.args.table.now.entries =
-      omega only (known.loop-index-test.is, index-starts, index-stays, known.len-2.ensures.value) in
-    rw known.end-self (
-      seated_is_empty _ _ _ _ index-holds.seated index-holds.cleared.made
-        (rw (← all) index-holds.entries) omega)
-
-pub erasure-impl-Erasure-start-returns-clause-ready :
-    goal.erasure-impl-Erasure-start-returns-clause-ready-goal
-erasure-impl-Erasure-start-returns-clause-ready known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let index-starts = index-loop.starts in
-    let index-stays = index-loop.stays in
-    let all : known.loop-index.index ≡ length known.args.table.now.entries =
-      omega only (known.loop-index-test.is, index-starts, index-stays, known.len-2.ensures.value) in
-    rw known.end-self (
-      empty_is_started _ _ _ _ (
-        seated_is_empty _ _ _ _ index-holds.seated index-holds.cleared.made
-          (rw (← all) index-holds.entries) omega))
-
-pub erasure-impl-Erasure-start-returns-clause-fills :
-    goal.erasure-impl-Erasure-start-returns-clause-fills-goal
-erasure-impl-Erasure-start-returns-clause-fills known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let index-starts = index-loop.starts in
-    let index-stays = index-loop.stays in
-    λ generics same.
-      let seen = known_by known.args.cx.now in
-      let table = known.args.table.now in
-      let it = known.args.self.new in
-      let all : known.loop-index.index ≡ length table.entries =
-        omega only
-          (known.loop-index-test.is, index-starts, index-stays, known.len-2.ensures.value) in
-      let parameters : HasParameters seen table generics.parameters (length generics.parameters)
-          it =
-        rw (same, known.end-self) index-holds.parameters in
-      let count = counts_generics seen generics table it parameters in
-      starts seen generics table it known.ranges.table-facts (rw known.end-self index-holds.cleared)
-        parameters (rw (← all, known.end-self) index-holds.entries)
-        (rw (← count, known.end-self) omega)
+pub erasure-impl-Erasure-start_declaration-returns-clause-follows :
+    goal.erasure-impl-Erasure-start_declaration-returns-clause-follows-goal
+erasure-impl-Erasure-start_declaration-returns-clause-follows known =
+    let parameter-same : known.into_iter.result ≡ known.args.parameters.now = grind_qf in
+    let parameter-loop = known.loop-parameter.invariant in
+    let parameter-holds = parameter-loop.holds in
+    let parameter-steps : known.loop-parameter.parameter-iterator ≡ [] =
+      (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
+    let parameter-test = loops.counted_ended parameter-loop parameter-same parameter-steps in
+    bridge.but known.args.self.new (
+      simp known.end-self
+        (λ item spare table parameters.
+            let knowledge = known_by known.args.cx.now in
+            let all = take_of_length-le known.args.parameters.now parameter-test in
+            let inside =
+              rw (all, ← parameters, ← table) at
+                ((simp known.end-self at (bridge.beside known.args.self.new parameter-holds)).0
+                  ).inside in
+            reaches knowledge item
+              (follows_start knowledge item spare _ (
+                rw table (
+                  (rw known.in_ok-start.is at known.start.ensures).fills item.generics parameters)))
+              (bounds_of knowledge item)
+              (λ index other within. omega only (inside index other within))
+              (rw (all, ← parameters, ← table) at
+                ((simp known.end-self at (bridge.beside known.args.self.new parameter-holds)).0
+                  ).advances),
+          refl))

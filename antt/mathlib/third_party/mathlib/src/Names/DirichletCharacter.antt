@@ -1,109 +1,86 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `DirichletCharacter`.
+-- What the library has under `Discrete`.
 
-pub from mathlib.Analysis.Fourier.ZMod.DirichletCharacter use
-    fourier_transform-eq-gauss_sum-mul_shift
-pub from mathlib.NumberTheory.DirichletCharacter.Basic use DirichletCharacter
-pub from mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter use
-    Even, FactorsThrough, IsPrimitive, Odd, apply_eq-zero_iff, apply_ne-zero_iff,
-    change_level-FactorsThrough, change_level-Injective, change_level-eq-cast_of_dvd,
-    change_level-eq-cast_of_dvd', change_level-eq-one_iff, change_level-one,
-    change_level-primitive_character, change_level-to_unit_hom, change_level_def, change_level_self,
-    change_level_self_to_unit_hom, change_level_trans, coded, conductor-change_level,
-    conductor-dvd_level, conductor-dvd_of_mem-conductor_set, conductor-eq-zero_iff_level_eq-zero,
-    conductor-inv, conductor-le-conductor-mem-conductor_set, conductor-mem-conductor_set,
-    conductor-mul-dvd-lcm-conductor, conductor-ne-zero, conductor-one, conductor-one-dvd,
-    conductor-pow-dvd, conductor-zpow-dvd, eq-one_iff_conductor-eq-one, eval_modulus_sub,
-    level_mem-conductor_set, level_one, level_one', map-zero', mem-annihilator_iff,
-    mem-annihilator_iff_mem-closure, mem-conductor_set-dvd, mem-conductor_set_iff,
-    mem-conductor_set_iff_conductor-dvd, mem-subgroup_of_coprime_conductor,
-    mem-subgroup_of_primitive_map_to_one_iff, mul_def, not-Even-and-Odd,
-    primitive_character-IsPrimitive, primitive_character-change_level_apply,
-    primitive_character-one, primitive_character_apply_of_IsCoprime, primitive_mul-IsPrimitive,
-    subsingleton, to_unit_hom-eq-char', to_unit_hom_inj, unique, zero-ne-mem-conductor_set
-unfoldable pub from mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter use
-    Evenᵖ, FactorsThroughᵖ, IsPrimitiveᵖ, Oddᵖ, annihilator, change_level, conductor, conductor_set,
-    mul, primitive_character, primitive_mul, subgroup_of_coprime_conductor,
-    subgroup_of_primitive_map_to_one
-pub from mathlib.NumberTheory.DirichletCharacter.Bounds.DirichletCharacter use
-    norm-le-one, unit-norm-eq-one
-pub from mathlib.NumberTheory.DirichletCharacter.Orthogonality.DirichletCharacter use
-    MulEquiv-Units, card-eq-totient_of_HasEnoughRootsOfUnity,
-    exists_apply_ne-one_of_HasEnoughRootsOfUnity, fintype, sum-char-inv-mul-char-eq,
-    sum_characters_eq, sum_characters_eq-zero
-pub from mathlib.NumberTheory.EulerProduct.DirichletLSeries.DirichletCharacter use
-    euler_product-log-eq-l_series, l_series-change_level, l_series-eq-exp-l_series,
-    l_series-euler_product, l_series-euler_product-HasProd, l_series-euler_product-exp-log,
-    l_series-euler_product-tprod
-pub from mathlib.NumberTheory.LSeries.Dirichlet.DirichletCharacter use
-    IsMultiplicative-to_arithmetic_function, LSeriesSummable-mul, LSeriesSummable_iff,
-    LSeriesSummable_of_one-lt-re, LSeriesSummable_twist_von_mangoldt, abscissa_of_abs_conv-eq-one,
-    apply_eq-to_arithmetic_function_apply, convolution-mul-moebius, convolution_twist_von_mangoldt,
-    delta-mul, l_series-mod_one-eq, l_series-mul-mu-eq-one, l_series-ne-zero_of_one-lt-re,
-    l_series_twist_von_mangoldt-eq, mod_one-eq-one, mod_zero-eq-delta, mul-convolution_distrib,
-    mul-delta, not-LSeriesSummable_at_one
-pub from mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter use
-    ContinuousOn-neg-log_deriv-l_function_of_nontriv,
-    ContinuousOn-neg-log_deriv-l_function_triv_char₁, Differentiable-completed_l_function,
-    Differentiable-l_function, Differentiable-l_function_triv_char₁,
-    DifferentiableAt-completed_l_function, DifferentiableAt-l_function,
-    completed_l_function-mod_one-eq, deriv-l_function-eq-deriv-l_series,
-    deriv-l_function_triv_char₁_apply_of_ne-one, l_function-change_level, l_function-eq-l_series,
-    l_function-eq_completed_div-gamma_factor, l_function-mod_one-eq, l_function_triv_char,
-    l_function_triv_char-eq-mul-riemann_zeta, l_function_triv_char_residue_one,
-    l_function_triv_char₁, l_function_triv_char₁_apply_one-ne-zero, root_number-mod_one
-unfoldable pub from mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter use
-    completed_l_function, gamma_factor, l_function, root_number
-pub from mathlib.NumberTheory.LSeries.Nonvanishing.DirichletCharacter use
-    BadChar, IsMultiplicative-zeta_mul, LSeriesSummable-zeta_mul,
-    Summable-neg-log-one-sub-mul-Prime-cpow, l_function-IsBigO_horizontal,
-    l_function-ne-zero_of_one-le-re, l_function-ne-zero_of_re-eq-one, l_function_apply_one-ne-zero,
-    l_function_triv_char-IsBigO_near_one_horizontal, norm-l_function-product-ge-one,
-    norm-l_series-product-ge-one, zeta_mul-Prime-pow_nonneg, zeta_mul_nonneg
-unfoldable pub from mathlib.NumberTheory.LSeries.Nonvanishing.DirichletCharacter use zeta_mul
-pub mod BadChar where
-  pub from mathlib.NumberTheory.LSeries.Nonvanishing.DirichletCharacter.BadChar use
-      F-Differentiable, F-eq-l_series, F-neg-two, coded
-  unfoldable pub from mathlib.NumberTheory.LSeries.Nonvanishing.DirichletCharacter.BadChar use F
-pub mod Even where
-  pub from mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.Even use
-      eval-neg, fold, not-Odd, or-Odd, to_fun, to_unit_hom-eval-neg-one, «unfold»
-  pub from mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.Even use
-      gamma_factor_def, l_function-neg-two-mul-Nat-add-one, l_function-neg-two-mul_nat
-pub mod FactorsThrough where
-  pub from mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.FactorsThrough use
-      conductor, dvd, eq-change_level, exists_unique, fold, gcd, iff_ker-units_map, mono, one_iff,
-      same_level, «unfold»
-  unfoldable pub from mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.FactorsThrough use
-      χ₀
-pub mod IsPrimitive where
-  pub from mathlib.Analysis.Fourier.ZMod.DirichletCharacter.IsPrimitive use
-      fourier_transform-eq-inv-mul-gauss_sum
-  pub from mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.IsPrimitive use
-      def, fold, one_level_one, one_level_zero, «unfold»
-  pub from mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.IsPrimitive use
-      completed_l_function-one-sub
-pub mod Odd where
-  pub from mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.Odd use
-      eval-neg, fold, not-Even, to_fun, to_unit_hom-eval-neg-one, «unfold»
-  pub from mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.Odd use
-      gamma_factor_def, l_function-neg-two-mul-Nat-sub-one
+pub from mathlib.Algebra.Category.Grp.Ab.Discrete use has_exact_limits_of_shape
+pub from mathlib.AlgebraicGeometry.Limits.Discrete use
+    creates_colimits_of_shape, has_colimits_of_shape_scheme,
+    preserves_colimits_of_shape_forget_to_top, preserves_colimits_of_shape_spec_finite,
+    preserves_colimits_of_shape_spec_pair, preserves_colimits_of_shape_spec_pempty
+pub from mathlib.AlgebraicGeometry.LimitsOver.Discrete use creates_colimits_of_shape_over
+pub from mathlib.CategoryTheory.Discrete.Basic use Discrete
+pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use
+    Functor-ext, Functor-ext_iff, Functor-map-id, Hom, «as», as_Bijective, cases_on, coded,
+    comp_nat_iso_discrete-hom-app, comp_nat_iso_discrete-inv-app, decidable_eq, eq_of_hom,
+    eq_to_hom, eq_to_hom', eq_to_iso, eq_to_iso', equiv_of_equivalence_apply,
+    equiv_of_equivalence_symm_apply, equivalence, equivalence-counit_iso, equivalence-functor,
+    equivalence-inverse, equivalence-unit_iso, exists, ext, ext_iff, forall, functor, functor-map,
+    functor-obj, functor-obj-eq_as, functor_comp-hom-app, functor_comp-inv-app, hom-eq, id_def,
+    id_def', inhabited, is_discrete, is_iso, is_iso_functor_nat_trans, mk, mk-inj_eq, mk_as,
+    nat_iso-app, nat_iso-hom-app, nat_iso-inv-app, nat_iso_functor-hom-app, nat_iso_functor-inv-app,
+    nat_trans, nat_trans-app, opposite, opposite-functor-obj_as, opposite-inverse-obj,
+    range-functor, subsingleton, subsingleton_discrete_hom, unique
+unfoldable pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use
+    comp_nat_iso_discrete, equiv_of_equivalence, functor_comp, nat_iso, nat_iso_functor
+unfoldable pub from mathlib.CategoryTheory.Discrete.StructuredArrow.Discrete use
+    costructured_arrow_equivalence_of_unique, structured_arrow_equivalence_of_unique
+pub from mathlib.CategoryTheory.Discrete.SumsProducts.Discrete use
+    product_equiv, product_equiv-counit_iso-hom-app, product_equiv-counit_iso-inv-app,
+    product_equiv-functor-map, product_equiv-functor-obj, product_equiv-inverse-map,
+    product_equiv-inverse-obj_as, sum_equiv, sum_equiv-counit_iso-hom-app,
+    sum_equiv-counit_iso-inv-app, sum_equiv-functor-map, sum_equiv-functor-obj,
+    sum_equiv-inverse-map, sum_equiv-inverse-obj, sum_equiv-unit_iso-hom-app,
+    sum_equiv-unit_iso-inv-app
+pub from mathlib.CategoryTheory.EssentiallySmall.Discrete use essentially_small_of_small, small
+pub from mathlib.CategoryTheory.Filtered.Basic.Discrete use is_cofiltered, is_filtered
+pub from mathlib.CategoryTheory.FinCategory.Basic.Discrete use finite
+pub from mathlib.CategoryTheory.Groupoid.Defs.Discrete use is_groupoid
+pub from mathlib.CategoryTheory.Groupoid.Discrete.Discrete use groupoid
+pub from mathlib.CategoryTheory.Limits.Indization.Category.Discrete use
+    creates_limits_of_shape, has_colimits_of_shape_ind, has_limits_of_shape
+pub from mathlib.CategoryTheory.Limits.Preserves.Finite.Discrete use
+    preserves_colimits_of_shape, preserves_limits_of_shape, reflects_colimits_of_shape,
+    reflects_limits_of_shape
+pub from mathlib.CategoryTheory.Limits.Unit.Discrete use has_colimits_of_size, has_limits_of_size
+pub from mathlib.CategoryTheory.Monoidal.Braided.Basic.Discrete use
+    braided_category, monoidal_functor_braided
+pub from mathlib.CategoryTheory.Monoidal.Discrete.Discrete use
+    add_monoidal, add_monoidal-associator, add_monoidal-left_unitor, add_monoidal-right_unitor,
+    add_monoidal-tensor_obj_as, add_monoidal-tensor_unit_as, add_monoidal_functor,
+    add_monoidal_functor-obj, add_monoidal_functor-δ, add_monoidal_functor-ε,
+    add_monoidal_functor-η, add_monoidal_functor-μ, add_monoidal_functor_comp_is_monoidal,
+    add_monoidal_functor_monoidal, monoidal, monoidal-associator, monoidal-left_unitor,
+    monoidal-right_unitor, monoidal-tensor_obj_as, monoidal-tensor_unit_as, monoidal_functor,
+    monoidal_functor-obj, monoidal_functor-δ, monoidal_functor-ε, monoidal_functor-η,
+    monoidal_functor-μ, monoidal_functor_comp_is_monoidal, monoidal_functor_monoidal
+unfoldable pub from mathlib.CategoryTheory.Monoidal.Discrete.Discrete use
+    add_monoidal_functor_comp, monoidal_functor_comp
+pub from mathlib.CategoryTheory.PEmpty.Discrete use is_empty
+pub mod Hom where
+  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete.Hom use coded, eq, mk
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.change_level-eq-one_iff,
-      mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.change_level_self,
-      mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.mem-annihilator_iff,
-      mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.mem-subgroup_of_coprime_conductor,
-      mathlib.NumberTheory.DirichletCharacter.Basic.DirichletCharacter.mem-subgroup_of_primitive_map_to_one_iff,
-      mathlib.NumberTheory.DirichletCharacter.Bounds.DirichletCharacter.unit-norm-eq-one,
-      mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.Even.l_function-neg-two-mul_nat,
-      mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.Even.l_function-neg-two-mul-Nat-add-one,
-      mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.l_function-mod_one-eq,
-      mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.Odd.l_function-neg-two-mul-Nat-sub-one)
-
-pub ruleset fun_prop =
-    (mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.Differentiable-l_function,
-      mathlib.NumberTheory.LSeries.DirichletContinuation.DirichletCharacter.DifferentiableAt-l_function)
+pub ruleset simps = (mathlib.CategoryTheory.Discrete.Basic.Discrete.Functor-map-id,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.comp_nat_iso_discrete-hom-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.comp_nat_iso_discrete-inv-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.equiv_of_equivalence_apply,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.equiv_of_equivalence_symm_apply,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.exists,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.forall,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.functor_comp-hom-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.functor_comp-inv-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.id_def,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.id_def',
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.nat_iso-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.nat_iso-hom-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.nat_iso-inv-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.nat_iso_functor-hom-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.nat_iso_functor-inv-app,
+    mathlib.CategoryTheory.Discrete.Basic.Discrete.range-functor,
+    mathlib.CategoryTheory.Discrete.SumsProducts.Discrete.product_equiv-counit_iso-hom-app,
+    mathlib.CategoryTheory.Discrete.SumsProducts.Discrete.product_equiv-counit_iso-inv-app,
+    mathlib.CategoryTheory.Discrete.SumsProducts.Discrete.product_equiv-functor-map,
+    mathlib.CategoryTheory.Discrete.SumsProducts.Discrete.sum_equiv-counit_iso-hom-app,
+    mathlib.CategoryTheory.Discrete.SumsProducts.Discrete.sum_equiv-counit_iso-inv-app,
+    mathlib.CategoryTheory.Discrete.SumsProducts.Discrete.sum_equiv-functor-map)

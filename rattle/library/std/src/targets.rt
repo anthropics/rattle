@@ -1,38 +1,61 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `as_deref` for guards, and for the pointers whose target no contract follows.
+//! What an executor and a future say to each other, and wakers that own their task.
 
-use crate::borrow::{CowSized, CowSlice};
-use crate::ffi::RefOsStr;
-use crate::lang::rust::sync as dialect;
-use crate::object::RefDyn;
-use crate::path::{ArcPath, CowPath, RcPath, RefPath};
-use crate::rc::RcDyn;
-use crate::sync::{ArcDyn, MutexGuard, RwLockReadGuard, RwLockWriteGuard};
+mod raw;
 
-core::to_targets! {
-    |it| &**it;
-    ['a, D] &'a ArcDyn<D> => RefDyn<'a, D>;
-    ['a, D] &'a RcDyn<D> => RefDyn<'a, D>;
-    ['a, 'b: 'a, T: Clone] &'a CowSized<'b, T> => &'a T;
-    ['a, 'b: 'a, T: Clone] &'a CowSlice<'b, T> => &'a [T];
+pub use core::task::{Context, Poll, Task, Waker, ready};
+pub use raw::{FromRawWaker, RawWaker, RawWakerVTable};
 
-    ['a] &'a ArcPath => RefPath<'a>;
-    ['a] &'a RcPath => RefPath<'a>;
-    ['a, 'b: 'a] &'a CowPath<'b> => RefPath<'a>;
-    ['a, 'b: 'a] &'a RefPath<'b> => RefPath<'a>;
-    ['a, 'b: 'a] &'a RefOsStr<'b> => RefOsStr<'a>;
+use crate::sync::Arc;
 
-    ['a, 'b: 'a, T] &'a MutexGuard<'b, T> => &'a T;
-    ['a, 'b: 'a, T] &'a dialect::MutexGuard<'b, T> => &'a T;
-    ['a, 'b: 'a, T] &'a RwLockReadGuard<'b, T> => &'a T;
-    ['a, 'b: 'a, T] &'a RwLockWriteGuard<'b, T> => &'a T;
+pub trait Wake {
+    fn wake(self: Arc<Self>);
+
+    #[partial]
+    fn wake_by_ref(self: &Arc<Self>) {
+        Arc::clone(self).wake();
+    }
 }
 
-core::to_targets! {
-    |it| &mut **it;
-    ['a, 'b: 'a, T] &'a mut MutexGuard<'b, T> => &'a mut T;
-    ['a, 'b: 'a, T] &'a mut dialect::MutexGuard<'b, T> => &'a mut T;
-    ['a, 'b: 'a, T] &'a mut RwLockWriteGuard<'b, T> => &'a mut T;
+impl<W: Wake + Drop + Send + Sync + 'static> From<Arc<W>> for Waker {
+    #[partial]
+    fn from(task: Arc<W>) -> Waker {
+        Waker::new(Shared(Some(task)))
+    }
+}
+
+/// It is empty only between `wake` and its drop.
+#[derive(Drop)]
+struct Shared<W>(Option<Arc<W>>);
+
+impl<W: Wake + Drop + Send + Sync + 'static> Task for Shared<W> {
+    #[partial]
+    fn wake_by_ref(&self) {
+        if let Some(task) = &self.0 {
+            task.wake_by_ref();
+        }
+    }
+
+    #[partial]
+    fn waker(&self) -> Waker {
+        Waker::new(Shared(self.0.clone()))
+    }
+
+    #[partial]
+    fn wake(&mut self) {
+        if let Some(task) = self.0.take() {
+            task.wake();
+        }
+    }
+
+    /// The byte before the value is in this task's block, where nothing else can point. The value's own address
+    /// is past the block if it has no size.
+    fn id(&self) -> usize {
+        match &self.0 {
+            Some(task) => Arc::as_ptr(task).addr().wrapping_sub(1),
+            None => 0,
+        }
+    }
 }

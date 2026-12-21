@@ -1,103 +1,134 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which texts are floats, and the float that each writes.
+-- What contracts say of integers, and of signed ones above all. `bits` is the width of the type.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
-from Rattle.core.specs.Text.Char use is_ascii_digit, to_ascii_lowercase
-from Rattle.core.specs.Traits.Cmp use list_eq
-from Rattle.core.specs.Numbers.Decimal use minus, plus, value_after
-from Rattle.core.specs.Text.Str use in_lowercase
-from RattleGenerated.Prelude use Ok, Result
-from RattleIeee.Float use Float, Format, canonical_nan, inf, with_sign
-pub from RattleIeee.Float use binary32, binary64
-from RattleIeee.Round use round
-from native.Bool use eqb, ltb
-from native.List use drop, length, take
-from std.Bool use Bool, cond, false, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌↔◌
-from std.Option use Option, none, some
+pub mod Conversions
+pub mod Duration
+pub mod Operators
+pub mod Widths
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIntegers.Integer use
+    difference, floor_div, ltb_ℤ, modulo, neg_ℤ, negsuc, pos, ℤ, ◌%ℤ◌, ◌*ℤ◌, ◌-ℤ◌, ◌/ℤ◌, ◌≤ℤ◌
+from native.Bool use ltb
+from std.Bool use Bool, cond
+from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
+pub from RattleIntegers.Integer use magnitude, ltb_ℤ as is_below, neg_ℤ as negated
 
-abbrev pub point : ℕ
-point = 46
+abbrev pub SomeIf : {A : Type 0} → Option A → (Holds : Type 0) → A → Type 0
+SomeIf result Holds value = elim result [ Some it ↦ Holds × (it ≡ value) | None ↦ ¬ Holds ]
 
-abbrev pub begins : (byte : ℕ) → List ℕ → Bool
-begins _ [] = false
-begins byte (first ∷ _) = eqb first byte
+abbrev pub FalseIf : Bool → (Holds : Type 0) → Type 0
+FalseIf result Holds = cond result (¬ Holds) Holds
 
-abbrev pub without_point : List ℕ → List ℕ
-without_point text = cond (begins point text) (drop 1 text) text
+abbrev pub TrueIf : Bool → (Holds : Type 0) → Type 0
+TrueIf result Holds = cond result Holds (¬ Holds)
 
-abbrev pub without_sign : List ℕ → List ℕ
-without_sign text = cond (begins minus text || begins plus text) (drop 1 text) text
+-- How a macro's clause names its type's width, given `usize_bits`.
+abbrev pub At8 : (usize_bits : ℕ) → ((bits : ℕ) → Type 0) → Type 0
+At8 _ Holds = Holds 8
 
--- How many digits the text begins with.
-abbrev pub digits_len : List ℕ → ℕ
-digits_len [] = 0
-digits_len (byte ∷ rest) = cond (is_ascii_digit byte) (1 + digits_len rest) 0
+abbrev pub At16 : (usize_bits : ℕ) → ((bits : ℕ) → Type 0) → Type 0
+At16 _ Holds = Holds 16
 
--- ---- Numbers
+abbrev pub At32 : (usize_bits : ℕ) → ((bits : ℕ) → Type 0) → Type 0
+At32 _ Holds = Holds 32
 
--- digits * 10 ^ up / 10 ^ down
-pub record Number : Type 0 where
-  pub digits : ℕ
-  pub up : ℕ
-  pub down : ℕ
+abbrev pub At64 : (usize_bits : ℕ) → ((bits : ℕ) → Type 0) → Type 0
+At64 _ Holds = Holds 64
 
--- No text, or `e` or `E`, perhaps a sign, and at least one digit. It gives the powers of ten up and down.
-abbrev pub exponent : List ℕ → Option (ℕ × ℕ)
-exponent [] = some (0, 0)
-exponent (mark ∷ rest) =
-    let digits = without_sign rest in
-    let size = value_after 0 digits in
-    cond (eqb (to_ascii_lowercase mark) 101 && ltb 0 (length digits) && eqb (digits_len digits) (length digits))
-      (some (cond (begins minus rest) (0, size) (size, 0))) none
+abbrev pub At128 : (usize_bits : ℕ) → ((bits : ℕ) → Type 0) → Type 0
+At128 _ Holds = Holds 128
 
-abbrev pub scaled : (whole fraction : List ℕ) → Option (ℕ × ℕ) → Option Number
-scaled _ _ none = none
-scaled whole fraction (some power) = some (record {
-    digits = value_after 0 (whole ++ fraction);
-    up = power.0;
-    down = length fraction + power.1;
-  })
+abbrev pub AtWord : (usize_bits : ℕ) → ((bits : ℕ) → Type 0) → Type 0
+AtWord usize_bits Holds = Holds usize_bits
 
--- Digits, perhaps a point and more digits, with at least one digit in all, and then an exponent.
-abbrev pub number : List ℕ → Option Number
-number text =
-    let whole = take (digits_len text) text in
-    let rest = without_point (drop (digits_len text) text) in
-    let fraction = take (digits_len rest) rest in
-    cond (ltb 0 (length whole + length fraction))
-      (scaled whole fraction (exponent (drop (digits_len rest) rest))) none
+-- ---- The range
 
--- ---- Floats
+abbrev pub least : (bits : ℕ) → ℤ
+least bits = negsuc (2 ^ (bits - 1) - 1)
 
-abbrev pub spells : (word text : List ℕ) → Bool
-spells word text = list_eq eqb (in_lowercase text) word
+abbrev pub greatest : (bits : ℕ) → ℤ
+greatest bits = pos (2 ^ (bits - 1) - 1)
 
--- `inf`, `infinity` or `nan`, in any case.
-abbrev pub named : List ℕ → Option Float
-named text =
-    cond (spells [ 105, 110, 102 ] text || spells [ 105, 110, 102, 105, 110, 105, 116, 121 ] text)
-      (some (inf false)) (cond (spells [ 110, 97, 110 ] text) (some canonical_nan) none)
+abbrev pub signed_zero : ℤ
+signed_zero = pos 0
 
--- The nearest float, and at a tie the even one.
-unfoldable pub nearest : Format → Number → Float
-nearest format n = round format false (n.digits * 10 ^ n.up) (10 ^ n.down)
+abbrev pub Fits : (bits : ℕ) → ℤ → Type 0
+Fits bits n = least bits ≤ℤ n × n ≤ℤ greatest bits
 
-abbrev pub unsigned_float_of : Format → (text : List ℕ) → Option Float
-unsigned_float_of format text =
-    elim (number text) [ some n ↦ some (nearest format n) | none ↦ named text ]
+abbrev pub Within : (most : ℤ) → ℤ → Type 0
+Within most n = neg_ℤ most -ℤ pos 1 ≤ℤ n × n ≤ℤ most
 
--- A sign may come first. A minus sets the sign of a zero and of a NaN too.
-unfoldable pub float_of : Format → (text : List ℕ) → Option Float
-float_of format text = elim (unsigned_float_of format (without_sign text)) [
-  | some size ↦ some (with_sign (begins minus text) size)
-  | none ↦ none
-]
+abbrev pub saturated : (bits : ℕ) → ℤ → ℤ
+saturated bits n =
+    cond (ltb_ℤ n (least bits)) (least bits) (cond (ltb_ℤ (greatest bits) n) (greatest bits) n)
 
--- It doesn't say which error it is.
-abbrev pub ParsesFloat : {Error : Type 0} → Format → List ℕ → Result Float Error → Type 0
-ParsesFloat format text result = (x : Float) → result ≡ Ok x ↔ float_of format text ≡ some x
+-- In two's complement.
+abbrev pub unsigned : (bits : ℕ) → ℤ → ℕ
+unsigned bits n = modulo n (2 ^ bits)
+
+abbrev pub signed : (bits : ℕ) → ℕ → ℤ
+signed bits n = cond (ltb n (2 ^ (bits - 1))) (pos n) (difference n (2 ^ bits))
+
+abbrev pub wrapped : (bits : ℕ) → ℤ → ℤ
+wrapped bits n = signed bits (unsigned bits n)
+
+-- ---- What `From` gives
+
+abbrev pub SameUnsigned : (value result : ℕ) → Type 0
+SameUnsigned value result = result ≡ value
+
+abbrev pub SameSigned : (value result : ℤ) → Type 0
+SameSigned value result = result ≡ value
+
+abbrev pub MadeSigned : (value : ℕ) (result : ℤ) → Type 0
+MadeSigned value result = result ≡ pos value
+
+abbrev pub UnsignedBit : (value : Bool) (result : ℕ) → Type 0
+UnsignedBit value result = result ≡ cond value 1 0
+
+abbrev pub SignedBit : (value : Bool) (result : ℤ) → Type 0
+SignedBit value result = result ≡ pos (cond value 1 0)
+
+-- ---- Operations
+
+abbrev pub signum : ℤ → ℤ
+signum (pos zero) = pos 0
+signum (pos (suc _)) = pos 1
+signum (negsuc _) = negsuc 0
+
+abbrev pub CanDivide : (bits : ℕ) → ℤ → ℤ → Type 0
+CanDivide bits a b = ¬ (b ≡ pos 0) × ¬ ((a ≡ least bits) × (b ≡ negsuc 0))
+
+-- It rounds toward zero.
+abbrev pub quotient : ℤ → ℤ → ℤ
+quotient a b = a /ℤ b
+
+abbrev pub remainder : ℤ → ℤ → ℤ
+remainder a b = a %ℤ b
+
+-- The remainder is never negative.
+abbrev pub div_euclid : ℤ → ℤ → ℤ
+div_euclid a b = floor_div a (magnitude b) *ℤ signum b
+
+abbrev pub rem_euclid : ℤ → ℤ → ℤ
+rem_euclid a b = pos (modulo a (magnitude b))
+
+abbrev pub power : ℤ → ℕ → ℤ
+power a zero = pos 1
+power a (suc n) = a *ℤ power a n
+
+abbrev pub shifted_left : (bits : ℕ) → ℤ → ℕ → ℤ
+shifted_left bits a amount = wrapped bits (a *ℤ pos (2 ^ amount))
+
+-- It rounds down.
+abbrev pub shifted_right : ℤ → ℕ → ℤ
+shifted_right a amount = floor_div a (2 ^ amount)
+
+-- The square root, rounded down.
+abbrev pub IsRoot : (a root : ℤ) → Type 0
+IsRoot a root =
+    let n = magnitude root in
+    pos 0 ≤ℤ a × pos 0 ≤ℤ root × n * n ≤ magnitude a × magnitude a < (n + 1) * (n + 1)

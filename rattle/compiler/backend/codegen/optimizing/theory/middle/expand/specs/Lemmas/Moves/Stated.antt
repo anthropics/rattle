@@ -1,175 +1,113 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each part of a spelled copy does, said of the runs of its code.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.expand_theory.specs.Expanded use Flows
-from Rattle.expand_theory.specs.Lemmas.Copies.Pieces use Span, copy_of
-from Rattle.expand_theory.specs.Parted use offset, piece_width
-from Rattle.expand_theory.specs.Running use Lines
-from Rattle.lower_build.specs.Emits use Whole
-from Rattle.machine.specs.Sizes use width
-from Rattle.mid.specs.Graph use Code, Graph, Line
-from Rattle.mid.specs.Lemmas.Short use Heads
-from Rattle.mid.specs.Meaning use Regs, State, operand, state
-from Rattle.mid.types use Func, Operand, Reg-Type as Reg, Work
-from Rattle.wide_run.specs.Run use AreBytes, Mem
-from RattleLemmas.Memory use load_bytes
-from RattleLemmas.Widths use bytes
-from native.List use get_elem?
-from std.Bool use false
-from std.List use List, ◌++◌
-from std.Logic use ◌⊎◌
-from std.Option use some
-from std.Path use ◌≡◌
+-- A block that ends before the blocks that its end names: the pass ends it stuck, writes the others
+-- and then sets its end. Until then it stands as no block at all.
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
+from Rattle.expand_theory.specs.Lemmas.Steps use prefix-closed
+from Rattle.lower_build.specs.Lemmas.Pushes use prefix_then
+from Rattle.lower_build.specs.Written use Open, Prefix, Writes, Written, block_code
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.specs.Grown use block_row, closed, no_block, with_blocks
+from Rattle.mid.types use Block-Type as Block, Func, Term
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from RattleLemmas.Proofs.Tests use
+    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
+from native.Bool use eqb
+from native.Decide use ℕ_discrete
+from native.List use get_or-set_same, length-set, set
+from std.Bool use cond
+from std.List use []
+from std.Option use none, none-ne-some, some, some-injective
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub record Move : Type 0 where
-  pub to : Reg
-  pub from : Reg
-  pub len : Reg
+abbrev pub parked : Written → Written
+parked w = record { here = none; lines = []; ended = w.ended; named = w.named; area = w.area }
 
-pub record Ends : Type 0 where
-  pub last : Reg
-  pub head : Reg
-  pub tail : Reg
+-- the block l of what was written ended as c
+abbrev pub ended_as : Written → ℕ → Code → Written
+ended_as w l c = record {
+  here = w.here;
+  lines = w.lines;
+  ended = λ x. cond (eqb x l) (some c) (w.ended x);
+  named = w.named;
+  area = w.area;
+}
 
--- the registers below n are as they were
-abbrev pub Under : ℕ → Regs → Regs → Type 0
-Under n ρ ρ' = (r : ℕ) → r < n → ρ' r ≡ ρ r
+-- what patch_branch does
+abbrev pub patched : Func → ℕ → Term → Func
+patched f l t =
+    with_blocks f (set f.blocks l (record { insts = (block_row f l).insts; term = t })) f.nblocks
 
-abbrev pub Named : Move → ℕ → Type 0
-Named v n = (v.to.id < n) × (v.from.id < n) × (v.len.id < n)
+pub Writes-park : (f : Func) (w : Written) (l : ℕ)
+    → w.here ≡ some l
+    → Open w
+    → Writes f w
+    → Writes (closed f l Term.Stuck) (parked w)
+Writes-park f w l here op W = record {
+  room = (W.room.0, omega (length-set f.blocks l row, W.room.1));
+  count = W.count;
+  sized = W.sized;
+  done = λ x c e.
+      let d = W.done x c e in
+      let other : x ≡ l → ⊥ = λ same. none-ne-some c (sym (op l here) ∙ rw same at e) in
+      (d.0,
+        λ f' p r.
+          d.1 f' (prefix_then (prefix-closed f l Term.Stuck) p)
+            (r ∙ get_or-set_other f.blocks l x row no_block other));
+  hand = λ x e. absurd (none-ne-some x e);
+}
+  where
+    row : Block
+    row = record {
+      insts = record {
+        first = (block_row f l).insts.first;
+        len = f.ninsts - (block_row f l).insts.first;
+      };
+      term = Term.Stuck;
+    }
 
--- what the copy may touch, as its registers say
-abbrev pub Spans : Move → Regs → Mem → Type 0
-Spans v ρ m = Span m (ρ v.to.id) (ρ v.from.id) (ρ v.len.id) false
+pub Writes-patch : (f : Func) (w : Written) (l : ℕ) (t : Term) (c : Code)
+    → w.here ≡ none
+    → w.ended l ≡ none
+    → l < f.nblocks
+    → Writes f w
+    → ((f' : Func)
+        → Prefix f f'
+        → block_row f' l ≡ record { insts = (block_row f l).insts; term = t }
+        → block_code f' l ≡ c)
+    → Writes (patched f l t) (ended_as w l c)
+Writes-patch f w l t c gone unended inside W code = record {
+  room = (W.room.0, omega (length-set f.blocks l row, W.room.1));
+  count = W.count;
+  sized = W.sized;
+  done = λ x c' e. elim (ℕ_discrete x l) [
+    | yes same ↦
+        let is : some c ≡ some c' = rw (same, true_of_Passes (eqb l l) (Passes-eqb_self l)) at e in
+        (rw same inside,
+          λ f' p r. rw same (
+            code f' (prefix_then back p)
+              (rw same at r ∙ get_or-set_same f.blocks l row no_block (omega W.room.1))
+            ∙ some-injective _ _ is))
+    | no other ↦
+        let d =
+          W.done x c'
+            (rw (false_unless_Passes (eqb x l) λ u. other (eq_of_Passes-eqb x l u)) at e) in
+        (d.0,
+          λ f' p r.
+            d.1 f' (prefix_then back p) (r ∙ get_or-set_other f.blocks l x row no_block other))
+  ];
+  hand = λ x e. absurd (none-ne-some x (sym gone ∙ e));
+}
+  where
+    row : Block
+    row = record { insts = (block_row f l).insts; term = t }
 
--- the target stands at c, its registers below n are those of ρ, and Q holds of its registers and
--- its memory
-abbrev pub Stands : Code → ℕ → Regs → ℕ → (Regs → Mem → Type 0) → State → Mem → Type 0
-Stands c n ρ area Q t m =
-    (t.lines ≡ c.0) × (t.end ≡ c.1) × (t.area ≡ area) × Under n ρ t.regs × Q t.regs m
-
--- the ranges lie as the work asks
-abbrev pub Headed : Work → Move → Regs → Type 0
-Headed k v ρ = Heads k (ρ v.to.id) (ρ v.from.id) (ρ v.len.id)
-
--- From c, in registers from n on, a copy of least to most bytes is done, and the code goes to the
--- block next.
-abbrev pub MovesBy : Work → Move → ℕ → ℕ → ℕ → ℕ → Graph → Code → Type 0
-MovesBy k v n least most next G c =
-    Named v n
-    → (c' : Code) → get_elem? G.blocks next ≡ some c'
-    → (area : ℕ) (ρ : Regs) (m : Mem) → least ≤ ρ v.len.id
-    → ρ v.len.id ≤ most
-    → Spans v ρ m
-    → Headed k v ρ
-    → Flows G (Stands c' n ρ area λ ρ' m'. m' ≡ copy_of m (ρ v.to.id) (ρ v.from.id) (ρ v.len.id))
-        (state c ρ area) m
-
--- the same, wherever the ranges lie
-abbrev pub Moves : Move → ℕ → ℕ → ℕ → ℕ → Graph → Code → Type 0
-Moves = MovesBy Work.Move
-
--- Of the copy of len bytes, those at the places of which S holds have moved, and nothing outside
--- the destination has changed.
-pub record Wrote (m₀ : Mem) (to from len : ℕ) (S : ℕ → Type 0) (m : Mem) : Type 0 where
-  pub space : m.space ≡ m₀.space
-  pub world : m.world ≡ m₀.world
-  pub bytes : AreBytes m.at
-  pub moved : (k : ℕ) → k < len → S k → m.at (to + k) ≡ m₀.at (from + k)
-  pub others : (x : ℕ) → (x < to) ⊎ (to + len ≤ x) → m.at x ≡ m₀.at x
-
--- the k registers from first on hold the n bytes at a, piece by piece
-abbrev pub Has : Mem → ℕ → ℕ → ℕ → ℕ → Regs → Type 0
-Has m a n first k ρ =
-    (j : ℕ)
-    → j < k
-    → ρ (first + j) ≡ load_bytes m.at (bytes (width (piece_width n j))) (a + offset n j)
-
--- registers below hi hold the n bytes at each end of the source
-pub record Held (e : Ends) (n hi : ℕ) (m : Mem) (from len : ℕ) (ρ : Regs) : Type 0 where
-  pub count : ℕ
-  pub all : offset n count ≡ n
-  pub below : (e.last.id < hi) × (e.head.id + count ≤ hi) × (e.tail.id + count ≤ hi)
-  pub last : ρ e.last.id ≡ len - n
-  pub head : Has m from n e.head.id count ρ
-  pub tail : Has m (from + (len - n)) n e.tail.id count ρ
-
--- the lines load both ends, into new registers
-abbrev pub Holding : Func → Func → Move → Ends → ℕ → Type 0
-Holding o o' v e n =
-    (ls : List Line) × Lines o o' ls
-    × (Whole o'
-        → Named v o.nregs
-        → (G : Graph) (c : Code) (area : ℕ) (ρ : Regs) (m : Mem) → n ≤ ρ v.len.id
-        → Spans v ρ m
-        → Flows G
-            (Stands c o.nregs ρ area
-              λ ρ' m'. (m' ≡ m) × Held e n o'.nregs m (ρ v.from.id) (ρ v.len.id) ρ')
-            (state (ls ++ c.0, c.1) ρ area) m)
-
--- the places that neither end of n bytes covers
-abbrev pub Inner : ℕ → ℕ → ℕ → Type 0
-Inner n len k = (n ≤ k) × (k + n < len)
-
--- Where the bytes between the ends have moved, the code c stores the ends and goes to the block
--- next.
-abbrev pub Putting : Move → Ends → ℕ → ℕ → Graph → Code → Type 0
-Putting v e n next G c =
-    (c' : Code)
-    → get_elem? G.blocks next ≡ some c'
-    → (area hi from len : ℕ) (ρ : Regs) (m₀ m : Mem) → n ≤ len
-    → Span m₀ (ρ v.to.id) from len false
-    → Held e n hi m₀ from len ρ
-    → Wrote m₀ (ρ v.to.id) from len (Inner n len) m
-    → (k : ℕ)
-    → Flows G (Stands c' k ρ area λ ρ' m'. m' ≡ copy_of m₀ (ρ v.to.id) from len) (state c ρ area) m
-
--- The first piece of p bytes starts at x and the loop steps by s: up from within the first p bytes,
--- where no piece overwrites what a later one reads, or else down from within reach of the last p.
-abbrev pub Aimed : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
-Aimed to from len p x s =
-    (x + p < len)
-    × ((((to ≤ from) ⊎ (from + len ≤ to)) × (x ≤ p) × (s ≡ p))
-        ⊎ (((from ≤ to) ⊎ (to + len ≤ from)) × (len ≤ x + p + p) × (s + p ≡ 2 ^ 64)))
-
--- the step is a number, or a register above the one that counts
-abbrev pub Above : Reg → Operand → Type 0
-Above done (Operand.Reg r) = done.id < r.id
-Above done (Operand.Imm n) = Unit {0}
-
--- the lines set a new register to where the loop starts, and give its step
-abbrev pub Starting : Work → Func → Func → Move → Reg → ℕ → Reg → Operand → Type 0
-Starting k o o' v last p done step =
-    (ls : List Line) × Lines o o' ls
-    × (Whole o'
-        → (o.nregs ≤ done.id)
-          × Above done step
-          × (Named v o.nregs
-              → last.id < o.nregs
-              → (G : Graph) (c : Code) (area : ℕ) (ρ : Regs) (m : Mem) → p + p < ρ v.len.id
-              → ρ last.id ≡ ρ v.len.id - p
-              → Spans v ρ m
-              → Headed k v ρ
-              → Flows G
-                  (Stands c o.nregs ρ area λ ρ' m'.
-                    (m' ≡ m)
-                    × Aimed (ρ v.to.id) (ρ v.from.id) (ρ v.len.id) p (ρ' done.id) (operand ρ' step))
-                  (state (ls ++ c.0, c.1) ρ area) m))
-
--- From c, in registers from n on, the bytes between ends of p bytes move, and the code goes to the
--- block after.
-abbrev pub Between : Work → Move → ℕ → Reg → ℕ → ℕ → Graph → Code → Type 0
-Between k v n last p after G c =
-    Named v n
-    → last.id < n
-    → (c' : Code) → get_elem? G.blocks after ≡ some c'
-    → (area : ℕ) (ρ : Regs) (m : Mem) → p + p < ρ v.len.id
-    → ρ last.id ≡ ρ v.len.id - p
-    → Spans v ρ m
-    → Headed k v ρ
-    → Flows G
-        (Stands c' n ρ area
-          λ ρ'. Wrote m (ρ v.to.id) (ρ v.from.id) (ρ v.len.id) (Inner p (ρ v.len.id)))
-        (state c ρ area) m
+    back : Prefix f (patched f l t)
+    back = record {
+      insts = λ i h. refl;
+      operands = λ i h. refl;
+      results = λ i h. refl;
+      cases = λ i h. refl;
+      counts = (omega, omega, omega, omega, omega);
+    }

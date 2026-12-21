@@ -1,11 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A library's alias and its wrapper over it, as in AnAliasKeepsTheTurnFromItsArgument.
-from unfolding.Base use ℕ, zero, suc
+-- One of the two definitions that PickUses compares. Nothing uses the line for Tall3. It counts for nothing in this module's height:
+-- the module stands two high, over Base, below PickQ. Were the line counted, it would stand four high, above PickQ.
+from unfolding.Base use ℕ
+from unfolding.Tall3 use tres
 
-abbrev pub idN : ℕ → ℕ
-idN x = x
-
-abbrev pub wrap : ℕ → ℕ
-wrap x = let z : ℕ = x in idN z
+abbrev pub f : ℕ → ℕ
+f n = n

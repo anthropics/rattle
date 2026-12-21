@@ -1,1766 +1,1059 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What waits, and what wakes it: problems, the runs that they guard, stand-ins, trials and the horizon.
+//! The end of a text, and work that is kept or dropped whole.
 
-use crate::unify::{self, Asked, Compared, Problem};
-use crate::{Cx, El, Out, Res};
-#[cfg(antt_second_reading)]
-use antt_matches::flip::{Flip, turn};
-use antt_tree::finding::parts::ForTheKernel;
-use antt_tree::finding::{BlankOrigin, Blocked, CannotInfer, LevelOrigin, Why};
-use antt_tree::made::Doing;
-use antt_tree::syntax::TmId;
-use antt_tree::{Finding, Place};
-use antt_values::{At, BlankId, FIRST_BLANK, Frozen, Level, Map, News, Node, Open, Set, Tm, Val};
-use std::collections::VecDeque;
-use std::mem::{replace, take};
+use super::*;
+use crate::unify::Guess;
+use antt_tree::syntax::DeclKind;
+use antt_tree::syntax::Tm as Text;
+use antt_values::conv;
+use antt_values::{Set, View};
 
-mod horizon;
-pub use horizon::{Because, Ending, Ends, Mark, Trial};
-
-/// What a problem waits for.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum On {
-    Blank(BlankId),
-    /// a level blank, by its parameter
-    Level(u32),
+/// How much had been made at some point.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Mark {
+    pub(super) jobs: u32,
+    /// jobs that were posted since, and do not count
+    but: (u32, u32),
+    /// how many terms had been taken up
+    pub(super) resumed: u32,
+    pub blanks: u32,
+    pub levels: u32,
 }
 
-impl On {
-    fn opening(self) -> Result<BlankId, u32> {
-        match self {
-            On::Blank(b) => Ok(b),
-            On::Level(p) => Err(p),
-        }
-    }
+/// What a horizon does with terms that still wait.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Ends {
+    /// nothing later can decide them
+    TheText,
+    /// the same at the end of a signature, a body or a clause, from which no term goes on
+    TheWhole,
+    /// nothing later can decide those of an entry of a tactic's list, though the text around it goes on
+    AnEntry(Ending),
+    /// later text may, but what is asked here cannot wait
+    ForNow,
+    /// what is asked here can wait: only what the text itself has posted is given more means
+    ItsOwn,
+    /// later text may, and nothing is asked here: a signature that another follows
+    ForLater,
+    /// nothing later can decide them, and nothing is tried past the one element of a type: the signature of a `where` function
+    ALocalSignature,
+    /// a look-up's try, in which comparisons alone solve, and invert no eliminator
+    ATry,
 }
 
-/// What a comparison may do with a blank.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Role {
-    /// solve, prune or split it
-    Free,
-    Hole,
-    /// it stands for a term whose check waits
-    StandIn,
-    /// an omitted `⦃x⦄`: solve it whole
-    Instance,
-    /// it is older than the trial in progress
-    Frozen,
-    /// a trial that was dropped left it open
+/// Why a term has its last word.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Ending {
+    /// its text has ended
+    #[default]
+    Text,
+    /// its entry is to be bound over its blanks
+    Bound,
+    /// a term that has another in reserve has been read: what could only refuse waits on
+    Tried,
+    /// the entry's tactic is about to match it: what could only refuse waits for that
+    Matching,
+    /// as `Matching`, but only look-ups and forms wait, and no check
+    Joining,
+    /// the entry's tactic has found all that it will
+    Matched,
+    /// the entry's call is not made, or has given no term
     Dropped,
-    /// an unknown of a test of the unifier's: never solved, never reported
-    Unknown,
+    /// another word, which cannot come first, may tell what it goes by
+    TooSoon,
 }
 
-/// How far the work on what waits has gone. Each stage allows what the earlier ones do. All that a stage solves is forced.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Stage {
-    /// while the text is read
-    Walk,
-    /// pairs that were parked for an open level or beneath an unfolding go on; records are split; normal forms are read
-    Horizon,
-    /// blanks at a type with one element
-    One,
-    /// the rule under an eliminator
-    Invert,
-    /// pruned types read again, and repeated variables
-    Last,
-}
-
-const STAGES: [Stage; 4] = [Stage::Horizon, Stage::One, Stage::Invert, Stage::Last];
-
-type Words = std::rc::Rc<dyn Fn(&mut El<'_, '_>, Why) -> Finding>;
-/// All that is open in what a term goes by, and whether it can work on its text now.
-pub type Sees = std::rc::Rc<dyn Fn(&mut El<'_, '_>) -> (Vec<On>, bool)>;
-type Asks = Box<dyn Fn(&mut El<'_, '_>) -> Option<On>>;
-
-/// How a comparison is told if it fails after it has waited.
-#[derive(Clone)]
-pub enum Late {
-    Types,
-    /// of a term's type and its goal
-    Result,
-    Boundary,
-    /// in its maker's words
-    Says(Words),
-}
-
-/// Where a comparison was asked.
-#[derive(Clone)]
-pub struct Site {
-    pub cx: Cx,
-    pub at: Place,
-    pub late: Late,
-    /// the face on which the rule asks, beyond those of the context
-    pub face: Val,
-}
-
-impl Site {
-    pub fn new(cx: Cx, at: Place, late: Late) -> Site {
-        let face = Val::TOP;
-        Site { cx, at, late, face }
-    }
-}
-
-/// When a term that waits is taken up.
-pub enum Until {
-    /// the head form of this value or type is not stuck on a blank
-    Head(Val),
-    Solved(On),
-    /// its maker finds nothing more to wait for
-    Asked(Asks),
-}
-
-/// What a term that waits is told when it is taken up.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum When {
-    /// what it waited for has come
-    Ready,
-    /// Nothing else can decide it: it says its last word, or refuses. It does not wait again for the same thing.
-    Last,
-}
-
-/// The last word of a term that waits. The lesser is heard first.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Speaks {
-    /// it says what the open type must be, as a tuple pattern does
-    OfItsType,
-    /// it waits by choice, and is read as things stand
-    AsThingsStand,
-    /// a call, whose last term or result may decide what it waits for
-    ByItsMatch,
-    /// the same, with an equation in which something is open
-    ByAnOpenEquation,
-    /// a call that can pass over what it waits for
-    ByWhatIsKnown,
-    /// a call that cannot work on its text as it is
-    AfterItsText,
-    Refuses,
-    /// it refuses after the checks for which it may wait
-    RefusesLast,
-    /// the same, at the end of a text alone
-    WhenAllHasEnded,
-    /// it has none: what it waits for is told as open
-    Never,
-}
-
-/// None: the blank has been left to another wait.
-type Go = Box<dyn FnOnce(&mut El<'_, '_>, When) -> Res<Option<Out>>>;
-
-/// Where the reading of the text stands, beside its context. A term that has waited goes on as it stood.
-#[derive(Clone, Copy, Default)]
-pub struct Now {
-    /// how many calls stand around
-    pub around: u32,
-    /// how many blanks there were when the innermost check began (0 in a text with no check), and how many checks stand outside the term that was taken up
-    pub began: Option<u32>,
-    outside: u32,
-    /// the text is read as a type; as one under a face that splits
-    pub in_a_type: bool,
-    pub in_a_branch: bool,
-    /// of the innermost such type: its place, the blanks before it, and what stood around it
-    pub branch: Option<(Place, u32, Around)>,
-    /// in a `let`, form or check that stands in a type, whose binders end no text
-    pub inside: bool,
-    /// in a `let` whose type is inferred
-    pub in_a_let: bool,
-    /// the next type is written on a binder, and ends when it has met the domain
-    pub annotates: bool,
-    /// the number of the innermost text at whose end forms and calls stop waiting (seal.rs)
-    pub ends: u32,
-}
-
-/// How many calls and checks stand around, and whether a check or `let` does.
-pub type Around = (u32, usize, bool);
-
-/// How many blanks, levels, moves, jobs, and holes or lifted definitions there were when a check began.
-#[derive(Clone, Copy)]
-struct Began {
-    blanks: u32,
-    levels: u32,
-    moved: u32,
-    jobs: u32,
-    made: u32,
-}
-
-impl Now {
-    /// A check stands around that can wait for the blank.
-    pub fn can_wait_for(self, b: u32) -> bool {
-        self.began.is_some_and(|it| b < it)
-    }
-}
-
-struct Later {
-    stand_in: BlankId,
-    until: Until,
-    /// all that is open in what it goes by; none: what it waits for
-    sees: Option<Sees>,
-    speaks: Speaks,
-    /// it has nothing to say of what it waits for now, and can only refuse
-    mute: bool,
-    /// the type under a face that splits, in a part of which it has waited to the end
-    overdue: Option<Place>,
-    /// nothing evaluates the term
-    unread: bool,
-    now: Now,
-    go: Go,
-}
-
-enum Work {
-    Done,
-    Unify(Problem),
-    Levels(Level, Level),
-    /// the blank's type may come to have one element
-    Unit(BlankId),
-    Term(Box<Later>),
-}
-
-struct Job {
-    work: Work,
-    run: Run,
-    site: u32,
-    /// its place in the order of posting, which it keeps when it is parked again
-    posted: u32,
-    /// the next of its run
-    next: u32,
-    /// a range of `ons`
-    on: (u32, u32),
-    why: Blocked,
-    queued: bool,
-    repeated: bool,
-    /// the term in whose text it was posted, if that had waited: a place in `resumed`
-    resumed: u32,
-    /// the stage at which it was last run
-    tried: Stage,
-    /// the choice of which it comes: a place in `choices`
-    chosen: u32,
-}
-
-/// A stretch of checking that answers for the comparisons posted in it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Run(u32);
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reads {
-    /// nothing evaluates what is built in it: the kernel is the first to read it
-    Nothing,
-    /// what is built is evaluated, so each check has a run of its own, and the smallest term that waits is stood for
-    EachPart,
-}
-
-struct RunRow {
-    reads: Reads,
-    waiting: u32,
-    jobs: u32,
-    /// what stands for the run's term, and the term
-    stood: Option<(BlankId, Out)>,
-}
-
-/// No run: a level equation or a universe guards no term.
-const NO_RUN: Run = Run(0);
-const NONE: u32 = u32::MAX;
-const ROOM_FOR_WORDS: u64 = 1 << 21;
-
-pub struct Origin {
-    pub cx: Cx,
-    pub at: Place,
-    /// the innermost text that was being read
-    pub text: Option<TmId>,
-    /// how it is told
-    pub what: BlankOrigin,
-    /// it was made for a `_`, or for an argument or field that is left out
-    pub an_argument: bool,
-    pub role: Role,
-    /// of a stand-in: the run or the job that lets it through
-    by: By,
-    narrowed: bool,
-}
-
-impl Origin {
-    fn new(cx: Cx, at: Place, what: BlankOrigin, role: Role) -> Origin {
-        use BlankOrigin::{Field, Implicit, Written};
-        let (by, narrowed, text) = (By::Nothing, false, None);
-        Origin {
-            cx,
-            at,
-            text,
-            what,
-            an_argument: matches!(what, Written | Implicit { .. } | Field { .. }),
-            role,
-            by,
-            narrowed,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum By {
-    Nothing,
-    Run(Run),
-    Job(u32),
-}
-
-/// On whose account jobs are posted.
-struct Account {
-    /// until it has a place in `sites`
-    site: Option<Site>,
-    id: u32,
-    /// of the job that is being run
-    posted: u32,
-    /// the kernel repeats the comparison
-    repeated: bool,
-}
-
-impl Account {
-    fn new(site: Option<Site>, repeated: bool) -> Account {
-        let (id, posted) = (NONE, NONE);
-        Account {
-            site,
-            id,
-            posted,
-            repeated,
-        }
-    }
-}
-
-pub struct Waiting {
-    jobs: Vec<Job>,
-    ons: Vec<On>,
-    /// lists of jobs: job, next
-    links: Vec<(u32, u32)>,
-    runs: Vec<RunRow>,
-    run: Run,
-    sites: Vec<Site>,
-    /// of each, the innermost text that was being read
-    texts: Vec<Option<TmId>>,
-    asked: Account,
-    woken: VecDeque<u32>,
-    woken_terms: VecDeque<u32>,
-    /// of each term that was taken up: when it was posted, and the place here of the text in which it stands
-    resumed: Vec<(u32, u32)>,
-    resuming: u32,
-    /// of each in `resumed`, what stands for the term
-    stands_for_it: Vec<BlankId>,
-    /// how often blanks had moved when a pair was last posted to be run at once, and how many were posted so since they did
-    soon: [u32; 2],
-    /// where each call of a tactic that has chosen begins (`true`), and each form whose faces wait
-    choices: Vec<(Mark, bool)>,
-    /// of each call that may be gone past: where its text begins and ends, and whether it has moved something older
-    watched: Vec<(Mark, u32, bool)>,
-    chosen: u32,
-    /// while work comes of a choice: what is frozen without it
+pub struct Trial {
+    mark: Mark,
+    frozen: Frozen,
     tried: [u32; 2],
-    /// comparisons that failed after they had waited, in the run for words: told at the next horizon
-    failed: Vec<Finding>,
-    /// so many of them are older than the trial in progress
-    failed_before: usize,
-    /// not 0 where the first failure ends the work; 1 in a trial whose term may be dropped unchecked, so that nothing is left to the kernel
     tries: u32,
-    ending: Ending,
-    /// what was posted before the trial in progress is not taken up
     floor: u32,
-    /// how many walks of the unifier are under way
-    walks: u32,
-    stage: Stage,
-    /// the moves up to which the news has been heard
-    heard: u32,
-    news: Vec<News>,
-    /// the least age of a blank or level that has moved
-    oldest: u32,
-    /// the age of each that has been solved or pruned
-    moved: Vec<u32>,
-    /// those in progress
-    checks: Vec<Began>,
-    /// the first job of the text that is watched
-    watched_from: u32,
-    /// how many jobs wait, and how many were given up
-    live: u32,
-    given_up: usize,
-    /// the blanks below this have been asked whether their types have one element
     units: u32,
-    /// blanks that are asked again, since they were frozen then
-    frozen_units: Vec<BlankId>,
-    /// by the stage that is next offered to them; in the first place the terms that wait
-    due: [Vec<u32>; STAGES.len() + 2],
-    origins: Vec<Origin>,
-    /// of a blank that was made with its solution, to name a value
-    of_a_value: Origin,
-    level_origins: Vec<(Place, LevelOrigin, u32)>,
-    /// of what the unifier has made for a part of another: the one that was made for a text
-    part_of: Map<On, On>,
-    /// the job for an equation of levels, by its sides as they were solved then and the posting of which it came
-    equations: Map<([Level; 2], u32), u32>,
+    failed: usize,
+    run: Run,
+    woken: [VecDeque<u32>; 2],
+    told: crate::told::Mark,
+    lifts: crate::lift::Mark,
+    levels: [usize; 4],
+    matches: [usize; 7],
+    faces: usize,
+    tasks: [usize; 5],
+    read: [usize; 2],
+    left: [usize; 2],
 }
 
-/// Lists that are empty.
-#[derive(Default)]
-pub struct Room(Vec<RunRow>, Vec<Origin>, Vec<News>);
+/// Whether a comparison or a term still waited in a trial when it was dropped. Then the trial's yes is no yes.
+#[must_use]
+pub struct Left(bool);
 
-impl Waiting {
-    pub fn trade(&mut self, room: &mut Room) {
-        room.0.extend(self.runs.drain(..1));
-        std::mem::swap(&mut self.runs, &mut room.0);
-        std::mem::swap(&mut self.origins, &mut room.1);
-        std::mem::swap(&mut self.news, &mut room.2);
-        room.0.clear();
-        room.1.clear();
-        room.2.clear();
-    }
+/// Why it does not count what a trial has left.
+pub enum Because {
+    /// nothing is taken from the trial but a refusal
+    ItsNoAlone,
+    /// the same text is read, or the same pair is compared, outside the trial
+    AskedAgain,
+    /// what is taken from it goes to the kernel
+    TheKernelIsAsked,
 }
 
-impl Waiting {
-    /// The job comes of the text that was read from the mark on, until so many jobs had been posted.
-    fn is_of(&self, it: &Job, from: Mark, to: u32) -> bool {
-        let at = |k: u32| Some((k, *self.resumed.get(k as usize)?));
-        let terms = std::iter::successors(at(it.resumed), |it| at(it.1.1));
-        let mut posted = terms.clone().map(|it| it.1.0).chain([it.posted]);
-        let mut elsewhere = terms.filter(|it| it.0 >= from.resumed);
-        posted.any(|k| (from.jobs..to).contains(&k)) && !elsewhere.any(|it| it.1.0 < from.jobs)
+impl Left {
+    pub fn is_nothing(&self) -> bool {
+        !self.0
     }
 
-    /// A limit has ended all walks and trials.
-    pub fn break_off(&mut self) {
-        let new = Waiting::default();
-        (self.run, self.asked, self.stage) = (new.run, new.asked, new.stage);
-        (self.resuming, self.chosen, self.soon) = (NONE, NONE, [0; 2]);
-        (self.walks, self.tries, self.floor) = (0, 0, 0);
-    }
-}
-
-impl Default for Waiting {
-    fn default() -> Waiting {
-        let run = |reads| RunRow {
-            reads,
-            waiting: 0,
-            jobs: NONE,
-            stood: None,
-        };
-        Waiting {
-            jobs: Vec::new(),
-            ons: Vec::new(),
-            links: Vec::new(),
-            runs: vec![run(Reads::EachPart)],
-            run: NO_RUN,
-            sites: Vec::new(),
-            texts: Vec::new(),
-            asked: Account::new(None, false),
-            woken: Default::default(),
-            woken_terms: Default::default(),
-            resumed: Vec::new(),
-            resuming: NONE,
-            stands_for_it: Vec::new(),
-            soon: [0; 2],
-            choices: Vec::new(),
-            watched: Vec::new(),
-            chosen: NONE,
-            tried: [0; 2],
-            failed: Vec::new(),
-            failed_before: 0,
-            tries: 0,
-            ending: Ending::Text,
-            floor: 0,
-            walks: 0,
-            stage: Stage::Walk,
-            heard: 0,
-            news: Vec::new(),
-            oldest: NONE,
-            moved: Vec::new(),
-            checks: Vec::new(),
-            watched_from: 0,
-            live: 0,
-            given_up: 0,
-            units: 0,
-            frozen_units: Vec::new(),
-            due: Default::default(),
-            origins: Vec::new(),
-            part_of: Map::default(),
-            equations: Map::default(),
-            of_a_value: Origin::new(
-                Cx::EMPTY,
-                Place::default(),
-                BlankOrigin::StandIn,
-                Role::Unknown,
-            ),
-            level_origins: Vec::new(),
-        }
-    }
+    pub fn does_not_count(self, _: Because) {}
 }
 
 impl El<'_, '_> {
-    /// A blank of this type here.
-    pub fn blank(
-        &mut self,
-        cx: Cx,
-        ty: Val,
-        at: Place,
-        what: BlankOrigin,
-        role: Role,
-    ) -> (BlankId, Out) {
-        // (a let is its value to a blank that the unifier solves)
-        let k = match role {
-            Role::Free => self.m.outer(cx.k, cx.k.bound),
-            _ => cx.k,
-        };
-        let text = self.told.in_hand;
-        (self.w.origins).push(Origin {
-            text,
-            ..Origin::new(cx, at, what, role)
+    /// Whether the blank or level was made before the mark, or one that was has come to name it.
+    pub fn is_older(&self, mark: Mark, on: On) -> bool {
+        self.m.age(on.opening()) < mark.blanks + mark.levels
+    }
+
+    /// Whether it was made before the mark, or for a part of one that was: the text since the mark has not left it open.
+    pub fn born_before(&self, mark: Mark, on: On) -> bool {
+        match self.w.part_of.get(&on).copied().unwrap_or(on) {
+            On::Blank(b) => b.0 < mark.blanks,
+            On::Level(p) => p - FIRST_BLANK < mark.levels,
+        }
+    }
+
+    /// `new` was made for a part of `old`.
+    pub fn inherit_age(&mut self, new: On, old: On) {
+        let first = self.w.part_of.get(&old).copied().unwrap_or(old);
+        self.w.part_of.insert(new, first);
+        let age = self.m.age(old.opening());
+        self.m.is_as_old_as(new.opening(), age);
+    }
+
+    pub fn mark(&self) -> Mark {
+        Mark {
+            jobs: self.w.jobs.len() as u32,
+            but: (0, 0),
+            resumed: self.w.resumed.len() as u32,
+            blanks: self.m.blanks_made()[0],
+            levels: self.w.level_origins.len() as u32,
+        }
+    }
+
+    /// The job was posted by text that has been read since the mark, and was not waiting then.
+    fn covers(&self, mark: Mark, job: &Job) -> bool {
+        let at = |k: u32| Some((k, self.w.resumed.get(k as usize)?));
+        let mut resumed = std::iter::successors(at(job.resumed), |it| at(it.1.1));
+        let since = resumed
+            .clone()
+            .map(|it| it.1.0)
+            .filter(|&it| it >= mark.jobs);
+        job.posted >= mark.jobs.max(self.w.floor)
+            && !(mark.but.0..mark.but.1).contains(&since.min().unwrap_or(job.posted))
+            && !resumed.any(|(k, it)| it.0 < mark.jobs && mark.resumed <= k)
+    }
+
+    /// The jobs among `all` that wait and that the mark covers, in the order of posting.
+    fn jobs_under(&self, mark: Mark, all: impl Iterator<Item = u32>) -> Vec<u32> {
+        let job = |k: u32| &self.w.jobs[k as usize];
+        let waits = |&k: &u32| !matches!(job(k).work, Work::Done) && self.covers(mark, job(k));
+        let mut found = Vec::from_iter(all.filter(waits));
+        found.sort_unstable_by_key(|&k| (job(k).posted, k));
+        found
+    }
+
+    fn waiting_since(&self, mark: Mark) -> Vec<u32> {
+        self.jobs_under(mark, mark.jobs..self.w.jobs.len() as u32)
+    }
+
+    /// What waits is given the means of this stage. `true`: something was solved.
+    fn offer(&mut self, stage: Stage, mark: Mark) -> Res<bool> {
+        let before = self.progress();
+        self.w.stage = stage;
+        if stage == Stage::One {
+            let new = replace(&mut self.w.units, self.m.blanks_made()[0])..self.w.units;
+            let all = take(&mut self.w.frozen_units)
+                .into_iter()
+                .chain(new.map(BlankId));
+            all.for_each(|b| self.its_one_element(b));
+        }
+        let mut all = take(&mut self.w.due[stage as usize]);
+        let now = |k: &mut u32| self.covers(mark, &self.w.jobs[*k as usize]);
+        let now = Vec::from_iter(all.extract_if(.., now));
+        self.w.due[stage as usize] = all;
+        for job in self.jobs_under(mark, now.into_iter()) {
+            self.take_up(job, stage, When::Ready)?;
+            self.settle()?;
+        }
+        self.settle()?;
+        Ok(self.progress() != before)
+    }
+
+    /// For the words of a refusal: the comparisons that wait since the mark are given the first means of a horizon. No text is read.
+    pub(crate) fn settle_for_words(&mut self, mark: Mark) {
+        let outer = (
+            take(&mut self.w.walks),
+            replace(&mut self.w.stage, Stage::Horizon),
+        );
+        self.unless_it_stops(|el| {
+            _ = el.run_woken();
+            for job in el.waiting_since(mark) {
+                if let Work::Unify(_) = el.w.jobs[job as usize].work {
+                    _ = (el.take_up(job, Stage::Horizon, When::Ready))
+                        .and_then(|()| el.run_woken());
+                }
+            }
         });
-        let (b, val) = (self.m).new_blank(k, ty, self.w.origins.len() as u32 - 1);
-        self.m.row_mut(b).guard = role != Role::Free;
-        let tm = self.m.blank_node(b, cx.k);
-        (b, Out { tm, val })
+        (self.w.walks, self.w.stage) = outer;
     }
 
-    fn stand_in(&mut self, cx: Cx, ty: Val, at: Place) -> (BlankId, Out) {
-        self.blank(cx, ty, at, BlankOrigin::StandIn, Role::StandIn)
-    }
-
-    /// A blank that the unifier makes of another, in a context of values that extends or restates that one's.
-    pub fn blank_like(
-        &mut self,
-        from: BlankId,
-        k: antt_values::Cx,
-        ty: Val,
-        what: BlankOrigin,
-        role: Role,
-    ) -> (BlankId, Out) {
-        let Origin { cx, at, .. } = *self.origin(from);
-        let own = self.with_values(cx, self.m.row(from).cx);
-        let cx = self.with_values(own, k);
-        let it = self.blank(cx, ty, at, what, role);
-        self.inherit_age(On::Blank(it.0), On::Blank(from));
-        it
-    }
-
-    /// A blank that is a type, in a universe of its own.
-    pub fn type_blank(
-        &mut self,
-        cx: Cx,
-        at: Place,
-        what: BlankOrigin,
-        role: Role,
-    ) -> (BlankId, Out, Level) {
-        let next = antt_tree::finding::Blank(self.m.blanks_made()[0]);
-        let level = self.level_blank(at, LevelOrigin::UniverseOf(next));
-        let (b, out) = self.blank(cx, self.m.universe_at(level), at, what, role);
-        (b, out, level)
-    }
-
-    pub fn level_blank(&mut self, at: Place, what: LevelOrigin) -> Level {
-        self.w.level_origins.push((at, what, NONE));
-        self.m.new_level().1
-    }
-
-    /// The reading of a value, or a blank that stands for it.
-    pub fn quote_or_name(&mut self, cx: Cx, v: Val, ty: Val, at: Place) -> Tm {
-        // (in a form what is open is computed when the form is lifted, but for what a hole holds up)
-        let mut later = self.infers_by_value(cx) && self.m.open_in(v) != Open::Nothing;
-        if later && self.sketch {
-            let mut open = Vec::new();
-            self.open_in_value(v, &mut open);
-            later = !open.into_iter().any(|on| self.hangs_on_a_hole(on));
+    /// A blank at a type with one element is solved; one whose type is open is asked again when that moves.
+    pub(crate) fn its_one_element(&mut self, b: BlankId) {
+        self.m.meter.walk(1);
+        if self.is_open(b) && self.role(b) == Role::Frozen {
+            self.w.frozen_units.push(b);
         }
-        if !later && let Some(t) = self.computed_for_a_form(cx, cx.k, v, ty) {
-            return t;
+        if self.is_open(b) && matches!(self.role(b), Role::Free | Role::Instance) {
+            if let Some(on) = self.shows_a_level(b) {
+                self.post(Work::Unit(b), NO_RUN, &[on], Blocked::TypeNotKnown);
+                return;
+            }
+            let began = self.m.meter.steps();
+            self.unwatched(|el| unify::give_unit(el, b));
+            self.did(antt_tree::made::Doing::OneElement, Some(b), began, None);
+            let (depth, ty) = (self.m.row(b).cx.depth, self.m.row(b).ty);
+            if self.is_open(b)
+                && ty.meta()
+                // (η gives no element where an empty type stands)
+                && self.m.by_spelling(|m| m.is_read(depth, ty)) != conv::Reads::Yes
+                && let Some(on) = self.first_open(ty)
+            {
+                self.post(Work::Unit(b), NO_RUN, &[on], Blocked::TypeNotKnown);
+            }
         }
-        let next = self.m.blanks_made()[0];
-        let t = self.m.quote_or_name(cx.k, v, ty, later);
-        if let Node::Blank(b) = self.m.node(t)
-            && b.0 >= next
-        {
-            let origin = Origin::new(cx, at, BlankOrigin::StandIn, Role::Unknown);
-            self.m.row_mut(b).origin = self.w.origins.len() as u32;
-            self.w.origins.push(origin);
+    }
+
+    /// All that is forced is solved. At the end of a text the terms that it has posted since the mark have their last words.
+    pub fn horizon(&mut self, mark: Mark, ends: Ends) -> Res {
+        let outer = (take(&mut self.w.walks), self.w.stage);
+        let done = self.horizon_of(mark, ends);
+        (self.w.walks, self.w.stage) = outer;
+        done
+    }
+
+    /// Whether the comparisons since the mark hold with the means of a text that goes on. No blank is given its one element.
+    pub fn hold_with_all_means(&mut self, mark: Mark) -> Res<bool> {
+        let all = self.m.blanks_made()[0];
+        let outer = (self.w.stage, replace(&mut self.w.units, all));
+        let mut more: Res<bool> = Ok(true);
+        while let Ok(true) = more {
+            let mut stages = STAGES.into_iter().filter(|&s| s <= Stage::Invert);
+            more = stages.try_fold(false, |more, stage| Ok(self.offer(stage, mark)? | more));
         }
-        t
+        (self.w.stage, self.w.units) = outer;
+        more?;
+        self.take_failures()?;
+        Ok(self.still_waiting(mark).is_empty())
     }
 
-    pub fn origin(&self, b: BlankId) -> &Origin {
-        let origins = &self.w.origins;
-        (origins.get(self.m.row(b).origin as usize)).unwrap_or(&self.w.of_a_value)
-    }
-
-    fn origin_mut(&mut self, b: BlankId) -> &mut Origin {
-        &mut self.w.origins[self.m.row(b).origin as usize]
-    }
-
-    /// Gives the blank another origin.
-    pub fn tell_as(&mut self, b: BlankId, at: Place, what: BlankOrigin) {
-        let it = self.origin_mut(b);
-        (it.at, it.what) = (at, what);
-    }
-
-    pub fn tell_level_as(&mut self, p: u32, at: Place, what: LevelOrigin) {
-        let it = &mut self.w.level_origins[(p - FIRST_BLANK) as usize];
-        (it.0, it.1) = (at, what);
-    }
-
-    /// From now on the work comes of this choice, so that what is older than its call is frozen.
-    fn come_of(&mut self, chosen: u32) -> (u32, [u32; 2], Frozen) {
-        let w = &mut self.w;
-        let tried = match w.chosen {
-            NONE => self.m.frozen_below(),
-            _ => w.tried,
+    /// In the run that finds what would fit the blanks that are left open: one guess. `true`: it has solved something.
+    pub fn guess(&mut self) -> Res<bool> {
+        let open = |b: &BlankId| self.guessing && self.is_open(*b);
+        let open = Vec::from_iter((0..self.m.blanks_made()[0]).map(BlankId).filter(open));
+        // (the arguments of two calls may be calls that wait in their turn)
+        let (mut asked, deeper, mut wholes) = (0, [Guess::Calls; 8], Set::default());
+        // (blanks that a rule has made and given up again are no progress)
+        let progress = |el: &mut Self| {
+            el.wake_solved();
+            el.w.moved.len()
         };
-        let call = w.choices.get(chosen as usize);
-        let floor = tried.map(|age| age.max(call.map_or(0, |it| it.0.blanks + it.0.levels)));
-        let (outer, below) = (replace(&mut w.chosen, chosen), replace(&mut w.tried, tried));
-        (outer, below, self.m.freeze_below(floor))
-    }
-
-    fn come_back(&mut self, (chosen, tried, frozen): (u32, [u32; 2], Frozen)) {
-        (self.w.chosen, self.w.tried) = (chosen, tried);
-        self.m.thaw(frozen);
-    }
-
-    /// `f` puts in what a tactic has chosen. That, and what still waits in the text between the last two marks, solves nothing older
-    /// than the first, now or later.
-    pub fn by_a_choice<T>(&mut self, marks: [Mark; 3], f: impl FnOnce(&mut Self) -> T) -> T {
-        let ([call, from, to], w) = (marks, &mut self.w);
-        w.choices.push((call, true));
-        let chosen = w.choices.len() as u32 - 1;
-        for k in from.jobs as usize..w.jobs.len() {
-            if w.is_of(&w.jobs[k], from, to.jobs) {
-                match w.choices.get_mut(w.jobs[k].chosen as usize) {
-                    // (the choice of a call inside holds more)
-                    Some(inside) if inside.0.jobs > call.jobs => inside.1 = true,
-                    _ => w.jobs[k].chosen = chosen,
+        for how in deeper.into_iter().chain([Guess::Cases, Guess::Places]) {
+            let (before, mut all) = (progress(self), self.waiting_since(Mark::default()));
+            if let Guess::Calls = how {
+                let from = replace(&mut asked, self.w.jobs.len() as u32);
+                all.retain(|&job| job >= from);
+            }
+            for job in all {
+                let Job {
+                    work: Work::Unify(Problem::Pair(part)),
+                    site,
+                    ..
+                } = self.w.jobs[job as usize]
+                else {
+                    continue;
+                };
+                // (the parts of one comparison ask for its calls once)
+                let whole = unify::as_it_was_asked(self, part);
+                if matches!(how, Guess::Calls) && !wholes.insert((whole.depth, whole.a, whole.b)) {
+                    continue;
+                }
+                for pair in unify::guessed(self, part, how) {
+                    let site = self.w.sites[site as usize].clone();
+                    if !matches!(self.compare_pair(pair, site, false)?, Compared::Held) {
+                        break;
+                    }
+                }
+            }
+            if progress(self) != before {
+                self.told.guessed.extend(open);
+                return Ok(true);
+            }
+        }
+        // (no comparison waits for an argument that is not read)
+        let before = progress(self);
+        for (whole, site) in take(&mut self.told.compared) {
+            for pair in unify::arguments_of_calls(self, whole) {
+                if !matches!(
+                    self.compare_pair(pair, site.clone(), false)?,
+                    Compared::Held
+                ) {
+                    break;
                 }
             }
         }
-        let outer = self.come_of(chosen);
-        let found = f(self);
-        self.come_back(outer);
-        found
+        let moved = progress(self) != before;
+        self.told.guessed.extend(open.into_iter().filter(|_| moved));
+        Ok(moved)
     }
 
-    /// What `f` compares solves nothing older than the mark, now or later.
-    pub fn solving_since<T>(&mut self, mark: Mark, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.m.hand_ages_on();
-        let w = &mut self.w;
-        let of_a_tactic = w.choices.get(w.chosen as usize).is_some_and(|it| it.1);
-        w.choices.push((mark, of_a_tactic));
-        let outer = self.come_of(self.w.choices.len() as u32 - 1);
-        let found = f(self);
-        self.come_back(outer);
-        found
-    }
-
-    pub fn role(&self, b: BlankId) -> Role {
-        match self.origin(b).role {
-            Role::Free | Role::Instance if self.m.is_frozen(b) => Role::Frozen,
-            role => role,
+    /// Takes the comparisons that have failed, as one refusal in the order of the text.
+    pub(crate) fn take_failures(&mut self) -> Res {
+        match self.w.failed.len() == self.w.failed_before {
+            true => Ok(()),
+            false => Err(self.in_their_places(Vec::new())),
         }
     }
 
-    pub fn is_open(&self, b: BlankId) -> bool {
-        self.m.is_wanted(b)
+    /// In the run for words comparisons that have failed in a body that nothing reads wait for those of the other bodies. So does, in any
+    /// run, the first call that is refused `for_a_hole` in a case: the later cases' holes are met.
+    pub(crate) fn reads_on_past(&mut self, no: Finding, unread: bool, for_a_hole: bool) -> Res {
+        let late = no.is_late() && no.also.iter().all(Finding::is_late);
+        if !((late && self.wording || for_a_hole) && unread && self.w.tries == 0) {
+            return Err(no);
+        }
+        let before = &self.w.failed[self.w.failed_before..];
+        if late || before.iter().all(Finding::is_late) {
+            self.w.failed.push(no);
+        }
+        Ok(())
     }
 
-    /// Fills an `Instance`, or a blank whose maker has found its term. What waited for it is queued.
-    pub fn fill(&mut self, b: BlankId, by: Out) {
-        let here = self.origin(b).cx;
-        let tm = self.as_its_leaf_takes_it(here, by.tm);
-        let it = At { tm, cx: here.k };
-        if self.m.row(b).guard && self.infers_by_value(here) {
-            self.lifts.waited.insert(b, it);
-        }
-        self.m.solve(b, by.val, Some(it));
+    /// For words: it is told beside the refusal that is under way.
+    pub(crate) fn fails_too(&mut self, no: Option<Finding>) {
+        (self.w.failed).extend(no.filter(crate::drive::blames_the_text));
     }
 
-    /// `a ≡ b` at `ty`, or as types. What waits guards the run in progress. `repeated`: the kernel makes the same comparison on the term
-    /// that is built: at its change of mode, at a constructor's indices, at a boundary, or where faces overlap.
-    pub fn compare(
-        &mut self,
-        site: Site,
-        ty: Option<Val>,
-        a: Val,
-        b: Val,
-        repeated: bool,
-    ) -> Res<Compared> {
-        if a == b {
-            return Ok(Compared::Held);
+    /// The refusal that ends the run, among the comparisons that have failed, or that fail if they are taken up now.
+    pub(crate) fn with_what_failed(&mut self, no: Finding) -> Res {
+        if self.wording && crate::drive::blames_the_text(&no) && !self.m.has_forgotten() {
+            self.settle_for_words(Mark::default());
         }
-        let repeated = repeated && self.is_all_put(site.cx);
-        let closed = !a.meta() && !b.meta() || self.nothing_open();
-        if repeated && closed && !self.wording && self.may_leave() {
-            if cfg!(antt_audit_comparisons) {
-                self.audit_what_is_left(site.cx.depth(), [ty.unwrap_or(Val::NONE), a, b]);
-            }
-            self.m.a_rule();
-            return self.settle().map(|()| Compared::Held);
-        }
-        let pair = unify::Pair::at(site.cx, ty, a, b);
-        if self.guessing && !closed {
-            self.told.compared.push((pair, site.clone()));
-        }
-        self.compare_pair(pair, site, repeated)
+        Err(self.in_their_places(no.each_alone()))
     }
 
-    /// For the words of a refusal: what was left to the kernel is not computed again beyond a small room.
-    /// The first comparison that needs more is noted.
-    pub(crate) fn differ_at_small_cost(&mut self, depth: u32, [ty, a, b]: [Val; 3]) -> bool {
-        // (a guess is told only if all has held)
-        let room = match self.guessing {
-            true => u64::MAX,
-            false => ROOM_FOR_WORDS.min(self.m.meter.left() / 2),
-        };
-        let equal = (self.m).within_or_unfinished(room, |m| m.conv(depth as usize, ty, a, b));
-        let elsewhere = self.told.dear.is_some_and(|it| it.1 != self.site().at);
-        self.told.more_are_dear |= elsewhere && equal.is_err();
-        if let (Err(_), ..5, Some(whole)) = (equal, self.told.all_dear.len(), self.unifier.whole) {
-            let (&Site { cx, at, .. }, whole) = (self.site(), unify::from_its_start(self, whole));
-            let (all, both) = (&mut self.told.all_dear, [whole.a, whole.b]);
-            if all.iter().all(|it| (it.1, it.3) != (at, both)) {
-                all.push((cx, at, whole.ty.is_none(), both));
+    /// Merges the failures since `failed_before` into `all` in the order of the text, one for a place. A comparison that failed late is
+    /// left out where its place overlaps a refusal's.
+    fn in_their_places(&mut self, mut all: Vec<Finding>) -> Finding {
+        let failed = self.w.failed.split_off(self.w.failed_before).into_iter();
+        let mut failed = Vec::from_iter(failed.flat_map(Finding::each_alone));
+        let refused = all.iter().chain(&failed).filter(|it| !it.is_late());
+        let refused = Vec::from_iter(refused.map(|it| it.at));
+        let apart = |a: Place, b: Place| a.end <= b.start || b.end <= a.start;
+        failed.retain(|it| !it.is_late() || refused.iter().all(|&no| apart(it.at, no)));
+        failed.sort_by_key(|it| it.at);
+        for it in failed {
+            let before = |no: &Finding| no.at.end <= it.at.start || no.at <= it.at;
+            if !all.iter().any(|no| no.at == it.at) {
+                all.insert(all.iter().rposition(before).map_or(0, |k| k + 1), it);
             }
         }
-        if let (Err(calls), None, Some(whole)) = (equal, self.told.dear, self.unifier.whole) {
-            let (Site { cx, at, .. }, whole) = (self.site(), unify::from_its_start(self, whole));
-            let long = (*cx, *at, whole.ty.is_none(), [whole.a, whole.b]);
-            (self.told.dear, self.told.unfinished) = (Some(long), calls);
-            self.told.around_the_dear = self.told.comparing.zip(self.told.again);
-        }
-        matches!(equal, Ok(false))
+        let first = all.remove(0);
+        first.and_also(all)
     }
 
-    /// For the words of a refusal: the two differ whatever is solved, and a small room shows it.
-    pub(crate) fn differ_for_words(&mut self, pair: unify::Pair) -> bool {
-        let ask = |el: &mut Self| unify::ask(el, pair);
-        let room = (ROOM_FOR_WORDS / 32).min(self.m.meter.left() / 8);
-        antt_values::view::within(self, |el| el.m, room, ask) == Some(Asked::No)
-    }
-
-    fn compare_pair(&mut self, pair: unify::Pair, site: Site, repeated: bool) -> Res<Compared> {
-        self.m.a_rule();
-        let (leave, comparing) = (repeated && self.may_leave(), self.told.comparing);
-        (self.told.comparing).get_or_insert((
-            site.cx,
-            site.at,
-            pair.ty.is_none(),
-            [pair.a, pair.b],
-        ));
-        let (cx, face) = (site.cx, site.face);
-        let outer = replace(&mut self.w.asked, Account::new(Some(site), repeated));
-        let found = self.walking(|el| unify::compare(el, pair, leave));
-        self.w.asked = outer;
-        if cfg!(antt_audit_comparisons)
-            && !leave
-            && pair.depth == cx.depth()
-            && self.nothing_open_in(pair)
-        {
-            match found {
-                Ok(Compared::Held) => self.audit_comparison((cx, face), pair, true),
-                Ok(Compared::Differs(_)) => self.audit_comparison((cx, face), pair, false),
-                _ => {}
+    fn horizon_of(&mut self, mark: Mark, ends: Ends) -> Res {
+        self.settle()?;
+        let last = match ends {
+            Ends::TheText | Ends::TheWhole | Ends::ALocalSignature => Some(Ending::Text),
+            Ends::AnEntry(why) => Some(why),
+            _ => None,
+        };
+        let whose = match ends {
+            Ends::ItsOwn | Ends::AnEntry(_) => mark,
+            _ => Mark::default(),
+        };
+        'again: loop {
+            self.take_failures()?;
+            if self.w.live == 0 && self.nothing_open() {
+                unify::contract(self);
+                return Ok(());
+            }
+            let stages = STAGES.into_iter();
+            let upto = match ends {
+                Ends::ATry => Stage::Horizon,
+                Ends::ALocalSignature => Stage::One,
+                Ends::ForLater | Ends::ItsOwn => Stage::Invert,
+                _ => Stage::Last,
+            };
+            for stage in stages.filter(|&s| s <= upto) {
+                if self.offer(stage, whose)? {
+                    continue 'again;
+                }
+            }
+            self.w.stage = Stage::Walk;
+            self.take_failures()?;
+            let laws = ends == Ends::TheWhole && self.unifier.spoke <= mark.jobs;
+            if !last.map_or(Ok(false), |why| self.a_last_word(mark, why, laws))? {
+                return Ok(());
             }
         }
-        let settled = match found {
-            Ok(Compared::Held | Compared::Waits) => self.settle(),
-            _ => Ok(()),
+    }
+
+    /// A type in a `data` or `record` declaration or a block's parameters has been read: a term that waits in it has its last word, but in a call, a check, a
+    /// `let` or a form, which go on.
+    pub fn type_ends(&mut self, cx: Cx, mark: Mark) -> Res {
+        let function = matches!(
+            self.tree[self.has_the_levels(cx)].kind,
+            DeclKind::Function { .. } | DeclKind::Open { .. }
+        );
+        let (here, goes_on) = (
+            self.ambient(cx),
+            self.now.around > 0 || self.now.began.is_some(),
+        );
+        if goes_on || (function || here.in_a_form) && here.header == 0 {
+            return Ok(());
+        }
+        self.settle()?;
+        if here.header != 0 && self.w.live > 0 {
+            self.horizon(mark, Ends::ForNow)?;
+        }
+        while self.w.live > 0 && self.a_last_word(mark, Ending::Text, false)? {}
+        self.take_failures()
+    }
+
+    pub fn what_stands_around(&self) -> Around {
+        let now = self.now;
+        (now.around, self.w.checks.len(), now.began.is_some())
+    }
+
+    /// A part of a type under a face that splits has been read: nothing later tells a term that waits its type, since each branch could
+    /// tell another. `now`: it refuses at once.
+    pub fn part_ends(&mut self, mark: Mark, now: bool) -> Res {
+        let here = self.what_stands_around();
+        let Some((at, before, _)) = self.now.branch.filter(|it| it.2 == here) else {
+            return Ok(());
         };
-        self.told.comparing = comparing;
-        settled.and(found)
-    }
-
-    fn walking(&mut self, f: impl FnOnce(&mut Self) -> Res<Compared>) -> Res<Compared> {
-        self.w.walks += 1;
-        let found = self.in_phase(antt_tree::made::Phase::Unification, f);
-        self.note_where_solved();
-        self.w.walks -= 1;
-        found
-    }
-
-    /// `compare`, with the refusal that the rule gives if the two differ. Returns whether the comparison has held.
-    pub fn same(
-        &mut self,
-        site: Site,
-        ty: Option<Val>,
-        [a, b]: [Val; 2],
-        repeated: bool,
-        refuse: impl FnOnce(&mut Self, Why) -> Finding,
-    ) -> Res<bool> {
-        match self.compare(site, ty, a, b, repeated)? {
-            Compared::Held => Ok(true),
-            Compared::Waits => Ok(false),
-            Compared::Differs(why) => Err(refuse(self, why)),
+        self.settle()?;
+        while self.w.live > 0 {
+            let all = self.jobs_under(mark, self.w.due[Stage::Walk as usize].iter().copied());
+            let waits = |k: u32| {
+                let job = &self.w.jobs[k as usize];
+                let (Work::Term(it), on) = (&job.work, self.w.ons[job.on.0 as usize]) else {
+                    return None;
+                };
+                let own = matches!(self.cause_of(on), On::Blank(b) if b.0 >= before);
+                let speaks = if it.mute { Speaks::Refuses } else { it.speaks };
+                let stands = self.role(it.stand_in) == Role::StandIn && it.overdue.is_none();
+                (own && stands && !self.hangs_on_a_hole(on)).then_some((speaks, k))
+            };
+            match all.into_iter().filter_map(waits).min() {
+                Some((Speaks::Refuses, k)) if !now => {
+                    if let Work::Term(it) = &mut self.w.jobs[k as usize].work {
+                        it.overdue = Some(at);
+                    }
+                }
+                Some((speaks, _)) if speaks <= Speaks::Refuses => {
+                    if !self.a_last_word(mark, Ending::Text, false)? {
+                        break;
+                    }
+                }
+                _ => break,
+            }
         }
+        self.take_failures()
     }
 
-    /// What `f` leaves waiting was asked there.
-    pub fn asked_at<T>(&mut self, site: Site, f: impl FnOnce(&mut Self) -> T) -> T {
-        let outer = replace(&mut self.w.asked, Account::new(Some(site), false));
-        let found = f(self);
-        self.w.asked = outer;
-        found
+    /// Something older than the mark for which a form since then waits.
+    pub fn a_form_waits_for(&self, mark: Mark) -> Option<On> {
+        let all = self.jobs_under(mark, self.w.due[Stage::Walk as usize].iter().copied());
+        all.into_iter()
+            .find_map(|k| match &self.w.jobs[k as usize] {
+                Job {
+                    work: Work::Term(it),
+                    on,
+                    ..
+                } if (self.lifts.forms_that_wait.iter()).any(|form| form.0 == it.stand_in) => {
+                    Some(self.cause_of(self.w.ons[on.0 as usize]))
+                        .filter(|&on| self.born_before(mark, on))
+                }
+                _ => None,
+            })
     }
 
-    /// Where the comparison in progress was asked.
-    pub fn site(&self) -> &Site {
-        match &self.w.asked.site {
-            Some(site) => site,
-            None => &self.w.sites[self.w.asked.id as usize],
-        }
+    /// The horizon of what was posted between the first two marks, or since the third.
+    pub fn horizon_between(&mut self, [from, to, since]: [Mark; 3], ends: Ends) -> Res {
+        let but = (to.jobs, since.jobs);
+        self.horizon(Mark { but, ..from }, ends)
     }
 
-    /// The context of the comparison that is in hand.
-    pub fn compared_in(&self) -> Option<Cx> {
-        let posted = || self.w.sites.get(self.w.asked.id as usize);
-        self.w.asked.site.as_ref().or_else(posted).map(|it| it.cx)
-    }
-
-    /// As they stand: nothing is solved or parked, and nothing is put off for its cost.
-    pub fn ask(&mut self, cx: Cx, ty: Option<Val>, a: Val, b: Val) -> Asked {
-        let stage = replace(&mut self.w.stage, Stage::Horizon);
-        let pair = unify::Pair::at(cx, ty, a, b);
-        let found = (self.if_closed(cx, pair)).unwrap_or_else(|| unify::ask(self, pair));
-        self.w.stage = stage;
-        if cfg!(antt_audit_comparisons) && a != b && self.nothing_open_in(pair) {
-            self.audit_comparison((cx, Val::TOP), pair, found == Asked::Yes);
-        }
-        found
-    }
-
-    pub fn stage(&self) -> Stage {
-        self.w.stage
-    }
-
-    /// How many blanks and levels have been solved.
-    pub fn progress(&self) -> u32 {
-        self.m.moves()
-    }
-
-    /// The unifier's problem waits. A pair guards the run in progress.
-    pub fn park(&mut self, problem: Problem, on: &[On], why: Blocked) {
-        let run = if problem.guards() { self.w.run } else { NO_RUN };
-        let job = self.post(Work::Unify(problem), run, on, why);
-        // no stage is left to it, so all that it names wakes it
-        if let (Stage::Last, Problem::Pair(p)) = (self.w.stage, problem) {
-            let mut all = Vec::new();
-            ([p.a, p.b].into_iter().chain(p.ty)).for_each(|v| self.open_in_value(v, &mut all));
-            self.wake_by(job, &all);
-        }
-    }
-
-    /// The problem is run when what has been woken has run.
-    pub fn park_soon(&mut self, problem: Problem) {
-        // (while nothing moves it may come back without end, and each job is kept)
-        let ([then, times], now) = (self.w.soon, self.m.moves());
-        self.w.soon = [
-            now,
-            if then == now {
-                times.saturating_add(1)
-            } else {
-                0
-            },
-        ];
-        if self.w.soon[1] > 64 {
-            self.m.meter.tick_steps(size_of::<Job>() as u64);
-            self.m.holds_beside(2 * size_of::<Job>());
-        }
-        let job = self.post(Work::Unify(problem), self.w.run, &[], Blocked::FlexFlex);
-        self.w.jobs[job as usize].queued = true;
-        self.w.woken.push_back(job);
-    }
-
-    /// A comparison that is run again does not post an equation that already waits for it.
-    pub(crate) fn park_levels(&mut self, a: Level, b: Level, on: &[On]) {
-        let key = ([a, b].map(|l| self.m.solved_level(l)), self.w.asked.posted);
-        let (w, again) = (&self.w, key.1 != NONE);
-        let waits = |&k: &u32| {
-            let it = &w.jobs[k as usize];
-            matches!(it.work, Work::Levels(..)) && it.tried <= w.stage
-        };
-        if !w.equations.get(&key).is_some_and(waits) {
-            let job = self.post(Work::Levels(a, b), NO_RUN, on, Blocked::LevelNonUnitary);
-            self.w.equations.extend(again.then_some((key, job)));
-        }
-    }
-
-    fn post(&mut self, work: Work, run: Run, on: &[On], why: Blocked) -> u32 {
-        let w = &mut self.w;
-        if let Some(site) = w.asked.site.take() {
-            w.asked.id = w.sites.len() as u32;
-            w.sites.push(site);
-            w.texts.push(self.told.in_hand);
-        }
-        let frozen = |&it: &On| match it {
+    /// The first term that waits, of those posted since the mark, has its last word. `false`: there is none.
+    /// `laws`: if there is none, or it is a look-up that still waits, which can only refuse, split blanks take their laws first.
+    pub fn a_last_word(&mut self, mark: Mark, why: Ending, laws: bool) -> Res<bool> {
+        let (jobs, terms) = (&self.w.jobs, &mut self.w.due[Stage::Walk as usize]);
+        let from = terms.partition_point(|&k| k < mark.jobs);
+        let done = |k: &mut u32| matches!(jobs[*k as usize].work, Work::Done);
+        terms.extract_if(from.., done).for_each(drop);
+        let frozen = |job: &Job| match self.w.ons[job.on.0 as usize] {
             On::Blank(b) => self.m.is_frozen(b),
             On::Level(p) => self.m.level_is_frozen(p),
         };
-        if w.choices.get(w.chosen as usize).is_some_and(|it| it.1)
-            && matches!(why, Blocked::NotInvertible | Blocked::LevelNonUnitary)
-            && on.iter().any(frozen)
-            && let Some(site) = w.sites.get(w.asked.id as usize)
+        // (what waits for what a trial has frozen waits until the trial is kept)
+        let silent = |job: &Job, it: &Later| {
+            let text = self.w.texts.get(job.site as usize).copied().flatten();
+            let cx = self.w.sites[job.site as usize].cx;
+            let older = |on| self.is_older(mark, self.cause_of(on));
+            it.speaks == Speaks::Never
+                || why == Ending::Matched
+                    && it.speaks >= Speaks::Refuses
+                    && older(self.w.ons[job.on.0 as usize])
+                || why != Ending::Tried && frozen(job)
+                || it.speaks != Speaks::AsThingsStand
+                    && self.waits_in_vain(self.w.ons[job.on.0 as usize], text, Some(cx))
+        };
+        let each = |&k: &u32| match &jobs[k as usize] {
+            job @ Job {
+                work: Work::Term(it),
+                ..
+            } if !silent(job, it) && self.covers(mark, job) => {
+                let at = self.w.sites[job.site as usize].at;
+                let speaks = if it.mute { Speaks::Refuses } else { it.speaks };
+                Some((speaks, at.start, job.posted, k))
+            }
+            _ => None,
+        };
+        let terms = &self.w.due[Stage::Walk as usize][from..];
+        let ready = Vec::from_iter(terms.iter().filter_map(each));
+        let heard = |it: &(Speaks, _, _, _)| match why {
+            _ if it.0 == Speaks::WhenAllHasEnded => why == Ending::Text,
+            Ending::Tried | Ending::Matching => it.0 < Speaks::AfterItsText,
+            Ending::Joining => it.0 <= Speaks::Refuses,
+            _ => true,
+        };
+        let mut ready = Vec::from_iter(ready.into_iter().filter(heard));
+        ready.sort_unstable();
+        // (the look at all that wait, here and for older text)
+        (self.m.meter).walk(self.w.due[Stage::Walk as usize].len() as u64);
+        let refuses = |it: &(Speaks, _, _, u32)| {
+            let work = replace(&mut self.w.jobs[it.3 as usize].work, Work::Done);
+            let so = matches!(&work, Work::Term(it)
+                if self.role(it.stand_in) == Role::Instance && self.open_in(&it.until).is_some());
+            self.w.jobs[it.3 as usize].work = work;
+            so
+        };
+        if laws && ready.first().is_none_or(refuses) && unify::give_laws(self, mark, false)? {
+            return Ok(true);
+        }
+        let says = |it: &(Speaks, _, _, _)| it.0 == Speaks::OfItsType;
+        if self.guessing && !ready.first().is_some_and(says) && self.guess()? {
+            return Ok(true);
+        }
+        if ready.is_empty() {
+            return Ok(false);
+        }
+        let (first, ring) = self.is_told_by_none(&ready);
+        let (speaks, .., mut job) = ready[first];
+        let stands = !matches!(why, Ending::Matching | Ending::Joining | Ending::Dropped)
+            && speaks != Speaks::WhenAllHasEnded;
+        let why = match stands && (ring || self.older_text_may_tell(mark, job)) {
+            true => Ending::TooSoon,
+            false => why,
+        };
+        // (a look-up that waits for no check names what to write; so does a constructor that waits for the same)
+        if self.wording && speaks == Speaks::Refuses && why == Ending::Text {
+            let on = |k: u32| self.w.ons[self.w.jobs[k as usize].on.0 as usize];
+            let at = self.w.sites[self.w.jobs[job as usize].site as usize].at;
+            let con = |t| self.tree.at(t).start == at.start && matches!(self.tree[t], Text::Con(_));
+            let con = (0..self.tree.tms()).map(TmId::new).any(con);
+            let leads =
+                |it: &&(Speaks, _, _, u32)| match (&self.w.jobs[it.3 as usize].work, on(it.3)) {
+                    (Work::Term(later), On::Blank(b)) => {
+                        (self.role(later.stand_in), self.role(b)) == (Role::Instance, Role::Free)
+                            && !(con && on(job) == On::Blank(b))
+                    }
+                    _ => false,
+                };
+            job = ready.iter().filter(leads).min().map_or(job, |it| it.3);
+        }
+        if let Work::Term(it) = &self.w.jobs[job as usize].work
+            && let (Speaks::OfItsType, &Until::Head(ty)) = (speaks, &it.until)
+            && !self.is_an_applied_blank(ty)
+            && let Work::Term(it) = &mut self.w.jobs[job as usize].work
         {
-            self.told.chosen_at.insert(site.at);
+            // (of a type that is stuck on a blank a term says nothing)
+            it.mute = true;
+            return Ok(true);
         }
-        let job = w.jobs.len() as u32;
-        let due = match work {
-            Work::Term(_) => Stage::Walk as usize,
-            Work::Levels(..) if w.stage == Stage::Walk => Stage::Horizon as usize,
-            Work::Levels(..) | Work::Unit(_) => STAGES.len() + 1,
-            _ => w.stage as usize + 1,
-        };
-        w.live += u32::from(!matches!(work, Work::Unit(_)));
-        let row = &mut w.runs[run.0 as usize];
-        row.waiting += 1;
-        let from = w.ons.len() as u32;
-        w.ons.extend(on);
-        w.jobs.push(Job {
-            work,
-            run,
-            site: w.asked.id,
-            posted: w.asked.posted.min(job),
-            next: replace(&mut row.jobs, job),
-            on: (from, w.ons.len() as u32),
-            why,
-            queued: false,
-            repeated: w.asked.repeated,
-            resumed: w.resuming,
-            tried: w.stage,
-            chosen: w.chosen,
-        });
-        w.due[due].push(job);
-        // (what was solved after the walk had noted it wakes no one any more)
-        let gone = |&it: &On| match it {
-            On::Blank(b) => self.m.solution(b).is_some(),
-            On::Level(p) => !self.m.level_is_open(p),
-        };
-        if due != Stage::Walk as usize && on.iter().any(gone) {
-            w.jobs[job as usize].queued = true;
-            w.woken.push_back(job);
-        }
-        self.wake_by(job, on);
-        job
+        self.w.ending = why;
+        self.take_up(job, Stage::Walk, When::Last)?;
+        self.settle().map(|()| true)
     }
 
-    /// All that the comparison in hand has waited for, each once.
-    pub fn has_waited_for(&self) -> Vec<BlankId> {
-        let (w, mut all) = (&self.w, Vec::new());
-        for job in w.jobs.iter().filter(|job| job.site == w.asked.id) {
-            for on in &w.ons[job.on.0 as usize..job.on.1 as usize] {
-                match *on {
-                    On::Blank(b) if !all.contains(&b) => all.push(b),
-                    _ => {}
-                }
-            }
+    /// Of these, the first goes after each that may tell what it sees: by its term, or, unless it is a call with lists alone, by what is open in its type. One that could only
+    /// refuse hands that on to what it waits for. In a ring a call that matches speaks first; `true`: all go by the hypotheses, so none can.
+    fn is_told_by_none(&mut self, ready: &[(Speaks, u32, u32, u32)]) -> (usize, bool) {
+        if ready[0].0 >= Speaks::Refuses || ready.get(1).is_none_or(|it| it.0 >= Speaks::Refuses) {
+            return (0, false);
         }
-        all
-    }
-
-    fn wake_by(&mut self, job: u32, on: &[On]) {
-        for &it in on {
-            let list = match it {
-                On::Blank(b) => &mut self.m.row_mut(b).waiting,
-                On::Level(p) => &mut self.w.level_origins[(p - FIRST_BLANK) as usize].2,
+        let mut tells = Vec::new();
+        for it in ready {
+            let Work::Term(later) = &self.w.jobs[it.3 as usize].work else {
+                unreachable!("a term")
             };
-            self.w.links.push((job, *list));
-            *list = self.w.links.len() as u32 - 1;
-        }
-    }
-
-    fn wake(&mut self, mut list: u32, by: News) {
-        let (renamed, w) = (self.only_renames(by), &mut self.w);
-        let mut found = Vec::new();
-        while list != NONE {
-            let (link, job) = (list, w.links[list as usize].0);
-            list = w.links[list as usize].1;
-            let it = &mut w.jobs[job as usize];
-            let on = &mut w.ons[it.on.0 as usize..it.on.1 as usize];
-            if let (Some([old, new @ On::Level(p)]), true) = (renamed, it.tried < Stage::Last)
-                && matches!(it.work, Work::Levels(..) | Work::Unify(_))
-                && (on.iter()).all(|&it| matches!(it, On::Level(_)) && it != new)
-            {
-                (on.iter_mut()).for_each(|it| *it = if *it == old { new } else { *it });
-                let its = &mut w.level_origins[(p - FIRST_BLANK) as usize].2;
-                w.links[link as usize].1 = replace(its, link);
-            } else if !matches!(it.work, Work::Done) && !replace(&mut it.queued, true) {
-                found.push((it.posted, job));
+            let (b, sees) = (later.stand_in, later.sees.clone());
+            let mut all = vec![On::Blank(b)];
+            // (it says what that must be)
+            let on = self.w.ons[self.w.jobs[it.3 as usize].on.0 as usize];
+            all.extend((it.0 == Speaks::OfItsType).then_some(on));
+            let text = self.w.texts[self.w.jobs[it.3 as usize].site as usize];
+            if !text.is_some_and(|t| self.is_a_call_with_lists_alone(t)) {
+                self.open_in_value(self.m.row(b).ty, &mut all);
             }
+            tells.push((all, sees));
         }
-        found.sort_unstable();
-        for (_, job) in found {
-            match w.jobs[job as usize].work {
-                Work::Term(_) => w.woken_terms.push_back(job),
-                Work::Unit(_) => w.due[Stage::One as usize].push(job),
-                _ => w.woken.push_back(job),
-            }
-        }
-    }
-
-    fn note_where_solved(&mut self) {
-        let posted = || self.w.sites.get(self.w.asked.id as usize);
-        let site = || self.w.asked.site.as_ref().or_else(posted);
-        let site = (self.wording || self.sketch).then(site);
-        if let Some(at) = site.flatten().map(|it| it.at) {
-            for it in self.m.news_so_far() {
-                if let News::Solved(b) = it {
-                    self.told.solved_at.entry(b.0).or_insert(at);
+        let tellers = |el: &mut Self, at: usize| {
+            let job = &el.w.jobs[ready[at].3 as usize];
+            // (text that is dropped makes no other speak)
+            let sees = tells[at].1.clone().filter(|_| job.chosen == NONE);
+            let mut work = el.w.ons[job.on.0 as usize..job.on.1 as usize].to_vec();
+            let (all, works) = sees.map(|it| it(el)).unwrap_or_default();
+            work.extend(all);
+            let mut seen = antt_values::Set::default();
+            while let Some(on) = work.pop() {
+                el.m.meter.walk(1);
+                if let (true, On::Blank(b)) = (seen.insert(on), on) {
+                    work.extend(el.waits_for(b).unwrap_or_default());
                 }
             }
+            (el.m.meter).walk(tells.iter().map(|it| it.0.len() as u64).sum());
+            let told = |&k: &usize| k != at && tells[k].0.iter().any(|on| seen.contains(on));
+            (Vec::from_iter((0..tells.len()).rev().filter(told)), works)
+        };
+        // (the rings in the order in which they close: of each term on the way its tellers, and the earliest on the way that it leads to)
+        let (mut way, mut open, mut met) = (Vec::new(), Vec::new(), vec![None; ready.len()]);
+        let (mut next, mut works) = (Some(0), vec![false; ready.len()]);
+        loop {
+            if let Some(at) = next.take() {
+                met[at] = Some(open.len());
+                let left;
+                (left, works[at]) = tellers(self, at);
+                way.push((left, open.len(), open.len()));
+                open.push(at);
+            }
+            let (left, own, least) = way.last_mut().expect("the first speaks");
+            if let Some(k) = left.pop() {
+                match met[k] {
+                    Some(place) => *least = place.min(*least),
+                    None => next = Some(k),
+                }
+                continue;
+            }
+            let (own, least) = (*own, *least);
+            way.pop();
+            if let (Some(outer), true) = (way.last_mut(), least < own) {
+                outer.2 = least.min(outer.2);
+                continue;
+            }
+            let ring = open.split_off(own);
+            ring.iter().for_each(|&k| met[k] = Some(usize::MAX));
+            let upto = |most| Vec::from_iter(ring.iter().copied().filter(|&k| ready[k].0 <= most));
+            let mut speaks = upto(Speaks::ByWhatIsKnown);
+            // (it may yet give a term, which a call that goes by the hypotheses is not to pass over)
+            if speaks.is_empty() {
+                speaks = upto(Speaks::AfterItsText);
+                speaks.retain(|&k| works[k] || ready[0].0 >= Speaks::ByWhatIsKnown);
+            }
+            let passes = |k: usize| ready[k].0 >= Speaks::ByWhatIsKnown;
+            let last = |&k: &usize| (passes(k), tells[k].1.is_none(), k);
+            if let Some(it) = speaks.iter().copied().min_by_key(last) {
+                return (it, ready[it].0 == Speaks::ByWhatIsKnown && speaks.len() > 1);
+            }
         }
     }
 
-    /// What `f` gives, and whether it has solved or pruned something that is older than the mark.
-    fn watching<T>(&mut self, mark: Mark, f: impl FnOnce(&mut Self) -> T) -> (T, bool) {
+    /// The job is a call that goes by the hypotheses and waits for something older than the mark, and so does a term that may still speak and does not wait for the
+    /// work in hand.
+    fn older_text_may_tell(&self, mark: Mark, job: u32) -> bool {
+        let on = |it: &Job| self.cause_of(self.w.ons[it.on.0 as usize]);
+        let in_hand = |on| match on {
+            On::Blank(b) if let By::Job(it) = self.origin(b).by => {
+                it == job || matches!(self.w.jobs[it as usize].work, Work::Done)
+            }
+            _ => false,
+        };
+        let tells = |&k: &u32| match &self.w.jobs[k as usize] {
+            it @ Job {
+                work: Work::Term(term),
+                ..
+            } => term.speaks < Speaks::Refuses && !self.covers(mark, it) && !in_hand(on(it)),
+            _ => false,
+        };
+        let it = &self.w.jobs[job as usize];
+        matches!(&it.work, Work::Term(it) if it.speaks == Speaks::ByWhatIsKnown)
+            && self.is_older(mark, on(it))
+            && self.w.due[Stage::Walk as usize].iter().any(tells)
+    }
+
+    pub fn is_an_applied_blank(&mut self, ty: Val) -> bool {
+        let ty = self.m.former(ty);
+        let head = match self.m.view(ty) {
+            View::App(head, _) => self.m.view(head),
+            it => it,
+        };
+        matches!(head, View::Blank(b, _) if self.role(b) == Role::Free)
+    }
+
+    /// The comparisons that still wait: what (`Err`: two levels), where, why, for what, what stands for their run's term, and whose rule
+    /// asked.
+    pub fn still_waiting(
+        &self,
+        mark: Mark,
+    ) -> Vec<(
+        Result<Problem, [Level; 2]>,
+        Site,
+        Blocked,
+        Vec<On>,
+        (Option<BlankId>, Option<antt_tree::syntax::TmId>),
+    )> {
+        let each = |k: u32| {
+            let job = &self.w.jobs[k as usize];
+            let what = match job.work {
+                Work::Unify(problem) => Ok(problem),
+                Work::Levels(a, b) => Err([a, b]),
+                _ => return None,
+            };
+            let on = self.w.ons[job.on.0 as usize..job.on.1 as usize].to_vec();
+            let stood = self.w.runs[job.run.0 as usize].stood.map(|it| it.0);
+            let site = self.w.sites[job.site as usize].clone();
+            Some((
+                what,
+                site,
+                job.why,
+                on,
+                (stood, self.w.texts[job.site as usize]),
+            ))
+        };
+        self.waiting_since(mark)
+            .into_iter()
+            .filter_map(each)
+            .collect()
+    }
+
+    pub fn a_call_waits_between(&self, from: Mark, to: Mark) -> bool {
+        let text = |k: u32| *self.w.texts.get(self.w.jobs[k as usize].site as usize)?;
+        let mut all = self.jobs_under(from, from.jobs..to.jobs).into_iter();
+        all.any(|k| text(k).is_some_and(|t| self.calls_a_tactic(t)))
+    }
+
+    pub fn nothing_waits_since(&self, mark: Mark) -> bool {
+        let unit = |&k: &u32| matches!(self.w.jobs[k as usize].work, Work::Unit(_));
+        self.waiting_since(mark).iter().all(unit)
+    }
+
+    pub fn level_origin(&self, p: u32) -> (Place, LevelOrigin) {
+        let it = self.w.level_origins[(p - FIRST_BLANK) as usize];
+        (it.0, it.1)
+    }
+
+    /// Work that is kept or dropped whole. Until then no older blank or level is solved.
+    pub fn begin_trial(&mut self) -> Trial {
         self.wake_solved();
-        let outer = replace(&mut self.w.oldest, NONE);
-        let from = replace(&mut self.w.watched_from, mark.jobs);
+        Trial {
+            mark: self.mark(),
+            frozen: self.m.freeze(),
+            tried: replace(&mut self.w.tried, self.m.frozen_below()),
+            tries: replace(&mut self.w.tries, 1),
+            floor: replace(&mut self.w.floor, self.w.jobs.len() as u32),
+            units: replace(&mut self.w.units, self.m.blanks_made()[0]),
+            failed: replace(&mut self.w.failed_before, self.w.failed.len()),
+            run: self.open_run(Reads::EachPart),
+            woken: [&mut self.w.woken, &mut self.w.woken_terms].map(take),
+            told: self.told.mark(),
+            lifts: self.lifts_mark(),
+            levels: self.levels.mark(),
+            matches: self.matches.mark(),
+            faces: self.faces.mark(),
+            tasks: self.tasks.mark(),
+            read: self.read.mark(),
+            left: [self.unifier.left_apart.len(), self.unifier.calls.len()],
+        }
+    }
+
+    /// A trial of text whose term, if it is kept, is read as the text around is.
+    pub fn begin_trial_in_place(&mut self) -> Trial {
+        let (reads, trial) = (self.reads(), self.begin_trial());
+        (self.w.runs[self.w.run.0 as usize].reads, self.w.tries) = (reads, trial.tries);
+        trial
+    }
+
+    /// A trial of text whose first reading stands: outside a try, what the kernel repeats is left as it was then.
+    pub fn begin_second_reading(&mut self) -> Trial {
+        let trial = self.begin_trial();
+        self.w.tries += u32::from(trial.tries != 1);
+        trial
+    }
+
+    fn end_trial(&mut self, trial: Trial) {
+        self.w.run = trial.run;
+        self.m.thaw(trial.frozen);
+        self.w.tried = trial.tried;
+        self.w.failed_before = trial.failed;
+        (self.w.tries, self.w.floor, self.w.units) = (trial.tries, trial.floor, trial.units);
+        let [mut woken, mut terms] = trial.woken;
+        self.w.woken.append(&mut woken);
+        self.w.woken_terms.append(&mut terms);
+    }
+
+    /// What the trial has made and solved stays. What still waits in it guards the run around, and is run again.
+    pub fn keep_trial(&mut self, trial: Trial) -> Res {
+        let (inner, outer) = (self.w.run, trial.run);
+        for k in trial.mark.jobs..self.w.jobs.len() as u32 {
+            if let Work::Done = self.w.jobs[k as usize].work {
+                continue;
+            }
+            let job = &mut self.w.jobs[k as usize];
+            if job.run == inner {
+                let row = &mut self.w.runs[outer.0 as usize];
+                row.waiting += 1;
+                (job.run, job.next) = (outer, replace(&mut row.jobs, k));
+            }
+            let again = !matches!(job.work, Work::Term(_));
+            if again && !replace(&mut job.queued, true) {
+                self.w.woken.push_back(k);
+            }
+        }
+        self.end_trial(trial);
+        self.settle()
+    }
+
+    /// The terms that have been woken so far are taken up after `f`: calls that one solution wakes are made in turn,
+    /// each with the terms of those before it. Those that were posted between the two marks, by the call's own text, are not put off.
+    pub fn before_the_woken<T>(
+        &mut self,
+        [from, to]: [Mark; 2],
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        self.wake_solved();
+        let own = |&k: &u32| (from.jobs..to.jobs).contains(&self.w.jobs[k as usize].posted);
+        let (own, mut earlier): (VecDeque<_>, _) =
+            self.w.woken_terms.iter().copied().partition(own);
+        self.w.woken_terms = own;
         let found = f(self);
-        self.wake_solved();
-        self.w.watched_from = from;
-        let moved = self.has_moved_before(mark);
-        self.w.oldest = self.w.oldest.min(outer);
-        (found, moved)
-    }
-
-    /// The number under which the text of a call that begins at the mark is watched from now on.
-    pub fn watch(&mut self, call: Mark) -> usize {
-        self.w.watched.push((call, NONE, false));
-        self.w.watched.len() - 1
-    }
-
-    /// Work that is posted from now on is not that text's.
-    pub fn is_read_to_its_end(&mut self, watched: usize) {
-        self.w.watched[watched].1 = self.w.jobs.len() as u32;
-    }
-
-    /// What `f` moves is no text's doing.
-    pub(super) fn unwatched(&mut self, f: impl FnOnce(&mut Self)) {
-        self.wake_solved();
-        let oldest = self.w.oldest;
-        f(self);
-        self.wake_solved();
-        self.w.oldest = oldest;
-    }
-
-    /// What `f` moves counts as moved by that text.
-    pub fn watch_too<T>(&mut self, watched: usize, f: impl FnOnce(&mut Self) -> T) -> T {
-        let (found, moved) = self.watching(self.w.watched[watched].0, f);
-        self.w.watched[watched].2 |= moved;
+        earlier.append(&mut self.w.woken_terms);
+        self.w.woken_terms = earlier;
         found
     }
 
-    /// The text, or what waited in it, has solved or pruned something that is older than its call.
-    pub fn has_moved_outside(&self, watched: usize) -> bool {
-        self.w.watched[watched].2
+    /// Asked first thing by a term that has its last word.
+    pub fn ending(&self) -> Ending {
+        self.w.ending
     }
 
-    /// The same, asked by work of that text.
-    pub fn moves_outside(&mut self, watched: usize) -> bool {
-        self.wake_solved();
-        self.has_moved_outside(watched) || self.has_moved_before(self.w.watched[watched].0)
+    /// Inside a trial whose refusal may be dropped.
+    pub fn is_trying(&self) -> bool {
+        self.w.tries > 0
     }
 
-    /// Returns what `check_ends` is given.
-    #[inline]
-    pub fn check_begins(&mut self) -> (Option<u32>, usize) {
-        let ([blanks, levels], outer) = (self.m.blanks_made(), self.w.checks.len());
-        self.w.checks.push(Began {
-            blanks,
-            levels,
-            moved: self.w.moved.len() as u32,
-            jobs: self.w.jobs.len() as u32,
-            made: (self.holes_met() + self.how_many_lifted()) as u32,
-        });
-        (self.now.began.replace(blanks), outer)
+    /// Inside a trial, but not in a second reading that began outside one.
+    pub fn is_in_a_try(&self) -> bool {
+        self.w.tries == 1
     }
 
-    #[inline]
-    pub fn check_ends(&mut self, (began, outer): (Option<u32>, usize)) {
-        self.now.began = began;
-        self.w.checks.truncate(outer);
+    pub fn nothing_waits(&self) -> bool {
+        self.w.live == 0
     }
 
-    /// Each check around that is younger than the blank has solved something older than itself, left a comparison, or
-    /// made a hole or a definition (s4 §4.5).
-    pub fn no_check_can_wait(&mut self, b: BlankId) -> bool {
-        self.wake_solved();
-        let around = self.w.checks[self.now.outside as usize..].iter();
-        around.filter(|it| b.0 < it.blanks).all(|it| {
-            let older = |&age: &u32| age < it.blanks + it.levels;
-            let left = |job: &Job| matches!(job.work, Work::Unify(_) | Work::Levels(..));
-            self.w.moved[it.moved as usize..].iter().any(older)
-                || self.w.jobs[it.jobs as usize..].iter().any(left)
-                || (self.holes_met() + self.how_many_lifted()) as u32 > it.made
-        })
-    }
-
-    /// Whether something older than `mark` has been solved so far.
-    pub fn has_moved_before(&self, mark: Mark) -> bool {
-        self.w.oldest < mark.blanks + mark.levels
-    }
-
-    fn wake_solved(&mut self) {
-        if replace(&mut self.w.heard, self.m.moves()) == self.w.heard {
-            return;
-        }
-        self.note_where_solved();
-        let mut news = take(&mut self.w.news);
-        self.m.news(&mut news);
-        for it in news.drain(..) {
-            let age = self.m.age(match it {
-                News::Solved(b) | News::Pruned(b) => Ok(b),
-                News::Level(p) => Err(p),
-            });
-            self.w.oldest = self.w.oldest.min(age);
-            self.w.moved.push(age);
-            if let News::Solved(b) = it {
-                assert!(
-                    self.origin(b).what != BlankOrigin::Hole,
-                    "a hole was solved"
-                );
-            }
-            let list = match it {
-                News::Solved(b) | News::Pruned(b) => &mut self.m.row_mut(b).waiting,
-                News::Level(p) => &mut self.w.level_origins[(p - FIRST_BLANK) as usize].2,
-            };
-            let list = replace(list, NONE);
-            if list != NONE {
-                self.wake(list, it);
-            }
-        }
-        self.w.news = news;
-    }
-
-    /// Runs the comparisons that solutions have woken. A walk may ask for it before it unfolds for want of a blank.
-    pub fn run_woken(&mut self) -> Res {
-        loop {
-            self.wake_solved();
-            #[cfg(antt_second_reading)]
-            turn(Flip::Waits, self.w.woken.make_contiguous());
-            let Some(job) = self.w.woken.pop_front() else {
-                return Ok(());
-            };
-            let stage = self.w.jobs[job as usize].tried.min(self.w.stage);
-            self.take_up(job, stage, When::Ready)?;
-        }
-    }
-
-    pub(crate) fn pairs_that_wait_on(&self, b: BlankId) -> Vec<unify::Pair> {
-        let waits =
-            |it: &Job| self.w.ons[it.on.0 as usize..it.on.1 as usize].contains(&On::Blank(b));
-        let pair = |it: &Job| match it.work {
-            Work::Unify(Problem::Pair(pair)) if waits(it) => Some(pair),
-            _ => None,
-        };
-        self.w.jobs.iter().filter_map(pair).collect()
-    }
-
-    /// `run_woken` up to the first comparison that fails, also in the run for words.
-    pub fn woken_hold(&mut self) -> Res {
-        let tries = self.w.tries;
-        self.w.tries = if tries == 1 { 1 } else { 2 };
-        let held = self.run_woken();
-        self.w.tries = tries;
-        held
-    }
-
-    /// Runs all that solutions have woken; inside a walk, nothing.
-    pub fn settle(&mut self) -> Res {
-        if self.w.walks > 0 {
-            return Ok(());
-        }
-        loop {
-            self.run_woken()?;
-            #[cfg(antt_second_reading)]
-            turn(Flip::Waits, self.w.woken_terms.make_contiguous());
-            let Some(job) = self.w.woken_terms.pop_front() else {
-                return Ok(());
-            };
-            self.take_up(job, Stage::Walk, When::Ready)?;
-        }
-    }
-
-    fn run_watched(&mut self, job: u32, stage: Stage, when: When) -> Res {
-        self.m.meter.walk(self.w.watched.len() as u64);
-        let (w, it) = (&self.w, &self.w.jobs[job as usize]);
-        let of = |k: &usize| !w.watched[*k].2 && w.is_of(it, w.watched[*k].0, w.watched[*k].1);
-        let mut done = None;
-        let calls = Vec::from_iter((0..w.watched.len()).filter(of));
-        if let Some(&k) = calls.last() {
-            let run = |el: &mut Self| {
-                let done = el.run_job(job, stage, when);
-                el.wake_solved();
-                for k in calls {
-                    el.w.watched[k].2 |= el.has_moved_before(el.w.watched[k].0);
-                }
-                done
-            };
-            done = Some(self.watching(self.w.watched[k].0, run).0);
-        }
-        done.unwrap_or_else(|| self.run_job(job, stage, when))
-    }
-
-    /// What other text moves is not the watched text's.
-    fn take_up(&mut self, job: u32, stage: Stage, when: When) -> Res {
-        if let (When::Last, Work::Term(it)) = (when, &self.w.jobs[job as usize].work)
-            && (Speaks::ByItsMatch..=Speaks::Refuses).contains(&it.speaks)
+    /// The term that is to fill the blank, if it still waits, has its last word.
+    pub fn its_last_word(&mut self, b: BlankId, why: Ending) -> Res {
+        (self.m.meter).walk(self.w.due[Stage::Walk as usize].len() as u64);
+        if let By::Job(job) = self.origin(b).by
+            && self.w.jobs[job as usize].posted >= self.w.floor
         {
-            self.unifier.spoke = self.w.jobs.len() as u32;
+            let begun = Mark {
+                jobs: self.w.jobs[job as usize].posted,
+                resumed: NONE,
+                blanks: self.m.age(Ok(b)),
+                ..Mark::default()
+            };
+            self.w.ending = match why == Ending::Text && self.older_text_may_tell(begun, job) {
+                true => Ending::TooSoon,
+                false => why,
+            };
+            self.take_up(job, Stage::Walk, When::Last)?;
         }
-        if self.w.jobs[job as usize].posted >= self.w.watched_from {
-            return self.run_watched(job, stage, when);
-        }
-        self.wake_solved();
-        let before = (self.w.oldest, take(&mut self.w.watched_from));
-        let done = self.run_watched(job, stage, when);
-        self.wake_solved();
-        (self.w.oldest, self.w.watched_from) = before;
-        done
+        self.settle()
     }
 
-    fn run_job(&mut self, job: u32, stage: Stage, when: When) -> Res {
-        self.m.meter.probe();
-        let it = &mut self.w.jobs[job as usize];
-        let (work, run) = (replace(&mut it.work, Work::Done), it.run);
-        if let Work::Done = work {
-            return Ok(());
-        }
-        let (resumed, chosen, site) = (it.resumed, it.chosen, None);
-        let asked = Account {
-            site,
-            id: it.site,
-            posted: it.posted,
-            repeated: it.repeated,
+    /// What was to fill the blank is not done.
+    pub fn drop_filling(&mut self, b: BlankId) {
+        let origin = &mut self.w.origins[self.m.row(b).origin as usize];
+        let mut next = match replace(&mut origin.by, By::Nothing) {
+            By::Run(run) => self.w.runs[run.0 as usize].jobs,
+            By::Job(job) => return self.give_job_up(job),
+            By::Nothing => NONE,
         };
-        let w = &mut self.w;
-        w.live -= u32::from(!matches!(work, Work::Unit(_)));
-        let outer = (replace(&mut w.asked, asked), w.run, w.stage, w.resuming);
-        (w.run, w.stage, w.resuming) = (run, stage, resumed);
-        let choice = self.come_of(chosen);
-        let w = &mut self.w;
-        let text = w.texts.get(w.asked.id as usize).copied().flatten();
-        let in_hand = replace(&mut self.told.in_hand, text);
-        let done = match work {
-            Work::Done => unreachable!(),
-            Work::Unify(problem) => {
-                let (&Site { cx, at, .. }, comparing) = (self.site(), self.told.comparing);
-                let again = self.told.again.replace((cx, at));
-                if let Problem::Pair(part) = problem {
-                    let p = match part.more {
-                        0 => part,
-                        _ => unify::as_it_was_asked(self, part),
-                    };
-                    let types = p.ty.is_none() && p.depth == cx.depth();
-                    (self.told.comparing).get_or_insert((cx, at, types, [p.a, p.b]));
-                }
-                let began = self.m.meter.steps();
-                let found = self.walking(|el| unify::resume(el, problem));
-                self.did(Doing::Retrying, None, began, None);
-                let failed = found.map(|found| match found {
-                    Compared::Differs(why) => Some(self.failed_late(problem, why)),
-                    _ => None,
-                });
-                (self.told.again, self.told.comparing) = (again, comparing);
-                failed
-            }
-            Work::Levels(a, b) => Ok(match self.levels_equal(a, b) {
-                Compared::Differs(_) => Some(self.levels_failed_late(a, b)),
-                _ => None,
-            }),
-            Work::Unit(b) => {
-                self.its_one_element(b);
-                Ok(None)
-            }
-            Work::Term(later) => self.go_on(*later, when).map(|()| None),
-        };
-        let w = &mut self.w;
-        (w.asked, w.run, w.stage, w.resuming) = outer;
-        self.told.in_hand = in_hand;
-        // (what a tactic's choice lets through decides nothing older)
-        let held = matches!(done, Ok(None));
-        let chose = (self.w.choices.get(chosen as usize)).is_some_and(|it| it.1);
-        if held && chose {
-            self.one_less(run);
-        }
-        self.come_back(choice);
-        if held && !chose {
-            self.one_less(run);
-        }
-        match done
-            .map_err(|no| no.in_text(text))?
-            .map(|no| no.in_text(text))
-        {
-            None => {}
-            // (its run lets nothing through, so the text can be read on for a fault of its own)
-            Some(failed) if self.wording && self.w.tries == 0 => self.w.failed.push(failed),
-            Some(failed) => return Err(failed),
-        }
-        Ok(())
-    }
-
-    /// A job of the run waits no more.
-    fn one_less(&mut self, run: Run) {
-        let row = &mut self.w.runs[run.0 as usize];
-        row.waiting -= 1;
-        if let Some((b, out)) = row.stood.filter(|_| row.waiting == 0)
-            && self.is_open(b)
-            && !self.m.is_frozen(b)
-        {
-            self.fill(b, out);
+        while next != NONE {
+            self.give_job_up(next);
+            next = self.w.jobs[next as usize].next;
         }
     }
 
-    fn reads(&self) -> Reads {
-        self.w.runs[self.w.run.0 as usize].reads
+    /// The job is never taken up.
+    fn drop_job(&mut self, job: u32) {
+        let work = replace(&mut self.w.jobs[job as usize].work, Work::Done);
+        self.w.live -= u32::from(!matches!(work, Work::Done | Work::Unit(_)));
     }
 
-    /// Whether a comparison that the kernel repeats may be left to it, as far as nothing in it is open.
-    pub fn may_leave(&self) -> bool {
-        let may = self.leaves && self.reads() == Reads::Nothing && self.w.tries != 1;
-        #[cfg(antt_second_reading)]
-        let may = may && !antt_matches::flip::acts(Flip::Leave);
-        may
-    }
-
-    /// In a declared type annotations are not put, and are asked about at the types that were found here. A form in the lists of a
-    /// row's call may never be lifted.
-    pub fn is_all_put(&self, cx: Cx) -> bool {
-        !self.in_a_row(cx) && !self.ambient(cx).declared_type
-    }
-
-    /// Whether the pair that is being taken up again may be left to the kernel.
-    pub fn may_leave_again(&self) -> bool {
-        self.w.asked.repeated && self.may_leave()
-    }
-
-    /// Nothing is open but what stands for the terms that had waited and in whose text this is read.
-    pub fn nothing_else_is_open(&self) -> bool {
-        let out = |&k: &u32| Some(self.w.resumed.get(k as usize)?.1);
-        let around = std::iter::successors(Some(self.w.resuming), out);
-        let around = around.filter_map(|k| self.w.stands_for_it.get(k as usize).copied());
-        let own = around.filter(|&b| self.is_open(b) && self.role(b) == Role::StandIn);
-        self.nothing_open() || self.m.open_blanks() == [Set::from_iter(own).len() as u32, 0]
-    }
-
-    /// No blank and no level of the group is open.
-    pub fn nothing_open(&self) -> bool {
-        self.m.open_blanks() == [0; 2]
-    }
-
-    /// Whether a check must have a run of its own, though its caller does not evaluate the term.
-    pub(crate) fn each_part_is_read(&self) -> bool {
-        self.reads() == Reads::EachPart
-    }
-
-    fn in_a_run<T>(
-        &mut self,
-        reads: Reads,
-        f: impl FnOnce(&mut Self) -> Res<T>,
-    ) -> Res<(T, Option<Run>)> {
-        let outer = self.open_run(reads);
-        let found = f(self);
-        let waits = self.close_run(outer);
-        Ok((found?, waits))
-    }
-
-    fn open_run(&mut self, reads: Reads) -> Run {
-        let run = Run(self.w.runs.len() as u32);
-        self.w.runs.push(RunRow {
-            reads,
-            waiting: 0,
-            jobs: NONE,
-            stood: None,
-        });
-        replace(&mut self.w.run, run)
-    }
-
-    /// Opens a run for the comparisons up to `close_run`, and returns the run around.
-    pub fn open_a_guard(&mut self) -> Run {
-        self.open_run(Reads::EachPart)
-    }
-
-    /// The run, if something in it waits.
-    pub fn close_run(&mut self, outer: Run) -> Option<Run> {
-        let run = replace(&mut self.w.run, outer);
-        let waits = self.w.runs[run.0 as usize].waiting > 0;
-        if self.w.runs[run.0 as usize].jobs == NONE && self.w.runs.len() == run.0 as usize + 1 {
-            self.w.runs.pop();
+    /// A pair that holds as it stands, compared for what it may solve. It guards nothing, and its jobs are dropped if nothing was solved.
+    pub fn compare_to_solve(&mut self, pair: unify::Pair, site: Site) -> Res {
+        let (before, run) = (self.mark().jobs, replace(&mut self.w.run, NO_RUN));
+        let (moves, found) = (self.progress(), self.compare_pair(pair, site, false));
+        self.w.run = run;
+        if self.progress() == moves {
+            (before..self.mark().jobs).for_each(|job| self.drop_job(job));
         }
-        waits.then_some(run)
+        found.map(drop)
     }
 
-    /// Returns the term of type `ty` that `f` builds, with its value, or a stand-in if a comparison that `f` posted still waits.
-    pub fn guarded(
-        &mut self,
-        cx: Cx,
-        ty: Val,
-        at: Place,
-        f: impl FnOnce(&mut Self) -> Res<Out>,
-    ) -> Res<Out> {
-        let out = self.guarded_part(cx, ty, at, f)?;
-        Ok(self.valued(cx, out))
+    /// Some term that waits can be read as things stand.
+    pub fn a_term_waits_by_choice(&self) -> bool {
+        let by_choice = |&k: &u32| matches!(&self.w.jobs[k as usize].work, Work::Term(it) if it.speaks == Speaks::AsThingsStand);
+        self.w.due[Stage::Walk as usize].iter().any(by_choice)
     }
 
-    /// `guarded`, without the value.
-    pub fn guarded_part(
-        &mut self,
-        cx: Cx,
-        ty: Val,
-        at: Place,
-        f: impl FnOnce(&mut Self) -> Res<Out>,
-    ) -> Res<Out> {
-        let (out, waits) = self.in_a_run(Reads::EachPart, f)?;
-        Ok(self.stood_for(cx, ty, at, out, waits))
+    /// The term for which it stands can be read as things stand.
+    pub fn can_only_refuse(&self, b: BlankId) -> bool {
+        matches!(self.origin(b).by, By::Job(job)
+            if matches!(&self.w.jobs[job as usize].work, Work::Term(it) if it.speaks >= Speaks::Refuses))
     }
 
-    /// `guarded_part`, of a term whose type `f` finds.
-    pub fn guarded_synth(
-        &mut self,
-        cx: Cx,
-        at: Place,
-        f: impl FnOnce(&mut Self) -> Res<(Out, Val)>,
-    ) -> Res<(Out, Val)> {
-        let ((out, ty), waits) = self.in_a_run(Reads::EachPart, f)?;
-        Ok((self.stood_for(cx, ty, at, out, waits), ty))
-    }
-
-    pub fn stood_for(&mut self, cx: Cx, ty: Val, at: Place, out: Out, waits: Option<Run>) -> Out {
-        let Some(run) = waits else {
-            return out;
-        };
-        let (out, (b, stand_in)) = (self.valued(cx, out), self.stand_in(cx, ty, at));
-        self.stands_until(b, run, out);
-        stand_in
-    }
-
-    /// The blank stands for the term until the run's comparisons have held.
-    fn stands_until(&mut self, b: BlankId, run: Run, out: Out) {
-        self.origin_mut(b).by = By::Run(run);
-        self.w.runs[run.0 as usize].stood = Some((b, out));
-    }
-
-    /// `f` builds what is evaluated as it stands, as a type is: each check in it is guarded by itself.
-    pub fn part_by_part<T>(&mut self, f: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
-        match self.reads() {
-            Reads::EachPart => f(self),
-            _ => Ok(self.in_a_run(Reads::EachPart, f)?.0),
-        }
-    }
-
-    /// `f` builds what only the kernel reads: a definition's body. Comparisons with nothing open are left to it, unless this run words a
-    /// refusal.
-    pub fn unread<T>(&mut self, f: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
-        Ok(self.in_a_run(Reads::Nothing, f)?.0)
-    }
-
-    /// `f`'s comparisons in a run of their own. Beside its result: where the first was asked that waits when all means are spent, and for
-    /// what it waits.
-    pub fn all_held<T>(
-        &mut self,
-        f: impl FnOnce(&mut Self) -> Res<T>,
-    ) -> Res<(T, Option<(Place, Option<On>)>)> {
-        let mark = self.mark();
-        let (found, waits) = self.in_a_run(Reads::EachPart, f)?;
-        if waits.is_some() {
-            self.horizon(mark, Ends::TheText)?;
-        }
-        let first = waits.and_then(|run| self.jobs_of(run).min_by_key(|job| job.posted));
-        let told = |job: &Job| {
-            let on = self.w.ons[job.on.0 as usize..job.on.1 as usize].first();
-            (self.w.sites[job.site as usize].at, on.copied())
-        };
-        Ok((found, first.map(told)))
-    }
-
-    fn jobs_of(&self, run: Run) -> impl Iterator<Item = &Job> {
-        let at = |k: u32| self.w.jobs.get(k as usize);
-        let all =
-            std::iter::successors(
-                at(self.w.runs[run.0 as usize].jobs),
-                move |job| at(job.next),
-            );
-        all.filter(|job| !matches!(job.work, Work::Done))
-    }
-
-    /// Its last word is what its open type must be.
-    pub fn tells_its_type(&self, g: BlankId) -> bool {
-        let By::Job(job) = self.origin(g).by else {
+    pub fn waits_by_choice(&self, b: BlankId) -> bool {
+        let By::Job(job) = self.origin(b).by else {
             return false;
         };
-        matches!(&self.w.jobs[job as usize].work, Work::Term(it) if it.speaks == Speaks::OfItsType && !it.mute)
+        matches!(&self.w.jobs[job as usize].work, Work::Term(it) if it.speaks == Speaks::AsThingsStand)
     }
 
-    /// The term for which a stand-in stands, if it has been built.
-    pub fn behind(&self, g: BlankId) -> Option<Tm> {
-        self.built_behind(g).map(|it| it.tm)
-    }
-
-    pub(crate) fn first_narrowing(&mut self, g: BlankId) -> bool {
-        !replace(&mut self.origin_mut(g).narrowed, true)
-    }
-
-    /// With its value, which is not computed with.
-    pub(crate) fn built_behind(&self, g: BlankId) -> Option<Out> {
-        match self.origin(g).by {
-            By::Run(run) => self.w.runs[run.0 as usize].stood.map(|it| it.1),
-            _ => None,
+    /// Drops a job whose work is not undone: the text that waited does not count as read.
+    /// (A recursive call has been read, and is owed.)
+    fn give_job_up(&mut self, job: u32) {
+        let it = &self.w.jobs[job as usize];
+        if let Work::Term(later) = &it.work
+            && let Some(text) = self.w.texts[it.site as usize]
+            && matches!(self.origin(later.stand_in).what, BlankOrigin::StandIn)
+            && self.call_behind(later.stand_in).is_none()
+        {
+            self.mark_lost(text);
         }
+        let done = matches!(self.w.jobs[job as usize].work, Work::Done | Work::Unit(_));
+        self.w.given_up += usize::from(!done);
+        self.drop_job(job);
     }
 
-    /// What waits for the blank: comparisons and terms, each with what stands for the term that is held up.
-    pub(crate) fn waiting_for(&self, it: On) -> Vec<(Option<Problem>, Option<BlankId>)> {
-        let link = |k: u32| self.w.links.get(k as usize);
-        let first = match it {
-            On::Blank(b) => self.m.row(b).waiting,
-            On::Level(p) => self.w.level_origins[(p - FIRST_BLANK) as usize].2,
-        };
-        let (all, wanted) = (std::iter::successors(link(first), |it| link(it.1)), it);
-        let on = |job: &Job| &self.w.ons[job.on.0 as usize..job.on.1 as usize];
-        let each = |it: &(u32, u32)| match &self.w.jobs[it.0 as usize] {
-            job if !on(job).contains(&wanted) => None,
-            Job {
-                work: Work::Unify(problem),
-                run,
-                ..
-            } => Some((
-                Some(*problem),
-                self.w.runs[run.0 as usize].stood.map(|it| it.0),
-            )),
-            Job {
-                work: Work::Term(later),
-                ..
-            } => Some((None, Some(later.stand_in))),
-            _ => None,
-        };
-        all.filter_map(each).collect()
+    pub fn jobs_given_up(&self) -> usize {
+        self.w.given_up
     }
 
-    /// A term or a look-up waits to fill it.
-    pub fn will_be_filled(&self, g: BlankId) -> bool {
-        !matches!(self.origin(g).by, By::Nothing)
-    }
-
-    /// The comparisons for which it waits.
-    pub fn pending(&self, g: BlankId) -> Vec<(Problem, &Site)> {
-        let By::Run(run) = self.origin(g).by else {
-            return Vec::new();
-        };
-        let each = |job: &Job| match job.work {
-            Work::Unify(problem) => Some((problem, &self.w.sites[job.site as usize])),
-            _ => None,
-        };
-        self.jobs_of(run).filter_map(each).collect()
-    }
-
-    /// One of the comparisons for which it waited has failed.
-    pub fn has_failed(&self, g: BlankId) -> bool {
-        let By::Run(run) = self.origin(g).by else {
-            return false;
-        };
-        self.w.runs[run.0 as usize].waiting as usize > self.jobs_of(run).count()
-    }
-
-    /// What a stand-in waits for directly. None: anything, since something of it has been woken and has not run.
-    pub fn waits_for(&self, g: BlankId) -> Option<Vec<On>> {
-        let (mut all, w) = (Vec::new(), &self.w);
-        let mut add = |job: &Job| {
-            all.extend(&w.ons[job.on.0 as usize..job.on.1 as usize]);
-            !job.queued
-        };
-        let known = match self.origin(g).by {
-            By::Run(run) => self.jobs_of(run).all(add),
-            By::Job(job) => {
-                !matches!(w.jobs[job as usize].work, Work::Done) && add(&w.jobs[job as usize])
+    /// These are open, and nothing that stays names them: they are gone, with what waits for them and what would have filled them.
+    pub fn give_up(&mut self, all: &[On]) {
+        self.wake_solved();
+        for &on in all.iter().filter(|_| self.wording) {
+            if let On::Blank(b) = on
+                && self.is_open(b)
+                && self.role(b) == Role::StandIn
+                && let Some(&cause) = self.waits_for(b).as_deref().and_then(<[On]>::first)
+            {
+                self.told.waited_for.insert(b.0, cause);
             }
-            By::Nothing => true,
-        };
-        known.then_some(all)
-    }
-
-    pub fn open_in(&mut self, until: &Until) -> Option<On> {
-        match until {
-            Until::Head(v) => {
-                let v = self.m.former(*v);
-                self.m.blocker(v).map(On::Blank)
-            }
-            Until::Asked(ask) => ask(self),
-            Until::Solved(On::Blank(b)) => self.is_open(*b).then_some(On::Blank(*b)),
-            Until::Solved(On::Level(p)) => self.m.level_is_open(*p).then_some(On::Level(*p)),
         }
-    }
-
-    /// An open blank or level that the value names.
-    pub fn first_open(&mut self, v: Val) -> Option<On> {
-        (self.m.first_open(v)).map(|it| it.map_or_else(On::Level, On::Blank))
-    }
-
-    /// A term of type `ty` cannot be built yet: returns a stand-in, and `go` builds the term later, in `cx`.
-    /// The rule asks before it has done anything that `go` would do again.
-    pub fn wait(
-        &mut self,
-        cx: Cx,
-        ty: Val,
-        at: Place,
-        until: Until,
-        speaks: Speaks,
-        go: impl FnOnce(&mut El<'_, '_>, When) -> Res<Out> + 'static,
-    ) -> Res<Out> {
-        self.wait_seeing(cx, ty, at, (until, None), speaks, go)
-    }
-
-    /// `wait`, of a term that goes by more than it waits for now.
-    pub fn wait_seeing(
-        &mut self,
-        cx: Cx,
-        ty: Val,
-        at: Place,
-        (until, sees): (Until, Option<Sees>),
-        speaks: Speaks,
-        go: impl FnOnce(&mut El<'_, '_>, When) -> Res<Out> + 'static,
-    ) -> Res<Out> {
-        let Some(on) = self.open_in(&until) else {
-            return go(self, When::Ready);
-        };
-        let (b, out) = self.stand_in(cx, ty, at);
-        let unread = self.reads() == Reads::Nothing;
-        let text = (self.told.in_hand).filter(|_| self.ambient(cx).compared > 0);
-        let go = Box::new(move |el: &mut El<'_, '_>, when| {
-            let before = text.and_then(|e| Some((e, el.open_before_a_late_text(cx, e)?)));
-            let out = go(el, when)?;
-            before.map_or(Ok(()), |(e, it)| el.no_subject_has_left(cx, e, it))?;
-            el.still_serves(b, out)?;
-            Ok(Some(out))
-        });
-        let (later, outer) = self.later_on(cx, b, until, (speaks, unread), go);
-        self.post_later(Later { sees, ..later }, on);
-        self.w.asked = outer;
-        self.waits_unread(cx, out)?;
-        Ok(out)
-    }
-
-    /// The term that is to fill the blank, on whose account the posting now goes.
-    fn later_on(
-        &mut self,
-        cx: Cx,
-        stand_in: BlankId,
-        until: Until,
-        (speaks, unread): (Speaks, bool),
-        go: Go,
-    ) -> (Later, Account) {
-        let (at, late, now) = (self.origin(stand_in).at, Late::Types, self.now);
-        let asked = Account::new(Some(Site::new(cx, at, late)), false);
-        let later = Later {
-            stand_in,
-            until,
-            sees: None,
-            speaks,
-            mute: false,
-            overdue: None,
-            unread,
-            now,
-            go,
-        };
-        (later, replace(&mut self.w.asked, asked))
-    }
-
-    /// `go` is to fill the `Instance` blank `b` later. If a comparison solves `b` meanwhile, `go` compares what it finds with the solution.
-    pub fn wait_to_fill(
-        &mut self,
-        cx: Cx,
-        b: BlankId,
-        (until, speaks): (Until, Speaks),
-        go: impl FnOnce(&mut El<'_, '_>, When) -> Res<Option<Out>> + 'static,
-    ) -> Res {
-        let (later, outer) = self.later_on(cx, b, until, (speaks, false), Box::new(go));
-        let done = self.go_on(later, When::Ready);
-        self.w.asked = outer;
-        done
-    }
-
-    fn post_later(&mut self, later: Later, on: On) {
-        let (b, why) = (later.stand_in, Blocked::TypeNotKnown);
-        let job = self.post(Work::Term(Box::new(later)), NO_RUN, &[on], why);
-        self.origin_mut(b).by = By::Job(job);
-    }
-
-    fn go_on(&mut self, later: Later, when: When) -> Res {
-        let open = self.open_in(&later.until);
-        if let (Some(on), When::Ready) = (open, when) {
-            self.post_later(
-                Later {
-                    mute: false,
-                    ..later
-                },
-                on,
-            );
-            return Ok(());
-        }
-        if self.is_open(later.stand_in) && self.m.is_frozen(later.stand_in) {
-            // (something older names it, which the choice may not decide)
-            let (on, speaks) = (On::Blank(later.stand_in), Speaks::Never);
-            self.post_later(Later { speaks, ..later }, on);
-            return Ok(());
-        }
-        if let (None, Some(at)) = (open, later.overdue) {
-            let it = CannotInfer::TermForTheKernelMentionsSomethingOpen {
-                what: ForTheKernel::TypeInABranch,
-                open: crate::told::meta(On::Blank(later.stand_in)),
-                through: None,
+        for &on in all {
+            let mut list = match on {
+                On::Blank(b) if self.is_open(b) => {
+                    self.w.origins[self.m.row(b).origin as usize].role = Role::Dropped;
+                    self.m.give_up_blank(b);
+                    self.drop_filling(b);
+                    replace(&mut self.m.row_mut(b).waiting, NONE)
+                }
+                On::Blank(b) => {
+                    self.w.origins[self.m.row(b).origin as usize].role = Role::Dropped;
+                    NONE
+                }
+                On::Level(p) if self.m.level_is_open(p) => {
+                    let least = self.least_level(p);
+                    self.m.give_up_level(p, least);
+                    let origin = &mut self.w.level_origins[(p - FIRST_BLANK) as usize];
+                    replace(&mut origin.2, NONE)
+                }
+                _ => NONE,
             };
-            return Err(it.at(at));
+            while list != NONE {
+                let job;
+                (job, list) = self.w.links[list as usize];
+                self.give_job_up(job);
+            }
         }
-        let when = if open.is_none() { When::Ready } else { when };
-        let (cx, walks) = (self.site().cx, take(&mut self.w.walks));
-        let (outside, now) = (self.w.checks.len() as u32, self.now);
-        self.now = Now {
-            outside,
-            branch: None,
-            ..later.now
+    }
+
+    /// Nothing of it stays.
+    pub fn drop_trial(&mut self, trial: Trial) -> Left {
+        let mark = trial.mark;
+        self.wake_solved();
+        for b in (mark.blanks..self.mark().blanks).map(BlankId) {
+            if self.is_open(b) {
+                self.origin_mut(b).role = Role::Dropped;
+            }
+        }
+        self.m.give_up([mark.blanks, mark.levels]);
+        self.lifts_back_to(trial.lifts);
+        self.drop_its_work(trial)
+    }
+
+    /// In the run for words: the trial's refusal, if that is told in place of `no`. Then the blanks and items stay that it may name.
+    pub fn refusal_of(&mut self, trial: Trial, its: Option<Finding>, no: Finding) -> Finding {
+        let left = match its {
+            Some(_) => {
+                let goals = self.told.goals_since(trial.told);
+                let left = self.drop_its_work(trial);
+                self.told.hovers.extend(goals);
+                left
+            }
+            None => self.drop_trial(trial),
         };
-        self.check_begins();
-        let w = &mut self.w;
-        let (posted, resuming) = (replace(&mut w.asked.posted, NONE), w.resuming);
-        if posted != NONE {
-            w.resumed.push((posted, resuming));
-            w.stands_for_it.push(later.stand_in);
-            w.resuming = w.resumed.len() as u32 - 1;
+        left.does_not_count(Because::ItsNoAlone);
+        its.unwrap_or(no)
+    }
+
+    fn drop_its_work(&mut self, trial: Trial) -> Left {
+        let (mark, live) = (trial.mark, self.w.live);
+        self.wake_solved();
+        self.w.woken.clear();
+        self.w.woken_terms.clear();
+        for job in mark.jobs..self.mark().jobs {
+            let it = &self.w.jobs[job as usize];
+            assert!(matches!(it.work, Work::Done) || it.posted >= mark.jobs);
+            self.drop_job(job);
         }
-        let reads = if later.unread {
-            Reads::Nothing
-        } else {
-            Reads::EachPart
-        };
-        let levels = self.mark().levels;
-        // (the copies of a text in the branches of a face go on in the order of the branches)
-        let split = self.first_branch(cx).is_some();
-        let mut behind = if split {
-            take(&mut self.w.woken_terms)
-        } else {
-            VecDeque::new()
-        };
-        let ended = self.now.ends != 0 && !self.lifts.unended.contains(&self.now.ends);
-        let found = self.in_a_run(reads, |el| match ended {
-            true => el.until_it_ends(|el| (later.go)(el, when)),
-            false => (later.go)(el, when),
-        });
-        if split {
-            behind.append(&mut self.w.woken_terms);
-            self.w.woken_terms = behind;
+        self.w.failed.truncate(self.w.failed_before);
+        self.told.back_to(trial.told);
+        self.levels.back_to(trial.levels);
+        self.matches.back_to(trial.matches);
+        self.faces.back_to(trial.faces);
+        self.tasks.back_to(trial.tasks);
+        self.read.back_to(trial.read);
+        self.unifier.left_apart.truncate(trial.left[0]);
+        let from = trial.left[1].min(self.unifier.calls.len());
+        for (met, _) in self.unifier.calls.drain(from..) {
+            self.unifier.met.remove(&[met.a, met.b]);
         }
-        (self.w.walks, self.w.resuming, self.now) = (walks, resuming, now);
-        self.w.checks.truncate(outside as usize);
-        if self.ambient(cx).copied != 0 {
-            self.stay_in_their_copy(cx, levels);
-        }
-        let (Some(out), waits) = found? else {
-            return Ok(());
-        };
-        if self.leads_to(out.tm, later.stand_in) {
-            let at = self.origin(later.stand_in).at;
-            return Err(CannotInfer::TypeDependsOnTheTermItself.at(at));
-        }
-        let out = self.valued(cx, out);
-        match waits.filter(|_| !later.unread) {
-            _ if !self.is_open(later.stand_in) => {}
-            None => self.fill(later.stand_in, out),
-            Some(run) => self.stands_until(later.stand_in, run, out),
-        }
-        Ok(())
+        self.end_trial(trial);
+        Left(self.w.live < live)
     }
 }

@@ -1,150 +1,135 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of what holds a position in a map.
-from RattleGenerated.Prelude use ThisTarget
-mod Entries {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Hashed.Hashes use with_no_more
-from Rattle.std.crate.proofs.Collections.Hashed.Places use
-    from_gives, read, still_at, taken, then_lent, to_gives, written
-from Rattle.std.specs.Collections.Hashed use IsFor
-from Rattle.std.specs.Collections.RawMap use entries
-from Rattle.std.specs.Lemmas.Distinct use after_seeking
-from Rattle.std.specs.Lemmas.Hashed use no_key
+-- Each change leaves a table hashed, and a valid one valid.
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Traits.Cmp use IsEquivalence
+from Rattle.core.specs.Traits.Hash use IsFunction
+from Rattle.core.specs.Traits.Iterator.Counted use firsts
+from Rattle.std.specs.Collections.RawMap use
+    IsEmpty, IsHashed, IsValid, KeepsHashes, KeepsKeys, Puts, Raw, Rehashes, Takes, Writes, entries
+from Rattle.std.specs.Lemmas.Distinct use HasNoMore, moved, still_a_map, with_same_keys
+from Rattle.std.specs.Lemmas.Hashed use empty_is_map
+from native.List use length, set
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+use std.List.Permᴰ
 from std.Logic use inl, inr
-from std.Path use ap, refl, subst, ◌∙◌
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-key-returns :
-    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-key-returns-goal
-collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-key-returns g it fixed =
-    rw (it.fields_of-self.is, it.fields_of-self-map.is)
-      λ key is_of.
-        (read g.K-Eq.laws (it.invariant_of-self-map.is_valid fixed) _ (g.K-Eq.laws.congr key)
-          it.fields_of-self.slot _ it.used.ensures.value is_of).1
+mod _ {K V : Type 0} where
+  pub same_hashes : (raw : Raw K V) → KeepsHashes raw raw
+  same_hashes _ = record { each = λ slot entry holds. (slot, entry, holds, refl, λ _ leads. leads) }
 
-pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get-returns :
-    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get-returns-goal
-collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get-returns g it fixed =
-    rw (it.fields_of-self.is, it.fields_of-self-map.is)
-      λ key is_of.
-        (read g.K-Eq.laws (it.invariant_of-self-map.is_valid fixed) _ (g.K-Eq.laws.congr key)
-          it.fields_of-self.slot _ it.used.ensures.value is_of).0
+  pub then_keeps :
+      {old now new : Raw K V} → KeepsHashes old now → KeepsHashes now new → KeepsHashes old new
+  then_keeps first second = record {
+    each = λ slot entry holds.
+        let (next, own, held, key, leads) = second.each slot entry holds in
+        let (from, start, was, same, led) = first.each next own held in
+        (from, start, was, same ∙ key, λ number it. leads number (led number it));
+  }
 
-pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns :
-    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns-goal
-collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns g it fixed =
-    let lent = it.value_at.ensures in
-    rw (it.fields_of-self.is, it.end-self)
-      λ key is_of.
-        to_gives key _ _ it.value_at.result
-          (written g.K-Eq.laws (lent.was_valid fixed) _ (g.K-Eq.laws.congr key) lent.writes.1 is_of)
+  same_key : (list : List (K × V)) (index : ℕ) (key : K) (before after : V)
+      → HasAt list index (key, before)
+      → firsts (set list index (key, after)) ≡ firsts list
+  same_key [] _ _ _ _ _ = refl
+  same_key (_ ∷ _) zero _ _ _ found = grind only found
+  same_key (own ∷ rest) (suc index) key before after found =
+      ap (λ it. own.0 ∷ it) (same_key rest index key before after found)
 
-pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns-clause-goes_on :
-    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns-clause-goes_on-goal
-collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-get_mut-returns-clause-goes_on g it =
-    rw (it.fields_of-self.is, it.end-self)
-      (refl, λ key. still_at (g.K-PartialEq.eq key) it.value_at.ensures.writes.1)
+  pub by_writing : {slot : ℕ} {key : K} {before after : V} {old new : Raw K V}
+      → Writes slot (key, before) (key, after) old new
+      → KeepsKeys old new
+  by_writing {key = key} {before = before} {after = after} {old = old} it = record {
+    keys = ap firsts it.sets ∙ same_key (entries old) _ key before after it.was_at;
+    hashes = record {
+      each = λ slot entry holds. elim (it.holds slot entry holds) [
+        | inl (same, was) ↦ (slot, (key, before), was, ap (λ (own : K × V). own.0) same,
+            λ number. it.leads number slot)
+        | inr was ↦ (slot, entry, was, refl, λ number. it.leads number slot)
+      ];
+    };
+  }
 
-pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-into_mut-returns :
-    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-into_mut-returns-goal
-collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-into_mut-returns g it fixed =
-    let lent = it.value_at.ensures in
-    rw it.fields_of-self.is λ key is_of.
-      to_gives key _ _ it.value_at.result
-        (written g.K-Eq.laws (lent.was_valid fixed) _ (g.K-Eq.laws.congr key) lent.writes.1 is_of)
+mod _ {κ} {K V : Type 0} {hash : K → ℕ → Type κ} where
+  pub when_empty : (raw : Raw K V) → IsEmpty raw → IsHashed hash raw
+  when_empty _ empty = record { each = λ slot entry holds. absurd (empty.1 slot entry holds) }
 
-pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-insert-returns :
-    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-insert-returns-goal
-collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-insert-returns _ it fixed key is_of =
-    let (had, assigns) = from_gives (it.get_mut.ensures.value fixed key is_of) in
-    (grind only (had, it.replace.ensures.value), rw (← it.replace.ensures.unnamed-2) assigns)
+  pub still_hashed :
+      {old new : Raw K V} → KeepsHashes old new → IsHashed hash old → IsHashed hash new
+  still_hashed keeps hashed = record {
+    each = λ slot entry holds.
+        let (from, own, was, key, leads) = keeps.each slot entry holds in
+        let (number, gives, led) = hashed.each from own was in
+        (number, subst (λ it. hash it number) key gives, leads number led);
+  }
 
-pub collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-remove_entry-returns :
-    needs.collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-remove_entry-returns-goal
-collections-hash_map-entry-impl-OccupiedEntry-a-K-V-S-remove_entry-returns g it fixed =
-    rw it.fields_of-self.is λ key.
-      taken g.K-Eq.laws (it.take.ensures.was_valid fixed) _ (g.K-Eq.laws.congr key)
-        it.take.ensures.takes
+  pub after_putting : {number slot : ℕ} {entry : K × V} {old new : Raw K V}
+      → Puts number entry slot old new
+      → hash entry.0 number
+      → IsHashed hash old
+      → IsHashed hash new
+  after_putting {number} it is_hash hashed = record {
+    each = λ slot own holds. elim (it.hashes slot own holds) [
+      | inl (same, leads) ↦
+          (number, subst (λ (entry : K × V). hash entry.0 number) same is_hash, leads)
+      | inr (from, entry, was, key, leads) ↦
+          let (other, gives, led) = hashed.each from entry was in
+          (other, subst (λ it. hash it other) key gives, leads other led)
+    ];
+  }
 
-pub collections-hash_map-entry-impl-VacantEntry-a-K-V-S-key-returns-clause-is_new :
-    needs.collections-hash_map-entry-impl-VacantEntry-a-K-V-S-key-returns-clause-is_new-goal
-collections-hash_map-entry-impl-VacantEntry-a-K-V-S-key-returns-clause-is_new g it fixed =
-    rw it.fields_of-self.is (
-      no_key (g.K-PartialEq.eq it.fields_of-self.key) (entries it.fields_of-self.map.old)
-        (it.invariant_of-self.is_new.1 fixed))
+  pub after_writing : {slot : ℕ} {before after : K × V} {old new : Raw K V}
+      → Writes slot before after old new
+      → ((number : ℕ) → hash before.0 number → hash after.0 number)
+      → IsHashed hash old
+      → IsHashed hash new
+  after_writing {before = before} it alike hashed = record {
+    each = λ slot own holds. elim (it.holds slot own holds) [
+      | inl (same, was) ↦
+          let (number, gives, led) = hashed.each slot before was in
+          (number, subst (λ (entry : K × V). hash entry.0 number) same (alike number gives),
+            it.leads number slot led)
+      | inr was ↦
+          let (number, gives, led) = hashed.each slot own was in
+          (number, gives, it.leads number slot led)
+    ];
+  }
 
-pub collections-hash_map-entry-impl-VacantEntry-a-K-V-S-insert-returns :
-    needs.collections-hash_map-entry-impl-VacantEntry-a-K-V-S-insert-returns-goal
-collections-hash_map-entry-impl-VacantEntry-a-K-V-S-insert-returns g it fixed =
-    let key = it.fields_of-self.key in
-    let put = it.put-slot.ensures in
-    let lent = it.value_at.ensures in
-    rw it.fields_of-self.is (
-      then_lent g.K-Eq.laws key it.args.value _ _ _ it.value_at.result
-        (it.invariant_of-self.is_new.1 fixed) (put.inserts fixed)
-        (written g.K-Eq.laws (lent.was_valid fixed) _ (g.K-Eq.laws.congr key) lent.writes.1
-          (_, put.is_at, g.K-Eq.laws.refl key)))
+  pub not_moved : (raw : Raw K V) → Rehashes hash raw raw
+  not_moved _ = record { moves = Permᴰ.refl _; hashes = λ it. it }
 
-pub collections-hash_map-entry-impl-VacantEntry-a-K-V-S-2-insert_entry-returns-clause-goes_on :
-    needs.collections-hash_map-entry-impl-VacantEntry-a-K-V-S-2-insert_entry-returns-clause-goes_on-goal
-collections-hash_map-entry-impl-VacantEntry-a-K-V-S-2-insert_entry-returns-clause-goes_on g it =
-    rw it.fields_of-self.is (refl,
-      λ key same.
-        (_, it.put-slot.ensures.is_at, ap (g.K-PartialEq.eq key) same ∙ g.K-Eq.laws.refl key))
+mod _ {K V : Type 0} {eq : K → K → Bool} {hash : K → ℕ → Type 0} where
+  pub starts_valid : (raw : Raw K V) → IsEmpty raw → IsFunction hash → IsValid eq hash raw
+  starts_valid raw empty fixed = record {
+    is_map = empty_is_map (entries raw) (empty.0, ap length empty.0) fixed;
+    is_hashed = when_empty raw empty;
+  }
 
-pub collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns :
-    needs.collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns-goal
-collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns g it fixed key is_for =
-    elim it.after-match-self.branch [
-      | inl way ↦
-          let is = way.in-Occupied.is in
-          let lent =
-            way.get_mut.ensures.value fixed key (subst (IsFor g.K-PartialEq.eq key) is is_for) in
-          record {
-            if_occupied = λ _. (way.get_mut.result, way.modify.ensures.value,
-                rw (is, way.end-value) (from_gives lent));
-            if_vacant = λ e. absurd (grind only (e, is));
-          }
-      | inr way ↦ record {
-        if_occupied = λ e. absurd (grind only (e, way.in-Vacant.is));
-        if_vacant = λ _. grind only (way.in-Vacant.is, way.end-value);
-      }
-    ]
+  mod _ (laws : IsEquivalence eq) {old new : Raw K V} (valid : IsValid eq hash old) where
+    pub with_no_more :
+        HasNoMore (entries old) (entries new) → KeepsHashes old new → IsValid eq hash new
+    with_no_more fewer keeps = record {
+      is_map = still_a_map laws valid.is_map fewer;
+      is_hashed = still_hashed keeps valid.is_hashed;
+    }
 
-pub collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns-clause-goes_on :
-    needs.collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns-clause-goes_on-goal
-collections-hash_map-entry-impl-Entry-a-K-V-S-and_modify-returns-clause-goes_on _ it =
-    elim it.after-match-self.branch [
-      | inl way ↦ rw (way.in-Occupied.is, way.end-value) way.get_mut.ensures.goes_on
-      | inr way ↦ rw way.end-value (refl, λ _ is_for. is_for)
-    ]
+    pub with_its_keys : KeepsKeys old new → IsValid eq hash new
+    with_its_keys it = with_no_more (with_same_keys (entries old) (entries new) it.keys) it.hashes
 
-pub collections-hash_map-entry-impl-Iterator-for-ExtractIf-K-V-F-S-next-invariant_of-map :
-    needs.collections-hash_map-entry-impl-Iterator-for-ExtractIf-K-V-F-S-next-invariant_of-map-goal
-collections-hash_map-entry-impl-Iterator-for-ExtractIf-K-V-F-S-next-invariant_of-map g it = record {
-  is_valid = λ fixed.
-      with_no_more g.K-Eq.laws (it.invariant_of-self-map.is_valid fixed)
-        (after_seeking _ it.extract.ensures.seeks) it.extract.ensures.hashes;
-}
+    pub rehashed : Rehashes hash old new → IsValid eq hash new
+    rehashed it = record {
+      is_map = (moved laws valid.is_map it.moves).is_map;
+      is_hashed = it.hashes valid.is_hashed;
+    }
 
-pub collections-hash_set-methods-impl-Iterator-for-ExtractIf-K-F-S-next-invariant_of-map :
-    needs.collections-hash_set-methods-impl-Iterator-for-ExtractIf-K-F-S-next-invariant_of-map-goal
-collections-hash_set-methods-impl-Iterator-for-ExtractIf-K-F-S-next-invariant_of-map g it = record {
-  is_valid = λ fixed.
-      with_no_more g.K-Eq.laws (it.invariant_of-self-map.is_valid fixed)
-        (after_seeking _ it.extract_key.ensures.seeks) it.extract_key.ensures.hashes;
-}
-
--- ---- The dialect's
-
-pub collections-hash_map-by_position-impl-RawMap-K-V-entry_by-returns-in-Some :
-    needs.collections-hash_map-by_position-impl-RawMap-K-V-entry_by-returns-in-Some-goal
-collections-hash_map-by_position-impl-RawMap-K-V-entry_by-returns-in-Some _ it =
-    let (entry, (has, gave)) = it.find_by.ensures.found _ it.in-Some.is in
-    (refl, entry, (has, grind only gave))
-
-pub collections-hash_map-loose-impl-OccupiedEntry-a-K-V-into_mut-returns :
-    needs.collections-hash_map-loose-impl-OccupiedEntry-a-K-V-into_mut-returns-goal
-collections-hash_map-loose-impl-OccupiedEntry-a-K-V-into_mut-returns _ it =
-    rw (it.fields_of-self.is, ← it.end-value-field-1) (_, it.at_mut.ensures.writes)
+    pub after_taking : {slot : ℕ} {entry : K × V} → Takes slot entry old new → IsValid eq hash new
+    after_taking it = record {
+      is_map = record {
+        is_function = valid.is_map.is_function;
+        distinct = (moved laws valid.is_map it.moves).is_map.distinct.1;
+      };
+      is_hashed = still_hashed it.hashes valid.is_hashed;
+    }

@@ -1,303 +1,298 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How a thread that runs alone, with no event, comes to an end.
+-- The value of each MIR expression that an initializer's fold follows.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
-from RattleDenotation.Operations use abort, on_world, plain, reserve
-from RattleDenotation.Platform use Event
-from RattleDenotation.Program use Program, enter
-from RattleLanguage.MemoryOp use
-    MemoryAnswer, MemoryOp, allocate_stack, find_static, free_stack, load, store
-from RattleLanguage.Options use bind
-from RattleLanguage.Syntax use AbortKind, heap_overflow, type_overflow, user_abort
-from RattleLanguage.Value use Value
-from RattleLists.Cases use not_none, same_some
-from RattleMachine.Fairness use HasTurn, IsFair, NeverHalts, Run, mover
-from RattleMachine.History use Access, History, record_access
-from RattleMachine.Machine use
-    Outcome, State, Step, StepBy, Steps, aborted, cleans_up, ending, exhausts, faulted, first_step,
-    halted, halts, is_asleep, moves, no_steps, pauses, performs, returned, running, runs_out,
-    schedules, stopped, violates, wakes_up
-from RattleMachine.Thread use Thread, ThreadStep, at_node, calls, chooses, reserves, returns
-from RattleMachine.World use Sleeper, World, perform_plain, plain_access, refusals
-from RattleMemory.Memory use Memory, MemoryChoice, perform_memory
-from RattleMemory.Result use Result, done, impossible, undefined, ◌>>=◌
-from RattleMemory.ThreadLocals use cleanup
-from RattleTrees.Node use Choice, choose, fault, op, ret
-from RattleTrees.Tree use root
-from native.List use get_elem?
-from std.Bool use false, false≢true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from Prim.Native.Nat use ℕ, ◌^◌
+from Rattle.body.specs.Lowering use mir_ty, plain
+from Rattle.body.specs.Syntax use Place, Variable
+use Rattle.body.specs.Types
+from Rattle.lower.specs.Internal.Statics.Folds use HasLength, Held, IsNumber, held_by, two
+from Rattle.lower.specs.Lemmas.Folding.Blocks use Kept, after_required, finds_static, loads_stored
+from Rattle.lower.specs.Lemmas.Folding.Ending use done_first, same_done
+from Rattle.lower.specs.Lemmas.Folding.States use
+    Agrees, AllStand, IsSlot, Stage, Stands, at, context, watch
+from Rattle.lower.specs.Lemmas.Folding.Trees use Acts, Claim, acting, acts_on, acts_with_layout
+from RattleDenotation.Context use Action, as_pointer, concrete, has_type, usize_value
+from RattleDenotation.Expressions use Locals, evaluate, read, read_callee, read_known
+from RattleDenotation.Intrinsics use intrinsic_action
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use bind, repeat, traverse
+from RattleLanguage.Proofs.Layout use layout_sound
+from RattleLanguage.Proofs.Options use bind_found
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use
+    Constant, Constants, IntTy, aggregate_constant, function_constant, next_constant, no_constants,
+    scalar_constant, static_constant, table_constant, u8
+from RattleLanguage.Target use unsigned_word
+from RattleLanguage.Types use Concrete, a_const, array_of, as_const, lookup
+from RattleLanguage.Value use Pointer, Value, aggregate, fits, ptr, to_values, width
+from RattleLists.Cases use not_none, same_found, same_some
+from RattleLists.Traversals use traversed
+from RattleMemory.Memory use Memory, find_block, holds_static, load_bytes, pointer_into
+from native.Bool use eqb, ltb
+from std.Bool use false, true
+from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev pub IsSilent : MemoryOp → Type 0
-IsSilent (load _ _ _) = Unit
-IsSilent (store _ _ _ _) = Unit
-IsSilent (allocate_stack _ _) = Unit
-IsSilent (free_stack _ _) = Unit
-IsSilent (find_static _) = Unit
-IsSilent _ = ⊥
+pub is_pointer :
+    (value : Value) (pointer : Pointer) → as_pointer value ≡ some pointer → ptr pointer ≡ value
+is_pointer (ptr _) _ is = ap ptr (sym (same_some is))
+is_pointer _ _ never = absurd (not_none never)
 
-no_refusal : (o : MemoryOp) (answer : MemoryAnswer o) (trace : List Event)
-    → IsSilent o
-    → refusals o answer trace ≡ trace
-no_refusal (load _ _ _) _ _ _ = refl
-no_refusal (store _ _ _ _) _ _ _ = refl
-no_refusal (allocate_stack _ _) _ _ _ = refl
-no_refusal (free_stack _ _) _ _ _ = refl
-no_refusal (find_static _) _ _ _ = refl
-no_refusal _ _ _ never = absurd never
+is_const : (it : Concrete) (n : ℕ) → as_const it ≡ some n → a_const n ≡ it
+is_const (a_const _) _ is = ap a_const (sym (same_some is))
+is_const _ _ never = absurd (not_none never)
 
-pub done_first : {A B : Type 0} (first : Result A) (next : A → Result B) {b : B}
-    → (first >>= next) ≡ done b
-    → (a : A) × (first ≡ done a) × (next a ≡ done b)
-done_first (done a) _ rest = (a, refl, rest)
-done_first undefined _ never = absurd (cc only never)
-done_first impossible _ never = absurd (cc only never)
+has_bits : (ty : IntTy) (n : ℕ) → fits ty (pos n) ≡ true → ltb n (2 ^ width ty) ≡ true
+has_bits u8 _ small = grind_qf only small
+has_bits _ _ small = grind_qf only small
 
-pub same_done : {A : Type 0} {a b : A} → done a ≡ done b → a ≡ b
-same_done same = cc only same
+mod _ (s : Stage) where
+  mod _ (locals : Locals) (memory : Memory) where
+    -- It changes no memory.
+    pub record Yields (value : Mir.Rvalue) (Holds : Value → Type 0) : Type 1 where
+      pub acts : (Post : Claim Value)
+          → ((result : Value) → Holds result → Post result memory)
+          → Acts (watch s) (evaluate (context s) locals value) memory Post
 
--- What has to hold of each memory on the way, and of the result.
-pub record Watch : Type 1 where
-  pub program : Program
-  pub Kept : Memory → Type 0
-  pub Returns : Value → Type 0
-  pub no_cleanup :
-      (memory : Memory) (id : ℕ) → Kept memory → bind (get_elem? memory id) (cleanup 0 id) ≡ none
+    abbrev pub Reads : Mir.Operand → Constant → Type 0
+    Reads source it =
+        (value : Value) → read (context s) locals source ≡ some value → Stands s it value
 
-mod _ (watch : Watch) where
-  open watch use program, Kept, Returns, no_cleanup
+    abbrev pub ReadAll : List Mir.Operand → Constants → Type 0
+    ReadAll sources constants =
+        (values : List Value)
+        → traverse (read (context s) locals) sources ≡ some values
+        → AllStand s constants values
 
-  abbrev pub IsFine : Outcome → Type 0
-  IsFine (returned value) = Returns value
-  IsFine (aborted user_abort) = ⊥
-  IsFine (aborted heap_overflow) = ⊥
-  IsFine stopped = ⊥
-  IsFine _ = Unit
+    pub read_none : ReadAll [] no_constants
+    read_none _ is = subst (AllStand s no_constants) (same_some is) tt
 
-  pub record IsQuiet (world : World) : Type 0 where
-    pub awake : world.sleepers ≡ []
-    pub silent : world.trace ≡ []
-    pub kept : Kept world.memory
+    pub read_more :
+        (source : Mir.Operand) (sources : List Mir.Operand) (it : Constant) (others : Constants)
+        → Reads source it
+        → ReadAll sources others
+        → ReadAll (source ∷ sources) (next_constant it others)
+    read_more source sources it others first rest _ is =
+        let (value, values, has, have, same) = traversed _ source sources is in
+        subst⁻¹ (AllStand s (next_constant it others)) same (first value has, rest values have)
 
-  pub data Ends : State → Type 0 where
-    ended : (outcome : Outcome) (trace : List Event)
-        → IsFine outcome × (trace ≡ [])
-        → Ends (halted outcome trace)
-    goes_on : (thread : Thread) (world : World)
-        → IsQuiet world
-        → ((after : State) → StepBy program [ thread ] world 0 thread after → Ends after)
-        → Ends (running [ thread ] world)
+    pub read_two : (a b : Mir.Operand) (first second : Constant)
+        → Reads a first
+        → Reads b second
+        → ReadAll [ a, b ] (two first second)
+    read_two a b first second reads_a reads_b =
+        read_more a [ b ] first (next_constant second no_constants) reads_a
+          (read_more b [] second no_constants reads_b read_none)
 
-  pub record Settles (thread : Thread) (memory : Memory) : Type 0 where
-    pub within :
-        (world : World) → IsQuiet world → world.memory ≡ memory → Ends (running [ thread ] world)
+    pub an_operand : (source : Mir.Operand) (it : Constant)
+        → Reads source it
+        → Yields (Mir.operand source) (Stands s it)
+    an_operand source _ reads = record {
+      acts = λ _ post.
+          acts_on _ (read (context s) locals source) _
+            λ value has. acting _ _ (post value (reads value has));
+    }
 
-  -- What each step that the thread can take leads to.
-  abbrev pub Next : Thread → Memory → Type 0
-  Next (at_node (ret value) []) _ = Returns value
-  Next (at_node (ret value) (caller ∷ callers)) memory =
-      Settles (at_node (root (caller value)) callers) memory
-  Next (at_node fault _) _ = Unit
-  Next (at_node (choose arity next) callers) memory =
-      (choice : Choice arity) → Settles (at_node (root (next choice)) callers) memory
-  Next (at_node (op (inr invocation) next) callers) memory =
-      Settles (at_node (root (enter program invocation)) (next ∷ callers)) memory
-  Next (at_node (op (inl (abort type_overflow)) _) _) _ = Unit
-  Next (at_node (op (inl (reserve _)) next) callers) memory =
-      Settles (at_node (root (next tt)) callers) memory
-  Next (at_node (op (inl (on_world (plain o))) next) callers) memory =
-      IsSilent o
-      × ((choice : MemoryChoice o) (answer : MemoryAnswer o) (later : Memory)
-          → perform_memory program.declarations.target o choice memory ≡ done (answer, later)
-          → Kept later × Settles (at_node (root (next answer)) callers) later)
-  Next _ _ = ⊥
+    pub an_aggregate :
+        (ty : Mir.Ty) (variant : ℕ) (sources : List Mir.Operand) (constants : Constants)
+        → ReadAll sources constants
+        → Yields
+            (Mir.construct ty variant sources)
+            (Stands s (aggregate_constant ty variant constants))
+    an_aggregate ty _ sources _ read_all = record {
+      acts = λ _ post. acts_on _ (concrete (context s) ty) _ λ own has_own.
+          acts_on _ (traverse (read (context s) locals) sources) _
+            λ values have. acting _ _ (post _ (own, values, has_own, read_all values have, refl));
+    }
 
-  ends_well : (thread : Thread) (memory : Memory) (outcome : Outcome)
-      → Next thread memory
-      → ending 0 thread ≡ some outcome
-      → IsFine outcome
-  ends_well (at_node (ret _) []) _ _ fine is = subst IsFine (same_some is) fine
-  ends_well (at_node fault _) _ _ _ is = subst IsFine (same_some is) tt
-  ends_well (at_node (op (inl (abort type_overflow)) _) _) _ _ _ is = subst IsFine (same_some is) tt
-  ends_well (at_node (op (inl (abort _)) _) _) _ _ never _ = absurd never
-  ends_well _ _ _ _ never = absurd (not_none never)
+    pub a_table : (index : ℕ) → Yields (Mir.table_pointer index) (Stands s (table_constant index))
+    a_table index = record {
+      acts = λ _ post. acts_on _ (lookup s.environment index) _ λ witness has.
+          acting _ _ λ choice value is. post value (witness, choice.0, has, same_some is);
+    }
 
-  lacks_room :
-      (thread : Thread) (kind : AbortKind) → runs_out thread ≡ some kind → IsFine (aborted kind)
-  lacks_room thread user_abort never = absurd (grind only never)
-  lacks_room thread heap_overflow never = absurd (grind only never)
-  lacks_room _ _ _ = tt
+    are_known : (indices : List ℕ)
+        → traverse (read_known (context s) locals) (map Mir.known indices)
+          ≡ traverse (lookup s.environment) indices
+    are_known [] = refl
+    are_known (_ ∷ rest) = rw (are_known rest)
 
-  after_move : {before after : Thread} (memory : Memory)
-      → ThreadStep program before after
-      → Next before memory
-      → Settles after memory
-  after_move _ (chooses _ _ _ choice) next = next choice
-  after_move _ (reserves _ _ _) next = next
-  after_move _ (calls _ _ _) next = next
-  after_move _ (returns _ _ _) next = next
+    pub a_function : (id : ℕ) (indices : List ℕ)
+        → Yields
+            (Mir.function_pointer (Mir.function id (map Mir.known indices)))
+            (Stands s (function_constant id indices))
+    a_function id indices = record {
+      acts = λ _ post.
+          let name = Mir.function id (map Mir.known indices) in
+          acts_on _ (read_callee (context s) locals name) _ λ callee has.
+            let (arguments, have, same) =
+              bind_found (traverse (read_known (context s) locals) (map Mir.known indices)) _ has in
+            acting _ _ λ choice value is. post value (arguments, choice.0,
+              sym (are_known indices) ∙ have, rw (same_some same) (same_some is));
+    }
 
-  performed :
-      (o : MemoryOp) (choice : MemoryChoice o) (world : World) (answer : MemoryAnswer o)
-      (after : World)
-      → IsSilent o
-      → perform_plain program.declarations.target 0 o choice world ≡ done (answer, after)
-      → (perform_memory program.declarations.target o choice world.memory
-          ≡ done (answer, after.memory))
-        × (after.sleepers ≡ world.sleepers)
-        × (after.trace ≡ world.trace)
-  performed o choice world answer after is_silent is =
-      let (result, first, rest) = done_first _ _ is in
-      let (history, same) = recorded result (plain_access o result.0) rest in
-      (first ∙ λ i. done ((same i).0, (same i).1.memory), sym λ i. (same i).1.sleepers,
-        sym (λ i. (same i).1.trace) ∙ no_refusal o result.0 world.trace is_silent)
-    where
-      made : MemoryAnswer o × Memory → History → MemoryAnswer o × World
-      made result history = (result.0,
-          record world {
-            memory = result.1;
-            history = history;
-            trace = refusals o result.0 world.trace;
-          })
+    pub a_static : (id : ℕ)
+        → Kept s.first memory
+        → Yields (Mir.static_pointer id) (Stands s (static_constant id 0))
+    a_static id kept = record {
+      acts = λ Post post. acting _ _ (tt,
+          λ _ pointer later is.
+            let (found, has, last) = after_required (find_block (holds_static id) 0 memory) _ is in
+            let (position, start) =
+              finds_static s.program s.placement s.first s.loaded id memory found kept has in
+            let same : (pointer_into found.0 found.1.addresses.start, memory) ≡ (pointer, later) =
+              same_done last in
+            (subst (Kept s.first) (λ i. (same i).1) kept,
+              λ value is_value.
+                subst (Post value) (λ i. (same i).1)
+                  (post value (found.0, position,
+                    ap (λ address. ptr (pointer_into found.0 address)) (omega only start)
+                      ∙ (λ i. ptr (same i).0)
+                      ∙ same_some is_value))));
+    }
 
-      history_after : Option Access → Result History
-      history_after found = elim found [
-        | some new ↦ record_access 0 new world.history
-        | none ↦ done world.history
-      ]
+    pub an_address : (local : Mir.Local) (ty : Mir.Ty) (it : Constant)
+        → Reads (Mir.copy local) it
+        → Yields (Mir.address_of (Mir.deref (Mir.copy local) ty)) (Stands s it)
+    an_address local ty _ reads = record {
+      acts = λ _ post. acts_on _ (bind (locals local) as_pointer) _ λ pointer has.
+          let (value, is, points) = bind_found (locals local) as_pointer has in
+          acts_on _ (concrete (context s) ty) _ λ _ _.
+            acting _ _ (post _ (reads _ (is ∙ ap some (sym (is_pointer value pointer points)))));
+    }
 
-      recorded : (result : MemoryAnswer o × Memory) (found : Option Access)
-          → (history_after found >>= λ history. done (made result history)) ≡ done (answer, after)
-          → (history : History) × (made result history ≡ (answer, after))
-      recorded result found rest =
-          let (history, _, last) =
-            done_first (history_after found) (λ history. done (made result history)) rest in
-          (history, same_done {a = made result history} last)
+    is_word : (n : ℕ)
+        → has_type (context s) (usize_value (context s) n) Mir.usize ≡ true
+        → Stands s (scalar_constant Mir.usize n) (usize_value (context s) n)
+    is_word n typed =
+        let word = unsigned_word s.program.declarations.target in
+        let small : fits word (pos n) ≡ true = grind_qf only typed in
+        rw (has_bits word n small, small, typed) refl
 
-  after_step : (only : Thread) (world : World) {thread : Thread} {after : State}
-      → StepBy program [ only ] world 0 thread after
-      → IsQuiet world
-      → Next thread world.memory
-      → Ends after
-  after_step _ world (moves move) quiet next =
-      (after_move world.memory move next).within world quiet refl
-  after_step _ world (halts thread outcome is) quiet next =
-      ended _ _ (ends_well thread world.memory outcome next is, quiet.silent)
-  after_step _ world (performs (plain o) _ _ choice answer after is) quiet next =
-      let (in_memory, sleepers, trace) = performed o choice world answer after next.0 is in
-      let (kept, settles) = next.1 choice answer after.memory in_memory in
-      settles.within after
-        (record { awake = sleepers ∙ quiet.awake; silent = trace ∙ quiet.silent; kept = kept }) refl
-  after_step _ _ (violates _ _ _ _ _) quiet _ = ended _ _ (tt, quiet.silent)
-  after_step _ _ (exhausts thread is) quiet _ = ended _ _ (lacks_room thread _ is, quiet.silent)
-  after_step _ world (cleans_up _ id _ is) quiet _ =
-      absurd (not_none (sym (no_cleanup world.memory id quiet.kept) ∙ is))
-  after_step _ _ _ _ never = absurd never
+    pub a_number : (index n : ℕ)
+        → IsNumber s.terms index n
+        → Yields (Mir.const_value index) λ value.
+          has_type (context s) value Mir.usize ≡ true → Stands s (scalar_constant Mir.usize n) value
+    a_number index n is_number = record {
+      acts = λ _ post. acts_on _ (bind (lookup s.environment index) as_const) _ λ m has.
+          let (it, found, is) = bind_found (lookup s.environment index) as_const has in
+          let same : m ≡ n = cc only (is_const it m is, s.numbers index n it is_number found) in
+          acting _ _ (post _ (rw same (is_word n)));
+    }
 
-  pub by_step : (thread : Thread) (memory : Memory) → Next thread memory → Settles thread memory
-  by_step thread memory next = record {
-    within = λ world quiet same.
-        goes_on thread world quiet
-          λ after step. after_step thread world step quiet (subst⁻¹ (Next thread) same next);
+    pub an_array : (ty : Mir.Ty) (source : Mir.Operand) (n : ℕ) (Holds : Value → Type 0)
+        → HasLength s.terms ty n
+        → ((own : Concrete) (each : Value)
+            → concrete (context s) ty ≡ some own
+            → read (context s) locals source ≡ some each
+            → Holds (aggregate own 0 (to_values (repeat n each))))
+        → Yields (Mir.intrinsic (Mir.repeat ty) [ source ]) Holds
+    an_array ty source n Holds has_length holds = record {
+      acts = λ Post post. by_element Post post (read (context s) locals source) holds;
+    }
+      where
+        by_element : (Post : Claim Value)
+            → ((result : Value) → Holds result → Post result memory)
+            → (found : Option Value)
+            → ((own : Concrete) (each : Value)
+                → concrete (context s) ty ≡ some own
+                → found ≡ some each
+                → Holds (aggregate own 0 (to_values (repeat n each))))
+            → Acts
+                (watch s)
+                (bind
+                  (bind found λ value. some [ value ])
+                  (intrinsic_action (context s) (Mir.repeat ty)))
+                memory Post
+        by_element _ _ none _ = acting _ none tt
+        by_element Post post (some value) repeats = acts_on _ (concrete (context s) ty) _ (elim [
+          | array_of element count ↦ λ has_own.
+              let same = s.lengths ty n element count has_length has_own in
+              acts_on _ (layout_of s.program.declarations element) _ λ layout _.
+                acts_on _ (layout.encode 0 value) _ λ _ _. acting _ _ (
+                  post _ (
+                    subst
+                      (λ it.
+                        Holds (aggregate (array_of element count) 0 (to_values (repeat it value))))
+                      same (repeats _ value has_own refl)))
+          | _ ↦ λ _. acting _ none tt
+        ])
+
+    are_two : (own : Mir.Ty) (first second : Constant) (values : List Value)
+        → AllStand s (two first second) values
+        → (a : Value) × (b : Value) × ([ a, b ] ≡ values) × Stands s first a × Stands s second b
+    are_two _ _ _ [ a, b ] stand = (a, b, refl, stand.0, stand.1.0)
+    are_two _ _ _ [] never = absurd never
+    are_two _ _ _ [ _ ] never = absurd never.1
+    are_two _ _ _ (_ ∷ _ ∷ _ ∷ _) never = absurd never.1.1
+
+    mod _ (local : Mir.Local) (own : Mir.Ty) (first second : Constant)
+        (reads : Reads (Mir.copy local) (aggregate_constant own 0 (two first second))) where
+      words : (value : Value)
+          → locals local ≡ some value
+          → (ty : Concrete) × (a : Value) × (b : Value) × (aggregate ty 0 (to_values [ a, b ])
+              ≡ value)
+            × Stands s first a
+            × Stands s second b
+      words value has =
+          let (ty, values, _, stand, is) = reads value has in
+          let (a, b, same, stands_a, stands_b) = are_two own first second values stand in
+          (ty, a, b, ap (λ it. aggregate ty 0 (to_values it)) same ∙ is, stands_a, stands_b)
+
+      pub a_first_word : Yields (Mir.extract (Mir.copy local) 0 0) (Stands s first)
+      a_first_word = record {
+        acts = λ _ post. acts_on _ (locals local) _ λ value has.
+            let (_, a, _, is, stands, _) = words value has in
+            rw (← is) (acting _ _ (post a stands));
+      }
+
+      pub a_second_word : Yields (Mir.extract (Mir.copy local) 0 1) (Stands s second)
+      a_second_word = record {
+        acts = λ _ post. acts_on _ (locals local) _ λ value has.
+            let (_, _, b, is, _, stands) = words value has in
+            rw (← is) (acting _ _ (post b stands));
+      }
+
+  pub a_load : {Full : Place → Type 0} {held : Held} {locals : Locals} {memory : Memory}
+      → Agrees s Full held locals memory
+      → (x : Variable) (ty : Types.Ty) (it : Constant) → IsSlot s x ty
+      → held_by held x ≡ some it
+      → Yields locals memory
+          (Mir.load (Mir.deref (Mir.copy (at s x)) (mir_ty s.lang s.f plain ty)))
+          (Stands s it)
+  a_load {locals} {memory} agrees x ty it slot holds = record {
+    acts = λ Post post. acts_on _ (bind (locals (at s x)) as_pointer) _ λ pointer has.
+        let (value, is, points) = bind_found (locals (at s x)) as_pointer has in
+        let own = agrees.in_slots x ty value slot is in
+        let same_pointer : own.pointer ≡ pointer =
+          cc only (own.is_pointer, is_pointer value pointer points) in
+        let stored = own.encodes it holds in
+        acts_on _ (concrete (context s) (mir_ty s.lang s.f plain ty)) _ λ its has_type.
+          acts_with_layout _ (context s) its _ λ layout has_layout.
+            let same_layout : stored.layout ≡ layout =
+              same_found (rw (same_found stored.has_type has_type) at stored.has_layout)
+                has_layout in
+            acting _ _ (tt,
+              λ _ bytes later performed.
+                let (loaded, is_loaded, last) =
+                  done_first (load_bytes memory pointer layout.size layout.align) _ performed in
+                let same : (loaded, memory) ≡ (bytes, later) = same_done last in
+                let agree =
+                  loads_stored memory own.pointer stored.layout.size layout.align loaded
+                    stored.bytes (rw (same_pointer, same_layout) is_loaded) stored.stores in
+                let decodes : stored.layout.decode loaded ≡ some stored.value =
+                  ((layout_sound s.program.declarations stored.own stored.layout
+                      stored.has_layout).round_trip
+                    stored.value stored.nans stored.bytes loaded stored.encodes agree).0 in
+                (subst (Kept s.first) (λ i. (same i).1) agrees.kept,
+                  λ result decoded.
+                    let is_result : stored.value ≡ result =
+                      same_found decodes ((λ i. (same_layout i).decode (same i).0) ∙ decoded) in
+                    subst (Post result) (λ i. (same i).1)
+                      (post result (subst (Stands s it) is_result stored.stands))));
   }
-
-  -- ## Runs
-
-  abbrev ByIt : Thread → World → {before after : State} → Step program before after → Type 0
-  ByIt thread world {after} step =
-      ((after ≡ running [ thread ] world) × (mover step ≡ none))
-      ⊎ StepBy program [ thread ] world 0 thread after
-
-  own_step : (only thread : Thread) (world : World) (me : ℕ) {after : State}
-      → get_elem? [ only ] me ≡ some thread
-      → StepBy program [ only ] world me thread after
-      → StepBy program [ only ] world 0 only after
-  own_step only _ world zero {after} found step =
-      subst⁻¹ (λ it. StepBy program [ only ] world 0 it after) (same_some found) step
-  own_step _ _ _ (suc _) never _ = absurd (not_none never)
-
-  which_step :
-      (thread : Thread) (world : World) {before after : State} (step : Step program before after)
-      → world.sleepers ≡ []
-      → before ≡ running [ thread ] world
-      → ByIt thread world step
-  which_step thread world {after} (schedules threads its me moved found _ step) _ same =
-      let same_threads : threads ≡ [ thread ] = cc only same in
-      let same_world : its ≡ world = cc only same in
-      inr (
-        own_step thread moved world me
-          (subst (λ it. get_elem? it me ≡ some moved) same_threads found)
-          (subst (λ it. StepBy program [ thread ] it me moved after) same_world
-            (subst (λ it. StepBy program it its me moved after) same_threads step)))
-  which_step _ world (wakes_up _ its id asleep) awake same =
-      let same_world : its ≡ world = cc only same in
-      absurd (false≢true (
-        sym (ap (λ (it : List Sleeper). is_asleep (record world { sleepers = it }) id) awake)
-        ∙ subst (λ it. is_asleep it id ≡ _) same_world asleep))
-  which_step _ _ (pauses _) _ same = inl (same, refl)
-
-  stays_halted : {before after : State} (outcome : Outcome) (trace : List Event)
-      → Step program before after
-      → before ≡ halted outcome trace
-      → after ≡ halted outcome trace
-  stays_halted _ _ (pauses _) same = same
-  stays_halted _ _ _ never = absurd (cc only never)
-
-  still_ends : {before after : State} → Ends before → Step program before after → Ends after
-  still_ends (ended outcome trace fine) step =
-      subst⁻¹ Ends (stays_halted outcome trace step refl) (ended outcome trace fine)
-  still_ends {after} (goes_on thread world quiet next) step =
-      elim (which_step thread world step quiet.awake refl) [
-        | inl paused ↦ subst⁻¹ Ends paused.0 (goes_on thread world quiet next)
-        | inr own ↦ next after own
-      ]
-
-  abbrev pub Holds : State → Type 0
-  Holds (halted outcome trace) = IsFine outcome × (trace ≡ [])
-  Holds (running _ world) = Kept world.memory
-
-  holds_now : {state : State} → Ends state → Holds state
-  holds_now (ended _ _ fine) = fine
-  holds_now (goes_on _ _ quiet _) = quiet.kept
-
-  pub always_holds : {first last : State} → Steps program first last → Ends first → Holds last
-  always_holds (no_steps _) ends = holds_now ends
-  always_holds (first_step step rest) ends = always_holds rest (still_ends ends step)
-
-  mod _ (run : Run program) (fair : IsFair (λ _. false) run) where
-    moves_by : (thread : Thread) (world : World) (wait time : ℕ)
-        → world.sleepers ≡ []
-        → run.state time ≡ running [ thread ] world
-        → HasTurn (λ _. false) run 0 (wait + time)
-        → (at : ℕ) × StepBy program [ thread ] world 0 thread (run.state (suc at))
-    moves_by thread world zero time awake is turn =
-        elim (which_step thread world (run.step time) awake is) [
-          | inl paused ↦
-              let now : HasTurn (λ _. false) run 0 time =
-                subst (HasTurn (λ _. false) run 0) omega turn in
-              absurd (not_none (sym paused.1 ∙ (now (rw (is, awake) grind)).1))
-          | inr own ↦ (time, own)
-        ]
-    moves_by thread world (suc wait) time awake is turn =
-        let later = moves_by thread world wait (suc time) awake in
-        elim (which_step thread world (run.step time) awake is) [
-          | inl paused ↦ later paused.0 (subst (HasTurn (λ _. false) run 0) omega turn)
-          | inr own ↦ (time, own)
-        ]
-
-    pub halts_at_last :
-        {state : State} → Ends state → (time : ℕ) → run.state time ≡ state → ¬ (NeverHalts run)
-    halts_at_last (ended _ _ _) time is endless =
-        let (_, _, runs) = endless time in cc only (is, runs)
-    halts_at_last (goes_on thread world quiet next) time is endless =
-        let (later, is_later, turn) = fair.to_threads 0 time in
-        let after_wait : later ≡ later - time + time = omega only is_later in
-        let (at, step) =
-          moves_by thread world (later - time) time quiet.awake is
-            (subst (HasTurn (λ _. false) run 0) after_wait turn) in
-        halts_at_last (next (run.state (suc at)) step) (suc at) refl endless

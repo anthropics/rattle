@@ -1,1140 +1,463 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The command line over a library (docs/packaging.md §2.2): `antt check` resolves a file's
-//! imports through the project file ABOVE it — found from a relative path and a working directory
-//! inside the library, not only from absolute paths — reports imported modules' own errors in
-//! their files, and exits 1 when an import cycle passes through the file it was given. These go through the real file
-//! system and the built binary, which the in-process tests (`antt-elab`'s `tests/modules.rs`) do not.
+//! A checked file in part (docs/packaging.md §4.3a) under the command itself: a project with one failing proof, checked run after run over one cache directory. The
+//! planted cases are in antt-elab's own `tests/standing/in_part.rs`. Here: that what the command PRINTS and COUNTS of a module which it takes from such a file is what it prints and counts where it
+//! elaborates the module; that `antt report` tells such a file apart; that threads change nothing; and that the check of one file, and a print, go over such files as over no cache.
 
 mod common;
 
-use common::{LibSummary, lib_summary, own};
-use std::path::PathBuf;
+use serde_json::Value;
 use std::process::Command;
 
-fn basic() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface/libraries/basic")
+/// A project of one library `l` in a folder of its own, with cache directories in it, removed on drop.
+struct Project(std::path::PathBuf);
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
-#[test]
-fn check_finds_the_project_file_from_inside_the_library() {
-    // cwd = …/basic/src/App, argument relative: the project file is two directories UP from cwd
-    let out = Command::new(common::antt_program())
-        .env(
-            "ANTT_CACHE_DIR",
-            // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-            // test neither reads another build's artifacts nor depends on which test ran first)
-            option_env!("CARGO_TARGET_TMPDIR")
-                .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                .join(format!("antt-test-cache-{}", common::unique())),
-        )
-        .current_dir(basic().join("src/App"))
-        .args(["check", "Main.antt"])
-        .output()
-        .expect("antt runs");
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "{err}\n{}",
-        String::from_utf8_lossy(&out.stdout)
-    );
-    assert!(err.contains("1 declaration(s) admitted"), "{err}");
-    // and from the library root with a relative path below it
-    let out = Command::new(common::antt_program())
-        .env(
-            "ANTT_CACHE_DIR",
-            // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-            // test neither reads another build's artifacts nor depends on which test ran first)
-            option_env!("CARGO_TARGET_TMPDIR")
-                .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                .join(format!("antt-test-cache-{}", common::unique())),
-        )
-        .current_dir(basic())
-        .args(["check", "src/App/Hidden.antt"])
-        .output()
-        .expect("antt runs");
-    assert_eq!(out.status.code(), Some(1));
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        said.contains("has no `step` that can be named from here: it is private to"),
-        "{said}"
-    );
-}
+/// What a run of the command gave: the exit status, stdout, and stderr without the seconds.
+type Said = (Option<i32>, String, String);
 
-#[test]
-fn a_cycle_through_the_checked_file_is_located() {
-    // a two-file cycle through the file given: B's import of A is the cycle, A's import of B then
-    // says B has errors; A is not read a second time as its own dependency
-    let dir = std::env::temp_dir().join(format!("antt-cycle-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    common::write(dir.join("antt-project.json"), r#"{"name":"c"}"#).unwrap();
-    common::write(
-        dir.join("src/A.antt"),
-        "use c.B\nabbrev pub a : Type 1\na = Type 0\n",
-    )
-    .unwrap();
-    common::write(
-        dir.join("src/B.antt"),
-        "use c.A\nabbrev pub b : Type 1\nb = Type 0\n",
-    )
-    .unwrap();
-    let out = Command::new(common::antt_program())
-        .env(
-            "ANTT_CACHE_DIR",
-            // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-            // test neither reads another build's artifacts nor depends on which test ran first)
-            option_env!("CARGO_TARGET_TMPDIR")
-                .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                .join(format!("antt-test-cache-{}", common::unique())),
-        )
-        .args(["check"])
-        .arg(dir.join("src/A.antt"))
-        .output()
-        .expect("antt runs");
-    assert_eq!(out.status.code(), Some(1));
-    let (stdout, stderr) = (
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-    );
-    assert!(
-        stdout.contains("B.antt:1:5: Scope: module `c.A`: import cycle: c.A → c.B → c.A"),
-        "{stdout}"
-    );
-    assert!(
-        stdout.contains("A.antt:1:5: Scope: module `c.B`: has errors"),
-        "{stdout}"
-    );
-    assert!(
-        !stderr.contains("module `c.A` (imported)"),
-        "A must not be its own import: {stderr}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_library_file_named_prim_is_refused_as_a_module() {
-    // `Prim` is the built-in prelude's name, open in every file: a library's `src/Prim.antt` (or
-    // anything below `src/Prim/`) could never be imported — `use Prim.…` reads the prelude —
-    // so it is refused at its top instead of checked silently, and an import that looked for a
-    // user module of that name is told why it found the prelude
-    let dir = std::env::temp_dir().join(format!("antt-prim-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("src/Prim")).unwrap();
-    common::write(dir.join("antt-project.json"), r#"{"name":"p"}"#).unwrap();
-    common::write(
-        dir.join("src/Prim.antt"),
-        "pub data U : Type 0 where\n  u : U\n",
-    )
-    .unwrap();
-    common::write(
-        dir.join("src/Prim/Sub.antt"),
-        "data W : Type 0 where\n  w : W\n",
-    )
-    .unwrap();
-    common::write(
-        dir.join("src/UseIt.antt"),
-        "from Prim use U\nabbrev pub x : U\nx = u\n",
-    )
-    .unwrap();
-    let run = |file: &str| {
-        let out = Command::new(common::antt_program())
-            .env(
-                "ANTT_CACHE_DIR",
-                // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-                // test neither reads another build's artifacts nor depends on which test ran first)
-                option_env!("CARGO_TARGET_TMPDIR")
-                    .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                    .join(format!("antt-test-cache-{}", common::unique())),
-            )
-            .args(["check"])
-            .arg(dir.join(file))
-            .output()
-            .expect("antt runs");
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).to_string(),
-        )
-    };
-    let (code, stdout) = run("src/Prim.antt");
-    assert_eq!(code, Some(2), "{stdout}");
-    assert!(
-        stdout.contains("Prim.antt:1:1: NoModule: this file lies under library `p`'s `src/` as module `Prim`, which is not a usable module name"),
-        "{stdout}"
-    );
-    let (code, stdout) = run("src/Prim/Sub.antt");
-    assert_eq!(code, Some(2), "{stdout}");
-    assert!(
-        stdout.contains("as module `Prim.Sub`, which is not a usable module name"),
-        "{stdout}"
-    );
-    let (code, stdout) = run("src/UseIt.antt");
-    assert_eq!(code, Some(1), "{stdout}");
-    assert!(
-        stdout.contains(
-            "module `Prim` has no `U` that can be named from here (`Prim` is the built-in prelude"
-        ),
-        "{stdout}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// One name, one thing, on the real file system. A module whose header says `mod T` cannot also
-/// declare a data type `T`, and one whose header says `mod P` cannot declare a record `P`. So no
-/// module stands under a data type's name, where the names that antt makes for the type stand (`K.T.ap_c`). The
-/// verdict and the sentence are the same whichever file imports the two in whichever order, over an empty cache and
-/// over the cache that the other order has filled. A folder named like the data type is no bar while no `mod` line
-/// names it: here it holds other files and a core text (`x.core.antt` is no module of a library). The headers are
-/// what is tested, so they are written by hand.
-#[test]
-fn a_type_named_like_a_child_module_has_one_verdict_whatever_the_order_and_the_cache() {
-    let dir = std::env::temp_dir().join(format!("antt-one-name-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    for d in ["src/K/T/∂", "src/M", "src/Free/T/empty"] {
-        std::fs::create_dir_all(dir.join(d)).unwrap();
-    }
-    let types = "data U : Type 0 where\n  u : U\ndata T : Type 0 where\n  c : (f : U) → T\n";
-    let root =
-        "pub mod K\npub mod K1\npub mod K2\npub mod M\npub mod M1\npub mod M2\npub mod Free\n";
-    for (file, text) in [
-        ("antt-project.json", r#"{"name":"p"}"#.to_string()),
-        ("src/Lib.antt", root.to_string()),
-        ("src/K.antt", format!("pub mod T\n{types}")),
-        ("src/K/T.antt", "pub mod ∂\n".to_string()),
-        ("src/K/T/∂.antt", "pub mod c\n".to_string()),
-        (
-            "src/K/T/∂/c.antt",
-            "abbrev f : Type 1\nf = Type 0\n".to_string(),
-        ),
-        ("src/K1.antt", "use p.K\nuse p.K.T.∂.c\n".to_string()),
-        ("src/K2.antt", "use p.K.T.∂.c\nuse p.K\n".to_string()),
-        (
-            "src/M.antt",
-            "pub mod P\nrecord P : Type 1 where\n  encode : Type 0\n".to_string(),
-        ),
-        (
-            "src/M/P.antt",
-            "abbrev encode : Type 1\nencode = Type 0\n".to_string(),
-        ),
-        ("src/M1.antt", "use p.M\nuse p.M.P\n".to_string()),
-        ("src/M2.antt", "use p.M.P\nuse p.M\n".to_string()),
-        ("src/Free.antt", types.to_string()),
-        ("src/Free/T/empty/notes.txt", "no module here\n".to_string()),
-        (
-            "src/Free/T/x.core.antt",
-            "x : Type 1\nx = Type 0\n".to_string(),
-        ),
-    ] {
-        std::fs::write(dir.join(file), text).unwrap();
-    }
-    let run = |cache: &str, file: &str| {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join(cache))
-            .args(["check"])
-            .arg(dir.join(file))
-            .output()
-            .expect("antt runs");
-        let said = String::from_utf8_lossy(&out.stdout).to_string();
-        (
-            out.status.code(),
-            said + &String::from_utf8_lossy(&out.stderr),
-        )
-    };
-    // (`⋯`: what stands between the kind and the words depends on how long the line is)
-    let k = "K.antt:4:6: Scope: ⋯`T` is already a name of this module (a `mod` line declares a child module of that name)";
-    let m = "Scope: ⋯`P` is already a name of this module (a `mod` line declares a child module of that name)";
-    for (says, files) in [
-        (k, ["src/K.antt", "src/K1.antt", "src/K2.antt"]),
-        (m, ["src/M.antt", "src/M1.antt", "src/M2.antt"]),
-    ] {
-        // each over a cache of its own; then all over one cache, forward and backward
-        for (n, file) in files.iter().enumerate() {
-            let (code, said) = run(&format!("cold-{n}-{}", files[0].len()), file);
-            assert_eq!(code, Some(1), "{file}: {said}");
-            assert!(
-                says.split('⋯').all(|part| said.contains(part)),
-                "{file}: {said}"
-            );
-            assert!(
-                !said.contains("Internal") && !said.contains("part-way"),
-                "{file}: {said}"
-            );
-        }
-        for file in files.iter().chain(files.iter().rev()) {
-            let (code, said) = run("shared", file);
-            assert_eq!(code, Some(1), "{file}, warm: {said}");
-            assert!(
-                says.split('⋯').all(|part| said.contains(part)),
-                "{file}, warm: {said}"
-            );
-            assert!(
-                !said.contains("Internal") && !said.contains("part-way"),
-                "{file}, warm: {said}"
-            );
-        }
-    }
-    // a link to a folder of modules, named like the data type, is no bar either: no `mod` line names it (a check of
-    // the whole library refuses the link itself: the test below)
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::symlink;
-        std::fs::create_dir_all(dir.join("src/Z")).unwrap();
-        std::fs::create_dir_all(dir.join("src/L")).unwrap();
-        std::fs::write(
-            dir.join("src/Lib.antt"),
-            format!("{root}pub mod Z\npub mod L\n"),
-        )
-        .unwrap();
-        std::fs::write(dir.join("src/Z.antt"), "pub mod X\n").unwrap();
-        std::fs::write(dir.join("src/Z/X.antt"), "abbrev x : Type 1\nx = Type 0\n").unwrap();
-        std::fs::write(dir.join("src/L.antt"), types).unwrap();
-        symlink("../Z", dir.join("src/L/T")).unwrap();
-        let (code, said) = run("linked", "src/L.antt");
-        assert_eq!(code, Some(0), "{said}");
-        symlink("..", dir.join("src/Free/T/up")).unwrap();
-        symlink("..", dir.join("src/Free/T/again")).unwrap();
-        symlink(".", dir.join("src/Free/T/empty/here")).unwrap();
-    }
-    let (code, said) = run("free", "src/Free.antt");
-    assert_eq!(code, Some(0), "{said}");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// That rule takes nothing from the cache: a module that was checked, accepted and cached is refused by the next, warm,
-/// run once its header declares a child module named like one of its data types, and accepted again once
-/// the line is gone.
-#[test]
-fn a_child_module_declared_beside_a_cached_modules_data_type_is_seen_by_a_warm_run() {
-    let dir = std::env::temp_dir().join(format!("antt-one-name-warm-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src/C")).unwrap();
-    let c = "data U : Type 0 where\n  u : U\ndata T : Type 0 where\n  c : (f : U) → T\n";
-    for (file, text) in [
-        ("antt-project.json", r#"{"name":"p"}"#),
-        ("src/Lib.antt", "pub mod C\npub mod Top\n"),
-        ("src/C.antt", c),
-        ("src/Top.antt", "use p.C\n"),
-    ] {
-        std::fs::write(dir.join(file), text).unwrap();
-    }
-    let run = |what: &str| {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join("cache"))
-            .args(["check"])
-            .arg(dir.join(what))
-            .output()
-            .expect("antt runs");
-        let said = String::from_utf8_lossy(&out.stdout).to_string();
-        (
-            out.status.code(),
-            said + &String::from_utf8_lossy(&out.stderr),
-        )
-    };
-    let accepted = |when: &str| {
-        for what in ["", "src/Top.antt"] {
-            let (code, said) = run(what);
-            assert_eq!(code, Some(0), "{when}, {what}: {said}");
-        }
-    };
-    let refused = |when: &str| {
-        for what in ["", "src/Top.antt", ""] {
-            let (code, said) = run(what);
-            assert_eq!(code, Some(1), "{when}, {what}: {said}");
-            assert!(
-                said.contains("`T` is already a name of this module (a `mod` line declares a child module of that name)"),
-                "{when}, {what}: {said}"
-            );
-        }
-    };
-    accepted("at first");
-    for line in ["mod T\n", "pub mod T\n"] {
-        std::fs::write(dir.join("src/C/T.antt"), "abbrev f : Type 1\nf = Type 0\n").unwrap();
-        std::fs::write(dir.join("src/C.antt"), format!("{line}{c}")).unwrap();
-        refused(line);
-        std::fs::remove_file(dir.join("src/C/T.antt")).unwrap();
-        std::fs::write(dir.join("src/C.antt"), c).unwrap();
-        accepted(line);
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A module's file stands at its real place under its source root (docs/packaging.md §2.2). What only
-/// looks like part of the library is refused aloud, by a check of the library and by an import alike: a
-/// symbolic link that leads to anything but a file, and whatever is named `Thm.antt` and is no file. So
-/// a library is not reported accepted while a module that an import could name goes unchecked, no
-/// file has any number of names, and nothing waits on a FIFO. A link to a regular file is the module
-/// its own place names, for the library's check, for a check by its path and for an import. (The headers are
-/// written by hand. Each import has every `mod` line that it could ask for, so that the link alone is in its way.)
-#[cfg(unix)]
-#[test]
-fn what_only_looks_like_part_of_a_library_is_refused_aloud() {
-    use std::os::unix::fs::symlink;
-    let dir = std::env::temp_dir().join(format!("antt-links-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    for d in ["p/src/Z", "p/src/L", "ext/LL"] {
-        std::fs::create_dir_all(dir.join(d)).unwrap();
-    }
-    let one = "abbrev pub x : Type 1\nx = Type 0\n";
-    let data_t = "data T : Type 0 where\n  c : T\n";
-    let plain_l = "l : Type 1\nl = Type 0\n";
-    for (file, text) in [
-        ("p/antt-project.json", r#"{"name":"p"}"#),
-        ("p/src/Z.antt", "pub mod X\npub mod D\n"),
-        ("p/src/Z/X.antt", one),
-        ("p/src/Z/D.antt", data_t),
-        ("p/src/L.antt", plain_l),
-        ("p/src/Top.antt", ""),
-        ("ext/Bad.antt", "abbrev bad : Type 0\nbad = Type 0\n"),
-        (
-            "ext/Good.antt",
-            "use p.Z.X\nabbrev pub x : Type 1\nx = X.x\n",
-        ),
-        ("ext/Parent.antt", "pub mod T\n"),
-        ("ext/LL/T.antt", one),
-    ] {
-        std::fs::write(dir.join(file), text).unwrap();
-    }
-    let src = dir.join("p/src");
-    let fresh = std::cell::Cell::new(0);
-    // (under a deadline: a run that waits for ever fails this test, and does not hang the gate)
-    let antt = |cache: &str, args: &[&str], what: &str| {
-        let mut child = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join(cache))
-            .current_dir(dir.join("p"))
-            .args(args)
-            .arg(what)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .expect("antt runs");
-        let started = std::time::Instant::now();
-        while child.try_wait().expect("waited for").is_none() {
-            if started.elapsed() > std::time::Duration::from_secs(120) {
-                let _ = child.kill();
-                panic!("antt {args:?} {what} had not ended after two minutes");
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        let out = child.wait_with_output().expect("its output");
-        let said = String::from_utf8_lossy(&out.stdout).to_string();
-        (
-            out.status.code(),
-            said + &String::from_utf8_lossy(&out.stderr),
-        )
-    };
-    let run = |what: &str| {
-        fresh.set(fresh.get() + 1);
-        antt(&format!("cache-{}", fresh.get()), &["check"], what)
-    };
-    let module = |file: &str, text: &str| std::fs::write(src.join(file), text).unwrap();
-    let top = |text: &str| module("Top.antt", text);
-    // the root's header: `Z`, `L`, `Top`, and these
-    let root_with = |more: &[&str]| {
-        let lines = ["Z", "L", "Top"].iter().chain(more);
-        let lines: Vec<String> = lines.map(|m| format!("pub mod {m}\n")).collect();
-        module("Lib.antt", &lines.concat());
-    };
-    root_with(&[]);
-    let not_read = "a source root that holds a symbolic link to anything but a file, or something named like a module that is no file, is not read";
-    let through = "a symbolic link: no folder of modules is a link";
-    assert_eq!(run(".").0, Some(0));
-    // a link to a folder outside the root, with a module in it that is rejected
-    symlink("../../ext", src.join("Out")).unwrap();
-    let (code, said) = run(".");
-    assert_eq!(code, Some(2), "{said}");
-    assert!(
-        said.contains(not_read) && said.contains("`Out` is a symbolic link to a folder"),
-        "{said}"
-    );
-    root_with(&["Out"]);
-    module("Out.antt", "pub mod Bad\n");
-    top("use p.Out.Bad\n");
-    let (code, said) = run("src/Top.antt");
-    assert_eq!(code, Some(1), "{said}");
-    assert!(
-        said.contains("module `p.Out.Bad`: its file would be reached through")
-            && said.contains(through),
-        "{said}"
-    );
-    std::fs::remove_file(src.join("Out")).unwrap();
-    std::fs::remove_file(src.join("Out.antt")).unwrap();
-    root_with(&[]);
-    // a link to a folder of the library itself, below the top; one that leads back up
-    for (link, to, beside, import, shown) in [
-        (
-            "L/T",
-            "../Z",
-            ("L/T.antt", "pub mod X\n"),
-            "L.T.X",
-            "in L: `T` is a symbolic link to a folder",
-        ),
-        (
-            "L/up",
-            "..",
-            ("L/up.antt", "pub mod L\n"),
-            "L.up.L.up.Z.X",
-            "in L: `up` is a symbolic link to a folder",
-        ),
-    ] {
-        symlink(to, src.join(link)).unwrap();
-        let child = link.strip_prefix("L/").unwrap();
-        module("L.antt", &format!("pub mod {child}\n{plain_l}"));
-        module(beside.0, beside.1);
-        top(&format!("use p.{import}\n"));
-        let (code, said) = run("src/Top.antt");
-        assert_eq!(code, Some(1), "{link}: {said}");
-        assert!(said.contains(through), "{link}: {said}");
-        // (by its real name it is imported as ever, link or no link beside it)
-        top("use p.Z.X\nabbrev pub y : Type 1\ny = X.x\n");
-        assert_eq!(run("src/Top.antt").0, Some(0), "{link}");
-        let (code, said) = run(".");
-        assert_eq!(code, Some(2), "{link}: {said}");
-        assert!(said.contains(shown), "{link}: {said}");
-        std::fs::remove_file(src.join(link)).unwrap();
-        std::fs::remove_file(src.join(beside.0)).unwrap();
-        module("L.antt", plain_l);
-    }
-    // the folder beside a module is itself the link: `L` has no `mod` line for what is behind it, so that is no bar
-    // to a data type `T` of `L`, over the cache of a run before the link came and over an empty one
-    std::fs::remove_dir(src.join("L")).unwrap();
-    module("L.antt", data_t);
-    top("use p.L\n");
-    assert_eq!(antt("kept", &["check"], "src/Top.antt").0, Some(0));
-    symlink("../../ext/LL", src.join("L")).unwrap();
-    for (cache, what) in [
-        ("kept", "src/Top.antt"),
-        ("empty", "src/Top.antt"),
-        ("empty-2", "src/L.antt"),
-    ] {
-        let (code, said) = antt(cache, &["check"], what);
-        assert_eq!(code, Some(0), "{cache}, {what}: {said}");
-    }
-    // (and with the line no import reaches it)
-    module("L.antt", "pub mod T\n");
-    top("use p.L.T\n");
-    let (code, said) = run("src/Top.antt");
-    assert!(code == Some(1) && said.contains(through), "{said}");
-    std::fs::remove_file(src.join("L")).unwrap();
-    module("L.antt", plain_l);
-    // what leads to no file, whatever its name; what is named like a module and is no file
-    let fifo = |p: &std::path::Path| {
-        let made = Command::new("mkfifo").arg(p).status().expect("mkfifo runs");
-        assert!(made.success());
-    };
-    type Make<'a> = &'a dyn Fn(&std::path::Path);
-    let dangling: Make = &|p| symlink("nowhere", p).unwrap();
-    let to_itself: Make = &|p| symlink(p.file_name().unwrap(), p).unwrap();
-    let folder: Make = &|p| std::fs::create_dir(p).unwrap();
-    let no_file = "is a symbolic link that leads to no file";
-    root_with(&["Thm"]);
-    for (name, make, is) in [
-        ("Thm.antt", dangling, no_file),
-        ("Thm.antt", to_itself, no_file),
-        ("notes", dangling, no_file),
-        (
-            "Thm.antt",
-            &fifo as Make,
-            "is no regular file (a FIFO, a socket or a device)",
-        ),
-        ("Thm.antt", folder, "is a folder"),
-    ] {
-        make(&src.join(name));
-        top("use p.Thm\n");
-        let (code, said) = run("src/Top.antt");
-        assert_eq!(code, Some(1), "{name}: {said}");
-        if name == "Thm.antt" {
-            assert!(
-                said.contains("module `p.Thm`: ") && said.contains(&format!("Thm.antt {is}")),
-                "{said}"
-            );
-        }
-        let (code, said) = run(".");
-        assert_eq!(code, Some(2), "{name}: {said}");
-        assert!(
-            said.contains(not_read) && said.contains(&format!("`{name}` {is}")),
-            "{said}"
-        );
-        let entry = src.join(name);
-        std::fs::remove_file(&entry)
-            .or_else(|_| std::fs::remove_dir(&entry))
-            .unwrap();
-    }
-    // a link to a regular file is the module its place names, wherever it leads (its target imports
-    // a module of this library, which only a module of this library can)
-    root_with(&["A"]);
-    symlink("../../ext/Good.antt", src.join("A.antt")).unwrap();
-    top("use p.A\nabbrev pub y : Type 1\ny = A.x\n");
-    assert_eq!(run("src/Top.antt").0, Some(0));
-    assert_eq!(run("src/A.antt").0, Some(0));
-    // (given by its bare name from inside the root, too)
-    let bare = Command::new(common::antt_program())
-        .env("ANTT_CACHE_DIR", dir.join("bare"))
-        .current_dir(&src)
-        .args(["check", "A.antt"])
-        .output()
-        .expect("antt runs");
-    assert_eq!(bare.status.code(), Some(0), "{bare:?}");
-    let (code, said) = run(".");
-    assert_eq!(code, Some(0), "{said}");
-    // (seven: the root, `Z` and its two, `L`, `Top`, `A`)
-    assert!(
-        said.contains("src/A.antt: 1 declaration(s) admitted") && said.contains("7 module(s)"),
-        "{said}"
-    );
-    // (so the children that its `mod` lines declare stand under that place, not under its target's: for the library's
-    // check as for an import)
-    std::fs::remove_file(src.join("A.antt")).unwrap();
-    symlink("../../ext/Parent.antt", src.join("A.antt")).unwrap();
-    std::fs::create_dir(src.join("A")).unwrap();
-    module("A/T.antt", one);
-    top("use p.A.T\npub y : Type 1\ny = T.x\n");
-    for what in ["src/Top.antt", "src/A.antt", "src/A/T.antt", "."] {
-        let (code, said) = run(what);
-        assert_eq!(code, Some(0), "{what}: {said}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// An import that a refusal advises is listed in the report with the module's whole path, as the session names it, whatever the file's own line writes: the whole path, or a path
-/// that begins with the file's own child. antt's line is admitted where it is pasted.
-#[test]
-fn an_advised_import_names_the_module_whole() {
-    let dir = std::env::temp_dir().join(format!("antt-advised-import-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src/A")).unwrap();
-    let project = r#"{ "name": "lib" }"#;
-    common::write(dir.join("antt-project.json"), project).unwrap();
-    common::write(dir.join("src/Lib.antt"), "pub mod A\npub mod App\n").unwrap();
-    common::write(dir.join("src/A.antt"), "pub mod B\n").unwrap();
-    let b = "abbrev pub b1 : Type 1\nb1 = Type 0\nabbrev pub b2 : Type 1\nb2 = Type 0\n";
-    common::write(dir.join("src/A/B.antt"), b).unwrap();
-    let antt = |args: &[&str]| {
-        Command::new(common::antt_program())
-            .current_dir(&dir)
-            .args(args)
-            .output()
-            .expect("antt runs")
-    };
-    const BELOW: &str = "abbrev pub t : Type 1\nt = b2\n";
-    for (file, header) in [
-        ("src/App.antt", "from lib.A.B use b1\n"),
-        ("src/A.antt", "pub mod B\nfrom B use b1\n"),
-    ] {
-        common::write(dir.join(file), format!("{header}{BELOW}")).unwrap();
-        let out = antt(&["report", "--no-cache", file]);
-        let said = String::from_utf8_lossy(&out.stdout);
-        let report: serde_json::Value = serde_json::from_str(&said).expect(&said);
-        let t = (report["declarations"].as_array().unwrap().iter())
-            .find(|d| d["name"].as_str().is_some_and(|name| name.ends_with('t')))
-            .expect(&said);
-        let [import] = &t["errors"][0]["imports"].as_array().expect(&said)[..] else {
-            panic!("one import: {said}")
-        };
-        assert_eq!(import["module"], "lib.A.B", "{said}");
-        assert_eq!(import["names"], serde_json::json!(["b2"]), "{said}");
-        let line = import["line"].as_str().expect(&said);
-        common::write(dir.join(file), format!("{header}{line}\n{BELOW}")).unwrap();
-        let out = antt(&["check", "--no-cache", file]);
-        let told = String::from_utf8_lossy(&out.stdout);
-        assert_eq!(out.status.code(), Some(0), "{file}: {line}: {told}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A library whose source root is missing or empty makes `antt check` exit 2, even beside another library's refusal.
-#[test]
-fn a_library_that_cannot_be_checked_at_all_is_exit_2() {
-    let dir = std::env::temp_dir().join(format!("antt-mislaid-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("a")).unwrap();
-    let project = r#"{ "name": "a", "src": "a", "mounts": { "b": "b" } }"#;
-    common::lay_project(&dir, project);
-    let b = r#"{ "name": "b" }"#;
-    common::write(dir.join("b/antt-project.json"), b).unwrap();
-    common::write(dir.join("a/Lib.antt"), "x : Type 0\nx = nowhere\n").unwrap();
-    let check = || {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join("cache"))
-            .current_dir(&dir)
-            .args(["check", "."])
-            .output()
-            .expect("antt runs");
-        let said = String::from_utf8_lossy(&out.stderr).into_owned();
-        (out.status.code(), said)
-    };
-    let (code, said) = check();
-    assert_eq!(code, Some(2), "{said}");
-    assert!(
-        said.contains("library `b`: source root ./b/src does not exist"),
-        "{said}"
-    );
-    assert!(said.contains("1 rejected"), "{said}");
-    std::fs::create_dir_all(dir.join("b/src")).unwrap();
-    let (code, said) = check();
-    assert_eq!(code, Some(2), "{said}");
-    assert!(
-        said.contains("library `b`: no module under ./b/src"),
-        "{said}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// `antt check FILE` and `antt report FILE` exit 1 when a module that the file imports has a
-/// rejected declaration, although the file does not use that declaration. The module may be of
-/// the file's own library or of a dependency, imported directly or through another module, and
-/// the cache cold, warm or off. The closing line says so after the file's own counts. With the
-/// declaration gone, both exit 0.
-#[test]
-fn an_import_with_errors_fails_the_file_whichever_library_it_is_of() {
-    let dir = std::env::temp_dir().join(format!("antt-import-errors-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |rel: &str, text: &str| {
-        let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        common::write(p, text).unwrap();
-    };
-    let sound = "pub data Two : Type 0 where\n  ff tt : Two\n\nabbrev pub good : Two\ngood = tt\n";
-    let broken = format!("{sound}\nabbrev bad : Two\nbad = Two\n");
-    let user = |of: &str| format!("from {of} use Two, good\n\nabbrev pub x : Two\nx = good\n");
-    write(
-        "antt-project.json",
-        r#"{"name": "app", "src": "app", "mounts": {"base": "base", "mid": "mid"}}"#,
-    );
-    write(
-        "mid/antt-project.json",
-        r#"{"name": "mid", "src": ".", "mounts": {"base": "../base"}}"#,
-    );
-    write("base/antt-project.json", r#"{"name": "base", "src": "."}"#);
-    write("base/A.antt", &broken);
-    write("mid/M.antt", &user("base.A"));
-    write("app/Own.antt", &broken);
-    write("app/Direct.antt", &user("base.A"));
-    write(
-        "app/Through.antt",
-        "from mid.M use x\n\nabbrev pub y : Type 1\ny = Type 0\n",
-    );
-    write("app/Sibling.antt", &user("app.Own"));
-    let antt = |args: &[&str], file: &str| {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join("cache").join(file))
-            .args(args)
-            .arg(dir.join(file))
-            .output()
-            .expect("antt runs");
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).to_string(),
-            String::from_utf8_lossy(&out.stderr).to_string(),
-        )
-    };
-    let verdict = |file: &str| {
-        let (code, stdout, stderr) = antt(&["report"], file);
-        let report: serde_json::Value = serde_json::from_str(&stdout).expect(&stderr);
-        (code, report["verdict"].as_str().map(str::to_string))
-    };
-    let files = ["app/Direct.antt", "app/Through.antt", "app/Sibling.antt"];
-    for file in files {
-        // (the first run fills the file's cache, the second reads it)
-        for args in [
-            &["check"][..],
-            &["check"][..],
-            &["check", "--no-cache"][..],
-            &["check", "-j", "2"][..],
-        ] {
-            let (code, _, stderr) = antt(args, file);
-            assert_eq!(code, Some(1), "{file} {args:?}: {stderr}");
-            let last = stderr.lines().last().unwrap_or_default();
-            assert!(
-                last.contains(
-                    ": 1 declaration(s) admitted, 0 rejected, 0 with holes; not accepted: 1 imported module has errors (named above)"
-                ),
-                "{file} {args:?}: {stderr}"
-            );
-        }
-        assert_eq!(
-            verdict(file),
-            (Some(1), Some("rejected:user".to_string())),
-            "{file}"
-        );
-    }
-    write("base/A.antt", sound);
-    write("app/Own.antt", sound);
-    for file in files {
-        let (code, _, stderr) = antt(&["check"], file);
-        assert_eq!(code, Some(0), "{file}: {stderr}");
-        assert!(!stderr.contains("not accepted"), "{file}: {stderr}");
-        assert_eq!(
-            verdict(file),
-            (Some(0), Some("accepted".to_string())),
-            "{file}"
-        );
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A dotted name that looks like a module's path and is none. The library is spelled like a type of the prelude, `Id`, so
-/// `App`'s `Id.refl` is that type's constructor, written behind its type's name; the module `Id.refl` has a declaration that is
-/// refused. The file is accepted, and so is a file above it, and nothing is said of `Id.refl`: filling a cache, over it, without
-/// one, and with the imports checked side by side.
-#[test]
-fn a_mention_that_is_none_says_nothing_against_the_file() {
-    let dir = std::env::temp_dir().join(format!("antt-idle-mention-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    for (rel, text) in [
-        ("antt-project.json", r#"{"name":"Id"}"#),
-        (
-            "src/refl.antt",
-            "abbrev pub wrong : Type 0\nwrong = Type 0\n",
-        ),
-        (
-            "src/App.antt",
-            "abbrev pub it : (A : Type 0) → (a : A) → Id A a a\nit A a = Id.refl\n",
-        ),
-        ("src/Side.antt", "abbrev pub side : Type 1\nside = Type 0\n"),
-        (
-            "src/Over.antt",
-            "from Id.App use it\nfrom Id.Side use side\n\nabbrev pub over : (A : Type 0) → (a : A) → Id A a a\nover = it\n",
-        ),
-    ] {
-        let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        common::write(p, text).unwrap();
-    }
-    for file in ["src/App.antt", "src/Over.antt"] {
-        for (cache, args) in [
-            ("kept", &["check"][..]),
-            ("kept", &["check"][..]),
-            ("none", &["check", "--no-cache"][..]),
-            ("copies", &["check", "-j", "2"][..]),
-            ("copies", &["check", "-j", "2"][..]),
-            ("none", &["check", "--no-cache", "-j", "2"][..]),
-        ] {
-            let out = Command::new(common::antt_program())
-                .env("ANTT_CACHE_DIR", dir.join("cache").join(file).join(cache))
-                .args(args)
-                .arg(dir.join(file))
-                .output()
-                .expect("antt runs");
-            let said = format!(
-                "{file} {args:?}:\n{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            );
-            assert_eq!(out.status.code(), Some(0), "{said}");
-            assert!(
-                !said.contains("wrong") && !said.contains("refl.antt"),
-                "{said}"
-            );
-        }
-    }
-    // (the folder's check has every module for a root, and refuses that one)
-    let out = Command::new(common::antt_program())
-        .env("ANTT_CACHE_DIR", dir.join("cache/all"))
-        .arg("check")
-        .arg(&dir)
-        .output()
-        .expect("antt runs");
-    assert_eq!(out.status.code(), Some(1));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A hole in a dependency's module that the file does not use. Without `--allow-holes` the module
-/// has errors and the file is not accepted. With it `antt check` exits 0, and the closing line
-/// speaks of the import's hole after the file's own "0 with holes".
-#[test]
-fn an_imports_hole_is_on_the_closing_line() {
-    let dir = std::env::temp_dir().join(format!("antt-import-holes-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    for (rel, text) in [
-        (
-            "antt-project.json",
-            r#"{"name": "app", "src": "app", "mounts": {"base": "base"}}"#,
-        ),
-        ("base/antt-project.json", r#"{"name": "base", "src": "."}"#),
-        (
-            "base/A.antt",
-            "abbrev pub good : Type 1\ngood = Type 0\n\nabbrev later : Type 1\nlater = ?\n",
-        ),
-        (
-            "app/Main.antt",
-            "from base.A use good\n\nabbrev pub x : Type 1\nx = good\n",
-        ),
-    ] {
-        let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        common::write(p, text).unwrap();
-    }
-    let closing = |args: &[&str]| {
-        let out = Command::new(common::antt_program())
-            .args(args)
-            .arg(dir.join("app/Main.antt"))
-            .output()
-            .expect("antt runs");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        let last = stderr.lines().last().unwrap_or_default().to_string();
-        (out.status.code(), last)
-    };
-    let counts = ": 1 declaration(s) admitted, 0 rejected, 0 with holes; ";
-    let (code, last) = closing(&["check", "--no-cache"]);
-    assert_eq!(code, Some(1), "{last}");
-    assert!(
-        last.ends_with(&format!(
-            "{counts}not accepted: 1 imported module has errors (named above)"
-        )),
-        "{last}"
-    );
-    let (code, last) = closing(&["check", "--no-cache", "--allow-holes"]);
-    assert_eq!(code, Some(0), "{last}");
-    assert!(
-        last.ends_with(&format!("{counts}1 imported module has holes (see above)")),
-        "{last}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A library with a declared dependency on another (docs/packaging.md §2.2), through the binary:
-/// `antt check` on the dependent's project directory checks both libraries the file lists, the
-/// dependent's summary counting its own modules and saying how many of the dependency's it
-/// elaborated; `antt check FILE` on the dependent's file resolves the prefixed import; and an
-/// import of a project library the dependent does not declare is refused with the remedy.
-#[test]
-fn a_dependency_between_libraries_through_the_command_line() {
-    let dir = std::env::temp_dir().join(format!("antt-deps-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    for (rel, text) in [
-        (
-            "base/antt-project.json",
-            r#"{"name":"base","mounts":{"loose":"../loose"}}"#,
-        ),
-        ("loose/antt-project.json", r#"{"name":"loose"}"#),
-        (
-            "base/src/Data/Two.antt",
-            "pub data Two : Type 0 where\n  ff tt : Two\n",
-        ),
-        (
-            "base/src/Data/Flip.antt",
-            "from base.Data.Two use Two, ff, tt\n\nabbrev pub flip : Two → Two\nflip ff = tt\nflip tt = ff\n",
-        ),
-        (
-            "app/antt-project.json",
-            r#"{"name":"app","mounts":{"base":"../base"}}"#,
-        ),
-        (
-            "app/src/Main.antt",
-            "from base.Data.Flip use flip\nfrom base.Data.Two use Two, tt\n\nabbrev pub x : Two\nx = flip tt\n",
-        ),
-        ("app/src/Bad.antt.off", "use loose.K\n"),
-        ("loose/src/Lib.antt", "pub mod K\n"),
-        ("loose/src/K.antt", "abbrev k : Type 1\nk = Type 0\n"),
-    ] {
-        let p = dir.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        common::write(p, text).unwrap();
-    }
-    let antt = |args: &[&str], path: std::path::PathBuf| {
-        let out = Command::new(common::antt_program())
-            .env(
-                "ANTT_CACHE_DIR",
-                // (a fresh, private artifact cache per command, under cargo's target tmp dir: the
-                // test neither reads another build's artifacts nor depends on which test ran first)
-                option_env!("CARGO_TARGET_TMPDIR")
-                    .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-                    .join(format!("antt-test-cache-{}", common::unique())),
-            )
-            .args(args)
-            .arg(path)
-            .output()
-            .expect("antt runs");
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).to_string(),
-            String::from_utf8_lossy(&out.stderr).to_string(),
-        )
-    };
-    // the project, dependencies first: loose and base, then app (its root and 1 module, 1 declaration, over the 2
-    // modules of base that it imports, which the run has elaborated once, for both libraries)
-    let (code, stdout, stderr) = antt(&["check"], dir.join("app"));
-    assert_eq!(code, Some(0), "{stdout}\n{stderr}");
-    assert_eq!(
-        lib_summary(&stderr, "app"),
-        LibSummary {
-            deps: 2,
-            deps_loaded: 0,
-            ..own(2, 0, 1)
-        },
-        "{stderr}"
-    );
-    let cold = |lib| {
-        let s = lib_summary(&stderr, lib);
-        (s.modules, s.loaded)
-    };
-    // (base: its root, `Data` and the two under it; loose: its root and `K`)
-    assert_eq!((cold("base"), cold("loose")), ((4, 0), (2, 0)), "{stderr}");
-    // the file
-    let (code, stdout, stderr) = antt(&["check"], dir.join("app/src/Main.antt"));
-    assert_eq!(code, Some(0), "{stdout}\n{stderr}");
-    // `base` mounts `loose`, and `app` does not
-    std::fs::rename(
-        dir.join("app/src/Bad.antt.off"),
-        dir.join("app/src/Bad.antt"),
-    )
-    .unwrap();
-    common::lay_tree(&dir.join("app/src"));
-    let (code, stdout, _) = antt(&["check"], dir.join("app/src/Bad.antt"));
-    assert_eq!(code, Some(1));
-    assert!(
-        stdout.contains("add \"loose\", with its folder, to \"mounts\""),
-        "{stdout}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A key of the project file that antt does not read (`"mount"` for `"mounts"`) is ignored, and a check of
-/// the directory, and check, report, nf, type and info of a file, say so once on standard error. Exit status
-/// and standard output are those of the same project file without such keys. A standard error that
-/// cannot be written does not stop `report`.
-#[test]
-fn a_project_files_key_that_antt_does_not_read_is_ignored_aloud() {
-    let dir = std::env::temp_dir().join(format!("antt-unread-key-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    common::write(dir.join("src/Main.antt"), "abbrev x : Type 1\nx = Type 0\n").unwrap();
-    let run = |project: &str, args: &[&str], stderr: std::process::Stdio| {
-        common::write(dir.join("antt-project.json"), project).unwrap();
-        let out = Command::new(common::antt_program())
-            .current_dir(&dir)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(stderr)
-            .spawn()
-            .and_then(|child| child.wait_with_output())
-            .expect("antt runs");
-        // (standard output without a report's wall-clock figures)
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stdout: Vec<_> = (stdout.lines().filter(|l| !l.contains("micros")))
-            .map(str::to_string)
+impl Project {
+    fn new(tag: &str, files: &[(&str, &str)]) -> Project {
+        let dir = option_env!("CARGO_TARGET_TMPDIR")
+            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+            .join(format!("antt-in-part-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).expect("a directory");
+        let project = r#"{"name": "l"}"#;
+        std::fs::write(dir.join("antt-project.json"), project).expect("a file");
+        let p = Project(dir);
+        let mods: String = (files.iter())
+            .map(|(name, _)| format!("pub mod {name}\n"))
             .collect();
-        (
-            out.status.code(),
-            stdout,
-            String::from_utf8_lossy(&out.stderr).to_string(),
-        )
+        p.write("Lib", &mods);
+        for (name, text) in files {
+            p.write(name, text);
+        }
+        p
+    }
+
+    fn write(&self, module: &str, text: &str) {
+        std::fs::write(self.0.join(format!("src/{module}.antt")), text).expect("a file");
+    }
+
+    /// `antt ARGS` in the project's folder, over its cache directory `cache`; with none, `--no-cache`.
+    fn antt(&self, cache: Option<&str>, args: &[&str]) -> Said {
+        let mut c = Command::new(common::antt_program());
+        c.args(args)
+            .current_dir(&self.0)
+            .env_remove("ANTT_CACHE_DEBUG");
+        match cache {
+            Some(dir) => c.env("ANTT_CACHE_DIR", self.0.join(dir)),
+            None => c.arg("--no-cache"),
+        };
+        let out = c.output().expect("antt runs");
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        let timeless = (text(&out.stderr).lines())
+            .map(|l| l.rsplit_once(", in ").map_or(l, |(before, _)| before))
+            .collect::<Vec<_>>()
+            .join("\n");
+        (out.status.code(), text(&out.stdout), timeless)
+    }
+
+    /// The document of `antt report . -j 1`.
+    fn report(&self, cache: Option<&str>) -> Value {
+        let (_, stdout, stderr) = self.antt(cache, &["report", ".", "-j", "1"]);
+        serde_json::from_str(&stdout)
+            .unwrap_or_else(|e| panic!("no JSON ({e}):\n{stdout}\n{stderr}"))
+    }
+}
+
+const FAILS: &str = "abbrev pub good : Type 1\ngood = Type 0\n\nabbrev pub bad : Type 0\nbad = Type 0\n\nabbrev pub worse : Type 1\nworse = bad\n";
+const MENDED: &str = "abbrev pub good : Type 1\ngood = Type 0\n\nabbrev pub bad : Type 1\nbad = Type 0\n\nabbrev pub worse : Type 1\nworse = bad\n";
+
+/// One module with a failing proof; modules that use what is admitted of it, that wait for the proof, that wait for one that waits, and that stand whole above one that waits; and one by itself.
+const LOOP: [(&str, &str); 7] = [
+    ("A", FAILS),
+    (
+        "Q",
+        "from l.A use good\n\nabbrev pub q : Type 1\nq = good\n",
+    ),
+    (
+        "S",
+        "from l.A use good, bad\n\nabbrev pub fine : Type 1\nfine = good\n\nabbrev pub waits : Type 1\nwaits = bad\n",
+    ),
+    (
+        "S1",
+        "from l.A use good, bad\n\nabbrev pub x : Type 1\nx = good\n\nabbrev pub y : Type 1\ny = bad\n\nabbrev pub z : Type 1\nz = y\n",
+    ),
+    (
+        "K",
+        "from l.S use fine\n\nabbrev pub k : Type 1\nk = fine\n",
+    ),
+    (
+        "K2",
+        "from l.S use waits\n\nabbrev pub further : Type 1\nfurther = waits\n",
+    ),
+    ("D", "pub data U : Type 0 where\n  u : U\n"),
+];
+
+/// What the library's summary line counts: its modules, the declarations admitted and not, the modules with errors, and of these those that only wait for other modules.
+fn counts(stderr: &str) -> (usize, usize, usize, usize, usize) {
+    let sums = common::lib_summary(stderr, "l");
+    (
+        sums.modules,
+        sums.admitted,
+        sums.rejected,
+        common::summary_num(stderr, " with errors"),
+        common::summary_num(stderr, " with no error of their own"),
+    )
+}
+
+const CHECK: [&str; 4] = ["check", ".", "-j", "1"];
+
+/// What `antt check DIR` prints of the declarations that were not admitted, its exit status and the sums of its last line are the same in every run: over no cache; from nothing; with nothing
+/// edited, where only the failing module is made again and what waits for it stands as judged; without the record, where those modules are visited and left unopened; with a comment in
+/// the modules above one that waits, which are then made from their texts, so that it is loaded; after a comment
+/// in the failing module. (Until a module could be taken from a file in part, "taken from its file" meant "nothing to count but what was admitted".) The mend is taken up at once.
+#[test]
+fn the_command_prints_and_counts_the_same_in_every_run() {
+    let p = Project::new("loop", &LOOP);
+    let fresh = p.antt(None, &CHECK);
+    assert_eq!(fresh.0, Some(1), "{}", fresh.2);
+    assert_eq!(counts(&fresh.2), (8, 6, 6, 4, 3), "PREMISE: {}", fresh.2);
+    let as_fresh = |what: &str| {
+        let said = p.antt(Some("cache"), &CHECK);
+        assert_eq!((said.0, &said.1), (fresh.0, &fresh.1), "{what}: {}", said.2);
+        assert_eq!(counts(&said.2), counts(&fresh.2), "{what}: {}", said.2);
+        said.2
     };
-    let with = r#"{"comment":"x","name":"app","mount":{}}"#;
-    let without = r#"{"name":"app"}"#;
-    let note = ": note: antt ignores the key \"comment\", the key \"mount\" (mistyped?). It reads only \"name\", \"src\", \"mounts\", \"native-extensions\", \"axioms\", \"edition\"";
-    for args in [
-        &["check", "--no-cache", "."][..],
-        &["check", "--no-cache", "src/Main.antt"],
-        &["report", "--no-cache", "src/Main.antt"],
-        &["nf", "--no-cache", "src/Main.antt", "x"],
-        &["type", "--no-cache", "src/Main.antt", "x"],
-        // (at `x`, after its mark)
-        &["info", "--no-cache", "src/Main.antt:1:8"],
-    ] {
-        let piped = std::process::Stdio::piped;
-        let (noted, plain) = (run(with, args, piped()), run(without, args, piped()));
-        assert_eq!(plain.0, Some(0), "{args:?}: {}", plain.2);
-        assert_eq!((noted.0, &noted.1), (plain.0, &plain.1), "{args:?}");
-        // (one line of its own, with the file named from the working directory)
-        let files: Vec<_> = (noted.2.lines().filter_map(|l| l.strip_suffix(note))).collect();
-        assert!(
-            matches!(files[..], ["antt-project.json" | "./antt-project.json"]),
-            "{args:?}: {}",
-            noted.2
+    as_fresh("from nothing");
+    let second = as_fresh("the second run");
+    assert_eq!(as_fresh("the third run"), second);
+    // a module that waits says in its own line what was admitted of it and what was not
+    let own_line = |stderr: &str, file: &str| -> String {
+        let mut lines = stderr.lines().filter(|l| l.contains(file));
+        lines
+            .next_back()
+            .unwrap_or_else(|| panic!("no line of {file} in:\n{stderr}"))
+            .to_string()
+    };
+    let line = own_line(&second, "src/S1.antt");
+    assert!(
+        line.contains("1 declaration(s) admitted, 2 rejected")
+            && line.contains("unchanged since it was last checked"),
+        "{line}"
+    );
+    std::fs::remove_file(p.0.join("cache/judged")).expect("a record lay there");
+    as_fresh("without the record");
+    for (name, text) in LOOP.iter().filter(|(name, _)| ["K", "K2"].contains(name)) {
+        p.write(name, &format!("{text}-- a comment\n"));
+    }
+    let opened = as_fresh("what stands above a module that waits is made again");
+    assert!(
+        own_line(&opened, "src/S.antt").contains("loaded from the cache"),
+        "PREMISE: it is loaded: {opened}"
+    );
+    p.write("A", &format!("{FAILS}-- a comment\n"));
+    as_fresh("a comment in the failing module");
+    p.write("A", MENDED);
+    let mended = p.antt(Some("cache"), &CHECK);
+    assert_eq!(mended.0, Some(0), "{}{}", mended.1, mended.2);
+    assert_eq!(counts(&mended.2), (8, 12, 0, 0, 0), "{}", mended.2);
+}
+
+/// `antt report DIR`: of every module the same verdict, the same counts and the same rows for what was not admitted, over no cache and over files in part, on each road. And it tells such a file
+/// apart: where it is written, and of every module whether its own file rests on one.
+#[test]
+fn the_report_has_the_same_rows_and_tells_a_file_in_part_apart() {
+    let p = Project::new("report", &LOOP);
+    let fresh = p.report(None);
+    let module = |doc: &Value, name: &str| -> Value {
+        (doc["modules"].as_array().expect("modules").iter())
+            .find(|m| m["name"] == name)
+            .unwrap_or_else(|| panic!("{name} is not reported"))
+            .clone()
+    };
+    // (a module's "declaration_reports" are of its declarations that are not simply admitted)
+    let amiss =
+        |m: &Value| -> Vec<Value> { m["declaration_reports"].as_array().expect("a list").clone() };
+    let names = ["l.A", "l.Q", "l.S", "l.S1", "l.K", "l.K2", "l.D"];
+    let mut found = Vec::new();
+    for run in 1..=3 {
+        let doc = p.report(Some("cache"));
+        assert_eq!(
+            (&doc["verdict"], &doc["exit_status"]),
+            (&fresh["verdict"], &fresh["exit_status"]),
+            "run {run}"
         );
-        assert!(!plain.2.contains("antt ignores"), "{args:?}: {}", plain.2);
+        for sum in [
+            "admitted",
+            "not_admitted",
+            "modules_with_errors",
+            "modules_only_waiting",
+        ] {
+            let of = |doc: &Value| doc["libraries"][0]["sums"][sum].clone();
+            assert!(of(&fresh).is_u64(), "PREMISE: {sum}");
+            assert_eq!(of(&doc), of(&fresh), "{sum}, run {run}");
+        }
+        for name in names {
+            let (now, first) = (module(&doc, name), module(&fresh, name));
+            assert_eq!(now["verdict"], first["verdict"], "{name}, run {run}");
+            assert_eq!(now["counts"], first["counts"], "{name}, run {run}");
+            assert_eq!(amiss(&now), amiss(&first), "{name}, run {run}");
+            assert!(
+                name != "l.S1" || amiss(&now).len() == 2,
+                "PREMISE: there are rows to hold"
+            );
+            // (what a run comes to where the very bytes lie already is not written again)
+            assert_eq!(
+                now["checked_file"]["file_written"],
+                run == 1,
+                "{name}, run {run}"
+            );
+            let rests = !["l.A", "l.D"].contains(&name);
+            let in_part = ["l.A", "l.S", "l.S1", "l.K2"].contains(&name);
+            assert_eq!(now["checked_file"]["in_part"], in_part, "{name}, run {run}");
+            assert_eq!(
+                now["checked_file"]["over_a_file_in_part"], rests,
+                "{name}, run {run}"
+            );
+        }
+        let of = |key: &str| -> Vec<String> {
+            (names.iter())
+                .map(|name| {
+                    module(&doc, name)["checked_file"][key]
+                        .as_str()
+                        .expect("a word")
+                        .to_string()
+                })
+                .collect()
+        };
+        found.push((of("found"), of("wrote")));
     }
-    let full = || std::fs::OpenOptions::new().write(true).open("/dev/full");
-    if let (Ok(a), Ok(b)) = (full(), full()) {
-        let args = &["report", "--no-cache", "src/Main.antt"][..];
-        let (noted, plain) = (run(with, args, a.into()), run(without, args, b.into()));
-        assert_eq!((noted.0, noted.1), (plain.0, plain.1));
+    let (whole, part) = ("a-checked-file", "a-checked-file-in-part");
+    assert_eq!(found[0].1, [part, whole, part, part, whole, part, whole]);
+    for later in &found[1..] {
+        assert_eq!(later.0, ["stands-as-judged"; 7]);
+        assert_eq!(later.1, ["nothing"; 7]);
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Project files that each declare one library. `app` mounts `base` at `R.b`, so its texts write that path and cannot write `base`. A library with an empty root mounts both, for one run over them.
+/// THREADS change nothing: `-j 4` prints what `-j 1` prints, on both streams, from nothing and over the files that either has left. The directories are
+/// held to one another too.
 #[test]
-fn a_project_file_mounts_another_project_at_a_path() {
-    let dir = std::env::temp_dir().join(format!("antt-mounted-{}", common::unique()));
-    for (rel, text) in [
-        (
-            "antt-project.json",
-            r#"{"name": "all", "mounts": {"app": "app", "base": "base"}}"#,
-        ),
-        ("src/Lib.antt", ""),
-        (
-            "app/antt-project.json",
-            r#"{"name": "app", "src": ".", "mounts": {"R.b": "../base"}}"#,
-        ),
-        ("base/antt-project.json", r#"{"name": "base"}"#),
-        ("base/src/M.antt", "abbrev pub x : Type 1\nx = Type 0\n"),
-        (
-            "app/ByPath.antt",
-            "from R.b.M use x\n\nabbrev y : Type 1\ny = x\n",
-        ),
-    ] {
-        std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
-        common::write(dir.join(rel), text).unwrap();
+fn with_threads_the_command_says_the_same() {
+    let mut files: Vec<(String, String)> = LOOP
+        .iter()
+        .map(|(name, text)| (name.to_string(), text.to_string()))
+        .collect();
+    for k in 0..12 {
+        files.push((format!("W{k}"), format!("from l.A use good, bad\n\nabbrev pub fine{k} : Type 1\nfine{k} = good\n\nabbrev pub waits{k} : Type 1\nwaits{k} = bad\n")));
+        files.push((
+            format!("V{k}"),
+            format!("from l.W{k} use fine{k}\n\nabbrev pub v{k} : Type 1\nv{k} = fine{k}\n"),
+        ));
     }
-    let check = |what: &str| {
-        let out = Command::new(common::antt_program())
-            .args(["check", "--no-cache", what])
-            .current_dir(&dir)
-            .output()
-            .expect("antt runs");
-        let said = [out.stdout, out.stderr].concat();
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&said).into_owned(),
-        )
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(name, text)| (&name[..], &text[..]))
+        .collect();
+    let p = Project::new("copies", &files);
+    let with = |cache: &str, jobs: &str| p.antt(Some(cache), &["check", ".", "-j", jobs]);
+    let left = |cache: &str| -> Vec<(String, Vec<u8>)> {
+        let mut all: Vec<_> = (std::fs::read_dir(p.0.join(cache))
+            .expect("a directory")
+            .flatten())
+        .filter(|e| e.path().is_file())
+        .map(|e| {
+            (
+                e.file_name().to_string_lossy().into_owned(),
+                std::fs::read(e.path()).expect("read"),
+            )
+        })
+        .collect();
+        all.sort();
+        all
     };
-    for (what, words) in [
-        (".", "3 libraries checked together"),
-        ("app", "2 libraries checked together"),
-        ("base/src", "1 library checked together"),
-        ("app/ByPath.antt", "1 declaration(s) admitted"),
-    ] {
-        let (code, said) = check(what);
-        assert!(code == Some(0) && said.contains(words), "{what}: {said}");
+    for run in 1..=3 {
+        let (one, four) = (with("one", "1"), with("four", "4"));
+        assert_eq!(one.0, Some(1), "run {run}");
+        assert_eq!(four, one, "run {run}");
+        let (one, four) = (left("one"), left("four"));
+        let differ: Vec<&String> = (one.iter().zip(&four))
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| &a.0)
+            .collect();
+        assert!(
+            one.len() == four.len() && differ.is_empty(),
+            "run {run}: {differ:?}"
+        );
     }
-    common::write(dir.join("app/ByName.antt"), "from base.M use x\n").unwrap();
-    let (code, said) = check("app/ByName.antt");
-    assert!(
-        code == Some(1) && said.contains("mounted here, at `R.b`"),
-        "{said}"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
+    // (the failing module's file in part is there)
+    let bytes = std::fs::read(p.0.join("four/l.A.oantt")).expect("a file");
+    let head = antt_elab::artifact::Header::parse(&bytes).expect("a head");
+    assert_eq!(head.refused, ["bad"]);
+    // and each over what the other has left
+    assert_eq!(with("one", "4"), with("four", "1"));
+    // an edit to every module that waits, so that there is work above the refusal
+    for (name, text) in files.iter().filter(|(name, _)| name.starts_with('W')) {
+        p.write(name, &format!("{text}-- a comment\n"));
+    }
+    let (one, four) = (with("one", "1"), with("four", "4"));
+    assert_eq!(four, one);
 }
 
+/// The check of ONE FILE, and a print, over a directory that a check of the whole project has filled: they say what they say over no cache. `K2` waits for a name that was itself skipped; `K` is admitted
+/// whole over a module that is not; `S` has a skip of its own.
 #[test]
-fn the_named_files_lines_come_first() {
-    let dir = std::env::temp_dir().join(format!("antt-first-{}", common::unique()));
-    std::fs::create_dir_all(&dir).expect("a folder");
-    common::scratch_project(&dir);
-    let noted = "abbrev pub u : Type 1\nu = Type 0\n\npub v : Type 1\nunfolding u\nv = u\n\nbad : u\nbad = u\n\nabbrev open_level : Type _\nopen_level = ?\n";
-    common::write(dir.join("A.antt"), noted).expect("a module");
-    let text = "from scratch.A use v\n\nwrong : v\nwrong = v\n";
-    common::write(dir.join("B.antt"), text).expect("a module");
-    let out = (Command::new(common::antt_program()).args([
-        "check",
-        "--no-cache",
-        "--allow-holes",
-        "B.antt",
-    ]))
-    .current_dir(&dir)
-    .output()
-    .expect("antt runs");
-    let [said, err] = [&out.stdout, &out.stderr].map(|it| String::from_utf8_lossy(it));
-    let at = |place: &str| said.find(place).unwrap_or_else(|| panic!("{said}"));
-    assert!(at("B.antt:3") < at("A.antt:9"), "{said}");
-    assert!(!said.contains("A.antt:5"), "{said}");
-    assert!(said.contains("(in `open_level`)"), "{said}");
-    assert!(
-        err.contains("B.antt: note: 1 note(s) or warning(s) in 1"),
-        "{err}"
+fn the_check_of_one_file_and_a_print_go_over_files_in_part_as_over_no_cache() {
+    let p = Project::new("one-file", &LOOP);
+    p.antt(Some("cache"), &CHECK);
+    p.antt(Some("cache"), &CHECK);
+    // (what is said of the cache itself is a note of its own, or stands behind the first semicolon of a line of stderr)
+    let of_the_text = |said: Said| -> Said {
+        let lines: Vec<&str> = (said.2.lines())
+            .filter(|l| !l.contains("admitted on trust, from the cache"))
+            .map(|l| l.split_once("; ").map_or(l, |(before, _)| before))
+            .collect();
+        (said.0, said.1, lines.join("\n"))
+    };
+    for file in [
+        "src/K2.antt",
+        "src/K.antt",
+        "src/S.antt",
+        "src/A.antt",
+        "src/Q.antt",
+    ] {
+        for command in ["check", "print"] {
+            let args = [command, file, "-j", "1"];
+            let (cached, fresh) = (p.antt(Some("cache"), &args), p.antt(None, &args));
+            assert_eq!(of_the_text(cached), of_the_text(fresh), "{command} {file}");
+        }
+    }
+}
+
+/// `antt print --json` of files in part: the two lines are given under the keys `skipped_declarations` and `refused_declarations` (docs/tooling.md, "A checked file as JSON"; the key `refused` is that of a file which could not be read). Of a skipped declaration: its name, kind and place, what
+/// it waits for, and its report as the file has it. A whole file has two empty lists.
+#[test]
+fn a_file_in_part_as_json_lists_what_was_skipped_and_what_was_refused() {
+    let p = Project::new("json", &LOOP);
+    p.antt(Some("cache"), &CHECK);
+    let of = |module: &str| -> Value {
+        let file = format!("cache/l.{module}.oantt");
+        let (code, stdout, stderr) = p.antt(Some("cache"), &["print", "--json", &file]);
+        assert_eq!((code, stderr.as_str()), (Some(0), ""), "{module}: {stdout}");
+        serde_json::from_str(stdout.trim()).unwrap_or_else(|e| panic!("no JSON ({e}): {stdout}"))
+    };
+    let listed = |doc: &Value| -> Vec<(String, Vec<String>)> {
+        (doc["skipped_declarations"]
+            .as_array()
+            .expect("a list")
+            .iter())
+        .map(|row| {
+            assert!(
+                row["report"].is_object() && row["span"]["bytes"].is_array(),
+                "{row}"
+            );
+            assert_eq!(row["kind"], "definition", "{row}");
+            let waits_for = row["depends_on_unadmitted"].as_array().expect("a list");
+            let word = |v: &Value| v.as_str().expect("a name").to_string();
+            (word(&row["name"]), waits_for.iter().map(word).collect())
+        })
+        .collect()
+    };
+    let row = |name: &str, waits_for: &str| (name.to_string(), vec![waits_for.to_string()]);
+    let a = of("A");
+    assert_eq!(
+        (&a["kind"], &a["refused_declarations"]),
+        (&serde_json::json!("module"), &serde_json::json!(["bad"]))
     );
-    std::fs::remove_dir_all(dir).expect("removed");
+    assert_eq!(listed(&a), [row("worse", "bad")]);
+    let s1 = of("S1");
+    assert_eq!(s1["refused_declarations"], serde_json::json!([]));
+    assert_eq!(listed(&s1), [row("y", "bad"), row("z", "y")]);
+    assert_eq!(s1["declarations"], 1);
+    let k = of("K");
+    assert_eq!(
+        (&k["refused_declarations"], &k["skipped_declarations"]),
+        (&serde_json::json!([]), &serde_json::json!([]))
+    );
+}
+
+/// What the command says of a skip's cause goes by the declaration that was not admitted, not by whichever declaration has its name. `C` declares a `bad` of its own, which is admitted, and its `y` rests
+/// on `l.A.bad`, which is refused. A run that takes `C` from its file has no row of the admitted one, and a run that elaborates it has: both print the same.
+#[test]
+fn a_skips_cause_is_not_taken_for_a_declaration_of_the_same_name() {
+    let clash = "abbrev pub bad : Type 1\nbad = Type 0\n\nabbrev pub y : Type 1\ny = l.A.bad\n";
+    let p = Project::new("clash", &[("A", FAILS), ("C", clash)]);
+    let fresh = p.antt(None, &CHECK);
+    assert!(
+        fresh.1.contains(
+            "1 declaration that depends on `bad`, which was not admitted, was not checked: y"
+        ),
+        "{}",
+        fresh.1
+    );
+    for run in 1..=3 {
+        let said = p.antt(Some("cache"), &CHECK);
+        assert_eq!(
+            (said.0, &said.1),
+            (fresh.0, &fresh.1),
+            "run {run}: {}",
+            said.2
+        );
+    }
+}
+
+/// A kept refusal at the step limit is told with its verdict's line. What waits on it has its class, also where an axiom that was not accepted gave the class in the run before.
+#[test]
+fn a_kept_refusal_at_the_step_limit_has_its_class() {
+    let many = format!("{}s z{}", "dbl (".repeat(20), ")".repeat(20));
+    let a = format!(
+        "pub data N : Type 0 where\n  z : N\n  s : N → N\n\nabbrev dbl : N → N\ndbl z = z\ndbl (s n) = s (s (dbl n))\n\n\
+         abbrev spin : N → N\nspin z = z\nspin (s n) = spin n\n\naxiom pub ax : N\n\npub dear : Id N (spin ({many})) z\ndear = refl\n"
+    );
+    let w = "from l.A use dear\n\nabbrev same : {A : Type 0} → A → Type 1\nsame _ = Type 0\n\npub w : Type 1\nw = same dear\n";
+    let p = Project::new("step-limit", &[("A", &a), ("W", w)]);
+    let run = |verb, more: &[&str]| {
+        let args = [&[verb, ".", "--step-limit", "100000"][..], more].concat();
+        p.antt(Some("cache"), &args)
+    };
+    for _ in 0..2 {
+        let said = run("check", &[]).2;
+        assert!(said.contains("A.antt: verdict step-limit"), "{said}");
+    }
+    let report = run("report", &["--allow-axioms", "l.A.ax"]).1;
+    let report: Value = serde_json::from_str(&report).expect("JSON");
+    let text = report.to_string();
+    assert!(text.contains("an earlier check met this limit"), "{text}");
+    assert!(!text.contains("rejected:user"), "{text}");
+}
+
+/// Under `--allow-holes` one check tells the errors of a chain of proofs, from nothing, on threads and over the cache.
+#[test]
+fn one_check_tells_the_errors_of_a_chain() {
+    let files = [
+        ("A", "pub a : Type 0 → Type 0\na t = Type 0\n"),
+        (
+            "B",
+            "from l.A use a\n\npub b : Type 0 → Type 0\nb t = a a\n",
+        ),
+        (
+            "C",
+            "from l.B use b\n\npub c : Type 0 → Type 0\nc t = b b\n",
+        ),
+    ];
+    let p = Project::new("chain", &files);
+    let skipped = |cache, args: &[&str]| {
+        let (code, out, err) = p.antt(cache, &[&["check", "."], args].concat());
+        assert_eq!(code, Some(1), "{out}{err}");
+        format!("{out}{err}").matches("DependsOnUnadmitted").count()
+    };
+    assert_eq!(skipped(None, &[]), 2);
+    for (cache, jobs) in [(None, "4"), (Some("c"), "4"), (Some("c"), "1")] {
+        assert_eq!(skipped(cache, &["--allow-holes", "-j", jobs]), 0);
+    }
+    assert_eq!(skipped(Some("c"), &[]), 2);
 }

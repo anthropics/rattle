@@ -1,164 +1,111 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Code between two statements that only writes scratch bytes.
+-- Keys of two words, in groups by their high words.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use Regs, effect
-from Rattle.mid.types use Addr, Inst, Operand as Word, Reg-Type as Reg
-from Rattle.o3_rules.specs.Lemmas.Following use by_computing
-from Rattle.o3_rules.specs.Lemmas.Reading.Control use Running
-from Rattle.o3_rules.specs.Lemmas.Scopes use well_formed
-from Rattle.o3_rules.specs.Lemmas.Writing use shows_after_scratch
-from Rattle.o3_tracking.specs.Known use Scope, Shows
-from Rattle.o3_tracking.specs.Shared.Loans use Loans
-from Rattle.o3_tracking.specs.Statements use ComputesOn, Passes, ground_at
-from Rattle.to_mid.specs.Internal.Builtins.Acting use Acts, Deed
-from Rattle.to_mid.specs.Internal.Code use Instructions, Nothing, Writes
-from Rattle.to_mid.specs.Internal.Control.Following use Forgets
-from Rattle.to_mid.specs.Internal.Control.Scopes use Outcome
-from Rattle.to_mid.specs.Internal.Gathering use StoresWord
-from Rattle.to_mid.specs.Internal.Moves use IsScratch, Moves, Nowhere, Reserves, Scribbles, nothing
-from Rattle.to_mid.specs.Internal.Temporaries use World, address_at, count
-from Rattle.to_mid.specs.Lemmas.Building.Acting use hosted_changes, hosted_scratch
-from Rattle.to_mid.specs.Lemmas.Building.Asking use asks_none
-from Rattle.to_mid.specs.Lemmas.Building.Bridging use travels_computes
-from Rattle.to_mid.specs.Lemmas.Building.Hosting use acts_achieve
-from Rattle.to_mid.specs.Lemmas.Building.Structures use with_out
-from Rattle.to_mid.specs.Lemmas.Building.Writing use no_code, weaken, whole_start, ◌▷◌
-from Rattle.to_mid.specs.Lemmas.Control.Covering use still_covers
-from Rattle.to_mid.specs.Lemmas.Control.Following use Runs
-from Rattle.to_mid.specs.Lemmas.Control.Walking use
-    achieving, arrive, frees_temporaries, resumes_onward, ◌⊳◌
-from Rattle.to_mid.specs.Lemmas.Moving.Rules use
-    InScratch, moves_in_scratch, moves_less, moves_nothing, moves_once, moves_then
-from Rattle.to_mid.specs.Lemmas.Moving.Storing use names_no_register
-from Rattle.to_mid.specs.Lemmas.Moving.Values use same_address
-from Rattle.to_mid.types use
-    builder-Builder as Builder, function-Lowering as Lowering, shared-Shared as Shared
-from Rattle.wide_run.specs.Run use Bytes
-from RattleDenotation.Denotation use Flow
-use RattleLanguage.Syntax as Mir
-from RattleLemmas.Proofs.Memory use update_other
-from std.List use List, [], ◌∷◌
-from std.Logic use inl
-from std.Path use refl, subst⁻¹, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.ids.types use Case
+from Rattle.mid.types use Otherwise, Reg-Type as Reg
+from Rattle.o3_graph.types use Graph
+from Rattle.to_mid.specs.Internal.Code use block_at, switch_on
+from Rattle.to_mid.specs.Internal.Control.Switches use Enter, cases_at, position_of, with_high
+from Rattle.to_mid.types use statement-dispatch-Choice as Choice, statement-dispatch-Group as Group
+from RattleFunction.Proofs.Blocks use by_test
+from native.Bool use eqb
+from native.List use get_or, length, set
+from std.Bool use cond, false, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Option use none as None, some, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## The builder
+pub with_high-append : (high : ℕ) (first second : List Choice)
+    → with_high high (first ++ second) ≡ with_high high first ++ with_high high second
+with_high-append _ [] _ = refl
+with_high-append high (own ∷ rest) second = rw (with_high-append high rest second) (grind_qf only)
 
-pub scribbles_less : {old new : Builder} {Gives : World → Regs → Regs → Bytes → Type 0}
-    → Moves old new nothing Nowhere (λ _ _. Unit) Gives
-    → Scribbles old new
-scribbles_less moves =
-    moves_less nothing Nowhere _ _ moves
-      λ _ _ _ _. (tt, λ _ same. same, λ _ never. never, λ _ _ _ _. tt)
+pub position_is_inside : (high : ℕ) (groups : List Group) (first found : ℕ)
+    → position_of high groups first ≡ Some found
+    → (first ≤ found) × (found < first + length groups)
+position_is_inside _ [] _ _ never = absurd (cc only never)
+position_is_inside high (own ∷ rest) first found is_found =
+    by_test (eqb own.high high)
+      (λ same. let is_first : first ≡ found = cc only (rw same at is_found) in omega only is_first)
+      λ other. omega only (position_is_inside high rest (suc first) found (rw other at is_found))
 
-pub scribbles_nothing : (out : Builder) → Scribbles out out
-scribbles_nothing out = scribbles_less (moves_nothing nothing Nowhere _ (no_code out))
+pub position-append : (high : ℕ) (groups : List Group) (added : Group) (first : ℕ)
+    → position_of added.high groups first ≡ None
+    → position_of high (groups ++ [ added ]) first
+      ≡ cond (eqb added.high high) (Some (first + length groups)) (position_of high groups first)
+position-append high [] added first _ =
+    ap (λ it. cond (eqb added.high high) (Some it) None) (omega only)
+position-append high (own ∷ rest) added first missing =
+    let differs : eqb own.high added.high ≡ false = grind_qf only missing in
+    let later = position-append high rest added (suc first) (rw differs at missing) in
+    let count : suc first + length rest ≡ first + length (own ∷ rest) = omega only in
+    rw (later, count) (grind_qf only differs)
 
-pub scribbles_then : {a b c : Builder} → Scribbles a b → Scribbles b c → Scribbles a c
-scribbles_then first second =
-    moves_then _ first second
-      λ _ _ _ _ _ _ _ _. record { needs = tt; may = λ _ never. never; gives = λ _ _ _ _. tt }
+pub cases_at-append : (high : ℕ) (groups : List Group) (added : Group) (first : ℕ)
+    → position_of added.high groups first ≡ None
+    → cases_at high (groups ++ [ added ])
+      ≡ cases_at high groups ++ cond (eqb added.high high) added.cases []
+cases_at-append _ [] _ _ _ = refl
+cases_at-append high (own ∷ rest) added first missing =
+    let differs : eqb own.high added.high ≡ false = grind_qf only missing in
+    by_test (eqb own.high high)
+      (λ same.
+        let other : eqb added.high high ≡ false = grind_qf only (same, differs) in
+        rw (same, other) (sym (append-nil own.cases)))
+      λ other. rw other (cases_at-append high rest added (suc first) (rw differs at missing))
 
-havocs : {old made new : Builder} (any : Reg)
-    → (any.id ≡ count old) × (count made ≡ count old + 1)
-    → Writes old made Nothing
-    → Writes made new (Instructions [ Inst.Havoc any ])
-    → Moves old new nothing Nowhere (λ _ _. Unit) λ _ _ _ _. Unit
-unfolding effect
-havocs any fresh makes writes =
-    let later = writes.grows in
-    moves_once (Inst.Havoc any) _ _ _ _
-      (weaken (makes ▷ writes) λ _ _ _ (_, same, written). same ∙ written) (λ _. refl)
-      λ world regs are_bytes _ word _.
-        (record {
-          registers = λ register outside _.
-              update_other regs any.id word register (grind_qf only (outside, fresh, later));
-          memory = λ _. inl refl;
-          are_bytes = are_bytes;
-        },
-          tt)
+mod _ (any changed : Group) where
+  pub position-set : (high : ℕ) (groups : List Group) (index first : ℕ)
+      → index < length groups
+      → changed.high ≡ (get_or groups index any).high
+      → position_of high (set groups index changed) first ≡ position_of high groups first
+  position-set _ [] _ _ never _ = absurd (omega only never)
+  position-set _ (_ ∷ _) zero _ _ same = rw same refl
+  position-set high (_ ∷ rest) (suc index) first inside same =
+      rw (position-set high rest index (suc first) (omega only inside) same) refl
 
-pub scribbles_word : {old reserved made set new : Builder} (room : Addr) (any : Reg)
-    → Reserves old reserved 8 room
-    → (any.id ≡ count reserved) × (count made ≡ count reserved + 1)
-    → Writes reserved made Nothing
-    → Writes made set (Instructions [ Inst.Havoc any ])
-    → StoresWord set new Width.W64 room (Word.Reg any)
-    → Scribbles old new
-scribbles_word {old} {reserved} {new} room any ((in_area, plain), reserves) fresh makes writes
-      (depth, stores) =
-    let level = depth ∙ writes.keeps.1 ∙ makes.keeps.1 in
-    let first =
-      moves_then (λ world regs _ _. IsScratch old reserved world (address_at world regs room) 8)
-        (moves_less nothing (InScratch old new) (λ _ _. Unit) _ reserves
-          λ _ _ _ _. (tt, λ _ same. same, λ _ never. absurd never, λ _ _ _ given. given))
-        (havocs any fresh makes writes)
-        λ _ _ _ _ _ _ _ (_, taken, _). record {
-          needs = tt;
-          may = λ _ never. absurd never;
-          gives = λ _ _ _ _. taken omega;
-        } in
-    moves_in_scratch (
-      moves_then _ first stores λ world regs later_regs _ _ _ _ scratch.
-        let place : address_at world later_regs room ≡ address_at world regs room =
-          same_address world.area regs later_regs room λ register uses.
-            absurd (cc only (uses, names_no_register room register in_area plain)) in
-        record {
-          needs = rw place scratch.can_write;
-          may = λ _ may. grind_qf only (rw place at may, scratch.is_above, scratch.is_below, level);
-          gives = λ _ _ _ _. tt;
-        })
+  pub cases_at-set : (high own : ℕ) (groups : List Group) (more : List Case) (index first : ℕ)
+      → position_of own groups first ≡ Some (first + index)
+      → changed.high ≡ (get_or groups index any).high
+      → changed.cases ≡ (get_or groups index any).cases ++ more
+      → cases_at high (set groups index changed)
+        ≡ cases_at high groups ++ cond (eqb own high) more []
+  cases_at-set _ _ [] _ _ _ never _ _ = absurd (cc only never)
+  cases_at-set high own (group ∷ rest) more zero first found same longer =
+      let is_own : group.high ≡ own =
+        by_test (eqb group.high own) (λ is_it. grind_qf only is_it)
+          λ other.
+            absurd (omega only (position_is_inside own rest (suc first) _ (rw other at found))) in
+      by_test (eqb own high) (λ is_it. rw (same, is_own, is_it) longer)
+        λ other. rw (same, is_own, other) (sym (append-nil (cases_at high rest)))
+  cases_at-set high own (group ∷ rest) more (suc index) first found same longer =
+      let differs : eqb group.high own ≡ false =
+        by_test (eqb group.high own)
+          (λ is_it.
+            let never : first ≡ first + suc index = cc only (rw is_it at found) in
+            absurd (omega only never))
+          λ other. other in
+      let count : first + suc index ≡ suc first + index = omega only in
+      by_test (eqb group.high high)
+        (λ is_it.
+          let other : eqb own high ≡ false = grind_qf only (is_it, differs) in
+          rw (is_it, other) (sym (append-nil group.cases)))
+        λ other. rw other (
+          cases_at-set high own rest more index (suc first) (rw (differs, count) at found) same
+            longer)
 
--- ## The walk
-
-abbrev Idles : Builder → Deed
-Idles old it _ from to =
-    (scope : Scope) (targets : List ℕ) (left : Flow → Loans) (run : Running) (end : Code)
-    → scope.depth ≤ old.depth
-    → Passes it scope targets left run to end
-    → Passes it scope targets left run from end
-
-acts_idly : {old new : Builder} → Scribbles old new → Acts old new (Idles old)
-acts_idly {new} moves = record {
-  advances = moves.advances;
-  back = λ graph to before.
-      let (from, earlier, travels) = moves.back graph to before in
-      (from, earlier,
-        λ it hosts scope _ _ _ _ fits passes. record {
-          runs = λ points rest known now settled continues. well_formed settled λ _ valid.
-              let shows = Shows it known now in
-              by_computing {it = it}
-                (subst⁻¹ (λ whole. ComputesOn whole (ground_at it now) from to shows shows)
-                  hosts.has_graph
-                  (travels_computes graph (ground_at it now) from to _ shows shows _
-                    (travels (ground_at it now) new.pieces (whole_start _)
-                      (hosted_scratch hosts scope fits settled valid))
-                    (λ _ _ holds. (holds.0.are_bytes, tt))
-                    λ _ _ _ _ holds (spares, _).
-                      shows_after_scratch it scope valid settled holds
-                        (hosted_changes hosts scope fits spares _ λ _ never. never)))
-                (passes.runs points rest known now settled continues);
-        });
-}
-
-pub runs_after_forgetting :
-    (rest : Mir.Body) (Then : Outcome) (pass : Lowering) (shared : Shared) (out : Builder)
-    → Forgets pass.out out
-    → Runs rest Then pass shared
-    → Runs rest Then (with_out pass out) shared
-runs_after_forgetting rest _ pass shared _ (top, moves, within, is_out) runs =
-    rw is_out λ ended after walks. runs ended after λ walking covers.
-      let idle = achieving walking asks_none (
-        acts_achieve pass (with_out pass top) (Idles pass.out) walking.is_ready refl
-          (acts_idly moves) λ _ _ _ _ _ _ _ idles. idles) in
-      let begun = frees_temporaries within idle in
-      let (level, others) = walks begun.is_walking (still_covers begun refl rest covers) in
-      (level,
-        arrive _ (begun ⊳ others) refl λ _ _ _ _ _ _ (_, idles, is_rest) used.
-          let (passes, resumes) = is_rest used in
-          (idles _ _ _ _ _ omega passes,
-            λ number. resumes_onward refl refl refl (λ _ _ is_part. is_part) (resumes number)))
+pub enter_another :
+    (low : Reg) (default : Otherwise) (graph : Graph) (groups : List Group) (entries : List Case)
+    (group : Group) (entry : Case)
+    → Enter low default graph groups entries
+    → entry.key ≡ group.high
+    → block_at graph entry.to ≡ some (switch_on low.id group.cases default)
+    → Enter low default graph (groups ++ [ group ]) (entries ++ [ entry ])
+enter_another _ _ _ [] _ _ _ none_left same is_code = rw none_left (same, is_code, refl)
+enter_another _ _ _ (_ ∷ _) [] _ _ never _ _ = absurd never
+enter_another low default graph (_ ∷ groups) (_ ∷ entries) group entry (key, code, later) same
+      is_code =
+    (key, code, enter_another low default graph groups entries group entry later same is_code)

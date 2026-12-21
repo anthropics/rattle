@@ -1,9 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- ARecursiveCallsArgumentIsFittedToTheHypothesis with the third argument made implicit, left out of the call, and decided by the next one. It stands
--- inside the reach, which starts at `n`, so the blank may vary (matches §11.5). Guards against a refusal as
--- `NotStructural`. With `m` decided as `zero`: ARecursiveCallsOmittedImplicitIsFittedToTheHypothesisTwin.
+-- ARecursiveCallsOmittedImplicitIsFittedToTheHypothesis with `m` decided as `zero`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -36,5 +34,5 @@ data Q : (n : ℕ) → F n → Type 0 where
 
 abbrev f : (n : ℕ) → ℕ → {x : F n} → Q n x → Vec ℕ («use» n x) → ℕ
 f zero zero v w = zero
-f zero (suc k) v w = let m : ℕ = _ in let r : ℕ = f (dbl m) k (q (dbl m) (pt (dbl m))) nil in let e : Eq ℕ m (suc zero) = rfl in r
+f zero (suc k) v w = let m : ℕ = _ in let r : ℕ = f (dbl m) k (q (dbl m) (pt (dbl m))) nil in let e : Eq ℕ m zero = rfl in r
 f (suc n) k v w = zero

@@ -1,7 +1,10 @@
-error: this type contains itself, or this `async fn` awaits itself
- --> generic.rt:4:1
-  |
-4 | async fn forever<T: Drop>(value: T) {
-  | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+async fn even<T: Drop>(value: T) {
+    odd(Some(value)).await
+}
+
+async fn odd<T: Drop>(value: T) {
+    even(tasks::later(value).await).await
+}

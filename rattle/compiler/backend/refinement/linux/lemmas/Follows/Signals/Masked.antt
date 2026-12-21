@@ -1,345 +1,652 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Leaving the kernel after a change of mask. The thread dies of any signal that it finds.
+-- The start ignores SIGPIPE, so a write that raises it does no harm.
+--
+-- This restates a few lines of the model's `Linux/Signal/Calls.antt`.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌^◌
-from Rattle.linux.specs.Lemmas.Clock use is_at_clock
-from Rattle.linux.specs.Lemmas.Follows.Calls use Finishes, HasResult, Never, Resumed, entering
-from Rattle.linux.specs.Lemmas.Follows.Follows use Stay, Then, Wp
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+from Rattle.linux.specs.Executable use Subscription
+from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult, Provides, entering
+from Rattle.linux.specs.Lemmas.Follows.Follows use Becomes, Stay, Wp
+from Rattle.linux.specs.Lemmas.Follows.Futex.Faults use none_is_refused
 from Rattle.linux.specs.Lemmas.Follows.Group use
-    Feels, IsSole, Mood, calm, cornered, dying, has_signal, heard_out, hurried, is_doomed,
-    is_threatened, looked
+    IgnoresPipe, IsGroup, aims_at, calm, has_trap, is_known, is_trap_among, known_in, threatens,
+    trap_handler, trap_signo
 from Rattle.linux.specs.Lemmas.Follows.Rules use
-    unchanged, wp_bind, wp_get_modify, wp_if, wp_modify, wp_pure, wp_request, wp_weaken
-from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup, sleeps_on
-from Rattle.linux.specs.Lemmas.Follows.Signals.Cornered use
-    dequeued, looks, looks_again, never_returns, not_so, restarts, takes_in_turn, way_out,
-    way_out_dies, when_restored
-from Rattle.linux.specs.Lemmas.Follows.Signals.Lists use contains_without
-from Rattle.linux.specs.Lemmas.Follows.Signals.Quiet use
-    calm_not_cut, has_to_deliver, hurried_is_cornered, need_not_deliver, quiet_delivers,
-    quiet_is_cornered, quiet_not_woken, task_is
-from Rattle.linux.specs.Lemmas.Follows.Signals.Remove use task_is_plain
-from Rattle.linux.specs.Lemmas.Follows.Signals.Return use
-    any_loop_dies, exit_leaving_dies, ordinary_after, restored, restores_mask, resumes_with,
-    then_resumes, wp_deliver, wp_exit_to_user, wp_refresh, wp_return_live, wp_unless_ending
-from Rattle.linux.specs.Lemmas.Follows.Signals.Steps use learns, sees_as
-from Rattle.linux.specs.Lemmas.Follows.Signals.Taking use spared_if_none
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Unseen use alike, ignores
-from Rattle.linux.specs.Lemmas.Services use register
+    all_snoc, assigned_other, assigned_own, logs, memory_unchanged, other_id, own_moves, own_task,
+    queue_keeps, seating_keeps, unchanged, wp_same
+from Rattle.linux.specs.Lemmas.Follows.Scene use
+    Local, Scene, Sees, Setup, allocator_of, pages_in, sleeps_on
+from Rattle.linux.specs.Lemmas.Follows.Signals.Clone use only_if_holds, service_numbered
+from Rattle.linux.specs.Lemmas.Follows.Signals.Lists use all_filter, any_filter, filter_keeps_any
+from Rattle.linux.specs.Lemmas.Follows.Signals.Steps use
+    KeepsOthers, changes_group, feels_kept, seating_group
+from Rattle.linux.specs.Lemmas.Follows.Space use layout_has_pages
+from Rattle.linux.specs.Lemmas.Follows.Table use keeping, same_table
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Unseen use IsHarmless, alike, ignores
+from Rattle.linux.specs.Lemmas.Services use has_code, has_settings, register
+from Rattle.linux.specs.Observe use numbers
 from Rattle.x86_processor.specs.Instruction use Registers
-from Rattle.x86_processor.specs.Lemmas.User.Thread use IsContext
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use i64
-from RattleLanguage.Value use from_bits
+from RattleFunction.Processor use Image, Processor
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use range
+from RattleLanguage.Options use any, is_some
 from RattleMemory.Memory use ThreadId
-from RattleThreads.Kernel use Service
-from RattleThreads.Machine use answered, entered, in_kernel
-from X86.Base.Bits use Bits, toNat
+from RattleThreads.Buffers use Holds, Store, patched, seen_by, through
+from RattleThreads.Kernel use Service, Transfer, bytes_in, sets_up, transfers
+use RattleThreads.Machine as Middle
+from RattleThreads.Machine use
+    Phase, Task, answered, by_kernel, code_bytes, entered, in_kernel, other_step, with_task, working
+from RattleThreads.Runs use is_buffered, service_of, stays, then_steps
+from RattleX86Words.Proofs.Bits use and_assoc, bit-and, bit-zero, same_bits
+from RattleX86Words.Proofs.Lanes use ofBytes-eq-ofNat
+use X86.Base.Bits
+from X86.Base.Bits use Bits, Byte, ofNat, toNat
 use X86.Base.Table
-from X86.Init use Option, eqBits, eqNat, !◌, ◌!=◌, ◌#◌
-from X86.Proofs.Basics use by_cases, by_option
+from X86.Init use eqBits, eqNat, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&&◌, ◌==◌, ◌∈◌
+from X86.Proofs.Basics use beq_self, by_cases, by_option, get_set_other, get_set_same
 from X86.Proofs.Unfold use all
-from X86.State.Regs use UserRegs, eqGpr, rax
+from X86.State.Regs use r10, rdi, rdx, rsi
+from X86.State.Translation use AccessKind
+use X86.Std.BitVec
 use X86.Std.List
 use X86.Std.Option
+from X86User.Abi.Flags use has
+from X86User.Abi.Signal use SA_IMMUTABLE, SIGPIPE, SIG_DFL, SIG_IGN, SI_USER, Signo
 use X86User.Abi.Sysno
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.Children use forgetChildren, forgetIfDeclined, onChildren
 from X86User.Linux.Choose use choose
-from X86User.Linux.Interface use KernelChoice, SigInfo
-from X86User.Linux.Monad use M, callNumber, forM, negErrno
-from X86User.Linux.Return use
-    deliverSignal, exitLeaving, exitOrDeliver, restoreMaskThen, syscallReturn
+from X86User.Linux.Interface use Notice, SigInfo
+from X86User.Linux.Mm.Pages use MmState-bufferMustFault
+from X86User.Linux.Mm.UserCopy use copyFromUser, failIfFaults, splitByPage
+from X86User.Linux.Monad use
+    M, chance, drain, failIf, getMm, negErrno, notify, pinRead, returnZero, syscallArgs, u64At,
+    void, when
+from X86User.Linux.Signal.Calls use
+    changeAction, copyOutSigaction, knownFlags, putUnlessNull, setAction, sigaction
 from X86User.Linux.Signal.Pending use
-    State-mustDeliver, State-signalPending, dequeueSignal, nameWoken
+    Disposition, State-disposition, State-effectiveDisposition, State-exiting, State-hides,
+    State-isFatal, State-keepsSignal, State-recipients, blockable, eqDisposition, flushSignals,
+    isFor, isQueueable, killDuringDump, pick, postInternal, postSignal, queueSignal, raiseOnSelf,
+    selfSigInfo, sigismember, stopSignals, timerOf
 use X86User.Linux.State
-from X86User.Linux.State use KernelTask, State
-from X86User.Machine.Entry use clobber
+from X86User.Linux.State use KernelTask, ProcessState, Scope-alone, Sigaction, State
+from X86User.Linux.Syscalls use doSyscall
+from X86User.Machine.AddressSpace use Buffer
 from X86User.Machine.Interface use U64
-from X86User.Machine.KernelOps use get
-from X86User.Machine.KernelProg use KernelReq
-from X86User.Proofs.Basics use of_find?
+from X86User.Machine.KernelOps use get, getModifyState, request
+use X86User.Machine.KernelProg
+from X86User.Machine.KernelProg use KernelReq, ask, ret
+from X86User.Proofs.Basics use
+    all_of_mem, and_false, any_append, filter_none, mem_append, mem_filter, ofNat_toNat, of_find?
 from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from std.Bool use Bool, false, false≢true, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use Bool, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub call_number : {registers : Registers} {context : UserRegs}
-    → IsContext registers context
-    → callNumber context ≡ register registers rax % 2 ^ 32
-call_number {context} is_context =
-    let low_half : callNumber context ≡ toNat (Table.get context.gpr rax) % 2 ^ 32 =
-      unfold callNumber all in omega only in
-    low_half
-    ∙ ap (λ (word : U64). toNat word % 2 ^ 32)
-        (is_context.same_gpr rax (λ never. cc only never) λ never. cc only never)
+abbrev pub is_transfer : {processor : Processor} → Task processor → Bool
+is_transfer (in_kernel _ (transfers _) _) = true
+is_transfer _ = false
 
-hurried_or_dying : (mood : Mood) → is_doomed mood ≡ true → (mood ≡ hurried) ⊎ (mood ≡ dying)
-hurried_or_dying hurried _ = inl refl
-hurried_or_dying dying _ = inr refl
-hurried_or_dying _ never = absurd (false≢true never)
+transfer_facts : {processor : Processor} (task : Task processor)
+    → is_transfer task ≡ true
+    → (sleeps_on task ≡ none) × (it : Transfer) × (service_of task ≡ transfers it)
+transfer_facts (in_kernel _ (transfers it) _) _ = (refl, it, refl)
+transfer_facts _ never = absurd (false≢true never)
 
-erases_none : (test : SigInfo → Bool)
-    → ((it : SigInfo) → test it ≡ false)
-    → (signals : List SigInfo) → List.eraseP test signals ≡ signals
-erases_none _ _ [] = refl
-erases_none test never (first ∷ rest) = grind_qf only (never first, erases_none test never rest)
+pub keeps_all : {A : Type 0} (items : List A) → List.filter (λ _. true) items ≡ items
+keeps_all [] = refl
+keeps_all (first ∷ rest) = ap (first ∷◌) (keeps_all rest)
 
-mod _ {setup : Setup} {slot : ℕ} (stay : Stay setup)
-    (awake : sleeps_on stay.local.task ≡ none) where
-  abbrev feeling : Mood → Stay setup
-  feeling mood = record stay { local.mood = mood }
+pub finds_none : {A : Type 0} (items : List A) → List.any items (λ _. false) ≡ false
+finds_none [] = refl
+finds_none (_ ∷ rest) = finds_none rest
 
-  abbrev calmed : Stay setup
-  calmed = feeling calm
+all_empty : {A B : Type 0} (f : A → List B) (items : List A)
+    → ((it : A) → it ∈ items → f it ≡ [])
+    → List.flatMap f items ≡ []
+all_empty _ [] _ = refl
+all_empty f (first ∷ rest) each =
+    λ i. each first ◌∈◌.head i ++ all_empty f rest (λ it member. each it (◌∈◌.tail member)) i
 
-  abbrev doomed : Stay setup
-  doomed = feeling dying
+-- ## Raising it
 
-  names_woken : {Returns : Unit {0} → Stay setup → Type 0} (kernel : State) (signals : List SigInfo)
-      → Returns tt calmed
-      → Wp slot Returns Never (forM (nameWoken slot kernel) signals) calmed
-  unfolding forM nameWoken choose
-  names_woken _ [] holds = wp_pure holds
-  names_woken kernel (_ ∷ rest) holds = wp_bind _ _ (
-      wp_bind _ _ (
-        wp_request (KernelReq.choose (KernelChoice.upTo _)) λ _ _. wp_modify _ λ now sees.
-          (calmed.local, ignores {old = now.kernel} (alike refl refl) (unchanged sees),
-            names_woken kernel rest holds)))
+mod _ (target : U64) (detail : Bits 256) where
+  abbrev pipe_signal : SigInfo
+  pipe_signal = record {
+    target = target;
+    processDirected = false;
+    signo = SIGPIPE;
+    code = some SI_USER;
+    fields = detail;
+    queued = none;
+  }
 
-  mod _ {Returns : UserRegs → Stay setup → Type 0} (context : UserRegs)
-      (returns : (junk : Bits 896) → Returns (clobber context junk) calmed) where
-    leaves : Wp slot Returns Never (exitLeaving slot context) calmed
-    unfolding exitLeaving forM
-    leaves = wp_bind _ _ (
-        wp_unless_ending {stay = calmed} awake λ now sees _. wp_bind _ _ (
-          names_woken now.kernel _ (
-            wp_return_live now.kernel context (task_is_plain now.kernel slot sees.scene.group).2
-              returns)))
+  pipe_facts : (timerOf pipe_signal ≡ none) × (isQueueable pipe_signal ≡ false)
+  unfolding x86_user-specs-Proofs-Unfold-all
+  pipe_facts = (refl, refl)
 
-    restores : (more : M UserRegs)
-        → Wp slot Returns Never more doomed
-        → Wp slot Returns Never more (feeling cornered)
-        → Wp slot Returns Never (restoreMaskThen slot context more) (feeling looked)
-    unfolding restoreMaskThen Feels
-    restores more dies takes = wp_bind _ _ (
-        wp_get_modify _ λ now sees.
-          let h = sees.knows.mood in
-          let own = State.task now.kernel slot in
-          let none_saved : own.savedMask ≡ none =
-            ap (λ (it : KernelTask). it.savedMask) (task_is now.kernel slot h.0 h.1)
-            ∙ (sees.scene.group.masks h.0 (of_find? _ now.kernel.tasks h.1).0).0 in
-          let differs = λ (mask : U64). mask != own.blocked in
-          let is_due = looks_again slot now.kernel in
-          let (listed, same) = when_restored now.kernel slot sees.scene.group h.0 h.1 in
-          let no_area = (task_is_plain now.kernel slot sees.scene.group).2 in
-          by_option now.kernel.groupExit
-            (λ alive.
-              by_cases (is_threatened now.kernel.pending h.0)
-                (λ (threatened : is_threatened now.kernel.pending h.0 ≡ true).
-                  let alone : IsSole slot now.kernel.current = elim h.3 [
-                    | inl (_, spared) ↦ not_so (spared alive) threatened
-                    | inr it ↦ it
-                  ] in
-                  let must : State-mustDeliver now.kernel slot ≡ true =
-                    has_to_deliver now.kernel slot sees.scene.group h.0 h.1 alone threatened in
-                  ((feeling cornered).local,
-                    restores_mask (feeling looked) sees cornered
-                      (restored h.0, listed, h.2, λ _. (alone, same ∙ threatened)),
-                    wp_if is_due _ _ (λ _. wp_refresh now.kernel more no_area takes)
-                      λ never. absurd (grind_qf only (never, must))))
-                λ spared. (calmed.local,
-                  restores_mask (feeling looked) sees calm (restored h.0, listed, h.2,
-                    grind_qf only (contains_without slot slot now.kernel.spuriouslyWoken), (refl,
-                    λ _ _. same ∙ spared)),
-                  wp_if is_due _ _
-                    (not_so λ i.
-                      Option.any differs (none_saved i)
-                      || need_not_deliver now.kernel slot sees.scene.group h.0 h.1 h.2 (λ _. spared)
-                          alive i)
-                    λ _. leaves))
-            λ _ ending. (doomed.local,
-              restores_mask (feeling looked) sees dying (ap is_some ending),
-              wp_if is_due _ _ (λ _. wp_refresh now.kernel more no_area dies)
-                λ _. exit_leaving_dies {stay = doomed} awake refl context))
+  mod _ (kernel : State) (ignores : IgnoresPipe kernel.current) where
+    is_ignored : State-disposition kernel SIGPIPE ≡ Disposition.ignore
+    unfolding State-disposition
+    is_ignored = simp ignores
 
-    delivers : Wp slot Returns Never (deliverSignal slot context) (feeling heard_out)
-    unfolding deliverSignal dequeueSignal Feels
-    delivers = wp_deliver _ _ λ left.
-        looks stay awake (λ _. context) heard_out (suc left)
-          λ now sees.
-            let h = sees.knows.mood in
-            ((h.0, h.1, h.2),
-              λ nothing.
-                let same : (dequeued now.kernel slot sees.scene.group).pending
-                    ≡ now.kernel.pending =
-                  erases_none _ (λ it. rw nothing) now.kernel.pending in
-                (looked, (h.0, h.1, ap (λ pending. has_signal pending (toNat h.0.tid)) same ∙ h.2,
-                    elim h.4 [
-                      | inl late ↦ inl (late,
-                          λ alive.
-                            ap (λ pending. is_threatened pending h.0) same
-                            ∙ spared_if_none now.kernel slot sees.scene.group h.0 h.1 nothing alive)
-                      | inr alone ↦ inr alone
-                    ]),
-                  restores _ (any_loop_dies {stay = doomed} awake refl [] (λ _. context) (suc left))
-                    (takes_in_turn stay awake (λ _. context) left)))
+    is_not_fatal : State-isFatal kernel pipe_signal ≡ false
+    unfolding State-isFatal
+    is_not_fatal = grind_qf only (ap (λ (it : Disposition). it == Disposition.kill) is_ignored)
 
-  abbrev MayResume : UserRegs → (result : U64) → Type 0
-  MayResume context result =
-      (junk : Bits 896)
-      → Resumed slot (clobber (record context { gpr = Table.set context.gpr rax result }) junk)
-          calmed
+    only_queues : (at_once : Bool)
+        → postSignal pipe_signal at_once kernel ≡ (
+            if State-keepsSignal kernel pipe_signal
+            then record kernel { pending = kernel.pending ++ [ pipe_signal ] }
+            else kernel)
+    unfolding postSignal stopSignals flushSignals
+    only_queues _ = simp is_not_fatal (
+        ap
+          (λ (pending : List SigInfo).
+            queueSignal pipe_signal (record kernel { pending = pending }))
+          (keeps_all kernel.pending)
+        ∙ unfold queueSignal in simp (pipe_facts.0, pipe_facts.1, finds_none kernel.pending))
 
-  resumes : (registers : Registers) (service : Service) (context : UserRegs) (result : U64)
-      → IsContext registers context
-      → is_at_clock setup.loading.clock setup.loading.image registers ≡ false
-      → Finishes slot
-          (λ task. task ≡ in_kernel registers service (answered (from_bits i64 (toNat result))))
-          calmed
-      → MayResume context result
-  resumes registers service context result is_context in_code finishes junk =
-      (ordinary_after context.tiles context (Table.set context.gpr rax result) junk
-          is_context.is_ordinary,
-        then_resumes registers service calmed _ _
-          (rw in_code (resumes_with registers context result junk is_context)) finishes)
+    kept_if_blocked : {world : Subscription} (group : IsGroup world kernel.current)
+        → State-keepsSignal kernel pipe_signal ≡ true
+        → group.blocks_pipe ≡ true
+    unfolding State-keepsSignal
+    kept_if_blocked group kept =
+        let is_moot : State-effectiveDisposition kernel SIGPIPE != Disposition.ignore ≡ false =
+          unfold State-effectiveDisposition in
+          by_cases kernel.unkillable (λ on. simp (on, is_ignored)) λ off. simp (off, is_ignored) in
+        let named = List.find? (λ (it : KernelTask). it.tid == target) kernel.tasks in
+        by_option named (λ nobody. absurd (grind_qf only (kept, ap Option.isSome nobody)))
+          λ it found. grind_qf only (kept, is_moot,
+            ap (Option.all λ (own : KernelTask). sigismember own.blocked SIGPIPE) found,
+            (group.masks it (of_find? _ kernel.tasks found).0).1.0)
 
-  -- It returns, unless a signal is due.
-  returns_if_calm : (mood : Mood) {now : Scene setup}
-      → Sees slot (feeling mood).local now
-      → Feels now.world slot calm now.kernel.current
-      → (context : UserRegs) (result : U64) (waited : Bool) → MayResume context result
-      → Then slot
-          (feeling mood)
-          now now.kernel now.events
-          (Wp slot (Resumed slot) Never (way_out slot context result waited now.kernel))
-  unfolding exitOrDeliver
-  returns_if_calm mood {now} first is_calm context result waited returns =
-      let sees = sees_as first calm is_calm in
-      let is_cut = (State.task now.kernel slot).sigpending in
-      let uncut = calm_not_cut sees refl in
-      let after = record context { gpr = Table.set context.gpr rax result } in
-      by_cases (State-mustDeliver now.kernel slot)
-        (λ due.
-          never_returns (feeling mood) awake first
-            (quiet_is_cornered sees refl (quiet_delivers sees refl due)) context result waited)
-        λ none_due. (calmed.local, learns (feeling mood) first calm is_calm,
-          wp_if (is_cut && restarts context result) _ _
-            (not_so λ i. uncut i && restarts context result)
-            λ _. wp_refresh now.kernel _ (task_is_plain now.kernel slot first.scene.group).2 (
-              wp_if (is_cut && waited) _ _ (not_so λ i. uncut i && waited) λ _.
-                wp_if (is_cut || State-mustDeliver now.kernel slot) _ _
-                  (not_so λ i. uncut i || none_due i)
-                  λ _.
-                    wp_if (List.contains now.kernel.spuriouslyWoken slot) _ _
-                      (not_so (quiet_not_woken sees refl))
-                      λ _.
-                        wp_if (State-signalPending now.kernel slot) _ _ (λ _. leaves after returns)
-                          λ _. wp_exit_to_user {stay = calmed} awake after λ _ _ _. returns))
+  posts : {setup : Setup} {slot : ℕ} (stay : Stay setup) {now : Scene setup}
+      → Sees slot stay.local now
+      → is_transfer stay.local.task ≡ true
+      → (is_dropped at_once : Bool)
+      → Becomes slot stay now
+          (if is_dropped then now.kernel else postSignal pipe_signal at_once now.kernel)
+          now.events stay.local
+  posts _ sees _ true _ = unchanged sees
+  posts {slot} stay {now} sees in_transfer false at_once =
+      let (awake, wants, is_service) = transfer_facts stay.local.task in_transfer in
+      let ignores =
+        sees.scene.set_up
+          ((sees.sound stay.local.id).is_set_up wants (rw (own_task sees awake) is_service)) in
+      let old = sees.scene.group in
+      let group = record now.kernel.current { pending = now.kernel.pending ++ [ pipe_signal ] } in
+      let same : (wanted : Signo → Bool) (number : ℕ)
+          → has_trap wanted group.pending number ≡ has_trap wanted now.kernel.pending number =
+        λ wanted number.
+          grind_qf only
+            (any_append now.kernel.pending [ pipe_signal ] (is_trap_among wanted number)) in
+      let kept : (who : ℕ) → KeepsOthers who now.kernel.current group = λ _. record {
+        entries = λ _ it _ found. (found, λ wanted. same wanted (toNat it.tid));
+        threats = λ _ it _ _ _.
+            grind_qf only (any_append now.kernel.pending [ pipe_signal ] (threatens it));
+        woken = λ _ _ _ _ _ it. it;
+        ending = λ it. it;
+        fatal = λ _ it. it;
+        pipe = λ it. it;
+        filter = λ _ _ it. it;
+        held = λ _ it. it;
+        given = refl;
+        table = refl;
+      } in
+      subst (λ kernel. Becomes slot stay now kernel now.events stay.local)
+        (sym (only_queues now.kernel ignores at_once))
+        (by_cases (State-keepsSignal now.kernel pipe_signal)
+          (λ on. simp on (
+            changes_group stay sees group stay.local.mood
+              (record {
+                is_usual = old.is_usual;
+                are_default = old.are_default;
+                is_killable = old.is_killable;
+                was_sent = old.was_sent;
+                orders_once = old.orders_once;
+                is_single = old.is_single;
+                pipe_can_change = old.pipe_can_change;
+                has_no_handler = old.has_no_handler;
+                is_not_replaced = old.is_not_replaced;
+                listed = old.listed;
+                blocks_pipe = old.blocks_pipe;
+                masks = old.masks;
+                only_known =
+                    all_snoc (known_in old now.kernel.groupExit now.kernel.tasks) now.kernel.pending
+                      pipe_signal old.only_known
+                      (ap
+                        (λ test.
+                          is_known now.world now.kernel.pid test now.kernel.groupExit
+                            now.kernel.tasks pipe_signal)
+                        (kept_if_blocked now.kernel ignores old on));
+                has_targets = λ number due. old.has_targets number (
+                    grind_qf only
+                      (due, any_append now.kernel.pending [ pipe_signal ] (aims_at number)));
+              })
+              (kept slot)
+              (seating_group sees.scene.seating group refl (λ it. it) (λ _ _ _ _ _ it. it)
+                sees.scene.seating.has_cause)
+              (feels_kept sees.scene.group (kept (suc slot)) slot omega stay.local.mood (λ _ it. it)
+                sees.knows.mood)))
+          λ off. simp off (unchanged sees))
 
-  pub wp_masked_returns : (registers : Registers) (service : Service) (context : UserRegs)
-      → IsContext registers context
-      → register registers rax ≡ Sysno.number Sysno.rt_sigprocmask
-      → is_at_clock setup.loading.clock setup.loading.image registers ≡ false
-      → Finishes slot
-          (λ task. task ≡ in_kernel registers service (answered (from_bits i64 (toNat (0 # 64)))))
-          calmed
-      → Wp slot (Resumed slot) Never (syscallReturn slot context (0 # 64)) (feeling heard_out)
-  unfolding syscallReturn exitOrDeliver get Feels
-  wp_masked_returns registers service context is_context number in_code finishes =
-      let after = record context { gpr = Table.set context.gpr rax (0 # 64) } in
-      let returns = resumes registers service context (0 # 64) is_context in_code finishes in
-      let is_done : restarts context (0 # 64) ≡ false =
-        unfold x86_user-specs-Proofs-Unfold-all in refl in
-      wp_bind _ _ (
-        wp_get_modify (λ it. it)
-          λ now sees.
-            let kernel = now.kernel in
-            let h = sees.knows.mood in
-            let is_cut = (State.task kernel slot).sigpending in
-            let is_marked =
-              ap (λ (it : KernelTask). it.sigpending) (sym (task_is kernel slot h.0 h.1)) in
-            let waited =
-              ! Sysno.among [ Sysno.kill, Sysno.rt_sigqueueinfo, Sysno.rt_sigprocmask ]
-                (callNumber context) in
-            let has_not_waited : waited ≡ false =
-              rw (call_number is_context, number) unfold x86_user-specs-Proofs-Unfold-all in refl in
-            let is_prompt : is_cut && waited ≡ false = grind_qf only has_not_waited in
-            let Exits = Wp slot (Resumed slot) Never (exitOrDeliver slot after waited kernel) in
-            let if_cut : is_cut ≡ true → Exits (feeling heard_out) = λ cut.
-              wp_if (is_cut && waited) _ _ (not_so is_prompt) λ _.
-                wp_if (is_cut || State-mustDeliver kernel slot) _ _ (λ _. delivers after returns)
-                  λ never. absurd (grind_qf only (cut, never)) in
-            by_cases is_cut
-              (λ cut. ((feeling heard_out).local, unchanged sees,
-                wp_if (is_cut && restarts context (0 # 64)) _ _
-                  (λ never. absurd (grind_qf only (never, is_done)))
-                  λ _.
-                    wp_refresh kernel _ (task_is_plain kernel slot sees.scene.group).2
-                      (if_cut cut)))
-              λ uncut.
-                let (asleep, at_ease) = h.3 (is_marked ∙ uncut) in
-                returns_if_calm heard_out sees (h.0, h.1, h.2, asleep, (is_marked ∙ uncut, at_ease))
-                  context (0 # 64) waited returns)
+pub wp_raise_pipe :
+    {setup : Setup} {slot : ℕ} {Returns : Unit {0} → Stay setup → Type 0}
+    {Fails : ℕ → Stay setup → Type 0} {stay : Stay setup} (signal : ℕ)
+    → SIGPIPE ≡ signal
+    → is_transfer stay.local.task ≡ true
+    → Returns tt stay
+    → Wp slot Returns Fails (raiseOnSelf slot none signal) stay
+unfolding raiseOnSelf selfSigInfo postInternal pick killDuringDump void chance choose get
+    getModifyState request KernelProg.bind
+wp_raise_pipe {slot} {stay} _ is_pipe in_transfer holds =
+    wp_same (raiseOnSelf slot none SIGPIPE) (ap (raiseOnSelf slot none) (sym is_pipe)) (record {
+      holds = λ first seen_first. (stay.local, unchanged seen_first,
+          λ second seen_second. (stay.local, unchanged seen_second,
+            λ user _ at_once _ now sees. (stay.local,
+              posts (State.task first.kernel slot).tid
+                (Bits.zext 256 (Bits.splice second.kernel.pid 32 user)) stay sees in_transfer
+                (at_once && State-exiting now.kernel) _,
+              holds)));
+    })
 
-wp_call_returns :
-    {setup : Setup} {slot : ℕ} (registers : Registers) (service : Service) (context : UserRegs)
-    (result : U64) (stay : Stay setup)
-    → IsContext registers context
-    → is_at_clock setup.loading.clock setup.loading.image registers ≡ false
-    → HasResult slot registers service result stay
-    → Wp slot (Resumed slot) Never (syscallReturn slot context result) stay
-unfolding syscallReturn get
-wp_call_returns _ _ context result stay _ _ (awake, inl doomed) = wp_bind _ _ (
-    wp_get_modify (λ it. it)
-      λ now sees. elim (hurried_or_dying stay.local.mood doomed) [
-        | inl is_hurried ↦
-            never_returns stay awake sees (hurried_is_cornered sees is_hurried) context result _
-        | inr is_dying ↦ (stay.local, unchanged sees,
-            way_out_dies awake is_dying now.kernel (task_is_plain now.kernel _ sees.scene.group).2
-              context result _)
-      ])
-wp_call_returns {slot} registers service context result stay is_context in_code
-      (awake, inr (is_calm, finishes)) =
-    let same : calmed {slot = slot} stay awake ≡ stay =
-      λ i. record stay { local.mood = sym is_calm i } in
-    let returns =
-      resumes stay awake registers service context result is_context in_code
-        (subst (Finishes slot _) (sym same) finishes) in
-    subst (Wp slot (Resumed slot) Never (syscallReturn slot context result)) same (
-      wp_bind _ _ (
-        wp_get_modify (λ it. it)
-          λ _ sees. returns_if_calm stay awake calm sees sees.knows.mood context result _ returns))
+-- ## Ignoring it
 
--- ## After any call
+mod _ {world : Subscription} (kernel : State) (old : IsGroup world kernel.current)
+    (action : Sigaction) where
+  abbrev is_kept : SigInfo → Bool
+  is_kept it = not (List.contains [ SIGPIPE ] it.signo)
 
-mod _ (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) where
-  abbrev pub MayReturn : (result : U64) → Stay setup → Type 0
-  MayReturn result stay =
-      (context : UserRegs)
-      → IsContext registers context
-      → is_at_clock setup.loading.clock setup.loading.image registers ≡ false
-      → Wp slot (Resumed slot) Never (syscallReturn slot context result) stay
+  abbrev ignoring : ProcessState
+  ignoring = record kernel.current {
+    actions = Table.set kernel.actions SIGPIPE action;
+    pending = List.filter is_kept kernel.pending;
+  }
 
-  abbrev pub ServesAndReturns : Service → M U64 → Type 0
-  ServesAndReturns service program =
-      Wp slot MayReturn (λ code. MayReturn (negErrno code)) program
-        (entering setup id (in_kernel registers service entered))
+  wakes_nobody :
+      List.flatMap
+        (State-recipients kernel)
+        (List.filter (λ (it : SigInfo). it.signo == SIGPIPE) kernel.pending ++ [])
+      ≡ []
+  unfolding State-recipients
+  wakes_nobody = all_empty (State-recipients kernel) _ λ it member. elim (mem_append _ [] member) [
+    | inl chosen ↦
+        let (listed, is_pipe) =
+          mem_filter (λ (one : SigInfo). one.signo == SIGPIPE) kernel.pending chosen in
+        let known = all_of_mem (known_in old kernel.groupExit kernel.tasks) listed old.only_known in
+        ap (List.map λ (entry : KernelTask). entry.thread) (
+          filter_none
+            (λ (entry : KernelTask).
+              isFor entry.tid it
+              && not (sigismember entry.blocked it.signo)
+              && not (State-hides kernel entry it))
+            kernel.tasks
+            λ entry is_task. grind_qf only (known, is_pipe, (old.masks entry is_task).1.0))
+    | inr never ↦ elim never [ ]
+  ]
 
-pub then_returns :
-    {setup : Setup} {slot : ℕ} {id : ThreadId} {registers : Registers} {service : Service}
-    {program : M U64}
-    → Wp slot
-        (HasResult slot registers service)
-        (λ code. HasResult slot registers service (negErrno code))
-        program
-        (entering setup id (in_kernel registers service entered))
-    → ServesAndReturns setup slot id registers service program
-then_returns {registers} {service} serves =
-    wp_weaken serves
-      (λ result last it context is_context in_code.
-        wp_call_returns registers service context result last is_context in_code it)
-      λ code last it context is_context in_code.
-        wp_call_returns registers service context (negErrno code) last is_context in_code it
+  same_traps : (wanted : Signo → Bool) (number : ℕ)
+      → has_trap wanted ignoring.pending number ≡ has_trap wanted kernel.pending number
+  same_traps wanted number =
+      filter_keeps_any (is_trap_among wanted number) is_kept (λ _ trap. grind_qf only trap)
+        kernel.pending
+
+  same_handler :
+      (is_panic : Bool) → trap_handler is_panic ignoring ≡ trap_handler is_panic kernel.current
+  same_handler is_panic =
+      ap (λ (it : Sigaction). it.handler)
+        (get_set_other kernel.actions SIGPIPE (trap_signo is_panic) action (grind_qf only tt))
+
+  ignoring_is_group : has action.flags SA_IMMUTABLE ≡ false → IsGroup world ignoring
+  ignoring_is_group soft = record {
+    is_usual = old.is_usual;
+    are_default = λ signo usual.
+        ap (λ (it : Sigaction). it.handler)
+          (get_set_other kernel.actions SIGPIPE signo action (grind_qf only usual))
+        ∙ old.are_default signo usual;
+    is_killable = old.is_killable;
+    was_sent = old.was_sent;
+    orders_once = old.orders_once;
+    is_single = old.is_single;
+    pipe_can_change = rw get_set_same soft;
+    has_no_handler = λ is_panic.
+        ap (λ (it : U64). it == SIG_DFL || it == SIG_IGN) (same_handler is_panic)
+        ∙ old.has_no_handler is_panic;
+    is_not_replaced = old.is_not_replaced;
+    listed = old.listed;
+    blocks_pipe = old.blocks_pipe;
+    masks = old.masks;
+    only_known =
+        all_filter (known_in old kernel.groupExit kernel.tasks) is_kept kernel.pending
+          old.only_known;
+    has_targets = λ number due.
+        old.has_targets number (any_filter (aims_at number) is_kept kernel.pending due);
+  }
+
+  mod _ (is_ignore : action.handler == SIG_IGN ≡ true) where
+    does_ignore : IgnoresPipe ignoring
+    does_ignore =
+        ap (λ (it : Sigaction). it.handler == SIG_IGN) (get_set_same kernel.actions SIGPIPE action)
+        ∙ is_ignore
+
+    ignoring_keeps : (slot : ℕ) → KeepsOthers slot kernel.current ignoring
+    ignoring_keeps _ = record {
+      entries = λ _ it _ found. (found, λ wanted. same_traps wanted (toNat it.tid));
+      threats = λ _ it _ _ _.
+          filter_keeps_any (threatens it) is_kept (λ _ threat. grind_qf only threat) kernel.pending;
+      woken = λ _ _ _ _ _ it. it;
+      ending = λ it. it;
+      fatal = λ is_panic it.
+          ap (λ (handler : U64). handler == SIG_DFL && not kernel.unkillable)
+            (same_handler is_panic)
+          ∙ it;
+      pipe = λ _. does_ignore;
+      filter = λ _ _ it. it;
+      held = λ _ it. it;
+      given = refl;
+      table = refl;
+    }
+
+abbrev action_in : List Byte → Sigaction
+action_in bytes = record {
+  handler = u64At bytes 0;
+  flags = u64At bytes 8 &&& knownFlags;
+  restorer = u64At bytes 16;
+  mask = blockable (u64At bytes 24);
+}
+
+never_frozen : (flags : U64) → has (flags &&& knownFlags) SA_IMMUTABLE ≡ false
+unfolding has
+never_frozen flags =
+    let apart : knownFlags &&& SA_IMMUTABLE ≡ 0 # 64 =
+      unfold x86_user-specs-Proofs-Unfold-all in refl in
+    let nothing : flags &&& 0 # 64 ≡ 0 # 64 =
+      same_bits _ _ λ i _. rw (bit-and, bit-zero) (and_false _) in
+    rw (and_assoc, apart, nothing, beq_self)
+
+sets_action :
+    {world : Subscription} {setup : Setup} {slot : ℕ} (kernel : State)
+    (old : IsGroup world kernel.current) (bytes : List Byte)
+    → u64At bytes 0 == SIG_IGN ≡ true
+    → IsHarmless setup slot
+        (record kernel { current = ignoring kernel old (action_in bytes) })
+        (setAction SIGPIPE bytes kernel)
+unfolding setAction State-disposition forgetIfDeclined forgetChildren onChildren flushSignals
+    State-recipients State-hides
+sets_action kernel old bytes is_ignore =
+    simp (does_ignore kernel old (action_in bytes) is_ignore)
+      (rw (wakes_nobody kernel old (action_in bytes)) (alike refl refl))
+
+unbuffered : (queue : List Store) (ram : ℕ → ℕ) (address : ℕ)
+    → any (λ (it : Store). is_some (it.patch address)) queue ≡ false
+    → through queue ram address ≡ ram address
+unbuffered [] _ _ _ = refl
+unbuffered (first ∷ rest) ram address none_has =
+    grind_qf only (none_has, unbuffered rest (patched first.patch ram) address)
+
+pub sees_code : {setup : Setup} {slot : ℕ} {local : Local setup} {now : Scene setup}
+    → Sees slot local now
+    → Holds (seen_by now.process.memory local.id) (code_bytes setup.loading.image)
+sees_code {local} {now} sees address n found =
+    by_cases (is_buffered now.process.memory local.id address)
+      (λ held. absurd (false≢true (
+          sym
+            ((layout_has_pages sees.scene.layout).are_valid.image_is_constant address
+              (ap is_some found)).1
+          ∙ ((sees.sound local.id).buffer address held).is_mapped)))
+      λ free.
+        unbuffered (now.process.memory.buffers local.id) now.process.memory.ram address free
+        ∙ sees.code address n found
+
+reads_code : (image : Image) (view : ℕ → ℕ)
+    → Holds view (code_bytes image)
+    → (wanted : List ℕ) (size start : ℕ) → has_code image start wanted ≡ true
+    → length wanted ≤ size
+    → (rest : List ℕ) × (bytes_in view start size ≡ wanted ++ rest)
+reads_code _ _ _ [] _ _ _ _ = (_, refl)
+reads_code _ _ _ (_ ∷ _) zero _ _ never = absurd omega
+reads_code image view holds (first ∷ others) (suc size) start found fit =
+    let next : suc start ≡ start + 1 = omega in
+    let (rest, same) =
+      reads_code image view holds others size (suc start)
+        (ap (λ it. has_code image it others) next ∙ grind_qf only found) omega in
+    let here : view start ≡ first = holds start first (grind_qf only found) in
+    (rest, λ i. here i ∷ same i)
+
+pub from_numbers : (bytes : List Byte) → map (ofNat 8) (numbers bytes) ≡ bytes
+from_numbers [] = refl
+from_numbers (first ∷ rest) = λ i. ofNat_toNat first i ∷ from_numbers rest i
+
+word_is_one :
+    (rest : List Byte) → toNat (u64At (map (ofNat 8) [ 1, 0, 0, 0, 0, 0, 0, 0 ] ++ rest) 0) ≡ 1
+unfolding u64At BitVec.toNat BitVec.ofNat
+word_is_one _ =
+    ap (toNat {n = 64}) (ofBytes-eq-ofNat 64 (map (ofNat 8) [ 1, 0, 0, 0, 0, 0, 0, 0 ])) ∙ omega
+
+abbrev ignore_pipe : (place : U64) → M (Unit {0})
+ignore_pipe place = KernelProg.bind (copyFromUser place 32) λ bytes. ask KernelReq.drain λ _.
+    KernelProg.bind (changeAction SIGPIPE (setAction SIGPIPE bytes))
+      λ _. ask (KernelReq.notify (Notice.sigaction SIGPIPE bytes)) λ _. ret tt
+
+sigaction_is : (place : U64)
+    → (place == 0 # 64) ≡ false
+    → sigaction SIGPIPE place (0 # 64) (8 # 64) ≡ ignore_pipe place
+unfolding all sigaction pinRead failIf when drain getModifyState notify copyOutSigaction
+    putUnlessNull request KernelProg.bind
+sigaction_is _ given = simp given
+
+mod _ (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) (place : U64) where
+  abbrev settings : Buffer
+  settings = record { start = place; size = 32; kind = AccessKind.read }
+
+  abbrev the_service : Service
+  the_service = sets_up (range (toNat place) 32)
+
+  abbrev setting_up : Phase → (is_drained : Bool) → Stay setup
+  setting_up phase is_drained = record (entering setup id (in_kernel registers the_service phase)) {
+    local.is_drained = is_drained;
+    pins = [ settings ];
+  }
+
+  is_readable : {now : Scene setup}
+      → Sees slot (setting_up entered false).local now
+      → List.filter (MmState-bufferMustFault now.kernel.mm) (splitByPage settings) ≡ []
+  is_readable sees =
+      none_is_refused sees settings (refl, λ _ inside. inl (refl, grind_qf only inside))
+
+  names_ignore : {local : Local setup} {now : Scene setup}
+      → Sees slot local now
+      → has_settings setup.loading.image the_service ≡ true
+      → (bytes : List Byte)
+      → numbers bytes ≡ bytes_in (seen_by now.process.memory local.id) (toNat place) 32
+      → u64At bytes 0 == SIG_IGN ≡ true
+  names_ignore {local} {now} sees is_set bytes same =
+      let (rest, starts) =
+        reads_code setup.loading.image _ (sees_code sees) [ 1, 0, 0, 0, 0, 0, 0, 0 ] 32
+          (toNat place) is_set omega in
+      let is_one =
+        ap (λ it. toNat (u64At it 0))
+          (sym (from_numbers bytes) ∙ ap (map (ofNat 8)) (same ∙ starts))
+        ∙ word_is_one (map (ofNat 8) rest) in
+      grind_qf only (is_one, BitVec.toNat_ofNat 64 1)
+
+  starts_ignoring :
+      {now : Scene setup} (sees : Sees slot (setting_up entered true).local now)
+      (action : Sigaction)
+      → action.handler == SIG_IGN ≡ true
+      → has action.flags SA_IMMUTABLE ≡ false
+      → Becomes slot
+          (setting_up entered true)
+          now
+          (record now.kernel { current = ignoring now.kernel sees.scene.group action })
+          now.events
+          (setting_up working true).local
+  starts_ignoring {now} sees action is_ignore soft =
+      let task = (setting_up working true).local.task in
+      let own = own_task sees refl in
+      let kept = ignoring_keeps now.kernel sees.scene.group action is_ignore in
+      let seating =
+        seating_keeps id task slot sees.scene.seating sees.knows.seat (rw own) (rw own) in
+      record {
+        process = record (with_task now.process id task) { is_set_up = true };
+        reserved = now.reserved;
+        moves = record {
+          labels = [ other_step ];
+          steps = then_steps id sees.scene.is_running (by_kernel own Middle.set_up) stays;
+          is_scene = record {
+            plain = sees.scene.plain;
+            group = ignoring_is_group now.kernel sees.scene.group action soft;
+            layout = sees.scene.layout;
+            movable = sees.scene.movable;
+            leaving = sees.scene.leaving;
+            queue = queue_keeps id task sees.scene.queue (rw own);
+            seating =
+                seating_group seating (ignoring now.kernel sees.scene.group action) refl (λ it. it)
+                  (λ _ _ _ _ _ it. it) seating.has_cause;
+            is_running = sees.scene.is_running;
+            set_up = λ _. does_ignore now.kernel sees.scene.group action is_ignore;
+            ordinary = sees.scene.ordinary;
+            trace = sees.scene.trace;
+            ledger = sees.scene.ledger;
+          };
+          keeps_memory = memory_unchanged (pages_in now) now.process.memory now.process.stable;
+          keeps_stable = λ _ _ _ it. it;
+          keeps_ending = λ it. it;
+          keeps_held = λ _ it. it;
+          keeps_others = λ other theirs differ knows.
+              let same =
+                assigned_other now.process.tasks id theirs.id task
+                  (other_id sees other theirs differ knows) in
+              record {
+                seat = knows.seat;
+                task = elim knows.task [
+                  | inl it ↦ inl (same ∙ it)
+                  | inr it ↦ inr (it.0, same ∙ it.1)
+                ];
+                mood =
+                    feels_kept sees.scene.group (kept slot) other differ theirs.mood (λ _ it. it)
+                      knows.mood;
+                reserved = knows.reserved;
+                drained = knows.drained;
+                seen = knows.seen;
+              };
+        };
+        knows = record {
+          seat = sees.knows.seat;
+          task = inl (assigned_own now.process.tasks id task);
+          mood =
+              feels_kept sees.scene.group (kept (suc slot)) slot omega calm (λ _ it. it)
+                sees.knows.mood;
+          reserved = tt;
+          drained = sees.knows.drained;
+          seen = sees.knows.seen;
+        };
+        same_count = refl;
+        table = keeping refl;
+        opens = λ _ _ _ found. inl found;
+        keeps_window = λ _ _ never. absurd (false≢true never);
+        guards = λ _ _ it. it;
+      }
+
+  wp_ignore_pipe :
+      has_settings setup.loading.image the_service ≡ true
+      → Wp slot
+          (HasResult slot registers the_service)
+          (λ code. HasResult slot registers the_service (negErrno code))
+          (returnZero (ignore_pipe place))
+          (entering setup id (in_kernel registers the_service entered))
+  unfolding returnZero copyFromUser failIfFaults changeAction getMm get getModifyState pinRead
+      failIf when request KernelProg.bind BitVec.toNat BitVec.ofNat
+  wp_ignore_pipe is_set =
+      let last = (setting_up (answered (pos 0)) true).local in
+      let finishes : HasResult slot registers the_service (0 # 64) (setting_up working true) =
+        (refl,
+          inr (refl,
+            λ now sees.
+              let own = own_task sees refl in
+              (last,
+                record {
+                  process = with_task now.process id last.task;
+                  reserved = now.reserved;
+                  moves =
+                      own_moves sees last.task now.process.trace now.process.ledger now.events
+                        (then_steps id sees.scene.is_running
+                          (by_kernel own (Middle.has_set_up (sees.knows.drained refl))) stays)
+                        (rw own) (rw own) (rw own) sees.scene.ordinary sees.scene.trace
+                        sees.scene.ledger;
+                  knows = record {
+                    seat = sees.knows.seat;
+                    task = inl (assigned_own now.process.tasks id last.task);
+                    mood = sees.knows.mood;
+                    reserved = tt;
+                    drained = sees.knows.drained;
+                    seen = sees.knows.seen;
+                  };
+                  same_count = refl;
+                  table = same_table;
+                  opens = λ _ _ _ found. inl found;
+                  keeps_window = λ _ _ never. absurd (false≢true never);
+                  guards = λ _ member. elim member [ ];
+                },
+                (refl, refl)))) in
+      record {
+        holds = λ _ seen. ((setting_up entered false).local, unchanged seen,
+            rw (is_readable seen) ((refl, λ _ inside. inl (refl, grind_qf only inside)),
+              λ _ first bytes same.
+                let is_ignore = names_ignore first is_set bytes same in
+                ((setting_up entered false).local,
+                  unchanged {stay = setting_up entered false} first,
+                  λ now sees. rw sees.scene.group.pipe_can_change ((setting_up working true).local,
+                    ignores (sets_action now.kernel sees.scene.group bytes is_ignore)
+                      (starts_ignoring sees (action_in bytes) is_ignore (never_frozen _)),
+                    λ _ later. ((setting_up working true).local,
+                      logs {stay = setting_up working true} later _ is_ignore refl refl,
+                      finishes)))));
+      }
+
+is_word : (word : U64) (n : ℕ) → toNat word ≡ n → word ≡ n # 64
+is_word word _ same = sym (ofNat_toNat word) ∙ ap (ofNat 64) same
+
+call_facts : (Sysno.number Sysno.rt_sigaction ≡ 13) × (Bits.field (13 # 64) 0 32 ≡ SIGPIPE)
+unfolding x86_user-specs-Proofs-Unfold-all
+call_facts = (refl, refl)
+
+pub provides_sigaction : (setup : Setup) → Provides setup Sysno.rt_sigaction
+unfolding doSyscall syscallArgs
+provides_sigaction setup slot id registers context service is_context number found is_set =
+    let value = register registers in
+    let place = Table.get registers.gpr rsi in
+    let (fit, same) =
+      only_if_holds
+        (eqb (value rdi) 13 && ltb 0 (value rsi) && eqb (value rdx) 0 && eqb (value r10) 8)
+        (sets_up (range (value rsi) 32)) service
+        (ap (service_numbered registers) (sym (number ∙ call_facts.0)) ∙ found) in
+    let signal =
+      ap (λ (it : U64). Bits.field it 0 32)
+        (is_context.same_gpr rdi cc cc ∙ is_word _ 13 (grind_qf only fit))
+      ∙ call_facts.1 in
+    let new = is_context.same_gpr rsi cc cc in
+    let old = is_context.same_gpr rdx cc cc ∙ is_word _ 0 (grind_qf only fit) in
+    let size = is_context.same_gpr r10 cc cc ∙ is_word _ 8 (grind_qf only fit) in
+    let is_call : doSyscall (allocator_of setup) Scope-alone slot context Sysno.rt_sigaction
+        ≡ returnZero (sigaction SIGPIPE place (0 # 64) (8 # 64)) =
+      λ i. returnZero (sigaction (signal i) (new i) (old i) (size i)) in
+    subst
+      (λ it.
+        Wp slot (HasResult slot registers it) (λ code. HasResult slot registers it (negErrno code))
+          (doSyscall (allocator_of setup) Scope-alone slot context Sysno.rt_sigaction)
+          (entering setup id (in_kernel registers it entered)))
+      same
+      (wp_same _
+        (is_call
+          ∙ ap returnZero (sigaction_is place (grind_qf only (fit, BitVec.toNat_ofNat 64 0))))
+        (wp_ignore_pipe setup slot id registers place
+          (ap (has_settings setup.loading.image) same ∙ is_set)))

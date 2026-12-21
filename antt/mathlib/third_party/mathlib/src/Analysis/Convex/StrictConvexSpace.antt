@@ -1,401 +1,614 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2023 Yaël Dillies, Chenyi Li. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Yury Kudryashov
+-- Authors: Chenyi Li, Ziyu Wang, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Strictly convex spaces
+-- # Uniformly and strongly convex functions
 --
--- This file defines strictly convex spaces. A normed space is strictly convex if all closed balls
--- are strictly convex. This does **not** mean that the norm is strictly convex (in fact, it never
--- is).
+-- In this file, we define uniformly convex functions and strongly convex functions.
 --
--- ## Main definitions
+-- For a real normed space `E`, a uniformly convex function with modulus `φ : ℝ → ℝ` is a function
+-- `f : E → ℝ` such that
+-- `f (t • x + (𝟙 - t) • y) ≤ t • f x + (𝟙 - t) • f y - t * (𝟙 - t) * φ ‖ x - y ‖` for all t ∈ [0,
+-- 1].
 --
--- `StrictConvexSpace`: a class saying that a given normed space over a normed linear ordered field
--- (e.g., `ℝ` or `ℚ`) is strictly convex. The definition requires strict convexity of a closed ball
--- of positive radius with center at the origin; strict convexity of any other closed ball follows
--- from this assumption.
---
--- ## Main results
---
--- In a strictly convex space, we prove
---
--- - `StrictConvex.closed_ball`: a closed ball is strictly convex.
--- - `combo_mem-ball_of_ne`, `open_segment-subset-ball_of_ne`, `norm_combo_lt_of_ne`:
---   a nontrivial convex combination of two points in a closed ball belong to the corresponding open
---   ball;
--- - `norm-add-lt_of_not-SameRay`, `SameRay.iff_norm-add`, `dist-add-dist-eq_iff`: the triangle
---   inequality `dist x y + dist y z ≤ dist x z` is a strict inequality unless `y` belongs to the
---   segment `x ─⟨ ℝ ⟩ z`.
--- - `Isometry.affine_isometry_of_strict_convex_space` (in
---   `mathlib.Analysis.Convex.StrictConvexBetween`): an isometry of `NormedAddTorsor`s for real
---   normed spaces, strictly convex in the case of the codomain, is an affine isometry.
---
--- We also provide several lemmas that can be used as alternative constructors for
--- `StrictConvexSpace ℝ E`:
---
--- - `StrictConvexSpace.of_StrictConvex-unit_closed_ball`: if `closed_ball 𝟘 𝟙` is strictly
---   convex, then `E` is a strictly convex space;
---
--- - `StrictConvexSpace.of_norm-add`: if `‖ x + y ‖ ≡ ‖ x ‖ + ‖ y ‖` implies `SameRay ℝ x y` for all
---   nonzero `x y : E`, then `E` is a strictly convex space.
---
--- ## Implementation notes
---
--- While the definition is formulated for any normed linear ordered field, most of the lemmas are
--- formulated only for the case `𝕜 ≡ ℝ`.
---
--- ## Tags
---
--- convex, strictly convex
+-- A `m`-strongly convex function is a uniformly convex function with modulus
+-- `λ r. m / # 2 * r ^ₙ 2`. If `E` is an inner product space, this is equivalent to
+-- `λ x. f x - m / # 2 * ‖ x ‖ ^ₙ 2` being convex.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Field.Basic use add-div, add_halves
-from mathlib.Algebra.GroupWithZero.Action.Units use smul-inv-smul₀
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Order.Group.Abs use abs-sub-lt_iff
-from mathlib.Algebra.Order.Monoid.NatCast use zero-le-two, zero-lt-two'
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Analysis.Convex.Segment use open_segment, open_segment-subset_iff, segment
-from mathlib.Analysis.Convex.Strict use StrictConvex, StrictConvexᵖ
-from mathlib.Analysis.Normed.Group.Pointwise use vadd-closed_ball-zero
-from mathlib.Analysis.Normed.Module.Ball.Pointwise use smul-unit_closed_ball_of_nonneg
-from mathlib.Analysis.Normed.Module.Ray use not-SameRay_iff_of_norm-eqᵖ
-from mathlib.Analysis.Normed.Module.RcLike.Real use
-    frontier-closed_ball, interior-closed_ball, inv-norm-smul-mem-unit_closed_ball
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Analysis.Convex.Basic use Convex
+from mathlib.Analysis.Convex.Function use ConcaveOn, ConvexOn, StrictConcaveOn, StrictConvexOn
+use mathlib.Analysis.Convex.Function.StrictConcaveOn
+use mathlib.Analysis.Convex.Function.StrictConvexOn
 from mathlib.Analysis.Normed.MulAction use norm-smul
-from mathlib.Instances.Parts.Analysis use
-    basics, cancel_orders, fields, modules, normed_spaces, ordered_rings, orders, real_line, sets
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
-from mathlib.LinearAlgebra.Ray use SameRay, SameRayᵖ
+from mathlib.Base.Real use Real
+from mathlib.Instances.Parts.Analysis use basics, orders, readings, real_numbers
+from mathlib.Order.Defs.Prop use Pi-has_le
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddZero-to_add, AddZero-to_zero,
-    DivisionRing-to_ring, GroupWithZero-to_div_inv_monoid, InvOneClass-to_inv,
-    LinearMap-IsScalarTower-compatible_smul, MulZeroClass-to_mul, Nat-ne_zero_succ,
-    NegZeroClass-to_zero, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-pos, div-eq-inv-mul, div-eq-one_iff_eq,
-    div-lt-one, div-lt_iff₀ᵖ, div-pos, div_self, inv-eq-one-div, inv-pos,
-    is_left_cancel_add_of_add_left_reflect_le, mul-smul, mul-two, of_nat_at_least_two, one-div,
-    one-div_nonneg, one-half-pos, one-ne-zero, smul-add, sub-add_cancel, sub-eq_iff_eq-add,
-    two-ne-zero', #◌, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddGroup-to_sub_neg_monoid,
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommGroupWithZero-to_division_comm_monoid, CommRing-to_non_unital_comm_ring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, DivInvMonoid-to_div,
+    DivisionCommMonoid-to_division_monoid, DivisionSemiring-to_group_with_zero, Field-to_semifield,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, Module-to_distrib_mul_action, Monoid-to_npow,
+    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, NPow-to_pow, Nat-semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg, Pi-has_add, Pi-has_neg, Pi-has_sub, Pi-has_zero,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_semiring,
+    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-le-add, add-zero, distrib_of_semiring,
+    div-le-div_of_nonneg_right, div-pos, eq-sub_of_add-eq, is_reduced_of_no_zero_divisors,
+    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-pos, mul-pow, mul-zero, mul_nonneg,
+    mul_zero_class_of_semiring, neg-div, neg-mul, pow-ne-zero, smul-eq-mul, sub-le-sub_left,
+    sub-ne-zero, sub-neg-eq-add, sub-zero, zero-div, zero-mul, #◌
 from mathlib.Prelude.Analysis use
-    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm,
-    NormedAddGroup-to_norm, NormedField, NormedField-to_field, NormedSpace, Real-add_comm_group,
-    Real-field, Real-has_nat_cast, Real-normed_add_comm_group, Real-normed_field,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm, mem-ball-zero_iff,
-    mem-closed_ball-zero_iff, mem-sphere-zero_iff_norm, norm-pos_iff, norm-sub_rev, ℝ, ℝ#, 𝟙ℝ, ‖◌‖,
-    ◌•ℝ◌
+    InnerProductSpace, InnerProductSpace-to_normed_space, NormMulClass-to_no_zero_divisors,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAddGroup-to_norm, NormedCommRing-to_normed_ring, NormedDivisionRing-to_norm_mul_class,
+    NormedField-to_normed_division_ring, NormedSpace, NormedSpace-to_module,
+    NormedSpace-to_norm_smul_class, Real-add_comm_group, Real-div_inv_monoid, Real-field,
+    Real-has_nat_cast, Real-normed_field, SeminormedAddCommGroup-to_norm, inner-smul_right,
+    norm-add-sq_real, norm-pos_iff, norm-sub-sq_real, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, by_prf, dec, eqv, iff_by, in_and, in_eq, in_ex, in_not, in_refl, obtain₂,
-    or_elim, subst, suppose_not, sym, witness₂, Ω, ∃₂, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ◌⬝◌, ⟪◌⟫
+    Coded, El, ap, code_of, dec, enc, fun_ext, in_all, refl, subst, sym, Ω, ∀ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    Nat-at_least_two_hadd, PartialOrder, Set, eq-or-ne, le-or-gt, le_of_lt, ne_of_gt, ne_of_lt,
-    not-or, ◌⊆◌
-from mathlib.Prelude.Topology use ball, closed_ball, sphere
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order, Set,
+    Set-has_membership, distrib_lattice_of_linear_order, ge_trans, le_of_lt, le_refl, le_trans,
+    lt_of_le_of_lt, lt_of_le_of_lt', lt_of_le_of_ne', ne_of_gt, smul_of_mul
 from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_ring
+from mathlib.SolverAdapter.Order use by_numbers, over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.Ring.RingNf.RingNf
 from std.Logic use ◌≢◌
-mod Convex where
-  pub from mathlib.Analysis.Convex.Topology.Convex use strict_convex, strict_convex'
-  pub from mathlib.Analysis.Normed.Module.Convex.Convex use closed_ball
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Defs.Metric use Subsingleton-closed_ball, closed_ball-zero
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use closed_ball-sdiff-ball
-pub mod Real where
+pub mod ConcaveOn where
+  pub from mathlib.Analysis.Convex.Function.ConcaveOn use fold, «unfold»
+pub mod ConvexOn where
+  pub from mathlib.Analysis.Convex.Function.ConvexOn use fold, «unfold»
+mod Even where
+  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow_nonneg
+  pub from mathlib.Algebra.Ring.Parity.Even use two-mul
+mod Real where
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner-smul_left
   pub from mathlib.Analysis.Normed.Group.Real.Real use norm_of_nonneg
-pub mod SameRay where
-  pub from mathlib.Analysis.Normed.Module.Ray.SameRay use
-      eq_of_norm-eq, iff_inv-norm-smul-eq, iff_of_norm-eq, norm-add, norm-sub
-  pub from mathlib.LinearAlgebra.Ray.SameRay use add_left, rfl, symm
 
-mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Logic.Pairwise.Set use Pairwise
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, diff
-  unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
+mod _ {ℓ} {E : Type ℓ} ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (s : Set E) (φ : ℝ → ℝ)
+    (f : E → ℝ) where
+  unfoldable pub UniformConvexOnᵖ : Ω
+  UniformConvexOnᵖ = code_of (
+      Convex ℝ s
+      × ((x : E)
+          → x ∈ s
+          → (y : E) → y ∈ s
+          → (a b : ℝ) → 𝟘 ≤ a
+          → 𝟘 ≤ b
+          → a + b ≐ 𝟙
+          → f (a • x + b • y) ≤ a • f x + b • f y - a * b * φ ‖ x - y ‖))
 
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
+  -- A function `f` from a real normed space is uniformly convex with modulus `φ` if
+  -- `f (t • x + (𝟙 - t) • y) ≤ t • f x + (𝟙 - t) • f y - t * (𝟙 - t) * φ ‖ x - y ‖` for all t ∈ [0,
+  -- 1].
+  --
+  -- `φ` is usually taken to be a monotone function such that `φ r ≡ 𝟘 ↔ r ≡ 𝟘`.
+  abbrev pub UniformConvexOn : Type 0
+  UniformConvexOn = El UniformConvexOnᵖ
 
-  pub mod Subsingleton where
-    pub from mathlib.Analysis.Convex.Strict.Set.Subsingleton use strict_convex
+  unfoldable pub UniformConcaveOnᵖ : Ω
+  UniformConcaveOnᵖ = code_of (
+      Convex ℝ s
+      × ((x : E)
+          → x ∈ s
+          → (y : E) → y ∈ s
+          → (a b : ℝ) → 𝟘 ≤ a
+          → 𝟘 ≤ b
+          → a + b ≐ 𝟙
+          → a • f x + b • f y + a * b * φ ‖ x - y ‖ ≤ f (a • x + b • y)))
 
-pub mod StrictConvex where
-  pub from mathlib.Analysis.Convex.Strict.StrictConvex use iff_Convex, smul, vadd
+  -- A function `f` from a real normed space is uniformly concave with modulus `φ` if
+  -- `t • f x + (𝟙 - t) • f y + t * (𝟙 - t) * φ ‖ x - y ‖ ≤ f (t • x + (𝟙 - t) • y)` for all t ∈ [0,
+  -- 1].
+  --
+  -- `φ` is usually taken to be a monotone function such that `φ r ≡ 𝟘 ↔ r ≡ 𝟘`.
+  abbrev pub UniformConcaveOn : Type 0
+  UniformConcaveOn = El UniformConcaveOnᵖ
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-  pub from mathlib.Prelude.Topology use closed_ball
-
--- A *strictly convex space* is a normed space where the closed balls are strictly convex. We only
--- require balls of positive radius with center at the origin to be strictly convex in the
--- definition, then prove that any closed ball is strictly convex in `StrictConvex.closed_ball`
--- below.
---
--- See also `StrictConvexSpace.of_StrictConvex-unit_closed_ball`.
-pub record StrictConvexSpace {ℓ κ} (𝕜 : Type ℓ) (E : Type κ) ⦃f𝕜 : NormedField 𝕜⦄
-    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ : Type 0 where
-  pub strict_convex_closed_ball' : (r : ℝ) → 𝟘 < r → StrictConvex 𝕜 {E = E} (closed_ball 𝟘 r)
-
-abbrev pub StrictConvexSpaceᵖ {ℓ κ} :
-    (𝕜 : Type ℓ) (E : Type κ) ⦃f𝕜 : NormedField 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    → Ω
-StrictConvexSpaceᵖ 𝕜 E = ⟪ StrictConvexSpace 𝕜 E ⟫
-
-pub mod StrictConvexSpace where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} {E : Type κ} ⦃f𝕜 : NormedField 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    instance abbrev pub encodes : Enc (StrictConvexSpace 𝕜 E)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (StrictConvexSpace 𝕜 E)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (strict_convex_closed_ball : (r : ℝ) → 𝟘 < r → StrictConvex 𝕜 {E = E} (closed_ball 𝟘 r))
-        → StrictConvexSpace 𝕜 E
-    mk strict_convex_closed_ball = record { strict_convex_closed_ball' = strict_convex_closed_ball }
-
-  pub StrictConvex-closed_ball {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃i : StrictConvexSpace 𝕜 E⦄ (r : ℝ)
-      → 𝟘 < r
-      → StrictConvex 𝕜 {E = E} (closed_ball 𝟘 r)
-  StrictConvex-closed_ball ⦃i⦄ = i.strict_convex_closed_ball'
-
-  pub iff {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      → StrictConvexSpace 𝕜 E ↔ ((r : ℝ) → 𝟘 < r → StrictConvex 𝕜 {E = E} (closed_ball 𝟘 r))
-  iff 𝕜 E = (λ h. h.strict_convex_closed_ball', mk)
-
-pub from StrictConvexSpace use encodes as StrictConvexSpace-encodes, mere as StrictConvexSpace-mere
-
-pub mod StrictConvex where
-  -- A closed ball in a strictly convex space is strictly convex.
-  pub closed_ball {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃sc𝕜E : StrictConvexSpace 𝕜 E⦄ (x : E) (r : ℝ)
-      → StrictConvex 𝕜 (Root.closed_ball x r)
-  closed_ball 𝕜 x r =
-      or_elim (le-or-gt r 𝟘)
-        (λ hr. Set.Subsingleton.strict_convex (Metric.Subsingleton-closed_ball x hr))
-        λ hr.
-          rw (← vadd-closed_ball-zero r x)
-            (vadd (StrictConvexSpace.StrictConvex-closed_ball r hr) x)
-
-pub mod StrictConvexSpace where
-  -- A real normed vector space is strictly convex provided that the unit ball is strictly convex.
-  pub of_StrictConvex-unit_closed_ball {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃nE : NormedSpace ℝ E⦄ ⦃csmE : LinearMap.CompatibleSMul E E 𝕜 ℝ⦄
-      (h : StrictConvex 𝕜 {E = E} (closed_ball 𝟘 𝟙))
-      → StrictConvexSpace 𝕜 E
-  of_StrictConvex-unit_closed_ball 𝕜 h =
-      mk λ r hr. simp (smul-unit_closed_ball_of_nonneg (le_of_lt hr)) at (StrictConvex.smul h r)
-
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
-    -- Strict convexity is equivalent to `‖ a • x + b • y ‖ < 𝟙` for all `x` and `y` of norm at most
-    -- `𝟙` and all strictly positive `a` and `b` such that `a + b ≡ 𝟙`. This lemma shows that it
-    -- suffices to check this for points of norm one and some `a`, `b` such that `a + b ≡ 𝟙`.
-    pub of_norm_combo_lt-one :
-        (h : (x y : E)
-          → ‖ x ‖ ≡ 𝟙
-          → ‖ y ‖ ≡ 𝟙
-          → x ≢ y
-          → ∃₂ λ (a b : ℝ). a + b ≡ 𝟙 × ‖ a • x + b • y ‖ < 𝟙)
-        → StrictConvexSpace ℝ E
-    of_norm_combo_lt-one h =
-        let instance j = NeZero.char_zero_one {M = ℝ} in
-        let e = interior-closed_ball {E = E} 𝟘 one-ne-zero in
-        of_StrictConvex-unit_closed_ball ℝ (
-          Convex.strict_convex' (Convex.closed_ball 𝟘 𝟙) (
-            Set.Pairwise.fold λ x hx y hy hne.
-              obtain₂
-                (h x y (mem-sphere-zero_iff_norm.0 (rw (e, Metric.closed_ball-sdiff-ball) at hx))
-                  (mem-sphere-zero_iff_norm.0 (rw (e, Metric.closed_ball-sdiff-ball) at hy)) hne)
-                λ _ b (hab, hlt). in_ex b (
-                  rw (AffineMap.line_map_apply_Module, e)
-                    ((mem-ball-zero_iff).1 (rw (sub-eq_iff_eq-add.1 (sym hab)) hlt)))))
-
-    pub of_norm_combo_ne-one :
-        (h : (x y : E)
-          → ‖ x ‖ ≡ 𝟙
-          → ‖ y ‖ ≡ 𝟙
-          → x ≢ y
-          → ∃₂ λ (a b : ℝ). 𝟘 ≤ a × (𝟘 ≤ b × (a + b ≡ 𝟙 × ‖ a • x + b • y ‖ ≢ 𝟙)))
-        → StrictConvexSpace ℝ E
-    unfolding Set Set.Nonemptyᵖ Set.diff segment ◌∈ᵖ◌
-    of_norm_combo_ne-one h = of_StrictConvex-unit_closed_ball ℝ (
-        Convex.strict_convex (Convex.closed_ball 𝟘 𝟙) (
-          rw (interior-closed_ball {E = E} 𝟘 (one-ne-zero ⦃h = NeZero.char_zero_one⦄),
-              Metric.closed_ball-sdiff-ball,
-              frontier-closed_ball {E = E} 𝟘 (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-            (Set.Pairwise.fold λ x hx y hy ne.
-              obtain₂ (h x y (mem-sphere-zero_iff_norm.0 hx) (mem-sphere-zero_iff_norm.0 hy) ne)
-                λ a b p. in_ex (a • x + b • y) (
-                  in_and
-                    (in_ex a (in_ex b (in_and p.0 (in_and p.1.0 (in_and (in_eq p.1.1.0) in_refl)))))
-                    (in_not λ q. p.1.1.1 (mem-sphere-zero_iff_norm.0 q))))))
-
-    pub of_norm-add-ne-two :
-        (h : (x y : E) → ‖ x ‖ ≡ 𝟙 → ‖ y ‖ ≡ 𝟙 → x ≢ y → ‖ x + y ‖ ≢ # 2) → StrictConvexSpace ℝ E
-    of_norm-add-ne-two h =
-        let instance i = CharZero.NeZero-two {R = ℝ} in
-        of_norm_combo_ne-one λ x y hx hy hne. witness₂ (𝟙 / # 2) (𝟙 / # 2) (le_of_lt one-half-pos,
-          (le_of_lt one-half-pos, (add_halves 𝟙,
-          rw (← smul-add (𝟙ℝ / # 2) x y, norm-smul {α = ℝ} {β = E},
-              Real.norm_of_nonneg (le_of_lt one-half-pos), one-div (ℝ# 2), ← div-eq-inv-mul _)
-            (simp (div-eq-one_iff_eq (two-ne-zero' ℝ ⦃onα = of_nat_at_least_two⦄))
-              (h x y hx hy hne)))))
-
-    pub of_Pairwise-sphere-norm-ne-two :
-        (h : Set.Pairwise (sphere 𝟘 𝟙) λ (x y : E). ‖ x + y ‖ ≢ᵖ # 2) → StrictConvexSpace ℝ E
-    of_Pairwise-sphere-norm-ne-two h = of_norm-add-ne-two λ x y hx hy hne. dec (
-        Set.Pairwise.unfold h x (mem-sphere-zero_iff_norm.1 hx) y (mem-sphere-zero_iff_norm.1 hy)
-          hne)
-
-    -- If `‖ x + y ‖ ≡ ‖ x ‖ + ‖ y ‖` implies that `x y : E` are in the same ray, then `E` is a
-    -- strictly convex space.
-    pub of_norm-add : (h : (x y : E) → ‖ x ‖ ≡ 𝟙 → ‖ y ‖ ≡ 𝟙 → ‖ x + y ‖ ≡ # 2 → SameRay ℝ x y)
-        → StrictConvexSpace ℝ E
-    of_norm-add h =
-        of_norm-add-ne-two
-          λ x y hx hy hne h₂. hne ((SameRay.iff_of_norm-eq (hx ∙ sym hy)).0 (h x y hx hy h₂))
-
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-    ⦃scE : StrictConvexSpace ℝ E⦄ where
-  -- If `x ≢ y` belong to the same closed ball, then a convex combination of `x` and `y` with
-  -- positive coefficients belongs to the corresponding open ball.
-  pub combo_mem-ball_of_ne :
-      {x y z : E} {a b r : ℝ} (hx : x ∈ closed_ball z r) (hy : y ∈ closed_ball z r) (hne : x ≢ y)
-      (ha : 𝟘 < a) (hb : 𝟘 < b) (hab : a + b ≡ 𝟙)
-      → a • x + b • y ∈ ball z r
-  unfolding Set.Pairwiseᵖ StrictConvexᵖ
-  combo_mem-ball_of_ne {x} {y} {z} {a} {b} {r} hx hy hne ha hb hab =
-      or_elim (eq-or-ne r 𝟘)
-        (λ e. absurd (hne (
-            Set.mem-singleton_iff.0 (rw Metric.closed_ball-zero at (rw e at hx))
-            ∙ sym (Set.mem-singleton_iff.0 (rw Metric.closed_ball-zero at (rw e at hy))))))
-        λ hr. rw (← interior-closed_ball z hr) (
-          Set.Pairwise.unfold (StrictConvex.closed_ball ℝ z r) x hx y hy hne
-          ⬝ a
-          ⬝ b
-          ⬝ ha
-          ⬝ hb
-          ⬝ in_eq hab)
-
-  -- If `x ≢ y` belong to the same closed ball, then the open segment with endpoints `x` and `y` is
-  -- included in the corresponding open ball.
-  pub open_segment-subset-ball_of_ne :
-      {x y z : E} {r : ℝ} (hx : x ∈ closed_ball z r) (hy : y ∈ closed_ball z r) (hne : x ≢ y)
-      → open_segment ℝ x y ⊆ ball z r
-  open_segment-subset-ball_of_ne hx hy hne =
-      (open_segment-subset_iff ℝ).1 λ a b. combo_mem-ball_of_ne hx hy hne
-
-  -- If `x` and `y` are two distinct vectors of norm at most `r`, then a convex combination of `x`
-  -- and `y` with positive coefficients has norm strictly less than `r`.
-  pub norm_combo_lt_of_ne :
-      {x y : E} {a b r : ℝ} (hx : ‖ x ‖ ≤ r) (hy : ‖ y ‖ ≤ r) (hne : x ≢ y) (ha : 𝟘 < a)
-      (hb : 𝟘 < b) (hab : a + b ≡ 𝟙)
-      → ‖ a • x + b • y ‖ < r
-  norm_combo_lt_of_ne hx hy hne ha hb hab = mem-ball-zero_iff.0 (
-      combo_mem-ball_of_ne (mem-closed_ball-zero_iff.1 hx) (mem-closed_ball-zero_iff.1 hy) hne ha hb
-        hab)
-
-  -- In a strictly convex space, if `x` and `y` are not in the same ray, then
-  -- `‖ x + y ‖ < ‖ x ‖ + ‖ y ‖`.
-  pub norm-add-lt_of_not-SameRay : {x y : E} (h : ¬ SameRay ℝ x y) → ‖ x + y ‖ < ‖ x ‖ + ‖ y ‖
-  unfolding SameRayᵖ
-  norm-add-lt_of_not-SameRay {x} {y} h =
-      let (hx, (hy, hne)) = simp (SameRay.iff_inv-norm-smul-eq, not-or) at h in
-      let p = norm-pos_iff.1 hx in
-      let q = norm-pos_iff.1 hy in
-      let hxy : 𝟘 < ‖ x ‖ + ‖ y ‖ =
-        add-pos
-          ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-            ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
-              ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
-          p q in
-      let m = inv-norm-smul-mem-unit_closed_ball in
-      let hab : ‖ x ‖ / (‖ x ‖ + ‖ y ‖) + ‖ y ‖ / (‖ x ‖ + ‖ y ‖) ≡ 𝟙 =
-        rw (← add-div {K = ℝ} _, div_self (ne_of_gt hxy)) in
-      (div-lt-one hxy).0 (
-        rw (div-eq-inv-mul {α = ℝ} (‖ x ‖) (‖ x ‖ + ‖ y ‖),
-            div-eq-inv-mul {α = ℝ} (‖ y ‖) (‖ x ‖ + ‖ y ‖),
-            mul-smul {α = ℝ} {β = E} ((‖ x ‖ + ‖ y ‖) ⁻¹) (‖ x ‖) (‖ x ‖ ⁻¹ • x),
-            mul-smul {α = ℝ} {β = E} ((‖ x ‖ + ‖ y ‖) ⁻¹) (‖ y ‖) (‖ y ‖ ⁻¹ • y),
-            smul-inv-smul₀ (ne_of_gt p) x, smul-inv-smul₀ (ne_of_gt q) y,
-            ← smul-add {M = ℝ} {A = E} ((‖ x ‖ + ‖ y ‖) ⁻¹) x y,
-            norm-smul {α = ℝ} {β = E} ((‖ x ‖ + ‖ y ‖) ⁻¹) (x + y),
-            Real.norm_of_nonneg (le_of_lt (inv-pos.1 hxy)),
-            ← div-eq-inv-mul {α = ℝ} (‖ x + y ‖) (‖ x ‖ + ‖ y ‖))
-          at
-          (mem-ball-zero_iff.0
-            (combo_mem-ball_of_ne (m x) (m y) hne (div-pos p hxy) (div-pos q hxy) hab)))
-
-  pub lt-norm-sub_of_not-SameRay : {x y : E} (h : ¬ SameRay ℝ x y) → ‖ x ‖ - ‖ y ‖ < ‖ x - y ‖
-  lt-norm-sub_of_not-SameRay {x} {y} h =
-      let k : ‖ x ‖ < ‖ x - y ‖ + ‖ y ‖ =
-        subst (λ z. ‖ z ‖ < ‖ x - y ‖ + ‖ y ‖) (sub-add_cancel x y)
-          (norm-add-lt_of_not-SameRay λ H.
-            h (subst (λ z. SameRay ℝ z y) (sub-add_cancel x y) (SameRay.add_left H SameRay.rfl))) in
-      linarith (over_ring ℝ ⨾ k) (reify terms) found tt
-
-  pub abs-lt-norm-sub_of_not-SameRay :
-      {x y : E} (h : ¬ SameRay ℝ x y) → ∣ ‖ x ‖ - ‖ y ‖ ∣ < ‖ x - y ‖
-  abs-lt-norm-sub_of_not-SameRay {x} {y} h = abs-sub-lt_iff.1 (lt-norm-sub_of_not-SameRay h,
-      rw (norm-sub_rev x y) (lt-norm-sub_of_not-SameRay λ s. h (SameRay.symm s)))
-
-pub mod SameRay where
+pub mod UniformConvexOn where
   mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-      ⦃scE : StrictConvexSpace ℝ E⦄ {x y : E} where
-    -- In a strictly convex space, two vectors `x`, `y` are in the same ray if and only if the
-    -- triangle inequality for `x` and `y` becomes an equality.
-    pub iff_norm-add : SameRay ℝ x y ↔ ‖ x + y ‖ ≡ ‖ x ‖ + ‖ y ‖
-    iff_norm-add = (norm-add, λ e. suppose_not λ h'. ne_of_lt (norm-add-lt_of_not-SameRay h') e)
+      {s : Set E} {f : E → ℝ} where
+    pub zero : UniformConvexOn s 𝟘 f ↔ ConvexOn ℝ s f
+    unfolding UniformConvexOnᵖ
+    zero =
+        (λ h.
+            let k : Convex ℝ s
+                × ((x : E)
+                    → x ∈ s
+                    → (y : E) → y ∈ s
+                    → (a b : ℝ) → 𝟘 ≤ a
+                    → 𝟘 ≤ b
+                    → a + b ≡ 𝟙
+                    → f (a • x + b • y) ≤ a • f x + b • f y - a * b * 𝟘 {α = ℝ → ℝ} ‖ x - y ‖) =
+              dec h in
+            ConvexOn.fold (k.0,
+              λ x hx y hy a b ha hb hab.
+                let e : a • f x + b • f y - a * b * 𝟘 {α = ℝ → ℝ} ‖ x - y ‖ ≡ a • f x + b • f y =
+                  ap (λ t. a • f x + b • f y - t) (mul-zero (a * b))
+                  ∙ sub-zero (a • f x + b • f y) in
+                subst (λ t. f (a • x + b • y) ≤ t) e (k.1 x hx y hy a b ha hb hab)),
+          λ h.
+            let k = ConvexOn.unfold h in
+            let r : Convex ℝ s
+                × ((x : E)
+                    → x ∈ s
+                    → (y : E) → y ∈ s
+                    → (a b : ℝ) → 𝟘 ≤ a
+                    → 𝟘 ≤ b
+                    → a + b ≡ 𝟙
+                    → f (a • x + b • y) ≤ a • f x + b • f y - a * b * 𝟘 {α = ℝ → ℝ} ‖ x - y ‖) =
+              (k.0,
+                λ x hx y hy a b ha hb hab.
+                  let e : a • f x + b • f y - a * b * 𝟘 {α = ℝ → ℝ} ‖ x - y ‖ ≡ a • f x + b • f y =
+                    ap (λ t. a • f x + b • f y - t) (mul-zero (a * b))
+                    ∙ sub-zero (a • f x + b • f y) in
+                  subst (λ t. f (a • x + b • y) ≤ t) (sym e) (k.1 x hx y hy a b ha hb hab)) in
+            enc r)
 
-    pub iff_norm-sub : SameRay ℝ x y ↔ ‖ x - y ‖ ≡ ∣ ‖ x ‖ - ‖ y ‖ ∣
-    iff_norm-sub = (norm-sub, λ e. suppose_not λ n. ne_of_gt (abs-lt-norm-sub_of_not-SameRay n) e)
+pub mod UniformConcaveOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {s : Set E} {f : E → ℝ} where
+    pub zero : UniformConcaveOn s 𝟘 f ↔ ConcaveOn ℝ s f
+    unfolding UniformConcaveOnᵖ
+    zero =
+        (λ h.
+            let k : Convex ℝ s
+                × ((x : E)
+                    → x ∈ s
+                    → (y : E) → y ∈ s
+                    → (a b : ℝ) → 𝟘 ≤ a
+                    → 𝟘 ≤ b
+                    → a + b ≡ 𝟙
+                    → a • f x + b • f y + a * b * 𝟘 {α = ℝ → ℝ} ‖ x - y ‖ ≤ f (a • x + b • y)) =
+              dec h in
+            ConcaveOn.fold (k.0,
+              λ x hx y hy a b ha hb hab.
+                let e : a • f x + b • f y + a * b * 𝟘 {α = ℝ → ℝ} ‖ x - y ‖ ≡ a • f x + b • f y =
+                  ap (λ t. a • f x + b • f y + t) (mul-zero (a * b))
+                  ∙ add-zero (a • f x + b • f y) in
+                subst (λ t. t ≤ f (a • x + b • y)) e (k.1 x hx y hy a b ha hb hab)),
+          λ h.
+            let k = ConcaveOn.unfold h in
+            let r : Convex ℝ s
+                × ((x : E)
+                    → x ∈ s
+                    → (y : E) → y ∈ s
+                    → (a b : ℝ) → 𝟘 ≤ a
+                    → 𝟘 ≤ b
+                    → a + b ≡ 𝟙
+                    → a • f x + b • f y + a * b * 𝟘 {α = ℝ → ℝ} ‖ x - y ‖ ≤ f (a • x + b • y)) =
+              (k.0,
+                λ x hx y hy a b ha hb hab.
+                  let e : a • f x + b • f y + a * b * 𝟘 {α = ℝ → ℝ} ‖ x - y ‖ ≡ a • f x + b • f y =
+                    ap (λ t. a • f x + b • f y + t) (mul-zero (a * b))
+                    ∙ add-zero (a • f x + b • f y) in
+                  subst (λ t. t ≤ f (a • x + b • y)) (sym e) (k.1 x hx y hy a b ha hb hab)) in
+            enc r)
 
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-    ⦃scE : StrictConvexSpace ℝ E⦄ {x y : E} where
-  -- If `x` and `y` are two vectors in a strictly convex space that have the same norm and the norm
-  -- of their sum is equal to the sum of their norms, then they are equal.
-  pub eq_of_norm-eq_of_norm-add-eq : (h₁ : ‖ x ‖ ≡ ‖ y ‖) (h₂ : ‖ x + y ‖ ≡ ‖ x ‖ + ‖ y ‖) → x ≡ y
-  eq_of_norm-eq_of_norm-add-eq h₁ h₂ = SameRay.eq_of_norm-eq (SameRay.iff_norm-add.1 h₂) h₁
+pub mod ConvexOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {s : Set E} {f : E → ℝ} where
+    pub UniformConvexOn-zero : ConvexOn ℝ s f → UniformConvexOn s 𝟘 f
+    UniformConvexOn-zero h = UniformConvexOn.zero.1 h
 
-  -- In a strictly convex space, two vectors `x`, `y` are not in the same ray if and only if the
-  -- triangle inequality for `x` and `y` is strict.
-  pub not-SameRay_iff_norm-add-lt : ¬ SameRay ℝ x y ↔ ‖ x + y ‖ < ‖ x ‖ + ‖ y ‖
-  not-SameRay_iff_norm-add-lt =
-      (norm-add-lt_of_not-SameRay, λ l s. ne_of_gt l (sym (SameRay.iff_norm-add.0 s)))
+pub mod ConcaveOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {s : Set E} {f : E → ℝ} where
+    pub UniformConcaveOn-zero : ConcaveOn ℝ s f → UniformConcaveOn s 𝟘 f
+    UniformConcaveOn-zero h = UniformConcaveOn.zero.1 h
 
-  pub not-SameRay_iff_abs-lt-norm-sub : ¬ SameRay ℝ x y ↔ ∣ ‖ x ‖ - ‖ y ‖ ∣ < ‖ x - y ‖
-  not-SameRay_iff_abs-lt-norm-sub =
-      (abs-lt-norm-sub_of_not-SameRay, λ l s. ne_of_gt l (SameRay.norm-sub s))
+pub mod UniformConvexOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+    pub fold :
+        {s : Set E} {φ : ℝ → ℝ} {f : E → ℝ}
+        (h : Convex ℝ s
+          × ((x : E)
+              → x ∈ s
+              → (y : E) → y ∈ s
+              → (a b : ℝ) → 𝟘 ≤ a
+              → 𝟘 ≤ b
+              → a + b ≡ 𝟙
+              → f (a • x + b • y) ≤ a • f x + b • f y - a * b * φ ‖ x - y ‖))
+        → UniformConvexOn s φ f
+    unfolding UniformConvexOnᵖ
+    fold h = enc h
 
-  pub norm-midpoint-lt_iff : (h : ‖ x ‖ ≡ ‖ y ‖) → ‖ (𝟙 / # 2) •ℝ (x + y) ‖ < ‖ x ‖ ↔ x ≢ y
-  norm-midpoint-lt_iff h = iff_by (
-      rw (norm-smul {α = ℝ} {β = E}, Real.norm_of_nonneg (one-div_nonneg.1 (zero-le-two {α = ℝ})),
-        ← inv-eq-one-div (ℝ# 2), ← div-eq-inv-mul {α = ℝ} _,
-        div-lt_iff₀ᵖ {a = _} (zero-lt-two' ℝ ⦃h = NeZero.char_zero_one⦄), mul-two {α = ℝ} ‖ x ‖,
-        ← not-SameRay_iff_of_norm-eqᵖ {F = E} h, eqv not-SameRay_iff_norm-add-lt, h))
+    pub «unfold» : {s : Set E} {φ : ℝ → ℝ} {f : E → ℝ} (h : UniformConvexOn s φ f)
+        → Convex ℝ s
+          × ((x : E)
+              → x ∈ s
+              → (y : E) → y ∈ s
+              → (a b : ℝ) → 𝟘 ≤ a
+              → 𝟘 ≤ b
+              → a + b ≡ 𝟙
+              → f (a • x + b • y) ≤ a • f x + b • f y - a * b * φ ‖ x - y ‖)
+    unfolding UniformConvexOnᵖ
+    «unfold» h = dec h
 
-pub mod Real where
-  instance pub strict_convex_space : StrictConvexSpace ℝ ℝ
-  strict_convex_space =
-      StrictConvexSpace.mk λ r _. StrictConvex.iff_Convex.1 (Convex.closed_ball 𝟘 r)
+    pub mono : {φ ψ : ℝ → ℝ} {s : Set E} {f : E → ℝ} (hψφ : ψ ≤ φ) (hf : UniformConvexOn s φ f)
+        → UniformConvexOn s ψ f
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    mono hψφ hf =
+        let k = «unfold» hf in
+        fold (k.0,
+          λ x hx y hy a b ha hb hab. le_trans {α = Real} (k.1 x hx y hy a b ha hb hab) (
+            sub-le-sub_left {α = Real}
+              (mul-le-mul_of_nonneg_left {α = Real} (dec (hψφ ⬝ ‖ x - y ‖))
+                (mul_nonneg {α = Real} ha hb))
+              _))
 
-pub from Real use strict_convex_space as Real-strict_convex_space
+pub mod UniformConcaveOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+    pub fold :
+        {s : Set E} {φ : ℝ → ℝ} {f : E → ℝ}
+        (h : Convex ℝ s
+          × ((x : E)
+              → x ∈ s
+              → (y : E) → y ∈ s
+              → (a b : ℝ) → 𝟘 ≤ a
+              → 𝟘 ≤ b
+              → a + b ≡ 𝟙
+              → a • f x + b • f y + a * b * φ ‖ x - y ‖ ≤ f (a • x + b • y)))
+        → UniformConcaveOn s φ f
+    unfolding UniformConcaveOnᵖ
+    fold h = enc h
+
+    pub «unfold» : {s : Set E} {φ : ℝ → ℝ} {f : E → ℝ} (h : UniformConcaveOn s φ f)
+        → Convex ℝ s
+          × ((x : E)
+              → x ∈ s
+              → (y : E) → y ∈ s
+              → (a b : ℝ) → 𝟘 ≤ a
+              → 𝟘 ≤ b
+              → a + b ≡ 𝟙
+              → a • f x + b • f y + a * b * φ ‖ x - y ‖ ≤ f (a • x + b • y))
+    unfolding UniformConcaveOnᵖ
+    «unfold» h = dec h
+
+    pub mono : {φ ψ : ℝ → ℝ} {s : Set E} {f : E → ℝ} (hψφ : ψ ≤ φ) (hf : UniformConcaveOn s φ f)
+        → UniformConcaveOn s ψ f
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    mono hψφ hf =
+        let k = «unfold» hf in
+        fold (k.0,
+          λ x hx y hy a b ha hb hab. ge_trans {α = Real} (k.1 x hx y hy a b ha hb hab) (
+            add-le-add {α = Real} (le_refl {α = Real} _) (
+              mul-le-mul_of_nonneg_left {α = Real} (dec (hψφ ⬝ ‖ x - y ‖))
+                (mul_nonneg {α = Real} ha hb))))
+
+pub mod UniformConvexOn where
+  pub convex_on {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ : ℝ → ℝ}
+      {s : Set E} {f : E → ℝ} (hf : UniformConvexOn s φ f) (hφ : 𝟘 ≤ φ)
+      → ConvexOn ℝ s f
+  convex_on hf hφ = zero.0 (mono hφ hf)
+
+pub mod UniformConcaveOn where
+  pub concave_on {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ : ℝ → ℝ}
+      {s : Set E} {f : E → ℝ} (hf : UniformConcaveOn s φ f) (hφ : 𝟘 ≤ φ)
+      → ConcaveOn ℝ s f
+  concave_on hf hφ = zero.0 (mono hφ hf)
+
+pub mod UniformConvexOn where
+  pub strict_convex_on {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ : ℝ → ℝ}
+      {s : Set E} {f : E → ℝ} (hf : UniformConvexOn s φ f) (hφ : (r : ℝ) → r ≢ 𝟘 → 𝟘 < φ r)
+      → StrictConvexOn ℝ s f
+  strict_convex_on hf hφ =
+      let k = «unfold» hf in
+      StrictConvexOn.fold (k.0,
+        λ x hx y hy hxy a b ha hb hab.
+          let p = mul-pos (mul-pos ha hb) (hφ _ (ne_of_gt (norm-pos_iff.1 (sub-ne-zero.1 hxy)))) in
+          lt_of_le_of_lt (k.1 x hx y hy a b (le_of_lt ha) (le_of_lt hb) hab)
+            (linarith (over_field ℝ ⨾ p) (reify terms) found tt))
+
+pub mod UniformConcaveOn where
+  pub strict_concave_on {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ : ℝ → ℝ}
+      {s : Set E} {f : E → ℝ} (hf : UniformConcaveOn s φ f) (hφ : (r : ℝ) → r ≢ 𝟘 → 𝟘 < φ r)
+      → StrictConcaveOn ℝ s f
+  strict_concave_on hf hφ =
+      let k = «unfold» hf in
+      StrictConcaveOn.fold (k.0,
+        λ x hx y hy hxy a b ha hb hab.
+          let p = mul-pos (mul-pos ha hb) (hφ _ (ne_of_gt (norm-pos_iff.1 (sub-ne-zero.1 hxy)))) in
+          lt_of_le_of_lt' (k.1 x hx y hy a b (le_of_lt ha) (le_of_lt hb) hab)
+            (linarith (over_field ℝ ⨾ p) (reify terms) found tt))
+
+pub mod UniformConvexOn where
+  pub add {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ ψ : ℝ → ℝ}
+      {s : Set E} {f g : E → ℝ} (hf : UniformConvexOn s φ f) (hg : UniformConvexOn s ψ g)
+      → UniformConvexOn s (φ + ψ) (f + g)
+  add hf hg = fold ((«unfold» hf).0,
+      λ x hx y hy a b ha hb hab.
+        linarith
+          (over_field ℝ
+            ⨾ ((«unfold» hf).1 x hx y hy a b ha hb hab)
+            ⨾ ((«unfold» hg).1 x hx y hy a b ha hb hab))
+          (reify terms) found tt)
+
+pub mod UniformConcaveOn where
+  pub add {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ ψ : ℝ → ℝ}
+      {s : Set E} {f g : E → ℝ} (hf : UniformConcaveOn s φ f) (hg : UniformConcaveOn s ψ g)
+      → UniformConcaveOn s (φ + ψ) (f + g)
+  add hf hg = fold ((«unfold» hf).0,
+      λ x hx y hy a b ha hb hab.
+        linarith
+          (over_field ℝ
+            ⨾ ((«unfold» hf).1 x hx y hy a b ha hb hab)
+            ⨾ ((«unfold» hg).1 x hx y hy a b ha hb hab))
+          (reify terms) found tt)
+
+pub mod UniformConvexOn where
+  pub neg {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ : ℝ → ℝ}
+      {s : Set E} {f : E → ℝ} (hf : UniformConvexOn s φ f)
+      → UniformConcaveOn s φ (- f)
+  neg hf = UniformConcaveOn.fold ((«unfold» hf).0,
+      λ x hx y hy a b ha hb hab.
+        linarith (over_field ℝ ⨾ («unfold» hf).1 x hx y hy a b ha hb hab) (reify terms) found tt)
+
+pub mod UniformConcaveOn where
+  pub neg {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ : ℝ → ℝ}
+      {s : Set E} {f : E → ℝ} (hf : UniformConcaveOn s φ f)
+      → UniformConvexOn s φ (- f)
+  neg hf = UniformConvexOn.fold ((«unfold» hf).0,
+      λ x hx y hy a b ha hb hab.
+        linarith (over_field ℝ ⨾ («unfold» hf).1 x hx y hy a b ha hb hab) (reify terms) found tt)
+
+pub mod UniformConvexOn where
+  pub sub {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ ψ : ℝ → ℝ}
+      {s : Set E} {f g : E → ℝ} (hf : UniformConvexOn s φ f) (hg : UniformConcaveOn s ψ g)
+      → UniformConvexOn s (φ + ψ) (f - g)
+  sub hf hg = fold ((«unfold» hf).0,
+      λ x hx y hy a b ha hb hab.
+        linarith
+          (over_field ℝ
+            ⨾ ((«unfold» hf).1 x hx y hy a b ha hb hab)
+            ⨾ ((UniformConcaveOn.unfold hg).1 x hx y hy a b ha hb hab))
+          (reify terms) found tt)
+
+pub mod UniformConcaveOn where
+  pub sub {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {φ ψ : ℝ → ℝ}
+      {s : Set E} {f g : E → ℝ} (hf : UniformConcaveOn s φ f) (hg : UniformConvexOn s ψ g)
+      → UniformConcaveOn s (φ + ψ) (f - g)
+  sub hf hg = fold ((«unfold» hf).0,
+      λ x hx y hy a b ha hb hab.
+        linarith
+          (over_field ℝ
+            ⨾ ((«unfold» hf).1 x hx y hy a b ha hb hab)
+            ⨾ ((UniformConvexOn.unfold hg).1 x hx y hy a b ha hb hab))
+          (reify terms) found tt)
+
+mod _ {ℓ} {E : Type ℓ} ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (s : Set E) (m : ℝ) where
+  unfoldable pub StrongConvexOnᵖ : (E → ℝ) → Ω
+  StrongConvexOnᵖ f = UniformConvexOnᵖ s (λ r. m / # 2 * r ^ₙ 2) f
+
+  -- A function `f` from a real normed space is `m`-strongly convex if it is uniformly convex with
+  -- modulus `φ r ≡ m / # 2 * r ^ₙ 2`.
+  --
+  -- In an inner product space, this is equivalent to `λ x. f x - m / # 2 * ‖ x ‖ ^ₙ 2` being
+  -- convex.
+  abbrev pub StrongConvexOn : (E → ℝ) → Type 0
+  StrongConvexOn f = El (StrongConvexOnᵖ f)
+
+  unfoldable pub StrongConcaveOnᵖ : (E → ℝ) → Ω
+  StrongConcaveOnᵖ f = UniformConcaveOnᵖ s (λ r. m / # 2 * r ^ₙ 2) f
+
+  -- A function `f` from a real normed space is `m`-strongly concave if it is strongly concave with
+  -- modulus `φ r ≡ m / # 2 * r ^ₙ 2`.
+  --
+  -- In an inner product space, this is equivalent to `λ x. f x + m / # 2 * ‖ x ‖ ^ₙ 2` being
+  -- concave.
+  abbrev pub StrongConcaveOn : (E → ℝ) → Type 0
+  StrongConcaveOn f = El (StrongConcaveOnᵖ f)
+
+pub mod StrongConcaveOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {s : Set E} {m : ℝ}
+      {f : E → ℝ} where
+    pub fold : (h : UniformConcaveOn s (λ r. m / # 2 * r ^ₙ 2) f) → StrongConcaveOn s m f
+    unfolding StrongConcaveOnᵖ
+    fold h = h
+
+    pub «unfold» : (h : StrongConcaveOn s m f) → UniformConcaveOn s (λ r. m / # 2 * r ^ₙ 2) f
+    unfolding StrongConcaveOnᵖ
+    «unfold» h = h
+
+pub mod StrongConvexOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {s : Set E} {m : ℝ}
+      {f : E → ℝ} where
+    pub fold : (h : UniformConvexOn s (λ r. m / # 2 * r ^ₙ 2) f) → StrongConvexOn s m f
+    unfolding StrongConvexOnᵖ
+    fold h = h
+
+    pub «unfold» : (h : StrongConvexOn s m f) → UniformConvexOn s (λ r. m / # 2 * r ^ₙ 2) f
+    unfolding StrongConvexOnᵖ
+    «unfold» h = h
+
+  pub mono {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {s : Set E}
+      {f : E → ℝ} {m n : ℝ} (hmn : m ≤ n) (hf : StrongConvexOn s n f)
+      → StrongConvexOn s m f
+  unfolding StrongConvexOnᵖ ◌≤ᵖ◌
+  mono hmn hf =
+      UniformConvexOn.mono
+        (in_all λ r.
+          mul-le-mul_of_nonneg_right {α = Real}
+            (div-le-div_of_nonneg_right {G₀ = ℝ} hmn (by_numbers (over_field ℝ) (reify terms) tt))
+            (Even.pow_nonneg (Even.two-mul 1) r))
+        hf
+
+pub mod StrongConcaveOn where
+  pub mono {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {s : Set E}
+      {f : E → ℝ} {m n : ℝ} (hmn : m ≤ n) (hf : StrongConcaveOn s n f)
+      → StrongConcaveOn s m f
+  unfolding StrongConcaveOnᵖ ◌≤ᵖ◌
+  mono hmn hf =
+      UniformConcaveOn.mono
+        (in_all λ r.
+          mul-le-mul_of_nonneg_right {α = Real}
+            (div-le-div_of_nonneg_right {G₀ = ℝ} hmn (by_numbers (over_field ℝ) (reify terms) tt))
+            (Even.pow_nonneg (Even.two-mul 1) r))
+        hf
+
+pub mod StrongConvexOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {s : Set E} {f : E → ℝ} where
+    pub zero : StrongConvexOn s 𝟘 f ↔ ConvexOn ℝ s f
+    unfolding StrongConvexOnᵖ
+    zero =
+        subst (λ φ. UniformConvexOn s φ f ↔ ConvexOn ℝ s f)
+          (sym (fun_ext λ (r : ℝ). rw (zero-div {G₀ = Real} (# 2), zero-mul (r ^ₙ 2)) refl))
+          UniformConvexOn.zero
+
+pub mod StrongConcaveOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {s : Set E} {f : E → ℝ} where
+    pub zero : StrongConcaveOn s 𝟘 f ↔ ConcaveOn ℝ s f
+    unfolding StrongConcaveOnᵖ
+    zero =
+        subst (λ φ. UniformConcaveOn s φ f ↔ ConcaveOn ℝ s f)
+          (sym (fun_ext λ (r : ℝ). rw (zero-div {G₀ = Real} (# 2), zero-mul (r ^ₙ 2)) refl))
+          UniformConcaveOn.zero
+
+pub mod StrongConvexOn where
+  pub strict_convex_on {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {s : Set E}
+      {f : E → ℝ} {m : ℝ} (hf : StrongConvexOn s m f) (hm : 𝟘 < m)
+      → StrictConvexOn ℝ s f
+  unfolding StrongConvexOnᵖ
+  strict_convex_on hf hm = UniformConvexOn.strict_convex_on hf λ r hr.
+      mul-pos (div-pos hm (by_numbers (over_field ℝ) (reify terms) tt))
+        (lt_of_le_of_ne' (Even.pow_nonneg (Even.two-mul 1) r) (pow-ne-zero 2 hr))
+
+pub mod StrongConcaveOn where
+  pub strict_concave_on {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {s : Set E}
+      {f : E → ℝ} {m : ℝ} (hf : StrongConcaveOn s m f) (hm : 𝟘 < m)
+      → StrictConcaveOn ℝ s f
+  unfolding StrongConcaveOnᵖ
+  strict_concave_on hf hm = UniformConcaveOn.strict_concave_on hf λ r hr.
+      mul-pos (div-pos hm (by_numbers (over_field ℝ) (reify terms) tt))
+        (lt_of_le_of_ne' (Even.pow_nonneg (Even.two-mul 1) r) (pow-ne-zero 2 hr))
+
+aux_sub {ℓ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+    {a b m : ℝ} {x y : E} {f : E → ℝ} (ha : 𝟘 ≤ a) (hb : 𝟘 ≤ b) (hab : a + b ≡ 𝟙)
+    → a * (f x - m / # 2 * ‖ x ‖ ^ₙ 2)
+        + b * (f y - m / # 2 * ‖ y ‖ ^ₙ 2)
+        + m / # 2 * ‖ a • x + b • y ‖ ^ₙ 2
+      ≡ a * f x + b * f y - m / # 2 * a * b * ‖ x - y ‖ ^ₙ 2
+aux_sub {a} {b} {x} {y} ha hb hab =
+    rw (norm-add-sq_real (a • x) (b • y), norm-sub-sq_real x y, norm-smul a x, norm-smul b y,
+        Real.inner-smul_left x (b • y) a, inner-smul_right x y b, Real.norm_of_nonneg ha,
+        Real.norm_of_nonneg hb, mul-pow a (‖ x ‖) 2, mul-pow b (‖ y ‖) 2, eq-sub_of_add-eq hab)
+      (by_ring (reify terms) tt)
+
+pub mod StrongConcaveOn where
+  aux_add {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      {a b m : ℝ} {x y : E} {f : E → ℝ} (ha : 𝟘 ≤ a) (hb : 𝟘 ≤ b) (hab : a + b ≡ 𝟙)
+      → a * (f x + m / # 2 * ‖ x ‖ ^ₙ 2)
+          + b * (f y + m / # 2 * ‖ y ‖ ^ₙ 2)
+          - m / # 2 * ‖ a • x + b • y ‖ ^ₙ 2
+        ≡ a * f x + b * f y + m / # 2 * a * b * ‖ x - y ‖ ^ₙ 2
+  aux_add {m} {x} {y} ha hb hab = grind only (neg-div, neg-mul, sub-neg-eq-add, RingNf.add-neg,
+      aux_sub {m = - m} {x = x} {y = y} ha hb hab)
+
+pub mod StrongConvexOn where
+  pub iff_convex {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      {s : Set E} {m : ℝ} {f : E → ℝ}
+      → StrongConvexOn s m f ↔ ConvexOn ℝ s λ x. f x - m / # 2 * ‖ x ‖ ^ₙ 2
+  unfolding StrongConvexOnᵖ
+  iff_convex {m} {f} =
+      (λ h.
+          let (c, g) = UniformConvexOn.unfold h in
+          ConvexOn.fold (c,
+            λ x hx y hy a b ha hb hab.
+              linarith
+                (over_field ℝ
+                  ⨾ (g x hx y hy a b ha hb hab)
+                  ⨾ (aux_sub {m = m} {x = x} {y = y} {f = f} ha hb hab)
+                  ⨾ (smul-eq-mul a (f x))
+                  ⨾ (smul-eq-mul b (f y))
+                  ⨾ (smul-eq-mul a (f x - m / # 2 * ‖ x ‖ ^ₙ 2))
+                  ⨾ (smul-eq-mul b (f y - m / # 2 * ‖ y ‖ ^ₙ 2)))
+                (reify terms) found tt),
+        λ h.
+          let (c, g) = ConvexOn.unfold h in
+          UniformConvexOn.fold (c,
+            λ x hx y hy a b ha hb hab.
+              linarith
+                (over_field ℝ
+                  ⨾ (g x hx y hy a b ha hb hab)
+                  ⨾ (aux_sub {m = m} {x = x} {y = y} {f = f} ha hb hab)
+                  ⨾ (smul-eq-mul a (f x))
+                  ⨾ (smul-eq-mul b (f y))
+                  ⨾ (smul-eq-mul a (f x - m / # 2 * ‖ x ‖ ^ₙ 2))
+                  ⨾ (smul-eq-mul b (f y - m / # 2 * ‖ y ‖ ^ₙ 2)))
+                (reify terms) found tt))
+
+pub mod StrongConcaveOn where
+  pub iff_convex {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      {s : Set E} {m : ℝ} {f : E → ℝ}
+      → StrongConcaveOn s m f ↔ ConcaveOn ℝ s λ x. f x + m / # 2 * ‖ x ‖ ^ₙ 2
+  unfolding StrongConcaveOnᵖ
+  iff_convex {m} {f} =
+      (λ h.
+          let (c, g) = UniformConcaveOn.unfold h in
+          ConcaveOn.fold (c,
+            λ x hx y hy a b ha hb hab.
+              linarith
+                (over_field ℝ
+                  ⨾ (g x hx y hy a b ha hb hab)
+                  ⨾ (StrongConcaveOn.aux_add {m = m} {x = x} {y = y} {f = f} ha hb hab)
+                  ⨾ (smul-eq-mul a (f x))
+                  ⨾ (smul-eq-mul b (f y))
+                  ⨾ (smul-eq-mul a (f x + m / # 2 * ‖ x ‖ ^ₙ 2))
+                  ⨾ (smul-eq-mul b (f y + m / # 2 * ‖ y ‖ ^ₙ 2)))
+                (reify terms) found tt),
+        λ h.
+          let (c, g) = ConcaveOn.unfold h in
+          UniformConcaveOn.fold (c,
+            λ x hx y hy a b ha hb hab.
+              linarith
+                (over_field ℝ
+                  ⨾ (g x hx y hy a b ha hb hab)
+                  ⨾ (StrongConcaveOn.aux_add {m = m} {x = x} {y = y} {f = f} ha hb hab)
+                  ⨾ (smul-eq-mul a (f x))
+                  ⨾ (smul-eq-mul b (f y))
+                  ⨾ (smul-eq-mul a (f x + m / # 2 * ‖ x ‖ ^ₙ 2))
+                  ⨾ (smul-eq-mul b (f y + m / # 2 * ‖ y ‖ ^ₙ 2)))
+                (reify terms) found tt))
+
+-- ── rulesets
+pub ruleset simps =
+    (UniformConvexOn.zero, StrongConvexOn.zero, UniformConcaveOn.zero, StrongConcaveOn.zero)

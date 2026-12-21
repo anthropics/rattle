@@ -1,8 +1,10 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- "Two TYPES are compared former by former": two subtypes need equal bases. The
--- face is empty, so the partial elements say nothing and only the bases differ.
+-- A [φ ↦ u] ≡ A' [ψ ↦ v] needs A ≡ A', φ ⇔ ψ and u ≡ v under φ (docs/kernel/cubical.md "The
+-- judgmental layer"). Same base, same face, different elements: an inhabitant of the first is a
+-- at i = 0, one of the second is b.
+-- Twin: accept/cubical/SubtypesDifferInTheirPartialElementTwin.core.antt.
 
-bad : (A B : Type 0) → Sub A [⊥ ↦ []] → Sub B [⊥ ↦ []]
-bad = λ A B t. t
+bad : (A : Type 0) (a b : A) (i : 𝕀) → Sub A [i = 0 ↦ a] → Sub A [i = 0 ↦ b]
+bad = λ A a b (i : 𝕀) t. t

@@ -1,50 +1,103 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-use Rattle.borrowed_keys.crate.needs {𝓁} as needs
-from Rattle.core.specs.Lemmas.Traits.Cmp use ties
-from Rattle.core.specs.Lemmas.Traits.Hash use default_hasher
-use Rattle.std.specs.Collections.BTree as btree
-use Rattle.std.specs.Collections.Hashed as hashed
-from Rattle.std.specs.Lemmas.Query use as_owned
-from std.List use [], ◌∷◌
-from std.Path use ap, ◌∙◌, ◌≡◌
+//! The status follows only from the maps' contracts, through each kind of reference.
 
-pub hashed-returns-else-get : needs.hashed-returns-else-get-goal
-hashed-returns-else-get g known same =
-    let new = known.new-map in
-    let assigns = (known.insert.ensures.value default_hasher).1 in
-    let owned = known.args.owned in
-    let is_owned = as_owned g.K-Borrow.borrowed g.Q-PartialEq.eq g.K-PartialEq.eq g.K-HashKey.keeps_eq owned _ same in
-    let found = known.get-found.ensures.value default_hasher ∙ ap (hashed.lookup known.borrow-insert.new) is_owned in
-    grind only (found ∙ assigns.lookups owned, g.K-Eq.laws.refl owned, known.in-None.is)
+use core::cmp::Ordering;
+use std::borrow::{Borrow, Like, Reference};
+use std::collections::{BTreeMap, HashKey, HashMap, HashQuery, OrdKey, OrdQuery};
 
-pub hashed-returns : needs.hashed-returns-goal
-hashed-returns g known same =
-    let new = known.new-map in
-    let assigns = (known.insert.ensures.value default_hasher).1 in
-    let owned = known.args.owned in
-    let is_owned = as_owned g.K-Borrow.borrowed g.Q-PartialEq.eq g.K-PartialEq.eq g.K-HashKey.keeps_eq owned _ same in
-    let found = known.get-found.ensures.value default_hasher ∙ ap (hashed.lookup known.borrow-insert.new) is_owned in
-    grind only (found ∙ assigns.lookups owned, g.K-Eq.laws.refl owned, known.in-Some.is)
+#[derive(Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct Name {
+    first: String,
+    last: String,
+}
 
-pub ordered-returns-else-get : needs.ordered-returns-else-get-goal
-ordered-returns-else-get g known same =
-    let alters = known.insert.ensures.value.1 in
-    let owned = known.args.owned in
-    let is_owned = as_owned g.K-Borrow.borrowed g.Q-Ord.cmp g.K-Ord.cmp g.K-OrdKey.keeps_cmp owned _ same in
-    let is_alone : btree.entries known.borrow-insert.new ≡ [ (owned, 7) ] = grind only (alters.1, known.new-map.ensures) in
-    let found = known.get-found.ensures.value ∙ ap (λ query. btree.lookup query (btree.entries known.borrow-insert.new)) is_owned ∙ ap (btree.lookup (g.K-Ord.cmp owned)) is_alone in
-    grind only (found, (ties g.K-Ord.total).refl owned, known.in-None.is)
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct FullName<'a> {
+    first: &'a str,
+    last: &'a str,
+}
 
-pub ordered-returns : needs.ordered-returns-goal
-ordered-returns g known same =
-    let alters = known.insert.ensures.value.1 in
-    let owned = known.args.owned in
-    let is_owned = as_owned g.K-Borrow.borrowed g.Q-Ord.cmp g.K-Ord.cmp g.K-OrdKey.keeps_cmp owned _ same in
-    let is_alone : btree.entries known.borrow-insert.new ≡ [ (owned, 7) ] = grind only (alters.1, known.new-map.ensures) in
-    let found = known.get-found.ensures.value ∙ ap (λ query. btree.lookup query (btree.entries known.borrow-insert.new)) is_owned ∙ ap (btree.lookup (g.K-Ord.cmp owned)) is_alone in
-    grind only (found, (ties g.K-Ord.total).refl owned, known.in-Some.is)
+impl<'a, 'q> Like<FullName<'q>> for FullName<'a> {
+    ghost longer = { λ it. record { first = it.first; last = it.last } };
+}
+
+impl<'q> Reference for FullName<'q> {
+    type At<'a> = FullName<'a> where Self: 'a;
+
+    fn shorten<'a>(self) -> FullName<'a> where Self: 'a {
+        self
+    }
+}
+
+impl<'q> HashQuery for FullName<'q> {
+    fn eq_at<'a>(self, other: FullName<'a>) -> bool where Self: 'a {
+        let short: FullName<'a> = self;
+        short == other
+    }
+}
+
+impl<'q> Borrow<FullName<'q>> for Name {
+    ghost borrowed = { λ it. record { first = record { now = it.first }; last = record { now = it.last } } };
+
+    fn borrow<'a>(&'a self) -> FullName<'a> where FullName<'q>: 'a {
+        FullName { first: self.first.as_str(), last: self.last.as_str() }
+    }
+}
+
+impl<'q> HashKey<FullName<'q>> for Name {
+    ghost keeps_eq = { λ _ _. refl };
+    ghost keeps_hash = { λ _ _. refl };
+}
+
+impl<'q> OrdQuery for FullName<'q> {
+    fn cmp_at<'a>(self, other: FullName<'a>) -> Ordering where Self: 'a {
+        let short: FullName<'a> = self;
+        short.cmp(&other)
+    }
+}
+
+impl<'q> OrdKey<FullName<'q>> for Name {
+    ghost keeps_cmp = { λ _ _. refl };
+}
+
+fn hashed<K: HashKey<Q> + Drop, Q: HashQuery>(owned: K, query: Q) -> u8
+    ensures { K-Borrow.borrowed owned ≡ query → result ≡ 7 }
+{
+    let mut map = HashMap::new();
+    map.insert(owned, 7u8);
+    let Some(found) = map.get(query) else { return 0 };
+    *found
+}
+
+fn ordered<K: OrdKey<Q> + Drop, Q: OrdQuery>(owned: K, query: Q) -> u8
+    ensures { K-Borrow.borrowed owned ≡ query → result ≡ 7 }
+{
+    let mut map = BTreeMap::new();
+    map.insert(owned, 7u8);
+    let Some(found) = map.get(query) else { return 0 };
+    *found
+}
+
+fn bytes() -> Vec<u8>
+    ensures { result ≡ [ 1 ] }
+{
+    let mut all = Vec::new();
+    all.push(1);
+    all
+}
+
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    let (text, list) = (String::new(), bytes());
+    let (word, slice) = (text.as_str(), list.as_slice());
+    let full = FullName { first: word, last: word };
+
+    let by_text = hashed(String::new(), word) + ordered(String::new(), word);
+    let by_slice = hashed(bytes(), slice) + ordered(bytes(), slice);
+    let by_name = hashed(Name { first: String::new(), last: String::new() }, full)
+        + ordered(Name { first: String::new(), last: String::new() }, full);
+    by_text + by_slice + by_name
+}

@@ -1,19 +1,14 @@
--- expect: reject [BoundaryMismatch] notThroughDifferentHeads
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A composite whose cap is `zero` and whose tube is `suc a` is not merely stuck, it is
--- ill-typed: hcom's agreement premise demands that under the tube's equation (i = 0) the cap
--- equal the tube at j = 0, and `zero ≢ suc a` (docs/kernel/cubical.md, hcom's premises). So a
--- well-typed composite at a plain sort whose cap and tubes are constructor-headed always has a
--- SHARED head, which is what the structural rule of docs/kernel/kan-data.md computes through.
--- Twin: accept/kan-data/HcomThroughSuc.core.antt.
+-- A composite is its closed cap only if EVERY side of the tube is that cap. The last side is q @ k, so the composite
+-- is stuck (docs/kernel/kan-data.md "Composition"), and under i = 1 it is x.
+-- Twin: accept/kan-data/LastSideOfATubeLeavesAClosedCapTwin.core.antt.
 
 data ℕ : Type 0 where
   zero : ℕ
-  suc  : ℕ → ℕ
+  suc : ℕ → ℕ
 
-EqN : ℕ → ℕ → Type 1
-EqN = λ m n. (P : ℕ → Type 0) → P m → P n
-
-notThroughDifferentHeads : (i : 𝕀) (a : ℕ) → EqN (hcom 0 1 ℕ [ i = 0 ↦ j. suc a ] zero) zero
-notThroughDifferentHeads = λ (i : 𝕀) a P p. p
+claim : (x : ℕ) (q : Path ℕ zero x) (Q : ℕ → Type 0) (i : 𝕀)
+  → Q (hcom 0 1 ℕ [i = 0 ↦ k. zero | i = 1 ↦ k. q @ k] zero) → Q zero
+claim = λ x q Q (i : 𝕀) h. h

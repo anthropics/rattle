@@ -1,44 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The items that an item's code or tables lead to, other than by a direct call.
+-- What a piece has assumed so far.
 
-from Prim.Native.Nat use ℕ
-from Rattle.codegen.specs.Closed use body_names, statement_names
-from Rattle.codegen.specs.Internal.Fills use holds_table
-from Rattle.mir.specs.Walks use Tagged
-from Rattle.x64_refinement.specs.Internal.Uses use function_constants
-from RattleLanguage.Syntax use Body, Constant, FunctionRef, Static, Term, impl_term, named_term
-from RattleTables.Table use gather
-from std.Bool use cond
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Path use ◌≡◌
+from Rattle.codegen.specs.Internal.Index use Assumed, IsAssumed, NeedsMore
+from Rattle.codegen.specs.Types.Reader use Reader
+from Rattle.codegen.types use unit-Named as Named
+from Rattle.layout.specs.Sources use Source
+from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
+from RattleOwnership.References use RefValue as Bor
+from std.List use map
 
-abbrev pub id_in : FunctionRef → List ℕ
-id_in (FunctionRef.function id _) = [ id ]
-id_in _ = []
+abbrev pub named_in : Bor (Named Declaration) → Named Declaration
+named_in it = it.now
 
-abbrev pub pointed_in : Body → List ℕ
-pointed_in body = gather id_in (body_names body)
+abbrev pub read_by : Reader → Assumed
+read_by reader = record { limits = reader.limits; declarations = map named_in reader.read }
 
--- The same, of the statements that a walk has left.
-abbrev pub pointed_by : {T : Type 0} → Tagged T → List ℕ
-pointed_by [] = []
-pointed_by (first ∷ rest) = gather id_in (statement_names first.0) ++ pointed_by rest
+abbrev pub ReadsMore : Reader → Reader → Type 0
+ReadsMore old new = NeedsMore (read_by old) (read_by new)
 
-abbrev pub head_of : Term → List ℕ
-head_of (named_term id _) = [ id ]
-head_of (impl_term id _) = [ id ]
-head_of _ = []
-
-abbrev pub ids_of : List (ℕ × List ℕ) → List ℕ
-ids_of = map λ (it : ℕ × List ℕ). it.0
-
-abbrev pub functions_in : Constant → List ℕ
-functions_in it = ids_of (function_constants it)
-
-pub record Appends (old more new : List ℕ) : Type 0 where
-  pub is_new : new ≡ old ++ more
-
-abbrev pub static_heads : Static → List ℕ
-static_heads it = cond (holds_table it.initial) (gather head_of it.terms) []
+abbrev pub reading_source : Source Reader
+reading_source = record {
+  is_in = λ reader program. IsAssumed program (read_by reader);
+  precedes = ReadsMore;
+  stays = λ _. record { implies = λ _ has. has };
+  chains = λ _ _ _ first second. record {
+    implies = λ program has. first.implies program (second.implies program has);
+  };
+  remembers = λ _ _ program more. more.implies program;
+}

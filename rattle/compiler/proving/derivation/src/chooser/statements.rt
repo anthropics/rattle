@@ -1,521 +1,599 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The statements that compute, store or drop a value.
+//! What a function has at one point, and how two such contexts join.
 
+ghost { from Rattle.derivation.specs.Handles.Sizes use Covers, Needs, Shrinks };
 ghost {
-  from Rattle.body.specs.Ranges use CalleeIn, HasPlace, HasPoint, HasVariable, OperandIn, RvalueIn
+  from Rattle.derivation.specs.Handles.Tables use
+    HasPath, most, origin_needs, owner_needs, path_needs, slot_needs, state_needs
 };
-ghost { from Rattle.derivation.specs.Handles.Chooser use Grows, IsFor };
-ghost { from Rattle.derivation.specs.Handles.Input use body_of };
-ghost { from Rattle.derivation.specs.Handles.Lookups use Lends, ValueFits };
-ghost { from Rattle.derivation.specs.Handles.Steps use HasRule };
-ghost { from Rattle.derivation.specs.Handles.Tables use HasPath, HasRoute, IsOperandOf };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::chooser::lifetimes::lifetimes_of;
-use crate::chooser::pins::{needs_pin, unpin};
-use crate::chooser::places::Use;
-use crate::chooser::{Chooser, Input};
-use crate::context::State;
-use crate::lifetime::Atoms;
-use crate::operators::{result_of, uses_of};
-use crate::path::{Path, Projection, Route};
-use crate::source::is_owning;
-use crate::step::{Reason, Rule};
-use body::{Callee, Operand, Place, Point, Rvalue, Variable};
-use borrowck::LocalLifetime;
-use types::{Access, Head, ProofView};
-use walk::Preorder;
+use crate::lifetime::{Lifetime, Lifetimes};
+use crate::path::{Path, Paths};
+use crate::set::Set;
+use body::Variable;
+use borrowck::{LocalLifetime, Origin};
+use std::marker::Model;
+use types::Access;
 
-impl Chooser {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// With no lifetime, it is lent to the caller.
+    Lent(Access, Option<LocalLifetime>),
+    Moved,
+    NeedsDrop,
+    InvariantBroken,
+    /// A variable that has a value is surely pinned, since each edge to a join pins it.
+    Pinned,
+    /// It was discarded when one of its lifetimes ended, though a drop may follow.
+    Expired,
+}
+
+impl State {
+    pub fn is_loan(self) -> bool {
+        matches!(self, State::Lent(..))
+    }
+
+    pub(crate) fn ends_with(self, local: LocalLifetime) -> bool {
+        matches!(self, State::Lent(_, Some(own)) if own == local)
+    }
+}
+
+/// One of the lifetimes in a variable's type.
+#[derive(Clone, Copy)]
+pub(crate) struct Slot {
+    pub(crate) variable: Variable,
+    pub(crate) position: usize,
+    pub(crate) origin: Origin,
+    /// There is none once it has ended.
+    pub(crate) lifetime: Option<Lifetime>,
+}
+
+/// Most variables have no lifetime and no state, so the lists are short.
+#[derive(Drop)]
+pub struct Context {
+    alive: Vec<LocalLifetime>,
+    variables: Set<Variable>,
+    slots: Vec<Slot>,
+    may_be: Vec<(Path, State)>,
+    existing: Vec<Path>,
+}
+
+impl Model for Context {
+    ghost { from Rattle.derivation.specs.Handles.Sizes use Needs };
+
+    ghost Value = { Needs };
+
+    ghost { from Rattle.derivation.specs.Handles.Context use needs };
+
+    ghost Context = {
+        λ alive variables slots may_be existing. needs (record { variables = variables; slots = slots; may_be = may_be; existing = existing; })
+    };
+}
+
+impl Clone for Context {
+    ghost { from Rattle.core.specs.Traits.Clone use always };
+
+    ghost is_clone = { λ context clone. clone ≡ context };
+    ghost exact = { always };
+
+    fn clone(&self) -> Self {
+        Context {
+            alive: self.alive.clone(),
+            variables: self.variables.clone(),
+            slots: self.slots.clone(),
+            may_be: self.may_be.clone(),
+            existing: self.existing.clone(),
+        }
+    }
+}
+
+impl Context {
+    /// In the order that they began.
     #[inline]
-    pub(crate) fn assign(
-        &mut self,
-        input: &Input<'_>,
-        point: Point,
-        variable: Variable,
-        value: Rvalue,
-    )
-        requires value { RvalueIn (body_of input.now) value }
-        requires fits { ValueFits (body_of input.now) input.now.lookups.now variable value }
-        requires input { IsFor input.now self.old }
-        requires point { HasPoint (body_of input.now) point }
-        requires variable { HasVariable (body_of input.now) variable }
-        ensures { Grows self.old self.new }
-    {
-        let (lifetimes, slots) = lifetimes_of(
-            self,
-            input,
-            point,
-            input.solved.origins_of(variable),
-        );
-        let rule = match value {
-            Rvalue::Read(place) => {
-                self.read_place(input, place);
-                Rule::Read(lifetimes)
-            }
-            Rvalue::Take(place) => {
-                self.take(input, place);
-                Rule::Take(lifetimes)
-            }
-            Rvalue::Borrow(access, place) => {
-                if is_owning(access) {
-                    self.set_flags(input, place, false);
-                }
-                self.borrow(input, point, self.out.paths.route(place), access, lifetimes)
-            }
-            Rvalue::Reborrow(pointer) => self.reborrow(input, point, variable, pointer, lifetimes),
-            _ => {
-                self.compute(input, variable, value);
-                Rule::Compute(lifetimes)
-            }
-        };
-        self.define(input, point, variable, &slots);
-        self.emit(rule);
+    pub fn alive(&self) -> &[LocalLifetime] {
+        self.alive.as_slice()
     }
 
-    /// A slice's length can be read while its elements are lent.
-    fn read_place(&mut self, input: &Input<'_>, place: body::Place)
-        requires input { IsFor input.now self.old }
-        requires place { HasPlace (body_of input.now) place }
-        ensures { Grows self.old self.new }
+    /// In order.
+    pub fn variables(&self) -> Vec<Variable>
+        ensures { All (λ it. it.field-0 < self.now.variables) result }
     {
-        if let Some((slice, body::Step::Field(_))) = input.ranged().places().split(place)
-            && input.source().access_of(slice).is_some()
-        {
-            self.reach(self.out.paths.route(slice));
-        } else {
-            self.inspect(place);
-        }
-    }
-
-    pub(crate) fn inspect(&mut self, place: Place)
-        requires { place.field-0 < self.old.out.paths.places }
-        ensures { Grows self.old self.new }
-    {
-        if let Some(path) = self.reach(self.out.paths.route(place)) {
-            self.permit(Use::Reading, path);
-        }
-    }
-
-    pub(crate) fn take(&mut self, input: &Input<'_>, place: Place)
-        requires input { IsFor input.now self.old }
-        requires place { HasPlace (body_of input.now) place }
-        ensures { Grows self.old self.new }
-    {
-        if let Some(path) = self.reach(self.out.paths.route(place)) {
-            self.move_out(path);
-        }
-        self.set_flags(input, place, false);
+        self.variables.to_vec()
     }
 
     #[inline]
-    fn compute(&mut self, input: &Input<'_>, variable: Variable, value: Rvalue)
-        requires input { IsFor input.now self.old }
-        requires variable { HasVariable (body_of input.now) variable }
-        requires value { RvalueIn (body_of input.now) value }
-        ensures { Grows self.old self.new }
+    pub fn has(&self, variable: Variable) -> bool
+        ensures { IsTrue result → variable.field-0 < self.now.variables }
     {
-        match value {
-            Rvalue::Operand(operand) | Rvalue::Unary(_, operand) | Rvalue::Cast(operand) => {
-                self.consume(operand)
-            }
-            Rvalue::Repeat(operand, _) | Rvalue::ToSlice(operand, _) => self.consume(operand),
-            Rvalue::Binary(_, left, right) => {
-                self.consume(left);
-                self.consume(right);
-            }
-            Rvalue::Construct(_, fields) => {
-                self.require(
-                    input.source().meaning_of(input.source().whole(variable)) != ProofView::Custom,
-                    Reason::CustomOwnership,
-                );
-                self.consume_all(input.ranged().operands(fields));
-            }
-            Rvalue::VariantOf(place) => self.inspect(place),
-            Rvalue::Address(place) => {
-                if let Some(reference) = input.source().shared_local_before(place) {
-                    return self.consume(Operand::Copy(reference));
-                }
-                self.give_up(Reason::RawPointer);
-                let is_mutable = input.source().head_of(input.source().whole(variable))
-                    == Head::Pointer { is_mutable: true };
-                if is_mutable
-                    && let Some(path) = self.out.paths.of(place)
-                {
-                    self.record_change(path);
-                }
-            }
-            _ => {}
-        }
+        self.variables.contains(variable)
     }
 
-    fn consume_all(&mut self, operands: &[Operand])
-        requires { All (IsOperandOf self.old.out.paths) operands.now }
-        ensures { Grows self.old self.new }
-    {
-        for operand in operands {
-            self.consume(*operand);
-        }
-    }
-
-    pub(crate) fn call(
-        &mut self,
-        input: &Input<'_>,
-        point: Point,
-        variable: Variable,
-        callee: Callee,
-        operands: &[Operand],
-    )
-        requires callee { CalleeIn (body_of input.now) callee }
-        requires operands { All (OperandIn (body_of input.now)) operands.now }
-        requires input { IsFor input.now self.old }
-        requires point { HasPoint (body_of input.now) point }
-        requires variable { HasVariable (body_of input.now) variable }
-        ensures { Grows self.old self.new }
-    {
-        let (arguments, _) = lifetimes_of(self, input, point, input.solved.origins_of_call(point));
-        let (lifetimes, slots) = lifetimes_of(
-            self,
-            input,
-            point,
-            input.solved.origins_of(variable),
-        );
-
-        if let Callee::Indirect(pointer) = callee {
-            self.consume(Operand::Copy(pointer));
-        }
-        self.consume_all(operands);
-        self.define(input, point, variable, &slots);
-        self.emit(Rule::Call(arguments, lifetimes));
-    }
-
-    /// Its `own` variables never enter the context.
-    pub(crate) fn checked_operator(&mut self, input: &Input<'_>, point: Point, own: &[Variable])
-        requires input { IsFor input.now self.old }
-        requires point { HasPoint (body_of input.now) point }
-        ensures { Grows self.old self.new }
-    {
-        let Some(variable) = result_of(input.ranged(), point) else {
-            return self.give_up(Reason::IllFormed);
-        };
-        let (lifetimes, slots) = lifetimes_of(
-            self,
-            input,
-            point,
-            input.solved.origins_of(variable),
-        );
-
-        let uses = uses_of(input.ranged(), point, own);
-        self.consume_all(uses.as_slice());
-        self.define(input, point, variable, &slots);
-        self.emit(Rule::Call(Vec::new(), lifetimes));
-    }
-
-    // Borrows
-
-    fn reborrow(
-        &mut self,
-        input: &Input<'_>,
-        point: Point,
-        variable: Variable,
-        pointer: Place,
-        lifetimes: Vec<Atoms>,
-    ) -> Rule
-        requires variable { HasVariable (body_of input.now) variable }
-        requires pointer { HasPlace (body_of input.now) pointer }
-        requires lends { Lends (body_of input.now) input.now.lookups.now variable }
-        requires input { IsFor input.now self.old }
-        requires point { HasPoint (body_of input.now) point }
-        ensures grows { Grows self.old self.new }
-        ensures rule { HasRule self.new.point_count self.new.out.paths result }
-    {
-        let route = self.out.paths.behind(&input.source(), pointer);
-        self.borrow(input, point, route, input.lent_by(variable), lifetimes)
-    }
-
-    fn borrow(
-        &mut self,
-        input: &Input<'_>,
-        point: Point,
-        route: Route,
-        access: Access,
-        lifetimes: Vec<Atoms>,
-    ) -> Rule
-        requires input { IsFor input.now self.old }
-        requires point { HasPoint (body_of input.now) point }
-        requires route { HasRoute self.old.out.paths route }
-        ensures grows { Grows self.old self.new }
-        ensures rule { HasRule self.new.point_count self.new.out.paths result }
-    {
-        let (local, mut is_like_move) = (input.solved.loan_at(point), false);
-        if let Some(path) = self.reach(route) {
-            is_like_move = self.is_last_use_of_reference(input, point, path, access);
-            if matches!(access, Access::Pinned | Access::OwningPinned)
-                && needs_pin(self, input, path)
-            {
-                self.lend_pinned(path, access, local);
-            } else {
-                self.lend(path, access, local);
+    /// There is none once it has ended, and the variable can then only be dropped.
+    pub fn lifetime(&self, variable: Variable, position: usize) -> Option<Lifetime> {
+        for slot in self.slots() {
+            if slot.variable == variable && slot.position == position {
+                return slot.lifetime;
             }
         }
-        Rule::Borrow {
-            local,
-            lifetimes,
-            is_like_move,
-        }
+        None
     }
 
-    fn is_last_use_of_reference(
-        &self,
-        input: &Input<'_>,
-        point: Point,
-        referent: Path,
-        access: Access,
-    ) -> bool
-        requires input { IsFor input.now self.now }
-        requires point { HasPoint (body_of input.now) point }
-        requires referent { HasPath self.now.out.paths referent }
-    {
-        let reference = self.out.paths.at(referent).root;
-        for (path, _) in self.context.may_be() {
-            if self.out.paths.at(*path).root == reference {
+    /// Whether it has the variable, and none of its lifetimes has ended.
+    #[inline]
+    pub fn has_value(&self, variable: Variable) -> bool {
+        for slot in self.slots() {
+            if slot.variable == variable && slot.lifetime.is_none() {
                 return false;
             }
         }
-        matches!(access, Access::Unique | Access::Pinned)
-            && !self.last_uses.may_be_saved(reference, point)
-            && matches!(self.out.paths.at(referent).from, Some((parent, Projection::Behind(own))) if parent == self.out.paths.whole(reference) && own == access)
-            && !input
-                .solved
-                .is_used_later(reference, input.solved.after(point))
+        self.has(variable)
     }
 
-    fn lend(&mut self, path: Path, access: Access, local: Option<LocalLifetime>)
-        requires { HasPath self.old.out.paths path }
-        ensures { Grows self.old self.new }
+    /// None of these paths has an index.
+    #[inline]
+    pub fn may_be(&self) -> &[(Path, State)]
+        ensures { All (λ state. state_needs state ≤ self.now.paths) result.now }
     {
-        match access {
-            Access::Shared => self.permit(Use::Reading, path),
-            Access::Unique | Access::Pinned => self.modify(path),
-            Access::Owning | Access::OwningPinned => self.move_out(path),
-        }
-        if !self.out.paths.at(path).is_read_only {
-            self.add_state(path, State::Lent(access, local));
-        }
+        self.may_be.as_slice()
     }
 
-    fn lend_pinned(&mut self, whole: Path, access: Access, local: Option<LocalLifetime>)
-        requires { HasPath self.old.out.paths whole }
-        ensures { Grows self.old self.new }
-    {
-        let is_pinned = self.pin(whole);
-        self.require(is_pinned, Reason::Pinned);
+    /// The variants and elements that are known to be there.
+    pub fn existing(&self) -> &[Path] {
+        self.existing.as_slice()
+    }
 
-        unpin(self, whole);
-        self.lend(whole, access, local);
-        if !is_owning(access) {
-            self.add_state(whole, State::Pinned);
+    pub(crate) fn new() -> Self
+        ensures paths { result.paths ≡ 0 }
+        ensures lifetimes { result.lifetimes ≡ 0 }
+        ensures variables { result.variables ≡ 0 }
+    {
+        Context {
+            alive: Vec::new(),
+            variables: Set::new(),
+            slots: Vec::new(),
+            may_be: Vec::new(),
+            existing: Vec::new(),
         }
     }
 
-    // Writes
-
-    pub(crate) fn write(&mut self, input: &Input<'_>, point: Point, place: Place, value: Operand)
-        requires value { OperandIn (body_of input.now) value }
-        requires input { IsFor input.now self.old }
-        requires point { HasPoint (body_of input.now) point }
-        requires place { HasPlace (body_of input.now) place }
-        ensures { Grows self.old self.new }
+    pub(crate) fn at_start(parameter_count: u32) -> Self
+        ensures paths { result.paths ≡ 0 }
+        ensures lifetimes { result.lifetimes ≡ 0 }
+        ensures variables { result.variables ≤ parameter_count }
     {
-        let lifetimes = if input.ranged().places().split(place).is_none() {
-            let variable = input.ranged().places().root(place);
-            let (lifetimes, slots) = lifetimes_of(
-                self,
-                input,
-                point,
-                input.solved.origins_of(variable),
-            );
-            self.consume(value);
-            self.define(input, point, variable, &slots);
-            lifetimes
-        } else {
-            let target = self.reach(self.out.paths.route(place));
-            self.consume(value);
-            if let Some(path) = target {
-                self.permit(Use::Overwriting, path);
-                self.discard_part(input, path);
-                self.overwrite(path);
-                self.record_change(path);
+        let mut context = Context::new();
+        for parameter in 0..parameter_count {
+            context.add_variable(Variable::from_index(parameter), &[]);
+        }
+        context
+    }
+
+    // Variables
+
+    pub(crate) fn has_only_ended_lifetimes(&self, variable: Variable) -> bool {
+        for slot in self.slots() {
+            if slot.variable == variable && slot.lifetime.is_some() {
+                return false;
             }
-            Vec::new()
-        };
-        self.set_flags(input, place, true);
-        self.emit(Rule::Write(lifetimes));
+        }
+        !self.has_value(variable)
     }
 
-    pub(crate) fn replace(&mut self, place: Place, value: Operand)
-        requires place { place.field-0 < self.old.out.paths.places }
-        requires value { IsOperandOf self.old.out.paths value }
-        ensures { Grows self.old self.new }
+    #[inline]
+    pub(crate) fn slots(&self) -> &[Slot]
+        ensures lifetimes { All (λ slot. slot_needs slot ≤ self.now.lifetimes) result.now }
+        ensures variables { All (λ slot. owner_needs slot ≤ self.now.variables) result.now }
     {
-        let target = self.reach(self.out.paths.route(place));
-        self.consume(value);
-        if let Some(path) = target {
-            self.modify(path);
-        }
-        self.emit(Rule::Replace);
+        self.slots.as_slice()
     }
 
-    // Drops
-
-    pub(crate) fn unpack(&mut self, input: &Input<'_>, place: Place, variant: u32)
-        requires input { IsFor input.now self.old }
-        requires place { HasPlace (body_of input.now) place }
-        ensures { Grows self.old self.new }
+    #[inline]
+    pub(crate) fn variable_set(&self) -> &Set<Variable>
+        ensures { result.now ≤ self.now.variables }
     {
-        let fields = self.out.paths.fields_of(&input.source(), place, variant);
-        self.reach(fields);
-        if let Route::Inside(whole) = fields {
-            self.move_out(whole);
-        }
+        &self.variables
+    }
 
-        let places = input.ranged().places();
-        self.set_flag(input, place, false);
-        let mut next = places.last_child(place);
-        while let Some(child) = next {
-            if matches!(places.split(child), Some((_, body::Step::Payload { variant: own, .. })) if own == variant)
+    /// There are none once one of them has ended.
+    pub(crate) fn lifetimes(&self, variable: Variable) -> Option<Vec<(Origin, Lifetime)>>
+        ensures lifetimes {
+            IfSome result (λ slots. most origin_needs slots ≤ self.now.lifetimes)
+        }
+        ensures variable {
+            IfSome result (λ slots. 0 < length slots → variable.field-0 < self.now.variables)
+        }
+    {
+        let mut lifetimes = Vec::new();
+        for slot in self.slots() {
+            if slot.variable == variable {
+                lifetimes.push((slot.origin, slot.lifetime?));
+            }
+        }
+        Some(lifetimes)
+    }
+
+    #[inline]
+    pub(crate) fn add_variable(&mut self, variable: Variable, lifetimes: &[(Origin, Lifetime)])
+        ensures paths { self.new.paths ≤ self.old.paths }
+        ensures lifetimes {
+            self.new.lifetimes ≤ max self.old.lifetimes (most origin_needs lifetimes.now)
+        }
+        ensures variables { self.new.variables ≤ max self.old.variables (variable.field-0 + 1) }
+    {
+        self.variables.insert(variable);
+        for (position, (origin, lifetime)) in lifetimes.iter().enumerate() {
+            self.slots.push(Slot {
+                variable,
+                position,
+                origin: *origin,
+                lifetime: Some(*lifetime),
+            });
+        }
+    }
+
+    #[inline]
+    pub(crate) fn forget(&mut self, variable: Variable)
+        ensures { Shrinks self.old self.new }
+    {
+        self.variables.remove(variable);
+        self.slots.retain(|slot| slot.variable != variable);
+    }
+
+    // States
+
+    pub(crate) fn has_state(&self, paths: &Paths, path: Path, state: State) -> bool
+        requires { HasPath paths.now path }
+    {
+        let shape = paths.at(path).shape;
+        for (other, its_state) in self.may_be() {
+            if *other == shape && *its_state == state {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Says whether it is new.
+    pub(crate) fn add_state(&mut self, paths: &Paths, path: Path, state: State) -> bool
+        requires context { Covers paths.now self.old }
+        requires path { HasPath paths.now path }
+        ensures paths { Covers paths.now self.new }
+        ensures lifetimes { self.new.lifetimes ≤ self.old.lifetimes }
+    {
+        let is_new = !self.has_state(paths, path, state);
+        if is_new {
+            self.may_be.push((paths.at(path).shape, state));
+        }
+        is_new
+    }
+
+    pub(crate) fn remove_state(&mut self, paths: &Paths, path: Path, state: State)
+        requires { HasPath paths.now path }
+        ensures { Shrinks self.old self.new }
+    {
+        let removed = (paths.at(path).shape, state);
+        self.may_be.retain(|known| *known != removed);
+    }
+
+    /// The old value is gone, and so are the loans of whatever it pointed to.
+    #[inline]
+    pub(crate) fn clear(&mut self, paths: &Paths, path: Path)
+        requires context { Covers paths.now self.old }
+        requires path { HasPath paths.now path }
+        ensures { Shrinks self.old self.new }
+    {
+        for index in (0..self.may_be.len()).rev() {
+            let (other, state) = self.may_be[index];
+            if paths.must_contain(path, other) && state != State::NeedsDrop {
+                self.may_be.remove(index);
+            }
+        }
+    }
+
+    /// A part of the path that may be in this state.
+    pub(crate) fn find_inside(&self, paths: &Paths, path: Path, state: State) -> Option<Path>
+        requires context { Covers paths.now self.now }
+        requires path { HasPath paths.now path }
+        ensures { IfSome result (HasPath paths.now) }
+    {
+        for (other, its_state) in self.may_be() {
+            if *its_state == state && paths.strictly_contains(path, *other) {
+                return Some(*other);
+            }
+        }
+        None
+    }
+
+    pub(crate) fn may_be_empty(&self, paths: &Paths, path: Path) -> bool
+        requires context { Covers paths.now self.now }
+        requires path { HasPath paths.now path }
+    {
+        for (other, state) in self.may_be() {
+            if *state == State::Moved && paths.may_contain(*other, path) {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub(crate) fn will_drop(&self, paths: &Paths, variable: Variable) -> bool
+        requires { Covers paths.now self.now }
+    {
+        for (path, state) in self.may_be() {
+            if *state == State::NeedsDrop && paths.at(*path).root == variable {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub(crate) fn lends_what_it_owns(&self, paths: &Paths) -> bool
+        requires { Covers paths.now self.now }
+    {
+        for (path, state) in self.may_be() {
+            if state.is_loan() && !paths.is_borrowed(*path) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Those that aren't whole.
+    #[inline]
+    pub(crate) fn push_busy_variables(&self, paths: &Paths, busy: &mut Vec<(Variable, State)>)
+        requires { Covers paths.now self.now }
+    {
+        for (path, state) in self.may_be() {
+            if *state != State::NeedsDrop {
+                busy.push((paths.at(*path).root, *state));
+            }
+        }
+    }
+
+    // Variants and elements
+
+    pub(crate) fn add_existing(&mut self, path: Path)
+        ensures paths { self.new.paths ≤ max self.old.paths (path_needs path) }
+        ensures lifetimes { self.new.lifetimes ≤ self.old.lifetimes }
+        ensures variables { self.new.variables ≤ self.old.variables }
+    {
+        if !self.existing.contains(&path) {
+            self.existing.push(path);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn forget_existing(&mut self, paths: &Paths, changed: Path)
+        requires context { Covers paths.now self.old }
+        requires path { HasPath paths.now changed }
+        ensures { Shrinks self.old self.new }
+    {
+        let root = paths.at(changed).root;
+        for index in (0..self.existing.len()).rev() {
+            let known = self.existing[index];
+            if paths.strictly_contains(changed, known) || paths.is_indexed_by(root, known) {
+                self.existing.remove(index);
+            }
+        }
+    }
+
+    // Local lifetimes
+
+    /// Says whether it wasn't alive already.
+    pub(crate) fn begin(&mut self, local: LocalLifetime) -> bool
+        ensures { Shrinks self.old self.new }
+    {
+        let is_new = !self.alive.contains(&local);
+        if is_new {
+            self.alive.push(local);
+        }
+        is_new
+    }
+
+    pub(crate) fn end(&mut self, lifetimes: &Lifetimes, local: LocalLifetime)
+        requires { self.old.lifetimes ≤ lifetimes.now }
+        ensures { Shrinks self.old self.new }
+    {
+        self.alive.retain(|other| *other != local);
+        self.may_be.retain(|(_, state)| !state.ends_with(local));
+        for index in 0..self.slots.len() {
+            let slot = self.slots[index];
+            if let Some(lifetime) = slot.lifetime
+                && lifetimes.mentions(lifetime, local)
             {
-                self.set_flags(input, child, true);
-            }
-            next = places.earlier_sibling(child);
-        }
-        self.emit(Rule::Unpack);
-    }
-
-    pub(crate) fn drop_place(&mut self, input: &Input<'_>, place: Place)
-        requires input { IsFor input.now self.old }
-        requires place { HasPlace (body_of input.now) place }
-        ensures { Grows self.old self.new }
-    {
-        let Some(path) = self.out.paths.of(place) else {
-            self.reach(self.out.paths.route(place));
-            return;
-        };
-        let is_flagged = input.ranged().places().flag(place).is_some();
-        if is_flagged
-            && !self
-                .context
-                .has_state(&self.out.paths, path, State::NeedsDrop)
-        {
-            return self.emit(Rule::SkipDrop);
-        }
-
-        let variable = self.out.paths.at(path).root;
-        if self.context.has_state(
-            &self.out.paths,
-            self.out.paths.whole(variable),
-            State::Expired,
-        ) && !self.kept.contains(&variable)
-        {
-            self.kept.push(variable);
-        }
-        unpin(self, path);
-        let used = self.positions_used_by_drop(input, variable);
-        if is_flagged {
-            self.drop_if_full(path);
-        } else {
-            self.move_out(path);
-        }
-        self.emit(Rule::Drop(used));
-    }
-
-    fn drop_if_full(&mut self, path: Path)
-        requires { HasPath self.old.out.paths path }
-        ensures { Grows self.old self.new }
-    {
-        self.change(Use::Dropping, path);
-        self.context
-            .remove_state(&self.out.paths, path, State::NeedsDrop);
-        self.add_state(path, State::Moved);
-    }
-
-    fn positions_used_by_drop(&mut self, input: &Input<'_>, variable: Variable) -> Vec<usize>
-        requires { HasVariable (body_of input.now) variable }
-        ensures { Grows self.old self.new }
-    {
-        self.require(self.context.has(variable), Reason::MayBeMissing);
-        let (origins, mut used) = (input.solved.origins_of(variable), Vec::new());
-        for (position, origin) in origins.iter().enumerate() {
-            if input.solution.is_used_by_drop(*origin) {
-                self.require(
-                    self.context.lifetime(variable, position).is_some(),
-                    Reason::MayBeMissing,
-                );
-                used.push(position);
+                self.slots[index] = Slot {
+                    lifetime: None,
+                    ..slot
+                };
             }
         }
-        used
     }
 
-    /// Only an owning parameter has any. It starts as if it had just been written.
-    pub(crate) fn set_parameter_flags(&mut self, input: &Input<'_>)
-        requires { IsFor input.now self.old }
-        ensures { Grows self.old self.new }
+    pub(crate) fn give_to_caller(&mut self, lifetimes: &mut Lifetimes, local: LocalLifetime)
+        requires { self.old.lifetimes ≤ lifetimes.old }
+        ensures grows { lifetimes.old ≤ lifetimes.new }
+        ensures paths { self.new.paths ≤ self.old.paths }
+        ensures lifetimes { self.new.lifetimes ≤ lifetimes.new }
+        ensures variables { self.new.variables ≤ self.old.variables }
     {
-        for index in 0..input.ranged().parameter_count() {
-            let whole = input.source().whole(Variable::from_index(index));
-            self.set_flags(input, whole, true);
-        }
-    }
-
-    /// Of a place and its parts. The fields of a packed value are empty until it is unpacked.
-    fn set_flags(&mut self, input: &Input<'_>, place: Place, is_full: bool)
-        requires input { IsFor input.now self.old }
-        requires place { HasPlace (body_of input.now) place }
-        ensures { Grows self.old self.new }
-    {
-        if input.ranged().flagged().is_empty() {
-            return;
-        }
-
-        let places = input.ranged().places();
-        let mut walk = Preorder::new(place);
-        while let Some(part) = walk.next() {
-            if part != place
-                && let Some(sibling) = places.earlier_sibling(part)
+        self.alive.retain(|other| *other != local);
+        for index in 0..self.may_be.len() {
+            let (path, state) = self.may_be[index];
+            if let State::Lent(access, _) = state
+                && state.ends_with(local)
             {
-                walk.push(sibling);
+                self.may_be[index] = (path, State::Lent(access, None));
             }
-            if part == place
-                || matches!(
-                    places.split(part),
-                    Some((_, body::Step::Field(_) | body::Step::Deref))
-                )
-            {
-                self.set_flag(input, part, is_full);
-                if let Some(child) = places.last_child(part) {
-                    walk.push(child);
-                }
+        }
+        for index in 0..self.slots.len() {
+            let slot = self.slots[index];
+            if let Some(lifetime) = slot.lifetime {
+                let lifetime = Some(lifetimes.without(lifetime, local));
+                self.slots[index] = Slot { lifetime, ..slot };
             }
         }
     }
+}
 
-    fn set_flag(&mut self, input: &Input<'_>, place: Place, is_full: bool)
-        requires input { IsFor input.now self.old }
-        requires place { HasPlace (body_of input.now) place }
-        ensures { Grows self.old self.new }
+// Joins. A `join` function says whether it changed the context.
+
+impl Context {
+    /// Weakens this context until ghost steps can turn `other` into it.
+    pub(crate) fn join(&mut self, paths: &Paths, other: &Context) -> bool
+        requires context { Covers paths.now self.old }
+        requires other { Covers paths.now other.now }
+        ensures paths { Covers paths.now self.new }
+        ensures lifetimes { self.new.lifetimes ≤ max self.old.lifetimes other.now.lifetimes }
     {
-        if input.ranged().places().flag(place).is_some()
-            && let Some(path) = self.out.paths.of(place)
-        {
-            if is_full {
-                self.add_state(path, State::NeedsDrop);
+        let mut is_changed = self.join_variables(paths, other);
+        for local in other.alive() {
+            is_changed |= self.begin(*local);
+        }
+        let count = self.existing.len();
+        self.existing.retain(|known| other.existing.contains(known));
+        is_changed |= self.existing.len() < count;
+        for (path, state) in other.may_be() {
+            if *state != State::InvariantBroken {
+                is_changed |= self.add_state(paths, *path, *state);
+            }
+        }
+        is_changed | self.join_invariants(paths, other)
+    }
+
+    /// Makes each way in give up the path, and so restore the invariants in it.
+    pub(crate) fn lose(&mut self, paths: &Paths, lost: Path)
+        requires context { Covers paths.now self.old }
+        requires lost { HasPath paths.now lost }
+        ensures paths { Covers paths.now self.new }
+        ensures lifetimes { self.new.lifetimes ≤ self.old.lifetimes }
+    {
+        self.add_state(paths, lost, State::Moved);
+        while let Some(path) = self.find_invariant_to_restore(paths) {
+            self.remove_state(paths, path, State::InvariantBroken);
+        }
+    }
+
+    /// A variable that only one side has is forgotten, unless its flag may still call for a drop.
+    fn join_variables(&mut self, paths: &Paths, other: &Context) -> bool
+        requires context { Covers paths.now self.old }
+        requires other { Covers paths.now other.now }
+        ensures paths { Covers paths.now self.new }
+        ensures lifetimes { self.new.lifetimes ≤ max self.old.lifetimes other.now.lifetimes }
+    {
+        let mut is_changed = false;
+        for index in 0..self.slots.len() {
+            let slot = self.slots[index];
+            if slot.lifetime.is_some()
+                && other.has(slot.variable)
+                && other.lifetime(slot.variable, slot.position) != slot.lifetime
+            {
+                self.slots[index] = Slot {
+                    lifetime: None,
+                    ..slot
+                };
+                is_changed = true;
+            }
+        }
+
+        let (only_here, only_there) = (
+            self.variables.difference(&other.variables),
+            other.variables.difference(&self.variables),
+        );
+        for variable in only_here.as_slice() {
+            if self.will_drop(paths, *variable) {
+                is_changed |= self.add_state(paths, paths.whole(*variable), State::Moved);
             } else {
-                self.context
-                    .remove_state(&self.out.paths, path, State::NeedsDrop);
+                self.forget(*variable);
+                is_changed = true;
             }
         }
+        for variable in only_there.as_slice() {
+            if other.will_drop(paths, *variable) {
+                self.copy_variable(other, *variable);
+                self.add_state(paths, paths.whole(*variable), State::Moved);
+                is_changed = true;
+            }
+        }
+        is_changed
+    }
+
+    fn copy_variable(&mut self, other: &Context, variable: Variable)
+        requires { variable.field-0 < other.now.variables }
+        ensures paths { self.new.paths ≤ self.old.paths }
+        ensures lifetimes { self.new.lifetimes ≤ max self.old.lifetimes other.now.lifetimes }
+        ensures variables { self.new.variables ≤ max self.old.variables other.now.variables }
+    {
+        self.variables.insert(variable);
+        for slot in other.slots() {
+            if slot.variable == variable {
+                self.slots.push(*slot);
+            }
+        }
+    }
+
+    fn join_invariants(&mut self, paths: &Paths, other: &Context) -> bool
+        requires context { Covers paths.now self.old }
+        requires other { Covers paths.now other.now }
+        ensures paths { Covers paths.now self.new }
+        ensures lifetimes { self.new.lifetimes ≤ self.old.lifetimes }
+    {
+        let mut is_changed = false;
+        while let Some(path) = self.find_invariant_to_restore(paths) {
+            self.remove_state(paths, path, State::InvariantBroken);
+            is_changed = true;
+        }
+        for (path, state) in other.may_be() {
+            if *state == State::InvariantBroken && self.may_stay_broken(paths, *path) {
+                is_changed |= self.add_state(paths, *path, *state);
+            }
+        }
+        is_changed
+    }
+
+    fn find_invariant_to_restore(&self, paths: &Paths) -> Option<Path>
+        requires { Covers paths.now self.now }
+        ensures { IfSome result (HasPath paths.now) }
+    {
+        for (path, state) in self.may_be() {
+            if *state == State::InvariantBroken && !self.may_stay_broken(paths, *path) {
+                return Some(*path);
+            }
+        }
+        None
+    }
+
+    /// An invariant is restored before a join if it may be needed afterwards, when it is too late.
+    fn may_stay_broken(&self, paths: &Paths, path: Path) -> bool
+        requires context { Covers paths.now self.now }
+        requires path { HasPath paths.now path }
+    {
+        let root = paths.at(path).root;
+        if self.find_inside(paths, path, State::Moved).is_some() {
+            true
+        } else if self.has_value(root) {
+            !self.may_be_empty(paths, path) && !self.may_be_with_caller(paths, path)
+        } else {
+            !self.has(root) && !paths.is_borrowed(path)
+        }
+    }
+
+    /// Whether all of it may be lent uniquely, by a loan that outlasts the call.
+    fn may_be_with_caller(&self, paths: &Paths, path: Path) -> bool
+        requires context { Covers paths.now self.now }
+        requires path { HasPath paths.now path }
+    {
+        for (lent, state) in self.may_be() {
+            if matches!(*state, State::Lent(access, None) if access != Access::Shared)
+                && paths.may_contain(*lent, path)
+            {
+                return true;
+            }
+        }
+        false
     }
 }

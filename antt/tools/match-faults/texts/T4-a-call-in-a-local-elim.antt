@@ -1,13 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- F1 likewise.
--- FAULTS: m1t m1 m1p
+-- H1 with the recursive call in the text of a tactic's call, which the check reads again.
+-- FAULTS: m3
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : W → ℕ
-f x = elim x [ w (mk a b) ↦ assumption (a) ]
+abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
+same i = ℕ
 
-ok : Id ℕ (f (w (mk zero n1))) zero
+abbrev f : T → ℕ
+f lf = zero
+f (nd l r) = rw same (suc (f l))
+
+ok : Id ℕ (f (nd (nd lf lf) lf)) n2
 ok = refl

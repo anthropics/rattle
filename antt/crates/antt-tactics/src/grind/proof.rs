@@ -1,477 +1,416 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Proofs as they are noted: a graph that outlasts the cases, and is written as a term only once the goal is proved (write.rs).
+//! Opening and proving truncations, and joining two proofs of a proposition. `hlevel` proves that a type is a proposition.
 
-use super::Search;
-use super::sets::Sets;
-use super::terms::N;
-use crate::omega::kit::K;
-use crate::omega::write::Ex;
-use antt_values::{ConId, Labels, Map, Name, Tm, Val};
+use super::facts::{Fact, From};
+use super::proof::{Of, P, Pf};
+use super::read::quoted;
+use super::says::{Says, St};
+use super::search::Goal;
+use super::terms::{Head, N};
+use super::told::OrBroken;
+use super::trail::kept;
+use super::trail::{Number, Once, Stack, Table, undone};
+use super::{FOR_PROPOSITIONS, Search, Try};
+use crate::hlevel;
+use crate::lemma::Lemma;
+use antt_values::cube::FIELDS;
+use antt_values::{Binder, ConId, Entry, Lenv, Map, Name, Node, Scope, Set, Tm, Val, View};
 use std::rc::Rc;
 
-/// A proof, or any other term.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct P(pub u32);
+/// The steps that `hlevel` has in a search, and those of a try with truncations or proofs.
+const FOR_LEVELS: u64 = 100_000;
+const A_TRY: u64 = 30_000;
 
-/// A variable that the search has bound.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct V(pub u32);
-
-/// A place where variables are bound: a case, or a run of the goal's binders. An inner one has the greater number.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Under(pub u32);
-
-/// The places whose variables a term names: the number of a set (sets.rs). 0 is the empty one.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-pub struct Needs(u32);
-
-pub struct Var {
-    pub level: u32,
-    pub val: Val,
-    pub ty: Val,
-    pub name: Name,
-    pub is: Bound,
-    pub needs: Needs,
-}
-
-#[derive(Clone, Copy)]
-pub enum Bound {
-    Binder,
-    /// It stands for this term, of which the search knows the type alone.
-    For(P),
-}
-
-/// The type of a term, as far as it is at hand.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Of {
-    /// a path at the type of its ends
-    Path(N, N),
-    Type(Val),
-    Untold,
-}
-
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
-pub enum Pf {
-    Term(N),
-    /// a value with its type, which is `NONE` if the value tells it or is itself a type
-    Val(Val, Val),
-    /// a term of the context in which the search began
-    Tm(Tm),
-    App(P, Rc<[P]>),
-    Proj(P, Name),
-    Rec(Labels, Rc<[P]>),
-    Con(ConId, Rc<[P]>),
-    Lam(Under, Rc<[V]>, P),
-    Refl(N),
-    /// a path, noted with its ends
-    At(P, N, N),
-    Sym(P),
-    Trans(Rc<[P]>),
-    /// A path from the first term, which has these paths in place of its parts at these places. Each begins at its part, and the whole
-    /// ends in what converts with the second term.
-    Along(N, Rc<[(u32, P)]>, N),
-    /// A path by its body, a term of the context of this depth, then a variable for each path, then the dimension; with the search's
-    /// variables that it names.
-    Line(Tm, u32, Rc<[V]>, Rc<[P]>),
-    /// From a path between two values of one constructor: the path between their fields at this position.
-    Field(P, u32),
-    /// From a path between values of two constructors, or two numerals: ⊥.
-    Apart(P),
-    /// An element moved along a path of types.
-    Moved(P, P),
-    /// From an element of this empty type, one of that type.
-    Absurd(P, Val, Val),
-    Cases(Rc<Cases>),
-    /// ⊥, from these facts and the refutation that numbers.rs keeps under this number
-    Refuted(u32, Rc<[P]>),
-    /// two numbers that are equal once both are multiplied out
-    Same(Ex, Ex),
-}
-
-/// The eliminator of `ty` at `on`, into a goal that does not name it.
-#[derive(PartialEq, Eq, Hash, Debug)]
-pub struct Cases {
-    pub on: P,
-    pub ty: Val,
-    pub goal: Val,
-    /// one for each constructor of the sort
-    pub each: Vec<Case>,
-}
-
-#[derive(PartialEq, Eq, Hash, Debug)]
-pub struct Case {
-    pub under: Under,
-    pub fields: Vec<V>,
-    /// proofs that the indices are the constructor's, if the type has any and the case knows of them
-    pub indices: Vec<V>,
-    /// the proof that `on` is the constructor at the fields
-    pub is: Option<V>,
-    pub body: P,
-}
-
-impl Pf {
-    /// How many parts it lists.
-    fn size(&self) -> u64 {
-        let it = match self {
-            Pf::App(_, all) | Pf::Rec(_, all) | Pf::Con(_, all) => all.len(),
-            Pf::Trans(all) | Pf::Refuted(_, all) | Pf::Line(.., all) => all.len(),
-            Pf::Lam(_, all, _) => all.len(),
-            Pf::Along(_, all, _) => all.len(),
-            Pf::Cases(it) => it.each.iter().map(|it| 4 + it.fields.len()).sum(),
-            _ => 0,
-        };
-        it as u64
+undone! {
+    pub struct Propositions {
+        /// the truncations at hand, and how many have been opened
+        pub truncated: Stack<Fact>,
+        opened: Number,
+        known: Table<St, Option<P>>,
+        /// goals that were tried beside truncations, or from what they hold
+        tried: Once<(St, u64)>,
     }
 }
 
-pub struct Row {
-    pub is: Pf,
-    pub of: Of,
-    pub needs: Needs,
-}
-
+/// What lasts for the search.
 #[derive(Default)]
-pub struct Proofs {
-    pub rows: Vec<Row>,
-    known: Map<Pf, P>,
-    pub vars: Vec<Var>,
-    /// by level and binder
-    pub var_at: Map<(u32, u32), V>,
-    named: Map<P, V>,
-    /// the values of rows that the text could write: its terms, their fields and their calls
-    valued: Map<P, Val>,
-    places: u32,
-    pub sets: Sets,
-    /// a depth above the levels of all variables
-    pub deepest: u32,
-}
-
-impl Proofs {
-    pub fn bytes(&self) -> usize {
-        self.rows.len() * 200 + self.vars.len() * 100 + self.sets.bytes()
-    }
-
-    pub fn row(&self, p: P) -> &Row {
-        &self.rows[p.0 as usize]
-    }
-
-    pub fn var(&self, x: V) -> &Var {
-        &self.vars[x.0 as usize]
-    }
-
-    /// The innermost first.
-    pub fn places(&self, it: Needs) -> impl Iterator<Item = Under> {
-        self.sets.members(it.0).map(Under)
-    }
-
-    pub fn has(&self, it: Needs, place: Under) -> bool {
-        self.places(it).find(|&it| it <= place) == Some(place)
-    }
-
-    pub fn names(&self, p: P, place: Under) -> bool {
-        self.has(self.row(p).needs, place)
-    }
-
-    pub fn both(&mut self, a: Needs, b: Needs) -> Needs {
-        Needs(self.sets.both(a.0, b.0))
-    }
-
-    fn without(&mut self, a: Needs, place: Under) -> Needs {
-        Needs(self.sets.without(a.0, place.0))
-    }
+pub struct Kept {
+    /// the steps that `hlevel` has taken
+    took: u64,
+    /// it has proved something
+    found: bool,
+    looked: bool,
+    /// whether an entry ends in a level, once that is asked
+    listed: Option<bool>,
+    /// whether a type asks for no value, is plainly a proposition, or ends in a level
+    no_values: Map<St, bool>,
+    plain: Map<St, bool>,
+    levels: Map<St, bool>,
 }
 
 impl Search<'_, '_, '_> {
-    /// Notes a proof. Equal ones share a row, and the type that was first given stands, unless the term may have several.
-    pub fn pf(&mut self, mut is: Pf, of: Of) -> P {
-        let size = is.size();
-        while let Some(&known) = self.proofs.known.get(&is)
-            && (!matches!(is, Pf::Rec(..) | Pf::Con(..)) || self.proofs.row(known).of == of)
-        {
-            self.toil(1 + size / 8);
-            // (a path that was noted without these ends is noted again with them)
-            match of {
-                Of::Path(a, b) if self.proofs.row(known).of != of => is = Pf::At(known, a, b),
-                _ => return known,
-            }
+    /// For the prelude's `∥ A ∥₁`: `A`, and the constructor.
+    pub fn truncates(&mut self, it: St) -> Option<(Val, ConId)> {
+        let head = self.former(it);
+        let View::Data(d, _, _, args) = self.view(head) else {
+            return None;
+        };
+        let data = self.tc.m.data(d);
+        (args.len() == 1 && data.cons.len() == 2 && data.cons[1].dims == 1).then_some(())?;
+        let rec = self.tc.built_in(FOR_PROPOSITIONS[0])?;
+        let (mut ty, mut last) = (self.tc.m.type_text(rec), None);
+        while let Node::Pi(dom, rest) = self.tc.m.node(ty) {
+            (ty, last) = (rest, Some(dom));
         }
-        self.toil(8 + size);
-        let needs = self.needed_by(&is);
-        let needs = match of {
-            Of::Path(a, b) => self.with_terms(needs, &[a, b]),
-            Of::Type(ty) => self.with_values(needs, &[ty]),
-            Of::Untold => needs,
-        };
-        let it = P(self.proofs.rows.len() as u32);
-        self.proofs.known.insert(is.clone(), it);
-        self.proofs.rows.push(Row { is, of, needs });
-        it
+        let head = self.tc.m.node(self.tc.m.terms.head_of(last?));
+        matches!(head, Node::Data(it, ..) if it == d).then_some((args.get(0), data.first_con))
     }
 
-    fn with_terms(&mut self, needs: Needs, all: &[N]) -> Needs {
-        (all.iter()).fold(needs, |it, &n| {
-            let more = self.needs(n);
-            self.proofs.both(it, more)
+    /// The same, if `Means::proofs` is on; else that is noted as wanted.
+    pub fn holds_inside(&mut self, it: St) -> Option<(Val, ConId)> {
+        let found = self.truncates(it).filter(|_| !self.call.for_search)?;
+        self.met.wants.proofs = true;
+        self.how.means.proofs.then_some(found)
+    }
+
+    pub fn has_a_shut_truncation(&self) -> bool {
+        self.propositions.opened.at() < self.propositions.truncated.len()
+    }
+
+    /// Two terms differed in what may be proofs, and no type was shown to be a proposition.
+    pub fn proofs_stay_apart(&self) -> bool {
+        self.met.proofs_apart && !self.of_propositions.found
+    }
+
+    /// A proof that any two elements of the type are equal.
+    pub fn is_a_proposition(&mut self, it: St) -> Option<P> {
+        kept!(self.propositions.known, it, {
+            self.by_hlevel(it).map(|(proof, wanted)| {
+                let proof = self.tc.m.later_in(self.cx.env, proof);
+                self.val(proof, wanted)
+            })
         })
     }
 
-    fn with_values(&mut self, needs: Needs, all: &[Val]) -> Needs {
-        (all.iter()).fold(needs, |it, &v| {
-            let more = self.needs_of(v);
-            self.proofs.both(it, more)
-        })
-    }
-
-    fn with_proofs(&mut self, needs: Needs, all: impl IntoIterator<Item = P>) -> Needs {
-        let proofs = &mut self.proofs;
-        (all.into_iter()).fold(needs, |it, p| proofs.both(it, proofs.row(p).needs))
-    }
-
-    fn needed_by(&mut self, is: &Pf) -> Needs {
-        let none = Needs::default();
-        let own = match is {
-            Pf::Term(n) | Pf::Refl(n) => self.needs(*n),
-            Pf::Val(a, b) | Pf::Absurd(_, a, b) => self.with_values(none, &[*a, *b]),
-            Pf::Lam(under, vars, body) => return self.bound(*under, vars, *body),
-            Pf::Along(a, _, b) => self.with_terms(none, &[*a, *b]),
-            Pf::Line(_, _, named, _) => {
-                let proofs = &mut self.proofs;
-                (named.iter()).fold(none, |it, &x| proofs.both(it, proofs.var(x).needs))
-            }
-            Pf::Cases(it) => {
-                let types = self.with_values(none, &[it.ty, it.goal]);
-                let first = self.with_proofs(types, [it.on]);
-                return it.each.iter().fold(first, |all, case| {
-                    let its = self.bound(case.under, &[], case.body);
-                    self.proofs.both(all, its)
-                });
-            }
-            Pf::Same(a, b) => {
-                let atoms = super::sums::atoms_of(self, &[*a, *b]);
-                self.with_terms(none, &atoms)
-            }
-            _ => none,
+    /// The same as a term of the context in hand, with its type.
+    fn by_hlevel(&mut self, it: St) -> Option<(Tm, Val)> {
+        self.is_a_statement(it).ok()?.then_some(())?;
+        let at_hand = self.levels_as_values();
+        let (cx, call, ty) = (self.cx, self.call, self.ty(it));
+        let entry = |s: &mut Self, listed: &super::list::Listed| {
+            let f = &listed.function;
+            let at_0 = s.tc.at_level_0(call.cx, (f.term, f.ty), &f.levels).1;
+            let here = s.tc.m.shift(f.term, cx.depth - call.cx.depth);
+            (
+                Lemma::Term(here),
+                Rc::from(&f.in_brackets[..]),
+                at_0,
+                f.levels.len(),
+            )
         };
-        self.with_proofs(own, is.rows())
-    }
-
-    /// What the body and the types of the variables name outside `under`.
-    fn bound(&mut self, under: Under, vars: &[V], body: P) -> Needs {
-        let proofs = &mut self.proofs;
-        let first = proofs.row(body).needs;
-        let all = (vars.iter()).fold(first, |it, &x| proofs.both(it, proofs.var(x).needs));
-        proofs.without(all, under)
-    }
-
-    /// A new place at which to bind variables.
-    pub fn a_place(&mut self) -> Under {
-        self.proofs.places += 1;
-        Under(self.proofs.places)
-    }
-
-    /// One more variable of the context in hand, a term of type `ty`.
-    pub fn bind(&mut self, under: Under, name: Name, ty: Val) -> (V, Val) {
-        let own = Needs(self.proofs.sets.over(under.0, 0));
-        self.one_more(Bound::Binder, own, name, ty)
-    }
-
-    fn one_more(&mut self, is: Bound, own: Needs, name: Name, ty: Val) -> (V, Val) {
-        self.toil(32);
-        // (a type that was noted in another case may be spelled with a variable that it drops)
-        let ty = match self.is_in_scope(ty) {
-            true => ty,
-            false => {
-                let it = self.read(ty, Val::NONE);
-                self.shown(it)
-            }
+        let mut entries = Vec::from_iter(call.list.iter().map(|it| entry(self, it)));
+        let listed = entries.len();
+        for (value, its) in at_hand {
+            let term = (self.tc.reading(cx, value)).filter(|_| self.tc.reading(cx, its).is_some());
+            entries.extend(term.map(|t| (Lemma::Term(t), Rc::default(), its, 0)));
+        }
+        let says_one = |s: &mut Self, it: &(Lemma, Rc<[bool]>, Val, usize)| {
+            hlevel::says_a_level(s.tc, cx, it.2)
         };
-        let needs = self.with_values(own, &[ty]);
-        let (level, x) = (self.cx.depth, V(self.proofs.vars.len() as u32));
-        let (cx, val) = self.tc.m.assume_so(self.cx, ty, false);
-        (self.cx, self.proofs.deepest) = (cx, self.proofs.deepest.max(cx.depth));
-        (self.proofs.var_at).insert((level, self.tc.m.binder_of(val)), x);
-        (self.proofs.vars).push(Var {
-            level,
-            val,
-            ty,
-            name,
-            is,
-            needs,
+        let needs_a_lemma = self.says(it) != Says::Empty
+            && matches!(self.says(it), Says::Opaque | Says::Le(..))
+            && self.truncates(it).is_none();
+        if needs_a_lemma && entries.len() == listed && !entries.iter().any(|it| says_one(self, it))
+        {
+            return None;
+        }
+        self.is_in_scope(ty).then_some(())?;
+        // (x y : A) → x ≡ y
+        let [a, inner, family, x, y] = [0, 1, 3, 1, 0].map(|k| self.tc.m.out().var(k));
+        let path = self.tc.path_type(family, x, y);
+        let text = self.tc.m.out().pis(&[a, inner], path);
+        let wanted = self.tc.m.eval_with(Scope::empty(Lenv::NONE), &[ty], text);
+        let left = FOR_LEVELS.saturating_sub(self.of_propositions.took);
+        let began = self.steps();
+        let reach = self.tc.reach.len();
+        let bound = self.bound_here().into_iter();
+        let terms = bound.filter(|&l| self.tc.m.entry_at(cx, l) == Entry::Var);
+        let terms = Vec::from_iter(terms);
+        self.tc.reach.extend(terms);
+        let found = self.tc.a_look(left, |tc| {
+            let rules = hlevel::rules_of(tc, cx, &entries)?;
+            hlevel::by_these_rules(tc, cx, &rules, wanted)
         });
-        (x, val)
+        self.tc.reach.truncate(reach);
+        let took = self.steps() - began;
+        (self.of_propositions.took, self.until) =
+            (self.of_propositions.took + took, self.until + took);
+        self.of_propositions.found |= matches!(found, Some(Some(_)));
+        Some((found.or_broken(&self.broken)??, wanted))
     }
 
-    /// It has a value of its own, the same in all cases, and needs no variable to stand for it.
-    pub fn is_written(&self, p: P) -> bool {
-        matches!(self.proofs.row(p).is, Pf::Val(..) | Pf::Term(_))
-            || self.proofs.valued.contains_key(&p)
-    }
-
-    /// The term as a value: itself if it is one, else a variable that stands for it from here on in this case.
-    pub fn as_value(&mut self, p: P, ty: Val) -> Val {
-        // (a proof from another place may name a variable that stood for a term there)
-        if let Some(it) = self.value_written(p)
-            && (self.proofs.named.is_empty()
-                || (self.bound_in(it).into_iter()).all(|x| self.is_bound_here(x)))
-        {
-            return it;
+    /// Whether the term may be a proof and `Means::proofs` is on. If only the first, the means is noted as wanted.
+    pub fn may_be_a_proof(&mut self, n: N) -> bool {
+        let ty = self.type_of(n);
+        if ty == Val::NONE || self.call.for_search {
+            return false;
         }
-        self.as_unknown(p, ty)
+        let it = self.stated(ty);
+        let looks_so = *(self.of_propositions.no_values.entry(it))
+            .or_insert_with(|| super::plain::no_value(self.tc, &self.kit, self.cx, ty));
+        let may = looks_so || self.says(it) == Says::Opaque && !self.levels_at_hand().is_empty();
+        self.met.wants.proofs |= may;
+        may && self.how.means.proofs
     }
 
-    /// A variable that stands for the term from here on in this case.
-    pub fn as_unknown(&mut self, p: P, ty: Val) -> Val {
-        let had = self.proofs.named.get(&p).copied();
-        if let Some(x) = had.filter(|&x| self.is_bound_here(x)) {
-            return self.proofs.var(x).val;
+    /// By its form alone.
+    pub fn is_plainly_a_proposition(&mut self, it: St) -> bool {
+        let ty = self.ty(it);
+        *(self.of_propositions.plain.entry(it))
+            .or_insert_with(|| super::plain::a_proposition(self.tc, &self.kit, self.cx, ty))
+    }
+
+    /// An entry or a function at hand says that a type is a proposition, a set or the like.
+    pub fn a_level_is_said(&mut self) -> bool {
+        let (call, tc) = (self.call, &mut *self.tc);
+        let says = |it: &super::list::Listed| hlevel::says_a_level(tc, call.cx, it.function.ty);
+        let listed =
+            *(self.of_propositions.listed).get_or_insert_with(|| call.list.iter().any(says));
+        listed || !self.levels_at_hand().is_empty()
+    }
+
+    /// Joins the arguments and fields that prove one proposition, however deep they stand. Whether there were such.
+    pub fn join_proofs(&mut self) -> Try<bool> {
+        if !self.how.means.proofs || !self.a_level_is_said() {
+            return Ok(false);
         }
-        let (x, val) = self.one_more(Bound::For(p), self.proofs.row(p).needs, Name(0), ty);
-        self.proofs.named.insert(p, x);
-        val
-    }
-
-    pub(super) fn is_bound_here(&self, x: V) -> bool {
-        let it = self.proofs.var(x);
-        it.level < self.cx.depth && self.tc.m.at_level(self.cx.env, it.level) == it.val
-    }
-
-    fn value_written(&mut self, p: P) -> Option<Val> {
-        self.probe();
-        match self.proofs.row(p).is {
-            Pf::Val(v, _) => Some(v),
-            Pf::Term(n) => Some(self.shown(n)),
-            _ if let Some(&known) = self.proofs.valued.get(&p) => Some(known),
-            Pf::Tm(t) => {
-                let it = self.tc.m.later_in(self.call.cx.env, t);
-                self.proofs.valued.insert(p, it);
-                Some(it)
-            }
-            Pf::Proj(whole, label) => {
-                self.descend();
-                let record = match self.proofs.row(whole).of {
-                    Of::Type(of) => self.as_value(whole, of),
-                    _ => self.value_written(whole)?,
-                };
-                let it = self.tc.m.proj(record, label);
-                if self.is_written(whole) {
-                    self.proofs.valued.insert(p, it);
+        let (mut met, mut proofs) = (Set::default(), Vec::new());
+        self.toil(self.terms.len() as u64);
+        for n in (0..self.terms.len() as u32).map(N) {
+            let from = match self.head(n) {
+                _ if !self.is_added(n) => continue,
+                Head::App => 1,
+                Head::Con(_)
+                | Head::Rec(_)
+                | Head::Data(..)
+                | Head::Record(..)
+                | Head::Code(..) => 0,
+                _ => continue,
+            };
+            for x in Vec::from(&self.fields(n)[from..]) {
+                if met.insert(x)
+                    && !self.is_a_former(x)
+                    && !self.is_a_number(x)
+                    && self.may_be_a_proof(x)
+                {
+                    let ty = self.type_of(x);
+                    let says = self.stated(ty);
+                    let ty = self.type_term(says);
+                    self.add(ty);
+                    proofs.push((x, ty));
                 }
-                Some(it)
             }
-            Pf::App(f, ref args) => {
-                let all = Vec::from_iter([f].into_iter().chain(args.iter().copied()));
-                let written = |it| match self.proofs.row(it).is {
-                    Pf::Val(..) | Pf::Term(_) | Pf::Tm(_) => self.value_written(it),
-                    _ => self.proofs.valued.get(&it).copied(),
-                };
-                let all = all.into_iter().map(written).collect::<Option<Vec<_>>>()?;
-                self.tc.m.open(all[0]).stuck().then_some(())?;
-                let it = self.tc.m.apps(all[0], all[1..].iter().copied());
-                self.proofs.valued.insert(p, it);
-                Some(it)
+            self.has_steps()?;
+        }
+        self.follow()?;
+        let (mut first, mut any) = (Map::default(), false);
+        for (x, ty) in proofs {
+            let other = *first.entry(self.root(ty)).or_insert(x);
+            if !self.same(other, x)
+                && let Some(path) = self.equal_proofs(other, x)
+            {
+                self.join(path);
+                any = true;
             }
-            _ => None,
         }
+        Ok(any)
     }
 
-    pub fn term(&mut self, n: N) -> P {
-        self.pf(Pf::Term(n), Of::Untold)
+    /// The functions at hand that say that a type is a proposition, a set or the like.
+    fn levels_at_hand(&mut self) -> Vec<Fact> {
+        let mut all = Vec::from(&*self.facts.functions);
+        self.toil(all.len() as u64);
+        all.retain(|it| {
+            let ty = self.ty(it.says);
+            *(self.of_propositions.levels.entry(it.says))
+                .or_insert_with(|| hlevel::says_a_level(self.tc, self.cx, ty))
+        });
+        all
     }
 
-    /// A value of type `ty`.
-    pub fn val(&mut self, v: Val, ty: Val) -> P {
-        let of = ty.some().map_or(Of::Untold, Of::Type);
-        self.pf(Pf::Val(v, ty), of)
+    /// The values of those that are not listed, with their types. The context may grow by variables that stand for them.
+    fn levels_as_values(&mut self) -> Vec<(Val, Val)> {
+        let all = self.levels_at_hand().into_iter();
+        let value = |it: Fact| {
+            let ty = self.ty(it.says);
+            (self.as_value(it.by, ty), ty)
+        };
+        (all.filter(|it| !matches!(it.from, From::List(_)))
+            .map(value))
+        .collect()
     }
 
-    /// A type as a term.
-    pub fn a_type(&mut self, ty: Val) -> P {
-        self.pf(Pf::Val(ty, Val::NONE), Of::Untold)
-    }
-
-    pub fn variable(&mut self, x: V) -> P {
-        let (val, ty) = (self.proofs.var(x).val, self.proofs.var(x).ty);
-        self.val(val, ty)
-    }
-
-    pub fn app(&mut self, f: P, args: &[P], of: Of) -> P {
-        self.pf(Pf::App(f, args.into()), of)
-    }
-
-    /// A member of `arith`, applied.
-    pub fn by(&mut self, k: K, args: &[P], of: Of) -> P {
-        let f = self.kit.call(self.tc, k, &[]);
-        let f = self.pf(Pf::Tm(f), Of::Untold);
-        self.app(f, args, of)
-    }
-
-    pub fn refl(&mut self, n: N) -> P {
-        self.pf(Pf::Refl(n), Of::Path(n, n))
-    }
-
-    /// The path from `a` to `b` with these paths in place of `a`'s parts.
-    pub fn along(&mut self, a: N, paths: &[(u32, P)], b: N) -> P {
-        self.pf(Pf::Along(a, paths.into(), b), Of::Path(a, b))
-    }
-
-    /// The path between two terms that convert.
-    pub fn converts(&mut self, a: N, b: N) -> P {
-        self.pf(Pf::Along(a, [].into(), b), Of::Path(a, b))
-    }
-
-    /// The ends of a path that was noted with them.
-    pub fn ends_of(&self, p: P) -> (N, N) {
-        match self.proofs.row(p).of {
-            Of::Path(a, b) => (a, b),
-            _ => unreachable!("a path with its ends"),
+    /// Joins two values of one constructor or record type whose fields are the same, but for proofs whose types move with them.
+    pub fn join_over_proofs(&mut self, a: N, b: N) -> Option<()> {
+        let [ty, other] = [a, b].map(|n| self.type_of(n));
+        self.one_type(ty, other).then_some(())?;
+        let head = self.force(ty);
+        (!self.has_a_private_field(head)).then_some(())?;
+        let which = match self.head(a) {
+            Head::Con(c) => self.tc.m.con_ref(c).at,
+            _ => FIELDS,
+        };
+        let pairs = Vec::from_iter(
+            self.fields(a)
+                .iter()
+                .copied()
+                .zip(self.fields(b).iter().copied()),
+        );
+        let paths = Vec::from_iter(pairs.iter().map(|&(x, y)| {
+            (x != y && self.same(x, y)).then(|| {
+                let (path, says) = (self.explain(x, y), self.equation(x, y));
+                self.as_value(path, self.ty(says))
+            })
+        }));
+        self.levels_as_values();
+        let outer = self.cx;
+        let (cx, i) = self.tc.m.assume(outer, Val::INTERVAL);
+        let mut at = Vec::new();
+        for (k, (&(x, y), path)) in pairs.iter().zip(paths).enumerate() {
+            let path = match path {
+                None if x == y => None,
+                None => {
+                    let family = self.tc.m.entry_type(head, which, k, |_, j| at[j]);
+                    let it = self.stated(family);
+                    let level = self.tc.m.sort_of(cx.depth, family).level().ok()?;
+                    self.cx = cx;
+                    let equal = self.by_hlevel(it);
+                    self.cx = outer;
+                    let lines = [quoted(self.tc.m, cx, family, Val::NONE)?, equal?.0]
+                        .map(|t| self.tc.mk(Node::Lam(Binder::Dim, t)));
+                    let ends = [x, y].map(|n| {
+                        let ty = self.type_of(n);
+                        quoted(self.tc.m, outer, self.shown(n), ty)
+                    });
+                    let over = self.tc.built_in(FOR_PROPOSITIONS[1])?;
+                    let over = self.tc.def(over, &[level]);
+                    let path = self.tc.app(over, &[lines[0], lines[1], ends[0]?, ends[1]?]);
+                    Some(self.tc.m.eval_in(outer.env, path))
+                }
+                path => path,
+            };
+            at.push(path.map_or(self.shown(x), |it| self.tc.m.ext_at(it, &[i])));
         }
+        let body = match self.head(a) {
+            Head::Con(c) => self.tc.m.con_value(c, &at),
+            _ => self.tc.m.record_value(self.tc.m.labels(head), &at),
+        };
+        let body = quoted(self.tc.m, cx, body, ty)?;
+        let (path, says) = (self.tc.path(body), self.equation(a, b));
+        self.tc.check(outer, path, self.ty(says)).ok()?;
+        let path = self.tc.m.later_in(outer.env, path);
+        let path = self.val(path, self.ty(says));
+        let path = self.as_path(path, a, b);
+        self.join(path);
+        Some(())
     }
 
-    /// The same proof, noted as a path between these terms, with which its ends convert.
-    pub fn as_path(&mut self, p: P, a: N, b: N) -> P {
-        match self.proofs.row(p).of {
-            Of::Path(x, y) if (x, y) == (a, b) => p,
-            _ => self.pf(Pf::At(p, a, b), Of::Path(a, b)),
+    /// The path between two elements of one proposition.
+    pub fn equal_proofs(&mut self, a: N, b: N) -> Option<P> {
+        let on = self.may_be_a_proof(a);
+        let [ty, other] = [a, b].map(|n| self.type_of(n));
+        let it = self.stated(ty);
+        let looks_so = self.of_propositions.no_values.get(&it) == Some(&true);
+        (on || looks_so && !self.met.proofs_apart).then_some(())?;
+        (other != Val::NONE && self.one_type(ty, other)).then_some(())?;
+        self.met.proofs_apart |= looks_so;
+        let equal = on.then(|| self.is_a_proposition(it))??;
+        let both = [self.term(a), self.term(b)];
+        Some(self.app(equal, &both, Of::Path(a, b)))
+    }
+
+    /// Where a proposition is to be proved, the next truncation at hand gives what it holds. Elsewhere see `beside_truncations`.
+    pub fn open_a_truncation(&mut self, goal: Goal) -> Try<Option<P>> {
+        self.probe();
+        if !self.how.means.proofs || !self.has_a_shut_truncation() {
+            return Ok(None);
         }
+        let Some(equal) = self.is_a_proposition(goal.is) else {
+            return self.beside_truncations(goal);
+        };
+        let it = self.propositions.truncated[self.propositions.opened.at()];
+        let (inside, _) = self.truncates(it.says).expect("a truncation");
+        let ty = self.ty(goal.is);
+        let levels = [inside, ty].map(|ty| self.tc.m.sort_of(self.cx.depth, ty).level().ok());
+        self.propositions.opened.0 += 1;
+        let ([Some(l), Some(k)], Some(rec)) = (levels, self.tc.built_in(FOR_PROPOSITIONS[0]))
+        else {
+            return self.open_a_truncation(goal);
+        };
+        self.under(|s, place| {
+            let (x, _) = s.assume(place, Name(0), inside, it.from)?;
+            let body = s.close(goal)?;
+            if !s.proofs.names(body, place) {
+                return Ok(Some(body));
+            }
+            let rec = s.tc.def(rec, &[l, k]);
+            let rec = s.pf(Pf::Tm(rec), Of::Untold);
+            let from = s.lam(place, &[x], body, Of::Untold);
+            let args = [s.a_type(inside), s.a_type(ty), equal, from, it.by];
+            Ok(Some(s.app(rec, &args, Of::Type(ty))))
+        })
     }
 
-    pub fn sym(&mut self, p: P) -> P {
-        let (a, b) = self.ends_of(p);
-        match self.proofs.row(p).is {
-            Pf::Refl(_) => p,
-            Pf::Along(_, ref paths, _) if paths.is_empty() => self.converts(b, a),
-            Pf::Sym(q) => q,
-            _ => self.pf(Pf::Sym(p), Of::Path(b, a)),
+    /// At the first dead end, a short try under `Means::proofs`, which stays on if it succeeds.
+    pub fn a_look_inside(&mut self, goal: Goal) -> Option<P> {
+        let due = self.tries == 0 && !self.how.means.proofs && !self.how.means.holds_back;
+        if !due
+            || self.call.for_search
+            || !(self.has_a_shut_truncation() || self.a_level_is_said())
+            || std::mem::replace(&mut self.of_propositions.looked, true)
+        {
+            return None;
         }
+        self.how.means.proofs = true;
+        let found = self.a_stage(A_TRY, |s| s.close(goal)).ok();
+        self.how.means.proofs = found.is_some();
+        found
     }
 
-    /// Joins one path or more, each of which begins where the one before ends.
-    pub fn trans(&mut self, all: &[P]) -> P {
-        let (a, b) = (self.ends_of(all[0]).0, self.ends_of(all[all.len() - 1]).1);
-        match all {
-            [p] => *p,
-            _ => self.pf(Pf::Trans(all.into()), Of::Path(a, b)),
+    /// For a goal that is no proposition: by way of ⊥, and not in a case that a late means has made, if a choice hangs on it.
+    fn beside_truncations(&mut self, goal: Goal) -> Try<Option<P>> {
+        let shut = self.propositions.truncated.len() as u64;
+        let late = self.way.stage.0 > 0 && self.chooses();
+        if late || !(self.propositions.tried).insert((goal.is, shut << 16 | self.way.depth.0)) {
+            return Ok(None);
         }
-    }
-
-    /// `it`, an element of the type at which the path begins, at the type `to` at which it ends.
-    pub fn moved(&mut self, path: P, it: P, to: Val) -> P {
-        match self.proofs.row(path).is {
-            Pf::Refl(_) => it,
-            _ => self.pf(Pf::Moved(path, it), Of::Type(to)),
+        let (is, ty) = (self.stated(self.kit.absurd), self.ty(goal.is));
+        if let Ok(no) = self.a_try(A_TRY, |s| s.close(Goal { is, ..goal })) {
+            return Ok(Some(self.absurd((no, self.kit.absurd), ty)));
         }
+        Ok(None)
     }
 
-    pub fn absurd(&mut self, (p, empty): (P, Val), goal: Val) -> P {
-        match empty == goal {
-            true => p,
-            false => self.pf(Pf::Absurd(p, empty, goal), Of::Type(goal)),
-        }
-    }
-
-    pub fn lam(&mut self, under: Under, vars: &[V], body: P, of: Of) -> P {
-        self.pf(Pf::Lam(under, vars.into(), body), of)
+    /// A goal `∥ A ∥₁` from `A`: as a try, once in a case; or, if `last`, with all that is left.
+    pub fn by_what_it_holds(&mut self, goal: Goal, last: bool) -> Try<Option<P>> {
+        let Some((inside, c)) = self.holds_inside(goal.is) else {
+            return Ok(None);
+        };
+        let (it, ty) = (self.stated(inside), self.ty(goal.is));
+        let inside = |s: &mut Self| {
+            s.witnesses.free.0 = true;
+            s.prove(it)
+        };
+        let p = match last {
+            true => self.under(|s, _| inside(s))?,
+            false if !self.propositions.tried.insert((it, u64::MAX)) => return Ok(None),
+            false => match self.a_stage(A_TRY, inside) {
+                Ok(p) => p,
+                Err(_) => return Ok(None),
+            },
+        };
+        Ok(Some(self.pf(Pf::Con(c, [p].into()), Of::Type(ty))))
     }
 }

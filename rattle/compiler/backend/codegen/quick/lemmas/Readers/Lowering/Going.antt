@@ -1,349 +1,450 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Code that runs straight on, and the facts that it leaves alone.
+-- How a datum of each form has its bytes.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 from Rattle.flat.specs.Internal.Data use
-    AreApart, ExtendsFrom, HasValues, Holds, IsFree, IsNumber, IsThere, IsUnder, Leads, MayPut,
-    Points, Spells, datum_of, kept_as, made_of
-from Rattle.flat.specs.Open use count
+    EachValue, Extends, ExtendsFrom, Holds, IsAddress, IsLasting, IsMade, IsRoomIn, IsThere,
+    IsVariable, IsWhole, IsWord, Spells, WasThere, datum_of, kept_as, word_at
+from Rattle.flat.specs.Internal.Fine use AreFine, HasSide, IsSide
+from Rattle.flat.specs.Internal.Types use CanTest, is_float, is_scalar, is_signed, is_sized
+from Rattle.flat.specs.Lemmas.Fine.Adding use address_stays, any_side, side_stays
+from Rattle.flat.specs.Lemmas.Fine.Refining use has_side, side_if_lasting, still_lasts
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use read_is
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Spelling use
+    in_all_words, in_one_word, stands_for_uninit
+from Rattle.flat.specs.Open use Follows, IsStart
+from Rattle.flat.specs.Tags.DataForm use the_tag
 from Rattle.flat.types use
-    data-Datum as Written-Datum, data-Form as Form, data-Lowerer as Lowerer, fold-Address as Address
-from Rattle.flat_ir.specs.Meaning use value, word
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
-    Covers, covers_itself, covers_nothing, knowing_here, moves_less, moves_nothing, moves_then,
-    symbol
+    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Kept,
+    fold-Address as Address
+from Rattle.flat_ir.specs.Meaning use word
+from Rattle.flat_ir.specs.Operators use is_wide, is_width
+from Rattle.flat_ir.specs.Program use further
+from Rattle.flat_ir.specs.Words use Word, unknown
 from Rattle.flat_rules.specs.Lemmas.Reading.Objects use inside_first
-from Rattle.flat_rules.specs.Lemmas.Reading.Showing use
-    IsOld, IsSpared, holds_again, none_is_new, points_again, spared_by_behind, under_again
-from Rattle.flat_rules.specs.Lemmas.Sound use same_computed, same_value
-from Rattle.flat_rules.specs.Reading.Data use
-    Datum, IsEarlier, Regs, blank, memory, scalar, vector, words
-from Rattle.flat_rules.specs.Reading.Known use Code, IsHere, Run, base
-from Rattle.flat_rules.specs.Reading.Moving use
-    Allowed, Changes, Facts, IsFurther, Made, Travels, behind, nothing
+use Rattle.flat_rules.specs.Reading.Data
+from Rattle.flat_rules.specs.Reading.Data use Regs, blank, memory, scalar, sign, words, zeros
+from Rattle.flat_rules.specs.Reading.Known use Run, this
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Known use Known
 from Rattle.wide_run.specs.Run use Bytes
-from RattleFunction.Proofs.Blocks use by_test
 use RattleLanguage.Bytes as Mir
+from RattleLanguage.Bytes use from_offset
+from RattleLists.Cases use by_test
+from RattleLists.Elements use is_below, or_is
 from native.Bool use eqb
-from std.Logic use inl, inr
-from std.Option use Option, some
-from std.Path use refl, ◌∙◌, ◌≡◌
+from native.List use get_elem?-eq-get_or, get_or, length
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub are_earlier : (l : Lowerer) (it : Written-Datum) (place : Datum)
-    → HasValues l it place
-    → IsEarlier place it.ty.size (count l.b)
-are_earlier _ _ (scalar _ _) has = has.is_there.0
-are_earlier _ _ (vector _) has = has.is_there.0
-are_earlier _ _ (words _) has = λ index inside. (has index inside).2.is_there.0
-are_earlier _ _ (memory _) has = has.is_there.0
-are_earlier _ _ blank _ = tt
+-- ## Forms
 
-pub only_memory : (form : Form) (at pointer : ℕ) (each : ℕ → ℕ)
-    → kept_as form at each ≡ memory pointer
-    → form ≡ Form.Memory
-only_memory Form.Memory _ _ _ _ = refl
-only_memory Form.Words at _ each same =
-    by_test (eqb at 4294967295) (λ is_so. absurd (cc only (rw is_so at same)))
-      λ is_not. absurd (cc only (rw is_not at same))
-only_memory _ _ _ _ never = absurd (cc only never)
+abbrev pub extension : Form → Data.Form
+extension Form.Signed = sign
+extension Form.Float = Data.float
+extension _ = zeros
 
-is_set : (form : Form) (at pointer : ℕ) (each : ℕ → ℕ)
-    → kept_as form at each ≡ memory pointer
-    → ¬ (at ≡ 4294967295)
-is_set form at pointer each same never =
-    cc only (rw (only_memory form at pointer each same, never) at same)
+pub record IsScalar (form : Form) (size : ℕ) : Type 0 where
+  pub kept : (at : ℕ) (each : ℕ → ℕ) → kept_as form at each ≡ scalar (extension form) at
+  pub side : Data.is_float (extension form) ≡ is_float form
+  pub extended : is_float form ≡ false → extension form ≡ cond (is_signed form) sign zeros
+  pub whole : (image : Mir.Bytes) → IsWhole form size image → IsWhole Form.Unsigned size image
+  pub width : is_sized form size ≡ true → is_width size ≡ true
+  pub wide : is_float form ≡ true → is_sized form size ≡ true → is_wide size ≡ true
 
-mod _ (it : Run) where
-  pub is_further : {old new : Lowerer} {fresh : ℕ}
-      → ExtendsFrom old new fresh
-      → IsFurther it (made_of old) (made_of new)
-  is_further extends = record {
-    counts = (extends.ops, extends.variables, extends.objects);
-    scope = inl extends.numbers.0;
-    inner = λ begins. (λ object room found. begins object room (extends.rooms object room found),
-        elim extends.inner [
-          | inl same ↦ inl same
-          | inr (is_open, inside) ↦ inr (is_open, inside_first begins inside)
-        ]);
+pub of_scalar : (form : Form) (size : ℕ) → is_scalar form ≡ true → IsScalar form size
+of_scalar Form.Words _ never = absurd (cc only never)
+of_scalar Form.Memory _ never = absurd (cc only never)
+of_scalar Form.Float _ _ = record {
+  kept = λ _ _. refl;
+  side = refl;
+  extended = λ never. absurd (cc only never);
+  whole = λ _ it. it;
+  width = λ sized. grind_qf only sized;
+  wide = λ _ sized. sized;
+}
+of_scalar _ _ _ = record {
+  kept = λ _ _. refl;
+  side = refl;
+  extended = λ _. refl;
+  whole = λ _ it. it;
+  width = λ sized. grind_qf only sized;
+  wide = λ never. absurd (cc only never);
+}
+
+pub words_or_memory :
+    (form : Form) → is_scalar form ≡ false → (form ≡ Form.Words) ⊎ (form ≡ Form.Memory)
+words_or_memory Form.Words _ = inl refl
+words_or_memory Form.Memory _ = inr refl
+words_or_memory _ never = absurd (cc only never)
+
+pub only_words : (form : Form) → is_scalar form ≡ false → ¬ (form ≡ Form.Memory) → form ≡ Form.Words
+only_words form other not_memory = elim (words_or_memory form other) [
+  | inl is_words ↦ is_words
+  | inr is_memory ↦ absurd (not_memory is_memory)
+]
+
+pub memory_by_tag : (form : Form) → true ≡ eqb (the_tag form) 5 → form ≡ Form.Memory
+memory_by_tag Form.Memory _ = refl
+memory_by_tag _ never = absurd (cc only never)
+
+pub words_by_tag : (form : Form) → true ≡ eqb (the_tag form) 4 → form ≡ Form.Words
+words_by_tag Form.Words _ = refl
+words_by_tag _ never = absurd (cc only never)
+
+pub float_by_tag : (form : Form) → eqb (the_tag form) 3 ≡ is_float form
+float_by_tag Form.Float = refl
+float_by_tag _ = refl
+
+pub signed_by_tag : (form : Form) → eqb (the_tag form) 2 ≡ is_signed form
+signed_by_tag Form.Signed = refl
+signed_by_tag _ = refl
+
+pub is_integer : (form : Form)
+    → ¬ (form ≡ Form.Float) × ¬ (form ≡ Form.Words) × ¬ (form ≡ Form.Memory)
+    → (is_scalar form ≡ true) × (is_float form ≡ false)
+is_integer Form.Float others = absurd (others.0 refl)
+is_integer Form.Words others = absurd (others.1 refl)
+is_integer Form.Memory others = absurd (others.2 refl)
+is_integer _ _ = (refl, refl)
+
+same_form : (form other : Form) → eqb (the_tag form) (the_tag other) ≡ true → other ≡ form
+same_form Form.Unsigned Form.Unsigned _ = refl
+same_form Form.Signed Form.Signed _ = refl
+same_form Form.Bool Form.Bool _ = refl
+same_form Form.Float Form.Float _ = refl
+same_form Form.Words Form.Words _ = refl
+same_form Form.Memory Form.Memory _ = refl
+same_form _ _ never = absurd (cc only never)
+
+pub same_type : (ty other : Kept)
+    → false ≡ not (eqb (the_tag ty.form) (the_tag other.form) && eqb ty.size other.size)
+    → other ≡ ty
+same_type ty other test =
+    let form = same_form ty.form other.form (grind_qf only test) in
+    let size : other.size ≡ ty.size = grind_qf only test in
+    λ i. record { form = form i; size = size i }
+
+pub tests_word : (ty : Kept) → is_scalar ty.form ≡ true → CanTest ty → is_float ty.form ≡ false
+tests_word _ _ (inl word) = word.1
+tests_word _ never (inr pair) = absurd (cc only (rw pair.0 at never))
+
+pub tests_no_memory : (ty : Kept) → CanTest ty → ¬ (ty.form ≡ Form.Memory)
+tests_no_memory _ (inl word) never = cc only (rw never at word.0)
+tests_no_memory _ (inr pair) never = cc only (never, pair.0)
+
+pub same_entry : (old new : List ℕ) (index : ℕ)
+    → IsStart old new
+    → index < length old
+    → get_or new index 0 ≡ get_or old index 0
+same_entry old new index starts inside =
+    or_is new index 0 (starts index _ (get_elem?-eq-get_or old 0 inside))
+
+mod _ (l : Lowerer) (it : Datum) where
+  abbrev pub listed : ℕ → ℕ
+  listed index = get_or l.words (it.at + index) 0
+
+  pub kept_in_words :
+      it.ty.form ≡ Form.Words → ¬ (it.at ≡ 2 ^ 32 - 1) → datum_of l it ≡ words listed
+  kept_in_words form is_set =
+      let test : eqb it.at (2 ^ 32 - 1) ≡ false = grind_qf only is_set in rw (form, test)
+
+  pub kept_in_memory :
+      it.ty.form ≡ Form.Memory → ¬ (it.at ≡ 2 ^ 32 - 1) → datum_of l it ≡ memory it.at
+  kept_in_memory form is_set =
+      let test : eqb it.at (2 ^ 32 - 1) ≡ false = grind_qf only is_set in rw (form, test)
+
+  pub kept_blank : is_scalar it.ty.form ≡ false → it.at ≡ 2 ^ 32 - 1 → datum_of l it ≡ blank
+  kept_blank other unset = elim (words_or_memory it.ty.form other) [
+    | inl form ↦ rw (form, unset)
+    | inr form ↦ rw (form, unset)
+  ]
+
+  pub kept_alone : is_scalar it.ty.form ≡ true → datum_of l it ≡ scalar (extension it.ty.form) it.at
+  kept_alone form = (of_scalar it.ty.form it.ty.size form).kept it.at listed
+
+  -- ## What later code may read
+
+  pub scalar_side :
+      is_scalar it.ty.form ≡ true → IsThere l it → IsSide l.b (is_float it.ty.form) it.at
+  scalar_side form there =
+      rw (of_scalar it.ty.form it.ty.size form).side at (rw (kept_alone form) at there)
+
+  pub scalar_is_there :
+      is_scalar it.ty.form ≡ true → IsSide l.b (is_float it.ty.form) it.at → IsThere l it
+  scalar_is_there form side = rw (kept_alone form, (of_scalar it.ty.form it.ty.size form).side) side
+
+  pub pointer_is_there : it.ty.form ≡ Form.Memory → IsWord l it.at → IsThere l it
+  pointer_is_there form side =
+      by_test (eqb it.at (2 ^ 32 - 1)) (λ unset. rw (form, unset) tt)
+        λ is_set. rw (form, is_set) side
+
+  pub words_are_there :
+      it.ty.form ≡ Form.Words
+      → (¬ (it.at ≡ 2 ^ 32 - 1)
+          → (index : ℕ) → 8 * index < it.ty.size
+          → (it.at + index < length l.words) × (it.at + index < 2 ^ 32) × IsWord l (listed index))
+      → IsThere l it
+  words_are_there form each =
+      by_test (eqb it.at (2 ^ 32 - 1)) (λ unset. rw (form, unset) tt)
+        λ is_set. rw (form, is_set) (each (grind_qf only is_set))
+
+  mod _ (form : it.ty.form ≡ Form.Words) (there : IsThere l it) (index : ℕ)
+      (inside : 8 * index < it.ty.size) where
+    is_listed : eqb it.at (2 ^ 32 - 1) ≡ false → word_at l it index ≡ listed index
+    is_listed is_set = rw is_set
+
+    pub word_is_there : AreFine l.b → IsWord l (word_at l it index)
+    word_is_there fine =
+        by_test (eqb it.at (2 ^ 32 - 1)) (λ unset. rw unset (any_side l.b fine false))
+          λ is_set. rw (is_listed is_set) ((rw (form, is_set) at there) index inside).2
+
+    pub spells_word :
+        (run : Run) (now : MirState) (address : ℕ) (image : Mir.Bytes) (regs : Regs) (bytes : Bytes)
+        → Holds run now l it address image regs bytes
+        → Spells run now
+            (word_at l it index)
+            (it.ty.size - 8 * index)
+            (from_offset (8 * index) image)
+            regs bytes
+    spells_word run now _ image regs bytes holds =
+        by_test (eqb it.at (2 ^ 32 - 1))
+          (λ unset.
+            let each = rw (form, unset) at holds in
+            rw unset (unknown, refl,
+              λ i within.
+                stands_for_uninit (this run) regs.hiding now _
+                  (each (8 * index + i) (omega only within.0))))
+          λ is_set.
+            let (all, has, each) = rw (form, is_set) at holds in
+            rw (is_listed is_set) (all index,
+              sym (read_is run now regs bytes false (listed index)) ∙ has index inside,
+              in_one_word (this run) regs.hiding now it.ty.size index image all each)
+
+  abbrev or_unknown : Option Word → Word
+  or_unknown (some own) = own
+  or_unknown none = unknown
+
+  pub holds_words :
+      (run : Run) (now : MirState) (address : ℕ) (image : Mir.Bytes) (regs : Regs) (bytes : Bytes)
+      → (it.ty.form ≡ Form.Words) × ¬ (it.at ≡ 2 ^ 32 - 1)
+      → ((index : ℕ)
+          → 8 * index < it.ty.size
+          → Spells run now
+              (listed index)
+              (it.ty.size - 8 * index)
+              (from_offset (8 * index) image)
+              regs bytes)
+      → Holds run now l it address image regs bytes
+  holds_words run now _ image regs bytes (form, is_set) each =
+      let all =
+        λ (index : ℕ). or_unknown (word run.program run.placement regs.state (listed index)) in
+      rw (kept_in_words form is_set) (all,
+        λ index inside. read_is run now regs bytes false (listed index) ∙ rw (each index inside).1,
+        in_all_words (this run) regs.hiding now it.ty.size image all
+          λ index inside. rw (each index inside).1 (each index inside).2)
+
+  pub held_anywhere :
+      (run : Run) (now : MirState) (address other : ℕ) (image : Mir.Bytes) (regs : Regs)
+      (bytes : Bytes)
+      → CanTest it.ty
+      → Holds run now l it address image regs bytes
+      → Holds run now l it other image regs bytes
+  held_anywhere _ _ _ _ _ _ _ (inl word) holds =
+      rw (kept_alone word.0) (rw (kept_alone word.0) at holds)
+  held_anywhere _ _ _ _ _ _ _ (inr (form, _)) holds =
+      by_test (eqb it.at (2 ^ 32 - 1)) (λ unset. rw (form, unset) (rw (form, unset) at holds))
+        λ is_set. rw (form, is_set) (rw (form, is_set) at holds)
+
+-- ## After more code
+
+abbrev pub AboutValue : Type 1
+AboutValue = (is_float : Bool) (value : ℕ) → Type 0
+
+mod _ (old new : Lowerer) (it : Datum) (starts : IsStart old.words new.words) where
+  -- What holds of each of a datum's values.
+  pub each_value : (First Second Both : AboutValue)
+      → ((is_float : Bool) (value : ℕ)
+          → First is_float value
+          → Second is_float value
+          → Both is_float value)
+      → EachValue First old it (datum_of old it)
+      → EachValue Second old it (datum_of old it)
+      → EachValue Both new it (datum_of new it)
+  each_value First Second Both both = by_form it.ty.form refl
+    where
+      by_form : (form : Form)
+          → it.ty.form ≡ form
+          → EachValue First old it (datum_of old it)
+          → EachValue Second old it (datum_of old it)
+          → EachValue Both new it (datum_of new it)
+      by_form Form.Words form first second =
+          by_test (eqb it.at (2 ^ 32 - 1)) (λ unset. rw (form, unset) tt)
+            λ is_set.
+              rw (form, is_set)
+                λ index inside.
+                  let (listed, small, one) = (rw (form, is_set) at first) index inside in
+                  let found = starts _ _ (get_elem?-eq-get_or old.words 0 listed) in
+                  (is_below new.words _ found, small,
+                    rw (same_entry old.words new.words _ starts listed)
+                      (both _ _ one ((rw (form, is_set) at second) index inside).2))
+      by_form Form.Memory form first second =
+          by_test (eqb it.at (2 ^ 32 - 1)) (λ unset. rw (form, unset) tt)
+            λ is_set.
+              rw (form, is_set)
+                (both _ _ (rw (form, is_set) at first) (rw (form, is_set) at second))
+      by_form _ form first second = rw form (both _ _ (rw form at first) (rw form at second))
+
+pub was_there : (l : Lowerer) (it : Datum) → IsThere l it → WasThere l it
+was_there l it there =
+    each_value l l it (λ _ _ found. found) (IsSide l.b) (IsSide l.b) (HasSide l.b)
+      (λ _ _ side _. has_side side) there there
+
+mod _ (old new : Lowerer) (follows : Follows old.b new.b) where
+  pub variable_lasts : (it : Datum) → IsLasting old it → IsLasting new it
+  variable_lasts it lasts form = still_lasts it.at follows (lasts form)
+
+  variable_with_room : (it : Datum)
+      → (it.ty.form ≡ Form.Memory → IsWord old it.at → IsWord new it.at)
+      → IsVariable old it
+      → IsVariable new it
+  variable_with_room it stays variable = record {
+    is_type = variable.is_type;
+    room = λ form.
+        let (object, room) = variable.room form in
+        (object,
+          record {
+            has = stays form room.has;
+            op = elim (follows.ops it.at _ room.op) [
+              | inl there ↦ there
+              | inr (_, never, _) ↦ absurd (cc only never)
+            ];
+            room = follows.objects object _ room.room;
+          });
+    variables = λ other index inside.
+        let (known, found, side, small) = variable.variables other index inside in
+        let (later, there, same) = follows.floats _ known found in
+        (later, there, same ∙ side, small);
   }
 
-  -- ## Rules
+  pub lasting_variable : (it : Datum) → IsVariable old it × IsLasting old it → IsVariable new it
+  lasting_variable it (variable, lasts) =
+      variable_with_room it (λ form side. side_if_lasting follows (side, lasts form)) variable
 
-  pub record Lasts (made : Made) (allowed : Allowed) (Fact : Facts) : Type 0 where
-    pub lasts : (regs : Regs) (bytes : Bytes) (next : Regs) (new : Bytes)
-        → Changes it made allowed regs bytes next new
-        → Fact regs bytes
-        → Fact next new
+mod _ {old new : Lowerer} {fresh : ℕ} (extends : ExtendsFrom old new fresh) where
+  pub held_again :
+      (About : AboutValue) (run : Run) (now : MirState) (it : Datum) (address : ℕ)
+      (image : Mir.Bytes) (regs : Regs) (bytes : Bytes)
+      → EachValue About old it (datum_of old it)
+      → Holds run now old it address image regs bytes
+      → Holds run now new it address image regs bytes
+  held_again About run now it address image regs bytes = by_form it.ty.form refl
+    where
+      by_form : (form : Form)
+          → it.ty.form ≡ form
+          → EachValue About old it (datum_of old it)
+          → Holds run now old it address image regs bytes
+          → Holds run now new it address image regs bytes
+      by_form Form.Words form there holds =
+          by_test (eqb it.at (2 ^ 32 - 1)) (λ unset. rw (form, unset) (rw (form, unset) at holds))
+            λ is_set.
+              let (all, has, each) = rw (form, is_set) at holds in
+              rw (form, is_set) (all,
+                  λ index inside.
+                    rw
+                      (same_entry old.words new.words _ extends.words
+                        ((rw (form, is_set) at there) index inside).0)
+                      (has index inside),
+                  each)
+      by_form _ form _ holds = rw form (rw form at holds)
 
-  mod _ {known : Known} {now : MirState} {made : Made} {from : ℕ} {to : Code it} where
-    pub moves_here : {allowed : Allowed} {Needs : Facts} {Gives : Regs → Bytes → Facts}
-        → Travels it made
-            (some from)
-            to known now allowed
-            (λ regs bytes. IsHere it from regs.state × Needs regs bytes)
-            Gives
-        → Travels it made (some from) to known now allowed Needs Gives
-    moves_here moving = record {
-      runs = λ scope any_bytes First Then points tree within settled valid needs then rest steps.
-          knowing_here it First (λ _ _ here first. (here, first))
-            (moving.runs scope any_bytes
-              (λ regs bytes. IsHere it from regs.state × First regs bytes) Then points tree within
-              settled valid
-              (λ regs bytes (here, first).
-                let (are_bytes, needed) = needs regs bytes first in (are_bytes, (here, needed)))
-              (λ regs bytes next new (_, first). then regs bytes next new first) rest steps);
-    }
+  pub held_before :
+      (run : Run) (now : MirState) (it : Datum) (address : ℕ) (image : Mir.Bytes) (regs : Regs)
+      (bytes : Bytes)
+      → IsThere old it
+      → Holds run now new it address image regs bytes
+      → Holds run now old it address image regs bytes
+  held_before run now it address image regs bytes = by_form it.ty.form refl
+    where
+      by_form : (form : Form)
+          → it.ty.form ≡ form
+          → IsThere old it
+          → Holds run now new it address image regs bytes
+          → Holds run now old it address image regs bytes
+      by_form Form.Words form there holds =
+          by_test (eqb it.at (2 ^ 32 - 1)) (λ unset. rw (form, unset) (rw (form, unset) at holds))
+            λ is_set.
+              let (all, has, each) = rw (form, is_set) at holds in
+              rw (form, is_set) (all,
+                  λ index inside.
+                    rw
+                      (← same_entry old.words new.words _ extends.words
+                        ((rw (form, is_set) at there) index inside).0)
+                      (has index inside),
+                  each)
+      by_form _ form _ holds = rw form (rw form at holds)
 
-    pub goes_less : {fewer allowed : Allowed} {Asks Needs Offers Gives : Facts}
-        → Covers it made fewer allowed
-        → ((regs : Regs) (bytes : Bytes)
-            → regs.state.base ≡ base it
-            → Needs regs bytes
-            → Asks regs bytes)
-        → Travels it made (some from) to known now fewer Asks (λ _ _. Offers)
-        → ((regs : Regs) (bytes : Bytes)
-            → regs.state.base ≡ base it
-            → Offers regs bytes
-            → Gives regs bytes)
-        → Travels it made (some from) to known now allowed Needs λ _ _. Gives
-    goes_less covers asks moving gives = moves_here (
-        moves_less it covers (λ regs bytes _ (here, needed). asks regs bytes here.base needed)
-          (λ _ _ next new (_, (here, _)) changes offers.
-            gives next new (changes.same.0 ∙ here.base) offers)
-          moving)
+  pub still_held :
+      (run : Run) (now : MirState) (it : Datum) (address : ℕ) (image : Mir.Bytes) (regs : Regs)
+      (bytes : Bytes)
+      → IsThere old it
+      → Holds run now old it address image regs bytes
+      → Holds run now new it address image regs bytes
+  still_held = held_again (IsSide old.b)
 
-    pub goes_keeping : {allowed : Allowed} {Kept Needs Gives : Facts}
-        → Lasts made allowed Kept
-        → Travels it made (some from) to known now allowed Needs (λ _ _. Gives)
-        → Travels it made
-            (some from)
-            to known now allowed
-            (λ regs bytes. Needs regs bytes × Kept regs bytes)
-            λ _ _ regs bytes. Gives regs bytes × Kept regs bytes
-    goes_keeping {allowed} kept moving =
-        moves_less it (covers_itself it made allowed) (λ _ _ _ (needed, _). needed)
-          (λ regs bytes next new (_, (_, was)) changes gives.
-            (gives, kept.lasts regs bytes next new changes was))
-          moving
+mod _ {old new : Lowerer} (extends : Extends old new) where
+  mod _ (fine : AreFine old.b) where
+    pub still_word : {value : ℕ} → IsWord old value → IsWord new value
+    still_word = side_stays (extends.refines fine)
 
-  mod _ {known : Known} {now : MirState} {made : Made} {from : ℕ} {to : Code it} where
-    pub goes_next :
-        (more : Made) {middle : ℕ} {first second allowed : Allowed} {Needs Between Gives : Facts}
-        → IsFurther it made more
-        → Covers it made first allowed × Covers it made second allowed
-        → Travels it made (some from) (some middle) known now first Needs (λ _ _. Between)
-        → Travels it more (some middle) to known now second Between (λ _ _. Gives)
-        → Travels it made (some from) to known now allowed Needs λ _ _. Gives
-    goes_next more onward covers early late =
-        moves_then it more onward covers early (λ _ _ _ _ _ _ gave. gave) late
-          λ _ _ _ _ _ _ _ _ (_, gives). gives
+    pub still_address : {it : Address} → IsAddress old it → IsAddress new it
+    still_address = address_stays (extends.refines fine)
 
-    pub goes_earlier : (more : Made) {fewer allowed : Allowed} {Needs Gives : Facts}
-        → IsFurther it made more
-        → Covers it made fewer allowed
-        → Travels it more (some from) to known now fewer Needs (λ _ _. Gives)
-        → Travels it made (some from) to known now allowed Needs λ _ _. Gives
-    goes_earlier more onward covers =
-        goes_next more onward (covers_nothing it made _, covers)
-          (moves_nothing it λ _ _ _ (_, needed). needed)
+    pub still_there : (it : Datum) → IsThere old it → IsThere new it
+    still_there it there =
+        each_value old new it extends.words (IsSide old.b) (IsSide old.b) (IsSide new.b)
+          (λ _ _ side _. side_stays (extends.refines fine) side) there there
 
-    -- The second part gets what the first gives, and what it has kept.
-    pub goes_then :
-        (more : Made) (Kept : Facts) {middle : ℕ} {first second allowed : Allowed}
-        {Needs Asks Offers Wants Gives : Facts}
-        → IsFurther it made more
-        → Covers it made first allowed × Covers it made second allowed
-        → Lasts made first Kept
-        → ((regs : Regs) (bytes : Bytes)
-            → regs.state.base ≡ base it
-            → Needs regs bytes
-            → Asks regs bytes × Kept regs bytes)
-        → Travels it made (some from) (some middle) known now first Asks (λ _ _. Offers)
-        → ((regs : Regs) (bytes : Bytes)
-            → regs.state.base ≡ base it
-            → Offers regs bytes × Kept regs bytes
-            → Wants regs bytes)
-        → Travels it more (some middle) to known now second Wants (λ _ _. Gives)
-        → Travels it made (some from) to known now allowed Needs λ _ _. Gives
-    goes_then more _ {first} onward covers kept asks early wants late =
-        goes_next more onward covers
-          (goes_less (covers_itself it made first) asks (goes_keeping kept early) wants) late
-
-  -- ## What lasts
-
-  -- The code leaves these bytes alone.
-  pub record Avoids (made : Made) (allowed : Allowed) (address size : ℕ) : Type 0 where
-    pub each : (i : ℕ)
-        → i < size
-        → IsSpared it allowed (address + i) × IsOld it made allowed.objects (address + i)
-
-  mod _ {made : Made} where
-    pub nothing_avoids : (address size : ℕ) → Avoids made nothing address size
-    nothing_avoids address _ = record {
-      each =
-          λ i _. ((λ _ never. never, λ _ _ never. absurd never), none_is_new it made (address + i));
-    }
-
-    pub behind_avoids : (mark : Option ℕ) (target span address size : ℕ)
-        → AreApart address size target span
-        → Avoids made (behind it mark target span) address size
-    behind_avoids mark target span address _ apart = record {
-      each = λ i inside.
-          (spared_by_behind it mark target span (address + i) (omega only (apart, inside)),
-            none_is_new it made (address + i));
-    }
-
-  pub covers_part : (made : Made) (mark : Option ℕ) (target size offset length : ℕ)
-      → offset + length ≤ size
-      → Covers it made (behind it mark (target + offset) length) (behind it mark target size)
-  covers_part _ _ _ _ _ _ inside = record {
-    variables = λ _ never. absurd never;
-    hidden = λ _ _ (marked, within). inl (marked, grind_qf only (inside, within));
-    objects = omega only;
-    addresses = λ _ within. inl (grind_qf only (inside, within));
-  }
-
-  mod _ {made : Made} {allowed : Allowed} where
-    pub both_last : {First Second : Facts}
-        → Lasts made allowed First
-        → Lasts made allowed Second
-        → Lasts made allowed λ regs bytes. First regs bytes × Second regs bytes
-    both_last first second = record {
-      lasts = λ regs bytes next new changes (one, other).
-          (first.lasts regs bytes next new changes one,
-            second.lasts regs bytes next new changes other);
-    }
-
-    pub all_three_last : {First Second Third : Facts}
-        → Lasts made allowed First
-        → Lasts made allowed Second
-        → Lasts made allowed Third
-        → Lasts made allowed λ regs bytes. First regs bytes × Second regs bytes × Third regs bytes
-    all_three_last first second third = record {
-      lasts = λ regs bytes next new changes (one, other, last).
-          (first.lasts regs bytes next new changes one,
-            second.lasts regs bytes next new changes other,
-            third.lasts regs bytes next new changes last);
-    }
-
-    pub fact_lasts : (Fact : Type 0) → Lasts made allowed λ _ _. Fact
-    fact_lasts _ = record { lasts = λ _ _ _ _ _ fact. fact }
-
-    pub each_lasts : (A : Type 0) (Fact : A → Facts)
-        → ((a : A) → Lasts made allowed (Fact a))
-        → Lasts made allowed λ regs bytes. (a : A) → Fact a regs bytes
-    each_lasts _ _ each = record {
-      lasts =
-          λ regs bytes next new changes all a. (each a).lasts regs bytes next new changes (all a);
-    }
-
-    pub some_lasts : (A : Type 0) (First Second : A → Facts)
-        → ((a : A) → Lasts made allowed (First a) × Lasts made allowed (Second a))
-        → Lasts made allowed λ regs bytes. (a : A) × First a regs bytes × Second a regs bytes
-    some_lasts _ _ _ each = record {
-      lasts = λ regs bytes next new changes (a, one, other). (a,
-          (each a).0.lasts regs bytes next new changes one,
-          (each a).1.lasts regs bytes next new changes other);
-    }
-
-    mod _ {regs next : Regs} {bytes new : Bytes}
-        (changes : Changes it made allowed regs bytes next new) where
-      pub value_kept : (index : ℕ)
-          → index < made.position
-          → value it.program it.placement next.state index
-            ≡ value it.program it.placement regs.state index
-      value_kept index early =
-          same_value it.program it.placement (symbol it) regs.state next.state index changes.same.0
-            (changes.values index early)
-
-      pub word_kept : (index : ℕ)
-          → index < made.position
-          → word it.program it.placement next.state index
-            ≡ word it.program it.placement regs.state index
-      word_kept index early = rw (value_kept index early)
-
-    mod _ (now : MirState) where
-      pub spells_lasts : (index size : ℕ) (image : Mir.Bytes)
-          → index < made.position
-          → Lasts made allowed (Spells it now index size image)
-      spells_lasts index _ _ early = record {
-        lasts = λ _ _ _ _ changes (own, has, each).
-            (own, word_kept changes index early ∙ has, rw changes.same.1 each);
+    mod _ (follows : Follows old.b new.b) where
+      pub still_room : {outer pointer object size : ℕ}
+          → IsRoomIn outer old.b pointer object size
+          → IsRoomIn outer new.b pointer object size
+      still_room {pointer} {object} room = record {
+        has = still_word room.has;
+        op = elim (follows.ops pointer _ room.op) [
+          | inl there ↦ there
+          | inr (_, never, _) ↦ absurd (cc only never)
+        ];
+        room = follows.objects object _ room.room;
       }
 
-      pub number_lasts :
-          (index n : ℕ) → index < made.position → Lasts made allowed (IsNumber it now index n)
-      number_lasts index _ early = record {
-        lasts = λ _ _ _ _ changes has. rw (word_kept changes index early) has;
+      pub still_made : {first : Lowerer} {pointer object size : ℕ}
+          → IsMade first old pointer object size
+          → IsMade first new pointer object size
+      still_made made = record {
+        is_room = still_room made.is_room;
+        is_open = elim made.is_open [
+          | inl (was, is) ↦ elim extends.inner [
+            | inl same ↦ inl (was, same ∙ is)
+            | inr (never, _) ↦ absurd (never is)
+          ]
+          | inr (is_open, around) ↦ inr (is_open,
+              elim extends.inner [
+                | inl same ↦ rw same (elim around [
+                  | inl is ↦ inl is
+                  | inr inside ↦ inr (inside_first extends.rooms inside)
+                ])
+                | inr (_, inward) ↦ inr (elim around [
+                  | inl is ↦ rw is inward
+                  | inr inside ↦ further (inside_first extends.rooms inside) inward
+                ])
+              ])
+        ];
       }
 
-      pub points_lasts : (index : ℕ) (mark : Option ℕ) (address : ℕ)
-          → index < made.position
-          → Lasts made allowed (Points it now index mark address)
-      points_lasts index mark address early = record {
-        lasts = λ _ _ _ _ changes. points_again it changes now index mark address early;
-      }
-
-      pub leads_lasts : (place : Address) (mark : Option ℕ) (address : ℕ)
-          → (place.base < made.position) × (place.index < made.position)
-          → Lasts made allowed (Leads it now place mark address)
-      leads_lasts place _ _ early = record {
-        lasts = λ regs _ next _ changes (own, has, rest, marked). (own,
-            same_computed it.program it.placement (symbol it) regs.state next.state _ refl
-                (value_kept changes place.base early.0) (value_kept changes place.index early.1)
-                refl
-              ∙ has,
-            rest, marked);
-      }
-
-      pub may_put_lasts : (mark : Option ℕ) (address size : ℕ)
-          → Lasts made allowed (MayPut it now mark address size)
-      may_put_lasts _ _ _ = record { lasts = λ _ _ _ _ changes may. rw changes.same.0 may }
-
-      pub free_lasts : (index : ℕ) (mark : Option ℕ) (address size : ℕ)
-          → index < made.position
-          → Lasts made allowed (IsFree it now index mark address size)
-      free_lasts index mark address size early =
-          both_last (points_lasts index mark address early) (may_put_lasts mark address size)
-
-      pub under_lasts : (mark : Option ℕ) (address size : ℕ) (image : Mir.Bytes)
-          → Avoids made allowed address size
-          → Lasts made allowed (IsUnder it now mark address size image)
-      under_lasts mark address size image avoids = record {
-        lasts = λ _ _ _ _ changes. under_again it changes now mark address size image avoids.each;
-      }
-
-      -- A blank value is nowhere.
-      pub lasts_if_set : (l : Lowerer) (held : Written-Datum) (address : ℕ) (image : Mir.Bytes)
-          → IsThere l held × (count l.b ≤ made.position)
-          → ((held.ty.form ≡ Form.Memory) × ¬ (held.at ≡ 4294967295)
-              → Avoids made allowed address held.ty.size)
-          → Lasts made allowed (Holds it now l held address image)
-      lasts_if_set l held address image (there, early) avoids = record {
-        lasts = λ _ _ _ _ changes.
-            holds_again it changes now (datum_of l held) address held.ty.size image
-              (later (datum_of l held) (are_earlier l held _ there))
-              λ pointer same.
-                let form = only_memory held.ty.form held.at pointer _ same in
-                (avoids (form, is_set held.ty.form held.at pointer _ same)).each;
-      }
-        where
-          later : (place : Datum)
-              → IsEarlier place held.ty.size (count l.b)
-              → IsEarlier place held.ty.size made.position
-          later (scalar _ _) below = omega only (below, early)
-          later (vector _) below = omega only (below, early)
-          later (words _) below = λ index inside. omega only (below index inside, early)
-          later (memory _) below = omega only (below, early)
-          later blank _ = tt
-
-      pub holds_lasts : (l : Lowerer) (held : Written-Datum) (address : ℕ) (image : Mir.Bytes)
-          → IsThere l held × (count l.b ≤ made.position)
-          → (held.ty.form ≡ Form.Memory → Avoids made allowed address held.ty.size)
-          → Lasts made allowed (Holds it now l held address image)
-      holds_lasts l held address image there avoids =
-          lasts_if_set l held address image there λ (form, _). avoids form
+      pub still_variable : (it : Datum) → IsVariable old it → IsVariable new it
+      still_variable it = variable_with_room old new follows it λ _. still_word

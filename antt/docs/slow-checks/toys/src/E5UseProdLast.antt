@@ -1,27 +1,34 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/5-order.md: E5UseBoxLast with two use lines exchanged, which changes no step.
-from toys.E5Base use N
-from toys.E5Box use Box, univ
-from toys.E5Prod use prod, loop, pow2, ◌+◌
+-- Toy of docs/slow-checks/7-function.md, a cure of E7Open: the match is made in the right-hand side, so only the case that is taken is computed.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-inst : N → Box
-inst x = record { elems = prod x }
+data L : Type 0 where
+  nil : L
+  cons : ℕ → L → L
 
-long_line : (x : N) → Id N (univ (inst x)) (prod x)
-unfolding univ inst prod loop pow2 ◌+◌
-long_line x = refl
+abbrev is_zero : ℕ → Bool
+is_zero zero = true
+is_zero (suc n) = false
 
-short_line : (x : N) → Id N (univ (inst x)) (prod x)
-unfolding univ inst
-short_line x = refl
+abbrev count : (ℕ → ℕ) → ℕ → L → ℕ
+count s acc nil = acc
+count s acc (cons x xs) = elim (is_zero x) [ true ↦ count s (s acc) xs | false ↦ count s acc xs ]
 
--- "univ b is b.elems", over a variable b, as the identity function at a variable motive P
-univ_opens : (b : Box) (P : N → Type 0) → P b.elems → P (univ b)
-unfolding univ
-univ_opens b P p = p
+o8 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) (s (s (s (s (a)))))
+o8 s a = refl
 
-by_lemma : (x : N) → Id N (univ (inst x)) (prod x)
-unfolding univ inst prod loop pow2 ◌+◌
-by_lemma x = univ_opens (inst x) (λ n. Id N n (prod x)) refl
+o12 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) (s (s (s (s (s (s (a)))))))
+o12 s a = refl
+
+o16 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) (s (s (s (s (s (s (s (s (a)))))))))
+o16 s a = refl
+
+o24 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) (s (s (s (s (s (s (s (s (s (s (s (s (a)))))))))))))
+o24 s a = refl

@@ -1,253 +1,333 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Makes a program check itself. It hashes what it would print, and after the last record it prints
-//! `y` if the hash is the interpreter's. It returns 0 if `main` gives the interpreter's status.
+//! Recursions that are as deep as the stack allows, so that a frame can't grow unseen.
 
-use crate::build::Unbuilt;
-use crate::deep::{Descent, recursion};
 use crate::generator::{Generator, WORD};
-use crate::items::generate;
-use crate::orderings::folded_orderings;
-use crate::program::{Fixed, Program};
-use base::ItemId;
-use interpreter::{Options, Outcome, Run};
-use mir::BinaryOp::{Add, BitXor, Eq, Ge};
-use mir::Mode::Wrapping;
+use crate::program::{Fixed, Program, function_id};
+use crate::types::Type;
+use crate::values::place;
+use limits::DEFAULT_STACK_BYTES;
+use mir::BinaryOp::{Add, BitAnd, BitXor, Eq, Mul, Shr, Sub};
+use mir::Mode::{Strict, Wrapping};
 use mir::Operand::{Constant, Copy};
 use mir::{
-    Declaration, FunctionRef, IntTy, Intrinsic, List, Operand, PackedDeclaration, Rvalue, Static,
-    SystemCall, Ty,
+    FunctionRef, GenericArg, IntTy, List, Local, Operand, Projection, Rvalue, Statement, Ty,
 };
 
-const BYTE: Ty = Ty::Int(IntTy::U8);
-
-const LINE: Ty = Ty::Int(IntTy::U16);
-
-/// A letter and a line break, in the order of their addresses.
-const YES: u64 = 0x0A79;
-
-const NO: u64 = 0x0A6E;
-
-/// A seed beyond this many isn't tried.
-const MOST_SEEDS: u64 = 200;
-
-/// Ids that the generator leaves free.
-const HASH: u64 = 900;
-
-const COUNT: u64 = 901;
-
-const OLD_MAIN: u64 = 902;
-
-#[derive(Drop)]
-pub struct Sample {
-    /// `returns-0`, `traps-0` and so on.
-    pub name: String,
-    pub seed: u64,
-    pub program: Program,
-}
-
+/// What takes room in the frame.
 #[derive(Clone, Copy)]
-struct Expected {
-    records: u64,
-    hash: u64,
-    /// `None` if it aborts.
-    status: Option<u64>,
+pub enum Descent {
+    /// More words outlast the call than there are registers.
+    Words,
+    /// Storage that is open during the call, but can live in registers.
+    Promoted,
+    /// Storage that the callee reads, in either of two scopes that can share their room.
+    Lent,
+    /// An array that is passed and returned.
+    ByValue,
+    /// A long array that goes through a chain of calls.
+    Chained,
+    /// Values of a type that is a parameter.
+    Generic,
 }
 
-/// The first programs from this seed on that return, and then the first that abort.
-pub fn samples(first_seed: u64, returning: usize, trapping: usize) -> Vec<Sample> {
-    let (mut returns, mut traps) = (Vec::new(), Vec::new());
-    for seed in first_seed..first_seed + MOST_SEEDS {
-        if returns.len() == returning && traps.len() == trapping {
-            break;
-        }
-        let mut program = generate(seed);
-        let Some(expected) = expected_of(&interpret(&program, &Options::new())) else {
-            eprintln!("seed {} faults or prints nothing", seed);
-            break;
-        };
-
-        let (kind, found, wanted) = match expected.status {
-            Some(_) => ("returns", &mut returns, returning),
-            None => ("traps", &mut traps, trapping),
-        };
-        if found.len() < wanted {
-            add_checks(&mut program, expected);
-            found.push(Sample {
-                name: format!("{}-{}", kind, found.len()),
-                seed,
-                program,
-            });
+impl Descent {
+    pub fn name(self) -> &'static str {
+        match self {
+            Descent::Words => "deep-words",
+            Descent::Promoted => "deep-promoted",
+            Descent::Lent => "deep-lent",
+            Descent::ByValue => "deep-by-value",
+            Descent::Chained => "deep-chained",
+            Descent::Generic => "deep-generic",
         }
     }
-    returns.append(&mut traps);
-    returns
 }
 
-/// A recursion that runs out of stack if its frame has more than this many bytes.
-pub fn descent(shape: Descent, most_frame_bytes: u64) -> Option<Program> {
-    let (mut program, mut options) = (recursion(shape, most_frame_bytes), Options::new());
-    options.limits.max_interpreted_call_depth = usize::MAX;
-    let expected = expected_of(&interpret(&program, &options))?;
-    add_checks(&mut program, expected);
-    Some(program)
-}
+const LIVE_WORDS: u32 = 12;
 
-/// A fold that only an unproved build compiles.
-pub fn orderings() -> Option<Program> {
-    let mut program = folded_orderings();
-    let expected = expected_of(&interpret(&program, &Options::new()))?;
-    add_checks(&mut program, expected);
-    Some(program)
-}
+const ROW_LENGTH: u32 = 8;
 
-/// Writes into the folder that the first argument names, and prints whether it did.
-pub fn save(name: &str, file: Result<Vec<u8>, Unbuilt>) {
-    let is_written = match (std::env::args().nth(1), file) {
-        (Some(folder), Ok(bytes)) =>
-            std::fs::write(&format!("{}/{}", folder, name), &bytes).is_ok(),
-        (None, _) => false,
-        (_, Err(reason)) => {
-            eprintln!("{}: {:?}", name, reason);
-            false
-        }
-    };
-    println!("{}: {}", name, is_written);
-}
+const LONG_ROW_LENGTH: u32 = 16;
 
-/// The checks themselves are left to the simplest backend.
-pub fn is_tested(id: ItemId) -> bool {
-    id != Fixed::Print.id() && id != Fixed::Main.id()
-}
+const LINKS: u32 = 8;
 
-pub fn interpret(program: &Program, options: &Options) -> Run {
-    let mut loaded = interpreter::Program::new(limits::CompilationConfig::default());
-    loaded.set_any_trait(Fixed::Sample.id());
-    for (id, declaration) in &program.declarations {
-        loaded.add_declaration(*id, declaration.clone());
-    }
-    for (id, function) in &program.functions {
-        let name = format!("{}", id.to_bits());
-        if *id == Fixed::Abort.id() {
-            loaded.add_function(Fixed::Overflow.id(), &name, function.clone());
-        } else if *id != Fixed::Overflow.id() {
-            loaded.add_function(*id, &name, function.clone());
-        }
-    }
-    loaded.run(Fixed::Main.id(), &[], options)
-}
+/// A page for the callers of the recursion.
+const SPARE_BYTES: u64 = 4096;
 
-fn expected_of(run: &Run) -> Option<Expected> {
-    let status = match run.outcome() {
-        Outcome::Returned(status) => Some(status as u64),
-        Outcome::Aborted(_) => None,
-        _ => return None,
-    };
-    if run.stdout().is_empty() {
-        return None;
-    }
-    Some(Expected {
-        records: run.stdout().len() as u64 / 16,
-        hash: hash_of(run.stdout()),
-        status,
-    })
-}
-
-/// As `Generator::mix` does, a word at a time.
-fn hash_of(output: &[u8]) -> u64 {
-    let mut hash = 0u64;
-    for bytes in output.chunks(8) {
-        let mut word = 0u64;
-        for &byte in bytes.iter().rev() {
-            word = word << 8 | byte as u64;
-        }
-        hash = hash
-            .rotate_left(23)
-            .wrapping_add(word)
-            .wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
-    hash
-}
-
-fn add_checks(program: &mut Program, expected: Expected) {
-    program.functions.retain(|it| it.0 != Fixed::Print.id());
-    for it in &mut program.functions {
-        if it.0 == Fixed::Main.id() {
-            it.0 = ItemId::from_bits(OLD_MAIN);
-        }
-    }
+pub fn recursion(shape: Descent, most_frame_bytes: u64) -> Program {
+    let room = DEFAULT_STACK_BYTES - SPARE_BYTES;
+    let depth = Constant(WORD, room / most_frame_bytes);
 
     let mut generator = Generator::new(0);
-    generator.checking_print(expected);
-    generator.checking_main(expected);
-    program.functions.append(&mut generator.program.functions);
-    program.declarations.push(zero(HASH));
-    program.declarations.push(zero(COUNT));
+    generator.fixed_items();
+    match shape {
+        Descent::Words => generator.descend_with_words(depth),
+        Descent::Promoted => generator.descend_with_promoted(depth),
+        Descent::Lent => generator.descend_with_lent(depth),
+        Descent::ByValue => generator.descend_by_value(depth),
+        Descent::Chained => generator.descend_through_chain(depth),
+        Descent::Generic => generator.descend_generically(depth),
+    }
+    let byte = Ty::Int(IntTy::U8);
+    generator.end_body(Fixed::Main.id(), Constant(byte, 0));
+
+    std::mem::replace(
+        &mut generator.program,
+        Program {
+            functions: Vec::new(),
+            declarations: Vec::new(),
+        },
+    )
 }
 
-fn zero(id: u64) -> (ItemId, PackedDeclaration) {
-    let item = Static {
-        id: ItemId::from_bits(id),
-        terms: List::new(&[]),
-        ty: WORD,
-        initial: mir::Constant::Scalar(WORD, 0),
-        writable: true,
-    };
-    (item.id, PackedDeclaration::new(&Declaration::Static(item)))
+fn descend<'a>(generic_args: &'a [GenericArg]) -> FunctionRef<'a> {
+    FunctionRef::Function(function_id(0), List::new(generic_args))
 }
 
+/// Each of these defines the function, whose first parameter is the depth left, and begins `main`.
 impl Generator {
-    fn checking_print(&mut self, expected: Expected) {
-        let (unit, word) = (self.scalar(Ty::Unit), self.scalar(WORD));
+    fn descend_with_words(&mut self, depth: Operand) {
+        let word = self.scalar(WORD);
         self.begin_item(0, 0);
-        self.begin_body(&[word, word], unit);
+        self.begin_body(&[word, word], word);
+        let left = self.return_at_bottom(Copy(1));
 
-        let (hash_at, old) = self.word_in(HASH);
-        let with_site = self.mix(old, Copy(0));
-        let hash = self.mix(with_site, Copy(1));
-        self.store(hash_at, WORD, hash);
+        let words = self.words_from(Copy(1), LIVE_WORDS);
+        let last = words[words.len() - 1];
+        let result = self.call(WORD, descend(&[]), &[left, last]);
+        let result = self.stir_all(result, &words);
+        self.end_body(function_id(0), result);
 
-        let (count_at, old) = self.word_in(COUNT);
-        let count = self.binary(Add(Wrapping), WORD, old, Constant(WORD, 1));
-        self.store(count_at, WORD, count);
-
-        let is_last = self.binary(Ge, WORD, count, Constant(WORD, expected.records));
-        let is_same = self.binary(Eq, WORD, hash, Constant(WORD, expected.hash));
-        self.open();
-        self.write_verdict(is_same);
-        self.close_if(is_last);
-        self.end_body(Fixed::Print.id(), Constant(Ty::Unit, 0));
+        self.begin_main();
+        let result = self.call(WORD, descend(&[]), &[depth, Constant(WORD, 1)]);
+        self.print(result);
     }
 
-    fn word_in(&mut self, id: u64) -> (Operand, Operand) {
-        let pointer = self.compute(Ty::NonNull, Rvalue::StaticPointer(ItemId::from_bits(id)));
-        (pointer, self.load(pointer, WORD))
+    fn descend_with_promoted(&mut self, depth: Operand) {
+        let word = self.scalar(WORD);
+        self.begin_item(0, 0);
+        self.begin_body(&[word, word], word);
+        let left = self.return_at_bottom(Copy(1));
+
+        let (row_ty, row) = (self.row_ty(), self.open_storage());
+        self.fill(Copy(row), Copy(1));
+        let mut read = Vec::new();
+        for index in (0..ROW_LENGTH).rev() {
+            read.push(self.word_at(Copy(row), index));
+        }
+        let folded = self.stir_all(Copy(0), &read);
+        let result = self.call(WORD, descend(&[]), &[left, folded]);
+        let first = self.word_at(Copy(row), 0);
+        let result = self.stir(result, first);
+        self.close_storage(row, row_ty);
+        self.end_body(function_id(0), result);
+
+        self.begin_main();
+        let result = self.call(WORD, descend(&[]), &[depth, Constant(WORD, 1)]);
+        self.print(result);
     }
 
-    fn write_verdict(&mut self, is_same: Operand) {
-        let line = self.open_storage();
-        self.store(Copy(line), LINE, Constant(LINE, NO));
+    fn descend_with_lent(&mut self, depth: Operand) {
+        let (word, pointer) = (self.scalar(WORD), self.scalar(Ty::NonNull));
+        self.begin_item(0, 0);
+        self.begin_body(&[word, pointer], word);
+        let lent = self.word_at(Copy(1), 3);
+        let left = self.return_at_bottom(lent);
+
+        let (result, is_even) = (self.local(WORD), self.is_even(Copy(0)));
         self.open();
-        self.store(Copy(line), LINE, Constant(LINE, YES));
-        self.close_if(is_same);
-        self.intrinsic(
-            Ty::Isize,
-            Intrinsic::SystemCall(SystemCall::new(b"write")),
-            &[Constant(Ty::Usize, 1), Copy(line), Constant(Ty::Usize, 2)],
+        self.lend_row(result, left, lent, 5);
+        let even = self.close();
+        self.open();
+        self.lend_row(result, left, lent, 6);
+        let odd = self.close();
+        self.push(Statement::Cond(is_even, even.as_body(), odd.as_body()));
+        self.end_body(function_id(0), Copy(result));
+
+        self.begin_main();
+        let result = self.local(WORD);
+        self.lend_row(result, depth, Constant(WORD, 1), 0);
+        self.print(Copy(result));
+    }
+
+    /// Reads this element after the call.
+    fn lend_row(&mut self, into: Local, depth: Operand, seed: Operand, index: u32) {
+        let (row_ty, row) = (self.row_ty(), self.open_storage());
+        self.fill(Copy(row), seed);
+        let returned = self.call(WORD, descend(&[]), &[depth, Copy(row)]);
+        let kept = self.word_at(Copy(row), index);
+        let mixed = self.stir(returned, kept);
+        self.push(Statement::Assign(into, Rvalue::Operand(mixed)));
+        self.close_storage(row, row_ty);
+    }
+
+    fn descend_by_value(&mut self, depth: Operand) {
+        let word = self.scalar(WORD);
+        let row = self.intern(Type::Array(word, ROW_LENGTH));
+        self.begin_item(0, 0);
+        self.begin_body(&[word, row], row);
+        let left = self.return_at_bottom(Copy(1));
+
+        let row_ty = self.row_ty();
+        let last = self.compute(WORD, Rvalue::Extract(Copy(1), 0, ROW_LENGTH - 1));
+        let passed = self.row_from(last);
+        let returned = self.call(row_ty, descend(&[]), &[left, passed]);
+        let mut mixed = Vec::new();
+        for index in 0..ROW_LENGTH {
+            let old = self.compute(WORD, Rvalue::Extract(Copy(1), 0, index));
+            let new = self.compute(WORD, Rvalue::Extract(returned, 0, ROW_LENGTH - 1 - index));
+            mixed.push(self.stir(old, new));
+        }
+        let result = self.compute(row_ty, Rvalue::Construct(row_ty, 0, List::new(&mixed)));
+        self.end_body(function_id(0), result);
+
+        self.begin_main();
+        let (row_ty, first) = (self.row_ty(), self.row_from(Constant(WORD, 1)));
+        let result = self.call(row_ty, descend(&[]), &[depth, first]);
+        self.print_row(result);
+    }
+
+    fn descend_through_chain(&mut self, depth: Operand) {
+        let word = self.scalar(WORD);
+        let row = self.intern(Type::Array(word, LONG_ROW_LENGTH));
+        self.begin_item(0, 0);
+        self.begin_body(&[word, row], row);
+        let left = self.return_at_bottom(Copy(1));
+
+        let row_ty = self.ty(row);
+        let mut returned = self.call(row_ty, descend(&[]), &[left, Copy(1)]);
+        for _ in 0..LINKS {
+            let zero = self.binary(Shr(Strict), WORD, left, Constant(WORD, 40));
+            returned = self.call(row_ty, descend(&[]), &[zero, returned]);
+        }
+        let last = self.compute(WORD, Rvalue::Extract(returned, 0, LONG_ROW_LENGTH - 1));
+        let words = self.words_from(last, LONG_ROW_LENGTH);
+        let result = self.compute(row_ty, Rvalue::Construct(row_ty, 0, List::new(&words)));
+        self.end_body(function_id(0), result);
+
+        self.begin_main();
+        let (row_ty, words) = (
+            self.ty(row),
+            self.words_from(Constant(WORD, 1), LONG_ROW_LENGTH),
         );
-        self.close_storage(line, LINE);
+        let first = self.compute(row_ty, Rvalue::Construct(row_ty, 0, List::new(&words)));
+        let result = self.call(row_ty, descend(&[]), &[depth, first]);
+        self.print_row(result);
     }
 
-    fn checking_main(&mut self, expected: Expected) {
-        let byte = self.scalar(BYTE);
-        self.begin_item(0, 0);
-        self.begin_body(&[], byte);
+    fn descend_generically(&mut self, depth: Operand) {
+        let (word, parameter) = (self.scalar(WORD), self.intern(Type::Parameter(0)));
+        self.begin_item(0, 1);
+        self.begin_body(&[word, parameter, parameter], parameter);
+        let left = self.return_at_bottom(Copy(1));
 
-        let callee = FunctionRef::Function(ItemId::from_bits(OLD_MAIN), List::new(&[]));
-        let status = self.call(BYTE, callee, &[]);
-        let wanted = Constant(BYTE, expected.status.unwrap_or(0));
-        let difference = self.binary(BitXor, BYTE, status, wanted);
-        self.end_body(Fixed::Main.id(), difference);
+        let own = [GenericArg::Known(0)];
+        let returned = self.call(Ty::Term(0), descend(&own), &[left, Copy(2), Copy(1)]);
+        let counter = self.compute(Ty::NonNull, Rvalue::StaticPointer(Fixed::Counter.id()));
+        let count = self.load(counter, WORD);
+        let count = self.stir(count, Copy(0));
+        self.store(counter, WORD, count);
+        let is_even = self.is_even(count);
+        self.open();
+        self.push(Statement::Return(Copy(2)));
+        self.close_if(is_even);
+        self.end_body(function_id(0), returned);
+
+        self.begin_main();
+        let row = self.intern(Type::Array(word, ROW_LENGTH));
+        let (row_ty, rows) = (self.row_ty(), [GenericArg::Known(self.term(row))]);
+        let first = self.row_from(Constant(WORD, 1));
+        let second = self.row_from(Constant(WORD, 2));
+        let result = self.call(row_ty, descend(&rows), &[depth, first, second]);
+        self.print_row(result);
+        let counter = self.compute(Ty::NonNull, Rvalue::StaticPointer(Fixed::Counter.id()));
+        let count = self.load(counter, WORD);
+        self.print(count);
+    }
+
+    fn begin_main(&mut self) {
+        let status = self.scalar(Ty::Int(IntTy::U8));
+        self.begin_item(0, 0);
+        self.begin_body(&[], status);
+    }
+
+    /// Otherwise it gives the depth for the next call.
+    fn return_at_bottom(&mut self, value: Operand) -> Operand {
+        let is_bottom = self.binary(Eq, WORD, Copy(0), Constant(WORD, 0));
+        self.open();
+        self.push(Statement::Return(value));
+        self.close_if(is_bottom);
+        self.binary(Sub(Strict), WORD, Copy(0), Constant(WORD, 1))
+    }
+
+    fn is_even(&mut self, word: Operand) -> Operand {
+        let bit = self.binary(BitAnd, WORD, word, Constant(WORD, 1));
+        self.binary(Eq, WORD, bit, Constant(WORD, 0))
+    }
+
+    /// Each is made from the one before.
+    fn words_from(&mut self, seed: Operand, count: u32) -> Vec<Operand> {
+        let (mut words, mut word) = (Vec::new(), seed);
+        for index in 0..count {
+            word = self.stir(word, Constant(WORD, index as u64));
+            words.push(word);
+        }
+        words
+    }
+
+    /// Like `mix`, but with no rotation.
+    fn stir(&mut self, hash: Operand, word: Operand) -> Operand {
+        let high = self.binary(Shr(Strict), WORD, hash, Constant(WORD, 29));
+        let folded = self.binary(BitXor, WORD, hash, high);
+        let sum = self.binary(Add(Wrapping), WORD, folded, word);
+        self.binary(
+            Mul(Wrapping),
+            WORD,
+            sum,
+            Constant(WORD, 0x9E37_79B9_7F4A_7C15),
+        )
+    }
+
+    fn stir_all(&mut self, mut hash: Operand, words: &[Operand]) -> Operand {
+        for &word in words {
+            hash = self.stir(hash, word);
+        }
+        hash
+    }
+
+    fn row_ty(&mut self) -> Ty {
+        let word = self.scalar(WORD);
+        let row = self.intern(Type::Array(word, ROW_LENGTH));
+        self.ty(row)
+    }
+
+    fn row_from(&mut self, seed: Operand) -> Operand {
+        let (row_ty, words) = (self.row_ty(), self.words_from(seed, ROW_LENGTH));
+        self.compute(row_ty, Rvalue::Construct(row_ty, 0, List::new(&words)))
+    }
+
+    fn fill(&mut self, row: Operand, seed: Operand) {
+        let (row_ty, words) = (self.row_ty(), self.words_from(seed, ROW_LENGTH));
+        for index in 0..words.len() {
+            let at = [Projection::Element(Constant(Ty::Usize, index as u64))];
+            self.push(Statement::Store(place(row, row_ty, &at), words[index]));
+        }
+    }
+
+    fn word_at(&mut self, row: Operand, index: u32) -> Operand {
+        let (row_ty, at) = (
+            self.row_ty(),
+            [Projection::Element(Constant(Ty::Usize, index as u64))],
+        );
+        self.compute(WORD, Rvalue::Load(place(row, row_ty, &at)))
+    }
+
+    fn print_row(&mut self, row: Operand) {
+        for index in 0..ROW_LENGTH {
+            let word = self.compute(WORD, Rvalue::Extract(row, 0, index));
+            self.print(word);
+        }
     }
 }

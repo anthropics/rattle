@@ -1,217 +1,371 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A test of what a chain of `Select`s gives.
+-- Floats as words, and words as floats.
 
-from Prim.Native.Nat use min, ℕ, ◌%◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Choices use
-    Avoids, Excludes, IsBelow, IsTestFor, IsTestOf, Reaches, ends, here, later, passes
-from Rattle.flat.specs.Lemmas.Folds.Arithmetic use IsConstant
-from Rattle.flat.specs.Lemmas.Folds.Extracting use Serves
-from Rattle.flat.specs.Lemmas.Folds.Testing use
-    is_of_words, number_of_constant, of_words, tested, tests_again, tests_alike, the_test,
-    was_compare, width_range
-from Rattle.flat.specs.Parts use answer
-use Rattle.flat_ir.specs.Lemmas.Conditions
-from Rattle.flat_ir.specs.Lemmas.Equations use select_result
-from Rattle.flat_ir.specs.Meaning use State, is_as
-from Rattle.flat_ir.specs.Operators use is_width, width_of, words_test
-from Rattle.flat_ir.specs.Program use Program, op_at
-from Rattle.flat_ir.specs.Words use number_in
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.flat.specs.Adding use extracted, ideal, the_float, the_word
+from Rattle.flat.specs.Lemmas.Folds.Extracting use
+    Serves, any_word, is_extracted, serves, was_extend
+from Rattle.flat.specs.Lemmas.Folds.Numbers use wide_range
+from Rattle.flat.specs.Parts use low_bytes_of
+from Rattle.flat_ir.specs.Meaning use State, computed, is_as, value
+from Rattle.flat_ir.specs.Operators use is_wide
+from Rattle.flat_ir.specs.Program use Program, gives_value, op_at
+from Rattle.flat_ir.specs.Words use Word, is_blank, low_part, number_in, unknown
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Lemmas.Giving use At, Scene
+from Rattle.flat_rules.specs.Lemmas.Bytes use
+    bytes_of, covers_itself, covers_on, covers_same, covers_unknown, cut, cut_more, in_low_part,
+    in_widened, is_whole, low_part_less, moved_byte, widened_ends, widened_from
+from Rattle.flat_rules.specs.Lemmas.Giving use
+    At, Pushes, Scene, found_at, has_any, read, yields_less, yields_pure, yields_so, yields_word
 from Rattle.flat_rules.specs.Lemmas.Operands use
-    constant_value, has_operands, has_test, is_same_op, number_at, pure_result, value_of_word,
-    word_at
-from Rattle.flat_rules.specs.Lemmas.Words use number_in-pointing
-from Rattle.flat_stages.specs.Building use HasValue
-from Rattle.mid.specs.Ops use compare
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Proofs.Options use bind_found
-from native.Bool use eqb
-from native.Nat use mod-eq_of_lt, pow-le-pow_right
-from std.Bool use Bool, cond, false, not, true
-from std.List use List
+    is_same_op, number_at, pure_result, result, value_of_word, word_at
+from Rattle.flat_rules.specs.Lemmas.Pointing use same_word
+from Rattle.flat_rules.specs.Lemmas.Sound use given_value
+from Rattle.flat_rules.specs.Lemmas.Words use number_in_more
+from Rattle.flat_stages.specs.Building use HasValue, Reading, Yields, result_of, the_value_as
+from RattleLanguage.Options use is_some, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from native.Bool use all_below_of_forall, eqb, leb
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, some, some-injective
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-tests_equal : (width x y : ℕ) → words_test 4 (width_of width) x y ≡ some (eqb x y)
-unfolding compare
-tests_equal _ _ _ = refl
+abbrev pub as_float : (word width : ℕ) → Reading
+as_float word width = result_of (ideal Kind.ToFloat width 0 word 0 0)
 
-pub reached_test : {part : Program} {wanted test key link : ℕ}
-    → Reaches part.ops wanted test key link
-    → HasValue part link
-    → HasValue part test
-reached_test {part} (here picks is_test _) has = rw (← is_test) (has_test part _ has picks.0)
-reached_test {part} (later _ picks _ _ rest) has =
-    reached_test rest (has_operands part _ has (rw picks.0)).1
+abbrev pub as_word : (float width : ℕ) → Reading
+as_word float width = result_of (ideal Kind.FromFloat width 0 float 0 0)
 
-wanted_is_small :
-    {ops : List Op} {wanted test key link : ℕ} → Reaches ops wanted test key link → wanted < 2 ^ 32
-wanted_is_small (here picks _ _) = picks.1.2
-wanted_is_small (later _ _ _ _ rest) = wanted_is_small rest
+mod _ (it : Scene) (now : State) where
+  abbrev value_at : ℕ → Option Word
+  value_at = value it.whole it.placement now
 
-mod _ {it : Scene} {part : Program} {now : State} (at : At it part now) where
-  chosen : (width link n : ℕ)
-      → HasValue part link × ((op_at part link).kind ≡ Kind.Select) × ((op_at part link).x ≡ 0)
-      → number_at it now width link ≡ some n
-      → let op = op_at part link in
-        (flag : ℕ) × (number_at it now 1 op.c ≡ some flag)
-        × (number_at it now width (cond (eqb flag 0) op.b op.a) ≡ some n)
-  chosen width link n (has, kind, by_flag) found =
-      let op = op_at part link in
-      let (own, is_word, is_number) = bind_found (word_at it now link) (number_in width) found in
-      let is_result =
-        pure_result it at link has own (rw kind) (value_of_word it now link own is_word) in
-      let (flag, has_flag, is_chosen) =
-        bind_found (number_at it now 1 op.c) _
-          (sym (select_result it.whole it.placement now it.symbol op kind by_flag) ∙ is_result) in
-      (flag, has_flag,
-        by_test (eqb flag 0) (λ zero. rw zero (rw (rw zero at is_chosen) is_number))
-          λ other. rw other (rw (rw other at is_chosen) is_number))
+  abbrev IsAs : Bool → ℕ → Type 0
+  IsAs is_float index = is_as it.whole it.placement is_float index ≡ true
 
-  flag_of : (test flag : ℕ)
-      → HasValue part test × ((op_at part test).kind ≡ Kind.Compare)
-      → number_at it now 1 test ≡ some flag
-      → (holds : Bool) × (tested it now (op_at part test) ≡ some holds) × (eqb flag 0 ≡ not holds)
-  flag_of test flag (has, kind) found =
-      let (own, is_word, is_number) = bind_found (word_at it now test) (number_in 1) found in
-      let (holds, is_so, is_flag) =
-        was_compare it now (op_at part test) own kind
-          (pure_result it at test has own (rw kind) (value_of_word it now test own is_word)) in
-      let same =
-        some-injective _ _
-          (sym is_number ∙ ap (number_in 1) is_flag ∙ number_in-pointing 1 _ none) in
-      (holds, is_so, grind_qf only same)
+  was_float : (index : ℕ) (found : Word)
+      → read it now (the_float index) ≡ some found
+      → IsAs true index × (value_at index ≡ some found)
+  was_float index _ is_found =
+      let test = is_as it.whole it.placement true index in
+      let (_, valid, has) = bind_found (only_if test tt) _ is_found in
+      ((only_if_found test tt valid).0, has)
 
-  reads_constant : (width index bits : ℕ)
-      → HasValue part index × (0 < index)
-      → IsBelow part.ops (256 ^ width) index bits
-      → number_at it now width index ≡ some bits
-  reads_constant width index bits (has, positive) (kind, same, small) =
-      let fields = it.is_shaped.are_valid index positive in
-      let is_word : is_as it.whole it.placement false index ≡ true =
-        let is_op = is_same_op it at index has in
-        rw is_op (grind_qf only (rw (is_op, kind) at fields)) in
-      rw (is_word, constant_value it at index has kind positive, ← same)
-        (number_in-pointing width bits none ∙ ap some (mod-eq_of_lt small))
+  is_float : (index : ℕ) (found : Word)
+      → IsAs true index
+      → value_at index ≡ some found
+      → read it now (the_float index) ≡ some found
+  is_float _ _ is_so has = rw is_so has
 
-  -- With the word at another key, the test fails.
-  fails : (test key other : ℕ)
-      → HasValue part test × IsTestOf part.ops test key
-      → HasValue part other × Excludes part.ops test key other
-      → tested it now (op_at part other) ≡ some true
-      → tested it now (op_at part test) ≡ some false
-  fails test key other (has, (kind, equal, positive, below))
-        (has_other, (own, (other_kind, other_equal, _, other_below), differs, same, wide)) holds =
-      let op = op_at part test in
-      let first = op_at part other in
-      let constant : IsConstant part first.b own =
-        ((has_operands part other has_other (rw other_kind)).1, other_below.0, other_below.1) in
-      let words = of_words at first.x first.width first.a first.b own true (inr constant) holds in
-      let least : min first.width 8 ≡ first.width =
-        omega only (width_range first.width words.is_width).1 in
-      let is_own : words.right ≡ own =
-        number_of_constant at first.width first.b own _ constant words.is_width words.has_right
-        ∙ mod-eq_of_lt (rw least at other_below.2) in
-      let hit =
-        some-injective _ _
-          (sym (tests_equal first.width words.left words.right) ∙ rw other_equal at words.is_so) in
-      let misses : eqb words.left key ≡ false = grind_qf only (hit, is_own, differs) in
-      is_of_words it now op false (record {
-        left = words.left;
-        right = key;
-        is_width = rw (← wide) words.is_width;
-        has_left = rw (← wide, ← same) words.has_left;
-        has_right =
-            reads_constant op.width op.b key ((has_operands part test has (rw kind)).1, positive)
-              (below.0, below.1, rw (← wide) (rw (← wide, least) at below.2));
-        is_so = rw equal (tests_equal op.width words.left key ∙ ap some misses);
-      })
+  is_as_word : (index : ℕ) (found : Word) → word_at it now index ≡ some found → IsAs false index
+  is_as_word index _ is_found =
+      let test = is_as it.whole it.placement false index in
+      (only_if_found test tt (bind_found (only_if test tt) _ is_found).1).0
 
-  mod _ (width : ℕ) (wide : (is_width width ≡ true) × (4 ≤ width)) (wanted : ℕ) where
-    is_itself : (index bits n : ℕ)
-        → HasValue part index
-        → IsBelow part.ops (2 ^ 32) index bits
-        → number_at it now width index ≡ some n
-        → n ≡ bits
-    is_itself index bits n has (kind, same, small) found =
-        number_of_constant at width index bits n (has, kind, same) wide.0 found
-        ∙ mod-eq_of_lt (omega only (small, pow-le-pow_right {n = 256} (omega only) wide.1))
+  was_to_float : (op : Op) (found : Word)
+      → op.kind ≡ Kind.ToFloat
+      → result it now op ≡ some found
+      → (source : Word) × (word_at it now op.a ≡ some source)
+        × (is_wide op.width ≡ true)
+        × (found ≡ low_part op.width source unknown)
+  unfolding computed
+  was_to_float op _ kind is_found =
+      let (_, valid, rest) = bind_found (only_if (is_wide op.width) tt) _ (rw kind at is_found) in
+      let (source, has, same) = bind_found (word_at it now op.a) _ rest in
+      (source, has, (only_if_found (is_wide op.width) tt valid).0, sym (some-injective _ _ same))
 
-    avoided : (link n : ℕ)
-        → Avoids part.ops wanted link
-        → HasValue part link
-        → number_at it now width link ≡ some n
-        → eqb n wanted ≡ false
-    avoided link n (ends bits below differs) has found =
-        grind_qf only (is_itself link bits n has below found, differs)
-    avoided link n (passes bits (kind, below, by_flag) differs rest) has found =
-        let (first, second) = has_operands part link has (rw kind) in
-        let (flag, _, is_chosen) = chosen width link n (has, kind, by_flag) found in
-        by_test (eqb flag 0) (λ zero. avoided _ n rest second (rw zero at is_chosen))
-          λ other. grind_qf only (is_itself _ bits n first below (rw other at is_chosen), differs)
+  is_to_float : (op : Op) (source : Word)
+      → op.kind ≡ Kind.ToFloat
+      → is_wide op.width ≡ true
+      → word_at it now op.a ≡ some source
+      → result it now op ≡ some (low_part op.width source unknown)
+  unfolding computed
+  is_to_float _ _ kind wide has = rw (kind, wide, has)
 
-    reached : (test key link n : ℕ)
-        → HasValue part test × IsTestOf part.ops test key
-        → Reaches part.ops wanted test key link
-        → HasValue part link
-        → number_at it now width link ≡ some n
-        → tested it now (op_at part test) ≡ some (eqb n wanted)
-    reached test _ link n (has_it, is_test) (here (kind, below, by_flag) is_own rest) has found =
-        let (first, second) = has_operands part link has (rw kind) in
-        let (flag, has_flag, is_chosen) = chosen width link n (has, kind, by_flag) found in
-        let (holds, is_so, is_flag) =
-          flag_of test flag (has_it, is_test.0) (rw is_own at has_flag) in
-        is_so
-        ∙ ap some (
-            by_test holds
-              (λ yes.
-                grind_qf only
-                  (yes, is_itself _ wanted n first below (rw (is_flag, yes) at is_chosen)))
-              λ no. no ∙ sym (avoided _ n rest second (rw (is_flag, no) at is_chosen)))
-    reached test key link n it_is (later bits (kind, below, by_flag) differs excludes rest) has
-          found =
-        let (first, second) = has_operands part link has (rw kind) in
-        let other = has_test part link has kind in
-        let (flag, has_flag, is_chosen) = chosen width link n (has, kind, by_flag) found in
-        let (holds, is_so, is_flag) = flag_of _ flag (other, excludes.1.0) has_flag in
-        by_test holds
-          (λ yes.
-            let is_bits = is_itself _ bits n first below (rw (is_flag, yes) at is_chosen) in
-            fails test key _ it_is (other, excludes) (rw yes at is_so)
-            ∙ ap some (grind_qf only (is_bits, differs)))
-          λ no. reached test key _ n it_is rest second (rw (is_flag, no) at is_chosen)
+  was_from_float : (op : Op) (found : Word)
+      → op.kind ≡ Kind.FromFloat
+      → result it now op ≡ some found
+      → (source : Word) × (value_at op.a ≡ some source)
+        × ((is_wide op.width ≡ true) × IsAs true op.a)
+        × (found ≡ widened_from op.width false source)
+  unfolding computed
+  was_from_float op _ kind is_found =
+      let test = is_wide op.width && is_as it.whole it.placement true op.a in
+      let (_, valid, rest) = bind_found (only_if test tt) _ (rw kind at is_found) in
+      let (source, has, same) = bind_found (value_at op.a) _ rest in
+      (source, has, grind_qf only (only_if_found test tt valid).0, sym (some-injective _ _ same))
 
-pub tests_a_choice : (part : Program) (condition width left right wanted test : ℕ)
-    → HasValue part left × IsTestFor part.ops left wanted test
-    → IsConstant part right wanted
-    → (condition < 16 → (condition ≡ 4) ⊎ (condition ≡ 5)) × (4 ≤ width)
-    → Serves part
-        (answer (record (op_at part test) { x = condition; class = 1 }))
-        (the_test condition width left right)
-unfolding compare
-tests_a_choice part condition width left right wanted test (has, (key, is_test, reaches)) constant
-      (equality, wide) =
-    tests_alike part condition width left right _ is_test.0 λ it now holds at found.
-      let words = of_words at condition width left right wanted holds (inr constant) found in
-      let small = wanted_is_small reaches in
-      let is_right : words.right ≡ wanted =
-        number_of_constant at width right wanted _ constant words.is_width words.has_right
-        ∙ mod-eq_of_lt (omega only (small, pow-le-pow_right {n = 256} (omega only) wide)) in
-      let is_known = Conditions.is_test condition _ words.left words.right holds words.is_so in
-      let op = op_at part test in
-      let which = equality (grind_qf only is_known) in
-      tests_again it now op condition (eqb words.left wanted) (grind_qf only (which, is_test.1)) (
-        reached at width (words.is_width, wide) wanted test key left words.left
-          (reached_test reaches has, is_test) reaches has words.has_left)
-      ∙ ap some (rw is_test.1 (as_asked holds which (rw is_right at words.is_so)))
-  where
-    as_asked : {n : ℕ} (holds : Bool)
-        → (condition ≡ 4) ⊎ (condition ≡ 5)
-        → words_test condition (width_of width) n wanted ≡ some holds
-        → cond (eqb (condition % 2) (4 % 2)) (eqb n wanted) (not (eqb n wanted)) ≡ holds
-    as_asked _ (inl equal) found = rw equal (some-injective _ _ (rw equal at found))
-    as_asked _ (inr differ) found = rw differ (some-injective _ _ (rw differ at found))
+  is_from_float : (op : Op) (source : Word)
+      → op.kind ≡ Kind.FromFloat
+      → (is_wide op.width ≡ true) × IsAs true op.a
+      → value_at op.a ≡ some source
+      → result it now op ≡ some (widened_from op.width false source)
+  unfolding computed
+  is_from_float _ _ kind valid has = rw (kind, valid.0, valid.1, has)
+
+mod _ {it : Scene} {part : Program} {now : State} (here : At it part now) (index : ℕ)
+    (has : HasValue part index) where
+  abbrev op : Op
+  op = op_at part index
+
+  float_class : IsAs it now true index → (index ≡ 0) ⊎ (op.class ≡ 16)
+  float_class is_so = grind_qf only (rw (is_same_op it here index has) at is_so)
+
+  word_class : IsAs it now false index → (index ≡ 0) ⊎ ¬ (op.class ≡ 16)
+  word_class is_so = grind_qf only (rw (is_same_op it here index has) at is_so)
+
+  -- These never give a float.
+  is_no_float : (found : Word)
+      → (op.kind ≡ Kind.Extend) ⊎ (op.kind ≡ Kind.FromFloat)
+      → read it now (the_float index) ≡ some found
+      → ⊥
+  is_no_float found kind is_found =
+      let (is_so, has_value) = was_float it now index found is_found in
+      let same = is_same_op it here index has in
+      let gives : gives_value (op_at it.whole index).kind ≡ true = elim kind [
+        | inl own ↦ rw (same, own)
+        | inr own ↦ rw (same, own)
+      ] in
+      let stored =
+        sym (given_value it.whole it.placement it.symbol it.is_shaped now index gives)
+        ∙ has_value in
+      let class = rw same at (here.is_sound.have_classes index found stored) in
+      elim (float_class is_so) [
+        | inl first ↦
+            cc only (rw (first, found_at it.whole 0 _ it.is_shaped.starts_with_any) at gives)
+        | inr float ↦ elim kind [
+          | inl own ↦ cc only (rw (own, float) at class)
+          | inr own ↦ cc only (rw (own, float) at class)
+        ]
+      ]
+
+any_value :
+    (it : Scene) (now : State) (found : Word) → value_at it now 0 ≡ some found → found ≡ unknown
+any_value _ _ _ has = sym (some-injective _ _ has)
+
+-- ## The low bytes
+
+mod _ (part : Program) (word width : ℕ) where
+  pub low_in_itself : Serves part (the_word word) (low_bytes_of word width)
+  low_in_itself = serves part _ (low_bytes_of word width) λ it now less _ is_wanted.
+      let (whole, has, same) = bind_found (word_at it now word) _ is_wanted in
+      (whole, has,
+        rw (← some-injective _ _ same) (
+          low_part_less width whole unknown whole (λ _ _ _. covers_itself _)
+            λ _ _ _. covers_unknown _))
+
+  pub low_in_source :
+      let op = op_at part word in
+      HasValue part word
+      → (op.kind ≡ Kind.Extend) × (width ≤ op.width)
+      → Serves part (the_word op.a) (low_bytes_of word width)
+  low_in_source has (kind, narrow) =
+      serves part _ (low_bytes_of word width) λ it now less here is_wanted.
+        let op = op_at part word in
+        let (whole, has_whole, same) = bind_found (word_at it now word) _ is_wanted in
+        let extends = was_extend it now op whole kind (
+          pure_result it here word has whole (rw kind)
+            (value_of_word it now word whole has_whole)) in
+        (extends.source, extends.has_source,
+          rw (← some-injective _ _ same, extends.is_found)
+            (low_part_less width _ unknown extends.source
+              (λ i early _. in_widened op.width i _ extends.source (omega only (early, narrow)))
+              λ _ _ _. covers_unknown _))
+
+  pub extend_is_no_float : (given : Reading)
+      → HasValue part word
+      → (op_at part word).kind ≡ Kind.Extend
+      → Serves part given (the_float word)
+  extend_is_no_float _ has kind =
+      serves part _ _
+        λ _ _ less here is_wanted. absurd (is_no_float here word has less (inl kind) is_wanted)
+
+-- ## To a float
+
+pub number_of_source : {it : Scene} {part : Program} {now : State}
+    → At it part now
+    → (index width n : ℕ) → HasValue part index
+    → ((op_at part index).kind ≡ Kind.ToFloat) × ((op_at part index).width ≡ width)
+    → (read it now (the_float index) >>= number_in width) ≡ some n
+    → number_at it now width (op_at part index).a ≡ some n
+number_of_source {it} {part} {now} here index width n has (kind, own) shows =
+    let (found, is_read, number) = bind_found (read it now (the_float index)) _ shows in
+    let (source, is_word, wide, same) =
+      was_to_float it now (op_at part index) found kind
+        (pure_result it here index has found (rw kind) (was_float it now index found is_read).1) in
+    rw is_word (
+      number_in_more width n found source (wide_range width (rw own at wide)).1
+        (rw (same, own)
+          (low_part_less width source unknown source (λ _ _ _. covers_itself _)
+            λ _ _ _. covers_unknown _))
+        number)
+
+pub float_of_low : (part : Program) (word low width : ℕ)
+    → Serves part (the_word low) (low_bytes_of word width)
+    → Serves part (as_float low width) (as_float word width)
+float_of_low _ word low width has_bytes = yields_so _ _ has_bytes λ it now less _ is_wanted.
+    let (source, has, wide, same) =
+      was_to_float it now (ideal Kind.ToFloat width 0 word 0 0) less refl is_wanted in
+    (low_part width source unknown, rw has,
+      λ later found _ _ is_found more. (_,
+        is_to_float it later (ideal Kind.ToFloat width 0 low 0 0) found refl wide is_found,
+        rw same (
+          low_part_less width source unknown _
+            (λ i early inside.
+              covers_on (covers_same (sym (in_low_part width i source unknown early))) (
+                covers_on (bytes_of more i inside)
+                  (covers_same (sym (in_low_part width i found unknown early)))))
+            λ _ _ _. covers_unknown _)))
+
+pub same_reading : (part : Program) (it : Reading) → Serves part it it
+same_reading part _ = serves part _ _ λ _ _ less _ found. (less, found, same_word less)
+
+mod _ (part : Program) (low width : ℕ) (has : HasValue part low) where
+  abbrev source : Op
+  source = op_at part low
+
+  pub was_a_float :
+      (source.kind ≡ Kind.FromFloat) × (source.width ≡ width)
+      → Serves part (the_float source.a) (as_float low width)
+        × Serves part (the_float source.a) (the_float low)
+  was_a_float (kind, same_width) =
+      (serves part _ _ λ it now less here is_wanted.
+          let (whole, has_whole, _, same) =
+            was_to_float it now (ideal Kind.ToFloat width 0 low 0 0) less refl is_wanted in
+          let (float, has_float, valid, is_whole_word) = was_from_float it now source whole kind (
+            pure_result it here low has whole (rw kind)
+              (value_of_word it now low whole has_whole)) in
+          (float, is_float it now source.a float valid.1 has_float,
+            rw (same, is_whole_word, same_width)
+              (low_part_less width _ unknown float
+                (λ i early _. in_widened width i false float early) λ _ _ _. covers_unknown _)),
+        serves part _ _
+          λ _ _ less here is_wanted. absurd (is_no_float here low has less (inr kind) is_wanted))
+
+  pub is_a_float :
+      (low ≡ 0) ⊎ (source.class ≡ 16) → Serves part (the_float low) (as_float low width)
+  is_a_float either = serves part _ _ λ it now less here is_wanted.
+      let (whole, has_whole, _, same) =
+        was_to_float it now (ideal Kind.ToFloat width 0 low 0 0) less refl is_wanted in
+      let any : low ≡ 0 =
+        grind_qf only (either, word_class here low has (is_as_word it now low whole has_whole)) in
+      (unknown, rw any,
+        rw (same, any_word it now whole (rw any at has_whole))
+          (low_part_less width unknown unknown unknown (λ _ _ _. covers_itself _)
+            λ _ _ _. covers_itself _))
+
+pub pushes_to_float : {old new : Program} {op : Op} {made : ℕ} (low width : ℕ)
+    → Pushes old new op made
+    → HasValue old low
+    → op ≡ record (ideal Kind.ToFloat width 0 low 0 0) { class = 16 }
+    → ¬ (low ≡ 0) × ¬ ((op_at old low).class ≡ 16)
+    → Yields old new (the_float made) (as_float low width)
+      × Yields old new (the_float made) (the_float low)
+pushes_to_float {old} {new} {op} {made} low width pushes has same other =
+    let pushed : Yields old new (the_float made) (as_float low width) =
+      subst (λ own. Yields old new (the_value_as (eqb own.class 16) made) (as_float low width)) same
+        (yields_pure pushes (has_any old low has) _ (rw same) λ it now less _ is_wanted. record {
+          found = less;
+          is_found =
+              let (whole, has_whole, wide, is_low) =
+                was_to_float it now (ideal Kind.ToFloat width 0 low 0 0) less refl is_wanted in
+              rw (same, is_low) (is_to_float it now _ whole refl wide has_whole);
+          has_class = rw same;
+          is_more = same_word less;
+        }) in
+    (pushed,
+      yields_less _ pushed λ it now less here is_wanted.
+        absurd
+          (grind_qf only (other, float_class here low has (was_float it now low less is_wanted).0)))
+
+-- ## To a word
+
+blank_unknown : (width : ℕ) → is_blank width unknown ≡ true
+blank_unknown width =
+    all_below_of_forall width (λ i. not (is_some (unknown i).bits || is_some (unknown i).mark))
+      λ _ _. refl
+
+float_is_no_word : {it : Scene} {part : Program} {now : State} (index : ℕ) (found : Word)
+    → At it part now
+    → HasValue part index
+    → (op_at part index).class ≡ 16
+    → ¬ (word_at it now index ≡ some found)
+float_is_no_word {it} {now = now} index found here has class is_word =
+    elim (word_class here index has (is_as_word it now index found is_word)) [
+      | inl first ↦ omega only (
+          rw (← is_same_op it here index has, first,
+              found_at it.whole 0 _ it.is_shaped.starts_with_any)
+            at class)
+      | inr other ↦ other class
+    ]
+
+pub is_a_word : (part : Program) (float width : ℕ)
+    → HasValue part float
+    → ¬ ((op_at part float).class ≡ 16)
+    → Serves part (the_word float) (as_word float width)
+is_a_word part float width has other = serves part _ _ λ it now less here is_wanted.
+    let (source, has_source, valid, same) =
+      was_from_float it now (ideal Kind.FromFloat width 0 float 0 0) less refl is_wanted in
+    let any : float ≡ 0 = grind_qf only (other, float_class here float has valid.1) in
+    (unknown, rw any,
+      rw (same, any_value it now source (rw any at has_source), blank_unknown width)
+        (same_word unknown))
+
+mod _ {old new : Program} (made float width : ℕ) (has : HasValue old float)
+    (class : (op_at old float).class ≡ 16) where
+  no_word : {wanted : Reading}
+      → Yields old new (the_word made) wanted
+      → Yields old new (the_word made) (the_word float)
+  no_word pushed =
+      yields_less _ pushed
+        λ _ _ less here is_wanted. absurd (float_is_no_word float less here has class is_wanted)
+
+  pub was_a_word :
+      let source = op_at old float in
+      (source.kind ≡ Kind.ToFloat) × (source.width ≡ width)
+      → Yields old new (the_word made) (extracted source.a 0 width false)
+      → Yields old new (the_word made) (as_word float width)
+        × Yields old new (the_word made) (the_word float)
+  was_a_word (kind, same_width) extends =
+      (yields_less _ extends λ it now less here is_wanted.
+          let source = op_at old float in
+          let (bits, has_bits, valid, same) =
+            was_from_float it now (ideal Kind.FromFloat width 0 float 0 0) less refl is_wanted in
+          let (whole, has_whole, _, is_low) =
+            was_to_float it now source bits kind
+              (pure_result it here float has bits (rw kind) has_bits) in
+          let range = wide_range width valid.0 in
+          let is_it : is_whole width ≡ true = grind_qf only valid.0 in
+          let as_cut : cut width false bits ≡ widened_from width false bits = rw is_it in
+          (_, is_extracted it now source.a 0 width false whole has_whole (omega only range),
+            rw (same, ← as_cut)
+              (cut_more width false bits _ range.0 λ i early.
+                let back : i + 0 ≡ i = omega only in
+                rw (is_low, same_width, in_low_part width i whole unknown early,
+                    moved_byte 0 i whole (omega only (early, range)), back)
+                  (covers_itself _))),
+        no_word extends)
+
+  pub pushes_from_float : {op : Op}
+      → Pushes old new op made
+      → op ≡ record (ideal Kind.FromFloat width 0 float 0 0) { class = width }
+      → Yields old new (the_word made) (as_word float width)
+        × Yields old new (the_word made) (the_word float)
+  pushes_from_float pushes same =
+      let pushed : Yields old new (the_word made) (as_word float width) =
+        yields_word _ pushes (has_any old float has) (rw same) λ it now less _ is_wanted.
+          let (bits, has_bits, valid, is_it) =
+            was_from_float it now (ideal Kind.FromFloat width 0 float 0 0) less refl is_wanted in
+          let few = (wide_range width valid.0).1 in
+          let fits : leb width 8 ≡ true = grind_qf only few in
+          (record {
+            found = less;
+            is_found = rw (same, is_it) (is_from_float it now _ bits refl valid has_bits);
+            has_class = rw (same, is_it, fits) (widened_ends width bits);
+            is_more = same_word less;
+          },
+            rw same few) in
+      (pushed, no_word pushed)

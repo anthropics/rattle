@@ -1,373 +1,120 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The methods of traits, impls and signatures.
+//! An item's parameters and bounds.
 
-ghost { from Rattle.types.specs.Closure.Mentions use is_foreign };
-
-use crate::item::{
-    GhostMembers, Impl, Implementation, Inline, Origin, Owner, Part, Receiver, Signature, Trait,
+ghost {
+  from Rattle.types.specs.Formats.Items.ItemParametersOutlives use format as format_of_Outlives
 };
-use crate::{List, Ty};
-use base::{ItemId, Name};
+ghost {
+  from Rattle.types.specs.Formats.Items.ItemParametersParameter use format as format_of_Parameter
+};
 
-impl Trait {
-    pub fn new(
-        is_marker: bool,
-        is_unsafe: bool,
-        parts: Vec<Part>,
-        methods: Vec<ItemId>,
-        constants: Vec<ItemId>,
-    ) -> Self
-        ensures { result.parts ≡ parts }
-    {
-        Trait {
-            is_marker,
-            is_unsafe,
-            ghosts: GhostMembers::Absent,
-            has_contracts: false,
-            parts: List::from_vec(parts),
-            methods: List::from_vec(methods),
-            constants: List::from_vec(constants),
-            final_methods: List::new(),
-            inner_bounds: List::new(),
-        }
-    }
+use crate::{Lifetime, Ty};
+use base::Name;
+use encoding::{DecodeError, DecodeErrorKind, Decoder, Encode, Encoder};
 
-    /// Whether it has no table at run time.
-    pub fn is_marker(&self) -> bool
-        ensures { result ≡ self.now.is_marker }
-    {
-        self.is_marker
-    }
+#[derive(Drop, PartialEq)]
+pub enum Parameter {
+    Type(Name),
+    Const(Name),
+    /// A witness that this bound holds.
+    Witness(Ty),
+}
 
-    pub fn is_unsafe(&self) -> bool {
-        self.is_unsafe
-    }
+impl Clone for Parameter {
+    ghost { from Rattle.core.specs.Traits.Clone use always };
 
-    pub fn ghosts(&self) -> GhostMembers {
-        self.ghosts
-    }
+    ghost is_clone = { λ it clone. clone ≡ it };
+    ghost exact = { always };
 
-    /// Whether it has any ghost member, or a method with a clause.
-    pub fn has_contracts(&self) -> bool {
-        self.has_contracts
-    }
-
-    pub fn set_ghosts(&mut self, ghosts: GhostMembers, has_contracts: bool)
-        ensures { self.new.parts ≡ self.old.parts }
-    {
-        self.ghosts = ghosts;
-        self.has_contracts = has_contracts;
-    }
-
-    /// `Self`, then the associated types and families, and then the witnesses.
     #[total]
-    pub fn parts(&self) -> &[Part]
-        ensures { result.now ≡ self.now.parts }
-    {
-        self.parts.as_slice()
-    }
-
-    pub fn part_count(&self) -> u32
-        ensures { result ≡ length self.now.parts }
-    {
-        self.parts.len()
-    }
-
-    /// Those in its table.
-    pub fn methods(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.methods }
-    {
-        self.methods.as_slice()
-    }
-
-    pub fn constants(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.constants }
-    {
-        self.constants.as_slice()
-    }
-
-    pub fn final_methods(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.final_methods }
-    {
-        self.final_methods.as_slice()
-    }
-
-    pub fn set_final_methods(&mut self, methods: Vec<ItemId>)
-        ensures { self.new.parts ≡ self.old.parts }
-    {
-        self.final_methods = List::from_vec(methods);
-    }
-
-    /// The parts that are written inside its bounds on `Self` and on its own associated types, as in
-    /// `trait Show: Iterator<Item: Display>`. Its impls have to meet them, and its users may assume them.
-    pub fn inner_bounds(&self) -> &[u32] {
-        self.inner_bounds.as_slice()
-    }
-
-    pub fn set_inner_bounds(&mut self, parts: Vec<u32>)
-        ensures { self.new.parts ≡ self.old.parts }
-    {
-        self.inner_bounds = List::from_vec(parts);
+    fn clone(&self) -> Self {
+        match self {
+            Parameter::Type(name) => Parameter::Type(name.clone()),
+            Parameter::Const(name) => Parameter::Const(name.clone()),
+            Parameter::Witness(bound) => Parameter::Witness(*bound),
+        }
     }
 }
 
-impl Impl {
-    pub fn new(self_ty: Ty, implements: Option<Ty>, members: Vec<ItemId>, origin: Origin) -> Self
-        ensures {
-            (result.self_ty ≡ self_ty)
-            × (result.implements ≡ implements)
-            × (length result.witnesses ≡ 0)
-        }
-    {
-        Impl {
-            self_ty,
-            implements,
-            members: List::from_vec(members),
-            origin,
-            name: None,
-            namesakes: List::new(),
-            witnesses: List::new(),
-            unsized_trait: None,
-            wide_heads: List::new(),
-        }
-    }
-
-    #[total]
-    pub fn self_ty(&self) -> Ty
-        ensures { result ≡ self.now.self_ty }
-    {
-        self.self_ty
-    }
-
-    /// A bound that fixes every associated type, unless the impl is inherent.
-    #[total]
-    pub fn implements(&self) -> Option<Ty>
-        ensures { result ≡ self.now.implements }
-    {
-        self.implements
-    }
-
-    /// Its functions and constants, in written order.
-    pub fn members(&self) -> &[ItemId]
-        ensures { result.now ≡ self.now.members }
-    {
-        self.members.as_slice()
-    }
-
-    pub fn origin(&self) -> Origin
-        ensures { result ≡ self.now.origin }
-    {
-        self.origin
-    }
-
-    /// The trait of `impl Trait for str` or `for [T]`. Neither is a type, so this is no witness. It is an
-    /// inherent impl of the shared reference, whose members are found only through the trait.
-    pub fn unsized_trait(&self) -> Option<ItemId> {
-        self.unsized_trait
-    }
-
-    /// What the pointers in its header would be if a `?Sized` parameter had no size.
-    pub fn wide_heads(&self) -> &[ItemId] {
-        self.wide_heads.as_slice()
-    }
-
-    /// A default impl has none.
-    pub fn name(&self) -> Option<&Name> {
-        self.name.as_ref()
-    }
-
-    /// For each of its trait's parts that is a witness. The trait solver adds them.
-    #[total]
-    pub fn witnesses(&self) -> &[(u32, Ty)]
-        ensures { result.now ≡ self.now.witnesses }
-    {
-        self.witnesses.as_slice()
-    }
-
-    pub(super) fn copy(&self) -> Self
-        ensures { result ≡ self.now }
-    {
-        self.clone()
-    }
-
-    pub fn set_name(&mut self, name: Name, namesakes: Vec<ItemId>)
-        ensures {
-            (self.new.self_ty ≡ self.old.self_ty)
-            × (self.new.implements ≡ self.old.implements)
-            × (self.new.witnesses ≡ self.old.witnesses)
-        }
-    {
-        self.name = Some(name);
-        self.namesakes = List::from_vec(namesakes);
-    }
-
-    pub fn set_unsized(&mut self, unsized_trait: Option<ItemId>, wide_heads: Vec<ItemId>)
-        ensures {
-            (self.new.self_ty ≡ self.old.self_ty)
-            × (self.new.implements ≡ self.old.implements)
-            × (self.new.witnesses ≡ self.old.witnesses)
-        }
-    {
-        self.unsized_trait = unsized_trait;
-        self.wide_heads = List::from_vec(wide_heads);
-    }
-
-    pub fn set_members(&mut self, members: Vec<ItemId>)
-        ensures {
-            (self.new.self_ty ≡ self.old.self_ty)
-            × (self.new.implements ≡ self.old.implements)
-            × (self.new.witnesses ≡ self.old.witnesses)
-        }
-    {
-        self.members = List::from_vec(members);
+impl Parameter {
+    /// Whether it was written as `impl Trait`, so that no path can give it an argument.
+    pub fn is_impl_trait(&self) -> bool {
+        matches!(self, Parameter::Type(name) if name.as_str().starts_with("impl-"))
     }
 }
 
-impl Signature {
-    pub fn new(
-        owner: Owner,
-        receiver: Option<Receiver>,
-        ty: Ty,
-        implementation: Implementation,
-        is_async: bool,
-        inline: Inline,
-    ) -> Self
-        ensures { result.ty ≡ ty }
-    {
-        Signature {
-            owner,
-            receiver,
-            ty,
-            implementation,
-            is_async,
-            is_const: false,
-            is_test_with_result: false,
-            inline,
-            is_extern_c: false,
-            export: None,
-            is_asm: false,
-            is_cold: false,
-        }
-    }
+impl Encode for Parameter {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
 
-    pub fn owner(&self) -> Owner
-        ensures { result ≡ self.now.owner }
-    {
-        self.owner
-    }
+    ghost format = { format_of_Parameter };
 
-    pub fn receiver(&self) -> Option<Receiver> {
-        self.receiver
-    }
-
-    /// A `Function` that binds nothing. Its first parameter is the receiver, if there is one.
     #[total]
-    pub fn ty(&self) -> Ty
-        ensures { result ≡ self.now.ty }
-    {
-        self.ty
-    }
-
-    /// Whether one is written. In a trait, that is the method's default.
-    pub fn has_body(&self) -> bool {
-        self.implementation == Implementation::Written
-    }
-
-    pub fn implementation(&self) -> &Implementation
-        ensures { result.now ≡ self.now.implementation }
-    {
-        &self.implementation
-    }
-
-    /// If so, the result in `ty` is the future.
-    pub fn is_async(&self) -> bool
-        ensures { result ≡ self.now.is_async }
-    {
-        self.is_async
-    }
-
-    pub fn is_const(&self) -> bool {
-        self.is_const
-    }
-
-    pub fn with_const(mut self, is_const: bool) -> Self
-        ensures { result.ty ≡ self.ty }
-    {
-        self.is_const = is_const;
-        self
-    }
-
-    pub fn with_test_result(mut self, is_test_with_result: bool) -> Self
-        ensures { result.ty ≡ self.ty }
-    {
-        self.is_test_with_result = is_test_with_result;
-        self
-    }
-
-    /// Whether it is an `extern "C" fn`, or in an `extern "C"` block.
-    pub fn is_extern_c(&self) -> bool
-        ensures { result ≡ self.now.is_extern_c }
-    {
-        self.is_extern_c
-    }
-
-    /// The symbol that foreign code calls it by.
-    pub fn export(&self) -> Option<&Name> {
-        self.export.as_ref()
-    }
-
-    pub fn make_extern_c(&mut self, export: Option<Name>)
-        ensures { (self.new.owner ≡ self.old.owner) × (self.new.ty ≡ self.old.ty) }
-    {
-        self.is_extern_c = true;
-        self.export = export;
-    }
-
-    /// If so, its body is the reference for some machine code.
-    pub fn is_asm(&self) -> bool {
-        self.is_asm
-    }
-
-    pub fn with_asm(mut self, is_asm: bool) -> Self
-        ensures { result.ty ≡ self.ty }
-    {
-        self.is_asm = is_asm;
-        if is_asm {
-            self.inline = Inline::Never;
+    fn encode(&self, out: &mut Encoder) {
+        match self {
+            Parameter::Type(it) => {
+                0u8.encode(out);
+                it.encode(out);
+            }
+            Parameter::Const(it) => {
+                1u8.encode(out);
+                it.encode(out);
+            }
+            Parameter::Witness(it) => {
+                2u8.encode(out);
+                it.encode(out);
+            }
         }
-        self
     }
 
-    pub fn is_foreign(&self) -> bool
-        ensures { result ≡ is_foreign self.now.implementation }
-    {
-        matches!(
-            &self.implementation,
-            Implementation::C(_) | Implementation::Rust(_) | Implementation::Pointed
-        )
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        match u8::decode(input)? {
+            0 => Ok(Parameter::Type(Name::decode(input)?)),
+            1 => Ok(Parameter::Const(Name::decode(input)?)),
+            2 => Ok(Parameter::Witness(Ty::decode(input)?)),
+            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Outlives {
+    Lifetime { longer: Lifetime, shorter: Lifetime },
+    Type(Ty, Lifetime),
+}
+
+impl Encode for Outlives {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Outlives };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        match self {
+            Outlives::Lifetime { longer, shorter } => {
+                0u8.encode(out);
+                longer.encode(out);
+                shorter.encode(out);
+            }
+            Outlives::Type(first, second) => {
+                1u8.encode(out);
+                first.encode(out);
+                second.encode(out);
+            }
+        }
     }
 
-    pub fn set_implementation(&mut self, implementation: Implementation)
-        ensures { self.new.ty ≡ self.old.ty }
-    {
-        self.implementation = implementation;
-    }
-
-    pub fn inline(&self) -> Inline {
-        self.inline
-    }
-
-    /// Whether it is marked as seldom called.
-    pub fn is_cold(&self) -> bool {
-        self.is_cold
-    }
-
-    pub fn with_cold(mut self, is_cold: bool) -> Self
-        ensures { result.ty ≡ self.ty }
-    {
-        self.is_cold = is_cold;
-        self
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        match u8::decode(input)? {
+            0 => Ok(Outlives::Lifetime {
+                longer: Lifetime::decode(input)?,
+                shorter: Lifetime::decode(input)?,
+            }),
+            1 => Ok(Outlives::Type(Ty::decode(input)?, Lifetime::decode(input)?)),
+            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+        }
     }
 }

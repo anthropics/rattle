@@ -1,370 +1,319 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-import X86Run.Fast.Guest
-import X86Run.Fast.SplitMix64
+import X86.Chip.Claim
+import X86.Proofs.Bare
+import X86.Proofs.Monad
 
-/-! Advance one processor by many steps of the machine. A step here answers one request, retires
-an instruction, or fetches and decodes a whole one. What is rare is left to the interpreter. -/
+/-! Fetching a whole instruction: what the cycle becomes once every byte has been answered. -/
 namespace X86.Fast
-open Decode
-variable {n : Nat} {cfg : Config n} {σ : Type} [Ram σ]
+open Decode Sem
+variable {α β : Type}
 
-structure Policy where
-  /-- How many times in 1000 a choice is taken. -/
-  wild : Choice → Nat
-  /-- How many steps in 1000 empty the oldest place of the queue. -/
-  drain : UInt64
-  /-- How long the store buffer may grow, and how many page walks are kept. -/
-  (depth walks : Nat)
-  /-- Every choice is 0. -/
-  calm : Bool := false
+/-- The first tree becomes the second by answers that satisfy `ok`. -/
+inductive Leads (ok : (q : Req) → q.Ans → Prop) : Prog α → Prog α → Prop
+  | refl (t) : Leads ok t t
+  | ask {q k a t} (answer : ok q a) (rest : Leads ok (k a) t) : Leads ok (.ask q k) t
 
-/-- A value for a number that the model leaves open. One that may be a length is kept under 16. -/
-def number (x : UInt64) (bound : Nat) (small : Bool) : Nat :=
-  if small || (256 ≤ bound && bound < 4095) then (x % 16).toNat
-  else if bound < 2 ^ 30 then (x >>> 2).toNat
-  else (List.range (bound.log2 / 64)).foldl (fun v k => v <<< 64 + (mix (x + k.toUInt64)).toNat)
-    x.toNat
+variable {ok : (q : Req) → q.Ans → Prop}
 
-@[specialize] def parse (ram : σ) (a : Nat) : Parser Instr → Nat → Option (List Byte × Instr)
-  | .ret x, _ => some ([], x)
-  | .next k, left + 1 =>
-    let b := Ram.get ram a
-    (parse ram (a + 1) (k b) left).map fun y => (b :: y.1, y.2)
-  | _, _ => none
+theorem Leads.bind {t : Prog α} {a} {f : α → Prog β} {u} (h : Leads ok t (.ret a))
+    (next : Leads ok (f a) u) : Leads ok (t.bind f) u := by
+  generalize e : Prog.ret a = d at h
+  induction h with
+  | refl => subst e; exact next
+  | ask x _ ih => exact .ask x (ih e)
 
-theorem parse_sound {ram : σ} {a p left y} (h : parse ram a p left = some y) :
-    p.run y.1 = some y.2 := by
-  induction left generalizing a p y with
-  | zero => cases p <;> cases h; rfl
-  | succ left ih =>
-    cases p with
-    | ret => cases h; rfl
-    | next k =>
-      obtain ⟨z, g, rfl⟩ := Option.map_eq_some_iff.1 h
-      exact @ih _ _ z g
-    | _ => cases h
+def codeAccess (r : Regs) : Access :=
+  ⟨.execute, if r.inUserMode then .user else .supervisor r.systemFlags.ac, r.addressWidth⟩
 
-variable (policy : Policy) (i : Fin n) (cpu : CpuModel)
+/-- The code segment maps this offset to itself. -/
+def flatAt (r : Regs) (la : Bits 64) : Bool :=
+  Segmentation.canonical r la && !Segmentation.lassViolation r (codeAccess r) la 1 &&
+    (r.in64BitMode || (r.cs.base == 0#64 && r.cs.contains 0 (2 ^ 32 - 1) && la.toNat < 2 ^ 32))
 
-@[specialize] def decodeAt (cfg : Config n) (ram : σ) (mode : Mode) (apx : Bool) (a : Nat) :
-    Option (Decoded cfg) :=
-  match h : parse ram a (decode ⟨cfg.cpu i, mode, apx, false⟩) maxLength with
-  | some y => some ⟨i, mode, apx, y.1, y.2, y.1.length, rfl, parse_sound h⟩
-  | none => none
+/-- The bytes can be fetched from `la` on. -/
+def Fetches (ok : (q : Req) → q.Ans → Prop) (code : PAddr × Byte → Prop) (r : Regs) (la : Bits 64) :
+    List Byte → Prop
+  | [] => True
+  | b :: rest =>
+    flatAt r la = true ∧
+      (∃ a, ok (.translate la (codeAccess r)) (.ok a) ∧ code (a, b)) ∧
+      Fetches ok code r (la + 1#64) rest
 
-@[inline] def Decoded.fits (d : Decoded cfg) (v : View cfg σ) (a : Nat) : Bool :=
-  d.core == i && d.mode == v.regs.mode && d.apx == apxOn v.regs && holds v.ram a d.bytes
+/-- Bytes that are `code` can be fetched together. -/
+def Reads (ok : (q : Req) → q.Ans → Prop) (code : PAddr × Byte → Prop) : Prop :=
+  ∀ block : Bytes, (∀ y ∈ block, code y) → ok (.fetch block.loc) (some (block.map (·.2)))
 
-/-- Start the model's instruction cycle, which fetches one byte at a time. -/
-@[inline] def View.startSlowly (v : View cfg σ) : View cfg σ :=
-  { v with status := .running .instruction (x86Isa cpu v.regs .instruction) }
+variable {code : PAddr × Byte → Prop} {held : Bytes}
 
-/-- Run the instruction at physical address `a` if the memo has it, or else decode it. -/
-@[inline] def View.startAt (v : View cfg σ) (a : Nat) (mapped : Nat → Bool) : View cfg σ :=
-  let place := (a + i.val * 40503) % v.memo.size
-  match (v.memo.getD place none).filter (·.fits i v a) with
-  | some d =>
-    if v.regs.rip.toNat % 4096 + d.length ≤ 4096 && mapped d.length && v.settled a d.length then
-      let rest := afterFullFetch cpu v.regs d.instr (Bits.ofNat 64 d.length)
-      { v with status := .running .instruction rest }
-    else v.startSlowly cpu
-  | none =>
-    match decodeAt i cfg v.ram v.regs.mode (apxOn v.regs) a with
-    | some d => { v with memo := v.memo.setIfInBounds place (some d) }
-    | none => v.startSlowly cpu
+theorem wrap64 (x : Bits 64) : Size32Up.wrap .b64 x = x := by simp [Size32Up.wrap, Bits.zext]
 
-/-- The processor can take an event before its next instruction. The first test only saves
-time. -/
-@[inline] def interrupted (c : Processor) : Bool :=
-  let a := c.apic
-  (a.irr != 0#256 || a.extIntPending.isSome || a.priorityRaced || a.nmiPending || a.initPending ||
-    a.doorbell || c.regs.cr4.uintr) &&
-    (c.nmiOrInitReady || c.interruptReady || (c.regs.takesUser a && c.regs.uintr.pending))
-
-/-- `interrupted` is true whenever the processor may take an event between instructions. -/
-theorem interrupted_of_accept {c : Processor} {p e a} (ready : c.status = .ready)
-    (allowed : c.status.accepts e) (h : Accept p c.regs c.apic e a) : interrupted c := by
-  have busy {v} (h : c.apic.deliverable = some v) : c.apic.irr ≠ 0#256 := fun zero => by
-    simp [Apic.deliverable, VectorSet.highest, zero] at h
-  unfold interrupted Processor.nmiOrInitReady Processor.initOrDivertedReady
-    Processor.interruptReady
-  cases h
-  case diverted x on =>
-    have : Arrival.all.any fun x => c.status.accepts (.diverted x) && c.regs.diverts c.apic x :=
-      List.any_eq_true.2 ⟨x, by cases x <;> decide, by simp [allowed, on]⟩
-    rw [ready] at allowed
-    cases found : c.apic.deliverable <;> cases x <;> cases allowed <;>
-      simp only [Regs.diverts, Regs.arrived, Apic.raced] at on <;> grind
-  all_goals grind [Apic.raced, Regs.takesUser, Status.accepts]
-
-@[inline] def View.start (v : View cfg σ) : View cfg σ :=
-  if interrupted v.core then { v with blocked := true }
-  else if plain v.regs && flatAt v.regs v.regs.rip && owesNothing v.regs v.apic then
-    match held v.tlb v.regs v.regs.rip (codeAccess v.regs) with
-    | some w =>
-      match address cfg.isRam v.regs.rip w with
-      | .ok a => v.startAt i cpu a (a % 4096 + · ≤ 4096)
-      | _ => v.startSlowly cpu
-    | none =>
-      match pair cpu v.guest v.regs.paging v.regs.rip (codeAccess v.regs) with
-      | some p =>
-        match through cpu cfg.isRam v.regs.paging v.regs.rip (codeAccess v.regs) p with
-        | some a => v.startAt i cpu a (spans cpu cfg.isRam v.regs.paging (codeAccess v.regs) p v.regs.rip a)
-        | none => v.startSlowly cpu
-      | none => v.startSlowly cpu
-  else v.startSlowly cpu
-
-def marked (copies : List Prefetched) (kind : StoreKind) (loc : Unit → Loc) : List Prefetched :=
-  if copies.isEmpty then copies else
-    let loc := loc ()
-    copies.map (·.note kind loc)
-
-@[inline] def View.answer (v : View cfg σ) (seed : UInt64) (entry : EntryPoint) :
-    (q : Req) → (q.Ans → Prog Regs) → View cfg σ
-  | .any bound, k =>
-    let n := if policy.calm then 0 else number (mix seed) bound v.small
-    { v with status := .running entry (k (n % (bound + 1)))
-             small := false }
-  | .choice x, k =>
-    let b := (cfg.profile x).pick ((mix seed % 1000).toNat < policy.wild x)
-    { v with status := .running entry (k b), small := true }
-  | .translate la acc, k =>
-    match held v.tlb v.regs la acc with
-    | some w => { v with status := .running entry (k (address cfg.isRam la w)) }
-    | none =>
-      match (pair cpu v.guest v.regs.paging la acc).bind (through cpu cfg.isRam v.regs.paging la acc) with
-      | some a => { v with status := .running entry (k (.ok a)) }
-      | none => v.fill cpu policy.walks la acc
-  | .fetch loc, k =>
-    if v.settled 0 0 && loc.all (v.settled · 1) then
-      { v with status := .running entry (k (some (loc.map (Ram.get v.ram)))) }
-    else { v with blocked := true }
-  | .load loc, k =>
-    let a := loc.headD 0
-    let close := near v.queue a loc.length
-    if !isRun a loc then { v with blocked := true }
-    else if canLoad cfg.profile close loc then
-      { v with status := .running entry (k (seen v.ram close a loc.length)) }
-    else v.dequeue
-  | .store kind bytes, k =>
-    if policy.depth < v.queue.length then v.dequeue else
-    { v with status := .running entry (k ()), queue := v.queue ++ [.of (.write kind bytes)]
-             copies := marked v.copies kind fun _ => bytes.loc }
-  | .rmw .lock loc f, k =>
-    let a := loc.headD 0
-    if !v.queue.isEmpty then v.dequeue
-    else if isRun a loc then
-      let old := seen v.ram [] a loc.length
-      { v with status := .running entry (k old), ram := Ram.write v.ram (loc.place (f old))
-               copies := marked v.copies .plain fun _ => loc }
-    else { v with blocked := true }
-  | .fence (.buffered .endString), k =>
-    { v with status := .running entry (k ()), queue := v.queue ++ [.of (.fence .endString)] }
-  -- A jump keeps the copies that non-temporal stores outdated. SDM 1 10.4.6.2.
-  | .fence .discardRewritten, k =>
-    { v with status := .running entry (k ())
-             copies := v.copies.filter fun x => !x.rewritten || x.streamed }
-  | .persist f, k => { v with status := .running entry (k ()), regs := f v.regs }
-  | .virt (.isRam a), k => { v with status := .running entry (k (cfg.isRam a)) }
-  | .virt (.notify _), k => { v with status := .running entry (k ()) }
-  | _, _ => { v with blocked := true }
-
-@[inline] def View.step (v : View cfg σ) (seed : UInt64) : View cfg σ :=
-  if policy.drain != 0 && !v.queue.isEmpty && mix (seed + 1) % 1000 < policy.drain then
-    v.dequeue
-  else match v.status with
-  | .ready => v.start i cpu
-  | .running _ (.ret r) =>
-    { v with regs := r, status := .ready, retired := v.retired + 1, small := false }
-  | .running entry (.ask q k) => v.answer policy cpu seed entry q k
-  | _ => { v with blocked := true }
-
-/-- Also returns the fuel left. The view is passed by parts so that it is not allocated. -/
-@[specialize] def burst (regs : Regs) (status : Status) (tlb : Tlb) (apic : Apic) (guest : GuestTlb) (ram : σ)
-    (queue : List Slot) (copies : List Prefetched) (memo : Memo cfg) (retired : UInt64)
-    (small blocked : Bool)
-    (seed : UInt64) : (fuel : Nat) → View cfg σ × Nat
-  | 0 => (⟨regs, status, tlb, apic, guest, ram, queue, copies, memo, retired, small, blocked⟩, 0)
-  | fuel + 1 =>
-    if blocked then
-      (⟨regs, status, tlb, apic, guest, ram, queue, copies, memo, retired, small, true⟩, fuel + 1)
-    else
-      match View.step policy i cpu
-        ⟨regs, status, tlb, apic, guest, ram, queue, copies, memo, retired, small, false⟩ seed with
-      | ⟨regs, status, tlb, apic, guest, ram, queue, copies, memo, retired, small, blocked⟩ =>
-        burst regs status tlb apic guest ram queue copies memo retired small blocked
-          (seed + 0x9E3779B97F4A7C15) fuel
-
-variable {policy i} {s : X86Machine n} {v : View cfg σ}
-
-theorem Next.startSlowly (ready : v.status = .ready) : Next s i v (v.startSlowly (cfg.cpu i)) :=
-  .alone (.start ready) rfl
-
-theorem Next.startAt {a mapped} (ready : v.status = .ready)
-    (ok : (plain v.regs && flatAt v.regs v.regs.rip && owesNothing v.regs v.apic) = true)
-    (maps : ∀ size, v.regs.rip.toNat % 4096 + size ≤ 4096 → mapped size = true →
-      Maps s i v v.regs.rip a size) : Next s i v (v.startAt i (cfg.cpu i) a mapped) := by
-  unfold View.startAt
-  dsimp only
-  split
-  next d hit =>
+theorem nextByte_leads {env r b a} (flat : flatAt r r.rip = true)
+    (found : ok (.translate r.rip (codeAccess r)) (.ok a))
+    (reads : Reads ok code) (new : ∀ y ∈ (a, b) :: held, code y) :
+    ∃ block, (∀ y ∈ block, code y) ∧ Leads ok (nextByte held env r)
+      (.ret (some (b, block), { r with rip := r.rip + 1#64 })) := by
+  have ⟨reached, mode⟩ := Bool.and_eq_true_iff.1 flat
+  have ⟨canonical, allowed⟩ := Bool.and_eq_true_iff.1 reached
+  simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at mode
+  have range : Segmentation.canonicalRange r r.rip 1 = true := by
+    simp [Segmentation.canonicalRange, Segmentation.lastByte, canonical]
+  have wrap : r.addressWidth.wrap r.rip = r.rip := by
+    unfold Regs.addressWidth
     split
-    case isFalse => exact .startSlowly ready
-    rename_i room
-    have fits := (Option.filter_eq_some_iff.1 hit).2
-    have fed := d.fed
-    simp only [Decoded.fits, d.counted, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at *
-    rw [fits.1.1.1, fits.1.1.2, fits.1.2] at fed
-    exact .trans (.startSlowly ready) (isa_leads ok.1.1 fed (fetches
-      ⟨Nat.le_refl _, Nat.le_refl _⟩ (maps _ room.1.1 room.1.2) ok.1.2 fits.2 room.1.1)
-      (reads room.2) ok.2
-      fun _ _ => .alone (.answer rfl .readApic) rfl).next
-  next =>
-    split
-    · exact .refl
-    · exact .startSlowly ready
-
-theorem Next.start (ready : v.status = .ready) : Next s i v (v.start i (cfg.cpu i)) := by
-  unfold View.start
-  split
-  · exact .refl
-  split
-  case isFalse => exact .startSlowly ready
-  rename_i ok
-  split
-  next found =>
-    split
-    next mapped =>
-      exact .startAt ready ok fun _ room frame =>
-        (held_sound found).maps mapped room (of_decide_eq_true frame)
-    next => exact .startSlowly ready
-  next =>
-    split
-    next found =>
-      split
-      · exact .startAt ready ok fun _ _ spans => (pair_sound found).maps spans
-      · exact .startSlowly ready
-    next => exact .startSlowly ready
-
-theorem marked_eq (copies kind loc) :
-    marked copies kind loc = copies.map (·.note kind (loc ())) := by
-  cases copies <;> rfl
-
-theorem Next.answer {seed entry q k} (asking : v.status = .running entry (.ask q k)) :
-    Next s i v (v.answer policy (cfg.cpu i) seed entry q k) := by
-  have quiet {a} (h : Quiet s i v q a) : Next s i v { v with status := .running entry (k a) } := by
-    have := h entry k
-    rwa [← asking] at this
-  unfold View.answer
-  split
-  · exact .alone (.answer asking (.any (Nat.le_of_lt_succ (Nat.mod_lt _ (Nat.succ_pos _))))) rfl
-  · exact .alone (.answer asking (.choice (Policy.admits_pick _ _))) rfl
-  · split
-    next h => exact quiet (held_sound h).quiet
-    next =>
-      split
-      next h =>
-        obtain ⟨_, found, h⟩ := Option.bind_eq_some_iff.1 h
-        exact quiet ((pair_sound found).quiet h)
-      next => exact .fill
-  · split
+    · exact wrap64 _
     next h =>
-      have ⟨keeps, h⟩ := Bool.and_eq_true_iff.1 h
-      exact quiet (quiet_fetch (settled_keeps keeps) fun x m =>
-        ⟨x, 1, List.all_eq_true.1 h x m, Nat.le_refl _, Nat.lt_succ_self _⟩)
-    next => exact .refl
-  · extract_lets a close
+      have := (mode.resolve_left h).2
+      simp only [Size32Up.wrap, Bits.zext, BitVec.toNat_eq, BitVec.toNat_setWidth, Bits.toNat,
+        Size32Up.size, Size.bits] at *
+      omega
+  have start : Segmentation.start r .cs r.rip = r.rip := by
+    rcases mode with h | h <;> simp [Segmentation.start, wrap, h, Segmentation.longModeBase, Regs.segment]
+  have segment : Segmentation.linear r .cs r.rip 1 .execute = .ret r.rip := by
+    unfold Segmentation.linear
     split
-    · exact .refl
-    rename_i run
-    have run := isRun_eq (by simpa using run)
+    · simp [Segmentation.flat, Segmentation.checked, start, range]
+    next h =>
+      have ⟨⟨_, whole⟩, low⟩ := mode.resolve_left fun long => h (beq_iff_eq.1 long)
+      have : r.cs.contains r.rip.toNat r.rip.toNat = true := by
+        unfold Segment.contains at *
+        split at whole <;> simp at * <;> omega
+      simp [Segmentation.segmented, Prog.showsIf, Regs.segment, this, Segment.allows, start, bind,
+        pure, Prog.bind]
+  have e : linearAddress .cs r.rip 1 .execute env r = .ret (r.rip, r) := by
+    simp [linearAddress, bind, pure, regs, lift, Prog.bind, segment, when]
+  have access : programAccess .execute env r = .ret (codeAccess r, r) := rfl
+  have half : checkLass .cs r.rip 1 .execute env r = .ret ((), r) := by
+    simp only [checkLass, bind, regs, Prog.bind, access, Bool.not_eq_true' _ ▸ allowed]
+    rfl
+  rw [← wrap] at found
+  have new : ∀ y ∈ (a, b) :: if Physical.aligned a 8 then [] else held, code y := by
     split
-    next ok =>
-      refine .access (.answer asking .load) rfl (.load _ ?_ ?_)
-      · rw [Loc.place_loc, ← run]
-        exact canLoad_near View.queue_eq (run.symm ▸ ok)
-      · exact (Contents.holds_place rfl).2 ((seen_eq View.queue_eq rfl).trans (by rw [run]))
-    next => exact .dequeue
-  · split
-    · exact .dequeue
-    refine .access (.answer asking .store) rfl (.store ..) ?_
-    simp [View.memory, Memory.enqueue, Memory.setBuffer, Memory.noteWrites, Memory.setPrefetched,
-      set_set, get_set_self, marked_eq, entries, Slot.of]
-  · extract_lets a old
-    split
-    · exact .dequeue
-    rename_i empty
-    split
-    next run =>
-      refine .access (.answer asking .rmw) rfl (.rmw _ _ ?_ ?_) ?_
-      · simpa [Memory.canRmw, Memory.drained, View.queue_eq, entries] using empty
-      · rw [Loc.oldBytes_change]
-        exact (Contents.holds_place rfl).2 ((Ram.read_eq ..).trans (by rw [isRun_eq run]; rfl))
-      · simp only [View.memory, Memory.land, Memory.overwrite, Memory.noteWrites,
-          Memory.setPrefetched, Agent.isProcessor, BEq.rfl, Bool.and_self, if_true, set_set,
-          get_set_self, marked_eq, Ram.write_eq, Loc.newBytes_change]
-        simp [RmwKind.noticed, Loc.change, Function.comp_def]
-    next => exact .refl
-  · refine .access (.answer asking .fence) rfl (.buffered _) ?_
-    simp [View.memory, Memory.enqueue, Memory.setBuffer, set_set, get_set_self, entries, Slot.of]
-  · refine .access (.answer asking .fence) rfl .discardRewritten ?_
-    simp [View.memory, Memory.dropRewritten, Memory.setPrefetched, set_set, get_set_self]
-  · exact .alone (.answer asking .persist) rfl
-  · exact .alone (e := .tau) (.answer asking (.virt (q := .isRam _))) rfl
-  · exact .alone (e := .tau) (.answer asking (.virt (q := .notify _))) rfl
-  · exact .refl
+    · exact fun y m => new y (List.mem_singleton.1 m ▸ .head _)
+    · exact new
+  simp only [nextByte, locateCode, translateLinear, fetchCode, bind, regs, Prog.bind, e, access,
+    half]
+  refine ⟨_, new, .ask found (.ask (reads _ new) ?_)⟩
+  simp only [Prog.bind, pure, modifyRegs, List.map_cons, List.drop_one, List.tail_cons, BEq.rfl]
+  exact .refl _
 
-theorem Next.step {seed} : Next s i v (v.step policy i (cfg.cpu i) seed) := by
-  unfold View.step
+theorem fetch_leads {env i} {bytes seen : List Byte} {p} {r : Regs} {la : Bits 64}
+    (fed : p.run bytes = some i) (h : Fetches ok code r la bytes)
+    (reads : Reads ok code) (old : ∀ y ∈ held, code y) :
+    Leads ok (fetch (fun _ _ => true) seen held p env { r with rip := la })
+      (.ret (some i, { r with rip := la + Bits.ofNat 64 bytes.length })) := by
+  induction bytes generalizing seen held p la with
+  | nil =>
+    cases p <;> cases fed
+    simp only [List.length_nil, BitVec.add_zero]
+    exact .refl _
+  | cons b rest ih =>
+    cases p with
+    | next k =>
+      obtain ⟨c, ⟨a, x, y⟩, h⟩ := h
+      have sum : la + Bits.ofNat 64 (rest.length + 1) = la + 1#64 + Bits.ofNat 64 rest.length := by
+        rw [Nat.add_comm, Bits.ofNat, BitVec.ofNat_add, BitVec.add_assoc]
+      rw [List.length_cons, sum]
+      have ⟨_, new, first⟩ := nextByte_leads (env := env) (r := { r with rip := la }) c x reads
+        (List.forall_mem_cons.2 ⟨y, old⟩)
+      rw [fetch]
+      exact .bind first (ih fed h new)
+    | _ => cases fed
+
+/-- Nothing to check before the fetch. -/
+def plain (r : Regs) : Bool :=
+  r.interruptShadow == .none && r.debug.dr7.enables == 0#8 && !r.trapPending &&
+    !r.systemFlags.vip && !r.efer.uaie && !r.virt.injected.isSome
+
+def apxOn (r : Regs) : Bool := r.cr4.osxsave && r.xcr0.apx
+
+def finish (i : Instr) (env : Env) (x : Unit × Regs) : Prog Regs :=
+  if x.2.systemFlags.tf || env.start.systemFlags.tf then
+    (singleStep i env.start env x.2).bind fun y => .ret y.2
+  else .ret x.2
+
+def advanced (r : Regs) (rip : Bits 64) : Regs :=
+  if r.systemFlags.rf then { r with rip := rip, systemFlags.rf := false }
+  else { r with rip := rip }
+
+/-- The cycle after its fetch. -/
+@[inline] def afterFetch (run : Instr → Sem Unit) (cpu : CpuModel) (r : Regs) (i : Instr)
+    (length : Bits 64) : Prog Regs :=
+  (run i ⟨cpu, r⟩ (advanced r (r.addressWidth.wrap (r.rip + length)))).bind (finish i ⟨cpu, r⟩)
+
+theorem unwatched {d : Debug} {w} (off : d.dr7.enables = 0#8) (kind : w ≠ .off) :
+    d.watching w = [] := by
+  simp [Debug.watching, Dr7.kind, off, Bits.lane, Bits.slice, Bits.zext, kind.symm]
+
+theorem cycle_leads {run cpu r i bytes} (quiet : plain r = true)
+    (fed : decodeBytes ⟨cpu, r.mode, apxOn r, false⟩ bytes = some i)
+    (h : Fetches ok code r r.rip bytes) (reads : Reads ok code)
+    {finish' : Regs → Option Instr → Sem Unit}
+    (runs : ∀ start, finish' start (some i) = i.runWithTrapsAs start (run i)) :
+    Leads ok ((cycleWith finish' fun _ _ _ => true).run cpu r)
+      (afterFetch run cpu r i (Bits.ofNat 64 bytes.length)) := by
+  simp only [plain, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at quiet
+  obtain ⟨⟨⟨⟨⟨shadow, off⟩, touched⟩, vip⟩, untagged⟩, -⟩ := quiet
+  have parser : dialectOf r ⟨cpu, r⟩ r = .ret (⟨cpu, r.mode, apxOn r, false⟩, r) := by
+    simp [dialectOf, untagged, apxOn, bind, pure, X86.Sem.cpu, Prog.bind]
+  have before : beforeFetch r ⟨cpu, r⟩ r = .ret ((), r) := by
+    simp [beforeFetch, checkBreakpoints, memoryBreakpoint, codeBreakpoint, bind, pure, regs,
+      dropUndefined, codeHits, breakpoints, comparedSlots, off,
+      showsIf, quirkIf, hitsAt, X86.Sem.cpu,
+      Prog.bind, unwatched off, when, shadow, touched, raiseIf, virtualInterruptDue, vip,
+      Bits.ofFlags]
+  have last (x : Unit × Regs) :
+      ((singleStep i r ⟨cpu, r⟩ x.2).bind fun y => .ret y.2) = finish i ⟨cpu, r⟩ x := by
+    unfold finish
+    split
+    · rfl
+    next h =>
+      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h
+      have : i.stepTrap r ⟨cpu, r⟩ x.2 = .ret (false, x.2) := by
+        simp only [Instr.stepTrap, bind, regs, Prog.bind]
+        simp only [h.1, h.2]
+        rfl
+      simp [singleStep, bind, pure, regs, Prog.bind, this, when]
+  have same (v : Bits 64) :
+      { r with rip := v, interruptShadow := .none, systemFlags.rf := false } =
+        advanced r v := by
+    unfold advanced
+    split
+    · rw [← shadow]
+    next rf => rw [← shadow, ← Bool.eq_false_iff.2 rf]
+  have wide (v : Bits 64) : Regs.addressWidth { r with rip := v } = r.addressWidth := rfl
+  have watch (v : Bits 64) :
+      watchingAccesses i.trapChoice (run i) ⟨cpu, r⟩ (advanced r v) =
+        run i ⟨cpu, r⟩ (advanced r v) := by
+    have idle (w) (kind : w ≠ .off) : (advanced r v).debug.watching w = [] := by
+      rw [← same]; exact unwatched off kind
+    have none : (advanced r v).debug.dr7.enables = 0#8 := by rw [← same]; exact off
+    have : activeBreakpoints ⟨cpu, r⟩ (advanced r v) = .ret (⟨[], [], []⟩, advanced r v) := by
+      simp [activeBreakpoints, breakpoints, comparedSlots, showsIf, quirkIf, none,
+        bind, pure, regs, X86.Sem.cpu, Prog.bind, idle]
+    simp only [watchingAccesses, bind, this, Prog.bind]
+    rfl
+  simp only [cycleWith, Sem.run, bind, regs, parser, Prog.bind, before,
+    Prog.bind_assoc]
+  refine .bind (fetch_leads fed h reads nofun) ?_
+  simp only [runs, Instr.runWithTrapsAs, bind, Prog.bind_assoc, modifyRegs, Prog.bind,
+    wide, same, watch, last]
+  exact .refl _
+
+/-- Nothing is owed to a guest or its host before the instruction. -/
+def owesNothing (r : Regs) (a : Apic) : Bool :=
+  match r.virt.mode with
+  | .vmxGuest g =>
+    !g.awaitsNmiWindow r && !g.beforeInterrupt r a.preemptionTimer && a.preemptionTimer != .expired &&
+      g.deepWait.isNone && !g.vmcs.has .instructionTimeout && g.timeout.isNone
+  | .svmGuest g => !g.owesEvent && !g.nmiDue r && !g.interruptDue r && !(r.mode == .wideV86)
+  | _ => true
+
+/-- Requests that guest mode only passes on. -/
+def passes : Req → Bool
+  | .translate _ _ | .fetch _ | .readApic => true
+  | _ => false
+
+theorem Fetches.passes {r la bytes} (h : Fetches ok code r la bytes) :
+    Fetches (fun q a => ok q a ∧ passes q = true) code r la bytes := by
+  induction bytes generalizing la with
+  | nil => trivial
+  | cons _ _ ih => exact have ⟨x, ⟨_, y, z⟩, h⟩ := h; ⟨x, ⟨_, ⟨y, rfl⟩, z⟩, ih h⟩
+
+theorem regs_bind {k : Regs → Sem α} {env r} : (regs >>= k) env r = k r env r := rfl
+
+theorem bind_apply {m : Sem α} {k : α → Sem β} {env r} :
+    (m >>= k) env r = (m env r).bind fun x => k x.1 env x.2 := rfl
+
+theorem supervise_leads {t u d env r a} {f : _ → Prog α} (calm : owesNothing r a = true)
+    (h : Leads (fun q a => ok q a ∧ passes q = true) t u) :
+    Leads ok ((Virt.supervise d t env r).bind f) ((Virt.supervise d u env r).bind f) := by
+  induction h with
+  | refl => exact .refl _
+  | @ask q k a _ x _ ih =>
+    have idle : Virt.onRequest d q env r = .ret ((), r) ∧
+        d.after q = d ∧ Virt.savedAfter r q = r := by
+      have := x.2
+      unfold passes at this
+      rw [Virt.onRequest, Virt.byGuest, regs_bind]
+      split at this <;> cases this <;> cases r.virt.mode <;> exact ⟨rfl, rfl, rfl⟩
+    have plain : Virt.answer q env r = ask q env r := by
+      unfold Virt.answer
+      split
+      · rw [regs_bind]
+        unfold owesNothing at calm
+        cases o : r.virt.mode <;> simp only [o, Bool.and_eq_true, Bool.not_eq_true'] at calm ⊢
+        simp only [VmxGuest.translate, Option.isNone_iff_eq_none.1 calm.2]
+        rfl
+      · rfl
+    rw [Virt.supervise, bind_apply, idle.1, idle.2.1, Prog.bind, bind_apply, plain]
+    refine .ask x.1 ?_
+    show Leads ok ((Virt.supervise d (k a) env (Virt.savedAfter r q)).bind f) _
+    rwa [idle.2.2]
+
+theorem started_eq {m env r a} (calm : owesNothing r a = true) :
+    Virt.started none m env r = Virt.supervised none m env r := by
+  unfold owesNothing at calm
+  rw [Virt.started, bind_apply, Virt.whenVmx, Virt.byGuest, regs_bind]
+  cases o : r.virt.mode <;> simp only [o, Bool.and_eq_true, Bool.not_eq_true'] at calm ⊢
+  case vmxGuest => rw [VmxGuest.startTimeout, regs_bind, calm.1.2]; rfl
+  all_goals rfl
+
+theorem boundary_leads {m : Sem Unit} {env} {r : Regs} {a u} {f : _ → Prog α}
+    (idle : owesNothing r a = true) (apic : ok .readApic a)
+    (h : Leads ok ((m env r).bind f) u) : Leads ok ((Virt.boundary none m env r).bind f) u := by
+  unfold owesNothing at idle
+  rw [Virt.boundary, Virt.byGuest, regs_bind]
+  cases o : r.virt.mode <;> simp only [o] at idle ⊢
+  case vmxGuest g =>
+    simp only [VmxGuest.beforeInterrupt, VmxGuest.beforeNmi, VmxGuest.beforeTimer,
+      VmxGuest.beforeInit, Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff, bne,
+      Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at idle
+    rw [VmxGuest.boundary, if_neg (by simp [idle]), regs_bind]
+    simp only [idle, Bool.false_eq_true, if_false]
+    show Leads ok (((g.exitIfDue >>= fun _ => m) env r).bind f) u
+    rw [bind_apply, VmxGuest.exitIfDue, regs_bind]
+    simp only [VmxGuest.expired, idle, Bool.and_false, Bool.false_and]
+    cases g.vmcs.has .preemption
+    · exact h
+    · refine .ask apic ?_
+      simp only [Prog.bind, pure, idle]
+      exact h
+  case svmGuest g =>
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at idle
+    rw [SvmGuest.boundary, regs_bind]
+    simp only [idle, Bool.false_eq_true, if_false]
+    exact h
+  all_goals exact h
+
+def afterFullFetch (cpu : CpuModel) (r : Regs) (i : Instr) (length : Bits 64) : Prog Regs :=
+  if r.runsPlainly then afterFetch Instr.run cpu r i length
+  else if r.virt.inGuest then
+    (Virt.supervise (.start .active) (afterFetch Virt.run cpu r i length)).run cpu r
+  else afterFetch Virt.run cpu r i length
+
+theorem isa_leads {cpu} {r : Regs} {i bytes a} (quiet : plain r = true)
+    (fed : decodeBytes ⟨cpu, r.mode, apxOn r, false⟩ bytes = some i)
+    (h : Fetches ok code r r.rip bytes) (reads : Reads ok code)
+    (idle : owesNothing r a = true) (apic : ok .readApic a) :
+    Leads ok (x86Isa cpu r .instruction) (afterFullFetch cpu r i (Bits.ofNat 64 bytes.length)) := by
+  have heard : r.mutesBreakpoints = false := by simp_all [plain, Regs.mutesBreakpoints]
+  unfold afterFullFetch
   split
-  · exact .dequeue
-  split
-  next h => exact .start h
-  next h => exact .alone (.commit h) rfl
-  next h => exact .answer h
-  next => exact .refl
-
-theorem Next.burst (seed fuel) : Next s i v (burst policy i (cfg.cpu i) v.regs v.status v.tlb v.apic
-    v.guest v.ram v.queue v.copies v.memo v.retired v.small v.blocked seed fuel).1 := by
-  induction fuel generalizing v seed with
-  | zero => exact .refl
-  | succ fuel ih =>
-    unfold Fast.burst
+  next bare => rw [x86Isa_plain bare]; exact cycle_leads quiet fed h reads fun _ => rfl
+  next other =>
+    rw [x86Isa, isaWithin, if_neg other, show r.before .instruction = r from rfl]
+    have loud (m : Sem Unit) : (Virt.muteBreakpoints >>= fun _ => m).run cpu r = m.run cpu r := by
+      simp only [Sem.run, Virt.muteBreakpoints, bind, regs, Prog.bind, heard]
+      rfl
     split
-    · exact .refl
-    · exact .trans (.step (v := { v with blocked := false })) (ih _)
-
-structure Advanced (cfg : Config n) (σ : Type) where
-  state : State n σ
-  memo : Memo cfg
-  /-- Not zero if the next step of the processor is for the interpreter. -/
-  left : Nat
-  retired : UInt64
-
-/-- Up to `fuel` steps of processor `i`. The memo must not be empty. -/
-@[specialize] def advance (policy : Policy) (i : Fin n) (fuel : Nat) (seed : UInt64)
-    (s : State n σ) (memo : Memo cfg) : Advanced cfg σ :=
-  if (s.cores.get i).readAhead.isSome then ⟨s, memo, 1, 0⟩ else
-  let ⟨cores, ⟨ram, queue, copies⟩, platform⟩ := s
-  let (c, a) := (cores.get i, Agent.processor i)
-  let (v, left) := burst policy i (cfg.cpu i) c.regs c.status c.tlb c.apic c.guestTlb ram
-    ((queue.get a).map .of) (copies.get a) memo 0
-    (c.status matches .running _ (.ask (.any _) _)) false seed fuel
-  ⟨⟨cores.set i v.core, ⟨v.ram, queue.set a (entries v.queue), copies.set a v.copies⟩, platform⟩,
-   v.memo, left + v.blocked.toNat, v.retired⟩
-
-theorem advance_reaches (policy : Policy) (i : Fin n) (fuel seed) (s : State n σ)
-    (memo : Memo cfg) : s.Reaches cfg (advance policy i fuel seed s memo).state := by
-  unfold advance
-  split
-  · exact .start
-  next none =>
-  have : (s.cores.get i).readAhead = .none := by simpa using none
-  refine Lts.Reachable.trans ?_
-    (Next.burst (s := s.machine) (v := ⟨_, _, _, _, _, _, _, _, _, _, _, _⟩) seed fuel)
-  simp only [View.machine, View.memory, State.machine, entries_of, set_get, View.core, ← this]
-  erw [set_get s.cores, set_get s.mem.prefetched]
-  exact .start
+    · rw [Sem.run, Virt.asGuest, started_eq idle, Virt.supervised, bind_apply, Virt.forgetInjected, regs_bind,
+        show r.virt.injected.isSome = false by simp_all [plain]]
+      refine supervise_leads idle (boundary_leads idle ⟨apic, rfl⟩ ?_)
+      simp only [Virt.afresh, bind, X86.Sem.cpu, regs, lift, modifyRegs, Prog.bind, Prog.bind_assoc,
+        Prog.bind_done]
+      exact (congrArg (Leads _ · _) (loud _)).mpr
+        (cycle_leads quiet fed h.passes (fun b x => ⟨reads b x, rfl⟩) fun _ => rfl)
+    · exact (congrArg (Leads _ · _) (loud _)).mpr (cycle_leads quiet fed h reads fun _ => rfl)
 
 end X86.Fast

@@ -1,220 +1,124 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reads the statements on vectors.
+//! Passes that change which way a run goes.
 
-ghost { from Rattle.flat.specs.Internal.Flow use KeepsFlow };
-ghost { from Rattle.flat.specs.Internal.Locals use GoesOn, GoesOnTo, HoldsExisting };
-ghost { from Rattle.flat.specs.Internal.Mir use Lists, ReadsValue };
-ghost {
-  from Rattle.flat.specs.Internal.Mir.Vectors use
-    FitsWork, HasLanes, IsFullAt, ListsNext, Looks, Makes, ReadsWork, sources_of
-};
-ghost { from Rattle.flat.specs.Internal.Operating.Lanes use IsSize };
-ghost { from Rattle.flat.specs.Internal.Types use HasWidth };
-ghost { from Rattle.mir.specs.Meaning use operand_of, vector_op_of };
-ghost { use RattleLanguage.Syntax as Mir };
+ghost { from Rattle.flat.specs.Deciding use Betters, IsReady };
+ghost { from Rattle.flat.specs.View use program_of };
+ghost { from Rattle.flat_rules.specs.Knowing use AreAvailable };
+ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::calls::passing;
-use crate::data::{Datum, Type, WORD};
-use crate::from_mir::Reader;
-use crate::lanes;
-use crate::lanes::Work;
-use crate::lanes::listed::on_arguments;
-use crate::lanes::tasks::are_alike;
-use mir::{Local, Mask, Operand, Rvalue, UnaryOp, VectorOp};
+mod available;
+mod dead_ends;
+pub mod decide;
+pub mod prune;
+pub mod recall;
+pub mod shortcut;
+pub mod thread;
+pub mod unroll;
 
-pub fn operation<level l>(
-    r: &mut Reader<'_, '_>,
-    local: Local,
-    op: VectorOp<'_>,
-    bytes: u32,
-) -> Datum
-where
-    l >= 1,
-    logic l
-    requires given { (local < length r.old.homes) × IsSize bytes }
-    requires exist { HoldsExisting r.old }
-    ensures meaning {
-        ReadsValue r.old r.new local (Mir.vector local (vector_op_of op)) result
-    }
-    ensures exists { GoesOnTo r.old r.new result }
-    ensures flows { KeepsFlow r.old.l.b r.new.l.b }
-{
-    match op {
-        VectorOp::FromArray(source) => r.operand(source),
-        VectorOp::ToArray(source) => r.operand(source),
-        VectorOp::Reinterpret(source) => r.operand(source),
-        VectorOp::EachLane(Rvalue::Operand(a)) => work_on(r, local, Work::Fills, a, a, a, bytes),
-        VectorOp::EachLane(Rvalue::Unary(UnaryOp::Not, _, a)) => {
-            work_on(r, local, Work::Complements, a, a, a, bytes)
+use crate::builder::Builder;
+use crate::promote::Promoter;
+use available::Ways;
+use decide::Decider;
+use flat_ir::Op;
+use limits::{ALWAYS_REBUILT, REBUILT_PER_WAY};
+use thread::Threader;
+
+#[derive(Drop)]
+pub struct Steering {
+    decider: Decider,
+    threader: Threader,
+    ways: Ways,
+}
+
+impl Steering {
+    pub fn new() -> Steering {
+        Steering {
+            decider: Decider::new(),
+            threader: Threader::new(),
+            ways: Ways::new(),
         }
-        VectorOp::EachLane(Rvalue::Binary(operator, _, a, b)) => {
-            work_on(r, local, Work::Computes(operator), a, b, b, bytes)
+    }
+
+    /// A way around a test knows more than the code that it copies, so another build folds it. This
+    /// says whether the builder still holds the function.
+    pub fn run<level l>(&mut self, promoter: &mut Promoter, b: &mut Builder) -> bool
+    where
+        l >= 1,
+        logic l
+        requires { IsReady b.old }
+        ensures { IsTrue result → Betters b.old b.new }
+    {
+        self.decider.run(b, true);
+        if !self.thread(promoter, b) {
+            return false;
         }
-        VectorOp::AllOnesIf(Rvalue::Binary(operator, _, a, b)) => {
-            work_on(r, local, Work::Tests(operator), a, b, b, bytes)
+        if !self.decider.has_waited() {
+            return true;
         }
-        VectorOp::ToBitmask(a) => work_on(r, local, Work::TakesSigns, a, a, a, bytes),
-        VectorOp::Select(Mask::TopBits(mask), a, b) => {
-            work_on(r, local, Work::Selects, mask, a, b, bytes)
+        self.decider.run(b, false);
+        self.build_for(self.decider.packed(), promoter, b)
+    }
+
+    fn thread<level l>(&mut self, promoter: &mut Promoter, b: &mut Builder) -> bool
+    where
+        l >= 1,
+        logic l
+        requires { IsReady b.old }
+        ensures { IsTrue result → Betters b.old b.new }
+    {
+        self.threader.run(b);
+        let ways = self.threader.ways_written();
+        self.build_for(ways.saturating_add(self.decider.packed()), promoter, b)
+    }
+
+    fn build_for<level l>(&mut self, gains: u32, promoter: &mut Promoter, b: &mut Builder) -> bool
+    where
+        l >= 1,
+        logic l
+        requires { IsReady b.old }
+        ensures { IsTrue result → Betters b.old b.new }
+    {
+        if !is_worth_a_build(b, gains) || !self.ways.are_available(b) {
+            return true;
         }
-        _ => WORD.at(r.l.decline()),
+        build_again(promoter, b)
     }
 }
 
-/// A work with fewer operands repeats its last.
-fn work_on<level l>(
-    r: &mut Reader<'_, '_>,
-    local: Local,
-    work: Work,
-    a: Operand,
-    b: Operand,
-    c: Operand,
-    bytes: u32,
-) -> Datum
+/// The cost grows with the function, and the gain with the ways, and with the words that a
+/// decided span puts together for the code after it to take apart.
+fn is_worth_a_build(b: &Builder, ways: u32) -> bool {
+    let room = ways.saturating_mul(REBUILT_PER_WAY);
+    ways > 0 && b.position() <= room.saturating_add(ALWAYS_REBUILT)
+}
+
+fn build_again<level l>(promoter: &mut Promoter, b: &mut Builder) -> bool
 where
     l >= 1,
     logic l
-    requires given { (local < length r.old.homes) × IsSize bytes }
-    requires exist { HoldsExisting r.old }
-    ensures meaning {
-        ReadsWork r.old r.new local work (operand_of a) (operand_of b) (operand_of c) result
+    requires { IsReady b.old × AreAvailable (program_of b.old) }
+    ensures { IsTrue result → Betters b.old b.new }
+{
+    if !promoter.again_all(b) {
+        return false;
     }
-    ensures exists { GoesOnTo r.old r.new result }
-    ensures flows { KeepsFlow r.old.l.b r.new.l.b }
-{
-    let (first, lane) = fit(r, local, work, a, b, c, bytes);
-    list(r, work, a, b, c);
-    on_arguments(&mut r.l, work, first, lane, bytes)
+    b.forget_links();
+    true
 }
 
-/// The types of the lanes of the first operand and of the others.
-fn fit<level l>(
-    r: &mut Reader<'_, '_>,
-    local: Local,
-    work: Work,
-    a: Operand,
-    b: Operand,
-    c: Operand,
-    bytes: u32,
-) -> (Type, Type)
-where
-    l >= 1,
-    logic l
-    requires given { local < length r.old.homes }
-    requires exist { HoldsExisting r.old }
-    ensures meaning {
-        Looks r.old r.new (
-          FitsWork r.old bytes local work
-            (operand_of a)
-            (operand_of b)
-            (operand_of c)
-            result.0 result.1)
-    }
-    ensures exists { HasWidth result.0 × HasWidth result.1 × GoesOn r.old r.new }
-    ensures flows { KeepsFlow r.old.l.b r.new.l.b }
+/// The fields that differ most often come first.
+#[inline]
+fn is_same(op: Op, other: Op) -> bool
+    ensures { IsTrue result → op ≡ other }
 {
-    let first = lane_in(r, a, bytes);
-    let lane = lane_in(r, b, bytes);
-    let last = lane_in(r, c, bytes);
-    r.l.is_supported &= last == lane;
-    check_result(r, local, work, first, lane, bytes);
-    (first, lane)
-}
-
-fn check_result<level l>(
-    r: &mut Reader<'_, '_>,
-    local: Local,
-    work: Work,
-    first: Type,
-    lane: Type,
-    bytes: u32,
-)
-where
-    l >= 1,
-    logic l
-    requires given { local < length r.old.homes }
-    requires exist { HoldsExisting r.old }
-    ensures meaning { Looks r.old r.new (Makes r.old bytes local work first lane) }
-    ensures exists { GoesOn r.old r.new }
-    ensures flows { KeepsFlow r.old.l.b r.new.l.b }
-{
-    if let Work::TakesSigns = work {
-        r.l.is_supported &= first == lane;
-        return;
-    }
-    let made = lane_of(r, local, bytes);
-    r.l.is_supported &= are_alike(work, first, lane, made);
-}
-
-fn lane_of<level l>(r: &mut Reader<'_, '_>, local: Local, bytes: u32) -> Type
-where
-    l >= 1,
-    logic l
-    requires given { local < length r.old.homes }
-    requires exist { HoldsExisting r.old }
-    ensures meaning { Looks r.old r.new (IsFullAt r.old bytes local result) }
-    ensures exists { GoesOn r.old r.new }
-    ensures flows { KeepsFlow r.old.l.b r.new.l.b }
-{
-    let shape = r.layouts.shape(r.home(local).declared);
-    lanes::lane_of(&mut r.l, r.layouts, shape, bytes)
-}
-
-fn lane_in<level l>(r: &mut Reader<'_, '_>, operand: Operand, bytes: u32) -> Type
-where
-    l >= 1,
-    logic l
-    requires { HoldsExisting r.old }
-    ensures meaning { Looks r.old r.new (HasLanes r.old bytes (operand_of operand) result) }
-    ensures exists { HasWidth result × GoesOn r.old r.new }
-    ensures flows { KeepsFlow r.old.l.b r.new.l.b }
-{
-    let ty = match operand {
-        Operand::Copy(local) if local < r.homes.len() => r.home(local).declared,
-        Operand::Constant(ty, _) => ty,
-        _ => {
-            r.l.decline();
-            return WORD;
-        }
-    };
-    let shape = r.layouts.shape(ty);
-    lanes::lane_in(&mut r.l, r.layouts, shape, bytes)
-}
-
-fn list<level l>(r: &mut Reader<'_, '_>, work: Work, a: Operand, b: Operand, c: Operand)
-where
-    l >= 1,
-    logic l
-    requires { HoldsExisting r.old }
-    ensures meaning {
-        Lists r.old r.new (sources_of work (operand_of a) (operand_of b) (operand_of c))
-    }
-    ensures exists { GoesOn r.old r.new }
-    ensures flows { KeepsFlow r.old.l.b r.new.l.b }
-{
-    give(r, a);
-    match work {
-        Work::Computes(_) => give(r, b),
-        Work::Tests(_) => give(r, b),
-        Work::Selects => {
-            give(r, b);
-            give(r, c);
-        }
-        _ => {}
-    }
-}
-
-pub fn give<level l>(r: &mut Reader<'_, '_>, operand: Operand)
-where
-    l >= 1,
-    logic l
-    requires { HoldsExisting r.old }
-    ensures meaning { ListsNext r.old r.new (operand_of operand) }
-    ensures exists { GoesOn r.old r.new }
-    ensures flows { KeepsFlow r.old.l.b r.new.l.b }
-{
-    let value = r.operand(operand);
-    r.l.arguments.push((value, passing(value.ty)));
+    op.a == other.a
+        && op.kind == other.kind
+        && op.d == other.d
+        && op.b == other.b
+        && op.c == other.c
+        && op.x == other.x
+        && op.width == other.width
+        && op.class == other.class
 }

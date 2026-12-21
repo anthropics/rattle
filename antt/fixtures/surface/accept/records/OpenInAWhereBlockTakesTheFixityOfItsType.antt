@@ -1,208 +1,65 @@
 -- expect: accept
+-- nf: t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An operator that an `open` line of a `where` block lists has the fixity of the record that the value's type is, under the clause's patterns.
--- Each type below pins how `e ∙ e ∙ e` is grouped.
+-- docs/surface-syntax.md §2.2 "record" (open): two forms. (1) An opened OPERATOR inside a
+-- nested `mod _` TELESCOPE — the telescope is copied into every group of the inner block, and the copy must carry the opened
+-- value inside the operator's head along (it is a reference like any other). (2) A SECTION of an opened operator whose field
+-- has leading implicit arguments — the section must insert them as the full application does.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Side : Type 0 where
-  l : Side
-  r : Side
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-record L : Type 0 where
-  infixl 6 ◌∙◌
-  ◌∙◌ : ℕ → ℕ → ℕ
-  e : ℕ
+pub record Mag (A : Type 0) : Type 0 where
+  infixl 7 ◌·◌
+  pub ε : A
+  pub ◌·◌ : A → A → A
 
-record R : Type 0 where
-  infixr 6 ◌∙◌
-  ◌∙◌ : ℕ → ℕ → ℕ
-  e : ℕ
+record RawFunctor (F : Type 0 → Type 0) : Type 1 where
+  infixl 4 ◌<$>◌
+  ◌<$>◌ : {X Y : Type 0} → (X → Y) → F X → F Y
 
-abbrev Of : Side → Type 0
-Of l = L
-Of r = R
+abbrev ℕ+ : Mag ℕ
+ℕ+ = record { ε = zero; ◌·◌ = ◌+◌ }
 
-abbrev Left : L → Type 0
-Left m = m.◌∙◌ (m.◌∙◌ m.e m.e) m.e ≡ m.◌∙◌ (m.◌∙◌ m.e m.e) m.e
+abbrev Id : RawFunctor (λ X. X)
+Id = record { ◌<$>◌ = λ f x. f x }
 
-abbrev Right : R → Type 0
-Right m = m.◌∙◌ m.e (m.◌∙◌ m.e m.e) ≡ m.◌∙◌ m.e (m.◌∙◌ m.e m.e)
+mod _ (M : Mag ℕ) where
+  open M use ◌·◌, ε as e
 
-names : (m : L) → Left m
-names m i = e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
+  -- (1) the opened operator in an inner telescope, two levels down
+  mod _ (x : ℕ) (p : Path ℕ (x · e) (e · x)) where
+    abbrev q : Path ℕ (x · e) (e · x)
+    q = p
 
-abbrev Grouped : (s : Side) → Of s → Type 0
-Grouped l m = Left m
-Grouped r m = Right m
+    mod _ (y : ℕ) (r : Path ℕ (x · y) (y · x)) where
+      abbrev s : Path ℕ (x · y) (y · x)
+      s = r
 
--- each clause by its own patterns
-by-clause : (s : Side) (m : Of s) → Grouped s m
-by-clause l m = λ i. e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
-by-clause r m = λ i. e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
+      abbrev both : ℕ
+      both = x · y · e
 
--- a dimension after a match, and a match after a dimension
-before : Side → (m : L) → Left m
-before l m i = e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
-before r m i = names m i
+mod _ (Fn : RawFunctor (λ X. X)) where
+  open Fn use ◌<$>◌
 
-after : L → (i : 𝕀) → (Side → ℕ) [ ]
-after m i l = zero
-after m i r = e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
+  -- (2) sections of an operator with implicits {X Y}
+  abbrev left : ℕ → ℕ
+  left = (suc <$>◌)
 
--- an index that a later pattern solves
-data Is : Side → Type 0 where
-  is-l : Is l
-  is-r : Is r
+  abbrev right : (ℕ → ℕ) → ℕ
+  right = (◌<$> suc zero)
 
-by-index : {s : Side} (m : Of s) → Is s → Grouped s m
-by-index m is-l = λ i. e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
-by-index m is-r = λ i. e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
+abbrev one : ℕ
+one = suc zero
 
--- an equation that solves a part of a pair
-data Same (s : Side) : Side → Type 0 where
-  same : Same s s
-
-by-part : (p : Side × Side) → Same p.0 r → (m : Of p.0) → ℕ
-by-part p same m = e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
-
--- the block's own line wins, and nothing is asked
-own-line : (s : Side) (m : L) → Right (record { ◌∙◌ = m.◌∙◌; e = m.e })
-own-line s m i = e ∙ e ∙ e
-  where
-    infixr 6 ◌∙◌
-    open m use ◌∙◌, e
-
--- nested blocks; the inner signature names a function above it, which uses the outer line's operator
-nested : (m : L) → R → ℕ
-nested m n = go n
-  where
-    open m use ◌∙◌ as ◌⊙◌, e as u
-
-    T : ℕ → Type 0
-    T zero = R
-    T (suc k) = R
-
-    one : ℕ
-    one = u ⊙ u ⊙ u
-
-    go : T zero → ℕ
-    go k = e ∙ e ∙ one
-      where
-        open k use ◌∙◌, e
-
-record Both : Type 0 where
-  left : L
-  right : R
-
-groups : (b : Both) → Left b.left × Right b.right
-groups b = (λ i. x ⊙ x ⊙ x, λ i. e ∙ e ∙ e)
-  where
-    open b use left.{◌∙◌ as ◌⊙◌, e as x}, right.{◌∙◌, e}
-
-mutual
-  even : (m : L) → ℕ → ℕ
-  even m zero = e ∙ e ∙ e
-    where
-      open m use ◌∙◌, e
-  even m (suc n) = odd m n
-
-  odd : (m : L) → ℕ → ℕ
-  odd m zero = m.e
-  odd m (suc n) = even m n ∙ n ∙ n
-    where
-      open m use ◌∙◌
-
--- the type unfolds by the function's `unfolding` line alone
-Sealed : Type 0
-Sealed = R
-
-sealed : Sealed → ℕ
-unfolding Sealed
-sealed m = e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
-
-mod _ (m : L) where
-  parameter : Left m
-  parameter i = e ∙ e ∙ e
-    where
-      open m use ◌∙◌, e
-
--- under a face
-faced : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → L → ℕ
-faced i m = e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
-
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-
-higher : S¹ → L → ℕ
-higher base m = m.◌∙◌ (m.◌∙◌ m.e m.e) m.e
-higher (loop i) m = e ∙ e ∙ e
-  where
-    open m use ◌∙◌, e
-
--- the value looks up an instance of the block, which the line does not name
-record Mul : Type 0 where
-  mul : ℕ → ℕ → ℕ
-
-abbrev ops : ℕ → ⦃m : Mul⦄ → R
-ops n ⦃m⦄ = record { ◌∙◌ = m.mul; e = n }
-
-record Packed : Type 1 where
-  T : Type 0
-  value : T
-
-record Key : Type 0 where
-  key : Side
-
-abbrev by_key : (ℕ → ℕ → ℕ) → ⦃k : Key⦄ → Packed
-by_key f = record { T = R; value = record { ◌∙◌ = f; e = zero } }
-
-abbrev unpacked : (p : Packed) → p.T
-unpacked p = p.value
-
-mod _ (m : L) (f : ℕ → ℕ → ℕ) where
-  abbrev by_l : Packed
-  by_l = record { T = L; value = m }
-
-  looked_up : (n : ℕ) → f n (f n n) ≡ f n (f n n)
-  looked_up n i = e ∙ e ∙ e
-    where
-      instance mul : Mul
-      mul = record { mul = f }
-
-      open ops n use ◌∙◌, e
-
-  chosen : f zero (f zero zero) ≡ f zero (f zero zero)
-  chosen i = e ∙ e ∙ e
-    where
-      instance key : Key
-      key = record { key = l }
-
-      open unpacked (first_of (search (by_key f), search (by_l))) use ◌∙◌, e
+abbrev t : ℕ
+t = both ℕ+ one (λ _. one) one (λ _. suc one) + left Id one + right Id suc

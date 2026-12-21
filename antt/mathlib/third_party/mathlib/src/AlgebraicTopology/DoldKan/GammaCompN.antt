@@ -3,397 +3,363 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The counit isomorphism of the Dold-Kan equivalence
+-- # Construction of homotopies for the Dold-Kan correspondence
 --
--- The purpose of this file is to construct natural isomorphisms
--- `N₁Γ₀ : Γ₀ ⋙ N₁ ≅ Idempotents.to_karoubi (ChainComplex C ℕ)` and
--- `N₂Γ₂ : Γ₂ ⋙ N₂ ≅ 𝟭 (Karoubi (ChainComplex C ℕ))`.
+-- (The general strategy of proof of the Dold-Kan correspondence is explained
+-- in `mathlib.AlgebraicTopology.DoldKan.Equivalence`.)
 --
--- (See `mathlib.AlgebraicTopology.DoldKan.Equivalence` for the general strategy of proof of the
--- Dold-Kan equivalence.)
+-- The purpose of the files `mathlib.AlgebraicTopology.DoldKan.Homotopies`,
+-- `mathlib.AlgebraicTopology.DoldKan.Faces`, `mathlib.AlgebraicTopology.DoldKan.Projections` and
+-- `mathlib.AlgebraicTopology.DoldKan.PInfty` is to construct an idempotent endomorphism
+-- `DoldKan.p_infty : K [X] ⟶ K [X]` of the alternating face map complex for each
+-- `X : SimplicialObject C` when `C` is a preadditive category.
+-- In the case `C` is abelian, this `DoldKan.p_infty` shall be the projection on the normalized
+-- Moore subcomplex of `K [X]` associated to the decomposition of the complex `K [X]` as a direct
+-- sum of this normalized subcomplex and of the degenerate subcomplex.
+--
+-- In `mathlib.AlgebraicTopology.DoldKan.PInfty`, this endomorphism `DoldKan.p_infty` shall be
+-- obtained by passing to the limit idempotent endomorphisms `P q` for all `(q : ℕ)`. These
+-- endomorphisms `P q` are defined by induction. The idea is to start from the identity endomorphism
+-- `P 0` of `K [X]` and to ensure by induction that the `q` higher face maps (except `d₀`) vanish on
+-- the image of `P q`. Then, in a certain degree `n`, the image of `P q` for a big enough `q` will
+-- be contained in the normalized subcomplex. This construction is done in
+-- `mathlib.AlgebraicTopology.DoldKan.Projections`.
+--
+-- It would be easy to define the `P q` degreewise (similarly as it is done
+-- in *Simplicial Homotopy Theory* by Goerss-Jardine p. 149), but then we would
+-- have to prove that they are compatible with the differential (i.e. they
+-- are chain complex maps), and also that they are homotopic to the identity.
+-- These two verifications are quite technical. In order to reduce the number
+-- of such technical lemmas, the strategy that is followed here is to define
+-- a series of null homotopic maps `Hσ q` (attached to families of maps `hσ`)
+-- and use these in order to construct `P q` : the endomorphisms `P q`
+-- shall basically be obtained by altering the identity endomorphism by adding
+-- null homotopic maps, so that we get for free that they are morphisms
+-- of chain complexes and that they are homotopic to the identity. The most
+-- technical verifications that are needed about the null homotopic maps `Hσ`
+-- are obtained in `mathlib.AlgebraicTopology.DoldKan.Faces`.
+--
+-- In this file `mathlib.AlgebraicTopology.DoldKan.Homotopies`, we define the null homotopic maps
+-- `Hσ q : K [X] ⟶ K [X]`, show that they are natural (see `DoldKan.nat_trans_h_σ`) and
+-- compatible with the application of additive functors (see `DoldKan.map-H_σ`).
+--
+-- ## References
+-- * [Albrecht Dold, *Homology of Symmetric Products and Other Functors of Complexes*][dold1958]
+-- * [Paul G. Goerss, John F. Jardine, *Simplicial Homotopy Theory*][goerss-jardine-2009]
 
+from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_zero_hom
+from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
 use mathlib.Algebra.Homology.ComplexShape.ComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplex, ChainComplexᶜ, HomologicalComplexᶜ
-use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
+    ChainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded
+from mathlib.Algebra.Homology.Homotopy use Homotopy
+use mathlib.Algebra.Homology.Homotopy.Homotopy
+from mathlib.AlgebraicTopology.AlternatingFaceMapComplex use alternating_face_map_complex
 use mathlib.AlgebraicTopology.AlternatingFaceMapComplex.AlternatingFaceMapComplex
-from mathlib.AlgebraicTopology.SimplexCategory.Basic use SimplexCategory-mono_δ
-use mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory
 from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
-from mathlib.AlgebraicTopology.SimplicialObject.Split use
-    SimplicialObject-Split-category, SimplicialObject-Split-coded
+    SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
+use mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory
+from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject
+use mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.Opposite.Opposite
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Idempotents.FunctorExtension use
-    Idempotents-is_equivalence_functor_karoubi
-from mathlib.CategoryTheory.Idempotents.Karoubi use
-    Idempotents-Karoubi-category, Idempotents-Karoubi-coded,
-    Idempotents-Karoubi-is_idempotent_complete, Karoubiᶜ
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use HasFiniteCoproducts
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom-map, eq_to_hom_refl
+from mathlib.CategoryTheory.Linear.Basic use Linear-preadditive_int_linear
+use mathlib.CategoryTheory.Linear.Basic.Linear
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-use mathlib.Data.Fintype.BigOperators.Fintype
-from mathlib.Instances.Parts.Limits use
-    add_groups, additive_categories, basics, categories, fins, monoids
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_cancel_monoid, AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_add_group, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, Int-has_nat_cast,
-    Int-has_neg, Int-monoid, Nat-add_cancel_comm_monoid, Nat-has_add, Nat-has_one, Nat-ne_zero_succ,
-    ZSMul-to_smul, one-zsmul, pow-zero, zsmul-zero
+    AddCancelCommMonoid-to_add_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommGroup-to_int_module, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
+    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddRightCancelSemigroup-to_add_semigroup,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, Fin-has_of_nat, Int-has_neg, Int-monoid, Int-ring,
+    Int-semiring, Monoid-to_npow, NPow-to_pow, Nat-add_cancel_comm_monoid, Nat-has_add, Nat-has_lt,
+    Nat-has_one, Nat-has_sub, Nat-ne_zero_succ, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    ZSMul-to_smul, add-neg_cancel, mul_action_int_of_subtraction_monoid, neg-smul, one-smul,
+    pow-one, pow-zero, ℤ#
 from mathlib.Prelude.Base use
-    #', Coded, El-prop, ap, in_eq, out_eq, refl, subst, suc, sym, ℕ, ⇓, ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Basic use Trans-trans, ◌ᵒᵖ, ◌ᵒᵖ₀
+    #', Coded, El, El-encodes, El-mere, Fin, SameCode-refl, ap, ap₂, back, by_em, dec, enc, in_eq,
+    in_refl, out_eq, refl, suc, sym, zero, Π_encodes, ℕ, ℤ, ℤ_coded, ⇓, ≡_encodes, 𝟘, -◌, ◌+◌, ◌-◌,
+    ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use
+    Fin-coded, Nat-dec_lt, Nat-preorder, Opposite-coded, Preorder-to_le, ite-eq_left, ite-eq_right,
+    le_refl, if◌then◌else◌, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Functor-IsEquivalence-faithful,
-    Functor-IsEquivalence-full, Iso-has_trans, Preadditive, zero-comp, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌,
-    ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, 𝟙⟨◌⟩
-
-pub mod DoldKan where
-  pub from mathlib.AlgebraicTopology.DoldKan.FunctorGamma.DoldKan use
-      p_infty_on_Γ₀-splitting-summand-eq_self, p_infty_on_Γ₀-splitting-summand-eq_self_assoc, Γ₀,
-      Γ₀', Γ₀-Obj-Termwise-map_mono-eq-zero, Γ₀-Obj-Termwise-map_mono-δ₀,
-      Γ₀-Obj-map_mono_on_summand-id_assoc, Γ₀-obj, Γ₀-splitting, Γ₂
-  pub from mathlib.AlgebraicTopology.DoldKan.FunctorN.DoldKan use N₁, N₂
-  pub from mathlib.AlgebraicTopology.DoldKan.PInfty.DoldKan use
-      p_infty, p_infty-f_idem, p_infty-f_idem_assoc
-  unfoldable pub from mathlib.AlgebraicTopology.DoldKan.FunctorGamma.DoldKan use Γ₀-map
-
-  pub mod Isδ₀ where
-    pub from mathlib.AlgebraicTopology.DoldKan.FunctorGamma.DoldKan.Isδ₀ use iff
-
+    Category, Category-opposite, Category-to_category_struct, Functor-category, Functor-coded,
+    HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
+    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, comp-zero,
+    zero-comp, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec⁰
+mod Fin where
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-two
+  pub from mathlib.Core.Prelude.Fin use coded, mk
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use map-preimage
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      iso_whisker_left, iso_whisker_right, whisker_left, whiskering_left
-  unfoldable pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use preimage_iso
-
-mod Idempotents where
-  pub from mathlib.CategoryTheory.Idempotents.FunctorExtension.Idempotents use
-      whiskering_left-obj-preimage-app
-  pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents use Karoubi, to_karoubi
-  unfoldable pub from mathlib.CategoryTheory.Idempotents.FunctorExtension.Idempotents use
-      functor_extension₁_comp_whiskering_left_to_karoubi_iso,
-      functor_extension₂_comp_whiskering_left_to_karoubi_iso
-
-  pub mod Karoubi where
-    pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use category, hom_ext
-    unfoldable pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use
-        decomp_id_i, decomp_id_p
-
-    pub mod HomologicalComplex where
-      pub from mathlib.CategoryTheory.Idempotents.HomologicalComplex.Idempotents.Karoubi.HomologicalComplex use
-          p_idem_assoc
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use ext, has_trans, refl, symm, trans
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-
-mod SimplicialObject where
-  unfoldable pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject use δ
-
-  pub mod Split where
-    pub from mathlib.AlgebraicTopology.DoldKan.SplitSimplicialObject.SimplicialObject.Split use
-        nondeg_complex_functor
-    pub from mathlib.AlgebraicTopology.SimplicialObject.Split.SimplicialObject.Split use forget
-    unfoldable pub from mathlib.AlgebraicTopology.DoldKan.SplitSimplicialObject.SimplicialObject.Split use
-        to_karoubi_nondeg_complex_functor_iso_n₁
-
-  pub mod Splitting where
-    pub from mathlib.AlgebraicTopology.DoldKan.SplitSimplicialObject.SimplicialObject.Splitting use
-        cofan_inj_π_summand-eq-id, nondeg_complex, p_infty-comp-π_summand-id
-    pub from mathlib.AlgebraicTopology.SimplicialObject.Split.SimplicialObject.Splitting use
-        IndexSet, cofan, desc, hom_ext', ι-desc, ι-desc_assoc
-    unfoldable pub from mathlib.AlgebraicTopology.DoldKan.SplitSimplicialObject.SimplicialObject.Splitting use
-        d, to_karoubi_nondeg_complex_iso_n₁
-
-    pub mod IndexSet where
-      pub from mathlib.AlgebraicTopology.SimplicialObject.Split.SimplicialObject.Splitting.IndexSet use
-          id
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use
+      Additive, map-add, map-sum, map-zsmul
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat.Le use intro as Le-intro
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-succ_iff, succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      lt-succ_of_le, not-succ-le-zero, sub-le, succ-pos
+mod Path where
+  pub from mathlib.Base.Plain.Path use shut
 
 pub mod DoldKan where
+  -- As we are using chain complexes indexed by `ℕ`, we shall need the relation `c` such `c m n` if
+  -- and only if `n + 1 ≡ m`.
+  abbrev pub c : ComplexShape ℕ
+  c = ComplexShape.down ℕ
+
+  -- Helper when we need some `c.Rel i j` (i.e. `ComplexShape.down ℕ`), e.g.
+  -- `c-mk n (n + 1) refl`
+  pub c-mk : (i j : ℕ) (h : j + 1 ≡ i) → ComplexShape-Rel c i j
+  c-mk i j h = ComplexShape.down-mk i j h
+
+  -- This lemma is meant to be used with `Homotopy.null_homotopic_map'-f_of_not-Rel_left`
+  pub cs-down_0_not-Rel_left : (j : ℕ) → ¬ ComplexShape-Rel c 0 j
+  cs-down_0_not-Rel_left j hj = Nat.not-succ-le-zero j (rw (out_eq hj) (le_refl 0))
+
+  -- The sequence of maps which gives the null homotopic maps `Hσ` that shall be in the inductive
+  -- construction of the projections `P q` of the alternating face map complex
+  -- `AlternatingFaceMapComplex.obj X`
+  unfoldable pub h_σ {ℓ κ} :
+      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {X : SimplicialObject 𝒞} (q n : ℕ)
+      → X.obj (⦋ n ⦌ ᵒᵖ₀) ⟶⟨ 𝒞 ⟩ X.obj (⦋ n + 1 ⦌ ᵒᵖ₀)
+  h_σ 𝒞 {X} q n =
+      let instance i𝒞 = 𝒞 in
+      if n <ᵖ q
+      then 𝟘
+      else (- ℤ# 1) ^ (n - q)
+        • SimplicialObject.σ X (Fin.mk (n - q) (Nat.lt-succ_of_le (Nat.sub-le n q)))
+
   mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃fcC : HasFiniteCoproducts 𝒞⦄
-        (K : ChainComplex 𝒞 ℕ) where
-      -- The isomorphism `SimplicialObject.Splitting.nondeg_complex (Γ₀-splitting K) ≅ K` for
-      -- all `K : ChainComplex C ℕ`.
-      unfoldable pub Γ₀_nondeg_complex_iso :
-          SimplicialObject.Splitting.nondeg_complex (Γ₀-splitting K) ≅⟨ ChainComplexᶜ 𝒞 ℕ ⟩ K
-      unfolding SimplicialObject.Splitting.d SimplicialObject.δ
-      Γ₀_nondeg_complex_iso =
-          HomologicalComplex.Hom.iso_of_components
-            (λ x. Iso.refl 𝒞 ((SimplicialObject.Splitting.nondeg_complex (Γ₀-splitting K)).X x))
-            λ i j h.
-              let N = SimplicialObject.Splitting.nondeg_complex (Γ₀-splitting K) in
-              subst (λ i. (Iso.refl 𝒞 (N.X i)).hom ≫ K.d i j ≐ N.d i j ≫ (Iso.refl 𝒞 (N.X j)).hom)
-                (out_eq h)
-                (in_eq (
-                  rw (Category.id-comp, Category.comp-id,
-                      AlternatingFaceMapComplex.obj-d-eq (Γ₀-obj K) j, Preadditive.sum-comp,
-                      Preadditive.comp-sum)
-                    (sym (
-                      rw
-                        (Fintype.sum-eq-single (#' 0) λ x hx.
-                            rw (Preadditive.zsmul-comp, Preadditive.comp-zsmul,
-                                Γ₀-Obj-map_mono_on_summand-id_assoc K (SimplexCategory.δ x),
-                                Γ₀-Obj-Termwise-map_mono-eq-zero K (SimplexCategory.δ x)
-                                  (λ e. let q : suc j ≡ j = ap (λ d. d.len) e in omega)
-                                  λ d. hx (Isδ₀.iff.0 d),
-                                zero-comp, zsmul-zero)
-                              refl,
-                          Preadditive.zsmul-comp, Preadditive.comp-zsmul,
-                          Γ₀-Obj-map_mono_on_summand-id_assoc K (SimplexCategory.δ (#' 0)),
-                          Γ₀-Obj-Termwise-map_mono-δ₀ K,
-                          SimplicialObject.Splitting.cofan_inj_π_summand-eq-id, Category.comp-id,
-                          pow-zero, one-zsmul)))))
+    -- We can turn `hσ` into a datum that can be passed to `Homotopy.null_homotopic_map'`.
+    unfoldable pub h_σ' {κ} :
+        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {X : SimplicialObject 𝒞} (q n m : ℕ)
+        → ComplexShape-Rel c m n
+        → (AlternatingFaceMapComplex.obj ⦃𝒞 = 𝒞⦄ X).X n
+          ⟶⟨ 𝒞 ⟩ (AlternatingFaceMapComplex.obj ⦃𝒞 = 𝒞⦄ X).X m
+    h_σ' 𝒞 {X} q n m h =
+        let instance i𝒞 = 𝒞 in
+        h_σ 𝒞 {X = X} q n
+        ≫ eq_to_hom (𝒞 ˢᵗ) (
+            in_eq (
+              ap X.obj {x = ⦋ n + 1 ⦌ ᵒᵖ₀} {y = ⦋ m ⦌ ᵒᵖ₀}
+                let e : ⦋ n + 1 ⦌ ≡ ⦋ m ⦌ =
+                    Path.shut let e' : n + 1 ≡ m = dec h in λ i. record { len = e' i } in
+                  λ i. record { unop = e i }))
 
-      pub Γ₀_nondeg_complex_iso-inv-f :
-          (i : ℕ) → (⇓ Γ₀_nondeg_complex_iso.inv).f i ≡ 𝟙⟨ 𝒞 ⟩ ((Γ₀-splitting K).N i)
-      unfolding Γ₀_nondeg_complex_iso
-      Γ₀_nondeg_complex_iso-inv-f i = refl
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X : SimplicialObject 𝒞} {q n : ℕ} where
+      pub h_σ'-eq-zero :
+          {m : ℕ} (hnq : n < q) (hnm : ComplexShape-Rel c m n) → h_σ' 𝒞 {X = X} q n m hnm ≡ 𝟘
+      unfolding h_σ h_σ'
+      h_σ'-eq-zero hnq hnm = rw (ite-eq_left hnq) zero-comp
 
-      pub Γ₀_nondeg_complex_iso-hom-f :
-          (i : ℕ) → (⇓ Γ₀_nondeg_complex_iso.hom).f i ≡ 𝟙⟨ 𝒞 ⟩ ((Γ₀-splitting K).N i)
-      unfolding Γ₀_nondeg_complex_iso
-      Γ₀_nondeg_complex_iso-hom-f i = refl
+      pub h_σ'-eq : {a m : ℕ} (ha : n ≡ a + q) (hnm : ComplexShape-Rel c m n)
+          → h_σ' 𝒞 {X = X} q n m hnm
+            ≡ ((- ℤ# 1) ^ a
+                • SimplicialObject.σ X (Fin.mk a (Nat.lt-succ_iff.1 (Nat.Le-intro (sym ha)))))
+              ≫ eq_to_hom (𝒞 ˢᵗ) (
+                  in_eq (
+                    ap X.obj
+                      let e : ⦋ n + 1 ⦌ ≡ ⦋ m ⦌ =
+                          Path.shut
+                            let e' : n + 1 ≡ m = dec hnm in λ i. SimplexCategory.mk (e' i) in
+                        λ i. e i ᵒᵖ₀))
+      unfolding h_σ h_σ'
+      h_σ'-eq {a} {m} ha hnm =
+          let e' : a + q - q ≡ a = omega nat_arith in
+          let e : n - q ≡ a = rw ha e' in
+          let b : n - q < suc n = Nat.lt-succ_of_le (Nat.sub-le n q) in
+          let f : Fin.mk {n = n + 1} (n - q) b
+              ≡ Fin.mk a (Nat.lt-succ_iff.1 (Nat.Le-intro (sym ha))) =
+            λ i. Fin.mk (e i) (rw (back e i) b) in
+          simp
+            (ite-eq_right {c = n <ᵖ q}
+              (λ x. let z : n < q = dec x in let y : a + q < q = rw ha at z in omega nat_arith)
+              {α = X.obj (Opposite.op ⦋ n ⦌) ⟶⟨ 𝒞 ⟩ X.obj (Opposite.op ⦋ n + 1 ⦌)})
+            (ap₂
+              (λ (k : ℕ) (i : Fin (n + 1)).
+                ((- ℤ# 1) ^ k • SimplicialObject.σ X i)
+                ≫ eq_to_hom (𝒞 ˢᵗ) (
+                    in_eq (
+                      ap X.obj {x = ⦋ n + 1 ⦌ ᵒᵖ₀} {y = ⦋ m ⦌ ᵒᵖ₀}
+                        let e : ⦋ n + 1 ⦌ ≡ ⦋ m ⦌ =
+                            Path.shut let e' : n + 1 ≡ m = dec hnm in λ i. record { len = e' i } in
+                          λ i. record { unop = e i })))
+              e f)
 
-    mod _ {κ} (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃fcC : HasFiniteCoproducts 𝒞⦄ where
-      -- The natural isomorphism
-      -- `SimplicialObject.Splitting.nondeg_complex (Γ₀-splitting K) ≅ K` for
-      -- `K : ChainComplex C ℕ`.
-      unfoldable pub Γ₀'_comp_nondeg_complex_functor :
-          Γ₀' 𝒞 ⋙ SimplicialObject.Split.nondeg_complex_functor 𝒞 ≅ᶠ 𝟭 (ChainComplexᶜ 𝒞 ℕ)
-      unfolding CategoryStruct-comp Γ₀_nondeg_complex_iso HomologicalComplex.comp
-      Γ₀'_comp_nondeg_complex_functor =
+      pub h_σ'-eq' : {a : ℕ} (ha : n ≡ a + q)
+          → h_σ' 𝒞 {X = X} q n (n + 1) in_refl
+            ≡ (- ℤ# 1) ^ a
+              • SimplicialObject.σ X (Fin.mk a (Nat.lt-succ_iff.1 (Nat.Le-intro (sym ha))))
+      h_σ'-eq' ha = rw (h_σ'-eq ha in_refl, eq_to_hom_refl, Category.comp-id)
+
+    mod _ {κ} (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {X : SimplicialObject 𝒞} (q : ℕ) where
+      -- The null homotopic map `(hσ q) ∘ d + d ∘ (hσ q)`
+      abbrev pub H_σ :
           let instance i𝒞 = 𝒞 in
-          NatIso.of_components Γ₀_nondeg_complex_iso λ _ _ _.
-            in_eq (HomologicalComplex.hom_ext _ _ λ _. simp (Category.comp-id, Category.id-comp))
+          AlternatingFaceMapComplex.obj X ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ AlternatingFaceMapComplex.obj X
+      H_σ = let instance i𝒞 = 𝒞 in Homotopy.null_homotopic_map' (h_σ' 𝒞 {X = X} q)
 
-      -- The natural isomorphism `Γ₀ ⋙ N₁ ≅ to_karoubi (ChainComplex C ℕ)`.
-      unfoldable pub n₁_Γ₀ : Γ₀ 𝒞 ⋙ N₁ 𝒞 ≅ᶠ Idempotents.to_karoubi (ChainComplexᶜ 𝒞 ℕ)
-      n₁_Γ₀ =
-          let Cplx = HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) in
-          let inst_trans₁ = Iso.has_trans ⦃𝒞 = Cplx ⥤ᶜ Idempotents.Karoubi.category⦄ in
-          let lhs = Γ₀ 𝒞 ⋙ N₁ 𝒞 in
-          let to_karoubi₁ = Idempotents.to_karoubi Cplx in
-          let id_comp = 𝟭 Cplx ⋙ to_karoubi₁ in
-          Trans-trans ⦃i = inst_trans₁⦄ {a = lhs} {b = id_comp} {c = to_karoubi₁}
-            (let nondeg = SimplicialObject.Split.nondeg_complex_functor 𝒞 in
-              let mid_left = (Γ₀' 𝒞 ⋙ nondeg) ⋙ to_karoubi₁ in
-              Trans-trans ⦃i = inst_trans₁⦄ {a = lhs} {b = mid_left} {c = id_comp}
-                (let mid_right = Γ₀' 𝒞 ⋙ nondeg ⋙ to_karoubi₁ in
-                  Trans-trans ⦃i = inst_trans₁⦄ {a = lhs} {b = mid_right} {c = mid_left}
-                    (Trans-trans ⦃i = inst_trans₁⦄ {a = lhs} {c = mid_right}
-                      (Functor.associator (Γ₀' 𝒞) (SimplicialObject.Split.forget 𝒞) (N₁ 𝒞))
-                      (Functor.iso_whisker_left (Γ₀' 𝒞) (
-                        Iso.symm
-                          (SimplicialObject.Split.to_karoubi_nondeg_complex_functor_iso_n₁ 𝒞))))
-                    (Iso.symm (Functor.associator (Γ₀' 𝒞) nondeg to_karoubi₁)))
-                (Functor.iso_whisker_right Γ₀'_comp_nondeg_complex_functor to_karoubi₁))
-            (Functor.left_unitor to_karoubi₁)
+      -- `Hσ` is null homotopic
+      unfoldable pub homotopy_h_σ_to_zero : let instance i𝒞 = 𝒞 in Homotopy H_σ 𝟘
+      homotopy_h_σ_to_zero = let instance i𝒞 = 𝒞 in Homotopy.null_homotopy' (h_σ' 𝒞 {X = X} q)
 
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃fcC : HasFiniteCoproducts 𝒞⦄
-        (K : ChainComplex 𝒞 ℕ) where
-      pub n₁_Γ₀-app :
-          Iso.app (n₁_Γ₀ 𝒞) K
-          ≡ Iso.symm (SimplicialObject.Splitting.to_karoubi_nondeg_complex_iso_n₁ (Γ₀-splitting K))
-            ≪≫ Functor.map_iso
-                (Idempotents.to_karoubi (ChainComplexᶜ 𝒞 ℕ))
-                (Γ₀_nondeg_complex_iso K)
-      unfolding CategoryStruct-comp CategoryStruct-id n₁_Γ₀ Γ₀'_comp_nondeg_complex_functor
-          HomologicalComplex.comp SimplicialObject.Split.to_karoubi_nondeg_complex_functor_iso_n₁
-          SimplicialObject.Splitting.to_karoubi_nondeg_complex_iso_n₁
-      n₁_Γ₀-app = Iso.ext (
-          Idempotents.Karoubi.hom_ext _ _ (
-            HomologicalComplex.hom_ext _ _ λ n.
-              first_of
-                (grind (SimplicialObject.Splitting.p_infty-comp-π_summand-id (Γ₀-splitting K) n,
-                    HomologicalComplex.id-f, Category.comp-id, Category.id-comp, El-prop),
-                  grind (SimplicialObject.Splitting.p_infty-comp-π_summand-id (Γ₀-splitting K) n,
-                    HomologicalComplex.id-f, Category.comp-id, Category.id-comp))))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+    -- In degree `0`, the null homotopic map `Hσ` is zero.
+    pub H_σ-eq-zero : {X : SimplicialObject 𝒞} (q : ℕ) → (⇓ (H_σ 𝒞 {X = X} q)).f 0 ≡ 𝟘
+    H_σ-eq-zero {X} q =
+        rw
+          (Homotopy.null_homotopic_map'-f_of_not-Rel_left {C = AlternatingFaceMapComplex.obj X}
+            {D = AlternatingFaceMapComplex.obj X} (c-mk 1 0 refl) cs-down_0_not-Rel_left
+            (h_σ' 𝒞 {X = X} q))
+          (go q)
+      where
+        eqid : (Z : C) (p : Z ≡ Z) → eq_to_hom (𝒞 ˢᵗ) (in_eq p) ≡ 𝟙⟨ 𝒞 ⟩ Z
+        eqid Z p = eq_to_hom_refl {ℓ, κ} Z (in_eq p)
 
-      pub n₁_Γ₀-hom-app :
-          (⇓ (n₁_Γ₀ 𝒞).hom).app K
-          ≡ (SimplicialObject.Splitting.to_karoubi_nondeg_complex_iso_n₁ (Γ₀-splitting K)).inv
-            ≫ Idempotents.to_karoubi (ChainComplexᶜ 𝒞 ℕ) $₁ (Γ₀_nondeg_complex_iso K).hom
-      n₁_Γ₀-hom-app = ap (λ e. e.hom) n₁_Γ₀-app
+        go : (q : ℕ)
+            → h_σ' 𝒞 {X = X} q 0 1 (c-mk 1 0 refl) ≫ (AlternatingFaceMapComplex.obj X).d 1 0 ≡ 𝟘
+        go zero =
+            rw (h_σ'-eq {q = 0} {n = 0} {a = 0} refl (c-mk 1 0 refl))
+              let Hom = X.obj (⦋ 1 ⦌ ᵒᵖ₀) ⟶⟨ 𝒞 ⟩ X.obj (⦋ 0 ⦌ ᵒᵖ₀) in
+                let A : SimplicialObject.σ X {n = 0} (#' 0) ≫ SimplicialObject.δ X {n = 0} (#' 0)
+                    ≡ 𝟙⟨ 𝒞 ⟩ (X.obj (⦋ 0 ⦌ ᵒᵖ₀)) =
+                  SimplicialObject.δ-comp-σ_self' X {n = 0} {j = #' 0} {i = #' 0} refl in
+                let B : SimplicialObject.σ X {n = 0} (#' 0) ≫ SimplicialObject.δ X {n = 0} (#' 1)
+                    ≡ 𝟙⟨ 𝒞 ⟩ (X.obj (⦋ 0 ⦌ ᵒᵖ₀)) =
+                  SimplicialObject.δ-comp-σ-succ X {n = 0} {i = #' 0} in
+                let this : SimplicialObject.σ X {n = 0} (#' 0) ≫ SimplicialObject.δ X {n = 0} (#' 0)
+                      + - SimplicialObject.σ X {n = 0} (#' 0) ≫ SimplicialObject.δ X {n = 0} (#' 1)
+                    ≡ 𝟘 =
+                  ap₂ (λ x y. x + - y) A B ∙ add-neg_cancel _ in
+                simp (eqid _ _, pow-zero {M = ℤ} _,
+                    one-smul ℤ {α = X.obj (⦋ 0 ⦌ ᵒᵖ₀) ⟶⟨ 𝒞 ⟩ X.obj (⦋ 1 ⦌ ᵒᵖ₀)} _, Category.comp-id,
+                    AlternatingFaceMapComplex.obj-d-eq, Fin.sum-univ-two, one-smul ℤ {α = Hom} _,
+                    pow-one {M = ℤ} _, neg-smul {R = ℤ} {M = Hom} _, Preadditive.comp-add,
+                    Preadditive.comp-neg)
+                  this
+        go (suc q) = rw (h_σ'-eq-zero (Nat.succ-pos q) (c-mk 1 0 refl),
+            zero-comp ⦃𝒞 = 𝒞⦄ {f = (AlternatingFaceMapComplex.obj X).d 1 0}
+              {Z = (AlternatingFaceMapComplex.obj X).X 0})
 
-      pub n₁_Γ₀-inv-app :
-          (⇓ (n₁_Γ₀ 𝒞).inv).app K
-          ≡ Idempotents.to_karoubi (ChainComplexᶜ 𝒞 ℕ) $₁ (Γ₀_nondeg_complex_iso K).inv
-            ≫ (SimplicialObject.Splitting.to_karoubi_nondeg_complex_iso_n₁ (Γ₀-splitting K)).hom
-      n₁_Γ₀-inv-app = ap (λ e. e.inv) n₁_Γ₀-app
+    -- The maps `hσ' q n m hnm` are natural on the simplicial object
+    pub h_σ'_naturality :
+        (q n m : ℕ) (hnm : ComplexShape-Rel c m n) {X Y : SimplicialObject 𝒞} (f : X ⟹ Y)
+        → (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ h_σ' 𝒞 {X = Y} q n m hnm
+          ≡ h_σ' 𝒞 {X = X} q n m hnm ≫ (⇓ f).app (⦋ m ⦌ ᵒᵖ₀)
+    h_σ'_naturality q n m hnm {X} {Y} f = dec (
+        Eq.rec⁰
+          {motive = λ m hnm.
+            (⇓ f).app (⦋ n ⦌ ᵒᵖ₀) ≫ h_σ' 𝒞 {X = Y} q n m hnm
+            ≡ᵖ h_σ' 𝒞 {X = X} q n m hnm ≫ (⇓ f).app (⦋ m ⦌ ᵒᵖ₀)}
+          (by_em (n < q)
+            (λ h. in_eq (rw (h_σ'-eq-zero h _, h_σ'-eq-zero h _, comp-zero, zero-comp)))
+            λ h.
+              let ha : n ≡ n - q + q = omega nat_arith in
+              in_eq (
+                rw (h_σ'-eq ha _, h_σ'-eq ha _)
+                  (simp (eqid _ _, Category.comp-id, Linear.comp-smul {R = ℤ} ⦃𝒞 = 𝒞⦄ _,
+                      Linear.smul-comp {R = ℤ} ⦃𝒞 = 𝒞⦄ _,
+                      SimplicialObject.σ_naturality f
+                        (Fin.mk (n - q) (Nat.lt-succ_iff.1 (Nat.Le-intro (sym ha)))))
+                    refl)))
+          (dec hnm))
+      where
+        eqid : (Z : C) (p : Z ≡ Z) → eq_to_hom (𝒞 ˢᵗ) (in_eq p) ≡ 𝟙⟨ 𝒞 ⟩ Z
+        eqid Z p = eq_to_hom_refl Z (in_eq p)
 
-      pub n₁_Γ₀-hom-app-f-f : (n : ℕ)
-          → (⇓ (⇓ ((⇓ (n₁_Γ₀ 𝒞).hom).app K)).f).f n
-            ≡ (⇓
-                  (⇓
-                    (SimplicialObject.Splitting.to_karoubi_nondeg_complex_iso_n₁
-                      (Γ₀-splitting K)).inv).f).f
-                n
-      unfolding CategoryStruct-comp Γ₀_nondeg_complex_iso HomologicalComplex.comp
-      n₁_Γ₀-hom-app-f-f n = ap (λ f. (⇓ (⇓ f).f).f n) n₁_Γ₀-hom-app ∙ Category.comp-id _
+  -- For each q, `Hσ q` is a natural transformation.
+  unfoldable pub nat_trans_h_σ {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (q : ℕ)
+      → alternating_face_map_complex 𝒞 ⟹ alternating_face_map_complex 𝒞
+  nat_trans_h_σ {C} ⦃cC⦄ 𝒞 ⦃paC⦄ q =
+      let instance i𝒞 = 𝒞 in
+      record {
+        out = record {
+          app = λ x. H_σ 𝒞 {X = x} q;
+          naturality' =
+              unfold AlternatingFaceMapComplex.map in
+              enc
+                {P = (x x' : SimplicialObject 𝒞) (f : x ⟹ x')
+                  → alternating_face_map_complex 𝒞 $₁ f ≫ H_σ 𝒞 {X = x'} q
+                    ≐ H_σ 𝒞 {X = x} q ≫ alternating_face_map_complex 𝒞 $₁ f}
+                λ x x' f. in_eq (
+                  rw (Homotopy.null_homotopic_map'-comp _ _, Homotopy.comp-null_homotopic_map' _ _)
+                    (simp (h_σ'_naturality q) refl));
+        };
+      }
 
-      pub n₁_Γ₀-inv-app-f-f : (n : ℕ)
-          → (⇓ (⇓ ((⇓ (n₁_Γ₀ 𝒞).inv).app K)).f).f n
-            ≡ (⇓
-                  (⇓
-                    (SimplicialObject.Splitting.to_karoubi_nondeg_complex_iso_n₁
-                      (Γ₀-splitting K)).hom).f).f
-                n
-      unfolding CategoryStruct-comp Γ₀_nondeg_complex_iso HomologicalComplex.comp
-      n₁_Γ₀-inv-app-f-f n = ap (λ f. (⇓ (⇓ f).f).f n) n₁_Γ₀-inv-app ∙ Category.id-comp _
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃paD : Preadditive 𝒟⦄ (G : 𝒞 ⥤ 𝒟)
+      ⦃addG : Functor.Additive G⦄ (X : SimplicialObject 𝒞) (q : ℕ) where
+    -- The maps `hσ' q n m hnm` are compatible with the application of additive functors.
+    pub map-h_σ' : (n m : ℕ) (hnm : ComplexShape-Rel c m n)
+        → h_σ' 𝒟 {X = ((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X} q n m hnm
+          ≡ G $₁ h_σ' 𝒞 {X = X} q n m hnm
+    unfolding h_σ h_σ' SimplicialObject.σ
+    map-h_σ' n m hnm =
+        let L : h_σ 𝒟 {X = X ⋙ G} q n ≡ G $₁ h_σ 𝒞 {X = X} q n =
+          by_em (n < q) (λ h. simp (ite-eq_left h) (sym (Functor.map-zero G _ _)))
+            λ h. simp (ite-eq_right λ x. h (dec x), Functor.map-zsmul) refl in
+        let e' : n + 1 ≡ m = dec hnm in
+        sym (
+          Functor.map-comp G _ _
+          ∙ ap₂ ◌≫◌ (sym L) (eq_to_hom-map G (in_eq (ap (λ k. X.obj (⦋ k ⦌ ᵒᵖ₀)) e'))))
 
-    -- Compatibility isomorphism between `to_karoubi _ ⋙ Γ₂ ⋙ N₂` and `Γ₀ ⋙ N₁`, which are functors
-    -- from the category of chain complexes in `C` to its Karoubi envelope.
-    unfoldable pub n₂_Γ₂_to_karoubi_iso {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃fcC : HasFiniteCoproducts 𝒞⦄
-        → Idempotents.to_karoubi (ChainComplexᶜ 𝒞 ℕ) ⋙ Γ₂ 𝒞 ⋙ N₂ 𝒞 ≅ᶠ Γ₀ 𝒞 ⋙ N₁ 𝒞
-    n₂_Γ₂_to_karoubi_iso 𝒞 =
-        let s = HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) in
-        let t = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞 in
-        Iso.trans
-          (Iso.trans
-            (Iso.trans
-              (Iso.symm (
-                Functor.associator
-                  (Idempotents.to_karoubi (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))) (Γ₂ 𝒞)
-                  (N₂ 𝒞)))
-              (Functor.iso_whisker_right
-                (Iso.app (Idempotents.functor_extension₂_comp_whiskering_left_to_karoubi_iso s t)
-                  (Γ₀ 𝒞))
-                (N₂ 𝒞)))
-            (Functor.associator (Γ₀ 𝒞)
-              (Idempotents.to_karoubi
-                ⦃cC = Functor.coded {C = mathlib.Basic.Opposite.◌ᵒᵖ SimplexCategory}⦄
-                (◌⥤ᶜ◌ ⦃cC = Opposite.coded⦄ (◌ᵒᵖᶜ (⌜◌⌝ₛ SimplexCategory)) 𝒞))
-              (N₂ 𝒞)))
-          (Functor.iso_whisker_left (Γ₀ 𝒞) (
-            Iso.app (Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso t s)
-              (N₁ 𝒞)))
+    -- The null homotopic maps `Hσ` are compatible with the application of additive functors.
+    pub map-H_σ : (n : ℕ)
+        → (⇓ (H_σ 𝒟 {X = ((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X} q)).f n
+          ≡ G $₁ (⇓ (H_σ 𝒞 {X = X} q)).f n
+    unfolding SimplicialObject.δ
+    map-H_σ zero = rw (Homotopy.null_homotopic_map'-f_of_not-Rel_left r0 nr (h_σ' 𝒟 q),
+        Homotopy.null_homotopic_map'-f_of_not-Rel_left r0 nr (h_σ' 𝒞 q), Functor.map-comp G,
+        map-h_σ' 0 1 r0, dd 0)
+      where
+        r0 : El (c.Rel 1 0)
+        r0 = ComplexShape.down-mk 1 0 refl
 
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃fcC : HasFiniteCoproducts 𝒞⦄
-        (X : ChainComplex 𝒞 ℕ) where
-      pub n₂_Γ₂_to_karoubi_iso-hom-app :
-          (⇓ ((⇓ (n₂_Γ₂_to_karoubi_iso 𝒞).hom).app X)).f
-          ≡ p_infty 𝒞 {X = ((Γ₂ 𝒞).obj ((Idempotents.to_karoubi (ChainComplexᶜ 𝒞 ℕ)).obj X)).X}
-      unfolding AlternatingFaceMapComplex.map CategoryStruct-comp CategoryStruct-id
-          n₂_Γ₂_to_karoubi_iso Γ₀-map HomologicalComplex.comp HomologicalComplex.id
-          Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso
-          Idempotents.functor_extension₂_comp_whiskering_left_to_karoubi_iso
-      n₂_Γ₂_to_karoubi_iso-hom-app =
-          HomologicalComplex.hom_ext _ _
-            λ n. lem _ _ _ _ (p_infty-f_idem {X = (Γ₀ 𝒞).obj X} n) (hG n) refl refl
-        where
-          lem :
-              {A : C} (P G I J : A ⟶⟨ 𝒞 ⟩ A) (hP : P ≫ P ≡ P) (hG : G ≫ P ≡ P) (hI : I ≡ 𝟙⟨ 𝒞 ⟩ A)
-              (hJ : J ≡ 𝟙⟨ 𝒞 ⟩ A)
-              → (((P ≫ G) ≫ (P ≫ I)) ≫ (P ≫ J)) ≫ P ≡ P
-          lem P G I J hP hG hI hJ = simp (hI, hJ, Category.comp-id, Category.assoc, hP, hG) refl
+        nr : (l : ℕ) → ¬ El (c.Rel 0 l)
+        nr l e = Nat.succ-ne-zero l (out_eq (rw ComplexShape.down-Rel at e))
 
-          hG : (n : ℕ)
-              → (⇓ (Γ₀ 𝒞 $₁ 𝟙⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩ X)).app (⦋ n ⦌ ᵒᵖ₀)
-                  ≫ (⇓ (p_infty 𝒞 {X = Γ₀-obj X})).f n
-                ≡ (⇓ (p_infty 𝒞 {X = Γ₀-obj X})).f n
-          hG n = SimplicialObject.Splitting.hom_ext' (Γ₀-splitting X) _ _ λ A.
-              SimplicialObject.Splitting.ι-desc_assoc (Γ₀-splitting X) (⦋ n ⦌ ᵒᵖ₀) _ A
-                ((⇓ (p_infty 𝒞 {X = Γ₀-obj X})).f n)
-              ∙ ap (◌≫ (⇓ (p_infty 𝒞 {X = Γ₀-obj X})).f n) (Category.id-comp _)
+        dd : (k : ℕ)
+            → (AlternatingFaceMapComplex.obj (((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X)).d
+                (k + 1)
+                k
+              ≡ G $₁ (AlternatingFaceMapComplex.obj X).d (k + 1) k
+        dd k =
+            rw (AlternatingFaceMapComplex.obj-d-eq X k, AlternatingFaceMapComplex.obj-d-eq)
+              (simp (Functor.map-sum G, Functor.map-zsmul G, Fin.coded) refl)
+    map-H_σ (suc m) = rw (Homotopy.null_homotopic_map'-f r₂ r₁ (h_σ' 𝒟 q),
+        Homotopy.null_homotopic_map'-f r₂ r₁ (h_σ' 𝒞 q), Functor.map-add G, Functor.map-comp G,
+        Functor.map-comp G, map-h_σ' m (suc m) r₁, map-h_σ' (suc m) (suc (suc m)) r₂, dd m,
+        dd (suc m))
+      where
+        r₂ : El (c.Rel (suc (suc m)) (suc m))
+        r₂ = ComplexShape.down-mk (suc (suc m)) (suc m) refl
 
-      pub n₂_Γ₂_to_karoubi_iso-inv-app :
-          (⇓ ((⇓ (n₂_Γ₂_to_karoubi_iso 𝒞).inv).app X)).f ≡ p_infty 𝒞 {X = (Γ₀ 𝒞).obj X}
-      unfolding AlternatingFaceMapComplex.map CategoryStruct-comp CategoryStruct-id
-          n₂_Γ₂_to_karoubi_iso Γ₀-map HomologicalComplex.comp HomologicalComplex.id
-          Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso
-          Idempotents.functor_extension₂_comp_whiskering_left_to_karoubi_iso
-      n₂_Γ₂_to_karoubi_iso-inv-app = HomologicalComplex.hom_ext _ _ λ n.
-          grind only (Category.comp-id, p_infty-f_idem_assoc {X = Γ₀-obj X} n,
-            E {Δ = ⦋ n ⦌ ᵒᵖ₀} _ λ A. Category.id-comp _,
-            idem _ (p_infty-f_idem_assoc {X = Γ₀-obj X} n _))
-        where
-          E :
-              {Δ : SimplexCategory ᵒᵖ}
-              (F : (A : SimplicialObject.Splitting.IndexSet Δ)
-                → (Γ₀-splitting X).N A.fst.unop.len ⟶⟨ 𝒞 ⟩ (Γ₀-obj X).obj Δ)
-              → ((A : SimplicialObject.Splitting.IndexSet Δ)
-                  → F A ≡ Cofan.inj (SimplicialObject.Splitting.cofan (Γ₀-splitting X) Δ) A)
-              → SimplicialObject.Splitting.desc (Γ₀-splitting X) Δ F ≡ 𝟙⟨ 𝒞 ⟩ ((Γ₀-obj X).obj Δ)
-          E F h = SimplicialObject.Splitting.hom_ext' (Γ₀-splitting X) _ _ λ A.
-              SimplicialObject.Splitting.ι-desc (Γ₀-splitting X) _ F A
-              ∙ h A
-              ∙ sym (Category.comp-id _)
+        r₁ : El (c.Rel (suc m) m)
+        r₁ = ComplexShape.down-mk (suc m) m refl
 
-          idem : {D : C} (P : D ⟶⟨ 𝒞 ⟩ D) → P ≫ P ≫ 𝟙⟨ 𝒞 ⟩ D ≡ P ≫ 𝟙⟨ 𝒞 ⟩ D → P ≫ P ≡ P
-          idem P i = ap (λ g. P ≫ g) (sym (Category.comp-id P)) ∙ i ∙ Category.comp-id P
-
-    -- The counit isomorphism of the Dold-Kan equivalence for additive categories.
-    unfoldable pub n₂_Γ₂ {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃fcC : HasFiniteCoproducts 𝒞⦄
-        → Γ₂ 𝒞 ⋙ N₂ 𝒞 ≅ᶠ 𝟭 (Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ))
-    n₂_Γ₂ 𝒞 =
-        Functor.preimage_iso
-          ((Functor.whiskering_left (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))
-              (Karoubiᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ)))
-              (Karoubiᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ)))).obj
-            (Idempotents.to_karoubi (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))))
-          (n₂_Γ₂_to_karoubi_iso 𝒞 ≪≫ n₁_Γ₀ 𝒞)
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃fcC : HasFiniteCoproducts 𝒞⦄ where
-      pub n₂_Γ₂-inv-app-f-f : (X : Idempotents.Karoubi (ChainComplexᶜ 𝒞 ℕ)) (n : ℕ)
-          → (⇓ (⇓ ((⇓ (n₂_Γ₂ 𝒞).inv).app X)).f).f n
-            ≡ (⇓ X.p).f n
-              ≫ Cofan.inj
-                  (SimplicialObject.Splitting.cofan (Γ₀-splitting X.X) (⦋ n ⦌ ᵒᵖ₀))
-                  (SimplicialObject.Splitting.IndexSet.id (⦋ n ⦌ ᵒᵖ₀))
-      unfolding AlternatingFaceMapComplex.map CategoryStruct-comp n₂_Γ₂ Γ₀-map Functor.preimage_iso
-          HomologicalComplex.comp Idempotents.Karoubi.decomp_id_i Idempotents.Karoubi.decomp_id_p
-          SimplicialObject.Splitting.to_karoubi_nondeg_complex_iso_n₁
-      n₂_Γ₂-inv-app-f-f X n =
-          ap (λ t. (⇓ (⇓ t).f).f n)
-            (Idempotents.whiskering_left-obj-preimage-app {F = 𝟭 Idempotents.Karoubi.category}
-              {G = Γ₂ 𝒞 ⋙ N₂ 𝒞} ((n₁_Γ₀ 𝒞).inv ≫ (n₂_Γ₂_to_karoubi_iso 𝒞).inv) X)
-          ∙ go (n₁_Γ₀-inv-app-f-f X.X n) (ap (λ t. (⇓ t).f n) (n₂_Γ₂_to_karoubi_iso-inv-app X.X))
-              (p_infty_on_Γ₀-splitting-summand-eq_self X.X)
-              (p_infty_on_Γ₀-splitting-summand-eq_self_assoc X.X _)
-              (SimplicialObject.Splitting.ι-desc (Γ₀-splitting X.X) (⦋ n ⦌ ᵒᵖ₀) _
-                (SimplicialObject.Splitting.IndexSet.id (⦋ n ⦌ ᵒᵖ₀)))
-              (Idempotents.Karoubi.HomologicalComplex.p_idem_assoc X n _) refl
-        where
-          go : {B D : C} {s : B ⟶⟨ 𝒞 ⟩ B} {a h i : B ⟶⟨ 𝒞 ⟩ D} {π π' p d : D ⟶⟨ 𝒞 ⟩ D}
-              → a ≡ h
-              → π ≡ p
-              → i ≫ p ≡ i
-              → i ≫ π' ≫ d ≡ i ≫ d
-              → i ≫ d ≡ s ≫ i
-              → s ≫ s ≫ i ≡ s ≫ i
-              → h ≡ i ≫ p
-              → s ≫ (a ≫ π) ≫ π' ≫ d ≡ s ≫ i
-          go e1 e3 e4 e5 e6 e7 e2 = rw (e1, e2, e3, e4, e4, e5, e6, e7)
-
-      pub whisker_left-to_karoubi-n₂_Γ₂-hom :
-          Functor.whisker_left (Idempotents.to_karoubi (ChainComplexᶜ 𝒞 ℕ)) (n₂_Γ₂ 𝒞).hom
-          ≡ (n₂_Γ₂_to_karoubi_iso 𝒞).hom ≫ (n₁_Γ₀ 𝒞).hom
-      unfolding n₂_Γ₂ Functor.preimage_iso
-      whisker_left-to_karoubi-n₂_Γ₂-hom =
-          Functor.map-preimage
-            ((Functor.whiskering_left (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))
-                Idempotents.Karoubi.category Idempotents.Karoubi.category).obj
-              (Idempotents.to_karoubi (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))))
-            {X = Γ₂ 𝒞 ⋙ N₂ 𝒞} {Y = 𝟭 Idempotents.Karoubi.category}
-            (n₂_Γ₂_to_karoubi_iso 𝒞 ≪≫ n₁_Γ₀ 𝒞).hom
-
-      pub n₂_Γ₂_compatible_with_n₁_Γ₀ : (K : ChainComplex 𝒞 ℕ)
-          → (⇓ (n₂_Γ₂ 𝒞).hom).app ((Idempotents.to_karoubi (ChainComplexᶜ 𝒞 ℕ)).obj K)
-            ≡ (⇓ (n₂_Γ₂_to_karoubi_iso 𝒞).hom).app K ≫ (⇓ (n₁_Γ₀ 𝒞).hom).app K
-      unfolding CategoryStruct-comp
-      n₂_Γ₂_compatible_with_n₁_Γ₀ K = ap (λ f. (⇓ f).app K) whisker_left-to_karoubi-n₂_Γ₂-hom
-
--- ── rulesets
-pub ruleset simps = (DoldKan.Γ₀_nondeg_complex_iso-inv-f, DoldKan.n₁_Γ₀-inv-app-f-f,
-    DoldKan.n₂_Γ₂_to_karoubi_iso-inv-app, DoldKan.n₂_Γ₂_to_karoubi_iso-hom-app,
-    DoldKan.n₂_Γ₂-inv-app-f-f, DoldKan.Γ₀_nondeg_complex_iso-hom-f, DoldKan.n₁_Γ₀-hom-app-f-f)
+        dd : (k : ℕ)
+            → (AlternatingFaceMapComplex.obj (((SimplicialObject.whiskering 𝒞 𝒟).obj G).obj X)).d
+                (k + 1)
+                k
+              ≡ G $₁ (AlternatingFaceMapComplex.obj X).d (k + 1) k
+        dd k =
+            rw (AlternatingFaceMapComplex.obj-d-eq X k, AlternatingFaceMapComplex.obj-d-eq)
+              (simp (Functor.map-sum G, Functor.map-zsmul G) refl)

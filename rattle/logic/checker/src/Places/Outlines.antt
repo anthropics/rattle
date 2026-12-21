@@ -1,257 +1,143 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The form in which a variable of each type is held. It goes as deep as any path can, and is never
--- computed.
+-- Paths into a pinned struct or enum, from a pinned variable or from a `&pin mut` in a local.
 --
--- It needs no laws and no setting, so that a future's type can be defined from it.
-mod Outlines {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Derived {𝓁} use never
-from RattleChecker.Meaning {𝓁} use TypeMeaning, meaning_of, picked
-from RattleChecker.Proofs.Tests {𝓁} use by_truth, is_itself, never_both, same_number
+-- One goes on as usual from an ordinary field, and ends at a `pin` field.
+mod Pinned {𝓁} where
+from Prim.Native.Nat use suc, ℕ
+from RattleChecker.Places {𝓁} use
+    Access, Spot, binding_of, changed_along, has_field, indices_in, is_alive, is_an_index, is_bound,
+    is_memory, is_named, is_present, is_writable, loans_past, marking, may_access, may_enter_field,
+    may_follow, may_park, root_spot, spot_past
+from RattleChecker.Steps {𝓁} use
+    Binding, Case, Field, Projection, State, Where, behind_mut, in_field, index_of_field, of_struct,
+    variant_of_field
 from RattleChecker.Tables {𝓁} use
-    Scheme, Tables, TypeInfo, info, is_a_dyn_reference, is_a_slice, is_an_array, is_data,
-    pins_its_dyn
-from RattleDescriptions.Callable {𝓁} use Regions
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Pointer, Value, Values, ptr
-from RattleOwnership.Builtin {𝓁} use Mut, field_names, variant_names
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Lifetime use Among, Lifetime, ◌⊑◌
-from RattleOwnership.Model use Model, number_of
-from RattleOwnership.Name {𝓁} use Name, a_model, args, concrete_of, datum, item
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.Slice {𝓁} use Array, MutSlice
-from RattleOwnership.Values use
-    field_pointer, first_value, other_values, pointer_of, slice_length, slice_start, values_in
-from RattleTyping.Holder {𝓁} use Cell, Form
-from RattleTyping.Holders.Arrays {𝓁} use
-    Indexing, array_part, element_pointer, no_shell, of_a_slice, of_an_array, slice_cell,
-    stored_value
-from RattleTyping.Holders.Data {𝓁} use Datatype, fields_cell, stored_part, variant_part
-from RattleTyping.Holders.Elements {𝓁} use elements_cell, elements_form
-from RattleTyping.Holders.Local {𝓁} use lends_nothing, payload_part, values_cell
-from RattleTyping.Holders.Objects {𝓁} use dyn_name, like_pointer, object_cell, object_form
-from RattleTyping.Holders.Pair {𝓁} use pair_form
-from RattleTyping.Holders.Part {𝓁} use part_form
-from RattleTyping.Holders.Reference {𝓁} use reference_form
-from RattleTyping.Holders.Shell {𝓁} use leaf_form
-from RattleTyping.Memory {𝓁} use in_memory
-from RattleTyping.Skeleton {𝓁} use local_cell
-from native.Bool use eqb
-from std.Bool use cond, true
-from std.List use List, [], map, ◌∷◌
+    Kind, Region, Scheme, Tables, TypeInfo, entered_region, has_places, info, is_a_pin_mut,
+    is_pinned, is_pinned_as, is_projected, is_within, pin_fields, referent_kind, same_kind,
+    shows_pins
+from RattleChecker.Tests use Passes, Test, always, equal, for_every, is, isn't, nth, ◌&◌
+from RattleDescriptions.DataType {𝓁} use is_pin_in
+use RattleLanguage.Syntax as Mir
+from RattleTyping.Holders.Pinned {𝓁} use dropped_in_place
+from RattleTyping.Loans {𝓁} use
+    Loans, a_guard, a_reader, behind, below, has, in_variant, left, marks, right
+from native.Bool use leb
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, sym, ◌∙◌
+from std.Option use Option, none, some
 
-pub data Site : Type 0 where
-  in_value : Value → Site
-  at_pointer : Pointer → Site
+abbrev pub has_room_again : (is_pin : Bool) → Loans → Test
+has_room_again true L = is_present L & is (has a_guard (marks L))
+has_room_again false L = is_writable L
 
-is_among : (a : ℕ) (α : Lifetime) → Among a α ⊎ (Among a α → ⊥)
-is_among a [] = inr λ h. h
-is_among a (b ∷ α) =
-    by_truth (eqb a b) (λ _. Among a (b ∷ α) ⊎ (Among a (b ∷ α) → ⊥))
-      (λ e. inl (inl (same_number a b e)))
-      λ differs. elim (is_among a α) [
-        | inl h ↦ inl (inr h)
-        | inr never ↦
-            inr
-              (elim [ inl e ↦ never_both (ap (eqb a) e ∙ differs) (is_itself a) | inr h ↦ never h ])
-      ]
+abbrev pub have_room_again : List Scheme → (is_pin : ℕ → Bool) → Loans → Test
+have_room_again [] _ _ = always
+have_room_again (_ ∷ rest) is_pin L =
+    is_present L
+    & has_room_again (is_pin 0) (below left L)
+    & have_room_again rest (λ i. is_pin (suc i)) (below right L)
 
-pub is_included : (α β : Lifetime) → α ⊑ β ⊎ (α ⊑ β → ⊥)
-is_included α [] = inl ⊑_static
-is_included α (b ∷ β) = elim (is_among b α) [
-  | inr never ↦ inr λ h. never (h.atoms b (inl refl))
-  | inl this ↦ elim (is_included α β) [
-    | inr never ↦ inr λ h. never (record { atoms = λ a later. h.atoms a (inr later) })
-    | inl others ↦ inl (record {
-      atoms = λ a. elim [ inl e ↦ subst (λ c. Among c α) (sym e) this | inr h ↦ others.atoms a h ];
-    })
-  ]
-]
+abbrev pub is_emptied : TypeInfo → (variant : ℕ) → Loans → Test
+is_emptied it k L =
+    (is_present L & isn't (has a_reader (marks L)))
+    & have_room_again (nth [] it.variants k) (is_pin_in (pin_fields it.pinning) k) (in_variant k L)
 
-abbrev pub count_in : Name → ℕ
-count_in (item _ _ (args (datum (a_model m)) _)) = number_of m
-count_in _ = 0
+-- A step that names no variant is for a type that has just one.
+abbrev pub is_only_choice : TypeInfo → (variant : Option ℕ) → Test
+is_only_choice it none = equal (length it.variants) 1
+is_only_choice _ (some _) = always
 
-pub record Outline : Type (𝓁 + 1) where
-  pub cell : Cell
-  pub form : Form cell
+abbrev pub is_or_pins : Tables → (plain it : Kind) → Test
+is_or_pins P plain it = cond (is_pinned P it.type) (is_pinned_as P plain it) (same_kind it plain)
 
-abbrev pub outline : {C : Cell} → Form C → Outline
-outline {C} form = record { cell = C; form = form }
+abbrev pub marking_dropped : Access
+marking_dropped = marking (λ _. always) λ _. dropped_in_place
 
-abbrev pub if_included : {α β : Lifetime} → α ⊑ β ⊎ (α ⊑ β → ⊥) → (so otherwise : Outline) → Outline
-if_included (inl _) so _ = so
-if_included (inr _) _ other = other
+mod _ (P : Tables) (s : State) (access : Access) where
+  abbrev pub may_go_behind :
+      (entered : Region) (named : ℕ) (later : List Projection) → Spot → Loans → Test
+  may_go_behind entered named later t L =
+      (isn't (is_memory t.location) & is (is_projected P false t.kind.type))
+      & (is_named P (referent_kind P t.kind).type named
+          & is_within P entered (nth [] t.kind.regions 0))
+      & is_present L
+      & may_park L (changed_along later access.change (below behind L))
 
-abbrev pub Outliner : Type (𝓁 + 1)
-Outliner = (type : ℕ) → Regions → Site → Outline
+  abbrev pub may_go_inside : Field → Spot → Loans → Test
+  may_go_inside f t L =
+      (is (is_memory t.location) & is (shows_pins (info P t.kind.type).pinning))
+      & has_field P f t.kind.type
+      & is_present L
+      & may_enter_field P access.purpose f t.kind.type L
 
--- All that a form needs of the types.
-pub record Naming : Type (𝓁 + 1) where
-  pub info : (type : ℕ) → TypeInfo
-  pub name : (type : ℕ) → Regions → Name
-  pub IsValid : (type : ℕ) → Model → Ends → Type 𝓁
+  abbrev pub is_a_pin_field : Field → Spot → Bool
+  is_a_pin_field f t =
+      is_pin_in (pin_fields (info P t.kind.type).pinning) (variant_of_field f) (index_of_field f)
 
-abbrev pub naming : Tables → List TypeMeaning → Naming
-naming P types = record {
-  info = info P;
-  name = λ type. (meaning_of types type).name;
-  IsValid = λ type. (meaning_of types type).IsValid;
-}
+  abbrev pub may_leave_pin : (entered : Region) → List Projection → Spot → Loans → Test
+  may_leave_pin entered (behind_mut named ∷ path) t L =
+      may_go_behind entered named path t L
+      & may_leave_pin entered path (spot_past P (behind_mut named) t) (below behind L)
+  may_leave_pin entered (in_field f ∷ path) t L =
+      let p = in_field f in
+      may_go_inside f t L
+      & (isn't (is_a_pin_field f t) & is (leb (length path) P.longest_path))
+      & may_follow P s entered access path (spot_past P p t) (loans_past p L)
+  may_leave_pin _ _ _ _ = is false
 
-mod _ ⦃D : Declarations⦄ (N : Naming) where
-  abbrev pub part_name : Regions → Scheme → Name
-  part_name κ it = N.name it.type (picked κ it)
+  abbrev pub may_stay_pinned :
+      (needs_a_field : Bool) (entered : Region) → List Projection → Spot → Loans → Test
+  may_stay_pinned needs_a_field _ [] t L =
+      (isn't needs_a_field & is (is_memory t.location)) & access.allows L
+  may_stay_pinned needs_a_field entered (behind_mut named ∷ path) t L =
+      may_go_behind entered named path t L
+      & may_stay_pinned needs_a_field entered path (spot_past P (behind_mut named) t)
+          (below behind L)
+  may_stay_pinned _ _ [ in_field f ] t L =
+      may_go_inside f t L & is (is_a_pin_field f t) & access.allows (loans_past (in_field f) L)
+  may_stay_pinned _ _ _ _ _ = is false
 
-  abbrev pub named_datatype : (type : ℕ) → Regions → Datatype
-  named_datatype type κ = record {
-    name = N.name type κ;
-    variants = variant_names (map (map (part_name κ)) (N.info type).variants);
-    IsValid = N.IsValid type;
-  }
+  abbrev pub is_a_pinned_root : (stored : Option ℕ) → Binding → Test
+  is_a_pinned_root none b =
+      isn't b.is_in_memory
+      & is (info P b.kind.type).has_mir
+      & is (is_a_pin_mut (info P b.kind.type).pinning)
+  is_a_pinned_root (some type) b =
+      is b.is_in_memory & isn't (has_places P true b.kind.type) & is_named P b.kind.type type
 
-  abbrev pub whole_outline : Name → Site → Outline
-  whole_outline T (in_value r) = outline (leaf_form (local_cell T r))
-  whole_outline T (at_pointer p) = outline (leaf_form (in_memory T p))
+  abbrev pub from_pinned_root : (Region → List Projection → Spot → Loans → Test) → Where → Test
+  from_pinned_root test w =
+      let b = binding_of s.variables w.variable in
+      let entered = entered_region P b.kind in
+      (is (is_bound s.variables w.variable) & is_a_pinned_root w.stored b & is_alive P s entered)
+      & for_every (is_an_index P s) (indices_in w.path)
+      & for_every (λ (c : Case). test entered w.path (root_spot P s w) c.loans) b.cases
 
-  mod _ (part : Outliner) (κ : Regions) where
-    abbrev pub stored_outline : List Scheme → (address : ℕ → Pointer) → Outline
-    stored_outline [] address = outline (leaf_form (fields_cell (field_names []) address))
-    stored_outline (it ∷ rest) address = outline (
-        pair_form (part it.type (picked κ it) (at_pointer (address 0))).form
-          (stored_outline rest λ i. address (suc i)).form)
+  abbrev pub goes_through_pin : Where → Bool
+  goes_through_pin w =
+      let b = binding_of s.variables w.variable in
+      elim w.path [ [] ↦ false | _ ∷ _ ↦ is_projected P b.is_in_memory b.kind.type ]
 
-    abbrev pub variant_outline : List (List Scheme) → (k : ℕ) (address : ℕ → Pointer) → Outline
-    variant_outline [] _ address = stored_outline [] address
-    variant_outline (schemes ∷ _) zero address = stored_outline schemes address
-    variant_outline (_ ∷ rest) (suc k) address = variant_outline rest k address
+  abbrev pub may_visit_pinned : (needs_a_field : Bool) → Where → Test
+  may_visit_pinned needs_a_field = from_pinned_root (may_stay_pinned needs_a_field)
 
-    abbrev pub held_outline : List Scheme → Values → Outline
-    held_outline [] all = outline (leaf_form (values_cell (field_names []) lends_nothing all))
-    held_outline (it ∷ rest) all = outline (
-        pair_form (part it.type (picked κ it) (in_value (first_value all))).form
-          (held_outline rest (other_values all)).form)
+  -- The place itself isn't pinned.
+  abbrev pub may_visit : Where → Test
+  may_visit w =
+      cond (goes_through_pin w) (from_pinned_root may_leave_pin w) (may_access P s access w)
 
-    abbrev pub payload_outline : List (List Scheme) → (k : ℕ) → Values → Outline
-    payload_outline [] _ all = held_outline [] all
-    payload_outline (schemes ∷ _) zero all = held_outline schemes all
-    payload_outline (_ ∷ rest) (suc k) all = payload_outline rest k all
-
-    mod _ (type : ℕ) where
-      abbrev pub data_outline : Site → Outline
-      data_outline (at_pointer p) =
-          let d = named_datatype type κ in
-          let each = λ (k : ℕ).
-            variant_outline (N.info type).variants k
-              λ i. field_pointer (concrete_of d.name) k i p in
-          outline (
-            part_form (variant_part d p) {inner = λ k. (each k).cell} (λ k. (each k).form)
-              (in_memory d.name p))
-      data_outline (in_value r) =
-          let d = named_datatype type κ in
-          let each = λ (k : ℕ). payload_outline (N.info type).variants k (values_in r) in
-          outline (
-            part_form (payload_part d r) {inner = λ k. (each k).cell} (λ k. (each k).form)
-              (local_cell d.name r))
-
-      abbrev pub reference_outline : Value → Outline
-      reference_outline r =
-          let it = (N.info type).referent in
-          outline (
-            reference_form (κ 0) (part_name κ it) r
-              (part it.type (picked κ it) (at_pointer (pointer_of r))).form)
-
-      abbrev pub mut_outline : (contents : Value → Outline) → Site → Outline
-      mut_outline _ (in_value r) = reference_outline r
-      mut_outline contents (at_pointer p) = outline (
-          part_form (stored_part p) {inner = λ q. (contents (ptr q)).cell}
-            (λ q. (contents (ptr q)).form)
-            (in_memory (Mut (κ 0) (part_name κ (N.info type).referent)) p))
-
-  abbrev pub elements_outline :
-      (part : Outliner) → Indexing → (type : ℕ) → Regions → (count : ℕ) → Pointer → Outline
-  elements_outline part how type κ count p =
-      let it = (N.info type).referent in
-      let T = part_name κ it in
-      let each = λ (q : Pointer). part it.type (picked κ it) (at_pointer q) in
-      let address = element_pointer how T count p in
-      outline (
-        part_form (array_part T count p)
-          {inner = λ _. elements_cell (λ q. (each q).cell) count address}
-          (λ _. elements_form {cell = λ q. (each q).cell} (λ q. (each q).form) count address)
-          (in_memory (Array T count) p))
-
-  abbrev pub array_outline : (part : Outliner) → Outliner
-  array_outline _ type κ (in_value r) = whole_outline (N.name type κ) (in_value r)
-  array_outline part type κ (at_pointer p) =
-      elements_outline part of_an_array type κ (count_in (N.name type κ)) p
-
-  -- A `&mut [T]` is a reference to an array of its length.
-  abbrev pub slice_outline : (part : Outliner) → Outliner
-  slice_outline part type κ site =
-      let c = concrete_of (N.name type λ _. []) in
-      let T = part_name κ (N.info type).referent in
-      let inner = λ (r : Value).
-        let array = Array T (slice_length r) in
-        reference_form (κ 0) array (slice_start r)
-          (elements_outline part of_a_slice type κ (slice_length r)
-            (pointer_of (slice_start r))).form in
-      elim site [
-        | in_value r ↦ outline (
-            part_form no_shell {inner = λ _. slice_cell (κ 0) T r} (λ _. inner r)
-              (local_cell (MutSlice c (κ 0) T) r))
-        | at_pointer p ↦ outline (
-            part_form (stored_value c p) {inner = slice_cell (κ 0) T} inner
-              (in_memory (MutSlice c (κ 0) T) p))
-      ]
-
-  abbrev pub dyn_outline : (type : ℕ) → Regions → Site → Outline
-  dyn_outline type κ site =
-      let d =
-        like_pointer (pins_its_dyn (N.info type).sequence) (N.name type λ _. []) (κ 0)
-          (part_name κ (N.info type).referent) in
-      elim site [
-        | in_value r ↦ outline (
-            part_form no_shell {inner = λ _. object_cell d r} (λ _. object_form d r)
-              (local_cell (dyn_name d) r))
-        | at_pointer p ↦ outline (
-            part_form (stored_value d.concrete p) {inner = object_cell d} (object_form d)
-              (in_memory (dyn_name d) p))
-      ]
-
-  abbrev pub whole_outlines : Outliner
-  whole_outlines type κ = whole_outline (N.name type κ)
-
-  abbrev pub dyn_outlines : Lifetime → Outliner
-  dyn_outlines ϝ type κ site =
-      let as_whole = whole_outlines type κ site in
-      cond (is_a_dyn_reference true (N.info type).sequence)
-        (if_included (is_included ϝ (κ 0)) (dyn_outline type κ site) as_whole) as_whole
-
-  -- For what is neither data nor a thin `&mut`.
-  abbrev pub other_outlines : Lifetime → (part : Outliner) → Outliner
-  other_outlines ϝ part type κ site =
-      let as_whole = whole_outlines type κ site in
-      cond (is_a_slice true (N.info type).sequence)
-        (if_included (is_included ϝ (κ 0)) (slice_outline part type κ site) as_whole)
-        (cond (is_an_array (N.info type).sequence) (array_outline part type κ site)
-          (dyn_outlines ϝ type κ site))
-
-  -- From the outlines one and two levels less deep.
-  abbrev pub deeper_outlines : Lifetime → (part shallower : Outliner) → Outliner
-  deeper_outlines ϝ part shallower type κ site =
-      let as_mut = mut_outline part κ type (reference_outline shallower κ type) site in
-      let as_whole = whole_outlines type κ site in
-      cond (is_data (N.info type)) (data_outline part κ type site) (
-        cond (N.info type).is_mut (if_included (is_included ϝ (κ 0)) as_mut as_whole)
-          (other_outlines ϝ part type κ site))
-
-  -- At this depth, and at the one before it.
-  abbrev pub outlines : Lifetime → (depth : ℕ) → Outliner × Outliner
-  outlines _ zero = (whole_outlines, whole_outlines)
-  outlines ϝ (suc depth) = let it = outlines ϝ depth in (deeper_outlines ϝ it.0 it.1, it.0)
+  pub pinned_or_not : (w : Where)
+      → Passes (may_visit w)
+      → Passes (from_pinned_root may_leave_pin w) ⊎ Passes (may_access P s access w)
+  pinned_or_not w =
+      elim (goes_through_pin w)
+        as (λ b.
+          Passes (cond b (from_pinned_root may_leave_pin w) (may_access P s access w))
+          → Passes (from_pinned_root may_leave_pin w) ⊎ Passes (may_access P s access w)) [
+            | true ↦ λ h. inl h
+            | false ↦ λ h. inr h
+          ]

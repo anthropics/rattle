@@ -1,240 +1,170 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The operations that move lanes about.
+-- The operations that add neighboring lanes' products or distances.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌, ◌≤◌
-from RattleLemmas.Lanes use interleave_low, lanes, map_lanes, pack, sign_mask
-from RattleLemmas.Widths use Width, bits, bytes, w128, w32, w8
-from RattleLemmas.Words use sign_bit, truncate, twice
-from RattleX86Arithmetic.Agreement use Agrees
-from RattleX86Arithmetic.Blocks use IsBlockwise
-from RattleX86Arithmetic.Proofs.Blocks use eq_by_blocks, toNat-zipLanes_blocks
-from RattleX86Arithmetic.Proofs.Counting use toNat-gatherBits
-from RattleX86Arithmetic.Proofs.Lanes use
-    Tabulates-lanes, Tabulates-lanes_of_number, as_truncated, toNat-mapLanes,
-    toNat-ofLanes_converted, toNat-ofLanes_joined
-from RattleX86Arithmetic.Proofs.Saturation use Agrees-Sign-saturate
-from RattleX86Arithmetic.Proofs.Tabulation use
-    Tabulates-append, Tabulates-interleave, Tabulates-map, Tabulates-range, Tabulates-to_digits,
-    Tabulates_congr, Tabulates_unique
-from RattleX86Arithmetic.Shuffles use
-    broadcast, look_up_byte, look_up_bytes, saturate_as, shuffle_four
+from Prim.Native.Nat use max, min, suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIntegers.Integer use magnitude, pos
+from RattleLanguage.Options use pair_up
+from RattleLemmas.Integers use extent
+from RattleLemmas.Lanes use byte_product_sums, distance_sums, lanes, product_sums, saturate_signed
+from RattleLemmas.Proofs.Integers use extent-+ℤ, extent-magnitude, magnitude-*ℤ
+from RattleLemmas.Widths use Width, bits, bytes, w16, w32, w64, w8
+from RattleLemmas.Words use sign_extend, truncate
+from RattleX86Arithmetic.Proofs.Lanes use Tabulates-lanes, toNat-ofLanes_joined
+from RattleX86Arithmetic.Proofs.Packed use ofInt-toInt_wider
+from RattleX86Arithmetic.Proofs.Saturation use toNat-saturateSigned_of_pattern
+from RattleX86Arithmetic.Proofs.Tabulation use Tabulates-map, Tabulates-pair_sums, Tabulates-pair_up
 from RattleX86Arithmetic.Tabulation use Tabulates
-from RattleX86Words.Conversions use from_Size
-from RattleX86Words.Proofs.Bits use msb-eq-leb
-from RattleX86Words.Proofs.Lanes use
-    lane-append, lane-lane, lane-mapLanes, lane-ofLanes, lane-shr, lane-zero, lane-zipLanes,
-    ofLanes_congr
-from RattleX86Words.Proofs.Sizes use Length-lane_count
-from RattleX86Words.Proofs.Widths use msb-eq-sign_bit
-from RattleX86Words.Proofs.Words use
-    field_value, toNat-cond, toNat-lane, toNat-mod, toNat-shr, toNat-zero
-from X86.Arith.Lanes use blockBits, mapLanes, zipLanes
-from X86.Arith.Packed use Sign-saturate, signBits
-from X86.Arith.Shuffle use
-    blendLanes, laneSign, packBlock, pickLanes, replicate, shuffleBytes, shuffleGroups, unpackBlock
-from X86.Base.Bits use Bits, Byte, lane, msb, ofLanes, ofNat, toInt, toNat
+from RattleX86Words.Conversions use from_Int
+from RattleX86Words.Proofs.Integers use from_Int-add, from_Int-mul
+from RattleX86Words.Proofs.Lanes use lane-lane
+from RattleX86Words.Proofs.Signed use extent-toInt, ofInt-add, ofInt-mul, ofInt-ofNat
+from RattleX86Words.Proofs.Widths use toNat-ofInt_at_width
+from RattleX86Words.Proofs.Words use toNat-add, toNat-mul
+from X86.Arith.Lanes use zipLanes
+from X86.Arith.Packed use PmaddOp-apply, byteDistance, dotProduct, sumLanes
+from X86.Arith.Scalar use Sign-toInt
+from X86.Base.Bits use Bits, Byte, lane, ofInt, toInt, toNat
 from X86.Base.Size use Size
-from X86.Std.BitVec use append, toNat_lt, ◌>>>◌
+from X86.Std.BitVec use toNat_lt, toNat_ofNat
+use X86.Std.Int
+from X86.Std.Int use Int
+from X86.Std.List use foldl, range
 from X86.Syntax.General use Sign
-from X86.Syntax.LaneSize use PackSize-narrow
-from X86.Syntax.Operand use Half, Length
-from X86.Syntax.Simd use PackSize
-from X86.Syntax.VecShape use Half-index, Length-bits
-from native.Bool use eqb
-from native.List use get_or
-from native.Nat use mod-eq_of_lt
-from std.Bool use Bool, cond, false, true
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from X86.Syntax.Simd use PmaddOp
+from native.Nat use mul-le-mul
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Unpacking and packing
+-- Two vectors' narrow lanes, combined place by place.
+combined : (w : Width) (f : ℕ → ℕ → ℕ) (x y : Bits 128)
+    → Tabulates
+        (pair_up f (lanes 16 w (toNat x)) (lanes 16 w (toNat y)))
+        (16 / bytes w)
+        λ i. f (toNat (lane x (bits w) i)) (toNat (lane y (bits w) i))
+combined w f x y = Tabulates-pair_up f (Tabulates-lanes 16 w x) (Tabulates-lanes 16 w y)
 
-mod _ (size : Size) (x y : Bits 128) where
-  unpacks : (half : Half) (a b : ℕ)
-      → let w = from_Size size in
-        let count = 8 / bytes w in
-        let half_of =
-          λ (z : Bits 128) (i : ℕ). toNat (lane z (bits w) (Half-index half * count + i)) in
-        Tabulates (lanes 8 w a) count (half_of x)
-        → Tabulates (lanes 8 w b) count (half_of y)
-        → toNat (unpackBlock half (bits w) x y) ≡ interleave_low 16 w a b
-  unfolding unpackBlock Half-index
-  unpacks half a b evens odds =
-      let w = from_Size size in
-      toNat-ofLanes_joined 128 w refl (Tabulates-interleave evens odds) grind_qf λ i _.
-        let source : (Half-index half * (128 / bits w) + i) / 2
-            ≡ Half-index half * (8 / bytes w) + i / 2 =
-          grind_qf in
-        rw source (either (eqb (i % 2) 0) _)
-    where
-      either : (is_even : Bool) (i : ℕ)
-          → let k = bits (from_Size size) in
-            toNat (lane (cond is_even x y) k i)
-            ≡ cond is_even (toNat (lane x k i)) (toNat (lane y k i)) % 2 ^ k
-      either true _ = sym (toNat-mod _)
-      either false _ = sym (toNat-mod _)
+-- Two neighboring lanes are the halves of one of twice the width.
+mod _ (k i : ℕ) (z : Bits 128) where
+  even_lane : lane z k (2 * i) ≡ lane (lane z (2 * k) i) k 0
+  even_lane = sym (lane-lane z (2 * k) k 2 i 0 omega omega ∙ ap (lane z k) omega)
 
-  pub toNat-unpackBlock_low :
-      let w = from_Size size in
-      toNat (unpackBlock Half.low (bits w) x y) ≡ interleave_low 16 w (toNat x) (toNat y)
-  unfolding Half-index
-  toNat-unpackBlock_low =
-      let w = from_Size size in
-      unpacks Half.low _ _ (Tabulates_congr (Tabulates-lanes 8 w x) refl λ _ _. grind_qf)
-        (Tabulates_congr (Tabulates-lanes 8 w y) refl λ _ _. grind_qf)
+  odd_lane : lane z k (suc (2 * i)) ≡ lane (lane z (2 * k) i) k 1
+  odd_lane = sym (lane-lane z (2 * k) k 2 i 1 omega omega ∙ ap (lane z k) omega)
 
-  pub toNat-unpackBlock_high :
-      let w = from_Size size in
-      toNat (unpackBlock Half.high (bits w) x y)
-      ≡ interleave_low 16 w (toNat x / 2 ^ 64) (toNat y / 2 ^ 64)
-  unfolding Half-index
-  toNat-unpackBlock_high = unpacks Half.high _ _ (upper x) (upper y)
-    where
-      upper : (z : Bits 128)
-          → let w = from_Size size in
-            Tabulates
-              (lanes 8 w (toNat z / 2 ^ 64))
-              (8 / bytes w)
-              λ i. toNat (lane z (bits w) (1 * (8 / bytes w) + i))
-      upper z =
-          let w = from_Size size in
-          let is_half : bits w * (1 * (8 / bytes w)) ≡ 64 = grind_qf in
-          rw (← (toNat-shr z 64)) (
-            Tabulates_congr (Tabulates-lanes 8 w (z >>> 64)) refl
-              λ i _. rw (← (lane-shr z (bits w) (1 * (8 / bytes w)) i), is_half))
+-- ## Products
 
-packs : (sign : Sign) (size : Size) (x y : Bits 128)
-    → let w = from_Size size in
-      toNat (
-        ofLanes 128
-          (bits w)
-          λ i. Sign-saturate (bits w) (toInt (lane (append y x) (bits (twice w)) i)) sign)
-      ≡ pack 16 w (saturate_as sign w) (toNat x) (toNat y)
-packs sign size x y =
-    let w = from_Size size in
-    let both = Tabulates-append (Tabulates-lanes 16 (twice w) x) (Tabulates-lanes 16 (twice w) y) in
-    toNat-ofLanes_joined 128 w refl (Tabulates-map (saturate_as sign w) both) grind_qf λ i _.
-      Agrees-Sign-saturate sign size _
-      ∙ ap (λ wide. truncate w (saturate_as sign w wide))
-          (ap toNat (lane-append (bits (twice w)) (16 / bytes (twice w)) x y i grind_qf)
-            ∙ toNat-cond _ _ _)
+dotProduct_of_two : (k : ℕ) (left right : Sign) (x y : Bits (2 * k))
+    → 2 * k / k ≡ 2
+    → let product =
+        λ (i : ℕ). Int.mul (Sign-toInt (lane x k i) left) (Sign-toInt (lane y k i) right) in
+      dotProduct k left right x y ≡ Int.add (product 0) (product 1)
+unfolding dotProduct sumLanes
+dotProduct_of_two k left right x y has_two =
+    let product =
+      λ (i : ℕ). Int.mul (Sign-toInt (lane x k i) left) (Sign-toInt (lane y k i) right) in
+    rw has_two (ap (λ first. Int.add first (product 1)) (from_zero (product 0)))
+  where
+    from_zero : (a : Int) → Int.add (Int.ofNat 0) a ≡ a
+    from_zero a = grind_qf
 
-pub toNat-packBlock : (sign : Sign) (size : PackSize) (x y : Bits 128)
-    → let w = from_Size (PackSize-narrow size) in
-      toNat (packBlock sign size x y) ≡ pack 16 w (saturate_as sign w) (toNat x) (toNat y)
-unfolding packBlock
-toNat-packBlock sign PackSize.wb = packs sign Size.b8
-toNat-packBlock sign PackSize.dw = packs sign Size.b16
+toNat_two_products : (a b c d : Int)
+    → let pattern = λ (it : Int). toNat (ofInt 32 it) in
+      pattern (Int.add (Int.mul a b) (Int.mul c d))
+      ≡ truncate w32 (pattern a * pattern b + pattern c * pattern d)
+toNat_two_products a b c d =
+    rw (ofInt-add 32 (Int.mul a b) (Int.mul c d), ofInt-mul 32 a b, ofInt-mul 32 c d)
+      (simp (toNat-add, toNat-mul) omega)
 
--- ## Shuffling by a constant
+pub toNat-pmaddwd : (x y : Bits 128)
+    → toNat (zipLanes 32 (λ a b. PmaddOp-apply a b PmaddOp.pmaddwd) x y)
+      ≡ product_sums 16 (toNat x) (toNat y)
+unfolding zipLanes PmaddOp-apply Sign-toInt
+toNat-pmaddwd x y =
+    let products = combined w16 (λ a b. sign_extend w16 w32 a * sign_extend w16 w32 b) x y in
+    let widened = λ (half : Bits 16). ofInt-toInt_wider w16 w32 half omega in
+    toNat-ofLanes_joined 128 w32 refl (Tabulates-pair_sums products) refl λ i _.
+      let half = λ (z : Bits 128) (j : ℕ). toInt (lane (lane z 32 i) 16 j) in
+      rw (dotProduct_of_two 16 _ _ (lane x 32 i) (lane y 32 i) refl) (
+        toNat_two_products (half x 0) (half y 0) (half x 1) (half y 1)
+        ∙ simp (widened, even_lane 16 i, odd_lane 16 i))
 
--- With one operand given twice, each group of four lanes is shuffled within itself.
-shuffleGroups_self : {n : ℕ} (k : ℕ) (order : Byte) (x : Bits n)
-    → shuffleGroups k 4 order x x
-      ≡ ofLanes n k λ i. lane x k (4 * (i / 4) + toNat (lane order 2 (i % 4)))
-unfolding shuffleGroups
-shuffleGroups_self {n} k order x = ofLanes_congr n k _ _ λ i _.
-    let start : 2 * i % 8 ≡ 2 * (i % 4) = omega in
-    rw (field_value, toNat-lane, start) (ap₂ (λ (z : Bits n). lane z k) grind_qf omega)
+magnitude_of_product :
+    (a b : Byte) → magnitude (from_Int (Int.mul (Int.ofNat (toNat a)) (toInt b))) ≤ 255 * 128
+magnitude_of_product a b =
+    rw (from_Int-mul (Int.ofNat (toNat a)) (toInt b),
+        magnitude-*ℤ (pos (toNat a)) (from_Int (toInt b)))
+      (mul-le-mul {n₂ = 255} {m₂ = 128} (omega (toNat_lt a))
+        (omega (extent-toInt b, extent-magnitude (from_Int (toInt b)))))
 
-pub toNat-shuffleGroups : {n : ℕ} (size : ℕ) (w : Width)
-    → size / bytes w ≡ 4
-    → n / bits w ≡ 4
-    → (order : Byte) (x : Bits n)
-    → toNat (shuffleGroups (bits w) 4 order x x) ≡ shuffle_four size (toNat order) w (toNat x)
-toNat-shuffleGroups {n} size w we_have_four they_have_four order x =
-    let picked =
-      Tabulates-map (λ i. get_or (lanes size w (toNat x)) i 0)
-        (Tabulates-to_digits 2 4 (toNat order)) in
-    rw shuffleGroups_self (
-      toNat-ofLanes_joined n w refl picked (sym they_have_four) λ i inside.
-        let chosen = toNat order / 2 ^ (2 * i) % 4 in
-        let in_first : 4 * (i / 4) + chosen ≡ chosen = omega in
-        rw (toNat-lane order, mod-eq_of_lt inside, in_first,
-          (Tabulates-lanes size w x).entry chosen 0 omega, toNat-mod))
+extent_of_sum : (a b : Int)
+    → magnitude (from_Int a) ≤ 255 * 128
+    → magnitude (from_Int b) ≤ 255 * 128
+    → extent (from_Int (Int.add a b)) < 2 ^ 31
+extent_of_sum a b a_is_small b_is_small =
+    rw (from_Int-add a b)
+      (omega (extent-+ℤ (from_Int a) (from_Int b), extent-magnitude (from_Int a)))
 
-pub toNat-pshufd : (length : Length) (order : Byte) (x : Bits (Length-bits length))
-    → toNat (shuffleGroups 32 4 order x x)
-      ≡ map_lanes (Length-bits length / 8) w128 (shuffle_four 16 (toNat order) w32) (toNat x)
-toNat-pshufd length order x =
-    let on_block = λ (block : Bits 128). shuffleGroups 32 4 order block block in
-    let by_blocks : shuffleGroups 32 4 order x x
-        ≡ ofLanes (Length-bits length) 128 λ i. on_block (lane x 128 i) =
-      eq_by_blocks length 32 4 (refl, refl, grind_qf)
-        λ block i _ in_block in_register.
-          let group : (4 * block + i) / 4 ≡ block = omega in
-          let place : (4 * block + i) % 4 ≡ i % 4 = omega in
-          let is_small = toNat_lt (lane order 2 (i % 4)) in
-          simp (shuffleGroups_self, lane-ofLanes _ 32 _ _ in_register,
-              lane-ofLanes 128 32 _ i in_block, group, place)
-            (sym (lane-lane x 128 32 4 block _ refl omega ∙ ap (lane x 32) omega)) in
-    rw by_blocks (
-      toNat-ofLanes_converted _ _ w128 w128 (Length-lane_count length w128) on_block
-        (shuffle_four 16 (toNat order) w32)
-        (λ block. as_truncated _ _ (toNat-shuffleGroups 16 w32 refl refl order block)) x)
+toNat-pmaddubsw_lane : (x y : Bits 16)
+    → let product = λ (i : ℕ). toNat (lane x 8 i) * sign_extend w8 w32 (toNat (lane y 8 i)) in
+      toNat (PmaddOp-apply x y PmaddOp.pmaddubsw)
+      ≡ truncate w16 (saturate_signed w16 (truncate w32 (product 0 + product 1)))
+unfolding PmaddOp-apply Sign-toInt
+toNat-pmaddubsw_lane x y =
+    let left = λ (i : ℕ). Int.ofNat (toNat (lane x 8 i)) in
+    let right = λ (i : ℕ). toInt (lane y 8 i) in
+    let product = λ (i : ℕ). Int.mul (left i) (right i) in
+    let is_small = λ (i : ℕ). magnitude_of_product (lane x 8 i) (lane y 8 i) in
+    let unsigned : (i : ℕ) → toNat (ofInt 32 (left i)) ≡ toNat (lane x 8 i) = λ i.
+      toNat-ofInt_at_width w32 refl (pos (toNat (lane x 8 i))) (omega (toNat_lt (lane x 8 i))) in
+    let signed = λ (byte : Byte). ofInt-toInt_wider w8 w32 byte omega in
+    rw (dotProduct_of_two 8 _ _ x y refl) (
+      toNat-saturateSigned_of_pattern Size.b16 (Int.add (product 0) (product 1))
+        (extent_of_sum (product 0) (product 1) (is_small 0) (is_small 1))
+        (toNat_two_products (left 0) (right 0) (left 1) (right 1))
+      ∙ simp (unsigned, signed))
 
--- ## Shuffling by a vector
+pub toNat-pmaddubsw : (x y : Bits 128)
+    → toNat (zipLanes 16 (λ a b. PmaddOp-apply a b PmaddOp.pmaddubsw) x y)
+      ≡ byte_product_sums 16 (toNat x) (toNat y)
+unfolding zipLanes
+toNat-pmaddubsw x y =
+    let sums = Tabulates-pair_sums (combined w8 (λ a b. a * sign_extend w8 w32 b) x y) in
+    let results = Tabulates-map (saturate_signed w16) (Tabulates-map (truncate w32) sums) in
+    toNat-ofLanes_joined 128 w16 refl results refl
+      λ i _. simp (even_lane 8 i, odd_lane 8 i) (toNat-pmaddubsw_lane (lane x 16 i) (lane y 16 i))
 
--- What the model does to one byte, and to one block.
-abbrev pick_byte : (table : Bits 128) (index : Byte) → Byte
-pick_byte table index = cond (msb index) (ofNat 8 0) (lane table 8 (toNat index % 16))
+-- ## Distances
 
-abbrev pick_bytes : (table indices : Bits 128) → Bits 128
-pick_bytes table = mapLanes 8 (pick_byte table)
+abbrev distance : ℕ → ℕ → ℕ
+distance a b = (a - b) + (b - a)
 
-Agrees-pick_byte : (table : Bits 128) → Agrees (pick_byte table) (look_up_byte (toNat table))
-Agrees-pick_byte table index =
-    let found = (Tabulates-lanes 16 w8 table).entry (toNat index % 16) 0 omega in
-    as_truncated _ (look_up_byte (toNat table) (toNat index))
-      (grind_qf (msb-eq-leb index, toNat-zero 8))
+toNat-byteDistance : (x y : Bits 64)
+    → toNat (byteDistance 64 x y)
+      ≡ truncate w64
+          (foldl (λ sum i. sum + distance (toNat (lane x 8 i)) (toNat (lane y 8 i))) 0 (range 8))
+unfolding byteDistance sumLanes
+toNat-byteDistance x y =
+    let is_distance : (a b : ℕ) → max a b - min a b ≡ distance a b = λ _ _. omega in
+    simp (ofInt-ofNat, toNat_ofNat, is_distance)
 
--- The model first picks in each block, and then clears bytes across the whole register.
-shuffleBytes_by_blocks : (length : Length) (tables indices : Bits (Length-bits length))
-    → shuffleBytes tables indices ≡ zipLanes 128 pick_bytes tables indices
-unfolding shuffleBytes blendLanes laneSign pickLanes zipLanes
-shuffleBytes_by_blocks length tables indices =
-    let is_block : blockBits (Length-bits length) ≡ 128 = grind_qf in
-    eq_by_blocks length 8 16 (refl, refl, grind_qf)
-      λ block i is_inside in_block in_register.
-        let picked = λ (k : ℕ). zipLanes k (pickLanes 8) tables indices in
-        let within =
-          λ (z : Bits (Length-bits length)). lane-lane z 128 8 16 block i refl in_block in
-        let at_index = λ (f : Byte → Byte). lane-mapLanes 8 f (lane indices 128 block) i in_block in
-        let in_its_block = lane-zipLanes 128 (pickLanes 8) tables indices block is_inside in
-        let one_pick = ap (λ (z : Bits 128). lane z 8 i) in_its_block ∙ at_index _ in
-        rw (lane-ofLanes _ 8 _ _ in_register, at_index _, ap picked is_block)
-          (grind_qf only (one_pick, within (picked 128), within indices,
-            lane-zero (Length-bits length) 8 (16 * block + i)))
-
-pub IsBlockwise-shuffleBytes : IsBlockwise (λ _ _. shuffleBytes) look_up_bytes
-IsBlockwise-shuffleBytes length _ tables indices =
-    let on_block = λ (table : Bits 128).
-      toNat-mapLanes {n = 128} 16 w8 8 refl refl (pick_byte table) (look_up_byte (toNat table))
-        (Agrees-pick_byte table) in
-    rw (shuffleBytes_by_blocks length tables indices)
-      (toNat-zipLanes_blocks length pick_bytes look_up_bytes on_block tables indices)
-
--- ## Between a word and a vector
-
-mod _ (length : Length) (w : Width) where
-  pub toNat-replicate : (x : Bits (bits w)) (word : ℕ)
-      → toNat x ≡ truncate w word
-      → toNat (replicate (Length-bits length) x) ≡ broadcast (Length-bits length / 8) w word
-  unfolding replicate
-  toNat-replicate x word is_word =
-      let copies =
-        Tabulates-map (λ (_ : ℕ). word) (Tabulates-lanes_of_number (Length-bits length / 8) w 0) in
-      toNat-ofLanes_joined _ w refl copies (Length-lane_count length w) λ _ _. is_word
-
-  pub toNat-signBits : (x : Bits (Length-bits length))
-      → toNat (signBits (bits w) x) ≡ sign_mask (Length-bits length / 8) w (toNat x)
-  unfolding signBits
-  toNat-signBits x =
-      let count = Length-bits length / bits w in
-      let has_room : count ≤ 64 = grind_qf in
-      let theirs = Tabulates-map (λ i. msb (lane x (bits w) i)) (Tabulates-range count) in
-      let ours =
-        Tabulates_congr (Tabulates-map (sign_bit w) (Tabulates-lanes (Length-bits length / 8) w x))
-          (Length-lane_count length w) λ i _. sym (msb-eq-sign_bit w refl (lane x (bits w) i)) in
-      rw (toNat-gatherBits 64 count _ has_room, Tabulates_unique theirs ours)
+pub toNat-psadbw : (x y : Bits 128)
+    → toNat (zipLanes 64 (byteDistance 64) x y) ≡ distance_sums 16 (toNat x) (toNat y)
+unfolding zipLanes
+toNat-psadbw x y =
+    let sums =
+      Tabulates-pair_sums (Tabulates-pair_sums (Tabulates-pair_sums (combined w8 distance x y))) in
+    toNat-ofLanes_joined 128 w64 refl sums refl λ i _.
+      let byte = λ (z : Bits 128) (j : ℕ). lane-lane z 64 8 8 i j refl in
+      toNat-byteDistance _ _
+      ∙ ap (truncate w64) (
+          regroup i
+            (λ j. distance (toNat (lane (lane x 64 i) 8 j)) (toNat (lane (lane y 64 i) 8 j)))
+            (λ j. distance (toNat (lane x 8 j)) (toNat (lane y 8 j)))
+            λ j inside. rw (byte x j inside, byte y j inside))
+  where
+    regroup : (i : ℕ) (local global : ℕ → ℕ)
+        → ((j : ℕ) → j < 8 → local j ≡ global (8 * i + j))
+        → let pairs = λ (f : ℕ → ℕ) (j : ℕ). f (2 * j) + f (suc (2 * j)) in
+          foldl (λ sum j. sum + local j) 0 (range 8) ≡ pairs (pairs (pairs global)) i
+    regroup i local global same = grind same

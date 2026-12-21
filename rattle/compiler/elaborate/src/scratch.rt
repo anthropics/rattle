@@ -1,145 +1,60 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Memory that is reused from one body to the next.
+//! Refuses a method of a trait's impl that calls itself before any branch.
+//!
+//! It was usually meant to call its type's own method of that name, which doesn't exist.
 
-ghost { from Rattle.elaborate.specs.Internal.Drafting use IsWhole };
+ghost { from Rattle.elaborate.specs.Internal.Typing use Extends, Fits };
 
-use crate::Elaborated;
-use crate::closures::shapes::Shape;
-use crate::context::answers::Answers;
+use crate::Error;
+use crate::context::Context;
 use crate::draft::Draft;
-use crate::emit::Emitter;
-use crate::emit::location::Locations;
-use crate::typed_body::Form;
-use crate::writer::dyn_calls::DynCall;
-use crate::writer::Writer;
-use base::ItemId;
-use body::Function;
-use types::Ty;
+use crate::op::{Callee, Op};
+use base::Span;
+use types::{Head, ItemKind, Owner};
 
-/// Keep one for each thread.
-#[derive(Drop)]
-pub struct Scratch {
-    /// None before the first body, and while a context has it.
-    pub(crate) memory: Option<Box<Memory>>,
-    pub(crate) emitter: Emitter,
-    entries_per_spare: usize,
-}
-
-impl Scratch {
-    pub fn new() -> Self {
-        Scratch {
-            memory: None,
-            emitter: Emitter::new(),
-            entries_per_spare: limits::ENTRIES_PER_SPARE,
-        }
-    }
-
-    /// The memory of a body with more than this many steps or types isn't reused.
-    pub fn entries_per_spare(&self) -> usize {
-        self.entries_per_spare
-    }
-
-    pub fn set_entries_per_spare(&mut self, count: usize) {
-        self.entries_per_spare = count;
-    }
-
-    /// Whether a name that a macro wrote is marked as such, which it is at first.
-    pub fn set_marks_names(&mut self, marks: bool) {
-        self.emitter.marks_names = marks;
-    }
-
-    /// From now on, operations have these locations.
-    pub fn set_locations(&mut self, all: Locations) {
-        let mut memory = match self.memory.take() {
-            Some(memory) => memory,
-            None => Box::new(Memory::new()),
-        };
-        memory.locations = all;
-        self.memory = Some(memory);
-    }
-
-    /// Takes back the memory of bodies that have been lowered.
-    pub fn recycle(&mut self, all: Elaborated) {
-        for (_, body) in all.bodies {
-            if let Form::Function(function) = body.into_form()
-                && entries_of(&function) <= self.entries_per_spare
-                && let Some(memory) = &mut self.memory
-            {
-                memory.writer.recycle(self.emitter.recycle(function));
-            }
-        }
-    }
-}
-
-fn entries_of(function: &Function) -> usize {
-    let steps = function.on_cancel().end().index();
-    steps.max(function.table().len()) as usize
-}
-
-/// The part that a context borrows.
-#[derive(Drop)]
-pub(crate) struct Memory {
-    pub(crate) writer: Writer,
-    pub(crate) copies: Answers<Option<Ty>>,
-    pub(crate) drops: Answers<Option<Ty>>,
-    pub(crate) trivial: Answers<bool>,
-    /// How many lifetimes each closure's struct has, and what its impls of `Drop` and of the call traits see.
-    pub(crate) structs: Answers<u32>,
-    pub(crate) dropped: Answers<Shape>,
-    pub(crate) called: Answers<Shape>,
-    pub(crate) dyn_calls: Vec<DynCall>,
-    pub(crate) locations: Locations,
-    /// The id of `core::panicking::caller`.
-    pub(crate) caller: ItemId,
-    pub(crate) located_failure: ItemId,
-    drafts: Vec<Draft>,
-}
-
-impl Memory {
-    pub fn new() -> Self {
-        Memory {
-            writer: Writer::new(),
-            copies: Answers::new(),
-            drops: Answers::new(),
-            trivial: Answers::new(),
-            structs: Answers::new(),
-            dropped: Answers::new(),
-            called: Answers::new(),
-            dyn_calls: Vec::new(),
-            locations: Locations::none(),
-            caller: types::location::caller_function(),
-            located_failure: types::location::located_failure(),
-            drafts: Vec::new(),
-        }
-    }
-
-    pub fn forget_types(&mut self) {
-        self.copies.clear();
-        self.drops.clear();
-        self.trivial.clear();
-        self.structs.clear();
-        self.dropped.clear();
-        self.called.clear();
-        self.dyn_calls.clear();
-        self.writer.forget_shapes();
-    }
-
-    pub fn draft(&mut self) -> Draft
-        ensures typed { (result.terms ≡ 0) × (result.exprs ≡ 0) }
-        ensures closed { (result.depth ≡ 1) × IsWhole result }
+pub(crate) fn refuse(cx: &mut Context<'_>, draft: &Draft)
+    requires { Fits cx.old.types draft.now }
+    ensures { Extends cx.old.types cx.new.types }
+{
+    // An `async` method's call of itself only makes a future.
+    if cx.types.owner().is_some()
+        && !cx.is_async()
+        && let Some(span) = first_self_call(cx, draft)
     {
-        match self.drafts.pop() {
-            Some(mut spare) => {
-                spare.clear();
-                spare
-            }
-            None => Draft::new(),
-        }
+        cx.report(span, Error::MethodCallsItself);
     }
+}
 
-    pub fn recycle_draft(&mut self, draft: Draft) {
-        self.drafts.push(draft);
+fn first_self_call(cx: &Context<'_>, draft: &Draft) -> Option<Span>
+    requires { Fits cx.now.types draft.now }
+{
+    let mut position: usize = 0;
+    loop {
+        let (op, span, _) = draft.op(position)?;
+        position = position.checked_add(1)?;
+
+        let (id, terms) = match op {
+            Op::Call(_, Callee::Item(id, list), _) => (id, draft.types(list)),
+            Op::Call(_, Callee::Written(id, instance), _) => (id, cx.types.children(instance)),
+            Op::Branch(_) | Op::Switch(_) | Op::Exit(..) | Op::Return(_) | Op::Unreachable => {
+                return None;
+            }
+            _ => continue,
+        };
+
+        // The last parameter that a trait's method inherits is the trait's witness.
+        if let Some(method) = cx.types.find(id)
+            && method.name() == cx.header().name()
+            && let ItemKind::Function(signature) = method.kind()
+            && matches!(signature.owner(), Owner::Trait(..))
+            && let Some(last) = method.generics().inherited().checked_sub(1)
+            && let Some(&witness) = terms.get(last as usize)
+            && let Head::Impl(chosen) = cx.types.head(witness)
+            && chosen.child(method.name()) == cx.header().id()
+        {
+            return Some(span);
+        }
     }
 }

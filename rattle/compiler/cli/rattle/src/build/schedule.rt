@@ -1,422 +1,424 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Starts each step of a crate as soon as what it needs is there.
-//!
-//! A chain of interfaces keeps few threads busy, so its steps go first, and bodies fill the rest.
+//! Keeps a session up to date with its crate's files, and reads only those that may have changed.
 
-use super::crates::{Crate, Interfaces};
-use super::jobs::{self, Below, Compiled, Exchange, Finish, Finished, Input, Opened, Parsed};
-use cli::arguments::Level;
-use cli::disk;
-use driver::{Loaded, Scratches};
-use limits::{
-    CompilationConfig, EffortConfig, MIN_SHARED_ITEMS, SOURCE_BYTES_OF_A_BRIEF_BUILD,
-    SOURCE_BYTES_PER_THREAD_COST,
-};
-use mir_library::Layouts;
-use pool::{Agenda, Pool, Started};
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::mem;
-
-/// The most that a crate adds. See [`Step`].
-pub const STEPS_PER_CRATE: usize = 5;
+use super::crates::Crate;
+use super::jobs;
+use super::stamp::Stamp;
+use driver::{Change, Module, Session};
+use files::Disk;
+use limits::FILE_CLOCK_SECONDS;
+use pool::Pool;
+use std::collections::HashMap;
+use std::fs;
+use std::ops::Range;
+use std::os::unix::fs::MetadataExt;
+use std::time::UNIX_EPOCH;
 
 #[derive(Drop)]
-pub struct Schedule<'a> {
-    limits: CompilationConfig,
-    effort: EffortConfig,
-    scratches: Scratches,
-    level: Level,
-    /// How many the pool has or is about to have, and the most that it may.
-    threads: usize,
-    most_threads: usize,
-    started: Option<&'a Started>,
-    /// Of the crates that are open.
-    source_bytes: usize,
-    /// Of those that are resolved. Macros may have written them.
-    items: usize,
-    /// The most urgent comes first.
-    ready: BTreeMap<Rank, Step<'a>>,
-    waiting: HashMap<&'a str, Waiting<'a>>,
-    /// The waiting crates that depend on each name.
-    dependents: HashMap<&'a str, Vec<&'a str>>,
-    interfaces: HashMap<&'a str, Interfaces>,
-    built: HashSet<&'a str>,
-    /// Those that came from files, with their crates' positions and paths.
-    packed: Vec<(usize, &'a str, Layouts)>,
-    bases: Vec<Base<'a>>,
-    /// Those in opening a crate or in its interface, by its position.
-    errors: BTreeMap<usize, String>,
-    finished: Vec<Finished>,
-}
-
-/// A stage, an order within it, and the crate's position.
-type Rank = (u8, usize, usize);
-
-const OPENING: u8 = 0;
-
-const EXCHANGING: u8 = 1;
-
-const FINISHING: u8 = 2;
-
-#[derive(Drop)]
-struct Waiting<'a> {
-    /// It is `None` until the crate is opened.
-    parsed: Option<Parsed<'a>>,
-    /// How many of its dependencies have yet to give their interfaces, and one for its base.
-    missing: usize,
-}
-
-/// The built crates that some crate's dependencies start with, which are loaded once.
-#[derive(Drop)]
-struct Base<'a> {
-    names: &'a [&'a str],
-    /// Of the first crate that has it.
-    rank: Rank,
-    is_started: bool,
-    loaded: Option<Option<Loaded>>,
-    dependents: Vec<&'a str>,
+pub struct Sources {
+    /// One for each module, in order. It is empty until a load succeeds.
+    files: Vec<Watched>,
+    /// Each comes with the modules that a new file in it could be a second file for.
+    folders: Vec<(Watched, Vec<usize>)>,
+    error: Option<String>,
+    edited: Option<usize>,
 }
 
 #[derive(Drop)]
-pub enum Step<'a> {
-    Open(&'a Crate<'a>, CompilationConfig, EffortConfig, Scratches),
-    Load(&'a [&'a str], Vec<Interfaces>),
-    Exchange(Exchange<'a>),
-    Finish(Finish<'a>),
-    /// The pool gets this many threads.
-    Grow(usize, &'a Started),
+struct Watched {
+    path: String,
+    seen: Option<Seen>,
+    /// Whether `seen` is old enough that a later write would change it. One through a mapping may not.
+    is_settled: bool,
+    /// Whether a look has found something other than `seen`.
+    has_moved: bool,
+    /// Whether the last look has read it, and found what the session has.
+    is_confirmed: bool,
 }
 
-#[derive(Drop)]
-pub enum Done<'a> {
-    Opened(&'a Crate<'a>, Result<Opened<'a>, String>),
-    Loaded(&'a [&'a str], Option<Loaded>),
-    Exchanged(
-        &'a Crate<'a>,
-        Result<(Parsed<'a>, Option<Interfaces>), String>,
-    ),
-    Finished(Finished),
-    Grown,
+/// What a look finds of a file or a folder.
+#[derive(Clone, Copy)]
+pub enum Finding {
+    Moved,
+    /// It wasn't settled, and this says whether it is now.
+    Confirmed(bool),
 }
 
-impl<'a> Schedule<'a> {
+/// No program can set the time at which a file's metadata last changed, so this has that too.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Seen {
+    stamp: Stamp,
+    seconds: i64,
+    nanoseconds: i64,
+}
+
+impl Sources {
     #[never_panics]
-    pub fn new(limits: CompilationConfig, effort: EffortConfig, level: Level) -> Self {
-        Schedule {
-            limits,
-            effort,
-            scratches: Scratches::new(),
-            level,
-            threads: 1,
-            most_threads: 1,
-            started: None,
-            source_bytes: 0,
-            items: 0,
-            ready: BTreeMap::new(),
-            waiting: HashMap::new(),
-            dependents: HashMap::new(),
-            interfaces: HashMap::new(),
-            built: HashSet::new(),
-            packed: Vec::new(),
-            bases: Vec::new(),
-            errors: BTreeMap::new(),
-            finished: Vec::new(),
+    pub fn new() -> Self {
+        Sources {
+            files: Vec::new(),
+            folders: Vec::new(),
+            error: None,
+            edited: None,
         }
     }
 
+    /// How many files and folders a look covers.
     #[never_panics]
-    pub fn let_grow(&mut self, started: &'a Started, threads: usize, most: usize) {
-        (self.started, self.threads, self.most_threads) = (Some(started), threads, most);
+    pub fn count(&self) -> usize {
+        self.files.len().saturating_add(self.folders.len())
     }
 
-    /// Once every crate is finished.
+    /// Looks at those in this range. It reads a file whose times are the same, but too recent to trust.
     #[never_panics]
-    pub fn leave(mut self, pool: &Pool) {
-        if self.source_bytes < SOURCE_BYTES_OF_A_BRIEF_BUILD && self.items < MIN_SHARED_ITEMS {
-            pool.set_brief(true);
-        }
-        parallel::leave(pool, self.scratches.take_all());
-        let interfaces = std::mem::replace(&mut self.interfaces, HashMap::new());
-        let interfaces: Vec<Interfaces> = interfaces.into_values().collect();
-        parallel::leave(pool, vec![self]);
-        parallel::leave(pool, interfaces);
-    }
-
-    #[never_panics]
-    pub fn add(&mut self, listed: &'a Crate<'a>) {
-        let open = Step::Open(listed, self.limits, self.effort, self.scratches.share());
-        add_step(&mut self.ready, on_chain(listed), open);
-        if listed.built().is_some() {
-            self.built.insert(listed.name);
-            return;
-        }
-
-        let mut missing = usize::from(self.waits_for_base(listed));
-        for &name in &listed.dependencies {
-            if !self.interfaces.contains_key(&name) {
-                missing = missing.saturating_add(1);
-                self.add_dependent(name, listed.name);
+    #[unconfined]
+    pub fn look_at(
+        &self,
+        range: Range<usize>,
+        session: &Session,
+        root: &str,
+    ) -> Vec<(usize, Finding)> {
+        let (long_ago, mut found) = (long_ago(), Vec::new());
+        for position in range {
+            let Some(it) = self.watched(position).filter(|it| !it.has_moved) else {
+                continue;
+            };
+            if Seen::at(it.path.as_str()) != it.seen {
+                found.push((position, Finding::Moved));
+            } else if !it.is_settled && position < self.files.len() {
+                found.push((position, confirm(it, session, root, position, long_ago)));
             }
         }
-        let parsed = None;
-        self.waiting
-            .insert(listed.name, Waiting { parsed, missing });
-        self.start_bases();
+        found
     }
 
     #[never_panics]
-    fn add_dependent(&mut self, name: &'a str, dependent: &'a str) {
-        self.dependents.entry(name).or_default().push(dependent);
-    }
-
-    #[never_panics]
-    fn base_of(&self, listed: &'a Crate<'a>) -> &'a [&'a str] {
-        let names = listed.dependencies.as_slice();
-        let count = names
-            .iter()
-            .take_while(|it| self.built.contains(*it))
-            .count();
-        names.split_at(count.min(names.len())).0
-    }
-
-    #[never_panics]
-    fn waits_for_base(&mut self, listed: &'a Crate<'a>) -> bool {
-        let names = self.base_of(listed);
-        if let Some(base) = self.bases.iter_mut().find(|it| it.names == names) {
-            if base.loaded.is_none() {
-                base.dependents.push(listed.name);
+    pub fn note(&mut self, position: usize, finding: Finding) {
+        match (finding, self.files.get_mut(position)) {
+            (Finding::Confirmed(is_settled), Some(file)) => {
+                (file.is_settled, file.is_confirmed) = (is_settled, true);
             }
-            return base.loaded.is_none();
-        }
-
-        self.bases.push(Base {
-            names,
-            rank: (OPENING, 0, listed.position),
-            is_started: false,
-            loaded: None,
-            dependents: vec![listed.name],
-        });
-        true
-    }
-
-    #[never_panics]
-    fn start_bases(&mut self) {
-        for base in self.bases.iter_mut().filter(|it| !it.is_started) {
-            let built = Interfaces::of_each(base.names, &self.interfaces);
-            if built.len() == base.names.len() {
-                base.is_started = true;
-                add_step(&mut self.ready, base.rank, Step::Load(base.names, built));
-            }
+            _ => self.note_moved(position),
         }
     }
 
+    /// A look at one file. Says whether it has other times.
     #[never_panics]
-    fn loaded(&mut self, names: &'a [&'a str], loaded: Option<Loaded>) {
-        if let Some(base) = self.bases.iter_mut().find(|it| it.names == names) {
-            base.loaded = Some(loaded);
-            let dependents = mem::replace(&mut base.dependents, Vec::new());
-            self.release(dependents);
+    #[unconfined]
+    pub fn glance_at(&mut self, position: usize) -> bool {
+        let has_moved =
+            matches!(self.files.get(position), Some(it) if Seen::at(it.path.as_str()) != it.seen);
+        if has_moved {
+            self.note_moved(position);
+        }
+        has_moved
+    }
+
+    /// The file whose text changed last, since this was last asked.
+    #[never_panics]
+    pub fn take_edited(&mut self) -> Option<usize> {
+        self.edited.take()
+    }
+
+    #[never_panics]
+    fn note_moved(&mut self, position: usize) {
+        match position.checked_sub(self.files.len()) {
+            None => mark(self.files.get_mut(position)),
+            Some(folder) => mark(self.folders.get_mut(folder).map(|it| &mut it.0)),
         }
     }
 
-    /// Gives what came of each crate in order. Whatever the threads did, the first error is that of the
-    /// first crate with one, as if each had waited for those before it.
     #[never_panics]
-    pub fn take_finished(&mut self) -> Result<Vec<Result<Compiled, String>>, String> {
-        self.note_damage();
-        let mut finished = mem::replace(&mut self.finished, Vec::new());
-        finished.sort_unstable_by_key(|it| it.0);
-        if let Some((position, error)) = self.errors.pop_first()
-            && !finished.iter().any(|it| it.0 < position && it.1.is_err())
+    fn watched(&self, position: usize) -> Option<&Watched> {
+        match position.checked_sub(self.files.len()) {
+            None => self.files.get(position),
+            Some(folder) => Some(&self.folders.get(folder)?.0),
+        }
+    }
+
+    /// Whether a refresh would read anything.
+    #[never_panics]
+    pub fn has_suspects(&self) -> bool {
+        self.files.is_empty()
+            || self.files.iter().any(|it| it.is_suspect())
+            || self.folders.iter().any(|it| it.0.is_suspect())
+    }
+
+    /// Says whether the session, or the error in loading it, has changed since the last look's findings
+    /// were noted.
+    #[never_panics]
+    #[unconfined]
+    pub fn refresh(&mut self, session: &mut Session, listed: &Crate<'_>, pool: &Pool) -> bool {
+        let long_ago = long_ago();
+        let has_other_error = self.read_changes(session, listed.path, long_ago) == Change::Structure
+            && self.load(session, listed, long_ago, pool);
+        session.take_news() || has_other_error
+    }
+
+    /// If the session has read other files by itself, the next refresh loads it again.
+    #[never_panics]
+    pub fn forget_if_moved(&mut self, session: &Session) {
+        let modules = session.modules();
+        if modules.len() != self.files.len()
+            || modules
+                .iter()
+                .zip(self.files.iter())
+                .any(|(module, file)| module.path() != file.path.as_str())
         {
-            return Err(error);
-        }
-        Ok(finished.into_iter().map(|it| it.1).collect())
-    }
-
-    /// It shows only when an item is first used, and counts as an error in opening the crate.
-    #[never_panics]
-    fn note_damage(&mut self) {
-        for (position, stem, layouts) in &self.packed {
-            if layouts.is_damaged() {
-                let error = disk::damaged(&format!("{stem}.rtc"));
-                self.errors.insert(*position, error);
-            }
+            self.files.clear();
         }
     }
 
-    /// The largest goes first, so that the threads end at about the same time.
+    /// Whether the last refresh could load the crate.
     #[never_panics]
-    fn add_finish(&mut self, input: Input<'a>, size: usize, position: usize) {
-        let level = self.level;
-        add_step(
-            &mut self.ready,
-            (FINISHING, usize::MAX - size, position),
-            Step::Finish(Finish { input, level }),
-        );
-    }
-
-    #[never_panics]
-    fn opened(&mut self, opened: Opened<'a>) {
-        match opened {
-            Opened::Source(parsed) => {
-                let name = parsed.listed.name;
-                self.add_source(parsed.size());
-                if let Some(waiting) = self.waiting.get_mut(&name) {
-                    waiting.parsed = Some(parsed);
-                }
-                self.start_if_ready(name);
-            }
-            Opened::Built(listed, stem, interfaces) => {
-                if let Some(it) = &interfaces {
-                    self.packed
-                        .push((listed.position, stem, it.layouts.clone()));
-                }
-                self.publish(listed.name, interfaces.clone());
-                self.start_bases();
-                let input = Input::Built(listed.position, stem, self.limits, interfaces);
-                self.add_finish(input, usize::MAX, listed.position);
-            }
+    pub fn outcome(&self) -> Result<(), String> {
+        match &self.error {
+            Some(report) => Err(report.clone()),
+            None => Ok(()),
         }
     }
 
+    /// Says whether the error has changed.
     #[never_panics]
-    fn add_source(&mut self, bytes: usize) {
-        self.source_bytes = self.source_bytes.saturating_add(bytes);
-        let wanted = threads_for(self.source_bytes, self.most_threads);
-        if wanted > self.threads
-            && let Some(started) = self.started
-        {
-            self.threads = wanted;
-            let grow = Step::Grow(wanted, started);
-            add_step(&mut self.ready, (OPENING, 1, wanted), grow);
+    #[unconfined]
+    fn load(
+        &mut self,
+        session: &mut Session,
+        listed: &Crate<'_>,
+        long_ago: i64,
+        pool: &Pool,
+    ) -> bool {
+        let (earlier, error) = (self.error.take(), jobs::load(session, listed, pool).err());
+        if error.is_some() {
+            self.files.clear();
+            self.error = error;
+            return self.error != earlier;
         }
-    }
 
-    #[never_panics]
-    fn publish(&mut self, name: &'a str, interfaces: Option<Interfaces>) {
-        let Some(interfaces) = interfaces else {
-            return;
-        };
-        self.interfaces.insert(name, interfaces);
-        let dependents = self.dependents.remove(&name);
-        self.release(dependents.unwrap_or(Vec::new()));
-    }
+        self.files = files_of(session.modules());
+        self.folders = folders_of(session.modules(), long_ago);
 
-    /// Each of these waits for one thing less.
-    #[never_panics]
-    fn release(&mut self, dependents: Vec<&'a str>) {
-        for dependent in dependents {
-            if let Some(waiting) = self.waiting.get_mut(&dependent) {
-                waiting.missing = waiting.missing.saturating_sub(1);
-            }
-            self.start_if_ready(dependent);
+        // A file's times count only if they were taken before it was read, so this reads each one again.
+        if self.read_changes(session, listed.path, long_ago) == Change::Structure {
+            self.files.clear();
         }
-    }
-
-    #[never_panics]
-    fn start_if_ready(&mut self, name: &'a str) {
-        let Some(waiting) = self.waiting.get_mut(&name) else {
-            return;
-        };
-        if waiting.missing > 0 {
-            return;
-        }
-        let Some(parsed) = waiting.parsed.take() else {
-            return;
-        };
-
-        let listed = parsed.listed;
-        let names = self.base_of(listed);
-        let base = self.bases.iter().find(|it| it.names == names);
-        let below = Below {
-            all: Interfaces::of_each(&listed.dependencies, &self.interfaces),
-            given: Interfaces::of_each(&listed.given, &self.interfaces),
-            loaded: base.and_then(|it| it.loaded.clone().flatten()),
-        };
-        let exchange = Exchange { parsed, below };
-        add_step(&mut self.ready, on_chain(listed), Step::Exchange(exchange));
-    }
-}
-
-/// The work is shared, but each thread costs something, and more the more threads wait for the kernel's lock
-/// on memory. So the sum is least where the count is the cube root of the work over that cost.
-#[never_panics]
-fn threads_for(source_bytes: usize, most: usize) -> usize {
-    let work = source_bytes / SOURCE_BYTES_PER_THREAD_COST;
-    let mut threads = 1usize;
-    while threads < most && threads.saturating_mul(threads).saturating_mul(threads) < work {
-        threads += 1;
-    }
-    threads
-}
-
-/// No two steps have the same rank.
-#[never_panics]
-fn add_step<'a>(ready: &mut BTreeMap<Rank, Step<'a>>, rank: Rank, step: Step<'a>) {
-    drop(ready.insert(rank, step));
-}
-
-/// The crate with the longest chain above it goes first.
-#[never_panics]
-fn on_chain(listed: &Crate<'_>) -> Rank {
-    (EXCHANGING, usize::MAX - listed.height, listed.position)
-}
-
-impl<'a> Agenda for Schedule<'a> {
-    type Job = Step<'a>;
-
-    type Done = Done<'a>;
-
-    #[total]
-    fn ready(&self) -> usize {
-        self.ready.len()
-    }
-
-    #[never_panics]
-    fn take(&mut self) -> Option<Step<'a>> {
-        Some(self.ready.pop_first()?.1)
+        earlier.is_some()
     }
 
     #[never_panics]
     #[unconfined]
-    fn run(step: Step<'a>, pool: &Pool) -> Done<'a> {
-        match step {
-            Step::Open(listed, limits, effort, scratches) => Done::Opened(
-                listed,
-                jobs::open(listed, limits, effort, scratches, pool),
-            ),
-            Step::Load(names, built) => Done::Loaded(names, jobs::load_built(&built)),
-            Step::Exchange(exchange) => Done::Exchanged(exchange.parsed.listed, exchange.run(pool)),
-            Step::Finish(finish) => Done::Finished(finish.run(pool)),
-            Step::Grow(threads, started) => {
-                pool.grow(threads, started);
-                Done::Grown
+    fn read_changes(&mut self, session: &mut Session, root: &str, long_ago: i64) -> Change {
+        if self.files.is_empty()
+            || !session.has_every_file()
+            || !self.are_in_place(session, long_ago)
+        {
+            return Change::Structure;
+        }
+
+        let mut all = Change::Nothing;
+        for position in 0..self.files.len() {
+            match self.read_if_suspect(position, session, root, long_ago) {
+                Change::Nothing => {}
+                Change::Text => {
+                    self.edited = Some(position);
+                    all = Change::Text;
+                }
+                Change::Structure => return Change::Structure,
             }
+        }
+        all
+    }
+
+    #[never_panics]
+    #[unconfined]
+    fn read_if_suspect(
+        &mut self,
+        position: usize,
+        session: &mut Session,
+        root: &str,
+        long_ago: i64,
+    ) -> Change {
+        let Some(file) = self.files.get_mut(position) else {
+            return Change::Structure;
+        };
+        if !file.is_suspect() {
+            return Change::Nothing;
+        }
+
+        let mut before = Watched::new(file.path.as_str(), long_ago);
+        let change = session.read_again(&Disk, root, position);
+
+        before.is_settled = before.is_settled && !may_include_files(session, position);
+        *file = before;
+        change
+    }
+
+    #[never_panics]
+    #[unconfined]
+    fn are_in_place(&mut self, session: &Session, long_ago: i64) -> bool {
+        let suspects = self.in_suspect_folders();
+        for position in &suspects {
+            if !session.is_in_place(&Disk, *position) {
+                return false;
+            }
+        }
+
+        if !suspects.is_empty() {
+            self.folders = folders_of(session.modules(), long_ago);
+        }
+        true
+    }
+
+    #[never_panics]
+    fn in_suspect_folders(&self) -> Vec<usize> {
+        let mut positions = Vec::new();
+        for folder in &self.folders {
+            if folder.0.is_suspect() {
+                positions.extend_from_slice(folder.1.as_slice());
+            }
+        }
+        positions
+    }
+}
+
+impl Watched {
+    #[never_panics]
+    #[unconfined]
+    fn new(path: &str, long_ago: i64) -> Self {
+        let seen = Seen::at(path);
+        Watched {
+            path: String::from(path),
+            seen,
+            is_settled: matches!(seen, Some(it) if it.seconds < long_ago),
+            has_moved: false,
+            is_confirmed: false,
         }
     }
 
     #[never_panics]
-    fn finish(&mut self, done: Done<'a>) {
-        match done {
-            Done::Opened(_, Ok(opened)) => self.opened(opened),
-            Done::Opened(listed, Err(error)) => {
-                self.errors.insert(listed.position, error);
-            }
-            Done::Loaded(names, loaded) => self.loaded(names, loaded),
-            Done::Exchanged(listed, Ok((parsed, own))) => {
-                self.publish(listed.name, own);
-                self.items = self.items.saturating_add(parsed.items());
-                let size = parsed.size();
-                self.add_finish(Input::Source(parsed), size, listed.position);
-            }
-            Done::Exchanged(listed, Err(error)) => {
-                self.errors.insert(listed.position, error);
-            }
-            Done::Finished(finished) => self.finished.push(finished),
-            Done::Grown => {}
+    fn is_suspect(&self) -> bool {
+        self.has_moved || !(self.is_settled || self.is_confirmed)
+    }
+}
+
+/// Its times were taken just before this reads it.
+#[never_panics]
+#[unconfined]
+fn confirm(
+    file: &Watched,
+    session: &Session,
+    root: &str,
+    position: usize,
+    long_ago: i64,
+) -> Finding {
+    if !session.is_as_read(&Disk, root, position) {
+        return Finding::Moved;
+    }
+    let is_old = matches!(file.seen, Some(it) if it.seconds < long_ago);
+    Finding::Confirmed(is_old && !may_include_files(session, position))
+}
+
+#[never_panics]
+fn mark(watched: Option<&mut Watched>) {
+    if let Some(it) = watched {
+        it.has_moved = true;
+    }
+}
+
+impl Seen {
+    #[never_panics]
+    #[unconfined]
+    pub fn at(path: &str) -> Option<Seen> {
+        let file = fs::metadata(path).ok()?;
+        let (seconds, nanoseconds) = (file.ctime(), file.ctime_nsec());
+        Some(Seen {
+            stamp: Stamp::of(Ok(file))?,
+            seconds,
+            nanoseconds,
+        })
+    }
+}
+
+/// Whatever is written from now on gets a later time than this.
+#[never_panics]
+#[unconfined]
+fn long_ago() -> i64 {
+    let Ok(now) = UNIX_EPOCH.try_elapsed() else {
+        return i64::MIN;
+    };
+    i64::try_from(now.as_secs().saturating_sub(FILE_CLOCK_SECONDS)).unwrap_or(i64::MIN)
+}
+
+#[never_panics]
+fn may_include_files(session: &Session, position: usize) -> bool {
+    matches!(session.modules().get(position), Some(module) if module.may_include_files())
+}
+
+#[never_panics]
+fn files_of(modules: &[Module]) -> Vec<Watched> {
+    let mut files = Vec::with_capacity(modules.len());
+    for module in modules {
+        files.push(Watched {
+            path: String::from(module.path()),
+            seen: None,
+            is_settled: false,
+            has_moved: false,
+            is_confirmed: false,
+        });
+    }
+    files
+}
+
+/// A folder that isn't there is left out, since making it changes the one above, unless a link leads to it.
+#[never_panics]
+#[unconfined]
+fn folders_of(modules: &[Module], long_ago: i64) -> Vec<(Watched, Vec<usize>)> {
+    let (paths, mut members) = by_folder(modules);
+    let mut folders = Vec::new();
+
+    for path in &paths {
+        let folder = Watched::new(path.as_str(), long_ago);
+        if folder.seen.is_some() {
+            folders.push((folder, members.remove(path).unwrap_or(Vec::new())));
         }
     }
+    folders
+}
+
+/// A module's file may be in its own folder, or in the one above.
+#[never_panics]
+fn by_folder(modules: &[Module]) -> (Vec<String>, HashMap<String, Vec<usize>>) {
+    let (mut paths, mut members) = (Vec::new(), HashMap::new());
+    for position in 1..modules.len() {
+        if let Some(module) = modules.get(position) {
+            let own = module.folder();
+            join(own, position, &mut paths, &mut members);
+            join(
+                own.rsplit_once('/').map_or(".", |parts| parts.0),
+                position,
+                &mut paths,
+                &mut members,
+            );
+        }
+    }
+    (paths, members)
+}
+
+#[never_panics]
+fn join(
+    folder: &str,
+    position: usize,
+    paths: &mut Vec<String>,
+    members: &mut HashMap<String, Vec<usize>>,
+) {
+    let path = String::from(folder);
+    let mut all = members.remove(&path).unwrap_or(Vec::new());
+    if all.is_empty() {
+        paths.push(path.clone());
+    }
+
+    all.push(position);
+    members.insert(path, all);
 }

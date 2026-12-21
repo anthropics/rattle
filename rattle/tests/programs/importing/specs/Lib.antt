@@ -1,4 +1,11 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub mod Room
+from Prim.Native.Nat use ℕ, ◌-◌
+mod Room (most : ℕ) where
+
+abbrev pub capacity : ℕ
+capacity = most
+
+abbrev pub left : ℕ → ℕ
+left used = most - used

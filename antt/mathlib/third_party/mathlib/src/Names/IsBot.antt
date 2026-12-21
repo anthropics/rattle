@@ -1,21 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsBot`.
+-- What the library has under `IsBoundedBilinearMap`.
 
-pub from mathlib.Algebra.Order.IsBotOne.IsBot use one, zero
-pub from mathlib.Order.BoundedOrder.Basic.IsBot use bot, botᵖ, eq-bot, iff_eq-bot
-unfoldable pub from mathlib.Order.BoundedOrder.Basic.IsBot use rec
-pub from mathlib.Order.CompactlyGenerated.Basic.IsBot use is_compact_element
-pub from mathlib.Order.Directed.IsBot use iff_IsMin, or_exists_lt
-pub from mathlib.Order.Filter.AtTopBot.Defs.IsBot use at_bot-eq
-pub from mathlib.Order.Interval.Set.Basic.IsBot use Ici-eq
-pub from mathlib.Order.Max use IsBot
-pub from mathlib.Order.Max.IsBot use
-    IsMin-iff, fold, fst, is_min, lt_of_ne, lt_of_ne', mono, not-IsMax, not-IsTop, of_dual,
-    of_dual_iff, prod_mk, snd, to_dual, to_dual_iff, «unfold»
+pub from mathlib.Analysis.Calculus.ContDiff.Basic.IsBoundedBilinearMap use cont_diff
+pub from mathlib.Analysis.Calculus.FDeriv.Bilinear.IsBoundedBilinearMap use
+    differentiable, differentiable_at, differentiable_on, differentiable_within_at, fderiv,
+    fderiv_within, has_fderiv_at, has_fderiv_within_at, has_strict_fderiv_at
+pub from mathlib.Analysis.InnerProductSpace.Continuous.IsBoundedBilinearMap use inner
+pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps use IsBoundedBilinearMap
+pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.IsBoundedBilinearMap use
+    Continuous-left, Continuous-right, IsBigO-comp, IsBoundedLinearMap-deriv,
+    IsBoundedLinearMap-left, IsBoundedLinearMap-right, add_left, add_right, apply, bound, comp,
+    comp_multilinear, continuous, deriv_apply, encodes, intro, is_big_o, is_big_o', map-sub_left,
+    map-sub_right, mere, mk, mul, smul, smul_left, smul_right, symm, to_continuous_linear_map_apply
+unfoldable pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.IsBoundedBilinearMap use
+    deriv, linear_deriv, to_continuous_linear_map
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.BoundedOrder.Basic.IsBot.bot,
-    mathlib.Order.BoundedOrder.Basic.IsBot.botᵖ, mathlib.Order.BoundedOrder.Basic.IsBot.iff_eq-bot,
-    mathlib.Order.Max.IsBot.of_dual_iff, mathlib.Order.Max.IsBot.to_dual_iff)
+pub ruleset fun_prop =
+    (mathlib.Analysis.Calculus.FDeriv.Bilinear.IsBoundedBilinearMap.differentiable,
+      mathlib.Analysis.Calculus.FDeriv.Bilinear.IsBoundedBilinearMap.differentiable_at,
+      mathlib.Analysis.Calculus.FDeriv.Bilinear.IsBoundedBilinearMap.differentiable_on,
+      mathlib.Analysis.Calculus.FDeriv.Bilinear.IsBoundedBilinearMap.differentiable_within_at,
+      mathlib.Analysis.Calculus.FDeriv.Bilinear.IsBoundedBilinearMap.has_fderiv_at,
+      mathlib.Analysis.Calculus.FDeriv.Bilinear.IsBoundedBilinearMap.has_fderiv_within_at,
+      mathlib.Analysis.Calculus.FDeriv.Bilinear.IsBoundedBilinearMap.has_strict_fderiv_at)
+
+pub ruleset simps =
+    (mathlib.Analysis.Normed.Operator.BoundedLinearMaps.IsBoundedBilinearMap.deriv_apply,
+      mathlib.Analysis.Normed.Operator.BoundedLinearMaps.IsBoundedBilinearMap.to_continuous_linear_map_apply)

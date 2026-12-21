@@ -1,18 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-mod specs {𝓁} where
-from Rattle.std.specs.Concurrency.Thread use handle_of, promises
-from RattleLanguage.Syntax use u32
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula {𝓁} use Formula
-from RattleOwnership.Model use Model
-from RattleOwnership.Source {𝓁} use unsigned_source
-from std.Logic use Lift
-from std.Path use ◌≡◌
+//! A scoped thread's postcondition reaches whoever joins it.
 
-abbrev pub IsSeven : Ends → Model → Type 𝓁
-IsSeven ends model = Lift {𝓁, 𝓁} (Lift {0, 𝓁} ((unsigned_source u32).decode ends model ≡ 7))
+use std::thread::Scope;
 
-abbrev pub will_be_seven : (worker : Model) → Formula
-will_be_seven worker = promises (handle_of worker) IsSeven
+#[partial]
+pub fn seven(scope: &Scope<'_>) -> u32
+    ensures { result ≡ 7 }
+{
+    let worker = scope.spawn(|| ensures { result ≡ 7 } { 7u32 });
+    worker.join()
+}
+
+#[partial]
+pub fn never_panics() -> u32
+    panics_only_if { ⊥ }
+{
+    std::thread::scope(|_| panics_only_if { ⊥ } { 1u32 })
+}

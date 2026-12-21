@@ -1,173 +1,278 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Laws of `Agree`, `IfSome` and `Every`.
+-- Dropping what `main` can't reach keeps the compiler's theorem.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleLanguage.Options use bind, only_if, repeat, traverse
-from RattleMirOptimizer.Proofs.Lists use gathered_from, gathers, in_either, in_left, in_right
-from RattlePruning.Proofs.Live use Agree, Anything, Every, IfSome
-from RattleTables.Table use gather
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+from RattleBehavior.Behavior use
+    Behavior, HangingCalls, MayAsk, Shows, Snapshot, Status, at_most, next_operation, refusals_in,
+    takes_at_most
+from RattleBehavior.Budget use RuntimeConfig, Usage, usage_after
+from RattleDenotation.Operations use Builtin, call
+from RattleDenotation.Platform use Event
+from RattleDenotation.Program use Program
+from RattleInstances.Behavior use Explanation, IsSafe, Source, StartsIn
+from RattleInstances.Budget use usage
+from RattleInstances.Fairness use IsFair, Run, mover
+from RattleInstances.Machine use Steps, first_step, no_steps
+from RattleInstances.Program use no_instances
+from RattleLanguage.Options use all, bind
+from RattleLanguage.Syntax use FunctionId, Static
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value
+from RattleMachine.Fairness use in_calls
+from RattleMachine.History use Message
+from RattleMachine.Machine use Outcome, State, faulted, halted
+from RattleMachine.Thread use Thread, at_node
+from RattleMirOptimizer.Inlined use Functions, plain_callee, with_functions
+from RattleMirOptimizer.Proofs.Declaring use
+    GetsTo, MayStandIn, after_step, is_there, may_reach, plainly_needs, plainly_replaces
+from RattleMirOptimizer.Proofs.Needs use IsNext, NeedsNoMore, next_thread
+from RattleMirOptimizer.Proofs.Programs.Runs use running_of
+from RattleMirOptimizer.Proofs.Refinement.Relation use Root
+from RattlePruning.Hollowed use HollowingComposes, IsHollowed
+from RattlePruning.Proofs.Alike use
+    AlikeStates, AlikeThreads, InStep, both_halted, both_perform, both_running
+from RattlePruning.Proofs.Live use
+    LiveValue, Scene, hollow_scene, plain_scene, vacated_scene, with_attic
+from RattlePruning.Proofs.Machine.Looks use
+    asks_too, mover_too, partner_of, same_access_count, same_runnable, same_trace, same_usage,
+    shows_too
+from RattlePruning.Proofs.Machine.Start use Started, starts_too
+from RattlePruning.Proofs.Machine.Steps use new_program, old_program, reply
+from RattlePruning.Pruned use IsPruned, Items, PruningComposes, starting_at, with_items
+from RattlePruning.Vacated use IsVacated, VacatingComposes, with_statics
+from native.Bool use leb
+from std.Bool use Bool, false
+from std.HLevel use ⊥_prop
+from std.List use List, []
+from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_map
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- `IfSome`, in a form whose arguments antt can infer.
-abbrev pub Holds : {A : Type 0} → (A → Type 0) → Option A → Type 0
-Holds P it = Agree P it it
+abbrev Refusals : Source → Snapshot → List Event → Type 0
+Refusals source seen trace =
+    ((has_size : ℕ → Bool)
+      → refusals_in has_size (λ _. false) trace ≤ seen.ledger.refused_maps has_size)
+    × ((most : ℕ)
+        → refusals_in (at_most most) (takes_at_most source.config most) trace
+          ≤ seen.ledger.refused_maps (at_most most) + seen.ledger.refused_threads)
 
-mod _ {A : Type 0} (P : A → Type 0) where
-  pub found_holds : {it : Option A} {a : A} → it ≡ some a → IfSome P it → P a
-  found_holds found = subst (IfSome P) found
+never_shown : {status : Status} {trace : List Event} → ¬ (Shows (halted faulted []) status trace)
+never_shown (Shows.is_deadlocked never) = never
 
-  pub if_found : (it : Option A) → ((a : A) → it ≡ some a → P a) → IfSome P it
-  if_found (some a) holds = holds a refl
-  if_found none _ = tt
+mod _ (scene : Scene) where
+  ends_alike : {outcome : Outcome} {trace : List Event} {old : State}
+      → AlikeStates scene (halted outcome trace) old
+      → old ≡ halted outcome trace
+  ends_alike (both_halted _ _) = refl
 
-  pub only_if_holds : (test : Bool) (a : A) → P a → IfSome P (only_if test a)
-  only_if_holds true _ holds = holds
-  only_if_holds false _ _ = tt
+  same_end : {a b : State}
+      → Steps (new_program scene) a b
+      → (from : State) → AlikeStates scene a from
+      → (outcome : Outcome) (trace : List Event) → b ≡ halted outcome trace
+      → Steps (old_program scene) from (halted outcome trace)
+  same_end (no_steps _) from alike _ _ is =
+      subst (Steps (old_program scene) from)
+        (ends_alike (subst (λ a. AlikeStates scene a from) is alike)) (no_steps _)
+  same_end (first_step step more) from alike outcome trace is =
+      let it = reply scene step from alike in
+      first_step it.answer (same_end more it.state it.alike outcome trace is)
 
-  pub cond_holds :
-      (test : Bool) (a b : Option A) → IfSome P a → IfSome P b → IfSome P (cond test a b)
-  cond_holds true _ _ first _ = first
-  cond_holds false _ _ _ second = second
+  same_operation :
+      (new old : Thread) → AlikeThreads scene new old → next_operation new ≡ next_operation old
+  same_operation (at_node _ news) (at_node _ olds) (it, _) = by_step it.now
+    where
+      by_step : {n m : Root Value}
+          → InStep scene (LiveValue scene) it.Related n m
+          → next_operation (at_node n news) ≡ next_operation (at_node m olds)
+      by_step (both_perform (inl _) _ _ _ _) = refl
+      by_step _ = refl
 
-mod _ {A B : Type 0} (P : A → Type 0) (Q : B → Type 0) where
-  pub bind_holds : (it : Option A) (f : A → Option B)
-      → IfSome P it
-      → ((a : A) → P a → IfSome Q (f a))
-      → IfSome Q (bind it f)
-  bind_holds (some a) _ holds next = next a holds
-  bind_holds none _ _ _ = tt
+  is_next_too : {new old : State} (id : ℕ) (operation : Builtin)
+      → AlikeStates scene new old
+      → IsNext new id operation
+      → IsNext old id operation
+  is_next_too _ _ (both_halted _ _) never = never
+  is_next_too id operation (both_running _ _ _ alike _) is_next =
+      let (thread, found, is) = next_thread _ operation is_next in
+      let other = partner_of scene alike id thread found in
+      ap (λ it. bind it next_operation) other.found
+      ∙ sym (same_operation thread other.thread other.alike)
+      ∙ is
 
-mod _ {A : Type 0} {P : A → Type 0} where
-  pub agree_itself : (it : Option A) → IfSome P it → Agree P it it
-  agree_itself _ holds = record { same = refl; holds = holds }
+  gets_there : {a b : State}
+      → Steps (new_program scene) a b
+      → (from : State) → AlikeStates scene a from
+      → (id : ℕ) (operation : Builtin) → IsNext b id operation
+      → GetsTo (old_program scene) from operation
+  gets_there (no_steps _) _ alike id operation is_next =
+      is_there id (is_next_too id operation alike is_next)
+  gets_there (first_step step more) from alike id operation is_next =
+      let it = reply scene step from alike in
+      after_step it.answer (gets_there more it.state it.alike id operation is_next)
 
-  pub agree_some : (a : A) → P a → Agree P (some a) (some a)
-  agree_some _ holds = record { same = refl; holds = holds }
+  record Stage (a : State) : Type 1 where
+    state : State
+    alike : AlikeStates scene a state
 
-  pub agree_none : Agree P none none
-  agree_none = record { same = refl; holds = tt }
+  mod _ (config : RuntimeConfig) where
+    mod _ (run : Run (new_program scene)) (first : Stage (run.state 0)) where
+      abbrev stage : (time : ℕ) → Stage (run.state time)
+      stage zero = first
+      stage (suc time) =
+          let it = reply scene (run.step time) (stage time).state (stage time).alike in
+          record { state = it.state; alike = it.alike }
 
-  pub agree_only_if :
-      (test test' : Bool) (a : A) → test ≡ test' → P a → Agree P (only_if test a) (only_if test' a)
-  agree_only_if _ test' a same holds = record {
-    same = ap (λ it. only_if it a) same;
-    holds = only_if_holds P test' a holds;
+      abbrev copy : Run (old_program scene)
+      copy = record {
+        state = λ time. (stage time).state;
+        step = λ time. (reply scene (run.step time) (stage time).state (stage time).alike).answer;
+      }
+
+      uses_same : (time : ℕ) → usage config run time ≡ usage config copy time
+      uses_same zero = refl
+      uses_same (suc time) =
+          ap (usage_after config (mover (run.step time))) (uses_same time)
+          ∙ same_usage scene config (usage config copy time)
+              (reply scene (run.step time) (stage time).state (stage time).alike).same_mover
+
+      stays_fair : (may_hang : HangingCalls)
+          → IsFair (in_calls may_hang) run
+          → IsFair (in_calls may_hang) copy
+      stays_fair may_hang fair = record {
+        to_threads = λ id now.
+            let (later, late, has_turn) = fair.to_threads id now in
+            (later, late,
+              λ runs.
+                let (thread, moved) =
+                  has_turn (same_runnable scene (stage later).alike may_hang id ∙ runs) in
+                mover_too scene id thread
+                  (reply scene (run.step later) (stage later).state (stage later).alike).same_mover
+                  moved);
+        to_writes = λ now.
+            let (settled, sees) = fair.to_writes now in
+            (settled,
+              λ time late.
+                sym (λ i.
+                  all
+                    (λ (write : Message).
+                      leb (same_access_count scene (stage now).alike i) write.access)
+                    ((reply scene (run.step time) (stage time).state (stage time).alike).same_misses
+                      i))
+                ∙ sees time late);
+      }
+
+mod _ (base : Scene) (result : Concrete) (config : RuntimeConfig) where
+  abbrev old : Source
+  old = running_of (old_program base) (call (plain_callee base.main) [] result) config
+
+  abbrev new : Source
+  new = running_of (new_program base) old.main config
+
+  begins : IsSafe old → (state : State) → StartsIn new state → Started base result config state
+  begins safe state starts = elim (starts_too base result config state starts) [
+    | inl it ↦ it
+    | inr faults ↦ absurd (
+        ∥∥₁_elim (safe faulted [] (_, faults, no_steps _)) ⊥_prop
+          λ (_, _, shown). never_shown shown)
+  ]
+
+  stays_safe : IsSafe old → IsSafe new
+  stays_safe safe outcome trace (a, starts, steps) =
+      let it = begins safe a starts in
+      safe outcome trace (it.state, it.starts,
+        same_end (with_attic base it.attic) steps it.state it.alike outcome trace refl)
+
+  source_explains :
+      IsSafe old
+      → (may_hang : HangingCalls) (behavior : Behavior) → Explanation new may_hang behavior
+      → Explanation old may_hang behavior
+  source_explains safe may_hang behavior why =
+      let begun = begins safe (why.run.state 0) why.starts in
+      let scene = with_attic base begun.attic in
+      let first : Stage scene (why.run.state 0) = record {
+        state = begun.state;
+        alike = begun.alike;
+      } in
+      record {
+        run = copy scene config why.run first;
+        starts = begun.starts;
+        is_fair = stays_fair scene config why.run first may_hang why.is_fair;
+        clock = why.clock;
+        never_goes_back = why.never_goes_back;
+        never_stops = why.never_stops;
+        explains = λ time.
+            let now = why.clock time in
+            let at = stage scene config why.run first now in
+            let used = uses_same scene config why.run first now in
+            let (shown, asked, maps, spawned) = why.explains time in
+            let refusals =
+              subst (Refusals old (behavior time)) (same_trace scene at.alike) (maps, spawned) in
+            (shows_too scene at.alike _ _ shown,
+              asks_too scene config _ _ at.alike (
+                subst
+                  (λ (it : Usage).
+                    MayAsk new.config (why.run.state now) it (behavior time).ledger.asked)
+                  used asked),
+              refusals.0, refusals.1);
+      }
+
+  pub pruning_stands_in : MayStandIn new old
+  pruning_stands_in = record {
+    is_safe = stays_safe;
+    allows =
+        λ safe may_hang behavior allowed. ∥∥₁_map allowed (source_explains safe may_hang behavior);
+    needs = λ safe operation _ it.
+        let begun = begins safe it.first it.starts in
+        may_reach old begun.state operation begun.starts (
+          gets_there (with_attic base begun.attic) it.steps begun.state begun.alike it.id operation
+            it.is_next);
   }
 
-  pub agree_cond : (test test' : Bool) (a a' b b' : Option A)
-      → test ≡ test'
-      → Agree P a a'
-      → Agree P b b'
-      → Agree P (cond test a b) (cond test' a' b')
-  agree_cond _ test' _ a' _ b' same first second = record {
-    same = λ i. cond (same i) (first.same i) (second.same i);
-    holds = cond_holds P test' a' b' first.holds second.holds;
-  }
+pub pruning_composes : PruningComposes
+pruning_composes config source main kept result pruned =
+    plainly_replaces (starting_at config (with_items source kept) main result)
+      (starting_at config source main result) (pruning_stands_in (plain_scene pruned) result config)
 
-  pub no_element : Every P []
-  no_element = record { at = λ _ never. absurd never }
+pub pruning_needs_no_more :
+    (config : RuntimeConfig) (source : Program) (main : FunctionId) (kept : Items)
+    (result : Concrete)
+    → IsPruned source main kept
+    → NeedsNoMore
+        (starting_at config (with_items source kept) main result)
+        (starting_at config source main result)
+pruning_needs_no_more config source main kept result pruned =
+    plainly_needs (starting_at config (with_items source kept) main result)
+      (starting_at config source main result) (pruning_stands_in (plain_scene pruned) result config)
 
-  pub every_cons : {first : A} {rest : List A} → P first → Every P rest → Every P (first ∷ rest)
-  every_cons holds others = record {
-    at = λ a found. elim found [ inl same ↦ subst P (sym same) holds | inr it ↦ others.at a it ];
-  }
+pub hollowing_composes : HollowingComposes
+hollowing_composes config source main functions result it =
+    plainly_replaces (starting_at config (with_functions source functions) main result)
+      (starting_at config source main result) (pruning_stands_in (hollow_scene it) result config)
 
-  pub every_head : {first : A} {rest : List A} → Every P (first ∷ rest) → P first
-  every_head {first} it = it.at first (inl refl)
+pub hollowing_needs_no_more :
+    (config : RuntimeConfig) (source : Program) (main : FunctionId) (functions : Functions)
+    (result : Concrete)
+    → IsHollowed source no_instances main functions
+    → NeedsNoMore
+        (starting_at config (with_functions source functions) main result)
+        (starting_at config source main result)
+hollowing_needs_no_more config source main functions result it =
+    plainly_needs (starting_at config (with_functions source functions) main result)
+      (starting_at config source main result) (pruning_stands_in (hollow_scene it) result config)
 
-  pub every_tail : {first : A} {rest : List A} → Every P (first ∷ rest) → Every P rest
-  every_tail it = record { at = λ a later. it.at a (inr later) }
+pub vacating_composes : VacatingComposes
+vacating_composes config source main statics result it =
+    plainly_replaces (starting_at config (with_statics source statics) main result)
+      (starting_at config source main result) (pruning_stands_in (vacated_scene it) result config)
 
-  pub every_left : (left right : List A) → Every P (left ++ right) → Every P left
-  every_left left right it = record { at = λ a found. it.at a (in_left a left right found) }
-
-  pub every_right : (left right : List A) → Every P (left ++ right) → Every P right
-  every_right left right it = record { at = λ a found. it.at a (in_right a left right found) }
-
-  pub every_both : (left right : List A) → Every P left → Every P right → Every P (left ++ right)
-  every_both left right first second = record {
-    at = λ a found. elim (in_either a left right found) [
-      | inl it ↦ first.at a it
-      | inr it ↦ second.at a it
-    ];
-  }
-
-  pub every_at : (list : List A) (index : ℕ) → Every P list → IfSome P (get_elem? list index)
-  every_at [] _ _ = tt
-  every_at (_ ∷ _) zero it = every_head it
-  every_at (_ ∷ rest) (suc index) it = every_at rest index (every_tail it)
-
-mod _ {A B : Type 0} {P : A → Type 0} {Q : B → Type 0} where
-  pub agree_bind : (new old : Option A) (f g : A → Option B)
-      → Agree P new old
-      → ((a : A) → P a → Agree Q (f a) (g a))
-      → Agree Q (bind new f) (bind old g)
-  agree_bind _ (some a) f _ first next =
-      let it = next a first.holds in
-      record { same = ap (λ found. bind found f) first.same ∙ it.same; holds = it.holds }
-  agree_bind _ none f _ first _ = record {
-    same = ap (λ found. bind found f) first.same;
-    holds = tt;
-  }
-
-mod _ {A B : Type 0} {P : A → Type 0} {Q : B → Type 0} where
-  pub agree_traverse : (f g : A → Option B) (list : List A)
-      → Every P list
-      → ((a : A) → P a → Agree Q (f a) (g a))
-      → Agree (Every Q) (traverse f list) (traverse g list)
-  agree_traverse _ _ [] _ _ = agree_itself _ no_element
-  agree_traverse f g (first ∷ rest) it each =
-      let later = agree_traverse f g rest (every_tail it) each in
-      agree_bind (f first) (g first) _ _ (each first (every_head it)) λ b holds.
-        agree_bind (traverse f rest) (traverse g rest) _ _ later
-          λ others all. agree_itself (some (b ∷ others)) (every_cons holds all)
-
-pub every_map : {A B : Type 0} {P : A → Type 0} {Q : B → Type 0} (f : A → B) (list : List A)
-    → ((a : A) → P a → Q (f a))
-    → Every P list
-    → Every Q (map f list)
-every_map _ [] _ _ = no_element
-every_map f (first ∷ rest) each it =
-    every_cons (each first (every_head it)) (every_map f rest each (every_tail it))
-
-pub every_repeat :
-    {A : Type 0} {P : A → Type 0} (count : ℕ) (a : A) → P a → Every P (repeat count a)
-every_repeat zero _ _ = no_element
-every_repeat (suc count) a holds = every_cons holds (every_repeat count a holds)
-
-pub whatever : {A : Type 0} (it : Option A) → Holds Anything it
-whatever it = agree_itself it (if_found Anything it λ _ _. tt)
-
--- It needs only to be the same.
-pub agree_same : {A : Type 0} {new old : Option A} → new ≡ old → Agree Anything new old
-agree_same {old} same = record { same = same; holds = (whatever old).holds }
-
-pub is_found : {A : Type 0} (it : Option A) → Holds (λ a. it ≡ some a) it
-is_found it = agree_itself it (if_found (λ a. it ≡ some a) it λ _ found. found)
-
-pub holds_at : {A : Type 0} {P : A → Type 0} (list : List A) (index : ℕ)
-    → Every P list
-    → Holds P (get_elem? list index)
-holds_at list index it = agree_itself _ (every_at list index it)
-
-pub everything : {A : Type 0} (list : List A) → Every Anything list
-everything _ = record { at = λ _ _. tt }
-
-mod _ {A B : Type 0} {Q : B → Type 0} (each : A → List B) (list : List A) where
-  pub every_gathered : Every Q (gather each list) → Every (λ a. Every Q (each a)) list
-  every_gathered it = record {
-    at = λ a listed. record { at = λ b found. it.at b (gathers each b list a listed found) };
-  }
-
-  pub gathered_every : Every (λ a. Every Q (each a)) list → Every Q (gather each list)
-  gathered_every it = record {
-    at = λ b found.
-        let (a, listed, own) = gathered_from each b list found in (it.at a listed).at b own;
-  }
+pub vacating_needs_no_more :
+    (config : RuntimeConfig) (source : Program) (main : FunctionId) (statics : List Static)
+    (result : Concrete)
+    → IsVacated source no_instances main statics
+    → NeedsNoMore
+        (starting_at config (with_statics source statics) main result)
+        (starting_at config source main result)
+vacating_needs_no_more config source main statics result it =
+    plainly_needs (starting_at config (with_statics source statics) main result)
+      (starting_at config source main result) (pruning_stands_in (vacated_scene it) result config)

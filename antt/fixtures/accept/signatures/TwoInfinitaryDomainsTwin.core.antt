@@ -1,13 +1,12 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A recursive field with two infinitary domains (docs/kernel/theory-data.md, S4).
+-- The nearby text that is well typed.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data Ev | Od : Type 0 where
+  ez : Ev
+  es : Od → Ev
+  os : Ev → Od
 
-data Empty : Type 0 where
-
-data D : Type 0 where
-  c : (ℕ → ℕ → D) → D
+t : Ev → Ev
+t = λ x. x

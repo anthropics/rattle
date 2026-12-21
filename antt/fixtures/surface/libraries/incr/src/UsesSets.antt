@@ -1,18 +1,16 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module UsesSets: names Sets's sets in `simp`'s list, and none of their members: it does not even import the
--- lemmas. It also declares a set over an imported one, for SetsAbove.
-from incr.Base use ℕ, zero, suc, ◌+◌, Path
-from incr.Sets use Right, Turned, Nested
+-- Module Where: a definition with a `where` block. The where-bound `dd` is part of `quad`'s
+-- GROUP: editing dd's body changes quad's key (quad re-elaborates) and nothing else in the file;
+-- `after`, which applies quad without unfolding it, is reusable across such an edit.
+from incr.Base use ℕ, one
+from incr.Defs use double
 
-pub ruleset Mine = (Nested, Turned)
+abbrev quad : ℕ → ℕ
+quad n = dd n where
+  dd : ℕ → ℕ
+  dd m = double (double m)
 
-abbrev byRight : (f : ℕ → ℕ) (k : ℕ) → Path ℕ (f (k + suc zero)) (f (suc k))
-byRight f k = simp Right (λ i. f (suc k))
-
-abbrev byTurned : (f : ℕ → ℕ) (k : ℕ) → Path ℕ (f (k + suc zero)) (f (suc k))
-byTurned f k = simp Turned (λ i. f (suc k))
-
-abbrev byNested : (f : ℕ → ℕ) (k : ℕ) → Path ℕ (f (k + suc zero)) (f (suc k))
-byNested f k = simp Nested (λ i. f (suc k))
+abbrev after : ℕ
+after = quad one

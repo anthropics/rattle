@@ -1,22 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.common.specs.Symbols use length_symbol
-from Rattle.format.specs.Tables use length_base, length_extra
-from Rattle.lemmas.specs.Base use
-    leb, ltb, max, of_all_below, refl, true, ℕ, ◌&&◌, ◌+◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
-
-symbols_hold : (len : ℕ)
-    → len < 259
-    → let k = length_symbol len in
-      (leb k 28 && leb (length_base k) (max 3 len) && ltb len (length_base k + 2 ^ length_extra k))
-      ≡ true
-unfolding length_symbol length_extra
-symbols_hold = of_all_below 259 _ refl
-
-pub length_symbol-holds : (len : ℕ)
-    → 3 ≤ len
-    → len ≤ 258
-    → let k = length_symbol len in
-      (k ≤ 28) × (length_base k ≤ len) × (len < length_base k + 2 ^ length_extra k)
-length_symbol-holds len low high = grind_qf (symbols_hold len omega)
+pub mod Claims
+pub mod Lists
+pub mod Symbols
+pub mod Reading
+pub mod Codes
+pub mod Output
+pub mod Runs
+pub mod Target
+pub mod Lemmas
+pub from Codes use *
+pub from Lists use *
+pub from Output use *
+pub from Rattle.format.specs.Deflate use copy_back, fixed_distances, fixed_lengths
+pub from Rattle.format.specs.Tables use
+    distance_base, distance_extra, length_base, length_code_order, length_extra
+pub from Rattle.lemmas.specs.Chained.Deflate use block
+pub from Rattle.lemmas.specs.Chained.Huffman use codeless, lone, used, whole
+pub from Rattle.lemmas.specs.HeaderLaws use AllLe
+pub from Rattle.lemmas.specs.Look use At
+pub from Rattle.lemmas.specs.Turn use turn
+pub from Reading use *
+pub from Symbols use *
+pub from Target use *

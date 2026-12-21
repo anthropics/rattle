@@ -1,284 +1,349 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2020 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Yury Kudryashov
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Homomorphisms and group actions
+-- # Scalar actions on and by `M ᵐᵒᵖ`
+--
+-- This file defines the actions on the opposite type `SMul R (M ᵐᵒᵖ)`, and actions by the opposite
+-- type, `SMul (R ᵐᵒᵖ) M`.
+--
+-- Note that `MulOpposite.has_smul` is provided in an earlier file as it is needed to
+-- provide the `NSMul-nsmul` and `ZSMul-zsmul` fields.
+--
+-- ## Notation
+--
+-- This provides:
+--
+-- * `m <• r` as notation for the action of r, viewed in the multiplicative opposite, on m
 
 from mathlib.Algebra.Group.Action.Defs use
-    AddAction, AddAction-coded, AddAction-to_add_semigroup_action, AddMonoid-to_add_action,
-    AddSemigroupAction-to_vadd, IsScalarTower, IsScalarTower-encodes, IsScalarTower-left,
-    IsScalarTowerᵖ, Monoid-to_mul_action, MulAction, MulAction-coded, MulAction-to_semigroup_action,
-    SemigroupAction-to_smul, VAddAssocClass, VAddAssocClass-encodes, VAddAssocClass-left,
-    VAddAssocClassᵖ, add-vadd, mul-smul, one-smul, smul-one-mul, smul-one-smul, smul-smul,
-    vadd-vadd, vadd-zero-add, vadd-zero-vadd, vadd_of_add, zero-vadd
-use mathlib.Algebra.Group.Action.Defs.SMul
-use mathlib.Algebra.Group.Action.Defs.VAdd
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class, MonoidHom-coded,
-    MonoidHom-fun_like, MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class,
-    MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class, map-add, map-mul, map-one,
-    ◌→*◌, ◌→+◌
+    Add-to_vadd_add_opposite, AddAction, AddAction-to_add_semigroup_action,
+    AddSemigroupAction-to_vadd, IsCentralScalar, IsCentralVAdd, IsScalarTower,
+    Mul-to_smul_mul_opposite, MulAction, MulAction-to_semigroup_action, SMulCommClass,
+    SemigroupAction-to_smul, VAddAssocClass, VAddCommClass, add-vadd, add-vadd_comm, mul-smul,
+    mul-smul_comm, one-smul, op-smul-eq-smul, op-vadd-eq-vadd, smul-mul_assoc, smul-smul,
+    smul_assoc, unop-smul-eq-smul, unop-vadd-eq-vadd, vadd-add_assoc, vadd-vadd, vadd_assoc,
+    vadd_of_add, zero-vadd
+use mathlib.Algebra.Group.Action.Defs.Add
+use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
+use mathlib.Algebra.Group.Action.Defs.IsCentralVAdd
+use mathlib.Algebra.Group.Action.Defs.Mul
 from mathlib.Algebra.Group.Monoid use
     AddMonoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, Monoid, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass, MulOneClass-to_mul_one,
-    add-zero, mul-one
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Logic use funext₂
-use mathlib.Core.Core.Subtype
-from mathlib.Core.Data.Function use Surjective
+    AddZero-to_zero, AddZeroClass-to_add_zero, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one, add-zero, mul-one
+from mathlib.Algebra.Group.Opposite use AddOpposite-add_monoid, MulOpposite-monoid
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma, AddSemigroup,
+    AddSemigroup-to_add, CommMagma-to_mul, CommSemigroup, CommSemigroup-to_comm_magma, Semigroup,
+    Semigroup-to_mul, add_assoc, add_comm, mul_assoc, mul_comm
+from mathlib.Algebra.Opposites use
+    AddOpposite-coded, AddOpposite-has_vadd, MulOpposite, MulOpposite-coded, MulOpposite-has_smul,
+    ◌<•◌, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+from mathlib.Core.Data.Function use Injectiveᵖ
+use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Prelude use smul_of_mul
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, SMul, Subtype, VAdd, ap, dec, enc, in_all, in_eq, in_ex, in_refl, law, obtain, out_eq,
-    recode, refl, 𝟘, 𝟙, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
+    Add, Coded, El-encodes, Mul, SMul, SameCode-refl, VAdd, in_eq, out_eq, recode, sym, Π_encodes,
+    ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌•◌, ◌≐◌, ◌≡◌, ◌⬝◌
+pub mod AddOpposite where
+  pub from mathlib.Algebra.Opposites.AddOpposite use has_vadd, unop-Injective
+  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, unop
+pub mod IsScalarTower where
+  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use mk
+pub mod MulOpposite where
+  pub from mathlib.Algebra.Opposites.MulOpposite use has_smul, op, unop, unop-Injective
+pub mod SMulCommClass where
+  pub from mathlib.Algebra.Group.Action.Defs.SMulCommClass use mk, symm
+pub mod VAddAssocClass where
+  pub from mathlib.Algebra.Group.Action.Defs.VAddAssocClass use intro, mk
+pub mod VAddCommClass where
+  pub from mathlib.Algebra.Group.Action.Defs.VAddCommClass use mk, symm
 
-pub mod AddAction where
-  pub from mathlib.Algebra.Group.Action.Defs.AddAction use ext
-  pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction use IsPretransitive, exists_vadd-eq
+-- ### Actions _on_ the opposite type
+--
+-- Actions on the opposite type just act on the underlying type.
 
-  pub mod IsPretransitive where
-    pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction.IsPretransitive use mk, of_vadd-eq
-
-pub mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use ext, map-add, map-zero
-
-pub mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use ext, map-mul, map-one
-
-pub mod MulAction where
-  pub from mathlib.Algebra.Group.Action.Defs.MulAction use ext
-  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use IsPretransitive, exists_smul-eq
-
-  pub mod IsPretransitive where
-    pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction.IsPretransitive use mk, of_smul-eq
-
-pub mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use «unfold»
-  pub from mathlib.Logic.Function.Basic.Surjective use forall₂
-
-pub mod Surjective where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ where
-    mod _ ⦃mR : Monoid R⦄ ⦃actRM : MulAction R M⦄ ⦃mS : Monoid S⦄ ⦃smulSM : SMul S M⦄
-        (f : R →* S) where
-      pub mul_action_left-one-smul :
-          (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x) (b : M) → 𝟙 {α = S} • b ≐ b
-      mul_action_left-one-smul hsmul b =
-          rw (← MonoidHom.map-one f, out_eq (hsmul 𝟙 b)) (in_eq (one-smul R b))
-
-      pub mul_action_left-mul-smul :
-          (hf : Surjective ⟦ f ⟧) (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x) (y₁ y₂ : S)
-          (b : M)
-          → (y₁ * y₂) • b ≐ y₁ • y₂ • b
-      mul_action_left-mul-smul hf hsmul = recode (
-          (forall₂ hf {p = λ x y. (b : M) → (x * y) • b ≡ x • y • b}).1 λ a b x.
-            simp (← MonoidHom.map-mul {M = R} {N = S}, out_eq (hsmul (a * b) x),
-              mul-smul {α = R} {β = M} _, out_eq (hsmul b x), out_eq {A = M} (hsmul a (b • x))))
-
-      -- Push forward the action of `R` on `M` along a compatible surjective map `f : R →* S`.
-      --
-      -- See also `Surjective.distrib_mul_action_left` and `Surjective.module_left`.
-      abbrev pub mul_action_left :
-          (hf : Surjective ⟦ f ⟧) (hsmul : (c : R) (x : M) → ⟦ f ⟧ c • x ≐ c • x) → MulAction S M
-      mul_action_left hf hsmul = record {
-        to_semigroup_action = record {
-          to_smul = smulSM;
-          mul_smul' = mul_action_left-mul-smul hf hsmul;
-        };
-        one_smul' = mul_action_left-one-smul hsmul;
-      }
-
-    -- Push forward the action of `R` on `M` along a compatible surjective map `f : R →+ S`.
-    abbrev pub add_action_left :
-        ⦃mR : AddMonoid R⦄ ⦃actRM : AddAction R M⦄ ⦃mS : AddMonoid S⦄ ⦃vaddSM : VAdd S M⦄
-        (f : R →+ S) (hf : Surjective ⟦ f ⟧) (hvadd : (c : R) (x : M) → ⟦ f ⟧ c +ᵥ x ≐ c +ᵥ x)
-        → AddAction S M
-    add_action_left ⦃vaddSM⦄ f hf hvadd = record {
-      to_add_semigroup_action = record {
-        to_vadd = vaddSM;
-        add_vadd' =
-            unfold law in
-            λ y₁ y₂ b. obtain (Surjective.unfold hf y₁) λ a ha.
-              obtain (Surjective.unfold hf y₂) λ c hc. in_eq (
-                rw (← ha, ← hc, ← AddMonoidHom.map-add f a c, out_eq (hvadd (a + c) b),
-                    out_eq (hvadd c b), out_eq (hvadd a (c +ᵥ b)))
-                  (add-vadd a c b));
-      };
-      zero_vadd' =
-          unfold law in
-          λ b. in_eq (rw (← AddMonoidHom.map-zero f, out_eq (hvadd 𝟘 b)) (zero-vadd R b));
-    }
-
-pub mod MulAction where
-  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ (α : Type μ) where
-    pub comp_hom-mul-smul :
-        ⦃mM : Monoid M⦄ ⦃actMα : MulAction M α⦄ ⦃mN : Monoid N⦄ (g : N →* M) (x x' : N) (x'' : α)
-        → SMul.comp-smul ⟦ g ⟧ (x * x') x'' ≐ SMul.comp-smul ⟦ g ⟧ x (SMul.comp-smul ⟦ g ⟧ x' x'')
-    comp_hom-mul-smul g x x' x'' =
-        simp map-mul (MulAction-to_semigroup_action.mul_smul' (⟦ g ⟧ x) (⟦ g ⟧ x') x'')
-
-    mod _ ⦃cα : Coded α⦄ ⦃mM : Monoid M⦄ ⦃actMα : MulAction M α⦄ ⦃mN : Monoid N⦄ (g : N →* M) where
-      pub comp_hom-one-smul : (x : α) → SMul.comp-smul ⟦ g ⟧ 𝟙 x ≐ x
-      comp_hom-one-smul x = simp map-one (in_eq (one-smul M x))
-
-      -- A multiplicative action of `M` on `α` and a monoid homomorphism `N → M` induce
-      -- a multiplicative action of `N` on `α`.
-      abbrev pub comp_hom : MulAction N α
-      comp_hom = record {
-        to_semigroup_action = record {
-          to_smul = record { smul = SMul.comp-smul ⟦ g ⟧ };
-          mul_smul' = comp_hom-mul-smul g;
-        };
-        one_smul' = comp_hom-one-smul;
-      }
-
-pub mod AddAction where
-  -- An additive action of `M` on `α` and an additive monoid homomorphism `N → M` induce
-  -- an additive action of `N` on `α`.
-  abbrev pub comp_hom {ℓ κ μ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ (α : Type μ) ⦃cα : Coded α⦄
-      ⦃mM : AddMonoid M⦄ ⦃actMα : AddAction M α⦄ ⦃mN : AddMonoid N⦄ (g : N →+ M)
-      → AddAction N α
-  comp_hom {M} α g = record {
+pub mod AddOpposite where
+  instance abbrev pub add_action {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : AddMonoid M⦄
+      ⦃actMα : AddAction M α⦄
+      → AddAction M (α ᵃᵒᵖ)
+  add_action {M} = record {
     to_add_semigroup_action = record {
-      to_vadd = record { vadd = VAdd.comp-vadd ⟦ g ⟧ };
+      to_vadd = has_vadd;
       add_vadd' =
-          unfold law in
-          λ x x' x''.
-            simp map-add (AddAction-to_add_semigroup_action.add_vadd' (⟦ g ⟧ x) (⟦ g ⟧ x') x'');
+          unfold op unop in
+          λ x x' x''. in_eq (Injective.unfold unop-Injective _ _ (add-vadd x x' (unop x'')));
     };
-    zero_vadd' = unfold law in λ x. in_eq (rw (AddMonoidHom.map-zero g) (zero-vadd M x));
+    zero_vadd' = unfold op unop in λ x. in_eq (Injective.unfold unop-Injective _ x (zero-vadd M _));
   }
 
-pub mod MulAction where
-  pub comp_hom-smul_def {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mE : Monoid E⦄ ⦃mF : Monoid F⦄ ⦃actFG : MulAction F G⦄ (f : E →* F) (a : E) (x : G)
-      → let instance i = comp_hom G f in a • x ≡ ⟦ f ⟧ a • x
-  comp_hom-smul_def f a x = refl
+pub from AddOpposite use add_action as AddOpposite-add_action
 
-pub mod AddAction where
-  pub comp_hom-vadd_def {ℓ κ μ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃mE : AddMonoid E⦄ ⦃mF : AddMonoid F⦄ ⦃actFG : AddAction F G⦄ (f : E →+ F) (a : E) (x : G)
-      → let instance i = comp_hom G f in a +ᵥ x ≡ ⟦ f ⟧ a +ᵥ x
-  comp_hom-vadd_def f a x = refl
-
-pub mod MulAction where
-  pub mod IsPretransitive where
-    -- If an action is transitive, then composing this action with a surjective homomorphism gives
-    -- again a transitive action.
-    pub comp_hom {ℓ κ μ} :
-        {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄
-        ⦃mE : Monoid E⦄ ⦃mF : Monoid F⦄ ⦃actFG : MulAction F G⦄ ⦃preFG : IsPretransitive F G⦄
-        {f : E →* F} (hf : Surjective ⟦ f ⟧)
-        → let instance i = MulAction.comp_hom G f in IsPretransitive E G
-    comp_hom {F} hf = mk ⦃smulMα = _⦄ λ x y.
-        obtain (exists_smul-eq F x y)
-          λ m hm. obtain (Surjective.unfold hf m) λ e he. in_ex e (in_eq (ap (λ z. z • x) he ∙ hm))
-
-pub mod AddAction where
-  pub mod IsPretransitive where
-    pub comp_hom {ℓ κ μ} :
-        {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄
-        ⦃mE : AddMonoid E⦄ ⦃mF : AddMonoid F⦄ ⦃actFG : AddAction F G⦄ ⦃preFG : IsPretransitive F G⦄
-        {f : E →+ F} (hf : Surjective ⟦ f ⟧)
-        → let instance i = AddAction.comp_hom G f in IsPretransitive E G
-    comp_hom {F} hf = mk ⦃vaddMα = _⦄ λ x y.
-        obtain (exists_vadd-eq F x y)
-          λ m hm. obtain (Surjective.unfold hf m) λ e he. in_ex e (in_eq (ap (λ z. z +ᵥ x) he ∙ hm))
-
-pub mod MulAction where
-  pub mod IsPretransitive where
-    pub of_comp_hom {ℓ κ μ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
-        ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃actNα : MulAction N α⦄ (f : M →* N)
-        ⦃h : let instance i = MulAction.comp_hom α f in IsPretransitive M α⦄
-        → IsPretransitive N α
-    of_comp_hom f = of_smul-eq ⦃smulMα = _⦄ ⟦ f ⟧ λ c x. refl
-
-pub mod AddAction where
-  pub mod IsPretransitive where
-    pub of_comp_hom {ℓ κ μ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
-        ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ ⦃actNα : AddAction N α⦄ (f : M →+ N)
-        ⦃h : let instance i = AddAction.comp_hom α f in IsPretransitive M α⦄
-        → IsPretransitive N α
-    of_comp_hom f = of_vadd-eq ⦃vaddMα = _⦄ ⟦ f ⟧ λ c x. refl
-
-pub mod MonoidHom where
-  -- If the multiplicative action of `M` on `N` is compatible with multiplication on `N`, then
-  -- `λ x. x • 𝟙` is a monoid homomorphism from `M` to `N`.
-  unfoldable pub smul_one_hom {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃moN : MulOneClass N⦄
-      ⦃actMN : MulAction M N⦄ ⦃stM : IsScalarTower M N N⦄
-      → M →* N
-  smul_one_hom {M} {N} = record {
-    to_one_hom = record { to_fun = ◌• 𝟙; map_one'' = in_eq (one-smul M 𝟙) };
-    map_mul'' = λ _ _. rw (smul-one-mul {M = M} {N = N}, smul-smul {M = M} {α = N}) in_refl;
+pub mod MulOpposite where
+  instance abbrev pub mul_action {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : Monoid M⦄
+      ⦃actMα : MulAction M α⦄
+      → MulAction M (α ᵐᵒᵖ)
+  mul_action {M} = record {
+    to_semigroup_action = record {
+      to_smul = has_smul;
+      mul_smul' =
+          unfold MulOpposite in
+          λ x x' x''. in_eq (Injective.unfold unop-Injective _ _ (mul-smul x x' (unop x'')));
+    };
+    one_smul' =
+        unfold MulOpposite in λ x. in_eq (Injective.unfold unop-Injective _ x (one-smul M _));
   }
 
-pub mod AddMonoidHom where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddMonoid M⦄
-      ⦃azN : AddZeroClass N⦄ ⦃actMN : AddAction M N⦄ ⦃vaaM : VAddAssocClass M N N⦄ where
-    -- If the additive action of `M` on `N` is compatible with addition on `N`, then
-    -- `λ x. x +ᵥ 𝟘` is an additive monoid homomorphism from `M` to `N`.
-    unfoldable pub vadd_zero_hom : M →+ N
-    vadd_zero_hom = record {
-      to_zero_hom = record { to_fun = ◌+ᵥ 𝟘; map_zero'' = in_eq (zero-vadd M 𝟘) };
-      map_add'' = λ x y. rw (vadd-zero-add {M = M} {N = N}, vadd-vadd {M = M} {α = N}) in_refl;
-    }
+pub from MulOpposite use mul_action as MulOpposite-mul_action
 
-    pub vadd_zero_hom_apply : (x : M) → ⟦ vadd_zero_hom ⟧ x ≡ x +ᵥ 𝟘
-    unfolding vadd_zero_hom DFunLike.coe
-    vadd_zero_hom_apply x = refl
+pub mod AddOpposite where
+  instance pub vadd_assoc_class {ℓ κ μ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃vaddMN : VAdd M N⦄ ⦃vaddMα : VAdd M α⦄ ⦃vaddNα : VAdd N α⦄ ⦃vaaM : VAddAssocClass M N α⦄
+      → VAddAssocClass M N (α ᵃᵒᵖ)
+  unfolding op unop Injectiveᵖ
+  vadd_assoc_class =
+      VAddAssocClass.mk
+        λ x y z. unop-Injective ⬝ ((x +ᵥ y) +ᵥ z) ⬝ (x +ᵥ y +ᵥ z) ⬝ in_eq (vadd_assoc x y (unop z))
 
-pub mod MonoidHom where
-  pub smul_one_hom_apply {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃moN : MulOneClass N⦄
-      ⦃actMN : MulAction M N⦄ ⦃stM : IsScalarTower M N N⦄ (x : M)
-      → ⟦ smul_one_hom {M = M} {N = N} ⟧ x ≡ x • 𝟙
-  unfolding DFunLike.coe smul_one_hom
-  smul_one_hom_apply x = refl
+pub from AddOpposite use vadd_assoc_class as AddOpposite-vadd_assoc_class
 
-mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ (N : Type κ) ⦃cN : Coded N⦄ where
-  -- A monoid homomorphism between two monoids M and N can be equivalently specified by a
-  -- multiplicative action of M on N that is compatible with the multiplication on N.
-  unfoldable pub monoid_hom_equiv_mul_action_is_scalar_tower : ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄
-      → (M →* N) ≃ Subtype λ (x : MulAction M N). let instance x' = x in IsScalarTowerᵖ M N N
-  unfolding DFunLike.coe MonoidHom.smul_one_hom
-  monoid_hom_equiv_mul_action_is_scalar_tower =
-      Equiv.mk
-        (λ f.
-          let instance if' = SMul.comp N ⟦ f ⟧ in
-          (MulAction.comp_hom N f, enc (SMul.comp-is_scalar_tower {α = N} {β = N} ⟦ f ⟧)))
-        (λ x. let instance ix = x.0 in MonoidHom.smul_one_hom ⦃stM = dec x.1⦄)
-        (in_all λ f. in_eq (MonoidHom.ext λ m. mul-one (⟦ f ⟧ m)))
-        (in_all λ (val, property). in_eq (Subtype.ext (MulAction.ext (funext₂
-            (smul-one-smul N ⦃smulMN = val.to_smul⦄ ⦃smulMα = val.to_smul⦄ ⦃stM = dec property⦄)))))
+pub mod MulOpposite where
+  instance pub is_scalar_tower {ℓ κ μ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃smulMN : SMul M N⦄ ⦃smulMα : SMul M α⦄ ⦃smulNα : SMul N α⦄ ⦃stM : IsScalarTower M N α⦄
+      → IsScalarTower M N (α ᵐᵒᵖ)
+  unfolding Injectiveᵖ MulOpposite
+  is_scalar_tower =
+      IsScalarTower.mk λ x y z. unop-Injective ⬝ _ ⬝ _ ⬝ in_eq (smul_assoc x y (unop z))
 
-  -- A monoid homomorphism between two additive monoids M and N can be equivalently
-  -- specified by an additive action of M on N that is compatible with the addition on N.
-  unfoldable pub add_monoid_hom_equiv_add_action_vadd_assoc_class :
-      ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄
-      → (M →+ N) ≃ Subtype λ (x : AddAction M N). let instance x' = x in VAddAssocClassᵖ M N N
-  unfolding AddMonoidHom.vadd_zero_hom DFunLike.coe
-  add_monoid_hom_equiv_add_action_vadd_assoc_class =
-      Equiv.mk
-        (λ f.
-          let instance if' = VAdd.comp N ⟦ f ⟧ in
-          (AddAction.comp_hom N f, enc (VAdd.comp-vadd_assoc_class {α = N} {β = N} ⟦ f ⟧)))
-        (λ x. let instance ix = x.0 in AddMonoidHom.vadd_zero_hom ⦃vaaM = dec x.1⦄)
-        (in_all λ f. in_eq (AddMonoidHom.ext λ m. add-zero (⟦ f ⟧ m)))
-        (in_all λ (val, property). in_eq (Subtype.ext (AddAction.ext (funext₂ (
-            vadd-zero-vadd N ⦃vaddMN = val.to_vadd⦄ ⦃vaddMα = val.to_vadd⦄
-              ⦃vaaM = dec property⦄)))))
+  instance pub smul_comm_class {ℓ κ μ} :
+      {M : Type ℓ} {N : Type κ} {α : Type μ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ ⦃smulNα : SMul N α⦄
+      ⦃scM : SMulCommClass M N α⦄
+      → SMulCommClass M N (α ᵐᵒᵖ)
+  unfolding MulOpposite
+  smul_comm_class ⦃scM⦄ =
+      SMulCommClass.mk
+        λ m n a. in_eq (Injective.unfold unop-Injective _ _ (out_eq (scM.smul_comm' m n (unop a))))
 
--- ── rulesets
-pub ruleset simps = (AddMonoidHom.vadd_zero_hom_apply, MonoidHom.smul_one_hom_apply)
+pub from MulOpposite use
+    is_scalar_tower as MulOpposite-is_scalar_tower, smul_comm_class as MulOpposite-smul_comm_class
+
+pub mod AddOpposite where
+  instance pub vadd_comm_class {ℓ κ μ} :
+      {M : Type ℓ} {N : Type κ} {α : Type μ} ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ ⦃vaddNα : VAdd N α⦄
+      ⦃vacM : VAddCommClass M N α⦄
+      → VAddCommClass M N (α ᵃᵒᵖ)
+  unfolding op unop
+  vadd_comm_class ⦃vacM⦄ =
+      VAddCommClass.mk
+        λ m n a. in_eq (Injective.unfold unop-Injective _ _ (out_eq (vacM.vadd_comm' m n (unop a))))
+
+pub from AddOpposite use vadd_comm_class as AddOpposite-vadd_comm_class
+
+pub mod MulOpposite where
+  instance pub is_central_scalar {ℓ κ} :
+      {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄ ⦃smulMα' : SMul (M ᵐᵒᵖ) α⦄
+      ⦃csMα : IsCentralScalar M α⦄
+      → IsCentralScalar M (α ᵐᵒᵖ)
+  unfolding MulOpposite
+  is_central_scalar ⦃csMα⦄ =
+      IsCentralScalar.mk λ m a.
+        in_eq (Injective.unfold unop-Injective _ _ (out_eq (csMα.op_smul_eq_smul' m (unop a))))
+
+pub from MulOpposite use is_central_scalar as MulOpposite-is_central_scalar
+
+pub mod AddOpposite where
+  instance pub is_central_vadd {ℓ κ} :
+      {M : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄ ⦃vaddMα' : VAdd (M ᵃᵒᵖ) α⦄
+      ⦃cvaMα : IsCentralVAdd M α⦄
+      → IsCentralVAdd M (α ᵃᵒᵖ)
+  unfolding op unop
+  is_central_vadd ⦃cvaMα⦄ = IsCentralVAdd.mk λ m a.
+      in_eq (Injective.unfold unop-Injective _ _ (out_eq (cvaMα.op_vadd_eq_vadd' m (unop a))))
+
+pub from AddOpposite use is_central_vadd as AddOpposite-is_central_vadd
+
+pub mod MulOpposite where
+  pub op-smul-eq-op-smul-op {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄
+      ⦃smulMα' : SMul (M ᵐᵒᵖ) α⦄ ⦃csMα : IsCentralScalar M α⦄ (r : M) (a : α)
+      → op (r • a) ≡ op a <• r
+  unfolding MulOpposite
+  op-smul-eq-op-smul-op r a = simp op-smul-eq-smul
+
+pub mod AddOpposite where
+  pub op-vadd-eq-op-vadd-op {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄
+      ⦃vaddMα' : VAdd (M ᵃᵒᵖ) α⦄ ⦃cvaMα : IsCentralVAdd M α⦄ (r : M) (a : α)
+      → op (r +ᵥ a) ≡ op r +ᵥ op a
+  unfolding op unop
+  op-vadd-eq-op-vadd-op r a = sym (op-vadd-eq-vadd r (op a))
+
+pub mod MulOpposite where
+  pub unop-smul-eq-unop-smul-unop {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulMα : SMul M α⦄
+      ⦃smulMα' : SMul (M ᵐᵒᵖ) α⦄ ⦃csMα : IsCentralScalar M α⦄ (r : M ᵐᵒᵖ) (a : α ᵐᵒᵖ)
+      → unop (r • a) ≡ unop r • unop a
+  unfolding MulOpposite
+  unop-smul-eq-unop-smul-unop r a = simp unop-smul-eq-smul
+
+pub mod AddOpposite where
+  pub unop-vadd-eq-unop-vadd-unop {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddMα : VAdd M α⦄
+      ⦃vaddMα' : VAdd (M ᵃᵒᵖ) α⦄ ⦃cvaMα : IsCentralVAdd M α⦄ (r : M ᵃᵒᵖ) (a : α ᵃᵒᵖ)
+      → unop (r +ᵥ a) ≡ unop r +ᵥ unop a
+  unfolding op unop
+  unop-vadd-eq-unop-vadd-unop r a = sym (unop-vadd-eq-vadd r (unop a))
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  -- ### Right actions
+  --
+  -- In this section we establish `SMul (α ᵐᵒᵖ) β` as the canonical spelling of right scalar
+  -- multiplication of `β` by `α`, and provide convenient notations.
+
+  pub op-smul-op-smul : ⦃mα : Monoid α⦄ ⦃actαβ : MulAction (α ᵐᵒᵖ) β⦄ (b : β) (a₁ a₂ : α)
+      → b <• a₁ <• a₂ ≡ b <• (a₁ * a₂)
+  unfolding MulOpposite
+  op-smul-op-smul b a₁ a₂ = simp smul-smul
+
+  pub op-vadd-op-vadd : ⦃mα : AddMonoid α⦄ ⦃actαβ : AddAction (α ᵃᵒᵖ) β⦄ (b : β) (a₁ a₂ : α)
+      → AddOpposite.op a₂ +ᵥ AddOpposite.op a₁ +ᵥ b ≡ AddOpposite.op (a₁ + a₂) +ᵥ b
+  unfolding AddOpposite.op AddOpposite.unop
+  op-vadd-op-vadd b a₁ a₂ = vadd-vadd (AddOpposite.op a₂) (AddOpposite.op a₁) b
+
+  pub op-smul-mul : ⦃mα : Monoid α⦄ ⦃actαβ : MulAction (α ᵐᵒᵖ) β⦄ (b : β) (a₁ a₂ : α)
+      → b <• (a₁ * a₂) ≡ b <• a₁ <• a₂
+  unfolding MulOpposite
+  op-smul-mul b a₁ a₂ = mul-smul (MulOpposite.op a₂) (MulOpposite.op a₁) b
+
+  pub op-vadd-add : ⦃mα : AddMonoid α⦄ ⦃actαβ : AddAction (α ᵃᵒᵖ) β⦄ (b : β) (a₁ a₂ : α)
+      → AddOpposite.op (a₁ + a₂) +ᵥ b ≡ AddOpposite.op a₂ +ᵥ AddOpposite.op a₁ +ᵥ b
+  unfolding AddOpposite.op AddOpposite.unop
+  op-vadd-add b a₁ a₂ = add-vadd (AddOpposite.op a₂) (AddOpposite.op a₁) b
+
+-- ### Actions _by_ the opposite type (right actions)
+
+pub mod AddSemigroup where
+  instance pub opposite_vadd_comm_class {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ → VAddCommClass (α ᵃᵒᵖ) α α
+  opposite_vadd_comm_class = VAddCommClass.mk λ m n a. in_eq (add_assoc n a (AddOpposite.unop m))
+
+pub from AddSemigroup use opposite_vadd_comm_class as AddSemigroup-opposite_vadd_comm_class
+
+pub mod Semigroup where
+  instance pub opposite_smul_comm_class {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ → SMulCommClass (α ᵐᵒᵖ) α α
+  opposite_smul_comm_class = SMulCommClass.mk λ m n a. in_eq (mul_assoc n a (MulOpposite.unop m))
+
+pub from Semigroup use opposite_smul_comm_class as Semigroup-opposite_smul_comm_class
+
+pub mod AddSemigroup where
+  instance pub opposite_vadd_comm_class' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ → VAddCommClass α (α ᵃᵒᵖ) α
+  opposite_vadd_comm_class' = VAddCommClass.symm _ _ _
+
+pub from AddSemigroup use opposite_vadd_comm_class' as AddSemigroup-opposite_vadd_comm_class'
+
+pub mod Semigroup where
+  instance pub opposite_smul_comm_class' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ → SMulCommClass α (α ᵐᵒᵖ) α
+  opposite_smul_comm_class' = SMulCommClass.symm _ _ _
+
+pub from Semigroup use opposite_smul_comm_class' as Semigroup-opposite_smul_comm_class'
+
+pub mod CommSemigroup where
+  instance pub is_central_scalar {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : CommSemigroup α⦄ → IsCentralScalar α α
+  unfolding MulOpposite
+  is_central_scalar = IsCentralScalar.mk λ m a. in_eq (mul_comm a m)
+
+pub from CommSemigroup use is_central_scalar as CommSemigroup-is_central_scalar
+
+pub mod AddCommSemigroup where
+  instance pub is_central_vadd {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddCommSemigroup α⦄ → IsCentralVAdd α α
+  unfolding AddOpposite.op AddOpposite.unop
+  is_central_vadd = grind add_comm
+
+pub from AddCommSemigroup use is_central_vadd as AddCommSemigroup-is_central_vadd
+
+pub mod Monoid {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ where
+  pub to_opposite_mul_action-one-smul : (b : α) → 𝟙 {α = α ᵐᵒᵖ} • b ≐ b
+  unfolding MulOpposite
+  to_opposite_mul_action-one-smul = recode (mul-one {M = α})
+
+  -- Like `Monoid.to_mul_action`, but multiplies on the right.
+  instance abbrev pub to_opposite_mul_action : MulAction (α ᵐᵒᵖ) α
+  to_opposite_mul_action = record {
+    to_semigroup_action = record {
+      to_smul = Mul.to_smul_mul_opposite α;
+      mul_smul' =
+          unfold MulOpposite in
+          λ x x' x''. in_eq (sym (mul_assoc x'' (MulOpposite.unop x') (MulOpposite.unop x)));
+    };
+    one_smul' = to_opposite_mul_action-one-smul;
+  }
+
+pub from Monoid use to_opposite_mul_action as Monoid-to_opposite_mul_action
+
+pub mod AddMonoid {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+  pub to_opposite_add_action-zero-vadd : (p : α) → 𝟘 {α = α ᵃᵒᵖ} +ᵥ p ≐ p
+  unfolding AddOpposite.op AddOpposite.unop
+  to_opposite_add_action-zero-vadd = recode (add-zero {M = α})
+
+  -- Like `AddMonoid.to_add_action`, but adds on the right.
+  instance abbrev pub to_opposite_add_action : AddAction (α ᵃᵒᵖ) α
+  to_opposite_add_action = record {
+    to_add_semigroup_action = record {
+      to_vadd = Add.to_vadd_add_opposite α;
+      add_vadd' =
+          unfold AddOpposite.op AddOpposite.unop in
+          λ x x' x''. in_eq (sym (add_assoc x'' (AddOpposite.unop x') (AddOpposite.unop x)));
+    };
+    zero_vadd' = to_opposite_add_action-zero-vadd;
+  }
+
+pub from AddMonoid use to_opposite_add_action as AddMonoid-to_opposite_add_action
+
+pub mod VAddAssocClass where
+  instance pub opposite_mid {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addN : Add N⦄ ⦃vaddMN : VAdd M N⦄
+      ⦃vacM : VAddCommClass M N N⦄
+      → VAddAssocClass M (N ᵃᵒᵖ) N
+  unfolding AddOpposite.op AddOpposite.unop
+  opposite_mid = intro λ x y z. add-vadd_comm x z (AddOpposite.unop y)
+
+pub from VAddAssocClass use opposite_mid as VAddAssocClass-opposite_mid
+
+pub mod IsScalarTower where
+  instance pub opposite_mid {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulN : Mul N⦄ ⦃smulMN : SMul M N⦄
+      ⦃scM : SMulCommClass M N N⦄
+      → IsScalarTower M (N ᵐᵒᵖ) N
+  unfolding MulOpposite
+  opposite_mid = mk λ x y z. in_eq (mul-smul_comm x z (MulOpposite.unop y))
+
+pub from IsScalarTower use opposite_mid as IsScalarTower-opposite_mid
+
+pub mod VAddCommClass where
+  instance pub opposite_mid {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃addN : Add N⦄ ⦃vaddMN : VAdd M N⦄
+      ⦃vaaM : VAddAssocClass M N N⦄
+      → VAddCommClass M (N ᵃᵒᵖ) N
+  opposite_mid = mk λ x y z. in_eq (sym (vadd-add_assoc x z (AddOpposite.unop y)))
+
+pub from VAddCommClass use opposite_mid as VAddCommClass-opposite_mid
+
+pub mod SMulCommClass where
+  instance pub opposite_mid {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulN : Mul N⦄ ⦃smulMN : SMul M N⦄
+      ⦃stM : IsScalarTower M N N⦄
+      → SMulCommClass M (N ᵐᵒᵖ) N
+  opposite_mid = mk λ x y z. in_eq (sym (smul-mul_assoc x z (MulOpposite.unop y)))
+
+pub from SMulCommClass use opposite_mid as SMulCommClass-opposite_mid

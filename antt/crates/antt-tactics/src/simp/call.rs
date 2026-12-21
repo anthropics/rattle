@@ -1,538 +1,491 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The call: its first rounds, the later attempts in their order, and the last tries.
+//! What goes on for ever (s4 §4.13): a ring of rounds, a term that is put back inside its own result, and an equation that fits its own
+//! result.
+//!
+//! The last two ask whether a place lies at or beneath a place of the round before, by walking the two lines side by side. What is put at
+//! a place may let an elimination fire that waits on it, so the place counts as that elimination. All this is looked at only for an
+//! equation that has run for enough rounds.
 
-use super::Kept;
-use super::apply::Why;
-use super::rounds::{Came, Plan, Seen, Short};
-use super::told::names_of;
-use crate::added::*;
-use crate::fields;
-use crate::lemma::Lemma;
-use crate::matcher::{HeldBack, Last};
-use crate::no::{Class, Part};
-use crate::rules::{Equation, Equations, Gives, Listed, Lists, Marks, Role, Rules};
-use crate::rw::kan_goal;
-use crate::tc::{not_too_deep, up_to};
-use crate::written::{How, Written};
-use crate::{Given, Made, No, Res, Tc, walk};
-use antt_tree::finding::Kind;
-use antt_tree::syntax::TmId;
-use antt_values::globals::Field;
-use antt_values::limit::limit;
-use antt_values::{DefId, Level, Limit, Set, Tm, Val, View};
+use super::apply::Place;
+use super::once;
+use super::rounds::{Fired, may_name};
+use crate::matcher::{Binds, Key, Var, Vars};
+use crate::no::Part;
+use crate::rules::{Equation, Gives, Round, Rules};
+use crate::tc::Tc;
+use crate::walk::Way;
+use crate::written::{How, Written, same_node};
+use antt_values::{Cx, Map, Node, Set, Tm};
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 
-/// The steps of a short look, and of an attempt at another reading of the goal.
-pub(super) const A_LOOK: u64 = 100_000;
-const ANOTHER_READING: u64 = 1_000_000;
+/// A goal that comes back is noticed up to this many rounds later.
+const RING: usize = 8;
+/// After how many rounds a term that is put back is refused; and if one of them read under binders, or the equation nests.
+const PUT_BACK: usize = 3;
+const NESTED: usize = 8;
 
-pub(super) struct Call {
-    pub lists: Lists,
-    opened: Rc<[DefId]>,
-    pub listed: Rc<[Listed]>,
-    pub roles: Vec<Role>,
-    /// the term of `at h`
-    pub subject: Option<Tm>,
-    rest: Option<TmId>,
-    /// what is rewritten, and its level if some equation is a path
-    pub whole: Val,
-    level: Option<Level>,
-    kept: Kept,
-    /// the steps of the first rounds
-    first_steps: u64,
-    /// by which of the two rules of `walk::settled` the goal has been written out
-    settled: [bool; 2],
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Ring,
+    PutsBack(usize),
+    Nests,
 }
 
-/// Rounds from the start, with what they leave to be told.
-pub(super) struct Attempt {
-    pub rules: Rules,
-    pub came: Came,
-    pub seen: Seen,
-    /// as they were when it ended
-    pub marks: Marks,
+/// How rounds go on for ever, and by which equations.
+#[derive(Clone, PartialEq)]
+pub struct Endless {
+    kind: Kind,
+    by: Vec<usize>,
 }
 
-impl Attempt {
-    fn is_at_rest(&self) -> bool {
-        self.came.is_ok()
-    }
-
-    /// At rest, with nothing rewritten.
-    fn is_idle(&self) -> bool {
-        matches!(&self.came, Ok((turns, _)) if turns.is_empty())
-    }
-
-    fn left(&self) -> Option<Val> {
-        self.came.as_ref().ok().map(|it| it.1)
-    }
-}
-
-pub fn simp(tc: &mut Tc, given: Given) -> Res<Made> {
-    let mut call = Call::read(tc, &given)?;
-    let first = call.first_rounds(tc)?;
-    let standing = call.later_attempts(tc, first);
-    call.answer(tc, standing)
-}
-
-impl Call {
-    fn read(tc: &mut Tc, given: &Given) -> Res<Call> {
-        let items = Vec::from_iter(given.list.iter().flatten());
-        let read = tc.entries(&items, given.list_at, false, None)?;
-        let subject = given.subjects.first().map(|it| tc.opened(it));
-        let whole = subject.as_ref().map_or(tc.goal, |it| it.ty);
-        let whole = tc.determined(tc.cx, whole).map_err(|open| {
-            let (kind, class) = (Kind::RewriteUndetermined, Class::NotDeterminedYet);
-            let (rewrites, what) = names_of(subject.is_some());
-            let shown = Part::Open(Part::Val(tc.cx, whole).into(), what);
-            No::new(
-                kind,
-                class,
-                "simp-what-it-rewrites-is-not-determined",
-                tc.at,
-            )
-            .with("rewrites", Part::Word(rewrites))
-            .with("refusal", shown)
-            .about(open)
-        })?;
-        let by_paths = read.equations.iter().any(|it| it.gives == Gives::Path);
-        let level = match by_paths {
-            true => Some(kan_goal(tc, "simp", subject.is_some(), whole)?),
-            false => None,
-        };
-        let mut equations = read.equations;
-        if let Some(h) = given.subjects.first().map(|it| tc.function(it).term) {
-            equations.retain(|it| it.gives != Gives::Proof || !is_itself(tc, it, h));
-        }
-        Ok(Call {
-            lists: Lists {
-                equations: Rc::new(Equations::new(tc, equations)),
-                givens: read.givens,
-                facts: read.facts.into(),
-            },
-            opened: read.opened.into(),
-            listed: read.listed.into(),
-            roles: read.roles,
-            subject: subject.map(|it| it.term),
-            rest: given.rests.first().copied(),
-            whole,
-            level,
-            kept: Kept::default(),
-            first_steps: 0,
-            settled: [false; 2],
-        })
-    }
-
-    /// It is a bare `simp L`.
-    fn closes(&self) -> bool {
-        self.subject.is_none() && self.rest.is_none()
-    }
-
-    /// Something was rewritten, and a bare call is closed.
-    fn serves(&self, it: &Attempt) -> bool {
-        it.is_at_rest() && !it.is_idle() && (!self.closes() || it.seen.closed.is_some())
-    }
-
-    pub fn plan(&self) -> Plan {
-        Plan {
-            forward: self.subject.is_some(),
-            closes: self.closes(),
-            late: true,
-            whole: names_of(self.subject.is_some()).1,
-            ..Plan::default()
-        }
-    }
-
-    /// `fired`: calls are also taken at what their clauses have computed to.
-    pub fn attempt(&mut self, tc: &mut Tc, from: Val, plan: &Plan, fired: bool) -> Res<Attempt> {
-        let (lists, listed) = (self.lists.clone(), self.listed.clone());
-        let mut rules = Rules::of(lists, self.opened.clone(), listed);
-        (rules.has.givens.iter()).for_each(|it| it.filled.set(false));
-        rules.kept = std::mem::take(&mut self.kept);
-        rules.kept.forget_the_equations();
-        rules.at_what_fired = Rc::new(HeldBack::new(fired));
-        let (came, seen) = rules.rounds(tc, (tc.cx, from), plan)?;
-        self.kept = std::mem::take(&mut rules.kept);
-        let marks = rules.marks();
-        Ok(Attempt {
-            rules,
-            came,
-            seen,
-            marks,
-        })
-    }
-
-    /// An attempt on steps of its own. `None`: it broke off.
-    fn later(&mut self, tc: &mut Tc, steps: u64, plan: &Plan, fired: bool) -> Option<Res<Attempt>> {
-        tc.counts_anew();
-        tc.a_later_step(steps, |tc| self.attempt(tc, self.whole, plan, fired))
-    }
-
-    /// It takes the place of `standing` if it serves.
-    fn instead(&self, standing: &mut Attempt, made: Option<Res<Attempt>>) {
-        if let Some(Ok(it)) = made
-            && self.serves(&it)
-        {
-            *standing = it;
-        }
-    }
-
-    /// Those of a bare call may at first leave out look-ups inside `⦃ ⦄`, and begin anew if that does not close the goal.
-    fn first_rounds(&mut self, tc: &mut Tc) -> Res<Attempt> {
-        let (whole, mut began, room) = (self.whole, tc.steps(), tc.room());
-        let mut plan = self.plan();
-        if !self.closes() {
-            let made = self.attempt(tc, whole, &plan, false);
-            self.first_steps = tc.steps() - began;
-            return made;
-        }
-        let read = tc.read_by_others() || tc.stands.unfoldable || tc.stands.in_a_type;
-        let brackets = |it: &Equation| !it.in_brackets.is_empty();
-        if self.lists.equations.iter().any(brackets)
-            && !(read || tc.may_wait() || tc.has_less_room())
-        {
-            (plan.not_inside, plan.a_try_until) = (Some(began + A_LOOK), began + room / 5 * 2);
-        }
-        let (marks, notes) = (tc.marks(), tc.notes.len());
-        let made = match plan.not_inside {
-            Some(_) => not_too_deep(tc, |tc| tc, |tc| self.below_the_ceiling(tc, &plan)),
-            None => Some(self.below_the_ceiling(tc, &plan)),
-        };
-        let lacked = std::mem::take(&mut tc.matcher.lacked) > 0;
-        let mut made = match made {
-            Some(made) if !lacked => made.transpose()?,
-            Some(Some(Ok(it))) => self.closed_soon(tc, it),
-            None if !lacked => limit(Limit::Nesting),
-            _ => None,
-        };
-        let mut in_vain = 0;
-        if lacked && made.is_none() {
-            in_vain = tc.steps() - began;
-            tc.notes.truncate(notes);
-            tc.gives_back(in_vain);
-            tc.counts_anew();
-            tc.m.price_terms_anew();
-            tc.put_back(marks);
-            (plan.not_inside, tc.refused_a_line, began) = (None, false, tc.steps());
-            made = self.below_the_ceiling(tc, &plan).transpose()?;
-        }
-        self.first_steps = in_vain + tc.steps() - began;
-        if let Some(made) = made.or_else(|| self.past_the_ceiling(tc, plan, room)) {
-            return Ok(made);
-        }
-        loop {
-            // (the ceiling breaks this off, and refuses the call by what it was doing)
-            tc.spend(tc.room() + 1);
-        }
-    }
-
-    /// After a refused line, rounds over the calls as they are written, on a hundredth of the call's `room` more.
-    fn past_the_ceiling(&mut self, tc: &mut Tc, mut plan: Plan, room: u64) -> Option<Attempt> {
-        (tc.refused_a_line && tc.may_try_again()).then_some(())?;
-        let share = tc.allows_more(room / 100 * 2) / 2;
-        (plan.held, plan.late, plan.not_inside) = (true, false, None);
-        let as_written = |tc: &mut Tc| {
-            let made = (!self.holds_data(tc)).then(|| self.attempt(tc, self.whole, &plan, false));
-            made?.ok()
-        };
-        let made = tc.within(share, as_written).flatten();
-        made.filter(|it| self.serves(it))
-    }
-
-    /// `None`: the rounds have met the call's ceiling.
-    fn below_the_ceiling(&mut self, tc: &mut Tc, plan: &Plan) -> Option<Res<Attempt>> {
-        let (steps, whole) = (tc.room().saturating_sub(1), self.whole);
-        let work = |tc: &mut Tc| self.attempt(tc, whole, plan, false);
-        up_to(tc, &|tc| tc, (steps, false), work)
-    }
-
-    /// Rounds that have left a place out stand only if what they leave, at rest or at the end of their share, is soon seen to be closed.
-    fn closed_soon(&self, tc: &mut Tc, mut it: Attempt) -> Option<Attempt> {
-        let left = it.left().filter(|_| !it.is_idle())?;
-        let closed = |tc: &mut Tc| tc.a_look(A_LOOK, |tc| tc.refl(tc.cx, left)).flatten();
-        it.seen.closed = Some(it.seen.closed.or_else(|| closed(tc))?);
-        Some(it)
-    }
-
-    /// Whether what is rewritten may hold data; yes, if a look does not tell.
-    fn holds_data(&self, tc: &mut Tc) -> bool {
-        let look = |tc: &mut Tc| antt_refiner::may_hold_data(tc.m, tc.cx, self.whole);
-        tc.a_look(A_LOOK, look).unwrap_or(true)
-    }
-
-    /// In the order of s4 §4.13, each only if what stands does not serve.
-    fn later_attempts(&mut self, tc: &mut Tc, first: Attempt) -> Attempt {
-        let mut standing = first;
-        if !self.serves(&standing) && standing.rules.at_what_fired.wanted.get() {
-            let made = self.later(tc, ANOTHER_READING, &self.plan(), true);
-            self.instead(&mut standing, made);
-        }
-        if self.serves(&standing) {
-            return standing;
-        }
-        let before_the_parts = self.at_function_parts(tc, &mut standing);
-        self.other_readings(tc, &mut standing);
-        self.by_other_roads(tc, &mut standing);
-        let Some(mut first) = before_the_parts.filter(|_| self.closes() && !self.serves(&standing))
-        else {
-            return standing;
-        };
-        let put_off = tc.puts_off_a_try() && !(standing.is_idle() && tc.refused_a_line);
-        if put_off || self.last_try(tc, &standing).is_some() {
-            return standing;
-        }
-        self.other_readings(tc, &mut first);
-        let stays = !first.is_idle() || !standing.is_idle() && self.last_try(tc, &first).is_some();
-        if stays { first } else { standing }
-    }
-
-    /// Gives the attempt that stood before, if this one takes its place.
-    fn at_function_parts(&mut self, tc: &mut Tc, standing: &mut Attempt) -> Option<Attempt> {
-        (standing.is_at_rest() && standing.seen.wanted.parts).then_some(())?;
-        (!self.was_handed_what_is_open(tc)).then_some(())?;
-        let plan = Plan {
-            parts: true,
-            ..self.plan()
-        };
-        let Some(made) = self.later(tc, 4 * self.first_steps + A_LOOK, &plan, false) else {
-            tc.note(tc.at, "simp-function-parts-took-too-many-steps", Vec::new());
-            return None;
-        };
-        let made = made.ok()?;
-        if let Err(Short::Endless(how)) = &made.came {
-            let how = vec![("how", how.part(&made.rules))];
-            tc.note(tc.at, "simp-function-parts-seemed-not-to-end", how);
-        }
-        let unserved =
-            made.is_at_rest() && standing.is_idle() && nothing_is_open(tc) && !tc.is_brief();
-        (self.serves(&made) || unserved).then(|| std::mem::replace(standing, made))
-    }
-
-    /// The goal written out, an equation at one place alone, and the way past a stage that was stopped.
-    fn other_readings(&mut self, tc: &mut Tc, standing: &mut Attempt) {
-        if let Some(computed) = self.writes_out(tc, standing) {
-            self.settled[usize::from(computed)] = true;
-            let (whole, plan) = (self.whole, self.plan());
-            tc.counts_anew();
-            let made = tc.a_later_step(ANOTHER_READING, |tc| {
-                let from = walk::settled(tc, tc.cx, whole, computed)?;
-                Some(self.attempt(tc, from, &plan, false))
-            });
-            self.instead(standing, made.flatten());
-        }
-        if self.serves(standing) || !self.closes() {
-            return;
-        }
-        if standing.is_at_rest() && !standing.seen.begun_again_for_eta.is_empty() {
-            let plan = Plan {
-                alone: standing.seen.begun_again_for_eta.clone(),
-                ..self.plan()
-            };
-            let made = self.later(tc, A_LOOK, &plan, false);
-            self.instead(standing, made);
-        }
-        let (stopped, steps) = (standing.seen.stopped, self.first_steps + A_LOOK);
-        if self.serves(standing) || !(stopped.cases || stopped.computed) {
-            return;
-        }
-        let mut plan = self.plan();
-        if stopped.cases
-            && standing.seen.wanted.computed
-            && !self.holds_data(tc)
-            && tc.has_the_last_word()
-        {
-            plan.skips_cases = true;
-            let made = self.later(tc, steps, &plan, false);
-            self.instead(standing, made);
-        }
-        if !self.serves(standing) && tc.refused_a_line && tc.may_try_again() && !self.holds_data(tc)
-        {
-            (plan.held, plan.late) = (true, false);
-            let made = self.later(tc, steps, &plan, false);
-            self.instead(standing, made);
-        }
-    }
-
-    /// Whether the goal is to be written out, and by which rule of `walk::settled`.
-    fn writes_out(&mut self, tc: &mut Tc, standing: &Attempt) -> Option<bool> {
-        let passed_over = &standing.rules.told.not_applied;
-        let wants = |it: &(usize, _)| matches!(it.1, Why::NotSupplied { .. });
-        (standing.is_idle() && passed_over.iter().all(wants)).then_some(())?;
-        let computed = !passed_over.is_empty() || standing.rules.told.put_off;
-        (!self.settled[usize::from(computed)]).then_some(())?;
-        let projects = |tc: &mut Tc, side| {
-            let side = tc.fold(side);
-            matches!(tc.m.view(side), View::Proj(..))
-        };
-        let may = |it: &&Equation| !matches!(it.heads.last, Last::Con(_) | Last::Lit);
-        let mut sides = self.lists.equations.iter().filter(may);
-        (computed || sides.any(|it| projects(tc, it.from))).then_some(())?;
-        (!self.was_handed_what_is_open(tc)).then_some(computed)
-    }
-
-    /// Something is open in `h` or in the type of a given. An attempt that reads the goal more widely would then choose by what is not known yet.
-    fn was_handed_what_is_open(&self, tc: &mut Tc) -> bool {
-        !nothing_is_open(tc)
-            && ((self.subject).is_some_and(|h| tc.m.first_in_term(h).is_some())
-                || (self.lists.givens.iter()).any(|it| tc.is_open(tc.cx, it.ty)))
-    }
-
-    fn by_other_roads(&mut self, tc: &mut Tc, standing: &mut Attempt) {
-        let (whole, closes) = (self.whole, self.closes());
-        let may = |tc: &mut Tc| tc.may_try_again() && tc.may_answer_last(closes.then_some(whole));
-        let due = !self.serves(standing) && tc.matcher.other_roads.wanted.get() && may(tc);
-        if !due || self.was_handed_what_is_open(tc) {
-            return;
-        }
-        tc.matcher.other_roads.on = true;
-        let made = self.later(tc, self.first_steps + A_LOOK, &self.plan(), false);
-        tc.matcher.other_roads.on = false;
-        if let Some(Ok(made)) = made
-            && let Some(left) = made.left().filter(|_| !made.is_idle() && may(tc))
-        {
-            let stands = |tc: &mut Tc| {
-                only_element(tc, left).is_some()
-                    || standing.is_idle() && tc.refl(tc.cx, whole).is_none()
-            };
-            if self.serves(&made) || tc.a_look(A_LOOK, stands) == Some(true) {
-                *standing = made;
-            }
-        }
-    }
-
-    /// Whether a bare call may close by a last try.
-    pub fn may_try_last(&self, tc: &mut Tc) -> bool {
-        self.closes()
-            && nothing_is_open(tc)
-            && tc.may_try_again()
-            && tc.may_answer_last(Some(self.whole))
-    }
-
-    /// The one element of what is left; if nothing was rewritten, first the constant path (`true`).
-    fn last_try(&self, tc: &mut Tc, after: &Attempt) -> Option<(Tm, bool)> {
-        let left = after.left().filter(|_| self.may_try_last(tc))?;
-        let proof = |tc: &mut Tc| {
-            let path = (after.is_idle() && !may_be_a_loop(tc, left)).then(|| tc.refl(tc.cx, left));
-            let path = path.flatten().map(|it| (it, true));
-            path.or_else(|| Some((only_element(tc, left)?, false)))
-        };
-        tc.a_later_step(A_LOOK, proof)?
-    }
-
-    fn answer(&mut self, tc: &mut Tc, standing: Attempt) -> Res<Made> {
-        let cx = tc.cx;
-        self.tells_of_the_rounds(tc, &standing);
-        let (turns, left) = match &standing.came {
-            Ok((turns, left)) => (turns, *left),
-            Err(short) => return Err(self.cut_short(tc, &standing, short)),
-        };
-        if turns.is_empty() {
-            let Some((proof, a_path)) = self.last_try(tc, &standing) else {
-                return Err(self.nothing_was_rewritten(tc, &standing));
-            };
-            let a_path = vec![("a_path", Part::Flag(a_path))];
-            tc.note(tc.at, "simp-used-no-entry", a_path);
-            return Ok(Made::of(proof));
-        }
-        self.tells_what_served(tc, &standing);
-        // What others read is written out, so that what a rewrite has let fire under a binder is computed in the text too.
-        let written = |tc: &mut Tc, kept: &mut Kept| {
-            let left = kept.written.of(tc, cx, (left, Val::NONE), How::Folded);
-            tc.m.eval_in(cx.env, left)
-        };
-        let made = match (self.subject, self.rest) {
-            (Some(h), _) => Made {
-                term: tc.carried_on(turns, h),
-                ty: Some(written(tc, &mut self.kept)),
-            },
-            (None, Some(text)) => {
-                self.tells_later(tc, &standing, text);
-                let left = written(tc, &mut self.kept);
-                let rest = tc.rest(text, Some(left));
-                Made::of(tc.carried_back(cx, turns, self.level, (rest, 1)))
-            }
-            (None, None) => {
-                let last = |tc: &mut Tc| Some(self.last_try(tc, &standing)?.0);
-                let Some(proof) = standing.seen.closed.or_else(|| last(tc)) else {
-                    return Err(self.left_open(tc, &standing, left));
+impl Endless {
+    /// As a finding's `ForEver`.
+    pub fn part(&self, rules: &Rules) -> Part {
+        let entry = ("entry", rules.entry(self.by[0]));
+        let rounds = |n: usize| ("rounds", Part::Number(n as i128));
+        match self.kind {
+            Kind::Ring if self.by.len() == 1 => Part::Form("ComputesBack", vec![entry]),
+            Kind::Ring => {
+                let text = |n: usize| rules.listed_as(n).whole;
+                let first = |&(k, &n): &(usize, &usize)| {
+                    (self.by[..k].iter()).all(|&earlier| text(earlier) != text(n))
                 };
-                Made::of(tc.carried_back(cx, turns, self.level, (proof, 0)))
+                let once = self.by.iter().enumerate().filter(first);
+                let entries = Part::List(once.map(|it| rules.entry(*it.1)).collect());
+                Part::Form("UndoOneAnother", vec![("entries", entries)])
             }
-        };
-        self.tells_what_is_shut(tc, &standing);
-        Ok(made)
-    }
-}
-
-/// Whether the fact is the term `h` as it is written, or the name that `h` applies.
-fn is_itself(tc: &mut Tc, fact: &Equation, h: Tm) -> bool {
-    match fact.of.lemma {
-        Lemma::Def(_, d) => (tc.m.terms.def(tc.m.terms.head_of(h))).is_some_and(|it| it.0 == d),
-        Lemma::Term(t) => Written::default().alike(tc, t, h),
-        Lemma::Con(_) => false,
-    }
-}
-
-/// The element of a type that has just one by η, if all its fields can be written here.
-fn only_element(tc: &mut Tc, ty: Val) -> Option<Tm> {
-    let it = tc.m.only_element(tc.cx.depth, ty)?;
-    can_be_written(tc, tc.cx.depth, ty, &mut Set::default()).then_some(it)
-}
-
-fn can_be_written(tc: &mut Tc, depth: u32, ty: Val, seen: &mut Set<Val>) -> bool {
-    tc.m.deeper();
-    let ty = tc.m.force(ty);
-    if !seen.insert(ty) {
-        return true;
-    }
-    if let View::Pi(..) = tc.m.view(ty) {
-        let dom = tc.m.pi_dom(ty);
-        let x = tc.m.variable(depth, dom).1;
-        let cod = tc.m.pi_cod(ty, x);
-        return can_be_written(tc, depth + 1, cod, seen);
-    }
-    let declared = fields::declared_record(tc.m, ty);
-    if declared.is_some_and(|r| fields::private_field(tc, r).is_some()) {
-        return false;
-    }
-    let Some((mut at, types, _)) = tc.m.record_fields(ty) else {
-        return true;
-    };
-    (types.iter().zip(depth..)).all(|(&field, depth)| {
-        let field = tc.m.eval_in(at, field);
-        let x = tc.m.variable(depth, field).1;
-        at = tc.m.push_on(at, x);
-        can_be_written(tc, depth + 1, field, seen)
-    })
-}
-
-fn nothing_is_open(tc: &Tc) -> bool {
-    tc.m.open_blanks() == [0; 2]
-}
-
-/// Whether the goal is no statement at sight and, under its binders and paths, lies in a universe, in a type of squares or cubes, or in
-/// a data type with path constructors, none of which has a recursive field. There the constant path is one choice among others.
-pub(super) fn may_be_a_loop(tc: &mut Tc, goal: Val) -> bool {
-    let (mut cx, mut ty) = (tc.cx, goal);
-    let may = loop {
-        (cx, ty) = tc.under_its_arguments(cx, ty, &[]);
-        ty = tc.m.force(ty);
-        match tc.m.view(ty) {
-            View::Ext(1, ..) => {
-                let (inner, i) = tc.m.assume(cx, Val::INTERVAL);
-                let i = tc.m.run_of(&[i]);
-                (cx, ty) = (inner, tc.m.family(ty, i));
-            }
-            View::Ext(..) | View::Type(_) => break true,
-            View::Data(d, ..) => {
-                let mut paths = tc.m.data(d).cons.iter().filter(|it| it.dims > 0).peekable();
-                let plain = |it: &Field| matches!(it, Field::Ext(_));
-                break paths.peek().is_some() && paths.all(|it| it.fields.iter().all(plain));
-            }
-            _ => break false,
+            Kind::PutsBack(n) => Part::Form("PutsItsOwnTermBack", vec![entry, rounds(n)]),
+            Kind::Nests => Part::Form("FitsItsOwnResult", vec![entry, rounds(NESTED)]),
         }
+    }
+}
+
+/// What is remembered of one rewrite of an earlier round.
+struct Step {
+    equation: usize,
+    at: Place,
+    proof: Tm,
+    put: Tm,
+    end: Tm,
+    way: Way,
+    around: usize,
+}
+
+/// What the steps of one run share: the equation, and, unless it nests, the instance and its depth. (Under more binders it is another
+/// term, and more may be at hand.)
+type Run = (usize, Option<(Tm, u32)>);
+
+impl Step {
+    /// Of a later step that stands where this one stood: its place is this one's result, or both are function parts.
+    fn leads_to(&self, tc: &mut Tc, written: &mut Written, later: &Step) -> bool {
+        let (at, depth) = (later.at, self.at.cx.depth.max(later.at.cx.depth));
+        self.at.part.is_some() && at.part.is_some() || {
+            let place = written.of(tc, at.cx, (at.v, at.ty), How::Letter);
+            let place = tc.m.shift(place, depth - at.cx.depth);
+            let result = tc.m.shift(self.end, depth - self.at.cx.depth);
+            written.alike(tc, result, place)
+        }
+    }
+
+    fn key(&self, nests: bool) -> Run {
+        let instance = (self.proof, self.at.cx.depth);
+        (self.equation, (!nests).then_some(instance))
+    }
+}
+
+/// A round that stands.
+struct Past {
+    round: Round,
+    /// it was made with the reading under binders
+    second: bool,
+    /// the line's body, or the function of ↔ steps
+    evidence: Tm,
+    steps: Vec<Step>,
+    /// of ↔ steps: the way to each place, with the number of the place around it
+    ways: Vec<(Way, usize)>,
+    /// for each of the tests in [`runs_on`]
+    runs: [RefCell<Runs>; 3],
+}
+
+/// What is known of the runs that reach a round.
+#[derive(Default)]
+struct Runs {
+    looked_at: Set<Run>,
+    /// for each step of those, how many rounds in a row lead to it, its own included
+    long: Map<usize, usize>,
+    /// the steps that were looked at last, with their spots
+    spots: Option<(Vec<usize>, Rc<Spots>)>,
+}
+
+/// What one rewriting remembers of its last rounds.
+#[derive(Clone, Default)]
+pub struct Watch {
+    last: VecDeque<Rc<Past>>,
+    /// of each kind of round, the last ones
+    runs: Map<Round, VecDeque<Rc<Past>>>,
+}
+
+impl Watch {
+    /// After a round that stands, over a type of `cx`. `evidence`: the body of its line, under the dimension, or its function.
+    pub fn after(
+        &mut self,
+        tc: &mut Tc,
+        rules: &mut Rules,
+        (cx, round): (Cx, Round),
+        evidence: Tm,
+        (fired, ways): (&[Fired], Vec<(Way, usize)>),
+    ) -> Option<Endless> {
+        let step = |it: &Fired| Step {
+            equation: it.equation,
+            at: it.at,
+            proof: it.by.proof,
+            put: it.put,
+            end: it.end,
+            way: it.way,
+            around: it.around,
+        };
+        let steps = fired.iter().map(step).collect();
+        let now = Rc::new(Past {
+            round,
+            second: rules.rounds.second,
+            evidence,
+            steps,
+            ways,
+            runs: Default::default(),
+        });
+        let run = self.runs.entry(round).or_default();
+        for (all, most) in [(&mut self.last, 2 * RING), (&mut *run, NESTED)] {
+            all.push_back(now.clone());
+            if all.len() > most {
+                all.pop_front();
+            }
+        }
+        tc.m.meter.walk(fired.len() as u64);
+        let run = run.make_contiguous();
+        ring(tc, rules, self.last.make_contiguous()).or_else(|| runs_on(tc, rules, cx, run))
+    }
+}
+
+/// The last `2n` rounds are `n` rounds made twice.
+fn ring(tc: &mut Tc, rules: &mut Rules, last: &[Rc<Past>]) -> Option<Endless> {
+    let mut twice = |&n: &usize| {
+        let (first, second) = last[last.len() - 2 * n..].split_at(n);
+        let mut pairs = first.iter().zip(second);
+        let alike = |(a, b): (&Rc<Past>, &Rc<Past>)| (a.round, a.evidence) == (b.round, b.evidence);
+        // (a line does not show how its places were written)
+        let mut written =
+            |it: &Step| (rules.kept.written).of(tc, it.at.cx, (it.at.v, it.at.ty), How::Letter);
+        pairs.clone().all(alike)
+            && pairs
+                .all(|(a, b)| (a.steps.iter().zip(&b.steps)).all(|(a, b)| written(a) == written(b)))
     };
-    may && !tc.is_a_statement(tc.cx, goal)
+    let n = (1..=last.len() / 2).find(|n| twice(n))?;
+    let steps = last[last.len() - n..].iter().flat_map(|it| &it.steps);
+    let (kind, by) = (Kind::Ring, once(steps.map(|it| it.equation)));
+    Some(Endless { kind, by })
+}
+
+/// An equation has been applied to its own result in the last rounds of one kind.
+fn runs_on(tc: &mut Tc, rules: &mut Rules, cx: Cx, run: &[Rc<Past>]) -> Option<Endless> {
+    let tests = [
+        (Kind::PutsBack(PUT_BACK), PUT_BACK),
+        (Kind::Nests, NESTED),
+        (Kind::PutsBack(NESTED), NESTED),
+    ];
+    for (test, (kind, rounds)) in tests.into_iter().enumerate() {
+        let (last, nests) = (&run[run.len().checked_sub(rounds)?..], kind == Kind::Nests);
+        let newest = &last[rounds - 1];
+        let due = nests || last.iter().any(|it| it.second) == (rounds == NESTED);
+        // those that each of the rounds has
+        let steps = newest.steps.iter().filter(|_| due);
+        let mut keys = Set::from_iter(steps.map(|it| it.key(nests)));
+        for earlier in last[..rounds - 1].iter().rev() {
+            let steps = earlier.steps.iter().filter(|_| !keys.is_empty());
+            let made = Set::from_iter(steps.map(|it| it.key(nests)));
+            keys.retain(|it| made.contains(it));
+        }
+        for it in newest.steps.iter().filter(|_| nests) {
+            if keys.contains(&it.key(nests)) && !rules.nests(tc, cx, it.equation) {
+                keys.remove(&it.key(nests));
+            }
+        }
+        if keys.is_empty() {
+            continue;
+        }
+        let reached = counted(tc, (cx, &mut rules.kept.written), last, &keys, (test, kind));
+        let long = &newest.runs[test].borrow().long;
+        let ended = |&k: &usize| long[&k] >= rounds;
+        if let Some(k) = reached.into_iter().find(ended) {
+            let by = vec![newest.steps[k].equation];
+            return Some(Endless { kind, by });
+        }
+    }
+    None
+}
+
+/// Notes the runs of these keys in the rounds that lack them. Gives the steps of the last round that carry a run on, from the left.
+fn counted(
+    tc: &mut Tc,
+    (cx, written): (Cx, &mut Written),
+    last: &[Rc<Past>],
+    keys: &Set<Run>,
+    (test, kind): (usize, Kind),
+) -> Vec<usize> {
+    let (nests, climbs) = (kind == Kind::Nests, kind != Kind::PutsBack(NESTED));
+    let runs = |k: usize| &last[k].runs[test];
+    let known = |&k: &usize| !keys.any(|it| !runs(k).borrow().looked_at.contains(it));
+    let first = (0..last.len() - 1).rev().find(known).unwrap_or(0);
+    let (mut before, mut reached) = (None::<(Vec<usize>, Rc<Spots>)>, Vec::new());
+    for (k, new) in last.iter().enumerate().skip(first) {
+        let concerned = |&j: &usize| keys.contains(&new.steps[j].key(nests));
+        let wanted = Vec::from_iter((0..new.steps.len()).filter(concerned));
+        let kept = (runs(k).borrow_mut().spots.take()).filter(|it| it.0 == wanted);
+        let spots = kept.map_or_else(
+            || Spots::of(tc, cx, new, (&wanted, climbs)).into(),
+            |it| it.1,
+        );
+        let mut here = runs(k).borrow_mut();
+        for &j in &wanted {
+            here.looked_at.insert(new.steps[j].key(nests));
+            here.long.entry(j).or_insert(1);
+        }
+        if let Some((were, was)) = before {
+            let (old, long) = (&*last[k - 1], &runs(k - 1).borrow().long);
+            let like = |i: usize, j: usize| old.steps[i].key(nests) == new.steps[j].key(nests);
+            let pairs = match new.round {
+                Round::Iff => {
+                    let at = |&i: &usize| ((old.steps[i].way, old.steps[i].key(nests)), i);
+                    let stood = Map::from_iter(were.iter().map(at));
+                    let mut found = Vec::new();
+                    for &j in &wanted {
+                        let (it, place) = (&new.steps[j], |k: usize| new.ways.get(k));
+                        let around = std::iter::successors(place(it.around), |it| place(it.1));
+                        for way in around.map(|it| it.0).chain(nests.then_some(it.way)) {
+                            tc.m.meter.walk(1);
+                            found.extend(stood.get(&(way, it.key(nests))).map(|&i| (i, j)));
+                        }
+                    }
+                    found
+                }
+                _ => {
+                    let both = [(old, &*was), (&**new, &*spots)];
+                    beneath(tc, both, nests.then_some(&mut *written), &like)
+                }
+            };
+            reached.clear();
+            for (i, j) in pairs {
+                let most = here.long[&j].max(long[&i] + 1);
+                here.long.insert(j, most);
+                reached.push(j);
+            }
+        }
+        here.spots = Some((wanted.clone(), spots.clone()));
+        before = Some((wanted, spots));
+    }
+    reached
+}
+
+/// A part of a line's body, with the number of variables bound over it.
+type At = (Tm, u32);
+
+/// The parts of a line's body that are a place, or an elimination that waits on one.
+#[derive(Default)]
+struct Spots {
+    /// with the steps there
+    at: Map<At, Vec<usize>>,
+    /// of each part that names the dimension, the longest way down through such parts
+    high: Map<At, u32>,
+    /// a place counts as the elimination that waits on it
+    climbs: bool,
+}
+
+impl Spots {
+    fn of(tc: &mut Tc, cx: Cx, round: &Past, (wanted, climbs): (&[usize], bool)) -> Spots {
+        let mut look = Look {
+            cx,
+            round,
+            wanted,
+            puts: Map::default(),
+            found: Spots {
+                climbs,
+                ..Spots::default()
+            },
+        };
+        if round.round != Round::Iff {
+            look.at(tc, (round.evidence, 0));
+        }
+        look.found
+    }
+
+    fn at(&self, it: At) -> &[usize] {
+        self.at.get(&it).map_or(&[], |it| it)
+    }
+
+    /// Whether `t` eliminates its part `kid`, and stands for it. A call that is written waits on nothing.
+    fn waits(&self, tc: &Tc, t: Tm, kid: Tm) -> bool {
+        let terms = tc.m.terms;
+        let (head, args) = terms.applied(t);
+        let on = |(_, indices, _): (_, usize, _)| args.get(indices) == Some(&kid);
+        self.climbs
+            && (terms.eliminated(t) == Some(kid)
+                || matches!(terms.node(t), Node::The(_, it) if it == kid)
+                || terms.cases(head).is_some_and(on))
+    }
+}
+
+struct Look<'x> {
+    cx: Cx,
+    round: &'x Past,
+    wanted: &'x [usize],
+    /// for each number of binders, the terms that were put, as they are written there
+    puts: Map<u32, Map<Tm, usize>>,
+    found: Spots,
+}
+
+impl Look<'_> {
+    fn put(&mut self, tc: &mut Tc, (t, under): At) -> Option<usize> {
+        let depth = self.cx.depth + 1 + under;
+        let there = self.puts.entry(under).or_insert_with(|| {
+            let mut all = Map::default();
+            for &k in self.wanted.iter().rev() {
+                let it = &self.round.steps[k];
+                if let Some(more) = depth.checked_sub(it.at.cx.depth) {
+                    all.insert(tc.m.shift(it.put, more), k);
+                }
+            }
+            all
+        });
+        there.get(&t).copied()
+    }
+
+    fn at(&mut self, tc: &mut Tc, it @ (t, under): At) {
+        if !may_name(tc.m, t, under) || self.found.high.contains_key(&it) {
+            return;
+        }
+        tc.m.deeper();
+        let (put, mut high) = (self.put(tc, it), 0);
+        let mut here = Vec::from_iter(put);
+        for (kid, more) in Vec::from_iter(tc.m.terms.kids(t).filter(|_| put.is_none())) {
+            let below = (kid, under + more);
+            self.at(tc, below);
+            high = high.max(self.found.high.get(&below).map_or(0, |it| it + 1));
+            if self.found.waits(tc, t, kid) {
+                here.extend(self.found.at(below));
+            }
+        }
+        self.found.high.insert(it, high);
+        if !here.is_empty() {
+            self.found.at.insert(it, here);
+        }
+    }
+}
+
+/// The pairs of an old step and a new one, from the left, that `follows` takes, and of which the new stands beneath the old; with
+/// `or_at`, also where it stood ([`Step::leads_to`]). A step stands at the outermost elimination that waits on its place.
+fn beneath(
+    tc: &mut Tc,
+    [(old, was), (new, is)]: [(&Past, &Spots); 2],
+    mut or_at: Option<&mut Written>,
+    follows: &dyn Fn(usize, usize) -> bool,
+) -> Vec<(usize, usize)> {
+    let (mut found, mut seen, mut inside) = (Vec::new(), Set::default(), Set::default());
+    // with each pair of parts: whether the old one is waited on
+    let mut todo = vec![(old.evidence, new.evidence, 0, false)];
+    while let Some(both @ (u, v, under, waited)) = todo.pop() {
+        let top = (v, under);
+        let Some(&high) = is.high.get(&top) else {
+            continue;
+        };
+        if !(was.high.contains_key(&(u, under)) && seen.insert(both)) {
+            continue;
+        }
+        tc.m.meter.walk(1);
+        let stood = was.at((u, under)).iter();
+        for &j in stood.filter(|_| !waited) {
+            for &k in is.at(top).iter().filter(|&&k| follows(j, k)) {
+                let leads = |written| old.steps[j].leads_to(tc, written, &new.steps[k]);
+                found.extend(or_at.as_deref_mut().is_some_and(leads).then_some((j, k)));
+            }
+            let mut below = Vec::from_iter((high > 0).then_some((top, false)));
+            while let Some((it @ (t, deep), stands)) = below.pop() {
+                if !(is.high.contains_key(&it) && inside.insert((j, it, stands))) {
+                    continue;
+                }
+                tc.m.meter.walk(1);
+                let there = is.at(it).iter().filter(|&&k| stands && follows(j, k));
+                found.extend(there.map(|&k| (j, k)));
+                let kid = |(kid, more)| ((kid, deep + more), !is.waits(tc, t, kid));
+                below.extend(
+                    Vec::from_iter(tc.m.terms.kids(t).map(kid))
+                        .into_iter()
+                        .rev(),
+                );
+            }
+        }
+        // (the way goes on through nodes of one form; applications are lined up from the last argument)
+        let applied = tc.m.terms.app(u).is_some() && tc.m.terms.app(v).is_some();
+        if applied || same_node(tc, u, v) {
+            let [a, b] = [u, v].map(|t| Vec::from_iter(tc.m.terms.kids(t)));
+            let lined_up = a.len().min(b.len()) - usize::from(a.len() != b.len());
+            let kids = (a.into_iter().rev().zip(b.into_iter().rev())).take(lined_up);
+            todo.extend(kids.map(|(a, b)| (a.0, b.0, under + a.1, was.waits(tc, u, a.0))));
+        }
+    }
+    found
+}
+
+impl Rules {
+    /// Whether equation `n` fits its own result at any instance: its side shows every argument, and its other side holds an instance of it.
+    pub fn nests(&mut self, tc: &mut Tc, cx: Cx, n: usize) -> bool {
+        let (all, applied) = (self.has.equations.clone(), self.rounds.on.parts);
+        let it = &all[n];
+        *it.known.nests[usize::from(applied)].get_or_init(|| {
+            it.gives != Gives::Proof
+                && !super::apply::permutes(tc, it)
+                && holds_its_side(tc, cx, it, applied) == Some(true)
+        })
+    }
+}
+
+/// `applied`: functions are taken at arguments, as they are where function parts are places.
+fn holds_its_side(tc: &mut Tc, mut cx: Cx, it: &Equation, applied: bool) -> Option<bool> {
+    let (mut vars, mut bound) = (it.of.open.clone(), Vec::new());
+    for var in &vars {
+        let (ty, x);
+        ty = tc.written_in(cx, var.ty, &vars, &bound, &[])?;
+        (cx, x) = tc.m.assume(cx, ty);
+        bound.push((var.key, x));
+    }
+    let [from, to] = [it.from, it.to].map(|side| tc.written_in(cx, side, &vars, &bound, &[]));
+    let (mut to, mut shown) = (to?, Binds::default());
+    let both = (it.from, from?);
+    let fits = tc.instance(cx, it.of.vars(false), both, &mut shown);
+    if fits && shown.unread {
+        tc.read_on(cx, it.of.vars(false), both, &mut shown);
+    }
+    if !fits || vars.iter().any(|var| shown.of(var.key).is_none()) {
+        return Some(false);
+    }
+    let (mut sides, mut ty) = (vec![it.from], it.ty);
+    while let Some((dom, pi)) = ty.some().filter(|_| applied).and_then(|ty| tc.term_pi(ty)) {
+        let (there, y);
+        there = tc.written_in(cx, dom, &vars, &bound, &[])?;
+        (cx, y) = tc.m.assume(cx, there);
+        let (level, x) = tc.rigid(dom);
+        let key = Key::Rigid(level);
+        vars.push(Var {
+            key,
+            own: 0,
+            ty: dom,
+        });
+        bound.push((key, y));
+        sides.push(tc.m.app(sides[sides.len() - 1], x));
+        (to, ty) = (tc.m.app(to, y), tc.m.pi_cod(pi, x));
+    }
+    let vars = Vars::new(&vars, it.of.vars(false).levels, false);
+    Some((sides.into_iter()).any(|side| tc.holds_an_instance(cx, vars, side, to)))
 }

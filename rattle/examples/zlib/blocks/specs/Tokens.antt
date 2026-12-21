@@ -1,87 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Literals and matches as numbers, and the bytes that they stand for.
+-- What `put_wide` computes.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.common.specs.Symbols use IsDistance
-from Rattle.lemmas.specs.Chained.Bits use pick
-from native.Bool use ltb
-from native.List use drop, get_elem?, length, take
-from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use ◌≡◌
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.common.specs.Lists use at
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Paste use paste
+from RattleAssembly.Scalar use leading_zeros
+from native.Bool use leb, ltb
+from native.List use length, replicate
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
 
--- The `len` bytes from `at` on are those `distance` before them.
-pub record IsMatch (input : List ℕ) (at distance len : ℕ) : Type 0 where
-  pub near : (1 ≤ distance) × (distance ≤ at) × (distance ≤ 32768)
-  pub long : (3 ≤ len) × (len ≤ 258)
-  pub inside : at + len ≤ length input
-  pub repeats : take len (drop at input) ≡ take len (drop (at - distance) input)
+-- some bits as a number, and how many
+abbrev pub Piece : Type 0
+Piece = ℕ × ℕ
 
-pub data Item : Type 0 where
-  one : ℕ → Item
-  two : ℕ → ℕ → Item
-  copy : (len symbol distance : ℕ) → Item
+abbrev pub append : Piece → (k x : ℕ) → Piece
+append p k x = (x % 2 ^ k * 2 ^ p.1 + p.0, p.1 + k)
 
-abbrev pub token : Item → ℕ
-token (one a) = a
-token (two a b) = a + (256 + b) * 2 ^ 23
-token (copy len k distance) = len + 253 + (distance - 1) * 512 + (k + 1) * 2 ^ 24
+-- the place of the one above a code, or 63 if there is none
+unfoldable pub size : ℕ → ℕ
+size code = bit_xor (leading_zeros 32 code) 31
 
-unfoldable pub item : ℕ → Item
-unfolding pick
-item t = pick (ltb t 256) (one t) (
-    pick (ltb (t % 512) 256) (two (t % 512) (t / 2 ^ 23 - 256))
-      (copy (t % 512 - 253) (t / 2 ^ 24 - 1) (t / 512 % 32768 + 1)))
+pub record Output : Type 0 where
+  pub bytes : List ℕ
+  pub word : ℕ
+  pub count : ℕ
 
-abbrev pub Fits : Item → Type 0
-Fits (one a) = a < 256
-Fits (two a b) = (a < 256) × (b < 256)
-Fits (copy len k distance) = (3 ≤ len) × (len ≤ 258) × (k ≤ 29) × IsDistance k distance
+abbrev pub put : Output → Piece → Output
+put old p =
+    let all = append (old.word, old.count) p.1 p.0 in
+    record {
+      bytes = old.bytes ++ little_endian (all.1 / 8) all.0;
+      word = all.0 / 2 ^ (all.1 / 8 * 8);
+      count = all.1 % 8;
+    }
 
-abbrev pub IsToken : ℕ → Type 0
-IsToken t = Fits (item t) × (token (item t) ≡ t)
+unfoldable pub puts : (word count : ℕ) (pieces : ℕ → Piece) (n : ℕ) → Output
+puts word count pieces zero = record { bytes = []; word = word; count = count }
+puts word count pieces (suc n) = put (puts word count pieces n) (pieces n)
 
-abbrev pub IsPair : (t a b : ℕ) → Type 0
-IsPair t a b = Fits (two a b) × (t ≡ token (two a b))
+abbrev pub padded : List ℕ → List ℕ
+padded bytes = bytes ++ replicate (64 - length bytes) 0
 
--- how many bytes it stands for
-abbrev pub width : Item → ℕ
-width (one _) = 1
-width (two _ _) = 2
-width (copy len _ _) = len
+abbrev pub IsCursor : (buffer cursor : List ℕ) → Type 0
+IsCursor buffer cursor =
+    (at cursor 0 ≤ length buffer) × (at cursor 1 < 2 ^ at cursor 2) × (at cursor 2 < 8)
 
-unfoldable pub span : List ℕ → ℕ
-span [] = 0
-span (t ∷ ts) = width (item t) + span ts
+mod _ (codes symbols : List ℕ) where
+  -- A part of a token is a code, and the count of its extra bits.
+  abbrev pub literal_part : ℕ → ℕ × ℕ
+  literal_part byte = (at codes (byte % 256), 0)
 
-abbrev pub IsAt : (input : List ℕ) (at : ℕ) → Item → Type 0
-IsAt input at (one a) = get_elem? input at ≡ some a
-IsAt input at (two a b) = (get_elem? input at ≡ some a) × (get_elem? input (at + 1) ≡ some b)
-IsAt input at (copy len _ distance) = IsMatch input at distance len
+  abbrev pub match_part : ℕ → ℕ × ℕ
+  match_part index = (at codes (256 + index % 64), at codes (320 + index % 64))
 
--- The tokens stand for the bytes from `at` on.
-unfoldable pub Walks : (input : List ℕ) (at : ℕ) → List ℕ → Type 0
-Walks input at [] = at ≤ length input
-Walks input at (t ∷ ts) = IsToken t × IsAt input at (item t) × Walks input (at + width (item t)) ts
+  unfoldable pub first_part : ℕ → ℕ × ℕ
+  first_part t = cond (ltb (t % 512) 256) (literal_part t) (match_part (at symbols (t % 256)))
 
--- What another crate sees of `Blocks`.
-pub record Progress : Type 0 where
-  pub input : List ℕ
-  pub last : List ℕ
-  pub capacity : ℕ
-  pub at : ℕ
-  pub room : ℕ
+  unfoldable pub second_part : ℕ → ℕ × ℕ
+  second_part t = cond (ltb t (2 ^ 31)) (match_part (t / 2 ^ 24)) (literal_part (t / 2 ^ 23))
 
-abbrev pub progress : (input last : List ℕ) (from : ℕ) (tokens : List ℕ) (count : ℕ) → Progress
-progress input last from tokens count = record {
-  input = input;
-  last = last;
-  capacity = length tokens;
-  at = from + span (take count tokens);
-  room = length tokens - count;
-}
+  unfoldable pub spelled : ℕ → Piece
+  spelled t =
+      let a = first_part t in
+      let b = second_part t in
+      append (append (append (append (0, 0) (size a.0) a.0) a.1 t) (size b.0) b.0) b.1 (t / 512)
 
-abbrev pub Keeps : (old new : Progress) → Type 0
-Keeps old new = (new.input ≡ old.input) × (new.last ≡ old.last) × (new.capacity ≡ old.capacity)
+mod _ (tokens codes symbols : List ℕ) where
+  abbrev pub single : (i : ℕ) → Piece
+  single i = spelled codes symbols (at tokens i)
+
+  abbrev pub pair : (i k : ℕ) → Piece
+  pair i k = let high = single (i + 2 * k + 1) in append (single (i + 2 * k)) high.1 high.0
+
+  unfoldable pub are_short : (i n : ℕ) → Bool
+  are_short i zero = true
+  are_short i (suc k) =
+      are_short i k
+      && (leb (single (i + 2 * k)).1 31 && leb (single (i + 2 * k + 1)).1 31 && leb (pair i k).1 56)
+
+  unfoldable pub turns : (most i : ℕ) (buffer cursor : List ℕ) → ℕ × List ℕ × List ℕ
+  turns zero i buffer cursor = (i, buffer, cursor)
+  turns (suc most) i buffer cursor =
+      let out = puts (at cursor 1) (at cursor 2) (pair i) 8 in
+      cond (leb (i + 16) (length tokens) && leb (at cursor 0 + 64) (length buffer) && are_short i 8)
+        (turns most (i + 16) (paste (at cursor 0) buffer (padded out.bytes))
+          [ at cursor 0 + length out.bytes, out.word, out.count ])
+        (i, buffer, cursor)
+
+  abbrev pub put_wide : (buffer cursor : List ℕ) → ℕ × List ℕ × List ℕ
+  put_wide = turns (length tokens) 0

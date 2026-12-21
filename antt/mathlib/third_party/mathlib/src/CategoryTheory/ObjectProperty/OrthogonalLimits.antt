@@ -1,105 +1,316 @@
--- Copyright (c) 2026 Blake Farman. All rights reserved.
+-- Copyright (c) 2025 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Blake Farman
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Orthogonals are closed under (co)limits, quotients and subobjects
+-- # Properties of objects which are stable under retracts
 --
--- Let `P` be a property of objects in a category with zero morphisms. We show that the left
--- orthogonal `ObjectProperty.left_orthogonal P` is closed under quotients and under colimits of any
--- shape, and, dually, that the right orthogonal `ObjectProperty.right_orthogonal P` is closed under
--- subobjects and under limits of any shape.
---
--- These results show that the orthogonals satisfy `ObjectProperty.IsClosedUnderQuotients`,
--- `ObjectProperty.IsClosedUnderColimitsOfShape`, `ObjectProperty.IsClosedUnderSubobjects` and
--- `ObjectProperty.IsClosedUnderLimitsOfShape`. Closure of the orthogonals under extensions is shown
--- in `mathlib.CategoryTheory.Abelian.OrthogonalClosed`; together these form the easy direction of
--- [S. E. Dickson][dickson1966]'s characterization of torsion classes.
---
--- ## References
---
--- * [S. E. Dickson, *A torsion theory for Abelian categories*][dickson1966]
+-- Given a category `C` and `P : ObjectProperty C` (i.e. `P : C → Ω`),
+-- this file introduces the class `ObjectProperty.IsStableUnderRetracts P`.
 
 from mathlib.Base.Steps use in_all₂
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Quiver-Hom-small
+from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
+    BinaryBicone, HasBinaryBiproduct, ◌⊞⟨◌⟩◌
+use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone
+use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBiproduct
+from mathlib.CategoryTheory.Limits.Shapes.Biproducts use
+    Bicone, HasBiproduct, biproduct-bicone, ⨁ᶜ⟨◌⟩
+use mathlib.CategoryTheory.Limits.Shapes.Biproducts.Bicone
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, IsZero-encodes
 from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.ObjectProperty.Small use ObjectProperty-small
+from mathlib.CategoryTheory.Retract use Retract
+use mathlib.CategoryTheory.Retract.Retract
+use mathlib.Core.Classical.Classical
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Logic.Small.Basic use small_subtype
+from mathlib.Logic.Small.Defs use Small-encodes, small_sigma
+from mathlib.Order.BooleanAlgebra.Defs use
+    BooleanAlgebra-to_bot, BooleanAlgebra-to_top, Prop-boolean_algebra
+from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, dec, in_all₃, in_eq, nonempty_elim, Π_encodes, ⇓, ≡_encodes, ◌≤ᵖ◌,
-    ◌⬝◌
+    Coded, El, Enc, Mere, Nonempty, Nonemptyᵖ, Subtype, by_prf, dec, enc, in_all, in_eq, in_ex,
+    in_refl, in_true, nonempty_elim, obtain, obtain₂, out_eq, out_ex, Ω, ∃ᵖ, ∃₂, ∃₂ᵖ, ◌↔◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    PartialOrder-to_preorder, Pi-has_bot, Pi-has_top, Pi-partial_order, Pi-preorder,
+    Prop-partial_order, Sigma, le_antisymm, le_refl, le_trans, ⊤, ⊥ₒ
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Functor-coded, HasZeroMorphisms, HasZeroMorphisms-zero,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, comp-zero, zero-comp, zero_of_Epi-comp,
-    zero_of_comp-Mono, ◌ˢᵗ, ◌≫◌
+    Category, Category-to_category_struct, HasZeroMorphisms, Quiver-Hom-coded, ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌≫◌,
+    ◌⟶⟨◌⟩◌
+mod IsZero where
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use retract, zero
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use symm
+  pub from mathlib.CategoryTheory.Retract.Iso use retract
+mod Nonempty where
+  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
-      IsClosedUnderColimitsOfShape
-  pub from mathlib.CategoryTheory.ObjectProperty.EpiMono.ObjectProperty use
-      IsClosedUnderQuotients, IsClosedUnderSubobjects
-  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
-      IsClosedUnderLimitsOfShape
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
-      colimits_of_shape
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
-      limits_of_shape
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Orthogonal.ObjectProperty use
-      left_orthogonal, right_orthogonal
+  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
+      Nonempty, of_obj, of_obj-mk, prop_arbitrary
+  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
+      IsClosedUnderIsomorphisms, le-iso_closure
+  pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty use ContainsZero
+  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty use EssentiallySmall, small
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
+      iso_closure
 
-  pub mod IsClosedUnderColimitsOfShape where
-    pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.IsClosedUnderColimitsOfShape use
+  pub mod ContainsZero where
+    pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty.ContainsZero use
+        intro
+
+  pub mod EssentiallySmall where
+    pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.EssentiallySmall use
+        exists_Small-le, mk
+
+  pub mod IsClosedUnderIsomorphisms where
+    pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
         mk
 
-  pub mod IsClosedUnderLimitsOfShape where
-    pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.IsClosedUnderLimitsOfShape use
-        mk
+  pub mod Nonempty where
+    pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.Nonempty use mono
 
-  pub mod IsClosedUnderQuotients where
-    pub from mathlib.CategoryTheory.ObjectProperty.EpiMono.ObjectProperty.IsClosedUnderQuotients use
-        mk
+mod Root where
+  pub from mathlib.Prelude.Base use Nonempty, mere
 
-  pub mod IsClosedUnderSubobjects where
-    pub from mathlib.CategoryTheory.ObjectProperty.EpiMono.ObjectProperty.IsClosedUnderSubobjects use
-        mk
+  pub mod Nonempty where
+    pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod ObjectProperty where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-    -- The left orthogonal of a property of objects is closed under quotients.
-    instance pub is_closed_under_quotients_left_orthogonal :
-        (P : ObjectProperty (𝒞 ˢᵗ)) → IsClosedUnderQuotients 𝒞 (left_orthogonal 𝒞 P)
-    unfolding left_orthogonal
-    is_closed_under_quotients_left_orthogonal P = IsClosedUnderQuotients.mk λ _ _ f x hX.
-        in_all₃ λ x' g hZ. in_eq (zero_of_Epi-comp f ⦃epif = x⦄ (dec (hX ⬝ x' ⬝ (f ≫ g) ⬝ hZ)))
+  -- A predicate `C → Ω` on the objects of a category is stable under retracts
+  -- if whenever `P Y`, then all the objects `X` that are retracts of `Y` also satisfy `P X`.
+  pub record IsStableUnderRetracts {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
+      (P : ObjectProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
+    pub of_retract' : (X Y : C) → Retract 𝒞 X Y → El (P Y) → El (P X)
 
-    -- The left orthogonal of a property of objects is closed under colimits of any shape.
-    instance pub is_closed_under_colimits_of_shape_left_orthogonal {μ ν} :
-        (P : ObjectProperty (𝒞 ˢᵗ)) {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄
-        → IsClosedUnderColimitsOfShape 𝒞 (left_orthogonal 𝒞 P) 𝒥
-    unfolding colimits_of_shape left_orthogonal ◌≤ᵖ◌
-    is_closed_under_colimits_of_shape_left_orthogonal P = IsClosedUnderColimitsOfShape.mk (
-        in_all₂ λ _ h. nonempty_elim h λ hX. in_all₃ λ Y f hY. in_eq (
-          IsColimit.hom_ext hX.is_colimit
-            λ j. simp comp-zero (dec (hX.prop_diag_obj' j ⬝ Y ⬝ ((⇓ hX.ι).app j ≫ f) ⬝ hY))))
+  abbrev pub IsStableUnderRetractsᵖ {ℓ κ} :
+      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
+  IsStableUnderRetractsᵖ 𝒞 P = ⟪ IsStableUnderRetracts 𝒞 P ⟫
 
-    -- The right orthogonal of a property of objects is closed under subobjects.
-    instance pub is_closed_under_subobjects_right_orthogonal :
-        (P : ObjectProperty (𝒞 ˢᵗ)) → IsClosedUnderSubobjects 𝒞 (right_orthogonal 𝒞 P)
-    unfolding right_orthogonal
-    is_closed_under_subobjects_right_orthogonal P = IsClosedUnderSubobjects.mk λ _ _ i x hY.
-        in_all₃ λ x' f hX. in_eq (zero_of_comp-Mono i ⦃monof = x⦄ (dec (hY ⬝ x' ⬝ (f ≫ i) ⬝ hX)))
+  pub mod IsStableUnderRetracts where
+    instance abbrev pub encodes {ℓ κ} :
+        {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+        → Enc (IsStableUnderRetracts 𝒞 P)
+    encodes = by_prf λ x _ _. x
 
-    -- The right orthogonal of a property of objects is closed under limits of any shape.
-    instance pub is_closed_under_limits_of_shape_right_orthogonal {μ ν} :
-        (P : ObjectProperty (𝒞 ˢᵗ)) {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄
-        → IsClosedUnderLimitsOfShape 𝒞 (right_orthogonal 𝒞 P) 𝒥
-    unfolding limits_of_shape right_orthogonal ◌≤ᵖ◌
-    is_closed_under_limits_of_shape_right_orthogonal P = IsClosedUnderLimitsOfShape.mk (
-        in_all₂ λ _ h. nonempty_elim h λ hX. in_all₃ λ Y f hY. in_eq (
-          IsLimit.hom_ext hX.is_limit
-            λ j. simp zero-comp (dec (hX.prop_diag_obj' j ⬝ Y ⬝ (f ≫ (⇓ hX.π).app j) ⬝ hY))))
+    instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+        → Mere (IsStableUnderRetracts 𝒞 P)
+    mere = Root.mere λ x _ _. x
 
+    pub mk {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+        (of_retract : (X Y : C) → Retract 𝒞 X Y → El (P Y) → El (P X))
+        → IsStableUnderRetracts 𝒞 P
+    mk of_retract = record { of_retract' = of_retract }
+
+    pub of_Retract {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+        ⦃i : IsStableUnderRetracts 𝒞 P⦄ {X Y : C} (x : Retract 𝒞 X Y)
+        → El (P Y)
+        → El (P X)
+    of_Retract ⦃i⦄ {X} {Y} x h = i.of_retract' X Y x h
+
+  from IsStableUnderRetracts use
+      encodes as IsStableUnderRetracts-encodes, mere as IsStableUnderRetracts-mere
+
+  pub prop_of_Retract {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+      ⦃surP : IsStableUnderRetracts 𝒞 P⦄ {X Y : C} (h : Retract 𝒞 X Y) (hY : El (P Y))
+      → El (P X)
+  prop_of_Retract P h hY = IsStableUnderRetracts.of_Retract {P = P} h hY
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    instance pub is_stable_under_retracts_bot : IsStableUnderRetracts 𝒞 ⊥ₒ
+    is_stable_under_retracts_bot = IsStableUnderRetracts.mk λ _ _ _ h. h
+
+    instance pub is_stable_under_retracts_top : IsStableUnderRetracts 𝒞 ⊤
+    is_stable_under_retracts_top = record { of_retract' = λ X Y r h. in_true }
+
+  pub mod IsStableUnderRetracts where
+    instance pub is_closed_under_isomorphisms {ℓ κ} :
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+        ⦃surP : IsStableUnderRetracts 𝒞 P⦄
+        → IsClosedUnderIsomorphisms 𝒞 P
+    is_closed_under_isomorphisms P ⦃surP⦄ =
+        IsClosedUnderIsomorphisms.mk λ X Y i. surP.of_retract' Y X (Iso.retract (Iso.symm i))
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      instance pub contains_zero :
+          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zoC : HasZeroObject 𝒞⦄ ⦃surP : IsStableUnderRetracts 𝒞 P⦄
+          ⦃neP : Nonempty (𝒞 ˢᵗ) P⦄
+          → ContainsZero 𝒞 P
+      contains_zero P = ContainsZero.intro (
+          ∣ (_, (IsZero.zero C,
+            of_Retract {P = P} (IsZero.retract _ (IsZero.zero C)) (prop_arbitrary {ℓ, κ} P))) ∣₁)
+
+      mod _ (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+        mod _ ⦃surP : IsStableUnderRetracts 𝒞 P⦄ {X Y : C} where
+          pub of_BinaryBicone_left : (c : BinaryBicone 𝒞 X Y) (h : El (P c.pt)) → El (P X)
+          of_BinaryBicone_left c h = of_Retract {P = P} (BinaryBicone.retract_left c) h
+
+          pub of_BinaryBicone_right : (c : BinaryBicone 𝒞 X Y) (h : El (P c.pt)) → El (P Y)
+          of_BinaryBicone_right c h = of_Retract {P = P} (BinaryBicone.retract_right c) h
+
+          pub of_biprod_left :
+              ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄ (h : El (P (X ⊞⟨ 𝒞 ⟩ Y))) → El (P X)
+          of_biprod_left h = of_BinaryBicone_left (BinaryBiproduct.bicone 𝒞 X Y) h
+
+          pub of_biprod_right :
+              ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄ (h : El (P (X ⊞⟨ 𝒞 ⟩ Y))) → El (P Y)
+          of_biprod_right h = of_BinaryBicone_right (BinaryBiproduct.bicone 𝒞 X Y) h
+
+        mod _ {μ} {J : Type μ} ⦃cJ : Coded J⦄ ⦃surP : IsStableUnderRetracts 𝒞 P⦄ (F : J → C) where
+          pub of_Bicone : (c : Bicone 𝒞 F) (h : El (P c.pt)) (j : J) → El (P (F j))
+          of_Bicone c h j = of_Retract {P = P} (Bicone.retract c j) h
+
+          pub of_biproduct :
+              ⦃bipF : HasBiproduct 𝒞 F⦄ (h : El (P (⨁ᶜ⟨ 𝒞 ⟩ F))) (j : J) → El (P (F j))
+          of_biproduct h j = of_Bicone (biproduct-bicone 𝒞 F) h j
+
+  from IsStableUnderRetracts use
+      is_closed_under_isomorphisms as IsStableUnderRetracts-is_closed_under_isomorphisms,
+      contains_zero as IsStableUnderRetracts-contains_zero
+
+  -- The closure by retracts of a predicate on objects in a category.
+  unfoldable pub retract_closure {ℓ κ} :
+      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → ObjectProperty (𝒞 ˢᵗ)
+  retract_closure {C} 𝒞 P X = ∃₂ᵖ λ (Y : C) (_ : El (P Y)). Nonemptyᵖ (Retract 𝒞 X Y)
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub prop_retract_closure_iff : (P : ObjectProperty (𝒞 ˢᵗ)) (X : C)
+        → El (retract_closure 𝒞 P X) ↔ ∃₂ λ (Y : C) (_ : El (P Y)). Root.Nonempty (Retract 𝒞 X Y)
+    unfolding retract_closure
+    prop_retract_closure_iff P X = (dec, enc)
+
+    pub prop_retract_closure :
+        {P : ObjectProperty (𝒞 ˢᵗ)} {X Y : C} (h : El (P Y)) (r : Retract 𝒞 X Y)
+        → El (retract_closure 𝒞 P X)
+    unfolding retract_closure
+    prop_retract_closure {Y} h r = in_ex Y (in_ex h (mathlib.Base.Primitives.Nonempty.intro r))
+
+    pub le-retract_closure : (P : ObjectProperty (𝒞 ˢᵗ)) → P ≤ retract_closure 𝒞 P
+    unfolding retract_closure ◌≤ᵖ◌
+    le-retract_closure P =
+        in_all₂
+          λ X hX. in_ex X (in_ex hX (mathlib.Base.Primitives.Nonempty.intro (Retract.refl 𝒞 X)))
+
+    instance pub nonempty_retract_closure : (P : ObjectProperty (𝒞 ˢᵗ)) ⦃neP : Nonempty (𝒞 ˢᵗ) P⦄
+        → Nonempty (𝒞 ˢᵗ) (retract_closure 𝒞 P)
+    nonempty_retract_closure P = search (le-retract_closure, Nonempty.mono)
+
+    pub monotone_retract_closure :
+        {P Q : ObjectProperty (𝒞 ˢᵗ)} (h : P ≤ Q) → retract_closure 𝒞 P ≤ retract_closure 𝒞 Q
+    unfolding retract_closure ◌≤ᵖ◌
+    monotone_retract_closure {P} {Q} h = in_all λ X. enc (go X)
+      where
+        go : (X : C) → El (retract_closure 𝒞 P X) → El (retract_closure 𝒞 Q X)
+        go X hx =
+            obtain (out_ex hx) λ Y hY. obtain (out_ex hY) λ hp e. in_ex Y (in_ex (h ⬝ Y ⬝ hp) e)
+
+    pub retract_closure-eq_self :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃surP : IsStableUnderRetracts 𝒞 P⦄ → retract_closure 𝒞 P ≡ P
+    unfolding retract_closure ◌≤ᵖ◌
+    retract_closure-eq_self P = le_antisymm (in_all λ X. enc (go X)) (le-retract_closure P)
+      where
+        go : (X : C) → El (retract_closure 𝒞 P X) → El (P X)
+        go X hx = obtain (out_ex hx) λ Y hY.
+            obtain (out_ex hY)
+              λ hp e. mathlib.Base.Exact.Aliases.Nonempty.cases_on e λ r. prop_of_Retract P r hp
+
+    pub retract_closure-bot : retract_closure 𝒞 ⊥ₒ ≡ ⊥ₒ
+    retract_closure-bot = retract_closure-eq_self _
+
+    pub retract_closure-top : retract_closure 𝒞 ⊤ ≡ ⊤
+    retract_closure-top = retract_closure-eq_self _
+
+    pub retract_closure-le_iff : (P Q : ObjectProperty (𝒞 ˢᵗ)) ⦃surQ : IsStableUnderRetracts 𝒞 Q⦄
+        → retract_closure 𝒞 P ≤ Q ↔ P ≤ Q
+    retract_closure-le_iff P Q = (le_trans (le-retract_closure P),
+        λ h. le_trans (monotone_retract_closure h) (rw (retract_closure-eq_self Q) (le_refl Q)))
+
+    pub retract_closure-iso_closure :
+        (P : ObjectProperty (𝒞 ˢᵗ)) → retract_closure 𝒞 (iso_closure 𝒞 P) ≡ retract_closure 𝒞 P
+    unfolding retract_closure iso_closure ◌≤ᵖ◌
+    retract_closure-iso_closure P =
+        le_antisymm
+          (in_all₂ λ Y a.
+            obtain₂ {P = λ X _. mathlib.Prelude.Base.Nonempty (Retract 𝒞 Y X)} (dec a) λ X w h.
+              obtain₂ (dec w) λ X' hX' h'. nonempty_elim h' λ e. nonempty_elim h λ h. in_ex X' (
+                in_ex hX'
+                  (mathlib.Base.Primitives.Nonempty.intro (Retract.trans h (Retract.of_iso e)))))
+          (monotone_retract_closure (le-iso_closure P))
+
+    instance pub is_stable_under_retracts_retract_closure :
+        (P : ObjectProperty (𝒞 ˢᵗ)) → IsStableUnderRetracts 𝒞 (retract_closure 𝒞 P)
+    unfolding retract_closure
+    is_stable_under_retracts_retract_closure P = IsStableUnderRetracts.mk λ _ Y r₁ x.
+        obtain₂ (dec x) λ Z hZ h.
+          nonempty_elim h
+            λ r₂. in_ex Z (in_ex hZ (mathlib.Base.Primitives.Nonempty.intro (Retract.trans r₁ r₂)))
+
+    pub retract_closure-retract_closure :
+        (P : ObjectProperty (𝒞 ˢᵗ)) → retract_closure 𝒞 (retract_closure 𝒞 P) ≡ retract_closure 𝒞 P
+    retract_closure-retract_closure P = retract_closure-eq_self _
+
+    instance pub essentially_small_retract_closure {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+        ⦃esP : EssentiallySmall {ℓ, κ, μ} 𝒞 P⦄
+        → EssentiallySmall {ℓ, κ, μ} 𝒞 (retract_closure 𝒞 P)
+    essentially_small_retract_closure P ⦃esP⦄ = EssentiallySmall.mk (
+        obtain₂ (EssentiallySmall.exists_Small-le ⦃𝒞 = 𝒞⦄ P) λ Q hQ hh.
+          let R : (x : C) → (x ⟶⟨ 𝒞 ⟩ x) → Ω =
+            λ x p. ∃ᵖ λ (Z : C). Nonemptyᵖ (Subtype λ (k : Retract 𝒞 Z x). (k.r ≫ k.i) ≡ᵖ p) in
+          let S = Sigma λ (X : Subtype Q). Subtype (R X.0) in
+          let Y = λ (a : S). Classical.choose a.snd.1 in
+          in_ex (of_obj (𝒞 ˢᵗ) Y) (
+            in_ex
+              (enc (
+                small {ℓ, κ, ℓ ⊔ κ, μ} Y
+                  ⦃smallι = small_sigma _ ⦃smallα = dec hQ⦄
+                    ⦃smallβ = λ X. small_subtype _ (R X.0)⦄⦄))
+              (le_trans (monotone_retract_closure hh.1) (
+                rw (retract_closure-iso_closure Q)
+                  unfold retract_closure iso_closure ◌≤ᵖ◌ in
+                    in_all λ y. in_all λ hy. obtain (out_ex hy) λ x hx'.
+                      obtain (out_ex hx') λ hx hr. nonempty_elim hr λ k.
+                        let a : S = record {
+                          fst = (x, hx);
+                          snd = (k.r ≫ k.i, in_ex y (Root.Nonempty.intro (k, in_refl)));
+                        } in
+                        nonempty_elim (Classical.choose_spec a.snd.1) λ (k', e).
+                          in_ex (Y a)
+                            (in_ex (of_obj-mk a) (Root.Nonempty.intro (iso k k' (out_eq e))))))))
+      where
+        iso : {y x z : C} (k : Retract 𝒞 y x) (k' : Retract 𝒞 z x)
+            → k'.r ≫ k'.i ≡ k.r ≫ k.i
+            → y ≅⟨ 𝒞 ⟩ z
+        iso k k' e = record {
+          hom = k.i ≫ k'.r;
+          inv = k'.i ≫ k.r;
+          hom_inv_id' = in_eq (
+              rw (Category.assoc, ← Category.assoc k'.r, e, Category.assoc k.r,
+                Retract.Retract-assoc k, Retract.retract k));
+          inv_hom_id' = in_eq (
+              rw (Category.assoc, ← Category.assoc k.r, ← e, Category.assoc k'.r,
+                Retract.Retract-assoc k', Retract.retract k'));
+        }
+
+pub from ObjectProperty.IsStableUnderRetracts use
+    encodes as ObjectProperty-IsStableUnderRetracts-encodes,
+    is_closed_under_isomorphisms as ObjectProperty-IsStableUnderRetracts-is_closed_under_isomorphisms,
+    contains_zero as ObjectProperty-IsStableUnderRetracts-contains_zero,
+    mere as ObjectProperty-IsStableUnderRetracts-mere
 pub from ObjectProperty use
-    is_closed_under_quotients_left_orthogonal as ObjectProperty-is_closed_under_quotients_left_orthogonal,
-    is_closed_under_colimits_of_shape_left_orthogonal as ObjectProperty-is_closed_under_colimits_of_shape_left_orthogonal,
-    is_closed_under_subobjects_right_orthogonal as ObjectProperty-is_closed_under_subobjects_right_orthogonal,
-    is_closed_under_limits_of_shape_right_orthogonal as ObjectProperty-is_closed_under_limits_of_shape_right_orthogonal
+    is_stable_under_retracts_bot as ObjectProperty-is_stable_under_retracts_bot,
+    is_stable_under_retracts_top as ObjectProperty-is_stable_under_retracts_top,
+    nonempty_retract_closure as ObjectProperty-nonempty_retract_closure,
+    is_stable_under_retracts_retract_closure as ObjectProperty-is_stable_under_retracts_retract_closure,
+    essentially_small_retract_closure as ObjectProperty-essentially_small_retract_closure
+
+-- ── rulesets
+pub ruleset simps = (ObjectProperty.retract_closure-retract_closure,
+    ObjectProperty.retract_closure-bot, ObjectProperty.retract_closure-top)

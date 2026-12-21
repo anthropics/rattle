@@ -1,208 +1,86 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The productions for fields, variants, structs and enums give what their rules do.
+-- The productions for what a `use` imports give what their rules do.
 from Rattle.syntax.specs.Ast use Sort
 use Rattle.syntax.specs.Grammar as G
+from Rattle.syntax.specs.Input use Input
 use Rattle.syntax.specs.Internal.Productions as M
 from Rattle.syntax.specs.Internal.Roles use part_fits
-from Rattle.syntax.specs.Internal.Tests use at_pin
+use Rattle.syntax.specs.Internal.Steps as S
+from Rattle.syntax.specs.Internal.Tests use at_global_import, at_name
 from Rattle.syntax.specs.Internal.Tree use Shape
-from Rattle.syntax.specs.Lemmas.Grammar.Building use Makes, one_of
+from Rattle.syntax.specs.Lemmas.Grammar.Building use Makes, one_of, promise_of
 from Rattle.syntax.specs.Lemmas.Grammar.Calculus use
-    Gives, after, braced_antt, by_steps, comma, each, expect, keep, node, same_steps, token, ◌>>◌,
-    ◌⇒◌, ◌∣◌
+    Gives, after, by_steps, comma, each, eat, expect, keep, node, same_steps, token, ◌>>◌, ◌⇒◌, ◌∣◌
 from Rattle.syntax.specs.Lemmas.Grammar.Calculus.Compound use called, close, marked
-from Rattle.syntax.specs.Lemmas.Grammar.Calculus.Single use absent, skip
+from Rattle.syntax.specs.Lemmas.Grammar.Calculus.Single use nothing, skip
 from Rattle.syntax.specs.Lemmas.Grammar.Conditions use Agrees, Fitting, Rule, by_fitting, element_of
 from Rattle.syntax.specs.Lemmas.Grammar.Endings use Context, as_a
-from Rattle.syntax.specs.Lemmas.Grammar.Expressions use initializer
-from Rattle.syntax.specs.Lemmas.Grammar.Items.Prefixes use attribute_list, visibility
-from Rattle.syntax.specs.Lemmas.Grammar.Items.Signatures use generic_list, where_clause
-from Rattle.syntax.specs.Lemmas.Grammar.Types use ty
-from Rattle.syntax.specs.Lookahead use at, at_list_end
+from Rattle.syntax.specs.Lemmas.Grammar.Types use name
+from Rattle.syntax.specs.Lookahead use after_token, at, at_list_end, same_kind
 use Rattle.syntax.specs.Notation as N
 from Rattle.syntax.specs.Notation use ◌<·◌
 from Rattle.syntax.types use
-    CloseBrace, CloseParen, Colon, Enum, Ghost, Identifier, OpenBrace, OpenParen, Semicolon, Struct,
+    As, CloseBrace, CloseFragment, ColonColon, Identifier, OpenBrace, OpenPath, Star, Underscore,
     form-Form as Form
+from std.Bool use false, true
+from std.Path use ◌≡◌
 
-abbrev pub optional_pin : Rule
-optional_pin = at_pin ⇒ keep ∣ absent
+abbrev pub import : Rule
+import =
+    called M.import (as_a Sort.import) G.import (λ cx. cx.agree.import) (promise_of S.Nested.import)
+      λ cx. cx.makes S.Nested.import
 
-abbrev named_field_steps : Rule
-named_field_steps = marked λ start.
-    attribute_list
-    >> visibility
-    >> (after Ghost (token Identifier >> expect Colon >> braced_antt >> close start Form.GhostField)
-        ∣ optional_pin >> token Identifier >> expect Colon >> ty >> close start Form.Field)
-
-named_field_gives : Gives named_field_steps (as_a Sort.field_def) G.named_field
-unfolding G.named_field
-named_field_gives cx text = grind_qf
-
-pub named_field_agrees : Agrees M.named_field (as_a Sort.field_def) G.named_field
-unfolding same_steps M.named_field M.optional_pin
-named_field_agrees =
-    by_steps named_field_steps (as_a Sort.field_def) G.named_field named_field_gives
-
-named_field_fitting : Fitting named_field_steps (one_of Sort.field_def)
-unfolding part_fits
-named_field_fitting text before = grind_qf
-
-pub named_field_makes : (cx : Context) → Makes (M.named_field cx.deeper) (one_of Sort.field_def)
-unfolding same_steps M.named_field M.optional_pin
-named_field_makes = by_fitting named_field_steps (one_of Sort.field_def) named_field_fitting
-
-abbrev pub named_field : Rule
-named_field =
-    called M.named_field (as_a Sort.field_def) G.named_field named_field_agrees
-      (one_of Sort.field_def) named_field_makes
-
-pub named_fields_step :
+pub imports_step :
     Gives
-      (named_field >> comma CloseBrace)
-      (as_a Sort.field_def)
-      (G.named_field <· N.separator "," (at CloseBrace))
-named_fields_step cx text = grind_qf
+      (import >> comma CloseBrace)
+      (as_a Sort.import)
+      (G.import <· N.separator "," (at CloseBrace))
+imports_step cx text = grind_qf
 
-pub named_fields_fitting :
+pub imports_fitting :
     Fitting
-      (named_field >> comma CloseBrace)
-      (element_of (at_list_end CloseBrace) (Shape.syntax Sort.field_def))
+      (import >> comma CloseBrace)
+      (element_of (at_list_end CloseBrace) (Shape.syntax Sort.import))
 unfolding part_fits
-named_fields_fitting text before = grind_qf
+imports_fitting text before = grind_qf
 
-abbrev pub named_fields : Rule
-named_fields =
-    each (at_list_end CloseBrace) (named_field >> comma CloseBrace) (Shape.syntax Sort.field_def)
-      (G.named_field <· N.separator "," (at CloseBrace)) named_fields_step named_fields_fitting
+abbrev pub imports : Rule
+imports =
+    each (at_list_end CloseBrace) (import >> comma CloseBrace) (Shape.syntax Sort.import)
+      (G.import <· N.separator "," (at CloseBrace)) imports_step imports_fitting
 
-abbrev tuple_field_steps : Rule
-tuple_field_steps = node Form.Field (attribute_list >> visibility >> optional_pin >> absent >> ty)
+abbrev any_import_steps : Rule
+any_import_steps =
+    at Star ⇒ keep
+    ∣ at OpenBrace ⇒ node Form.ImportGroup (skip >> imports >> expect CloseBrace)
+    ∣ at_global_import ⇒ node Form.ImportPath
+        (eat OpenPath >> token ColonColon >> eat CloseFragment >> import)
+    ∣ marked λ start.
+      eat OpenPath
+      >> name
+      >> eat CloseFragment
+      >> (after ColonColon (import >> close start Form.ImportPath)
+          ∣ after As ((at Underscore ⇒ keep ∣ token Identifier) >> close start Form.ImportAs)
+          ∣ nothing)
 
-tuple_field_gives : Gives tuple_field_steps (as_a Sort.field_def) G.tuple_field
-unfolding G.tuple_field
-tuple_field_gives cx text = grind_qf
+name_is_no_star : (text : Input) → at_name text ≡ true → at Star text ≡ false
+unfolding same_kind
+name_is_no_star text found = grind_qf
 
-pub tuple_field_agrees : Agrees M.tuple_field (as_a Sort.field_def) G.tuple_field
-unfolding same_steps M.tuple_field M.optional_pin
-tuple_field_agrees =
-    by_steps tuple_field_steps (as_a Sort.field_def) G.tuple_field tuple_field_gives
+any_import_gives : Gives any_import_steps (as_a Sort.import) G.any_import
+unfolding G.any_import
+any_import_gives cx text = grind_qf (name_is_no_star (after_token text))
 
-tuple_field_fitting : Fitting tuple_field_steps (one_of Sort.field_def)
+pub any_import_agrees : Agrees M.any_import (as_a Sort.import) G.any_import
+unfolding same_steps M.any_import M.name
+any_import_agrees = by_steps any_import_steps (as_a Sort.import) G.any_import any_import_gives
+
+any_import_fitting : Fitting any_import_steps (one_of Sort.import)
 unfolding part_fits
-tuple_field_fitting text before = grind_qf
+any_import_fitting text before = grind_qf
 
-pub tuple_field_makes : (cx : Context) → Makes (M.tuple_field cx.deeper) (one_of Sort.field_def)
-unfolding same_steps M.tuple_field M.optional_pin
-tuple_field_makes = by_fitting tuple_field_steps (one_of Sort.field_def) tuple_field_fitting
-
-abbrev pub tuple_field : Rule
-tuple_field =
-    called M.tuple_field (as_a Sort.field_def) G.tuple_field tuple_field_agrees
-      (one_of Sort.field_def) tuple_field_makes
-
-pub tuple_fields_step :
-    Gives
-      (tuple_field >> comma CloseParen)
-      (as_a Sort.field_def)
-      (G.tuple_field <· N.separator "," (at CloseParen))
-tuple_fields_step cx text = grind_qf
-
-pub tuple_fields_fitting :
-    Fitting
-      (tuple_field >> comma CloseParen)
-      (element_of (at_list_end CloseParen) (Shape.syntax Sort.field_def))
-unfolding part_fits
-tuple_fields_fitting text before = grind_qf
-
-abbrev pub tuple_fields : Rule
-tuple_fields =
-    each (at_list_end CloseParen) (tuple_field >> comma CloseParen) (Shape.syntax Sort.field_def)
-      (G.tuple_field <· N.separator "," (at CloseParen)) tuple_fields_step tuple_fields_fitting
-
-abbrev fields_steps : Rule
-fields_steps =
-    at OpenBrace ⇒ node Form.NamedFields (skip >> named_fields >> expect CloseBrace)
-    ∣ at OpenParen ⇒ node Form.TupleFields (skip >> tuple_fields >> expect CloseParen)
-    ∣ absent
-
-fields_gives : Gives fields_steps (as_a Sort.fields) G.fields
-unfolding G.fields
-fields_gives cx text = grind_qf
-
-pub fields_agrees : Agrees M.fields (as_a Sort.fields) G.fields
-unfolding same_steps M.fields
-fields_agrees = by_steps fields_steps (as_a Sort.fields) G.fields fields_gives
-
-fields_fitting : Fitting fields_steps (one_of Sort.fields)
-unfolding part_fits
-fields_fitting text before = grind_qf
-
-pub fields_makes : (cx : Context) → Makes (M.fields cx.deeper) (one_of Sort.fields)
-unfolding same_steps M.fields
-fields_makes = by_fitting fields_steps (one_of Sort.fields) fields_fitting
-
-abbrev pub fields : Rule
-fields = called M.fields (as_a Sort.fields) G.fields fields_agrees (one_of Sort.fields) fields_makes
-
-abbrev pub struct_item : Rule
-struct_item = marked λ start.
-    expect Struct
-    >> token Identifier
-    >> generic_list
-    >> (at OpenParen ⇒ fields >> where_clause >> expect Semicolon >> close start Form.TupleStruct
-        ∣ where_clause
-          >> (at OpenBrace ⇒ fields ∣ fields >> expect Semicolon)
-          >> close start Form.Struct)
-
-abbrev variant_steps : Rule
-variant_steps = node Form.Variant (attribute_list >> token Identifier >> fields >> initializer)
-
-variant_gives : Gives variant_steps (as_a Sort.variant) G.variant
-unfolding G.variant
-variant_gives cx text = grind_qf
-
-pub variant_agrees : Agrees M.variant (as_a Sort.variant) G.variant
-unfolding same_steps M.variant M.initializer M.expression
-variant_agrees = by_steps variant_steps (as_a Sort.variant) G.variant variant_gives
-
-variant_fitting : Fitting variant_steps (one_of Sort.variant)
-unfolding part_fits
-variant_fitting text before = grind_qf
-
-pub variant_makes : (cx : Context) → Makes (M.variant cx.deeper) (one_of Sort.variant)
-unfolding same_steps M.variant M.initializer M.expression
-variant_makes = by_fitting variant_steps (one_of Sort.variant) variant_fitting
-
-abbrev pub variant : Rule
-variant =
-    called M.variant (as_a Sort.variant) G.variant variant_agrees (one_of Sort.variant)
-      variant_makes
-
-pub variants_step :
-    Gives
-      (variant >> comma CloseBrace)
-      (as_a Sort.variant)
-      (G.variant <· N.separator "," (at CloseBrace))
-variants_step cx text = grind_qf
-
-pub variants_fitting :
-    Fitting
-      (variant >> comma CloseBrace)
-      (element_of (at_list_end CloseBrace) (Shape.syntax Sort.variant))
-unfolding part_fits
-variants_fitting text before = grind_qf
-
-abbrev pub variants : Rule
-variants =
-    each (at_list_end CloseBrace) (variant >> comma CloseBrace) (Shape.syntax Sort.variant)
-      (G.variant <· N.separator "," (at CloseBrace)) variants_step variants_fitting
-
-abbrev pub variant_list : Rule
-variant_list = node Form.List (expect OpenBrace >> variants >> expect CloseBrace)
-
-abbrev pub enum_item : Rule
-enum_item =
-    node Form.Enum (expect Enum >> token Identifier >> generic_list >> where_clause >> variant_list)
+pub any_import_makes : (cx : Context) → Makes (M.any_import cx.deeper) (one_of Sort.import)
+unfolding same_steps M.any_import M.name
+any_import_makes = by_fitting any_import_steps (one_of Sort.import) any_import_fitting

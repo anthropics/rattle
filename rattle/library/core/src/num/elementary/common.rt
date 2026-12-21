@@ -1,85 +1,135 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What several of the functions share.
+//! Numbers of about 100 bits, as the sum of two floats.
 
-use super::double::{Double, from_bits};
-use super::exact::Real;
-use crate::intrinsics::{choose_bits, truncating_cast, wrapping_sub};
+use super::exact::{Real, product, sum};
 use crate::num::MaybeNan;
 
-/// Below this size, 2^-30, an odd function that starts with `x + x^3` rounds to `x`.
-pub(super) const SMALL: f64 = 9.313225746154785e-10;
+/// Each operation leaves `high` as the nearest float, if everything is finite.
+#[derive(Clone, Copy)]
+pub(super) struct Double {
+    pub(super) high: Real,
+    pub(super) low: Real,
+}
 
-/// The same, 2^-60, for one that starts with `x + x^2`.
-pub(super) const TINY: f64 = 8.673617379884035e-19;
+impl Double {
+    #[inline]
+    pub(super) fn new(high: Real, low: Real) -> Double
+        ensures { (result.high ≡ high) × (result.low ≡ low) }
+    {
+        Double { high, low }
+    }
 
-/// Adding this, 1.5 * 2^52, rounds to a whole number, which is then in the low bits.
-pub(super) const WHOLE: Real = 6755399441055744.0;
+    #[inline]
+    pub(super) fn exactly(value: Real) -> Double
+        ensures { (result.high, result.low) ≡ specs.double.exactly value }
+    {
+        Double {
+            high: value,
+            low: 0.0,
+        }
+    }
 
-/// Adding this, 1.5 * 2^45, rounds to a multiple of 1/128, whose count is then in the low bits.
-pub(super) const WHOLE_128THS: Real = 52776558133248.0;
+    #[inline]
+    pub(super) fn ln_2() -> Double
+        ensures { (result.high, result.low) ≡ specs.double.ln_2 }
+    {
+        Double {
+            high: 0.6931471805599453,
+            low: 2.3190468138462996e-17,
+        }
+    }
 
-/// Whether these are the bits of a normal number above 0.
+    /// `a + b` with no error, in either order of size. If it is infinite, so is `high`.
+    #[inline]
+    pub(super) fn sum(a: Real, b: Real) -> Double
+        ensures { (result.high, result.low) ≡ specs.double.sum a b }
+    {
+        let high = a + b;
+        let from_b = high - a;
+        Double {
+            high,
+            low: (a - (high - from_b)) + (b - from_b),
+        }
+    }
+
+    #[inline]
+    pub(super) fn square(a: Real) -> Double
+        ensures { (result.high, result.low) ≡ specs.double.square a }
+    {
+        let (high, low) = product(a, a);
+        Double { high, low }
+    }
+
+    #[inline]
+    pub(super) fn normalized(high: Real, low: Real) -> Double
+        ensures { (result.high, result.low) ≡ specs.double.fast_sum high low }
+    {
+        let (high, low) = sum(high, low);
+        Double { high, low }
+    }
+
+    #[inline]
+    pub(super) fn times(self, factor: Real) -> Double
+        ensures { (result.high, result.low) ≡ specs.double.times (self.high, self.low) factor }
+    {
+        let (high, error) = product(self.high, factor);
+        Double::normalized(high, self.low * factor + error)
+    }
+
+    #[inline]
+    pub(super) fn sqrt(self) -> Double
+        ensures { (result.high, result.low) ≡ specs.double.sqrt (self.high, self.low) }
+    {
+        if self.high == 0.0 {
+            return self;
+        }
+
+        let root = self.high.sqrt();
+        let rest = root.mul_add(-root, self.high) + self.low;
+        Double::normalized(root, rest / (root + root))
+    }
+
+    #[inline]
+    pub(super) fn add(self, other: Double) -> Double
+        ensures { (result.high, result.low) ≡ specs.double.add (self.high, self.low) (other.high, other.low) }
+    {
+        let highs = Double::sum(self.high, other.high);
+        Double::normalized(highs.high, highs.low + (self.low + other.low))
+    }
+
+    #[inline]
+    pub(super) fn mul(self, other: Double) -> Double
+        ensures { (result.high, result.low) ≡ specs.double.mul (self.high, self.low) (other.high, other.low) }
+    {
+        let (high, error) = product(self.high, other.high);
+        Double::normalized(high, self.high * other.low + self.low * other.high + error)
+    }
+}
+
 #[inline]
-pub(super) fn is_normal(bits: u64) -> bool
-    ensures { result ≡ specs.log_model.are_normal bits }
+pub(super) fn from_bits(bits: u64) -> Real
+    ensures { result ≡ specs.float_operations.from_bits bits }
 {
-    wrapping_sub(bits, 1 << 52) < 0x7fe << 52
+    MaybeNan::new(f64::from_bits(bits))
 }
 
-/// Whether the size of `x` is from `low` up to `high`, which have few digits. On bits, that takes one comparison.
-#[inline(always)]
-pub(super) fn is_between(x: f64, low: f64, high: f64) -> bool
-    ensures { specs.exp_model.IsBetween x low high result }
+/// A NaN gets fixed bits, so that the result depends on the argument alone.
+#[inline]
+pub(super) fn to_bits(value: Real) -> u64
+    ensures { result ≡ specs.f64.to_bits value }
 {
-    wrapping_sub(leading_bits(x), leading_bits(low))
-        < wrapping_sub(leading_bits(high), leading_bits(low))
-}
-
-/// The 32 bits after the sign.
-#[inline(always)]
-fn leading_bits(x: f64) -> u32
-    ensures { result ≡ specs.f64.to_bits x / 2 ^ 31 % 2 ^ 32 }
-{
-    truncating_cast(x.to_bits() >> 31)
+    if value == value {
+        value.to_bits()
+    } else {
+        0x7ff8 << 48
+    }
 }
 
 #[inline]
-pub(super) fn rounded(x: Double) -> Real
-    ensures { result ≡ specs.exp_model.rounded (x.high, x.low) }
+pub(super) fn bits_of_number(value: Real) -> u64
+    ensures { specs.f64.NotNan value → result ≡ specs.f64.to_bits value }
 {
-    x.high + x.low
-}
-
-/// `a + b * x + c * x^2 + d * x^3`
-#[inline]
-pub(super) fn cubic(x: Real, a: Real, b: Real, c: Real, d: Real) -> Real
-    ensures { result ≡ specs.arc_model.cubic x a b c d }
-{
-    (x * x).mul_add(x.mul_add(d, c), x.mul_add(b, a))
-}
-
-/// 1 or -1, with the sign of `x`.
-#[inline]
-pub(super) fn sign(x: f64) -> Real
-    ensures { result ≡ specs.arc_model.sign x }
-{
-    from_bits((x.to_bits() >> 63) * (1 << 63) + (1023 << 52))
-}
-
-/// An odd function's value at `x`, given its value at the size of `x`.
-#[inline]
-pub(super) fn odd(x: f64, size: Real) -> f64
-    ensures { specs.f64.forget_nan_bits result ≡ specs.exp_model.odd x size }
-{
-    choose_bits(if x.to_bits() >> 63 == 1 { -size } else { size })
-}
-
-/// The same by a product, for the middle of a computation, where it needs no branch.
-#[inline]
-pub(super) fn signed(x: f64, size: Real) -> Real
-    ensures { result ≡ specs.power_model.signed x size }
-{
-    MaybeNan::new(f64::copysign(1.0, x)) * size
+    value.to_bits()
 }

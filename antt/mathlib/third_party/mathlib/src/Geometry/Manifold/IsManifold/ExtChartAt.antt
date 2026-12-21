@@ -1,192 +1,250 @@
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2023 Michael Rothgang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Michael Rothgang, Ben Eltschig
 -- Modified by Anthropic, 2026-12-13
 --
--- # Extended charts in smooth manifolds
+-- # Interior and boundary of a manifold
 --
--- In a C^n manifold with corners with the model `I` on `(E, H)`, the charts take values in the
--- model space `H`. However, we also need to use extended charts taking values in the model vector
--- space `E`. These extended charts are not `OpenPartialHomeomorph` as the target is not open in `E`
--- in general, but we can still register them as `PartialEquiv`s.
+-- Define the interior and boundary of a manifold.
 --
 -- ## Main definitions
---
--- * `OpenPartialHomeomorph.extend`: compose an open partial homeomorphism into `H` with the model
---   `I`, to obtain a `PartialEquiv` into `E`. Extended charts are an example of this.
--- * `ext_chart_at I x`: the extended chart at `x`, obtained by composing the `chart_at H x` with
---   `I`. Since the target is in general not open, this is not an open partial homeomorphism in
---   general, but we register them as `PartialEquiv`s.
--- * `ModelWithCorners.extend_coord_change I e e'`: the change of extended charts `PartialEquiv.symm
---   (OpenPartialHomeomorph.extend e I) ≫ₚ OpenPartialHomeomorph.extend e' I`.
+-- - **IsInteriorPoint x**: `x ∈ M` is an interior point if, with `φ` being the preferred chart at
+--   `x`, `φ x` is an interior point of `φ.target`.
+-- - **IsBoundaryPoint x**: `x ∈ M` is a boundary point if
+--   `(ext_chart_at I x) x ∈ frontier (range I)`.
+-- - **interior I M** is the **interior** of `M`, the set of its interior points.
+-- - **boundary I M** is the **boundary** of `M`, the set of its boundary points.
 --
 -- ## Main results
+-- - `ModelWithCorners.interior-union-boundary-eq-univ`: `M` is the union of its interior and
+--   boundary
+-- - `ModelWithCorners.Disjoint-interior-boundary`: interior and boundary of `M` are disjoint
+-- - `BoundarylessManifold.is_interior_point`: if `M` is boundaryless, every point is an interior
+--   point
+-- - `ModelWithCorners.Boundaryless.boundary-eq-empty` and
+--   `ModelWithCorners.Boundaryless.of_boundary-eq-empty`: `M` is boundaryless if and only if its
+--   boundary is empty
 --
--- * `ModelWithCorners.ContDiffOn-extend_coord_change`: if `f` and `f'` lie in the maximal atlas on
---   `M`, `ModelWithCorners.extend_coord_change I f f'` is Cⁿ on its source
+-- - `ModelWithCorners.IsInteriorPoint.iff_of_mem-atlas`: a point is an interior point iff any given
+--   chart around it sends it to the interior of the model; that is, the notion of interior is
+--   independent of choices of charts
+-- - `ModelWithCorners.IsOpen-interior`, `ModelWithCorners.IsClosed-boundary`: the interior is open
+--   and the boundary is closed. This is only proven for C¹ manifolds.
 --
--- * `ContDiffOn.ext_coord_change`: for `x x' : M`, the coordinate change
---   `PartialEquiv.symm (ext_chart_at I x') ≫ₚ ext_chart_at I x` is continuous on its source
+-- - `MDifferentiableAt.IsInteriorPoint-of_Surjective-mfderiv`: differentiable maps with surjective
+--   differential send interior points to interior points
+-- - `IsLocalDiffeomorphAt.IsInteriorPoint-iff` etc.: local diffeomorphisms preserve both the
+--   boundary and interior
 --
--- * `Manifold.locally_compact_of_FiniteDimensional`: a finite-dimensional manifold
---   modeled on a locally compact field (such as ℝ, ℂ or the `p`-adic numbers) is locally compact
--- * `LocallyCompactSpace.of_locally_compact_manifold`: a locally compact manifold must be modeled
---   on a locally compact space.
--- * `FiniteDimensional.of_locally_compact_manifold`: a locally compact manifold must be modeled
---   on a finite-dimensional space
+-- - `ModelWithCorners.interior_open`: the interior of `u : Opens M` is the preimage of the interior
+--   of `M` under the inclusion
+-- - `ModelWithCorners.boundary_open`: the boundary of `u : Opens M` is the preimage of the boundary
+--   of `M` under the inclusion
+-- - `ModelWithCorners.BoundarylessManifold.has_open`: if `M` is boundaryless, so is `u : Opens M`
 --
--- ## Implementation notes
+-- - `ModelWithCorners.interior-prod`: the interior of `M × N` is the product of the interiors
+--   of `M` and `N`.
+-- - `ModelWithCorners.boundary-prod`: the boundary of `M × N` is ∂M × N ∪ (M × ∂N).
+-- - `ModelWithCorners.BoundarylessManifold.prod`: if `M` and `N` are boundaryless, so is `M × N`
 --
--- Names in this file use written_in_extend to refer to a composition (ψ extended by J) ∘ f ∘ (φ
--- extended by I) of `f : M → N` with charts `ψ` and `φ` extended by the appropriate models with
--- corners.
+-- - `ModelWithCorners.interior-disjoint_union`: the interior of a disjoint union `M ⊎ M'` is the
+--   union of the interior of `M` and `M'`
+-- - `ModelWithCorners.boundary-disjoint_union`: the boundary of a disjoint union `M ⊎ M'` is the
+--   union of the boundaries of `M` and `M'`
+-- - `ModelWithCorners.boundaryless_disjoint_union`: if `M` and `M'` are boundaryless, so is their
+--   disjoint union `M ⊎ M'`
+--
+-- ## Tags
+-- manifold, interior, boundary
 
 from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-zero
-from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffOn, ContDiffWithinAt
-from mathlib.Analysis.Calculus.FDeriv.Basic use fderiv_within-id
-from mathlib.Analysis.Calculus.FDeriv.Comp use fderiv_within-comp
-from mathlib.Analysis.Calculus.FDeriv.Congr use fderiv_within_congr'
-from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv_within
-from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffOn, UniqueDiffWithinAt
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffOn
+from mathlib.Analysis.Calculus.FDeriv.Basic use fderiv_within-eq-fderiv, fderiv_within_of_mem-nhds
+from mathlib.Analysis.Calculus.FDeriv.Comp use fderiv-comp
+from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableAt, fderiv, fderiv_within
+use mathlib.Analysis.Calculus.LocalExtr.Basic.IsLocalMax
+use mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffWithinAt
+use mathlib.Analysis.Calculus.TangentCone.Defs.UniqueDiffOn
+from mathlib.Analysis.Convex.Basic use Convex
+use mathlib.Analysis.Convex.Topology.Convex
+from mathlib.Analysis.LocallyConvex.Separation use geometric_hahn_banach_IsOpen-point
+use mathlib.Analysis.Normed.Module.Basic.NormedSpace
+from mathlib.Analysis.Normed.Module.RcLike.Real use Real-punctured_nhds_module_ne_bot
+use mathlib.Analysis.RcLike.Basic.IsRcLikeNormedField
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Surjective
 from mathlib.Data.ENat.Basic use ENat-has_zero
 from mathlib.Data.ENat.Defs use ℕ∞
-use mathlib.Data.Set.Function.RightInvOn
 from mathlib.Geometry.Manifold.ChartedSpace use
-    ChartedSpace, ModelProd-topological_space, chart_at, charted_space_self, mem_chart_source,
-    prod_charted_space
+    ChartedSpace, ChartedSpace-sum, ModelProd-topological_space, atlas, chart_at, chart_mem-atlas,
+    mem_chart_source, mem_chart_target, prod_charted_space
 use mathlib.Geometry.Manifold.ChartedSpace.ChartedSpace
-use mathlib.Geometry.Manifold.HasGroupoid.StructureGroupoid
+from mathlib.Geometry.Manifold.Diffeomorph use Diffeomorph, Diffeomorph-equiv_like-coe
+from mathlib.Geometry.Manifold.HasGroupoid use Opens-charted_space
 use mathlib.Geometry.Manifold.IsManifold as Up
 from mathlib.Geometry.Manifold.IsManifold.Basic use
-    IsManifold, ModelWithCorners, TangentSpace, TangentSpace-add_comm_group,
-    TangentSpace-has_module, cont_diff_groupoid, cont_diff_pregroupoid, model_with_corners_self, 𝓘
+    IsManifold, ModelWithCorners, TangentSpace, TangentSpace-add_comm_group, TangentSpace-coded,
+    TangentSpace-has_module, TangentSpace-topological_space, tangent_space_cast_model
 use mathlib.Geometry.Manifold.IsManifold.Basic.IsManifold
-use mathlib.Geometry.Manifold.StructureGroupoid.Pregroupoid
-from mathlib.Instances.Parts.Analysis use basics, filters, normed_products, normed_spaces, sets
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.Logic.Equiv.PartialEquiv use PartialEquiv, ◌≫ₚ◌
+from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use
+    ext_chart_at, ext_chart_at-preimage-mem-nhds, ext_chart_at-source-mem-nhds,
+    ext_chart_at-target-mem-nhds_within, ext_chart_at-target-subset-range, ext_chart_at_to_inv,
+    mem-ext_chart_at-source, written_in_ext_chart_at, written_in_ext_chart_at-MapsTo
+from mathlib.Geometry.Manifold.LocalDiffeomorph use
+    IsLocalDiffeomorph, IsLocalDiffeomorphAt, IsLocalDiffeomorphOn
+from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiableAt, mfderiv
+from mathlib.Instances.Parts.Analysis use
+    basics, cancel_orders, complete_lattices, continuous_linear_maps, fields, inner_product_spaces,
+    modules, normed_products, open_sets, ordered_rings, real_line, sets
+use mathlib.Logic.Equiv.PartialEquiv.BijOn
+use mathlib.Logic.Equiv.PartialEquiv.InjOn
 use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
-use mathlib.Order.Filter.Map.Eventually
-use mathlib.Order.Filter.Tendsto.Tendsto
+use mathlib.Logic.Equiv.Set.Equiv
+use mathlib.Logic.Function.Basic.Injective
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.Extr use IsMaxFilterᵖ
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, CommSemiring-to_semiring,
-    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Algebra-to_smul,
+    DivisionRing-to_ring, MulZeroClass-to_mul, NegZeroClass-to_zero, Ring-to_add_comm_group,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, is_right_cancel_add_of_add_right_reflect_le,
+    sub-pos
 from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
-    NormedField-to_field, NormedSpace, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedRing-to_pseudo_metric_space
+    DenselyNormedField-to_normed_field, IsRcLikeNormedField, IsRcLikeNormedField-mere,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
+    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAlgebra-to_algebra,
+    NormedAlgebra-to_normed_space, NormedField-to_field, NormedSpace, Real-densely_normed_field,
+    Real-field, Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedRing-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, ap, dec, dec_iff, enc, enc_iff, fun_ext, in_all, in_and, nonempty_elim,
-    obtain, or_elim, out_and, out_eq, out_ex, propext, refl, subst, sym, ∀ᵖ, 𝟘, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, Enc, Mere, ap, by_em, by_prf, dec, enc, in_and, in_true, obtain, or_elim, or_inl,
+    or_inr, out_eq, refl, subst, suppose_not, sym, true, Ω, ∅, 𝟘, -◌, ↥◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∙◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    MapsTo, Set, WithTop, forall₂_congr, le_antisymm, set_of, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆◌
+    ChainCompletePartialOrder-to_partial_order, Disjoint, IsEmpty, MapsTo, Set, Surjective, WithTop,
+    and_congr_left_iff, compl-compl, compl_unique, ne_of_lt, not-not, not_iff_not, set_of, ◌''◌,
+    ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousAt, ContinuousOn, ContinuousOnᵖ, ContinuousWithinAt,
-    ContinuousWithinAtᵖ, Eventuallyᵖ, Filter, Filter-coded, IsOpen, LocallyCompactSpace,
-    LocallyCompactSpace-mere, Tendsto, Tendstoᵖ, TopologicalSpace, closure, closure-empty,
-    continuous_within_at_congr_Set, interior, interior-inter, interior-mem-nhds, interior-subset,
-    interior_mono, locally_compact_of_proper, mem-closure_iff, mem-interior_iff_mem-nhds,
-    nhds_within_mono, ∀ᶠ, ◌=ᶠˢ⟨◌⟩◌, 𝓝◌, 𝓝⟨◌⟩
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap
-from mathlib.Topology.ClusterPt use mem-closure_iff_nhds
-from mathlib.Topology.NhdsWithin use
-    inter-mem-nhds_within, mem-nhds_within_of_mem-nhds, nhds_within-eq-nhds,
-    nhds_within-eq_iff_EventuallyEqSet, nhds_within-inter, nhds_within-inter_of_mem,
-    nhds_within-inter_of_mem', nhds_within-le_of_mem, nhds_within-union, nhds_within-univ,
-    self_mem-nhds_within
-from mathlib.Topology.OpenPartialHomeomorph.Composition use ◌≫ₕ◌
-from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph, ⟦◌⟧ʰ
-use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
+    Filter-has_membership, IsClosed, IsOpen, StrongDual, TopologicalSpace, closure,
+    closure-sdiff-interior, frontier, interior, interior-inter, interior-prod-eq, interior-subset,
+    interior-univ, mem-interior_iff_mem-nhds, mem-interior_iff_not_mem-frontier, mem-nhds_iff, ◌∘L◌,
+    𝓝◌
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+use mathlib.Topology.Closure.Disjoint
+use mathlib.Topology.Continuous.ContinuousAt
+from mathlib.Topology.NhdsWithin use nhds_within-eq-nhds
+use mathlib.Topology.OpenPartialHomeomorph.Basic.IsOpenEmbedding
+use mathlib.Topology.OpenPartialHomeomorph.Basic.Opens
+from mathlib.Topology.OpenPartialHomeomorph.Defs use
+    OpenPartialHomeomorph, OpenPartialHomeomorph-coded, ⟦◌⟧ʰ
+from mathlib.Topology.Order.DenselyOrdered use closure-Iio
+from mathlib.Topology.Order.LocalExtr use IsLocalMaxᵖ
+from mathlib.Topology.Sets.Opens use Opens
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod ContDiffOn where
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use «unfold»
-pub mod ContDiffWithinAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt use
-      differentiable_within_at, mono_of_mem-nhds_within
-mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use continuous_at
-  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn
-  pub from mathlib.Topology.Defs.Basic.Continuous use IsOpen-preimage
-pub mod ContinuousAt where
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp, preimage-mem-nhds, tendsto
-  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
-pub mod ContinuousOn where
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use IsOpen-inter-preimage, continuous_at, mono
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
-mod EqOn where
-  pub from mathlib.Data.Set.Function.EqOn use image-eq_self
-  pub from mathlib.Data.Set.Operations.EqOn use fold
-  pub from mathlib.Order.Filter.Basic.EqOn use EventuallyEq-of_mem
-mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-  unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.Equiv use to_partial_equiv_of_image_eq
+use std.Logic.Or
+mod ContDiffOn where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use differentiable_on
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffOn use restrict_scalars
+
+mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap use differentiable_at, fderiv
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      continuous, map-sub
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.RestrictScalars.ContinuousLinearMap use
+      coe-restrict_scalars'
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp
+
+  pub mod IsInvertible where
+    pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap.IsInvertible use
+        surjective
+
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+
+pub mod Diffeomorph where
+  pub from mathlib.Geometry.Manifold.Diffeomorph.Diffeomorph use symm
+  pub from mathlib.Geometry.Manifold.LocalDiffeomorph.Diffeomorph use is_local_diffeomorph
+
+pub mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.DifferentiableAt use
+      fderiv-restrict_scalars, restrict_scalars
+
+mod DifferentiableOn where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use differentiable_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use «unfold»
+
+mod DifferentiableWithinAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use differentiable_at
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.DifferentiableWithinAt use
+      restrict_scalars-fderiv_within
 
 mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use union-mem-sup
-  pub from mathlib.Order.Filter.Defs.Filter use inter-mem, map, mem_of_superset, mp_mem, univ-mem'
-  pub from mathlib.Order.Filter.Map.Filter use image-mem-map, map-id, map-map, map_congr, mem-map
+  pub from mathlib.Order.Filter.Basic.Filter use inter-mem_iff
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem
 
-  pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use symm
-    pub from mathlib.Topology.NhdsWithin.Filter.EventuallyEqSet use mem-interior
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use compl_iff
+  pub from mathlib.Topology.Closure.IsClosed use closure-eq
 
-pub mod FiniteDimensional where
-  pub from mathlib.Analysis.Normed.Module.FiniteDimension.FiniteDimensional use proper
-  pub from mathlib.Topology.Algebra.Module.FiniteDimension.FiniteDimensional use
-      of_LocallyCompactSpace
+mod IsEmpty where
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false
 
-mod Homeomorph where
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use refl
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
-      to_open_partial_homeomorph, to_open_partial_homeomorph_of_image_eq
+pub mod IsLocalDiffeomorph where
+  pub from mathlib.Geometry.Manifold.LocalDiffeomorph.IsLocalDiffeomorph use is_local_diffeomorph_on
 
-mod IsCompact where
-  pub from mathlib.Topology.Algebra.Group.Pointwise.IsCompact use
-      LocallyCompactSpace-of_mem-nhds_of_AddGroup
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use image_of_ContinuousOn
+pub mod IsLocalDiffeomorphAt where
+  pub from mathlib.Geometry.Manifold.LocalDiffeomorph.IsLocalDiffeomorphAt use
+      MDifferentiableAt-local_inverse, local_inverse-mem-target, local_inverse_left_inv,
+      mdifferentiable_at
+  unfoldable pub from mathlib.Geometry.Manifold.LocalDiffeomorph.IsLocalDiffeomorphAt use
+      mfderiv_to_continuous_linear_equiv
 
-pub mod IsOpen where
-  pub from mathlib.Topology.Closure.IsOpen use interior, interior-eq
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
+pub mod IsLocalDiffeomorphOn where
+  pub from mathlib.Geometry.Manifold.LocalDiffeomorph.IsLocalDiffeomorphOn use «unfold»
+
+mod IsOpen where
+  pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.IsOpen use ext_chart_at-preimage
+  pub from mathlib.Topology.Closure.IsOpen use iff_forall_mem-IsOpen, interior, interior-eq
   pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
 
-mod LeftInvOn where
-  pub from mathlib.Data.Set.Function.LeftInvOn use eq_on, mono
-  pub from mathlib.Topology.ContinuousOn.LeftInvOn use map-nhds_within-eq
+pub mod MDifferentiableAt where
+  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiableAt use mfderiv
+  pub from mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiableAt use
+      DifferentiableWithinAt-written_in_ext_chart_at, continuous_at
 
-pub mod LocallyCompactSpace where
-  pub from mathlib.Topology.Defs.Filter.LocallyCompactSpace use local_IsCompact-nhds
-
-pub mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use iff_image-subset
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use mono_right
   pub from mathlib.Data.Set.Operations.MapsTo use fold, «unfold»
+  pub from mathlib.Topology.Continuous.MapsTo use closure
 
 pub mod ModelWithCorners where
   pub from mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners use
-      Boundaryless, Continuous-symm, UniqueDiffOn-preimage, continuous, image-eq,
-      image-mem-nhds_within, left_inv, locally_compact_space, map-nhds-eq, preimage-image,
-      range-eq-univ, range-subset-closure-interior, right_inv, source-eq,
-      symm_ContinuousWithinAt-comp_right_iff, target-eq
+      Boundaryless, Convex-range, IsClosed-range, Nonempty-interior,
+      range-eq-univ_of_not-IsRcLikeNormedField, target-eq, unique_diff_on
+  pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.ModelWithCorners use
+      ContDiffOn-extend_coord_change, IsInvertible-fderiv_within-extend_coord_change,
+      extend_coord_change
   unfoldable pub from mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners use
-      of_target_univ, prod, symm, to_fun'
+      prod, symm, to_fun'
 
-pub mod OpenPartialHomeomorph where
-  pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
-      IsOpen-inter-preimage_symm, image-eq-target-inter-inv-preimage, image-source-eq-target
-  pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph use
-      trans_source''
-  pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
-      prod, prod-to_partial_homeomorph
-  pub from mathlib.Topology.OpenPartialHomeomorph.Continuity.OpenPartialHomeomorph use
-      ContinuousAt-symm, continuous_at, map-nhds-eq
+mod OpenPartialHomeomorph where
+  pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
+      IsOpen-extend-target, extend-preimage-mem-nhds, extend-source, extend-target,
+      interior-extend-target-subset-interior-range, mem-interior-extend-target
   pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-      IsOpen-source, IsOpen-target, continuous_on, left_inv, map-source, maps_to, right_inv
+      IsOpen-source, map-source
+  unfoldable pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
+      extend
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
+      of_continuous_open, of_continuous_open_restrict
   unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph use
       trans, trans'
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
+      lift_open_embedding, prod, subtype_restr
   unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
       symm, to_fun'
   unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph use
@@ -196,1647 +254,1081 @@ pub mod OpenPartialHomeomorph where
     unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage use
         restr
 
-mod Prod where
-  pub from mathlib.Core.Core.Prod use map
-  pub from mathlib.Core.Ext.Prod use ext
+mod PartialHomeomorph where
+  unfoldable pub from mathlib.Topology.PartialHomeomorph.Basic.PartialHomeomorph use
+      of_continuous_open_restrict
+  unfoldable pub from mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph use symm
 
 mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      inter-eq_self_of_subset_right, inter-subset_left, inter-subset_right, inter-univ, inter_assoc,
-      inter_comm, inter_right_comm, mem-empty_iff_false, mem-inter_iff, mem-union, mem_of_eq_of_mem,
-      not-Nonempty_iff_eq-empty, univ-inter
+      IsEmpty-coe-sort, empty-union, eq-univ_of_forall, inter-univ, mem-empty_iff_false,
+      mem-inter_iff, mem-union, union-empty, union_comm, union_self
   pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use
-      forall_mem-image, image-comp, image_mono, preimage-comp, preimage-univ, subset-preimage-image
+  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff
+  pub from mathlib.Data.Set.Image.Set use image-empty
   pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image_of_mem, mem-preimage, mem-range, range
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use union-compl_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, image, inter
+      mem-image, mem-of_pred-eq, mem-preimage, mem-range_self, mem-sdiff, mem-univ, range
+  pub from mathlib.Data.Set.Prod.Set use compl-prod-eq-union, empty-prod, prod-empty, range-prod_map
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-empty_iff, inl-compl-union-inr-compl
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, univ
   unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic, Iio
+
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_inter-eq-empty
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod UniqueDiffOn where
-  pub from mathlib.Analysis.Calculus.TangentCone.Defs.UniqueDiffOn use «unfold»
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use inl-at, inr-at
+  pub from mathlib.Core.Data.Sum.Basic.Sum use is_left, is_left-inl, is_right, is_right-inr
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use is_left-eq-false, is_right-eq-false
+  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective, inr-Injective
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use get_left, get_right
 
-pub mod OpenPartialHomeomorph where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ where
-    -- Given a chart `f` on a manifold with corners, `extend f I` is the
-    -- extended chart to the model vector space.
-    unfoldable pub extend :
-        (f : OpenPartialHomeomorph M H) (I : ModelWithCorners 𝕜 E H) → PartialEquiv M E
-    extend f I = f.to_partial_equiv ≫ₚ I.to_partial_equiv
-
-    mod _ (f : OpenPartialHomeomorph M H) {I : ModelWithCorners 𝕜 E H} where
-      pub extend-coe : (extend f I).to_fun ≡ ModelWithCorners.to_fun' I ∘ ⟦ f ⟧ʰ
-      unfolding ModelWithCorners.to_fun' extend to_fun' PartialEquiv.trans PartialEquiv.trans'
-      extend-coe = refl
-
-      pub extend-coe_symm :
-          (PartialEquiv.symm (extend f I)).to_fun ≡ ⟦ symm f ⟧ʰ ∘ (ModelWithCorners.symm I).to_fun
-      unfolding ModelWithCorners.symm extend symm to_fun' PartialEquiv.symm PartialEquiv.trans
-          PartialEquiv.trans' PartialHomeomorph.symm
-      extend-coe_symm = refl
-
-      pub extend-source : (extend f I).source ≡ f.source
-      unfolding extend
-      extend-source = rw (PartialEquiv.trans_source, ModelWithCorners.source-eq I,
-          Set.preimage-univ, Set.inter-univ)
-
-      pub IsOpen-extend-source : IsOpen (extend f I).source
-      IsOpen-extend-source = rw extend-source (IsOpen-source f)
-
-      pub extend-target :
-          (extend f I).target
-          ≡ (ModelWithCorners.symm I).to_fun ⁻¹' f.target ∩ Set.range (ModelWithCorners.to_fun' I)
-      unfolding ModelWithCorners.symm extend PartialEquiv.trans PartialEquiv.trans'
-      extend-target =
-          rw (← ModelWithCorners.target-eq I,
-              Set.inter_comm ((ModelWithCorners.symm I).to_fun ⁻¹' f.target))
-            refl
-
-      pub extend-target' : (extend f I).target ≡ ModelWithCorners.to_fun' I '' f.target
-      unfolding ModelWithCorners.to_fun' extend
-      extend-target' =
-          rw (PartialEquiv.trans_target'', ModelWithCorners.source-eq I, Set.univ-inter) refl
-
-      pub extend-target-eq-image-source : (extend f I).target ≡ (extend f I).to_fun '' f.source
-      unfolding ModelWithCorners.to_fun' extend to_fun' PartialEquiv.trans PartialEquiv.trans'
-      extend-target-eq-image-source =
-          rw (extend-target', ← image-source-eq-target f, ← Set.image-comp) refl
-
-      pub IsOpen-extend-target :
-          ⦃bouI : ModelWithCorners.Boundaryless I⦄ → IsOpen (extend f I).target
-      IsOpen-extend-target =
-          rw (extend-target, ModelWithCorners.range-eq-univ I, Set.inter-univ)
-            (Continuous.IsOpen-preimage (ModelWithCorners.Continuous-symm I) _ (IsOpen-target f))
-
-      pub MapsTo-extend : {s : Set M} (hs : s ⊆ f.source)
-          → MapsTo (extend f I).to_fun s (
-              (PartialEquiv.symm (extend f I)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I))
-      MapsTo-extend hs = MapsTo.iff_image-subset.1 (
-          rw (Up.ExtChartAt.OpenPartialHomeomorph.extend-coe,
-              Up.ExtChartAt.OpenPartialHomeomorph.extend-coe_symm, Set.preimage-comp,
-              ← ModelWithCorners.image-eq, Set.image-comp, image-eq-target-inter-inv-preimage _ hs)
-            (Set.image_mono Set.inter-subset_right))
-
-      pub extend_left_inv : {x : M} (hxf : x ∈ f.source)
-          → (PartialEquiv.symm (extend f I)).to_fun ((extend f I).to_fun x) ≡ x
-      extend_left_inv hxf =
-          search (Up.ExtChartAt.OpenPartialHomeomorph.extend-source, PartialEquiv.left_inv)
-
-      -- Variant of `extend_left_inv f I`, stated in terms of images.
-      pub extend_left_inv' : {t : Set M} (ht : t ⊆ f.source)
-          → (PartialEquiv.symm (extend f I)).to_fun ∘ (extend f I).to_fun '' t ≡ t
-      unfolding ◌≤ᵖ◌
-      extend_left_inv' ht =
-          EqOn.image-eq_self (EqOn.fold λ x hx. extend_left_inv (Set.Subset.unfold ht x hx))
-
-      pub extend-source-mem-nhds : {x : M} (h : x ∈ f.source) → (extend f I).source ∈ 𝓝 x
-      extend-source-mem-nhds h = search (Up.ExtChartAt.OpenPartialHomeomorph.IsOpen-extend-source,
-          Up.ExtChartAt.OpenPartialHomeomorph.extend-source, IsOpen.mem-nhds)
-
-      pub extend-source-mem-nhds_within :
-          {s : Set M} {x : M} (h : x ∈ f.source) → (extend f I).source ∈ 𝓝⟨ s ⟩ x
-      extend-source-mem-nhds_within h =
-          search (Up.ExtChartAt.OpenPartialHomeomorph.extend-source-mem-nhds,
-            mem-nhds_within_of_mem-nhds)
-
-      pub ContinuousOn-extend : ContinuousOn (extend f I).to_fun (extend f I).source
-      ContinuousOn-extend =
-          rw (extend-coe, extend-source)
-            (Continuous.comp-ContinuousOn (ModelWithCorners.continuous I) (continuous_on f))
-
-      pub ContinuousAt-extend : {x : M} (h : x ∈ f.source) → ContinuousAt (extend f I).to_fun x
-      ContinuousAt-extend h =
-          ContinuousOn.continuous_at ContinuousOn-extend (extend-source-mem-nhds h)
-
-      pub map-extend-nhds : {x : M} (hy : x ∈ f.source)
-          → Filter.map (extend f I).to_fun (𝓝 x)
-            ≡ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((extend f I).to_fun x)
-      map-extend-nhds hy = rw extend-coe (
-          sym Filter.map-map
-          ∙ ap (Filter.map (ModelWithCorners.to_fun' I)) (map-nhds-eq f hy)
-          ∙ ModelWithCorners.map-nhds-eq I _)
-
-      pub map-extend-nhds_of_mem-interior-range :
-          {x : M} (hx : x ∈ f.source)
-          (h'x : (extend f I).to_fun x ∈ interior (Set.range (ModelWithCorners.to_fun' I)))
-          → Filter.map (extend f I).to_fun (𝓝 x) ≡ 𝓝 ((extend f I).to_fun x)
-      map-extend-nhds_of_mem-interior-range hx h'x = rw (map-extend-nhds hx) (
-          nhds_within-eq-nhds.1
-            (Filter.mem_of_superset (IsOpen.mem-nhds IsOpen.interior h'x) interior-subset))
-
-      pub map-extend-nhds_of_Boundaryless :
-          ⦃bouI : ModelWithCorners.Boundaryless I⦄ {x : M} (hx : x ∈ f.source)
-          → Filter.map (extend f I).to_fun (𝓝 x) ≡ 𝓝 ((extend f I).to_fun x)
-      map-extend-nhds_of_Boundaryless hx =
-          rw (map-extend-nhds hx, ModelWithCorners.range-eq-univ I, nhds_within-univ)
-
-      pub extend-target-mem-nhds_within : {y : M} (hy : y ∈ f.source)
-          → (extend f I).target
-            ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((extend f I).to_fun y)
-      extend-target-mem-nhds_within hy =
-          rw (← PartialEquiv.image-source-eq-target (extend f I), ← map-extend-nhds hy)
-            (Filter.image-mem-map (extend-source-mem-nhds hy))
-
-    mod _ (f : OpenPartialHomeomorph M H) {I : ModelWithCorners 𝕜 E H} where
-      pub extend-image-target-mem-nhds : {x : M} (hx : x ∈ f.source)
-          → ModelWithCorners.to_fun' I '' f.target
-            ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((extend f I).to_fun x)
-      extend-image-target-mem-nhds hx = rw (← map-extend-nhds _ hx) (
-          Filter.mem-map.1 (
-            rw (extend-coe, Set.preimage-comp, ModelWithCorners.preimage-image)
-              (ContinuousAt.preimage-mem-nhds (continuous_at f hx)
-                (IsOpen.mem-nhds f.open_target' (map-source f hx)))))
-
-      pub extend-image-nhds-mem-nhds_of_Boundaryless :
-          ⦃bouI : ModelWithCorners.Boundaryless I⦄ {x : M} (hx : x ∈ f.source) {s : Set M}
-          (h : s ∈ 𝓝 x)
-          → (extend f I).to_fun '' s ∈ 𝓝 ((extend f I).to_fun x)
-      extend-image-nhds-mem-nhds_of_Boundaryless hx {s} h =
-          rw (← map-extend-nhds_of_Boundaryless f hx)
-            (Filter.mem-map.1 (Filter.mem_of_superset h (Set.subset-preimage-image _ s)))
-
-      pub extend-image-nhds-mem-nhds_of_mem-interior-range :
-          {x : M} (hx : x ∈ f.source)
-          (h'x : (extend f I).to_fun x ∈ interior (Set.range (ModelWithCorners.to_fun' I)))
-          {s : Set M} (h : s ∈ 𝓝 x)
-          → (extend f I).to_fun '' s ∈ 𝓝 ((extend f I).to_fun x)
-      unfolding ∀ᵖ ◌≤ᵖ◌
-      extend-image-nhds-mem-nhds_of_mem-interior-range hx h'x {s} h =
-          rw (← map-extend-nhds_of_mem-interior-range f hx h'x) (
-            Filter.mem-map.1 (
-              Filter.mp_mem h (
-                Filter.univ-mem' λ a.
-                  unfold Set Set.Subsetᵖ ◌∈ᵖ◌ in
-                  Set.subset-preimage-image (extend f I).to_fun s ⬝ a)))
-
-      pub extend-target-subset-range : (extend f I).target ⊆ Set.range (ModelWithCorners.to_fun' I)
-      unfolding extend PartialEquiv.trans PartialEquiv.trans'
-      extend-target-subset-range =
-          subst (λ S. (extend f I).target ⊆ S) (ModelWithCorners.target-eq I) Set.inter-subset_left
-
-      pub interior-extend-target-subset-interior-range :
-          interior (extend f I).target ⊆ interior (Set.range (ModelWithCorners.to_fun' I))
-      interior-extend-target-subset-interior-range =
-          rw (extend-target f, interior-inter,
-              IsOpen.interior-eq
-                (IsOpen.preimage (ModelWithCorners.Continuous-symm I) (IsOpen-target f)))
-            Set.inter-subset_right
-
-      -- If `y ∈ f.target` and `I y ∈ interior (range I)`, then `I y` is an interior point of
-      -- `(extend f I).target`.
-      pub mem-interior-extend-target :
-          {y : H} (hy : y ∈ f.target)
-          (hy' : ModelWithCorners.to_fun' I y ∈ interior (Set.range (ModelWithCorners.to_fun' I)))
-          → ModelWithCorners.to_fun' I y ∈ interior (extend f I).target
-      mem-interior-extend-target {y} hy hy' =
-          rw (extend-target f, interior-inter,
-              IsOpen.interior-eq
-                (IsOpen.preimage (ModelWithCorners.Continuous-symm I) (IsOpen-target f)))
-            ((Set.mem-inter_iff _ _ _).1
-              (Set.mem-preimage.1 (Set.mem_of_eq_of_mem (ModelWithCorners.left_inv I y) hy), hy'))
-
-      pub nhds_within-extend-target-eq : {y : M} (hy : y ∈ f.source)
-          → 𝓝⟨ (extend f I).target ⟩ ((extend f I).to_fun y)
-            ≡ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((extend f I).to_fun y)
-      nhds_within-extend-target-eq hy =
-          le_antisymm (nhds_within_mono _ extend-target-subset-range)
-            (nhds_within-le_of_mem (extend-target-mem-nhds_within f hy))
-
-      pub extend-target-EventuallyEqSet : {y : M} (hy : y ∈ f.source)
-          → (extend f I).target
-            =ᶠˢ⟨ 𝓝 ((extend f I).to_fun y) ⟩ Set.range (ModelWithCorners.to_fun' I)
-      extend-target-EventuallyEqSet hy =
-          grind (Up.ExtChartAt.OpenPartialHomeomorph.nhds_within-extend-target-eq,
-            nhds_within-eq_iff_EventuallyEqSet)
-
-      pub ContinuousAt-extend_symm' : {x : E} (h : x ∈ (extend f I).target)
-          → ContinuousAt (PartialEquiv.symm (extend f I)).to_fun x
-      unfolding ModelWithCorners.symm extend symm to_fun' PartialEquiv.trans PartialEquiv.trans'
-          PartialHomeomorph.symm Set.Unwrapᵖ Set.inter ◌∈ᵖ◌ ◌∧ᵖ◌
-      ContinuousAt-extend_symm' h =
-          ContinuousAt.comp (ContinuousAt-symm f (out_and h).1)
-            (Continuous.continuous_at (ModelWithCorners.Continuous-symm I))
-
-      pub ContinuousAt-extend_symm : {x : M} (h : x ∈ f.source)
-          → ContinuousAt (PartialEquiv.symm (extend f I)).to_fun ((extend f I).to_fun x)
-      ContinuousAt-extend_symm h =
-          ContinuousAt-extend_symm' (PartialEquiv.map-source (extend f I) (rw (extend-source f) h))
-
-      pub ContinuousOn-extend_symm :
-          ContinuousOn (PartialEquiv.symm (extend f I)).to_fun (extend f I).target
-      ContinuousOn-extend_symm =
-          ContinuousOn.fold λ x h. ContinuousAt.continuous_within_at (ContinuousAt-extend_symm' h)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {M : Type ℓ₃}
-      ⦃cM : Coded M⦄ {H : Type ℓ₄} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ (f : OpenPartialHomeomorph M H) {X : Type ℓ₅} ⦃cX : Coded X⦄
-      ⦃tX : TopologicalSpace X⦄ {I : ModelWithCorners 𝕜 E H} {g : M → X} {s : Set M} {x : M} where
-    pub extend_symm_ContinuousWithinAt-comp_right_iff :
-        ContinuousWithinAt
-          (g ∘ (PartialEquiv.symm (extend f I)).to_fun)
-          ((PartialEquiv.symm (extend f I)).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
-          ((extend f I).to_fun x)
-        ↔ ContinuousWithinAt (g ∘ ⟦ symm f ⟧ʰ) (⟦ symm f ⟧ʰ ⁻¹' s) (⟦ f ⟧ʰ x)
-    unfolding ModelWithCorners.symm ModelWithCorners.to_fun' extend symm to_fun' PartialEquiv.symm
-        PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Set Set.Unwrapᵖ ◌∈ᵖ◌
-    extend_symm_ContinuousWithinAt-comp_right_iff =
-        ModelWithCorners.symm_ContinuousWithinAt-comp_right_iff I
-
-    pub extend_symm_ContinuousWithinAt-comp_right_iffᵖ :
-        ContinuousWithinAtᵖ
-          (g ∘ (PartialEquiv.symm (extend f I)).to_fun)
-          ((PartialEquiv.symm (extend f I)).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
-          ((extend f I).to_fun x)
-        ≡ ContinuousWithinAtᵖ (g ∘ ⟦ symm f ⟧ʰ) (⟦ symm f ⟧ʰ ⁻¹' s) (⟦ f ⟧ʰ x)
-    extend_symm_ContinuousWithinAt-comp_right_iffᵖ =
-        propext extend_symm_ContinuousWithinAt-comp_right_iff
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ (f : OpenPartialHomeomorph M H) {I : ModelWithCorners 𝕜 E H} where
-    pub IsOpen-extend-preimage' :
-        {s : Set E} (hs : IsOpen s) → IsOpen ((extend f I).source ∩ (extend f I).to_fun ⁻¹' s)
-    IsOpen-extend-preimage' hs =
-        ContinuousOn.IsOpen-inter-preimage (ContinuousOn-extend f) (IsOpen-extend-source f) hs
-
-    pub IsOpen-extend-preimage :
-        {s : Set E} (hs : IsOpen s) → IsOpen (f.source ∩ (extend f I).to_fun ⁻¹' s)
-    IsOpen-extend-preimage hs = rw (← extend-source f {I = I}) (IsOpen-extend-preimage' hs)
-
-    pub map-extend-nhds_within-eq-image : {s : Set M} {y : M} (hy : y ∈ f.source)
-        → Filter.map (extend f I).to_fun (𝓝⟨ s ⟩ y)
-          ≡ 𝓝⟨ (extend f I).to_fun '' ((extend f I).source ∩ s) ⟩ ((extend f I).to_fun y)
-    map-extend-nhds_within-eq-image hy =
-        ap (Filter.map (extend f I).to_fun)
-          (sym (nhds_within-inter_of_mem (extend-source-mem-nhds_within f hy)))
-        ∙ LeftInvOn.map-nhds_within-eq
-            (LeftInvOn.mono (PartialEquiv.left_inv_on (extend f I)) Set.inter-subset_left)
-            (PartialEquiv.left_inv (extend f I) (rw (← extend-source f {I = I}) at hy))
-            (ContinuousAt.continuous_within_at (ContinuousAt-extend_symm f hy))
-            (ContinuousAt.continuous_within_at (ContinuousAt-extend f hy))
-
-    pub map-extend-nhds_within-eq-image_of_subset :
-        {s : Set M} {y : M} (hy : y ∈ f.source) (hs : s ⊆ f.source)
-        → Filter.map (extend f I).to_fun (𝓝⟨ s ⟩ y)
-          ≡ 𝓝⟨ (extend f I).to_fun '' s ⟩ ((extend f I).to_fun y)
-    map-extend-nhds_within-eq-image_of_subset hy hs = rw (map-extend-nhds_within-eq-image hy,
-        Set.inter-eq_self_of_subset_right (rw (extend-source f) hs))
-
-    pub map-extend-nhds_within : {s : Set M} {y : M} (hy : y ∈ f.source)
-        → Filter.map (extend f I).to_fun (𝓝⟨ s ⟩ y)
-          ≡ 𝓝⟨ (PartialEquiv.symm (extend f I)).to_fun ⁻¹' s
-                ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-              ((extend f I).to_fun y)
-    map-extend-nhds_within {s} {y} hy = rw (map-extend-nhds_within-eq-image hy,
-        nhds_within-inter ((extend f I).to_fun y) ((PartialEquiv.symm (extend f I)).to_fun ⁻¹' s)
-          (Set.range (ModelWithCorners.to_fun' I)),
-        ← nhds_within-extend-target-eq f hy,
-        ← nhds_within-inter ((extend f I).to_fun y) ((PartialEquiv.symm (extend f I)).to_fun ⁻¹' s)
-          (extend f I).target,
-        PartialEquiv.image-source-inter-eq' (extend f I) s, Set.inter_comm (extend f I).target)
-
-    pub map-extend_symm_nhds_within : {s : Set M} {y : M} (hy : y ∈ f.source)
-        → Filter.map (PartialEquiv.symm (extend f I)).to_fun (
-            𝓝⟨ (PartialEquiv.symm (extend f I)).to_fun ⁻¹' s
-                ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-              ((extend f I).to_fun y))
-          ≡ 𝓝⟨ s ⟩ y
-    map-extend_symm_nhds_within hy = rw (← map-extend-nhds_within hy, Filter.map-map,
-        Filter.map_congr (
-          EqOn.EventuallyEq-of_mem (LeftInvOn.eq_on (PartialEquiv.left_inv_on (extend f I)))
-            (extend-source-mem-nhds_within f hy)),
-        Filter.map-id)
-
-    pub map-extend_symm_nhds_within-range : {y : M} (hy : y ∈ f.source)
-        → Filter.map
-            (PartialEquiv.symm (extend f I)).to_fun
-            (𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((extend f I).to_fun y))
-          ≡ 𝓝 y
-    map-extend_symm_nhds_within-range {y} hy =
-        rw (← nhds_within-univ y, ← map-extend_symm_nhds_within hy, Set.preimage-univ,
-          Set.univ-inter)
-
-  mod _ {ℓ₁} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ where
-    pub Tendsto-extend-comp_iff {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {E : Type ℓ₂} ⦃cE : Coded E⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄ {H : Type ℓ₄} ⦃cH : Coded H⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄ (f : OpenPartialHomeomorph M H)
-        {α : Type ℓ₅} ⦃cα : Coded α⦄ {I : ModelWithCorners 𝕜 E H} {l : Filter α} {g : α → M}
-        (hg : ∀ᶠ l λ z. g z ∈ᵖ f.source) {y : M} (hy : y ∈ f.source)
-        → Tendsto ((extend f I).to_fun ∘ g) l (𝓝 ((extend f I).to_fun y)) ↔ Tendsto g l (𝓝 y)
-    unfolding Eventuallyᵖ Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    Tendsto-extend-comp_iff {M} f {α} {I} {l} {g} hg {y} hy = (λ h. enc (go h),
-        Tendsto.comp {z = 𝓝 ((extend f I).to_fun y)}
-          (ContinuousAt.tendsto (ContinuousAt-extend f hy)))
-      where
-        v : (u : Set M) (z : α)
-            → z ∈ ((PartialEquiv.symm (extend f I)).to_fun ∘ ((extend f I).to_fun ∘ g)) ⁻¹' u
-            → z ∈ set_of (λ z. g z ∈ᵖ f.source)
-            → z ∈ g ⁻¹' u
-        v u z h2 h1 = (Set.mem-preimage {f = g} {s = u}).1 (
-            rw (extend_left_inv f h1) at (
-              (Set.mem-preimage
-                  {f = (PartialEquiv.symm (extend f I)).to_fun ∘ ((extend f I).to_fun ∘ g)}
-                  {s = u}).0
-                h2))
-
-        go :
-            Tendsto ((extend f I).to_fun ∘ g) l (𝓝 ((extend f I).to_fun y))
-            → (u : Set M) → u ∈ 𝓝 y
-            → u ∈ Filter.map g l
-        go h u hu = Filter.mem-map.1 (
-            Filter.mp_mem {f = l} hg (
-              Filter.mp_mem {f = l}
-                (Filter.mem-map.0 (
-                  Tendsto.comp
-                    {z = 𝓝 ((PartialEquiv.symm (extend f I)).to_fun ((extend f I).to_fun y))}
-                    (ContinuousAt.tendsto (ContinuousAt-extend_symm f hy)) h
-                  ⬝ u
-                  ⬝ subst (λ w. u ∈ 𝓝 w) (sym (extend_left_inv f hy)) hu))
-                (Filter.univ-mem' {f = l} λ z. enc (v u z))))
-
-    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {E : Type ℓ₂} ⦃cE : Coded E⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
-        {H : Type ℓ₄} ⦃cH : Coded H⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ {M' : Type ℓ₆} ⦃cM' : Coded M'⦄
-        {H' : Type ℓ₇} ⦃cH' : Coded H'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-        (f : OpenPartialHomeomorph M H) ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        ⦃tH' : TopologicalSpace H'⦄ ⦃tM' : TopologicalSpace M'⦄ {I : ModelWithCorners 𝕜 E H}
-        {I' : ModelWithCorners 𝕜 E' H'} {s : Set M} {f' : OpenPartialHomeomorph M' H'}
-        {g : M → M'} where
-      pub ContinuousWithinAt-written_in_extend_iff :
-          {y : M} (hy : y ∈ f.source) (hgy : g y ∈ f'.source) (hmaps : MapsTo g s f'.source)
-          → ContinuousWithinAt
-              ((extend f' I').to_fun ∘ g ∘ (PartialEquiv.symm (extend f I)).to_fun)
-              ((PartialEquiv.symm (extend f I)).to_fun ⁻¹' s
-                ∩ Set.range (ModelWithCorners.to_fun' I))
-              ((extend f I).to_fun y)
-            ↔ ContinuousWithinAt g s y
-      unfolding ContinuousWithinAtᵖ Eventuallyᵖ Set Set.inter ◌∈ᵖ◌
-      ContinuousWithinAt-written_in_extend_iff {y} hy hgy hmaps =
-          rw (extend_left_inv f {I = I} hy) (
-            Iff.trans
-              (Tendsto-extend-comp_iff f'
-                {l = 𝓝⟨ (PartialEquiv.symm (extend f I)).to_fun ⁻¹' s
-                    ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-                  ((extend f I).to_fun y)}
-                {g = g ∘ (PartialEquiv.symm (extend f I)).to_fun}
-                (rw (← map-extend-nhds_within {𝕜 = 𝕜} {E = E} f {y = y} hy) (
-                  Eventually.map.1 (
-                    Filter.mp_mem {f = 𝓝⟨ s ⟩ y} {s = s ∩ f.source}
-                      {t = set_of λ x.
-                        (g ∘ (PartialEquiv.symm (extend f I)).to_fun) ((extend f I).to_fun x)
-                        ∈ᵖ f'.source}
-                      (inter-mem-nhds_within s (IsOpen.mem-nhds f.open_source' hy))
-                      (Filter.univ-mem' {f = 𝓝⟨ s ⟩ y} λ z. in_all λ hz.
-                        rw (extend_left_inv {𝕜 = 𝕜} {E = E} f {I = I} {x = z} (hz ⬝₁))
-                          (MapsTo.unfold hmaps z (hz ⬝₀))))))
-                hgy)
-              (rw (← map-extend_symm_nhds_within ⦃n𝕜E = n𝕜E⦄ f {I = I} {s = s} {y = y} hy)
-                (simp Tendsto.map'_iff Iff.rfl)))
-
-      -- If `s ⊆ f.source` and `g x ∈ f'.source` whenever `x ∈ s`, then `g` is continuous on `s` if
-      -- and only if `g` written in charts `extend f I` and
-      -- `extend f' I'` is continuous on
-      -- `extend f I '' s`.
-      pub ContinuousOn-written_in_extend_iff : (hs : s ⊆ f.source) (hmaps : MapsTo g s f'.source)
-          → ContinuousOn
-              ((extend f' I').to_fun ∘ g ∘ (PartialEquiv.symm (extend f I)).to_fun)
-              ((extend f I).to_fun '' s)
-            ↔ ContinuousOn g s
-      unfolding ContinuousOnᵖ ◌≤ᵖ◌
-      ContinuousOn-written_in_extend_iff hs hmaps =
-          let e = extend f I in
-          let F = e.to_fun in
-          let G = (extend f' I').to_fun ∘ g ∘ (PartialEquiv.symm e).to_fun in
-          let B = (x : M) → El (x ∈ᵖ s) → ContinuousWithinAt G (F '' s) (F x) in
-          Iff.trans {B = B}
-            (dec_iff (enc_iff
-                (Set.forall_mem-image {p = ContinuousWithinAt G (F '' s)} {f = F} {s = s})))
-            (dec_iff (
-              enc_iff {P = B} (
-                forall₂_congr λ x hx.
-                  let h = Set.Subset.unfold hs x (dec hx) in
-                  Iff.trans
-                    (continuous_within_at_congr_Set (
-                      simp (← nhds_within-eq_iff_EventuallyEqSet) (
-                        rw (← map-extend-nhds_within-eq-image_of_subset _ h hs)
-                          (map-extend-nhds_within f h))))
-                    (ContinuousWithinAt-written_in_extend_iff h (MapsTo.unfold hmaps x (dec hx))
-                      hmaps))))
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ (f : OpenPartialHomeomorph M H) {I : ModelWithCorners 𝕜 E H} where
-    pub extend-preimage-mem-nhds_of_mem-nhds_within :
-        {s : Set E} {x : M} (hx : x ∈ f.source)
-        (hs : s ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((extend f I).to_fun x))
-        → (extend f I).to_fun ⁻¹' s ∈ 𝓝 x
-    extend-preimage-mem-nhds_of_mem-nhds_within hx hs =
-        Filter.mem-map.0 (rw (← map-extend-nhds f hx) at hs)
-
-    -- Technical lemma ensuring that the preimage under an extended chart of a neighborhood of a
-    -- point in the source is a neighborhood of the preimage, within a set.
-    pub extend-preimage-mem-nhds_within :
-        {s t : Set M} {x : M} (h : x ∈ f.source) (ht : t ∈ 𝓝⟨ s ⟩ x)
-        → (PartialEquiv.symm (extend f I)).to_fun ⁻¹' t
-          ∈ 𝓝⟨ (PartialEquiv.symm (extend f I)).to_fun ⁻¹' s
-                ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-              ((extend f I).to_fun x)
-    extend-preimage-mem-nhds_within h ht =
-        Filter.mem-map.0 (rw (← map-extend_symm_nhds_within f {I = I} h) at ht)
-
-    pub extend-preimage-mem-nhds : {t : Set M} {x : M} (h : x ∈ f.source) (ht : t ∈ 𝓝 x)
-        → (PartialEquiv.symm (extend f I)).to_fun ⁻¹' t ∈ 𝓝 ((extend f I).to_fun x)
-    extend-preimage-mem-nhds h ht =
-        ContinuousAt.preimage-mem-nhds (ContinuousAt-extend_symm f h)
-          (rw (PartialEquiv.left_inv (extend f I) (rw (extend-source f) h)) ht)
-
-    -- Technical lemma to rewrite suitably the preimage of an intersection under an extended chart,
-    -- to bring it into a convenient form to apply derivative lemmas.
-    pub extend-preimage-inter-eq : {s t : Set M}
-        → (PartialEquiv.symm (extend f I)).to_fun ⁻¹' (s ∩ t)
-            ∩ Set.range (ModelWithCorners.to_fun' I)
-          ≡ (PartialEquiv.symm (extend f I)).to_fun ⁻¹' s
-            ∩ Set.range (ModelWithCorners.to_fun' I)
-            ∩ (PartialEquiv.symm (extend f I)).to_fun ⁻¹' t
-    extend-preimage-inter-eq = Set.ext λ x.
-        simp (Set.mem-inter_iff, Set.mem-preimage)
-          (λ h. ((h.0.0, h.1), h.0.1), λ h. ((h.0.0, h.1), h.0.1))
-
-    pub extend_symm_preimage-inter-range-EventuallyEqSet :
-        {s : Set M} {x : M} (hs : s ⊆ f.source) (hx : x ∈ f.source)
-        → (PartialEquiv.symm (extend f I)).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I)
-          =ᶠˢ⟨ 𝓝 ((extend f I).to_fun x) ⟩ (extend f I).to_fun '' s
-    extend_symm_preimage-inter-range-EventuallyEqSet hs hx =
-        nhds_within-eq_iff_EventuallyEqSet.0
-          (sym (map-extend-nhds_within f hx) ∙ map-extend-nhds_within-eq-image_of_subset f hx hs)
-
-  pub extend-prod {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
-      {H : Type ℓ₄} ⦃cH : Coded H⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ {M' : Type ℓ₆} ⦃cM' : Coded M'⦄
-      {H' : Type ℓ₇} ⦃cH' : Coded H'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-      (f : OpenPartialHomeomorph M H) ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-      ⦃tH' : TopologicalSpace H'⦄ ⦃tM' : TopologicalSpace M'⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} (f' : OpenPartialHomeomorph M' H')
-      → extend (prod f f') (ModelWithCorners.prod I I')
-        ≡ PartialEquiv.prod (extend f I) (extend f' I')
-  unfolding ModelWithCorners.prod ModelWithCorners.symm ModelWithCorners.to_fun' extend
-      PartialEquiv.prod Set.prod
-  extend-prod f {I} {I'} f' = simp (prod-to_partial_homeomorph f f') (
-      PartialEquiv.prod_trans f.to_partial_equiv I.to_partial_equiv f'.to_partial_equiv
-        I'.to_partial_equiv)
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Prelude.Topology use interior
+  pub from mathlib.Geometry.Manifold.MFDeriv.Defs use mfderiv
 
 pub mod ModelWithCorners where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ where
-    -- The change of charts from `e` to `e'` in the model vector space `E`.
-    abbrev pub extend_coord_change :
-        (I : ModelWithCorners 𝕜 E H) (e e' : OpenPartialHomeomorph M H) → PartialEquiv E E
-    extend_coord_change I e e' =
-        PartialEquiv.symm (OpenPartialHomeomorph.extend e I) ≫ₚ OpenPartialHomeomorph.extend e' I
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) where
+    mod _ {ν} {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+        (x : M) where
+      unfoldable pub IsInteriorPointᵖ : Ω
+      IsInteriorPointᵖ = (ext_chart_at I x).to_fun x ∈ᵖ Root.interior (Set.range (to_fun' I))
 
-    pub extend_coord_change_symm : {I : ModelWithCorners 𝕜 E H} {e e' : OpenPartialHomeomorph M H}
-        → PartialEquiv.symm (extend_coord_change I e e') ≡ extend_coord_change I e' e
-    unfolding PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-    extend_coord_change_symm = refl
+      -- `p ∈ M` is an interior point of a manifold `M` if and only if its image in the extended
+      -- chart lies in the interior of the model space.
+      abbrev pub IsInteriorPoint : Type 0
+      IsInteriorPoint = El IsInteriorPointᵖ
 
-    pub extend_coord_change-source : {I : ModelWithCorners 𝕜 E H} {e e' : OpenPartialHomeomorph M H}
-        → (extend_coord_change I e e').source
-          ≡ to_fun' I '' (OpenPartialHomeomorph.symm e ≫ₕ e').source
-    unfolding symm OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
-        OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
-        OpenPartialHomeomorph.trans' PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
-        PartialEquiv.trans' PartialHomeomorph.symm Set Set.inter ◌∈ᵖ◌
-    extend_coord_change-source {I} {e} {e'} =
-        rw (OpenPartialHomeomorph.extend-source e', OpenPartialHomeomorph.extend-target e,
-            image-eq I, Set.inter_right_comm _ (Set.range (to_fun' I)) _)
-          unfold OpenPartialHomeomorph.extend in refl
+      unfoldable pub IsBoundaryPointᵖ : Ω
+      IsBoundaryPointᵖ = (ext_chart_at I x).to_fun x ∈ᵖ frontier (Set.range (to_fun' I))
 
-    pub extend_coord_change-target : {I : ModelWithCorners 𝕜 E H} {e e' : OpenPartialHomeomorph M H}
-        → (extend_coord_change I e e').target
-          ≡ to_fun' I '' (OpenPartialHomeomorph.symm e ≫ₕ e').target
-    unfolding OpenPartialHomeomorph.symm OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
-        PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm
-    extend_coord_change-target = extend_coord_change-source
+      -- `p ∈ M` is a boundary point of a manifold `M` if and only if its image in the extended
+      -- chart lies on the boundary of the model space.
+      abbrev pub IsBoundaryPoint : Type 0
+      IsBoundaryPoint = El IsBoundaryPointᵖ
 
-pub mod OpenPartialHomeomorph where
-  pub extend-image-source-inter {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-      (f f' : OpenPartialHomeomorph M H) {I : ModelWithCorners 𝕜 E H}
-      → (extend f I).to_fun '' (f.source ∩ f'.source)
-        ≡ (ModelWithCorners.extend_coord_change I f f').source
-  unfolding symm PartialEquiv.symm PartialHomeomorph.symm
-  extend-image-source-inter f f' =
-      rw ModelWithCorners.extend_coord_change-source
-        (simp extend-coe (simp Set.image-comp (rw trans_source'')))
+    -- The **interior** of a manifold `M` is the set of its interior points.
+    unfoldable pub interior {ν} :
+        (M : Type ν) ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ → Set M
+    interior M = set_of λ x. IsInteriorPointᵖ x
+
+  pub mod IsBoundaryPoint where
+    mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+        ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ}
+        ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ν}
+        ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {x : M} where
+      pub fold :
+          (h : (ext_chart_at I x).to_fun x ∈ frontier (Set.range (to_fun' I))) → IsBoundaryPoint I x
+      unfolding IsBoundaryPointᵖ
+      fold h = h
+
+      pub «unfold» :
+          (h : IsBoundaryPoint I x) → (ext_chart_at I x).to_fun x ∈ frontier (Set.range (to_fun' I))
+      unfolding IsBoundaryPointᵖ
+      «unfold» h = h
+
+  pub mod IsInteriorPoint where
+    mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+        ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ}
+        ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ν}
+        ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {x : M} where
+      pub fold : (h : (ext_chart_at I x).to_fun x ∈ Root.interior (Set.range (to_fun' I)))
+          → IsInteriorPoint I x
+      unfolding IsInteriorPointᵖ
+      fold h = h
+
+      pub «unfold» : (h : IsInteriorPoint I x)
+          → (ext_chart_at I x).to_fun x ∈ Root.interior (Set.range (to_fun' I))
+      unfolding IsInteriorPointᵖ
+      «unfold» h = h
+
+    pub iff {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {x : M}
+        → IsInteriorPoint I x
+          ↔ (ext_chart_at I x).to_fun x ∈ Root.interior (ext_chart_at I x).target
+    unfolding IsInteriorPointᵖ to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.to_fun'
+        PartialEquiv.trans PartialEquiv.trans' Set.Subsetᵖ ext_chart_at ◌≤ᵖ◌
+    iff {H} {I} {x} =
+        let c = chart_at H x in
+        (λ h.
+            OpenPartialHomeomorph.mem-interior-extend-target c {I = I} (mem_chart_target H x)
+              (dec h),
+          Set.Subset.unfold
+            (OpenPartialHomeomorph.interior-extend-target-subset-interior-range c {I = I}) _)
+
+  -- The **boundary** of a manifold `M` is the set of its boundary points.
+  unfoldable pub boundary {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) (M : Type ν) ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+      → Set M
+  boundary I M = set_of λ x. IsBoundaryPointᵖ I x
+
+  pub mod IsBoundaryPoint where
+    pub iff {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {x : M}
+        → IsBoundaryPoint I x ↔ (ext_chart_at I x).to_fun x ∈ frontier (Set.range (to_fun' I))
+    unfolding IsBoundaryPointᵖ
+    iff = Iff.rfl
+
+  pub mod IsInteriorPoint where
+    -- Every point is either an interior or a boundary point.
+    pub or-IsBoundaryPoint {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
+        → IsInteriorPoint I x ∨₁ IsBoundaryPoint I x
+    unfolding IsBoundaryPointᵖ IsInteriorPointᵖ to_fun' OpenPartialHomeomorph.extend
+        PartialEquiv.trans PartialEquiv.trans' ext_chart_at
+    or-IsBoundaryPoint {I} x = by_em (IsInteriorPoint I x) or_inl λ n. or_inr (
+        rw (← closure-sdiff-interior, IsClosed.closure-eq (IsClosed-range I))
+          ((Set.mem-sdiff _).1 (Set.mem-range_self _, n)))
+
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
+    -- A manifold decomposes into interior and boundary.
+    pub interior-union-boundary-eq-univ : interior I M ∪ boundary I M ≡ Set.univ
+    unfolding boundary interior Set ◌∈ᵖ◌
+    interior-union-boundary-eq-univ = Set.eq-univ_of_forall λ x.
+        (Set.mem-union x _ _).1 (Or.imp (λ h. h) (λ h. h) (IsInteriorPoint.or-IsBoundaryPoint x))
+
+    -- The interior and boundary of a manifold `M` are disjoint.
+    pub Disjoint-interior-boundary : Disjoint (interior I M) (boundary I M)
+    unfolding IsBoundaryPointᵖ IsInteriorPointᵖ boundary interior Set ◌∈ᵖ◌
+    Disjoint-interior-boundary = suppose_not λ h. obtain (Set.not-Disjoint_iff.0 h) λ y p.
+        (Set.mem-empty_iff_false ((ext_chart_at I y).to_fun y)).0 (
+          subst (λ S. (ext_chart_at I y).to_fun y ∈ S)
+            (Set.Disjoint.iff_inter-eq-empty.0
+              (Disjoint.interior-frontier {s = Set.range (to_fun' I)}))
+            ((Set.mem-inter_iff _ _ _).1 (p.0, p.1)))
+
+  pub mod IsInteriorPoint where
+    pub iff_not-IsBoundaryPoint {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
+        → IsInteriorPoint I x ↔ ¬ IsBoundaryPoint I x
+    unfolding IsBoundaryPointᵖ IsInteriorPointᵖ
+    iff_not-IsBoundaryPoint x =
+        (λ hi hb. (Set.mem-empty_iff_false _).0 (
+            rw (Set.Disjoint.iff_inter-eq-empty.0 Disjoint.interior-frontier) at
+              ((Set.mem-inter_iff _ _ _).1 (hi, hb))),
+          λ n. or_elim (or-IsBoundaryPoint x) (λ h. h) λ b. absurd (n b))
+
+  pub mod IsBoundaryPoint where
+    pub iff_not-IsInteriorPoint {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
+        → IsBoundaryPoint I x ↔ ¬ IsInteriorPoint I x
+    iff_not-IsInteriorPoint x =
+        let e = IsInteriorPoint.iff_not-IsBoundaryPoint x in
+        (λ b i. e.0 i b, λ n. suppose_not λ nb. n (e.1 nb))
+
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
+    -- The boundary is the complement of the interior.
+    pub compl-interior : (interior I M) ᶜ ≡ boundary I M
+    compl-interior =
+        compl_unique (Set.Disjoint.iff_inter-eq-empty.0 Disjoint-interior-boundary)
+          interior-union-boundary-eq-univ
+
+    -- The interior is the complement of the boundary.
+    pub compl-boundary : (boundary I M) ᶜ ≡ interior I M
+    compl-boundary = rw (← compl-interior, compl-compl)
+
+pub range-mem-nhds-IsInteriorPoint {ℓ κ μ ν} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+    ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {x : M}
+    (h : ModelWithCorners.IsInteriorPoint I x)
+    → Set.range (ModelWithCorners.to_fun' I) ∈ 𝓝 ((ext_chart_at I x).to_fun x)
+unfolding ModelWithCorners.IsInteriorPointᵖ
+range-mem-nhds-IsInteriorPoint {I} h = mem-nhds_iff.1 (
+    ∣ (interior (Set.range (ModelWithCorners.to_fun' I)), (interior-subset, (IsOpen.interior,
+      h))) ∣₁)
+
+-- Class for manifold without boundary. This differs from boundarylessness of the model with
+-- corners, which states that the model with corners maps to the whole model vector space.
+pub record BoundarylessManifold {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
+    (I : ModelWithCorners 𝕜 E H) (M : Type ν) ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃chaHM : ChartedSpace H M⦄ : Type ν where
+  pub is_interior_point'' : (x : M) → ModelWithCorners.IsInteriorPoint I x
+
+abbrev pub BoundarylessManifoldᵖ {ℓ κ μ ν} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) (M : Type ν) ⦃cM : Coded M⦄
+    ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+    → Ω
+BoundarylessManifoldᵖ I M = ⟪ BoundarylessManifold I M ⟫
+
+pub mod BoundarylessManifold where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ where
+    instance abbrev pub encodes {ν} :
+        {I : ModelWithCorners 𝕜 E H} {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄
+        → Enc (BoundarylessManifold I M)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ν} :
+        {I : ModelWithCorners 𝕜 E H} {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄
+        → Mere (BoundarylessManifold I M)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ν} :
+        {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+        {I : ModelWithCorners 𝕜 E H}
+        (is_interior_point' : (x : M) → ModelWithCorners.IsInteriorPoint I x)
+        → BoundarylessManifold I M
+    mk is_interior_point' = record { is_interior_point'' = is_interior_point' }
+
+    pub is_interior_point' {ν} :
+        {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+        {I : ModelWithCorners 𝕜 E H} ⦃i : BoundarylessManifold I M⦄ (x : M)
+        → ModelWithCorners.IsInteriorPoint I x
+    is_interior_point' ⦃i⦄ x = i.is_interior_point'' x
+
+pub from BoundarylessManifold use
+    encodes as BoundarylessManifold-encodes, mere as BoundarylessManifold-mere
 
 pub mod ModelWithCorners where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ where
-    pub extend_coord_change-source-mem-nhds_within :
-        {I : ModelWithCorners 𝕜 E H} {e e' : OpenPartialHomeomorph M H} {x : E}
-        (hx : x ∈ (extend_coord_change I e e').source)
-        → (extend_coord_change I e e').source ∈ 𝓝⟨ Set.range (to_fun' I) ⟩ x
-    unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
-    extend_coord_change-source-mem-nhds_within {I} {e} {e'} hx = rw extend_coord_change-source (
-        obtain (out_ex (rw extend_coord_change-source at hx)) λ y hy. rw (← out_eq (hy ⬝₁)) (
-          image-mem-nhds_within I (
-            IsOpen.mem-nhds
-              (OpenPartialHomeomorph.IsOpen-source (OpenPartialHomeomorph.symm e ≫ₕ e')) (hy ⬝₀))))
-
-    pub extend_coord_change-source-mem-nhds_within' :
-        {I : ModelWithCorners 𝕜 E H} {e e' : OpenPartialHomeomorph M H} {x : M} (hxe : x ∈ e.source)
-        (hxe' : x ∈ e'.source)
-        → (extend_coord_change I e e').source
-          ∈ 𝓝⟨ Set.range (to_fun' I) ⟩ ((OpenPartialHomeomorph.extend e I).to_fun x)
-    unfolding Set.Unwrapᵖ Set.inter ◌∈ᵖ◌
-    extend_coord_change-source-mem-nhds_within' {e} {e'} hxe hxe' =
-        extend_coord_change-source-mem-nhds_within (
-          rw (← OpenPartialHomeomorph.extend-image-source-inter e e')
-            (Set.mem-image_of_mem _ (in_and hxe hxe')))
-
-    pub UniqueDiffOn-extend_coord_change-source :
-        {I : ModelWithCorners 𝕜 E H} {e e' : OpenPartialHomeomorph M H}
-        → UniqueDiffOn 𝕜 (extend_coord_change I e e').source
-    unfolding OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
-        OpenPartialHomeomorph.symm OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
-        PartialEquiv.symm PartialHomeomorph.symm
-    UniqueDiffOn-extend_coord_change-source {I} {e} {e'} =
-        rw (extend_coord_change-source, image-eq)
-          (UniqueDiffOn-preimage I (
-            OpenPartialHomeomorph.IsOpen-inter-preimage_symm e
-              (OpenPartialHomeomorph.IsOpen-source e')))
-
-    pub UniqueDiffOn-extend_coord_change-target :
-        {I : ModelWithCorners 𝕜 E H} {e e' : OpenPartialHomeomorph M H}
-        → UniqueDiffOn 𝕜 (extend_coord_change I e e').target
-    UniqueDiffOn-extend_coord_change-target =
-        rw (← extend_coord_change_symm, PartialEquiv.symm_target)
-          UniqueDiffOn-extend_coord_change-source
-
-    pub ContDiffOn-extend_coord_change :
-        ⦃chaHM : ChartedSpace H M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
-        {e e' : OpenPartialHomeomorph M H} (he : e ∈ IsManifold.maximal_atlas I n M)
-        (he' : e' ∈ IsManifold.maximal_atlas I n M)
-        → ContDiffOn 𝕜 n (extend_coord_change I e e').to_fun (extend_coord_change I e e').source
-    unfolding IsManifold.maximal_atlas symm to_fun' OpenPartialHomeomorph.extend
-        OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
-        OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
-        OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm
-        PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Pregroupoid.groupoid Set
-        Set.Unwrapᵖ cont_diff_groupoid cont_diff_pregroupoid
-    ContDiffOn-extend_coord_change {I} he he' =
-        rw (extend_coord_change-source, image-eq I)
-          (StructureGroupoid.compatible_of_mem-maximal_atlas he he' ⬝₀)
-
-    mod _ ⦃chaHM : ChartedSpace H M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
-        {e e' : OpenPartialHomeomorph M H} where
-      pub ContDiffWithinAt-extend_coord_change :
-          (he : e ∈ IsManifold.maximal_atlas I n M) (he' : e' ∈ IsManifold.maximal_atlas I n M)
-          {x : E} (hx : x ∈ (extend_coord_change I e e').source)
-          → ContDiffWithinAt 𝕜 n (extend_coord_change I e e').to_fun (Set.range (to_fun' I)) x
-      ContDiffWithinAt-extend_coord_change he he' {x} hx =
-          ContDiffWithinAt.mono_of_mem-nhds_within
-            (ContDiffOn.unfold (ContDiffOn-extend_coord_change he he') x hx)
-            (extend_coord_change-source-mem-nhds_within hx)
-
-      pub ContDiffWithinAt-extend_coord_change' :
-          (he : e ∈ IsManifold.maximal_atlas I n M) (he' : e' ∈ IsManifold.maximal_atlas I n M)
-          {x : M} (hxe : x ∈ e.source) (hxe' : x ∈ e'.source)
-          → ContDiffWithinAt 𝕜 n
-              (extend_coord_change I e e').to_fun
-              (Set.range (to_fun' I))
-              ((OpenPartialHomeomorph.extend e I).to_fun x)
-      unfolding Set.Unwrapᵖ Set.inter ◌∈ᵖ◌
-      ContDiffWithinAt-extend_coord_change' he he' hxe hxe' =
-          ContDiffWithinAt-extend_coord_change he he' (
-            rw (← OpenPartialHomeomorph.extend-image-source-inter e e')
-              (Set.mem-image_of_mem _ (in_and hxe hxe')))
-
-      pub ContDiffOn-extend_coord_change_symm :
-          (he : e ∈ IsManifold.maximal_atlas I n M) (he' : e' ∈ IsManifold.maximal_atlas I n M)
-          → ContDiffOn 𝕜 n
-              (PartialEquiv.symm (extend_coord_change I e e')).to_fun
-              (extend_coord_change I e e').target
-      unfolding PartialEquiv.trans PartialEquiv.trans'
-      ContDiffOn-extend_coord_change_symm he he' = search ContDiffOn-extend_coord_change
-
-      pub IsInvertible-fderiv_within-extend_coord_change :
-          (hn : n ≢ 𝟘) (he : e ∈ IsManifold.maximal_atlas I n M)
-          (he' : e' ∈ IsManifold.maximal_atlas I n M) {x : E}
-          (hx : x ∈ (extend_coord_change I e e').source)
-          → ContinuousLinearMap.IsInvertible (
-              fderiv_within 𝕜
-                (extend_coord_change I e e').to_fun
-                (extend_coord_change I e e').source
-                x)
-      IsInvertible-fderiv_within-extend_coord_change hn he he' {x} hx =
-          let φ = extend_coord_change I e e' in
-          let hy = PartialEquiv.map-source φ hx in
-          let hl = PartialEquiv.left_inv φ hx in
-          let hd =
-            ContDiffWithinAt.differentiable_within_at
-              (ContDiffOn.unfold (ContDiffOn-extend_coord_change he he') x hx) hn in
-          let hi =
-            ContDiffWithinAt.differentiable_within_at
-              (ContDiffOn.unfold (ContDiffOn-extend_coord_change_symm he he') _ hy) hn in
-          let hs = UniqueDiffOn.unfold UniqueDiffOn-extend_coord_change-source x hx in
-          let ht = UniqueDiffOn.unfold UniqueDiffOn-extend_coord_change-target _ hy in
-          ContinuousLinearMap.IsInvertible.of_inverse
-            (sym (
-                rw hl at
-                  (fderiv_within-comp _ (rw (← hl) at hd) hi (PartialEquiv.MapsTo-symm φ) ht))
-              ∙ fderiv_within_congr' (RightInvOn.eq_on (PartialEquiv.right_inv_on φ)) hy
-              ∙ fderiv_within-id ht)
-            (rw (← fderiv_within-comp _ hi hd (PartialEquiv.maps_to φ) hs,
-              fderiv_within_congr' (LeftInvOn.eq_on (PartialEquiv.left_inv_on φ)) hx,
-              fderiv_within-id hs))
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-    {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄ where
-  -- The preferred extended chart on a manifold with corners around a point `x`, from a neighborhood
-  -- of `x` to the model vector space.
-  unfoldable pub ext_chart_at :
-      (I : ModelWithCorners 𝕜 E H) ⦃chaHM : ChartedSpace H M⦄ (x : M) → PartialEquiv M E
-  ext_chart_at I x = OpenPartialHomeomorph.extend (chart_at H x) I
-
-  pub ext_chart_at-coe : ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-      → (ext_chart_at I x).to_fun ≡ ModelWithCorners.to_fun' I ∘ ⟦ chart_at H x ⟧ʰ
-  unfolding ModelWithCorners.to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.to_fun'
-      PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-  ext_chart_at-coe x = refl
-
-  pub ext_chart_at-coe_symm : ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-      → (PartialEquiv.symm (ext_chart_at I x)).to_fun
-        ≡ ⟦ OpenPartialHomeomorph.symm (chart_at H x) ⟧ʰ ∘ (ModelWithCorners.symm I).to_fun
-  unfolding ModelWithCorners.symm OpenPartialHomeomorph.extend OpenPartialHomeomorph.symm
-      OpenPartialHomeomorph.to_fun' PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-      PartialHomeomorph.symm ext_chart_at
-  ext_chart_at-coe_symm x = refl
-
-  pub ext_chart_at-source : (I : ModelWithCorners 𝕜 E H) ⦃chaHM : ChartedSpace H M⦄ (x : M)
-      → (ext_chart_at I x).source ≡ (chart_at H x).source
-  unfolding ext_chart_at
-  ext_chart_at-source I x = simp OpenPartialHomeomorph.extend-source
-
-  pub mem-ext_chart_at-source : ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-      → x ∈ (ext_chart_at I x).source
-  mem-ext_chart_at-source {I} x = rw (ext_chart_at-source I x) (mem_chart_source H x)
-
-  pub mem-ext_chart_at-target : ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-      → (ext_chart_at I x).to_fun x ∈ (ext_chart_at I x).target
-  mem-ext_chart_at-target x = search (mem-ext_chart_at-source, PartialEquiv.map-source)
-
-  pub ext_chart_at-target : (I : ModelWithCorners 𝕜 E H) ⦃chaHM : ChartedSpace H M⦄ (x : M)
-      → (ext_chart_at I x).target
-        ≡ (ModelWithCorners.symm I).to_fun ⁻¹' (chart_at H x).target
-          ∩ Set.range (ModelWithCorners.to_fun' I)
-  unfolding ext_chart_at
-  ext_chart_at-target I x = simp OpenPartialHomeomorph.extend-target
-
-pub mod UniqueDiffOn where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ where
-    pub ext_chart_at-target : ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-        → UniqueDiffOn 𝕜 (ext_chart_at I x).target
-    ext_chart_at-target {I} x = rw (Up.ExtChartAt.ext_chart_at-target I x) (
-        ModelWithCorners.UniqueDiffOn-preimage I
-          (OpenPartialHomeomorph.IsOpen-target (chart_at H x)))
-
-pub mod IsOpen where
-  pub ext_chart_at-source {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-      → IsOpen (ext_chart_at I x).source
-  unfolding ext_chart_at
-  ext_chart_at-source x = search OpenPartialHomeomorph.IsOpen-extend-source
-
-pub mod UniqueDiffWithinAt where
-  pub ext_chart_at-target {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-      → UniqueDiffWithinAt 𝕜 (ext_chart_at I x).target ((ext_chart_at I x).to_fun x)
-  ext_chart_at-target x =
-      UniqueDiffOn.unfold (UniqueDiffOn.ext_chart_at-target x) _ (mem-ext_chart_at-target x)
-
-pub mod ContinuousAt where
-  pub ext_chart_at' {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {x x' : M}
-      (h : x' ∈ (Up.ExtChartAt.ext_chart_at I x).source)
-      → ContinuousAt (Up.ExtChartAt.ext_chart_at I x).to_fun x'
-  unfolding Up.ExtChartAt.ext_chart_at
-  ext_chart_at' {H} {I} {x} h =
-      OpenPartialHomeomorph.ContinuousAt-extend (chart_at H x) (rw (ext_chart_at-source I x) at h)
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-    {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-  pub ext_chart_at_to_inv :
-      (x : M) → (PartialEquiv.symm (ext_chart_at I x)).to_fun ((ext_chart_at I x).to_fun x) ≡ x
-  ext_chart_at_to_inv x = search (mem-ext_chart_at-source, PartialEquiv.left_inv)
-
-  pub ext_chart_at-source-mem-nhds' :
-      {x x' : M} (h : x' ∈ (ext_chart_at I x).source) → (ext_chart_at I x).source ∈ 𝓝 x'
-  unfolding Set ext_chart_at
-  ext_chart_at-source-mem-nhds' h =
-      grind (ext_chart_at-source, OpenPartialHomeomorph.extend-source-mem-nhds)
-
-  pub ext_chart_at-source-mem-nhds : (x : M) → (ext_chart_at I x).source ∈ 𝓝 x
-  ext_chart_at-source-mem-nhds x = search (mem-ext_chart_at-source, ext_chart_at-source-mem-nhds')
-
-  pub ext_chart_at-source-mem-nhds_within' :
-      {s : Set M} {x x' : M} (h : x' ∈ (ext_chart_at I x).source)
-      → (ext_chart_at I x).source ∈ 𝓝⟨ s ⟩ x'
-  ext_chart_at-source-mem-nhds_within' h =
-      search (ext_chart_at-source-mem-nhds', mem-nhds_within_of_mem-nhds)
-
-  pub ext_chart_at-source-mem-nhds_within :
-      {s : Set M} (x : M) → (ext_chart_at I x).source ∈ 𝓝⟨ s ⟩ x
-  ext_chart_at-source-mem-nhds_within x =
-      search (ext_chart_at-source-mem-nhds, mem-nhds_within_of_mem-nhds)
-
-  pub map-ext_chart_at-nhds' : {x y : M} (hy : y ∈ (ext_chart_at I x).source)
-      → Filter.map (ext_chart_at I x).to_fun (𝓝 y)
-        ≡ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun y)
-  unfolding ext_chart_at
-  map-ext_chart_at-nhds' {x} hy =
-      OpenPartialHomeomorph.map-extend-nhds (chart_at H x) (rw (ext_chart_at-source I x) at hy)
-
-  pub map-ext_chart_at-nhds : (x : M)
-      → Filter.map (ext_chart_at I x).to_fun (𝓝 x)
-        ≡ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x)
-  map-ext_chart_at-nhds x = search (mem-ext_chart_at-source, map-ext_chart_at-nhds')
-
-  pub map-ext_chart_at-nhds_of_Boundaryless : ⦃bouI : ModelWithCorners.Boundaryless I⦄ (x : M)
-      → Filter.map (ext_chart_at I x).to_fun (𝓝 x) ≡ 𝓝 ((ext_chart_at I x).to_fun x)
-  unfolding ext_chart_at
-  map-ext_chart_at-nhds_of_Boundaryless x =
-      OpenPartialHomeomorph.map-extend-nhds_of_Boundaryless (chart_at H x) (mem_chart_source H x)
-
-  pub ext_chart_at-image-nhds-mem-nhds_of_mem-interior-range :
-      {x y : M} (hx : y ∈ (ext_chart_at I x).source)
-      (h'x : (ext_chart_at I x).to_fun y ∈ interior (Set.range (ModelWithCorners.to_fun' I)))
-      {s : Set M} (h : s ∈ 𝓝 y)
-      → (ext_chart_at I x).to_fun '' s ∈ 𝓝 ((ext_chart_at I x).to_fun y)
-  unfolding ext_chart_at
-  ext_chart_at-image-nhds-mem-nhds_of_mem-interior-range {x} hx h'x h =
-      OpenPartialHomeomorph.extend-image-nhds-mem-nhds_of_mem-interior-range (chart_at H x)
-        (rw (ext_chart_at-source I x) at hx) h'x h
-
-  pub ext_chart_at-image-nhds-mem-nhds_of_Boundaryless :
-      {s : Set M} ⦃bouI : ModelWithCorners.Boundaryless I⦄ {x : M} (hx : s ∈ 𝓝 x)
-      → (ext_chart_at I x).to_fun '' s ∈ 𝓝 ((ext_chart_at I x).to_fun x)
-  unfolding ext_chart_at
-  ext_chart_at-image-nhds-mem-nhds_of_Boundaryless {x} hx =
-      OpenPartialHomeomorph.extend-image-nhds-mem-nhds_of_Boundaryless (chart_at H x)
-        (mem_chart_source H x) hx
-
-  pub ext_chart_at-target-mem-nhds_within' : {x y : M} (hy : y ∈ (ext_chart_at I x).source)
-      → (ext_chart_at I x).target
-        ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun y)
-  unfolding ext_chart_at
-  ext_chart_at-target-mem-nhds_within' {x} hy =
-      OpenPartialHomeomorph.extend-target-mem-nhds_within (chart_at H x)
-        (rw (ext_chart_at-source I x) at hy)
-
-  pub ext_chart_at-target-mem-nhds_within : (x : M)
-      → (ext_chart_at I x).target
-        ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x)
-  ext_chart_at-target-mem-nhds_within x =
-      ext_chart_at-target-mem-nhds_within' (mem-ext_chart_at-source x)
-
-  pub ext_chart_at-target-mem-nhds_within_of_mem :
-      {x : M} {y : E} (hy : y ∈ (ext_chart_at I x).target)
-      → (ext_chart_at I x).target ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ y
-  ext_chart_at-target-mem-nhds_within_of_mem {x} hy =
-      rw (← PartialEquiv.right_inv (ext_chart_at I x) hy)
-        (ext_chart_at-target-mem-nhds_within' (PartialEquiv.map-target (ext_chart_at I x) hy))
-
-  pub ext_chart_at-target-union-compl-range-mem-nhds_of_mem :
-      {y : E} {x : M} (hy : y ∈ (ext_chart_at I x).target)
-      → (ext_chart_at I x).target ∪ (Set.range (ModelWithCorners.to_fun' I)) ᶜ ∈ 𝓝 y
-  ext_chart_at-target-union-compl-range-mem-nhds_of_mem {y} hy =
-      rw (← nhds_within-univ y, ← Set.union-compl_self (Set.range (ModelWithCorners.to_fun' I)),
-          nhds_within-union)
-        (Filter.union-mem-sup (ext_chart_at-target-mem-nhds_within_of_mem hy) self_mem-nhds_within)
-
-pub mod IsOpen where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-    -- If we're boundaryless, `ext_chart_at` has open target
-    pub ext_chart_at-target :
-        ⦃bouI : ModelWithCorners.Boundaryless I⦄ (x : M) → IsOpen (ext_chart_at I x).target
-    ext_chart_at-target x =
-        rw (Up.ExtChartAt.ext_chart_at-target I x, ModelWithCorners.range-eq-univ I, Set.inter-univ)
-          (IsOpen.preimage (ModelWithCorners.Continuous-symm I)
-            (OpenPartialHomeomorph.IsOpen-target (chart_at H x)))
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-    {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-  -- If we're boundaryless, `(ext_chart_at I x).target` is a neighborhood of the key point
-  pub ext_chart_at-target-mem-nhds : ⦃bouI : ModelWithCorners.Boundaryless I⦄ (x : M)
-      → (ext_chart_at I x).target ∈ 𝓝 ((ext_chart_at I x).to_fun x)
-  ext_chart_at-target-mem-nhds x =
-      rw (← nhds_within-univ ((ext_chart_at I x).to_fun x), ← ModelWithCorners.range-eq-univ I)
-        (ext_chart_at-target-mem-nhds_within x)
-
-  -- If we're boundaryless, `(ext_chart_at I x).target` is a neighborhood of any of its points
-  pub ext_chart_at-target-mem-nhds' :
-      ⦃bouI : ModelWithCorners.Boundaryless I⦄ {x : M} {y : E} (m : y ∈ (ext_chart_at I x).target)
-      → (ext_chart_at I x).target ∈ 𝓝 y
-  ext_chart_at-target-mem-nhds' m = search (IsOpen.ext_chart_at-target, IsOpen.mem-nhds)
-
-  pub ext_chart_at-target-subset-range :
-      (x : M) → (ext_chart_at I x).target ⊆ Set.range (ModelWithCorners.to_fun' I)
-  unfolding OpenPartialHomeomorph.extend PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-  ext_chart_at-target-subset-range x =
-      let h : (ext_chart_at I x).target ⊆ I.to_partial_equiv.target = Set.inter-subset_left in
-      subst (λ T. (ext_chart_at I x).target ⊆ T) (ModelWithCorners.target-eq I) h
-
-  -- Around the image of a point in the source, the neighborhoods are the same
-  -- within `(ext_chart_at I x).target` and within `range I`.
-  pub nhds_within-ext_chart_at-target-eq' : {x y : M} (hy : y ∈ (ext_chart_at I x).source)
-      → 𝓝⟨ (ext_chart_at I x).target ⟩ ((ext_chart_at I x).to_fun y)
-        ≡ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun y)
-  unfolding ext_chart_at
-  nhds_within-ext_chart_at-target-eq' {x} hy =
-      OpenPartialHomeomorph.nhds_within-extend-target-eq (chart_at H x)
-        (rw (ext_chart_at-source I x) at hy)
-
-  -- Around a point in the target, the neighborhoods are the same within `(ext_chart_at I x).target`
-  -- and within `range I`.
-  pub nhds_within-ext_chart_at-target-eq_of_mem :
-      {x : M} {z : E} (hz : z ∈ (ext_chart_at I x).target)
-      → 𝓝⟨ (ext_chart_at I x).target ⟩ z ≡ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ z
-  nhds_within-ext_chart_at-target-eq_of_mem {x} hz =
-      rw (← PartialEquiv.right_inv (ext_chart_at I x) hz)
-        (nhds_within-ext_chart_at-target-eq' (PartialEquiv.map-target (ext_chart_at I x) hz))
-
-  -- Around the image of the base point, the neighborhoods are the same
-  -- within `(ext_chart_at I x).target` and within `range I`.
-  pub nhds_within-ext_chart_at-target-eq : (x : M)
-      → 𝓝⟨ (ext_chart_at I x).target ⟩ ((ext_chart_at I x).to_fun x)
-        ≡ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x)
-  nhds_within-ext_chart_at-target-eq x =
-      search (mem-ext_chart_at-source, nhds_within-ext_chart_at-target-eq')
-
-  -- Around the image of a point in the source, `(ext_chart_at I x).target` and `range I`
-  -- coincide locally.
-  pub ext_chart_at-target-EventuallyEqSet' : {x y : M} (hy : y ∈ (ext_chart_at I x).source)
-      → (ext_chart_at I x).target
-        =ᶠˢ⟨ 𝓝 ((ext_chart_at I x).to_fun y) ⟩ Set.range (ModelWithCorners.to_fun' I)
-  ext_chart_at-target-EventuallyEqSet' hy =
-      grind (nhds_within-ext_chart_at-target-eq', nhds_within-eq_iff_EventuallyEqSet)
-
-  -- Around a point in the target, `(ext_chart_at I x).target` and `range I` coincide locally.
-  pub ext_chart_at-target-EventuallyEqSet_of_mem :
-      {x : M} {z : E} (hz : z ∈ (ext_chart_at I x).target)
-      → (ext_chart_at I x).target =ᶠˢ⟨ 𝓝 z ⟩ Set.range (ModelWithCorners.to_fun' I)
-  ext_chart_at-target-EventuallyEqSet_of_mem hz =
-      grind (nhds_within-ext_chart_at-target-eq_of_mem, nhds_within-eq_iff_EventuallyEqSet)
-
-  -- Around the image of the base point, `(ext_chart_at I x).target` and `range I` coincide locally.
-  pub ext_chart_at-target-EventuallyEqSet : {x : M}
-      → (ext_chart_at I x).target
-        =ᶠˢ⟨ 𝓝 ((ext_chart_at I x).to_fun x) ⟩ Set.range (ModelWithCorners.to_fun' I)
-  ext_chart_at-target-EventuallyEqSet {x} =
-      nhds_within-eq_iff_EventuallyEqSet.0 (nhds_within-ext_chart_at-target-eq x)
-
-pub mod MapsTo where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-    pub ext_chart_at : {s : Set M} {x : M} (hs : s ⊆ (chart_at H x).source)
-        → MapsTo (Up.ExtChartAt.ext_chart_at I x).to_fun s (
-            (PartialEquiv.symm (Up.ExtChartAt.ext_chart_at I x)).to_fun ⁻¹' s
-            ∩ Set.range (ModelWithCorners.to_fun' I))
-    unfolding Up.ExtChartAt.ext_chart_at
-    ext_chart_at hs = search OpenPartialHomeomorph.MapsTo-extend
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-    pub ext_chart_at : (x : M)
-        → ContinuousOn
-            (Up.ExtChartAt.ext_chart_at I x).to_fun
-            (Up.ExtChartAt.ext_chart_at I x).source
-    unfolding Up.ExtChartAt.ext_chart_at
-    ext_chart_at x = OpenPartialHomeomorph.ContinuousOn-extend _
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-    pub ext_chart_at : (x : M) → ContinuousAt (Up.ExtChartAt.ext_chart_at I x).to_fun x
-    ext_chart_at x = ContinuousAt.ext_chart_at' (mem-ext_chart_at-source x)
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-    pub ext_chart_at_symm'' : {x : M} {y : E} (h : y ∈ (Up.ExtChartAt.ext_chart_at I x).target)
-        → ContinuousAt (PartialEquiv.symm (Up.ExtChartAt.ext_chart_at I x)).to_fun y
-    unfolding Up.ExtChartAt.ext_chart_at
-    ext_chart_at_symm'' h = OpenPartialHomeomorph.ContinuousAt-extend_symm' _ h
-
-    pub ext_chart_at_symm' : {x x' : M} (h : x' ∈ (Up.ExtChartAt.ext_chart_at I x).source)
-        → ContinuousAt
-            (PartialEquiv.symm (Up.ExtChartAt.ext_chart_at I x)).to_fun
-            ((Up.ExtChartAt.ext_chart_at I x).to_fun x')
-    ext_chart_at_symm' {x} h =
-        ext_chart_at_symm'' (PartialEquiv.map-source (Up.ExtChartAt.ext_chart_at I x) h)
-
-    pub ext_chart_at_symm : (x : M)
-        → ContinuousAt
-            (PartialEquiv.symm (Up.ExtChartAt.ext_chart_at I x)).to_fun
-            ((Up.ExtChartAt.ext_chart_at I x).to_fun x)
-    ext_chart_at_symm x = ext_chart_at_symm' (mem-ext_chart_at-source x)
-
-pub mod ContinuousOn where
-  pub ext_chart_at_symm {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-      → ContinuousOn
-          (PartialEquiv.symm (Up.ExtChartAt.ext_chart_at I x)).to_fun
-          (Up.ExtChartAt.ext_chart_at I x).target
-  ext_chart_at_symm x =
-      fold λ y hy. ContinuousAt.continuous_within_at (ContinuousAt.ext_chart_at_symm'' hy)
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-    {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄ where
-  pub ext_chart_at-target-subset-closure-interior :
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {x : M}
-      → (ext_chart_at I x).target ⊆ closure (interior (ext_chart_at I x).target)
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  ext_chart_at-target-subset-closure-interior {I} {x} = dec (
-      Set.Subset.fold λ y hy. mem-closure_iff_nhds.1 λ t ht.
-        obtain
-          (Set.Nonempty.unfold (
-            mem-closure_iff_nhds.0
-              (Set.Subset.unfold (ModelWithCorners.range-subset-closure-interior I) y
-                (Set.Subset.unfold (ext_chart_at-target-subset-range x) y hy))
-              _ (Filter.inter-mem ht (ext_chart_at-target-union-compl-range-mem-nhds_of_mem hy))))
-          λ z hz.
-            let p = (Set.mem-inter_iff _ _ _).0 hz in
-            let q = (Set.mem-inter_iff _ _ _).0 p.0 in
-            let zr = Set.Subset.unfold interior-subset z p.1 in
-            let h''z : z ∈ (ext_chart_at I x).target =
-              or_elim ((Set.mem-union _ _ _).0 q.1) (λ a. a)
-                λ b. absurd ((Set.mem-compl_iff _ _).0 b zr) in
-            Set.Nonempty.fold (
-              ∣ (z,
-                (Set.mem-inter_iff _ _ _).1 (q.0,
-                  Filter.EventuallyEqSet.mem-interior
-                    (Filter.EventuallyEqSet.symm (ext_chart_at-target-EventuallyEqSet_of_mem h''z))
-                    p.1)) ∣₁))
-
-  pub interior-ext_chart_at-target-Nonempty :
-      (I : ModelWithCorners 𝕜 E H) ⦃chaHM : ChartedSpace H M⦄ (x : M)
-      → Set.Nonempty (interior (ext_chart_at I x).target)
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  interior-ext_chart_at-target-Nonempty I x = Classical.by_contradiction λ n.
-      let h = ext_chart_at-target-subset-closure-interior {I = I} in
-      let e = Set.not-Nonempty_iff_eq-empty.0 n in
-      (Set.mem-empty_iff_false _).0
-        (rw (e, closure-empty) at (Set.Subset.unfold h _ (mem-ext_chart_at-target x)))
-
-  pub ext_chart_at-mem-closure-interior :
-      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {s : Set M} {x₀ x : M}
-      (hx : x ∈ closure (interior s)) (h'x : x ∈ (ext_chart_at I x₀).source)
-      → (ext_chart_at I x₀).to_fun x
-        ∈ closure (interior
-            ((PartialEquiv.symm (ext_chart_at I x₀)).to_fun ⁻¹' s ∩ (ext_chart_at I x₀).target))
-  unfolding Set Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  ext_chart_at-mem-closure-interior {I} {s} {x₀} {x} hx h'x =
-      let e = ext_chart_at I x₀ in
-      let f = e.to_fun in
-      let g = (PartialEquiv.symm e).to_fun in
-      mem-closure_iff.1 (
-        rw interior-inter (
-          simp (← Set.inter_assoc) λ o oo ho.
-            obtain
-              (out_ex (
-                mem-closure_iff_nhds.0 hx (f ⁻¹' o ∩ e.source) (
-                  Filter.inter-mem {f = 𝓝 x}
-                    (ContinuousAt.preimage-mem-nhds {t = o} (ContinuousAt.ext_chart_at' h'x)
-                      (IsOpen.mem-nhds oo ho))
-                    (IsOpen.mem-nhds (IsOpen.ext_chart_at-source x₀) h'x))))
-              λ y h.
-                let (l, ys) = out_and h in
-                let (yo, hy) = out_and l in
-                let A : interior (g ⁻¹' s) ∈ 𝓝 (f y) = interior-mem-nhds.1 (
-                  ContinuousAt.preimage-mem-nhds {t = s} (ContinuousAt.ext_chart_at_symm' hy)
-                    (rw (PartialEquiv.left_inv _ hy) (mem-interior_iff_mem-nhds.0 ys))) in
-                mem-closure_iff_nhds.0
-                  (Set.Subset.unfold ext_chart_at-target-subset-closure-interior (f y)
-                    (PartialEquiv.map-source e hy))
-                  (o ∩ interior (g ⁻¹' s))
-                  (Filter.inter-mem {f = 𝓝 (f y)} (IsOpen.mem-nhds oo yo) A)))
-
-pub mod IsOpen where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x : M)
-      {s : Set E} (hs : IsOpen s) where
-    pub ext_chart_at-preimage' :
-        IsOpen ((ext_chart_at I x).source ∩ (ext_chart_at I x).to_fun ⁻¹' s)
-    unfolding ext_chart_at
-    ext_chart_at-preimage' = OpenPartialHomeomorph.IsOpen-extend-preimage' _ hs
-
-    pub ext_chart_at-preimage : IsOpen ((chart_at H x).source ∩ (ext_chart_at I x).to_fun ⁻¹' s)
-    ext_chart_at-preimage = rw (← Up.ExtChartAt.ext_chart_at-source I x) ext_chart_at-preimage'
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-    {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
-  pub map-ext_chart_at-nhds_within-eq-image' :
-      {s : Set M} {x y : M} (hy : y ∈ (ext_chart_at I x).source)
-      → Filter.map (ext_chart_at I x).to_fun (𝓝⟨ s ⟩ y)
-        ≡ 𝓝⟨ (ext_chart_at I x).to_fun '' ((ext_chart_at I x).source ∩ s) ⟩
-            ((ext_chart_at I x).to_fun y)
-  unfolding ext_chart_at
-  map-ext_chart_at-nhds_within-eq-image' {x} hy =
-      OpenPartialHomeomorph.map-extend-nhds_within-eq-image _ (rw (ext_chart_at-source I x) at hy)
-
-  pub map-ext_chart_at-nhds_within-eq-image : {s : Set M} (x : M)
-      → Filter.map (ext_chart_at I x).to_fun (𝓝⟨ s ⟩ x)
-        ≡ 𝓝⟨ (ext_chart_at I x).to_fun '' ((ext_chart_at I x).source ∩ s) ⟩
-            ((ext_chart_at I x).to_fun x)
-  map-ext_chart_at-nhds_within-eq-image x =
-      map-ext_chart_at-nhds_within-eq-image' (mem-ext_chart_at-source x)
-
-  pub map-ext_chart_at-nhds_within' : {s : Set M} {x y : M} (hy : y ∈ (ext_chart_at I x).source)
-      → Filter.map (ext_chart_at I x).to_fun (𝓝⟨ s ⟩ y)
-        ≡ 𝓝⟨ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-            ((ext_chart_at I x).to_fun y)
-  unfolding ext_chart_at
-  map-ext_chart_at-nhds_within' {x} hy =
-      OpenPartialHomeomorph.map-extend-nhds_within _ (rw (ext_chart_at-source I x) at hy)
-
-  pub map-ext_chart_at-nhds_within : {s : Set M} (x : M)
-      → Filter.map (ext_chart_at I x).to_fun (𝓝⟨ s ⟩ x)
-        ≡ 𝓝⟨ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-            ((ext_chart_at I x).to_fun x)
-  map-ext_chart_at-nhds_within x = map-ext_chart_at-nhds_within' (mem-ext_chart_at-source x)
-
-  pub map-ext_chart_at_symm_nhds_within' :
-      {s : Set M} {x y : M} (hy : y ∈ (ext_chart_at I x).source)
-      → Filter.map (PartialEquiv.symm (ext_chart_at I x)).to_fun (
-          𝓝⟨ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-            ((ext_chart_at I x).to_fun y))
-        ≡ 𝓝⟨ s ⟩ y
-  unfolding ext_chart_at
-  map-ext_chart_at_symm_nhds_within' {x} hy =
-      OpenPartialHomeomorph.map-extend_symm_nhds_within (chart_at H x)
-        (rw (ext_chart_at-source I x) at hy)
-
-  pub map-ext_chart_at_symm_nhds_within-range' : {x y : M} (hy : y ∈ (ext_chart_at I x).source)
-      → Filter.map
-          (PartialEquiv.symm (ext_chart_at I x)).to_fun
-          (𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun y))
-        ≡ 𝓝 y
-  unfolding ext_chart_at
-  map-ext_chart_at_symm_nhds_within-range' {x} hy =
-      OpenPartialHomeomorph.map-extend_symm_nhds_within-range (chart_at H x)
-        (rw (ext_chart_at-source I x) at hy)
-
-  pub map-ext_chart_at_symm_nhds_within : {s : Set M} (x : M)
-      → Filter.map (PartialEquiv.symm (ext_chart_at I x)).to_fun (
-          𝓝⟨ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-            ((ext_chart_at I x).to_fun x))
-        ≡ 𝓝⟨ s ⟩ x
-  map-ext_chart_at_symm_nhds_within x =
-      search (map-ext_chart_at_symm_nhds_within', mem-ext_chart_at-source)
-
-  pub map-ext_chart_at_symm_nhds_within-range : (x : M)
-      → Filter.map
-          (PartialEquiv.symm (ext_chart_at I x)).to_fun
-          (𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x))
-        ≡ 𝓝 x
-  map-ext_chart_at_symm_nhds_within-range x =
-      map-ext_chart_at_symm_nhds_within-range' (mem-ext_chart_at-source x)
-
-  pub ext_chart_at-preimage-mem-nhds_of_mem-nhds_within :
-      {s : Set E} {x x' : M} (hx : x' ∈ (ext_chart_at I x).source)
-      (hs : s ∈ 𝓝⟨ Set.range (ModelWithCorners.to_fun' I) ⟩ ((ext_chart_at I x).to_fun x'))
-      → (ext_chart_at I x).to_fun ⁻¹' s ∈ 𝓝 x'
-  unfolding ext_chart_at
-  ext_chart_at-preimage-mem-nhds_of_mem-nhds_within {x} hx hs =
-      OpenPartialHomeomorph.extend-preimage-mem-nhds_of_mem-nhds_within _
-        (rw (ext_chart_at-source I x) at hx) hs
-
-  -- Technical lemma ensuring that the preimage under an extended chart of a neighborhood of a point
-  -- in the source is a neighborhood of the preimage, within a set.
-  pub ext_chart_at-preimage-mem-nhds_within' :
-      {s t : Set M} {x x' : M} (h : x' ∈ (ext_chart_at I x).source) (ht : t ∈ 𝓝⟨ s ⟩ x')
-      → (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' t
-        ∈ 𝓝⟨ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-            ((ext_chart_at I x).to_fun x')
-  ext_chart_at-preimage-mem-nhds_within' h ht =
-      Filter.mem-map.0 (rw (← map-ext_chart_at_symm_nhds_within' h) at ht)
-
-  -- Technical lemma ensuring that the preimage under an extended chart of a neighborhood of the
-  -- base point is a neighborhood of the preimage, within a set.
-  pub ext_chart_at-preimage-mem-nhds_within : {s t : Set M} {x : M} (ht : t ∈ 𝓝⟨ s ⟩ x)
-      → (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' t
-        ∈ 𝓝⟨ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-            ((ext_chart_at I x).to_fun x)
-  ext_chart_at-preimage-mem-nhds_within {x} ht =
-      ext_chart_at-preimage-mem-nhds_within' (mem-ext_chart_at-source x) ht
-
-  pub ext_chart_at-preimage-mem-nhds' :
-      {t : Set M} {x x' : M} (h : x' ∈ (ext_chart_at I x).source) (ht : t ∈ 𝓝 x')
-      → (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' t ∈ 𝓝 ((ext_chart_at I x).to_fun x')
-  unfolding ext_chart_at
-  ext_chart_at-preimage-mem-nhds' {x} h ht =
-      OpenPartialHomeomorph.extend-preimage-mem-nhds _ (rw (ext_chart_at-source I x) at h) ht
-
-  -- Technical lemma ensuring that the preimage under an extended chart of a neighborhood of a point
-  -- is a neighborhood of the preimage.
-  pub ext_chart_at-preimage-mem-nhds : {t : Set M} {x : M} (ht : t ∈ 𝓝 x)
-      → (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' t ∈ 𝓝 ((ext_chart_at I x).to_fun x)
-  ext_chart_at-preimage-mem-nhds {x} ht =
-      ContinuousAt.preimage-mem-nhds (ContinuousAt.ext_chart_at_symm x)
-        (rw (PartialEquiv.left_inv (ext_chart_at I x) (mem-ext_chart_at-source x)) ht)
-
-  -- Technical lemma to rewrite suitably the preimage of an intersection under an extended chart, to
-  -- bring it into a convenient form to apply derivative lemmas.
-  pub ext_chart_at-preimage-inter-eq : {s t : Set M} (x : M)
-      → (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' (s ∩ t)
-          ∩ Set.range (ModelWithCorners.to_fun' I)
-        ≡ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-          ∩ Set.range (ModelWithCorners.to_fun' I)
-          ∩ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' t
-  ext_chart_at-preimage-inter-eq x = Set.ext λ z.
-      simp (Set.mem-inter_iff, Set.mem-preimage)
-        (λ ((a, b), c). ((a, c), b), λ ((a, c), b). ((a, b), c))
-
-pub mod ContinuousWithinAt {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂}
-    ⦃cE : Coded E⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄ {H : Type ℓ₄} ⦃cH : Coded H⦄ {E' : Type ℓ₅}
-    ⦃cE' : Coded E'⦄ {M' : Type ℓ₆} ⦃cM' : Coded M'⦄ {H' : Type ℓ₇} ⦃cH' : Coded H'⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄ ⦃gE' : NormedAddCommGroup E'⦄
-    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ ⦃tH' : TopologicalSpace H'⦄ ⦃tM' : TopologicalSpace M'⦄
-    ⦃chaHM : ChartedSpace H M⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {I : ModelWithCorners 𝕜 E H}
-    {I' : ModelWithCorners 𝕜 E' H'} {s : Set M} {f : M → M'} {x : M}
-    (hc : ContinuousWithinAt f s x) where
-  pub nhds_within-ext_chart_at_symm_preimage-inter-range :
-      𝓝⟨ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-          ∩ Set.range (ModelWithCorners.to_fun' I) ⟩
-        ((ext_chart_at I x).to_fun x)
-      ≡ 𝓝⟨ (ext_chart_at I x).target
-            ∩ (PartialEquiv.symm (ext_chart_at I x)).to_fun
-              ⁻¹' (s ∩ f ⁻¹' (ext_chart_at I' (f x)).source) ⟩
-          ((ext_chart_at I x).to_fun x)
-  unfolding ContinuousWithinAtᵖ Tendstoᵖ ◌≤ᵖ◌
-  nhds_within-ext_chart_at_symm_preimage-inter-range = rw (← PartialEquiv.image-source-inter-eq',
-      ← map-ext_chart_at-nhds_within-eq-image, ← map-ext_chart_at-nhds_within,
-      nhds_within-inter_of_mem' (Filter.mem-map.0
-          (hc ⬝ _ ⬝ (ext_chart_at-source-mem-nhds {I = I'} (f x)))))
-
-  pub ext_chart_at_symm_preimage-inter-range-EventuallyEqSet :
-      (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I)
-      =ᶠˢ⟨ 𝓝 ((ext_chart_at I x).to_fun x) ⟩
-        (ext_chart_at I x).target
-        ∩ (PartialEquiv.symm (ext_chart_at I x)).to_fun
-          ⁻¹' (s ∩ f ⁻¹' (ext_chart_at I' (f x)).source)
-  ext_chart_at_symm_preimage-inter-range-EventuallyEqSet =
-      nhds_within-eq_iff_EventuallyEqSet.0 nhds_within-ext_chart_at_symm_preimage-inter-range
-
--- We use the name ext_coord_change for `PartialEquiv.symm (ext_chart_at I x') ≫ₚ ext_chart_at I x`.
-
-pub ext_coord_change-source {ℓ κ μ ν} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄ {H : Type ν}
-    ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} (x x' : M)
-    → (PartialEquiv.symm (ext_chart_at I x') ≫ₚ ext_chart_at I x).source
-      ≡ ModelWithCorners.to_fun' I
-        '' (OpenPartialHomeomorph.symm (chart_at H x') ≫ₕ chart_at H x).source
-unfolding ext_chart_at
-ext_coord_change-source x x' = simp ModelWithCorners.extend_coord_change-source
-
-pub mod ContDiffOn where
-  pub ext_coord_change {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
-      ⦃manI : IsManifold I n M⦄ (x x' : M)
-      → ContDiffOn 𝕜 n
-          ((ext_chart_at I x).to_fun ∘ (PartialEquiv.symm (ext_chart_at I x')).to_fun)
-          (PartialEquiv.symm (ext_chart_at I x') ≫ₚ ext_chart_at I x).source
-  unfolding PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-  ext_coord_change x x' =
-      search (ModelWithCorners.ContDiffOn-extend_coord_change, IsManifold.chart_mem-maximal_atlas)
-
-pub mod ContDiffWithinAt where
-  pub ext_coord_change {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
-      ⦃manI : IsManifold I n M⦄ (x x' : M) {y : E}
-      (hy : y ∈ (PartialEquiv.symm (ext_chart_at I x') ≫ₚ ext_chart_at I x).source)
-      → ContDiffWithinAt 𝕜 n
-          ((ext_chart_at I x).to_fun ∘ (PartialEquiv.symm (ext_chart_at I x')).to_fun)
-          (Set.range (ModelWithCorners.to_fun' I))
-          y
-  unfolding PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-  ext_coord_change x x' hy =
-      ModelWithCorners.ContDiffWithinAt-extend_coord_change (IsManifold.chart_mem-maximal_atlas x')
-        (IsManifold.chart_mem-maximal_atlas x) hy
-
--- Conjugating a function to write it in the preferred charts around `x`.
--- The manifold derivative of `f` will just be the derivative of this conjugated function.
-unfoldable pub written_in_ext_chart_at {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
-    {H : Type ℓ₄} ⦃cH : Coded H⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ {M' : Type ℓ₆} ⦃cM' : Coded M'⦄
-    {H' : Type ℓ₇} ⦃cH' : Coded H'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-    (I : ModelWithCorners 𝕜 E H) ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-    ⦃tH' : TopologicalSpace H'⦄ ⦃tM' : TopologicalSpace M'⦄ (I' : ModelWithCorners 𝕜 E' H')
-    ⦃chaHM : ChartedSpace H M⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ (x : M) (f : M → M')
-    → E
-    → E'
-written_in_ext_chart_at I I' x f a =
-    ((ext_chart_at I' (f x)).to_fun ∘ f ∘ (PartialEquiv.symm (ext_chart_at I x)).to_fun) a
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {M : Type μ} ⦃cM : Coded M⦄
-    {H : Type ν} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {x : M} {y : E}
-    (h : y ∈ (ext_chart_at I x).target) where
-  pub written_in_ext_chart_at-chart_at : written_in_ext_chart_at I I x ⟦ chart_at H x ⟧ʰ y ≡ y
-  unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl DFunLike.coe
-      Equiv.refl Equiv.to_partial_equiv_of_image_eq Homeomorph.refl
-      Homeomorph.to_open_partial_homeomorph Homeomorph.to_open_partial_homeomorph_of_image_eq
-      ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
-      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
-      PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-      PartialHomeomorph.symm ext_chart_at written_in_ext_chart_at
-  written_in_ext_chart_at-chart_at =
-      let h' =
-        (Set.mem-inter_iff y _ _).0
-          (rw (OpenPartialHomeomorph.extend-target (chart_at H x)) at h) in
-      ap (ModelWithCorners.to_fun' I)
-        (OpenPartialHomeomorph.right_inv (chart_at H x) (Set.mem-preimage.0 h'.0))
-      ∙ ModelWithCorners.right_inv I h'.1
-
-  pub written_in_ext_chart_at-chart_at_symm :
-      written_in_ext_chart_at I I
-        (⟦ chart_at H x ⟧ʰ x)
-        ⟦ OpenPartialHomeomorph.symm (chart_at H x) ⟧ʰ
-        y
-      ≡ y
-  unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl DFunLike.coe
-      Equiv.refl Equiv.to_partial_equiv_of_image_eq Homeomorph.refl
-      Homeomorph.to_open_partial_homeomorph Homeomorph.to_open_partial_homeomorph_of_image_eq
-      ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
-      OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.refl PartialEquiv.restr
-      PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans' ext_chart_at written_in_ext_chart_at
-  written_in_ext_chart_at-chart_at_symm =
-      let h' =
-        (Set.mem-inter_iff y _ _).0
-          (rw (OpenPartialHomeomorph.extend-target (chart_at H x)) at h) in
-      rw (OpenPartialHomeomorph.left_inv (chart_at H x) (mem_chart_source H x)) (
-        ap (ModelWithCorners.to_fun' I)
-          (OpenPartialHomeomorph.right_inv (chart_at H x) (Set.mem-preimage.0 h'.0))
-        ∙ ModelWithCorners.right_inv I h'.1)
-
-  pub written_in_ext_chart_at-ext_chart_at :
-      written_in_ext_chart_at I (𝓘 𝕜 E) x (ext_chart_at I x).to_fun y ≡ y
-  unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl DFunLike.coe
-      Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-      Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.of_target_univ
-      ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
-      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
-      PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-      PartialHomeomorph.symm ext_chart_at model_with_corners_self written_in_ext_chart_at
-  written_in_ext_chart_at-ext_chart_at =
-      let k = simp (ModelWithCorners.target-eq, Set.mem-inter_iff, Set.mem-preimage) at h in
-      simp (OpenPartialHomeomorph.right_inv (chart_at H x) k.1, ModelWithCorners.right_inv I k.0)
-
-  pub written_in_ext_chart_at-ext_chart_at_symm :
-      written_in_ext_chart_at
-        (𝓘 𝕜 E)
-        I
-        ((ext_chart_at I x).to_fun x)
-        (PartialEquiv.symm (ext_chart_at I x)).to_fun
-        y
-      ≡ y
-  unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl DFunLike.coe
-      Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-      Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.of_target_univ
-      ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
-      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
-      PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-      PartialHomeomorph.symm ext_chart_at model_with_corners_self written_in_ext_chart_at
-  written_in_ext_chart_at-ext_chart_at_symm =
-      let k = simp (ModelWithCorners.target-eq, Set.mem-inter_iff, Set.mem-preimage) at h in
-      simp (ModelWithCorners.left_inv I (⟦ chart_at H x ⟧ʰ x),
-        OpenPartialHomeomorph.left_inv (chart_at H x) (mem_chart_source H x),
-        OpenPartialHomeomorph.right_inv (chart_at H x) k.1, ModelWithCorners.right_inv I k.0)
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {M : Type ℓ₃}
-    ⦃cM : Coded M⦄ {H : Type ℓ₄} ⦃cH : Coded H⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ {M' : Type ℓ₆}
-    ⦃cM' : Coded M'⦄ {H' : Type ℓ₇} ⦃cH' : Coded H'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄
-    ⦃tM : TopologicalSpace M⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-    ⦃tH' : TopologicalSpace H'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM : ChartedSpace H M⦄
-    ⦃chaH'M' : ChartedSpace H' M'⦄ where
-  pub written_in_ext_chart_at_apply_ext_chart_at :
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {x y : M} {f : M → M'}
-      (hy : y ∈ (ext_chart_at I x).source)
-      → written_in_ext_chart_at I I' x f ((ext_chart_at I x).to_fun y)
-        ≡ (ext_chart_at I' (f x)).to_fun (f y)
-  unfolding written_in_ext_chart_at
-  written_in_ext_chart_at_apply_ext_chart_at {I'} {x} {f} hy =
-      ap (λ z. (ext_chart_at I' (f x)).to_fun (f z)) (PartialEquiv.left_inv _ hy)
-
-  pub ext_chart_at_symm_written_in_ext_chart_at :
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {x : M} {z : E} {f : M → M'}
-      (hz : f ((PartialEquiv.symm (ext_chart_at I x)).to_fun z) ∈ (ext_chart_at I' (f x)).source)
-      → (PartialEquiv.symm (ext_chart_at I' (f x))).to_fun (written_in_ext_chart_at I I' x f z)
-        ≡ f ((PartialEquiv.symm (ext_chart_at I x)).to_fun z)
-  unfolding written_in_ext_chart_at
-  ext_chart_at_symm_written_in_ext_chart_at hz = PartialEquiv.left_inv _ hz
-
-  pub ext_chart_at_symm_written_in_ext_chart_at-ext_chart_at :
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {x y : M} {f : M → M'}
-      (hy : y ∈ (ext_chart_at I x).source) (hfy : f y ∈ (ext_chart_at I' (f x)).source)
-      → (PartialEquiv.symm (ext_chart_at I' (f x))).to_fun
-          (written_in_ext_chart_at I I' x f ((ext_chart_at I x).to_fun y))
-        ≡ f y
-  ext_chart_at_symm_written_in_ext_chart_at-ext_chart_at {I'} {x} {f} hy hfy =
-      rw (written_in_ext_chart_at_apply_ext_chart_at hy,
-        PartialEquiv.left_inv (ext_chart_at I' (f x)) hfy)
-
-  pub written_in_ext_chart_at-MapsTo :
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {x : M} {f : M → M'}
-      → MapsTo
-          (written_in_ext_chart_at I I' x f)
-          ((ext_chart_at I x).target
-            ∩ f ∘ (PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' (ext_chart_at I' (f x)).source)
-          (ext_chart_at I' (f x)).target
-  unfolding ModelWithCorners.to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.to_fun'
-      PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm ext_chart_at
-      written_in_ext_chart_at
-  written_in_ext_chart_at-MapsTo {I'} {x} {f} = MapsTo.fold λ x' hx'.
-      let hs =
-        rw (OpenPartialHomeomorph.extend-source (chart_at H' (f x))) at
-          (Set.mem-preimage.0 ((Set.mem-inter_iff x' _ _).0 hx').1) in
-      let ht = MapsTo.unfold (OpenPartialHomeomorph.maps_to (chart_at H' (f x))) _ hs in
-      rw (OpenPartialHomeomorph.extend-target (chart_at H' (f x))) (
-        (Set.mem-inter_iff _ _ _).1 (Set.mem-preimage.1 (rw (ModelWithCorners.left_inv I') ht),
-          Set.mem-range.1 (∣ (_, refl) ∣₁)))
-
-  pub written_in_ext_chart_at-prod {ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂ ℓ₁₃} :
-      {G : Type ℓ₈} ⦃cG : Coded G⦄ {G' : Type ℓ₉} ⦃cG' : Coded G'⦄ {F : Type ℓ₁₀} ⦃cF : Coded F⦄
-      {F' : Type ℓ₁₁} ⦃cF' : Coded F'⦄ {N : Type ℓ₁₂} ⦃cN : Coded N⦄ {N' : Type ℓ₁₃}
-      ⦃cN' : Coded N'⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gF' : NormedAddCommGroup F'⦄ ⦃n𝕜F' : NormedSpace 𝕜 F'⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃tN : TopologicalSpace N⦄ ⦃tG' : TopologicalSpace G'⦄ ⦃tN' : TopologicalSpace N'⦄
-      ⦃chaGN : ChartedSpace G N⦄ ⦃chaG'N' : ChartedSpace G' N'⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} {J : ModelWithCorners 𝕜 F G} {J' : ModelWithCorners 𝕜 F' G'}
-      {f : M → N} {g : M' → N'} {x : M} {x' : M'}
-      → written_in_ext_chart_at
-          (ModelWithCorners.prod I I')
-          (ModelWithCorners.prod J J')
-          (x, x')
-          (Prod.map f g)
-        ≡ Prod.map (written_in_ext_chart_at I J x f) (written_in_ext_chart_at I' J' x' g)
-  unfolding ModelWithCorners.prod ModelWithCorners.symm ModelWithCorners.to_fun'
-      OpenPartialHomeomorph.extend PartialEquiv.prod PartialEquiv.restr PartialEquiv.symm
-      PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Set.prod ext_chart_at
-      written_in_ext_chart_at
-  written_in_ext_chart_at-prod = fun_ext λ _.
-      Prod.ext (simp OpenPartialHomeomorph.prod-to_partial_homeomorph)
-        (simp OpenPartialHomeomorph.prod-to_partial_homeomorph)
-
-mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-  mod _ {μ} {H : Type μ} ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {x : H} where
-    pub ext_chart_at_self_eq : (ext_chart_at I x).to_fun ≡ ModelWithCorners.to_fun' I
-    unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl DFunLike.coe
-        Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.to_fun'
-        OpenPartialHomeomorph.extend PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-    ext_chart_at_self_eq = refl
-
-    pub ext_chart_at_self_apply :
-        {y : H} → (ext_chart_at I x).to_fun y ≡ ModelWithCorners.to_fun' I y
-    unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl DFunLike.coe
-        Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.to_fun'
-        OpenPartialHomeomorph.extend PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-    ext_chart_at_self_apply = refl
-
-  mod _ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    -- In the case of the manifold structure on a vector space, the extended charts are just the
-    -- identity.
-    pub ext_chart_at-model-space-eq-id : (x : E) → ext_chart_at (𝓘 𝕜 E) x ≡ PartialEquiv.refl E
-    unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl
-        Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.of_target_univ
-        OpenPartialHomeomorph.extend PartialEquiv.refl ext_chart_at model_with_corners_self
-    ext_chart_at-model-space-eq-id x = PartialEquiv.trans_refl _
-
-    pub ext_chart_model-space_apply : {x y : E} → (ext_chart_at (𝓘 𝕜 E) x).to_fun y ≡ y
-    unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl DFunLike.coe
-        Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq ModelWithCorners.of_target_univ
-        OpenPartialHomeomorph.extend PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-        model_with_corners_self
-    ext_chart_model-space_apply = refl
-
-mod _ {ℓ₁ ℓ₂} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ where
-  pub ext_chart_at-prod {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {M : Type ℓ₃} ⦃cM : Coded M⦄ {H : Type ℓ₄} ⦃cH : Coded H⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
-      {M' : Type ℓ₆} ⦃cM' : Coded M'⦄ {H' : Type ℓ₇} ⦃cH' : Coded H'⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃tH : TopologicalSpace H⦄ ⦃tM : TopologicalSpace M⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ ⦃tH' : TopologicalSpace H'⦄ ⦃tM' : TopologicalSpace M'⦄
-      ⦃chaHM : ChartedSpace H M⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {I : ModelWithCorners 𝕜 E H}
-      {I' : ModelWithCorners 𝕜 E' H'} (x : M × M')
-      → ext_chart_at (ModelWithCorners.prod I I') x
-        ≡ PartialEquiv.prod (ext_chart_at I x.0) (ext_chart_at I' x.1)
-  unfolding ModelWithCorners.prod ModelWithCorners.symm ModelWithCorners.to_fun'
-      OpenPartialHomeomorph.extend PartialEquiv.prod Set.prod ext_chart_at
-  ext_chart_at-prod {H} {H'} {I} {I'} x =
-      ap (λ e. e.to_partial_equiv ≫ₚ PartialEquiv.prod I.to_partial_equiv I'.to_partial_equiv)
-        (OpenPartialHomeomorph.prod-to_partial_homeomorph (chart_at H x.0) (chart_at H' x.1))
-      ∙ PartialEquiv.prod_trans _ _ _ _
-
-  mod _ {ℓ₃ ℓ₄ ℓ₅} {H : Type ℓ₃} ⦃cH : Coded H⦄ {M' : Type ℓ₄} ⦃cM' : Coded M'⦄ {H' : Type ℓ₅}
-      ⦃cH' : Coded H'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃tH : TopologicalSpace H⦄ ⦃tH' : TopologicalSpace H'⦄
-      ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ ⦃chaHH' : ChartedSpace H H'⦄
-      {I : ModelWithCorners 𝕜 E H} (x : M') where
-    pub ext_chart_at-comp :
-        ext_chart_at I ⦃chaHM = ChartedSpace.comp H H' M'⦄ x
-        ≡ (chart_at H' x).to_partial_equiv ≫ₚ ext_chart_at I (⟦ chart_at H' x ⟧ʰ x)
-    unfolding OpenPartialHomeomorph.extend OpenPartialHomeomorph.IsImage.restr
-        OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
-        OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans' PartialEquiv.trans
-        PartialHomeomorph.symm ext_chart_at
-    ext_chart_at-comp =
-        PartialEquiv.trans_assoc (chart_at H' x).to_partial_equiv
-          (chart_at H (⟦ chart_at H' x ⟧ʰ x)).to_partial_equiv I.to_partial_equiv
-
-    pub written_in_ext_chart_at-chart_at-comp :
-        {y : E} (hy : y ∈ (ext_chart_at I ⦃chaHM = ChartedSpace.comp H H' M'⦄ x).target)
-        → written_in_ext_chart_at I I ⦃chaHM = ChartedSpace.comp H H' M'⦄ x ⟦ chart_at H' x ⟧ʰ y ≡ y
-    unfolding ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
-        OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
-        OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
-        OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm
-        PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm ext_chart_at
-        written_in_ext_chart_at
-    written_in_ext_chart_at-chart_at-comp hy =
-        let k = simp (ModelWithCorners.target-eq, Set.mem-inter_iff, Set.mem-preimage) at hy in
-        simp (OpenPartialHomeomorph.right_inv (chart_at H' x) k.1.1,
-          OpenPartialHomeomorph.right_inv (chart_at H (⟦ chart_at H' x ⟧ʰ x)) k.1.0,
-          ModelWithCorners.right_inv I k.0)
-
-    pub written_in_ext_chart_at-chart_at_symm_comp :
-        {y : E} (hy : y ∈ (ext_chart_at I ⦃chaHM = ChartedSpace.comp H H' M'⦄ x).target)
-        → written_in_ext_chart_at I I ⦃chaH'M' = ChartedSpace.comp H H' M'⦄
-            (⟦ chart_at H' x ⟧ʰ x)
-            ⟦ OpenPartialHomeomorph.symm (chart_at H' x) ⟧ʰ
-            y
-          ≡ y
-    unfolding ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.extend
-        OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
-        OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
-        OpenPartialHomeomorph.trans' PartialEquiv.trans PartialHomeomorph.symm ext_chart_at
-        written_in_ext_chart_at
-    written_in_ext_chart_at-chart_at_symm_comp hy =
-        let k = simp (ModelWithCorners.target-eq, Set.mem-inter_iff, Set.mem-preimage) at hy in
-        rw (OpenPartialHomeomorph.left_inv (chart_at H' x) (mem_chart_source H' x),
-          OpenPartialHomeomorph.right_inv (chart_at H' x) k.1.1,
-          OpenPartialHomeomorph.right_inv (chart_at H (⟦ chart_at H' x ⟧ʰ x)) k.1.0,
-          ModelWithCorners.right_inv I k.0)
-
-pub mod Manifold where
-  -- A finite-dimensional manifold modeled on a locally compact field
-  -- (such as ℝ, ℂ or the `p`-adic numbers) is locally compact.
-  pub locally_compact_of_FiniteDimensional {ℓ κ μ ν} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+  -- Boundaryless `ModelWithCorners` implies boundaryless manifold.
+  instance pub boundaryless_manifold {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
       ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
       ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ (I : ModelWithCorners 𝕜 E H) ⦃lc𝕜 : LocallyCompactSpace 𝕜⦄
-      ⦃fd𝕜E : FiniteDimensional 𝕜 E⦄
-      → LocallyCompactSpace M
-  locally_compact_of_FiniteDimensional {E} {𝕜} {H} {M} I =
-      ChartedSpace.locally_compact_space H M
-        ⦃lcH = ModelWithCorners.locally_compact_space
-          ⦃lcE = locally_compact_of_proper ⦃proα = FiniteDimensional.proper 𝕜 E⦄⦄ I⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} ⦃bouI : Boundaryless I⦄
+      → Up.InteriorBoundary.BoundarylessManifold I M
+  unfolding ext_chart_at
+  boundaryless_manifold {H} {I} = Up.InteriorBoundary.BoundarylessManifold.mk λ x.
+      IsInteriorPoint.iff.1 (
+        rw (IsOpen.interior-eq (OpenPartialHomeomorph.IsOpen-extend-target (chart_at H x)))
+          (PartialEquiv.map-source (ext_chart_at I x) (mem-ext_chart_at-source x)))
 
-pub mod LocallyCompactSpace where
-  -- A locally compact manifold must be modeled on a locally compact space.
-  pub of_locally_compact_manifold {ℓ κ μ ν} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+  pub mod BoundarylessManifold where
+    -- The empty manifold is boundaryless.
+    instance pub of_empty {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ ⦃empM : IsEmpty M⦄ {I : ModelWithCorners 𝕜 E H}
+        → Up.InteriorBoundary.BoundarylessManifold I M
+    of_empty = Up.InteriorBoundary.BoundarylessManifold.mk λ x. absurd (IsEmpty.false x)
+
+  from BoundarylessManifold use of_empty as BoundarylessManifold-of_empty
+
+pub from ModelWithCorners use boundaryless_manifold as ModelWithCorners-boundaryless_manifold
+pub from ModelWithCorners.BoundarylessManifold use
+    of_empty as ModelWithCorners-BoundarylessManifold-of_empty
+
+pub mod BoundarylessManifold where
+  pub is_interior_point {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
       ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ (M : Type ν) ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ (I : ModelWithCorners 𝕜 E H) ⦃h : Nonempty M⦄
-      ⦃lcM : LocallyCompactSpace M⦄
-      → LocallyCompactSpace E
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  of_locally_compact_manifold M I ⦃h⦄ = nonempty_elim h λ x.
-      obtain (Set.Nonempty.unfold (interior-ext_chart_at-target-Nonempty I x)) λ y hy.
-        let h'y : y ∈ (ext_chart_at I x).target = Set.Subset.unfold interior-subset y hy in
-        obtain
-          (local_IsCompact-nhds ((PartialEquiv.symm (ext_chart_at I x)).to_fun y)
-            (ext_chart_at I x).source
-            (IsOpen.mem-nhds (IsOpen.ext_chart_at-source x)
-              (PartialEquiv.map-target (ext_chart_at I x) h'y)))
-          λ s hs.
-            IsCompact.LocallyCompactSpace-of_mem-nhds_of_AddGroup
-              (IsCompact.image_of_ContinuousOn hs.1.1
-                (ContinuousOn.mono (ContinuousOn.ext_chart_at x) hs.1.0))
-              {x = y}
-              (rw (← PartialEquiv.right_inv (ext_chart_at I x) h'y) (
-                ext_chart_at-image-nhds-mem-nhds_of_mem-interior-range
-                  (PartialEquiv.map-target (ext_chart_at I x) h'y)
-                  (rw (PartialEquiv.right_inv (ext_chart_at I x) h'y)
-                    (Set.Subset.unfold (interior_mono (ext_chart_at-target-subset-range x)) y hy))
-                  hs.0))
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {x : M}
+      ⦃bmIM : BoundarylessManifold I M⦄
+      → ModelWithCorners.IsInteriorPoint I x
+  is_interior_point = is_interior_point' _
 
-pub mod FiniteDimensional where
-  -- Riesz's theorem applied to manifolds: a locally compact manifold must be modeled on a
-  -- finite-dimensional space. This is the converse to
-  -- `Manifold.locally_compact_of_FiniteDimensional`.
-  pub of_locally_compact_manifold {ℓ κ μ ν} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+pub mod ModelWithCorners where
+  -- If `I` is boundaryless, `M` has full interior.
+  pub interior-eq-univ {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
       ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ (M : Type ν) ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄ (I : ModelWithCorners 𝕜 E H)
-      ⦃neM : Nonempty M⦄ ⦃lcM : LocallyCompactSpace M⦄
-      → FiniteDimensional 𝕜 E
-  of_locally_compact_manifold {𝕜} M I =
-      let instance l = LocallyCompactSpace.of_locally_compact_manifold M I in
-      of_LocallyCompactSpace 𝕜
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H}
+      ⦃bmIM : Up.InteriorBoundary.BoundarylessManifold I M⦄
+      → interior I M ≡ Set.univ
+  unfolding interior Set ◌∈ᵖ◌
+  interior-eq-univ =
+      Set.eq-univ_of_forall λ x. Up.InteriorBoundary.BoundarylessManifold.is_interior_point
 
-pub mod TangentSpace where
-  instance pub finite_dimensional {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {H : Type μ}
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
-      ⦃fd𝕜E : FiniteDimensional 𝕜 E⦄ {I : ModelWithCorners 𝕜 E H} {x : M}
-      → FiniteDimensional 𝕜 (TangentSpace I x)
-  unfolding TangentSpace
-  finite_dimensional ⦃fd𝕜E⦄ = fd𝕜E
+  pub mod Boundaryless where
+    -- Boundaryless manifolds have empty boundary.
+    pub boundary-eq-empty {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H}
+        ⦃bmIM : Up.InteriorBoundary.BoundarylessManifold I M⦄
+        → boundary I M ≡ ∅
+    boundary-eq-empty = rw (← compl-interior) (Set.compl-empty_iff.1 interior-eq-univ)
 
-pub from TangentSpace use finite_dimensional as TangentSpace-finite_dimensional
+  instance pub is_empty_elem_boundary {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H}
+      ⦃bmIM : Up.InteriorBoundary.BoundarylessManifold I M⦄
+      → IsEmpty (↥ (boundary I M))
+  is_empty_elem_boundary = Set.IsEmpty-coe-sort.1 Boundaryless.boundary-eq-empty
+
+  pub mod Boundaryless where
+    mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+        ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ}
+        ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄
+        ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} where
+      -- `M` is boundaryless if and only if its boundary is empty.
+      pub iff_boundary-eq-empty : boundary I M ≡ ∅ ↔ Up.InteriorBoundary.BoundarylessManifold I M
+      unfolding interior Set Set.univ
+      iff_boundary-eq-empty =
+          (λ h.
+              Up.InteriorBoundary.BoundarylessManifold.mk
+                λ _. rw (simp Set.compl-empty_iff at (rw (← compl-interior) at h)) in_true,
+            λ a. boundary-eq-empty ⦃bmIM = a⦄)
+
+      -- Manifolds with empty boundary are boundaryless.
+      pub of_boundary-eq-empty :
+          (h : boundary I M ≡ ∅) → Up.InteriorBoundary.BoundarylessManifold I M
+      of_boundary-eq-empty h = iff_boundary-eq-empty.0 h
+
+pub from ModelWithCorners use is_empty_elem_boundary as ModelWithCorners-is_empty_elem_boundary
+
+pub mod DifferentiableAt where
+  -- If a function `f : E → H` is differentiable at `x`, sends a neighborhood `u` of `x` to a
+  -- closed convex set `s` with nonempty interior and has surjective differential at `x`, it must
+  -- send `x` to the interior of `s`.
+  pub mem-interior-Convex_of_Surjective-fderiv {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃nH : NormedSpace ℝ H⦄ {f : E → H} {x : E}
+      (hf : DifferentiableAt ℝ f x) {u : Set E} (hu : u ∈ 𝓝 x) {s : Set H} (hs : Convex ℝ s)
+      (hs' : IsClosed s) (hs'' : Set.Nonempty (interior s)) (hfus : MapsTo f u s)
+      (hfx : Surjective ⟦ fderiv ℝ f x ⟧)
+      → f x ∈ interior s
+  unfolding ContinuousLinearMap.comp DFunLike.coe IsLocalMaxᵖ IsMaxFilterᵖ Set.Iic Set.Iio ◌∈ᵖ◌
+  mem-interior-Convex_of_Surjective-fderiv {E} {H} {f} {x} hf {u} hu {s} hs hs' hs'' hfus hfx =
+      suppose_not λ n.
+        obtain (geometric_hahn_banach_IsOpen-point (Convex.interior hs) IsOpen.interior n) λ F hF.
+          let hF' : MapsTo ⟦ F ⟧ s (Set.Iic (⟦ F ⟧ (f x))) =
+            subst (λ t. MapsTo ⟦ F ⟧ t (Set.Iic (⟦ F ⟧ (f x))))
+              (Convex.closure-interior-eq-closure_of_Nonempty-interior hs hs''
+                ∙ IsClosed.closure-eq hs')
+              (subst (λ t. MapsTo ⟦ F ⟧ (closure (interior s)) t) (closure-Iio (⟦ F ⟧ (f x)))
+                (MapsTo.closure (MapsTo.fold λ a ha. unfold Set in hF a ha)
+                  (ContinuousLinearMap.continuous F))) in
+          let h : F ∘L fderiv ℝ f x ≡ 𝟘 =
+            sym (ap (λ g. g ∘L fderiv ℝ f x) (ContinuousLinearMap.fderiv F))
+            ∙ sym (fderiv-comp x (ContinuousLinearMap.differentiable_at F) hf)
+            ∙ IsLocalMax.fderiv-eq-zero (Eventually.of_mem hu (pt F hF')) in
+          obtain (Set.Nonempty.unfold hs'') λ y hy. obtain (Surjective.unfold hfx (f x - y)) λ z hz.
+            let p : 𝟘 < ⟦ F ⟧ (f x) - ⟦ F ⟧ y = sub-pos.1 (hF y hy) in
+            ne_of_lt p
+              (sym (DFunLike.congr_fun h z) ∙ ap ⟦ F ⟧ hz ∙ ContinuousLinearMap.map-sub F (f x) y)
+    where
+      pt : (F : StrongDual ℝ H)
+          → MapsTo ⟦ F ⟧ s (Set.Iic (⟦ F ⟧ (f x)))
+          → (y : E) → y ∈ u
+          → El (⟦ F ⟧ (f y) ≤ᵖ ⟦ F ⟧ (f x))
+      pt F hF' y hy = unfold Set in MapsTo.unfold hF' (f y) (MapsTo.unfold hfus y hy)
+
+pub mod ModelWithCorners where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+      ⦃manI : IsManifold I n M⦄ where
+    -- For any two charts `e`, `e'` around a point `x` in a C¹ manifold, if `e` maps `x` to the
+    -- interior of the model space, `e'` does too - in other words, the notion of interior points
+    -- does not depend on any choice of charts.
+    --
+    -- Note that in general, this is actually quite nontrivial; that is why we are focusing only on
+    -- C¹ manifolds here. For merely topological finite-dimensional manifolds the proof involves
+    -- singular homology, and for infinite-dimensional topological manifolds I don't even know if
+    -- this lemma holds.
+    pub mem-interior-range_of_mem-interior-range_of_mem-atlas :
+        {e e' : OpenPartialHomeomorph M H} {x : M} (hn : n ≢ 𝟘) (he : e ∈ atlas H M)
+        (he' : e' ∈ atlas H M) (hex : x ∈ e.source) (hex' : x ∈ e'.source)
+        (hx : (OpenPartialHomeomorph.extend e I).to_fun x
+          ∈ Root.interior (OpenPartialHomeomorph.extend e I).target)
+        → (OpenPartialHomeomorph.extend e' I).to_fun x
+          ∈ Root.interior (OpenPartialHomeomorph.extend e' I).target
+    mem-interior-range_of_mem-interior-range_of_mem-atlas {e} {e'} {x} hn he he' hex hex' hx =
+        rw (sym ext') (
+          OpenPartialHomeomorph.mem-interior-extend-target e'
+            (OpenPartialHomeomorph.map-source e' hex')
+            (suff (ContinuousLinearMap.IsInvertible.surjective
+                (IsInvertible-fderiv_within-extend_coord_change hn hme hme' hs'))))
+      where
+        hsub : atlas H M ⊆ IsManifold.maximal_atlas I n M
+        hsub = IsManifold.subset-maximal_atlas
+
+        hme : e ∈ IsManifold.maximal_atlas I n M
+        hme = Set.Subset.unfold (unfold ◌≤ᵖ◌ in hsub) e he
+
+        hme' : e' ∈ IsManifold.maximal_atlas I n M
+        hme' = Set.Subset.unfold (unfold ◌≤ᵖ◌ in hsub) e' he'
+
+        ext' : to_fun' I (⟦ e' ⟧ʰ x) ≡ (OpenPartialHomeomorph.extend e' I).to_fun x
+        ext' =
+            unfold to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.to_fun'
+              PartialEquiv.trans PartialEquiv.trans' in
+            refl
+
+        hexe : x ∈ (OpenPartialHomeomorph.extend e I).source
+        hexe = rw (OpenPartialHomeomorph.extend-source e) hex
+
+        hexe' : x ∈ (OpenPartialHomeomorph.extend e' I).source
+        hexe' = rw (OpenPartialHomeomorph.extend-source e') hex'
+
+        hs' : (OpenPartialHomeomorph.extend e I).to_fun x ∈ (extend_coord_change I e e').source
+        hs' = PartialEquiv.mem_symm_trans_source _ hexe hexe'
+
+        hφ : ContDiffOn 𝕜 n (extend_coord_change I e e').to_fun (extend_coord_change I e e').source
+        hφ = ContDiffOn-extend_coord_change hme hme'
+
+        eqφ :
+            to_fun' I (⟦ e' ⟧ʰ x)
+            ≡ (extend_coord_change I e e').to_fun ((OpenPartialHomeomorph.extend e I).to_fun x)
+        eqφ =
+            ext'
+            ∙ sym
+                unfold PartialEquiv.trans PartialEquiv.trans' in
+                  ap (OpenPartialHomeomorph.extend e' I).to_fun
+                    (PartialEquiv.left_inv (OpenPartialHomeomorph.extend e I) hexe)
+
+        hφx : (extend_coord_change I e e').source ∈ 𝓝 (OpenPartialHomeomorph.extend e I).to_fun x
+        hφx =
+            rw
+              (PartialEquiv.trans_source (PartialEquiv.symm (OpenPartialHomeomorph.extend e I))
+                  (OpenPartialHomeomorph.extend e' I),
+                PartialEquiv.symm_source (OpenPartialHomeomorph.extend e I))
+              (Filter.inter-mem_iff.1 (mem-interior_iff_mem-nhds.0 hx,
+                OpenPartialHomeomorph.extend-preimage-mem-nhds e hex (
+                  rw (OpenPartialHomeomorph.extend-source e')
+                    (IsOpen.mem-nhds (OpenPartialHomeomorph.IsOpen-source e') hex'))))
+
+        hT' : (y : E) → y ∈ (extend_coord_change I e e').target → y ∈ Set.range (to_fun' I)
+        hT' y hy =
+            ((Set.mem-inter_iff _ _ _).0 (
+              rw (OpenPartialHomeomorph.extend-target e') at
+                ((Set.mem-inter_iff _ _ _).0 (
+                  rw
+                    (PartialEquiv.trans_target
+                      (PartialEquiv.symm (OpenPartialHomeomorph.extend e I))
+                      (OpenPartialHomeomorph.extend e' I))
+                    at hy)).0)).1
+
+        suff :
+            Surjective
+              ⟦ fderiv_within 𝕜
+                (extend_coord_change I e e').to_fun
+                (extend_coord_change I e e').source
+                ((OpenPartialHomeomorph.extend e I).to_fun x) ⟧
+            → to_fun' I (⟦ e' ⟧ʰ x) ∈ Root.interior (Set.range (to_fun' I))
+        suff hs =
+            by_em (IsRcLikeNormedField 𝕜)
+              (λ hr.
+                let instance ih = IsRcLikeNormedField.rclike 𝕜 ⦃h = hr⦄ in
+                let instance ih' = NormedSpace.restrict_scalars ℝ 𝕜 E in
+                rw eqφ (
+                  DifferentiableAt.mem-interior-Convex_of_Surjective-fderiv
+                    (DifferentiableOn.differentiable_at
+                      (ContDiffOn.differentiable_on (ContDiffOn.restrict_scalars ℝ hφ) hn) hφx)
+                    hφx (Convex-range I) (IsClosed-range I) (Nonempty-interior I)
+                    (MapsTo.mono_right (PartialEquiv.maps_to (extend_coord_change I e e'))
+                      unfold ◌≤ᵖ◌ in Set.Subset.fold hT')
+                    (subst Surjective
+                      (sym (
+                        ap (λ g. ⟦ g ⟧)
+                          (sym (fderiv_within_of_mem-nhds hφx)
+                            ∙ sym (
+                                DifferentiableWithinAt.restrict_scalars-fderiv_within ℝ
+                                  (DifferentiableOn.unfold (ContDiffOn.differentiable_on hφ hn) _
+                                    hs')
+                                  (UniqueDiffWithinAt.of_mem-nhds hφx)))
+                        ∙ ContinuousLinearMap.coe-restrict_scalars' _))
+                      hs)))
+              λ nr.
+                rw (range-eq-univ_of_not-IsRcLikeNormedField I nr, interior-univ) (Set.mem-univ _)
+
+    -- For any two charts `e`, `e'` around a point `x` in a C¹ manifold, `e` maps `x` to the
+    -- interior of the model space iff `e'` does. - in other words, the notion of interior points
+    -- does not depend on any choice of charts.
+    pub mem-interior-range_iff_of_mem-atlas :
+        {e e' : OpenPartialHomeomorph M H} {x : M} (hn : n ≢ 𝟘) (he : e ∈ atlas H M)
+        (he' : e' ∈ atlas H M) (hex : x ∈ e.source) (hex' : x ∈ e'.source)
+        → (OpenPartialHomeomorph.extend e I).to_fun x
+            ∈ Root.interior (OpenPartialHomeomorph.extend e I).target
+          ↔ (OpenPartialHomeomorph.extend e' I).to_fun x
+            ∈ Root.interior (OpenPartialHomeomorph.extend e' I).target
+    mem-interior-range_iff_of_mem-atlas hn he he' hex hex' =
+        (mem-interior-range_of_mem-interior-range_of_mem-atlas hn he he' hex hex',
+          mem-interior-range_of_mem-interior-range_of_mem-atlas hn he' he hex' hex)
+
+  pub mod IsInteriorPoint where
+    -- A point `x` in a C¹ manifold is an interior point if and only if it gets mapped to the
+    -- interior of the model space by any given chart - in other words, the notion of interior
+    -- points does not depend on any choice of charts.
+    pub iff_of_mem-atlas {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+        ⦃manI : IsManifold I n M⦄ {e : OpenPartialHomeomorph M H} {x : M} (hn : n ≢ 𝟘)
+        (he : e ∈ atlas H M) (hx : x ∈ e.source)
+        → IsInteriorPoint I x
+          ↔ (OpenPartialHomeomorph.extend e I).to_fun x
+            ∈ Root.interior (OpenPartialHomeomorph.extend e I).target
+    unfolding ext_chart_at
+    iff_of_mem-atlas {H} {x} hn he hx =
+        Iff.trans iff (
+          mem-interior-range_iff_of_mem-atlas hn (chart_mem-atlas H x) he (mem_chart_source H x) hx)
+
+  pub mod IsBoundaryPoint where
+    -- A point `x` in a C¹ manifold is a boundary point if and only if it gets mapped to the
+    -- boundary of the model space by any given chart - in other words, the notion of boundary
+    -- points does not depend on any choice of charts.
+    --
+    -- Also see `IsInteriorPoint.iff_of_mem-atlas`.
+    pub iff_of_mem-atlas {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+        ⦃manI : IsManifold I n M⦄ {e : OpenPartialHomeomorph M H} {x : M} (hn : n ≢ 𝟘)
+        (he : e ∈ atlas H M) (hx : x ∈ e.source)
+        → IsBoundaryPoint I x
+          ↔ (OpenPartialHomeomorph.extend e I).to_fun x
+            ∈ frontier (OpenPartialHomeomorph.extend e I).target
+    iff_of_mem-atlas {I} {e} {x} hn he hx = Iff.trans (iff_not-IsInteriorPoint x) (
+        Iff.trans (Iff.not (IsInteriorPoint.iff_of_mem-atlas hn he hx)) (
+          Iff.trans
+            (Iff.not (mem-interior_iff_not_mem-frontier (
+                MapsTo.unfold (PartialEquiv.maps_to (OpenPartialHomeomorph.extend e I)) x
+                  (rw (OpenPartialHomeomorph.extend-source e) hx))))
+            not-not))
+
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+      ⦃manI : IsManifold I n M⦄ (hn : n ≢ 𝟘) where
+    -- The interior of any C¹ manifold is open.
+    --
+    -- This is only proven here for C¹ manifolds, but holds at least for finite-dimensional
+    -- topological manifolds too; see `IsInteriorPoint.iff_of_mem-atlas`.
+    pub IsOpen-interior : IsOpen (interior I M)
+    unfolding interior Set Set.inter ext_chart_at ◌∈ᵖ◌ ◌≤ᵖ◌
+    IsOpen-interior = IsOpen.iff_forall_mem-IsOpen.1 λ x hx.
+        let e = ext_chart_at I x in
+        ∣ ((chart_at H x).source ∩ e.to_fun ⁻¹' mathlib.Prelude.Topology.interior e.target,
+          (dec (
+            Set.Subset.fold λ y hy. dec (
+              (IsInteriorPoint.iff_of_mem-atlas hn (chart_mem-atlas H x) (dec (hy ⬝₀))).1
+                (dec (hy ⬝₁)))),
+          (IsOpen.ext_chart_at-preimage x IsOpen.interior,
+          dec (in_and (mem_chart_source H x) (IsInteriorPoint.iff.0 hx))))) ∣₁
+
+    -- The boundary of any C¹ manifold is closed.
+    --
+    -- This is only proven here for C¹ manifolds, but holds at least for finite-dimensional
+    -- topological manifolds too; see `IsInteriorPoint.iff_of_mem-atlas`.
+    pub IsClosed-boundary : IsClosed (boundary I M)
+    IsClosed-boundary = rw (← compl-interior) (IsClosed.compl_iff.1 IsOpen-interior)
+
+-- Interior and boundary are preserved under (local) diffeomorphisms.
+
+pub mod MDifferentiableAt where
+  -- If a function `f` is differentiable at `x` with surjective `mfderiv I I' f x` and `x` is an
+  -- interior point with respect to `I`, `f x` must be an interior point with respect to `I'`.
+  pub IsInteriorPoint-of_Surjective-mfderiv {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      {N : Type ℓ₇} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaH'N : ChartedSpace H' N⦄
+      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} {f : M → N} {x : M}
+      (hf : MDifferentiableAt I I' f x) (hf' : Surjective ⟦ Root.mfderiv I I' f x ⟧)
+      (hx : ModelWithCorners.IsInteriorPoint I x)
+      → ModelWithCorners.IsInteriorPoint I' (f x)
+  unfolding ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
+      ContinuousLinearMap.comp Cut.one Cut.zero DFunLike.coe ModelWithCorners.IsInteriorPointᵖ
+      Set.Subsetᵖ ◌≤ᵖ◌
+  IsInteriorPoint-of_Surjective-mfderiv {𝕜} ⦃c𝕜⦄ {E} {E'} {I} {I'} {f} {x} hf hf' hx =
+      by_em (IsRcLikeNormedField 𝕜 ⦃c𝕜 = c𝕜⦄)
+        (λ r.
+          let instance ir = r in
+          let instance i1 = IsRcLikeNormedField.rclike 𝕜 in
+          let instance i2 = NormedSpace.restrict_scalars ℝ 𝕜 E in
+          let instance i3 = NormedSpace.restrict_scalars ℝ 𝕜 E' in
+          let e = ext_chart_at I x in
+          let p = e.to_fun x in
+          let q = ext_chart_at I' (f x) in
+          let w = written_in_ext_chart_at I I' x f in
+          let h : Set.range (ModelWithCorners.to_fun' I) ∈ 𝓝 p = mem-interior_iff_mem-nhds.0 hx in
+          let d =
+            DifferentiableWithinAt.differentiable_at
+              (DifferentiableWithinAt-written_in_ext_chart_at hf) h in
+          let a : e.target ∈ 𝓝 p =
+            rw (← nhds_within-eq-nhds.1 h) (ext_chart_at-target-mem-nhds_within x) in
+          let b : (f ∘ (PartialEquiv.symm e).to_fun) ⁻¹' q.source ∈ 𝓝 p =
+            unfold Set ◌∈ᵖ◌ in
+            ext_chart_at-preimage-mem-nhds {I = I} (
+              ContinuousAt.preimage-mem-nhds (continuous_at hf)
+                (ext_chart_at-source-mem-nhds {I = I'} (f x))) in
+          let k : Surjective ⟦ fderiv 𝕜 w p ⟧ =
+            let k0 =
+              simp
+                (fderiv_within-eq-fderiv
+                  (UniqueDiffOn.unfold (ModelWithCorners.unique_diff_on I) _
+                    (Set.Subset.unfold interior-subset _ hx))
+                  d)
+                at (subst (λ g. Surjective ⟦ g ⟧) (mfderiv hf) hf') in
+            unfold TangentSpace tangent_space_cast_model in k0 in
+          let c : w p ≡ q.to_fun (f x) =
+            unfold written_in_ext_chart_at in ap (λ y. q.to_fun (f y)) (ext_chart_at_to_inv x) in
+          rw c at (
+            DifferentiableAt.mem-interior-Convex_of_Surjective-fderiv
+              (DifferentiableAt.restrict_scalars ℝ d) (Filter.inter-mem a b)
+              (ModelWithCorners.Convex-range I') (ModelWithCorners.IsClosed-range I')
+              (ModelWithCorners.Nonempty-interior I')
+              (MapsTo.mono_right written_in_ext_chart_at-MapsTo
+                (ext_chart_at-target-subset-range (f x)))
+              (rw (DifferentiableAt.fderiv-restrict_scalars ℝ d,
+                  ContinuousLinearMap.coe-restrict_scalars')
+                k)))
+        λ n.
+          rw (ModelWithCorners.range-eq-univ_of_not-IsRcLikeNormedField I' n, interior-univ)
+            (Set.mem-univ _)
+
+pub mod IsLocalDiffeomorphAt where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃chaH'N : ChartedSpace H' N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      {n : WithTop ℕ∞} (hn : n ≢ 𝟘) {f : M → N} {x : M} (hf : IsLocalDiffeomorphAt I I' n f x) where
+    pub IsInteriorPoint-iff :
+        ModelWithCorners.IsInteriorPoint I x ↔ ModelWithCorners.IsInteriorPoint I' (f x)
+    IsInteriorPoint-iff =
+        let z = mfderiv_to_continuous_linear_equiv hf hn in
+        let s = ContinuousLinearEquiv.surjective z in
+        let t = ContinuousLinearEquiv.surjective (ContinuousLinearEquiv.symm z) in
+        (MDifferentiableAt.IsInteriorPoint-of_Surjective-mfderiv (mdifferentiable_at hf hn)
+            unfold DFunLike.coe mfderiv_to_continuous_linear_equiv in s,
+          λ h. rw (← local_inverse_left_inv hf (local_inverse-mem-target hf)) (
+            MDifferentiableAt.IsInteriorPoint-of_Surjective-mfderiv
+              (MDifferentiableAt-local_inverse hf hn)
+              (unfold ContinuousLinearEquiv.symm mfderiv_to_continuous_linear_equiv in t) h))
+
+    pub IsBoundaryPoint-iff :
+        ModelWithCorners.IsBoundaryPoint I x ↔ ModelWithCorners.IsBoundaryPoint I' (f x)
+    IsBoundaryPoint-iff = Iff.trans (ModelWithCorners.IsBoundaryPoint.iff_not-IsInteriorPoint x) (
+        Iff.trans (Iff.not IsInteriorPoint-iff)
+          (Iff.symm (ModelWithCorners.IsBoundaryPoint.iff_not-IsInteriorPoint (f x))))
+
+pub mod IsLocalDiffeomorphOn where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃chaH'N : ChartedSpace H' N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      {n : WithTop ℕ∞} (hn : n ≢ 𝟘) {f : M → N} {s : Set M}
+      (hf : IsLocalDiffeomorphOn I I' n f s) where
+    pub preimage-interior-inter :
+        f ⁻¹' ModelWithCorners.interior I' N ∩ s ≡ ModelWithCorners.interior I M ∩ s
+    unfolding ModelWithCorners.interior Set ◌∈ᵖ◌
+    preimage-interior-inter = Set.ext λ x.
+        simp (Set.mem-inter_iff, Set.mem-preimage)
+          (and_congr_left_iff.1 λ hx.
+            Iff.symm (
+              IsLocalDiffeomorphAt.IsInteriorPoint-iff hn (IsLocalDiffeomorphOn.unfold hf (x, hx))))
+
+    pub preimage-boundary-inter :
+        f ⁻¹' ModelWithCorners.boundary I' N ∩ s ≡ ModelWithCorners.boundary I M ∩ s
+    unfolding ModelWithCorners.boundary Set ◌∈ᵖ◌
+    preimage-boundary-inter = Set.ext λ x.
+        simp (Set.mem-inter_iff, Set.mem-preimage)
+          (and_congr_left_iff.1 λ hx.
+            Iff.symm (
+              IsLocalDiffeomorphAt.IsBoundaryPoint-iff hn (IsLocalDiffeomorphOn.unfold hf (x, hx))))
+
+pub mod IsLocalDiffeomorph where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃chaH'N : ChartedSpace H' N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      {n : WithTop ℕ∞} (hn : n ≢ 𝟘) {f : M → N} (hf : IsLocalDiffeomorph I I' n f) where
+    pub preimage-interior : f ⁻¹' ModelWithCorners.interior I' N ≡ ModelWithCorners.interior I M
+    preimage-interior =
+        rw (Set.inter-univ, Set.inter-univ) at
+          (IsLocalDiffeomorphOn.preimage-interior-inter hn (is_local_diffeomorph_on hf Set.univ))
+
+    pub preimage-boundary : f ⁻¹' ModelWithCorners.boundary I' N ≡ ModelWithCorners.boundary I M
+    preimage-boundary =
+        rw (Set.inter-univ, Set.inter-univ) at
+          (IsLocalDiffeomorphOn.preimage-boundary-inter hn (is_local_diffeomorph_on hf Set.univ))
+
+    pub boundaryless_manifold : ⦃bmI'N : BoundarylessManifold I' N⦄ → BoundarylessManifold I M
+    unfolding Set ◌∈ᵖ◌
+    boundaryless_manifold =
+        ModelWithCorners.Boundaryless.iff_boundary-eq-empty.0
+          (rw (← preimage-boundary, ModelWithCorners.Boundaryless.boundary-eq-empty))
+
+pub mod Diffeomorph where
+  mod _ {ℓ₁} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
+    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+        ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+        ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+        ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+        ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄
+        ⦃tN : TopologicalSpace N⦄ ⦃chaH'N : ChartedSpace H' N⦄ {I : ModelWithCorners 𝕜 E H}
+        {I' : ModelWithCorners 𝕜 E' H'} {n : WithTop ℕ∞} (hn : n ≢ 𝟘)
+        (Φ : Diffeomorph I I' M N n) where
+      pub preimage-interior :
+          ⟦ Φ ⟧ ⁻¹' ModelWithCorners.interior I' N ≡ ModelWithCorners.interior I M
+      preimage-interior = IsLocalDiffeomorph.preimage-interior hn (is_local_diffeomorph Φ)
+
+      pub preimage-boundary :
+          ⟦ Φ ⟧ ⁻¹' ModelWithCorners.boundary I' N ≡ ModelWithCorners.boundary I M
+      preimage-boundary = IsLocalDiffeomorph.preimage-boundary hn (is_local_diffeomorph Φ)
+
+      pub image-interior : ⟦ Φ ⟧ '' ModelWithCorners.interior I M ≡ ModelWithCorners.interior I' N
+      unfolding DFunLike.coe
+      image-interior = (Equiv.eq-preimage_iff_image-eq Φ.to_equiv _ _).0 (sym preimage-interior)
+
+      pub image-boundary : ⟦ Φ ⟧ '' ModelWithCorners.boundary I M ≡ ModelWithCorners.boundary I' N
+      unfolding DFunLike.coe
+      image-boundary = (Equiv.eq-preimage_iff_image-eq Φ.to_equiv _ _).0 (sym preimage-boundary)
+
+      pub boundaryless_manifold : ⦃bmIM : BoundarylessManifold I M⦄ → BoundarylessManifold I' N
+      boundaryless_manifold =
+          IsLocalDiffeomorph.boundaryless_manifold hn (is_local_diffeomorph (symm Φ))
+
+    pub BoundarylessManifold-iff {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+        {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+        ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+        ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+        ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+        ⦃chaH'N : ChartedSpace H' N⦄ {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+        {n : WithTop ℕ∞} (hn : n ≢ 𝟘) (Φ : Diffeomorph I I' M N n)
+        → BoundarylessManifold I M ↔ BoundarylessManifold I' N
+    BoundarylessManifold-iff hn Φ = (λ h. boundaryless_manifold hn Φ ⦃bmIM = h⦄,
+        λ h. boundaryless_manifold hn (symm Φ) ⦃bmIM = h⦄)
+
+-- Interior and boundary of open subsets of a manifold.
+
+pub mod ModelWithCorners where
+  pub mod IsInteriorPoint where
+    -- For `u : Opens M`, `x : ↥ u` is an interior point iff `x.0 : M` is.
+    pub iff_IsInteriorPoint-val {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {u : Opens M} {x : ↥ u}
+        → IsInteriorPoint I x ↔ IsInteriorPoint I x.0
+    unfolding BijOn.to_partial_equiv InjOn.to_partial_equiv
+        IsOpenEmbedding.to_open_partial_homeomorph IsInteriorPointᵖ symm to_fun'
+        OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.extend
+        OpenPartialHomeomorph.of_continuous_open OpenPartialHomeomorph.of_continuous_open_restrict
+        OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.subtype_restr
+        OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
+        OpenPartialHomeomorph.trans' Opens.open_partial_homeomorph_subtype_coe
+        PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
+        PartialHomeomorph.of_continuous_open_restrict PartialHomeomorph.symm Set Set.Unwrapᵖ
+        Set.inter SetLike.coe ext_chart_at ◌∈ᵖ◌
+    iff_IsInteriorPoint-val = Iff.rfl
+
+  pub mod IsBoundaryPoint where
+    -- For `u : Opens M`, `x : ↥ u` is a boundary point iff `x.0 : M` is.
+    pub iff_IsBoundaryPoint-val {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {u : Opens M} {x : ↥ u}
+        → IsBoundaryPoint I x ↔ IsBoundaryPoint I x.0
+    iff_IsBoundaryPoint-val {x} = not_iff_not.0 (
+        Iff.trans (Iff.symm (IsInteriorPoint.iff_not-IsBoundaryPoint x)) (
+          Iff.trans IsInteriorPoint.iff_IsInteriorPoint-val
+            (IsInteriorPoint.iff_not-IsBoundaryPoint x.0)))
+
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H} {u : Opens M} where
+    -- The interior of `u : Opens M` is the preimage of the interior of `M` under the inclusion.
+    pub interior_open : interior I (↥ u) ≡ (λ a. a.0) ⁻¹' interior I M
+    unfolding interior Set ◌∈ᵖ◌
+    interior_open = Set.ext λ x.
+        (λ h. enc ((IsInteriorPoint.iff_IsInteriorPoint-val {I = I} {x = x}).0 (dec h)),
+          λ h. enc ((IsInteriorPoint.iff_IsInteriorPoint-val {I = I} {x = x}).1 (dec h)))
+
+    -- The boundary of `u : Opens M` is the preimage of the boundary of `M` under the inclusion.
+    pub boundary_open : boundary I (↥ u) ≡ (λ a. a.0) ⁻¹' boundary I M
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+    boundary_open = rw (← compl-interior, ← compl-interior, interior_open) refl
+
+  pub mod BoundarylessManifold where
+    -- Open subsets of boundaryless manifolds are boundaryless.
+    instance pub has_open {ℓ κ μ ν} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {I : ModelWithCorners 𝕜 E H}
+        ⦃bmIM : Up.InteriorBoundary.BoundarylessManifold I M⦄ (u : Opens M)
+        → Up.InteriorBoundary.BoundarylessManifold I (↥ u)
+    has_open u = Up.InteriorBoundary.BoundarylessManifold.mk λ x.
+        IsInteriorPoint.iff_IsInteriorPoint-val.1
+          Up.InteriorBoundary.BoundarylessManifold.is_interior_point
+
+  from BoundarylessManifold use has_open as BoundarylessManifold-has_open
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {N : Type ℓ₇} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄
+      ⦃chaH'N : ChartedSpace H' N⦄ {I : ModelWithCorners 𝕜 E H} {J : ModelWithCorners 𝕜 E' H'} where
+    -- Interior and boundary of the product of two manifolds.
+
+    -- The interior of `M × N` is the product of the interiors of `M` and `N`.
+    pub interior-prod : interior (prod I J) (M × N) ≡ interior I M ×ˢ interior J N
+    unfolding IsInteriorPointᵖ interior prod to_fun' OpenPartialHomeomorph.extend
+        OpenPartialHomeomorph.prod PartialEquiv.prod PartialEquiv.restr PartialEquiv.symm
+        PartialEquiv.trans PartialEquiv.trans' Set Set.prod ext_chart_at ◌∈ᵖ◌
+    interior-prod = Set.ext λ p.
+        let aux : mathlib.Prelude.Topology.interior (Set.range (to_fun' I))
+              ×ˢ mathlib.Prelude.Topology.interior (Set.range (to_fun' J))
+            ≡ mathlib.Prelude.Topology.interior (Set.range (to_fun' (prod I J))) =
+          grind only (interior-prod-eq, Set.range-prod_map {m₁ = to_fun' I} {m₂ = to_fun' J}) in
+        (λ hp. let hp' : IsInteriorPoint (prod I J) p = hp in dec (grind only (aux, hp')),
+          λ hp. dec (grind only (aux, hp)))
+
+    -- The boundary of `M × N` is ∂M × N ∪ (M × ∂N).
+    pub boundary-prod :
+        boundary (prod I J) (M × N)
+        ≡ Set.prod Set.univ (boundary J N) ∪ Set.prod (boundary I M) Set.univ
+    boundary-prod = grind only (compl-interior, interior-prod, Set.compl-prod-eq-union,
+        compl-interior, compl-interior, Set.union_comm)
+
+    -- If `M` is boundaryless, ∂(M×N) = M × ∂N.
+    pub boundary_of_boundaryless_left : ⦃bmIM : Up.InteriorBoundary.BoundarylessManifold I M⦄
+        → boundary (prod I J) (M × N) ≡ Set.prod Set.univ (boundary J N)
+    boundary_of_boundaryless_left =
+        rw (boundary-prod, Boundaryless.boundary-eq-empty {I = I}, Set.empty-prod, Set.union-empty)
+          refl
+
+    -- If `N` is boundaryless, ∂(M×N) = ∂M × N.
+    pub boundary_of_boundaryless_right : ⦃bmJN : Up.InteriorBoundary.BoundarylessManifold J N⦄
+        → boundary (prod I J) (M × N) ≡ Set.prod (boundary I M) Set.univ
+    boundary_of_boundaryless_right =
+        rw (boundary-prod, Boundaryless.boundary-eq-empty, Set.prod-empty, Set.empty-union) refl
+
+  pub mod BoundarylessManifold where
+    -- The product of two boundaryless manifolds is boundaryless.
+    instance pub prod {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {N : Type ℓ₇} ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ ⦃chaH'N : ChartedSpace H' N⦄
+        {I : ModelWithCorners 𝕜 E H} {J : ModelWithCorners 𝕜 E' H'}
+        ⦃bmIM : Up.InteriorBoundary.BoundarylessManifold I M⦄
+        ⦃bmJN : Up.InteriorBoundary.BoundarylessManifold J N⦄
+        → Up.InteriorBoundary.BoundarylessManifold (ModelWithCorners.prod I J) (M × N)
+    prod = Boundaryless.of_boundary-eq-empty (
+        simp (boundary-prod, Boundaryless.boundary-eq-empty, Boundaryless.boundary-eq-empty,
+            Set.empty-prod, Set.prod-empty, Set.union_self)
+          refl)
+
+  from BoundarylessManifold use prod as BoundarylessManifold-prod
+
+  -- Interior and boundary of the disjoint union of two manifolds.
+
+  pub mod IsInteriorPoint where
+    pub inl {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+        ⦃chaHM' : ChartedSpace H M'⦄ {I : ModelWithCorners 𝕜 E H} (x : M) (hx : IsInteriorPoint I x)
+        → IsInteriorPoint I (Sum.inl-at {β = M'} x)
+    unfolding OpenPartialHomeomorph.extend OpenPartialHomeomorph.lift_open_embedding
+        OpenPartialHomeomorph.to_fun' PartialEquiv.trans PartialEquiv.trans' ext_chart_at
+    inl {M} {M'} x hx = iff.1 (
+        rw (ChartedSpace.sum-chart_at-inl,
+            Injective.extend_apply (Sum.inl-Injective {α = M} {β = M'}))
+          (simp (target-eq, interior-inter, Set.mem-inter_iff)
+            (simp (iff, target-eq, interior-inter, Set.mem-inter_iff) at hx)))
+
+  pub mod IsBoundaryPoint where
+    pub inl {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+        ⦃chaHM' : ChartedSpace H M'⦄ {I : ModelWithCorners 𝕜 E H} (x : M) (hx : IsBoundaryPoint I x)
+        → IsBoundaryPoint I (Sum.inl-at {β = M'} x)
+    unfolding to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.lift_open_embedding
+        OpenPartialHomeomorph.to_fun' PartialEquiv.trans PartialEquiv.trans' ext_chart_at
+    inl {M} {M'} x hx = iff.1 (
+        rw (ChartedSpace.sum-chart_at-inl,
+            Injective.extend_apply (Sum.inl-Injective {α = M} {β = M'}))
+          (iff.0 hx))
+
+  pub mod IsInteriorPoint where
+    pub inr {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+        ⦃chaHM' : ChartedSpace H M'⦄ {I : ModelWithCorners 𝕜 E H} (x : M')
+        (hx : IsInteriorPoint I x)
+        → IsInteriorPoint I (Sum.inr-at {α = M} x)
+    unfolding OpenPartialHomeomorph.extend OpenPartialHomeomorph.lift_open_embedding
+        OpenPartialHomeomorph.to_fun' PartialEquiv.trans PartialEquiv.trans' ext_chart_at
+    inr {M} {M'} x hx = iff.1 (
+        rw (ChartedSpace.sum-chart_at-inr,
+            Injective.extend_apply (Sum.inr-Injective {α = M} {β = M'}))
+          (simp (target-eq, interior-inter, Set.mem-inter_iff)
+            (simp (iff, target-eq, interior-inter, Set.mem-inter_iff) at hx)))
+
+  pub mod IsBoundaryPoint where
+    pub inr {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+        ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+        ⦃chaHM' : ChartedSpace H M'⦄ {I : ModelWithCorners 𝕜 E H} (x : M')
+        (hx : IsBoundaryPoint I x)
+        → IsBoundaryPoint I (Sum.inr-at {α = M} x)
+    unfolding to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.lift_open_embedding
+        OpenPartialHomeomorph.to_fun' PartialEquiv.trans PartialEquiv.trans' ext_chart_at
+    inr {M} {M'} x hx = iff.1 (
+        rw (ChartedSpace.sum-chart_at-inr,
+            Injective.extend_apply (Sum.inr-Injective {α = M} {β = M'}))
+          (iff.0 hx))
+
+  pub mod IsInteriorPoint where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+        ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅} ⦃cM' : Coded M'⦄
+        ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄ {I : ModelWithCorners 𝕜 E H} where
+      pub disjoint_union_left :
+          {p : M ⊎ M'} (hp : IsInteriorPoint I p) (hleft : Sum.is_left p ≐ true)
+          → IsInteriorPoint I (Sum.get_left p hleft)
+      unfolding Sum.get_left
+      disjoint_union_left {p = Sum.inl x} hp hleft = (iff_not-IsBoundaryPoint {I = I} x).1 λ b.
+          (iff_not-IsBoundaryPoint {I = I} (Sum.inl-at {β = M'} x)).0 hp
+            (IsBoundaryPoint.inl {M' = M'} x b)
+      disjoint_union_left {p = Sum.inr y} hp hleft =
+          cc (out_eq hleft, Sum.is_left-eq-false.1 (Sum.is_right-inr {α = M} {x = y}))
+
+      pub disjoint_union_right :
+          {p : M ⊎ M'} (hp : IsInteriorPoint I p) (hright : Sum.is_right p ≐ true)
+          → IsInteriorPoint I (Sum.get_right p hright)
+      unfolding Sum.get_right
+      disjoint_union_right {p = Sum.inr y} hp hright = (iff_not-IsBoundaryPoint {I = I} y).1 λ b.
+          (iff_not-IsBoundaryPoint {I = I} (Sum.inr-at {α = M} y)).0 hp
+            (IsBoundaryPoint.inr {M = M} y b)
+      disjoint_union_right {p = Sum.inl x} hp hright =
+          cc (out_eq hright, Sum.is_right-eq-false.1 (Sum.is_left-inl {β = M'} {x = x}))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {M' : Type ℓ₅} ⦃cM' : Coded M'⦄
+      ⦃tM' : TopologicalSpace M'⦄ ⦃chaHM' : ChartedSpace H M'⦄ {I : ModelWithCorners 𝕜 E H} where
+    pub interior-disjoint_union :
+        interior I (M ⊎ M') ≡ Sum.inl '' interior I M ∪ Sum.inr '' interior I M'
+    unfolding interior ◌∈ᵖ◌
+    interior-disjoint_union = Set.ext λ p. (fw p, bw p)
+      where
+        fw : (p : M ⊎ M')
+            → p ∈ interior I (M ⊎ M')
+            → p ∈ Sum.inl '' interior I M ∪ Sum.inr '' interior I M'
+        fw (Sum.inl x) h = (Set.mem-union _ _ _).1 (
+            or_inl (
+              (Set.mem-image _ _ _).1 (
+                ∣ (x,
+                  (rw Set.mem-of_pred-eq (
+                    (IsInteriorPoint.iff_not-IsBoundaryPoint x).1 λ b.
+                      (IsInteriorPoint.iff_not-IsBoundaryPoint (Sum.inl-at x)).0
+                        (rw Set.mem-of_pred-eq at h) (IsBoundaryPoint.inl x b)),
+                  refl)) ∣₁)))
+        fw (Sum.inr y) h = (Set.mem-union _ _ _).1 (
+            or_inr (
+              (Set.mem-image _ _ _).1 (
+                ∣ (y,
+                  (rw Set.mem-of_pred-eq (
+                    (IsInteriorPoint.iff_not-IsBoundaryPoint y).1 λ b.
+                      (IsInteriorPoint.iff_not-IsBoundaryPoint (Sum.inr-at y)).0
+                        (rw Set.mem-of_pred-eq at h) (IsBoundaryPoint.inr y b)),
+                  refl)) ∣₁)))
+
+        bw : (p : M ⊎ M')
+            → p ∈ Sum.inl '' interior I M ∪ Sum.inr '' interior I M'
+            → p ∈ interior I (M ⊎ M')
+        bw p h =
+            or_elim ((Set.mem-union _ _ _).0 h)
+              (λ a. obtain ((Set.mem-image _ _ _).0 a) λ x hx.
+                rw (← hx.1)
+                  (rw Set.mem-of_pred-eq (IsInteriorPoint.inl x (rw Set.mem-of_pred-eq at hx.0))))
+              λ b. obtain ((Set.mem-image _ _ _).0 b) λ y hy.
+                rw (← hy.1)
+                  (rw Set.mem-of_pred-eq (IsInteriorPoint.inr y (rw Set.mem-of_pred-eq at hy.0)))
+
+    pub boundary-disjoint_union :
+        boundary I (M ⊎ M') ≡ Sum.inl '' boundary I M ∪ Sum.inr '' boundary I M'
+    boundary-disjoint_union =
+        simp (← compl-interior, interior-disjoint_union, Set.inl-compl-union-inr-compl) refl
+
+    -- If `M` and `M'` are boundaryless, so is their disjoint union `M ⊎ M'`.
+    instance pub boundaryless_disjoint_union :
+        ⦃hM : Up.InteriorBoundary.BoundarylessManifold I M⦄
+        ⦃hM' : Up.InteriorBoundary.BoundarylessManifold I M'⦄
+        → Up.InteriorBoundary.BoundarylessManifold I (M ⊎ M')
+    boundaryless_disjoint_union = Boundaryless.iff_boundary-eq-empty.0 (
+        rw (boundary-disjoint_union, Boundaryless.boundary-eq-empty, Boundaryless.boundary-eq-empty,
+          Set.image-empty, Set.image-empty, Set.union_self))
+
+pub from ModelWithCorners.BoundarylessManifold use
+    has_open as ModelWithCorners-BoundarylessManifold-has_open,
+    prod as ModelWithCorners-BoundarylessManifold-prod
+pub from ModelWithCorners use
+    boundaryless_disjoint_union as ModelWithCorners-boundaryless_disjoint_union

@@ -1,509 +1,338 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rows of each `compare_exchange`, from those of `exchange`.
-from RattleGenerated.Prelude use ThisTarget
-mod Comparing {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌<◌
-use Rattle.core.crate.contracts {𝓁} as private
-use Rattle.core.crate.goals {𝓁} as goals
-from Rattle.core.crate.proofs.Concurrency.Atomic.Code {𝓁} use
-    is_earlier_order, is_last_order, order_fits, ordering_type
-use Rattle.core.crate.src
+-- Each operation keeps a word's history, with or without an invariant.
+mod Histories {𝓁} where
+from Prim.Native.Nat use ℕ
+from Rattle.core.crate.proofs.Concurrency.Atomic.Step {𝓁} use Keeps, Stepped
 from Rattle.core.specs.Threads.Atomic use
-    Access, Comparison, Content, IsOneComparison, IsOneStep, MayUse, Method, address_row,
-    address_test, by_history, comparison, comparison_row, exchanges, history_comparison_row,
-    history_row, is_seq_cst, matches, method, one_step_row, outcome, shared_under
+    Content, FindsLatest, IsOperation, Operation, Wrote, adds, after, before, exchanges, is_read,
+    loads, new_content, stores, swaps, word_size
 from Rattle.core.specs.Threads.AtomicWord use
-    IsKind, Kind, is_boolean, is_integer, is_pointer, is_unsigned
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use calls_down, plain_result, rewriting_latest
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use the_row
-use Rattle.core.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources, emp
-from RattleContracts.Crate {𝓁} use Implements
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Callable {𝓁} use Callable
-from RattleDescriptions.Calls use Asked, asked_at, needs_for
-from RattleDescriptions.Function {𝓁} use Constraint, FunctionContract
-from RattleDescriptions.Rows {𝓁} use GenericRows, calls_rows
-from RattleDescriptions.Use {𝓁} use Basics, Use, UsesHold, lower_rank
-from RattleIntegers.Integer use eqb_ℤ, pos, ℤ
-from RattleLanguage.Operators use bool_binary
-from RattleLanguage.Proofs.Value use from_bits-to_bits
-from RattleLanguage.Syntax use BinaryOp, Function, IntTy, Ty
-from RattleLanguage.Target use signed_word, unsigned_word
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Value, aggregate, from_bits, no_values, to_bits, to_values
-from RattleOwnership.Builtin {𝓁} use Scalar
-from RattleOwnership.Formula {𝓁} use Formula, Row, ◌⋆◌
-from RattleOwnership.Name {𝓁} use Name, concrete_of
+    AllContents, AllUpdates, HoldsContent, Kind, Writers, any_history, latest_under, only_seq_cst,
+    only_updates, written_by
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, ◌at◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Quantifiers use truth
+from RattleAssertions.Views use no_accesses, ⊆_trans, ◌⊆◌
+from RattleDenotation.Operations use AtomicOp
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Proofs.Options use All
+from RattleLanguage.Value use Pointer
+from RattleMachine.History use Message, View, join, view_if
+from RattleMachine.World use reads
+from RattleOwnership.Formula {𝓁} use Formula, ftrue, ◌⋆◌
+from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Source {𝓁} use SourceType
-from RattleOwnership.Values use HasType, integer_of, or_else, pointer_of
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Scalars use typed_int
-from RattleSep.Statements.Steps {𝓁} use
-    Invariant, arriving, assigning, branching, comparing, computing, joining, returning, typing
-from RattleSep.Statements.Symbolic use shown_value
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Word {𝓁} use fseen
+from RattleSep.Obtaining use learn
+from RattleSep.Operations.Atomics {𝓁} use fenced_less, fenced_objective
+from RattleSep.Operations.SeqCst {𝓁} use NoneIn, published_by
+from RattleSep.Script {𝓁} use in_left, in_right, update_at, ◌▸◌
+from RattleSep.State.Messages {𝓁} use AtomicStep, after_writing, is_claimed, new_message, stored_by
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking use row_of
-from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Contract
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    add_emp, alone, along, at_join, at_later, at_mono, at_objective, at_seen, at_split,
+    emp_objective, exists₁_objective, first, forget, from_view, itself, join_⊆, mono, second,
+    to_view, ⊆_left, ⊆_right, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use seen_at
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
-from RattleStatements.Goal {𝓁} use Budget, own_floor
-from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
-from RattleStatements.Proofs.Rows {𝓁} use as_asked
-from RattleStatements.Rows {𝓁} use MeetsRow
-from RattleTyping.Givens {𝓁} use use_among
+from RattleSpecs.Proofs.SepQuantifiers use at_exists, choosing, exists_objective, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, entailed, finish, have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Memory {𝓁} use fenced
+from RattleTriples.State.Messages use latest_of
+from RattleTypes.Rules.Invariants {𝓁} use law_in_slot
+from RattleTypes.Rules.Words {𝓁} use step_world, step_world_objective, still_represents
+from RattleTypes.Setting {𝓁} use law
+from RattleTypes.World {𝓁} use Valid
 from native.Bool use eqb
-from std.Bool use Bool, cond, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use none
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Comparing
+all_found : (P : Message → Type 0) (found : Message) (passed older : List Message)
+    → All P (passed ++ found ∷ older)
+    → P found
+all_found P found [] older h = h.0
+all_found P found (_ ∷ passed) older h = all_found P found passed older h.1
 
-abbrev equal : Value → Value → Bool
-equal (Value.bool a) (Value.bool b) = or_else false (bool_binary BinaryOp.eq a b)
-equal (Value.ptr a) (Value.ptr b) = eqb a.address b.address
-equal a b = eqb_ℤ (integer_of a) (integer_of b)
+all_inserted : (P : Message → Type 0) (new : Message) (passed older : List Message)
+    → P new
+    → All P (passed ++ older)
+    → All P (passed ++ new ∷ older)
+all_inserted P new [] older it h = (it, h)
+all_inserted P new (_ ∷ passed) older it h = (h.0, all_inserted P new passed older it h.1)
 
-same_number : (a b : ℕ) → eqb_ℤ (pos a) (pos b) ≡ eqb a b
-same_number _ _ = grind
+-- A write can't come between an update and what that read.
+updates_claim : (above : Bool) (m found : Message) (passed older : List Message)
+    → AllUpdates (m ∷ passed ++ found ∷ older)
+    → is_claimed above (m ∷ passed) ≡ true
+updates_claim _ m found [] older h = h.0 λ e. cc
+updates_claim _ m found (next ∷ passed) older h =
+    updates_claim m.is_update next found passed older h.1
 
-by_bits : (decode : ℕ → ℤ) (a b : ℤ) (x y : ℕ)
-    → decode x ≡ a
-    → decode y ≡ b
-    → (a ≡ b → x ≡ y)
-    → eqb_ℤ a b ≡ eqb x y
-by_bits decode a b x y is_a is_b same =
-    let back : x ≡ y → a ≡ b = λ e. sym is_a ∙ ap decode e ∙ is_b in grind only (same, back)
+none_claimed : (found : Message) (passed older : List Message)
+    → AllUpdates (passed ++ found ∷ older)
+    → is_claimed false passed ≡ false
+    → passed ≡ []
+none_claimed found [] older _ _ = refl
+none_claimed found (m ∷ passed) older h e =
+    let claimed = updates_claim false m found passed older h in absurd cc
 
--- A script sees each scalar in this form.
-abbrev shown_at : Concrete → Kind → Kind
-shown_at c like = record like { type = c; value = λ x. shown_value (c, like.value x) }
+abbrev pub published_of : Writers → List Message → View
+published_of only_updates _ = no_accesses
+published_of only_seq_cst (latest ∷ _ ∷ _) = eqb latest.access
+published_of only_seq_cst _ = no_accesses
 
-is_shown : {kind : Kind} → IsKind kind → shown_at kind.type kind ≡ kind
-is_shown (is_unsigned _ _) = refl
-is_shown (is_integer _) = refl
-is_shown is_boolean = refl
-is_shown is_pointer = refl
+not_past_itself : (n : ℕ) (rest : Bool) → ¬ ((not (eqb n n) && rest) ≡ true)
+not_past_itself n rest e = grind
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  same_bits : {kind : Kind}
-      → IsKind kind
-      → (a b : kind.Content) → HasType kind.type (kind.value a)
-      → HasType kind.type (kind.value b)
-      → equal (kind.value a) (kind.value b) ≡ matches ⦃kind = kind⦄ a b
-  same_bits (is_unsigned _ _) a b _ _ = same_number a b
-  same_bits (is_integer t) a b one other =
-      by_bits (from_bits t) a b _ _ (from_bits-to_bits t a (typed_int one).1)
-        (from_bits-to_bits t b (typed_int other).1) (ap (to_bits t))
-  same_bits is_boolean true true _ _ = refl
-  same_bits is_boolean true false _ _ = refl
-  same_bits is_boolean false true _ _ = refl
-  same_bits is_boolean false false _ _ = refl
-  same_bits is_pointer _ _ _ _ = refl
-
--- ---- The ordering
+none_published : (found : Message) (passed older : List Message)
+    → NoneIn (published_of only_seq_cst (passed ++ found ∷ older)) passed
+    → passed ≡ []
+none_published found [] older _ = refl
+none_published found [ m ] older h = absurd (not_past_itself m.access true h)
+none_published found (m ∷ next ∷ rest) older h = absurd (
+    not_past_itself m.access (all (λ (it : Message). not (eqb m.access it.access)) (next ∷ rest)) h)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃kind : Kind⦄ where
-  abbrev Stronger : Comparison → Type 0
-  Stronger a = (k : ℕ) × k < 5 × ((is_seq_cst a.failure || is_seq_cst a.success) ≡ is_seq_cst k)
+  pub wrote_some : (p : Pointer) (new : Option Content) (bytes : Option Bytes)
+      → Wrote p new bytes
+      → is_some bytes ≡ is_some new
+  wrote_some p none none _ = refl
+  wrote_some p (some _) (some _) _ = refl
+  wrote_some p none (some _) h = absurd h
+  wrote_some p (some _) none h = absurd h
 
-  abbrev stronger : Comparison → Invariant
-  stronger a = record {
-    Ghost = Stronger a;
-    locals = λ z. [ (6, aggregate ordering_type z.0 no_values) ];
-    holds = λ _. emp;
-    size = λ _. 0;
+  written_objective :
+      (writers : Writers) (messages : List Message) → Objective (mean (written_by writers messages))
+  written_objective only_updates _ = exists_objective λ _. emp_objective
+  written_objective only_seq_cst [] = emp_objective
+  written_objective only_seq_cst [ _ ] = emp_objective
+  written_objective only_seq_cst (_ ∷ _ ∷ _) = fenced_objective _
+
+  pub written_published : (writers : Writers) (messages : List Message)
+      → mean (written_by writers messages) ∗ fenced no_accesses
+        ⊢ fenced (published_of writers messages)
+  written_published only_updates _ = second _
+  written_published only_seq_cst [] = second _
+  written_published only_seq_cst [ _ ] = second _
+  written_published only_seq_cst (_ ∷ _ ∷ _) = first _
+
+  pub seen_if : {P : Assertion} (b : Bool) (W V : View)
+      → (b ≡ true → W ⊆ V)
+      → P ⊢ mean (cond b (fseen W) ftrue) at V
+  seen_if true W V h = at_seen (h refl)
+  seen_if false W V _ = forget ⨾ to_view V emp_objective
+
+  mod _ {o : AtomicOp} {V : View} {messages : List Message} (p : Pointer)
+      (s : AtomicStep o word_size V messages) where
+    pub still_numbers : (new : Option Content) (bytes : Option Bytes)
+        → Wrote p new bytes
+        → AllContents p messages
+        → AllContents p (after_writing s bytes)
+    still_numbers _ none _ h = h
+    still_numbers none (some _) it _ = absurd it
+    still_numbers (some n) (some bytes) it h =
+        all_inserted (λ m. (n : Content) × HoldsContent p n m.bytes) (new_message s bytes)
+          s.position.passed (s.position.found ∷ s.position.older) (n, still_represents it)
+          (subst (AllContents p) s.position.parts h)
+
+    pub found_number :
+        AllContents p messages → (n : Content) × HoldsContent p n s.position.found.bytes
+    found_number h =
+        all_found (λ m. (n : Content) × HoldsContent p n m.bytes) s.position.found s.position.passed
+          s.position.older (subst (AllContents p) s.position.parts h)
+
+    -- Why this step finds the latest message.
+    abbrev pub IsLatest : Writers → (ordered : Bool) → Type 0
+    IsLatest only_updates _ =
+        (reads o ≡ true) × (is_some (stored_by o word_size s.position.found.bytes) ≡ true)
+    IsLatest only_seq_cst ordered = ordered ≡ true
+
+    pub writes_if : {action : Operation} (old : Content)
+        → IsOperation p action o
+        → HoldsContent p old s.position.found.bytes
+        → is_some (stored_by o word_size s.position.found.bytes) ≡ is_some (new_content action old)
+    writes_if {action} old is found =
+        wrote_some p (new_content action old) _ (is.writing old _ found)
+
+    pub is_latest : (writers : Writers) (action : Operation) (ordered : Bool)
+        → FindsLatest writers action ordered
+        → IsOperation p action o
+        → (old : Content) → HoldsContent p old s.position.found.bytes
+        → IsLatest writers ordered
+    is_latest only_updates loads _ may _ _ _ = absurd may
+    is_latest only_updates (stores _) _ may _ _ _ = absurd may
+    is_latest only_updates (swaps _) _ _ is old found = (sym is.reading, writes_if old is found)
+    is_latest only_updates (adds _) _ _ is old found = (sym is.reading, writes_if old is found)
+    is_latest only_updates (exchanges _ _) _ may _ _ _ = absurd may
+    is_latest only_seq_cst _ _ may _ _ _ = may
+
+    nothing_passed : (writers : Writers) (ordered : Bool)
+        → IsLatest writers ordered
+        → (ordered ≡ true → NoneIn (published_of writers messages) s.position.passed)
+        → mean (written_by writers messages) ⊢ truth (s.position.passed ≡ [])
+    nothing_passed only_updates _ may _ = for_each λ updates.
+        let here = s.position in
+        give (
+          none_claimed here.found here.passed here.older (subst AllUpdates here.parts updates)
+            (s.unclaimed may.1))
+    nothing_passed only_seq_cst ordered may respects =
+        let here = s.position in
+        forget
+        ⨾ give (
+            none_published here.found here.passed here.older (
+              subst (λ ms. NoneIn (published_of only_seq_cst ms) here.passed) here.parts
+                (respects may)))
+
+    still_written : (writers : Writers) (ordered : Bool) (bytes : Bytes)
+        → IsLatest writers ordered
+        → stored_by o word_size s.position.found.bytes ≡ some bytes
+        → let earlier = s.position.found ∷ s.position.older in
+          mean (written_by writers earlier) ∗ cond ordered (fenced (published_by s)) emp
+          ⊢ mean (written_by writers (new_message s bytes ∷ earlier))
+    still_written only_updates _ _ may _ = first _ ⨾ for_each λ updates. give (λ _. may.0, updates)
+    still_written only_seq_cst ordered bytes may writes =
+        let has : published_by s s.access ≡ true =
+          ap (λ new. view_if (is_some new) s.view s.access) writes ∙ s.has_access in
+        second _
+        ⨾ along (λ b. cond b (fenced (published_by s)) emp) may
+        ⨾ fenced_less (record {
+          each = λ k e. subst (λ j. published_by s j ≡ true) {x = s.access} {y = k} grind has;
+        })
+
+    -- The history afterwards, given that the step found the latest message.
+    history_after :
+        (writers : Writers) (I : Content → Formula) (ordered : Bool) (born U W : View)
+        (old : Content)
+        → IsLatest writers ordered
+        → s.position.passed ≡ []
+        → W ⊆ U
+        → AllContents p messages
+        → HoldsContent p old (latest_of messages).bytes
+        → W ⊆ join born (latest_of messages).view
+        → (new : Option Content) (bytes : Option Bytes) → Wrote p new bytes
+        → stored_by o word_size s.position.found.bytes ≡ bytes
+        → (mean (written_by writers messages) ∗ cond ordered (fenced (published_by s)) emp)
+            ∗ mean (after new I old W) at s.view
+          ⊢ mean (latest_under writers I p born (after_writing s bytes)) at join U s.view
+    history_after writers I _ _ U W old _ _ has_seen numbers latest below none none _ _ =
+        mono (first _ ⨾ to_view _ (written_objective writers messages)) (
+          add_emp
+          ⨾ mono (at_seen (⊆_trans has_seen (⊆_left U s.view))) (at_later _ (⊆_right U s.view))
+          ⨾ at_join _ _ _)
+        ⨾ at_join _ _ _
+        ⨾ at_mono _ (choosing _ (old, W, numbers, latest, below) itself)
+    history_after writers I ordered born U _ _ may first_found _ numbers _ _ (some n) (some bytes)
+          it writes =
+        let earlier = s.position.found ∷ s.position.older in
+        let later : after_writing s (some bytes) ≡ new_message s bytes ∷ earlier =
+          ap (λ ms. ms ++ new_message s bytes ∷ earlier) first_found in
+        mono
+          (mono
+              (along (λ ms. mean (written_by writers ms))
+                (s.position.parts ∙ ap (λ ms. ms ++ earlier) first_found))
+              itself
+            ⨾ still_written writers ordered bytes may writes
+            ⨾ to_view _ (written_objective writers (new_message s bytes ∷ earlier)))
+          (add_emp
+            ⨾ mono (at_seen (⊆_right U s.view)) (to_view _ (at_objective _ _))
+            ⨾ at_join _ _ _)
+        ⨾ at_join _ _ _
+        ⨾ at_mono _ (
+            choosing _ (n, s.view,
+                subst (AllContents p) later (still_numbers (some n) (some bytes) it numbers),
+                still_represents it, ⊆_right born s.view)
+              itself
+            ⨾ along (λ ms. mean (latest_under writers I p born ms)) (sym later))
+    history_after _ _ _ _ _ _ _ _ _ _ _ _ _ none (some _) it _ = absurd it
+    history_after _ _ _ _ _ _ _ _ _ _ _ _ _ (some _) none it _ = absurd it
+
+  pub keeps_any : (p : Pointer) (action : Operation) (ordered : Bool)
+      → Keeps (any_history p) p action ordered emp λ _. emp
+  keeps_any p action ordered = record {
+    numbers = λ _ _. itself;
+    published = λ _. no_accesses;
+    is_published = λ _ _. second _;
+    stepped = λ o _ _ _ _ s is _ _. entailed (
+        first _
+        ⨾ at_exists _ _ _
+        ⨾ for_each λ numbers.
+          let found = found_number p s numbers in
+          let kept =
+            still_numbers p s (new_content action found.0)
+              (stored_by o word_size s.position.found.bytes) (is.writing found.0 _ found.1)
+              numbers in
+          forget
+          ⨾ add_emp
+          ⨾ mono (to_view _ emp_objective ⨾ at_mono _ (give kept))
+              (choosing _ found (to_view _ emp_objective)));
   }
 
-  abbrev by_failure : (a : Comparison) → pos a.failure ≡ pos 4 → Stronger a
-  by_failure a e =
-      let is = is_last_order a.failure e in
-      (a.failure, a.are_orders.1, ap (λ b. b || is_seq_cst a.success) is ∙ sym is)
+  pub with_law : {History Rest Fenced After : Assertion} (A : Type 0) (P Q : A → Formula) (V : View)
+      → (Valid A P Q → Update step_world (History ∗ Rest at V ∗ Fenced) After)
+      → Update step_world (History ∗ (law A P Q ∗ Rest) at V ∗ Fenced) After
+  with_law A P Q V step = by do
+    begin [ "history", "mine", "fenced" ]
+    have [ "mine" ] [ "law", "mine" ] (at_split _ _ _)
+    update [ "law" ] [ "law" ] (
+        update_at V step_world_objective (in_right _ (law_in_slot A P Q))
+        ▸ entailed (from_view V (exists₁_objective λ _. emp_objective)))
+    valid ← obtain₁ "law" itself
+    update [ "history", "mine", "fenced" ] [ "all" ] (step valid)
+    finish [ "all" ] itself
 
-  abbrev by_success : (a : Comparison) → ¬ (pos a.failure ≡ pos 4) → Stronger a
-  by_success a e = (a.success, a.are_orders.0,
-      ap (λ b. b || is_seq_cst a.success) (is_earlier_order a.failure e))
-
-  abbrev access_for : (a : Comparison) → Stronger a → Access
-  access_for a z = record {
-    action = exchanges a.expected a.new;
-    lifetime = a.lifetime;
-    address = a.address;
-    order = z.0;
-    is_order = z.1;
-  }
-
-  -- `exchange` has a row for this precondition, in whichever ordering is stronger.
-  abbrev MayCompare : Comparison → (P : Formula) (Q : Content → Formula) → Type (𝓁 + 1)
-  MayCompare a P Q =
-      (T ordering : Name) (asked : Asked) (z : Stronger a)
-      → kind.type ≡ concrete_of T
-      → IsOneStep Method.exchange T ordering asked
-          (row_of (method (concrete_of ordering) asked.needs (access_for a z) P Q))
-
--- ---- The twelve functions
-
-data Which : Type (𝓁 + 1) where
-  of_u8 of_u16 of_u32 of_u64 of_usize of_i8 of_i16 of_i32 of_i64 of_isize of_bool : Which
-  of_pointer : SourceType → Which
-
-record Parts : Type (𝓁 + 3) where
-  scalar : Ty
-  code : Function
-  arguments : List Concrete
-  uses : List Use
-  callee : FunctionContract
-  rows : GenericRows callee
-  generics : callee.Generics
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev parts : Which → Parts
-  parts of_u8 = record {
-    scalar = Ty.int IntTy.u8;
-    code = src.sync-atomic-updates-impl-Atomic-u8-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-u8-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-u8-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-u8-exchange-rows;
-    generics = record {};
-  }
-  parts of_u16 = record {
-    scalar = Ty.int IntTy.u16;
-    code = src.sync-atomic-updates-impl-Atomic-u16-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-u16-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-u16-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-u16-exchange-rows;
-    generics = record {};
-  }
-  parts of_u32 = record {
-    scalar = Ty.int IntTy.u32;
-    code = src.sync-atomic-updates-impl-Atomic-u32-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-u32-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-u32-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-u32-exchange-rows;
-    generics = record {};
-  }
-  parts of_u64 = record {
-    scalar = Ty.int IntTy.u64;
-    code = src.sync-atomic-updates-impl-Atomic-u64-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-u64-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-u64-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-u64-exchange-rows;
-    generics = record {};
-  }
-  parts of_usize = record {
-    scalar = Ty.int (unsigned_word S.declarations.target);
-    code = src.sync-atomic-updates-impl-Atomic-usize-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-usize-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-usize-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-usize-exchange-rows;
-    generics = record {};
-  }
-  parts of_i8 = record {
-    scalar = Ty.int IntTy.i8;
-    code = src.sync-atomic-updates-impl-Atomic-i8-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-i8-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-i8-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-i8-exchange-rows;
-    generics = record {};
-  }
-  parts of_i16 = record {
-    scalar = Ty.int IntTy.i16;
-    code = src.sync-atomic-updates-impl-Atomic-i16-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-i16-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-i16-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-i16-exchange-rows;
-    generics = record {};
-  }
-  parts of_i32 = record {
-    scalar = Ty.int IntTy.i32;
-    code = src.sync-atomic-updates-impl-Atomic-i32-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-i32-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-i32-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-i32-exchange-rows;
-    generics = record {};
-  }
-  parts of_i64 = record {
-    scalar = Ty.int IntTy.i64;
-    code = src.sync-atomic-updates-impl-Atomic-i64-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-i64-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-i64-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-i64-exchange-rows;
-    generics = record {};
-  }
-  parts of_isize = record {
-    scalar = Ty.int (signed_word S.declarations.target);
-    code = src.sync-atomic-updates-impl-Atomic-isize-2-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-isize-2-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-isize-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-isize-exchange-rows;
-    generics = record {};
-  }
-  parts of_bool = record {
-    scalar = Ty.bool;
-    code = src.sync-atomic-updates-impl-Atomic-bool-3-compare_exchange;
-    arguments = [];
-    uses = goals.sync-atomic-updates-impl-Atomic-bool-3-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-bool-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-bool-exchange-rows;
-    generics = record {};
-  }
-  parts (of_pointer T) = record {
-    scalar = Ty.raw_pointer;
-    code = src.sync-atomic-updates-impl-Atomic-mut-T-compare_exchange;
-    arguments = [ concrete_of T.name ];
-    uses = goals.sync-atomic-updates-impl-Atomic-mut-T-compare_exchange-uses;
-    callee = private.sync-atomic-plain-impl-Atomic-mut-T-exchange-contract;
-    rows = private.sync-atomic-plain-impl-Atomic-mut-T-exchange-rows;
-    generics = record { T = T };
-  }
-
-  abbrev type_of : Parts → Concrete
-  type_of it = Concrete.scalar it.scalar
-
-  abbrev Result : Parts → Name
-  Result it = types.result-Result-name (Scalar it.scalar) (Scalar it.scalar)
-
-  mod _ ⦃kind : Kind⦄ where
-    is_outcome : {b : Bool} (it : Parts) (old : Content) (a : Comparison)
-        → matches old a.expected ≡ b
-        → let c = concrete_of (Result it) in
-          outcome c a.expected old ≡ aggregate c (cond b 0 1) (to_values [ kind.value old ])
-    is_outcome it old _ =
-        ap λ b. aggregate (concrete_of (Result it)) (cond b 0 1) (to_values [ kind.value old ])
-
-    abbrev contract_for :
-        Budget → Parts → Comparison → (P : Formula) (Q : Content → Formula) → Contract
-    contract_for B it =
-        comparison ordering_type (concrete_of (Result it)) (needs_for B.wanted (own_floor B))
-
-    abbrev Compares : Budget → Parts → Type (𝓁 + 2)
-    Compares B it =
-        IsKind kind
-        → (a : Comparison) (P : Formula) (Q : Content → Formula)
-        → MayCompare a P Q
-        → Implements it.code it.arguments (row_of (contract_for B it a P Q))
-
-  -- The second clause is checked once for each type.
-  compares : (G : Basics) (B : Budget) (which : Which)
-      → UsesHold G B.callees (parts which).uses
-      → (like : Kind) → Compares ⦃kind = shown_at (type_of (parts which)) like⦄ B (parts which)
-  compares G B (of_pointer T) uses like is_kind a P Q may =
-      let it = parts (of_pointer T) in
-      let instance kind = shown_at (type_of it) like in
-      let K = known_by G B.callees it.uses uses in
-      let has = use_among G B.callees it.uses uses in
-      implementing it.code it.arguments (contract_for B it a P Q) K refl refl
-        λ _ τ t is_within suits. do
-          let instance calm = entered B t suits
-          expected_typed ← typing 1 refl
-          computing refl (order_fits a.failure a.are_orders.1)
-          z ← joining (stronger a) [] "_" do
-            e ←
-                comparing refl
-                  λ e. do assigning refl; arriving (by_failure a e) [] refl itself itself tt
-            assigning refl
-            arriving (by_success a e) [] refl itself itself tt
-          _ ←
-              invoking τ t
-                (the_row G B it.callee it.rows it.generics
-                  (has (calls_rows lower_rank it.callee it.rows) refl) (tt, tt)
-                  (may _ _ _ z refl))
-                tt [ "pre" ] "post" refl is_within (passed_on B t _ suits) (calls_down B 1) itself
-          old ← obtain "post" itself
-          rewriting_latest refl (sym old.1)
-          typed ← typing 7 refl
-          let same = same_bits is_kind old.0 a.expected typed expected_typed
-          let test = private.sync-atomic-updates-same_address-contract
-          let rows = private.sync-atomic-updates-same_address-rows
-          _ ←
-              invoking τ t
-                (the_row G B test rows (record { T = T })
-                  (has (calls_rows lower_rank test rows) refl) (tt, tt)
-                  (address_row a.lifetime (pointer_of (like.value old.0))
-                    (pointer_of (like.value a.expected))))
-                tt [] "test" refl is_within (passed_on B t _ suits) (calls_down B 1) itself
-          is_test ← obtain "test" itself
-          rewriting_latest refl is_test
-          e ← branching refl λ e. do
-            assigning refl
-            returning refl
-            leaving [ "post" ] refl
-                (choosing _ (old.0, is_outcome it old.0 a (sym same ∙ e)) itself)
-          assigning refl
-          returning refl
-          leaving [ "post" ] refl (choosing _ (old.0, is_outcome it old.0 a (sym same ∙ e)) itself)
-  compares G B which uses like is_kind a P Q may =
-      let it = parts which in
-      let instance kind = shown_at (type_of it) like in
-      let K = known_by G B.callees it.uses uses in
-      let has = use_among G B.callees it.uses uses in
-      implementing it.code it.arguments (contract_for B it a P Q) K refl refl
-        λ _ τ t is_within suits. do
-          let instance calm = entered B t suits
-          expected_typed ← typing 1 refl
-          computing refl (order_fits a.failure a.are_orders.1)
-          z ← joining (stronger a) [] "_" do
-            e ←
-                comparing refl
-                  λ e. do assigning refl; arriving (by_failure a e) [] refl itself itself tt
-            assigning refl
-            arriving (by_success a e) [] refl itself itself tt
-          _ ←
-              invoking τ t
-                (the_row G B it.callee it.rows it.generics
-                  (has (calls_rows lower_rank it.callee it.rows) refl) (tt, tt)
-                  (may _ _ _ z refl))
-                tt [ "pre" ] "post" refl is_within (passed_on B t _ suits) (calls_down B 1) itself
-          old ← obtain "post" itself
-          rewriting_latest refl (sym old.1)
-          typed ← typing 7 refl
-          let same = same_bits is_kind old.0 a.expected typed expected_typed
-          assigning refl
-          e ← branching refl λ e. do
-            assigning refl
-            returning refl
-            leaving [ "post" ] refl
-                (choosing _ (old.0, is_outcome it old.0 a (sym same ∙ e)) itself)
-          assigning refl
-          returning refl
-          leaving [ "post" ] refl (choosing _ (old.0, is_outcome it old.0 a (sym same ∙ e)) itself)
-
-  its_rows :
-      {constraints : List Constraint} {c : Callable} (G : Basics) (B : Budget) (which : Which)
-      → let it = parts which in
-        UsesHold G B.callees it.uses
-        → (row : Row)
-        → IsOneComparison
-            (Scalar it.scalar)
-            (types.sync-atomic-Ordering-name)
-            (Result it)
-            (asked_at B.wanted (own_floor B))
-            row
-        → MeetsRow it.code
-            (record { generic_args = it.arguments; constraints = constraints; callable = c })
-            B row
-  its_rows G B which uses _ (comparison_row ⦃kind⦄ is_kind a I step P Q e may) =
-      as_asked (λ _. refl)
-        (subst (λ k. Compares ⦃kind = k⦄ B (parts which))
-          (ap (λ c. shown_at c kind) (sym e) ∙ is_shown is_kind) (compares G B which uses kind)
-          is_kind a (shared_under I a.lifetime a.address ⋆ step ⋆ P) Q
-          λ _ _ _ z is.
-            one_step_row is_kind (access_for a z) I step P Q (λ i. (Method.exchange, is i))
-              (subst (λ b. MayUse (exchanges a.expected a.new) b P Q I step) z.2 may))
-  its_rows G B which uses _ (history_comparison_row ⦃kind⦄ is_kind a J P Q e) =
-      as_asked (λ _. refl)
-        (subst (λ k. Compares ⦃kind = k⦄ B (parts which))
-          (ap (λ c. shown_at c kind) (sym e) ∙ is_shown is_kind) (compares G B which uses kind)
-          is_kind a (by_history J a.lifetime a.address (exchanges a.expected a.new) P Q) Q
-          λ _ _ _ z is. history_row is_kind (access_for a z) J P Q λ i. (Method.exchange, is i))
-
-  pub sync-atomic-updates-impl-Atomic-u8-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-u8-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-u8-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_u8 uses
-
-  pub sync-atomic-updates-impl-Atomic-u16-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-u16-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-u16-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_u16 uses
-
-  pub sync-atomic-updates-impl-Atomic-u32-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-u32-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-u32-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_u32 uses
-
-  pub sync-atomic-updates-impl-Atomic-u64-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-u64-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-u64-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_u64 uses
-
-  pub sync-atomic-updates-impl-Atomic-usize-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-usize-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-usize-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_usize uses
-
-  pub sync-atomic-updates-impl-Atomic-i8-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-i8-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-i8-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_i8 uses
-
-  pub sync-atomic-updates-impl-Atomic-i16-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-i16-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-i16-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_i16 uses
-
-  pub sync-atomic-updates-impl-Atomic-i32-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-i32-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-i32-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_i32 uses
-
-  pub sync-atomic-updates-impl-Atomic-i64-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-i64-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-i64-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_i64 uses
-
-  pub sync-atomic-updates-impl-Atomic-isize-2-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-isize-2-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-isize-2-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_isize uses
-
-  pub sync-atomic-updates-impl-Atomic-bool-3-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-bool-3-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-bool-3-compare_exchange-rows-by_hand G B _ uses _ _ =
-      its_rows G B of_bool uses
-
-  pub sync-atomic-updates-impl-Atomic-mut-T-compare_exchange-rows-by_hand :
-      goals.sync-atomic-updates-impl-Atomic-mut-T-compare_exchange-rows
-  sync-atomic-updates-impl-Atomic-mut-T-compare_exchange-rows-by_hand G B x uses _ _ =
-      its_rows G B (of_pointer x.T) uses
-
-  -- ---- `same_address`
-
-  pub sync-atomic-updates-same_address-by_hand : goals.sync-atomic-updates-same_address
-  sync-atomic-updates-same_address-by_hand G B x uses _ _ =
-      implementing src.sync-atomic-updates-same_address [ concrete_of x.T.name ]
-        (goal_contract private.sync-atomic-updates-same_address-contract none B x)
-        (known_by G B.callees goals.sync-atomic-updates-same_address-uses uses) refl refl
-        λ _ _ _ _ _. do
-          past_copies refl
-          assigning refl
-          past_copies refl
-          assigning refl
-          assigning refl
-          returning refl
-          leaving [] refl (plain_result G Ty.bool (λ _ _. Unit {𝓁}) _ λ _. tt)
-
-  pub sync-atomic-updates-same_address-rows-by_hand : goals.sync-atomic-updates-same_address-rows
-  sync-atomic-updates-same_address-rows-by_hand G B x uses _ _ _ (address_row κ one other) =
-      as_asked (λ _. refl)
-        (implementing src.sync-atomic-updates-same_address [ concrete_of x.T.name ]
-          (address_test (needs_for B.wanted (own_floor B)) κ one other)
-          (known_by G B.callees goals.sync-atomic-updates-same_address-uses uses) refl refl
-          λ _ _ _ _ _. do
-            past_copies refl
-            assigning refl
-            past_copies refl
-            assigning refl
-            assigning refl
-            returning refl
-            leaving [] refl (give (ap Value.bool (same_number one.address other.address))))
+  pub latest_kept :
+      {o : AtomicOp} {V : View} {messages : List Message} (writers : Writers)
+      (I : Content → Formula) (p : Pointer) (action : Operation) (ordered : Bool) (P : Formula)
+      (Q : Content → Formula) (born U : View) (s : AtomicStep o word_size V messages)
+      → IsOperation p action o
+      → born ⊆ V
+      → (ordered ≡ true → NoneIn (published_of writers messages) s.position.passed)
+      → ((old : Content) → HoldsContent p old s.position.found.bytes → IsLatest p s writers ordered)
+      → ((old : Content) (W : View)
+          → HoldsContent p old s.position.found.bytes
+          → mean (before action I old W ⋆ P)
+            ⇛ mean (after (new_content action old) I old W ⋆ Q old))
+      → Stepped (latest_under writers I p) p ordered (mean P) (λ old. mean (Q old)) born U s
+  latest_kept {o} {messages} writers I p action ordered P Q born U s is since respects why valid =
+      by do
+        begin [ "history", "mine", "fenced" ]
+        let here = s.position
+        z ← obtain "history" (at_exists _ _ _)
+        have [ "history" ] [ "writers", "seen", "invariant" ] (
+            at_split _ _ _
+            ⨾ mono (from_view _ (written_objective writers messages))
+                (at_split _ _ _ ⨾ mono (seen_at _ _) (from_view _ (at_objective _ _))))
+        has_seen ← obtain "seen" itself
+        let may = why (found_number p s z.2).0 (found_number p s z.2).1
+        first_found ← learn [ "writers" ] (nothing_passed p s writers ordered may respects)
+        let is_found : latest_of messages ≡ here.found =
+            ap latest_of (here.parts ∙ ap (λ ms. ms ++ here.found ∷ here.older) first_found)
+        let found = subst (λ (m : Message). HoldsContent p z.0 m.bytes) is_found z.3
+        let acquires = λ (e : is_read action ≡ true).
+            ⊆_trans (subst (λ (m : Message). z.1 ⊆ join born m.view) is_found z.4)
+              (join_⊆ (⊆_trans since s.grows) (s.acquires (sym is.reading ∙ e)))
+        have [ "invariant", "mine" ] [ "all" ] (
+            mono
+              (alone
+                ⨾ mono (to_view s.view (at_objective _ _))
+                    (seen_if (is_read action) z.1 s.view acquires)
+                ⨾ at_join _ _ _)
+              (at_later _ s.grows)
+            ⨾ at_join _ _ _)
+        update [ "all" ] [ "all" ]
+            (update_at s.view step_world_objective (in_left _ (valid z.0 z.1 found)))
+        have [ "all" ] [ "invariant", "result" ] (at_split _ _ _)
+        have [ "writers", "fenced" ] [ "writers" ] itself
+        have [ "writers", "invariant" ] [ "history" ] (
+            history_after p s writers I ordered born U z.1 z.0 may first_found has_seen z.2 z.3 z.4
+              (new_content action z.0) (stored_by o word_size here.found.bytes)
+              (is.writing z.0 _ found) refl)
+        finish [ "history", "result" ] (mono itself (choosing _ (z.0, found) itself))

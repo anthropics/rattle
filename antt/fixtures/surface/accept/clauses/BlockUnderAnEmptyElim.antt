@@ -1,8 +1,14 @@
 -- expect: accept
+-- nf: use
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A clause whose body is an empty `elim` states no equation (its patterns have no values), but the clauses of its `where` block's
--- functions state theirs, and are checked (matches §9.7). `f`: one clause of variables. `g`: compiled clauses.
+-- (The `elim` under the written `λ {k}` names its scrutinee and has its motive written, `λ {k}
+-- w. elim w as (λ _ _. ℕ) [ … ]`: `k`, bound by the body, is in scope there: matches §12.2. Where the words below tell how such a match
+-- is compiled, they tell of an earlier compiler.)
+-- The body binds an implicit argument, `λ {k}.`, and goes on by a bare `elim`: the check of the written clauses reads both as further
+-- patterns (matches §12). The block belongs to the clause's own left-hand side, which those patterns extend: in each
+-- statement a helper's name means the lifted function at the INSTANCE of the clause's variables there, found by matching the
+-- clause's patterns against the statement's first arguments and confirmed by the kernel. In the first clause `n` is solved (`zero`).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -14,20 +20,22 @@ data Vec (A : Type 0) : ℕ → Type 0 where
   vnil : Vec A zero
   vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-data EqN : ℕ → ℕ → Type 0 where
-  rfn : {b : ℕ} → EqN b b
-
-abbrev f : (n : ℕ) → EqN zero (suc n) → ℕ
-f n = elim [ ]
+abbrev f : (n : ℕ) → Vec ℕ n → {k : ℕ} → Vec ℕ k → ℕ
+f n vnil = λ {k} w. elim w as (λ _ _. ℕ) [ vnil ↦ go true | vcons y ys ↦ go false ]
   where
     go : Bool → ℕ
     go true = n
-    go false = zero
-
-abbrev g : Bool → (n : ℕ) → EqN zero (suc n) → ℕ
-g true n = elim [ ]
+    go false = suc zero
+f n (vcons x xs) = λ {k} w. elim w as (λ _ _. ℕ) [ vnil ↦ go true | vcons y ys ↦ go false ]
   where
     go : Bool → ℕ
     go true = n
-    go false = zero
-g false n = elim [ ]
+    go false = x
+
+abbrev «use» : ℕ × ℕ × ℕ × ℕ
+«use» = (
+  f zero vnil vnil,
+  f zero vnil (vcons zero vnil),
+  f (suc zero) (vcons (suc (suc zero)) vnil) vnil,
+  f (suc zero) (vcons (suc (suc zero)) vnil) (vcons zero vnil),
+)

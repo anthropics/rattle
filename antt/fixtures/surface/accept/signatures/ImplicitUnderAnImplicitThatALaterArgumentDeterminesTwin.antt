@@ -1,64 +1,58 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An implicit argument may stand under nothing but ANOTHER implicit argument, if the type of an EARLIER explicit argument determines
--- that other one (docs/elaborator/s4 §4.11). A use reads its arguments from left to right: in `map' F h` the type
--- of `F` gives `C` and `D`, so `C` is known when `h` meets `C.Hom X Y`, and `X` and `Y` are read off it. The same in
--- a `mod _` block's parameters, a constructor's fields, a record field's type and a type former's parameters; under an applied
--- family as under a projection (`fib`); and in the result type, where the implicit is determined by the result only (`idAt`).
--- Every use here is at variables, and leaves nothing unsolved. What the rule costs: reject/signatures/AKnownHeadThatForgetsItsArgument.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+-- Spec §4.11 (determinedness, checked at the declaration): the result type of `same-tree` is a
+-- path type whose FAMILY, `TreeOver A`, names the implicit `A` (under Π formers once the
+-- alias unfolds) and whose two ENDPOINTS name `a` (at every leaf of a full binary tree of
+-- Church depth 20, under λs and variables the type binds — rigid throughout, so `a` is
+-- result-determined by the boundary, docs/elaborator/s4-bidirectional-rules.md §4.11: "an
+-- extension type's boundary, whose faces are about the type's own dimensions, counts"). Both
+-- implicits are therefore determined by the result type and the declaration must be admitted
+-- (`refl`'s own implicits are solved from that type).
+--
+-- What the program is FOR (crates/antt-elab/src/tests/determined.rs
+-- `a_path_type_s_family_is_searched_before_its_boundary` pins the figure): the search walks the
+-- family before the boundary and stops once every implicit is found, so stating `same-tree`
+-- costs under a thousand elaboration steps; walked boundary-first, the endpoints — a definition
+-- applied to the implicits, hence unfolded — are two trees of 2²⁰ leaves traversed whole before
+-- `A` is ever looked for (a lemma after Mathlib's `Equiv.equivCongr_refl`, whose endpoint unfolds to
+-- a whole equivalence proof, met the default step limit that way).
 
-record Cat : Type 1 where
-  Ob  : Type 0
-  Hom : Ob → Ob → Type 0
-  id  : {X : Ob} → Hom X X
+abbrev Nat : Type 3
+Nat = (N : Type 2) → (N → N) → N → N
 
-record Fun (C D : Cat) : Type 0 where
-  obj : C.Ob → D.Ob
-  map : {X Y : C.Ob} → C.Hom X Y → D.Hom (obj X) (obj Y)
+abbrev n2 : Nat
+n2 = λ N s z. s (s z)
 
-abbrev map' : {C D : Cat} (F : Fun C D) {X Y : C.Ob} → C.Hom X Y → D.Hom (F.obj X) (F.obj Y)
-map' F h = F.map h
+abbrev n5 : Nat
+n5 = λ N s z. s (s (s (s (s z))))
 
-abbrev twice : {C : Cat} (F : Fun C C) (x y : C.Ob) → C.Hom x y → C.Hom (F.obj (F.obj x)) (F.obj (F.obj y))
-twice F x y h = map' F (map' F h)
+abbrev mul : Nat → Nat → Nat
+mul a b = λ N s z. a N (b N s) z
 
-mod _ {C D : Cat} (F : Fun C D) where
-  abbrev map'' : {X Y : C.Ob} → C.Hom X Y → D.Hom (F.obj X) (F.obj Y)
-  map'' h = F.map h
+abbrev n10 : Nat
+n10 = mul n2 n5
 
-abbrev once : {C : Cat} (F : Fun C C) (x y : C.Ob) → C.Hom x y → C.Hom (F.obj x) (F.obj y)
-once F x y h = map'' F h
+abbrev n20 : Nat
+n20 = mul n2 n10
 
-abbrev idAt : {C : Cat} (F : Fun C C) {X : C.Ob} → C.Hom X X
-idAt {C = C} F = C.id
+abbrev TreeOver : Type 1 → Type 2
+TreeOver A = (T : Type 1) → (T → T → T) → (A → T) → T
 
-abbrev useIdAt : {C : Cat} (F : Fun C C) (x : C.Ob) → C.Hom x x
-useIdAt F x = idAt F
+abbrev leafAt : {A : Type 1} → A → TreeOver A
+leafAt a = λ T n l. l a
 
-abbrev fib : {A : Type 0} {B : A → Type 0} (s : (a : A) → B a) {a : A} → B a → B a
-fib s x = x
+abbrev both : {A : Type 1} → TreeOver A → TreeOver A → TreeOver A
+both t u = λ T n l. n (t T n l) (u T n l)
 
-abbrev useFib : {A : Type 0} (B : A → Type 0) (s : (a : A) → B a) (a : A) → B a → B a
-useFib B s a x = fib s x
+abbrev fullOver : {A : Type 1} → A → Nat → TreeOver A
+fullOver {A} a k = k (TreeOver A) (λ t. both t t) (leafAt a)
 
-data Arrow : Type 1 where
-  arrow : {C D : Cat} (F : Fun C D) {X Y : C.Ob} → C.Hom X Y → Arrow
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev useArrow : {C : Cat} (F : Fun C C) (x : C.Ob) → C.Hom x x → Arrow
-useArrow F x h = arrow F h
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path {ℓ} A a a
+refl {a = a} = λ i. a
 
-record Acts : Type 1 where
-  act : {C : Cat} (F : Fun C C) {X : C.Ob} → C.Hom X X → ℕ
-
-abbrev useAct : (r : Acts) {C : Cat} (F : Fun C C) (x : C.Ob) → C.Hom x x → ℕ
-useAct r F x h = r.act F h
-
-data Loop {C : Cat} (F : Fun C C) {X : C.Ob} (h : C.Hom X X) : Type 0 where
-  loop : Loop F h
-
-abbrev useLoop : {C : Cat} (F : Fun C C) (x : C.Ob) (h : C.Hom x x) → Loop F h
-useLoop F x h = loop
+abbrev same-tree : {A : Type 1} {a : A} → Path {2} (TreeOver A) (fullOver a n20) (fullOver a n20)
+same-tree = refl

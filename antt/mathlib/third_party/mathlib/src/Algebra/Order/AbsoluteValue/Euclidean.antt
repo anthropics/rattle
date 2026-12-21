@@ -3,89 +3,62 @@
 -- Authors: Anne Baanen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Euclidean absolute values
+-- # Absolute values and the integers
 --
--- This file defines a predicate `AbsoluteValue.IsEuclidean abv` stating the absolute value is
--- compatible with the Euclidean domain structure on its domain.
+-- This file contains some results on absolute values applied to integers.
 --
--- ## Main definitions
+-- ## Main results
 --
--- * `AbsoluteValue.IsEuclidean abv` is a predicate on absolute values on `R` mapping to `S` that
---   preserve the order on `R` arising from the Euclidean domain structure.
--- * `AbsoluteValue.abs-IsEuclidean` shows the "standard" absolute value on `ℤ`,
---   mapping negative `x` to `- x`, is Euclidean.
+-- * `AbsoluteValue.map-Units_int`: an absolute value sends all units of `ℤ` to `𝟙`
 
-from mathlib.Algebra.EuclideanDomain.Defs use
-    EuclideanDomain, EuclideanDomain-has_mod, EuclideanDomain-r, EuclideanDomain-to_comm_ring
-use mathlib.Algebra.EuclideanDomain.Defs.EuclideanDomain
-from mathlib.Algebra.Order.AbsoluteValue.Basic use AbsoluteValue, AbsoluteValue-fun_like-coe
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Instances.Parts.Data use integers, lattices, semirings
-from mathlib.Prelude.Algebra use CommRing-to_comm_semiring, Ring-to_semiring, Semiring
-from mathlib.Prelude.Base use Coded, Enc, Mere, by_prf, Ω, ℤ, ℤ_coded, 𝟘, ◌%◌, ◌<◌, ◌↔◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use PartialOrder, SemilatticeInf-to_partial_order
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+use mathlib.Algebra.Module.Basic.Units
+from mathlib.Algebra.Order.AbsoluteValue.Basic use
+    AbsoluteValue, AbsoluteValue-add_group_seminorm_class, AbsoluteValue-coded,
+    AbsoluteValue-fun_like, AbsoluteValue-fun_like-coe
+from mathlib.Algebra.Order.Hom.GroupNorm use map-neg-eq-map
+from mathlib.Base.Encode use the
+from mathlib.Data.Int.Basic use Int-nontrivial
+from mathlib.Instances.Parts.Data use
+    basics, class_codes, lattices, number_modules, ordered_rings, rings, units
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_group, AddGroupWithOne-to_add_group, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_ring, Int-comm_ring, Int-monoid, Int-ring, Int-semiring, IsStrictOrderedRing,
+    IsStrictOrderedRing-is_domain, NonUnitalNonAssocRing-to_add_comm_group, Ring,
+    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, Units-monoid, ZSMul-to_smul, one-smul, ℤ↑,
+    ◌ˣ
+from mathlib.Prelude.Base use Coded, or_elim, ℤ, 𝟙, ◌•◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use LinearOrder, Nontrivial, SemilatticeInf-to_partial_order
 pub mod AbsoluteValue where
-  unfoldable pub from mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue use abs
+  pub from mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue use map-one
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use of_nat-lt
-  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use abs-eq-nat_abs
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.Algebra.Ring.Int.Units.Int use Units-eq-one-or
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one
 
 pub mod AbsoluteValue where
-  -- An absolute value `abv : R → S` is Euclidean if it is compatible with the `EuclideanDomain`
-  -- structure on `R`, namely `abv` is strictly monotone with respect to the well founded relation
-  -- `EuclideanDomain-r` on `R`.
-  pub record IsEuclidean {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃edR : EuclideanDomain R⦄ ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ (abv : AbsoluteValue R S)
-      : Type ℓ where
-    -- The requirement of a Euclidean absolute value that `abv` is monotone with respect to
-    -- `EuclideanDomain-r`
-    pub map_lt_map_iff'' : (x y : R) → ⟦ abv ⟧ x < ⟦ abv ⟧ y ↔ EuclideanDomain-r x y
+  pub map-Units_int {ℓ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃oS : LinearOrder S⦄
+      ⦃sorS : IsStrictOrderedRing S⦄ (abv : AbsoluteValue ℤ S) (x : ℤ ˣ)
+      → ⟦ abv ⟧ x.val ≡ 𝟙
+  map-Units_int abv x =
+      or_elim (Int.Units-eq-one-or x) (λ h. rw h (simp map-one))
+        λ h. rw h (simp (map-neg-eq-map _, map-one))
 
-  abbrev pub IsEuclideanᵖ {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃edR : EuclideanDomain R⦄
-      ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ (abv : AbsoluteValue R S)
-      → Ω
-  IsEuclideanᵖ abv = ⟪ IsEuclidean abv ⟫
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : Ring R⦄
+      ⦃rS : CommRing S⦄ ⦃oS : LinearOrder S⦄ ⦃sorS : IsStrictOrderedRing S⦄ where
+    pub map-Units-int_cast :
+        ⦃ntR : Nontrivial R⦄ (abv : AbsoluteValue R S) (x : ℤ ˣ) → ⟦ abv ⟧ (ℤ↑ x.val) ≡ 𝟙
+    map-Units-int_cast abv x =
+        or_elim (Int.Units-eq-one-or x) (λ h. rw h (simp (the (Int.cast-one {R = R}), map-one)))
+          λ h. rw h (
+            simp (Int.cast-neg {R = R} _, the (Int.cast-one {R = R}),
+              map-neg-eq-map {α = R} {β = S} abv, map-one))
 
-  pub mod IsEuclidean where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃edR : EuclideanDomain R⦄
-        ⦃sS : Semiring S⦄ ⦃oS : PartialOrder S⦄ {abv : AbsoluteValue R S} where
-      instance abbrev pub encodes : Enc (IsEuclidean abv)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsEuclidean abv)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (map_lt_map_iff' : (x y : R) → ⟦ abv ⟧ x < ⟦ abv ⟧ y ↔ EuclideanDomain-r x y)
-          → IsEuclidean abv
-      mk map_lt_map_iff' = record { map_lt_map_iff'' = map_lt_map_iff' }
-
-      pub map-lt-map_iff' :
-          (h : IsEuclidean abv) {x y : R} → ⟦ abv ⟧ x < ⟦ abv ⟧ y ↔ EuclideanDomain-r x y
-      map-lt-map_iff' h {x} {y} = h.map_lt_map_iff'' x y
-
-      pub map-lt-map_iff :
-          {x y : R} (h : IsEuclidean abv) → ⟦ abv ⟧ x < ⟦ abv ⟧ y ↔ EuclideanDomain-r x y
-      map-lt-map_iff h = simp map-lt-map_iff' Iff.rfl
-
-      pub sub-mod-lt :
-          (h : IsEuclidean abv) (a : R) {b : R} (hb : b ≢ 𝟘) → ⟦ abv ⟧ (a % b) < ⟦ abv ⟧ b
-      sub-mod-lt h a hb = grind (map-lt-map_iff, EuclideanDomain.mod-lt)
-
-  from IsEuclidean use encodes as IsEuclidean-encodes, mere as IsEuclidean-mere
-
-  -- `abs : ℤ → ℤ` is a Euclidean absolute value
-  pub abs-IsEuclidean : IsEuclidean (abs {S = ℤ})
-  unfolding abs DFunLike.coe
-  abs-IsEuclidean = IsEuclidean.mk λ _ _. simp (Int.abs-eq-nat_abs, Int.of_nat-lt) Iff.rfl
-
-pub from AbsoluteValue.IsEuclidean use
-    encodes as AbsoluteValue-IsEuclidean-encodes, mere as AbsoluteValue-IsEuclidean-mere
+    pub map-Units-Int-smul :
+        (abv : AbsoluteValue R S) (x : ℤ ˣ) (y : R) → ⟦ abv ⟧ (x • y) ≡ ⟦ abv ⟧ y
+    map-Units-Int-smul abv x y =
+        or_elim (Int.Units-eq-one-or x) (λ h. rw (h, one-smul (ℤ ˣ) y))
+          λ h. rw (h, Units.neg-smul (𝟙 {α = ℤ ˣ}) y, one-smul (ℤ ˣ) y, map-neg-eq-map abv y)
 
 -- ── rulesets
-pub ruleset simps = (AbsoluteValue.IsEuclidean.map-lt-map_iff)
+pub ruleset simps = (AbsoluteValue.map-Units_int, AbsoluteValue.map-Units-Int-smul,
+    AbsoluteValue.map-Units-int_cast)

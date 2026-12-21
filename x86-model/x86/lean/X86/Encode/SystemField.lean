@@ -2,39 +2,46 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Encode.Field
-public import X86.Decode.SystemField
+public import X86.Exec.GuestPaging
 
-/-! Writers that only a few x87 and system instructions use. -/
+/-! An executable version of the rules for reads that pass a page walk. -/
 
 @[expose] public section
-namespace X86.Encode
-open Insn Decode
+namespace X86
 
-def stackPos (i : StackPos) : Operands := inRm (.plain i.depth.toNat)
+inductive ReadAheadOracle
+  | watch (entry : Nat) (e : PageEntry)
+  | fill (e : PageEntry) (a : FillOracle)
+  | guestFill (e : PageEntry) (a : GuestFillOracle)
+  | dirty (e : PageEntry) (a : GuestDirtyOracle)
+  | read (target : Nat) (la : Bits 64) (values : List Byte) (missed : Nat) (code : Bool)
 
-def x87Opcode (bits : Bits 11) : Operands := { blank with recorded := some bits }
+def ReadAhead.step (p : Profile) (cpu : CpuModel) (isRam : PAddr → Bool) (r : Paging)
+    (waiting : Bits 64)
+    (acc : Access) (m : Mmu) (old : Option ReadAhead) : ReadAheadOracle →
+      Option (MemEvent × Mmu × ReadAhead)
+  | .watch k e => do
+    let x ← (m.entries cpu r waiting acc)[k]?
+    pure (Tlb.read (faults := false) (List.range' x.1 x.2.entryBytes) e, m,
+      see x.1 (e.trim x.2) old)
+  | .fill e a => do
+    let x ← old
+    let y ← Tlb.fill p cpu r m.tlb e a
+    guardThen (!r.inGuest) (y.1, { m with tlb := y.2 }, x.note y.1)
+  | .guestFill e a => do
+    let x ← old
+    let y ← GuestTlb.fill p cpu r m.guestTlb e a
+    guardThen r.inGuest (y.1, { m with guestTlb := y.2 }, x.note y.1)
+  | .dirty e a => do
+    let x ← old
+    let y ← GuestTlb.setDirty p cpu r m.guestTlb e (.linear waiting acc) a
+    guardThen (r.inGuest && a.isNested) (y.1, { m with guestTlb := y.2 }, x.note y.1)
+  | .read k la values missed code => do
+    let x ← old
+    let a ← (m.sources isRam r la)[k]?
+    let inPage := !values.isEmpty && la.toNat % pageBytes + values.length ≤ᵇ pageBytes
+    guardThen inPage
+      ((Bytes.from a.2 values).read code, m,
+        x.push ⟨a.1, la, false, false, code, .from a.2 values⟩ missed)
 
-def x87Layout : X87Layout → Operands
-  | .b16 => opSize .b16
-  | .b32 => opSize .b32
-
-def controlReg : ControlReg → Operands
-  | .cr0 => inReg (.plain 0)
-  | .cr2 => inReg (.plain 2)
-  | .cr3 => inReg (.plain 3)
-  | .cr4 => inReg (.plain 4)
-  | .cr8 => inReg (.plain 8)
-
-/-- CR8, with LOCK in place of REX.R. -/
-def lockedControlReg : ControlReg → Operands
-  | .cr8 => { controlReg .cr0 with lock := true, needs := [.holds (.has .altMovCr8)] }
-  | _ => impossible
-
-def debugReg (n : Bits 3) : Operands := inReg (.plain n.toNat)
-
-def modeSize : Size32Up → Operands
-  | .b32 => needing (.holds .not64)
-  | .b64 => needing (.holds .only64)
-
-end X86.Encode
+end X86

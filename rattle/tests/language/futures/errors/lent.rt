@@ -1,28 +1,23 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a borrowed value doesn't live long enough
+  --> lent.rt:12:5
+   |
+12 |     };
+   |     ^
+note: the borrow is at lent.rt:11:14
+   |
+11 |         peek(&dial)
+   |              ^^^^^
 
-use core::future::Future;
+error: this has to work for every lifetime, and doesn't
+  --> lent.rt:20:5
+   |
+20 |     schedule(async |dial: &u8| *dial);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-// The future of a call holds what was lent to that call.
-async fn kept_too_long() -> u8 {
-    let peek = async |dial: &u8| *dial;
-    let pending = {
-        let dial = 3u8;
-        peek(&dial)
-    };
-    pending.await
-}
+error: a lifetime may not live long enough
+  --> lent.rt:25:16
+   |
+25 |     let same = async |dial: &u8| dial;
+   |                ^^^^^^^^^^^^^^^^^^^^^^
 
-// One type for all results can't name the borrow of each call.
-fn schedule<W: Future<Output = u8> + Drop, F: Fn(&u8) -> W + Drop>(job: F) {}
-
-fn unnamed_borrow() {
-    schedule(async |dial: &u8| *dial);
-}
-
-// Nor can the output.
-async fn handed_back() -> u8 {
-    let same = async |dial: &u8| dial;
-    let dial = 3u8;
-    *same(&dial).await
-}
+found 3 errors

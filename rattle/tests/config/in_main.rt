@@ -3,6 +3,8 @@
 
 mod recursion;
 
+use std::thread;
+
 fn main() -> u8 {
-    recursion::descend(40_000)
+    thread::spawn(|| recursion::descend(40_000)).join()
 }

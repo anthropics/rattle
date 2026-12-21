@@ -2,10 +2,11 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.Simd.SimdCompare
-public import X86.Arith.Shuffle
+public import X86.Insn.Simd.MmxOperand
+public import X86.Insn.Simd.StrCompare
+public import X86.Arith.Packed
 
-/-! Mask registers. -/
+/-! Comparison of integer lanes and strings. -/
 
 @[expose] public section
 namespace X86.Insn
@@ -13,39 +14,37 @@ open Sem
 
 variable {n : Nat}
 
-def readLowMask (m : Nat) (k : KReg) : Sem (Bits m) := do return Bits.zext m (← readMask k)
+def setZeroCarry (zf cf : Bool) : Sem Unit :=
+  setFlags fun f =>
+    { f with zf, cf, pf := false, af := false, sf := false, of := false }
 
-def writeLowMask (k : KReg) (x : Bits n) : Sem Unit := writeMask k (Bits.zext 64 x)
+/-- ZF: no bit of `b` is in `a`. CF: every bit of `b` is in `a`. -/
+def setTestFlags (a b : Bits n) : Sem Unit := setZeroCarry (a &&& b == 0#n) (a &&& b == b)
 
-def MaskMove.run (size : Size) : MaskMove → Sem Unit
-  | .copy dst src => do writeLowMask dst (← readLowMask size.bits src)
-  | .fromGpr dst src => do writeLowMask dst (← readGpr size src)
-  | .toGpr dst src => do writeGprZx dst (← readLowMask size.bits src)
-  | .fromMem dst src => do writeLowMask dst (← readMem size src)
-  | .toMem dst src => do writeMem size dst (← readLowMask size.bits src)
+def compareLanes (predicate : IntPredicate) (lane : Size) (v : OrMmx (Packed Empty)) : Sem Unit :=
+  v.run (Packed.operands Empty.elim lane) Shape.faultSuppression fun _ _ a b =>
+    zipLanes lane.bits (fun x y => filled lane.bits (predicate.holds x y)) a b
 
-def Opmask.run : Opmask → Sem Unit
-  | .kmov size operands => operands.run size
-  | .binary op size dst left right => do
-    writeLowMask dst (op.apply (← readLowMask size.bits left) (← readLowMask size.bits right))
-  | .knot size dst src => do writeLowMask dst (~~~(← readLowMask size.bits src))
-  | .kshift direction size dst src count => do
-    writeLowMask dst (direction.shift (← readLowMask size.bits src) count.toNat)
-  | .kunpck half dst high low => do
-    writeLowMask dst ((← readLowMask half.size.bits high) ++ (← readLowMask half.size.bits low))
-  | .ktest size left right => do
-    setTestFlags (← readLowMask size.bits left) (← readLowMask size.bits right)
-  | .kortest size left right => do
-    let x := (← readLowMask size.bits left) ||| (← readLowMask size.bits right)
-    setZeroCarry (x == 0#size.bits) (x == Bits.allOnes size.bits)
-  | .signsToMask lane length dst src => do
-    writeMask dst (signBits lane.bits (← readVec length.bits src))
-  | .maskToLanes lane length dst src => do
-    let k ← readMask src
-    writeVec .evex dst (Bits.ofLanes length.bits lane.bits fun i => filled lane.bits (k.bit i))
-  | .vpbroadcastmb2q length dst src => do
-    writeVec .evex dst (replicate length.bits (Bits.zext 64 (← readLowMask 8 src)))
-  | .vpbroadcastmw2d length dst src => do
-    writeVec .evex dst (replicate length.bits (Bits.zext 32 (← readLowMask 16 src)))
+def SimdCompare.run : SimdCompare → Sem Unit
+  | .pcmpeq lane v => compareLanes .equal lane v
+  | .pcmpgt lane v => compareLanes .greater lane v
+  | .vpcmp predicate lane v => do  -- VPCMP VPTESTM VPTESTNM
+    let (a, b) ← readPair (v.shape lane) v.left v.right
+    writeBits (v.shape lane) v.dst fun i =>
+      predicate.holds (a.lane lane.bits i) (b.lane lane.bits i)
+  | .ptest form left right => do
+    let (a, b) ← readPair (form.shape Empty.elim .b64) left right.source
+    setTestFlags a b
+  | .vtest lane length left right => do
+    let (a, b) ← readPair (.whole .vex length.length lane.size) left right.source
+    setTestFlags (signBits lane.bits a) (signBits lane.bits b)
+  | .vpconflict lane v =>
+    (v.operands id lane.size).run Shape.noFaultSuppression fun _ _ _ x =>
+      conflicts lane.bits x
+  | .vp2intersect lane length pair left right => do
+    let (a, b) ← readPair (.whole .evex length lane.size) left right
+    writeMask ⟨pair ++ 0#1⟩ (occursIn lane.bits a b)
+    writeMask ⟨pair ++ 1#1⟩ (occursIn lane.bits b a)
+  | .pcmpstr encoding left right control => control.run encoding left right
 
 end X86.Insn

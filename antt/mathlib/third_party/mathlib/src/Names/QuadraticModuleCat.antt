@@ -1,39 +1,49 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `QuadraticModuleCat`.
+-- What the library has under `QuasiMeasurePreserving`.
 
-pub from mathlib.LinearAlgebra.CliffordAlgebra.CategoryTheory.QuadraticModuleCat use
-    clifford_algebra, clifford_algebra-map, clifford_algebra-obj-carrier
-pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat use QuadraticModuleCat
-pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.Monoidal.QuadraticModuleCat use
-    forget₂-map-associator-hom, forget₂-map-associator-inv, hom-hom-associator, hom-inv-associator,
-    monoidal_category, monoidal_category-tensor_hom, monoidal_category-tensor_obj,
-    monoidal_category-tensor_obj-form, monoidal_category_struct, to_isometry-hom-left_unitor,
-    to_isometry-hom-right_unitor, to_isometry-inv-left_unitor, to_isometry-inv-right_unitor,
-    to_isometry-tensor_hom, to_isometry-whisker_left, to_isometry-whisker_right,
-    to_module_cat-tensor
-pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat use
-    Hom, ModuleCat-of_to_module_cat, category, coded, concrete_category, forget₂-map, forget₂-obj,
-    has_forget_to_module, hom_ext, hom_ext_iff, of, of_hom, of_iso-hom, of_iso-inv, of_iso_refl,
-    of_iso_symm, of_iso_trans, to_isometry-comp, to_isometry-id
-unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat use
-    of_iso
-pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.Symmetric.QuadraticModuleCat use
-    braided_category, braided_module_cat, symmetric_category
-pub mod Hom where
-  pub from mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.Hom use
-      coded, ext, ext_iff, mk, to_isometry, to_isometry-Injective
+pub from mathlib.Dynamics.BirkhoffSum.QuasiMeasurePreserving.QuasiMeasurePreserving use
+    birkhoff_average-ae-eq_of_ae-eq, birkhoff_sum-ae-eq_of_ae-eq
+pub from mathlib.Instances.Mere.Measure.QuasiMeasurePreserving use mere
+pub from mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving use
+    add, add-swap, add_left, add_right, div, div_left, div_left_of_right_invariant,
+    div_of_right_invariant, inv, inv-mul, inv-mul-swap, inv_of_right_invariant, mul, mul-swap,
+    mul_left, mul_right, neg, neg-add, neg-add-swap, neg_of_right_invariant, sub, sub_left,
+    sub_left_of_right_invariant, sub_of_right_invariant
+pub from mathlib.MeasureTheory.Measure.Prod.QuasiMeasurePreserving use
+    fst, prod_map, prod_of_left, prod_of_right, snd
+pub from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving use QuasiMeasurePreserving
+pub from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving use
+    Tendsto-ae, absolutely_continuous, ae, ae-eq-comp, ae-map-le, aemeasurable, comp, congr,
+    encodes, exists_preimage-eq_of_preimage-ae, id, image-zpow-ae-eq, iterate,
+    liminf-preimage-iterate-ae-eq, limsup-preimage-iterate-ae-eq, measurable, mk, mono, mono_left,
+    mono_right, preimage-ae-eq, preimage-iterate-ae-eq, preimage_mono_ae, preimage_null, restrict,
+    smul-ae-eq_of_ae-eq, smul-measure, vadd-ae-eq_of_ae-eq
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.LinearAlgebra.CliffordAlgebra.CategoryTheory.QuadraticModuleCat.clifford_algebra-obj-carrier,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.Monoidal.QuadraticModuleCat.monoidal_category-tensor_obj-form,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.ModuleCat-of_to_module_cat,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.of_iso-hom,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.of_iso-inv,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.of_iso_refl,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.of_iso_symm,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.of_iso_trans,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.to_isometry-comp,
-      mathlib.LinearAlgebra.QuadraticForm.QuadraticModuleCat.QuadraticModuleCat.to_isometry-id)
+pub ruleset fun_prop = (mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.add,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.add-swap,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.add_left,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.add_right,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.inv,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.inv-mul,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.inv-mul-swap,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.inv_of_right_invariant,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.mul,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.mul-swap,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.mul_left,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.mul_right,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.neg,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.neg-add,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.neg-add-swap,
+    mathlib.MeasureTheory.Group.Prod.QuasiMeasurePreserving.neg_of_right_invariant,
+    mathlib.MeasureTheory.Measure.Prod.QuasiMeasurePreserving.fst,
+    mathlib.MeasureTheory.Measure.Prod.QuasiMeasurePreserving.prod_map,
+    mathlib.MeasureTheory.Measure.Prod.QuasiMeasurePreserving.snd,
+    mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving.comp,
+    mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving.id)
+
+pub ruleset gcongr =
+    (mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving.ae-eq-comp,
+      mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.QuasiMeasurePreserving.mono)

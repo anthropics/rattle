@@ -1,110 +1,135 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How code comes to have the word through which it calls.
+-- What a call needs of its words, in a row that may have more places than the callee reads.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌<◌
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Calls.Entries use c_callee_pointer
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Generic.Arguments use FindsSite, ReadsPointer
-from Rattle.o3_rules.specs.Lemmas.Reading.Following use unless_fault
-from Rattle.o3_rules.specs.Lemmas.Reading.Within use finds_less, operand_lasts
-from Rattle.o3_rules.specs.Lemmas.Runtime.Atomics use still_public
-from Rattle.o3_tracking.specs.Activation use Public
-from Rattle.o3_tracking.specs.Known use Known, Scope
-from Rattle.o3_tracking.specs.Reading.Invoking use naming
-from Rattle.o3_tracking.specs.Reading.Laws use Obeys
-from Rattle.o3_tracking.specs.Reading.Reader use Facts, Reader, Taken
-from Rattle.o3_tracking.specs.Reading.Within use Finds, Lasts
-from RattleDenotation.Expressions use read, read_callee, read_known
-from RattleDenotation.Intrinsics use as_c_callee
-from RattleLanguage.Options use traverse
-from RattleLanguage.Proofs.Options use bind_found
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Value use BlockId, Callee, Provenance, no_provenance, to_block, to_c_function
-from RattleMachine.Thread use Computation
-from RattleTables.Table use descriptor
-from std.List use List
+use Rattle.o3_interface.specs.Names
+from Rattle.o3_interface.specs.Names use in_register, is_trap, stack_words, word_for
+from Rattle.o3_rules.specs.Lemmas.Calls.Entries use
+    Enters, Overflows, enters_descriptor, enters_function, enters_pointer
+from Rattle.o3_rules.specs.Lemmas.Calls.Places use word_for-word_in
+from Rattle.o3_tracking.specs.Activation use Activation, Agrees, IsOwn, Sees, setting
+from Rattle.o3_tracking.specs.Reading.Invoking use
+    AreReady, Reaches, by_descriptor, by_pointer, by_symbol, result_passing, way_to
+from Rattle.o3_tracking.specs.Words use AreArguments, IsAboveCallee, Sent, is_lent, room_at, word_in
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.x64_refinement.specs.Convention use
+    HasDescriptor, Passing, after_arguments, by_address, none_taken, padded, type_size
+from Rattle.x64_refinement.specs.Instructions use R10, R11
+from Rattle.x64_refinement.specs.Linking use signature_in
+from RattleFunction.Processor use function
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Callee, Value
+from native.List use length
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, []
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, ◌∙◌, ◌≡◌
 
-abbrev pub HasWord : (it : Reader)
-    → it.Word
-    → (Holds : Callee → ℕ → MirState → Type 0) → Callee × ℕ
-    → MirState
-    → Facts it
-HasWord it word Holds answer now regs _ =
-    (it.operand regs word ≡ answer.1) × Holds answer.0 answer.1 now
+mod _ (call : Activation) (now : MirState) (bytes : Bytes) (ty : Concrete) (address size : ℕ)
+    (has_size : size ≡ type_size (setting call).program.declarations ty) where
+  pub room_is_above :
+      IsAboveCallee call now bytes (range address (padded size))
+      → IsAboveCallee call now bytes (room_at call now bytes ty address)
+  room_is_above = subst (λ own. IsAboveCallee call now bytes (range address (padded own))) has_size
 
-abbrev pub Names : (it : Reader)
-    → Taken
-    → (from to : it.Code) → Mir.FunctionRef
-    → it.Word
-    → (Holds : Callee → ℕ → MirState → Type 0) → Type 1
-Names it taken from to name word Holds =
-    (known : Known) (now : MirState) (next : Callee → Computation)
-    → Finds it taken from to known now (naming it known name next) (λ _ _. Unit)
-        (λ (answer : Callee × ℕ). next answer.0)
-        (λ answer _. read_callee it.context known.locals name ≡ some answer.0)
-        (HasWord it word Holds)
+  pub lent_is_inside :
+      (callee : Callee) (way : ℕ) (values : List Value) (passing : Passing) (other : ℕ)
+      → (signature_in call.scene.host.linking (setting call) (function callee ty way) values).result
+        ≡ passing
+      → is_lent call now bytes (function callee ty way) values address other ≡ true
+      → (passing ≡ by_address) × (in_range (range address (padded size)) other ≡ true)
+  lent_is_inside _ _ _ by_address other same is_it = (refl,
+      subst⁻¹ (λ own. in_range (range address (padded own)) other ≡ true) has_size
+        (rw same at is_it))
+  lent_is_inside _ _ _ _ _ same is_it = absurd (false≢true (rw same at is_it))
 
-abbrev pub IsPointer :
-    Reader → (provenance : Callee → ℕ → Provenance) → Callee → ℕ → MirState → Type 0
-IsPointer it provenance callee address now = Public it.call now (provenance callee address)
+mod _ (call : Activation) {now : MirState} (sees : Sees call now) (bytes : Bytes)
+    (agrees : Agrees call now bytes) (row : Names.Callee) (words : List ℕ) (callee : Callee)
+    (ty : Concrete) (way : ℕ) (has_pointer : Bool) (pointer : ℕ)
+    (sends_pointer : has_pointer ≡ true
+      → word_in row.parameters words (in_register R10) ≡ some pointer) where
+  has_sent : has_pointer ≡ true → word_for R10 row.parameters words ≡ some pointer
+  has_sent has = word_for-word_in R10 row.parameters words ∙ sends_pointer has
 
-abbrev pub IsSite : Callee → ℕ → MirState → Type 0
-IsSite callee address now = now.tables.view.table_at address ≡ some (descriptor callee)
+  enters :
+      Reaches call now row.action has_pointer pointer callee way
+      → ((choice : ℕ) × Enters call now bytes row words (function callee ty (way_to way choice))
+          × (0 < length callee.generic_args
+              → (has_pointer ≡ true) × HasDescriptor now.tables.view callee pointer))
+        ⊎ Overflows call now bytes row words
+  enters (by_symbol (is_symbol, is_direct) described) = inl (0,
+      rw is_direct (enters_function call now bytes row words callee ty is_symbol),
+      λ is_generic. ((described is_generic).0, λ _. (described is_generic).1))
+  enters (by_pointer (is_pointer, is_direct, has, is_plain) is_public) =
+      let same : callee ≡ record { id = callee.id; generic_args = [] } = rw (← is_plain) in
+      inl (0,
+        rw is_direct (
+          subst⁻¹ (λ own. Enters call now bytes row words (function own ty 0)) same
+            (enters_pointer call now bytes row words pointer callee.id ty is_pointer (has_sent has)
+              is_public)),
+        λ is_generic. absurd (omega only (is_generic, ap length is_plain)))
+  enters (by_descriptor (is_descriptor, is_indirect, has) is_public) =
+      let found =
+        enters_descriptor call now bytes row words pointer callee ty sees agrees is_descriptor
+          (has_sent has) is_public in
+      elim found [
+        | inl (choice, gets_in, described) ↦ inl (choice,
+            subst⁻¹
+              (λ own. Enters call now bytes row words (function callee ty (way_to own choice)))
+              is_indirect gets_in,
+            λ _. (has, described))
+        | inr overflows ↦ inr overflows
+      ]
 
-mod _ (it : Reader) ⦃laws : Obeys it⦄ (scope : Scope) (taken : Taken) (word : it.Word)
-    (early : it.IsEarly taken word) (answer : Callee × ℕ) where
-  pub pointer_lasts : (provenance : Callee → ℕ → Provenance)
-      → Lasts it scope taken (HasWord it word (IsPointer it provenance) answer)
-  pointer_lasts _ now regs bytes later new_regs new leaves has =
-      (operand_lasts it scope taken word answer.1 early now regs bytes later new_regs new leaves
-          has.0,
-        still_public it.call now later leaves.memory leaves.tables _ has.1)
+  is_no_trap :
+      Reaches call now row.action has_pointer pointer callee way → is_trap row.action ≡ false
+  is_no_trap (by_symbol (is_symbol, _) _) = ap is_trap is_symbol
+  is_no_trap (by_pointer is_pointer _) = ap is_trap is_pointer.0
+  is_no_trap (by_descriptor is_descriptor _) = ap is_trap is_descriptor.0
 
-  pub site_lasts : Lasts it scope taken (HasWord it word IsSite answer)
-  site_lasts now regs bytes later new_regs new leaves has =
-      (operand_lasts it scope taken word answer.1 early now regs bytes later new_regs new leaves
-          has.0,
-        leaves.tables.table_at _ _ has.1)
-
-pub is_of_code : (origin : ℕ) (id : Mir.FunctionId)
-    → ¬ (to_c_function origin id ≡ no_provenance)
-      × ((block : BlockId) → ¬ (to_c_function origin id ≡ to_block block))
-is_of_code _ _ = (λ never. cc only never, λ _ never. cc only never)
-
-mod _ {it : Reader} {taken : Taken} {from to : it.Code} {word : it.Word} where
-  pub names_site : (id : Mir.FunctionId) (arguments : List Mir.GenericArg)
-      → FindsSite it taken from to id arguments word
-      → Names it taken from to (Mir.function id arguments) word IsSite
-  names_site id arguments code known now next points scope Extra fits lasts settled given rest =
-      unless_fault (read_callee it.context known.locals (Mir.function id arguments)) next
-        λ callee found.
-          let (values, have_values, same) =
-            bind_found (traverse (read_known it.context known.locals) arguments) _ found in
-          let is_callee : record { id = id; generic_args = values } ≡ callee = cc only same in
-          finds_less (code.finds known now (next callee) values have_values).finds (λ _ _ _ _. tt)
-            (λ address _ _ _.
-              ((callee, address), refl, found, λ _ _ _ has. (has.0, rw (← is_callee) has.2)))
-            points scope Extra fits lasts settled given rest
-
-  pub names_c_pointer : (source : Mir.Operand)
-      → ReadsPointer it taken from to source word
-      → Names it taken from to
-          (Mir.indirect_c source)
-          word
-          (IsPointer it λ callee address. to_c_function address callee.id)
-  names_c_pointer source code known now next points scope Extra fits lasts settled given rest =
-      unless_fault (read_callee it.context known.locals (Mir.indirect_c source)) next
-        λ callee found.
-          let (value, is_read, is_callee) =
-            bind_found (read it.context known.locals source) as_c_callee found in
-          let (origin, id, is_pointer, same) = c_callee_pointer value callee is_callee in
-          finds_less
-            (code.reads known now (next callee) _ (is_read ∙ ap some is_pointer)
-              (is_of_code origin id))
-            (λ _ _ _ _. tt)
-            (λ _ _ _ _. ((callee, origin), refl, found, λ _ _ _ has. (has.0.0, rw same has.1)))
-            points scope Extra fits lasts settled given rest
+  pub are_ready : (values : List Value) (address : ℕ)
+      → let routine = function callee ty way in
+        let passings =
+          (signature_in call.scene.host.linking (setting call) routine values).parameters in
+        length words ≡ length row.parameters
+        → (after_arguments passings none_taken).stack ≡ stack_words row.parameters
+        → Reaches call now row.action has_pointer pointer callee way
+        → AreArguments call now bytes (Sent row.parameters words) passings values none_taken
+        → (result_passing call routine values ≡ by_address
+            → (word_in row.parameters words (in_register R11) ≡ some address)
+              × IsAboveCallee call now bytes (room_at call now bytes ty address))
+        → ((other : ℕ)
+            → is_lent call now bytes routine values address other ≡ true
+            → IsOwn call now other)
+        → AreReady call routine values row words address now bytes
+  are_ready _ address count stack_count reaches arguments result lends = elim (enters reaches) [
+    | inl (choice, gets_in, described) ↦ record {
+      count = count;
+      is_no_trap = is_no_trap reaches;
+      is_ready = gets_in.1;
+      gets_in = inl (choice, gets_in.2,
+          record {
+            passes = record {
+              has_arguments = arguments;
+              has_descriptor = λ is_generic.
+                  let (has, is_descriptor) = described is_generic in
+                  (pointer, sends_pointer has, is_descriptor);
+              has_result_place = λ is_lent.
+                  let (found, is_above) = result is_lent in (address, found, (refl, is_above));
+            };
+            stack_count = stack_count;
+            lends_its_own = lends;
+          });
+    }
+    | inr (is_ready, overflows) ↦ record {
+      count = count;
+      is_no_trap = is_no_trap reaches;
+      is_ready = is_ready;
+      gets_in = inr overflows;
+    }
+  ]

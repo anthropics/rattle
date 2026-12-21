@@ -1,13 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Fin, fz, fs, Wr, wr, W2, w2
-abbrev pub g·hand : (m : ℕ) (j : Fin m) → W2 (wr m j) → ℕ
-g·hand m j x = (elim x as (λ y _. (q : Id Wr y (wr m j)) → ℕ)
-  [ w2 n i ↦ λ q. Wr.no_confusion {0} ℕ (wr (suc n) i) (wr m j) q (λ e₁ e₂ α.
-      J' (Id Wr (wr (suc n) i) (wr m j)) (Wr.ap_wr (suc n) i m j e₁ e₂) (λ e' _. ℕ)
-        (J ℕ (suc n) (λ m' e'. (j' : Fin m') (i' : Fin (suc n)) (e₂' : Id (Fin (suc n)) i' (Prim.tr ℕ (suc n) (λ y. Fin y) m' e' j')) → ℕ)
-           (λ j' i' e₂'. J' (Fin (suc n)) j' (λ i'' _. ℕ) n i' e₂') m e₁ j i e₂) q α) ]) refl
--- the clauses, stated of the hand-written term
-abbrev cl-2 : (n : ℕ) (i : Fin (suc n)) → Id ℕ (g·hand (suc n) i (w2 n i)) n
-cl-2 n i = refl
+{
+ "functions": [
+  "g"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "3.6 emitted type of a part",
+  "3.7 block",
+  "6.3",
+  "7.7",
+  "7.6 block",
+  "7.5 case 2",
+  "7.9 J and J'",
+  "9.6 Eqs with Prim.tr",
+  "9.5"
+ ],
+ "derivation": "split x (Δ₁ = m , j ; Δ₂ empty); case w2 n i: Heads on q (Ξ empty) gives e₁ : Id ℕ (suc n) m and e₂ : Id (Fin (suc n)) i (Prim.tr … j); Binder w = m on the scrutinee's side, block {n} left out, m ≔ suc n by J (Ξ = j , i , e₂); state n , j' , i' , e₂'; Field case 2 i ≔ j' by J' (Ξ empty); body n.",
+ "term_by": "a hand"
+}

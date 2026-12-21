@@ -1,511 +1,331 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- MIR gives a value with no access to memory, and a register gets its number.
+-- An operation on vectors gives its value if each lane gives its own.
 
-from Prim.Native.Nat use min, ℕ, ◌%◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.mid.specs.Graph as Mid
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
 from Rattle.mid.specs.Graph use Code
-from Rattle.mid.specs.Meaning use Regs, effect, operand, step
-from Rattle.mid.types use Inst, Operand as Word
-from Rattle.o3_interface.specs.Lowered use MirState, leads_now
-from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86, same_declarations
-from Rattle.o3_rules.specs.Lemmas.Control use as_run, reserving_rule
-from Rattle.o3_rules.specs.Lemmas.Finishing use finishing_rule
-from Rattle.o3_rules.specs.Lemmas.Following use
-    as_tree, knowing, later_again, reserving-bind, still_settled
-use Rattle.o3_rules.specs.Lemmas.Images.Typing
-from Rattle.o3_rules.specs.Lemmas.Open.Lending use home_is_apart
+from Rattle.o3_interface.specs.Lowered use MirState
 from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-use Rattle.o3_rules.specs.Lemmas.Reading.Values.Giving as Reading
-from Rattle.o3_rules.specs.Lemmas.Values.Evaluating use has_word
-from Rattle.o3_rules.specs.Lemmas.Values.Numbers use
-    image_of_number, image_of_typed, number_of_image
-from Rattle.o3_rules.specs.Lemmas.Writing use shows_after_write
-from Rattle.o3_tracking.specs.Activation use Public, Stands
-from Rattle.o3_tracking.specs.Builtins.Finding use OperatesExactly
-from Rattle.o3_tracking.specs.Builtins.Operating use IsExactlyIn
-pub from Rattle.o3_tracking.specs.Copying use IsOneAction
-from Rattle.o3_tracking.specs.Homes use
-    Home, IsAtHome, IsImage, IsSpelled, Piece, in_pieces, piece_byte, uses
-from Rattle.o3_tracking.specs.Known use
-    IsSettled, Known, Run, Scope, Shows, base, size_of, this, types
-from Rattle.o3_tracking.specs.Numbers use CanGive, IsNumberOf, IsScalar, Spells, provenance_of
-from Rattle.o3_tracking.specs.Statements use DoesStatement, Facts, reader_of
-from Rattle.o3_tracking.specs.Within use Finds, IsTemporary, Sets, Taken
-from Rattle.wide_run.specs.Run use Bytes
-from Rattle.x64_refinement.specs.Convention use Holds, type_of, word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Values use low_part_of_bytes, value_size
-from RattleDenotation.Context use Action, has_type, type_layout
-from RattleDenotation.Denotation use finish_with, reserving, run_action, run_rvalue, run_statement
-from RattleDenotation.Expressions use Locals, evaluate
-from RattleDenotation.Operations use Call, Op, for_tables
-from RattleDenotation.Tables use late_method
-from RattleFunction.Processor use Encoding
-from RattleFunction.Proofs.Blocks use by_test
-use RattleLanguage.Bytes as Mir
-from RattleLanguage.Bytes use in_range, range
-from RattleLanguage.Layout use Layout
-from RattleLanguage.Options use is_some
-from RattleLanguage.Proofs.Copying use ignores_nans
-from RattleLanguage.Syntax use Local, Rvalue, Ty, assign, intrinsic
-from RattleLanguage.Target use Target
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Value, has_nan
-from RattleLemmas.Memory use update
-from RattleLemmas.Proofs.Memory use update_other, update_same
-from RattleMachine.Thread use Computation
-from RattleTrees.Node use choose, ◌⊕◌
-from RattleTrees.Proofs.Tree use bind_assoc
-from RattleTrees.Tree use Tree, ◌>>=◌
-from native.Bool use leb
-from native.List use get_elem?
-from native.Nat use mod-eq_of_lt, pow-le-pow_right
-from std.Bool use false, true
+from Rattle.o3_rules.specs.Lemmas.Reading.Values.Giving use vector_rule
+from Rattle.o3_rules.specs.Lemmas.Values.Putting use IsDue, PutsGiven, shows_once_put
+from Rattle.o3_tracking.specs.Activation use Stands
+from Rattle.o3_tracking.specs.Homes use IsImage
+from Rattle.o3_tracking.specs.Known use IsSettled, Known, Run, Scope, this, types
+from Rattle.o3_tracking.specs.Numbers use CanGive
+from Rattle.o3_tracking.specs.Operands use AreCovered
+from Rattle.o3_tracking.specs.Reading.Vectors use
+    CanFollow, CanGiveEach, CanOperate, inputs_of, lane_inputs
+from Rattle.o3_tracking.specs.Statements use DoesStatement, reader_of
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use operands_of
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Renaming use LackOne, needs_operands
+from RattleDenotation.Context use Action, Context, concrete
+from RattleDenotation.Expressions use Locals, read
+from RattleDenotation.Vectors use Plan, build, for_lanes, in_lane, lane_of, plan_for
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Options use bind
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use Local, Operand, Rvalue, Ty, VectorOp, vector, works_on_lanes
+from RattleLanguage.Types use scalar, simd_of
+from RattleLanguage.Value use Value
+from RattleTrees.Node use choose, fault, op, ret
+from native.List use get_elem?, length
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, ◌≡◌
 
--- ## MIR gives
+pub gives_less : {Holds Less : Value → Type 0} (action : Option Action)
+    → ((value : Value) → Holds value → Less value)
+    → CanGive Holds action
+    → CanGive Less action
+gives_less none _ _ = tt
+gives_less (some (ret value)) less holds = less value holds
+gives_less {Holds} {Less} (some (choose _ next)) less (choice, holds) = (choice,
+    (elim (next choice)
+        as (λ it.
+          elim it as (λ _. Type 0) [ none ↦ Unit | some value ↦ Holds value ]
+          → elim it as (λ _. Type 0) [ none ↦ Unit | some value ↦ Less value ]) [
+            | none ↦ λ _. tt
+            | some value ↦ less value
+          ])
+      holds)
+gives_less (some fault) _ never = absurd never
+gives_less (some (op _ _)) _ never = absurd never
 
-mod _ {it : Run} {taken : Taken} {code : Code} {known : Known} {now : MirState} {Given : Facts}
-    (Good : Value → Type 0) (next : Value → Computation) where
-  -- Mid stands still, so what it was given stays.
-  pub finds_by_giving : (action : Option Action)
-      → CanGive Good action
-      → Finds it taken code code known now
-          (run_action action >>= next)
-          Given next
-          (λ value _. Good value)
-          λ _ _. Given
-  finds_by_giving = Reading.finds_by_giving {it = reader_of it} Good next
+pub each_gives_less : (actions : List (Option Action)) {Hold Less : List Value → Type 0}
+    → ((values : List Value) → Hold values → Less values)
+    → CanGiveEach actions Hold
+    → CanGiveEach actions Less
+each_gives_less [] less hold = less [] hold
+each_gives_less (first ∷ rest) less hold =
+    gives_less first (λ value. each_gives_less rest λ values. less (value ∷ values)) hold
 
--- ## A local's register
+pub follows_less : {Holds Less : Value → Type 0} (found : Option Plan)
+    → ((value : Value) → Holds value → Less value)
+    → CanFollow Holds found
+    → CanFollow Less found
+follows_less none _ _ = tt
+follows_less (some plan) less holds =
+    each_gives_less plan.lanes (λ values. less (plan.result values)) holds
 
-abbrev pub first_piece : (size register : ℕ) → Piece
-first_piece size register = record { offset = 0; size = size; register = register }
+abbrev pub AreLanes : (count : ℕ) (IsLane : (lane : ℕ) → Value → Type 0) → List Value → Type 0
+AreLanes count IsLane values =
+    (length values ≡ count)
+    × ((lane : ℕ) (value : Value) → get_elem? values lane ≡ some value → IsLane lane value)
 
-pub in_first_piece : (size register : ℕ) (rest : List Piece) (regs : Regs) (i : ℕ)
-    → i < size
-    → piece_byte (first_piece size register ∷ rest) regs i ≡ some (word_bytes (regs register) i)
-in_first_piece size _ _ _ i inside =
-    let within : in_range (range 0 size) i ≡ true = grind_qf only inside in
-    let from_start : i - 0 ≡ i = omega in rw (within, from_start)
+pub lanes_can_give :
+    (count : ℕ) (action : (lane : ℕ) → Option Action) (IsLane : (lane : ℕ) → Value → Type 0)
+    → ((lane : ℕ) → lane < count → CanGive (IsLane lane) (action lane))
+    → CanGiveEach (for_lanes count action) (AreLanes count IsLane)
+lanes_can_give zero _ _ _ = (refl, λ _ _ never. absurd (cc only never))
+lanes_can_give (suc count) action IsLane each =
+    gives_less (action 0)
+      (λ first is_first.
+        each_gives_less (for_lanes count λ lane. action (suc lane))
+          (λ _ (counted, others). (ap suc counted,
+            elim [
+              | zero ↦ λ value found.
+                  let same : first ≡ value = cc only found in subst (IsLane 0) same is_first
+              | suc lane ↦ others lane
+            ]))
+          (lanes_can_give count (λ lane. action (suc lane)) (λ lane. IsLane (suc lane))
+            λ lane inside. each (suc lane) (omega only inside)))
+      (each 0 (omega only))
 
-pub scalar_of_number : (n : ℕ) (value : Value) → IsNumberOf n value → IsScalar value
-scalar_of_number _ (Value.any_bytes _ _) never = never
-scalar_of_number _ (Value.aggregate _ _ _) never = never
-scalar_of_number _ _ _ = tt
+-- ## An operand with no value
 
--- A value with no NaN has one image.
-pub stands_in_image :
-    {declarations : Declarations} {Encodes : Encoding} {value : Value} {actual : ℕ → ℕ}
-    {image : Mir.Bytes} (it : IsImage declarations value image)
-    → has_nan value ≡ false
-    → Holds declarations Encodes value actual
-    → (i : ℕ) → i < it.layout.size
-    → Encodes (image i) (actual i)
-stands_in_image {declarations} {value} {image} it has_none held i inside =
-    let same : held.layout ≡ it.layout = cc only (sym held.has_layout ∙ it.has_layout) in
-    let either =
-      ignores_nans declarations (type_of value) it.layout it.has_layout held.nans it.nans value
-        has_none in
-    let found : some held.bytes ≡ some image =
-      sym (rw same at held.encodes) ∙ either ∙ it.encodes in
-    let bytes : held.bytes ≡ image = cc only found in rw (← bytes) (held.each i (rw same inside))
+never_found : {A B : Type 0} (option : Option A) → bind {B = B} option (λ _. none) ≡ none
+never_found none = refl
+never_found (some _) = refl
 
-low_word : (size n : ℕ) → n < 256 ^ size → n % 256 ^ min 8 size ≡ n % 2 ^ 64
-low_word size n is_small =
-    by_test (leb size 8)
-      (λ is_short.
-        let same : min 8 size ≡ size = grind_qf only is_short in
-        let below : 256 ^ size ≤ 256 ^ 8 =
-          pow-le-pow_right omega {j = 8} (grind_qf only is_short) in
-        rw same (mod-eq_of_lt is_small ∙ omega only (is_small, below)))
-      λ is_long. let same : min 8 size ≡ 8 = grind_qf only is_long in rw same
+abbrev pub is_operator : Rvalue → Bool
+is_operator (Mir.intrinsic _ _) = false
+is_operator rvalue = works_on_lanes rvalue
 
-mod _ (it : Run) where
-  size_of_typed : (local : Local) (ty : Ty) (layout : Layout)
-      → get_elem? (types it) local ≡ some ty
-      → type_layout it.context ty ≡ some layout
-      → size_of it local ≡ layout.size
-  size_of_typed _ _ _ exists has_layout = rw (exists, has_layout)
+abbrev pub reads_whole : VectorOp → Bool
+reads_whole (Mir.fold _ _ _) = true
+reads_whole (Mir.get_lane _ _) = true
+reads_whole (Mir.to_bitmask _) = true
+reads_whole (Mir.from_array _) = true
+reads_whole (Mir.to_array _) = true
+reads_whole (Mir.reinterpret _) = true
+reads_whole _ = false
 
-  pub image_size : (local : Local) (ty : Ty) (value : Value) (image : Mir.Bytes)
-      → get_elem? (types it) local ≡ some ty
-      → has_type it.context value ty ≡ true
-      → (own : IsImage it.context.declarations value image) → own.layout.size ≡ size_of it local
-  image_size local ty value _ exists is_typed own =
-      let (_, other, layout, has_layout, same_size) = image_of_typed it.context value ty is_typed in
-      let same : own.layout ≡ other.layout = cc only (sym own.has_layout ∙ other.has_layout) in
-      ap (λ (found : Layout). found.size) same
-      ∙ same_size
-      ∙ sym (size_of_typed local ty layout exists has_layout)
+abbrev pub reads_lanes : VectorOp → Bool
+reads_lanes (Mir.each_lane rvalue) = is_operator rvalue
+reads_lanes (Mir.all_ones_if rvalue) = is_operator rvalue
+reads_lanes (Mir.VectorOp.select (Mir.top_bits _) _ _) = true
+reads_lanes (Mir.VectorOp.select (Mir.set_bits _) _ _) = true
+reads_lanes (Mir.set_lane _ _ _) = true
+reads_lanes (Mir.shuffle _ _ _) = true
+reads_lanes (Mir.swizzle _ _ _) = true
+reads_lanes _ = false
 
-  -- The register has a scalar's first eight bytes.
-  pub word_at_home :
-      {scope : Scope} {known : Known} {now : MirState} (local : Local) (value : Value)
-      (register : ℕ) (rest : List Piece)
-      → IsSettled it scope known now
-      → known.locals local ≡ some value
-      → IsScalar value
-      → it.plan.home local ≡ in_pieces (first_piece (min 8 (size_of it local)) register ∷ rest)
-      → (n : ℕ) × Spells n value (size_of it local) (known.images local)
-        × ((later : MirState) (regs : Regs) (bytes : Bytes)
-            → Shows it known later regs bytes
-            → (regs register ≡ n % 2 ^ 64)
-              × (0 < size_of it local → Public (this it) later (provenance_of value)))
-  word_at_home {known} local value register rest settled found is_scalar home =
-      let own = settled.values local value found in
-      let image = known.images local in
-      let (n, spells) =
-        number_of_image it.context.declarations (is_for_x86 it) value image own.has_image
-          is_scalar in
-      let size = image_size local own.ty value image own.exists own.is_typed own.has_image in
-      let count = min 8 (size_of it local) in
-      (n, subst (λ own_size. Spells n value own_size image) size spells,
-        λ later regs bytes shows.
-          let at_home =
-            subst
-              (λ place.
-                IsAtHome (Stands (this it) later) (base it) it.pin regs bytes place
-                  (size_of it local) image)
-              home (shows.1.values local value found) in
-          let each : (i : ℕ)
-              → i < count
-              → (word_bytes (regs register) i ≡ word_bytes n i)
-                × Public (this it) later (provenance_of value) =
-            λ i inside.
-              rw (in_first_piece count register rest regs i inside,
-                  spells.each i (omega only (inside, size)))
-                at (at_home.1 i (omega only inside)) in
-          (sym (mod-eq_of_lt at_home.0.0)
-              ∙ low_part_of_bytes count (regs register) n (λ i inside. (each i inside).0)
-              ∙ low_word (size_of it local) n (rw (← size) spells.is_small),
-            λ has_bytes. (each 0 (omega only has_bytes)).1))
+mod _ (context : Context) (locals : Locals) where
+  abbrev pub AreRead : List Operand → Type 0
+  AreRead [] = Unit
+  AreRead (first ∷ rest) =
+      ((value : Value) × (read context locals first ≡ some value)) × AreRead rest
 
-  -- A scalar of the local's type has this register alone, or nothing uses the register.
-  abbrev pub IsWordHome : Local → (register : ℕ) → Type 0
-  IsWordHome local register =
-      (ty : Ty) (value : Value)
-      → get_elem? (types it) local ≡ some ty
-      → has_type it.context value ty ≡ true
-      → IsScalar value
-      → ((it.plan.home local ≡ in_pieces [ first_piece (size_of it local) register ])
-          × (has_word value ≡ true))
-        ⊎ ((it.plan.home local ≡ in_pieces []) × (size_of it local ≡ 0) × IsTemporary it register)
+  pub read_or_lack : (sources : List Operand) → AreRead sources ⊎ LackOne context locals sources
+  read_or_lack [] = inl tt
+  read_or_lack (first ∷ rest) = by_value (read context locals first) refl (read_or_lack rest)
+    where
+      by_value : (found : Option Value)
+          → read context locals first ≡ found
+          → AreRead rest ⊎ LackOne context locals rest
+          → AreRead (first ∷ rest) ⊎ LackOne context locals (first ∷ rest)
+      by_value none lacks _ = inr (inl lacks)
+      by_value (some value) has (inl have) = inl ((value, has), have)
+      by_value (some _) _ (inr lack) = inr (inr lack)
 
-  pub sets_by_move :
-      (taken : Taken) (known : Known) (now : MirState) (to : Code) (target : Local) (register : ℕ)
-      (word : Word) (value : Value) (n : ℕ) (Given : Facts)
-      → IsNumberOf n value
-      → IsWordHome target register
-      → ((regs : Regs) (bytes : Bytes)
-          → Shows it known now regs bytes
-          → Given regs bytes
-          → has_word value ≡ true
-          → (operand regs word ≡ n) × Public (this it) now (provenance_of value))
-      → Sets it taken
-          (Mid.plain (Inst.Move (record { id = register }) word) ∷ to.0, to.1)
-          to known now Given target value
-  unfolding step effect
-  sets_by_move _ known now _ target register word value n _ is_number has_home has_number scope ty _
-        _ settled exists is_typed valid =
-      let (other, is_other, _, _, _) = image_of_typed it.context value ty is_typed in
-      let (image, is_image, spells) =
-        image_of_number it.context.declarations (is_for_x86 it) n value other is_other is_number in
-      let size = image_size target ty value other exists is_typed is_other in
-      let home = has_home ty value exists is_typed (scalar_of_number n value is_number) in
-      (image, is_image,
-        inr λ regs bytes (shows, given) _.
-          let new = update regs register (operand regs word) in
-          let AtHome = λ (place : Home).
-            IsAtHome (Stands (this it) now) (base it) it.pin new bytes place (size_of it target)
-              image in
-          leads_now (new, refl,
-            shows_after_write it scope valid settled shows target value image
-              (elim home [
-                | inl (is_own, _) ↦ home_is_apart it target _ settled is_own refl
-                | inr (is_empty, _, _) ↦ home_is_apart it target _ settled is_empty refl
-              ])
-              (record {
-                registers = λ other matters unused. update_other regs register _ other λ same.
-                    elim home [
-                      | inl (is_own, _) ↦
-                          let used : uses (it.plan.home target) register ≡ true =
-                            rw is_own (grind_qf only) in
-                          grind_qf only (used, unused, same)
-                      | inr (_, _, is_spare) ↦ elim matters [
-                        | inl pinned ↦ grind_qf only (pinned, is_spare.0, same)
-                        | inr (local, used) ↦ grind_qf only (used, is_spare.1 local, same)
-                      ]
-                    ];
-                memory = λ _. inl refl;
-              })
-              (λ _ _ _ _. refl)
-              (elim home [
-                | inl (is_own, has_one) ↦
-                    let (is_word, is_public) = has_number regs bytes shows given has_one in
-                    let is_set : new register ≡ n = update_same regs register _ ∙ is_word in
-                    subst⁻¹ AtHome is_own ((rw (is_set, ← size) spells.is_small, tt),
-                      λ i inside.
-                        subst⁻¹ (IsSpelled (Stands (this it) now) (image i))
-                          (in_first_piece (size_of it target) register [] new i inside)
-                          (rw (is_set, spells.each i (subst (i <◌) (sym size) inside))
-                            (refl, is_public)))
-                | inr (is_empty, has_no_bytes, _) ↦
-                    subst⁻¹ AtHome is_empty
-                      (tt, λ i inside. absurd (omega only (inside, has_no_bytes)))
-              ])))
+  abbrev view : (count : ℕ) → Locals
+  view count local = bind (locals local) (lane_of count 0)
 
-  -- Whatever the local holds is in this register, or nothing uses the register.
-  abbrev pub IsShortHome : Local → (register : ℕ) → Type 0
-  IsShortHome local register =
-      (ty : Ty) (value : Value)
-      → get_elem? (types it) local ≡ some ty
-      → has_type it.context value ty ≡ true
-      → ((room : ℕ) × (size_of it local ≤ room)
-          × (it.plan.home local ≡ in_pieces [ first_piece room register ]))
-        ⊎ ((it.plan.home local ≡ in_pieces []) × (size_of it local ≡ 0) × IsTemporary it register)
+  lacks_lane : (count : ℕ) (source : Operand)
+      → read context locals source ≡ none
+      → read context (view count) source ≡ none
+  lacks_lane _ (Mir.copy _) lacks = rw lacks
+  lacks_lane _ (Mir.constant _ _) lacks = lacks
 
-  pub sets_exact_by_move :
-      (taken : Taken) (known : Known) (now : MirState) (to : Code) (target : Local) (register : ℕ)
-      (word : Word) (value : Value)
-      → has_nan value ≡ false
-      → IsShortHome target register
-      → Sets it taken
-          (Mid.plain (Inst.Move (record { id = register }) word) ∷ to.0, to.1)
-          to known now
-          (λ regs _. IsExactlyIn it now (operand regs word) value)
-          target value
-  unfolding step effect
-  sets_exact_by_move _ known now _ target register word value has_none has_home scope ty _ _ settled
-        exists is_typed valid =
-      let (image, is_image, _, _, _) = image_of_typed it.context value ty is_typed in
-      let size = image_size target ty value image exists is_typed is_image in
-      let same = same_declarations it in
-      let own_size =
-        ap (λ program. value_size program value) (sym same)
-        ∙ Typing.image_size it.context.declarations is_image
-        ∙ size in
-      let home = has_home ty value exists is_typed in
-      (image, is_image,
-        inr λ regs bytes (shows, (is_in, is_small)) _.
-          let new = update regs register (operand regs word) in
-          let is_set = update_same regs register (operand regs word) in
-          let AtHome = λ (place : Home).
-            IsAtHome (Stands (this it) now) (base it) it.pin new bytes place (size_of it target)
-              image in
-          leads_now (new, refl,
-            shows_after_write it scope valid settled shows target value image
-              (elim home [
-                | inl (_, _, is_own) ↦ home_is_apart it target _ settled is_own refl
-                | inr (is_empty, _, _) ↦ home_is_apart it target _ settled is_empty refl
-              ])
-              (record {
-                registers = λ other matters unused. update_other regs register _ other λ same.
-                    elim home [
-                      | inl (room, _, is_own) ↦
-                          let used : uses (it.plan.home target) register ≡ true =
-                            rw is_own (grind_qf only) in
-                          grind_qf only (used, unused, same)
-                      | inr (_, _, is_spare) ↦ elim matters [
-                        | inl pinned ↦ grind_qf only (pinned, is_spare.0, same)
-                        | inr (local, used) ↦ grind_qf only (used, is_spare.1 local, same)
-                      ]
-                    ];
-                memory = λ _. inl refl;
-              })
-              (λ _ _ _ _. refl)
-              (elim home [
-                | inl (room, fits, is_own) ↦
-                    let below : 256 ^ size_of it target ≤ 256 ^ room =
-                      pow-le-pow_right omega {j = room} fits in
-                    subst⁻¹ AtHome is_own ((rw is_set (omega only (rw own_size at is_small, below)),
-                        tt),
-                      λ i inside.
-                        subst⁻¹ (IsSpelled (Stands (this it) now) (image i))
-                          (in_first_piece room register [] new i (omega only (inside, fits)))
-                          (rw is_set (
-                            stands_in_image is_image has_none (rw (← same) at is_in) i
-                              (omega only (inside, size)))))
-                | inr (is_empty, has_no_bytes, _) ↦
-                    subst⁻¹ AtHome is_empty
-                      (tt, λ i inside. absurd (omega only (inside, has_no_bytes)))
-              ])))
+  one_of : (count : ℕ) (a : Operand)
+      → LackOne context locals [ a, a, a ]
+      → LackOne context (view count) [ a ]
+  one_of count a (inl lacks) = inl (lacks_lane count a lacks)
+  one_of count a (inr (inl lacks)) = inl (lacks_lane count a lacks)
+  one_of count a (inr (inr (inl lacks))) = inl (lacks_lane count a lacks)
+  one_of _ _ (inr (inr (inr never))) = absurd never
 
--- ## Assignments
+  lacks_in_lane : (target count : ℕ) (rvalue : Rvalue)
+      → is_operator rvalue ≡ true
+      → LackOne context locals (lane_inputs target rvalue)
+      → LackOne context (view count) (operands_of rvalue)
+  lacks_in_lane _ count (Mir.binary _ _ a _) _ (inl lacks) = inl (lacks_lane count a lacks)
+  lacks_in_lane _ count (Mir.binary _ _ _ b) _ (inr (inl lacks)) =
+      inr (inl (lacks_lane count b lacks))
+  lacks_in_lane _ count (Mir.binary _ _ a _) _ (inr (inr (inl lacks))) =
+      inl (lacks_lane count a lacks)
+  lacks_in_lane _ _ (Mir.binary _ _ _ _) _ (inr (inr (inr never))) = absurd never
+  lacks_in_lane _ count (Mir.mul_add _ _ a _ _) _ (inl lacks) = inl (lacks_lane count a lacks)
+  lacks_in_lane _ count (Mir.mul_add _ _ _ b _) _ (inr (inl lacks)) =
+      inr (inl (lacks_lane count b lacks))
+  lacks_in_lane _ count (Mir.mul_add _ _ _ _ c) _ (inr (inr (inl lacks))) =
+      inr (inr (inl (lacks_lane count c lacks)))
+  lacks_in_lane _ _ (Mir.mul_add _ _ _ _ _) _ (inr (inr (inr never))) = absurd never
+  lacks_in_lane _ count (Mir.Rvalue.operand a) _ lack = one_of count a lack
+  lacks_in_lane _ count (Mir.unary _ _ a) _ lack = one_of count a lack
+  lacks_in_lane _ count (Mir.cast _ _ a) _ lack = one_of count a lack
+  lacks_in_lane _ count (Mir.truncating_cast _ _ a) _ lack = one_of count a lack
+  lacks_in_lane _ count (Mir.saturating_cast _ _ a) _ lack = one_of count a lack
+  lacks_in_lane _ count (Mir.rounding_cast _ _ _ a) _ lack = one_of count a lack
+  lacks_in_lane _ count (Mir.bit_cast _ _ a) _ lack = one_of count a lack
+  lacks_in_lane _ count (Mir.choose_bits _ a) _ lack = one_of count a lack
+  lacks_in_lane _ _ _ never _ = absurd (cc only never)
 
-pub runs_action : (target : Target) (rvalue : Rvalue) (action : Option Action)
-    → IsOneAction rvalue
-    → run_rvalue target rvalue action ≡ run_action action
-runs_action _ (intrinsic _ _) _ never = absurd never
-runs_action _ _ _ _ = refl
+  mod _ (Holds : Value → Type 0) (target : Local) (destination : Ty) where
+    no_plan : (operation : VectorOp) (nans : ℕ)
+        → reads_whole operation ≡ true
+        → LackOne context locals (inputs_of target operation)
+        → plan_for context locals destination nans operation ≡ none
+    no_plan (Mir.fold _ _ _) _ _ (inr (inl lacks)) = rw lacks
+    no_plan (Mir.fold _ _ _) _ _ (inl lacks) = rw lacks (never_found _)
+    no_plan (Mir.fold _ _ _) _ _ (inr (inr (inl lacks))) = rw lacks (never_found _)
+    no_plan (Mir.get_lane _ _) _ _ (inr (inl lacks)) = rw lacks (never_found _)
+    no_plan (Mir.get_lane _ _) _ _ (inl lacks) = rw lacks
+    no_plan (Mir.get_lane _ _) _ _ (inr (inr (inl lacks))) = rw lacks
+    no_plan (Mir.to_bitmask _) _ _ (inl lacks) = rw lacks
+    no_plan (Mir.to_bitmask _) _ _ (inr (inl lacks)) = rw lacks
+    no_plan (Mir.to_bitmask _) _ _ (inr (inr (inl lacks))) = rw lacks
+    no_plan (Mir.from_array _) _ _ (inl lacks) = rw lacks
+    no_plan (Mir.from_array _) _ _ (inr (inl lacks)) = rw lacks
+    no_plan (Mir.from_array _) _ _ (inr (inr (inl lacks))) = rw lacks
+    no_plan (Mir.to_array _) _ _ (inl lacks) = rw lacks
+    no_plan (Mir.to_array _) _ _ (inr (inl lacks)) = rw lacks
+    no_plan (Mir.to_array _) _ _ (inr (inr (inl lacks))) = rw lacks
+    no_plan (Mir.reinterpret _) _ _ (inl lacks) = rw lacks
+    no_plan (Mir.reinterpret _) _ _ (inr (inl lacks)) = rw lacks
+    no_plan (Mir.reinterpret _) _ _ (inr (inr (inl lacks))) = rw lacks
+    no_plan (Mir.fold _ _ _) _ _ (inr (inr (inr never))) = absurd never
+    no_plan (Mir.get_lane _ _) _ _ (inr (inr (inr never))) = absurd never
+    no_plan (Mir.to_bitmask _) _ _ (inr (inr (inr never))) = absurd never
+    no_plan (Mir.from_array _) _ _ (inr (inr (inr never))) = absurd never
+    no_plan (Mir.to_array _) _ _ (inr (inr (inr never))) = absurd never
+    no_plan (Mir.reinterpret _) _ _ (inr (inr (inr never))) = absurd never
+    no_plan _ _ never _ = absurd (cc only never)
 
--- MIR gives a value, and the code sets the target to it.
-pub giving_rule :
-    (it : Run) (scope : Scope) (targets : List ℕ) (taken : Taken) (from to : Code) (target : Local)
-    (rvalue : Rvalue) (Good : Known → Value → Type 0)
-    → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.call.scene.area)
+    pub lacks_whole : (operation : VectorOp)
+        → reads_whole operation ≡ true
+        → LackOne context locals (inputs_of target operation)
+        → CanOperate context locals Holds destination operation
+    lacks_whole operation is lack = (0, subst⁻¹ (CanFollow Holds) (no_plan operation _ is lack) tt)
+
+    mod _ (ty : Ty) (count : ℕ)
+        (is_vector : concrete context destination ≡ some (simd_of (scalar ty) count))
+        (has_lanes : 0 < count) where
+      first_faults : (action : (lane_type : Ty) (total lane : ℕ) → Option Action)
+          → action ty count 0 ≡ none
+          → CanFollow Holds (build context locals destination 0 action)
+      first_faults action faults = rw is_vector (by_count count has_lanes (action ty count) faults)
+        where
+          by_count : {Hold : List Value → Type 0} (total : ℕ)
+              → 0 < total
+              → (own : ℕ → Option Action) → own 0 ≡ none
+              → CanGiveEach (for_lanes total own) Hold
+          by_count zero never _ _ = absurd (omega only never)
+          by_count (suc _) _ _ is_none = rw is_none tt
+
+      no_value : (rvalue : Rvalue)
+          → is_operator rvalue ≡ true
+          → LackOne context locals (lane_inputs target rvalue)
+          → in_lane context locals destination 0 rvalue count 0 ≡ none
+      no_value rvalue is lack =
+          rw
+            (needs_operands context (view count) rvalue (lacks_in_lane target count rvalue is lack))
+            (grind_qf only)
+
+      pub lacks_lanes : (operation : VectorOp)
+          → reads_lanes operation ≡ true
+          → LackOne context locals (inputs_of target operation)
+          → CanOperate context locals Holds destination operation
+      lacks_lanes (Mir.each_lane rvalue) is lack = (0, first_faults _ (no_value rvalue is lack))
+      lacks_lanes (Mir.all_ones_if rvalue) is lack =
+          (0, first_faults _ (rw (no_value rvalue is lack)))
+      lacks_lanes (Mir.VectorOp.select (Mir.top_bits _) _ _) _ (inl lacks) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.VectorOp.select (Mir.top_bits _) _ _) _ (inr (inl lacks)) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.VectorOp.select (Mir.top_bits _) _ _) _ (inr (inr (inl lacks))) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.VectorOp.select (Mir.top_bits _) _ _) _ (inr (inr (inr never))) =
+          absurd never
+      lacks_lanes (Mir.VectorOp.select (Mir.set_bits _) _ _) _ (inl lacks) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.VectorOp.select (Mir.set_bits _) _ _) _ (inr (inl lacks)) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.VectorOp.select (Mir.set_bits _) _ _) _ (inr (inr (inl lacks))) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.VectorOp.select (Mir.set_bits _) _ _) _ (inr (inr (inr never))) =
+          absurd never
+      lacks_lanes (Mir.set_lane _ _ _) _ (inl lacks) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.set_lane _ _ _) _ (inr (inl lacks)) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.set_lane _ _ _) _ (inr (inr (inl lacks))) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.set_lane _ _ _) _ (inr (inr (inr never))) = absurd never
+      lacks_lanes (Mir.shuffle _ _ _) _ (inl lacks) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.shuffle _ _ _) _ (inr (inl lacks)) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.shuffle _ _ _) _ (inr (inr (inl lacks))) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.shuffle _ _ _) _ (inr (inr (inr never))) = absurd never
+      lacks_lanes (Mir.swizzle _ _ _) _ (inl lacks) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.swizzle _ _ _) _ (inr (inl lacks)) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.swizzle _ _ _) _ (inr (inr (inl lacks))) =
+          (0, first_faults _ (simp (lacks, never_found)))
+      lacks_lanes (Mir.swizzle _ _ _) _ (inr (inr (inr never))) = absurd never
+      lacks_lanes _ never _ = absurd (cc only never)
+
+-- The code puts the bytes of the operation's value in the target's home.
+pub vector_putting_rule :
+    (it : Run) (scope : Scope) (targets : List ℕ) (from to : Code) (target : Local)
+    (operation : VectorOp) (Good : Known → Value → Type 0)
+    → scope.depth ≤ it.call.scene.area
     → scope.owned target ≡ none
-    → IsOneAction rvalue
-    → ((known : Known) (now : MirState)
+    → it.plan.is_open target ≡ false
+    → AreCovered it
+    → ((known : Known) (now : MirState) (ty : Ty)
         → IsSettled it scope known now
-        → CanGive (Good known) (evaluate it.context known.locals rvalue))
-    → ((known : Known) (now : MirState) (value : Value)
+        → get_elem? (types it) target ≡ some ty
+        → CanOperate it.context known.locals (Good known) ty operation)
+    → ((known : Known) (now : MirState) (value : Value) (inner : Scope)
+        → inner.depth ≤ scope.depth
         → Good known value
-        → Sets it taken from to known now (λ _ _. Unit) target value)
-    → DoesStatement it scope targets (assign target rvalue) from to
-giving_rule it scope targets taken from to target rvalue Good fits is_free is_plain gives sets =
-    reserving_rule (is_some (late_method (assign target rvalue)))
-      (run_statement it.context (types it) (assign target rvalue))
-      (finishing_rule {taken = taken} {Answer = Value}
-        {IsAnswer = λ known value _. Good known value} {Gives = λ _ _ _ _ _. Unit} fits taken target
-        (λ value. value) is_free (omega, fits.1)
-        (λ known now rest settled points inner Extra room lasts still given onward.
-          let action = evaluate it.context known.locals rvalue in
-          let finish = finish_with it.context (types it) known.locals target in
-          as_tree
-            (ap (λ tree. (tree >>= finish) >>= rest)
-                (runs_action it.context.declarations.target rvalue action is_plain)
-              ∙ bind_assoc (run_action action) finish rest)
-            (finds_by_giving (Good known) (λ value. finish value >>= rest) action
-              (gives known now settled) points inner Extra room lasts still given onward))
-        λ known value later good. sets known later value good)
-
--- MIR gives a value, some code computes what stands for it, and the rest sets the target.
-pub computing_rule :
-    (it : Run) (scope : Scope) (targets : List ℕ) (taken more : Taken) (from middle to : Code)
-    (target : Local) (rvalue : Rvalue) (Good : Known → Value → Type 0)
-    (Has : (known : Known) (value : Value) → Good known value → MirState → Facts)
-    → (scope.depth ≤ taken.depth) × (taken.depth ≤ more.depth) × (more.depth ≤ it.call.scene.area)
-    → scope.owned target ≡ none
-    → IsOneAction rvalue
-    → ((known : Known) (now : MirState)
-        → IsSettled it scope known now
-        → CanGive (Good known) (evaluate it.context known.locals rvalue))
-    → ((known : Known) (now : MirState) (tree : Computation) (value : Value)
-          (good : Good known value)
-        → Finds it taken from middle known now tree
-            (λ _ _. Unit)
-            {Answer = Unit {0}}
-            (λ _. tree)
-            (λ _ _. Unit)
-            λ _. Has known value good)
-    → ((known : Known) (now : MirState) (value : Value) (good : Good known value)
-        → Sets it more middle to known now (Has known value good now) target value)
-    → DoesStatement it scope targets (assign target rvalue) from to
-computing_rule it scope targets taken more from middle to target rvalue Good Has fits is_free
-      is_plain gives computes sets =
-    reserving_rule (is_some (late_method (assign target rvalue)))
-      (run_statement it.context (types it) (assign target rvalue))
-      (finishing_rule {taken = taken}
-        {Answer = (value : Value) × (known : Known) × Good known value}
-        {IsAnswer = λ known (_, own, _) _. own ≡ known}
-        {Gives = λ _ (value, own, good). Has own value good} (omega only fits) more target
-        (λ (value, _, _). value) is_free (fits.1, fits.2)
-        (λ known now rest settled points inner Extra room lasts still _ onward.
-          let action = evaluate it.context known.locals rvalue in
-          let finish = finish_with it.context (types it) known.locals target in
-          let next = λ (value : Value). finish value >>= rest in
-          as_tree
-            (ap (λ tree. (tree >>= finish) >>= rest)
-                (runs_action it.context.declarations.target rvalue action is_plain)
-              ∙ bind_assoc (run_action action) finish rest)
-            (finds_by_giving {Given = λ _ _. Unit} (Good known) next action
-              (gives known now settled) points inner Extra room lasts still (λ _ _ _. tt)
-              λ value first is_later is_settled good.
-                knowing _ (λ _ _ shows. shows.0)
-                  (computes known first (next value) value good points inner Extra room lasts
-                    is_settled (λ _ _ _. tt)
-                    λ _ later still_later still_settled _.
-                      onward (value, known, good) later (later_again is_later still_later)
-                        still_settled refl)))
-        λ known (value, own, good) later same.
-          subst
-            (λ it_is. Sets it more middle to it_is later (Has own value good later) target value)
-            same (sets own later value good))
-
--- MIR gives a scalar, the code computes its number, and the target's register gets that.
-pub number_rule :
-    (it : Run) (scope : Scope) (targets : List ℕ) (taken : Taken) (from to : Code) (target : Local)
-    (rvalue : Rvalue) (register : ℕ) (word : Word) (Good : Known → (n : ℕ) → Value → Type 0)
-    → (scope.depth ≤ taken.depth) × (taken.depth ≤ it.call.scene.area)
-    → scope.owned target ≡ none
-    → IsOneAction rvalue
-    → IsWordHome it target register
-    → ((known : Known) (now : MirState)
-        → IsSettled it scope known now
-        → CanGive
-            (λ value. (n : ℕ) × IsNumberOf n value × Good known n value)
-            (evaluate it.context known.locals rvalue))
-    → ((known : Known) (now : MirState) (tree : Computation) (n : ℕ) (value : Value)
-        → Good known n value
-        → Finds it taken from
-            (Mid.plain (Inst.Move (record { id = register }) word) ∷ to.0, to.1)
-            known now tree
-            (λ _ _. Unit)
-            {Answer = Unit {0}}
-            (λ _. tree)
-            (λ _ _. Unit)
-            λ _ later regs _.
-              (operand regs word ≡ n) × Public (this it) later (provenance_of value))
-    → DoesStatement it scope targets (assign target rvalue) from to
-number_rule it scope targets taken from to target rvalue register word Good fits is_free is_plain
-      has_home gives computes =
-    computing_rule it scope targets taken taken from _ to target rvalue
-      (λ known value. (n : ℕ) × IsNumberOf n value × Good known n value)
-      (λ _ value (n, _, _) later regs _.
-        (operand regs word ≡ n) × Public (this it) later (provenance_of value))
-      (fits.0, omega, fits.1) is_free is_plain gives
-      (λ known now tree value (n, _, good). computes known now tree n value good)
-      λ known later value (n, is_number, _).
-        sets_by_move it taken known later to target register word value n _ is_number has_home
-          λ _ _ _ given _. given
-
--- The code finds the word, while MIR may reserve tables and choose.
-pub exact_rule :
-    (it : Run) (scope : Scope) (targets : List ℕ) (taken more : Taken) (from to : Code)
-    (target : Local) (rvalue : Rvalue) (register : ℕ) (word : Word)
-    → (scope.depth ≤ taken.depth) × (taken.depth ≤ more.depth) × (more.depth ≤ it.call.scene.area)
-    → scope.owned target ≡ none
-    → IsOneAction rvalue
-    → IsShortHome it target register
-    → ((known : Known) (now : MirState)
-        → IsSettled it scope known now
-        → OperatesExactly it taken from
-            (Mid.plain (Inst.Move (record { id = register }) word) ∷ to.0, to.1)
-            known now
-            (reserving
-              (is_some (late_method (assign target rvalue)))
-              for_tables
-              (run_action (evaluate it.context known.locals rvalue)))
-            word)
-    → DoesStatement it scope targets (assign target rvalue) from to
-exact_rule it scope targets taken more from to target rvalue register word fits is_free is_plain
-      has_home operates =
-    let statement = assign target rvalue in
-    let is_late = is_some (late_method statement) in
-    let found : Locals → Tree (Op ⊕ Call) Value =
-      λ locals. reserving is_late for_tables (run_action (evaluate it.context locals rvalue)) in
-    as_run
-      (λ locals.
-        ap
-          (λ tree.
-            reserving is_late for_tables (tree >>= finish_with it.context (types it) locals target))
-          (runs_action it.context.declarations.target rvalue (evaluate it.context locals rvalue)
-            is_plain)
-        ∙ sym (reserving-bind is_late _ _ _))
-      (finishing_rule {taken = taken}
-        {run = λ locals. found locals >>= finish_with it.context (types it) locals target}
-        {Answer = Value} {IsAnswer = λ _ value _. has_nan value ≡ false}
-        {Gives = λ _ value later regs _. IsExactlyIn it later (operand regs word) value}
-        (omega only fits) more target (λ value. value) is_free (fits.1, fits.2)
-        (λ known now rest settled points inner Extra room lasts still given onward.
-          let finish = finish_with it.context (types it) known.locals target in
-          as_tree (bind_assoc (found known.locals) finish rest) (
-            (operates known now settled).finds (λ value. finish value >>= rest) points inner Extra
-              room lasts still given onward))
-        λ known value later has_none.
-          sets_exact_by_move it more known later to target register word value has_none has_home)
+        → IsDue it inner target known now value
+        → Unit {1}
+          × (image : Bytes) × IsImage it.context.declarations value image
+          × PutsGiven it inner target known now from to
+              (λ _ _. Unit)
+              λ i. Stands (this it) now (image i))
+    → DoesStatement it scope targets (vector target operation) from to
+vector_putting_rule it scope targets from to target operation Good fits is_free closed are_covered
+      operates puts =
+    vector_rule (reader_of it) scope targets (record { registers = 0; depth = scope.depth }) from to
+      target operation Good (omega only, fits) is_free operates
+      λ known now value good inner ty any_bytes room settled exists is_typed valid.
+        let due : IsDue it inner target known now value = record {
+          is_settled = settled;
+          any_bytes = any_bytes;
+          is_valid = valid;
+          ty = ty;
+          exists = exists;
+          is_typed = is_typed;
+        } in
+        let (_, image, is_image, put) = puts known now value inner room.0 good due in
+        (image, is_image,
+          shows_once_put it inner target value image closed are_covered due is_image put)

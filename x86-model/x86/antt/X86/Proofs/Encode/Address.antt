@@ -1,1558 +1,1416 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Constants and addresses, written and read.
+-- From what a line yields to a form that can be written.
 use X86.Base.Bits
 use X86.Base.Bits.{Bits, Byte}
-use X86.Base.Prelude.{compareNat, ltb_iff, ◌<ᵇ◌}
-use X86.Base.Size.{Size16Up, eqSize16Up}
-use X86.Base.Size.Size16Up.{b16, b32, b64}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
+use X86.Base.Size.{Size16To32, Size16Up, eqSize16To32, eqSize16Up}
 use X86.Config.Choice.{Choice}
+use X86.Config.Choice.Choice.{scalarVexLength}
 use X86.Decode.DecodeM
 use X86.Decode.DecodeM.{
-  DecodeM, DecodeState, ModrmAddress, PrefixField, TupleType, byTwoBits, change, changeHead,
-  dialect, dispScale, displacement, head, in64BitMode, mayReject, modrm, modrmAddress16,
-  modrmAddress32, parse, pure, state, ◌>>=◌,
+  DecodeM, DecodeState, TupleType, broadcastBytes, dispScale, eqTupleType, usualSeg,
 }
-use X86.Decode.Head.{Dialect, Dialect-is64Bit, Head}
+use X86.Decode.Decoder
+use X86.Decode.Decoder.{allHold, amdChoice, byLine, firstFit, lines, onSomeAmd}
+use X86.Decode.Encodable.{decodeBytes}
+use X86.Decode.Head
+use X86.Decode.Head.{
+  Dialect, Dialect-is64Bit, Head, MandatoryPrefix, MandatoryPrefix-rep, eqMandatoryPrefix,
+  maxLength,
+}
+use X86.Decode.Line.{Line, Variant, WBit, When, When-holds, eqWhen}
 use X86.Decode.Parser
 use X86.Decode.Parser.{Parser}
-use X86.Decode.Parser.Parser.{ret}
-use X86.Encode.Address.{
-  RmBytes, Writing, address16, address32, addressBytes, baseOf, baseless, displaced, indexOf, rm16,
-  signedBytes, withSib,
+use X86.Encode.Address.{modrmBytes}
+use X86.Encode.Form
+use X86.Encode.Form.{Form, isMmx, mapOf, prefixIn, regBits, rmBits, setsW, shortest, upper, wAllows}
+use X86.Encode.Operands.{
+  Need, Operands, RegField, RegField-fits, RegField-needsRex, RegField-number, RmField,
+  RmField-base, RmField-baseNumber, RmField-indexNumber, RmField-isMemory, RmField-isRegister,
+  RmField-register, RmField-vectorIndex,
 }
-use X86.Encode.Field.{form, rm}
-use X86.Encode.Form.{upper}
-use X86.Encode.Operands.{RmField-base, RmField-baseNumber, RmField-indexNumber}
-use X86.Encode.Operands.RmField.{mem, vsib}
-use X86.Encode.Prefixes.{bit3, bit4, byte, flag}
+use X86.Encode.Prefixes.{bit3, bit4, byte, escapeValid, flag, headValid, noEvexFields}
 use X86.Init.{
-  Bool, List, Nat, Option, [], addNat, divNat, eqBits, eqNat, eqOption, false, inl, inr, max,
-  modNat, mulBits, mulNat, ne_of_beq_false, none, refl, some, subNat, suc, true, zero, !◌,
-  if◌then◌else◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌==◌, ◌^◌, ◌||◌, ◌∈◌, ◌∷◌,
-  ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌,
+  Bool, DecidableEq, List, Nat, Option, [], addNat, eqBits, eqBool, eqList, eqNat, false, inl, inr,
+  modNat, mulNat, ne_of_beq_false, none, refl, some, suc, true, zero, !◌, if◌then◌else◌, ◌!=◌, ◌#◌,
+  ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌<◌, ◌==◌, ◌^◌, ◌||◌, ◌↔◌, ◌∈◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌,
 }
 use X86.Proofs.Basics.{
-  and_left, and_right, beq_false_of_ne, beq_self, by_cases, by_option, eq_of_beq, false_of_not,
+  and_left, and_right, beq_self, by_cases, by_option, eq_of_beq, false_of_not, or_true,
 }
+use X86.Proofs.Encode.Address.{Within, monad, run, run_bind, scales, within_low}
 use X86.Proofs.Encode.Feed.{
-  Parser-feed, Parser-feed_bind, Parser-feed_byte, Parser-feed_bytes, Parser-feed_bytes_eq,
-  Parser-feed_bytes_length, Parser-feed_ret, bits, field_eq, length_append, none_ne, of_bind,
-  shift_eq, some_inj,
+  Parser-feed, Parser-feed_bind, Parser-feed_of_orLenient, Parser-feed_unlessOmitted,
+  Parser-run_iff, Parser-run_upTo, bits, length_append, none_ne, of_bind, some_inj,
 }
-use X86.Proofs.Encode.Head.{Tidy}
+use X86.Proofs.Encode.Head.{Tidy, flag_lt}
+use X86.Proofs.Encode.Parsed.{headLength, length_headBytes, parsed, prefixCount}
+use X86.Proofs.Encode.Reads.{mem_left, mem_right}
+use X86.Proofs.Encode.Select.{
+  candidates_eq, lengthOf, linesAt, opcodeRows, readsModrm, rowsAt, rowsAt_eq, run_holds, spans,
+  test, test_free,
+}
+use X86.Proofs.Encode.Slots.{
+  Need-legacy, Need-never, Only, RmField-bare, Slot, Slots, align, eqSlot, fields, implies, keep,
+  marked, wellFormed,
+}
+use X86.Proofs.Encode.Yields.{
+  Allows, At, At-read, Gets, Granted, Ok, RegOk, Seen, Spot, Spot-hasModrm, Spot-sawModrm, Stage,
+  VvvvOk, lasting, rmBytes,
+}
+use X86.Proofs.Unfold
 use X86.State.Mode
-use X86.State.Regs.{Gpr, Gpr-number, Gpr-ofBits, Gpr-ofNumber, eqGpr}
-use X86.State.Regs.Gpr.{rax, rbp, rbx, rdi, rsi, rsp}
+use X86.State.Regs.{Seg, eqSeg}
 use X86.Std.BitVec
 use X86.Std.List
 use X86.Std.Option
-use X86.Syntax.Operand.{AddrOrigin, Index, Scale, Scale-shift}
-use native.Nat.{
-  add-mod_right, add-mul-mod_self_left, div-div-eq-div-mul, mod-add-div, mod-eq_of_lt, mod-lt,
-  one-le-pow, pow-le-pow_right,
-}
-use std.List.{append-nil}
+use X86.Syntax.Instr.{Instr}
+use X86.Syntax.Operand.{Encoding, Length, Length-code, Rep, eqEncoding, eqLength, eqRep}
 use std.Path.{ap, subst, sym, ◌∙◌}
 
-unfoldable pub run : {α : Type 0} (m : DecodeM α) (s : DecodeState) (bs : List Byte)
-    → Option ((α × DecodeState) × List Byte)
-run m s bs = Parser-feed (m s) bs
+unfoldable pub isBytes : (a : TupleType) → Bool
+isBytes (TupleType.bytes _) = true
+isBytes _ = false
 
-unfoldable pub monad : Unit {0}
-unfolding run Parser-feed pure ◌>>=◌ Parser.bind Parser.byte state change parse DecodeM.invalid
-    mayReject DecodeM.require head dialect in64BitMode changeHead
-monad = tt
+unfoldable pub isPrefix : (a : When) → Bool
+isPrefix (When.mandatory _) = true
+isPrefix When.noRep = true
+isPrefix _ = false
 
-pub run_bind : {α β : Type 0} (s : DecodeState) (bs : List Byte) (m : DecodeM α) (f : α → DecodeM β)
-    → run (◌>>=◌ m f) s bs ≡ Option.bind (run m s bs) λ x. run (f x.0.0) x.0.1 x.1
-unfolding run ◌>>=◌
-run_bind s bs m f = Parser-feed_bind (m s) (λ x. f x.0 x.1) bs
+unfoldable pub firstLength : (v : Variant) → Length
+firstLength v = Option.getD (List.findSome? shortest v.conditions) Length.v128
 
-pub run_pure :
-    {α : Type 0} (s : DecodeState) (bs : List Byte) (a : α) → run (pure a) s bs ≡ some ((a, s), bs)
-unfolding monad
-run_pure s bs a = refl
+unfoldable pub digitOf : (v : Variant) → Nat
+digitOf v = RegField-number (Option.getD (List.findSome? regBits v.conditions) (RegField.plain 0))
 
-pub run_state : (s : DecodeState) (bs : List Byte) → run state s bs ≡ some ((s, s), bs)
-unfolding monad
-run_state s bs = refl
+unfoldable pub rmOf : (v : Variant) → Option RmField
+rmOf v = List.findSome? rmBits v.conditions
 
-pub run_change : (s : DecodeState) (bs : List Byte) (f : DecodeState → DecodeState)
-    → run (change f) s bs ≡ some ((tt, f s), bs)
-unfolding monad
-run_change s bs f = refl
+-- A condition of the form follows from those that held.
+unfoldable pub settled : (E : Slots) (known : List When) (v : Variant) (c : When) → Bool
+settled E known v (When.digit n) =
+    ! List.contains E Slot.reg
+    && digitOf v == n
+    && (List.contains known (When.digit n) || ! List.contains E Slot.recorded)
+settled E known v (When.modrm n) =
+    List.contains known (When.modrm n)
+    && ! List.contains E Slot.reg
+    && ! List.contains E Slot.rm
+    && 0xC0
+        + 8 * digitOf v
+        + RegField-number (RmField-register (Option.getD (rmOf v) (RmField.reg (RegField.plain 0))))
+      == n
+settled _ _ _ When.rexB = false
+settled _ _ _ When.locked = false
+settled E known _ When.register =
+    ! List.contains E Slot.memory
+    || List.contains known When.register && ! List.contains E Slot.loose
+settled E known _ When.memory =
+    List.contains E Slot.notReg
+    || List.contains known When.memory
+      && List.contains E Slot.operand
+      && ! List.contains E Slot.loose
+settled E known v (When.lengthIn lengths) =
+    List.contains known (When.lengthIn lengths)
+    && (List.contains E Slot.length && v.encoding != Encoding.legacy
+        || List.contains lengths (firstLength v)
+          && List.all lengths λ x. Length-code (firstLength v) ≤ᵇ Length-code x)
+settled E known v (When.hasUnless512 f) =
+    List.contains known (When.hasUnless512 f)
+    && List.contains E Slot.length
+    && v.encoding != Encoding.legacy
+settled _ known _ c = List.contains known c
 
-pub run_parse : {α : Type 0} (s : DecodeState) (bs : List Byte) (p : Parser α)
-    → run (parse p) s bs ≡ Option.map (λ x. ((x.0, s), x.1)) (Parser-feed p bs)
-unfolding run parse Parser-feed
-run_parse s bs p =
-    Parser-feed_bind p (λ a. ret (a, s)) bs ∙ by_option (Parser-feed p bs) (λ e. rw e) λ x e. rw e
+-- The form with this opcode can stand for what variant `u` of opcode `key` read.
+unfoldable pub stands : (E : Slots) (key : Nat) (u : Variant) (code : Nat) (v : Variant) → Bool
+stands E key u code v =
+    code + key % align E == key
+    && v.encoding == u.encoding
+    && v.tuple == u.tuple
+    && List.all v.conditions (settled E u.conditions v)
+    && digitOf v <ᵇ 8
+    && (List.contains E Slot.operand
+        || Option.isNone (rmOf v)
+        || List.any u.conditions (readsModrm false))
+    && (! List.contains E Slot.memory
+        || (isBytes v.tuple
+            || ! List.contains E Slot.loose
+              && (List.contains E Slot.length && v.encoding != Encoding.legacy
+                  || List.contains u.conditions (When.lengthIn [ firstLength v ])))
+          && (List.contains E Slot.broadcast || Option.isNone (broadcastBytes v.tuple)))
+    && (! List.contains E Slot.rounding
+        || List.contains E Slot.operand && ! List.contains E Slot.loose)
+    && (! List.contains E Slot.rep
+        || v.encoding == Encoding.legacy && ! List.any v.conditions isPrefix)
+    && (! List.contains E Slot.split
+        || ! List.contains E Slot.rep
+          && List.contains v.conditions (When.mandatory (prefixIn v.conditions)))
+    && (! List.contains E Slot.recorded
+        || ! List.contains E Slot.loose
+          && ! List.contains E Slot.reg
+          && Option.isSome (List.findSome? regBits v.conditions)
+          && (List.contains E Slot.operand
+              || List.any v.conditions λ c. Option.isSome (regBits c) && Option.isSome (rmBits c)))
 
-pub run_invalid :
-    {α : Type 0} (s : DecodeState) (bs : List Byte) → run {α = α} DecodeM.invalid s bs ≡ none
-unfolding monad
-run_invalid s bs = refl
+unfoldable pub isLengthIn : (a : When) → Bool
+isLengthIn (When.lengthIn _) = true
+isLengthIn _ = false
 
-pub run_mayReject : (s : DecodeState) (bs : List Byte) (c : Choice) → run (mayReject c) s bs ≡ none
-unfolding monad
-run_mayReject s bs c = refl
+unfoldable pub allows : (E : Slots) (u : Variant) → Bool
+allows E u =
+    (! List.contains E Slot.length || List.any u.conditions isLengthIn)
+    && (! List.contains E Slot.vexOnly || u.encoding != Encoding.evex)
+    && (! List.contains E Slot.isReg || List.contains u.conditions When.register)
 
-pub run_ite : {α : Type 0} (s : DecodeState) (bs : List Byte) (c : Bool) (p q : DecodeM α)
-    → run (if c then p else q) s bs ≡ (if c then run p s bs else run q s bs)
-run_ite s bs true p q = refl
-run_ite s bs false p q = refl
+-- An opcode and a variant.
+abbrev pub Row : Type 0
+Row = Nat × Variant
 
-pub run_require : (s : DecodeState) (bs : List Byte) (b : Bool)
-    → run (DecodeM.require b) s bs ≡ (if b then some ((tt, s), bs) else none)
-unfolding monad
-run_require s bs true = refl
-run_require s bs false = refl
+-- Some row stands for each opcode and variant of the line.
+unfoldable pub covers : (E : Slots) (first count : Nat) (us : List Variant) (rows : List Row) → Bool
+covers E first count us rows =
+    List.all (List.range' first count)
+      λ key. List.all us λ u. List.any rows λ r. stands E key u r.0 r.1
 
-pub run_head : (s : DecodeState) (bs : List Byte) → run head s bs ≡ some ((s.head, s), bs)
-unfolding monad
-run_head s bs = refl
+pub record Picks (w : Seen) (first count : Nat) (us : List Variant) : Type 0 where
+  pub variant : w.v ∈ us
+  pub key : first ≤ Head.opcodeKey w.h × Head.opcodeKey w.h < first + count
 
-pub run_dialect : (s : DecodeState) (bs : List Byte) → run dialect s bs ≡ some ((s.dialect, s), bs)
-unfolding monad
-run_dialect s bs = refl
+-- One of the forms can be written, given the room that reading left.
+pub record Done (w : Seen) (E : Slots) (fs : List Form) (o : Operands) : Type 0 where
+  pub out : (n : Nat) (seen : Bool)
+      → Only E o
+      → Ok w E o n
+      → (List.contains E Slot.operand || List.any w.v.conditions (readsModrm false) ≡ true
+          → seen ≡ true)
+      → headLength w.h + flag seen + n ≤ maxLength
+      → (f : Form) × (f ∈ fs × Option.isSome (Form.bytes 0 w.d f) ≡ true)
 
-pub run_long : (s : DecodeState) (bs : List Byte)
-    → run in64BitMode s bs ≡ some ((Dialect-is64Bit s.dialect, s), bs)
-unfolding monad
-run_long s bs = refl
+module _ {α : Type 0} where
+  pub all_mem : (p : α → Bool) {x : α} {xs : List α} → x ∈ xs → List.all xs p ≡ true → p x ≡ true
+  all_mem p ◌∈◌.head e = and_left _ _ e
+  all_mem p (◌∈◌.tail {x = y} m) e = all_mem p m (and_right (p y) _ e)
 
-pub run_modrm : (s : DecodeState) (bs : List Byte) (m : Byte)
-    → s.head.modrm ≡ some m
-    → run modrm s bs ≡ some ((m, s), bs)
-unfolding monad modrm
-run_modrm s bs m e =
-    subst
-      (λ o.
-        let t = record s { head = record (s.head) { modrm = o } } in
-        o ≡ some m → run modrm t bs ≡ some ((m, t), bs))
-      (sym e) (λ _. refl) e
+  pub all_of : (p : α → Bool) (xs : List α) → ((x : α) → x ∈ xs → p x ≡ true) → List.all xs p ≡ true
+  all_of p [] h = refl
+  all_of p (x ∷ xs) h = rw (h x ◌∈◌.head) (all_of p xs λ y m. h y (◌∈◌.tail m))
 
-unfoldable pub addressSizeOf : (d : Dialect) (p67 : Bool) → Size16Up
-addressSizeOf d p67 =
-    if p67 then (if Mode.codeSize d.mode == b32 then b16 else b32) else Mode.codeSize d.mode
+  pub any_mem :
+      (p : α → Bool) (xs : List α) → List.any xs p ≡ true → (x : α) × (x ∈ xs × p x ≡ true)
+  any_mem p [] e = absurd cc
+  any_mem p (x ∷ xs) e =
+      by_cases (p x) (λ a. (x, (◌∈◌.head, a)))
+        λ a. let (y, r) = any_mem p xs (rw a at e) in (y, (◌∈◌.tail r.0, r.1))
 
-pub run_addressSize : (s : DecodeState) (bs : List Byte)
-    → run DecodeM.addressSize s bs ≡ some ((addressSizeOf s.dialect s.head.prefix67, s), bs)
-unfolding monad DecodeM.addressSize addressSizeOf
-run_addressSize s bs = grind_qf
+  pub any_of : (p : α → Bool) {x : α} {xs : List α} → x ∈ xs → p x ≡ true → List.any xs p ≡ true
+  any_of p ◌∈◌.head e = rw e
+  any_of p (◌∈◌.tail {x = y} m) e = rw (any_of p m e) (or_true (p y))
 
-abbrev pub Width : (n : Nat) → Type 0
-Width n = (n ≡ 8) ⊎ ((n ≡ 16) ⊎ ((n ≡ 32) ⊎ (n ≡ 64)))
+  pub mem_of_contains :
+      ⦃i : DecidableEq α⦄ (xs : List α) (x : α) → List.contains xs x ≡ true → x ∈ xs
+  mem_of_contains xs x e =
+      let (y, r) = any_mem (x ==◌) xs e in subst (◌∈ xs) (sym (eq_of_beq x y r.1)) r.0
 
-unfoldable pub valueOf : (xs : List Byte) → Nat
-valueOf xs = List.foldr (λ x v. Bits.toNat x + 2 ^ 8 * v) 0 xs
+  pub contains_of_mem :
+      ⦃i : DecidableEq α⦄ {x : α} {xs : List α} → x ∈ xs → List.contains xs x ≡ true
+  contains_of_mem {x} m = any_of (x ==◌) m (beq_self x)
 
-pow_add : (a b : Nat) → 2 ^ (a + b) ≡ 2 ^ a * 2 ^ b
-pow_add a zero = let e : a + 0 ≡ a = omega in rw e omega
-pow_add a (suc b) = let e : a + suc b ≡ suc (a + b) = omega in rw e (omega (pow_add a b))
+  pub mem_append : {x : α} (xs ys : List α) → x ∈ xs ++ ys → x ∈ xs ⊎ x ∈ ys
+  mem_append [] ys m = inr m
+  mem_append (y ∷ xs) ys ◌∈◌.head = inl ◌∈◌.head
+  mem_append (y ∷ xs) ys (◌∈◌.tail m) = elim (mem_append xs ys m) [
+    | inl a ↦ inl (◌∈◌.tail a)
+    | inr a ↦ inr a
+  ]
 
-pow_byte : (k : Nat) → 2 ^ (8 * suc k) ≡ 2 ^ (8 * k) * 256
-pow_byte k = let e : 8 * suc k ≡ 8 * k + 8 = omega in rw e (pow_add (8 * k) 8)
+  pub mem_cons : {x y : α} {xs : List α} → x ∈ y ∷ xs → x ≡ y ⊎ x ∈ xs
+  mem_cons ◌∈◌.head = inl refl
+  mem_cons (◌∈◌.tail m) = inr m
 
-pub valueOf_lt : (xs : List Byte) → valueOf xs < 2 ^ (8 * List.length xs)
-unfolding valueOf
-valueOf_lt [] = omega
-valueOf_lt (x ∷ xs) = omega (valueOf_lt xs, BitVec.toNat_lt x, pow_byte (List.length xs))
+  pub mem_filter : (p : α → Bool) (xs : List α) {x : α} → x ∈ List.filter p xs → x ∈ xs × p x ≡ true
+  mem_filter p [] m = elim m [ ]
+  mem_filter p (y ∷ xs) {x} m =
+      let later : x ∈ List.filter p xs → x ∈ y ∷ xs × p x ≡ true =
+        λ a. (◌∈◌.tail (mem_filter p xs a).0, (mem_filter p xs a).1) in
+      by_cases (p y)
+        (λ e. elim (mem_cons (rw e at m)) [ inl a ↦ rw a (◌∈◌.head, e) | inr a ↦ later a ])
+        λ e. later (rw e at m)
 
-toNat_lane : (n : Nat) (x : Bits n) (j : Nat)
-    → Bits.toNat (Bits.lane x 8 j) ≡ Bits.toNat x / 2 ^ (8 * j) % 256
-unfolding bits Bits.lane
-toNat_lane n x j = ap (λ v. v % 256) (shift_eq n (Bits.toNat x) (8 * j) (BitVec.toNat_lt x))
+  pub find_mem :
+      (p : α → Bool) (xs : List α) {x : α} → List.find? p xs ≡ some x → x ∈ xs × p x ≡ true
+  find_mem p [] e = none_ne e
+  find_mem p (y ∷ xs) e =
+      by_cases (p y) (λ a. rw (← some_inj (rw a at e)) (◌∈◌.head, a))
+        λ a. let r = find_mem p xs (rw a at e) in (◌∈◌.tail r.0, r.1)
 
-mod_mul : (v p : Nat) → 0 < p → v % 256 + 256 * (v / 256 % p) ≡ v % (p * 256)
-mod_mul v p h =
-    let r = v % 256 + 256 * (v / 256 % p) in
-    let lt : r < p * 256 = omega (mod-lt (v / 256) h) in
-    let e : r + p * 256 * (v / 256 / p) ≡ v = omega (mod-add-div (v / 256) p) in
-    sym (mod-eq_of_lt lt)
-    ∙ sym (add-mul-mod_self_left r (p * 256) (v / 256 / p))
-    ∙ ap (λ z. z % (p * 256)) e
+module _ {α β : Type 0} where
+  pub mem_map : (g : α → β) {x : α} {xs : List α} → x ∈ xs → g x ∈ List.map g xs
+  mem_map g ◌∈◌.head = ◌∈◌.head
+  mem_map g (◌∈◌.tail m) = ◌∈◌.tail (mem_map g m)
 
-pub valueOf_lanes : (n : Nat) (x : Bits n) (k j : Nat)
-    → valueOf (List.map (Bits.lane x 8) (List.range' j k))
-      ≡ Bits.toNat x / 2 ^ (8 * j) % 2 ^ (8 * k)
-unfolding valueOf
-valueOf_lanes n x zero j = omega
-valueOf_lanes n x (suc k) j =
-    (λ i. toNat_lane n x j i + 256 * valueOf_lanes n x k (suc j) i)
-    ∙ rw (pow_byte j, pow_byte k, ← div-div-eq-div-mul) (mod_mul _ _ (one-le-pow (8 * k) 2 omega))
+  pub of_map : (g : α → β) (xs : List α) {y : β} → y ∈ List.map g xs → (x : α) × (x ∈ xs × y ≡ g x)
+  of_map g [] m = elim m [ ]
+  of_map g (x ∷ xs) m = elim (mem_cons m) [
+    | inl e ↦ (x, (◌∈◌.head, e))
+    | inr a ↦ let (z, r) = of_map g xs a in (z, (◌∈◌.tail r.0, r.1))
+  ]
 
-pub valueOf_toBytes : (n : Nat) → n % 8 ≡ 0 → (x : Bits n) → valueOf (Bits.toBytes x) ≡ Bits.toNat x
-unfolding Bits.toBytes
-valueOf_toBytes n w x =
-    let e : 8 * (n / 8) ≡ n = omega in
-    let one : Bits.toNat x / 1 ≡ Bits.toNat x = omega in
-    valueOf_lanes n x (n / 8) 0 ∙ (λ i. one i % 2 ^ e i) ∙ mod-eq_of_lt (BitVec.toNat_lt x)
+  pub of_flatMap :
+      (g : α → List β) (xs : List α) {y : β} → y ∈ List.flatMap g xs → (x : α) × (x ∈ xs × y ∈ g x)
+  of_flatMap g [] m = elim m [ ]
+  of_flatMap g (x ∷ xs) m = elim (mem_append (g x) _ m) [
+    | inl e ↦ (x, (◌∈◌.head, e))
+    | inr a ↦ let (z, r) = of_flatMap g xs a in (z, (◌∈◌.tail r.0, r.1))
+  ]
 
-pub ofBytes_toBytes :
-    (n : Nat) → n % 8 ≡ 0 → (m : Nat) (x : Bits n) → Bits.ofBytes m (Bits.toBytes x) ≡ Bits.zext m x
-unfolding Bits.ofBytes Bits.ofList valueOf Bits.zext BitVec.setWidth
-ofBytes_toBytes n w m x = ap (Bits.ofNat m) (valueOf_toBytes n w x)
+  pub found : (g : α → Option β) (xs : List α) {y : β}
+      → List.findSome? g xs ≡ some y
+      → (x : α) × (x ∈ xs × g x ≡ some y)
+  found g [] e = none_ne e
+  found g (x ∷ xs) e =
+      by_option (g x) (λ a. let (z, r) = found g xs (rw a at e) in (z, (◌∈◌.tail r.0, r.1)))
+        λ z a. (x, (◌∈◌.head, a ∙ rw a at e))
 
-length_range :
-    {α : Type 0} (f : Nat → α) (k j : Nat) → List.length (List.map f (List.range' j k)) ≡ k
-length_range f zero j = refl
-length_range f (suc k) j = ap suc (length_range f k (suc j))
+  pub not_found :
+      (g : α → Option β) {x : α} {xs : List α} → x ∈ xs → List.findSome? g xs ≡ none → g x ≡ none
+  not_found g ◌∈◌.head e = grind_qf
+  not_found g (◌∈◌.tail m) e = not_found g m grind_qf
 
-pub length_toBytes : (n : Nat) (x : Bits n) → List.length (Bits.toBytes x) ≡ n / 8
-unfolding Bits.toBytes
-length_toBytes n x = length_range (Bits.lane x 8) (n / 8) 0
+pub mem_range : (n first k : Nat) → first ≤ k × k < first + n → k ∈ List.range' first n
+mem_range zero first k h = absurd omega
+mem_range (suc n) first k h =
+    by_cases (k == first) (λ e. rw (eq_of_beq k first e) ◌∈◌.head)
+      λ e. ◌∈◌.tail (mem_range n (suc first) k grind_qf)
 
-pub zext_self : (n : Nat) (x : Bits n) → Bits.zext n x ≡ x
+pub prefixIn_mem : (cs : List When)
+    → When.mandatory (prefixIn cs) ∈ cs
+      ⊎ prefixIn cs ≡ MandatoryPrefix.np × ((p : MandatoryPrefix) → ¬ (When.mandatory p ∈ cs))
+unfolding prefixIn
+prefixIn_mem [] = inr (refl, λ p. elim [ ])
+prefixIn_mem (When.mandatory p ∷ cs) = inl ◌∈◌.head
+prefixIn_mem (c ∷ cs) = elim (prefixIn_mem cs) [
+  | inl m ↦ inl (◌∈◌.tail m)
+  | inr r ↦ inr (r.0, λ p m. elim (mem_cons m) [ inl e ↦ cc | inr a ↦ r.1 p a ])
+]
+
+abbrev pub Has : (E : Slots) (s : Slot) → Type 0
+Has E s = List.contains E s ≡ true
+
+abbrev pub Lacks : (E : Slots) (s : Slot) → Type 0
+Lacks E s = List.contains E s ≡ false
+
+pub keep_eq :
+    (E : Slots) {α : Type 0} (s : Slot) {x empty : α} (e : keep E s x empty ≡ x) (n : Lacks E s)
+    → x ≡ empty
+unfolding keep
+keep_eq E s e n = sym (rw n at e)
+
+pub code_inj : (a b : Length) (e : Length-code a ≡ Length-code b) → a ≡ b
+code_inj a b e = grind_qf
+
+pub code_lt : (l : Length) → Length-code l < 3
+code_lt l = grind_qf
+
+pub rmOf_eq : (v : Variant) {x : RmField} (e : rmOf v ≡ some x)
+    → (n : Nat) × (n < 8 × x ≡ RmField.reg (RegField.plain n))
+unfolding rmOf rmBits
+rmOf_eq v {x} e = go _ (found rmBits v.conditions e).1.1
+  where
+    go : (c : When) → rmBits c ≡ some x → (n : Nat) × (n < 8 × x ≡ RmField.reg (RegField.plain n))
+    go (When.modrm n) a = (n % 8, (omega, cc))
+    go When.register a = (0, (omega, cc))
+    go _ a = none_ne a
+
+pub regBits_plain : (v : Variant)
+    → Option.getD (List.findSome? regBits v.conditions) (RegField.plain 0)
+      ≡ RegField.plain (digitOf v)
+unfolding digitOf regBits RegField-number
+regBits_plain v =
+    by_option (List.findSome? regBits v.conditions) (λ e. rw e)
+      λ r e. rw e (grind_qf ((found regBits v.conditions e).1.1))
+
+pub key_parts : (h : Head) (m : h.map < 8)
+    → mapOf (Head.opcodeKey h) ≡ h.map
+      × (byte (Head.opcodeKey h) ≡ h.opcode × Head.opcodeKey h % 256 ≡ Bits.toNat h.opcode)
+unfolding Head.opcodeKey mapOf bits
+key_parts h m = let lt = BitVec.toNat_lt h.opcode in (grind_qf, (BitVec.ext _ _ omega, omega))
+
+pub mandatory_parts : {h : Head} (t : Tidy h) (e : h.encoding ≡ Encoding.legacy ⊎ h.map ≡ 4)
+    → (Head.mandatory h ≡ MandatoryPrefix.p66 → h.prefix66 ≡ true)
+      × MandatoryPrefix-rep (Head.mandatory h) ≡ h.rep
+unfolding Head.mandatory MandatoryPrefix-rep
+mandatory_parts t e = grind_qf
+
+pub recorded_fields : (a : Bits 3) (m : Byte)
+    → Bits.field (BitVec.append a m) 6 2 ≡ Bits.field m 6 2
+      × Bits.field (BitVec.append a m) 0 3 ≡ Bits.field m 0 3
+unfolding bits BitVec.append
+recorded_fields a m = omega
+
+pub byte_fields :
+    (m : Byte) → byte (64 * Bits.field m 6 2 + 8 * Bits.field m 3 3 + Bits.field m 0 3) ≡ m
 unfolding bits
-zext_self n x = BitVec.ext _ _ (mod-eq_of_lt (BitVec.toNat_lt x))
+byte_fields m = BitVec.ext _ _ (omega (BitVec.toNat_lt m))
 
-feed_value : {α : Type 0} (f : List Byte → α) (n : Nat) (x : Bits n) (bs : List Byte)
-    → Parser-feed (Parser.bind (Parser.bytes (n / 8)) λ a. ret (f a)) (Bits.toBytes x ++ bs)
-      ≡ some (f (Bits.toBytes x), bs)
-feed_value f n x bs =
-    rw (Parser-feed_bind, ← length_toBytes n x, Parser-feed_bytes) (Parser-feed_ret _ _)
+-- A head whose prefixes the other has too.
+pub record Below (d : Dialect) (a b : Head) : Type 0 where
+  pub same : a.encoding ≡ b.encoding × (a.map ≡ b.map × a.opcode ≡ b.opcode)
+  pub flags :
+      (a.lock ≡ true → b.lock ≡ true)
+      × ((a.prefix67 ≡ true → b.prefix67 ≡ true)
+          × ((a.rex ≡ true → b.rex ≡ true)
+              × ((a.rex2 ≡ true → b.rex2 ≡ true)
+                  × ((a.w ≡ true → b.w ≡ true)
+                      × ((a.evexB ≡ true → b.evexB ≡ true) × (a.nd ≡ true → b.nd ≡ true))))))
+  pub legacy : (a.prefix66 ≡ true → b.prefix66 ≡ true) × (a.rep ≢ Rep.none → b.rep ≢ Rep.none)
+  pub seg : (a.seg ≡ none ⊎ a.seg ≡ b.seg) × (a.prefix3E ≡ true → b.prefix3E ≡ true)
+  pub bits : a.r ≤ b.r × (a.x ≤ b.x × (a.b ≤ b.b × (a.x4 ≤ b.x4 × a.v4 ≤ b.v4)))
+  pub vvvv : (b.encoding ≡ Encoding.legacy → a.vvvv ≡ 0) × (Dialect-is64Bit d ≡ false → a.vvvv < 8)
+  pub ll : b.evexB ≡ false → Bits.toNat a.ll ≤ Bits.toNat b.ll
+  pub mask : b.encoding ≢ Encoding.evex → a.aaa ≡ 0 # 3 × a.z ≡ false
 
-of_value : {α : Type 0} (f : List Byte → α) (k : Nat) (bs : List Byte) (x : α × List Byte)
-    → Parser-feed (Parser.bind (Parser.bytes k) λ a. ret (f a)) bs ≡ some x
-    → (a : List Byte) × (f a ≡ x.0) × (List.length a ≡ k) × (List.length bs ≡ k + List.length x.1)
-unfolding Parser-feed
-of_value f k bs x e =
-    let (y, p) =
-      of_bind (Parser-feed (Parser.bytes k) bs) (λ z. some (f z.0, z.1))
-        (sym (Parser-feed_bind (Parser.bytes k) (λ a. ret (f a)) bs) ∙ e) in
-    (y.0, λ i. (some_inj p.1 i).0, Parser-feed_bytes_length k bs y p.0,
-      Parser-feed_bytes_eq k bs y p.0 ∙ λ i. k + List.length (some_inj p.1 i).1)
+module _ {d : Dialect} {a b : Head} (k : Below d a b) where
+  escape_below :
+      escapeValid d (record b { vvvv = 0; v4 = 0 }) ≡ true
+      → (b.encoding ≢ Encoding.evex → b.v4 ≡ 0)
+      → escapeValid d a ≡ true
+  unfolding escapeValid noEvexFields
+  escape_below v v4 =
+      let al : Head.allowsRex2 a ≡ Head.allowsRex2 (record b { vvvv = 0; v4 = 0 }) =
+        unfold Head.allowsRex2 Head.opcodeKey in rw (k.same.1.0, k.same.1.1) in
+      grind_qf (BitVec.toNat_ofNat 2 0)
 
-pub signed_sound : (bs : List Byte) (n bits : Nat) (v : Bits n) (xs : List Byte)
-    → Width bits
-    → signedBytes bits v ≡ some xs
-    → (y : Bits 64) × ((Parser-feed (Parser.signed bits) (xs ++ bs) ≡ some (y, bs))
-        × (Bits.zext n y ≡ v))
-unfolding signedBytes Parser.signed
-signed_sound bs n k v xs w e =
-    let low = Bits.zext k v in
-    by_cases (Bits.zext n (Bits.sext 64 low) == v)
-      (λ c.
-        let q : Bits.toBytes low ≡ xs = some_inj (rw c at e) in
-        (Bits.sext 64 low,
-          (rw (← q) (
-            feed_value (λ a. Bits.sext 64 (Bits.ofBytes k a)) k low bs
-            ∙ rw (ofBytes_toBytes k omega k low, zext_self k low)),
-          eq_of_beq _ v c)))
-      λ c. none_ne (rw c at e)
+  valid_below :
+      headValid d (record b { vvvv = 0; v4 = 0 }) ≡ true
+      → (Dialect-is64Bit d ≡ false → b.v4 ≡ 0)
+      → escapeValid d a ≡ true
+      → headValid d a ≡ true
+  unfolding headValid
+  valid_below v high e = grind_qf
 
-mod_pow : (a k n : Nat) → k ≤ n → a % 2 ^ n % 2 ^ k ≡ a % 2 ^ k
-mod_pow a k n le =
-    let sum : n ≡ k + (n - k) = omega in
-    let p : 2 ^ n ≡ 2 ^ k * 2 ^ (n - k) = ap (2 ^◌) sum ∙ pow_add k (n - k) in
-    let e : a % 2 ^ n + 2 ^ k * (2 ^ (n - k) * (a / 2 ^ n)) ≡ a =
-      omega (mod-add-div a (2 ^ n), ap (λ z. z * (a / 2 ^ n)) p) in
-    sym (add-mul-mod_self_left _ (2 ^ k) _) ∙ ap (λ z. z % 2 ^ k) e
+pub Below-valid : (w : Seen) {a : Head} (k : Below w.d a w.h) → headValid w.d a ≡ true
+unfolding headValid
+Below-valid w k =
+    valid_below k w.parsed.valid w.high (escape_below k (and_left _ _ w.parsed.valid) w.parsed.v4)
 
-toNat_sext : (k : Nat) (y : Bits k)
-    → k ≤ 64
-    → (Bits.toNat (Bits.sext 64 y) ≡ Bits.toNat y)
-      ⊎ (Bits.toNat (Bits.sext 64 y) + 2 ^ k ≡ Bits.toNat y + 2 ^ 64)
-unfolding bits Bits.sext BitVec.signExtend BitVec.ofInt BitVec.toInt
-toNat_sext k y le = grind_qf (BitVec.toNat_lt y, pow-le-pow_right {n = 2} omega le)
+pub flag_le : {a b : Bool} (h : a ≡ true → b ≡ true) → flag a ≤ flag b
+unfolding flag
+flag_le h = grind_qf
 
-zext_sext :
-    (n k : Nat) → k ≤ n → n ≤ 64 → (y : Bits k) → Bits.zext k (Bits.zext n (Bits.sext 64 y)) ≡ y
-unfolding bits
-zext_sext n k le le' y =
-    let v = Bits.toNat (Bits.sext 64 y) in
-    let low : v % 2 ^ k ≡ Bits.toNat y % 2 ^ k = elim (toNat_sext k y omega) [
-      | inl e ↦ ap (λ z. z % 2 ^ k) e
-      | inr e ↦
-          sym (add-mod_right v (2 ^ k))
-          ∙ ap (λ z. z % 2 ^ k) e
-          ∙ sym (mod_pow _ k 64 omega)
-          ∙ ap (λ z. z % 2 ^ k) (add-mod_right (Bits.toNat y) (2 ^ 64))
-          ∙ mod_pow _ k 64 omega
-    ] in
-    BitVec.ext _ _ (mod_pow v k n le ∙ low ∙ mod-eq_of_lt (BitVec.toNat_lt y))
+pub Below-length : (w : Seen) {a : Head} (k : Below w.d a w.h) → headLength a ≤ headLength w.h
+unfolding headLength prefixCount
+Below-length w {a} k =
+    let low : w.h.encoding ≡ Encoding.legacy → w.h.rex2 ≡ true → w.h.map < 2 =
+      unfold headValid escapeValid in grind_qf w.parsed.valid in
+    let seg : flag (a.prefix3E || Option.isSome a.seg)
+        ≤ flag (w.h.prefix3E || Option.isSome w.h.seg) =
+      flag_le grind_qf in
+    let rep : flag (a.rep != Rep.none) ≤ flag (w.h.rep != Rep.none) = flag_le grind_qf in
+    grind_qf (flag_le k.flags.0, flag_le k.flags.1.0, flag_le k.flags.1.1.0, flag_le k.legacy.0,
+      flag_lt a.rex)
 
-pub signed_complete : (bs : List Byte) (n bits : Nat) (x : Bits 64 × List Byte)
-    → bits ≤ n
-    → n ≤ 64
-    → Parser-feed (Parser.signed bits) bs ≡ some x
-    → (xs : List Byte) × ((signedBytes bits (Bits.zext n x.0) ≡ some xs)
-        × (List.length bs ≡ List.length xs + List.length x.1))
-unfolding signedBytes Parser.signed
-signed_complete bs n k x le le' e =
-    let (a, p, _, l) = of_value (λ a. Bits.sext 64 (Bits.ofBytes k a)) (k / 8) bs x e in
-    let y = Bits.ofBytes k a in
-    (Bits.toBytes y, (rw (← p, zext_sext n k le le' y, beq_self (Bits.zext n (Bits.sext 64 y))),
-      rw (length_toBytes k y) l))
+-- What `stands`, `Only` and `Ok` say of a form.
+pub record Fits (w : Seen) (E : Slots) (f : Form) (n : Nat) : Type 0 where
+  pub key : f.opcode + Head.opcodeKey w.h % align E ≡ Head.opcodeKey w.h
+  pub encoding : f.variant.encoding ≡ w.h.encoding
+  pub tuple : f.variant.tuple ≡ w.v.tuple
+  pub settles : (c : When) → c ∈ f.variant.conditions → settled E w.v.conditions f.variant c ≡ true
+  pub digit : digitOf f.variant < 8
+  pub seen :
+      Has E Slot.operand
+      ⊎ (rmOf f.variant ≡ none ⊎ List.any w.v.conditions (readsModrm false) ≡ true)
+  pub scale :
+      Has E Slot.memory
+      → (isBytes w.v.tuple ≡ true
+          ⊎ Lacks E Slot.loose
+            × (Has E Slot.length × w.h.encoding ≢ Encoding.legacy
+                ⊎ List.contains w.v.conditions (When.lengthIn [ firstLength f.variant ]) ≡ true))
+        × (Has E Slot.broadcast ⊎ broadcastBytes w.v.tuple ≡ none)
+  pub rounding : Has E Slot.rounding → Has E Slot.operand × Lacks E Slot.loose
+  pub rep : Has E Slot.rep → List.any f.variant.conditions isPrefix ≡ false
+  pub split :
+      Has E Slot.split
+      → List.contains f.variant.conditions (When.mandatory (prefixIn f.variant.conditions)) ≡ true
+  pub recorded :
+      Has E Slot.recorded
+      → Lacks E Slot.loose
+        × (Option.isSome (List.findSome? regBits f.variant.conditions) ≡ true
+            × (Has E Slot.operand
+                ⊎ List.any f.variant.conditions
+                    (λ c. Option.isSome (regBits c) && Option.isSome (rmBits c))
+                  ≡ true))
+  pub only : Only E f.operands
+  pub ok : Ok w E f.operands n
 
-pub unsigned_sound : (bs : List Byte) (n : Nat)
-    → n % 8 ≡ 0
-    → (v : Bits n)
-    → Parser-feed (Parser.unsigned n) (Bits.toBytes v ++ bs) ≡ some (Bits.zext 64 v, bs)
-unfolding Parser.unsigned
-unsigned_sound bs n w v = feed_value (Bits.ofBytes 64) n v bs ∙ rw (ofBytes_toBytes n w 64 v)
+both : (a b : Bool) → (a && b) ≡ true ↔ (a ≡ true × b ≡ true)
+both a b = grind_qf
 
-pub zext_zext : (n : Nat) → n ≤ 64 → (v : Bits n) → Bits.zext n (Bits.zext 64 v) ≡ v
-unfolding bits
-zext_zext n le v =
-    let lt : Bits.toNat v < 2 ^ 64 = omega (BitVec.toNat_lt v, pow-le-pow_right {n = 2} omega le) in
-    BitVec.ext _ _ (ap (λ z. z % 2 ^ n) (mod-eq_of_lt lt) ∙ mod-eq_of_lt (BitVec.toNat_lt v))
+or_false : (a : Bool) → (a || false) ≡ a
+or_false a = grind_qf
 
-pub unsigned_complete : (bs : List Byte) (n : Nat) (x : Bits 64 × List Byte)
-    → Parser-feed (Parser.unsigned n) bs ≡ some x
-    → (Bits.zext 64 (Bits.zext n x.0) ≡ x.0)
-      × (List.length bs ≡ List.length (Bits.toBytes (Bits.zext n x.0)) + List.length x.1)
-unfolding Parser.unsigned bits Bits.ofBytes Bits.ofList valueOf
-unsigned_complete bs n x e =
-    let (a, p, k, l) = of_value (Bits.ofBytes 64) (n / 8) bs x e in
-    let le : 8 * List.length a ≤ n = omega in
-    let lt : valueOf a % 2 ^ 64 < 2 ^ n = omega (valueOf_lt a, pow-le-pow_right {n = 2} omega le) in
-    let same : Bits.zext 64 (Bits.zext n (Bits.ofBytes 64 a)) ≡ Bits.ofBytes 64 a =
-      BitVec.ext _ _ (ap (λ z. z % 2 ^ 64) (mod-eq_of_lt lt) ∙ omega) in
-    (subst (λ y. Bits.zext 64 (Bits.zext n y) ≡ y) p same,
-      rw (length_toBytes n (Bits.zext n x.0)) l)
+pub Fits-of :
+    {w : Seen} {E : Slots} {o : Operands} {code : Nat} {v : Variant} {n : Nat}
+    (k : stands E (Head.opcodeKey w.h) w.v code v ≡ true) (only : Only E o) (ok : Ok w E o n)
+    → Fits w E (record { opcode = code; variant = v; operands = o }) n
+unfolding stands
+Fits-of {w} {E} {v} k only ok =
+    let k = simp both at k in
+    let tuple : v.tuple ≡ w.v.tuple = eq_of_beq _ _ grind_qf in
+    record {
+      key = grind_qf;
+      encoding = grind_qf;
+      tuple = tuple;
+      settles = λ c m. all_mem (settled E w.v.conditions v) m grind_qf;
+      digit = grind_qf;
+      seen = grind_qf;
+      scale = grind_qf;
+      rounding = grind_qf;
+      rep = grind_qf;
+      split = grind_qf;
+      recorded = grind_qf;
+      only = only;
+      ok = ok;
+    }
 
-pub ofBytes_one : (b : Byte) → Bits.ofBytes 8 [ b ] ≡ b
-unfolding bits Bits.ofBytes Bits.ofList
-ofBytes_one b = BitVec.ext _ _ (omega (BitVec.toNat_lt b))
+-- A condition of the variant that was read held.
+known : (w : Seen) (c : When) → List.contains w.v.conditions c ≡ true → test w.d w.h w.m c ≡ true
+known w c e = w.holds c (mem_of_contains _ c e)
 
-pub signed8 :
-    (bs : List Byte) (b : Byte) → Parser-feed (Parser.signed 8) (b ∷ bs) ≡ some (Bits.sext 64 b, bs)
-unfolding monad Parser.signed Parser.bytes
-signed8 bs b = λ i. some (Bits.sext 64 (ofBytes_one b i), bs)
+pub Fits-rm_cases : (f : Form)
+    → f.operands.rm ≡ some (Form.rm f)
+      ⊎ f.operands.rm ≡ none
+        × (Form.rm f ≡ RmField.inOpcode (RegField.plain 0)
+            ⊎ rmOf f.variant ≡ some (Form.rm f)
+              × ((n : Nat) × (n < 8 × Form.rm f ≡ RmField.reg (RegField.plain n))))
+unfolding Form.rm rmOf
+Fits-rm_cases f =
+    by_option f.operands.rm
+      (λ e. inr (e,
+        by_option (rmOf f.variant) (λ a. inl grind_qf)
+          λ x a.
+            let b : rmOf f.variant ≡ some (Form.rm f) = grind_qf in inr (b, rmOf_eq f.variant b)))
+      λ x e. inl grind_qf
 
-pub signed0 : (bs : List Byte) → Parser-feed (Parser.signed 0) bs ≡ some (0 # 64, bs)
-unfolding monad bits Parser.signed Parser.bytes Bits.ofBytes Bits.ofList Bits.sext BitVec.signExtend
-    BitVec.ofInt BitVec.toInt
-signed0 bs = refl
+pub Fits-ll : (f : Form) (d : Dialect) (e : f.operands.rounding ≡ none)
+    → Bits.toNat (Form.head d f).ll ≡ Length-code (Form.length f)
+unfolding Form.head Form.lengthBits bits
+Fits-ll f d e = grind_qf
 
-pub run_displacement : (s : DecodeState) (bs : List Byte) (m : Byte)
-    → s.head.modrm ≡ some m
-    → (noBase : Bool) (bits : Nat)
-    → run (displacement noBase bits) s bs ≡ (
-        if Bits.field m 6 2 == 1
-        then Option.map
-            (λ x. ((x.0 * Bits.ofNat 64 (dispScale s.head s.tuple), s), x.1))
-            (Parser-feed (Parser.signed 8) bs)
-        else Option.map
-            (λ x. ((x.0, s), x.1))
-            (Parser-feed (Parser.signed (if noBase || Bits.field m 6 2 == 2 then bits else 0)) bs))
-unfolding displacement
-run_displacement s bs m e noBase k =
-    rw (run_bind, run_state)
-      (rw (run_bind, run_modrm s bs m e)
-        (by_cases (Bits.field m 6 2 == 1)
-          (λ c.
-            rw (c, run_bind, run_parse)
-              (by_option (Parser-feed (Parser.signed 8) bs) (λ q. rw q)
-                λ y q. rw q (run_pure _ _ _)))
-          λ c. rw c (run_parse _ _ _)))
+pub Fits-steady :
+    (w : Seen) (f : Form) (c : When) (l : lasting c ≡ true) (n : c ≢ When.w WBit.size32)
+    → Form.meets w.d f c ≡ test w.d w.h w.m c
+unfolding lasting Form.meets test
+Fits-steady _ _ c l n = grind_qf
 
--- What a written displacement reads as.
-abbrev pub Displaces :
-    (scale bits : Nat) (noBase : Bool) (rb : RmBytes) (rm : Nat) (sib : List Byte) (disp : Bits 64)
-    → Type 0
-Displaces scale k noBase rb rm sib disp =
-    (rb.rm ≡ rm)
-    × ((rb.modBits < 3)
-        × ((tail : List Byte) × ((rb.rest ≡ sib ++ tail)
-              × ((s : DecodeState) (m : Byte) (bs : List Byte)
-                  → s.head.modrm ≡ some m
-                  → Bits.field m 6 2 ≡ rb.modBits
-                  → dispScale s.head s.tuple ≡ scale
-                  → run (displacement noBase k) s (tail ++ bs) ≡ some ((disp, s), bs)))))
+granted : (w : Seen) (E : Slots) (x : Need)
+    → Granted w E x
+    → (Need-never x ≡ false) × (Need-legacy x ≡ true → w.h.encoding ≡ Encoding.legacy)
+unfolding Need-never Need-legacy isMmx
+granted _ _ Need.impossible g = absurd g
+granted _ _ _ g = grind_qf
 
-wide_sound :
-    (P : RmBytes → Type 0) (f : List Byte → RmBytes) (k : Nat) (disp : Bits 64) (rb : RmBytes)
-    → Width k
-    → Option.map f (signedBytes k disp) ≡ some rb
-    → ((xs : List Byte)
-        → ((bs : List Byte) → Parser-feed (Parser.signed k) (xs ++ bs) ≡ some (disp, bs))
-        → P (f xs))
-    → P rb
-wide_sound P f k disp rb w e p =
-    by_option (signedBytes k disp) (λ q. none_ne (rw q at e))
-      λ xs q. subst P (some_inj (rw q at e)) (
-        p xs λ bs.
-          let (y, a) = signed_sound bs 64 k disp xs w q in
-          a.0 ∙ λ i. some ((sym (zext_self 64 y) ∙ a.1) i, bs))
+unusual : (o h : Option Seg) (u : Seg)
+    → ((s : Seg) → o ≡ some s → s ≡ Option.getD h u)
+    → Option.filter (◌!= u) o ≡ none ⊎ Option.filter (◌!= u) o ≡ h × o ≡ h
+unusual none h u e = inl refl
+unusual (some s) h u e = grind_qf (e s)
 
-pub displaced_sound :
-    (rm : Nat) (sib : List Byte) (form scale bits : Nat) (disp : Bits 64) (rb : RmBytes)
-    → Width bits
-    → displaced rm sib form scale bits disp ≡ some rb
-    → (form ≢ 0 → rb.modBits ≢ 0) × Displaces scale bits false rb rm sib disp
-unfolding displaced
-displaced_sound rm sib form scale k disp rb w e =
-    let P = λ (r : RmBytes). (form ≢ 0 → r.modBits ≢ 0) × Displaces scale k false r rm sib disp in
-    let short = byte (Bits.toNat disp / scale) in
-    let back = Bits.sext 64 short * Bits.ofNat 64 scale in
-    by_cases (form == 0 && disp == 0 # 64)
-      (λ a. subst P (some_inj (rw a at e)) (λ n _. n (eq_of_beq form 0 (and_left _ _ a)), (refl,
-        (omega, ([], (sym (append-nil sib),
-        λ s m bs hm f _. rw (run_displacement s bs m hm false k, f, signed0 bs,
-          eq_of_beq disp (0 # 64) (and_right (form == 0) _ a))))))))
-      λ a.
-        by_cases (form <ᵇ 2 && back == disp)
-          (λ b. subst P (some_inj (rw (a, b) at e)) (λ _. omega, (refl, (omega, ([ short ], (refl,
-            λ s m bs hm f sc.
-              run_displacement s (short ∷ bs) m hm false k
-              ∙ rw (f, signed8 bs short, sc)
-                  λ i. some ((eq_of_beq back disp (and_right (form <ᵇ 2) _ b) i, s), bs)))))))
-          λ b.
-            wide_sound P (λ xs. record { modBits = 2; rm = rm; rest = sib ++ xs }) k disp rb w
-              (rw (a, b) at e)
-              λ xs q. (λ _. omega, (refl, (omega, (xs, (refl,
-                λ s m bs hm f _. rw (run_displacement s (xs ++ bs) m hm false k, f, q bs))))))
+module _ {w : Seen} {E : Slots} {f : Form} {n : Nat} (k : Fits w E f n) where
+  pub Fits-marks :
+      List.contains E Slot.operand ≡ Option.any (λ x. ! RmField-bare x) f.operands.rm
+      × ((Option.any RmField-isMemory f.operands.rm ≡ true → Has E Slot.memory)
+          × ((Has E Slot.notReg → Option.any RmField-isMemory f.operands.rm ≡ true)
+              × (Has E Slot.length
+                  → w.h.encoding ≢ Encoding.legacy
+                  → Option.isSome f.operands.length ≡ true)))
+  unfolding marked
+  Fits-marks =
+      let never : ¬ (List.any f.operands.needs Need-never ≡ true) = λ e.
+        let (x, r) = any_mem Need-never f.operands.needs e in
+        cc ((granted w E x (k.ok.needs x r.0)).0, r.1) in
+      let legacy : List.any f.operands.needs Need-legacy ≡ true → w.h.encoding ≡ Encoding.legacy =
+        λ e. let (x, r) = any_mem Need-legacy _ e in (granted w E x (k.ok.needs x r.0)).1 r.1 in
+      let k = k.only.marked in let w = w.h in grind_qf
 
-pub baseless_sound : (rm : Nat) (sib : List Byte) (scale bits : Nat) (disp : Bits 64) (rb : RmBytes)
-    → Width bits
-    → baseless rm sib bits disp ≡ some rb
-    → (rb.modBits ≡ 0) × Displaces scale bits true rb rm sib disp
-unfolding baseless
-baseless_sound rm sib scale k disp rb w e =
-    wide_sound (λ r. (r.modBits ≡ 0) × Displaces scale k true r rm sib disp)
-      (λ xs. record { modBits = 0; rm = rm; rest = sib ++ xs }) k disp rb w e
-      λ xs q. (refl, (refl, (omega, (xs, (refl,
-        λ s m bs hm f _. rw (run_displacement s (xs ++ bs) m hm true k, f, q bs))))))
+  pub Fits-formed : (Has E Slot.memory → Has E Slot.operand) × (Has E Slot.operand → Has E Slot.rm)
+  unfolding wellFormed implies
+  Fits-formed = grind_qf
 
-pub gpr_lt : (r : Gpr) → Gpr-number r < 32
-unfolding Gpr-number
-gpr_lt r = grind_qf
+  pub Fits-absent :
+      (Lacks E Slot.reg → f.operands.reg ≡ none)
+      × (Lacks E Slot.rm → f.operands.rm ≡ none)
+      × (Lacks E Slot.rep → f.operands.rep ≡ none)
+      × (Lacks E Slot.rounding → f.operands.rounding ≡ none)
+      × (Lacks E Slot.broadcast → f.operands.broadcast ≡ false)
+      × (Lacks E Slot.recorded → f.operands.recorded ≡ none)
+  unfolding fields
+  Fits-absent = (keep_eq E _ λ i. (k.only.within i).reg, keep_eq E _ λ i. (k.only.within i).rm,
+      keep_eq E _ λ i. (k.only.within i).rep, keep_eq E _ λ i. (k.only.within i).rounding,
+      keep_eq E _ λ i. (k.only.within i).broadcast, keep_eq E _ λ i. (k.only.within i).recorded)
 
-registers : Unit {0}
-unfolding bits Gpr-number Gpr-ofNumber Gpr-ofBits upper bit3 bit4
-registers = tt
+  pub Fits-key_eq : Form.opcodeKey f ≡ Head.opcodeKey w.h
+  unfolding Form.opcodeKey align
+  Fits-key_eq = grind_qf ((key_parts w.h w.parsed.tidy.map).1.1)
 
-pub ofNumber_number : (r : Gpr) → Gpr-ofNumber (Gpr-number r) ≡ r
-unfolding registers
-ofNumber_number rax = refl
-ofNumber_number _ = refl
+  pub Fits-map : mapOf (Form.opcodeKey f) ≡ w.h.map
+  Fits-map = ap mapOf Fits-key_eq ∙ (key_parts w.h w.parsed.tidy.map).0
 
-pub all_range : (p : Nat → Bool) (n start k : Nat)
-    → List.all (List.range' start n) p ≡ true
-    → start ≤ k
-    → k < start + n
-    → p k ≡ true
-all_range p zero start k h lo hi = absurd omega
-all_range p (suc n) start k h lo hi =
-    by_cases (k == start) (λ e. rw (eq_of_beq k start e) (and_left _ _ h))
-      λ e. all_range p n (suc start) k (and_right _ _ h) grind_qf omega
+  pub Fits-opcode : byte (Form.opcodeKey f) ≡ w.h.opcode
+  Fits-opcode = ap byte Fits-key_eq ∙ (key_parts w.h w.parsed.tidy.map).1.0
 
-pub number_ofNumber : (n : Nat) → n < 32 → Gpr-number (Gpr-ofNumber n) ≡ n
-number_ofNumber n h = eq_of_beq _ n (
-    all_range (λ k. Gpr-number (Gpr-ofNumber k) == k) 32 0 n (unfold registers in refl) omega omega)
+  pub Fits-pre :
+      {p : MandatoryPrefix} (e : When.mandatory p ∈ f.variant.conditions) → Head.mandatory w.h ≡ p
+  unfolding settled test
+  Fits-pre {p} e = eq_of_beq _ _ (known w (When.mandatory p) (k.settles _ e))
 
-pub scale_lt : (c : Scale) → Scale-shift c < 4
-unfolding Scale-shift
-scale_lt c = grind_qf
+  pub Fits-narrow :
+      (e : Option.any
+          (λ s. (s == Size16To32.b16) != (Mode.codeSize w.d.mode == Size16Up.b16))
+          f.operands.size
+        ≡ true)
+      → w.h.prefix66 ≡ true
+  Fits-narrow e =
+      by_option f.operands.size (λ a. absurd (cc (rw a at e))) λ s a. k.ok.size s a (rw a at e)
 
-pub scale_code : (c : Scale)
-    → Option.getD (List.get? [ Scale.x1, Scale.x2, Scale.x4 ] (Scale-shift c)) Scale.x8 ≡ c
-unfolding Scale-shift
-scale_code Scale.x1 = refl
-scale_code _ = refl
+  pub Fits-prefixes :
+      ((Form.head w.d f).prefix66 ≡ true → w.h.prefix66 ≡ true)
+      × ((Form.head w.d f).rep ≢ Rep.none → w.h.rep ≢ Rep.none)
+  unfolding Form.head MandatoryPrefix-rep
+  Fits-prefixes =
+      let a : prefixIn f.variant.conditions ≡ MandatoryPrefix.np
+          ⊎ Head.mandatory w.h ≡ prefixIn f.variant.conditions =
+        elim (prefixIn_mem f.variant.conditions) [ inl m ↦ inr (Fits-pre m) | inr r ↦ inl r.0 ] in
+      grind_qf
+        (mandatory_parts w.parsed.tidy, Fits-narrow, Fits-map, k.ok.rep Rep.rep, k.ok.rep Rep.repne)
 
-unfoldable pub originOf : (x4 : Nat) (m : ModrmAddress) → AddrOrigin
-originOf x4 m =
-    if m.ripRelative
-    then AddrOrigin.rip
-    else AddrOrigin.regs m.base (
-        Option.bind m.index λ n.
-          if Gpr-ofNumber (n + x4) == rsp
-          then none
-          else some (record { reg = Gpr-ofNumber (n + x4); scale = m.scale }))
+  pub Fits-mandatory : (e : When.mandatory (prefixIn f.variant.conditions) ∈ f.variant.conditions)
+      → Head.mandatory (Form.head w.d f) ≡ Head.mandatory w.h
+  unfolding Form.head MandatoryPrefix-rep Head.mandatory
+  Fits-mandatory e =
+      grind_qf (any_of isPrefix e unfold isPrefix in refl, Fits-absent.2, Fits-pre e, Fits-narrow,
+        Fits-map)
 
-unfoldable pub addressParser : (sz : Size16Up) → DecodeM ModrmAddress
-addressParser sz = if sz == b16 then modrmAddress16 else modrmAddress32
+  pub Fits-wide : (e : (Form.head w.d f).w ≡ true) → w.h.w ≡ true
+  unfolding Form.head setsW settled test wAllows
+  Fits-wide e = by_cases f.operands.w k.ok.wide λ a.
+      let (c, r) = any_mem setsW f.variant.conditions (rw a at e) in
+      grind_qf (r.1, k.settles c r.0, known w c)
 
-pub width16 : Width 16
-width16 = inr (inl refl)
+  pub Fits-reg : RegOk w (Form.reg f)
+  unfolding Form.reg RegField-fits RegField-number
+  Fits-reg =
+      by_option f.operands.reg (λ e. rw (e, regBits_plain f.variant) (refl, within_low _ k.digit _))
+        λ r e. rw e (k.ok.reg r e)
 
-pub width32 : Width 32
-width32 = inr (inr (inl refl))
+  pub Fits-rm :
+      RegField-fits w.d w.h (RmField-register (Form.rm f)) ≡ true
+      × Within (RmField-baseNumber (Form.rm f)) w.h.b
+      × Within (RmField-indexNumber (Form.rm f)) (w.h.x + w.h.x4)
+      × ((r : RegField) → RmField-vectorIndex (Form.rm f) ≡ some r → VvvvOk w r)
+      × RmField-base (Form.rm f) ≡ Option.bind f.operands.rm RmField-base
+      × RmField-isMemory (Form.rm f) ≡ Option.any RmField-isMemory f.operands.rm
+  unfolding RegField-fits RegField-number RmField-register RmField-baseNumber RmField-indexNumber
+      RmField-vectorIndex RmField-base RmField-isMemory
+  Fits-rm =
+      let low = within_low 0 omega in
+      elim (Fits-rm_cases f) [
+        | inl e ↦ let x = k.ok.rm.1.1 _ e in (x.fits, x.base, x.index, x.vector, cc, cc)
+        | inr (e, inl a) ↦ rw (a, e) (refl, low _, low _, λ r. none_ne, refl, refl)
+        | inr (e, inr a) ↦
+            rw (a.1.1.1, e) (refl, within_low _ a.1.1.0 _, low _, λ r. none_ne, refl, refl)
+      ]
 
-abbrev pub parts : Bool → Option Gpr → Option Nat → Scale → Bits 64 → ModrmAddress
-parts rip base index scale disp = record {
-  ripRelative = rip;
-  base = base;
-  index = index;
-  scale = scale;
-  disp = disp;
+  pub Fits-operand :
+      (e : Has E Slot.operand) → f.operands.rm ≡ some (Form.rm f) × RmField-bare (Form.rm f) ≡ false
+  Fits-operand e = grind_qf (Fits-marks.0, Fits-rm_cases f)
+
+  pub Fits-kind : (e : Has E Slot.operand) (l : Lacks E Slot.loose)
+      → RmField-isRegister (Form.rm f) ≡ Bits.field w.m 6 2 == 3
+        × RmField-isMemory (Form.rm f) ≡ ! (Bits.field w.m 6 2 == 3)
+  unfolding RmField-bare RmField-isRegister RmField-isMemory
+  Fits-kind e l = let (a, b) = Fits-operand e in grind_qf ((k.ok.rm.1.1 _ a).kind l b)
+
+  pub Fits-vvvv : VvvvOk w (Form.vvvv f)
+  unfolding Form.vvvv RegField-fits RegField-number RegField-needsRex bit4
+  Fits-vvvv =
+      by_option f.operands.vvvv
+        (λ e.
+          by_option (RmField-vectorIndex (Form.rm f)) (λ a. grind_qf)
+            λ r a. rw (a, e) (Fits-rm.3 r a))
+        λ r e. rw e (k.ok.vvvv r e)
+
+  pub Fits-rex :
+      ((Form.head w.d f).rex ≡ true → w.h.rex ≡ true)
+      × ((Form.head w.d f).rex2 ≡ true → w.h.rex2 ≡ true)
+  unfolding Form.head bit3 bit4
+  Fits-rex =
+      let needs : (r : RegField)
+          → RegField-fits w.d w.h r ≡ true
+          → RegField-needsRex r ≡ true
+          → w.h.rex ≡ true =
+        unfold RegField-fits RegField-needsRex in grind_qf in
+      let rex2 : List.contains f.variant.conditions When.rex2 ≡ true → w.h.rex2 ≡ true =
+        unfold settled test in
+        λ e. known w When.rex2 (k.settles _ (mem_of_contains _ When.rex2 e)) in
+      grind_qf (Fits-map, Fits-wide, Fits-reg.1, Fits-rm.1, Fits-rm.2, needs _ Fits-reg.0,
+        needs _ Fits-rm.0)
+
+  pub Fits-regFits :
+      (r : RegField) (e : RegField-fits w.d w.h r ≡ true)
+      (m : RegField-needsRex r ≡ true
+        → RegField-needsRex (Form.reg f) ≡ true
+          ⊎ RegField-needsRex (RmField-register (Form.rm f)) ≡ true)
+      → RegField-fits w.d (Form.head w.d f) r ≡ true
+  unfolding RegField-fits Form.head
+  Fits-regFits (RegField.withRex _) e m = grind_qf (Fits-map, m unfold RegField-needsRex in refl)
+  Fits-regFits _ e _ = grind_qf Fits-rex.0
+
+  pub Fits-override :
+      Form.segOverride f ≡ none ⊎ Form.segOverride f ≡ w.h.seg × f.operands.seg ≡ w.h.seg
+  unfolding Form.segOverride
+  Fits-override =
+      unusual _ _ (usualSeg (RmField-base (Form.rm f))) λ s e. rw Fits-rm.4 (k.ok.seg s e)
+
+  -- The segment when 3E is among the prefixes.
+  pub Fits-noTrack : (e : f.operands.noTrack ≡ true)
+      → w.h.seg ≡ (if w.d.allSegments || ! Dialect-is64Bit w.d then some Seg.ds else none)
+  unfolding headValid
+  Fits-noTrack e = grind_qf
+
+  pub Fits-seg :
+      ((Form.head w.d f).seg ≡ none ⊎ (Form.head w.d f).seg ≡ w.h.seg)
+      × ((Form.head w.d f).prefix3E ≡ true
+          → w.h.prefix3E ≡ true × Option.getD w.h.seg Seg.ds ≡ Seg.ds)
+  unfolding Form.head
+  Fits-seg = grind_qf (Fits-override, Fits-noTrack)
+
+  pub Fits-rounded : (e : Option.isSome f.operands.rounding ≡ true)
+      → w.h.evexB ≡ true × (lengthOf w.h w.m ≡ 2 × RmField-isRegister (Form.rm f) ≡ true)
+  unfolding lengthOf
+  Fits-rounded e = grind_qf (Fits-absent.3, Fits-kind)
+
+  pub Fits-broadcast : (e : f.operands.broadcast ≡ true)
+      → RmField-isMemory (Form.rm f) ≡ true
+        × (w.h.evexB ≡ true × Option.isSome (broadcastBytes w.v.tuple) ≡ true)
+  Fits-broadcast e = grind_qf (Fits-absent.4, Fits-rm.5)
+
+  pub Fits-length :
+      Length-code (Form.length f) ≡ lengthOf w.h w.m
+      ⊎ Form.length f ≡ firstLength f.variant
+        × ¬ (Has E Slot.length × w.h.encoding ≢ Encoding.legacy)
+  unfolding Form.length firstLength
+  Fits-length =
+      by_option f.operands.length (λ e. inr (grind_qf Fits-marks.1.1.1))
+        λ l e. inl (rw e (k.ok.length l e))
+
+  -- The length that was read is among these.
+  among : (ls : List Length)
+      → List.contains w.v.conditions (When.lengthIn ls) ≡ true
+      → (l : Length) × (l ∈ ls × lengthOf w.h w.m ≡ Length-code l)
+  unfolding test
+  among ls e = of_map Length-code ls (mem_of_contains _ _ (known w (When.lengthIn ls) e))
+
+  pub Fits-length_le : Length-code (Form.length f) ≤ lengthOf w.h w.m
+  unfolding shortest settled
+  Fits-length_le =
+      by_option (List.findSome? shortest f.variant.conditions)
+        (λ a. unfold firstLength in grind_qf Fits-length)
+        λ l a. let (c, r) = found shortest _ a in go c l (k.settles c r.0) r.1
+    where
+      go : (c : When) (l : Length)
+          → settled E w.v.conditions f.variant c ≡ true
+          → shortest c ≡ some l
+          → Length-code (Form.length f) ≤ lengthOf w.h w.m
+      go (When.lengthIn ls) _ s _ =
+          let (x, r) = among ls (and_left _ _ s) in
+          grind_qf
+            (Fits-length, all_mem (λ y. Length-code (firstLength f.variant) ≤ᵇ Length-code y) r.0)
+      go _ _ _ a = none_ne a
+
+  pub Fits-below : Below w.d (Form.head w.d f) w.h
+  unfolding Form.head upper bit3 bit4 lengthOf
+  Fits-below = record {
+    same = (k.encoding, (Fits-map, Fits-opcode));
+    flags = (k.ok.lock, (addr, (Fits-rex.0, (Fits-rex.1, (Fits-wide, (evexB, k.ok.nd))))));
+    legacy = Fits-prefixes;
+    seg = (Fits-seg.0, λ e. (Fits-seg.1 e).0);
+    bits = grind_qf (Fits-reg.1, Fits-rm.1, Fits-rm.2, Fits-vvvv.1.0);
+    vvvv = (Fits-vvvv.1.1.0, Fits-vvvv.1.1.1.0);
+    ll = grind_qf (Fits-ll f w.d, Fits-rounded, Fits-length_le);
+    mask = λ e.
+        (by_cases (Option.getD f.operands.mask (0 # 3) == 0 # 3) (eq_of_beq _ _)
+            λ a. absurd (e (k.ok.mask (inl (ne_of_beq_false _ _ a)))),
+          false_of_not _ λ a. e (k.ok.mask (inr a)));
+  }
+    where
+      addr : (Form.head w.d f).prefix67 ≡ true → w.h.prefix67 ≡ true
+      addr e = by_option f.operands.addressSize (λ a. grind_qf) λ s a. k.ok.addr s a grind_qf
+
+      evexB : (Form.head w.d f).evexB ≡ true → w.h.evexB ≡ true
+      evexB = grind_qf (Fits-broadcast, Fits-rounded)
+
+  pub Fits-shown :
+      Length-code (Form.shownLength f) ≡ lengthOf w.h w.m
+      ⊎ Form.shownLength f ≡ firstLength f.variant
+        × ¬ (Has E Slot.length × w.h.encoding ≢ Encoding.legacy)
+  unfolding Form.shownLength
+  Fits-shown = grind_qf (Fits-rounded, Fits-length)
+
+  pub Fits-digit_eq : (e : Lacks E Slot.reg) → RegField-number (Form.reg f) % 8 ≡ digitOf f.variant
+  unfolding Form.reg digitOf
+  Fits-digit_eq e = rw (Fits-absent.0 e) omega
+
+  pub Fits-fixed : {b : Nat} (m : When.modrm b ∈ f.variant.conditions)
+      → Bits.toNat w.m ≡ b
+        × (Lacks E Slot.rm
+            × ((r : RegField) × (Form.rm f ≡ RmField.reg r
+                  × 0xC0 + 8 * (RegField-number (Form.reg f) % 8) + RegField-number r % 8 ≡ b)))
+  unfolding settled test rmOf rmBits Form.rm RegField-number RmField-register
+  Fits-fixed {b} m =
+      let s = k.settles _ m in
+      by_option (rmOf f.variant) (λ e. none_ne (sym (not_found rmBits m e)))
+        λ x e.
+          let r = rmOf_eq f.variant e in
+          (grind_qf (known w (When.modrm b)), (grind_qf, (RegField.plain r.0,
+            grind_qf (Fits-absent.1, Fits-digit_eq))))
+
+  pub Fits-meets : (c : When) (m : c ∈ f.variant.conditions) → Form.meets w.d f c ≡ true
+  unfolding settled test Form.meets
+  Fits-meets c m = go c m (k.settles c m) (known w c)
+    where
+      go : (c : When)
+          → c ∈ f.variant.conditions
+          → settled E w.v.conditions f.variant c ≡ true
+          → (List.contains w.v.conditions c ≡ true → test w.d w.h w.m c ≡ true)
+          → Form.meets w.d f c ≡ true
+      go (When.mandatory p) m s t = elim (prefixIn_mem f.variant.conditions) [
+        | inl a ↦ rw (Fits-mandatory a) (t s)
+        | inr r ↦ absurd (r.1 p m)
+      ]
+      go When.noRep m s t = grind_qf Fits-prefixes.1
+      go (When.w b) m s t = unfold Form.head wAllows setsW in grind_qf (Fits-wide, any_of setsW m)
+      go When.rex2 m s t = unfold Form.head in grind_qf (contains_of_mem m)
+      go When.noRex2 m s t = grind_qf Fits-rex.1
+      go (When.digit _) m s t = grind_qf Fits-digit_eq
+      go (When.modrm _) m s t =
+          unfold RmField-isMemory RmField-register in grind_qf ((Fits-fixed m).1.1.1)
+      go When.register m s t = grind_qf (Fits-kind, Fits-marks.1.0, Fits-formed, Fits-rm.5)
+      go When.memory m s t = grind_qf (Fits-kind, Fits-marks.1.1.0, Fits-rm.5)
+      go (When.lengthIn ls) m s t =
+          let (l, r) = among ls (and_left _ _ s) in
+          grind_qf (Fits-shown, contains_of_mem r.0, code_inj l (Form.shownLength f))
+      go (When.hasUnless512 _) m s t = grind_qf Fits-shown
+      go When.rexB m s t = absurd cc
+      go When.locked m s t = absurd cc
+      go _ m s t = t s
+
+  pub Fits-lasts :
+      (c : When) (l : lasting c ≡ true) (t : test w.d w.h w.m c ≡ true) → Form.meets w.d f c ≡ true
+  unfolding lasting Form.meets test wAllows
+  Fits-lasts c l t = grind_qf Fits-wide
+
+  pub Fits-grants : (x : Need) (m : x ∈ f.operands.needs) → Form.grants w.d f x ≡ true
+  unfolding Form.grants isMmx
+  Fits-grants x m = go x (k.ok.needs x m)
+    where
+      en : (Form.head w.d f).encoding ≡ w.h.encoding
+      en = unfold Form.head in k.encoding
+
+      np : w.h.encoding ≡ Encoding.legacy → (Form.head w.d f).pp ≡ MandatoryPrefix.np
+      np = unfold Form.head in grind_qf
+
+      go : (x : Need) → Granted w E x → Form.grants w.d f x ≡ true
+      go (Need.holds c) g = Fits-lasts c g.0 g.1
+      go (Need.fails c) g = rw (Fits-steady w f c g.0 g.1.0, g.1.1)
+      go (Need.either c d) g = grind_qf (Fits-lasts c, Fits-lasts d)
+      go Need.mmx g = unfold Head.mandatory in grind_qf (Fits-prefixes, en, np)
+      go Need.notMmx g = grind_qf (en, Fits-mandatory (mem_of_contains _ _ (k.split g.1)))
+      go _ g = grind_qf Fits-seg.1
+
+  pub Fits-valid : Form.valid w.d f ≡ true
+  unfolding Form.valid Form.segmentFits Form.broadcastFits Form.roundingFits
+  Fits-valid =
+      let vv : (r : RegField) → VvvvOk w r → RegField-fits w.d (Form.head w.d f) r ≡ true =
+        λ r x. Fits-regFits r x.0 λ e. absurd (cc x.1.1.1.1) in
+      let index : Option.all (RegField-fits w.d (Form.head w.d f)) (RmField-vectorIndex (Form.rm f))
+          ≡ true =
+        by_option (RmField-vectorIndex (Form.rm f)) (λ e. rw e)
+          λ r e. rw e (vv r (Fits-rm.3 r e)) in
+      rw (Below-valid w Fits-below, all_of _ _ Fits-meets, all_of _ _ Fits-grants,
+          Fits-regFits _ Fits-reg.0 inl, Fits-regFits _ Fits-rm.0 inr, vv _ Fits-vvvv, index, seg)
+        (grind_qf (Fits-broadcast, Fits-rounded, k.ok.length Length.v128, k.ok.length Length.v256))
+    where
+      seg :
+          (! f.operands.noTrack
+            || Option.all
+                (λ s.
+                  Option.all (◌== s) (Form.head w.d f).seg
+                  && Option.all (◌== Seg.ds) (Form.segOverride f))
+                f.operands.seg)
+          ≡ true
+      seg =
+          by_option f.operands.seg (λ e. grind_qf)
+            λ s e. unfold Form.head in grind_qf (Fits-noTrack, Fits-override, k.ok.seg s e)
+
+  pub Fits-scale_eq : (e : RmField-isMemory (Form.rm f) ≡ true)
+      → dispScale (Form.head w.d f) f.variant.tuple ≡ dispScale w.h w.v.tuple
+  Fits-scale_eq e =
+      let m : Has E Slot.memory = Fits-marks.1.0 (sym Fits-rm.5 ∙ e) in
+      let r : f.operands.rounding ≡ none =
+        unfold RmField-isMemory RmField-isRegister in grind_qf Fits-rounded in
+      let whole : DecodeM.operandBytes (16 * 2 ^ Length-code (Form.length f)) w.v.tuple
+          ≡ DecodeM.operandBytes (16 * 2 ^ Bits.toNat w.h.ll) w.v.tuple =
+        elim (k.scale m).0 [
+          | inl a ↦ unfold isBytes DecodeM.operandBytes in grind_qf
+          | inr a ↦
+              ap (λ l. DecodeM.operandBytes (16 * 2 ^ l) w.v.tuple)
+                unfold lengthOf test in
+                  grind_qf (Fits-kind (Fits-formed.0 m) a.0, Fits-length,
+                    known w (When.lengthIn [ firstLength f.variant ]))
+        ] in
+      let b : (Form.head w.d f).evexB ≡ f.operands.broadcast = unfold Form.head in grind_qf in
+      grind_qf (Fits-ll f w.d r, Fits-rm.5)
+
+  pub Fits-operandBytes_eq : (b : RmField-bare (Form.rm f) ≡ false)
+      → Form.operandBytes 0 w.d f
+        ≡ Option.map (modrmBytes (RegField-number (Form.reg f))) (
+            rmBytes
+              (Dialect-is64Bit w.d)
+              (Option.getD f.operands.addressSize (Mode.codeSize w.d.mode))
+              (λ sib. record (Form.writing 0 w.d f sib) { dispUnit = dispScale w.h w.v.tuple })
+              (Form.rm f))
+  unfolding RmField-bare RmField-isRegister RmField-isMemory Form.operandBytes rmBytes Form.writing
+  Fits-operandBytes_eq b = grind_qf Fits-scale_eq
+
+  pub Fits-unrecorded : (e : f.operands.recorded ≡ none)
+      → (ops : List Byte) × (Form.operandBytes 0 w.d f ≡ some ops
+          × List.length ops + List.length f.operands.imm ≤ flag (! RmField-bare (Form.rm f)) + n)
+  unfolding Form.writing bits modrmBytes flag Form.operandBytes RmField-bare RmField-isRegister
+      RmField-isMemory
+  Fits-unrecorded e =
+      by_cases (RmField-bare (Form.rm f)) (λ b. ([], grind_qf))
+        λ b. elim (Fits-rm_cases f) [
+          | inl a ↦
+              let (rb, x) = (k.ok.rm.1.1 _ a).short in
+              (modrmBytes (RegField-number (Form.reg f)) rb,
+                (Fits-operandBytes_eq b ∙ simp (e, or_false, x.0), grind_qf))
+          | inr (_, inl a) ↦ absurd grind_qf
+          | inr (_, inr a) ↦ rw a.1.1.1 (_, (refl, omega))
+        ]
+
+  digit_read :
+      Has E Slot.recorded
+      → Has E Slot.operand
+      → (c : When) → c ∈ f.variant.conditions
+      → Option.isSome (regBits c) ≡ true
+      → RegField-number (Form.reg f) % 8 ≡ Bits.field w.m 3 3
+  unfolding regBits settled test
+  digit_read r op (When.digit b) m _ =
+      grind_qf (k.settles _ m, known w (When.digit b), Fits-digit_eq)
+  digit_read r op (When.modrm b) m _ = absurd (cc (Fits-formed.1 op, (Fits-fixed m).1.0))
+  digit_read r op _ m q = absurd cc
+
+  pub Fits-recorded_exact : {x : Bits 11} (e : f.operands.recorded ≡ some x)
+      → RmField-bare (Form.rm f) ≡ false
+        × ((rest : List Byte) × (Form.operandBytes 0 w.d f ≡ some (w.m ∷ rest)
+              × List.length rest + List.length f.operands.imm ≤ n))
+  unfolding regBits rmBits modrmBytes Form.writing Form.operandBytes byte BitVec.toNat BitVec.ofNat
+      RmField-bare RmField-isRegister
+  Fits-recorded_exact {x} e =
+      let has : Has E Slot.recorded = grind_qf Fits-absent.5 in
+      let (loose, (reg, how)) = k.recorded has in
+      elim how [
+        | inl op ↦
+            let (a, b) = Fits-operand op in
+            let (rb, y) = (k.ok.rm.1.1 _ a).exact loose b in
+            let bits = recorded_fields (Bits.zext 3 w.h.opcode) w.m in
+            let digit : RegField-number (Form.reg f) % 8 ≡ Bits.field w.m 3 3 =
+              by_option (List.findSome? regBits f.variant.conditions) (λ q. absurd cc)
+                λ r q. let (c, z) = found regBits _ q in digit_read has op c z.0 cc in
+            (b, (rb.rest,
+              (Fits-operandBytes_eq b
+                ∙ simp (e, k.ok.recorded x e, bits.0, bits.1, y.0, y.1.1.0, y.1.1.1, digit,
+                    byte_fields w.m),
+              omega)))
+        | inr any ↦ let (c, z) = any_mem _ _ any in fixed c z.0 z.1
+      ]
+    where
+      fixed : (c : When)
+          → c ∈ f.variant.conditions
+          → (Option.isSome (regBits c) && Option.isSome (rmBits c)) ≡ true
+          → RmField-bare (Form.rm f) ≡ false
+            × ((rest : List Byte) × (Form.operandBytes 0 w.d f ≡ some (w.m ∷ rest)
+                  × List.length rest + List.length f.operands.imm ≤ n))
+      fixed (When.modrm b) m _ =
+          let (p, (_, (r, q))) = Fits-fixed m in
+          rw (q.0, Form.operandBytes) (refl, ([],
+              (ap (λ y. some [ y ]) (BitVec.ext _ _ (omega (BitVec.toNat_lt w.m))), omega)))
+      fixed _ _ q = absurd cc
+
+  pub Fits-written :
+      {seen : Bool}
+      (s : List.contains E Slot.operand || List.any w.v.conditions (readsModrm false) ≡ true
+        → seen ≡ true)
+      (room : headLength w.h + flag seen + n ≤ maxLength)
+      → Option.isSome (Form.bytes 0 w.d f) ≡ true
+  unfolding Form.bytes
+  Fits-written {seen} s room =
+      let one : flag (! RmField-bare (Form.rm f)) ≤ flag seen =
+        flag_le
+          unfold RmField-bare RmField-isRegister RmField-isMemory in
+            grind_qf (Fits-marks.0, Fits-rm_cases f) in
+      let head = Below-length w Fits-below in
+      by_option f.operands.recorded
+        (λ e.
+          let (ops, a) = Fits-unrecorded e in
+          simp (a.0, e, Fits-valid, length_append, length_headBytes) grind_qf)
+        λ x e.
+          let (b, (rest, a)) = Fits-recorded_exact e in
+          simp (a.0, e, Fits-valid, length_append, length_headBytes)
+            unfold flag in grind_qf (k.ok.recorded x e, Fits-below.same.1.1)
+
+pub Done-one :
+    {w : Seen} {E : Slots} {o : Operands} {code : Nat} {v : Variant}
+    (k : stands E (Head.opcodeKey w.h) w.v code v ≡ true)
+    → Done w E [ record { opcode = code; variant = v; operands = o } ] o
+Done-one k = record {
+  out = λ _ _ only ok seen room. (_, (◌∈◌.head, Fits-written (Fits-of k only ok) seen room));
 }
 
-abbrev pub stateOf :
-    Dialect → Head → TupleType → Option ModrmAddress → List PrefixField → DecodeState
-stateOf d h t o u = record { dialect = d; head = h; tuple = t; address = o; unused = u }
+pub Done-left :
+    {w : Seen} {E : Slots} {o : Operands} {fs : List Form} (gs : List Form) (h : Done w E fs o)
+    → Done w E (fs ++ gs) o
+Done-left gs h = record {
+  out = λ n s a b c d. let (f, r) = h.out n s a b c d in (f, (mem_left gs r.0, r.1));
+}
 
--- These bytes read as the address.
-abbrev pub Spells :
-    (d : Dialect) (h : Head) (scale : Nat) (p : DecodeM ModrmAddress) (xs : List Byte)
-    (A : ModrmAddress)
-    → Type 0
-Spells d h scale p xs A =
-    (t : TupleType) (o : Option ModrmAddress) (u : List PrefixField) (bs : List Byte)
-    → dispScale h t ≡ scale
-    → run p (stateOf d h t o u) (xs ++ bs) ≡ some ((A, stateOf d h t o u), bs)
+pub Done-right :
+    {w : Seen} {E : Slots} {o : Operands} (fs : List Form) {gs : List Form} (h : Done w E gs o)
+    → Done w E (fs ++ gs) o
+Done-right fs h = record {
+  out = λ n s a b c d. let (f, r) = h.out n s a b c d in (f, (mem_right fs r.0, r.1));
+}
 
--- The ModRM byte holds the fields, if they fit.
-abbrev pub Holds : (m : Byte) (rb : RmBytes) → Type 0
-Holds m rb =
-    rb.modBits < 4 → rb.rm < 8 → (Bits.field m 6 2 ≡ rb.modBits) × (Bits.field m 0 3 ≡ rb.rm)
+pub Done-always :
+    {w : Seen} {E : Slots} {o : Operands} {fs : List Form}
+    (h : (d : Dialect) → List.any fs (λ f. Option.isSome (Form.bytes 0 d f)) ≡ true)
+    → Done w E fs o
+Done-always {w} {fs} h = record { out = λ _ _ _ _ _ _. any_mem _ fs (h w.d) }
 
-pub has_base :
-    (form low k f : Nat) → (max form (flag (low == k)) ≢ 0 → f ≢ 0) → (f == 0 && low == k) ≡ false
-unfolding flag
-has_base form low k f n = grind_qf
+unfoldable pub entry : (rows : List Row) (o : Operands) → List Form
+entry rows o = List.map (λ r. record { opcode = r.0; variant = r.1; operands = o }) rows
 
-pub ofNumber_low : (r : Gpr) → Gpr-ofNumber (Gpr-number r % 8 + upper (Gpr-number r)) ≡ r
-unfolding registers
-ofNumber_low rax = refl
-ofNumber_low _ = refl
+pub Done-entry :
+    {w : Seen} {E : Slots} {o : Operands} {first count : Nat} {us : List Variant} (rows : List Row)
+    (p : Picks w first count us) (k : covers E first count us rows ≡ true)
+    → Done w E (entry rows o) o
+unfolding covers entry
+Done-entry {w} {E} {first} {count} {us} rows p k =
+    let key = Head.opcodeKey w.h in
+    let row = λ (j : Nat) (u : Variant). List.any rows λ r. stands E j u r.0 r.1 in
+    let (r, x) =
+      any_mem (λ r. stands E key w.v r.0 r.1) rows
+        (all_mem (row key) p.variant
+          (all_mem (λ j. List.all us (row j)) (mem_range count first key p.key) k)) in
+    record {
+      out = λ _ _ only ok seen room.
+          (_, (mem_map _ x.0, Fits-written (Fits-of x.1 only ok) seen room));
+    }
 
-pub sib_fields : (c : Scale) (index low : Nat)
-    → low < 8
-    → let b = byte (64 * Scale-shift c + 8 * (index % 8) + low) in
-      (Bits.field b 0 3 ≡ low)
-      × ((Bits.field b 3 3 ≡ index % 8) × (Bits.field b 6 2 ≡ Scale-shift c))
-unfolding bits
-sib_fields c index low h = omega (scale_lt c)
+-- Among the lines for the opcode, one with conditions `cs` comes before any with those of `u`.
+unfoldable pub precedes : (cs : List When) (key : Nat) (u : Variant) → Bool
+precedes cs key u =
+    List.contains
+      (List.takeWhile (λ x. x != u.conditions)
+        (List.map (λ x1. x1.0.conditions) (linesAt key u.encoding)))
+      cs
 
-neither : (a b : Bool) → (a || b) ≡ false → (a ≡ false) × (b ≡ false)
-neither a b e = grind_qf
+pub not_before :
+    {α β : Type 0} ⦃i : DecidableEq β⦄ (p : β → Bool) (g : α → β) (l : List α) {x : α} {b : β}
+    (e : List.find? (λ a. p (g a)) l ≡ some x)
+    (m : b ∈ List.takeWhile (λ x1. x1 != g x) (List.map g l))
+    → p b ≡ false
+not_before p g [] e m = none_ne e
+not_before p g (a ∷ l) {x} e m =
+    by_cases (g a == g x) (λ q. elim (rw q at m) [ ])
+      λ q.
+        by_cases (p (g a)) (λ r. absurd (ne_of_beq_false _ _ q (ap g (some_inj (rw r at e)))))
+          λ r. elim (mem_cons (rw q at m)) [
+            | inl is ↦ ap p is ∙ r
+            | inr later ↦ not_before p g l (rw r at e) later
+          ]
 
-abbrev bases16 : List Gpr
-bases16 = [ rbx, rbx, rbp, rbp, rsi, rdi, rbp, rbx ]
+pub Seen-earlier : (w : Seen) (cs : List When) (k : precedes cs (Head.opcodeKey w.h) w.v ≡ true)
+    → List.all cs (test w.d w.h w.m) ≡ false
+unfolding precedes
+Seen-earlier w cs k =
+    not_before (λ c. List.all c (test w.d w.h w.m)) (λ x. x.0.conditions) _ w.first.1
+      (mem_of_contains _ cs (simp w.encoding at k))
 
-module _ (s : DecodeState) (m : Byte) (hm : s.head.modrm ≡ some m) (xs bs : List Byte)
-    (disp : Bits 64) (noBase : Bool) where
-  via16 : (n : Nat)
-      → Bits.field m 0 3 ≡ n
-      → (Bits.field m 6 2 == 0 && n == 6) ≡ noBase
-      → run (displacement noBase 16) s xs ≡ some ((disp, s), bs)
-      → run modrmAddress16 s xs
-        ≡ some
-            ((parts false
-                  (if noBase then none else List.get? bases16 n)
-                  (List.get? [ 6, 7, 6, 7 ] n)
-                  Scale.x1 disp,
-                s),
-              bs)
-  unfolding modrmAddress16
-  via16 n f nb e = simp (run_bind, run_modrm s xs m hm, f, nb, e, run_pure)
+-- Whatever the line reads can be written.
+pub record Covers (forms : Instr → List Form) (l : Line) : Type 0 where
+  pub out : (w : Seen)
+      → Picks w l.first l.count l.variants
+      → (s : DecodeState) (bs : List Byte) (i : Instr) (s' : DecodeState) (bs' : List Byte)
+      → At w.d w.h w.m w.v.tuple
+          (record {
+            stage = if List.any w.v.conditions (readsModrm false) then Stage.modrm else Stage.start;
+            spent = 0;
+          })
+          s bs
+      → run l.read s bs ≡ some ((i, s'), bs')
+      → (f : Form) × (f ∈ forms i × Option.isSome (Form.bytes 0 w.d f) ≡ true)
 
-  via32 : (n : Nat)
-      → Bits.field m 0 3 ≡ n
-      → (n == 4) ≡ false
-      → (Bits.field m 6 2 == 0 && n == 5) ≡ noBase
-      → run (displacement noBase 32) s xs ≡ some ((disp, s), bs)
-      → run modrmAddress32 s xs
-        ≡ some
-            ((parts
-                  (noBase && Dialect-is64Bit s.dialect && true)
-                  (if noBase then none else some (Gpr-ofNumber (n + s.head.b)))
-                  none
-                  (byTwoBits m 6 Scale.x1 Scale.x2 Scale.x4 Scale.x8)
-                  disp,
-                s),
-              bs)
-  unfolding modrmAddress32
-  via32 n f sib nb e =
-      simp (run_bind, run_head, run_long, run_modrm s xs m hm, f, sib, nb, e, run_pure)
+pub Allows-start : {w : Seen} {E : Slots} (b : Bool) (a : allows E w.v ≡ true)
+    → Allows w E (record { stage = if b then Stage.modrm else Stage.start; spent = 0 })
+unfolding allows test isLengthIn
+Allows-start {w} b a = record {
+  length = λ x. let (c, r) = any_mem isLengthIn w.v.conditions grind_qf in go c r.1 (w.holds c r.0);
+  vexOnly = grind_qf;
+  modrm = grind_qf;
+  early = grind_qf;
+  isReg = grind_qf (known w When.register);
+}
+  where
+    go : (c : When) → isLengthIn c ≡ true → test w.d w.h w.m c ≡ true → lengthOf w.h w.m < 3
+    go (When.lengthIn ls) _ t =
+        let (l, r) = of_map Length-code ls (mem_of_contains _ _ t) in omega (code_lt l)
+    go _ e _ = absurd cc
 
-  viaSib : (c : Scale) (index low : Nat)
-      → low < 8
-      → Bits.field m 0 3 ≡ 4
-      → (Bits.field m 6 2 == 0 && low == 5) ≡ noBase
-      → run (displacement noBase 32) s xs ≡ some ((disp, s), bs)
-      → run modrmAddress32 s (byte (64 * Scale-shift c + 8 * (index % 8) + low) ∷ xs)
-        ≡ some
-            ((parts false
-                  (if noBase then none else some (Gpr-ofNumber (low + s.head.b)))
-                  (some (index % 8 + s.head.x))
-                  c disp,
-                s),
-              bs)
-  unfolding modrmAddress32
-  viaSib c index low lt f nb e =
-      let k = sib_fields c index low lt in
-      let no : (noBase && Dialect-is64Bit s.dialect && false) ≡ false = grind_qf in
-      simp (run_bind, run_head, run_long, run_modrm s _ m hm, f, run_parse, Parser-feed_byte, k.0,
-        k.1.0, k.1.1, scale_code c, nb, e, no, run_pure)
+pub Covers-gets :
+    {E : Slots} {first count : Nat} {us : List Variant} {forms : Instr → List Form}
+    {read : DecodeM Instr}
+    (h : (w : Seen) → Picks w first count us → Gets w E read λ i o. Done w E (forms i) o)
+    (k : List.all us (allows E) ≡ true)
+    → Covers forms (record { first = first; count = count; variants = us; read = read })
+unfolding Spot-hasModrm
+Covers-gets {E} h k = record {
+  out = λ w p s bs i s' bs' t e.
+      let (q, (u, (o, (n, (done, (only, (ok, (le, l)))))))) =
+        ((h w p).out _ (Allows-start _ (all_mem (allows E) p.variant k))).out s bs i s' bs' t e in
+      let one : flag (Spot-hasModrm q) ≤ flag (Option.isSome s'.head.modrm) =
+        flag_le (grind_qf u.modrm) in
+      done.out n (Spot-hasModrm q) only ok (λ x. l.seen grind_qf) (omega u.room);
+}
 
-pub rm16_sound : (disp : Bits 64) (base : Gpr) (n : Nat) (index : Option Index)
-    → ¬ (Option.any (λ i. Scale-shift i.scale != 0) index ≡ true)
-    → rm16 base (Option.map (λ x. x.reg) index) ≡ some n
-    → (n < 8)
-      × ((bit4 (Option.getD (Option.map Gpr-number (Option.map (λ x. x.reg) index)) 0) ≡ 0)
-          × ((originOf 0 (parts false (some base) (List.get? [ 6, 7, 6, 7 ] n) Scale.x1 disp)
-                ≡ AddrOrigin.regs (some base) index)
-              × (List.get? bases16 n ≡ some base)))
-unfolding registers rm16 Scale-shift originOf
-rm16_sound disp base n index one e = grind_qf
+pub record Every (P : Line → Type 0) (ls : List Line) : Type 0 where
+  pub all : (l : Line) → l ∈ ls → P l
 
-module _ (d : Dialect) (h : Head) (m : Byte) (how : Writing) (disp : Bits 64) (rb : RmBytes)
-    (hm : h.modrm ≡ some m) («mod» : Holds m rb) where
-  fields : {rm : Nat}
-      → rb.rm ≡ rm
-      → rm < 8
-      → rb.modBits < 3
-      → (Bits.field m 6 2 ≡ rb.modBits) × (Bits.field m 0 3 ≡ rm)
-  fields e lt f = let k = «mod» omega omega in (k.0, k.1 ∙ e)
+pub Every-nil : {P : Line → Type 0} → Every P []
+Every-nil = record { all = λ _. elim [ ] }
 
-  pub withSib_sound : (scale : Scale) (index : Nat) (base : Option Gpr)
-      → withSib how scale index disp base ≡ some rb
-      → h.b ≡ upper (Option.getD (Option.map Gpr-number base) 0)
-      → (rb.rm ≡ 4)
-        × ((rb.modBits < 3)
-            × Spells d h how.dispUnit modrmAddress32 rb.rest
-                (parts false base (some (index % 8 + h.x)) scale disp))
-  unfolding withSib
-  withSib_sound scale index none e b =
-      let (m0, (rm, (lt, (tail, (rest, go))))) =
-        baseless_sound 4 _ how.dispUnit 32 disp rb width32 e in
-      let k = fields rm omega lt in
-      (rm, (lt,
-        λ t o u bs sc. rw rest (
-          viaSib (stateOf d h t o u) m hm (tail ++ bs) bs disp true scale index 5 omega k.1
-            (rw (k.0, m0)) (go _ m bs hm k.0 sc))))
-  withSib_sound scale index (some base) e b =
-      let low = Gpr-number base % 8 in
-      let (m0, (rm, (lt, (tail, (rest, go))))) =
-        displaced_sound 4 _ _ how.dispUnit 32 disp rb width32 e in
-      let k = fields rm omega lt in
-      (rm, (lt,
-        λ t o u bs sc. rw rest (
-          viaSib (stateOf d h t o u) m hm (tail ++ bs) bs disp false scale index low omega k.1
-            (rw k.0 (has_base how.least low 5 rb.modBits m0)) (go _ m bs hm k.0 sc)
-          ∙ λ i.
-              some
-                ((parts false (some ((ap (λ z. Gpr-ofNumber (low + z)) b ∙ ofNumber_low base) i))
-                      (some (index % 8 + h.x)) scale disp,
-                    stateOf d h t o u),
-                  bs))))
+pub Every-cons :
+    {P : Line → Type 0} {l : Line} {ls : List Line} (x : P l) (y : Every P ls) → Every P (l ∷ ls)
+Every-cons {P} x y = record {
+  all = λ l m. elim (mem_cons m) [ inl e ↦ subst P (sym e) x | inr a ↦ y.all l a ];
+}
 
-  pub absolute_sound :
-      baseless 5 [] 32 disp ≡ some rb
-      → (rb.rm ≡ 5)
-        × ((rb.modBits < 3)
-            × Spells d h how.dispUnit modrmAddress32 rb.rest
-                (parts (Dialect-is64Bit d) none none Scale.x1 disp))
-  absolute_sound e =
-      let (m0, (rm, (lt, (tail, (rest, go))))) =
-        baseless_sound 5 [] how.dispUnit 32 disp rb width32 e in
-      let k = fields rm omega lt in
-      let long : (Dialect-is64Bit d && true) ≡ Dialect-is64Bit d = grind_qf in
-      (rm, (lt,
-        λ t o u bs sc. rw rest (
-          via32 (stateOf d h t o u) m hm (tail ++ bs) bs disp true 5 k.1 refl (rw (k.0, m0))
-            (go _ m bs hm k.0 sc)
-          ∙ rw (k.0, m0, long))))
+pub Every-append :
+    {P : Line → Type 0} {a b : List Line} (x : Every P a) (y : Every P b) → Every P (a ++ b)
+Every-append {a} {b} x y = record {
+  all = λ l m. elim (mem_append a b m) [ inl c ↦ x.all l c | inr c ↦ y.all l c ];
+}
 
-  pub based_sound : (base : Gpr) (low : Nat)
-      → low ≡ Gpr-number base % 8
-      → low ≢ 4
-      → displaced low [] (max how.least (flag (low == 5))) how.dispUnit 32 disp ≡ some rb
-      → h.b ≡ upper (Gpr-number base)
-      → (rb.rm ≡ low)
-        × ((rb.modBits < 3)
-            × Spells d h how.dispUnit modrmAddress32 rb.rest (
-                parts false
-                  (some base)
-                  none
-                  (byTwoBits m 6 Scale.x1 Scale.x2 Scale.x4 Scale.x8)
-                  disp))
-  based_sound base low l n e b =
-      let (m0, (rm, (lt, (tail, (rest, go))))) =
-        displaced_sound low [] _ how.dispUnit 32 disp rb width32 e in
-      let k = fields rm omega lt in
-      let hb : Gpr-ofNumber (low + h.b) ≡ base =
-        (λ i. Gpr-ofNumber (l i + b i)) ∙ ofNumber_low base in
-      (rm, (lt,
-        λ t o u bs sc. rw rest (
-          via32 (stateOf d h t o u) m hm (tail ++ bs) bs disp false low k.1
-            (beq_false_of_ne low 4 n) (rw k.0 (has_base how.least low 5 rb.modBits m0))
-            (go _ m bs hm k.0 sc)
-          ∙ rw hb)))
+unfoldable pub scaled : (t : TupleType) → Bool
+scaled t =
+    List.all (List.range 4) (λ n. List.contains scales (DecodeM.operandBytes (16 * 2 ^ n) t))
+    && Option.all (List.contains scales) (broadcastBytes t)
 
-  abbrev Found : AddrOrigin → DecodeM ModrmAddress → Type 0
-  Found origin p =
-      (A : ModrmAddress) × ((originOf h.x4 A ≡ origin)
-        × ((A.base ≡ baseOf origin) × ((A.disp ≡ disp) × Spells d h how.dispUnit p rb.rest A)))
+pub lines_scaled : List.all lines (λ x. List.all x.variants λ x1. scaled x1.tuple) ≡ true
+unfolding Unfold.all scaled scales
+lines_scaled = refl
 
-  pub address16_sound : (origin : AddrOrigin)
-      → address16 how disp origin ≡ some rb
-      → h.x4 ≡ 16 * bit4 (Option.getD (Option.map Gpr-number (indexOf origin)) 0)
-      → (rb.rm < 8) × ((rb.modBits < 3) × Found origin modrmAddress16)
-  unfolding address16 originOf baseOf indexOf
-  address16_sound (AddrOrigin.regs none none) e x4 =
-      let (m0, (rm, (lt, (tail, (rest, go))))) =
-        baseless_sound 6 [] how.dispUnit 16 disp rb width16 e in
-      let k = fields rm omega lt in
-      (omega, (lt, (parts false none none Scale.x1 disp, (refl, (refl, (refl,
-        λ t o u bs sc. rw rest (
-          via16 (stateOf d h t o u) m hm (tail ++ bs) bs disp true 6 k.1 (rw (k.0, m0))
-            (go _ m bs hm k.0 sc))))))))
-  address16_sound (AddrOrigin.regs (some base) index) e x4 =
-      by_cases (Option.any (λ i. Scale-shift i.scale != 0) index) (λ c. none_ne (rw c at e))
-        λ c.
-          let (n, (hn, e')) =
-            of_bind (rm16 base (Option.map (λ x. x.reg) index))
-              (λ rm. displaced rm [] (max how.least (flag (rm == 6))) how.dispUnit 16 disp)
-              (rw c at e) in
-          let (m0, (rm, (lt, (tail, (rest, go))))) =
-            displaced_sound n [] _ how.dispUnit 16 disp rb width16 e' in
-          let (n8, (low, (origin, got))) = rm16_sound disp base n index (λ q. cc) hn in
-          let k = fields rm n8 lt in
-          let A = parts false (some base) (List.get? [ 6, 7, 6, 7 ] n) Scale.x1 disp in
-          (omega, (lt, (A, (ap (λ z. originOf z A) (x4 ∙ ap (16 *◌) low) ∙ origin, (refl, (refl,
-            λ t o u bs sc. rw rest (
-              via16 (stateOf d h t o u) m hm (tail ++ bs) bs disp false n k.1
-                (rw k.0 (has_base how.least n 6 rb.modBits m0)) (go _ m bs hm k.0 sc)
-              ∙ rw got)))))))
-  address16_sound _ e x4 = none_ne e
+pub scaled_mem : (t : TupleType) (h : Head) (sc : scaled t ≡ true) → dispScale h t ∈ scales
+unfolding scaled
+scaled_mem t h sc =
+    let whole =
+      all_mem (λ n. List.contains scales (DecodeM.operandBytes (16 * 2 ^ n) t))
+        (mem_range 4 0 (Bits.toNat h.ll) (omega (BitVec.toNat_lt h.ll))) (and_left _ _ sc) in
+    mem_of_contains _ _ grind_qf
 
-  abbrev Sound32 : AddrOrigin → Type 0
-  Sound32 origin =
-      (rb.rm < 8)
-      × ((rb.modBits < 3) × ((how.sib ≡ true → rb.rm ≡ 4) × Found origin modrmAddress32))
-
-  noIndex : (base : Option Gpr)
-      → withSib how Scale.x1 4 disp base ≡ some rb
-      → h.b ≡ upper (Option.getD (Option.map Gpr-number base) 0)
-      → h.x + h.x4 ≡ 0
-      → Sound32 (AddrOrigin.regs base none)
-  unfolding originOf baseOf registers
-  noIndex base e b x =
-      let (rm, (lt, r)) = withSib_sound Scale.x1 4 base e b in
-      let four : 4 + h.x + h.x4 ≡ 4 = omega in
-      (omega, (lt, (λ _. rm, (parts false base (some (4 + h.x)) Scale.x1 disp, (rw four, (refl,
-        (refl, r)))))))
-
-  pub address32_sound : (origin : AddrOrigin)
-      → address32 (Dialect-is64Bit d) how disp origin ≡ some rb
-      → h.b ≡ upper (Option.getD (Option.map Gpr-number (baseOf origin)) 0)
-      → h.x + h.x4 ≡ upper (Option.getD (Option.map Gpr-number (indexOf origin)) 0)
-      → Sound32 origin
-  unfolding address32 originOf baseOf indexOf upper bit3 bit4
-  address32_sound AddrOrigin.rip e b x =
-      by_cases (Dialect-is64Bit d && ! how.sib)
-        (λ c.
-          let (rm, (lt, r)) = absolute_sound (rw c at e) in
-          (omega, (lt, (λ q. absurd (cc (and_right (Dialect-is64Bit d) _ c)),
-            (parts (Dialect-is64Bit d) none none Scale.x1 disp,
-            (rw (and_left (Dialect-is64Bit d) (! how.sib) c), (refl, (refl, r))))))))
-        λ c. none_ne (rw c at e)
-  address32_sound (AddrOrigin.regs base (some i)) e b x =
-      by_cases (i.reg == rsp) (λ c. none_ne (rw c at e))
-        λ c.
-          let n = Gpr-number i.reg in
-          let (rm, (lt, r)) = withSib_sound i.scale n base (rw c at e) b in
-          let sum : n % 8 + h.x + h.x4 ≡ n % 8 + upper n = omega in
-          (omega, (lt, (λ _. rm, (parts false base (some (n % 8 + h.x)) i.scale disp,
-            (rw (ap Gpr-ofNumber sum ∙ ofNumber_low i.reg, c), (refl, (refl, r)))))))
-  address32_sound (AddrOrigin.regs none none) e b x =
-      by_cases (Dialect-is64Bit d || how.sib) (λ c. noIndex none (rw c at e) b x)
-        λ c.
-          let (rm, (lt, r)) = absolute_sound (rw c at e) in
-          let (short, plain) = neither (Dialect-is64Bit d) how.sib c in
-          (omega, (lt, (λ q. absurd cc, (parts (Dialect-is64Bit d) none none Scale.x1 disp,
-            (rw short, (refl, (refl, r)))))))
-  address32_sound (AddrOrigin.regs (some base) none) e b x =
-      let low = Gpr-number base % 8 in
-      by_cases (low == 4 || how.sib) (λ c. noIndex (some base) (rw c at e) b x)
-        λ c.
-          let (other, plain) = neither (low == 4) how.sib c in
-          let (rm, (lt, r)) =
-            based_sound base low refl (ne_of_beq_false low 4 other) (rw c at e) b in
-          (omega, (lt, (λ q. absurd cc,
-            (parts false (some base) none (byTwoBits m 6 Scale.x1 Scale.x2 Scale.x4 Scale.x8) disp,
-            (refl, (refl, (refl, r)))))))
-
-  pub address_sound : (size : Size16Up) (origin : AddrOrigin) (sib : Bool)
-      → addressBytes (Dialect-is64Bit d) size how disp origin ≡ some rb
-      → h.b ≡ upper (RmField-baseNumber (mem origin disp sib))
-      → h.x ≡ 8 * bit3 (RmField-indexNumber (mem origin disp sib))
-      → h.x4 ≡ 16 * bit4 (RmField-indexNumber (mem origin disp sib))
-      → (rb.rm < 8)
-        × ((rb.modBits < 3)
-            × ((size ≢ b16 → how.sib ≡ true → rb.rm ≡ 4) × Found origin (addressParser size)))
-  unfolding addressBytes addressParser RmField-baseNumber RmField-base RmField-indexNumber upper
-  address_sound b16 origin sib e b x x4 =
-      let (rm, (lt, r)) = address16_sound origin e x4 in (rm, (lt, (λ n. absurd (n refl), r)))
-  address_sound _ origin sib e b x x4 =
-      let (rm, (lt, (four, r))) = address32_sound origin e b λ i. x i + x4 i in
-      (rm, (lt, (λ _. four, r)))
-
-  pub vsib_sound : (size : Size16Up) (scale : Scale) (index : Nat) (base : Option Gpr)
-      → size ≢ b16
-      → withSib how scale index disp base ≡ some rb
-      → h.b ≡ upper (RmField-baseNumber (vsib base index scale disp))
-      → h.x ≡ 8 * bit3 index
-      → (rb.rm ≡ 4)
-        × ((rb.modBits < 3)
-            × Spells d h how.dispUnit
-                (addressParser size)
-                rb.rest
-                (parts false base (some (index % 16)) scale disp))
-  unfolding addressParser RmField-baseNumber RmField-base bit3
-  vsib_sound b16 scale index base wide e b x = absurd (wide refl)
-  vsib_sound _ scale index base wide e b x =
-      let sum : index % 16 ≡ index % 8 + h.x = omega in rw sum (withSib_sound scale index base e b)
-
-unfoldable pub scales : List Nat
-scales = [ 1, 2, 4, 8, 16, 32, 64, 128 ]
-
-pub short_back :
-    List.all scales (λ c.
-      List.all
-        (List.range 256)
-        λ n. byte (Bits.toNat (Bits.sext 64 (byte n) * Bits.ofNat 64 c) / c) == byte n)
-    ≡ true
-unfolding scales X86.Proofs.Unfold.all
-short_back = refl
-
-all_mem : (p : Nat → Bool) (x : Nat) (xs : List Nat) → x ∈ xs → List.all xs p ≡ true → p x ≡ true
-all_mem p x _ ◌∈◌.head h = and_left _ _ h
-all_mem p x (y ∷ xs) (◌∈◌.tail k) h = all_mem p x xs k (and_right _ _ h)
-
-byte_toNat : (b : Byte) → byte (Bits.toNat b) ≡ b
-unfolding bits
-byte_toNat b = zext_self 8 b
-
-pub short_fits : (c : Nat)
-    → c ∈ scales
-    → (b : Byte) → byte (Bits.toNat (Bits.sext 64 b * Bits.ofNat 64 c) / c) ≡ b
-short_fits c hc b =
-    let p : Nat → Nat → Bool =
-      λ c n. byte (Bits.toNat (Bits.sext 64 (byte n) * Bits.ofNat 64 c) / c) == byte n in
-    subst (λ a. byte (Bits.toNat (Bits.sext 64 a * Bits.ofNat 64 c) / c) ≡ a) (byte_toNat b)
-      (eq_of_beq _ _ (
-        all_range (p c) 256 0 (Bits.toNat b)
-          (all_mem (λ k. List.all (List.range 256) (p k)) c scales hc short_back) omega
-          (BitVec.toNat_lt b)))
-
-of_mapped : {α β : Type 0} (o : Option α) (f : α → β) {y : β}
-    → Option.map f o ≡ some y
-    → (x : α) × (o ≡ some x) × (f x ≡ y)
-of_mapped none f h = none_ne h
-of_mapped (some x) f h = (x, refl, some_inj h)
-
-pub displacement_state :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (noBase : Bool) (bits : Nat)
-    (x : (Bits 64 × DecodeState) × List Byte)
-    → s.head.modrm ≡ some m
-    → run (displacement noBase bits) s bs ≡ some x
-    → x.0.1 ≡ s
-displacement_state s bs m noBase k x hm e =
-    let e' = sym (run_displacement s bs m hm noBase k) ∙ e in
-    by_cases (Bits.field m 6 2 == 1)
-      (λ c.
-        let (y, _, q) =
-          of_mapped (Parser-feed (Parser.signed 8) bs)
-            (λ x. ((x.0 * Bits.ofNat 64 (dispScale s.head s.tuple), s), x.1)) (rw c at e') in
-        sym λ i. (q i).0.1)
-      λ c.
-        let (y, _, q) =
-          of_mapped
-            (Parser-feed (Parser.signed (if noBase || Bits.field m 6 2 == 2 then k else 0)) bs)
-            (λ x. ((x.0, s), x.1)) (rw c at e') in
-        sym λ i. (q i).0.1
-
--- Writing takes no more bytes than reading took from `bs`, and gives these fields if `exact`.
-abbrev pub Written :
-    (o : Option RmBytes) (bs rest : List Byte) (exact : Type 0) (form rm : Nat) → Type 0
-Written o bs rest exact form rm =
-    (rb : RmBytes) × ((o ≡ some rb)
-      × ((List.length rb.rest + List.length rest ≤ List.length bs)
-          × (exact → (rb.modBits ≡ form) × (rb.rm ≡ rm))))
-
-pub Written-weaken :
-    (bs : List Byte) (o : Option RmBytes) (bs' rest : List Byte) (form rm rm' : Nat) {p q : Type 0}
-    → Written o bs rest p form rm
-    → List.length bs ≤ List.length bs'
-    → (q → p × (rm ≡ rm'))
-    → Written o bs' rest q form rm'
-Written-weaken bs o bs' rest form rm rm' (rb, (e, (l, x))) le pq =
-    (rb, (e, (omega, λ k. ((x (pq k).0).0, (x (pq k).0).1 ∙ (pq k).1))))
-
--- The upper bits of register number `n` are among those of `m`.
-abbrev pub Within : (n m : Nat) → Type 0
-Within n m = (n < 32) × ((bit3 n ≤ bit3 m) × (bit4 n ≤ bit4 m))
-
-pub within_low : (n : Nat) → n < 8 → (k : Nat) → Within n k
-unfolding bit3 bit4
-within_low n h k = omega
-
-pub gpr_parts : (low up : Nat)
-    → low < 8
-    → (up % 8 ≡ 0) × (up < 32)
-    → (Gpr-number (Gpr-ofNumber (low + up)) % 8 ≡ low)
-      × Within (Gpr-number (Gpr-ofNumber (low + up))) up
-unfolding bit3 bit4
-gpr_parts low up l u = rw (number_ofNumber (low + up) omega) omega
-
-pub field_lt : (b : Byte) (i : Nat) → Bits.field b i 3 < 8
-field_lt b i = rw (field_eq b i 3) (mod-lt _ omega)
-
-unfoldable pub baseFrom : (noBase : Bool) (n : Nat) → Option Gpr
-baseFrom noBase n = if noBase then none else some (Gpr-ofNumber n)
-
-pub base_within : (noBase : Bool) (low up : Nat)
-    → low < 8
-    → (up % 8 ≡ 0) × (up < 32)
-    → Within (Option.getD (Option.map Gpr-number (baseFrom noBase (low + up))) 0) up
-unfolding baseFrom
-base_within false low up l u = (gpr_parts low up l u).1
-base_within true low up l u = within_low 0 omega up
-
--- A way to write that needs no more than the ModRM byte `m` gave.
-pub record Modest (s : DecodeState) (m : Byte) (how : Writing) : Type 0 where
-  pub scale : how.dispUnit ≡ dispScale s.head s.tuple
-  pub form : how.least ≤ Bits.field m 6 2
-  pub sib : how.sib ≡ true → Bits.field m 0 3 ≡ 4
-
-abbrev pub Exact : (m : Byte) (how : Writing) → Type 0
-Exact m how = (how.least ≡ Bits.field m 6 2) × (how.sib ≡ (Bits.field m 0 3 == 4))
-
-abbrev Displacement : Type 0
-Displacement = (Bits 64 × DecodeState) × List Byte
-
-signed_read : (s s' : DecodeState) (bs rest : List Byte) (k : Nat) (disp : Bits 64)
-    → k ≤ 64
-    → Option.map {B = Displacement} (λ x. ((x.0, s), x.1)) (Parser-feed (Parser.signed k) bs)
-      ≡ some ((disp, s'), rest)
-    → (xs : List Byte) × ((signedBytes k disp ≡ some xs)
-        × (List.length bs ≡ List.length xs + List.length rest))
-signed_read s s' bs rest k disp w e =
-    let (y, p, q) = of_mapped (Parser-feed (Parser.signed k) bs) (λ x. ((x.0, s), x.1)) e in
-    let (xs, (a, l)) =
-      signed_complete bs 64 k (disp, rest) w omega (p ∙ λ i. some ((q i).0.0, (q i).1)) in
-    (xs, (rw (zext_self 64 disp) at a, l))
-
-pub baseless_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
-    (rest : List Byte)
-    → s.head.modrm ≡ some m
-    → (bits : Nat) → bits ≤ 64
-    → Bits.field m 6 2 ≡ 0
-    → run (displacement true bits) s bs ≡ some ((disp, s'), rest)
-    → (rm : Nat) (sib : List Byte)
-    → Written (baseless rm sib bits disp) (sib ++ bs) rest (Unit {0}) (Bits.field m 6 2) rm
-unfolding baseless
-baseless_complete s bs m disp s' rest hm k w f e rm sib =
-    let (xs, (a, l)) =
-      signed_read s s' bs rest k disp w (rw f at (sym (run_displacement s bs m hm true k) ∙ e)) in
-    (record { modBits = 0; rm = rm; rest = sib ++ xs }, (rw a,
-      (omega (length_append sib xs, length_append sib bs), λ _. (sym f, refl))))
-
-after_modrm : (s : DecodeState) (m : Byte)
-    → s.head.modrm ≡ some m
-    → (bs : List Byte) (f : Byte → DecodeM ModrmAddress) → run (◌>>=◌ modrm f) s bs ≡ run (f m) s bs
-after_modrm s m hm bs f = run_bind s bs modrm f ∙ rw (run_modrm s bs m hm)
-
-after_head : (s : DecodeState) (bs : List Byte) (f : Head → DecodeM ModrmAddress)
-    → run (◌>>=◌ head f) s bs ≡ run (f s.head) s bs
+-- A check after reading leaves the result as it was.
+checked :
+    {α : Type 0} (p : DecodeM α) (q : α → DecodeM Unit) (s : DecodeState) (bs : List Byte)
+    {x : (α × DecodeState) × List Byte}
+    → run (DecodeM.◌>>=◌ p λ a. DecodeM.◌>>◌ (q a) (DecodeM.pure a)) s bs ≡ some x
+    → (s' : DecodeState) × (bs' : List Byte) × run p s bs ≡ some ((x.0.0, s'), bs')
 unfolding monad
-after_head s bs f = refl
+checked p q s bs e =
+    let (y, r) = of_bind (run p s bs) _ (sym (run_bind s bs p _) ∙ e) in
+    let (z, u) = of_bind (run (q y.0.0) y.0.1 y.1) _ (sym (run_bind y.0.1 y.1 (q y.0.0) _) ∙ r.1) in
+    (y.0.1, y.1, r.0 ∙ λ i. some (((some_inj u.1 i).0.0, y.0.1), y.1))
 
-after_long : (s : DecodeState) (bs : List Byte) (f : Bool → DecodeM ModrmAddress)
-    → run (◌>>=◌ in64BitMode f) s bs ≡ run (f (Dialect-is64Bit s.dialect)) s bs
-unfolding monad
-after_long s bs f = refl
+test_modrm : (d : Dialect) (h : Head) (m : Byte) (o : Option Byte) (c : When)
+    → test d (record h { modrm = o }) m c ≡ test d h m c
+unfolding test lengthOf Head.mandatory
+test_modrm d h m o When.noRep = refl
+test_modrm d h m o _ = refl
 
-after_byte : (s : DecodeState) (b : Byte) (bs : List Byte) (f : Byte → DecodeM ModrmAddress)
-    → run (◌>>=◌ (parse Parser.byte) f) s (b ∷ bs) ≡ run (f b) s bs
-unfolding monad
-after_byte s b bs f = refl
+abbrev starting : Bool → Spot
+starting b = record { stage = if b then Stage.modrm else Stage.start; spent = 0 }
 
-no_byte : (s : DecodeState) (f : Byte → DecodeM ModrmAddress)
-    → run (◌>>=◌ (parse Parser.byte) f) s [] ≡ none
-unfolding monad
-no_byte s f = refl
+module _ {d : Dialect} {h : Head} {m : Byte} {t : TupleType} where
+  holds_at :
+      {s s' : DecodeState} {bs bs' : List Byte} (c : When) {b : Bool}
+      (x : At d h m t (starting false) s bs) (e : run (When-holds c) s bs ≡ some ((b, s'), bs'))
+      → b ≡ test d h m c
+        × (At d h m t (starting false) s' bs'
+            × ((s.head.modrm ≡ some m ⊎ readsModrm false c ≡ true) → s'.head.modrm ≡ some m))
+  unfolding Spot-sawModrm Spot-hasModrm
+  holds_at {s} {s'} {bs} c x e =
+      let e = sym (run_holds s bs c) ∙ e in
+      let same = test_modrm d h m s'.head.modrm c in
+      by_cases (readsModrm s.head.evexB c)
+        (λ r.
+          by_option (run DecodeM.modrm s bs) (λ q. grind_qf)
+            λ y q. grind_qf (At-read x (λ n. cc) q))
+        λ r.
+          let free : readsModrm false c ≡ false = unfold readsModrm in grind_qf in
+          grind_qf (test_free s.dialect s.head m c r)
 
-of_last :
-    (p : DecodeM (Bits 64)) (rip : Bool) (base : Option Gpr) (index : Option Nat) (scale : Scale)
-    (s s' : DecodeState) (bs rest : List Byte) (A : ModrmAddress)
-    → run (◌>>=◌ p λ d. pure (parts rip base index scale d)) s bs ≡ some ((A, s'), rest)
-    → (run p s bs ≡ some ((A.disp, s'), rest))
-      × (A ≡ parts rip base index scale A.disp)
-      × (A ≡ parts rip base index A.scale A.disp)
-unfolding monad
-of_last p rip base index scale s s' bs rest A e =
-    let (x, (a, q)) =
-      of_bind (run p s bs) (λ x. some ((parts rip base index scale x.0.0, x.0.1), x.1))
-        (sym (run_bind s bs p λ d. pure (parts rip base index scale d)) ∙ e) in
-    let k = some_inj q in
-    let same : A ≡ parts rip base index scale x.0.0 = sym λ i. (k i).0.0 in
-    (a ∙ λ i. some (((k i).0.0.disp, (k i).0.1), (k i).1),
-      same ∙ λ i. parts rip base index scale (k i).0.0.disp,
-      same ∙ λ i. parts rip base index (k i).0.0.scale (k i).0.0.disp)
+  allHold_at :
+      (cs : List When) {s s' : DecodeState} {bs bs' : List Byte} {b : Bool}
+      (x : At d h m t (starting false) s bs)
+      (e : run (Decoder.allHold cs) s bs ≡ some ((b, s'), bs'))
+      → b ≡ List.all cs (test d h m)
+        × (At d h m t (starting false) s' bs'
+            × (b ≡ true
+                → (s.head.modrm ≡ some m ⊎ List.any cs (readsModrm false) ≡ true)
+                → s'.head.modrm ≡ some m))
+  unfolding Decoder.allHold monad
+  allHold_at [] x e = grind_qf
+  allHold_at (c ∷ cs) {s} {bs} x e =
+      let (y, r) = of_bind _ _ (sym (run_bind s bs (When-holds c) _) ∙ e) in
+      let z = holds_at c x r.0 in
+      by_cases y.0.0 (λ q. grind_qf (allHold_at cs z.1.0 (rw q at r.1))) λ q. grind_qf
 
-pub read16 :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress)
-    → s.head.modrm ≡ some m
-    → run modrmAddress16 s bs ≡ some ((A, s'), rest)
-    → let noBase = Bits.field m 6 2 == 0 && Bits.field m 0 3 == 6 in
-      (run (displacement noBase 16) s bs ≡ some ((A.disp, s'), rest))
-      × (A ≡ parts false
-            (if noBase
-              then none
-              else List.get? [ rbx, rbx, rbp, rbp, rsi, rdi, rbp, rbx ] (Bits.field m 0 3))
-            (List.get? [ 6, 7, 6, 7 ] (Bits.field m 0 3))
-            Scale.x1 A.disp)
-unfolding modrmAddress16
-read16 s bs m s' rest A hm e =
-    let k = of_last _ _ _ _ _ s s' bs rest A (rw (after_modrm s m hm, after_modrm s m hm) at e) in
-    (k.0, k.1)
+  At-select :
+      {s : DecodeState} {bs : List Byte} {b : Bool} {u : TupleType}
+      (x : At d h m t (starting false) s bs) (e : b ≡ true → s.head.modrm ≡ some m)
+      → At d h m u (starting b) (record s { tuple = u }) bs
+  At-select x e = grind_qf
 
-and_true : (a : Bool) → (a && true) ≡ a
-and_true true = refl
-and_true false = refl
+  firstFit_at :
+      (cands : List (Variant × DecodeM Instr)) {s s' : DecodeState} {bs bs' : List Byte} {i : Instr}
+      (x : At d h m t (starting false) s bs)
+      (e : run (Decoder.firstFit cands) s bs ≡ some ((i, s'), bs'))
+      → (y : Variant × DecodeM Instr) × (r : DecodeState) × (r' : DecodeState) × (cs : List Byte)
+        × (cs' : List Byte) × List.find? (λ z. List.all z.0.conditions (test d h m)) cands ≡ some y
+        × At d h m y.0.tuple (starting (List.any y.0.conditions (readsModrm false))) r cs
+        × run y.1 r cs ≡ some ((i, r'), cs')
+  unfolding Decoder.firstFit monad
+  firstFit_at [] x e = none_ne e
+  firstFit_at (v ∷ rest) {s} {bs} x e =
+      let (y, r) = of_bind _ _ (sym (run_bind s bs (Decoder.allHold v.0.conditions) _) ∙ e) in
+      let (a, z) = allHold_at v.0.conditions x r.0 in
+      by_cases y.0.0
+        (λ q.
+          let j =
+            checked v.1 Decoder.allUsed (record (y.0.1) { tuple = v.0.tuple }) y.1 (rw q at r.1) in
+          (v, _, _, _, _, rw (sym a ∙ q), At-select z.0 λ n. z.1 q (inr n), j.2))
+        λ q. rw (sym a ∙ q) (firstFit_at rest z.0 (rw q at r.1))
 
-pub read32 :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress)
-    → s.head.modrm ≡ some m
-    → Bits.field m 0 3 ≢ 4
-    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
-    → let noBase = Bits.field m 6 2 == 0 && Bits.field m 0 3 == 5 in
-      (run (displacement noBase 32) s bs ≡ some ((A.disp, s'), rest))
-      × (A ≡ parts
-            (noBase && Dialect-is64Bit s.dialect)
-            (baseFrom noBase (Bits.field m 0 3 + s.head.b))
-            none A.scale A.disp)
-unfolding modrmAddress32 baseFrom
-read32 s bs m s' rest A hm n e =
-    let step = after_modrm s m hm in
-    let k =
-      of_last _ _ _ _ _ s s' bs rest A
-        (rw (after_head, step, beq_false_of_ne _ 4 n, step, step, after_long) at e) in
-    (k.0, k.2 ∙ rw and_true)
+low_register :
+    {α : Type 0} (p : DecodeM α) (s : DecodeState) (bs : List Byte)
+    {x : (α × DecodeState) × List Byte}
+    → run (DecodeM.◌>>◌ Decoder.checkHighRegister p) s bs ≡ some x
+    → (Dialect-is64Bit s.dialect ≡ false → s.head.v4 ≡ 0) × run p s bs ≡ some x
+unfolding Decoder.checkHighRegister monad DecodeM.amdMayIgnore DecodeM.amd
+low_register p s bs e = grind_qf
 
-pub readSib :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress)
-    → s.head.modrm ≡ some m
-    → Bits.field m 0 3 ≡ 4
-    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
-    → (b : Byte) × ((tail : List Byte) × ((bs ≡ b ∷ tail)
-          × let noBase = Bits.field m 6 2 == 0 && Bits.field b 0 3 == 5 in
-            (run (displacement noBase 32) s tail ≡ some ((A.disp, s'), rest))
-            × (A ≡ parts false
-                  (baseFrom noBase (Bits.field b 0 3 + s.head.b))
-                  (some (Bits.field b 3 3 + s.head.x))
-                  A.scale A.disp)))
-unfolding modrmAddress32 baseFrom
-readSib s [] m s' rest A hm n e = none_ne (rw (after_head, after_modrm s m hm, n, no_byte) at e)
-readSib s (b ∷ bs) m s' rest A hm n e =
-    let step = after_modrm s m hm in
-    let k =
-      of_last _ _ _ _ _ s s' bs rest A
-        (rw (after_head, step, n, after_byte, step, after_long) at e) in
-    let rip : A.ripRelative ≡ false = (λ i. (k.2 i).ripRelative) ∙ grind_qf in
-    (b, (bs, (refl, (k.0, λ i. parts (rip i) (k.2 i).base (k.2 i).index A.scale A.disp))))
+pub byLine_eq :
+    (s : DecodeState) → byLine s ≡ firstFit (linesAt (Head.opcodeKey s.head) s.head.encoding) s
+unfolding byLine monad
+byLine_eq s = ap (λ l. firstFit l s) (candidates_eq s.head)
 
-displaced_cases :
-    (rm : Nat) (sib : List Byte) (form scale k : Nat) (disp : Bits 64) (bs rest : List Byte)
-    (f : Nat)
-    → List.length rest ≤ List.length bs
-    → ((form == 0 && disp == 0 # 64) ≡ false → (List.length rest < List.length bs) × (0 < f))
-    → ((form == 0 && disp == 0 # 64) ≡ false
-        → (form <ᵇ 2 && Bits.sext 64 (byte (Bits.toNat disp / scale)) * Bits.ofNat 64 scale == disp)
-          ≡ false
-        → (2 ≡ f)
-          × ((xs : List Byte) × ((signedBytes k disp ≡ some xs)
-                × (List.length bs ≡ List.length xs + List.length rest))))
-    → Written (displaced rm sib form scale k disp) (sib ++ bs) rest (form ≡ f) f rm
-unfolding displaced
-displaced_cases rm sib form scale k disp bs rest f le one two =
-    let short = byte (Bits.toNat disp / scale) in
-    let l = length_append sib bs in
-    by_cases (form == 0 && disp == 0 # 64)
-      (λ c. (record { modBits = 0; rm = rm; rest = sib }, (rw c, (omega,
-        λ q. (sym (eq_of_beq form 0 (and_left _ _ c)) ∙ q, refl)))))
-      λ c.
-        by_cases (form <ᵇ 2 && Bits.sext 64 short * Bits.ofNat 64 scale == disp)
-          (λ d. (record { modBits = 1; rm = rm; rest = sib ++ [ short ] }, (rw (c, d),
-            (omega ((one c).0, length_append sib [ short ]),
-            λ q. (omega ((one c).1, (ltb_iff form 2).0 (and_left _ _ d)), refl)))))
-          λ d.
-            let (p, (xs, (a, n))) = two c d in
-            (record { modBits = 2; rm = rm; rest = sib ++ xs }, (rw (c, d, a),
-              (omega (length_append sib xs), λ _. (p, refl))))
+pub startsWithModrm : List (Variant × DecodeM Instr) → Bool
+startsWithModrm cands =
+    Option.any (λ x. Option.any (readsModrm false) (List.head? x.0.conditions)) (List.head? cands)
 
-signed_length :
-    (k : Nat) (v : Bits 64) (xs : List Byte) → signedBytes k v ≡ some xs → List.length xs ≡ k / 8
-unfolding signedBytes
-signed_length k v xs e =
-    by_cases (Bits.zext 64 (Bits.sext 64 (Bits.zext k v)) == v)
-      (λ c.
-        let q : Bits.toBytes (Bits.zext k v) ≡ xs = some_inj (rw c at e) in
-        rw (← q) (length_toBytes k (Bits.zext k v)))
-      λ c. none_ne (rw c at e)
+-- Whether a line of `0F 01` fits is known once ModRM is read.
+pub firstFit_next : (s : DecodeState) (cands : List (Variant × DecodeM Instr))
+    → startsWithModrm cands ≡ true
+    → firstFit cands (record s { head = record (s.head) { modrm = none } })
+      ≡ Parser.next λ m. firstFit cands (record s { head = record (s.head) { modrm = some m } })
+unfolding startsWithModrm readsModrm firstFit allHold When-holds monad DecodeM.isRegister
+    DecodeM.modrm
+firstFit_next s [] k = absurd cc
+firstFit_next s ((v, r) ∷ rest) k = go v.conditions k
+  where
+    go : (cs : List When)
+        → Option.any (readsModrm false) (List.head? cs) ≡ true
+        → let cands : List (Variant × DecodeM Instr) = (record v { conditions = cs }, r) ∷ rest in
+          firstFit cands (record s { head = record (s.head) { modrm = none } })
+          ≡ Parser.next λ m. firstFit cands (record s { head = record (s.head) { modrm = some m } })
+    go (When.digit _ ∷ _) e = refl
+    go (When.modrm _ ∷ _) e = refl
+    go (When.register ∷ _) e = refl
+    go (When.memory ∷ _) e = refl
+    go _ e = absurd cc
 
-short_read : (s s' : DecodeState) (c : Nat) (disp : Bits 64) (bs rest : List Byte)
-    → c ∈ scales
-    → Option.map {B = Displacement}
-        (λ x. ((x.0 * Bits.ofNat 64 c, s), x.1))
-        (Parser-feed (Parser.signed 8) bs)
-      ≡ some ((disp, s'), rest)
-    → (List.length rest < List.length bs)
-      × (Bits.sext 64 (byte (Bits.toNat disp / c)) * Bits.ofNat 64 c ≡ disp)
-short_read s s' c disp [] rest sc e =
-    let n : Parser-feed (Parser.signed 8) [] ≡ none =
-      unfold monad Parser.signed Parser.bytes in refl in
-    none_ne (rw n at e)
-short_read s s' c disp (b ∷ bs) rest sc e =
-    let q = some_inj (rw (signed8 bs b) at e) in
-    let l : List.length bs ≡ List.length rest = λ i. List.length (q i).1 in
-    let d : Bits.sext 64 b * Bits.ofNat 64 c ≡ disp = λ i. (q i).0.0 in
-    (omega, rw (← d, short_fits c sc b))
+pub group7 : startsWithModrm (linesAt 0xF01 Encoding.legacy) ≡ true
+unfolding startsWithModrm readsModrm linesAt rowsAt spans opcodeRows X86.Proofs.Unfold.all
+group7 = refl
 
-pub displaced_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
-    (rest : List Byte)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → (bits form : Nat) → Width bits
-    → form ≤ Bits.field m 6 2
-    → run (displacement false bits) s bs ≡ some ((disp, s'), rest)
-    → (rm : Nat) (sib : List Byte)
-    → Written
-        (displaced rm sib form (dispScale s.head s.tuple) bits disp)
-        (sib ++ bs)
-        rest
-        (form ≡ Bits.field m 6 2)
-        (Bits.field m 6 2)
-        rm
-displaced_complete s bs m disp s' rest hm r sc k form w le e rm sib =
-    let e' = sym (run_displacement s bs m hm false k) ∙ e in
-    let scale = dispScale s.head s.tuple in
-    let go = displaced_cases rm sib form scale k disp bs rest (Bits.field m 6 2) in
-    let lt : Bits.field m 6 2 < 4 = rw (field_eq m 6 2) (mod-lt _ omega) in
-    let three : (Bits.field m 6 2 ≡ 0) ⊎ ((Bits.field m 6 2 ≡ 1) ⊎ (Bits.field m 6 2 ≡ 2)) =
-      grind_qf in
-    elim three [
-      | inl f ↦
-          let q = some_inj (rw (f, signed0 bs) at e') in
-          let l : List.length bs ≡ List.length rest = λ i. List.length (q i).1 in
-          let d : 0 # 64 ≡ disp = λ i. (q i).0.0 in
-          let z : form ≡ 0 = omega in
-          let c : (form == 0 && disp == 0 # 64) ≡ true = rw (z, ← d) (beq_self (0 # 64)) in
-          go omega (λ n. absurd cc) λ n _. absurd cc
-      | inr (inl f) ↦
-          let (l, d) = short_read s s' scale disp bs rest sc (rw f at e') in
-          go omega (λ _. (l, omega))
-            λ _ n.
-              let bad : true ≡ false = rw ((ltb_iff form 2).1 omega, d, beq_self disp) at n in
-              absurd cc
-      | inr (inr f) ↦
-          let (xs, (a, l)) = signed_read s s' bs rest k disp omega (rw f at e') in
-          go omega (λ _. omega (signed_length k disp xs a)) λ _ _. (sym f, (xs, (a, l)))
-    ]
+abbrev pub withModrm : DecodeState → Option Byte → DecodeState
+withModrm s o = record s { head = record (s.head) { modrm = o } }
 
-flag_le : (f : Nat) (b : Bool) → (f == 0 && b) ≡ false → flag b ≤ f
-unfolding flag
-flag_le f b = grind_qf
+no_group7 : (linesAt 0xF01 Encoding.vex ≡ []) × (linesAt 0xF01 Encoding.evex ≡ [])
+unfolding linesAt rowsAt spans opcodeRows X86.Proofs.Unfold.all
+no_group7 = (refl, refl)
 
-pub based_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
-    (rest : List Byte) (how : Writing)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → (bits low k : Nat) → Width bits
-    → Modest s m how
-    → (Bits.field m 6 2 == 0 && low == k) ≡ false
-    → run (displacement false bits) s bs ≡ some ((disp, s'), rest)
-    → (rm : Nat) (sib : List Byte)
-    → Written
-        (displaced rm sib (max how.least (flag (low == k))) how.dispUnit bits disp)
-        (sib ++ bs)
-        rest
-        (how.least ≡ Bits.field m 6 2)
-        (Bits.field m 6 2)
-        rm
-based_complete s bs m disp s' rest how hm r sc n low k w ok nb e rm sib =
-    let le = flag_le (Bits.field m 6 2) (low == k) nb in
-    rw ok.scale (
-      Written-weaken (sib ++ bs) _ (sib ++ bs) rest _ _ _
-        (displaced_complete s bs m disp s' rest hm r sc n (max how.least (flag (low == k))) w
-          (omega ok.form) e rm sib)
-        omega λ q. (omega, refl))
+pub byLine_group7 : (s : DecodeState)
+    → Head.opcodeKey s.head ≡ 0xF01
+    → (byLine (withModrm s none) ≡ Parser.next λ m. byLine (withModrm s (some m)))
+      ⊎ ((o : Option Byte) → byLine (withModrm s o) ≡ Parser.invalid)
+unfolding Head.opcodeKey firstFit monad
+byLine_group7 s key = go s.head.encoding λ o.
+    byLine_eq (withModrm s o) ∙ ap (λ k. firstFit (linesAt k s.head.encoding) (withModrm s o)) key
+  where
+    go : (e : Encoding)
+        → ((o : Option Byte) → byLine (withModrm s o) ≡ firstFit (linesAt 0xF01 e) (withModrm s o))
+        → (byLine (withModrm s none) ≡ Parser.next λ m. byLine (withModrm s (some m)))
+          ⊎ ((o : Option Byte) → byLine (withModrm s o) ≡ Parser.invalid)
+    go Encoding.legacy q =
+        inl (q none ∙ firstFit_next s _ group7 ∙ λ i. Parser.next λ m. sym (q (some m)) i)
+    go Encoding.vex q = inr λ o. q o ∙ rw no_group7.0
+    go Encoding.evex q = inr λ o. q o ∙ rw no_group7.1
 
-pub withSib_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
-    (rest : List Byte) (how : Writing)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → (b : Byte) (noBase : Bool) → Tidy s.head
-    → Modest s m how
-    → (Bits.field m 6 2 == 0 && Bits.field b 0 3 == 5) ≡ noBase
-    → run (displacement noBase 32) s bs ≡ some ((disp, s'), rest)
-    → (scale : Scale) (index : Nat)
-    → Written
-        (withSib how scale index disp (baseFrom noBase (Bits.field b 0 3 + s.head.b)))
-        (b ∷ bs)
-        rest
-        (how.least ≡ Bits.field m 6 2)
-        (Bits.field m 6 2)
-        4
-unfolding baseFrom withSib
-withSib_complete s bs m disp s' rest how hm r sc b false t ok nb e scale index =
-    rw ((gpr_parts _ _ (field_lt b 0) t.b).0)
-      (based_complete s bs m disp s' rest how hm r sc 32 _ 5 width32 ok nb e 4 [ _ ])
-withSib_complete s bs m disp s' rest how hm r sc b true t ok nb e scale index =
-    Written-weaken (b ∷ bs) _ (b ∷ bs) rest _ _ _
-      (baseless_complete s bs m disp s' rest hm 32 omega (eq_of_beq _ 0 (and_left _ _ nb)) e 4
-        [ _ ])
-      omega λ _. (tt, refl)
+abbrev pub chosen : DecodeM Instr
+chosen = DecodeM.◌>>=◌ amdChoice λ c. DecodeM.orLenient c byLine onSomeAmd
 
-abbrev Written16 : DecodeState → (bs rest : List Byte) → Byte → Nat → ModrmAddress → Type 0
-Written16 s bs rest m n A =
-    (baseOf (originOf 0 A) ≡ A.base)
-    × ((Option.getD (Option.map Gpr-number A.base) 0 < 8)
-        × ((Option.getD (Option.map Gpr-number (indexOf (originOf 0 A))) 0 < 8)
-            × ((how : Writing)
-                → Modest s m how
-                → Written (address16 how A.disp (originOf 0 A)) bs rest
-                    (how.least ≡ Bits.field m 6 2) (Bits.field m 6 2) n)))
+abbrev pub lenient : Choice → DecodeState → Parser (Instr × DecodeState)
+lenient c s = Parser.orLenient c (byLine s) (onSomeAmd s)
 
-based16 : (s : DecodeState) (bs rest : List Byte) (m : Byte) (disp : Bits 64) (n : Nat)
-    → n < 8
-    → ((how : Writing)
-        → Modest s m how
-        → Written
-            (displaced n [] (max how.least (flag (n == 6))) how.dispUnit 16 disp)
-            bs rest
-            (how.least ≡ Bits.field m 6 2)
-            (Bits.field m 6 2)
-            n)
-    → Written16 s bs rest m n (
-        parts false
-          (List.get? [ rbx, rbx, rbp, rbp, rsi, rdi, rbp, rbx ] n)
-          (List.get? [ 6, 7, 6, 7 ] n)
-          Scale.x1 disp)
-unfolding registers originOf baseOf indexOf address16 rm16 Scale-shift
-based16 s bs rest m disp (suc (suc (suc (suc (suc (suc (suc (suc n)))))))) h k = absurd omega
-based16 s bs rest m disp _ h k = (refl, (omega, (omega, k)))
+-- The choice is known at once, or after the ModRM byte of `0F 01`.
+pub amdChoice_cases : (s : DecodeState) (o : Option Byte)
+    → ((c : Choice) × (chosen (withModrm s o) ≡ lenient c (withModrm s o)))
+      ⊎ ((Head.opcodeKey s.head ≡ 0xF01)
+          × (s.head.evexB ≡ false)
+          × (o ≡ none)
+          × ((g : Byte → Choice) × (chosen (withModrm s none)
+                ≡ Parser.next λ m. lenient (g m) (withModrm s (some m)))))
+unfolding amdChoice monad DecodeM.orLenient DecodeM.modrm Head.opcodeKey
+amdChoice_cases s o =
+    by_cases s.head.evexB (λ b. rw b (inl (_, refl)))
+      λ b.
+        by_cases (Head.opcodeKey s.head == 0xF01)
+          (λ k.
+            by_option o (λ n. inr (eq_of_beq _ _ k, b, n, rw (b, k) (_, refl)))
+              λ m n. rw (n, b, k) (inl (_, refl)))
+          λ k. rw (b, k) (inl (_, refl))
 
-pub address16_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → run modrmAddress16 s bs ≡ some ((A, s'), rest)
-    → (baseOf (originOf 0 A) ≡ A.base)
-      × ((Option.getD (Option.map Gpr-number A.base) 0 < 8)
-          × ((Option.getD (Option.map Gpr-number (indexOf (originOf 0 A))) 0 < 8)
-              × ((how : Writing)
-                  → Modest s m how
-                  → Written
-                      (address16 how A.disp (originOf 0 A))
-                      bs rest
-                      (how.least ≡ Bits.field m 6 2)
-                      (Bits.field m 6 2)
-                      (Bits.field m 0 3))))
-unfolding originOf baseOf indexOf address16
-address16_complete s bs m s' rest A hm r sc e =
-    let (a, q) = read16 s bs m s' rest A hm e in
-    by_cases (Bits.field m 6 2 == 0 && Bits.field m 0 3 == 6)
-      (λ nb.
-        let six = eq_of_beq (Bits.field m 0 3) 6 (and_right _ _ nb) in
-        let q' : A ≡ parts false none none Scale.x1 A.disp = rw (nb, six) at q in
-        subst (Written16 s bs rest m (Bits.field m 0 3)) (sym q') (refl, (omega, (omega,
-          λ how ok.
-            Written-weaken bs _ bs rest _ _ _
-              (baseless_complete s bs m A.disp s' rest hm 16 omega (eq_of_beq _ 0 (and_left _ _ nb))
-                (rw nb at a) 6 [])
-              omega λ _. (tt, sym six)))))
-      λ nb. subst (Written16 s bs rest m (Bits.field m 0 3)) (sym (rw nb at q)) (
-        based16 s bs rest m A.disp (Bits.field m 0 3) (field_lt m 0) λ how ok.
-          based_complete s bs m A.disp s' rest how hm r sc 16 _ 6 width16 ok nb (rw nb at a)
-            (Bits.field m 0 3) [])
+of_choice : (s : DecodeState) (bs : List Byte) {x : (Instr × DecodeState) × List Byte}
+    → run chosen s bs ≡ some x
+    → run byLine s bs ≡ some x
+unfolding run Parser-feed
+of_choice s bs {x} e = elim (amdChoice_cases s s.head.modrm) [
+  | inl a ↦ Parser-feed_of_orLenient _ _ _ bs _ (sym (ap (λ p. Parser-feed p bs) a.1) ∙ e)
+  | inr a ↦
+      ap (λ o. run byLine (withModrm s o) bs) a.2
+      ∙ go a.3.0 (byLine_group7 s a.0) bs
+          (sym (ap (λ o. run chosen (withModrm s o) bs) a.2 ∙ ap (λ p. Parser-feed p bs) a.3.1) ∙ e)
+]
+  where
+    go : (g : Byte → Choice)
+        → (byLine (withModrm s none) ≡ Parser.next λ m. byLine (withModrm s (some m)))
+          ⊎ ((o : Option Byte) → byLine (withModrm s o) ≡ Parser.invalid)
+        → (bs : List Byte)
+        → Parser-feed (Parser.next λ m. lenient (g m) (withModrm s (some m))) bs ≡ some x
+        → run byLine (withModrm s none) bs ≡ some x
+    go g _ [] e = none_ne e
+    go g (inl b) (m ∷ r) e = rw b (Parser-feed_of_orLenient _ _ _ r _ e)
+    go g (inr b) (m ∷ r) e = none_ne (rw (b (some m)) at (Parser-feed_of_orLenient _ _ _ r _ e))
 
-absolute32 : (long : Bool) (how : Writing) (x4 : Nat) (scale : Scale) (disp : Bits 64)
-    → how.sib ≡ false
-    → address32 long how disp (originOf x4 (parts long none none scale disp))
-      ≡ baseless 5 [] 32 disp
-unfolding originOf address32
-absolute32 true how x4 scale disp e = rw e
-absolute32 false how x4 scale disp e = rw e
+strict : (s : DecodeState) (bs : List Byte) {x : (Instr × DecodeState) × List Byte}
+    → run Decoder.decodeLenient s bs ≡ some x
+    → (Dialect-is64Bit s.dialect ≡ false → s.head.v4 ≡ 0)
+      × ((s' : DecodeState) × ((bs' : List Byte) × run
+                (Decoder.firstFit (linesAt (Head.opcodeKey s.head) s.head.encoding))
+                s bs
+              ≡ some ((x.0.0, s'), bs')))
+unfolding Decoder.decodeLenient Decoder.byLine monad DecodeM.orLenient
+strict s bs e =
+    let (s', bs', r) =
+      checked (DecodeM.orLenient _ (DecodeM.◌>>◌ Decoder.checkHighRegister _) Decoder.onSomeIntel)
+        (λ _ u. DecodeM.reservedIf scalarVexLength (Decoder.Head-isLongScalar u.head) u) s bs e in
+    let (high, r) = low_register _ s bs (Parser-feed_of_orLenient _ _ _ bs _ r) in
+    (high, (s', (bs', rw (← candidates_eq s.head) (of_choice s bs r))))
 
-pub noSib_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress) (how : Writing)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → Tidy s.head
-    → Bits.field m 0 3 ≢ 4
-    → Modest s m how
-    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
-    → Written
-        (address32 (Dialect-is64Bit s.dialect) how A.disp (originOf s.head.x4 A))
-        bs rest
-        (how.least ≡ Bits.field m 6 2)
-        (Bits.field m 6 2)
-        (Bits.field m 0 3)
-unfolding originOf baseFrom address32
-noSib_complete s bs m s' rest A how hm r sc t n ok e =
-    let (a, q) = read32 s bs m s' rest A hm n e in
-    let long = Dialect-is64Bit s.dialect in
-    let sib = false_of_not how.sib λ c. n (ok.sib c) in
-    let P : Option RmBytes → Type 0 =
-      λ o. Written o bs rest (how.least ≡ Bits.field m 6 2) (Bits.field m 6 2) (Bits.field m 0 3) in
-    let bytes : ModrmAddress → Option RmBytes =
-      λ x. address32 long how A.disp (originOf s.head.x4 x) in
-    by_cases (Bits.field m 6 2 == 0 && Bits.field m 0 3 == 5)
-      (λ nb.
-        subst P (sym (ap bytes (rw nb at q) ∙ absolute32 long how s.head.x4 A.scale A.disp sib)) (
-          Written-weaken bs _ bs rest _ _ _
-            (baseless_complete s bs m A.disp s' rest hm 32 omega (eq_of_beq _ 0 (and_left _ _ nb))
-              (rw nb at a) 5 [])
-            omega λ _. (tt, sym (eq_of_beq _ 5 (and_right _ _ nb)))))
-      λ nb. subst P (sym (ap bytes (rw nb at q))) (
-        rw ((gpr_parts _ _ (field_lt m 0) t.b).0, beq_false_of_ne _ 4 n, sib)
-          (based_complete s bs m A.disp s' rest how hm r sc 32 _ 5 width32 ok nb (rw nb at a)
-            (Bits.field m 0 3) []))
+pub byLine_of :
+    (d : Dialect) (h : Head) (bs : List Byte) {bs' : List Byte} {i : Instr}
+    (e : Parser-feed (Decoder.afterHead d h) bs ≡ some (i, bs'))
+    → (Dialect-is64Bit d ≡ false → h.v4 ≡ 0)
+      × ((s' : DecodeState) × ((bs'1 : List Byte) × run
+                (Decoder.firstFit (linesAt (Head.opcodeKey h) h.encoding))
+                (record {
+                  dialect = d;
+                  head = h;
+                  tuple = DecodeM.TupleType-unscaled;
+                  address = none;
+                  unused = Decoder.Head-setFields h;
+                })
+                bs
+              ≡ some ((i, s'), bs'1)))
+unfolding Decoder.afterHead Parser-feed run
+byLine_of d h bs e =
+    by_cases (Decoder.Head-isUdWithOperand h) (λ u. none_ne (simp u at e))
+      λ u.
+        let (x, r) = of_bind _ _ (simp (u, Parser-feed_bind, Parser-feed_unlessOmitted) at e) in
+        let (high, y) = strict _ bs r.0 in (high, (y.0, (y.1.0, y.1.1 ∙ grind_qf r.1)))
 
-written_if :
-    (c sib : Bool) (x y : Option RmBytes) (b : Byte) (bs rest : List Byte) {p q : Type 0}
-    (form rm : Nat)
-    → Written x (b ∷ bs) rest p form 4
-    → Written y bs rest q form rm
-    → Written (if c || sib then x else y) (b ∷ bs) rest (p × (sib ≡ true)) form 4
-written_if false false x y b bs rest form rm v w =
-    Written-weaken bs y (b ∷ bs) rest form rm 4 w omega λ k. absurd (cc k.1)
-written_if _ _ x y b bs rest form rm v w =
-    Written-weaken (b ∷ bs) x (b ∷ bs) rest form 4 4 v omega λ k. (k.0, refl)
+pub mem_linesAt : (key : Nat) {e : Encoding} {x : Variant × DecodeM Instr} (m : x ∈ linesAt key e)
+    → (l : Line) × (l ∈ lines
+        × (x.0 ∈ l.variants
+            × (x.0.encoding ≡ e × (x.1 ≡ l.read × (l.first ≤ key × key < l.first + l.count)))))
+unfolding linesAt spans
+mem_linesAt key {x} m =
+    let (l, a) = of_flatMap _ _ (rw (rowsAt_eq key) at m) in
+    let (v, b) = of_map _ _ a.1 in
+    let is : x.0 ≡ v = λ i. (b.1 i).0 in
+    let (near, within) = mem_filter (spans key) lines a.0 in
+    let (hv, en) = mem_filter _ _ b.0 in
+    (l, (near, (subst (◌∈ l.variants) (sym is) hv,
+      (ap (λ (u : Variant). u.encoding) is ∙ eq_of_beq _ _ en, (λ i. (b.1 i).1, grind_qf)))))
 
-pub noIndex_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (disp : Bits 64) (s' : DecodeState)
-    (rest : List Byte) (how : Writing)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → (b : Byte) (noBase long : Bool) → Tidy s.head
-    → Modest s m how
-    → (Bits.field m 6 2 == 0 && Bits.field b 0 3 == 5) ≡ noBase
-    → run (displacement noBase 32) s bs ≡ some ((disp, s'), rest)
-    → Written
-        (address32 long how disp
-          (AddrOrigin.regs (baseFrom noBase (Bits.field b 0 3 + s.head.b)) none))
-        (b ∷ bs)
-        rest
-        ((how.least ≡ Bits.field m 6 2) × (how.sib ≡ true))
-        (Bits.field m 6 2)
-        4
-unfolding baseFrom address32
-noIndex_complete s bs m disp s' rest how hm r sc b false long t ok nb e =
-    rw ((gpr_parts _ _ (field_lt b 0) t.b).0) (
-      written_if (Bits.field b 0 3 == 4) how.sib _ _ b bs rest _ _
-        (withSib_complete s bs m disp s' rest how hm r sc b false t ok nb e Scale.x1 4)
-        (based_complete s bs m disp s' rest how hm r sc 32 _ 5 width32 ok nb e (Bits.field b 0 3)
-          []))
-noIndex_complete s bs m disp s' rest how hm r sc b true long t ok nb e =
-    written_if long how.sib _ _ b bs rest _ _
-      (withSib_complete s bs m disp s' rest how hm r sc b true t ok nb e Scale.x1 4)
-      (baseless_complete s bs m disp s' rest hm 32 omega (eq_of_beq _ 0 (and_left _ _ nb)) e 5 [])
-
-indexed32 : (long : Bool) (how : Writing) (disp : Bits 64) (base : Option Gpr) (i : Index)
-    → (i.reg == rsp) ≡ false
-    → address32 long how disp (AddrOrigin.regs base (some i))
-      ≡ withSib how i.scale (Gpr-number i.reg) disp base
-unfolding address32
-indexed32 long how disp none i c = rw c
-indexed32 long how disp (some r) i c = rw c
-
-pub sib_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress) (how : Writing)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → Tidy s.head
-    → Bits.field m 0 3 ≡ 4
-    → Modest s m how
-    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
-    → Written
-        (address32 (Dialect-is64Bit s.dialect) how A.disp (originOf s.head.x4 A))
-        bs rest
-        ((how.least ≡ Bits.field m 6 2) × (how.sib ≡ true))
-        (Bits.field m 6 2)
-        4
-unfolding originOf
-sib_complete s bs m s' rest A how hm r sc t n ok e =
-    let (b, (tail, (l, (a, q)))) = readSib s bs m s' rest A hm n e in
-    let long = Dialect-is64Bit s.dialect in
-    let reg = Gpr-ofNumber (Bits.field b 3 3 + s.head.x + s.head.x4) in
-    subst
-      (λ x.
-        Written (address32 long how A.disp (originOf s.head.x4 x)) bs rest
-          ((how.least ≡ Bits.field m 6 2) × (how.sib ≡ true)) (Bits.field m 6 2) 4)
-      (sym q)
-      (by_cases (reg == rsp)
-        (λ c. rw (l, c) (noIndex_complete s tail m A.disp s' rest how hm r sc b _ long t ok refl a))
-        λ c.
-          rw (l, c, indexed32 long how A.disp _ (record { reg = reg; scale = A.scale }) c)
-            (Written-weaken (b ∷ tail) _ (b ∷ tail) rest _ _ _
-              (withSib_complete s tail m A.disp s' rest how hm r sc b _ t ok refl a A.scale
-                (Gpr-number reg))
-              omega λ k. (k.0, refl)))
-
-no_index : (noBase long : Bool) (x4 n : Nat) (scale : Scale) (disp : Bits 64)
-    → let origin = originOf x4 (parts (noBase && long) (baseFrom noBase n) none scale disp) in
-      (baseOf origin ≡ baseFrom noBase n)
-      × (Option.getD (Option.map Gpr-number (indexOf origin)) 0 < 8)
-unfolding originOf baseOf indexOf baseFrom
-no_index true true x4 n scale disp = (refl, omega)
-no_index _ _ x4 n scale disp = (refl, omega)
-
-index_within : (low x x4 : Nat) (base : Option Gpr) (scale : Scale) (disp : Bits 64)
-    → low < 8
-    → (x ≡ 0) ⊎ (x ≡ 8)
-    → (x4 ≡ 0) ⊎ (x4 ≡ 16)
-    → Within
-        (Option.getD
-          (Option.map Gpr-number
-            (indexOf (originOf x4 (parts false base (some (low + x)) scale disp))))
-          0)
-        (x + x4)
-unfolding originOf indexOf
-index_within low x x4 base scale disp l p q =
-    let sum : low + x + x4 ≡ low + (x + x4) = omega in
-    by_cases (Gpr-ofNumber (low + x + x4) == rsp) (λ c. rw c (within_low 0 omega (x + x4)))
-      λ c. rw (c, sum) ((gpr_parts low (x + x4) l omega).1)
-
-pub address32_within :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress)
-    → s.head.modrm ≡ some m
-    → Tidy s.head
-    → run modrmAddress32 s bs ≡ some ((A, s'), rest)
-    → (s' ≡ s)
-      × ((baseOf (originOf s.head.x4 A) ≡ A.base)
-          × (Within (Option.getD (Option.map Gpr-number A.base) 0) s.head.b
-              × Within
-                  (Option.getD (Option.map Gpr-number (indexOf (originOf s.head.x4 A))) 0)
-                  (s.head.x + s.head.x4)))
-unfolding originOf baseOf
-address32_within s bs m s' rest A hm t e =
-    let P : ModrmAddress → Type 0 = λ x.
-      (baseOf (originOf s.head.x4 x) ≡ x.base)
-      × (Within (Option.getD (Option.map Gpr-number x.base) 0) s.head.b
-          × Within (Option.getD (Option.map Gpr-number (indexOf (originOf s.head.x4 x))) 0)
-              (s.head.x + s.head.x4)) in
-    by_cases (Bits.field m 0 3 == 4)
-      (λ c.
-        let (b, (tail, (l, (a, q)))) = readSib s bs m s' rest A hm (eq_of_beq _ 4 c) e in
-        (displacement_state s tail m _ 32 _ hm a,
-          subst P (sym q) (refl, (base_within _ _ _ (field_lt b 0) t.b,
-            index_within _ _ _ _ A.scale A.disp (field_lt b 3) t.x t.x4))))
-      λ c.
-        let (a, q) = read32 s bs m s' rest A hm grind_qf e in
-        let noBase = Bits.field m 6 2 == 0 && Bits.field m 0 3 == 5 in
-        let k =
-          no_index noBase (Dialect-is64Bit s.dialect) s.head.x4 (Bits.field m 0 3 + s.head.b)
-            A.scale A.disp in
-        (displacement_state s bs m _ 32 _ hm a,
-          subst P (sym q) (k.0, (base_within noBase _ _ (field_lt m 0) t.b, within_low _ k.1 _)))
-
-pub address_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → (size : Size16Up) → Tidy s.head
-    → (size ≡ b16 → s.head.x4 ≡ 0)
-    → run (addressParser size) s bs ≡ some ((A, s'), rest)
-    → (sib : Bool)
-    → let origin = originOf s.head.x4 A in
-      (s' ≡ s)
-      × ((baseOf origin ≡ A.base)
-          × (Within (RmField-baseNumber (mem origin A.disp sib)) s.head.b
-              × (Within (RmField-indexNumber (mem origin A.disp sib)) (s.head.x + s.head.x4)
-                  × ((how : Writing)
-                      → Modest s m how
-                      → Written
-                          (addressBytes (Dialect-is64Bit s.dialect) size how A.disp origin)
-                          bs rest
-                          (Exact m how)
-                          (Bits.field m 6 2)
-                          (Bits.field m 0 3)))))
-unfolding addressBytes addressParser RmField-baseNumber RmField-base RmField-indexNumber
-address_complete s bs m s' rest A hm r sc b16 t x4 e sib =
-    let (base, (b, (x, w))) = address16_complete s bs m s' rest A hm r sc e in
-    simp (x4 refl) (displacement_state s bs m _ 16 _ hm (read16 s bs m s' rest A hm e).0, (base,
-      (rw base (within_low _ b _), (within_low _ x _,
-      λ how ok. Written-weaken bs _ bs rest _ _ _ (w how ok) omega λ k. (k.0, refl)))))
-address_complete s bs m s' rest A hm r sc _ t x4 e sib =
-    let (q, (base, (b, x))) = address32_within s bs m s' rest A hm t e in
-    (q, (base, (rw base b, (x,
-      λ how ok.
-        by_cases (Bits.field m 0 3 == 4)
-          (λ c.
-            let n = eq_of_beq _ 4 c in
-            Written-weaken bs _ bs rest _ _ _ (sib_complete s bs m s' rest A how hm r sc t n ok e)
-              omega λ k. ((k.0, k.1 ∙ c), sym n))
-          λ c.
-            Written-weaken bs _ bs rest _ _ _
-              (noSib_complete s bs m s' rest A how hm r sc t grind_qf ok e) omega
-              λ k. (k.0, refl)))))
-
-vsib_index : (low x : Nat) → low < 8 → (x ≡ 0) ⊎ (x ≡ 8) → (low + x < 16) × Within (low + x) x
-unfolding bit3 bit4
-vsib_index low x l p = omega
-
-pub vsib_complete :
-    (s : DecodeState) (bs : List Byte) (m : Byte) (s' : DecodeState) (rest : List Byte)
-    (A : ModrmAddress)
-    → s.head.modrm ≡ some m
-    → Bits.field m 6 2 ≢ 3
-    → dispScale s.head s.tuple ∈ scales
-    → (size : Size16Up) → Tidy s.head
-    → size ≢ b16
-    → Bits.field m 0 3 ≡ 4
-    → run (addressParser size) s bs ≡ some ((A, s'), rest)
-    → (scale : Scale) (index : Nat)
-    → (s' ≡ s)
-      × (Within (RmField-baseNumber (vsib A.base index scale A.disp)) s.head.b
-          × ((Option.getD A.index 0 < 16)
-              × (Within (Option.getD A.index 0) s.head.x
-                  × ((how : Writing)
-                      → Modest s m how
-                      → Written
-                          (withSib how scale index A.disp A.base)
-                          bs rest
-                          (how.least ≡ Bits.field m 6 2)
-                          (Bits.field m 6 2)
-                          (Bits.field m 0 3)))))
-unfolding addressParser RmField-baseNumber RmField-base
-vsib_complete s bs m s' rest A hm r sc b16 t wide n e scale index = absurd (wide refl)
-vsib_complete s bs m s' rest A hm r sc _ t wide n e scale index =
-    let (b, (tail, (l, (a, q)))) = readSib s bs m s' rest A hm n e in
-    let noBase = Bits.field m 6 2 == 0 && Bits.field b 0 3 == 5 in
-    let base : A.base ≡ baseFrom noBase (Bits.field b 0 3 + s.head.b) = λ i. (q i).base in
-    let x : A.index ≡ some (Bits.field b 3 3 + s.head.x) = λ i. (q i).index in
-    let k = vsib_index _ _ (field_lt b 3) t.x in
-    rw (n, l, x, base) (displacement_state s tail m _ 32 _ hm a,
-        (base_within noBase _ _ (field_lt b 0) t.b, (k.0, (k.1,
-        λ how ok.
-          withSib_complete s tail m A.disp s' rest how hm r sc b noBase t ok refl a scale index))))
-
-pub short_of_b16 : (d : Dialect) (p : Bool) → addressSizeOf d p ≡ b16 → Dialect-is64Bit d ≡ false
-unfolding addressSizeOf Dialect-is64Bit Mode.is64Bit Mode.codeSize
-short_of_b16 d p = grind_qf
-
-pub long_of_b64 : (d : Dialect) (p : Bool) → addressSizeOf d p ≡ b64 → Dialect-is64Bit d ≡ true
-unfolding addressSizeOf Dialect-is64Bit Mode.is64Bit Mode.codeSize
-long_of_b64 d p = grind_qf
+pub complete_of :
+    {forms : Instr → List Form} (d : Dialect) (bs : List Byte) {i : Instr}
+    (h : Every (Covers forms) lines) (e : decodeBytes d bs ≡ some i)
+    → (f : Form) × (f ∈ forms i × Option.isSome (Form.bytes 0 d f) ≡ true)
+unfolding decodeBytes Decoder.decode Spot-hasModrm
+complete_of d bs {i} h e =
+    let (e, len) = (Parser-run_upTo _ maxLength bs i).0 e in
+    let ((hd, rest), (hp, e)) =
+      of_bind _ _
+        (simp (Parser-feed_bind, Parser-feed_unlessOmitted) at ((Parser-run_iff _ bs i).0 e)) in
+    let (ps, room) = parsed d hd bs rest maxLength hp in
+    let (high, (_, (_, e))) = byLine_of d hd rest e in
+    let m = Option.getD hd.modrm (Option.getD (List.head? rest) (0 # 8)) in
+    let (x, s, s', cs, cs', first, t, e) =
+      firstFit_at {d = d} {h = hd} {m = m} _
+        (record {
+          dialect = refl;
+          head = refl;
+          tuple = refl;
+          fresh = λ _. refl;
+          modrm = grind_qf;
+          room = omega;
+        })
+        e in
+    let (mem, holds) = find_mem _ _ first in
+    let (l, (hl, (hv, (en, (read, key))))) = mem_linesAt _ mem in
+    let w : Seen = record {
+      d = d;
+      h = hd;
+      v = x.0;
+      m = m;
+      parsed = ps;
+      high = high;
+      encoding = en;
+      holds = λ c a. all_mem (test d hd m) a holds;
+      scale = scaled_mem _ hd (all_mem _ hv (all_mem _ hl lines_scaled));
+      first = (x.1, first);
+    } in
+    (h.all l hl).out w (record { variant = hv; key = key }) s cs i s' cs' t
+      (ap (λ p. run p s cs) (sym read) ∙ e)

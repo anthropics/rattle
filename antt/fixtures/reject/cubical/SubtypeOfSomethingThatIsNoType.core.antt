@@ -1,13 +1,11 @@
--- expect: reject [ExpectedType] bad
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- "a subtype's base" is one of the places where the checker judges Γ ⊢ A type (docs/kernel/cubical.md, a system of types).
--- y is an element of Two and no type. The face 0 = 1 never holds, so no partial element is checked against it.
--- Twin: accept/cubical/SubtypeOfSomethingThatIsNoTypeTwin.
+-- Two cubical subtypes of one type on one cofibration are equal only if their partial elements are, under every face
+-- (docs/kernel/theory.md, J8 (d) and L2). These differ where i = 1.
+-- Accepted with components that are equal under their faces:
+-- accept/cubical/SubtypesDifferInTheSecondComponentTwin.core.antt.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
-
-bad : (y : Two) (x : Sub y [0 = 1 ↦ []]) → Two
-bad = λ y x. y
+bad : (A : Type 0) (x y w : A) (i : 𝕀) →
+  Sub A [i = 0 ∨ i = 1 ↦ [i = 0 ↦ x | i = 1 ↦ y]] → Sub A [i = 0 ∨ i = 1 ↦ [i = 0 ↦ x | i = 1 ↦ w]]
+bad = λ A x y w (i : 𝕀) s. s

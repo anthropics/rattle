@@ -1,10 +1,9 @@
 -- expect: accept
--- theory: J4.i, J4.e, J4.β, C3.1
+-- theory: J5.i, J5.e, J5.β, J9.s4
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row J4: abstraction over a cofibration, application to one, and β. On the
--- right (φ ∧ ψ) ∨ ψ is spelled ψ: the two are equal (C3).
+-- docs/kernel/theory.md, row J5: abstraction over a proof, application to * where φ is true, and
+-- β.
 
-row : (A : Type 0) (g : 𝔽 → 𝔽 → A) (φ ψ : 𝔽) →
-  Path A ((the (𝔽 → A) (λ (α : 𝔽). g α (α ∨ ψ))) (φ ∧ ψ)) (g (φ ∧ ψ) ψ)
-row = λ A g (φ ψ : 𝔽). ⟨_⟩ g (φ ∧ ψ) ψ
+row : (φ : 𝔽) (A : Type 0) (a : A) → [φ] → Path A ((the ([φ] → A) (λ [φ]. a)) *) a
+row = λ (φ : 𝔽) A a. λ [φ]. ⟨_⟩ a

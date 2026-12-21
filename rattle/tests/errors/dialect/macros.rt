@@ -1,19 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+  --> macros.rt:12:36
+   |
+12 |             fn $name<T>(_value: T) {}
+   |                                    ^^
+note: in the macro call at macros.rt:19:1
+   |
+19 | crate::discarder!(refused);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-// A macro in the Rust dialect gets no implicit `Drop` when a Rattle module calls it.
-
-mod ported {
-    #![dialect(Rust)]
-
-    #[macro_export]
-    macro_rules! discarder {
-        ($name:ident) => {
-            fn $name<T>(_value: T) {}
-        };
-    }
-
-    discarder!(accepted);
-}
-
-crate::discarder!(refused);
+found 1 error

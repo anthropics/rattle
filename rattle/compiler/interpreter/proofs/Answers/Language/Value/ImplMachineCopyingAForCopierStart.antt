@@ -2,62 +2,80 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplMachineCopyingAForCopierStart {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+mod Machine {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Symbols
+pub mod Statics
+pub mod Freeze
+from Prim.Native.Nat use ◌+◌, ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.interpreter.crate.needs {𝓁} as goal
-from Rattle.interpreter.specs.Copying {𝓁} use IsCopying
-from Rattle.interpreter.specs.Lemmas.Copies {𝓁} use copies_all, copies_next
-from Rattle.stack.specs.Lemmas.Contracts use lift
-from RattleLemmas.Proofs.Rules use elements
-from std.Path use refl
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
 
-pub language-value-impl-Machine-Copying-a-for-Copier-start-returns-in-Fields :
-    goal.language-value-impl-Machine-Copying-a-for-Copier-start-returns-in-Fields-goal
-language-value-impl-Machine-Copying-a-for-Copier-start-returns-in-Fields known =
-    grind (usual, elements)
+pub machine-impl-Machine-a-add_thread-returns-clause-holds :
+    goal.machine-impl-Machine-a-add_thread-returns-clause-holds-goal
+machine-impl-Machine-a-add_thread-returns-clause-holds known = grind (usual, common_steps)
 
-pub language-value-impl-Machine-Copying-a-for-Copier-start-loop-whole-preserved :
-    goal.language-value-impl-Machine-Copying-a-for-Copier-start-loop-whole-preserved-goal
-language-value-impl-Machine-Copying-a-for-Copier-start-loop-whole-preserved known =
-    let whole = record known.args.whole { copies = known.loop-whole.whole-copies } in
-    let so_far = known.loop-whole.invariant.1 in
-    let field = known.in-Some.field-0.now in
-    let got = rw known.in-Some.is at known.get.ensures.value in
-    let one_more : IsCopying whole 1 = record {
-      within = grind_qf;
-      fit = so_far.fit;
-      settled = so_far.settled;
-    } in
-    (refl,
-      copies_next whole known.borrow-push.new field known.in-Done.field-0 one_more
-        known.push.ensures.value (known.len.result, grind_qf,
-          grind_qf (bridge.element_is known.deref.result.now known.len.result field field got.1))
-        (rw known.in-Done.is at known.begin_copy.ensures.value))
+pub machine-impl-Machine-a-choose_thread-loop-id-preserved :
+    goal.machine-impl-Machine-a-choose_thread-loop-id-preserved-goal
+machine-impl-Machine-a-choose_thread-loop-id-preserved known =
+    loops.ranged_at (known.loop-id.id + 1) (grind usual)
+      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
 
-pub language-value-impl-Machine-Copying-a-for-Copier-start-returns :
-    goal.language-value-impl-Machine-Copying-a-for-Copier-start-returns-goal
-language-value-impl-Machine-Copying-a-for-Copier-start-returns known = record {
-  goes =
-      let (same, so_far) =
-        (simp (known.len.ensures.value, known.end-self) at
-          (bridge.beside known.len.result known.loop-whole.invariant)).0 in
-      let within = so_far.within in
-      bridge.but known.len.result (
-        simp (known.len.ensures.value, known.end-self)
-          (rw same (
-              lift (
-                copies_all
-                  (record known.args.whole {
-                    ty = known.args.whole.ty;
-                    variant = known.args.whole.variant;
-                    fields = known.args.whole.fields;
-                    repeats = known.args.whole.repeats;
-                    held = known.args.whole.held;
-                    copies = known.loop-whole.whole-copies;
-                  })
-                  so_far grind)),
-            refl));
-  shrinks = grind_qf;
-}
+pub machine-impl-Machine-a-first_call-loop-ty-preserved :
+    goal.machine-impl-Machine-a-first_call-loop-ty-preserved-goal
+machine-impl-Machine-a-first_call-loop-ty-preserved known = grind (usual, common_steps)
+
+pub machine-impl-Machine-a-start-loop-item-preserved :
+    goal.machine-impl-Machine-a-start-loop-item-preserved-goal
+machine-impl-Machine-a-start-loop-item-preserved known =
+    let item-loop = known.loop-item.invariant in
+    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step item-loop item-steps grind_qf
+
+pub machine-impl-Machine-a-swap_view-returns-clause-holds :
+    goal.machine-impl-Machine-a-swap_view-returns-clause-holds-goal
+machine-impl-Machine-a-swap_view-returns-clause-holds known = grind (usual, elements)
+
+pub machine-impl-Machine-a-take_turn-step-requires-clause-holds :
+    goal.machine-impl-Machine-a-take_turn-step-requires-clause-holds-goal
+machine-impl-Machine-a-take_turn-step-requires-clause-holds known = grind (usual, elements)
+
+pub machine-impl-Machine-a-take_turn-start_spawned-requires :
+    goal.machine-impl-Machine-a-take_turn-start_spawned-requires-goal
+machine-impl-Machine-a-take_turn-start_spawned-requires known = grind (usual, elements)
+
+pub machine-impl-Machine-a-take_turn-loop-self-preserved :
+    goal.machine-impl-Machine-a-take_turn-loop-self-preserved-goal
+machine-impl-Machine-a-take_turn-loop-self-preserved known =
+    loops.ranged_at (known.loop-self.for-counter + 1) (grind usual)
+      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
+
+pub machine-impl-Machine-a-take_turn-swap_view-2-requires-clause-holds :
+    goal.machine-impl-Machine-a-take_turn-swap_view-2-requires-clause-holds-goal
+machine-impl-Machine-a-take_turn-swap_view-2-requires-clause-holds known = grind (usual, elements)
+
+pub machine-impl-Thread-a-call-returns : goal.machine-impl-Thread-a-call-returns-goal
+machine-impl-Thread-a-call-returns known = grind (usual, common_steps)
+
+pub machine-impl-Thread-a-return_value-finish_call-requires :
+    goal.machine-impl-Thread-a-return_value-finish_call-requires-goal
+machine-impl-Thread-a-return_value-finish_call-requires known = grind (usual, elements)
+
+pub machine-impl-Thread-a-return_value-returns :
+    goal.machine-impl-Thread-a-return_value-returns-goal
+machine-impl-Thread-a-return_value-returns known = grind (usual, elements)
+
+pub machine-impl-Thread-a-step-call-requires : goal.machine-impl-Thread-a-step-call-requires-goal
+machine-impl-Thread-a-step-call-requires known = search bounds
+
+pub machine-impl-Thread-a-step-return_value-requires :
+    goal.machine-impl-Thread-a-step-return_value-requires-goal
+machine-impl-Thread-a-step-return_value-requires known = search bounds
+
+pub machine-impl-Thread-a-step-returns : goal.machine-impl-Thread-a-step-returns-goal
+machine-impl-Thread-a-step-returns known = search bounds

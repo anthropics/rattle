@@ -1,176 +1,174 @@
--- Copyright (c) 2022 Eric Rodriguez. All rights reserved.
+-- Copyright (c) 2024 Violeta Hernández Palacios. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Rodriguez
+-- Authors: Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # `SuccOrder` and `PredOrder` of `Fin n`
+-- # Initial segments and successors
 --
--- In this file, we show that `Fin n` is both a `SuccOrder` and a `PredOrder`. Note that they are
--- also archimedean, which follows from the general result for well-orderings.
+-- We establish some connections between initial segment embeddings and successors and predecessors.
 
-from mathlib.Base.Solve use atoms, atomₛ, by_denial
-from mathlib.Instances.Parts.Data use basics, boolean_algebras, fins
-use mathlib.Order.BoundedOrder.Basic.IsMax
-use mathlib.Order.BoundedOrder.Basic.IsMin
-from mathlib.Order.Fin.Basic use Fin-coheyting_algebra, Fin-heyting_algebra
-from mathlib.Order.Max use IsMax, IsMin
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+from mathlib.Instances.Parts.Order use orders
+use mathlib.Order.Cover.OrdConnected
+use mathlib.Order.Cover.WCovBy
+from mathlib.Order.Defs.PartialOrder use PartialOrder, ◌⋖◌, ◌⩿◌
+use mathlib.Order.Hom.Basic.RelEmbedding
+from mathlib.Order.InitialSeg use
+    InitialSeg-coded, InitialSeg-embedding_like, InitialSeg-fun_like, InitialSeg-fun_like-coe, ◌≺i◌,
+    ◌≼i◌
+from mathlib.Order.Max use NoMaxOrder, NoMinOrder
+from mathlib.Order.RelClasses use is_trans_lt
+from mathlib.Order.RelIso.Basic use RelEmbedding-fun_like-coe
+use mathlib.Order.SuccPred as Up
 from mathlib.Order.SuccPred.Basic use PredOrder, SuccOrder
-use mathlib.Order.SuccPred.Basic.Order
-use mathlib.Order.SuccPred.Basic.PredOrder
-use mathlib.Order.SuccPred.Basic.SuccOrder
-from mathlib.Prelude.Algebra use
-    Nat-Le-encodes, Nat-has_add, Nat-has_le, Nat-has_lt, Nat-ne_zero_succ
+use mathlib.Order.UpperLower.Basic.IsLowerSet
 from mathlib.Prelude.Base use
-    #', El, Fin, dec, dec_iff, in_all, in_eq, in_refl, obtain, out_eq, out_false, refl, subst⁻¹,
-    suc, zero, ℕ, ↔_refl, ⊥ᵖ, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌
-from mathlib.Prelude.Basic use SemilatticeInf-to_partial_order
-from mathlib.Solve.Omega use fin_arith, nat_arith
+    Coded, El-coded, El-encodes, dec, in_all₃, obtain, out_eq, out_ex, sym, Π_encodes, ⊥_mere, ◌<ᵖ◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌≡◌, ⟦◌⟧
 use std.Logic.Iff
-pub mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, elim0, last, succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use
-      cases_succ, cast_succ-lt_iff_succ-le, eq-succ_of_ne-zero, last_cases, last_cases-cast_succ,
-      last_cases-last, le-cast_succ_iff, lt_def, val-succ
-  pub from mathlib.Core.Prelude.Fin use law
-  pub from mathlib.Data.Fin.SuccPred.Fin use eq-cast_succ_of_ne-last
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDiv use zero-mod
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use Le
-  pub from mathlib.Algebra.Arithmetic.NatPrelude.Le use «unfold» as Le-unfold
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+mod CovBy where
+  pub from mathlib.Order.Cover.CovBy use lt
+  pub from mathlib.Order.SuccPred.Basic.CovBy use pred-eq, succ-eq
+pub mod InitialSeg where
+  pub from mathlib.Order.InitialSeg.InitialSeg use
+      IsLowerSet-range, IsMin-apply_iff, mem-range_of_rel
+  unfoldable pub from mathlib.Order.InitialSeg.InitialSeg use to_order_embedding
 
-pub mod Fin where
-  pub succ_order-le-succ : (a : Fin 0) → a ≤ elim0 a
-  succ_order-le-succ a = elim0 a
+mod Order where
+  pub from mathlib.Order.SuccPred.Basic.Order use CovBy-succ, pred, pred-CovBy, succ
+  pub from mathlib.Order.SuccPred.Limit.Order use IsSuccLimit, IsSuccPrelimit
 
-  pub succ_order-max_of_succ-le : (a : Fin 0) → elim0 a ≤ a → IsMax a
-  succ_order-max_of_succ-le a = elim0 a
+  pub mod IsSuccLimit where
+    pub from mathlib.Order.SuccPred.Limit.Order.IsSuccLimit use iff
 
-  pub succ_order-succ-le_of_lt : (a b : Fin 0) → a < b → elim0 a ≤ b
-  succ_order-succ-le_of_lt a _ = elim0 a
+  pub mod IsSuccPrelimit where
+    pub from mathlib.Order.SuccPred.Limit.Order.IsSuccPrelimit use fold, «unfold»
 
-  pub succ_order-lt_iff_succ-le : (n : ℕ) (i : Fin (n + 1))
-      → ¬ IsMax i
-      → (j : Fin (n + 1)) → i < j ↔ last_cases (last n) succ i ≤ j
-  unfolding Nat.sub
-  succ_order-lt_iff_succ-le n _ hi _ =
-      obtain (eq-cast_succ_of_ne-last (simp IsMax.iff_eq-top at hi))
-        λ _ h. rw (← h) (simp (cast_succ-lt_iff_succ-le, last_cases-cast_succ) Iff.rfl)
+pub mod PrincipalSeg where
+  pub from mathlib.Order.InitialSeg.PrincipalSeg use mem-range_of_rel
 
-  pub succ_order-succ-eq_of_max :
-      (n : ℕ) (i : Fin (n + 1)) → IsMax i → last_cases (last n) succ i ≐ i
-  unfolding Nat.sub
-  succ_order-succ-eq_of_max n _ hi =
-      subst⁻¹ (λ i. last_cases (last n) succ i ≐ i) (simp IsMax.iff_eq-top at hi)
-        (in_eq last_cases-last)
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-  instance abbrev pub succ_order : {n : ℕ} → SuccOrder (Fin n)
-  succ_order {n} = elim n as (λ x. SuccOrder (Fin x)) [
-    | zero ↦ record {
-      succ = λ a. elim0 a;
-      le_succ' = succ_order-le-succ;
-      max_of_succ_le' = succ_order-max_of_succ-le;
-      succ_le_of_lt' = succ_order-succ-le_of_lt;
-    }
-    | suc n ↦
-        SuccOrder.of_core (λ i. last_cases {motive = λ _. Fin (n + 1)} (last n) succ i)
-          (succ_order-lt_iff_succ-le n) (succ_order-succ-eq_of_max n)
-  ]
+pub mod InitialSeg where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
+      ⦃oβ : PartialOrder β⦄ where
+    pub apply_CovBy_apply_iff : {a b : α} (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≼i λ (x₁ x₂ : β). x₁ <ᵖ x₂)
+        → ⟦ f ⟧ a ⋖ ⟦ f ⟧ b ↔ a ⋖ b
+    unfolding DFunLike.coe to_order_embedding RelEmbedding.order_embedding_of_lt_embedding
+    apply_CovBy_apply_iff f =
+        OrdConnected.apply_CovBy_apply_iff (to_order_embedding f)
+          (IsLowerSet.ord_connected (IsLowerSet-range f))
 
-  pub order_succ-eq : {n : ℕ} → Order.succ ≡ λ i. last_cases (last n) succ i
-  unfolding Order.succ
-  order_succ-eq = refl
+    pub apply_WCovBy_apply_iff :
+        {a b : α} (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≼i λ (x₁ x₂ : β). x₁ <ᵖ x₂)
+        → ⟦ f ⟧ a ⩿ ⟦ f ⟧ b ↔ a ⩿ b
+    apply_WCovBy_apply_iff f =
+        simp
+          (WCovBy.iff_eq-or-CovBy, apply_CovBy_apply_iff f, EmbeddingLike.apply_eq_iff_eq f, Iff.or)
+          Iff.rfl
 
-  pub order_succ_apply : {n : ℕ} (i : Fin (n + 1)) → Order.succ i ≡ last_cases (last n) succ i
-  unfolding Order.succ
-  order_succ_apply i = refl
+    pub map-succ :
+        ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ ⦃oβ' : SuccOrder β⦄
+        (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≼i λ (x₁ x₂ : β). x₁ <ᵖ x₂) (a : α)
+        → ⟦ f ⟧ (Order.succ a) ≡ Order.succ (⟦ f ⟧ a)
+    map-succ f a = sym (CovBy.succ-eq ((apply_CovBy_apply_iff f).1 (Order.CovBy-succ a)))
 
-  pub order_succ-last : (n : ℕ) → Order.succ (last n) ≡ last n
-  unfolding Order.succ
-  order_succ-last n = simp last_cases-last
+    pub map-pred :
+        ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ ⦃oβ' : PredOrder β⦄
+        (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≼i λ (x₁ x₂ : β). x₁ <ᵖ x₂) (a : α)
+        → ⟦ f ⟧ (Order.pred a) ≡ Order.pred (⟦ f ⟧ a)
+    map-pred f a = sym (CovBy.pred-eq ((apply_CovBy_apply_iff f).1 (Order.pred-CovBy a)))
 
-  pub order_succ-cast_succ : {n : ℕ} (i : Fin n) → Order.succ (cast_succ i) ≡ succ i
-  unfolding Order.succ
-  order_succ-cast_succ i = simp last_cases-cast_succ
+    mod _ {a : α} (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≼i λ (x₁ x₂ : β). x₁ <ᵖ x₂) where
+      pub IsSuccPrelimit-apply_iff : Order.IsSuccPrelimit (⟦ f ⟧ a) ↔ Order.IsSuccPrelimit a
+      unfolding Set.Unwrapᵖ Set.range ◌∈ᵖ◌
+      IsSuccPrelimit-apply_iff =
+          (λ h.
+              Order.IsSuccPrelimit.fold
+                λ b hb. Order.IsSuccPrelimit.unfold h (⟦ f ⟧ b) ((apply_CovBy_apply_iff f).1 hb),
+            λ h. Order.IsSuccPrelimit.fold λ b hb.
+              obtain (out_ex (mem-range_of_rel f (CovBy.lt hb))) λ c hc.
+                let e : ⟦ f ⟧ c ≡ b = out_eq hc in
+                Order.IsSuccPrelimit.unfold h c ((apply_CovBy_apply_iff f).0 (rw (← e) at hb)))
 
-  pub pred_order-pred-eq_of_min : (n : ℕ) (i : Fin (n + 1)) → IsMin i → cases (#' 0) cast_succ i ≐ i
-  unfolding cases induction induction-go
-  pred_order-pred-eq_of_min n _ hi =
-      subst⁻¹ (λ i. cases (#' 0) cast_succ i ≐ i) (simp IsMin.iff_eq-bot at hi) in_refl
+      pub IsSuccLimit-apply_iff : Order.IsSuccLimit (⟦ f ⟧ a) ↔ Order.IsSuccLimit a
+      IsSuccLimit-apply_iff = Iff.trans (Order.IsSuccLimit.iff _) (
+          Iff.trans (Iff.and (Iff.not (IsMin-apply_iff f)) IsSuccPrelimit-apply_iff)
+            (Iff.symm (Order.IsSuccLimit.iff a)))
 
-  instance abbrev pub pred_order : {n : ℕ} → PredOrder (Fin n)
-  pred_order {n} = elim n as (λ x. PredOrder (Fin x)) [
-    | zero ↦ record {
-      pred = λ a. elim0 a;
-      pred_le' = λ a. elim0 a;
-      min_of_le_pred' = λ a. elim0 a;
-      le_pred_of_lt' = λ a _. elim0 a;
-    }
-    | suc n ↦
-        PredOrder.of_core (λ i. cases {motive = λ _. Fin (n + 1)} (#' 0) cast_succ i)
-          (λ _ hi _.
-            obtain (eq-succ_of_ne-zero (simp (IsMin.iff_eq-bot {α = Fin (n + 1)} {a = _}) at hi))
-              λ (_ : Fin n) h. rw h (simp (cases_succ, le-cast_succ_iff) ↔_refl))
-          (pred_order-pred-eq_of_min n)
-  ]
+      pub map-IsSuccPrelimit : Order.IsSuccPrelimit a → Order.IsSuccPrelimit (⟦ f ⟧ a)
+      map-IsSuccPrelimit h = grind Up.InitialSeg.InitialSeg.IsSuccPrelimit-apply_iff
 
-  pub order_succ-lt_iff : {n : ℕ} {i j : Fin n} → Order.succ j < i ↔ j.val + 1 < i.val
-  unfolding ◌<ᵖ◌
-  order_succ-lt_iff {n = zero} {i} =
-      let l : Nat.Le (suc i.val) zero = dec (law i) in
-      absurd (out_false (
-        Nat.Le-unfold (suc i.val) zero l.out (λ m. zero ≡ᵖ m →ᵖ ⊥ᵖ) (in_all λ h. cc (out_eq h))
-          (λ _ _. in_all λ h. cc (out_eq h))
-        ⬝ in_refl))
-  order_succ-lt_iff {n = suc n} {i} {j} = dec_iff (
-      last_cases {motive = λ j. El (Order.succ j <ᵖ i ↔ᵖ j.val + 1 <ᵖ i.val)}
-        (rw order_succ-last
-          (by_denial (reify atomₛ) (grind only (nat_arith, fin_arith, atoms, lt_def, law i))))
-        (λ j'.
-          rw order_succ-cast_succ (
-            by_denial (reify atomₛ)
-              (grind only (nat_arith, fin_arith, atoms, lt_def, val-succ j'))))
-        j)
+      pub map-IsSuccLimit : Order.IsSuccLimit a → Order.IsSuccLimit (⟦ f ⟧ a)
+      map-IsSuccLimit h = grind Up.InitialSeg.InitialSeg.IsSuccLimit-apply_iff
 
-  pub order_pred-eq : {n : ℕ} → Order.pred {α = Fin (n + 1)} ≡ λ i. cases (#' 0) cast_succ i
-  unfolding Order.pred
-  order_pred-eq = refl
+pub mod PrincipalSeg where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
+      ⦃oβ : PartialOrder β⦄ where
+    pub apply_CovBy_apply_iff : {a b : α} (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≺i λ (x₁ x₂ : β). x₁ <ᵖ x₂)
+        → ⟦ f.to_rel_embedding ⟧ a ⋖ ⟦ f.to_rel_embedding ⟧ b ↔ a ⋖ b
+    unfolding DFunLike.coe
+    apply_CovBy_apply_iff {a} {b} f = InitialSeg.apply_CovBy_apply_iff (record {
+      to_rel_embedding = f.to_rel_embedding;
+      mem_range_of_rel'' = dec (in_all₃ λ a b. mem-range_of_rel f);
+    })
 
-  pub order_pred_apply : {n : ℕ} (i : Fin (n + 1)) → Order.pred i ≡ cases (#' 0) cast_succ i
-  unfolding Order.pred
-  order_pred_apply i = refl
+    pub apply_WCovBy_apply_iff :
+        {a b : α} (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≺i λ (x₁ x₂ : β). x₁ <ᵖ x₂)
+        → ⟦ f.to_rel_embedding ⟧ a ⩿ ⟦ f.to_rel_embedding ⟧ b ↔ a ⩿ b
+    unfolding DFunLike.coe
+    apply_WCovBy_apply_iff {a} {b} f = InitialSeg.apply_WCovBy_apply_iff (record {
+      to_rel_embedding = f.to_rel_embedding;
+      mem_range_of_rel'' = dec (in_all₃ λ a b. mem-range_of_rel f);
+    })
 
-  pub order_pred-zero : (n : ℕ) → Order.pred (#' {α = Fin (n + 1)} 0) ≡ #' 0
-  unfolding cases induction induction-go Order.pred
-  order_pred-zero n = refl
+    pub map-succ :
+        ⦃oα' : SuccOrder α⦄ ⦃nmoα : NoMaxOrder α⦄ ⦃oβ' : SuccOrder β⦄
+        (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≺i λ (x₁ x₂ : β). x₁ <ᵖ x₂) (a : α)
+        → ⟦ f.to_rel_embedding ⟧ (Order.succ a) ≡ Order.succ (⟦ f.to_rel_embedding ⟧ a)
+    unfolding DFunLike.coe
+    map-succ f a =
+        InitialSeg.map-succ
+          (record {
+            to_rel_embedding = f.to_rel_embedding;
+            mem_range_of_rel'' = dec (in_all₃ λ a b. mem-range_of_rel f);
+          })
+          a
 
-  pub order_pred-succ : {n : ℕ} (i : Fin n) → Order.pred (succ i) ≡ cast_succ i
-  unfolding cases induction induction-go Order.pred
-  order_pred-succ i = refl
+    pub map-pred :
+        ⦃oα' : PredOrder α⦄ ⦃nmoα : NoMinOrder α⦄ ⦃oβ' : PredOrder β⦄
+        (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≼i λ (x₁ x₂ : β). x₁ <ᵖ x₂) (a : α)
+        → ⟦ f ⟧ (Order.pred a) ≡ Order.pred (⟦ f ⟧ a)
+    map-pred f a = InitialSeg.map-pred _ _
 
-  pub lt-order_pred_iff : {n : ℕ} {i j : Fin n} → i < Order.pred j ↔ i.val + 1 < j.val
-  unfolding ◌<ᵖ◌
-  lt-order_pred_iff {n = zero} {i} =
-      let l : Nat.Le (suc i.val) zero = dec (law i) in
-      absurd (out_false (
-        Nat.Le-unfold (suc i.val) zero l.out (λ m. zero ≡ᵖ m →ᵖ ⊥ᵖ) (in_all λ h. cc (out_eq h))
-          (λ _ _. in_all λ h. cc (out_eq h))
-        ⬝ in_refl))
-  lt-order_pred_iff {n = suc n} {i} {j} =
-      cases {motive = λ j. i < Order.pred j ↔ i.val + 1 < j.val}
-        (rw order_pred-zero (
-          dec_iff (
-            by_denial (reify atomₛ)
-              (grind only (nat_arith, fin_arith, atoms, lt_def, Nat.zero-mod (n + 1))))))
-        (λ j'. rw order_pred-succ (
-          dec_iff (
-            by_denial (reify atomₛ)
-              (grind only (nat_arith, fin_arith, atoms, lt_def, val-succ j')))))
-        j
+    mod _ {a : α} (f : (λ (x₁ x₂ : α). x₁ <ᵖ x₂) ≺i λ (x₁ x₂ : β). x₁ <ᵖ x₂) where
+      pub IsSuccPrelimit-apply_iff :
+          Order.IsSuccPrelimit (⟦ f.to_rel_embedding ⟧ a) ↔ Order.IsSuccPrelimit a
+      unfolding DFunLike.coe
+      IsSuccPrelimit-apply_iff = InitialSeg.IsSuccPrelimit-apply_iff (record {
+        to_rel_embedding = f.to_rel_embedding;
+        mem_range_of_rel'' = dec (in_all₃ λ a b. mem-range_of_rel f);
+      })
 
-pub from Fin use succ_order as Fin-succ_order, pred_order as Fin-pred_order
+      pub IsSuccLimit-apply_iff : Order.IsSuccLimit (⟦ f.to_rel_embedding ⟧ a) ↔ Order.IsSuccLimit a
+      unfolding DFunLike.coe
+      IsSuccLimit-apply_iff = InitialSeg.IsSuccLimit-apply_iff (record {
+        to_rel_embedding = f.to_rel_embedding;
+        mem_range_of_rel'' = dec (in_all₃ λ a b. mem-range_of_rel f);
+      })
+
+      pub map-IsSuccPrelimit :
+          Order.IsSuccPrelimit a → Order.IsSuccPrelimit (⟦ f.to_rel_embedding ⟧ a)
+      map-IsSuccPrelimit h = grind Up.InitialSeg.PrincipalSeg.IsSuccPrelimit-apply_iff
+
+      pub map-IsSuccLimit : Order.IsSuccLimit a → Order.IsSuccLimit (⟦ f.to_rel_embedding ⟧ a)
+      map-IsSuccLimit h = grind Up.InitialSeg.PrincipalSeg.IsSuccLimit-apply_iff
 
 -- ── rulesets
-pub ruleset simps =
-    (Fin.order_pred-zero, Fin.order_pred-succ, Fin.order_succ-cast_succ, Fin.order_succ-last)
+pub ruleset simps = (InitialSeg.apply_CovBy_apply_iff, InitialSeg.apply_WCovBy_apply_iff,
+    InitialSeg.IsSuccPrelimit-apply_iff, InitialSeg.IsSuccLimit-apply_iff,
+    PrincipalSeg.IsSuccLimit-apply_iff, PrincipalSeg.IsSuccPrelimit-apply_iff,
+    PrincipalSeg.apply_WCovBy_apply_iff, PrincipalSeg.apply_CovBy_apply_iff)

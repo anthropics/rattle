@@ -2,90 +2,72 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplReaderExpectParameters {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod ImplReaderInstruction {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Code.Reading use both
-from Rattle.flat.specs.Lemmas.Existing.Filling use argument_pushed
-from Rattle.flat.specs.Lemmas.Readers.Code.Entering.Receiving use expects_more
-from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Naming use parameter_is_named
+from Rattle.flat.specs.Lemmas.Readers.Code.Giving.Rows use first_if
+from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Fitting use
+    agree, is_listed, is_orderly, opens_nothing_at, past_row
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.LargeLoops as loops
-from native.List use length-append
+from RattleLemmas.Proofs.Rules use bounds
 from std.List use [], ◌∷◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use refl, sym
 
-pub from_code-impl-Reader-expect_parameters-at-term-requires :
-    goal.from_code-impl-Reader-expect_parameters-at-term-requires-goal
-from_code-impl-Reader-expect_parameters-at-term-requires known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let (tables, latest) = position-holds.same.0 in
-    let same = position-holds.exists.1 in
-    let can = known.requires.inside in
-    rw (tables, latest, same)
-      (can, omega only (known.loop-position-test.is, can.is_readable.has_parameters))
+pub from_code-impl-Reader-instruction-act-requires-clause-exist :
+    goal.from_code-impl-Reader-instruction-act-requires-clause-exist-goal
+from_code-impl-Reader-instruction-act-requires-clause-exist known = grind_qf
 
-pub from_code-impl-Reader-expect_parameters-type_of-ty-requires-clause-named :
-    goal.from_code-impl-Reader-expect_parameters-type_of-ty-requires-clause-named-goal
-from_code-impl-Reader-expect_parameters-type_of-ty-requires-clause-named known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let (tables, latest) = position-holds.same.0 in
-    let same = position-holds.exists.1 in
-    (rw (tables, latest, same) known.requires.inside,
-      parameter_is_named known.loop-position.self known.loop-position.s known.loop-position.position
-        known.at-term.result known.at-term.ensures.same (rw same known.loop-position-test.is))
+pub from_code-impl-Reader-instruction-act-requires-clause-inside :
+    goal.from_code-impl-Reader-instruction-act-requires-clause-inside-goal
+from_code-impl-Reader-instruction-act-requires-clause-inside known =
+    (known.requires.inside.0, known.requires.inside.1)
 
-pub from_code-impl-Reader-expect_parameters-loop-position-preserved :
-    goal.from_code-impl-Reader-expect_parameters-loop-position-preserved-goal
-from_code-impl-Reader-expect_parameters-loop-position-preserved known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    loops.ranged_at (known.loop-position.position + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = record {
-        meaning =
-            rw (known.push.ensures.items, known.at.ensures.value, known.passing.ensures.meaning)
-              (expects_more _ _ (both known.borrow-type_of-2.new known.borrow-type_of.new)
-                known.at-term.result known.type_of-ty.result known.loop-position.position
-                position-holds.meaning known.at-term.ensures.meaning
-                known.type_of-ty.ensures.meaning);
-        exists =
-            let (expected, same, _) = position-holds.exists in
-            let (is_type, (looks, knows)) = known.type_of-ty.ensures.exists in
-            let pushed =
-              argument_pushed known.loop-position.self.l.arguments known.at.result _
-                (rw known.at.ensures.value is_type)
-                (rw known.at.ensures.value (known.passing.ensures.exists is_type))
-                (rw looks at known.push.ensures.items) in
-            (omega only (expected, pushed), rw (looks, same) refl, knows);
-        same =
-            let (same, counted) = position-holds.same in
-            let pushed = rw known.type_of-ty.ensures.exists.1.0 at known.push.ensures.items in
-            let later = known.type_of-ty.ensures.same in
-            ((later.0 ∙ same.0, later.1 ∙ same.1),
-              rw pushed
-                (omega only (counted, length-append known.loop-position.self.l.arguments [ _ ])));
-      };
-    })
+pub from_code-impl-Reader-instruction-value-requires-clause-exist :
+    goal.from_code-impl-Reader-instruction-value-requires-clause-exist-goal
+from_code-impl-Reader-instruction-value-requires-clause-exist known = grind_qf
 
-pub from_code-impl-Reader-expect_parameters-returns-clause-meaning :
-    goal.from_code-impl-Reader-expect_parameters-returns-clause-meaning-goal
-from_code-impl-Reader-expect_parameters-returns-clause-meaning known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let position-stays = position-loop.stays in
-    let all : known.loop-position.position ≡ known.args.self.old.code.parameter_count =
-      omega only
-        ((simp (known.end-s, known.end-self) at
-            (bridge.beside known.args.s.new known.loop-position-test.is)).0,
-          position-stays) in
-    bridge.but known.args.s.new (
-      simp (known.end-s, known.end-self)
-        (rw all at
-            ((simp (known.end-s, known.end-self) at
-                (bridge.beside known.args.s.new position-holds)).0
-              ).meaning,
+pub from_code-impl-Reader-instruction-value-requires-clause-inside :
+    goal.from_code-impl-Reader-instruction-value-requires-clause-inside-goal
+from_code-impl-Reader-instruction-value-requires-clause-inside known = known.requires.inside
+
+pub from_code-impl-Reader-instruction-returns-clause-meaning :
+    goal.from_code-impl-Reader-instruction-returns-clause-meaning-goal
+from_code-impl-Reader-instruction-returns-clause-meaning known =
+    elim known.if-gives_no_value.branch [
+      | inl way ↦ bridge.but (way.value-is 0) (
+          simp way.value-is
+            (first_if way.act.ensures.meaning λ _ (is_row, _). (is_row,
+                rw (← is_row)
+                  (sym (rw way.if-gives_no_value.is at known.gives_no_value.ensures.value))),
+              refl))
+      | inr way ↦ bridge.but (way.value-is 0) (
+          simp way.value-is
+            (first_if way.value.ensures.meaning λ _ is_leaf. (is_leaf,
+                rw (← is_leaf.0)
+                  (sym (rw way.if-gives_no_value.is at known.gives_no_value.ensures.value))),
+              refl))
+    ]
+
+pub from_code-impl-Reader-instruction-returns-clause-exists :
+    goal.from_code-impl-Reader-instruction-returns-clause-exists-goal
+from_code-impl-Reader-instruction-returns-clause-exists known =
+    elim known.if-gives_no_value.branch [ inl way ↦ search bounds | inr way ↦ search bounds ]
+
+pub from_code-impl-Reader-instruction-returns-clause-same :
+    goal.from_code-impl-Reader-instruction-returns-clause-same-goal
+from_code-impl-Reader-instruction-returns-clause-same known = elim known.if-gives_no_value.branch [
+  | inl way ↦
+      let ((fit, row, _), aimed, other) = known.requires.inside in
+      let old = known.args.self.old in
+      let (fits, values) = way.act.ensures.same in
+      bridge.but (way.value-is 0) (
+        simp way.value-is ((fits,
+            λ _.
+              past_row aimed (agree _ values) (omega only way.act.ensures.exists.1.1.1)
+                (opens_nothing_at old known.args.s.old _ _ row other)
+                (is_orderly old known.args.s.old fit.0.0) (is_listed old known.args.s.old _ _ row)),
           refl))
+  | inr way ↦
+      bridge.but (way.value-is 0) (simp way.value-is (grind_qf only way.value.ensures.same, refl))
+]

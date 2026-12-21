@@ -1,431 +1,532 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Control-flow clean-up: skips empty blocks, merges a block into its only predecessor, and removes
-//! unreachable blocks. Blocks are renumbered in reverse postorder, with those that stop the program
-//! last, so that they don't cut the live ranges of the rest. `check_reshape` checks the result.
+//! If-conversion: a branch around a few total instructions becomes a `Select`.
 
-ghost { from Rattle.ids.types use Run };
-ghost { from Rattle.mid.specs.Edges use case_count };
-ghost { from Rattle.mid.specs.Grown use RowsGrew, Sized };
+mod bounds;
+pub mod checked;
+mod costs;
+mod counting;
+pub mod folds;
+pub mod forks;
+pub mod idle;
+mod keys;
+mod loaded;
+mod machines;
+pub mod maps;
+pub mod nests;
+mod picking;
+mod predicted;
+pub mod recurrences;
+mod rests;
+mod running;
+mod savings;
+pub mod shared;
+mod states;
+mod worth;
+
+ghost { from Rattle.mid.specs.Grown use Sized, block_row };
 ghost { from Rattle.mid.specs.Shape use Within as Within_ };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS, LISTS };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS };
 ghost { from Rattle.mid.types use Term };
-ghost { from Rattle.mid_flow.specs.Flow use Linked };
-ghost { from Rattle.simplify.specs.Fitting use Fitting };
-ghost { from Rattle.simplify.specs.Kept use Good };
-ghost { from Rattle.simplify.specs.Moved use Forgotten, Noting };
+ghost { from Rattle.mid_flow.specs.Flow use Flowing, len_at };
+ghost { from Rattle.mid_flow.types use graph-Graph as Graph };
+ghost { from Rattle.simplify.specs.Bounds.Copying use OnlyListed };
 ghost {
-  from Rattle.simplify.specs.Bounds.Tidy use
-    ApartOk, CasesGo, Goes, Listed, Made, Renames, Short, ShortGraph, Shortened, TermOk, TidySized
+  from Rattle.simplify.specs.Flattening use
+    ChosenRow, CostFit, Flattened, Found, IsDiamond, OperandFit, PushedTo, Roomy, RowsFit, Shaped,
+    input_of, no_phi, no_run, rows_of
 };
+ghost { from Rattle.simplify.specs.Checks.Hoisting use Fit };
+ghost { from Rattle.simplify.specs.Kept use Good, Kept as Kept_, SsaBy };
+ghost { from Rattle.simplify.specs.View use Analyzed };
+ghost { from Rattle.simplify.types use analyses-Analyses as Analyses };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::blocks::is_empty;
-use crate::edit;
-use check_reshape::Origin;
-use ids::{Case, ENTRY, Label, Run};
+use crate::analyses::marks::Marks;
+use crate::analyses::{Analyses, marks};
+use crate::motion::hoist::writes_phi;
+use crate::ssa::roles::{Role, Roles};
+use crate::walk::threading::{COPIES, Copied, Copies};
+pub use bounds::spare;
+use costs::{MAX_COST, cost, selects};
+use counting::ends_in_count;
+pub use counting::spare_picks;
+pub use idle::spare_idle;
+use ids::{Label, Run};
 use machine::Width;
-use mid::{BLOCKS, Cond, Func, LISTS, Otherwise, Reg, Term, Test};
+use maps::Maps;
+use mid::{BLOCKS, BinOp, Func, INSTS, Inst, LaneOp, Operand, Reg, Term, Test};
 use mid_flow::graph::Graph;
+use mid_flow::loops::Loops;
 use mid_func::build;
-use mid_func::operand::{imm, reg};
-use support::run;
+use mid_func::lanes::shows_vector;
+use mid_func::operand::{reg, same};
+use picking::{ends_in_cheap_branch, picks_by_order, picks_numbers};
+use recurrences::Recurrences;
+pub use savings::has_slow_float;
+use worth::{arm_cost, keeps_branch, pays};
 
+/// A branch whose two arms lead to `merge`.
 #[derive(Drop)]
-pub struct Tables {
-    pub names: Names,
-    /// The rows to which the last tidying copied each block.
-    pub moved: [Run; BLOCKS],
+struct Diamond {
+    from: Label,
+    test: Test,
+    merge: Label,
+    yes: Arm,
+    no: Arm,
 }
 
+/// The instructions of an arm, and the run that holds its writes of the phi registers of `merge`.
+/// An arm that is a bare edge has no instructions, and the branching block holds its writes.
 #[derive(Drop)]
-pub struct Names {
-    /// Each block's simplified terminator, and the cases of those terminators.
-    pub terms: [Term; BLOCKS],
-    pub cases: [Case; LISTS],
-    pub renamed: [Label; BLOCKS],
-    /// The block is merged into its predecessor.
-    pub merged: [bool; BLOCKS],
-    /// No block is merged into this one in this tidying.
-    pub closed: [bool; BLOCKS],
+struct Arm {
+    body: Run,
+    inputs: Run,
 }
 
-impl Names {
-    /// Whether the block is stuck at its end, or jumps to one that is.
-    fn stops(&self, block: Label) -> bool {
-        match self.terms[block.id as usize % BLOCKS] {
-            Term::Stuck => true,
-            Term::Jump { to } => matches!(self.terms[to.id as usize % BLOCKS], Term::Stuck),
-            _ => false,
-        }
-    }
-
-    fn starts_chain(&self, block: Label, last: bool) -> bool {
-        let is_last = block.id != ENTRY.id && self.stops(block);
-        !self.merged[block.id as usize % BLOCKS] && is_last == last
-    }
-
-    fn relabel(&self, label: &mut Label)
-        requires { Renames self.now × (label.old.id < BLOCKS) }
-        ensures { label.new.id < BLOCKS }
-    {
-        *label = self.renamed[label.id as usize];
-    }
-}
-
-/// Writes the result to `spare`, the origin of each of its blocks to `origins`, and the rows to
-/// which it copied each block of `f` to `t.moved`.
-pub fn tidy(f: &Func, spare: &mut Func, g: &mut Graph, t: &mut Tables, origins: &mut [Origin])
-    requires { Good f.now × Sized spare.old × TidySized t.old × (length origins.old ≡ BLOCKS) }
-    ensures {
-        Sized spare.new
-        × TidySized t.new
-        × (length origins.new ≡ BLOCKS)
-        × Fitting f.now spare.new
-        × Noting f.now spare.new t.new.moved
-    }
-{
-    shorten(f, spare, g, &mut t.names);
-    edit::begin(f, spare);
-    name_chains(spare, g, &mut t.names, origins, false);
-    name_chains(spare, g, &mut t.names, origins, true);
-    forget(f, &mut t.moved);
-    for i in 0..g.norder {
-        let head = g.order[i];
-        if !t.names.merged[head.id as usize] {
-            chain(f, spare, g, &t.names, &mut t.moved, head);
-        }
-    }
-}
-
-fn forget(f: &Func, moved: &mut [Run])
-    requires { (f.now.nblocks ≤ BLOCKS) × (length moved.old ≡ BLOCKS) }
-    ensures { (length moved.new ≡ BLOCKS) × Forgotten f.now.nblocks moved.new }
-{
-    for b in 0..f.nblocks {
-        moved[b] = run::EMPTY;
-    }
-}
-
-/// Simplifies the terminators and computes their graph, using `spare` as a temporary function.
-fn shorten(f: &Func, spare: &mut Func, g: &mut Graph, t: &mut Names)
-    requires { Good f.now × Sized spare.old × Renames t.old }
-    ensures {
-        Sized spare.new
-        × Renames t.new
-        × Linked g.new
-        × Listed f.now.nblocks g.new
-        × ((c : ℕ) × Shortened f.now t.new c)
-    }
-{
-    build::clear(spare);
-    edit::name_blocks(f, spare);
-    for b in 0..f.nblocks {
-        t.terms[b] = shortened(f, spare, f.blocks[b].term);
-        spare.blocks[b].term = t.terms[b];
-        t.closed[b] = leads_far(f, &f.blocks[b].term, &t.terms[b]);
-    }
-    for k in 0..spare.ncases {
-        t.cases[k] = spare.cases[k];
-    }
-    g.fill(spare);
-}
-
-/// Three times this must not exceed the number of empty blocks that `check_reshape` follows.
-const MAX_SKIPPED: u32 = 12;
-
-/// The target of an edge after skipping empty blocks that only jump.
-pub fn past_empty(f: &Func, to: Label) -> Label
-    requires { Good f.now × Goes f.now.nblocks to }
-    ensures { Goes f.now.nblocks result }
-{
-    let mut at = to;
-    let mut steps = 0;
-    while steps < MAX_SKIPPED && is_empty(f, at) {
-        match f.blocks[at.id as usize].term {
-            Term::Jump { to: next } => at = next,
-            _ => return at,
-        }
-        steps += 1;
-    }
-    at
-}
-
-/// Whether a test became a jump with empty blocks left after three skips. `check_reshape` follows
-/// only so many from a test, and any number from a jump.
-fn leads_far(f: &Func, old: &Term, new: &Term) -> bool
-    requires { Good f.now }
-{
-    let Term::Jump { to } = *new else {
-        return false;
-    };
-    if matches!(*old, Term::Jump { .. }) || to.id == ENTRY.id || to.id as usize >= f.nblocks {
-        return false;
-    }
-    let far = past_empty(f, past_empty(f, to));
-    is_empty(f, far) && matches!(f.blocks[far.id as usize].term, Term::Jump { .. })
-}
-
-pub fn is_stuck(f: &Func, b: Label) -> bool
+/// The successor of a block with one predecessor and one successor, else the block itself.
+fn after(f: &Func, g: &Graph, b: Label) -> Label
     requires { Good f.now × (b.id < f.now.nblocks) }
-{
-    match f.blocks[b.id as usize].term {
-        Term::Stuck => is_empty(f, b),
-        _ => false,
+    ensures {
+        (result ≡ b) ⊎ (((block_row f.now b.id).term ≡ Term.Jump result) × (len_at g.now b.id ≡ 1))
     }
+{
+    if let Term::Jump { to } = f.blocks[b.id as usize].term {
+        if g.npreds(b) == 1 {
+            return to;
+        }
+    }
+    b
 }
 
-fn shortened(f: &Func, spare: &mut Func, term: Term) -> Term
-    requires {
-        Good f.now
-        × Sized spare.old
-        × (spare.old.full ≡ false)
-        × Short f.now term
-        × CasesGo f.now.nblocks spare.old
-        × (spare.old.ncases + case_count term ≤ LISTS)
+fn arm_of(f: &Func, from: Label, to: Label, merge: Label) -> Arm
+    requires { Good f.now × (from.id < f.now.nblocks) × (to.id < f.now.nblocks) }
+    ensures {
+        ((to.id ≡ merge.id)
+          × (result.body ≡ no_run)
+          × (result.inputs ≡ (block_row f.now from.id).insts))
+        ⊎ (¬ (to.id ≡ merge.id)
+            × (result.body ≡ (block_row f.now to.id).insts)
+            × (result.inputs ≡ result.body))
     }
-    ensures { Made f.now spare.old spare.new term result }
 {
-    match term {
-        Term::Return { .. } | Term::Stuck => term,
-        Term::Jump { to } => jump(f, past_empty(f, to)),
-        Term::Branch { test, yes, no } => branch(f, test, past_empty(f, yes), past_empty(f, no)),
-        Term::Switch {
-            on,
-            cases,
-            otherwise,
-        } => switch(f, spare, on, cases, otherwise),
-    }
-}
-
-fn jump(f: &Func, to: Label) -> Term
-    requires { Good f.now × Goes f.now.nblocks to }
-    ensures { ((c : ℕ) → TermOk f.now.nblocks c f.now.noperands result) × (case_count result ≡ 0) }
-{
-    if is_stuck(f, to) {
-        Term::Stuck
-    } else {
-        Term::Jump { to }
-    }
-}
-
-/// A branch to a stuck block stays, so that a run that is not proved stops there.
-fn branch(f: &Func, test: Test, yes: Label, no: Label) -> Term
-    requires { Good f.now × Goes f.now.nblocks yes × Goes f.now.nblocks no }
-    ensures { ((c : ℕ) → TermOk f.now.nblocks c f.now.noperands result) × (case_count result ≡ 0) }
-{
-    if yes.id == no.id {
-        jump(f, yes)
-    } else {
-        Term::Branch { test, yes, no }
-    }
-}
-
-fn switch(f: &Func, spare: &mut Func, on: Reg, cases: Run, otherwise: Otherwise) -> Term
-    requires {
-        Good f.now
-        × Sized spare.old
-        × (spare.old.full ≡ false)
-        × Short f.now (Term.Switch on cases otherwise)
-        × CasesGo f.now.nblocks spare.old
-        × (spare.old.ncases + cases.len ≤ LISTS)
-    }
-    ensures { Made f.now spare.old spare.new (Term.Switch on cases otherwise) result }
-{
-    if cases.len == 0 {
-        return Term::Switch {
-            on,
-            cases,
-            otherwise,
+    if to.id == merge.id {
+        return Arm {
+            body: support::run::EMPTY,
+            inputs: f.blocks[from.id as usize].insts,
         };
     }
-    let first = spare.ncases;
-    for k in 0..cases.len {
-        let case = f.cases[(cases.first + k) as usize];
-        let to = past_empty(f, case.to);
-        build::push_case(spare, Case { key: case.key, to });
-    }
-    let cases = run::from(first, spare.ncases);
-    let mut otherwise = otherwise;
-    // With a stuck default a miss may go anywhere, so the last case's target serves.
-    let mut rest = spare.cases[spare.ncases - 1].to;
-    if let Otherwise::Goto { to } = otherwise {
-        rest = past_empty(f, to);
-        otherwise = Otherwise::Goto { to: rest };
-    }
-    match apart_from(spare, cases, rest) {
-        Apart::None => jump(f, rest),
-        Apart::One { case } => branch(f, equals(on, case.key), case.to, rest),
-        Apart::Others => Term::Switch {
-            on,
-            cases,
-            otherwise,
-        },
+    let insts = f.blocks[to.id as usize].insts;
+    Arm {
+        body: insts,
+        inputs: insts,
     }
 }
 
-fn equals(on: Reg, key: u64) -> Test {
-    Test::Int {
-        cond: Cond::Eq,
-        w: Width::W64,
-        lhs: reg(on),
-        rhs: imm(key),
-    }
-}
-
-/// The cases that do not go to a given block.
-#[derive(Drop)]
-enum Apart {
-    None,
-    One { case: Case },
-    Others,
-}
-
-fn apart_from(f: &Func, cases: Run, to: Label) -> Apart
-    requires { Sized f.now × Within_ cases f.now.ncases × (0 < cases.len) }
-    ensures { ApartOk f.now result }
+/// The diamond that branches at `from`, whatever its arms cost.
+fn diamond_at(f: &Func, g: &Graph, from: Label) -> Option<Diamond>
+    requires { Good f.now × (from.id < f.now.nblocks) }
+    ensures { Found f.now g.now from result }
 {
-    let mut found = Apart::None;
-    for k in 0..cases.len {
-        let case = f.cases[(cases.first + k) as usize];
-        if case.to.id != to.id {
-            let Apart::None = found else {
-                return Apart::Others;
-            };
-            found = Apart::One { case };
+    let Term::Branch { test, yes, no } = f.blocks[from.id as usize].term else {
+        return None;
+    };
+    let merge = if after(f, g, no).id == yes.id {
+        yes
+    } else {
+        after(f, g, yes)
+    };
+    if yes.id == no.id || (no.id != merge.id && after(f, g, no).id != merge.id) {
+        return None;
+    }
+    Some(Diamond {
+        from,
+        test,
+        merge,
+        yes: arm_of(f, from, yes, merge),
+        no: arm_of(f, from, no, merge),
+    })
+}
+
+/// The value that these instructions write to the phi register.
+fn input_of(f: &Func, insts: Run, phi: Reg) -> Operand
+    requires { Sized f.now × Within_ insts f.now.ninsts }
+    ensures { result ≡ input_of (rows_of f.now insts) phi }
+{
+    let mut k = insts.len;
+    while k > 0 {
+        k -= 1;
+        if let Inst::Move { dst, src } = f.insts[(insts.first + k) as usize] {
+            if dst.id == phi.id {
+                return src;
+            }
         }
     }
-    found
+    reg(phi)
 }
 
-/// Names the chains that come `last`, or the others.
-fn name_chains(out: &mut Func, g: &Graph, t: &mut Names, origins: &mut [Origin], last: bool)
-    requires {
-        Sized out.old
-        × Linked g.now
-        × Renames t.old
-        × (length origins.old ≡ BLOCKS)
-        × ShortGraph g.now t.old
-    }
-    ensures {
-        Sized out.new
-        × Renames t.new
-        × (length origins.new ≡ BLOCKS)
-        × (t.new.terms ≡ t.old.terms)
-        × (t.new.cases ≡ t.old.cases)
-        × (out.new.ninsts ≡ out.old.ninsts)
-        × (out.new.nregs ≡ out.old.nregs)
-    }
-{
-    for i in 0..g.norder {
-        t.merged[g.order[i].id as usize] = false;
-    }
-    for i in 0..g.norder {
-        let block = g.order[i];
-        if t.starts_chain(block, last) {
-            let new = build::label(out);
-            t.renamed[block.id as usize] = new;
-            origins[new.id as usize] = Origin::From { block };
-        }
-        if let Term::Jump { to } = t.terms[block.id as usize] {
-            let is_open = !t.closed[block.id as usize];
-            t.merged[to.id as usize] = is_open && g.npreds(to) == 1 && to.id != ENTRY.id;
-        }
-    }
-}
-
-/// Follows jumps into merged blocks. A merged block comes after its one predecessor in the order,
-/// so the test of `rank` never stops a chain: it is there to show that the loop ends.
-fn chain(f: &Func, out: &mut Func, g: &Graph, t: &Names, moved: &mut [Run], head: Label)
-    requires {
-        Good f.now
-        × Sized out.old
-        × Renames t.now
-        × ((c : ℕ) × Shortened f.now t.now c)
-        × (head.id < f.now.nblocks)
-        × (length moved.old ≡ BLOCKS)
-    }
-    ensures {
-        Sized out.new
-        × (Fitting f.now out.old → Fitting f.now out.new)
-        × (length moved.new ≡ BLOCKS)
-        × (Fitting f.now out.old → Noting f.now out.old moved.old → Noting f.now out.new moved.new)
-    }
-{
-    let label = t.renamed[head.id as usize];
-    build::start(out, label);
-    let mut b = head;
-    copy_block(f, out, moved, b);
-    while let Term::Jump { to } = t.terms[b.id as usize] {
-        if !t.merged[to.id as usize] || g.rank[to.id as usize] <= g.rank[b.id as usize] {
-            break;
-        }
-        b = to;
-        copy_block(f, out, moved, b);
-    }
-    let term = relabeled(f, out, t, t.terms[b.id as usize]);
-    build::end(out, label, term);
-}
-
-/// Copies the rows of a block, and notes where they go.
-fn copy_block(f: &Func, out: &mut Func, moved: &mut [Run], block: Label)
-    requires {
-        Good f.now × Sized out.old × (block.id < f.now.nblocks) × (length moved.old ≡ BLOCKS)
-    }
-    ensures {
-        Sized out.new
-        × (Fitting f.now out.old → Fitting f.now out.new)
-        × (length moved.new ≡ BLOCKS)
-        × (Fitting f.now out.old → Noting f.now out.old moved.old → Noting f.now out.new moved.new)
-        × RowsGrew out.old out.new
-    }
-{
-    let first = out.ninsts;
-    edit::copy_insts(f, out, f.blocks[block.id as usize].insts);
-    moved[block.id as usize] = run::from(first, out.ninsts);
-}
-
-fn relabeled(f: &Func, out: &mut Func, t: &Names, term: Term) -> Term
+/// If `inst` writes a phi register of `merge`, returns the write that covers both arms, else `Nop`.
+fn chosen(f: &Func, roles: &Roles, d: &Diamond, inst: Inst) -> Inst
     requires {
         Sized f.now
-        × Sized out.old
-        × Renames t.now
-        × ((c : ℕ) × Shortened f.now t.now c × TermOk f.now.nblocks c f.now.noperands term)
+        × Within_ d.now.no.inputs f.now.ninsts
+        × Fit inst
+        × RowsFit f.now d.now.no.inputs false
     }
-    ensures {
-        Sized out.new
-        × (Fitting f.now out.old → Fitting f.now out.new)
-        × (Fitting f.now out.old
-            → (rs : List Run) → Noting f.now out.old rs
-            → Noting f.now out.new rs)
-        × RowsGrew out.old out.new
-    }
+    ensures { ChosenRow f.now roles.now d.now inst result × CostFit result }
 {
-    let mut new = term;
-    match &mut new {
-        Term::Stuck => {}
-        Term::Return { values } => *values = edit::copy_operands(f, out, *values),
-        Term::Jump { to } => t.relabel(to),
-        Term::Branch { yes, no, .. } => {
-            t.relabel(yes);
-            t.relabel(no);
+    let Inst::Move { dst, src: yes } = inst else {
+        return Inst::Nop;
+    };
+    let Role::Phi { block, .. } = roles.of[dst.id as usize] else {
+        return Inst::Nop;
+    };
+    if block.id == d.merge.id {
+        let no = input_of(f, d.no.inputs, dst);
+        let test = d.test;
+        return if same(yes, no) {
+            inst
+        } else {
+            Inst::Select { test, dst, yes, no }
+        };
+    }
+    Inst::Nop
+}
+
+fn reads_phi(roles: &Roles, operand: Operand) -> bool
+    requires { OperandFit operand }
+    ensures { result ≡ false → no_phi roles.now operand }
+{
+    match operand {
+        Operand::Reg { reg } => roles.is_phi(reg),
+        Operand::Imm { .. } => false,
+    }
+}
+
+/// Pushes all except the writes of phi registers. A speculated `AssumeFits` becomes a `Zext`.
+fn push_body(f: &mut Func, roles: &Roles, insts: Run, speculated: bool)
+    requires {
+        Sized f.old
+        × Within_ insts f.old.ninsts
+        × (f.old.ninsts + insts.len ≤ INSTS)
+        × RowsFit f.old insts speculated
+    }
+    ensures { PushedTo f.old f.new roles.now insts speculated }
+{
+    for k in 0..insts.len {
+        let mut inst = f.insts[(insts.first + k) as usize];
+        if let Inst::AssumeFits { w: from, dst, src } = inst {
+            inst = if speculated {
+                Inst::Zext { from, dst, src }
+            } else {
+                inst
+            };
         }
-        Term::Switch {
-            cases,
-            otherwise,
-            ..
-        } => {
-            let first = out.ncases;
-            for k in 0..cases.len {
-                let mut case = t.cases[(cases.first + k) as usize];
-                t.relabel(&mut case.to);
-                build::push_case(out, case);
-            }
-            *cases = run::from(first, out.ncases);
-            if let Otherwise::Goto { to } = otherwise {
-                t.relabel(to);
+        if !writes_phi(roles, &inst) {
+            build::push(f, inst);
+        }
+    }
+}
+
+/// Which branches to flatten.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Wanted {
+    /// Those that pick nothing before a threaded edge, count or lead to a count, pick by an order,
+    /// or pick numbers for a branch flattened in its turn. Threading would copy what follows into
+    /// the arms, or join such a branch to another, into one that stays.
+    BeforeThreading,
+    /// Also those at whose ends no copy starts.
+    Unthreaded,
+    /// Those that count in short arms, once a series of rounds has ended and no copy is to come.
+    Left,
+    /// Those in a loop that test floats or search among integers, once whole unrolling has run.
+    Unrolled,
+}
+
+impl Wanted {
+    /// Whether this step may flatten a branch, given whether a copy starts at its ends.
+    fn allows(self, is_threaded: bool) -> bool {
+        match self {
+            Wanted::BeforeThreading => false,
+            Wanted::Unthreaded => !is_threaded,
+            Wanted::Left | Wanted::Unrolled => true,
+        }
+    }
+}
+
+/// A copy after `merge` serves both arms. Where there is none, a copy for each arm may gain by what
+/// the arm knows.
+fn goes_before_threading(
+    f: &Func,
+    g: &Graph,
+    roles: &Roles,
+    threaded: &Threaded,
+    d: &Diamond,
+) -> bool
+    requires { Good f.now × ((g : Graph) × Shaped f.now g d.now) }
+{
+    if bounds::fills_vector(f, d.merge) {
+        return false;
+    }
+    if (selects(f, roles, d) == 0 && threaded.is_left(d.merge))
+        || picks_by_order(f, roles, d)
+        || bounds::picks_bound(f, roles, d)
+        || (arm_cost(f, roles, d) <= 1 && bounds::picks_early(f, roles, d))
+        || ends_in_count(f, g, roles, d)
+        || counting::picks_by_flag(f, roles, d)
+    {
+        return true;
+    }
+    let picks = (arm_cost(f, roles, d) == 0 && picks_numbers(f, roles, d))
+        || (arm_cost(f, roles, d) <= 1 && bounds::picks_magnitude(f, roles, d));
+    picks && ends_in_cheap_branch(f, g, roles, d.merge)
+}
+
+/// Whether the table of instructions takes every row that `flatten` may push.
+fn has_room_for(f: &Func, d: &Diamond) -> bool
+    requires {
+        Sized f.now
+        × (d.now.from.id < BLOCKS)
+        × ((block_row f.now d.now.from.id).insts.len < 2 ^ 24)
+        × (d.now.yes.body.len < 2 ^ 24)
+        × (d.now.no.body.len < 2 ^ 24)
+        × (d.now.yes.inputs.len < 2 ^ 24)
+    }
+    ensures { T result → Roomy f.now d.now }
+{
+    let own = f.blocks[d.from.id as usize].insts.len;
+    (own + d.yes.body.len + d.no.body.len + d.yes.inputs.len) as usize <= INSTS - f.ninsts
+}
+
+/// Each select reads the branch's test after earlier selects wrote their phis. That is safe because
+/// in SSA form no terminator reads a phi register.
+fn flatten(f: &mut Func, roles: &Roles, d: &Diamond)
+    requires {
+        Good f.old
+        × (d.now.from.id < f.old.nblocks)
+        × ((g : Graph) × IsDiamond f.old g roles.now d.now)
+        × Roomy f.old d.now
+    }
+    ensures { Flattened f.old f.new roles.now d.now }
+{
+    let own = f.blocks[d.from.id as usize].insts;
+    build::start(f, d.from);
+    push_body(f, roles, own, false);
+    push_body(f, roles, d.yes.body, true);
+    push_body(f, roles, d.no.body, true);
+    for k in 0..d.yes.inputs.len {
+        let inst = chosen(f, roles, d, f.insts[(d.yes.inputs.first + k) as usize]);
+        match inst {
+            Inst::Nop => {}
+            _ => build::push(f, inst),
+        }
+    }
+    build::end(f, d.from, Term::Jump { to: d.merge });
+}
+
+/// The ends of the edges that get a copy.
+#[derive(Drop)]
+pub struct Threaded {
+    pub leaves: Marks,
+    pub starts: Marks,
+}
+
+impl Threaded {
+    pub fn fill(&mut self, f: &Func, copies: &Copies)
+        requires { Good f.now }
+    {
+        marks::clear(&mut self.leaves, f.nblocks);
+        marks::clear(&mut self.starts, f.nblocks);
+        let mut k = 0;
+        while k < copies.count && k < COPIES {
+            self.note(&copies.list[k]);
+            k += 1;
+        }
+    }
+
+    fn note(&mut self, copied: &Copied) {
+        self.leaves[copied.from.id as usize % BLOCKS] = true;
+        self.starts[copied.to.id as usize % BLOCKS] = true;
+    }
+
+    /// Lists the copy too, if there is room.
+    pub fn add(&mut self, copies: &mut Copies, copied: Copied)
+        ensures { OnlyListed copies.old copies.new }
+    {
+        if copies.count < COPIES {
+            self.note(&copied);
+            copies.list[copies.count] = copied;
+            copies.count += 1;
+        }
+    }
+
+    pub fn is_left(&self, b: Label) -> bool {
+        self.leaves[b.id as usize % BLOCKS]
+    }
+
+    /// Whether a copied edge leaves the block or comes to it.
+    fn touches(&self, b: Label) -> bool {
+        self.is_left(b) || self.starts[b.id as usize % BLOCKS]
+    }
+
+    /// Whether a copy starts at either end of the diamond.
+    fn starts_at(&self, d: &Diamond) -> bool {
+        self.starts[d.from.id as usize % BLOCKS] || self.starts[d.merge.id as usize % BLOCKS]
+    }
+}
+
+/// Whether the line may stand for an operation on `f32`, or be its mask.
+fn may_be_single(op: LaneOp, w: Width) -> bool {
+    let suits = match op {
+        LaneOp::Float { .. } => true,
+        LaneOp::Each { op } => op == BinOp::And || op == BinOp::Xor,
+        _ => false,
+    };
+    suits && w == Width::W32
+}
+
+/// Whether the function works on vectors.
+pub fn has_lanes(f: &Func) -> bool
+    requires { Good f.now }
+{
+    for row in 0..f.ninsts {
+        if let Inst::Lanes { op, w, .. } = f.insts[row] {
+            if !may_be_single(op, w) && shows_vector(&f.insts[row]) {
+                return true;
             }
         }
     }
-    new
+    false
+}
+
+/// A decided test leaves an arm as a few blocks in a row.
+const MAX_JUMPS: u32 = 4;
+
+/// Where the way from `b` meets another, if its blocks are cheap. Else `b`.
+fn past_jumps(f: &Func, g: &Graph, roles: &Roles, b: Label) -> Label
+    requires { Good f.now × (b.id < f.now.nblocks) }
+    ensures { result.id < f.now.nblocks }
+{
+    let mut at = b;
+    let mut spent = 0;
+    for counter in 0..MAX_JUMPS {
+        if g.npreds(at) != 1 {
+            return at;
+        }
+        let block = &f.blocks[at.id as usize];
+        spent += cost(f, roles, block.insts);
+        let Term::Jump { to } = block.term else {
+            return b;
+        };
+        if spent > MAX_COST {
+            return b;
+        }
+        at = to;
+    }
+    b
+}
+
+/// Whether tidying would leave a diamond that is not one yet.
+pub fn hides_one(f: &Func, g: &Graph, roles: &Roles) -> bool
+    requires { Good f.now × Flowing f.now g.now }
+{
+    for i in 0..g.norder {
+        let from = g.order[i];
+        if let Term::Branch { yes, no, .. } = f.blocks[from.id as usize].term {
+            let merge = past_jumps(f, g, roles, yes);
+            if g.npreds(merge) > 1 && merge.id == past_jumps(f, g, roles, no).id {
+                if let None = diamond_at(f, g, from) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Flattens the branches of the loops that `maps` names. Returns whether it changed `f`, which is
+/// then no longer in SSA form.
+pub fn flatten_maps(f: &mut Func, a: &Analyses, roles: &Roles, maps: &Maps) -> bool
+    requires { Good f.old × SsaBy f.old a.now roles.now × Analyzed a.now f.old }
+    ensures { Kept_ f.old f.new × (result ≡ false → f.new ≡ f.old) }
+{
+    let mut changed = false;
+    for i in 0..a.graph.norder {
+        let from = a.graph.order[i];
+        if !maps.has(a, from) {
+            continue;
+        }
+        let Some(d) = diamond_at(f, &a.graph, from) else {
+            continue;
+        };
+        if worth::fits_map(f, roles, &d) && has_room_for(f, &d) {
+            flatten(f, roles, &d);
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Returns whether it changed `f`, which is then no longer in SSA form.
+pub fn flatten_all(
+    f: &mut Func,
+    g: &Graph,
+    loops: &Loops,
+    roles: &Roles,
+    recurrences: &Recurrences,
+    wanted: Wanted,
+    threaded: &Threaded,
+) -> bool
+    requires {
+        Good f.old
+        × ((a : Analyses) × SsaBy f.old a roles.now × Analyzed a f.old × (a.graph ≡ g.now))
+    }
+    ensures { Kept_ f.old f.new × (result ≡ false → f.new ≡ f.old) }
+{
+    let lanes = has_lanes(f);
+    let mut changed = false;
+    for i in 0..g.norder {
+        let from = g.order[i];
+        let Some(d) = diamond_at(f, g, from) else {
+            continue;
+        };
+        if pays(f, g, loops, roles, recurrences, &d, wanted)
+            && has_room_for(f, &d)
+            && !keeps_branch(f, g, loops, roles, recurrences, lanes, &d)
+            && (wanted.allows(threaded.starts_at(&d))
+                || goes_before_threading(f, g, roles, threaded, &d))
+        {
+            flatten(f, roles, &d);
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Whether `flatten_all` may change the function.
+pub fn finds(
+    f: &Func,
+    a: &Analyses,
+    roles: &Roles,
+    recurrences: &Recurrences,
+    wanted: Wanted,
+    threaded: &Threaded,
+) -> bool
+    requires { Good f.now × Analyzed a.now f.now }
+{
+    let (g, loops, lanes) = (&a.graph, &a.loops, has_lanes(f));
+    for i in 0..g.norder {
+        let Some(d) = diamond_at(f, g, g.order[i]) else {
+            continue;
+        };
+        if pays(f, g, loops, roles, recurrences, &d, wanted)
+            && !keeps_branch(f, g, loops, roles, recurrences, lanes, &d)
+            && (wanted.allows(threaded.starts_at(&d))
+                || goes_before_threading(f, g, roles, threaded, &d))
+        {
+            return true;
+        }
+    }
+    false
 }

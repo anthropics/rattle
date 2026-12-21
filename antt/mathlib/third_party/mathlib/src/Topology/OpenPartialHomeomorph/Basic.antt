@@ -3,521 +3,534 @@
 -- Authors: Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Partial homeomorphisms: basic theory
+-- # Partial homeomorphisms: composition
 --
 -- ## Main definitions
 --
--- * `OpenPartialHomeomorph.refl`: the identity open partial homeomorphism
--- * `IsOpenEmbedding.to_open_partial_homeomorph`: construct an open partial homeomorphism from
---   an open embedding
+-- * `OpenPartialHomeomorph.trans`: the composition of two open partial homeomorphisms
 
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Data.Set.Function.Injective
-use mathlib.Data.Set.Image.Subtype
-from mathlib.Instances.Parts.Topology use complete_lattices, open_sets, sets
-from mathlib.Logic.Equiv.PartialEquiv use PartialEquiv
-use mathlib.Logic.Equiv.PartialEquiv.BijOn
-use mathlib.Logic.Equiv.PartialEquiv.InjOn
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Operations.EqOn
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.Logic.Equiv.PartialEquiv use PartialEquiv-coded, PartialEquiv-eq_on_source_setoid, ◌≫ₚ◌
+use mathlib.Logic.Equiv.PartialEquiv.Equiv
 use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, Nonempty, ap, fun_ext, fun_ext⁻, in_eq, refl, via, Σ_coded, ∀ᵖ, ↥◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ⟦◌⟧
+    Coded, ap, dec, in_and, in_eq, out_eq, refl, sym, ◌∈ᵖ◌, ◌∙◌, ◌∩◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderSup-to_partial_order, MapsToᵖ, Set, Set-coded, id, subset_rfl,
-    ◌''◌, ◌⁻¹'◌, ◌⊆◌, ⟮◌，◌⟯
-from mathlib.Prelude.Topology use
-    ContinuousOn, Filter-has_inf, IsOpen, IsOpenEmbedding, IsOpenMap, SecondCountableTopology,
-    Subtype-topological_space, TopologicalSpace, TopologicalSpace-Subtype-second_countable_topology,
-    map-nhds-Subtype-val, nhds-Subtype-eq-comap, 𝓝◌, 𝓟◌
+    HasEquiv-Equivˢ⁰-encodes, Injectiveᵖ, Set, Set-coded, Set-has_inter, Set-has_le,
+    has_equiv_of_setoid, id, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌≈◌, ◌⊆◌
+from mathlib.Prelude.Topology use IsOpen, TopologicalSpace, interior, interior-eq_iff_IsOpen
 use mathlib.Topology.ContinuousOn.Continuous
 use mathlib.Topology.ContinuousOn.ContinuousOn
 from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
 use mathlib.Topology.OpenPartialHomeomorph as Up
-from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph, ⟦◌⟧ʰ
-from mathlib.Topology.Sets.Opens use Opens
-
-mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.Equiv use
-      to_partial_equiv, to_partial_equiv_of_image_eq
-
-  pub mod Set where
-    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use univ
-
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use comap, map
-  pub from mathlib.Order.Filter.Map.Filter use comap-comap, map-comap-set_coe-val
-
-mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use is_open_embedding, nhds-eq-comap
-  pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use second_countable_topology
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use refl, symm, trans
-  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use set_congr
+from mathlib.Topology.OpenPartialHomeomorph.Defs use
+    OpenPartialHomeomorph, OpenPartialHomeomorph-coded, ⟦◌⟧ʰ
+from mathlib.Topology.OpenPartialHomeomorph.IsImage use OpenPartialHomeomorph-eq_on_source_setoid
+from mathlib.Topology.PartialHomeomorph.Defs use PartialHomeomorph-coded
+use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
+pub mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use
+      continuous, self_trans_symm, symm_trans_self
+  pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.Homeomorph use
+      symm_to_open_partial_homeomorph
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm, trans
   unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
       to_open_partial_homeomorph, to_open_partial_homeomorph_of_image_eq
-
-  pub mod Set where
-    unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph.Set use univ
-
 mod IsOpen where
-  pub from mathlib.Topology.Constructions.IsOpen use IsOpenEmbedding-subtype_val
-  pub from mathlib.Topology.Defs.Basic.IsOpen use inter, univ
-  pub from mathlib.Topology.NhdsWithin.IsOpen use nhds_within-eq
-
-pub mod IsOpenEmbedding where
-  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use mk
-  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use
-      comp, continuous, is_embedding, is_open_map
-
-mod IsOpenMap where
-  pub from mathlib.Topology.Constructions.IsOpenMap use dom_restrict
-  pub from mathlib.Topology.Maps.Basic.IsOpenMap use IsOpen-range
+  pub from mathlib.Topology.Closure.IsOpen use interior-eq
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
 
 pub mod OpenPartialHomeomorph where
+  pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
+      IsOpen-image-source-inter, image-source-eq-target, image-source-inter-eq'
   pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-      IsOpen-source, IsOpen-target, continuous_on, left_inv, maps_to, right_inv, symm_source,
-      symm_symm
+      ContinuousOn-symm, MapsTo-symm, continuous_on, ext, left_inv, maps_to,
+      to_partial_equiv-Injective, to_partial_homeomorph-Injective
+  pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph use
+      preimage-interior, restr-source-inter
   unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
       symm, to_fun'
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph use
+      EqOnSourceᵖ, of_set, restr, restr_open
 
-pub mod Opens where
-  pub from mathlib.Topology.Sets.Opens.Opens use is_open'
+  pub mod EqOnSource where
+    pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.EqOnSource use
+        fold
 
-mod PartialHomeomorph where
-  pub from mathlib.Topology.PartialHomeomorph.Basic.PartialHomeomorph use
-      IsEmbedding-restrict, of_continuous_open_restrict-to_partial_equiv
-  unfoldable pub from mathlib.Topology.PartialHomeomorph.Basic.PartialHomeomorph use
-      homeomorph_of_image_subset_source, of_continuous_open_restrict,
-      to_homeomorph_of_source_eq_univ_target_eq_univ
-  unfoldable pub from mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph use symm, to_fun'
+  pub mod IsImage where
+    unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage use
+        restr
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_left
-  pub from mathlib.Data.Set.Image.Set use image-univ
-  pub from mathlib.Data.Set.Operations.Set use mem-univ, range
-  pub from mathlib.Data.Set.Restrict.Set use range-dom_restrict
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, univ
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
-  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+  pub from mathlib.Data.Set.Basic.Set use inter_assoc, inter_comm, inter_self
+  pub from mathlib.Data.Set.Image.Set use image-inter_on
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
+mod Root where
+  pub mod OpenPartialHomeomorph where
+    pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use refl
 
 pub mod OpenPartialHomeomorph where
-  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    -- The identity on the whole space as an open partial homeomorphism.
-    unfoldable pub refl : OpenPartialHomeomorph X X
-    refl = Homeomorph.to_open_partial_homeomorph (Homeomorph.refl X)
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ where
+    mod _ (e : OpenPartialHomeomorph X Y) (e' : OpenPartialHomeomorph Y Z)
+        (h : e.target ≐ e'.source) where
+      -- ## Composition
+      --
+      -- `trans`: composition of two open partial homeomorphisms
 
-    pub refl_source : refl.source ≡ Set.univ
-    unfolding Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq refl
-    refl_source = mathlib.Prelude.Base.refl
-
-    pub refl_target : refl.target ≡ Set.univ
-    unfolding Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq refl
-    refl_target = mathlib.Prelude.Base.refl
-
-    pub refl_apply : ⟦ refl ⟧ʰ ≡ id
-    unfolding DFunLike.coe Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq refl to_fun'
-    refl_apply = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    pub refl_PartialEquiv : (refl X).to_partial_equiv ≡ PartialEquiv.refl X
-    unfolding Equiv.refl Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq Homeomorph.refl
-        Homeomorph.to_open_partial_homeomorph Homeomorph.to_open_partial_homeomorph_of_image_eq refl
-        PartialEquiv.refl
-    refl_PartialEquiv = mathlib.Prelude.Base.refl
-
-    pub refl_symm : symm (refl X) ≡ refl X
-    unfolding Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-        Homeomorph.to_open_partial_homeomorph_of_image_eq refl symm PartialEquiv.symm
-        PartialHomeomorph.symm
-    refl_symm = mathlib.Prelude.Base.refl
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (e : OpenPartialHomeomorph X Y) where
-    pub source-preimage-target : e.source ⊆ ⟦ e ⟧ʰ ⁻¹' e.target
-    unfolding MapsToᵖ to_fun' Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    source-preimage-target = maps_to e
-
-    pub image-eq-target-inter-inv-preimage :
-        {s : Set X} (h : s ⊆ e.source) → ⟦ e ⟧ʰ '' s ≡ e.target ∩ ⟦ symm e ⟧ʰ ⁻¹' s
-    unfolding symm to_fun' PartialHomeomorph.symm
-    image-eq-target-inter-inv-preimage h =
-        PartialEquiv.image-eq-target-inter-inv-preimage e.to_partial_homeomorph.to_partial_equiv h
-
-    pub image-source-inter-eq' :
-        (s : Set X) → ⟦ e ⟧ʰ '' (e.source ∩ s) ≡ e.target ∩ ⟦ symm e ⟧ʰ ⁻¹' s
-    unfolding symm to_fun' PartialHomeomorph.symm
-    image-source-inter-eq' s =
-        PartialEquiv.image-source-inter-eq' e.to_partial_homeomorph.to_partial_equiv s
-
-    pub image-source-inter-eq :
-        (s : Set X) → ⟦ e ⟧ʰ '' (e.source ∩ s) ≡ e.target ∩ ⟦ symm e ⟧ʰ ⁻¹' (e.source ∩ s)
-    unfolding symm to_fun' PartialHomeomorph.symm
-    image-source-inter-eq s =
-        PartialEquiv.image-source-inter-eq e.to_partial_homeomorph.to_partial_equiv s
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (e : OpenPartialHomeomorph X Y) where
-    pub symm_image-eq-source-inter-preimage :
-        {s : Set Y} (h : s ⊆ e.target) → ⟦ symm e ⟧ʰ '' s ≡ e.source ∩ ⟦ e ⟧ʰ ⁻¹' s
-    unfolding symm PartialEquiv.symm PartialHomeomorph.symm
-    symm_image-eq-source-inter-preimage h = image-eq-target-inter-inv-preimage (symm e) h
-
-    pub symm_image-target-inter-eq :
-        (s : Set Y) → ⟦ symm e ⟧ʰ '' (e.target ∩ s) ≡ e.source ∩ ⟦ e ⟧ʰ ⁻¹' (e.target ∩ s)
-    unfolding symm PartialEquiv.symm PartialHomeomorph.symm
-    symm_image-target-inter-eq s = image-source-inter-eq (symm e) s
-
-    pub source-inter-preimage-inv-preimage :
-        (s : Set X) → e.source ∩ ⟦ e ⟧ʰ ⁻¹' ⟦ symm e ⟧ʰ ⁻¹' s ≡ e.source ∩ s
-    unfolding symm to_fun' PartialHomeomorph.symm
-    source-inter-preimage-inv-preimage s =
-        PartialEquiv.source-inter-preimage-inv-preimage e.to_partial_homeomorph.to_partial_equiv s
-
-    pub target-inter-inv-preimage-preimage :
-        (s : Set Y) → e.target ∩ ⟦ symm e ⟧ʰ ⁻¹' ⟦ e ⟧ʰ ⁻¹' s ≡ e.target ∩ s
-    unfolding symm to_fun' PartialEquiv.symm PartialHomeomorph.symm
-    target-inter-inv-preimage-preimage s =
-        PartialEquiv.source-inter-preimage-inv-preimage
-          (PartialEquiv.symm e.to_partial_homeomorph.to_partial_equiv) s
-
-    pub source-inter-preimage-target-inter :
-        (s : Set Y) → e.source ∩ ⟦ e ⟧ʰ ⁻¹' (e.target ∩ s) ≡ e.source ∩ ⟦ e ⟧ʰ ⁻¹' s
-    unfolding to_fun'
-    source-inter-preimage-target-inter s =
-        PartialEquiv.source-inter-preimage-target-inter e.to_partial_homeomorph.to_partial_equiv s
-
-    pub image-source-eq-target : ⟦ e ⟧ʰ '' e.source ≡ e.target
-    unfolding to_fun'
-    image-source-eq-target = grind PartialEquiv.image-source-eq-target
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (e : OpenPartialHomeomorph X Y) where
-    pub symm_image-target-eq-source : ⟦ symm e ⟧ʰ '' e.target ≡ e.source
-    unfolding symm PartialEquiv.symm PartialHomeomorph.symm
-    symm_image-target-eq-source = image-source-eq-target (symm e)
-
-    pub IsOpen-inter-preimage : {s : Set Y} (hs : IsOpen s) → IsOpen (e.source ∩ ⟦ e ⟧ʰ ⁻¹' s)
-    IsOpen-inter-preimage hs = search (continuous_on, ContinuousOn.IsOpen-inter-preimage)
-
-    pub IsOpen-inter-preimage_symm :
-        {s : Set X} (hs : IsOpen s) → IsOpen (e.target ∩ ⟦ symm e ⟧ʰ ⁻¹' s)
-    unfolding symm PartialEquiv.symm PartialHomeomorph.symm
-    IsOpen-inter-preimage_symm hs =
-        ContinuousOn.IsOpen-inter-preimage (continuous_on (symm e)) (IsOpen-target e) hs
-
-    -- An open partial homeomorphism is an open map on its source:
-    -- the image of an open subset of the source is open.
-    pub IsOpen-image_of_subset-source :
-        {s : Set X} (hs : IsOpen s) (hse : s ⊆ e.source) → IsOpen (⟦ e ⟧ʰ '' s)
-    IsOpen-image_of_subset-source hs hse =
-        rw (image-eq-target-inter-inv-preimage e hse) (IsOpen-inter-preimage_symm hs)
-
-    -- The image of the restriction of an open set to the source is open.
-    pub IsOpen-image-source-inter : {s : Set X} (hs : IsOpen s) → IsOpen (⟦ e ⟧ʰ '' (e.source ∩ s))
-    IsOpen-image-source-inter hs =
-        search (Up.Basic.OpenPartialHomeomorph.IsOpen-image_of_subset-source, IsOpen.inter,
-          Set.inter-subset_left)
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (e : OpenPartialHomeomorph X Y) {t : Set Y} where
-    -- The inverse of an open partial homeomorphism `e` is an open map on `e.target`.
-    pub IsOpen-image_symm_of_subset-target :
-        (ht : IsOpen t) (hte : t ⊆ e.target) → IsOpen (⟦ symm e ⟧ʰ '' t)
-    IsOpen-image_symm_of_subset-target ht hte = search (IsOpen-image_of_subset-source, symm_source)
-
-    pub IsOpen-symm_image_iff_of_subset-target :
-        (hs : t ⊆ e.target) → IsOpen (⟦ symm e ⟧ʰ '' t) ↔ IsOpen t
-    unfolding symm to_fun' PartialEquiv.symm PartialHomeomorph.symm Set.image
-    IsOpen-symm_image_iff_of_subset-target hs =
-        (λ h.
-            let hs' : ⟦ symm e ⟧ʰ '' t ⊆ e.source =
-              rw (symm_image-eq-source-inter-preimage e hs) Set.inter-subset_left in
-            rw
-              (← PartialEquiv.image_symm_image_of_subset-target
-                e.to_partial_homeomorph.to_partial_equiv hs)
-              (IsOpen-image_of_subset-source e h hs'),
-          λ h. IsOpen-image_of_subset-source (symm e) h hs)
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ where
-    pub IsOpen-image_iff_of_subset-source :
-        (e : OpenPartialHomeomorph X Y) {s : Set X} (hs : s ⊆ e.source)
-        → IsOpen (⟦ e ⟧ʰ '' s) ↔ IsOpen s
-    unfolding symm PartialEquiv.symm PartialHomeomorph.symm
-    IsOpen-image_iff_of_subset-source e hs =
-        rw (symm_symm e) at (IsOpen-symm_image_iff_of_subset-target (symm e) hs)
-
-    mod _ (e : PartialEquiv X Y) (hc : ContinuousOn e.to_fun e.source)
-        (ho : IsOpenMap (Set.dom_restrict e.source e.to_fun)) (hs : IsOpen e.source) where
-      -- A `PartialEquiv` which is continuous on its source and has open forward map (on its source)
-      -- and open source is an `OpenPartialHomeomorph`.
-      unfoldable pub of_continuous_open_restrict : OpenPartialHomeomorph X Y
-      unfolding PartialHomeomorph.of_continuous_open_restrict
-      of_continuous_open_restrict = record {
-        to_partial_homeomorph = PartialHomeomorph.of_continuous_open_restrict e hc ho;
-        open_source' = hs;
-        open_target' = via (IsOpenMap.IsOpen-range ho) (
-            simp (PartialHomeomorph.of_continuous_open_restrict-to_partial_equiv,
-              Set.range-dom_restrict, PartialEquiv.image-source-eq-target));
+      -- Composition of two open partial homeomorphisms when the target of the first and the source
+      -- of the second coincide.
+      unfoldable pub trans' : OpenPartialHomeomorph X Z
+      unfolding PartialEquiv.trans'
+      trans' = record {
+        to_partial_homeomorph = record {
+          to_partial_equiv = PartialEquiv.trans' e.to_partial_equiv e'.to_partial_equiv h;
+          continuous_on_to_fun' =
+              unfold to_fun' in
+              ContinuousOn.comp (continuous_on e') (continuous_on e) (rw (← out_eq h) (maps_to e));
+          continuous_on_inv_fun' =
+              unfold symm to_fun' PartialHomeomorph.symm in
+              ContinuousOn.comp (ContinuousOn-symm e) (ContinuousOn-symm e')
+                (rw (out_eq h) (MapsTo-symm e'));
+        };
+        open_source' = e.open_source';
+        open_target' = e'.open_target';
       }
 
-      pub of_continuous_open_restrict-to_partial_homeomorph :
-          of_continuous_open_restrict.to_partial_homeomorph
-          ≡ PartialHomeomorph.of_continuous_open_restrict e hc ho
-      unfolding of_continuous_open_restrict
-      of_continuous_open_restrict-to_partial_homeomorph = mathlib.Prelude.Base.refl
+      pub trans'_to_partial_homeomorph : (trans').to_partial_homeomorph ≡ record {
+        to_partial_equiv = PartialEquiv.trans' e.to_partial_equiv e'.to_partial_equiv h;
+        continuous_on_to_fun' =
+            unfold to_fun' PartialEquiv.trans' in
+            ContinuousOn.comp (continuous_on e') (continuous_on e) (rw (← out_eq h) (maps_to e));
+        continuous_on_inv_fun' =
+            unfold symm to_fun' PartialEquiv.trans' PartialHomeomorph.symm in
+            ContinuousOn.comp
+              (ContinuousOn-symm e)
+              (ContinuousOn-symm e')
+              (rw (out_eq h) (MapsTo-symm e'));
+      }
+      unfolding trans'
+      trans'_to_partial_homeomorph = refl
 
-      pub coe-of_continuous_open_restrict : ⟦ of_continuous_open_restrict ⟧ʰ ≡ e.to_fun
-      unfolding of_continuous_open_restrict to_fun'
-      coe-of_continuous_open_restrict = mathlib.Prelude.Base.refl
+      pub trans'_source : trans'.source ≡ e.source
+      unfolding trans'
+      trans'_source = refl
 
-      pub coe-of_continuous_open_restrict_symm :
-          ⟦ symm of_continuous_open_restrict ⟧ʰ ≡ (PartialEquiv.symm e).to_fun
-      unfolding of_continuous_open_restrict symm to_fun' PartialHomeomorph.symm
-      coe-of_continuous_open_restrict_symm = mathlib.Prelude.Base.refl
+      pub trans'_target : trans'.target ≡ e'.target
+      unfolding trans'
+      trans'_target = refl
 
-    mod _ (e : PartialEquiv X Y) (hc : ContinuousOn e.to_fun e.source) (ho : IsOpenMap e.to_fun)
-        (hs : IsOpen e.source) where
-      -- A `PartialEquiv` which is continuous on its source and has open forward map (on its source)
-      -- and open source is an `OpenPartialHomeomorph`.
-      unfoldable pub of_continuous_open : OpenPartialHomeomorph X Y
-      of_continuous_open = of_continuous_open_restrict e hc (IsOpenMap.dom_restrict ho hs) hs
+      pub trans'_symm_apply : (a : Z) → ⟦ symm trans' ⟧ʰ a ≡ ⟦ symm e ⟧ʰ (⟦ symm e' ⟧ʰ a)
+      unfolding trans' symm to_fun' PartialEquiv.symm PartialHomeomorph.symm
+      trans'_symm_apply a = refl
 
-      pub of_continuous_open-to_partial_homeomorph :
-          of_continuous_open.to_partial_homeomorph ≡ PartialHomeomorph.of_continuous_open_restrict e
-            hc
-            (IsOpenMap.dom_restrict ho hs)
-      unfolding of_continuous_open of_continuous_open_restrict
-      of_continuous_open-to_partial_homeomorph = mathlib.Prelude.Base.refl
+      pub trans'_apply : (a : X) → ⟦ trans' ⟧ʰ a ≡ ⟦ e' ⟧ʰ (⟦ e ⟧ʰ a)
+      unfolding trans' to_fun'
+      trans'_apply a = refl
 
-      pub coe-of_continuous_open : ⟦ of_continuous_open ⟧ʰ ≡ e.to_fun
-      unfolding of_continuous_open of_continuous_open_restrict to_fun'
-      coe-of_continuous_open = mathlib.Prelude.Base.refl
+    mod _ (e : OpenPartialHomeomorph X Y) (e' : OpenPartialHomeomorph Y Z) where
+      pub trans-symm_restr-target-eq :
+          (symm (restr_open (symm e) e'.source e'.open_source')).target
+          ≐ (restr_open e' e.target e.open_target').source
+      unfolding IsImage.restr restr_open symm PartialEquiv.symm PartialHomeomorph.symm
+      trans-symm_restr-target-eq = in_eq (simp (Set.inter_comm e.target e'.source))
 
-      pub coe-of_continuous_open_symm : ⟦ symm of_continuous_open ⟧ʰ ≡ (PartialEquiv.symm e).to_fun
-      unfolding of_continuous_open of_continuous_open_restrict symm to_fun' PartialHomeomorph.symm
-      coe-of_continuous_open_symm = mathlib.Prelude.Base.refl
+      -- Composing two open partial homeomorphisms, by restricting to the maximal domain where their
+      -- composition is well defined. This is written `e ≫ₕ f`.
+      unfoldable pub trans : OpenPartialHomeomorph X Z
+      trans =
+          trans' (symm (restr_open (symm e) e'.source e'.open_source'))
+            (restr_open e' e.target e.open_target') trans-symm_restr-target-eq
 
-  pub homeomorph_of_image_subset_source-to_fun'-image-eq {ℓ κ} :
-      {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-      (e : OpenPartialHomeomorph X Y) {s : Set X} {t : Set Y} (ht : ⟦ e ⟧ʰ '' s ≐ t)
-      → PartialHomeomorph.to_fun' e.to_partial_homeomorph '' s ≐ t
-  unfolding to_fun' PartialHomeomorph.to_fun'
-  homeomorph_of_image_subset_source-to_fun'-image-eq e ht = ht
+infixr 100 ◌≫ₕ◌
+abbrev pub ◌≫ₕ◌ {ℓ κ μ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+    {tX : TopologicalSpace X} {tY : TopologicalSpace Y} {tZ : TopologicalSpace Z}
+    (e : OpenPartialHomeomorph X Y ⦃tX = tX⦄ ⦃tY = tY⦄)
+    (e' : OpenPartialHomeomorph Y Z ⦃tX = tY⦄ ⦃tY = tZ⦄)
+    → OpenPartialHomeomorph X Z ⦃tX = tX⦄ ⦃tY = tZ⦄
+◌≫ₕ◌ {tX} {tY} {tZ} e e' = OpenPartialHomeomorph.trans ⦃tX = tX⦄ ⦃tY = tY⦄ ⦃tZ = tZ⦄ e e'
+
+pub mod OpenPartialHomeomorph where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄
+      (e : OpenPartialHomeomorph X Y) (e' : OpenPartialHomeomorph Y Z) where
+    pub trans_to_partial_equiv :
+        (e ≫ₕ e').to_partial_equiv ≡ e.to_partial_equiv ≫ₚ e'.to_partial_equiv
+    unfolding trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.trans
+        PartialHomeomorph.symm
+    trans_to_partial_equiv = refl
+
+    pub coe_trans : ⟦ e ≫ₕ e' ⟧ʰ ≡ ⟦ e' ⟧ʰ ∘ ⟦ e ⟧ʰ
+    unfolding trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.symm
+        PartialEquiv.trans' PartialHomeomorph.symm
+    coe_trans = refl
+
+    pub coe_trans_symm : ⟦ symm (e ≫ₕ e') ⟧ʰ ≡ ⟦ symm e ⟧ʰ ∘ ⟦ symm e' ⟧ʰ
+    unfolding trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.symm
+        PartialEquiv.trans' PartialHomeomorph.symm
+    coe_trans_symm = refl
+
+    pub trans_apply : {x : X} → ⟦ e ≫ₕ e' ⟧ʰ x ≡ ⟦ e' ⟧ʰ (⟦ e ⟧ʰ x)
+    unfolding trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.symm
+        PartialEquiv.trans' PartialHomeomorph.symm
+    trans_apply = refl
+
+    pub trans_symm_eq_symm_trans_symm : symm (e ≫ₕ e') ≡ symm e' ≫ₕ symm e
+    unfolding trans trans' symm PartialEquiv.symm PartialHomeomorph.symm
+    trans_symm_eq_symm_trans_symm = refl
+
+    pub trans_source : (e ≫ₕ e').source ≡ e.source ∩ ⟦ e ⟧ʰ ⁻¹' e'.source
+    unfolding trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.trans
+        PartialHomeomorph.symm
+    trans_source = PartialEquiv.trans_source e.to_partial_equiv e'.to_partial_equiv
+
+    pub trans_source' : (e ≫ₕ e').source ≡ e.source ∩ ⟦ e ⟧ʰ ⁻¹' (e.target ∩ e'.source)
+    unfolding trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.trans
+        PartialHomeomorph.symm
+    trans_source' = PartialEquiv.trans_source' e.to_partial_equiv e'.to_partial_equiv
+
+    pub trans_source'' : (e ≫ₕ e').source ≡ ⟦ symm e ⟧ʰ '' (e.target ∩ e'.source)
+    unfolding trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.trans
+        PartialHomeomorph.symm
+    trans_source'' = PartialEquiv.trans_source'' e.to_partial_equiv e'.to_partial_equiv
+
+    pub image_trans_source : ⟦ e ⟧ʰ '' (e ≫ₕ e').source ≡ e.target ∩ e'.source
+    unfolding trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.trans
+        PartialHomeomorph.symm
+    image_trans_source = PartialEquiv.image_trans_source e.to_partial_equiv e'.to_partial_equiv
+
+    pub trans_target : (e ≫ₕ e').target ≡ e'.target ∩ ⟦ symm e' ⟧ʰ ⁻¹' e.target
+    unfolding trans trans' IsImage.restr restr_open PartialEquiv.trans'
+    trans_target = refl
+
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ where
+    mod _ {μ} {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+        ⦃tZ : TopologicalSpace Z⦄ (e : OpenPartialHomeomorph X Y)
+        (e' : OpenPartialHomeomorph Y Z) where
+      pub trans_target' : (e ≫ₕ e').target ≡ e'.target ∩ ⟦ symm e' ⟧ʰ ⁻¹' (e'.source ∩ e.target)
+      unfolding trans trans' symm PartialEquiv.symm PartialHomeomorph.symm
+      trans_target' = trans_source' (symm e') (symm e)
+
+      pub trans_target'' : (e ≫ₕ e').target ≡ ⟦ e' ⟧ʰ '' (e'.source ∩ e.target)
+      unfolding trans trans' symm PartialEquiv.symm PartialHomeomorph.symm
+      trans_target'' = trans_source'' (symm e') (symm e)
+
+      pub inv-image_trans_target : ⟦ symm e' ⟧ʰ '' (e ≫ₕ e').target ≡ e'.source ∩ e.target
+      unfolding trans trans' symm PartialEquiv.symm PartialHomeomorph.symm
+      inv-image_trans_target = image_trans_source (symm e') (symm e)
+
+    pub trans_assoc {μ ν} :
+        {Z : Type μ} ⦃cZ : Coded Z⦄ {Z' : Type ν} ⦃cZ' : Coded Z'⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ ⦃tZ' : TopologicalSpace Z'⦄
+        (e : OpenPartialHomeomorph X Y) (e' : OpenPartialHomeomorph Y Z)
+        (e'' : OpenPartialHomeomorph Z Z')
+        → (e ≫ₕ e') ≫ₕ e'' ≡ e ≫ₕ e' ≫ₕ e''
+    unfolding Injectiveᵖ trans trans' IsImage.restr restr_open symm to_fun' PartialEquiv.trans
+        PartialHomeomorph.symm
+    trans_assoc e e' e'' =
+        Injective.unfold to_partial_equiv-Injective _ _
+          (PartialEquiv.trans_assoc e.to_partial_equiv e'.to_partial_equiv e''.to_partial_equiv)
+
+    mod _ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (e : OpenPartialHomeomorph X Y) where
+      pub trans_refl : e ≫ₕ Root.OpenPartialHomeomorph.refl Y ≡ e
+      unfolding mathlib.Topology.Homeomorph.Defs.Homeomorph.refl
+          mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl
+          Equiv.to_partial_equiv Homeomorph.to_open_partial_homeomorph
+          Homeomorph.to_open_partial_homeomorph_of_image_eq trans trans' IsImage.restr restr_open
+          symm to_fun' PartialEquiv.refl PartialEquiv.restr PartialEquiv.trans
+          PartialHomeomorph.symm
+      trans_refl = Injective.unfold (to_partial_homeomorph-Injective {X = X} {Y = Y}) _ e (
+          Injective.unfold (PartialHomeomorph.to_partial_equiv-Injective {X = X} {Y = Y}) _ _
+            (PartialEquiv.trans_refl _))
+
+      pub refl_trans : Root.OpenPartialHomeomorph.refl X ≫ₕ e ≡ e
+      unfolding mathlib.Topology.Homeomorph.Defs.Homeomorph.refl
+          mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl
+          Equiv.to_partial_equiv Homeomorph.to_open_partial_homeomorph
+          Homeomorph.to_open_partial_homeomorph_of_image_eq Injectiveᵖ trans trans' IsImage.restr
+          restr_open symm to_fun' PartialEquiv.refl PartialEquiv.restr PartialEquiv.trans
+          PartialHomeomorph.symm
+      refl_trans = Injective.unfold to_partial_homeomorph-Injective _ _ (
+          Injective.unfold PartialHomeomorph.to_partial_equiv-Injective _ _
+            (PartialEquiv.refl_trans _))
+
+      pub trans_of_set : {s : Set Y} (hs : IsOpen s) → e ≫ₕ of_set s hs ≡ restr e (⟦ e ⟧ʰ ⁻¹' s)
+      unfolding trans trans' IsImage.restr of_set restr restr_open symm to_fun' PartialEquiv.of_set
+          PartialEquiv.symm PartialEquiv.trans' PartialHomeomorph.symm
+      trans_of_set hs =
+          ext _ _ (λ _. refl) (λ _. refl) (rw (← preimage-interior, IsOpen.interior-eq hs))
+
+      pub trans_of_Set' :
+          {s : Set Y} (hs : IsOpen s) → e ≫ₕ of_set s hs ≡ restr e (e.source ∩ ⟦ e ⟧ʰ ⁻¹' s)
+      trans_of_Set' hs =
+          simp (Up.Composition.OpenPartialHomeomorph.trans_of_set, restr-source-inter)
+
+      pub of_set_trans : {s : Set X} (hs : IsOpen s) → of_set s hs ≫ₕ e ≡ restr e s
+      unfolding trans trans' IsImage.restr of_set restr restr_open symm to_fun' PartialEquiv.of_set
+          PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans' PartialHomeomorph.symm Set
+          Set.Unwrapᵖ ◌∈ᵖ◌
+      of_set_trans {s} hs =
+          ext _ _ (λ _. refl) (λ _. refl) (rw (IsOpen.interior-eq hs, Set.inter_comm s))
+
+      pub of_set_trans' : {s : Set X} (hs : IsOpen s) → of_set s hs ≫ₕ e ≡ restr e (e.source ∩ s)
+      of_set_trans' hs = rw (of_set_trans hs, restr-source-inter)
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+    pub of_set_trans_of_set :
+        ⦃tX : TopologicalSpace X⦄ {s : Set X} (hs : IsOpen s) {s' : Set X} (hs' : IsOpen s')
+        → of_set s hs ≫ₕ of_set s' hs' ≡ of_set (s ∩ s') (IsOpen.inter hs hs')
+    unfolding IsImage.restr of_set restr restr_open symm to_fun' PartialEquiv.of_set
+        PartialEquiv.restr PartialEquiv.symm PartialHomeomorph.symm Set ◌∈ᵖ◌
+    of_set_trans_of_set {s} hs hs' =
+        rw (trans_of_set _ hs')
+          (ext _ _ (λ _. refl) (λ _. refl) (ap (λ t. s ∩ t) (IsOpen.interior-eq hs')))
+
+    pub restr_trans {κ μ} :
+        {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ (e : OpenPartialHomeomorph X Y)
+        (e' : OpenPartialHomeomorph Y Z) (s : Set X)
+        → restr e s ≫ₕ e' ≡ restr (e ≫ₕ e') s
+    unfolding Injectiveᵖ trans trans' IsImage.restr restr restr_open symm to_fun' PartialEquiv.trans
+        PartialHomeomorph.symm
+    restr_trans e e' s =
+        Injective.unfold to_partial_equiv-Injective _ _
+          (PartialEquiv.restr_trans e.to_partial_equiv e'.to_partial_equiv (interior s))
+
+  pub mod EqOnSource where
+    -- Composition of open partial homeomorphisms respects equivalence.
+    pub trans' {ℓ κ μ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+        ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄
+        {e e' : OpenPartialHomeomorph X Y} {f f' : OpenPartialHomeomorph Y Z} (he : e ≈ e')
+        (hf : f ≈ f')
+        → e ≫ₕ f ≈ e' ≫ₕ f'
+    unfolding trans OpenPartialHomeomorph.trans' EqOnSourceᵖ IsImage.restr restr_open symm to_fun'
+        PartialEquiv.EqOnSourceᵖ PartialEquiv.trans PartialHomeomorph.symm
+    trans' {e} {e'} {f} {f'} he hf =
+        dec
+          (PartialEquiv.EqOnSource.trans' {e = e.to_partial_equiv} {e' = e'.to_partial_equiv}
+            {f = f.to_partial_equiv} {f' = f'.to_partial_equiv} (dec he.out) (dec hf.out)).out
+
+  -- Composition of an open partial homeomorphism and its inverse is equivalent to the restriction
+  -- of the identity to the source
+  pub self_trans_symm {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ (e : OpenPartialHomeomorph X Y)
+      → e ≫ₕ symm e ≈ of_set e.source e.open_source'
+  unfolding trans trans' EqOnSourceᵖ IsImage.restr of_set restr_open symm to_fun'
+      PartialEquiv.EqOnSourceᵖ PartialEquiv.trans PartialHomeomorph.symm
+  self_trans_symm e = dec (PartialEquiv.self_trans_symm e.to_partial_equiv).out
 
   mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
       ⦃tY : TopologicalSpace Y⦄ (e : OpenPartialHomeomorph X Y) where
-    -- The homeomorphism obtained by restricting an `OpenPartialHomeomorph` to a subset of the
-    -- source.
-    unfoldable pub homeomorph_of_image_subset_source :
-        {s : Set X} {t : Set Y} (hs : s ⊆ e.source) (ht : ⟦ e ⟧ʰ '' s ≐ t) → ↥ s ≃ₜ ↥ t
-    homeomorph_of_image_subset_source hs ht =
-        PartialHomeomorph.homeomorph_of_image_subset_source e.to_partial_homeomorph hs
-          (homeomorph_of_image_subset_source-to_fun'-image-eq e ht)
+    pub symm_trans_self : symm e ≫ₕ e ≈ of_set e.target e.open_target'
+    unfolding symm PartialEquiv.symm PartialHomeomorph.symm
+    symm_trans_self = search self_trans_symm
 
-    pub homeomorph_of_image_subset_source_apply_coe :
-        {s : Set X} {t : Set Y} (hs : s ⊆ e.source) (ht : ⟦ e ⟧ʰ '' s ≐ t) (a : ↥ s)
-        → (⟦ homeomorph_of_image_subset_source hs ht ⟧ a).0 ≡ ⟦ e ⟧ʰ a.0
-    unfolding DFunLike.coe homeomorph_of_image_subset_source to_fun'
-        PartialHomeomorph.homeomorph_of_image_subset_source PartialHomeomorph.to_fun'
-    homeomorph_of_image_subset_source_apply_coe hs ht a = mathlib.Prelude.Base.refl
+    pub restr_symm_trans :
+        {s : Set X} {e' : OpenPartialHomeomorph X Y} (hs : IsOpen s) (hs' : IsOpen (⟦ e ⟧ʰ '' s))
+        (hs'' : s ⊆ e.source)
+        → symm (restr e s) ≫ₕ e' ≈ restr (symm e ≫ₕ e') (⟦ e ⟧ʰ '' s)
+    unfolding trans trans' IsImage.restr restr restr_open symm to_fun' PartialEquiv.IsImage.restr
+        PartialEquiv.symm PartialEquiv.trans' PartialHomeomorph.symm ◌≤ᵖ◌
+    restr_symm_trans {s} {e'} hs hs' hs'' = dec (
+        EqOnSource.fold
+          (rw (interior-eq_iff_IsOpen.1 hs', interior-eq_iff_IsOpen.1 hs, Set.inter_assoc e.target,
+                Set.inter_assoc, Set.inter_comm (⟦ symm e ⟧ʰ ⁻¹' e'.source),
+                ← Set.inter_assoc e.target, ← Set.inter_assoc)
+              (rw (← a) refl),
+            EqOn.fold λ _ _. refl))
+      where
+        a : e.target ∩ ⟦ symm e ⟧ʰ ⁻¹' s ≡ e.target ∩ ⟦ e ⟧ʰ '' s
+        a =
+            rw (← image-source-inter-eq', ← image-source-eq-target)
+              (Set.image-inter_on {s = e.source} {t = s}
+                λ x hx _ hy h. rw (← left_inv e hy, ← left_inv e (Set.Subset.unfold hs'' x hx), h))
 
-    pub homeomorph_of_image_subset_source_symm_apply_coe :
-        {s : Set X} {t : Set Y} (hs : s ⊆ e.source) (ht : ⟦ e ⟧ʰ '' s ≐ t) (a : ↥ t)
-        → (⟦ Homeomorph.symm (homeomorph_of_image_subset_source hs ht) ⟧ a).0 ≡ ⟦ symm e ⟧ʰ a.0
-    unfolding DFunLike.coe Homeomorph.symm homeomorph_of_image_subset_source symm to_fun'
-        PartialEquiv.symm PartialHomeomorph.homeomorph_of_image_subset_source PartialHomeomorph.symm
-        PartialHomeomorph.to_fun'
-    homeomorph_of_image_subset_source_symm_apply_coe hs ht a = mathlib.Prelude.Base.refl
+    pub symm_trans_restr : {s : Set X} (e' : OpenPartialHomeomorph X Y) (hs : IsOpen s)
+        → symm e' ≫ₕ restr e s ≈ restr (symm e' ≫ₕ e) (e'.target ∩ ⟦ symm e' ⟧ʰ ⁻¹' s)
+    unfolding trans trans' EqOnSourceᵖ IsImage.restr restr restr_open symm to_fun' PartialEquiv.symm
+        PartialHomeomorph.symm Set Set.inter ◌∈ᵖ◌
+    symm_trans_restr {s} e' hs =
+        let tgt = e'.target in
+        let inv = ⟦ symm e' ⟧ʰ in
+        let pre_s = inv ⁻¹' s in
+        let restr_set = tgt ∩ pre_s in
+        let pre_source = inv ⁻¹' e.source in
+        let ht : IsOpen restr_set =
+          rw (image-source-inter-eq' e' s) at (IsOpen-image-source-inter e' hs) in
+        let q : tgt ∩ pre_source ∩ restr_set ≡ tgt ∩ (pre_source ∩ pre_s) =
+          Set.inter_assoc tgt pre_source restr_set
+          ∙ ap (λ t. tgt ∩ t)
+              (sym (Set.inter_assoc pre_source tgt pre_s)
+                ∙ ap (λ t. t ∩ pre_s) (Set.inter_comm pre_source tgt)
+                ∙ Set.inter_assoc tgt pre_source pre_s)
+          ∙ sym (Set.inter_assoc tgt tgt (pre_source ∩ pre_s))
+          ∙ ap (λ t. t ∩ (pre_source ∩ pre_s)) (Set.inter_self tgt) in
+        let h : tgt ∩ (pre_source ∩ inv ⁻¹' interior s) ≡ tgt ∩ pre_source ∩ interior restr_set =
+          ap (λ t. tgt ∩ (pre_source ∩ inv ⁻¹' t)) ((interior-eq_iff_IsOpen {s = s}).1 hs)
+          ∙ sym q
+          ∙ ap (λ t. tgt ∩ pre_source ∩ t) (sym ((interior-eq_iff_IsOpen {s = restr_set}).1 ht)) in
+        record { out = in_and (in_eq h) (EqOn.fold λ _ _. refl) }
 
-    -- An open partial homeomorphism defines a homeomorphism between its source and target.
-    unfoldable pub to_homeomorph_source_target : ↥ e.source ≃ₜ ↥ e.target
-    to_homeomorph_source_target =
-        homeomorph_of_image_subset_source subset_rfl (in_eq (image-source-eq-target e))
+pub mod Homeomorph where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄
+      (e : X ≃ₜ Y) where
+    pub trans_to_open_partial_homeomorph : (e' : Y ≃ₜ Z)
+        → to_open_partial_homeomorph (trans e e')
+          ≡ to_open_partial_homeomorph e ≫ₕ to_open_partial_homeomorph e'
+    unfolding Equiv.to_partial_equiv to_open_partial_homeomorph
+        to_open_partial_homeomorph_of_image_eq trans Injectiveᵖ OpenPartialHomeomorph.trans
+        OpenPartialHomeomorph.trans' OpenPartialHomeomorph.IsImage.restr
+        OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
+        PartialEquiv.restr PartialEquiv.trans PartialHomeomorph.symm
+    trans_to_open_partial_homeomorph e' =
+        Injective.unfold OpenPartialHomeomorph.to_partial_homeomorph-Injective _ _ (
+          Injective.unfold PartialHomeomorph.to_partial_equiv-Injective _ _
+            (Equiv.trans_to_partial_equiv _ _))
 
-    pub to_homeomorph_source_target_apply_coe :
-        (a : ↥ e.source) → (⟦ to_homeomorph_source_target ⟧ a).0 ≡ ⟦ e ⟧ʰ a.0
-    unfolding DFunLike.coe homeomorph_of_image_subset_source to_homeomorph_source_target to_fun'
-        PartialHomeomorph.homeomorph_of_image_subset_source PartialHomeomorph.to_fun'
-    to_homeomorph_source_target_apply_coe a = mathlib.Prelude.Base.refl
+    -- Precompose an open partial homeomorphism with a homeomorphism. We modify the source and
+    -- target.
+    unfoldable pub trans_open_partial_homeomorph :
+        (f' : OpenPartialHomeomorph Y Z) → OpenPartialHomeomorph X Z
+    unfolding Equiv.trans_partial_equiv PartialEquiv.copy
+    trans_open_partial_homeomorph f' = record {
+      to_partial_homeomorph = record {
+        to_partial_equiv = Equiv.trans_partial_equiv e.to_equiv f'.to_partial_equiv;
+        continuous_on_to_fun' =
+            unfold DFunLike.coe Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+              OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.restr
+              PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans' Set ◌∈ᵖ◌ in
+            ContinuousOn.comp (OpenPartialHomeomorph.continuous_on f')
+              (Continuous.continuous_on (continuous e)) (MapsTo.fold λ _. id);
+        continuous_on_inv_fun' =
+            unfold DFunLike.coe Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq symm
+              OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
+              PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
+              PartialHomeomorph.symm in
+            Continuous.comp-ContinuousOn (continuous (symm e))
+              (OpenPartialHomeomorph.continuous_on (OpenPartialHomeomorph.symm f'));
+      };
+      open_source' = unfold DFunLike.coe in IsOpen.preimage (continuous e) f'.open_source';
+      open_target' = f'.open_target';
+    }
 
-    pub to_homeomorph_source_target_symm_apply_coe :
-        (a : ↥ e.target) → (⟦ Homeomorph.symm to_homeomorph_source_target ⟧ a).0 ≡ ⟦ symm e ⟧ʰ a.0
-    unfolding DFunLike.coe Homeomorph.symm homeomorph_of_image_subset_source
-        to_homeomorph_source_target symm to_fun' PartialEquiv.symm
-        PartialHomeomorph.homeomorph_of_image_subset_source PartialHomeomorph.symm
-        PartialHomeomorph.to_fun'
-    to_homeomorph_source_target_symm_apply_coe a = mathlib.Prelude.Base.refl
+    pub trans_open_partial_homeomorph_apply :
+        (f' : OpenPartialHomeomorph Y Z) → ⟦ trans_open_partial_homeomorph f' ⟧ʰ ≡ ⟦ f' ⟧ʰ ∘ ⟦ e ⟧
+    unfolding DFunLike.coe Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+        Equiv.trans_partial_equiv trans_open_partial_homeomorph OpenPartialHomeomorph.to_fun'
+        PartialEquiv.copy PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
+        PartialEquiv.trans'
+    trans_open_partial_homeomorph_apply f' = refl
 
-    pub SecondCountableTopology-source :
-        ⦃sctY : SecondCountableTopology Y⦄ → SecondCountableTopology (↥ e.source)
-    SecondCountableTopology-source =
-        Homeomorph.second_countable_topology to_homeomorph_source_target
+    pub trans_open_partial_homeomorph_symm_apply : (f' : OpenPartialHomeomorph Y Z)
+        → ⟦ OpenPartialHomeomorph.symm (trans_open_partial_homeomorph f') ⟧ʰ
+          ≡ ⟦ symm e ⟧ ∘ ⟦ OpenPartialHomeomorph.symm f' ⟧ʰ
+    unfolding DFunLike.coe Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+        Equiv.trans_partial_equiv trans_open_partial_homeomorph symm OpenPartialHomeomorph.symm
+        OpenPartialHomeomorph.to_fun' PartialEquiv.copy PartialEquiv.restr PartialEquiv.symm
+        PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm
+    trans_open_partial_homeomorph_symm_apply f' = refl
 
-    pub nhds-eq-comap-inf-principal :
-        {x : X} (hx : x ∈ e.source) → 𝓝 x ≡ Filter.comap ⟦ e ⟧ʰ (𝓝 (⟦ e ⟧ʰ x)) ⊓ 𝓟 e.source
-    unfolding DFunLike.coe homeomorph_of_image_subset_source to_homeomorph_source_target to_fun'
-        PartialHomeomorph.homeomorph_of_image_subset_source PartialHomeomorph.to_fun'
-    nhds-eq-comap-inf-principal {x} hx =
-        rw (← IsOpen.nhds_within-eq (IsOpen-source e) hx, ← map-nhds-Subtype-val (⟮ x ， hx ⟯),
-            ← Filter.map-comap-set_coe-val (Filter.comap ⟦ e ⟧ʰ (𝓝 (⟦ e ⟧ʰ x))) e.source,
-            Homeomorph.nhds-eq-comap to_homeomorph_source_target, nhds-Subtype-eq-comap,
-            Filter.comap-comap, Filter.comap-comap)
-          (ap (λ g. Filter.map (λ a. a.0) (Filter.comap g (𝓝 (⟦ e ⟧ʰ x))))
-            (fun_ext to_homeomorph_source_target_apply_coe))
+    pub trans_open_partial_homeomorph-source : (f' : OpenPartialHomeomorph Y Z)
+        → (trans_open_partial_homeomorph f').source ≡ ⟦ e ⟧ ⁻¹' f'.source
+    unfolding DFunLike.coe trans_open_partial_homeomorph PartialEquiv.copy
+    trans_open_partial_homeomorph-source f' = refl
 
-    -- If an open partial homeomorphism has source and target equal to univ, then it induces a
-    -- homeomorphism between the whole spaces, expressed in this definition.
-    unfoldable pub to_homeomorph_of_source_eq_univ_target_eq_univ :
-        (h : e.source ≐ Set.univ) (h' : e.target ≐ Set.univ) → X ≃ₜ Y
-    to_homeomorph_of_source_eq_univ_target_eq_univ h h' =
-        PartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ e.to_partial_homeomorph h
-          h'
+    pub trans_open_partial_homeomorph-target :
+        (f' : OpenPartialHomeomorph Y Z) → (trans_open_partial_homeomorph f').target ≡ f'.target
+    unfolding trans_open_partial_homeomorph PartialEquiv.copy
+    trans_open_partial_homeomorph-target f' = refl
 
-    pub to_homeomorph_of_source_eq_univ_target_eq_univ_apply :
-        (h : e.source ≐ Set.univ) (h' : e.target ≐ Set.univ)
-        → ⟦ to_homeomorph_of_source_eq_univ_target_eq_univ h h' ⟧ ≡ ⟦ e ⟧ʰ
-    unfolding DFunLike.coe to_homeomorph_of_source_eq_univ_target_eq_univ to_fun'
-        PartialHomeomorph.to_fun' PartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ
-    to_homeomorph_of_source_eq_univ_target_eq_univ_apply h h' = mathlib.Prelude.Base.refl
+  pub trans_open_partial_homeomorph-eq_trans {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ (e : X ≃ₜ Y)
+      (f' : OpenPartialHomeomorph Y Z)
+      → trans_open_partial_homeomorph e f' ≡ to_open_partial_homeomorph e ≫ₕ f'
+  unfolding Equiv.to_partial_equiv trans_open_partial_homeomorph to_open_partial_homeomorph
+      to_open_partial_homeomorph_of_image_eq Injectiveᵖ OpenPartialHomeomorph.trans
+      OpenPartialHomeomorph.trans' OpenPartialHomeomorph.IsImage.restr
+      OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
+      PartialEquiv.restr PartialEquiv.trans PartialHomeomorph.symm
+  trans_open_partial_homeomorph-eq_trans e f' =
+      Injective.unfold OpenPartialHomeomorph.to_partial_equiv-Injective _ _
+        (Equiv.trans_partial_equiv-eq_trans _ f'.to_partial_equiv)
 
-    pub to_homeomorph_of_source_eq_univ_target_eq_univ_symm_apply :
-        (h : e.source ≐ Set.univ) (h' : e.target ≐ Set.univ)
-        → ⟦ Homeomorph.symm (to_homeomorph_of_source_eq_univ_target_eq_univ h h') ⟧ ≡ ⟦ symm e ⟧ʰ
-    unfolding DFunLike.coe Homeomorph.symm to_homeomorph_of_source_eq_univ_target_eq_univ symm
-        to_fun' PartialEquiv.symm PartialHomeomorph.symm PartialHomeomorph.to_fun'
-        PartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ
-    to_homeomorph_of_source_eq_univ_target_eq_univ_symm_apply h h' = mathlib.Prelude.Base.refl
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ where
+    mod _ {μ ν} {Z : Type μ} ⦃cZ : Coded Z⦄ {Z' : Type ν} ⦃cZ' : Coded Z'⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ ⦃tZ' : TopologicalSpace Z'⦄
+        (e : X ≃ₜ Y) where
+      pub trans_open_partial_homeomorph_trans :
+          (f : OpenPartialHomeomorph Y Z) (f' : OpenPartialHomeomorph Z Z')
+          → trans_open_partial_homeomorph e f ≫ₕ f' ≡ trans_open_partial_homeomorph e (f ≫ₕ f')
+      trans_open_partial_homeomorph_trans f f' = rw (trans_open_partial_homeomorph-eq_trans e f,
+          trans_open_partial_homeomorph-eq_trans e (f ≫ₕ f'), OpenPartialHomeomorph.trans_assoc)
 
-    pub IsOpenEmbedding-restrict : IsOpenEmbedding (Set.dom_restrict e.source ⟦ e ⟧ʰ)
-    unfolding to_fun'
-    IsOpenEmbedding-restrict =
-        IsOpenEmbedding.mk (PartialHomeomorph.IsEmbedding-restrict e.to_partial_homeomorph)
-          (rw (Set.range-dom_restrict, image-source-eq-target e) (IsOpen-target e))
+      pub trans_trans_open_partial_homeomorph : (e' : Y ≃ₜ Z) (f'' : OpenPartialHomeomorph Z Z')
+          → trans_open_partial_homeomorph (trans e e') f''
+            ≡ trans_open_partial_homeomorph e (trans_open_partial_homeomorph e' f'')
+      trans_trans_open_partial_homeomorph e' f'' =
+          rw (trans_open_partial_homeomorph-eq_trans (trans e e') f'',
+            trans_open_partial_homeomorph-eq_trans e', trans_open_partial_homeomorph-eq_trans e,
+            trans_to_open_partial_homeomorph, OpenPartialHomeomorph.trans_assoc)
 
-    -- An open partial homeomorphism whose source is all of `X` defines an open embedding of `X`
-    -- into `Y`. The converse is also true; see `IsOpenEmbedding.to_open_partial_homeomorph`.
-    pub is_open_embedding : (h : e.source ≡ Set.univ) → IsOpenEmbedding ⟦ e ⟧ʰ
-    unfolding DFunLike.coe Equiv.Set.univ Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
-        Equiv.trans Homeomorph.Set.univ Homeomorph.set_congr Homeomorph.symm Homeomorph.trans
-        Set.dom_restrict Set.equiv_of_eq
-    is_open_embedding h = IsOpenEmbedding.comp IsOpenEmbedding-restrict (
-        Homeomorph.is_open_embedding (Homeomorph.symm
-          (Homeomorph.trans (Homeomorph.set_congr (in_eq h)) (Homeomorph.Set.univ X))))
+    mod _ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (e : X ≃ₜ Y) where
+      pub to_open_partial_homeomorph_symm_trans_self :
+          OpenPartialHomeomorph.symm (to_open_partial_homeomorph e) ≫ₕ to_open_partial_homeomorph e
+          ≡ Root.OpenPartialHomeomorph.refl Y
+      unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl
+      to_open_partial_homeomorph_symm_trans_self =
+          rw (← symm_to_open_partial_homeomorph e, ← trans_to_open_partial_homeomorph,
+            symm_trans_self)
 
-pub mod IsOpenEmbedding where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (f : X → Y) (h : IsOpenEmbedding f) ⦃neX : Nonempty X⦄ where
-    -- ## Open embeddings
+      pub to_open_partial_homeomorph_trans_symm_self :
+          to_open_partial_homeomorph e ≫ₕ OpenPartialHomeomorph.symm (to_open_partial_homeomorph e)
+          ≡ Root.OpenPartialHomeomorph.refl X
+      unfolding mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl
+      to_open_partial_homeomorph_trans_symm_self =
+          rw (← symm_to_open_partial_homeomorph e, ← trans_to_open_partial_homeomorph,
+            self_trans_symm)
 
-    -- An open embedding of `X` into `Y`, with `X` nonempty, defines an open partial homeomorphism
-    -- whose source is all of `X`. The converse is also true; see
-    -- `OpenPartialHomeomorph.is_open_embedding`.
-    unfoldable pub to_open_partial_homeomorph : OpenPartialHomeomorph X Y
-    unfolding BijOn.to_partial_equiv InjOn.to_partial_equiv
-    to_open_partial_homeomorph =
-        OpenPartialHomeomorph.of_continuous_open
-          (InjOn.to_partial_equiv f Set.univ (Injective.inj_on (is_embedding h).injective'))
-          (Continuous.continuous_on (continuous h)) (is_open_map h) IsOpen.univ
-
-    pub to_open_partial_homeomorph-target : to_open_partial_homeomorph.target ≡ Set.range f
-    unfolding to_open_partial_homeomorph OpenPartialHomeomorph.of_continuous_open
-        OpenPartialHomeomorph.of_continuous_open_restrict Set.image
-    to_open_partial_homeomorph-target = Set.image-univ
-
-    pub to_open_partial_homeomorph_apply : ⟦ to_open_partial_homeomorph ⟧ʰ ≡ f
-    unfolding to_open_partial_homeomorph OpenPartialHomeomorph.of_continuous_open
-        OpenPartialHomeomorph.of_continuous_open_restrict OpenPartialHomeomorph.to_fun'
-    to_open_partial_homeomorph_apply = refl
-
-    pub to_open_partial_homeomorph-source : to_open_partial_homeomorph.source ≡ Set.univ
-    unfolding to_open_partial_homeomorph OpenPartialHomeomorph.of_continuous_open
-        OpenPartialHomeomorph.of_continuous_open_restrict
-    to_open_partial_homeomorph-source = refl
-
-    pub to_open_partial_homeomorph_left_inv :
-        {x : X} → ⟦ OpenPartialHomeomorph.symm to_open_partial_homeomorph ⟧ʰ (f x) ≡ x
-    unfolding to_open_partial_homeomorph OpenPartialHomeomorph.of_continuous_open
-        OpenPartialHomeomorph.of_continuous_open_restrict Set.univ
-    to_open_partial_homeomorph_left_inv {x} =
-        rw (← fun_ext⁻ to_open_partial_homeomorph_apply x)
-          (OpenPartialHomeomorph.left_inv to_open_partial_homeomorph (Set.mem-univ x))
-
-    pub to_open_partial_homeomorph_right_inv : {x : Y} (hx : x ∈ Set.range f)
-        → f (⟦ OpenPartialHomeomorph.symm to_open_partial_homeomorph ⟧ʰ x) ≡ x
-    to_open_partial_homeomorph_right_inv {x} hx =
-        rw
-          (← fun_ext⁻ to_open_partial_homeomorph_apply
-            (⟦ OpenPartialHomeomorph.symm to_open_partial_homeomorph ⟧ʰ x))
-          (OpenPartialHomeomorph.right_inv to_open_partial_homeomorph
-            (rw to_open_partial_homeomorph-target hx))
-
-pub mod Opens where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (s : Opens X)
-      (hs : Nonempty (↥ s)) where
-    -- inclusion of an open set in a topological space
-
-    -- The inclusion of an open subset `s` of a space `X` into `X` is an open partial homeomorphism
-    -- from the subtype `↥ s` to `X`.
-    unfoldable pub open_partial_homeomorph_subtype_coe : OpenPartialHomeomorph (↥ s) X
-    unfolding SetLike.coe ◌∈ᵖ◌
-    open_partial_homeomorph_subtype_coe =
-        IsOpenEmbedding.to_open_partial_homeomorph (λ s. s.0)
-          (IsOpen.IsOpenEmbedding-subtype_val s.is_open'') ⦃neX = hs⦄
-
-    pub open_partial_homeomorph_subtype_coe-coe :
-        ⟦ open_partial_homeomorph_subtype_coe ⟧ʰ ≡ λ a. a.0
-    unfolding IsOpenEmbedding.to_open_partial_homeomorph OpenPartialHomeomorph.of_continuous_open
-        OpenPartialHomeomorph.of_continuous_open_restrict OpenPartialHomeomorph.to_fun'
-        open_partial_homeomorph_subtype_coe
-    open_partial_homeomorph_subtype_coe-coe = refl
-
-    pub open_partial_homeomorph_subtype_coe-source :
-        open_partial_homeomorph_subtype_coe.source ≡ Set.univ
-    unfolding IsOpenEmbedding.to_open_partial_homeomorph OpenPartialHomeomorph.of_continuous_open
-        OpenPartialHomeomorph.of_continuous_open_restrict open_partial_homeomorph_subtype_coe
-    open_partial_homeomorph_subtype_coe-source = refl
-
-    pub open_partial_homeomorph_subtype_coe-target :
-        open_partial_homeomorph_subtype_coe.target ≡ ⟦ s ⟧
-    unfolding open_partial_homeomorph_subtype_coe Set.Unwrapᵖ
-    open_partial_homeomorph_subtype_coe-target =
-        IsOpenEmbedding.to_open_partial_homeomorph-target (λ self. self.0)
-          (IsOpen.IsOpenEmbedding-subtype_val (is_open' s)) ⦃neX = hs⦄
-        ∙ Subtype.range-coe-Subtype
+    pub trans_open_partial_homeomorph_symm_trans {μ} :
+        {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+        ⦃tZ : TopologicalSpace Z⦄ {e e' : OpenPartialHomeomorph Y Z} (φ : X ≃ₜ Y)
+        → OpenPartialHomeomorph.symm (trans_open_partial_homeomorph φ e)
+            ≫ₕ trans_open_partial_homeomorph φ e'
+          ≡ OpenPartialHomeomorph.symm e ≫ₕ e'
+    trans_open_partial_homeomorph_symm_trans {e} {e'} φ =
+        rw (trans_open_partial_homeomorph-eq_trans φ e, trans_open_partial_homeomorph-eq_trans φ e',
+          OpenPartialHomeomorph.trans_symm_eq_symm_trans_symm, OpenPartialHomeomorph.trans_assoc,
+          ← OpenPartialHomeomorph.trans_assoc
+            (OpenPartialHomeomorph.symm (to_open_partial_homeomorph φ)),
+          to_open_partial_homeomorph_symm_trans_self, OpenPartialHomeomorph.refl_trans)
 
 -- ── rulesets
-pub ruleset simps = (IsOpenEmbedding.to_open_partial_homeomorph-target,
-    Opens.open_partial_homeomorph_subtype_coe-target,
-    IsOpenEmbedding.to_open_partial_homeomorph_apply,
-    OpenPartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ_apply,
-    OpenPartialHomeomorph.coe-of_continuous_open_symm,
-    OpenPartialHomeomorph.homeomorph_of_image_subset_source_apply_coe,
-    OpenPartialHomeomorph.to_homeomorph_source_target_apply_coe,
-    OpenPartialHomeomorph.homeomorph_of_image_subset_source_symm_apply_coe,
-    IsOpenEmbedding.to_open_partial_homeomorph-source,
-    Opens.open_partial_homeomorph_subtype_coe-source, OpenPartialHomeomorph.coe-of_continuous_open,
-    OpenPartialHomeomorph.refl_symm,
-    OpenPartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ_symm_apply,
-    OpenPartialHomeomorph.of_continuous_open_restrict-to_partial_homeomorph,
-    OpenPartialHomeomorph.coe-of_continuous_open_restrict_symm, OpenPartialHomeomorph.refl_apply,
-    OpenPartialHomeomorph.refl_PartialEquiv,
-    OpenPartialHomeomorph.of_continuous_open-to_partial_homeomorph,
-    OpenPartialHomeomorph.to_homeomorph_source_target_symm_apply_coe,
-    OpenPartialHomeomorph.coe-of_continuous_open_restrict,
-    Opens.open_partial_homeomorph_subtype_coe-coe)
+pub ruleset simps = (Homeomorph.trans_open_partial_homeomorph_apply,
+    OpenPartialHomeomorph.of_set_trans_of_set, OpenPartialHomeomorph.refl_trans,
+    OpenPartialHomeomorph.trans'_to_partial_homeomorph, OpenPartialHomeomorph.coe_trans,
+    Homeomorph.trans_to_open_partial_homeomorph,
+    Homeomorph.to_open_partial_homeomorph_symm_trans_self,
+    Homeomorph.trans_open_partial_homeomorph_symm_trans,
+    Homeomorph.to_open_partial_homeomorph_trans_symm_self,
+    Homeomorph.trans_open_partial_homeomorph_symm_apply, OpenPartialHomeomorph.trans_refl,
+    Homeomorph.trans_open_partial_homeomorph-source, OpenPartialHomeomorph.trans'_symm_apply,
+    Homeomorph.trans_trans_open_partial_homeomorph, OpenPartialHomeomorph.trans_to_partial_equiv,
+    Homeomorph.trans_open_partial_homeomorph-target, OpenPartialHomeomorph.trans'_apply,
+    Homeomorph.trans_open_partial_homeomorph_trans, OpenPartialHomeomorph.coe_trans_symm)
 
-pub ruleset mfld_simps = (IsOpenEmbedding.to_open_partial_homeomorph-target,
-    Opens.open_partial_homeomorph_subtype_coe-target,
-    IsOpenEmbedding.to_open_partial_homeomorph_apply,
-    OpenPartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ_apply,
-    IsOpenEmbedding.to_open_partial_homeomorph-source,
-    Opens.open_partial_homeomorph_subtype_coe-source, OpenPartialHomeomorph.refl_symm,
-    OpenPartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ_symm_apply,
-    OpenPartialHomeomorph.refl_apply, OpenPartialHomeomorph.refl_PartialEquiv,
-    Opens.open_partial_homeomorph_subtype_coe-coe)
+pub ruleset mfld_simps = (OpenPartialHomeomorph.of_set_trans_of_set,
+    OpenPartialHomeomorph.refl_trans, OpenPartialHomeomorph.coe_trans,
+    Homeomorph.trans_to_open_partial_homeomorph, OpenPartialHomeomorph.trans_refl,
+    Homeomorph.trans_trans_open_partial_homeomorph, OpenPartialHomeomorph.trans_to_partial_equiv,
+    Homeomorph.trans_open_partial_homeomorph_trans, OpenPartialHomeomorph.coe_trans_symm)

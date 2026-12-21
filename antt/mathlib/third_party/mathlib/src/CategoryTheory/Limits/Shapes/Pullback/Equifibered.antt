@@ -1,362 +1,316 @@
--- Copyright (c) 2022 Andrew Yang. All rights reserved.
+-- Copyright (c) 2026 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equifibered natural transformation
---
--- ## Main definition
--- - `NatTrans.Equifibered`:
---   A natural transformation `α : F ⟶ G` is equifibered if every commutative square of the
---   following form is a pullback.
---   ```
---   F(X) → F(Y)
---    ↓      ↓
---   G(X) → G(Y)
---   ```
--- - `NatTrans.Coequifibered`: The dual notion.
+-- # Functors equifibered over a fixed functor is closed under limits
 
-from mathlib.Base.Steps use in_all₂
+from mathlib.CategoryTheory.Adjunction.Evaluation use evaluation_is_right_adjoint
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_shape
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.Comma.Basic.Comma
+from mathlib.CategoryTheory.Comma.Over.Basic use Over, Over-category, Overᶜ, Under-category, Underᶜ
+use mathlib.CategoryTheory.Comma.Over.Basic.Over
+use mathlib.CategoryTheory.Comma.Over.Basic.Under
 use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Limits.Cones.Cone
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Shapes.Opposites.Products use has_coproducts_of_shape_opposite
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproductsOfShape, HasProductsOfShape
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered use
+    NatTrans-respects_iso_functor_coequifibered
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use
-    IsPullback, IsPullback-encodes, IsPullbackᵖ, IsPushout, IsPushout-encodes, IsPushoutᵖ
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePushoutShape-coded
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
-use mathlib.CategoryTheory.NatIso.NatIso
+    IsPullback, IsPullback-encodes
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
+use mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.ObjectProperty.Opposite use
+    ObjectProperty-is_closed_under_isomorphisms_opposite_op
+from mathlib.CategoryTheory.Products.Basic use evaluation
+from mathlib.CategoryTheory.WithTerminal.Basic use
+    WithTerminal, WithTerminal-category, WithTerminal-coded
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, dec, enc, in_all, in_all₃, in_all₄, in_all₅, in_eq, in_refl,
-    Π_encodes, ⇑, ⇓, ∀₃ᵖ, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
-from mathlib.Prelude.Basic use Opposite-coded, Option-coded, ◌ᵒᵖ₀
+    Coded, El, El-encodes, El-mere, ap, dec, enc, fun_ext, in_all₃, in_and, in_eq, nonempty_elim,
+    out_eq, propext, subst, sym, Π_encodes, ⇑, ⇓, ≡_encodes, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded, PUnit-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-to_quiver, Discrete, Discrete-coded, Functor-category, Functor-coded, IsIso,
-    IsIso-encodes, IsIso-id, PreservesColimit, PreservesLimit, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, WalkingPair-coded, discrete_category, ⌜◌⌝ₛ, ◌$₁◌,
-    ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp, Comma-coded,
+    Cone, Discrete-coded, Functor-category, Functor-coded, IsIso, IsIso-id, IsLimit, IsLimit-coded,
+    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    Quiver-Hom-wrap-cast, WalkingPair-coded, comma_category, discrete_category,
+    is_limit_of_preserves, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+use std.Logic.Iff
 mod Functor where
-  pub from mathlib.CategoryTheory.Opposites.Functor use op, right_op, unop
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      whisker_left, whisker_right, whisker_right-app
-mod IsPullback where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
-      map, of_horiz_IsIso, of_vert_IsIso, paste_vert
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use op, unop
-mod IsPushout where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPushout use
-      map, of_vert_IsIso, paste_vert
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use op, unop
-
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use RespectsIso
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use IsMultiplicative
-
-  pub mod ContainsIdentities where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
-        mk
-
-  pub mod IsMultiplicative where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
-        mk
-
-  pub mod IsStableUnderComposition where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
-        mk
-
-  pub mod RespectsIso where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.RespectsIso use
-        of_IsStableUnderComposition
+  pub from mathlib.CategoryTheory.Adjunction.Limits.Functor use preserves_limits_of_shape
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp, map-id
+  pub from mathlib.CategoryTheory.Opposites.Functor use op, op_unop_equiv, op_unop_iso
+mod IsTerminal where
+  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use comp_from, from, hom_ext
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use is_iso_hom, is_iso_inv
+  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use op
 
 pub mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, congr_app
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans use Coequifibered
   pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
-  pub from mathlib.CategoryTheory.Opposites.NatTrans use op, right_op, unop
+  pub from mathlib.CategoryTheory.Opposites.NatTrans use unop
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans use
+      Equifibered
+
+  pub mod Coequifibered where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans.Coequifibered use
+        unop_iff
+
+  pub mod Equifibered where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Equifibered.NatTrans.Equifibered use
+        of_IsIso
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+mod ObjectProperty where
+  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
+      le_def, prop_inverse_image_iff
+  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
+      IsClosedUnderIsomorphisms
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+      IsClosedUnderColimitsOfShape
+  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+      IsClosedUnderLimitsOfShape, LimitOfShape
+  pub from mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty use
+      is_closed_under_isomorphisms_opposite_op, op, op_iff
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+      limits_of_shape
+
+  pub mod IsClosedUnderColimitsOfShape where
+    pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.IsClosedUnderColimitsOfShape use
+        iff_op
+
+  pub mod IsClosedUnderIsomorphisms where
+    pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
+        mk
+
+  pub mod IsClosedUnderLimitsOfShape where
+    pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.IsClosedUnderLimitsOfShape use
+        inverse_image_iff, mk
+
+mod WithTerminal where
+  pub from mathlib.CategoryTheory.WithTerminal.Basic.WithTerminal use category, star_terminal
+  pub from mathlib.CategoryTheory.WithTerminal.Cone.WithTerminal use
+      cone_equiv, is_limit_equiv, lift_from_over
 
 pub mod NatTrans where
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-    -- A natural transformation is equifibered if every commutative square of the following form is
-    -- a pullback.
-    -- ```
-    -- F(X) → F(Y)
-    --  ↓      ↓
-    -- G(X) → G(Y)
-    -- ```
-    unfoldable pub Equifibered {μ ν} :
-        (𝒥 : Category {ℓ, μ} J) (𝒞 : Category {κ, ν} C) → MorphismProperty ((𝒥 ⥤ᶜ 𝒞) ˢᵗ)
-    Equifibered 𝒥 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        λ F G α.
-          ∀₃ᵖ
-            λ (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j). IsPullbackᵖ (F $₁ f) ((⇓ α).app i) ((⇓ α).app j) (G $₁ f)
+  instance pub is_closed_under_limits_of_shape_equifibered {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {J : Type ℓ₁} ⦃cJ : Coded J⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒥 : Category {ℓ₁, ℓ₄} J⦄ ⦃𝒞 : Category {ℓ₂, ℓ₅} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ (F : 𝒞 ⥤ 𝒟)
+      ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄
+      → ObjectProperty.IsClosedUnderLimitsOfShape
+          (Overᶜ (𝒞 ⥤ᶜ 𝒟) F)
+          (λ f. Equifibered 𝒞 𝒟 f.left F (Over.hom f))
+          𝒥
+  unfolding Equifibered ObjectProperty.limits_of_shape
+  is_closed_under_limits_of_shape_equifibered {J} {C} {D} ⦃𝒥⦄ ⦃𝒞⦄ ⦃𝒟⦄ F =
+      ObjectProperty.IsClosedUnderLimitsOfShape.mk
+        ((ObjectProperty.le_def ⦃catC = Overᶜ (𝒞 ⥤ᶜ 𝒟) F ˢᵗ⦄).1 λ G h. nonempty_elim h (main G))
+    where
+      hp :
+          {A B : 𝒞 ⥤ 𝒟} (α : A ⟶⟨ 𝒞 ⥤ᶜ 𝒟 ⟩ B) (e : El (Equifibered 𝒞 𝒟 A B α)) {i j : C}
+          (f : i ⟶⟨ 𝒞 ⟩ j)
+          → IsPullback (A $₁ f) ((⇓ α).app i) ((⇓ α).app j) (B $₁ f)
+      hp α e {i} {j} f = dec (e ⬝ i ⬝ j ⬝ f)
 
-  pub mod Equifibered where
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-      mod _ {μ ν} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ where
-        pub of_IsIso : {F G : 𝒥 ⥤ 𝒞} (α : F ⟹ G) ⦃isoα : IsIso α⦄ → El (Equifibered 𝒥 𝒞 F G α)
-        unfolding Equifibered
-        of_IsIso α = in_all₃ λ i j f.
-            let s =
-              IsPullback.of_vert_IsIso ⦃h = NatIso.is_iso_app_of_is_iso α i⦄
-                ⦃isof = NatIso.is_iso_app_of_is_iso α j⦄ (CommSq.mk (in_eq (naturality (⇓ α) f))) in
-            enc s
+      pb :
+          (K : WithTerminal.category ⥤ (𝒞 ⥤ᶜ 𝒟))
+          (u : (k : WithTerminal J) → k ⟶⟨ WithTerminal.category ⟩ WithTerminal.star)
+          (hu : (k₁ k₂ : WithTerminal J) (g : k₁ ⟶⟨ WithTerminal.category ⦃𝒞 = 𝒥⦄ ⟩ k₂)
+            → g ≫ u k₂ ≡ u k₁)
+          (c : Cone K) (hc : IsLimit c)
+          (hE : (k : WithTerminal J)
+            → El (Equifibered 𝒞 𝒟 (K.obj k) (K.obj WithTerminal.star) (K $₁ u k)))
+          (i j : C) (f : i ⟶⟨ 𝒞 ⟩ j)
+          → IsPullback
+              (c.pt $₁ f)
+              ((⇓ ((⇓ c.π).app WithTerminal.star)).app i)
+              ((⇓ ((⇓ c.π).app WithTerminal.star)).app j)
+              (K.obj WithTerminal.star $₁ f)
+      pb K u hu c hc hE i j f =
+          IsPullback.mk (CommSq.mk (in_eq (naturality (⇓ ((⇓ c.π).app WithTerminal.star)) f))) (
+            Nonempty.intro (
+              PullbackCone.is_limit_aux' _ λ s.
+                let π : (k : WithTerminal J) → c.pt ⟶⟨ 𝒞 ⥤ᶜ 𝒟 ⟩ K.obj k = (⇓ c.π).app in
+                let h : (k : WithTerminal J) → K.obj k ⟶⟨ 𝒞 ⥤ᶜ 𝒟 ⟩ K.obj WithTerminal.star =
+                  λ k. K $₁ u k in
+                let P : (k : WithTerminal J)
+                    → IsPullback (K.obj k $₁ f) ((⇓ (h k)).app i) ((⇓ (h k)).app j)
+                        (K.obj WithTerminal.star $₁ f) =
+                  λ k. hp (h k) (hE k) f in
+                let w : (k : WithTerminal J)
+                    → (PullbackCone.fst s ≫ (⇓ (π k)).app j) ≫ (⇓ (h k)).app j
+                      ≡ PullbackCone.snd s ≫ K.obj WithTerminal.star $₁ f =
+                  λ k.
+                    Category.assoc _ _ _
+                    ∙ ap (PullbackCone.fst s ≫◌)
+                        (sym (comp-app (π k) (h k) j) ∙ congr_app (Cone.w c (u k)) j)
+                    ∙ PullbackCone.condition s in
+                let lk : (k : WithTerminal J) → s.pt ⟶⟨ 𝒟 ⟩ (K.obj k).obj i =
+                  λ k. IsPullback.lift (P k) _ _ (in_eq (w k)) in
+                let nat : (k₁ k₂ : WithTerminal J) (g : k₁ ⟶⟨ WithTerminal.category ⟩ k₂)
+                    → lk k₂ ≡ lk k₁ ≫ (⇓ (K $₁ g)).app i =
+                  λ k₁ k₂ g.
+                    IsPullback.hom_ext (P k₂)
+                      (IsPullback.lift-fst (P k₂) _ _ (in_eq (w k₂))
+                        ∙ ap (PullbackCone.fst s ≫◌)
+                            (congr_app (sym (Cone.w c g)) j ∙ comp-app (π k₁) (K $₁ g) j)
+                        ∙ sym (Category.assoc _ _ _)
+                        ∙ sym (IsPullback.lift-fst_assoc (P k₁) _ _ (in_eq (w k₁)) _)
+                        ∙ ap (lk k₁ ≫◌) (naturality (⇓ (K $₁ g)) f)
+                        ∙ sym (Category.assoc _ _ _))
+                      (IsPullback.lift-snd (P k₂) _ _ (in_eq (w k₂))
+                        ∙ sym (IsPullback.lift-snd (P k₁) _ _ (in_eq (w k₁)))
+                        ∙ ap (lk k₁ ≫◌) (
+                            congr_app
+                              (Functor.congr_map K (sym (hu _ _ g)) ∙ Functor.map-comp K g (u k₂)) i
+                            ∙ comp-app (K $₁ g) (h k₂) i)
+                        ∙ sym (Category.assoc _ _ _)) in
+                let ℓc : Cone (K ⋙ (evaluation 𝒞 𝒟).obj i) = Cone.mk s.pt (
+                  ⇑ record {
+                    app = lk;
+                    naturality' = in_all₃ λ k₁ k₂ g. in_eq (Category.id-comp _ ∙ nat k₁ k₂ g);
+                  }) in
+                let hi =
+                  is_limit_of_preserves ((evaluation 𝒞 𝒟).obj i) hc
+                    ⦃plKF = PreservesLimitsOfShape-preserves_limit
+                      ⦃i = Functor.preserves_limits_of_shape _
+                        ⦃raF = evaluation_is_right_adjoint D i⦄⦄⦄ in
+                let hj =
+                  is_limit_of_preserves ((evaluation 𝒞 𝒟).obj j) hc
+                    ⦃plKF = PreservesLimitsOfShape-preserves_limit
+                      ⦃i = Functor.preserves_limits_of_shape _
+                        ⦃raF = evaluation_is_right_adjoint D j⦄⦄⦄ in
+                let l = hi.lift ℓc in
+                let A : l ≫ c.pt $₁ f ≡ PullbackCone.fst s = IsLimit.hom_ext hj λ k.
+                  Category.assoc _ _ _
+                  ∙ ap (l ≫◌) (naturality (⇓ (π k)) f)
+                  ∙ IsLimit.fac_assoc hi ℓc k _
+                  ∙ IsPullback.lift-fst (P k) _ _ (in_eq (w k)) in
+                let B : l ≫ (⇓ (π WithTerminal.star)).app i ≡ PullbackCone.snd s =
+                  ap (l ≫◌) (
+                    congr_app (sym (Cone.w c (u WithTerminal.star))) i
+                    ∙ comp-app (π WithTerminal.star) (h WithTerminal.star) i)
+                  ∙ IsLimit.fac_assoc hi ℓc WithTerminal.star _
+                  ∙ IsPullback.lift-snd (P WithTerminal.star) _ _ (in_eq (w WithTerminal.star)) in
+                let U : (m : s.pt ⟶⟨ 𝒟 ⟩ c.pt.obj i)
+                    → m ≫ c.pt $₁ f ≡ PullbackCone.fst s
+                    → m ≫ (⇓ (π WithTerminal.star)).app i ≡ PullbackCone.snd s
+                    → m ≡ l =
+                  λ m hm1 hm2. IsLimit.hom_ext hi λ k.
+                    IsPullback.hom_ext (P k)
+                      (Category.assoc _ _ _
+                        ∙ ap (m ≫◌) (sym (naturality (⇓ (π k)) f))
+                        ∙ sym (Category.assoc _ _ _)
+                        ∙ ap (◌≫ (⇓ (π k)).app j) hm1
+                        ∙ sym (IsPullback.lift-fst (P k) _ _ (in_eq (w k))))
+                      (Category.assoc _ _ _
+                        ∙ ap (m ≫◌) (sym (comp-app (π k) (h k) i) ∙ congr_app (Cone.w c (u k)) i)
+                        ∙ hm2
+                        ∙ sym (IsPullback.lift-snd (P k) _ _ (in_eq (w k))))
+                    ∙ sym (IsLimit.fac hi ℓc k) in
+                (l,
+                  in_and (in_eq A) (
+                    in_and (in_eq B)
+                      (in_all₃ λ m hm1 hm2. in_eq (U m (out_eq hm1) (out_eq hm2)))))))
 
-        pub comp :
-            {F G H : 𝒥 ⥤ 𝒞} {α : F ⟹ G} {β : G ⟹ H} (hα : El (Equifibered 𝒥 𝒞 F G α))
-            (hβ : El (Equifibered 𝒥 𝒞 G H β))
-            → El (Equifibered 𝒥 𝒞 F H (α ≫ β))
-        unfolding CategoryStruct-comp Equifibered
-        comp {F} {G} {H} {α} {β} hα hβ = in_all₃ λ x x' f. enc (
-            IsPullback.paste_vert
-              (dec {P = IsPullback (F $₁ f) ((⇓ α).app x) ((⇓ α).app x') (G $₁ f)}
-                (hα ⬝ x ⬝ x' ⬝ f))
-              (dec {P = IsPullback (G $₁ f) ((⇓ β).app x) ((⇓ β).app x') (H $₁ f)}
-                (hβ ⬝ x ⬝ x' ⬝ f)))
-
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-    mod _ {μ ν} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ where
-      instance pub is_multiplicative_functor_equifibered :
-          MorphismProperty.IsMultiplicative (Equifibered 𝒥 𝒞)
-      is_multiplicative_functor_equifibered =
-          MorphismProperty.IsMultiplicative.mk
-            ⦃to_contains_identities = MorphismProperty.ContainsIdentities.mk (dec
-                (in_all λ X. Equifibered.of_IsIso _))⦄
-            ⦃to_is_stable_under_composition = MorphismProperty.IsStableUnderComposition.mk (dec
-                (in_all₅ λ X Y Z f g. in_all₂ Equifibered.comp))⦄
-
-      instance pub respects_iso_functor_equifibered : MorphismProperty.RespectsIso (Equifibered 𝒥 𝒞)
-      unfolding ◌≤ᵖ◌
-      respects_iso_functor_equifibered =
-          MorphismProperty.RespectsIso.of_IsStableUnderComposition
-            (in_all₄ λ _ _ α i. Equifibered.of_IsIso α ⦃isoα = dec i⦄)
-
-  pub mod Equifibered where
-    mod _ {ℓ₁} {J : Type ℓ₁} ⦃cJ : Coded J⦄ where
-      pub whisker_right {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-          {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒥 : Category {ℓ₁, ℓ₄} J⦄
-          ⦃𝒞 : Category {ℓ₂, ℓ₅} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {F G : 𝒥 ⥤ 𝒞} {α : F ⟹ G}
-          (hα : El (Equifibered 𝒥 𝒞 F G α)) (H : 𝒞 ⥤ 𝒟)
-          ⦃plαG : (i j : J) (f : j ⟶⟨ 𝒥 ⟩ i)
-            → PreservesLimit ⦃𝒥 = _⦄ (cospan ((⇓ α).app i) (G $₁ f)) H⦄
-          → El (Equifibered 𝒥 𝒟 (F ⋙ H) (G ⋙ H) (Functor.whisker_right α H))
-      unfolding Equifibered
-      whisker_right {F} {G} {α} hα H = in_all₃ λ i j f.
-          let s : IsPullback (F $₁ f) ((⇓ α).app i) ((⇓ α).app j) (G $₁ f) = dec (hα ⬝ i ⬝ j ⬝ f) in
-          let r = IsPullback.map H s in
-          rw (Functor.whisker_right-app α H i, Functor.whisker_right-app α H j) (enc r)
-
-      pub whisker_left {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-          {K : Type ℓ₂} ⦃cK : Coded K⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ₁, ℓ₄} J⦄
-          ⦃𝒞 : Category {ℓ₃, ℓ₅} C⦄ ⦃𝒦 : Category {ℓ₂, ℓ₆} K⦄ {F G : 𝒥 ⥤ 𝒞} {α : F ⟹ G}
-          (hα : El (Equifibered 𝒥 𝒞 F G α)) (H : 𝒦 ⥤ 𝒥)
-          → El (Equifibered 𝒦 𝒞 (H ⋙ F) (H ⋙ G) (Functor.whisker_left H α))
-      unfolding Equifibered
-      whisker_left hα H = in_all₃ λ i j f. hα ⬝ H.obj i ⬝ H.obj j ⬝ (H $₁ f)
-
-    pub of_Discrete {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        {F G : ⌜ Discrete ι ⌝ₛ ⥤ 𝒞} (α : F ⟹ G)
-        → El (Equifibered ⌜ Discrete ι ⌝ₛ 𝒞 F G α)
-    unfolding Equifibered
-    of_Discrete {F} {G} α = in_all₃ λ i j f.
-        let x : (e : i.as' ≡ j.as')
-            → IsPullback (F $₁ ⇑ (Discrete.Hom.mk (in_eq e))) ((⇓ α).app (Discrete.mk i.as'))
-                ((⇓ α).app (Discrete.mk j.as')) (G $₁ ⇑ (Discrete.Hom.mk (in_eq e))) =
-          rw (← Discrete.Hom.eq (⇓ f)) λ _. simp Discrete.Functor-map-id (
-            IsPullback.of_horiz_IsIso (CommSq.mk
-              (rw (Category.id-comp, Category.comp-id) in_refl))) in
-        enc (x (Discrete.Hom.eq (⇓ f)))
-
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-    -- A natural transformation is co-equifibered if every commutative square of the following form
-    -- is a pushout.
-    -- ```
-    -- F(X) → F(Y)
-    --  ↓      ↓
-    -- G(X) → G(Y)
-    -- ```
-    unfoldable pub Coequifibered {μ ν} :
-        (𝒥 : Category {ℓ, μ} J) (𝒞 : Category {κ, ν} C) → MorphismProperty ((𝒥 ⥤ᶜ 𝒞) ˢᵗ)
-    Coequifibered 𝒥 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        λ F G α.
-          ∀₃ᵖ λ (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j). IsPushoutᵖ (F $₁ f) ((⇓ α).app i) ((⇓ α).app j) (G $₁ f)
-
-  pub mod Coequifibered where
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-      mod _ {μ ν} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ where
-        pub of_IsIso : {F G : 𝒥 ⥤ 𝒞} (α : F ⟹ G) ⦃isoα : IsIso α⦄ → El (Coequifibered 𝒥 𝒞 F G α)
-        unfolding Coequifibered
-        of_IsIso α = in_all₃ λ i j f. enc (
-            IsPushout.of_vert_IsIso ⦃isog = NatIso.is_iso_app_of_is_iso α i⦄
-              ⦃h = NatIso.is_iso_app_of_is_iso α j⦄ (CommSq.mk (in_eq (naturality (⇓ α) f))))
-
-        pub comp :
-            {F G H : 𝒥 ⥤ 𝒞} {α : F ⟹ G} {β : G ⟹ H} (hα : El (Coequifibered 𝒥 𝒞 F G α))
-            (hβ : El (Coequifibered 𝒥 𝒞 G H β))
-            → El (Coequifibered 𝒥 𝒞 F H (α ≫ β))
-        unfolding CategoryStruct-comp Coequifibered
-        comp {F} {G} {H} {α} {β} hα hβ = in_all₃ λ x y f. enc (
-            IsPushout.paste_vert {h₁₁ = ◌$₁◌ F f} {h₂₁ = ◌$₁◌ G f} {h₃₁ = ◌$₁◌ H f}
-              {v₁₁ = (⇓ α).app x} {v₁₂ = (⇓ α).app y} {v₂₁ = (⇓ β).app x} {v₂₂ = (⇓ β).app y}
-              (dec (hα ⬝ x ⬝ y ⬝ f)) (dec (hβ ⬝ x ⬝ y ⬝ f)))
-
-  mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-    mod _ {μ ν} ⦃𝒥 : Category {ℓ, μ} J⦄ ⦃𝒞 : Category {κ, ν} C⦄ where
-      instance pub is_multiplicative_functor_coequifibered :
-          MorphismProperty.IsMultiplicative (Coequifibered 𝒥 𝒞)
-      is_multiplicative_functor_coequifibered =
-          MorphismProperty.IsMultiplicative.mk
-            ⦃to_contains_identities = MorphismProperty.ContainsIdentities.mk (dec
-                (in_all λ X. Coequifibered.of_IsIso _))⦄
-            ⦃to_is_stable_under_composition = MorphismProperty.IsStableUnderComposition.mk (dec
-                (in_all₅ λ X Y Z f g. in_all₂ Coequifibered.comp))⦄
-
-      instance pub respects_iso_functor_coequifibered :
-          MorphismProperty.RespectsIso (Coequifibered 𝒥 𝒞)
-      unfolding ◌≤ᵖ◌
-      respects_iso_functor_coequifibered =
-          MorphismProperty.RespectsIso.of_IsStableUnderComposition
-            (in_all₄ λ _ _ α i. Coequifibered.of_IsIso α ⦃isoα = dec i⦄)
-
-  pub mod Coequifibered where
-    mod _ {ℓ₁} {J : Type ℓ₁} ⦃cJ : Coded J⦄ where
-      pub whisker_right {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-          {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒥 : Category {ℓ₁, ℓ₄} J⦄
-          ⦃𝒞 : Category {ℓ₂, ℓ₅} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {F G : 𝒥 ⥤ 𝒞} {α : F ⟹ G}
-          (hα : El (Coequifibered 𝒥 𝒞 F G α)) (H : 𝒞 ⥤ 𝒟)
-          ⦃pcFα : (i j : J) (f : j ⟶⟨ 𝒥 ⟩ i)
-            → PreservesColimit ⦃𝒥 = _⦄ (Limits.span (F $₁ f) ((⇓ α).app j)) H⦄
-          → El (Coequifibered 𝒥 𝒟 (F ⋙ H) (G ⋙ H) (Functor.whisker_right α H))
-      unfolding Coequifibered
-      whisker_right {F} {G} {α} hα H = in_all₃ λ x x' f. enc (
-          IsPushout.map H {f = F $₁ f} {g = (⇓ α).app x} {h = (⇓ α).app x'} {i = G $₁ f}
-            (dec (hα ⬝ x ⬝ x' ⬝ f)))
-
-      pub whisker_left {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-          {K : Type ℓ₂} ⦃cK : Coded K⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ₁, ℓ₄} J⦄
-          ⦃𝒞 : Category {ℓ₃, ℓ₅} C⦄ ⦃𝒦 : Category {ℓ₂, ℓ₆} K⦄ {F G : 𝒥 ⥤ 𝒞} {α : F ⟹ G}
-          (hα : El (Coequifibered 𝒥 𝒞 F G α)) (H : 𝒦 ⥤ 𝒥)
-          → El (Coequifibered 𝒦 𝒞 (H ⋙ F) (H ⋙ G) (Functor.whisker_left H α))
-      unfolding Coequifibered
-      whisker_left hα H = in_all₃ λ i j f. hα ⬝ H.obj i ⬝ H.obj j ⬝ (H $₁ f)
-
-    pub of_Discrete {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-        {F G : ⌜ Discrete ι ⌝ₛ ⥤ 𝒞} (α : F ⟹ G)
-        → El (Equifibered ⌜ Discrete ι ⌝ₛ 𝒞 F G α)
-    unfolding Equifibered
-    of_Discrete {F} {G} α = in_all₃ λ i j f.
-        let x : (e : i.as' ≡ j.as')
-            → IsPullback (F $₁ ⇑ (Discrete.Hom.mk (in_eq e))) ((⇓ α).app (Discrete.mk i.as'))
-                ((⇓ α).app (Discrete.mk j.as')) (G $₁ ⇑ (Discrete.Hom.mk (in_eq e))) =
-          rw (← Discrete.Hom.eq (⇓ f)) λ _. simp Discrete.Functor-map-id (
-            IsPullback.of_horiz_IsIso (CommSq.mk
-              (rw (Category.id-comp, Category.comp-id) in_refl))) in
-        enc (x (Discrete.Hom.eq (⇓ f)))
-
-    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-        ⦃𝒞 : Category {κ, ν} C⦄ where
-      pub op : {F G : 𝒥 ⥤ 𝒞} {α : F ⟹ G} (hα : El (Coequifibered 𝒥 𝒞 F G α))
-          → El (Equifibered (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) (Functor.op G) (Functor.op F) (NatTrans.op α))
-      unfolding Coequifibered Equifibered
-      op {F} {G} {α} hα = in_all₃ λ x y f.
-          let g = ◌ᵘⁿᵒᵖ₁ f in
-          enc (
-            IsPushout.op {f = ◌$₁◌ F g} {g = (⇓ α).app y.unop} {inl' = (⇓ α).app x.unop}
-              {inr' = ◌$₁◌ G g} (dec (hα ⬝ y.unop ⬝ x.unop ⬝ g)))
-
-  pub mod Equifibered where
-    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-        ⦃𝒞 : Category {κ, ν} C⦄ where
-      pub op : {F G : 𝒥 ⥤ 𝒞} {α : F ⟹ G} (hα : El (Equifibered 𝒥 𝒞 F G α))
-          → El (Coequifibered (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) (Functor.op G) (Functor.op F) (NatTrans.op α))
-      unfolding Coequifibered Equifibered
-      op {F} {G} {α} hα = in_all₃ λ x y f.
-          let g = ◌ᵘⁿᵒᵖ₁ f in
-          enc (
-            IsPullback.op {fst = ◌$₁◌ F g} {snd = (⇓ α).app y.unop} {f = (⇓ α).app x.unop}
-              {g = ◌$₁◌ G g} (dec (hα ⬝ y.unop ⬝ x.unop ⬝ g)))
-
-  pub mod Coequifibered where
-    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-        ⦃𝒞 : Category {κ, ν} C⦄ where
-      pub unop : {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ} {α : F ⟹ G} (hα : El (Coequifibered (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) F G α))
-          → El (Equifibered 𝒥 𝒞 (Functor.unop G) (Functor.unop F) (NatTrans.unop α))
-      unfolding Coequifibered Equifibered
-      unop {F} {G} {α} hα = in_all₃ λ x x' f. enc (IsPushout.unop (
-            dec {P = IsPushout (F $₁ f ᵒᵖ₁) ((⇓ α).app (x' ᵒᵖ₀)) ((⇓ α).app (x ᵒᵖ₀)) (G $₁ f ᵒᵖ₁)}
-              (hα ⬝ x' ᵒᵖ₀ ⬝ x ᵒᵖ₀ ⬝ f ᵒᵖ₁)))
-
-  pub mod Equifibered where
-    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-        ⦃𝒞 : Category {κ, ν} C⦄ where
-      pub unop : {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ} {α : F ⟹ G} (hα : El (Equifibered (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) F G α))
-          → El (Coequifibered 𝒥 𝒞 (Functor.unop G) (Functor.unop F) (NatTrans.unop α))
-      unfolding Coequifibered Equifibered
-      unop {F} {G} {α} hα = in_all₃ λ x x' f. enc (IsPullback.unop (
-            dec {P = IsPullback (F $₁ f ᵒᵖ₁) ((⇓ α).app (x' ᵒᵖ₀)) ((⇓ α).app (x ᵒᵖ₀)) (G $₁ f ᵒᵖ₁)}
-              (hα ⬝ x' ᵒᵖ₀ ⬝ x ᵒᵖ₀ ⬝ f ᵒᵖ₁)))
-
-      pub right_op : {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒞} {α : F ⟹ G} (hα : El (Equifibered (𝒥 ᵒᵖᶜ) 𝒞 F G α))
+      hE :
+          (G : Over (𝒞 ⥤ᶜ 𝒟) F)
+          (L : ObjectProperty.LimitOfShape
+            (Overᶜ (𝒞 ⥤ᶜ 𝒟) F)
+            (λ f. Equifibered 𝒞 𝒟 f.left F (Over.hom f))
+            𝒥 G)
+          (k : WithTerminal J)
           → El (
-              Coequifibered 𝒥
-                (𝒞 ᵒᵖᶜ)
-                (Functor.right_op G)
-                (Functor.right_op F)
-                (NatTrans.right_op α))
-      unfolding Coequifibered Equifibered
-      right_op {F} {G} {α} hα = in_all₃ λ x x' f. enc (IsPullback.op (
-            dec {P = IsPullback (F $₁ f ᵒᵖ₁) ((⇓ α).app (x' ᵒᵖ₀)) ((⇓ α).app (x ᵒᵖ₀)) (G $₁ f ᵒᵖ₁)}
-              (hα ⬝ x' ᵒᵖ₀ ⬝ x ᵒᵖ₀ ⬝ f ᵒᵖ₁)))
+              Equifibered 𝒞 𝒟 (((WithTerminal.lift_from_over (𝒞 ⥤ᶜ 𝒟) 𝒥).obj L.diag).obj k) F (
+                ((WithTerminal.lift_from_over (𝒞 ⥤ᶜ 𝒟) 𝒥).obj L.diag)
+                $₁ IsTerminal.from (WithTerminal.star_terminal 𝒥) k))
+      hE G L (WithTerminal.of a) = L.prop_diag_obj' a
+      hE G L WithTerminal.star =
+          Equifibered.of_IsIso _
+            ⦃isoα = subst IsIso
+              (sym (
+                Functor.congr_map ((WithTerminal.lift_from_over (𝒞 ⥤ᶜ 𝒟) 𝒥).obj L.diag) (
+                  IsTerminal.hom_ext (WithTerminal.star_terminal 𝒥) _
+                    (𝟙⟨ WithTerminal.category ⟩ WithTerminal.star))
+                ∙ Functor.map-id ((WithTerminal.lift_from_over (𝒞 ⥤ᶜ 𝒟) 𝒥).obj L.diag)
+                    WithTerminal.star))
+              (IsIso.id F)⦄
 
-  pub mod Coequifibered where
-    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-        ⦃𝒞 : Category {κ, ν} C⦄ where
-      pub right_op : {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒞} {α : F ⟹ G} (hα : El (Coequifibered (𝒥 ᵒᵖᶜ) 𝒞 F G α))
-          → El (
-              Equifibered 𝒥 (𝒞 ᵒᵖᶜ) (Functor.right_op G) (Functor.right_op F) (NatTrans.right_op α))
-      unfolding Coequifibered Equifibered
-      right_op {F} {G} {α} hα = in_all₃ λ x x' f. enc (IsPushout.op (
-            dec {P = IsPushout (F $₁ f ᵒᵖ₁) ((⇓ α).app (x' ᵒᵖ₀)) ((⇓ α).app (x ᵒᵖ₀)) (G $₁ f ᵒᵖ₁)}
-              (hα ⬝ x' ᵒᵖ₀ ⬝ x ᵒᵖ₀ ⬝ f ᵒᵖ₁)))
+      main :
+          (G : Over (𝒞 ⥤ᶜ 𝒟) F)
+          (L : ObjectProperty.LimitOfShape
+            (Overᶜ (𝒞 ⥤ᶜ 𝒟) F)
+            (λ f. Equifibered 𝒞 𝒟 f.left F (Over.hom f))
+            𝒥 G)
+          → El (Equifibered 𝒞 𝒟 G.left F (Over.hom G))
+      main G L = in_all₃ λ i j f. enc (
+          pb ((WithTerminal.lift_from_over (𝒞 ⥤ᶜ 𝒟) 𝒥).obj L.diag)
+            (IsTerminal.from (WithTerminal.star_terminal 𝒥))
+            (λ k₁ k₂. IsTerminal.comp_from (WithTerminal.star_terminal 𝒥))
+            ((WithTerminal.cone_equiv (𝒞 ⥤ᶜ 𝒟) 𝒥).functor.obj (Cone.mk G L.π))
+            (⟦ Equiv.symm (WithTerminal.is_limit_equiv (𝒞 ⥤ᶜ 𝒟) 𝒥 {t = Cone.mk G L.π}) ⟧ L.is_limit)
+            (hE G L) i j f)
 
-      pub op_iff : {F G : 𝒥 ⥤ 𝒞} {α : F ⟹ G}
-          → El (Coequifibered (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) (Functor.op G) (Functor.op F) (NatTrans.op α))
-            ↔ El (Equifibered 𝒥 𝒞 F G α)
-      unfolding Coequifibered Equifibered
-      op_iff = search (unop, Equifibered.op)
-
-  pub mod Equifibered where
-    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-        ⦃𝒞 : Category {κ, ν} C⦄ where
-      pub op_iff : {F G : 𝒥 ⥤ 𝒞} {α : F ⟹ G}
-          → El (Equifibered (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) (Functor.op G) (Functor.op F) (NatTrans.op α))
-            ↔ El (Coequifibered 𝒥 𝒞 F G α)
-      unfolding Coequifibered Equifibered
-      op_iff = search (unop, Coequifibered.op)
-
-  pub mod Coequifibered where
-    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-        ⦃𝒞 : Category {κ, ν} C⦄ where
-      pub unop_iff : {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ} {α : F ⟹ G}
-          → El (Coequifibered 𝒥 𝒞 (Functor.unop G) (Functor.unop F) (NatTrans.unop α))
-            ↔ El (Equifibered (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) F G α)
-      unop_iff = (op, Equifibered.unop)
-
-  pub mod Equifibered where
-    mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒥 : Category {ℓ, μ} J⦄
-        ⦃𝒞 : Category {κ, ν} C⦄ where
-      pub unop_iff : {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ} {α : F ⟹ G}
-          → El (Equifibered 𝒥 𝒞 (Functor.unop G) (Functor.unop F) (NatTrans.unop α))
-            ↔ El (Coequifibered (𝒥 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) F G α)
-      unop_iff = (op, Coequifibered.unop)
+  instance pub is_closed_under_colimits_of_shape_coequifibered {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {J : Type ℓ₁} ⦃cJ : Coded J⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒥 : Category {ℓ₁, ℓ₄} J⦄ ⦃𝒞 : Category {ℓ₂, ℓ₅} C⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ (F : 𝒞 ⥤ 𝒟)
+      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄
+      → ObjectProperty.IsClosedUnderColimitsOfShape
+          (Underᶜ (𝒞 ⥤ᶜ 𝒟) F)
+          (λ f. Coequifibered 𝒞 𝒟 F f.right (Under.hom f))
+          𝒥
+  unfolding CategoryStruct-comp Iso.op
+  is_closed_under_colimits_of_shape_coequifibered {J} ⦃𝒥⦄ ⦃𝒞⦄ ⦃𝒟⦄ F ⦃posD⦄ =
+      let 𝒰 = Underᶜ (𝒞 ⥤ᶜ 𝒟) F in
+      let P : ObjectProperty (𝒰 ˢᵗ) = λ g. Coequifibered 𝒞 𝒟 F g.right (Under.hom g) in
+      let cui : ObjectProperty.IsClosedUnderIsomorphisms 𝒰 P =
+        ObjectProperty.IsClosedUnderIsomorphisms.mk λ X Y i h.
+          subst (λ k. El (Coequifibered 𝒞 𝒟 F Y.right k)) (Under.w i.hom)
+            ((MorphismProperty.cancel_right_of_RespectsIso (Coequifibered 𝒞 𝒟) (Under.hom X)
+                (Under.Hom.right i.hom)
+                ⦃isog = Comma.is_iso_right i.hom ⦃isoe = Iso.is_iso_hom i⦄⦄).1
+              h) in
+      let e =
+        Equivalence.trans (Equivalence.symm (Over.post_equiv (F ᵒᵖ₀) (Functor.op_unop_equiv 𝒞 𝒟)))
+          (Over.op_equiv_op_under (𝒞 ⥤ᶜ 𝒟) F) in
+      (ObjectProperty.IsClosedUnderColimitsOfShape.iff_op P J).1 (
+        (ObjectProperty.IsClosedUnderLimitsOfShape.inverse_image_iff (J ᵒᵖ) (ObjectProperty.op _ P)
+            ⦃cuiP = ObjectProperty.is_closed_under_isomorphisms_opposite_op P ⦃cuiP = cui⦄⦄ e).0
+          (subst
+            (λ Q.
+              ObjectProperty.IsClosedUnderLimitsOfShape (Overᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒟 ᵒᵖᶜ) (Functor.op F)) Q
+                (𝒥 ᵒᵖᶜ))
+            (fun_ext λ f. propext (Iff.symm (
+                Iff.trans
+                  (Iff.trans
+                    (ObjectProperty.prop_inverse_image_iff (ObjectProperty.op _ P) e.functor f)
+                    (ObjectProperty.op_iff ⦃catC = 𝒰 ˢᵗ⦄ P (e.functor.obj f)))
+                  (Iff.trans
+                    (MorphismProperty.cancel_left_of_RespectsIso (Coequifibered 𝒞 𝒟)
+                      (Functor.op_unop_iso F).inv (unop (Over.hom f))
+                      ⦃isof = Iso.is_iso_inv (Functor.op_unop_iso F)⦄)
+                    (Coequifibered.unop_iff {α = Over.hom f})))))
+            (is_closed_under_limits_of_shape_equifibered (Functor.op F)
+              ⦃cosD = λ a b.
+                HasColimitsOfShape.of_Equivalence
+                  (Discrete.equivalence (Quiver.Hom-op_equiv 𝒞.to_quiver))
+                  ⦃cosJC = has_coproducts_of_shape_opposite _ ⦃posXC = posD b.unop a.unop⦄⦄⦄)))
 
 pub from NatTrans use
-    is_multiplicative_functor_equifibered as NatTrans-is_multiplicative_functor_equifibered,
-    respects_iso_functor_equifibered as NatTrans-respects_iso_functor_equifibered,
-    is_multiplicative_functor_coequifibered as NatTrans-is_multiplicative_functor_coequifibered,
-    respects_iso_functor_coequifibered as NatTrans-respects_iso_functor_coequifibered
+    is_closed_under_limits_of_shape_equifibered as NatTrans-is_closed_under_limits_of_shape_equifibered,
+    is_closed_under_colimits_of_shape_coequifibered as NatTrans-is_closed_under_colimits_of_shape_coequifibered

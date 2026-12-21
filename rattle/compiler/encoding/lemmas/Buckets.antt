@@ -1,95 +1,329 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The starts that a writer gives put each key in its bucket.
+-- Adding to a catalog's table and pages.
 
-from Prim.Native.Nat use min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.encoding.specs.Keys use IsInBucket, NeverFall, Splits, bucket_of, start_of
-from RattleLemmas.Proofs.Lists.Appending use get_or-push
-from RattleLemmas.Proofs.Numbers use div-le-div, mul-add-div_of_lt, mul-add-mod_of_lt
-from RattleLists.Cases use below_or_beyond
-from native.List use get_or, get_or-append, length
-from native.Nat use mod-eq_of_lt, mul-le-mul
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.base.specs.FixedIndex use StillFinds, position_in
+from Rattle.base.specs.Text use Bytes
+from Rattle.base.specs.Types.ItemIndexFixedFixedIndex use FixedIndex
+from Rattle.encoding.specs.Catalog use
+    AreKeyed, AreLinked, Catalog, File, Has, HasFirsts, HasKeyAt, HasKeysOf, HasShared, HasTwice,
+    IsInLongest, IsLinked, IsRepeated, Leads, ListsOthers, MirrorsAll, Reaches, StillHas, head_of,
+    lands
+from Rattle.encoding.specs.Paged use Mirrors
+from Rattle.encoding.types use
+    catalog-table-Link as Link, catalog-table-Table as Table, paged-Pages as Pages
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Quantifiers use
+    All-set, Any_of_Contains, Contains-append_left, Contains-push
+from RattleLemmas.Proofs.Rules use elements
+from RattleLemmas.Quantifiers use All, Any, Contains
+from RattleLemmas.Tests use ◌==◌
+from native.List use get_elem?, get_or, length, set
+from std.Bool use false, true
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none as None, some as Some
+from std.Path use refl, ◌≡◌
 
-abbrev count_of : (words : ℕ) → ℕ
-count_of words = min words 0x7fff_ffff * 2 - 1
+lands_after_push : (later : List Link) (last : Link) (steps next : ℕ) (first : ℕ × ℕ)
+    → lands later steps next ≡ Some first
+    → lands (later ++ [ last ]) steps next ≡ Some first
+unfolding lands
+lands_after_push later last steps zero first found = grind_qf
+lands_after_push later last zero (suc at) first found = grind elements
+lands_after_push later last (suc steps) (suc at) first found =
+    elim (get_elem? later at)
+        as (λ it.
+          get_elem? later at ≡ it → lands (later ++ [ last ]) (suc steps) (suc at) ≡ Some first) [
+            | Some link ↦ λ is.
+                let kept : get_elem? (later ++ [ last ]) at ≡ Some link = grind elements in
+                rw kept (lands_after_push later last steps link.next first (rw is at found))
+            | None ↦ λ is. grind_qf
+          ]
+      refl
 
-fits : (words key : ℕ) → key < 2 ^ 64 → key / 2 ^ 32 * count_of words < 2 ^ 64
-fits words key small =
-    let most : key / 2 ^ 32 * count_of words ≤ 0xffff_ffff * 0xffff_ffff =
-      mul-le-mul {n₂ = 0xffff_ffff} {m₂ = 0xffff_ffff} (omega only small) omega in
-    omega only most
+pub reaches_nothing : (later : List Link) (first : ℕ × ℕ) → ¬ Reaches later 0 first
+unfolding lands
+reaches_nothing later first (steps, found) = grind_qf
 
-rises : (words x y : ℕ) → x ≤ y → y < 2 ^ 64 → bucket_of words x ≤ bucket_of words y
-unfolding bucket_of
-rises words x y ordered small =
-    rw (mod-eq_of_lt (fits words x omega), mod-eq_of_lt (fits words y small))
-      (div-le-div (2 ^ 32) (mul-le-mul (div-le-div (2 ^ 32) ordered) omega))
+pub reaches_cases : (later : List Link) (next : ℕ) (link : Link) (first : ℕ × ℕ)
+    → 0 < next
+    → get_elem? later (next - 1) ≡ Some link
+    → Reaches later next first
+    → (link.first ≡ first) ⊎ Reaches later link.next first
+unfolding lands
+reaches_cases later zero link first some is reaches = absurd omega
+reaches_cases later (suc at) link first some is (zero, found) = inl grind_qf
+reaches_cases later (suc at) link first some is (suc steps, found) = inr (steps, grind_qf)
 
-has_next : (words key : ℕ) → 0 < words → key < 2 ^ 64 → bucket_of words key + 1 < words * 2
-unfolding bucket_of
-has_next words key some small =
-    let most : key / 2 ^ 32 * count_of words ≤ 0xffff_ffff * count_of words =
-      mul-le-mul (omega only small) omega in
-    rw (mod-eq_of_lt (fits words key small)) (omega only (most, some))
+reaches_last :
+    (later : List Link) (last : Link) → Reaches (later ++ [ last ]) (suc (length later)) last.first
+unfolding lands
+reaches_last later last = (0, grind elements)
 
-pub in_bucket : (keys starts : List ℕ)
-    → 0 < length starts
-    → ((at : ℕ) → at < length keys → get_or keys at 0 < 2 ^ 64)
-    → NeverFall keys
-    → ((bucket : ℕ)
-        → bucket < length starts * 2
-        → Splits keys (length starts) bucket (start_of keys starts bucket))
-    → (at : ℕ) → at < length keys
-    → IsInBucket keys starts at
-in_bucket keys starts some small ordered splits at inside =
-    let words = length starts in
-    let bucket = bucket_of words (get_or keys at 0) in
-    let next = has_next words _ some (small at inside) in
-    let here = splits bucket (omega only next) in
-    let later = splits (bucket + 1) next in
-    let end = start_of keys starts (bucket + 1) in
-    (elim (below_or_beyond at (start_of keys starts bucket)) [
-      | inl before ↦ absurd (omega only (here.1 at before))
-      | inr from ↦ from
-    ],
-      elim (below_or_beyond at end) [
-        | inl before ↦ before
-        | inr from ↦ absurd (
-            omega only (later.2 (omega only (from, inside)),
-              rises words _ _ (ordered end at from inside) (small at inside)))
-      ])
+reaches_past : (later : List Link) (last : Link) (first : ℕ × ℕ)
+    → Reaches later last.next first
+    → Reaches (later ++ [ last ]) (suc (length later)) first
+unfolding lands
+reaches_past later last first (steps, found) =
+    let there : get_elem? (later ++ [ last ]) (length later) ≡ Some last = grind elements in
+    (suc steps, rw there (lands_after_push later last steps last.next first found))
 
-mod _ (keys starts : List ℕ) (low high : ℕ) where
-  abbrev longer : List ℕ
-  longer = starts ++ [ high * 2 ^ 32 + low ]
+mod _ (old new : Table) (key : ℕ) (first : ℕ × ℕ) where
+  pub has_new :
+      StillFinds old.index new.index
+      → position_in new.index key ≡ Some (length old.firsts)
+      → new.firsts ≡ old.firsts ++ [ record { first = first; next = 0 } ]
+      → new.later ≡ old.later
+      → StillHas old new × Has new key first
+  has_new finds found firsts later =
+      (λ other earlier (link, head, way).
+          elim (position_in old.index other)
+              as (λ it. position_in old.index other ≡ it → Has new other earlier) [
+                | Some at ↦ λ is. (link, grind (elements, finds other at is), rw later way)
+                | None ↦ λ is. absurd grind_qf
+              ]
+            refl,
+        (record { first = first; next = 0 }, grind elements, inl refl))
 
-  pub start_before : (bucket : ℕ)
-      → bucket < length starts * 2
-      → start_of keys longer bucket ≡ start_of keys starts bucket
-  unfolding start_of
-  start_before bucket before =
-      let same : get_or longer (bucket / 2) (2 ^ 64 - 1) ≡ get_or starts (bucket / 2) (2 ^ 64 - 1) =
-        let inside : bucket / 2 < length starts = omega only before in
-        grind (get_or-append, inside) in
-      rw same
+  pub has_later : (at : ℕ) (head : Link)
+      → position_in old.index key ≡ Some at
+      → get_elem? old.firsts at ≡ Some head
+      → new.index ≡ old.index
+      → new.later ≡ old.later ++ [ record { first = first; next = head.next } ]
+      → new.firsts ≡ set old.firsts at
+          (record { first = head.first; next = suc (length old.later) })
+      → StillHas old new × Has new key first
+  has_later at head found is_head index later firsts =
+      let last : Link = record { first = first; next = head.next } in
+      let changed : Link = record { first = head.first; next = suc (length old.later) } in
+      (λ other earlier (link, is_link, way).
+          elim (position_in old.index other)
+              as (λ it. position_in old.index other ≡ it → Has new other earlier) [
+                | Some place ↦ λ is.
+                    elim (place == at) as (λ it. (place == at) ≡ it → Has new other earlier) [
+                      | true ↦ λ here.
+                          let same : link ≡ head = grind_qf in
+                          (changed, grind elements,
+                            elim way [
+                              | inl own ↦ inl (rw (← same) own)
+                              | inr more ↦
+                                  inr (
+                                    rw later
+                                      (reaches_past old.later last earlier (rw same at more)))
+                            ])
+                      | false ↦ λ elsewhere. (link, grind elements,
+                          elim way [
+                            | inl own ↦ inl own
+                            | inr (steps, lands_there) ↦ inr (steps,
+                                rw later (lands_after_push _ last steps _ earlier lands_there))
+                          ])
+                    ]
+                      refl
+                | None ↦ λ is. absurd grind_qf
+              ]
+            refl,
+        (changed, grind elements, inr (rw later (reaches_last old.later last))))
 
-  pub start_low : low < 2 ^ 32 → low ≤ length keys → start_of keys longer (length starts * 2) ≡ low
-  unfolding start_of
-  start_low small inside =
-      let read =
-        get_or-push starts (high * 2 ^ 32 + low) (2 ^ 64 - 1) (length starts * 2 / 2) omega in
-      let even : length starts * 2 % 2 ≡ 0 = omega in
-      rw (read, even, mul-add-mod_of_lt high small) (grind only inside)
+mod _ (old new : Table) (number : ℕ) (keys : List ℕ) (end key : ℕ)
+    (had : HasFirsts old number keys end) (is_key : get_elem? keys end ≡ Some key) where
+  pub starts_run :
+      StillHas old new → Has new key (number, end) → HasFirsts new number keys (end + 1)
+  starts_run keeps has = λ row other within is.
+      elim (row == end)
+          as (λ it.
+            (row == end) ≡ it
+            → (first : ℕ) × Has new other (number, first) × AreKeyed keys other first row) [
+              | true ↦ λ here.
+                  let same : other ≡ key = grind_qf in
+                  (end, rw same has, (grind_qf, λ at after before. grind_qf))
+              | false ↦ λ earlier.
+                  let (first, was, keyed) = had row other grind_qf is in
+                  (first, keeps other _ was, keyed)
+            ]
+        refl
 
-  pub start_high :
-      low < 2 ^ 32 → high ≤ length keys → start_of keys longer (length starts * 2 + 1) ≡ high
-  unfolding start_of
-  start_high small inside =
-      let read =
-        get_or-push starts (high * 2 ^ 32 + low) (2 ^ 64 - 1) ((length starts * 2 + 1) / 2) omega in
-      let odd : (length starts * 2 + 1) % 2 ≡ 1 = omega in
-      rw (read, odd, mul-add-div_of_lt high small) (grind only inside)
+  pub continues_run : (last : ℕ)
+      → last + 1 ≡ end
+      → get_elem? keys last ≡ Some key
+      → HasFirsts old number keys (end + 1)
+  continues_run last follows was_key = λ row other within is.
+      elim (row == end)
+          as (λ it.
+            (row == end) ≡ it
+            → (first : ℕ) × Has old other (number, first) × AreKeyed keys other first row) [
+              | true ↦ λ here.
+                  let same : other ≡ key = grind_qf in
+                  let (first, was, (early, keyed)) = had last key omega was_key in
+                  (first, rw same was, (grind_qf, λ at after before. grind_qf (keyed at after)))
+              | false ↦ λ earlier. had row other grind_qf is
+            ]
+        refl
+
+pub mirrors_one : (contents : ℕ → Bytes) (old new : Catalog) (at : ℕ) (before after : Pages)
+    → new.files ≡ old.files
+    → get_elem? old.pages at ≡ Some before
+    → new.pages ≡ set old.pages at after
+    → ((file : File)
+        → get_elem? old.files at ≡ Some file
+        → Mirrors (contents at) file.finder.now.pages before
+        → Mirrors (contents at) file.finder.now.pages after)
+    → MirrorsAll contents old
+    → MirrorsAll contents new
+mirrors_one contents old new at before after files was pages step (count, all) = (grind elements,
+    λ other file is.
+      let had = all other file (rw files at is) in
+      elim (other == at)
+          as (λ it.
+            (other == at) ≡ it
+            → IfSome (get_elem? new.pages other) (Mirrors (contents other) file.finder.now.pages)) [
+              | true ↦ λ here.
+                  let same : other ≡ at = grind_qf in
+                  let now : get_elem? new.pages at ≡ Some after = grind elements in
+                  rw (same, now) (step file (rw (files, same) at is) (rw (same, was) at had))
+              | false ↦ λ elsewhere.
+                  let now : get_elem? new.pages other ≡ get_elem? old.pages other =
+                    grind elements in
+                  rw now had
+            ]
+        refl)
+
+pub links_more :
+    (firsts later new_firsts new_later : List Link) (at : ℕ) (head : Link) (first : ℕ × ℕ)
+    → get_elem? firsts at ≡ Some head
+    → new_later ≡ later ++ [ record { first = first; next = head.next } ]
+    → new_firsts ≡ set firsts at (record { first = head.first; next = suc (length later) })
+    → AreLinked firsts later
+    → AreLinked new_firsts new_later
+links_more firsts later new_firsts new_later at head first is_head pushed changed (back, inside) =
+    let near : head.next ≤ length later = grind (elements, inside at head) in
+    rw (pushed, changed) (λ place link is. grind (elements, back place link),
+        All-set
+          (λ link. link.next ≤ length (later ++ [ record { first = first; next = head.next } ]))
+          firsts at _ (grind elements)
+          λ place link within. grind (elements, inside place link within))
+
+pub Any-append_left : {A : Type 0} (P : A → Type 0) (xs ys : List A) → Any P xs → Any P (xs ++ ys)
+Any-append_left P xs ys (at, x, inside, there, holds) =
+    Any_of_Contains P _ x (Contains-append_left xs ys x (at, inside, there)) holds
+
+is_linked : (later : List Link) (steps next : ℕ) (first : ℕ × ℕ)
+    → lands later steps next ≡ Some first
+    → IsLinked later (length later) first
+unfolding lands
+is_linked later steps zero first found = absurd grind_qf
+is_linked later zero (suc at) first found =
+    elim (get_elem? later at)
+        as (λ it. get_elem? later at ≡ it → IsLinked later (length later) first) [
+          | Some link ↦ λ is. (at, link, grind elements, is, grind_qf)
+          | None ↦ λ is. absurd grind_qf
+        ]
+      refl
+is_linked later (suc steps) (suc at) first found =
+    elim (get_elem? later at)
+        as (λ it. get_elem? later at ≡ it → IsLinked later (length later) first) [
+          | Some link ↦ λ is. is_linked later steps link.next first (rw is at found)
+          | None ↦ λ is. absurd grind_qf
+        ]
+      refl
+
+mod _ (catalog : Catalog) (keys : List ℕ)
+    (listed : ListsOthers catalog.files catalog.longest catalog.others (length catalog.files))
+    (shared : (here there key : ℕ)
+      → HasKeyAt catalog.files catalog.longest.0 here key
+      → HasKeyAt catalog.files catalog.longest.1 there key
+      → Contains keys key)
+    (twice : HasTwice catalog.files keys (length catalog.files))
+    (later : HasKeysOf catalog.files keys
+      (IsLinked catalog.others.later (length catalog.others.later)))
+    (also : HasShared catalog keys (length catalog.others.firsts)) where
+  -- Where a row of this file is found, unless its key is already among these.
+  abbrev Found : (number key : ℕ) → Type 0
+  Found number key =
+      Contains keys key
+      ⊎ (number ≡ catalog.longest.0)
+      ⊎ (number ≡ catalog.longest.1)
+      ⊎ (link : Link) × (head_of catalog.others key ≡ Some link)
+        × (link.first.0 ≡ number)
+        × Leads catalog.files key link.first link.first.1
+
+  found : (number row key : ℕ) → HasKeyAt catalog.files number row key → Found number key
+  found number row key has =
+      elim (listed number has.file (grind only (elements, has.is_file)) has.is_file) [
+        | inl first ↦ inr (inl first)
+        | inr (inl second) ↦ inr (inr (inl second))
+        | inr (inr firsts) ↦
+            let (start, there, (early, keyed)) =
+              firsts row key (grind only (elements, has.is_key)) has.is_key in
+            let leads : Leads catalog.files key (number, start) start =
+              (has.file, has.is_file, (omega, λ at after before. keyed at after omega)) in
+            let (link, head, way) = there in
+            elim way [
+              | inl own ↦ inr (inr (inr (link, head, grind_qf only own, rw own leads)))
+              | inr (steps, lands_there) ↦
+                  inl (later (number, start) key (is_linked _ steps _ _ lands_there) leads)
+            ]
+      ]
+
+  with_longest : (key : ℕ) (link : Link)
+      → head_of catalog.others key ≡ Some link
+      → Leads catalog.files key link.first link.first.1
+      → IsInLongest catalog key
+      → Contains keys key
+  with_longest key link head leads =
+      elim (position_in catalog.others.index key)
+          as (λ it.
+            position_in catalog.others.index key ≡ it
+            → IsInLongest catalog key
+            → Contains keys key) [
+              | Some at ↦ λ is. also link.first key (at, link, grind elements, grind_qf, refl) leads
+              | None ↦ λ is. absurd grind_qf
+            ]
+        refl
+
+  in_one_file : (number one other key : ℕ)
+      → ¬ (one ≡ other)
+      → HasKeyAt catalog.files number one key
+      → HasKeyAt catalog.files number other key
+      → Contains keys key
+  in_one_file number one other key differ has_one has_other =
+      let inside : number < length catalog.files = grind only (elements, has_one.is_file) in
+      let cases : (one < other) ⊎ (other < one) = omega only differ in
+      elim cases [
+        | inl before ↦ twice number one other key inside before has_one has_other
+        | inr after ↦ twice number other one key inside after has_other has_one
+      ]
+
+  pub finds_repeats : (key : ℕ) → IsRepeated catalog.files key → Contains keys key
+  finds_repeats key it =
+      let same : it.one.0 ≡ it.other.0 → Contains keys key = λ is.
+        in_one_file it.other.0 it.one.1 it.other.1 key (grind_qf only (it.differ, is))
+          (rw is at it.has_one) it.has_other in
+      elim (found _ _ key it.has_one) [
+        | inl has ↦ has
+        | inr one ↦ elim (found _ _ key it.has_other) [
+          | inl has ↦ has
+          | inr other ↦ elim one [
+            | inl a ↦ elim other [
+              | inl b ↦ same grind_qf
+              | inr (inl b) ↦ shared _ _ key (rw a at it.has_one) (rw b at it.has_other)
+              | inr (inr (link, head, _, leads)) ↦
+                  with_longest key link head leads (it.one.1, inl (rw a at it.has_one))
+            ]
+            | inr (inl a) ↦ elim other [
+              | inl b ↦ shared _ _ key (rw b at it.has_other) (rw a at it.has_one)
+              | inr (inl b) ↦ same grind_qf
+              | inr (inr (link, head, _, leads)) ↦
+                  with_longest key link head leads (it.one.1, inr (rw a at it.has_one))
+            ]
+            | inr (inr (link, head, is, leads)) ↦ elim other [
+              | inl b ↦ with_longest key link head leads (it.other.1, inl (rw b at it.has_other))
+              | inr (inl b) ↦
+                  with_longest key link head leads (it.other.1, inr (rw b at it.has_other))
+              | inr (inr (again, also_head, also_is, _)) ↦ same grind_qf
+            ]
+          ]
+        ]
+      ]

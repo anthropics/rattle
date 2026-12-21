@@ -5,304 +5,432 @@
 --
 -- # Ring orderings
 --
--- We prove basic properties of (pre)orderings on rings and their supports.
+-- Let `R` be a commutative ring. A preordering on `R` is a subset closed under
+-- addition and multiplication that contains all squares, but not `- 𝟙`.
+--
+-- The support of a preordering `P` is the set of elements `x` such that both `x` and `- x` lie in
+-- `P`.
+--
+-- An ordering `O` on `R` is a preordering such that
+-- 1. `O` contains either `x` or `- x` for each `x` in `R` and
+-- 2. the support of `O` is a prime ideal.
+--
+-- We define preorderings, supports and orderings.
+--
+-- A ring preordering can intuitively be viewed as a set of "non-negative" ring elements. Indeed, an
+-- ordering `O` with support `p` induces a linear order on `R ⧸ p` making it into an ordered ring,
+-- and vice versa.
 --
 -- ## References
 --
 -- - [*An introduction to real algebra*, T.Y. Lam][lam_1984]
 
+from mathlib.Algebra.Group.Even use IsSquare
 use mathlib.Algebra.Group.Even.IsSquare
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Subgroup.Defs.HasMemOrNegMem
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-involutive_neg
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
+use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid
+use mathlib.Algebra.Group.Submonoid.Defs.OneMemClass
+use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
 from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem, mul-mem
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-use mathlib.Algebra.Group.Units.Defs.Units
-from mathlib.Algebra.Order.Ring.Ordering.Defs use
-    RingPreordering, RingPreordering-coded, RingPreordering-has_ideal_support_of_has_mem_or_neg_mem,
-    RingPreordering-partial_order, RingPreordering-set_like, RingPreordering-set_like-coe,
-    RingPreordering-subsemiring_class
-from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring-coded, Subsemiring-partial_order
-from mathlib.Algebra.Ring.SumsOfSquares use IsSumSq
-use mathlib.Algebra.Ring.SumsOfSquares.IsSumSq
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddMemClass
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup
+use mathlib.Algebra.Group.Subsemigroup.Defs.MulMemClass
+use mathlib.Algebra.Module.Submodule.Defs.Submodule
+from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring, SubsemiringClass
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Base.Encode use the
+use mathlib.Basic.SetLike.Basic.PartialOrder
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Ring use basics, fields, ideals, orders, subgroups
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.StrictMono
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Data use basics, modules, rings, sets, subrings
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddZero-to_add, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    DivisionRing-to_nontrivial, DivisionRing-to_ring, Field, Field-to_comm_ring,
-    GroupWithZero-to_div_inv_monoid, HasMemOrNegMem, InvOneClass-to_inv,
-    IsDomain-to_no_zero_divisors, IsUnit, IsUnitᵖ, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class,
-    Ring-to_add_comm_group, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Units-has_inv, inv-zero,
-    is_domain_of_semifield, mul-inv_cancel₀, mul-one, mul-zero, mul_assoc, neg-mul, neg-zero,
-    one-mul, zero-mem, #◌, #⟨◌⟩, ◌ˣ
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddSubgroup, AddSubgroup-set_like, AddSubgroup-set_like-coe, AddZero-to_add, AddZero-to_zero,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, HasMemOrNegMem, Ideal,
+    InvolutiveNeg-to_neg, MulOne-to_mul, MulOne-to_one, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocSemiring-to_mul_zero_one_class, Ring-to_add_comm_group, SMulZeroClass-to_smul,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, Submodule-set_like,
+    Submodule-set_like-coe, SubtractionMonoid-to_sub_neg_monoid, mem-or-neg-mem, mul-neg,
+    neg-add_rev, neg-mul, neg-neg, neg-zero, one-mem, zero-mem
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, enc, obtain, or_elim, or_inl, or_inr, out_and, refl, subst, subst⁻¹,
-    suppose_not, sym, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌,
-    ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Fact, Monotone, Set, Set-has_membership, StrictMono, id, ⊤, ⊥ₒ
+    Coded, CoeFun, Enc, Mere, ap, back, by_prf, codes, dec, enc, in_all₃, in_and, logic, or_elim,
+    out_and, out_eq, refl, Ω, ↔-true, ↔_mpr, 𝟙, -◌, ◌*◌, ◌-◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∧ᵖ◌,
+    ◌∩◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Injective, PartialOrder, Set, SetLike
 use mathlib.RingTheory.Ideal.Prime.Ideal
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use ext
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use mem-bot, mem-top
+mod Path where
+  pub from mathlib.Base.Plain.Path use shut
+mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mem-neg
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+-- #### Preorderings
+
+-- A preordering on a ring `R` is a subsemiring of `R` containing all squares,
+-- but not containing `- 𝟙`.
+pub record RingPreordering {ℓ} (R : Type ℓ) ⦃rR : CommRing R⦄ : Type ℓ where
+  pub to_subsemiring : Subsemiring R
+  pub open to_subsemiring use *
+  pub mem_of_is_square'' : (x : R) → IsSquare x → x ∈ to_subsemiring.carrier
+  pub neg_one_not_mem'' : - 𝟙 {α = R} ∉ to_subsemiring.carrier
 
 pub mod RingPreordering where
-  pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering use
-      HasIdealSupport, IsOrdering, mem-support, mem-support_add_subgroup, mem_of_IsSquare,
-      mul_self_mem, neg-one-not_mem, pow-two-mem
-  unfoldable pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering use
-      support, support_add_subgroup
+  instance pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (RingPreordering R)
+  coded = hlevel (codes, Subsemiring.coded)
 
-  pub mod HasIdealSupport where
-    pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.HasIdealSupport use iff, mk
+  abbrev pub mk {ℓ} :
+      {R : Type ℓ} ⦃rR : CommRing R⦄ (to_subsemiring : Subsemiring R)
+      (mem_of_is_square' : (x : R) → IsSquare x → x ∈ to_subsemiring.carrier)
+      (neg_one_not_mem' : - 𝟙 {α = R} ∉ to_subsemiring.carrier)
+      → RingPreordering R
+  mk to_subsemiring mem_of_is_square' neg_one_not_mem' = record {
+    to_subsemiring = to_subsemiring;
+    mem_of_is_square'' = mem_of_is_square';
+    neg_one_not_mem'' = neg_one_not_mem';
+  }
 
-  pub mod IsOrdering where
-    pub from mathlib.Algebra.Order.Ring.Ordering.Defs.RingPreordering.IsOrdering use mk
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use to_add_subgroup_inj
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use to_add_subgroup-eq-top
-
-pub mod RingPreordering where
-  pub inv-mem {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {P : RingPreordering F} {a : F} (ha : a ∈ P)
-      → a ⁻¹ ∈ P
-  inv-mem {P} {a} ha =
-      by_em (a ≡ 𝟘) (λ h. rw (h, inv-zero) (zero-mem P))
-        λ n.
-          subst (λ y. y ∈ P)
-            (sym (mul_assoc ⦃sgG = Monoid.to_semigroup⦄ a (a ⁻¹) (a ⁻¹))
-              ∙ ap (λ y. y * a ⁻¹) (mul-inv_cancel₀ n)
-              ∙ one-mul (a ⁻¹))
-            (mul-mem ha (mul_self_mem P (a ⁻¹)))
+  mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (s : RingPreordering R) where
+    pub mem_of_IsSquare' : {x : R} → IsSquare x → x ∈ s.to_subsemiring.carrier
+    mem_of_IsSquare' {x} h = s.mem_of_is_square'' x h
 
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    -- ### Preorderings
+    pub ext : {x y : RingPreordering R} (carrier : x.carrier ≡ y.carrier) → x ≡ y
+    ext {x} {y} carrier =
+        let e : x.to_subsemiring ≡ y.to_subsemiring =
+          Path.shut
+            let e' : x.to_submonoid ≡ y.to_submonoid =
+                Path.shut
+                  let e'' : x.to_subsemigroup ≡ y.to_subsemigroup = Path.shut λ i. record {
+                    carrier = carrier i;
+                    mul_mem'' = rw (back carrier i) x.mul_mem'';
+                  } in
+                    λ i. record {
+                      to_subsemigroup = e'' i;
+                      one_mem'' = rw (back e'' i) x.one_mem'';
+                    } in
+              λ i. record {
+                to_submonoid = e' i;
+                add_mem'' = rw (back e' i) x.add_mem'';
+                zero_mem'' = rw (back e' i) x.zero_mem'';
+              } in
+        λ i. record {
+          to_subsemiring = e i;
+          mem_of_is_square'' = rw (back e i) x.mem_of_is_square'';
+          neg_one_not_mem'' = rw (back e i) x.neg_one_not_mem'';
+        }
 
-    pub to_subsemiring-le-to_subsemiring :
-        {P₁ P₂ : RingPreordering R} → P₁.to_subsemiring ≤ P₂.to_subsemiring ↔ P₁ ≤ P₂
-    unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_subsemiring-le-to_subsemiring = Iff.rfl
+    pub ext_iff : {x y : RingPreordering R} → x ≡ y ↔ x.carrier ≡ y.carrier
+    ext_iff = (ap λ z. z.carrier, ext)
 
-    pub to_subsemiring-le-to_subsemiring-gcongr :
-        {P₁ P₂ : RingPreordering R} (a : P₁ ≤ P₂) → P₁.to_subsemiring ≤ P₂.to_subsemiring
-    to_subsemiring-le-to_subsemiring-gcongr a = to_subsemiring-le-to_subsemiring.1 a
+    pub neg-one-not_mem' : (p : RingPreordering R) → - 𝟙 {α = R} ∉ p.carrier
+    neg-one-not_mem' p = p.neg_one_not_mem''
 
-    pub to_subsemiring-lt-to_subsemiring :
-        {P₁ P₂ : RingPreordering R} → P₁.to_subsemiring < P₂.to_subsemiring ↔ P₁ < P₂
-    unfolding SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_subsemiring-lt-to_subsemiring = Iff.rfl
+  instance abbrev pub set_like {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → SetLike (RingPreordering R) R
+  set_like R = record {
+    coe' = λ P. P.carrier;
+    coe_injective' =
+        unfold SetLike.coe in
+        Injective.fold λ p q h.
+          let e : p.to_subsemiring ≡ q.to_subsemiring = SetLike.ext' h in
+          λ i. record {
+            to_subsemiring = e i;
+            mem_of_is_square'' = rw (back e i) p.mem_of_is_square'';
+            neg_one_not_mem'' = rw (back e i) p.neg_one_not_mem'';
+          };
+  }
 
-    pub to_subsemiring-lt-to_subsemiring-gcongr :
-        {P₁ P₂ : RingPreordering R} (a : P₁ < P₂) → P₁.to_subsemiring < P₂.to_subsemiring
-    to_subsemiring-lt-to_subsemiring-gcongr a = to_subsemiring-lt-to_subsemiring.1 a
+  instance abbrev pub partial_order {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → PartialOrder (RingPreordering R)
+  partial_order R = PartialOrder.of_set_like (RingPreordering R) R
 
-    pub to_subsemiring_mono : Monotone λ (a : RingPreordering R). a.to_subsemiring
-    unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_subsemiring_mono = Monotone.fold λ _ _. id
+  instance pub subsemiring_class {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → SubsemiringClass (RingPreordering R) R
+  unfolding SetLike.coe ◌∈ᵖ◌
+  subsemiring_class R = record {
+    to_submonoid_class = record {
+      to_mul_mem_class = MulMemClass.mk λ s a b. Subsemiring.mul-mem s.to_subsemiring;
+      to_one_mem_class = OneMemClass.mk λ x. Subsemiring.one-mem x.to_subsemiring;
+    };
+    to_add_submonoid_class = record {
+      to_add_mem_class = AddMemClass.mk λ s a b. Subsemiring.add-mem s.to_subsemiring;
+      to_zero_mem_class = ZeroMemClass.mk λ x. Subsemiring.zero-mem x.to_subsemiring;
+    };
+  }
 
-    pub to_subsemiring-StrictMono : StrictMono λ (a : RingPreordering R). a.to_subsemiring
-    unfolding SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_subsemiring-StrictMono = StrictMono.fold λ _ _. id
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub mem_of_IsSquare : (P : RingPreordering R) {x : R} (hx : IsSquare x) → x ∈ P
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    mem_of_IsSquare P {x} hx = P.mem_of_is_square'' x hx
 
-    pub units_inv-mem : {P : RingPreordering R} {a : R ˣ} (ha : a.val ∈ P) → (a ⁻¹).val ∈ P
-    units_inv-mem {P} {a} ha =
-        rw (Units.mul-inv_cancel_left a (a ⁻¹).val) at
-          (mul-mem ha (mem_of_IsSquare P (IsSquare.mul_self (a ⁻¹).val)))
+    pub mul_self_mem : (P : RingPreordering R) (x : R) → x * x ∈ P
+    mul_self_mem P x = search (mem_of_IsSquare, IsSquare.mul_self)
 
-    pub mem_of_IsSumSq : {P : RingPreordering R} {x : R} (hx : IsSumSq x) → x ∈ P
-    mem_of_IsSumSq {P} hx =
-        IsSumSq.rec' {motive = λ s _. El (s ∈ᵖ P)} (zero-mem P)
-          (λ y s hy hs. add-mem (mem_of_IsSquare P hy)) hx
+    pub pow-two-mem : (P : RingPreordering R) (x : R) → x ^ₙ 2 ∈ P
+    pow-two-mem P x = search (mem_of_IsSquare, IsSquare.sq)
 
-    -- Construct a preordering from a minimal set of axioms.
-    unfoldable pub mk' :
-        (P : Set R) (add : (x y : R) → x ∈ P → y ∈ P → x + y ∈ P)
-        (mul : (x y : R) → x ∈ P → y ∈ P → x * y ∈ P) (sq : (x : R) → x * x ∈ P)
-        (neg_one : - 𝟙 {α = R} ∉ P)
-        → RingPreordering R
-    mk' P add mul sq neg_one = record {
+    pub neg-one-not_mem : (P : RingPreordering R) → - 𝟙 {α = R} ∉ P
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    neg-one-not_mem P = λ h. neg-one-not_mem' P h
+
+    pub to_subsemiring-Injective : Injective λ (a : RingPreordering R). a.to_subsemiring
+    to_subsemiring-Injective = Injective.fold λ A B h. ext (ap (λ s. s.carrier) h)
+
+    pub to_subsemiring_inj :
+        {P₁ P₂ : RingPreordering R} → P₁.to_subsemiring ≡ P₂.to_subsemiring ↔ P₁ ≡ P₂
+    to_subsemiring_inj = Injective.eq_iff to_subsemiring-Injective
+
+    pub mem-to_subsemiring : {P : RingPreordering R} {x : R} → x ∈ P.to_subsemiring ↔ x ∈ P
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-to_subsemiring = Iff.rfl
+
+    instance abbrev pub set_like-coe : CoeFun (RingPreordering R)
+    set_like-coe = record { Arrow = Set R; fn = SetLike.coe }
+
+    pub coe-to_subsemiring : (P : RingPreordering R) → ⟦ P.to_subsemiring ⟧ ≡ ⟦ P ⟧
+    unfolding SetLike.coe
+    coe-to_subsemiring P = refl
+
+    pub mem-mk :
+        {to_subsemiring : Subsemiring R}
+        (mem_of_is_square : (x : R) → IsSquare x → x ∈ to_subsemiring.carrier)
+        (neg_one_not_mem : - 𝟙 ∉ to_subsemiring.carrier) {x : R}
+        → x ∈ mk to_subsemiring mem_of_is_square neg_one_not_mem ↔ x ∈ to_subsemiring
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-mk mem_of_is_square neg_one_not_mem = Iff.rfl
+
+    pub coe-Set-mk :
+        (to_subsemiring : Subsemiring R)
+        (mem_of_is_square : (x : R) → IsSquare x → x ∈ to_subsemiring.carrier)
+        (neg_one_not_mem : - 𝟙 ∉ to_subsemiring.carrier)
+        → ⟦ mk to_subsemiring mem_of_is_square neg_one_not_mem ⟧ ≡ ⟦ to_subsemiring ⟧
+    unfolding SetLike.coe
+    coe-Set-mk to_subsemiring mem_of_is_square neg_one_not_mem = refl
+
+    -- Copy of a preordering with a new `carrier` equal to the old one.
+    unfoldable pub copy : (P : RingPreordering R) (S : Set R) (hS : S ≐ ⟦ P ⟧) → RingPreordering R
+    copy P S hS = record {
       to_subsemiring = record {
         to_submonoid = record {
-          to_subsemigroup = record { carrier = P; mul_mem'' = mul };
-          one_mem'' = simp (mul-one {M = R} _) at (sq 𝟙);
+          to_subsemigroup = record {
+            carrier = S;
+            mul_mem'' = λ _ _ ha hb. back (mul-mem (fwd ha) (fwd hb));
+          };
+          one_mem'' = back (one-mem P);
         };
-        add_mem'' = add;
-        zero_mem'' = simp (mul-zero {M₀ = R} _) at (sq 𝟘);
+        add_mem'' = λ _ _ ha hb. back (add-mem (fwd ha) (fwd hb));
+        zero_mem'' = back (zero-mem {M = R} P);
       };
-      mem_of_is_square'' = λ x hx. obtain (IsSquare.exists_mul_self x hx) λ w h. rw h (sq w);
-      neg_one_not_mem'' = neg_one;
+      mem_of_is_square'' = λ _ hx. back (mem_of_IsSquare P hx);
+      neg_one_not_mem'' = λ h. neg-one-not_mem P (fwd h);
+    }
+      where
+        back : {x : R} → x ∈ P → x ∈ S
+        back h = rw (out_eq hS) (↔_mpr SetLike.mem-coe h)
+
+        fwd : {x : R} → x ∈ S → x ∈ P
+        fwd h = simp SetLike.mem-coe at (rw (out_eq hS) at h)
+
+    pub coe-copy : (P : RingPreordering R) (S : Set R) (hS : S ≐ ⟦ P ⟧) → ⟦ copy P S hS ⟧ ≡ S
+    unfolding copy SetLike.coe
+    coe-copy P S hS = refl
+
+    pub mem-copy :
+        (P : RingPreordering R) (S : Set R) (hS : S ≐ ⟦ P ⟧) {x : R} → x ∈ copy P S hS ↔ x ∈ S
+    unfolding copy Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    mem-copy P S hS = Iff.rfl
+
+    pub copy-eq : (P : RingPreordering R) (S : Set R) (hS : S ≐ ⟦ P ⟧) → ⟦ copy P S hS ⟧ ≡ S
+    unfolding copy SetLike.coe
+    copy-eq P S hS = refl
+
+    -- #### Support
+
+    -- The support of a ring preordering `P` in a commutative ring `R` is
+    -- the set of elements `x` in `R` such that both `x` and `- x` lie in `P`.
+    unfoldable pub support_add_subgroup : (P : RingPreordering R) → AddSubgroup R
+    support_add_subgroup P = record {
+      to_add_submonoid = record {
+        to_add_subsemigroup = record {
+          carrier = ⟦ P ⟧ ∩ - ⟦ P ⟧;
+          add_mem'' = λ _ _ a a'.
+              simp (Set.mem-inter_iff, SetLike.mem-coe, Set.mem-neg, neg-add_rev {G = R} _)
+                let (l, r) = simp (Set.mem-inter_iff, SetLike.mem-coe, Set.mem-neg) at a in
+                  let (l', r') = simp (Set.mem-inter_iff, SetLike.mem-coe, Set.mem-neg) at a' in
+                  (add-mem l l', add-mem r' r);
+        };
+        zero_mem'' =
+            simp (Set.mem-inter_iff, SetLike.mem-coe, zero-mem {S = RingPreordering R} {M = R} _,
+                Set.mem-neg, the (neg-zero {G = R}), zero-mem _, logic)
+              tt;
+      };
+      neg_mem'' = λ _ a.
+          let h = simp (Set.mem-inter_iff, SetLike.mem-coe, Set.mem-neg) at a in
+          simp (Set.mem-inter_iff, SetLike.mem-coe, ↔-true h.1, Set.mem-neg, neg-neg {G = R} _,
+              ↔-true h.0, logic)
+            tt;
     }
 
-    mod _ {P : Set R} {add : (x y : R) → x ∈ P → y ∈ P → x + y ∈ P}
-        {mul : (x y : R) → x ∈ P → y ∈ P → x * y ∈ P} {sq : (x : R) → x * x ∈ P}
-        {neg_one : - 𝟙 {α = R} ∉ P} where
-      pub mem-mk' : {x : R} → x ∈ mk' P add mul sq neg_one ↔ x ∈ P
-      unfolding mk' SetLike.coe ◌∈ᵖ◌
-      mem-mk' = Iff.rfl
+    pub mem-support_add_subgroup :
+        {P : RingPreordering R} {x : R} → x ∈ support_add_subgroup P ↔ x ∈ P × - x ∈ P
+    unfolding support_add_subgroup Set.Unwrapᵖ Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
+    mem-support_add_subgroup = (λ h. let a = out_and h in (a.0, a.1), λ (a, b). in_and a b)
 
-      pub coe-mk' : ⟦ mk' P add mul sq neg_one ⟧ ≡ P
-      unfolding mk' SetLike.coe
-      coe-mk' = refl
+    pub coe-support_add_subgroup :
+        {P : RingPreordering R} → ⟦ support_add_subgroup P ⟧ ≡ ⟦ P ⟧ ∩ - ⟦ P ⟧
+    unfolding support_add_subgroup Set.inter SetLike.coe
+    coe-support_add_subgroup = refl
 
-    mod _ (P : RingPreordering R) where
-      -- ### Supports
+  -- Class to track whether the support of a preordering forms an ideal.
+  pub record HasIdealSupport {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      (P : RingPreordering R) : Type ℓ where
+    pub smul_mem_support' : (x a : R) → a ∈ support_add_subgroup P → x * a ∈ support_add_subgroup P
 
-      pub one-not_mem-support_add_subgroup : 𝟙 {α = R} ∉ support_add_subgroup P
-      unfolding support_add_subgroup Set.Unwrapᵖ Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
-      one-not_mem-support_add_subgroup h = neg-one-not_mem P (out_and h).1
-
-      pub one-not_mem-support : ⦃isP : HasIdealSupport P⦄ → 𝟙 {α = R} ∉ support P
-      unfolding support SetLike.coe ◌∈ᵖ◌
-      one-not_mem-support = one-not_mem-support_add_subgroup
-
-      pub support_add_subgroup-ne-top : support_add_subgroup P ≢ ⊤
-      support_add_subgroup-ne-top h =
-          one-not_mem-support_add_subgroup (rw h (AddSubgroup.mem-top 𝟙))
-
-      pub support-ne-top : ⦃isP : HasIdealSupport P⦄ → support P ≢ ⊤
-      unfolding support support_add_subgroup
-      support-ne-top e = support_add_subgroup-ne-top (Submodule.to_add_subgroup-eq-top.1 e)
-
-  pub mod IsOrdering where
-    -- Constructor for IsOrdering that doesn't require `ne_top'`.
-    pub mk' {ℓ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (P : RingPreordering R)
-        ⦃monmP : HasMemOrNegMem R P⦄
-        (h : (x y : R) → x * y ∈ support P → x ∈ support P ∨₁ y ∈ support P)
-        → IsOrdering P
-    mk' P h =
-        mk ⦃to_is_prime = Ideal.IsPrime.mk (support-ne-top P) (dec (in_all₂ λ x y. enc (h x y)))⦄
+  abbrev pub HasIdealSupportᵖ {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (P : RingPreordering R) → Ω
+  HasIdealSupportᵖ P = ⟪ HasIdealSupport P ⟫
 
   pub mod HasIdealSupport where
     mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {P : RingPreordering R} where
-      mod _ ⦃isP : HasIdealSupport P⦄ (x : R) {a : R} (h₁a : a ∈ P) (h₂a : - a ∈ P) where
-        pub smul-mem : x * a ∈ P
-        smul-mem = (iff.0 isP x a h₁a h₂a).0
+      instance abbrev pub encodes : Enc (HasIdealSupport P)
+      encodes = by_prf λ x _ _. x
 
-        pub neg-smul-mem : - (x * a) ∈ P
-        neg-smul-mem = (iff.0 isP x a h₁a h₂a).1
+      instance pub mere : Mere (HasIdealSupport P)
+      mere = Root.mere λ x _ _. x
 
-      pub of_IsUnit-two : (h : IsUnit (#⟨ R ⟩ 2)) → HasIdealSupport P
-      of_IsUnit-two h = iff.1 λ x a p n. obtain (IsUnit.exists_right_inv h) λ t e.
-          let k : x * a ≡ x * a * (# 2 * t) * (# 2 * t) =
-            sym (ap (λ z. x * a * z * z) e ∙ mul-one (x * a * 𝟙) ∙ mul-one (x * a)) in
-          let u' : x * a ≡ ((𝟙 + x) * t) ^ₙ 2 * a + ((𝟙 - x) * t) ^ₙ 2 * - a =
-            k ∙ by_ring (reify terms) tt in
-          let v : - (x * a) ≡ ((𝟙 + x) * t) ^ₙ 2 * - a + ((𝟙 - x) * t) ^ₙ 2 * a =
-            ap (λ z. - z) k ∙ by_ring (reify terms) tt in
-          (rw u' (
-              add-mem (mul-mem (pow-two-mem P ((𝟙 + x) * t)) p)
-                (mul-mem (pow-two-mem P ((𝟙 - x) * t)) n)),
-            rw v (
-              add-mem (mul-mem (pow-two-mem P ((𝟙 + x) * t)) n)
-                (mul-mem (pow-two-mem P ((𝟙 - x) * t)) p)))
+      pub mk :
+          (smul_mem_support : (x a : R)
+            → a ∈ support_add_subgroup P
+            → x * a ∈ support_add_subgroup P)
+          → HasIdealSupport P
+      mk smul_mem_support = record { smul_mem_support' = smul_mem_support }
 
-  instance pub has_ideal_support_of_fact_is_unit {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃h : Fact (IsUnitᵖ (#⟨ R ⟩ 2))⦄
-      {P : RingPreordering R}
-      → HasIdealSupport P
-  has_ideal_support_of_fact_is_unit = search (HasIdealSupport.of_IsUnit-two, Fact.out)
+  from HasIdealSupport use encodes as HasIdealSupport-encodes, mere as HasIdealSupport-mere
 
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-    pub eq-zero_of_mem_of_neg-mem :
-        {P : RingPreordering F} {x : F} (h : x ∈ P) (h2 : - x ∈ P) → x ≡ 𝟘
-    eq-zero_of_mem_of_neg-mem {P} {x} h h2 = suppose_not λ n. neg-one-not_mem P (
-        subst (λ y. y ∈ P) (neg-mul x (x ⁻¹) ∙ ap (λ y. - y) (mul-inv_cancel₀ n))
-          (mul-mem h2 (inv-mem h)))
+  pub smul-mem-support {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (P : RingPreordering R) ⦃i : HasIdealSupport P⦄
+      (x : R) {a : R} (ha : a ∈ support_add_subgroup P)
+      → x * a ∈ support_add_subgroup P
+  smul-mem-support P ⦃i⦄ x {a} ha = i.smul_mem_support' x a ha
 
-    pub support_add_subgroup-eq-bot : (P : RingPreordering F) → support_add_subgroup P ≡ ⊥ₒ
-    support_add_subgroup-eq-bot P = AddSubgroup.ext λ x.
-        (λ hx.
-            let (a, b) = mem-support_add_subgroup.0 hx in
-            AddSubgroup.mem-bot.1 (eq-zero_of_mem_of_neg-mem a b),
-          λ hx. mem-support_add_subgroup.1 (
-            subst⁻¹ (λ y. y ∈ P × - y ∈ P) (AddSubgroup.mem-bot.0 hx)
-              (zero-mem P, subst⁻¹ (λ y. y ∈ P) neg-zero (zero-mem P))))
+  pub mod HasIdealSupport where
+    pub iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {P : RingPreordering R}
+        → HasIdealSupport P ↔ ((x a : R) → a ∈ P → - a ∈ P → x * a ∈ P × - (x * a) ∈ P)
+    iff {P} =
+        (λ i x a h1 h2.
+            mem-support_add_subgroup.0
+              (smul-mem-support P ⦃i = i⦄ x (mem-support_add_subgroup.1 (h1, h2))),
+          λ h. mk (dec (
+              in_all₃ λ x a ha.
+                let p = mem-support_add_subgroup.0 ha in
+                mem-support_add_subgroup.1 (h x a p.0 p.1))))
 
-    instance pub has_ideal_support : (P : RingPreordering F) → HasIdealSupport P
-    has_ideal_support P = HasIdealSupport.mk λ x a ha.
-        let e : a ≡ 𝟘 = AddSubgroup.mem-bot.0 (rw (support_add_subgroup-eq-bot P) at ha) in
-        rw (support_add_subgroup-eq-bot P) (AddSubgroup.mem-bot.1 (rw e (mul-zero x)))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    instance pub has_ideal_support_of_has_mem_or_neg_mem :
+        {P : RingPreordering R} ⦃monmP : HasMemOrNegMem R P⦄ → HasIdealSupport P
+    unfolding support_add_subgroup Set Set.inter SetLike.coe ◌∈ᵖ◌
+    has_ideal_support_of_has_mem_or_neg_mem {P} = HasIdealSupport.mk λ x a ha.
+        or_elim (mem-or-neg-mem P x)
+          (λ hx.
+            in_and (mul-mem {s = P} {a = x} {b = a} hx (ha ⬝₀))
+              (simp (mul-neg {α = R} _) at (mul-mem {s = P} {a = x} {b = - a} hx (ha ⬝₁))))
+          λ hx.
+            in_and
+              (simp (mul-neg {α = R} _, neg-mul {α = R} _, neg-neg {G = R} _) at
+                (mul-mem {s = P} {a = - x} {b = - a} hx (ha ⬝₁)))
+              (simp (neg-mul {α = R} _) at (mul-mem {s = P} {a = - x} {b = a} hx (ha ⬝₀)))
 
-    pub support-eq-bot : (P : RingPreordering F) → support P ≡ ⊥ₒ
-    unfolding support SetLike.coe
-    support-eq-bot P = (Submodule.to_add_subgroup_inj _ _).0 (support_add_subgroup-eq-bot P)
+    -- The support of a ring preordering `P` in a commutative ring `R` is
+    -- the set of elements `x` in `R` such that both `x` and `- x` lie in `P`.
+    unfoldable pub support : (P : RingPreordering R) ⦃isP : HasIdealSupport P⦄ → Ideal R
+    support P =
+        let x : AddSubgroup R = support_add_subgroup P in
+        record {
+          to_add_submonoid = x.to_add_submonoid;
+          smul_mem'' =
+              enc
+                {P = (c x : R)
+                  → x ∈ (support_add_subgroup P).carrier
+                  → c • x ∈ (support_add_subgroup P).carrier}
+                (simp (AddSubsemigroup.mem-carrier,
+                    AddSubmonoid.mem-to_subsemigroup {M = R} {s = _},
+                    AddSubgroup.mem-to_add_submonoid {G = R} _)
+                  λ c _. smul-mem-support P c);
+        }
 
-    instance pub is_prime_support : (P : RingPreordering F) → Ideal.IsPrime (support P)
-    is_prime_support P = rw (support-eq-bot P) Ideal.is_prime_bot
+    mod _ {P : RingPreordering R} ⦃isP : HasIdealSupport P⦄ where
+      pub mem-support : {x : R} → x ∈ support P ↔ x ∈ P × - x ∈ P
+      unfolding support support_add_subgroup Set.Unwrapᵖ Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
+      mem-support = (λ h. ((out_and h).0, (out_and h).1), λ (a, b). in_and a b)
+
+      pub coe-support : ⟦ support P ⟧ ≡ ⟦ P ⟧ ∩ - ⟦ P ⟧
+      unfolding support support_add_subgroup Set.inter SetLike.coe
+      coe-support = refl
+
+      pub support_add_subgroup-eq : support_add_subgroup P ≡ Submodule.to_add_subgroup (support P)
+      unfolding support support_add_subgroup
+      support_add_subgroup-eq = refl
+
+  -- An ordering `O` on a ring `R` is a preordering such that
+  -- 1. `O` contains either `x` or `- x` for each `x` in `R` and
+  -- 2. the support of `O` is a prime ideal.
+  pub record IsOrdering {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (P : RingPreordering R)
+      : Type ℓ where
+    pub to_has_mem_or_neg_mem : HasMemOrNegMem R P
+    pub open to_has_mem_or_neg_mem use *
+    pub to_is_prime : let instance i = to_has_mem_or_neg_mem in Ideal.IsPrime (support P)
+    pub open to_is_prime use *
+
+  abbrev pub IsOrderingᵖ {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (P : RingPreordering R) → Ω
+  IsOrderingᵖ P = ⟪ IsOrdering P ⟫
 
   pub mod IsOrdering where
-    pub iff {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {P : RingPreordering R}
-        → IsOrdering P ↔ ((a b : R) → - (a * b) ∈ P → a ∈ P ∨₁ b ∈ P)
-    iff {R} {P} =
-        (λ o a b q. suppose_not λ n.
-            or_elim
-              (Ideal.IsPrime.mem-or-mem o.to_is_prime (
-                (mem-support ⦃isP = _⦄).1
-                  (sb (m1 a b) (mul-mem (nm o a λ p. n (or_inl p)) (nm o b λ p. n (or_inr p))), q)))
-              (λ s. n (or_inl ((mem-support ⦃isP = _⦄).0 s).0))
-              λ s. n (or_inr ((mem-support ⦃isP = _⦄).0 s).0),
-          λ h.
-            let mo : HasMemOrNegMem R P =
-              HasMemOrNegMem.intro λ a. h a (- a) (sb (m2 a a) (mul_self_mem P a)) in
-            mk' P ⦃monmP = mo⦄ λ x y s.
-              let (p, q) = (mem-support ⦃isP = _⦄).0 s in
-              or_elim (h x y q)
-                (λ px.
-                  or_elim (h (- x) (- y) (sb (m4 x y) q))
-                    (λ nx. or_inl ((mem-support ⦃isP = _⦄).1 (px, nx)))
-                    λ ny.
-                      or_elim (h (- x) y (sb (m3 x y) p))
-                        (λ nx. or_inl ((mem-support ⦃isP = _⦄).1 (px, nx)))
-                        λ py. or_inr ((mem-support ⦃isP = _⦄).1 (py, ny)))
-                λ py.
-                  or_elim (h x (- y) (sb (m2 x y) p))
-                    (λ px.
-                      or_elim (h (- x) (- y) (sb (m4 x y) q))
-                        (λ nx. or_inl ((mem-support ⦃isP = _⦄).1 (px, nx)))
-                        λ ny. or_inr ((mem-support ⦃isP = _⦄).1 (py, ny)))
-                    λ ny. or_inr ((mem-support ⦃isP = _⦄).1 (py, ny)))
-      where
-        sb : {y z : R} → y ≡ z → y ∈ P → z ∈ P
-        sb e = subst (λ w. w ∈ P) e
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {P : RingPreordering R} where
+      instance abbrev pub encodes : Enc (IsOrdering P)
+      encodes = by_prf λ x _ _. x
 
-        nm : IsOrdering P → (c : R) → ¬ (c ∈ P) → - c ∈ P
-        nm o c k =
-            or_elim (dec (o.to_has_mem_or_neg_mem.mem_or_neg_mem' c)) (λ p. absurd (k p)) λ p. p
+      instance pub mere : Mere (IsOrdering P)
+      mere = Root.mere λ x _ _. x
 
-        m1 : (c d : R) → - c * - d ≡ c * d
-        m1 c d = by_ring (reify terms) tt
+      pub mk :
+          ⦃to_has_mem_or_neg_mem : HasMemOrNegMem R P⦄ ⦃to_is_prime : Ideal.IsPrime (support P)⦄
+          → IsOrdering P
+      mk ⦃to_has_mem_or_neg_mem⦄ ⦃to_is_prime⦄ = record {
+        to_has_mem_or_neg_mem = to_has_mem_or_neg_mem;
+        to_is_prime = to_is_prime;
+      }
 
-        m2 : (c d : R) → c * d ≡ - (c * - d)
-        m2 c d = by_ring (reify terms) tt
+  from IsOrdering use encodes as IsOrdering-encodes, mere as IsOrdering-mere
 
-        m3 : (c d : R) → c * d ≡ - (- c * d)
-        m3 c d = by_ring (reify terms) tt
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {P : RingPreordering R}
+      ⦃i : IsOrdering P⦄ where
+    instance pub IsOrdering-to_has_mem_or_neg_mem : HasMemOrNegMem R P
+    IsOrdering-to_has_mem_or_neg_mem = i.to_has_mem_or_neg_mem
 
-        m4 : (c d : R) → - (c * d) ≡ - (- c * - d)
-        m4 c d = by_ring (reify terms) tt
+    instance pub IsOrdering-to_is_prime : Ideal.IsPrime (support P)
+    IsOrdering-to_is_prime = i.to_is_prime
 
 pub from RingPreordering use
-    has_ideal_support_of_fact_is_unit as RingPreordering-has_ideal_support_of_fact_is_unit,
-    has_ideal_support as RingPreordering-has_ideal_support,
-    is_prime_support as RingPreordering-is_prime_support
+    coded as RingPreordering-coded, set_like as RingPreordering-set_like,
+    partial_order as RingPreordering-partial_order,
+    subsemiring_class as RingPreordering-subsemiring_class,
+    set_like-coe as RingPreordering-set_like-coe,
+    has_ideal_support_of_has_mem_or_neg_mem as RingPreordering-has_ideal_support_of_has_mem_or_neg_mem,
+    IsOrdering-to_has_mem_or_neg_mem as RingPreordering-IsOrdering-to_has_mem_or_neg_mem,
+    IsOrdering-to_is_prime as RingPreordering-IsOrdering-to_is_prime
+pub from RingPreordering.HasIdealSupport use
+    encodes as RingPreordering-HasIdealSupport-encodes, mere as RingPreordering-HasIdealSupport-mere
+pub from RingPreordering.IsOrdering use
+    encodes as RingPreordering-IsOrdering-encodes, mere as RingPreordering-IsOrdering-mere
 
 -- ── rulesets
-pub ruleset simps =
-    (RingPreordering.mem-mk', RingPreordering.support-eq-bot, RingPreordering.coe-mk')
-
-pub ruleset gcongr = (RingPreordering.to_subsemiring-lt-to_subsemiring-gcongr,
-    RingPreordering.to_subsemiring-le-to_subsemiring-gcongr)
+pub ruleset simps = (RingPreordering.mul_self_mem, RingPreordering.coe-copy,
+    RingPreordering.mem-to_subsemiring, RingPreordering.support_add_subgroup-eq,
+    RingPreordering.to_subsemiring_inj, RingPreordering.mem-copy, RingPreordering.mem-mk,
+    RingPreordering.coe-to_subsemiring, RingPreordering.pow-two-mem, RingPreordering.coe-Set-mk)

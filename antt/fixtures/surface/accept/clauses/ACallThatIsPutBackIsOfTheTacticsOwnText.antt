@@ -1,40 +1,22 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The check of written clauses puts a recursive call back into a tactic's term. It takes no call of another clause, of a sibling `let`, or one that names a `let` of the tactic's text.
+-- The match on `r` makes `u` and the second argument's field one, and the last two clauses go on to match there. The call `f (suc p) (suc p) r`
+-- descends at the SECOND argument, where `suc p` is a proper part of the pattern `suc (suc p)`: whether a call descends is read off its text against
+-- each argument's own pattern (matches §11.2), and the first argument, which the call varies, is in the reach (§11.5). Guards against a refusal as
+-- `NotStructural` from reading the call at the first argument, whose pattern is `suc u`, and against an
+-- internal error.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  true false : Bool
+data R : ℕ → ℕ → Type 0 where
+  r : {n : ℕ} → R n n
+  r2 : {n m : ℕ} → R n m
 
-data V : ℕ → Type 0 where
-  nil : V zero
-  cons : {n : ℕ} → V n → V (suc n)
-
-abbrev same : (i : 𝕀) → Type 0 [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]
-same i = ℕ
-
-abbrev at : (ℕ → ℕ) → ℕ
-at g = g zero
-
-abbrev add : ℕ → ℕ → ℕ
-add zero m = m
-add (suc n) m = suc (add n m)
-
-another : Bool → ℕ → ℕ → ℕ
-another true zero a = zero
-another true (suc n) a = at (another true n)
-another false zero a = suc a
-another false (suc n) a = rw same (at (λ y. another false n y))
-
-sibling : (n : ℕ) → V n → ℕ → ℕ
-sibling zero nil a = a
-sibling (suc m) (cons v) a =
-  add (let z = m in at (sibling z v)) (let z = suc m in rw same (at (λ y. sibling m v y)))
-
-inside : (n : ℕ) → V n → ℕ → ℕ
-inside zero nil a = a
-inside (suc m) (cons v) a =
-  rw same (add (at (λ y. inside m v (suc y))) (let z = m in inside z v (suc z)))
+abbrev f : (v w : ℕ) → R v w → ℕ
+f zero w x = zero
+f (suc u) zero x = zero
+f (suc u) (suc w) r2 = suc (suc (suc zero))
+f (suc u) (suc zero) r = suc zero
+f (suc u) (suc (suc p)) r = suc (f (suc p) (suc p) r)

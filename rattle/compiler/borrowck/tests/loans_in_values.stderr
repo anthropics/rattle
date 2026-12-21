@@ -1,31 +1,57 @@
-error: a borrowed value doesn't live long enough
-  --> loans_in_values.rt:16:68
-   |
-16 | fn bad_loan<'a>(mut x: Far<'a>) -> &'a u8 { let z = 5u8; x = &z; x }
-   |                                                                    ^
-note: the borrow is at loans_in_values.rt:16:62
-   |
-16 | fn bad_loan<'a>(mut x: Far<'a>) -> &'a u8 { let z = 5u8; x = &z; x }
-   |                                                              ^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a borrowed value doesn't live long enough
-  --> loans_in_values.rt:17:74
-   |
-17 | fn bad_loan_back<'a>(mut x: Far<'a>) -> Far<'a> { let z = 5u8; x = &z; x }
-   |                                                                          ^
-note: the borrow is at loans_in_values.rt:17:68
-   |
-17 | fn bad_loan_back<'a>(mut x: Far<'a>) -> Far<'a> { let z = 5u8; x = &z; x }
-   |                                                                    ^^
+#![dialect(Rust)]
 
-error: a borrowed value doesn't live long enough
-  --> loans_in_values.rt:18:66
-   |
-18 | async fn bad_output<'a>(_x: &'a u8) -> Far<'a> { let z = 5u8; &z }
-   |                                                                  ^
-note: the borrow is at loans_in_values.rt:18:63
-   |
-18 | async fn bad_output<'a>(_x: &'a u8) -> Far<'a> { let z = 5u8; &z }
-   |                                                               ^^
+// Each has more nested references than the checker relates one by one.
+type Deep<'a, 'b> = &'a &'a &'a &'a &'a &'a &'a &'a &'a &'a &'a &'a &'b u8;
 
-found 3 errors
+trait Gives<'b> { fn give(self) -> &'b u8; }
+impl<'a, 'b> Gives<'b> for Deep<'a, 'b> { fn give(self) -> &'b u8 { ************self } }
+trait Keeps { fn keep<'c>(self) -> &'c u8 where Self: 'c; }
+impl<'a, 'b> Keeps for Deep<'a, 'b> { fn keep<'c>(self) -> &'c u8 where Self: 'c { ************self } }
+
+fn chained(x: &u8) -> u8 {
+    let g = || *x;
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    g()
+}
+fn given<'a, 'b>(x: Deep<'a, 'b>) -> &'b u8 { x.give() }
+fn shortened<'a, 'b>(x: Deep<'a, 'b>) -> &'a u8 { x.keep() }
+
+fn bad_write(mut x: u8) -> u8 {
+    let g = || x;
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    let g = || g();
+    x = 1;
+    g()
+}
+fn bad_given<'a, 'b>(x: Deep<'a, 'b>) -> &'static u8 { x.give() }
+fn bad_kept<'a, 'b>(x: Deep<'a, 'b>) -> &'b u8 { x.keep() }
+
+// The parts of a stored witness repeat at each level.
+fn reversed<'a>(x: &'a [u8]) -> impl DoubleEndedIterator<Item = &'a u8> + 'a { x.iter().rev().rev().rev().rev().rev().rev().rev().rev().rev().rev().rev().rev() }
+fn bad_reversed<'a, 'b>(x: &'a [u8], y: &'b [u8]) -> impl DoubleEndedIterator<Item = &'a u8> {
+    x.iter().rev().rev().chain(y.iter().rev().rev()).rev().rev()
+}

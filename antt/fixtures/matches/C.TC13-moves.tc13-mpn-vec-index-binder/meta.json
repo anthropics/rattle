@@ -1,16 +1,7 @@
-{
- "functions": [
-  "mpn"
- ],
- "verdict": "admitted",
- "rules": [
-  "5.1",
-  "5.2",
-  "7.6",
-  "7.6 block",
-  "7.9 J",
-  "9.4"
- ],
- "derivation": "split v (Δ₁ = n, ē = n, Δ₂ empty). nil: Binder n ≔ zero by J, Ξ empty. cons: Binder n ≔ suc m by J, block m left out, Ξ = a , t.",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Vec, nil, cons
+abbrev pub mpn : (n : ℕ) (v : Vec ℕ n) → ℕ
+mpn _ nil = zero
+mpn _ (cons m a t) = zero

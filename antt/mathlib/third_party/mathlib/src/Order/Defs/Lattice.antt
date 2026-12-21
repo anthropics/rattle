@@ -1,657 +1,668 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 --
--- # (Semi-)lattices
+-- # Orders
 --
--- Semilattices are partially ordered sets with join (least upper bound, or `sup`) or meet (greatest
--- lower bound, or `inf`) operations. Lattices are posets that are both join-semilattices and
--- meet-semilattices.
---
--- Distributive lattices are lattices which satisfy any of four equivalent distributivity
--- properties, of `sup` over `inf`, on the left or on the right.
---
--- ## Main declarations
---
--- * `SemilatticeSup`: a class for join semilattices
--- * `SemilatticeInf`: a class for meet semilattices
--- * `Lattice`: a class for lattices
--- * `DistribLattice`: a class for distributive lattices.
---
--- ## Notation
---
--- * `a ⊔ b`: the supremum or join of `a` and `b`
--- * `a ⊓ b`: the infimum or meet of `a` and `b`
---
--- ## Tags
---
--- semilattice, lattice
+-- Defines classes for linear orders and proves some basic lemmas about them.
 
-from mathlib.Core.Data.Order.Lemmas use Std-refl_le
+from mathlib.Core.ByCases use ite-id
+from mathlib.Core.Core use beq_iff_eq, ite-eq_left, ite-eq_right, lawful_beq_of_decidable_eq
+from mathlib.Core.Data.Ord.Basic use
+    Ord, Ord-coded, Ord-compare, Ordering-coded, compare_of_less_and_eq,
+    compare_of_less_and_eq-eq-eq, compare_of_less_and_eq-eq-gt, compare_of_less_and_eq-eq-lt
+from mathlib.Core.Prelude use
+    Decidable-coded, DecidableEq, DecidableLe, DecidableLt, beq_of_decidable_eq, decide,
+    if◌then◌else◌, ◌==◌
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Ordering.Basic use cmp, cmp_using
 from mathlib.Instances.Parts.Base use basics
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, PartialOrder-coded, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    eq_of_forall_ge_iff, eq_of_forall_le_iff, ge_antisymm, ge_antisymm_iff, ge_trans, is_preorder,
-    le_antisymm, le_antisymm_iff, le_of_eq, le_refl, le_reflᵖ, le_rfl, le_trans, lt_of_lt_of_le,
-    lt_of_lt_of_le'
-use mathlib.Order.Defs.PartialOrder.PartialOrder
+    PartialOrder, PartialOrder-coded, PartialOrder-to_preorder, Preorder, Preorder-to_le,
+    Preorder-to_lt, decidable_eq_of_decidable_le, decidable_lt_of_decidable_le, ge_antisymm,
+    ge_trans, le_antisymm, le_of_lt, le_refl, le_rfl, le_rflᵖ, le_trans, lt_of_le-not-ge,
+    lt_of_le_of_lt, lt_of_le_of_lt', lt_of_le_of_ne, lt_of_le_of_ne', ne_of_gt, ne_of_lt,
+    not-le_of_gt, not-lt_of_ge
 from mathlib.Prelude.Base use
-    Coded, Le, Max, Min, ap, codes, eq-true, eq_comm, eqv, in_eq, of_true, subst, sym, ⊤ᵖ, ◌<◌, ◌↔◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
+    Coded, CoeType, El, Le, Lt, Max, Max-coded, Min, Min-coded, Ordering, U, Unwrap, Wrap, by_em,
+    codes, dec, enc, eqv, in_and, in_eq, in_iff, in_left, in_refl, in_right, logicᵖ, max, min,
+    of_true, or_elim, or_inl, or_inr, out_and, out_eq, out_iff, out_or, refl, sym, true, ⇑, ⇓, ¬ᵖ◌,
+    ↥₁◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⊓◌,
+    ◌⊓⟬◌⟭◌, ◌⊔◌, ◌⊔⟬◌⟭◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
+mod Decidable where
+  pub from mathlib.Core.Prelude.Decidable use coded
+  pub from mathlib.Order.Defs.PartialOrder.Decidable use lt-or-eq_of_le, lt-or-eq_of_le'
+pub mod Max where
+  pub from mathlib.Base.Notation.Max use coded
+pub mod Min where
+  pub from mathlib.Base.Notation.Min use coded
+pub mod Ord where
+  pub from mathlib.Core.Data.Ord.Basic.Ord use coded
+mod Ordering where
+  pub from mathlib.Base.Std.Types.Ordering use eq, gt, lt
+  pub from mathlib.Core.Data.Ord.Basic.Ordering use ne-gt_iff_is_le
+  pub from mathlib.Data.Ordering.Basic.Ordering use Compares
+  unfoldable pub from mathlib.Core.Data.Ord.Basic.Ordering use swap
+  unfoldable pub from mathlib.Data.Ordering.Basic.Ordering use Comparesᵖ
+pub mod PartialOrder where
+  pub from mathlib.Order.Defs.PartialOrder.PartialOrder use coded, of_defaults
 
 mod Std where
-  pub from mathlib.Core.Core.Std use Associative, Commutative, IdempotentOp
-  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl
+  pub from mathlib.Batteries.Classes.Order.Std use LawfulBCmp
+  pub from mathlib.Core.Data.Order.Classes.Std use IsLinearOrder
 
-  pub mod Associative where
-    pub from mathlib.Core.Core.Std.Associative use mk
+  pub mod LawfulBCmp where
+    pub from mathlib.Batteries.Classes.Order.Std.LawfulBCmp use intro
 
-  pub mod Commutative where
-    pub from mathlib.Core.Core.Std.Commutative use mk
+  pub mod LawfulBEqCmp where
+    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std.LawfulBEqCmp use mk
 
-  pub mod IdempotentOp where
-    pub from mathlib.Core.Core.Std.IdempotentOp use mk
+  pub mod OrientedCmp where
+    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std.OrientedCmp use mk
 
--- ### Semilattices
+  pub mod TransCmp where
+    pub from mathlib.Algebra.Arithmetic.IntDivModLemmas.Std.TransCmp use mk
 
--- A `SemilatticeSup` is a join-semilattice, that is, a partial order
--- with a join (a.k.a. lub / least upper bound, sup / supremum) operation
--- `⊔` which is the least element larger than both factors.
-pub record SemilatticeSup {ℓ} (α : Type ℓ) : Type ℓ where
+mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ where
+  -- ### Definition of `LinearOrder` and lemmas about types with a linear order
+
+  -- Default definition of `max`.
+  unfoldable pub max_default : α → (b : α) → α
+  max_default a b = if a ≤ᵖ b then b else a
+
+  -- Default definition of `min`.
+  unfoldable pub min_default : α → (b : α) → α
+  min_default a b = if a ≤ᵖ b then a else b
+
+-- A linear order is reflexive, transitive, antisymmetric and total relation `≤`.
+-- We assume that every linear ordered type has decidable `◌≤ᵖ◌`, `◌<ᵖ◌`, and `◌≡ᵖ◌`.
+pub record LinearOrder {ℓ} (α : Type ℓ) : Type ℓ where
   pub to_partial_order : PartialOrder α
   pub open to_partial_order use *
-  -- The binary supremum, used to derive `Max α`
-  pub sup : α → α → α
-  -- The supremum is an upper bound on the first argument
-  pub le_sup_left' : let instance i = to_partial_order in (a b : α) → a ≤ sup a b
-  -- The supremum is an upper bound on the second argument
-  pub le_sup_right' : let instance i = to_partial_order in (a b : α) → b ≤ sup a b
-  -- The supremum is the *least* upper bound
-  pub sup_le' : let instance i = to_partial_order in (a b c : α) → a ≤ c → b ≤ c → sup a b ≤ c
+  pub to_min : Min α
+  pub open to_min use *
+  pub to_max : Max α
+  pub open to_max use *
+  pub to_ord : Ord α
+  pub open to_ord use *
+  -- A linear order is total.
+  pub le_total' : let instance i = to_partial_order in (a b : α) → El (a ≤ᵖ b ∨ᵖ b ≤ᵖ a)
+  -- In a linearly ordered type, we assume the order relations are all decidable.
+  pub to_decidable_le : let instance i = to_partial_order in DecidableLe α
+  -- In a linearly ordered type, we assume the order relations are all decidable.
+  pub to_decidable_eq : DecidableEq α
+  -- In a linearly ordered type, we assume the order relations are all decidable.
+  pub to_decidable_lt : let instance i = to_partial_order in DecidableLt α
+  -- The minimum function is equivalent to the one you get from `min_of_le`.
+  pub min_def' :
+      let instance i = to_partial_order in
+      let instance j = to_min in
+      (a b : α) → a ⊓ b ≐ if◌then◌else◌ (a ≤ᵖ b) ⦃dc = to_decidable_le a b⦄ a b
+  -- The minimum function is equivalent to the one you get from `max_of_le`.
+  pub max_def' :
+      let instance i = to_partial_order in
+      let instance j = to_max in
+      (a b : α) → a ⊔ b ≐ if◌then◌else◌ (a ≤ᵖ b) ⦃dc = to_decidable_le a b⦄ b a
+  -- Comparison via `compare` is equal to the canonical comparison given decidable `<` and `≡`.
+  pub compare_eq_compare_of_less_and_eq' :
+      let instance i = to_partial_order in
+      let instance j = to_ord in
+      (a b : α)
+      → Ord-compare a b
+        ≐ compare_of_less_and_eq a b ⦃dα = to_decidable_eq⦄ ⦃dxy = to_decidable_lt a b⦄
 
-pub mod SemilatticeSup where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (SemilatticeSup α)
-  coded = hlevel (codes, PartialOrder.coded)
+pub mod LinearOrder where
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (LinearOrder α)
+  coded = hlevel (codes, PartialOrder.coded, Min.coded, Max.coded, Ord.coded, Decidable.coded)
 
-pub from SemilatticeSup use coded as SemilatticeSup-coded
+pub from LinearOrder use coded as LinearOrder-coded
 
-abbrev pub SemilatticeSup-sup {ℓ} : {α : Type ℓ} ⦃i : SemilatticeSup α⦄ → α → α → α
-SemilatticeSup-sup ⦃i⦄ a b = i.sup a b
+mod _ {ℓ} {α : Type ℓ} ⦃i : LinearOrder α⦄ where
+  instance abbrev pub LinearOrder-to_partial_order : PartialOrder α
+  LinearOrder-to_partial_order = i.to_partial_order
 
-pub mod SemilatticeSup where
-  abbrev pub of_defaults {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ (le_refl : (a : α) → a ≤ a)
-      (le_trans : (a b c : α) → a ≤ b → b ≤ c → a ≤ c)
-      (le_antisymm : (a b : α) → a ≤ b → b ≤ a → a ≐ b) (sup : α → α → α)
-      (le_sup_left : (a b : α) → a ≤ sup a b) (le_sup_right : (a b : α) → b ≤ sup a b)
-      (sup_le : (a b c : α) → a ≤ c → b ≤ c → sup a b ≤ c)
-      → SemilatticeSup α
-  of_defaults le_refl le_trans le_antisymm sup le_sup_left le_sup_right sup_le = record {
-    to_partial_order = PartialOrder.of_defaults le_refl le_trans le_antisymm;
-    sup = sup;
-    le_sup_left' = le_sup_left;
-    le_sup_right' = le_sup_right;
-    sup_le' = sup_le;
+  instance abbrev pub LinearOrder-to_decidable_le : DecidableLe α
+  LinearOrder-to_decidable_le = i.to_decidable_le
+
+  instance abbrev pub LinearOrder-to_decidable_lt : DecidableLt α
+  LinearOrder-to_decidable_lt = i.to_decidable_lt
+
+  instance abbrev pub LinearOrder-to_decidable_eq : DecidableEq α
+  LinearOrder-to_decidable_eq = i.to_decidable_eq
+
+-- The category of linear orders.
+pub record LinOrd {ℓ} : Type (ℓ + 1) where
+  -- The underlying linearly ordered type.
+  pub carrier : U {ℓ}
+  pub str : LinearOrder carrier.carrier
+
+unfoldable pub LinOrd-carrier {ℓ} : (o : LinOrd {ℓ}) → Type ℓ
+LinOrd-carrier o = o.carrier.carrier
+
+pub mod LinOrd where
+  instance abbrev pub carrier-type {ℓ} : CoeType (LinOrd {ℓ})
+  carrier-type = record { sort = λ o. LinOrd-carrier o }
+
+  unfoldable abbrev pub carrier-unwrap {ℓ} : {o : LinOrd {ℓ}} (x : ↥₁ o) → o.carrier.carrier
+  unfolding LinOrd-carrier
+  carrier-unwrap x = x
+
+  instance abbrev pub carrier-unwrap-cast {ℓ} : {o : LinOrd {ℓ}} → Unwrap (↥₁ o)
+  carrier-unwrap-cast {o} = record { Inner = o.carrier.carrier; fn = carrier-unwrap }
+
+  unfoldable abbrev pub carrier-wrap {ℓ} : {o : LinOrd {ℓ}} (x : o.carrier.carrier) → ↥₁ o
+  unfolding LinOrd-carrier
+  carrier-wrap x = x
+
+  instance abbrev pub carrier-wrap-cast {ℓ} : {o : LinOrd {ℓ}} → Wrap (↥₁ o)
+  carrier-wrap-cast {o} = record { Inner = o.carrier.carrier; fn = carrier-wrap }
+
+pub from LinOrd use
+    carrier-type as LinOrd-carrier-type, carrier-unwrap-cast as LinOrd-carrier-unwrap-cast,
+    carrier-wrap-cast as LinOrd-carrier-wrap-cast
+
+pub mod Max where
+  abbrev pub via_carrier_linear_order {ℓ} :
+      {a : LinOrd {ℓ}} (x : Max a.carrier.carrier) → Max (↥₁ a)
+  via_carrier_linear_order x = record { max = λ a a''. ⇑ (⇓ a ⊔⟬ x ⟭ ⇓ a'') }
+
+pub mod Min where
+  abbrev pub via_carrier_linear_order {ℓ} :
+      {a : LinOrd {ℓ}} (x : Min a.carrier.carrier) → Min (↥₁ a)
+  via_carrier_linear_order x = record { min = λ a a''. ⇑ (⇓ a ⊓⟬ x ⟭ ⇓ a'') }
+
+pub mod Ord where
+  abbrev pub via_lin_ord_carrier {ℓ} : {a : LinOrd {ℓ}} (x : Ord a.carrier.carrier) → Ord (↥₁ a)
+  via_lin_ord_carrier x = record { compare = λ a a''. x.compare (⇓ a) (⇓ a'') }
+
+pub mod Le where
+  abbrev pub via_carrier_to_preorder {ℓ} : {a : LinOrd {ℓ}} (x : Le a.carrier.carrier) → Le (↥₁ a)
+  via_carrier_to_preorder x = record { le = λ a a''. x.le (⇓ a) (⇓ a'') }
+
+pub mod Lt where
+  abbrev pub via_carrier_carrier {ℓ} : {a : LinOrd {ℓ}} (x : Lt a.carrier.carrier) → Lt (↥₁ a)
+  via_carrier_carrier x = record { lt = λ a a''. x.lt (⇓ a) (⇓ a'') }
+
+pub mod Preorder where
+  abbrev pub via_carrier_po_six {ℓ} :
+      {a : LinOrd {ℓ}} (x : Preorder a.carrier.carrier) → Preorder (↥₁ a)
+  via_carrier_po_six x = record {
+    to_le = Le.via_carrier_to_preorder x.to_le;
+    to_lt = Lt.via_carrier_carrier x.to_lt;
+    le_refl' = unfold LinOrd-carrier in x.le_refl';
+    le_trans' = unfold LinOrd-carrier in x.le_trans';
+    lt_iff_le_not_ge' = unfold LinOrd-carrier in x.lt_iff_le_not_ge';
   }
 
-instance abbrev pub SemilatticeSup-to_partial_order {ℓ} :
-    {α : Type ℓ} ⦃i : SemilatticeSup α⦄ → PartialOrder α
-SemilatticeSup-to_partial_order ⦃i⦄ = i.to_partial_order
-
-pub mod SemilatticeSup where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : SemilatticeSup α⦄ where
-    pub le-sup_left : (a b : α) → a ≤ SemilatticeSup-sup a b
-    le-sup_left = i.le_sup_left'
-
-    pub le-sup_right : (a b : α) → b ≤ SemilatticeSup-sup a b
-    le-sup_right = i.le_sup_right'
-
-    pub sup-le : (a b c : α) → a ≤ c → b ≤ c → SemilatticeSup-sup a b ≤ c
-    sup-le = i.sup_le'
-
--- A `SemilatticeInf` is a meet-semilattice, that is, a partial order
--- with a meet (a.k.a. glb / greatest lower bound, inf / infimum) operation
--- `⊓` which is the greatest element smaller than both factors.
-pub record SemilatticeInf {ℓ} (α : Type ℓ) : Type ℓ where
-  pub to_partial_order : PartialOrder α
-  pub open to_partial_order use *
-  -- The binary infimum, used to derive `Min α`
-  pub inf : α → α → α
-  -- The infimum is a lower bound on the first argument
-  pub inf_le_left' : let instance i = to_partial_order in (a b : α) → inf a b ≤ a
-  -- The infimum is a lower bound on the second argument
-  pub inf_le_right' : let instance i = to_partial_order in (a b : α) → inf a b ≤ b
-  -- The infimum is the *greatest* lower bound
-  pub le_inf' : let instance i = to_partial_order in (a b c : α) → a ≤ b → a ≤ c → a ≤ inf b c
-
-pub mod SemilatticeInf where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (SemilatticeInf α)
-  coded = hlevel (codes, PartialOrder.coded)
-
-pub from SemilatticeInf use coded as SemilatticeInf-coded
-
-abbrev pub SemilatticeInf-inf {ℓ} : {α : Type ℓ} ⦃i : SemilatticeInf α⦄ → α → α → α
-SemilatticeInf-inf ⦃i⦄ a b = i.inf a b
-
-pub mod SemilatticeInf where
-  abbrev pub of_defaults {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ (le_refl : (a : α) → a ≤ a)
-      (le_trans : (a b c : α) → a ≤ b → b ≤ c → a ≤ c)
-      (le_antisymm : (a b : α) → a ≤ b → b ≤ a → a ≐ b) (inf : α → α → α)
-      (inf_le_left : (a b : α) → inf a b ≤ a) (inf_le_right : (a b : α) → inf a b ≤ b)
-      (le_inf : (a b c : α) → a ≤ b → a ≤ c → a ≤ inf b c)
-      → SemilatticeInf α
-  of_defaults le_refl le_trans le_antisymm inf inf_le_left inf_le_right le_inf = record {
-    to_partial_order = PartialOrder.of_defaults le_refl le_trans le_antisymm;
-    inf = inf;
-    inf_le_left' = inf_le_left;
-    inf_le_right' = inf_le_right;
-    le_inf' = le_inf;
+pub mod PartialOrder where
+  abbrev pub via_carrier_lin_ord {ℓ} :
+      {a : LinOrd {ℓ}} (x : PartialOrder a.carrier.carrier) → PartialOrder (↥₁ a)
+  via_carrier_lin_ord x = record {
+    to_preorder = Preorder.via_carrier_po_six x.to_preorder;
+    le_antisymm' = unfold LinOrd-carrier in x.le_antisymm';
   }
 
-instance abbrev pub SemilatticeInf-to_partial_order {ℓ} :
-    {α : Type ℓ} ⦃i : SemilatticeInf α⦄ → PartialOrder α
-SemilatticeInf-to_partial_order ⦃i⦄ = i.to_partial_order
-
-pub mod SemilatticeInf where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : SemilatticeInf α⦄ where
-    pub inf-le_left : (a b : α) → SemilatticeInf-inf a b ≤ a
-    inf-le_left = i.inf_le_left'
-
-    pub inf-le_right : (a b : α) → SemilatticeInf-inf a b ≤ b
-    inf-le_right = i.inf_le_right'
-
-    pub le-inf : (a b c : α) → a ≤ b → a ≤ c → a ≤ SemilatticeInf-inf b c
-    le-inf = i.le_inf'
-
-  instance abbrev pub to_min {ℓ} : {α : Type ℓ} ⦃lα : SemilatticeInf α⦄ → Min α
-  to_min = record { min = λ a b. SemilatticeInf-inf a b }
-
-pub from SemilatticeInf use to_min as SemilatticeInf-to_min
-
-pub mod SemilatticeSup where
-  instance abbrev pub to_max {ℓ} : {α : Type ℓ} ⦃lα : SemilatticeSup α⦄ → Max α
-  to_max = record { max = λ a b. SemilatticeSup-sup a b }
-
-pub from SemilatticeSup use to_max as SemilatticeSup-to_max
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub inf-le_left : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ⊓ b ≤ a
-  inf-le_left = SemilatticeInf.inf-le_left _ _
-
-  pub le-sup_left : ⦃lα : SemilatticeSup α⦄ {a b : α} → a ≤ a ⊔ b
-  le-sup_left = SemilatticeSup.le-sup_left _ _
-
-  pub inf-le_leftᵖ : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ⊓ b ≤ᵖ a ≡ ⊤ᵖ
-  inf-le_leftᵖ = eq-true inf-le_left
-
-  pub inf-le_right : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ⊓ b ≤ b
-  inf-le_right = SemilatticeInf.inf-le_right _ _
-
-  pub le-sup_right : ⦃lα : SemilatticeSup α⦄ {a b : α} → b ≤ a ⊔ b
-  le-sup_right = SemilatticeSup.le-sup_right _ _
-
-  pub inf-le_rightᵖ : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ⊓ b ≤ᵖ b ≡ ⊤ᵖ
-  inf-le_rightᵖ = eq-true inf-le_right
-
-  pub le-inf : ⦃lα : SemilatticeInf α⦄ {c a b : α} → c ≤ a → c ≤ b → c ≤ a ⊓ b
-  le-inf h₁ h₂ = search SemilatticeInf.le-inf
-
-  pub sup-le : ⦃lα : SemilatticeSup α⦄ {a b c : α} → a ≤ c → b ≤ c → a ⊔ b ≤ c
-  sup-le h₁ h₂ = search SemilatticeSup.sup-le
-
-  pub inf-le_of_left_le : ⦃lα : SemilatticeInf α⦄ {a b c : α} (h : a ≤ c) → a ⊓ b ≤ c
-  inf-le_of_left_le h = search (inf-le_left, ge_trans)
-
-  pub le-sup_of_le_left : ⦃lα : SemilatticeSup α⦄ {a b c : α} (h : c ≤ a) → c ≤ a ⊔ b
-  le-sup_of_le_left h = search (le-sup_left, le_trans)
-
-  pub inf-le_of_right_le : ⦃lα : SemilatticeInf α⦄ {a b c : α} (h : b ≤ c) → a ⊓ b ≤ c
-  inf-le_of_right_le h = search (inf-le_right, ge_trans)
-
-  pub le-sup_of_le_right : ⦃lα : SemilatticeSup α⦄ {a b c : α} (h : c ≤ b) → c ≤ a ⊔ b
-  le-sup_of_le_right h = search (le-sup_right, le_trans)
-
-  pub inf-lt_of_left_lt : ⦃lα : SemilatticeInf α⦄ {a b c : α} (h : a < c) → a ⊓ b < c
-  inf-lt_of_left_lt h = search (inf-le_left, lt_of_lt_of_le')
-
-  pub lt-sup_of_lt_left : ⦃lα : SemilatticeSup α⦄ {a b c : α} (h : c < a) → c < a ⊔ b
-  lt-sup_of_lt_left h = search (le-sup_left, lt_of_lt_of_le)
-
-  pub inf-lt_of_right_lt : ⦃lα : SemilatticeInf α⦄ {a b c : α} (h : b < c) → a ⊓ b < c
-  inf-lt_of_right_lt h = search (inf-le_right, lt_of_lt_of_le')
-
-  pub lt-sup_of_lt_right : ⦃lα : SemilatticeSup α⦄ {a b c : α} (h : c < b) → c < a ⊔ b
-  lt-sup_of_lt_right h = search (le-sup_right, lt_of_lt_of_le)
-
-  pub le-inf_iff : ⦃lα : SemilatticeInf α⦄ {c a b : α} → c ≤ a ⊓ b ↔ c ≤ a × c ≤ b
-  le-inf_iff = grind (le-inf, inf-le_left, inf-le_right, ge_trans)
-
-  pub sup-le_iff : ⦃lα : SemilatticeSup α⦄ {a b c : α} → a ⊔ b ≤ c ↔ a ≤ c × b ≤ c
-  sup-le_iff = grind (sup-le, le-sup_right, le-sup_left, le_trans)
-
-  pub sup-le_iffᵖ : ⦃lα : SemilatticeSup α⦄ {a b c : α} → a ⊔ b ≤ᵖ c ≡ a ≤ᵖ c ∧ᵖ b ≤ᵖ c
-  sup-le_iffᵖ {a} {b} {c} = eqv (sup-le_iff {a = a} {b = b} {c = c})
-
-  pub le-sup_leftᵖ : ⦃lα : SemilatticeSup α⦄ {a b : α} → a ≤ᵖ a ⊔ b ≡ ⊤ᵖ
-  le-sup_leftᵖ = eq-true le-sup_left
-
-  pub sup-eq_left : ⦃lα : SemilatticeSup α⦄ {a b : α} → a ⊔ b ≡ a ↔ b ≤ a
-  sup-eq_left = grind (le-sup_left, sup-le_iff, le_antisymm_iff, Std.le_refl)
-
-  pub inf-eq_left : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ⊓ b ≡ a ↔ a ≤ b
-  inf-eq_left = grind (le-inf_iff, inf-le_left, ge_antisymm_iff, Std.le_refl)
-
-  pub sup-eq_leftᵖ : ⦃lα : SemilatticeSup α⦄ {a b : α} → a ⊔ b ≡ᵖ a ≡ b ≤ᵖ a
-  sup-eq_leftᵖ {a} {b} = eqv (sup-eq_left {a = a} {b = b})
-
-  pub inf-eq_right : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ⊓ b ≡ b ↔ b ≤ a
-  inf-eq_right = grind (le-inf_iff, inf-le_right, ge_antisymm_iff, Std.le_refl)
-
-  pub le-sup_rightᵖ : ⦃lα : SemilatticeSup α⦄ {a b : α} → b ≤ᵖ a ⊔ b ≡ ⊤ᵖ
-  le-sup_rightᵖ = eq-true le-sup_right
-
-  pub sup-eq_right : ⦃lα : SemilatticeSup α⦄ {a b : α} → a ⊔ b ≡ b ↔ a ≤ b
-  sup-eq_right = grind (le-sup_right, sup-le_iff, le_antisymm_iff, Std.le_refl)
-
-  pub sup-eq_rightᵖ : ⦃lα : SemilatticeSup α⦄ {a b : α} → a ⊔ b ≡ᵖ b ≡ a ≤ᵖ b
-  sup-eq_rightᵖ {a} {b} = eqv (sup-eq_right {a = a} {b = b})
-
-  pub left_eq-inf : ⦃lα : SemilatticeInf α⦄ {a b : α} → a ≡ a ⊓ b ↔ a ≤ b
-  left_eq-inf = grind (inf-eq_left, eq_comm)
-
-  pub left_eq-sup : ⦃lα : SemilatticeSup α⦄ {a b : α} → a ≡ a ⊔ b ↔ b ≤ a
-  left_eq-sup = grind (sup-eq_left, eq_comm)
-
-  pub right_eq-inf : ⦃lα : SemilatticeInf α⦄ {a b : α} → b ≡ a ⊓ b ↔ b ≤ a
-  right_eq-inf = grind (inf-eq_right, eq_comm)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ {a b : α} where
-  pub right_eq-sup : b ≡ a ⊔ b ↔ a ≤ b
-  right_eq-sup = grind (sup-eq_right, eq_comm)
-
-  pub sup_of_le_left : b ≤ a → a ⊔ b ≡ a
-  sup_of_le_left h = grind sup-eq_left
-
-  pub le_of_sup-eq' : a ⊔ b ≡ a → b ≤ a
-  le_of_sup-eq' h = grind sup-eq_left
-
-  pub sup_of_le_right : a ≤ b → a ⊔ b ≡ b
-  sup_of_le_right h = grind sup-eq_right
-
-  pub le_of_sup-eq : a ⊔ b ≡ b → a ≤ b
-  le_of_sup-eq h = grind sup-eq_right
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {a b : α} where
-  pub inf_of_le_left : a ≤ b → a ⊓ b ≡ a
-  inf_of_le_left h = grind inf-eq_left
-
-  pub inf_of_le_right : b ≤ a → a ⊓ b ≡ b
-  inf_of_le_right h = grind inf-eq_right
-
-  pub le_of_inf-eq' : a ⊓ b ≡ b → b ≤ a
-  le_of_inf-eq' h = grind inf-eq_right
-
-  pub le_of_inf-eq : a ⊓ b ≡ a → a ≤ b
-  le_of_inf-eq h = grind inf-eq_left
-
-  pub inf-le-inf : {c d : α} (h₁ : b ≤ a) (h₂ : d ≤ c) → b ⊓ d ≤ a ⊓ c
-  inf-le-inf h₁ h₂ = search (le-inf, inf-le_of_left_le, inf-le_of_right_le)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub sup-le-sup : ⦃lα : SemilatticeSup α⦄ {a b c d : α} (h₁ : a ≤ b) (h₂ : c ≤ d) → a ⊔ c ≤ b ⊔ d
-  sup-le-sup h₁ h₂ = search (le-sup_of_le_left, sup-le, le-sup_of_le_right)
-
-  pub sup-le-supᵖ :
-      ⦃lα : SemilatticeSup α⦄ {a b c d : α} (h₁ : a ≤ b) (h₂ : c ≤ d) → a ⊔ c ≤ᵖ b ⊔ d ≡ ⊤ᵖ
-  sup-le-supᵖ h₁ h₂ = eq-true (sup-le-sup h₁ h₂)
-
-  pub inf-le-inf_left : ⦃lα : SemilatticeInf α⦄ {a b : α} (c : α) (h₁ : b ≤ a) → c ⊓ b ≤ c ⊓ a
-  inf-le-inf_left c h₁ = search (inf-le-inf, le_rfl)
-
-  pub sup-le-sup_left : ⦃lα : SemilatticeSup α⦄ {a b : α} (h₁ : a ≤ b) (c : α) → c ⊔ a ≤ c ⊔ b
-  sup-le-sup_left h₁ c = search (sup-le-sup, le_rfl)
-
-  pub inf-le-inf_right : ⦃lα : SemilatticeInf α⦄ {a b : α} (c : α) (h₁ : b ≤ a) → b ⊓ c ≤ a ⊓ c
-  inf-le-inf_right c h₁ = search (inf-le-inf, le_rfl)
-
-  pub sup-le-sup_right : ⦃lα : SemilatticeSup α⦄ {a b : α} (h₁ : a ≤ b) (c : α) → a ⊔ c ≤ b ⊔ c
-  sup-le-sup_right h₁ c = search (sup-le-sup, le_rfl)
-
-  pub sup_idem : ⦃lα : SemilatticeSup α⦄ (a : α) → a ⊔ a ≡ a
-  sup_idem a = search (sup_of_le_left, Std.le_refl)
-
-  pub inf_idem : ⦃lα : SemilatticeInf α⦄ (a : α) → a ⊓ a ≡ a
-  inf_idem a = search (inf_of_le_left, Std.le_refl)
-
-  pub idempotent_op_max' : ⦃lα : SemilatticeSup α⦄ → Std.IdempotentOp λ (x₁ x₂ : α). x₁ ⊔ x₂
-  idempotent_op_max' = Std.IdempotentOp.mk λ x. in_eq (sup_idem x)
-
-  pub idempotent_op_min' : ⦃lα : SemilatticeInf α⦄ → Std.IdempotentOp λ (x₁ x₂ : α). x₁ ⊓ x₂
-  idempotent_op_min' = Std.IdempotentOp.mk λ x. in_eq (inf_idem x)
-
-  pub inf_comm : ⦃lα : SemilatticeInf α⦄ (a b : α) → a ⊓ b ≡ b ⊓ a
-  inf_comm a b = ge_antisymm (le-inf inf-le_right inf-le_left) (le-inf inf-le_right inf-le_left)
-
-  pub sup_comm : ⦃lα : SemilatticeSup α⦄ (a b : α) → a ⊔ b ≡ b ⊔ a
-  sup_comm a b = le_antisymm (sup-le le-sup_right le-sup_left) (sup-le le-sup_right le-sup_left)
-
-  instance pub commutative_min' : ⦃lα : SemilatticeInf α⦄ → Std.Commutative λ (x₁ x₂ : α). x₁ ⊓ x₂
-  commutative_min' = Std.Commutative.mk λ a b. in_eq (inf_comm a b)
-
-  instance pub commutative_max' : ⦃lα : SemilatticeSup α⦄ → Std.Commutative λ (x₁ x₂ : α). x₁ ⊔ x₂
-  commutative_max' = Std.Commutative.mk λ a b. in_eq (sup_comm a b)
-
-  pub sup_assoc : ⦃lα : SemilatticeSup α⦄ (a b c : α) → a ⊔ b ⊔ c ≡ a ⊔ (b ⊔ c)
-  sup_assoc a b c = eq_of_forall_ge_iff λ x.
-      (λ h. let h1 = sup-le_iff.0 h in let h2 = sup-le_iff.0 h1.0 in sup-le h2.0 (sup-le h2.1 h1.1),
-        λ h.
-          let h1 = sup-le_iff.0 h in let h2 = sup-le_iff.0 h1.1 in sup-le (sup-le h1.0 h2.0) h2.1)
-
-  pub inf_assoc : ⦃lα : SemilatticeInf α⦄ (a b c : α) → a ⊓ b ⊓ c ≡ a ⊓ (b ⊓ c)
-  inf_assoc a b c = eq_of_forall_le_iff λ x.
-      (λ h. let h1 = le-inf_iff.0 h in let h2 = le-inf_iff.0 h1.0 in le-inf h2.0 (le-inf h2.1 h1.1),
-        λ h.
-          let h1 = le-inf_iff.0 h in let h2 = le-inf_iff.0 h1.1 in le-inf (le-inf h1.0 h2.0) h2.1)
-
-  instance pub associative_min' : ⦃lα : SemilatticeInf α⦄ → Std.Associative λ (x₁ x₂ : α). x₁ ⊓ x₂
-  associative_min' = Std.Associative.mk λ a b c. in_eq (inf_assoc a b c)
-
-  pub associative_max' : ⦃lα : SemilatticeSup α⦄ → Std.Associative λ (x₁ x₂ : α). x₁ ⊔ x₂
-  associative_max' = Std.Associative.mk λ a b c. in_eq (sup_assoc a b c)
-
-  pub sup_left_right_swap : ⦃lα : SemilatticeSup α⦄ (a b c : α) → a ⊔ b ⊔ c ≡ c ⊔ b ⊔ a
-  sup_left_right_swap a b c = rw (sup_comm, sup_comm a, sup_assoc)
-
-  pub inf_left_right_swap : ⦃lα : SemilatticeInf α⦄ (a b c : α) → a ⊓ b ⊓ c ≡ c ⊓ b ⊓ a
-  inf_left_right_swap a b c = rw (inf_comm, inf_comm a, inf_assoc)
-
-  pub inf_left_idem : ⦃lα : SemilatticeInf α⦄ (a b : α) → a ⊓ (a ⊓ b) ≡ a ⊓ b
-  inf_left_idem a b = search (inf_of_le_right, inf-le_left)
-
-  pub sup_left_idem : ⦃lα : SemilatticeSup α⦄ (a b : α) → a ⊔ (a ⊔ b) ≡ a ⊔ b
-  sup_left_idem a b = search (le-sup_left, sup_of_le_right)
-
-  pub sup_right_idem : ⦃lα : SemilatticeSup α⦄ (a b : α) → a ⊔ b ⊔ b ≡ a ⊔ b
-  sup_right_idem a b = search (sup_of_le_left, le-sup_right)
-
-  pub inf_right_idem : ⦃lα : SemilatticeInf α⦄ (a b : α) → a ⊓ b ⊓ b ≡ a ⊓ b
-  inf_right_idem a b = search (inf_of_le_left, inf-le_right)
-
-  pub sup_left_comm : ⦃lα : SemilatticeSup α⦄ (a b c : α) → a ⊔ (b ⊔ c) ≡ b ⊔ (a ⊔ c)
-  sup_left_comm a b c = grind (sup_comm, sup_assoc)
-
-  pub inf_left_comm : ⦃lα : SemilatticeInf α⦄ (a b c : α) → a ⊓ (b ⊓ c) ≡ b ⊓ (a ⊓ c)
-  inf_left_comm a b c = grind (inf_comm, inf_assoc)
-
-  pub inf_right_comm : ⦃lα : SemilatticeInf α⦄ (a b c : α) → a ⊓ b ⊓ c ≡ a ⊓ c ⊓ b
-  inf_right_comm a b c = grind (inf_comm, inf_assoc)
-
-  pub sup_right_comm : ⦃lα : SemilatticeSup α⦄ (a b c : α) → a ⊔ b ⊔ c ≡ a ⊔ c ⊔ b
-  sup_right_comm a b c = rw (sup_assoc, sup_assoc, sup_comm b)
-
-  pub sup-sup-sup_comm : ⦃lα : SemilatticeSup α⦄ (a b c d : α) → a ⊔ b ⊔ (c ⊔ d) ≡ a ⊔ c ⊔ (b ⊔ d)
-  sup-sup-sup_comm a b c d = simp (sup_left_comm, sup_assoc)
-
-  pub inf-inf-inf_comm : ⦃lα : SemilatticeInf α⦄ (a b c d : α) → a ⊓ b ⊓ (c ⊓ d) ≡ a ⊓ c ⊓ (b ⊓ d)
-  inf-inf-inf_comm a b c d = simp (inf_left_comm, inf_assoc)
-
-  pub sup-rotate : ⦃lα : SemilatticeSup α⦄ (a b c : α) → a ⊔ b ⊔ c ≡ b ⊔ c ⊔ a
-  sup-rotate a b c = rw (sup_assoc, sup_comm)
-
-  pub inf-rotate : ⦃lα : SemilatticeInf α⦄ (a b c : α) → a ⊓ b ⊓ c ≡ b ⊓ c ⊓ a
-  inf-rotate a b c = rw (inf_assoc, inf_comm)
-
-  pub sup-rotate' : ⦃lα : SemilatticeSup α⦄ (a b c : α) → a ⊔ (b ⊔ c) ≡ b ⊔ (c ⊔ a)
-  sup-rotate' a b c = rw (sup_comm, sup_assoc)
-
-  pub inf-rotate' : ⦃lα : SemilatticeInf α⦄ (a b c : α) → a ⊓ (b ⊓ c) ≡ b ⊓ (c ⊓ a)
-  inf-rotate' a b c = rw (inf_comm, inf_assoc)
-
-  pub inf-inf_distrib_left : ⦃lα : SemilatticeInf α⦄ (a b c : α) → a ⊓ (b ⊓ c) ≡ a ⊓ b ⊓ (a ⊓ c)
-  inf-inf_distrib_left a b c = simp (inf-inf-inf_comm, inf_idem)
-
-  pub sup-sup_distrib_left : ⦃lα : SemilatticeSup α⦄ (a b c : α) → a ⊔ (b ⊔ c) ≡ a ⊔ b ⊔ (a ⊔ c)
-  sup-sup_distrib_left a b c = rw (sup-sup-sup_comm, sup_idem)
-
-  pub sup-sup_distrib_right : ⦃lα : SemilatticeSup α⦄ (a b c : α) → a ⊔ b ⊔ c ≡ a ⊔ c ⊔ (b ⊔ c)
-  sup-sup_distrib_right a b c = rw (sup-sup-sup_comm, sup_idem)
-
-  pub inf-inf_distrib_right : ⦃lα : SemilatticeInf α⦄ (a b c : α) → a ⊓ b ⊓ c ≡ a ⊓ c ⊓ (b ⊓ c)
-  inf-inf_distrib_right a b c = simp (inf-inf-inf_comm, inf_idem)
-
--- ### Lattices
-
--- A lattice is a join-semilattice which is also a meet-semilattice.
-pub record Lattice {ℓ} (α : Type ℓ) : Type ℓ where
-  pub to_semilattice_sup : SemilatticeSup α
-  pub open to_semilattice_sup use *
-  pub inf : α → α → α
-  pub inf_le_left' : let instance i = to_semilattice_sup in (a b : α) → inf a b ≤ a
-  pub inf_le_right' : let instance i = to_semilattice_sup in (a b : α) → inf a b ≤ b
-  pub le_inf' : let instance i = to_semilattice_sup in (a b c : α) → a ≤ b → a ≤ c → a ≤ inf b c
-
-pub mod Lattice where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Lattice α)
-  coded = hlevel (codes, SemilatticeSup.coded)
-
-pub from Lattice use coded as Lattice-coded
-
-abbrev pub Lattice-inf {ℓ} : {α : Type ℓ} ⦃i : Lattice α⦄ → α → α → α
-Lattice-inf ⦃i⦄ a b = i.inf a b
-
-pub mod Lattice where
-  abbrev pub of_defaults {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ (le_refl : (a : α) → a ≤ a)
-      (le_trans : (a b c : α) → a ≤ b → b ≤ c → a ≤ c)
-      (le_antisymm : (a b : α) → a ≤ b → b ≤ a → a ≐ b) (sup : α → α → α)
-      (le_sup_left : (a b : α) → a ≤ sup a b) (le_sup_right : (a b : α) → b ≤ sup a b)
-      (sup_le : (a b c : α) → a ≤ c → b ≤ c → sup a b ≤ c) (inf : α → α → α)
-      (inf_le_left : (a b : α) → inf a b ≤ a) (inf_le_right : (a b : α) → inf a b ≤ b)
-      (le_inf : (a b c : α) → a ≤ b → a ≤ c → a ≤ inf b c)
-      → Lattice α
-  of_defaults le_refl le_trans le_antisymm sup le_sup_left le_sup_right sup_le inf inf_le_left
-        inf_le_right le_inf =
+pub mod LinearOrder where
+  abbrev pub via_carrier_lin_ord {ℓ} :
+      {a : LinOrd {ℓ}} (x : LinearOrder a.carrier.carrier) → LinearOrder (↥₁ a)
+  via_carrier_lin_ord x =
+      let instance ix = x in
       record {
-        to_semilattice_sup =
-            SemilatticeSup.of_defaults le_refl le_trans le_antisymm sup le_sup_left le_sup_right
-              sup_le;
-        inf = inf;
-        inf_le_left' = inf_le_left;
-        inf_le_right' = inf_le_right;
-        le_inf' = le_inf;
+        to_partial_order = PartialOrder.via_carrier_lin_ord x.to_partial_order;
+        to_min = Min.via_carrier_linear_order x.to_min;
+        to_max = Max.via_carrier_linear_order x.to_max;
+        to_ord = Ord.via_lin_ord_carrier x.to_ord;
+        le_total' = unfold LinOrd-carrier in x.le_total';
+        to_decidable_le = λ a b. record {
+          decide = decide (⇓ a ≤ᵖ ⇓ b);
+          reflects_decide' = unfold LinOrd-carrier in (x.to_decidable_le a b).reflects_decide';
+        };
+        to_decidable_eq = λ a b. record {
+          decide = decide (⇓ a ≡ᵖ ⇓ b);
+          reflects_decide' = unfold LinOrd-carrier in (x.to_decidable_eq a b).reflects_decide';
+        };
+        to_decidable_lt = λ a b. record {
+          decide = decide (⇓ a <ᵖ ⇓ b);
+          reflects_decide' = unfold LinOrd-carrier in (x.to_decidable_lt a b).reflects_decide';
+        };
+        min_def' = unfold LinOrd-carrier in x.min_def';
+        max_def' = unfold LinOrd-carrier in x.max_def';
+        compare_eq_compare_of_less_and_eq' =
+            unfold LinOrd-carrier in x.compare_eq_compare_of_less_and_eq';
       }
 
-instance abbrev pub Lattice-to_semilattice_sup {ℓ} : {α : Type ℓ} ⦃i : Lattice α⦄ → SemilatticeSup α
-Lattice-to_semilattice_sup ⦃i⦄ = i.to_semilattice_sup
-
-pub mod Lattice where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Lattice α⦄ where
-    pub le-inf : (a b c : α) → a ≤ b → a ≤ c → a ≤ Lattice-inf b c
-    le-inf = i.le_inf'
-
-    pub inf-le_left : (a b : α) → Lattice-inf a b ≤ a
-    inf-le_left = i.inf_le_left'
-
-    pub inf-le_right : (a b : α) → Lattice-inf a b ≤ b
-    inf-le_right = i.inf_le_right'
-
-  instance abbrev pub to_semilattice_inf {ℓ} : {α : Type ℓ} ⦃i : Lattice α⦄ → SemilatticeInf α
-  to_semilattice_inf ⦃i⦄ = record {
-    to_partial_order = i.to_partial_order;
-    inf = Lattice-inf;
-    inf_le_left' = i.inf_le_left';
-    inf_le_right' = i.inf_le_right';
-    le_inf' = i.le_inf';
-  }
-
-pub from Lattice use to_semilattice_inf as Lattice-to_semilattice_inf
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub inf-le-sup : ⦃lα : Lattice α⦄ {a b : α} → a ⊓ b ≤ a ⊔ b
-  inf-le-sup = grind (le-sup_left, inf-le_left, le_trans)
-
-  pub le-inf_iffᵖ : ⦃lα : SemilatticeInf α⦄ {c a b : α} → c ≤ᵖ a ⊓ b ≡ c ≤ᵖ a ∧ᵖ c ≤ᵖ b
-  le-inf_iffᵖ {c} {a} {b} = eqv (le-inf_iff {c = c} {a = a} {b = b})
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ {a b : α} where
-  pub sup-le-inf : a ⊔ b ≤ a ⊓ b ↔ a ≡ b
-  sup-le-inf =
-      (λ h.
-          let h1 = le-inf_iff.0 h in
-          le_antisymm (le_trans le-sup_left h1.1) (le_trans le-sup_right h1.0),
-        λ e.
-          subst (λ y. a ⊔ y ≤ a ⊓ y) e
-            (le_trans (le_of_eq (sup_idem a)) (le-inf_iff.1 (le_refl a, le_refl a))))
-
-  pub inf_right_le-sup_left : {c : α} → b ⊓ c ≤ a ⊔ b
-  inf_right_le-sup_left = ge_trans le-sup_right inf-le_left
-
-  pub inf_left_le-sup_right : {c : α} → a ⊓ b ≤ b ⊔ c
-  inf_left_le-sup_right = le_trans inf-le_right le-sup_left
-
-  pub inf_right_le-sup_right : {c : α} → b ⊓ a ≤ b ⊔ c
-  inf_right_le-sup_right = le_trans inf-le_left le-sup_left
-
-  pub inf_left_le-sup_left : {c : α} → a ⊓ b ≤ c ⊔ b
-  inf_left_le-sup_left = le_trans inf-le_right le-sup_right
-
-  -- #### Distributivity laws
-
-  pub le-inf-sup : {c : α} → a ⊓ b ⊔ a ⊓ c ≤ a ⊓ (b ⊔ c)
-  le-inf-sup = search (sup-le, le-sup_right, inf-le-inf_left, le-sup_left)
-
-  pub sup-inf-le : {c : α} → a ⊔ b ⊓ c ≤ (a ⊔ b) ⊓ (a ⊔ c)
-  sup-inf-le = search (sup-le-sup_left, le-inf, inf-le_left, inf-le_right)
-
-  pub inf-sup_self : a ⊓ (a ⊔ b) ≡ a
-  inf-sup_self = search (le-sup_left, inf_of_le_left)
-
-  pub sup-inf_self : a ⊔ a ⊓ b ≡ a
-  sup-inf_self = search (sup_of_le_left, inf-le_left)
-
-  pub inf-eq_iff_sup-eq : a ⊓ b ≡ b ↔ a ⊔ b ≡ a
-  inf-eq_iff_sup-eq = simp (inf-eq_right, sup-eq_left) Iff.rfl
-
-  pub sup-eq_iff_inf-eq : a ⊔ b ≡ b ↔ a ⊓ b ≡ a
-  sup-eq_iff_inf-eq = simp (sup-eq_right, inf-eq_left) Iff.rfl
-
--- ### Distributive lattices
-
--- A distributive lattice is a lattice that satisfies any of four
--- equivalent distributive properties (of `sup` over `inf` or `inf` over `sup`,
--- on the left or right).
---
--- The definition here chooses `le_sup_inf'`: `(x ⊔ y) ⊓ (x ⊔ z) ≤ x ⊔ (y ⊓ z)`. To prove
--- distributivity from the dual law, use `DistribLattice.of_inf_sup_le`.
---
--- A classic example of a distributive lattice
--- is the lattice of subsets of a set, and in fact this example is
--- generic in the sense that every distributive lattice is realizable
--- as a sublattice of a powerset lattice.
-pub record DistribLattice {ℓ} (α : Type ℓ) : Type ℓ where
-  pub to_lattice : Lattice α
-  pub open to_lattice use *
-  -- The infimum distributes over the supremum
-  pub le_sup_inf' :
-      let instance i = to_lattice in (x y z : α) → Lattice-inf (x ⊔ y) (x ⊔ z) ≤ x ⊔ Lattice-inf y z
-
-pub mod DistribLattice where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (DistribLattice α)
-  coded = hlevel (codes, Lattice.coded)
-
   abbrev pub of_defaults {ℓ} :
-      {α : Type ℓ} ⦃leα : Le α⦄ (le_refl : (a : α) → a ≤ a)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (le_refl : (a : α) → a ≤ a)
       (le_trans : (a b c : α) → a ≤ b → b ≤ c → a ≤ c)
-      (le_antisymm : (a b : α) → a ≤ b → b ≤ a → a ≐ b) (sup : α → α → α)
-      (le_sup_left : (a b : α) → a ≤ sup a b) (le_sup_right : (a b : α) → b ≤ sup a b)
-      (sup_le : (a b c : α) → a ≤ c → b ≤ c → sup a b ≤ c) (inf : α → α → α)
-      (inf_le_left : (a b : α) → inf a b ≤ a) (inf_le_right : (a b : α) → inf a b ≤ b)
-      (le_inf : (a b c : α) → a ≤ b → a ≤ c → a ≤ inf b c)
-      (le_sup_inf : (x y z : α) → inf (sup x y) (sup x z) ≤ sup x (inf y z))
-      → DistribLattice α
-  of_defaults le_refl le_trans le_antisymm sup le_sup_left le_sup_right sup_le inf inf_le_left
-        inf_le_right le_inf le_sup_inf =
+      (le_antisymm : (a b : α) → a ≤ b → b ≤ a → a ≐ b)
+      (le_total : (a b : α) → El (a ≤ᵖ b ∨ᵖ b ≤ᵖ a)) (to_decidable_le : DecidableLe α)
+      → LinearOrder α
+  of_defaults {α} le_refl le_trans le_antisymm le_total to_decidable_le =
+      let instance ito_decidable_le = to_decidable_le in
+      let instance ip = PartialOrder.of_defaults le_refl le_trans le_antisymm in
       record {
-        to_lattice =
-            Lattice.of_defaults le_refl le_trans le_antisymm sup le_sup_left le_sup_right sup_le inf
-              inf_le_left inf_le_right le_inf;
-        le_sup_inf' = le_sup_inf;
+        to_partial_order = ip;
+        to_min = record { min = λ a b. if◌then◌else◌ (a ≤ᵖ b) ⦃dc = to_decidable_le a b⦄ a b };
+        to_max = record { max = λ a b. if◌then◌else◌ (a ≤ᵖ b) ⦃dc = to_decidable_le a b⦄ b a };
+        to_ord = record {
+          compare = λ a b.
+              compare_of_less_and_eq a b ⦃dα = decidable_eq_of_decidable_le⦄
+                ⦃dxy = decidable_lt_of_decidable_le {α = α} a b⦄;
+        };
+        le_total' = le_total;
+        to_decidable_le = to_decidable_le;
+        to_decidable_eq = decidable_eq_of_decidable_le;
+        to_decidable_lt = decidable_lt_of_decidable_le;
+        min_def' = λ _ _. in_refl;
+        max_def' = λ _ _. in_refl;
+        compare_eq_compare_of_less_and_eq' = λ _ _. in_refl;
       }
 
-pub from DistribLattice use coded as DistribLattice-coded
+mod _ {ℓ} {α : Type ℓ} ⦃i : LinearOrder α⦄ where
+  instance abbrev pub LinearOrder-to_max : Max α
+  LinearOrder-to_max = i.to_max
 
-instance abbrev pub DistribLattice-to_lattice {ℓ} : {α : Type ℓ} ⦃i : DistribLattice α⦄ → Lattice α
-DistribLattice-to_lattice ⦃i⦄ = i.to_lattice
+  instance abbrev pub LinearOrder-to_min : Min α
+  LinearOrder-to_min = i.to_min
 
-pub mod DistribLattice where
-  pub le-sup-inf {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : DistribLattice α⦄ (x y z : α)
-      → Lattice-inf (x ⊔ y) (x ⊔ z) ≤ x ⊔ Lattice-inf y z
-  le-sup-inf ⦃i⦄ = i.le_sup_inf'
+  instance abbrev pub LinearOrder-to_ord : Ord α
+  LinearOrder-to_ord = i.to_ord
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄
-      (inf_sup_le : (a b c : α) → a ⊓ (b ⊔ c) ≤ a ⊓ b ⊔ a ⊓ c) where
-    pub of_inf_sup_le-le-sup-inf : (x y z : α) → Lattice-inf (x ⊔ y) (x ⊔ z) ≤ x ⊔ Lattice-inf y z
-    of_inf_sup_le-le-sup-inf x y z = le_trans (inf_sup_le (x ⊔ y) x z) (
-        sup-le (le_trans inf-le_right le-sup_left) (
-          le_trans (le_of_eq (inf_comm (x ⊔ y) z)) (
-            le_trans (inf_sup_le z x y) (
-              sup-le (le_trans inf-le_right le-sup_left)
-                (le_trans (le_of_eq (inf_comm z y)) le-sup_right)))))
+pub mod LinearOrder where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : LinearOrder α⦄ where
+    pub le_total : (a b : α) → a ≤ b ∨₁ b ≤ a
+    le_total = dec (enc i.le_total')
 
-    -- Prove distributivity of an existing lattice from the dual distributive law.
-    abbrev pub of_inf_sup_le : DistribLattice α
-    of_inf_sup_le = record { to_lattice = lα; le_sup_inf' = of_inf_sup_le-le-sup-inf }
+    pub min_def : (a b : α) → min a b ≡ (if a ≤ᵖ b then a else b)
+    min_def a b = dec (i.min_def' a b)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ where
-  pub le-sup-inf : {x y z : α} → (x ⊔ y) ⊓ (x ⊔ z) ≤ x ⊔ y ⊓ z
-  le-sup-inf = DistribLattice.le-sup-inf _ _ _
+    pub max_def : (a b : α) → max a b ≡ (if a ≤ᵖ b then b else a)
+    max_def a b = dec (i.max_def' a b)
 
-  pub sup-inf_left : (a b c : α) → a ⊔ b ⊓ c ≡ (a ⊔ b) ⊓ (a ⊔ c)
-  sup-inf_left a b c = grind (le-sup-inf, sup-inf-le, le_antisymm)
+    pub compare-eq-compare_of_less_and_eq : (a b : α) → Ord-compare a b ≡ compare_of_less_and_eq a b
+    compare-eq-compare_of_less_and_eq = dec (enc i.compare_eq_compare_of_less_and_eq')
 
-  pub sup-inf_right : (a b c : α) → a ⊓ b ⊔ c ≡ (a ⊔ c) ⊓ (b ⊔ c)
-  sup-inf_right a b c = simp (sup-inf_left, sup_comm)
+instance pub is_linear_order' {ℓ} : {α : Type ℓ} ⦃oα : LinearOrder α⦄ → Std.IsLinearOrder α
+is_linear_order' = search LinearOrder.le_total
 
-  pub inf-sup_left : (a b c : α) → a ⊓ (b ⊔ c) ≡ a ⊓ b ⊔ a ⊓ c
-  inf-sup_left a b c =
-      ap (λ t. t ⊓ (b ⊔ c)) (sym inf-sup_self)
-      ∙ inf_assoc a (a ⊔ c) (b ⊔ c)
-      ∙ ap (λ t. a ⊓ t) (sym (sup-inf_right a b c))
-      ∙ ap (λ t. t ⊓ (a ⊓ b ⊔ c)) (sym sup-inf_self)
-      ∙ ap (λ t. t ⊓ (a ⊓ b ⊔ c)) (sup_comm a (a ⊓ b))
-      ∙ sym (sup-inf_left (a ⊓ b) a c)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+  pub le_total : (a b : α) → a ≤ b ∨₁ b ≤ a
+  le_total a b = LinearOrder.le_total _ _
 
-  pub inf-sup-le : {x y z : α} → x ⊓ (y ⊔ z) ≤ x ⊓ y ⊔ x ⊓ z
-  inf-sup-le = of_true (simp (inf-sup_left, le_reflᵖ))
+  pub le_of_not-ge : {a b : α} → ¬ a ≤ b → b ≤ a
+  le_of_not-ge {a} {b} h = or_elim (le_total a b) (λ h1. absurd (h h1)) λ h2. h2
 
-  pub inf-sup_right : (a b c : α) → (a ⊔ b) ⊓ c ≡ a ⊓ c ⊔ b ⊓ c
-  inf-sup_right a b c = simp (inf_comm, inf-sup_left)
+  pub lt_of_not-ge : {a b : α} (h : ¬ b ≤ a) → a < b
+  lt_of_not-ge h = search (le_of_not-ge, lt_of_le-not-ge)
 
-  pub le_of_inf-le-sup-le : {x y z : α} (h₁ : x ⊓ z ≤ y ⊓ z) (h₂ : x ⊔ z ≤ y ⊔ z) → x ≤ y
-  le_of_inf-le-sup-le {x} {y} {z} h₁ h₂ = le_trans le-sup_right (
-      le_trans (le_of_eq (sup-inf_right y z x ∙ ap (λ t. (y ⊔ x) ⊓ t) (sup_comm z x))) (
-        le_trans (inf-le-inf_left (y ⊔ x) h₂) (
-          le_trans (le_of_eq (sym (sup-inf_left y x z)))
-            (le_trans (sup-le-sup_left h₁ y) (sup-le (le_refl y) inf-le_left)))))
+  pub lt-or-ge : (a b : α) → a < b ∨₁ b ≤ a
+  lt-or-ge a b = by_em (b ≤ a) or_inr λ n. or_inl (lt_of_not-ge n)
 
-  pub eq_of_inf-eq-sup-eq : {a b c : α} (h₁ : b ⊓ a ≡ c ⊓ a) (h₂ : b ⊔ a ≡ c ⊔ a) → b ≡ c
-  eq_of_inf-eq-sup-eq h₁ h₂ =
-      le_antisymm (le_of_inf-le-sup-le (le_of_eq h₁) (le_of_eq h₂))
-        (le_of_inf-le-sup-le (le_of_eq (sym h₁)) (le_of_eq (sym h₂)))
+  pub le-or-gt : (a b : α) → a ≤ b ∨₁ b < a
+  le-or-gt a b = or_elim (lt-or-ge b a) or_inr or_inl
+
+  pub lt_trichotomy : (a b : α) → a < b ∨₁ a ≡ b ∨₁ b < a
+  lt_trichotomy a b =
+      or_elim (lt-or-ge a b) or_inl
+        λ h. or_inr (or_elim (Decidable.lt-or-eq_of_le' h) or_inr or_inl)
+
+  pub gt_trichotomy : (a b : α) → b < a ∨₁ a ≡ b ∨₁ a < b
+  gt_trichotomy a b =
+      or_elim (lt-or-ge b a) or_inl λ h. or_inr (or_elim (Decidable.lt-or-eq_of_le h) or_inr or_inl)
+
+  pub le_of_not-gt : {a b : α} (h : ¬ b < a) → a ≤ b
+  le_of_not-gt {a} {b} h = or_elim (le-or-gt a b) (λ x. x) λ y. absurd (h y)
+
+  pub lt-or-gt_of_ne : {a b : α} (h : a ≢ b) → a < b ∨₁ b < a
+  lt-or-gt_of_ne {a} {b} h =
+      or_elim (lt_trichotomy a b) or_inl λ r. or_elim r (λ e. absurd (h e)) or_inr
+
+  pub gt-or-lt_of_ne : {a b : α} (h : a ≢ b) → b < a ∨₁ a < b
+  gt-or-lt_of_ne {a} {b} h =
+      or_elim (gt_trichotomy a b) or_inl λ r. or_elim r (λ e. absurd (h e)) or_inr
+
+  pub ne_iff_gt-or-lt : {a b : α} → a ≢ b ↔ b < a ∨₁ a < b
+  ne_iff_gt-or-lt = (gt-or-lt_of_ne, λ h. Or.elim h ne_of_gt ne_of_lt)
+
+  pub ne_iff_lt-or-gt : {a b : α} → a ≢ b ↔ a < b ∨₁ b < a
+  ne_iff_lt-or-gt = (lt-or-gt_of_ne, λ h. Or.elim h ne_of_lt ne_of_gt)
+
+  pub ne_iff_lt-or-gtᵖ : {a b : α} → a ≢ᵖ b ≡ a <ᵖ b ∨ᵖ b <ᵖ a
+  ne_iff_lt-or-gtᵖ {a} {b} = eqv (ne_iff_lt-or-gt {a = a} {b = b})
+
+  pub lt_iff_not-ge : {a b : α} → a < b ↔ ¬ b ≤ a
+  lt_iff_not-ge = search (lt_of_not-ge, not-le_of_gt)
+
+  pub lt_iff_not-geᵖ : {a b : α} → a <ᵖ b ≡ ¬ᵖ b ≤ᵖ a
+  lt_iff_not-geᵖ {a} {b} = eqv (lt_iff_not-ge {a = a} {b = b})
+
+  pub not-lt : {a b : α} → ¬ a < b ↔ b ≤ a
+  not-lt = search (le_of_not-gt, not-lt_of_ge)
+
+  pub not-ltᵖ : {a b : α} → ¬ᵖ a <ᵖ b ≡ b ≤ᵖ a
+  not-ltᵖ {a} {b} = eqv (not-lt {a = a} {b = b})
+
+  pub not-le : {a b : α} → ¬ a ≤ b ↔ b < a
+  not-le = simp lt_iff_not-ge Iff.rfl
+
+  pub eq-or-lt_of_not-gt : {a b : α} (h : ¬ b < a) → a ≡ b ∨₁ a < b
+  eq-or-lt_of_not-gt {a} {b} h =
+      by_em (a ≡ b) or_inl λ n. or_inr (lt_of_not-ge λ hge. h (lt_of_le_of_ne' hge n))
+
+  pub eq-or-gt_of_not-lt : {a b : α} (h : ¬ a < b) → a ≡ b ∨₁ b < a
+  eq-or-gt_of_not-lt {a} {b} h =
+      by_em (a ≡ b) or_inl λ n. or_inr (lt_of_not-ge λ hge. h (lt_of_le_of_ne hge n))
+
+  pub min_def : (a b : α) → min a b ≡ (if a ≤ᵖ b then a else b)
+  min_def a b = LinearOrder.min_def _ _
+
+  pub max_def : (a b : α) → max a b ≡ (if a ≤ᵖ b then b else a)
+  max_def a b = LinearOrder.max_def _ _
+
+  pub min_ind {κ} : {motive : α → Type κ} {a b : α} (ha : a ≤ b → motive a) (hb : b ≤ a → motive b)
+      → motive (min a b)
+  min_ind {a} {b} ha hb = rw (min_def a b) (
+      by_em (El (a ≤ᵖ b)) (λ h. rw (ite-eq_left h) (ha h))
+        λ n. rw (ite-eq_right n) (hb (le_of_not-ge n)))
+
+  pub max_ind {κ} : {motive : α → Type κ} {a b : α} (ha : b ≤ a → motive a) (hb : a ≤ b → motive b)
+      → motive (max a b)
+  max_ind {a} {b} ha hb = rw (max_def a b) (
+      by_em (El (a ≤ᵖ b)) (λ h. rw (ite-eq_left h) (hb h))
+        λ n. rw (ite-eq_right n) (ha (le_of_not-ge n)))
+
+  pub max-le_iff : {a b c : α} → max a b ≤ c ↔ a ≤ c × b ≤ c
+  max-le_iff {a} {b} {c} =
+      let e =
+        max_ind {motive = λ x. El ((x ≤ᵖ c) ↔ᵖ ((a ≤ᵖ c) ∧ᵖ (b ≤ᵖ c)))}
+          (λ hba. in_iff (λ h. in_and h (le_trans hba h)) λ q. (out_and q).0)
+          λ hab. in_iff (λ h. in_and (le_trans hab h) h) λ q. (out_and q).1 in
+      let q = out_iff e in (λ h. let r = out_and (q.0 h) in (r.0, r.1), λ p. q.1 (in_and p.0 p.1))
+
+  pub max-le_iffᵖ : {a b c : α} → max a b ≤ᵖ c ≡ a ≤ᵖ c ∧ᵖ b ≤ᵖ c
+  max-le_iffᵖ {a} {b} {c} = eqv (max-le_iff {a = a} {b = b} {c = c})
+
+  pub le-min_iff : {a b c : α} → c ≤ min a b ↔ c ≤ a × c ≤ b
+  le-min_iff {a} {b} {c} =
+      let e =
+        min_ind {motive = λ x. El ((x ≥ᵖ c) ↔ᵖ ((a ≥ᵖ c) ∧ᵖ (b ≥ᵖ c)))}
+          (λ hba. in_iff (λ h. in_and h (ge_trans hba h)) λ q. (out_and q).0)
+          λ hab. in_iff (λ h. in_and (ge_trans hab h) h) λ q. (out_and q).1 in
+      let q = out_iff e in (λ h. let r = out_and (q.0 h) in (r.0, r.1), λ p. q.1 (in_and p.0 p.1))
+
+  pub le-max_iff : {a b c : α} → c ≤ max a b ↔ c ≤ a ∨₁ c ≤ b
+  le-max_iff {a} {b} {c} =
+      let e =
+        max_ind {motive = λ x. El ((x ≥ᵖ c) ↔ᵖ ((a ≥ᵖ c) ∨ᵖ (b ≥ᵖ c)))}
+          (λ hab. in_iff in_left λ o. or_elim (out_or o) (λ x. x) (ge_trans hab))
+          λ hba. in_iff in_right λ o. or_elim (out_or o) (ge_trans hba) λ y. y in
+      let q = out_iff e in
+      (λ h. or_elim (out_or (q.0 h)) or_inl or_inr, λ o. q.1 (or_elim o in_left in_right))
+
+  pub min-le_iff : {a b c : α} → min a b ≤ c ↔ a ≤ c ∨₁ b ≤ c
+  min-le_iff {a} {b} {c} =
+      let e =
+        min_ind {motive = λ x. El ((x ≤ᵖ c) ↔ᵖ ((a ≤ᵖ c) ∨ᵖ (b ≤ᵖ c)))}
+          (λ hab. in_iff in_left λ o. or_elim (out_or o) (λ x. x) (le_trans hab))
+          λ hba. in_iff in_right λ o. or_elim (out_or o) (le_trans hba) λ y. y in
+      let q = out_iff e in
+      (λ h. or_elim (out_or (q.0 h)) or_inl or_inr, λ o. q.1 (or_elim o in_left in_right))
+
+  pub le-max_iffᵖ : {a b c : α} → c ≤ᵖ max a b ≡ c ≤ᵖ a ∨ᵖ c ≤ᵖ b
+  le-max_iffᵖ {a} {b} {c} = eqv (le-max_iff {a = a} {b = b} {c = c})
+
+  pub lt-min_iff : {a b c : α} → c < min a b ↔ c < a × c < b
+  lt-min_iff {a} {b} {c} =
+      let e =
+        min_ind {motive = λ x. El ((x >ᵖ c) ↔ᵖ ((a >ᵖ c) ∧ᵖ (b >ᵖ c)))}
+          (λ hba. in_iff (λ h. in_and h (lt_of_le_of_lt' hba h)) λ q. (out_and q).0)
+          λ hab. in_iff (λ h. in_and (lt_of_le_of_lt' hab h) h) λ q. (out_and q).1 in
+      let q = out_iff e in (λ h. let r = out_and (q.0 h) in (r.0, r.1), λ p. q.1 (in_and p.0 p.1))
+
+  pub max-lt_iff : {a b c : α} → max a b < c ↔ a < c × b < c
+  max-lt_iff {a} {b} {c} =
+      let e =
+        max_ind {motive = λ x. El ((x <ᵖ c) ↔ᵖ ((a <ᵖ c) ∧ᵖ (b <ᵖ c)))}
+          (λ hba. in_iff (λ h. in_and h (lt_of_le_of_lt hba h)) λ q. (out_and q).0)
+          λ hab. in_iff (λ h. in_and (lt_of_le_of_lt hab h) h) λ q. (out_and q).1 in
+      let q = out_iff e in (λ h. let r = out_and (q.0 h) in (r.0, r.1), λ p. q.1 (in_and p.0 p.1))
+
+  pub max-lt_iffᵖ : {a b c : α} → max a b <ᵖ c ≡ a <ᵖ c ∧ᵖ b <ᵖ c
+  max-lt_iffᵖ {a} {b} {c} = eqv (max-lt_iff {a = a} {b = b} {c = c})
+
+  pub lt-max_iff : {a b c : α} → c < max a b ↔ c < a ∨₁ c < b
+  lt-max_iff {a} {b} {c} =
+      let e =
+        max_ind {motive = λ x. El ((x >ᵖ c) ↔ᵖ ((a >ᵖ c) ∨ᵖ (b >ᵖ c)))}
+          (λ hab. in_iff in_left λ o. or_elim (out_or o) (λ x. x) (lt_of_le_of_lt' hab))
+          λ hba. in_iff in_right λ o. or_elim (out_or o) (lt_of_le_of_lt' hba) λ y. y in
+      let q = out_iff e in
+      (λ h. or_elim (out_or (q.0 h)) or_inl or_inr, λ o. q.1 (or_elim o in_left in_right))
+
+  pub min-lt_iff : {a b c : α} → min a b < c ↔ a < c ∨₁ b < c
+  min-lt_iff {a} {b} {c} =
+      let e =
+        min_ind {motive = λ x. El ((x <ᵖ c) ↔ᵖ ((a <ᵖ c) ∨ᵖ (b <ᵖ c)))}
+          (λ hab. in_iff in_left λ o. or_elim (out_or o) (λ x. x) (lt_of_le_of_lt hab))
+          λ hba. in_iff in_right λ o. or_elim (out_or o) (lt_of_le_of_lt hba) λ y. y in
+      let q = out_iff e in
+      (λ h. or_elim (out_or (q.0 h)) or_inl or_inr, λ o. q.1 (or_elim o in_left in_right))
+
+  pub min-lt_iffᵖ : {a b c : α} → min a b <ᵖ c ≡ a <ᵖ c ∨ᵖ b <ᵖ c
+  min-lt_iffᵖ {a} {b} {c} = eqv (min-lt_iff {a = a} {b = b} {c = c})
+
+  pub lt-max_iffᵖ : {a b c : α} → c <ᵖ max a b ≡ c <ᵖ a ∨ᵖ c <ᵖ b
+  lt-max_iffᵖ {a} {b} {c} = eqv (lt-max_iff {a = a} {b = b} {c = c})
+
+  pub min-le_left : (a b : α) → min a b ≤ a
+  min-le_left a b = min-le_iff.1 (or_inl le_rfl)
+
+  pub le-max_left : (a b : α) → a ≤ max a b
+  le-max_left a b = of_true (simp (le-max_iffᵖ, le_rflᵖ, logicᵖ))
+
+  pub min-le_right : (a b : α) → min a b ≤ b
+  min-le_right a b = min-le_iff.1 (or_inr le_rfl)
+
+  pub le-max_right : (a b : α) → b ≤ max a b
+  le-max_right a b = of_true (simp (le-max_iffᵖ, le_rflᵖ, logicᵖ))
+
+  pub le-min : {a b c : α} (h₁ : c ≤ a) (h₂ : c ≤ b) → c ≤ min a b
+  le-min h₁ h₂ = grind le-min_iff
+
+  pub max-le : {a b c : α} (h₁ : a ≤ c) (h₂ : b ≤ c) → max a b ≤ c
+  max-le h₁ h₂ = grind max-le_iff
+
+  pub eq-min :
+      {a b c : α} (h₁ : c ≤ a) (h₂ : c ≤ b) (h₃ : (d : α) → d ≤ a → d ≤ b → d ≤ c) → c ≡ min a b
+  eq-min {a} {b} h₁ h₂ h₃ =
+      le_antisymm (le-min h₁ h₂) (h₃ (min a b) (min-le_left a b) (min-le_right a b))
+
+  pub eq-max :
+      {a b c : α} (h₁ : a ≤ c) (h₂ : b ≤ c) (h₃ : (d : α) → a ≤ d → b ≤ d → c ≤ d) → c ≡ max a b
+  eq-max {a} {b} h₁ h₂ h₃ =
+      ge_antisymm (max-le h₁ h₂) (h₃ (max a b) (le-max_left a b) (le-max_right a b))
+
+  pub min_comm : (a b : α) → min a b ≡ min b a
+  min_comm a b = search (min-le_left, le-min, min-le_right, eq-min)
+
+  pub max_comm : (a b : α) → max a b ≡ max b a
+  max_comm a b = search (le-max_right, le-max_left, max-le, eq-max)
+
+  pub min_def' : (a b : α) → min a b ≡ (if b ≤ᵖ a then b else a)
+  min_def' a b = rw (min_comm, min_def)
+
+  pub max_def' : (a b : α) → max a b ≡ (if b ≤ᵖ a then a else b)
+  max_def' a b = rw (max_comm, max_def)
+
+  pub max_assoc : (a b c : α) → max (max a b) c ≡ max a (max b c)
+  max_assoc a b c =
+      ge_antisymm
+        (max-le_iff.1 (le-max_iff.1 (or_inl (le-max_iff.1 (or_inl le_rfl))),
+          max-le_iff.1
+            (le-max_iff.1 (or_inl (le-max_iff.1 (or_inr le_rfl))), le-max_iff.1 (or_inr le_rfl))))
+        (max-le_iff.1
+          (max-le_iff.1
+              (le-max_iff.1 (or_inl le_rfl), le-max_iff.1 (or_inr (le-max_iff.1 (or_inl le_rfl)))),
+            le-max_iff.1 (or_inr (le-max_iff.1 (or_inr le_rfl)))))
+
+  pub le-min_iffᵖ : {a b c : α} → c ≤ᵖ min a b ≡ c ≤ᵖ a ∧ᵖ c ≤ᵖ b
+  le-min_iffᵖ {a} {b} {c} = eqv (le-min_iff {a = a} {b = b} {c = c})
+
+  pub min-le_iffᵖ : {a b c : α} → min a b ≤ᵖ c ≡ a ≤ᵖ c ∨ᵖ b ≤ᵖ c
+  min-le_iffᵖ {a} {b} {c} = eqv (min-le_iff {a = a} {b = b} {c = c})
+
+  pub min_assoc : (a b c : α) → min (min a b) c ≡ min a (min b c)
+  min_assoc a b c =
+      le_antisymm
+        (le-min_iff.1 (min-le_iff.1 (or_inl (min-le_iff.1 (or_inl le_rfl))),
+          le-min_iff.1
+            (min-le_iff.1 (or_inl (min-le_iff.1 (or_inr le_rfl))), min-le_iff.1 (or_inr le_rfl))))
+        (le-min_iff.1
+          (le-min_iff.1
+              (min-le_iff.1 (or_inl le_rfl), min-le_iff.1 (or_inr (min-le_iff.1 (or_inl le_rfl)))),
+            min-le_iff.1 (or_inr (min-le_iff.1 (or_inr le_rfl)))))
+
+  pub min_left_comm : (a b c : α) → min a (min b c) ≡ min b (min a c)
+  min_left_comm a b c = grind (min_assoc, min_comm)
+
+  pub max_left_comm : (a b c : α) → max a (max b c) ≡ max b (max a c)
+  max_left_comm a b c = grind (max_comm, max_assoc)
+
+  pub min_self : (a : α) → min a a ≡ a
+  min_self a = simp (min_def, ite-id)
+
+  pub max_self : (a : α) → max a a ≡ a
+  max_self a = simp (max_def', ite-id)
+
+  pub max-eq_left : {a b : α} (h : b ≤ a) → max a b ≡ a
+  max-eq_left h = sym (eq-max le_rfl h λ d h1 _. h1)
+
+  pub min-eq_left : {a b : α} (h : a ≤ b) → min a b ≡ a
+  min-eq_left h = sym (eq-min le_rfl h λ d h1 _. h1)
+
+  pub max-eq_right : {a b : α} (h : a ≤ b) → max a b ≡ b
+  max-eq_right h = rw (max_comm, max-eq_left)
+
+  pub min-eq_right : {a b : α} (h : b ≤ a) → min a b ≡ b
+  min-eq_right h = rw (min_comm, min-eq_left)
+
+  pub min-eq_left_of_lt : {a b : α} (h : a < b) → min a b ≡ a
+  min-eq_left_of_lt h = search (min-eq_left, le_of_lt)
+
+  pub max-eq_left_of_lt : {a b : α} (h : b < a) → max a b ≡ a
+  max-eq_left_of_lt h = search (max-eq_left, le_of_lt)
+
+  pub max-eq_right_of_lt : {a b : α} (h : a < b) → max a b ≡ b
+  max-eq_right_of_lt h = search (max-eq_right, le_of_lt)
+
+  pub min-eq_right_of_lt : {a b : α} (h : b < a) → min a b ≡ b
+  min-eq_right_of_lt h = search (min-eq_right, le_of_lt)
+
+  pub lt-min : {a b c : α} (h₁ : a < b) (h₂ : a < c) → a < min b c
+  lt-min h₁ h₂ = grind lt-min_iff
+
+  pub max-lt : {a b c : α} (h₁ : b < a) (h₂ : c < a) → max b c < a
+  max-lt h₁ h₂ = grind max-lt_iff
+
+  pub compare-lt_iff_lt : {a b : α} → Ord-compare a b ≡ Ordering.lt ↔ a < b
+  compare-lt_iff_lt =
+      grind (LinearOrder.compare-eq-compare_of_less_and_eq, compare_of_less_and_eq-eq-lt)
+
+  pub compare-eq_iff_eq : {a b : α} → Ord-compare a b ≡ Ordering.eq ↔ a ≡ b
+  compare-eq_iff_eq =
+      grind (not-le, LinearOrder.compare-eq-compare_of_less_and_eq, le_refl,
+        compare_of_less_and_eq-eq-eq)
+
+  pub compare-gt_iff_gt : {a b : α} → Ord-compare a b ≡ Ordering.gt ↔ b < a
+  compare-gt_iff_gt = grind (not-le, LinearOrder.compare-eq-compare_of_less_and_eq, le_total,
+      le_antisymm, compare_of_less_and_eq-eq-gt)
+
+  pub not-leᵖ : {a b : α} → ¬ᵖ a ≤ᵖ b ≡ b <ᵖ a
+  not-leᵖ {a} {b} = eqv (not-le {a = a} {b = b})
+
+  pub compare-le_iff_le : {a b : α} → Ord-compare a b ≢ Ordering.gt ↔ a ≤ b
+  compare-le_iff_le {a} {b} =
+      (λ ne. by_em (a ≤ b) (λ x. x) λ n. absurd (ne (compare-gt_iff_gt.1 (not-le.0 n))),
+        λ hle e. not-lt.1 hle (compare-gt_iff_gt.0 e))
+
+  pub compare-ge_iff_ge : {a b : α} → Ord-compare a b ≢ Ordering.lt ↔ b ≤ a
+  compare-ge_iff_ge {a} {b} =
+      (λ ne. by_em (b ≤ a) (λ x. x) λ n. absurd (ne (compare-lt_iff_lt.1 (not-le.0 n))),
+        λ hle e. not-lt.1 hle (compare-lt_iff_lt.0 e))
+
+  pub compare_iff : (a b : α) {o : Ordering} → Ord-compare a b ≡ o ↔ Ordering.Compares o a b
+  unfolding Ordering.Comparesᵖ
+  compare_iff a b {o = Ordering.lt} = compare-lt_iff_lt
+  compare_iff a b {o = Ordering.eq} =
+      (λ e. in_eq (compare-eq_iff_eq.0 e), λ c. compare-eq_iff_eq.1 (out_eq c))
+  compare_iff a b = compare-gt_iff_gt
+
+  pub cmp-eq-compare : (a b : α) → cmp a b ≡ Ord-compare a b
+  unfolding Ordering.Comparesᵖ cmp cmp_using
+  cmp-eq-compare a b = sym (
+      (compare_iff a b).1 (
+        by_em (a < b) (λ h1. rw (ite-eq_left h1) h1)
+          λ n1.
+            by_em (b < a) (λ h2. rw (ite-eq_right n1, ite-eq_left h2) h2)
+              λ n2.
+                rw (ite-eq_right n1, ite-eq_right n2)
+                  (in_eq (le_antisymm (not-lt.0 n2) (not-lt.0 n1)))))
+
+  pub cmp-eq-compare_of_less_and_eq : (a b : α) → cmp a b ≡ compare_of_less_and_eq a b
+  cmp-eq-compare_of_less_and_eq a b =
+      simp (cmp-eq-compare, LinearOrder.compare-eq-compare_of_less_and_eq)
+
+  pub lawful_b_cmp_compare : Std.LawfulBCmp (Ord-compare {α = α})
+  unfolding Ordering.swap
+  lawful_b_cmp_compare =
+      Std.LawfulBCmp.intro
+        ⦃to_trans_cmp = Std.TransCmp.mk
+          ⦃to_oriented_cmp = Std.OrientedCmp.mk λ a b. in_eq (sw a b (Ord-compare b a) refl)⦄
+          λ a b c h1 h2. in_eq (Ordering.ne-gt_iff_is_le.0 (compare-le_iff_le.1 (
+              le_trans (compare-le_iff_le.0 (Ordering.ne-gt_iff_is_le.1 h1))
+                ((compare-le_iff_le {b = c}).0 (Ordering.ne-gt_iff_is_le.1 h2)))))⦄
+        ⦃to_lawful_beq_cmp = Std.LawfulBEqCmp.mk
+          λ a b. (λ e. in_eq ((be a b).0 (out_eq e)), λ e. in_eq ((be a b).1 (out_eq e)))⦄
+        (λ x y. compare-lt_iff_lt)
+        λ x y. Iff.trans (Iff.symm Ordering.ne-gt_iff_is_le) compare-le_iff_le
+    where
+      be : (a b : α) → Ord-compare a b ≡ Ordering.eq ↔ a == b ≡ true
+      be a b = Iff.trans compare-eq_iff_eq (Iff.symm beq_iff_eq)
+
+      sw : (a b : α) (o : Ordering) → Ord-compare b a ≡ o → Ord-compare a b ≡ Ordering.swap o
+      sw a b Ordering.lt h = (compare-gt_iff_gt {b = b}).1 (compare-lt_iff_lt.0 h)
+      sw a b Ordering.eq h = compare-eq_iff_eq.1 (sym ((compare-eq_iff_eq {b = a}).0 h))
+      sw a b Ordering.gt h = compare-lt_iff_lt.1 ((compare-gt_iff_gt {b = a}).0 h)
+
+pub le_imp_le_of_lt_imp_lt {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : LinearOrder β⦄
+    {a b : α} {c d : β} (H : d < c → b < a) (h : a ≤ b)
+    → c ≤ d
+le_imp_le_of_lt_imp_lt H h = search (le_of_not-gt, not-le_of_gt)
+
+pub mod LinOrd where
+  instance pub coded {ℓ} : Coded (LinOrd {ℓ})
+  coded = hlevel (codes, LinearOrder.coded)
+
+  abbrev pub of {ℓ} : (carrier : U {ℓ}) ⦃str : LinearOrder carrier.carrier⦄ → LinOrd {ℓ}
+  of carrier ⦃str⦄ = record { carrier = carrier; str = str }
+
+  instance unfoldable abbrev pub carrier-coded {ℓ} : {o : LinOrd {ℓ}} → Coded (LinOrd-carrier o)
+  unfolding LinOrd-carrier
+  carrier-coded {o} = o.carrier.coded
+
+pub from LinOrd use coded as LinOrd-coded
+unfoldable pub from LinOrd use carrier-coded as LinOrd-carrier-coded
+
+instance abbrev pub LinOrd-str {ℓ} : (o : LinOrd {ℓ}) → LinearOrder (↥₁ o)
+LinOrd-str o = LinearOrder.via_carrier_lin_ord o.str
 
 -- ── rulesets
-pub ruleset simps = (inf-le_left, inf-le_leftᵖ, inf-le_right, inf-le_rightᵖ, le-inf_iff,
-    le-inf_iffᵖ, le-sup_left, le-sup_leftᵖ, le-sup_right, le-sup_rightᵖ, sup-le_iff, sup-le_iffᵖ,
-    sup-eq_left, sup-eq_leftᵖ, sup_of_le_left, inf_left_le-sup_left, inf-eq_right, right_eq-inf,
-    inf_right_le-sup_left, inf_right_le-sup_right, inf-eq_left, inf_of_le_left, sup-eq_right,
-    sup-eq_rightᵖ, inf_of_le_right, left_eq-inf, sup_of_le_right, left_eq-sup, right_eq-sup,
-    inf_left_le-sup_right)
+pub ruleset simps = (le-max_iff, le-max_iffᵖ, not-lt, not-ltᵖ, min-le_iff, min-le_iffᵖ, lt-min_iff,
+    not-le, not-leᵖ, min_self, max-lt_iff, max-lt_iffᵖ, lt-max_iff, lt-max_iffᵖ, max_self,
+    min-lt_iff, min-lt_iffᵖ)
 
-pub ruleset gcongr = (inf-le-inf, sup-le-sup)
-
-pub ruleset grw_rules = (inf-le-inf, sup-le-sup)
-
-pub ruleset unmarked = (idempotent_op_max', associative_max', idempotent_op_min')
+pub ruleset unmarked = (lawful_b_cmp_compare)

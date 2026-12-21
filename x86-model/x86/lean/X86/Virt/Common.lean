@@ -2,109 +2,72 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Delivery.Delivery
-public import X86.Msr.Msr
-public import X86.Machine.Guest.Route
+public import X86.Machine.Guest.NestedWalk
+public import X86.Virt.Common
 
-/-! What both vendors share: the state of a guest, the description of events, and exits. In comments
-under `Virt/`, "usually" says what happens when the nearby `Choice` is not shown. -/
+/-! Access by physical address, and the memory that a processor leases for its guests. -/
 
 @[expose] public section
-namespace X86
+namespace X86.Virt
 open Sem
+variable {n : Nat}
 
-/-- The states in which an entry leaves a guest, and which an exit reports. SDM 3C 27.4.2. -/
-inductive ActivityState | active | halted | shutdown | waitForSipi
-  deriving DecidableEq
+def misusedIf (b : Bool) : Sem Unit := when b (stuck .controlBlock)
 
-/-- A processor in MWAIT counts as active. SDM 3C 30.1. -/
-def ActivityState.ofStop : Option Stop → ActivityState
-  | some .halted => .halted
-  | some .shutdown => .shutdown
-  | some .waitForSipi => .waitForSipi
-  | some (.waiting _) | none => .active
+/-- Bytes within one page of ordinary memory. -/
+def physical (a : PAddr) (bytes : Nat) : Sem Loc := do
+  let onApic := (← regs).paging.onApicAccessPage a
+  misusedIf (onApic || pageBytes <ᵇ a % pageBytes + bytes || !(← ask (.virt (.isRam a))))
+  pure (List.range' a bytes)
 
-/-- How a program ends that leaves the processor in this state. -/
-def ActivityState.ending : ActivityState → Exit
-  | .active => .resume
-  | .halted => .stop .halted
-  | .shutdown => .stop .shutdown
-  | .waitForSipi => .stop .waitForSipi
+def loadPhysical (n : Nat) (a : PAddr) : Sem (Bits n) := do
+  lift (Physical.loadPiece n ⟨0, ← physical a (n / 8)⟩)
 
-/-- An event as control blocks describe it, with any error code in the upper half. -/
-abbrev EventWord := Bits 64
+def storePhysical (a : PAddr) (v : Bits n) : Sem Unit := do
+  lift (Physical.storePiece .plain v ⟨0, ← physical a (n / 8)⟩)
 
-namespace EventWord
-variable (w : EventWord)
+/-- Atomic, and need not wait for older stores. Returns the old value. -/
+def updatePhysical (a : PAddr) (f : Bits n → Bits n) : Sem (Bits n) := do
+  implicitRmw (← physical a (n / 8)) f
 
-def vector : Bits 8 := w.slice 0 8
-def hasErrorCode : Bool := w.bit 11
-def nestedException : Bool := w.bit 13
-def valid : Bool := w.bit 31
-def errorCode : Option (Bits 32) := if w.hasErrorCode then some (w.slice 32 32) else none
+def anyPart (x : Lease) : Sem Loc := do
+  let skipped ← anyUpTo (x.size - 1)
+  physical (x.start + skipped) (← anyUpTo (x.size - skipped))
 
-def kind : EventKind := EventKind.all.getD (w.field 8 3) .other
+def setLeases (f : List Lease → List Lease) : Sem Unit :=
+  persistVirt fun v => { v with leases := f v.leases }
 
-def isOneOf (kinds : List EventKind) : Bool := w.valid && kinds.contains w.kind
+def release (pages : List PAddr) : Sem Unit :=
+  setLeases (·.filter fun x => !pages.contains (x.start - x.start % pageBytes))
 
-/-- The vector is that of INT3 or INTO. -/
-def namesTrap : Bool := [VectorOf.breakpoint, VectorOf.overflow].contains w.vector
+/-- Write any bytes to occupied memory, then remember any part of the lease. A store to any byte
+is then noticed in some run. -/
+def renew (x : Lease) : Sem Unit := do
+  when x.occupied do
+    let loc ← anyPart x
+    ask (.store .plain (loc.place (← anyBits (8 * loc.length))))
+  let loc ← anyPart x
+  let seen := loc.place (← ask (.load loc))
+  setLeases fun xs => { x with seen := seen } :: xs.filter (·.start != x.start)
 
-def marked (unblockedNmi inner : Bool) : EventWord := (w.setBit 12 unblockedNmi).setBit 13 inner
+def lease (start : PAddr) (size : Nat) : Sem Unit :=
+  renew { start := start, size := size, occupied := false, seen := [] }
 
-end EventWord
+def occupy (start : PAddr) (size : Nat) : Sem Unit :=
+  renew { start := start, size := size, occupied := true, seen := [] }
 
-namespace Virt
-variable {α : Type}
+/-- What follows a store to leased memory is undefined. SDM 3C 27.11, APM 2 15.5.1. -/
+def checkLeases : Sem Unit := do
+  Sem.forM (fun x => do misusedIf (x.seen.loc.place (← ask (.load x.seen.loc)) != x.seen))
+    (← regs).virt.leases
 
-def resume (a : ActivityState) : Sem α := do
-  commit
-  lift (.exit a.ending)
+/-- The leases may go unchecked, since loading them would hold back later loads. -/
+def mapBit (map : Bits 64) (i : Nat) : Sem Bool := do
+  let byte ← loadPhysical 8 (map.toNat + i / 8)
+  maySkip checkLeases
+  pure (byte.bit (i % 8))
 
-def setVirt (f : Virt → Virt) : Sem Unit := modifyRegs fun r => { r with virt := f r.virt }
+def anyMapBit (map : Bits 64) (bits : List Nat) : Sem Bool := do
+  pure ((← parAll (bits.map (mapBit map))).any id)
 
-def setMode (x : VirtMode) : Sem Unit := setVirt fun v => { v with mode := x }
-
-/-- Nothing is cached any more from guests that ran before the run began. -/
-def forgetPast : Sem Unit := setVirt fun v => { v with pastUnknown := false }
-
-/-- The change outlasts a fault. -/
-def persistVirt (f : Virt → Virt) : Sem Unit := persist fun r => { r with virt := f r.virt }
-
-def persistMode (x : VirtMode) : Sem Unit := persistVirt fun v => { v with mode := x }
-
-def orAny : Option (Bits 64) → Sem (Bits 64)
-  | some x => pure x
-  | none => anyBits 64
-
-def eventWord (kind : EventKind) (e : Interrupt) : Sem EventWord := do
-  let code ← if (← regs).inRealMode then pure none else Delivery.errorCode e
-  let low := Bits.ofFlags 32 [(11, code.isSome), (31, true)] |||
-    Bits.zext 32 (Bits.ofNat 3 kind.number ++ e.vector)
-  let word : Bits 64 := Bits.zext 32 (← orAny code) ++ low
-  pure word
-
-/-- End what the guest is doing. The saved registers are what the host sees. `supervise` replaces
-the rest of the program by the exit, so a guest never reaches `stuck`. -/
-def vmExit (x : VmExit) : Sem α := do
-  ask (.virt (.notify (.exit x)))
-  stuck .system
-
-/-- What the guest was doing when it exits. -/
-structure ExitContext where
-  /-- The event being delivered, and where it would return. -/
-  event : Option (Interrupt × Bits 64)
-  (began activity : ActivityState)
-  (lockedBus userInterrupt : Bool)
-  /-- Whether the instruction reads the operand that it was refused to write. -/
-  readsFirst : Option Bool
-  /-- The end of the instruction that faults. -/
-  next : Option (Bits 64)
-  apicWrite : Option Nat
-
-def ExitContext.start (a : ActivityState) : ExitContext :=
-  { event := none, began := a, activity := a, lockedBus := false, userInterrupt := false
-    readsFirst := none, next := none, apicWrite := none }
-
-end Virt
-end X86
+end X86.Virt

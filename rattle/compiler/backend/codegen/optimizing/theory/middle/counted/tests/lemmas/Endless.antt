@@ -1,156 +1,132 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loops that may go on forever. Dropping one is no refinement, whatever the pass checks.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌-◌, ◌^◌
-from Rattle.counted_tests.specs.Lemmas.Loops use bound, counting, with_loop, without_loop
-from Rattle.mid.specs.Graph use Code, jump, return
-from Rattle.mid.specs.Meaning use Regs, State, effect, finish, meaning, state, step
-from Rattle.mid.specs.Ops use bin, compare
+-- A loop that counts up to its bound may go, unless the function returns the counter.
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.counted_tests.specs.Lemmas.Loops use
+    bound, count_by, counter, counting, with_loop, without_loop
+from Rattle.counted_theory.specs.Counted use Counted, back
+from Rattle.counted_theory.specs.Lemmas.Ending use counted_escapes
+from Rattle.counted_theory.specs.Lemmas.Gaps use differ, gap_closes, gap_open
+from Rattle.counted_theory.specs.Lemmas.Tracking use tracks_add, tracks_other
+from Rattle.counted_theory.specs.Sums use gap
+from Rattle.idle_theory.specs.Escapes use AlwaysEscapes
+from Rattle.idle_theory.specs.Idled use Becomes, Idled
+from Rattle.idle_theory.specs.Lemmas.Idled use idled_refines
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Graph use Code, End, Graph, jump, plain, return
+from Rattle.mid.specs.Meaning use Regs, meaning
+from Rattle.mid.specs.Ops use compare
+from Rattle.mid.specs.Tags.Inst use the_tag
 from Rattle.mid.types use Cond, Operand
-from Rattle.wide_run.specs.Run use
-    Act, AreWords, Comes, Fresh, Fun, Junk, Mem, comes_later, comes_now, go, grant, ret, ◌⊑◌
-from RattleLemmas.Memory use unmapped, update
-from native.Bool use eqb, leb
-from std.Bool use false, not, true
+from Rattle.simplify_theory.specs.Lemmas.Carried use next-Successor
+from Rattle.wide_run.specs.Run use ◌⊑◌
+from RattleLemmas.Widths use w64
+from RattleLemmas.Words use truncate
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, subst, ◌≡◌
+from std.Logic use inl, inr, ⊎_elim
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev empty : Mem
-empty = record {
-  space = record {
-    fixed = λ _. false;
-    heap = λ _. false;
-    floats = record { nan = λ _ _ _. 0; nan3 = λ _ _ _ _. 0; above = λ _ _ _. 0 };
-    symbol = λ _. 0;
-    rom = λ _. false;
-  };
-  at = λ _. 0;
-  world = record { held = λ _. unmapped };
+abbrev loop : Code
+loop = counting 1 Cond.Ult bound
+
+abbrev source : Graph
+source = with_loop loop (return [])
+
+stays : (ρ : Regs) (l : ℕ) (answer : Bool)
+    → compare Cond.Ult w64 (truncate w64 (ρ 0)) (truncate w64 (ρ 1)) ≡ answer
+    → some (cond answer 1 2) ≡ some l
+    → ¬ (l ≡ 2)
+    → (l ≡ 1) × ¬ (truncate w64 (ρ 0) ≡ truncate w64 (ρ 1))
+stays _ l true gives goes _ = (sym (some-injective 1 l goes), differ Cond.Ult w64 _ _ true tt gives)
+stays _ l false _ goes stay = absurd (stay (sym (some-injective 2 l goes)))
+
+counted : Counted source 2 1
+counted = record {
+  code = loop;
+  found = refl;
+  measure = gap Width.W64 (Operand.Reg counter) bound;
+  stay = 1;
+  stays = λ ρ l goes stay.
+      let (is, apart) = stays ρ l _ refl goes stay in
+      (is, gap_open Width.W64 (Operand.Reg counter) bound ρ apart);
+  rounds = back loop refl refl (
+      gap_closes Width.W64 _ (Operand.Reg counter) bound 1 0 omega
+        (tracks_add Width.W64 Size.S64 counter (Operand.Reg counter) 1 0 omega)
+        (tracks_other Width.W64 (plain (count_by 1)) bound 0
+          (λ same. absurd (omega (ap register_of same)), tt))
+        refl);
+}
+  where
+    register_of : Operand → ℕ
+    register_of (Operand.Reg r) = r.id
+    register_of (Operand.Imm _) = 0
+
+abbrev needed : ℕ → Bool
+needed zero = false
+needed (suc _) = true
+
+abbrev exit : ℕ → Option ℕ
+exit (suc zero) = some 2
+exit _ = none
+
+blocks : (b : ℕ) (c : Code)
+    → get_elem? source.blocks b ≡ some c
+    → (c' : Code) × (get_elem? (without_loop (return [])).blocks b ≡ some c')
+      × Becomes needed exit c c' (exit b)
+blocks zero c p = rw (← some-injective _ c p) (_, refl, (refl, tt, tt))
+blocks (suc zero) c p = rw (← some-injective _ c p) (_, refl, (refl, (inr (0, refl, refl), tt), tt,
+    λ ρ l q. ⊎_elim (λ e. inr (rw e refl)) inl (next-Successor loop.1 ρ l q)))
+blocks (suc (suc zero)) c p = rw (← some-injective _ c p) (_, refl, (refl, tt, tt))
+blocks (suc (suc (suc _))) c p = absurd (none-ne-some c p)
+
+ends : (b e : ℕ) → exit b ≡ some e → AlwaysEscapes source e b
+ends zero e never = absurd (none-ne-some e never)
+ends (suc zero) e is =
+    rw (← some-injective 2 e is) (counted_escapes source 2 1 1 counted (back loop refl refl tt))
+ends (suc (suc _)) e never = absurd (none-ne-some e never)
+
+pub counting_is_idle : Idled source (without_loop (return []))
+counting_is_idle = record {
+  needed = needed;
+  exit = exit;
+  params = refl;
+  area = refl;
+  blocks = blocks;
+  ends = λ b e _ _. ends b e;
 }
 
-no_area : Fresh empty 16 0 λ _. 0
-no_area = record {
-  aligned = λ _. refl;
-  above = omega;
-  below = omega;
-  free = λ _ _. refl;
-  apart = λ _ _ _. refl;
-  mine = λ x inside. absurd (grind_qf only inside);
-  same = λ _ _. refl;
-  bytes = λ _. omega;
-}
+pub counting_may_go : meaning source ⊑ meaning (without_loop (return []))
+counting_may_go = idled_refines _ _ counting_is_idle
 
-words : AreWords [ 0, 1 ]
-words zero = omega
-words (suc zero) = omega
-words (suc (suc _)) = omega
+abbrev gives_counter : End
+gives_counter = return [ Operand.Reg counter ]
 
-mod _ (loop : Code) (Inside : State → Type 0) where
-  abbrev source : Fun
-  source = meaning (with_loop loop (return []))
+mod _ (H : Idled (with_loop loop gives_counter) (without_loop gives_counter)) where
+  -- Block 1 cannot stay, since the target changed it, so its line writes what nothing needs.
+  is_spent : H.needed 0 ≡ false
+  is_spent =
+      let (c, found, becomes) = H.blocks 1 loop refl in
+      let is : ([], jump 2) ≡ c = some-injective _ c found in
+      elim (H.exit 1) as (λ o. Becomes H.needed H.exit loop c o → H.needed 0 ≡ false) [
+        | none ↦ λ r. absurd (omega (ap (λ (k : Code). length k.0) (is ∙ r.0)))
+        | some e ↦ λ r.
+            ⊎_elim (λ nop. absurd (omega (ap the_tag nop)))
+              (λ w. subst (λ d. H.needed d ≡ false) (sym (some-injective 0 w.0 w.1)) w.2) r.1.0
+      ]
+        becomes
 
-  abbrev target : Fun
-  target = meaning (without_loop (return []))
+  refuted : ⊥
+  refuted =
+      let (c, found, becomes) = H.blocks 2 ([], gives_counter) refl in
+      elim (H.exit 2) as (λ o. Becomes H.needed H.exit ([], gives_counter) c o → ⊥) [
+        | none ↦ λ r. rw is_spent at r.2.0
+        | some e ↦ λ r. r.2
+      ]
+        becomes
 
-  abbrev Stays : Act State → Type 0
-  Stays (go next _) = (junk : Junk) → Inside (next junk)
-  Stays _ = ⊥
-
-  mod _ (starts : (junk : Junk) → Inside (source.enter 16 [ 0, 1 ] junk))
-      (stays : (s : State) (m : Mem) → Inside s → Stays (source.act s m)) where
-    only_steps : {action : Act State} {last m : Mem} {s : State}
-        → Comes source action last s m
-        → Inside s
-        → Stays action
-    only_steps {last} {s} (comes_now same) inside = subst Stays same (stays s last inside)
-    only_steps {m} {s} (comes_later _ _ went junk rest) inside =
-        only_steps rest (subst Stays went (stays s m inside) junk)
-
-    must_stay : ¬ (source ⊑ target)
-    unfolding ◌⊑◌ step finish
-    must_stay refines =
-        let m = grant empty 16 0 λ _. 0 in
-        let zeros : Junk = λ _. 0 in
-        let returning : Comes target (ret []) m (target.enter 16 [ 0, 1 ] zeros) m =
-          comes_later _ _ refl zeros
-            (comes_later _ _ refl zeros (comes_later _ _ refl zeros (comes_now refl))) in
-        let first =
-          refines.onward _ _ _ (refines.entry 16 [ 0, 1 ] empty (λ _. 0) zeros tt words no_area) in
-        elim (first.actions _ _ returning) [
-          | inl (_, (junk, comes)) ↦ only_steps comes (starts junk)
-          | inr (junk, comes) ↦ only_steps comes (starts junk)
-        ]
-
--- The places that a run passes, with registers of which P holds.
-data Round (loop : Code) (P : Regs → Type 0) : State → Type 0 where
-  entering : {ρ : Regs} {area : ℕ} → P ρ → Round loop P (state ([], jump 0) ρ area)
-  at_entry : {ρ : Regs} {area : ℕ} → P ρ → Round loop P (state ([], jump 1) ρ area)
-  at_head : {ρ : Regs} {area : ℕ} → P ρ → Round loop P (state loop ρ area)
-  at_end : {ρ : Regs} {area : ℕ} → P ρ → Round loop P (state ([], loop.1) ρ area)
-
-abbrev MustStay : Code → Type 1
-MustStay loop = ¬ (meaning (with_loop loop (return [])) ⊑ meaning (without_loop (return [])))
-
-abbrev Keeps : Code → (Regs → Type 0) → Type 0
-Keeps loop P =
-    (s : State) (m : Mem)
-    → Round loop P s
-    → Stays loop (Round loop P) ((source loop (Round loop P)).act s m)
-
--- ---- loop {}
-abbrev spin : Code
-spin = ([], jump 1)
-
-spins : Keeps spin λ _. Unit {0}
-unfolding step finish
-spins _ _ (entering _) = λ _. at_entry tt
-spins _ _ (at_entry _) = λ _. at_head tt
-spins _ _ (at_head _) = λ _. at_head tt
-spins _ _ (at_end _) = λ _. at_head tt
-
-pub an_empty_loop_stays : MustStay spin
-an_empty_loop_stays = must_stay spin _ (λ _. entering tt) spins
-
--- ---- every word is at most the largest
-abbrev to_most : Code
-to_most = counting 1 Cond.Ule (Operand.Imm (2 ^ 64 - 1))
-
-at_most : (x : ℕ) → leb (x % 2 ^ 64) (2 ^ 64 - 1) ≡ true
-at_most x = grind_qf
-
-never_past : Keeps to_most λ _. Unit {0}
-unfolding step finish effect compare
-never_past _ _ (entering _) = λ _. at_entry tt
-never_past _ _ (at_entry _) = λ _. at_head tt
-never_past _ _ (at_head _) = λ _. at_end tt
-never_past _ _ (at_end {ρ} _) = rw (at_most (ρ 0)) λ _. at_head tt
-
-pub up_to_the_largest_stays : MustStay to_most
-up_to_the_largest_stays = must_stay to_most _ (λ _. entering tt) never_past
-
--- ---- an even counter never meets an odd bound
-abbrev by_two : Code
-by_two = counting 2 Cond.Ne bound
-
-abbrev EvenAndOdd : Regs → Type 0
-EvenAndOdd ρ = (ρ 0 % 2 ≡ 0) × (ρ 1 ≡ 1)
-
-never_equal : (x y : ℕ) → x % 2 ≡ 0 → y ≡ 1 → not (eqb (x % 2 ^ 64) (y % 2 ^ 64)) ≡ true
-never_equal x y even one = grind_qf
-
-steps_over : Keeps by_two EvenAndOdd
-unfolding step finish effect compare bin update
-steps_over _ _ (entering p) = λ _. at_entry p
-steps_over _ _ (at_entry p) = λ _. at_head p
-steps_over _ _ (at_head p) = λ _. at_end (omega p.0, p.1)
-steps_over _ _ (at_end {ρ} p) = rw (never_equal (ρ 0) (ρ 1) p.0 p.1) λ _. at_head p
-
-starts_even : (junk : Junk)
-    → Round by_two EvenAndOdd ((source by_two (Round by_two EvenAndOdd)).enter 16 [ 0, 1 ] junk)
-unfolding update
-starts_even _ = entering (refl, refl)
-
-pub a_step_of_two_stays : MustStay by_two
-a_step_of_two_stays = must_stay by_two _ starts_even steps_over
+pub a_returned_counter_stays : ¬ (Idled (with_loop loop gives_counter) (without_loop gives_counter))
+a_returned_counter_stays = refuted

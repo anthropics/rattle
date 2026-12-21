@@ -2,119 +2,101 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Entries {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Fill {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.base.contracts {𝓁} use id-IdVec-read-Hidden
 use Rattle.engine.crate.needs {𝓁} as goal
-from Rattle.engine.specs.Lemmas.Memos use
-    Replaces-set, entry_of_slot, memo_in-push, memo_in-read, option_cases, slot_of_entry
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.engine.specs.Lemmas.Memos use Replaces-twice
+from Rattle.engine.specs.Lemmas.Provided use Replaces-provided
+from Rattle.engine.specs.Lemmas.Soundness use fill_sound, green_is_computed
+from Rattle.engine.types use Query
 from Rattle.std.contracts {𝓁} use
     collections-hash_map-map-HashMap-kept_invariants-Hidden,
     collections-hash_map-map-HashMap-read-Hidden
-from RattleLists.Elements use is_below
-from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub entries-impl-Entries-K-V-find-returns-clause-exists :
+pub store-fill-impl-Store-R-keep_value-invariant_of-self :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.entries-impl-Entries-K-V-find-returns-clause-exists-goal
-entries-impl-Entries-K-V-find-returns-clause-exists generics known =
-    elim (option_cases known.find.result) [
-      | inl none ↦ rw none tt
-      | inr some ↦
-          rw (some.1, known.fields_of-self.is)
-            (is_below _ _ ((known.find.ensures.value some.0).0 some.1))
-    ]
+    → goal.store-fill-impl-Store-R-keep_value-invariant_of-self-goal
+store-fill-impl-Store-R-keep_value-invariant_of-self generics known =
+    let was = known.invariant_of-self.invariant in
+    let asked = rw known.fields_of-self.is at known.requires in
+    let (old, has_memo, computed) = asked.can_keep in
+    let same : known.unwrap-memo.result ≡ old = grind_qf (has_memo, known.replace.ensures.old) in
+    let (sound, grows, _) =
+      fill_sound was.sound known.args.log asked.stale
+        (Replaces-twice known.replace.ensures.replaces known.replace-2.ensures.replaces)
+        (known.replace-2.ensures.revision ∙ known.replace.ensures.revision)
+        (ap (λ now. Query now known.args.log) known.revision-verified_at.ensures.value)
+        (inr (known.unwrap-memo.result, rw same has_memo, refl, refl)) (rw same computed) in
+    record {
+      invariant = record {
+        sound = sound;
+        provided =
+            Replaces-provided was.provided
+              (Replaces-twice known.replace.ensures.replaces known.replace-2.ensures.replaces)
+              grows.inputs
+              λ memo is.
+                let kept : memo.value ≡ old.value = cc in
+                rw kept (was.provided.values _ old has_memo);
+      };
+    }
 
-pub entries-impl-Entries-K-V-get-returns-in_err-slot :
+pub store-fill-impl-Store-R-reuse-invariant_of-self :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.entries-impl-Entries-K-V-get-returns-in_err-slot-goal
-entries-impl-Entries-K-V-get-returns-in_err-slot generics known = λ has.
-    let (slot, has_key, _) = slot_of_entry _ _ _ _ has.1 in
-    cc ((known.find-slot.ensures.key slot).1 has_key, known.in_err-slot.is)
+    → goal.store-fill-impl-Store-R-reuse-invariant_of-self-goal
+store-fill-impl-Store-R-reuse-invariant_of-self generics known =
+    let was = known.invariant_of-self.invariant in
+    let asked = rw known.fields_of-self.is at known.requires in
+    let green = asked.green in
+    let old = known.unwrap-memo.result in
+    let same : old ≡ green.memo = grind_qf (green.has_memo, known.replace.ensures.old) in
+    let origin =
+      known.mark_verified.ensures.value green.verified_at green.log (rw same green.has_origin) in
+    let (sound, grows, _) =
+      fill_sound was.sound green.log asked.stale
+        (Replaces-twice known.replace.ensures.replaces known.replace-2.ensures.replaces)
+        (known.replace-2.ensures.revision ∙ known.replace.ensures.revision)
+        (origin
+          ∙ ap (λ now. Query now green.log)
+              (known.revision.ensures.value ∙ known.replace.ensures.revision))
+        (inr (old, rw same green.has_memo, refl, refl))
+        (rw same (green_is_computed was.sound green)) in
+    record {
+      invariant = record {
+        sound = sound;
+        provided =
+            Replaces-provided was.provided
+              (Replaces-twice known.replace.ensures.replaces known.replace-2.ensures.replaces)
+              grows.inputs
+              λ memo is.
+                let kept : memo.value ≡ green.memo.value = cc in
+                rw kept (was.provided.values _ green.memo green.has_memo);
+      };
+    }
 
-pub entries-impl-Entries-K-V-get-returns-in_err-memo :
+pub store-fill-impl-Store-R-store_value-invariant_of-self :
     ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
     ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
     ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.entries-impl-Entries-K-V-get-returns-in_err-memo-goal
-entries-impl-Entries-K-V-get-returns-in_err-memo generics known = λ has.
-    let (slot, has_key, has_value) = slot_of_entry _ _ _ _ has.1 in
-    cc ((known.find-slot.ensures.key slot).1 has_key, known.in_ok-slot.is,
-      rw known.in_err-memo.is at known.current-memo.ensures.value)
-
-pub entries-impl-Entries-K-V-get-returns :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.entries-impl-Entries-K-V-get-returns-goal
-entries-impl-Entries-K-V-get-returns generics known = rw known.contents.ensures.value (
-    entry_of_slot _ _ known.in_ok-slot.field-0 _ _
-      (((rw known.in_ok-slot.is at known.find-slot.ensures).key _).0 refl)
-      (rw known.in_ok-memo.is at known.current-memo.ensures.value).1)
-
-pub entries-impl-Entries-K-V-intern-returns-clause-adds :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.entries-impl-Entries-K-V-intern-returns-clause-adds-goal
-entries-impl-Entries-K-V-intern-returns-clause-adds generics known =
-    elim known.if-index-len.branch [
-      | inl way ↦ bridge.but known.len.result (
-          simp (known.len.ensures.value, known.end-self, way.self-memos-is)
-            (rw
-                ((simp (known.len.ensures.value, known.end-self, way.self-memos-is) at
-                    (bridge.beside known.len.result known.fields_of-self.is)).0,
-                  way.push.ensures.values)
-                (record {
-                  keys = known.intern-slot.ensures.keys;
-                  no_repeats = known.intern-slot.ensures.no_repeats;
-                  memos = memo_in-push known.fields_of-self.memos;
-                  revision = refl;
-                }),
-              refl))
-      | inr way ↦ grind_qf
-    ]
-
-pub entries-impl-Entries-K-V-memo-returns :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.entries-impl-Entries-K-V-memo-returns-goal
-entries-impl-Entries-K-V-memo-returns generics known =
-    rw known.fields_of-self.is
-      (sym (memo_in-read known.fields_of-self.memos known.args.slot _ known.at.ensures.value))
-
-pub entries-impl-Entries-K-V-replace-returns-clause-old :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.entries-impl-Entries-K-V-replace-returns-clause-old-goal
-entries-impl-Entries-K-V-replace-returns-clause-old generics known =
-    bridge.but known.borrow-at_mut.new (
-      simp (known.at_mut.ensures.writes_back, known.end-self)
-        (rw
-            ((simp (known.at_mut.ensures.writes_back, known.end-self) at
-              (bridge.beside known.borrow-at_mut.new known.fields_of-self.is)).0)
-            (known.replace.ensures.value
-              ∙ sym (
-                  memo_in-read known.fields_of-self.memos known.args.slot _ (
-                    (simp (known.at_mut.ensures.writes_back, known.end-self) at
-                      (bridge.beside known.borrow-at_mut.new known.at_mut.ensures.value)).0))),
-          refl))
-
-pub entries-impl-Entries-K-V-replace-returns-clause-replaces :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : id-IdVec-read-Hidden⦄
-    → goal.entries-impl-Entries-K-V-replace-returns-clause-replaces-goal
-entries-impl-Entries-K-V-replace-returns-clause-replaces generics known =
-    rw (known.end-self, known.fields_of-self.is, known.at_mut.ensures.writes_back,
-        known.replace.ensures.unnamed-2)
-      (Replaces-set _ known.args.slot known.args.memo grind_qf)
+    → goal.store-fill-impl-Store-R-store_value-invariant_of-self-goal
+store-fill-impl-Store-R-store_value-invariant_of-self generics known =
+    let was = known.invariant_of-self.invariant in
+    let asked = rw known.fields_of-self.is at known.requires in
+    let (sound, grows, _) =
+      fill_sound was.sound known.args.log asked.stale known.replace.ensures.replaces
+        known.replace.ensures.revision
+        (ap (λ now. Query now known.args.log) known.revision-now.ensures.value)
+        (inl known.revision-now.ensures.value) asked.computed in
+    record {
+      invariant = record {
+        sound = sound;
+        provided =
+            Replaces-provided was.provided known.replace.ensures.replaces grows.inputs
+              λ memo is. let same : memo.value ≡ known.args.value = cc in rw same asked.named;
+      };
+    }

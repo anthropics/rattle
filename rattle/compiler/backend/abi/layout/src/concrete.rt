@@ -1,149 +1,118 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Handles for types, const arguments and witnesses.
+ghost { from Rattle.layout.specs.Errors use Gives };
+ghost { from Rattle.layout.specs.Handles use Agrees, Meaning, value_of };
+ghost { from Rattle.layout.specs.Internal.Lookups use handle_for, value_at };
+ghost { from Rattle.layout.specs.Internal.Ranges use Knows, KnowsAll };
+ghost { from Rattle.layout.types use concrete-Node as Node };
+ghost { from Rattle.mir.specs.Meaning use ty_of };
+ghost { from RattleLanguage.Options use all as list_all };
+ghost { from RattleLanguage.Target use x86_64 };
+ghost { use RattleLanguage.Types };
+ghost { from RattleLanguage.Types use concrete_type, lookup };
+ghost { from RattleLemmas.Results use IfOk, is_ok };
 
-ghost { from Rattle.layout.specs.Handles use is_scalar };
-ghost { from Rattle.layout.specs.Internal.Lookups use scalar_at, scalar_index };
-ghost { from Rattle.layout.specs.Internal.Ranges use is_list };
-ghost { from Rattle.layout.specs.TheConstants use concrete-FIRST_NODE as FIRST_NODE };
-ghost { from RattleLemmas.Tests use IsTrue };
+use crate::concrete::Concrete;
+use crate::error::Error;
+use base::{Id, IdVec};
+use mir::{TermIndex, Ty};
+use std::marker::Model;
 
-use base::ItemId;
-use mir::{Format, IntTy, TermIndex, Ty};
-
-/// A type, a const argument or a witness. Unless it is a scalar, it means something only to the
-/// table that made it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Concrete {
-    pub(crate) index: u32,
+/// The values of an item's parameters and terms. A term with no value is harmless until it is used.
+#[derive(Drop)]
+pub struct Environment {
+    values: IdVec<(), Result<Concrete, Error>>,
 }
 
-const SCALARS: [Ty; 18] = [
-    Ty::Unit,
-    Ty::Bool,
-    Ty::RawPointer,
-    Ty::NonNull,
-    Ty::Float(Format::Binary32),
-    Ty::Float(Format::Binary64),
-    Ty::MaybeNan(Format::Binary32),
-    Ty::MaybeNan(Format::Binary64),
-    Ty::Int(IntTy::U8),
-    Ty::Int(IntTy::I8),
-    Ty::Int(IntTy::U16),
-    Ty::Int(IntTy::I16),
-    Ty::Int(IntTy::U32),
-    Ty::Int(IntTy::I32),
-    Ty::Int(IntTy::U64),
-    Ty::Int(IntTy::I64),
-    Ty::Int(IntTy::U128),
-    Ty::Int(IntTy::I128),
-];
+impl Model for Environment {
+    ghost { from Rattle.layout.types use concrete-Concrete as Concrete };
+    ghost { from Rattle.layout.types use error-Error as Error };
 
-/// Lower indices stand for the scalars, and the rest for a table's nodes.
-pub(crate) const FIRST_NODE: u32 = 18;
+    ghost Value = { List (Result Concrete Error) };
 
-/// A list of generic arguments, as the index of its last node.
-pub(crate) type Arguments = u32;
-
-pub(crate) const NO_ARGUMENTS: Arguments = 0;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Node {
-    /// Whatever value this parameter or term of the item at hand has.
-    Unknown(TermIndex),
-    Array(Concrete, u64),
-    Simd(Concrete, u64),
-    MaybeUninit(Concrete),
-    Instance(Arguments, ItemId),
-    Const(u64),
-    Witness(Arguments, ItemId),
-    /// A list with one more argument.
-    Argument(Arguments, Concrete),
+    ghost Environment = {
+        λ values. values
+    };
 }
 
-/// How a value is made of handles.
-#[derive(Clone, Copy)]
-pub enum Former {
-    Array(Concrete, u64),
-    Simd(Concrete, u64),
-    MaybeUninit(Concrete),
-    Const(u64),
-    /// A struct or an enum, at generic arguments.
-    Instance(ItemId),
-    /// An impl, likewise.
-    Witness(ItemId),
-}
-
-impl Concrete {
-    /// `usize` is `u64`, and `isize` is `i64`.
+impl Environment {
     #[inline]
-    pub fn scalar(ty: Ty) -> Self
-        requires { is_scalar ty ≡ true }
-        ensures { result.index ≡ scalar_index ty }
+    pub fn lookup(&self, index: TermIndex) -> Result<Concrete, Error>
+        ensures value { result ≡ value_at self.now index }
+        ensures agrees {
+            (m : Meaning) (environment : Types.Environment)
+            → Agrees m self.now environment
+            → Gives result (value_of m) (lookup environment index)
+        }
+        ensures known { (nodes : List Node) → KnowsAll nodes self.now → IfOk result (Knows nodes) }
     {
-        let index = match ty {
-            Ty::Unit => 0,
-            Ty::Bool => 1,
-            Ty::RawPointer => 2,
-            Ty::NonNull => 3,
-            Ty::Float(Format::Binary32) => 4,
-            Ty::Float(Format::Binary64) => 5,
-            Ty::MaybeNan(Format::Binary32) => 6,
-            Ty::MaybeNan(Format::Binary64) => 7,
-            Ty::Int(IntTy::U8) => 8,
-            Ty::Int(IntTy::I8) => 9,
-            Ty::Int(IntTy::U16) => 10,
-            Ty::Int(IntTy::I16) => 11,
-            Ty::Int(IntTy::U32) => 12,
-            Ty::Int(IntTy::I32) => 13,
-            Ty::Int(IntTy::U64) | Ty::Usize => 14,
-            Ty::Int(IntTy::I64) | Ty::Isize => 15,
-            Ty::Int(IntTy::U128) => 16,
-            Ty::Int(IntTy::I128) => 17,
-            Ty::Term(_) => unreachable!(),
-        };
-        Concrete { index }
+        if index >= self.values.len() {
+            return Err(Error::Malformed);
+        }
+        *self.values.at(Id::new(index))
+    }
+
+    #[inline(always)]
+    pub fn resolve(&self, ty: Ty) -> Result<Concrete, Error>
+        ensures value { result ≡ handle_for self.now ty }
+        ensures agrees {
+            (m : Meaning) (environment : Types.Environment)
+            → Agrees m self.now environment
+            → Gives result (value_of m) (concrete_type x86_64 environment (ty_of ty))
+        }
+        ensures known { (nodes : List Node) → KnowsAll nodes self.now → IfOk result (Knows nodes) }
+    {
+        match ty {
+            Ty::Term(index) => self.lookup(index),
+            _ => Ok(Concrete::scalar(ty)),
+        }
+    }
+
+    /// An item that is missing counts as no value.
+    pub fn all_have_values(&self) -> bool
+        ensures { result ≡ list_all is_ok self.now }
+    {
+        self.values.as_slice().iter().all(|value| value.is_ok())
     }
 
     #[inline]
-    pub(crate) fn as_scalar(self) -> Option<Ty>
-        ensures { result ≡ scalar_at self }
+    pub(crate) fn new() -> Self
+        ensures { result ≡ [] }
     {
-        SCALARS.get(self.index as usize).copied()
-    }
-
-    #[inline]
-    pub(crate) fn is_scalar(self) -> bool
-        ensures { IsTrue result ↔ (self.index < FIRST_NODE) }
-    {
-        self.index < FIRST_NODE
-    }
-}
-
-impl Node {
-    #[inline]
-    pub(crate) fn is_list(&self) -> bool
-        ensures { result ≡ is_list self.now }
-    {
-        match *self {
-            Node::Argument(..) => true,
-            _ => false,
+        Environment {
+            values: IdVec::new(),
         }
     }
 
     #[inline]
-    pub(crate) fn hash(&self) -> usize {
-        let (small, large) = match *self {
-            Node::Unknown(index) => (index, 0),
-            Node::Array(inner, count) | Node::Simd(inner, count) => (inner.index, count),
-            Node::MaybeUninit(inner) => (inner.index, 0),
-            Node::Instance(list, id) | Node::Witness(list, id) => (list, id.to_bits()),
-            Node::Const(number) => (0, number),
-            Node::Argument(list, last) => (list, last.index as u64),
-        };
-        const ODD: u64 = 0x9e37_79b9_7f4a_7c15;
-        let mixed = (small as u64).wrapping_mul(ODD) ^ large;
-        (mixed.wrapping_mul(ODD) >> 32) as usize
+    pub(crate) fn with_capacity(capacity: usize) -> Self
+        ensures { result ≡ [] }
+    {
+        Environment {
+            values: IdVec::with_capacity(capacity),
+        }
+    }
+
+    /// How many parameters and terms there are.
+    #[inline]
+    pub fn len(&self) -> u32
+        ensures { result ≡ length self.now }
+    {
+        self.values.len()
+    }
+
+    #[inline]
+    pub(crate) fn push(&mut self, value: Result<Concrete, Error>)
+        ensures { self.new ≡ self.old ++ [ value ] }
+    {
+        self.values.push(value);
+    }
+
+    #[inline]
+    pub(crate) fn clear(&mut self)
+        ensures { self.new ≡ [] }
+    {
+        self.values.clear();
     }
 }

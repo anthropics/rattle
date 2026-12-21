@@ -1,520 +1,697 @@
--- Copyright (c) 2020 Aaron Anderson, Jalex Stark, Kyle Miller. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies, Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Aaron Anderson, Jalex Stark, Kyle Miller, Alena Gusakov, Hunter Monroe
+-- Authors: Yaël Dillies, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Edge deletion
+-- # Edge density
 --
--- This file defines operations deleting the edges of a simple graph and proves theorems in the
--- finite case.
+-- This file defines the number and density of edges of a relation/graph.
 --
--- ## Main definitions
+-- ## Main declarations
 --
--- * `SimpleGraph.delete_edges G s` is the simple graph `G` with the edges `s : Set (Sym2 V)`
---   removed from the edge set.
---
--- * `SimpleGraph.delete_incidence_set G v` is the simple graph `G` with the incidence set of `v`
---   removed from the edge set.
---
--- * `SimpleGraph.DeleteFar G p r` is the predicate that a graph is `r`-*delete-far* from a property
---   `p`, that is, at least `r` edges must be deleted to satisfy `p`.
+-- Between two finsets of vertices,
+-- * `Rel.interedges`: Finset of edges of a relation.
+-- * `Rel.edge_density`: Edge density of a relation.
+-- * `SimpleGraph.interedges`: Finset of edges of a graph.
+-- * `SimpleGraph.edge_density`: Edge density of a graph.
 
+from mathlib.Algebra.Arithmetic.Rat use ℚ, ℚ#
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Field.Basic use add-div
+from mathlib.Algebra.Order.Group.Abs use abs-sub, abs-sub-le_iff
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use nonpos_of_mul_nonpos_right, sq_nonneg
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Rel.SetRel
-use mathlib.Batteries.Tactic.Trans.Trans
-use mathlib.Combinatorics.SimpleGraph as Up
-from mathlib.Combinatorics.SimpleGraph.Basic use
-    SimpleGraph, SimpleGraph-Adj, SimpleGraph-Adj-decidable_rel_from_edge_set,
-    SimpleGraph-decidable_mem_incidence_set, SimpleGraph-fintype_edge_set, SimpleGraph-has_max,
-    SimpleGraph-sdiff
-from mathlib.Combinatorics.SimpleGraph.Finite use
-    SimpleGraph-decidable_pred_mem_set_support, SimpleGraph-incidence_set_fintype
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Function
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj, SimpleGraph-has_compl
 use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Finset.Sym use Sym2-fintype
-use mathlib.Data.Fintype.Card.Fintype
-use mathlib.Data.Fintype.Sets.Subtype
-use mathlib.Data.Int.Cast.Basic.Nat
-from mathlib.Data.Sym.Sym2 use Sym2, Sym2-Mem-decidable, Sym2-decidable_eq, Sym2-set_like, s⟨◌，◌⟩
-from mathlib.Instances.Parts.Ring use
-    basics, complete_lattices, decidables, finsets, graphs, rings, sets
+use mathlib.Core.Prelude.And
+use mathlib.Data.Finset.Disjoint.Disjoint
+from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
+from mathlib.Instances.Parts.Data use
+    basics, decidables, finsets, groups, lattices, linear_ordered_monoids, naturals, ordered_rings,
+    rationals, rings
 use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Logic.Pairwise.Set
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.Partition.Finpartition use Finpartition
+use mathlib.Order.Partition.Finpartition.Finpartition
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_group, Nat-has_le, Nat-has_sub, Ring, Ring-to_add_comm_group,
-    SubNegMonoid-to_sub, sub-sub_cancel, ℕ↑
+    AddCommGroup-to_add_group, AddCommMagma-to_add, AddGroupWithOne-to_add_group, AddZero-to_add,
+    CommGroupWithZero-to_division_comm_monoid, DivInvMonoid-to_monoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_rat_cast, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulZeroClass-to_mul, Ring-to_add_comm_group,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, abs-zero, abs_of_nonneg, add-le-add,
+    add-sub_cancel_right, div-eq-one_iff_eq, div-le-div_of_nonneg_right, div-le-one_of_le₀,
+    div-mul-div_cancel₀, div-mul-div_comm, div-zero, div_nonneg, le-div_iff₀, mul-eq-zeroᵖ,
+    mul-le_of_le-one_left, mul-le_of_le-one_right, mul-pos, mul-zero, mul_comm, mul_nonneg, one-mul,
+    sub-le-sub_left, sub-le_self_iff, sub-mul, sub-sub-sub_cancel_left, sub_nonneg_of_le, sub_self,
+    two-mul, zero-mul, ℕ↑, ∑∈, #◌, ∣◌∣
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, ap, code_of, dec, enc, enc_iff, eqv, fun_ext, in_all, in_and, in_ex,
-    obtain, or_elim, or_inl, or_inr, out_ex, out_iff, propext, refl, subst, sym, Π_reads, Ω, ∅, ↥◌,
-    ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁,
-    ⟦◌⟧, ⟨◌⟩
+    Coded, El, ap, ap₂, enc_iff, eqv, fun_ext, in_all₅, is_false, obtain, of_false, or_elim,
+    out_iff, out_not, recode, refl, subst, sym, via, witness₂, Ω, ℕ, ∅, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, DecidableEq, DecidablePred, DecidableRel, Disjoint,
-    Embedding-fun_like-coe, Finset, Finset-decidable_mem', Fintype, Le-le-has_trans, Nat-preorder,
-    PartialOrder, Set, Set-decidable_compl, Set-decidable_singleton, Set-fintype_singleton,
-    Subtype-fintype, and_congr_right, and_iff_left, and_iff_left_iff_imp, classical_eq,
-    classical_rel, decide, imp_iff_right_iff, le_refl, le_trans, not-andᵖ, sdiff-bot,
-    sdiff-eq-bot_iff, sdiff-eq_left, sdiff-le, sdiff-le-sdiff_left, sdiff-le-sdiff_right,
-    sdiff-le_iff, sdiff-sdiff, sdiff-sdiff-eq_self, sdiff-top, sdiff_self, subset_rfl, sup-sdiff,
-    ⊥ₒ, ◌ᶜ, ◌⊆◌, ♯◌, ｛◌｝ˢ
-from std.Logic use ◌≢◌
+    DecidableEq, DecidablePred, DecidableRel, Disjoint, Finset, LinearOrder, Prod-decidable_eq,
+    SemilatticeInf-to_partial_order, and_iff_right, classical_eq, le_antisymm, le_of_eq, le_trans,
+    lt-or-ge, ne_of_gt, not-not, or_self, ◌ᶜ, ◌⊆◌, ♯◌, （◌，◌）
+from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 use std.Logic.Iff
+
 mod Finset where
-  pub from mathlib.Data.Finset.Basic.Finset use sdiff-eq-filter
-  pub from mathlib.Data.Finset.Card.Finset use card-le-card, card-sdiff_of_subset
-  pub from mathlib.Data.Finset.Defs.Finset use coe-Injective, decidable_mem', ext, mem-coe
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter_congr
-  pub from mathlib.Data.Finset.SDiff.Finset use coe-sdiff, mem-sdiff, sdiff-subset
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-  pub from mathlib.Basic.Logic.Basic.Membership use mem-ne_of_not_mem
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use card-bi_union
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-product
+  pub from mathlib.Data.Finset.Basic.Finset use Disjoint-filter, filter-union-filter-not-eq
+  pub from mathlib.Data.Finset.Card.Finset use
+      card-empty, card-eq-zeroᵖ, card-filter-le, card-le-card, card-union_of_Disjoint, card_bij
+  pub from mathlib.Data.Finset.Defs.Finset use ext, subset_iff
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, eq-empty-or-Nonempty
+  pub from mathlib.Data.Finset.Filter.Finset use filter-empty, filter_congr, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
+  pub from mathlib.Data.Finset.Prod.Finset use
+      card-product, empty-product, mem-product, product-bi_union
+  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
+  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
 
-mod Set where
-  pub from mathlib.Data.Fintype.Card.Set use to_finset-card
-  pub from mathlib.Data.Fintype.Sets.Set use
-      mem-to_finsetᵖ, to_finset, to_finset-sdiff, to_finset-subset-to_finset
-  pub from mathlib.Data.Set.Basic.Set use decidable_compl, mem-inter_iff, subset-univ
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Finite.Basic.Set use card-singleton, fintype_singleton
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton, singleton-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-sdiff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-eq-univ-sdiff, not_mem-compl_iff, sdiff-subset-sdiff_left,
-      subset-compl_iff_Disjoint_right
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, diff, singleton
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Card.Finset.Nonempty use card-pos
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use mono, ne-empty
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zeroᵖ, cast_inj, cast_injᵖ
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-pos', cast_nonneg', mono_cast
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
 
-pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
-      Adj-ne, Disjoint-from_edge_set, edge_set, edge_set-from_edge_set, edge_set-sdiff,
-      edge_set-sdiff-sdiff-IsDiag, edge_set-subset-compl-diag_set, ext, fintype_edge_set,
-      from_edge_set, from_edge_set-Adj, from_edge_set-empty, from_edge_set-sdiff,
-      from_edge_set-union, from_edge_set-univ, from_edge_set_mono, incidence_set-subset,
-      le-from_edge_set_iff, mem-edge_set, mk'-mem-incidence_set_iff, sdiff-Adj, sdiff-adj_decidable
-  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
-      card-edge_finset-induce_of_support-subset, card-incidence_finset-eq-degree, coe-edge_finset,
-      coe-incidence_finset, decidable_pred_mem_set_support, degree, edge_finset_mono,
-      incidence_finset-subset, incidence_set_fintype, mem-edge_finset
-  pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph use
-      comap-Adj, decidable_comap_adj, induce
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use incidence_set, support
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
-      edge_finset, incidence_finset
+mod Prod where
+  pub from mathlib.Core.Data.Prod.Prod use swap, swap-swap
+  pub from mathlib.Data.Prod.Basic.Prod use mk_right_Injective, swap-Injective
 
-mod Sym2 where
-  pub from mathlib.Data.Finset.Sym.Sym2 use fintype
-  pub from mathlib.Data.Sym.Sym2.Sym2 use coded
-  unfoldable pub from mathlib.Data.Sym.Sym2.Sym2 use IsDiagᵖ, diag_set, lift
+mod Rat where
+  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-div, cast-mul, cast-sub
+  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-nat_cast
+  pub from mathlib.Data.Rat.Cast.Order.Rat use
+      cast-abs, cast-le, cast-le-nat_castᵖ, nat_cast-le-castᵖ
 
 pub mod SimpleGraph where
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    -- Given a set of vertex pairs, remove all of the corresponding edges from the
-    -- graph's edge set, if present.
-    --
-    -- See also: `SimpleGraph.Subgraph.delete_edges`.
-    unfoldable pub delete_edges : (G : SimpleGraph V) (s : Set (Sym2 V)) → SimpleGraph V
-    delete_edges G s = G ∖ from_edge_set s
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use symm
 
-    abbrev pub Adj-decidable_rel_delete_edges :
-        ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} {s : Set (Sym2 V)} ⦃dG : DecidableRel G.Adj⦄
-        ⦃dVs : DecidablePred λ (x : Sym2 V). x ∈ᵖ s⦄
-        → DecidableRel (delete_edges G s).Adj
-    Adj-decidable_rel_delete_edges {G} {s} a b = record {
-      decide = decide ((G ∖ from_edge_set s).Adj a b);
-      reflects_decide' =
-          unfold delete_edges in (sdiff-adj_decidable V G (from_edge_set s) a b).reflects_decide';
-    }
+mod Std where
+  pub from mathlib.Core.Core.Std use Symm
 
-    pub delete_edges-Adj : {v w : V} {G : SimpleGraph V} {s : Set (Sym2 V)}
-        → SimpleGraph-Adj (delete_edges G s) v w ↔ SimpleGraph-Adj G v w × s⟨ v ， w ⟩ ∉ s
-    unfolding delete_edges
-    delete_edges-Adj {v} {w} {G} {s} = Iff.trans (sdiff-Adj G (from_edge_set s) v w) (
-        and_congr_right
-          λ h. Iff.not (Iff.trans (from_edge_set-Adj s) (and_iff_left (Adj-ne {G = G} h))))
+  pub mod Symm where
+    pub from mathlib.Logic.Relation.Std.Symm use iff
 
-    pub delete_edges-Adjᵖ : {v w : V} {G : SimpleGraph V} {s : Set (Sym2 V)}
-        → (delete_edges G s).Adj v w ≡ G.Adj v w ∧ᵖ s⟨ v ， w ⟩ ∉ᵖ s
-    delete_edges-Adjᵖ {v} {w} {G} {s} = eqv (delete_edges-Adj {v = v} {w = w} {G = G} {s = s})
+pub mod Rel where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- ### Density of a relation
 
-    pub delete_edges-edge_set : (G G' : SimpleGraph V) → delete_edges G (edge_set G') ≡ G ∖ G'
-    delete_edges-edge_set G G' = ext (
-        fun_ext λ v. fun_ext λ w. eqv (
-          Iff.trans (delete_edges-Adj {G = G}) (
-            Iff.trans (and_congr_right λ _. Iff.not (mem-edge_set G'))
-              (Iff.symm (sdiff-Adj G G' v w)))))
+    -- Finset of edges of a relation between two finsets of vertices.
+    unfoldable pub interedges :
+        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset α) (t : Finset β)
+        → Finset (α × β)
+    interedges r s t = Finset.filter (λ e. r e.0 e.1) (s ×ˢᶠ t)
 
-    pub delete_edges-delete_edges : {G : SimpleGraph V} (s s' : Set (Sym2 V))
-        → delete_edges (delete_edges G s) s' ≡ delete_edges G (s ∪ s')
-    unfolding delete_edges
-    delete_edges-delete_edges {G} s s' =
-        sdiff-sdiff G _ _ ∙ ap (λ H. G ∖ H) (sym (from_edge_set-union s s'))
+    -- Edge density of a relation between two finsets of vertices.
+    unfoldable pub edge_density :
+        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset α) (t : Finset β) → ℚ
+    edge_density r s t = ℕ↑ (♯ (interedges r s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t))
 
-    pub delete_edges-empty : {G : SimpleGraph V} → delete_edges G ∅ ≡ G
-    unfolding delete_edges
-    delete_edges-empty = rw (from_edge_set-empty, sdiff-bot)
-
-    pub delete_edges-univ : {G : SimpleGraph V} → delete_edges G Set.univ ≡ ⊥ₒ
-    unfolding delete_edges
-    delete_edges-univ = rw (from_edge_set-univ, sdiff-top)
-
-    pub delete_edges-eq_1 :
-        (G : SimpleGraph V) (s : Set (Sym2 V)) → delete_edges G s ≡ G ∖ from_edge_set s
-    unfolding delete_edges
-    delete_edges-eq_1 G s = refl
-
-    pub delete_edges-le_iff : {G : SimpleGraph V} (s : Set (Sym2 V)) (G' : SimpleGraph V)
-        → delete_edges G s ≤ G' ↔ G ≤ from_edge_set s ⊔ G'
-    unfolding delete_edges
-    delete_edges-le_iff s G' = sdiff-le_iff
-
-    pub delete_edges-le : {G : SimpleGraph V} (s : Set (Sym2 V)) → delete_edges G s ≤ G
-    unfolding delete_edges
-    delete_edges-le s = sdiff-le
-
-    pub delete_edges_anti : {G : SimpleGraph V} {s₁ s₂ : Set (Sym2 V)} (h : s₁ ⊆ s₂)
-        → delete_edges G s₂ ≤ delete_edges G s₁
-    unfolding delete_edges
-    delete_edges_anti h = sdiff-le-sdiff_left (from_edge_set_mono h)
-
-    pub delete_edges_mono :
-        {G H : SimpleGraph V} {s : Set (Sym2 V)} (h : G ≤ H) → delete_edges G s ≤ delete_edges H s
-    unfolding delete_edges
-    delete_edges_mono h = sdiff-le-sdiff_right h
-
-    pub delete_edges-eq_self :
-        {G : SimpleGraph V} {s : Set (Sym2 V)} → delete_edges G s ≡ G ↔ Disjoint (edge_set G) s
-    unfolding delete_edges
-    delete_edges-eq_self {G} {s} = Iff.trans sdiff-eq_left (Disjoint-from_edge_set G s)
-
-    pub delete_edges-eq-inter-edge_set :
-        {G : SimpleGraph V} (s : Set (Sym2 V)) → delete_edges G s ≡ delete_edges G (s ∩ edge_set G)
-    delete_edges-eq-inter-edge_set {G} s = ext (
-        fun_ext λ v. fun_ext λ w. eqv {P = SimpleGraph-Adj (delete_edges G s) v w} (
-          Iff.trans delete_edges-Adj (
-            Iff.trans
-              (and_congr_right λ a. Iff.not (Iff.symm
-                  (Iff.trans (Set.mem-inter_iff _ s _) (and_iff_left ((mem-edge_set G).1 a)))))
-              (Iff.symm (delete_edges-Adj {G = G})))))
-
-    pub delete_edges_of_subset-diag_set :
-        {s : Set (Sym2 V)} (G : SimpleGraph V) (hs : s ⊆ Sym2.diag_set) → delete_edges G s ≡ G
-    unfolding DFunLike.coe Function.uncurry Set Sym2.IsDiagᵖ Sym2.diag_set Sym2.lift ◌∈ᵖ◌ ◌≤ᵖ◌
-    delete_edges_of_subset-diag_set {s} G hs = ext (
-        fun_ext λ u'. fun_ext λ v. eqv {P = SimpleGraph-Adj (delete_edges G s) u' v} (
-          Iff.trans delete_edges-Adj
-            (and_iff_left_iff_imp.1 λ h m. Adj-ne {G = G} h (dec (Set.Subset.unfold hs _ m)))))
-
-    pub delete_edges-sdiff-eq_of_le :
-        {G H : SimpleGraph V} (h : H ≤ G) → delete_edges G (edge_set G ∖ edge_set H) ≡ H
-    delete_edges-sdiff-eq_of_le h =
-        rw (← edge_set-sdiff, delete_edges-edge_set, sdiff-sdiff-eq_self h)
-
-    pub edge_set-delete_edges :
-        {G : SimpleGraph V} (s : Set (Sym2 V)) → edge_set (delete_edges G s) ≡ edge_set G ∖ s
-    unfolding delete_edges
-    edge_set-delete_edges s =
-        rw (edge_set-sdiff, edge_set-from_edge_set, edge_set-sdiff-sdiff-IsDiag)
-
-    pub edge_finset-delete_edges :
-        ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} ⦃ftG : Fintype (↥ (edge_set G))⦄
-        (s : Finset (Sym2 V)) ⦃ftGs : Fintype (↥ (edge_set (delete_edges G ⟦ s ⟧)))⦄
-        → edge_finset (delete_edges G ⟦ s ⟧) ≡ edge_finset G ∖ s
-    edge_finset-delete_edges s = Finset.ext λ e.
-        simp (mem-edge_finset, Finset.mem-sdiff, edge_set-delete_edges, Set.mem-sdiff e,
-            Finset.mem-coe)
-          Iff.rfl
-
-    pub delete_edges-sup : (G H : SimpleGraph V) (s : Set (Sym2 V))
-        → delete_edges (G ⊔ H) s ≡ delete_edges G s ⊔ delete_edges H s
-    unfolding delete_edges
-    delete_edges-sup G H s = sup-sdiff
-
-    pub delete_edges-from_edge_set :
-        (s t : Set (Sym2 V)) → delete_edges (from_edge_set s) t ≡ from_edge_set (s ∖ t)
-    unfolding delete_edges
-    delete_edges-from_edge_set s t = sym (from_edge_set-sdiff s t)
-
-    pub delete_edges-eq-bot :
-        {G : SimpleGraph V} {s : Set (Sym2 V)} → delete_edges G s ≡ ⊥ₒ ↔ edge_set G ⊆ s
-    unfolding delete_edges
-    delete_edges-eq-bot {G} {s} = Iff.trans sdiff-eq-bot_iff (le-from_edge_set_iff G s)
-
-    -- Given a vertex `x`, remove the edges incident to `x` from the edge set.
-    unfoldable pub delete_incidence_set : (G : SimpleGraph V) (x : V) → SimpleGraph V
-    delete_incidence_set G x = delete_edges G (incidence_set G x)
-
-    pub delete_incidence_set-Adj : {G : SimpleGraph V} {x v₁ v₂ : V}
-        → SimpleGraph-Adj (delete_incidence_set G x) v₁ v₂
-          ↔ SimpleGraph-Adj G v₁ v₂ × (v₁ ≢ x × v₂ ≢ x)
-    unfolding delete_incidence_set
-    delete_incidence_set-Adj {G} =
+    pub mem-interedges_iff :
+        {r : α → β → Ω} ⦃dr : (a : α) → DecidablePred (r a)⦄ {s : Finset α} {t : Finset β}
+        {x : α × β}
+        → x ∈ interedges r s t ↔ x.0 ∈ s × (x.1 ∈ t × El (r x.0 x.1))
+    unfolding Finset.filter interedges
+    mem-interedges_iff =
         (λ h.
-            let (a, n) = delete_edges-Adj.0 h in
-            (a, (λ e. n ((mk'-mem-incidence_set_iff G).1 (a, or_inl (sym e))),
-              λ e. n ((mk'-mem-incidence_set_iff G).1 (a, or_inr (sym e))))),
-          λ (a, (n1, n2)). delete_edges-Adj.1 (a,
-            λ m. or_elim ((mk'-mem-incidence_set_iff G).0 m).1 (λ e. n1 (sym e)) λ e. n2 (sym e)))
+            let a = Finset.mem-filter.0 h in let b = Finset.mem-product.0 a.0 in (b.0, (b.1, a.1)),
+          λ h. Finset.mem-filter.1 (Finset.mem-product.1 (h.0, h.1.0), h.1.1))
 
-    pub delete_incidence_set-le : (G : SimpleGraph V) (x : V) → delete_incidence_set G x ≤ G
-    unfolding delete_incidence_set
-    delete_incidence_set-le G x = delete_edges-le (incidence_set G x)
+    pub mk-mem-interedges_iff :
+        {r : α → β → Ω} ⦃dr : (a : α) → DecidablePred (r a)⦄ {s : Finset α} {t : Finset β} {a : α}
+        {b : β}
+        → （ a ， b ） ∈ interedges r s t ↔ a ∈ s × (b ∈ t × El (r a b))
+    mk-mem-interedges_iff = mem-interedges_iff
 
-    pub edge_set-from_edge_set-incidence_set : (G : SimpleGraph V) (x : V)
-        → edge_set (from_edge_set (incidence_set G x)) ≡ incidence_set G x
-    edge_set-from_edge_set-incidence_set G x = rw edge_set-from_edge_set (
-        sdiff-eq_left.1 (Set.subset-compl_iff_Disjoint_right.0
-          (le_trans (incidence_set-subset G x) (edge_set-subset-compl-diag_set G))))
+    pub interedges-empty_left :
+        {r : α → β → Ω} ⦃dr : (a : α) → DecidablePred (r a)⦄ (t : Finset β) → interedges r ∅ t ≡ ∅
+    unfolding interedges
+    interedges-empty_left t = rw (Finset.empty-product t, Finset.filter-empty)
 
-    -- The edge set of `delete_incidence_set G x` is the edge set of `G` set difference
-    -- the incidence set of the vertex `x`.
-    pub edge_set-delete_incidence_set : (G : SimpleGraph V) (x : V)
-        → edge_set (delete_incidence_set G x) ≡ edge_set G ∖ incidence_set G x
-    unfolding delete_edges delete_incidence_set
-    edge_set-delete_incidence_set G x = rw (edge_set-sdiff, edge_set-from_edge_set-incidence_set)
+    pub interedges_mono :
+        {r : α → β → Ω} ⦃dr : (a : α) → DecidablePred (r a)⦄ {s₁ s₂ : Finset α} {t₁ t₂ : Finset β}
+        (hs : s₂ ⊆ s₁) (ht : t₂ ⊆ t₁)
+        → interedges r s₂ t₂ ⊆ interedges r s₁ t₁
+    interedges_mono hs ht = Finset.subset_iff.1 λ x h.
+        let k = mem-interedges_iff.0 h in
+        mem-interedges_iff.1 (Finset.subset_iff.0 hs _ k.0, (Finset.subset_iff.0 ht _ k.1.0, k.1.1))
 
-    delete_incidence_set-Adjᵖ : {G : SimpleGraph V} {x v₁ v₂ : V}
-        → (delete_incidence_set G x).Adj v₁ v₂ ≡ G.Adj v₁ v₂ ∧ᵖ v₁ ≢ᵖ x ∧ᵖ v₂ ≢ᵖ x
-    delete_incidence_set-Adjᵖ {G} {x} {v₁} {v₂} =
-        eqv (delete_incidence_set-Adj {G = G} {x = x} {v₁ = v₁} {v₂ = v₂})
+    pub card-interedges-add-card-interedges-compl :
+        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset α) (t : Finset β)
+        → ♯ (interedges r s t) + ♯ (interedges (λ x y. ¬ᵖ r x y) s t) ≡ ♯ s * ♯ t
+    unfolding interedges
+    card-interedges-add-card-interedges-compl r s t =
+        let instance iα = classical_eq {α = α} in
+        let instance iβ = classical_eq {α = β} in
+        let e₁ : interedges r s t ≡ Finset.filter (λ e. r e.0 e.1) (s ×ˢᶠ t) = refl in
+        let e₂ : interedges (λ x y. ¬ᵖ r x y) s t ≡ Finset.filter (λ e. ¬ᵖ r e.0 e.1) (s ×ˢᶠ t) =
+          refl in
+        rw (← Finset.card-product, e₁, e₂,
+          ← Finset.card-union_of_Disjoint
+            (Finset.Disjoint-filter.1 λ x _. recode (not-not {a = El (r x.0 x.1)}).1),
+          Finset.filter-union-filter-not-eq {α = α × β} _ _)
 
-    -- The support of `delete_incidence_set G x` is a subset of the support of `G` set
-    -- difference the singleton set `｛ x ｝`.
-    pub support-delete_incidence_set-subset :
-        (G : SimpleGraph V) (x : V) → support (delete_incidence_set G x) ⊆ support G ∖ ｛ x ｝ˢ
-    unfolding Set Set.Subsetᵖ Set.Unwrapᵖ Set.diff Set.singleton SetRel.dom support ◌∈ᵖ◌ ◌≤ᵖ◌
-    support-delete_incidence_set-subset G x = dec (
-        Set.Subset.fold λ y. dec (
-          simp delete_incidence_set-Adjᵖ
-            (in_all λ a. obtain (out_ex a) λ w h. in_and (in_ex w (h ⬝₀)) (h ⬝₁ ⬝₀))))
+    pub interedges-Disjoint_left :
+        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ {s s' : Finset α} (hs : Disjoint s s')
+        (t : Finset β)
+        → Disjoint (interedges r s t) (interedges r s' t)
+    interedges-Disjoint_left r hs t = Finset.Disjoint-left.1 λ a hx hy.
+        Finset.Disjoint-left.0 hs a.0 (mem-interedges_iff.0 hx).0 (mem-interedges_iff.0 hy).0
 
-    -- If the vertex `x` is not in the set `s`, then the induced subgraph in
-    -- `delete_incidence_set G x` by `s` is equal to the induced subgraph in `G` by `s`.
-    pub induce-delete_incidence_set_of_not_mem : (G : SimpleGraph V) {s : Set V} {x : V} (h : x ∉ s)
-        → induce s (delete_incidence_set G x) ≡ induce s G
-    unfolding DFunLike.coe Embedding.subtype
-    induce-delete_incidence_set_of_not_mem G h = ext (
-        fun_ext λ v₁. fun_ext λ v₂. propext (
-          simp comap-Adj (
-            simp delete_incidence_set-Adj (
-              and_iff_left_iff_imp.1
-                λ _. (Membership.mem-ne_of_not_mem v₁.1 h, Membership.mem-ne_of_not_mem v₂.1 h)))))
+    pub interedges-Disjoint_right :
+        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset α) {t t' : Finset β}
+        (ht : Disjoint t t')
+        → Disjoint (interedges r s t) (interedges r s t')
+    interedges-Disjoint_right r s ht = Finset.Disjoint-left.1 λ x hx hy.
+        Finset.Disjoint-left.0 ht x.1 (mem-interedges_iff.0 hx).1.0 (mem-interedges_iff.0 hy).1.0
 
-    instance abbrev pub Adj-decidable_rel_delete_incidence_set :
-        ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} ⦃dG : DecidableRel G.Adj⦄ {x : V}
-        → DecidableRel (delete_incidence_set G x).Adj
-    Adj-decidable_rel_delete_incidence_set {G} {x} a b = record {
-      decide =
-          decide ((delete_edges G (incidence_set G x)).Adj a b)
-            ⦃i = Adj-decidable_rel_delete_edges a b⦄;
-      reflects_decide' =
-          unfold delete_incidence_set in
-          (Adj-decidable_rel_delete_edges {G = G} {s = incidence_set G x} a b).reflects_decide';
-    }
+    pub interedges-eq-bi_union :
+        (r : α → β → Ω) ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄
+        ⦃dr : (a : α) → DecidablePred (r a)⦄ {s : Finset α} {t : Finset β}
+        → interedges r s t
+          ≡ Finset.bi_union s λ x.
+            Finset.map
+              (Embedding.mk (λ x'. (x, x')) (Prod.mk_right_Injective x))
+              (Finset.filter (r x) t)
+    unfolding DFunLike.coe
+    interedges-eq-bi_union r {s} {t} = Finset.ext λ x.
+        (λ h.
+            let q = mem-interedges_iff.0 h in
+            Finset.mem-bi_union.1 (
+              ∣ (x.0, (q.0,
+                Finset.mem-map.1 (∣ (x.1, (Finset.mem-filter.1 (q.1.0, q.1.1), refl)) ∣₁))) ∣₁),
+          λ h. obtain (Finset.mem-bi_union.0 h) λ a p. obtain (Finset.mem-map.0 p.1) λ b p2.
+            let hf = Finset.mem-filter.0 p2.0 in
+            subst (λ z. z ∈ interedges r s t) p2.1 (mem-interedges_iff.1 (p.0, (hf.0, hf.1))))
 
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃ftV : Fintype V⦄ ⦃dV : DecidableEq V⦄ (G : SimpleGraph V)
-      ⦃dG : DecidableRel G.Adj⦄ where
-    -- Deleting the incidence set of the vertex `x` retains the same number of edges as in the
-    -- induced subgraph of the vertices `｛ x ｝ ᶜ`.
-    pub card-edge_finset-induce-compl-singleton : (x : V)
-        → ♯ (
-            edge_finset
-              (induce (｛ x ｝ˢ ᶜ) G)
-              ⦃ftG = fintype_edge_set
-                (induce (｛ x ｝ˢ ᶜ) G)
-                ⦃dG = λ a b.
-                  decidable_comap_adj ⟦ Embedding.subtype (λ (x' : V). x' ∈ᵖ ｛ x ｝ˢ ᶜ) ⟧ G a b⦄⦄)
-          ≡ ♯ (
-              edge_finset
-                (delete_incidence_set G x)
-                ⦃ftG = fintype_edge_set (delete_incidence_set G x)⦄)
-    unfolding edge_finset
-    card-edge_finset-induce-compl-singleton x =
-        let l =
-          Subtype.fintype (Membership.memᵖ (｛ x ｝ˢ ᶜ)) ⦃dp = λ a. Set.decidable_compl ｛ x ｝ˢ a⦄ in
-        let l' = Sym2.fintype ⦃ftα = l⦄ in
-        let e = ⟦ Embedding.subtype (λ (y : V). y ∈ᵖ ｛ x ｝ˢ ᶜ) ⟧ in
-        let H = delete_incidence_set G x in
-        let s = fintype_edge_set (induce (｛ x ｝ˢ ᶜ) G) ⦃ftV = l'⦄ ⦃dG = decidable_comap_adj e G⦄ in
-        let t = fintype_edge_set (induce (｛ x ｝ˢ ᶜ) H) ⦃ftV = l'⦄ ⦃dG = decidable_comap_adj e H⦄ in
-        let p =
-          induce-delete_incidence_set_of_not_mem G
-            (Set.not_mem-compl_iff.1 (Set.mem-singleton x)) in
-        Set.to_finset-card (edge_set (induce (｛ x ｝ˢ ᶜ) G)) ⦃fts = s⦄
-        ∙ Fintype.card_congr' ⦃ftα = s⦄ ⦃ftβ = t⦄ (ap (λ g. ⟨ ↥ edge_set g ⟩) (sym p))
-        ∙ sym (Set.to_finset-card (edge_set (induce (｛ x ｝ˢ ᶜ) H)) ⦃fts = t⦄)
-        ∙ card-edge_finset-induce_of_support-subset ⦃dVs = λ a. Set.decidable_compl ｛ x ｝ˢ a⦄ (
-            Trans.simple {r = ◌≤◌} (support-delete_incidence_set-subset G x) (
-              subst (λ u. support G ∖ ｛ x ｝ˢ ⊆ u) (sym (Set.compl-eq-univ-sdiff ｛ x ｝ˢ))
-                (Set.sdiff-subset-sdiff_left (Set.subset-univ (support G)))))
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      (r : α → β → Ω) ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄
+      ⦃dr : (a : α) → DecidablePred (r a)⦄ where
+    pub interedges-bi_union_left : (s : Finset ι) (t : Finset β) (f : ι → Finset α)
+        → interedges r (Finset.bi_union s f) t ≡ Finset.bi_union s λ a. interedges r (f a) t
+    interedges-bi_union_left s t f = Finset.ext λ x.
+        (λ h.
+            let q = mem-interedges_iff.0 h in
+            obtain (Finset.mem-bi_union.0 q.0)
+              λ a p. Finset.mem-bi_union.1 (∣ (a, (p.0, mem-interedges_iff.1 (p.1, q.1))) ∣₁),
+          λ h. obtain (Finset.mem-bi_union.0 h) λ a p.
+            let q = mem-interedges_iff.0 p.1 in
+            mem-interedges_iff.1 (Finset.mem-bi_union.1 (∣ (a, (p.0, q.0)) ∣₁), q.1))
 
-    -- The finite edge set of `delete_incidence_set G x` is the finite edge set of the
-    -- simple graph `G` set difference the finite incidence set of the vertex `x`.
-    pub edge_finset-delete_incidence_set-eq-sdiff : (x : V)
-        → edge_finset (delete_incidence_set G x) ⦃ftG = fintype_edge_set (delete_incidence_set G x)⦄
-          ≡ edge_finset G ∖ incidence_finset G x ⦃ftGv = incidence_set_fintype G x⦄
-    edge_finset-delete_incidence_set-eq-sdiff x = Injective.unfold Finset.coe-Injective _ _ (
-        rw (coe-edge_finset, Finset.coe-sdiff _, coe-edge_finset, coe-incidence_finset)
-          (edge_set-delete_incidence_set G x))
+    pub interedges-bi_union_right : (s : Finset α) (t : Finset ι) (f : ι → Finset β)
+        → interedges r s (Finset.bi_union t f) ≡ Finset.bi_union t λ b. interedges r s (f b)
+    interedges-bi_union_right s t f = Finset.ext λ x.
+        (λ h.
+            let q = mem-interedges_iff.0 h in
+            obtain (Finset.mem-bi_union.0 q.1.0) λ b p.
+              Finset.mem-bi_union.1 (∣ (b, (p.0, mem-interedges_iff.1 (q.0, (p.1, q.1.1)))) ∣₁),
+          λ h. obtain (Finset.mem-bi_union.0 h) λ b p.
+            let q = mem-interedges_iff.0 p.1 in
+            mem-interedges_iff.1 (q.0, (Finset.mem-bi_union.1 (∣ (b, (p.0, q.1.0)) ∣₁), q.1.1)))
 
-    -- Deleting the incident set of the vertex `x` deletes exactly `SimpleGraph.degree G x` edges
-    -- from the edge set of the simple graph `G`.
-    pub card-edge_finset-delete_incidence_set : (x : V)
-        → ♯ (
-            edge_finset
-              (delete_incidence_set G x)
-              ⦃ftG = fintype_edge_set (delete_incidence_set G x)⦄)
-          ≡ ♯ (edge_finset G) - degree G x
-    card-edge_finset-delete_incidence_set x = rw (← card-incidence_finset-eq-degree G x) (
-        (rw Up.DeleteEdges.SimpleGraph.edge_finset-delete_incidence_set-eq-sdiff)
-        ∙ Finset.card-sdiff_of_subset (incidence_finset-subset G x ⦃ftGv = _⦄))
+  pub interedges-bi_union {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
+      {β : Type ℓ₄} ⦃cβ : Coded β⦄ (r : α → β → Ω) ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄
+      ⦃dr : (a : α) → DecidablePred (r a)⦄ (s : Finset ι) (t : Finset κ) (f : ι → Finset α)
+      (g : κ → Finset β)
+      → interedges r (Finset.bi_union s f) (Finset.bi_union t g)
+        ≡ Finset.bi_union (s ×ˢᶠ t) λ ab. interedges r (f ab.0) (g ab.1)
+  interedges-bi_union r s t f g =
+      simp (Finset.product-bi_union, interedges-bi_union_left, interedges-bi_union_right) refl
 
-    -- Deleting the incident set of the vertex `x` is equivalent to filtering the edges of the
-    -- simple graph `G` that do not contain `x`.
-    pub edge_finset-delete_incidence_set-eq-filter : (x : V)
-        → edge_finset (delete_incidence_set G x) ⦃ftG = fintype_edge_set (delete_incidence_set G x)⦄
-          ≡ Finset.filter (x ∉ᵖ◌) (edge_finset G)
-    unfolding incidence_finset incidence_set
-    edge_finset-delete_incidence_set-eq-filter x =
-        rw (Up.DeleteEdges.SimpleGraph.edge_finset-delete_incidence_set-eq-sdiff,
-            Finset.sdiff-eq-filter (edge_finset G)
-              (incidence_finset G x ⦃ftGv = incidence_set_fintype G x⦄))
-          (Finset.filter_congr ⦃dp = _⦄ λ y h.
-            rw (Set.mem-to_finsetᵖ, Set.mem-of_pred-eq, not-andᵖ)
-              (out_iff (enc_iff
-                  ((imp_iff_right_iff {b = El (x ∉ᵖ y)}).1 (or_inl (mem-edge_finset.0 h))))))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ where
+      pub card-interedges-le-mul : (s : Finset α) (t : Finset β) → ♯ (interedges r s t) ≤ ♯ s * ♯ t
+      unfolding interedges
+      card-interedges-le-mul s t =
+          le_trans (Finset.card-filter-le _ _) (le_of_eq (Finset.card-product s t))
 
-    -- The support of `delete_incidence_set G x` is at most `1` less than the support of
-    -- the simple graph `G`.
-    pub card-support-delete_incidence_set : {x : V} (hx : x ∈ support G)
-        → Fintype.card
-            (↥ (support (delete_incidence_set G x)))
-            ⦃ftα = Subtype.fintype
-              (Membership.memᵖ (support (delete_incidence_set G x)))
-              ⦃dp = λ a. decidable_pred_mem_set_support a⦄⦄
-          ≤ Fintype.card (↥ (support G)) - 1
-    card-support-delete_incidence_set {x} hx =
-        rw (← Set.to_finset-card (support (delete_incidence_set G x)) ⦃fts = _⦄,
-            ← Set.to_finset-card (support G))
-          (le_trans (Finset.card-le-card (h2 ⦃f = _⦄))
-            (rw (Finset.card-sdiff_of_subset h1, e1) (le_refl _)))
+      pub edge_density_nonneg : (s : Finset α) (t : Finset β) → 𝟘 ≤ edge_density r s t
+      unfolding edge_density
+      edge_density_nonneg s t =
+          div_nonneg (rw (← Nat.cast-zero) (Nat.cast-le.1 (Nat.zero-le _)))
+            (rw (← Nat.cast-mul, ← Nat.cast-zero) (Nat.cast-le.1 (Nat.zero-le _)))
+
+      pub edge_density-le-one : (s : Finset α) (t : Finset β) → edge_density r s t ≤ 𝟙
+      unfolding edge_density
+      edge_density-le-one s t =
+          div-le-one_of_le₀ (rw (← Nat.cast-mul) (Nat.cast-le.1 (card-interedges-le-mul s t)))
+            (rw (← Nat.cast-mul, ← Nat.cast-zero) (Nat.cast-le.1 (Nat.zero-le _)))
+
+      pub edge_density-add-edge_density-compl :
+          {s : Finset α} {t : Finset β} (hs : Finset.Nonempty s) (ht : Finset.Nonempty t)
+          → edge_density r s t + edge_density (λ x y. ¬ᵖ r x y) s t ≡ 𝟙
+      unfolding edge_density
+      edge_density-add-edge_density-compl {s} {t} hs ht =
+          let n : ♯ s * ♯ t ≢ 0 =
+            ne_of_gt (mul-pos (Finset.Nonempty.card-pos hs) (Finset.Nonempty.card-pos ht)) in
+          rw (← add-div) (
+            (div-eq-one_iff_eq
+                λ e. n (Nat.cast_inj.0 (rw (← Nat.cast-mul, ← Nat.cast-zero) at e))).1
+              (rw (← Nat.cast-add {R = ℚ}, ← Nat.cast-mul {α = ℚ})
+                (Nat.cast_inj.1 (card-interedges-add-card-interedges-compl r s t))))
+
+      pub edge_density-empty_left : (t : Finset β) → edge_density r ∅ t ≡ 𝟘
+      unfolding edge_density
+      edge_density-empty_left t = rw (Finset.card-empty {α = α}, Nat.cast-zero {R = native.Rat.ℚ},
+          zero-mul {M₀ = native.Rat.ℚ}, div-zero {G₀ = ℚ})
+
+      pub edge_density-empty_right : (s : Finset α) → edge_density r s ∅ ≡ 𝟘
+      unfolding edge_density
+      edge_density-empty_right s = rw (Finset.card-empty {α = β}, Nat.cast-zero {R = native.Rat.ℚ},
+          mul-zero {M₀ = native.Rat.ℚ}, div-zero {G₀ = ℚ})
+
+    mod _ (r : α → β → Ω) where
+      pub card-interedges-Finpartition_left :
+          ⦃dα : DecidableEq α⦄ ⦃dr : (a : α) → DecidablePred (r a)⦄ {s : Finset α}
+          (P : Finpartition s) (t : Finset β)
+          → ♯ (interedges r s t) ≡ ∑∈ P.parts λ a. ♯ (interedges r a t)
+      unfolding PairwiseDisjointᵖ Set.Pairwiseᵖ
+      card-interedges-Finpartition_left P t =
+          let instance iβ = classical_eq {α = β} in
+          simp (← Finpartition.bi_union-parts P) (
+            rw (interedges-bi_union_left,
+              Finset.card-bi_union (
+                in_all₅ λ x hx y hy h.
+                  interedges-Disjoint_left r (Finpartition.disjoint P ⬝ x ⬝ hx ⬝ y ⬝ hy ⬝ h) t)))
+
+      pub card-interedges-Finpartition_right :
+          ⦃dβ : DecidableEq β⦄ ⦃dr : (a : α) → DecidablePred (r a)⦄ {t : Finset β} (s : Finset α)
+          (P : Finpartition t)
+          → ♯ (interedges r s t) ≡ ∑∈ P.parts λ b. ♯ (interedges r s b)
+      unfolding PairwiseDisjointᵖ Set.Pairwiseᵖ
+      card-interedges-Finpartition_right s P =
+          let instance iα = classical_eq {α = α} in
+          simp (← Finpartition.bi_union-parts P) (
+            rw (interedges-bi_union_right,
+              Finset.card-bi_union (
+                in_all₅ λ x hx y hy h.
+                  interedges-Disjoint_right r s (Finpartition.disjoint P ⬝ x ⬝ hx ⬝ y ⬝ hy ⬝ h))))
+
+      pub card-interedges-Finpartition :
+          ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ ⦃dr : (a : α) → DecidablePred (r a)⦄
+          {s : Finset α} {t : Finset β} (P : Finpartition s) (Q : Finpartition t)
+          → ♯ (interedges r s t) ≡ ∑∈ (P.parts ×ˢᶠ Q.parts) λ ab. ♯ (interedges r ab.0 ab.1)
+      card-interedges-Finpartition {t} P Q =
+          rw (card-interedges-Finpartition_left P t, Finset.sum-product)
+            (ap (Finset.sum P.parts) (fun_ext λ a. card-interedges-Finpartition_right a Q))
+
+    mod _ (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ {s₁ s₂ : Finset α} {t₁ t₂ : Finset β}
+        (hs : s₂ ⊆ s₁) (ht : t₂ ⊆ t₁) (hs₂ : Finset.Nonempty s₂) (ht₂ : Finset.Nonempty t₂) where
+      pub mul-edge_density-le-edge_density :
+          ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁)) * edge_density r s₂ t₂
+          ≤ edge_density r s₁ t₁
+      unfolding edge_density
+      mul-edge_density-le-edge_density =
+          let hst : ℕ↑ (♯ s₂) * ℕ↑ (♯ t₂) ≢ ℚ# 0 = of_false (
+            simp (mul-eq-zeroᵖ {M₀ = ℚ} {a = _}, Nat.cast-eq-zeroᵖ {R = ℚ} {n = _},
+              Finset.card-eq-zeroᵖ, is_false (Finset.Nonempty.ne-empty hs₂),
+              is_false (Finset.Nonempty.ne-empty ht₂), or_self)) in
+          let e₁ : edge_density r s₂ t₂ ≡ ℕ↑ (♯ (interedges r s₂ t₂)) / (ℕ↑ (♯ s₂) * ℕ↑ (♯ t₂)) =
+            refl in
+          let e₂ : edge_density r s₁ t₁ ≡ ℕ↑ (♯ (interedges r s₁ t₁)) / (ℕ↑ (♯ s₁) * ℕ↑ (♯ t₁)) =
+            refl in
+          rw (e₁, e₂, div-mul-div_comm {α = ℚ} _,
+              mul_comm (ℕ↑ {R = ℚ} (♯ s₂) * ℕ↑ (♯ t₂) / (ℕ↑ (♯ s₁) * ℕ↑ (♯ t₁)))
+                (ℕ↑ (♯ (interedges r s₂ t₂)) / (ℕ↑ (♯ s₂) * ℕ↑ (♯ t₂))),
+              div-mul-div_cancel₀ {a = ℕ↑ (♯ (interedges r s₂ t₂))} {c = ℕ↑ (♯ s₁) * ℕ↑ (♯ t₁)} hst)
+            (div-le-div_of_nonneg_right
+              (Monotone.unfold (Nat.mono_cast {α = ℚ}) (♯ (interedges r s₂ t₂))
+                (♯ (interedges r s₁ t₁)) (Finset.card-le-card (interedges_mono hs ht)))
+              (mul_nonneg (Nat.cast_nonneg' {α = ℚ} (♯ s₁)) (Nat.cast_nonneg' {α = ℚ} (♯ t₁))))
+
+      pub edge_density-sub-edge_density-le-one-sub-mul :
+          edge_density r s₂ t₂ - edge_density r s₁ t₁
+          ≤ 𝟙 - ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁))
+      edge_density-sub-edge_density-le-one-sub-mul =
+          le_trans (sub-le-sub_left mul-edge_density-le-edge_density _) (
+            rw e (
+              mul-le_of_le-one_right
+                (sub_nonneg_of_le (
+                  le_trans
+                    (mul-le_of_le-one_left (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) (
+                      div-le-one_of_le₀ (Nat.cast-le.1 (Finset.card-le-card hs))
+                        (Nat.cast_nonneg _)))
+                    (div-le-one_of_le₀ (Nat.cast-le.1 (Finset.card-le-card ht))
+                      (Nat.cast_nonneg _))))
+                (edge_density-le-one r s₂ t₂)))
+        where
+          e :
+              edge_density r s₂ t₂
+                - ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁)) * edge_density r s₂ t₂
+              ≡ (# 1 - ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁))) * edge_density r s₂ t₂
+          e = rw (sub-mul {α = ℚ}, one-mul {M = native.Rat.ℚ})
+
+    pub abs-edge_density-sub-edge_density-le-one-sub-mul :
+        (r : α → β → Ω) ⦃dr : (a : α) → DecidablePred (r a)⦄ {s₁ s₂ : Finset α} {t₁ t₂ : Finset β}
+        (hs : s₂ ⊆ s₁) (ht : t₂ ⊆ t₁) (hs₂ : Finset.Nonempty s₂) (ht₂ : Finset.Nonempty t₂)
+        → ∣ edge_density r s₂ t₂ - edge_density r s₁ t₁ ∣
+          ≤ 𝟙 - ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁) * (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁))
+    abs-edge_density-sub-edge_density-le-one-sub-mul r {s₁} {s₂} {t₁} {t₂} hs ht hs₂ ht₂ =
+        abs-sub-le_iff.1 (edge_density-sub-edge_density-le-one-sub-mul r hs ht hs₂ ht₂,
+          rw (← add-sub_cancel_right (edge_density r s₁ t₁) (edge_density (λ x y. ¬ᵖ r x y) s₁ t₁),
+              ← add-sub_cancel_right (edge_density r s₂ t₂) (edge_density (λ x y. ¬ᵖ r x y) s₂ t₂),
+              edge_density-add-edge_density-compl r (Finset.Nonempty.mono hs hs₂)
+                (Finset.Nonempty.mono ht ht₂),
+              edge_density-add-edge_density-compl r hs₂ ht₂, sub-sub-sub_cancel_left)
+            (edge_density-sub-edge_density-le-one-sub-mul (λ x y. ¬ᵖ r x y) hs ht hs₂ ht₂))
+
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ (r : α → β → Ω)
+      ⦃dr : (a : α) → DecidablePred (r a)⦄ {s₁ s₂ : Finset α} {t₁ t₂ : Finset β} {δ : 𝕜}
+      (hs : s₂ ⊆ s₁) (ht : t₂ ⊆ t₁) where
+    pub abs-edge_density-sub-edge_density-le-two-mul-sub-sq :
+        (hδ₀ : 𝟘 ≤ δ) (hδ₁ : δ < 𝟙) (hs₂ : (𝟙 - δ) * ℕ↑ (♯ s₁) ≤ ℕ↑ (♯ s₂))
+        (ht₂ : (𝟙 - δ) * ℕ↑ (♯ t₁) ≤ ℕ↑ (♯ t₂))
+        → ∣ ℚ↑ (edge_density r s₂ t₂) - ℚ↑ (edge_density r s₁ t₁) ∣ ≤ # 2 * δ - δ ^ₙ 2
+    unfolding edge_density
+    abs-edge_density-sub-edge_density-le-two-mul-sub-sq hδ₀ hδ₁ hs₂ ht₂ =
+        or_elim (Finset.eq-empty-or-Nonempty s₂)
+          (λ e. fin (zl s₂ t₂ (Ca s₂ e)) (
+            zl s₁ t₁ (
+              le_antisymm
+                (nonpos_of_mul_nonpos_right
+                  (subst (λ (z : 𝕜). (𝟙 - δ) * ℕ↑ (♯ s₁) ≤ z) (Ca s₂ e) hs₂) h1)
+                (Nat.cast_nonneg _))))
+          λ hs₂'.
+            or_elim (Finset.eq-empty-or-Nonempty t₂)
+              (λ e. fin (zr s₂ t₂ (Cb t₂ e)) (
+                zr s₁ t₁ (
+                  le_antisymm
+                    (nonpos_of_mul_nonpos_right
+                      (subst (λ (z : 𝕜). (𝟙 - δ) * ℕ↑ (♯ t₁) ≤ z) (Cb t₂ e) ht₂) h1)
+                    (Nat.cast_nonneg _))))
+              λ ht₂'.
+                subst (λ (z : 𝕜). z ≤ # 2 * δ - δ ^ₙ 2)
+                  (Rat.cast-abs (edge_density r s₂ t₂ - edge_density r s₁ t₁)
+                    ∙ ap (λ (z : 𝕜). ∣ z ∣)
+                        (Rat.cast-sub (edge_density r s₂ t₂) (edge_density r s₁ t₁)))
+                  (le_trans
+                    (Rat.cast-le.1
+                      (abs-edge_density-sub-edge_density-le-one-sub-mul r hs ht hs₂' ht₂'))
+                    (subst (λ (z : 𝕜). z ≤ # 2 * δ - δ ^ₙ 2)
+                      (sym (E (ℕ↑ (♯ s₂) / ℕ↑ (♯ s₁)) (ℕ↑ (♯ t₂) / ℕ↑ (♯ t₁))))
+                      (T _ _
+                        (H (♯ s₂) (♯ s₁) (Finset.Nonempty.card-pos (Finset.Nonempty.mono hs hs₂'))
+                          hs₂)
+                        (H (♯ t₂) (♯ t₁) (Finset.Nonempty.card-pos (Finset.Nonempty.mono ht ht₂'))
+                          ht₂))))
       where
-        i : Fintype (↥ ｛ x ｝ˢ)
-        i = Set.fintype_singleton x
+        h1 : 𝟘 < 𝟙 - δ
+        h1 = linarith (over_field 𝕜 ⨾ hδ₁) (reify terms) found tt
 
-        g : Fintype (↥ (support G ∖ ｛ x ｝ˢ))
-        g = Subtype.fintype _ ⦃dp = λ a. Classical.prop_decidable _⦄
+        hd : 𝟘 ≤ # 2 * δ - δ ^ₙ 2
+        hd = linarith (over_field 𝕜 ⨾ hδ₀ ⨾ hδ₀ ✕ h1) (reify terms) found tt
 
-        h1 : Set.to_finset ｛ x ｝ˢ ⦃fts = i⦄ ⊆ Set.to_finset (support G)
-        h1 = (Set.to_finset-subset-to_finset ⦃fts = i⦄).1 (Set.singleton-subset_iff.1 hx)
+        fin : {x y : 𝕜} → x ≡ 𝟘 → y ≡ 𝟘 → ∣ x - y ∣ ≤ # 2 * δ - δ ^ₙ 2
+        fin {y} ex ey =
+            subst (λ (z : 𝕜). z ≤ # 2 * δ - δ ^ₙ 2)
+              (sym (
+                ap (λ (z : 𝕜). ∣ z - y ∣) ex
+                ∙ ap (λ (z : 𝕜). ∣ 𝟘 - z ∣) ey
+                ∙ ap (λ (z : 𝕜). ∣ z ∣) (sub_self 𝟘)
+                ∙ abs-zero))
+              hd
 
-        e1 : ♯ (Set.to_finset ｛ x ｝ˢ ⦃fts = i⦄) ≡ 1
-        e1 = Set.to_finset-card ｛ x ｝ˢ ⦃fts = i⦄ ∙ Set.card-singleton x
+        Ca : (s : Finset α) → s ≡ ∅ → ℕ↑ {R = 𝕜} (♯ s) ≡ 𝟘
+        Ca s e = ap (λ x. ℕ↑ {R = 𝕜} (♯ x)) e ∙ ap (ℕ↑ {R = 𝕜}) Finset.card-empty ∙ Nat.cast-zero
 
-        h2 : ⦃f : Fintype (↥ (support (delete_incidence_set G x)))⦄
-            → Set.to_finset (support (delete_incidence_set G x)) ⦃fts = f⦄
-              ⊆ Set.to_finset (support G) ∖ Set.to_finset ｛ x ｝ˢ ⦃fts = i⦄
-        h2 ⦃f⦄ = rw (← Set.to_finset-sdiff (support G) ｛ x ｝ˢ ⦃ftt = i⦄ ⦃ftst = g⦄) (
-            (Set.to_finset-subset-to_finset ⦃fts = f⦄ ⦃ftt = g⦄).1
-              (support-delete_incidence_set-subset G x))
+        Cb : (s : Finset β) → s ≡ ∅ → ℕ↑ {R = 𝕜} (♯ s) ≡ 𝟘
+        Cb s e = ap (λ x. ℕ↑ {R = 𝕜} (♯ x)) e ∙ ap (ℕ↑ {R = 𝕜}) Finset.card-empty ∙ Nat.cast-zero
 
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) {𝕜 : Type κ} ⦃r𝕜 : Ring 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃ftG : Fintype (↥ (edge_set G))⦄ (p : SimpleGraph V → Ω) (r : 𝕜) where
-    unfoldable pub DeleteFarᵖ : Ω
-    DeleteFarᵖ =
-        code_of
-          ((s : Finset (Sym2 V)) → s ⊆ edge_finset G → El (p (delete_edges G ⟦ s ⟧)) → r ≤ ℕ↑ (♯ s))
+        zl : (s : Finset α) (t : Finset β)
+            → ℕ↑ {R = 𝕜} (♯ s) ≡ 𝟘
+            → ℚ↑ {R = 𝕜} (edge_density r s t) ≡ 𝟘
+        zl s t e =
+            let h : ℚ↑ {R = 𝕜} (ℕ↑ (♯ (interedges r s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t))) ≡ 𝟘 =
+              Rat.cast-div (ℕ↑ (♯ (interedges r s t))) (ℕ↑ (♯ s) * ℕ↑ (♯ t))
+              ∙ ap
+                  (◌/◌ ⦃i = mathlib.Algebra.Field.Defs.DivisionRing.to_div_inv_monoid.to_div⦄
+                    (ℚ↑ {R = 𝕜} (ℕ↑ (♯ (interedges r s t)))))
+                  (Rat.cast-mul (ℕ↑ (♯ s)) (ℕ↑ (♯ t))
+                    ∙ ap (λ (z : 𝕜). z * ℚ↑ {R = 𝕜} (ℕ↑ (♯ t))) (Rat.cast-nat_cast (♯ s) ∙ e)
+                    ∙ zero-mul _)
+              ∙ div-zero (ℚ↑ {R = 𝕜} (ℕ↑ {R = ℚ} (♯ interedges r s t))) in
+            h
 
-    -- A graph is `r`-*delete-far* from a property `p` if we must delete at least `r` edges from it
-    -- to get a graph with the property `p`.
-    abbrev pub DeleteFar : Type 0
-    DeleteFar = El DeleteFarᵖ
+        zr : (s : Finset α) (t : Finset β)
+            → ℕ↑ {R = 𝕜} (♯ t) ≡ 𝟘
+            → ℚ↑ {R = 𝕜} (edge_density r s t) ≡ 𝟘
+        zr s t e =
+            let h : ℚ↑ {R = 𝕜} (ℕ↑ (♯ (interedges r s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t))) ≡ 𝟘 =
+              Rat.cast-div (ℕ↑ (♯ (interedges r s t))) (ℕ↑ (♯ s) * ℕ↑ (♯ t))
+              ∙ ap
+                  (◌/◌ ⦃i = mathlib.Algebra.Field.Defs.DivisionRing.to_div_inv_monoid.to_div⦄
+                    (ℚ↑ {R = 𝕜} (ℕ↑ (♯ (interedges r s t)))))
+                  (Rat.cast-mul (ℕ↑ (♯ s)) (ℕ↑ (♯ t))
+                    ∙ ap (λ (z : 𝕜). ℚ↑ {R = 𝕜} (ℕ↑ (♯ s)) * z) (Rat.cast-nat_cast (♯ t) ∙ e)
+                    ∙ mul-zero _)
+              ∙ div-zero (ℚ↑ {R = 𝕜} (ℕ↑ {R = ℚ} (♯ interedges r s t))) in
+            h
 
-  pub mod DeleteFar where
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄
-        ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃ftG : Fintype (↥ (edge_set G))⦄ {p : SimpleGraph V → Ω}
-        {r : 𝕜} where
-      pub fold :
-          (h : (s : Finset (Sym2 V))
-            → s ⊆ edge_finset G
-            → El (p (delete_edges G ⟦ s ⟧))
-            → r ≤ ℕ↑ (♯ s))
-          → DeleteFar G p r
-      unfolding DeleteFarᵖ
-      fold h = enc h
+        H : (a b : ℕ) → 0 < b → (𝟙 - δ) * ℕ↑ b ≤ ℕ↑ {R = 𝕜} a → 𝟙 - δ ≤ ℚ↑ {R = 𝕜} (ℕ↑ a / ℕ↑ b)
+        H a b hb h =
+            subst (λ (z : 𝕜). 𝟙 - δ ≤ z)
+              (sym (
+                Rat.cast-div (ℕ↑ a) (ℕ↑ b)
+                ∙ ap₂ (◌/◌ ⦃i = mathlib.Algebra.Field.Defs.DivisionRing.to_div_inv_monoid.to_div⦄)
+                    (Rat.cast-nat_cast a) (Rat.cast-nat_cast b)))
+              ((le-div_iff₀ ((Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1 hb)).1 h)
 
-      pub «unfold» : (h : DeleteFar G p r) (s : Finset (Sym2 V))
-          → s ⊆ edge_finset G
-          → El (p (delete_edges G ⟦ s ⟧))
-          → r ≤ ℕ↑ (♯ s)
-      unfolding DeleteFarᵖ
-      «unfold» h = dec h
+        E : (p q : ℚ) → ℚ↑ {R = 𝕜} (# 1 - p * q) ≡ 𝟙 - ℚ↑ p * ℚ↑ q
+        E p q =
+            Rat.cast-sub (# 1) (p * q)
+            ∙ ap (λ (z : 𝕜). ℚ↑ {R = 𝕜} (# 1) - z) (Rat.cast-mul p q)
+            ∙ ap (λ (z : 𝕜). z - ℚ↑ {R = 𝕜} p * ℚ↑ q) (Rat.cast-nat_cast 1 ∙ Nat.cast-one)
 
-    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : Ring 𝕜⦄
-        ⦃o𝕜 : PartialOrder 𝕜⦄ where
-      mod _ ⦃ftV : Fintype (Sym2 V)⦄ {G : SimpleGraph V} ⦃ftG : Fintype (↥ (edge_set G))⦄
-          {p : SimpleGraph V → Ω} {r : 𝕜} where
-        pub iff : DeleteFar G p r ↔ (
-            (H : SimpleGraph V) (i : DecidableRel H.Adj)
-            → H ≤ G
-            → El (p H)
-            → r ≤ ℕ↑ (♯ (edge_finset G))
-                - ℕ↑ (♯ (edge_finset H ⦃ftG = fintype_edge_set H ⦃dG = i⦄⦄)))
-        iff =
-            let instance ccV = Sym2.coded {α = V} in
-            let instance iV = classical_eq {α = V} in
-            let instance iG = classical_rel {r = G.Adj} in
-            (λ h H i.
-                let instance ix = fintype_edge_set H ⦃dG = i⦄ in
-                λ hHG hH.
-                  let m = edge_finset_mono ⦃ftG₂ = ftG⦄ hHG in
-                  rw (Finset.card-sdiff_of_subset m, Nat.cast-sub {R = 𝕜} (Finset.card-le-card m))
-                    at
-                    («unfold» ⦃ftG = ftG⦄ {p = p} {r = r} h _
-                      (Finset.sdiff-subset {t = edge_finset H})
-                      (rw (Finset.coe-sdiff {α = Sym2 V} _, coe-edge_finset G ⦃ftG = ftG⦄,
-                          coe-edge_finset, delete_edges-sdiff-eq_of_le hHG)
-                        hH)),
-              λ h. fold ⦃ftG = ftG⦄ {p = p} {r = r} λ s hs hG.
-                let d : DecidableRel (delete_edges G ⟦ s ⟧).Adj = λ a b.
-                  Adj-decidable_rel_delete_edges {G = G} {s = ⟦ s ⟧}
-                    ⦃dVs = λ a. Finset.decidable_mem' a s⦄ a b in
-                rw (edge_finset-delete_edges ⦃ftG = ftG⦄ _ ⦃ftGs = fintype_edge_set _ ⦃dG = d⦄⦄,
-                    Finset.card-sdiff_of_subset hs, Nat.cast-sub {R = 𝕜} (Finset.card-le-card hs),
-                    sub-sub_cancel {G = 𝕜} _)
-                  at (h _ d (delete_edges-le ⟦ s ⟧) hG))
+        T : (u' v' : 𝕜) → 𝟙 - δ ≤ u' → 𝟙 - δ ≤ v' → 𝟙 - u' * v' ≤ # 2 * δ - δ ^ₙ 2
+        T u' v' hu hv = linarith (over_field 𝕜 ⨾ hu ✕ hv ⨾ h1 ✕ hu ⨾ h1 ✕ hv) (reify terms) found tt
 
-        pub le-card-sub-card :
-            DeleteFar G p r
-            → {H : SimpleGraph V} ⦃dH : DecidableRel H.Adj⦄ → H ≤ G
-            → El (p H)
-            → r ≤ ℕ↑ (♯ (edge_finset G)) - ℕ↑ (♯ (edge_finset H))
-        le-card-sub-card h₁ {H} h₂ h₃ = iff.0 h₁ H _ h₂ h₃
+    -- If `s₂ ⊆ s₁`, `t₂ ⊆ t₁` and they take up all but a `δ`-proportion, then the difference in
+    -- edge densities is at most `# 2 * δ`.
+    pub abs-edge_density-sub-edge_density-le-two-mul :
+        (hδ : 𝟘 ≤ δ) (hscard : (𝟙 - δ) * ℕ↑ (♯ s₁) ≤ ℕ↑ (♯ s₂))
+        (htcard : (𝟙 - δ) * ℕ↑ (♯ t₁) ≤ ℕ↑ (♯ t₂))
+        → ∣ ℚ↑ (edge_density r s₂ t₂) - ℚ↑ (edge_density r s₁ t₁) ∣ ≤ # 2 * δ
+    abs-edge_density-sub-edge_density-le-two-mul hδ hscard htcard =
+        or_elim (lt-or-ge δ 𝟙)
+          (λ h.
+            le_trans (abs-edge_density-sub-edge_density-le-two-mul-sub-sq hδ h hscard htcard)
+              ((sub-le_self_iff _).1 (sq_nonneg δ)))
+          λ h. rw (two-mul δ) (
+            le_trans (abs-sub (ℚ↑ {R = 𝕜} (edge_density r s₂ t₂)) (ℚ↑ (edge_density r s₁ t₁))) (
+              add-le-add
+                (le_trans {a = ∣ ℚ↑ (edge_density r s₂ t₂) ∣}
+                  (rw
+                    (abs_of_nonneg (
+                      via (edge_density_nonneg r s₂ t₂)
+                        (simp (← Rat.nat_cast-le-castᵖ {K = 𝕜}, the (Nat.cast-zero {R = 𝕜})))))
+                    (via (edge_density-le-one r s₂ t₂)
+                      (simp (← Rat.cast-le-nat_castᵖ {K = 𝕜}, the (Nat.cast-one {R = 𝕜})))))
+                  h)
+                (le_trans {a = ∣ ℚ↑ (edge_density r s₁ t₁) ∣}
+                  (rw
+                    (abs_of_nonneg (
+                      via (edge_density_nonneg r s₁ t₁)
+                        (simp (← Rat.nat_cast-le-castᵖ {K = 𝕜}, the (Nat.cast-zero {R = 𝕜})))))
+                    (via (edge_density-le-one r s₁ t₁)
+                      (simp (← Rat.cast-le-nat_castᵖ {K = 𝕜}, the (Nat.cast-one {R = 𝕜})))))
+                  h)))
 
-      mod _ {G : SimpleGraph V} ⦃ftG : Fintype (↥ (edge_set G))⦄ {p : SimpleGraph V → Ω} where
-        pub mono : {r₁ r₂ : 𝕜} (h : DeleteFar G p r₂) (hr : r₁ ≤ r₂) → DeleteFar G p r₁
-        mono h hr = fold λ s hs hG. le_trans hr («unfold» h s hs hG)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃dr : DecidableRel r⦄ where
+    pub swap-mem-interedges_iff : {s t : Finset α} ⦃symmr : Std.Symm r⦄ {x : α × α}
+        → Prod.swap x ∈ interedges r s t ↔ x ∈ interedges r t s
+    swap-mem-interedges_iff {x} = Iff.trans mem-interedges_iff (
+        Iff.trans (λ (a, (b, c)). (b, (a, (Std.Symm.iff {r = r} x.0 x.1).1 c)),
+            λ (b, (a, c)). (a, (b, (Std.Symm.iff {r = r} x.0 x.1).0 c)))
+          (Iff.symm mem-interedges_iff))
 
-        pub le-card-edge_finset :
-            {r : 𝕜} (h : DeleteFar G p r) (hp : El (p ⊥ₒ)) → r ≤ ℕ↑ (♯ (edge_finset G))
-        le-card-edge_finset h hp =
-            «unfold» h (edge_finset G) subset_rfl
-              (rw (coe-edge_finset G, delete_edges-edge_set, sdiff_self) hp)
+    pub mk-mem-interedges_comm : {s t : Finset α} {a b : α} ⦃symmr : Std.Symm r⦄
+        → （ a ， b ） ∈ interedges r s t ↔ （ b ， a ） ∈ interedges r t s
+    mk-mem-interedges_comm = swap-mem-interedges_iff
 
-pub from SimpleGraph use
-    Adj-decidable_rel_delete_incidence_set as SimpleGraph-Adj-decidable_rel_delete_incidence_set
+    pub card-interedges_comm :
+        ⦃symmr : Std.Symm r⦄ (s t : Finset α) → ♯ (interedges r s t) ≡ ♯ (interedges r t s)
+    card-interedges_comm s t =
+        Finset.card_bij (λ x _. Prod.swap x) (λ x. swap-mem-interedges_iff.1)
+          (λ a _ b _. Injective.unfold Prod.swap-Injective a b)
+          λ x h. witness₂ (Prod.swap x) (swap-mem-interedges_iff.1 h) (Prod.swap-swap x)
+
+    pub edge_density_comm :
+        ⦃symmr : Std.Symm r⦄ (s t : Finset α) → edge_density r s t ≡ edge_density r t s
+    unfolding edge_density
+    edge_density_comm s t = rw (mul_comm (ℕ↑ (♯ s)), card-interedges_comm s t)
+
+pub mod SimpleGraph where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ where
+    -- ### Density of a graph
+
+    -- Finset of edges of a relation between two finsets of vertices.
+    unfoldable pub interedges : (s t : Finset α) → Finset (α × α)
+    interedges s t = Rel.interedges G.Adj s t
+
+    -- Density of edges of a graph between two finsets of vertices.
+    unfoldable pub edge_density : Finset α → Finset α → ℚ
+    edge_density s t = Rel.edge_density G.Adj s t
+
+    pub interedges_def :
+        (s t : Finset α) → interedges s t ≡ Finset.filter (λ e. G.Adj e.0 e.1) (s ×ˢᶠ t)
+    unfolding Rel.interedges interedges
+    interedges_def s t = refl
+
+    pub edge_density_def :
+        (s t : Finset α) → edge_density s t ≡ ℕ↑ (♯ (interedges s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t))
+    unfolding Rel.edge_density edge_density interedges
+    edge_density_def s t = refl
+
+    pub card-interedges-div-card :
+        (s t : Finset α) → ℕ↑ (♯ (interedges s t)) / (ℕ↑ (♯ s) * ℕ↑ (♯ t)) ≡ edge_density s t
+    unfolding Rel.edge_density edge_density interedges
+    card-interedges-div-card s t = refl
+
+    pub mem-interedges_iff : {s t : Finset α} {x : α × α}
+        → x ∈ interedges s t ↔ x.0 ∈ s × (x.1 ∈ t × SimpleGraph-Adj G x.0 x.1)
+    unfolding interedges
+    mem-interedges_iff = (λ h. let (a, (b, c)) = Rel.mem-interedges_iff.0 h in (a, (b, c)),
+        λ (a, (b, c)). Rel.mem-interedges_iff.1 (a, (b, c)))
+
+    pub mem-interedges_iffᵖ :
+        {s t : Finset α} {x : α × α} → x ∈ᵖ interedges s t ≡ x.0 ∈ᵖ s ∧ᵖ x.1 ∈ᵖ t ∧ᵖ G.Adj x.0 x.1
+    mem-interedges_iffᵖ {s} {t} {x} = eqv (mem-interedges_iff {s = s} {t = t} {x = x})
+
+    pub mk-mem-interedges_iff : {s t : Finset α} {a b : α}
+        → （ a ， b ） ∈ interedges s t ↔ a ∈ s × (b ∈ t × SimpleGraph-Adj G a b)
+    unfolding interedges
+    mk-mem-interedges_iff = (λ h. let (p, (q, c)) = Rel.mk-mem-interedges_iff.0 h in (p, (q, c)),
+        λ (p, (q, c)). Rel.mk-mem-interedges_iff.1 (p, (q, c)))
+
+    pub interedges-empty_left : (t : Finset α) → interedges ∅ t ≡ ∅
+    unfolding interedges
+    interedges-empty_left t = Rel.interedges-empty_left t
+
+    pub interedges_mono :
+        {s₁ s₂ t₁ t₂ : Finset α} → s₂ ⊆ s₁ → t₂ ⊆ t₁ → interedges s₂ t₂ ⊆ interedges s₁ t₁
+    unfolding interedges
+    interedges_mono h₁ h₂ = Rel.interedges_mono h₁ h₂
+
+    pub interedges-Disjoint_left : {s₁ s₂ : Finset α} (hs : Disjoint s₁ s₂) (t : Finset α)
+        → Disjoint (interedges s₁ t) (interedges s₂ t)
+    unfolding interedges
+    interedges-Disjoint_left hs t = Rel.interedges-Disjoint_left _ hs t
+
+    pub interedges-Disjoint_right : {t₁ t₂ : Finset α} (s : Finset α) (ht : Disjoint t₁ t₂)
+        → Disjoint (interedges s t₁) (interedges s t₂)
+    unfolding interedges
+    interedges-Disjoint_right s ht = Rel.interedges-Disjoint_right _ s ht
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ (G : SimpleGraph α)
+      ⦃dα : DecidableEq α⦄ ⦃dG : DecidableRel G.Adj⦄ where
+    pub interedges-bi_union_left : (s : Finset ι) (t : Finset α) (f : ι → Finset α)
+        → interedges G (Finset.bi_union s f) t ≡ Finset.bi_union s λ a. interedges G (f a) t
+    unfolding interedges
+    interedges-bi_union_left s t f = Rel.interedges-bi_union_left _ s t f
+
+    pub interedges-bi_union_right : (s : Finset α) (t : Finset ι) (f : ι → Finset α)
+        → interedges G s (Finset.bi_union t f) ≡ Finset.bi_union t λ b. interedges G s (f b)
+    unfolding interedges
+    interedges-bi_union_right s t f = Rel.interedges-bi_union_right G.Adj s t f
+
+  pub interedges-bi_union {ℓ₁ ℓ₂ ℓ₃} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
+      (G : SimpleGraph α) ⦃dα : DecidableEq α⦄ ⦃dG : DecidableRel G.Adj⦄ (s : Finset ι)
+      (t : Finset κ) (f : ι → Finset α) (g : κ → Finset α)
+      → interedges G (Finset.bi_union s f) (Finset.bi_union t g)
+        ≡ Finset.bi_union (s ×ˢᶠ t) λ ab. interedges G (f ab.0) (g ab.1)
+  unfolding interedges
+  interedges-bi_union G s t f g = Rel.interedges-bi_union G.Adj s t f g
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (G : SimpleGraph α) ⦃dα : DecidableEq α⦄
+      ⦃dG : DecidableRel G.Adj⦄ {s t : Finset α} where
+    pub card-interedges-add-card-interedges-compl :
+        (h : Disjoint s t) → ♯ (interedges G s t) + ♯ (interedges (G ᶜ) s t) ≡ ♯ s * ♯ t
+    card-interedges-add-card-interedges-compl h = rw (← Finset.card-product, interedges_def G,
+        interedges_def,
+        Finset.filter_congr ⦃dp = λ _. And.decidable⦄ λ x hx. out_iff (enc_iff (
+            and_iff_right {b = El (¬ᵖ G.Adj x.0 x.1)} (
+              Disjoint.forall_ne-Finset h (Finset.mem-product.0 hx).0
+                (Finset.mem-product.0 hx).1))),
+        ← Finset.card-union_of_Disjoint (Finset.Disjoint-filter.1 λ _ _ a b. out_not b a),
+        Finset.filter-union-filter-not-eq {α = α × α} _ _)
+
+    pub edge_density-add-edge_density-compl :
+        (hs : Finset.Nonempty s) (ht : Finset.Nonempty t) (h : Disjoint s t)
+        → edge_density G s t + edge_density (G ᶜ) s t ≡ 𝟙
+    edge_density-add-edge_density-compl hs ht h =
+        let instance i = NeZero.char_zero_one {M = ℚ} in
+        rw (edge_density_def G s t, edge_density_def, ← add-div {K = ℚ} _)
+          ((div-eq-one_iff_eq (ne_of_gt (
+                mul-pos {a = ℕ↑ (♯ s)} {b = ℕ↑ (♯ t)}
+                  (Nat.cast-pos'.1 (Finset.Nonempty.card-pos hs))
+                  (Nat.cast-pos'.1 (Finset.Nonempty.card-pos ht))))).1
+            (via (card-interedges-add-card-interedges-compl h)
+              (simp (← Nat.cast_injᵖ {R = ℚ}, Nat.cast-add {R = ℚ} _, Nat.cast-mul {α = ℚ} _))))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ where
+    pub card-interedges-le-mul : (s t : Finset α) → ♯ (interedges G s t) ≤ ♯ s * ♯ t
+    unfolding interedges
+    card-interedges-le-mul s t = Rel.card-interedges-le-mul G.Adj s t
+
+    pub edge_density_nonneg : (s t : Finset α) → 𝟘 ≤ edge_density G s t
+    unfolding edge_density
+    edge_density_nonneg s t = Rel.edge_density_nonneg G.Adj s t
+
+    pub edge_density-le-one : (s t : Finset α) → edge_density G s t ≤ 𝟙
+    unfolding edge_density
+    edge_density-le-one s t = Rel.edge_density-le-one G.Adj s t
+
+    pub edge_density-empty_left : (t : Finset α) → edge_density G ∅ t ≡ 𝟘
+    unfolding edge_density
+    edge_density-empty_left t = Rel.edge_density-empty_left G.Adj t
+
+    pub edge_density-empty_right : (s : Finset α) → edge_density G s ∅ ≡ 𝟘
+    unfolding edge_density
+    edge_density-empty_right s = Rel.edge_density-empty_right G.Adj s
+
+    pub swap-mem-interedges_iff :
+        {s t : Finset α} {x : α × α} → Prod.swap x ∈ interedges G s t ↔ x ∈ interedges G t s
+    unfolding interedges
+    swap-mem-interedges_iff = Rel.swap-mem-interedges_iff ⦃symmr = symm G⦄
+
+    pub mk-mem-interedges_comm :
+        {s t : Finset α} {a b : α} → （ a ， b ） ∈ interedges G s t ↔ （ b ， a ） ∈ interedges G t s
+    unfolding interedges
+    mk-mem-interedges_comm = Rel.mk-mem-interedges_comm ⦃symmr = symm G⦄
+
+    pub edge_density_comm : (s t : Finset α) → edge_density G s t ≡ edge_density G t s
+    unfolding edge_density
+    edge_density_comm s t = Rel.edge_density_comm ⦃symmr = symm G⦄ s t
 
 -- ── rulesets
-pub ruleset simps = (SimpleGraph.delete_edges-Adj, SimpleGraph.delete_edges-Adjᵖ,
-    SimpleGraph.delete_edges-edge_set, SimpleGraph.delete_edges-le_iff,
-    SimpleGraph.delete_edges-eq-bot, SimpleGraph.delete_edges-sup, SimpleGraph.delete_edges-univ,
-    SimpleGraph.delete_edges-delete_edges, SimpleGraph.delete_edges-eq_self,
-    SimpleGraph.edge_set-delete_edges, SimpleGraph.delete_edges-from_edge_set,
-    SimpleGraph.delete_edges_of_subset-diag_set, SimpleGraph.edge_finset-delete_edges)
-
-pub ruleset unmarked = (SimpleGraph.Adj-decidable_rel_delete_edges)
-
-pub ruleset gcongr = (SimpleGraph.delete_edges_anti, SimpleGraph.delete_edges_mono)
-
-pub ruleset grw_rules = (SimpleGraph.delete_edges_anti, SimpleGraph.delete_edges_mono)
+pub ruleset simps = (Rel.swap-mem-interedges_iff, SimpleGraph.swap-mem-interedges_iff,
+    Rel.interedges-empty_left, Rel.edge_density-empty_right, SimpleGraph.edge_density-empty_right,
+    Rel.edge_density-empty_left, SimpleGraph.edge_density-empty_left,
+    SimpleGraph.interedges-empty_left)

@@ -1,43 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the queue's contracts say, and what its two types own.
-from RattleGenerated.Prelude use ThisTarget
-mod specs ⦃this_target : ThisTarget⦄ where
-from Rattle.std.types use sync-mutex-Leveled-name, sync-mutex-Mutex-name
-from Rattle.tasks.specs.Jobs use Jobs as Predicates
-pub from Rattle.tasks.specs.Jobs use
-    CanRun, DoesJobs, Drains, HasEmptied, IsWorker, Keeps, Spawned, decode_queue
-pub from Rattle.tasks.specs.Panics use CanPanic, NeverPanics
-from Rattle.tasks.specs.Queue use AreNames, pending_definition, queue_definition
-pub from Rattle.tasks.specs.Task use Tasks, drop_trait, items, single_id
-from Rattle.tasks.types use Pending-Ghosts, Pending-name, Queue-Ghosts
-from RattleLanguage.Types use Concrete, Declarations
-pub from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula use Definition
+-- The queue's log. A worker that takes an entry owes that it is done, and can't return until it pays.
+from Prim.Native.Nat use suc, ℕ
+from Rattle.tasks.specs.Jobs use IsIn, Jobs, KeptFrom, depth_of, job_of
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula use Formula, flender, ftracks, ◌⋆◌
+from RattleOwnership.Formula.Binders use fobservation, fsome
 from RattleOwnership.Lifetime use Lifetime
-pub from RattleOwnership.Model use Model
+from RattleOwnership.Model use Model, nil
 
-pub mod Jobs
-pub mod Panics
-pub mod Task
-pub mod Log
-pub mod Workers
-pub mod Queue
+mod _ {𝓁} (jobs : Jobs {𝓁}) (log : ℕ) where
+  -- Its task has returned.
+  abbrev pub IsDone : (entry : Model) → Ends → Type 𝓁
+  IsDone entry π = KeptFrom jobs π (π log) (suc (depth_of entry)) → jobs.IsKept π (job_of entry)
 
-abbrev pub jobs {𝓁} : Queue-Ghosts {𝓁} → Predicates {𝓁}
-jobs ghosts = record { IsReady = ghosts.is_ready; IsKept = ghosts.is_kept }
+  abbrev pub AreDone : (entries : Model) → Ends → Type 𝓁
+  AreDone entries π = (entry : Model) → IsIn entry entries → IsDone entry π
 
-abbrev pub pending {𝓁} :
-    ⦃D : Declarations⦄ → (Self : Concrete) → Lifetime → Pending-Ghosts {𝓁} → Definition {𝓁}
-pending ⦃D⦄ Self a ghosts =
-    let its_jobs : Predicates {𝓁} = record { IsReady = ghosts.is_ready; IsKept = ghosts.is_kept } in
-    pending_definition Self (Tasks D a its_jobs) items ghosts.has_names its_jobs
+  -- The name `tail` ends with the entries that are still to come.
+  abbrev pub IsTail : (tail : ℕ) → Ends → Type 0
+  IsTail tail π = (entry : Model) → IsIn entry (π tail) → IsIn entry (π log)
 
-abbrev pub queue {𝓁} : ⦃D : Declarations⦄ → (Self : Concrete) → Lifetime → Queue-Ghosts {𝓁} → Definition {𝓁}
-queue Self a ghosts = queue_definition Self λ q.
-    sync-mutex-Mutex-name (Pending-name a (record {
-      is_ready = ghosts.is_ready;
-      is_kept = ghosts.is_kept;
-      has_names = AreNames {𝓁} q;
-    })) (sync-mutex-Leveled-name)
+  abbrev pub OthersAreDone : (waiting : Model) (tail : ℕ) → Ends → Type 𝓁
+  OthersAreDone waiting tail π = AreDone waiting π → AreDone (π tail) π → AreDone (π log) π
+
+  -- Each entry so far is waiting, or will be done by the time that κ ends.
+  abbrev pub flog : Lifetime → (waiting : Model) → Formula {𝓁}
+  flog κ waiting = fsome ℕ λ tail.
+      (ftracks tail nil ⋆ ftracks tail nil)
+      ⋆ fobservation (IsTail tail)
+      ⋆ flender 0 κ (fobservation (OthersAreDone waiting tail))

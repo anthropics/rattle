@@ -1,10 +1,11 @@
--- expect: reject [InvalidSignature] W
+-- expect: reject [IllSorted] D
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The live twin of DeadFaceTubeTooManyLambdas: more λs than the recursive field has binders, where the cofibration
--- can hold. The two are refused alike: the grammar of boundary terms does not ask whether a tube can hold
--- (docs/kernel/theory-data.md, 17.3).
-data W : Type 0 where
-  leaf : W
-  node : ({} → W) → W
-  sq   : (i j : 𝕀) → W [i = 0 ↦ hcom 0 1 W [j = 1 ↦ z. node (λ y w. leaf)] leaf]
+-- In a dead position: a dimension used as a term, in a tube on 0 = 1 inside an external argument of a face's term. A
+-- tube's body is a place for a term, and i is a variable of the class of dimensions. Inside an external term it is
+-- the walk that refuses that, before anything is typed, and it does not ask whether a face can hold
+-- (docs/kernel/raw-terms.md, section 6).
+-- DeadTubeInFaceArgumentLive has the same text in a live position.
+data D : Type 0 where
+  c0 : {} → D
+  c1 : (i : 𝕀) → D [i = 0 ↦ c0 (hcom 0 1 {} [0 = 1 ↦ z. i] (record {}))]

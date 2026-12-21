@@ -1,13 +1,16 @@
 -- expect: accept
--- theory: G8, G5, M4
+-- theory: G8, G5
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G8 at a declaration with two level parameters, at their ⊔.
+-- docs/kernel/theory-data.md, row G8: "With no face the hcom is not there". A path constructor
+-- without faces is rebuilt like a point constructor.
 
-data Two {u v} (A : Type u) (B : A → Type v) : Type (u ⊔ v) where
-  two : (a : A) → B a → Two A B
+data Tr (A : Type 0) : Type 0 where
+  inc : A → Tr A
+  sq : (x y : Tr A) (i : 𝕀) → Tr A [i = 0 ↦ x | i = 1 ↦ y]
+  ln : (a : A) (i : 𝕀) → Tr A
+  half : (a : A) (i : 𝕀) → Tr A [i = 0 ↦ inc a]
 
-row {u v} : (A : 𝕀 → Type u) (B : (z : 𝕀) → A z → Type v) (r s : 𝕀) (a : A r) (b : B r a) → Path
-  (Two {u, v} (A s) (B s)) (coe r s (z. Two {u, v} (A z) (B z)) (two a b))
-  (two (coe r s (z. A z) a) (coe r s (z. B z (coe r z (w. A w) a)) b))
-row = λ A B (r s : 𝕀) a b. ⟨_⟩ coe r s (z. Two {u, v} (A z) (B z)) (two a b)
+row : (A : 𝕀 → Type 0) (r s : 𝕀) (a : A r) (i : 𝕀) → Path (Tr (A s))
+  (coe r s (z. Tr (A z)) (ln (A r) a i)) (ln (A s) (coe r s (z. A z) a) i)
+row = λ A (r s : 𝕀) a (i : 𝕀). ⟨_⟩ coe r s (z. Tr (A z)) (ln (A r) a i)

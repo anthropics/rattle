@@ -1,258 +1,173 @@
-rust-lang/libm as a whole is available for use under the MIT license:
+-- origin: FreeBSD /usr/src/lib/msun/src/e_logf.c
+--
+-- Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
+--
+-- ====================================================
+-- Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+--
+-- Developed at SunPro, a Sun Microsystems, Inc. business.
+-- Permission to use, copy, modify, and distribute this
+-- software is freely granted, provided that this notice
+-- is preserved.
+-- ====================================================
+-- Modified by Anthropic, 2026-12-14
 
-------------------------------------------------------------------------------
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+-- What `pairs.rt`, `usual.rt` and `edges.rt`, in `lanes`, compute in one lane.
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Numbers.Elementary.Lanes use Relation
+from Rattle.core.specs.Numbers.Elementary.Models.Floats use Each, abs, flag, from_bits, mul_add
+from Rattle.core.specs.Numbers.Elementary.Models.Four use lane
+from Rattle.core.specs.Numbers.Simd use f32, u32
+from RattleIeee.Bits use of_bits, to_bits
+from RattleIeee.Float use Float, binary32, canonicalize, neg
+from RattleIntegers.Integer use ℤ
+pub from native.Bits use test_bit
+from std.Bool use Bool, cond, not, true, ◌||◌
+from std.List use List
+from std.Path use ◌≡◌
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+abbrev pub AreRight : (count : ℕ) → Relation → (x values : List Float) (sure : List ℤ) → Type 0
+AreRight count Holds x values sure =
+    Each count λ i. flag sure i ≡ true → Holds (lane x i) (lane values i)
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-------------------------------------------------------------------------------
+abbrev pub AreRightAt : (count : ℕ) → Relation → (x values : List Float) (bits : ℕ) → Type 0
+AreRightAt count Holds x values bits =
+    Each count λ i. test_bit bits i ≡ true → Holds (lane x i) (lane values i)
 
-As a contributor, you agree that your code can be used under either the MIT
-license or the Apache-2.0 license:
+abbrev pub Test : Type 0
+Test = Float → Bool
 
-------------------------------------------------------------------------------
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+abbrev pub AreOnly : (count : ℕ) (test : Test) (x : List Float) (flags : List ℤ) → Type 0
+AreOnly count test x flags = Each count λ i. flag flags i ≡ true → test (lane x i) ≡ true
 
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+abbrev pub Where : (test : Test) → Relation → Relation
+Where test Holds x result = test x ≡ true → Holds x result
 
-   1. Definitions.
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+abbrev pub ◌+◌ : Float → Float → Float
+◌+◌ = f32.add
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+abbrev pub ◌-◌ : Float → Float → Float
+◌-◌ = f32.sub
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
+abbrev pub ◌*◌ : Float → Float → Float
+◌*◌ = f32.mul
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+abbrev pub ◌/◌ : Float → Float → Float
+◌/◌ = f32.div
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+-- A literal, by its bits.
+abbrev pub lit : ℕ → Float
+lit = of_bits binary32
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+abbrev pub Pair : Type 0
+Pair = Float × Float
 
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+abbrev pub Guess : Type 0
+Guess = Float × Bool
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+abbrev pub mul_add_exactly : (a b c : Float) → Pair
+mul_add_exactly a b c = let high = mul_add a b c in (high, mul_add a b (c - high))
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+abbrev pub quadratic : (x a b c : Float) → Float
+quadratic x a b c = mul_add x (mul_add x (canonicalize c) (canonicalize b)) (canonicalize a)
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
+abbrev pub cubic : (x a b c d : Float) → Float
+cubic x a b c d = mul_add x (quadratic x b c d) (canonicalize a)
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+abbrev pub bracketed : (x factor least most low : Float) → Guess
+bracketed x factor least most low =
+    let values = mul_add x factor (mul_add x (canonicalize most) low) in
+    (values, f32.eq values (mul_add x factor (mul_add x (canonicalize least) low)))
 
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+abbrev pub nudged : Float → Float
+nudged x = x + lit 0x17800000
 
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+-- ---- Exponentials
 
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
+abbrev pub usual_exp : Test
+usual_exp x = f32.le (abs (canonicalize x)) (lit 0x42ab0000)
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+abbrev pub usual_exp2 : Test
+usual_exp2 x = f32.le (abs (canonicalize x)) (lit 0x42f60000)
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+abbrev pub line_at : (rest rate : Float) → Float × Float
+line_at rest rate =
+    let line = mul_add rest (canonicalize rate) (lit 0x3f3446ec) in (line, lit 0x3f3446ec - line)
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+unfoldable pub small_exp : (line back lost : Float) → Guess
+small_exp line back lost =
+    let moved = line - lit 0x3ecb5a0a in
+    let factor = mul_add_exactly moved moved (lit 0x3f1d9e37) in
+    let side = mul_add back back (lit 0xbc3d3e56) in
+    let later =
+      mul_add side side (lit 0xb8916240)
+      / cubic line (lit 0x40160519) (lit 0xbf5e63f9) (lit 0x3d129af8) (lit 0x3c420342) in
+    let most = mul_add line (mul_add factor.0 lost factor.1) later in
+    let values = mul_add line factor.0 most in
+    (values, f32.eq values (mul_add line factor.0 (most - lit 0x2e900939)))
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+abbrev pub biased : Float
+biased = lit 0x4b400080
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
+-- Each of these two gives `shifted` and the guess that is to be doubled.
+abbrev pub exp : Float → Float × Guess
+exp x =
+    let shifted = mul_add (nudged x) (lit 0x3fb8aa3b) biased in
+    let twos = shifted - biased in
+    let rest = mul_add twos (lit 0xbf317218) (nudged x) in
+    let it = line_at rest (lit 0x3ee0161a) in
+    (shifted,
+      small_exp it.0 it.1 (mul_add twos (lit 0x3102e308) (mul_add it.1 (lit 0x40123ab7) rest)))
 
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
+abbrev pub exp2 : Float → Float × Guess
+exp2 x =
+    let shifted = nudged x + biased in
+    let rest = nudged x - (shifted - biased) in
+    let it = line_at rest (lit 0x3e9b5327) in
+    let octaves = mul_add it.1 (lit 0x4052f6e1) rest in
+    (shifted, small_exp it.0 it.1 (mul_add octaves (lit 0x3f317218) (it.1 * lit 0xb38332a1)))
 
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
+abbrev pub doubled : (power : Guess) (exponent : ℕ) → Guess
+doubled power exponent = (power.0 * from_bits (u32.shl exponent 23), power.1)
 
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
+abbrev pub saturated : (x least most : Float) → Guess
+saturated x least most =
+    let vanishes = f32.le x (canonicalize least) in
+    (cond vanishes (lit 0) (x + lit 0x7f800000), vanishes || not (f32.le x (canonicalize most)))
 
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
+-- ---- Logarithms
 
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
+abbrev pub usual_logarithm : Test
+usual_logarithm x = u32.lt (u32.add (to_bits binary32 x) 0xff800000) 0x7f000000
 
-   END OF TERMS AND CONDITIONS
+unfoldable pub wide_ln : (whole m ln_base : Float) → Pair × Float
+wide_ln whole m ln_base =
+    let gap = lit 0x3f800000 - m in
+    let s = gap / (m + lit 0x3f800000) in
+    let remainder = mul_add s gap (mul_add s (lit 0xc0000000) gap) in
+    let lost = remainder / mul_add s (canonicalize ln_base) (canonicalize (neg ln_base)) in
+    let inner = mul_add_exactly s s (lit 0x403d5a8e) in
+    let outer = mul_add_exactly s inner.0 whole in
+    let moved = mul_add s s (lit 0x36c32586) in
+    let later =
+      mul_add moved
+        (cubic moved (lit 0xbc61edb6) (lit 0x3f177b7c) (lit 0x3ed82469) (lit 0x3eb29a18)) inner.1 in
+    ((outer.0, mul_add s later outer.1), lost)
 
-   APPENDIX: How to apply the Apache License to your work.
+abbrev pub scaled : Pair × Float → (factor least most : Float) → Guess
+scaled x factor least most =
+    bracketed x.0.0 (canonicalize factor) least most (mul_add x.0.1 (canonicalize factor) x.1)
 
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
+abbrev pub logarithm : (x : ℕ) (ln_base factor least most : Float) → Guess
+logarithm x ln_base factor least most =
+    let shifted = u32.add x 0x4afb0d in
+    let twos = from_bits (u32.add (u32.shr shifted 23) 0x4b3fff81) in
+    let m = from_bits (u32.add (u32.and shifted 0x7fffff) 0x3f3504f3) in
+    scaled (wide_ln (mul_add twos (lit 0xbf834000) (lit 0x4b44e000)) m ln_base) factor least most
 
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
+-- ---- Angles
 
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-------------------------------------------------------------------------------
-
-This Rust library contains the following copyrights:
-
-    Copyright (c) 2018 Jorge Aparicio
-
-Portions of this software are derived from third-party works licensed under
-terms compatible with the above MIT license:
-
-* musl libc https://www.musl-libc.org/. This library contains the following
-  copyright:
-
-      Copyright © 2005-2020 Rich Felker, et al.
-
-* The CORE-MATH project https://core-math.gitlabpages.inria.fr/. CORE-MATH
-  routines are available under the MIT license on a per-file basis.
-
-The musl libc COPYRIGHT file also includes the following notice relevant to
-math portions of the library:
-
-------------------------------------------------------------------------------
-Much of the math library code (src/math/* and src/complex/*) is
-Copyright © 1993,2004 Sun Microsystems or
-Copyright © 2003-2011 David Schultz or
-Copyright © 2003-2009 Steven G. Kargl or
-Copyright © 2003-2009 Bruce D. Evans or
-Copyright © 2008 Stephen L. Moshier or
-Copyright © 2017-2018 Arm Limited
-and labelled as such in comments in the individual source files. All
-have been licensed under extremely permissive terms.
-------------------------------------------------------------------------------
-
-Copyright notices are retained in src/* files where relevant.
+abbrev pub usual_wave : Test
+usual_wave x = f32.le (abs (canonicalize x)) (lit 0x513a43b7)

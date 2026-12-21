@@ -1,193 +1,402 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Casts of two words to a float.
+-- Operators whose results have two parts.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.machine.types use Float, Size
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp, Cond
-from Rattle.o3_rules.specs.Lemmas.Floats.Instructions use from_signed
-from Rattle.o3_rules.specs.Lemmas.Floats.Signs use whole_or
-from Rattle.o3_tracking.specs.Floats use format_for, signed_to_float
-from Rattle.o3_words.specs.Lemmas.Long.Division.Lines use
-    difference_is, moves_up, narrow_pick, or_zero, same_power, splits_word, wide_pick, zeros
-from Rattle.o3_words.specs.Lemmas.Long.Division.Signs use magnitude_is, own_sign, unsigned
-from Rattle.o3_words.specs.Lemmas.Long.Parts use long_bits, long_type
-from Rattle.o3_words.specs.Lemmas.Long.Shifts use left_words, shifts_right
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌, ◌≤◌
+from Rattle.machine.types use Size
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use BinOp
+from Rattle.mir.specs.Meaning use wide_op_of
+from Rattle.mir.types use operator-WideOp as WideOp
+from Rattle.o3_tracking.specs.Numbers use IsNumberOf
+use Rattle.o3_tracking.specs.Operations
+from Rattle.o3_words.specs.Lemmas.Common use never_true
+from Rattle.o3_words.specs.Lemmas.Integers use
+    Encodes, Fits, Kind, as_u64, as_u8, bits_for, encodes, int_for, to_bits-wrap, type_for
+from Rattle.o3_words.specs.Lemmas.Long.Parts use
+    AreWords, IsInRange, floor_bits, if_integer, long_bits, low_bits, split_bits, upper, widened,
+    word_kind
+from Rattle.o3_words.specs.Lemmas.Long.Sums use adds
+use Rattle.o3_words.specs.Lemmas.Saturating
+from Rattle.o3_words.specs.Lemmas.Saturating use
+    Detects, IsSum, difference_is_detected, is_sum, product_is_detected, signed_high_word,
+    sum_is_detected, unsigned_high_word
+from Rattle.o3_words.specs.Lemmas.Wrapping use Wraps, add_wraps, mul_wraps, sub_wraps
 use Rattle.o3_words.specs.Long
-from Rattle.o3_words.specs.Long use excess, halves, scaled, split, to_float, to_odd
-from Rattle.o3_words.specs.Words use whole
-from Rattle.x64_refinement.specs.Internal.Number.Float use fraction_bits
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatValues use IsResult
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.RoundingToOdd use RoundsToOdd, scales_up
-from RattleIeee.Convert use of_int
-from RattleIeee.Round use round
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLanguage.Value use fits
-from RattleLemmas.Widths use to_ℤ, w64
-from RattleLemmas.Words use truncate
-from native.Bits use bit_laws, two-pow-pos
-from native.Bool use eqb
-from native.Decide use dec_lt
-from native.Nat use
-    div-add-mod', div-lt_iff_lt-mul, le-div_iff_mul-le, lt_of_mul-lt-mul_right, mul-le-mul_right,
-    pow-add
-from std.Bool use Bool, cond, false, true
-from std.Logic use inl, inr
-from std.Path use ap, ap₂, refl, subst, ◌∙◌, ◌≡◌
+from Rattle.o3_words.specs.Long use Halves, halves, split
+use Rattle.o3_words.specs.Words
+from RattleIntegers.Integer use negative_part, negsuc, pos, positive_part, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
+from RattleIntegers.Proofs.Integer use eq_of_parts, one_part_zero
+from RattleIntegers.Proofs.Modulo use modulo-lt
+use RattleLanguage.Operators
+from RattleLanguage.Operators use as_integer, int_wide, wide_values
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Value use fits-from_bits, fits_iff, to_bits-lt
+from RattleLanguage.Value use Value, fits, max_value, min_value, width
+from RattleLemmas.Widths use of_bool
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, subst, subst⁻¹, subst₂, sym, ◌∙◌, ◌≡◌
 
--- Shifting by `e` leaves 63 bits, or all if there are fewer.
-abbrev Leaves : (m e : ℕ) → Type 0
-Leaves m e = (e ≤ 65) × (m / 2 ^ e < 2 ^ 63) × (0 < e → 2 ^ 62 ≤ m / 2 ^ e)
+-- Each part is in the low bytes of a word.
+pub record HasParts (first_size second_size : ℕ) (it : Halves) (first second : Value) : Type 0 where
+  pub are_words : AreWords it
+  pub has_first : IsNumberOf (it.low % 256 ^ first_size) first
+  pub has_second : IsNumberOf (it.high % 256 ^ second_size) second
 
-top_bit : (m : ℕ) → m < 2 ^ 64 → whole BinOp.Shr m 63 ≡ m / 2 ^ 63
+-- Unless the result is undefined.
+abbrev pub AreParts : (first_size second_size : ℕ) → Halves → Option (List Value) → Type 0
+AreParts _ _ _ none = Unit
+AreParts first_size second_size it (some [ first, second ]) =
+    HasParts first_size second_size it first second
+AreParts _ _ _ _ = ⊥
+
+pub record IsOperand (word : ℕ) (value : Value) : Type 0 where
+  pub is_number : IsNumberOf word value
+  pub is_in_range : IsInRange value
+
+abbrev pub AreNumbersOf : List ℕ → List Value → Type 0
+AreNumbersOf [] [] = Unit
+AreNumbersOf (word ∷ words) (value ∷ values) = IsOperand word value × AreNumbersOf words values
+AreNumbersOf _ _ = ⊥
+
+abbrev pub size_of : Kind → ℕ
+size_of kind = Words.bytes_in (int_for kind).width
+
+-- ## Overflow
+
+abbrev IsFlagged : Kind → Halves → ℤ → Type 0
+IsFlagged kind it c =
+    (it.low ≡ bits_for kind c) × (it.high ≡ of_bool (not (fits (type_for kind) c)))
+
+flagged_parts : (kind : Kind) (it : Halves) (c : ℤ)
+    → IsFlagged kind it c
+    → AreParts (size_of kind) 1 it (Operators.with_overflow (type_for kind) c)
+flagged_parts as_u8 it c holds =
+    grind_qf only (holds, to_bits-lt (type_for as_u8) c, to_bits-wrap (type_for as_u8) c)
+flagged_parts kind it c holds =
+    grind_qf only (holds, to_bits-lt (type_for kind) c, to_bits-wrap (type_for kind) c)
+
+abbrev carried : Bool → ℤ
+carried carry = pos (cond carry 1 0)
+
+carry_bits : (kind : Kind) (carry : Bool)
+    → Fits kind (carried carry) × (of_bool carry ≡ bits_for kind (carried carry))
+carry_bits as_u8 true = (refl, refl)
+carry_bits _ true = (refl, refl)
+carry_bits as_u8 false = (refl, refl)
+carry_bits _ false = (refl, refl)
+
+either_flag : (signed first second : Bool)
+    → (signed ≡ false → first && second ≡ false)
+    → Words.whole (cond signed BinOp.Xor BinOp.Or) (of_bool first) (of_bool second)
+      ≡ of_bool (cond first (not second) second)
 unfolding bin
-top_bit _ is_word = omega only is_word
+either_flag false true true never = never_true (sym (never refl))
+either_flag true true true _ = refl
+either_flag true true false _ = refl
+either_flag false true false _ = refl
+either_flag true false true _ = refl
+either_flag false false true _ = refl
+either_flag true false false _ = refl
+either_flag false false false _ = refl
 
-narrow_leaves : (m : ℕ) → m < 2 ^ 64 → Leaves m (m / 2 ^ 63)
-narrow_leaves m is_word = elim (dec_lt m (2 ^ 63)) [
-  | yes is_short ↦
-      let none_over : m / 2 ^ 63 ≡ 0 = omega only is_short in rw none_over (omega only is_short)
-  | no is_full ↦
-      let one_over : m / 2 ^ 63 ≡ 1 = omega only (is_full, is_word) in
-      rw one_over (omega only (is_full, is_word))
-]
+-- A second overflow can only undo the first, and only if there are negative numbers.
+abbrev OverflowsOnce : Kind → (first again whole : ℤ) → Type 0
+OverflowsOnce kind first again whole =
+    let overflows : ℤ → Bool = λ it. not (fits (type_for kind) it) in
+    (cond (overflows first) (not (overflows again)) (overflows again) ≡ overflows whole)
+    × (negative_part (min_value (type_for kind)) ≡ 0 → overflows first && overflows again ≡ false)
 
-wide_leaves : (m : ℕ) → 2 ^ 64 ≤ m → m < 2 ^ 128 → Leaves m (65 - zeros (m / 2 ^ 64))
-wide_leaves m is_two is_long =
-    let high = m / 2 ^ 64 in
-    let places = zeros high in
-    let (is_short, at_top, fits) = moves_up high (omega only is_two) (omega only is_long) in
-    let unit = 2 ^ (64 - places) in
-    let word = splits_word places is_short in
-    let twice : 2 ^ (65 - places) ≡ 2 ^ 1 * unit =
-      same_power (65 - places) (1 + (64 - places)) (omega only is_short)
-      ∙ pow-add 2 1 (64 - places) in
-    let less : high < unit =
-      lt_of_mul-lt-mul_right (2 ^ places) {m = high} {n = unit} (omega only (fits, word)) in
-    let moved : high * 2 ^ 64 ≡ high * (unit * 2 ^ places) = ap (λ it. high * it) word in
-    (omega only, (div-lt_iff_lt-mul (two-pow-pos (65 - places))).1 (omega only (less, twice)),
-      λ _.
-        (le-div_iff_mul-le (two-pow-pos (65 - places))).1
-          (omega only (mul-le-mul_right unit at_top, moved, twice)))
+-- A type's range is from `-low` to `high`.
+mod _ (low high : ℕ) where
+  abbrev IsWithin : ℤ → Type 0
+  IsWithin a = (negative_part a ≤ low) × (positive_part a ≤ high)
 
-leaves : (m : ℕ) → m < 2 ^ 128 → Leaves m (excess (split m))
-unfolding excess
-leaves m is_long = elim (dec_lt m (2 ^ 64)) [
-  | yes is_word ↦
-      let same : m % 2 ^ 64 ≡ m = omega only is_word in
-      rw (narrow_pick (split m) _ _ (omega only is_word), same, top_bit m is_word)
-        (narrow_leaves m is_word)
-  | no is_two ↦
-      let (is_short, _, _) = moves_up (m / 2 ^ 64) (omega only is_two) (omega only is_long) in
-      rw (wide_pick (split m) _ _ (omega only is_two) (omega only is_long),
-          difference_is 65 (zeros (m / 2 ^ 64)) (omega only is_short) (omega only))
-        (wide_leaves m (omega only is_two) is_long)
-]
+  abbrev WrapsTo : (exact wrapped : ℤ) → Type 0
+  WrapsTo exact wrapped =
+      let size = pos (low + high + 1) in
+      IsWithin wrapped
+      × (IsSum wrapped (pos 0) exact ⊎ IsSum wrapped size exact ⊎ IsSum exact size wrapped)
 
-differ : (a b : ℕ)
-    → a < 2 ^ 128
-    → b < 2 ^ 128
-    → Long.compare Cond.Ne Cond.Ne (split a) (split b) ≡ cond (eqb a b) 0 1
-unfolding compare
-differ _ _ first second = grind_qf only (first, second)
+  overflows_once_within : (is_in : ℤ → Bool) (carry : Bool) (a b first wrapped again whole : ℤ)
+      → ((it : ℤ) → (is_in it ≡ true) ↔ IsWithin it)
+      → IsWithin a × IsWithin b
+      → (IsSum a b first × IsSum wrapped (carried carry) again × IsSum first (carried carry) whole)
+        ⊎ (IsSum first b a
+            × IsSum again (carried carry) wrapped
+            × IsSum whole (carried carry) first)
+      → WrapsTo first wrapped
+      → (cond (not (is_in first)) (not (not (is_in again))) (not (is_in again)) ≡ not (is_in whole))
+        × (low ≡ 0 → not (is_in first) && not (is_in again) ≡ false)
+  overflows_once_within is_in carry a b first wrapped again whole tests operands sums wraps =
+      grind_qf only (tests first, tests again, tests whole, operands, sums, wraps,
+        one_part_zero first, one_part_zero again, one_part_zero whole)
 
-with_one : (q : ℕ) → q < 2 ^ 63 → whole BinOp.Or q 1 ≡ q / 2 * 2 + 1
-with_one q is_short = whole_or q 1 (omega only is_short) (omega only) ∙ grind only bit_laws
+abbrev lowest : Kind → ℕ
+lowest kind = negative_part (min_value (type_for kind))
 
-rounds_to_odd :
-    (m e : ℕ) → m < 2 ^ 128 → Leaves m e → RoundsToOdd (m / 2 ^ e) (m % 2 ^ e) (to_odd (split m) e)
-unfolding to_odd
-rounds_to_odd m e is_long (is_few, is_short, _) =
-    let q = m / 2 ^ e in
-    let parts = div-add-mod' m (2 ^ e) in
-    let amount : e % 128 ≡ e = omega only is_few in
-    let kept : Long.shift_right false (split m) e ≡ split q =
-      ap (λ it. Long.shift_right false (split it) e) {y = m % 2 ^ 128} (omega only is_long)
-      ∙ shifts_right false (pos m) e e (grind_qf only is_long) amount
-      ∙ ap split (omega only is_short) in
-    let back : Long.shift_left (split q) e ≡ split (q * 2 ^ e) =
-      left_words q e e amount (omega only is_short) ∙ ap split (omega only (parts, is_long)) in
-    let low : q % 2 ^ 64 ≡ q = omega only is_short in
-    let odd : whole BinOp.Or (Long.shift_right false (split m) e).low (
-          Long.compare Cond.Ne Cond.Ne (Long.shift_left (Long.shift_right false (split m) e) e)
-            (split m))
-        ≡ whole BinOp.Or q (cond (eqb (q * 2 ^ e) m) 0 1) =
-      ap
-        (λ (it : Long.Halves).
-          whole BinOp.Or it.low (Long.compare Cond.Ne Cond.Ne (Long.shift_left it e) (split m)))
-        kept
-      ∙ ap (λ it. whole BinOp.Or (q % 2 ^ 64) (Long.compare Cond.Ne Cond.Ne it (split m))) back
-      ∙ ap₂ (whole BinOp.Or) low (differ (q * 2 ^ e) m (omega only (parts, is_long)) is_long) in
-    elim (dec_lt 0 (m % 2 ^ e)) [
-      | yes is_lost ↦
-          let test : eqb (q * 2 ^ e) m ≡ false = grind_qf only (parts, is_lost) in
-          inr (is_lost, odd ∙ rw test (with_one q is_short))
-      | no is_exact ↦
-          let test : eqb (q * 2 ^ e) m ≡ true = grind_qf only (parts, is_exact) in
-          inl (omega only is_exact, odd ∙ rw test (or_zero q (omega only is_short)))
-    ]
+abbrev highest : Kind → ℕ
+highest kind = positive_part (max_value (type_for kind))
 
-adds_exponent : (f : Float) (short e : ℕ) (x : _)
-    → e ≤ 65
-    → IsResult
-        (format_for f)
-        (signed_to_float f Size.S64 short + e * 2 ^ fraction_bits (format_for f))
-        x
-    → IsResult (format_for f) (scaled f short e) x
-unfolding scaled bin
-adds_exponent Float.F32 short e x is_few it =
-    subst (λ word. IsResult (format_for Float.F32) word x) (omega only (is_few, it.is_small)) it
-adds_exponent Float.F64 short e x is_few it =
-    subst (λ word. IsResult (format_for Float.F64) word x) (omega only (is_few, it.is_small)) it
+wraps_once : (kind : Kind) (exact wrapped : ℤ)
+    → IsWithin (2 * lowest kind + highest kind) (lowest kind + 2 * highest kind) exact
+    → Encodes kind (bits_for kind exact) wrapped
+    → WrapsTo (lowest kind) (highest kind) exact wrapped
+wraps_once kind (pos m) wrapped is_near is_wrapped = grind_qf
+wraps_once kind (negsuc m) wrapped is_near is_wrapped = grind_qf
 
--- The word that is converted reads as the odd number, with this sign.
-converts : (f : Float) (sign : Bool) (m short : ℕ)
-    → m < 2 ^ 128
-    → let odd = to_odd (split m) (excess (split m)) in
-      (odd < 2 ^ 63
-        → (0 < m → 0 < odd)
-        → of_int (format_for f) (to_ℤ w64 (truncate w64 short)) ≡ round (format_for f) sign odd 1)
-      → IsResult (format_for f) (scaled f short (excess (split m))) (round (format_for f) sign m 1)
-converts f sign m short is_long reads =
-    let e = excess (split m) in
-    let it = leaves m is_long in
-    let is_odd = rounds_to_odd m e is_long it in
-    let read =
-      reads (omega only (is_odd, it.1))
-        λ is_positive. grind_qf only (is_positive, is_odd, div-add-mod' m (2 ^ e)) in
-    adds_exponent f short e _ it.0 (
-      scales_up (format_for f) sign m e _ _ is_long it.2 is_odd
-        (subst (IsResult (format_for f) _) read (from_signed f Size.S64 short)))
+sum_overflows_once : (kind : Kind) (carry : Bool) (a b first wrapped again whole : ℤ)
+    → Fits kind a
+    → Fits kind b
+    → IsSum a b first
+    → Encodes kind (bits_for kind first) wrapped
+    → IsSum wrapped (carried carry) again
+    → IsSum first (carried carry) whole
+    → OverflowsOnce kind first again whole
+sum_overflows_once kind carry a b first wrapped again whole a_fits b_fits is_first is_wrapped
+      is_again is_whole =
+    let tests = fits_iff (type_for kind) in
+    overflows_once_within (lowest kind) (highest kind) (fits (type_for kind)) carry a b first
+      wrapped again whole tests ((tests a).0 a_fits, (tests b).0 b_fits)
+      (inl (is_first, is_again, is_whole))
+      (wraps_once kind first wrapped
+        (omega only ((tests a).0 a_fits, (tests b).0 b_fits, is_first, one_part_zero first))
+        is_wrapped)
 
-reads_positive : (x : ℕ) → x < 2 ^ 63 → to_ℤ w64 (truncate w64 x) ≡ pos x
-reads_positive x is_small = grind_qf
+difference_overflows_once : (kind : Kind) (carry : Bool) (a b first wrapped again whole : ℤ)
+    → Fits kind a
+    → Fits kind b
+    → IsSum first b a
+    → Encodes kind (bits_for kind first) wrapped
+    → IsSum again (carried carry) wrapped
+    → IsSum whole (carried carry) first
+    → OverflowsOnce kind first again whole
+difference_overflows_once kind carry a b first wrapped again whole a_fits b_fits is_first is_wrapped
+      is_again is_whole =
+    let tests = fits_iff (type_for kind) in
+    overflows_once_within (lowest kind) (highest kind) (fits (type_for kind)) carry a b first
+      wrapped again whole tests ((tests a).0 a_fits, (tests b).0 b_fits)
+      (inr (is_first, is_again, is_whole))
+      (wraps_once kind first wrapped
+        (omega only ((tests a).0 a_fits, (tests b).0 b_fits, is_first, one_part_zero first))
+        is_wrapped)
 
-reads_negative :
-    (x : ℕ) → 0 < x → x < 2 ^ 63 → to_ℤ w64 (truncate w64 (whole BinOp.Sub 0 x)) ≡ negsuc (x - 1)
+mod _ (kind : Kind) (c : ℤ) where
+  abbrev wrapped : ℤ
+  wrapped = Operators.wrap (type_for kind) c
+
+  wrapped_fits : Fits kind wrapped
+  wrapped_fits = fits-from_bits (type_for kind) (bits_for kind c) (to_bits-lt (type_for kind) c)
+
+  encodes_wrapped : Encodes kind (bits_for kind c) wrapped
+  encodes_wrapped =
+      subst (λ it. Encodes kind it wrapped) (to_bits-wrap (type_for kind) c)
+        (encodes kind wrapped wrapped_fits)
+
+mod _ (operator : BinOp) (f : ℤ → ℤ → ℤ) (detects : Detects operator f) (kind : Kind) (a b : ℤ)
+    (a_fits : Fits kind a) (b_fits : Fits kind b) where
+  abbrev first : Halves
+  first = Long.overflowing (int_for kind) operator (bits_for kind a) (bits_for kind b)
+
+  flags : IsFlagged kind first (f a b)
+  flags = let it = detects kind a b a_fits b_fits in (it.0, ap of_bool it.1)
+
+  flags_with_carry : (carry : Bool)
+      → Wraps operator f
+      → OverflowsOnce kind
+          (f a b)
+          (f (wrapped kind (f a b)) (carried carry))
+          (f (f a b) (carried carry))
+      → IsFlagged kind
+          (Long.carrying (int_for kind) operator first (of_bool carry))
+          (f (f a b) (carried carry))
+  flags_with_carry carry wraps once =
+      let middle = wrapped kind (f a b) in
+      let extra = carried carry in
+      let same = to_bits-wrap (type_for kind) (f a b) in
+      let second =
+        ap₂ (Long.overflowing (int_for kind) operator) (flags.0 ∙ sym same)
+          (carry_bits kind carry).1 in
+      let it = detects kind middle extra (wrapped_fits kind (f a b)) (carry_bits kind carry).0 in
+      (ap (λ (own : Halves). own.low) second
+          ∙ it.0
+          ∙ sym (wraps kind middle extra)
+          ∙ ap (λ x. Words.wrapping (int_for kind) operator x (bits_for kind extra)) same
+          ∙ wraps kind (f a b) extra,
+        ap₂ (Words.whole (cond (int_for kind).signed BinOp.Xor BinOp.Or)) flags.1
+            (ap (λ (own : Halves). own.high) second ∙ ap of_bool it.1)
+          ∙ either_flag _ _ _ (λ is_unsigned. once.1 (grind_qf only is_unsigned))
+          ∙ ap of_bool once.0)
+
+-- ## Products
+
+in_a_word : (kind : Kind) (a : ℤ) → Fits kind a → Fits (word_kind (int_for kind).signed) a
+in_a_word as_u8 a a_fits = grind_qf
+in_a_word _ a a_fits = grind_qf
+
+high_word : (signed : Bool) (a b : ℤ)
+    → Fits (word_kind signed) a
+    → Fits (word_kind signed) b
+    → Words.high_product signed (bits_for as_u64 a) (bits_for as_u64 b)
+      ≡ bits_for as_u64 (upper (a *ℤ b))
+high_word true = signed_high_word
+high_word false = unsigned_high_word
+
+whole_product : (kind : Kind) (a b : ℤ)
+    → Fits kind a
+    → Fits kind b
+    → Long.product (int_for kind) (bits_for kind a) (bits_for kind b) ≡ split (long_bits (a *ℤ b))
+whole_product kind a b a_fits b_fits =
+    let signed = (int_for kind).signed in
+    ap₂ (λ x y. halves (Operations.whole BinOp.Mul x y) (Words.high_product signed x y))
+      (Saturating.widened kind a a_fits) (Saturating.widened kind b b_fits)
+    ∙ ap₂ halves (mul_wraps as_u64 a b)
+        (high_word signed a b (in_a_word kind a a_fits) (in_a_word kind b b_fits))
+    ∙ sym (split_bits (a *ℤ b))
+
+adds_one : (kind : Kind) (total : Halves) (sum c : ℤ)
+    → Fits kind c
+    → total ≡ split (long_bits sum)
+    → Long.add total (Long.widen (int_for kind) (bits_for kind c)) ≡ split (long_bits (sum +ℤ c))
+adds_one kind total sum c c_fits same = ap₂ Long.add same (widened kind c c_fits) ∙ adds sum c
+
+abbrev AreHalves : Kind → Halves → Option (List Value) → Type 0
+AreHalves kind total =
+    AreParts (size_of kind) (size_of kind) (Long.parted (int_for kind).width total)
+
+halved : (kind : Kind) (c : ℤ)
+    → AreHalves kind (split (long_bits c)) (Operators.halves (type_for kind) c)
 unfolding bin
-reads_negative x is_positive is_small = grind_qf
+halved as_u8 c =
+    omega (modulo-lt (2 ^ 128) omega c, low_bits c 8 128 omega, floor_bits c 8 8 128 omega)
+halved kind c =
+    let count = width (type_for kind) in
+    omega
+      (modulo-lt (2 ^ 128) omega c, low_bits c count 128 omega, floor_bits c count count 128 omega)
 
-pub is_converted : (signed : Bool) (f : Float) (a : ℤ)
-    → fits (long_type signed) a ≡ true
-    → let it = to_float signed f (split (long_bits a)) in
-      (it.high ≡ 0) × IsResult (format_for f) it.low (of_int (format_for f) a)
-unfolding to_float
-is_converted false _ (negsuc _) never = absurd (grind_qf only never)
-is_converted false f (pos m) a_fits =
-    let is_long : m < 2 ^ 128 = grind_qf only a_fits in
-    let same : m % 2 ^ 128 ≡ m = omega only is_long in
-    (refl,
-      rw same (
-        converts f false m _ is_long
-          λ is_short _. ap (of_int (format_for f)) (reads_positive _ is_short)))
-is_converted true f (pos m) a_fits = (refl,
-    rw (magnitude_is (pos m) a_fits, own_sign (pos m) a_fits)
-      (converts f false m _ (unsigned (pos m) a_fits).1
-        λ is_short _. ap (of_int (format_for f)) (reads_positive _ is_short)))
-is_converted true f (negsuc m) a_fits = (refl,
-    rw (magnitude_is (negsuc m) a_fits, own_sign (negsuc m) a_fits)
-      (converts f true (suc m) _ (unsigned (negsuc m) a_fits).1 λ is_short is_positive.
-        ap (of_int (format_for f)) (reads_negative _ (is_positive (omega only)) is_short)
-        ∙ ap (λ it. round (format_for f) true it 1) (omega only (is_positive (omega only)))))
+-- ## Each operator
+
+mod _ (kind : Kind) (a b : ℤ) (a_fits : Fits kind a) (b_fits : Fits kind b) where
+  abbrev IsWide : WideOp → List ℕ → Option (List Value) → Type 0
+  IsWide operator words =
+      AreParts (size_of kind) (Long.second_size operator (size_of kind))
+        (Long.wide (int_for kind) operator (bits_for kind a ∷ bits_for kind b ∷ words))
+
+  without_carry : (operator : BinOp) (f : ℤ → ℤ → ℤ) (c : ℤ)
+      → Detects operator f
+      → f a b ≡ c
+      → AreParts
+          (size_of kind)
+          1
+          (Long.overflowing (int_for kind) operator (bits_for kind a) (bits_for kind b))
+          (Operators.with_overflow (type_for kind) c)
+  without_carry operator f c detects same =
+      flagged_parts kind _ c
+        (subst (IsFlagged kind _) same (flags operator f detects kind a b a_fits b_fits))
+
+  abbrev carrying : BinOp → (word : ℕ) → Halves
+  carrying operator =
+      Long.carrying (int_for kind) operator
+        (Long.overflowing (int_for kind) operator (bits_for kind a) (bits_for kind b))
+
+  adding_carry :
+      (carry : Bool) → IsFlagged kind (carrying BinOp.Add (of_bool carry)) (a +ℤ b +ℤ carried carry)
+  adding_carry carry =
+      let middle = wrapped kind (a +ℤ b) in
+      flags_with_carry BinOp.Add (λ x y. x +ℤ y) sum_is_detected kind a b a_fits b_fits carry
+        add_wraps
+        (sum_overflows_once kind carry a b (a +ℤ b) middle _ _ a_fits b_fits (is_sum a b).0
+          (encodes_wrapped kind (a +ℤ b)) (is_sum middle (carried carry)).0
+          (is_sum (a +ℤ b) (carried carry)).0)
+
+  subtracting_carry :
+      (carry : Bool) → IsFlagged kind (carrying BinOp.Sub (of_bool carry)) (a -ℤ b -ℤ carried carry)
+  subtracting_carry carry =
+      let middle = wrapped kind (a -ℤ b) in
+      flags_with_carry BinOp.Sub (λ x y. x -ℤ y) difference_is_detected kind a b a_fits b_fits carry
+        sub_wraps
+        (difference_overflows_once kind carry a b (a -ℤ b) middle _ _ a_fits b_fits (is_sum a b).1
+          (encodes_wrapped kind (a -ℤ b)) (is_sum middle (carried carry)).1
+          (is_sum (a -ℤ b) (carried carry)).1)
+
+  adding_two : (third fourth : Value) (x y : ℕ)
+      → AreNumbersOf [ x, y ] [ third, fourth ]
+      → IsWide WideOp.WideningMul
+          [ x, y ]
+          (int_wide (wide_op_of WideOp.WideningMul) (type_for kind) a b [ third, fourth ])
+  adding_two third fourth x y are_numbers =
+      let ty = type_for kind in
+      let Holds = IsWide WideOp.WideningMul [ x, y ] in
+      let result : ℤ → ℤ → Option (List Value) = λ c d. Operators.halves ty (a *ℤ b +ℤ c +ℤ d) in
+      if_integer Holds ty third (λ c. bind (as_integer ty fourth) (result c)) tt
+        λ c is_c. if_integer Holds ty fourth (result c) tt λ d is_d.
+          let it = subst₂ (λ p q. AreNumbersOf [ x, y ] [ p, q ]) is_c is_d are_numbers in
+          let product = Long.product (int_for kind) (bits_for kind a) (bits_for kind b) in
+          subst⁻¹ (λ total. AreHalves kind total (result c d))
+            (ap₂ (λ p q. Long.add_all (int_for kind) product [ p, q ]) it.0.is_number
+                it.1.0.is_number
+              ∙ adds_one kind _ (a *ℤ b +ℤ c) d it.1.0.is_in_range (
+                  adds_one kind product (a *ℤ b) c it.0.is_in_range
+                    (whole_product kind a b a_fits b_fits)))
+            (halved kind (a *ℤ b +ℤ c +ℤ d))
+
+  on_two : (operator : WideOp) (more : List Value) (words : List ℕ)
+      → Long.covers_wide operator ≡ true
+      → AreNumbersOf words more
+      → IsWide operator words (int_wide (wide_op_of operator) (type_for kind) a b more)
+  on_two WideOp.WideningCarrylessMul _ _ never _ = never_true never
+  on_two WideOp.OverflowingAdd [] [] _ _ =
+      without_carry BinOp.Add (λ x y. x +ℤ y) (a +ℤ b +ℤ pos 0) sum_is_detected
+        (eq_of_parts _ _ (omega only (is_sum (a +ℤ b) (pos 0)).0))
+  on_two WideOp.OverflowingSub [] [] _ _ =
+      without_carry BinOp.Sub (λ x y. x -ℤ y) (a -ℤ b -ℤ pos 0) difference_is_detected
+        (eq_of_parts _ _ (omega only (is_sum (a -ℤ b) (pos 0)).1))
+  on_two WideOp.OverflowingMul [] [] _ _ =
+      without_carry BinOp.Mul (λ x y. x *ℤ y) (a *ℤ b) product_is_detected refl
+  on_two WideOp.WideningMul [] [] _ _ =
+      subst⁻¹ (λ total. AreHalves kind total (Operators.halves (type_for kind) (a *ℤ b)))
+        (whole_product kind a b a_fits b_fits) (halved kind (a *ℤ b))
+  on_two _ [] (_ ∷ _) _ never = absurd never
+  on_two _ (_ ∷ _) [] _ never = absurd never
+  on_two WideOp.OverflowingAdd [ Value.bool carry ] [ word ] _ is_carry =
+      flagged_parts kind (carrying BinOp.Add word) _ (rw is_carry.0.is_number (adding_carry carry))
+  on_two WideOp.OverflowingSub [ Value.bool carry ] [ word ] _ is_carry =
+      flagged_parts kind (carrying BinOp.Sub word) _
+        (rw is_carry.0.is_number (subtracting_carry carry))
+  on_two _ [ _ ] (_ ∷ _ ∷ _) _ never = absurd never.1
+  on_two WideOp.WideningMul [ third, fourth ] [ x, y ] _ are_numbers =
+      adding_two third fourth x y are_numbers
+  on_two WideOp.WideningMul [ _, _ ] [ _ ] _ never = absurd never.1
+  on_two WideOp.WideningMul [ _, _ ] (_ ∷ _ ∷ _ ∷ _) _ never = absurd never.1.1
+  on_two WideOp.OverflowingAdd (Value.bool _ ∷ _ ∷ _) _ _ _ = tt
+  on_two WideOp.OverflowingSub (Value.bool _ ∷ _ ∷ _) _ _ _ = tt
+  on_two _ _ _ _ _ = tt
+
+pub wide : (kind : Kind) (operator : WideOp) (a : ℤ) (more : List Value) (words : List ℕ)
+    → Long.covers_wide operator ≡ true
+    → let operands = Value.int (type_for kind) a ∷ more in
+      AreNumbersOf words operands
+      → AreParts
+          (size_of kind)
+          (Long.second_size operator (size_of kind))
+          (Long.wide (int_for kind) operator words)
+          (wide_values (wide_op_of operator) operands)
+wide _ _ _ [] _ _ _ = tt
+wide kind operator a (second ∷ more) (x ∷ y ∷ words) covered are_numbers =
+    let ty = type_for kind in
+    let Holds : ℕ → ℕ → Option (List Value) → Type 0 = λ p q.
+      AreParts (size_of kind) (Long.second_size operator (size_of kind))
+        (Long.wide (int_for kind) operator (p ∷ q ∷ words)) in
+    if_integer (Holds x y) ty second (λ b. int_wide (wide_op_of operator) ty a b more) tt
+      λ b is_b.
+        let it = subst (λ value. AreNumbersOf (y ∷ words) (value ∷ more)) is_b are_numbers.1 in
+        subst₂ (λ p q. Holds p q (int_wide (wide_op_of operator) ty a b more))
+          (sym are_numbers.0.is_number) (sym it.0.is_number)
+          (on_two kind a b are_numbers.0.is_in_range it.0.is_in_range operator more words covered
+            it.1)
+wide _ _ _ (_ ∷ _) [] _ never = absurd never
+wide _ _ _ (_ ∷ _) [ _ ] _ never = absurd never.1

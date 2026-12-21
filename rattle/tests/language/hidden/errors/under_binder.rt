@@ -1,59 +1,55 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: associated types that a `dyn` doesn't give directly aren't supported yet
+  --> under_binder.rt:40:5
+   |
+40 |     lender.take(lender.lend(short))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-// For now, a call through a `dyn for<..>` can't name a type that the `dyn` leaves open.
+error: associated types that a `dyn` doesn't give directly aren't supported yet
+  --> under_binder.rt:40:17
+   |
+40 |     lender.take(lender.lend(short))
+   |                 ^^^^^^^^^^^^^^^^^^
 
-#![dialect(Rust)]
+error: associated types that a `dyn` doesn't give directly aren't supported yet
+  --> under_binder.rt:44:5
+   |
+44 |     lender.take(lender.lend(short))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-trait Wraps {
-    type Wrapped<U>;
+error: associated types that a `dyn` doesn't give directly aren't supported yet
+  --> under_binder.rt:44:17
+   |
+44 |     lender.take(lender.lend(short))
+   |                 ^^^^^^^^^^^^^^^^^^
 
-    fn wrap<U>(self) -> Self::Wrapped<U>;
-    fn unwrap<U>(wrapped: Self::Wrapped<U>) -> Self;
-}
+error: associated types that a `dyn` doesn't give directly aren't supported yet
+  --> under_binder.rt:48:19
+   |
+48 |     let wrapped = lender.lend(short).wrap::<u8>();
+   |                   ^^^^^^^^^^^^^^^^^^
 
-impl<'a> Wraps for &'a u8 {
-    type Wrapped<U> = &'a u8;
+error: associated types that a `dyn` doesn't give directly aren't supported yet
+  --> under_binder.rt:49:5
+   |
+49 |     lender.take(Wraps::unwrap::<u8>(wrapped))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-    fn wrap<U>(self) -> &'a u8 {
-        self
-    }
+error: associated types that a `dyn` doesn't give directly aren't supported yet
+  --> under_binder.rt:53:5
+   |
+53 |     lender.take_wrapped(lender.lend_wrapped(short))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-    fn unwrap<U>(wrapped: &'a u8) -> &'a u8 {
-        wrapped
-    }
-}
+error: associated types that a `dyn` doesn't give directly aren't supported yet
+  --> under_binder.rt:53:25
+   |
+53 |     lender.take_wrapped(lender.lend_wrapped(short))
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-trait Lends<'a> {
-    type Item: Wraps;
+error: calls that need the hidden type of a `dyn for<..>` that leaves an associated type open aren't supported yet
+  --> under_binder.rt:57:18
+   |
+57 |     let hidden = lender.itself();
+   |                  ^^^^^^^^^^^^^^^
 
-    fn lend(&self, byte: &'a u8) -> Self::Item;
-    fn take(&self, item: Self::Item) -> &'a u8;
-    fn lend_wrapped(&self, byte: &'a u8) -> <Self::Item as Wraps>::Wrapped<u8>;
-    fn take_wrapped(&self, item: <Self::Item as Wraps>::Wrapped<u8>) -> &'a u8;
-    fn itself(&self) -> &Self;
-}
-
-trait Refines<'a>: Lends<'a> {}
-
-fn directly(lender: &dyn for<'a> Lends<'a>, short: &u8) -> &'static u8 {
-    lender.take(lender.lend(short))
-}
-
-fn by_supertrait(lender: &dyn for<'a> Refines<'a>, short: &u8) -> &'static u8 {
-    lender.take(lender.lend(short))
-}
-
-fn by_family(lender: &dyn for<'a> Lends<'a>, short: &u8) -> &'static u8 {
-    let wrapped = lender.lend(short).wrap::<u8>();
-    lender.take(Wraps::unwrap::<u8>(wrapped))
-}
-
-fn by_bound(lender: &dyn for<'a> Lends<'a, Item = &'a u8>, short: &u8) -> &'static u8 {
-    lender.take_wrapped(lender.lend_wrapped(short))
-}
-
-fn by_hidden_type(lender: &dyn for<'a> Lends<'a>, short: &u8) -> &'static u8 {
-    let hidden = lender.itself();
-    hidden.take(hidden.lend(short))
-}
+found 9 errors

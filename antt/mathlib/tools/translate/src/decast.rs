@@ -1,389 +1,301 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Lean computes a cast along any proof of `a = a` (its rule K), and antt only between equal closed values. This file rewrites bodies so that
-//! they compute without that: it drops a cast whose two ends convert, makes a case analysis through equations on an indexed family direct,
-//! and folds the body of Quot.rec. Applied to constructors, a new body computes as the old one does.
-//! The kernel calls this when it first reads a constant's type or value.
+//! Translates an item (level.rs) into AnTT declarations (out.rs's slots), and tells what each needs unfolded.
+//! A type-valued definition gives the type and its code, a predicate its code in Ω and a record. Inductive types are ind.rs's.
+use crate::base;
 use crate::env::*;
-use crate::kernel::*;
-use crate::term::N::*;
-use crate::term::*;
+use crate::fail;
+use crate::kernel::T;
+pub use crate::kernel::open_by_mark;
+use crate::level::{self, ItemId};
+use crate::out::*;
+use crate::sig::*;
+use crate::term::{N::*, *};
+use crate::tr::*;
 use crate::util::*;
-use std::sync::OnceLock;
+#[path = "sigs.rs"]
+pub mod sigs;
 
-/// The places of the two ends and of the term that is cast, and the number of arguments.
-const CASTS: [(&str, usize, usize, usize, usize); 7] = [("Eq.rec", 1, 4, 3, 6), ("Eq.ndrec", 1, 4, 3, 6), ("Eq.recOn", 1, 3, 5, 6), ("Eq.casesOn", 1, 3, 5, 6),
-    ("cast", 0, 1, 3, 4), ("Eq.mp", 0, 1, 3, 4), ("Eq.mpr", 0, 1, 3, 4)];
-/// These stay as they are, because a proof in Mathlib repeats their bodies.
-const KEEP: [&str; 2] = ["SimpleGraph.Walk.drop.match_1", "SimpleGraph.ConnectedComponent.walk_toSimpleGraph._unary"];
-static CHANGED: std::sync::Mutex<Vec<(Name, &str)>> = std::sync::Mutex::new(vec![]);
-pub fn note(c: Name, what: &'static str) { CHANGED.lock().unwrap().push((c, what)) }
-/// The declarations changed so far, a line each: name, module, what.
-pub fn changed() -> String {
-    let mut v = CHANGED.lock().unwrap().clone();
-    v.sort(); v.dedup();
-    v.iter().map(|&(c, what)| format!("{}\t{}\t{what}\n", show(c), env().modules[decl(c).module as usize].name)).collect()
-}
-fn casts() -> &'static Map<Name, (usize, usize, usize, usize)> {
-    static C: OnceLock<Map<Name, (usize, usize, usize, usize)>> = OnceLock::new();
-    C.get_or_init(|| CASTS.iter().filter_map(|&(s, a, b, x, n)| Some((find(s)?, (a, b, x, n)))).collect())
-}
-/// The state of one walk over a term.
 #[derive(Default)]
-struct Walk {
-    has_cast: Map<E, bool>, done: Map<E, E>,
-    /// The locals in scope.
-    ctx: Vec<E>,
-    /// Whether case analyses may be rewritten, and whether one was.
-    cases: bool, did_cases: bool,
+pub struct Done {
+    pub slots: Vec<Slot>,
+    /// What must unfold in the signatures, and in the body outside proofs.
+    pub sig_needs: Vec<ItemId>, pub data_needs: Vec<ItemId>,
+    /// The part of sig_needs that comes from the statements of hoisted proofs.
+    pub extra_needs: Vec<ItemId>,
+    pub fail: Option<Fail>,
 }
-/// An index, or the major premise, at a case analysis: a variable, or a constructor on variables (with its type, levels, parameters and fields).
-enum Index { Var, Ctor(Name, Name, Ls, Vec<E>, Vec<E>) }
-/// A case analysis that direct_cases rewrites.
-struct Cases {
-    /// The indices and the major premise: their forms, the terms, and locals for the motive's binders.
-    forms: Vec<Index>, args: Vec<E>, own: Vec<E>,
-    /// The type of the major premise, as a function of the indices.
-    family: E,
-    goal: E,
-    /// The locals that move into the motive, because their types name the variables that are taken apart.
-    used: Vec<E>,
-    /// The new motive's universe level.
-    level: L,
-    old_motive: E, motive: E,
-}
-fn is_no_confusion(c: Name) -> bool { decl(c).no_confusion || show(c).ends_with(".noConfusion") }
 
-impl Cx {
-    /// v is the value of the definition c of type ty, or, with no ty, the statement of the theorem c. raw is v in the dump.
-    pub(crate) fn decast(&mut self, c: Name, ls: Ls, ty: Option<E>, raw: Raw, v: E) -> E {
-        if !env().names_any(raw, |k| casts().contains_key(&k)) || casts().contains_key(&c) || is_no_confusion(c) || KEEP.iter().any(|k| show(c).ends_with(k)) { return v }
-        let k = &mut self.k;
-        let old = (k.trail.len(), std::mem::take(&mut k.eager), std::mem::take(&mut k.mode), std::mem::take(&mut k.minimize));
-        let mut r = v;
-        for cases in [true, false] {
-            let mut st = Walk { cases, ..Walk::default() };
-            let w = self.decast_term(v, &mut st);
-            if w == v || ty.is_none() && !st.did_cases { break }
-            // A statement changes only if the proof fails the check against it, as it does where the statement repeats a changed body.
-            if let (None, Kind::Thm(p)) = (ty, &decl(c).kind) {
-                let l = self.ls(ls);
-                let p = self.import(*p, &decl(c).levels, &l);
-                if attempt(|| self.check_against(p, v)).is_err() { r = w; CHANGED.lock().unwrap().push((c, "statement")) }
-                break;
+impl Tr {
+    /// The item's constant and its levels.
+    pub fn own(&mut self, item: ItemId) -> (Name, Ls) {
+        let own = level::own_levels(&mut self.cx, item);
+        (level::item_const(item).0, self.cx.levels(&own))
+    }
+    /// The item's own constant, as a use names it.
+    pub fn own_global(&mut self, item: ItemId, part: &'static str) -> A {
+        let (n, l) = (self.name(item, part), level::level_params(item).join(", "));
+        self.l.o.global(&n, &l)
+    }
+    /// Opens the telescope of the type t, from level 1.
+    pub fn open_sig(&mut self, mut t: E, sig: &Sig) -> (Vec<E>, E) {
+        let mut xs = vec![];
+        for p in &sig.params {
+            let Pi(a, b) = self.cx.n(t) else { unreachable!() };
+            let a = self.cx.inst(a, &xs);
+            let tag = match p.kind { PK::Data => DATA, PK::Type { .. } => UNBUNDLED, PK::Proof(s) => proof_tag(s) };
+            let x = self.cx.local(xs.len() as u32 + 1, a, tag);
+            for code in [false, true] {
+                if (code && tag != UNBUNDLED) || self.l.vars.contains_key(&(x, code)) { continue }
+                let v = self.l.o.new_var(if code { &p.code } else { &p.name }, (xs.len() as u32 + 1) * 2 + code as u32);
+                self.l.vars.insert((x, code), v);
             }
-            // The new body may fail the check, because the proofs inside it may speak of the old one.
-            let ok = attempt(|| { self.check_against(w, ty.unwrap()); let t = self.take(old.0); !self.is_hard(t) });
-            self.k.mode = 0; self.k.eager = false;
-            match ok {
-                Ok(true) => { r = w; CHANGED.lock().unwrap().push((c, if st.did_cases { "body: case analysis" } else { "body: idle cast" })); break }
-                Err(f) if f.kind == "steps" => std::panic::resume_unwind(Box::new(f)),
-                _ => {}
-            }
+            xs.push(x);
+            t = b;
         }
-        let k = &mut self.k;
-        k.trail.truncate(old.0);
-        (k.eager, k.mode, k.minimize) = (old.1, old.2, old.3);
+        let r = self.cx.inst(t, &xs);
+        (xs, r)
+    }
+    /// The AnTT type of a local; for an unbundled type, of its carrier or of its code.
+    pub fn local_ty(&mut self, x: E, code: bool) -> A {
+        let (a, tag) = (self.cx.local_type(x), self.cx.tag(x));
+        if tag == DATA { return self.ty(a) }
+        if tag > 1 { return self.form_ty(tag - 2, a) }
+        let (mut t, mut ys) = (a, vec![]);
+        while let Pi(d, b) = self.cx.n(t) {
+            let g = self.first_tag(d);
+            let y = self.fresh(t, d, g, &[x, *ys.last().unwrap_or(&x)]);
+            ys.push(y);
+            t = self.cx.inst(b, &[y]);
+        }
+        let Sort(l) = self.cx.n(t) else { unreachable!() };
+        let l = level::alevel(&mut self.cx, l);
+        let mut r = if code {
+            let (f, vs) = (self.var(x, false), ys.iter().map(|&y| self.var(y, false)).collect::<Vec<_>>());
+            let f = self.l.o.apps(f, &vs);
+            self.l.o.call("Coded", &l, &[f])
+        } else { self.l.o.univ(&l) };
+        for &y in ys.iter().rev() {
+            let (u, v) = (self.local_ty(y, false), self.v(y, false));
+            r = self.l.o.mk(AN::Pi(v, u, r));
+        }
         r
     }
-    /// e with Quot.rec, which the base makes primitive, where e has Lean's body of it written out.
-    pub(crate) fn refold(&mut self, c: Name, raw: Raw, e: E, what: &'static str) -> E {
-        static NAMES: OnceLock<Option<(Name, Name)>> = OnceLock::new();
-        let Some((coherent, indep)) = *NAMES.get_or_init(|| find("Quot.indepCoherent").zip(find("Quot.indep"))) else { return e };
-        if !env().names_any(raw, |k| k == indep) || show(c).starts_with("Quot.") { return e }
-        fn go(c: &mut Cx, e: E, coherent: Name, seen: &mut Map<E, E>) -> E {
-            if let Some(&r) = seen.get(&e) { return r }
-            let n = c.n(e).map(|x, _| go(c, x, coherent, seen));
-            let mut r = c.remk(e, n);
-            let (_, xs) = c.spine(r);
-            if xs.len() == 6 && c.is(r, "Eq.rec") && c.is(xs[1], "PSigma.fst") && c.is(xs[3], "PSigma.snd") {
-                let (l, l2) = (*c.spine(xs[1]).1.last().unwrap(), *c.spine(xs[3]).1.last().unwrap());
-                let mut ys = c.spine(l).1;
-                // Lean may have moved the proof into a theorem of its own.
-                if let Some(p) = ys.get_mut(4).filter(|p| c.head_const(**p).is_some_and(|k| k != coherent && matches!(decl(k).kind, Kind::Thm(_)))) {
-                    let (h, zs) = c.spine(*p);
-                    let Const(k, ls) = c.n(h) else { unreachable!() };
-                    let v = c.const_value(k, ls).unwrap();
-                    *p = c.beta(v, &zs)
-                }
-                if l == l2 && ys.len() == 6 && c.is(l, "Quot.lift") && ys[5] == xs[4] && c.head_const(ys[4]) == Some(coherent) {
-                    let (h, mut zs) = c.spine(ys[4]);
-                    let (Const(_, ls), rec) = (c.n(h), named("Quot.rec")) else { unreachable!() };
-                    let ls: Vec<L> = decl(rec).levels.iter().map(|u| c.lss[ls as usize][decl(coherent).levels.iter().position(|v| v == u).unwrap()]).collect();
-                    zs.push(xs[4]);
-                    if zs.len() == 6 { r = c.call("Quot.rec", &ls, &zs) }
-                }
-            }
-            seen.insert(e, r);
-            r
+    /// The binders of a signature. takes: which codes it takes. coded: it is the code of a type.
+    pub fn binders(&mut self, xs: &[E], sig: &Sig, takes: &[bool], coded: bool) -> Vec<Binder> {
+        let mut r = vec![];
+        for (i, p) in sig.params.iter().enumerate().take(xs.len()) {
+            let mode = sig.mode(p, coded);
+            r.push(Binder { mode, name: p.name.clone(), var: self.v(xs[i], false), ty: self.local_ty(xs[i], false) });
+            if takes[i] { r.push(Binder { mode: Mode::Inst, name: p.code.clone(), var: self.v(xs[i], true), ty: self.local_ty(xs[i], true) }) }
         }
-        let r = go(self, e, coherent, &mut Map::default());
-        if r != e { CHANGED.lock().unwrap().push((c, what)) }
         r
     }
-    fn has_cast(&self, e: E, st: &mut Walk) -> bool {
-        match self.n(e) {
-            Const(c, _) => casts().contains_key(&c) || is_no_confusion(c),
-            App(..) | Lam(..) | Pi(..) | Let(..) | Proj(..) => {
-                if let Some(&r) = st.has_cast.get(&e) { return r }
-                let mut r = false;
-                self.n(e).map(|x, _| { r = r || self.has_cast(x, st); x });
-                st.has_cast.insert(e, r);
-                r
-            }
-            _ => false,
-        }
+    /// For each x: does its code stand in the terms?
+    pub fn codes_in(&mut self, xs: &[E], terms: &[A]) -> Vec<bool> {
+        let free = self.l.o.variables(terms);
+        xs.iter().map(|&x| self.cx.tag(x) == UNBUNDLED && free.contains(&self.v(x, true))).collect()
     }
-    fn next_level(&self, st: &Walk) -> u32 { st.ctx.last().map_or(0, |&x| self.level(x)) + 1 }
-    fn decast_term(&mut self, e: E, st: &mut Walk) -> E {
-        if !self.has_cast(e, st) { return e }
-        if let Some(&r) = st.done.get(&e) { return r }
-        let r = if self.is_proof(e) { e } else {
-            match self.n(e) {
-                Lam(a, b) | Pi(a, b) | Let(a, _, b) => {
-                    let (a, level) = (self.decast_term(a, st), self.next_level(st));
-                    let v = if let Let(_, v, _) = self.n(e) { self.decast_term(v, st) } else { 0 };
-                    let x = if let Let(..) = self.n(e) { self.let_local(level, a, v, 0) } else { self.local(level, a, 0) };
-                    let b = self.kinst(b, &[x]);
-                    st.ctx.push(x);
-                    let b = self.decast_term(b, st);
-                    st.ctx.pop();
-                    let b = self.abstr(b, &[x]);
-                    self.remk(e, match self.n(e) { Lam(..) => Lam(a, b), Pi(..) => Pi(a, b), _ => Let(a, v, b) })
-                }
-                Proj(s, i, x) => { let x = self.decast_term(x, st); self.mk(Proj(s, i, x)) }
-                App(..) => {
-                    let (h, xs) = self.spine(e);
-                    if let Some(r) = self.drop_idle(h, &xs).or_else(|| self.direct_cases(h, &xs, st)) { self.decast_term(r, st) } else {
-                        let h = self.decast_term(h, st);
-                        let xs: Vec<E> = xs.iter().map(|&x| self.decast_term(x, st)).collect();
-                        self.apps(h, &xs)
-                    }
-                }
-                _ => e,
+    /// The head at the variables of its telescope.
+    pub fn at_vars(&mut self, mut f: A, bs: &[Binder]) -> A {
+        for b in bs { let x = self.l.o.var(b.var); f = self.l.o.named(f, b.mode, &b.name, x) }
+        f
+    }
+    /// The definitions that a trace unfolds. Projection functions are left out, since their uses are translated as projections.
+    pub fn items_of(&mut self, t: T) -> Vec<ItemId> {
+        let mut r = vec![];
+        self.l.dear |= self.cx.is_dear(t);
+        for e in self.cx.needs(t).unfold {
+            let Const(c, ls) = self.cx.n(e) else { unreachable!() };
+            if decl(c).proj.is_some() { continue }
+            let u = level::resolve(&mut self.cx, c, ls);
+            if !r.contains(&u.item) { r.push(u.item) }
+        }
+        r
+    }
+    /// The names for an unfolding line.
+    pub fn line(&mut self, items: &[ItemId]) -> Vec<String> {
+        let mut r = vec![];
+        for &i in items {
+            if let Some(row) = base::row(i, "main") { if row.open == "unfoldable" { r.push(row.antt.clone()) } continue }
+            if self.open.is_some_and(|o| o.contains(&i)) { continue }
+            let part = if self.sig(i).res == Res::Pred { "code" } else { "main" };
+            r.push(self.name(i, part));
+        }
+        r.sort();
+        r
+    }
+    /// A proof r of p that stands in data, and whose check needs t. If t has a shut definition, the proof becomes a lemma with an unfolding line of its own.
+    pub fn hoist(&mut self, r: A, a: E, p: E, s: Sh, t: T) -> A {
+        let mut items = self.items_of(t);
+        items.retain(|&i| !open_by_mark(level::item_const(i).0));
+        let line = self.line(&items);
+        if line.is_empty() { return r }
+        if let Some(&h) = self.l.hoisted.get(&(r, p)) { return h }
+        if self.l.types.1 { fail!("internal", "the type of a let can't have a lemma of its own") }
+        let (mut xs, mut todo, mut seen) = (vec![], vec![a, p], Set::default());
+        while let Some(e) = todo.pop() {
+            if self.cx.level(e) == 0 || !seen.insert(e) { continue }
+            if let LetLocal(..) = self.cx.n(e) { fail!("let", "a proof under a let can't become a lemma") }
+            if let Local(_, t, _) = self.cx.n(e) { xs.push(e); todo.push(t) } else { self.cx.n(e).map(|x, _| { todo.push(x); x }); }
+        }
+        xs.sort_by_key(|&x| self.cx.level(x));
+        let m = self.cx.mark();
+        let result = self.form_ty(s, p);
+        let tys: Vec<A> = xs.iter().map(|&x| self.local_ty(x, false)).collect();
+        let codes = self.codes_in(&xs, &[&tys[..], &[result, r]].concat());
+        let mut bs = vec![];
+        for (i, &x) in xs.iter().enumerate() {
+            for code in [false, true] {
+                if code && !codes[i] { continue }
+                let var = self.v(x, code);
+                let hint = self.l.o.text(self.l.o.vars[var as usize].hint).to_string();
+                let mut name = crate::names::names().param(&hint);
+                while bs.iter().any(|b: &Binder| b.name == name) { name = crate::names::names().param(&format!("{name}'")) }
+                bs.push(Binder { mode: Mode::Explicit, name, var, ty: if code { self.local_ty(x, true) } else { tys[i] } });
             }
+        }
+        let extra = self.cx.take(m);
+        self.l.sig_extra.push(extra);
+        let h = if self.open.is_none() { self.l.o.mk(AN::Ann(result, r)) } else {
+            let item = self.l.item;
+            let name = base::item_name(item, &format!("aux{}", self.l.aux.len() + 1));
+            let levels = level::level_params(item);
+            let f = self.l.o.global(&name, &levels.join(", "));
+            let h = self.at_vars(f, &bs);
+            self.l.aux.push(Slot { name, lean: String::new(), kind: "aux", levels, binders: bs, result, body: Body::Term(r), abbrev: false, unfolding: line, mutual: 0 });
+            h
         };
-        st.done.insert(e, r);
-        r
+        self.l.hoisted.insert((r, p), h);
+        h
     }
-    /// What h at xs reduces to, if h is a cast whose ends convert by soft steps, or a noConfusion that computes.
-    fn drop_idle(&mut self, h: E, xs: &[E]) -> Option<E> {
-        let Const(c, _) = self.n(h) else { return None };
-        if is_no_confusion(c) {
-            let mut e = self.apps(h, xs);
-            loop {
-                e = self.whc(e, false);
-                let h = self.head(e);
-                let Const(d, _) = self.n(h) else { return Some(e) };
-                if ci(d).kind == CK::Rec { return None }
-                if !(ci(d).kind == CK::Def && (is_no_confusion(d) || decl(d).aux_rec || casts().contains_key(&d))) { return Some(e) }
-                e = self.unfold(e, h)
-            }
-        }
-        let &(a, b, x, n) = casts().get(&c)?;
-        (xs.len() >= n && self.bounded(100_000, |c| c.in_mode(SOFT, |c| c.deq(xs[a], xs[b]))) == Some(true)).then(|| self.kbeta(xs[x], &xs[n..]))
+    fn value_at(&mut self, c: Name, ls: Ls, xs: &[E]) -> E {
+        let Some(v) = self.cx.const_value(c, ls) else { fail!("axiom", "{}", show(c)) };
+        self.cx.beta(v, xs)
     }
-    fn mentions(&mut self, e: E, xs: &[E]) -> bool { let mut s = xs.to_vec(); s.sort_by_key(|&x| self.level(x)); self.abstr(e, &s) != e }
-    /// e with ys for the locals xs, in any order.
-    fn replace(&mut self, e: E, xs: &[E], ys: &[E]) -> E {
-        let mut p: Vec<(E, E)> = xs.iter().copied().zip(ys.iter().copied()).collect();
-        p.sort_by_key(|p| self.level(p.0));
-        let (xs, ys): (Vec<E>, Vec<E>) = p.into_iter().unzip();
-        self.subst(e, &xs, &ys)
+    /// The body as terms: the main one, and the code of a type.
+    fn body(&mut self, c: Name, ls: Ls, xs: &[E], r: E, res: Res) -> (A, Option<A>) {
+        let b = self.value_at(c, ls, xs);
+        match res {
+            Res::Proof(s) => { (self.l.in_proof, self.l.split.whole) = (true, Some(b)); let t = self.check_repaired(b, r, s); let t = self.wrap(t); self.l.in_proof = false; (t, None) }
+            Res::Former => (self.ty(b), Some(self.code(b))),
+            _ => { self.l.in_body = !self.cx.names_large(b); let t = self.data_arg(b, r); self.l.in_body = false; (t, None) }
+        }
     }
-    /// Copies of the locals ds from this level on, with ys for xs in their types; both lists grow.
-    fn copies(&mut self, ds: &[E], xs: &mut Vec<E>, ys: &mut Vec<E>, level: u32) -> Vec<E> {
-        ds.iter().enumerate().map(|(k, &d)| {
-            let t = self.local_type(d);
-            let t = self.replace(t, xs, ys);
-            let y = self.local(level + k as u32, t, 0);
-            xs.push(d); ys.push(y);
-            y
-        }).collect()
+    /// The type at the end of a signature.
+    pub fn result(&mut self, r: E, res: Res) -> A {
+        match (res, self.cx.n(r)) {
+            (Res::Proof(s), _) => self.form_ty(s, r),
+            (Res::Former, Sort(l)) => { let l = level::alevel(&mut self.cx, l); self.l.o.univ(&l) }
+            _ => self.ty(r),
+        }
     }
-    /// Turns `I.casesOn (fun is' x' => is = is' → x ≍ x' → G) is x minors rfl rfl` into `I.casesOn (fun is x => ∀ ys, G) is x minors' ys`,
-    /// where x is a variable and ys are the locals that depend on is or x. Where an index is a constructor on variables,
-    /// the new motive takes that index apart, and is PUnit in the other cases.
-    fn direct_cases(&mut self, h: E, xs: &[E], st: &mut Walk) -> Option<E> {
-        let Const(c, ls) = self.n(h) else { return None };
-        if !st.cases || !decl(c).aux_rec { return None }
-        let i = find(show(c).strip_suffix(".casesOn")?)?;
-        let Kind::Ind(ind) = &decl(i).kind else { return None };
-        let (p, n, k) = (ind.params, ind.indices + 1, ind.ctors.len());
-        if n == 1 || xs.len() < p + 1 + 2 * n + k || decl(c).levels.len() == decl(i).levels.len() { return None }
-        let (args, minors, base) = (&xs[p + 1..p + 1 + n], &xs[p + 1 + n..p + 1 + n + k], self.next_level(st));
-        let (mut forms, mut vars) = (vec![], vec![]);
-        for &a in args {
-            if let Local(..) = self.n(a) { forms.push(Index::Var); vars.push(a); continue }
-            let (c, ls, ps, zs) = self.as_ctor(a)?;
-            let Kind::Ctor { ind: j, .. } = decl(c).kind else { return None };
-            let Kind::Ind(Ind { indices: 0, .. }) = &decl(j).kind else { return None };
-            vars.extend(&zs);
-            forms.push(Index::Ctor(c, j, ls, ps, zs))
-        }
-        let vars = &vars[..];
-        if !matches!(forms[n - 1], Index::Var) || !(0..vars.len()).all(|j| matches!(self.n(vars[j]), Local(..)) && !vars[..j].contains(&vars[j])) { return None }
-        if xs[..p].iter().any(|&x| self.mentions(x, vars)) { return None }
-        let plain = forms.iter().all(|x| matches!(x, Index::Var));
-        let (mut own, mut b) = (vec![], xs[p]);
-        for j in 0..n {
-            let Lam(a, r) = self.n(b) else { return None };
-            let a = self.kinst(a, &own);
-            if self.mentions(a, vars) || !plain && j + 1 < n && self.level(a) >= base { return None }
-            own.push(self.local(base + j as u32, a, 0));
-            b = r
-        }
-        let b = self.kinst(b, &own);
-        let (eqs, goal) = self.open_pis(b, base + n as u32, n);
-        if eqs.len() != n || self.level(goal) >= base { return None }
-        for j in 0..n {
-            let t = self.local_type(eqs[j]);
-            let (_, a) = self.spine(t);
-            if !(self.is(t, "Eq") && a.len() == 3 || self.is(t, "HEq") && a.len() == 4) || !(0..n).any(|i| a[1] == args[i] && a[a.len() - 1] == own[i]) { return None }
-        }
-        // The locals whose types depend on the variables that are taken apart, and then those of them that are used.
-        let (mut dependent, mut all) = (vec![], vars.to_vec());
-        for y in st.ctx.clone() {
-            if vars.contains(&y) { continue }
-            let t = self.local_type(y);
-            if let LetLocal(_, _, v) = self.n(y) { let v = self.lets[v as usize].0; if self.mentions(v, &all) || self.mentions(t, &all) { return None } }
-            if self.mentions(t, &all) { dependent.push(y); all.push(y) }
-        }
-        for &x in vars { let t = self.local_type(x); if self.mentions(t, &dependent) { return None } }
-        let (mut used, mut users) = (vec![], minors.to_vec());
-        users.push(goal);
-        for &y in dependent.iter().rev() { if users.clone().iter().any(|&u| self.mentions(u, &[y])) { used.insert(0, y); users.push(self.local_type(y)) } }
-        let g = self.bind(Pi, &used, goal);
-        let mut levels = self.ls(ls);
-        levels[0] = self.sort_of(g);
-        let family = self.local_type(own[n - 1]);
-        let family = self.bind(Lam, &own[..n - 1], family);
-        let mut cs = Cases { forms, args: args.to_vec(), own: own.clone(), family, goal, used: used.clone(), level: levels[0], old_motive: xs[p], motive: 0 };
-        let g = self.new_motive(&cs, &[], &[], &[], base + n as u32)?;
-        let g = self.kbeta(g, &own[n - 1..]);
-        let motive = self.bind(Lam, &own, g);
-        cs.motive = motive;
-        // The types of the minor premises are read with a local for the motive, so that they show its arguments.
-        let mut t = self.const_type(c, ls);
-        let mut ys = xs[..p].to_vec();
-        for _ in 0..p { let Pi(_, r) = self.n(t) else { return None }; t = r }
-        let Pi(a, r) = self.n(t) else { return None };
-        let a = self.kinst(a, &ys);
-        ys.push(self.local(base, a, 0));
-        t = r;
-        for &x in args { let Pi(_, r) = self.n(t) else { return None }; t = r; ys.push(x) }
-        let mut out = xs[..p].to_vec();
-        out.push(motive);
-        out.extend(args);
-        for &minor in minors {
-            let Pi(a, r) = self.n(t) else { return None };
-            let a = self.kinst(a, &ys);
-            let (fields, at) = self.open_pis(a, base + 1, usize::MAX);
-            let (_, at) = self.spine(at);
-            let b = self.kbeta(minor, &fields);
-            let b = self.new_minor(&cs, &fields, &at, b, base + 1 + fields.len() as u32)?;
-            out.push(self.bind(Lam, &fields, b));
-            ys.push(minor);
-            t = r
-        }
-        out.extend(&used);
-        out.extend(&xs[p + 1 + 2 * n + k..]);
-        let h = self.konst(c, &levels);
-        st.did_cases = true;
-        Some(self.apps(h, &out))
+    /// Which codes the translation mentions: in the main part, and in the code of a type.
+    pub fn body_takes(&mut self, item: ItemId, sig: &Sig) -> (Vec<bool>, Vec<bool>) {
+        let was = self.open.take();
+        self.l.item = item;
+        let r = attempt(|| {
+            let (c, ls) = self.own(item);
+            let t = self.cx.const_type(c, ls);
+            let (xs, r) = self.open_sig(t, sig);
+            let mut terms: Vec<A> = xs.iter().map(|&x| self.local_ty(x, false)).collect();
+            terms.push(self.result(r, sig.res));
+            let (b, code) = self.body(c, ls, &xs, r, sig.res);
+            terms.push(b);
+            let main = self.codes_in(&xs, &terms);
+            terms.extend(code);
+            (main, self.codes_in(&xs, &terms))
+        });
+        self.open = was;
+        r.unwrap_or_else(|f| std::panic::panic_any(f))
     }
-    /// The constructor, levels, parameters and fields of what e reduces to.
-    fn as_ctor(&mut self, e: E) -> Option<(Name, Ls, Vec<E>, Vec<E>)> {
-        let w = self.whnf(e);
-        if let Nat(i) = self.n(w) {
-            let none = self.levels(&[]);
-            return Some(match self.nats[i as usize].pred() { None => (known().zero, none, vec![], vec![]), Some(q) => (known().succ, none, vec![], vec![self.nat(q)]) });
+    /// The slots of an item. proofs: theorems' bodies too.
+    pub fn translate(&mut self, item: ItemId, proofs: bool) -> Done {
+        self.l = State::default();
+        self.l.item = item;
+        self.cx.begin(200_000_000);
+        self.cx.k.minimize = true;
+        let mut done = Done::default();
+        if base::is_base(item) {
+            if sigs::on() { if let Err(f) = attempt(|| self.held(item, &mut done)) { done.fail = Some(f) } }
+            return done;
         }
-        let (h, xs) = self.spine(w);
-        let Const(c, ls) = self.n(h) else { return None };
-        let Kind::Ctor { params, fields, .. } = decl(c).kind else { return None };
-        (xs.len() == params + fields).then(|| (c, ls, xs[..params].to_vec(), xs[params..].iter().map(|&z| { let w = self.whnf(z); if let Local(..) = self.n(w) { w } else { z } }).collect()))
+        if let Err(f) = attempt(|| self.slots(item, proofs, &mut done)) { done.fail = Some(f) }
+        for t in std::mem::take(&mut self.l.sig_extra) { let r = self.items_of(t); done.extra_needs.extend(&r); done.sig_needs.extend(r) }
+        let aux = std::mem::take(&mut self.l.aux);
+        done.slots.splice(0..0, aux);
+        done
     }
-    /// J.casesOn on x into the motive m, with a branch made for each constructor from its fields and its application.
-    fn cases_on(&mut self, (j, ls, ps): (Name, Ls, &[E]), m: E, x: E, level: u32, mut f: impl FnMut(&mut Cx, Name, &[E], E, u32) -> Option<E>) -> Option<E> {
-        let result = self.kbeta(m, &[x]);
-        let mut levels = vec![self.sort_of(result)];
-        levels.extend(self.ls(ls));
-        let mut out = ps.to_vec();
-        out.extend([m, x]);
-        for &c in &ind(j).ctors {
-            let mut t = self.const_type(c, ls);
-            for _ in ps { let Pi(_, r) = self.n(t) else { return None }; t = r }
-            let t = self.kinst(t, ps);
-            let (ws, _) = self.open_pis(t, level, usize::MAX);
-            let h = self.mk(Const(c, ls));
-            let v = self.apps(h, ps);
-            let v = self.apps(v, &ws);
-            let b = f(self, c, &ws, v, level + ws.len() as u32)?;
-            out.push(self.bind(Lam, &ws, b))
+    fn slots(&mut self, item: ItemId, proofs: bool, done: &mut Done) {
+        let (c, ls) = self.own(item);
+        let d = decl(c);
+        if matches!(d.kind, Kind::Ind(_) | Kind::Ctor { .. } | Kind::Rec(_)) {
+            let m = self.cx.mark();
+            done.slots = crate::ind::slots(self, item);
+            let t = self.cx.take(m);
+            done.sig_needs = self.items_of(t);
+            return;
         }
-        let h = self.konst(find(&format!("{}.casesOn", show(j)))?, &levels);
-        Some(self.apps(h, &out))
-    }
-    /// The new goal as a function of the major premise, where the first indices are vals, with the terms `to` for the locals `from`.
-    fn new_motive(&mut self, cs: &Cases, vals: &[E], from: &[E], to: &[E], level: u32) -> Option<E> {
-        let (j, n) = (vals.len(), cs.own.len());
-        let with = |xs: &[E], ys: &[E]| [xs, ys].concat();
-        let over = |c: &mut Cx, v: &[E], make: fn(E, E) -> N, b: E| { let t = c.kbeta(cs.family, &with(&with(vals, v), &cs.own[j + v.len()..n - 1])); c.mk(make(t, b)) };
-        if j == n - 1 {
-            let t = self.kbeta(cs.family, vals);
-            let x = self.local(level, t, 0);
-            let (mut from, mut to) = (with(from, &cs.args[j..]), with(to, &[x]));
-            let ds = self.copies(&cs.used, &mut from, &mut to, level + 1);
-            let g = self.replace(cs.goal, &from, &to);
-            let g = self.bind(Pi, &ds, g);
-            return Some(self.bind(Lam, &[x], g));
+        let sig = self.sig(item);
+        if d.proj.is_some() && sig.res != Res::Pred { return }
+        let t = self.cx.const_type(c, ls);
+        let (xs, r) = self.open_sig(t, &sig);
+        let m = self.cx.mark();
+        let mut binders = self.binders(&xs, &sig, &sig.takes, false);
+        let result = self.result(r, sig.res);
+        let plain = (binders.clone(), result);
+        for b in &mut binders { b.ty = self.state_types(b.ty, Some(&[])) }
+        let result = self.state_types(result, Some(&[]));
+        let t = self.cx.take(m);
+        done.sig_needs = self.items_of(t);
+        let (proof, levels) = (matches!(sig.res, Res::Proof(_)), level::level_params(item));
+        let part = if sig.res == Res::Pred { "code" } else { "main" };
+        let abbrev = !proof && self.open.is_some_and(|o| o.contains(&item));
+        let slot = |name: String, kind, binders, result, body, abbrev, unfolding| Slot { name, lean: show(c).into(), kind, levels: levels.clone(), binders, result, body, abbrev, unfolding, mutual: 0 };
+        let name = self.name(item, part);
+        done.slots.push(slot(name.clone(), if proof { "thm" } else { "def" }, binders.clone(), result, Body::Hole, false, vec![]));
+        if sig.res == Res::Pred && sig.form {
+            let f = self.own_global(item, "code");
+            let f = self.at_vars(f, &binders);
+            let (e, v, u) = (self.l.o.call("El", "", &[f]), self.l.o.new_var("out", 0), self.l.o.univ("0"));
+            let n = self.name(item, "form");
+            done.slots.push(slot(n, "data", binders.clone(), u, Body::Record(vec![("out".into(), v, e)]), false, vec![]));
         }
-        let Index::Ctor(c, ty, ls, ps, zs) = &cs.forms[j] else { return self.new_motive(cs, &with(vals, &cs.own[j..=j]), &with(from, &cs.args[j..=j]), &with(to, &cs.own[j..=j]), level) };
-        let s = self.mk(Sort(cs.level));
-        let m = over(self, &[cs.own[j]], Pi, s);
-        let m = self.bind(Lam, &cs.own[j..=j], m);
-        self.cases_on((*ty, *ls, ps), m, cs.own[j], level, |cx, d, ws, v, level| if d == *c { cx.new_motive(cs, &with(vals, &[v]), &with(from, zs), &with(to, ws), level) } else {
-            let unit = cx.call("PUnit", &[cs.level], &[]);
-            Some(over(cx, &[v], Lam, unit))
-        })
-    }
-    /// The new minor premise from the old one b, at the fields of its constructor. `at` has the constructor's indices and its application.
-    fn new_minor(&mut self, cs: &Cases, fields: &[E], at: &[E], b: E, level: u32) -> Option<E> {
-        let (mut from, mut to, n) = (vec![], vec![], at.len());
-        for j in 0..n {
-            let Index::Ctor(c, ty, ls, ps, zs) = &cs.forms[j] else { from.push(cs.args[j]); to.push(at[j]); continue };
-            match self.as_ctor(at[j]) {
-                Some((d, _, _, ws)) if d == *c => { from.extend(zs); to.extend(ws) }
-                Some(_) => return Some(self.call("PUnit.unit", &[cs.level], &[])),
-                None => {
-                    let f = self.whnf(at[j]);
-                    if !fields.contains(&f) { return None }
-                    for &g in fields { let t = self.local_type(g); if self.mentions(t, &[f]) { return None } }
-                    let m = self.kbeta(cs.motive, at);
-                    let m = self.bind(Lam, &[f], m);
-                    return self.cases_on((*ty, *ls, ps), m, f, level, |cx, _, ws, v, level| {
-                        let at: Vec<E> = at.iter().map(|&a| cx.subst(a, &[f], &[v])).collect();
-                        let b = cx.subst(b, &[f], &[v]);
-                        cx.new_minor(cs, &[fields, ws].concat(), &at, b, level)
-                    });
-                }
-            }
+        if sig.res == Res::Former {
+            let f = self.own_global(item, "main");
+            let f = self.at_vars(f, &binders);
+            let Sort(l) = self.cx.n(r) else { unreachable!() };
+            let l = level::alevel(&mut self.cx, l);
+            let (result, bs, n) = (self.l.o.call("Coded", &l, &[f]), self.binders(&xs, &sig, &sig.coded_takes, true), self.name(item, "coded"));
+            done.slots.push(slot(n, "def", bs, result, Body::Hole, false, vec![]));
         }
-        let ds = self.copies(&cs.used, &mut from, &mut to, level);
-        let e = self.kbeta(cs.old_motive, at);
-        let (b, mut e, mut refls) = (self.replace(b, &from, &to), self.replace(e, &from, &to), vec![]);
-        for _ in 0..n {
-            let Pi(d, r) = self.n(e) else { return None };
-            let (q, a) = self.spine(d);
-            let Const(_, l) = self.n(q) else { return None };
-            let l = self.ls(l);
-            let refl = self.call(if a.len() == 3 { "Eq.refl" } else { "HEq.refl" }, &l, &a[..2]);
-            refls.push(refl);
-            e = self.kinst(r, &[refl])
+        if proof && !proofs { return }
+        let m = self.cx.mark();
+        let (mut b, mut code) = self.body(c, ls, &xs, r, sig.res);
+        let t = self.cx.take(m);
+        let mut needs = self.items_of(t);
+        if proof {
+            self.l.in_proof = true;
+            if !crate::sig::shown(c) && self.line(&needs).is_empty() {
+                let mut rs: Vec<A> = plain.0.iter().map(|b| b.ty).chain([plain.1, b]).collect();
+                self.state_all(&mut rs, Some(&[]));
+                let s = &mut done.slots[0];
+                (b, s.result) = (rs.pop().unwrap(), rs.pop().unwrap());
+                for (x, t) in s.binders.iter_mut().zip(rs) { x.ty = t }
+            } else { b = self.state_types(b, None) }
+            self.l.in_proof = false;
+            let t = self.cx.take(m);
+            for i in self.items_of(t) { if !needs.contains(&i) { needs.push(i) } }
         }
-        let b = self.kbeta(b, &refls);
-        Some(self.bind(Lam, &ds, b))
+        if !proof { b = self.state_types(b, Some(&needs)); code = code.map(|x| self.state_types(x, Some(&needs))); self.cx.drop_to(m) }
+        let line = if abbrev { vec![] } else { self.line(&needs) };
+        if !proof { done.data_needs = needs }
+        if let Some(code) = code {
+            let s = done.slots.last_mut().unwrap();
+            (s.body, s.abbrev, s.unfolding) = (Body::Term(code), true, if abbrev { line.clone() } else { vec![name] });
+        }
+        let s = &mut done.slots[0];
+        (s.body, s.abbrev, s.unfolding) = (Body::Term(b), abbrev, line);
     }
 }

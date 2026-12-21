@@ -1,45 +1,97 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsLeftRegular`.
+-- What the library has under `IsLimit`.
 
-pub from mathlib.Algebra.Divisibility.Basic.IsLeftRegular use dvd_cancel_left
-pub from mathlib.Algebra.Group.Commute.Defs.IsLeftRegular use Commute-mul_left_iff
-pub from mathlib.Algebra.Group.Monoid.IsLeftRegular use mul-eq-one_symm
-pub from mathlib.Algebra.Group.Semigroup.IsLeftRegular use all, iff_IsRegular
-pub from mathlib.Algebra.Group.TypeTags.Basic.IsLeftRegular use of_add, to_mul
-pub from mathlib.Algebra.GroupWithZero.NonZeroDivisors.IsLeftRegular use mem-non_zero_divisors_left
-pub from mathlib.Algebra.GroupWithZero.Regular.IsLeftRegular use
-    mul_left_eq-zero_iff, ne-zero, subsingleton, zero_iff_Subsingleton
-pub from mathlib.Algebra.Module.Torsion.Free.IsLeftRegular use nat_cast
-pub from mathlib.Algebra.Order.Group.Synonym.IsLeftRegular use
-    of_colex, of_dual, of_lex, to_colex, to_dual, to_lex
-pub from mathlib.Algebra.Regular.Basic.IsLeftRegular use
-    mul, mul_left_eq_self_iff, of_mul, of_mul-eq-one, pow, pow_iff, right_of_Commute
-pub from mathlib.Algebra.Regular.Defs use IsLeftRegular
-pub from mathlib.Algebra.Regular.Defs.IsLeftRegular use fold, «unfold»
-pub from mathlib.Algebra.Regular.Opposite.IsLeftRegular use op, unop
-pub from mathlib.Algebra.Regular.Pow.IsLeftRegular use prod
-pub from mathlib.Algebra.Regular.Prod.IsLeftRegular use prod_mk
-pub from mathlib.Algebra.Regular.SMul.IsLeftRegular use iff, is_smul_regular
-pub from mathlib.Algebra.Ring.Basic.IsLeftRegular use iff_right_eq-zero_of_mul
-pub from mathlib.Algebra.Ring.NonZeroDivisors.IsLeftRegular use
-    IsUnit-of_Finite, iff_mem-non_zero_divisors_left, pow-Injective
-pub from mathlib.Algebra.Ring.Regular.IsLeftRegular use of_non_zero-divisor
-pub from mathlib.Algebra.Star.Basic.IsLeftRegular use star, star_iff
-pub from mathlib.LinearAlgebra.Matrix.Defs.IsLeftRegular use matrix
+pub from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Connected.IsLimit use
+    pushout-hom_ext, pushout-zero_ext
+unfoldable pub from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Connected.IsLimit use
+    pushout_of_has_exact_limits_of_shape
+pub from mathlib.CategoryTheory.Limits.ConeCategory.IsLimit use
+    lift_cone_morphism-eq-IsTerminal_from
+unfoldable pub from mathlib.CategoryTheory.Limits.ConeCategory.IsLimit use
+    of_preserves_cone_terminal, of_reflects_cone_terminal
+pub from mathlib.CategoryTheory.Limits.Connected.IsLimit use IsIso-lim_map-π
+pub from mathlib.CategoryTheory.Limits.Constructions.Over.Products.IsLimit use
+    pullback_cone_equiv_binary_fan_functor-lift_left
+unfoldable pub from mathlib.CategoryTheory.Limits.Constructions.Over.Products.IsLimit use
+    pullback_cone_equiv_binary_fan_functor, pullback_cone_equiv_binary_fan_inverse
+unfoldable pub from mathlib.CategoryTheory.Limits.Final.IsLimit use over_post
+unfoldable pub from mathlib.CategoryTheory.Limits.Fubini.IsLimit use of_cone_of_cone_uncurry
+unfoldable pub from mathlib.CategoryTheory.Limits.HasLimits.IsLimit use op, unop
+pub from mathlib.CategoryTheory.Limits.IsLimit use IsLimit
+pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
+    Nonempty-IsLimit_iff_IsIso-lift, coded, cone_point_unique_up_to_iso-hom-comp,
+    cone_point_unique_up_to_iso-hom-comp_assoc, cone_point_unique_up_to_iso-inv-comp,
+    cone_point_unique_up_to_iso-inv-comp_assoc, cone_points_iso_of_equivalence-hom,
+    cone_points_iso_of_equivalence-inv, cone_points_iso_of_nat_iso-hom,
+    cone_points_iso_of_nat_iso-hom-comp, cone_points_iso_of_nat_iso-hom-comp_assoc,
+    cone_points_iso_of_nat_iso-inv, cone_points_iso_of_nat_iso-inv-comp,
+    cone_points_iso_of_nat_iso-inv-comp_assoc, equiv_iso_limit_apply, equiv_iso_limit_symm_apply,
+    exists_unique, fac, fac_assoc, hom-IsIso, hom-lift, hom_equiv_apply, hom_equiv_symm_naturality,
+    hom_equiv_symm_π-app, hom_equiv_symm_π-app_assoc, hom_ext, hom_iso-hom,
+    lift-comp-cone_point_unique_up_to_iso-hom, lift-comp-cone_point_unique_up_to_iso-hom_assoc,
+    lift-comp-cone_point_unique_up_to_iso-inv, lift-comp-cone_point_unique_up_to_iso-inv_assoc,
+    lift-comp-cone_points_iso_of_nat_iso-hom, lift-comp-cone_points_iso_of_nat_iso-hom_assoc,
+    lift-comp-cone_points_iso_of_nat_iso-inv, lift-comp-cone_points_iso_of_nat_iso-inv_assoc,
+    lift_cone_morphism-hom, lift_self, map, map-π, map-π_assoc, mk, mk_cone_morphism-lift,
+    of_cone_equiv_apply_lift, of_cone_equiv_symm_apply_lift, of_iso_limit-lift, subsingleton, uniq,
+    uniq_Cone_morphism, unique_up_to_iso-hom, unique_up_to_iso-inv
+unfoldable pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
+    cone_point_unique_up_to_iso, cone_points_iso_of_equivalence, cone_points_iso_of_nat_iso,
+    equiv_iso_limit, equiv_of_nat_iso_of_iso, extend-Iso-Equiv, extend_iso, hom_equiv, hom_iso,
+    hom_iso', iso_unique_cone_morphism, lift_cone_morphism, map_cone_equiv, mk_cone_morphism,
+    nat_iso, of_cone_equiv, of_exists_unique, of_extend_iso, of_faithful, of_iso_limit,
+    of_point_iso, of_representable_by, of_right_adjoint, of_whisker_equivalence,
+    postcompose_hom_equiv, postcompose_inv_equiv, representable_by, unique_up_to_iso,
+    whisker_equivalence, whisker_equivalence_equiv
+pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.IsLimit use
+    assoc_lift, binary_fan_swap-lift
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.IsLimit use
+    assoc, binary_fan_swap
+pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsLimit use IsIso-π-app_of_IsInitial
+pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsLimit use IsZero-pt
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsLimit use of_is_zero
+unfoldable pub from mathlib.CategoryTheory.Limits.WeakLimits.Basic.IsLimit use is_weak_limit
+pub mod OfNatIso where
+  pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit.OfNatIso use
+      Cone-fac, cone_of_hom, cone_of_hom-hom_of_cone, cone_of_hom_fac, hom_of_cone-cone_of_hom,
+      limit_cone
+  unfoldable pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit.OfNatIso use hom_of_cone
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Group.Semigroup.IsLeftRegular.iff_IsRegular,
-    mathlib.Algebra.Group.TypeTags.Basic.IsLeftRegular.of_add,
-    mathlib.Algebra.Group.TypeTags.Basic.IsLeftRegular.to_mul,
-    mathlib.Algebra.GroupWithZero.Regular.IsLeftRegular.mul_left_eq-zero_iff,
-    mathlib.Algebra.Module.Torsion.Free.IsLeftRegular.nat_cast,
-    mathlib.Algebra.Order.Group.Synonym.IsLeftRegular.of_colex,
-    mathlib.Algebra.Order.Group.Synonym.IsLeftRegular.of_dual,
-    mathlib.Algebra.Order.Group.Synonym.IsLeftRegular.of_lex,
-    mathlib.Algebra.Order.Group.Synonym.IsLeftRegular.to_colex,
-    mathlib.Algebra.Order.Group.Synonym.IsLeftRegular.to_dual,
-    mathlib.Algebra.Order.Group.Synonym.IsLeftRegular.to_lex,
-    mathlib.Algebra.Regular.Basic.IsLeftRegular.mul_left_eq_self_iff,
-    mathlib.Algebra.Star.Basic.IsLeftRegular.star_iff)
+pub ruleset simps =
+    (mathlib.CategoryTheory.Limits.Constructions.Over.Products.IsLimit.pullback_cone_equiv_binary_fan_functor-lift_left,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.OfNatIso.cone_of_hom-hom_of_cone,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.OfNatIso.hom_of_cone-cone_of_hom,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_point_unique_up_to_iso-hom-comp,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_point_unique_up_to_iso-hom-comp_assoc,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_point_unique_up_to_iso-inv-comp,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_point_unique_up_to_iso-inv-comp_assoc,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_points_iso_of_equivalence-hom,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_points_iso_of_equivalence-inv,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_points_iso_of_nat_iso-hom,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.cone_points_iso_of_nat_iso-inv,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.equiv_iso_limit_apply,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.equiv_iso_limit_symm_apply,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.fac_assoc,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.hom_equiv_apply,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.hom_equiv_symm_π-app,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.hom_equiv_symm_π-app_assoc,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.hom_iso-hom,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.lift-comp-cone_point_unique_up_to_iso-hom,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.lift-comp-cone_point_unique_up_to_iso-hom_assoc,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.lift-comp-cone_point_unique_up_to_iso-inv,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.lift-comp-cone_point_unique_up_to_iso-inv_assoc,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.lift_cone_morphism-hom,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.lift_self,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.map-π,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.map-π_assoc,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.mk_cone_morphism-lift,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.of_cone_equiv_apply_lift,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.of_cone_equiv_symm_apply_lift,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.of_iso_limit-lift,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.unique_up_to_iso-hom,
+      mathlib.CategoryTheory.Limits.IsLimit.IsLimit.unique_up_to_iso-inv,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.IsLimit.assoc_lift,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.IsLimit.binary_fan_swap-lift)

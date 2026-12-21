@@ -1,21 +1,32 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-name = "driver"
-defaultTargets = ["driver"]
+#include "codec.h"
+#include <libdeflate.h>
 
-# The flags of lean-zip's own programs.
-moreLeancArgs = ["-flto", "-fno-semantic-interposition"]
-moreLinkArgs = ["-flto", "-fno-semantic-interposition", "-O3"]
+static struct libdeflate_compressor *compressor;
+static struct libdeflate_decompressor *decompressor;
+static bool zlib;
 
-[[require]]
-name = "lean-zip"
-path = "zip"
+void start_compressing(bool is_zlib, int level) {
+    zlib = is_zlib;
+    libdeflate_set_memory_allocator(allocate, free);
+    compressor = libdeflate_alloc_compressor(level);
+}
 
-[[require]]
-name = "zipCommon"
-path = "common"
+void start_decompressing(bool is_zlib) {
+    zlib = is_zlib;
+    libdeflate_set_memory_allocator(allocate, free);
+    decompressor = libdeflate_alloc_decompressor();
+}
 
-[[lean_exe]]
-name = "driver"
-root = "Driver"
+size_t compress_buffer(byte *input, size_t length, byte *output, size_t room) {
+    return (zlib ? libdeflate_zlib_compress : libdeflate_deflate_compress)(compressor, input, length, output, room);
+}
+
+size_t decompress_buffer(byte *input, size_t length, byte *output, size_t room) {
+    size_t written;
+    CHECK((zlib ? libdeflate_zlib_decompress : libdeflate_deflate_decompress)(
+              decompressor, input, length, output, room, &written) == LIBDEFLATE_SUCCESS);
+    return written;
+}

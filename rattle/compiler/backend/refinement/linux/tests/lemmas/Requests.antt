@@ -1,136 +1,130 @@
--- Whichever events Linux makes of a system call, it shows as one request and at most one reply.
+-- Files that reach for a page they lack. Linux grows the stack for one, so that step is no crash.
 
-from Prim.Native.Nat use ℕ
-from Rattle.linux.specs.Observe use LinuxEvent, add_event, is_ordinary, is_ordinary_request
-from RattleDenotation.Platform use Event, SystemRequest, replied, requested
-from RattleIntegers.Integer use pos
-from RattleLinux.Proofs use call_table
-from X86.Base.Bits use ofNat
-from X86User.Abi.Sysno use Sysno
-from X86User.Linux.Interface use Arg, Notice, Request
-from X86User.Machine.Interface use notice, reply, request
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from Rattle.linux.specs.Executable use IsExecutableOf
+from Rattle.linux.specs.Rights use HasRights, translates
+from Rattle.linux_tests.specs.Lemmas.Run use
+    Machine, advance, after_steps, elf_with, in_world, loaded, main_thread
+from Rattle.linux_tests.specs.Lemmas.WrongFiles use
+    WhenLoaded, compiled, is_reached, runs_as, when_loaded
+from RattleBehaviorTests.OneCall use HarmlessCall
+from RattleLanguage.Options use all, is_some
+from X86.Base.Bits use toNat
+from X86.Init use ◌==◌
+from X86.Machine.Prog use Prog
+from X86.Machine.Request use Req
+from X86.State.Translation use Access-isUser, AccessKind, eqAccessKind
+from X86User.Abi.Elf use File
+from X86User.Linux.Interface use interface
+from X86User.Linux.Kernel use linux
+from X86User.Linux.State use State
+from X86User.Machine.AddressSpace use lookup
+from X86User.Machine.UserMachine use Thread, Threads-get, seenBy, space
 from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from std.Bool use Bool, false, true
-from std.List use List, [], foldl, ◌∷◌
-from std.Option use none
-from std.Path use refl, ◌≡◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌≡◌
 
-abbrev write : (is_cut : Bool) → Request
-write =
-    Request.syscall Sysno.write
-      [ Arg.value (ofNat 64 4), Arg.input [ ofNat 8 120 ], Arg.value (ofNat 64 1) ]
+abbrev stores_to_nothing : File
+stores_to_nothing = elf_with [ 0x88, 0x00 ]  -- mov [rax], al
 
-abbrev sent : (thread : ℕ) (is_cut : Bool) → LinuxEvent
-sent thread is_cut = request thread (write is_cut)
+-- sub rsp, 2^20; push rax; jmp .
+abbrev grows_its_stack : File
+grows_its_stack = elf_with [ 0x48, 0x81, 0xec, 0, 0, 0x10, 0, 0x50, 0xeb, 0xfe ]
 
-abbrev answered : (thread : ℕ) (is_cut : Bool) → LinuxEvent
-answered thread is_cut =
-    reply thread (write is_cut) (record { result = ofNat 64 1; outputs = []; signal = none })
+abbrev lacks_right : Machine → Thread interface State → Bool
+lacks_right machine (Thread.running _ _ (Prog.ask (Req.translate address access) _)) =
+    let own = space linux (seenBy linux machine main_thread) in
+    Access-isUser access
+    && not (access.kind == AccessKind.execute)
+    && not (is_some (lookup own access.kind (toNat address)))
+lacks_right _ _ = false
 
-abbrev the_write : SystemRequest
-the_write = record { name = "write"; arguments = [ 4, 1 ]; sent = [ [ 120 ] ] }
+abbrev is_stopped : Machine → Bool
+is_stopped machine = lacks_right machine (Threads-get machine.threads main_thread)
 
-abbrev asks : (thread : ℕ) → Event
-asks thread = requested thread the_write
+abbrev steps_to_stop : Machine → (most : ℕ) → ℕ
+steps_to_stop _ zero = 0
+steps_to_stop machine (suc most) =
+    cond (is_stopped machine) 0 (suc (steps_to_stop (advance main_thread machine).1 most))
 
-abbrev hears : (thread : ℕ) → Event
-hears thread = replied thread (record { request = the_write; received = []; result = pos 1 })
+abbrev Stops : Machine → Type 0
+Stops first = is_stopped (after_steps first (steps_to_stop first 40)) ≡ true
 
-abbrev ShowsAs : List LinuxEvent → List Event → Type 0
-ShowsAs events trace = foldl add_event [] events ≡ trace
+store_stops : WhenLoaded (loaded stores_to_nothing) Stops
+unfolding x86_user-specs-Proofs-Unfold-all advance
+store_stops = refl
 
-a_usual_call : ShowsAs [ sent 0 false, answered 0 false ] [ asks 0, hears 0 ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-a_usual_call = refl
+push_stops : WhenLoaded (loaded grows_its_stack) Stops
+unfolding x86_user-specs-Proofs-Unfold-all advance
+push_stops = refl
 
-a_reply_alone :
-    ShowsAs
-      [ sent 0 false, answered 0 false, answered 0 false ]
-      [ asks 0, hears 0, asks 0, hears 0 ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-a_reply_alone = refl
+abbrev is_past_push : Thread interface State → Bool
+is_past_push (Thread.ready registers) = eqb (toNat registers.rip) (0x400000 + 120 + 8)
+is_past_push _ = false
 
-a_reply_alone_while_another_waits :
-    ShowsAs [ sent 1 false, answered 0 false ] [ asks 1, asks 0, hears 0 ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-a_reply_alone_while_another_waits = refl
+-- Each is followed by `jmp .`. The code's page can't be written, and the next one is free.
+abbrev other_forms : List (List ℕ)
+other_forms = [
+  [ 0xb1, 1, 0xf3, 0xaa ],  -- mov cl, 1; rep stosb
+  [ 0xb1, 1, 0xbe, 0, 0, 0x40, 0, 0xf3, 0xa4 ],  -- mov cl, 1; mov esi, 0x400000; rep movsb
+  [ 0xb1, 1, 0x48, 0x89, 0xe7, 0xf3, 0xa4 ],  -- mov cl, 1; mov rdi, rsp; rep movsb
+  [ 0, 4, 0x25, 0, 0, 0x40, 0 ],  -- add [0x400000], al
+  [ 0xd0, 0x24, 0x25, 0, 0, 0x40, 0 ],  -- shl byte [0x400000], 1
+  [ 0x0f, 0xb0, 0x0c, 0x25, 0, 0, 0x40, 0 ],  -- cmpxchg [0x400000], cl
+  [ 0xf0, 0x0f, 0xb0, 0x0c, 0x25, 0, 0, 0x40, 0 ],  -- lock cmpxchg [0x400000], cl
+  [ 0x48, 0x8b, 4, 0x25, 0xfc, 0x0f, 0x40, 0 ],  -- mov rax, [0x400ffc]
+  [ 0x0f, 0x10, 4, 0x25, 0xf8, 0x0f, 0x40, 0 ],  -- movups xmm0, [0x400ff8]
+  [ 0xc5, 0xfe, 0x6f, 4, 0x25, 0xf0, 0x0f, 0x40, 0 ],  -- vmovdqu ymm0, [0x400ff0]
+  [ 0x0f, 0xae, 0x38 ],  -- clflush [rax]
+]
 
-a_repeated_request : ShowsAs [ sent 0 false, sent 0 true, answered 0 true ] [ asks 0, hears 0 ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-a_repeated_request = refl
+abbrev stops : Option Machine → Bool
+stops (some first) = is_stopped (after_steps first (steps_to_stop first 60))
+stops none = false
 
-cut_from_the_start : ShowsAs [ sent 1 false, sent 0 true ] [ asks 1, asks 0 ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-cut_from_the_start = refl
+other_forms_stop :
+    all (λ code. stops (loaded (elf_with (code ++ [ 0xeb, 0xfe ])))) other_forms ≡ true
+unfolding x86_user-specs-Proofs-Unfold-all advance
+other_forms_stop = refl
 
-no_reply : ShowsAs [ sent 0 false, sent 0 true ] [ asks 0 ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-no_reply = refl
+abbrev any_below : ℕ → (ℕ → Bool) → Bool
+any_below zero _ = false
+any_below (suc limit) test = cond (test limit) true (any_below limit test)
 
--- Only a repeat that cuts a call short is left out.
-a_second_request_shows : ShowsAs [ sent 0 false, sent 0 false ] [ asks 0, asks 0 ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-a_second_request_shows = refl
+abbrev GoesOn : Machine → Type 0
+GoesOn first =
+    any_below 120 (λ time. is_past_push (Threads-get (after_steps first time).threads main_thread))
+    ≡ true
 
-abbrev get_limit : (resource : ℕ) → Request
-get_limit resource =
-    Request.syscall Sysno.getrlimit [ Arg.value (ofNat 64 resource), Arg.output 16 ] false
+push_goes_on : WhenLoaded (loaded grows_its_stack) GoesOn
+unfolding x86_user-specs-Proofs-Unfold-all advance
+push_goes_on = refl
 
-reading_the_stack_limit_is_hidden :
-    ShowsAs
-      [ request 0 (get_limit 3),
-        reply 0 (get_limit 3) (record { result = ofNat 64 0; outputs = []; signal = none }) ]
-      []
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-reading_the_stack_limit_is_hidden = refl
+has_no_rights : (machine : Machine) (thread : Thread interface State)
+    → Threads-get machine.threads main_thread ≡ thread
+    → lacks_right machine thread ≡ true
+    → ¬ HasRights linux machine
+has_no_rights machine (Thread.running saved delayed (Prog.ask (Req.translate address access) _))
+      same lacks has =
+    grind_qf only (lacks,
+      has main_thread saved delayed _ address access same translates (grind_qf only lacks)
+        λ runs. grind_qf only (lacks, ap (λ kind. kind == AccessKind.execute) runs))
+has_no_rights _ _ _ never _ = false≢true never
 
-reading_the_memory_size_is_hidden :
-    ShowsAs [ request 0 (Request.syscall Sysno.sysinfo [ Arg.output 112 ] false) ] []
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-reading_the_memory_size_is_hidden = refl
+stopping_is_wrong : (call : HarmlessCall) (file : File)
+    → WhenLoaded (loaded file) Stops
+    → ¬ IsExecutableOf (compiled call) file
+stopping_is_wrong call file stops claim =
+    let (first, found, has_stopped) = when_loaded (loaded file) Stops stops in
+    let time = steps_to_stop first 40 in
+    has_no_rights (after_steps first time) _ refl has_stopped
+      ((runs_as call file first found claim).has_rights _ (is_reached call first time))
 
-other_limits_are_not_ordinary :
-    (is_ordinary_request (get_limit 3) ≡ true) × (is_ordinary_request (get_limit 7) ≡ false)
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-other_limits_are_not_ordinary = (refl, refl)
+storing_is_wrong : (call : HarmlessCall) → ¬ IsExecutableOf (compiled call) stores_to_nothing
+storing_is_wrong call = stopping_is_wrong call stores_to_nothing store_stops
 
--- ## Calls that the model answers itself
-
-abbrev gives : Sysno → (result : ℕ) → LinuxEvent
-gives call result = notice 2 (Notice.answered call (ofNat 64 result))
-
-abbrev own_id : SystemRequest
-own_id = record { name = "gettid"; arguments = []; sent = [] }
-
-an_id_shows_and_a_yield_does_not :
-    ShowsAs
-      [ gives Sysno.gettid 7, gives Sysno.sched_yield 0 ]
-      [ requested 2 own_id, replied 2 (record { request = own_id; received = []; result = pos 7 }) ]
-unfolding x86_user-specs-Proofs-Unfold-all call_table
-an_id_shows_and_a_yield_does_not = refl
-
--- The set is SIGINT and SIGTERM.
-abbrev changes_mask : (how : ℕ) → LinuxEvent
-changes_mask how = notice 2 (Notice.sigprocmask how (ofNat 64 0x4002))
-
-abbrev blocks_two : SystemRequest
-blocks_two = record {
-  name = "rt_sigprocmask_block";
-  arguments = [ 0, 1, 0, 8 ];
-  sent = [ [ 2, 0x40, 0, 0, 0, 0, 0, 0 ] ];
-}
-
-a_block_shows_its_set :
-    ShowsAs
-      [ changes_mask 0 ]
-      [ requested 2 blocks_two,
-        replied 2 (record { request = blocks_two; received = []; result = pos 0 }) ]
-unfolding x86_user-specs-Proofs-Unfold-all
-a_block_shows_its_set = refl
-
--- SIG_UNBLOCK and SIG_SETMASK count as crashes.
-only_a_block_is_ordinary :
-    (is_ordinary (changes_mask 0) ≡ true)
-    × (is_ordinary (changes_mask 1) ≡ false)
-    × (is_ordinary (changes_mask 2) ≡ false)
-only_a_block_is_ordinary = (refl, refl, refl)
+growing_is_wrong : (call : HarmlessCall) → ¬ IsExecutableOf (compiled call) grows_its_stack
+growing_is_wrong call = stopping_is_wrong call grows_its_stack push_stops

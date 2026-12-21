@@ -2,43 +2,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Carrying {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from Rattle.mid_func.specs.Fits use Edged-of
+mod Early {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.simplify.crate.needs {𝓁} as goal
 from Rattle.simplify.specs.Lemmas.Editing.Lending use Stepped-then
-from std.Bool use true≢false
-from std.Logic use inl, inr
+from std.Logic use inr
 
-pub stages-carrying-raise_common-update-requires :
-    goal.stages-carrying-raise_common-update-requires-goal
-stages-carrying-raise_common-update-requires known =
-    let counter-loop = known.loop-counter.invariant in
-    let counter-holds = counter-loop.holds in
-    let counter-starts = counter-loop.starts in
-    let counter-stays = counter-loop.stays in
-    let good = counter-holds.kept.good in (good.0, Edged-of _ good.0 good.1)
+pub stages-early-unroll_early-returns : goal.stages-early-unroll_early-returns-goal
+stages-early-unroll_early-returns known =
+    let joined = known.walk_with_preheaders.ensures.value in
+    (Stepped-then
+        (Stepped-then known.unroll_fully.ensures.value.0 known.unroll_periods.ensures.value.0)
+        joined.0,
+      joined.1, joined.2, joined.3)
 
-pub stages-carrying-raise_flagged-update-requires :
-    goal.stages-carrying-raise_flagged-update-requires-goal
-stages-carrying-raise_flagged-update-requires known =
-    let good = known.raise_common.ensures.value.kept.good in (good.0, Edged-of _ good.0 good.1)
-
-pub stages-carrying-raise_shared-update-requires :
-    goal.stages-carrying-raise_shared-update-requires-goal
-stages-carrying-raise_shared-update-requires known =
-    let good = known.raise_common.ensures.value.kept.good in (good.0, Edged-of _ good.0 good.1)
-
-pub stages-carrying-raise_shared-returns : goal.stages-carrying-raise_shared-returns-goal
-stages-carrying-raise_shared-returns known =
-    let raised =
-      Stepped-then
-        (Stepped-then known.load_early-is_early.ensures.value.0 known.carry_loads.ensures.value.0)
-        (Stepped-then known.raise_common.ensures.value known.carry_loads-2.ensures.value.0) in
-    elim known.if-carry_loads.branch [
-      | inl way ↦ (Stepped-then raised way.raise_common-then-carry_loads.ensures.value,
-          λ e. absurd (true≢false e))
-      | inr way ↦ grind usual
-    ]
+pub stages-early-unroll_periods-returns : goal.stages-early-unroll_periods-returns-goal
+stages-early-unroll_periods-returns known =
+    let joined = known.walk_with_preheaders.ensures.value in
+    let hoisted = known.hoist_invariants.ensures.value in
+    let walked =
+      Stepped-then (Stepped-then known.unroll.ensures.value.0 joined.0)
+        known.number_with_ranges.ensures.value.0 in
+    (Stepped-then walked hoisted.0, joined.1, inr hoisted.1, hoisted.1)

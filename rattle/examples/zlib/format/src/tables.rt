@@ -1,28 +1,39 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! RFC 1951's tables
+//! RFC 1950: what a zlib stream decodes to.
+//!
+//! It refuses a preset dictionary, and doesn't hold distances to the window that CINFO names.
+//! Unlike zlib, it also refuses bytes after the stream.
 
-/// 3.2.5: the least length that the symbol 257 + k stands for, and how many extra bits follow its code
-pub static LENGTH_BASES: [usize; 29] = [
-    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
-    163, 195, 227, 258,
-];
-pub static LENGTH_EXTRAS: [usize; 29] = [
-    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
-];
+use crate::adler32::adler32;
+use crate::deflate::inflate;
+use crate::parser::require;
 
-/// The same for the distance symbol k
-pub static DISTANCE_BASES: [usize; 30] = [
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
-    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
-];
-pub static DISTANCE_EXTRAS: [usize; 30] = [
-    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
-    13,
-];
+ghost { use Rattle.format.specs.Zlib as twin };
 
-/// 3.2.7: the symbols of the code length code, in the order in which their lengths arrive
-pub static LENGTH_CODE_ORDER: [usize; 19] = [
-    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
-];
+pub fn decode(stream: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ twin.decode stream.now }
+{
+    let &[cmf, flg, ..] = stream else { return None };
+    require(is_header(cmf, flg))?;
+    let mut rest = &stream[2..];
+    let out = inflate(&mut rest)?;
+    require(rest == adler32(&out).to_be_bytes().as_slice())?;
+    Some(out)
+}
+
+/// CM is 8, CINFO is at most 7, FCHECK holds, and FDICT is clear.
+fn is_header(cmf: u8, flg: u8) -> bool
+    ensures { result ≡ twin.is_header cmf flg }
+{
+    cmf % 16 == 8 && cmf / 16 <= 7 && (cmf as u16 * 256 + flg as u16) % 31 == 0 && flg / 32 % 2 == 0
+}
+
+/// The size of a stream that only stores the data: 6 more bytes for itself, and 5 for each block of up to 65535.
+/// It allows an empty block after a full one.
+pub fn stored_size(data: &[u8]) -> usize
+    ensures { result ≡ twin.stored_size (length data.now) }
+{
+    6 + data.len() + 5 * (data.len() / 65535 + 1)
+}

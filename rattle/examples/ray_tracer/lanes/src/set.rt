@@ -1,101 +1,58 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A set of numbers below 32, as the bits of a word.
+//! Lanes in the order of their keys. That is only for speed, so a contract sees just a set.
 
+use crate::{Flags, Floats, Set};
 use core::marker::Model;
+use core::simd::prelude::*;
 
 ghost { from Rattle.lanes.specs.Iterator use members_left, steps };
-ghost { from Rattle.lanes.specs.Sets use IsEmpty, Yields };
-ghost { from native.Bits use test_bit };
-ghost { from native.Bool use eqb, ltb };
+ghost { from native.Bool use ltb };
+
+const LAST: u32 = u32::MAX;
 
 #[derive(Clone, Copy)]
-pub struct Set(pub(crate) u32);
+pub struct Sorted {
+    left: Set,
+    keys: u32x8,
+}
 
-impl Model for Set {
+impl Model for Sorted {
     ghost Value = { ℕ → Bool };
-    ghost Set = { λ bits. test_bit bits };
+    ghost Sorted = { λ left _. left };
 }
 
-impl Set {
+impl Flags {
+    /// Floats with no sign sort as their bits do. The lowest three make way for the lane's number.
     #[inline(always)]
-    pub fn none() -> Set
-        ensures { result ≡ λ _. false }
+    pub fn lanes_by(self, keys: Floats) -> Sorted
+        ensures { result ≡ λ i. ltb i 8 && self i }
     {
-        Set(0)
-    }
-
-    #[inline(always)]
-    pub fn all() -> Set
-        ensures { result ≡ λ k. ltb k 32 }
-    {
-        Set(u32::MAX)
-    }
-
-    #[inline(always)]
-    pub fn of(number: usize) -> Set
-        requires { number < 32 }
-        ensures { result ≡ λ k. eqb k number }
-    {
-        Set(1 << number)
-    }
-
-    #[inline(always)]
-    pub fn len(self) -> usize
-        ensures { result ≤ 32 }
-    {
-        self.0.count_ones() as usize
-    }
-
-    #[inline(always)]
-    pub fn is_empty(self) -> bool
-        ensures { cond result (IsEmpty self) (¬ IsEmpty self) }
-    {
-        self.0 == 0
-    }
-
-    #[inline(always)]
-    pub fn last(self) -> usize
-        ensures { result < 32 }
-    {
-        31usize.saturating_sub(self.0.leading_zeros() as usize)
-    }
-
-    #[inline(always)]
-    pub fn insert_if(&mut self, wanted: bool, number: usize)
-        requires { number < 32 }
-        ensures { self.new ≡ λ k. self.old k || (wanted && eqb k number) }
-    {
-        self.0 |= (wanted as u32) << number;
-    }
-
-    /// Takes out this number if it is there, or else any other.
-    #[inline(always)]
-    pub(crate) fn draw(&mut self, number: usize) -> Option<usize>
-        requires { number < 32 }
-        ensures { Yields self.old result self.new }
-    {
-        if (self.0 >> number) % 2 == 0 {
-            return self.next();
+        let bits = u32x8::from_array(keys.0.to_array().map(|key| key.to_bits()));
+        let keys = (bits & Simd::splat(0x7fff_fff8)) | Simd::from_array([0, 1, 2, 3, 4, 5, 6, 7]);
+        Sorted {
+            left: self.lanes(),
+            keys: self.mask.select(keys, Simd::splat(LAST)),
         }
-        self.0 ^= 1 << number;
-        Some(number)
     }
 }
 
-impl Iterator for Set {
+impl Iterator for Sorted {
     type Item = usize;
     ghost next_gives = { steps };
     ghost remaining = { members_left };
 
     #[inline(always)]
     fn next(&mut self) -> Option<usize> {
-        if self.0 == 0 {
-            return None;
+        if self.left.len() < 2 {
+            return self.left.next();
         }
-        let first = self.0.trailing_zeros();
-        self.0 &= self.0 - 1;
-        Some(first as usize)
+        let least = self.keys.reduce_min();
+        self.keys = self
+            .keys
+            .simd_eq(Simd::splat(least))
+            .select(Simd::splat(LAST), self.keys);
+        self.left.draw(least as usize % 8)
     }
 }

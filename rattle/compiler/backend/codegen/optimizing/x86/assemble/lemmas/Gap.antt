@@ -1,67 +1,77 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The distance between two places, as the machine's signed arithmetic makes it and as the model reads it.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.image.specs.Lemmas.Gap use gap_of, sides
+-- What each way of writing an item gives.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.image.specs.Lemmas.Gap use gap-past, gap_bits
 from Rattle.image.specs.View use gap
 from Rattle.parts.specs.Lay use little
-from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
-from RattleLemmas.Integers use leb_by_signs
-from RattleLemmas.Proofs.Numbers use mod-two-pow-div
-from RattleLemmas.Proofs.Tests use le_of_Passes-leb
-from RattleLemmas.Proofs.Widths use to_ℤ-pos
+from Rattle.parts.specs.Lemmas.Numbers use yes_true
+from Rattle.x64.types use Inst
+from Rattle.x64_asm.types use Item
+from Rattle.x64_assemble.specs.Lemmas.Gap use four_low
+from Rattle.x64_assemble.specs.View use Ended, Writes, is_placed, label_at, label_of
+from Rattle.x64_assemble.types use Wrote, places-Places as Places
+from Rattle.x64_assemble_theory.specs.Assembled use Spelled, Written
+from RattleIntegers.Integer use ℤ
+from RattleLemmas.Proofs.Tests use
+    both_pass, both_pass as and_r, le_of_Passes-leb, leb_of_le, lt_of_Passes-ltb, ltb_of_lt
 from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use FitsSigned, of_ℤ, to_ℤ, w64, w8
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Widths use of_ℤ, w64
+from RattleLemmas.Words use displace
+from native.Bool use leb, ltb
+from std.List use List, []
+from std.Path use ◌≡◌
 
-pub gap_is : (a b : ℕ) → a < 2 ^ 63 → b < 2 ^ 63 → to_ℤ w64 a -ℤ to_ℤ w64 b ≡ gap a b
-gap_is a b h k = rw (to_ℤ-pos w64 a h, to_ℤ-pos w64 b k) (gap_of a b)
+pub Spelled-as : (new : List ℕ) (p : Places) (at end : ℕ) (x : Item) (y : Inst) (w : Wrote)
+    → ((e : ℕ) → Spelled new at e y → Writes new p at end x e)
+    → Ended (λ e. Spelled new at e y) w
+    → Ended (Writes new p at end x) w
+Spelled-as new p at end x y (Wrote.Until e) f s = f e s
+Spelled-as new p at end x y Wrote.Wrong f s = tt
 
-pub sum_is_lem : (a k : ℕ) → a < 2 ^ 63 → k < 2 ^ 63 → to_ℤ w64 a +ℤ to_ℤ w64 k ≡ pos (a + k)
-sum_is_lem a k h l = rw (to_ℤ-pos w64 a h, to_ℤ-pos w64 k l)
+pub inside :
+    (p : Places) (l : ℕ) → Passes (is_placed p l) → (l < p.nlabels) × (label_at p l ≤ p.len)
+inside p l t =
+    let a = ltb l p.nlabels in
+    let b = leb (label_at p l) p.len in
+    (lt_of_Passes-ltb l p.nlabels ((both_pass a b t).0),
+      le_of_Passes-leb (label_at p l) p.len ((and_r a b t).1))
 
-pub gap-zero : (a b : ℕ) → b < 2 ^ 63 → of_ℤ w64 (gap a b) ≡ 0 → a ≡ b
-gap-zero a b k = sides (λ z. of_ℤ w64 z ≡ 0 → a ≡ b) a b (λ l e. omega) λ l e. omega
+stands :
+    (p : Places) (l start : ℕ) → Passes (is_placed p l) → label_of start p l ≡ start + label_at p l
+stands p l start t = rw (yes_true (is_placed p l) t)
 
-pub four_bytes :
-    (v : ℕ) → little 4 v [] ≡ v % 256 ∷ v / 256 % 256 ∷ v / 65536 % 256 ∷ v / 16777216 % 256 ∷ []
-unfolding little
-four_bytes v =
-    let two : v / 256 / 256 ≡ v / 65536 = omega in
-    let three : v / 65536 / 256 ≡ v / 16777216 = omega in rw (two, three)
+pub arrives : (p : Places) (l end start e : ℕ) (z : ℤ)
+    → Passes (is_placed p l)
+    → z ≡ gap (label_at p l) end
+    → (end ≤ p.len) × (p.len < 2 ^ 31)
+    → start < 2 ^ 31
+    → e ≡ start + end
+    → displace e z ≡ label_of start p l
+arrives p l end start e z t is small h at =
+    rw (is, at, stands p l start t)
+      (gap-past start (label_at p l) end (omega ((inside p l t).1)) omega)
 
-twice : (x : ℕ) → x % 256 ≡ x % 256 % 256
-twice x = omega
+pub marks : (p : Places) (l end start at : ℕ)
+    → l < p.nlabels
+    → end ≤ p.len
+    → label_at p l ≡ end
+    → at ≡ start + end
+    → label_of start p l ≡ at
+marks p l end start at h k is e =
+    rw (ltb_of_lt l p.nlabels h, leb_of_le (label_at p l) p.len omega) omega
 
-again : (x : ℕ) → x % 256 ≡ x % 65536 % 256
-again x = omega
-
-thrice : (x : ℕ) → x % 256 ≡ x % 16777216 % 256
-thrice x = omega
-
-cut : (v : ℕ) → little 4 v [] ≡ little 4 (v % 2 ^ 32) []
-cut v =
-    let a : v % 256 ≡ v % 2 ^ 32 % 256 = omega in
-    let b : v / 256 % 256 ≡ v % 2 ^ 32 / 256 % 256 =
-      thrice (v / 256) ∙ ap (λ (n : ℕ). n % 256) (sym (mod-two-pow-div v 24 8)) in
-    let c : v / 65536 % 256 ≡ v % 2 ^ 32 / 65536 % 256 =
-      again (v / 65536) ∙ ap (λ (n : ℕ). n % 256) (sym (mod-two-pow-div v 16 16)) in
-    let d : v / 16777216 % 256 ≡ v % 2 ^ 32 / 16777216 % 256 =
-      twice (v / 16777216) ∙ ap (λ (n : ℕ). n % 256) (sym (mod-two-pow-div v 8 24)) in
-    four_bytes v
-    ∙ ap₂ (λ (x : ℕ) (l : List ℕ). x ∷ l) a
-        (ap₂ (λ (x : ℕ) (l : List ℕ). x ∷ l) b (ap₂ (λ (x y : ℕ). [ x, y ]) c d))
-    ∙ sym (four_bytes (v % 2 ^ 32))
-
-pub four_low : (v u : ℕ) → v % 2 ^ 32 ≡ u % 2 ^ 32 → little 4 v [] ≡ little 4 u []
-four_low v u e = cut v ∙ ap (λ (n : ℕ). little 4 n []) e ∙ sym (cut u)
-
-pub one_byte : (z : ℤ)
-    → leb_by_signs (negsuc 127) z ≡ true
-    → Passes (leb_by_signs z (pos 127))
-    → FitsSigned w8 z
-one_byte (pos n) e t = omega (le_of_Passes-leb n 127 t)
-one_byte (negsuc n) e t = omega (le_of_Passes-leb n 127 (rw e tt))
+pub entry : (p : Places) (table to start : ℕ)
+    → Passes (is_placed p table)
+    → Passes (is_placed p to)
+    → p.len < 2 ^ 31
+    → little 4 (of_ℤ w64 (gap (label_at p to) (label_at p table))) []
+      ≡ little 4 ((label_of start p to + 2 ^ 64 - label_of start p table) % 2 ^ 32) []
+entry p table to start s t small =
+    let a = label_at p to in
+    let b = label_at p table in
+    let bits = gap_bits start a b (omega ((inside p to t).1)) (omega ((inside p table s).1)) in
+    rw (stands p to start t, stands p table start s, bits)
+      (four_low ((start + a + 2 ^ 64 - (start + b)) % 2 ^ 64)
+        ((start + a + 2 ^ 64 - (start + b)) % 2 ^ 32) omega)

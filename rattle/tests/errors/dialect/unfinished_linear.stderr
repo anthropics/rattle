@@ -1,13 +1,19 @@
-error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
-  --> unfinished_linear.rt:19:5
-   |
-19 |     impl Future for Ticket {
-   |     ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
-  --> unfinished_linear.rt:27:5
-   |
-27 |     impl Future for Holder {
-   |     ^
+//! A `?Sized` value may be a stand-in, so nothing may take or print its address.
 
-found 2 errors
+use std::fmt::Pointer;
+use std::ptr::{self, NonNull};
+
+fn taken<P: ?Sized>(value: &mut P) -> *mut P {
+    ptr::from_mut(value)
+}
+
+fn converted<P: ?Sized>(value: &mut P) -> NonNull<P> {
+    NonNull::from(value)
+}
+
+fn printed<'a, P: ?Sized>(value: &'a &P) -> &'a dyn Pointer {
+    value
+}

@@ -1,23 +1,16 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+//! A limit that stops the step before any proof is generated.
 
-package(default_visibility = ["//compiler/proving/proof-terms/tests/unsupported:__pkg__"])
+// Limit: Two `async fn`s that call each other.
+// Error: another future or `impl Trait` use each other
+pub mod mutual_futures {
+    pub async fn even() {
+        Box::pin(odd()).await
+    }
 
-# Each of these stops the step before any proof is generated, so it would hide other cases' errors.
-[
-    rattle_library(
-        name = name,
-        const_eval = name == "thread_locals",
-        root = "src/%s.rt" % name,
-        tags = ["manual"],
-        deps = ["//library/std"],
-    )
-    for name in [
-        "futures",
-        "pointers",
-        "thread_locals",
-        "unstated",
-    ]
-]
+    pub async fn odd() {
+        Box::pin(even()).await
+    }
+}

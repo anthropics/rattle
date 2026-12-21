@@ -1,71 +1,98 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The old side assigns a value, and a row holds it.
+-- A statement that is copied as it is.
 
-from Prim.Native.Nat use ℕ
-from Rattle.specializer_rules.specs.Building use
-    Falls, Has, IsLaid, IsUnderWay, IsWorld, Scene, Since, State, World
-from Rattle.specializer_rules.specs.Decoded use AreRead, Given, IsAt, Point, Runs
-from Rattle.specializer_rules.specs.Decoding use AreFacts, IsSource, Midway, Within, then
-from Rattle.specializer_rules.specs.Following use Side, run
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.specializer_rules.specs.Building use Expects, IsWorld, Scene, State, World
+from Rattle.specializer_rules.specs.Decoded use AreFor, Given, IsAt, Point, Runs
+from Rattle.specializer_rules.specs.Decoding use IsSource, IsTypeTerm
+from Rattle.specializer_rules.specs.Finished use names_terms
+from Rattle.specializer_rules.specs.Following use Side
+from Rattle.specializer_rules.specs.Lemmas.Alike.Refilling use SameKind, refilled
 from Rattle.specializer_rules.specs.Lemmas.Building.Reading use typed
-from Rattle.specializer_rules.specs.Lemmas.Building.Rows use
-    here_weakens, old_side_moves, value_assigned
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Doomed use without_action
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use
-    agree_later, goes_on_as, is_same_type, later_itself, same_read, stands_still
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Values use typed_alike
-from Rattle.specializer_rules.specs.Lemmas.Values use runs_to_value
-from Rattle.specializer_rules.specs.Moves use
-    AreReadyFor, Assigned as IsAssigned, Awaits, Computed, HasAssigned, Implies, IsLikeValue,
-    IsOfType, Names, Next, NoVariable
-from Rattle.specializer_rules.specs.Remembering use spares_store
-from RattleDenotation.Context use gives, has_type
-from RattleDenotation.Denotation use Flow, normally
-from RattleDenotation.Expressions use Locals, evaluate, update
-from RattleLanguage.Options use bind
-from RattleLanguage.Syntax use Local, Operand, Rvalue, Statement, assign, operand, skip, ◌⨾◌
-use RattleLanguage.Value
-from RattleLanguage.Value use Value
-from RattleMirOptimizer.Proofs.Hiding.Confined use
-    KnowsFlow, KnowsLocals, StaysIn, statement_is_confined
-from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at, hides_fault
-from RattleMirOptimizer.Proofs.Hiding.Relation use Hides, Known, KnowsValue, Secrets
-from RattleMirOptimizer.Proofs.Locals.Numbers use gives_injective
-from RattleMirOptimizer.Proofs.Locals.Partial use AtMost, at_most_equal
-from RattleMirOptimizer.Proofs.Locals.Simulation use Fits, Gives, finish_with-fits, run_assign
-from RattleMirOptimizer.Proofs.Promote.Assignments use accepts, finish_with-accepts
-from RattleMirOptimizer.Proofs.Promote.Matching use accepted_fits
+from Rattle.specializer_rules.specs.Lemmas.Building.Rows use row_performed
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use is_same_type, row_at_end
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Statements use
+    copies_leaf, operands_for, performed, same_local_type
+from Rattle.specializer_rules.specs.Lemmas.Values.Numbered use mentioned
+from Rattle.specializer_rules.specs.Moves use Names, unknown, with_row
+from RattleDenotation.Denotation use Flow
+from RattleLanguage.Syntax use
+    FunctionRef, GenericArg, Statement, align_from, assign, bulk, call, from_table, function,
+    function_pointer, indirect, indirect_c, is_same, known, method, size_from, table_part,
+    table_pointer
+from RattleLanguage.Types use Concrete, lookup
+from RattleLists.Cases use same_some
+from RattleLists.Elements use at_end, is_below
 from RattleMirOptimizer.Proofs.Refinement.Relation use Code
-from RattleSpecializer.Code use Instruction
-use RattleSpecializer.Meaning
-from RattleSpecializer.Meaning use Computes, Frame, Ready, also, at
-from RattleTables.Table use IsIn
-from RattleTrees.Node use fault, ret
-from RattleTrees.Proofs.Tree use fault-bind, pure-bind, root-node
-from RattleTrees.Tree use node, pure, root, ◌>>=◌
-from native.Bool use eqb-eq-true_iff
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleSpecializer.Code use Instruction, Op, Other, slice
+from RattleSpecializer.Leaves use
+    Mention, Parts, argument_parts, arguments_parts, callee_parts, leaf_parts, of_term, of_type,
+    parts, target_of
+from RattleSpecializer.Meaning use Each, Frame, IsMention, at, copies, local_of, operands_of
+from RattleSpecializer.Proofs.Pairs use each_long, each_more
+from RattleTables.Table use IsIn, gather
+from native.List use get_elem?, length
+from std.Bool use false, false≢true, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inr
+from std.Option use none-ne-some, some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-given_is_known : (side : Side) (m : Locals) (target : Local) (e : Rvalue) (x : Value) (it : Known)
-    → KnowsLocals it m
-    → Gives side.context m e x × Fits side.context side.types target x
-    → KnowsValue it x
-given_is_known side m target e x it knows (given, fit) =
-    let whole = statement_is_confined side.context side.types (assign target e) m it knows in
-    let last = normally (update m target x) in
-    subst (StaysIn KnowsFlow whole.Holds it)
-      (ap root (
-          run_assign side.context side.types target e m x given
-          ∙ finish_with-fits side.context side.types m target x fit)
-        ∙ root-node (ret last))
-      (whole.stays it _ whole.start) target x (rw ((eqb-eq-true_iff target target).1 refl) refl)
+abbrev pub AreTerms : List Mention → Type 0
+AreTerms [] = Unit
+AreTerms (of_term _ ∷ rest) = AreTerms rest
+AreTerms (of_type _ ∷ _) = ⊥
+
+both_terms :
+    (first second : List Mention) → AreTerms first → AreTerms second → AreTerms (first ++ second)
+both_terms [] _ _ p = p
+both_terms (of_term _ ∷ rest) second p q = both_terms rest second p q
+both_terms (of_type _ ∷ _) _ never _ = absurd never
+
+argument_terms : (it : GenericArg) → AreTerms (argument_parts it).mentions
+argument_terms (known _) = tt
+argument_terms (from_table _) = tt
+argument_terms (table_part _ _) = tt
+
+arguments_terms :
+    (all : List GenericArg) → AreTerms (gather (λ it. (argument_parts it).mentions) all)
+arguments_terms [] = tt
+arguments_terms (first ∷ rest) =
+    both_terms (argument_parts first).mentions (arguments_parts rest).mentions
+      (argument_terms first) (arguments_terms rest)
+
+callee_terms : (it : FunctionRef) → AreTerms (callee_parts it).mentions
+callee_terms (function _ arguments) = arguments_terms arguments
+callee_terms (method witness _ _ arguments) =
+    both_terms (argument_parts witness).mentions (arguments_parts arguments).mentions
+      (argument_terms witness) (arguments_terms arguments)
+callee_terms (indirect _) = tt
+callee_terms (indirect_c _) = tt
+
+pub only_terms : (s : Statement) (it : Parts Statement)
+    → leaf_parts s ≡ some it
+    → names_terms s ≡ true
+    → AreTerms it.mentions
+only_terms (assign _ (size_from a)) _ is _ = rw (← same_some is) (argument_terms a)
+only_terms (assign _ (align_from a)) _ is _ = rw (← same_some is) (argument_terms a)
+only_terms (assign _ (is_same a b)) _ is _ = rw (← same_some is) (
+    both_terms (argument_parts a).mentions (argument_parts b).mentions (argument_terms a)
+      (argument_terms b))
+only_terms (assign _ (table_pointer _)) _ is _ = rw (← same_some is) tt
+only_terms (assign _ (function_pointer name)) _ is _ = rw (← same_some is) (callee_terms name)
+only_terms (assign _ _) _ _ never = absurd (false≢true never)
+only_terms (Statement.vector _ _) _ _ never = absurd (false≢true never)
+only_terms (bulk _ _ _) _ is _ = rw (← same_some is) tt
+only_terms (call _ name _) _ is _ = rw (← same_some is) (callee_terms name)
+only_terms _ it never _ = absurd (none-ne-some it never)
+
+abbrev pub Means : World → Side → (term : ℕ) → Mention → Type 0
+Means world source term (of_type ty) = IsTypeTerm world source ty term
+Means world source term (of_term index) =
+    (value : Concrete) × (world.frame.reading.value term ≡ some value)
+    × (lookup source.context.environment index ≡ some value)
 
 mod _ (scene : Scene) (is_world : IsWorld scene.world) (source : Side)
     (is_source : IsSource scene.world source) where
@@ -75,217 +102,82 @@ mod _ (scene : Scene) (is_world : IsWorld scene.world) (source : Side)
   abbrev it : Frame
   it = scene.world.frame
 
-  pub fitting_has_type : (target term : ℕ) (x : Value)
-      → get_elem? world.variables target ≡ some term
-      → Fits source.context source.types target x
-      → IsOfType it x term
-  fitting_has_type target term x found fit written is =
-      let (ty, has, same) = is_source.types target term found in
-      typed_alike it.context source.context is_source.same_program written ty x
-        (is_same_type scene is_world source is_source ty term written same is)
-      ∙ subst (λ own. has_type source.context x own ≡ true)
-          (some-injective fit.ty ty (sym fit.found ∙ has)) fit.typed
+  mentions_for : (terms : List ℕ) (olds : List Mention)
+      → Each (Means world source) terms olds
+      → (news : List Mention) × Each (IsMention it) terms news
+        × Each SameKind news olds
+        × (map (mentioned it.context) news ≡ map (mentioned source.context) olds)
+  mentions_for [] [] _ = ([], tt, tt, refl)
+  mentions_for (term ∷ terms) (of_type ty ∷ olds) (means, rest) =
+      let (written, is) = typed is_world term means.1 in
+      let (news, are, kinds, same) = mentions_for terms olds rest in
+      (of_type written ∷ news, (is, are), (tt, kinds),
+        λ i. is_same_type scene is_world source is_source ty term written means is i ∷ same i)
+  mentions_for (term ∷ terms) (of_term _ ∷ olds) ((value, has, own), rest) =
+      let (index, is) = is_world.terms term value has in
+      let (news, are, kinds, same) = mentions_for terms olds rest in
+      (of_term index ∷ news, (is, are), (tt, kinds),
+        λ i. (is.2 ∙ sym is.1 ∙ has ∙ sym own) i ∷ same i)
+  mentions_for _ _ never = absurd never
 
-  mod _ (point : Point scene.Index) (rest : scene.Index → Flow → Code Flow) where
-    abbrev pub next_of : Next scene.Index
-    next_of = record {
-      side = source;
-      Ghost = Unit;
-      rest = λ i _. rest i;
-      Before = λ _ _. Midway world source point.P point.facts;
-      used = λ m. m;
-    }
-
-    pub awaits : {state : State} (s : Statement)
-        → IsAt scene source state point
-        → Runs scene source rest s point
-        → IsUnderWay scene state point.ready (Awaits next_of s)
-    awaits _ at runs =
-        here_weakens scene is_world
-          (λ i _ _ _ (_, _, (m, midway, is)). (tt, m, midway, is ∙ runs i m)) at.under_way
-
-    is_given : (state : State) (more : Ready) (target result : ℕ)
-        → Implies
-            (Falls scene state more
-              (HasAssigned scene state state point.ready next_of target result))
-            (Given scene source rest point.P target result)
-    is_given _ _ _ _ _ _ _ _
-          (_, _, (_, _, _, m, x, (agree, holds, _), later, is_known, fit, has, is)) =
-        (m, x, agree_later scene is_world source is_source later m agree, holds, is_known, fit, has,
-          is)
-
-    abbrev pub Spells : Rvalue → Rvalue → Type 0
-    Spells e own =
-        (l m : Locals)
-        → AreFacts world source l m point.facts
-        → point.P m
-        → AtMost (evaluate source.context m own) (evaluate it.context l e)
-
-    is_like : (old new : State) (target term : ℕ) (own e : Rvalue)
-        → spares_store source.context own ≡ true
-        → get_elem? world.variables target ≡ some term
-        → Spells e own
-        → IsLikeValue scene old new point.ready next_of target own e term
-    is_like _ _ target term _ _ spares found spells = record {
-      spares = spares;
-      same_program = is_source.same_program;
-      same_type = λ x. fitting_has_type target term x found;
-      each = λ _ _ _ l m _ (agree, holds, facts).
-          (agree.are_known, refl, (spells l m facts holds).keeps);
-    }
-
-    pub assigned : {old new : State} (row : Instruction) (target result : ℕ) (own e : Rvalue)
-        → IsAssigned scene old new row result
-        → IsAt scene source old point × Runs scene source rest (assign target own) point × Unit {1}
-        → Computes it row row.op e × AreReadyFor it point.ready row
-        → (get_elem? world.variables target ≡ some row.ty)
-          × (spares_store source.context own ≡ true)
-        → Spells e own
-        → Names scene old new point.ready (Given scene source rest point.P target result) result
-    assigned {old} {new} row target result own e step (at, runs, _) (computes, are_ready)
-          (found, spares) spells =
-        let named =
-          step point.ready next_of target own e
-            (awaits (assign target own) at runs, at.is_reachable, tt)
-            (computes, are_ready, (is_source.types target row.ty found).2.1)
-            (is_like old new target row.ty own e spares found spells) in
-        record {
-          goes_on =
-              goes_on_as scene is_world source is_source named.goes_on
-                (is_given new named.goes_on.more target result);
-          at_hand = named.at_hand;
-        }
-
-    pub forwarded : {state : State} (target term value : ℕ) (a : Operand)
-        → IsAt scene source state point
-          × Runs scene source rest (assign target (operand a)) point
-          × Unit {1}
-        → get_elem? world.variables target ≡ some term
-        → IsIn (value, a) point.facts × AreRead scene source point [ a ]
-        → Names scene state state point.ready (Given scene source rest point.P target value) value
-    forwarded {state} target term value a (at, runs, _) found (listed, is_read) =
-        let own = at.at_hand (value, a) listed in
-        record {
-          goes_on = stands_still scene is_world source is_source (
-              here_weakens scene is_world (is_given state point.ready target value) (
-                value_assigned scene is_world state point.ready next_of target (operand a) value
-                  own.operand term (awaits (assign target (operand a)) at runs, at.is_reachable, tt)
-                  (own.is_ready, own.is_operand)
-                  (is_like state state target term (operand a) (operand own.operand) refl found
-                    λ l m facts holds. at_most_equal (
-                      ap (λ found. bind found gives)
-                        (sym (
-                          same_read scene is_world source is_source point.facts l m own.operand a
-                            facts (value, listed, own.is_operand)
-                            (grind_qf only (is_read m holds))))))));
-          at_hand = own;
-        }
-
-  -- ## Values that take no step of either side
-
-  mod _ (point : Point scene.Index) (rest : scene.Index → Flow → Code Flow) (target : Local)
-      (own : Rvalue) where
-    abbrev pub IsSettled : Locals → Value → Type 0
-    IsSettled m x = Gives source.context m own x × Fits source.context source.types target x
-
-    abbrev pub settled : Point scene.Index
-    settled = record point { P = λ m. point.P m × (x : Value) × IsSettled m x }
-
-    -- Otherwise the old side faults.
-    pub settles : {state : State}
-        → IsAt scene source state point
-        → Runs scene source rest (assign target own) point
-        → ((m : Locals)
-            → point.P m
-            → (evaluate source.context m own ≡ none) ⊎ ((x : Value) × Gives source.context m own x))
-        → IsAt scene source state settled
-    settles at runs decides = record {
-      under_way =
-          old_side_moves scene is_world
-            (λ i _ now l _ (_, _, (m, (agree, holds, facts), is)) then.
-              hides_at refl (is ∙ runs i m) (elim (decides m holds) [
-                | inl faults ↦ without_action source m (rest i) target own faults
-                | inr (x, given) ↦ unless_unfit i now m x given λ fit.
-                    hides_at refl (sym (is ∙ runs i m)) (
-                      then now _ (later_itself scene is_world source is_source now l) (λ _ p. p)
-                        (m, (agree, (holds, x, (given, fit)), facts), is))
-              ]))
-            at.under_way;
-      is_reachable = at.is_reachable;
-      at_hand = at.at_hand;
-    }
-      where
-        unless_unfit : {t : Code Flow} (i : scene.Index) (now : Secrets) (m : Locals) (x : Value)
-            → Gives source.context m own x
-            → (Fits source.context source.types target x
-                → Hides scene.setting
-                    (scene.Last i)
-                    now t
-                    (run source (assign target own ⨾ skip) m >>= rest i))
-            → Hides scene.setting
-                (scene.Last i)
-                now t
-                (run source (assign target own ⨾ skip) m >>= rest i)
-        unless_unfit {t} i now m x given next =
-            by_test (accepts source.context source.types target x) refl
-          where
-            by_test : (test : Bool)
-                → accepts source.context source.types target x ≡ test
-                → Hides scene.setting
-                    (scene.Last i)
-                    now t
-                    (run source (assign target own ⨾ skip) m >>= rest i)
-            by_test true p = next (accepted_fits source.context source.types target x p)
-            by_test false p =
-                hides_at refl
-                  (ap (λ code. code >>= rest i)
-                      (runs_to_value source target own m x given
-                        ∙ finish_with-accepts source.context source.types m target x
-                        ∙ ap (λ test. cond test (pure (normally (update m target x))) (node fault))
-                            p)
-                    ∙ fault-bind (rest i))
-                  hides_fault
-
-    pub given_at_last : {old new : State} (result : ℕ) (e : Rvalue)
-        → IsAt scene source old settled
-        → Runs scene source rest (assign target own) point
-        → Spells settled rest e own
-        → Names scene old new point.ready
-            (Since world point.ready NoVariable
-              (Within world source settled.P point.facts point.todo)
-              λ earlier l. (x : Value) × Gives it.context earlier e x × Has world l result x)
-            result
-        → Names scene old new point.ready (Given scene source rest point.P target result) result
-    given_at_last result e _ runs spells step = record {
-      goes_on =
-          goes_on_as scene is_world source is_source step.goes_on
-            λ i now l _ (_, _, (first, (m, (agree, (holds, x, (given, fit)), facts), is), later, (y,
-                  also, has))).
-              let same : y ≡ x = gives_injective y x (
-                sym also.is_given
-                ∙ (spells first m facts (holds, x, (given, fit))).keeps _ given.is_given) in
-              (m, x, agree_later scene is_world source is_source later m agree, holds,
-                given_is_known source m target own x now.known agree.are_known (given, fit), fit,
-                subst (Has world l result) same has,
-                is
-                  ∙ runs i m
-                  ∙ ap (λ code. code >>= rest i)
-                      (runs_to_value source target own m x given
-                        ∙ finish_with-fits source.context source.types m target x fit)
-                  ∙ pure-bind _ (rest i));
-      at_hand = step.at_hand;
-    }
-
-    pub computed : {old new : State} (row : Instruction) (result : ℕ) (e : Rvalue)
-        → Computed scene old new row result
-        → IsAt scene source old settled
-        → Runs scene source rest (assign target own) point
-        → Computes it row row.op e × AreReadyFor it point.ready row × IsLaid it row.ty
-        → Spells settled rest e own
-        → ((m : Locals) (x : Value) → IsSettled m x → IsOfType it x row.ty)
-        → Names scene old new point.ready (Given scene source rest point.P target result) result
-    computed row result e step at runs spelled alike typed = given_at_last result e at runs alike (
-        step point.ready _ e (at.under_way, at.is_reachable, tt) spelled
-          λ _ _ l _ (_, _, (m, (_, (holds, x, (given, fit)), facts), _)). (x,
-            record { is_given = (alike l m facts (holds, x, (given, fit))).keeps _ given.is_given },
-            typed m x (given, fit)))
+  pub leaf_copied :
+      (old : State) (point : Point scene.Index) (rest : scene.Index → Flow → Code Flow)
+      (row : Instruction) (leaf : Other) (whole : Parts Statement)
+      → Expects world (with_row old row)
+      → (row.op ≡ Op.other) × (row.folds ≡ false)
+      → (get_elem? it.store.others row.c ≡ some leaf) × (leaf_parts leaf.statement ≡ some whole)
+      → IsAt scene source old point × Runs scene source rest leaf.statement point × Unit {1}
+      → AreFor point.facts (slice it.store.lists row.a row.b) whole.operands
+        × Each
+            (Means world source)
+            (slice it.store.lists (row.a + row.b) leaf.term_count)
+            whole.mentions
+        × (row.a + row.b + leaf.term_count ≤ length it.store.lists)
+      → get_elem? world.variables (target_of leaf.statement) ≡ some row.ty
+      → Names scene old
+          (record (with_row old row) { held = unknown })
+          point.ready
+          (Given scene source rest point.P (target_of leaf.statement) (length old.out))
+          (length old.out)
+  leaf_copied old point rest row leaf whole expects (op, kept) (listed, apart) (here, runs, _)
+        (are_for, means, inside) found =
+      let position = length old.out in
+      let is = row_at_end world old row expects (rw op refl, λ never. cc only (never, op)) in
+      let (_, there, _) = expects.rows position row (at_end old.out row) (rw op refl) in
+      let within = is_below it.listing position there in
+      let (news, are, stand, can) =
+        operands_for scene is_world source is_source point.ready point.facts _ whole.operands
+          here.at_hand are_for in
+      let (terms, are_terms, kinds, same) = mentions_for _ whole.mentions means in
+      let (made, made_parts, target) =
+        refilled leaf.statement whole (local_of it position) news terms apart
+          (each_more _ _ news whole.operands (λ _ _ _. tt) stand) kinds in
+      let (_, _, is_term) = is_source.types _ row.ty found in
+      let has_type =
+        rw is at ((is_world.values position within).1 (rw (is, op) refl) (rw is is_term.1)) in
+      performed scene is_world source is_source point rest position made leaf.statement
+        (row_performed scene is_world old row expects (inr op)) (here, runs, tt)
+        (copies (rw is op)
+            (record {
+              source = leaf;
+              old_parts = whole;
+              new_parts = parts whole.left news terms;
+              is_listed = rw is listed;
+              are_parts = (apart, made_parts);
+              same_form = refl;
+              same_counts =
+                  (each_long _ news whole.operands stand, each_long _ terms whole.mentions kinds);
+              operands = rw is (omega only inside, are);
+              is_inside = rw is inside;
+              mentions = rw is are_terms;
+              target = target;
+            })
+            (rw is has_type),
+          rw is kept,
+          rw is λ value p.
+            can value (subst (λ kind. IsIn value (operands_of it (record row { op = kind }))) op p),
+          target, omega only (within, is_world.is_small.0))
+        (copies_leaf scene is_world source is_source point made leaf.statement _ whole
+          (made_parts, apart, refl) stand same
+          (rw target
+            (same_local_type scene is_world source is_source _ row.ty position found has_type)))

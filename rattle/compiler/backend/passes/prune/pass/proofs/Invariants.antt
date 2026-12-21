@@ -1,33 +1,36 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Walk
-pub mod Names
-pub mod Emptying
-pub mod Vacating
-pub from Rattle.pruning.crate.invariants.Emptying.Check {𝓁} use
-    emptying-check-all_used, emptying-check-body_selects, emptying-check-declarations_follow,
-    emptying-check-all_true, emptying-check-methods_follow, emptying-check-units_follow
-pub from Rattle.pruning.crate.invariants.Emptying {𝓁} use
-    emptying-copy_declarations, emptying-hollow, emptying-hollow_functions
-pub from Rattle.pruning.crate.invariants.Emptying.Fields {𝓁} use
-    emptying-fields-marks_of, emptying-fields-mention_all, emptying-fields-mention_fields,
-    emptying-fields-mention_terms, emptying-fields-mention_variants, emptying-fields-names_among
-pub from Rattle.pruning.crate.invariants.Emptying.Search {𝓁} use
-    emptying-search-impl-Search-offer, emptying-search-read_one
-pub from Rattle.pruning.crate.invariants.Names {𝓁} use
-    names-add_all_after, names-add_body, names-add_constant, names-add_from_each_label,
-    names-add_methods, names-add_terms, names-seek
-pub from Rattle.pruning.crate.invariants.Vacating.Check {𝓁} use
-    vacating-check-add_held, vacating-check-add_pointed, vacating-check-body_shows,
-    vacating-check-declarations_show, vacating-check-units_show
-pub from Rattle.pruning.crate.invariants.Vacating.Room {𝓁} use
-    vacating-room-add_items, vacating-room-items_of, vacating-room-measure,
-    vacating-room-measure_all
-pub from Rattle.pruning.crate.invariants.Vacating {𝓁} use
-    vacating-add_pointers, vacating-copy_functions, vacating-find_shown, vacating-write,
-    vacating-write_declarations
-pub from Rattle.pruning.crate.invariants.Walk {𝓁} use
-    walk-add_statics, walk-add_unit, walk-index, walk-prune_from, walk-joined, walk-take_all,
-    walk-take_next, walk-without_waiting
+from RattleGenerated.Prelude use ThisTarget
+mod Emptying {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Search
+pub mod Check
+pub mod Fields
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.pruned.specs.Hollowed use IsPassedOver, IsReplaced
+use Rattle.pruning.crate.given {𝓁} as goal
+from Rattle.pruning.specs.Walk use is_gone
+from RattleMirOptimizer.Operands use EachBy
+from native.List use take
+from std.Path use ◌≡◌
+
+abbrev pub emptying-copy_declarations : goal.emptying-copy_declarations-given {0}
+emptying-copy_declarations = record {
+  loop-it = λ now.
+      loops.Counted now.it-iterator-initial now.it-iterator
+        λ it-index. now.copies ≡ take it-index now.items.now;
+}
+
+abbrev pub emptying-hollow : goal.emptying-hollow-given {0}
+emptying-hollow = record {
+  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
+      EachBy (IsPassedOver (is_gone now.waiting)) (take unit-index now.units.now) now.hollowed;
+}
+
+abbrev pub emptying-hollow_functions : goal.emptying-hollow_functions-given {0}
+emptying-hollow_functions = record {
+  loop-named = λ now. loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
+      EachBy (IsReplaced (is_gone now.waiting.now)) (take named-index now.functions.now)
+        now.hollowed;
+}

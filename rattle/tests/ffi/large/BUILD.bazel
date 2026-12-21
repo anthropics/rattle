@@ -1,25 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//tests:defs.bzl", "program_test")
+static char room[3000000000];
 
-cc_library(
-    name = "room",
-    srcs = ["room.c"],
-    copts = ["-mcmodel=medium"],
-)
-
-# The executable takes over 5 GB, so it runs only when named.
-program_test(
-    name = "large",
-    cc_deps = [":room"],
-    interpret = False,
-    proved = False,
-    status = 42,
-    tags = [
-        "manual",
-        "no-cache",
-    ],
-    deps = ["//library/std"],
-)
+char *last_byte(void) { return &room[sizeof room - 1]; }

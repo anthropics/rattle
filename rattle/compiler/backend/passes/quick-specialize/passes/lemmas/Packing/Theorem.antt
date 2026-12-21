@@ -1,169 +1,174 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A packed function may take the place of the one that its code stands for.
+-- A value that is read from its local isn't folded into the places that use it.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from Rattle.specializer_passes.specs.Lemmas.Packing.Packed use
-    Ends, both_go_on, both_leave, both_return
-from Rattle.specializer_passes.specs.Lemmas.Packing.Reading use same_type
-from Rattle.specializer_passes.specs.Lemmas.Packing.State use
-    InStep, IsPacking, Reached, is_ready, new_side, old_side, through
-from Rattle.specializer_passes.specs.Lemmas.Packing.Valuing use typed_as
-from Rattle.specializer_passes.specs.Lemmas.Packing.Whole use outermost, packed_whole
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.specializer_passes.specs.Lemmas.Readable use second_is_read
 from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Theorem use argument_is_known, as_many
-use Rattle.specializer_passes.specs.Packing as New
-from Rattle.specializer_passes.specs.Packing use Homes, Packing, Writes, new_context
-from Rattle.specializer_rules.specs.Lemmas.Control use by_weakening
-from Rattle.specializer_rules.specs.Lemmas.Functions use body_replaces
-from Rattle.specializer_rules.specs.Lemmas.Offering use still_a_version
-from RattleDenotation.Context use concrete, has_type, have_types
-from RattleDenotation.Denotation use Flow, returning
-from RattleDenotation.Program use Program
-from RattleLanguage.Options use bind
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Function, local_types
-from RattleLanguage.Types use Environment
-from RattleLanguage.Value use Value, to_values
-from RattleLists.Elements use at_front
-from RattleMirOptimizer.Copying use Starts, local_type
-from RattleMirOptimizer.Proofs.Hiding.Relation use KnowsValue, KnowsValues, Secrets
-from RattleMirOptimizer.Sleeping use body_keeps_to
-from RattleSpecializer.Code use Reading, Store, is_address
+from Rattle.specializer_passes.specs.Packing use
+    AreLives, AreRows, AreUnfolded, Homes, IsRowBy, NamesLocal, Reads, as_second, as_value
+from Rattle.specializer_rules.specs.Finished use IsTidy, operands_in
+from RattleLanguage.Syntax use Operand, Place
+from RattleSpecializer.Code use Instruction, Op, blank, is_address, reads_b
 use RattleSpecializer.Meaning as Old
-from RattleSpecializer.Meaning use IsListingOf, Ready, Rewrites, Written, at, frame_of, local_of
+from RattleSpecializer.Meaning use Each, Frame, at
+from RattleTables.Table use IsIn
 from native.Bool use ltb
-from native.List use get_elem?, get_elem?-eq-none, length, length-append
+from native.List use get_elem?-eq-get_or, get_or-eq_default, length
 from std.Bool use false, false≢true, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none-ne-some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-alike_at_each : {A B : Type 0} (f g : A → Option B) (xs ys : List A)
-    → length xs ≡ length ys
-    → ((index : ℕ) → index < length xs → bind (get_elem? xs index) f ≡ bind (get_elem? ys index) g)
-    → map f xs ≡ map g ys
-alike_at_each _ _ [] [] _ _ = refl
-alike_at_each f g (_ ∷ xs) (_ ∷ ys) count each =
-    λ i. each 0 omega i ∷ alike_at_each f g xs ys (omega count) (λ n p. each (suc n) (omega p)) i
-alike_at_each _ _ [] (_ ∷ _) never _ = absurd (omega never)
-alike_at_each _ _ (_ ∷ _) [] never _ = absurd (omega never)
+mod _ (it : Frame) where
+  abbrev pub IsKept : (value : ℕ) → Type 0
+  IsKept value = value < 2 ^ 31 → (at it value).folds ≡ false
 
-mod _ (store : Store) (reading : Reading) (written : Written) (source : Program) (f g : Function)
-    (given : IsListingOf store reading written source.declarations f) (homes : Homes)
-    (terms : Environment) where
-  abbrev pub packing : Packing
-  packing = record {
-    old = frame_of store reading written source.declarations f given.terms;
-    variables = written.variables;
-    homes = homes;
-    terms = terms;
-    types = local_types g;
-  }
+  operand_is_kept : {value : ℕ} {a : Operand} → Old.IsOperand it value a → IsKept value
+  operand_is_kept (Old.of_position _ plain) _ = plain
+  operand_is_kept {value} (Old.of_constant own _ found _) small =
+      let less : ltb value (2 ^ 31) ≡ true = grind_qf only small in
+      absurd (none-ne-some own (rw less at found))
 
-  pub record IsPackedAs : Type 0 where
-    pub is : IsPacking packing
-    pub starts : Starts source.declarations g [] terms
-    pub has_parameters : length g.parameters ≡ written.parameter_count
-    pub parameters : (index : ℕ)
-        → index < written.parameter_count
-        → local_type (new_context packing) (local_types g) index
-          ≡ reading.value (at packing.old index).ty
-    pub result : New.IsType packing written.result g.result
-    pub end : ℕ
-    pub body : Writes packing [] written.parameter_count end g.body
+  pub index_is_kept : {row : Instruction} {place : Place}
+      → Old.Steps it row place
+      → reads_b row.op ≡ true
+      → IsKept row.b
+  index_is_kept (Old.to_field is _) reads = absurd (false≢true (rw is at reads))
+  index_is_kept (Old.to_element _ _ index) _ = operand_is_kept index
+  index_is_kept (Old.to_further _ _ count) _ = operand_is_kept count
 
-  mod _ (it : IsPackedAs) where
-    abbrev count : ℕ
-    count = written.parameter_count
+  listed_is_kept : (values : List ℕ) (operands : List Operand)
+      → Each (Old.IsOperand it) values operands
+      → (value : ℕ) → IsIn value values
+      → IsKept value
+  listed_is_kept [] _ _ _ never = absurd never
+  listed_is_kept (_ ∷ _) [] never _ _ = absurd never
+  listed_is_kept (_ ∷ _) (_ ∷ _) (first, _) _ (inl same) = rw same (operand_is_kept first)
+  listed_is_kept (_ ∷ rest) (_ ∷ more) (_, others) value (inr later) =
+      listed_is_kept rest more others value later
 
-    abbrev first : Ready
-    first value = ltb value count
+  mod _ (here : ℕ) where
+    abbrev row : Instruction
+    row = at it here
 
-    same_parameters :
-        map (concrete (new_context packing)) g.parameters
-        ≡ map (concrete packing.old.context) f.parameters
-    same_parameters =
-        alike_at_each _ _ g.parameters f.parameters (it.has_parameters ∙ sym given.has_parameters)
-          λ index below.
-            let early : index < count = omega (below, it.has_parameters) in
-            sym (
-              ap (λ found. bind found (concrete (new_context packing)))
-                (at_front g.parameters g.variables index below))
-            ∙ it.parameters index early
-            ∙ sym (typed_as packing.old index _ (given.parts.0 index early).1)
-            ∙ ap (λ found. bind found (concrete packing.old.context))
-                (at_front f.parameters f.variables index (omega (early, given.has_parameters)))
+    abbrev KeepsAll : Op → Type 0
+    KeepsAll op = (value : ℕ) → NamesLocal it.store (record row { op = op }) value → IsKept value
 
-    same_result : concrete (new_context packing) g.result ≡ concrete packing.old.context f.result
-    same_result = same_type packing f.result it.result given.parts.2
+    one :
+        {a : Operand} → Old.IsOperand it row.a a → (value : ℕ) → IsIn value [ row.a ] → IsKept value
+    one a = listed_is_kept [ row.a ] [ _ ] (a, tt)
 
-    never_folds : (value : ℕ) → value < count → ¬ (homes.folds value ≡ true)
-    never_folds value early folds = false≢true (
-        ap is_address (sym (given.parts.0 value early).2)
-        ∙ it.is.homes.lives.is_address value folds)
+    two : {a b : Operand}
+        → Old.IsOperand it row.a a
+        → Old.IsOperand it row.b b
+        → (value : ℕ) → IsIn value [ row.a, row.b ]
+        → IsKept value
+    two a b = listed_is_kept [ row.a, row.b ] [ _, _ ] (a, (b, tt))
 
-    is_parameter : {value : ℕ} → Reached packing first value → value < count
-    is_parameter (is_ready p) = grind_qf only p
-    is_parameter (through {address} from folds _ _) =
-        absurd (never_folds address (is_parameter from) folds)
+    row_keeps : (op : Op) → is_address op ≡ false → IsRowBy it here op → KeepsAll op
+    row_keeps Op.store _ (inr (_, _, (_, _, _, _, b))) _ (inr (_, same)) =
+        rw same (operand_is_kept b)
+    row_keeps (Op.binary _) _ (inr (_, _, (_, _, (_, b, _), _))) _ (inr (_, same)) =
+        rw same (operand_is_kept b)
+    row_keeps Op.with_addr _ (inr (_, _, (_, _, (_, b, _), _))) _ (inr (_, same)) =
+        rw same (operand_is_kept b)
+    row_keeps (Op.binary _) _ (inr (_, _, (_, _, (_, b, (_, _, _, a, _)), _))) value (inl (_, is)) =
+        two a b value is
+    row_keeps Op.with_addr _ (inr (_, _, (_, _, (_, b, (_, a, _)), _))) value (inl (_, is)) =
+        two a b value is
+    row_keeps (Op.unary _) _ (inr (_, _, (_, _, (_, _, _, a, _), _))) value (inl (_, is)) =
+        one a value is
+    row_keeps Op.cast _ (inr (_, _, (_, _, (_, _, (_, _, _, a, _)), _))) value (inl (_, is)) =
+        one a value is
+    row_keeps Op.truncating_cast _ (inr (_, _, (_, _, (_, _, (_, _, _, a, _)), _))) value
+          (inl (_, is)) =
+        one a value is
+    row_keeps Op.addr _ (inr (_, _, (_, _, (_, a, _), _))) value (inl (_, is)) = one a value is
+    row_keeps Op.extract _ (inr (_, _, (_, _, (_, a, _), _))) value (inl (_, is)) = one a value is
+    row_keeps Op.variant_of _ (inr (_, _, (_, _, (_, a, _), _))) value (inl (_, is)) =
+        one a value is
+    row_keeps Op.set _ (inr (_, _, (_, _, _, a))) value (inl (_, is)) = one a value is
+    row_keeps Op.return _ (_, a) value (inl (_, is)) = one a value is
+    row_keeps Op.switch _ (_, _, (_, a)) value (inl (_, is)) = one a value is
+    row_keeps Op.construct _ (inr (_, _, (_, _, (_, _, _, all, _), _))) value (inl (_, is)) =
+        listed_is_kept _ _ all.1 value is
+    row_keeps Op.call _ (inr (_, _, (_, _, _, _, all, _))) value (inl (_, is)) =
+        listed_is_kept _ _ all.1 value is
+    row_keeps Op.other _ (inr (_, _, (copy, _))) value (inl (_, is)) =
+        listed_is_kept _ _ copy.operands.1 value is
+    row_keeps Op.store _ _ _ (inl (never, _)) = absurd (false≢true (sym never))
+    row_keeps Op.load _ _ _ (inl (never, _)) = absurd (false≢true (sym never))
+    row_keeps Op.variant_at _ _ _ (inl (never, _)) = absurd (false≢true (sym never))
+    row_keeps Op.field never _ _ _ = absurd (false≢true (sym never))
+    row_keeps Op.element never _ _ _ = absurd (false≢true (sym never))
+    row_keeps Op.further never _ _ _ = absurd (false≢true (sym never))
+    row_keeps Op.store _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps (Op.binary _) _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.with_addr _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps (Op.unary _) _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.cast _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.truncating_cast _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.addr _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.extract _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.variant_of _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.set _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.construct _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.call _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps Op.other _ (inl (never, _)) _ _ = absurd (false≢true never)
+    row_keeps _ _ _ _ (inl (_, never)) = absurd never
+    row_keeps _ _ _ _ (inr (never, _)) = absurd (false≢true never)
 
-    at_first : (now : Secrets) (values : List Value)
-        → have_types packing.old.context values f.parameters ≡ true
-        → KnowsValues now.known (to_values values)
-        → InStep packing count first now (get_elem? values) (get_elem? values)
-    at_first now values typed knows =
-        let as_many_values : length values ≡ count =
-          as_many packing.old.context values f.parameters typed ∙ given.has_parameters in
-        record {
-          earlier = λ _. is_parameter;
-          order = record {
-            each = λ address _ from folds. absurd (never_folds address (is_parameter from) folds);
-          };
-          values = λ value from _ _.
-              let early = is_parameter from in
-              let own : value ≡ local_of packing.old value = grind_qf only early in
-              ap (get_elem? values) (it.is.homes.parameters value early ∙ own);
-          variables = λ _ _ _. refl;
-          addresses = λ address from folds. absurd (never_folds address (is_parameter from) folds);
-          unset = λ value _ later. get_elem?-eq-none values (grind_qf only (later, as_many_values));
-          beyond = get_elem?-eq-none values (
-              omega (as_many_values, it.has_parameters, it.is.are_few,
-                length-append g.parameters g.variables));
-          knows = argument_is_known now.known values knows;
-        }
+  mod _ (rows : AreRows it) (tidy : IsTidy it.store it.listing) where
+    named_is_kept : (position value : ℕ)
+        → is_address (at it position).op ≡ false
+        → NamesLocal it.store (at it position) value
+        → IsKept value
+    named_is_kept position value plain named =
+        by_cases (ltb position it.parameter_count)
+          (λ p.
+            let is = (rows.parameters position (grind_qf only p)).0 in
+            elim named [
+              | inl (_, listed) ↦
+                  let row = at it position in
+                  absurd (
+                    subst (λ op. IsIn value (operands_in it.store (record row { op = op }))) is
+                      listed)
+              | inr (reads, _) ↦ absurd (false≢true (rw is at reads))
+            ])
+          λ p. row_keeps position _ plain (rows.each position (grind_qf only p)) value named
 
-    at_last : (now : Secrets) (u v : Flow)
-        → Ends packing (outermost packing it.is) (length written.listing) (λ _. false) now u v
-        → (value : Value) → v ≡ returning value
-        → has_type packing.old.context value f.result ≡ true
-        → (u ≡ returning value) × KnowsValue now.known value
-    at_last now _ _ (both_return own known) value same _ =
-        let is_it : own ≡ value = cc only same in (same, subst (KnowsValue now.known) is_it known)
-    at_last _ _ _ (both_go_on _) _ never _ = absurd (cc only never)
-    at_last _ _ _ (both_leave _ _ _ _) _ never _ = absurd (cc only never)
+    is_earlier : (position value : ℕ)
+        → IsIn value (operands_in it.store (at it position))
+        → value < 2 ^ 31
+        → value < position
+    is_earlier position value listed small =
+        by_cases (ltb position (length it.listing))
+          (λ p.
+            let there = get_elem?-eq-get_or it.listing blank (grind_qf only p) in
+            (tidy.earlier position value _ there listed small).0)
+          λ p. absurd (
+            subst (λ row. IsIn value (operands_in it.store row))
+              (get_or-eq_default it.listing blank (grind_qf only p)) listed)
 
-    pub packing_rewrites : Rewrites source f g
-    packing_rewrites =
-        let (_, _, _, spelled) = given.parts in
-        let (_, whole) = packed_whole packing it.is it.body spelled in
-        record {
-          is_version = λ instances _ are_instances version.
-              still_a_version source instances (λ _ _. ⊥) are_instances (λ _ _ never. absurd never)
-                g terms version it.starts
-                λ values result.
-                  body_replaces _ source.declarations g f [] terms given.terms it.starts
-                    given.starts same_parameters same_result values result
-                    λ typed.
-                      by_weakening _ (new_side packing) (old_side packing) _ _
-                        (λ now _ _ (_, knows, p, q). rw (p, q) (at_first now values typed knows))
-                        at_last (whole.follows _);
-          sleeps_apart = λ p.
-              by_cases (body_keeps_to false f.body) (λ q. grind_qf only (whole.keeps_to false q))
-                λ q. grind_qf only (whole.keeps_to true (grind_qf only (p, q)));
-          same_header = λ own begins.
-              let same : own ≡ given.terms =
-                some-injective _ _ (sym begins.has_terms ∙ given.starts.has_terms) in
-              (terms, it.starts, rw same λ i. same_result i ∷ same_parameters i);
-        }
+    pub are_unfolded : {variables : List ℕ} {homes : Homes}
+        → AreLives it variables homes
+        → AreUnfolded it.store it.listing homes.folds
+    are_unfolded lives = record {
+      operands = λ position value plain named small.
+          let (reads, listed) : Reads it position value
+              × IsIn value (operands_in it.store (at it position)) =
+            elim named [
+              | inl (other, listed) ↦ (as_value other listed, listed)
+              | inr (second, same) ↦ (as_second second same,
+                  rw same (second_is_read it.store (at it position) _ second))
+            ] in
+          lives.read position value reads (is_earlier position value listed small) small
+            (named_is_kept position value plain named small);
+      indices = λ position second small kept.
+          let listed = second_is_read it.store (at it position) _ second in
+          lives.read position _ (as_second second refl) (is_earlier position _ listed small) small
+            kept;
+    }

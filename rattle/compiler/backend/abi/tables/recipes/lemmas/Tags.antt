@@ -1,326 +1,490 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From the checks of each variant's tag, to what the runtime's stubs assume.
+-- A type's recipe is right.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.layout.specs.Shape use Matches, offsets_in, tags_in
-from Rattle.layout.specs.Types.Shape use Shape
-from Rattle.layout.specs.Types.ShapeParts use Parts
-from Rattle.layout.types use shape-Parts as Parts-variants
-from Rattle.recipes.specs.Constant use
-    AreConsecutive, AreExplicit, AreTags, IsCut, IsInRun, in_run, or_zero, tag_of, variants_in
-from Rattle.recipes.specs.Lemmas.Numbers use
-    goes_back, low_is_small, low_of_signed, low_of_word, low_part_is, word_is
-from Rattle.recipes.specs.Lemmas.Repr use given_or_widest
-from Rattle.recipes.specs.Numbers use AreWords
-from Rattle.recipes.specs.Repr use tag_size_of
-from Rattle.recipes.types use constant-Tags as Tags
-from RattleIntegers.Integer use modulo, pos
-from RattleLanguage.Bytes use Range, in_range, range
-use RattleLanguage.Layout.Shapes as shapes
-from RattleLanguage.Layout.Shapes use index_of_tag, is_number, tag_of_variant, variant_of_tag
-from RattleLanguage.Options use bind, is_some, only_if
-from RattleLanguage.Syntax use TypeDefinition
-from RattleLists.Cases use by_test, none_or_some, not_none, unless_true
-from RattleLists.Elements use is_below
-from RattleTables.Metadata use
-    AreTagWords, HasDiscriminants, IsWidth, digit_of, discriminant_word, encode_tag, extended
-from RattleUsable.Conditions use
-    has_own_tag, is_order, is_supported_repr, is_valid_repr, widest_tag, widest_tag_of
-from native.Bool use all_below, eqb, ltb, of_all_below
-from native.Decide use ℕ_discrete
-from native.List use get_elem?, get_or, length, length-map
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mir.specs.Items use generics_of, type_definition_of
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.specs.Types.Items.ItemTypeDefinition use TypeDefinition as mir_type-TypeDefinition
+from Rattle.recipes.specs.Data use Datums, field_data, number_data, word_data
+from Rattle.recipes.specs.Drafts use Draft, Finishes, no_draft, with_head
+from Rattle.recipes.specs.Graphs use IsGraphOf, Values, value_for
+from Rattle.recipes.specs.Items use
+    AddsNumbers, AddsRange, AddsShared, AddsVariant, IsDescribedIn, element_of, layout_words,
+    with_table
+from Rattle.recipes.specs.Lemmas.Computing use
+    GivesTypes, found_by, gives_one_type, gives_types, plan_spends, same_arguments
+from Rattle.recipes.specs.Lemmas.Drafts use
+    AddsOne, Gains, LiesAt, Shows, adds_all, gains_head, gains_piece, gains_plan, gains_so,
+    has_piece, is_shown, strides_of_one, strides_of_two
+from Rattle.recipes.specs.Lemmas.Lists use
+    as_many_pairs, first_at, moved, pair_at, regroup, second_at, the, traversed_pairs
+from Rattle.recipes.specs.Lemmas.Loaded use has_bytes
+from Rattle.recipes.specs.Lemmas.Lying use
+    HaveSteps, IsThere, Lies, Site, at_unit, lies_back, lies_front, lists_numbers, site_at,
+    spells_all, units_in, units_in_both
+from Rattle.recipes.specs.Lemmas.Plans use no_destinations, steps_for, wider
+from Rattle.recipes.specs.Lemmas.Results use source_of
+from Rattle.recipes.specs.Loops use Repeats
+from Rattle.recipes.specs.Recipes use IsRecipeOfGeneric, IsRecipeOfPlain
+from Rattle.recipes.specs.Repr use IsDescribed, IsRange, tag_size_of
+from Rattle.recipes.types use
+    data-Datum as Datum, data-Operand as Operand, repr-Description as Description,
+    writer-Written as Written
+from RattleLanguage.Syntax use Generics, Ty, TypeDefinition
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Concrete, Declarations, instance_of, no_args, to_args
+from RattleLists.Cases use is_there, not_none, same_some
+from RattleLists.Elements use at_below, is_below
+from RattleLists.Members use in_mapped
+from RattleTables.Encoding use
+    Entry, HasEntries, HasPiece, HasType, HasUnit, a_unit, an_operand, has_discriminants,
+    number_entries, past
+from RattleTables.Executable use Executable, number_at
+from RattleTables.Format use
+    constant_head, end_step, field_steps_unit, layout_slots, type_header, type_kind, valid_unit,
+    word_count_unit
+from RattleTables.Metadata use HasLayout, all_fields
+from RattleTables.Recipe use
+    AreDestinations, Computes, IsTypeRecipe, Recipe, Row, is_enum, of_type, slots_owner
+from RattleTables.Steps use Source, Step, arguments_of, destinations
+from RattleTables.Table use gather, value_table
+from native.List use get_elem?, length, length-map
+from std.Bool use cond
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-record IsAt (tags : List (Option ℕ)) (index n : ℕ) : Type 0 where
-  same : bind (get_elem? tags index) (λ tag. tag) ≡ some n
+abbrev HasNumbers : Site → (index : ℕ) → List ℕ → Type 0
+HasNumbers site index numbers =
+    HasPiece site.executable site.recipe index
+      (HasEntries site.executable site.recipe (map a_unit numbers))
 
--- A number stands for the first variant that has it, or else for the untagged one.
-where_tagged : (n first : ℕ) (tags : List (Option ℕ)) (otherwise : Option ℕ) (variant : ℕ)
-    → index_of_tag n first tags otherwise ≡ some variant
-    → ((index : ℕ) × (variant ≡ first + index) × IsAt tags index n)
-      ⊎ ((otherwise ≡ some variant) × ((index : ℕ) → ¬ IsAt tags index n))
-where_tagged _ _ [] _ _ found = inr (found, λ _ at. cc only at.same)
-where_tagged n first (tag ∷ rest) otherwise variant found =
-    by_test (is_number n tag)
-      (λ is_it. inl (0, grind_qf only (found, is_it), record { same = number_is tag is_it }))
-      λ is_not.
-        elim (where_tagged n (first + 1) rest otherwise variant (grind_qf only (found, is_not))) [
-          | inl (index, same, at) ↦ inl (suc index, omega only same, record { same = at.same })
-          | inr (same, never) ↦ inr (same,
-              elim [
-                | zero ↦ λ at. grind_qf only (is_not, ap (is_number n) at.same)
-                | suc index ↦ λ at. never index (record { same = at.same })
-              ])
-        ]
-  where
-    number_is : (it : Option ℕ) → is_number n it ≡ true → it ≡ some n
-    number_is none never = absurd (cc only never)
-    number_is (some m) same = let equal : m ≡ n = grind_qf only same in ap some equal
+gains_numbers : {old new : Draft} {numbers : List ℕ}
+    → AddsNumbers old numbers new
+    → Gains old new 1 (λ site index. HasNumbers site index numbers)
+      × (new.word_count ≡ old.word_count)
+gains_numbers {old} {numbers = numbers} does =
+    (gains_so
+        (gains_piece old does.place (gather number_data numbers) [ Datum.Position does.place ]
+          does.adds)
+        λ site index lies.
+          has_piece site index does.place
+            (HasEntries site.executable site.recipe (map a_unit numbers)) lies.0.0
+            (lists_numbers site numbers _ lies.1),
+      λ i. (does.adds i).word_count)
 
-fewer_tags : (parts : Parts) → length (tags_in parts) ≤ length (offsets_in parts)
-fewer_tags (Parts-variants.Elements _) = omega
-fewer_tags (Parts-variants.Variants []) = omega
-fewer_tags (Parts-variants.Variants (first ∷ rest)) = by_list (first ∷ rest)
-  where
-    by_list : (all : _)
-        → length (tags_in (Parts-variants.Variants all))
-          ≤ length (offsets_in (Parts-variants.Variants all))
-    by_list [] = omega
-    by_list (_ ∷ later) = omega only (by_list later)
+abbrev HasRange : Site → (index : ℕ) → List ℕ → Type 0
+HasRange site index numbers =
+    ((length numbers ≡ 0) × HasUnit site.executable (past site.recipe index) 0)
+    ⊎ (0 < length numbers × HasNumbers site index numbers)
 
-mod _ (own : Shape) (shape : shapes.Shape) (matches : Matches own shape) where
-  same_tag : (variant : ℕ) → tag_of own variant ≡ tag_of_variant shape variant
-  same_tag variant =
-      ap (λ (tags : List (Option ℕ)). bind (get_elem? tags variant) λ tag. tag) matches.tags
+gains_range : (old new : Draft) (numbers : List ℕ)
+    → AddsRange old numbers new
+    → Gains old new 1 (λ site index. HasRange site index numbers)
+      × (new.word_count ≡ old.word_count)
+gains_range old _ _ (inl (has_none, adds)) =
+    (gains_so (gains_head old [ Datum.Number 0 ] adds) λ _ _ lies. inl (has_none, lies.0),
+      λ i. (adds i).word_count)
+gains_range _ _ _ (inr (has_some, does)) =
+    (gains_so (gains_numbers does).0 λ _ _ has. inr (has_some, has), (gains_numbers does).1)
 
-  is_listed :
-      (variant tag : ℕ) → tag_of_variant shape variant ≡ some tag → variant < variants_in own
-  is_listed variant tag found = elim (none_or_some (get_elem? (tags_in own.parts) variant)) [
-    | inl absent ↦ absurd (not_none
-          (ap (λ (it : Option (Option ℕ)). bind it λ n. n) (sym absent) ∙ same_tag variant ∙ found))
-    | inr (_, at) ↦ omega only (is_below (tags_in own.parts) variant at, fewer_tags own.parts)
-  ]
-
-  pub as_many_variants : variants_in own ≡ length shape.variants
-  as_many_variants =
-      ap length matches.offsets
-      ∙ length-map shape.variants (map λ (field : shapes.Field). field.offset)
-
-  tagged_or_not : (tag variant : ℕ)
-      → variant_of_tag shape tag ≡ some variant
-      → (tag_of_variant shape variant ≡ some tag)
-        ⊎ ((shape.untagged ≡ some variant)
-            × ((other : ℕ) → ¬ (tag_of_variant shape other ≡ some tag)))
-  tagged_or_not tag variant found =
-      elim (where_tagged tag 0 shape.tags shape.untagged variant found) [
-        | inl (index, same, at) ↦
-            let is_index : variant ≡ index = omega only same in
-            inl (ap (tag_of_variant shape) is_index ∙ at.same)
-        | inr (same, never) ↦ inr (same, λ other at. never other (record { same = at }))
-      ]
-
-  mod _ (size : ℕ) (is_width : IsWidth size) (tags : Tags) (it : AreConsecutive own size tags) where
-    unpacked :
-        (digit_of tags.packed 0 16 ≡ it.run.lowest)
-        × (digit_of tags.packed 16 16 ≡ it.run.count)
-        × (digit_of tags.packed 32 16 ≡ it.run.other)
-    unpacked = (omega only it.is_packed, omega only it.is_packed, omega only it.is_packed)
-
-    at_variant : (variant : ℕ) (tag : Option ℕ)
-        → variant < variants_in own
-        → tag_of_variant shape variant ≡ tag
-        → IsInRun own size it.run variant tag
-    at_variant variant tag inside found =
-        subst (IsInRun own size it.run variant) (same_tag variant ∙ found)
-          (it.all.each variant inside)
-
-    if_tagged : (variant tag : ℕ)
-        → tag_of_variant shape variant ≡ some tag
-        → (in_run it.run variant ≡ true)
-          × variant - it.run.lowest < 256 ^ size
-          × ((it.run.first + (variant - it.run.lowest)) % 256 ^ size ≡ tag)
-    if_tagged variant tag found =
-        let has = at_variant variant (some tag) (is_listed variant tag found) found in
-        (has.0, subst (◌< 256 ^ size) has.1 (low_is_small size is_width (variant - it.run.lowest)),
-          sym (low_of_word size is_width (it.run.first + (variant - it.run.lowest))) ∙ has.2)
-
-    is_other : (variant : ℕ) → shape.untagged ≡ some variant → variant ≡ it.run.other
-    is_other variant found =
-        let same = matches.untagged ∙ found in sym (ap or_zero same) ∙ it.ends.1 (ap is_some same)
-
-    decodes : (tag variant steps : ℕ)
-        → tag < 256 ^ size
-        → variant_of_tag shape tag ≡ some variant
-        → (tag + 2 ^ 64 - it.run.first) % 256 ^ size ≡ steps
-        → cond (ltb steps it.run.count) (it.run.lowest + steps) it.run.other ≡ variant
-    decodes tag variant steps small found is_steps = elim (tagged_or_not tag variant found) [
-      | inl tagged ↦
-          let (inside, few, same) = if_tagged variant tag tagged in
-          let back : variant - it.run.lowest ≡ steps =
-            sym (goes_back size is_width it.run.first _ it.fits few).0
-            ∙ ap (λ n. (n + 2 ^ 64 - it.run.first) % 256 ^ size) same
-            ∙ is_steps in
-          grind_qf only (inside, back)
-      | inr (untagged, never) ↦
-          let near = it.run.lowest + steps in
-          let is_out : in_run it.run near ≡ false = unless_true _ λ inside.
-            elim (none_or_some (tag_of_variant shape near)) [
-              | inl absent ↦ not_none (
-                  sym (at_variant near none (grind_qf only (inside, it.ends.0)) absent inside)
-                  ∙ matches.untagged
-                  ∙ untagged)
-              | inr (other, tagged) ↦
-                  let back : near - it.run.lowest ≡ steps = omega in
-                  never near (
-                    tagged
-                    ∙ ap some (
-                        sym (if_tagged near other tagged).2
-                        ∙ ap (λ n. (it.run.first + n) % 256 ^ size) (back ∙ sym is_steps)
-                        ∙ (goes_back size is_width it.run.first tag it.fits small).1))
-            ] in
-          grind_qf only (is_out, is_other variant untagged)
+has_range :
+    (site : Site) (size : ℕ) (numbers : List ℕ) (valid : Option (ℕ × ℕ))
+    → IsRange size numbers valid
+    → HasRange site valid_unit numbers
+    → elim valid [
+      | some ends ↦
+          ends.0 < 2 ^ 64
+          × ends.1 < 2 ^ 64
+          × 0 < size
+          × HasPiece site.executable site.recipe valid_unit (
+              HasEntries site.executable site.recipe
+                (a_unit size ∷ number_entries ends.0 ++ number_entries ends.1))
+      | none ↦ HasUnit site.executable (past site.recipe valid_unit) 0
     ]
+has_range _ _ _ none _ (inl (_, has)) = has
+has_range _ _ _ none has_none (inr (has_some, _)) =
+    absurd (omega only (has_some, ap length has_none))
+has_range _ _ numbers (some _) (_, _, _, same) (inl (has_none, _)) =
+    absurd (omega only (has_none, ap length same, length-map numbers a_unit))
+has_range site _ _ (some _) (low, high, is_integer, same) (inr (_, has)) = (low, high, is_integer,
+    subst
+      (λ (own : List Entry).
+        HasPiece site.executable site.recipe valid_unit
+          (HasEntries site.executable site.recipe own))
+      same has)
 
-    encoded : (variant : ℕ)
-        → encode_tag size it.run.first tags.packed variant
-          ≡ only_if
-              (in_run it.run variant)
-              ((it.run.first + (variant - it.run.lowest)) % 256 ^ size)
-    encoded variant =
-        let same : (in_range (range it.run.lowest it.run.count) variant
-              && not (eqb variant it.run.other))
-            ≡ in_run it.run variant =
-          grind_qf in
-        let tag = λ (lowest : ℕ). (it.run.first + (variant - lowest)) % 256 ^ size in
-        (λ i.
-          only_if
-            (in_range (range (unpacked.0 i) (unpacked.1 i)) variant
-              && not (eqb variant (unpacked.2 i)))
-            (tag (unpacked.0 i)))
-        ∙ ap (λ test. only_if test (tag it.run.lowest)) same
+abbrev Numbers : Type 0
+Numbers = element_of λ it. it.variants
 
-    pub are_tag_words : AreTagWords size it.run.first tags.packed shape
-    are_tag_words = record {
-      decodes = λ tag variant small found.
-          let steps = (tag + 2 ^ 64 - it.run.first) % 256 ^ size in
-          (λ i. cond (ltb steps (unpacked.1 i)) (unpacked.0 i + steps) (unpacked.2 i))
-          ∙ decodes tag variant steps small found refl;
-      encodes = λ variant inside. elim (none_or_some (tag_of_variant shape variant)) [
-        | inl absent ↦
-            by_test (in_run it.run variant)
-              (λ is_in.
-                inr
-                  (sym matches.untagged
-                      ∙ at_variant variant none (omega only (inside, as_many_variants)) absent
-                          is_in,
-                    absent))
-              λ is_out. inl (
-                encoded variant
-                ∙ ap
-                    (λ test. only_if test ((it.run.first + (variant - it.run.lowest)) % 256 ^ size))
-                    is_out
-                ∙ sym absent)
-        | inr (tag, tagged) ↦
-            let has = if_tagged variant tag tagged in
-            inl (encoded variant ∙ ap₂ (λ test (n : ℕ). only_if test n) has.0 has.2 ∙ sym tagged)
-      ];
-      skips = λ variant found. is_other variant found ∙ sym unpacked.2;
+one_variant : (old : Draft) (it : Numbers) (new : Draft)
+    → AddsVariant old it new
+    → AddsOne {A = Numbers} {R = Unit {0}} 1
+        (λ _ _. Unit)
+        (λ site index own _. HasNumbers site index own)
+        Unit
+        (λ _. [])
+        old it new
+one_variant _ _ _ does = record {
+  row = tt;
+  is_right = tt;
+  gains = (gains_numbers does).0;
+  spends = λ _. (omega only (gains_numbers does).1, no_destinations);
+}
+
+abbrev HasField : Site → (index : ℕ) → Row → Type 0
+HasField site index row =
+    HasPiece site.executable site.recipe index (HaveSteps site row.steps [])
+    × HasEntries site.executable site.recipe [ an_operand row.result ]
+        (past site.recipe (index + 1))
+
+has_field : (site : Site) (index place : ℕ) (operand : Operand) (steps : List Step) (rest : Datums)
+    → LiesAt site (field_data place operand ++ rest) index
+    → HaveSteps site steps [] (past site.recipe (site.base + place))
+    → HasField site index (record { steps = steps; result = source_of operand })
+has_field site index place operand steps _ lies has =
+    (has_piece site index place (HaveSteps site steps []) lies.0 has,
+      (subst (IsThere site (Datum.Operand operand))
+        (the (past (past site.recipe index) 1 ≡ past site.recipe (index + 1)) omega) lies.1.0,
+      tt))
+
+mod _ {item : TypeDefinition} {own : Description} {words : ℕ} {draft : Draft}
+    (described : IsDescribed item own) (is_in : IsDescribedIn own words draft) where
+  record HasHeader : Type 0 where
+    size : units_in draft.head ≡ 6 + length item.variants
+    has_room : words ≤ draft.word_count
+    has_type : (site : Site) (recipe : Recipe) (shared : List Step) (fields : List Row)
+        → Shows site 4 draft
+        → length fields ≡ length own.fields
+        → HasEntries site.executable site.recipe
+            (map a_unit [ type_kind, recipe.argument_count, recipe.word_count ])
+            site.recipe
+        → (0 < recipe.argument_count
+            → HasPiece site.executable site.recipe field_steps_unit (HaveSteps site shared []))
+        → ((index : ℕ) (row : Row)
+            → get_elem? fields index ≡ some row
+            → HasField site (type_header + length item.variants + 2 * index) row)
+        → HasType site.executable site.recipe recipe item shared fields
+
+  has_header : HasHeader
+  has_header =
+      let first = with_head (no_draft words) (gather number_data own.header) in
+      let (range, same_words) = gains_range first is_in.between own.valid is_in.range in
+      let variants = adds_all _ _ _ _ _ one_variant is_in.variants in
+      let five : units_in first.head ≡ 5 =
+        λ i. units_in (gather number_data (described.header i)) in
+      record {
+        size = omega only (five, range.size, variants.gains.size, described.as_many,
+            strides_of_one (length own.variants));
+        has_room = omega only (same_words, (variants.spends tt).0);
+        has_type = λ site _ _ fields shows as_many header if_generic each.
+            let between = variants.gains.shows site 4 shows in
+            record {
+              header = header;
+              if_generic = if_generic;
+              repr = (described.exponent, described.aligns,
+                  subst
+                    (λ (numbers : List ℕ).
+                      HasEntries site.executable site.recipe (map a_unit numbers)
+                        (past site.recipe 4))
+                    (described.header ∙ λ i.
+                      length item.variants
+                      ∷ sym
+                          (as_many ∙ sym (length-map own.fields ty_of) ∙ ap length described.fields)
+                          i
+                      ∷ [ tag_size_of item, described.exponent,
+                          cond item.hides_niche 1 0 + cond (has_discriminants item) 2 0 ])
+                    (lists_numbers site own.header _ (range.shows site 4 between).head));
+              valid =
+                  has_range site _ own.valid item.repr.valid described.valid
+                    (range.holds site 4 valid_unit between (omega only five));
+              discriminants_fit = described.discriminants_fit;
+              variant = λ index types found.
+                  let (numbers, is_there) =
+                    at_below own.variants index
+                      (omega only (is_below item.variants index found, described.as_many)) in
+                  subst
+                    (λ (entries : List Entry).
+                      HasPiece site.executable site.recipe (type_header + index)
+                        (HasEntries site.executable site.recipe entries))
+                    (described.variant site.executable index types numbers found is_there)
+                    (variants.gains.holds site 4 _ shows refl index (type_header + index) numbers tt
+                      is_there (second_at variants.are_right index is_there).1
+                      (omega only (five, range.size, strides_of_one index)));
+              field = each;
+            };
+      }
+
+  field_count : length (all_fields item.variants) ≡ length own.fields
+  field_count = ap length (sym described.fields) ∙ length-map own.fields ty_of
+
+-- ## Fields
+
+abbrev row_with : List Step → Operand → Row
+row_with steps operand = record { steps = steps; result = source_of operand }
+
+results_are : (steps : List Step) (operands : List Operand)
+    → map source_of operands ≡ map (λ (row : Row). row.result) (map (row_with steps) operands)
+results_are _ [] = refl
+results_are steps (first ∷ rest) = λ i. source_of first ∷ results_are steps rest i
+
+shared_fields :
+    (site : Site) (place : ℕ) (steps : List Step) (operands : List Operand) (first number index : ℕ)
+    {row : Row}
+    → HaveSteps site steps [] (past site.recipe (site.base + place))
+    → LiesAt site (gather (field_data place) operands) first
+    → get_elem? (map (row_with steps) operands) number ≡ some row
+    → index ≡ first + 2 * number
+    → HasField site index row
+shared_fields _ _ _ [] _ _ _ _ _ wrong _ = absurd (not_none wrong)
+shared_fields site place steps (operand ∷ rest) first zero index has lies here is_index =
+    subst (λ (both : ℕ × Row). HasField site both.0 both.1)
+      (λ i. (the (first ≡ index) (omega only is_index) i, same_some here i))
+      (has_field site first place operand steps (gather (field_data place) rest) lies has)
+shared_fields site place steps (_ ∷ rest) first (suc number) index has lies later is_index =
+    shared_fields site place steps rest (first + 2) number index has
+      (subst (Lies site (gather (field_data place) rest))
+        (the (past (past (past site.recipe first) 1) 1 ≡ past site.recipe (first + 2)) omega)
+        lies.1.1)
+      later (omega only is_index)
+
+owner_has_arguments : (id : ℕ) (values : List Concrete)
+    → arguments_of (slots_owner id values) ≡ map value_table values
+owner_has_arguments _ [] = refl
+owner_has_arguments _ (first ∷ rest) = same_arguments (first ∷ rest)
+
+record HasFields (item : TypeDefinition) (words place : ℕ) (last : Draft) : Type 0 where
+  steps : List Step
+  rows : List Row
+  count : length rows ≡ length (all_fields item.variants)
+  is_right : (declarations : Declarations) (id : ℕ)
+      → declarations.target ≡ x86_64
+      → (0 < item.generics.parameter_count
+          → layout_slots + length rows + cond (is_enum item) 2 0 ≤ words)
+      → IsTypeRecipe declarations id item last.word_count steps rows
+  has_type : (site : Site)
+      → Shows site 4 last
+      → HasEntries site.executable site.recipe
+          (map a_unit [ type_kind, item.generics.parameter_count, last.word_count ])
+          site.recipe
+      → (0 < item.generics.parameter_count
+          → IsThere site (Datum.Position place) (past site.recipe field_steps_unit))
+      → HasType site.executable site.recipe
+          (record {
+            argument_count = item.generics.parameter_count;
+            word_count = last.word_count;
+            contents = of_type item steps rows;
+          })
+          item steps rows
+
+has_fields :
+    {own : Description} {graph : Values} {words place : ℕ} {draft last : Draft}
+    (definition : mir_type-TypeDefinition)
+    → IsDescribed (type_definition_of definition) own
+    → IsGraphOf definition.generics 0 graph
+    → IsDescribedIn own words draft
+    → AddsShared graph own.fields draft last place
+    → HasFields (type_definition_of definition) words place last
+has_fields {own} {graph} {place = place} {draft = draft} {last = last} definition described is_graph
+      is_in does =
+    let item = type_definition_of definition in
+    let header = has_header described is_in in
+    let (steps, has) = steps_for does.is_plan in
+    let rows = map (row_with steps) does.operands in
+    let are_roots = traversed_pairs (value_for graph) own.fields does.has_values in
+    let count : length rows ≡ length own.fields =
+      length-map does.operands (row_with steps)
+      ∙ as_many_pairs does.are_held
+      ∙ as_many_pairs are_roots in
+    let (grows, writes) = plan_spends last.word_count has λ i. (does.adds i).word_count in
+    let gains =
+      gains_plan draft place does.plan [ Datum.Number end_step ]
+        (gather (field_data place) does.operands) does.adds in
+    record {
+      steps = steps;
+      rows = rows;
+      count = count ∙ sym (field_count described is_in);
+      is_right = λ declarations id target has_room. record {
+        repr = described.repr;
+        are_few = omega only (count, field_count described is_in, described.are_few);
+        are_shared =
+            λ row among i. ((in_mapped (row_with steps) does.operands row among).2 i).steps;
+        computes =
+            (subst (λ (both : List Source × List Ty). GivesTypes item.generics steps both.0 both.1)
+                (λ i. (results_are steps does.operands i, described.fields i))
+                (gives_types definition.generics (λ ty. ty) own.fields is_graph are_roots has
+                  does.are_held)).holds
+              declarations (slots_owner id) target (owner_has_arguments id);
+        if_generic = λ generic. (omega only (has_room generic, header.has_room, grows),
+            wider writes (omega only (has_room generic, header.has_room)));
+        if_plain = λ _. wider writes (omega only);
+      };
+      has_type = λ site shows starts has_place.
+          let (units, piece) =
+            gains.holds site 4 (type_header + length item.variants) shows
+              (omega only header.size) in
+          let has_steps =
+            spells_all site [ Datum.Number end_step ] [] (has.spells site) (λ _ ends. ends) _
+              piece in
+          header.has_type site _ steps rows (gains.shows site 4 shows) count starts
+            (λ generic.
+              has_piece site field_steps_unit place (HaveSteps site steps []) (has_place generic)
+                has_steps)
+            λ index _ found.
+              shared_fields site place steps does.operands (type_header + length item.variants)
+                index _ has_steps units found refl;
     }
 
-    pub only_variant :
-        (variant : ℕ) → tags.is_enum ≡ false → variant_of_tag shape 0 ≡ some variant → variant ≡ 0
-    only_variant variant is_struct found =
-        let some_room : 0 < 256 ^ size = omega only (low_is_small size is_width 0) in
-        by_steps _ (decodes 0 variant _ some_room found refl)
-      where
-        by_steps : (steps : ℕ)
-            → cond (ltb steps it.run.count) (it.run.lowest + steps) it.run.other ≡ variant
-            → variant ≡ 0
-        by_steps steps same = grind_qf only (same, it.unless_enum is_struct)
+pub writes_generic_type :
+    {own : Description} {graph : Values} {words place : ℕ} {draft last : Draft}
+    (definition : mir_type-TypeDefinition) (it : Written)
+    → 0 < definition.generics.parameter_count
+    → IsDescribed (type_definition_of definition) own
+    → IsGraphOf definition.generics 0 graph
+    → words ≡ layout_words own
+    → IsDescribedIn own words draft
+    → AddsShared graph own.fields draft last place
+    → Finishes
+        [ Datum.Number type_kind, Datum.Number definition.generics.parameter_count,
+          Datum.Number last.word_count, Datum.Position place ]
+        last it
+    → IsRecipeOfGeneric (type_definition_of definition) it
+writes_generic_type {place = place} {last = last} definition it is_generic described is_graph
+      is_words is_in does finishes =
+    let fields = has_fields definition described is_graph is_in does in
+    record {
+      writes = λ declarations id target. record {
+        word_count = last.word_count;
+        shared = fields.steps;
+        fields = fields.rows;
+        is_right = fields.is_right declarations id target λ _. omega only (fields.count,
+            field_count described is_in, is_words,
+            ap {B = ℕ} (λ test. cond test 2 0) described.says_enum);
+        is_written = record {
+          has_bytes = has_bytes finishes;
+          has_table = λ _ _ _ _ wrong. absurd (omega only (wrong, is_generic));
+          has_recipe = λ executable address loaded.
+              let shown =
+                is_shown [ Datum.Number type_kind, Datum.Number definition.generics.parameter_count,
+                    Datum.Number last.word_count, Datum.Position place ]
+                  last it finishes loaded in
+              let site = site_at executable address shown.base shown.has_header in
+              fields.has_type site shown.shows
+                (shown.starts.0, (shown.starts.1.0, (shown.starts.1.1.0, tt)))
+                λ _.
+                  moved (IsThere site (Datum.Position place)) (address + 2 + 2 + 2) (past address 3)
+                    shown.starts.1.1.1.0 omega;
+        };
+      };
+    }
 
-  mod _ (definition : TypeDefinition) (words : List ℕ) (tags : Tags)
-      (is_valid : is_valid_repr definition.repr (map length definition.variants) ≡ true)
-      (has : AreTags definition own tags) (are_words : AreWords definition.repr.discriminants words)
-      (it : AreExplicit own shape.tag.size words (tag_size_of definition) tags) where
-    is_width : IsWidth shape.tag.size
-    is_width = subst (λ (tag : Range). IsWidth tag.size) matches.tag has.is_width
+-- ## A constant table
 
-    is_cut : (variant tag : ℕ)
-        → tag_of_variant shape variant ≡ some tag
-        → IsCut shape.tag.size
-            (discriminant_word definition.repr variant)
-            (eqb (tag_size_of definition) 0)
-            tags.is_signed
-            (some tag)
-    is_cut variant tag found =
-        let inside = is_listed variant tag found in
-        subst₂ (λ word. IsCut shape.tag.size word (eqb (tag_size_of definition) 0) tags.is_signed)
-          (word_is definition.repr words variant are_words (omega only (inside, has.are_few)))
-          (same_tag variant ∙ found) (it.all.each variant inside)
+words_below : (site : Site) (words : List ℕ) (place at : ℕ) (rest : Datums)
+    → Lies site (gather word_data words ++ (Datum.Mark place ∷ rest)) at
+    → (past site.recipe (site.base + place) ≡ at + 8 * length words)
+      × (units_in (gather word_data words) ≡ 4 * length words)
+      × Lies site rest (past site.recipe (site.base + place))
+      × ((index n other : ℕ)
+          → get_elem? words index ≡ some n
+          → other ≡ at + 8 * index
+          → number_at site.executable 8 other ≡ some n)
+words_below site [] place at rest (is_at, later) = (omega only is_at, refl,
+    moved (Lies site rest) (past at 0) (past site.recipe (site.base + place)) later
+      (omega only is_at),
+    λ _ _ _ wrong _. absurd (not_none wrong))
+words_below site (_ ∷ more) place at rest (here, later) =
+    let (is_at, size, after, each) = words_below site more place (past at 4) rest later in
+    (omega only is_at, omega only size, after,
+      elim [
+        | zero ↦ λ _ other found same.
+            ap (number_at site.executable 8) (the (other ≡ at) (omega only same)) ∙ here ∙ found
+        | suc index ↦ λ n other found same. each index n other found (omega only same)
+      ])
 
-    -- This is why no earlier variant has the same tag.
-    differ : (variant other size : ℕ)
-        → variant < variants_in own
-        → other < length shape.variants
-        → widest_tag definition.repr ≡ size
-        → let tag = λ (index : ℕ).
-          modulo (get_or definition.repr.discriminants index (pos index)) (256 ^ size) in
-          eqb (tag other) (tag variant) ≡ eqb other variant
-    differ variant other size inside before is_size =
-        let repr = definition.repr in
-        let count = length (map length definition.variants) in
-        let each : all_below count (has_own_tag repr) ≡ true =
-          last_of (is_supported_repr repr)
-            (all_below count λ it.
-              is_order (get_or (map length definition.variants) it 0) (get_or repr.orders it []))
-            (all_below count (has_own_tag repr)) is_valid in
-        let is_own = λ (later : ℕ) (is_variant : later < variants_in own).
-          of_all_below later
-            (λ earlier. not (eqb (widest_tag_of repr earlier) (widest_tag_of repr later)))
-            (of_all_below count (has_own_tag repr) each later
-              (omega only (is_variant, has.as_many, length-map definition.variants length))) in
-        let tag =
-          λ (bytes index : ℕ). modulo (get_or repr.discriminants index (pos index)) (256 ^ bytes) in
-        subst (λ bytes. eqb (tag bytes other) (tag bytes variant) ≡ eqb other variant) is_size
-          (by_order (widest_tag_of repr) (is_own variant inside other)
-            (is_own other (omega only (before, as_many_variants)) variant))
-      where
-        last_of : (a b c : Bool) → (a && b && c) ≡ true → c ≡ true
-        last_of a b c holds = grind_qf only holds
-
-        by_order : (f : ℕ → ℕ)
-            → (other < variant → not (eqb (f other) (f variant)) ≡ true)
-            → (variant < other → not (eqb (f variant) (f other)) ≡ true)
-            → eqb (f other) (f variant) ≡ eqb other variant
-        by_order f if_less if_more =
-            by_test (ltb other variant) (λ less. grind_qf only (less, if_less (grind_qf only less)))
-              λ not_less.
-                by_test (ltb variant other)
-                  (λ more. grind_qf only (more, if_more (grind_qf only more)))
-                  λ not_more.
-                    let same : other ≡ variant = grind_qf only (not_less, not_more) in
-                    grind_qf only (same, ap f same)
-
-    pub has_discriminants_as_tags : HasDiscriminants definition.repr shape tags.is_signed
-    has_discriminants_as_tags = record {
-      is_in_front = (sym matches.untagged ∙ it.is_in_front.0,
-          subst (λ (tag : Range). 0 < tag.size) matches.tag it.is_in_front.1);
-      encodes = λ variant tag found.
-          sym (low_part_is shape.tag.size is_width _) ∙ (is_cut variant tag found).0;
-      decodes = λ tag variant other found before. elim (tagged_or_not tag variant found) [
-        | inr (untagged, _) ↦ absurd (not_none (sym it.is_in_front.0 ∙ matches.untagged ∙ untagged))
-        | inl tagged ↦
-            let size = shape.tag.size in
-            let given = tag_size_of definition in
-            let cut = is_cut variant tag tagged in
-            let inside = is_listed variant tag tagged in
-            let (is_widest, has_given) = given_or_widest definition in
-            let signed = λ (index : ℕ). get_or definition.repr.discriminants index (pos index) in
-            let word = discriminant_word definition.repr other in
-            let pick = λ (test : Bool).
-              cond test (eqb (word % 256 ^ size) tag)
-                (eqb word (extended tags.is_signed size tag)) in
-            by_test (eqb given 0)
-              (λ is_free.
-                ap pick (has_given ∙ ap not is_free)
-                ∙ ap (eqb word) (cut.1 is_free)
-                ∙ differ variant other 8 inside before
-                    (is_widest ∙ ap (λ test. cond test 8 given) is_free))
-              λ is_given.
-                ap pick (has_given ∙ ap not is_given)
-                ∙ ap₂ eqb
-                    (sym (low_part_is size is_width word)
-                      ∙ low_of_signed size is_width (signed other))
-                    (sym cut.0 ∙ low_of_signed size is_width (signed variant))
-                ∙ differ variant other size inside before (
-                    is_widest
-                    ∙ ap (λ test. cond test 8 given) is_given
-                    ∙ it.suits (grind_qf only is_given))
-      ];
+pub writes_plain_type :
+    {own : Description} {graph : Values} {steps_at : ℕ} {draft fielded last : Draft}
+    (definition : mir_type-TypeDefinition) (words : List ℕ) (place : ℕ) (it : Written)
+    → definition.generics.parameter_count ≡ 0
+    → IsDescribed (type_definition_of definition) own
+    → IsGraphOf definition.generics 0 graph
+    → IsDescribedIn own 0 draft
+    → AddsShared graph own.fields draft fielded steps_at
+    → last ≡ with_table fielded words place
+    → Finishes
+        [ Datum.Number type_kind, Datum.Number 0, Datum.Number last.word_count,
+          Datum.Position place ]
+        last it
+    → IsRecipeOfPlain (type_definition_of definition) words it
+writes_plain_type {fielded = fielded} definition words place it is_closed described is_graph is_in
+      does adds finishes =
+    let fields = has_fields definition described is_graph is_in does in
+    let start : Draft → Datums = λ last. [ Datum.Number type_kind, Datum.Number 0,
+      Datum.Number last.word_count, Datum.Position place ] in
+    let heads = [ Datum.Word constant_head, Datum.Back place ] in
+    let table = gather word_data words ++ (Datum.Mark place ∷ heads) in
+    let is_body : (with_table fielded words place).body ≡ fielded.body ++ table =
+      regroup (fielded.body ++ gather word_data words ++ [ Datum.Mark place ])
+        [ Datum.Word constant_head ] [ Datum.Back place ]
+      ∙ regroup (fielded.body ++ gather word_data words) [ Datum.Mark place ] heads
+      ∙ regroup fielded.body (gather word_data words) _ in
+    let shown_in = λ (executable : Executable) (address : ℕ).
+      is_shown {executable = executable} {address = address} (start fielded)
+        (with_table fielded words place) it
+        (subst (λ (last : Draft). Finishes (start last) last it) adds finishes) in
+    record {
+      writes = λ declarations id target are_words. record {
+        word_count = fielded.word_count;
+        shared = fields.steps;
+        fields = fields.rows;
+        is_right =
+            fields.is_right declarations id target λ wrong. absurd (omega only (wrong, is_closed));
+        is_written = record {
+          has_bytes = has_bytes finishes;
+          has_recipe = λ executable address loaded.
+              let shown = shown_in executable address loaded in
+              let site = site_at executable address shown.base shown.has_header in
+              let shows : Shows site 4 fielded = record {
+                at = shown.shows.at;
+                head = shown.shows.head;
+                body = lies_front site fielded.body table shown.shows.at (
+                    subst (λ (items : Datums). Lies site items shown.shows.at) is_body
+                      shown.shows.body);
+              } in
+              fields.has_type site shows (shown.starts.0,
+                  (at_unit site (sym is_closed) shown.starts.1.0, (shown.starts.1.1.0, tt)))
+                λ wrong. absurd (omega only (wrong, is_closed));
+          has_table = λ other executable address is_id _ same loaded.
+              let shown = shown_in executable address loaded in
+              let site = site_at executable address shown.base shown.has_header in
+              let here = past address (shown.base + place) in
+              let first = past shown.shows.at (units_in fielded.body) in
+              let (is_at, size, after, below) = words_below site words place first heads (
+                lies_back site fielded.body table shown.shows.at first
+                  (subst (λ (items : Datums). Lies site items shown.shows.at) is_body
+                    shown.shows.body)
+                  refl) in
+              let laid_out = are_words described.repr (number_at executable 8) here λ index n found.
+                below index n _ found (omega only (is_at, is_below words index found)) in
+              (shown.base + place,
+                moved (IsThere site (Datum.Position place)) (address + 2 + 2 + 2) (past address 3)
+                  shown.starts.1.1.1.0 omega,
+                omega only shown.has_header,
+                (record {
+                  head = after.0;
+                  layout = inl (
+                      subst
+                        (λ (both : Declarations × ℕ).
+                          HasLayout both.0 (number_at executable 8) here
+                            (instance_of both.1 no_args))
+                        (λ i. (sym same i, the (id ≡ other) (cc only is_id) i)) laid_out);
+                },
+                after.1.0 ∙ ap some omega,
+                omega only (shown.ends, ap units_in is_body, units_in_both fielded.body table,
+                  units_in_both (gather word_data words) (Datum.Mark place ∷ heads), is_at, size)));
+        };
+      };
     }

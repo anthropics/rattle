@@ -2,249 +2,165 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Buffers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Bytes {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.mir.crate.needs {𝓁} as goal
-use Rattle.mir.specs.Internal.Grammar
-from Rattle.mir.specs.Internal.Parser use list, u32
-use Rattle.mir.specs.Internal.Shapes
-from Rattle.mir.specs.Lemmas.Lists use IsWhole-empty, items_last, items_none, length-items
-from Rattle.mir.specs.Lemmas.Parsers use Writes-list, writing
-from Rattle.mir.specs.Lemmas.Spelling use
-    Spells-list, SpellsAll-accepted, SpellsAll-empty, SpellsAll-more, spelling
-from std.Path use sym
+from Rattle.mir.specs.Internal.Parser use byte, counted_bytes, four_bytes, take_bytes
+use Rattle.mir.specs.Internal.Shape
+from Rattle.mir.specs.Lemmas.Parsers use
+    Writes-byte, Writes-counted_bytes, Writes-four_bytes, reading
+from Rattle.mir.specs.Lemmas.Spelling use Spells-counted_bytes
+from RattleLemmas.Digits use to_le_bytes
+from RattleLemmas.Lists use splice
+from RattleLemmas.Proofs.Lists.Parts use drop-take-add
+from RattleLemmas.Proofs.Rules use common_steps
+from RattleLemmas.Widths use w32
+from native.List use
+    drop, drop-append_of_le, drop-drop, length, length-append, length-drop, length-take_of_le, take
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub buffers-impl-ArmBuf-as_list-from_raw-requires :
-    goal.buffers-impl-ArmBuf-as_list-from_raw-requires-goal
-buffers-impl-ArmBuf-as_list-from_raw-requires known =
-    rw known.as_list.ensures.value (SpellsAll-accepted _ known.invariant_of-self.invariant.1)
+pub bytes-impl-Reader-a-read_array-returns : goal.bytes-impl-Reader-a-read_array-returns-goal
+unfolding take_bytes
+bytes-impl-Reader-a-read_array-returns generics known = grind
 
-pub buffers-impl-ArmBuf-clear-invariant_of-self :
-    goal.buffers-impl-ArmBuf-clear-invariant_of-self-goal
-buffers-impl-ArmBuf-clear-invariant_of-self known = record {
-  invariant = rw known.clear.ensures.value (IsWhole-empty Grammar.arm, SpellsAll-empty _);
-}
+pub bytes-impl-Reader-a-read_byte-returns : goal.bytes-impl-Reader-a-read_byte-returns-goal
+unfolding byte
+bytes-impl-Reader-a-read_byte-returns known = grind
 
-pub buffers-impl-ArmBuf-clear-returns : goal.buffers-impl-ArmBuf-clear-returns-goal
-buffers-impl-ArmBuf-clear-returns known =
-    rw known.end-self (items_none Grammar.arm known.borrow-clear.new cc)
+pub bytes-impl-Reader-a-read_counted-read_array-requires :
+    goal.bytes-impl-Reader-a-read_counted-read_array-requires-goal
+unfolding counted_bytes four_bytes take_bytes reading Shape.has_counted
+bytes-impl-Reader-a-read_counted-read_array-requires known = grind_qf
 
-pub buffers-impl-ArmBuf-move_to-invariant_of-self :
-    goal.buffers-impl-ArmBuf-move_to-invariant_of-self-goal
-buffers-impl-ArmBuf-move_to-invariant_of-self known = record {
-  invariant = rw known.move_part.ensures.empties (IsWhole-empty Grammar.arm, SpellsAll-empty _);
-}
+pub bytes-impl-Reader-a-read_counted-unreachable!abort-allowed :
+    goal.bytes-impl-Reader-a-read_counted-unreachable!abort-allowed-goal
+unfolding counted_bytes four_bytes take_bytes reading Shape.has_counted
+bytes-impl-Reader-a-read_counted-unreachable!abort-allowed known = grind_qf
 
-pub buffers-impl-ArmBuf-move_to-returns-clause-writes :
-    goal.buffers-impl-ArmBuf-move_to-returns-clause-writes-goal
-buffers-impl-ArmBuf-move_to-returns-clause-writes known =
-    Writes-list Grammar.arm known.move_part.ensures.writes (sym known.fields_of-self.is)
+pub bytes-impl-Reader-a-read_counted-returns : goal.bytes-impl-Reader-a-read_counted-returns-goal
+unfolding counted_bytes four_bytes take_bytes reading
+bytes-impl-Reader-a-read_counted-returns known = grind
 
-pub buffers-impl-ArmBuf-move_to-returns-clause-spells :
-    goal.buffers-impl-ArmBuf-move_to-returns-clause-spells-goal
-buffers-impl-ArmBuf-move_to-returns-clause-spells known =
-    Spells-list _ known.move_part.ensures.writes known.move_part.ensures.spells
-      (SpellsAll-accepted _ known.invariant_of-self.invariant.1)
+pub bytes-impl-Reader-a-take_array-returns-clause-reads :
+    goal.bytes-impl-Reader-a-take_array-returns-clause-reads-goal
+unfolding take_bytes
+bytes-impl-Reader-a-take_array-returns-clause-reads generics known = grind
 
-pub buffers-impl-ArmBuf-new-invariant_of-result :
-    goal.buffers-impl-ArmBuf-new-invariant_of-result-goal
-buffers-impl-ArmBuf-new-invariant_of-result known = record {
-  invariant = rw known.new.ensures.value (IsWhole-empty Grammar.arm, SpellsAll-empty _);
-}
+pub bytes-impl-Reader-a-take_byte-returns-clause-reads :
+    goal.bytes-impl-Reader-a-take_byte-returns-clause-reads-goal
+unfolding byte
+bytes-impl-Reader-a-take_byte-returns-clause-reads known = grind
 
-pub buffers-impl-ArmBuf-new-returns : goal.buffers-impl-ArmBuf-new-returns-goal
-buffers-impl-ArmBuf-new-returns known = items_none Grammar.arm known.new.result cc
+pub bytes-impl-Reader-a-take_counted-returns-in_err-take_array-clause-fits :
+    goal.bytes-impl-Reader-a-take_counted-returns-in_err-take_array-clause-fits-goal
+unfolding Shape.has_counted four_bytes take_bytes reading
+bytes-impl-Reader-a-take_counted-returns-in_err-take_array-clause-fits known = grind
 
-pub buffers-impl-ArmBuf-push-invariant_of-self :
-    goal.buffers-impl-ArmBuf-push-invariant_of-self-goal
-buffers-impl-ArmBuf-push-invariant_of-self known = record {
-  invariant =
-      ((items_last Grammar.arm known.invariant_of-self.invariant.0 known.push.ensures.count
-          known.push.ensures.writes).0,
-        SpellsAll-more _ known.invariant_of-self.invariant.1 known.push.ensures.count
-          known.push.ensures.spells);
-}
+pub bytes-impl-Reader-a-take_counted-returns-in_err-first-clause-fits :
+    goal.bytes-impl-Reader-a-take_counted-returns-in_err-first-clause-fits-goal
+unfolding Shape.has_counted four_bytes take_bytes reading
+bytes-impl-Reader-a-take_counted-returns-in_err-first-clause-fits known = grind
 
-pub buffers-impl-ArmBuf-push-returns : goal.buffers-impl-ArmBuf-push-returns-goal
-buffers-impl-ArmBuf-push-returns known = rw known.end-self (
-    rw known.fields_of-self.is
-      (items_last Grammar.arm known.invariant_of-self.invariant.0 known.push.ensures.count
-        known.push.ensures.writes).1)
+pub bytes-impl-Reader-a-take_counted-returns-clause-fits :
+    goal.bytes-impl-Reader-a-take_counted-returns-clause-fits-goal
+unfolding Shape.has_counted four_bytes take_bytes reading
+bytes-impl-Reader-a-take_counted-returns-clause-fits known = grind
 
-pub buffers-impl-ArmBuf-push_arm-invariant_of-self :
-    goal.buffers-impl-ArmBuf-push_arm-invariant_of-self-goal
-unfolding Grammar.arm Shapes.arm
-buffers-impl-ArmBuf-push_arm-invariant_of-self known = record {
-  invariant =
-      ((items_last Grammar.arm {new = known.borrow-move_to.new}
-          {last = record { keys = known.args.keys; body = known.args.body.old }}
-          known.invariant_of-self.invariant.0 omega
-          (rw (← known.start_element.ensures.value.1) (search writing depth 12))).0,
-        SpellsAll-more _ known.invariant_of-self.invariant.1 omega
-          (rw (← known.start_element.ensures.value.1) (search spelling depth 12)));
-}
+pub bytes-impl-Reader-a-take_counted-returns-clause-reads :
+    goal.bytes-impl-Reader-a-take_counted-returns-clause-reads-goal
+unfolding counted_bytes four_bytes take_bytes reading
+bytes-impl-Reader-a-take_counted-returns-clause-reads known = grind
 
-pub buffers-impl-ArmBuf-push_arm-returns : goal.buffers-impl-ArmBuf-push_arm-returns-goal
-unfolding Grammar.arm
-buffers-impl-ArmBuf-push_arm-returns known = rw known.end-self (
-    rw known.fields_of-self.is
-      (items_last Grammar.arm {new = known.borrow-move_to.new}
-        {last = record { keys = known.args.keys; body = known.args.body.old }}
-        known.invariant_of-self.invariant.0 omega
-        (rw (← known.start_element.ensures.value.1) (search writing depth 12))).1)
+pub bytes-impl-Writer-append-returns : goal.bytes-impl-Writer-append-returns-goal
+bytes-impl-Writer-append-returns known =
+    let restated-0 = bridge.appended known.extend_from_slice.ensures.value in
+    grind (usual, common_steps)
 
-pub buffers-impl-MethodBuf-as_list-from_raw-requires :
-    goal.buffers-impl-MethodBuf-as_list-from_raw-requires-goal
-buffers-impl-MethodBuf-as_list-from_raw-requires known =
-    rw known.as_list.ensures.value (SpellsAll-accepted _ known.invariant_of-self.invariant.1)
+pub bytes-impl-Writer-move_counted-returns : goal.bytes-impl-Writer-move_counted-returns-goal
+bytes-impl-Writer-move_counted-returns known =
+    Writes-counted_bytes known.args.bytes.old
+      (grind (usual, ap length known.as_bytes.ensures.value)) (grind usual)
 
-pub buffers-impl-MethodBuf-clear-invariant_of-self :
-    goal.buffers-impl-MethodBuf-clear-invariant_of-self-goal
-buffers-impl-MethodBuf-clear-invariant_of-self known = record {
-  invariant = rw known.clear.ensures.value (IsWhole-empty Grammar.method, SpellsAll-empty _);
-}
+pub bytes-impl-Writer-move_counted-returns-clause-shape :
+    goal.bytes-impl-Writer-move_counted-returns-clause-shape-goal
+bytes-impl-Writer-move_counted-returns-clause-shape known =
+    let same = ap length known.as_bytes.ensures.value in
+    Spells-counted_bytes known.args.bytes.old (Writes-counted_bytes known.args.bytes.old omega cc)
+      (Writes-four_bytes _ omega refl) cc
 
-pub buffers-impl-MethodBuf-clear-returns : goal.buffers-impl-MethodBuf-clear-returns-goal
-buffers-impl-MethodBuf-clear-returns known =
-    rw known.end-self (items_none Grammar.method known.borrow-clear.new cc)
+mod _ (room at : ℕ) (all part : List ℕ) (inside : room + at + 4 ≤ length all) where
+  same_size : length part ≡ 4 → length (splice (room + at) 4 all part) ≡ length all
+  same_size four =
+      simp (length-append, length-drop, length-take_of_le (room + at) all omega)
+        (omega only (four, inside))
 
-pub buffers-impl-MethodBuf-new-invariant_of-result :
-    goal.buffers-impl-MethodBuf-new-invariant_of-result-goal
-buffers-impl-MethodBuf-new-invariant_of-result known = record {
-  invariant = rw known.new.ensures.value (IsWhole-empty Grammar.method, SpellsAll-empty _);
-}
+  past_room :
+      drop room (splice (room + at) 4 all part)
+      ≡ take at (drop room all) ++ part ++ drop (at + 4) (drop room all)
+  past_room =
+      let regroups : room + at + 4 ≡ room + (at + 4) = omega only in
+      drop-append_of_le room (take (room + at) all) (part ++ drop 4 (drop (room + at) all))
+        (omega (length-take_of_le (room + at) all omega))
+      ∙ rw (append_assoc (take at (drop room all)) part, drop-take-add room at all,
+          drop-drop 4 (room + at) all, drop-drop (at + 4) room all, regroups)
 
-pub buffers-impl-MethodBuf-new-returns : goal.buffers-impl-MethodBuf-new-returns-goal
-buffers-impl-MethodBuf-new-returns known = items_none Grammar.method known.new.result cc
+take_less : (few more : ℕ) (all : List ℕ) → few ≤ more → take few (take more all) ≡ take few all
+take_less zero _ _ _ = refl
+take_less (suc _) zero _ less = absurd (omega only less)
+take_less (suc _) (suc _) [] _ = refl
+take_less (suc few) (suc more) (first ∷ rest) less =
+    ap (λ it. first ∷ it) (take_less few more rest (omega only less))
 
-pub buffers-impl-MethodBuf-push-invariant_of-self :
-    goal.buffers-impl-MethodBuf-push-invariant_of-self-goal
-buffers-impl-MethodBuf-push-invariant_of-self known = record {
-  invariant =
-      ((items_last Grammar.method known.invariant_of-self.invariant.0 known.push.ensures.count
-          known.push.ensures.writes).0,
-        SpellsAll-more _ known.invariant_of-self.invariant.1 known.push.ensures.count
-          known.push.ensures.spells);
-}
+pub bytes-impl-Writer-patch_length-returns-clause-bytes :
+    goal.bytes-impl-Writer-patch_length-returns-clause-bytes-goal
+bytes-impl-Writer-patch_length-returns-clause-bytes known =
+    let it = known.fields_of-self in
+    let at = known.args.start in
+    let own = ap length it.is in
+    let inside : it.start + at + 4 ≤ length it.bytes = omega (own, length-drop it.start it.bytes) in
+    let count : known.to_u32-count.result ≡ length known.args.self.old - (at + 4) =
+      omega (own, length-drop it.start it.bytes) in
+    let part = to_le_bytes w32 (length known.args.self.old - (at + 4)) in
+    let is_part : known.index.result.new ≡ part =
+      known.copy_from_slice.ensures.value
+      ∙ bridge.as_bytes_4 known.to_le_bytes.ensures.value
+      ∙ ap (to_le_bytes w32) count in
+    let puts : known.borrow-deref_mut.new ≡ splice (it.start + at) 4 it.bytes part =
+      grind_qf only (known.deref_mut.ensures.before, known.deref_mut.ensures.after,
+        known.index.ensures.value.1, is_part, known.at.is,
+        take_less (it.start + at) (it.start + at + 4) it.bytes (omega only),
+        drop-drop 4 (it.start + at) it.bytes,
+        append_assoc (take (it.start + at) it.bytes) part (drop (it.start + at + 4) it.bytes)) in
+    known.end-self
+    ∙ ap (drop it.start) puts
+    ∙ past_room it.start at it.bytes part inside
+    ∙ ap (λ all. take at all ++ part ++ drop (at + 4) all) (sym it.is)
 
-pub buffers-impl-MethodBuf-push-returns : goal.buffers-impl-MethodBuf-push-returns-goal
-buffers-impl-MethodBuf-push-returns known = rw known.end-self (
-    rw known.fields_of-self.is
-      (items_last Grammar.method known.invariant_of-self.invariant.0 known.push.ensures.count
-        known.push.ensures.writes).1)
+pub bytes-impl-Writer-prepend-returns : goal.bytes-impl-Writer-prepend-returns-goal
+bytes-impl-Writer-prepend-returns known = elim known.if-start-len.branch [
+  | inl way ↦
+      let restated-0 = bridge.appended way.extend_from_slice.ensures.value in
+      let restated-1 = bridge.appended way.extend_from_slice-then-start-len.ensures.value in
+      grind (usual, common_steps)
+  | inr way ↦ grind (usual, common_steps)
+]
 
-pub buffers-impl-OrderBuf-as_list-from_raw-requires :
-    goal.buffers-impl-OrderBuf-as_list-from_raw-requires-goal
-buffers-impl-OrderBuf-as_list-from_raw-requires known =
-    rw known.as_list.ensures.value (SpellsAll-accepted _ known.invariant_of-self.invariant.1)
+pub bytes-impl-Writer-write_byte-returns : goal.bytes-impl-Writer-write_byte-returns-goal
+bytes-impl-Writer-write_byte-returns known = rw known.end-self (
+    Writes-byte known.args.value (
+      rw (known.push.ensures.value, known.fields_of-self.is)
+        (drop-append_of_le _ _ _ known.invariant_of-self.invariant)))
 
-pub buffers-impl-OrderBuf-new-invariant_of-result :
-    goal.buffers-impl-OrderBuf-new-invariant_of-result-goal
-buffers-impl-OrderBuf-new-invariant_of-result known = record {
-  invariant = rw known.new.ensures.value (IsWhole-empty (list u32), SpellsAll-empty _);
-}
+pub bytes-impl-Writer-write_counted-returns : goal.bytes-impl-Writer-write_counted-returns-goal
+bytes-impl-Writer-write_counted-returns known =
+    Writes-counted_bytes known.args.bytes.now (grind usual) (grind usual)
 
-pub buffers-impl-OrderBuf-new-returns : goal.buffers-impl-OrderBuf-new-returns-goal
-buffers-impl-OrderBuf-new-returns known = items_none (list u32) known.new.result cc
-
-pub buffers-impl-OrderBuf-push-invariant_of-self :
-    goal.buffers-impl-OrderBuf-push-invariant_of-self-goal
-buffers-impl-OrderBuf-push-invariant_of-self known = record {
-  invariant =
-      ((items_last (list u32) known.invariant_of-self.invariant.0 known.push.ensures.count
-          known.push.ensures.writes).0,
-        SpellsAll-more _ known.invariant_of-self.invariant.1 known.push.ensures.count
-          known.push.ensures.spells);
-}
-
-pub buffers-impl-OrderBuf-push-returns : goal.buffers-impl-OrderBuf-push-returns-goal
-buffers-impl-OrderBuf-push-returns known = rw known.end-self (
-    rw known.fields_of-self.is
-      (items_last (list u32) known.invariant_of-self.invariant.0 known.push.ensures.count
-        known.push.ensures.writes).1)
-
-pub buffers-impl-TermBuf-as_list-from_raw-requires :
-    goal.buffers-impl-TermBuf-as_list-from_raw-requires-goal
-buffers-impl-TermBuf-as_list-from_raw-requires known =
-    rw known.as_list.ensures.value (SpellsAll-accepted _ known.invariant_of-self.invariant.1)
-
-pub buffers-impl-TermBuf-clear-invariant_of-self :
-    goal.buffers-impl-TermBuf-clear-invariant_of-self-goal
-buffers-impl-TermBuf-clear-invariant_of-self known = record {
-  invariant = rw known.clear.ensures.value (IsWhole-empty Grammar.term, SpellsAll-empty _);
-}
-
-pub buffers-impl-TermBuf-clear-returns : goal.buffers-impl-TermBuf-clear-returns-goal
-buffers-impl-TermBuf-clear-returns known =
-    rw known.end-self (items_none Grammar.term known.borrow-clear.new cc)
-
-pub buffers-impl-TermBuf-new-invariant_of-result :
-    goal.buffers-impl-TermBuf-new-invariant_of-result-goal
-buffers-impl-TermBuf-new-invariant_of-result known = record {
-  invariant = rw known.new.ensures.value (IsWhole-empty Grammar.term, SpellsAll-empty _);
-}
-
-pub buffers-impl-TermBuf-new-returns : goal.buffers-impl-TermBuf-new-returns-goal
-buffers-impl-TermBuf-new-returns known = items_none Grammar.term known.new.result cc
-
-pub buffers-impl-TermBuf-push-invariant_of-self :
-    goal.buffers-impl-TermBuf-push-invariant_of-self-goal
-buffers-impl-TermBuf-push-invariant_of-self known = record {
-  invariant =
-      ((items_last Grammar.term known.invariant_of-self.invariant.0 known.push.ensures.count
-          known.push.ensures.writes).0,
-        SpellsAll-more _ known.invariant_of-self.invariant.1 known.push.ensures.count
-          known.push.ensures.spells);
-}
-
-pub buffers-impl-TermBuf-push-returns-clause-position :
-    goal.buffers-impl-TermBuf-push-returns-clause-position-goal
-buffers-impl-TermBuf-push-returns-clause-position known =
-    grind_qf (length-items Grammar.term known.fields_of-self.raw)
-
-pub buffers-impl-TermBuf-push-returns-clause-terms :
-    goal.buffers-impl-TermBuf-push-returns-clause-terms-goal
-buffers-impl-TermBuf-push-returns-clause-terms known = rw known.end-self (
-    rw known.fields_of-self.is
-      (items_last Grammar.term known.invariant_of-self.invariant.0 known.push.ensures.count
-        known.push.ensures.writes).1)
-
-pub buffers-impl-VariantBuf-as_list-from_raw-requires :
-    goal.buffers-impl-VariantBuf-as_list-from_raw-requires-goal
-buffers-impl-VariantBuf-as_list-from_raw-requires known =
-    rw known.as_list.ensures.value (SpellsAll-accepted _ known.invariant_of-self.invariant.1)
-
-pub buffers-impl-VariantBuf-clear-invariant_of-self :
-    goal.buffers-impl-VariantBuf-clear-invariant_of-self-goal
-buffers-impl-VariantBuf-clear-invariant_of-self known = record {
-  invariant = rw known.clear.ensures.value (IsWhole-empty (list Grammar.ty), SpellsAll-empty _);
-}
-
-pub buffers-impl-VariantBuf-clear-returns : goal.buffers-impl-VariantBuf-clear-returns-goal
-buffers-impl-VariantBuf-clear-returns known =
-    rw known.end-self (items_none (list Grammar.ty) known.borrow-clear.new cc)
-
-pub buffers-impl-VariantBuf-new-invariant_of-result :
-    goal.buffers-impl-VariantBuf-new-invariant_of-result-goal
-buffers-impl-VariantBuf-new-invariant_of-result known = record {
-  invariant = rw known.new.ensures.value (IsWhole-empty (list Grammar.ty), SpellsAll-empty _);
-}
-
-pub buffers-impl-VariantBuf-new-returns : goal.buffers-impl-VariantBuf-new-returns-goal
-buffers-impl-VariantBuf-new-returns known = items_none (list Grammar.ty) known.new.result cc
-
-pub buffers-impl-VariantBuf-push-invariant_of-self :
-    goal.buffers-impl-VariantBuf-push-invariant_of-self-goal
-buffers-impl-VariantBuf-push-invariant_of-self known = record {
-  invariant =
-      ((items_last (list Grammar.ty) known.invariant_of-self.invariant.0 known.push.ensures.count
-          known.push.ensures.writes).0,
-        SpellsAll-more _ known.invariant_of-self.invariant.1 known.push.ensures.count
-          known.push.ensures.spells);
-}
-
-pub buffers-impl-VariantBuf-push-returns : goal.buffers-impl-VariantBuf-push-returns-goal
-buffers-impl-VariantBuf-push-returns known = rw known.end-self (
-    rw known.fields_of-self.is
-      (items_last (list Grammar.ty) known.invariant_of-self.invariant.0 known.push.ensures.count
-        known.push.ensures.writes).1)
+pub bytes-impl-Writer-write_counted-returns-clause-shape :
+    goal.bytes-impl-Writer-write_counted-returns-clause-shape-goal
+bytes-impl-Writer-write_counted-returns-clause-shape known =
+    Spells-counted_bytes known.args.bytes.now (Writes-counted_bytes known.args.bytes.now omega cc)
+      (Writes-four_bytes _ omega refl) cc

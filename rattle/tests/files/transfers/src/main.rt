@@ -1,16 +1,5 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# First programs
 
-//! Writes a line break. If it returns, nothing else has reached its output, by any call.
+These are ordinary programs. The only edit is each one's first line, `#![dialect(Rust)]`. Don't regenerate `expected.txt` with the compiler that it tests.
 
-use std::io;
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Own (λ _. ⊤) io.log }
-    ensures io { specs.Breaks (specs.all_calls io.log) }
-{
-    let line_break = [10];
-    let _ = io::write(1, &line_break);
-    0
-}
+Each gets a verdict with no contract and no proof by hand. So the verdict says only that the program is safe: it may panic, run forever or print anything. Six do end in a panic: `bowling_night`, `dungeon_crawl`, `grocery_receipt`, `matrix_product`, `meter_ring_buffer` and `weekly_timesheet`.

@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- At i = 0 both types are A.
+-- The nearby text that is well typed.
 
-ok : (A C D : Type 0) (X : Path (Type 0) C D) (e : Equiv {0} A C) (i : 𝕀) → [i = 0] → V i A (X @ i) e → V i A C e
-ok = λ A C D X e (i : 𝕀). λ [i = 0]. λ t. t
+t : (i : 𝕀) (C B0 B1 : Type 0) (e : Equiv {0} C B0) (p q : Path (Type 0) B0 B1) → V i C (p @ i) e → V i C (p @ i) e
+t = λ (i : 𝕀) C B0 B1 e p q x. x

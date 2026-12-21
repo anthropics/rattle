@@ -1,4 +1,14 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+pub fn one() -> u8
+    ensures { result ≡ 1 }
+{
+    1
+}
+
+pub fn same() -> u8
+    ensures { result ≡ 1 }
+{
+    one()
+}

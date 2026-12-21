@@ -1,124 +1,189 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How values are represented as bytes.
+-- What a layout is, and the layouts of the types that have no fields.
 
-pub mod Scalars
-pub mod Shapes
-pub mod Rules
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌^◌
-from RattleLanguage.Layout.Rules use Arrangement, Extent, arrangement_of, fits_in
-from RattleLanguage.Layout.Scalars use maybe_uninit_layout, no_niche, restricted
-pub from RattleLanguage.Layout.Scalars use Layout, scalar_layout
-from RattleLanguage.Layout.Shapes use Field, Shape, aggregate_layout, array_shape, tags_differ
-from RattleLanguage.Options use all, any, bind, only_if, pair_up, traverse, ◌>>=◌
-from RattleLanguage.Syntax use Repr, Ty, unit
-from RattleLanguage.Target use Target, max_align, max_type_size
-from RattleLanguage.Types use
-    Concrete, Declarations, array_of, instance_of, maybe_uninit_of, scalar, simd_of, variants_of
-from RattleLanguage.Value use width
-from native.Bool use all_below, eqb, leb, ltb
+from Prim.Native.Nat use min, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from RattleIeee.Bits use nan_bits
+from RattleIeee.Float use Format
+from RattleLanguage.Bytes use
+    Bytes, Range, from_list, from_offset, in_range, number_bytes, range, read_number,
+    read_provenance, to_list
+from RattleLanguage.Floats use float_size, forget_nan, is_pattern, some_nan
+from RattleLanguage.Options use all, bind, only_if
+from RattleLanguage.Syntax use IntTy, Ty, bool, int, non_null, raw_pointer, unit
+from RattleLanguage.Target use Target, int_align, word_bytes
+from RattleLanguage.Types use Concrete, same_type
+from RattleLanguage.Value use
+    Byte, Value, any_bytes, bits_type, bool, byte, eqb_Format, eqb_IntTy, fits, float, from_bits,
+    int, maybe_nan, no_provenance, ptr, to_bits, uninit, unit, width
+from native.Bool use eqb, leb, ltb
 from native.List use length
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
+from std.Bool use Bool, cond, not, true, ◌&&◌, ◌||◌
 from std.Option use Option, none, some
 
-abbrev pub extent_of : Layout → Extent
-extent_of layout = record {
-  size = layout.size;
-  align = layout.align;
-  inhabited = layout.inhabited;
-  niche = layout.niche;
+-- Numbers that some bytes of a valid value never hold, such as 2 to 255 for a `bool`.
+pub record Niche : Type 0 where
+  pub bytes : Range
+  pub numbers : Range  -- it may run past the largest number, and then wraps around
+
+abbrev pub niche : (bytes numbers : Range) → Niche
+niche bytes numbers = record { bytes = bytes; numbers = numbers }
+
+abbrev pub no_niche : Niche
+no_niche = niche (range 0 0) (range 0 0)
+
+abbrev pub in_niche : Niche → ℕ → Bool
+in_niche gap n = in_range gap.numbers n || in_range gap.numbers (n + 256 ^ gap.bytes.size)
+
+abbrev pub moved_niche : (offset : ℕ) → Niche → Niche
+moved_niche offset gap = niche (range (offset + gap.bytes.start) gap.bytes.size) gap.numbers
+
+pub record Layout : Type 0 where
+  pub size : ℕ
+  pub align : ℕ
+  pub inhabited : Bool  -- false for an enum with no variants, and for what has to hold one
+  pub niche : Niche
+  -- `none` for a value of another type. A NaN with no bits gets them from its own bytes of `nans`.
+  pub encode : (nans : ℕ) → Value → Option Bytes
+  pub decode : Bytes → Option Value  -- `none` for invalid bytes
+
+abbrev pub unit_layout : Layout
+unit_layout = record {
+  size = 0;
+  align = 1;
+  inhabited = true;
+  niche = no_niche;
+  encode = λ _. elim [ unit ↦ some λ _. uninit | _ ↦ none ];
+  decode = λ _. some unit;
 }
 
-abbrev pub shape_from : Arrangement → List (List Layout) → Shape
-shape_from it variants = record {
-  size = it.extent.size;
-  align = it.extent.align;
-  inhabited = it.extent.inhabited;
-  variants =
-      pair_up (pair_up {C = Field} λ offset layout. record { offset = offset; layout = layout })
-        it.offsets variants;
-  tag = it.tag;
-  tags = it.tags;
-  untagged = it.untagged;
-  niche = it.extent.niche;
+abbrev pub bool_layout : Target → Layout
+bool_layout target = record {
+  size = 1;
+  align = 1;
+  inhabited = true;
+  niche = niche (range 0 1) (range 2 254);
+  encode = λ _. elim [
+    | bool b ↦ some (number_bytes target.endianness 1 (cond b 1 0) no_provenance)
+    | _ ↦ none
+  ];
+  decode =
+      λ bytes. bind (read_number target.endianness 1 bytes) λ n. only_if (ltb n 2) (bool (eqb n 1));
 }
 
-abbrev pub is_order : (fields : List Concrete) (order : List ℕ) → Bool
-is_order _ [] = true
-is_order fields order =
-    eqb (length order) (length fields) && all_below (length fields) λ number. any (eqb number) order
+abbrev pub int_layout : Target → IntTy → Layout
+int_layout target ty = record {
+  size = width ty / 8;
+  align = int_align target (width ty / 8);
+  inhabited = true;
+  niche = no_niche;
+  encode = λ _. elim [
+    | int own n ↦
+        only_if (eqb_IntTy own ty && fits ty n)
+          (number_bytes target.endianness (width ty / 8) (to_bits ty n) no_provenance)
+    | _ ↦ none
+  ];
+  decode = λ bytes.
+      bind (read_number target.endianness (width ty / 8) bytes)
+        λ bits. some (int ty (from_bits ty bits));
+}
 
-abbrev pub can_restrict :
-    (variants : List (List Concrete)) (size : ℕ) (valid : Option (ℕ × ℕ)) → Bool
-can_restrict _ _ none = true
-can_restrict [ [ scalar (Ty.int ty) ] ] size (some (first, last)) =
-    eqb size (width ty / 8) && leb size 8 && leb first last && ltb first (256 ^ size)
-can_restrict _ _ _ = false
+mod _ (target : Target) (format : Format) where
+  abbrev pub pattern_bytes : (bits : ℕ) → Option Bytes
+  pattern_bytes bits =
+      only_if (is_pattern format bits)
+        (number_bytes target.endianness (float_size format) bits no_provenance)
 
--- Whether a `repr` makes sense for these variants.
-abbrev pub is_supported : Target → Repr → List (List Concrete) → Shape → Bool
-is_supported target repr variants shape =
-    let tag_size : ℕ = elim repr.tag [ some ty ↦ width ty / 8 | none ↦ 8 ] in
-    all (λ it. it) (pair_up is_order variants repr.orders)
-    && leb tag_size 8
-    && fits_in tag_size repr.discriminants
-    && ltb 0 repr.align
-    && eqb (max_align target % repr.align) 0
-    && can_restrict variants shape.size repr.valid
+  abbrev pub read_pattern : Bytes → Option ℕ
+  read_pattern = read_number target.endianness (float_size format)
 
-abbrev pub is_vector : (lane : Concrete) (count : ℕ) → Bool
-is_vector (scalar unit) _ = false
-is_vector (scalar _) count = ltb 0 count && eqb (Prim.Native.Nat.bit_and count (count - 1)) 0
-is_vector _ _ = false
+  -- A float has the size, alignment and byte order of its bits.
+  abbrev pub float_layout : Layout
+  float_layout = record (int_layout target (bits_type format)) {
+    encode = λ _. elim [
+      | float own bits ↦ cond (eqb_Format own format) (pattern_bytes bits) none
+      | _ ↦ none
+    ];
+    decode = λ bytes. bind (read_pattern bytes) λ bits. some (float format bits);
+  }
 
-mod _ (declarations : Declarations) where
-  abbrev pub if_small : Shape → Option Shape
-  if_small shape = only_if (leb shape.size (max_type_size declarations.target)) shape
+  -- Compiled code stores whichever NaN it has, and any NaN reads back as the one with no bits.
+  abbrev pub maybe_nan_layout : Layout
+  maybe_nan_layout = record float_layout {
+    encode = λ nans. elim [
+      | maybe_nan own (some bits) ↦
+          cond (eqb_Format own format) (cond (nan_bits format bits) none (pattern_bytes bits)) none
+      | maybe_nan own none ↦
+          cond (eqb_Format own format) (pattern_bytes (some_nan format nans)) none
+      | _ ↦ none
+    ];
+    decode = λ bytes. bind (read_pattern bytes) λ bits. some (forget_nan format bits);
+  }
 
-  abbrev pub arrange : Repr → List (List Concrete) → List (List Layout) → Option Shape
-  arrange repr types variants =
-      let shape =
-        shape_from (arrangement_of declarations.target repr (map (map extent_of) variants))
-          variants in
-      only_if (tags_differ shape.tags && is_supported declarations.target repr types shape) shape
+-- A pointer's address is at least `lowest`.
+abbrev pub pointer_layout : Target → (lowest : ℕ) → Layout
+pointer_layout target lowest =
+    let size = word_bytes target in
+    record {
+      size = size;
+      align = target.pointer_align;
+      inhabited = true;
+      niche = niche (range 0 size) (range 0 lowest);
+      encode = λ _. elim [
+        | ptr p ↦
+            only_if (leb lowest p.address && ltb p.address (256 ^ size))
+              (number_bytes target.endianness size p.address p.provenance)
+        | _ ↦ none
+      ];
+      decode = λ bytes. bind (read_number target.endianness size bytes) λ address.
+          only_if (leb lowest address)
+            (ptr (record { address = address; provenance = read_provenance size bytes }));
+    }
 
-  abbrev pub shape_by : (field_layout : Concrete → Option Layout) → Concrete → Option Shape
-  shape_by field_layout (array_of element count) =
-      bind (field_layout element) λ layout. some (array_shape layout count)
-  -- A vector lies in memory as an array does, but is aligned to its size.
-  shape_by field_layout (simd_of lane count) = do
-    layout ← bind (only_if (is_vector lane count) lane) field_layout
-    some (record (array_shape layout count) { align = count * layout.size })
-  shape_by field_layout (instance_of id arguments) = do
-    definition ← declarations.types id
-    variants ← variants_of declarations (instance_of id arguments)
-    bind (traverse (traverse field_layout) variants) (arrange definition.repr variants)
-  shape_by _ _ = none
+abbrev pub scalar_layout : Target → Ty → Option Layout
+scalar_layout target unit = some unit_layout
+scalar_layout target bool = some (bool_layout target)
+scalar_layout target (int ty) = some (int_layout target ty)
+scalar_layout target (Ty.float format) = some (float_layout target format)
+scalar_layout target (Ty.maybe_nan format) = some (maybe_nan_layout target format)
+scalar_layout target raw_pointer = some (pointer_layout target 0)
+scalar_layout target non_null = some (pointer_layout target 1)
+scalar_layout target _ = none
 
-  abbrev pub composite_layout : (field_layout : Concrete → Option Layout) → Concrete → Option Layout
-  composite_layout field_layout ty =
-      bind (bind (shape_by field_layout ty) if_small)
-        λ shape. some (aggregate_layout declarations.target ty shape)
+abbrev pub if_outside : Target → Niche → Bytes → Option Bytes
+if_outside target gap bytes =
+    bind (read_number target.endianness gap.bytes.size (from_offset gap.bytes.start bytes))
+      λ n. only_if (not (in_niche gap n)) bytes
 
-  abbrev pub layout_within : (depth : ℕ) → Concrete → Option Layout
-  layout_within zero _ = none
-  layout_within (suc depth) (scalar ty) = scalar_layout declarations.target ty
-  layout_within (suc depth) (maybe_uninit_of ty) =
-      bind (layout_within depth ty) λ inner. some (maybe_uninit_layout ty inner)
-  layout_within (suc depth) (instance_of id arguments) = do
-    definition ← declarations.types id
-    layout ←
-        bind (composite_layout (λ field. layout_within depth field) (instance_of id arguments))
-          λ plain. some (restricted declarations.target definition.repr.valid plain)
-    some (record layout { niche = cond definition.hides_niche no_niche layout.niche })
-  layout_within (suc depth) ty = composite_layout (λ field. layout_within depth field) ty
+-- The same layout, for only the values whose bytes are a number from `first` to `last`.
+abbrev pub restricted : Target → Option (ℕ × ℕ) → Layout → Layout
+restricted _ none layout = layout
+restricted target (some (first, last)) layout =
+    let count = 256 ^ layout.size in
+    let past = min (last + 1) count in
+    let gap = niche (range 0 layout.size) (range (past % count) (count - (past - first))) in
+    record layout {
+      niche = gap;
+      encode = λ nans value. bind (layout.encode nans value) (if_outside target gap);
+      decode = λ bytes. bind (if_outside target gap bytes) layout.decode;
+    }
 
-  -- A type has no layout if it nests too deeply or is too large, if its `repr` isn't supported or
-  -- repeats a tag, or if it is a `simd` that fails `is_vector`.
-  abbrev pub layout_of : Concrete → Option Layout
-  layout_of = layout_within (suc declarations.limits.max_type_depth)
+abbrev pub is_byte : Byte → Bool
+is_byte (byte n _) = ltb n 256
+is_byte _ = true
 
-  abbrev pub shape_of : Concrete → Option Shape
-  shape_of = shape_by (layout_within declarations.limits.max_type_depth)
+abbrev pub maybe_uninit_layout : Concrete → (inner : Layout) → Layout
+maybe_uninit_layout ty inner = record {
+  size = inner.size;
+  align = inner.align;
+  inhabited = true;
+  niche = no_niche;
+  encode = λ _. elim [
+    | any_bytes own list ↦
+        cond (same_type own ty)
+          (only_if (eqb (length list) inner.size && all is_byte list) (from_list list)) none
+    | _ ↦ none
+  ];
+  decode = λ bytes. some (any_bytes ty (to_list inner.size bytes));
+}

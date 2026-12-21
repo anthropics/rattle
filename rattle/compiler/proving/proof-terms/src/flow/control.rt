@@ -1,264 +1,265 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Scopes, blocks, exits and the arms of a branch.
+//! Drop flags, as `Moves.antt` sets them. Where paths that differ in one join, goals get its value
+//! as `PLACE-is_full`.
 
 use crate::Unsupported;
-use crate::builder::{Binding, Builder, Holes, State};
-use crate::certificate::cuts::Label;
-use crate::certificate::known::Record;
-use crate::flow::loops::Loop;
-use crate::handles::steps::Step;
-use crate::handles::{Home, Variable};
-use crate::ownership::values::{Typed, Value};
-use crate::terms::expr::{Expr, Hole, count};
-use crate::terms::refusals::Flaw;
-use std::sync::Arc;
+use crate::builder::{Builder, Holes};
+use crate::handles::steps::Join;
+use crate::handles::{Body, Place, Rvalue, Statement, Step, Ty, Variable};
+use crate::ownership::values::Typed;
+use crate::terms::expr::{Expr, plus};
+use derivation::State;
+use types::Access;
 
-/// A statement with bodies, after which the ways through them join.
-pub(crate) struct Fork<'a> {
-    pub(crate) label: Label,
-    pub(crate) start: State<'a>,
-    /// What is known at the start. Each way's record is or opens it.
-    pub(crate) record: Arc<Record<'a>>,
-    pub(crate) ends: Vec<State<'a>>,
-    /// The steps after the join, and their lemma.
-    pub(crate) steps: Hole,
-    pub(crate) lemma: Hole,
+#[derive(Clone, Copy)]
+pub(crate) struct Flag<'a> {
+    pub(crate) place: Place<'a>,
+    /// The number of the local that holds it.
+    pub(crate) local: Expr<'a>,
 }
 
-/// It isn't derived, so that a proof sees one call and not each field's drop.
-impl<'a> Drop for Fork<'a> {
-    fn drop(&mut self);
-}
-
-/// Where an `exit` can go.
-#[derive(Clone, Drop)]
-pub(crate) enum Target<'a> {
-    /// With the state at its start.
-    Block(Label, Arc<State<'a>>),
-    Loop(Arc<Loop<'a>>),
-}
-
-/// What a scope's end needs.
-#[derive(Drop)]
-pub(crate) struct Scope<'a> {
-    variables: Vec<Variable<'a>>,
-    end: body::Point,
-    /// How many `dyn`s are open around it.
-    depth: usize,
-    storages: Vec<Fork<'a>>,
-    /// How many variables were in scope before it.
-    outer: usize,
+pub(crate) fn flag_in<'a>(flags: &[(Flag<'a>, Typed<'a>)], place: Place<'a>) -> Option<Typed<'a>> {
+    Some(flags.iter().find(|it| it.0.place == place)?.1)
 }
 
 impl<'a> Builder<'a> {
-    // Arms
-
-    /// The statement's step is `name` applied to `arguments`, then its label and the steps after it.
-    pub(crate) fn fork(&mut self, name: &str, arguments: &[Expr<'a>], arms: &[Holes]) -> Fork<'a>
-        requires { 0 < length arms.now }
-    {
-        self.name_retested();
-        let (x, rest, label) = (self.exprs, self.state.rest, self.new_label());
-        let record = self.record_now();
-        let fork = Fork {
-            label,
-            record,
-            start: self.state.copy(),
-            ends: Vec::new(),
-            steps: x.hole(),
-            lemma: x.hole(),
-        };
-
-        let (last, earlier) = arms.split_last().unwrap();
-        let proofs: Vec<Expr<'a>> = earlier.iter().map(|arm| x.at(arm.proof)).collect();
-        let lemmas: Vec<Expr<'a>> = arms.iter().map(|arm| x.at(arm.lemmas)).collect();
-        x.fill(
-            rest.steps,
-            x.apply(
-                x.call(name, arguments),
-                &[x.number(label.number), x.at(fork.steps)],
-            ),
-        );
-        x.fill(rest.lemmas, x.nested(&lemmas, x.at(fork.lemma)));
-        self.conclude(x.nested(&proofs, x.at(last.proof)));
-        fork
-    }
-
-    pub(crate) fn begin_arm(&mut self, fork: &Fork<'a>, arm: Holes) {
-        self.resume(fork.start.copy());
-        self.state.rest = arm;
-    }
-
-    pub(crate) fn end_arm(&mut self, fork: &mut Fork<'a>) {
-        if self.walk.is_reachable {
-            let end = self.leave_for(fork.label, &fork.start, None);
-            fork.ends.push(end);
+    pub(crate) fn all_flags(&self) -> Vec<Flag<'a>> {
+        let (mut flags, mut number) = (Vec::new(), self.first_flag());
+        for place in &self.function.flagged() {
+            flags.push(Flag {
+                place: *place,
+                local: self.exprs.number(number),
+            });
+            number = plus(number, 1);
         }
+        flags
     }
 
-    /// Gives this way into a join. With a depth, it ends in an `exit`.
-    fn leave_for(&mut self, label: Label, start: &State<'a>, depth: Option<u32>) -> State<'a> {
-        self.state.before_jump = std::mem::replace(&mut self.state.rest.steps, self.exprs.hole());
-        self.jump("to_join", label.number, start.measures.len(), depth);
-        self.walk.is_reachable = false;
-        self.state.copy()
+    pub(crate) fn known_flag(&self, place: Place<'a>) -> Option<bool> {
+        let (x, term) = (self.exprs, flag_in(&self.state.flags, place)?.term);
+        [true, false]
+            .iter()
+            .copied()
+            .find(|is_set| term == x.truth(*is_set))
     }
 
-    /// Ends the steps, and leaves all but the first `loop_count` loops.
-    pub(crate) fn jump(&mut self, kind: &str, label: u32, loop_count: usize, depth: Option<u32>) {
-        let x = self.exprs;
-        let left = match self.state.measures.len().checked_sub(loop_count) {
-            Some(left) => x.number(count(left)),
-            None => self.no_term(Flaw::NoTarget),
-        };
-        let jump = x.call(kind, &[x.number(label), left]);
-        self.note_label(label);
-        self.state.measures.truncate(loop_count);
-        match depth {
-            Some(it) => self.last_step("exit", &[x.number(it), jump]),
-            None => self.last_step("close", &[jump]),
-        }
+    pub(crate) fn note_flag(&mut self, flag: Flag<'a>, value: Typed<'a>) {
+        self.state.flags.retain(|it| it.0.place != flag.place);
+        self.state.flags.push((flag, value));
     }
 
-    /// Takes the steps that end a body. A scope's body and the function's have none.
-    pub(crate) fn close_body(&mut self) -> Result<(), Unsupported> {
-        self.ghost_steps(None)?;
-        self.take_mark(false)
+    /// Stands for a flag until `begin_join_entry` names it.
+    pub(crate) fn open_flag(&self) -> Typed<'a> {
+        Typed::fixed(self.exprs.unit())
     }
 
-    // Scopes
+    pub(crate) fn decode_flag(&self, model: Expr<'a>) -> Expr<'a> {
+        self.exprs
+            .call("decode_scalar", &[self.exprs.library("booleans"), model])
+    }
 
-    pub(crate) fn begin_scope(&mut self, variables: Vec<Variable<'a>>) -> Scope<'a> {
-        let (end, mut storages) = (self.function.end_of(self.walk.point), Vec::new());
-        let outer = self.walk.in_scope.len();
-        for variable in &variables {
-            self.walk.in_scope.push(*variable);
-            match self.function.declaration(*variable).home {
-                Home::InLocal => {}
-                Home::OnStack => storages.push(self.begin_storage(*variable)),
-                Home::InFrame(resident) => self.reside(*variable, resident),
+    pub(crate) fn flag_local(&self, place: Place<'a>) -> Option<Expr<'a>> {
+        Some(self.exprs.number(plus(self.first_flag(), self.function.places().flag(place)?)))
+    }
+
+    fn owner(&self, place: Place<'a>) -> Expr<'a> {
+        self.local(self.function.places().root(place))
+    }
+
+    // Setting them
+
+    /// Only an owning parameter has any. It starts as if it had just been written.
+    pub(crate) fn set_parameter_flags(&mut self) {
+        for flag in self.all_flags() {
+            let root = self.function.places().root(flag.place);
+            if root.index() < self.function.parameter_count() {
+                let whole = self.function.places().of(root);
+                let is_full = self.fills(
+                    Statement::Write(whole, crate::handles::Operand::Move(root)),
+                    flag.place,
+                );
+                self.set_flag(flag, is_full);
             }
         }
-        self.walk.to_vacate.extend(variables.iter().rev().copied());
-        self.clear_flags(&variables);
-        Scope {
-            variables,
-            end,
-            depth: self.openings.depth(),
-            storages,
-            outer,
+    }
+
+    pub(crate) fn clear_flags(&mut self, variables: &[Variable<'a>]) {
+        for flag in self.all_flags() {
+            if variables.contains(&self.function.places().root(flag.place)) {
+                self.set_flag(flag, false);
+            }
         }
     }
 
-    pub(crate) fn end_scope(&mut self, scope: Scope<'a>) -> Result<(), Unsupported> {
-        let Scope {
-            variables,
-            end,
-            depth,
-            mut storages,
-            outer,
-        } = scope;
-        if self.walk.is_reachable {
-            self.ghost_steps(Some(end))?;
-            for variable in &variables {
-                if !self.is_in_local(*variable) {
-                    self.check_not_repinned(self.function.places().of(*variable))?;
-                }
-                if !self.walk.past_scope.contains(variable) {
-                    self.discard(*variable);
+    /// Those whose variables have left their scope.
+    pub(crate) fn forget_inner_flags(&mut self) {
+        let mut flags = Vec::new();
+        for it in &self.state.flags {
+            if self.is_in_scope(self.function.places().root(it.0.place)) {
+                flags.push(*it);
+            }
+        }
+        self.state.flags = flags;
+    }
+
+    pub(crate) fn update_flags(&mut self, statement: Statement<'a>) {
+        for flag in self.all_flags() {
+            if self.empties(statement, flag.place) {
+                self.set_flag(flag, false);
+            }
+        }
+        for flag in self.all_flags() {
+            if self.fills(statement, flag.place) {
+                self.set_flag(flag, true);
+            }
+        }
+    }
+
+    fn set_flag(&mut self, flag: Flag<'a>, is_set: bool) {
+        let value = self.exprs.truth(is_set);
+        self.step("set_flag", &[self.owner(flag.place), flag.local, value]);
+        self.note_flag(flag, Typed::fixed(value));
+    }
+
+    /// At a loop's head, a flag that its body sets is either clear or unknown.
+    pub(crate) fn weaken_flags(&mut self, body: Body<'a>, head: &Join<'a>) {
+        for point in body.points() {
+            let statement = self.function.statement(point);
+            for flag in self.all_flags() {
+                let place = flag.place;
+                let is_set_there = self.empties(statement, place) || self.fills(statement, place);
+                if is_set_there && flag_in(&self.state.flags, place).is_some() {
+                    let may_be_set = head
+                        .may_be()
+                        .iter()
+                        .any(|it| it.0.place == place && it.1 == State::NeedsDrop);
+                    self.note_flag(
+                        flag,
+                        if may_be_set {
+                            self.open_flag()
+                        } else {
+                            Typed::fixed(self.exprs.truth(false))
+                        },
+                    );
                 }
             }
-            self.vacate(&variables);
         }
-        self.walk.in_scope.truncate(outer);
-        self.walk.to_vacate.truncate(outer);
-        while let Some(mut fork) = storages.pop() {
-            self.end_openings(depth)?;
-            self.end_arm(&mut fork);
-            self.join(fork, "scope")?;
+    }
+
+    fn empties(&self, statement: Statement<'a>, flagged: Place<'a>) -> bool {
+        match statement {
+            Statement::Assign(
+                _,
+                Rvalue::Take(place) | Rvalue::Borrow(Access::Owning | Access::OwningPinned, place),
+            ) => {
+                let mut next = Some(flagged);
+                while let Some(part) = next
+                    && part != place
+                {
+                    next = self.container(part);
+                }
+                next.is_some()
+            }
+            Statement::Unpack(place, _) | Statement::Drop(place, _) => place == flagged,
+            _ => false,
         }
-
-        // No join ends the scope of a variable that is in a future's frame.
-        self.forget_inner_flags();
-        Ok(())
     }
 
-    fn begin_storage(&mut self, variable: Variable<'a>) -> Fork<'a> {
-        let (x, ty, inside) = (
-            self.exprs,
-            self.variable_type(variable, &[]),
-            Holes::new(self.exprs),
-        );
-        let kind = self.kind(&ty);
-        let fork = self.fork(
-            "scope",
-            &[self.local(variable), kind, x.at(inside.steps)],
-            &[inside],
-        );
-        self.begin_arm(&fork, inside);
-
-        let value = Value {
-            model: x.library("nil"),
-            typed: Typed::fixed(self.decode(&ty, x.library("nil"))),
-        };
-        self.state.variables.push(Binding {
-            variable,
-            ty,
-            value,
-            has_value: false,
-        });
-        self.note_moved(self.function.places().of(variable));
-        fork
+    fn fills(&self, statement: Statement<'a>, flagged: Place<'a>) -> bool {
+        let mut next = Some(flagged);
+        while let Some(part) = next
+            && !self.fills_exactly(statement, part)
+        {
+            next = self.container(part);
+        }
+        next.is_some()
     }
 
-    // Blocks
-
-    pub(crate) fn begin_block(&mut self) -> Fork<'a> {
-        let inside = Holes::new(self.exprs);
-        let fork = self.fork("block", &[self.exprs.at(inside.steps)], &[inside]);
-        self.begin_arm(&fork, inside);
-        self.walk
-            .targets
-            .push(Target::Block(fork.label, Arc::new(fork.start.copy())));
-        fork
+    fn fills_exactly(&self, statement: Statement<'a>, flagged: Place<'a>) -> bool {
+        match (statement, self.function.places().split(flagged)) {
+            (Statement::Write(place, _), _) => place == flagged,
+            (Statement::Unpack(place, unpacked), Some((whole, Step::Payload { variant, .. }))) => {
+                place == whole && variant == unpacked
+            }
+            _ => false,
+        }
     }
 
-    pub(crate) fn end_block(
+    /// The fields of a packed value aren't parts of it, since they are empty until it is unpacked.
+    fn container(&self, place: Place<'a>) -> Option<Place<'a>> {
+        match self.function.places().split(place)? {
+            (whole, Step::Field(_) | Step::Deref) => Some(whole),
+            _ => None,
+        }
+    }
+
+    // Testing one
+
+    pub(crate) fn drop_if_full(
         &mut self,
-        mut fork: Fork<'a>,
-        step: &Step<'a>,
+        place: Place<'a>,
+        witness: Ty<'a>,
+        step: &crate::handles::steps::Step<'a>,
     ) -> Result<(), Unsupported> {
-        self.walk.targets.pop();
-        for (label, end) in std::mem::take(&mut self.walk.exits) {
-            if label == fork.label.number {
-                fork.ends.push(end);
+        let (x, owner) = (self.exprs, self.owner(place));
+        let Some(flag) = self.flag_local(place) else {
+            return self.drop_now(place, witness, step);
+        };
+
+        if let Some(is_set) = self.known_flag(place) {
+            let dropping = if is_set {
+                self.find_leftover(place, x.refl());
+                self.drop_value(place, witness, step)?
             } else {
-                self.walk.exits.push((label, end));
-            }
+                self.skipped_drop(place, witness)?
+            };
+            return Ok(self.step("under_flag", &[owner, flag, x.truth(is_set), dropping]));
         }
+
+        let (full, empty) = (Holes::new(x), Holes::new(x));
+        let mut fork = self.fork(
+            "branch_on_flag",
+            &[owner, flag, x.at(full.steps), x.at(empty.steps)],
+            &[full, empty],
+        );
+        self.begin_arm(&fork, full);
+        let is_set = self.learn_flag(place, true);
+        self.find_leftover(place, is_set);
+        self.drop_now(place, witness, step)?;
         self.end_arm(&mut fork);
-        self.join(fork, step.name().unwrap_or("block"))?;
-        Ok(())
+        self.begin_arm(&fork, empty);
+        self.learn_flag(place, false);
+        self.end_arm(&mut fork);
+        self.join(fork, &format!("if-{}", self.place_name(place)))
     }
 
-    pub(crate) fn exit(&mut self, depth: u32) -> Result<(), Unsupported> {
-        let left = self.walk.targets.iter().rev().nth(depth as usize);
-        let target = self.found(left, Flaw::NoTarget)?.clone();
-        match &target {
-            Target::Block(label, start) => {
-                self.check_none_left_repinned(Some(&**start))?;
-                self.vacate_since(Some(&**start));
-                let end = self.leave_for(*label, start, Some(depth));
-                self.walk.exits.push((label.number, end));
-            }
-            Target::Loop(it) => {
-                self.check_none_left_repinned(Some(&it.head))?;
-                self.vacate_since(Some(&it.head));
-                self.go_again(it, Some(depth))?;
-            }
+    /// It refuses the function if the flag isn't in scope.
+    pub(crate) fn flag_on(&self, way: &crate::builder::State<'a>, place: Place<'a>) -> Typed<'a> {
+        match flag_in(&way.flags, place) {
+            Some(flag) => flag,
+            None => self.lost("a drop flag that one of the paths to here lacks"),
         }
-        Ok(())
+    }
+
+    fn learn_flag(&mut self, place: Place<'a>, is_set: bool) -> Expr<'a> {
+        let (x, fact) = (self.exprs, self.assume("is"));
+        let flag = self.flag_on(&self.state, place);
+        let claim = self.equation(x.library("Boolean"), flag, Typed::fixed(x.truth(is_set)));
+        let entry = self.begin_entry(&format!("if-{}", self.place_name(place)));
+        let is_it = self.add_fact(entry, "is", claim, x.along(self.decode_flag(x.on(fact))));
+        self.learn_held(flag.term, is_set, is_it);
+        is_it
+    }
+
+    fn drop_now(
+        &mut self,
+        place: Place<'a>,
+        witness: Ty<'a>,
+        step: &crate::handles::steps::Step<'a>,
+    ) -> Result<(), Unsupported> {
+        let dropping = self.drop_value(place, witness, step)?;
+        Ok(self.add_step(dropping))
     }
 }

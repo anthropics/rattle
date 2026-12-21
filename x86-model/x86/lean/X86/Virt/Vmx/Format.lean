@@ -2,160 +2,254 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Virt.VirtualApic
-public import X86.Virt.Rights
+public import X86.Insn.StepTrap
+public import X86.Virt.Vmx.GuestOps
+public import X86.Virt.Vmx.Refused
 
-/-! The parts of VMCS fields. SDM 3C Tables 27-2 to 27-4 and 27-18, 29.8 and 30.7. -/
+/-! Every instruction that a guest runs. Faults for an invalid opcode, for privilege and for the
+port map of the task go before most exits. SDM 3C 28.1, 28.3 and 33.3. -/
 
 @[expose] public section
 namespace X86
-open Insn
+open Insn Sem Virt Vmcs Insn.SystemAccess
 
-/-- The four fields of a segment register. -/
-structure SegmentFields where
-  (selector base limit rights : Bits 64)
+def Instr.jumps (i : Instr) : Bool :=
+  match i.control with
+  | .near _ | .farTransfer | .int | .syscall | .sysenter | .int1 | .uiret | .xbegin => true
+  | _ => false
 
-namespace SegmentFields
-variable (s : SegmentFields)
+namespace VmxGuest
+variable (g : VmxGuest)
 
-def rpl : Nat := s.selector.field 0 2
-def isLocal : Bool := s.selector.bit 2
-def type : Nat := s.rights.field 0 4
-def accessed : Bool := s.rights.bit 0
-def readable : Bool := !s.rights.bit 3 || s.rights.bit 1
-def isSystem : Bool := !s.rights.bit 4
-def dpl : Nat := s.rights.field 5 2
-def present : Bool := s.rights.bit 7
-def long : Bool := s.rights.bit 13
-def big : Bool := s.rights.bit 14
-def granular : Bool := s.rights.bit 15
-def usable : Bool := !s.rights.bit 16
+/-- MOV DR exits before any fault. -/
+def beforePrivilege : Privileged → Sem Unit
+  | .movToDr dr src =>
+    when (g.vmcs.has .movDrExiting) (exitWith VmxExit.debugReg (.move dr.toNat 0 src))
+  | .movFromDr dst dr =>
+    when (g.vmcs.has .movDrExiting) (exitWith VmxExit.debugReg (.move dr.toNat 1 dst))
+  | .invpcid _ _ => g.needing .enableInvpcid (pure ())
+  | .rdmsrlist | .wrmsrlist => g.needing .enableMsrLists (pure ())
+  | _ => pure ()
 
-/-! Types of system segments, then of accessed data and code. -/
+/-- A trap that is due ends the halt, but an exit shows that it began. -/
+def haltOwingTraps : Sem Unit := do
+  let r ← regs
+  if r.trapDue || r.stepsInstructions then halt else unlessTrapped (pure true) halt
 
-def isLocalTable : Bool := s.type == 2
-def isBusyTask16 : Bool := s.type == 3
-def isBusyTask32 : Bool := s.type == 11
-def isWritableData : Bool := s.type == 3
-def isWritableDown : Bool := s.type == 7
-def isNonconformingCode : Bool := s.type == 9 || s.type == 11
-def isConformingCode : Bool := s.type == 13 || s.type == 15
+def access : Privileged → SystemAccess
+  | .movToCr cr src => { direct with writeCr := g.writeCr (.move cr.number 0 src) }
+  | .movFromCr dst cr => { direct with readCr := g.readCr (.move cr.number 1 dst) }
+  | .lmsw src => { direct with changeCr0 := fun f v => g.changeCr0 (lmswReport v src) f }
+  | .clts => { direct with changeCr0 := fun f _ => g.changeCr0 (pure (.value 0x20#64)) f }
+  | .rdmsr => { direct with readMsr := g.readOrExit VmxExit.rdmsr .nothing }
+  | .wrmsr => { direct with writeMsr := g.writeOrExit VmxExit.wrmsr .nothing }
+  | .wrmsrns => { direct with writeMsr := g.writeOrExit VmxExit.wrmsr (.value 1#64) }
+  | .rdmsrImm dst n => { direct with readMsr := g.readOrExit VmxExit.rdmsrImm (namedMsr n dst) }
+  | .wrmsrnsImm n src =>
+    { direct with writeMsr := g.writeOrExit VmxExit.wrmsrnsImm (namedMsr n src) }
+  | .rdmsrlist => { direct with readMsr := g.readListed }
+  | .wrmsrlist => { direct with writeMsr := g.writeListed }
+  | _ => direct
 
-def taskSize : Size16To32 := if s.rights.bit 3 then .b32 else .b16
+def runPrivileged (i : Privileged) : Sem Unit :=
+  let run := i.execWith (g.access i)
+  let unlessOn := fun c => g.runUnless run c (pure ())
+  match i with
+  | .erets | .eretu => g.keepingNmiBlocked run
+  | .hlt => g.runUnless haltOwingTraps .hltExiting (pure ()) VmxExit.hlt (pure .nothing)
+  | .rdmsrlist => do
+    g.requireBitmaps VmxExit.rdmsrlist
+    run
+  | .wrmsrlist => do
+    g.requireBitmaps VmxExit.wrmsrlist
+    run
+  | .lgdt size a => unlessOn .tableExiting VmxExit.tableRegister (ExitReport.table 2 size a)
+  | .lidt size a => unlessOn .tableExiting VmxExit.tableRegister (ExitReport.table 3 size a)
+  | .lldt x =>
+    unlessOn .tableExiting VmxExit.systemSegment (ExitReport.numbered 2 (ExitReport.operand x))
+  | .ltr x =>
+    unlessOn .tableExiting VmxExit.systemSegment (ExitReport.numbered 3 (ExitReport.operand x))
+  | .invlpg a => unlessOn .invlpgExiting VmxExit.invlpg (ExitReport.page a)
+  | .invpcid kind a =>
+    unlessOn .invlpgExiting VmxExit.invpcid (ExitReport.second kind (ExitReport.memory a))
+  | .invd => exitWith VmxExit.invd .nothing
+  | .wbinvd => unlessOn .wbinvdExiting VmxExit.wbinvd (pure .nothing)
+  | .wbnoinvd => unlessOn .wbinvdExiting VmxExit.wbinvd (pure (.value 1#64))
+  | .repneWbinvd => unlessOn .wbinvdExiting VmxExit.wbinvd do
+    return .value (Bits.ofBool 64 (← shows .wbinvdHeedsRepne))
+  | .sysret _ | .sysexit _ => do
+    run
+    g.mayDropNoted
+  | .swapgs | .clac | .stac | .movToDr _ _ | .movFromDr _ _ | .lkgs _
+  | .invlpga _ | .invlpgb _ | .tlbsync | .hreset | .movToCr _ _ | .movFromCr _ _ | .lmsw _ | .clts
+  | .rdmsr | .wrmsr | .wrmsrns | .rdmsrImm _ _ | .wrmsrnsImm _ _ => run
 
-end SegmentFields
+def runSystem (i : SystemInstr) : Sem Unit :=
+  let unlessOn := g.runUnless i.run
+  let stored := unlessOn .tableExiting
+  let counted := fun code =>
+    withTsc g.tsc (unlessOn .rdtscExiting requireTsc code (pure .nothing))
+  let drawn := fun size dst =>
+    pure (ExitReport.nothing.adding
+      ((.operandSize, OperandInfo.sizeNumber size) :: OperandInfo.register .reg1 dst))
+  match i with
+  | .cpuid => exitAfter (checksOf (.system i)) VmxExit.cpuid (pure .nothing)
+  | .rdtsc => counted VmxExit.rdtsc
+  | .rdtscp => g.needing .enableRdtscp (counted VmxExit.rdtscp)
+  | .rdpid _ => g.needing .enableRdtscp i.run
+  | .random .rdrand size dst => unlessOn .rdrandExiting (pure ()) VmxExit.rdrand (drawn size dst)
+  | .random .rdseed size dst => unlessOn .rdseedExiting (pure ()) VmxExit.rdseed (drawn size dst)
+  | .smsw dst => do
+    requireSmsw
+    dst.write (g.seen .cr0 (← regs).cr0.toBits)
+  | .sgdt size a => stored checkUmip VmxExit.tableRegister (ExitReport.table 0 size a)
+  | .sidt size a => stored checkUmip VmxExit.tableRegister (ExitReport.table 1 size a)
+  | .sldt x =>
+    stored selectorVisible VmxExit.systemSegment (ExitReport.numbered 0 (ExitReport.wordDest x))
+  | .str x =>
+    stored selectorVisible VmxExit.systemSegment (ExitReport.numbered 1 (ExitReport.wordDest x))
+  | .rdpmc => unlessOn .rdpmcExiting requirePmc VmxExit.rdpmc (pure .nothing)
+  | .urdmsr dst index => g.readUserMsr dst index
+  | .uwrmsr index src => g.writeUserMsr index src
+  | .rdpkru | .wrpkru | .rdpru | .ptwrite _ _ | .rsm => i.run
 
-namespace PendingDebug
-def hits : Bits 64 := 0xF#64
-def busLock : Nat := 11
-def enabled : Nat := 12
-def singleStep : Nat := 14
-def transaction : Nat := 16
-end PendingDebug
+def runFar (i : FarInstr) : Sem Unit :=
+  match i with
+  | .int3 => do
+    g.interceptTrap .int3 (pure 0#64)
+    g.mayDropNoted
+    i.run
+  | .int1 => do
+    g.recallNoted
+    g.interceptTrap .int1 (debugQualification .int1)
+    persistGuest { g with breakTrap := false, noted := 0#64 }
+    i.run
+  | .int vector => do
+    readRedirection vector
+    g.mayDropNoted
+    i.run
+  | .into => do
+    when (← regs).flags.of do
+      g.interceptTrap .into (pure 0#64)
+      g.mayDropNoted
+    i.run
+  | .syscall => g.enterKernel i .syscall
+  | .sysenter => g.enterKernel i .sysenter
+  | .iret _ => g.keepingNmiBlocked i.run
+  | .jmpFar _ _ | .callFar _ _ | .retFar _ _ | .bound _ _ _ => i.run
 
-/-! Flags in the exit reason, above the basic reason in bits 15:0. SDM 3C Table 27-19. -/
-namespace ExitReason
-def busLock : Nat := 26
-def entryFailed : Nat := 31
-end ExitReason
+/-- Most of these exit at any privilege level. -/
+def runVmx (op : VmxOp) : Sem Unit :=
+  let exit := exitAfter op.requireDefined
+  match op with
+  | .vmxon a => exit VmxExit.vmxon (ExitReport.memory a)
+  | .vmclear a => exit VmxExit.vmclear (ExitReport.memory a)
+  | .vmptrld a => exit VmxExit.vmptrld (ExitReport.memory a)
+  | .vmptrst a => exit VmxExit.vmptrst (ExitReport.memory a)
+  | .vmread size dst field => do
+    op.requireDefined
+    g.shadowed vmreadBitmap field
+      (do exitWith VmxExit.vmread (← ExitReport.second field (ExitReport.operand dst)))
+      fun a v => VmxRoot.readField (g.vmFailValid a v) v size dst field
+  | .vmwrite size field src => do
+    op.requireDefined
+    g.shadowed vmwriteBitmap field
+      (do exitWith VmxExit.vmwrite (← ExitReport.second field (ExitReport.operand src)))
+      fun a v => VmxRoot.writeField (g.vmFailValid a v) (g.setShadowVmcs a) v size field src
+  | .invept kind a => exit VmxExit.invept (ExitReport.second kind (ExitReport.memory a))
+  | .invvpid kind a => exit VmxExit.invvpid (ExitReport.second kind (ExitReport.memory a))
+  | .vmxoff => exit VmxExit.vmxoff (pure .nothing)
+  | .vmlaunch => exit VmxExit.vmlaunch (pure .nothing)
+  | .vmresume => exit VmxExit.vmresume (pure .nothing)
+  | .vmcall => exitWith VmxExit.vmcall .nothing
+  | .vmfunc => g.execVmfunc
+  | .seamcall => exit VmxExit.seamcall do
+    requireCpl0
+    pure .nothing
+  | .enclv | .seamops | .seamret => ud
 
-def withResumeFlag (rflags : Bits 64) (rf : Bool) : Bits 64 := rflags.setBit 16 rf
+def runWait (i : WaitInstr) : Sem Unit :=
+  let unlessOn := g.runUnless i.run
+  let timed := fun code control => g.needing .enableUserWait (unlessOn .rdtscExiting requireTsc
+    code (pure (ExitReport.nothing.adding (OperandInfo.register .reg1 control))))
+  match i with
+  | .monitor _ _ => unlessOn .monitorExiting requireMonitor VmxExit.monitor (pure .nothing)
+  | .mwait => g.runUnless g.execMwait .mwaitExiting requireMonitor VmxExit.mwait armed
+  | .umonitor _ _ _ => g.needing .enableUserWait i.run
+  | .tpause control => timed VmxExit.tpause control
+  | .umwait control => timed VmxExit.umwait control
+  | .monitorx _ _ | .mwaitx => i.run
 
-def ActivityState.all : List ActivityState := [.active, .halted, .shutdown, .waitForSipi]
+def runConfidential (i : Confidential) : Sem Unit :=
+  match i with
+  | .keyLocker (.loadiwkey first second) =>
+    g.runUnless i.run .loadiwkeyExiting requireLoadiwkey VmxExit.loadiwkey
+      (pure (ExitReport.nothing.adding [(.reg1, first.toNat), (.reg2, second.toNat)]))
+  | .encls => do
+    udIn8086Mode
+    udUnlessCpl0
+    when (g.vmcs.has .enclsExits) (g.exitIfListed enclsExiting VmxExit.encls)
+    i.run
+  | .getsec => exitAfter requireSmx VmxExit.getsec (pure .nothing)
+  | .pconfig => g.needing .enablePconfig do
+    udUnlessCpl0
+    g.exitIfListed pconfigExiting VmxExit.pconfig
+    i.run
+  | .pbndkb => g.needing .enablePbndkb i.run
+  | .tdcall => tdcall
+  | .enclu | .snp _ | .pvalidate _ _ | .keyLocker _ => i.run
 
-def ActivityState.number (a : ActivityState) : Bits 64 := Bits.ofNat 64 (all.idxOf a)
+def interceptXsave : StateInstr → Sem Unit
+  | .xsave .xsaves _ a => g.supervisorState VmxExit.xsaves a
+  | .xrstor .xrstors _ a => g.supervisorState VmxExit.xrstors a
+  | .xsetbv => do
+    requireXsave
+    requireCpl0
+    exitWith VmxExit.xsetbv .nothing
+  | .ldmxcsr _ | .vldmxcsr _ | .stmxcsr _ | .vstmxcsr _ | .vzeroupper | .vzeroall | .emms
+  | .fxsave _ _ | .fxrstor _ _ | .xsave _ _ _ | .xrstor _ _ _ | .xgetbv => pure ()
 
-def Regs.interruptibility (r : Regs) : Bits 64 :=
-  Bits.ofFlags 64
-    [(0, r.interruptShadow == .sti), (1, r.interruptShadow == .movSs), (3, r.nmiBlocked)]
+/-- What `i` does in a guest, apart from the APIC-access page. -/
+def altered (i : Instr) : Sem Unit :=
+  match i with
+  | .privileged k => do
+    g.beforePrivilege k
+    k.require
+    g.runPrivileged k
+  | .system s => g.runSystem s
+  | .far f => g.runFar f
+  | .wait w => g.runWait w
+  | .vmx op => g.runVmx op
+  | .confidential c => g.runConfidential c
+  | .cache .pause => g.pause
+  | .port p => do
+    g.interceptPort p
+    g.oneRound p.run
+  | .state s => do
+    g.interceptXsave s
+    i.dispatch
+  | .string s => g.oneRound s.run
+  | .uintr (.senduipi index) => do
+    udIf (!(← regs).cr4.uintr)
+    execSenduipi (if g.vmcs.has .tprShadow then g.notifyVirtually else Upid.notify) (← gpr index)
+  | _ => i.dispatch
 
-namespace Vmcs
-variable (v : Vmcs)
+def dispatch (i : Instr) : Sem Unit :=
+  match i with
+  | .string _ | .port (.ins _ _ _) | .port (.outs _ _ _ _) => g.altered i
+  | .stack (.enter _ _ _) => g.enterThroughApic (g.altered i)
+  | .bitOps (.crc32 _ _ _) => g.throughApic .numeric (g.altered i)
+  | .move (.enqcmd _ _ _) | .stack _ | .branch _ | .far _ | .port _ | .flag _ | .segment _
+  | .cache _ | .system _ | .privileged _ | .wait _ | .tsx _ | .cet _ | .uintr _ | .vmx _ | .svm _
+  | .confidential _ => g.throughApic .other (g.altered i)
+  | .move _ | .exchange _ | .arithmetic _ | .shift _ | .bitOps _ =>
+    g.throughApic .basic (g.altered i)
+  | _ => g.throughApic .numeric (g.altered i)
 
-def Slot.ofSeg : Seg → Slot
-  | .es => .es
-  | .cs => .cs
-  | .ss => .ss
-  | .ds => .ds
-  | .fs => .fs
-  | .gs => .gs
+def run (i : Instr) : Sem Unit := do
+  notingReads (g.dispatch i)
+  let again := !i.jumps && (← regs).rip == (← startRegs).rip
+  whenVmx (·.endTimeout again)
 
-def hostSelector (s : Seg) : Nat := hostEsSelector + 2 * s.number
-
-def segmentFields (k : Slot) : SegmentFields :=
-  ⟨v.get (guestSelector k), v.get (guestBase k), v.get (guestLimit k), v.get (guestRights k)⟩
-
-def cs : SegmentFields := v.segmentFields .cs
-def ss : SegmentFields := v.segmentFields .ss
-def cr0 : Cr0 := .ofBits (v.get guestCr0)
-def cr4 : Cr4 := .ofBits (v.get guestCr4)
-def flags : SystemFlags := .ofBits (v.get guestRflags)
-
-def blockedBySti : Bool := (v.get interruptibility).bit 0
-def blockedByMovSs : Bool := (v.get interruptibility).bit 1
-def blockedBySmi : Bool := (v.get interruptibility).bit 2
-def blockedByNmi : Bool := (v.get interruptibility).bit 3
-def leftEnclave : Bool := (v.get interruptibility).bit 4
-
-def inState (a : ActivityState) : Bool := v.get activityState == a.number
-
-def pends (bit : Nat) : Bool := (v.get pendingDebug).bit bit
-
-def injected : EventWord :=
-  (v.get injectedEvent).splice 32 (Bits.zext 32 (v.get injectedErrorCode))
-
-def injects (kinds : List EventKind) : Bool := v.injected.isOneOf kinds
-
-def injectsException (vector : Bits 8) : Bool :=
-  v.injects [.hardwareException] && v.injected.vector == vector
-
-def injectsMonitorTrap : Bool := v.injects [.other] && v.injected.vector == 0#8
-
-/-- A return from a handler does not unblock NMIs. SDM 3C 28.3. -/
-def iretKeepsBlocking : Bool := v.has .nmiExiting && !v.has .virtualNmis
-
-def shadowVmcs : Option PAddr :=
-  if v.has .shadowing && v.get linkPointer != everyBit then some (v.get linkPointer).toNat else none
-
-def virtualTpr : PAddr := (v.get virtualApic).toNat + VirtualApic.tpr
-
-end Vmcs
-
-def VmxGuest.setGuest (g : VmxGuest) : Sem Unit := Virt.setMode (.vmxGuest g)
-def VmxGuest.persistGuest (g : VmxGuest) : Sem Unit := Virt.persistMode (.vmxGuest g)
-
-/-! Errors of VMX instructions. SDM 3C Table 33-1. -/
-namespace VmxError
-def callInRoot : Nat := 1
-def clearBadAddress : Nat := 2
-def clearOwnRegion : Nat := 3
-def notClear : Nat := 4
-def notLaunched : Nat := 5
-def invalidControls : Nat := 7
-def invalidHost : Nat := 8
-def loadBadAddress : Nat := 9
-def loadOwnRegion : Nat := 10
-def wrongRevision : Nat := 11
-def noSuchField : Nat := 12
-def readOnlyField : Nat := 13
-def alreadyOn : Nat := 15
-def afterMovSs : Nat := 26
-def badInvalidation : Nat := 28
-end VmxError
-
-/-! Qualifications of an entry that finds the guest's state invalid. -/
-namespace EntryFailure
-def general : Nat := 0
-def pdptes : Nat := 2
-def nmiAfterSti : Nat := 3
-def link : Nat := 4
-end EntryFailure
-
-namespace VmxAbort
-def storingMsrs : Bits 32 := 1#32
-def pdptes : Bits 32 := 2#32
-def loadingMsrs : Bits 32 := 4#32
-def leavingLongMode : Bits 32 := 6#32
-end VmxAbort
-
+end VmxGuest
 end X86

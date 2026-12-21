@@ -1,27 +1,15 @@
--- expect: reject [BoundaryMismatch] f
+-- expect: reject [BoundaryMismatch] g
+-- code: match-face-not-met g
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/hits/ATermOfACallWhoseBoundaryWaitsIsNotTakenForABlank.antt with `m` decided as `suc zero`: the λ's ends are not `a`.
+-- The face is checked at the cube that the equation's step has bound again, where the last argument has two binders. The refusal gives the tuple's names to the newer one alone.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
+data F : ℕ → Type 0 where
+  b : (k : ℕ) → F k
+  p : (k : ℕ) (i : 𝕀) → F k [ i = 0 ↦ b k | i = 1 ↦ b k ]
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-
-abbrev sel2 : ℕ → ℕ → ℕ
-sel2 zero a = a
-sel2 (suc m) a = zero
-
-abbrev pw : (m a : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ sel2 m a | i = 1 ↦ sel2 m a ]
-pw m a i = sel2 m a
-
-data LT : Type 0 where
-  pt : ((n : ℕ) × ((i : 𝕀) → ℕ [ i = 0 ↦ n | i = 1 ↦ n ])) → LT
-  ln : (p : (n : ℕ) × ((i : 𝕀) → ℕ [ i = 0 ↦ n | i = 1 ↦ n ])) (i : 𝕀) → LT [ i = 0 ↦ pt p | i = 1 ↦ pt p ]
-
-abbrev f : LT → ℕ → ℕ
-f (pt (zero , p)) b = b
-f (pt (suc a , p)) b = let m : ℕ = _ in let r : ℕ = f (pt (a , (λ i. pw m a i))) (suc b) in let e : Eq ℕ m (suc zero) = rfl in r
-f (ln (zero , p) i) b = b
-f (ln (suc a , p) i) b = let m : ℕ = _ in let r : ℕ = f (ln (a , (λ j. pw m a j)) i) (suc b) in let e : Eq ℕ m (suc zero) = rfl in r
+abbrev g : (n : ℕ) → F n → ℕ × ℕ → ℕ × ℕ
+g n (b u) y = y
+g n (p u i) (c, d) = (d, c)

@@ -1,563 +1,675 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2025 Etienne Marion. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Etienne Marion
 -- Modified by Anthropic, 2026-12-13
 --
--- # Metrizable Spaces
+-- # Completely (pseudo)metrizable spaces
 --
--- In this file we define metrizable topological spaces, i.e., topological spaces for which there
--- exists a metric space structure that generates the same topology. We define it without any
--- reference to metric spaces in order to avoid importing the real numbers. For the proof that
--- metrizable spaces admit a compatible metric, see `mathlib.Topology.Metrizable.Uniformity`.
+-- A topological space is completely (pseudo)metrizable if one can endow it with a (pseudo)metric
+-- space structure which makes it complete and gives the same topology. This class allows to state
+-- theorems which do not require a (pseudo)metric space structure to make sense without introducing
+-- such a structure. It is in particular useful in measure theory, where one often assumes that a
+-- space is a `PolishSpace`, i.e. a separable and completely metrizable space. Sometimes the
+-- separability hypothesis is not needed and the right assumption is then
+-- `IsCompletelyMetrizableSpace`.
+--
+-- ## Main definition
+--
+-- * `TopologicalSpace.IsCompletelyPseudoMetrizableSpace X`: A topological space is completely
+--   pseudometrizable if there exists a pseudometric space structure compatible with the topology
+--   which makes the space complete. `TopologicalSpace.upgrade_is_completely_pseudo_metrizable X`
+--   endows such a space with a compatible distance.
+--
+-- * `IsCompletelyMetrizableSpace X`: A topological space is completely metrizable if there exists a
+--   metric space structure compatible with the topology which makes the space complete.
+--   `TopologicalSpace.upgrade_is_completely_metrizable X` endows such a space with a compatible
+--   distance.
+--
+-- ## Implementation note
+--
+-- Given a completely (pseudo)metrizable space `X`, one may want to endow `X` with a complete
+-- (pseudo)metric. This can be done with `TopologicalSpace.upgrade_is_completely_metrizable X` or
+-- `TopologicalSpace.upgrade_is_completely_pseudo_metrizable X`, which give a
+-- `TopologicalSpace.UpgradedIsCompletelyMetrizableSpace X` or
+-- `TopologicalSpace.UpgradedIsCompletelyPseudoMetrizableSpace X` structure. These classes are
+-- convenience classes.
 
-use mathlib.Basic.Rel.SetRel
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Basic.Real.Basic use ℝ
+use mathlib.Basic.Real.Basic.Real
 use mathlib.Core.Classical.Classical
 use mathlib.Core.Classical.Exists
-use mathlib.Data.Set.Function.Injective
-from mathlib.Instances.Parts.Order use basics, orders
-from mathlib.Order.Filter.CountablyGenerated use
-    Filter-IsCountablyGenerated-encodes, Filter-comap-is_countably_generated,
-    Filter-is_countably_generated_principal, Filter-is_countably_generated_top
-use mathlib.Order.Filter.Map.Frequently
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Topology use
+    basics, lattices, metric_spaces, product_spaces, real_field, semirings, separation, sets
+use mathlib.Order.Filter.CountablyGenerated.Filter
+from mathlib.Order.Lattice.Nat use Nat-lattice
+from mathlib.Prelude.Algebra use
+    AddCommMonoid-to_add_monoid, AddGroup-to_add_left_reflect_le, AddZero-to_add, AddZero-to_zero,
+    IsOrderedAddMonoid-to_add_left_mono, le-add_iff_nonneg_right, zero-add, zero-le-one, zero-lt-one
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, by_prf, dec, enc, in_and, in_eq, in_ex, in_refl, mere, obtain, obtain₂,
-    out_and, sym, Ω, ℕ, ↔_mpr, ∀ᵖ, ∃, ∃ᵖ, ↥◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ⟪◌⟫
+    Coded, El, Enc, Mere, by_em, by_prf, codes, dec, enc, in_and, in_eq, in_ex, in_exists, in_refl,
+    mere, obtain, out_eq, out_ex, refl, subst, sym, Ω, ∃, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, ↥◌, ◌+◌, ◌<◌, ◌>◌, ◌∈◌,
+    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Finite, Finite-to_countable,
-    Nat-countable, Nat-preorder, OrderBot-to_bot, Set, Set-Elem-sort, Set-can_lift,
-    Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership, le_refl, ⊤, ⊥ₒ, ⋃∈, ⋃◌,
-    ◌''◌, ◌⊆◌
-from mathlib.Tactic.Lift use Subtype-can_lift
-use mathlib.Tactic.Lift.CanLift
-from mathlib.Topology.Bases use
-    FirstCountableTopology, SecondCountableTopology, SecondCountableTopology-mere, SeparableSpace,
-    SeparableSpace-mere, TopologicalSpace-SecondCountableTopology-to_separable_space
-use mathlib.Topology.Bases.SeparableSpace
-from mathlib.Topology.Closure use subset-closure
-from mathlib.Topology.Compactness.Lindelof use LindelofSpace, lindelof_space_of_sigma_compact_space
-use mathlib.Topology.Compactness.Lindelof.LindelofSpace
-from mathlib.Topology.Compactness.SigmaCompact use CompactSpace-sigma_compact
-from mathlib.Topology.Constructions use Pi-topological_space
-from mathlib.Topology.Constructions.SumProd use Prod-topological_space
-from mathlib.Topology.Defs.Basic use TopologicalSpace, TopologicalSpace-coded, closure
-use mathlib.Topology.Defs.Basic.Dense
-from mathlib.Topology.Defs.Filter use IsCompact
-from mathlib.Topology.Defs.Induced use IsEmbedding, IsInducing, Subtype-topological_space
-from mathlib.Topology.Neighborhoods use mem-closure_iff_Frequently
-from mathlib.Topology.Order.Defs use
-    DiscreteTopology, IndiscreteTopology, TopologicalSpace-complete_lattice
-use mathlib.Topology.Order.Defs.IndiscreteTopology
-from mathlib.Topology.Separation.Basic use Pi-t0_space, Prod-t0_space, T0Space, T1Space-t0_space
-use mathlib.Topology.Separation.Basic.T1Space
-from mathlib.Topology.Separation.Hausdorff use
-    DiscreteTopology-to_t2_space, T2Space, T2Space-t1_space
+    Countable, Nat-inhabited, Nat-preorder, Set, Sigma, ite, ite-eq_left, ite-eq_right, le_refl,
+    le_trans, lt_irrefl, nonempty_of_inhabited
+from mathlib.Prelude.Topology use
+    CompleteSpace, CompleteSpace-encodes, CompleteSpace-prod, CompleteSpaceᵖ, DiscreteTopology,
+    Dist, Dist-dist, EMetricSpace-to_pseudo_emetric_space, Filter-inf_set, IsClosed,
+    IsClosedEmbedding, MetrizableSpace, Pi-t0_space, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace, PseudoMetricSpace-coded, PseudoMetrizableSpace, Sum-t2_space, T0Space,
+    TopologicalSpace, UniformSpace, dist, 𝓤◌
+from mathlib.Topology.MetricSpace.Defs use
+    MetricSpace, MetricSpace-coded, MetricSpace-to_pseudo_metric_space
+use mathlib.Topology.MetricSpace.Isometry.Isometry
+use mathlib.Topology.MetricSpace.Pseudo.Constructions.IsInducing
+use mathlib.Topology.Metrizable.Uniformity.EMetricSpace
+use mathlib.Topology.Metrizable.Uniformity.PseudoEMetricSpace
+use mathlib.Topology.Neighborhoods.Tendsto
+use mathlib.Topology.Order.Defs.IsOpen
 use mathlib.Topology.Separation.Hausdorff.T2Space
 from mathlib.Topology.Separation.Regular use
-    RegularSpace, T25Space-t2_space, T3Space-t25_space, t3_space_of_regular_space
-use mathlib.Topology.Separation.Regular.T25Space
-use mathlib.Topology.Separation.Regular.T3Space
+    T3Space-to_t0_space, t4_space_of_t1_space_of_normal_space
+use mathlib.Topology.Separation.Regular.T4Space
 from mathlib.Topology.UniformSpace.Basic use
-    Prod-uniform_space, UniformSpace-has_bot, UniformSpace-has_top,
+    Sum-uniform_space, is_countably_generated_prod_sum_uniformity,
     is_countably_generated_prod_uniformity
-from mathlib.Topology.UniformSpace.Cauchy use UniformSpace-first_countable_topology
-from mathlib.Topology.UniformSpace.Defs use
-    UniformSpace, UniformSpace-coded, UniformSpace-to_topological_space, nhds-eq-comap-uniformity,
-    symmetrize-mem-uniformity, uniformity, 𝓤◌, 𝓤⟬◌⟭
-from mathlib.Topology.UniformSpace.Pi use is_countably_generated_pi_uniformity
-from mathlib.Topology.UniformSpace.Separation use UniformSpace-to_regular_space
-mod DiscreteTopology where
-  pub from mathlib.Topology.Order.Defs.DiscreteTopology use eq-bot
-  pub from mathlib.Topology.Separation.Hausdorff.DiscreteTopology use to_t2_space
-
-mod Filter where
-  pub from mathlib.Order.Filter.CountablyGenerated.Filter use
-      IsCountablyGenerated, IsCountablyGeneratedᵖ, comap-is_countably_generated,
-      is_countably_generated_principal, is_countably_generated_top
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use copy
-
-  pub mod HasAntitoneBasis where
-    pub from mathlib.Order.Filter.CountablyGenerated.Filter.HasAntitoneBasis use mem
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Frequently-iff
-
-pub mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use iff_CompactSpace
-
-pub mod IsEmbedding where
-  pub from mathlib.Topology.Bases.IsEmbedding use second_countable_topology
-  pub from mathlib.Topology.Constructions.IsEmbedding use inclusion, subtype_val
+from mathlib.Topology.UniformSpace.Pi use Pi-complete, is_countably_generated_pi_uniformity
+from mathlib.Topology.UniformSpace.UniformEmbedding use CompleteSpace-sum
+use mathlib.Topology.UniformSpace.UniformEmbedding.CompleteSpace
+pub mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use univ
+  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
+  pub from mathlib.Topology.UniformSpace.Cauchy.IsClosed use is_complete
+pub mod IsClosedEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use IsClosed-range
+  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use is_embedding
+mod IsEmbedding where
   pub from mathlib.Topology.Defs.Induced.IsEmbedding use to_is_inducing
-  pub from mathlib.Topology.Separation.Basic.IsEmbedding use t0_space
+  pub from mathlib.Topology.MetricSpace.Basic.IsEmbedding use comap_metric_space
+  pub from mathlib.Topology.MetricSpace.Isometry.IsEmbedding use to_Isometry
 
-pub mod IsInducing where
-  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
-  pub from mathlib.Topology.Defs.Induced.IsInducing use eq-induced
-  pub from mathlib.Topology.Maps.Basic.IsInducing use Dense-iff
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Cauchy.Metric use
+      CauchySeq-iff', complete_of_CauchySeq-Tendsto
 
-mod Prod where
-  pub from mathlib.Core.Core.Prod use map
-  pub from mathlib.Topology.Separation.Basic.Prod use t0_space
+  pub mod Sigma where
+    pub from mathlib.Topology.MetricSpace.Gluing.Metric.Sigma use complete_space, metric_space
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Image.Set use range-comp
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_union_of_mem, mem-i_union₂
-  pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
+pub mod MetricSpace where
+  pub from mathlib.Topology.MetricSpace.Basic.MetricSpace use of_t0_pseudo_metric_space
+  pub from mathlib.Topology.MetricSpace.Defs.MetricSpace use
+      coded, of_defaults, of_dist_topology, replace_topology, replace_topology-eq
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use
-        i_union, of_injective_of_Countable-image, range, to_subtype
+mod Pi where
+  pub from mathlib.Topology.Separation.Basic.Pi use t0_space
+  pub from mathlib.Topology.UniformSpace.Pi.Pi use complete
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Subtype where
-  pub from mathlib.Core.Data.Subtype.Basic.Subtype use forall
-  pub from mathlib.Data.Set.Image.Subtype use range-coe
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-  pub from mathlib.Topology.Constructions.Subtype use Dense-iff
+pub mod PseudoMetricSpace where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.PseudoMetricSpace use
+      coded, of_defaults, replace_topology, replace_topology-eq
 
 pub mod TopologicalSpace where
-  pub from mathlib.Topology.Bases.TopologicalSpace use IsSeparable
+  pub from mathlib.Topology.Metrizable.Basic.TopologicalSpace use t2_space_of_metrizable_space
 
-  pub mod IsSeparable where
-    pub from mathlib.Topology.Bases.TopologicalSpace.IsSeparable use of_subtype, «unfold»
-
-pub mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Basic.UniformSpace use
-      comap, has_seq_basis, to_topological_space-comap
-  pub from mathlib.Topology.UniformSpace.Cauchy.UniformSpace use
-      first_countable_topology, second_countable_of_separable,
-      subset-Countable-closure_of_almost_dense_Set
-  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use
-      ball-eq_of_symmetry, ball-mem-nhds, ball_mono, mem-closure_iff_ball, replace_topology
-  pub from mathlib.Topology.UniformSpace.Separation.UniformSpace use to_regular_space
-  unfoldable pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use ball
+mod UniformSpace where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.UniformSpace use of_dist
+  pub from mathlib.Topology.Metrizable.Uniformity.UniformSpace use metric_space, pseudo_metric_space
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
--- A topological space is *pseudometrizable* if there exists a pseudometric space structure
--- compatible with the topology. We implement this class in terms of the existence of a countably
--- generated uniformity inducing the topology, which is mathematically equivalent.
--- `TopologicalSpace.pseudo_metrizable_space_uniformity X` endows such a space with a compatible
--- uniformity, and `TopologicalSpace.pseudo_metrizable_space_pseudo_metric X` endows it with a
--- compatible distance.
-pub record PseudoMetrizableSpace {ℓ} (X : Type ℓ) ⦃t : TopologicalSpace X⦄ : Type 0 where
-  pub exists_countably_generated' : El (
-      ∃ᵖ λ (u : UniformSpace X).
-        let instance u' = u in u.to_topological_space ≡ᵖ t ∧ᵖ Filter.IsCountablyGeneratedᵖ (𝓤 X))
+pub mod TopologicalSpace where
+  -- A topological space is completely pseudometrizable if there exists a pseudometric space
+  -- structure compatible with the topology which makes the space complete.
+  -- `TopologicalSpace.upgrade_is_completely_pseudo_metrizable X` endows such a space with a
+  -- compatible distance.
+  pub record IsCompletelyPseudoMetrizableSpace {ℓ} (X : Type ℓ) ⦃t : TopologicalSpace X⦄
+      : Type 0 where
+    pub complete' : El (
+        ∃ᵖ λ (m : PseudoMetricSpace X).
+          let instance m' = m in m.to_topological_space ≡ᵖ t ∧ᵖ CompleteSpaceᵖ X)
 
-abbrev pub PseudoMetrizableSpaceᵖ {ℓ} : (X : Type ℓ) ⦃t : TopologicalSpace X⦄ → Ω
-PseudoMetrizableSpaceᵖ X = ⟪ PseudoMetrizableSpace X ⟫
+  abbrev pub IsCompletelyPseudoMetrizableSpaceᵖ {ℓ} : (X : Type ℓ) ⦃t : TopologicalSpace X⦄ → Ω
+  IsCompletelyPseudoMetrizableSpaceᵖ X = ⟪ IsCompletelyPseudoMetrizableSpace X ⟫
 
-pub mod PseudoMetrizableSpace where
-  instance abbrev pub encodes {ℓ} :
-      {X : Type ℓ} ⦃t : TopologicalSpace X⦄ → Enc (PseudoMetrizableSpace X)
-  encodes = by_prf λ x _ _. x
+  pub mod IsCompletelyPseudoMetrizableSpace where
+    mod _ {ℓ} {X : Type ℓ} ⦃t : TopologicalSpace X⦄ where
+      instance abbrev pub encodes : Enc (IsCompletelyPseudoMetrizableSpace X)
+      encodes = by_prf λ x _ _. x
 
-  instance pub mere {ℓ} : {X : Type ℓ} ⦃t : TopologicalSpace X⦄ → Mere (PseudoMetrizableSpace X)
-  mere = Root.mere λ x _ _. x
+      instance pub mere : Mere (IsCompletelyPseudoMetrizableSpace X)
+      mere = Root.mere λ x _ _. x
 
-  pub mk {ℓ} :
-      {X : Type ℓ} ⦃t : TopologicalSpace X⦄
-      (exists_countably_generated : El (
-        ∃ᵖ λ (u : UniformSpace X).
-          let instance u' = u in u.to_topological_space ≡ᵖ t ∧ᵖ Filter.IsCountablyGeneratedᵖ (𝓤 X)))
-      → PseudoMetrizableSpace X
-  mk exists_countably_generated = record {
-    exists_countably_generated' = exists_countably_generated;
-  }
+      pub mk :
+          (complete : El (
+            ∃ᵖ λ (m : PseudoMetricSpace X).
+              let instance m' = m in m.to_topological_space ≡ᵖ t ∧ᵖ CompleteSpaceᵖ X))
+          → IsCompletelyPseudoMetrizableSpace X
+      mk complete = record { complete' = complete }
 
-  pub intro {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄
-      (exists_countably_generated : ∃ λ (u : UniformSpace X).
-        let instance u' = u in u.to_topological_space ≡ t × Filter.IsCountablyGenerated (𝓤 X))
-      → PseudoMetrizableSpace X
-  intro exists_countably_generated = mk (enc exists_countably_generated)
+    pub intro {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄
+        (complete : ∃ λ (m : PseudoMetricSpace X).
+          let instance m' = m in m.to_topological_space ≡ t × CompleteSpace X)
+        → IsCompletelyPseudoMetrizableSpace X
+    intro complete = record { complete' = enc complete }
 
-  pub exists_CountablyGenerated {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄ ⦃i : PseudoMetrizableSpace X⦄
-      → ∃ λ (u : UniformSpace X).
-        let instance u' = u in u.to_topological_space ≡ t × Filter.IsCountablyGenerated (𝓤 X)
-  exists_CountablyGenerated ⦃i⦄ = dec i.exists_countably_generated'
+    pub complete {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄
+        ⦃i : IsCompletelyPseudoMetrizableSpace X⦄
+        → ∃ λ (m : PseudoMetricSpace X).
+          let instance m' = m in m.to_topological_space ≡ t × CompleteSpace X
+    complete ⦃i⦄ = dec i.complete'
 
-pub from PseudoMetrizableSpace use
-    encodes as PseudoMetrizableSpace-encodes, mere as PseudoMetrizableSpace-mere
+  from IsCompletelyPseudoMetrizableSpace use
+      encodes as IsCompletelyPseudoMetrizableSpace-encodes,
+      mere as IsCompletelyPseudoMetrizableSpace-mere
 
-pub mod UniformSpace where
-  -- A uniform space with countably generated `𝓤 X` is pseudometrizable.
-  instance pub pseudo_metrizable_space {ℓ} :
-      {X : Type ℓ} ⦃u : UniformSpace X⦄ ⦃hu : Filter.IsCountablyGenerated (𝓤 X)⦄
-      → PseudoMetrizableSpace X
-  pseudo_metrizable_space ⦃u⦄ ⦃hu⦄ = PseudoMetrizableSpace.mk (in_ex u (in_and in_refl (enc hu)))
+pub from TopologicalSpace.IsCompletelyPseudoMetrizableSpace use
+    encodes as TopologicalSpace-IsCompletelyPseudoMetrizableSpace-encodes,
+    mere as TopologicalSpace-IsCompletelyPseudoMetrizableSpace-mere
 
-pub from UniformSpace use pseudo_metrizable_space as UniformSpace-pseudo_metrizable_space
+pub mod PseudoMetricSpace where
+  instance pub to_is_completely_pseudo_metrizable_space {ℓ} :
+      {X : Type ℓ} ⦃metX : PseudoMetricSpace X⦄ ⦃cplX : CompleteSpace X⦄
+      → TopologicalSpace.IsCompletelyPseudoMetrizableSpace X
+  to_is_completely_pseudo_metrizable_space ⦃metX⦄ ⦃cplX⦄ =
+      TopologicalSpace.IsCompletelyPseudoMetrizableSpace.mk (in_ex metX (in_and in_refl (enc cplX)))
+
+pub from PseudoMetricSpace use
+    to_is_completely_pseudo_metrizable_space as PseudoMetricSpace-to_is_completely_pseudo_metrizable_space
 
 pub mod TopologicalSpace where
-  -- Construct on a pseudometrizable space a countably generated uniformity compatible with the
-  -- topology. Use `TopologicalSpace.pseudo_metrizable_space_uniformity-CountablyGenerated` for a
-  -- proof that this uniformity is countably generated.
-  abbrev pub pseudo_metrizable_space_uniformity {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃h : PseudoMetrizableSpace X⦄
-      → UniformSpace X
-  pseudo_metrizable_space_uniformity X ⦃tX⦄ =
-      UniformSpace.replace_topology ⦃i = tX⦄
-        (Exists.choose (enc (PseudoMetrizableSpace.exists_CountablyGenerated ⦃t = tX⦄)))
-        (in_eq (sym (dec (
-            Exists.choose_spec
-              (enc (PseudoMetrizableSpace.exists_CountablyGenerated ⦃t = tX⦄)) ⬝₀))))
+  -- A convenience class, for a completely pseudometrizable space endowed with a complete
+  -- pseudometric. `TopologicalSpace.upgrade_is_completely_pseudo_metrizable X` endows a completely
+  -- pseudometrizable space `X` with such a structure.
+  pub record UpgradedIsCompletelyPseudoMetrizableSpace {ℓ} (X : Type ℓ) : Type ℓ where
+    pub to_pseudo_metric_space : PseudoMetricSpace X
+    pub open to_pseudo_metric_space use *
+    pub to_complete_space : let instance i = to_pseudo_metric_space in CompleteSpace X
+    pub open to_complete_space use *
 
-  -- The uniformity coming from `pseudo_metrizable_space_uniformity` is countably
-  -- generated..
-  pub pseudo_metrizable_space_uniformity-CountablyGenerated {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃h : PseudoMetrizableSpace X⦄
-      → Filter.IsCountablyGenerated 𝓤⟬ pseudo_metrizable_space_uniformity X ⟭
-  unfolding uniformity
-  pseudo_metrizable_space_uniformity-CountablyGenerated X ⦃tX⦄ = dec (
-      Exists.choose_spec
-        (enc
-          {P = ∃ λ (u' : UniformSpace X).
-            let instance u'' = u' in
-            UniformSpace-to_topological_space ≡ tX × Filter.IsCountablyGenerated (𝓤 X)}
-          PseudoMetrizableSpace.exists_CountablyGenerated) ⬝₁)
+  pub mod UpgradedIsCompletelyPseudoMetrizableSpace where
+    instance pub coded {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ → Coded (UpgradedIsCompletelyPseudoMetrizableSpace X)
+    coded = hlevel (codes, PseudoMetricSpace.coded)
 
-  instance pub pseudo_metrizable_space_prod {ℓ κ} :
+  from UpgradedIsCompletelyPseudoMetrizableSpace use
+      coded as UpgradedIsCompletelyPseudoMetrizableSpace-coded
+
+  mod _ {ℓ} {X : Type ℓ} ⦃i : UpgradedIsCompletelyPseudoMetrizableSpace X⦄ where
+    instance abbrev pub UpgradedIsCompletelyPseudoMetrizableSpace-to_pseudo_metric_space :
+        PseudoMetricSpace X
+    UpgradedIsCompletelyPseudoMetrizableSpace-to_pseudo_metric_space = i.to_pseudo_metric_space
+
+    instance pub UpgradedIsCompletelyPseudoMetrizableSpace-to_complete_space : CompleteSpace X
+    UpgradedIsCompletelyPseudoMetrizableSpace-to_complete_space = i.to_complete_space
+
+  pub mod UpgradedIsCompletelyPseudoMetrizableSpace where
+    abbrev pub of_defaults {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃distX : Dist X⦄ (dist_self : (x : X) → Dist-dist x x ≐ 𝟘)
+        (dist_comm : (x y : X) → Dist-dist x y ≐ Dist-dist y x)
+        (dist_triangle : (x y z : X) → Dist-dist x z ≤ Dist-dist x y + Dist-dist y z)
+        ⦃cplX : CompleteSpace X
+          ⦃uα = UniformSpace.of_dist Dist-dist dist_self dist_comm dist_triangle⦄⦄
+        → UpgradedIsCompletelyPseudoMetrizableSpace X
+    of_defaults dist_self dist_comm dist_triangle ⦃cplX⦄ = record {
+      to_pseudo_metric_space = PseudoMetricSpace.of_defaults dist_self dist_comm dist_triangle;
+      to_complete_space = cplX;
+    }
+
+  pub mod IsCompletelyPseudoMetrizableSpace where
+    instance pub of_complete_space_pseudometrizable {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃uX : UniformSpace X⦄ ⦃cplX : CompleteSpace X⦄
+        ⦃cgX : Filter.IsCountablyGenerated (𝓤 X)⦄
+        → IsCompletelyPseudoMetrizableSpace X
+    of_complete_space_pseudometrizable {X} ⦃cplX⦄ =
+        mk (in_ex (UniformSpace.pseudo_metric_space X) (in_and in_refl (enc cplX)))
+
+  from IsCompletelyPseudoMetrizableSpace use
+      of_complete_space_pseudometrizable as IsCompletelyPseudoMetrizableSpace-of_complete_space_pseudometrizable
+
+  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ where
+    -- Construct on a completely pseudometrizable space a pseudometric (compatible with the
+    -- topology) which is complete.
+    abbrev pub completely_pseudo_metrizable_metric :
+        ⦃tX : TopologicalSpace X⦄ ⦃h : IsCompletelyPseudoMetrizableSpace X⦄ → PseudoMetricSpace X
+    completely_pseudo_metrizable_metric ⦃tX⦄ =
+        PseudoMetricSpace.replace_topology ⦃U = tX⦄
+          (Exists.choose (enc (IsCompletelyPseudoMetrizableSpace.complete ⦃t = tX⦄)))
+          (in_eq (sym (dec
+              (Exists.choose_spec (enc (IsCompletelyPseudoMetrizableSpace.complete ⦃t = tX⦄)) ⬝₀))))
+
+    pub complete_completely_pseudo_metrizable_metric :
+        ⦃ht : TopologicalSpace X⦄ ⦃h : IsCompletelyPseudoMetrizableSpace X⦄
+        → let instance ih = completely_pseudo_metrizable_metric in CompleteSpace X
+    complete_completely_pseudo_metrizable_metric ⦃h⦄ =
+        let P =
+          ∥∥₁_map IsCompletelyPseudoMetrizableSpace.complete
+            λ (m, h). (m, in_and (in_eq h.0) (enc h.1)) in
+        let s = Exists.choose_spec (in_exists P) in
+        subst (λ m. CompleteSpace X ⦃uα = m.to_uniform_space⦄)
+          (sym (
+            PseudoMetricSpace.replace_topology-eq (Exists.choose (in_exists P))
+              (in_eq (sym (out_eq (s ⬝₀))))))
+          (dec (s ⬝₁))
+
+    -- This definition endows a completely pseudometrizable space with a complete pseudometric.
+    abbrev pub upgrade_is_completely_pseudo_metrizable :
+        ⦃tX : TopologicalSpace X⦄ ⦃cpmX : IsCompletelyPseudoMetrizableSpace X⦄
+        → UpgradedIsCompletelyPseudoMetrizableSpace X
+    upgrade_is_completely_pseudo_metrizable = record {
+      to_pseudo_metric_space = completely_pseudo_metrizable_metric;
+      to_complete_space = complete_completely_pseudo_metrizable_metric;
+    }
+
+  pub mod IsCompletelyPseudoMetrizableSpace where
+    instance pub pseudo_metrizable_space {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃cpmX : IsCompletelyPseudoMetrizableSpace X⦄
+        → PseudoMetrizableSpace X
+    pseudo_metrizable_space {X} =
+        let instance icpmX = upgrade_is_completely_pseudo_metrizable X in
+        PseudoEMetricSpace.pseudo_metrizable_space
+
+    -- A countable product of completely pseudometrizable spaces is completely pseudometrizable.
+    instance pub pi_countable {ℓ κ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {X : ι → Type κ}
+        ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+        ⦃cpmX : (i : ι) → IsCompletelyPseudoMetrizableSpace (X i)⦄
+        → IsCompletelyPseudoMetrizableSpace ((i : ι) → X i)
+    pi_countable {ι} {X} =
+        let instance up = λ (i : ι). upgrade_is_completely_pseudo_metrizable (X i) in
+        of_complete_space_pseudometrizable ⦃uX = _⦄ ⦃cplX = Pi.complete X⦄
+
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+        ⦃cpmX : IsCompletelyPseudoMetrizableSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+        ⦃cpmY : IsCompletelyPseudoMetrizableSpace Y⦄ where
+      -- The product of two completely pseudometrizable spaces is completely pseudometrizable.
+      instance pub prod : IsCompletelyPseudoMetrizableSpace (X × Y)
+      prod =
+          let instance a = upgrade_is_completely_pseudo_metrizable X in
+          let instance b = upgrade_is_completely_pseudo_metrizable Y in
+          of_complete_space_pseudometrizable
+
+      -- The disjoint union of two completely pseudometrizable spaces is completely
+      -- pseudometrizable.
+      instance pub sum : IsCompletelyPseudoMetrizableSpace (X ⊎ Y)
+      sum =
+          let instance a = upgrade_is_completely_pseudo_metrizable X in
+          let instance b = upgrade_is_completely_pseudo_metrizable Y in
+          of_complete_space_pseudometrizable
+
+  from IsCompletelyPseudoMetrizableSpace use
+      pseudo_metrizable_space as IsCompletelyPseudoMetrizableSpace-pseudo_metrizable_space,
+      pi_countable as IsCompletelyPseudoMetrizableSpace-pi_countable,
+      prod as IsCompletelyPseudoMetrizableSpace-prod, sum as IsCompletelyPseudoMetrizableSpace-sum
+
+pub from TopologicalSpace.UpgradedIsCompletelyPseudoMetrizableSpace use
+    coded as TopologicalSpace-UpgradedIsCompletelyPseudoMetrizableSpace-coded
+pub from TopologicalSpace use
+    UpgradedIsCompletelyPseudoMetrizableSpace-to_pseudo_metric_space as TopologicalSpace-UpgradedIsCompletelyPseudoMetrizableSpace-to_pseudo_metric_space,
+    UpgradedIsCompletelyPseudoMetrizableSpace-to_complete_space as TopologicalSpace-UpgradedIsCompletelyPseudoMetrizableSpace-to_complete_space
+pub from TopologicalSpace.IsCompletelyPseudoMetrizableSpace use
+    of_complete_space_pseudometrizable as TopologicalSpace-IsCompletelyPseudoMetrizableSpace-of_complete_space_pseudometrizable,
+    pseudo_metrizable_space as TopologicalSpace-IsCompletelyPseudoMetrizableSpace-pseudo_metrizable_space,
+    pi_countable as TopologicalSpace-IsCompletelyPseudoMetrizableSpace-pi_countable,
+    prod as TopologicalSpace-IsCompletelyPseudoMetrizableSpace-prod,
+    sum as TopologicalSpace-IsCompletelyPseudoMetrizableSpace-sum
+
+pub mod IsClosedEmbedding where
+  -- Given a closed embedding into a completely pseudometrizable space,
+  -- the source space is also completely pseudometrizable.
+  pub is_completely_pseudo_metrizable_space {ℓ κ} :
       {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃pmX : PseudoMetrizableSpace X⦄ ⦃pmY : PseudoMetrizableSpace Y⦄
-      → PseudoMetrizableSpace (X × Y)
-  pseudo_metrizable_space_prod {X} ⦃cX⦄ {Y} ⦃cY⦄ =
-      let instance uX = pseudo_metrizable_space_uniformity X in
-      let instance cX = pseudo_metrizable_space_uniformity-CountablyGenerated X in
-      let instance uY = pseudo_metrizable_space_uniformity Y in
-      let instance cY = pseudo_metrizable_space_uniformity-CountablyGenerated Y in
-      UniformSpace.pseudo_metrizable_space
+      ⦃tY : TopologicalSpace Y⦄ ⦃cpmY : TopologicalSpace.IsCompletelyPseudoMetrizableSpace Y⦄
+      {f : X → Y} (hf : IsClosedEmbedding f)
+      → TopologicalSpace.IsCompletelyPseudoMetrizableSpace X
+  is_completely_pseudo_metrizable_space {X} {Y} hf =
+      let instance up = TopologicalSpace.upgrade_is_completely_pseudo_metrizable Y in
+      let instance m =
+        IsInducing.comap_pseudo_metric_space (IsEmbedding.to_is_inducing (is_embedding hf)) in
+      let instance c : CompleteSpace X =
+        (CompleteSpace.iff_IsComplete-range (Isometry.is_uniform_inducing (IsEmbedding.to_Isometry
+              (is_embedding hf)))).1
+          (IsClosed.is_complete (IsClosed-range hf)) in
+      TopologicalSpace.IsCompletelyPseudoMetrizableSpace.of_complete_space_pseudometrizable
 
-pub from TopologicalSpace use
-    pseudo_metrizable_space_prod as TopologicalSpace-pseudo_metrizable_space_prod
+pub mod IsClosed where
+  -- A closed subset of a completely pseudometrizable space is also completely pseudometrizable.
+  pub is_completely_pseudo_metrizable_space {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃cpmX : TopologicalSpace.IsCompletelyPseudoMetrizableSpace X⦄ {s : Set X} (hs : IsClosed s)
+      → TopologicalSpace.IsCompletelyPseudoMetrizableSpace (↥ s)
+  is_completely_pseudo_metrizable_space hs =
+      grind (IsClosedEmbedding.is_completely_pseudo_metrizable_space, IsClosedEmbedding-subtype_val)
 
-pub mod IsInducing where
-  -- Given an inducing map of a topological space into a pseudometrizable space, the source space
-  -- is also pseudometrizable.
-  pub pseudo_metrizable_space {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃pmY : PseudoMetrizableSpace Y⦄ {f : X → Y} (hf : IsInducing f)
-      → PseudoMetrizableSpace X
-  unfolding uniformity
-  pseudo_metrizable_space {X} {Y} {f} hf =
-      let U0 = TopologicalSpace.pseudo_metrizable_space_uniformity Y in
-      let c : Filter.IsCountablyGenerated (𝓤◌ X ⦃uα = UniformSpace.comap f U0⦄) =
-        Filter.comap-is_countably_generated (𝓤◌ Y ⦃uα = U0⦄)
-          ⦃cgl = TopologicalSpace.pseudo_metrizable_space_uniformity-CountablyGenerated Y⦄
-          (Prod.map f f) in
-      PseudoMetrizableSpace.mk (
-        in_ex (UniformSpace.comap f U0) (
-          in_and (in_eq (UniformSpace.to_topological_space-comap ⦃u = U0⦄ ∙ sym (eq-induced hf)))
-            (enc c)))
-
-pub mod PseudoMetrizableSpace where
-  -- Every pseudo-metrizable space is first countable.
-  instance pub first_countable_topology {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃h : PseudoMetrizableSpace X⦄
-      → FirstCountableTopology X
-  first_countable_topology {X} =
-      UniformSpace.first_countable_topology X
-        ⦃uα = TopologicalSpace.pseudo_metrizable_space_uniformity X⦄
-        ⦃cgα = TopologicalSpace.pseudo_metrizable_space_uniformity-CountablyGenerated X⦄
-
-  instance pub subtype {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
-      (s : Set X)
-      → PseudoMetrizableSpace (↥ s)
-  subtype s = grind (IsInducing.pseudo_metrizable_space, IsInducing.subtype_val)
-
-pub from PseudoMetrizableSpace use
-    first_countable_topology as PseudoMetrizableSpace-first_countable_topology,
-    subtype as PseudoMetrizableSpace-subtype
-
-pub mod TopologicalSpace where
-  instance pub pseudo_metrizable_space_pi {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {A : ι → Type κ} ⦃cA : (a : ι) → Coded (A a)⦄ ⦃finι : Finite ι⦄
-      ⦃tA : (i : ι) → TopologicalSpace (A i)⦄ ⦃pmA : (i : ι) → PseudoMetrizableSpace (A i)⦄
-      → PseudoMetrizableSpace ((i : ι) → A i)
-  pseudo_metrizable_space_pi {A} =
-      UniformSpace.pseudo_metrizable_space ⦃u = _⦄
-        ⦃hu = is_countably_generated_pi_uniformity ⦃U = _⦄
-          ⦃cgα = λ i. pseudo_metrizable_space_uniformity-CountablyGenerated (A i)⦄⦄
-
-pub from TopologicalSpace use
-    pseudo_metrizable_space_pi as TopologicalSpace-pseudo_metrizable_space_pi
-
-pub mod PseudoMetrizableSpace where
-  instance pub regular_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
-      → RegularSpace X
-  regular_space {X} =
-      UniformSpace.to_regular_space ⦃uα = TopologicalSpace.pseudo_metrizable_space_uniformity X⦄
-
-pub from PseudoMetrizableSpace use regular_space as PseudoMetrizableSpace-regular_space
-
-pub mod TopologicalSpace where
-  instance pub IndiscreteTopology-pseudo_metrizable_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃itX : IndiscreteTopology X⦄
-      → PseudoMetrizableSpace X
-  unfolding Filter.copy uniformity
-  IndiscreteTopology-pseudo_metrizable_space {X} = PseudoMetrizableSpace.mk (
-      in_ex ⊤ (
-        in_and (in_eq (sym (IndiscreteTopology.eq-top X)))
-          (enc (Filter.is_countably_generated_top {α = X × X}))))
-
-pub from TopologicalSpace use
-    IndiscreteTopology-pseudo_metrizable_space as TopologicalSpace-IndiscreteTopology-pseudo_metrizable_space
-
--- A topological space is metrizable if there exists a metric space structure compatible with the
--- topology. We implement this class in terms of the existence of a countably generated uniformity
--- inducing the topology, which is mathematically equivalent.
--- `TopologicalSpace.pseudo_metrizable_space_uniformity X` endows such a space with a compatible
--- uniformity, and `TopologicalSpace.metrizable_space_metric X` endows it with a compatible
+-- A topological space is completely metrizable if there exists a metric space structure compatible
+-- with the topology which makes the space complete.
+-- `TopologicalSpace.upgrade_is_completely_metrizable X` endows such a space with a compatible
 -- distance.
-pub record MetrizableSpace {ℓ} (X : Type ℓ) ⦃t : TopologicalSpace X⦄ : Type ℓ where
-  pub to_pseudo_metrizable_space : PseudoMetrizableSpace X
-  pub open to_pseudo_metrizable_space use *
-  pub to_t0_space : T0Space X
-  pub open to_t0_space use *
+pub record IsCompletelyMetrizableSpace {ℓ} (X : Type ℓ) ⦃t : TopologicalSpace X⦄ : Type 0 where
+  pub complete' : El (
+      ∃ᵖ λ (m : MetricSpace X).
+        let instance m' = m in m.to_topological_space ≡ᵖ t ∧ᵖ CompleteSpaceᵖ X)
 
-abbrev pub MetrizableSpaceᵖ {ℓ} : (X : Type ℓ) ⦃t : TopologicalSpace X⦄ → Ω
-MetrizableSpaceᵖ X = ⟪ MetrizableSpace X ⟫
+abbrev pub IsCompletelyMetrizableSpaceᵖ {ℓ} : (X : Type ℓ) ⦃t : TopologicalSpace X⦄ → Ω
+IsCompletelyMetrizableSpaceᵖ X = ⟪ IsCompletelyMetrizableSpace X ⟫
 
-pub mod MetrizableSpace where
-  instance abbrev pub encodes {ℓ} : {X : Type ℓ} ⦃t : TopologicalSpace X⦄ → Enc (MetrizableSpace X)
-  encodes = by_prf λ x _ _. x
+pub mod IsCompletelyMetrizableSpace where
+  mod _ {ℓ} {X : Type ℓ} ⦃t : TopologicalSpace X⦄ where
+    instance abbrev pub encodes : Enc (IsCompletelyMetrizableSpace X)
+    encodes = by_prf λ x _ _. x
 
-  instance pub mere {ℓ} : {X : Type ℓ} ⦃t : TopologicalSpace X⦄ → Mere (MetrizableSpace X)
-  mere = Root.mere λ x _ _. x
+    instance pub mere : Mere (IsCompletelyMetrizableSpace X)
+    mere = Root.mere λ x _ _. x
 
-  pub mk {ℓ} :
-      {X : Type ℓ} ⦃t : TopologicalSpace X⦄ ⦃to_pseudo_metrizable_space : PseudoMetrizableSpace X⦄
-      ⦃to_t0_space : T0Space X⦄
-      → MetrizableSpace X
-  mk ⦃to_pseudo_metrizable_space⦄ ⦃to_t0_space⦄ = record {
-    to_pseudo_metrizable_space = to_pseudo_metrizable_space;
-    to_t0_space = to_t0_space;
-  }
+    pub mk :
+        (complete : El (
+          ∃ᵖ λ (m : MetricSpace X).
+            let instance m' = m in m.to_topological_space ≡ᵖ t ∧ᵖ CompleteSpaceᵖ X))
+        → IsCompletelyMetrizableSpace X
+    mk complete = record { complete' = complete }
 
-pub from MetrizableSpace use encodes as MetrizableSpace-encodes, mere as MetrizableSpace-mere
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄ where
+    pub intro :
+        (complete : ∃ λ (m : MetricSpace X).
+          let instance m' = m in m.to_topological_space ≡ t × CompleteSpace X)
+        → IsCompletelyMetrizableSpace X
+    intro complete = mk (enc complete)
 
-instance pub MetrizableSpace-to_pseudo_metrizable_space {ℓ} :
-    {X : Type ℓ} ⦃t : TopologicalSpace X⦄ ⦃i : MetrizableSpace X⦄ → PseudoMetrizableSpace X
-MetrizableSpace-to_pseudo_metrizable_space ⦃i⦄ = i.to_pseudo_metrizable_space
+    pub complete : ⦃i : IsCompletelyMetrizableSpace X⦄
+        → ∃ λ (m : MetricSpace X).
+          let instance m' = m in m.to_topological_space ≡ t × CompleteSpace X
+    complete ⦃i⦄ = dec i.complete'
 
-instance pub MetrizableSpace-to_t0_space {ℓ} :
-    {X : Type ℓ} ⦃t : TopologicalSpace X⦄ ⦃i : MetrizableSpace X⦄ → T0Space X
-MetrizableSpace-to_t0_space ⦃i⦄ = i.to_t0_space
+  -- A completely metrizable space is completely pseudometrizable.
+  instance pub to_is_completely_pseudo_metrizable_space {ℓ} :
+      {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ ⦃cmX : IsCompletelyMetrizableSpace X⦄
+      → TopologicalSpace.IsCompletelyPseudoMetrizableSpace X
+  to_is_completely_pseudo_metrizable_space ⦃cmX⦄ = obtain (out_ex cmX.complete') λ m h.
+      TopologicalSpace.IsCompletelyPseudoMetrizableSpace.mk (in_ex m.to_pseudo_metric_space h)
 
-pub mod PseudoMetrizableSpace where
-  pub to_metrizable_space {ℓ} :
-      {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ ⦃t0X : T0Space X⦄ ⦃h : PseudoMetrizableSpace X⦄
-      → MetrizableSpace X
-  to_metrizable_space = MetrizableSpace.mk
+pub from IsCompletelyMetrizableSpace use
+    encodes as IsCompletelyMetrizableSpace-encodes,
+    to_is_completely_pseudo_metrizable_space as IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space,
+    mere as IsCompletelyMetrizableSpace-mere
 
 pub mod TopologicalSpace where
-  instance pub t2_space_of_metrizable_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃metX : MetrizableSpace X⦄ → T2Space X
-  t2_space_of_metrizable_space ⦃metX⦄ =
-      T25Space.t2_space
-        ⦃t25X = T3Space.t25_space ⦃t3X = t3_space_of_regular_space ⦃t0X = metX.to_t0_space⦄⦄⦄
+  -- A completely pseudometrizable T0 space is completely metrizable.
+  pub IsCompletelyMetrizableSpace_of_IsCompletelyPseudoMetrizableSpace {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃cpmX : IsCompletelyPseudoMetrizableSpace X⦄ ⦃t0X : T0Space X⦄
+      → IsCompletelyMetrizableSpace X
+  IsCompletelyMetrizableSpace_of_IsCompletelyPseudoMetrizableSpace {X} =
+      let instance a = upgrade_is_completely_pseudo_metrizable X in
+      IsCompletelyMetrizableSpace.mk (
+        in_ex (MetricSpace.of_t0_pseudo_metric_space X) (
+          in_and in_refl
+            (enc (UpgradedIsCompletelyPseudoMetrizableSpace-to_complete_space {X = X}))))
 
-  instance pub metrizable_space_prod {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃metX : MetrizableSpace X⦄ ⦃metY : MetrizableSpace Y⦄
-      → MetrizableSpace (X × Y)
-  metrizable_space_prod ⦃metX⦄ ⦃metY⦄ = record {
-    to_pseudo_metrizable_space = pseudo_metrizable_space_prod;
-    to_t0_space = Prod.t0_space ⦃t0X = metX.to_t0_space⦄ ⦃t0Y = metY.to_t0_space⦄;
-  }
+pub mod MetricSpace where
+  instance pub to_is_completely_metrizable_space {ℓ} :
+      {X : Type ℓ} ⦃metX : MetricSpace X⦄ ⦃cplX : CompleteSpace X⦄ → IsCompletelyMetrizableSpace X
+  to_is_completely_metrizable_space ⦃metX⦄ ⦃cplX⦄ =
+      IsCompletelyMetrizableSpace.mk (in_ex metX (in_and in_refl (enc cplX)))
 
+pub from MetricSpace use
+    to_is_completely_metrizable_space as MetricSpace-to_is_completely_metrizable_space
+
+pub mod TopologicalSpace where
+  -- A convenience class, for a completely metrizable space endowed with a complete metric.
+  -- `TopologicalSpace.upgrade_is_completely_metrizable X` endows a completely metrizable space `X`
+  -- with such a structure.
+  pub record UpgradedIsCompletelyMetrizableSpace {ℓ} (X : Type ℓ) : Type ℓ where
+    pub to_metric_space : MetricSpace X
+    pub open to_metric_space use *
+    pub to_complete_space : let instance i = to_metric_space in CompleteSpace X
+    pub open to_complete_space use *
+
+  pub mod UpgradedIsCompletelyMetrizableSpace where
+    instance pub coded {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ → Coded (UpgradedIsCompletelyMetrizableSpace X)
+    coded = hlevel (codes, MetricSpace.coded)
+
+  from UpgradedIsCompletelyMetrizableSpace use coded as UpgradedIsCompletelyMetrizableSpace-coded
+
+  mod _ {ℓ} {X : Type ℓ} ⦃i : UpgradedIsCompletelyMetrizableSpace X⦄ where
+    instance abbrev pub UpgradedIsCompletelyMetrizableSpace-to_metric_space : MetricSpace X
+    UpgradedIsCompletelyMetrizableSpace-to_metric_space = i.to_metric_space
+
+    instance pub UpgradedIsCompletelyMetrizableSpace-to_complete_space : CompleteSpace X
+    UpgradedIsCompletelyMetrizableSpace-to_complete_space = i.to_complete_space
+
+  pub mod UpgradedIsCompletelyMetrizableSpace where
+    abbrev pub of_defaults {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃distX : Dist X⦄ (dist_self : (x : X) → Dist-dist x x ≐ 𝟘)
+        (dist_comm : (x y : X) → Dist-dist x y ≐ Dist-dist y x)
+        (dist_triangle : (x y z : X) → Dist-dist x z ≤ Dist-dist x y + Dist-dist y z)
+        (eq_of_dist_eq_zero : (x y : X) → Dist-dist x y ≡ 𝟘 → x ≐ y)
+        ⦃cplX : CompleteSpace X
+          ⦃uα = UniformSpace.of_dist Dist-dist dist_self dist_comm dist_triangle⦄⦄
+        → UpgradedIsCompletelyMetrizableSpace X
+    of_defaults dist_self dist_comm dist_triangle eq_of_dist_eq_zero ⦃cplX⦄ = record {
+      to_metric_space =
+          MetricSpace.of_defaults dist_self dist_comm dist_triangle eq_of_dist_eq_zero;
+      to_complete_space = cplX;
+    }
+
+pub from TopologicalSpace.UpgradedIsCompletelyMetrizableSpace use
+    coded as TopologicalSpace-UpgradedIsCompletelyMetrizableSpace-coded
 pub from TopologicalSpace use
-    t2_space_of_metrizable_space as TopologicalSpace-t2_space_of_metrizable_space,
-    metrizable_space_prod as TopologicalSpace-metrizable_space_prod
+    UpgradedIsCompletelyMetrizableSpace-to_metric_space as TopologicalSpace-UpgradedIsCompletelyMetrizableSpace-to_metric_space,
+    UpgradedIsCompletelyMetrizableSpace-to_complete_space as TopologicalSpace-UpgradedIsCompletelyMetrizableSpace-to_complete_space
 
-pub mod IsEmbedding where
-  -- Given an embedding of a topological space into a metrizable space, the source space is also
-  -- metrizable.
-  pub metrizable_space {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ ⦃metY : MetrizableSpace Y⦄ {f : X → Y} (hf : IsEmbedding f)
+pub mod IsCompletelyMetrizableSpace where
+  instance pub of_complete_space_metrizable {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃uX : UniformSpace X⦄ ⦃cplX : CompleteSpace X⦄
+      ⦃cgX : Filter.IsCountablyGenerated (𝓤 X)⦄ ⦃t0X : T0Space X⦄
+      → IsCompletelyMetrizableSpace X
+  of_complete_space_metrizable {X} ⦃cplX⦄ =
+      mk (in_ex (UniformSpace.metric_space X) (in_and in_refl (enc cplX)))
+
+pub from IsCompletelyMetrizableSpace use
+    of_complete_space_metrizable as IsCompletelyMetrizableSpace-of_complete_space_metrizable
+
+pub mod TopologicalSpace where
+  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ where
+    -- Construct on a completely metrizable space a metric (compatible with the topology)
+    -- which is complete.
+    abbrev pub completely_metrizable_metric :
+        ⦃tX : TopologicalSpace X⦄ ⦃h : IsCompletelyMetrizableSpace X⦄ → MetricSpace X
+    completely_metrizable_metric ⦃tX⦄ =
+        MetricSpace.replace_topology ⦃U = tX⦄
+          (Exists.choose (enc (IsCompletelyMetrizableSpace.complete ⦃t = tX⦄)))
+          (in_eq (sym (dec
+              (Exists.choose_spec (enc (IsCompletelyMetrizableSpace.complete ⦃t = tX⦄)) ⬝₀))))
+
+    pub complete_completely_metrizable_metric :
+        ⦃ht : TopologicalSpace X⦄ ⦃h : IsCompletelyMetrizableSpace X⦄
+        → let instance ih = completely_metrizable_metric in CompleteSpace X
+    complete_completely_metrizable_metric ⦃h⦄ =
+        let P =
+          ∥∥₁_map IsCompletelyMetrizableSpace.complete
+            λ (m, h). (m, in_and (in_eq h.0) (enc h.1)) in
+        let s = Exists.choose_spec (in_exists P) in
+        subst (λ m. CompleteSpace X ⦃uα = m.to_pseudo_metric_space.to_uniform_space⦄)
+          (sym (
+            MetricSpace.replace_topology-eq (Exists.choose (in_exists P))
+              (in_eq (sym (out_eq (s ⬝₀))))))
+          (dec (s ⬝₁))
+
+    -- This definition endows a completely metrizable space with a complete metric.
+    abbrev pub upgrade_is_completely_metrizable :
+        ⦃tX : TopologicalSpace X⦄ ⦃cmX : IsCompletelyMetrizableSpace X⦄
+        → UpgradedIsCompletelyMetrizableSpace X
+    upgrade_is_completely_metrizable = record {
+      to_metric_space = completely_metrizable_metric;
+      to_complete_space = complete_completely_metrizable_metric;
+    }
+
+pub mod IsCompletelyMetrizableSpace where
+  pub metrizable_space {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃cmX : IsCompletelyMetrizableSpace X⦄
       → MetrizableSpace X
-  metrizable_space hf =
-      MetrizableSpace.mk
-        ⦃to_pseudo_metrizable_space = IsInducing.pseudo_metrizable_space (to_is_inducing hf)⦄
-        ⦃to_t0_space = t0_space hf⦄
+  metrizable_space {X} =
+      let instance up = TopologicalSpace.upgrade_is_completely_metrizable X in
+      EMetricSpace.metrizable_space
 
-pub mod MetrizableSpace where
-  instance pub subtype {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃metX : MetrizableSpace X⦄ (s : Set X)
-      → MetrizableSpace (↥ s)
-  subtype s = grind (IsEmbedding.metrizable_space, IsEmbedding.subtype_val)
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    -- A countable product of completely metrizable spaces is completely metrizable.
+    instance pub pi_countable {κ} :
+        ⦃cntι : Countable ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+        ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃cmX : (i : ι) → IsCompletelyMetrizableSpace (X i)⦄
+        → IsCompletelyMetrizableSpace ((i : ι) → X i)
+    pi_countable {X} =
+        let instance up = λ (i : ι). TopologicalSpace.upgrade_is_completely_metrizable (X i) in
+        of_complete_space_metrizable ⦃uX = _⦄ ⦃cplX = Pi.complete X⦄
+          ⦃t0X = Pi.t0_space
+            ⦃t0X = λ i.
+              T3Space-to_t0_space
+                ⦃i = T4Space.t3_space ⦃t4X = t4_space_of_t1_space_of_normal_space⦄⦄⦄⦄
 
-pub from MetrizableSpace use subtype as MetrizableSpace-subtype
+    -- A disjoint union of completely metrizable spaces is completely metrizable.
+    instance pub sigma {κ} :
+        {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (n : ι) → TopologicalSpace (X n)⦄
+        ⦃cmX : (n : ι) → IsCompletelyMetrizableSpace (X n)⦄
+        → IsCompletelyMetrizableSpace (Sigma X)
+    sigma {X} =
+        let instance upg = λ (n : ι). TopologicalSpace.upgrade_is_completely_metrizable (X n) in
+        let instance msg = Metric.Sigma.metric_space {E = X} in
+        let instance csg = Metric.Sigma.complete_space {E = X} in
+        of_complete_space_metrizable
+          ⦃t0X = T3Space-to_t0_space
+            ⦃i = T4Space.t3_space
+              ⦃t4X = mathlib.Topology.GDelta.MetrizableSpace.t4_space_of_metrizable_space
+                ⦃metX = EMetricSpace.metrizable_space⦄⦄⦄⦄
 
-pub mod TopologicalSpace where
-  instance pub metrizable_space_pi {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {A : ι → Type κ} ⦃cA : (a : ι) → Coded (A a)⦄ ⦃finι : Finite ι⦄
-      ⦃tA : (i : ι) → TopologicalSpace (A i)⦄ ⦃metA : (i : ι) → MetrizableSpace (A i)⦄
-      → MetrizableSpace ((i : ι) → A i)
-  metrizable_space_pi = MetrizableSpace.mk
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃cmX : IsCompletelyMetrizableSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+      ⦃cmY : IsCompletelyMetrizableSpace Y⦄ where
+    -- The product of two completely metrizable spaces is completely metrizable.
+    instance pub prod : IsCompletelyMetrizableSpace (X × Y)
+    prod =
+        let instance a = TopologicalSpace.upgrade_is_completely_metrizable X in
+        let instance b = TopologicalSpace.upgrade_is_completely_metrizable Y in
+        of_complete_space_metrizable {X = X × Y}
+          ⦃t0X = T3Space-to_t0_space
+            ⦃i = T4Space.t3_space
+              ⦃t4X = t4_space_of_t1_space_of_normal_space
+                ⦃t1X = T2Space.t1_space
+                  ⦃t2X = TopologicalSpace.t2_space_of_metrizable_space
+                    ⦃metX = mathlib.Topology.Metrizable.Basic.TopologicalSpace.metrizable_space_prod
+                      {X = X} {Y = Y} ⦃metX = metrizable_space ⦃cmX = cmX⦄⦄
+                      ⦃metY = EMetricSpace.metrizable_space⦄⦄⦄⦄⦄⦄⦄
 
-  pub mod IsSeparable where
-    pub second_countable_topology {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
-        {s : Set X} (hs : IsSeparable s)
-        → SecondCountableTopology (↥ s)
-    second_countable_topology hs = obtain (TopologicalSpace.IsSeparable.unfold hs) λ u (hu, hs').
-        let this = Set.Countable.to_subtype hu in
-        let this' : SeparableSpace (↥ (closure u)) = SeparableSpace.mk (
-          in_ex (Set.range (Set.inclusion (subset-closure {s = u}))) (
-            in_and (Set.Countable.range ⦃cntι = this⦄ (Set.inclusion subset-closure)) (
-              ↔_mpr Subtype.Dense-iff
-                (rw (← Set.range-comp, Subtype.range-coe {s = u}) (le_refl (closure u)))))) in
-        let this'' = pseudo_metrizable_space_uniformity-CountablyGenerated (↥ (closure u)) in
-        let this₃ =
-          UniformSpace.second_countable_of_separable (↥ (closure u)) ⦃uα = _⦄ ⦃cgα = this''⦄
-            ⦃sepα = this'⦄ in
-        IsEmbedding.second_countable_topology ⦃sctβ = this₃⦄ (IsEmbedding.inclusion hs')
+    -- The disjoint union of two completely metrizable spaces is completely metrizable.
+    instance pub sum : IsCompletelyMetrizableSpace (X ⊎ Y)
+    sum =
+        let instance a = TopologicalSpace.upgrade_is_completely_metrizable X in
+        let instance b = TopologicalSpace.upgrade_is_completely_metrizable Y in
+        of_complete_space_metrizable
+          ⦃t0X = T3Space-to_t0_space
+            ⦃i = T4Space.t3_space ⦃t4X = t4_space_of_t1_space_of_normal_space⦄⦄⦄
 
-  instance pub second_countable_topology {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃linX : LindelofSpace X⦄
-      ⦃pmX : PseudoMetrizableSpace X⦄
-      → SecondCountableTopology X
-  unfolding Set ◌∈ᵖ◌
-  second_countable_topology X ⦃pmX⦄ =
-      let instance ipmX = pseudo_metrizable_space_uniformity X in
-      let this = pseudo_metrizable_space_uniformity-CountablyGenerated X in
-      UniformSpace.second_countable_of_separable X ⦃cgα = this⦄
-        ⦃sepα = obtain (UniformSpace.has_seq_basis X ⦃cgα = this⦄) λ V (hVb, hVs).
-          let L : (n : ℕ)
-              → ∃ λ (t : Set X).
-                Set.Countable t × ⋃∈ t (λ (x : X). UniformSpace.ball x (V n)) ≡ Set.univ =
-            λ n.
-              LindelofSpace.elim_nhds_subcover (λ (x : X). UniformSpace.ball x (V n))
-                λ x. UniformSpace.ball-mem-nhds x (Filter.HasAntitoneBasis.mem hVb n) in
-          let C : ℕ → Set X = λ n. Classical.choose (enc (L n)) in
-          let x' : (n : ℕ)
-              → Set.Countable (C n) × ⋃∈ (C n) (λ (x : X). UniformSpace.ball x (V n)) ≡ Set.univ =
-            λ n. dec (Classical.choose_spec (enc (L n))) in
-          SeparableSpace.intro (
-            ∣ (⋃ C, (Set.Countable.i_union λ n. (x' n).0,
-              Dense.fold λ x. mem-closure_iff_Frequently.1 (
-                rw (nhds-eq-comap-uniformity) (
-                  Frequently.comap.1 (
-                    (Filter.HasBasis.Frequently-iff hVb.to_has_basis').1 λ n _.
-                      obtain₂ ((Set.mem-i_union₂).0 ((Set.eq-univ_iff_forall).0 (x' n).1 x))
-                        λ i hi hx. ∣ ((x, i),
-                          (dec (rw (UniformSpace.ball-eq_of_symmetry ⦃symmV = hVs n⦄) at hx),
-                          in_ex i
-                            (in_and in_refl (Set.mem-i_union_of_mem n (dec hi))))) ∣₁))))) ∣₁)⦄
+pub from IsCompletelyMetrizableSpace use
+    pi_countable as IsCompletelyMetrizableSpace-pi_countable,
+    sigma as IsCompletelyMetrizableSpace-sigma, prod as IsCompletelyMetrizableSpace-prod,
+    sum as IsCompletelyMetrizableSpace-sum
 
-  pub mod IsSeparable where
-    -- If a set `s` is separable in a pseudo metrizable space, then it admits a countable dense
-    -- subset. This is not obvious, as the countable set whose closure covers `s` given by the
-    -- definition of separability does not need in general to be contained in `s`.
-    pub exists_Countable_dense_subset {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
-        {s : Set X} (hs : IsSeparable s)
-        → ∃ λ (t : Set X). t ⊆ s × (Set.Countable t × s ⊆ closure t)
-    unfolding Set Set.inter SetRel.inv UniformSpace.ball ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_Countable_dense_subset {X} ⦃pmX⦄ {s} hs =
-        let instance ihX = pseudo_metrizable_space_uniformity X in
-        let this = pseudo_metrizable_space_uniformity-CountablyGenerated X in
-        UniformSpace.subset-Countable-closure_of_almost_dense_Set ⦃cgα = this⦄ s λ U hU.
-          obtain (TopologicalSpace.IsSeparable.unfold hs) λ t (htc, hst). ∣ (t, (htc,
-            dec (
-              Set.Subset.fold λ x hx.
-                obtain
-                  (Set.Nonempty.unfold (
-                    (UniformSpace.mem-closure_iff_ball).0 (Set.Subset.unfold hst x hx)
-                      (SetRel.symmetrize U) (symmetrize-mem-uniformity hU)))
-                  λ y h.
-                    let (hyx, hyt) = out_and h in
-                    Set.mem-bi_union {x = y} (dec hyt) (
-                      dec (
-                        Set.Subset.unfold
-                          (UniformSpace.ball_mono (SetRel.symmetrize-subset-inv {R = U}) x) y
-                          (dec hyx)))))) ∣₁
+pub mod IsClosedEmbedding where
+  -- Given a closed embedding into a completely metrizable space,
+  -- the source space is also completely metrizable.
+  pub is_completely_metrizable_space {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃cmY : IsCompletelyMetrizableSpace Y⦄ {f : X → Y}
+      (hf : IsClosedEmbedding f)
+      → IsCompletelyMetrizableSpace X
+  is_completely_metrizable_space {Y} {f} hf =
+      let instance uc = TopologicalSpace.upgrade_is_completely_metrizable Y in
+      let instance m = IsEmbedding.comap_metric_space f (IsClosedEmbedding.is_embedding hf) in
+      let c =
+        (CompleteSpace.iff_IsComplete-range (Isometry.is_uniform_inducing (IsEmbedding.to_Isometry
+              (IsClosedEmbedding.is_embedding hf)))).1
+          (IsClosed.is_complete (IsClosedEmbedding.IsClosed-range hf)) in
+      IsCompletelyMetrizableSpace.mk (in_ex m (in_and in_refl (enc c)))
 
-pub from TopologicalSpace use
-    metrizable_space_pi as TopologicalSpace-metrizable_space_pi,
-    second_countable_topology as TopologicalSpace-second_countable_topology
-
-pub mod IsCompact where
-  -- A compact set is separable.
-  pub is_separable {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃pmα : PseudoMetrizableSpace α⦄
-      {s : Set α} (hs : IsCompact s)
-      → TopologicalSpace.IsSeparable s
-  is_separable ⦃pmα⦄ {s} hs =
-      let instance c = iff_CompactSpace.0 hs in
-      let instance pm = PseudoMetrizableSpace.subtype s in
-      let instance l = lindelof_space_of_sigma_compact_space {X = ↥ s} in
-      let instance sc = TopologicalSpace.second_countable_topology (↥ s) in
-      TopologicalSpace.IsSeparable.of_subtype s
-
-pub mod TopologicalSpace where
-  pub mod IsSeparable where
-    -- If a set `s` is separable, then the corresponding subtype is separable in a
-    -- pseudo metrizable space.
-    -- This is not obvious, as the countable set whose closure covers `s` does not need in
-    -- general to be contained in `s`.
-    pub separable_space {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
-        {s : Set X} (hs : IsSeparable s)
-        → SeparableSpace (↥ s)
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    separable_space {X} {s} hs = obtain (exists_Countable_dense_subset hs) λ t (a, (b, c)).
-        obtain {P = λ t'. (λ a. a.0) '' t' ≡ t}
-          (CanLift.prf {cond = λ s'. ∀ᵖ λ (x : X). x ∈ᵖ s' →ᵖ x ∈ᵖ s} t a)
-          λ (t : Set (↥ s)) h. SeparableSpace.mk (
-            in_ex t (
-              in_and
-                (Set.Countable.of_injective_of_Countable-image
-                  (Injective.inj_on Subtype.coe-Injective) (rw (← h) at b))
-                ((IsInducing.Dense-iff IsInducing.subtype_val).1
-                  (Subtype.forall.1 (dec (rw (← h) at c))))))
-
-  instance pub DiscreteTopology-metrizable_space {ℓ} :
+pub mod IsCompletelyMetrizableSpace where
+  -- Any discrete space is completely metrizable.
+  instance pub discrete {ℓ} :
       {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃dtX : DiscreteTopology X⦄
-      → MetrizableSpace X
-  unfolding mathlib.Topology.UniformSpace.Defs.uniformity
-  DiscreteTopology-metrizable_space = record {
-    to_pseudo_metrizable_space = PseudoMetrizableSpace.intro (
-        ∣ (⊥ₒ, (sym DiscreteTopology.eq-bot,
-          Filter.is_countably_generated_principal SetRel.id)) ∣₁);
-    to_t0_space = T1Space.t0_space ⦃t1X = T2Space.t1_space ⦃t2X = DiscreteTopology.to_t2_space⦄⦄;
-  }
+      → IsCompletelyMetrizableSpace X
+  unfolding dist
+  discrete {X} = intro (
+      ∣ (m, (refl,
+        let instance i = m in
+          Metric.complete_of_CauchySeq-Tendsto λ u hu.
+            obtain (Metric.CauchySeq-iff'.0 hu 𝟙 zl) λ N hN. ∣ (u N,
+              Tendsto.at_top_of_eventually_const
+                λ n hn. out_eq (dlt (u n) (u N) (hN n hn))) ∣₁)) ∣₁)
+    where
+      zl : 𝟘 {α = ℝ} < 𝟙
+      zl = zero-lt-one ⦃h = NeZero.one ⦃ntM₀ = Real.nontrivial⦄⦄
 
-pub from TopologicalSpace use
-    DiscreteTopology-metrizable_space as TopologicalSpace-DiscreteTopology-metrizable_space
+      d : X → X → ℝ
+      d x y = ite (x ≡ᵖ y) ⦃h = Classical.prop_decidable (x ≡ᵖ y)⦄ 𝟘 𝟙
 
-pub mod IsCompact where
-  -- A compact set in a pseudo metrizable space is separable, i.e., it is a subset of the closure of
-  -- a countable set.
-  pub exists_Countable_dense_subset {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pmX : PseudoMetrizableSpace X⦄
-      {s : Set X} (hs : IsCompact s)
-      → ∃ λ (t : Set X). t ⊆ s × (Set.Countable t × s ⊆ closure t)
-  exists_Countable_dense_subset hs =
-      grind (TopologicalSpace.IsSeparable.exists_Countable_dense_subset, is_separable)
+      d0 : (x y : X) → El (x ≡ᵖ y) → d x y ≡ 𝟘
+      d0 x y p = ite-eq_left {h = Classical.prop_decidable (x ≡ᵖ y)} p
+
+      d1 : (x y : X) → ¬ El (x ≡ᵖ y) → d x y ≡ 𝟙
+      d1 x y n = ite-eq_right {h = Classical.prop_decidable (x ≡ᵖ y)} n
+
+      dlt : (x y : X) → d x y < 𝟙 → El (x ≡ᵖ y)
+      dlt x y h = by_em (El (x ≡ᵖ y)) (λ p. p) λ n. absurd (lt_irrefl 𝟙 (rw (d1 x y n) at h))
+
+      db : (x y : X) → d x y ≤ 𝟙 × 𝟘 ≤ d x y
+      db x y =
+          by_em (El (x ≡ᵖ y)) (λ p. rw (d0 x y p) (zero-le-one, le_refl 𝟘))
+            λ n. rw (d1 x y n) (le_refl 𝟙, zero-le-one)
+
+      hb : (s : Set X) (x : X) → x ∈ s → ∃ λ (ε : ℝ). ε > 𝟘 × ((y : X) → d x y < ε → y ∈ s)
+      hb s x hx = ∣ (𝟙, (zl, λ y h. subst (λ w. w ∈ s) (out_eq (dlt x y h)) hx)) ∣₁
+
+      m : MetricSpace X
+      m =
+          MetricSpace.of_dist_topology d (λ x. in_eq (d0 x x in_refl))
+            (λ x y.
+              by_em (El (x ≡ᵖ y)) (λ p. in_eq (d0 x y p ∙ sym (d0 y x (in_eq (sym (out_eq p))))))
+                λ n. in_eq (d1 x y n ∙ sym (d1 y x λ q. n (in_eq (sym (out_eq q))))))
+            (λ x y z.
+              by_em (El (x ≡ᵖ y))
+                (λ p.
+                  rw (d0 x y p, zero-add {M = ℝ})
+                    (subst (λ w. d x z ≤ d w z) (out_eq p) (le_refl _)))
+                λ n. rw (d1 x y n) (
+                  le_trans (db x z).0 (
+                    (le-add_iff_nonneg_right
+                        ⦃alrlα = mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup.to_add_left_reflect_le⦄
+                        𝟙).1
+                      (db y z).1)))
+            (λ s. (λ _ x hx. enc (hb s x hx), λ _. IsOpen.discrete s)) λ x y h. dlt x y (rw h zl)
+
+pub from IsCompletelyMetrizableSpace use discrete as IsCompletelyMetrizableSpace-discrete
+
+pub mod IsClosed where
+  -- A closed subset of a completely metrizable space is also completely metrizable.
+  pub is_completely_metrizable_space {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃cmX : IsCompletelyMetrizableSpace X⦄
+      {s : Set X} (hs : IsClosed s)
+      → IsCompletelyMetrizableSpace (↥ s)
+  is_completely_metrizable_space hs =
+      grind (IsClosedEmbedding.is_completely_metrizable_space, IsClosedEmbedding-subtype_val)
+
+pub mod IsCompletelyMetrizableSpace where
+  instance pub univ {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃cmX : IsCompletelyMetrizableSpace X⦄
+      → IsCompletelyMetrizableSpace (↥ (Set.univ {α = X}))
+  univ = search (IsClosed.is_completely_metrizable_space, IsClosed.univ)
+
+pub from IsCompletelyMetrizableSpace use univ as IsCompletelyMetrizableSpace-univ
 
 -- ── rulesets
-pub ruleset unmarked = (PseudoMetrizableSpace.to_metrizable_space)
+pub ruleset unmarked = (IsCompletelyMetrizableSpace.metrizable_space)

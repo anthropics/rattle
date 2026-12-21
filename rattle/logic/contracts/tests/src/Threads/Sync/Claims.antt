@@ -1,230 +1,252 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The four tests on weak memory, linked with `join` and the allocator. On each of the test targets and under
--- every schedule none has a race, and each can return only 1.
-mod Claims {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.AtomicSteps {𝓁} use HasAtomicPointers, HasAtomics
-from RattleContracts.Crate {𝓁} use Crate, declares
-from RattleContracts.Forms.RunsMain {0, 𝓁} use RunsMain
-from RattleContracts.Main {𝓁} use Executable, IsAdequate, program_for
-from RattleContracts.Proofs.Loading {𝓁} use can_load
-from RattleContracts.Theorem {𝓁} use AllLinkable, Linkable, apart, apart_where, no_more, ◌&◌
-from RattleContractsTests.Memory.Heap.Closing {𝓁} use OverHeap, passes_with_heap, with_heap
-from RattleContractsTests.Memory.Heap.Dependencies {𝓁} use allocator_seen, an_allocator
-from RattleContractsTests.Memory.Heap.IsSync {𝓁} use heap_impls
-from RattleContractsTests.Support.Harness {𝓁} use
-    HasARun, chip_has_atomic_pointers, chip_has_atomics, executable, plain_main
-from RattleContractsTests.Support.Hosted {𝓁} use hosted_where
-from RattleContractsTests.Support.Impls {𝓁} use with_own_impls, apart_following, rules_with
-from RattleContractsTests.Support.Status use IsStatus
-from RattleContractsTests.Support.Targets use Chip, big64, little32, little64, target_of
-from RattleContractsTests.Threads.Sync.Borrowing {𝓁} use
-    borrowing, borrowing_declared, borrowing_proved
-from RattleContractsTests.Threads.Sync.Buffering {𝓁} use
-    buffering, buffering_declared, buffering_proved, buffering_with, proved_with
-from RattleContractsTests.Threads.Sync.Code use store_and_look, swap_and_look
-from RattleContractsTests.Threads.Sync.Counting {𝓁} use counting, counting_declared, counting_proved
-from RattleContractsTests.Threads.Sync.Helping {𝓁} use
-    helping, helping_declared, helping_impls, helping_proved, helping_rules
-from RattleContractsTests.Threads.Sync.JoinProof {𝓁} use join_crate, join_proved
-from RattleContractsTests.Threads.Sync.SeqCst {𝓁} use storing_meets, swapping_meets
-from RattleContractsTests.Threads.Sync.Sides {𝓁} use numbered_function, returns_one
-from RattleLanguage.Syntax use u8
-from RattleLanguage.Types use Declarations
-from RattleMachine.Statics use Placement
-from RattleOwnership.Marking {𝓁} use Rules
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Declared
-from RattleOwnership.Values use int_type
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
-from RattleTriples.Fold use partial_fold
-from RattleTriples.Memory {𝓁} use over
-from std.Bool use true
+-- The MIR of the tests on weak memory. Each `main` runs two functions by `join`, and returns a `u32`.
+from Prim.Native.Nat use ℕ
+from RattleContractsTests.Queue.Mir.Core use is_overaligned, no_room_if
+from RattleContractsTests.Queue.Mir.Ids use allocate_id, drop_for_ptr_id, fn_trait, free_id, join_id
+from RattleLanguage.Syntax use
+    BinaryOp, Body, Function, Generics, Impl, Intrinsic, Local, Place, Statement, Ty,
+    TypeDefinition, abort, acquire_release, add, addr, address_of, align_of, arm, atomic_load,
+    atomic_store, binary, bool, call, cast, compare_exchange, constant, construct, copy, eq, exit,
+    fence, fetch, field_of, function, impl_term, int, intrinsic, known, load, loop, lt, named,
+    non_null, otherwise, raw_pointer, return, seq_cst, size_of, skip, store, strict, swap, switch,
+    type_term, u32, u8, unit, unreachable, user_abort, usize, with_storage, wrapping, ◌⨾◌
+from RattleLanguageTests.Layouts use struct
+from RattleMachineTests.Build use at, fn, generic_fn, over, ◌≔◌
 from std.List use [], ◌∷◌
-from std.Option use Option
-from std.Path use refl, ◌≡◌
 
-abbrev pub joined_by : Chip → (test join_library : Crate) → Executable
-joined_by chip test join_library =
-    executable chip [ test, join_library ] 600 (int_type u8) partial_fold (IsStatus 1)
+abbrev pub small : Ty
+small = int u32
 
-abbrev StaticsFit : Crate → Chip → Type 0
-StaticsFit test chip =
-    (placement : Placement (target_of chip))
-    → can_load (program_for (with_heap (joined_by chip test join_crate))) placement ≡ true
+-- A closure that only calls the function with this id. The impl has the same id.
+abbrev pub calls_function : ℕ → Impl
+calls_function id = record {
+  trait = fn_trait;
+  generics = over 0 [ type_term raw_pointer ];
+  parts = [ 0 ];
+  constants = [];
+  methods = [ (id, []) ];
+}
 
-abbrev Atomics : Declarations → Type 0
-Atomics D = HasAtomics ⦃D = D⦄
+-- In each test `main` is 600, its two sides are 601 and 602, and its one struct is 600.
+abbrev pub both_sides : Generics
+both_sides =
+    over 0
+      [ type_term raw_pointer, impl_term drop_for_ptr_id [], impl_term 601 [], impl_term 602 [] ]
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  linked :
-      {rules : Option Rules} (chip : Chip) (test : Crate)
-      (over : OverHeap (record (joined_by chip test join_crate) { rules = rules }))
-      → Linkable test
-      → Declared (numbered_function 600) (row_of returns_one)
-      → AllLinkable [ test, join_crate ]
-        × RunsMain (with_heap (record (joined_by chip test join_crate) { rules = rules }))
-  linked chip test over proved main = ((proved,
-        (apart (over.joins & over.sees.1.0 & no_more)
-          λ R S _ joins exports. join_proved ⦃R = R⦄ ⦃S = S⦄ joins exports,
-        tt)),
-      plain_main main (λ _. tt) (λ _. refl) (λ _. (refl, itself)) λ _ _. itself)
+abbrev pub join_on : (result pointer : Local) → Statement
+join_on result p =
+    call result (function join_id [ known 0, known 1, known 2, known 0, known 1, known 3 ])
+      [ copy p, copy p ]
 
-pub sees_the_write : (chip : Chip) → IsAdequate (with_heap (joined_by chip borrowing join_crate))
-sees_the_write chip = passes_with_heap (joined_by chip borrowing join_crate) (record {
-  impls = [];
-  has_impls = (refl, refl);
-  chip = chip;
-  checks = refl;
-  loads = elim chip as (StaticsFit borrowing) [
-    | little32 ↦ λ _. refl
-    | little64 ↦ λ _. refl
-    | big64 ↦ λ _. refl
-  ];
-  proof = λ ⦃R⦄ ⦃S⦄ over each.
-      linked chip borrowing over
-        (apart_following (rules_with heap_impls) each (λ _. Unit {0}) tt
-          (over.sees.0 & over.sees.1.0 & no_more)
-          λ R S runtime follows _ exports exports_2.
-            borrowing_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ ⦃F = record { each = follows }⦄
-              exports exports_2)
-        (declares over.sees.0 borrowing_declared);
-})
+abbrev pub field : (pointer : Local) (index : ℕ) → Place
+field p = field_of (at p (named 600)) 0
 
-pub never_both_zero : (chip : Chip) → IsAdequate (with_heap (joined_by chip buffering join_crate))
-never_both_zero chip = passes_with_heap (joined_by chip buffering join_crate) (record {
-  impls = [];
-  has_impls = (refl, refl);
-  chip = chip;
-  checks = refl;
-  loads = elim chip as (StaticsFit buffering) [
-    | little32 ↦ λ _. refl
-    | little64 ↦ λ _. refl
-    | big64 ↦ λ _. refl
-  ];
-  proof = λ ⦃R⦄ ⦃S⦄ over _.
-      linked chip buffering over
-        (apart_where Atomics (chip_has_atomics over.inside chip refl)
-          (over.sees.0 & over.sees.1.0 & no_more)
-          λ R S _ met exports exports_2.
-            buffering_proved ⦃R = R⦄ ⦃S = S⦄ ⦃A = met.0⦄ exports exports_2)
-        (declares over.sees.0 buffering_declared);
-})
+abbrev done : Body
+done = return (constant unit 0) ⨾ skip
 
-pub seq_cst_stores_are_seen : (chip : Chip)
-    → IsAdequate (with_heap (joined_by chip (buffering_with store_and_look) join_crate))
-seq_cst_stores_are_seen chip =
-    passes_with_heap (joined_by chip (buffering_with store_and_look) join_crate) (record {
-      impls = [];
-      has_impls = (refl, refl);
-      chip = chip;
-      checks = refl;
-      loads = elim chip as (StaticsFit (buffering_with store_and_look)) [
-        | little32 ↦ λ _. refl
-        | little64 ↦ λ _. refl
-        | big64 ↦ λ _. refl
-      ];
-      proof = λ ⦃R⦄ ⦃S⦄ over _.
-          linked chip (buffering_with store_and_look) over
-            (apart_where Atomics (chip_has_atomics over.inside chip refl)
-              (over.sees.0 & over.sees.1.0 & no_more)
-              λ R S _ met exports exports_2.
-                proved_with ⦃R = R⦄ ⦃S = S⦄ ⦃A = met.0⦄ exports exports_2 store_and_look
-                  (storing_meets ⦃R = R⦄ ⦃S = S⦄))
-            (declares over.sees.0 buffering_declared);
-    })
+-- ---- A borrowed local: let mut x = 0; join(|| x = 1, || ()); x
 
-pub seq_cst_swaps_are_seen : (chip : Chip)
-    → IsAdequate (with_heap (joined_by chip (buffering_with swap_and_look) join_crate))
-seq_cst_swaps_are_seen chip =
-    passes_with_heap (joined_by chip (buffering_with swap_and_look) join_crate) (record {
-      impls = [];
-      has_impls = (refl, refl);
-      chip = chip;
-      checks = refl;
-      loads = elim chip as (StaticsFit (buffering_with swap_and_look)) [
-        | little32 ↦ λ _. refl
-        | little64 ↦ λ _. refl
-        | big64 ↦ λ _. refl
-      ];
-      proof = λ ⦃R⦄ ⦃S⦄ over _.
-          linked chip (buffering_with swap_and_look) over
-            (apart_where Atomics (chip_has_atomics over.inside chip refl)
-              (over.sees.0 & over.sees.1.0 & no_more)
-              λ R S _ met exports exports_2.
-                proved_with ⦃R = R⦄ ⦃S = S⦄ ⦃A = met.0⦄ exports exports_2 swap_and_look
-                  (swapping_meets ⦃R = R⦄ ⦃S = S⦄))
-            (declares over.sees.0 buffering_declared);
-    })
+abbrev pub set_one : Function
+set_one = fn [ non_null ] unit [] λ x. store (at x small) (constant small 1) ⨾ done
 
-pub last_drop_is_safe : (chip : Chip) → IsAdequate (with_heap (joined_by chip counting join_crate))
-last_drop_is_safe chip = passes_with_heap (joined_by chip counting join_crate) (record {
-  impls = [];
-  has_impls = (refl, refl);
-  chip = chip;
-  checks = refl;
-  loads = elim chip as (StaticsFit counting) [
-    | little32 ↦ λ _. refl
-    | little64 ↦ λ _. refl
-    | big64 ↦ λ _. refl
-  ];
-  proof = λ ⦃R⦄ ⦃S⦄ over _.
-      linked chip counting over
-        (hosted_where over.host Atomics (chip_has_atomics over.inside chip refl)
-          (over.sees.0 & over.sees.1.0 & allocator_seen over.allocator & no_more)
-          λ R S os runtime met exports exports_2 allocator.
-            let instance mapping = os.mapping in
-            counting_proved ⦃R = R⦄ ⦃S = S⦄ ⦃A = met.0⦄ ⦃B = runtime.builtins⦄ exports exports_2
-              (an_allocator allocator))
-        (declares over.sees.0 counting_declared);
-})
+abbrev pub do_nothing : Function
+do_nothing = fn [ non_null ] unit [] λ _. done
 
-abbrev pub helped : Chip → Executable
-helped chip = with_own_impls helping_impls (joined_by chip helping join_crate)
+abbrev pub borrowing_main : Function
+borrowing_main =
+    generic_fn both_sides [] (int u8) [ non_null, small, unit, int u8 ] λ x result nothing status.
+      with_storage x small (
+        store (at x small) (constant small 0)
+        ⨾ join_on nothing x
+        ⨾ result ≔ load (at x small)
+        ⨾ status ≔ cast small (int u8) (copy result)
+        ⨾ return (copy status)
+        ⨾ skip)
+      ⨾ skip
 
-pub helped_caller_wins : (chip : Chip) → IsAdequate (with_heap (helped chip))
-helped_caller_wins chip = passes_with_heap (helped chip) (record {
-  impls = helping_impls;
-  has_impls = (refl, refl);
-  chip = chip;
-  checks = refl;
-  loads = elim chip as (StaticsFit helping) [
-    | little32 ↦ λ _. refl
-    | little64 ↦ λ _. refl
-    | big64 ↦ λ _. refl
-  ];
-  proof = λ ⦃R⦄ ⦃S⦄ over each.
-      linked chip helping over
-        (apart_following helping_rules each (λ D. Atomics D × HasAtomicPointers ⦃D = D⦄)
-          (chip_has_atomics over.inside chip refl, chip_has_atomic_pointers over.inside chip refl)
-          (over.sees.0 & over.sees.1.0 & no_more)
-          λ R S _ follows met exports exports_2.
-            helping_proved ⦃R = R⦄ ⦃S = S⦄ ⦃F = record { each = follows }⦄ ⦃A = met.0⦄
-              ⦃pointers = met.1⦄ exports exports_2)
-        (declares over.sees.0 helping_declared);
-})
+-- ---- Store buffering. The struct has two flags, and what each side read of the other's.
 
-borrowing_runs : HasARun λ chip. with_heap (joined_by chip borrowing join_crate)
-borrowing_runs = refl
+abbrev pub board_definition : TypeDefinition
+board_definition = struct [ small, small, small, small ]
 
-buffering_runs : HasARun λ chip. with_heap (joined_by chip buffering join_crate)
-buffering_runs = refl
+abbrev pub raise_and_look : Function
+raise_and_look = fn [ non_null, non_null ] small [ small, unit ] λ mine theirs found nothing.
+    nothing ≔ intrinsic (atomic_store acquire_release small) [ copy mine, constant small 1 ]
+    ⨾ nothing ≔ intrinsic fence []
+    ⨾ found ≔ intrinsic (atomic_load acquire_release small) [ copy theirs ]
+    ⨾ return (copy found)
+    ⨾ skip
 
-seq_cst_stores_run :
-    HasARun λ chip. with_heap (joined_by chip (buffering_with store_and_look) join_crate)
-seq_cst_stores_run = refl
+abbrev pub write_and_look : (write look : Intrinsic) (old : Ty) → Function
+write_and_look write look old =
+    fn [ non_null, non_null ] small [ small, old ] λ mine theirs found ignored.
+      ignored ≔ intrinsic write [ copy mine, constant small 1 ]
+      ⨾ found ≔ intrinsic look [ copy theirs ]
+      ⨾ return (copy found)
+      ⨾ skip
 
-seq_cst_swaps_run :
-    HasARun λ chip. with_heap (joined_by chip (buffering_with swap_and_look) join_crate)
-seq_cst_swaps_run = refl
+abbrev pub store_and_look : Function
+store_and_look = write_and_look (atomic_store seq_cst small) (atomic_load seq_cst small) unit
 
-counting_runs : HasARun λ chip. with_heap (joined_by chip counting join_crate)
-counting_runs = refl
+abbrev pub swap_and_look : Function
+swap_and_look = write_and_look (swap seq_cst small) (atomic_load seq_cst small) small
 
-helping_runs : HasARun λ chip. with_heap (joined_by chip helping join_crate)
-helping_runs = refl
+abbrev pub buffering_side : (mine theirs result : ℕ) → Function
+buffering_side i j k = fn [ non_null ] unit [ non_null, non_null, small ] λ board mine theirs found.
+    mine ≔ address_of (field board i)
+    ⨾ theirs ≔ address_of (field board j)
+    ⨾ call found (function 603 []) [ copy mine, copy theirs ]
+    ⨾ store (field board k) (copy found)
+    ⨾ done
+
+-- It returns the first side's result, or the second's if that isn't 1.
+abbrev pub buffering_main : Function
+buffering_main =
+    generic_fn both_sides [] (int u8) [ non_null, named 600, small, unit, int u8 ]
+      λ board zeros result nothing status.
+        with_storage board (named 600) (
+          zeros ≔ construct (named 600) 0
+              [ constant small 0, constant small 0, constant small 0, constant small 0 ]
+          ⨾ store (at board (named 600)) (copy zeros)
+          ⨾ join_on nothing board
+          ⨾ result ≔ load (field board 2)
+          ⨾ switch (copy result) (arm [ 1 ] skip (otherwise (result ≔ load (field board 3) ⨾ skip)))
+          ⨾ status ≔ cast small (int u8) (copy result)
+          ⨾ return (copy status)
+          ⨾ skip)
+        ⨾ skip
+
+-- ---- An `Arc<u32>`, which points to a count and a value
+
+abbrev pub counted_definition : TypeDefinition
+counted_definition = struct [ small, small ]
+
+abbrev pub arc_new : Function
+arc_new =
+    fn [ small ] non_null [ usize, raw_pointer, named 600, non_null, Ty.bool ]
+      λ value size raw inner arc test.
+        size ≔ align_of (named 600)
+        ⨾ test ≔ is_overaligned size
+        ⨾ no_room_if test
+        ⨾ size ≔ size_of (named 600)
+        ⨾ call raw (function allocate_id []) [ copy size ]
+        ⨾ inner ≔ construct (named 600) 0 [ constant small 1, copy value ]
+        ⨾ store (at raw (named 600)) (copy inner)
+        ⨾ arc ≔ address_of (at raw (named 600))
+        ⨾ return (copy arc)
+        ⨾ skip
+
+-- Adding first and aborting afterwards would let the count wrap for a moment.
+abbrev pub arc_clone : Function
+arc_clone =
+    fn [ non_null ] unit [ non_null, small, small, small, bool ] λ arc count old new found ok.
+      count ≔ address_of (field arc 0)
+      ⨾ loop (
+          old ≔ intrinsic (atomic_load acquire_release small) [ copy count ]
+          ⨾ ok ≔ binary lt small (copy old) (constant small 4294967295)
+          ⨾ Statement.cond (copy ok) skip (abort user_abort ⨾ skip)
+          ⨾ new ≔ binary (add strict) small (copy old) (constant small 1)
+          ⨾ found ≔ intrinsic (compare_exchange acquire_release small)
+              [ copy count, copy old, copy new ]
+          ⨾ ok ≔ binary eq small (copy found) (copy old)
+          ⨾ Statement.cond (copy ok) done skip
+          ⨾ skip)
+      ⨾ skip
+
+-- Reads the value and drops the handle. The last one frees the block.
+abbrev pub arc_take : Function
+arc_take =
+    fn [ non_null ] small [ small, non_null, small, raw_pointer, usize, unit ]
+      λ arc value count old raw size nothing.
+        value ≔ load (field arc 1)
+        ⨾ count ≔ address_of (field arc 0)
+        ⨾ old ≔ intrinsic (fetch (BinaryOp.add wrapping) acquire_release small)
+            [ copy count, constant small 4294967295 ]
+        ⨾ switch (copy old) (
+            arm [ 1 ]
+              (raw ≔ address_of (at arc (named 600))
+                ⨾ size ≔ size_of (named 600)
+                ⨾ call nothing (function free_id []) [ copy raw, copy size ]
+                ⨾ skip)
+              (otherwise skip))
+        ⨾ return (copy value)
+        ⨾ skip
+
+abbrev pub expect_seven : Function
+expect_seven = fn [ non_null ] unit [ small ] λ arc value.
+    call value (function 605 []) [ copy arc ]
+    ⨾ switch (copy value) (arm [ 7 ] done (otherwise (unreachable ⨾ skip)))
+    ⨾ skip
+
+abbrev pub counting_main : Function
+counting_main = generic_fn both_sides [] (int u8) [ non_null, unit ] λ arc nothing.
+    call arc (function 603 []) [ constant small 7 ]
+    ⨾ call nothing (function 604 []) [ copy arc ]
+    ⨾ join_on nothing arc
+    ⨾ return (constant (int u8) 1)
+    ⨾ skip
+
+-- ---- Helping. The struct has a flag, a slot for a request to set it, and the client's result.
+
+abbrev pub desk_definition : TypeDefinition
+desk_definition = struct [ small, raw_pointer, small ]
+
+-- Has another thread set the flag. It returns 1 if the flag was unset, and otherwise 2.
+abbrev pub test_and_set : Function
+test_and_set =
+    fn [ non_null ] small [ raw_pointer, non_null, small, unit ] λ desk reply slot answer nothing.
+      with_storage reply small (
+        store (at reply small) (constant small 0)
+        ⨾ slot ≔ address_of (field desk 1)
+        ⨾ nothing ≔ intrinsic (atomic_store acquire_release raw_pointer) [ copy slot, copy reply ]
+        ⨾ loop (
+            answer ≔ intrinsic (atomic_load acquire_release small) [ copy reply ]
+            ⨾ switch (copy answer) (arm [ 0 ] skip (otherwise (return (copy answer) ⨾ skip)))
+            ⨾ skip)
+        ⨾ skip)
+      ⨾ skip
+
+abbrev pub serve_one : Function
+serve_one =
+    fn [ non_null ] unit [ non_null, non_null, raw_pointer, usize, small, unit ]
+      λ desk flag slot reply address old nothing.
+        flag ≔ address_of (field desk 0)
+        ⨾ slot ≔ address_of (field desk 1)
+        ⨾ loop (
+            reply ≔ intrinsic (swap acquire_release raw_pointer)
+                [ copy slot, constant raw_pointer 0 ]
+            ⨾ address ≔ intrinsic addr [ copy reply ]
+            ⨾ switch (copy address) (arm [ 0 ] (exit 0 ⨾ skip) (otherwise skip))
+            ⨾ old ≔ intrinsic (swap acquire_release small) [ copy flag, constant small 1 ]
+            ⨾ switch (copy old) (
+                arm [ 0 ]
+                  (nothing ≔ intrinsic (atomic_store acquire_release small)
+                        [ copy reply, constant small 1 ]
+                    ⨾ done)
+                  (otherwise (
+                    nothing ≔ intrinsic (atomic_store acquire_release small)
+                        [ copy reply, constant small 2 ]
+                    ⨾ done)))
+            ⨾ skip)
+        ⨾ skip
+
+abbrev pub ask_once : Function
+ask_once = fn [ non_null ] unit [ small ] λ desk answer.
+    call answer (function 603 []) [ copy desk ] ⨾ store (field desk 2) (copy answer) ⨾ done
+
+abbrev pub helping_main : Function
+helping_main =
+    generic_fn both_sides [] (int u8) [ non_null, named 600, small, unit, int u8 ]
+      λ desk zeros result nothing status.
+        with_storage desk (named 600) (
+          zeros ≔ construct (named 600) 0
+              [ constant small 0, constant raw_pointer 0, constant small 0 ]
+          ⨾ store (at desk (named 600)) (copy zeros)
+          ⨾ join_on nothing desk
+          ⨾ result ≔ load (field desk 2)
+          ⨾ status ≔ cast small (int u8) (copy result)
+          ⨾ return (copy status)
+          ⨾ skip)
+        ⨾ skip

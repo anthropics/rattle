@@ -2,38 +2,51 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Statements {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Subjects {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-from Rattle.body.specs.Ranges use HasVariable, OperandIn
+from Rattle.body.specs.Ranges use HasPlace, points_of
 use Rattle.derivation.crate.given {𝓁} as goal
+from Rattle.derivation.specs.Handles.Names use AreFlows, HasFlow
 from Rattle.derivation.specs.Handles.Reader use body_in
 use Rattle.goal_lemmas.specs.Loops as loops
+from RattleLemmas.Options use IfSome
 from RattleLemmas.Quantifiers use All
+from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub names-statements-first_named : goal.names-statements-first_named-given {0}
-names-statements-first_named = record {
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-index. Unit;
-}
-
-abbrev pub names-statements-impl-Subjects-block_name :
-    goal.names-statements-impl-Subjects-block_name-given {0}
-names-statements-impl-Subjects-block_name = record {
+abbrev pub names-subjects-impl-Subjects-2-new : goal.names-subjects-impl-Subjects-2-new-given {0}
+names-subjects-impl-Subjects-2-new = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+        now.index
+        λ index-at.
+          (length now.subjects.flows ≡ index-at)
+          × All (HasFlow (body_in now.source.now)) now.subjects.flows;
+  loop-index-2 = λ now.
+      AreFlows (body_in now.source.now) now.subjects.flows
+      × now.index-iterator.end ≤ points_of (body_in now.source.now);
 }
 
-abbrev pub names-statements-impl-Subjects-first_variable :
-    goal.names-statements-impl-Subjects-first_variable-given {0}
-names-statements-impl-Subjects-first_variable = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. All (HasVariable (body_in now.source.now)) now.declared;
+abbrev pub names-subjects-impl-Subjects-2-send_all :
+    goal.names-subjects-impl-Subjects-2-send_all-given {0}
+names-subjects-impl-Subjects-2-send_all = record {
+  loop-operand = λ now.
+      loops.Counted now.operand-iterator-initial now.operand-iterator
+        λ operand-index. AreFlows (body_in now.source.now) now.self.old.flows;
 }
 
-abbrev pub names-statements-impl-Subjects-test_name :
-    goal.names-statements-impl-Subjects-test_name-given {0}
-names-statements-impl-Subjects-test_name = record {
-  loop-source = λ now. OperandIn (body_in now.source.now) now.tested;
+abbrev pub names-subjects-impl-Subjects-follow : goal.names-subjects-impl-Subjects-follow-given {0}
+names-subjects-impl-Subjects-follow = record {
+  loop-next = λ now. IfSome now.next (HasPlace (body_in now.source.now));
+}
+
+abbrev pub names-subjects-impl-Subjects-macro_argument :
+    goal.names-subjects-impl-Subjects-macro_argument-given {0}
+names-subjects-impl-Subjects-macro_argument = record {
+  loop-places = λ now. HasPlace (body_in now.source.now) now.rest;
+}
+
+abbrev pub names-subjects-written_name : goal.names-subjects-written_name-given {0}
+names-subjects-written_name = record {
+  loop-source = λ now. HasPlace (body_in now.source.now) now.rest;
 }

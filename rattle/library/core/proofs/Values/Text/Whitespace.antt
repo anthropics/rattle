@@ -1,497 +1,251 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of `str/whitespace.rt`.
-from RattleGenerated.Prelude use ThisTarget
-mod Whitespace {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use bit_and, bit_or, suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.crate.proofs.Numbers.Operators.Arithmetic use word_width
+-- Runs of characters at either end of a text, for `str/whitespace.rt`.
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.crate.proofs.Sequences.Slice.ByWords.WordBits use
-    FailsFirst, highest_flag, leading_bytes, lowest_flag, trailing_bytes
-from Rattle.core.crate.proofs.Values.Text.Words use
-    ascii_flags, is_prefix, is_suffix, joined, other_first, other_last, past_first, past_last,
-    plain_end, plain_start, stop_starts, unicode_flags
+    AreBytes, and_bytes, complement, flags, or_bytes, same_digits, word, xor_bytes
 from Rattle.core.specs.Text.Char use is_whitespace
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
-from Rattle.core.specs.Lemmas.Text.Str use after_prefix, before_suffix, test_cut, test_in, test_out
-from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length, utf8_after
-from Rattle.core.specs.Text.Str use IsBoundary, is_utf8
-from Rattle.core.specs.Text.Str.Pattern use EndIs, TrimsEnd, TrimsStart, nothing
+from Rattle.core.specs.Lemmas.Text.Utf8 use
+    HasBytes, encode_length, first_once, first_out, last_once, spelled_out
+from Rattle.core.specs.Text.Str.Pattern use EndIs, Matcher, Strips, another, drop_last, nothing
 from Rattle.core.specs.Text.Str.Whitespace use
-    ArePlain, IsStop, StripsWordEnd, StripsWordStart, is_in_word, is_plain, is_space, stop_flags
-from Rattle.core.specs.Text.Bytes use IsWord
+    StripsWordEnd, StripsWordStart, is_in_word, is_plain, is_space
 from Rattle.core.specs.Text.Utf8 use
-    AreScalars, IsFirst, IsLast, IsUtf8, Takes, encode, encode_all, width
+    AreScalars, IsFirst, IsLast, IsScalar, IsUtf8, Takes, byte_at, encode, encode_all
+from native.Bits use bit_and-le_right, bit_or-lt-two-pow, bit_xor-lt-two-pow
+from native.Bool use eq_of_all_below, eqb
 from native.List use
-    drop, drop-drop, drop-nil, drop_left, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or,
-    get_or-drop, get_or-take, length, lengths, take, take-append-drop, take_left
-from std.Bool use Bool, false, not, true
+    drop, drop-drop, drop_left, get_or, length, lengths, take, take-append-drop, take_left
+from std.Bool use Bool, cond, false, not, true
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
+from std.Option use none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Runs of characters
+-- ---- One character
 
-pub str-whitespace-impl-RefStr-a-after_spaces-loop-first-init :
-    needs.str-whitespace-impl-RefStr-a-after_spaces-loop-first-init-goal
-str-whitespace-impl-RefStr-a-after_spaces-loop-first-init _ = nothing
+mod _ (test : ℕ → Bool) {whole text : List ℕ} (c : ℕ) (rest : List ℕ) (passes : test c ≡ true) where
+  pub past_first : IsFirst text c rest
+      → Strips (EndIs IsFirst λ c. test c ≡ true) drop whole text
+      → Strips (EndIs IsFirst λ c. test c ≡ true) drop whole rest
+  past_first first so_far =
+      subst (Strips (EndIs IsFirst λ c. test c ≡ true) drop whole)
+        (ap (drop (length (encode c))) first.1 ∙ drop_left (encode c) rest)
+        (another text (length (encode c)) so_far (c, rest, first, passes, refl))
 
-pub str-whitespace-impl-RefStr-a-after_spaces-loop-first-preserved :
-    needs.str-whitespace-impl-RefStr-a-after_spaces-loop-first-preserved-goal
-str-whitespace-impl-RefStr-a-after_spaces-loop-first-preserved it =
-    past_first is_whitespace it.in-Some.field-0 _
-      (sym it.is_whitespace.ensures.value ∙ it.if-is_whitespace.is)
-      (rw it.in-Some.is at it.split_first_char-first.ensures.takes)
-      it.loop-first.invariant
-
-pub str-whitespace-impl-RefStr-a-after_spaces-returns-else-first :
-    needs.str-whitespace-impl-RefStr-a-after_spaces-returns-else-first-goal
-str-whitespace-impl-RefStr-a-after_spaces-returns-else-first it =
-    let takes = it.split_first_char-first.ensures.takes in
-    (it.loop-first.invariant,
-      inl (
-        elim it.not-in-Some.branch [
-          | inl way ↦ λ c rest found _. (rw way.in-None.is at takes).1 c rest found
-          | inr way ↦
-              other_first is_whitespace way.in-Some.field-0
-                (sym way.is_whitespace.ensures.value ∙ way.if-is_whitespace.is) (rw way.in-Some.is at takes)
-        ]))
-
-pub str-whitespace-impl-RefStr-a-before_spaces-loop-last-init :
-    needs.str-whitespace-impl-RefStr-a-before_spaces-loop-last-init-goal
-str-whitespace-impl-RefStr-a-before_spaces-loop-last-init _ = nothing
-
-pub str-whitespace-impl-RefStr-a-before_spaces-loop-last-preserved :
-    needs.str-whitespace-impl-RefStr-a-before_spaces-loop-last-preserved-goal
-str-whitespace-impl-RefStr-a-before_spaces-loop-last-preserved it =
-    past_last is_whitespace it.in-Some.field-0 _
-      (sym it.is_whitespace.ensures.value ∙ it.if-is_whitespace.is)
-      (rw it.in-Some.is at it.split_last_char-last.ensures.takes)
-      it.loop-last.invariant
-
-pub str-whitespace-impl-RefStr-a-before_spaces-returns-else-last :
-    needs.str-whitespace-impl-RefStr-a-before_spaces-returns-else-last-goal
-str-whitespace-impl-RefStr-a-before_spaces-returns-else-last it =
-    let takes = it.split_last_char-last.ensures.takes in
-    (it.loop-last.invariant,
-      inl (
-        elim it.not-in-Some.branch [
-          | inl way ↦ λ c rest found _. (rw way.in-None.is at takes).1 c rest found
-          | inr way ↦
-              other_last is_whitespace way.in-Some.field-0
-                (sym way.is_whitespace.ensures.value ∙ way.if-is_whitespace.is) (rw way.in-Some.is at takes)
-        ]))
-
-pub str-whitespace-impl-RefStr-a-after_word-loop-rest-init :
-    needs.str-whitespace-impl-RefStr-a-after_word-loop-rest-init-goal
-str-whitespace-impl-RefStr-a-after_word-loop-rest-init _ = nothing
-
-pub str-whitespace-impl-RefStr-a-after_word-loop-rest-preserved :
-    needs.str-whitespace-impl-RefStr-a-after_word-loop-rest-preserved-goal
-str-whitespace-impl-RefStr-a-after_word-loop-rest-preserved it =
-    past_first (is_in_word it.args.only_ascii) it.in-Some.field-0 _
-      (ap not (sym it.is_space.ensures.value ∙ it.if-not-is_space.is))
-      (rw it.in-Some.is at it.split_first_char-first.ensures.takes)
-      (joined _ it.loop-rest.invariant it.after_plain-rest.ensures.strips)
-
-blank_ends_a_word : (only_ascii : Bool) → is_in_word only_ascii 32 ≡ false
-blank_ends_a_word true = refl
-blank_ends_a_word false = refl
-
-pub str-whitespace-impl-RefStr-a-after_word-returns-then-has_only_blank_first :
-    needs.str-whitespace-impl-RefStr-a-after_word-returns-then-has_only_blank_first-goal
-str-whitespace-impl-RefStr-a-after_word-returns-then-has_only_blank_first it =
-    let is_blank = it.has_only_blank_first.ensures.value it.if-has_only_blank_first.is in
-    (joined _ it.loop-rest.invariant it.after_plain-rest.ensures.strips,
-      inl (λ c rest found.
-        other_first (is_in_word it.args.only_ascii) c
-          (ap (is_in_word it.args.only_ascii) (is_blank c rest found)
-            ∙ blank_ends_a_word it.args.only_ascii)
-          found c rest found))
-
-pub str-whitespace-impl-RefStr-a-after_word-returns-else-first :
-    needs.str-whitespace-impl-RefStr-a-after_word-returns-else-first-goal
-str-whitespace-impl-RefStr-a-after_word-returns-else-first it =
-    let takes = it.split_first_char-first.ensures.takes in
-    (joined _ it.loop-rest.invariant it.after_plain-rest.ensures.strips,
-      inl (
-        elim it.not-in-Some.branch [
-          | inl way ↦ λ c rest found _. (rw way.in-None.is at takes).1 c rest found
-          | inr way ↦
-              other_first (is_in_word it.args.only_ascii) way.in-Some.field-0
-                (ap not (sym way.is_space.ensures.value ∙ way.if-not-is_space.is)) (rw way.in-Some.is at takes)
-        ]))
-
-pub str-whitespace-impl-RefStr-a-before_word-loop-last-init :
-    needs.str-whitespace-impl-RefStr-a-before_word-loop-last-init-goal
-str-whitespace-impl-RefStr-a-before_word-loop-last-init _ = nothing
-
-pub str-whitespace-impl-RefStr-a-before_word-loop-last-preserved :
-    needs.str-whitespace-impl-RefStr-a-before_word-loop-last-preserved-goal
-str-whitespace-impl-RefStr-a-before_word-loop-last-preserved it =
-    past_last (is_in_word it.args.only_ascii) it.in-Some.field-0 _
-      (ap not (sym it.is_space.ensures.value ∙ it.if-not-is_space.is))
-      (rw it.in-Some.is at it.split_last_char-last.ensures.takes)
-      (joined _ it.loop-last.invariant it.before_plain-rest.ensures.strips)
-
-pub str-whitespace-impl-RefStr-a-before_word-returns-else-last :
-    needs.str-whitespace-impl-RefStr-a-before_word-returns-else-last-goal
-str-whitespace-impl-RefStr-a-before_word-returns-else-last it =
-    let takes = it.split_last_char-last.ensures.takes in
-    (joined _ it.loop-last.invariant it.before_plain-rest.ensures.strips,
-      inl (
-        elim it.not-in-Some.branch [
-          | inl way ↦ λ c rest found _. (rw way.in-None.is at takes).1 c rest found
-          | inr way ↦
-              other_last (is_in_word it.args.only_ascii) way.in-Some.field-0
-                (ap not (sym way.is_space.ensures.value ∙ way.if-not-is_space.is)) (rw way.in-Some.is at takes)
-        ]))
-
--- ---- Words
-
-is_empty : (text : List ℕ) → length text ≡ 0 → text ≡ []
-is_empty [] _ = refl
-is_empty (_ ∷ _) h = absurd (grind only h)
-
-has_first : (text : List ℕ) → IsUtf8 text → 0 < length text → (c : ℕ) × (rest : List ℕ) × IsFirst text c rest
-has_first _ ([], _, is) some_byte = absurd (grind only (ap length is, some_byte))
-has_first _ (c ∷ later, h, is) _ = (c, encode_all later, (h.0, is))
-
-last_among : (c : ℕ) (later : List ℕ)
-    → AreScalars (c ∷ later)
-    → (last : ℕ) × (rest : List ℕ) × IsLast (encode_all (c ∷ later)) last rest
-last_among c [] h = (c, [], (h.0, append-nil (encode c)))
-last_among c (next ∷ later) h =
-    let it = last_among next later h.1 in
-    (it.0, encode c ++ it.1,
-      (it.2.0, ap (λ more. encode c ++ more) it.2.1 ∙ sym (append_assoc (encode c) it.1 (encode it.0))))
-
-has_last : (text : List ℕ) → IsUtf8 text → 0 < length text → (c : ℕ) × (rest : List ℕ) × IsLast text c rest
-has_last _ ([], _, is) some_byte = absurd (grind only (ap length is, some_byte))
-has_last _ (c ∷ later, h, is) _ = let it = last_among c later h in (it.0, it.1, (it.2.0, is ∙ it.2.1))
-
--- The character at an end is whitespace or isn't.
-one_kind : (IsEnd : List ℕ → ℕ → List ℕ → Type 0) (test : ℕ → Bool) (text : List ℕ) (c : ℕ) (rest : List ℕ)
-    → IsEnd text c rest
-    → let Ends = λ (it : ℕ → Bool). let found = EndIs IsEnd (λ c. it c ≡ true) text in found none ⊎ found (some 0) in
-      Ends test → ¬ Ends (λ c. not (test c))
-one_kind _ _ _ _ _ _ (inr empty) _ = omega only (empty.4, (encode_length empty.0).0)
-one_kind _ _ _ _ _ _ (inl _) (inr empty) = omega only (empty.4, (encode_length empty.0).0)
-one_kind _ test _ c rest end (inl no_space) (inl no_other) =
-    by_bool (test c) (no_space c rest end) λ fails. no_other c rest end (ap not fails)
-
-suffix_split : (text rest : List ℕ) (count : ℕ)
-    → rest ≡ drop count text
-    → length rest ≤ length text × (drop (length text - length rest) text ≡ rest)
-suffix_split text rest count is =
-    let parts : text ≡ take count text ++ rest = cc only (take-append-drop count text, is) in
-    let size : length text - length rest ≡ length (take count text) = grind only (lengths, ap length parts) in
-    (grind only (lengths, ap length parts),
-      ap (λ n. drop n text) size ∙ ap (drop (length (take count text))) parts ∙ drop_left (take count text) rest)
-
-pub str-whitespace-impl-RefStr-a-split_first_word :
-    needs.str-whitespace-impl-RefStr-a-split_first_word-needs
-str-whitespace-impl-RefStr-a-split_first_word = record {
-  returns-then-len-eq0 = λ it.
-      let text = it.if-only_ascii.text.now in
-      let empty = is_empty text (sym it.len.ensures.value ∙ it.if-len-eq0.is) in
-      let trimmed : TrimsStart (is_space it.args.only_ascii) it.args.self.now text =
-        elim it.if-only_ascii.branch [
-          | inl way ↦ rw (way.if-only_ascii.is, way.text-is) way.trim_ascii_start-text.ensures.value
-          | inr way ↦ rw (way.if-only_ascii.is, way.text-is) way.after_spaces-text.ensures.value
-        ] in
-      let left = is_suffix _ it.after_word.ensures.value.0 in
-      (subst (TrimsStart (is_space it.args.only_ascii) it.args.self.now) empty trimmed,
-        left.1 ∙ ap (drop left.0) empty ∙ drop-nil left.0);
-  overflow_sub-result = λ it.
-      let left = is_suffix _ it.after_word.ensures.value.0 in grind (suffix_split _ _ left.0 left.1).0;
-  split_at-requires = λ it. grind;
-  invariant_of-result = λ it.
-      let text = it.fields_of-text.bytes.now in
-      let rest = it.fields_of-rest.bytes.now in
-      let left = is_suffix _ (rw (it.fields_of-text.is, it.fields_of-rest.is) at it.after_word.ensures.value.0) in
-      let split = suffix_split text rest left.0 left.1 in
-      let at = before_suffix text (length text - length rest) omega (ap is_utf8 split.1 ∙ it.invariant_of-rest.is_utf8) in
-      let cut = test_cut _ text it.invariant_of-text.is_utf8 at in
-      record {
-        is_utf8 = grind only (cut.0, it.split_at.ensures.front, it.len.ensures, it.len-2.ensures, it.fields_of-text.is);
-      };
-  returns = λ it.
-      let test = is_space it.args.only_ascii in
-      let text = it.if-only_ascii.text.now in
-      let rest = it.after_word.result.now in
-      let word = it.split_at.result.0.now in
-      let trimmed : TrimsStart test it.args.self.now text =
-        elim it.if-only_ascii.branch [
-          | inl way ↦ rw (way.if-only_ascii.is, way.text-is) way.trim_ascii_start-text.ensures.value
-          | inr way ↦ rw (way.if-only_ascii.is, way.text-is) way.after_spaces-text.ensures.value
-        ] in
-      let left = is_suffix _ it.after_word.ensures.value.0 in
-      let split = suffix_split text rest left.0 left.1 in
-      let parts : text ≡ word ++ rest =
-        grind only (take-append-drop (length text - length rest) text, split.1, it.split_at.ensures.front,
-          it.len.ensures, it.len-2.ensures, it.fields_of-text.is, it.fields_of-rest.is) in
-      let first =
-        has_first text (test_out text (grind only (it.invariant_of-text.is_utf8, it.fields_of-text.is)))
-          (omega only (it.len.ensures.value, it.if-len-eq0.is)) in
-      let is_some : ¬ (length word ≡ 0) = λ none_left.
-        let same : rest ≡ text = sym (parts ∙ ap (λ front. front ++ rest) (is_empty word none_left)) in
-        one_kind IsFirst test text first.0 first.1 first.2 trimmed.1 (rw same at it.after_word.ensures.value.1) in
-      (omega only is_some, subst (TrimsStart test it.args.self.now) parts trimmed,
-        subst (λ whole. TrimsStart (λ c. not (test c)) whole rest) parts it.after_word.ensures.value);
-}
-
-pub str-whitespace-impl-RefStr-a-split_last_word :
-    needs.str-whitespace-impl-RefStr-a-split_last_word-needs
-str-whitespace-impl-RefStr-a-split_last_word = record {
-  returns-then-len-eq0 = λ it.
-      let text = it.if-only_ascii.text.now in
-      let empty = is_empty text (sym it.len.ensures.value ∙ it.if-len-eq0.is) in
-      let trimmed : TrimsEnd (is_space it.args.only_ascii) it.args.self.now text =
-        elim it.if-only_ascii.branch [
-          | inl way ↦ rw (way.if-only_ascii.is, way.text-is) way.trim_ascii_end-text.ensures.value
-          | inr way ↦ rw (way.if-only_ascii.is, way.text-is) way.before_spaces-text.ensures.value
-        ] in
-      let left = is_prefix _ it.before_word-rest.ensures.value.0 in
-      (subst (TrimsEnd (is_space it.args.only_ascii) it.args.self.now) empty trimmed,
-        is_empty _ (grind only (lengths, ap length left.1, empty)));
-  split_at-requires = λ it.
-      let left = is_prefix _ it.before_word-rest.ensures.value.0 in grind (lengths, ap length left.1);
-  invariant_of-result = λ it.
-      let text = it.fields_of-text.bytes.now in
-      let rest = it.fields_of-rest.bytes.now in
-      let left = is_prefix _ (rw (it.fields_of-text.is, it.fields_of-rest.is) at it.before_word-rest.ensures.value.0) in
-      let front : take (length rest) text ≡ rest = ap (take (length rest)) left.1 ∙ take_left rest left.0 in
-      let at =
-        after_prefix text (length rest) (grind only (lengths, ap length left.1)) it.invariant_of-text.is_utf8
-          (ap is_utf8 front ∙ it.invariant_of-rest.is_utf8) in
-      let cut = test_cut _ text it.invariant_of-text.is_utf8 at in
-      record { is_utf8 = cc only (cut.1, it.split_at.ensures.rest, it.len-2.ensures.value) };
-  returns = λ it.
-      let test = is_space it.args.only_ascii in
-      let text = it.if-only_ascii.text.now in
-      let rest = it.before_word-rest.result.now in
-      let word = it.split_at.result.1.now in
-      let trimmed : TrimsEnd test it.args.self.now text =
-        elim it.if-only_ascii.branch [
-          | inl way ↦ rw (way.if-only_ascii.is, way.text-is) way.trim_ascii_end-text.ensures.value
-          | inr way ↦ rw (way.if-only_ascii.is, way.text-is) way.before_spaces-text.ensures.value
-        ] in
-      let left = is_prefix _ it.before_word-rest.ensures.value.0 in
-      let parts : text ≡ rest ++ word =
-        grind only (left.1, drop_left rest left.0, it.split_at.ensures.rest, it.len-2.ensures,
-          it.fields_of-text.is, it.fields_of-rest.is) in
-      let last =
-        has_last text (test_out text (grind only (it.invariant_of-text.is_utf8, it.fields_of-text.is)))
-          (omega only (it.len.ensures.value, it.if-len-eq0.is)) in
-      let is_some : ¬ (length word ≡ 0) = λ none_left.
-        let same : rest ≡ text =
-          sym (parts ∙ ap (λ back. rest ++ back) (is_empty word none_left) ∙ append-nil rest) in
-        one_kind IsLast test text last.0 last.1 last.2 trimmed.1 (rw same at it.before_word-rest.ensures.value.1) in
-      (omega only is_some, subst (TrimsEnd test it.args.self.now) parts trimmed,
-        subst (λ whole. TrimsEnd (λ c. not (test c)) whole rest) parts it.before_word-rest.ensures.value);
-}
-
--- ---- Plain bytes
-
-stop_is_boundary : (only_ascii : Bool) (bytes : List ℕ) (position : ℕ)
-    → position ≤ length bytes
-    → (position < length bytes → IsStop only_ascii bytes position)
-    → IsBoundary bytes position
-stop_is_boundary only_ascii bytes position inside stops = (inside,
-    λ byte _ found.
-      let ways : position < length bytes ⊎ length bytes ≤ position = omega in
-      elim ways [
-        | inl before ↦
-            let is : get_or bytes position 0 ≡ byte = cc only (found, get_elem?-eq-get_or bytes 0 before) in
-            stop_starts only_ascii byte (subst (λ it. is_plain only_ascii it ≡ false) is (stops before))
-        | inr ended ↦ absurd (cc only (found, get_elem?-eq-none bytes ended))
-      ])
-
-pub str-whitespace-impl-RefStr-a-after_plain : needs.str-whitespace-impl-RefStr-a-after_plain-needs
-str-whitespace-impl-RefStr-a-after_plain = record {
-  split_at-requires = λ it. it.plain_start.ensures.inside;
-  invariant_of-result = λ it.
-      let found = it.plain_start in
-      let bytes = it.fields_of-self.bytes.now in
-      let at = stop_is_boundary _ bytes found.result found.ensures.inside found.ensures.stops in
-      record {
-        is_utf8 = ap is_utf8 it.split_at.ensures.rest ∙ (test_cut _ bytes it.invariant_of-self.is_utf8 at).1;
-      };
-  returns-clause-strips = λ it.
-      let found = it.plain_start in
-      let bytes = it.fields_of-self.bytes.now in
-      let at = stop_is_boundary _ bytes found.result found.ensures.inside found.ensures.stops in
-      let front = take found.result bytes in
-      let stripped =
-        plain_start it.args.only_ascii front (drop found.result bytes)
-          (test_out front (test_cut _ bytes it.invariant_of-self.is_utf8 at).0)
-          λ i inside.
-            let below : i < found.result = grind only (lengths, inside) in
-            rw (get_or-take found.result bytes i 0 below) (found.ensures.plain i omega below) in
-      rw (it.fields_of-self.is, it.split_at.ensures.rest) (rw (take-append-drop found.result bytes) at stripped);
-  returns-clause-shorter = λ it. grind lengths;
-}
-
--- What follows the character at a position is text, and starts after that position.
-after_stop : (bytes : List ℕ) (start : ℕ) (found : Option ℕ) (after : List ℕ)
-    → start < length bytes
-    → is_utf8 (drop start bytes) ≡ true
-    → Takes IsFirst (drop start bytes) found after
-    → after ≡ drop (width found) (drop start bytes)
-    → IsUtf8 after × (count : ℕ) × start < count × (after ≡ drop count bytes)
-after_stop bytes start none _ inside is_text took _ =
-    let first = has_first _ (test_out _ is_text) (grind only (lengths, inside)) in
-    absurd (took.1 first.0 first.1 first.2)
-after_stop bytes start (some c) after _ is_text took is = (utf8_after c after took (test_out _ is_text),
-    start + length (encode c), omega only (encode_length c).0, is ∙ drop-drop (length (encode c)) start bytes)
-
-pub str-whitespace-impl-RefStr-a-before_plain : needs.str-whitespace-impl-RefStr-a-before_plain-needs
-str-whitespace-impl-RefStr-a-before_plain = record {
-  returns-then-end-eq0-clause-strips = λ it.
-      let bytes = it.fields_of-self.bytes.now in
-      rw it.fields_of-self.is (
-        plain_end it.args.only_ascii bytes [] (test_out bytes it.invariant_of-self.is_utf8)
-          λ i inside. it.plain_end-end.ensures.plain i (omega only it.if-end-eq0.is) inside);
-  returns-then-end-eq0-clause-shorter = λ _. grind;
-  overflow_sub-after = λ it. omega only it.if-end-eq0.is;
-  split_at-requires = λ it. omega only it.plain_end-end.ensures.inside;
-  invariant_of-after = λ it.
-      let found = it.plain_end-end in
-      let bytes = it.fields_of-self.bytes.now in
-      let at =
-        stop_is_boundary _ bytes (found.result - 1) (omega only found.ensures.inside)
-          λ _. found.ensures.stops (omega only it.if-end-eq0.is) in
-      record {
-        is_utf8 = ap is_utf8 it.split_at.ensures.rest ∙ (test_cut _ bytes it.invariant_of-self.is_utf8 at).1;
-      };
-  overflow_sub-result = λ it. grind lengths;
-  split_at-2-requires = λ it. grind;
-  invariant_of-result-2 = λ it.
-      let bytes = it.fields_of-self.bytes.now in
-      let after = it.split_first_char-after.result.1.now in
-      let past =
-        after_stop bytes (it.plain_end-end.result - 1) it.split_first_char-after.result.0 after
-          (omega only (it.plain_end-end.ensures.inside, it.if-end-eq0.is))
-          (rw it.split_at.ensures.rest at it.split_first_char-after.ensures.is_utf8)
-          (rw it.split_at.ensures.rest at it.split_first_char-after.ensures.takes)
-          (rw it.split_at.ensures.rest at it.split_first_char-after.ensures.rest) in
-      let split = suffix_split bytes after past.1 past.3 in
-      let at = before_suffix bytes (length bytes - length after) omega (ap is_utf8 split.1 ∙ test_in past.0) in
-      let cut = test_cut _ bytes it.invariant_of-self.is_utf8 at in
-      record { is_utf8 = cc only (cut.0, it.split_at-2.ensures.front, it.len.ensures.value, it.len-2.ensures.value) };
-  returns-clause-strips = λ it.
-      let bytes = it.fields_of-self.bytes.now in
-      let after = it.split_first_char-after.result.1.now in
-      let past =
-        after_stop bytes (it.plain_end-end.result - 1) it.split_first_char-after.result.0 after
-          (omega only (it.plain_end-end.ensures.inside, it.if-end-eq0.is))
-          (rw it.split_at.ensures.rest at it.split_first_char-after.ensures.is_utf8)
-          (rw it.split_at.ensures.rest at it.split_first_char-after.ensures.takes)
-          (rw it.split_at.ensures.rest at it.split_first_char-after.ensures.rest) in
-      let split = suffix_split bytes after past.1 past.3 in
-      let front = take (length bytes - length after) bytes in
-      let parts : front ++ after ≡ bytes =
-        ap (λ back. front ++ back) (sym split.1) ∙ take-append-drop (length bytes - length after) bytes in
-      let stripped =
-        plain_end it.args.only_ascii after front past.0
-          λ i inside.
-            rw (past.3, get_or-drop past.1 bytes i 0)
-              (it.plain_end-end.ensures.plain (past.1 + i) (omega only past.2)
-                (grind only (lengths, inside, past.3))) in
-      rw (it.fields_of-self.is, it.split_at-2.ensures.front, it.len.ensures.value, it.len-2.ensures.value)
-        (subst (λ whole. StripsWordEnd it.args.only_ascii whole front) parts stripped);
-  returns-clause-shorter = λ it. grind lengths;
-}
-
-pub str-whitespace-plain_start-loop-index-preserved :
-    needs.str-whitespace-plain_start-loop-index-preserved-goal
-str-whitespace-plain_start-loop-index-preserved it =
-    let is = get_elem?-eq-get_or it.args.bytes.now 0 {n = it.loop-index.index} grind in grind is
-
-pub str-whitespace-plain_start-returns-clause-stops :
-    needs.str-whitespace-plain_start-returns-clause-stops-goal
-str-whitespace-plain_start-returns-clause-stops it inside = grind (get_elem?-eq-get_or it.args.bytes.now 0 inside)
-
-pub str-whitespace-plain_end-loop-end-2-preserved : needs.str-whitespace-plain_end-loop-end-2-preserved-goal
-str-whitespace-plain_end-loop-end-2-preserved it =
-    let is = get_elem?-eq-get_or it.args.bytes.now 0 {n = it.loop-end-2.end - 1} grind in grind is
-
-pub str-whitespace-plain_end-returns-clause-stops : needs.str-whitespace-plain_end-returns-clause-stops-goal
-str-whitespace-plain_end-returns-clause-stops it above =
-    let is = get_elem?-eq-get_or it.args.bytes.now 0 {n = it.loop-end-2.end - 1} grind in grind is
-
--- ---- Eight bytes at a time
-
-mod _ (only_ascii : Bool) (bytes : List ℕ) (end flags : ℕ) (fits : 8 ≤ end)
-    (is : flags ≡ stop_flags only_ascii bytes (end - 8)) where
-  abbrev stops : ℕ → Bool
-  stops k = not (is_plain only_ascii (get_or bytes (end - 8 + k) 0))
-
-  lowest : FailsFirst stops (trailing_bytes flags)
-  unfolding stop_flags
-  lowest = subst (λ it. FailsFirst stops (trailing_bytes it)) (sym is) (lowest_flag stops)
-
-  highest : FailsFirst (λ k. stops (7 - k)) (leading_bytes flags)
-  unfolding stop_flags
-  highest = subst (λ it. FailsFirst (λ k. stops (7 - k)) (leading_bytes it)) (sym is) (highest_flag stops)
-
-mod _ (only_ascii : Bool) (bytes : List ℕ) (i j : ℕ) (same : j ≡ i) where
-  plain_at : not (is_plain only_ascii (get_or bytes j 0)) ≡ false → is_plain only_ascii (get_or bytes i 0) ≡ true
-  plain_at h = unflipped _ (rw same at h)
+  pub past_last : IsLast text c rest
+      → Strips (EndIs IsLast λ c. test c ≡ true) drop_last whole text
+      → Strips (EndIs IsLast λ c. test c ≡ true) drop_last whole rest
+  past_last last so_far =
+      let size : length text - length (encode c) ≡ length rest = shorter (encode c) last.1 in
+      subst (Strips (EndIs IsLast λ c. test c ≡ true) drop_last whole)
+        (ap (λ n. take n text) size ∙ ap (take (length rest)) last.1 ∙ take_left rest (encode c))
+        (another text (length (encode c)) so_far (c, rest, last, passes, refl))
     where
-      unflipped : (it : Bool) → not it ≡ false → it ≡ true
-      unflipped _ e = grind_qf only e
+      shorter : (back : List ℕ) → text ≡ rest ++ back → length text - length back ≡ length rest
+      shorter _ e = grind only (lengths, ap length e)
 
-  stop_at : not (is_plain only_ascii (get_or bytes j 0)) ≡ true → IsStop only_ascii bytes i
-  stop_at h = unflipped _ (rw same at h)
-    where
-      unflipped : (it : Bool) → not it ≡ true → it ≡ false
-      unflipped _ e = grind_qf only e
+mod _ (test : ℕ → Bool) {text left : List ℕ} (c : ℕ) (fails : test c ≡ false) where
+  pub other_first : IsFirst text c left → EndIs IsFirst (λ c. test c ≡ true) text none
+  other_first first other rest again passes = cc only ((first_once c other left rest first again).0, fails, passes)
 
-pub str-whitespace-plain_low : needs.str-whitespace-plain_low-needs
-str-whitespace-plain_low = record {
-  flags-requires = λ it. it.requires;
-  cast-result = λ it.
-      let counted = lowest _ _ _ _ it.requires.0 it.flags.ensures.value in omega only (counted.0, word_width it.target);
-  returns-clause-within = λ it. (lowest _ _ _ _ it.requires.0 it.flags.ensures.value).0;
-  returns-clause-plain = λ it i low high.
-      let k = i - (it.args.end - 8) in
-      plain_at it.args.only_ascii it.args.bytes.now i (it.args.end - 8 + k) (omega only low)
-        ((lowest _ _ _ _ it.requires.0 it.flags.ensures.value).1 k (omega only (low, high)));
-  returns-clause-stops = λ it short.
-      let at = it.args.end - 8 + trailing_bytes it.flags.result in
-      stop_at it.args.only_ascii it.args.bytes.now at at refl
-        ((lowest _ _ _ _ it.requires.0 it.flags.ensures.value).2 short);
-}
+  pub other_last : IsLast text c left → EndIs IsLast (λ c. test c ≡ true) text none
+  other_last last other rest again passes = cc only ((last_once c other left rest last again).0, fails, passes)
 
-pub str-whitespace-plain_high : needs.str-whitespace-plain_high-needs
-str-whitespace-plain_high = record {
-  flags-requires = λ it. it.requires;
-  cast-result = λ it.
-      let counted = highest _ _ _ _ it.requires.0 it.flags.ensures.value in omega only (counted.0, word_width it.target);
-  returns-clause-within = λ it. (highest _ _ _ _ it.requires.0 it.flags.ensures.value).0;
-  returns-clause-plain = λ it i low high.
-      let counted = highest _ _ _ _ it.requires.0 it.flags.ensures.value in
-      let k = it.args.end - 1 - i in
-      plain_at it.args.only_ascii it.args.bytes.now i (it.args.end - 8 + (7 - k))
-        (omega only (low, high, it.requires.0, counted.0))
-        (counted.1 k (omega only (low, high, it.requires.0, counted.0)));
-  returns-clause-stops = λ it short.
-      let count = leading_bytes it.flags.result in
-      stop_at it.args.only_ascii it.args.bytes.now (it.args.end - count - 1) (it.args.end - 8 + (7 - count))
-        (omega only (short, it.requires.0)) ((highest _ _ _ _ it.requires.0 it.flags.ensures.value).2 short);
-}
+pub joined : {matches : Matcher} {cut : ℕ → List ℕ → List ℕ} {whole middle : List ℕ} (rest : List ℕ)
+    → Strips matches cut whole middle
+    → Strips matches cut middle rest
+    → Strips matches cut whole rest
+joined _ first nothing = first
+joined _ first (another text len earlier found) = another text len (joined text first earlier) found
 
-pub str-whitespace-flags-returns-then-only_ascii : needs.str-whitespace-flags-returns-then-only_ascii-goal
-unfolding IsWord stop_flags
-str-whitespace-flags-returns-then-only_ascii it =
-    rw (it.if-only_ascii.is, it.above_space.is) (ascii_flags _ _ it.read_word-word.ensures.value)
+pub is_suffix : {matches : Matcher} {whole : List ℕ} (rest : List ℕ)
+    → Strips matches drop whole rest
+    → (count : ℕ) × (rest ≡ drop count whole)
+is_suffix _ nothing = (0, refl)
+is_suffix {whole} _ (another text len earlier _) =
+    let it = is_suffix text earlier in (it.0 + len, ap (drop len) it.1 ∙ drop-drop len it.0 whole)
 
-pub str-whitespace-flags-returns : needs.str-whitespace-flags-returns-goal
-unfolding IsWord stop_flags
-str-whitespace-flags-returns it =
-    rw (it.if-only_ascii.is, it.above_space.is, it.from_one.is, it.from_four.is, it.lead.is)
-      (unicode_flags _ _ it.read_word-word.ensures.value)
+pub is_prefix : {matches : Matcher} {whole : List ℕ} (rest : List ℕ)
+    → Strips matches drop_last whole rest
+    → (after : List ℕ) × (whole ≡ rest ++ after)
+is_prefix {whole} _ nothing = ([], sym (append-nil whole))
+is_prefix _ (another text len earlier _) =
+    let it = is_prefix text earlier in
+    let count = length text - len in
+    (drop count text ++ it.0,
+      it.1
+      ∙ ap (λ front. front ++ it.0) (sym (take-append-drop count text))
+      ∙ append_assoc (take count text) (drop count text) it.0)
+
+-- ---- Characters that start with plain bytes
+
+plain_first : (only_ascii : Bool) (c : ℕ)
+    → IsScalar c
+    → is_plain only_ascii (byte_at (encode c) 0) ≡ true
+    → is_in_word only_ascii c ≡ true
+plain_first only_ascii c is_scalar plain =
+    let first = byte_at (encode c) 0 in
+    let has = spelled_out (first_out c [] (is_scalar, sym (append-nil (encode c)))) in
+    by_kind only_ascii first has plain
+  where
+    stops : (byte : ℕ)
+        → byte ≤ 0x20 ⊎ (byte ≡ 0xc2) ⊎ (byte ≡ 0xe1) ⊎ (byte ≡ 0xe2) ⊎ (byte ≡ 0xe3)
+        → is_plain false byte ≡ false
+    stops _ (inl low) = grind_qf only low
+    stops _ (inr (inl is)) = rw is
+    stops _ (inr (inr (inl is))) = rw is
+    stops _ (inr (inr (inr (inl is)))) = rw is
+    stops _ (inr (inr (inr (inr is)))) = rw is
+
+    by_kind : (kind : Bool) (first : ℕ) {second third fourth : ℕ}
+        → HasBytes c first second third fourth
+        → is_plain kind first ≡ true
+        → is_in_word kind c ≡ true
+    by_kind true _ has plain = grind_qf only (has, plain)
+    by_kind false first has plain =
+        by_bool (is_whitespace c)
+          (λ space. absurd (cc only (plain, stops first (grind_qf only (has, space)))))
+          λ other. ap not other
+
+abbrev EachIsPlain : Bool → List ℕ → Type 0
+EachIsPlain _ [] = Unit {0}
+EachIsPlain only_ascii (byte ∷ rest) = (is_plain only_ascii byte ≡ true) × EachIsPlain only_ascii rest
+
+each_in : (only_ascii : Bool) (bytes : List ℕ)
+    → ((i : ℕ) → i < length bytes → is_plain only_ascii (get_or bytes i 0) ≡ true)
+    → EachIsPlain only_ascii bytes
+each_in _ [] _ = tt
+each_in only_ascii (_ ∷ rest) each =
+    (each 0 grind, each_in only_ascii rest λ i inside. each (suc i) (grind only inside))
+
+each_out : (only_ascii : Bool) (front back : List ℕ)
+    → 1 ≤ length front
+    → EachIsPlain only_ascii (front ++ back)
+    → (is_plain only_ascii (byte_at front 0) ≡ true) × EachIsPlain only_ascii back
+each_out _ [] _ some_byte _ = absurd (omega only some_byte)
+each_out only_ascii (_ ∷ front) back _ each = (each.0, later front each.1)
+  where
+    later : (more : List ℕ) → EachIsPlain only_ascii (more ++ back) → EachIsPlain only_ascii back
+    later [] it = it
+    later (_ ∷ more) it = later more it.1
+
+mod _ (only_ascii : Bool) (whole : List ℕ) where
+  forward : (characters after : List ℕ)
+      → AreScalars characters
+      → EachIsPlain only_ascii (encode_all characters)
+      → StripsWordStart only_ascii whole (encode_all characters ++ after)
+      → StripsWordStart only_ascii whole after
+  forward [] _ _ _ so_far = so_far
+  forward (c ∷ rest) after are each so_far =
+      let parts = each_out only_ascii (encode c) (encode_all rest) (encode_length c).0 each in
+      forward rest after are.1 parts.1 (
+        past_first (is_in_word only_ascii) c (encode_all rest ++ after) (plain_first only_ascii c are.0 parts.0)
+          (are.0, append_assoc (encode c) (encode_all rest) after) so_far)
+
+  backward : (characters before : List ℕ)
+      → AreScalars characters
+      → EachIsPlain only_ascii (encode_all characters)
+      → StripsWordEnd only_ascii whole (before ++ encode_all characters)
+      → StripsWordEnd only_ascii whole before
+  backward [] before _ _ so_far = subst (StripsWordEnd only_ascii whole) (append-nil before) so_far
+  backward (c ∷ rest) before are each so_far =
+      let parts = each_out only_ascii (encode c) (encode_all rest) (encode_length c).0 each in
+      past_last (is_in_word only_ascii) c before (plain_first only_ascii c are.0 parts.0) (are.0, refl) (
+        backward rest (before ++ encode c) are.1 parts.1 (
+          subst (StripsWordEnd only_ascii whole) (sym (append_assoc before (encode c) (encode_all rest))) so_far))
+
+mod _ (only_ascii : Bool) (plain other : List ℕ) (is_text : IsUtf8 plain)
+    (each : (i : ℕ) → i < length plain → is_plain only_ascii (get_or plain i 0) ≡ true) where
+  abbrev encoded : EachIsPlain only_ascii (encode_all is_text.0)
+  encoded = subst (EachIsPlain only_ascii) is_text.2 (each_in only_ascii plain each)
+
+  pub plain_start : StripsWordStart only_ascii (plain ++ other) other
+  plain_start =
+      forward only_ascii (plain ++ other) is_text.0 other is_text.1 encoded (
+        subst (StripsWordStart only_ascii (plain ++ other)) (ap (λ front. front ++ other) is_text.2) nothing)
+
+  pub plain_end : StripsWordEnd only_ascii (other ++ plain) other
+  plain_end =
+      backward only_ascii (other ++ plain) is_text.0 other is_text.1 encoded (
+        subst (StripsWordEnd only_ascii (other ++ plain)) (ap (λ back. other ++ back) is_text.2) nothing)
+
+pub stop_starts : (only_ascii : Bool) (byte : ℕ) → is_plain only_ascii byte ≡ false → ¬ (byte / 64 ≡ 2)
+stop_starts true byte stops inside = grind_qf only (stops, inside)
+stop_starts false byte stops inside =
+    let test = λ (b : ℕ). cond (eqb (b / 64) 2) (cond (is_plain false b) 1 0) 1 in
+    let passes : test byte ≡ 1 = eq_of_all_below 256 test (λ _. 1) refl byte (omega only inside) in
+    grind_qf only (passes, stops, inside)
+
+-- ---- Flagging the bytes that aren't plain
+
+abbrev IsMade : (it : ℕ) (digit : ℕ → ℕ) → Type 0
+IsMade it digit = (it ≡ word digit) × AreBytes digit
+
+mod _ {x y : ℕ} {f g : ℕ → ℕ} (one : IsMade x f) (other : IsMade y g) where
+  both : IsMade (bit_and x y) λ k. bit_and (f k) (g k)
+  both = ((λ i. bit_and (one.0 i) (other.0 i)) ∙ and_bytes f g one.1 other.1,
+      λ k within. omega only (bit_and-le_right (f k) (g k), other.1 k within))
+
+  either : IsMade (bit_or x y) λ k. bit_or (f k) (g k)
+  either = ((λ i. bit_or (one.0 i) (other.0 i)) ∙ or_bytes f g one.1 other.1,
+      λ k within. bit_or-lt-two-pow 8 (f k) (g k) (one.1 k within) (other.1 k within))
+
+  differing : IsMade (bit_xor x y) λ k. bit_xor (f k) (g k)
+  differing = ((λ i. bit_xor (one.0 i) (other.0 i)) ∙ xor_bytes f g one.1 other.1,
+      λ k within. bit_xor-lt-two-pow 8 (f k) (g k) (one.1 k within) (other.1 k within))
+
+repeated : (byte : ℕ) → byte < 256 → IsMade (word λ _. byte) λ _. byte
+repeated _ small = (refl, λ _ _. small)
+
+mod _ {x : ℕ} {f : ℕ → ℕ} (it : IsMade x f) where
+  flipped : IsMade (2 ^ 64 - 1 - x) λ k. 255 - f k
+  flipped = (ap (λ n. 2 ^ 64 - 1 - n) it.0
+        ∙ complement f (λ k. 255 - f k) λ k within. omega only (it.1 k within),
+      λ _ _. omega)
+
+  raised : (added : ℕ)
+      → added < 128
+      → IsMade (bit_and x 0x7f7f_7f7f_7f7f_7f7f + word λ _. added) λ k. bit_and (f k) 127 + added
+  raised added small =
+      let low = both it (repeated 127 omega) in
+      (omega only low.0, λ k _. omega only (bit_and-le_right (f k) 127, small))
+
+abbrev above_space : ℕ → ℕ
+above_space x = bit_or (bit_and x 0x7f7f_7f7f_7f7f_7f7f + 0x5f5f_5f5f_5f5f_5f5f) x
+
+abbrev low_flag : ℕ → ℕ
+low_flag y = 255 - bit_or (bit_and y 127 + 0x5f) y
+
+abbrev lead_flag : ℕ → ℕ
+lead_flag y =
+    let lead = bit_xor (bit_and y 0xdf) 0xc0 in
+    bit_and (bit_and lead 127 + 127) (255 - bit_or (bit_and lead 127 + 0x7c) lead)
+
+mod _ (x : ℕ) (f : ℕ → ℕ) (it : IsMade x f) where
+  abbrev low : IsMade (2 ^ 64 - 1 - above_space x) λ k. low_flag (f k)
+  low = flipped (either (raised it 0x5f omega) it)
+
+  pub ascii_flags :
+      bit_and (2 ^ 64 - 1 - above_space x) 0x8080_8080_8080_8080 ≡ flags λ k. not (is_plain true (f k))
+  ascii_flags =
+      (both low (repeated 128 omega)).0
+      ∙ same_digits _ _ λ k within.
+        eq_of_all_below 256 (λ y. bit_and (low_flag y) 128) (λ y. cond (not (is_plain true y)) 128 0) refl (f k)
+          (it.1 k within)
+
+  pub unicode_flags :
+      let lead = bit_xor (bit_and x 0xdfdf_dfdf_dfdf_dfdf) 0xc0c0_c0c0_c0c0_c0c0 in
+      let from_one = bit_and lead 0x7f7f_7f7f_7f7f_7f7f + 0x7f7f_7f7f_7f7f_7f7f in
+      let from_four = bit_or (bit_and lead 0x7f7f_7f7f_7f7f_7f7f + 0x7c7c_7c7c_7c7c_7c7c) lead in
+      bit_and (bit_or (2 ^ 64 - 1 - above_space x) (bit_and from_one (2 ^ 64 - 1 - from_four))) 0x8080_8080_8080_8080
+      ≡ flags λ k. not (is_plain false (f k))
+  unicode_flags =
+      let lead = differing (both it (repeated 0xdf omega)) (repeated 0xc0 omega) in
+      let leads = both (raised lead 127 omega) (flipped (either (raised lead 0x7c omega) lead)) in
+      (both (either low leads) (repeated 128 omega)).0
+      ∙ same_digits _ _ λ k within.
+        eq_of_all_below 256 (λ y. bit_and (bit_or (low_flag y) (lead_flag y)) 128)
+          (λ y. cond (not (is_plain false y)) 128 0) refl (f k) (it.1 k within)

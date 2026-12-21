@@ -3,162 +3,120 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Homological complexes in a Grothendieck abelian category
+-- # Complex shapes with no loop
 --
--- Let `c : ComplexShape ι` be a complex shape with no loop, and
--- such that `Small {_, μ} ι`. Then, if `C` is a Grothendieck abelian
--- category (with `IsGrothendieckAbelian {_, _, μ} C`), the category
--- `HomologicalComplex C c` is Grothendieck abelian.
+-- Let `c : ComplexShape ι`. We define a class `ComplexShape.HasNoLoop c` which expresses that
+-- `¬ El (c.Rel i i)` for all `i : ι`.
 
-from mathlib.Algebra.Homology.ComplexShape use ComplexShape
-use mathlib.Algebra.Homology.HasNoLoop.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    HomologicalComplex-category, HomologicalComplex-coded, HomologicalComplexᶜ
-from mathlib.Algebra.Homology.HomologicalComplexAbelian use HomologicalComplex-abelian
-from mathlib.Algebra.Homology.HomologicalComplexLimits use
-    HomologicalComplex-has_colimits_of_shape, HomologicalComplex-has_limits_of_shape,
-    HomologicalComplex-preserves_colimits_of_shape_eval,
-    HomologicalComplex-preserves_limits_of_shape_eval
-from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_finite_limits, Abelian-has_zero_object, Abelian-to_preadditive
-from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic use
-    Ab5OfSize, Ab5OfSize-of_shape, HasExactColimitsOfShape,
-    HasExactColimitsOfShape-preserves_finite_limits
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.Ab5OfSize
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.HasExactColimitsOfShape
-from mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic use
-    IsGrothendieckAbelian, IsGrothendieckAbelian-ab5_of_size, IsGrothendieckAbelian-has_colimits,
-    IsGrothendieckAbelian-has_filtered_colimits_of_size, IsGrothendieckAbelian-has_separator,
-    IsGrothendieckAbelian-locally_small
-use mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic.IsGrothendieckAbelian
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Quiver-Hom-small
-use mathlib.CategoryTheory.EssentiallySmall.LocallySmall
-from mathlib.CategoryTheory.Generator.HomologicalComplex use HomologicalComplex-has_separator
-use mathlib.CategoryTheory.Limits.Cones.Cone
-from mathlib.CategoryTheory.Limits.Filtered use
-    HasFilteredColimitsOfSize, has_colimits_of_shape_of_has_filtered_colimits
-use mathlib.CategoryTheory.Limits.Filtered.HasFilteredColimitsOfSize
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
-use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteLimits-preserves_finite_limits
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
-from mathlib.CategoryTheory.Limits.Preserves.FunctorCategory use
-    whiskering_right_preserves_limits_of_shape
-from mathlib.CategoryTheory.Limits.Preserves.Limits use preserves_colimit_nat_iso
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteLimits, has_limits_of_shape_of_has_finite_limits
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproductsOfShape
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.Core.Data.Function.Injective
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Logic.Small.Basic use small_pi
-use mathlib.Logic.Small.Basic.Small
-from mathlib.Logic.Small.Defs use Shrink-coded, Small, equiv_shrink
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Int.Defs use Int-add_group, Int-monoid
+from mathlib.Algebra.Group.Monoid use
+    AddCancelCommMonoid-to_add_cancel_monoid, AddZero-to_add, AddZero-to_zero, AddZeroClass,
+    Monoid-to_mul_one_class, MulOne-to_one, MulOneClass-to_mul_one, add-zero
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-add_monoid, Nat-has_one
+from mathlib.Algebra.Group.Semigroup use
+    AddRightCancelSemigroup-to_is_right_cancel_add, IsLeftCancelAdd, IsRightCancelAdd,
+    add_left_cancel
+from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
+from mathlib.Core.SimpLemmas use eq-false_of_decide, not-false-eq-true
+from mathlib.Instances.Parts.Algebra use add_groups, basics
 from mathlib.Prelude.Base use
-    Coded, El-encodes, fun_ext⁻, in_eq, sym, Π_coded, Π_encodes, ⇓, ≡_encodes
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Discrete-coded, Functor-category,
-    Functor-coded, HasColimitsOfShape, HasZeroMorphisms, Preadditive-preadditive_has_zero_morphisms,
-    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, colim,
-    comp_preserves_limit, discrete_category, has_colimits_of_shape_of_has_colimits,
-    is_limit_of_preserves, ◌⋙◌
-mod Functor where
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone
-  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, whiskering_right
-pub mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use eval, hom_ext
-  pub from mathlib.Algebra.Homology.HomologicalComplexLimits.HomologicalComplex use
-      has_colimits_of_shape, is_limit_of_eval, preserves_colimits_of_shape_eval,
-      preserves_limits_of_shape_eval
-  pub from mathlib.CategoryTheory.Generator.HomologicalComplex.HomologicalComplex use has_separator
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+    Coded, Enc, Mere, One, by_em, by_prf, dec, in_all, in_not, no_confusion_of_nat, or_inl, or_inr,
+    out_eq, subst, sym, Ω, ℕ, ℤ, ∃, 𝟘, 𝟙, ◌∙◌, ◌∨₁◌, ◌≡◌, ⟪◌⟫
+from mathlib.Solve.Int use int_arith
+from mathlib.Solve.Omega use nat_arith
+from std.Logic use ◌≢◌
+pub mod ComplexShape where
+  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use down, down', symm, up, up'
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod HomologicalComplex where
-  instance pub locally_small {ℓ κ μ ν} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃lsC : LocallySmall {ℓ, κ, ν} 𝒞⦄
-      ⦃smallι : Small {μ, ν} ι⦄
-      → LocallySmall {μ ⊔ ℓ ⊔ κ, μ ⊔ κ, ν} (HomologicalComplexᶜ 𝒞 c)
-  locally_small C c =
-      LocallySmall.mk λ K L. Small.of_Injective (Injective.fold λ f g h. hom_ext f g (fun_ext⁻ h))
+pub mod ComplexShape where
+  -- The condition that `c.Rel i i` does not hold for any `i`.
+  pub record HasNoLoop {ℓ} {ι : Type ℓ} (c : ComplexShape ι) : Type ℓ where
+    pub not_rel_self' : (i : ι) → ¬ ComplexShape-Rel c i i
 
-  instance pub has_filtered_colimits_of_size {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄
-      ⦃fcosC : HasFilteredColimitsOfSize {ℓ₁, ℓ₂, ℓ₄, ℓ₅} 𝒞⦄
-      → HasFilteredColimitsOfSize {ℓ₃ ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₂, ℓ₄, ℓ₅} (HomologicalComplexᶜ 𝒞 c)
-  has_filtered_colimits_of_size C c =
-      HasFilteredColimitsOfSize.mk
-        λ J x y. let instance a = J.coded in let instance b = y in has_colimits_of_shape ⦃𝒥 = x⦄
+  abbrev pub HasNoLoopᵖ {ℓ} : {ι : Type ℓ} (c : ComplexShape ι) → Ω
+  HasNoLoopᵖ c = ⟪ HasNoLoop c ⟫
 
-  instance pub has_exact_colimits_of_shape {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄ (J : Type ℓ₄) ⦃cJ : Coded J⦄
-      ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄ ⦃flC : HasFiniteLimits 𝒞⦄ ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄
-      ⦃ecosJC : HasExactColimitsOfShape 𝒥 𝒞⦄
-      → HasExactColimitsOfShape 𝒥 (HomologicalComplexᶜ 𝒞 c)
-  unfolding CategoryStruct-comp
-  has_exact_colimits_of_shape C ⦃𝒞⦄ c J ⦃𝒥⦄ ⦃cosJC⦄ = HasExactColimitsOfShape.mk (
-      PreservesFiniteLimits.mk λ K.
-        let instance cK = K.coded in
-        λ x x'.
-          let instance ix0 = x in
-          let instance ifx = x' in
-          PreservesLimitsOfShape.mk λ F. PreservesLimit.mk λ c' hc. Nonempty.intro (
-            is_limit_of_eval (F ⋙ colim 𝒥 (HomologicalComplexᶜ 𝒞 c))
-              (Functor.map_cone (colim 𝒥 (HomologicalComplexᶜ 𝒞 c)) c')
-              λ i.
-                let instance ii = preserves_colimits_of_shape_eval ⦃cosJC = cosJC⦄ {c = c} i in
-                let instance ix = preserves_limits_of_shape_eval ⦃𝒞 = 𝒞⦄ ⦃𝒥 = x⦄ {c = c} i in
-                let instance iw =
-                  whiskering_right_preserves_limits_of_shape ⦃𝒞 = 𝒥⦄ ⦃𝒥 = x⦄ (eval 𝒞 c i) in
-                let e = preserves_colimit_nat_iso (eval 𝒞 c i) 𝒥 in
-                (IsLimit.postcompose_hom_equiv (Functor.iso_whisker_left F e) _).0 (
-                  IsLimit.of_iso_limit
-                    (is_limit_of_preserves
-                      ((Functor.whiskering_right 𝒥 (HomologicalComplexᶜ 𝒞 c) 𝒞).obj (eval 𝒞 c i)
-                        ⋙ colim 𝒥 𝒞)
-                      hc
-                      ⦃plKF = comp_preserves_limit
-                        ((Functor.whiskering_right 𝒥 (HomologicalComplexᶜ 𝒞 c) 𝒞).obj (eval 𝒞 c i))
-                        (colim 𝒥 𝒞)⦄)
-                    (Cone.ext (Iso.app (Iso.symm e) c'.pt)
-                      λ k. in_eq (sym (NatIso.naturality_2 (Iso.symm e) ((⇓ c'.π).app k)))))))
+  pub mod HasNoLoop where
+    mod _ {ℓ} {ι : Type ℓ} {c : ComplexShape ι} where
+      instance abbrev pub encodes : Enc (HasNoLoop c)
+      encodes = by_prf λ x _ _. x
 
-  instance pub ab5_of_size {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄
-      ⦃fcosC : HasFilteredColimitsOfSize {ℓ₁, ℓ₂, ℓ₄, ℓ₅} 𝒞⦄ ⦃flC : HasFiniteLimits 𝒞⦄
-      ⦃aosC : Ab5OfSize {ℓ₁, ℓ₂, ℓ₄, ℓ₅} 𝒞⦄
-      → Ab5OfSize {ℓ₃ ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₂, ℓ₄, ℓ₅} (HomologicalComplexᶜ 𝒞 c)
-  ab5_of_size C c = Ab5OfSize.mk λ J x y.
-      let instance a = J.coded in
-      let instance b = y in has_exact_colimits_of_shape C c J.carrier ⦃𝒥 = x⦄
+      instance pub mere : Mere (HasNoLoop c)
+      mere = Root.mere λ x _ _. x
 
-  instance pub is_grothendieck_abelian {ℓ κ μ ν} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      (c : ComplexShape ι) ⦃abC : Abelian 𝒞⦄ ⦃gaC : IsGrothendieckAbelian {ℓ, κ, ν} 𝒞⦄
-      ⦃smallι : Small {μ, ν} ι⦄ ⦃nlc : ComplexShape.HasNoLoop c⦄
-      → IsGrothendieckAbelian {μ ⊔ ℓ ⊔ κ, μ ⊔ κ, ν} (HomologicalComplexᶜ 𝒞 c)
-  is_grothendieck_abelian C ⦃𝒞⦄ {ι} c ⦃gaC⦄ =
-      IsGrothendieckAbelian.mk (locally_small C c) (has_filtered_colimits_of_size C c)
-        (ab5_of_size C c)
-        let h : HasCoproductsOfShape ι 𝒞 = HasColimitsOfShape.of_Equivalence (Equivalence.symm (
-            Discrete.equivalence (equiv_shrink {μ, ν} ι))) in
-          has_separator c ⦃sepC = IsGrothendieckAbelian-has_separator ⦃i = gaC⦄⦄ ⦃cosιC = h⦄
+      pub mk : (not_rel_self : (i : ι) → ¬ ComplexShape-Rel c i i) → HasNoLoop c
+      mk not_rel_self = record { not_rel_self' = not_rel_self }
 
-pub from HomologicalComplex use
-    locally_small as HomologicalComplex-locally_small,
-    has_filtered_colimits_of_size as HomologicalComplex-has_filtered_colimits_of_size,
-    has_exact_colimits_of_shape as HomologicalComplex-has_exact_colimits_of_shape,
-    ab5_of_size as HomologicalComplex-ab5_of_size,
-    is_grothendieck_abelian as HomologicalComplex-is_grothendieck_abelian
+    pub not-Rel_self {ℓ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {c : ComplexShape ι} ⦃nlc : HasNoLoop c⦄ (i : ι)
+        → ¬ ComplexShape-Rel c i i
+    not-Rel_self ⦃nlc⦄ = nlc.not_rel_self'
+
+  from HasNoLoop use encodes as HasNoLoop-encodes, mere as HasNoLoop-mere
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (c : ComplexShape ι) ⦃nlc : HasNoLoop c⦄ where
+    pub not-Rel_self : (j : ι) → ¬ ComplexShape-Rel c j j
+    not-Rel_self j = nlc.not_rel_self' j
+
+    pub not-Rel_of_eq : {j j' : ι} (h : j ≡ j') → ¬ ComplexShape-Rel c j j'
+    not-Rel_of_eq {j} h = subst (λ k. ¬ ComplexShape-Rel c j k) h (not-Rel_self j)
+
+    pub has_no_loop_symm : HasNoLoop (symm c)
+    has_no_loop_symm = HasNoLoop.mk not-Rel_self
+
+    pub exists_distinct_prev-or : (j : ι)
+        → ∃ (λ (k : ι). ComplexShape-Rel c j k × j ≢ k) ∨₁ ((k : ι) → ¬ ComplexShape-Rel c j k)
+    exists_distinct_prev-or j =
+        by_em (∃ λ (k : ι). ComplexShape-Rel c j k × j ≢ k) or_inl
+          λ n. or_inr λ k r. by_em (j ≡ k) (λ e. not-Rel_of_eq e r) λ ne. n (∣ (k, (r, ne)) ∣₁)
+
+    pub exists_distinct_next-or : (j : ι)
+        → ∃ (λ (i : ι). ComplexShape-Rel c i j × i ≢ j) ∨₁ ((i : ι) → ¬ ComplexShape-Rel c i j)
+    exists_distinct_next-or j =
+        by_em (∃ λ (i : ι). ComplexShape-Rel c i j × i ≢ j) or_inl
+          λ n. or_inr λ i r. by_em (i ≡ j) (λ e. not-Rel_of_eq e r) λ ne. n (∣ (i, (r, ne)) ∣₁)
+
+  pub mod HasNoLoop where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃azα : AddZeroClass α⦄ ⦃rcaα : IsRightCancelAdd α⦄
+        ⦃lcaα : IsLeftCancelAdd α⦄ where
+      pub up' : (a : α) (ha : a ≢ 𝟘) → HasNoLoop (ComplexShape.up' a)
+      up' a ha =
+          mk (dec (in_all λ i. in_not λ hi. ha (add_left_cancel (out_eq hi ∙ sym (add-zero i)))))
+
+      pub down' : (a : α) (ha : a ≢ 𝟘) → HasNoLoop (ComplexShape.down' a)
+      down' a ha = has_no_loop_symm (ComplexShape.up' a) ⦃nlc = up' a ha⦄
+
+      pub up : ⦃oneα : One α⦄ (ha : 𝟙 {α = α} ≢ 𝟘) → HasNoLoop (ComplexShape.up α)
+      up ha = search up'
+
+      pub down : ⦃oneα : One α⦄ (ha : 𝟙 {α = α} ≢ 𝟘) → HasNoLoop (ComplexShape.down α)
+      down ha = search down'
+
+  instance pub has_no_loop_int_up : HasNoLoop (up ℤ)
+  has_no_loop_int_up =
+      grind (nat_arith, int_arith, eq-false_of_decide, not-false-eq-true, HasNoLoop.up)
+
+  instance pub has_no_loop_nat_up : HasNoLoop (up ℕ)
+  has_no_loop_nat_up = grind (nat_arith, no_confusion_of_nat, not-false-eq-true, HasNoLoop.up)
+
+  instance pub has_no_loop_int_down : HasNoLoop (down ℤ)
+  has_no_loop_int_down =
+      grind (nat_arith, int_arith, eq-false_of_decide, not-false-eq-true, HasNoLoop.down)
+
+  instance pub has_no_loop_nat_down : HasNoLoop (down ℕ)
+  has_no_loop_nat_down = grind (nat_arith, no_confusion_of_nat, not-false-eq-true, HasNoLoop.down)
+
+pub from ComplexShape.HasNoLoop use
+    encodes as ComplexShape-HasNoLoop-encodes, mere as ComplexShape-HasNoLoop-mere
+pub from ComplexShape use
+    has_no_loop_int_up as ComplexShape-has_no_loop_int_up,
+    has_no_loop_nat_up as ComplexShape-has_no_loop_nat_up,
+    has_no_loop_int_down as ComplexShape-has_no_loop_int_down,
+    has_no_loop_nat_down as ComplexShape-has_no_loop_nat_down
+
+-- ── rulesets
+pub ruleset unmarked = (ComplexShape.has_no_loop_symm)

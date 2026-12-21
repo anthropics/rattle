@@ -1,10 +1,10 @@
 -- expect: accept
--- theory: J8.d
+-- theory: J8.a2, J8.1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J8 (d): two extents are equal when A = B, φ = ψ and a = b. Each of the
--- three is respelled here.
+-- docs/kernel/theory.md, J8 (a): one equation of forms, used from left to right and from right to
+-- left. An element of J is an element of J' when J = J'.
 
-row : (X : Type 0) (P : Path (Type 0) X X) (x : X) (i : 𝕀) →
-  Sub (P @ i) [i = 0 ↦ x] → Sub ((the (Path (Type 0) X X) P) @ i) [0 = i ↦ the X x]
-row = λ X P x (i : 𝕀) t. t
+row : (φ ψ : 𝔽) (A B : Type 0) →
+  ((([φ ∧ ψ] → A) → [ψ ∧ φ] → A) → (([ψ ∧ φ] → A) → [φ ∧ ψ] → A) → B) → B
+row = λ (φ ψ : 𝔽) A B k. k (λ u. u) (λ u. u)

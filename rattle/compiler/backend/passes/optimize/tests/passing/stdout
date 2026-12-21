@@ -1,5 +1,21 @@
-no field read: 0 switches
-a field read twice: 2 switches
-built here, stored twice: 0 switches
-a loop with 0 returns: 0 fields extracted in it
-a loop with 2 returns: 0 fields extracted in it
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+printing_test(
+    name = "optimizer_picking",
+    const_eval = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/passes/optimize/tests/rewritten",
+        "//compiler/backend/passes/optimize:mir_optimizer",
+        "//compiler/base",
+        "//compiler/interpreter",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

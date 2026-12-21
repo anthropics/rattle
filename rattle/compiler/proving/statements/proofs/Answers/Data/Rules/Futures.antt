@@ -2,41 +2,27 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Futures {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Impls {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.statements.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use elements
 from std.List use ◌∷◌
 from std.Path use ◌≡◌
 
-pub data-rules-futures-along-loop-part-preserved :
-    goal.data-rules-futures-along-loop-part-preserved-goal
-data-rules-futures-along-loop-part-preserved known =
-    let part-loop = known.loop-part.invariant in
-    let part-steps : known.loop-part.part-iterator ≡ known.in-Some.field-0.now
+pub data-rules-impls-given_by_fields-loop-index-preserved :
+    goal.data-rules-impls-given_by_fields-loop-index-preserved-goal
+data-rules-impls-given_by_fields-loop-index-preserved known =
+    let index-loop = known.loop-index.invariant in
+    let index-steps : known.loop-index.index-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step part-loop part-steps grind_qf
+    loops.counted_step index-loop index-steps grind_qf
 
-pub data-rules-futures-asked_by-loop-ty-preserved :
-    goal.data-rules-futures-asked_by-loop-ty-preserved-goal
-data-rules-futures-asked_by-loop-ty-preserved known =
-    let ty-loop = known.loop-ty.invariant in
-    let ty-steps : known.loop-ty.ty-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step ty-loop ty-steps grind_qf
-
-pub data-rules-futures-future_needs-loop-position-preserved :
-    goal.data-rules-futures-future_needs-loop-position-preserved-goal
-data-rules-futures-future_needs-loop-position-preserved known =
-    let position-loop = known.loop-position.invariant in
-    let position-steps : known.loop-position.position-iterator ≡ known.in-Some.field-0.now
+pub data-rules-impls-shared_for_all_lifetimes-loop-witness-preserved :
+    goal.data-rules-impls-shared_for_all_lifetimes-loop-witness-preserved-goal
+data-rules-impls-shared_for_all_lifetimes-loop-witness-preserved known =
+    let witness-loop = known.loop-witness.invariant in
+    let witness-steps : known.loop-witness.witness-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step position-loop position-steps grind_qf
-
-pub data-rules-futures-position_of-along-requires :
-    goal.data-rules-futures-position_of-along-requires-goal
-data-rules-futures-position_of-along-requires known = grind (usual, elements)
+    loops.counted_step witness-loop witness-steps grind_qf

@@ -1,21 +1,16 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, plus, Tree, node, Forest, fnil, fcons
-abbrev pub sizeT·hand : Tree → ℕ
-sizeT·hand t = elim t as (λ _. ℕ) (λ _. ℕ)
-  [ node n (f → hf) ↦ suc hf
-  | fnil ↦ zero
-  | fcons (t → ht) (f → hf) ↦ plus ht hf ]
-abbrev pub sizeF·hand : Forest → ℕ
-sizeF·hand g = elim g as (λ _. ℕ) (λ _. ℕ)
-  [ node n (f → hf) ↦ suc hf
-  | fnil ↦ zero
-  | fcons (t → ht) (f → hf) ↦ plus ht hf ]
--- the clauses, stated of the hand-written term
-abbrev m1 : (n : ℕ) (f : Forest) → Id ℕ (sizeT·hand (node n f)) (suc (sizeF·hand f))
-m1 n f = refl
-abbrev m2 : Id ℕ (sizeF·hand fnil) zero
-m2 = refl
-abbrev m3 : (t : Tree) (f : Forest) → Id ℕ (sizeF·hand (fcons t f)) (plus (sizeT·hand t) (sizeF·hand f))
-m3 t f = refl
+{
+ "functions": [
+  "sizeT",
+  "sizeF"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1 no index",
+  "5.2",
+  "9.3",
+  "9.4 a method's λs: each hypothesis straight after its field",
+  "11.9 (ii)"
+ ],
+ "derivation": "Two members declared together on the sorts of Tree/Forest: each is one ind node at its only argument by the signature's own eliminator, motives λ _. ℕ at both sorts, no reach, no q̄, Δ₂ empty. Methods shared, in the declaration's order: node ↦ suc hf, fnil ↦ zero, fcons ↦ plus ht hf. A call at a field is its hypothesis. No equation, no step, no Ξ.",
+ "term_by": "a hand"
+}

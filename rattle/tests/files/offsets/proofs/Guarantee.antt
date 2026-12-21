@@ -1,10 +1,10 @@
--- What the verdict claims. This fails if `main` loses its mark.
-from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
-from Rattle.offsets.contracts use main-guarantee
-from RattleLinuxInputs.Inputs use Inputs
-from std.Bool use false
-from std.Path use refl, ◌≡◌
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-never_panics {𝓁} : (inputs : Inputs) → (main-guarantee {𝓁} inputs).may_panic ≡ false
-never_panics _ = refl
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.offsets.crate.given use check-given
+from Rattle.std.specs.System.Fs.Clauses use no_claim
+
+abbrev pub check {𝓁} : check-given {𝓁}
+check = record { File-ghosts = record { allows = no_claim } }

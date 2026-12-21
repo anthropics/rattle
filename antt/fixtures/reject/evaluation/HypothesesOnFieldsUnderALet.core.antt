@@ -1,39 +1,23 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two induction hypotheses on fields that stand under a let differ if the fields do.
+-- The layer of a call under two waiting eliminators is kept for the call, so it is made under the faces where the call
+-- was made. Under i = 0, x comes to zero; off the face it has not.
+-- Twin: accept/evaluation/LayerUnderPiledUpEliminatorsOffTheFaceTwin.core.antt.
 
-data B : Type 0 where
-  tt : B
-  ff : B
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-axiom A : Type 0
+first : ℕ → ℕ
+first = λ x. x
 
-axiom a : A
+second : ℕ → ℕ
+second = λ x. x
 
-axiom b : A
-
-axiom s : A → A
-
-data L : Type 0 where
-  nil : L
-  cons : L → L
-
-axiom h : A → L
-
-axiom g : B → B
-
-f : L → B
-f = λ x. elim L {0} (λ _. B) tt (λ _ r. g r) x
-
-mk : A → L
-mk = λ y. cons (let z : A = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (y)))))))))))))))))))))))))))))))))))))))) in h z)
-
-mk2 : A → L
-mk2 = λ y. mk y
-
-f2 : L → B
-f2 = λ x. f x
-
-t : (P : B → Type 0) → P (f (mk a)) → P (f2 (mk2 b))
-t = λ P x. x
+claim : (y : ℕ) (p : Path ℕ zero y) (i : 𝕀) (Q : ℕ → Type 0) → Q (first zero) → ℕ
+claim = λ y p (i : 𝕀) Q q.
+  let x : ℕ = elim ℕ {0} (λ _. ℕ) zero (λ n _. n) (elim ℕ {0} (λ _. ℕ) zero (λ n _. n) (second (p @ i))) in
+  let on : [i = 0] → Q x = λ [i = 0]. q in
+  let off : Q x = q in
+  zero

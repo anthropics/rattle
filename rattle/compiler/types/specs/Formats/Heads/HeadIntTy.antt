@@ -1,12 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.encoding.specs.Format use Format, return
-from Rattle.encoding.specs.Primitives use one_of
-from Rattle.types.types use head-IntTy as IntTy, head-IntTy as Of-IntTy
+from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
+from Rattle.encoding.specs.Primitives use compact, one_of
+from Rattle.types.types use head-Lifetime as Lifetime, head-Lifetime as Of-Lifetime
+from RattleLemmas.Widths use w32
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-IntTy
-format = one_of [ return IntTy.U8, return IntTy.U16, return IntTy.U32, return IntTy.U64,
-    return IntTy.Usize, return IntTy.I8, return IntTy.I16, return IntTy.I32, return IntTy.I64,
-    return IntTy.Isize, return IntTy.U128, return IntTy.I128 ]
+abbrev pub format : Format Of-Lifetime
+format = one_of [ return Lifetime.Static, do it ← compact w32; return (Lifetime.Declared it),
+  do depth ← compact w32; index ← compact w32; return (Lifetime.HigherRanked depth index),
+   return Lifetime.Inferred, do it ← compact w32; return (Lifetime.InferredTogether it) ]

@@ -1,230 +1,171 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The locals that point into one of those statics.
+//! The pass over a whole program.
 
-ghost { from Rattle.mir.specs.Meaning use operand_of, place_of, rvalue_of, ty_of };
-ghost { from Rattle.mir.types use rvalue-Rvalue as Rvalue_variants_ };
-ghost { from Rattle.static_loads.specs.Scalars use FoldsWith, known_in, seen_by };
+ghost { from Rattle.folded.specs.Folded use AreFolded, IsReplaced };
+ghost { from Rattle.folded.specs.Listed use IsAmong };
+ghost {
+  from Rattle.static_loads.specs.Scalars use AreReplacedWith, IsFunctionFoldedWith, IsReplacedWith
+};
 ghost { use RattleLanguage.Syntax };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleStaticReads.Folded use Follows, Known, found_by, nothing };
-ghost { from std.List use map };
-ghost { from std.Option use some };
+ghost { from RattleMirOptimizer.Operands use EachBy };
+ghost { from RattleTables.Table use IsIn };
 
-use crate::parts::{Built, item_bits, item_of, part_at};
-use crate::scalars::{Statics, is_same_scalar};
-use mir::{Constant, Generics, IntTy, List, Local, Operand, Place, Rvalue, Ty};
-use std::collections::{HashMap, HashSet};
+use crate::bodies::fold_body;
+use crate::pointers::Own;
+use crate::scalars::{Statics, statics, statics_among};
+use crate::steady::{spares_first, steady_in};
+use crate::whole::Uses;
+use base::ItemId;
+use codegen::{Named, Unit};
+use mir::{Body, Entry, Function, PackedDeclaration, PackedFunction, Preorder, Rvalue, Statement};
+use pool::Pool;
+use std::collections::HashSet;
 
-/// The static's id, by the local.
-pub(crate) type Pointers = HashMap<u64, u64>;
-
-/// What a function's body is folded with.
-#[derive(Drop)]
-pub(crate) struct Own<'a> {
-    pub(crate) generics: Generics<'a>,
-    /// The locals that point into one static whenever they have a value.
-    pub(crate) steady: Pointers,
-    pub(crate) whole: HashSet<u64>,
+pub fn fold_loads(units: &[Unit], pool: &Pool) -> Vec<Unit>
+    ensures { AreFolded units.now result }
+{
+    fold_with(units, &Uses::at_last(), pool)
 }
 
-pub(crate) fn points_to(local: Local, pointers: &Pointers, own: &Own<'_>) -> Option<u64>
-    ensures { IfSome result λ id. seen_by pointers.now own.now local ≡ some id }
+/// `inlined` has the ids of the functions that are yet to be inlined. It may be any set.
+pub fn fold_loads_before(units: &[Unit], inlined: HashSet<u64>, pool: &Pool) -> Vec<Unit>
+    ensures { AreFolded units.now result }
 {
-    match pointers.get(&(local as u64)) {
-        Some(id) => Some(*id),
-        None => Some(*own.steady.get(&(local as u64))?),
+    fold_with(units, &Uses::of(units, inlined), pool)
+}
+
+fn fold_with(units: &[Unit], uses: &Uses, pool: &Pool) -> Vec<Unit>
+    ensures { AreFolded units.now result }
+{
+    let statics = statics(units);
+    let mut folded = Vec::with_capacity(units.len());
+    for unit in units {
+        folded.push(Unit::new(
+            fold_in_pool(unit.functions(), &statics, uses, pool),
+            copy_declarations(unit.declarations()),
+        ));
     }
+    folded
 }
 
-pub(crate) fn no_pointers() -> Pointers
-    ensures { known_in result ≡ nothing }
-{
-    HashMap::new()
-}
-
-/// The static that its value points to.
-pub(crate) fn pointee(
-    rvalue: &Rvalue<'_>,
-    pointers: &Pointers,
+fn fold_in_pool(
+    functions: &[Named<PackedFunction>],
     statics: &Statics<'_>,
-    own: &Own<'_>,
-) -> Option<u64>
+    uses: &Uses,
+    pool: &Pool,
+) -> Vec<Named<PackedFunction>>
+    ensures { AreReplacedWith statics.now functions.now result }
+{
+    pool.map(
+        functions,
+        |named: &Named<PackedFunction>| -> Named<PackedFunction>
+            ensures { IsReplacedWith statics.now named.now result }
+        { fold_item(named, statics, uses) },
+    )
+}
+
+/// The same for one crate's functions, which see these declarations.
+pub fn fold_loads_beside(
+    functions: &[Named<PackedFunction>],
+    seen: &[&PackedDeclaration],
+) -> Vec<Named<PackedFunction>>
     ensures {
-        IfSome result λ id. found_by (seen_by pointers.now own.now) (rvalue_of rvalue.now) ≡ some id
+        (statics : List Syntax.Static)
+        → ((it : _) → IsIn it seen.now → IsAmong it.now statics)
+        → EachBy (IsReplaced statics) functions.now result
     }
 {
-    match rvalue {
-        Rvalue::StaticPointer(id) if statics.read_only.contains_key(&id.to_bits()) => Some(
-            id.to_bits(),
-        ),
-        Rvalue::Operand(Operand::Copy(other)) => points_to(*other, pointers, own),
-        _ => None,
+    fold_functions(functions, &statics_among(seen), &Uses::at_last())
+}
+
+fn fold_functions(
+    functions: &[Named<PackedFunction>],
+    statics: &Statics<'_>,
+    uses: &Uses,
+) -> Vec<Named<PackedFunction>>
+    ensures { AreReplacedWith statics.now functions.now result }
+{
+    let mut folded = Vec::with_capacity(functions.len());
+    for named in functions {
+        folded.push(fold_item(named, statics, uses));
+    }
+    folded
+}
+
+fn fold_item(
+    named: &Named<PackedFunction>,
+    statics: &Statics<'_>,
+    uses: &Uses,
+) -> Named<PackedFunction>
+    ensures { IsReplacedWith statics.now named.now result }
+{
+    let (id, name) = (named.id(), named.name().clone());
+    match fold_function(id, named.item().get(), statics, uses) {
+        Some(folded) => Named::new(id, name, folded),
+        None => Named::new(id, name, named.item().clone()),
     }
 }
 
-pub(crate) fn note(pointers: &mut Pointers, target: Local, found: Option<u64>)
-    ensures {
-        (seen : Known) (rvalue : Syntax.Rvalue)
-        → IfSome found (λ id. found_by seen rvalue ≡ some id)
-        → Follows seen (known_in pointers.old) target rvalue (known_in pointers.new)
-    }
+/// `None` for a function that stays as it is.
+fn fold_function(
+    id: ItemId,
+    function: Function<'_>,
+    statics: &Statics<'_>,
+    uses: &Uses,
+) -> Option<PackedFunction>
+    ensures { IfSome result (IsFunctionFoldedWith statics.now function) }
 {
-    let key = target as u64;
-    match found {
-        Some(id) => {
-            pointers.insert(key, id);
+    let Entry::Start = &function.entry else {
+        return None;
+    };
+    if !names_one(function.body.clone(), statics) {
+        return None;
+    }
+
+    let parameters = function.parameters.len();
+    let steady = steady_in(function.body.clone(), parameters, statics);
+    if !spares_first(&steady, parameters) {
+        return None;
+    }
+    let own = Own {
+        generics: function.generics,
+        steady,
+        whole: uses.kept_whole(id.to_bits(), function.body.clone()),
+    };
+    let body = fold_body(function.body, statics, &own)?;
+    let folded = Function {
+        generics: own.generics,
+        parameters: function.parameters,
+        result: function.result,
+        variables: function.variables,
+        entry: Entry::Start,
+        body: body.as_body(),
+    };
+    Some(PackedFunction::new(&folded))
+}
+
+fn names_one(body: Body<'_>, statics: &Statics<'_>) -> bool {
+    let mut walk = Preorder::new(body, ());
+    while let Some(statement) = &walk.next_untagged() {
+        if let Statement::Assign(_, Rvalue::StaticPointer(id)) = statement
+            && statics.read_only.contains_key(&id.to_bits())
+        {
+            return true;
         }
-        None => {
-            pointers.remove(&key);
-        }
+        walk.enter(statement, ());
     }
+    false
 }
 
-pub(crate) fn fold<'a>(
-    rvalue: Rvalue<'a>,
-    built: &'a Option<Built>,
-    pointers: &Pointers,
-    statics: &Statics<'_>,
-    own: &Own<'_>,
-) -> Rvalue<'a>
-    requires {
-        IfSome built.now λ it.
-          FoldsWith statics.now own.now
-            (seen_by pointers.now own.now)
-            (rvalue_of rvalue)
-            (Syntax.construct (ty_of it.ty) it.variant (map operand_of it.fields))
-    }
-    ensures {
-        FoldsWith statics.now own.now
-          (seen_by pointers.now own.now)
-          (rvalue_of rvalue)
-          (rvalue_of result)
-    }
+fn copy_declarations(items: &[Named<PackedDeclaration>]) -> Vec<Named<PackedDeclaration>>
+    ensures { result ≡ items.now }
 {
-    if let Some(value) = value_read(&rvalue, pointers, statics, own) {
-        return Rvalue::Operand(value);
+    let mut copies = Vec::with_capacity(items.len());
+    for it in items {
+        copies.push(Named::new(it.id(), it.name().clone(), it.item().clone()));
     }
-    match built {
-        Some(it) => Rvalue::Construct(it.ty, it.variant, List::new(&it.fields)),
-        None => rvalue,
-    }
-}
-
-fn value_read(
-    rvalue: &Rvalue<'_>,
-    pointers: &Pointers,
-    statics: &Statics<'_>,
-    own: &Own<'_>,
-) -> Option<Operand>
-    ensures {
-        IfSome result λ it.
-          FoldsWith statics.now own.now
-            (seen_by pointers.now own.now)
-            (rvalue_of rvalue.now)
-            (rvalue_of (Rvalue_variants_.Operand it))
-    }
-{
-    match rvalue {
-        Rvalue::Load(place) => match scalar_loaded(place, pointers, statics, own) {
-            Some(value) => Some(value),
-            None => inner_loaded(place, pointers, statics, own),
-        },
-        Rvalue::VariantAt(place) => variant_read(place, pointers, statics, own),
-        _ => None,
-    }
-}
-
-/// All of a scalar, which a generic function may load too.
-fn scalar_loaded(
-    place: &Place<'_>,
-    pointers: &Pointers,
-    statics: &Statics<'_>,
-    own: &Own<'_>,
-) -> Option<Operand>
-    ensures {
-        IfSome result λ it.
-          FoldsWith statics.now own.now
-            (seen_by pointers.now own.now)
-            (Syntax.load (place_of place.now))
-            (rvalue_of (Rvalue_variants_.Operand it))
-    }
-{
-    let Operand::Copy(pointer) = place.pointer else {
-        return None;
-    };
-    if place.projections.len() != 0 {
-        return None;
-    }
-    let id = points_to(pointer, pointers, own)?;
-    let scalar = statics.scalars.get(&id)?;
-    if !is_same_scalar(place.ty, scalar.ty) {
-        return None;
-    }
-    Some(Operand::constant(scalar.ty, scalar.bits))
-}
-
-fn inner_loaded(
-    place: &Place<'_>,
-    pointers: &Pointers,
-    statics: &Statics<'_>,
-    own: &Own<'_>,
-) -> Option<Operand>
-    ensures {
-        IfSome result λ it.
-          FoldsWith statics.now own.now
-            (seen_by pointers.now own.now)
-            (Syntax.load (place_of place.now))
-            (rvalue_of (Rvalue_variants_.Operand it))
-    }
-{
-    let Some(at) = item_of(place) else {
-        return part_loaded(place, pointers, statics, own);
-    };
-    let bits = item_bits(at, place.ty, pointers, statics, own)?;
-    Some(Operand::constant(place.ty, bits))
-}
-
-fn part_loaded(
-    place: &Place<'_>,
-    pointers: &Pointers,
-    statics: &Statics<'_>,
-    own: &Own<'_>,
-) -> Option<Operand>
-    ensures {
-        IfSome result λ it.
-          FoldsWith statics.now own.now
-            (seen_by pointers.now own.now)
-            (Syntax.load (place_of place.now))
-            (rvalue_of (Rvalue_variants_.Operand it))
-    }
-{
-    let Constant::Scalar(ty, bits) = part_at(place, pointers, statics, own)? else {
-        return None;
-    };
-    if !is_same_scalar(ty, ty) {
-        return None;
-    }
-    Some(Operand::constant(ty, bits))
-}
-
-fn variant_read(
-    place: &Place<'_>,
-    pointers: &Pointers,
-    statics: &Statics<'_>,
-    own: &Own<'_>,
-) -> Option<Operand>
-    ensures {
-        IfSome result λ it.
-          FoldsWith statics.now own.now
-            (seen_by pointers.now own.now)
-            (Syntax.variant_at (place_of place.now))
-            (rvalue_of (Rvalue_variants_.Operand it))
-    }
-{
-    let Constant::Aggregate(_, variant, _) = part_at(place, pointers, statics, own)? else {
-        return None;
-    };
-    Some(Operand::Constant(Ty::Int(IntTy::U32), variant as u64))
+    copies
 }

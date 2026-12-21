@@ -1,303 +1,340 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The model's decoder reads our bytes as the instruction.
+-- A form is proved by running the lines of the model's decoder on it.
+--
+-- This is adapted from `View.antt` and `Check.antt` in the optimizing backend's encoder, which has
+-- VEX alone.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.assembly_theory.specs.Direct use vector_instr, wide_instr
-from Rattle.assembly_theory.specs.Features use FEATURES
-from Rattle.assembly_theory.specs.Lemmas.Direct.Evex use
-    Counts, checked, claim, computes, is_evex, is_readable
-from Rattle.assembly_theory.specs.Lemmas.Numbers use number-lt
-from Rattle.assembly_theory.specs.Translation use is_lacking
-from Rattle.parts.specs.Lemmas.Check use
-    Claim, Holds, Listed, all1, all2, below, bools, each, holds, over
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+use Rattle.assembly_theory.specs.Lemmas.Direct.Addresses
+from Rattle.assembly_theory.specs.Lemmas.Encodes use is_real, is_real_mem, laid-eq, to_prefix
+from Rattle.assembly_theory.specs.Lemmas.Numbers use is_less, number-lt
+from Rattle.assembly_theory.specs.Translation use to_mem, to_rm
+from Rattle.parts.specs.Lay use lay, lay_tail
+from Rattle.parts.specs.Lemmas.Check use Claim, Holds
+from Rattle.parts.specs.Lemmas.Constants use constant, nothing, u8
+from Rattle.parts.specs.Lemmas.Head use head_ok
+from Rattle.parts.specs.Lemmas.Length use lay-Puts
+from Rattle.parts.specs.Lemmas.ModRm use low_field, middle_field, top_field
+use Rattle.parts.specs.Lemmas.View as Vex
+from Rattle.parts.specs.Spells use Real
+from Rattle.parts.types use Operands, Parts, Trailer
 from Rattle.x64.specs.Needs use Has
-from Rattle.x64.specs.Operand use byte
-from Rattle.x86_processor.specs.Subset use AVX512
-from RattleAssembly.Bytes use bytes_of
-use RattleAssembly.Floats as F
-from RattleAssembly.Forms use vector_exists, vector_form, wide_exists, wide_form, wide_opcode
-from RattleAssembly.Operands use Address, Shift, Width, left, right, right_signed, width32, width64
-from RattleAssembly.Scalar use of_trailing_zeros
-from RattleAssembly.State use Size, size16, size32, size64, size8
-use RattleAssembly.Vector as V
-use RattleAssembly.Wide as W
-from RattleIeee.Arithmetic use ties_away
+from Rattle.x64.specs.Operand use addr, byte
+from Rattle.x64.specs.Valid use RealRm
+from RattleAssembly.Bytes use
+    Form, Place, Prefix, bit, bytes_of, direct, evex, far_extensions, far_operand_bytes,
+    index_number, indirect, prefix_code, three_fields, vex
+from RattleAssembly.Forms use is_address
+from RattleAssembly.State use Register, Size, number
+from RattleLemmas.Widths use of_bool
 from RattleX86Decoding.Decoding use Decodes
-from X86.Config.Config use CpuModel
-from X86.Std.List use range'
-from native.Bool use leb, ltb
+from RattleX86Decoding.Encoded use Encoded, IsReadable, NamesOperand, NamesReg, with_limits
+from RattleX86Decoding.Fields use Immediate, IsEncodedBy, Operand, after_opcode
+from RattleX86Decoding.Heads use IsPlain, head_of_evex, parse_head
+from RattleX86Decoding.Proofs.Evex use parse_evex
+from RattleX86Decoding.Proofs.Simulation use
+    IsReadable-with_limits, decodes_as_encoded, simulate_encoded, simulation
+from RattleX86Decoding.Readers use everywhere, unknown
+from X86.Base.Bits use Byte
+from X86.Config.Config use CpuModel, CpuModel-has
+from X86.Config.Feature use Feature, avx512f
+from X86.Decode.Head use Head, empty
+from X86.Syntax.Instr use Instr
+from native.Bool use eqb, leb, ltb
+from native.List use length
 from std.Bool use Bool, false, true, ◌&&◌
-from std.List use [], map, ◌∷◌
-from std.Path use refl, ◌≡◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev of_kinds : (first second last : ℕ) → Counts
-of_kinds first second last = record { first = first; second = second; last = last }
+-- How many registers there are of the kind that each operand names.
+pub record Counts : Type 0 where
+  pub first : ℕ
+  pub second : ℕ
+  pub last : ℕ
 
-abbrev counts : W.Wide → Counts
-counts (W.broadcast_general _ _ _) = of_kinds 32 32 16
-counts (W.compare _ _ _ _ _ _) = of_kinds 8 32 32
-counts (W.compare_floats _ _ _ _ _) = of_kinds 8 32 32
-counts (W.overlap _ _ _ _) = of_kinds 8 32 32
-counts (W.signs _ _ _) = of_kinds 8 32 32
-counts (W.spread _ _ _) = of_kinds 32 32 8
-counts (W.to_mask _ _) = of_kinds 8 8 16
-counts (W.from_mask _ _) = of_kinds 16 8 8
-counts (W.on_masks _ _ _ _) = of_kinds 8 8 8
-counts (W.shift_mask _ _ _ _) = of_kinds 8 8 8
-counts (W.test_masks _ _) = of_kinds 8 8 8
-counts _ = of_kinds 32 32 32
+abbrev pub is_within : ℕ → Place → Bool
+is_within count (direct r) = ltb r count
+is_within count (indirect a) = ltb 0 count && is_address a
 
-has_map : (o : V.OnIntegers) (size : Size)
-    → ltb 0 (wide_opcode o size) ≡ true
-    → leb 0x100 (wide_opcode o size) && ltb (wide_opcode o size) 0x400 ≡ true
-has_map V.sum _ _given = grind_qf
-has_map _ _ _given = grind_qf
+abbrev pub are_within : Counts → (r second : ℕ) → Place → Bool
+are_within counts r second place =
+    ltb r counts.first && ltb second counts.second && is_within counts.last place
 
-can_read : (it : W.Wide) → wide_exists it ≡ true → is_readable (counts it) (wide_form it) ≡ true
-can_read (W.integers o size _ _ _) _given = grind_qf (has_map o size)
-can_read (W.broadcast_general _ _ r) _given = grind_qf (number-lt r)
-can_read (W.to_mask _ r) _given = grind_qf (number-lt r)
-can_read (W.from_mask r _) _given = grind_qf (number-lt r)
-can_read _ _given = grind_qf
+abbrev pub are_at_most : ℕ → Counts → Bool
+are_at_most n counts = leb counts.first n && leb counts.second n && leb counts.last n
 
-can_read_vector : (it : V.Vector)
-    → is_lacking it ≡ true
-    → vector_exists it ≡ true
-    → is_readable (of_kinds 16 16 16) (vector_form it) ≡ true
-can_read_vector (V.floats F.sum _ _ _ _ _) _ _given = grind_qf
-can_read_vector _ _lacks _given = grind_qf
+abbrev pub is_readable : Counts → Form → Bool
+is_readable counts (evex _ _ opcode r second mask place last) =
+    (leb 0x100 opcode && ltb opcode 0x400 && ltb mask 16 && ltb (length last) 2)
+    && are_at_most 32 counts
+    && are_within counts r second place
+is_readable counts (vex _ _ _ opcode r second place last) =
+    (leb 0x100 opcode && ltb opcode 0x400 && ltb (length last) 2)
+    && are_at_most 16 counts
+    && are_within counts r second place
+is_readable _ _ = false
 
--- ## All the cases of an operation at once
+-- ## What the decoder sees
 
-instance abbrev sizes : Listed Size
-sizes = record {
-  all = [ size8, size16, size32, size64 ];
-  same = hlevel;
-  has = elim [ size8 ↦ refl | _ ↦ refl ];
+abbrev pub index_bit : Place → ℕ
+index_bit (direct r) = r / 16
+index_bit (indirect a) = index_number a.index / 8
+
+abbrev pub base_bit : Place → ℕ
+base_bit (direct r) = r % 16 / 8
+base_bit (indirect a) = number a.base / 8
+
+abbrev pub trailing : List ℕ → Immediate
+trailing [] = constant false 0 0 0
+trailing (n ∷ _) = constant false 8 8 n
+
+abbrev pub trailer : List ℕ → Trailer
+trailer [] = Trailer.None
+trailer (n ∷ _) = Trailer.One n
+
+pub first : ℕ → Place → Byte
+first r (direct other) = byte (three_fields 3 r other)
+first r (indirect a) = Addresses.first r a
+
+pub after : ℕ → Place → List ℕ → List Byte
+after _ (direct _) rest = map byte rest
+after r (indirect a) rest = Addresses.after r a rest
+
+abbrev pub operand : Head → ℕ → Place → Operand
+operand _ _ (direct other) = Operand.in_register other
+operand h r (indirect a) = Operand.in_memory (Addresses.parts r a h) (addr (to_mem a))
+
+index_number-lt : (index : Option (Register × Size)) → index_number index < 16
+index_number-lt none = omega
+index_number-lt (some it) = number-lt it.0
+
+has_bits : (r : ℕ) (place : Place)
+    → is_within 32 place ≡ true
+    → index_bit place < 2
+      × base_bit place < 2
+      × (far_extensions r place ≡ r % 16 / 8 * 4 + index_bit place * 2 + base_bit place)
+has_bits _ (direct _) is_valid = (omega (is_less is_valid), omega, refl)
+has_bits _ (indirect a) _ = (omega (index_number-lt a.index), omega (number-lt a.base), refl)
+
+is_laid : (r : ℕ) (place : Place) (rest : List ℕ)
+    → (map byte (far_operand_bytes r place ++ rest) ≡ first r place ∷ after r place rest)
+      × length (after r place rest) ≤ 5 + length (map byte rest)
+unfolding first after
+is_laid _ (direct _) _ = (refl, omega)
+is_laid r (indirect a) rest = (Addresses.is_laid r a rest, Addresses.is_short r a rest)
+
+is_spelled : (last : List ℕ)
+    → length last < 2
+    → IsEncodedBy (trailing last) (map byte last)
+      × length (map byte last) < 2
+      × (lay_tail (trailer last) [] ≡ last)
+is_spelled [] _ = (nothing, omega, refl)
+is_spelled [ n ] _ = (u8 n, omega, refl)
+is_spelled (_ ∷ _ ∷ _) _long = absurd omega
+
+mod _ (c : CpuModel) (apx : Bool) (features : List Feature) (counts : Counts) (prefix : Prefix)
+    (is_wide : Bool) (opcode r second mask : ℕ) (last : List ℕ) where
+  abbrev pub head : Place → Head
+  head place =
+      head_of_evex (opcode / 256) is_wide (r % 16 / 8 * 8 + r / 16 * 16) (index_bit place * 8)
+        (base_bit place * 8) (second % 16) (second / 16 * 16) (prefix_code prefix) 2 (mask % 8)
+        (eqb (mask / 8) 1) (byte (opcode % 256))
+
+  abbrev pub view : Place → Encoded
+  view place = record {
+    fields = record {
+      cpu = c;
+      has_apx = apx;
+      features = features;
+      head = head place;
+      reg = r;
+      operand = operand (head place) r place;
+      is_reg_low = false;
+      is_operand_low = false;
+      immediate = trailing last;
+      modrm = first r place;
+      after_modrm = after r place last;
+      immediate_bytes = map byte last;
+    };
+    vvvv = second;
+    reg_limit = counts.first;
+    vvvv_limit = counts.second;
+    operand_limit = counts.last;
+    is_never_scaled = true;
+  }
+
+  abbrev CanRead : Place → Type 0
+  CanRead place = is_readable counts (evex prefix is_wide opcode r second mask place last) ≡ true
+
+  is_plain : (place : Place) → IsPlain (head place)
+  unfolding empty
+  is_plain _ = grind_qf
+
+  names : (place : Place)
+      → CanRead place
+      → NamesReg (view place) × NamesOperand (view place) (operand (head place) r place)
+  unfolding first after empty
+  names (direct other) _given =
+      grind_qf (top_field 3 r other omega, middle_field 3 r other, low_field 3 r other)
+  names (indirect a) is_valid =
+      let fields = Addresses.has_fields r a in
+      (grind_qf, (omega only fields.0,
+        λ tuple unused _.
+          Addresses.reads_address r a _ c apx (is_plain (indirect a)) tuple unused last
+            (grind_qf only is_valid) refl refl refl))
+
+  valid : (place : Place) → CanRead place → Has c features → IsReadable (view place)
+  valid place is_valid has = record {
+    features = has;
+    head = is_plain place;
+    vvvv = (omega, grind_qf only is_valid);
+    reg = λ _. (names place is_valid).0;
+    operand = (names place is_valid).1;
+    immediate = (is_spelled last (grind_qf only is_valid)).0;
+  }
+
+  after_head :
+      (place : Place) → after_opcode (view place).fields ≡ first r place ∷ after r place last
+  after_head (direct _) = refl
+  after_head (indirect _) = refl
+
+  reads_head : (place : Place)
+      → CanRead place
+      → CpuModel-has c avx512f ≡ true
+      → parse_head c apx 15 empty
+          (map byte (bytes_of (evex prefix is_wide opcode r second mask place last)))
+        ≡ some (head place, after_opcode (view place).fields)
+  reads_head place is_valid has =
+      let bits = has_bits r place (grind_qf only is_valid) in
+      let same_bit : bit is_wide ≡ of_bool is_wide = grind_qf only in
+      rw (after_head place, bits.2, same_bit, ← (is_laid r place last).0)
+        (parse_evex c apx 14 _ _ (r % 16 / 8) (index_bit place) (base_bit place) (r / 16)
+          (opcode / 256) is_wide (second % 16) (prefix_code prefix) (mask / 8) 2 (second / 16)
+          (mask % 8) has (grind_qf only (is_valid, bits.0, bits.1)) (grind_qf only is_valid)
+          (grind_qf only) (grind_qf only is_valid))
+
+-- ## Checking a form
+
+abbrev pub known : Counts → List ℕ → Vex.Known
+known counts last = record {
+  regMax = counts.first;
+  rmMax = counts.last;
+  vvMax = counts.second;
+  lowReg = false;
+  lowRm = false;
+  constant = trailing last;
 }
 
-instance abbrev widths : Listed Width
-widths = record {
-  all = [ width32, width64 ];
-  same = hlevel;
-  has = elim [ width32 ↦ refl | _ ↦ refl ];
+abbrev pub vex_parts :
+    Prefix → (is_long is_wide : Bool) (opcode r second : ℕ) → Place → List ℕ → Parts
+vex_parts prefix is_long is_wide opcode r second place last = record {
+  prefix = to_prefix prefix;
+  force_rex = false;
+  rex_w = is_wide;
+  opcode = 0xc000 + opcode;
+  operands = Operands.Vex r second is_long (to_rm place);
+  tail = trailer last;
 }
 
-instance abbrev shifts : Listed Shift
-shifts = record {
-  all = [ left, right, right_signed ];
-  same = hlevel;
-  has = elim [ left ↦ refl | _ ↦ refl ];
-}
+-- What the decoder reads, and what it should. A form with no opcode claims nothing.
+abbrev pub reading : (opcode : ℕ) → Encoded → Instr → Claim
+reading opcode seen it = elim (eqb opcode 0) [
+  | true ↦ (unknown, unknown)
+  | false ↦ let read = simulate_encoded seen in (read, everywhere it read)
+]
 
-instance abbrev orders : Listed W.Order
-orders = record {
-  all = [ W.same, W.different, W.before, W.not_after, W.not_before, W.after ];
-  same = hlevel;
-  has = elim [ W.same ↦ refl | _ ↦ refl ];
-}
+unfoldable pub claim : CpuModel → Bool → List Feature → Counts → Form → Instr → Claim
+claim c apx features counts (evex prefix is_wide opcode r second mask place last) =
+    reading opcode (view c apx features counts prefix is_wide opcode r second mask last place)
+claim c apx features counts (vex prefix is_long is_wide opcode r second place last) =
+    reading opcode (
+      with_limits counts.first counts.second counts.last (
+        Vex.view c apx features (known counts last)
+          (vex_parts prefix is_long is_wide opcode r second place last)))
+claim _ _ _ _ _ = λ _. (unknown, unknown)
 
-instance abbrev on_integers : Listed V.OnIntegers
-on_integers = record {
-  all = [ V.sum, V.difference, V.product, V.product_of_halves, V.clamped_sum, V.clamped_difference,
-      V.least false, V.least true, V.greatest false, V.greatest true, V.are_equal, V.is_greater,
-      V.both_bits, V.only_second_bits, V.any_bits, V.differing_bits, V.shifted_by left,
-      V.shifted_by right, V.shifted_by right_signed, V.high_product, V.byte_distances,
-      V.signed_products, V.byte_products ];
-  same = hlevel;
-  has = elim [ V.least true ↦ refl | V.greatest true ↦ refl | V.shifted_by left ↦ refl | _ ↦ refl ];
-}
+unfoldable pub computes : Unit {0}
+unfolding claim simulation
+computes = tt
 
-instance abbrev roles : Listed F.Roles
-roles = record {
-  all = [ F.roles132, F.roles213, F.roles231 ];
-  same = hlevel;
-  has = elim [ F.roles132 ↦ refl | _ ↦ refl ];
-}
+abbrev pub is_evex : Form → Bool
+is_evex (evex _ _ _ _ _ _ _ _) = true
+is_evex _ = false
 
-instance abbrev tests : Listed F.Test
-tests = record {
-  all = [ F.equal, F.less, F.at_most, F.not_equal, F.not_less, F.not_at_most ];
-  same = hlevel;
-  has = elim [ F.equal ↦ refl | _ ↦ refl ];
-}
+length-map : (all : List ℕ) → length (map byte all) ≡ length all
+length-map [] = refl
+length-map (_ ∷ rest) = omega (length-map rest)
 
-mod _ (c : CpuModel) (apx : Bool) where
-  abbrev at : W.Wide → Claim
-  at it = claim c apx AVX512 (counts it) (wide_form it) (wide_instr it)
+pub is_near : (count : ℕ) (place : Place)
+    → leb count 16 && is_within count place ≡ true
+    → (is_real place ≡ true)
+      × RealRm (to_rm place)
+      × Vex.rm_of (Vex.place_rm (to_rm place)) < count
+      × ((k : Immediate) → Vex.Distance (Vex.place_rm (to_rm place)) k)
+is_near _ (direct _) _given = (grind_qf, grind_qf, grind_qf, λ _. tt)
+is_near _ (indirect a) _given = (grind_qf, is_real_mem a grind_qf, grind_qf, λ _. tt)
 
-  abbrev FromBoth : (V.Source → Claim) → Type 0
-  FromBoth f = ((n : ℕ) → Holds (f (V.vreg n))) × ((a : Address) → Holds (f (V.vaddress a)))
-
-  from_either : (f : V.Source → Claim) (b : V.Source) → FromBoth f → Holds (f b)
-  from_either _ (V.vreg n) both = both.0 n
-  from_either _ (V.vaddress a) both = both.1 a
-
-  from0 : (f : V.Source → W.Wide) (b : V.Source) → FromBoth (λ x. at (f x)) → Holds (at (f b))
-  from0 f = from_either λ x. at (f x)
-
-  from1 : {A : Type 0} ⦃l : Listed A⦄ (f : A → V.Source → W.Wide) (k : A) (b : V.Source)
-      → FromBoth (λ x. each ⦃l = l⦄ λ i. at (f i x))
-      → Holds (at (f k b))
-  from1 ⦃l⦄ f k b both =
-      all1 ⦃l = l⦄ (λ i. at (f i b)) (from_either (λ x. each ⦃l = l⦄ λ i. at (f i x)) b both) k
-
-  from2 :
-      {A : Type 0} ⦃l : Listed A⦄ (f : A → Size → V.Source → W.Wide) (k : A) (size : Size)
-      (b : V.Source)
-      → FromBoth (λ x. each ⦃l = l⦄ λ i. each λ z. at (f i z x))
-      → Holds (at (f k size b))
-  from2 ⦃l⦄ f k size b both =
-      all2 ⦃l = l⦄ (λ i z. at (f i z b))
-        (from_either (λ x. each ⦃l = l⦄ λ i. each λ z. at (f i z x)) b both) k size
-
-  under_mask : (f : Size → ℕ → W.Wide) (size : Size) (mask : ℕ)
-      → ltb 0 mask && ltb mask 8 ≡ true
-      → Holds (over (range' 0 7) λ k. each λ z. at (f z (suc k)))
-      → Holds (at (f size mask))
-  under_mask _ _ zero never _ = absurd (cc only never)
-  under_mask f size (suc mask) is_valid all =
-      let few : mask < 7 = grind_qf only is_valid in
-      all1 (λ z. at (f z (suc mask))) (below 7 (λ k. each λ z. at (f z (suc k))) all mask few) size
-
-  by_width : (f : Width → V.Source → Claim) (w : Width) (b : V.Source)
-      → FromBoth (λ x. each λ z. f z x)
-      → Holds (f w b)
-  by_width f w b both = all1 (λ z. f z b) (from_either (λ x. each λ z. f z x) b both) w
-
-  on_tests : (f : F.Test → Width → V.Source → Claim) (t : F.Test) (w : Width) (b : V.Source)
-      → FromBoth (λ x. each λ z. each λ i. f i z x)
-      → Holds (f t w b)
-  on_tests f t w b both = all1 (λ i. f i w b) (by_width (λ z x. each λ i. f i z x) w b both) t
-
-  on_fused :
-      (f : F.OnFloats → Width → V.Source → Claim) (p t : Bool) (order : F.Roles) (w : Width)
-      (b : V.Source)
-      → FromBoth (λ x. each λ z. each λ i. each λ j. each λ k. f (F.fused i j k) z x)
-      → Holds (f (F.fused p t order) w b)
-  on_fused f p t order w b both =
-      all1 (λ k. f (F.fused p t k) w b)
-        (all2 (λ i j. each λ k. f (F.fused i j k) w b)
-          (by_width (λ z x. each λ i. each λ j. each λ k. f (F.fused i j k) z x) w b both) p t)
-        order
-
-  abbrev near : V.Vector → Claim
-  near it = claim c apx FEATURES (of_kinds 16 16 16) (vector_form it) (vector_instr it)
-
-  vector_is_read :
-      (it : V.Vector) → is_lacking it ≡ true → vector_exists it ≡ true → Holds (near it)
-  unfolding computes
-  vector_is_read (V.floats _ _ V.bits512 _ _ _) _ never = absurd (cc only never)
-  vector_is_read (V.floats (F.test t) w length to a b) _ _ =
-      on_tests (λ i z x. near (V.floats (F.test i) z length to a x)) t w b
-        (λ _. holds refl, λ _. holds refl)
-  vector_is_read (V.floats (F.fused p t order) w length to a b) _ _ =
-      on_fused (λ o z x. near (V.floats o z length to a x)) p t order w b
-        (λ _. holds refl, λ _. holds refl)
-  vector_is_read (V.floats o w length to a b) _ _ =
-      by_width (λ z x. near (V.floats o z length to a x)) w b (λ _. holds refl, λ _. holds refl)
-  vector_is_read (V.of_floats _ _ V.bits512 _ _) _ never = absurd (cc only never)
-  vector_is_read (V.of_floats (F.whole ties_away) _ _ _ _) _ never = absurd (cc only never)
-  vector_is_read (V.of_floats o w length to b) _ _ =
-      by_width (λ z x. near (V.of_floats o z length to x)) w b (λ _. holds refl, λ _. holds refl)
-  vector_is_read (V.blend _ V.bits512 _ _ _ _) _ never = absurd (cc only never)
-  vector_is_read (V.blend w length to a b by) _ is_valid =
-      below 16 (λ k. near (V.blend w length to a b k))
-        (by_width (λ z x. over (range' 0 16) λ k. near (V.blend z length to a x k)) w b
-          (λ _. holds refl, λ _. holds refl))
-        by (grind_qf only is_valid)
-  vector_is_read (V.permute_by to a b) _ _ =
-      from_either (λ x. near (V.permute_by to a x)) b (λ _. holds refl, λ _. holds refl)
-  vector_is_read _ never _ = absurd (cc only never)
-
-  is_read : (it : W.Wide) → wide_exists it ≡ true → Holds (at it)
-  unfolding computes
-  is_read (W.copy to b) _ = from0 (W.copy to) b (λ _. holds refl, λ _. holds refl)
-  is_read (W.integers o size to a b) _ =
-      from2 (λ i z. W.integers i z to a) o size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.blocks (V.interleave is_high size) to a b) _ =
-      from2 (λ i z. W.blocks (V.interleave i z) to a) is_high size b
-        (λ _. holds refl, λ _. holds refl)
-  is_read (W.blocks (V.pack is_signed size) to a b) _ =
-      from2 (λ i z. W.blocks (V.pack i z) to a) is_signed size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.blocks o to a b) _ = from0 (W.blocks o to a) b (λ _. holds refl, λ _. holds refl)
-  is_read (W.shift_lanes o size to from count) _ =
-      all2 (λ i z. at (W.shift_lanes i z to from count)) (holds refl) o size
-  is_read (W.floats (F.test _) _ _ _ _) never = absurd (cc only never)
-  is_read (W.floats (F.fused p t order) w to a b) _ =
-      on_fused (λ o z x. at (W.floats o z to a x)) p t order w b (λ _. holds refl, λ _. holds refl)
-  is_read (W.floats o w to a b) _ =
-      from1 (λ z. W.floats o z to a) w b (λ _. holds refl, λ _. holds refl)
-  is_read (W.of_floats (F.whole ties_away) _ _ _) never = absurd (cc only never)
-  is_read (W.of_floats o w to b) _ =
-      from1 (λ z. W.of_floats o z to) w b (λ _. holds refl, λ _. holds refl)
-  is_read (W.compare_floats t w mask a b) _ =
-      on_tests (λ i z x. at (W.compare_floats i z mask a x)) t w b
-        (λ _. holds refl, λ _. holds refl)
-  is_read (W.add_byte_products to a b) _ =
-      from0 (W.add_byte_products to a) b (λ _. holds refl, λ _. holds refl)
-  is_read (W.ternary w to a b table) _ =
-      from1 (λ i x. W.ternary i to a x table) w b (λ _. holds refl, λ _. holds refl)
-  is_read (W.slide w to a b count) _ =
-      from1 (λ i x. W.slide i to a x count) w b (λ _. holds refl, λ _. holds refl)
-  is_read (W.pick_blocks to a b order) _ =
-      from0 (λ x. W.pick_blocks to a x order) b (λ _. holds refl, λ _. holds refl)
-  is_read (W.look_up size to a b) _ =
-      from1 (λ z. W.look_up z to a) size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.look_up_in_two size to a b) _ =
-      from1 (λ z. W.look_up_in_two z to a) size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.look_up_in_place size to a b) _ =
-      from1 (λ z. W.look_up_in_place z to a) size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.count_bits of_trailing_zeros _ _ _) never = absurd (cc only never)
-  is_read (W.count_bits o w to b) _ =
-      from1 (λ i. W.count_bits o i to) w b (λ _. holds refl, λ _. holds refl)
-  is_read (W.broadcast size to b) _ =
-      from1 (λ z. W.broadcast z to) size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.broadcast_general size to r) _ =
-      all1 (λ z. at (W.broadcast_general z to r)) (holds refl) size
-  is_read (W.widen _ size64 _ _) never = absurd (cc only never)
-  is_read (W.widen is_signed size to b) _ =
-      from1 (λ i. W.widen i size to) is_signed b (λ _. holds refl, λ _. holds refl)
-  is_read (W.shorten size64 _ _) never = absurd (cc only never)
-  is_read (W.half _ _ true) _ = holds refl
-  is_read (W.insert_block to a b index) _ =
-      from0 (λ x. W.insert_block to a x index) b (λ _. holds refl, λ _. holds refl)
-  is_read (W.compare o true size mask a b) _ =
-      from2 (λ i z. W.compare i true z mask a) o size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.compare o false size mask a b) _ =
-      from2 (λ i z. W.compare i false z mask a) o size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.overlap size mask a b) _ =
-      from1 (λ z. W.overlap z mask a) size b (λ _. holds refl, λ _. holds refl)
-  is_read (W.signs size8 _ _) _ = holds refl
-  is_read (W.spread size8 _ _) _ = holds refl
-  is_read (W.blend size to mask a b) is_valid =
-      under_mask (λ z k. W.blend z to k a b) size mask (grind_qf only is_valid) (holds refl)
-  is_read (W.compress size to mask from) is_valid =
-      under_mask (λ z k. W.compress z to k from) size mask (grind_qf only is_valid) (holds refl)
-  is_read (W.on_masks V.both_bits _ _ _) _ = holds refl
-  is_read (W.shift_mask left _ _ _) _ = holds refl
-  is_read _ _ = holds refl
-
-pub wide_decodes : (it : W.Wide)
-    → wide_exists it ≡ true
-    → (c : CpuModel) → Has c AVX512
-    → Decodes c (map byte (bytes_of (wide_form it))) (wide_instr it)
-wide_decodes it is_valid c has =
-    checked c AVX512 (counts it) (wide_form it) (wide_instr it) (λ apx. is_read c apx it is_valid)
-      (can_read it is_valid) has λ _. grind_qf only has
-
-is_not_evex : (it : V.Vector) → is_evex (vector_form it) ≡ false
-is_not_evex (V.copy _ _ (V.vreg _)) = refl
-is_not_evex _ = refl
-
-pub vector_decodes : (it : V.Vector)
-    → is_lacking it ≡ true
-    → vector_exists it ≡ true
-    → (c : CpuModel) → Has c FEATURES
-    → Decodes c (map byte (bytes_of (vector_form it))) (vector_instr it)
-vector_decodes it lacks is_valid c has =
-    checked c FEATURES (of_kinds 16 16 16) (vector_form it) (vector_instr it)
-      (λ apx. vector_is_read c apx it lacks is_valid) (can_read_vector it lacks is_valid) has
-      λ never. absurd (cc only (never, is_not_evex it))
+pub checked : (c : CpuModel) (features : List Feature) (counts : Counts) (form : Form) (it : Instr)
+    → ((apx : Bool) → Holds (claim c apx features counts form it))
+    → is_readable counts form ≡ true
+    → Has c features
+    → (is_evex form ≡ true → CpuModel-has c avx512f ≡ true)
+    → Decodes c (map byte (bytes_of form)) it
+unfolding claim empty
+checked c features counts (evex prefix is_wide opcode r second mask place last) it holds is_valid
+      has has_evex =
+    record {
+      out = λ apx.
+          let has_opcode : eqb opcode 0 ≡ false = grind_qf only is_valid in
+          let laid = is_laid r place last in
+          decodes_as_encoded _
+            (valid c apx features counts prefix is_wide opcode r second mask last place is_valid
+              has)
+            _ it
+            (omega only (ap length laid.0, laid.1, (is_spelled last (grind_qf only is_valid)).1))
+            (reads_head c apx features counts prefix is_wide opcode r second mask last place
+              is_valid (has_evex refl))
+            (rw has_opcode at (holds apx)).out;
+    }
+checked c features counts (vex prefix is_long is_wide opcode r second place last) it holds is_valid
+      has _ =
+    let has_opcode : eqb opcode 0 ≡ false = grind_qf only is_valid in
+    let parts = vex_parts prefix is_long is_wide opcode r second place last in
+    let spelled = is_spelled last (grind_qf only is_valid) in
+    let near = is_near counts.last place (grind_qf only is_valid) in
+    let same : lay parts [] ≡ bytes_of (vex prefix is_long is_wide opcode r second place last) =
+      rw spelled.2 (
+        laid-eq (vex prefix is_long is_wide opcode r second place last)
+          (grind_qf only (is_valid, near.0))) in
+    let real : Real parts.operands = (grind_qf only is_valid, grind_qf only is_valid, near.1) in
+    let knows : Vex.Knows (known counts last) parts = record {
+      bounds = record {
+        reg = grind_qf only is_valid;
+        rm = near.2;
+        vv = grind_qf only is_valid;
+        lowReg = λ never. absurd (cc only never);
+        lowRm = λ never. absurd (cc only never);
+        plain = λ never. absurd (cc only never);
+      };
+      spelt = rw spelled.2 spelled.0;
+      distance = near.3 _;
+    } in
+    subst (λ all. Decodes c (map byte all) it) same
+      (record {
+        out = λ apx.
+            let seen = Vex.view c apx features (known counts last) parts in
+            decodes_as_encoded _
+              (IsReadable-with_limits seen
+                (Vex.valid c apx features (known counts last) parts real knows has) _ _ _
+                (λ _. knows.bounds.reg) knows.bounds.vv (grind_qf only is_valid))
+              _ it (rw length-map (omega only ((lay-Puts parts (grind_qf only)).1 [])))
+              (head_ok c apx parts.prefix false is_wide parts.operands parts.opcode _ real
+                  (grind_qf only is_valid)
+                ∙ ap (λ rest. some (seen.head, rest))
+                    (sym (Vex.view_bytes c apx features (known counts last) parts)))
+              (rw has_opcode at (holds apx)).out;
+      })
+checked _ _ _ _ _ _ never _ _ = absurd (cc only never)

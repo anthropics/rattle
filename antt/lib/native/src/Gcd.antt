@@ -1,86 +1,39 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The greatest common divisor of two native numbers, and coprime numbers.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌∣◌, ◌≤◌
-from native.Nat use
-    div-mul_cancel, dvd-mod_iff, dvd-mul_left, dvd-mul_right, dvd-zero, dvd_of_mul-dvd-mul_right,
-    dvd_refl, eq-one_of_dvd-one, mul-dvd-mul_right, one-mul, pos_of_dvd_of_pos, ℕ_set
-from std.HLevel use Π_prop, →_prop
-from std.Logic use ◌↔◌
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+-- The integers as differences of native numbers (HoTT Book §6.10): pairs (a, b), read a − b, up to a + d ≡ c + b.
+-- The type and its operations are sealed. Use them by their laws, or open them all with `unfolding computes`.
+-- Under that line an instance at ℤ is one at `Quot`: where instances are looked up, open one term by `unfold … in`.
+-- Each class has a chosen member, (n, 0) or (0, n), and the operations keep to those, so closed terms compute at
+-- numerals of any size and `refl` proves their equations. `up x` and `down x` are the parts of the chosen member.
+-- A number is `of_nat n` or `neg_succ n`, in one way. `cases` goes by the two into any family, and under `computes`
+-- it computes at both, at variables too (Lean's constructors and `Int.rec`).
+-- `omega linear` proves linear inequalities and equations (`Examples`). It proves no goal that is a `⊎`: try `grind linear`.
+-- It does not read `sign`, `^` or `∣`, nor `/` and `%` without the set `division`. A product is a multiple to it if a factor
+-- is `of_nat n`, `neg_of_nat n` or `neg_succ n`, or if it is `of_nat n * x * y` or `x * (y * of_nat n)`.
+-- `simp ring_laws` multiplies out and sorts, and collects no like terms. `simp ring_laws (omega linear)` collects them
+-- where `omega` reads the products: it proves the formula for (x + y)², and not the one for (x + y)³.
+-- A law's name writes the order `≤` or `<`, but `le` or `lt` throughout if it stands between two names or is ℕ's.
+pub mod Bridge
+mod Defs
+mod Div
+pub mod Examples
+mod Order
+mod Parts
+mod Ring
+mod Universal
+unfoldable pub from Defs use ~_normalizer
+pub from Defs use *
+pub from Div use *
+pub from Order use *
+pub from Parts use *
+unfoldable pub from Ring use ℤ+_group
+pub from Ring use *
+unfoldable pub from Universal use completion, diff_ind, succ_equiv
+pub from Universal use *
 
--- Euclid's algorithm. `euclid k a b` takes at most k steps, and k = b is enough.
-abbrev pub euclid : ℕ → ℕ → ℕ → ℕ
-euclid zero a b = a
-euclid (suc k) a zero = a
-euclid (suc k) a (suc b) = euclid k (suc b) (a % suc b)
-
-unfoldable pub gcd : ℕ → ℕ → ℕ
-gcd a b = euclid b a b
-
-abbrev IsGcd : ℕ → ℕ → ℕ → Type 0
-IsGcd a b g = (g ∣ a) × (g ∣ b) × ((c : ℕ) → c ∣ a → c ∣ b → c ∣ g)
-
-euclid_lem : (k a b : ℕ) → b ≤ k → IsGcd a b (euclid k a b)
-euclid_lem zero a b h = (dvd_refl a, subst (λ n. a ∣ n) {y = b} omega (dvd-zero a), λ c p q. p)
-euclid_lem (suc k) a zero h = (dvd_refl a, dvd-zero a, λ c p q. p)
-euclid_lem (suc k) a (suc b) h =
-    let (p, q, r) = euclid_lem k (suc b) (a % suc b) omega in
-    ((dvd-mod_iff _ p).0 q, p, λ c s t. r c t ((dvd-mod_iff c t).1 s))
-
-gcd_lem : (a b : ℕ) → IsGcd a b (gcd a b)
-unfolding gcd
-gcd_lem a b = euclid_lem b a b omega
-
-pub gcd-dvd_left : (a b : ℕ) → gcd a b ∣ a
-gcd-dvd_left a b = (gcd_lem a b).0
-
-pub gcd-dvd_right : (a b : ℕ) → gcd a b ∣ b
-gcd-dvd_right a b = (gcd_lem a b).1
-
-pub dvd-gcd : (c a b : ℕ) → c ∣ a → c ∣ b → c ∣ gcd a b
-dvd-gcd c a b = (gcd_lem a b).2 c
-
-abbrev pub Coprime : ℕ → ℕ → Type 0
-Coprime m n = (k : ℕ) → k ∣ m → k ∣ n → k ≡ 1
-
-pub Coprime-prop : (m n : ℕ) → IsProp (Coprime m n)
-Coprime-prop m n = Π_prop λ k. →_prop (→_prop (ℕ_set k 1))
-
-pub Coprime-one : (n : ℕ) → Coprime n 1
-Coprime-one n k p q = eq-one_of_dvd-one q
-
-pub Coprime-iff_gcd-eq-one : (a b : ℕ) → Coprime a b ↔ (gcd a b ≡ 1)
-Coprime-iff_gcd-eq-one a b = (λ c. c _ (gcd-dvd_left a b) (gcd-dvd_right a b),
-    λ e k p q. eq-one_of_dvd-one (subst (k ∣◌) e (dvd-gcd k a b p q)))
-
-pub Coprime-div-gcd : (a b : ℕ) → 0 < b → Coprime (a / gcd a b) (b / gcd a b)
-Coprime-div-gcd a b h c s t =
-    let g = gcd a b in
-    let (p, q, r) = gcd_lem a b in
-    let k : c * g ∣ g =
-      r (c * g) (subst (λ x. c * g ∣ x) (div-mul_cancel g p) (mul-dvd-mul_right c s g))
-        (subst (λ x. c * g ∣ x) (div-mul_cancel g q) (mul-dvd-mul_right c t g)) in
-    eq-one_of_dvd-one (
-      dvd_of_mul-dvd-mul_right {k = g} c {n = 1} (pos_of_dvd_of_pos q h)
-        (subst (λ x. c * g ∣ x) (sym (one-mul g)) k))
-
--- Gauss's lemma
-pub dvd_of_Coprime : (u d e : ℕ) → Coprime u d → d ∣ u * e → d ∣ e
-dvd_of_Coprime u d zero c s = dvd-zero d
-dvd_of_Coprime u d (suc k) c s =
-    let e = suc k in
-    let g = gcd (u * e) (d * e) in
-    let (p, q, r) = gcd_lem (u * e) (d * e) in
-    let w : g / e * e ≡ g = div-mul_cancel e (r e (dvd-mul_left e u) (dvd-mul_left e d)) in
-    let part : (x : ℕ) → g ∣ x * e → g / e ∣ x = λ x t.
-      dvd_of_mul-dvd-mul_right {k = e} (g / e) {n = x} omega (subst⁻¹ (λ y. y ∣ x * e) w t) in
-    let one : g / e ≡ 1 = c (g / e) (part u p) (part d q) in
-    subst (λ y. d ∣ y) (sym w ∙ ap (λ y. y * e) one ∙ one-mul e) (r d s (dvd-mul_right d e))
-
--- consecutive Fibonacci numbers take the most steps
-fibonacci :
-    gcd 280571172992510140037611932413038677189525 453973694165307953197296969697410619233826 ≡ 1
-unfolding gcd
-fibonacci = refl
+-- to unfold this is to unfold the type and every operation
+unfoldable pub computes : Unit {0}
+unfolding Defs.computes dec_dvd ℤ+_group diff_ind ℤ≃Normal succ_equiv induction induction_on
+    succ_equiv_ind extend completion
+computes = tt

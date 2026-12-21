@@ -1,236 +1,182 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the moves of values do to a core.
+-- Where the objects go in the frame.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Writing.Effects use
-    AreApart, CanMove, CanRead, IsMoved, KeepsBut, May, Runs, Spares, Writes, room_for, word_at
-from Rattle.flat.specs.Internal.Writing.Forms use IsMemory, IsSize, IsWidth, mem_of
-from Rattle.flat.types use emit-Place as Place, encode-Encoder as Encoder, encode-Rm as Rm
-from Rattle.flat_machine.specs.Internal.Shows use register_word
-from Rattle.flat_machine.specs.Lines use Line
-from Rattle.x64.specs.State use Core, address
-from RattleLanguage.Bits use bit_at
-from RattleLemmas.Memory use allowed, can_write, load_bytes, store_bytes
-from RattleTables.Table use IsIn
-from native.Bool use eqb
-from native.List use length
-from std.Bool use Bool, cond, not, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.types use allocate-Allocator as Allocator
+from Rattle.flat_ir.specs.Program use Encloses, IsPlacement, Placement, lasting, shared
+from Rattle.flat_ir.types use Room
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or, length
+from std.Bool use Bool, cond, false
+from std.List use List
 from std.Logic use ◌⊎◌
+from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub FetchesLow : (to : ℕ) (from : Place) (bytes : ℕ) → List Line → Type 0
-FetchesLow to from bytes =
-    Runs (λ _ core. CanRead core from)
-      λ _ old new.
-        Spares [ to ] old new
-        × (IsMoved to from → register_word new to % 256 ^ bytes ≡ word_at old from % 256 ^ bytes)
+abbrev pub offset_in : List ℕ → (object : ℕ) → ℕ
+offset_in offsets object = get_or offsets object 0xffffffff
 
-abbrev pub FetchesQuietly : (to : ℕ) (from : Place) → List Line → Type 0
-FetchesQuietly to from =
-    Runs (λ _ core. CanRead core from)
-      λ _ old new.
-        Spares [ to ] old new × (register_word new to ≡ word_at old from) × (new.flags ≡ old.flags)
+-- It gets no bytes of the frame.
+abbrev pub is_hidden_in : List ℕ → (object : ℕ) → Bool
+is_hidden_in offsets object = eqb (offset_in offsets object) 0xffffffff
 
--- ## Operands
+mod _ (objects : List Room) where
+  abbrev pub room_at : (object : ℕ) → Room
+  room_at object = get_or objects object (record { size = 0; align = 1; outer = 0xffffffff })
 
-abbrev pub holder : Place → (scratch : ℕ) → ℕ
-holder (Place.Register own) _ = own
-holder _ scratch = scratch
+  pub record IsTidy (object : ℕ) : Type 0 where
+    pub scope : ((room_at object).outer < object) ⊎ (shared ≤ (room_at object).outer)
+    pub align : (0 < (room_at object).align) × (64 % (room_at object).align ≡ 0)
+    pub size : (room_at object).size ≤ 2 ^ 25
+    pub words :
+        (room_at object).outer ≡ lasting
+        → ((room_at object).align ≤ 8) × ((room_at object).size % 8 ≡ 0)
 
--- The registers that change as the word is put in its holder.
-abbrev pub spent : Place → (scratch : ℕ) → List ℕ
-spent (Place.Register _) _ = []
-spent _ scratch = [ scratch ]
+  abbrev pub AreTidy : Type 0
+  AreTidy = (length objects < 2 ^ 31) × ((object : ℕ) → object < length objects → IsTidy object)
 
-abbrev pub Holds : (from : Place) (scratch : ℕ) → List Line → Type 0
-Holds from scratch =
-    Runs (λ _ core. CanRead core from)
-      λ _ old new.
-        Spares (spent from scratch) old new
-        × (IsMoved scratch from → register_word new (holder from scratch) ≡ word_at old from)
+  -- The addresses that the first hidden objects take.
+  unfoldable pub shadow : (marks : List ℕ) (count : ℕ) → ℕ
+  shadow _ zero = 0
+  shadow marks (suc count) =
+      shadow marks count + cond (is_hidden_in marks count) ((room_at count).size + 4096) 0
 
--- Where an instruction finds the word.
-abbrev pub offered : Place → (scratch : ℕ) → Place
-offered (Place.Slot offset) _ = Place.Slot offset
-offered from scratch = Place.Register (holder from scratch)
+  pub record IsEnough (marks : List ℕ) (calls : Bool) (least : ℕ) : Type 0 where
+    pub shades : shadow marks (length objects) ≤ 2 ^ 15 * (least + cond calls 0 1)
+    pub is_needed :
+        (object : ℕ) → object < length objects → is_hidden_in marks object ≡ false → 0 < least
 
-abbrev pub Offers : (from : Place) (scratch : ℕ) → List Line → Type 0
-Offers from scratch =
-    Runs (λ _ core. CanRead core from)
-      λ _ old new.
-        Spares (spent from scratch) old new
-        × CanRead new (offered from scratch)
-        × (IsMoved scratch from → word_at new (offered from scratch) ≡ word_at old from)
+  -- The first objects that get bytes of the frame ask for no more alignment than it has.
+  abbrev pub AreNarrow : (marks : List ℕ) (count : ℕ) → Type 0
+  AreNarrow marks count =
+      (object : ℕ)
+      → object < count
+      → is_hidden_in marks object ≡ false
+      → (room_at object).align ≤ 16
 
-abbrev pub OffersQuietly : (from : Place) (scratch : ℕ) → List Line → Type 0
-OffersQuietly from scratch =
-    Runs (λ _ core. CanRead core from)
-      λ _ old new.
-        Spares [ scratch ] old new
-        × CanRead new (offered from scratch)
-        × (word_at new (offered from scratch) ≡ word_at old from)
-        × (new.flags ≡ old.flags)
+  abbrev pub end_at : (offsets : List ℕ) (object : ℕ) → ℕ
+  end_at offsets object = offset_in offsets object + max 1 (room_at object).size
 
--- ## Stores
+  -- Follows the scopes outward, for some steps at most.
+  unfoldable pub leads_to_shared : (steps object : ℕ) → Bool
+  leads_to_shared zero _ = false
+  leads_to_shared (suc steps) object =
+      let outer = (room_at object).outer in
+      cond (ltb outer object) (leads_to_shared steps outer) (eqb outer shared)
 
-abbrev pub address_in : Core → Rm → ℕ
-address_in core it = address core.gpr (mem_of it)
+  -- It is under `shared`.
+  abbrev pub is_aside : (object : ℕ) → Bool
+  is_aside object = leads_to_shared (suc object) object
 
-abbrev pub IsStorable : (width : ℕ) → Place → Type 0
-IsStorable width (Place.Register own) = (own < 16) ⊎ (own < 32) × IsSize width
-IsStorable _ _ = Unit
+  mod _ (marks : List ℕ) where
+    abbrev pub IsLasting : (object : ℕ) → Type 0
+    IsLasting object = (is_hidden_in marks object ≡ false) × ((room_at object).outer ≡ lasting)
 
-pub record CanStore (to : Rm) (width : ℕ) (from : Place) (scratch : ℕ) : Type 0 where
-  pub is_memory : IsMemory to
-  pub is_width : IsWidth width
-  pub is_storable : IsStorable width from
-  pub is_apart : (scratch < 16) × ¬ (to.base ≡ scratch) × ¬ (to.index ≡ scratch)
+    mod _ (aside : Bool) where
+      pub record IsNested (object : ℕ) : Type 0 where
+        pub is_shown : is_hidden_in marks object ≡ false
+        pub is_inside : ¬ ((room_at object).outer ≡ lasting)
+        pub side : is_aside object ≡ aside
 
-abbrev pub StoresTo : (to : Rm) (width : ℕ) (from : Place) (scratch : ℕ) → List Line → Type 0
-StoresTo to width from scratch =
-    Runs
-      (λ _ core.
-        CanRead core from × (allowed can_write core.perm width (address_in core to) ≡ true))
-      λ _ old new.
-        KeepsBut (spent from scratch) old new
-        × (new.mem ≡ store_bytes old.mem width (address_in old to) (word_at old from % 256 ^ width))
+      -- The first objects need no other area.
+      abbrev pub LeavesNone : (count : ℕ) → Type 0
+      LeavesNone count =
+          (object : ℕ)
+          → object < count
+          → is_hidden_in marks object ≡ false
+          → ¬ ((room_at object).outer ≡ lasting)
+          → is_aside object ≡ aside
 
--- ## Homes
+      -- `ends` has where the objects in each scope may start.
+      pub record AreNested (first size : ℕ) (offsets ends : List ℕ) (count : ℕ) : Type 0 where
+        pub lengths : (length offsets ≡ length marks) × (length ends ≡ count)
+        pub bounds : (first ≤ size) × (size < 2 ^ 31)
+        pub others : (object : ℕ)
+            → (count ≤ object) ⊎ ¬ (IsNested object)
+            → offset_in offsets object ≡ offset_in marks object
+        pub ends_tell : (object : ℕ)
+            → object < count
+            → ¬ (is_aside object ≡ aside)
+            → get_or ends object 0 ≡ 0xffffffff
+        pub ends_fit : (object : ℕ)
+            → object < count
+            → is_aside object ≡ aside
+            → (first ≤ get_or ends object 0) × (get_or ends object 0 ≤ size)
+        pub ends_grow : (object : ℕ)
+            → object < count
+            → (room_at object).outer < object
+            → get_or ends (room_at object).outer 0 ≤ get_or ends object 0
+        pub are_placed : (object : ℕ)
+            → object < count
+            → IsNested object
+            → (first ≤ offset_in offsets object)
+              × (offset_in offsets object % (room_at object).align ≡ 0)
+              × (end_at offsets object ≡ get_or ends object 0)
+        pub follow_outer : (object : ℕ)
+            → object < count
+            → IsNested object
+            → (room_at object).outer < object
+            → get_or ends (room_at object).outer 0 ≤ offset_in offsets object
 
--- `own` is the slot that already has the word.
-abbrev pub is_stored : (slot own : ℕ) → Bool
-is_stored slot own = not (eqb slot 0xffffffff) && not (eqb slot own)
+      pub record AreBetween (from to : ℕ) (offsets : List ℕ) : Type 0 where
+        pub are_placed : (object : ℕ)
+            → object < length objects
+            → IsNested object
+            → (from ≤ offset_in offsets object)
+              × (offset_in offsets object % (room_at object).align ≡ 0)
+              × (end_at offsets object ≤ to)
+        pub are_apart : (outer inner : ℕ)
+            → Encloses objects outer inner
+            → outer < length objects
+            → IsNested outer
+            → IsNested inner
+            → end_at offsets outer ≤ offset_in offsets inner
 
-abbrev pub CanWrite : Core → (slot : ℕ) → Type 0
-CanWrite core slot = (slot < 2 ^ 31) × May can_write core 8 (core.gpr 4 + slot)
+      -- The area is from `from` to `to`, which is at least `least`.
+      pub record IsArea (from least to : ℕ) (offsets : List ℕ) : Type 0 where
+        pub lengths : length offsets ≡ length marks
+        pub bounds : (least ≤ to) × (to < 2 ^ 31)
+        pub others :
+            (object : ℕ) → ¬ (IsNested object) → offset_in offsets object ≡ offset_in marks object
+        pub members : AreBetween from to offsets
 
-pub record Assigned (register slot : ℕ) (from : Place) (own : ℕ) (old new : Core) : Type 0 where
-  pub keeps : KeepsBut [ register, 0 ] old new
-  pub word : ℕ
-  pub fits : word < 2 ^ 64
-  pub is_moved : (register ≡ 255) ⊎ IsMoved register from → word ≡ word_at old from % 2 ^ 64
-  pub in_register : register < 32 → register_word new register ≡ word
-  pub in_slot :
-      new.mem ≡ cond (is_stored slot own) (store_bytes old.mem 8 (old.gpr 4 + slot) word) old.mem
+    -- The lasting objects lie one after another, from `from` to `to`.
+    pub record AreStacked (from to : ℕ) (offsets : List ℕ) (count : ℕ) : Type 0 where
+      pub lengths : length offsets ≡ length marks
+      pub bounds : (from ≤ to) × (to % 8 ≡ 0)
+      pub others : (object : ℕ)
+          → (count ≤ object) ⊎ ¬ (IsLasting object)
+          → offset_in offsets object ≡ offset_in marks object
+      pub are_placed : (object : ℕ)
+          → object < count
+          → IsLasting object
+          → (from ≤ offset_in offsets object)
+            × (offset_in offsets object % 8 ≡ 0)
+            × (end_at offsets object ≤ to)
+      pub are_apart : (first second : ℕ)
+          → first < second
+          → second < count
+          → IsLasting first
+          → IsLasting second
+          → end_at offsets first ≤ offset_in offsets second
 
-abbrev pub Assigns : (register slot : ℕ) (from : Place) (own : ℕ) → List Line → Type 0
-Assigns register slot from own =
-    Runs (λ _ core. CanRead core from × (is_stored slot own ≡ true → CanWrite core slot))
-      λ _. Assigned register slot from own
-
--- The word goes to the slot, if there is one.
-abbrev pub Spills : (slot : ℕ) (from : Place) → List Line → Type 0
-Spills slot from =
-    Runs (λ _ core. CanRead core from × (¬ (slot ≡ 0xffffffff) → CanWrite core slot))
-      λ _ old new.
-        KeepsBut (spent from 0) old new
-        × (new.mem ≡ cond (eqb slot 0xffffffff) old.mem
-              (store_bytes old.mem 8 (old.gpr 4 + slot) (word_at old from % 2 ^ 64)))
-
-abbrev pub room_from : Place → ℕ
-room_from (Place.Register own) = room_for own
-room_from _ = 8
-
-pub record Received (slot : ℕ) (from : Place) (old new : Core) : Type 0 where
-  pub keeps : KeepsBut (spent from 0) old new
-  pub bytes : (address : ℕ)
-      → (new.mem address ≡ old.mem address)
-        ⊎ ¬ (slot ≡ 0xffffffff)
-          × (old.gpr 4 + slot ≤ address)
-          × (address < old.gpr 4 + slot + room_from from)
-  pub in_slot :
-      ¬ (slot ≡ 0xffffffff) → load_bytes new.mem 8 (old.gpr 4 + slot) ≡ word_at old from % 2 ^ 64
-
--- The same, but all of a float's register goes there.
-abbrev pub Receives : (slot : ℕ) (from : Place) → List Line → Type 0
-Receives slot from =
-    Runs
-      (λ _ core.
-        CanRead core from
-        × (¬ (slot ≡ 0xffffffff)
-            → (slot < 2 ^ 31) × May can_write core (room_from from) (core.gpr 4 + slot)))
-      λ _. Received slot from
-
--- ## Moves that are made all at once
-
-abbrev pub Moves : Type 0
-Moves = List (ℕ × Place)
-
-abbrev pub targets : Moves → List ℕ
-targets = map λ (it : ℕ × Place). it.0
-
-abbrev pub source : Place → ℕ
-source (Place.Register own) = own % 32
-source _ = 32
-
-abbrev pub sources : Moves → List ℕ
-sources = map λ (it : ℕ × Place). source it.1
-
-pub record AreSound (moves : Moves) : Type 0 where
-  pub are_apart : AreApart moves
-  pub each : (to : ℕ) (from : Place) → IsIn (to, from) moves → CanMove to from × ¬ IsIn to [ 4, 31 ]
-
--- The set has the registers that are read by a move to another.
-pub record AreNeeded (needed : ℕ) (moves : Moves) : Type 0 where
-  pub covers : (to own : ℕ)
-      → IsIn (to, Place.Register own) moves
-      → ¬ (own ≡ to)
-      → bit_at needed (own % 32) ≡ true
-  pub exact : (register : ℕ) → bit_at needed register ≡ true → IsIn register (sources moves)
-
-pub record AreBlocked (needed : ℕ) (moves left : Moves) : Type 0 where
-  pub are_old : (it : ℕ × Place) → IsIn it left → IsIn it moves
-  pub are_needed : (to : ℕ) (from : Place)
-      → IsIn (to, from) left
-      → (bit_at needed (to % 32) ≡ true) × ¬ (from ≡ Place.Register to)
-  pub are_fewer : (length left < length moves) ⊎ (left ≡ moves)
-
-abbrev pub AreCycles : Moves → Type 0
-AreCycles moves =
-    (to : ℕ) (from : Place)
-    → IsIn (to, from) moves
-    → (own : ℕ) × (from ≡ Place.Register own) × IsIn own (targets moves)
-
--- One of them can be made now.
-abbrev pub HasFree : Moves → Type 0
-HasFree moves =
-    (to : ℕ) × (from : Place) × IsIn (to, from) moves
-    × ((from ≡ Place.Register to) ⊎ ((other : ℕ) → ¬ IsIn (other, Place.Register to) moves))
-
-abbrev pub Nears : (moves left : Moves) → Type 0
-Nears moves left =
-    (length left < length moves) ⊎ (length left ≡ length moves) × HasFree left × ¬ HasFree moves
-
-abbrev pub AreReadable : Core → Moves → Type 0
-AreReadable core moves = (to : ℕ) (from : Place) → IsIn (to, from) moves → CanRead core from
-
--- What is left of the moves would finish them.
-pub record Remain (moves left : Moves) (old new : Core) : Type 0 where
-  pub spares : Spares (31 ∷ targets moves) old new
-  pub are_readable : AreReadable new left
-  pub each : (to : ℕ) (from : Place)
-      → IsIn (to, from) moves
-      → IsMoved to from
-      → (¬ IsIn to (targets left) × (register_word new to ≡ word_at old from))
-        ⊎ (other : Place) × IsIn (to, other) left
-          × IsMoved to other
-          × (word_at new other ≡ word_at old from)
-
-abbrev pub Reduces : (moves left : Moves) → List Line → Type 0
-Reduces moves left = Runs (λ _ core. AreReadable core moves) λ _. Remain moves left
-
-pub record Leaves (old new : Encoder) (moves left : Moves) : Type 1 where
-  pub writes : Writes old new (Reduces moves left)
-  pub are_sound : AreSound left
-  pub are_fewer : (to : ℕ) → IsIn to (targets left) → IsIn to (targets moves)
-
-abbrev pub swapped : (first second : ℕ) → Place → Place
-swapped first second (Place.Register own) =
-    Place.Register (cond (eqb own first) second (cond (eqb own second) first own))
-swapped _ _ place = place
-
-abbrev pub renamed : (first second : ℕ) → Moves → Moves
-renamed first second = map λ (it : ℕ × Place). (it.0, swapped first second it.1)
+  pub record AreLaid (calls : Bool) (old new : Allocator) : Type 0 where
+    pub rest : new ≡ record old {
+      frame_size = new.frame_size;
+      first = new.first;
+      offsets = new.offsets;
+      waiting = new.waiting;
+    }
+    pub placement : Placement
+    pub is_placement : IsPlacement objects placement
+    pub hides : (object : ℕ) → placement.is_hidden object ≡ is_hidden_in old.offsets object
+    pub may_call : placement.may_call ≡ calls
+    pub offsets : (object : ℕ)
+        → object < length objects
+        → is_hidden_in old.offsets object ≡ false
+        → get_elem? new.offsets object ≡ some (new.first + placement.offset object)
+    pub above : old.frame_size ≤ new.first
+    pub area :
+        (new.first + placement.area ≤ new.frame_size) × (0 < placement.area → new.first % 16 ≡ 0)

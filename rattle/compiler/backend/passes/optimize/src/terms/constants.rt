@@ -1,99 +1,144 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds where a witness keeps one of its trait's constants.
+//! Whether one term is another with some of its parts cut out.
+//!
+//! An endless list of terms with finitely many heads has a term that is embedded in a later one. So
+//! a search that stops at such pairs ends, and one among unrelated types goes on.
 
-ghost { from Rattle.mir_optimizer.specs.Steps.Resolving use IsBelow, IsHeld, LeadsTo };
-ghost { from Rattle.mir_optimizer.specs.Terms use Knows, count_of, value_of };
-ghost { from RattleLanguage.Types use a_const };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from native.List use get_elem? as slice_get };
-ghost { from std.Option use some };
+ghost {
+  from Rattle.mir_optimizer.specs.Steps.Embedding use
+    Answers, AreAwaited, Decides, Embeds, HasInside, IsRightFor, Matches
+};
+ghost { from Rattle.mir_optimizer.specs.Terms use count_of };
+ghost { from RattleLemmas.Results use IfErr };
 
-use super::{Head, TermId, Terms};
-use crate::table::nth;
-use base::ItemId;
-use mir::{ImplConstant, TermIndex};
+use super::{TermId, Terms};
+use crate::table::Table;
+use std::collections::HashMap;
 
-#[derive(Clone, Copy)]
-pub struct Wanted {
-    pub witness: TermId,
-    pub trait_id: ItemId,
-    pub index: u32,
+#[derive(Drop)]
+pub struct Embeddings<'x, 'a> {
+    terms: &'x Terms<'a>,
+    /// The answer for each pair that has been decided.
+    decided: HashMap<u64, bool>,
 }
 
-#[derive(Clone, Copy)]
-pub enum Held {
-    Static(ItemId),
-    /// A const argument.
-    Number(u64),
-}
+/// The error is a pair that has to be decided first.
+type Answer = Result<bool, (TermId, TermId)>;
 
-#[derive(Clone, Copy)]
-pub enum Place {
-    Here(Held),
-    /// In one of the witness's arguments.
-    Further(Wanted),
-}
+impl<'x, 'a> Embeddings<'x, 'a> {
+    pub fn new(terms: &'x Terms<'a>) -> Self
+        ensures { IsRightFor terms.now result }
+    {
+        Embeddings {
+            terms,
+            decided: HashMap::new(),
+        }
+    }
 
-/// `None` if the impl or the constant isn't declared.
-pub fn find_constant(terms: &Terms<'_>, first: Wanted) -> Option<Held>
-    requires { first.witness < count_of terms.now }
-    ensures { Knows terms.now λ c. IfSome result (IsHeld c first) }
-{
-    let mut wanted = first;
-    'forwarding: loop {
-        match look_up(terms, wanted)? {
-            Place::Here(held) => return Some(held),
-            Place::Further(next) => wanted = next,
+    pub fn is_embedded(&mut self, inner: TermId, outer: TermId) -> bool
+        requires right { IsRightFor self.old.terms.now self.old }
+        requires inner { inner < count_of self.old.terms.now }
+        requires outer { outer < count_of self.old.terms.now }
+        ensures decides { Decides result (Embeds self.old.terms.now inner outer) }
+        ensures right { IsRightFor self.old.terms.now self.new }
+    {
+        match self.recall(inner, outer) {
+            Ok(holds) => holds,
+            Err(_) => self.search(inner, outer),
+        }
+    }
+
+    fn search(&mut self, inner: TermId, outer: TermId) -> bool
+        requires right { IsRightFor self.old.terms.now self.old }
+        requires pair { AreAwaited self.old.terms.now (inner, outer) }
+        ensures decides { Decides result (Embeds self.old.terms.now inner outer) }
+        ensures right { IsRightFor self.old.terms.now self.new }
+    {
+        let (mut pair, mut waiting) = ((inner, outer), Table::new());
+        'pairs: loop {
+            match self.decide(pair.0, pair.1) {
+                Err(needed) => {
+                    waiting.push(pair);
+                    pair = needed;
+                }
+                Ok(holds) => {
+                    self.decided.insert(key(pair.0, pair.1), holds);
+                    let Some(earlier) = waiting.pop() else {
+                        return holds;
+                    };
+                    pair = earlier;
+                }
+            }
+        }
+    }
+
+    fn decide(&self, inner: TermId, outer: TermId) -> Answer
+        requires right { IsRightFor self.now.terms.now self.now }
+        requires pair { AreAwaited self.now.terms.now (inner, outer) }
+        ensures { Answers self.now.terms.now result (Embeds self.now.terms.now inner outer) }
+    {
+        if self.match_arguments(inner, outer)? {
+            return Ok(true);
+        }
+        self.find_inside(inner, outer)
+    }
+
+    fn match_arguments(&self, inner: TermId, outer: TermId) -> Answer
+        requires right { IsRightFor self.now.terms.now self.now }
+        requires pair { AreAwaited self.now.terms.now (inner, outer) }
+        ensures { Answers self.now.terms.now result (Matches self.now.terms.now inner outer) }
+    {
+        let (own, other) = (self.terms.node(inner), self.terms.node(outer));
+        let count = own.arguments.len();
+        if own.head != other.head || count != other.arguments.len() {
+            return Ok(false);
+        }
+        for index in 0..count {
+            if !self.recall(own.arguments[index], other.arguments[index])? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn find_inside(&self, inner: TermId, outer: TermId) -> Answer
+        requires right { IsRightFor self.now.terms.now self.now }
+        requires pair { AreAwaited self.now.terms.now (inner, outer) }
+        ensures { Answers self.now.terms.now result (HasInside self.now.terms.now inner outer) }
+    {
+        let arguments = &self.terms.node(outer).arguments;
+        for index in 0..arguments.len() {
+            if self.recall(inner, arguments[index])? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn recall(&self, inner: TermId, outer: TermId) -> Answer
+        requires right { IsRightFor self.now.terms.now self.now }
+        requires inner { inner < count_of self.now.terms.now }
+        requires outer { outer < count_of self.now.terms.now }
+        ensures answers {
+            Answers self.now.terms.now result (Embeds self.now.terms.now inner outer)
+        }
+        ensures differ { IfErr result λ _. ¬ (inner ≡ outer) }
+    {
+        if inner == outer {
+            return Ok(true);
+        }
+        match self.decided.get(&key(inner, outer)) {
+            Some(holds) => Ok(*holds),
+            None => Err((inner, outer)),
         }
     }
 }
 
-fn look_up(terms: &Terms<'_>, wanted: Wanted) -> Option<Place>
-    requires { wanted.witness < count_of terms.now }
-    ensures leads { Knows terms.now λ c. IfSome result (LeadsTo c wanted) }
-    ensures has { IfSome result (IsBelow (count_of terms.now)) }
+fn key(inner: TermId, outer: TermId) -> u64
+    ensures value { result ≡ inner * 2 ^ 32 + outer }
+    ensures apart { outer < 2 ^ 32 }
 {
-    let node = terms.node(wanted.witness);
-    let found = terms.implementation(node.head)?;
-    if found.trait_id.to_bits() != wanted.trait_id.to_bits() {
-        return None;
-    }
-
-    let arguments = node.arguments.as_slice();
-    let constant = nth(found.constants.clone(), wanted.index)?;
-    match constant {
-        ImplConstant::InStatic(id) => Some(Place::Here(Held::Static(id))),
-        ImplConstant::ConstParameter(parameter) => {
-            let term = argument(arguments, parameter)?;
-            let number = as_number(terms, term)?;
-            Some(Place::Here(Held::Number(number)))
-        }
-        ImplConstant::Forwarded(parameter, trait_id, index) => {
-            let witness = argument(arguments, parameter)?;
-            Some(Place::Further(Wanted {
-                witness,
-                trait_id,
-                index,
-            }))
-        }
-    }
-}
-
-fn argument(arguments: &[TermId], parameter: TermIndex) -> Option<TermId>
-    ensures { IfSome result λ it. slice_get arguments.now parameter ≡ Some it }
-{
-    Some(*arguments.get(parameter as usize)?)
-}
-
-fn as_number(terms: &Terms<'_>, term: TermId) -> Option<u64>
-    requires { term < count_of terms.now }
-    ensures value { Knows terms.now λ c. IfSome result λ n. value_of c term ≡ some (a_const n) }
-    ensures fits { IfSome result λ n. n < 2 ^ 64 }
-{
-    match terms.head(term) {
-        Head::Const(number) => Some(number),
-        _ => None,
-    }
+    inner as u64 * (1 << 32) + outer as u64
 }

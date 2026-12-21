@@ -1,432 +1,351 @@
--- Copyright (c) 2019 Kevin Kappelmann. All rights reserved.
+-- Copyright (c) 2023 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kevin Kappelmann, Kyle Miller, Mario Carneiro
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Fibonacci numbers
+-- # Zeckendorf's Theorem
 --
--- This file defines the Fibonacci sequence as F₀ = 0, F₁ = 1, Fₙ₊₂ = Fₙ + Fₙ₊₁. Furthermore, it
--- proves results about the sequence.
+-- This file proves Zeckendorf's theorem: Every natural number can be written uniquely as a sum of
+-- distinct non-consecutive Fibonacci numbers.
 --
--- ## Main definitions
+-- ## Main declarations
 --
--- - `Nat.fib` returns the stream of Fibonacci numbers.
---
--- ## Main statements
---
--- - `Nat.fib-add-two`: shows that `Nat.fib` indeed satisfies the Fibonacci recurrence
---   `Fₙ₊₂ ≡ Fₙ + Fₙ₊₁`.
--- - `Nat.fib-gcd`: `Nat.fib n` is a strong divisibility sequence.
--- - `Nat.fib-succ-eq-sum-choose`: `Nat.fib` is given by the sum of `Nat.choose` along an
---   antidiagonal.
--- - `Nat.fib-succ-eq-succ-sum`: shows that F₀ + F₁ + ⋯ + Fₙ = Fₙ₊₂ - 1.
--- - `Nat.fib-two-mul` and `Nat.fib-two-mul-add-one` are the basis for an algorithm to compute
---   `Nat.fib` (see `Nat.fast_fib`).
+-- * `List.IsZeckendorfRep`: Predicate for a list to be an increasing sequence of non-consecutive
+--   natural numbers greater than or equal to `2`, namely a Zeckendorf representation.
+-- * `Nat.greatest_fib`: Greatest index of a Fibonacci number less than or equal to some natural.
+-- * `Nat.zeckendorf`: Send a natural number to its Zeckendorf representation.
+-- * `Nat.zeckendorf_equiv`: Zeckendorf's theorem, in the form of an equivalence between natural
+--   numbers and Zeckendorf representations.
 --
 -- ## Tags
 --
--- Fibonacci numbers, Fibonacci sequence
+-- fibonacci, zeckendorf, digit
 
-use mathlib.Algebra.Arithmetic.IntLemmas as Int
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
-    has_mul as Nat-has_mul, has_sub as Nat-has_sub
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
-from mathlib.Algebra.Group.Basic use add_left_comm
-from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero, zero-add
-from mathlib.Algebra.Group.Nat.Defs use
-    Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-add_monoid, Nat-add_semigroup, Nat-monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddSemigroup-to_add, add_assoc, add_comm
-from mathlib.Algebra.GroupWithZero.Defs use zero-mul
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-from mathlib.Algebra.Order.Group.Nat use Nat-canonically_ordered_add, Nat-is_ordered_add_monoid
-from mathlib.Algebra.Order.GroupWithZero.Canonical use
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
-from mathlib.Algebra.Order.IsBotOne use not-lt-zero, pos_iff_ne-zero, zero-le
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use
-    CanonicallyOrderedAdd-to_exists_add_of_le, self_le-add_left
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
-from mathlib.Algebra.Order.Monoid.NatCast use two-pos
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use exists_add_of_le
-from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring, Int-ring, Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Nat.DvdSequence use IsDvdSequence
-from mathlib.Instances.Parts.Algebra use basics, rings
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
-use mathlib.Order.Interval.Set.Defs.Set
+from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
+from mathlib.Algebra.Order.Sub.Basic use tsub-eq-zero_iff_le
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use
+    add-le_of_le-tsub_right_of_le, add-tsub_cancel_of_le
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Batteries.Data.List.Basic use List-IsChain-encodes
+use mathlib.Core.Core.Subtype
+from mathlib.Core.Data.Option.Instances use Option-has_membership
+use mathlib.Core.Prelude.Trans
+from mathlib.Instances.Parts.Data use
+    add_monoids, basics, linear_ordered_monoids, lists, naturals, ordered_monoids, orders
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.BoundedOrder.Basic.Ne
+use mathlib.Order.Defs.Unbundled.IsTrans
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddSemigroup-to_add, AddZero-to_zero,
+    add-le-add, add-pos_iff, add_comm, le-add_of_le_right, le-add_self, le_self_add, pos_iff_ne-zero
 from mathlib.Prelude.Base use
-    U, U-coded, ap, dec, false, in_eq, logicᵖ, obtain, of_true, or_inl, out_eq, refl, suc, sym,
-    true, zero, ℕ, ℤ, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌,
-    ⟨◌⟩
+    El, List, Subtype, ap, dec, enc, in_all, in_eq, in_refl, or_elim, or_inl, or_inr, out_eq, refl,
+    subst, suc, zero, Ω, ℕ, ℕ#, -◌, ◌++◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    Bool-decidable_eq, Finset-has_insert, Monotone, Nat-decidable_eq, Nat-has_mod, Nat-linear_order,
-    Nat-partial_order, Nat-preorder, Preorder-to_le, Set-has_membership, StrictMono, StrictMonoOn,
-    le_rfl, le_trans, lt_self_iff_false, if◌then◌else◌
+    InvImage, InvImageᵖ, IsTrans, Monotone, Monotoneᵖ, ge_trans, le_refl, le_rfl, le_trans,
+    lt_iff_lt_of_le_iff_le, lt_of_le_of_lt', named_pattern, ne_of_gt, not-le, not-le_of_gt,
+    trans_of_is_trans
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from std.Logic use ◌≢◌
+from std.Equiv use ◌≃◌
+from std.List use [], ◌∷◌
 use std.Logic.Iff
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-cons, sum-insert
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-map
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range-add-one
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
+pub mod List where
+  pub from mathlib.Batteries.Data.List.Basic.List use IsChain, IsChainᵖ
+  pub from mathlib.Core.Data.List.Basic.List use
+      cons-append, head?-cons, map-cons, map-nil, nil-append, pairwise_cons, sum-cons, sum-nil
+  pub from mathlib.Core.Data.List.Lemmas.List use mem-append, mem-singleton, mem_of_mem-head?
+  pub from mathlib.Core.Prelude.List use map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, head?, sum
 
-  pub mod Nat where
-    pub from mathlib.Data.Finset.NatAntidiagonal.Finset.Nat use
-        antidiagonal-succ', antidiagonal-succ-succ'
-
-mod List where
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, range, range-loop
-
-  pub mod Nat where
-    unfoldable pub from mathlib.Data.List.NatAntidiagonal.List.Nat use antidiagonal
-
-mod Monotone where
-  pub from mathlib.Order.Monotone.Basic.Monotone use Nat_of_le-succ
-  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
-
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
-
-  pub mod Nat where
-    unfoldable pub from mathlib.Data.Multiset.NatAntidiagonal.Multiset.Nat use antidiagonal
+  pub mod IsChain where
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use singleton
+    pub from mathlib.Batteries.Data.List.Lemmas.List.IsChain use iff_Pairwise
+    pub from mathlib.Data.List.Chain.List.IsChain use cons
 
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use lt-one_iff
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
-      gcd-mul_right_cancel_right as Coprime-gcd-mul_right_cancel_right,
-      one_right_eq-true as Coprime-one_right_eq-true, symm as Coprime-symm
-  pub from mathlib.Algebra.Arithmetic.NatGcd use
-      gcd, gcd-add-mul_right_right, gcd-induction, gcd-zero_left, gcd-zero_right, gcd_comm, gcd_rec,
-      gcd_self
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use le-mul_of_pos_left, mod-add-div'
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
-  pub from mathlib.Data.Nat.BinaryRec.Nat use binary_rec-eq
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.DvdSequence.Nat use IsStrongDvdSequence
-  pub from mathlib.Data.Nat.Init.Nat use two_step_induction
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatPrelude use Leᵖ
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, sub
-  unfoldable pub from mathlib.Data.Nat.BinaryRec.Nat use binary_rec, binary_rec-eq-cast, bit
-  unfoldable pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
-  unfoldable pub from mathlib.Data.Nat.DvdSequence.Nat use IsStrongDvdSequenceᵖ
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      eq-zero-or-pos, lt-one_iff, lt-succ_iff, sub-succ, succ-le_iff, succ-ne-zero, succ-pred
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self, sub-lt, succ-pos, zero-le
+  pub from mathlib.Data.Nat.Fib.Basic.Nat use
+      fib-add-one, fib-lt-fib, fib-pos, fib_mono, le-fib-add-one
+  pub from mathlib.Data.Nat.Find.Nat use
+      find_greatest-eq-zero_iff, find_greatest-eq_iff, find_greatest_mono, find_greatest_spec,
+      le-find_greatest
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  unfoldable pub from mathlib.Data.Nat.Fib.Basic.Nat use fib
+  unfoldable pub from mathlib.Data.Nat.Find.Nat use find_greatest
   unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 
-  pub mod Coprime where
-    pub from mathlib.Data.Nat.Gcd.Basic.Nat.Coprime use add_self_right
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-  pub mod IsStrongDvdSequence where
-    pub from mathlib.Data.Nat.DvdSequence.Nat.IsStrongDvdSequence use is_dvd_sequence
+mod Option where
+  pub from mathlib.Core.Data.Option.Instances.Option use mem_def, some_inj
+  pub from mathlib.Core.Data.Option.Lemmas.Option use mem-some_iff
 
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use Nat_of_lt-succ
-  pub from mathlib.Order.Monotone.Defs.StrictMono use «unfold»
+mod WellFounded where
+  pub mod Nat where
+    pub from mathlib.Core.Wf.WellFounded.Nat use fix, fix-eq
 
-mod StrictMonoOn where
-  pub from mathlib.Order.Monotone.Basic.StrictMonoOn use lt_iff_lt
-  pub from mathlib.Order.Monotone.Defs.StrictMonoOn use fold
+mod Root where
+  pub from mathlib.Prelude.Base use Subtype
+
+  pub mod Subtype where
+    pub from mathlib.Core.Core.Subtype use ext
+
+pub is_trans_nat_add_two_le : IsTrans ℕ λ a b. b + 2 ≤ᵖ a
+is_trans_nat_add_two_le =
+    IsTrans.mk
+      λ a b c hba hcb. le_trans (dec hcb) (le_trans {b = b + 2} (le_self_add {b = 2}) (dec hba))
+
+pub mod List where
+  unfoldable pub IsZeckendorfRepᵖ : (l : List ℕ) → Ω
+  IsZeckendorfRepᵖ l = IsChainᵖ (λ a b. b + 2 ≤ᵖ a) (l ++ 0 ∷ [])
+
+  -- A list of natural numbers is a Zeckendorf representation (of a natural number) if it is an
+  -- increasing sequence of non-consecutive numbers greater than or equal to `2`.
+  --
+  -- This is relevant for Zeckendorf's theorem, since if we write a natural `n` as a sum of
+  -- Fibonacci numbers `List.sum (map Nat.fib l)`, `IsZeckendorfRep l` exactly means that we can't
+  -- simplify any expression of the form `Nat.fib n + Nat.fib (n + 1) ≡ Nat.fib (n + 2)`,
+  -- `Nat.fib 1 ≡ Nat.fib 2` or `Nat.fib 0 ≡ 0` in the sum.
+  abbrev pub IsZeckendorfRep : (l : List ℕ) → Type 0
+  IsZeckendorfRep l = El (IsZeckendorfRepᵖ l)
+
+  pub mod IsZeckendorfRep where
+    mod _ {l : List ℕ} where
+      pub fold : (h : IsChain (λ a b. b + 2 ≤ᵖ a) (l ++ 0 ∷ [])) → IsZeckendorfRep l
+      unfolding IsZeckendorfRepᵖ
+      fold h = enc h
+
+      pub «unfold» : (h : IsZeckendorfRep l) → IsChain (λ a b. b + 2 ≤ᵖ a) (l ++ 0 ∷ [])
+      unfolding IsZeckendorfRepᵖ
+      «unfold» h = dec h
+
+    pub nil : IsZeckendorfRep []
+    unfolding IsZeckendorfRepᵖ
+    nil = (IsChain.singleton (ℕ# 0)).out
+
+    pub sum-fib-lt : {n : ℕ} {l : List ℕ}
+        → IsZeckendorfRep l
+        → ((a : ℕ) → a ∈ head? (l ++ 0 ∷ []) → a < n)
+        → sum (map Nat.fib l) < Nat.fib n
+    unfolding IsZeckendorfRepᵖ foldr sum Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+    sum-fib-lt {l = []} h₁ h₂ = Nat.fib-pos.1 (h₂ 0 (Option.mem_def.1 (rw nil-append head?-cons)))
+    sum-fib-lt {n} {l = a ∷ l} h₁ h₂ =
+        let c : IsChain (λ x y. y + 2 ≤ᵖ x) (a ∷ (l ++ 0 ∷ [])) = record { out = h₁ } in
+        let t = trans_of_is_trans ⦃transαr = is_trans_nat_add_two_le⦄ in
+        let pc = pairwise_cons.0 ((IsChain.iff_Pairwise ⦃transR = t⦄).0 c) in
+        let k : 0 + 2 ≤ a = pc.0 0 (mem-append.1 (or_inr (mem-singleton.1 refl))) in
+        let nz : a ≢ 0 = omega nat_arith in
+        let h3 : a < n = h₂ a (Option.mem_def.1 (rw cons-append head?-cons)) in
+        let hn : a + 1 ≤ n = omega nat_arith in
+        let ih : sum (map Nat.fib l) < Nat.fib (a - 1) =
+          sum-fib-lt ((IsChain.iff_Pairwise ⦃transR = t⦄).1 pc.1).out
+            λ b hb. let k2 : b + 2 ≤ a = pc.0 b (mem_of_mem-head? hb) in omega nat_arith in
+        let s : Nat.fib a + sum (map Nat.fib l) < Nat.fib a + Nat.fib (a - 1) = omega nat_arith in
+        lt_of_le_of_lt'
+          (rw (add_comm (Nat.fib a), ← Nat.fib-add-one nz) (Monotone.unfold Nat.fib_mono _ _ hn)) s
 
 pub mod Nat where
-  -- Implementation of the Fibonacci sequence satisfying `fib 0 ≡ 0`, `fib 1 ≡ 1` and
-  -- `fib (n + 2) ≡ fib n + fib (n + 1)`.
-  unfoldable pub fib : (n : ℕ) → ℕ
-  fib n = (((λ (p : ℕ × ℕ). (p.1, p.0 + p.1)) ^⟨ n ⟩) (0, 1)).0
+  -- The greatest index of a Fibonacci number less than or equal to `n`.
+  unfoldable pub greatest_fib : (n : ℕ) → ℕ
+  greatest_fib n = find_greatest (λ k. fib k ≤ᵖ n) (n + 1)
 
-  pub fib-zero : fib 0 ≡ 0
+  pub fib-greatest_fib-le : (n : ℕ) → fib (greatest_fib n) ≤ n
+  unfolding greatest_fib fib iterate
+  fib-greatest_fib-le n =
+      dec (find_greatest_spec {P = λ k. fib k ≤ᵖ n} (zero-le (n + 1)) (zero-le n))
+
+  pub greatest_fib_mono : Monotone greatest_fib
+  unfolding Monotoneᵖ greatest_fib
+  greatest_fib_mono =
+      Monotone.fold
+        λ a b hab. find_greatest_mono (λ k h. ge_trans hab (dec h)) (add-le-add hab (le_refl 1))
+
+  pub le-greatest_fib : {m n : ℕ} → m ≤ greatest_fib n ↔ fib m ≤ n
+  unfolding Monotoneᵖ greatest_fib
+  le-greatest_fib {m} {n} = (λ h. le_trans (Monotone.unfold fib_mono _ _ h) (fib-greatest_fib-le n),
+      λ h. le-find_greatest (le_trans (le-fib-add-one m) (add-le-add h (le_refl 1))) h)
+
+  pub greatest_fib-lt : {m n : ℕ} → greatest_fib m < n ↔ m < fib n
+  greatest_fib-lt = lt_iff_lt_of_le_iff_le le-greatest_fib
+
+  pub lt-fib-greatest_fib-add-one : (n : ℕ) → n < fib (greatest_fib n + 1)
+  lt-fib-greatest_fib-add-one n = greatest_fib-lt.0 (lt-succ_self _)
+
+  pub greatest_fib-fib : {n : ℕ} → n ≢ 1 → greatest_fib (fib n) ≡ n
+  unfolding greatest_fib fib find_greatest iterate
+  greatest_fib-fib {n = zero} h = refl
+  greatest_fib-fib {n = suc zero} h = absurd (h refl)
+  greatest_fib-fib {n = suc (suc m)} h = find_greatest-eq_iff.1 (le-fib-add-one _, (λ _. le_rfl,
+      λ k hnm _ hk. not-le_of_gt ((fib-lt-fib le-add_self).1 hnm) (dec hk)))
+
+  pub greatest_fib-eq-zero : {n : ℕ} → greatest_fib n ≡ 0 ↔ n ≡ 0
+  unfolding greatest_fib fib iterate
+  greatest_fib-eq-zero =
+      (λ h.
+          lt-one_iff.0
+            (not-le.0 λ k. find_greatest-eq-zero_iff.0 h 1 (lt-succ_self 0) le-add_self k),
+        λ e. rw e (greatest_fib-fib (omega nat_arith)))
+
+  pub greatest_fib-ne-zero : {n : ℕ} → greatest_fib n ≢ 0 ↔ n ≢ 0
+  greatest_fib-ne-zero = Iff.not greatest_fib-eq-zero
+
+  pub greatest_fib-pos : {n : ℕ} → 0 < greatest_fib n ↔ 0 < n
+  greatest_fib-pos =
+      Iff.trans pos_iff_ne-zero
+        (Iff.trans (Iff.not greatest_fib-eq-zero) (Iff.symm pos_iff_ne-zero))
+
+  pub greatest_fib-sub-fib-greatest_fib-le-greatest_fib :
+      {n : ℕ} (hn : n ≢ 0) → greatest_fib (n - fib (greatest_fib n)) ≤ greatest_fib n - 2
   unfolding fib iterate
-  fib-zero = refl
-
-  pub fib-one : fib 1 ≡ 1
-  unfolding fib iterate
-  fib-one = refl
-
-  pub fib-two : fib 2 ≡ 1
-  unfolding fib iterate
-  fib-two = refl
-
-  -- Shows that `fib` indeed satisfies the Fibonacci recurrence `Fₙ₊₂ ≡ Fₙ + Fₙ₊₁`.
-  pub fib-add-two : {n : ℕ} → fib (n + 2) ≡ fib n + fib (n + 1)
-  unfolding fib
-  fib-add-two = simp Function.iterate-succ_apply' refl
-
-  pub fib-add-one : {n : ℕ} → n ≢ 0 → fib (n + 1) ≡ fib (n - 1) + fib n
-  unfolding sub
-  fib-add-one {n = zero} h = absurd (h refl)
-  fib-add-one {n = suc k} h = fib-add-two
-
-  pub fib-le-fib-succ : {n : ℕ} → fib n ≤ fib (n + 1)
-  unfolding fib iterate
-  fib-le-fib-succ {n = zero} = zero-le
-  fib-le-fib-succ {n = suc m} = rw fib-add-two (omega nat_arith)
-
-  pub fib_mono : Monotone fib
-  fib_mono = search (fib-le-fib-succ, Monotone.Nat_of_le-succ)
-
-  pub fib_mono-gcongr : {a b : ℕ} → a ≤ b → fib a ≤ fib b
-  fib_mono-gcongr {a} {b} h = Monotone.unfold fib_mono a b h
-
-  pub fib-eq-zero : {n : ℕ} → fib n ≡ 0 ↔ n ≡ 0
-  unfolding fib iterate
-  fib-eq-zero {n = zero} = (λ _. refl, λ _. refl)
-  fib-eq-zero {n = suc zero} = (λ e. absurd (omega nat_arith), λ e. absurd (omega nat_arith))
-  fib-eq-zero {n = suc (suc m)} =
-      (λ e.
-          let a : fib (suc (suc m)) ≡ fib m + fib (suc m) = fib-add-two {n = m} in
-          let z : fib (suc m) ≡ 0 = omega nat_arith in
-          let w : suc m ≡ 0 = (fib-eq-zero).0 z in absurd (omega nat_arith),
-        λ e. absurd (omega nat_arith))
-
-  pub fib-pos : {n : ℕ} → 0 < fib n ↔ 0 < n
-  fib-pos = grind (nat_arith, fib-eq-zero, pos_iff_ne-zero)
-
-  pub fib-add-two-sub-fib-add-one : {n : ℕ} → fib (n + 2) - fib (n + 1) ≡ fib n
-  fib-add-two-sub-fib-add-one = rw fib-add-two (omega nat_arith)
-
-  pub fib-lt-fib-succ : {n : ℕ} (hn : 2 ≤ n) → fib n < fib (n + 1)
-  fib-lt-fib-succ {n = zero} hn = absurd (omega nat_arith)
-  fib-lt-fib-succ {n = suc zero} hn = absurd (omega nat_arith)
-  fib-lt-fib-succ {n = suc (suc k)} hn =
-      let a : fib (suc (suc (suc k))) ≡ fib (suc k) + fib (suc (suc k)) = fib-add-two in
-      let b : fib (suc k) ≡ 0 → ⊥ = λ z. let w : suc k ≡ 0 = fib-eq-zero.0 z in omega nat_arith in
-      omega nat_arith
-
-  -- `fib (n + 2)` is strictly monotone.
-  pub fib-add-two-StrictMono : StrictMono λ (n : ℕ). fib (n + 2)
-  fib-add-two-StrictMono = StrictMono.Nat_of_lt-succ λ n. fib-lt-fib-succ (self_le-add_left 2 n)
-
-  pub fib-StrictMonoOn : StrictMonoOn fib (Set.Ici 2)
-  fib-StrictMonoOn = StrictMonoOn.fold go
+  greatest_fib-sub-fib-greatest_fib-le-greatest_fib {n} hn = lt-succ_iff.0 (greatest_fib-lt.1 (
+        rw (ap suc (sub-succ (greatest_fib n) 1) ∙ succ-pred ne)
+          let a = fib-greatest_fib-le n in
+            let b =
+              rw (fib-add-one λ e. hn (greatest_fib-eq-zero.0 e)) at
+                (lt-fib-greatest_fib-add-one n) in
+            omega nat_arith))
     where
-      go : (a : ℕ) → a ∈ Set.Ici {α = ℕ} 2 → (b : ℕ) → b ∈ Set.Ici {α = ℕ} 2 → a < b → fib a < fib b
-      go zero ha b hb h = let e : 2 ≤ 0 = Set.mem-Ici.0 ha in absurd (omega nat_arith)
-      go (suc zero) ha b hb h = let e : 2 ≤ 1 = Set.mem-Ici.0 ha in absurd (omega nat_arith)
-      go (suc (suc m)) ha zero hb h = let e : 2 ≤ 0 = Set.mem-Ici.0 hb in absurd (omega nat_arith)
-      go (suc (suc m)) ha (suc zero) hb h =
-          let e : 2 ≤ 1 = Set.mem-Ici.0 hb in absurd (omega nat_arith)
-      go (suc (suc m)) ha (suc (suc k)) hb h =
-          let h' : m < k = omega nat_arith in StrictMono.unfold fib-add-two-StrictMono m k h'
+      ne : greatest_fib n - 1 ≢ 0
+      ne e =
+          not-le.1 (succ-le_iff.0 ((le-greatest_fib {m = 2}).1 ((succ-le_iff).1 (Ne.bot-lt hn))))
+            (tsub-eq-zero_iff_le.0 e)
 
-  pub fib-lt-fib : {m : ℕ} (hm : 2 ≤ m) {n : ℕ} → fib m < fib n ↔ m < n
-  unfolding fib iterate
-  fib-lt-fib hm {n = zero} = (λ h. absurd (not-lt-zero h), λ h. absurd (not-lt-zero h))
-  fib-lt-fib hm {n = suc zero} = Iff.trans lt-one_iff (Iff.trans fib-eq-zero (Iff.symm lt-one_iff))
-  fib-lt-fib hm {n = suc (suc n)} =
-      let h : 2 ≤ suc (suc n) = omega nat_arith in
-      StrictMonoOn.lt_iff_lt fib-StrictMonoOn (Set.mem-Ici.1 hm) (Set.mem-Ici.1 h)
+  zeckendorf_aux : {m : ℕ} (hm : 0 < m) → m - fib (greatest_fib m) < m
+  zeckendorf_aux hm = sub-lt hm (fib-pos.1 (greatest_fib-pos.1 hm))
 
-  pub le-fib_self : {n : ℕ} (five_le_n : 5 ≤ n) → n ≤ fib n
-  unfolding fib iterate
-  le-fib_self five_le_n = obtain (exists_add_of_le five_le_n) λ k e. rw e (go k)
+  pub zeckendorf-decreasing : (m n : ℕ) (h : m ≐ n + 1)
+      → InvImage ◌<ᵖ◌ (λ x. x) (m - fib (greatest_fib m)) (named_pattern m (suc n) h)
+  zeckendorf-decreasing m n h =
+      let p : 0 < n + 1 = omega nat_arith in
+      let q : 0 < m = rw (out_eq h) p in
+      let f : 0 < fib (greatest_fib m) = fib-pos.1 (greatest_fib-pos.1 q) in omega nat_arith
+
+  abbrev pub zeckendorf-step : (a : ℕ) → ((y : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) y a → List ℕ) → List ℕ
+  zeckendorf-step zero _ = []
+  zeckendorf-step (suc n) ih =
+      greatest_fib (suc n)
+      ∷ ih (suc n - fib (greatest_fib (suc n))) (zeckendorf-decreasing (suc n) n in_refl)
+
+  -- The Zeckendorf representation of a natural number.
+  unfoldable pub zeckendorf : ℕ → List ℕ
+  zeckendorf n = WellFounded.Nat.fix (λ x. x) zeckendorf-step n
+
+  pub zeckendorf-zero : zeckendorf 0 ≡ []
+  unfolding zeckendorf
+  zeckendorf-zero = refl
+
+  pub zeckendorf-succ : (n : ℕ)
+      → zeckendorf (n + 1) ≡ greatest_fib (n + 1) ∷ zeckendorf (n + 1 - fib (greatest_fib (n + 1)))
+  unfolding zeckendorf
+  zeckendorf-succ n =
+      WellFounded.Nat.fix-eq {motive = λ _. List ℕ} (λ x. x)
+        (λ a a'.
+          (elim a as (λ x. ((y : ℕ) → El (InvImageᵖ ◌<ᵖ◌ (λ x. x) y x) → List ℕ) → List ℕ) [
+            | zero ↦ λ _. []
+            | suc k ↦ λ x.
+                greatest_fib (suc k)
+                ∷ x (suc k - fib (greatest_fib (suc k))) (zeckendorf-decreasing (suc k) k in_refl)
+          ])
+            a')
+        (n + 1)
+
+  pub zeckendorf_of_pos :
+      {n : ℕ} → 0 < n → zeckendorf n ≡ greatest_fib n ∷ zeckendorf (n - fib (greatest_fib n))
+  zeckendorf_of_pos {n = zero} h = absurd (ne_of_gt h refl)
+  zeckendorf_of_pos {n = suc m} h = zeckendorf-succ m
+
+  pub IsZeckendorfRep-zeckendorf : (n : ℕ) → List.IsZeckendorfRep (zeckendorf n)
+  unfolding List.IsZeckendorfRepᵖ List.head? fib iterate
+  IsZeckendorfRep-zeckendorf n = WellFounded.Nat.fix (λ x. x) step n
     where
-      go : (k : ℕ) → 5 + k ≤ fib (5 + k)
-      go zero = le_rfl
-      go (suc k) =
-          let a : 5 + k ≤ fib (5 + k) = go k in
-          let b : fib (5 + k) < fib (5 + k + 1) = fib-lt-fib-succ {n = 5 + k} (omega nat_arith) in
-          omega nat_arith
+      step : (x : ℕ)
+          → ((y : ℕ) → El (InvImageᵖ ◌<ᵖ◌ (λ x. x) y x) → List.IsZeckendorfRep (zeckendorf y))
+          → List.IsZeckendorfRep (zeckendorf x)
+      step zero _ = rw zeckendorf-zero List.IsZeckendorfRep.nil
+      step (suc k) r =
+          let s = k + 1 - fib (greatest_fib (k + 1)) in
+          rw (zeckendorf-succ k, List.cons-append)
+            (List.IsChain.cons
+              (record {
+                out = r s (sub-lt (succ-pos k) (fib-pos.1 (greatest_fib-pos.1 (succ-pos k))));
+              })
+              λ a ha.
+                or_elim (eq-zero-or-pos s)
+                  (λ h0.
+                    subst (λ a. El (a + 2 ≤ᵖ greatest_fib (k + 1)))
+                      (simp (h0, zeckendorf-zero, Option.mem-some_iff) at ha)
+                      (le-greatest_fib.1 le-add_self))
+                  λ hp.
+                    subst (λ a. El (a + 2 ≤ᵖ greatest_fib (k + 1)))
+                      (simp Option.mem-some_iff at (rw (zeckendorf_of_pos hp) at ha))
+                      (add-le_of_le-tsub_right_of_le {b = 2} (le-greatest_fib.1 le-add_self)
+                        (greatest_fib-sub-fib-greatest_fib-le-greatest_fib (succ-ne-zero k)))).out
 
-  pub le-fib-add-one : (n : ℕ) → n ≤ fib n + 1
-  unfolding fib Leᵖ iterate
-  le-fib-add-one zero = omega nat_arith
-  le-fib-add-one (suc zero) = omega nat_arith
-  le-fib-add-one (suc (suc zero)) = omega nat_arith
-  le-fib-add-one (suc (suc (suc zero))) = omega nat_arith
-  le-fib-add-one (suc (suc (suc (suc zero)))) = omega nat_arith
-  le-fib-add-one (suc (suc (suc (suc (suc m))))) =
-      let a : m + 5 ≤ fib (m + 5) = le-fib_self (omega nat_arith) in omega nat_arith
+  pub zeckendorf-sum-fib :
+      {l : List ℕ} → List.IsZeckendorfRep l → zeckendorf (List.sum (List.map fib l)) ≡ l
+  unfolding List.IsZeckendorfRepᵖ greatest_fib
+  zeckendorf-sum-fib {l = []} h = rw (List.map-nil, List.sum-nil, zeckendorf-zero) refl
+  zeckendorf-sum-fib {l = a ∷ l} h =
+      let c : List.IsChain (λ x y. y + 2 ≤ᵖ x) (a ∷ (l ++ 0 ∷ [])) = record {
+        out = rw List.cons-append at h;
+      } in
+      let q =
+        List.pairwise_cons.0
+          ((List.IsChain.iff_Pairwise ⦃transR = Trans.mk is_trans_nat_add_two_le.trans'⦄).0 c) in
+      let hl : List.IsZeckendorfRep l =
+        ((List.IsChain.iff_Pairwise ⦃transR = Trans.mk is_trans_nat_add_two_le.trans'⦄).1
+          q.1).out in
+      let ha : 0 < a =
+        lt_of_le_of_lt' (q.0 0 (List.mem-append.1 (or_inr (List.mem-singleton.1 refl))))
+          zero-lt-two in
+      let S = List.sum (List.map fib l) in
+      let pos : 0 < fib a + S = add-pos_iff.1 (or_inl (fib-pos.1 ha)) in
+      let g : greatest_fib (fib a + S) ≡ a =
+        find_greatest-eq_iff.1
+          (rw (add_comm (fib a) S) (le-add_of_le_right {b = S} (le-fib-add-one a)),
+            (λ _. rw (add_comm (fib a) S) (le-add_of_le_right {b = S} (le_refl (fib a))),
+            λ n hn _. not-le.1 (
+              rw (List.map-cons, List.sum-cons) at
+                (List.IsZeckendorfRep.sum-fib-lt {n = n} {l = a ∷ l} h λ b hb.
+                  subst (λ x. x < n)
+                    (Option.some_inj.0
+                      (rw (List.cons-append, List.head?-cons) at (Option.mem_def.0 hb)))
+                    hn)))) in
+      let e : fib a + S - fib a ≡ S = omega nat_arith in
+      rw (List.map-cons, List.sum-cons, zeckendorf_of_pos pos, g, e, zeckendorf-sum-fib {l = l} hl)
+        refl
 
-  -- Subsequent Fibonacci numbers are coprime,
-  -- see https://proofwiki.org/wiki/Consecutive_Fibonacci_Numbers_are_Coprime
-  pub fib-Coprime-fib-succ : (n : ℕ) → Coprime (fib n) (fib (n + 1))
-  unfolding fib iterate
-  fib-Coprime-fib-succ zero = of_true (Coprime-one_right_eq-true 0)
-  fib-Coprime-fib-succ (suc n) =
-      rw fib-add-two (Coprime.add_self_right.1 (Coprime-symm (fib-Coprime-fib-succ n)))
+  pub sum-zeckendorf-fib : (n : ℕ) → List.sum (List.map fib (zeckendorf n)) ≡ n
+  unfolding List.foldr List.sum
+  sum-zeckendorf-fib n = WellFounded.Nat.fix (λ x. x) step n
+    where
+      step : (x : ℕ)
+          → ((y : ℕ)
+              → El (InvImageᵖ ◌<ᵖ◌ (λ x. x) y x)
+              → List.sum (List.map fib (zeckendorf y)) ≡ y)
+          → List.sum (List.map fib (zeckendorf x)) ≡ x
+      step zero _ = rw zeckendorf-zero refl
+      step (suc m) r = rw (zeckendorf-succ m) (
+          ap (fib (greatest_fib (m + 1)) +◌) (
+            r (m + 1 - fib (greatest_fib (m + 1)))
+              (sub-lt (succ-pos m) (fib-pos.1 (greatest_fib-pos.1 (succ-pos m)))))
+          ∙ add-tsub_cancel_of_le (fib-greatest_fib-le (m + 1)))
 
-  -- See https://proofwiki.org/wiki/Fibonacci_Number_in_terms_of_Smaller_Fibonacci_Numbers
-  pub fib-add : (m n : ℕ) → fib (m + n + 1) ≡ fib m * fib n + fib (m + 1) * fib (n + 1)
-  fib-add m zero =
-      let z : fib 0 ≡ 0 = unfold fib iterate in refl in
-      let o : fib 1 ≡ 1 = unfold fib iterate in refl in grind (o, nat_arith)
-  fib-add m (suc n) =
-      let e1 : fib (m + suc n + 1) ≡ fib (m + 1) * fib n + fib (m + 1 + 1) * fib (n + 1) =
-        ap fib (omega nat_arith) ∙ fib-add (m + 1) n in
-      let e2 : fib (m + 2) ≡ fib m + fib (m + 1) = fib-add-two in
-      let e3 : fib (n + 2) ≡ fib n + fib (n + 1) = fib-add-two in grind (e1, e2, e3, nat_arith)
-
-  pub fib-two-mul : (n : ℕ) → fib (2 * n) ≡ fib n * (2 * fib (n + 1) - fib n)
-  fib-two-mul zero = let z : fib 0 ≡ 0 = unfold fib iterate in refl in grind (z, nat_arith)
-  fib-two-mul (suc n) =
-      let e1 : fib (2 * suc n) ≡ fib n * fib (n + 1) + fib (n + 1) * fib (n + 1 + 1) =
-        ap fib (omega nat_arith) ∙ fib-add n (n + 1) in
-      let e3 : fib (n + 2) ≡ fib n + fib (n + 1) = fib-add-two in
-      let s : 2 * (fib n + fib (n + 1)) - fib (n + 1) ≡ 2 * fib n + fib (n + 1) = omega nat_arith in
-      grind (e1, e3, s, nat_arith)
-
-  pub fib-two-mul-add-one : (n : ℕ) → fib (2 * n + 1) ≡ fib (n + 1) ^ₙ 2 + fib n ^ₙ 2
-  fib-two-mul-add-one n =
-      let e : 2 * n + 1 ≡ n + n + 1 = omega nat_arith in rw (e, fib-add n n) (grind nat_arith)
-
-  pub fib-two-mul-add-two : (n : ℕ) → fib (2 * n + 2) ≡ fib (n + 1) * (2 * fib n + fib (n + 1))
-  fib-two-mul-add-two n =
-      rw (fib-add-two, fib-two-mul, fib-two-mul-add-one)
-        let t : fib n ≤ 2 * fib (n + 1) = le_trans fib-le-fib-succ (le-mul_of_pos_left _ two-pos) in
-          simp (← Int.of_nat_inj, cast-add {R = ℤ}, cast-mul {α = ℤ}, cast-sub {R = ℤ} t)
-            (by_ring (reify terms) tt)
-
-  -- Computes `(fib n, fib (n + 1))` using the binary representation of `n`.
-  -- Supports `Nat.fast_fib`.
-  unfoldable pub fast_fib_aux : ℕ → ℕ × ℕ
-  fast_fib_aux n =
-      binary_rec {motive = λ _. ℕ × ℕ} (fib 0, fib 1)
-        (λ b _ p.
-          if b ≡ᵖ true
-          then (p.1 ^ₙ 2 + p.0 ^ₙ 2, p.1 * (2 * p.0 + p.1))
-          else (p.0 * (2 * p.1 - p.0), p.1 ^ₙ 2 + p.0 ^ₙ 2))
-        n
-
-  -- Computes `fib n` using the binary representation of `n`.
-  -- Proved to be equal to `fib` in `Nat.fast_fib-eq`.
-  unfoldable pub fast_fib : (n : ℕ) → ℕ
-  fast_fib n = (fast_fib_aux n).0
-
-  pub fast_fib_aux-bit-false : (n : ℕ)
-      → fast_fib_aux (bit false n)
-        ≡ ((fast_fib_aux n).0 * (2 * (fast_fib_aux n).1 - (fast_fib_aux n).0),
-            (fast_fib_aux n).1 ^ₙ 2 + (fast_fib_aux n).0 ^ₙ 2)
-  unfolding fast_fib_aux fib binary_rec-eq-cast iterate pow sub
-  fast_fib_aux-bit-false n = rw (binary_rec-eq false n (or_inl refl))
-
-  pub fast_fib_aux-bit-true : (n : ℕ)
-      → fast_fib_aux (bit true n) ≡ ((fast_fib_aux n).1 ^ₙ 2 + (fast_fib_aux n).0 ^ₙ 2,
-          (fast_fib_aux n).1 * (2 * (fast_fib_aux n).0 + (fast_fib_aux n).1))
-  unfolding fast_fib_aux fib binary_rec-eq-cast iterate pow sub
-  fast_fib_aux-bit-true n = rw (binary_rec-eq true n (or_inl refl))
-
-  pub fast_fib_aux-eq : (n : ℕ) → fast_fib_aux n ≡ (fib n, fib (n + 1))
-  unfolding fast_fib_aux binary_rec bit
-  fast_fib_aux-eq n = dec (
-      binary_rec {motive = λ x. fast_fib_aux x ≐ (fib x, fib (x + 1))}
-        (in_eq (
-          Eq.rec_refl U U-coded ⟨ ℕ × ℕ ⟩ (λ x _. x.carrier) (fib 0, fib 1)
-            (in_eq (sym λ _. ⟨ ℕ × ℕ ⟩))))
-        (elim [
-          | false ↦ λ m ih.
-              in_eq
-                (rw (fast_fib_aux-bit-false, out_eq ih, ← fib-two-mul, ← fib-two-mul-add-one) refl)
-          | true ↦ λ m ih. in_eq (
-              rw (fast_fib_aux-bit-true, out_eq ih, ← fib-two-mul-add-one, ← fib-two-mul-add-two)
-                refl)
-        ])
-        n)
-
-  pub fast_fib-eq : (n : ℕ) → fast_fib n ≡ fib n
-  unfolding fast_fib fib
-  fast_fib-eq n = simp fast_fib_aux-eq
-
-  pub fib-eq-fast_fib : fib ≡ fast_fib
-  unfolding fast_fib fib
-  fib-eq-fast_fib = simp fast_fib-eq
-
-  pub gcd-fib-add_self : (m n : ℕ) → gcd (fib m) (fib (n + m)) ≡ gcd (fib m) (fib n)
-  unfolding fib iterate
-  gcd-fib-add_self m zero =
-      let e : 0 + m ≡ m = omega nat_arith in rw e (gcd_self (fib m) ∙ sym (gcd-zero_right (fib m)))
-  gcd-fib-add_self m (suc k) =
-      let e : suc k + m ≡ k + m + 1 = omega nat_arith in
-      rw (e, fib-add k m, add_comm (fib k * fib m))
-        (gcd-add-mul_right_right (fib m) _ (fib k)
-          ∙ Coprime-gcd-mul_right_cancel_right (fib (k + 1))
-              (Coprime-symm (fib-Coprime-fib-succ m)))
-
-  pub gcd-fib-add-mul_self : (m n k : ℕ) → gcd (fib m) (fib (n + k * m)) ≡ gcd (fib m) (fib n)
-  gcd-fib-add-mul_self m n zero = rw (zero-mul m) refl
-  gcd-fib-add-mul_self m n (suc k) =
-      let e : n + suc k * m ≡ n + k * m + m = omega nat_arith in
-      rw (e, gcd-fib-add_self) (gcd-fib-add-mul_self m n k)
-
-  -- `fib n` is a strong divisibility sequence,
-  -- see https://proofwiki.org/wiki/GCD_of_Fibonacci_Numbers
-  pub fib-gcd : (m n : ℕ) → fib (gcd m n) ≡ gcd (fib m) (fib n)
-  fib-gcd m n =
-      gcd-induction {P = λ a b. fib (gcd a b) ≡ gcd (fib a) (fib b)} m n
-        (λ b.
-          let z : fib 0 ≡ 0 = unfold fib iterate in refl in
-          rw (gcd-zero_left, z, gcd-zero_left) refl)
-        λ a b _ ih.
-          rw (gcd_rec a b, ih, ← mod-add-div' b a, gcd-fib-add-mul_self a (b % a) (◌/◌ b a),
-              mod-add-div' b a, gcd_comm (fib a))
-            refl
-
-  pub mod IsStrongDvdSequence where
-    pub fib : IsStrongDvdSequence Nat.fib
-    unfolding IsStrongDvdSequenceᵖ
-    fib = of_true (simp (fib-gcd, logicᵖ))
-
-  pub IsDvdSequence-fib : IsDvdSequence fib
-  IsDvdSequence-fib = search (IsStrongDvdSequence.fib, IsStrongDvdSequence.is_dvd_sequence)
-
-  pub fib-dvd : IsDvdSequence fib
-  fib-dvd = IsDvdSequence-fib
-
-  pub fib-succ-eq-sum-choose : (n : ℕ) → fib (n + 1) ≡ ∑∈ (antidiagonal n) λ p. choose p.0 p.1
-  unfolding sub
-  fib-succ-eq-sum-choose n =
-      two_step_induction {motive = λ m. fib (m + 1) ≡ ∑∈ (antidiagonal m) λ p. choose p.0 p.1}
-        (unfold Finset.sum List.Nat.antidiagonal List.foldr List.range List.range-loop
-            Multiset.Nat.antidiagonal Multiset.foldr Multiset.map Multiset.of_list Multiset.sum fib
-            choose iterate in
-          refl)
-        (unfold Finset.sum List.Nat.antidiagonal List.foldr List.range List.range-loop
-            Multiset.Nat.antidiagonal Multiset.foldr Multiset.map Multiset.of_list Multiset.sum fib
-            choose iterate in
-          refl)
-        (λ m h1 h2.
-          rw (fib-add-two, h1, h2, Finset.Nat.antidiagonal-succ-succ',
-              Finset.Nat.antidiagonal-succ' m, Finset.sum-cons, Finset.sum-cons {ι = ℕ × ℕ} {M = ℕ},
-              Finset.sum-cons {ι = ℕ × ℕ} {M = ℕ}, Finset.sum-map, Finset.sum-map,
-              add_left_comm {G = ℕ}, ← Finset.sum-add_distrib {ι = ℕ × ℕ} {M = ℕ})
-            unfold DFunLike.coe Embedding.prod_map Embedding.refl choose in sym (zero-add _))
-        n
-
-  pub fib-succ-eq-succ-sum : (n : ℕ) → fib (n + 1) ≡ ∑∈ (Finset.range n) (λ k. fib k) + 1
-  unfolding Finset.range Finset.sum List.foldr List.range List.range-loop Multiset.foldr
-      Multiset.map Multiset.of_list Multiset.range Multiset.sum fib iterate
-  fib-succ-eq-succ-sum zero = refl
-  fib-succ-eq-succ-sum (suc n) =
-      fib-add-two {n = n}
-      ∙ ap (fib n +◌) (fib-succ-eq-succ-sum n)
-      ∙ sym (add_assoc (fib n) _ 1)
-      ∙ ap (◌+ 1) (
-          sym (Finset.sum-insert λ h. (lt_self_iff_false n).0 (Finset.mem-range.0 h))
-          ∙ ap (λ s. ∑∈ s fib) (sym Finset.range-add-one))
+  -- **Zeckendorf's Theorem** as an equivalence between natural numbers and Zeckendorf
+  -- representations. Every natural number can be written uniquely as a sum of non-consecutive
+  -- Fibonacci numbers (if we forget about the first two terms F₀ = 0, F₁ = 1).
+  unfoldable pub zeckendorf_equiv : ℕ ≃ Root.Subtype λ (l : List ℕ). List.IsZeckendorfRepᵖ l
+  zeckendorf_equiv =
+      Equiv.mk (λ n. (zeckendorf n, IsZeckendorfRep-zeckendorf n))
+        (λ l. List.sum (List.map fib l.0)) (enc sum-zeckendorf-fib)
+        (in_all λ l. in_eq (Root.Subtype.ext (zeckendorf-sum-fib l.1)))
 
 -- ── rulesets
-pub ruleset simps = (Nat.fib-eq-zero, Nat.fib-pos, Nat.fib-zero, Nat.fib-two, Nat.fib-one)
-
-pub ruleset gcongr = (Nat.fib_mono-gcongr)
-
-pub ruleset grw_rules = (Nat.fib_mono-gcongr)
+pub ruleset simps = (Nat.le-greatest_fib, Nat.greatest_fib-eq-zero, Nat.greatest_fib-pos,
+    List.IsZeckendorfRep.nil, Nat.greatest_fib-lt, Nat.zeckendorf-zero, Nat.zeckendorf-succ,
+    Nat.zeckendorf_of_pos, Nat.sum-zeckendorf-fib, Nat.greatest_fib-fib)

@@ -1,1603 +1,910 @@
--- Copyright (c) 2025 David Loeffler. All rights reserved.
+-- Copyright (c) 2022 Chris Birkbeck. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: David Loeffler
+-- Authors: Chris Birkbeck
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bounds for the norm of a modular form
+-- # Congruence subgroups
 --
--- We prove bounds for the norm of a modular form `f τ` in terms of `im τ`, and deduce polynomial
--- bounds for its q-expansion coefficients. The main results are
+-- This defines congruence subgroups of SL(2, ℤ) such as Γ(N), Γ₀(N) and Γ₁(N) for `N` a
+-- natural number.
 --
--- * `ModularFormClass.exists_bound`: a modular form of weight `k` (for an arithmetic subgroup `Γ`)
---   is bounded by a constant multiple of `max 𝟙 (𝟙 / (im τ) ^ k)`.
--- * `CuspFormClass.exists_bound`: a cusp form of weight `k` (for an arithmetic subgroup `Γ`)
---   is bounded by a constant multiple of `𝟙 / (im τ) ^ (k / 2)`.
--- * `UpperHalfPlane.HasSum-norm-sq-q_expansion-coeff-mul-exp`: **Parseval's identity** for
---   `q`-expansions, expressing the mean square of `f` along a horizontal line as a weighted sum of
---   the squared norms of the `q`-expansion coefficients.
--- * `CuspFormClass.exists_sum-range-norm-sq-q_expansion-coeff-le_of_mem-strict_periods` and
---   `CuspFormClass.exists_sum-range-norm-sq-q_expansion-coeff-le`: the sum of the squared norms of
---   the first `M` q-expansion coefficients of a cusp form is O(M ^ k) (for any strict period, and
---   for the strict width at infinity respectively; see also
---   `CuspFormClass.sum-range-norm-sq-q_expansion-coeff-IsBigO`).
--- * `ModularFormClass.q_expansion-IsBigO`: for a a modular form of weight `k` (for an arithmetic
---   subgroup `Γ`), the `n`-th q-expansion coefficient is O(n ^ k).
--- * `CuspFormClass.q_expansion-IsBigO`: **Hecke's bound** for a a cusp form of weight `k` (for an
---   arithmetic subgroup `Γ`): the `n`-th q-expansion coefficient is O(n ^ (k / 2)).
+-- It also contains basic results about congruence subgroups.
 
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
+from mathlib.Algebra.Arithmetic.IntDivMod use has_div
 from mathlib.Algebra.Arithmetic.Rat use ℚ
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype
-from mathlib.Algebra.CharP.Basic use is_char_p_of_is_left_cancel_add_of_char_p
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Field.Basic use Field-to_grind_field, add-div
-from mathlib.Algebra.Field.Rat use Rat-division_ring
-use mathlib.Algebra.Group.Action.Defs.Monoid
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Subgroup.Finite use Subgroup-finite_subtype_mem
+from mathlib.Algebra.Group.Subgroup.Ker use MonoidHom-normal_ker
 from mathlib.Algebra.Group.Subgroup.Pointwise use Subgroup-pointwise_mul_action
-use mathlib.Algebra.Order.Field.Basic.Positivity
-from mathlib.Algebra.Order.Group.Defs use neg-le-neg
-from mathlib.Algebra.Order.Ring.Abs use one-le-sq_iff_one-le-abs
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
-from mathlib.Algebra.Ring.Periodic use Periodic, Periodicᵖ
-from mathlib.Algebra.Ring.Rat use Rat-comm_ring, Rat-semiring
-from mathlib.Analysis.Asymptotics.Defs use IsBigOWith_def, IsBigOWithᵖ, ◌=O⟨◌⟩◌
-use mathlib.Analysis.Complex.Basic.NormedSpace
-use mathlib.Analysis.Complex.RealDeriv.HasDerivAt
-from mathlib.Analysis.Complex.UpperHalfPlane.Basic use UpperHalfPlane-coded, ℍ
-from mathlib.Analysis.Complex.UpperHalfPlane.Manifold use UpperHalfPlane-charted_space_complex
-from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction use
-    UpperHalfPlane-gl_action, UpperHalfPlane-sl_action
-from mathlib.Analysis.Complex.UpperHalfPlane.Topology use
-    UpperHalfPlane-continuous_gl_smul, UpperHalfPlane-topological_space
-from mathlib.Analysis.Fourier.AddCircle use
-    fourier, fourier-coe_apply, fourier_coeff_on, fourier_coeff_on-eq-integral
-from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
-use mathlib.Analysis.Normed.Group.Bounded.IsCompact
-use mathlib.Analysis.Normed.MulAction.NormMulClass
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-use mathlib.Analysis.RcLike.Basic.RcLike
-from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Notation use ◌≢◌
+use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
+use mathlib.Algebra.Ring.Defs.CommRing
+from mathlib.Base.Real use Real-coded
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
+from mathlib.Basic.Real.Basic use ℝ
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommRing-to_ring, Grind-Ring-to_semiring, Grind-Semiring-to_mul
-from mathlib.Core.Grind.Ring.Field use
-    Grind-Field-to_comm_ring, Grind-Field-to_div, Grind-Field-to_inv
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Data.Matrix.Mul use Matrix-semiring
-from mathlib.Geometry.Manifold.ChartedSpace use charted_space_self
-from mathlib.Geometry.Manifold.IsManifold.Basic use 𝓘
-from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiable
-use mathlib.Geometry.Manifold.MFDeriv.FDeriv.Differentiable
-use mathlib.GroupTheory.Coset.Defs.QuotientAddGroup
-use mathlib.GroupTheory.Coset.Defs.QuotientGroup
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+from mathlib.Data.Int.Cast.Lemmas use eq-int_cast, map-int_cast
+use mathlib.Data.Matrix.Basic.RingHom
+from mathlib.Data.Matrix.Mul use ◌*ₘ◌
+use mathlib.Data.Rat.Cast.CharZero.Rat
+from mathlib.Data.Rat.Defs use Rat-comm_semigroup
+use mathlib.Data.Set.Defs.Set
+use mathlib.Data.ZMod.Basic.ZMod
+from mathlib.Data.ZMod.Defs use
+    Fin-comm_monoid, Fin-ne_zero_hadd_nat, Fin-non_unital_comm_ring, ZMod, ZMod-unique
 from mathlib.GroupTheory.GroupAction.ConjAct use
-    ConjAct-coded, ConjAct-div_inv_monoid, ConjAct-group, ConjAct-mul_distrib_mul_action
+    ConjAct, ConjAct-coded, ConjAct-div_inv_monoid, ConjAct-group, ConjAct-mul_distrib_mul_action
 use mathlib.GroupTheory.GroupAction.ConjAct.ConjAct
-from mathlib.GroupTheory.GroupAction.Quotient use MulAction-left_quotient_action, MulAction-quotient
-from mathlib.GroupTheory.Index use Subgroup-fintype_quotient_of_finite_index
-from mathlib.GroupTheory.QuotientGroup.Defs use QuotientAddGroup-Quotient-add_comm_group
-from mathlib.Instances.Parts.Measure use
-    basics, class_codes, complex_numbers, domains, fins, inner_product_spaces, integers, lattices,
-    linear_ordered_monoids, measures, modules, monoid_homs, naturals, nonneg_reals, number_algebras,
-    order_topologies, ordered_rings, real_numbers, rings, subgroups, units
-use mathlib.LinearAlgebra.Complex.Module.SMulCommClass
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix-coded
+from mathlib.GroupTheory.Index use Subgroup-FiniteIndex-mere, Subgroup-finite_index_ker
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, fins, groups, lattices, matrices, monoid_homs, number_algebras, ordered_rings,
+    rationals, readings, real_field, ring_homs, rings, subgroups, zmods
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-add_group, Matrix-mul_action, Matrix-sub
 from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs use Gl
 use mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl
 from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup use
-    Matrix-SpecialLinearGroup-coded, Sl, Sl-group, Sl-has_inv, Sl-has_mul, Sl-has_one, Sl-monoid
-use mathlib.MeasureTheory.Function.L2Space.MemLp
-from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOnᵖ
-from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
-    interval_integral, interval_integral-integral-const, interval_integral-integral-smul,
-    interval_integral-integral_mono, interval_integral-integral_mono_on,
-    interval_integral-norm-integral-le-integral-norm, ∫⟨◌⋯◌⟩
-use mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable
-from mathlib.NumberTheory.ModularForms.ArithmeticSubgroups use
-    Subgroup-IsArithmetic-discrete_topology, Subgroup-IsArithmetic-encodes,
-    Subgroup-IsArithmetic-finite_index_comap, Subgroup-has_det_plus_minus_one_fin
-from mathlib.NumberTheory.ModularForms.Basic use
-    CuspForm-coded, CuspForm-fun_like, CuspForm-modular_form_class, CuspFormClass,
-    CuspFormClass-cusp_form, CuspFormClass-to_slash_invariant_form_class, IsCusp-fact,
-    ModularForm-coded, ModularForm-fun_like, ModularForm-modular_form_class, ModularFormClass,
-    ModularFormClass-to_slash_invariant_form_class
-from mathlib.NumberTheory.ModularForms.Cusps use Subgroup-discrete_top_strict_periods
-use mathlib.NumberTheory.ModularForms.NormTrace.CuspForm
-use mathlib.NumberTheory.ModularForms.NormTrace.ModularForm
-use mathlib.NumberTheory.ModularForms.NormTrace.SlashInvariantForm
-from mathlib.NumberTheory.ModularForms.SlashActions use ModularForm-sl_action, ◌∣ₛ⟨◌⟩◌
-use mathlib.Order.Defs.Prop.Pi
-from mathlib.Order.Max use no_top_order_of_no_max_order
-use mathlib.Order.Monotone.Defs.Monotone
+    Matrix-SpecialLinearGroup-coded, Matrix-SpecialLinearGroup-unwrap-cast, Sl, Sl-finite, Sl-group,
+    Sl-has_one
+use mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.ModularGroup
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.NumberTheory.ModularForms.ArithmeticSubgroups use 𝒮ℒ
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_is_commutative,
     AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, CharZero,
-    CommGroupWithZero-to_division_comm_monoid, CommGroupWithZero-to_group_with_zero,
-    CommMagma-to_mul, CommMonoid-to_monoid, CommRing-to_comm_semiring, CommSemigroup-to_comm_magma,
-    CommSemiring-to_comm_monoid, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionMonoid-to_involutive_inv, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_division_ring, Field-to_semifield, Group-to_division_monoid,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
-    GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, HasQuotient-Quotient,
-    HasQuotient-Quotient-coded, Int-comm_ring, Int-has_add, InvOneClass-to_inv, InvOneClass-to_one,
-    InvolutiveNeg-to_neg, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing-to_char_zero,
-    IsStrictOrderedRing-to_zero_le_one_class, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulAction, MulOne-to_mul,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
-    NonAssocCommRing-to_non_assoc_ring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Pi-add_monoid, PosMulStrictMono-to_pos_mul_mono,
-    Ring-to_add_comm_group, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemigroupWithZero-to_semigroup, Semiring-to_monoid_with_zero, Subgroup, Units-div_inv_monoid,
-    Units-group, Units-monoid, ZPow-to_pow, add-zero, algebra_map, div-eq-mul-inv, div-inv-eq-mul,
-    div-le-div_of_nonneg_right, div-le-div₀, div-le-one, div-le_iff₀, div-one, div-pos, div-pow,
-    div-zero, inv-eq-zero, inv-inv, inv-mem, inv-mul_cancel_left₀, inv-mul_cancel₀, inv-one,
-    inv-pos, inv-pos_of_pos, inv-pow, inv-smul-smul, is_cancel_mul_zero, le-div_iff₀,
-    le_of_mul-le-mul_right, map-inv, mul-add, mul-div_assoc, mul-div_cancel_right₀,
-    mul-eq-zero_iff_left, mul-inv-le_iff₀', mul-inv_cancel_left, mul-inv_cancel_right₀, mul-inv_rev,
-    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-mul-mul_comm, mul-one, mul-pos,
-    mul-pow, mul-smul, mul-zero, mul_assoc, mul_left_comm, mul_nonneg, mul_right_comm, neg-neg,
-    one-div, one-div-mul_cancel, one-le-div, one-le-one-div, one-le-pow₀, one-mul, one-pow,
-    one-smul, pow-eq-zero_iff', pow-le-one₀, pow-le-pow_left₀, pow-pos, pow-zero, pow_nonneg,
-    smul-eq-mul, smul-zero, sq, sub-zero, zero-add, zero-lt-one, zero-mul, zero-pow, zpow-le-one₀,
-    zpow-nat_cast, zpow-neg, zpow-pos, ℕ↑, ℤ↑, ∑∈, #◌, -#◌, ↑ℤ◌, ∑◌, ∣◌∣, ◌⧸◌
-from mathlib.Prelude.Analysis use
-    Complex-SMul-has_smul_real_complex, DenselyNormedField-to_normed_field,
-    InnerProductSpace-to_normed_space, NnReal-comm_semiring, NnReal-no_zero_divisors,
-    NnReal-semifield, NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_norm,
-    NormedAlgebra-id, NormedAlgebra-to_normed_space, NormedDivisionRing-to_division_ring,
-    NormedDivisionRing-to_norm, NormedDivisionRing-to_normed_ring, NormedField-to_metric_space,
-    NormedField-to_norm, NormedRing-to_seminormed_ring, RcLike-inner_product_space,
-    Real-add_comm_group, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    Real-normed_add_comm_group, Real-normed_field, SeminormedAddCommGroup,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space, SeminormedRing-to_norm,
-    SeminormedRing-to_pseudo_metric_space, abs-norm, norm, norm-div, norm-mul, norm-norm, norm-one,
-    norm-pow, norm-zero, norm-zpow, norm_nonneg, normed_algebra_rat, ℂ, ℝ, ℝ#, 𝟘ℂ, ‖◌‖, ↑ℂ◌
+    AddGroupWithOne-to_int_cast, AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, Algebra-id, CommMagma-to_mul,
+    CommMonoid-to_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, DivInvMonoid-to_inv,
+    DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field-to_semifield, Group-to_division_monoid,
+    Int-add_comm_group, Int-add_comm_monoid, Int-add_monoid, Int-comm_ring, Int-has_add,
+    Int-has_dvd, Int-has_mul, Int-has_nat_cast, Int-has_sub, Monoid-to_mul_action,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class,
+    MulDistribMulAction-to_mul_action, MulOne-to_mul, MulOne-to_one, NSMul-to_smul,
+    Nat-canonically_ordered_add, Nat-comm_semiring, Nat-has_mul, Nat-is_strict_ordered_ring,
+    Nat-ne_zero_succ, Nat-semiring, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, Ring-to_add_comm_group, SMulZeroClass-to_smul,
+    Semifield-to_division_semiring, SemigroupAction-to_smul, Semiring-to_monoid,
+    SubNegMonoid-to_sub, Subgroup, Subgroup-to_group, Units-coded, Units-group, add-zero,
+    algebra_map, eq-inv-smul_iff, inv-smul-smul, map-add, map-inv, map-mul, map-nsmul, map-one,
+    map-sub, map-zero, mul-inv_cancel, mul-inv_cancel_right₀, mul-ne-zero, mul-one, mul-zero,
+    mul_assoc, mul_comm, mul_right_comm, mul_zero_class_of_semiring, neg-zero, nsmul-eq-mul,
+    one-mul, one-ne-zero, smul-smul, sub-eq-zero, sub-eq_iff_eq-add', sub-zero, zero-add, zero-mul,
+    zero-ne-one, ℕ↑, ℤ↑, ↑ℤ◌, ∣◌∣, ◌→*◌, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, El, Fin, ap, ap₂, by_em, dec, fun_ext, in_and, in_eq, in_refl, max, obtain, or_elim,
-    or_inl, out_eq, refl, subst, sym, ℕ, ℤ, ∀ᵖ, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌,
-    ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    #', El, Fin, ap, ap₂, code_of, dec, enc, eqv, fun_ext, in_all, in_and, in_eq, in_ex, in_refl,
+    logic, obtain, out_eq, refl, subst, suc, sym, zero, ×_self, Ω, ℕ, ℤ, ℤ_coded, ⇓, ∃, ∥∥₁_map, 𝟘,
+    𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    FunLike, LinearOrder-to_partial_order, Not-decidable, Quotient, Quotient-coded,
-    SemilatticeInf-to_partial_order, Set, Set-has_membership, le-max_left, le-max_right, le-or-gt,
-    le_imp_le_of_le_of_le, le_of_eq, le_of_lt, le_refl, le_rfl, le_total, le_trans, max-eq_left,
-    max-eq_right, ne_of_gt, nonempty_of_inhabited, ◌∘◌, ⟦◌⟧⟨◌⟩
-from mathlib.Prelude.Measure use volume
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousMap-fun_like-coe, ContinuousOn, EMetricSpace-to_pseudo_emetric_space,
-    Eventuallyᵖ, IsBoundedUnder, Prod-topological_space, Tendsto, at_top, continuous-mul,
-    second_countable_of_proper, separately_continuous_mul_of_continuous_mul, 𝓝◌
-use mathlib.RingTheory.PowerSeries.Basic.PowerSeries
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.Field use by_field, by_field'
-from mathlib.SolverAdapter.FieldSimp use in_field
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith, ◌✕◌
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Tactic.Lift use Int-can_lift
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Group.Quotient use QuotientAddGroup-topological_space
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
-from mathlib.Topology.Algebra.InfiniteSum.Order use sum-le-HasSum
-from mathlib.Topology.OpenPartialHomeomorph.Defs use ⟦◌⟧ʰ
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real
-  pub from mathlib.Analysis.Complex.Exponential.Complex use
-      exp, exp-Nat-mul, exp-add, exp-neg, of_real-exp
-  pub from mathlib.Analysis.Complex.Norm.Complex use norm-conj, norm-mul, norm_of_nonneg, norm_real
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use exp-two-pi-mul-I
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I-im, I-re, I-sq, add-im, im-sq-le-norm_sq, int_cast-im, int_cast-re, mul-im, norm_sq,
-      norm_sq-int_cast, of_real-div, of_real-im, of_real-mul, of_real-nat_cast, of_real-ne-zero,
-      of_real-one, of_real-pow
-  pub from mathlib.LinearAlgebra.Complex.Module.Complex use coe-smul
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I, add, mul
-mod Continuous where
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Topology.Continuous use upper_half_plane_mk
-  pub from mathlib.Analysis.Normed.Group.Continuity.Continuous use norm
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.Continuous use rpow-const
-  pub from mathlib.MeasureTheory.Function.LocallyIntegrable.Continuous use IntegrableOn-Ioc
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use
-      aestrongly_measurable
-  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
-  pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use fun-const-smul
-  pub from mathlib.Topology.Algebra.GroupWithZero.Continuous use div, div₀
-  pub from mathlib.Topology.Algebra.Monoid.Continuous use finset_sum, fun-pow, pow
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add-const
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
-  pub from mathlib.Topology.Continuous.Continuous use comp', const, id'
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-pub mod CuspFormClass where
-  pub from mathlib.NumberTheory.ModularForms.Basic.CuspFormClass use zero_at_infty
-mod Even where
-  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow_nonneg
-  pub from mathlib.Algebra.Ring.Parity.Even use two-mul
-mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use gt-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use and, mono
-  pub from mathlib.Topology.Order.OrderClosed.Eventually use le-nhds
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use comap
-  pub from mathlib.Order.Filter.Map.Filter use eventually_comap
-  unfoldable pub from mathlib.Order.Filter.ZeroAndBoundedAtFilter.Filter use
-      BoundedAtFilterᵖ, ZeroAtFilterᵖ
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      single-le-sum, sum-le-sum, sum_nonneg
-  pub from mathlib.Data.Finset.Range.Finset use mem-range-le
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-mod HasSum where
-  pub from mathlib.Analysis.Fourier.AddCircle.HasSum use sq-fourier_coeff_on
-  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use Nat-add-neg-add-one
+    Finite-of_fintype, Nat-linear_order, SemilatticeInf-to_partial_order, Set, Set-has_membership,
+    Unique-subsingleton, eq_iff_true_of_Subsingleton, le_rfl, le_trans, mem_of_le_of_mem, set_of, ⊤,
+    ⊥ₒ
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use has_of_nat
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use forall_Fin-two
+  pub from mathlib.Core.Prelude.Fin use coded, decidable_eq
+  pub from mathlib.Data.Fintype.Basic.Fin use fintype
+  pub from mathlib.Data.ZMod.Defs.Fin use comm_ring
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-of_nat_of_zero-le
-  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use one-le-abs
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-le
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg, cast-one, cast-zero
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom
-mod IsBigO where
-  pub from mathlib.Analysis.Asymptotics.Arith.IsBigO use fun-sum
-  pub from mathlib.Analysis.Asymptotics.Basic.IsBigO use exists_pos, norm_left, of_le', refl
-  pub from mathlib.Analysis.Asymptotics.Defs.IsBigO use fold, iff
-  pub from mathlib.Analysis.Asymptotics.Lemmas.IsBigO use IsBoundedUnder-le
-  pub from mathlib.Analysis.Asymptotics.Ring.IsBigO use mul
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Basic.IsUnit use div-mul_cancel
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
-mod MDifferentiable where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.MDifferentiable use comp, continuous
-  pub from mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.MDifferentiable use mul, pow
-pub mod ModularFormClass where
-  pub from mathlib.NumberTheory.ModularForms.Basic.ModularFormClass use
-      bdd_at_infty, bdd_at_infty-slash, continuous, holo
-  pub from mathlib.NumberTheory.ModularForms.QExpansion.ModularFormClass use
-      q_expansion-coeff-eq-interval_integral
-pub mod ModularGroup where
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.ModularGroup use
-      denom_apply, im-smul-eq-div-norm_sq, sl_moeb
-  pub from mathlib.NumberTheory.Modular.ModularGroup use
-      IsCompact-truncated_fundamental_domain, exists_smul-mem-fd, fd
-  unfoldable pub from mathlib.NumberTheory.Modular.ModularGroup use truncated_fundamental_domain
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use mul-ediv_cancel_of_dvd, nat_abs-dvd
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, comm_ring
+  pub from mathlib.Base.Int.Int use nat_abs
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-neg, cast-one, cast-sub, cast-zero
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj, cast_ring_hom
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Int use cast-det
 
-mod MulAction where
-  pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm, to_perm_apply
-  pub from mathlib.GroupTheory.GroupAction.Quotient.MulAction use quotient
+mod Matrix where
+  pub from mathlib.Data.Matrix.Diagonal.Matrix use map-one, one_apply_eq, one_apply_ne
+  pub from mathlib.Data.Matrix.Mul.Matrix use
+      add-mul, mul-add, mul-one, mul-smul, semiring, smul-mul, two-mul_expl
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use
+      coded, ext, map-add, map-smul, map-sub, map_apply, of_apply, of·, smul_apply, unwrap,
+      zero_apply
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use
+      det, det-Fin-two, det-mul, det-one
+  pub from mathlib.LinearAlgebra.Matrix.Integer.Matrix use
+      den, den-ne-zero, inv-denom-smul-num, map-mul-int_cast, num
+  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Matrix use SpecialLinearGroup
 
-  pub mod Quotient where
-    pub from mathlib.GroupTheory.GroupAction.Quotient.MulAction.Quotient use smul-coe
+  pub mod SpecialLinearGroup where
+    pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Matrix.SpecialLinearGroup use
+        coded, unwrap, wrap
 
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, comp_apply
+  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use
+      mem-ker, mem-range, normal_ker, range, range-eq-map
+  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use ker
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use mker
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast_nonneg', mono_cast
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
+  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
+  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
 
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+mod Ring where
+  pub from mathlib.Algebra.Algebra.Basic.Ring use to_int_algebra
+  pub from mathlib.Algebra.Ring.Defs.Ring use to_add_group_with_one
 
-mod Periodic where
-  pub from mathlib.Algebra.Ring.Periodic.Periodic use fold, «unfold»
-  pub from mathlib.Analysis.Complex.Periodic.Periodic use
-      Continuous-q_param, Differentiable-q_param, norm-q_param, q_param-ne-zero
-  unfoldable pub from mathlib.Analysis.Complex.Periodic.Periodic use q_param
+pub mod Sl where
+  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use to_gl-Injective
+  pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use
+      Sl2-inv_expl, coe-one, ext, ext_iff, group, map-int_cast-Injective, map_apply_coe
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use map_gl, to_gl
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use map
 
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use lift
-  pub from mathlib.Data.Quot.Quotient use eq, eq_iff_equiv
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-
-mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use
-      exp, exp-Monotone, exp-Nat-mul, exp-add, exp-eq-one_iff, exp-neg, exp-pos
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm_of_nonneg
-  pub from mathlib.Analysis.Real.Sqrt.Real use le-sqrt_of_sq-le
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      norm-rpow_of_nonneg, rpow-int_cast, rpow-le-rpow, rpow-mul-nat_cast, rpow-nat_cast, rpow-neg,
-      rpow-neg-eq-inv-rpow, rpow-pos_of_pos, rpow-zero
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
-  pub from mathlib.MeasureTheory.Measure.Haar.OfBasis.Real use measure_space
-
-mod Sl where
-  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use map-map_gl, to_gl
-  pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use map
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use map_gl
-
-mod SlashInvariantFormClass where
-  pub from mathlib.NumberTheory.ModularForms.Petersson.SlashInvariantFormClass use
-      norm-petersson-smul
-  pub from mathlib.NumberTheory.ModularForms.QExpansion.SlashInvariantFormClass use
-      Periodic-comp-of_complex
-
-mod Subgroup where
-  pub from mathlib.GroupTheory.Index.Subgroup use FiniteIndex
+pub mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal, ext
+  pub from mathlib.Algebra.Group.Subgroup.Ker.Subgroup use map-top
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use mem-inf, mem-top
+  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap, mem-comap, mem-map, mem-map_of_mem
+  pub from mathlib.Algebra.Group.Subgroup.Pointwise.Subgroup use
+      mem-inv_pointwise_smul_iff, mem_pointwise_smul_iff_inv-smul-mem,
+      pointwise_smul-le_pointwise_smul_iff, pointwise_smul-subset_iff, smul-mem_pointwise_smul
+  pub from mathlib.GroupTheory.Index.Subgroup use
+      FiniteIndex, finite_index_ker, index, index-comap, inf-rel_index_right, rel_index,
+      rel_index-comap, rel_index-top_right, rel_index_pointwise_smul
   pub from mathlib.NumberTheory.ModularForms.ArithmeticSubgroups.Subgroup use IsArithmetic
-  pub from mathlib.NumberTheory.ModularForms.Cusps.Subgroup use
-      strict_periods, strict_width_infty, strict_width_infty-mem-strict_periods,
-      strict_width_infty-pos, strict_width_infty-pos_iff
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use subtype
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use map
+  unfoldable pub from mathlib.GroupTheory.Commensurable.Subgroup use Commensurableᵖ
+
+  pub mod Commensurable where
+    pub from mathlib.GroupTheory.Commensurable.Subgroup.Commensurable use smul, trans
+
+  pub mod FiniteIndex where
+    pub from mathlib.GroupTheory.Index.Subgroup.FiniteIndex use index-ne-zero, mk, of_le
 
   pub mod IsArithmetic where
-    pub from mathlib.NumberTheory.ModularForms.CongruenceSubgroups.Subgroup.IsArithmetic use conj
+    pub from mathlib.NumberTheory.ModularForms.ArithmeticSubgroups.Subgroup.IsArithmetic use
+        is_Commensurable, mk
 
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use zero_iff_norm-Tendsto-zero
-  pub from mathlib.Analysis.Normed.Ring.Lemmas.Tendsto use zero-mul-IsBoundedUnder-le
-  pub from mathlib.Order.Filter.AtTopBot.Archimedean.Tendsto use nat_cast-at_top-at_top
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, eventually
-  pub from mathlib.Topology.Algebra.Monoid.Tendsto use pow
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-at_top-zero
+  pub mod IsFiniteRelIndex where
+    pub from mathlib.GroupTheory.Index.Subgroup.IsFiniteRelIndex use iff_rel_index-ne-zeroᵖ
 
-pub mod UpperHalfPlane where
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use
-      coe-I, coe-im, im-ne-zero, im-pos
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane use
-      IsBoundedAtImInfty, IsZeroAtImInfty
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Manifold.UpperHalfPlane use MDifferentiable-coe
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane use
-      Continuous-im, of_complex, of_complex_apply_of_im-pos, of_complex_apply_of_im_nonpos
-  pub from mathlib.NumberTheory.ModularForms.Petersson.UpperHalfPlane use
-      petersson-Continuous, petersson-norm_symm, petersson-slash-Sl
-  pub from mathlib.NumberTheory.ModularForms.QExpansion.UpperHalfPlane use
-      AnalyticAt-cusp_function-zero, q_expansion, q_expansion-coeff-eq-interval_integral,
-      q_expansion-coeff-eq-interval_integral-im-pos, q_expansion-coeff-zero,
-      q_param-Tendsto-at_im_infty
-  unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use I, im
-  unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane use
-      IsBoundedAtImInftyᵖ, IsZeroAtImInftyᵖ, at_im_infty
-  unfoldable pub from mathlib.NumberTheory.ModularForms.Petersson.UpperHalfPlane use petersson
+  pub mod Normal where
+    pub from mathlib.Algebra.Group.Subgroup.Pointwise.Subgroup.Normal use conj_act
 
-  pub mod IsZeroAtImInfty where
-    pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane.IsZeroAtImInfty use
-        is_bounded_at_im_infty
-    pub from mathlib.NumberTheory.ModularForms.Petersson.UpperHalfPlane.IsZeroAtImInfty use
-        petersson-IsZeroAtImInfty_left
-    pub from mathlib.NumberTheory.ModularForms.QExpansion.UpperHalfPlane.IsZeroAtImInfty use
-        value_at_infty-eq-zero
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use coded, ext_iff, group, val-one
+  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
 
-pub mod ModularGroup where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ {f : ℍ → E}
-      (hf_cont : Continuous f) {t : ℝ} where
-    pub exists_bound_fundamental_domain_of_IsBigO :
-        (hf_infinity : f =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ t)
-        → ∃ λ (F : ℝ). (τ : ℍ) → τ ∈ fd → ‖ f τ ‖ ≤ F * UpperHalfPlane.im τ ^ t
-    unfolding truncated_fundamental_domain Set UpperHalfPlane.at_im_infty ◌∈ᵖ◌ norm
-    exists_bound_fundamental_domain_of_IsBigO hf_infinity =
-        obtain (IsBigO.exists_pos hf_infinity) λ D (_, h).
-          obtain
-            (simp Eventually.at_top at (
-              (Filter.eventually_comap {f = UpperHalfPlane.im} {l = at_top}).0
-                (rw IsBigOWith_def at h)))
-            λ y hy.
-              let hfm : ContinuousOn (λ τ. ‖ f τ ‖ / UpperHalfPlane.im τ ^ t)
-                  (truncated_fundamental_domain y) =
-                Continuous.continuous_on (
-                  Continuous.div (Continuous.norm hf_cont)
-                    (Continuous.rpow-const {p = t} UpperHalfPlane.Continuous-im
-                      λ τ. or_inl (UpperHalfPlane.im-ne-zero τ))
-                    λ τ. ne_of_gt (q τ)) in
-              obtain
-                (simp (norm-div {α = ℝ} _, abs-norm {E = E} _,
-                    λ (x : ℍ). Real.norm-rpow_of_nonneg {y = t} (p x),
-                    λ (x : ℍ). Real.norm_of_nonneg (p x))
-                  at
-                  (IsCompact.exists_bound_of_ContinuousOn (IsCompact-truncated_fundamental_domain y)
-                    hfm))
-                λ E hE. ∣ (max D E,
-                  λ τ hτ.
-                    or_elim (le_total y (UpperHalfPlane.im τ))
-                      (λ hτ'.
-                        le_trans
-                          (simp (Real.norm-rpow_of_nonneg (p τ), Real.norm_of_nonneg (p τ)) at
-                            (hy (UpperHalfPlane.im τ) hτ' ⬝ τ ⬝ in_refl))
-                          (mul-le-mul_of_nonneg_right (le-max_left D E) (le_of_lt (q τ))))
-                      λ hτ'.
-                        simp (← div-le_iff₀ {a = _} (q τ))
-                          (le_trans (hE τ (in_and hτ hτ')) (le-max_right D E))) ∣₁
-      where
-        p : (τ : ℍ) → 𝟘 ≤ UpperHalfPlane.im τ
-        p τ = le_of_lt (UpperHalfPlane.im-pos τ)
+pub mod Sl where
+  pub reduction-mod-hom-val : (N : ℕ) (γ : Sl (Fin 2) ℤ) (i j : Fin 2)
+      → ⇓ (⇓ (⟦ map {n = Fin 2} (Int.cast_ring_hom (ZMod N)) ⟧ γ)).0 i j ≡ ℤ↑ (⇓ (⇓ γ).0 i j)
+  unfolding DFunLike.coe Equiv.refl Matrix.map Matrix.of RingHom.map_matrix map
+  reduction-mod-hom-val N γ i j = refl
 
-        q : (τ : ℍ) → 𝟘 < UpperHalfPlane.im τ ^ t
-        q τ = Real.rpow-pos_of_pos (UpperHalfPlane.im-pos τ) t
+pub mod CongruenceSubgroup where
+  -- The full level `N` congruence subgroup of SL(2, ℤ) of matrices that reduce to the identity
+  -- modulo `N`.
+  unfoldable pub gamma : (N : ℕ) → Subgroup (Sl (Fin 2) ℤ)
+  gamma N = MonoidHom.ker (Sl.map (Int.cast_ring_hom (ZMod N)))
 
-    -- A function on `ℍ` which is invariant under `Sl (Fin 2) ℤ`, and is O((im τ) ^ t) at i∞ for
-    -- some `𝟘 ≤ t`, is bounded on `ℍ` by a constant multiple of (max (im τ) (1 / im τ)) ^ t.
-    --
-    -- This will be applied to `f τ * UpperHalfPlane.im τ ^ (k / # 2)` for `f` a modular form of
-    -- weight `k`, taking `t ≡ 𝟘` if `f` is cuspidal, and `t ≡ k / # 2` otherwise.
-    pub exists_bound_of_invariant_of_IsBigO :
-        (ht : 𝟘 ≤ t) (hf_infinity : f =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ t)
-        (hf_inv : (g : Sl (Fin 2) ℤ) (τ : ℍ) → f (g • τ) ≡ f τ)
-        → ∃ λ (C : ℝ).
-          (τ : ℍ) → ‖ f τ ‖ ≤ C * max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ) ^ t
-    exists_bound_of_invariant_of_IsBigO ht hf_infinity hf_inv =
-        obtain (exists_bound_fundamental_domain_of_IsBigO hf_infinity) λ F hF. ∣ (F,
-          λ τ. obtain (exists_smul-mem-fd τ) λ g hg.
-            let h = rw (hf_inv g τ) at (hF (g • τ) hg) in
-            let p = Real.rpow-pos_of_pos (UpperHalfPlane.im-pos (g • τ)) t in
-            let e =
-              im-smul-eq-div-norm_sq g τ
-              ∙ ap (λ z. UpperHalfPlane.im τ / ⟦ Complex.norm_sq ⟧ z) (denom_apply g τ) in
-            le_trans h (
-              mul-le-mul_of_nonneg_left
-                (Real.rpow-le-rpow (le_of_lt (UpperHalfPlane.im-pos _))
-                  (subst (λ x. x ≤ max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ)) (sym e)
-                    (bound τ _ _))
-                  ht)
-                (le_trans (Positivity.div_nonneg_of_nonneg_of_pos (norm_nonneg (f τ)) p)
-                  ((div-le_iff₀ p).1 h)))) ∣₁
-      where
-        sqge : (n : ℤ) → n ≢ # 0 → 𝟙 ≤ ℤ↑ {R = ℝ} n * ℤ↑ n
-        sqge n hn = rw sq at (
-            (one-le-sq_iff_one-le-abs (ℤ↑ n)).1 (
-              rw (Int.cast-one {R = ℝ}, Int.cast-abs {R = ℝ}) at
-                ((Int.cast-le {R = ℝ} ⦃h = NeZero.one⦄).1 (Int.one-le-abs hn))))
+  pub gamma-mem' : {N : ℕ} {γ : Sl (Fin 2) ℤ}
+      → γ ∈ gamma N ↔ ⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom (ZMod N)) ⟧ γ ≡ 𝟙
+  unfolding gamma
+  gamma-mem' = MonoidHom.mem-ker
 
-        imle : (τ : ℍ) (c d : ℤ)
-            → c ≢ # 0
-            → UpperHalfPlane.im τ * UpperHalfPlane.im τ
-              ≤ (ℤ↑ c * τ.coe' + ℤ↑ d).im * (ℤ↑ c * τ.coe' + ℤ↑ d).im
-        imle τ c d hc =
-            simp (Complex.add-im, Complex.mul-im, Complex.int_cast-re, Complex.int_cast-im,
-                zero-mul {M₀ = mathlib.Base.Real.Cut.Real},
-                add-zero {M = mathlib.Base.Real.Cut.Real}, UpperHalfPlane.coe-im)
-              (linarith
-                (over_field ℝ
-                  ⨾ (sqge c hc) ✕ (mul-pos (UpperHalfPlane.im-pos τ) (UpperHalfPlane.im-pos τ)))
-                (reify terms) found tt)
-
-        half : (y : ℝ) → 𝟘 < y → y / (y * y) ≡ 𝟙 / y
-        half y hy = field_simp (in_field ℝ ⨾ (ne_of_gt hy)) (reify terms) found tt
-
-        bound : (τ : ℍ) (c d : ℤ)
-            → UpperHalfPlane.im τ / ⟦ Complex.norm_sq ⟧ (ℤ↑ c * τ.coe' + ℤ↑ d)
-              ≤ max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ)
-        bound τ c d =
-            let hy = UpperHalfPlane.im-pos τ in
-            by_em (c ≡ # 0)
-              (λ hc.
-                let e : ⟦ Complex.norm_sq ⟧ (ℤ↑ c * τ.coe' + ℤ↑ d) ≡ ℤ↑ d * ℤ↑ d =
-                  ap (λ z. ⟦ Complex.norm_sq ⟧ z)
-                    (ap (λ k. ℤ↑ k * τ.coe' + ℤ↑ d) hc
-                      ∙ ap (◌+ ℤ↑ d) (ap (◌* τ.coe') Int.cast-zero ∙ zero-mul τ.coe')
-                      ∙ zero-add (ℤ↑ d))
-                  ∙ Complex.norm_sq-int_cast d in
-                subst
-                  (λ x.
-                    UpperHalfPlane.im τ / x ≤ max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ))
-                  (sym e)
-                  (by_em (d ≡ # 0)
-                    (λ hd.
-                      let e2 : ℤ↑ d * ℤ↑ d ≡ 𝟘 =
-                        ap (λ k. ℤ↑ k * ℤ↑ k) hd ∙ ap (λ x. x * x) Int.cast-zero ∙ mul-zero 𝟘 in
-                      subst
-                        (λ x.
-                          UpperHalfPlane.im τ / x
-                          ≤ max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ))
-                        (sym e2)
-                        (subst (λ x. x ≤ max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ))
-                          (sym (div-zero (UpperHalfPlane.im τ)))
-                          (le_trans (le_of_lt hy) (le-max_left _ _))))
-                    λ hd.
-                      le_trans
-                        (rw (div-one {G = ℝ}) at (
-                          div-le-div₀ (le_of_lt hy) (le_refl _) (zero-lt-one ⦃h = NeZero.one⦄)
-                            (sqge d hd)))
-                        (le-max_left _ _)))
-              λ hc.
-                le_trans
-                  (rw (half _ hy) at (
-                    div-le-div₀ (le_of_lt hy) (le_refl _) (mul-pos hy hy)
-                      (le_trans (imle τ c d hc) (Complex.im-sq-le-norm_sq (ℤ↑ c * τ.coe' + ℤ↑ d)))))
-                  (le-max_right _ _)
-
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ {f : ℍ → E}
-      (hf_cont : Continuous f) where
-    -- A function on `ℍ` which is invariant under a finite-index subgroup of `Sl (Fin 2) ℤ`, and
-    -- satisfies an O((im τ) ^ t) bound at all cusps for some `𝟘 ≤ t`, is in fact uniformly bounded
-    -- by a multiple of (max (im τ) (1 / im τ)) ^ t.
-    pub exists_bound_of_Subgroup_invariant_of_IsBigO :
-        {t : ℝ} (ht : 𝟘 ≤ t)
-        (hf_infinity : (g : Sl (Fin 2) ℤ)
-          → (λ τ. f (g • τ)) =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ t)
-        {Γ : Subgroup (Sl (Fin 2) ℤ)} ⦃fiΓ : Subgroup.FiniteIndex Γ⦄
-        (hf_inv : (g : Sl (Fin 2) ℤ) → g ∈ Γ → (τ : ℍ) → f (g • τ) ≡ f τ)
-        → ∃ λ (C : ℝ).
-          (τ : ℍ) → ‖ f τ ‖ ≤ C * max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ) ^ t
-    exists_bound_of_Subgroup_invariant_of_IsBigO {t} ht hf_infinity {Γ} hf_inv =
-        obtain
-          (exists_bound_of_invariant_of_IsBigO
-            (Continuous.finset_sum Finset.univ λ i _. Continuous.norm (hf'c i)) ht
-            (IsBigO.fun-sum λ i _. IsBigO.norm_left (hf'o i))
-            λ g τ. sym (
-              Fintype.sum-equiv (MulAction.to_perm ⦃actαβ = act⦄ g) (λ x. ‖ f' τ x ‖)
-                (λ y. ‖ f' (g • τ) y ‖)
-                λ x. ap ‖◌‖ (
-                  sym (hf'i τ g x)
-                  ∙ ap (f' (g • τ)) (sym (MulAction.to_perm_apply ⦃actαβ = act⦄ g x)))))
-          λ C hC. ∣ (C,
-            λ τ.
-              le_trans
-                (rw (Real.norm_of_nonneg (Finset.sum_nonneg λ i _. norm_nonneg (f' τ i))) (
-                  rw
-                    (hmk τ 𝟙
-                      ∙ ap (λ g. f (g • τ)) (inv-one {G = Sl (Fin 2) ℤ})
-                      ∙ ap f (one-smul (Sl (Fin 2) ℤ) τ))
-                    at
-                    (Finset.single-le-sum (λ i _. norm_nonneg (f' τ i))
-                      (Finset.mem-univ (QuotientGroup.mk 𝟙)))))
-                (hC τ)) ∣₁
-      where
-        q : ℍ → Quotient (QuotientGroup.left_rel Γ) → E
-        q τ =
-            Quotient.lift ⦃s = _⦄ (λ (g : Sl (Fin 2) ℤ). f (g ⁻¹ • τ))
-              λ g k hgk. in_eq (sym (
-                  rw (← mul-smul ((g ⁻¹ * k) ⁻¹) (g ⁻¹) τ, ← mul-inv_rev g (g ⁻¹ * k),
-                      mul-inv_cancel_left g k)
-                    at
-                    (hf_inv ((g ⁻¹ * k) ⁻¹)
-                      (inv-mem (QuotientGroup.left_rel_apply.0 (
-                          (Quotient.eq ⦃r = QuotientGroup.left_rel Γ⦄).0
-                            ((Quotient.eq_iff_equiv ⦃r = QuotientGroup.left_rel Γ⦄).1 hgk))))
-                      (g ⁻¹ • τ))))
-
-        f' : ℍ → Sl (Fin 2) ℤ ⧸ Γ → E
-        f' τ = unfold HasQuotient-Quotient in q τ
-
-        F : ℍ → ℝ
-        F τ = ∑ λ γ. ‖ f' τ γ ‖
-
-        act : MulAction (Sl (Fin 2) ℤ) (Sl (Fin 2) ℤ ⧸ Γ)
-        act = MulAction.quotient (Sl (Fin 2) ℤ) ⦃actXG = Monoid.to_mul_action (Sl (Fin 2) ℤ)⦄ Γ
-
-        hmk : (τ : ℍ) (g : Sl (Fin 2) ℤ) → f' τ (QuotientGroup.mk g) ≡ f (g ⁻¹ • τ)
-        hmk τ g = unfold HasQuotient-Quotient Quotient.mk in refl
-
-        hf'c : (γ : Sl (Fin 2) ℤ ⧸ Γ) → Continuous λ τ. f' τ γ
-        hf'c γ = QuotientGroup.induction_on {C = λ γ. Continuous λ τ. f' τ γ} γ λ g.
-            subst Continuous (fun_ext λ τ. sym (hmk τ g ∙ ap f (sl_moeb (g ⁻¹) τ))) (
-              Continuous.comp' hf_cont (
-                Continuous.fun-const-smul Continuous.id' (
-                  ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧
-                    (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ (g ⁻¹)))))
-
-        hf'o : (γ : Sl (Fin 2) ℤ ⧸ Γ)
-            → (λ τ. f' τ γ) =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ t
-        hf'o γ =
-            QuotientGroup.induction_on
-              {C = λ γ. (λ τ. f' τ γ) =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ t}
-              γ
-              λ h.
-                subst (λ k. k =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ t)
-                  (fun_ext λ τ. sym (hmk τ h)) (hf_infinity (h ⁻¹))
-
-        hf'i : (τ : ℍ) (g : Sl (Fin 2) ℤ) (γ : Sl (Fin 2) ℤ ⧸ Γ)
-            → f' (g • τ) (◌•◌ ⦃i = act.to_smul⦄ g γ) ≡ f' τ γ
-        hf'i τ g γ =
-            QuotientGroup.induction_on {C = λ γ. f' (g • τ) (◌•◌ ⦃i = act.to_smul⦄ g γ) ≡ f' τ γ} γ
-              λ h.
-                ap (f' (g • τ)) (
-                  MulAction.Quotient.smul-coe ⦃actXG = Monoid.to_mul_action (Sl (Fin 2) ℤ)⦄ Γ g h
-                  ∙ ap QuotientGroup.mk (smul-eq-mul g h))
-                ∙ hmk (g • τ) (g * h)
-                ∙ ap (λ k. f (k • g • τ)) (mul-inv_rev g h)
-                ∙ ap f (mul-smul (h ⁻¹) (g ⁻¹) (g • τ) ∙ ap (h ⁻¹ •◌) (inv-smul-smul g τ))
-                ∙ sym (hmk τ h)
-
-    -- A function on `ℍ` which is invariant under an arithmetic subgroup of `Gl (Fin 2) ℝ`, and
-    -- satisfies an O((im τ) ^ t) bound at all cusps for some `𝟘 ≤ t`, is in fact uniformly bounded
-    -- by a multiple of (max (im τ) (1 / im τ)) ^ t.
-    pub exists_bound_of_Subgroup_invariant_of_IsArithmetic_of_IsBigO :
-        {t : ℝ} (ht : 𝟘 ≤ t)
-        (hf_infinity : (g : Sl (Fin 2) ℤ)
-          → (λ τ. f (g • τ)) =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ t)
-        {Γ : Subgroup (Gl (Fin 2) ℝ)} ⦃ariΓ : Subgroup.IsArithmetic Γ⦄
-        (hf_inv : (g : Gl (Fin 2) ℝ) → g ∈ Γ → (τ : ℍ) → f (g • τ) ≡ f τ)
-        → ∃ λ (C : ℝ).
-          (τ : ℍ) → ‖ f τ ‖ ≤ C * max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ) ^ t
-    unfolding SetLike.coe ◌∈ᵖ◌
-    exists_bound_of_Subgroup_invariant_of_IsArithmetic_of_IsBigO ht hf_infinity {Γ} hf_inv =
-        exists_bound_of_Subgroup_invariant_of_IsBigO ht hf_infinity
-          {Γ = Subgroup.comap (Sl.map_gl ℝ) Γ} λ g hg. hf_inv _ unfold Set Subgroup.comap in hg
-
-    -- A function on `ℍ` which is invariant under SL(2, ℤ), and bounded at ∞, is uniformly bounded.
-    pub exists_bound_of_invariant :
-        (hf_infinity : UpperHalfPlane.IsBoundedAtImInfty f)
-        (hf_inv : (g : Sl (Fin 2) ℤ) (τ : ℍ) → f (g • τ) ≡ f τ)
-        → ∃ λ (C : ℝ). (τ : ℍ) → ‖ f τ ‖ ≤ C
-    unfolding Filter.BoundedAtFilterᵖ UpperHalfPlane.IsBoundedAtImInftyᵖ
-    exists_bound_of_invariant hf_infinity hf_inv =
-        simp (one-div {G = ℝ} _, Real.rpow-zero, mul-one {M = ℝ} _) at
-          (exists_bound_of_invariant_of_IsBigO hf_cont {t = 𝟘} le_rfl
-            (simp Real.rpow-zero hf_infinity) hf_inv)
-
-    -- A function on `ℍ` which is invariant under an arithmetic subgroup and bounded at all cusps,
-    -- is uniformly bounded.
-    pub exists_bound_of_Subgroup_invariant :
-        (hf_infinity : (g : Sl (Fin 2) ℤ) → UpperHalfPlane.IsBoundedAtImInfty λ τ. f (g • τ))
-        {Γ : Subgroup (Gl (Fin 2) ℝ)} ⦃ariΓ : Subgroup.IsArithmetic Γ⦄
-        (hf_inv : (g : Gl (Fin 2) ℝ) → g ∈ Γ → (τ : ℍ) → f (g • τ) ≡ f τ)
-        → ∃ λ (C : ℝ). (τ : ℍ) → ‖ f τ ‖ ≤ C
-    unfolding Filter.BoundedAtFilterᵖ UpperHalfPlane.IsBoundedAtImInftyᵖ
-    exists_bound_of_Subgroup_invariant hf_infinity hf_inv =
-        simp (one-div {G = ℝ} _, Real.rpow-zero, mul-one {M = ℝ} _) at
-          (exists_bound_of_Subgroup_invariant_of_IsArithmetic_of_IsBigO {t = 𝟘} le_rfl
-            (simp Real.rpow-zero hf_infinity) hf_inv)
-
-pub mod ModularFormClass where
-  -- If `f, f'` are modular forms, then `petersson k f f'` is bounded by a constant multiple of
-  -- `max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ) ^ k`.
-  pub exists_petersson-le {ℓ κ} :
-      {k : ℤ} (hk : 𝟘 ≤ k) (Γ : Subgroup (Gl (Fin 2) ℝ)) {F : Type ℓ} ⦃cF : Coded F⦄ {F' : Type κ}
-      ⦃cF' : Coded F'⦄ ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ (f : F) (f' : F') ⦃flF : FunLike F ℍ ℂ⦄
-      ⦃flF' : FunLike F' ℍ ℂ⦄ ⦃mfF : ModularFormClass F Γ k⦄ ⦃mfF' : ModularFormClass F' Γ k⦄
-      → ∃ λ (C : ℝ). (τ : ℍ)
-          → ‖ UpperHalfPlane.petersson k ⟦ f ⟧⟨ flF ⟩ ⟦ f' ⟧⟨ flF' ⟩ τ ‖
-            ≤ C * max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ) ^ k
-  unfolding Filter.BoundedAtFilterᵖ UpperHalfPlane.IsBoundedAtImInftyᵖ
-  exists_petersson-le {k} hk Γ f f' ⦃flF⦄ ⦃flF'⦄ =
-      ∥∥₁_map
-        (ModularGroup.exists_bound_of_Subgroup_invariant_of_IsArithmetic_of_IsBigO
-          (Continuous.norm (
-            UpperHalfPlane.petersson-Continuous k (continuous {k = k} {Γ = Γ} f)
-              (continuous {k = k} {Γ = Γ} f')))
-          (rw Int.cast-zero at ((Int.cast-le {R = ℝ} ⦃h = NeZero.char_zero_one⦄).1 hk)) h {Γ = Γ}
-          λ g hg τ. SlashInvariantFormClass.norm-petersson-smul hg)
-        λ (C, hC). (C,
-          λ τ.
-            rw (norm-norm (UpperHalfPlane.petersson k ⟦ f ⟧⟨ flF ⟩ ⟦ f' ⟧⟨ flF' ⟩ τ),
-                Real.rpow-int_cast)
-              at (hC τ))
+  pub gamma-mem : {N : ℕ} {γ : Sl (Fin 2) ℤ}
+      → γ ∈ gamma N
+        ↔ ℤ↑ {R = ZMod N} (⇓ (⇓ γ).0 (#' 0) (#' 0)) ≡ 𝟙
+          × (ℤ↑ {R = ZMod N} (⇓ (⇓ γ).0 (#' 0) (#' 1)) ≡ 𝟘
+              × (ℤ↑ {R = ZMod N} (⇓ (⇓ γ).0 (#' 1) (#' 0)) ≡ 𝟘
+                  × ℤ↑ {R = ZMod N} (⇓ (⇓ γ).0 (#' 1) (#' 1)) ≡ 𝟙))
+  unfolding DFunLike.coe Equiv.refl Matrix.map Matrix.of RingHom.map_matrix Sl.map
+  gamma-mem =
+      let E = Matrix.one_apply_eq in
+      let F = Matrix.one_apply_ne in
+      let G = Matrix.one_apply_ne in
+      Iff.trans gamma-mem' (
+        Iff.trans (Sl.ext_iff _ _) (λ h. (h o o ∙ E o, (h o l ∙ F n, (h l o ∙ G m, h l l ∙ E l))),
+          λ (a, (b, (c, d))).
+            Fin.forall_Fin-two.1 (Fin.forall_Fin-two.1 (a ∙ sym (E o), b ∙ sym (F n)),
+              Fin.forall_Fin-two.1 (c ∙ sym (G m), d ∙ sym (E l)))))
     where
-      n : (τ : ℍ) → ‖ UpperHalfPlane.im τ ‖ ≡ UpperHalfPlane.im τ
-      n τ = Real.norm_of_nonneg (le_of_lt (UpperHalfPlane.im-pos τ))
+      o : Fin 2
+      o = #' 0
 
-      p : (z : ℂ) → ‖ z ^ k ‖ ≡ ‖ z ‖ ^ k
-      p z = norm-zpow z k
+      l : Fin 2
+      l = #' 1
 
-      h : (g : Sl (Fin 2) ℤ)
-          → (λ τ. ‖ UpperHalfPlane.petersson k ⟦ f ⟧⟨ flF ⟩ ⟦ f' ⟧⟨ flF' ⟩ (g • τ) ‖)
-            =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ ℤ↑ {R = ℝ} k
-      h g =
-          let A = ⟦ f ⟧⟨ flF ⟩ ∣ₛ⟨ k ⟩ g in
-          let B = ⟦ f' ⟧⟨ flF' ⟩ ∣ₛ⟨ k ⟩ g in
-          let X =
-            IsBigO.mul
-              (IsBigO.mul (IsBigO.norm_left (bdd_at_infty-slash {Γ = Γ} f g))
-                (IsBigO.norm_left (bdd_at_infty-slash {Γ = Γ} f' g)))
-              (IsBigO.refl (λ z. UpperHalfPlane.im z ^ k) UpperHalfPlane.at_im_infty) in
-          let eR : (λ (x : ℍ).
-            𝟙 {α = ℍ → ℝ} ⦃i = _⦄ x * 𝟙 {α = ℍ → ℝ} ⦃i = _⦄ x * UpperHalfPlane.im x ^ k)
-              ≡ (λ z. UpperHalfPlane.im z ^ ℤ↑ {R = ℝ} k) =
-            fun_ext λ x.
-              ap (λ r. r * UpperHalfPlane.im x ^ k) (one-mul 𝟙)
-              ∙ one-mul _
-              ∙ sym (Real.rpow-int_cast _ k) in
-          let Y : (λ τ. ‖ A τ ‖ * ‖ B τ ‖ * UpperHalfPlane.im τ ^ k)
-              =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ ℤ↑ {R = ℝ} k =
-            subst
-              (λ G.
-                (λ τ. ‖ A τ ‖ * ‖ B τ ‖ * UpperHalfPlane.im τ ^ k)
-                =O⟨ UpperHalfPlane.at_im_infty ⟩ G)
-              eR X in
-          let eL : (λ τ. ‖ UpperHalfPlane.petersson k ⟦ f ⟧⟨ flF ⟩ ⟦ f' ⟧⟨ flF' ⟩ (g • τ) ‖)
-              ≡ (λ τ. ‖ A τ ‖ * ‖ B τ ‖ * UpperHalfPlane.im τ ^ k) =
-            fun_ext λ τ.
-              ap (λ z. ‖ z ‖)
-                (sym (UpperHalfPlane.petersson-slash-Sl k ⟦ f ⟧⟨ flF ⟩ ⟦ f' ⟧⟨ flF' ⟩ g τ))
-              ∙ unfold UpperHalfPlane.petersson in
-                Complex.norm-mul _ _
-                ∙ ap₂ ◌*◌ (Complex.norm-mul _ _ ∙ ap (λ r. r * ‖ B τ ‖) (RcLike.norm-conj (A τ)))
-                    (p _ ∙ ap (λ r. r ^ k) (Complex.norm_real _ ∙ n τ)) in
-          subst (λ L. L =O⟨ UpperHalfPlane.at_im_infty ⟩ λ z. UpperHalfPlane.im z ^ ℤ↑ {R = ℝ} k)
-            (sym eL) Y
+      n : o ≢ l
+      n e = zero-ne-one e
 
-pub mod CuspFormClass where
-  -- If `f` is a cusp form and `f'` a modular form, then `petersson k f f'` is bounded.
-  pub petersson_bounded_left {ℓ κ} :
-      (k : ℤ) (Γ : Subgroup (Gl (Fin 2) ℝ)) {F : Type ℓ} ⦃cF : Coded F⦄ {F' : Type κ}
-      ⦃cF' : Coded F'⦄ ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ (f : F) (f' : F') ⦃flF : FunLike F ℍ ℂ⦄
-      ⦃flF' : FunLike F' ℍ ℂ⦄ ⦃cfF : CuspFormClass F Γ k⦄ ⦃mfF' : ModularFormClass F' Γ k⦄
-      → ∃ λ (C : ℝ). (τ : ℍ) → ‖ UpperHalfPlane.petersson k ⟦ f ⟧⟨ flF ⟩ ⟦ f' ⟧⟨ flF' ⟩ τ ‖ ≤ C
-  unfolding CuspForm.translate DFunLike.coe Filter.ZeroAtFilterᵖ ModularForm.translate Sl.map_gl
-      SlashInvariantForm.translate UpperHalfPlane.IsZeroAtImInftyᵖ
-  petersson_bounded_left k Γ f f' ⦃flF⦄ ⦃flF'⦄ =
-      ∥∥₁_map
-        (ModularGroup.exists_bound_of_Subgroup_invariant
-          (Continuous.norm (
-            UpperHalfPlane.petersson-Continuous k (ModularFormClass.continuous {k = k} {Γ = Γ} f)
-              (ModularFormClass.continuous {k = k} {Γ = Γ} f')))
-          (λ g. UpperHalfPlane.IsZeroAtImInfty.is_bounded_at_im_infty (
-            Tendsto.zero_iff_norm-Tendsto-zero.0 (
-              subst (λ G. Tendsto G UpperHalfPlane.at_im_infty (𝓝 𝟘))
-                (fun_ext (UpperHalfPlane.petersson-slash-Sl k ⟦ f ⟧⟨ flF ⟩ ⟦ f' ⟧⟨ flF' ⟩ g))
-                (t (⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℝ ⟧ g)
-                  ⦃a = subst
-                    (λ G. Subgroup.IsArithmetic (⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ G • Γ))
-                    (map-inv (Gl.map {n = Fin 2} (algebra_map ℚ ℝ))
-                        (⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℚ ⟧ g)
-                      ∙ ap (λ x. x ⁻¹) (Sl.map-map_gl {T = ℝ} g))
-                    (Subgroup.IsArithmetic.conj Γ (⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℚ ⟧ g ⁻¹))⦄))))
-          λ g hg τ. SlashInvariantFormClass.norm-petersson-smul {Γ = Γ} {f = f} {f' = f'} hg)
-        λ (C, h). (C, λ τ. subst (λ r. r ≤ C) (norm-norm {E = ℂ} _) (h τ))
+      m : l ≢ o
+      m e = one-ne-zero e
+
+  pub gamma-Normal : (N : ℕ) → Subgroup.Normal (gamma N)
+  unfolding gamma
+  gamma-Normal N = MonoidHom.normal_ker (Sl.map (Int.cast_ring_hom (ZMod N)))
+
+  pub gamma-one-top : gamma 1 ≡ ⊤
+  gamma-one-top =
+      Subgroup.ext λ _. simp (gamma-mem, eq_iff_true_of_Subsingleton, Subgroup.mem-top, logic) tt
+
+  pub mem-gamma-one : (γ : Sl (Fin 2) ℤ) → γ ∈ gamma 1
+  mem-gamma-one γ = rw gamma-one-top (Subgroup.mem-top γ)
+
+  -- The GL-image of Γ(1) equals the image of SL(2, ℤ) in GL(2, ℝ).
+  pub gamma-one-coe-eq-Sl : Subgroup.map {N = Gl (Fin 2) ℝ} (Sl.map_gl ℝ) (gamma 1) ≡ 𝒮ℒ
+  gamma-one-coe-eq-Sl = rw gamma-one-top (sym (MonoidHom.range-eq-map (Sl.map_gl ℝ)))
+
+  pub gamma-zero-bot : gamma 0 ≡ ⊥ₒ
+  unfolding gamma DFunLike.coe Equiv.refl Matrix.map Matrix.of MonoidHom.ker MonoidHom.mker
+      RingHom.map_matrix Sl.map Set Set.Unwrapᵖ SetLike.coe Submonoid.comap ZMod ◌∈ᵖ◌
+  gamma-zero-bot = refl
+
+  pub ModularGroup-T-pow-mem-gamma :
+      (N M : ℤ) (hNM : N ∣ M) → ModularGroup.T ^ M ∈ gamma (Int.nat_abs N)
+  unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.of
+      Matrix.vec_cons
+  ModularGroup-T-pow-mem-gamma N M hNM = gamma-mem.1 (
+      rw (ModularGroup.coe-T-zpow M) (Int.cast-one,
+        ((ZMod.int_cast-ZMod-eq-zero_iff_dvd M (Int.nat_abs N)).1 (Int.nat_abs-dvd.1 hNM),
+        (Int.cast-zero, Int.cast-one))))
+
+  instance pub finite_index_gamma : (N : ℕ) ⦃nzN : NeZero N⦄ → Subgroup.FiniteIndex (gamma N)
+  unfolding gamma
+  finite_index_gamma N = Subgroup.finite_index_ker _
+
+  -- The congruence subgroup of SL(2, ℤ) of matrices whose lower left-hand entry reduces to zero
+  -- modulo `N`.
+  unfoldable pub gamma0 : (N : ℕ) → Subgroup (Sl (Fin 2) ℤ)
+  unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix Matrix.SpecialLinearGroup
+      Matrix.vec_cons Set ◌∈ᵖ◌
+  gamma0 N = record {
+    to_submonoid = record {
+      to_subsemigroup = record {
+        carrier = set_of λ g. ℤ↑ (g.0 (#' 1) (#' 0)) ≡ᵖ 𝟘;
+        mul_mem'' = λ a b ha hb. in_eq (
+            ap ℤ↑ (Matrix.two-mul_expl a.0 b.0).1.1.0
+            ∙ Int.cast-add {R = ZMod N} _ _
+            ∙ ap₂ ◌+◌
+                (Int.cast-mul _ _
+                  ∙ ap
+                      (◌* (
+                        (elim N as (λ n. ℤ → ZMod n) [
+                          | zero ↦ λ k. mathlib.Data.ZMod.Defs.ZMod.wrap k
+                          | suc n ↦ λ a'. mathlib.Data.ZMod.Defs.ZMod.wrap (
+                              ℤ↑
+                                ⦃icR = AddGroupWithOne-to_int_cast
+                                  ⦃i = Ring.to_add_group_with_one
+                                    ⦃i = CommRing-to_ring ⦃i = Fin.comm_ring (suc n)⦄⦄⦄⦄
+                                a')
+                        ])
+                          (Matrix.unwrap {α = ℤ} b.0
+                            (Fin.has_of_nat {n = (Nat.has_of_nat 2).of_nat}
+                              ⦃nzn = Nat.ne_zero_succ {n = (Nat.has_of_nat 1).of_nat}⦄
+                              {i = 0}).of_nat
+                            (Fin.has_of_nat {n = (Nat.has_of_nat 2).of_nat}
+                              ⦃nzn = Nat.ne_zero_succ {n = (Nat.has_of_nat 1).of_nat}⦄
+                              {i = 0}).of_nat)))
+                      (out_eq ha)
+                  ∙ out_eq ((mul_zero_class_of_semiring {α = ZMod N}).zero_mul' _))
+                (Int.cast-mul _ _
+                  ∙ ap
+                      ((elim N as (λ n. ℤ → ZMod n) [
+                        | zero ↦ λ k. mathlib.Data.ZMod.Defs.ZMod.wrap k
+                        | suc n ↦ λ a'. mathlib.Data.ZMod.Defs.ZMod.wrap (
+                            ℤ↑
+                              ⦃icR = AddGroupWithOne-to_int_cast
+                                ⦃i = Ring.to_add_group_with_one
+                                  ⦃i = CommRing-to_ring ⦃i = Fin.comm_ring (suc n)⦄⦄⦄⦄
+                              a')
+                      ])
+                        (Matrix.unwrap {α = ℤ} a.0
+                          (Fin.has_of_nat {n = (Nat.has_of_nat 2).of_nat}
+                            ⦃nzn = Nat.ne_zero_succ {n = (Nat.has_of_nat 1).of_nat}⦄ {i = 1}).of_nat
+                          (Fin.has_of_nat {n = (Nat.has_of_nat 2).of_nat}
+                            ⦃nzn = Nat.ne_zero_succ {n = (Nat.has_of_nat 1).of_nat}⦄
+                            {i = 1}).of_nat)
+                        *◌)
+                      (out_eq hb)
+                  ∙ out_eq ((mul_zero_class_of_semiring {α = ZMod N}).mul_zero' _))
+            ∙ add-zero {M = ZMod N} 𝟘);
+      };
+      one_mem'' =
+          in_eq (ap ℤ↑ (Matrix.one_apply_ne {i = #' 1} {j = #' 0} one-ne-zero) ∙ Int.cast-zero);
+    };
+    inv_mem'' = λ a ha. in_eq (
+        ap (λ g. ℤ↑ (g.0 (#' 1) (#' 0))) (Sl.Sl2-inv_expl a)
+        ∙ Int.cast-neg {R = ZMod N} (a.0 (#' 1) (#' 0))
+        ∙ rw (out_eq ha, neg-zero));
+  }
+
+  pub gamma0-mem :
+      {N : ℕ} {A : Sl (Fin 2) ℤ} → A ∈ gamma0 N ↔ ℤ↑ {R = ZMod N} (⇓ (⇓ A).0 (#' 1) (#' 0)) ≡ 𝟘
+  unfolding gamma0 SetLike.coe ◌∈ᵖ◌
+  gamma0-mem = (dec, enc)
+
+  -- The group homomorphism from `gamma0` to `ZMod N` given by
+  -- mapping a matrix to its lower right-hand entry.
+  unfoldable pub gamma0_map : (N : ℕ) → ↥ (gamma0 N) →* ZMod N
+  unfolding Matrix Matrix.SpecialLinearGroup
+  gamma0_map N = record {
+    to_one_hom = record {
+      to_fun = λ g. ℤ↑ (g.0.0 (#' 1) (#' 1));
+      map_one'' = in_eq (ap ℤ↑ (Matrix.one_apply_eq (#' 1)) ∙ Int.cast-one);
+    };
+    map_mul'' = λ x y. in_eq (
+        ap ℤ↑ (Matrix.two-mul_expl x.0.0 y.0.0).1.1.1
+        ∙ Int.cast-add _ _
+        ∙ ap₂ ◌+◌
+            (Int.cast-mul _ _
+              ∙ ap (◌* ℤ↑ (y.0.0 (#' 0) (#' 1))) (gamma0-mem.0 x.1)
+              ∙ out_eq ((mul_zero_class_of_semiring {α = ZMod N}).zero_mul' _))
+            (Int.cast-mul _ _)
+        ∙ zero-add _);
+  }
+
+  -- The congruence subgroup `CongruenceSubgroup.gamma1` (as a subgroup of
+  -- `gamma0`) of matrices whose bottom row is congruent to (0, 1) modulo `N`.
+  unfoldable pub gamma1' : (N : ℕ) → Subgroup (↥ (gamma0 N))
+  gamma1' N = MonoidHom.ker (gamma0_map N)
+
+  pub gamma1-mem' : {N : ℕ} {γ : ↥ (gamma0 N)} → γ ∈ gamma1' N ↔ ⟦ gamma0_map N ⟧ γ ≡ 𝟙
+  unfolding gamma1' MonoidHom.ker MonoidHom.mker Set Set.singleton SetLike.coe Submonoid.comap ◌∈ᵖ◌
+  gamma1-mem' = (dec, enc)
+
+  pub gamma1_to_gamma0-mem : {N : ℕ} (A : ↥ (gamma0 N))
+      → A ∈ gamma1' N
+        ↔ ℤ↑ {R = ZMod N} (⇓ (⇓ A.0).0 (#' 0) (#' 0)) ≡ 𝟙
+          × (ℤ↑ {R = ZMod N} (⇓ (⇓ A.0).0 (#' 1) (#' 1)) ≡ 𝟙
+              × ℤ↑ {R = ZMod N} (⇓ (⇓ A.0).0 (#' 1) (#' 0)) ≡ 𝟘)
+  unfolding gamma0_map DFunLike.coe
+  gamma1_to_gamma0-mem {N} A =
+      let a : ℤ↑ {R = ZMod N} (A.0.0 (#' 1) (#' 0)) ≡ 𝟘 = (gamma0-mem {A = A.0}).0 (dec A.1) in
+      (λ ha.
+          let hb = simp gamma1-mem' at ha in
+          let adet : ℤ↑ {R = ZMod N} (Matrix.det A.0.0) ≡ 𝟙 =
+            rw (out_eq A.0.1, Int.cast-one {R = ZMod N}) in
+          simp (hb, a, ×_self, logic)
+            (rw (hb, mul-one {M = ZMod N} _, a, mul-zero {M₀ = ZMod N} _, sub-zero {G = ZMod N} _)
+              at
+              (simp (Int.cast-sub {R = ZMod N} _, Int.cast-mul {α = ZMod N} _) at
+                (rw (Matrix.det-Fin-two A.0.0) at adet))),
+        λ ha. gamma1-mem'.1 ha.1.0)
+
+  -- The congruence subgroup `gamma1` of `Sl (Fin 2) ℤ` consisting of matrices
+  -- whose bottom row is congruent to (0, 1) modulo `N`.
+  unfoldable pub gamma1 : (N : ℕ) → Subgroup (Sl (Fin 2) ℤ)
+  gamma1 N =
+      Subgroup.map (MonoidHom.comp (Subgroup.subtype (gamma0 N)) (Subgroup.subtype (gamma1' N))) ⊤
+
+  pub gamma1-mem : (N : ℕ) (A : Sl (Fin 2) ℤ)
+      → A ∈ gamma1 N
+        ↔ ℤ↑ {R = ZMod N} (⇓ (⇓ A).0 (#' 0) (#' 0)) ≡ 𝟙
+          × (ℤ↑ {R = ZMod N} (⇓ (⇓ A).0 (#' 1) (#' 1)) ≡ 𝟙
+              × ℤ↑ {R = ZMod N} (⇓ (⇓ A).0 (#' 1) (#' 0)) ≡ 𝟘)
+  unfolding gamma1 DFunLike.coe Subgroup.subtype
+  gamma1-mem N A =
+      (λ ha. obtain (Subgroup.mem-map.0 ha) λ x hx. rw (← hx.1) ((gamma1_to_gamma0-mem x.0).0 x.1),
+        λ ha.
+          let hA = gamma0-mem.1 ha.1.1 in
+          Subgroup.mem-map.1
+            (∣ (((A, hA), (gamma1_to_gamma0-mem (A, hA)).1 ha), (Subgroup.mem-top _, refl)) ∣₁))
+
+  gamma1-memᵖ : (N : ℕ) (A : Sl (Fin 2) ℤ)
+      → A ∈ᵖ gamma1 N
+        ≡ ℤ↑ {R = ZMod N} (⇓ (⇓ A).0 (#' 0) (#' 0)) ≡ᵖ 𝟙
+          ∧ᵖ ℤ↑ {R = ZMod N} (⇓ (⇓ A).0 (#' 1) (#' 1)) ≡ᵖ 𝟙
+          ∧ᵖ ℤ↑ {R = ZMod N} (⇓ (⇓ A).0 (#' 1) (#' 0)) ≡ᵖ 𝟘
+  gamma1-memᵖ N A = eqv (gamma1-mem N A)
+
+  pub gamma1_in_gamma0 : (N : ℕ) → gamma1 N ≤ gamma0 N
+  unfolding ◌≤ᵖ◌
+  gamma1_in_gamma0 N =
+      dec (in_all₂ λ x h. (gamma0-mem {A = x}).1 (dec ((simp gamma1-memᵖ at h) ⬝₁ ⬝₁)))
+
+  unfoldable pub IsCongruenceSubgroupᵖ : (Γ : Subgroup (Sl (Fin 2) ℤ)) → Ω
+  IsCongruenceSubgroupᵖ Γ = code_of (∃ λ (N : ℕ). ¬ N ≐ 0 × gamma N ≤ Γ)
+
+  -- A congruence subgroup is a subgroup of SL(2, ℤ) which contains some `gamma N`
+  -- for some `N ≢ 0`.
+  abbrev pub IsCongruenceSubgroup : (Γ : Subgroup (Sl (Fin 2) ℤ)) → Type 0
+  IsCongruenceSubgroup Γ = El (IsCongruenceSubgroupᵖ Γ)
+
+  pub mod IsCongruenceSubgroup where
+    pub fold : {Γ : Subgroup (Sl (Fin 2) ℤ)} (h : ∃ λ (N : ℕ). N ≢ 0 × gamma N ≤ Γ)
+        → IsCongruenceSubgroup Γ
+    unfolding IsCongruenceSubgroupᵖ
+    fold h = enc h
+
+    pub «unfold» : {Γ : Subgroup (Sl (Fin 2) ℤ)} (h : IsCongruenceSubgroup Γ)
+        → ∃ λ (N : ℕ). N ≢ 0 × gamma N ≤ Γ
+    unfolding IsCongruenceSubgroupᵖ
+    «unfold» h = dec h
+
+    pub trans : (H K : Subgroup (Sl (Fin 2) ℤ)) (h : H ≤ K) (h2 : IsCongruenceSubgroup H)
+        → IsCongruenceSubgroup K
+    trans H K h h2 = fold (∥∥₁_map («unfold» h2) λ (N, hN). (N, (hN.0, le_trans hN.1 h)))
+
+  pub gamma_is_cong_sub : (N : ℕ) ⦃nzN : NeZero N⦄ → IsCongruenceSubgroup (gamma N)
+  gamma_is_cong_sub N = IsCongruenceSubgroup.fold (∣ (N, (NeZero.ne N, le_rfl)) ∣₁)
+
+  pub gamma1_is_congruence : (N : ℕ) ⦃nzN : NeZero N⦄ → IsCongruenceSubgroup (gamma1 N)
+  unfolding ◌≤ᵖ◌
+  gamma1_is_congruence N = IsCongruenceSubgroup.fold (
+      ∣ (N, (NeZero.ne N,
+        let f : (A : Sl (Fin 2) ℤ) → A ∈ gamma N → A ∈ gamma1 N =
+            λ A hA. let h = gamma-mem.0 hA in (gamma1-mem N A).1 (h.0, (h.1.1.1, h.1.1.0)) in
+          enc f)) ∣₁)
+
+  pub gamma0_is_congruence : (N : ℕ) ⦃nzN : NeZero N⦄ → IsCongruenceSubgroup (gamma0 N)
+  gamma0_is_congruence N =
+      IsCongruenceSubgroup.trans _ _ (gamma1_in_gamma0 N) (gamma1_is_congruence N)
+
+  pub mod IsCongruenceSubgroup where
+    pub finite_index :
+        {Γ : Subgroup (Sl (Fin 2) ℤ)} (h : IsCongruenceSubgroup Γ) → Subgroup.FiniteIndex Γ
+    finite_index h =
+        obtain («unfold» h)
+          λ N hN. let instance nz = NeZero.mk hN.0 in Subgroup.FiniteIndex.of_le hN.1
+
+  instance pub finite_index_gamma0 : (N : ℕ) ⦃nzN : NeZero N⦄ → Subgroup.FiniteIndex (gamma0 N)
+  finite_index_gamma0 N = IsCongruenceSubgroup.finite_index (gamma0_is_congruence N)
+
+  instance pub finite_index_gamma1 : (N : ℕ) ⦃nzN : NeZero N⦄ → Subgroup.FiniteIndex (gamma1 N)
+  finite_index_gamma1 N = IsCongruenceSubgroup.finite_index (gamma1_is_congruence N)
+
+  -- The subgroup SL(2, ℤ) ∩ g⁻¹ Γ g, for `Γ` a subgroup of SL(2, ℤ) and g ∈ GL(2, ℝ).
+  unfoldable pub conj_gl :
+      (Γ : Subgroup (Sl (Fin 2) ℤ)) (g : Gl (Fin 2) ℝ) → Subgroup (Sl (Fin 2) ℤ)
+  conj_gl Γ g =
+      Subgroup.comap (Sl.map_gl ℝ)
+        (⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (g ⁻¹) • Subgroup.map (Sl.map_gl ℝ) Γ)
+
+  pub mem-conj_gl : {Γ : Subgroup (Sl (Fin 2) ℤ)} {g : Gl (Fin 2) ℝ} {x : Sl (Fin 2) ℤ}
+      → x ∈ conj_gl Γ g
+        ↔ ∃ λ (y : Sl (Fin 2) ℤ).
+          y ∈ Γ
+          × ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ y)
+            ≡ g
+              * ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ x)
+              * g ⁻¹
+  unfolding conj_gl ConjAct.of_conj_act ConjAct.to_conj_act DFunLike.coe MulEquiv.symm Sl.map_gl
+  mem-conj_gl =
+      Iff.trans Subgroup.mem-comap (Iff.trans Subgroup.mem-inv_pointwise_smul_iff Subgroup.mem-map)
+
+  pub conj_gl-coe : (Γ : Subgroup (Sl (Fin 2) ℤ)) (g : Sl (Fin 2) ℤ)
+      → conj_gl Γ
+          (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ g))
+        ≡ ⟦ ConjAct.to_conj_act {G = Sl (Fin 2) ℤ} ⟧ (g ⁻¹) • Γ
+  conj_gl-coe Γ g = Subgroup.ext λ x.
+      (λ e. obtain (mem-conj_gl.0 e) λ y (hy, p). (B x).1 (
+          rw
+            (Injective.unfold Sl.map-int_cast-Injective _ _
+              (Injective.unfold Sl.to_gl-Injective _ _ (p ∙ sym (h x))))
+            at hy),
+        λ hx. mem-conj_gl.1 (∣ (g * x * g ⁻¹, ((B x).0 hx, h x)) ∣₁))
     where
-      t :
-          (G : Gl (Fin 2) ℝ)
-          ⦃a : Subgroup.IsArithmetic (⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (G ⁻¹) • Γ)⦄
-          → UpperHalfPlane.IsZeroAtImInfty (
-              UpperHalfPlane.petersson k
-                (DFunLike.coe (CuspForm.translate {𝒢 = Γ} {k = k} f G))
-                (DFunLike.coe (ModularForm.translate {𝒢 = Γ} {k = k} f' G)))
-      t G =
-          UpperHalfPlane.IsZeroAtImInfty.petersson-IsZeroAtImInfty_left k
-            (⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (G ⁻¹) • Γ)
-            {f = CuspForm.translate {𝒢 = Γ} {k = k} f G}
-            (zero_at_infty {k = k} {Γ = ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (G ⁻¹) • Γ}
-              (CuspForm.translate {𝒢 = Γ} {k = k} f G))
-            (ModularForm.translate {𝒢 = Γ} {k = k} f' G)
+      h : (z : Sl (Fin 2) ℤ)
+          → ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧
+              (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ (g * z * g ⁻¹))
+            ≡ ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ g)
+              * ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ z)
+              * ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ g) ⁻¹
+      h z = simp (map-mul, map-inv) refl
 
-  -- If `f` is a modular form and `f'` a cusp form, then `petersson k f f'` is bounded.
-  pub petersson_bounded_right {ℓ κ} :
-      (k : ℤ) (Γ : Subgroup (Gl (Fin 2) ℝ)) {F : Type ℓ} ⦃cF : Coded F⦄ {F' : Type κ}
-      ⦃cF' : Coded F'⦄ ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ (f : F) (f' : F') ⦃flF : FunLike F ℍ ℂ⦄
-      ⦃flF' : FunLike F' ℍ ℂ⦄ ⦃mfF : ModularFormClass F Γ k⦄ ⦃cfF' : CuspFormClass F' Γ k⦄
-      → ∃ λ (C : ℝ). (τ : ℍ) → ‖ UpperHalfPlane.petersson k ⟦ f ⟧⟨ flF ⟩ ⟦ f' ⟧⟨ flF' ⟩ τ ‖ ≤ C
-  petersson_bounded_right k Γ f f' =
-      obtain (petersson_bounded_left k Γ f' f)
-        λ C hC. ∣ (C, λ τ. rw (← UpperHalfPlane.petersson-norm_symm) (hC τ)) ∣₁
+      B : (z : Sl (Fin 2) ℤ)
+          → z ∈ ⟦ ConjAct.to_conj_act {G = Sl (Fin 2) ℤ} ⟧ (g ⁻¹) • Γ ↔ g * z * g ⁻¹ ∈ Γ
+      B z =
+          rw (ConjAct.to_conj_act-inv g, ← ConjAct.to_conj_act-smul g z)
+            Subgroup.mem-inv_pointwise_smul_iff
 
-  -- A weight `k` cusp form is bounded in norm by a constant multiple of `(im τ) ^ (- k / # 2)`.
-  pub exists_bound {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃flF : FunLike F ℍ ℂ⦄ {k : ℤ} {Γ : Subgroup (Gl (Fin 2) ℝ)}
-      ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ ⦃cfF : CuspFormClass F Γ k⦄ (f : F)
-      → ∃ λ (C : ℝ). (τ : ℍ) → ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ ≤ C / UpperHalfPlane.im τ ^ (ℤ↑ k / ℝ# 2)
-  unfolding UpperHalfPlane.petersson
-  exists_bound {k} {Γ} f = obtain (petersson_bounded_left k Γ f f) λ C hC. ∣ (√ C,
-      λ τ. (le-div_iff₀ (Real.rpow-pos_of_pos (UpperHalfPlane.im-pos τ) _)).1 (
-        Real.le-sqrt_of_sq-le (
-          rw (sq {M = ℝ}, e, ← Real.rpow-mul-nat_cast (le_of_lt (UpperHalfPlane.im-pos τ)),
-              IsUnit.div-mul_cancel (IsUnit.iff_ne-zero.1 (OfNat.of_nat-ne-zero {R = ℝ} 2)) (ℤ↑ k),
-              Real.rpow-int_cast)
-            (rw (Complex.norm-mul, Complex.norm-mul, Complex.norm-conj,
-                norm-zpow (↑ℂ (UpperHalfPlane.im τ)) k, Complex.norm_real,
-                Real.norm_of_nonneg (le_of_lt (UpperHalfPlane.im-pos τ)))
-              at (hC τ))))) ∣₁
+  pub gamma_cong_eq_self : (N : ℕ) (g : ConjAct (Sl (Fin 2) ℤ)) → g • gamma N ≡ gamma N
+  gamma_cong_eq_self N g = Subgroup.Normal.conj_act (gamma-Normal N) g
+
+  pub conj_cong_is_cong :
+      (g : ConjAct (Sl (Fin 2) ℤ)) (Γ : Subgroup (Sl (Fin 2) ℤ)) (h : IsCongruenceSubgroup Γ)
+      → IsCongruenceSubgroup (g • Γ)
+  conj_cong_is_cong g Γ h = IsCongruenceSubgroup.fold (
+      obtain (IsCongruenceSubgroup.unfold h) λ N hN. ∣ (N, (hN.0,
+        rw (← gamma_cong_eq_self N g) (Subgroup.pointwise_smul-le_pointwise_smul_iff.1 hN.1))) ∣₁)
+
+  reduction_mod-coe : (N : ℕ) (w : Sl (Fin 2) ℤ)
+      → (Matrix.SpecialLinearGroup.unwrap (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom (ZMod N)) ⟧ w)).0
+        ≡ Matrix.map (Matrix.SpecialLinearGroup.unwrap w).0 ⟦ Int.cast_ring_hom (ZMod N) ⟧
+  reduction_mod-coe N w = Sl.map_apply_coe _ w ∙ RingHom.map_matrix_apply _ _
+
+  reduction_mod-one :
+      (N : ℕ) → Matrix.map {m = Fin 2} {n = Fin 2} 𝟙 ⟦ Int.cast_ring_hom (ZMod N) ⟧ ≡ 𝟙
+  reduction_mod-one N =
+      Matrix.map-one _
+        (map-zero ⦃zhF = mathlib.Algebra.Group.Hom.Defs.AddMonoidHomClass-to_zero_hom_class⦄
+          (Int.cast_ring_hom (ZMod N)))
+        (map-one (Int.cast_ring_hom (ZMod N)))
+
+  -- For any g ∈ GL(2, ℚ) and `M ≢ 0`, there exists `N` such that g x g⁻¹ ∈ Γ(M) for all
+  -- x ∈ Γ(N).
+  pub exists_gamma-le-conj : (g : Gl (Fin 2) ℚ) (M : ℕ) ⦃nzM : NeZero M⦄
+      → ∃ λ (N : ℕ).
+        N ≢ 0
+        × ((x : Sl (Fin 2) ℤ)
+            → x ∈ gamma N
+            → g * ⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℚ ⟧ x * g ⁻¹
+              ∈ Subgroup.map {N = Gl (Fin 2) ℚ} (Sl.map_gl ℚ) (gamma M))
+  exists_gamma-le-conj g M = ∣ (D,
+      (mul-ne-zero (mul-ne-zero (Matrix.den-ne-zero A₁) (Matrix.den-ne-zero A₂)) (NeZero.ne M),
+      λ x hx. obtain (exkN _ x hx) λ k hk. Subgroup.mem-map.1 (
+        ∣ (Matrix.SpecialLinearGroup.wrap (Z k, in_eq (hz_det x k hk)), (hw _ _ (wrapc _ _),
+          Units.ext_iff.1 (
+            coe_gl _
+            ∙ ap qmat (wrapc _ _)
+            ∙ hz_coe x k hk
+            ∙ sym (
+                Gl.coe-mul (g * G x) (g ⁻¹)
+                ∙ ap (◌*ₘ A₂) (Gl.coe-mul g (G x) ∙ ap (A₁ *ₘ◌) (coe_gl x)))))) ∣₁))) ∣₁
     where
-      e : (a b : ℝ) → a * b * (a * b) ≡ a * a * b ^ₙ 2
-      e a b = by_ring (reify terms) tt
+      G : Sl (Fin 2) ℤ → Gl (Fin 2) ℚ
+      G = ⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℚ ⟧
 
-pub mod UpperHalfPlane where
-  q_expansion-coeff-eq-exp-mul-fourier_coeff_on-im-pos :
-      {y : ℝ} (hy : 𝟘 < y) (x : ℝ) → 𝟘 < (↑ℂ x + ↑ℂ y * I.coe').im
-  q_expansion-coeff-eq-exp-mul-fourier_coeff_on-im-pos hy x =
-      simp (coe-I, Complex.add-im, Complex.mul-im, Complex.I-im, mul-one {M = ℝ} _, Complex.I-re,
-          mul-zero {M₀ = ℝ} _, add-zero {M = ℝ} _, zero-add {M = ℝ} _)
-        hy
+      mat : Sl (Fin 2) ℤ → Matrix (Fin 2) (Fin 2) ℤ
+      mat w = (Matrix.SpecialLinearGroup.unwrap w).0
 
-  mod _ {f : ℍ → ℂ} {h : ℝ} (hh : 𝟘 < h) (hfper : Periodic (f ∘ ⟦ of_complex ⟧ʰ) (↑ℂ h))
-      (hfhol : MDifferentiable (𝓘 ℂ ℂ) (𝓘 ℂ ℂ) f) (hfbdd : IsBoundedAtImInfty f) {y : ℝ}
-      (hy : 𝟘 < y) (n : ℕ) where
-    -- The `n`-th `q`-expansion coefficient is an exponentially rescaled Fourier coefficient of the
-    -- restriction of the function to a horizontal line.
-    pub q_expansion-coeff-eq-exp-mul-fourier_coeff_on :
-        PowerSeries.coeff· n (q_expansion h f)
-        ≡ ↑ℂ (Real.exp (# 2 * π * ℕ↑ n * y / h))
-          * fourier_coeff_on hh
-              (λ x. f (record {
-                coe' = ↑ℂ x + ↑ℂ y * UpperHalfPlane.I.coe';
-                coe_im_pos' = q_expansion-coeff-eq-interval_integral-im-pos hy x;
-              }))
-              (↑ℤ n)
-    unfolding Periodic.q_param UpperHalfPlane.I
-    q_expansion-coeff-eq-exp-mul-fourier_coeff_on =
-        (q_expansion-coeff-eq-interval_integral hh hfper hfhol hfbdd n hy
-          ∙ ap (λ g. 𝟙 / ↑ℂ h * interval_integral ⦃nE = NormedSpace.complex_to_real⦄ g 𝟘 h volume)
-              (fun_ext λ u. hq u _))
-        ∙ ap (λ z. 𝟙 / ↑ℂ h * z)
-            (interval_integral-integral-smul ⦃nE = _⦄ ⦃nsm𝕜E = NormMulClass.to_norm_smul_class⦄
-              ⦃sc𝕜 = HasDerivAt.complex_to_real-fderiv-smul_comm_class⦄
-              (↑ℂ Real.exp (# 2 * π * ℕ↑ n * y / h)) _)
-        ∙ fin _ _
-        ∙ ap (λ z. ↑ℂ Real.exp (# 2 * π * ℕ↑ n * y / h) * z)
-            (Complex.coe-smul {E = ℂ} (𝟙 / (h - 𝟘)) _
-              ∙ sym (fourier_coeff_on-eq-integral {E = ℂ} _ (↑ℤ n) hh))
-      where
-        key : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (P N U Y H I : K)
-            → I ^ₙ 2 ≡ - 𝟙
-            → - (N * (# 2 * P * I * (U + Y * I) / H))
-              ≡ # 2 * P * N * Y / H + # 2 * P * I * (- N) * U / H
-        key P N U Y H I e =
-            let s1 : - (N * (# 2 * P * I * (U + Y * I) / H))
-                ≡ - (# 2 * P * N * Y * (I ^ₙ 2) / H) + # 2 * P * I * (- N) * U / H =
-              by_field' (reify terms) tt in
-            s1 ∙ rw e (by_field' (reify terms) tt)
+      qmat : Matrix (Fin 2) (Fin 2) ℤ → Matrix (Fin 2) (Fin 2) ℚ
+      qmat B = Matrix.map B ℤ↑
 
-        ex : (u : ℝ)
-            → - (ℕ↑ n * (# 2 * ↑ℂ π * Complex.I * (↑ℂ u + ↑ℂ y * Complex.I) / ↑ℂ h))
-              ≡ ↑ℂ (# 2 * π * ℕ↑ n * y / h) + # 2 * ↑ℂ π * Complex.I * ℤ↑ (- ↑ℤ n) * ↑ℂ u / ↑ℂ h
-        ex u =
-            rw (Int.cast-neg {R = ℂ} (↑ℤ n), Int.cast-nat_cast {R = ℂ} n)
-              (simp (Complex.of_real-div, Complex.of_real-mul, Complex.of_real-nat_cast)
-                (key _ _ _ _ _ Complex.I Complex.I-sq))
+      A₁ : Matrix (Fin 2) (Fin 2) ℚ
+      A₁ = g.val
 
-        ms : (a a' b c : ℂ) → a ≡ a' * b → a * c ≡ a' • (b • c)
-        ms a a' b c e =
-            ap (λ z. z * c) e
-            ∙ mul_assoc a' b c
-            ∙ sym (smul-eq-mul a' (b • c) ∙ ap (λ z. a' * z) (smul-eq-mul b c))
+      A₂ : Matrix (Fin 2) (Fin 2) ℚ
+      A₂ = (g ⁻¹).val
 
-        hq : (u : ℝ) (c : ℂ)
-            → 𝟙 / Periodic.q_param h (↑ℂ u + ↑ℂ y * UpperHalfPlane.I.coe') ^ n * c
-              ≡ ↑ℂ Real.exp (# 2 * π * ℕ↑ n * y / h)
-                • (⟦ fourier {T = h - 𝟘} (- ↑ℤ n) ⟧ (QuotientAddGroup.mk u) • c)
-        hq u c = ms _ _ _ c (
-            rw (one-div {G = ℂ},
-                ← Complex.exp-Nat-mul (# 2 * ↑ℂ π * Complex.I * (↑ℂ u + ↑ℂ y * Complex.I) / ↑ℂ h) n,
-                ← Complex.exp-neg
-                  (ℕ↑ n * (# 2 * ↑ℂ π * Complex.I * (↑ℂ u + ↑ℂ y * Complex.I) / ↑ℂ h)),
-                fourier-coe_apply, sub-zero h, Complex.of_real-exp (# 2 * π * ℕ↑ n * y / h),
-                ← Complex.exp-add (↑ℂ (# 2 * π * ℕ↑ n * y / h))
-                  (# 2 * ↑ℂ π * Complex.I * ℤ↑ (- ↑ℤ n) * ↑ℂ u / ↑ℂ h))
-              (ap Complex.exp (ex u)))
+      D : ℕ
+      D = Matrix.den A₁ * Matrix.den A₂ * M
 
-        fin : (A J : ℂ) → 𝟙 / ↑ℂ h * (A • J) ≡ A * (↑ℂ (𝟙 / (h - 𝟘)) • J)
-        fin A J =
-            rw (smul-eq-mul A J, smul-eq-mul _ J, sub-zero h, Complex.of_real-div 𝟙 h,
-                Complex.of_real-one)
-              (mul_left_comm _ _ _)
+      Z : Matrix (Fin 2) (Fin 2) ℤ → Matrix (Fin 2) (Fin 2) ℤ
+      Z k = 𝟙 + M • (Matrix.num A₁ *ₘ k *ₘ Matrix.num A₂)
 
-    -- The negative-index Fourier coefficients of the restriction of `f` to a horizontal line
-    -- vanish: up to a constant, the `- (n + 1)`-th coefficient is the constant term of the
-    -- `q`-expansion of 𝕢 ^ (n + 1) * f, which vanishes at the cusp.
-    pub fourier_coeff_on-neg-eq-zero :
-        fourier_coeff_on hh
-          (λ x. f (record {
-            coe' = ↑ℂ x + ↑ℂ y * UpperHalfPlane.I.coe';
-            coe_im_pos' = q_expansion-coeff-eq-interval_integral-im-pos hy x;
-          }))
-          (- ↑ℤ (n + 1))
-        ≡ 𝟘ℂ
-    unfolding Complex.I Complex.add Complex.mul DFunLike.coe Filter.BoundedAtFilterᵖ
-        Filter.ZeroAtFilterᵖ Periodic.q_param Periodicᵖ UpperHalfPlane.I IsBoundedAtImInftyᵖ
-        IsZeroAtImInftyᵖ
-    fourier_coeff_on-neg-eq-zero = fc _ _ ∙ ap ((𝟙 / h) •◌) J ∙ smul-zero {M = ℝ} (𝟙 / h)
-      where
-        fc : (F : ℝ → ℂ) (m : ℤ)
-            → fourier_coeff_on hh F m
-              ≡ (𝟙 / h)
-                • interval_integral
-                    (λ x. ⟦ fourier {T = h} (- m) ⟧ (QuotientAddGroup.mk x) • F x)
-                    𝟘 h Real.measure_space.volume
-        fc F m =
-            subst
-              (λ T.
-                fourier_coeff_on hh F m
-                ≡ (𝟙 / T)
-                  • interval_integral (λ x. ⟦ fourier {T = T} (- m) ⟧ (QuotientAddGroup.mk x) • F x)
-                      𝟘 h Real.measure_space.volume)
-              (sub-zero h) (fourier_coeff_on-eq-integral ⦃nE = _⦄ F m hh)
+      hA₁₂ : A₁ *ₘ A₂ ≡ 𝟙
+      hA₁₂ = sym (Gl.coe-mul g (g ⁻¹)) ∙ Units.ext_iff.0 (mul-inv_cancel g) ∙ Units.val-one
 
-        fin : (a b : ℂ) → b ≡ 𝟘 → a * b ≡ 𝟘
-        fin a b e = ap (a *◌) e ∙ mul-zero a
+      map_i : (n : ℕ) (B : Matrix (Fin 2) (Fin 2) ℤ) → qmat (𝟙 + n • B) ≡ 𝟙 + n • qmat B
+      map_i n B =
+          Matrix.map-add _ Int.cast-add _ _
+          ∙ ap₂ ◌+◌ (Matrix.map-one _ Int.cast-zero Int.cast-one) (
+              Matrix.map-smul _ n
+                (λ a.
+                  sym (eq-int_cast (Int.cast_ring_hom ℚ) _)
+                  ∙ map-nsmul (Int.cast_ring_hom ℚ) n a
+                  ∙ ap (n •◌) (eq-int_cast (Int.cast_ring_hom ℚ) a))
+                B)
 
-        pt0 : (q a : ℂ) → 𝟙 / q ^ₙ 0 * a ≡ a
-        pt0 q a = ap (λ t. 𝟙 / t * a) (pow-zero q) ∙ ap (◌* a) (div-one 𝟙) ∙ one-mul a
+      nz : {a : ℕ} → a ≢ 0 → ℕ↑ {R = ℚ} a ≢ 𝟘
+      nz h e = h (Nat.cast_inj.0 (e ∙ sym Nat.cast-zero))
 
-        icm : (r : ℂ) (F : ℝ → ℂ)
-            → interval_integral (λ x. r * F x) 𝟘 h Real.measure_space.volume
-              ≡ r * interval_integral F 𝟘 h Real.measure_space.volume
-        icm r F =
-            sym (
-              ap (λ G. interval_integral G 𝟘 h Real.measure_space.volume)
-                (fun_ext λ x. smul-eq-mul r (F x)))
-            ∙ interval_integral-integral-smul {𝕜 = ℂ} ⦃nsm𝕜E = NormMulClass.to_norm_smul_class⦄
-                ⦃sc𝕜 = SMulCommClass.complex_to_real {M = ℂ} {E = ℂ}
-                  ⦃scM = mathlib.Algebra.Group.Action.Defs.smul_comm_class_self ℂ ℂ
-                    ⦃actMα = Monoid.to_mul_action ℂ⦄⦄⦄
-                r F
-            ∙ smul-eq-mul _ _
+      ff : (x y z : ℚ) → x ≢ 𝟘 → y ≢ 𝟘 → x * y * z * (y ⁻¹ * x ⁻¹) ≡ z
+      ff x y z hx hy =
+          sym (mul_assoc _ (y ⁻¹) (x ⁻¹))
+          ∙ ap (λ (t : ℚ). t * y ⁻¹ * x ⁻¹) (mul_right_comm x y z)
+          ∙ ap (◌* x ⁻¹) (mul-inv_cancel_right₀ hy (x * z) ∙ mul_comm x z)
+          ∙ mul-inv_cancel_right₀ hx z
 
-        g : ℍ → ℂ
-        g τ = Periodic.q_param h τ.coe' ^ₙ (n + 1) * f τ
+      scal :
+          ℕ↑ {R = ℚ} (Matrix.den A₁ * Matrix.den A₂ * M)
+            * (ℕ↑ {R = ℚ} (Matrix.den A₂) ⁻¹ * ℕ↑ {R = ℚ} (Matrix.den A₁) ⁻¹)
+          ≡ ℕ↑ {R = ℚ} M
+      scal =
+          rw (Nat.cast-mul, Nat.cast-mul)
+            (ff _ _ _ (nz (Matrix.den-ne-zero A₁)) (nz (Matrix.den-ne-zero A₂)))
 
-        hne : ↑ℂ h ≢ 𝟘
-        hne = Complex.of_real-ne-zero.1 (ne_of_gt hh)
+      Q : (k : Matrix (Fin 2) (Fin 2) ℤ)
+          → ℕ↑ {R = ℚ} D • (A₁ *ₘ qmat k *ₘ A₂)
+            ≡ ℕ↑ {R = ℚ} M • (qmat (Matrix.num A₁) *ₘ qmat k *ₘ qmat (Matrix.num A₂))
+      Q k =
+          ap₂ (λ A B. ℕ↑ {R = ℚ} D • (A *ₘ qmat k *ₘ B)) (sym (Matrix.inv-denom-smul-num A₁))
+            (sym (Matrix.inv-denom-smul-num A₂))
+          ∙ ap (ℕ↑ {R = ℚ} D •◌) (
+              ap (◌*ₘ (ℕ↑ {R = ℚ} (Matrix.den A₂) ⁻¹ • qmat (Matrix.num A₂)))
+                (Matrix.smul-mul {R = ℚ} _ _ _)
+              ∙ Matrix.mul-smul {R = ℚ} _ _ _
+              ∙ ap (ℕ↑ {R = ℚ} (Matrix.den A₂) ⁻¹ •◌) (Matrix.smul-mul {R = ℚ} _ _ _)
+              ∙ smul-smul {M = ℚ} _ _ _)
+          ∙ smul-smul {M = ℚ} _ _ _
+          ∙ ap (λ (t : ℚ). t • (qmat (Matrix.num A₁) *ₘ qmat k *ₘ qmat (Matrix.num A₂))) scal
 
-        hne1 : 𝟙 / ↑ℂ h ≢ 𝟘
-        hne1 e = hne (inv-eq-zero.0 (sym (one-div (↑ℂ h)) ∙ e))
+      coe_gl : (w : Sl (Fin 2) ℤ) → (G w).val ≡ qmat (mat w)
+      coe_gl w =
+          Units.ext_iff.0 e₁
+          ∙ e₂
+          ∙ Sl.map_apply_coe (algebra_map ℤ ℚ) w
+          ∙ RingHom.map_matrix_apply _ _
+          ∙ ap (Matrix.map _) (fun_ext (eq-int_cast (algebra_map ℤ ℚ)))
+        where
+          e₁ : G w ≡ ⟦ Sl.to_gl {n = Fin 2} {R = ℚ} ⟧ (⟦ Sl.map {n = Fin 2} (algebra_map ℤ ℚ) ⟧ w)
+          e₁ = unfold Sl.map_gl in MonoidHom.comp_apply Sl.to_gl (Sl.map (algebra_map ℤ ℚ)) w
 
-        nz : n + 1 ≢ 0
-        nz = omega nat_arith
+          e₂ :
+              (⟦ Sl.to_gl {n = Fin 2} {R = ℚ} ⟧ (⟦ Sl.map {n = Fin 2} (algebra_map ℤ ℚ) ⟧ w)).val
+              ≡ (Matrix.SpecialLinearGroup.unwrap (⟦ Sl.map {n = Fin 2} (algebra_map ℤ ℚ) ⟧ w)).0
+          e₂ = unfold DFunLike.coe Matrix.SpecialLinearGroup Sl.to_gl in refl
 
-        qper : (w : ℂ) → Periodic.q_param h (w + ↑ℂ h) ≡ Periodic.q_param h w
-        qper w =
-            rw (mul-add {R = ℂ}, add-div {K = ℂ}, mul-div_cancel_right₀ _ hne, Complex.exp-add,
-                Complex.exp-two-pi-mul-I, mul-one {M = ℂ})
-              refl
+      wrapc : (P : Matrix (Fin 2) (Fin 2) ℤ) (h : El (Matrix.det P ≡ᵖ 𝟙))
+          → mat (Matrix.SpecialLinearGroup.wrap (P, h)) ≡ P
+      wrapc P h = unfold Matrix.SpecialLinearGroup in refl
 
-        im_eq : (w : ℂ) → (w + ↑ℂ h).im ≡ w.im
-        im_eq w = Complex.add-im w (↑ℂ h) ∙ ap (w.im +◌) (Complex.of_real-im h) ∙ add-zero w.im
+      exkN : (N : ℕ) (x : Sl (Fin 2) ℤ)
+          → x ∈ gamma N
+          → ∃ λ (k : Matrix (Fin 2) (Fin 2) ℤ). mat x ≡ 𝟙 + N • k
+      exkN N x hx = ∣ (Matrix.of· λ i j. Matrix.unwrap (mat x - 𝟙) i j / ↑ℤ N,
+          sub-eq_iff_eq-add'.0 (
+            Matrix.ext λ i j.
+              rw (Matrix.smul_apply, Matrix.of_apply, nsmul-eq-mul)
+                (sym (Int.mul-ediv_cancel_of_dvd (H i j))))) ∣₁
+        where
+          H : (i j : Fin 2) → ↑ℤ N ∣ Matrix.unwrap (mat x - 𝟙) i j
+          H i j = (ZMod.int_cast-ZMod-eq-zero_iff_dvd _ N).0 (
+              sym (eq-int_cast (Int.cast_ring_hom (ZMod N)) _)
+              ∙ sym Matrix.map_apply
+              ∙ ap (λ B. Matrix.unwrap B i j)
+                  (Matrix.map-sub _ (map-sub (Int.cast_ring_hom (ZMod N))) _ _
+                    ∙ sub-eq-zero.1 (
+                        sym (reduction_mod-coe N x)
+                        ∙ ap (λ s. (Matrix.SpecialLinearGroup.unwrap s).0) (gamma-mem'.0 hx)
+                        ∙ Sl.coe-one
+                        ∙ sym (reduction_mod-one N)))
+              ∙ Matrix.zero_apply i j)
 
-        hgper : Periodic (g ∘ ⟦ of_complex ⟧ʰ) (↑ℂ h)
-        hgper = Periodic.fold λ w.
-            or_elim (le-or-gt w.im 𝟘)
-              (λ hz.
-                ap g (of_complex_apply_of_im_nonpos (subst (λ t. t ≤ 𝟘) (sym (im_eq w)) hz))
-                ∙ sym (ap g (of_complex_apply_of_im_nonpos hz)))
-              λ hz.
-                let hz2 : 𝟘 < (w + ↑ℂ h).im = subst (λ t. 𝟘 < t) (sym (im_eq w)) hz in
-                ap g (of_complex_apply_of_im-pos hz2)
-                ∙ ap₂ (λ a b. a ^ₙ (n + 1) * b) (qper w)
-                    (sym (ap f (of_complex_apply_of_im-pos hz2))
-                      ∙ Periodic.unfold hfper w
-                      ∙ ap f (of_complex_apply_of_im-pos hz))
-                ∙ sym (ap g (of_complex_apply_of_im-pos hz))
-
-        hghol : MDifferentiable (𝓘 ℂ ℂ) (𝓘 ℂ ℂ) g
-        hghol =
-            MDifferentiable.mul
-              (MDifferentiable.pow
-                (MDifferentiable.comp
-                  (Differentiable.mdifferentiable Periodic.Differentiable-q_param)
-                  MDifferentiable-coe)
-                (n + 1))
-              hfhol
-
-        tq : Tendsto (λ τ. Periodic.q_param h τ.coe' ^ₙ (n + 1)) at_im_infty (𝓝 𝟘)
-        tq =
-            subst (λ c. Tendsto (λ τ. Periodic.q_param h τ.coe' ^ₙ (n + 1)) at_im_infty (𝓝 c))
-              (zero-pow nz) (Tendsto.pow (q_param-Tendsto-at_im_infty hh) (n + 1))
-
-        hb : IsBoundedUnder ◌≤ᵖ◌ at_im_infty ((λ x. ‖ x ‖) ∘ f)
-        hb = IsBigO.IsBoundedUnder-le {E = ℂ} {F = ℝ} {c = 𝟙} hfbdd
-
-        hgzero : IsZeroAtImInfty g
-        hgzero = Tendsto.zero-mul-IsBoundedUnder-le tq hb
-
-        h0 : PowerSeries.coeff· 0 (q_expansion h g) ≡ 𝟘
-        h0 =
-            q_expansion-coeff-zero hh
-              (AnalyticAt-cusp_function-zero hh hgper hghol
-                (IsZeroAtImInfty.is_bounded_at_im_infty hgzero))
-              hgper
-            ∙ IsZeroAtImInfty.value_at_infty-eq-zero hgzero
-
-        Eh : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ (a N u y I d : K)
-            → I ^ₙ 2 ≡ - 𝟙
-            → a * I * N * u / d ≡ a * N * y / d + N * (a * I * (u + y * I) / d)
-        Eh a N u y I d e =
-            let r : N * (a * I * (u + y * I) / d) ≡ a * I * N * u / d + a * N * y / d * I ^ₙ 2 =
-              by_field (reify terms) tt in
-            let r2 : a * N * y / d + (a * I * N * u / d + a * N * y / d * - 𝟙) ≡ a * I * N * u / d =
-              by_field (reify terms) tt in
-            sym (ap (a * N * y / d +◌) (r ∙ ap (λ t. a * I * N * u / d + a * N * y / d * t) e) ∙ r2)
-
-        E : (u : ℝ)
-            → # 2 * ↑ℂ π * Complex.I * ℕ↑ (n + 1) * ↑ℂ u / ↑ℂ h
-              ≡ # 2 * ↑ℂ π * ℕ↑ (n + 1) * ↑ℂ y / ↑ℂ h
-                + ℕ↑ (n + 1) * (# 2 * ↑ℂ π * Complex.I * (↑ℂ u + ↑ℂ y * Complex.I) / ↑ℂ h)
-        E u = Eh (# 2 * ↑ℂ π) (ℕ↑ (n + 1)) (↑ℂ u) (↑ℂ y) Complex.I (↑ℂ h) Complex.I-sq
-
-        keyh : (F : ℂ) (u : ℝ)
-            → ⟦ fourier {T = h} (- - ↑ℤ (n + 1)) ⟧ (QuotientAddGroup.mk u) • F
-              ≡ Complex.exp (# 2 * ↑ℂ π * ℕ↑ (n + 1) * ↑ℂ y / ↑ℂ h)
-                * (Complex.exp (# 2 * ↑ℂ π * Complex.I * (↑ℂ u + ↑ℂ y * Complex.I) / ↑ℂ h)
-                      ^ₙ (n + 1)
-                    * F)
-        keyh F u =
-            ap (λ m. ⟦ fourier {T = h} m ⟧ (QuotientAddGroup.mk u) • F) (neg-neg (↑ℤ (n + 1)))
-            ∙ smul-eq-mul _ F
-            ∙ ap (◌* F) (fourier-coe_apply {T = h} {x = u})
-            ∙ ap (λ t. Complex.exp (# 2 * ↑ℂ π * Complex.I * t * ↑ℂ u / ↑ℂ h) * F)
-                (Int.cast-nat_cast (n + 1))
-            ∙ ap (λ t. Complex.exp t * F) (E u)
-            ∙ ap (◌* F) (
-                Complex.exp-add (# 2 * ↑ℂ π * ℕ↑ (n + 1) * ↑ℂ y / ↑ℂ h)
-                  (ℕ↑ (n + 1) * (# 2 * ↑ℂ π * Complex.I * (↑ℂ u + ↑ℂ y * Complex.I) / ↑ℂ h)))
-            ∙ ap (λ t. Complex.exp (# 2 * ↑ℂ π * ℕ↑ (n + 1) * ↑ℂ y / ↑ℂ h) * t * F)
-                (Complex.exp-Nat-mul (# 2 * ↑ℂ π * Complex.I * (↑ℂ u + ↑ℂ y * Complex.I) / ↑ℂ h)
-                  (n + 1))
-            ∙ mul_assoc _ _ F
-
-        key : (u : ℝ)
-            → ⟦ fourier {T = h} (- - ↑ℤ (n + 1)) ⟧ (QuotientAddGroup.mk u)
-                • f (record {
-                  coe' = ↑ℂ u + ↑ℂ y * UpperHalfPlane.I.coe';
-                  coe_im_pos' = q_expansion-coeff-eq-exp-mul-fourier_coeff_on-im-pos hy u;
-                })
-              ≡ Complex.exp (# 2 * ↑ℂ π * ℕ↑ (n + 1) * ↑ℂ y / ↑ℂ h)
-                * g (record {
-                  coe' = ↑ℂ u + ↑ℂ y * UpperHalfPlane.I.coe';
-                  coe_im_pos' = q_expansion-coeff-eq-interval_integral-im-pos hy u;
-                })
-        key u = keyh _ u
-
-        J :
-            interval_integral
-              (λ u.
-                ⟦ fourier {T = h} (- - ↑ℤ (n + 1)) ⟧ (QuotientAddGroup.mk u)
-                • f (record {
-                  coe' = ↑ℂ u + ↑ℂ y * UpperHalfPlane.I.coe';
-                  coe_im_pos' = q_expansion-coeff-eq-exp-mul-fourier_coeff_on-im-pos hy u;
-                }))
-              𝟘 h Real.measure_space.volume
-            ≡ 𝟘
-        J =
-            let hint0 =
-              sym (
-                q_expansion-coeff-eq-interval_integral hh hgper hghol
-                  (IsZeroAtImInfty.is_bounded_at_im_infty hgzero) 0 hy)
-              ∙ h0 in
-            let hint1 = (mul-eq-zero_iff_left hne1).0 hint0 in
-            let hint =
-              sym (
-                ap (λ F. interval_integral F 𝟘 h Real.measure_space.volume)
-                  (fun_ext λ u. pt0 (Periodic.q_param h (↑ℂ u + ↑ℂ y * UpperHalfPlane.I.coe')) (
-                    g (record {
-                      coe' = ↑ℂ u + ↑ℂ y * UpperHalfPlane.I.coe';
-                      coe_im_pos' = q_expansion-coeff-eq-interval_integral-im-pos hy u;
-                    }))))
-              ∙ hint1 in
-            ap (λ F. interval_integral F 𝟘 h Real.measure_space.volume) (fun_ext key)
-            ∙ icm _ _
-            ∙ fin _ _ hint
-
-  -- **Parseval's identity** for the `q`-expansion: the sum of the squared norms of the
-  -- `q`-expansion coefficients, weighted by `Real.exp (- (# 4 * π * n * y / h))`, is the mean
-  -- square of `f` along the horizontal line `UpperHalfPlane.im τ ≡ y`.
-  pub HasSum-norm-sq-q_expansion-coeff-mul-exp :
-      {f : ℍ → ℂ} {h : ℝ} (hh : 𝟘 < h) (hfper : Periodic (f ∘ ⟦ of_complex ⟧ʰ) (↑ℂ h))
-      (hfhol : MDifferentiable (𝓘 ℂ ℂ) (𝓘 ℂ ℂ) f) (hfbdd : IsBoundedAtImInfty f) {y : ℝ}
-      (hy : 𝟘 < y)
-      → HasSumᵘ
-          (λ (n : ℕ).
-            ‖ PowerSeries.coeff· n (q_expansion h f) ‖ ^ₙ 2 * Real.exp (- (# 4 * π * ℕ↑ n * y / h)))
-          (h ⁻¹
-            * ∫⟨ 𝟘 ⋯ h ⟩ λ x.
-              ‖ f (record {
-                coe' = ↑ℂ x + ↑ℂ y * I.coe';
-                coe_im_pos' = q_expansion-coeff-eq-interval_integral-im-pos hy x;
-              }) ‖
-              ^ₙ 2)
-  unfolding IntegrableOnᵖ
-  HasSum-norm-sq-q_expansion-coeff-mul-exp {f} {h} hh hfper hfhol hfbdd {y} hy =
-      let hg = Continuous.comp' (MDifferentiable.continuous hfhol) (
-        Continuous.upper_half_plane_mk
-          (Continuous.add-const Complex.Continuous-of_real (↑ℂ y * I.coe')) pos) in
-      conv (fun_ext key) (
-        HasSum.Nat-add-neg-add-one (
-          HasSum.sq-fourier_coeff_on hh (
-            (MemLp.two_iff_Integrable-sq-norm (Continuous.aestrongly_measurable hg)).1
-              (Continuous.IntegrableOn-Ioc (Continuous.pow (Continuous.norm hg) 2)))))
-    where
-      conv : {A B : ℕ → ℝ} {t : ℝ} → A ≡ B → HasSumᵘ B ((h - 𝟘) ⁻¹ • t) → HasSumᵘ A (h ⁻¹ * t)
-      conv {B} {t} e hb =
-          subst (λ F. HasSumᵘ F (h ⁻¹ * t)) (sym e)
-            (subst (HasSumᵘ B) (ap (λ u. u ⁻¹ • t) (sub-zero h) ∙ smul-eq-mul (h ⁻¹) t) hb)
-
-      pos : (x : ℝ) → 𝟘 < (↑ℂ x + ↑ℂ y * I.coe').im
-      pos x = q_expansion-coeff-eq-exp-mul-fourier_coeff_on-im-pos hy x
-
-      e1 : (n : ℕ) → - (ℕ↑ {R = ℤ} n + # 1) ≡ - ℕ↑ (n + 1)
-      e1 n = omega (nat_arith, int_arith)
-
-      h1 : (n : ℕ)
-          → Real.exp (#◌ 2 * π * ℕ↑ n * y / h) ^ₙ 2 * Real.exp (- (#◌ 4 * π * ℕ↑ n * y / h)) ≡ 𝟙
-      h1 n = simp (sq {M = ℝ}, ← Real.exp-add, Real.exp-eq-one_iff) (by_field (reify terms) tt)
-
-      key : (n : ℕ)
-          → ‖◌‖ (PowerSeries.coeff· n (q_expansion h f)) ^ₙ 2
-              * Real.exp (- (#◌ 4 * π * ℕ↑ n * y / h))
-            ≡ ‖ fourier_coeff_on hh
-                  (λ x. f (record { coe' = ↑ℂ x + ↑ℂ y * I.coe'; coe_im_pos' = pos x }))
-                  (ℕ↑ n) ‖
-                ^ₙ 2
-              + ‖ fourier_coeff_on hh
-                  (λ x. f (record { coe' = ↑ℂ x + ↑ℂ y * I.coe'; coe_im_pos' = pos x }))
-                  (- (ℕ↑ n + # 1)) ‖
-                ^ₙ 2
-      key n =
-          let a = #◌ 2 * π * ℕ↑ n * y / h in
-          let G : ℝ → ℂ = λ x. f (record { coe' = ↑ℂ x + ↑ℂ y * I.coe'; coe_im_pos' = pos x }) in
-          let E4 = Real.exp (- (#◌ 4 * π * ℕ↑ n * y / h)) in
-          let c = ‖ fourier_coeff_on hh G (ℕ↑ n) ‖ ^ₙ 2 in
-          ap (λ z. ‖ z ‖ ^ₙ 2 * E4)
-            (q_expansion-coeff-eq-exp-mul-fourier_coeff_on hh hfper hfhol hfbdd hy n)
-          ∙ ap (λ r. r ^ₙ 2 * E4)
-              (norm-mul (↑ℂ Real.exp a) (fourier_coeff_on hh G (ℕ↑ n))
-                ∙ ap (λ r. r * ‖ fourier_coeff_on hh G (ℕ↑ n) ‖)
-                    (Complex.norm_of_nonneg (le_of_lt (Real.exp-pos a))))
-          ∙ ap (λ r. r * E4) (mul-pow (Real.exp a) (‖ fourier_coeff_on hh G (ℕ↑ n) ‖) 2)
-          ∙ mul_right_comm (Real.exp a ^ₙ 2) c E4
-          ∙ ap (λ r. r * c) (h1 n)
-          ∙ one-mul c
-          ∙ sym (add-zero c)
+      hz_coe : (x : Sl (Fin 2) ℤ) (k : Matrix (Fin 2) (Fin 2) ℤ)
+          → mat x ≡ 𝟙 + D • k
+          → qmat (Z k) ≡ A₁ *ₘ qmat (mat x) *ₘ A₂
+      hz_coe x k hk =
+          map_i M _
+          ∙ ap (𝟙 +◌) (
+              sym (Nat.cast-smul-eq-nsmul ℚ M _)
+              ∙ ap (ℕ↑ {R = ℚ} M •◌) (
+                  Matrix.map-mul-int_cast _ _
+                  ∙ ap (◌* qmat (Matrix.num A₂)) (Matrix.map-mul-int_cast _ _))
+              ∙ sym (Q k))
           ∙ sym (
-              ap (λ z. c + ‖ fourier_coeff_on hh G z ‖ ^ₙ 2) (e1 n)
-              ∙ ap (λ w. c + ‖ w ‖ ^ₙ 2) (fourier_coeff_on-neg-eq-zero hh hfper hfhol hfbdd hy n)
-              ∙ ap (λ r. c + r ^ₙ 2) (norm-zero {E = ℂ})
-              ∙ ap (λ r. c + r) (zero-pow λ e. omega nat_arith))
+              ap (λ B. A₁ *ₘ qmat B *ₘ A₂) hk
+              ∙ ap (λ B. A₁ *ₘ B *ₘ A₂) (map_i _ k)
+              ∙ ap (◌*ₘ A₂) (Matrix.mul-add _ _ _)
+              ∙ Matrix.add-mul _ _ _
+              ∙ ap₂ ◌+◌ (ap (◌*ₘ A₂) (Matrix.mul-one _) ∙ hA₁₂) (
+                  ap (◌*ₘ A₂) (Matrix.mul-smul {R = ℕ} _ _ _)
+                  ∙ Matrix.smul-mul {R = ℕ} _ _ _
+                  ∙ sym (Nat.cast-smul-eq-nsmul ℚ _ _)))
 
-  mod _ {f : ℍ → ℂ} {h : ℝ} (hh : 𝟘 < h) (hfper : Periodic (f ∘ ⟦ of_complex ⟧ʰ) (↑ℂ h))
-      (hfhol : MDifferentiable (𝓘 ℂ ℂ) (𝓘 ℂ ℂ) f) (hfbdd : IsBoundedAtImInfty f) {y : ℝ}
-      (hy : 𝟘 < y) (M : ℕ) where
-    -- Bound for the sum of the squared norms of the first `M` `q`-expansion coefficients with an
-    -- exponentially-decaying weight term, in terms of the integral of `‖ f ‖ ^ₙ 2` along a
-    -- horizontal line.
-    --
-    -- (This is Bessel's inequality for the Fourier series of the periodic function x ↦ f
-    -- (x + I * y); see `HasSum-norm-sq-q_expansion-coeff-mul-exp` for the corresponding equality.)
-    pub sum-range-norm-sq-q_expansion-coeff-mul-exp-le :
-        ∑∈ (Finset.range M) (λ n.
-          ‖ PowerSeries.coeff· n (q_expansion h f) ‖ ^ₙ 2 * Real.exp (- (# 4 * π * ℕ↑ n * y / h)))
-        ≤ h ⁻¹
-          * ∫⟨ 𝟘 ⋯ h ⟩ λ x.
-            ‖ f (record {
-              coe' = ↑ℂ x + ↑ℂ y * I.coe';
-              coe_im_pos' = q_expansion-coeff-eq-interval_integral-im-pos hy x;
-            }) ‖
-            ^ₙ 2
-    sum-range-norm-sq-q_expansion-coeff-mul-exp-le =
-        sum-le-HasSum _
-          (λ i _. mul_nonneg (Even.pow_nonneg (Even.two-mul 𝟙) _) (le_of_lt (Real.exp-pos _)))
-          (HasSum-norm-sq-q_expansion-coeff-mul-exp hh hfper hfhol hfbdd hy)
+      hz_det : (x : Sl (Fin 2) ℤ) (k : Matrix (Fin 2) (Fin 2) ℤ)
+          → mat x ≡ 𝟙 + D • k
+          → Matrix.det (Z k) ≡ 𝟙
+      hz_det x k hk = (Int.cast_inj {α = ℚ}).0 (
+          Int.cast-det _
+          ∙ ap Matrix.det (hz_coe x k hk)
+          ∙ Matrix.det-mul _ _
+          ∙ ap (◌* Matrix.det A₂) (Matrix.det-mul _ _)
+          ∙ mul_right_comm _ _ _
+          ∙ ap (◌* Matrix.det (qmat (mat x)))
+              (sym (Matrix.det-mul A₁ A₂) ∙ ap Matrix.det hA₁₂ ∙ Matrix.det-one {R = ℚ})
+          ∙ one-mul _
+          ∙ sym (Int.cast-det _)
+          ∙ ap (ℤ↑ {R = ℚ}) (out_eq (Matrix.SpecialLinearGroup.unwrap x).1))
 
-    -- Bound for the unweighted sum of the squared norms of the first `M` `q`-expansion
-    -- coefficients, in terms of the integral of `‖ f ‖ ^ₙ 2` along a horizontal line.
-    pub sum-range-norm-sq-q_expansion-coeff-le :
-        ∑∈ (Finset.range M) (λ n. ‖ PowerSeries.coeff· n (q_expansion h f) ‖ ^ₙ 2)
-        ≤ Real.exp (# 4 * π * ℕ↑ M * y / h)
-          * (h ⁻¹
-              * ∫⟨ 𝟘 ⋯ h ⟩ λ x.
-                ‖ f (record {
-                  coe' = ↑ℂ x + ↑ℂ y * I.coe';
-                  coe_im_pos' = q_expansion-coeff-eq-interval_integral-im-pos hy x;
-                }) ‖
-                ^ₙ 2)
-    sum-range-norm-sq-q_expansion-coeff-le =
-        (mul-inv-le_iff₀' (Real.exp-pos (# 4 * π * ℕ↑ M * y / h))).0 (
-          rw (← Real.exp-neg, Finset.sum-mul {R = ℝ} _)
-            (le_imp_le_of_le_of_le
-              (Finset.sum-le-sum λ n hn.
-                mul-le-mul_of_nonneg_left
-                  (Monotone.unfold Real.exp-Monotone _ _ (
-                    neg-le-neg (
-                      div-le-div_of_nonneg_right
-                        (mul-le-mul_of_nonneg_right
-                          (mul-le-mul_of_nonneg_left
-                            (Monotone.unfold (Nat.mono_cast {α = ℝ}) n M (Finset.mem-range-le hn))
-                            (le_of_lt (
-                              mul-pos {a = # 4} (by_numbers (over_field ℝ) (reify terms) tt)
-                                Real.pi-pos)))
-                          (le_of_lt hy))
-                        (le_of_lt hh))))
-                  (Even.pow_nonneg (Even.two-mul {α = ℕ} 1) _))
-              sum-range-norm-sq-q_expansion-coeff-mul-exp-le (le_refl _)))
+      hw : (z : Sl (Fin 2) ℤ) (P : Matrix (Fin 2) (Fin 2) ℤ) → mat z ≡ 𝟙 + M • P → z ∈ gamma M
+      hw z P hz = gamma-mem'.1 (
+          Sl.ext _ _ λ i j.
+            ap (λ A. Matrix.unwrap A i j)
+              (reduction_mod-coe M z
+                ∙ ap (λ A. Matrix.map A ⟦ φ ⟧) hz
+                ∙ Matrix.map-add _ (map-add φ) _ _
+                ∙ ap₂ ◌+◌ (reduction_mod-one M) (
+                    Matrix.map-smul _ M (map-nsmul φ M) P
+                    ∙ Matrix.ext λ i j.
+                      Matrix.smul_apply {β = ℕ} _ _ i j
+                      ∙ nsmul-eq-mul M _
+                      ∙ ap (λ (t : ZMod M). t * Matrix.unwrap (Matrix.map P ⟦ φ ⟧) i j)
+                          (ZMod.nat_cast_self M)
+                      ∙ zero-mul _
+                      ∙ sym (Matrix.zero_apply i j))
+                ∙ add-zero _
+                ∙ sym Sl.coe-one))
+        where
+          φ : ℤ →+* ZMod M
+          φ = Int.cast_ring_hom (ZMod M)
 
-pub mod CuspFormClass where
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃flF : FunLike F ℍ ℂ⦄ {k : ℕ} {Γ : Subgroup (Gl (Fin 2) ℝ)}
-      ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ ⦃cfF : CuspFormClass F Γ (↑ℤ k)⦄ (f : F) where
-    -- **Mean-square bound** for q-expansion coefficients of a cusp form, with respect to any strict
-    -- period `h` of `Γ`: the sum of the squared norms of the first `M` coefficients is bounded by a
-    -- constant multiple of `M ^ k`.
-    pub exists_sum-range-norm-sq-q_expansion-coeff-le_of_mem-strict_periods :
-        {h : ℝ} (hh : 𝟘 < h) (hΓ : h ∈ Subgroup.strict_periods Γ)
-        → ∃ λ (C : ℝ). (M : ℕ)
-            → ∑∈
-                (Finset.range M)
-                (λ n. ‖ PowerSeries.coeff· n (UpperHalfPlane.q_expansion h ⟦ f ⟧⟨ flF ⟩) ‖ ^ₙ 2)
-              ≤ C * ℕ↑ M ^ k
-    exists_sum-range-norm-sq-q_expansion-coeff-le_of_mem-strict_periods {h} hh hΓ =
-        obtain (exists_bound {Γ = Γ} f) λ B hB. ∣ (Real.exp (# 4 * π / h) * B ^ₙ 2,
-          λ M.
-            or_elim (Nat.eq-zero-or-pos M)
-              (λ e.
-                rw (e, z0)
-                  (mul_nonneg
-                    (mul_nonneg (le_of_lt (Real.exp-pos _)) (Even.pow_nonneg (Even.two-mul 1) B))
-                    (pow_nonneg (Nat.cast_nonneg' 0) k)))
-              λ hM.
-                let m = Nat.cast-pos.1 hM in
-                let y = inv-pos.1 m in
-                le_trans
-                  (UpperHalfPlane.sum-range-norm-sq-q_expansion-coeff-le hh
-                    (SlashInvariantFormClass.Periodic-comp-of_complex {k = ℕ↑ k} f hΓ)
-                    (ModularFormClass.holo {Γ = Γ} {k = ℕ↑ k} f)
-                    (ModularFormClass.bdd_at_infty {k = ℕ↑ k} {Γ = Γ} f) y M)
-                  (le_trans
-                    (mul-le-mul_of_nonneg_left
-                      (mul-le-mul_of_nonneg_left
-                        (interval_integral-integral_mono_on (le_of_lt hh)
-                          (Continuous.interval_integrable
-                            (Continuous.fun-pow
-                              (Continuous.norm (
-                                Continuous.comp' (ModularFormClass.continuous {k = ℕ↑ k} {Γ = Γ} f)
-                                  (Continuous.upper_half_plane_mk
-                                    (Continuous.add-const Complex.Continuous-of_real
-                                      (↑ℂ ((ℕ↑ M) ⁻¹) * UpperHalfPlane.I.coe'))
-                                    λ x. rw (imc M x) y)))
-                              2)
-                            𝟘 h)
-                          IntervalIntegrable.const
-                          λ x _. key B hB M _ unfold UpperHalfPlane.im in imc M x)
-                        (le_of_lt (inv-pos.1 hh)))
-                      (le_of_lt (Real.exp-pos _)))
-                    (le_of_eq (
-                      ap₂ (λ x y. x * y)
-                        (ap (λ z. Real.exp (z / h)) (mul-inv_cancel_right₀ (ne_of_gt m) (# 4 * π)))
-                        (ap (h ⁻¹ *◌) (i1 B M)
-                          ∙ inv-mul_cancel_left₀ (ne_of_gt hh) (B ^ₙ 2 * ℕ↑ M ^ₙ k))
-                      ∙ sym (mul_assoc _ _ _))))) ∣₁
-      where
-        z0 :
-            ∑∈
-              (Finset.range 0)
-              (λ n. ‖ PowerSeries.coeff· n (UpperHalfPlane.q_expansion h ⟦ f ⟧⟨ flF ⟩) ‖ ^ₙ 2)
-            ≡ 𝟘
-        z0 =
-            unfold Finset.range Finset.sum List.foldr List.range List.range-loop Multiset.foldr
-              Multiset.map Multiset.range Multiset.sum in
-            refl
-
-        r2 : ℤ↑ (ℕ↑ k) / ℝ# 2 * ℕ↑ 2 ≡ ℕ↑ k
-        r2 =
-            rw (Int.cast-nat_cast {R = ℝ} k)
-              (IsUnit.div-mul_cancel (IsUnit.iff_ne-zero.1 (OfNat.of_nat-ne-zero 2)) _)
-
-        t2 : (M : ℕ) (τ : ℍ) (hτ : UpperHalfPlane.im τ ≡ (ℕ↑ M) ⁻¹)
-            → (UpperHalfPlane.im τ ^ (ℤ↑ (ℕ↑ k) / ℝ# 2)) ^ₙ 2 ≡ (ℕ↑ M) ⁻¹ ^ₙ k
-        t2 M τ hτ =
-            rw (← Real.rpow-mul-nat_cast (le_of_lt (UpperHalfPlane.im-pos τ)) (ℤ↑ (ℕ↑ k) / ℝ# 2) 2,
-                r2, Real.rpow-nat_cast, hτ)
-              refl
-
-        key :
-            (B : ℝ)
-            (hB : (τ : ℍ) → ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ ≤ B / UpperHalfPlane.im τ ^ (ℤ↑ (ℕ↑ k) / ℝ# 2))
-            (M : ℕ) (τ : ℍ) (hτ : UpperHalfPlane.im τ ≡ (ℕ↑ M) ⁻¹)
-            → ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ ^ₙ 2 ≤ B ^ₙ 2 * ℕ↑ M ^ₙ k
-        key B hB M τ hτ =
-            subst (λ z. ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ ^ₙ 2 ≤ z)
-              (div-pow _ _ 2 ∙ ap (λ z. B ^ₙ 2 / z) (t2 M τ hτ ∙ inv-pow _ k) ∙ div-inv-eq-mul _ _)
-              (pow-le-pow_left₀ (norm_nonneg {E = ℂ} _) (hB τ) 2)
-
-        imc : (M : ℕ) (x : ℝ) → (↑ℂ x + ↑ℂ ((ℕ↑ M) ⁻¹) * UpperHalfPlane.I.coe').im ≡ (ℕ↑ M) ⁻¹
-        imc M x =
-            unfold Complex.I Complex.add UpperHalfPlane.I in
-            simp (Complex.mul-im, mul-one, mul-zero, add-zero, zero-add) refl
-
-        i1 : (B : ℝ) (M : ℕ) → ∫⟨ 𝟘 ⋯ h ⟩ (λ (_ : ℝ). B ^ₙ 2 * ℕ↑ M ^ₙ k) ≡ h * (B ^ₙ 2 * ℕ↑ M ^ₙ k)
-        i1 B M =
-            interval_integral-integral-const (B ^ₙ 2 * ℕ↑ M ^ₙ k) ∙ rw (sub-zero, smul-eq-mul) refl
-
-    -- **Mean-square bound** for q-expansion coefficients of a cusp form: the sum of the squared
-    -- norms of the first `M` coefficients is bounded by a constant multiple of `M ^ k`.
-    pub exists_sum-range-norm-sq-q_expansion-coeff-le : ∃ λ (C : ℝ). (M : ℕ)
-        → ∑∈ (Finset.range M) (λ n.
-          ‖ PowerSeries.coeff· n
-            (UpperHalfPlane.q_expansion (Subgroup.strict_width_infty Γ) ⟦ f ⟧⟨ flF ⟩) ‖
-          ^ₙ 2)
-          ≤ C * ℕ↑ M ^ k
-    exists_sum-range-norm-sq-q_expansion-coeff-le =
-        exists_sum-range-norm-sq-q_expansion-coeff-le_of_mem-strict_periods
-          (Subgroup.strict_width_infty-pos Γ) (Subgroup.strict_width_infty-mem-strict_periods Γ)
-
-    -- **Mean-square bound** for q-expansion coefficients of a cusp form, big-O form: the sum of the
-    -- squared norms of the first `M` coefficients is O(M ^ k).
-    pub sum-range-norm-sq-q_expansion-coeff-IsBigO :
-        (λ (M : ℕ). ∑∈ (Finset.range M) λ n.
-          ‖ PowerSeries.coeff· n
-            (UpperHalfPlane.q_expansion (Subgroup.strict_width_infty Γ) ⟦ f ⟧⟨ flF ⟩) ‖
-          ^ₙ 2)
-        =O⟨ at_top ⟩ λ M. ℕ↑ {R = ℝ} M ^ k
-    sum-range-norm-sq-q_expansion-coeff-IsBigO =
-        obtain exists_sum-range-norm-sq-q_expansion-coeff-le λ C hC. IsBigO.of_le' {c = C} _ λ M.
-          rw (Real.norm_of_nonneg (Finset.sum_nonneg λ i _. sq_nonneg _),
-              Real.norm_of_nonneg (pow_nonneg (Nat.cast_nonneg' M) k))
-            (hC M)
-
-pub mod ModularFormClass where
-  -- A weight `k` modular form is bounded in norm by a constant multiple of
-  -- `max 𝟙 (𝟙 / UpperHalfPlane.im τ ^ k)`.
-  pub exists_bound {ℓ} :
-      {k : ℤ} (hk : 𝟘 ≤ k) {F : Type ℓ} ⦃cF : Coded F⦄ ⦃flF : FunLike F ℍ ℂ⦄
-      {Γ : Subgroup (Gl (Fin 2) ℝ)} ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ ⦃mfF : ModularFormClass F Γ k⦄
-      (f : F)
-      → ∃ λ (C : ℝ). (τ : ℍ) → ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ ≤ C * max 𝟙 (𝟙 / UpperHalfPlane.im τ ^ k)
-  unfolding UpperHalfPlane.petersson
-  exists_bound {k} hk ⦃flF⦄ {Γ} f = obtain (exists_petersson-le hk Γ f f) λ C hC.
-      obtain (Int.eq-of_nat_of_zero-le hk) λ n e. ∣ (√ C,
-        λ τ.
-          subst (λ j. ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ ≤ √ C * max 𝟙 (𝟙 / UpperHalfPlane.im τ ^ j)) (sym e)
-            (subst (λ x. ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ ≤ √ C * max 𝟙 (𝟙 / x))
-              (sym (zpow-nat_cast (UpperHalfPlane.im τ) n))
-              (core C (UpperHalfPlane.im τ) ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ n (UpperHalfPlane.im-pos τ) (
-                le_trans (le_of_eq (sym (pet n e τ))) (
-                  le_trans (hC τ) (
-                    le_of_eq (
-                      ap (λ j. C * max (UpperHalfPlane.im τ) (𝟙 / UpperHalfPlane.im τ) ^ j) e
-                      ∙ ap (C *◌) (zpow-nat_cast _ n)))))))) ∣₁
+  -- For any g ∈ GL(2, ℚ) and `M ≢ 0`, there exists `N` such that g Γ(N) g⁻¹ ≤ Γ(M).
+  pub exists_gamma-le-conj' : (g : Gl (Fin 2) ℚ) (M : ℕ) ⦃nzM : NeZero M⦄
+      → ∃ λ (N : ℕ).
+        N ≢ 0
+        × ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g)
+            • Subgroup.map {N = Gl (Fin 2) ℝ} (Sl.map_gl ℝ) (gamma N)
+          ≤ Subgroup.map (Sl.map_gl ℝ) (gamma M)
+  exists_gamma-le-conj' g M = obtain (exists_gamma-le-conj g M) λ N (hN, h). ∣ (N, (hN,
+      lei λ y hy.
+        obtain
+          (Subgroup.mem-map.0 (
+            (Subgroup.mem_pointwise_smul_iff_inv-smul-mem {α = ConjAct (Gl (Fin 2) ℝ)}
+                {G = Gl (Fin 2) ℝ}).0
+              hy))
+          λ x (hx, e). obtain (Subgroup.mem-map.0 (h x hx)) λ z (hz, e'). Subgroup.mem-map.1 (
+            ∣ (z, (hz,
+              let q : ⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧
+                      (g * ⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℚ ⟧ x * g ⁻¹)
+                    ≡ y =
+                  rw
+                    (map-mul {M = Gl (Fin 2) ℚ} {N = Gl (Fin 2) ℝ}
+                        {F = Gl (Fin 2) ℚ →* Gl (Fin 2) ℝ} (Gl.map (Rat.cast_hom ℝ))
+                        (g * ⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℚ ⟧ x) (g ⁻¹),
+                      map-mul {M = Gl (Fin 2) ℚ} {N = Gl (Fin 2) ℝ}
+                        {F = Gl (Fin 2) ℚ →* Gl (Fin 2) ℝ} (Gl.map (Rat.cast_hom ℝ)) g
+                        (⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℚ ⟧ x),
+                      Gl.map-inv (Rat.cast_hom ℝ) g, ← cast x)
+                    (rw
+                      (ConjAct.to_conj_act-smul (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g)
+                        (⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℝ ⟧ x))
+                      at ((eq-inv-smul_iff {G = ConjAct (Gl (Fin 2) ℝ)} {α = Gl (Fin 2) ℝ}).0 e)) in
+                cast z ∙ ap (λ a. ⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ a) e' ∙ q)) ∣₁))) ∣₁
     where
-      pw : (n : ℕ) (e : k ≡ ℕ↑ n) (τ : ℍ) → ‖ ↑ℂ UpperHalfPlane.im τ ^ k ‖ ≡ UpperHalfPlane.im τ ^ n
-      pw n e τ =
-          ap (λ j. ‖ ↑ℂ UpperHalfPlane.im τ ^ j ‖) e
-          ∙ rw (zpow-nat_cast (↑ℂ UpperHalfPlane.im τ) n,
-                ← Complex.of_real-pow (UpperHalfPlane.im τ) n,
-                Complex.norm_real (UpperHalfPlane.im τ ^ n),
-                Real.norm_of_nonneg (le_of_lt (pow-pos (UpperHalfPlane.im-pos τ) n)))
-              refl
+      lei : {H K : Subgroup (Gl (Fin 2) ℝ)} → ((x : Gl (Fin 2) ℝ) → x ∈ H → x ∈ K) → H ≤ K
+      lei f = unfold ◌≤ᵖ◌ in in_all λ x. in_all λ hx. f x hx
 
-      pet : (n : ℕ) (e : k ≡ ℕ↑ n) (τ : ℍ)
-          → ‖ UpperHalfPlane.petersson k ⟦ f ⟧⟨ flF ⟩ ⟦ f ⟧⟨ flF ⟩ τ ‖
-            ≡ ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ * ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ * UpperHalfPlane.im τ ^ n
-      pet n e τ =
-          rw (norm-mul {α = ℂ}, norm-mul {α = ℂ}, Complex.norm-conj (⟦ f ⟧⟨ flF ⟩ τ))
-            (ap (λ z. ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ * ‖ ⟦ f ⟧⟨ flF ⟩ τ ‖ * z) (pw n e τ))
+      ent : (n : ℤ) → ⟦ algebra_map ℤ ℝ ⟧ n ≡ ⟦ Rat.cast_hom ℝ ⟧ (⟦ algebra_map ℤ ℚ ⟧ n)
+      ent n =
+          eq-int_cast (algebra_map ℤ ℝ) n
+          ∙ sym (
+              ap (λ a. ⟦ Rat.cast_hom ℝ ⟧ a) (eq-int_cast (algebra_map ℤ ℚ) n)
+              ∙ map-int_cast {F = ℚ →+* ℝ} (Rat.cast_hom ℝ) n)
 
-      core : (C t a : ℝ) (n : ℕ)
-          → 𝟘 < t
-          → a * a * t ^ n ≤ C * max t (𝟙 / t) ^ n
-          → a ≤ √ C * max 𝟙 (𝟙 / t ^ n)
-      core C t a n ht h =
-          let p : 𝟘 < t ^ n = pow-pos ht n in
-          or_elim (le_total t 𝟙)
-            (λ h1.
-              let h3 : (a * t ^ n) ^ₙ 2 ≤ C =
-                rw (sq (a * t ^ n), mul-mul-mul_comm a (t ^ n) a (t ^ n),
-                    ← mul_assoc (a * a) (t ^ n) (t ^ n))
-                  (rw (div-pow 𝟙 t n, one-pow {M = ℝ} n, mul_assoc C,
-                      one-div-mul_cancel (ne_of_gt p), mul-one C)
-                    at
-                    (mul-le-mul_of_nonneg_right
-                      (rw (max-eq_right (le_trans h1 ((one-le-div ht).1 h1))) at h)
-                      (le_of_lt p))) in
-              rw (max-eq_right ((one-le-div p).1 (pow-le-one₀ (le_of_lt ht) h1)),
-                  ← mul-div_assoc (√ C) 𝟙 (t ^ n), mul-one (√ C))
-                ((le-div_iff₀ p).1 (Real.le-sqrt_of_sq-le h3)))
-            λ h1.
-              rw (max-eq_left ((div-le-one p).1 (one-le-pow₀ h1)), mul-one (√ C))
-                (Real.le-sqrt_of_sq-le (
-                  rw (sq a) (
-                    le_of_mul-le-mul_right
-                      (rw (max-eq_left (le_trans ((div-le-one ht).1 h1) h1)) at h) p)))
+      cast : (w : Sl (Fin 2) ℤ)
+          → ⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℝ ⟧ w
+            ≡ ⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ (⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℚ ⟧ w)
+      cast w =
+          Units.ext_iff.1
+            unfold DFunLike.coe Equiv.refl Gl.map Matrix.map Matrix.of MonoidHom.mk'
+                RingHom.map_matrix Sl.map Sl.map_gl Sl.to_gl Units.map in
+              fun_ext λ i. fun_ext λ j. ent (w.0 i j)
 
--- General result on bounding q-expansion coefficients using a bound on the norm of the function.
--- This will get used twice over, once for cusp forms (with `e ≡ k / # 2`) and once for modular
--- forms (with `e ≡ k`).
-pub q_expansion-coeff-IsBigO_of_norm-IsBigO {ℓ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ ⦃flF : FunLike F ℍ ℂ⦄ {k : ℤ} {Γ : Subgroup (Gl (Fin 2) ℝ)}
-    ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ ⦃mfF : ModularFormClass F Γ k⦄ (f : F) (e : ℝ)
-    (hF : ⟦ f ⟧⟨ flF ⟩ =O⟨ Filter.comap UpperHalfPlane.im (𝓝 𝟘) ⟩ λ τ. UpperHalfPlane.im τ ^ (- e))
-    → (λ (n : ℕ).
-        PowerSeries.coeff· n
-          (UpperHalfPlane.q_expansion (Subgroup.strict_width_infty Γ) ⟦ f ⟧⟨ flF ⟩))
-      =O⟨ at_top ⟩ λ n. ℕ↑ {R = ℝ} n ^ e
-q_expansion-coeff-IsBigO_of_norm-IsBigO ⦃flF⦄ {k} {Γ} f e hF = obtain (IsBigO.exists_pos hF) λ C Cp.
-    IsBigO.iff.1 (
-      ∣ (𝟙 / Real.exp (-# 2 * π / Subgroup.strict_width_infty Γ) * C,
-        Eventually.mono
-          (Eventually.and (Eventually.gt-at_top 0) (
-            Tendsto.eventually
-              (Tendsto.comp (Tendsto.inv-at_top-zero {𝕜 = ℝ}) Tendsto.nat_cast-at_top-at_top)
-              (Filter.eventually_comap.0 (rw IsBigOWith_def at Cp.1))))
-          λ n p. key C n (p ⬝₀) (p ⬝₁)) ∣₁)
-  where
-    hh : 𝟘 < Subgroup.strict_width_infty Γ
-    hh = Subgroup.strict_width_infty-pos_iff.1 Fact.out
+  FiniteIndex-conj_gl-index : (G : Gl (Fin 2) ℝ)
+      → Subgroup.index (conj_gl ⊤ G)
+        ≡ Subgroup.index (
+            Subgroup.comap (Sl.map_gl {n = Fin 2} {R = ℤ} ℝ) (
+              ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (G ⁻¹)
+                • MonoidHom.range (Sl.map_gl {n = Fin 2} {R = ℤ} ℝ)
+              ⊓ MonoidHom.range (Sl.map_gl {n = Fin 2} {R = ℤ} ℝ)))
+  unfolding conj_gl
+  FiniteIndex-conj_gl-index G =
+      Subgroup.index-comap _ _
+      ∙ ap
+          (λ H.
+            Subgroup.rel_index (⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (G ⁻¹) • H)
+              (MonoidHom.range (Sl.map_gl {n = Fin 2} {R = ℤ} ℝ)))
+          (Subgroup.map-top (Sl.map_gl {n = Fin 2} {R = ℤ} ℝ))
+      ∙ sym (Subgroup.inf-rel_index_right _ _)
+      ∙ sym (Subgroup.index-comap _ _)
 
-    ht : (n : ℕ) → 0 < n → 𝟘 < (ℕ↑ {R = ℝ} n) ⁻¹
-    ht n hn = inv-pos.1 ((Nat.cast-pos {α = ℝ}).1 hn)
+  FiniteIndex-conj_gl-le : (G : Gl (Fin 2) ℝ) (N : ℕ)
+      → ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ G
+          • Subgroup.map {N = Gl (Fin 2) ℝ} (Sl.map_gl ℝ) (gamma N)
+        ≤ Subgroup.map (Sl.map_gl ℝ) (gamma 1)
+      → gamma N
+        ≤ Subgroup.comap (Sl.map_gl {n = Fin 2} {R = ℤ} ℝ) (
+            ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (G ⁻¹)
+              • MonoidHom.range (Sl.map_gl {n = Fin 2} {R = ℤ} ℝ)
+            ⊓ MonoidHom.range (Sl.map_gl {n = Fin 2} {R = ℤ} ℝ))
+  FiniteIndex-conj_gl-le G N h =
+      let f = Sl.map_gl {n = Fin 2} {R = ℤ} ℝ in
+      let c = ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ G in
+      (IsConcreteLe.le_iff ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le _⦄).1 λ k hk.
+        let hk' : c • ⟦ f ⟧ k ∈ Subgroup.map f (gamma 1) =
+          mem_of_le_of_mem ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le _⦄ h
+            (Subgroup.smul-mem_pointwise_smul _ _ _ (Subgroup.mem-map_of_mem f hk)) in
+        let hr : c • ⟦ f ⟧ k ∈ MonoidHom.range f = rw (gamma-one-top, Subgroup.map-top f) at hk' in
+        let hx : ⟦ f ⟧ k ∈ c ⁻¹ • MonoidHom.range f =
+          rw inv-smul-smul at (Subgroup.smul-mem_pointwise_smul _ (c ⁻¹) _ hr) in
+        Subgroup.mem-comap.1 (
+          Subgroup.mem-inf.1
+            (subst (λ (a : ConjAct (Gl (Fin 2) ℝ)). ⟦ f ⟧ k ∈ a • MonoidHom.range f)
+                (sym (MulEquiv.map-inv _ _)) hx,
+              MonoidHom.mem-range.1 (∣ (k, refl) ∣₁)))
 
-    pw : (n : ℕ) (u : ℝ) → (↑ℂ u + ↑ℂ ((ℕ↑ {R = ℝ} n) ⁻¹) * Complex.I).im ≡ (ℕ↑ {R = ℝ} n) ⁻¹
-    pw n u =
-        let e1 : Complex.I.im ≡ 𝟙 = unfold Complex.I in refl in
-        let e0 : Complex.I.re ≡ 𝟘 = unfold Complex.I in refl in
-        rw (Complex.add-im, Complex.mul-im, e1, e0, mul-one, mul-zero {M₀ = ℝ}, add-zero {M = ℝ},
-            zero-add)
-          refl
+  -- If `Γ` has finite index in SL(2, ℤ), then so does g⁻¹ Γ g ∩ SL(2, ℤ) for any
+  -- g ∈ GL(2, ℚ).
+  pub FiniteIndex-conj_gl : (g : Gl (Fin 2) ℚ)
+      → Subgroup.FiniteIndex (conj_gl ⊤ (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g))
+  FiniteIndex-conj_gl g = Subgroup.FiniteIndex.mk (
+      obtain (exists_gamma-le-conj' g 1) λ N (hN, hN').
+        let instance nz = NeZero.mk hN in
+        λ h.
+          Subgroup.FiniteIndex.index-ne-zero
+            ⦃i = Subgroup.FiniteIndex.of_le (FiniteIndex-conj_gl-le _ N hN')⦄
+            (sym (FiniteIndex-conj_gl-index _) ∙ h))
 
-    expo : (n : ℕ)
-        → 0 < n
-        → ℕ↑ {R = ℝ} n * (-# 2 * π * (ℕ↑ {R = ℝ} n) ⁻¹ / Subgroup.strict_width_infty Γ)
-          ≡ -# 2 * π / Subgroup.strict_width_infty Γ
-    expo n hn =
-        field_simp (in_field ℝ ⨾ (ne_of_gt ((Nat.cast-pos {α = ℝ}).1 hn)) ⨾ (ne_of_gt hh))
-          (reify terms) found tt
+  -- Conjugates of SL(2, ℤ) by GL(2, ℚ) are arithmetic subgroups.
+  pub IsArithmetic-conj-Sl2Z : (g : Gl (Fin 2) ℚ)
+      → Subgroup.IsArithmetic (
+          ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g)
+          • 𝒮ℒ)
+  unfolding conj_gl ConjAct.of_conj_act ConjAct.to_conj_act DFunLike.coe Gl.map MonoidHom.mk'
+      MulEquiv.symm Subgroup.Commensurableᵖ Units.map
+  IsArithmetic-conj-Sl2Z g =
+      let f = Sl.map_gl {n = Fin 2} {R = ℤ} ℝ in
+      let t =
+        ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g) in
+      let S = Subgroup.map f ⊤ in
+      Subgroup.IsArithmetic.mk (
+        simp Subgroup.IsFiniteRelIndex.iff_rel_index-ne-zeroᵖ (
+          rw (MonoidHom.range-eq-map f) (
+            in_and
+              (rw (← Subgroup.rel_index-comap (t • S) f ⊤, Subgroup.rel_index-top_right)
+                (enc (Subgroup.FiniteIndex.index-ne-zero ⦃i = FiniteIndex-conj_gl (g ⁻¹)⦄)))
+              (rw (← Subgroup.rel_index_pointwise_smul (t ⁻¹), inv-smul-smul t S,
+                  ← Subgroup.rel_index-comap (t ⁻¹ • S) f ⊤, Subgroup.rel_index-top_right)
+                (enc (Subgroup.FiniteIndex.index-ne-zero ⦃i = FiniteIndex-conj_gl g⦄))))))
 
-    cw : (n : ℕ) → Continuous λ (u : ℝ). ↑ℂ u + ↑ℂ ((ℕ↑ {R = ℝ} n) ⁻¹) * Complex.I
-    cw n = Continuous.add-const Complex.Continuous-of_real _
+pub from CongruenceSubgroup use
+    finite_index_gamma as CongruenceSubgroup-finite_index_gamma,
+    finite_index_gamma0 as CongruenceSubgroup-finite_index_gamma0,
+    finite_index_gamma1 as CongruenceSubgroup-finite_index_gamma1
 
-    cont_g : (n : ℕ) (hn : 0 < n)
-        → Continuous λ (u : ℝ).
-          𝟙
-          / Periodic.q_param
-              (Subgroup.strict_width_infty Γ)
-              (↑ℂ u + ↑ℂ ((ℕ↑ {R = ℝ} n) ⁻¹) * Complex.I)
-            ^ n
-          * ⟦ f ⟧⟨ flF ⟩ (record {
-            coe' = ↑ℂ u + ↑ℂ ((ℕ↑ {R = ℝ} n) ⁻¹) * Complex.I;
-            coe_im_pos' = rw (pw n u) (ht n hn);
-          })
-    cont_g n hn = Continuous.comp' continuous-mul (
-        Continuous.prod_mk
-          (Continuous.div₀ Continuous.const
-            (Continuous.fun-pow (Continuous.comp' Periodic.Continuous-q_param (cw n)) n)
-            λ u p. Periodic.q_param-ne-zero _ (pow-eq-zero_iff'.0 p).0)
-          (Continuous.comp' (ModularFormClass.continuous {k = k} {Γ = Γ} f)
-            (Continuous.upper_half_plane_mk (cw n) λ u. rw (pw n u) (ht n hn))))
+pub mod Subgroup where
+  pub mod IsArithmetic where
+    -- Conjugation by GL(2, ℚ) preserves arithmetic subgroups.
+    pub conj : (𝒢 : Subgroup (Gl (Fin 2) ℝ)) ⦃ari𝒢 : IsArithmetic 𝒢⦄ (g : Gl (Fin 2) ℚ)
+        → IsArithmetic (
+            ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g)
+            • 𝒢)
+    conj 𝒢 g = mk (
+        Commensurable.trans
+          (Commensurable.smul
+            (⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧ (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g))
+            is_Commensurable)
+          (is_Commensurable ⦃i = CongruenceSubgroup.IsArithmetic-conj-Sl2Z g⦄))
 
-    bd : (C : ℝ) (n : ℕ)
-        → 0 < n
-        → El (
-            ∀ᵖ λ (a : ℍ).
-              UpperHalfPlane.im a ≡ᵖ (ℕ↑ {R = ℝ} n) ⁻¹
-              →ᵖ ‖ ⟦ f ⟧⟨ flF ⟩ a ‖ ≤ᵖ C * ‖ UpperHalfPlane.im a ^ (- e) ‖)
-        → (x : ℝ) (z : ℍ) → UpperHalfPlane.im z ≡ (ℕ↑ {R = ℝ} n) ⁻¹
-        → ‖ 𝟙
-            / Periodic.q_param
-                (Subgroup.strict_width_infty Γ)
-                (↑ℂ x + ↑ℂ ((ℕ↑ {R = ℝ} n) ⁻¹) * Complex.I)
-              ^ n
-            * ⟦ f ⟧⟨ flF ⟩ z ‖
-          ≤ 𝟙 / Real.exp (-# 2 * π / Subgroup.strict_width_infty Γ) * (C * ‖ ℕ↑ {R = ℝ} n ^ e ‖)
-    bd C n hn hn' x z p =
-        subst
-          (λ y.
-            y ≤ 𝟙
-              / Real.exp (-# 2 * π / Subgroup.strict_width_infty Γ)
-              * (C * ‖ ℕ↑ {R = ℝ} n ^ e ‖))
-          (sym (
-            norm-mul {α = ℂ} _ _
-            ∙ ap (λ a. a * ‖ ⟦ f ⟧⟨ flF ⟩ z ‖)
-                (norm-div {α = ℂ} 𝟙 _
-                  ∙ ap₂ (λ a b. a / b) (norm-one {α = ℂ})
-                      (norm-pow {α = ℂ} _ n
-                        ∙ ap (λ y. y ^ n)
-                            (Periodic.norm-q_param _ _
-                              ∙ ap (λ t. Real.exp (-# 2 * π * t / Subgroup.strict_width_infty Γ))
-                                  (pw n x))
-                        ∙ sym (Real.exp-Nat-mul _ n)
-                        ∙ ap Real.exp (expo n hn)))))
-          (mul-le-mul_of_nonneg_left
-            (subst (λ y. ‖ ⟦ f ⟧⟨ flF ⟩ z ‖ ≤ C * ‖ y ‖)
-              (ap (λ y. y ^ (- e)) p
-                ∙ Real.rpow-neg-eq-inv-rpow _ e
-                ∙ ap (λ y. y ^ e) (inv-inv (ℕ↑ {R = ℝ} n)))
-              (hn' ⬝ z ⬝ in_eq p))
-            (le_of_lt (div-pos (zero-lt-one ⦃h = NeZero.one⦄) (Real.exp-pos _))))
+pub mod CongruenceSubgroup where
+  pub mod IsCongruenceSubgroup where
+    -- If `Γ` is a congruence subgroup, then so is g⁻¹ Γ g ∩ SL(2, ℤ) for any g ∈ GL(2, ℚ).
+    pub conj_gl : {Γ : Subgroup (Sl (Fin 2) ℤ)} (hΓ : IsCongruenceSubgroup Γ) (g : Gl (Fin 2) ℚ)
+        → IsCongruenceSubgroup
+            (CongruenceSubgroup.conj_gl Γ (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g))
+    unfolding ConjAct.of_conj_act ConjAct.to_conj_act DFunLike.coe MulEquiv.symm Sl.map_gl Set
+        Set.image SetLike.coe Subgroup.map ◌∈ᵖ◌ ◌≤ᵖ◌
+    conj_gl hΓ g = obtain («unfold» hΓ) λ M (hN, m).
+        obtain (exists_gamma-le-conj' g M ⦃nzM = NeZero.mk hN⦄) λ N (p, q). fold (
+          ∣ (N, (p,
+            dec
+              let conj_g =
+                  ⟦ ConjAct.to_conj_act {G = Gl (Fin 2) ℝ} ⟧
+                    (⟦ Gl.map {n = Fin 2} (Rat.cast_hom ℝ) ⟧ g) in
+                in_all₂ λ x hx.
+                  let x' = ⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℝ ⟧ x in
+                  obtain
+                    {P = λ y.
+                      y ∈ ⟦ gamma M ⟧
+                      × ⟦ Sl.map_gl {n = Fin 2} {R = ℤ} ℝ ⟧ y
+                        ≡ ◌•◌ ⦃i = MulDistribMulAction-to_mul_action.to_smul⦄ conj_g x'}
+                    (dec (
+                      (Subgroup.mem-inv_pointwise_smul_iff {a = conj_g}
+                          {S = Subgroup.map (Sl.map_gl ℝ) (gamma M)}).0
+                        (dec (
+                          (simp Subgroup.pointwise_smul-subset_iff at q)
+                          ⬝ x'
+                          ⬝ in_ex x (in_and hx in_refl)))))
+                    λ y (hy, hy'). mem-conj_gl.1 (∣ (y, (dec (m ⬝ y ⬝ hy), hy')) ∣₁))) ∣₁)
 
-    EB : (B : ℝ)
-        → ∫⟨ 𝟘 ⋯ Subgroup.strict_width_infty Γ ⟩ (λ (_ : ℝ). B) ≡ Subgroup.strict_width_infty Γ * B
-    EB B = rw (interval_integral-integral-const, smul-eq-mul, sub-zero) refl
-
-    ib : (I : ℂ) (B : ℝ)
-        → ‖ I ‖ ≤ Subgroup.strict_width_infty Γ * B
-        → ‖ 𝟙 / ↑ℂ (Subgroup.strict_width_infty Γ) * I ‖ ≤ B
-    ib I B hI =
-        let s = Subgroup.strict_width_infty Γ in
-        let E : 𝟙 / s * (s * B) ≡ B =
-          sym (mul_assoc (𝟙 / s) s B)
-          ∙ ap (λ x. x * s * B) (one-div s)
-          ∙ ap (λ x. x * B) (inv-mul_cancel₀ (ne_of_gt hh))
-          ∙ one-mul B in
-        subst (λ y. y ≤ B)
-          (sym (
-            norm-mul {α = ℂ} _ _
-            ∙ ap (λ a. a * ‖ I ‖)
-                (norm-div {α = ℂ} _ _
-                  ∙ ap₂ (λ a b. a / b) (norm-one {α = ℂ})
-                      (Complex.norm_real _ ∙ Real.norm_of_nonneg (le_of_lt hh)))))
-          (le_trans
-            (mul-le-mul_of_nonneg_left hI (le_of_lt (div-pos (zero-lt-one ⦃h = NeZero.one⦄) hh)))
-            (le_of_eq E))
-
-    key : (C : ℝ) (n : ℕ)
-        → 0 < n
-        → El (
-            ∀ᵖ λ (a : ℍ).
-              UpperHalfPlane.im a ≡ᵖ (ℕ↑ {R = ℝ} n) ⁻¹
-              →ᵖ ‖ ⟦ f ⟧⟨ flF ⟩ a ‖ ≤ᵖ C * ‖ UpperHalfPlane.im a ^ (- e) ‖)
-        → ‖ PowerSeries.coeff· n
-            (UpperHalfPlane.q_expansion (Subgroup.strict_width_infty Γ) ⟦ f ⟧⟨ flF ⟩) ‖
-          ≤ 𝟙 / Real.exp (-# 2 * π / Subgroup.strict_width_infty Γ) * C * ‖ ℕ↑ {R = ℝ} n ^ e ‖
-    key C n hn hn' =
-        subst
-          (λ z.
-            ‖ z ‖
-            ≤ 𝟙 / Real.exp (-# 2 * π / Subgroup.strict_width_infty Γ) * C * ‖ ℕ↑ {R = ℝ} n ^ e ‖)
-          (sym (
-            ModularFormClass.q_expansion-coeff-eq-interval_integral {k = k} {Γ = Γ} f hh
-              (Subgroup.strict_width_infty-mem-strict_periods Γ) n (ht n hn)))
-          (le_trans
-            (ib _ _ (
-              le_trans
-                (interval_integral-norm-integral-le-integral-norm {E = ℂ} ⦃nE = _⦄ (le_of_lt hh))
-                (le_trans
-                  (interval_integral-integral_mono (le_of_lt hh)
-                    (Continuous.interval_integrable (Continuous.norm (cont_g n hn)) _ _)
-                    (Continuous.interval_integrable Continuous.const _ _)
-                    (Pi.le_def.1 λ x. bd C n hn hn' x _ unfold UpperHalfPlane.im in pw n x))
-                  (le_of_eq (EB _)))))
-            (le_of_eq (sym (mul_assoc _ _ _))))
-
-pub mod ModularFormClass where
-  -- Bound for the coefficients of a modular form: if `f` is a weight `k` modular form for an
-  -- arithmetic subgroup, then its `q`-expansion coefficients are O(n ^ k).
-  --
-  -- This is not optimal -- the optimal exponent is `k - 𝟙 + ε` for any `𝟘 < ε`, at least for
-  -- congruence levels -- but is much easier to prove than the optimal result.
-  --
-  -- See `CuspFormClass.q_expansion-IsBigO` for a sharper bound assuming `f` is cuspidal.
-  pub q_expansion-IsBigO {ℓ} :
-      {k : ℤ} (hk : 𝟘 ≤ k) {F : Type ℓ} ⦃cF : Coded F⦄ ⦃flF : FunLike F ℍ ℂ⦄
-      {Γ : Subgroup (Gl (Fin 2) ℝ)} ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ ⦃mfF : ModularFormClass F Γ k⦄
-      (f : F)
-      → (λ (n : ℕ).
-          PowerSeries.coeff· n
-            (UpperHalfPlane.q_expansion (Subgroup.strict_width_infty Γ) ⟦ f ⟧⟨ flF ⟩))
-        =O⟨ at_top ⟩ λ n. ℕ↑ {R = ℝ} n ^ k
-  unfolding Eventuallyᵖ IsBigOWithᵖ
-  q_expansion-IsBigO {k} hk {Γ} f = simp (← λ (n : ℕ). Real.rpow-int_cast (ℕ↑ n) k) (
-      q_expansion-coeff-IsBigO_of_norm-IsBigO {k = k} f (ℤ↑ k) (
-        obtain (exists_bound hk {Γ = Γ} f) λ C hC. IsBigO.fold (
-          ∣ (C,
-            Filter.eventually_comap.1 (
-              Eventually.mono (Eventually.le-nhds (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) λ b hb.
-                in_all₂ λ τ e.
-                  let p = zpow-pos (UpperHalfPlane.im-pos τ) k in
-                  rw (← Int.cast-neg {R = ℝ} k, Real.rpow-int_cast (UpperHalfPlane.im τ) (- k),
-                      zpow-neg {α = ℝ} (UpperHalfPlane.im τ) k,
-                      Real.norm_of_nonneg (le_of_lt (inv-pos_of_pos p)),
-                      ← one-div {G = ℝ} ((UpperHalfPlane.im τ) ^ k),
-                      ← max-eq_right {α = ℝ} (
-                        one-le-one-div p (
-                          zpow-le-one₀ (UpperHalfPlane.im-pos τ) (dec (rw (← out_eq e) at hb)) hk)))
-                    (hC τ))) ∣₁)))
-
-pub mod CuspFormClass where
-  -- **Hecke's bound** for the coefficients of a cusp form: if `f` is a weight `k` modular form for
-  -- an arithmetic subgroup, then its `q`-expansion coefficients are O(n ^ (k / 2)).
-  --
-  -- This is not optimal -- the optimal exponent is `(k - 𝟙) / # 2 + ε` for any `𝟘 < ε`, at least
-  -- for congruence levels -- but is much easier to prove than the optimal result.
-  pub q_expansion-IsBigO {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃flF : FunLike F ℍ ℂ⦄ {k : ℤ} {Γ : Subgroup (Gl (Fin 2) ℝ)}
-      ⦃ariΓ : Subgroup.IsArithmetic Γ⦄ ⦃cfF : CuspFormClass F Γ k⦄ (f : F)
-      → (λ (n : ℕ).
-          PowerSeries.coeff· n
-            (UpperHalfPlane.q_expansion (Subgroup.strict_width_infty Γ) ⟦ f ⟧⟨ flF ⟩))
-        =O⟨ at_top ⟩ λ n. ℕ↑ {R = ℝ} n ^ (ℤ↑ k / ℝ# 2)
-  unfolding DivInvMonoid.div'
-  q_expansion-IsBigO {k} {Γ} f = q_expansion-coeff-IsBigO_of_norm-IsBigO {k = k} f (ℤ↑ k / ℝ# 2) (
-      obtain (exists_bound {k = k} {Γ = Γ} f) λ C hC. IsBigO.of_le' {c = C} _ λ τ. le_trans (hC τ) (
-        le_of_eq (
-          rw (Real.norm_of_nonneg (le_of_lt (Real.rpow-pos_of_pos (UpperHalfPlane.im-pos τ) _)),
-              Real.rpow-neg (le_of_lt (UpperHalfPlane.im-pos τ)), div-eq-mul-inv)
-            refl)))
+-- ── rulesets
+pub ruleset simps = (CongruenceSubgroup.gamma0-mem, CongruenceSubgroup.gamma1-mem',
+    CongruenceSubgroup.gamma1-mem, CongruenceSubgroup.gamma-mem, CongruenceSubgroup.mem-conj_gl,
+    CongruenceSubgroup.conj_gl-coe, Sl.reduction-mod-hom-val)

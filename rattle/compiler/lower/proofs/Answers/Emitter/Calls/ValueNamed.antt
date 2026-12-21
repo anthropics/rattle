@@ -2,314 +2,291 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ValueNamed {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Control {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.base.specs.Text use Text
-use Rattle.body.specs.Intrinsics as it
-from Rattle.body.specs.Intrinsics use Intrinsic
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.lower.crate.needs {𝓁} as goal
-from Rattle.lower.crate.proofs.Naming {𝓁} use differs, is_named
-from Rattle.lower.specs.Internal.Expanding use binary_in, unary_in, value_of
-from Rattle.lower.specs.Known use bind
-from Rattle.lower.specs.Lang use intrinsic_named, values
-from Rattle.lower.specs.Lemmas.Emitting.Names use IsNoneOf, names_of, otherwise
-use RattleLanguage.Syntax as Mir
-from native.List use drop
-from std.Bool use Bool, false, true
+from Rattle.lower.specs.Lemmas.Emitting.Nesting use
+    arms_in_front, defers_after_arm, defers_arm, defers_otherwise, defers_switch
+from Rattle.lower.specs.Lemmas.Emitting.Scenes use declared_in, local_is, type_is
+from Rattle.lower.specs.Lemmas.Emitting.Scopes use
+    defers_scope, enters_in_frame, enters_in_local, enters_none, enters_on_stack, stores_type
+from Rattle.lower.specs.Lemmas.Emitting.Walking use defers_nothing, defers_part
+from Rattle.lower.specs.Lemmas.Finishing use can_enter, still_can_finish
+from Rattle.lower.specs.Lemmas.Sequences use keeps_then, keeps_work, pushes
+from RattleLemmas.Proofs.Rules use common_steps, elements
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, map, none as None, some as Some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-abbrev is_unlisted : Option Intrinsic → Bool
-is_unlisted None = true
-is_unlisted (Some (it.abort _)) = true
-is_unlisted (Some it.load) = true
-is_unlisted (Some it.store) = true
-is_unlisted (Some it.load_unaligned) = true
-is_unlisted (Some it.store_unaligned) = true
-is_unlisted (Some it.select_one) = true
-is_unlisted (Some it.reread) = true
-is_unlisted (Some it.hide) = true
-is_unlisted (Some it.drop_in_place) = true
-is_unlisted (Some it.drop_from) = true
-is_unlisted (Some it.is_same) = true
-is_unlisted (Some it.table_of) = true
-is_unlisted (Some (it.atomic _)) = true
-is_unlisted (Some (it.of_mir _)) = true
-is_unlisted (Some (it.on_lanes _)) = true
-is_unlisted (Some (it.bulk _)) = true
-is_unlisted (Some (it.wide _)) = true
-is_unlisted (Some (it.unary _)) = true
-is_unlisted (Some (it.binary _)) = true
-is_unlisted _ = false
+pub emitter-control-impl-Emitter-a-f-e-add_arm-loop-key-preserved :
+    goal.emitter-control-impl-Emitter-a-f-e-add_arm-loop-key-preserved-goal
+emitter-control-impl-Emitter-a-f-e-add_arm-loop-key-preserved known =
+    let key-same : known.into_iter.result ≡ known.args.keys.now = grind_qf in
+    let key-loop = known.loop-key.invariant in
+    let key-holds = key-loop.holds in
+    let key-fits = loops.counted_fits key-loop key-same in
+    let key-steps : known.loop-key.key-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let key-test = loops.counted_inside key-loop key-same key-steps in
+    let key-item = loops.counted_item key-loop key-same key-steps known.in-Some.field-0.now in
+    let key-number = loops.counted_item key-loop key-same key-steps 0 in
+    loops.counted_step key-loop key-steps (grind (usual, common_steps))
 
-abbrev operated :
-    Option Mir.BinaryOp
-    → Option Mir.UnaryOp
-    → Option Mir.Ty
-    → (a b : Option Mir.Operand) → Option Mir.Rvalue
-operated (Some op) _ ty a b = bind ty λ its. bind a λ left. map (Mir.binary op its left) b
-operated None found ty a _ = bind found λ op. bind ty λ its. map (Mir.unary op its) a
+pub emitter-control-impl-Emitter-a-f-e-add_arm-returns-clause-arms :
+    goal.emitter-control-impl-Emitter-a-f-e-add_arm-returns-clause-arms-goal
+emitter-control-impl-Emitter-a-f-e-add_arm-returns-clause-arms known = grind (usual, common_steps)
 
-by_operator : (found : Option Intrinsic) (ty other : Option Mir.Ty) (a b c : Option Mir.Operand)
-    → is_unlisted found ≡ true
-    → value_of found ty other a b c ≡ operated (binary_in found) (unary_in found) ty a b
-by_operator None _ _ _ _ _ _ = refl
-by_operator (Some (it.unary _)) _ _ _ _ _ _ = refl
-by_operator (Some (it.binary _)) _ _ _ _ _ _ = refl
-by_operator (Some found) _ _ _ _ _ holds = grind_qf
+pub emitter-control-impl-Emitter-a-f-e-after_part-returns-clause-defers :
+    goal.emitter-control-impl-Emitter-a-f-e-after_part-returns-clause-defers-goal
+emitter-control-impl-Emitter-a-f-e-after_part-returns-clause-defers known =
+    elim known.match-part.branch [
+      | inl way ↦ bridge.but known.args.walk.new (
+          simp (way.end-walk, way.part-is, way.part-is_full-is)
+            (λ _. rw way.in-Storage.is (
+                defers_nothing known.args.self.old known.args.self.new known.args.walk.old _
+                  way.push_storage.ensures.value),
+              refl))
+      | inr (inl way) ↦ bridge.but known.args.walk.new (
+          simp (way.end-walk, way.part-is, way.part-is_full-is)
+            (λ _. rw way.in-Block.is (
+                defers_nothing known.args.self.old known.args.self.new known.args.walk.old _
+                  way.push_target.ensures.value),
+              refl))
+      | inr (inr (inl way)) ↦ bridge.but known.args.walk.new (
+          simp (way.end-walk, way.part-is, way.part-is_full-is)
+            (λ _. rw way.in-Loop.is (
+                defers_nothing known.args.self.old known.args.self.new known.args.walk.old _
+                  way.push_target-in-Loop.ensures.value),
+              refl))
+      | inr (inr (inr (inl way))) ↦ bridge.but (way.part-is 0) (
+          simp (way.part-is, way.part-is_full-is)
+            (λ nested.
+                rw way.in-OnTrue.is
+                  (defers_part way.enter.ensures.enters (rw way.in-OnTrue.is at nested) tt),
+              refl))
+      | inr (inr (inr (inr (inl way)))) ↦ bridge.but known.args.walk.new (
+          simp (way.end-walk, way.part-is, way.part-is_full-is)
+            (λ _. rw way.in-OnFalse.is (
+                defers_nothing known.args.self.old known.args.self.new known.args.walk.old _
+                  way.push_branch.ensures.value),
+              refl))
+      | inr (inr (inr (inr (inr (inl way))))) ↦ bridge.but (way.part-is 0) (
+          simp (way.part-is, way.part-is_full-is)
+            (λ nested. rw way.in-Arm.is (
+                defers_after_arm known.args.self.old known.args.self.new known.args.walk.old
+                  known.args.walk.new way.in-Arm.field-1 way.borrow-add_arm-in-Arm.new
+                  way.in-Arm.field-0 known.args.inner _ _ way.keys.ensures.value
+                  way.add_arm.ensures.arms way.add_arm.ensures.stays way.next_arm.ensures.defers
+                  (rw way.in-Arm.is at nested)),
+              refl))
+      | inr (inr (inr (inr (inr (inr way))))) ↦ bridge.but known.args.self.new (
+          simp (way.end-self, way.end-walk, way.part-is, way.part-is_full-is)
+            (λ _. rw way.in-Otherwise.is (
+                defers_nothing known.args.self.old way.borrow-push_switch-in-Otherwise.new
+                  known.args.walk.old _
+                  (rw arms_in_front at (
+                    (simp (way.end-self, way.end-walk, way.part-is, way.part-is_full-is) at
+                      (bridge.beside known.args.self.new way.push_switch.ensures.value)).0))),
+              refl))
+    ]
 
-by_default : (name : Text) (ty other : Option Mir.Ty) (a b c : Option Mir.Operand)
-    → IsNoneOf name (names_of (drop 15 values))
-    → value_of (intrinsic_named name) ty other a b c
-      ≡ operated (binary_in (intrinsic_named name)) (unary_in (intrinsic_named name)) ty a b
-by_default name ty other a b c differs =
-    by_operator _ ty other a b c
-      (otherwise is_unlisted (names_of (drop 15 values)) name differs refl refl)
+pub emitter-control-impl-Emitter-a-f-e-enter-returns-clause-walk :
+    goal.emitter-control-impl-Emitter-a-f-e-enter-returns-clause-walk-goal
+emitter-control-impl-Emitter-a-f-e-enter-returns-clause-walk known = grind (usual, common_steps)
 
-pub emitter-calls-value_named-returns-in_err-ty :
-    goal.emitter-calls-value_named-returns-in_err-ty-goal
-emitter-calls-value_named-returns-in_err-ty known =
-    rw (is_named known.eq.ensures.value known.if-eq.is, known.in_err-ty.is)
+pub emitter-control-impl-Emitter-a-f-e-next_arm-returns-clause-defers :
+    goal.emitter-control-impl-Emitter-a-f-e-next_arm-returns-clause-defers-goal
+emitter-control-impl-Emitter-a-f-e-next_arm-returns-clause-defers known =
+    elim known.match-get.branch [
+      | inl way ↦
+          defers_arm known.args.self.old _ known.args.walk.old _ known.args.switch
+            way.in-Some.field-0.now
+            (rw (← known.arms.ensures.value) (
+              bridge.same_get known.arms.result.now known.args.switch.entered
+              ∙ (rw way.in-Some.is at known.get.ensures.value).1))
+            (rw way.body.ensures.value at way.enter.ensures.enters)
+      | inr way ↦
+          let outside = rw way.in-None.is at known.get.ensures.value in
+          defers_otherwise known.args.self.old _ known.args.walk.old _ known.args.switch
+            (rw (← known.arms.ensures.value) (omega only outside)) way.enter-in-None.ensures.enters
+    ]
 
-pub emitter-calls-value_named-returns-in_err-ty-2 :
-    goal.emitter-calls-value_named-returns-in_err-ty-2-goal
-emitter-calls-value_named-returns-in_err-ty-2 known =
-    rw (is_named known.eq-else-eq.ensures.value known.if-eq-else-eq.is, known.in_err-ty-2.is)
+pub emitter-control-impl-Emitter-a-f-e-push_storage-ty-requires :
+    goal.emitter-control-impl-Emitter-a-f-e-push_storage-ty-requires-goal
+emitter-control-impl-Emitter-a-f-e-push_storage-ty-requires known = grind (usual, elements)
 
-pub emitter-calls-value_named-returns-in_err-a :
-    goal.emitter-calls-value_named-returns-in_err-a-goal
-emitter-calls-value_named-returns-in_err-a known =
-    rw (is_named known.eq-else-eq-2.ensures.value known.if-eq-else-eq-2.is, known.in_err-a.is)
+pub emitter-control-impl-Emitter-a-f-e-push_storage-returns :
+    goal.emitter-control-impl-Emitter-a-f-e-push_storage-returns-goal
+emitter-control-impl-Emitter-a-f-e-push_storage-returns known = bridge.but known.args.self.new (
+    simp known.end-self
+      (pushes _ (keeps_work known.args.self.old _ refl)
+          ((simp known.end-self at
+            (bridge.beside known.args.self.new known.push_storage.ensures.value)).0)
+          λ s fits.
+            rw
+              ((simp known.end-self at
+                  (bridge.beside known.args.self.new known.local.ensures.value)).0,
+                local_is fits known.args.variable.field-0,
+                stores_type s known.args.variable _
+                  (declared_in _ _
+                    ((simp known.end-self at
+                      (bridge.beside known.args.self.new known.declaration.ensures.value)).0)
+                    fits)
+                  _ known.ty.result
+                  (type_is fits _ _ (
+                    (simp known.end-self at
+                      (bridge.beside known.args.self.new known.ty.ensures.value)).0))),
+        refl))
 
-pub emitter-calls-value_named-returns-in_err-a-2 :
-    goal.emitter-calls-value_named-returns-in_err-a-2-goal
-emitter-calls-value_named-returns-in_err-a-2 known =
-    rw (is_named known.eq-else-eq-3.ensures.value known.if-eq-else-eq-3.is, known.in_err-a-2.is)
+pub emitter-control-impl-Emitter-a-f-e-scope-loop-variable-init :
+    goal.emitter-control-impl-Emitter-a-f-e-scope-loop-variable-init-goal
+emitter-control-impl-Emitter-a-f-e-scope-loop-variable-init known = record {
+  index = 0;
+  fits = omega;
+  rest_is = refl;
+  holds = record {
+    entered =
+        enters_none known.args.self.old known.args.walk.old known.borrow-enter.new
+          known.args.variables.now known.args.body known.enter.ensures.rest
+          known.enter.ensures.open;
+    walk =
+        can_enter known.args.self.old known.args.walk.old known.borrow-enter.new _
+          known.enter.ensures.open (rw known.enter.ensures.rest known.requires.inside)
+          known.requires.walk.0 known.requires.walk;
+  };
+}
 
-pub emitter-calls-value_named-returns-in_err-a-3 :
-    goal.emitter-calls-value_named-returns-in_err-a-3-goal
-emitter-calls-value_named-returns-in_err-a-3 known =
-    rw (is_named known.eq-else-eq-4.ensures.value known.if-eq-else-eq-4.is, known.in_err-a-3.is)
+pub emitter-control-impl-Emitter-a-f-e-scope-declaration-declaration-requires :
+    goal.emitter-control-impl-Emitter-a-f-e-scope-declaration-declaration-requires-goal
+emitter-control-impl-Emitter-a-f-e-scope-declaration-declaration-requires known =
+    let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
+    let variable-loop = known.loop-variable.invariant in
+    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let variable-item =
+      loops.counted_item variable-loop variable-same variable-steps known.in-Some.field-0.now in
+    grind usual
 
-pub emitter-calls-value_named-returns-in_err-ty-3 :
-    goal.emitter-calls-value_named-returns-in_err-ty-3-goal
-emitter-calls-value_named-returns-in_err-ty-3 known =
-    rw (is_named known.eq-else-eq-5.ensures.value known.if-eq-else-eq-5.is, known.in_err-ty-3.is)
+pub emitter-control-impl-Emitter-a-f-e-scope-point_into_frame-requires-clause-slot :
+    goal.emitter-control-impl-Emitter-a-f-e-scope-point_into_frame-requires-clause-slot-goal
+emitter-control-impl-Emitter-a-f-e-scope-point_into_frame-requires-clause-slot known =
+    grind (usual, elements)
 
-pub emitter-calls-value_named-returns-in_err-ty-4 :
-    goal.emitter-calls-value_named-returns-in_err-ty-4-goal
-emitter-calls-value_named-returns-in_err-ty-4 known =
-    rw (is_named known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is, known.in_err-ty-4.is)
+pub emitter-control-impl-Emitter-a-f-e-scope-loop-variable-preserved :
+    goal.emitter-control-impl-Emitter-a-f-e-scope-loop-variable-preserved-goal
+emitter-control-impl-Emitter-a-f-e-scope-loop-variable-preserved known =
+    elim known.match-home.branch [
+      | inl way ↦
+          let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
+          let variable-loop = known.loop-variable.invariant in
+          let variable-holds = variable-loop.holds in
+          let variable-fits = loops.counted_fits variable-loop variable-same in
+          let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
+                ∷ known.borrow-next.new =
+            rw known.in-Some.is at known.next.ensures.value.lower in
+          let variable-test = loops.counted_inside variable-loop variable-same variable-steps in
+          let variable-item =
+            loops.counted_item variable-loop variable-same variable-steps
+              known.in-Some.field-0.now in
+          loops.counted_step variable-loop variable-steps
+            let is_item =
+                loops.counted_item variable-loop variable-same variable-steps
+                  (record { field-0 = 0 }) in
+              let found = rw is_item at known.declaration-declaration.ensures.value in
+              rw (way.self-is, way.walk-is)
+                (record {
+                  entered =
+                      enters_in_local variable-holds.entered _ variable-test found
+                        way.in-InLocal.is;
+                  walk = variable-holds.walk;
+                })
+      | inr (inl way) ↦
+          let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
+          let variable-loop = known.loop-variable.invariant in
+          let variable-holds = variable-loop.holds in
+          let variable-fits = loops.counted_fits variable-loop variable-same in
+          let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
+                ∷ known.borrow-next.new =
+            rw known.in-Some.is at known.next.ensures.value.lower in
+          let variable-test = loops.counted_inside variable-loop variable-same variable-steps in
+          let variable-item =
+            loops.counted_item variable-loop variable-same variable-steps
+              known.in-Some.field-0.now in
+          loops.counted_step variable-loop variable-steps
+            let is_item =
+                loops.counted_item variable-loop variable-same variable-steps
+                  (record { field-0 = 0 }) in
+              let found = rw is_item at known.declaration-declaration.ensures.value in
+              rw (way.self-is, way.walk-is)
+                (record {
+                  entered =
+                      enters_on_stack variable-holds.entered _ variable-test found way.in-OnStack.is
+                        (rw (way.go_to.ensures.value, way.end.ensures.value, is_item) at
+                          way.enter-in-OnStack.ensures.enters);
+                  walk = way.enter-in-OnStack.ensures.walk;
+                })
+      | inr (inr way) ↦
+          let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
+          let variable-loop = known.loop-variable.invariant in
+          let variable-holds = variable-loop.holds in
+          let variable-fits = loops.counted_fits variable-loop variable-same in
+          let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
+                ∷ known.borrow-next.new =
+            rw known.in-Some.is at known.next.ensures.value.lower in
+          let variable-test = loops.counted_inside variable-loop variable-same variable-steps in
+          let variable-item =
+            loops.counted_item variable-loop variable-same variable-steps
+              known.in-Some.field-0.now in
+          loops.counted_step variable-loop variable-steps
+            let is_item =
+                loops.counted_item variable-loop variable-same variable-steps
+                  (record { field-0 = 0 }) in
+              let found = rw is_item at known.declaration-declaration.ensures.value in
+              rw (way.self-is, way.walk-is)
+                (record {
+                  entered =
+                      enters_in_frame variable-holds.entered _ variable-test found _
+                        way.in-InFrame.is (rw is_item at way.local.ensures.value)
+                        (rw is_item at way.point_into_frame.ensures.value);
+                  walk =
+                      still_can_finish way.point_into_frame.ensures.value.0 known.loop-variable.walk
+                        variable-holds.walk;
+                })
+    ]
 
-pub emitter-calls-value_named-returns-in_err-a-4 :
-    goal.emitter-calls-value_named-returns-in_err-a-4-goal
-emitter-calls-value_named-returns-in_err-a-4 known =
-    rw (is_named known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is, known.in_ok-ty-4.is,
-      known.in_err-a-4.is)
+pub emitter-control-impl-Emitter-a-f-e-scope-returns-clause-defers :
+    goal.emitter-control-impl-Emitter-a-f-e-scope-returns-clause-defers-goal
+emitter-control-impl-Emitter-a-f-e-scope-returns-clause-defers known =
+    let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
+    let variable-loop = known.loop-variable.invariant in
+    let variable-holds = variable-loop.holds in
+    let variable-steps : known.loop-variable.variable-iterator ≡ [] =
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let variable-test = loops.counted_ended variable-loop variable-same variable-steps in
+    bridge.but known.args.walk.new (
+      simp known.end-walk
+        (defers_scope
+            ((simp known.end-walk at (bridge.beside known.args.walk.new variable-holds)).0).entered
+            variable-test known.clear_flags.ensures.value,
+          refl))
 
-pub emitter-calls-value_named-returns-in_err-b :
-    goal.emitter-calls-value_named-returns-in_err-b-goal
-emitter-calls-value_named-returns-in_err-b known =
-    rw (is_named known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is, known.in_ok-ty-4.is,
-      known.in_ok-a-4.is, known.in_err-b.is)
-
-pub emitter-calls-value_named-returns-in_err-c :
-    goal.emitter-calls-value_named-returns-in_err-c-goal
-emitter-calls-value_named-returns-in_err-c known =
-    rw (is_named known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is, known.in_ok-ty-4.is,
-      known.in_ok-a-4.is, known.in_ok-b.is, known.in_err-c.is)
-
-pub emitter-calls-value_named-returns-in_err-ty-5 :
-    goal.emitter-calls-value_named-returns-in_err-ty-5-goal
-emitter-calls-value_named-returns-in_err-ty-5 known =
-    rw (is_named known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is, known.in_err-ty-5.is)
-
-pub emitter-calls-value_named-returns-in_err-other :
-    goal.emitter-calls-value_named-returns-in_err-other-goal
-emitter-calls-value_named-returns-in_err-other known =
-    rw (is_named known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is, known.in_ok-ty-5.is,
-      known.in_err-other.is)
-
-pub emitter-calls-value_named-returns-in_err-a-5 :
-    goal.emitter-calls-value_named-returns-in_err-a-5-goal
-emitter-calls-value_named-returns-in_err-a-5 known =
-    rw (is_named known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is, known.in_ok-ty-5.is,
-      known.in_ok-other.is, known.in_err-a-5.is)
-
-pub emitter-calls-value_named-returns-in_err-ty-6 :
-    goal.emitter-calls-value_named-returns-in_err-ty-6-goal
-emitter-calls-value_named-returns-in_err-ty-6 known =
-    rw (is_named known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is, known.in_err-ty-6.is)
-
-pub emitter-calls-value_named-returns-in_err-other-2 :
-    goal.emitter-calls-value_named-returns-in_err-other-2-goal
-emitter-calls-value_named-returns-in_err-other-2 known =
-    rw (is_named known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is, known.in_ok-ty-6.is,
-      known.in_err-other-2.is)
-
-pub emitter-calls-value_named-returns-in_err-a-6 :
-    goal.emitter-calls-value_named-returns-in_err-a-6-goal
-emitter-calls-value_named-returns-in_err-a-6 known =
-    rw (is_named known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is, known.in_ok-ty-6.is,
-      known.in_ok-other-2.is, known.in_err-a-6.is)
-
-pub emitter-calls-value_named-returns-in_err-ty-7 :
-    goal.emitter-calls-value_named-returns-in_err-ty-7-goal
-emitter-calls-value_named-returns-in_err-ty-7 known =
-    rw (is_named known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is, known.in_err-ty-7.is)
-
-pub emitter-calls-value_named-returns-in_err-other-3 :
-    goal.emitter-calls-value_named-returns-in_err-other-3-goal
-emitter-calls-value_named-returns-in_err-other-3 known =
-    rw (is_named known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is, known.in_ok-ty-7.is,
-      known.in_err-other-3.is)
-
-pub emitter-calls-value_named-returns-in_err-a-7 :
-    goal.emitter-calls-value_named-returns-in_err-a-7-goal
-emitter-calls-value_named-returns-in_err-a-7 known =
-    rw (is_named known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is, known.in_ok-ty-7.is,
-      known.in_ok-other-3.is, known.in_err-a-7.is)
-
-pub emitter-calls-value_named-returns-in_err-ty-8 :
-    goal.emitter-calls-value_named-returns-in_err-ty-8-goal
-emitter-calls-value_named-returns-in_err-ty-8 known =
-    rw (is_named known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is, known.in_err-ty-8.is)
-
-pub emitter-calls-value_named-returns-in_err-other-4 :
-    goal.emitter-calls-value_named-returns-in_err-other-4-goal
-emitter-calls-value_named-returns-in_err-other-4 known =
-    rw (is_named known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is, known.in_ok-ty-8.is,
-      known.in_err-other-4.is)
-
-pub emitter-calls-value_named-returns-in_err-a-8 :
-    goal.emitter-calls-value_named-returns-in_err-a-8-goal
-emitter-calls-value_named-returns-in_err-a-8 known =
-    rw (is_named known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is, known.in_ok-ty-8.is,
-      known.in_ok-other-4.is, known.in_err-a-8.is)
-
-pub emitter-calls-value_named-returns-in_err-ty-9 :
-    goal.emitter-calls-value_named-returns-in_err-ty-9-goal
-emitter-calls-value_named-returns-in_err-ty-9 known =
-    rw (is_named known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is, known.in_err-ty-9.is)
-
-pub emitter-calls-value_named-returns-in_err-a-9 :
-    goal.emitter-calls-value_named-returns-in_err-a-9-goal
-emitter-calls-value_named-returns-in_err-a-9 known =
-    rw (is_named known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is, known.in_ok-ty-9.is,
-      known.in-MaybeNan.is, known.in_err-a-9.is)
-
-pub emitter-calls-value_named-returns-in_err-unary_named :
-    goal.emitter-calls-value_named-returns-in_err-unary_named-goal
-emitter-calls-value_named-returns-in_err-unary_named known = sym (
-    by_default known.args.name.now _ _ _ _ _ (differs known.eq.ensures.value known.if-eq.is,
-      (differs known.eq-else-eq.ensures.value known.if-eq-else-eq.is,
-      (differs known.eq-else-eq-2.ensures.value known.if-eq-else-eq-2.is,
-      (differs known.eq-else-eq-3.ensures.value known.if-eq-else-eq-3.is,
-      (differs known.eq-else-eq-5.ensures.value known.if-eq-else-eq-5.is,
-      (differs known.eq-else-eq-4.ensures.value known.if-eq-else-eq-4.is,
-      (differs known.eq-else-eq-6.ensures.value known.if-eq-else-eq-6.is,
-      (differs known.eq-else-eq-7.ensures.value known.if-eq-else-eq-7.is,
-      (differs known.eq-else-eq-8.ensures.value known.if-eq-else-eq-8.is,
-      (differs known.eq-else-eq-9.ensures.value known.if-eq-else-eq-9.is,
-      (differs known.eq-else-eq-10.ensures.value known.if-eq-else-eq-10.is,
-      (differs known.eq-else-eq-11.ensures.value known.if-eq-else-eq-11.is,
-      (differs known.eq-else-eq-12.ensures.value known.if-eq-else-eq-12.is,
-      (differs known.eq-else-eq-13.ensures.value known.if-eq-else-eq-13.is, tt))))))))))))))
-    ∙ rw (← known.binary_named.ensures.value, ← known.unary_named.ensures.value, known.in-None.is,
-        known.in_err-unary_named.is))
-
-pub emitter-calls-value_named-returns : goal.emitter-calls-value_named-returns-goal
-emitter-calls-value_named-returns known = elim known.after-if-eq.branch [
-  | inl way ↦ rw (way.value-is, is_named known.eq.ensures.value way.if-eq.is, way.in_ok-ty.is)
-  | inr (inl way) ↦
-      rw (way.value-is, is_named way.eq-else-eq.ensures.value way.if-eq-else-eq.is,
-        way.in_ok-ty-2.is)
-  | inr (inr (inl way)) ↦
-      rw (way.value-is, is_named way.eq-else-eq-2.ensures.value way.if-eq-else-eq-2.is,
-        way.in_ok-a.is)
-  | inr (inr (inr (inl way))) ↦ rw (way.value-is,
-      is_named way.eq-else-eq-3.ensures.value way.if-eq-else-eq-3.is, way.in_ok-a-2.is)
-  | inr (inr (inr (inr (inl way)))) ↦ rw (way.value-is,
-      is_named way.eq-else-eq-4.ensures.value way.if-eq-else-eq-4.is, way.in_ok-a-3.is)
-  | inr (inr (inr (inr (inr (inl way))))) ↦ rw (way.value-is,
-      is_named way.eq-else-eq-5.ensures.value way.if-eq-else-eq-5.is, way.in_ok-ty-3.is)
-  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
-      rw (way.value-is, is_named way.eq-else-eq-6.ensures.value way.if-eq-else-eq-6.is)
-  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ rw (way.value-is,
-      is_named way.eq-else-eq-7.ensures.value way.if-eq-else-eq-7.is,
-      way.input_bounds.ensures.value)
-  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ rw (way.value-is,
-      is_named way.eq-else-eq-8.ensures.value way.if-eq-else-eq-8.is, way.in_ok-ty-4.is,
-      way.in_ok-a-4.is, way.in_ok-b.is, way.in_ok-c.is)
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦ rw (way.value-is,
-      is_named way.eq-else-eq-9.ensures.value way.if-eq-else-eq-9.is, way.in_ok-ty-5.is,
-      way.in_ok-other.is, way.in_ok-a-5.is)
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦ rw (way.value-is,
-      is_named way.eq-else-eq-10.ensures.value way.if-eq-else-eq-10.is, way.in_ok-ty-6.is,
-      way.in_ok-other-2.is, way.in_ok-a-6.is)
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦ rw (way.value-is,
-      is_named way.eq-else-eq-11.ensures.value way.if-eq-else-eq-11.is, way.in_ok-ty-7.is,
-      way.in_ok-other-3.is, way.in_ok-a-7.is)
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))) ↦
-      rw (way.value-is, is_named way.eq-else-eq-12.ensures.value way.if-eq-else-eq-12.is,
-        way.in_ok-ty-8.is, way.in_ok-other-4.is, way.in_ok-a-8.is)
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))) ↦
-      elim way.match-ty.branch [
-        | inl way_2 ↦ rw (way.value-is, way_2.value-is,
-            is_named way.eq-else-eq-13.ensures.value way.if-eq-else-eq-13.is, way.in_ok-ty-9.is,
-            way_2.in-MaybeNan.is, way_2.in_ok-a-9.is)
-        | inr way_2 ↦
-            let other = way_2.in_default.is in
-            rw (way.value-is, way_2.value-is,
-                is_named way.eq-else-eq-13.ensures.value way.if-eq-else-eq-13.is, way.in_ok-ty-9.is)
-              (grind_qf only other)
-      ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way))))))))))))) ↦
-      elim way.match-binary_named.branch [
-        | inl way_2 ↦
-            rw (way.value-is, way_2.value-is)
-              (sym (
-                by_default known.args.name.now _ _ _ _ _
-                  (differs known.eq.ensures.value way.if-eq.is,
-                    (differs way.eq-else-eq.ensures.value way.if-eq-else-eq.is,
-                    (differs way.eq-else-eq-2.ensures.value way.if-eq-else-eq-2.is,
-                    (differs way.eq-else-eq-3.ensures.value way.if-eq-else-eq-3.is,
-                    (differs way.eq-else-eq-5.ensures.value way.if-eq-else-eq-5.is,
-                    (differs way.eq-else-eq-4.ensures.value way.if-eq-else-eq-4.is,
-                    (differs way.eq-else-eq-6.ensures.value way.if-eq-else-eq-6.is,
-                    (differs way.eq-else-eq-7.ensures.value way.if-eq-else-eq-7.is,
-                    (differs way.eq-else-eq-8.ensures.value way.if-eq-else-eq-8.is,
-                    (differs way.eq-else-eq-9.ensures.value way.if-eq-else-eq-9.is,
-                    (differs way.eq-else-eq-10.ensures.value way.if-eq-else-eq-10.is,
-                    (differs way.eq-else-eq-11.ensures.value way.if-eq-else-eq-11.is,
-                    (differs way.eq-else-eq-12.ensures.value way.if-eq-else-eq-12.is,
-                    (differs way.eq-else-eq-13.ensures.value way.if-eq-else-eq-13.is,
-                    tt))))))))))))))
-                ∙ rw (← way.binary_named.ensures.value, way_2.in-Some.is, way_2.in_ok-ty-10.is,
-                    way_2.in_ok-a-10.is, way_2.in_ok-b-2.is)))
-        | inr way_2 ↦
-            rw (way.value-is, way_2.value-is)
-              (sym (
-                by_default known.args.name.now _ _ _ _ _
-                  (differs known.eq.ensures.value way.if-eq.is,
-                    (differs way.eq-else-eq.ensures.value way.if-eq-else-eq.is,
-                    (differs way.eq-else-eq-2.ensures.value way.if-eq-else-eq-2.is,
-                    (differs way.eq-else-eq-3.ensures.value way.if-eq-else-eq-3.is,
-                    (differs way.eq-else-eq-5.ensures.value way.if-eq-else-eq-5.is,
-                    (differs way.eq-else-eq-4.ensures.value way.if-eq-else-eq-4.is,
-                    (differs way.eq-else-eq-6.ensures.value way.if-eq-else-eq-6.is,
-                    (differs way.eq-else-eq-7.ensures.value way.if-eq-else-eq-7.is,
-                    (differs way.eq-else-eq-8.ensures.value way.if-eq-else-eq-8.is,
-                    (differs way.eq-else-eq-9.ensures.value way.if-eq-else-eq-9.is,
-                    (differs way.eq-else-eq-10.ensures.value way.if-eq-else-eq-10.is,
-                    (differs way.eq-else-eq-11.ensures.value way.if-eq-else-eq-11.is,
-                    (differs way.eq-else-eq-12.ensures.value way.if-eq-else-eq-12.is,
-                    (differs way.eq-else-eq-13.ensures.value way.if-eq-else-eq-13.is,
-                    tt))))))))))))))
-                ∙ rw (← way.binary_named.ensures.value, ← way_2.unary_named.ensures.value,
-                    way_2.in-None.is, way_2.in_ok-unary_named.is, way_2.in_ok-ty-11.is,
-                    way_2.in_ok-a-11.is)))
-      ]
-]
+pub emitter-control-impl-Emitter-a-f-e-switch-returns-clause-defers :
+    goal.emitter-control-impl-Emitter-a-f-e-switch-returns-clause-defers-goal
+emitter-control-impl-Emitter-a-f-e-switch-returns-clause-defers known =
+    defers_switch known.args.self.old known.args.self.new known.args.walk.old known.args.walk.new
+      (record {
+        key = known.in_ok-key.field-0;
+        arms = known.args.arms;
+        otherwise = known.args.otherwise;
+        entered = 0;
+        lowered = known.borrow-clear.new;
+      })
+      (record known.borrow-key_of.new { work.spare_arms = known.borrow-pop.new }) known.args.place
+      (keeps_then (rw known.in_ok-key.is at known.key_of-key.ensures.value).0 (keeps_work _ _ refl),
+        (rw known.in_ok-key.is at known.key_of-key.ensures.value).1)
+      refl known.clear.ensures.value known.next_arm.ensures.defers

@@ -1,447 +1,771 @@
--- Copyright (c) 2021 Johan Commelin. All rights reserved.
+-- Copyright (c) 2022 Thomas Browning. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
+-- Authors: Thomas Browning
 -- Modified by Anthropic, 2026-12-13
 --
--- # Taylor expansions of polynomials
+-- # Unit Trinomials
 --
--- ## Main declarations
+-- This file defines irreducible trinomials and proves an irreducibility criterion.
 --
--- * `Polynomial.taylor`: the Taylor expansion of the polynomial `f` at `r`
--- * `Polynomial.taylor-coeff`: the `k`th coefficient of `Polynomial.taylor r f` is
---   `Polynomial.eval r (Polynomial.hasse_deriv k f)`
--- * `Polynomial.eq-zero_of_hasse_deriv-eq-zero`:
---   the identity principle: a polynomial is 0 iff all its Hasse derivatives are zero
+-- ## Main definitions
+--
+-- - `Polynomial.IsUnitTrinomial`
+--
+-- ## Main results
+--
+-- - `Polynomial.IsUnitTrinomial.Irreducible-of_coprime`: An irreducibility criterion for unit
+--   trinomials.
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_module, algebra_map
-from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Hom use AlgHom-to_ring_hom, ◌→ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
-from mathlib.Algebra.Group.Defs use
-    add-neg_cancel_right, neg-add_cancel, neg-add_cancel_right, sub-add_cancel
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
-    SubtractionMonoid-to_sub_neg_monoid, sub-eq-add-neg
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class, map-add, map-neg,
-    map-zero
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, MulOne-to_mul, add-zero, mul-one,
-    one-mul, pow-succ, pow-zero
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, add_assoc, add_comm, mul_assoc
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup, zero-mul
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Basic use 𝐗, ◌[X], 𝐂◌
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_non_unital_comm_semiring, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib, Ring,
-    Ring-to_add_comm_group, Semiring, Semiring-to_add_comm_monoid, boole_mul
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, basics, finsets, modules, naturals, polynomials, rings
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
+from mathlib.Algebra.Divisibility.Units use IsRelPrime
+use mathlib.Algebra.Divisibility.Units.IsRelPrime
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
+use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra-ring
+use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-has_nat_cast
+from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+use mathlib.Algebra.Polynomial as Up
+from mathlib.Algebra.Ring.Commute use eq-or-eq-neg_of_sq-eq-sq
+from mathlib.Algebra.Ring.Units use Units-has_neg
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Solve use atoms, atomₛ, by_cases_on, ◌&◌
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.ENat.Basic use ENat-order_top, ENat-preorder
+use mathlib.Data.ENat.Basic.ENat
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast, ℕ∞
+from mathlib.Data.Int.Basic use Int-nontrivial
+from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
+from mathlib.Order.Interval.Set.Basic use Set-decidable_mem_ioo
+use mathlib.Order.Interval.Set.Defs.Set
+use mathlib.Order.WithBot.WithBot
+use mathlib.Order.WithBot.WithTop
+from mathlib.Prelude.Algebra use
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftMono-to_add_left_reflect_lt, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
+    Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_mul, Finsupp-add_zero_class,
+    HasDistribNeg-to_involutive_neg, Int-add_comm_monoid, Int-add_group, Int-add_left_mono,
+    Int-add_monoid, Int-char_zero, Int-comm_ring, Int-has_add, Int-has_mul, Int-has_nat_cast,
+    Int-has_of_nat, Int-has_sub, Int-is_cancel_mul_zero, Int-monoid, Int-ring,
+    IsCancelMulZero-to_is_left_cancel_mul_zero,
+    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing-no_zero_divisors,
+    IsStrictOrderedRing-to_is_ordered_ring, IsUnit, IsUnitᵖ,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_npow, MonoidWithZero-to_monoid,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-add_cancel_comm_monoid,
+    Nat-add_comm_monoid, Nat-add_monoid, Nat-add_monoid_with_one, Nat-distrib, Nat-has_add,
+    Nat-has_div, Nat-has_le, Nat-has_lt, Nat-has_mul, Nat-has_nat_cast, Nat-has_of_nat, Nat-has_sub,
+    Nat-is_ordered_add_monoid, Nat-linear_ordered_comm_monoid_with_zero, Nat-ne_zero_succ,
+    Nat-zero_le_one_class, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_semigroup_with_zero, Polynomial-coded, Polynomial-comm_ring,
+    Polynomial-comm_semiring, Polynomial-has_add, Polynomial-has_mul, Polynomial-has_neg,
+    Polynomial-has_zero, Polynomial-ring, Polynomial-semiring, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, Units-coded, add-mul, add-zero,
+    add_assoc, add_comm, add_left_inj, add_right_reflect_le_of_add_left_reflect_le,
+    distrib_of_semiring, is_right_cancel_add_of_add_right_reflect_le, mul-add, mul-ne-zero, mul-one,
+    mul-zero, mul_assoc, mul_comm, mul_right_inj', mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, ne-zero_of_lt, neg-add, neg-mul, neg-mul-neg, one-ne-zero,
+    one-pow, pow-add, sq, two-ne-zero, zero-add, 𝐗, #◌, ◌[X], ◌ˣ, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, enc, eqv, iff_by, in_all, in_eq, obtain, out_eq, recode, refl, subst,
-    sym, Ω, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    Coded, El, El-encodes, El-mere, SameCode-refl, U-coded, ap, ap₂, code_of, dec, enc, in_refl,
+    obtain, obtain₂, obtain₃, or_elim, or_inl, or_inr, out_eq, refl, subst, sym, witness₂, witness₃,
+    Π_encodes, Ω, ℕ, ℤ, ℤ_coded, →_encodes, ∃_encodes, ∃_reads, ∃₄, ∥∥₁_mere, ∨_congr, ∨_encodes,
+    ≡_encodes, ≡_mere, ≡_reads, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Decidable, Finsupp-fun_like-coe, Injective, ite-eq_left, ite-eq_right, not-lt, if◌then◌else◌
+    DistribLattice-to_lattice, Finset-set_like, Finsupp-coded, Finsupp-fun_like-coe,
+    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, Nat-dec_lt, Nat-decidable_eq,
+    Nat-linear_order, Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_partial_order, SemilatticeSup-to_partial_order,
+    Set-has_membership, SetLike-has_membership, WithBot, WithBot-coded, WithBot-order_bot,
+    WithBot-semilattice_sup, WithTop-semilattice_inf, distrib_lattice_of_linear_order, ite-eq_left,
+    ite-eq_right, le_antisymm, le_of_eq, le_of_lt, le_refl, le_rfl, le_trans, lt_trans, mt,
+    ne_of_gt, ne_of_lt, not-or_intro, ◌→₀◌, ♯◌, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ,
+    ｛◌，◌｝ᶠ, ｛◌｝ᶠ
+from mathlib.RingTheory.Coprime.Basic use IsCoprime
+use mathlib.RingTheory.Coprime.Basic.IsCoprime
+from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_semiring
+from mathlib.SolverAdapter.Ring use by_ring
 use mathlib.Tactic.Nontriviality.Core.Nontriviality
 use std.Logic.Iff
-mod Commute where
-  pub from mathlib.Algebra.Group.Semigroup.Commute use eq
-  pub from mathlib.Data.Nat.Choose.Sum.Commute use add-pow
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ', sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul
-  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-mod Injective where
-  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero'
-  pub from mathlib.Core.Data.Function.Injective use eq_iff
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-const, sum-insert, sum-singleton, sum_congr
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use single-le-sum
+  pub from mathlib.Data.Finset.Defs.Finset use mem_of_subset
+  pub from mathlib.Data.Finset.Insert.Finset use
+      mem-insert, mem-insert_of_mem, mem-insert_self, mem-singleton, mem-singleton_self
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-inf, sup-le
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Finset.Max.Finset use max, min
+mod Finsupp where
+  pub from mathlib.Data.Finsupp.Basic.Finsupp use
+      filter, filter-add, filter-single_of_neg, filter-single_of_pos
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single
+
+mod Int where
+  pub from mathlib.Data.Int.Order.Units.Int use Units-sq, sq-eq-one_of_sq-le-three
+  unfoldable pub from mathlib.Base.Int.Int use computes
+
+  pub mod IsUnit where
+    pub from mathlib.Algebra.Group.Int.Units.Int.IsUnit use add-IsUnit-eq-IsUnit-add-IsUnit
+    pub from mathlib.Data.Int.Order.Units.Int.IsUnit use sq
+
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Commute.Units.IsUnit use of_pow-eq-one
+  pub from mathlib.Algebra.Group.Units.Basic.IsUnit use mul_right_inj
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use fold
+  unfoldable pub from mathlib.Algebra.Group.Units.Defs.IsUnit use unit
+
+mod Multiset where
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use lt_of_succ-le
-  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast-Commute
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose, choose-eq-zero_of_lt
+  pub from mathlib.Algebra.Arithmetic.Nat use eq_of_mul-eq-mul_left, sub-add_cancel
+  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-div_right
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-Injective
+  pub from mathlib.Algebra.Module.NatInt.Nat use smul-one-eq-cast
+
 pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, eval-map-algebra_map
   pub from mathlib.Algebra.Polynomial.Basic.Polynomial use
-      C-eq-nat_cast, C-mul, C-neg, C-pow, C_0, C_1, Commute-X, coeff, coeff-zero, ext, lhom_ext',
-      monomial, monomial·, sum
+      C-mul-X-pow-eq-monomial, C-mul-monomial, C-neg, binomial-eq-binomial, coeff, mem-support_iff,
+      monomial-mul-monomial, monomial·, of_finsupp, of_finsupp-add, of_finsupp-single, sum, sum_def,
+      support-trinomial-subset, to_finsupp-add, to_finsupp-monomial
   pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use
-      coeff-X-pow, coeff-mul-C, finset_sum-coeff, smul-eq-C-mul
+      IsUnit-C, card-support-trinomial, coeff-C-mul, coeff-C-mul-X-pow, coeff-X-pow,
+      coeff-X-pow_self, coeff-add, support-trinomial
   pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, degree-eq-nat_degree, degree-eq_iff_nat_degree-eq, leading_coeff-eq-zero, nat_degree
-  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use nat_degree-C-mul_of_mul-ne-zero
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use leading_coeff-pow-X-add-C
-  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
-      derivative, derivative-map, derivative·
-  pub from mathlib.Algebra.Polynomial.EraseLead.Polynomial use map-nat_degree-eq-nat_degree
+      Monic, le-degree_of_ne-zero, nat_degree, nat_degree-eq_of_degree-eq-some
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use leading_coeff-mul
+  pub from mathlib.Algebra.Polynomial.Degree.Support.Polynomial use
+      nat_degree-mem-support_of_nonzero
+  pub from mathlib.Algebra.Polynomial.Degree.TrailingDegree.Polynomial use
+      nat_trailing_degree, nat_trailing_degree-eq_of_trailing_degree-eq-some,
+      nat_trailing_degree-mem-support_of_nonzero, trailing_degree-le_of_ne-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Units.Polynomial use degree-eq-zero_of_IsUnit
+  pub from mathlib.Algebra.Polynomial.EraseLead.Polynomial use card-support-eq-three
   pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      C-comp, C-mul-comp, X-comp, X-pow-comp, add-comp, comp-X, comp-eq-sum_left, comp_assoc, eval,
-      eval-C, eval-X, eval-add, eval-comp, eval-monomial, map, map-C, map-X, map-add, map-comp,
-      monomial-comp, mul-comp
-  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use eval-eq-sum-range'
-  pub from mathlib.Algebra.Polynomial.HasseDeriv.Polynomial use
-      hasse_deriv, hasse_deriv-monomial, hasse_deriv-nat_degree-eq-C, hasse_deriv-one,
-      hasse_deriv-zero
-  pub from mathlib.Algebra.Polynomial.Monic.Polynomial use nat_degree-pow-X-add-C
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, X
-  unfoldable pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use lcoeff
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use comp, eval₂
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.SMul.Polynomial use leval
+      eval, eval-C-mul, eval-X-pow, eval-add, eval-mul
+  pub from mathlib.Algebra.Polynomial.Mirror.Polynomial use
+      coeff-mul-mirror, mirror-eq_iff, mirror-eval-one, mirror-leading_coeff, mirror-mirror,
+      mirror-neg, mirror_inj, nat_degree-mul-mirror, nat_trailing_degree-mul-mirror
+  pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use
+      reflect, reflect-C-mul-X-pow, reflect-add, rev_at-le
+  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use support
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use degree, leading_coeff
+  unfoldable pub from mathlib.Algebra.Polynomial.Degree.TrailingDegree.Polynomial use
+      trailing_coeff, trailing_degree
+  unfoldable pub from mathlib.Algebra.Polynomial.Mirror.Polynomial use mirror
+  unfoldable pub from mathlib.Algebra.Polynomial.Reverse.Polynomial use reverse
+
+  pub mod Irreducible where
+    pub from mathlib.Algebra.Polynomial.Mirror.Polynomial.Irreducible use of_mirror
+
+  pub mod Monic where
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use fold
+    pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial.Monic use of_Subsingleton
+
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use is_unit, monoid, val-mul, val-one, val_inj
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
+  pub from mathlib.Algebra.Ring.Units.Units use val-neg
+  unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use copy
 
 mod Root where
-  pub from mathlib.Algebra.Group.Hom.Defs use map-add
-
-  pub mod Iff where
-    pub from mathlib.Basic.Logic.Basic.Iff use not
+  pub from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
 
 pub mod Polynomial where
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    -- The Taylor expansion of a polynomial `f` at `r`.
-    unfoldable pub taylor : (r : R) → R [X] →ₗ⟨ R ⟩ R [X]
-    taylor r = record {
-      to_add_hom = record { to_fun = λ f. comp f (𝐗 + 𝐂 r); map_add'' = λ x x'. in_eq add-comp };
-      map_smul'' =
-          enc
-            {P = (c : R) (f : R [X])
-              → comp (c • f) (𝐗 + 𝐂 r) ≐ ⟦ RingHom.id R ⟧ c • comp f (𝐗 + 𝐂 r)}
-            λ _ _. in_eq (simp (smul-eq-C-mul, C-mul-comp, RingHom.id_apply));
-    }
+    -- Shorthand for a trinomial
+    unfoldable pub trinomial : (k m n : ℕ) (u v w : R) → R [X]
+    trinomial k m n u v w = 𝐂 u * 𝐗 ^ k + 𝐂 v * 𝐗 ^ m + 𝐂 w * 𝐗 ^ n
 
-    pub taylor_apply : (r : R) (f : R [X]) → ⟦ taylor r ⟧ f ≡ comp f (𝐗 + 𝐂 r)
-    unfolding DFunLike.coe taylor comp eval₂
-    taylor_apply r f = refl
+    pub trinomial_def :
+        (k m n : ℕ) (u v w : R) → trinomial k m n u v w ≡ 𝐂 u * 𝐗 ^ k + 𝐂 v * 𝐗 ^ m + 𝐂 w * 𝐗 ^ n
+    unfolding trinomial
+    trinomial_def k m n u v w = refl
 
-    pub taylor-X : (r : R) → ⟦ taylor r ⟧ 𝐗 ≡ 𝐗 + 𝐂 r
-    unfolding DFunLike.coe taylor C X
-    taylor-X r = simp X-comp
+    mod _ {k m n : ℕ} {u v w : R} (hkm : k < m) (hmn : m < n) where
+      pub trinomial-leading-coeff' : ⟦ coeff (trinomial k m n u v w) ⟧ n ≡ w
+      trinomial-leading-coeff' = rw (trinomial_def, coeff-add, coeff-add, coeff-C-mul-X-pow {R = R},
+          coeff-C-mul-X-pow {R = R}, coeff-C-mul-X-pow {R = R},
+          ite-eq_right λ e. ne_of_gt (lt_trans hkm hmn) (out_eq e),
+          ite-eq_right λ e. ne_of_gt hmn (out_eq e), ite-eq_left in_refl, zero-add {M = R},
+          zero-add {M = R})
 
-    pub taylor-X-pow : (r : R) (n : ℕ) → ⟦ taylor r ⟧ (𝐗 ^ n) ≡ (𝐗 + 𝐂 r) ^ n
-    unfolding DFunLike.coe taylor C X
-    taylor-X-pow r n = simp X-pow-comp
+      pub trinomial_middle_coeff : ⟦ coeff (trinomial k m n u v w) ⟧ m ≡ v
+      trinomial_middle_coeff = rw (trinomial_def, coeff-add, coeff-add, coeff-C-mul-X-pow {R = R},
+          coeff-C-mul-X-pow {R = R}, coeff-C-mul-X-pow {R = R},
+          ite-eq_right λ e. ne_of_gt hkm (out_eq e), ite-eq_left in_refl,
+          ite-eq_right λ e. ne_of_lt hmn (out_eq e), zero-add {M = R}, add-zero {M = R})
 
-    pub taylor-C : (r x : R) → ⟦ taylor r ⟧ (𝐂 x) ≡ 𝐂 x
-    unfolding DFunLike.coe taylor C X
-    taylor-C r x = simp C-comp
+      pub trinomial_trailing_coeff' : ⟦ coeff (trinomial k m n u v w) ⟧ k ≡ u
+      trinomial_trailing_coeff' = rw (trinomial_def, coeff-add, coeff-add, coeff-C-mul-X-pow,
+          coeff-C-mul-X-pow, coeff-C-mul-X-pow, ite-eq_left in_refl,
+          ite-eq_right λ e. ne_of_lt hkm (out_eq e),
+          ite-eq_right λ e. ne_of_lt (lt_trans hkm hmn) (out_eq e), add-zero, add-zero)
 
-    pub taylor-zero : (f : R [X]) → ⟦ taylor 𝟘 ⟧ f ≡ f
-    taylor-zero f = rw (taylor_apply 𝟘 f, C_0 {R = R}, add-zero (𝐗 {R = R})) comp-X
+      pub trinomial-nat_degree : (hw : w ≢ 𝟘) → nat_degree (trinomial k m n u v w) ≡ n
+      unfolding Finset.max degree
+      trinomial-nat_degree hw = nat_degree-eq_of_degree-eq-some (
+          le_antisymm
+            (Finset.sup-le {α = WithBot ℕ} λ i h.
+              or_elim
+                (Finset.mem-insert.0 (
+                  Finset.mem_of_subset (support-trinomial-subset k m n u v w)
+                    (rw trinomial_def at h)))
+                (λ e. rw e (WithBot.coe-le-coe.1 (le_of_lt (lt_trans hkm hmn))))
+                λ h3.
+                  or_elim (Finset.mem-insert.0 h3) (λ e. rw e (WithBot.coe-le-coe.1 (le_of_lt hmn)))
+                    λ h4. rw (Finset.mem-singleton.0 h4) (WithBot.coe-le-coe.1 (le_refl n)))
+            (le-degree_of_ne-zero (rw trinomial-leading-coeff' hw)))
 
-    pub taylor-zero' : taylor 𝟘 ≡ LinearMap.id
-    unfolding DFunLike.coe
-    taylor-zero' = LinearMap.ext taylor-zero
+      pub trinomial-nat_trailing_degree :
+          (hu : u ≢ 𝟘) → nat_trailing_degree (trinomial k m n u v w) ≡ k
+      unfolding Finset.min trinomial trailing_degree ◌≤ᵖ◌
+      trinomial-nat_trailing_degree hu = nat_trailing_degree-eq_of_trailing_degree-eq-some (sym (
+            le_antisymm
+              (Finset.le-inf {α = ℕ∞} λ i h.
+                or_elim (Finset.mem-insert.0 (support-trinomial-subset k m n u v w ⬝ i ⬝ h))
+                  (λ e. rw e (le_rfl ⦃oα = ENat.preorder⦄))
+                  λ h.
+                    or_elim (Finset.mem-insert.0 h)
+                      (λ e. rw e (WithTop.coe-le-coe.1 (le_of_lt hkm)))
+                      λ h.
+                        rw (Finset.mem-singleton.0 h)
+                          (WithTop.coe-le-coe.1 (le_of_lt (lt_trans hkm hmn))))
+              (trailing_degree-le_of_ne-zero (rw trinomial_trailing_coeff' hu))))
 
-    pub taylor-one : (r : R) → ⟦ taylor r ⟧ 𝟙 ≡ 𝐂 𝟙
-    unfolding DFunLike.coe C
-    taylor-one r = taylor-C r 𝟙
+      pub trinomial-leading_coeff : (hw : w ≢ 𝟘) → leading_coeff (trinomial k m n u v w) ≡ w
+      unfolding leading_coeff
+      trinomial-leading_coeff hw = rw (trinomial-nat_degree hw, trinomial-leading-coeff')
 
-    pub taylor-monomial :
-        (r : R) (i : ℕ) (k : R) → ⟦ taylor r ⟧ (monomial· i k) ≡ 𝐂 k * (𝐗 + 𝐂 r) ^ i
-    unfolding DFunLike.coe taylor
-    taylor-monomial r i k = monomial-comp i
+      pub trinomial-trailing_coeff : (hu : u ≢ 𝟘) → trailing_coeff (trinomial k m n u v w) ≡ u
+      unfolding trailing_coeff
+      trinomial-trailing_coeff hu = rw (trinomial-nat_trailing_degree hu, trinomial_trailing_coeff')
 
-    -- The `k`th coefficient of `taylor r f` is
-    -- `Polynomial.eval r (hasse_deriv k f)`.
-    pub taylor-coeff : (r : R) (f : R [X]) (n : ℕ)
-        → ⟦ coeff (⟦ taylor r ⟧ f) ⟧ n ≡ eval r (⟦ hasse_deriv {R = R} n ⟧ f)
-    unfolding DFunLike.coe lcoeff leval
-    taylor-coeff r f n =
-        ap (λ L. ⟦ L ⟧ f)
-          (lhom_ext' {f = lcoeff R n ∘ₗ taylor r} {g = leval r ∘ₗ hasse_deriv n}
-            λ i. LinearMap.ext_ring (h i))
+    mod _ {k m n : ℕ} {u v : R} where
+      pub trinomial-Monic : (hkm : k < m) (hmn : m < n) → Monic (trinomial k m n u v 𝟙)
+      trinomial-Monic hkm hmn =
+          Nontriviality.Subsingleton-or-Nontrivial_elim (λ s. Monic.of_Subsingleton ⦃ssR = s⦄ _)
+            λ nt.
+              Monic.fold
+                (trinomial-leading_coeff hkm hmn (one-ne-zero ⦃h = NeZero.one ⦃ntM₀ = nt⦄⦄))
+
+      pub trinomial-mirror : {w : R} (hkm : k < m) (hmn : m < n) (hu : u ≢ 𝟘) (hw : w ≢ 𝟘)
+          → mirror (trinomial k m n u v w) ≡ trinomial k (n - m + k) n w v u
+      trinomial-mirror {w} hkm hmn hu hw =
+          rw (d, trinomial-nat_trailing_degree {v = v} {w = w} hkm hmn hu,
+              trinomial-nat_degree {u = u} {v = v} hkm hmn hw, trinomial_def k m n u v w,
+              trinomial_def k (n - m + k) n w v u,
+              reflect-add (𝐂 u * 𝐗 ^ k + 𝐂 v * 𝐗 ^ m) (𝐂 w * 𝐗 ^ n) n,
+              reflect-add (𝐂 u * 𝐗 ^ k) (𝐂 v * 𝐗 ^ m) n, reflect-C-mul-X-pow n k {c = u},
+              reflect-C-mul-X-pow n m {c = v}, reflect-C-mul-X-pow n n {c = w},
+              rev_at-le (le_of_lt (lt_trans hkm hmn)), rev_at-le (le_of_lt hmn),
+              rev_at-le {N = n} le_rfl)
+            t
+        where
+          d :
+              mirror (trinomial k m n u v w)
+              ≡ reflect (nat_degree (trinomial k m n u v w)) (trinomial k m n u v w)
+                * 𝐗 ^ nat_trailing_degree (trinomial k m n u v w)
+          d = unfold mirror reverse in refl
+
+          f : (c : R) (i : ℕ) → 𝐂 c * 𝐗 ^ i * 𝐗 ^ k ≡ 𝐂 c * 𝐗 ^ (i + k)
+          f c i = mul_assoc (𝐂 c) (𝐗 ^ i) (𝐗 ^ k) ∙ ap (𝐂 c *◌) (sym (pow-add 𝐗 i k))
+
+          g : (c : R) {i j : ℕ} → i ≡ j → 𝐂 c * 𝐗 ^ i ≡ 𝐂 c * 𝐗 ^ j
+          g c q = rw q refl
+
+          e : n - n + k ≡ k
+          e = omega nat_arith
+
+          t :
+              (𝐂 u * 𝐗 ^ (n - k) + 𝐂 v * 𝐗 ^ (n - m) + 𝐂 w * 𝐗 ^ (n - n)) * 𝐗 ^ k
+              ≡ 𝐂 w * 𝐗 ^ k + 𝐂 v * 𝐗 ^ (n - m + k) + 𝐂 u * 𝐗 ^ n
+          t =
+              add-mul (𝐂 u * 𝐗 ^ (n - k) + 𝐂 v * 𝐗 ^ (n - m)) (𝐂 w * 𝐗 ^ (n - n)) (𝐗 ^ k)
+              ∙ ap₂ ◌+◌
+                  (add-mul (𝐂 u * 𝐗 ^ (n - k)) (𝐂 v * 𝐗 ^ (n - m)) (𝐗 ^ k)
+                    ∙ ap₂ ◌+◌ (f u (n - k) ∙ g u (Nat.sub-add_cancel (le_of_lt (lt_trans hkm hmn))))
+                        (f v (n - m)))
+                  (f w (n - n) ∙ g w e)
+              ∙ add_comm (𝐂 u * 𝐗 ^ n + 𝐂 v * 𝐗 ^ (n - m + k)) (𝐂 w * 𝐗 ^ k)
+              ∙ ap (𝐂 w * 𝐗 ^ k +◌) (add_comm (𝐂 u * 𝐗 ^ n) (𝐂 v * 𝐗 ^ (n - m + k)))
+              ∙ sym (add_assoc (𝐂 w * 𝐗 ^ k) (𝐂 v * 𝐗 ^ (n - m + k)) (𝐂 u * 𝐗 ^ n))
+
+      pub trinomial-support :
+          {w : R} (hkm : k < m) (hmn : m < n) (hu : u ≢ 𝟘) (hv : v ≢ 𝟘) (hw : w ≢ 𝟘)
+          → support (trinomial k m n u v w) ≡ ｛ k ， m ， n ｝ᶠ
+      unfolding trinomial
+      trinomial-support hkm hmn hu hv hw = support-trinomial hkm hmn hu hv hw
+
+  unfoldable pub IsUnitTrinomialᵖ : (p : ℤ [X]) → Ω
+  IsUnitTrinomialᵖ p = code_of (
+      ∃₄ λ (k m n : ℕ) (_ : k < m).
+        ∃₄ λ (_ : m < n) (u v w : ℤ ˣ). p ≡ trinomial k m n u.val v.val w.val)
+
+  -- A unit trinomial is a trinomial with unit coefficients.
+  abbrev pub IsUnitTrinomial : (p : ℤ [X]) → Type 0
+  IsUnitTrinomial p = El (IsUnitTrinomialᵖ p)
+
+  pub mod IsUnitTrinomial where
+    pub «unfold» : {p : ℤ [X]} (h : IsUnitTrinomial p)
+        → ∃₄ λ (k m n : ℕ) (_ : k < m).
+          ∃₄ λ (_ : m < n) (u v w : ℤ ˣ). p ≡ trinomial k m n u.val v.val w.val
+    unfolding IsUnitTrinomialᵖ
+    «unfold» h = dec h
+
+    mod _ {p : ℤ [X]} (hp : IsUnitTrinomial p) where
+      pub not-IsUnit : ¬ IsUnit p
+      not-IsUnit hu = obtain («unfold» hp) λ k r1. obtain r1 λ m r2. obtain r2 λ n r3.
+          obtain r3 λ hkm r4. obtain r4 λ hmn r5. obtain r5 λ u r6. obtain r6 λ v r7.
+            obtain r7 λ w e. ne-zero_of_lt hmn (
+              sym (trinomial-nat_degree hkm hmn (Units.ne-zero w))
+              ∙ nat_degree-eq_of_degree-eq-some (degree-eq-zero_of_IsUnit (rw e at hu)))
+
+      pub card-support-eq-three : ♯ (support p) ≡ 3
+      unfolding trinomial
+      card-support-eq-three = obtain («unfold» hp) λ k r1. obtain r1 λ m r2. obtain r2 λ n r3.
+          obtain r3 λ hkm r4. obtain r4 λ hmn r5. obtain r5 λ u r6. obtain r6 λ v r7.
+            obtain r7 λ w e.
+              rw e (
+                card-support-trinomial hkm hmn (Units.ne-zero u) (Units.ne-zero v)
+                  (Units.ne-zero w))
+
+      pub ne-zero : p ≢ 𝟘
+      unfolding AddMonoidAlgebra.coeff_equiv Finset.card Finset.empty Multiset.card Multiset.of_list
+          Multiset.zero support
+      ne-zero e = let c : 0 ≡ 3 = rw e at card-support-eq-three in omega nat_arith
+
+      pub coeff-IsUnit : {k : ℕ} (hk : k ∈ support p) → IsUnit (⟦ coeff p ⟧ k)
+      unfolding trinomial ◌≤ᵖ◌
+      coeff-IsUnit {k} hk = obtain₂ («unfold» hp) λ a m h. obtain₃ h λ n hkm hmn h.
+          obtain₃ h λ u v w h.
+            rw h
+              let s = rw h at hk in
+                or_elim
+                  (Finset.mem-insert.0 (dec
+                      (support-trinomial-subset a m n u.val v.val w.val ⬝ k ⬝ s)))
+                  (λ e.
+                    rw e
+                      (IsUnit.fold (∣ (u, sym (trinomial_trailing_coeff' (dec hkm) (dec hmn))) ∣₁)))
+                  λ t.
+                    or_elim ((Finset.mem-insert {s = ｛ n ｝ᶠ} {a = k}).0 t)
+                      (λ e.
+                        rw e (
+                          IsUnit.fold (∣ (v, sym (trinomial_middle_coeff (dec hkm) (dec hmn))) ∣₁)))
+                      λ t.
+                        rw (Finset.mem-singleton.0 t) (
+                          IsUnit.fold
+                            (∣ (w, sym (trinomial-leading-coeff' (dec hkm) (dec hmn))) ∣₁))
+
+      pub leading_coeff-IsUnit : IsUnit (leading_coeff p)
+      unfolding IsUnitᵖ leading_coeff
+      leading_coeff-IsUnit = search (Up.UnitTrinomial.Polynomial.IsUnitTrinomial.coeff-IsUnit,
+          Up.UnitTrinomial.Polynomial.IsUnitTrinomial.ne-zero, nat_degree-mem-support_of_nonzero)
+
+      pub trailing_coeff-IsUnit : IsUnit (trailing_coeff p)
+      unfolding IsUnitᵖ trailing_coeff
+      trailing_coeff-IsUnit = search (Up.UnitTrinomial.Polynomial.IsUnitTrinomial.coeff-IsUnit,
+          Up.UnitTrinomial.Polynomial.IsUnitTrinomial.ne-zero,
+          nat_trailing_degree-mem-support_of_nonzero)
+
+    pub fold :
+        {p : ℤ [X]}
+        (h : ∃₄ λ (k m n : ℕ) (_ : k < m).
+          ∃₄ λ (_ : m < n) (u v w : ℤ ˣ). p ≡ trinomial k m n u.val v.val w.val)
+        → IsUnitTrinomial p
+    unfolding IsUnitTrinomialᵖ
+    fold h = enc h
+
+    pub iff : {p : ℤ [X]}
+        → IsUnitTrinomial p ↔ ♯ (support p) ≡ 3 × ((k : ℕ) → k ∈ support p → IsUnit (⟦ coeff p ⟧ k))
+    unfolding IsUnit.unit trinomial Units.copy
+    iff {p} = (λ hp. (card-support-eq-three hp, λ _. coeff-IsUnit hp),
+        λ hp. obtain₂ (Polynomial.card-support-eq-three.0 hp.0) λ k m h. obtain₃ h λ n hkm hmn h.
+          obtain₃ h λ x y z h. obtain₃ h λ hx hy hz h.
+            let a : k < m = dec hkm in
+            let b : m < n = dec hmn in
+            let c = lt_trans a b in
+            let P = coeff-X-pow {R = ℤ} in
+            let Q = coeff-X-pow_self {R = ℤ} in
+            let s : (j : ℕ) (v : ℤ)
+                → x * ⟦ coeff {R = ℤ} (𝐗 ^ k) ⟧ j
+                    + y * ⟦ coeff {R = ℤ} (𝐗 ^ m) ⟧ j
+                    + z * ⟦ coeff {R = ℤ} (𝐗 ^ n) ⟧ j
+                  ≡ v
+                → j ∈ ｛ k ， m ， n ｝ᶠ
+                → ℤ ˣ =
+              λ j v e hj.
+                let e' : ⟦ coeff p ⟧ j ≡ v =
+                  rw (h, coeff-add (𝐂 x * 𝐗 ^ k + 𝐂 y * 𝐗 ^ m) (𝐂 z * 𝐗 ^ n) j,
+                      coeff-add (𝐂 x * 𝐗 ^ k) (𝐂 y * 𝐗 ^ m) j, coeff-C-mul {a = x} {n = j} (𝐗 ^ k),
+                      coeff-C-mul {a = y} {n = j} (𝐗 ^ m), coeff-C-mul {a = z} {n = j} (𝐗 ^ n))
+                    e in
+                IsUnit.unit (
+                  subst IsUnit e'
+                    (hp.1 j (rw (h, support-trinomial a b (dec hx) (dec hy) (dec hz)) hj))) in
+            fold (
+              witness₂ k m (
+                witness₃ n hkm hmn (
+                  witness₃
+                    (s k x
+                      (rw (Q k, P m k, P n k, ite-eq_right (r a), ite-eq_right (r c), mul-one x,
+                        mul-zero y, mul-zero z, add-zero x, add-zero x))
+                      (Finset.mem-insert_self k ｛ m ， n ｝ᶠ))
+                    (s m y
+                      (rw (P k m, Q m, P n m, ite-eq_right (r' a), ite-eq_right (r b), mul-zero x,
+                        mul-one y, mul-zero z, zero-add y, add-zero y))
+                      (Finset.mem-insert_of_mem (Finset.mem-insert_self m ｛ n ｝ᶠ)))
+                    (s n z
+                      (rw (P k n, P m n, Q n, ite-eq_right (r' c), ite-eq_right (r' b), mul-zero x,
+                        mul-zero y, mul-one z, zero-add {M = ℤ} 𝟘, zero-add z))
+                      (Finset.mem-insert_of_mem (Finset.mem-insert_of_mem
+                          (Finset.mem-singleton_self n))))
+                    h))))
       where
-        k : {c : Ω} ⦃d : Decidable c⦄ {x : R} → ¬ El c → (if c then x else 𝟘) ≡ 𝟘
-        k ⦃d⦄ m = ite-eq_right {h = d} m
+        r : {a b : ℕ} → a < b → ¬ El (a ≡ᵖ b)
+        r h q = ne_of_lt h (dec q)
 
-        kl : {c : Ω} ⦃d : Decidable c⦄ {x : R} → El c → (if c then x else 𝟘) ≡ x
-        kl ⦃d⦄ m = ite-eq_left {h = d} m
+        r' : {a b : ℕ} → a < b → ¬ El (b ≡ᵖ a)
+        r' h q = ne_of_gt h (dec q)
 
-        h : (i : ℕ)
-            → ⟦ coeff (⟦ taylor r ⟧ (⟦ monomial {R = R} i ⟧ 𝟙)) ⟧ n
-              ≡ eval r (⟦ hasse_deriv {R = R} n ⟧ (⟦ monomial {R = R} i ⟧ 𝟙))
-        h i =
-            rw (taylor-monomial r i 𝟙, hasse_deriv-monomial {R = R} n i 𝟙, eval-monomial {R = R},
-                mul-one {M = R} (ℕ↑ {R = R} (Nat.choose i n)), C_1 {R = R}, one-mul ((𝐗 + 𝐂 r) ^ i),
-                Commute.add-pow (Commute-X (𝐂 r)) i, finset_sum-coeff)
-              (Finset.sum_congr refl (λ m _.
-                  ap (λ p. ⟦ coeff {R = R} p ⟧ n)
-                    (mul_assoc (𝐗 ^ m) _ _
-                      ∙ ap (𝐗 ^ m *◌) (ap₂ ◌*◌ (sym C-pow) (sym (C-eq-nat_cast _)) ∙ sym C-mul))
-                  ∙ coeff-mul-C (𝐗 ^ m) n (r ^ (i - m) * ℕ↑ (Nat.choose i m))
-                  ∙ ap (◌* (r ^ (i - m) * ℕ↑ (Nat.choose i m))) (coeff-X-pow m n)
-                  ∙ boole_mul (n ≡ᵖ m) _)
-                ∙ Finset.sum-ite-eq (Finset.range (i + 1)) n
-                    (λ m. r ^ (i - m) * ℕ↑ (Nat.choose i m))
-                ∙ by_em (n < i + 1)
-                    (λ l. kl (Finset.mem-range.1 l) ∙ sym (Commute.eq (Nat.cast-Commute _ _)))
-                    λ l.
-                      k (λ m. l (Finset.mem-range.0 m))
-                      ∙ rw (Nat.choose-eq-zero_of_lt (Nat.lt_of_succ-le (not-lt.0 l)),
-                          Nat.cast-zero, zero-mul (r ^ (i - n))))
-
-    pub taylor-coeff-zero : (r : R) (f : R [X]) → ⟦ coeff (⟦ taylor r ⟧ f) ⟧ 0 ≡ eval r f
-    taylor-coeff-zero r f =
-        rw (taylor-coeff r f 0, hasse_deriv-zero {R = R}, LinearMap.id_apply {R = R} {M = R [X]} f)
-
-    pub taylor-coeff-one :
-        (r : R) (f : R [X]) → ⟦ coeff (⟦ taylor r ⟧ f) ⟧ 1 ≡ eval r (derivative· f)
-    taylor-coeff-one r f = rw (taylor-coeff r f 1, hasse_deriv-one)
-
-    pub coeff-taylor-nat_degree :
-        (r : R) (f : R [X]) → ⟦ coeff (⟦ taylor r ⟧ f) ⟧ (nat_degree f) ≡ leading_coeff f
-    coeff-taylor-nat_degree r f = rw (taylor-coeff, hasse_deriv-nat_degree-eq-C f) eval-C
-
-    pub nat_degree-taylor : (p : R [X]) (r : R) → nat_degree (⟦ taylor r ⟧ p) ≡ nat_degree p
-    nat_degree-taylor p r = map-nat_degree-eq-nat_degree p λ n c c0. out_eq (
-        Nontriviality.Subsingleton-or-Nontrivial_elim (λ s. absurd (c0 (out_eq (s.all_eq' c 𝟘))))
-          λ nt. in_eq (
-            rw (taylor-monomial r n c) (
-              nat_degree-C-mul_of_mul-ne-zero (rw (leading_coeff-pow-X-add-C r n, mul-one c) c0)
-              ∙ nat_degree-pow-X-add-C ⦃ntR = nt⦄ n r)))
-
-    pub leading_coeff-taylor :
-        (r : R) (f : R [X]) → leading_coeff (⟦ taylor r ⟧ f) ≡ leading_coeff f
-    unfolding leading_coeff
-    leading_coeff-taylor r f = rw (nat_degree-taylor f r) (coeff-taylor-nat_degree r f)
-
-    pub taylor-eq-zero : (r : R) (f : R [X]) → ⟦ taylor r ⟧ f ≡ 𝟘 ↔ f ≡ 𝟘
-    taylor-eq-zero r f =
-        let h : leading_coeff (⟦ taylor r ⟧ f) ≡ 𝟘 ↔ f ≡ 𝟘 =
-          subst (λ x. x ≡ 𝟘 ↔ f ≡ 𝟘) (sym (leading_coeff-taylor r f)) leading_coeff-eq-zero in
-        Iff.trans (Iff.symm leading_coeff-eq-zero) h
-
-    pub degree-taylor : (p : R [X]) (r : R) → degree (⟦ taylor r ⟧ p) ≡ degree p
-    degree-taylor p r =
-        by_em (p ≡ 𝟘) (λ hp. rw (hp, map-zero (taylor r)))
-          λ hp. rw (degree-eq-nat_degree hp) (
-            (degree-eq_iff_nat_degree-eq
-                ((Root.Iff.not (iff_by (eqv (taylor-eq-zero r p)))).1 hp)).1
-              (rw nat_degree-taylor))
-
-    pub eq-zero_of_hasse_deriv-eq-zero :
-        (f : R [X]) (r : R) (h : (k : ℕ) → eval r (⟦ hasse_deriv {R = R} k ⟧ f) ≡ 𝟘) → f ≡ 𝟘
-    eq-zero_of_hasse_deriv-eq-zero f r h =
-        (taylor-eq-zero r f).0 (ext λ k. rw (taylor-coeff, h, coeff-zero))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub map-taylor {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (p : R [X]) (r : R)
-        (f : R →+* S)
-        → map f (⟦ taylor r ⟧ p) ≡ ⟦ taylor (⟦ f ⟧ r) ⟧ (map f p)
-    unfolding DFunLike.coe taylor
-    map-taylor p r f = rw (map-comp f p (𝐗 + (𝐂 r)), map-add f, map-X f, map-C f)
-
-    pub taylor-Injective : ⦃rR : Ring R⦄ (r : R) → Injective ⟦ taylor r ⟧
-    taylor-Injective r = (Injective.iff_map-eq-zero' _).1 (taylor-eq-zero r)
-
-    pub taylor_inj : ⦃rR : Ring R⦄ {r : R} {p q : R [X]} → ⟦ taylor r ⟧ p ≡ ⟦ taylor r ⟧ q ↔ p ≡ q
-    taylor_inj {r} = Injective.eq_iff (taylor-Injective r)
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    pub taylor-mul : (r : R) (p q : R [X]) → ⟦ taylor r ⟧ (p * q) ≡ ⟦ taylor r ⟧ p * ⟦ taylor r ⟧ q
-    unfolding DFunLike.coe taylor C X
-    taylor-mul r p q = simp mul-comp
-
-    pub taylor_alg_hom-map-one : (r : R) → ⟦ taylor r ⟧ 𝟙 ≐ 𝟙
-    unfolding DFunLike.coe C
-    taylor_alg_hom-map-one r = in_eq (taylor-one r)
-
-    -- `taylor` as an `AlgHom` for commutative semirings
-    unfoldable pub taylor_alg_hom : (r : R) → R [X] →ₐ⟨ R ⟩ R [X]
-    taylor_alg_hom r =
-        AlgHom.of_linear_map (taylor r) (taylor_alg_hom-map-one r) (recode (taylor-mul r))
-
-    pub taylor_alg_hom_apply : (r : R) (a : R [X]) → ⟦ taylor_alg_hom r ⟧ a ≡ ⟦ taylor r ⟧ a
-    unfolding AlgHom.of_linear_map DFunLike.coe taylor_alg_hom
-    taylor_alg_hom_apply r a = refl
-
-    pub taylor-pow : (r : R) (f : R [X]) (n : ℕ) → ⟦ taylor r ⟧ (f ^ n) ≡ ⟦ taylor r ⟧ f ^ n
-    unfolding AlgHom.of_linear_map DFunLike.coe taylor_alg_hom
-    taylor-pow r f n = RingHom.map-pow (AlgHom-to_ring_hom (taylor_alg_hom r)) f n
-
-    pub coe-taylor_alg_hom : (r : R) → LinearMap.of_class (taylor_alg_hom r) ≡ taylor r
-    unfolding AlgHom.of_linear_map DFunLike.coe LinearMap.of_class taylor_alg_hom
-    coe-taylor_alg_hom r = refl
-
-    pub taylor-taylor : (f : R [X]) (r s : R) → ⟦ taylor r ⟧ (⟦ taylor s ⟧ f) ≡ ⟦ taylor (r + s) ⟧ f
-    taylor-taylor f r s = rw (taylor_apply s f, taylor_apply r (comp f (𝐗 + 𝐂 s)),
-        taylor_apply (r + s) f, comp_assoc f (𝐗 + 𝐂 s) (𝐗 + 𝐂 r),
-        add-comp {p = 𝐗} {q = 𝐂 s} {r = 𝐗 + 𝐂 r}, X-comp {p = 𝐗 + 𝐂 r},
-        C-comp {a = s} {p = 𝐗 + 𝐂 r}, Root.map-add {F = R →+* R [X]} C r s, add_assoc 𝐗 (𝐂 r) (𝐂 s))
-
-    pub taylor-eval : (r : R) (f : R [X]) (s : R) → eval s (⟦ taylor r ⟧ f) ≡ eval (s + r) f
-    unfolding DFunLike.coe taylor
-    taylor-eval r f s = rw (eval-comp, eval-add {R = R} {p = 𝐗} {q = 𝐂 r} {x = s},
-        eval-X {R = R} {x = s}, eval-C {R = R} {a = r} {x = s})
-
-    pub exists_mul-sq-add_linear_part_eq-eval-add : (p : R [X]) (x y : R)
-        → ∃ λ (c : R). c * y ^ₙ 2 + eval x (derivative· p) * y + eval x p ≡ eval (x + y) p
-    exists_mul-sq-add_linear_part_eq-eval-add p x y = ∣ (c, pf) ∣₁
+    pub iff' : {p : ℤ [X]}
+        → IsUnitTrinomial p
+          ↔ ⟦ coeff (p * mirror p) ⟧
+              ((nat_degree (p * mirror p) + nat_trailing_degree (p * mirror p)) / 2)
+            ≡ # 3
+    unfolding Int.computes
+    iff' {p} =
+        rw (nat_degree-mul-mirror p, nat_trailing_degree-mul-mirror p,
+            ← mul-add 2 (nat_degree p) (nat_trailing_degree p), Nat.mul-div_right _ zero-lt-two,
+            coeff-mul-mirror p)
+          (fw, bw)
       where
-        q : R [X]
-        q = ⟦ taylor x ⟧ p
+        fw : IsUnitTrinomial p → sum p (λ _ x. x ^ₙ 2) ≡ # 3
+        fw hp = obtain («unfold» hp) λ k r. obtain r λ m r. obtain r λ n r. obtain r λ lkm r.
+            obtain r λ lmn r. obtain r λ u r. obtain r λ v r. obtain r λ w e.
+              rw (e, sum_def _ _,
+                  trinomial-support lkm lmn (Units.ne-zero u) (Units.ne-zero v) (Units.ne-zero w),
+                  Finset.sum-insert (
+                    mt Finset.mem-insert.0 (
+                      not-or_intro (ne_of_lt lkm)
+                        (mt Finset.mem-singleton.0 (ne_of_lt (lt_trans lkm lmn))))),
+                  Finset.sum-insert (mt Finset.mem-singleton.0 (ne_of_lt lmn)),
+                  Finset.sum-singleton, trinomial-leading-coeff' lkm lmn,
+                  trinomial_middle_coeff lkm lmn, trinomial_trailing_coeff' lkm lmn,
+                  Int.IsUnit.sq (Units.is_unit u), Int.IsUnit.sq (Units.is_unit v),
+                  Int.IsUnit.sq (Units.is_unit w))
+                refl
 
-        nd : ℕ
-        nd = nat_degree p
+        bw : sum p (λ _ x. x ^ₙ 2) ≡ # 3 → IsUnitTrinomial p
+        bw hp =
+            let h = rw (sum_def p _) at hp in
+            let key : (j : ℕ) → j ∈ support p → ⟦ coeff p ⟧ j ^ₙ 2 ≡ # 1 = λ j hj.
+              Int.sq-eq-one_of_sq-le-three
+                (le_trans (Finset.single-le-sum (λ i _. sq_nonneg (⟦ coeff p ⟧ i)) hj) (le_of_eq h))
+                (mem-support_iff.0 hj) in
+            iff.1
+              (Injective.unfold Nat.cast-Injective _ _ (
+                  sym (Nat.smul-one-eq-cast _)
+                  ∙ sym (Finset.sum-const 𝟙)
+                  ∙ sym (Finset.sum_congr refl key)
+                  ∙ h),
+                λ j hj. IsUnit.of_pow-eq-one (key j hj) two-ne-zero)
 
-        f : ℕ → R
-        f i = ⟦ coeff q ⟧ i * y ^ₙ i
+    pub iff'' :
+        {p q : ℤ [X]} (h : p * mirror p ≡ q * mirror q) → IsUnitTrinomial p ↔ IsUnitTrinomial q
+    iff'' h = simp (iff', h) Iff.rfl
 
-        c : R
-        c = ∑∈ (Finset.range nd) λ i. ⟦ coeff q ⟧ (i + 2) * y ^ₙ i
-
-        sq : y ^ₙ 2 ≡ y * y
-        sq = pow-succ y 1 ∙ ap (◌* y) (pow-succ y 0 ∙ ap (◌* y) (pow-zero y) ∙ one-mul y)
-
-        e1 : eval y q ≡ ∑∈ (Finset.range (nd + 2)) f
-        e1 = eval-eq-sum-range' (rw (nat_degree-taylor p x) (omega nat_arith)) y
-
-        e2 : ∑∈ (Finset.range (nd + 2)) f ≡ ∑∈ (Finset.range nd) (λ k. f (k + 1 + 1)) + f 1 + f 0
-        e2 =
-            Finset.sum-range-succ' f (nd + 1)
-            ∙ ap (◌+ f 0) (Finset.sum-range-succ' (λ k. f (k + 1)) nd)
-
-        hc : c * y ^ₙ 2 ≡ ∑∈ (Finset.range nd) λ k. f (k + 1 + 1)
-        hc =
-            Finset.sum-mul (Finset.range nd) (λ i. ⟦ coeff q ⟧ (i + 2) * y ^ₙ i) (y ^ₙ 2)
-            ∙ Finset.sum_congr refl λ i _.
-              mul_assoc _ _ _
-              ∙ ap (⟦ coeff q ⟧ (i + 2) *◌) (
-                  ap (y ^ₙ i *◌) sq
-                  ∙ sym (mul_assoc _ _ _)
-                  ∙ sym (ap (◌* y) (pow-succ y i))
-                  ∙ sym (pow-succ y (i + 1)))
-
-        h1 : eval x (⟦ derivative {R = R} ⟧ p) * y ≡ f 1
-        h1 =
-            ap₂ ◌*◌ (sym (taylor-coeff-one x p))
-              (sym (pow-succ y 0 ∙ ap (◌* y) (pow-zero y) ∙ one-mul y))
-
-        h0 : eval x p ≡ f 0
-        h0 = sym (ap (⟦ coeff q ⟧ 0 *◌) (pow-zero y) ∙ mul-one _ ∙ taylor-coeff-zero x p)
-
-        pf : c * y ^ₙ 2 + eval x (⟦ derivative {R = R} ⟧ p) * y + eval x p ≡ eval (x + y) p
-        pf =
-            ap₂ ◌+◌ (ap₂ ◌+◌ hc h1) h0
-            ∙ sym e2
-            ∙ sym e1
-            ∙ taylor-eval x p y
-            ∙ ap (λ z. eval z p) (add_comm y x)
-
-    pub eval-add_of_sq-eq-zero : (p : R [X]) (x y : R) (hy : y ^ₙ 2 ≡ 𝟘)
-        → eval (x + y) p ≡ eval x p + eval x (derivative· p) * y
-    eval-add_of_sq-eq-zero p x y hy =
-        obtain (exists_mul-sq-add_linear_part_eq-eval-add p x y)
-          λ _ h. rw (← h, hy) (by_semiring (reify terms) tt)
-
-  pub aeval-add_of_sq-eq-zero {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (p : R [X]) (x y : S) (hy : y ^ₙ 2 ≡ 𝟘)
-      → aeval· (x + y) p ≡ aeval· x p + aeval· x (derivative· p) * y
-  aeval-add_of_sq-eq-zero {R} {S} p x y hy = rw (← eval-map-algebra_map p (x + y),
-      ← eval-map-algebra_map p x, ← eval-map-algebra_map _ x, eval-add_of_sq-eq-zero _ x y hy,
-      derivative-map p (algebra_map R S))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub taylor_equiv-left_inv :
-        (r : R) (P : R [X]) → ⟦ taylor_alg_hom (- r) ⟧ ((taylor_alg_hom r).to_fun P) ≐ P
-    unfolding DFunLike.coe
-    taylor_equiv-left_inv r P =
-        let g : ⟦ taylor_alg_hom (- r) ⟧ (⟦ taylor_alg_hom r ⟧ P) ≡ P =
-          rw (taylor_alg_hom_apply, taylor_alg_hom_apply, taylor_apply, taylor_apply) h in
-        in_eq g
+    pub irreducible_aux1 :
+        {p : ℤ [X]} {k m n : ℕ} (hkm : k < m) (hmn : m < n) (u v w : ℤ ˣ)
+        (hp : p ≡ trinomial k m n u.val v.val w.val)
+        → 𝐂 v.val * (𝐂 u.val * 𝐗 ^ (m + n) + 𝐂 w.val * 𝐗 ^ (n - m + k + n))
+          ≡ of_finsupp (AddMonoidAlgebra.of_coeff
+              (Finsupp.filter (◌∈ᵖ Set.Ioo (k + n) (n + n)) (p * mirror p).to_finsupp.coeff))
+    irreducible_aux1 {p} {k} {m} {n} hkm hmn u v w hp = rw rhs lhs
       where
-        e : comp (X + 𝐂 r) (X + 𝐂 (- r)) ≡ X
-        e =
-            add-comp
-            ∙ ap₂ ◌+◌ X-comp C-comp
-            ∙ ap (λ y. X + y + 𝐂 r) (map-neg {F = R →+* R [X]} C r)
-            ∙ neg-add_cancel_right X (𝐂 r)
+        tri : (i j l : ℕ) (a b c : ℤ)
+            → trinomial i j l a b c ≡ monomial· i a + monomial· j b + monomial· l c
+        tri i j l a b c = simp (trinomial_def, C-mul-X-pow-eq-monomial)
 
-        h : comp (comp P (X + 𝐂 r)) (X + 𝐂 (- r)) ≡ P
-        h = comp_assoc P (X + 𝐂 r) (X + 𝐂 (- r)) ∙ ap (comp P) e ∙ comp-X
+        dist : {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (a b c d e f : R)
+            → (a + b + c) * (d + e + f)
+              ≡ a * d + a * e + a * f + (b * d + b * e + b * f) + (c * d + c * e + c * f)
+        dist a b c d e f = by_ring (reify terms) tt
 
-    pub taylor_equiv-right_inv :
-        (r : R) (P : R [X]) → (taylor_alg_hom r).to_fun (⟦ taylor_alg_hom (- r) ⟧ P) ≐ P
-    unfolding DFunLike.coe
-    taylor_equiv-right_inv r P =
-        let g : ⟦ taylor_alg_hom r ⟧ (⟦ taylor_alg_hom (- r) ⟧ P) ≡ P =
-          rw (taylor_alg_hom_apply, taylor_alg_hom_apply, taylor_apply, taylor_apply) h in
-        in_eq g
+        d2 : (a b : ℤ [X]) → (a + b).to_finsupp.coeff ≡ a.to_finsupp.coeff + b.to_finsupp.coeff
+        d2 a b = rw (to_finsupp-add a b, AddMonoidAlgebra.coeff-add)
+
+        d1 : {i j : ℕ} {a b : ℤ}
+            → (monomial· i a * monomial· j b).to_finsupp.coeff ≡ Finsupp.single (i + j) (a * b)
+        d1 {i} {j} {a} {b} =
+            rw (monomial-mul-monomial i j a b, to_finsupp-monomial, AddMonoidAlgebra.coeff-single)
+
+        -- one row of the product's expansion
+        row : {i j l o : ℕ} {a b c d : ℤ}
+            → (monomial· i a * monomial· j b
+                + monomial· i a * monomial· l c
+                + monomial· i a * monomial· o d).to_finsupp.coeff
+              ≡ Finsupp.single (i + j) (a * b)
+                + Finsupp.single (i + l) (a * c)
+                + Finsupp.single (i + o) (a * d)
+        row = d2 _ _ ∙ ap₂ ◌+◌ (d2 _ _ ∙ ap₂ ◌+◌ d1 d1) d1
+
+        hF :
+            (p * mirror p).to_finsupp.coeff
+            ≡ Finsupp.single (k + k) (u.val * w.val)
+              + Finsupp.single (k + (n - m + k)) (u.val * v.val)
+              + Finsupp.single (k + n) (u.val * u.val)
+              + (Finsupp.single (m + k) (v.val * w.val)
+                  + Finsupp.single (m + (n - m + k)) (v.val * v.val)
+                  + Finsupp.single (m + n) (v.val * u.val))
+              + (Finsupp.single (n + k) (w.val * w.val)
+                  + Finsupp.single (n + (n - m + k)) (w.val * v.val)
+                  + Finsupp.single (n + n) (w.val * u.val))
+        hF =
+            ap (λ q. q.to_finsupp.coeff)
+              (ap₂ ◌*◌ (hp ∙ tri _ _ _ _ _ _) (
+                  ap mirror hp
+                  ∙ trinomial-mirror hkm hmn (Units.ne-zero u) (Units.ne-zero w)
+                  ∙ tri _ _ _ _ _ _)
+                ∙ dist _ _ _ _ _ _)
+            ∙ d2 _ _
+            ∙ ap₂ ◌+◌ (d2 _ _ ∙ ap₂ ◌+◌ row row) row
+
+        nz : (x : ℕ) {b : ℤ}
+            → (k + n < x → x < n + n → ⊥)
+            → Finsupp.filter (◌∈ᵖ Set.Ioo (k + n) (n + n)) (Finsupp.single x b) ≡ 𝟘
+        nz x c = Finsupp.filter-single_of_neg _ λ h. c (Set.mem-Ioo.0 h).0 (Set.mem-Ioo.0 h).1
+
+        ps : (x : ℕ) {b : ℤ}
+            → k + n < x
+            → x < n + n
+            → Finsupp.filter (◌∈ᵖ Set.Ioo (k + n) (n + n)) (Finsupp.single x b) ≡ Finsupp.single x b
+        ps x h1 h2 = Finsupp.filter-single_of_pos _ (Set.mem-Ioo.1 (h1, h2))
+
+        rhs :
+            Finsupp.filter (◌∈ᵖ Set.Ioo (k + n) (n + n)) (p * mirror p).to_finsupp.coeff
+            ≡ Finsupp.single (m + n) (v.val * u.val)
+              + Finsupp.single (n + (n - m + k)) (w.val * v.val)
+        rhs = rw hF (
+            simp Finsupp.filter-add (
+              rw (nz (k + k) λ a b. omega nat_arith, nz (k + (n - m + k)) λ a b. omega nat_arith,
+                  nz (k + n) λ a b. omega nat_arith, nz (m + k) λ a b. omega nat_arith,
+                  nz (m + (n - m + k)) λ a b. omega nat_arith, nz (n + k) λ a b. omega nat_arith,
+                  nz (n + n) λ a b. omega nat_arith, ps (m + n) (omega nat_arith) (omega nat_arith),
+                  ps (n + (n - m + k)) (omega nat_arith) (omega nat_arith))
+                (simp (add-zero {M = ℕ →₀ ℤ}, zero-add {M = ℕ →₀ ℤ}))))
+
+        lhs :
+            𝐂 v.val * (𝐂 u.val * 𝐗 ^ (m + n) + 𝐂 w.val * 𝐗 ^ (n - m + k + n))
+            ≡ of_finsupp (AddMonoidAlgebra.of_coeff (
+                Finsupp.single (m + n) (v.val * u.val)
+                + Finsupp.single (n + (n - m + k)) (w.val * v.val)))
+        lhs =
+            ap (𝐂 v.val *◌) (ap₂ ◌+◌ C-mul-X-pow-eq-monomial C-mul-X-pow-eq-monomial)
+            ∙ mul-add _ _ _
+            ∙ ap₂ ◌+◌ C-mul-monomial
+                (C-mul-monomial ∙ ap₂ monomial· (add_comm (n - m + k) n) (mul_comm v.val w.val))
+            ∙ ap₂ ◌+◌ (sym (of_finsupp-single _ _)) (sym (of_finsupp-single _ _))
+            ∙ sym of_finsupp-add
+            ∙ ap of_finsupp (
+                sym (
+                  AddMonoidAlgebra.of_coeff-add _ _
+                  ∙ ap₂ ◌+◌ (AddMonoidAlgebra.of_coeff-single _ _)
+                      (AddMonoidAlgebra.of_coeff-single _ _)))
+
+    pub irreducible_aux2 :
+        {p q : ℤ [X]} {k m m' n : ℕ} (hkm : k < m) (hmn : m < n) (hkm' : k < m') (hmn' : m' < n)
+        (u v w : ℤ ˣ) (hp : p ≡ trinomial k m n u.val v.val w.val)
+        (hq : q ≡ trinomial k m' n u.val v.val w.val) (h : p * mirror p ≡ q * mirror q)
+        → q ≡ p ∨₁ q ≡ mirror p
+    irreducible_aux2 {p} {k} {n} hkm hmn hkm' hmn' u v w hp hq h =
+        or_elim
+          (simp
+            (add_left_inj
+                ⦃rcaG = is_right_cancel_add_of_add_right_reflect_le
+                  ⦃arrlα = add_right_reflect_le_of_add_left_reflect_le ℕ
+                    ⦃alrlN = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt ℕ
+                      ⦃lcaN = AddLeftCancelMonoid.to_add_left_cancel_semigroup.to_is_left_cancel_add⦄⦄⦄⦄
+                _,
+              Units.val_inj, ∨_congr)
+            at
+            ((binomial-eq-binomial (Units.ne-zero u) (Units.ne-zero w)).0 (
+              (IsUnit.mul_right_inj (IsUnit-C.1 (Units.is_unit v))).0 (
+                irreducible_aux1 hkm hmn u v w hp
+                ∙ ap
+                    (λ p. of_finsupp (AddMonoidAlgebra.of_coeff
+                        (Finsupp.filter (◌∈ᵖ Set.Ioo (k + n) (n + n)) p.to_finsupp.coeff)))
+                    h
+                ∙ sym (irreducible_aux1 hkm' hmn' u v w hq)))))
+          (λ (e, _). or_inl ((rw (← e) at hq) ∙ sym hp))
+          λ h.
+            or_elim h
+              (λ (e, r). or_inr (
+                (rw (← e) at hq)
+                ∙ mirror-eq_iff.0 (sym (
+                    rw (← trinomial-mirror hkm' hmn' (Units.ne-zero u) (Units.ne-zero u)) at
+                      (rw (← e, r.0) at hp)))))
+              λ (_, (hm, hm')). dec (
+                by_cases_on (◌&◌ hmn hmn') (reify atomₛ)
+                  (grind only (int_arith, atoms, out_eq, hp, hq, hm, hm')))
+
+    pub irreducible_aux3 :
+        {p q : ℤ [X]} {k m m' n : ℕ} (hkm : k < m) (hmn : m < n) (hkm' : k < m') (hmn' : m' < n)
+        (u v w x z : ℤ ˣ) (hp : p ≡ trinomial k m n u.val v.val w.val)
+        (hq : q ≡ trinomial k m' n x.val v.val z.val) (h : p * mirror p ≡ q * mirror q)
+        → q ≡ p ∨₁ q ≡ mirror p
+    unfolding trinomial
+    irreducible_aux3 {p} {q} {k} {m} {m'} {n} hkm hmn hkm' hmn' u v w x z hp hq h =
+        let hmul : w.val * u.val ≡ z.val * x.val =
+          rw (leading_coeff-mul p (mirror p), leading_coeff-mul q (mirror q),
+              mirror-leading_coeff p, mirror-leading_coeff q, hp, hq,
+              trinomial-leading_coeff hkm hmn (Units.ne-zero w),
+              trinomial-leading_coeff hkm' hmn' (Units.ne-zero z),
+              trinomial-trailing_coeff hkm hmn (Units.ne-zero u),
+              trinomial-trailing_coeff hkm' hmn' (Units.ne-zero x))
+            at (ap leading_coeff h) in
+        let hadd : (u.val + v.val + w.val) * (u.val + v.val + w.val)
+            ≡ (x.val + v.val + z.val) * (x.val + v.val + z.val) =
+          rw (eval-mul, eval-mul, mirror-eval-one p, mirror-eval-one q, hp, hq,
+              ev k m n u.val v.val w.val, ev k m' n x.val v.val z.val)
+            at (ap (eval 𝟙) h) in
+        let key2 = aux u.val v.val w.val x.val z.val hadd (usq u) (usq w) (usq x) (usq z) hmul in
+        let ne : # 2 * v.val ≢ 𝟘 = mul-ne-zero two-ne-zero (Units.ne-zero v) in
+        let key : w.val + u.val ≡ z.val + x.val = (mul_right_inj' ne).0 key2 in
+        or_elim
+          ((Int.IsUnit.add-IsUnit-eq-IsUnit-add-IsUnit (Units.is_unit w) (Units.is_unit u)
+              (Units.is_unit z) (Units.is_unit x)).0
+            key)
+          (λ (e1, e2). irreducible_aux2 hkm hmn hkm' hmn' u v w hp (rw (← e1, ← e2) at hq) h)
+          λ (e1, e2).
+            let hq2 : mirror q ≡ trinomial k (n - m' + k) n u.val v.val w.val =
+              ap mirror (rw (← e1, ← e2) at hq)
+              ∙ trinomial-mirror hkm' hmn' (Units.ne-zero w) (Units.ne-zero u) in
+            let h2 : p * mirror p ≡ mirror q * mirror (mirror q) =
+              h ∙ mul_comm q (mirror q) ∙ ap (mirror q *◌) (sym (mirror-mirror q)) in
+            let l1 : k < n - m' + k = omega nat_arith in
+            let l2 : n - m' + k < n = omega nat_arith in
+            or_elim (irreducible_aux2 hkm hmn l1 l2 u v w hp hq2 h2)
+              (λ e. or_inr (mirror-eq_iff.0 e)) λ e. or_inl (mirror_inj.0 e)
       where
-        h : comp (comp P (X + 𝐂 (- r))) (X + 𝐂 r) ≡ P
-        h =
-            comp_assoc P (X + 𝐂 (- r)) (X + 𝐂 r)
-            ∙ ap (comp P) (
-                add-comp
-                ∙ ap₂ ◌+◌ X-comp (C-comp ∙ map-neg {F = R →+* R [X]} C r)
-                ∙ add-neg_cancel_right X (𝐂 r))
-            ∙ comp-X
+        evm : (a : ℤ) (j : ℕ) → eval 𝟙 (𝐂 a * 𝐗 ^ j) ≡ a
+        evm a j = eval-C-mul ∙ ap (a *◌) (eval-X-pow j ∙ one-pow j) ∙ mul-one a
 
-    -- `taylor` as an `AlgEquiv` for commutative rings.
-    unfoldable pub taylor_equiv : (r : R) → R [X] ≃ₐ⟨ R ⟩ R [X]
-    taylor_equiv r =
-        let x : R [X] →ₐ⟨ R ⟩ R [X] = taylor_alg_hom r in
-        record {
-          to_equiv =
-              Equiv.mk x.to_fun ⟦ taylor_alg_hom (- r) ⟧ (in_all (taylor_equiv-left_inv r))
-                (in_all (taylor_equiv-right_inv r));
-          map_mul'' = x.map_mul'';
-          map_add'' = x.map_add'';
-          commutes'' = enc (AlgHom.commutes' x);
-        }
+        ev : (k₁ m₁ n₁ : ℕ) (a b c : ℤ) → eval 𝟙 (trinomial k₁ m₁ n₁ a b c) ≡ a + b + c
+        ev k₁ m₁ n₁ a b c =
+            let g : eval 𝟙 (𝐂 a * 𝐗 ^ k₁ + 𝐂 b * 𝐗 ^ m₁ + 𝐂 c * 𝐗 ^ n₁) ≡ a + b + c =
+              eval-add ∙ ap₂ ◌+◌ (eval-add ∙ ap₂ ◌+◌ (evm a k₁) (evm b m₁)) (evm c n₁) in
+            g
 
-    pub to_alg_hom-taylor_equiv : (r : R) → AlgEquiv.to_alg_hom (taylor_equiv r) ≡ taylor_alg_hom r
-    unfolding AlgEquiv.to_alg_hom DFunLike.coe taylor_equiv
-    to_alg_hom-taylor_equiv r = refl
+        usq : (y : ℤ ˣ) → y.val * y.val ≡ 𝟙
+        usq y =
+            sym (Units.val-mul y y)
+            ∙ ap (λ t. t.val) (sym (sq ⦃mM = Units.monoid⦄ y) ∙ Int.Units-sq y)
+            ∙ Units.val-one
 
-    pub coe-taylor_equiv :
-        (r : R) → (AlgEquiv.to_linear_equiv (taylor_equiv r)).to_linear_map ≡ taylor r
-    unfolding AlgEquiv.to_linear_equiv AlgHom.of_linear_map DFunLike.coe taylor_alg_hom taylor_equiv
-    coe-taylor_equiv r = refl
+        aux : (a b c d e : ℤ)
+            → (a + b + c) * (a + b + c) ≡ (d + b + e) * (d + b + e)
+            → a * a ≡ 𝟙
+            → c * c ≡ 𝟙
+            → d * d ≡ 𝟙
+            → e * e ≡ 𝟙
+            → c * a ≡ e * d
+            → # 2 * b * (c + a) ≡ # 2 * b * (e + d)
+        aux a b c d e h0 ha hc hd he hm =
+            let s : # 2 * b * (c + a)
+                ≡ (a + b + c) * (a + b + c) - b * b - a * a - c * c - # 2 * (c * a) =
+              by_ring (reify terms) tt in
+            let t : # 2 * b * (e + d)
+                ≡ (d + b + e) * (d + b + e) - b * b - d * d - e * e - # 2 * (e * d) =
+              by_ring (reify terms) tt in
+            let mid : (a + b + c) * (a + b + c) - b * b - a * a - c * c - # 2 * (c * a)
+                ≡ (d + b + e) * (d + b + e) - b * b - d * d - e * e - # 2 * (e * d) =
+              rw (h0, ha, hc, hd, he, hm) in
+            s ∙ mid ∙ sym t
 
-    pub taylor_equiv_symm : (r : R) → AlgEquiv.symm (taylor_equiv r) ≡ taylor_equiv (- r)
-    unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm taylor_alg_hom taylor_equiv RingEquiv.symm
-    taylor_equiv_symm r = AlgEquiv.ext λ _. refl
+    mod _ {p : ℤ [X]} (hp : IsUnitTrinomial p) where
+      pub Irreducible-of_coprime : (h : IsRelPrime p (mirror p)) → Root.Irreducible p
+      Irreducible-of_coprime h =
+          Polynomial.Irreducible.of_mirror (not-IsUnit hp)
+            (λ q hpq. obtain («unfold» hp) λ k h1. obtain h1 λ m h2. obtain h2 λ n h3.
+              obtain h3 λ lkm h4. obtain h4 λ lmn h5. obtain h5 λ u h6. obtain h6 λ v h7.
+                obtain h7 λ w e. obtain («unfold» ((iff'' hpq).0 hp)) λ k' g1. obtain g1 λ m' g2.
+                  obtain g2 λ n' g3. obtain g3 λ lkm' g4. obtain g4 λ lmn' g5. obtain g5 λ x g6.
+                    obtain g6 λ y g7. obtain g7 λ z f.
+                      let hk : k ≡ k' = Nat.eq_of_mul-eq-mul_left {n = 2} (omega nat_arith) (
+                        rw
+                          (← trinomial-nat_trailing_degree {v = v.val} {w = w.val} lkm lmn
+                              (Units.ne-zero u),
+                            ← e, ← nat_trailing_degree-mul-mirror p, hpq,
+                            nat_trailing_degree-mul-mirror q, f,
+                            trinomial-nat_trailing_degree lkm' lmn' (Units.ne-zero x))) in
+                      let hn : n ≡ n' = Nat.eq_of_mul-eq-mul_left {n = 2} (omega nat_arith) (
+                        rw
+                          (← trinomial-nat_degree {u = u.val} {v = v.val} lkm lmn (Units.ne-zero w),
+                            ← e, ← nat_degree-mul-mirror p, hpq, nat_degree-mul-mirror q, f,
+                            trinomial-nat_degree lkm' lmn' (Units.ne-zero z))) in
+                      let F = rw (← hk, ← hn) at f in
+                      let l1 = rw (← hk) at lkm' in
+                      let l2 = rw (← hn) at lmn' in
+                      or_elim
+                        (eq-or-eq-neg_of_sq-eq-sq y.val v.val
+                          (Int.IsUnit.sq (Units.is_unit y) ∙ sym (Int.IsUnit.sq (Units.is_unit v))))
+                        (λ h1.
+                          or_elim (irreducible_aux3 lkm lmn l1 l2 u v w x z e (rw h1 at F) hpq)
+                            or_inl λ h2. or_inr (or_inr (or_inl h2)))
+                        λ h1.
+                          or_elim
+                            (irreducible_aux3 lkm lmn l1 l2 (- u) (- v) (- w) x z
+                              (ap (λ r. - r) e ∙ nt k m n u v w) (rw (h1, ← Units.val-neg v) at F)
+                              (ap (λ r. - p * r) (mirror-neg p) ∙ neg-mul-neg p _ ∙ hpq))
+                            (λ h2. or_inr (or_inl h2))
+                            λ h2. or_inr (or_inr (or_inr (h2 ∙ mirror-neg p))))
+            h
+        where
+          t1 : (a : ℤ ˣ) (j : ℕ) → - (𝐂 a.val * 𝐗 ^ j) ≡ 𝐂 (- a).val * 𝐗 ^ j
+          t1 a j =
+              sym (neg-mul (𝐂 a.val) (𝐗 ^ j))
+              ∙ ap (λ r. r * 𝐗 ^ j) (sym C-neg ∙ ap (λ t. 𝐂 t) (sym (Units.val-neg a)))
 
-    pub taylor-eval-sub : (r : R) (f : R [X]) (s : R) → eval (s - r) (⟦ taylor r ⟧ f) ≡ eval s f
-    taylor-eval-sub r f s = simp (taylor-eval, sub-add_cancel {G = R})
+          nt : (k m n : ℕ) (a b c : ℤ ˣ)
+              → - trinomial k m n a.val b.val c.val ≡ trinomial k m n (- a).val (- b).val (- c).val
+          nt k m n a b c =
+              ap (λ r. - r) (trinomial_def k m n a.val b.val c.val)
+              ∙ neg-add (𝐂 a.val * 𝐗 ^ k + 𝐂 b.val * 𝐗 ^ m) (𝐂 c.val * 𝐗 ^ n)
+              ∙ ap₂ (λ s t. s + t)
+                  (neg-add (𝐂 a.val * 𝐗 ^ k) (𝐂 b.val * 𝐗 ^ m)
+                    ∙ ap₂ (λ s t. s + t) (t1 a k) (t1 b m))
+                  (t1 c n)
+              ∙ sym (trinomial_def k m n (- a).val (- b).val (- c).val)
 
-    -- Taylor's formula.
-    pub sum-taylor-eq : (f : R [X]) (r : R) → sum (⟦ taylor r ⟧ f) (λ i a. 𝐂 a * (𝐗 - 𝐂 r) ^ i) ≡ f
-    sum-taylor-eq f r =
-        let e : X + 𝐂 (- r) ≡ X - 𝐂 r = ap (λ y. X + y) C-neg ∙ sym (sub-eq-add-neg X (𝐂 r)) in
-        sym comp-eq-sum_left
-        ∙ ap (comp (⟦ taylor r ⟧ f)) (sym e)
-        ∙ sym (taylor_apply (- r) (⟦ taylor r ⟧ f))
-        ∙ taylor-taylor f (- r) r
-        ∙ rw (neg-add_cancel r) (taylor-zero f)
-
--- ── rulesets
-pub ruleset simps = (Polynomial.taylor-coeff-one, Polynomial.taylor-zero',
-    Polynomial.coeff-taylor-nat_degree, Polynomial.taylor-C, Polynomial.taylor-one,
-    Polynomial.taylor-mul, Polynomial.taylor_alg_hom_apply, Polynomial.taylor-X,
-    Polynomial.coe-taylor_alg_hom, Polynomial.taylor-X-pow, Polynomial.taylor-monomial,
-    Polynomial.nat_degree-taylor, Polynomial.leading_coeff-taylor, Polynomial.taylor-eq-zero,
-    Polynomial.coe-taylor_equiv, Polynomial.taylor-pow, Polynomial.to_alg_hom-taylor_equiv,
-    Polynomial.taylor-coeff-zero, Polynomial.map-taylor, Polynomial.degree-taylor,
-    Polynomial.taylor_inj, Polynomial.taylor_equiv_symm)
+      -- A unit trinomial is irreducible if it is coprime with its mirror
+      pub Irreducible-of_IsCoprime : (h : IsCoprime p (mirror p)) → Root.Irreducible p
+      Irreducible-of_IsCoprime h =
+          Irreducible-of_coprime (IsRelPrime.fold λ _. IsCoprime.IsUnit-of_dvd' h)

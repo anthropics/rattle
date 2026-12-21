@@ -1,242 +1,348 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Writing a variant's tag.
+-- Values, their types and their bytes.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Instructions use Bits16, Bits32, Bits64, Bits8, Width
-from Rattle.assembler.specs.Lemmas.Bytes use stored_writes
-from Rattle.assembler.specs.Machine use byte_count, stored
-from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Values use word_bytes-stored
+from Prim.Native.Nat use ℕ, ◌*◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.x64_refinement.specs.Convention use Holds, type_of, word_passing
+from Rattle.x64_refinement.specs.Lemmas.Values use own_layout, size_of_layout, value_size
+from RattleDenotation.Context use Context, concrete, has_type
+from RattleFunction.Agreement use Encodes
+from RattleFunction.Processor use Encoding
 from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Bytes use Range
-from RattleLanguage.Layout use Layout, is_vector, layout_within
-from RattleLanguage.Layout.Rules use Arrangement
-from RattleLanguage.Layout.Shapes use Shape, array_shape, tag_of_variant
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Layout use Layout, if_small, is_vector, layout_of, layout_within, shape_of
+from RattleLanguage.Layout.Shapes use aggregate_layout, array_shape, encode_variant
 from RattleLanguage.Options use bind, is_some, only_if
-from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Proofs.Bytes use same_type_iff
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Ty
+use RattleLanguage.Target as Target
 from RattleLanguage.Target use x86_64
 from RattleLanguage.Types use Concrete, Declarations, array_of, simd_of
-from RattleMini.Layouts use arrangement
-from RattleMini.Objects use object, plus, set_tag, size, width_for, write_tag
-from RattleMini.Words use Command, Word, number, skip, store
-from RattleMiniProof.Encodings.Arrangement use tag_fits, tag_for-shape, tag_is_inside, tag_of_shape
-from RattleMiniProof.Encodings.Shapes use tag_bytes, tag_for
-from RattleMiniProof.Machine.Meaning use AllIn, CanCompute, CanRun, after, value
-from RattleMiniProof.Machine.Scene use CanRunIn, Is, Scene, after_in
-from RattleMiniProof.Objects.Addresses use plus_is
-from RattleMiniProof.Objects.Layouts use arrangement_found, is_type_size, size_found
-from native.Bool use eqb
+from RattleLanguage.Value use Pointer, Provenance, Value, Values, aggregate, has_nan, ptr, to_values
+from RattleMemory.Memory use Memory
+from RattleMini.Objects use size
+use RattleMiniProof.Encodings.Arrangement
+from RattleMiniProof.Encodings.Encodings use field_encodes, from_values-to_values
+from RattleMiniProof.Encodings.Laws use holds_of_decode, nans_are_unused
+from RattleMiniProof.Encodings.Parts use of_same_type, the_value
+from RattleMiniProof.Encodings.Shapes use field_at
+from RattleMiniProof.Objects.Claims use IsOf
+from RattleMiniProof.Objects.Layouts use is_type_size
+from native.Bool use ltb
 from native.List use get_elem?
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Bool use cond, true
+from std.List use List
+from std.Logic use inl, inr
+from std.Option use none, some
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
-pub record IsTagged (scene : Scene) (command : Command) (start : ℕ) (part : Range) (tag : Option ℕ)
-    : Type 0 where
-  pub can_run : CanRunIn scene command
-  pub keeps : (address : ℕ)
-      → (tag ≡ none) ⊎ (address < start + part.start) ⊎ (start + part.start + part.size ≤ address)
-      → after_in scene command address ≡ scene.bytes address
-  pub has_tag : (n i : ℕ)
-      → tag ≡ some n
-      → i < part.size
-      → after_in scene command (start + (part.start + i)) ≡ word_bytes n i
-  pub are_bytes : (address : ℕ) → after_in scene command address < 256
+pub encoding_of : (declarations : Declarations) (value : Value) (ty : Concrete)
+    → IsOf declarations value ty
+    → (layout : Layout) × (bytes : Bytes) × (layout_of declarations ty ≡ some layout)
+      × (layout.encode 0 value ≡ some bytes)
+encoding_of declarations value ty is_typed =
+    let (bytes, found) =
+      the_value (bind (layout_of declarations ty) λ layout. layout.encode 0 value) is_typed in
+    let (layout, has_layout, encodes) = bind_found (layout_of declarations ty) _ found in
+    (layout, bytes, has_layout, encodes)
 
-pub stored_are_bytes : (count address word : ℕ) (bytes : ℕ → ℕ)
-    → ((a : ℕ) → bytes a < 256)
-    → (a : ℕ) → stored count address word bytes a < 256
-unfolding stored
-stored_are_bytes zero _ _ _ are_bytes a = are_bytes a
-stored_are_bytes (suc count) address word bytes are_bytes a =
-    let later =
-      stored_are_bytes count (address + 1) (Prim.Native.Nat.◌/◌ word 256) bytes are_bytes a in
-    by_test (eqb a address) (λ same. rw same omega) λ differs. rw differs later
+pub is_of_encoded :
+    (declarations : Declarations) (value : Value) (ty : Concrete) (layout : Layout) (bytes : Bytes)
+    → layout_of declarations ty ≡ some layout
+    → layout.encode 0 value ≡ some bytes
+    → IsOf declarations value ty
+is_of_encoded _ value _ _ _ has_layout encodes =
+    ap (λ found. is_some (bind found λ (it : Layout). it.encode 0 value)) has_layout
+    ∙ ap is_some encodes
 
-width_found : (n : ℕ) (w : Width) → width_for n ≡ some w → byte_count w ≡ n
-width_found n w found =
-    by_test (eqb n 8)
-      (λ is. let same : Bits64 ≡ w = cc only (rw is at found) in rw (← same) (grind_qf only is))
-      λ not_8.
-        by_test (eqb n 1)
-          (λ is.
-            let same : Bits8 ≡ w = cc only (rw (not_8, is) at found) in
-            rw (← same) (grind_qf only is))
-          λ not_1.
-            by_test (eqb n 4)
-              (λ is.
-                let same : Bits32 ≡ w = cc only (rw (not_8, not_1, is) at found) in
-                rw (← same) (grind_qf only is))
-              λ not_4.
-                by_test (eqb n 2)
-                  (λ is.
-                    let same : Bits16 ≡ w = cc only (rw (not_8, not_1, not_4, is) at found) in
-                    rw (← same) (grind_qf only is))
-                  λ not_2. absurd (cc only (rw (not_8, not_1, not_4, not_2) at found))
+-- An array or a vector, by its lanes' layout.
+record Lanes (declarations : Declarations) (lane : Concrete) (count : ℕ) (ty : Concrete)
+    (layout : Layout) : Type 0 where
+  inner : Layout
+  align : ℕ
+  has_inner : layout_within declarations declarations.limits.max_type_depth lane ≡ some inner
+  is_layout :
+      aggregate_layout declarations.target ty (record (array_shape inner count) { align = align })
+      ≡ layout
 
-fits_word : (w : Width) (n : ℕ) → n < 256 ^ byte_count w → n < 2 ^ 64
-fits_word Bits8 _ small = omega only small
-fits_word Bits16 _ small = omega only small
-fits_word Bits32 _ small = omega only small
-fits_word Bits64 _ small = omega only small
+mod _ (declarations : Declarations) (lane : Concrete) (count : ℕ) (layout : Layout) where
+  lanes_of_array :
+      layout_of declarations (array_of lane count) ≡ some layout
+      → Lanes declarations lane count (array_of lane count) layout
+  lanes_of_array has_layout =
+      let ty = array_of lane count in
+      let (shape, is_small, is_aggregate) =
+        bind_found (bind (shape_of declarations ty) (if_small declarations)) _ has_layout in
+      let (found, has_shape, passes) =
+        bind_found (shape_of declarations ty) (if_small declarations) is_small in
+      let (inner, has_inner, is_found) =
+        bind_found (layout_within declarations declarations.limits.max_type_depth lane) _
+          has_shape in
+      let is_shape : array_shape inner count ≡ found = cc only is_found in
+      let is_built : aggregate_layout declarations.target ty shape ≡ layout =
+        cc only is_aggregate in
+      record {
+        inner = inner;
+        align = inner.align;
+        has_inner = has_inner;
+        is_layout =
+            ap (aggregate_layout declarations.target ty)
+              (is_shape ∙ (only_if_found _ found passes).1)
+            ∙ is_built;
+      }
 
-skips : (scene : Scene) (start : ℕ) (part : Range) (tag : Option ℕ)
-    → (tag ≡ none) ⊎ (part.size ≡ 0)
-    → IsTagged scene skip start part tag
-unfolding CanRun after
-skips scene _ _ _ nothing = record {
-  can_run = tt;
-  keeps = λ _ _. refl;
-  has_tag = λ _ _ is_tag inside. elim nothing [
-    | inl no_tag ↦ absurd (cc only (no_tag, is_tag))
-    | inr empty ↦ absurd (omega only (empty, inside))
-  ];
-  are_bytes = scene.are_bytes;
-}
+  lanes_of_vector :
+      layout_of declarations (simd_of lane count) ≡ some layout
+      → Lanes declarations lane count (simd_of lane count) layout
+  lanes_of_vector has_layout =
+      let ty = simd_of lane count in
+      let within = layout_within declarations declarations.limits.max_type_depth in
+      let (shape, is_small, is_aggregate) =
+        bind_found (bind (shape_of declarations ty) (if_small declarations)) _ has_layout in
+      let (found, has_shape, passes) =
+        bind_found (shape_of declarations ty) (if_small declarations) is_small in
+      let (inner, is_inner, is_found) =
+        bind_found (bind (only_if (is_vector lane count) lane) within) _ has_shape in
+      let (same, is_same, has_inner) =
+        bind_found (only_if (is_vector lane count) lane) _ is_inner in
+      let is_shape : record (array_shape inner count) { align = count * inner.size } ≡ found =
+        cc only is_found in
+      let is_built : aggregate_layout declarations.target ty shape ≡ layout =
+        cc only is_aggregate in
+      record {
+        inner = inner;
+        align = count * inner.size;
+        has_inner = ap within (only_if_found _ lane is_same).1 ∙ has_inner;
+        is_layout =
+            ap (aggregate_layout declarations.target ty)
+              (is_shape ∙ (only_if_found _ found passes).1)
+            ∙ is_built;
+      }
 
-stores : (scene : Scene) (w : Width) (to : Word) (start n : ℕ) (part : Range)
-    → byte_count w ≡ part.size
-    → n < 2 ^ 64
-    → Is scene to (start + part.start)
-    → AllIn scene.rights.may_write (start + part.start) part.size
-    → IsTagged scene (store w to (number n)) start part (some n)
-unfolding CanRun CanCompute after value
-stores scene w to start n part has_width small is_at may_write =
-    let is_word : value scene.frame scene.bytes (number n) ≡ n = omega only small in
-    let is_after : after_in scene (store w to (number n))
-        ≡ stored part.size (start + part.start) n scene.bytes =
-      λ i. stored (has_width i) (is_at.has_value i) (is_word i) scene.bytes in
+same_lanes :
+    (declarations : Declarations) (Stands : Encoding) (lane : Concrete) (count : ℕ)
+    (old new : Concrete) (layout : Layout) (values : Values) (actual : ℕ → ℕ)
+    (holds : Holds declarations Stands (aggregate old 0 values) actual)
+    → layout_of declarations new ≡ some layout
+    → Lanes declarations lane count old holds.layout
+    → Lanes declarations lane count new layout
+    → Holds declarations Stands (aggregate new 0 values) actual
+same_lanes declarations _ _ count old new layout values _ holds has_layout before later =
+    let same : before.inner ≡ later.inner = cc only (sym before.has_inner ∙ later.has_inner) in
+    let fields = λ (inner : Layout).
+      encode_variant declarations.target old (array_shape inner count) holds.nans 0 values in
+    let encodes : fields before.inner ≡ some holds.bytes =
+      (of_same_type old old _ holds.bytes (
+        ap (λ (it : Layout). it.encode holds.nans (aggregate old 0 values)) before.is_layout
+        ∙ holds.encodes)).1 in
+    let sizes : layout.size ≡ holds.layout.size =
+      ap (λ (it : Layout). it.size) (sym later.is_layout)
+      ∙ ap (λ (it : Layout). count * it.size) (sym same)
+      ∙ ap (λ (it : Layout). it.size) before.is_layout in
     record {
-      can_run = (is_at.can_compute, tt, rw (is_at.has_value, has_width) may_write);
-      keeps = λ address outside.
-          (λ i. is_after i address)
-          ∙ (stored_writes part.size (start + part.start) n scene.bytes).keeps address
-              (elim outside [ inl never ↦ absurd (cc only never) | inr apart ↦ apart ]);
-      has_tag = λ m i same inside.
-          let is_n : n ≡ m = cc only same in
-          let place : start + (part.start + i) ≡ start + part.start + i = omega only in
-          (λ j. is_after j (place j))
-          ∙ word_bytes-stored part.size (start + part.start) n i scene.bytes inside
-          ∙ ap (λ it. word_bytes it i) is_n;
-      are_bytes = λ address.
-          subst⁻¹ (λ (bytes : ℕ → ℕ). bytes address < 256) is_after
-            (stored_are_bytes part.size (start + part.start) n scene.bytes scene.are_bytes address);
+      layout = layout;
+      nans = holds.nans;
+      bytes = holds.bytes;
+      has_layout = has_layout;
+      encodes =
+          ap (λ (it : Layout). it.encode holds.nans (aggregate new 0 values)) (sym later.is_layout)
+          ∙ ap (λ test. cond test (fields later.inner) none) ((same_type_iff new new).1 λ _. new)
+          ∙ ap fields (sym same)
+          ∙ encodes;
+      each = λ i inside. holds.each i (omega only (inside, sizes));
     }
 
-writes_tag :
-    (scene : Scene) (shape : Arrangement) (address : Word) (start : ℕ) (tag : Option ℕ)
-    (command : Command)
-    → write_tag shape address tag ≡ some command
-    → ((n : ℕ) → tag ≡ some n → n < 256 ^ shape.tag.size)
-    → start + shape.tag.start + shape.tag.size < 2 ^ 64
-    → Is scene address start
-    → AllIn scene.rights.may_write (start + shape.tag.start) shape.tag.size
-    → IsTagged scene command start shape.tag tag
-writes_tag scene shape _ start none command found _ _ _ _ =
-    let same : skip ≡ command = cc only found in
-    subst (λ it. IsTagged scene it start shape.tag none) same
-      (skips scene start shape.tag none (inl refl))
-writes_tag scene shape address start (some n) command found small is_low is_at may_write =
-    by_size shape.tag.size refl found
-  where
-    by_size : (bytes : ℕ)
-        → shape.tag.size ≡ bytes
-        → (elim bytes as (λ _. Option Command) [
-          | zero ↦ some skip
-          | suc k ↦
-              bind (width_for (suc k)) λ w. some (store w (plus address shape.tag.start) (number n))
-        ])
-          ≡ some command
-        → IsTagged scene command start shape.tag (some n)
-    by_size zero empty own =
-        let same : skip ≡ command = cc only own in
-        subst (λ it. IsTagged scene it start shape.tag (some n)) same
-          (skips scene start shape.tag (some n) (inr empty))
-    by_size (suc k) has_bytes own =
-        let (w, has_width, is_it) = bind_found (width_for (suc k)) _ own in
-        let same : store w (plus address shape.tag.start) (number n) ≡ command = cc only is_it in
-        let counts = width_found (suc k) w has_width ∙ sym has_bytes in
-        subst (λ it. IsTagged scene it start shape.tag (some n)) same
-          (stores scene w _ start n shape.tag counts (fits_word w n (rw counts (small n refl)))
-            (plus_is scene address start shape.tag.start (omega only is_low) is_at) may_write)
+pub is_of_type : (context : Context) (value : Value) (ty : Ty) (own : Concrete)
+    → concrete context ty ≡ some own
+    → has_type context value ty ≡ true
+    → IsOf context.declarations value own
+is_of_type context value _ _ is_own is_typed =
+    ap
+      (λ found.
+        is_some
+          (bind (bind found (layout_of context.declarations)) λ (it : Layout). it.encode 0 value))
+      (sym is_own)
+    ∙ is_typed
+
+pub has_type_of : (context : Context) (value : Value) (ty : Ty) (own : Concrete)
+    → concrete context ty ≡ some own
+    → IsOf context.declarations value own
+    → has_type context value ty ≡ true
+has_type_of context value _ _ is_own is_typed =
+    ap
+      (λ found.
+        is_some
+          (bind (bind found (layout_of context.declarations)) λ (it : Layout). it.encode 0 value))
+      is_own
+    ∙ is_typed
 
 mod _ (declarations : Declarations) where
-  no_tag_in : (found : Option Layout) (shape : Layout → Shape) (variant : ℕ)
-      → ((it : Layout) → (shape it).tags ≡ std.List.[])
-      → bind (bind found λ it. some (shape it)) (λ it. tag_of_variant it variant) ≡ none
-  no_tag_in none _ _ _ = refl
-  no_tag_in (some it) _ _ empty = rw (empty it)
+  pub is_of_own : (value : Value) (ty : Concrete)
+      → IsOf declarations value ty
+      → IsOf declarations value (type_of value)
+  is_of_own value ty is_typed =
+      let (layout, bytes, has_layout, encodes) = encoding_of declarations value ty is_typed in
+      let (own, has_own, _, same, _) =
+        own_layout declarations ty layout 0 value bytes has_layout encodes in
+      is_of_encoded declarations value (type_of value) own bytes has_own (same 0 ∙ encodes)
 
-  pub array_has_no_tag : (element : Concrete) (count variant : ℕ)
-      → tag_for declarations (array_of element count) variant ≡ none
-  unfolding tag_for
-  array_has_no_tag element count variant =
-      no_tag_in (layout_within declarations declarations.limits.max_type_depth element)
-        (λ it. array_shape it count) variant λ _. refl
+  pub size_of_value : (value : Value) (ty : Concrete) (n : ℕ)
+      → IsOf declarations value ty
+      → size declarations ty ≡ some n
+      → value_size declarations value ≡ n
+  size_of_value value ty n is_typed has_size =
+      let (layout, bytes, has_layout, encodes) = encoding_of declarations value ty is_typed in
+      let (own, has_own, same, _, _) =
+        own_layout declarations ty layout 0 value bytes has_layout encodes in
+      size_of_layout declarations (type_of value) own has_own
+      ∙ same
+      ∙ sym (size_of_layout declarations ty layout has_layout)
+      ∙ is_type_size declarations ty n has_size
 
-  vector_has_no_tag : (lane : Concrete) (count variant : ℕ)
-      → tag_for declarations (simd_of lane count) variant ≡ none
-  unfolding tag_for
-  vector_has_no_tag lane count variant =
-      no_tag_in
-        (bind (only_if (is_vector lane count) lane)
-          (layout_within declarations declarations.limits.max_type_depth))
-        (λ it. record (array_shape it count) { align = Prim.Native.Nat.◌*◌ count it.size }) variant
-        λ _. refl
+  pub aggregate_type : (own ty : Concrete) (variant : ℕ) (fields : Values)
+      → IsOf declarations (aggregate own variant fields) ty
+      → own ≡ ty
+  aggregate_type own ty variant fields is_typed =
+      let value = aggregate own variant fields in
+      let (layout, bytes, has_layout, encodes) = encoding_of declarations value ty is_typed in
+      elim (own_layout declarations ty layout 0 value bytes has_layout encodes).4 [
+        | inl same ↦ same
+        | inr (_, is_pointer) ↦
+            absurd (cc only (subst (IsOf declarations value) is_pointer is_typed))
+      ]
 
-mod _ (declarations : Declarations) (is_for_x86 : declarations.target ≡ x86_64) (scene : Scene)
-    (address : Word) (start whole variant : ℕ) (command : Command) (is_at : Is scene address start)
-    (is_low : start + whole < 2 ^ 64) (may_write : AllIn scene.rights.may_write start whole) where
-  abbrev Tags : Concrete → Type 0
-  Tags ty =
-      IsTagged scene command start (tag_bytes declarations ty) (tag_for declarations ty variant)
+  pub same_passing : (value : Value) (ty : Concrete)
+      → IsOf declarations value ty
+      → word_passing (type_of value) ≡ word_passing ty
+  same_passing value ty is_typed =
+      let (layout, bytes, has_layout, encodes) = encoding_of declarations value ty is_typed in
+      elim (own_layout declarations ty layout 0 value bytes has_layout encodes).4 [
+        | inl same ↦ ap word_passing same
+        | inr (is_raw, is_pointer) ↦ ap word_passing is_raw ∙ ap word_passing (sym is_pointer)
+      ]
 
-  without_tag : (ty : Concrete)
-      → tag_for declarations ty variant ≡ none
-      → ◌≡◌ {A = Option Command} (some skip) (some command)
-      → Tags ty
-  without_tag ty no_tag found =
-      let same : skip ≡ command = cc only found in
-      subst
-        (λ it.
-          IsTagged scene it start (tag_bytes declarations ty) (tag_for declarations ty variant))
-        same (skips scene start _ _ (inl no_tag))
+mod _ (declarations : Declarations) (is_for_x86 : declarations.target ≡ x86_64) where
+  pub address_is_word : (pointer : Pointer) (ty : Concrete)
+      → IsOf declarations (ptr pointer) ty
+      → pointer.address < 2 ^ 64
+  address_is_word pointer ty is_typed =
+      by_test (ltb pointer.address (256 ^ Target.word_bytes declarations.target))
+        (λ holds. grind_qf only (
+          subst (λ target. ltb pointer.address (256 ^ Target.word_bytes target) ≡ true) is_for_x86
+            holds))
+        λ fails. absurd (grind_qf only (fails, is_of_own declarations (ptr pointer) ty is_typed))
 
-  arranged : (ty : Concrete)
-      → size declarations ty ≡ some whole
-      → bind
-          (arrangement declarations ty)
-          (λ it. write_tag it address (bind (get_elem? it.tags variant) λ tag. tag))
-        ≡ some command
-      → Tags ty
-  arranged ty has_size found =
-      let (it, is_it, writes) = bind_found (arrangement declarations ty) _ found in
-      let (shape, has_shape, same_tag, same_tags, _) = arrangement_found declarations ty it is_it in
-      let part : it.tag ≡ tag_bytes declarations ty =
-        sym same_tag ∙ tag_of_shape declarations is_for_x86 ty shape has_shape in
-      let tag : bind (get_elem? it.tags variant) (λ own. own) ≡ tag_for declarations ty variant =
-        sym (
-          tag_for-shape declarations is_for_x86 ty shape has_shape variant
-          ∙ ap (λ all. bind (get_elem? all variant) λ (own : Option ℕ). own) same_tags) in
-      let (_, has_layout, _) = size_found declarations ty whole has_size in
-      let inside : it.tag.start + it.tag.size ≤ whole =
-        rw (part, ← is_type_size declarations ty whole has_size)
-          (tag_is_inside declarations is_for_x86 ty (ap is_some has_layout)) in
-      rw (← part, ← tag)
-        (writes_tag scene it address start _ command writes
-          (λ n is_n. rw part (tag_fits declarations is_for_x86 ty variant n (sym tag ∙ is_n)).0)
-          (omega only (inside, is_low)) is_at
-          λ a above below. may_write a (omega only above) (omega only (below, inside)))
+  pub size_is_small : (ty : Concrete) (n : ℕ) → size declarations ty ≡ some n → n < 2 ^ 63
+  size_is_small ty n has_size = omega only (Arrangement.size_is_small declarations is_for_x86 ty,
+      is_type_size declarations ty n has_size)
 
-  pub set_tag_tags : (ty : Concrete)
-      → size declarations ty ≡ some whole
-      → set_tag declarations (object address ty) variant ≡ some command
-      → Tags ty
-  unfolding set_tag
-  set_tag_tags (array_of element count) _ found =
-      without_tag _ (array_has_no_tag declarations element count variant) found
-  set_tag_tags (simd_of lane count) _ found =
-      without_tag _ (vector_has_no_tag declarations lane count variant) found
-  set_tag_tags ty has_size found = arranged ty has_size found
+  pub field_is_of :
+      (ty own : Concrete) (variant index offset : ℕ) (values : List Value) (value : Value)
+      → IsOf declarations (aggregate ty variant (to_values values)) ty
+      → get_elem? values index ≡ some value
+      → field_at declarations ty variant index ≡ some (offset, own)
+      → IsOf declarations value own
+  field_is_of ty own variant index offset values value is_typed is_value is_field =
+      let (layout, bytes, has_layout, encodes) =
+        encoding_of declarations (aggregate ty variant (to_values values)) ty is_typed in
+      let (at, type, inner, part, is_at, has_inner, is_part) =
+        field_encodes declarations is_for_x86 ty layout 0 variant (to_values values) bytes
+          has_layout encodes index value
+          (ap (λ list. get_elem? list index) (from_values-to_values values) ∙ is_value) in
+      let same : type ≡ own = cc only (sym is_at ∙ is_field) in
+      let no_nans : 0 ≡ 0 / 256 ^ at = omega in
+      subst (IsOf declarations value) same (
+        is_of_encoded declarations value type inner part has_inner
+          (ap (λ nans. inner.encode nans value) no_nans ∙ is_part))
+
+  mod _ (Describes : Provenance → Type 0) (memory : Memory) where
+    -- What MIR stores, the machine's bytes stand for, if MIR chose `holds.nans`.
+    pub stands_for :
+        (ty : Concrete) (layout : Layout) (nans : ℕ) (value : Value) (encoded : Bytes)
+        (actual : ℕ → ℕ) (holds : Holds declarations (Encodes Describes memory) value actual)
+        → layout_of declarations ty ≡ some layout
+        → layout.encode nans value ≡ some encoded
+        → (has_nan value ≡ true → holds.nans ≡ nans)
+        → (value_size declarations value ≡ layout.size)
+          × ((i : ℕ) → i < layout.size → Encodes Describes memory (encoded i) (actual i))
+    stands_for ty layout nans value encoded actual holds has_layout encodes same_nans =
+        let (own, has_own, has_size, agrees, _) =
+          own_layout declarations ty layout nans value encoded has_layout encodes in
+        let is_own : holds.layout ≡ own = cc only (sym holds.has_layout ∙ has_own) in
+        let either : layout.encode holds.nans value ≡ layout.encode nans value =
+          by_test (has_nan value) (λ has_some. ap (λ n. layout.encode n value) (same_nans has_some))
+            λ has_none.
+              nans_are_unused declarations is_for_x86 ty layout holds.nans value has_layout has_none
+              ∙ sym (
+                  nans_are_unused declarations is_for_x86 ty layout nans value has_layout
+                    has_none) in
+        let same : holds.bytes ≡ encoded = cc only (
+          sym holds.encodes
+          ∙ ap (λ (it : Layout). it.encode holds.nans value) is_own
+          ∙ agrees holds.nans
+          ∙ either
+          ∙ encodes) in
+        (size_of_layout declarations (type_of value) own has_own ∙ has_size,
+          λ i inside.
+            subst (λ (it : Bytes). Encodes Describes memory (it i) (actual i)) same
+              (holds.each i (omega only (inside, has_size, ap (λ (it : Layout). it.size) is_own))))
+
+    pub transmuted :
+        (from to : Concrete) (old new : Layout) (nans : ℕ) (value result : Value) (encoded : Bytes)
+        (actual : ℕ → ℕ) (holds : Holds declarations (Encodes Describes memory) value actual)
+        → ((i : ℕ) → actual i < 256)
+        → layout_of declarations from ≡ some old
+        → layout_of declarations to ≡ some new
+        → old.size ≡ new.size
+        → old.encode nans value ≡ some encoded
+        → new.decode encoded ≡ some result
+        → (has_nan value ≡ true → holds.nans ≡ nans)
+        → Holds declarations (Encodes Describes memory) result actual
+    transmuted from to old new nans value result encoded actual holds are_bytes has_old has_new
+          same_size encodes decodes same_nans =
+        let stands =
+          (stands_for from old nans value encoded actual holds has_old encodes same_nans).1 in
+        (holds_of_decode declarations is_for_x86 Describes memory to new encoded result actual
+          has_new decodes λ i inside. (stands i (omega only (inside, same_size)), are_bytes i)).0
+
+    pub array_is_vector : (lane : Concrete) (count : ℕ) (values : Values) (actual : ℕ → ℕ)
+        → ((i : ℕ) → actual i < 256)
+        → IsOf declarations (aggregate (simd_of lane count) 0 values) (simd_of lane count)
+        → Holds declarations
+            (Encodes Describes memory)
+            (aggregate (array_of lane count) 0 values)
+            actual
+        → Holds declarations
+            (Encodes Describes memory)
+            (aggregate (simd_of lane count) 0 values)
+            actual
+    array_is_vector lane count values actual _ is_typed holds =
+        let new = simd_of lane count in
+        let (layout, _, has_layout, _) =
+          encoding_of declarations (aggregate new 0 values) new is_typed in
+        same_lanes declarations (Encodes Describes memory) lane count (array_of lane count) new
+          layout values actual holds has_layout
+          (lanes_of_array declarations lane count holds.layout holds.has_layout)
+          (lanes_of_vector declarations lane count layout has_layout)
+
+    pub vector_is_array : (lane : Concrete) (count : ℕ) (values : Values) (actual : ℕ → ℕ)
+        → ((i : ℕ) → actual i < 256)
+        → IsOf declarations (aggregate (array_of lane count) 0 values) (array_of lane count)
+        → Holds declarations
+            (Encodes Describes memory)
+            (aggregate (simd_of lane count) 0 values)
+            actual
+        → Holds declarations
+            (Encodes Describes memory)
+            (aggregate (array_of lane count) 0 values)
+            actual
+    vector_is_array lane count values actual _ is_typed holds =
+        let new = array_of lane count in
+        let (layout, _, has_layout, _) =
+          encoding_of declarations (aggregate new 0 values) new is_typed in
+        same_lanes declarations (Encodes Describes memory) lane count (simd_of lane count) new
+          layout values actual holds has_layout
+          (lanes_of_vector declarations lane count holds.layout holds.has_layout)
+          (lanes_of_array declarations lane count layout has_layout)

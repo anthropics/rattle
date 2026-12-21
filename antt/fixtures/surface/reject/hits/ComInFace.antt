@@ -1,11 +1,11 @@
--- expect: reject [NotASignature] S
+-- expect: reject [BoundaryMismatch] Sq
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `com` is never a face: a face's type is the constructor's own target, so a composite of
--- boundary terms there is homogeneous — an `hcom` — and a change of index is an `fcoe` along the
--- family around a boundary term (docs/kernel/hits.md "Faces"). Twin (an hcom face accepted):
--- fixtures/surface/accept/hits/GlobularTorus.antt.
-data S : Type 0 where
-  base : S
-  loop : (i : 𝕀) → S [ i = 0 ↦ base | i = 1 ↦ base ]
-  bad  : (i j : 𝕀) → S [ j = 0 ↦ com 0 1 (k. S) (loop i) [ i = 0 ↦ k. base | i = 1 ↦ k. base ] ]
+-- The faces of a constructor's boundary must agree where two of them hold (docs/kernel/signatures.md
+-- R4; docs/kernel/extension-types.md §7) — the kernel's premise on the signature, checked for every
+-- jointly consistent pair, a diagonal against an endpoint face included: at i = j = 1 the diagonal
+-- says `b` and the top edge says `seg 1`, which is `c`.
+data Sq : Type 0 where
+  a b c : Sq
+  seg : (i : 𝕀) → Sq [ i = 0 ↦ b | i = 1 ↦ c ]
+  bad : (i j : 𝕀) → Sq [ i = j ↦ b | j = 1 ↦ seg i ]

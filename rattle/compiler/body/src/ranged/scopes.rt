@@ -1,685 +1,497 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The test that a body uses only the variables that are in scope, and the exits that have targets.
-//!
-//! Each variable has a mark, which is set while the variable is in scope. The walk comes to every
-//! statement, so it also tests what lowering needs of each.
+//! The test that a body has the structure that lowering needs.
+
+mod bounds;
+mod layouts;
+mod places;
+mod plans;
+mod shapes;
 
 ghost {
-  from Rattle.body.specs.Internal.Covering use Fits, HoldsIn, HoldsInTask, HoldsInside, IsFor
-};
-ghost { from Rattle.body.specs.Internal.Readers use FollowInside, Follows };
-ghost {
-  from Rattle.body.specs.Internal.Scoping use
-    Accepts, Declares, IsAhead, IsMarked, IsTask, Owes, Passes, PassesBody, PassesInside,
-    PassesScope, SeesInside, SeesScope, declared, holds_bodies, parameter_marks, unmarked
+  from Rattle.body.specs.Internal.Structuring use
+    HasDrops, NamesBuiltIn, NodePasses, Passes, PlacePasses, lang_of, mark_of, marks_of
 };
 ghost {
   from Rattle.body.specs.Ranges use
-    CanEnter, CanStart, HasCallee, HasPlace, NoteIn, OperandIn, RvalueIn, StatementIn,
-    targets_needed, variables_of
+    CalleeIn, CanStart, HasPlace, HasType, OperandIn, RvalueIn, StatementIn
 };
-ghost { from Rattle.body.specs.Types.RangedStructureLowering use Lowering };
+ghost { from Rattle.body.specs.Reading use read };
 ghost {
-  from Rattle.body.specs.Typing use
-    IsScoped, in_callee, in_note, in_operand, in_rvalue, named_by, on_path
+  from Rattle.body.specs.Structure use
+    IsCallee, IsErased, IsOperand, IsReadable, IsRvalue, IsStatement, IsStored, IsStructured,
+    IsWritable, ShowsLang, is_indexed, is_number, is_of_place
 };
-ghost { from Rattle.body.types use ranged-scopes-Task as Task, statement-Statement as Statement };
-ghost { from Rattle.types.specs.Checks.Kinds use World };
-ghost { from RattleLemmas.Lists use flat_map };
-ghost { from RattleLemmas.Options use IfSome, IsSomeAnd };
+ghost { from Rattle.body.specs.Typing use IsScoped, OfPlace, head_of };
+ghost { from Rattle.body.types use function-Home as Home };
+ghost { from Rattle.types.specs.Internal.Viewing use seen };
 ghost { from RattleLemmas.Quantifiers use All };
 ghost { from RattleLemmas.Tests use IsTrue };
 
-use super::structure::Lowering;
+use super::{scopes, typing};
 use crate::function::Node;
-use crate::{
-    Arm, Await, Body, Callee, CalleeId, Note, Operand, Operands, Place, Point, Ranged, Rvalue,
-    Statement, Step, Variable, Variables,
-};
+use crate::{Callee, Declaration, Home, Operand, Place, Point, Ranged, Rvalue, Statement};
+use base::ItemId;
+use layouts::is_laid_out;
+use places::{Mark, is_in_memory, is_whole, mark_places};
+pub use plans::is_planned;
+use types::{Head, In, LangItem, Table, Ty, View, fits_families};
 
-/// What is left to do, with the next one last.
+/// `may_await` is for the function of a coroutine.
+pub fn is_structured(view: View<'_>, of: Ranged<'_>, may_await: bool) -> bool
+    ensures {
+        IsTrue result
+        ↔ IsStructured (seen view) (lang_of view) (read of) may_await
+    }
+{
+    passes(view, of, may_await, false)
+}
+
+/// If `types` is true, it also tests the types of the places and statements, as it comes to them,
+/// and the exits and scopes.
+pub(super) fn passes(view: View<'_>, of: Ranged<'_>, may_await: bool, types: bool) -> bool
+    ensures {
+        IsTrue result
+        ↔ Passes (seen view) (lang_of view) (read of) types may_await
+    }
+{
+    let Some(marks) = mark_places(view, of, types) else {
+        return false;
+    };
+    let test = Test {
+        view,
+        of,
+        marks: marks.as_slice(),
+    };
+    test.passes(may_await, types)
+}
+
+/// A body, with the items that it sees and a mark for each place.
 #[derive(Clone, Copy)]
-enum Task {
-    /// With the number of blocks and loops around it.
-    Walk(Body, u64),
-    Leave(Variables),
+struct Test<'a> {
+    view: View<'a>,
+    of: Ranged<'a>,
+    marks: &'a [Mark],
+    ghost are_marks: { marks.now ≡ marks_of view of },
 }
 
-const LIKELY_TASKS: usize = 16;
-
-/// `lowering` is for a body that is to be lowered.
-pub fn is_nested(ranged: Ranged<'_>, lowering: Option<Lowering<'_>>) -> bool
-    requires { IsFor ranged.function.now lowering }
-    ensures exits { IsTrue result → CanStart ranged.function.now }
-    ensures scopes { IsTrue result → (world : World) → IsScoped world ranged.function.now }
-    ensures fits {
-        IsTrue result → All (Fits lowering) ranged.function.now.tables.nodes
+impl<'a> Test<'a> {
+    fn passes(self, may_await: bool, types: bool) -> bool
+        requires {
+            All
+              (PlacePasses (seen self.view) (lang_of self.view) (read self.of) types)
+              (read self.of).tables.places.entries
+        }
+        ensures {
+            IsTrue result
+            ↔ Passes
+                (seen self.view)
+                (lang_of self.view)
+                (read self.of)
+                types may_await
+        }
+    {
+        let tables = self.of.function.tables();
+        if !self.scope().is_settled(self.view.lang(LangItem::Drop)) || !self.has_drop_impls() {
+            return false;
+        }
+        if !fits_families(self.scope(), false) || !self.is_erased(self.of.result()) {
+            return false;
+        }
+        if !self.are_operands(&tables.operands) || !self.are_callees(&tables.callees) {
+            return false;
+        }
+        if !self.are_flags(self.of.flagged()) || !have_homes(&tables.declarations, may_await) {
+            return false;
+        }
+        self.statements_pass(may_await, types)
     }
-    ensures passes {
-        (world : World)
-        → CanStart ranged.function.now
-        → IsScoped world ranged.function.now
-        → All (Fits lowering) ranged.function.now.tables.nodes
-        → IsTrue result
-    }
-{
-    let (mut parameters, mut tasks) = (mark_parameters(ranged), Vec::with_capacity(LIKELY_TASKS));
-    let marks = parameters.as_mut_slice();
-    add_body(ranged, marks, 0, ranged.on_cancel(), &mut tasks);
-    add_body(ranged, marks, 0, ranged.body(), &mut tasks);
-    finishes(ranged, lowering, marks, &mut tasks)
-}
 
-fn mark_parameters(ranged: Ranged<'_>) -> Vec<bool>
-    ensures { result ≡ parameter_marks ranged.function.now }
-{
-    let mut marks = Vec::with_capacity(ranged.variable_count() as usize);
-    marks.resize(ranged.parameter_count() as usize, true);
-    marks.resize(ranged.variable_count() as usize, false);
-    marks
-}
-
-// Bodies
-
-fn finishes(
-    ranged: Ranged<'_>,
-    lowering: Option<Lowering<'_>>,
-    marks: &mut [bool],
-    tasks: &mut Vec<Task>,
-) -> bool
-    requires same { IsFor ranged.function.now lowering }
-    requires count { length marks.old ≡ variables_of ranged.function.now }
-    requires tasks { All (IsTask ranged.function.now) tasks.old }
-    ensures owes { IsTrue result → Owes ranged.function.now marks.old tasks.old }
-    ensures fits {
-        IsTrue result
-        → All (HoldsInTask ranged.function.now (Fits lowering)) tasks.old
+    #[inline]
+    fn scope(self) -> In<'a>
+        ensures view { result.view ≡ self.view }
+        ensures table { result.table.now ≡ (read self.of).table }
+        ensures generics { result.generics.now ≡ (read self.of).generics }
+    {
+        In::new(self.view, self.of.table(), self.of.generics())
     }
-    ensures passes {
-        All (Fits lowering) ranged.function.now.tables.nodes
-        → Accepts ranged.function.now marks.old tasks.old
-        → IsTrue result
+
+    // Types
+
+    #[inline]
+    fn is_erased(self, ty: Ty) -> bool
+        requires { HasType (read self.of) ty }
+        ensures {
+            IsTrue result
+            ↔ IsErased (seen self.view) (lang_of self.view) (read self.of) ty
+        }
+    {
+        self.scope().has_term(ty)
     }
-{
-    while let Some(task) = tasks.pop() {
-        match task {
-            Task::Walk(body, targets) => {
-                if !walks(ranged, lowering, marks, targets, body, tasks) {
-                    return false;
+
+    fn shows_lang(self, item: LangItem, methods: usize, witness: Ty) -> bool
+        requires { HasType (read self.of) witness }
+        ensures {
+            IsTrue result
+            ↔ ShowsLang
+                (seen self.view)
+                (lang_of self.view)
+                (read self.of)
+                item methods witness
+        }
+    {
+        self.is_erased(witness)
+            && match self.view.lang(item) {
+                Some(id) => {
+                    self.scope().shows(witness) == Some(id) && self.view.has_methods(methods, id)
                 }
+                None => true,
             }
-            Task::Leave(variables) => unmark(marks, ranged.variables(variables)),
+    }
+
+    fn has_drop_impls(self) -> bool
+        ensures {
+            IsTrue result
+            ↔ HasDrops (seen self.view) (lang_of self.view) (read self.of)
+        }
+    {
+        match self.view.lang(LangItem::Drop) {
+            Some(drop) => !names_built_in(self.of.table(), drop) || self.view.has_drop_impls(drop),
+            None => true,
         }
     }
-    true
-}
 
-/// It goes into the first body of a statement that holds any, and leaves the rest as tasks.
-#[inline]
-fn walks(
-    ranged: Ranged<'_>,
-    lowering: Option<Lowering<'_>>,
-    marks: &mut [bool],
-    targets: u64,
-    body: Body,
-    tasks: &mut Vec<Task>,
-) -> bool
-    requires same { IsFor ranged.function.now lowering }
-    requires count { length marks.old ≡ variables_of ranged.function.now }
-    requires tasks { All (IsTask ranged.function.now) tasks.old }
-    requires ahead { IsAhead ranged.function.now targets body }
-    ensures count { length marks.new ≡ length marks.old }
-    ensures tasks { All (IsTask ranged.function.now) tasks.new }
-    ensures walks {
-        IsTrue result
-        → Owes ranged.function.now marks.new tasks.new
-        → Passes ranged.function.now marks.old targets body
-          × Owes ranged.function.now marks.old tasks.old
-    }
-    ensures fits {
-        IsTrue result
-        → All (HoldsInTask ranged.function.now (Fits lowering)) tasks.new
-        → HoldsIn ranged.function.now (Fits lowering) body.field-0
-          × All (HoldsInTask ranged.function.now (Fits lowering)) tasks.old
-    }
-    ensures passes {
-        All (Fits lowering) ranged.function.now.tables.nodes
-        → PassesBody ranged.function.now marks.old targets body
-        → Accepts ranged.function.now marks.old tasks.old
-        → IsTrue result × Accepts ranged.function.now marks.new tasks.new
-    }
-{
-    let mut next = (body, targets);
-    while next.0.0.start != next.0.0.end {
-        let Some(after) = passes_first(ranged, lowering, marks, next.1, next.0, tasks) else {
-            return false;
-        };
-        next = after;
-    }
-    true
-}
+    // Places
 
-/// Tests a body's first statement, and gives what to walk next.
-#[inline(always)]
-fn passes_first(
-    ranged: Ranged<'_>,
-    lowering: Option<Lowering<'_>>,
-    marks: &mut [bool],
-    targets: u64,
-    body: Body,
-    tasks: &mut Vec<Task>,
-) -> Option<(Body, u64)>
-    requires same { IsFor ranged.function.now lowering }
-    requires count { length marks.old ≡ variables_of ranged.function.now }
-    requires tasks { All (IsTask ranged.function.now) tasks.old }
-    requires ahead { IsAhead ranged.function.now targets body }
-    requires left { ¬ (body.field-0.start ≡ body.field-0.end) }
-    ensures count { length marks.new ≡ length marks.old }
-    ensures tasks { All (IsTask ranged.function.now) tasks.new }
-    ensures ahead { IfSome result λ next. IsAhead ranged.function.now next.1 next.0 }
-    ensures walks {
-        IfSome result λ next.
-          Passes ranged.function.now marks.new next.1 next.0
-          → Owes ranged.function.now marks.new tasks.new
-          → Passes ranged.function.now marks.old targets body
-            × Owes ranged.function.now marks.old tasks.old
+    #[inline]
+    fn mark(self, place: Place) -> Mark
+        requires { HasPlace (read self.of) place }
+        ensures { result ≡ mark_of self.view self.of place }
+    {
+        self.marks[place.0 as usize]
     }
-    ensures fits {
-        IfSome result λ next.
-          HoldsIn ranged.function.now (Fits lowering) next.0.field-0
-          → All (HoldsInTask ranged.function.now (Fits lowering)) tasks.new
-          → HoldsIn ranged.function.now (Fits lowering) body.field-0
-            × All (HoldsInTask ranged.function.now (Fits lowering)) tasks.old
-    }
-    ensures passes {
-        All (Fits lowering) ranged.function.now.tables.nodes
-        → PassesBody ranged.function.now marks.old targets body
-        → Accepts ranged.function.now marks.old tasks.old
-        → IsSomeAnd result λ next.
-          PassesBody ranged.function.now marks.new next.1 next.0
-          × Accepts ranged.function.now marks.new tasks.new
-    }
-{
-    let node = ranged.node(Point(body.0.start));
-    if !sees_named(ranged, marks, &node.statement) {
-        return None;
-    }
-    if !fits(ranged, lowering, node) {
-        return None;
-    }
-    let rest = body.rest_from(node.end);
-    if holds_bodies(&node.statement) {
-        add_body(ranged, marks, targets, rest, tasks);
-        return enter(ranged, marks, targets, &node.statement, tasks);
-    }
-    if has_target(ranged, targets, &node.statement) {
-        Some((rest, targets))
-    } else {
-        None
-    }
-}
 
-#[inline(always)]
-fn fits(ranged: Ranged<'_>, lowering: Option<Lowering<'_>>, node: &Node) -> bool
-    requires same { IsFor ranged.function.now lowering }
-    requires has { StatementIn ranged.function.now node.now.statement }
-    ensures { IsTrue result ↔ Fits lowering node.now }
-{
-    match lowering {
-        Some(it) => it.fits(node),
-        None => true,
-    }
-}
-
-#[inline(always)]
-fn holds_bodies(statement: &Statement) -> bool
-    ensures { result ≡ holds_bodies statement.now }
-{
-    matches!(
-        *statement,
-        Statement::Scope(..)
-            | Statement::Branch(..)
-            | Statement::Switch(..)
-            | Statement::Block(_)
-            | Statement::Loop(_)
-            | Statement::Await(..)
-    )
-}
-
-#[inline(always)]
-fn has_target(ranged: Ranged<'_>, targets: u64, statement: &Statement) -> bool
-    requires { holds_bodies statement.now ≡ false }
-    ensures enters { IsTrue result → CanEnter ranged.function.now targets statement.now }
-    ensures passes { targets_needed statement.now ≤ targets → IsTrue result }
-{
-    match *statement {
-        Statement::Exit(depth) => (depth as u64) < targets,
-        _ => true,
-    }
-}
-
-#[inline(always)]
-fn sees_named(ranged: Ranged<'_>, marks: &[bool], statement: &Statement) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { StatementIn ranged.function.now statement.now }
-    ensures {
-        (world : World)
-        → IsTrue result
-          ↔ All (IsMarked marks.now) (named_by world ranged.function.now statement.now)
-    }
-{
-    match *statement {
-        Statement::Assign(variable, value) => {
-            is_marked(marks, variable) && sees_rvalue(ranged, marks, value)
+    #[inline]
+    fn is_readable(self, place: Place) -> bool
+        requires { HasPlace (read self.of) place }
+        ensures {
+            IsTrue result
+            ↔ IsReadable (seen self.view) (lang_of self.view) (read self.of) place
         }
-        Statement::Call(variable, callee, operands) => {
-            sees_call(ranged, marks, variable, callee, operands)
+    {
+        self.mark(place).is_readable
+    }
+
+    #[inline]
+    fn is_writable(self, place: Place) -> bool
+        requires { HasPlace (read self.of) place }
+        ensures {
+            IsTrue result
+            ↔ IsWritable (seen self.view) (lang_of self.view) (read self.of) place
         }
-        Statement::Write(place, value) | Statement::Replace(place, value, _) => {
-            sees_write(ranged, marks, place, value)
+    {
+        let mark = self.mark(place);
+        mark.is_readable && (mark.has_address || is_whole(self.view, self.of, place))
+    }
+
+    #[inline]
+    fn is_stored(self, place: Place) -> bool
+        requires { HasPlace (read self.of) place }
+        ensures {
+            IsTrue result
+            ↔ IsStored (seen self.view) (lang_of self.view) (read self.of) place
         }
-        Statement::Unpack(place, _) | Statement::Drop(place, _) | Statement::Switch(place, ..) => {
-            sees_place(ranged, marks, place)
+    {
+        let mark = self.mark(place);
+        mark.is_readable && mark.has_address
+    }
+
+    fn are_flags(self, flagged: &[Place]) -> bool
+        requires { All (HasPlace (read self.of)) flagged.now }
+        ensures {
+            IsTrue result
+            ↔ All
+                (λ place.
+                  is_indexed
+                    (seen self.view)
+                    (lang_of self.view)
+                    (read self.of)
+                    place
+                  ≡ false)
+                flagged.now
         }
-        Statement::Return(value) | Statement::Branch(value, ..) => {
-            sees_operand(ranged, marks, value)
-        }
-        Statement::Note(note) => sees_note(ranged, marks, note),
-        Statement::Await(it, body) => sees_await(ranged, marks, it, body),
-        _ => true,
-    }
-}
-
-/// Gives the body to walk first.
-#[inline(always)]
-fn enter(
-    ranged: Ranged<'_>,
-    marks: &mut [bool],
-    targets: u64,
-    statement: &Statement,
-    tasks: &mut Vec<Task>,
-) -> Option<(Body, u64)>
-    requires count { length marks.old ≡ variables_of ranged.function.now }
-    requires tasks { All (IsTask ranged.function.now) tasks.old }
-    requires has { StatementIn ranged.function.now statement.now }
-    requires holds { IsTrue (holds_bodies statement.now) }
-    requires few { FollowInside ranged.function.now (record { field-0 = targets }) statement.now }
-    ensures count { length marks.new ≡ length marks.old }
-    ensures tasks { All (IsTask ranged.function.now) tasks.new }
-    ensures ahead { IfSome result λ next. IsAhead ranged.function.now next.1 next.0 }
-    ensures enters {
-        IfSome result λ next.
-          Passes ranged.function.now marks.new next.1 next.0
-          → Owes ranged.function.now marks.new tasks.new
-          → CanEnter ranged.function.now targets statement.now
-            × SeesInside ranged.function.now marks.old statement.now
-            × Owes ranged.function.now marks.old tasks.old
-    }
-    ensures covers {
-        IfSome result λ next. (lowering : Option Lowering)
-          → HoldsIn ranged.function.now (Fits lowering) next.0.field-0
-          → All (HoldsInTask ranged.function.now (Fits lowering)) tasks.new
-          → HoldsInside ranged.function.now (Fits lowering) statement.now
-            × All (HoldsInTask ranged.function.now (Fits lowering)) tasks.old
-    }
-    ensures passes {
-        PassesInside ranged.function.now marks.old targets statement.now
-        → Accepts ranged.function.now marks.old tasks.old
-        → IsSomeAnd result λ next.
-          PassesBody ranged.function.now marks.new next.1 next.0
-          × Accepts ranged.function.now marks.new tasks.new
-    }
-{
-    match *statement {
-        Statement::Scope(variables, body) => {
-            if opens_scope(ranged, marks, targets, variables, body, tasks) {
-                Some((body, targets))
-            } else {
-                None
-            }
-        }
-        Statement::Branch(_, on_true, on_false) => {
-            add_body(ranged, marks, targets, on_false, tasks);
-            Some((on_true, targets))
-        }
-        Statement::Switch(_, arms, otherwise) => {
-            add_arms(ranged, marks, targets, ranged.arms(arms), tasks);
-            Some((otherwise, targets))
-        }
-        Statement::Block(body) | Statement::Loop(body) => Some((body, targets + 1)),
-        Statement::Await(_, body) => Some((body, targets)),
-        _ => unreachable!(),
-    }
-}
-
-#[inline(always)]
-fn opens_scope(
-    ranged: Ranged<'_>,
-    marks: &mut [bool],
-    targets: u64,
-    variables: Variables,
-    body: Body,
-    tasks: &mut Vec<Task>,
-) -> bool
-    requires count { length marks.old ≡ variables_of ranged.function.now }
-    requires tasks { All (IsTask ranged.function.now) tasks.old }
-    requires has { IsTask ranged.function.now (Task.Leave variables) }
-    ensures count { length marks.new ≡ length marks.old }
-    ensures tasks { All (IsTask ranged.function.now) tasks.new }
-    ensures enters {
-        IsTrue result
-        → Passes ranged.function.now marks.new targets body
-        → Owes ranged.function.now marks.new tasks.new
-        → SeesScope ranged.function.now marks.old
-            (declared ranged.function.now variables)
-            body
-          × Owes ranged.function.now marks.old tasks.old
-    }
-    ensures covers {
-        (lowering : Option Lowering)
-        → All (HoldsInTask ranged.function.now (Fits lowering)) tasks.new
-        → All (HoldsInTask ranged.function.now (Fits lowering)) tasks.old
-    }
-    ensures passes {
-        PassesScope ranged.function.now marks.old targets
-          (declared ranged.function.now variables)
-          body
-        → Accepts ranged.function.now marks.old tasks.old
-        → IsTrue result
-          × PassesBody ranged.function.now marks.new targets body
-          × Accepts ranged.function.now marks.new tasks.new
-    }
-{
-    if !declare(marks, ranged.variables(variables)) {
-        return false;
-    }
-    tasks.push(Task::Leave(variables));
-    true
-}
-
-/// An empty body has nothing to test.
-#[inline(always)]
-fn add_body(ranged: Ranged<'_>, marks: &[bool], targets: u64, body: Body, tasks: &mut Vec<Task>)
-    requires tasks { All (IsTask ranged.function.now) tasks.old }
-    requires ahead { IsAhead ranged.function.now targets body }
-    ensures tasks { All (IsTask ranged.function.now) tasks.new }
-    ensures adds {
-        Owes ranged.function.now marks.now tasks.new
-        → Passes ranged.function.now marks.now targets body
-          × Owes ranged.function.now marks.now tasks.old
-    }
-    ensures covers {
-        (lowering : Option Lowering)
-        → All (HoldsInTask ranged.function.now (Fits lowering)) tasks.new
-        → HoldsIn ranged.function.now (Fits lowering) body.field-0
-          × All (HoldsInTask ranged.function.now (Fits lowering)) tasks.old
-    }
-    ensures passes {
-        PassesBody ranged.function.now marks.now targets body
-        → Accepts ranged.function.now marks.now tasks.old
-        → Accepts ranged.function.now marks.now tasks.new
-    }
-{
-    if body.0.start != body.0.end {
-        tasks.push(Task::Walk(body, targets));
-    }
-}
-
-fn add_arms(ranged: Ranged<'_>, marks: &[bool], targets: u64, arms: &[Arm], tasks: &mut Vec<Task>)
-    requires tasks { All (IsTask ranged.function.now) tasks.old }
-    requires few {
-        All (λ arm. Follows ranged.function.now (record { field-0 = targets }) arm.body) arms.now
-    }
-    ensures tasks { All (IsTask ranged.function.now) tasks.new }
-    ensures adds {
-        Owes ranged.function.now marks.now tasks.new
-        → All (λ arm. Passes ranged.function.now marks.now targets arm.body) arms.now
-          × Owes ranged.function.now marks.now tasks.old
-    }
-    ensures covers {
-        (lowering : Option Lowering)
-        → All (HoldsInTask ranged.function.now (Fits lowering)) tasks.new
-        → All (λ arm. HoldsIn ranged.function.now (Fits lowering) arm.body.field-0) arms.now
-          × All (HoldsInTask ranged.function.now (Fits lowering)) tasks.old
-    }
-    ensures passes {
-        All (λ arm. PassesBody ranged.function.now marks.now targets arm.body) arms.now
-        → Accepts ranged.function.now marks.now tasks.old
-        → Accepts ranged.function.now marks.now tasks.new
-    }
-{
-    for arm in arms {
-        add_body(ranged, marks, targets, arm.body, tasks);
-    }
-}
-
-/// Whether each was out of scope until its turn came.
-#[inline]
-fn declare(marks: &mut [bool], variables: &[Variable]) -> bool
-    requires { All (λ x. x.field-0 < length marks.old) variables.now }
-    ensures declares { IsTrue result → Declares marks.old variables.now marks.new }
-    ensures passes {
-        (inside : List Bool)
-        → Declares marks.old variables.now inside
-        → IsTrue result × (inside ≡ marks.new)
-    }
-{
-    for variable in variables {
-        if marks[variable.0 as usize] {
-            return false;
-        }
-        marks[variable.0 as usize] = true;
-    }
-    true
-}
-
-#[inline]
-fn unmark(marks: &mut [bool], variables: &[Variable])
-    requires { All (λ x. x.field-0 < length marks.old) variables.now }
-    ensures { marks.new ≡ unmarked marks.old variables.now }
-{
-    for variable in variables {
-        marks[variable.0 as usize] = false;
-    }
-}
-
-// What one statement names
-
-#[inline]
-fn sees_call(
-    ranged: Ranged<'_>,
-    marks: &[bool],
-    variable: Variable,
-    callee: CalleeId,
-    operands: Operands,
-) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { StatementIn ranged.function.now (Statement.Call variable callee operands) }
-    ensures {
-        (world : World)
-        → IsTrue result
-          ↔ All
-              (IsMarked marks.now)
-              (named_by world ranged.function.now (Statement.Call variable callee operands))
-    }
-{
-    if !is_marked(marks, variable) {
-        return false;
-    }
-    sees_callee(ranged, marks, callee) && sees_operands(ranged, marks, ranged.operands(operands))
-}
-
-#[inline]
-fn sees_write(ranged: Ranged<'_>, marks: &[bool], place: Place, value: Operand) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { StatementIn ranged.function.now (Statement.Write place value) }
-    ensures {
-        (world : World)
-        → IsTrue result
-          ↔ All
-              (IsMarked marks.now)
-              (named_by world ranged.function.now (Statement.Write place value))
-    }
-{
-    sees_place(ranged, marks, place) && sees_operand(ranged, marks, value)
-}
-
-fn sees_await(ranged: Ranged<'_>, marks: &[bool], it: Await, _on_cancel: Body) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { StatementIn ranged.function.now (Statement.Await it _on_cancel) }
-    ensures {
-        (world : World)
-        → IsTrue result
-          ↔ All
-              (IsMarked marks.now)
-              (named_by world ranged.function.now (Statement.Await it _on_cancel))
-    }
-{
-    if !is_marked(marks, it.destination) {
-        return false;
-    }
-    is_marked(marks, it.future) && are_marked(marks, ranged.variables(it.kept))
-}
-
-#[inline]
-fn sees_rvalue(ranged: Ranged<'_>, marks: &[bool], value: Rvalue) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { RvalueIn ranged.function.now value }
-    ensures {
-        (world : World)
-        → IsTrue result ↔ All (IsMarked marks.now) (in_rvalue world ranged.function.now value)
-    }
-{
-    match value {
-        Rvalue::Operand(a)
-        | Rvalue::Unary(_, a)
-        | Rvalue::Cast(a)
-        | Rvalue::Repeat(a, _)
-        | Rvalue::ToSlice(a, _) => sees_operand(ranged, marks, a),
-        Rvalue::Read(place)
-        | Rvalue::Take(place)
-        | Rvalue::Borrow(_, place)
-        | Rvalue::Address(place)
-        | Rvalue::VariantOf(place)
-        | Rvalue::Reborrow(place) => sees_place(ranged, marks, place),
-        Rvalue::Binary(_, a, b) => sees_operand(ranged, marks, a) && sees_operand(ranged, marks, b),
-        Rvalue::Construct(_, fields) => sees_operands(ranged, marks, ranged.operands(fields)),
-        _ => true,
-    }
-}
-
-#[inline]
-fn sees_note(ranged: Ranged<'_>, marks: &[bool], note: Note) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { NoteIn ranged.function.now note }
-    ensures {
-        (world : World)
-        → IsTrue result ↔ All (IsMarked marks.now) (in_note world ranged.function.now note)
-    }
-{
-    match note {
-        Note::Mention(place) | Note::Ascribe(place, _, _) | Note::Requires(place, _) => {
-            sees_place(ranged, marks, place)
-        }
-        Note::Ends(variable) | Note::Find(variable) => is_marked(marks, variable),
-        Note::Freeze(holder, place) | Note::Reserve(holder, place) => {
-            is_marked(marks, holder) && sees_place(ranged, marks, place)
-        }
-        Note::Prove(_) => true,
-    }
-}
-
-#[inline]
-fn sees_callee(ranged: Ranged<'_>, marks: &[bool], callee: CalleeId) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { HasCallee ranged.function.now callee }
-    ensures {
-        (world : World)
-        → IsTrue result
-          ↔ All (IsMarked marks.now) (in_callee world ranged.function.now callee)
-    }
-{
-    match ranged.callee(callee) {
-        Callee::Indirect(pointer) => is_marked(marks, pointer),
-        _ => true,
-    }
-}
-
-#[inline]
-fn sees_operands(ranged: Ranged<'_>, marks: &[bool], operands: &[Operand]) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { All (OperandIn ranged.function.now) operands.now }
-    ensures {
-        (world : World)
-        → IsTrue result
-          ↔ All
-              (IsMarked marks.now)
-              (flat_map (in_operand world ranged.function.now) operands.now)
-    }
-{
-    for operand in operands {
-        if !sees_operand(ranged, marks, *operand) {
-            return false;
-        }
-    }
-    true
-}
-
-#[inline]
-fn sees_operand(ranged: Ranged<'_>, marks: &[bool], operand: Operand) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { OperandIn ranged.function.now operand }
-    ensures {
-        (world : World)
-        → IsTrue result
-          ↔ All (IsMarked marks.now) (in_operand world ranged.function.now operand)
-    }
-{
-    match operand {
-        Operand::Copy(variable) | Operand::Move(variable) => is_marked(marks, variable),
-        Operand::Constant(_, _) => true,
-    }
-}
-
-#[inline]
-fn sees_place(ranged: Ranged<'_>, marks: &[bool], place: Place) -> bool
-    requires count { length marks.now ≡ variables_of ranged.function.now }
-    requires has { HasPlace ranged.function.now place }
-    ensures {
-        (world : World)
-        → IsTrue result ↔ All (IsMarked marks.now) (on_path world ranged.function.now place)
-    }
-{
-    let mut entry = ranged.places().entry(place);
-    while let Some((parent, step)) = entry.from {
-        if let Step::Element(index) = step {
-            if !is_marked(marks, index) {
+    {
+        for it in flagged {
+            if self.mark(*it).is_indexed {
                 return false;
             }
         }
-        entry = ranged.places().entry(parent);
+        true
     }
-    is_marked(marks, entry.root)
+
+    // Statements
+
+    #[inline]
+    fn is_operand(self, operand: Operand) -> bool
+        requires { OperandIn (read self.of) operand }
+        ensures {
+            IsTrue result
+            ↔ IsOperand
+                (seen self.view)
+                (lang_of self.view)
+                (read self.of)
+                operand
+        }
+    {
+        match operand {
+            Operand::Constant(ty, _) => matches!(
+                    self.of.table().head_at(ty),
+                    Head::Scalar(_) | Head::Reference(_) | Head::Pointer { .. }
+                )
+                || self.is_of_place(ty),
+            _ => true,
+        }
+    }
+
+    #[cold]
+    fn is_of_place(self, ty: Ty) -> bool
+        ensures {
+            result ≡ is_of_place
+              (seen self.view)
+              (lang_of self.view)
+              (read self.of)
+              ty
+        }
+    {
+        for it in self.of.function.places().entries.as_slice() {
+            if it.ty.index() == ty.index() {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn are_operands(self, operands: &[Operand]) -> bool
+        requires { All (OperandIn (read self.of)) operands.now }
+        ensures {
+            IsTrue result
+            ↔ All
+                (IsOperand (seen self.view) (lang_of self.view) (read self.of))
+                operands.now
+        }
+    {
+        for it in operands {
+            if !self.is_operand(*it) {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[inline]
+    fn is_callee(self, callee: Callee) -> bool
+        requires { CalleeIn (read self.of) callee }
+        ensures {
+            IsTrue result
+            ↔ IsCallee (seen self.view) (lang_of self.view) (read self.of) callee
+        }
+    {
+        match callee {
+            Callee::Method { witness, .. } => self.is_erased(witness),
+            _ => true,
+        }
+    }
+
+    fn are_callees(self, callees: &[Callee]) -> bool
+        requires { All (CalleeIn (read self.of)) callees.now }
+        ensures {
+            IsTrue result
+            ↔ All
+                (IsCallee (seen self.view) (lang_of self.view) (read self.of))
+                callees.now
+        }
+    {
+        for it in callees {
+            if !self.is_callee(*it) {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[inline(always)]
+    fn is_rvalue(self, value: Rvalue) -> bool
+        requires { RvalueIn (read self.of) value }
+        ensures {
+            IsTrue result
+            ↔ IsRvalue (seen self.view) (lang_of self.view) (read self.of) value
+        }
+    {
+        match value {
+            Rvalue::Operand(a) | Rvalue::Unary(_, a) | Rvalue::Cast(a) | Rvalue::Repeat(a, _) => {
+                self.is_operand(a)
+            }
+            Rvalue::Binary(_, a, b) => self.is_operand(a) && self.is_operand(b),
+            Rvalue::Read(place) | Rvalue::Take(place) => self.is_readable(place),
+            Rvalue::Borrow(_, place) | Rvalue::Address(place) => self.is_stored(place),
+            Rvalue::VariantOf(place) | Rvalue::Reborrow(place) => self.is_writable(place),
+            Rvalue::ConstValue(ty) | Rvalue::ToTable(ty, _) => self.is_erased(ty),
+            Rvalue::ToSlice(a, count) => self.is_operand(a) && self.is_erased(count),
+            _ => true,
+        }
+    }
+
+    fn can_switch_on(self, place: Place) -> bool
+        requires { HasPlace (read self.of) place }
+        ensures {
+            IsTrue result
+            ↔ OfPlace (seen self.view) (read self.of) place λ ty.
+              is_number (head_of (seen self.view) (read self.of) ty) ≡ false
+              → IsWritable
+                  (seen self.view)
+                  (lang_of self.view)
+                  (read self.of)
+                  place
+        }
+    {
+        let head = self.of.table().head_at(self.of.places().ty(place));
+        matches!(head, Head::Scalar(_)) || self.is_writable(place)
+    }
+
+    #[inline(always)]
+    fn is_statement(self, may_await: bool, statement: &Statement) -> bool
+        requires { StatementIn (read self.of) statement.now }
+        ensures {
+            IsTrue result
+            ↔ IsStatement
+                (seen self.view)
+                (lang_of self.view)
+                (read self.of)
+                may_await statement.now
+        }
+    {
+        match *statement {
+            Statement::Assign(_, value) => self.is_rvalue(value),
+            Statement::Write(place, value) => self.is_writable(place) && self.is_operand(value),
+            Statement::Replace(place, value, witness) => {
+                self.is_stored(place)
+                    && self.is_operand(value)
+                    && self.shows_lang(LangItem::Drop, 1, witness)
+            }
+            Statement::Drop(place, witness) => {
+                self.is_stored(place) && self.shows_lang(LangItem::Drop, 1, witness)
+            }
+            Statement::Branch(value, _, _) | Statement::Return(value) => self.is_operand(value),
+            Statement::Switch(place, _, _) => self.can_switch_on(place),
+            Statement::Await(it, _) => {
+                may_await
+                    && is_in_memory(self.view, self.of, it.future)
+                    && self.shows_lang(LangItem::Future, 2, it.witness)
+            }
+            _ => true,
+        }
+    }
+
+    #[inline(always)]
+    fn node_passes(self, may_await: bool, types: bool, node: &Node) -> bool
+        requires { StatementIn (read self.of) node.now.statement }
+        ensures {
+            IsTrue result
+            ↔ NodePasses
+                (seen self.view)
+                (lang_of self.view)
+                (read self.of)
+                types may_await node.now
+        }
+    {
+        if types && !typing::is_typed(self.view, self.of, &node.statement) {
+            return false;
+        }
+        self.is_statement(may_await, &node.statement)
+            && is_laid_out(self.view, self.of, &node.statement)
+    }
+
+    fn statements_pass(self, may_await: bool, types: bool) -> bool
+        ensures {
+            let it = read self.of in
+            IsTrue result
+            ↔ All
+                (NodePasses (seen self.view) (lang_of self.view) it types may_await)
+                it.tables.nodes
+              × (IsTrue types → CanStart it × IsScoped (seen self.view) it)
+        }
+    {
+        if !types {
+            return self.nodes_pass(may_await, types);
+        }
+        let lowering = Lowering {
+            test: self,
+            may_await,
+        };
+        scopes::is_nested(self.of, Some(lowering))
+    }
+
+    fn nodes_pass(self, may_await: bool, types: bool) -> bool
+        ensures {
+            IsTrue result
+            ↔ All
+                (NodePasses
+                  (seen self.view)
+                  (lang_of self.view)
+                  (read self.of)
+                  types may_await)
+                (read self.of).tables.nodes
+        }
+    {
+        for index in 0..self.of.on_cancel().end().index() {
+            if !self.node_passes(may_await, types, self.of.node(Point::from_index(index))) {
+                return false;
+            }
+        }
+        true
+    }
 }
 
-fn are_marked(marks: &[bool], variables: &[Variable]) -> bool
-    requires { All (λ x. x.field-0 < length marks.now) variables.now }
-    ensures { IsTrue result ↔ All (IsMarked marks.now) variables.now }
+/// What the walk of a body's scopes tests of each statement, if the body is to be lowered.
+#[derive(Clone, Copy)]
+pub(super) struct Lowering<'a> {
+    test: Test<'a>,
+    may_await: bool,
+}
+
+impl Lowering<'_> {
+    ghost { from Rattle.body.specs.Internal.Covering use CanLower };
+
+    #[inline(always)]
+    pub(super) fn fits(self, node: &Node) -> bool
+        requires { StatementIn (read self.test.of) node.now.statement }
+        ensures { IsTrue result ↔ CanLower self node.now }
+    {
+        self.test.node_passes(self.may_await, true, node)
+    }
+}
+
+fn names_built_in(table: &Table, trait_id: ItemId) -> bool
+    ensures { IsTrue result ↔ NamesBuiltIn table.now trait_id }
 {
-    for variable in variables {
-        if !is_marked(marks, *variable) {
+    for index in 0..table.len() {
+        if matches!(table.head_at(Ty::from_index(index)), Head::BuiltIn(id) if id == trait_id) {
+            return true;
+        }
+    }
+    false
+}
+
+fn have_homes(declarations: &[Declaration], may_await: bool) -> bool
+    ensures {
+        IsTrue result ↔ All (λ its. its.home ≡ Home.InFrame → IsTrue may_await) declarations.now
+    }
+{
+    for it in declarations {
+        if matches!(it.home, Home::InFrame) && !may_await {
             return false;
         }
     }
     true
-}
-
-#[inline]
-fn is_marked(marks: &[bool], variable: Variable) -> bool
-    requires { variable.field-0 < length marks.now }
-    ensures { IsTrue result ↔ IsMarked marks.now variable }
-{
-    marks[variable.0 as usize]
 }

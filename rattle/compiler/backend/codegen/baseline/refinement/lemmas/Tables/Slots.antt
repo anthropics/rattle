@@ -1,185 +1,221 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Finding a type's layout in the function's own table.
+-- How an environment grows as terms are added.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Lemmas.Running use
-    has_aborted, has_faulted, pass_reserves, run_branch_out, symbol_is_low
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core, Flags, set_flags, set_register
-from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
-from Rattle.x64_refinement.specs.Instructions use Rax, Register
-from Rattle.x64_refinement.specs.Internal.Codegen use LoadSlot
-from Rattle.x64_refinement.specs.Internal.Generic use CheckLayout, LayOut, LoadType, OverflowIf
-from Rattle.x64_refinement.specs.Internal.TableRuntime use WillStop
-from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, MayStop, assuming, at_address, go, stays_behind, the_declarations,
-    world_at
-from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
-from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use
-    IsAnswerTo, IsLaidOut, from_prepared, own_table_of, reading_layout, reads_below, run_load_known,
-    run_own_slot, run_required_table, same_declarations, seeing_cache
-from RattleDenotation.Expressions use Locals
-from RattleFunction.Operations use HasFaulted, IsOverflowing, resumed
-from RattleFunction.Processor use overflow
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Options use bind
-from RattleLanguage.Syntax use TermIndex
-from RattleLanguage.Types use Concrete, lookup
-from RattleMachine.Thread use Computation
-from RattleTables.Proofs.Lists use inspect
-use RattleTables.Requests
-from RattleTables.Requests use FieldPath, Request, field_request
-from std.List use []
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌
+from Rattle.x64_refinement.specs.Internal.Forms use
+    Form, const_form, elements_form, form_of, named_form, uninit_form
+from Rattle.x64_refinement.specs.Internal.Shapes use IsArrayOf
+from RattleLanguage.Options use bind, traverse
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use
+    Term, TermIndex, Ty, TypeId, array_term, const_term, generic, maybe_uninit, named_term,
+    simd_term, type_term
+from RattleLanguage.Target use Target, address_space
+from RattleLanguage.Types use
+    Concrete, Environment, GenericArgs, a_const, add_terms, array_of, as_const, concrete_term,
+    concrete_type, instance_of, lookup, maybe_uninit_of, simd_of, to_args
+from RattleLists.Elements use at_below, still_at
+from native.Bool use ltb
+from native.List use get_elem?, length
+from std.Bool use ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) where
-  pub run_overflow_if : (s : Core) (r : Register) (value : ℕ)
-      → OverflowIf r value at from to
-      → value < 2 ^ 31
-      → (s.register r ≡ value → MayStop aim tree h)
-      → ((flags : Flags) → ¬ (s.register r ≡ value) → At aim tree h to (set_flags flags s))
-      → At aim tree h from s
-  run_overflow_if s r value code is_small may_stop rest = go code.first tt tt refl (record {
-    from =
-        run_branch_out code.rest (symbol_is_low at.image (Symbol.Runtime Runtime.Overflow)) refl
-          (λ is_equal _.
-            ((may_stop (grind_qf only (is_equal, is_small))).stops _ _
-              (this.host.is_linked.entry overflow)).from)
-          λ differs. (rest _ λ same. grind_qf only (differs, same, is_small)).from;
-  })
+abbrev pub HasForm : Option Form → Concrete → Type 0
+HasForm (some named_form) ty =
+    (id : TypeId) × (arguments : GenericArgs) × (ty ≡ instance_of id arguments)
+HasForm (some uninit_form) ty = (inner : Concrete) × (ty ≡ maybe_uninit_of inner)
+HasForm (some elements_form) ty = (element : Concrete) × (count : ℕ) × IsArrayOf ty element count
+HasForm (some (const_form n)) ty = ty ≡ a_const n
+HasForm none _ = Unit
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {scope : Scope this} {rsp : ℕ} {locals : Locals} {s : Core}
-    (ready : Ready scope rsp locals h.shared (kept s)) where
-  pub run_load_slot : (r : Register) (request : Request)
-      → LoadSlot this.plan r request at from to
-      → ((n : ℕ) → IsAnswerTo this h.shared request n → At aim tree h to (set_register r n s))
-      → At aim tree h from s
-  run_load_slot r request code rest =
-      assuming
-        λ well_formed _. run_own_slot at to (own_table_of h s ready well_formed) r request code rest
+-- The types that a term names have the values that its own is made of.
+abbrev pub HasParts : Target → Environment → Term → Concrete → Type 0
+HasParts target environment (type_term own) ty = concrete_type target environment own ≡ some ty
+HasParts _ environment (simd_term lane _) ty =
+    (own : Concrete) × (count : ℕ) × (ty ≡ simd_of own count) × (lookup environment lane ≡ some own)
+HasParts _ _ _ _ = Unit
 
-  -- If the whole has no layout, this gives a table that says so.
-  run_type_slot : (r : Register) (term : TermIndex) (path : FieldPath) (ty : Concrete)
-      → LoadType this.plan r term path at from to
-      → lookup this.environment term ≡ some ty
-      → ((table : ℕ)
-          → ((last : ℕ × Concrete)
-              → Requests.along (the_declarations this) path ty ≡ some last
-              → IsLaidOut this h.shared table last.1)
-          → (layout_of (the_declarations this) ty ≡ none
-              → h.shared.tables.view.word (table - 16) ≡ some 0)
-          → At aim tree h to (set_register r table s))
-      → At aim tree h from s
-  run_type_slot r term path ty (inl code) has_value rest =
-      run_load_slot r (field_request term path) code λ table answers.
-        rest table
-          (λ last found. from_prepared this h.shared table last.1 (
-            (answers ty has_value).0 last
-              (ap (λ it. Requests.along it path ty) (same_declarations this) ∙ found)))
-          λ missing.
-            (answers ty has_value).1 (ap (λ it. layout_of it ty) (same_declarations this) ∙ missing)
-  run_type_slot r term _ ty (inr code) has_value rest = assuming λ well_formed _.
-      run_required_table at to (own_table_of h s ready well_formed) r term ty code.code
-        (inl code.fact.1) has_value
-        λ table it.
-          rest table
-            (λ last found.
-              subst (λ (one : ℕ × Concrete). IsLaidOut this h.shared table one.1)
-                (some-injective (0, ty) last
-                  (sym (ap (λ layout. bind layout λ _. some (0, ty)) it.words.has_layout)
-                    ∙ ap (λ own. Requests.along (the_declarations this) own ty) (sym code.fact.0)
-                    ∙ found))
-                it)
-            λ missing. absurd (none-ne-some it.words.layout (sym missing ∙ it.words.has_layout))
+made_by : {A : Type 0} (option : Option A) (make : A → Concrete) (ty : Concrete)
+    → bind option (λ it. some (make it)) ≡ some ty
+    → (it : A) × (ty ≡ make it)
+made_by option make ty found =
+    let (it, _, same) = bind_found option (λ own. some (make own)) found in
+    (it, sym (some-injective (make it) ty same))
 
-  pub run_load_type :
-      (r : Register) (term : TermIndex) (path : FieldPath) (ty : Concrete) (last : ℕ × Concrete)
-      → LoadType this.plan r term path at from to
-      → lookup this.environment term ≡ some ty
-      → Requests.along (the_declarations this) path ty ≡ some last
-      → ((table : ℕ)
-          → IsLaidOut this h.shared table last.1
-          → At aim tree h to (set_register r table s))
-      → At aim tree h from s
-  run_load_type r term path ty last code has_value found rest =
-      run_type_slot r term path ty code has_value
-        λ table is_laid_out _. rest table (is_laid_out last found)
+makes_form :
+    (target : Target) (part : Concrete → ℕ → Option Concrete) (earlier : Environment) (term : Term)
+    (ty : Concrete)
+    → concrete_term target part earlier term ≡ some ty
+    → HasForm (form_of term) ty
+makes_form _ _ earlier (named_term id indices) ty found =
+    let (arguments, same) =
+      made_by (traverse (lookup earlier) indices) (λ it. instance_of id (to_args it)) ty found in
+    (id, to_args arguments, same)
+makes_form target _ earlier (type_term (maybe_uninit inner)) ty found =
+    made_by (concrete_type target earlier inner) (λ it. maybe_uninit_of it) ty found
+makes_form target _ earlier (type_term (Ty.array inner count)) ty found =
+    let (element, same) =
+      made_by (concrete_type target earlier inner) (λ it. array_of it count) ty found in
+    (element, count, inl same)
+makes_form target _ earlier (type_term (Ty.simd inner count)) ty found =
+    let (lane, same) =
+      made_by (concrete_type target earlier inner) (λ it. simd_of it count) ty found in
+    (lane, count, inr same)
+makes_form _ _ earlier (array_term inner size) ty found =
+    let (element, _, rest) = bind_found (lookup earlier inner) _ found in
+    let (count, same) =
+      made_by (bind (lookup earlier size) as_const) (λ it. array_of element it) ty rest in
+    (element, count, inl same)
+makes_form _ _ earlier (simd_term inner size) ty found =
+    let (lane, _, rest) = bind_found (lookup earlier inner) _ found in
+    let (count, same) =
+      made_by (bind (lookup earlier size) as_const) (λ it. simd_of lane it) ty rest in
+    (lane, count, inr same)
+makes_form target _ _ (const_term n) ty found =
+    sym (only_if_found (ltb n (2 ^ 32) || ltb n (address_space target)) (a_const n) found).1
+makes_form _ _ _ _ _ _ = tt
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {scope : Scope this} {rsp : ℕ} {locals : Locals} {s : Core}
-    (ready : Ready scope rsp locals h.shared (kept s)) (term : TermIndex) (ty : Concrete) where
-  pub run_check_layout :
-      CheckLayout this.plan term at from to
-      → lookup this.environment term ≡ some ty
-      → (layout_of (the_declarations this) ty ≡ none → MayStop aim tree h)
-      → ((t : Core) (layout : Layout)
-          → kept t ≡ kept s
-          → layout_of (the_declarations this) ty ≡ some layout
-          → At aim tree h to t)
-      → At aim tree h from s
-  run_check_layout (inl code) has_value _ rest =
-      let laid =
-        (ready.frame.has_own_table code.fact.1).1.laid_out term ty (inl code.fact.0) has_value in
-      let words = (from_prepared this h.shared laid.0 ty laid.1).words in
-      at_address code.code (rest s words.layout refl words.has_layout)
-  run_check_layout (inr code) has_value may_stop rest =
-      run_type_slot at code.middle ready Rax term [] ty code.first has_value
-        λ table is_laid_out is_zero.
-          let t = set_register Rax table s in
-          elim (inspect (layout_of (the_declarations this) ty)) [
-            | inl missing ↦ seeing_cache λ cache. assuming λ _ words.
-                run_load_known t 0 code.rest.first
-                  (reads_below t cache Rax 16 0 words (is_zero missing))
-                  (run_overflow_if at to (set_register Rax 0 t) Rax 0 code.rest.rest omega
-                    (λ _. may_stop missing) λ _ never. absurd (never refl))
-            | inr (layout, found) ↦
-                reading_layout {s = t} Rax ty
-                  (is_laid_out (0, ty) (ap (λ it. bind it λ _. some (0, ty)) found))
-                  λ shows. run_load_known t shows.info code.rest.first shows.has_info (
-                    run_overflow_if at to (set_register Rax shows.info t) Rax 0 code.rest.rest omega
-                      (λ wrong. absurd (omega only (wrong, shows.is_set)))
-                      λ _ _. rest _ layout refl found)
-          ]
+makes_parts :
+    (target : Target) (part : Concrete → ℕ → Option Concrete) (earlier : Environment) (term : Term)
+    (ty : Concrete)
+    → concrete_term target part earlier term ≡ some ty
+    → HasParts target earlier term ty
+makes_parts _ _ _ (type_term _) _ found = found
+makes_parts _ _ earlier (simd_term inner size) ty found =
+    let (lane, is_lane, rest) = bind_found (lookup earlier inner) _ found in
+    let (count, same) =
+      made_by (bind (lookup earlier size) as_const) (λ it. simd_of lane it) ty rest in
+    (lane, count, same, is_lane)
+makes_parts _ _ _ _ _ _ = tt
 
-pub run_lay_out :
-    (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {scope : Scope this} {rsp : ℕ} {locals : Locals} {s : Core}
-    → Ready scope rsp locals h.shared (kept s)
-    → (term : TermIndex) (ty : Concrete) → LayOut this.plan term at from to
-    → lookup this.environment term ≡ some ty
-    → (layout_of (the_declarations this) ty ≡ none → MayStop aim tree h)
-    → ((t : Core)
-        → kept t ≡ kept s
-        → IsLaidOut this h.shared (t.register Rax) ty
-        → At aim tree h to t)
-    → At aim tree h from s
-run_lay_out at {h} to {scope} {rsp} {locals} ready term ty code has_value may_stop rest =
-    run_check_layout at code.middle ready term ty code.first has_value may_stop λ t _ same found.
-      run_load_type at to {s = t} (subst⁻¹ (Ready scope rsp locals h.shared) same ready) Rax term []
-        ty (0, ty) code.rest has_value (ap (λ it. bind it λ _. some (0, ty)) found)
-        λ table. rest (set_register Rax table t) same
+mod _ {A : Type 0} where
+  pub added_last : (list : List A) (a : A)
+      → (get_elem? (list ++ [ a ]) (length list) ≡ some a)
+        × (length (list ++ [ a ]) ≡ length list + 1)
+  added_last [] _ = (refl, refl)
+  added_last (_ ∷ rest) a = let (found, longer) = added_last rest a in (found, omega only longer)
 
--- MIR aborts or faults once it has passed its reserves.
-pub will_stop :
-    {linked : Linked} {this : Activation linked} {aim : Aim this} {tree : Computation} {h : Heap}
-    → WillStop (resumed tree this.site.callers)
-    → MayStop aim tree h
-will_stop {this} {aim} {tree} {h} will = record {
-  stops = λ pc s is_at. record {
-    from =
-        pass_reserves aim.goal (world_at this aim.frames tree h) pc s _
-          (λ _. elim [
-            | inl aborting ↦ has_aborted is_at (inl aborting)
-            | inr faulted ↦ has_faulted faulted
-          ])
-          (stays_behind (λ it. IsOverflowing it ⊎ HasFaulted it) this.site.callers h.reserves tree
-            will);
-  };
-}
+  pub length-somes : (list : List A) → length (map {B = Option A} some list) ≡ length list
+  length-somes [] = refl
+  length-somes (_ ∷ rest) = omega only (length-somes rest)
+
+mod _ (target : Target) (part : Concrete → ℕ → Option Concrete) where
+  pub keeps_earlier :
+      (terms : List Term) (earlier : Environment) (index : ℕ) (found : Option Concrete)
+      → get_elem? earlier index ≡ some found
+      → get_elem? (add_terms target part terms earlier) index ≡ some found
+  keeps_earlier [] _ _ _ is_there = is_there
+  keeps_earlier (_ ∷ rest) earlier index found is_there =
+      keeps_earlier rest _ index found (still_at earlier _ index is_there)
+
+  first_is_made : (term : Term) (rest : List Term) (earlier : Environment) (position : ℕ)
+      → position ≡ length earlier + 0
+      → concrete_term target part earlier term
+        ≡ lookup (add_terms target part (term ∷ rest) earlier) position
+  first_is_made term rest earlier position is_at =
+      let made = concrete_term target part earlier term in
+      let is_kept =
+        keeps_earlier rest (earlier ++ [ made ]) (length earlier) made
+          (added_last earlier made).0 in
+      sym (ap (λ (found : Option (Option Concrete)). bind found λ it. it) is_kept)
+      ∙ ap (lookup (add_terms target part rest (earlier ++ [ made ]))) {x = length earlier}
+          {y = position} (omega only is_at)
+
+  pub term_has_form :
+      (terms : List Term) (earlier : Environment) (index position : ℕ) (inner : Term)
+      (ty : Concrete)
+      → position ≡ length earlier + index
+      → get_elem? terms index ≡ some inner
+      → lookup (add_terms target part terms earlier) position ≡ some ty
+      → HasForm (form_of inner) ty
+  term_has_form [] _ _ _ _ _ _ is_term _ = absurd (cc only is_term)
+  term_has_form (term ∷ rest) earlier (suc index) position inner ty is_at is_term has_value =
+      term_has_form rest _ index position inner ty
+        (omega only (is_at, (added_last earlier (concrete_term target part earlier term)).1))
+        is_term has_value
+  term_has_form (term ∷ rest) earlier zero position inner ty is_at is_term has_value =
+      makes_form target part earlier inner ty (
+        ap (concrete_term target part earlier) (sym (some-injective term inner is_term))
+        ∙ first_is_made term rest earlier position is_at
+        ∙ has_value)
+
+  pub length-add_terms : (terms : List Term) (earlier : Environment)
+      → length (add_terms target part terms earlier) ≡ length earlier + length terms
+  length-add_terms [] _ = omega
+  length-add_terms (term ∷ rest) earlier =
+      let made = concrete_term target part earlier term in
+      omega only (length-add_terms rest (earlier ++ [ made ]), (added_last earlier made).1)
+
+mod _ {A : Type 0} where
+  pub in_which : (first second : List A) (index : ℕ) (a : A)
+      → get_elem? (first ++ second) index ≡ some a
+      → (get_elem? first index ≡ some a)
+        ⊎ ((later : ℕ) × (index ≡ length first + later) × (get_elem? second later ≡ some a))
+  in_which [] _ index _ found = inr (index, omega, found)
+  in_which (_ ∷ _) _ zero _ found = inl found
+  in_which (_ ∷ rest) second (suc index) a found = elim (in_which rest second index a found) [
+    | inl early ↦ inl early
+    | inr (later, is_at, late) ↦ inr (later, omega only is_at, late)
+  ]
+
+abbrev pub StartsWith : (longer shorter : Environment) → Type 0
+StartsWith longer shorter =
+    (index : TermIndex) (found : Option Concrete)
+    → get_elem? shorter index ≡ some found
+    → get_elem? longer index ≡ some found
+
+mod _ (target : Target) (longer shorter : Environment) (starts : StartsWith longer shorter) where
+  pub same_lookup :
+      (index : TermIndex) → index < length shorter → lookup longer index ≡ lookup shorter index
+  same_lookup index inside =
+      let (found, is_at) = at_below shorter index inside in rw (is_at, starts index found is_at)
+
+  pub keeps_type : (ty : Ty) (own : Concrete)
+      → concrete_type target shorter ty ≡ some own
+      → concrete_type target longer ty ≡ some own
+  keeps_type (generic index) _ is_own =
+      let (found, is_at, same) = bind_found (get_elem? shorter index) _ is_own in
+      rw (starts index found is_at) same
+  keeps_type (Ty.array ty _) _ is_own =
+      let (inner, is_inner, same) = bind_found (concrete_type target shorter ty) _ is_own in
+      rw (keeps_type ty inner is_inner) same
+  keeps_type (Ty.simd ty _) _ is_own =
+      let (inner, is_inner, same) = bind_found (concrete_type target shorter ty) _ is_own in
+      rw (keeps_type ty inner is_inner) same
+  keeps_type (maybe_uninit ty) _ is_own =
+      let (inner, is_inner, same) = bind_found (concrete_type target shorter ty) _ is_own in
+      rw (keeps_type ty inner is_inner) same
+  keeps_type _ _ is_own = is_own
+
+  pub keeps_parts : (term : Term) (ty : Concrete)
+      → HasParts target shorter term ty
+      → HasParts target longer term ty
+  keeps_parts (type_term own) ty has = keeps_type own ty has
+  keeps_parts (simd_term lane _) _ (own, count, same, is_lane) =
+      (own, count, same, keeps_type (generic lane) own is_lane)
+  keeps_parts _ _ _ = tt
+
+pub term_has_parts :
+    (target : Target) (part : Concrete → ℕ → Option Concrete) (terms : List Term)
+    (earlier : Environment) (index position : ℕ) (inner : Term) (ty : Concrete)
+    → position ≡ length earlier + index
+    → get_elem? terms index ≡ some inner
+    → lookup (add_terms target part terms earlier) position ≡ some ty
+    → HasParts target (add_terms target part terms earlier) inner ty
+term_has_parts _ _ [] _ _ _ _ _ _ is_term _ = absurd (cc only is_term)
+term_has_parts target part (term ∷ rest) earlier (suc index) position inner ty is_at is_term
+      has_value =
+    term_has_parts target part rest _ index position inner ty
+      (omega only (is_at, (added_last earlier (concrete_term target part earlier term)).1)) is_term
+      has_value
+term_has_parts target part (term ∷ rest) earlier zero position inner ty is_at is_term has_value =
+    keeps_parts target _ earlier (keeps_earlier target part (term ∷ rest) earlier) inner ty (
+      makes_parts target part earlier inner ty (
+        ap (concrete_term target part earlier) (sym (some-injective term inner is_term))
+        ∙ first_is_made target part term rest earlier position is_at
+        ∙ has_value))

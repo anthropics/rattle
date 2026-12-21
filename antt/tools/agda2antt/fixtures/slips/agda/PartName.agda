@@ -1,15 +1,12 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-module PartName where
+module PartOp where
 
 open import Base
 
--- a FUNCTION whose name is a name part of an operator that PartUse declares
-then : ℕ → ℕ
-then n = suc n
-
--- a DATA CONSTRUCTOR whose name is another of its parts
-data D : Set where
-  else  : D
-  other : D
+-- an operator one of whose name parts PartOwn has as a constructor of its own
+infixr 6 _and_
+_and_ : Bool → Bool → Bool
+true  and b = b
+false and b = false

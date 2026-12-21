@@ -1,128 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Collecting mentions, and the functions that they name.
+-- Where a witness's constant is, and what a body that fetches it needs.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.mir.specs.Walks use TaggedBodies, bodies_in, bodies_in_arms
-from Rattle.mir_optimizer.specs.Checks.Mentions use
-    AddsMentions, Summary, id_in, ids_in, of_arms, of_body, of_both, of_mention, of_mentions,
-    of_statement
-from Rattle.mir_optimizer.specs.Lemmas.Checks.Lists use take-item
-from Rattle.mir_optimizer.specs.Traversal.Walking use HoldsBodies
-from Rattle.mir_optimizer.types use checks-mentions-Mention as Mention
-from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Syntax use
-    Arms, Body, Statement, arm, assign, block, call, loop, otherwise, skip, switch, with_storage,
-    ◌⨾◌
-from RattleMirOptimizer.Proofs.Lists use gather-append
-from native.List use get_or, length, take
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.mir.specs.Items use static_of
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.specs.Types.Items.ItemStatic use Static as Declared
+from Rattle.mir.types use ty-Ty as Written
+from Rattle.mir_optimizer.specs.Lemmas.Lists use found_at, get_elem?-map
+from Rattle.mir_optimizer.specs.Lemmas.TermTables.Terms use each_at, if_some
+from Rattle.mir_optimizer.specs.Steps.Resolving use AreKnown
+from Rattle.mir_optimizer.specs.Terms use Means, made, value_of, with_terms
+from Rattle.mir_optimizer.types use terms-node-Head as Head
+from Rattle.static_loads.types use scalars-Scalar as Scalar
+from Rattle.std.specs.Collections.Hashed use Map
+from Rattle.std_lemmas.specs.Maps use get
+from RattleDenotation.Constants use Held, by_static, by_table, constant_of
+from RattleDenotation.Context use Context, concrete
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use Impl, Static, const_parameter, forwarded, in_static
+from RattleLanguage.Types use a_const, to_args, witness_of
+from RattleLemmas.Options use IfSome
+from RattleMirOptimizer.Constants use HoldsConstant, IsConstant, IsListed, is_plain
+use RattleMirOptimizer.Proofs.Constants as Kept
+from RattleTables.Table use IsIn
+from native.Bool use eqb
+from native.List use get_elem?, get_elem? as slice_get
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List
+from std.Option use Option, Option as Maybe, some, some as Some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-of_both-nothing : (it : Summary) → of_both it (of_body skip) ≡ it
-of_both-nothing it = λ i. record { names = append-nil it.names i }
+pub term_is : (c : Context) (terms : List ℕ) (index term : ℕ)
+    → slice_get terms index ≡ Some term
+    → value_of (with_terms c terms) index ≡ value_of c term
+term_is c terms index _ p = λ i.
+    bind
+      ((get_elem?-map (value_of c) terms index ∙ λ k.
+          bind (found_at terms index p k) λ it. some (value_of c it))
+        i)
+      λ found. found
 
-of_both_assoc : (a b d : Summary) → of_both (of_both a b) d ≡ of_both a (of_both b d)
-of_both_assoc a b d = λ i. record { names = append_assoc a.names b.names d.names i }
+mod _ (c : Context) {term : ℕ} {head : Head} {arguments : List ℕ}
+    (means : Means c term head arguments) where
+  argument_is : (parameter own : ℕ)
+      → slice_get arguments parameter ≡ Some own
+      → get_elem? means.values parameter ≡ value_of c own
+  argument_is parameter _ p =
+      (each_at (value_of c) arguments means.values means.has_values).1 parameter ∙ λ i.
+      bind (found_at arguments parameter p i) (value_of c)
 
-pub of_mentions-push : (list : List Mention) (last : Mention)
-    → of_mentions (list ++ [ last ]) ≡ of_both (of_mentions list) (of_mention last)
-of_mentions-push [] last = of_both-nothing (of_mention last)
-of_mentions-push (first ∷ rest) last =
-    ap (of_both (of_mention first)) (of_mentions-push rest last)
-    ∙ sym (of_both_assoc (of_mention first) (of_mentions rest) (of_mention last))
+  mod _ (impl : Impl) (trait index : ℕ)
+      (declared : (id : ℕ) × (head ≡ Head.Applied id) × (c.declarations.impls id ≡ some impl))
+      (same : impl.trait ≡ trait) where
+    abbrev found : Option Held
+    found = bind (value_of c term) λ it. constant_of c.declarations it trait index
 
-pub of_mentions-next : (list : List Mention) (index : ℕ) {item : Mention}
-    → index < length list
-    → item ≡ get_or list index item
-    → of_mentions (take (index + 1) list)
-      ≡ of_both (of_mentions (take index list)) (of_mention item)
-of_mentions-next list index {item} in_range is =
-    ap of_mentions (take-item list index in_range is) ∙ of_mentions-push (take index list) item
+    is_witness :
+        found ≡ constant_of c.declarations
+          (witness_of declared.0 (to_args means.values))
+          trait index
+    is_witness i =
+        bind ((means.is_made ∙ λ k. made c (declared.1 k) means.values) i)
+          λ it. constant_of c.declarations it trait index
 
-pub adds_nothing : {list : List Mention} → AddsMentions list list (of_body skip)
-adds_nothing {list} = record { adds = sym (of_both-nothing (of_mentions list)) }
+    pub is_in_static : (id : ℕ)
+        → get_elem? impl.constants index ≡ some (in_static id)
+        → found ≡ some (by_static id)
+    is_in_static id p =
+        is_witness
+        ∙ Kept.is_in_static c.declarations declared.0 means.values impl trait index declared.2 same
+            id p
 
-pub adds_both : {old middle new : List Mention} {first second : Summary}
-    → AddsMentions old middle first
-    → AddsMentions middle new second
-    → AddsMentions old new (of_both first second)
-adds_both {old} {first} {second} before after = record {
-  adds =
-      after.adds
-      ∙ ap (λ it. of_both it second) before.adds
-      ∙ of_both_assoc (of_mentions old) first second;
+    pub is_number : (parameter own n : ℕ)
+        → get_elem? impl.constants index ≡ some (const_parameter parameter)
+        → slice_get arguments parameter ≡ Some own
+        → value_of c own ≡ some (a_const n)
+        → found ≡ some (by_table n)
+    is_number parameter own n p q value =
+        is_witness
+        ∙ Kept.is_number c.declarations declared.0 means.values impl trait index declared.2 same
+            parameter n p (argument_is parameter own q ∙ value)
+
+    pub is_forwarded : (parameter own other which : ℕ)
+        → get_elem? impl.constants index ≡ some (forwarded parameter other which)
+        → slice_get arguments parameter ≡ Some own
+        → found ≡ bind (value_of c own) λ it. constant_of c.declarations it other which
+    is_forwarded parameter own other which p q =
+        is_witness
+        ∙ Kept.is_forwarded c.declarations declared.0 means.values impl trait index declared.2 same
+            parameter other which p
+        ∙ λ i. bind (argument_is parameter own q i) λ it. constant_of c.declarations it other which
+
+pub plain_anywhere : (c : Context) (terms : List ℕ) (ty : Written)
+    → is_plain (ty_of ty) ≡ true
+    → concrete c (ty_of ty) ≡ concrete (with_terms c terms) (ty_of ty)
+plain_anywhere _ _ (Written.Term _) never = absurd (false≢true never)
+plain_anywhere _ _ _ _ = refl
+
+pub knows_more :
+    {old new : Map ℕ (Maybe Scalar)} (statics : List Static) (item : Declared)
+    (value : Maybe Scalar)
+    → IsIn (static_of item) statics
+    → IfSome value (λ it. HoldsConstant (static_of item) (ty_of it.ty) it.bits)
+    → ((id : ℕ) → get eqb new id ≡ cond (eqb item.id id) (Some value) (get eqb old id))
+    → AreKnown old statics
+    → AreKnown new statics
+knows_more {old} statics item value is_in holds updates known = record {
+  each = λ id found p. by_test id found (eqb item.id id) refl (sym (updates id) ∙ p);
 }
-
--- A loop adds the whole, if it goes on to add what is left.
-abbrev pub WillAdd :
-    (old : List Mention) (whole : Summary) (now : List Mention) (left : Summary) → Type 0
-WillAdd old whole now left =
-    (new : List Mention) → AddsMentions now new left → AddsMentions old new whole
-
-mod _ {T : Type 0} where
-  abbrev pub of_bodies : TaggedBodies T → Summary
-  of_bodies [] = of_body skip
-  of_bodies (first ∷ rest) = of_both (of_body first.0) (of_bodies rest)
-
-  of_bodies_in_arms : (tag : T) (arms : Arms) (after : TaggedBodies T)
-      → of_bodies (bodies_in_arms tag arms after) ≡ of_both (of_arms arms) (of_bodies after)
-  of_bodies_in_arms tag (arm _ body rest) after =
-      ap (of_both (of_body body)) (of_bodies_in_arms tag rest after)
-      ∙ sym (of_both_assoc (of_body body) (of_arms rest) (of_bodies after))
-  of_bodies_in_arms _ (otherwise _) _ = refl
-
-  of_bodies_in : (tag : T) (it : Statement) (after : TaggedBodies T)
-      → HoldsBodies it
-      → of_bodies (bodies_in tag it after) ≡ of_both (of_statement it) (of_bodies after)
-  of_bodies_in _ (block _) _ _ = refl
-  of_bodies_in _ (loop _) _ _ = refl
-  of_bodies_in _ (with_storage _ _ _) _ _ = refl
-  of_bodies_in _ (Statement.cond _ on_true on_false) after _ =
-      sym (of_both_assoc (of_body on_true) (of_body on_false) (of_bodies after))
-  of_bodies_in tag (switch _ arms) after _ = of_bodies_in_arms tag arms after
-  of_bodies_in _ _ _ never = absurd never
-
-  -- A statement's bodies and then the rest mention what the body that starts with it does.
-  pub of_bodies_entered :
-      (inside outside : T) (it : Statement) (rest : Body) (after : TaggedBodies T)
-      → HoldsBodies it
-      → of_bodies (bodies_in inside it ((rest, outside) ∷ after))
-        ≡ of_both (of_body (it ⨾ rest)) (of_bodies after)
-  of_bodies_entered inside outside it rest after holds =
-      of_bodies_in inside it ((rest, outside) ∷ after) holds
-      ∙ sym (of_both_assoc (of_statement it) (of_body rest) (of_bodies after))
-
-abbrev pub NamesNone : Statement → Type 0
-NamesNone (assign _ _) = ⊥
-NamesNone (call _ _ _) = ⊥
-NamesNone _ = ⊤
-
-pub adds_no_leaf : {list : List Mention} (it : Statement)
-    → NamesNone it
-    → (HoldsBodies it → ⊥)
-    → AddsMentions list list (of_statement it)
-adds_no_leaf (assign _ _) never _ = absurd never
-adds_no_leaf (call _ _ _) never _ = absurd never
-adds_no_leaf (block _) _ never = absurd (never tt)
-adds_no_leaf (loop _) _ never = absurd (never tt)
-adds_no_leaf (with_storage _ _ _) _ never = absurd (never tt)
-adds_no_leaf (Statement.cond _ _ _) _ never = absurd (never tt)
-adds_no_leaf (switch _ _) _ never = absurd (never tt)
-adds_no_leaf _ _ _ = adds_nothing
-
-pub will_add_whole :
-    {old : List Mention} (whole : Summary) → WillAdd old whole old (of_both whole (of_body skip))
-will_add_whole {old} whole new adds = subst (AddsMentions old new) (of_both-nothing whole) adds
-
-pub will_add_after : {old now next : List Mention} {whole : Summary} (first rest later : Summary)
-    → WillAdd old whole now (of_both (of_both first rest) later)
-    → AddsMentions now next first
-    → WillAdd old whole next (of_both rest later)
-will_add_after {now} first rest later will added new adds =
-    will new
-      (subst (AddsMentions now new) (sym (of_both_assoc first rest later)) (adds_both added adds))
-
-pub ids_in-of_both : (a b : Summary) → ids_in (of_both a b) ≡ ids_in a ++ ids_in b
-ids_in-of_both a b = gather-append id_in a.names b.names
+  where
+    by_test : (id : ℕ) (found : Maybe Scalar) (test : Bool)
+        → eqb item.id id ≡ test
+        → cond test (Some value) (get eqb old id) ≡ Some found
+        → IsListed statics id × IfSome found λ it. IsConstant statics id (ty_of it.ty) it.bits
+    by_test id found false _ p = known.each id found p
+    by_test id found true is p =
+        let has_id : item.id ≡ id = grind_qf only is in
+        let same : value ≡ found = cc only p in
+        ((static_of item, is_in, has_id),
+          if_some found
+            (λ _ it. record {
+              item = static_of item;
+              is_listed = is_in;
+              has_id = has_id;
+              holds = it;
+            })
+            (rw (← same) holds))

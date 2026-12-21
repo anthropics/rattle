@@ -1,92 +1,85 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A method that used code selects keeps its code.
+-- The program that needs its static for the addresses keeps them in the hole.
 
 from Prim.Native.Nat use ℕ
-from RattleGuarantees.Crates use CrateCode, all_code
-from RattleInstances.Program use Instances, no_instances
+from RattleGuarantees.Crates use CrateCode, with_id
+from RattleInstances.Program use no_instances
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Function, FunctionRef, Impl, Term, ◌⨾◌
-from RattleMirOptimizer.Inlined use Functions, plain_callee
-from RattlePruning.Hollowed use IsHollowed
-from RattlePruning.Selections use a_method
-from RattlePruningTests.Programs use byte_type, forwarding, function_with, giving, linked, whole
+from RattleLanguage.Syntax use Function, Static
+from RattleMirOptimizer.Foreign use no_code_is_tame
+from RattleMirOptimizer.Proofs.BlockIds.Linux use linux_ignores_ids
+from RattlePruning.Vacated use IsVacated, empties, keeps, none_left, opens, zeros
+from RattlePruningTests.Programs use byte_type, greedy, linked, two_pages, with_static
 from native.Bool use eqb
-from std.Bool use cond, true
-from std.List use List, [], ◌∷◌
+from std.Bool use Bool, false, false≢true, not, true, ◌||◌
+from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use some
+from std.Option use none-ne-some, some, some-injective
 from std.Path use refl, ◌≡◌
 
-mod _ (functions : Functions) (it : IsHollowed (linked whole) no_instances 0 functions) where
-  has_impl : it.used 10 ≡ true
-  has_impl = it.covers.of_function 0 _ 10 it.covers.has_main refl (inl refl)
-
-  pub by_witness : functions 1 ≡ some (giving 1)
-  by_witness = it.keeps 1 (
-      it.covers.of_method 10 _ 0 (1, []) has_impl refl refl
-        (it.covers.of_call 0 _ (a_method 5 0) it.covers.has_main refl (inl refl)))
-
-  pub by_table : functions 2 ≡ some (giving 2)
-  by_table = it.keeps 2 (
-      it.covers.of_method 10 _ 1 (2, []) has_impl refl refl
-        (it.covers.of_call 0 _ (a_method 5 1) it.covers.has_main refl (inr (inl refl))))
-
-abbrev impl_of : (trait : ℕ) → List Term → (parts : List ℕ) (method : ℕ) → Impl
-impl_of trait terms parts method = record {
-  trait = trait;
-  generics = record { parameter_count = 0; terms = terms };
-  parts = parts;
-  constants = [];
-  methods = [ (method, []) ];
+abbrev byte_at : ℕ → Static
+byte_at id = record {
+  id = id;
+  terms = [];
+  type = byte_type;
+  initial = Mir.scalar_constant byte_type 1;
+  writable = false;
 }
 
-abbrev pointing : FunctionRef → Function
-pointing callee = function_with 0 [ Mir.impl_term 10 [] ] [ Mir.non_null ] (
-    Mir.assign 0 (Mir.table_pointer 0)
-    ⨾ Mir.assign 0 (Mir.function_pointer callee)
-    ⨾ Mir.return (Mir.constant byte_type 0)
-    ⨾ Mir.skip)
+-- Static 42 counts as shown, as one that assembly reads would.
+abbrev with_three : CrateCode
+with_three = record with_static { statics = [ two_pages, byte_at 42, byte_at 41 ] }
 
--- Impl 10 has impl 11, of its supertrait, as a part.
-abbrev with_main : Function → CrateCode
-with_main main = record (all_code []) {
-  impls = [ (10, impl_of 5 [ Mir.impl_term 11 [] ] [ 0 ] 1), (11, impl_of 6 [] [] 2) ];
-  functions = [
-    (0, main),
-    (1, giving 1),
-    (2, giving 2),
-    (3, forwarding 0 (Mir.method (Mir.known 0) 5 0 [])),
-  ];
+abbrev used : ℕ → Bool
+used id = not (eqb id 40 || eqb id 41)
+
+only_greedy : (id : ℕ) (it : Function) → with_id [ (0, greedy) ] id ≡ some it → greedy ≡ it
+only_greedy id it found = by_test (eqb 0 id) refl
+  where
+    by_test : (test : Bool) → eqb 0 id ≡ test → greedy ≡ it
+    by_test true is = some-injective greedy it (rw is at found)
+    by_test false is = absurd (none-ne-some it (rw is at found))
+
+pub is_vacated :
+    IsVacated (linked with_three) no_instances 0 [ zeros 40 8195, byte_at 42, zeros 41 0 ]
+is_vacated = record {
+  is_tame = no_code_is_tame;
+  ignore_ids = linux_ignores_ids;
+  used = used;
+  shows = record {
+    has_main = refl;
+    has_inputs = (refl, refl, refl);
+    of_selection = λ _ shown. shown;
+    of_instance = λ _ id _ never. absurd (none-ne-some id never.1);
+    of_static = λ _ _. elim [
+      | inl same ↦ λ never. absurd (false≢true (rw same at never))
+      | inr (inl same) ↦ λ _ never. absurd (rw same at never)
+      | inr (inr (inl same)) ↦ λ never. absurd (false≢true (rw same at never))
+      | inr (inr (inr never)) ↦ absurd never
+    ];
+    of_pointer = λ _ _. elim [
+      | inl same ↦ λ never. absurd (false≢true (rw same at never))
+      | inr (inl same) ↦ λ _ never. absurd (rw same at never)
+      | inr (inr (inl same)) ↦ λ never. absurd (false≢true (rw same at never))
+      | inr (inr (inr never)) ↦ absurd never
+    ];
+    of_function = λ id it _ _ found never. absurd (rw (← only_greedy id it found) at never);
+    of_call = λ id it _ _ found never. absurd (rw (← only_greedy id it found) at never);
+    of_type = λ _ it _ _ never. absurd (none-ne-some it never);
+    of_impl = λ _ it _ _ never. absurd (none-ne-some it never);
+    of_method = λ _ it _ _ _ never. absurd (none-ne-some it never);
+    of_constant = λ _ it _ _ _ never. absurd (none-ne-some it never);
+    of_thread_local = λ _ it _ _ never. absurd (none-ne-some it never);
+  };
+  vacates =
+      opens two_pages 8195 (record { is_hidden = refl; can_align = omega; has_arrays = omega })
+        omega omega
+        (keeps (byte_at 42) refl (
+          empties (byte_at 41) (record { is_hidden = refl; can_align = omega; has_arrays = omega })
+            none_left));
+  first = 0;
+  second = 2;
+  are_two = (omega, refl, refl);
 }
-
-abbrev to_part : CrateCode
-to_part = with_main (pointing (Mir.method (Mir.table_part (Mir.copy 0) 0) 6 0 []))
-
-pub by_pointer_to_part : (functions : Functions)
-    → IsHollowed (linked to_part) no_instances 0 functions
-    → functions 2 ≡ some (giving 2)
-by_pointer_to_part _ it =
-    let outer = it.covers.of_function 0 _ 10 it.covers.has_main refl (inl refl) in
-    it.keeps 2 (
-      it.covers.of_method 11 _ 0 (2, []) (it.covers.of_impl 10 _ 11 outer refl (inl refl)) refl refl
-        (it.covers.of_call 0 _ (a_method 6 0) it.covers.has_main refl (inl refl)))
-
-abbrev silent : CrateCode
-silent = with_main (pointing (Mir.function 2 []))
-
-abbrev three_for_two : Instances
-three_for_two callee = cond (eqb callee.id 2) [ 3 ] []
-
--- `main` names the impl, and only an instance selects.
-pub by_instance : (functions : Functions)
-    → IsHollowed (linked silent) three_for_two 0 functions
-    → functions 1 ≡ some (giving 1)
-by_instance _ it =
-    let named = it.covers.of_function 0 _ 2 it.covers.has_main refl (inr (inl refl)) in
-    let instance = it.covers.of_instance (plain_callee 2) 3 named (0, refl) in
-    it.keeps 1 (
-      it.covers.of_method 10 _ 0 (1, [])
-        (it.covers.of_function 0 _ 10 it.covers.has_main refl (inl refl)) refl refl
-        (it.covers.of_call 3 _ (a_method 5 0) instance refl (inl refl)))

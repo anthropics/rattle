@@ -1,21 +1,31 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= returns 83
+//= 00008 00032 00004 00001 returns 0
 
-const WORDS: &[&str] = &["a\n", "\u{e9}é\x41", "b\
-    c"];
+mod base;
+use base::say;
 
-fn kind(text: &str) -> u8 {
-    match text { "bc" => 1, "" => 2, _ => 3 }
+trait Pick<X = u8> {
+    fn pick(x: X) -> u32;
 }
 
-fn class(it: char) -> u8 {
-    match it { 'a'..='z' => 1, '\'' | '€' => 2, _ => 4 }
+impl Pick<u8> for bool {
+    fn pick(_: u8) -> u32 { 8 }
 }
+
+impl Pick<i32> for bool {
+    fn pick(_: i32) -> u32 { 32 }
+}
+
+type Maybe<X = u8> = Option<X>;
+
+fn size<T>(_: &Option<T>) -> u32 { core::mem::size_of::<T>() as u32 }
 
 fn main() -> u8 {
-    let bytes = b"\xff\"";
-    let letters = class('q') + class('\u{20ac}') + class(65 as char) + ('é' as u32 - 200) as u8;
-    WORDS[1].len() as u8 + kind(WORDS[2]) + kind(WORDS[0]) + bytes[1] + letters
+    say(<bool as Pick>::pick(1));
+    say(<bool as Pick<_>>::pick(1));
+    say(size(&Maybe::Some(1)));
+    say(size(&<Maybe>::Some(1)));
+    0
 }

@@ -1,18 +1,18 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A record-typed implicit determined only by an equation against a TUPLE that mentions the
--- implicit under one of its own projections — `?r ≟ (zero , (?r).0)` — must be solved (to
--- `(zero , zero)`, its only solution): every element of a record type is the record of its
--- projections, so the equation is the two field equations `?r₀ ≟ zero`, `?r₁ ≟ (?r).0 = ?r₀`, and
--- the "occurrence" of ?r under its own projection is an η-instance, not an occurrence
--- (docs/elaborator/s5-metavariables.md §5.2, §5.9 — §5.3 decides occurrences on normal forms; the
--- unifier already treats a λ at a Π type and `in_s (out_s ?m)` at a subtype so). Whether such an implicit is
--- determined must not hang on the ORDER in which conversion happens to meet it: in `testB` (the
--- bare equation) the unifier meets ?r whole; in `testA` (the same equation with an identity
--- definition around both sides) conversion projects both sides field by
--- field before the unifier ever sees ?r whole. Both must be
--- admitted, whatever order conversion takes.
+-- A PATH-valued implicit of record type met only through a path application and then a
+-- projection — `kp`'s {p} below, determined by `W (rid (p i))` against `W (rid (q i))` — must be
+-- solved: `?p x̄ @ i ≡ q @ i` inverts to the one solution `?p x̄ := q` (the dimension is a pattern
+-- variable). Before the record-type extension of the unfolding regime (conv.rs `at_record`) the
+-- two sides `rid (?p x̄ @ i)` and `rid (q @ i)`, one definition at a record type, were projected
+-- field by field first, so the unifier only ever met the metavariable as `(?p x̄ @ i).0` — a
+-- projection AFTER a path application, which it can neither η-split nor invert — and {p} was
+-- reported undetermined; with it, the optimistic comparison of the two spines fails (a
+-- metavariable inside) and the unfoldings are compared whole, where `?p x̄ @ i` is met as it
+-- stands and inverted. `tq*` are the same programs
+-- without `rid`, admitted either way; `tp3` — the metavariable's side under `rid`, the other a
+-- literal tuple — is NOT of this shape (one folded side keeps the fieldwise order) and stays out.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -20,48 +20,35 @@ data ℕ : Type 0 where
 abbrev R : Type 0
 R = (a : ℕ) × ℕ
 
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
 abbrev rid : R → R
 rid r = r
 
-data F (a b : R) : Type 0 where
-  mkF : F a b
+data W (r : R) : Type 0 where
+  mkW : W r
 
--- the equation behind one definition on both sides: ?r against rid (zero , (rid ?r).0) under rid
-abbrev vvA : {w : R} → F w (rid (zero , (rid w).0))
-vvA = mkF
+abbrev kp : (u v : R) {p : Path R u v} → ((i : 𝕀) → W (rid (p i))) → ℕ
+kp u v f = zero
 
-abbrev lemmaA : {r : R} → F r (rid r) → ℕ
-lemmaA x = zero
+abbrev tp1 : (u v : R) (q : Path R u v) → ((i : 𝕀) → W (rid (q i))) → ℕ
+tp1 u v q f = kp u v f
 
-abbrev testA : ℕ
-testA = lemmaA vvA
+abbrev tp2 : (t : R) → ((i : 𝕀) → W (rid t)) → ℕ
+tp2 t f = kp t t f
 
--- the bare equation: ?r against (zero , (?r).0)
-abbrev vvB : {w : R} → F w (zero , w.0)
-vvB = mkF
+abbrev tp4 : (t : R) → ((i : 𝕀) → W (rid (t.0 , t.1))) → ℕ
+tp4 t f = kp t t f
 
-abbrev lemmaB : {r : R} → F r r → ℕ
-lemmaB x = zero
+abbrev kq : (u v : R) {p : Path R u v} → ((i : 𝕀) → W (p i)) → ℕ
+kq u v f = zero
 
-abbrev testB : ℕ
-testB = lemmaB vvB
+abbrev tq1 : (u v : R) (q : Path R u v) → ((i : 𝕀) → W (q i)) → ℕ
+tq1 u v q f = kq u v f
 
--- nested: the self-references two records deep and crosswise — `?t ≟ ((zero , (?t).1) , suc (?t).0.0)`,
--- whose only solution is `((zero , suc zero) , suc zero)` — found by splitting twice
-abbrev S : Type 0
-S = (p : R) × ℕ
+abbrev tq2 : (t : R) → ((i : 𝕀) → W t) → ℕ
+tq2 t f = kq t t f
 
-data G (a b : S) : Type 0 where
-  mkG : G a b
-
-abbrev vvC : {s : S} → G s ((zero , s.1) , suc s.0.0)
-vvC = mkG
-
-abbrev lemmaC : {t : S} → G t t → ℕ
-lemmaC x = zero
-
-abbrev testC : ℕ
-testC = lemmaC vvC
-
--- (A genuine occurrence — the implicit under something other than its own projections, e.g. a
--- function of the context applied to it — stays one: reject/records/ carries the twin.)
+abbrev tq3 : (t : R) → ((i : 𝕀) → W (t.0 , t.1)) → ℕ
+tq3 t f = kq t t f

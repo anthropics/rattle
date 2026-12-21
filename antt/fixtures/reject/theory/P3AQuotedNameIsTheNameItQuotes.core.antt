@@ -1,10 +1,9 @@
--- expect: reject [InvalidRecordType] claim
--- theory: P3.f
--- twin: accept/theory/P3ThreeFieldsOfThreeNames.core.antt; broken: the third field is named "x", which is the name x
+-- expect: reject [TypeMismatch] claim
+-- theory: P3.f, J8.b
+-- twin: accept/theory/P3CongruenceAtARecordType.core.antt; broken: on the right the second field's type is another variable B
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P3, with docs/listing.md, "Names": `x` and `"x"` read alike. Quotes
--- are a spelling, and no part of a name.
+-- docs/kernel/theory.md, row P3: every field's type counts, not the first alone.
 
-claim : (A : Type 0) → Type 0
-claim = λ A. {x : A; y : A; "x" : A}
+claim : (A B : Type 0) → {a : A; b : A} → {a : the (Type 0) A; b : the (Type 0) B}
+claim = λ A B r. r

@@ -1,7 +1,25 @@
-a rare call of a function: framed at the entry false, checks 1
-the same, with a save at the entry: framed at the entry false, checks 1
-the same, below the red zone: framed at the entry true, checks 1
-a rare call of a routine: framed at the entry true, checks 1
-a trap: framed at the entry false, checks 0
-a trap below the red zone: framed at the entry false, checks 0
-a trap from a large frame: checks 1
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+
+rattle_library(
+    name = "o3_homes",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/mir",
+        "//library/std",
+    ],
+)
+
+theorem_test(
+    name = "o3_homes_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":o3_homes",
+)

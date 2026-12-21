@@ -1,8 +1,13 @@
 -- expect: reject [InvalidSignature] R
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In a record declaration "a field may not carry a parameter's name" (docs/kernel/signatures.md).
--- Twin: accept/signatures/RecordFieldNamedLikeAParameterTwin.
+-- "within one record declaration no two parameters and no two fields share a name" (docs/kernel/signatures.md).
+-- Twin: accept/signatures/RecordFieldTwiceTwin.
 
-record R (A : Type 0) : Type 0 where
-  A : A
+data Two : Type 0 where
+  a : Two
+  b : Two
+
+record R : Type 0 where
+  f : Two
+  f : Two

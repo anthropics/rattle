@@ -1,127 +1,37 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+# Compiling from source with AnTT
 
--- The typed tree, in which every coercion is explicit. `&&`, `||`, `while` and `?` are sugar.
+`stage0.sh` takes Rattle source to an x86-64 Linux executable, using only AnTT, Bash and the GNU utilities. The grammar's spec parses, the reference resolves, types and elaborates, the typed body's spec lowers to MIR, and [the backend](../../bootstrap/README.md) writes the machine code.
 
-from Rattle.body.specs.Syntax use Variable
-from Rattle.body.specs.Types use Access
-from RattleLanguage.Syntax use BinaryOp, UnaryOp
-from RattleReference.Prelude use Bool, List, Option, String, [], count_from, length, true, ℕ, ◌∷◌
-from RattleReference.Types use Ty
+```sh
+cat > crates <<END
+core library/core/src/lib.rt
+os library/os/src/lib.rt
+access library/access/src/lib.rt os
+heap library/heap/src/lib.rt os
+global library/global/src/lib.rt
+alloc library/alloc/src/lib.rt global
+std library/std/src/lib.rt os access heap global alloc
+app app/main.rt std
+END
+reference/stage0/stage0.sh --unproved crates ./app
+```
 
-abbrev pub Label : Type 0
-Label = ℕ
+Each line of `crates` has a crate's name, its root file relative to that list, and the earlier crates that it uses. The first is `core`. The last has `main`, which returns a `u8` or an `ExitCode`.
 
-pub data Literal : Type 0 where
-  truth : Bool → Literal
-  bytes : List ℕ → Literal  -- an array, which is always promoted
-  fraction : (is_negative : Bool) (numerator denominator : ℕ) → Literal
+`core` alone takes a few minutes, and the compiler about two hours on 12 cores. Resolving `std`'s names takes 17 GB, whatever `JOB_MEMORY` is.
 
-pub data Adjustment : Type 0 where
-  deref overloaded_deref : Adjustment
-  autoref : Access → Adjustment
-  to_raw : Adjustment  -- of a place
-  to_const : Adjustment  -- of a `*mut`
-  to_slice : Adjustment  -- of a reference to an array
-  reborrow : Adjustment  -- `&*` or `&mut *`, of a pointer to a slice or a `dyn`
-  to_dyn : Adjustment  -- by `FromSized`
-  never_to_any : Adjustment
-  unchanged : Adjustment  -- the same value, which is no longer a place
+| Variable | Meaning | Default |
+|---|---|---|
+| `JOBS` | How many copies of AnTT run at once | 8 |
+| `JOB_MEMORY` | How many GiB each may take. A batch that needs more is run again, with fewer jobs. | 4 |
+| `MAX_TYPE_DEPTH`, `SEARCH_DEPTH`, `MAX_MACRO_DEPTH` | The limits, as the compiler's options of those names give them | The compiler's |
+| `SKIPPED`, `UNCOMPILED` | Files that list the items which may be skipped, but for functions' bodies, and the functions which may be left uncompiled | Any may |
+| `WORK` | A folder for the steps' results. A run goes on from what is there, so empty it when the source changes. | A new one |
 
-pub data Operation : Type 0 where
-  unary : UnaryOp → Operation
-  binary : BinaryOp → Operation
-  comparison : BinaryOp → (trait method : String) → Operation  -- only until the types are known
-  assign : Option BinaryOp → Operation
-  written adjusted : Adjustment → Operation
-  -- `Enum::A(&f())` extends a temporary's life, and `Self::A(&f())` doesn't.
-  construct : (variant : ℕ) (fields : List ℕ) (extends : Bool) → Operation  -- tuples and arrays too
-  -- A constant is a function. A trait's method goes through a table if its `Self` is a `dyn`.
-  call to_pointer : (function : ℕ) (arguments : List Ty) → Operation
-  -- The first operand is the callee. A closure or a function pointer has no trait here.
-  call_value : (trait : Option ℕ) → Operation
-  field static : ℕ → Operation
-  const_parameter : Ty → Operation
-  promoted : (number : ℕ) → Operation  -- a place that holds its operand for ever
-  break continue : Label → Operation
-  update : (fields : List ℕ) → Operation  -- the last operand gives the other fields
-  index subslice overloaded_index : Operation
-  cast repeat await return : Operation
+A function, constant or static that the reference refuses is skipped with a note, and is an error only if the program needs it. The program has every static that isn't skipped, so it needs all that those name. So is a function, or any item outside the dialect, whose header is refused. So is an impl, but a function that calls through that overflows as it starts. A look-up passes over a refused header, which can be wrong code with only that note, so give `SKIPPED` where it matters.
 
-pub data Mode : Type 0 where
-  by_value : Mode
-  by_ref : (is_written : Bool) → Access → Mode
+A function with over 500 variables isn't checked after elaboration, so a bug of the reference that is an error in a short function can be wrong code in a long one.
 
-pub data Sort : Type 0 where
-  expr statement test arm pat : Sort
-  many maybe : Sort → Sort
+Lowering's time and memory grow with the square of a function's length, and elaboration's with the product of a guarded pattern's alternatives. In a generic function, a constant array is built again each time that it is indexed.
 
-pub data Tree : Sort → Type 0 where
-  absent : {s : Sort} → Tree (maybe s)
-  present : {s : Sort} → Tree s → Tree (maybe s)
-  nil : {s : Sort} → Tree (many s)
-  cons : {s : Sort} → Tree s → Tree (many s) → Tree (many s)
-  local : Ty → Variable → Tree expr
-  literal : Ty → Literal → Tree expr
-  apply : Ty → Operation → Tree (many expr) → Tree expr
-  -- Its `kind` is the `Fn` trait that was expected of it.
-  closure : Ty → (is_move : Bool) (kind : Option ℕ) → Tree (many pat) → Tree expr → Tree expr
-  block : Ty → Tree (many statement) → Tree (maybe expr) → Tree expr
-  do_finally : Ty → (body cleanup : Tree expr) → Tree expr
-  if_else : Ty → Tree (many test) → (on_true on_false : Tree expr) → Tree expr
-  match : Ty → Tree expr → Tree (many arm) → Tree expr
-  labeled loop : Ty → Label → Tree expr → Tree expr
-  discard : Tree expr → Tree statement
-  declare : Tree pat → Tree statement
-  bind : Tree pat → Tree expr → (otherwise : Tree (maybe expr)) → Tree statement
-  holds : Tree expr → Tree test
-  matches : Tree pat → Tree expr → Tree test
-  case : Tree pat → (guard : Tree (many test)) → Tree expr → Tree arm
-  wild : Ty → Tree pat
-  binding : Ty → Variable → Mode → Tree pat → Tree pat  -- `x @ p`
-  pointee : Ty → Tree pat → Tree pat
-  between :
-      Ty → (low : Tree (maybe expr)) (is_inclusive : Bool) (high : Tree (maybe expr)) → Tree pat
-  equal_to : Ty → (constant : Tree expr) → Tree pat  -- by `PartialEq`
-  elements :
-      Ty → (front : Tree (many pat)) (rest : Tree (maybe pat)) (back : Tree (many pat)) → Tree pat
-  either : Ty → Tree pat → Tree pat → Tree pat
-  variant : Ty → ℕ → (fields : List ℕ) → Tree (many pat) → Tree pat
-
-abbrev pub Expr : Type 0
-Expr = Tree expr
-
-abbrev pub Pattern : Type 0
-Pattern = Tree pat
-
-pub record TypedFunction : Type 0 where
-  pub parameters : List Pattern
-  pub body : Expr
-  pub promoted : List (ℕ × Expr)
-
-abbrev pub type_of : Expr → Ty
-type_of (local τ _) = τ
-type_of (literal τ _) = τ
-type_of (apply τ _ _) = τ
-type_of (closure τ _ _ _ _) = τ
-type_of (block τ _ _) = τ
-type_of (do_finally τ _ _) = τ
-type_of (if_else τ _ _ _) = τ
-type_of (match τ _ _) = τ
-type_of (labeled τ _ _) = τ
-type_of (loop τ _ _) = τ
-
-abbrev pub to_many : {s : Sort} → List (Tree s) → Tree (many s)
-to_many [] = nil
-to_many (first ∷ rest) = cons first (to_many rest)
-
-abbrev pub from_many : {s : Sort} → Tree (many s) → List (Tree s)
-from_many nil = []
-from_many (cons first rest) = first ∷ from_many rest
-
-abbrev pub operation : Ty → Operation → List Expr → Expr
-operation τ how operands = apply τ how (to_many operands)
-
-abbrev pub construction : Ty → (which : ℕ) → List Expr → Expr
-construction τ which fields =
-    operation τ (construct which (count_from 0 (length fields)) true) fields
+It is only for programs that the compiler accepts and that don't panic. It checks no borrows, contracts, impl headers, exhaustiveness, `Send` or `Sync`, and an operator that overflows has no defined result, even in the Rust dialect. `bootstrap/README.md` lists what the backend leaves out.

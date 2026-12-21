@@ -1,10 +1,8 @@
-{
- "functions": [
-  "t"
- ],
- "verdict": "admitted",
- "row": "21.2.16",
- "derivation": "Clauses: m is in Δ. Split v; Heads, Field n ≔ m; row 5 sends each pattern to m's slot, and m is split.",
- "term_by": "none",
- "remedy_of": "R.21.2.16-pattern-on-a-solved-field"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Vec, nil, cons
+
+abbrev pub t : (m : ℕ) → Vec ℕ (suc m) → ℕ
+t m (cons {n = zero} y ys) = y
+t m (cons {n = suc k} y ys) = k

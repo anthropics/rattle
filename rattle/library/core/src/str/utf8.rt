@@ -1,146 +1,272 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checking and decoding UTF-8, as section 3.9 of the Unicode standard defines it.
-
-mod automaton;
+//! Passing over whitespace, and over the words between it.
+//!
+//! A word is passed eight bytes at a time, as far as a byte that may start whitespace. Any other byte is plain.
 
 use super::RefStr;
-use super::scanning::skip_ascii;
+use crate::intrinsics::{leading_zeros, trailing_zeros};
+use crate::slice::words::read_word;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Utf8Error {
-    valid_up_to: usize,
-    error_len: Option<usize>,
-}
+const WORD: usize = 8;
 
-impl Utf8Error {
-    /// `wrong` counts from the start of the bad character, and so does `len`.
+const LOW_BITS: u64 = 0x7f7f_7f7f_7f7f_7f7f;
+
+const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
+
+impl<'a> RefStr<'a> {
     #[inline]
-    fn new(valid_up_to: usize, wrong: usize, len: usize) -> Utf8Error
-        ensures valid { result.valid_up_to ≡ valid_up_to }
-        ensures len { result.error_len ≡ cond (eqb wrong 0) (Some 1) (cond (ltb wrong len) (Some wrong) None) }
+    pub(super) fn after_spaces(self) -> &'a str
+        ensures { specs.pattern.TrimsStart specs.char.is_whitespace self.now result.now }
     {
-        let error_len = if wrong == 0 { Some(1) } else if wrong < len { Some(wrong) } else { None };
-        Utf8Error { valid_up_to, error_len }
-    }
-
-    #[inline]
-    pub fn valid_up_to(&self) -> usize
-        ensures { result ≡ self.now.valid_up_to }
-    {
-        self.valid_up_to
-    }
-
-    /// How many bytes to skip, or `None` if the input ends inside a character.
-    #[inline]
-    pub fn error_len(&self) -> Option<usize>
-        ensures { result ≡ self.now.error_len }
-    {
-        self.error_len
-    }
-}
-
-pub fn from_utf8(bytes: &[u8]) -> Result<&str, Utf8Error>
-    ensures {
-        elim result [
-          | Ok text ↦ specs.utf8.IsUtf8 bytes.now × (text.now ≡ bytes.now)
-          | Err _ ↦ ¬ (specs.utf8.IsUtf8 bytes.now)
-        ]
-    }
-    ensures locates {
-        elim result [
-          | Ok _ ↦ ⊤
-          | Err error ↦ specs.utf8_error.IsError bytes.now error.valid_up_to error.error_len
-        ]
-    }
-{
-    // What is left is the part around a fault, so this loop only has to place it.
-    let mut index = automaton::skip_valid(bytes);
-    while index < bytes.len() {
-        if bytes[index] < 0x80 {
-            index = skip_ascii(bytes, index + 1);
-            continue;
-        }
-
-        let rest = bytes.split_at(index).1;
-        match decode(rest) {
-            Ok(first) => index += first.len_utf8(),
-            Err(wrong) => return Err(Utf8Error::new(index, wrong, rest.len())),
+        let mut rest = self;
+        loop {
+            let (first, after) = rest.split_first_char();
+            match first {
+                Some(character) if character.is_whitespace() => rest = after,
+                _ => return rest,
+            }
         }
     }
-    Ok(RefStr { bytes })
+
+    #[inline]
+    pub(super) fn before_spaces(self) -> &'a str
+        ensures { specs.pattern.TrimsEnd specs.char.is_whitespace self.now result.now }
+    {
+        let mut rest = self;
+        loop {
+            let (last, before) = rest.split_last_char();
+            match last {
+                Some(character) if character.is_whitespace() => rest = before,
+                _ => return rest,
+            }
+        }
+    }
+
+    /// The first word, and the text after it.
+    #[inline(always)]
+    pub(super) fn split_first_word(self, only_ascii: bool) -> (Option<&'a str>, &'a str)
+        ensures {
+            specs.whitespace.YieldsFirstWord (specs.whitespace.is_space only_ascii) self.now result.0 result.1.now
+        }
+    {
+        let text = if only_ascii {
+            self.trim_ascii_start()
+        } else {
+            self.after_spaces()
+        };
+        let (len, rest) = (text.len(), text.after_word(only_ascii));
+        if len == 0 {
+            return (None, rest);
+        }
+        (
+            Some(RefStr {
+                bytes: text.bytes.split_at(len - rest.bytes.len()).0,
+            }),
+            rest,
+        )
+    }
+
+    /// The last word, and the text before it.
+    #[inline(always)]
+    pub(super) fn split_last_word(self, only_ascii: bool) -> (Option<&'a str>, &'a str)
+        ensures {
+            specs.whitespace.YieldsLastWord (specs.whitespace.is_space only_ascii) self.now result.0 result.1.now
+        }
+    {
+        let text = if only_ascii {
+            self.trim_ascii_end()
+        } else {
+            self.before_spaces()
+        };
+        let rest = text.before_word(only_ascii);
+        if text.len() == 0 {
+            return (None, rest);
+        }
+        (
+            Some(RefStr {
+                bytes: text.bytes.split_at(rest.bytes.len()).1,
+            }),
+            rest,
+        )
+    }
+
+    #[inline(always)]
+    fn after_word(self, only_ascii: bool) -> &'a str
+        ensures { specs.pattern.TrimsStart (specs.whitespace.is_in_word only_ascii) self.now result.now }
+    {
+        let mut rest = self;
+        loop {
+            rest = rest.after_plain(only_ascii);
+            if rest.has_only_blank_first() {
+                return rest;
+            }
+            let (first, after) = rest.split_first_char();
+            match first {
+                Some(character) if !is_space(character, only_ascii) => rest = after,
+                _ => return rest,
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn before_word(self, only_ascii: bool) -> &'a str
+        ensures { specs.pattern.TrimsEnd (specs.whitespace.is_in_word only_ascii) self.now result.now }
+    {
+        let mut rest = self;
+        loop {
+            rest = rest.before_plain(only_ascii);
+            let (last, before) = rest.split_last_char();
+            match last {
+                Some(character) if !is_space(character, only_ascii) => rest = before,
+                _ => return rest,
+            }
+        }
+    }
+
+    /// Whether it is empty or starts with a blank, which ends most words and needs no decoding.
+    #[inline(always)]
+    fn has_only_blank_first(self) -> bool
+        ensures {
+            result ≡ true → (c : ℕ) (rest : List ℕ) → specs.utf8.IsFirst self.now c rest → c ≡ 32
+        }
+    {
+        self.is_empty() || self.bytes[0] == b' '
+    }
+
+    /// Without the characters at its start that begin with a plain byte.
+    #[inline(always)]
+    fn after_plain(self, only_ascii: bool) -> &'a str
+        ensures strips { specs.whitespace.StripsWordStart only_ascii self.now result.now }
+        ensures shorter { length result.now ≤ length self.now }
+    {
+        let bytes = self.bytes;
+        RefStr {
+            bytes: bytes.split_at(plain_start(bytes, only_ascii)).1,
+        }
+    }
+
+    /// Without those at its end.
+    #[inline(always)]
+    fn before_plain(self, only_ascii: bool) -> &'a str
+        ensures strips { specs.whitespace.StripsWordEnd only_ascii self.now result.now }
+        ensures shorter { length result.now ≤ length self.now }
+    {
+        let bytes = self.bytes;
+        let end = plain_end(bytes, only_ascii);
+        if end == 0 {
+            return "";
+        }
+        let after = RefStr {
+            bytes: bytes.split_at(end - 1).1,
+        }
+        .split_first_char()
+        .1;
+        RefStr {
+            bytes: bytes.split_at(bytes.len() - after.len()).0,
+        }
+    }
 }
 
-/// The character that the bytes start with, or the position of the first byte that is wrong or missing.
-pub fn decode(bytes: &[u8]) -> Result<char, usize>
-    ensures {
-        elim result [
-          | Ok c ↦ specs.utf8.IsFirst bytes.now c (drop (length (specs.utf8.encode c)) bytes.now)
-          | Err wrong ↦
-              specs.utf8.HasNo specs.utf8.IsFirst bytes.now
-              × specs.utf8_error.IsFirstWrong bytes.now wrong
-        ]
-    }
+#[inline(always)]
+fn is_space(character: char, only_ascii: bool) -> bool
+    ensures { result ≡ specs.whitespace.is_space only_ascii character }
 {
-    let code = match combine(byte_at(bytes, 0), byte_at(bytes, 1), byte_at(bytes, 2), byte_at(bytes, 3)) {
-        Ok(code) => code,
-        Err(wrong) => return Err(wrong),
-    };
-    let Some(first) = char::from_u32(code) else { return Err(0) };
-    Ok(first)
+    if only_ascii {
+        character.is_ascii_whitespace()
+    } else {
+        character.is_whitespace()
+    }
 }
 
-/// Past the end it gives a byte that is in no character.
-#[inline]
-fn byte_at(bytes: &[u8], index: usize) -> u32
-    ensures { result ≡ specs.utf8.byte_at bytes.now index }
+#[inline(always)]
+fn is_plain(byte: u8, only_ascii: bool) -> bool
+    ensures { result ≡ specs.whitespace.is_plain only_ascii byte }
 {
-    if index < bytes.len() { bytes[index] as u32 } else { 0xff }
+    let lead = byte & 0xdf;
+    byte > 0x20 && (only_ascii || lead < 0xc1 || lead > 0xc3)
 }
 
-/// The second byte's narrower ranges rule out overlong forms, surrogates, and codes that are too large.
-fn combine(first: u32, second: u32, third: u32, fourth: u32) -> Result<u32, usize>
-    ensures { specs.utf8.Combines first second third fourth result }
-    ensures locates {
-        elim result [
-          | Ok _ ↦ ⊤
-          | Err wrong ↦ wrong < 4 × specs.utf8_error.IsFirstWrong [ first, second, third, fourth ] wrong
-        ]
-    }
+/// The position of the first byte that isn't plain, or else the end.
+#[inline(always)]
+fn plain_start(bytes: &[u8], only_ascii: bool) -> usize
+    ensures inside { result ≤ length bytes.now }
+    ensures plain { specs.whitespace.ArePlain only_ascii bytes.now 0 result }
+    ensures stops { result < length bytes.now → specs.whitespace.IsStop only_ascii bytes.now result }
 {
-    if first < 0x80 {
-        return Ok(first);
+    let (len, mut index) = (bytes.len(), 0);
+    while len - index >= WORD {
+        let plain = plain_low(bytes, index + WORD, only_ascii);
+        if plain < WORD {
+            return index + plain;
+        }
+        index += WORD;
     }
-    if first < 0xc2 || first > 0xf4 {
-        return Err(0);
+    while index < len && is_plain(bytes[index], only_ascii) {
+        index += 1;
     }
-
-    let low = if first == 0xe0 { 0xa0 } else if first == 0xf0 { 0x90 } else { 0x80 };
-    let high = if first == 0xed { 0x9f } else if first == 0xf4 { 0x8f } else { 0xbf };
-    if second < low || second > high {
-        return Err(1);
-    }
-    if first < 0xe0 {
-        return Ok((first - 0xc0) * 0x40 + (second - 0x80));
-    }
-
-    if third < 0x80 || third > 0xbf {
-        return Err(2);
-    }
-    if first < 0xf0 {
-        return Ok((first - 0xe0) * 0x1000 + (second - 0x80) * 0x40 + (third - 0x80));
-    }
-
-    if fourth < 0x80 || fourth > 0xbf {
-        return Err(3);
-    }
-    Ok((first - 0xf0) * 0x4_0000 + (second - 0x80) * 0x1000 + (third - 0x80) * 0x40 + (fourth - 0x80))
+    index
 }
 
-#[inline]
-pub(super) const fn is_continuation(byte: u8) -> bool
-    ensures { result ≡ eqb (byte / 64) 2 }
+/// The position after the last byte that isn't plain, or else 0.
+#[inline(always)]
+fn plain_end(bytes: &[u8], only_ascii: bool) -> usize
+    ensures inside { result ≤ length bytes.now }
+    ensures plain { specs.whitespace.ArePlain only_ascii bytes.now result (length bytes.now) }
+    ensures stops { 0 < result → specs.whitespace.IsStop only_ascii bytes.now (result - 1) }
 {
-    byte >> 6 == 0b10
+    let mut end = bytes.len();
+    while end >= WORD {
+        let plain = plain_high(bytes, end, only_ascii);
+        if plain < WORD {
+            return end - plain;
+        }
+        end -= WORD;
+    }
+    while end > 0 && is_plain(bytes[end - 1], only_ascii) {
+        end -= 1;
+    }
+    end
+}
+
+/// How many of the eight bytes before `end` come before the first that isn't plain, or all eight.
+#[inline(always)]
+fn plain_low(bytes: &[u8], end: usize, only_ascii: bool) -> usize
+    requires { (8 ≤ end) × (end ≤ length bytes.now) }
+    ensures within { result ≤ 8 }
+    ensures plain { specs.whitespace.ArePlain only_ascii bytes.now (end - 8) (end - 8 + result) }
+    ensures stops { result < 8 → specs.whitespace.IsStop only_ascii bytes.now (end - 8 + result) }
+{
+    (trailing_zeros(flags(bytes, end, only_ascii)) / 8) as usize
+}
+
+/// How many of them come after the last.
+#[inline(always)]
+fn plain_high(bytes: &[u8], end: usize, only_ascii: bool) -> usize
+    requires { (8 ≤ end) × (end ≤ length bytes.now) }
+    ensures within { result ≤ 8 }
+    ensures plain { specs.whitespace.ArePlain only_ascii bytes.now (end - result) end }
+    ensures stops { result < 8 → specs.whitespace.IsStop only_ascii bytes.now (end - result - 1) }
+{
+    (leading_zeros(flags(bytes, end, only_ascii)) / 8) as usize
+}
+
+/// Each byte of the result is 0x80 where one of the eight before `end` isn't plain, and otherwise 0.
+#[inline(always)]
+fn flags(bytes: &[u8], end: usize, only_ascii: bool) -> u64
+    requires { (8 ≤ end) × (end ≤ length bytes.now) }
+    ensures { result ≡ specs.whitespace.stop_flags only_ascii bytes.now (end - 8) }
+{
+    // Adding to a byte's low bits sets its high bit from some value on, and carries into no other byte.
+    let word = read_word(bytes, end);
+    let above_space = (word & LOW_BITS) + 0x5f5f_5f5f_5f5f_5f5f | word;
+    if only_ascii {
+        return !above_space & HIGH_BITS;
+    }
+
+    let lead = word & 0xdfdf_dfdf_dfdf_dfdf ^ 0xc0c0_c0c0_c0c0_c0c0;
+    let from_one = (lead & LOW_BITS) + LOW_BITS;
+    let from_four = (lead & LOW_BITS) + 0x7c7c_7c7c_7c7c_7c7c | lead;
+    (!above_space | from_one & !from_four) & HIGH_BITS
 }

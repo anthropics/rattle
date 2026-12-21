@@ -1,22 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Guarantee
+use Rattle.initial.crate.needs as needs
+from std.Logic use inl, inr
 
-from Rattle.initial.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
-
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ _ _. Unit {0};
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
+pub main {𝓁} : needs.main-needs {𝓁}
+main = record {
+  join-there-ends = λ known _. (omega only known.lock_limit, tt, tt);
+  join-there-allowed = λ _. elim [ inl cause ↦ cause.1 | inr cause ↦ cause ];
 }
-its_claim = refl

@@ -1,462 +1,289 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Putting together what the reader's functions achieve.
+-- The fields and variants of values.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Control use ClosesLoops, Retains, Steers
-from Rattle.flat.specs.Internal.Data use ExtendsFrom, IsEndOf, KeepsLists, made_of
+from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Adding use Finds, Has, reached, the_word
+from Rattle.flat.specs.Internal.Aggregates use Decodes, TakesPart
+from Rattle.flat.specs.Internal.Data use IsWord, made_of
+from Rattle.flat.specs.Internal.Fine use AreFine, IsAddress, Makes
 from Rattle.flat.specs.Internal.Mir use
-    AchievesFrom, AreAimed, Fits, IsReady, IsScope, Keeps, KeepsFinal, owned_in, place_of, plain
-from Rattle.flat.specs.Lemmas.Fine.Refining use side_if_lasting, still_lasts
+    FindsOffset, Fits, Reads, ReadsOperand, ReadsPlace, ReadsValue, Runs
+from Rattle.flat.specs.Internal.Types use IsType
+from Rattle.flat.specs.Lemmas.Fine.Adding use has_value
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Holding use unsigned
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Offering use evaluates_found
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Aggregates.Taking use
+    IsOffsetOf, IsShapeOf, evaluates_variant_at, in_memory, offers_extract, offers_variant
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use reaches_then
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use is_further
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use
-    lasting_variable, of_scalar, variable_lasts
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Steering use past_end, retains_then, still_jumps
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use
-    extends_from, extends_from_then, start_is_shorter
-from Rattle.flat.specs.Lemmas.Tables.Building use follows_then
-from Rattle.flat.specs.Open use Builds, Follows, IsEnd, IsOpen, count
-from Rattle.flat.specs.View use program_of
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use pointer_is_there
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Places use aims_by_address, at_value
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use same_lists
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use start_is_shorter
+from Rattle.flat.specs.Lemmas.Readers.Mir.Achieving use
+    fits_before, keeps_itself, keeps_then, with_lowerer
+from Rattle.flat.specs.Lemmas.Readers.Mir.Places use are_sound, type_of_shape
+from Rattle.flat.specs.Lemmas.Readers.Mir.Rooms use
+    IsFitFor, IsHoused, IsInRoom, is_clear, is_housed
+from Rattle.flat.specs.Lemmas.Readers.Mir.Straight use
+    fit_after, reads_building, reads_lowering, reads_then, runs_after, runs_straight, same_reader
+from Rattle.flat.specs.Lemmas.Readers.Mir.Types use size_of_home, type_of_home
+from Rattle.flat.specs.Open use count
 from Rattle.flat.types use
-    builder-Builder as Builder, data-Lowerer as Lowerer, from_mir-Home as Home,
+    builder-Builder as Builder, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer,
+    data-Type as Written-Type, fold-Address as Address, from_mir-Home as Home,
     from_mir-Reader as Reader
-from Rattle.flat_ir.specs.Program use IsLoop, Program, is_loop, is_loop_end, nothing, op_at
-from Rattle.flat_rules.specs.Knowing use is_set_of
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use still_within
-from Rattle.flat_rules.specs.Reading.Known use Run
-from Rattle.o3_tracking.specs.Known use Scope
-from Rattle.recipes.specs.Lemmas.Asking use grows_refl, grows_trans, stays_plain
-from RattleLists.Cases use by_test
-from RattleLists.Elements use at_below, is_below, mapped_at, mapped_from, or_is
-from RattleTables.Table use IsIn
-from native.Bool use ltb
-from native.List use get_elem?, length, length-map
-from std.Bool use false, false≢true, true
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself
+from Rattle.flat_rules.specs.Lemmas.Reading.Places use FindsPlace
+from Rattle.flat_rules.specs.Reading.Evaluating use Where, anywhere
+from Rattle.flat_rules.specs.Reading.Known use IsSettled, Run
+from Rattle.flat_rules.specs.Reading.Moving use nothing
+from Rattle.layout.specs.Internal.Functions use StandsFor, answers_of
+from Rattle.layout.specs.Shape use at_field, offsets_in
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.layout.specs.Types.Shape use Shape
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Known use Known, Scope
+from Rattle.o3_tracking.specs.Places use Found, Locates
+from Rattle.x64_refinement.specs.Lemmas.Places.Wholes use aggregate_type
+from RattleDenotation.Context use has_type
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Values, aggregate
+from native.List use get_elem?
+from std.Bool use false, true
+from std.List use []
+from std.Option use some, some as Some, some-injective
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Deed : Type 2
-Deed = Run → (landing : ℕ → ℕ) → Scope → Type 1
-
-abbrev pub with_lowerer : Reader → Lowerer → Reader
-with_lowerer r l = record r { l = l }
-
--- ## What stays
-
-pub same_home : (old new : List Home) (local : ℕ) (home : Home)
-    → map plain new ≡ map plain old
-    → get_elem? old local ≡ some home
-    → (later : Home) × (get_elem? new local ≡ some later) × (plain later ≡ plain home)
-same_home old new local _ same found =
-    mapped_from plain new local (rw same (mapped_at plain old local found))
-
-pub same_owned : (old new : List Home) → map plain new ≡ map plain old → owned_in new ≡ owned_in old
-same_owned old new same = fun_ext λ local. by_homes local _ _ refl refl
-  where
-    by_homes : (local : ℕ) (was is : Option Home)
-        → get_elem? old local ≡ was
-        → get_elem? new local ≡ is
-        → owned_in new local ≡ owned_in old local
-    by_homes local (some home) _ was _ =
-        let (later, found, alike) = same_home old new local home same was in
-        rw (found, was, ap (λ (it : Home). it.storage) alike) refl
-    by_homes local none (some home) was is =
-        absurd (grind_qf only (was, (same_home new old local home (sym same) is).1))
-    by_homes _ none none was is = rw (was, is) refl
-
-pub keeps_itself : (r : Reader) (l : Lowerer) → Keeps r (with_lowerer r l)
-keeps_itself r _ = record {
-  inputs = (refl, refl, refl);
-  homes = refl;
-  stay_final = λ _ _ _ was is final. grind_qf only (was, is, final);
-  nesting = (refl, refl);
-  started = refl;
-  still_wants = λ wants. wants;
-  slots = (grows_refl r.slots, refl);
+pub operand_checked : {old middle : Reader} {source : Mir.Operand} {held : Datum} (new : Reader)
+    → new ≡ record middle { l.is_supported = new.l.is_supported }
+    → (new.l.is_supported ≡ true → middle.l.is_supported ≡ true)
+    → ReadsOperand old middle source held
+    → ReadsOperand old new source held
+operand_checked {middle} new same was reads = record {
+  keeps =
+      keeps_then reads.keeps
+        (rw same (keeps_itself middle (record middle.l { is_supported = new.l.is_supported })));
+  lowers = record {
+    was_supported = λ is. reads.lowers.was_supported (was is);
+    claim = λ is. rw (same_reader middle new same (is, was is)) (reads.lowers.claim (was is));
+  };
 }
 
-pub keeps_then :
-    {first second third : Reader} → Keeps first second → Keeps second third → Keeps first third
-keeps_then {first} {second} {third} early late = record {
-  inputs = (late.inputs.0 ∙ early.inputs.0, late.inputs.1 ∙ early.inputs.1,
-      late.inputs.2 ∙ early.inputs.2);
-  homes = late.homes ∙ early.homes;
-  stay_final = λ local home last was is final.
-      let (middle, found, _) = same_home first.homes second.homes local home early.homes was in
-      late.stay_final local middle last found is
-        (early.stay_final local home middle was found final);
-  nesting = (late.nesting.0 ∙ early.nesting.0, late.nesting.1 ∙ early.nesting.1);
-  started = late.started ∙ early.started;
-  still_wants = λ wants. late.still_wants (early.still_wants wants);
-  slots = (grows_trans early.slots.0 late.slots.0, late.slots.1 ∙ early.slots.1);
-}
+pub memory_has_bytes : (ty : Written-Type) → IsType ty → ty.form ≡ Form.Memory → 64 < ty.size
+memory_has_bytes _ sized form = grind_qf only (rw form at sized)
 
-mod _ {old new : Reader} {bound : ℕ} (keeps : Keeps old new)
-    (extends : ExtendsFrom old.l new.l bound) where
-  pub fits_before : {it : Run} → Fits it new → Fits it old
-  fits_before fits = record {
-    input = fits.input;
-    needs = fits.needs;
-    is_linked = fits.is_linked;
-    is_function = rw (← keeps.inputs.0) fits.is_function;
-    has_layouts = rw (← keeps.inputs.1) fits.has_layouts;
-    has_signatures = rw (← keeps.inputs.2) fits.has_signatures;
-    has_declarations = fits.has_declarations;
-    is_sound = rw (← keeps.inputs.1) fits.is_sound;
-    is_plain = (fits.is_plain.0, sym (stays_plain keeps.slots.0) ∙ fits.is_plain.1);
-    have_values = rw (← keeps.inputs.0) fits.have_values;
-    has_count =
-        sym (length-map old.homes plain)
-        ∙ ap length (sym keeps.homes)
-        ∙ length-map new.homes plain
-        ∙ fits.has_count;
-    has_homes = λ local home found.
-        let (later, is, alike) = same_home old.homes new.homes local home keeps.homes found in
-        rw (← ap place_of alike, ← ap (λ (it : Home). it.declared) alike,
-            ← ap (λ (it : Home). it.ty) alike)
-          (fits.has_homes local later is);
-    has_table = λ id started.
-        let (is_table, are_asked) = fits.has_table id (keeps.started ∙ started) in
-        (is_table, λ ask listed. are_asked ask (keeps.slots.0.asked ask listed));
-    has_result = rw (← extends.result.1) fits.has_result;
-    has_passing = rw (← extends.result.0, ← extends.result.1) fits.has_passing;
-  }
+mod _ {it : Run} {r : Reader} (fits : Fits it r) (shape : ShapeId) where
+  abbrev pub Describes : Concrete → Type 0
+  Describes = StandsFor r.layouts.now it.context.declarations shape
 
-  pub scope_after : {it : Run} {scope : Scope} → IsScope it old scope → IsScope it new scope
-  scope_after is_scope = record {
-    is_within =
-        still_within _ (made_of old.l) {more = made_of new.l} (is_further _ extends)
-          is_scope.is_within;
-    owned = is_scope.owned ∙ sym (same_owned old.homes new.homes keeps.homes);
-    loans = is_scope.loans;
-  }
+  pub describes_value :
+      (local : ℕ) (home : Home) (own : Concrete) (variant : ℕ) (fields : Values) (ty : Mir.Ty)
+      → get_elem? r.homes local ≡ some home
+      → (answers_of r.layouts.now).shape home.declared ≡ Some shape
+      → (get_elem? (Mir.local_types it.call.function) local ≡ some ty)
+        × (has_type it.context (aggregate own variant fields) ty ≡ true)
+      → Describes own
+  describes_value local home own variant fields ty found has_shape (exists, typed) =
+      let declared = (fits.has_homes local home found).1 in
+      let (other, is_other, describes) = type_of_shape fits shape home.declared has_shape in
+      let is_own =
+        rw (← some-injective _ ty (sym declared ∙ exists)) at
+          (aggregate_type it.context ty own variant fields typed) in
+      subst Describes (some-injective other own (sym is_other ∙ is_own)) describes
 
-  pub aimed_before : {fresh : ℕ} (whole : Program) (landing : ℕ → ℕ)
-      → Retains fresh old.l.b new.l.b
-      → ((label : ℕ) → IsIn label old.targets → label < fresh)
-      → AreAimed new whole landing
-      → AreAimed old whole landing
-  aimed_before _ _ retains are_old aimed label from listed jumps =
-      aimed label from (rw keeps.nesting.0 listed)
-        (still_jumps _ old.l.b new.l.b label from retains (are_old label listed) jumps)
+  mod _ (parts : Shape) (has_parts : (answers_of r.layouts.now).get shape ≡ Some parts)
+      (own : Concrete) (describes : Describes own) where
+    pub is_shape_of : IsShapeOf it.context.declarations parts own
+    is_shape_of = rw has_parts at (fits.is_sound.get shape own describes)
 
-pub ends_before : {fresh : ℕ} (old new : Lowerer) (whole : Program)
-    → ExtendsFrom old new fresh
-    → (IsEnd new.b whole → IsEnd old.b whole)
-    → IsEndOf new whole
-    → IsEndOf old whole
-ends_before old new _ extends back is_end = record {
-  is_end = back is_end.is_end;
-  few_words = omega only (is_end.few_words, start_is_shorter old.words new.words extends.words);
-  few_variables = omega only (is_end.few_variables, extends.variables);
-}
+    pub is_offset_of : (variant index bytes : ℕ)
+        → at_field (offsets_in parts.parts) variant index ≡ some bytes
+        → IsOffsetOf it.context.declarations own variant index (bytes % 2 ^ 32)
+    is_offset_of variant index bytes found start _ is_at small =
+        let (_, is_there, _) =
+          (are_sound fits).field shape own variant index bytes describes (rw has_parts found) in
+        let same : bytes ≡ start = cc only (sym is_there ∙ is_at) in omega only (same, small)
 
--- ## One after the other
+mod _ (old middle : Reader) (l : Lowerer) (local other : ℕ) (home : Home) (shape : ShapeId)
+    (whole : Datum) (found : get_elem? old.homes other ≡ some home)
+    (has_shape : (answers_of old.layouts.now).shape home.declared ≡ Some shape) where
+  describes_source :
+      {it : Run} {scope : Scope} {known : Known} {now : MirState} (fits : Fits it old)
+      (own : Concrete) (variant : ℕ) (fields : Values)
+      → IsSettled it scope known now
+      → known.locals other ≡ some (aggregate own variant fields)
+      → Describes fits shape own
+  describes_source fits own variant fields settled is_read =
+      let has = settled.steady.values other _ is_read in
+      describes_value fits shape other home own variant fields has.ty found has_shape
+        (has.exists, has.is_typed)
 
--- All that a deed may use.
-pub record Context (old new : Reader) (it : Run) (landing : ℕ → ℕ) (scope : Scope) : Type 1 where
-  pub is_end : IsEndOf new.l it.program
-  pub is_open : IsOpen old.l.b it.program
-  pub keeps_final : KeepsFinal new it.program
-  pub fits : Fits it new
-  pub are_aimed : AreAimed new it.program landing
-  pub is_scope : IsScope it old scope
+  pub reads_extract : (last : Reader) (target : Home) (variant index bytes : ℕ) (result : Datum)
+      → get_elem? old.homes local ≡ some target
+      → ReadsOperand old middle (Mir.copy other) whole
+      → FindsOffset middle last shape variant index bytes
+      → TakesPart last.l l whole (bytes % 2 ^ 32) target.ty result
+      → ReadsValue old
+          (with_lowerer last l)
+          local
+          (Mir.assign local (Mir.extract (Mir.copy other) variant index))
+          result
+  reads_extract last target variant index bytes result is_target first offset takes =
+      let reads : ReadsOperand old last (Mir.copy other) whole =
+        operand_checked last offset.keeps offset.was_supported first in
+      let IsWhere : Run → Where =
+        λ it _ address _. result.ty.form ≡ Form.Memory → IsInRoom it address result.ty.size in
+      reads_then reads (reads_lowering last l takes λ _ _ did. did)
+        λ supported (fit, ready) ((there, is_kept), runs) later.
+          let is_type = type_of_home old local target ready is_target in
+          let (lists, same, (is_set, nests), finds) =
+            later (fit_after runs.achieves fit) runs.achieves.is_ready
+              (there, is_type, λ _ _. is_kept) in
+          let (parts, has_parts, is_offset) =
+            rw first.keeps.inputs.1 at (offset.is_offset (takes.was_supported supported)) in
+          (finds.is_there,
+            runs_after ready (reads.keeps, runs) (keeps_itself last l,
+                runs_straight last l runs.achieves.is_ready lists finds.runs λ _ _ _ _ did. did)
+              λ it _ _ (before, _) fetches taking _ is_free suits.
+                let fits = fits_before reads.keeps runs.achieves.extends before.fits in
+                evaluates_found it (made_of old.l) _ local 0 (IsWhere it) (IsFitFor it local result)
+                  l result _ (is_free, rw before.is_scope.loans λ _ never. absurd never)
+                  before.is_scope.is_within
+                  (λ _ _ address is_ready.
+                    is_clear it is_ready local result address
+                      (rw same (size_of_home fits local target is_target),
+                        λ form. omega only (memory_has_bytes result.ty (rw same is_type) form)))
+                  λ known now settled.
+                    offers_extract it _ _ local _ (IsWhere it) known now 0 last.l l
+                      (is_further it runs.achieves.extends, omega only) (Mir.copy other) whole
+                      (IsHoused it whole)
+                      (λ value is_read.
+                        let (of, address, at_home, moving) =
+                          fetches known now value settled is_read in
+                        (of, address,
+                          is_housed it _ whole value address settled is_read of.0 at_home, moving))
+                      variant index (bytes % 2 ^ 32) result suits
+                      (λ own fields is_read.
+                        is_offset_of fits shape parts has_parts own
+                          (describes_source fits own variant fields settled is_read) variant index
+                          bytes is_offset)
+                      (λ _ housed inside form.
+                        let also = nests (rw same at form) in
+                        let (room, _) = housed also (is_set also) in
+                        record {
+                          object = room.object;
+                          local = room.local;
+                          is_owned = room.is_owned;
+                          is_inside = omega only (room.is_inside, inside);
+                        })
+                      (rw (← same) at (taking known now)))
 
-pub achieves_less : {fresh later : ℕ} {old new : Reader} {Known Wanted : Deed}
-    → fresh ≤ later
-    → AchievesFrom later old new Known
-    → ((it : Run) (landing : ℕ → ℕ) (scope : Scope)
-        → Context old new it landing scope
-        → Known it landing scope
-        → Wanted it landing scope)
-    → AchievesFrom fresh old new Wanted
-achieves_less {fresh} more known implies = record {
-  extends = extends_from fresh (inl more) known.extends;
-  retains = λ position op found. elim (known.retains position op found) [
-    | inl kept ↦ inl kept
-    | inr (label, is_new, jumps) ↦ inr (label, omega only (more, is_new), jumps)
-  ];
-  is_ready = known.is_ready;
-  builds = known.builds;
-  was_final = known.was_final;
-  spares_final = known.spares_final;
-  does = λ it landing scope is_end is_open final fits aimed is_scope.
-      implies it landing scope
-        (record {
-          is_end = is_end;
-          is_open = is_open;
-          keeps_final = final;
-          fits = fits;
-          are_aimed = aimed;
-          is_scope = is_scope;
-        })
-        (known.does it landing scope is_end is_open final fits aimed is_scope);
-}
+  pub reads_variant_of : (parts : Shape) (result : ℕ)
+      → ReadsOperand old middle (Mir.copy other) whole
+      → (answers_of middle.layouts.now).get shape ≡ Some parts
+      → Decodes middle.l l whole parts result
+      → ReadsValue old
+          (with_lowerer middle l)
+          local
+          (Mir.assign local (Mir.variant_of (Mir.copy other)))
+          (unsigned 4 result)
+  reads_variant_of parts result reads has_parts decodes =
+      reads_then reads (reads_lowering middle l decodes λ _ _ did. did)
+        λ _ (fit, ready) ((there, _), runs) later.
+          let (lists, is_word, decoding) =
+            later (fit_after runs.achieves fit) runs.achieves.is_ready there in
+          (is_word,
+            runs_after ready (reads.keeps, runs) (keeps_itself middle l,
+                runs_straight middle l runs.achieves.is_ready lists decoding λ _ _ _ _ did. did)
+              λ it _ _ (before, _) fetches finding _ is_free _.
+                let fits = fits_before reads.keeps runs.achieves.extends before.fits in
+                evaluates_found it (made_of old.l) _ local 0 anywhere
+                  (IsFitFor it local (unsigned 4 result)) l (unsigned 4 result) _
+                  (is_free, rw before.is_scope.loans λ _ never. absurd never)
+                  before.is_scope.is_within (λ _ _ _ _ _ _ _ never. absurd (cc only never))
+                  λ known now settled.
+                    offers_variant it _ _ local _ anywhere known now 0 middle.l l
+                      (is_further it runs.achieves.extends, omega only) (Mir.copy other) whole
+                      (λ _. Unit)
+                      (λ value is_read.
+                        let (of, address, _, moving) = fetches known now value settled is_read in
+                        (of, address, tt, moving))
+                      parts result
+                      (λ own variant fields is_read.
+                        is_shape_of fits shape parts (rw reads.keeps.inputs.1 at has_parts) own
+                          (describes_source fits own variant fields settled is_read))
+                      tt (finding known now))
 
-pub achieves_so : {fresh : ℕ} {old new : Reader} {Known Wanted : Deed}
-    → AchievesFrom fresh old new Known
-    → ((it : Run) (landing : ℕ → ℕ) (scope : Scope)
-        → Context old new it landing scope
-        → Known it landing scope
-        → Wanted it landing scope)
-    → AchievesFrom fresh old new Wanted
-achieves_so {fresh} = achieves_less {later = fresh} omega
-
-pub achieves_then : {fresh : ℕ} {first second third : Reader} {Early Late Wanted : Deed}
-    → ((label : ℕ) → IsIn label first.targets → label < fresh)
-    → Keeps first second × AchievesFrom fresh first second Early
-    → Keeps second third × AchievesFrom fresh second third Late
-    → ((it : Run) (landing : ℕ → ℕ) (scope : Scope)
-        → Context first second it landing scope × Context second third it landing scope
-        → Early it landing scope
-        → Late it landing scope
-        → Wanted it landing scope)
-    → Keeps first third × AchievesFrom fresh first third Wanted
-achieves_then {first} {second} {third} are_old (kept, early) (keeps, late) both =
-    (keeps_then kept keeps,
-      record {
-        extends = extends_from_then omega early.extends late.extends;
-        retains = retains_then first.l.b second.l.b third.l.b omega early.retains late.retains;
-        is_ready = late.is_ready;
-        builds = record {
-          follows = follows_then early.builds.follows late.builds.follows;
-          values = λ are. late.builds.values (early.builds.values are);
-          back = λ whole is_end. early.builds.back whole (late.builds.back whole is_end);
-          on = λ whole is_end is_open final.
-              late.builds.on whole is_end (opened whole is_end is_open final) final;
-        };
-        was_final = λ whole is_end final.
-            early.was_final whole (late.builds.back whole is_end)
-              (late.was_final whole is_end final);
-        spares_final = λ whole local position home is_end in_loop found final range.
-            let (later, is, alike) =
-              same_home first.homes second.homes local home kept.homes found in
-            by_test (ltb position (count second.l.b))
-              (λ below.
-                early.spares_final whole local position home (late.builds.back whole is_end) in_loop
-                  found final (grind_qf only (range, below)))
-              λ above. rw (← ap (λ (it : Home). it.variable) alike) (
-                late.spares_final whole local position later is_end (rw kept.nesting.1 in_loop) is
-                  (kept.stay_final local home later found is final) (grind_qf only (range, above)));
-        does = λ it landing scope is_end is_open final fits aimed is_scope.
-            let before : Context first second it landing scope = record {
-              is_end =
-                  ends_before second.l third.l it.program late.extends (late.builds.back it.program)
-                    is_end;
-              is_open = is_open;
-              keeps_final = late.was_final it.program is_end.is_end final;
-              fits = fits_before keeps late.extends fits;
-              are_aimed =
-                  aimed_before keeps late.extends it.program landing late.retains
-                    (rw kept.nesting.0 are_old) aimed;
-              is_scope = is_scope;
-            } in
-            let after : Context second third it landing scope = record {
-              is_end = is_end;
-              is_open = opened it.program is_end.is_end is_open final;
-              keeps_final = final;
-              fits = fits;
-              are_aimed = aimed;
-              is_scope = scope_after kept early.extends is_scope;
-            } in
-            both it landing scope (before, after)
-              (early.does it landing scope before.is_end is_open before.keeps_final before.fits
-                before.are_aimed is_scope)
-              (late.does it landing scope is_end after.is_open final fits aimed after.is_scope);
-      })
-  where
-    opened : (whole : Program)
-        → IsEnd third.l.b whole
-        → IsOpen first.l.b whole
-        → KeepsFinal third whole
-        → IsOpen second.l.b whole
-    opened whole is_end is_open final =
-        (early.builds.on whole (late.builds.back whole is_end) is_open
-          (late.was_final whole is_end final)).0
-
-pub achieves_both : {fresh : ℕ} {first second third : Reader} {Early Late : Deed}
-    → ((label : ℕ) → IsIn label first.targets → label < fresh)
-    → Keeps first second × AchievesFrom fresh first second Early
-    → Keeps second third × AchievesFrom fresh second third Late
-    → Keeps first third
-      × AchievesFrom fresh first third
-          λ it landing scope. Early it landing scope × Late it landing scope
-achieves_both are_old early late = achieves_then are_old early late λ _ _ _ _ one two. (one, two)
-
-pub ready_again : {fresh : ℕ} (r : Reader) (l : Lowerer)
-    → IsReady r
-    → ExtendsFrom r.l l fresh × ((l.fields ≡ []) × (l.arguments ≡ [])) × Follows r.l.b l.b
-    → IsReady (with_lowerer r l)
-ready_again r l ready (extends, is_idle, follows) = record {
-  is_idle = is_idle;
-  has_word = rw extends.result.1 (side_if_lasting follows (ready.has_word, ready.word_lasts));
-  word_lasts = rw extends.result.1 (still_lasts _ follows ready.word_lasts);
-  rooms_last = λ local home found.
-      variable_lasts r.l l follows home.variable (ready.rooms_last local home found);
-  are_made = λ local home found.
-      (lasting_variable r.l l follows home.variable
-          ((ready.are_made local home found).0, ready.rooms_last local home found),
-        (ready.are_made local home found).1);
-  are_right = ready.are_right;
-  are_in_order = ready.are_in_order;
-  has_targets = λ label listed. omega only (ready.has_targets label listed, extends.targets);
-  is_scoped = grind_qf only (ready.is_scoped, extends.numbers.0, extends.objects);
-  loops_are_few = omega only (ready.loops_are_few, extends.ops);
-}
-
-pub ready_after : {fresh : ℕ} (r : Reader) (l : Lowerer)
-    → IsReady r
-    → ExtendsFrom r.l l fresh × KeepsLists r.l l × Follows r.l.b l.b
-    → IsReady (with_lowerer r l)
-ready_after r l ready (extends, lists, follows) =
-    ready_again r l ready
-      (extends, (lists.fields ∙ ready.is_idle.0, lists.arguments ∙ ready.is_idle.1), follows)
-
--- What the finished program has at a position that is written by now.
-pub unset_in_whole : (b : Builder) (whole : Program) (variable position : ℕ)
-    → IsEnd b whole
-    → position < count b
-    → is_set_of variable (op_at (program_of b) position) ≡ false
-    → is_set_of variable (op_at whole position) ≡ false
-unset_in_whole b whole variable position is_end below unset =
-    let (op, found) = at_below b.ops position below in
-    elim (is_end.begins.ops position op found) [
-      | inl same ↦
-          rw (or_is whole.ops position nothing same)
-            (rw (or_is b.ops position nothing found) at unset)
-      | inr (_, _, dropped) ↦ rw dropped refl
-    ]
-
--- A loop whose end is written by now ends there.
-pub closed_by : (b : Builder) (whole : Program) (label start end : ℕ)
-    → IsEnd b whole
-    → IsLoop whole label start end
-    → start < count b
-    → (is_loop label (op_at (program_of b) start) ≡ true
-        → (own : ℕ) × (is_loop_end label (op_at (program_of b) own) ≡ true) × (start < own))
-    → end < count b
-closed_by b whole label start end is_end loop below closes =
-    let (op, found) = at_below b.ops start below in
-    let starts : is_loop label (op_at (program_of b) start) ≡ true =
-      elim (is_end.begins.ops start op found) [
-        | inl same ↦
-            rw (or_is b.ops start nothing found)
-              (rw (or_is whole.ops start nothing same) at loop.starts)
-        | inr (_, _, dropped) ↦ absurd (false≢true (rw dropped at loop.starts))
-      ] in
-    let (own, ends, _) = closes starts in
-    let inside : own < count b =
-      by_test (ltb own (count b)) (λ it. grind_qf only it)
-        λ past. absurd (false≢true (rw (past_end b own (grind_qf only past)) at ends)) in
-    let (last, is_last) = at_below b.ops own inside in
-    let is_end_op : is_loop_end label last ≡ true = rw (or_is b.ops own nothing is_last) at ends in
-    elim (is_end.begins.ops own last is_last) [
-      | inl same ↦
-          let (_, _, _, only) = is_end.is_shaped.ends_once label end loop.ends in
-          rw (← only own (rw (or_is whole.ops own nothing same) is_end_op)) inside
-      | inr (_, is_jump, _) ↦ absurd (false≢true (rw is_jump at is_end_op))
-    ]
-
--- The code sets no final variable, and ends the loops that it starts.
-pub achieves_idly : {fresh : ℕ} (r : Reader) (l : Lowerer) {Wanted : Deed}
-    → IsReady (with_lowerer r l)
-    → ExtendsFrom r.l l fresh
-    → Retains fresh r.l.b l.b
-    → Builds r.l.b l.b (λ _. Unit) (λ _. Unit)
-    → ((local position : ℕ) (home : Home)
-        → get_elem? r.homes local ≡ some home
-        → home.is_final ≡ true
-        → count r.l.b ≤ position
-        → is_set_of home.variable.at (op_at (program_of l.b) position) ≡ false)
-    → ClosesLoops r.l.b l.b
-    → ((it : Run) (landing : ℕ → ℕ) (scope : Scope)
-        → Context r (with_lowerer r l) it landing scope
-        → Wanted it landing scope)
-    → Keeps r (with_lowerer r l) × AchievesFrom fresh r (with_lowerer r l) Wanted
-achieves_idly r l ready extends retains builds spares closes does = (keeps_itself r l,
-    record {
-      extends = extends;
-      retains = retains;
-      is_ready = ready;
-      builds = record {
-        follows = builds.follows;
-        values = builds.values;
-        back = builds.back;
-        on = λ whole is_end is_open _. builds.on whole is_end is_open tt;
-      };
-      was_final =
-          λ whole is_end final local home found is_final label start end position loop range.
-            by_test (ltb start (count l.b))
-              (λ below.
-                let inside =
-                  closed_by l.b whole label start end is_end loop (grind_qf only below)
-                    (closes label start range.0) in
-                unset_in_whole l.b whole _ position is_end (omega only (range, inside))
-                  (spares local position home found is_final (omega only range)))
-              λ above.
-                final local home found is_final label start end position loop
-                  (grind_qf only above, range.1, range.2);
-      spares_final = λ whole local position home is_end _ found is_final range.
-          unset_in_whole l.b whole _ position is_end range.1
-            (spares local position home found is_final range.0);
-      does = λ it landing scope is_end is_open final fits aimed is_scope.
-          does it landing scope (record {
-            is_end = is_end;
-            is_open = is_open;
-            keeps_final = final;
-            fits = fits;
-            are_aimed = aimed;
-            is_scope = is_scope;
-          });
-    })
-
-pub achieves_quietly : {fresh : ℕ} (r : Reader) (l : Lowerer) {Wanted : Deed}
-    → IsReady r
-    → ExtendsFrom r.l l fresh
-    → KeepsLists r.l l
-    → Retains fresh r.l.b l.b
-    → Builds r.l.b l.b (λ _. Unit) (λ _. Unit)
-    → ((local position : ℕ) (home : Home)
-        → get_elem? r.homes local ≡ some home
-        → home.is_final ≡ true
-        → count r.l.b ≤ position
-        → is_set_of home.variable.at (op_at (program_of l.b) position) ≡ false)
-    → ClosesLoops r.l.b l.b
-    → ((it : Run) (landing : ℕ → ℕ) (scope : Scope)
-        → Context r (with_lowerer r l) it landing scope
-        → Wanted it landing scope)
-    → Keeps r (with_lowerer r l) × AchievesFrom fresh r (with_lowerer r l) Wanted
-achieves_quietly r l ready extends lists retains builds =
-    achieves_idly r l (ready_after r l ready (extends, lists, builds.follows)) extends retains
-      builds
-
-pub final_is_made : (r : Reader)
-    → IsReady r
-    → (local : ℕ) (home : Home) → get_elem? r.homes local ≡ some home
-    → home.is_final ≡ true
-    → home.variable.at < length r.l.b.variables
-final_is_made r ready local home found final =
-    let (made, if_final) = ready.are_made local home found in
-    let scalar = if_final final in
-    let width = (of_scalar home.variable.ty.form home.variable.ty.size scalar).width made.is_type in
-    let (_, there, _, _) =
-      made.variables (λ never. false≢true (rw never at scalar)) 0 (grind_qf only width) in
-    omega only (is_below r.l.b.variables _ there)
-
--- The code leaves the variables alone.
-pub achieves_steering : {fresh : ℕ} (r : Reader) (l : Lowerer)
-    → IsReady r
-    → Steers fresh r.l l
-    → Keeps r (with_lowerer r l) × AchievesFrom fresh r (with_lowerer r l) λ _ _ _. Unit
-achieves_steering r l ready steers =
-    achieves_quietly r l ready steers.extends steers.lists steers.retains steers.builds
-      (λ local position home found final past.
-        by_test (is_set_of home.variable.at (op_at (program_of l.b) position))
-          (λ sets. absurd (
-            omega only
-              (steers.sets _ position past sets, final_is_made r ready local home found final)))
-          λ spared. spared)
-      steers.closes λ _ _ _ _. tt
+pub reads_variant_at :
+    (old middle : Reader) (b : Builder) (l : Lowerer) (local : ℕ) (place : Mir.Place)
+    (address : Address) (shape : ShapeId) (parts : Shape) (pointer result : ℕ)
+    → ReadsPlace old middle place address (Some shape)
+    → (Has middle.l.b address.base
+        → Has middle.l.b address.index
+        → Finds middle.l.b b (the_word pointer) (reached address))
+    → (AreFine middle.l.b → IsAddress middle.l.b address → Makes middle.l.b b false pointer)
+    → (answers_of middle.layouts.now).get shape ≡ Some parts
+    → Decodes (record middle.l { b = b }) l (in_memory pointer) parts result
+    → ReadsValue old
+        (with_lowerer middle l)
+        local
+        (Mir.assign local (Mir.variant_at place))
+        (unsigned 4 result)
+reads_variant_at old middle b l local place address shape parts pointer result reads points fine
+      has_parts decodes =
+    let last = record middle { l.b = b } in
+    let pointed : Reads old last (
+        IsWord last.l pointer
+        × Runs old last λ it scope.
+          FindsPlace it (made_of old.l) scope place (some (count old.l.b)) (some (count b)) 0
+            (at_value it pointer)
+          × ((known : Known) (now : MirState) (found : Found)
+              → IsSettled it scope known now
+              → Locates it.context known.locals place found
+              → IsShapeOf it.context.declarations parts found.1)) =
+      reads_then reads (reads_building middle b {Claim = Unit} λ _ _. tt)
+        λ _ (fit, ready) (is_address, first) _.
+          let made = fine (fit_after first.achieves fit).1 is_address in
+          (made.1,
+            runs_after ready (reads.keeps, first) (keeps_itself middle _,
+                runs_straight middle _ first.achieves.is_ready
+                  (same_lists middle.l b middle.l.words)
+                  (aims_by_address middle.l b address pointer
+                    (points (has_value middle.l.b _ is_address.base.is_there)
+                      (has_value middle.l.b _ is_address.index.is_there))
+                    made)
+                  λ _ _ _ _ did. did)
+              λ it _ _ (before, _) located aims.
+                (record {
+                  is_within = before.is_scope.is_within;
+                  has_room = omega only (first.achieves.extends.objects,
+                      start_is_shorter middle.l.b.objects it.program.objects
+                        before.is_end.is_end.objects);
+                  is_laid_out = λ known now settled. (located known now settled).0;
+                  moves = λ known now found settled locates.
+                      reaches_then it middle.l ((located known now settled).1 found locates).1
+                        (is_further it first.achieves.extends)
+                        (omega only, covers_itself it (made_of old.l) nothing)
+                        (λ _ _ _ aimed. aimed) (aims known now found.0);
+                },
+                  λ known now found settled locates.
+                    is_shape_of (fits_before reads.keeps first.achieves.extends before.fits) shape
+                      parts (rw reads.keeps.inputs.1 at has_parts) found.1
+                      ((located known now settled).1 found locates).0)) in
+    reads_then pointed (reads_lowering last l decodes λ _ _ did. did)
+      λ _ (fit, ready) (is_pointer, runs) later.
+        let (lists, is_word, decoding) =
+          later (fit_after runs.achieves fit) runs.achieves.is_ready
+            (pointer_is_there last.l (in_memory pointer) refl is_pointer) in
+        (is_word,
+          runs_after ready (pointed.keeps, runs) (keeps_itself last l,
+              runs_straight last l runs.achieves.is_ready lists decoding λ _ _ _ _ did. did)
+            λ it _ _ (_, after) (finds, is_shape) finding _ is_free _.
+              evaluates_variant_at it 0 place local last.l l pointer result parts
+                (IsFitFor it local (unsigned 4 result)) finds
+                (after.is_scope.is_within, is_free, λ _ _ never. absurd (cc only never)) is_shape
+                finding)

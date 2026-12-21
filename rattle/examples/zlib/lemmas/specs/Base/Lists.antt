@@ -1,137 +1,103 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Parts of lists, and their elements.
+-- Orders, digits and powers of two.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use native.List as N
-from native.List use drop, get_elem?, get_or, length, replicate, set, take
-from native.Numerals use add-one
-from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bits use mul-two-pow-lt-two-pow, two-pow-le-two-pow, two-pow-pos
+from native.Decide use dec_le
+from native.Nat use
+    add-mul-div_right, add_comm, div-add-mod', div-div-eq-div-mul, div-eq_of_lt, div-le_self,
+    div-lt_iff_lt-mul, mod-eq_of_lt, mod-lt, mul-add-mod_self_right, mul-div_cancel,
+    mul-le-mul_right, pow-add, suc-mul
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {ℓ} {A : Type ℓ} where
-  -- the n elements from i on
-  abbrev pub chunk : (i n : ℕ) → List A → List A
-  chunk i n xs = take n (drop i xs)
+-- ---- orders
 
-  -- ---- lengths
+pub split {ℓ} : {X : Type ℓ} (a b : ℕ) → (a ≤ b → X) → (b < a → X) → X
+split a b f g = elim (dec_le a b) [ yes h ↦ f h | no h ↦ g omega ]
 
-  pub length_push : (xs : List A) (y : A) → length (xs ++ [ y ]) ≡ length xs + 1
-  length_push xs y = N.length-append xs [ y ]
+pub cases_lt : (m n : ℕ) → (m < n) ⊎ (n ≤ m)
+cases_lt m n = omega
 
-  pub le-length-drop :
-      (l : List A) (from : ℕ) {c : ℕ} → from + c ≤ length l → c ≤ length (drop from l)
-  le-length-drop l from h = omega (N.length-drop from l)
+pub cases_eq : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
+cases_eq a b = grind_qf
 
-  pub length-chunk : (i n : ℕ) (xs : List A) → i + n ≤ length xs → length (chunk i n xs) ≡ n
-  length-chunk i n xs h = N.length-take_of_le n (drop i xs) (le-length-drop xs i h)
+-- ---- a number by its digits: q * m + r, with r < m
 
-  -- ---- `take` and `drop`
+pub digits_lt : {q m r c : ℕ} → q < m → r < c → q * c + r < m * c
+digits_lt {q} {c} h k = omega (mul-le-mul_right c h, suc-mul q c)
 
-  pub take_all : (n : ℕ) (l : List A) → length l ≤ n → take n l ≡ l
-  take_all n l = N.take_of_length-le l
+pub digits_div : (q : ℕ) {m r : ℕ} → r < m → (q * m + r) / m ≡ q
+digits_div q {m} {r} h =
+    ap (λ (x : ℕ). x / m) (add_comm (q * m) r)
+    ∙ add-mul-div_right r q {z = m} omega
+    ∙ omega (div-eq_of_lt h)
 
-  pub drop_all : (n : ℕ) (l : List A) → length l ≤ n → drop n l ≡ []
-  drop_all n l = N.drop_of_length-le l
+pub digits_mod : (q : ℕ) {m r : ℕ} → r < m → (q * m + r) % m ≡ r
+digits_mod q {m} {r} h = mul-add-mod_self_right q m r ∙ mod-eq_of_lt h
 
-  pub take-take : (m n : ℕ) (l : List A) → m ≤ n → take m (take n l) ≡ take m l
-  take-take m n l h = N.take-take m n l ∙ ap (λ (k : ℕ). take k l) omega
+-- the two low digits, to the bases c and then m
+pub mod-mul : (n : ℕ) {m c : ℕ} → zero < m → zero < c → n % (m * c) ≡ (n / c % m) * c + n % c
+mod-mul n {m} {c} hm hc =
+    let parts : n ≡ n / c / m * (m * c) + (n / c % m * c + n % c) =
+      omega (div-add-mod' n c, ap (λ (x : ℕ). x * c) (div-add-mod' (n / c) m)) in
+    ap (λ (x : ℕ). x % (m * c)) parts
+    ∙ digits_mod (n / c / m) (digits_lt (mod-lt (n / c) hm) (mod-lt n hc))
 
-  pub drop-take : (n m : ℕ) (l : List A) → drop n (take (n + m) l) ≡ take m (drop n l)
-  drop-take n m l = N.drop-take n (n + m) l ∙ ap (λ (k : ℕ). take k (drop n l)) omega
+-- ---- powers of two
 
-  pub replicate-zero : (a : A) → replicate 0 a ≡ []
-  unfolding replicate
-  replicate-zero a = refl
+pub pow_mono : {i j : ℕ} → i ≤ j → 2 ^ i ≤ 2 ^ j
+pow_mono {i} {j} = two-pow-le-two-pow i j
 
-  pub replicate-one : (a : A) → replicate 1 a ≡ [ a ]
-  unfolding replicate
-  replicate-one a = refl
+pub div-pow-suc : (v n : ℕ) → v / 2 ^ suc n ≡ v / 2 / 2 ^ n
+div-pow-suc v n =
+    let e : 2 ^ suc n ≡ 2 * 2 ^ n = omega in
+    ap (λ (x : ℕ). v / x) e ∙ sym (div-div-eq-div-mul v 2 (2 ^ n))
 
-  pub replicate_more : (n : ℕ) (a : A) → replicate (n + 1) a ≡ replicate n a ++ [ a ]
-  unfolding replicate
-  replicate_more n a = sym (N.replicate-append-replicate n 1 a)
+pub shr_lt : {n : ℕ} (j k : ℕ) → n < 2 ^ (j + k) → n / 2 ^ k < 2 ^ j
+shr_lt {n} j k h =
+    (div-lt_iff_lt-mul (two-pow-pos k)).1 (subst (λ (x : ℕ). n < x) (pow-add 2 j k) h)
 
-  pub take_more : (xs : List A) (i : ℕ) (d : A)
-      → i < length xs
-      → take (i + 1) xs ≡ take i xs ++ [ get_or xs i d ]
-  take_more xs i d h = ap (λ (n : ℕ). take n xs) (add-one i) ∙ N.take-suc xs i d h
+pub shl_whole : (a j k w : ℕ) → a < 2 ^ j → j + k ≤ w → (a * 2 ^ k) % 2 ^ w ≡ a * 2 ^ k
+shl_whole a j k w h l = mod-eq_of_lt (mul-two-pow-lt-two-pow j k w a h l)
 
-  pub drop_more :
-      (xs : List A) (i : ℕ) (d : A) → i < length xs → drop i xs ≡ get_or xs i d ∷ drop (i + 1) xs
-  drop_more xs i d h =
-      N.drop-eq-get_or-cons xs i d h ∙ ap (λ (n : ℕ). get_or xs i d ∷ drop n xs) (sym (add-one i))
+pub shl-shr : (a k : ℕ) → a * 2 ^ k / 2 ^ k ≡ a
+shl-shr a k = mul-div_cancel a (two-pow-pos k)
 
-  -- ---- the seam of `++`
+pub shr-shr : (n j k : ℕ) → n / 2 ^ j / 2 ^ k ≡ n / 2 ^ (j + k)
+shr-shr n j k = div-div-eq-div-mul n (2 ^ j) (2 ^ k) ∙ ap (λ (x : ℕ). n / x) (sym (pow-add 2 j k))
 
-  pub append_snoc : (xs : List A) (a : A) (ys : List A) → xs ++ [ a ] ++ ys ≡ xs ++ a ∷ ys
-  append_snoc xs a ys = append_assoc xs [ a ] ys
+pub shr_le : (a k : ℕ) → a / 2 ^ k ≤ a
+shr_le a k = div-le_self a (2 ^ k)
 
-  pub take_at : (p q : List A) (n : ℕ) → length p ≡ n → take n (p ++ q) ≡ p
-  take_at p q n e = subst (λ (k : ℕ). take k (p ++ q) ≡ p) e (N.take_left p q)
+pub shr_high : (hi k lo : ℕ) → lo < 2 ^ k → (hi * 2 ^ k + lo) / 2 ^ k ≡ hi
+shr_high hi k lo = digits_div hi
 
-  pub drop_at : (p q : List A) (n : ℕ) → length p ≡ n → drop n (p ++ q) ≡ q
-  drop_at p q n e = subst (λ (k : ℕ). drop k (p ++ q) ≡ q) e (N.drop_left p q)
+pub mod_low : (hi k lo : ℕ) → lo < 2 ^ k → (hi * 2 ^ k + lo) % 2 ^ k ≡ lo
+mod_low hi k lo = digits_mod hi
 
-  pub drop-append-add : (xs ys : List A) (n : ℕ) → drop (length xs + n) (xs ++ ys) ≡ drop n ys
-  drop-append-add xs ys n =
-      sym (N.drop-drop n (length xs) (xs ++ ys)) ∙ ap (drop n) (N.drop_left xs ys)
+pub mod-pow-add : (n j k : ℕ) → n % 2 ^ (j + k) ≡ (n / 2 ^ k % 2 ^ j) * 2 ^ k + n % 2 ^ k
+mod-pow-add n j k =
+    ap (λ (x : ℕ). n % x) (pow-add 2 j k) ∙ mod-mul n (two-pow-pos j) (two-pow-pos k)
 
-  pub take-append-add : (xs ys : List A) (n : ℕ) → take (length xs + n) (xs ++ ys) ≡ xs ++ take n ys
-  take-append-add xs ys n =
-      N.take-add (length xs) n (xs ++ ys) ∙ λ i. N.take_left xs ys i ++ take n (N.drop_left xs ys i)
+-- the j bits from k on, taken either way
+pub field_of : (n j k : ℕ) → n % 2 ^ (j + k) / 2 ^ k ≡ n / 2 ^ k % 2 ^ j
+field_of n j k =
+    ap (λ (x : ℕ). x / 2 ^ k) (mod-pow-add n j k)
+    ∙ digits_div (n / 2 ^ k % 2 ^ j) (mod-lt n (two-pow-pos k))
 
-  -- ---- elements
+pub mod-mod-pow : (n k w : ℕ) → k ≤ w → n % 2 ^ w % 2 ^ k ≡ n % 2 ^ k
+mod-mod-pow n k w h =
+    let e : w ≡ w - k + k = omega in
+    ap (λ (x : ℕ). n % 2 ^ x % 2 ^ k) e
+    ∙ ap (λ (x : ℕ). x % 2 ^ k) (mod-pow-add n (w - k) k)
+    ∙ digits_mod (n / 2 ^ k % 2 ^ (w - k)) (mod-lt n (two-pow-pos k))
 
-  pub get_or_past : (xs : List A) (i : ℕ) (d : A) → length xs ≤ i → get_or xs i d ≡ d
-  get_or_past xs i d = N.get_or-eq_default xs d
+pub mod-div : (n k w : ℕ) → k ≤ w → n % 2 ^ w / 2 ^ k ≡ n / 2 ^ k % 2 ^ (w - k)
+mod-div n k w h =
+    let e : w ≡ w - k + k = omega in ap (λ (x : ℕ). n % 2 ^ x / 2 ^ k) e ∙ field_of n (w - k) k
 
-  pub get_or-replicate : (n i : ℕ) (a d : A) → i < n → get_or (replicate n a) i d ≡ a
-  get_or-replicate n i a d = N.get_or-replicate a d n
-
-  pub get_or-append_right : (xs ys : List A) (n i : ℕ) (d : A)
-      → length xs ≡ n
-      → n ≤ i
-      → get_or (xs ++ ys) i d ≡ get_or ys (i - n) d
-  get_or-append_right xs ys n i d e le =
-      N.get_or-append_right xs ys d i omega ∙ ap (λ (k : ℕ). get_or ys (i - k) d) e
-
-  pub get_or-chunk : (i n : ℕ) (xs : List A) (k : ℕ) (d : A)
-      → k < n
-      → get_or (chunk i n xs) k d ≡ get_or xs (i + k) d
-  get_or-chunk i n xs k d lt = N.get_or-take n (drop i xs) k d lt ∙ N.get_or-drop i xs k d
-
-  -- what an index in a program tells
-  pub read_at : (xs : List A) (i : ℕ) (x d : A)
-      → get_elem? xs i ≡ some x
-      → (i < length xs) × (get_or xs i d ≡ x)
-  read_at [] i x d e = absurd (none-ne-some x e)
-  read_at (y ∷ xs) zero x d e = (omega, some-injective y x e)
-  read_at (y ∷ xs) (suc i) x d e = let r = read_at xs i x d e in (omega r.0, r.1)
-
-  pub take_read : (xs : List A) (i n : ℕ) (x : A)
-      → get_elem? xs i ≡ some x
-      → n ≡ i + 1
-      → take n xs ≡ take i xs ++ [ x ]
-  take_read xs i n x e next =
-      let r = read_at xs i x x e in
-      ap (λ (k : ℕ). take k xs) next ∙ take_more xs i x r.0 ∙ ap (λ (y : A). take i xs ++ [ y ]) r.1
-
-  -- ---- `set`
-
-  pub get_or-set_other :
-      (l : List A) (i j : ℕ) (a d : A) → j ≢ i → get_or (set l i a) j d ≡ get_or l j d
-  get_or-set_other l i j a d h = N.get_or-set-ne l i j a d omega
-
-  pub take-suc-set :
-      (l : List A) (i : ℕ) (a : A) → i < length l → take (suc i) (set l i a) ≡ take i l ++ [ a ]
-  take-suc-set [] i a h = absurd omega
-  take-suc-set (x ∷ xs) zero a h = refl
-  take-suc-set (x ∷ xs) (suc i) a h = ap (λ (r : List A). x ∷ r) (take-suc-set xs i a omega)
-
-  pub take_more_set :
-      (l : List A) (i : ℕ) (a : A) → i < length l → take (i + 1) (set l i a) ≡ take i l ++ [ a ]
-  take_more_set l i a h = ap (λ (n : ℕ). take n (set l i a)) (add-one i) ∙ take-suc-set l i a h
+pub joined_lt : (low high n k : ℕ) → low < 2 ^ n → high < 2 ^ k → high * 2 ^ n + low < 2 ^ (k + n)
+joined_lt low high n k small fits = omega (digits_lt fits small, pow-add 2 k n)

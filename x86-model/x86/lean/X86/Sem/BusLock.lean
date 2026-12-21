@@ -2,65 +2,71 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.Fault
-public import X86.Sem.Order
-public import X86.Sem.Physical
+public import X86.Sem.Access
 
-/-! Locked accesses that stall other processors, which the kernel can trap or refuse. -/
+/-! What calls, returns and indirect jumps do when control-flow enforcement is on. -/
 
 @[expose] public section
 namespace X86.Sem
 
-def crossesLine (start size : Nat) : Bool := !Physical.within lineBytes start size
+def setTracker (t : Tracker) : Sem Unit := do when (← regs).tracking (modifyRegs (·.withTracker t))
 
-def detectsBusLocks : Sem Bool := do
+def waitUnlessSuppressed : Sem Unit := do
+  when ((← regs).cetControl.tracker != .suppressed) (setTracker .waiting)
+
+/-- Whether the legacy map marks the page of this instruction. SDM 1 18.3.6. -/
+def onLegacyPage : Sem Bool := do
+  let r ← startRegs
+  let page := Bits.field (Segmentation.instructionStart r) 12 (r.cr4.linearBits - 12)
+  let width := r.systemWidth
+  let la := width.wrap ((r.cetControl.legacyMap ++ 0#12) + Bits.ofNat 64 (page / 8))
+  let explicit := Privilege.supervisor r.systemFlags.ac
+  let kernel := if ← shows .legacyMapIgnoresAc then .implicit else explicit
+  let privilege := if r.inUserMode then .user else kernel
+  let loc ← locateLinear r la 1 ⟨.read, privilege, width⟩ gp
+  pure ((← load 8 loc).bit (page % 8))
+
+/-- For an instruction that is not ENDBR. On a legacy page the wait ends and the instruction
+restarts, so its first and last byte may be fetched again. -/
+def checkEndbranch : Sem Unit := do
+  let r ← startRegs
+  when r.awaitsEndbranch do
+    let admitted ← if r.cetControl.legIwEn then onLegacyPage else pure false
+    raiseIf (!admitted) (.controlProtection .endbranch)
+    persist (·.withTracker (if r.cetControl.suppressDis then .idle else .suppressed))
+    Sem.forM (fun rip => maybe (checkFetch rip)) [r.rip, r.addressWidth.wrap ((← regs).rip - 1#64)]
+
+/-- CR4.LASS reads the AC flag, which a transfer may change before or after this access. -/
+def locateShadow (la : Bits 64) (size : Nat) (kind : AccessKind) : Sem Loc := do
   let r ← regs
-  pure (r.debug.debugCtl.bld && r.cpl != ring0 && (← cpu).has .busLockDetect)
+  let everSet := r.systemFlags.ac || (← startRegs).systemFlags.ac
+  let ac ← anyBoolIf (r.cr4.lass && everSet)
+  let privilege := if r.inUserMode then Privilege.user else .supervisor ac
+  whenShownIf .shadowAlignmentChecked (checksAlignment r && la.toNat % size != 0) do
+    whenShownIf .endBeforeAlignment (!Segmentation.canonicalRange r la size) (maybe gp)
+    alignmentFault
+  locateLinear r (r.addressWidth.wrap la) size ⟨kind, privilege, r.addressWidth⟩ gp
 
-/-- A lock on more than one cache line locks the bus. SDM 3A 11.1.2, APM 2 7.3.3. -/
-def noteBusLock (start size : Nat) : Sem Unit := do
-  let note := modifyRegs fun r => { r with busLockDue := true }
-  if crossesLine start size then note
-  else whenShownIf .misalignedBusLock (!Physical.aligned start size) note
+def loadShadow (n : Nat) (la : Bits 64) : Sem (Bits n) := do
+  load n (← locateShadow la (n / 8) .shadowRead)
 
-/-- A VMX host may learn of a bus lock at the next exit. -/
-def reportBusLock : Sem Unit := notifyHost .lockedBus
+def storeShadow {n : Nat} (la : Bits 64) (v : Bits n) : Sem Unit := do
+  store (← locateShadow la (n / 8) .shadowWrite) v
 
-/-- `m` locates a locked access across lines. If it faults, a host may still learn of a bus lock.
-SDM 3C 30.2.1. -/
-def lockingBus {α : Type} (m : Sem α) : Sem α :=
-  beforeFault m do when (← regs).virt.inGuest (maybe reportBusLock)
+def setSsp (ssp : Bits 64) : Sem Unit := modifyRegs fun r => { r with ssp := ssp }
 
-/-- The result, and whether a bus lock has been noted. -/
-def withLock {α : Type} (m : Sem α) : Sem (α × Bool) := do return (← m, (← regs).busLockDue)
+/-- Where no check catches a pointer that is too high, its upper half stays or is cleared. -/
+def mayNarrow (ssp : Bits 64) : Sem (Bits 64) := do
+  let low := (← regs).addressWidth.wrap ssp
+  if low == ssp then pure ssp else anyOf ssp [low]
 
-def keepLocks {α β : Type} (both : Sem ((α × Bool) × (β × Bool))) : Sem (α × β) := do
-  let z ← both
-  modifyRegs fun r => { r with busLockDue := z.1.2 || z.2.2 }
-  pure (z.1.1, z.2.1)
+def narrowSsp : Sem Unit := do
+  let r ← regs
+  when r.shadowActive do setSsp (← mayNarrow r.ssp)
 
-/-- As `par`, but a bus lock that either notes is kept. -/
-def parLocking {α β : Type} (x : Sem α) (y : Sem β) : Sem (α × β) :=
-  keepLocks (par (withLock x) (withLock y))
-
-/-- As `parLocking`, for `inTurn`. -/
-def inTurnLocking {α β : Type} (d : Choice) (x : Sem α) (y : Sem β) : Sem (α × β) :=
-  keepLocks (inTurn d (withLock x) (withLock y))
-
-/-- As `parLocking`, for `parModify`. -/
-def parModifyLocking (changes : List (Sem (Regs → Regs))) : Sem Unit := do
-  Sem.forM (fun x => modifyRegs fun r => { x.1 r with busLockDue := r.busLockDue || x.2 })
-    (← parAll (changes.map withLock))
-
-def memoryControl : Bits 32 := 0x33#32
-
-def splitLockDisable : Nat := 29
-
-/-- The kernel can refuse locks on more than one cache line. SDM 3A 11.1.2.3. -/
-def checkSplitLock : Sem Unit := do
-  when ((← quirk .splitLockControl) && !(← cpu).lacksMsr memoryControl) do
-    match ← askPlatform (.readMsr memoryControl) with
-    | some control => when (control.bit splitLockDisable) alignmentFault
-    | none => maybe alignmentFault
+def addSsp (delta : Bits 64) : Sem Unit := do
+  modifyRegs fun r =>
+    { r with ssp := r.ssp.splice 0 (Bits.zext r.addressWidth.size.bits (r.ssp + delta)) }
+  narrowSsp
 
 end X86.Sem

@@ -1,283 +1,160 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loading and storing vectors.
---
--- A processor may access the halves of a wide vector in either order, and a broadcast may load its
--- element once for each lane.
+-- The model reads and writes a vector operand as a `MicroOp` does.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLemmas.Memory use load_bytes, store_bytes
-from RattleLemmas.Processor use Core, load, store
-from RattleX86Execution.Accesses use CanAccess
-from RattleX86Execution.Environment use
-    CanFault, CanFaultAfterStores, Environment, HasBytes, Permits, Post, Wp
-from RattleX86Execution.Proofs.Accesses use
-    Wp-load, Wp-loadAt, Wp-locate, Wp-storeAt, Wp_load_halves, Wp_load_repeatedly, Wp_store_halves
-from RattleX86Execution.Proofs.Places use Permits_ends_low, Permits_part, load_bytes_fits
-from RattleX86Execution.Proofs.Representation use Represents-set_mem, Represents_of_eq
-from RattleX86Execution.Proofs.Rules use
-    CanFault_of_stores, Wp-bind, Wp-cpu, Wp-if, Wp-pure, Wp-regs, Wp-shows, Wp-void, Wp-when_either,
-    Wp-when_false
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLemmas.Instructions use Destination, Source, read, write
+from RattleLemmas.Processor use Core
+from RattleLemmas.Proofs.Tests use not-eqb_of_ne
+from RattleLists.Cases use same_some
+from RattleX86Execution.Environment use CanFault, Environment, Post, Wp
+from RattleX86Execution.Proofs.Rules use Wp-bind, Wp-pure, Wp-when_false
 from RattleX86Execution.Representation use Represents, View
-from RattleX86Execution.Trees use IsOrdered
-from RattleX86Instructions.Operands use StartsAt, offset_of
-from RattleX86Instructions.Proofs.Addresses use
-    Represents-CanReach, Represents-load, Represents-store, Wp-effectiveAddress,
-    Yields-effectiveAddress
-from RattleX86Instructions.Proofs.Vectors.Shapes use has_first_lane, two-pow_of_bytes
-from RattleX86Instructions.Vectors use IsAccessSize, MaySplit
-from RattleX86Words.Proofs.Lanes use setLanes_all
-from RattleX86Words.Proofs.Sizes use Size-bytes_bounds, lanes_fill
-from RattleX86Words.Proofs.Words use
-    add_assoc, toNat-add-ofNat, toNat-append, toNat-ofNat_of_lt, toNat-zext_wider, zext_self
-from X86.Arith.Shuffle use replicate
+from RattleX86Instructions.Proofs.Addresses use Represents-IsAddress, Wp-readMem
+from RattleX86Instructions.Proofs.Vectors.Memory use Wp-loadUnmasked
+from RattleX86Instructions.Proofs.Vectors.Registers use
+    Wp-readVec, Wp-readVec_low, Wp-writeLanes, toNat-register_bits, toNat-register_bits_128
+from RattleX86Instructions.Proofs.Vectors.Shapes use
+    contains_first_lane, max_bits_at_most, set_whole-eq-set_vec, two-pow_of_bytes
+from RattleX86Instructions.Vectors use
+    ContinuesFrom, IsPartialSource, IsRegisterSource, IsScalarSource, IsVectorDestination,
+    IsVectorSource, MayBeUnaligned, as_encoded, max_bits, register_bits
+from RattleX86Words.Proofs.Sizes use Size-bits_bounds
+from RattleX86Words.Proofs.Words use toNat-lt_of_le, toNat-mod
 from X86.Base.Address use Contents
-from X86.Base.Bits use Bits, ofNat, toNat
-from X86.Base.Size use Size, Size16Up, bits as Size-bits, bytes as Size-bytes
-from X86.Config.Choice use Choice
-from X86.Insn.ReadWrite use Address-plus, checkAlignedWrap, locateMem, overhang
-from X86.Insn.Simd.SimdMove use checkMoveAlignment
-from X86.Insn.Simd.VecMemory use
-    activeAmong, activeLanes, checkElementRange, inHalves, loadBroadcast, loadUnmasked,
-    storeUnmasked
-from X86.Machine.Memory use StoreKind
-from X86.Sem.Order use loadInTurn
-from X86.Sem.Physical use Atomicity
-use X86.Sem.Sem
-from X86.Sem.Sem use Sem
-from X86.State.Regs use Regs
-from X86.State.Translation use AccessKind
-from X86.Std.List use range
-from X86.Syntax.Operand use Address, Alignment, Encoding, Length, Masking
-from X86.Syntax.VecShape use Length-bits, Shape-lanes, Shape-whole
-from native.Bool use leb
-from std.Bool use Bool, false, true
+from X86.Base.Bits use Bits, toNat
+from X86.Base.Size use Size, bits as Size-bits
+from X86.Init use ◌==◌
+from X86.Insn.Simd.VecMemory use activeAmong, activeLanes, checkElementRange, loadVec
+from X86.Insn.Simd.VecOperand use readScalar, readSource, readVec, writeLanes
+from X86.State.Regs use Regs, VReg
+from X86.Std.BitVec use toNat_ofNat
+from X86.Syntax.Operand use Encoding, Length, VecSource, eqEncoding
+from X86.Syntax.VecShape use Shape-whole
+from native.Bool use eqb
+from std.Bool use false, ◌&&◌
+from std.Logic use inl
 from std.Option use some
 from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub load_bytes-add : (bytes : ℕ → ℕ) (low high address : ℕ)
-    → load_bytes bytes (low + high) address
-      ≡ load_bytes bytes low address + 256 ^ low * load_bytes bytes high (address + low)
-unfolding load_bytes
-load_bytes-add _ zero _ _ = grind_qf
-load_bytes-add bytes (suc low) high address =
-    let sums : (suc low + high ≡ suc (low + high)) × (address + suc low ≡ suc address + low) =
-      omega in
-    rw (sums.0, sums.1) (omega (load_bytes-add bytes low high (suc address)))
-
-mod _ {env : Environment} {regs : Regs} {memory : Contents} where
-  pub Wp-checkMoveAlignment :
-      {Then : Post Atomicity} (encoding : Encoding) (length : Length) (size : Size)
-      (address : Address)
-      → Then Atomicity.move regs memory
-      → Wp env
-          (checkMoveAlignment Alignment.unaligned (Shape-whole encoding length size) address)
-          regs memory Then
-  unfolding checkMoveAlignment activeLanes activeAmong Shape-lanes
-  Wp-checkMoveAlignment _ length size _ rest = Wp-bind (
-      Wp-pure _ (
-        rw (has_first_lane length size)
-          (Wp-bind (Wp-pure _ (Wp-bind (Wp-when_false _ refl (Wp-pure _ rest)))))))
-
-  Wp-inHalves : {bits : ℕ} {kind : AccessKind} {Then : Post Bool}
-      → Then false regs memory
-      → (256 ≤ bits → Then true regs memory)
-      → Wp env (inHalves bits kind) regs memory Then
-  unfolding inHalves Sem.showsIf
-  Wp-inHalves {bits} whole split =
-      Wp-if (leb 256 bits)
-        (λ is_wide. Wp-shows _ (elim [ false ↦ whole | true ↦ split (grind_qf only is_wide) ]))
-        λ _. Wp-pure false whole
-
-  -- A check that passes and changes nothing doesn't matter, whether or not it runs.
-  Wp_after_check : {test : Bool} {check : Sem Unit} {Then : Post Unit}
-      → (test ≡ true → (Next : Post Unit) → Next tt regs memory → Wp env check regs memory Next)
-      → Then tt regs memory
-      → Wp env (Sem.when test check) regs memory Then
-  Wp_after_check {test = false} _ rest = Wp-when_false _ refl rest
-  Wp_after_check {test = true} {Then} passes rest = Wp-when_either (passes refl Then rest) rest true
-
-  Wp-checkAlignedWrap : {address : Address} {Then : Post Unit}
-      → address.addressSize ≡ Size16Up.b64
-      → Then tt regs memory
-      → Wp env (checkAlignedWrap address) regs memory Then
-  unfolding checkAlignedWrap overhang
-  Wp-checkAlignedWrap is_64_bit rest =
-      rw is_64_bit (Wp-bind (Wp-regs (Wp-bind (Wp-pure 0 (Wp-when_false _ refl rest)))))
+needs_no_alignment : (encoding : Encoding) (bits : ℕ)
+    → MayBeUnaligned encoding bits
+    → (encoding == Encoding.legacy && eqb bits 128) ≡ false
+needs_no_alignment Encoding.legacy bits other = not-eqb_of_ne bits 128 other
+needs_no_alignment _ _ _ = refl
 
 mod _ {view : View} {env : Environment} {core : Core view.isa} {pc : ℕ} {regs : Regs}
-    {memory : Contents} {address : Address} {first : ℕ} where
-  mod _ {kind : AccessKind} {count : ℕ} (represents : Represents view env core pc regs memory)
-      (starts : StartsAt regs address first) (permitted : Permits env kind first count)
-      (is_small : count ≤ 64) where
-    pub CanAccess_whole :
-        0 < count → CanAccess env regs address.seg (offset_of address regs) kind first count
-    CanAccess_whole not_empty = (Represents-CanReach represents starts permitted omega).out
+    {memory : Contents} where
+  mod _ {bits value : ℕ} where
+    pub toNat-register_bits_source : {source : Source view.isa} {register : VReg}
+        → Represents view env core pc regs memory
+        → bits ≤ 256
+        → IsRegisterSource view.isa bits source register
+        → read core source ≡ some value
+        → toNat (register_bits regs bits register) ≡ value
+    toNat-register_bits_source represents _ (IsRegisterSource.low is_vector is_128) reads =
+        rw is_128 (toNat-register_bits_128 represents is_vector ∙ same_some reads)
+    toNat-register_bits_source represents is_on (IsRegisterSource.whole is_vector has_size) reads =
+        rw (toNat-register_bits represents is_vector bits is_on, two-pow_of_bytes has_size)
+          (same_some reads)
 
-    pub CanAccess_part :
-        address.addressSize ≡ Size16Up.b64
-        → (skipped from size : ℕ) → from ≡ first + skipped
-        → 0 < size
-        → skipped + size ≤ count
-        → CanAccess env regs address.seg
-            (offset_of (Address-plus address skipped) regs)
-            kind from size
-    unfolding offset_of Address-plus
-    CanAccess_part is_64_bit skipped from size is_from not_empty inside =
-        let whole = CanAccess_whole omega in
-        let moved : toNat (offset_of (Address-plus address skipped) regs)
-            ≡ (toNat (offset_of address regs) + skipped) % 2 ^ 64 =
-          simp (← toNat-add-ofNat (offset_of address regs) skipped)
-            (rw is_64_bit (simp (zext_self, add_assoc))) in
-        record {
-          is_user = whole.is_user;
-          is_flat = whole.is_flat;
-          is_at = omega (whole.is_at, Permits_ends_low permitted omega);
-          not_empty = not_empty;
-          fits_page = omega;
-          permitted = Permits_part permitted from size omega omega;
-        }
+    mod _ {Then : Post (Bits bits)} (encoding : Encoding) where
+      pub Wp-readVec_source : {source : Source view.isa} {register : VReg}
+          → Represents view env core pc regs memory
+          → bits ≤ max_bits encoding
+          → IsRegisterSource view.isa bits source register
+          → read core source ≡ some value
+          → ((word : Bits bits) → toNat word ≡ value → Then word regs memory)
+          → Wp env (readVec bits register) regs memory Then
+      Wp-readVec_source represents at_most is_source reads rest = Wp-readVec (
+          rest _ (
+            toNat-register_bits_source represents (omega (max_bits_at_most encoding)) is_source
+              reads))
 
-  pub Wp-loadUnmasked :
-      {bits value : ℕ} {Then : Post (Bits bits)} (atomicity : Atomicity) (count : ℕ)
+  mod _ {bits value : ℕ} {Then : Post (Bits bits)} (encoding : Encoding) (length : Length)
+      (size : Size) where
+    unfolding readSource loadVec
+
+    pub Wp-readSource : {source : Source view.isa} {operand : VecSource}
+        → Represents view env core pc regs memory
+        → CanFault env memory
+        → 0 < bits
+        → bits ≤ max_bits encoding
+        → IsVectorSource view.isa encoding bits source operand
+        → read core source ≡ some value
+        → ((word : Bits bits) → toNat word ≡ value → Then word regs memory)
+        → Wp env (readSource (Shape-whole encoding length size) bits operand) regs memory Then
+    Wp-readSource represents _ _ at_most (IsVectorSource.reg is_source) =
+        Wp-readVec_source encoding represents at_most is_source
+    Wp-readSource represents can_fault not_empty at_most
+          (IsVectorSource.mem {count} is_address may_split has_size unaligned) =
+        λ loads rest. Wp-bind (
+          Wp-when_false _ (needs_no_alignment encoding bits unaligned) (
+            Wp-loadUnmasked _ count represents can_fault
+              (Represents-IsAddress represents is_address) may_split has_size not_empty
+              (inl (omega (max_bits_at_most encoding))) loads rest))
+
+    pub Wp-readSource_part : {source : Source view.isa} {operand : VecSource}
+        → Represents view env core pc regs memory
+        → CanFault env memory
+        → 0 < bits
+        → bits ≤ max_bits encoding
+        → IsPartialSource view.isa encoding bits source operand
+        → read core source ≡ some value
+        → ((word : Bits bits) → toNat word ≡ value % 2 ^ bits → Then word regs memory)
+        → Wp env (readSource (Shape-whole encoding length size) bits operand) regs memory Then
+    Wp-readSource_part represents _ _ _ (IsPartialSource.part is_vector is_low) reads rest =
+        Wp-readVec_low represents is_vector is_low (rw (same_some reads) rest)
+    Wp-readSource_part represents can_fault not_empty at_most (IsPartialSource.all is_source) reads
+          rest =
+        Wp-readSource represents can_fault not_empty at_most is_source reads
+          λ word is_value. rest word (cc (toNat-mod word))
+
+  pub Wp-readScalar :
+      {value : ℕ} {source : Source view.isa} {operand : VecSource} (encoding : Encoding)
+      (size : Size) {Then : Post (Bits (Size-bits size))}
       → Represents view env core pc regs memory
       → CanFault env memory
-      → StartsAt regs address first
-      → MaySplit address bits
-      → 8 * count ≡ bits
-      → 0 < bits
-      → IsAccessSize bits
-      → load core count first ≡ some value
-      → ((word : Bits bits) → toNat word ≡ value → Then word regs memory)
-      → Wp env (loadUnmasked atomicity bits address) regs memory Then
-  unfolding loadUnmasked loadInTurn Address-plus
-  Wp-loadUnmasked {bits} atomicity count represents can_fault starts may_split has_size not_empty
-        is_size loads rest =
-      let (permitted, is_value) = Represents-load represents count first loads in
-      let exact : (from size width : ℕ)
-          → 8 * size ≡ width
-          → Permits env AccessKind.read from size
-          → toNat (ofNat width (load_bytes core.mem size from)) ≡ load_bytes core.mem size from =
-        λ _ _ width same may.
-          toNat-ofNat_of_lt width _
-            (rw (two-pow_of_bytes same) (load_bytes_fits may represents.mem)) in
+      → IsScalarSource view.isa size source operand
+      → read core source ≡ some value
+      → ((word : Bits (Size-bits size))
+          → toNat word ≡ value % 2 ^ Size-bits size
+          → Then word regs memory)
+      → Wp env (readScalar (Shape-whole encoding Length.v128 size) operand) regs memory Then
+  unfolding readScalar checkElementRange activeLanes activeAmong
+  Wp-readScalar _ size represents _ (IsScalarSource.reg is_vector) reads rest =
+      Wp-readVec_low represents is_vector (omega (Size-bits_bounds size))
+        (rw (same_some reads) rest)
+  Wp-readScalar {value} encoding size represents can_fault (IsScalarSource.mem is_address has_size)
+        loads rest =
       Wp-bind (
-        Wp-inHalves
-          (Wp-bind (
-            Wp-effectiveAddress address (
-              Wp-loadAt represents.mem atomicity has_size
-                (CanAccess_whole represents starts permitted omega omega) can_fault.can_page
-                (rest _ (exact first count bits has_size permitted ∙ is_value)))))
-          λ is_wide.
-            let half = bits / 16 in
-            let halves : (8 * half ≡ bits / 2) × (count ≡ half + half) = omega in
-            let part = CanAccess_part represents starts permitted omega (may_split is_wide) in
-            let low = part (half * 0) first half omega omega omega in
-            let high = part (half * 1) (first + half) half omega omega omega in
+        Wp-pure _ (
+          rw (contains_first_lane encoding size) (
             Wp-bind (
-              Wp_load_halves represents.mem atomicity halves.0 (Yields-effectiveAddress _)
-                (Yields-effectiveAddress _) low high can_fault.can_page
-                (Wp-pure _ (
-                  rest _ (
-                    toNat-zext_wider bits _ omega
-                    ∙ toNat-append _ _
-                    ∙ rw (exact _ _ _ halves.0 low.permitted, exact _ _ _ halves.0 high.permitted,
-                          two-pow_of_bytes halves.0, ← is_value, halves.1)
-                        (omega (load_bytes-add core.mem half half first)))))))
+              Wp-pure tt (
+                Wp-readMem size represents can_fault (Represents-IsAddress represents is_address)
+                  has_size loads (rest _ (toNat_ofNat _ value)))))))
 
-  pub Wp-storeUnmasked :
-      {bits value : ℕ} {after : Core view.isa} {is_written : ℕ → Bool} {Then : Post Unit}
-      (atomicity : Atomicity) (kind : StoreKind)
-      → IsOrdered kind
-      → (count : ℕ) → Represents view env core pc regs memory
-      → CanFaultAfterStores env is_written memory
-      → StartsAt regs address first
-      → MaySplit address bits
-      → 8 * count ≡ bits
-      → 0 < bits
-      → IsAccessSize bits
-      → ((it : ℕ) → first ≤ it → it < first + count → is_written it ≡ true)
-      → (word : Bits bits) → toNat word ≡ value
-      → store core count first value ≡ some after
-      → ((new : Contents) → Represents view env after pc regs new → Then tt regs new)
-      → Wp env (storeUnmasked atomicity kind address word) regs memory Then
-  unfolding storeUnmasked Sem.unlessShown locateMem Sem.forM Address-plus
-  Wp-storeUnmasked {bits} {value} {Then} atomicity kind is_ordered count represents can_fault starts
-        may_split has_size not_empty is_size covers word is_value stores rest =
-      let (permitted, is_after) = Represents-store represents count first value stores in
-      let stored : (new : Contents)
-          → HasBytes env (store_bytes core.mem count first (toNat word)) new
-          → Then tt regs new =
-        λ new has_bytes.
-          rest new (
-            Represents_of_eq is_after (Represents-set_mem represents (rw is_value at has_bytes))) in
-      Wp-bind (
-        Wp_after_check (λ is_512 _. Wp-checkAlignedWrap (may_split (grind_qf only is_512)))
-          (Wp-bind (
-            Wp-inHalves
-              (Wp-bind (
-                Wp-effectiveAddress address (
-                  Wp-storeAt represents.mem atomicity has_size kind is_ordered word
-                    (CanAccess_whole represents starts permitted omega omega) can_fault covers
-                    stored)))
-              λ is_wide.
-                let half = bits / 16 in
-                let halves : (8 * half ≡ bits / 2) × (half + half ≡ count) = omega in
-                let part = CanAccess_part represents starts permitted omega (may_split is_wide) in
-                let low = part (half * 0) first half omega omega omega in
-                let high = part (half * 1) (first + half) half omega omega omega in
-                let can_page = (CanFault_of_stores can_fault).can_page in
-                Wp-bind (Wp-bind (
-                  Wp-shows _ λ _.
-                    Wp_after_check
-                      (λ _ _ next. Wp-bind (Wp-void (Wp-bind (
-                          Wp-effectiveAddress _ (
-                            Wp-locate low can_page (
-                              Wp-bind (Wp-void (Wp-bind (
-                                Wp-effectiveAddress _
-                                  (Wp-locate high can_page (Wp-pure tt next)))))))))))
-                      (Wp_store_halves represents.mem atomicity halves.0 kind is_ordered word
-                        (Yields-effectiveAddress _) (Yields-effectiveAddress _) low high can_fault
-                        (rw halves.1 covers) (rw halves.1 stored)))))))
-
-  pub Wp-loadBroadcast :
-      (length : Length) (size : Size) {count value : ℕ} {Then : Post (Bits (Length-bits length))}
+  pub Wp-writeLanes_destination :
+      {bits value : ℕ} {after : Core view.isa} {destination : Destination view.isa}
+      {register : VReg} {Then : Post Unit} (encoding : Encoding) (length : Length) (size : Size)
       → Represents view env core pc regs memory
-      → CanFault env memory
-      → StartsAt regs address first
-      → Size-bytes size ≡ count
-      → load core count first ≡ some value
-      → let bits = Length-bits length in
-        Then (replicate bits (ofNat (Size-bits size) value)) regs memory
-        → Wp env
-            (loadBroadcast bits size address Masking.none (range (bits / Size-bits size)))
-            regs memory Then
-  unfolding loadBroadcast checkElementRange locateMem replicate
-  Wp-loadBroadcast length size {count} {value} {Then} represents can_fault starts has_size loads
-        rest =
-      let bits = Length-bits length in
-      let (permitted, is_value) = rw (← has_size) at (Represents-load represents count _ loads) in
-      let bounds = Size-bytes_bounds size in
-      let fills = lanes_fill length size in
-      rw (has_first_lane length size) (
-        Wp-bind (
-          Wp-pure tt (
-            Wp-bind (Wp-bind (
-              Wp-effectiveAddress address (
-                Wp-locate (CanAccess_whole represents starts permitted omega bounds.0)
-                  can_fault.can_page
-                  (Wp-bind (
-                    Wp-shows _ (elim [
-                      | true ↦ Wp-bind (Wp-cpu (
-                            rw (has_first_lane length size) at (
-                              Wp_load_repeatedly {regs = regs} represents.mem bits size
-                                Atomicity.ordinary Choice.repeatedLoads {Then = Then} permitted
-                                fills (rw is_value rest))))
-                      | false ↦
-                          let each = rw (has_first_lane length size) at (
-                            setLanes_all (Size-bits size) fills (λ _. ofNat (Size-bits size) value)
-                              (ofNat bits 0)) in
-                          Wp-bind (
-                            Wp-load represents.mem permitted (Wp-pure _ (rw (is_value, each) rest)))
-                    ])))))))))
+      → IsVectorDestination view.isa bits destination register
+      → Size-bits size * (bits / Size-bits size) ≡ bits
+      → bits ≤ max_bits encoding
+      → (word : Bits bits) → toNat word ≡ value
+      → write core.gpr core destination value ≡ some after
+      → ContinuesFrom view env (as_encoded encoding core after) pc memory Then
+      → Wp env (writeLanes (Shape-whole encoding length size) register word) regs memory Then
+  Wp-writeLanes_destination encoding length size represents (IsVectorDestination.whole is_vector)
+        fills at_most word is_value writes rest =
+      Wp-writeLanes represents is_vector encoding length size word fills at_most is_value
+        (rw (← same_some writes) at rest)
+  Wp-writeLanes_destination {value} encoding length size represents
+        (IsVectorDestination.low {n} is_vector is_low) fills at_most word is_value writes rest =
+      let same =
+        set_whole-eq-set_vec core n value (omega (toNat-lt_of_le word 128 is_low))
+        ∙ same_some writes in
+      Wp-writeLanes represents is_vector encoding length size word fills at_most is_value
+        (rw (← same) at rest)

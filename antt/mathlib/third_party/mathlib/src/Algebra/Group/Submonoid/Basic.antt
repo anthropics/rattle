@@ -4,1135 +4,538 @@
 -- Amelia Livingston, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Submonoids: `CompleteLattice` structure
+-- # Submonoids: membership criteria for products and sums
 --
--- This file defines a `CompleteLattice` structure on `Submonoid`s, define the closure of a set as
--- the minimal submonoid that includes this set, and prove a few results about extending properties
--- from a dense set (i.e. a set with `Submonoid.closure s ≡ ⊤`) to the whole monoid, see
--- `Submonoid.dense_induction` and
--- `MonoidHom.of_closure_m_eq_top_left`/`MonoidHom.of_closure_m_eq_top_right`.
+-- In this file we prove various facts about membership in a submonoid:
 --
--- ## Main definitions
---
--- For each of the following definitions there is a corresponding definition for `AddSubmonoid`.
---
--- * `Submonoid.copy` (in `mathlib.Algebra.Group.Submonoid.Defs`) : copy of a submonoid with
---   `carrier` replaced by a set that is equal to the carrier of the original `Submonoid`.
--- * `Submonoid.closure` : monoid closure of a set, i.e., the least submonoid that includes the set.
--- * `Submonoid.gi` : `Submonoid.closure` and the map sending a submonoid to its underlying set form
---   a `GaloisInsertion`;
--- * `MonoidHom.eq_locus_m` (in `mathlib.Algebra.Group.Submonoid.Defs`): the submonoid of
---   elements `x : M` such that `f x ≡ g x`;
--- * `MonoidHom.of_closure_m_eq_top_right`: if a map `f : M → N` between two monoids satisfies
---   `f 𝟙 ≡ 𝟙` and `f (x * y) ≡ f x * f y` for `y` from some dense set `s`, then `f` is a monoid
---   homomorphism. E.g., if `f : ℕ → M` satisfies `f 0 ≡ 𝟘` and `f (x + 1) ≡ f x + f 1`, then `f` is
---   an additive monoid homomorphism.
---
--- ## Implementation notes
---
--- Submonoid inclusion is denoted `≤` rather than `⊆`, although `∈` is defined as
--- membership of a submonoid's underlying set.
---
--- Note that `Submonoid M` does not actually require `Monoid M`, instead requiring only the weaker
--- `MulOneClass M`.
---
--- `Submonoid` is implemented by extending `Subsemigroup` requiring `Submonoid.one-mem'`.
+-- * `List.prod-mem`, `Multiset.prod-mem`, `prod-mem`: if each element of a collection belongs
+--   to a multiplicative submonoid, then so does their product;
+-- * `List.sum-mem`, `Multiset.sum-mem`, `sum-mem`: if each element of a collection belongs
+--   to an additive submonoid, then so does their sum;
 --
 -- ## Tags
 -- submonoid, submonoids
 
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-fun_like-coe, MonoidHom-fun_like-coe, ◌→*◌, ◌→+◌
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-prod, map-sum, ∏∈, ∑∈
+from mathlib.Algebra.BigOperators.Group.List.Basic use map-List-prod, map-List-sum
+use mathlib.Algebra.BigOperators.Group.Multiset.Basic.AddMonoidHom
+use mathlib.Algebra.BigOperators.Group.Multiset.Basic.MonoidHom
+from mathlib.Algebra.Group.Hom.Defs use ◌→*◌, ◌→+◌
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid, AddZero-to_add, AddZero-to_zero, AddZeroClass, Monoid, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass, MulOneClass-to_mul_one,
-    add-zero, mul-one, one-mul, zero-add
-from mathlib.Algebra.Group.Semigroup use
-    AddSemigroup-to_add, Commute, Semigroup-to_mul, add_assoc, mul_assoc
-use mathlib.Algebra.Group.Semigroup.Commute
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddZero-to_add, AddZero-to_zero,
+    CommMonoid, CommMonoid-to_monoid, Monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
+    NSMul-to_smul, add-nsmul, one-nsmul, pow-add, pow-one, pow-zero, zero-nsmul
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid, Nat-has_one
+from mathlib.Algebra.Group.Semigroup use AddCommuteᵖ, Commuteᵖ
 from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoid, AddSubmonoid-add_submonoid_class, AddSubmonoid-coded, AddSubmonoid-has_bot,
-    AddSubmonoid-has_min, AddSubmonoid-has_top, AddSubmonoid-partial_order, AddSubmonoid-set_like,
-    AddSubmonoid-set_like-coe, AddSubmonoidClass-to_add_mem_class,
-    AddSubmonoidClass-to_zero_mem_class, Submonoid, Submonoid-coded, Submonoid-has_bot,
-    Submonoid-has_min, Submonoid-has_top, Submonoid-partial_order, Submonoid-set_like,
-    Submonoid-set_like-coe, Submonoid-submonoid_class, SubmonoidClass-to_mul_mem_class,
-    SubmonoidClass-to_one_mem_class, one-mem, zero-mem
-use mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup
-use mathlib.Algebra.Group.Subsemigroup.Basic.Subsemigroup
-from mathlib.Algebra.Group.Subsemigroup.Defs use
-    AddSubsemigroup-add_mem_class, AddSubsemigroup-coded, AddSubsemigroup-set_like,
-    AddSubsemigroup-set_like-coe, MulMemClass, MulMemClass-mul, Subsemigroup-coded,
-    Subsemigroup-mul_mem_class, Subsemigroup-set_like, Subsemigroup-set_like-coe, add-mem, mul-mem
-from mathlib.Algebra.Group.Units.Defs use IsAddUnit, IsAddUnitᵖ, IsUnit, IsUnitᵖ
+    AddSubmonoid, AddSubmonoid-add_submonoid_class, AddSubmonoid-coded, AddSubmonoid-set_like,
+    AddSubmonoid-set_like-coe, AddSubmonoid-set_like-sort, AddSubmonoid-to_add_comm_monoid,
+    AddSubmonoid-to_add_monoid, AddSubmonoidClass, AddSubmonoidClass-to_add_comm_monoid,
+    AddSubmonoidClass-to_add_monoid, AddSubmonoidClass-to_add_zero_class, Submonoid,
+    Submonoid-coded, Submonoid-set_like, Submonoid-set_like-coe, Submonoid-set_like-sort,
+    Submonoid-submonoid_class, Submonoid-to_comm_monoid, Submonoid-to_monoid, SubmonoidClass,
+    SubmonoidClass-to_comm_monoid, SubmonoidClass-to_monoid, SubmonoidClass-to_mul_one_class,
+    nsmul-mem, pow-mem
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add, Pi-has_zero
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike, SetLike-has_membership, is_concrete_le
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
+from mathlib.Basic.SetLike.Basic use SetLike, SetLike-has_membership
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Ext.Subtype
-from mathlib.Core.Prelude use ◌⊆ᵖ◌, ◌⊆◌
+from mathlib.Core.Classical use classical_eq
+from mathlib.Core.Core use Quotient, ite-eq_left
+use mathlib.Core.Core.Quotient
+from mathlib.Core.Data.List.Basic use List-has_membership
+from mathlib.Core.Data.List.Perm use List-is_setoid
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Prelude use ◌⊆◌
+from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true
+from mathlib.Data.Finset.Defs use Finset, Finset-coded, Finset-set_like, Finset-set_like-coe
+from mathlib.Data.Finset.Empty use Finset-has_empty_collection
+from mathlib.Data.Finset.Insert use ｛◌｝ᶠ
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.Data.Multiset.Defs use Multiset, Multiset-coded, Multiset-has_membership
+from mathlib.Data.Multiset.MapFold use Multiset-can_lift
 from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
-from mathlib.Data.Set.Defs use
-    Set, Set-has_empty_collection, Set-has_insert, Set-has_le, Set-has_membership, Set-has_sdiff,
-    Set-has_union, set_of, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use EqOn, EqOnᵖ
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Algebra use add_monoids, basics, lattices
-from mathlib.Order.BoundedOrder.Basic use BoundedOrder-to_order_bot, OrderBot-to_bot
-from mathlib.Order.Bounds.Defs use InfSet, IsGlb, s_inf
+from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership, Set-has_union, set_of
+from mathlib.Data.Set.List use List-can_lift
+from mathlib.Instances.Parts.Algebra use basics, monoid_homs, orders, semirings
+from mathlib.Logic.Function.Defs use ◌on◌
 from mathlib.Order.CompleteBooleanAlgebra use
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_lattice
 from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice, CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_inf_set,
-    CompleteLattice-to_lattice, CompleteLattice-to_sup_set, CompleteSemilatticeInf-to_partial_order,
-    complete_lattice_of_inf, le-i_sup_iff, s_inf-le
-from mathlib.Order.Defs.Lattice use
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, sup-eq_right
-from mathlib.Order.Defs.PartialOrder use le_antisymm
-from mathlib.Order.Disjoint use Disjoint
-use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.GaloisConnection.Defs use GaloisInsertion
-use mathlib.Order.GaloisConnection.Defs.GaloisInsertion
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.SetNotation use i_inf, ⋂∈, ⋂◌, ⋃◌, ⨅◌, ⨆◌
+    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_partial_order
+from mathlib.Order.Defs.PartialOrder use le_trans
 from mathlib.Prelude.Base use
-    Coded, Mere, Mul, Subtype, by_em, dec, enc, eq_self, eqv, fun_ext, iff_by, in_all, in_all₄,
-    in_and, in_eq, in_ex, in_left, in_refl, in_right, insert, law, obtain, of_eq-true, or_elim,
-    out_eq, out_ex, out_or, prf, propext, refl, subst, sym, unbox, →_encodes, ↔_mp, ∀ᵖ, ∃ᵖ, ∅, ⊤ᵖ,
-    𝟘, 𝟙, ◌*◌, ◌+◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌,
-    ⟦◌⟧, ⟪◌⟫
-use std.Logic.Iff
-pub mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddMonoidHom use eq_of_EqOn-top_m
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.AddMonoidHom use eq_locus_m
+    Coded, El, List, Subtype, ap, ap₂, enc, eq-true, eq_self, in_refl, logic, obtain, obtain₂, refl,
+    subst, sym, witness₂, ℕ, ℕ#, ↔-false, ∀ᵖ, ∃, ∃₂, ∅, ⊤ᵖ, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Tactic.Lift use Subtype-can_lift
+use mathlib.Tactic.Lift.CanLift
 pub mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use
-      add-mem, add_submonoid_class, coe-top, has_bot, has_top, mem-bot, mem-inf, mem-top,
-      partial_order, zero-mem
-mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use fold, l-bot
-pub mod IsAddUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsAddUnit use add
-mod IsGlb where
-  pub from mathlib.Order.Bounds.Image.IsGlb use of_image
-  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use bi_inf
-pub mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use mul, one
-pub mod MonoidHom where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.MonoidHom use eq_of_EqOn-top_m
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.MonoidHom use eq_locus_m
+  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use
+      closure, closure_induction, subset-closure
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use subtype
+pub mod AddSubmonoidClass where
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass use subtype
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod-mul_distrib, prod-singleton, prod-subset, sum-add_distrib, sum-singleton, sum-subset,
+      sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-const-one, sum-const-zero
+  pub from mathlib.Data.Finset.Defs.Finset use coe-subset, mem-coe, mem-val
+  pub from mathlib.Data.Finset.Empty.Finset use coe-empty
+  pub from mathlib.Data.Finset.Insert.Finset use coe-singleton
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
+      coe-union, subset-union_left, subset-union_right
+  pub from mathlib.Data.Finset.NoncommProd.Finset use noncomm_prod_lemma, noncomm_sum_lemma
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum
+  unfoldable pub from mathlib.Data.Finset.NoncommProd.Finset use noncomm_prod, noncomm_sum
+mod Function where
+  pub from mathlib.Algebra.Group.Support.Function use support-add
+  pub from mathlib.Algebra.Notation.Support.Function use support, support-subset_iff', support-zero
+pub mod List where
+  pub from mathlib.Core.Data.List.Perm.List use is_setoid
+  pub from mathlib.Core.Prelude.List use map
+  pub from mathlib.Data.Set.List.List use can_lift
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, sum
+pub mod Multiset where
+  pub from mathlib.Data.Finset.NoncommProd.Multiset use
+      noncomm_prod, noncomm_prod-coe, noncomm_sum, noncomm_sum-coe
+  pub from mathlib.Data.Multiset.Defs.Multiset use mem-coe
+  pub from mathlib.Data.Multiset.MapFold.Multiset use map, mem-map
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr
+mod Pi where
+  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single_apply, single₁
+  pub from mathlib.Algebra.Notation.Support.Pi use support-single_of_ne
 
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use forall_mem-rangeᵖ
-  pub from mathlib.Data.Set.Insert.Set use insert-eq, singleton-subset_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-bi_inter
-  pub from mathlib.Data.Set.Lattice.Image.Set use bi_inter-range
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-sdiff_of_mem
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter, singleton, union, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
+  pub from mathlib.Data.Set.Basic.Set use empty-subset, union-subset, union-subset-union
+  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
+  pub from mathlib.Logic.Pairwise.Set use Pairwise
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
 pub mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use
-      has_bot, has_top, mem-bot, mem-inf, mem-top, mul-mem, one-mem, submonoid_class
+  pub from mathlib.Algebra.Group.Submonoid.Basic.Submonoid use
+      closure, closure_induction, subset-closure
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use subtype
 
-mod Root where
-  pub from mathlib.Algebra.Group.Subsemigroup.Defs use mul-mem, add-mem
-  pub from mathlib.Algebra.Group.Submonoid.Defs use one-mem, zero-mem
+pub mod SubmonoidClass where
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.SubmonoidClass use subtype
 
-  pub mod IsAddUnit where
-    pub from mathlib.Algebra.Group.Units.Defs.IsAddUnit use zero
+pub mod AddSubmonoidClass where
+  pub coe-List-sum {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mM : AddMonoid M⦄
+      ⦃slBM : SetLike B M⦄ ⦃asBM : AddSubmonoidClass B M⦄ {S : B}
+      (l : List (Subtype λ (x : M). x ∈ᵖ S))
+      → (List.sum l).0 ≡ List.sum (List.map (λ a. a.0) l)
+  unfolding subtype DFunLike.coe List.foldr
+  coe-List-sum {M} {S} l = map-List-sum {F = Subtype (λ x. x ∈ᵖ S) →+ M} (subtype S) l
+
+pub mod SubmonoidClass where
+  pub coe-List-prod {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mM : Monoid M⦄ ⦃slBM : SetLike B M⦄
+      ⦃subBM : SubmonoidClass B M⦄ {S : B} (l : List (Subtype λ (x : M). x ∈ᵖ S))
+      → (List.prod l).0 ≡ List.prod (List.map (λ a. a.0) l)
+  unfolding DFunLike.coe List.foldr subtype
+  coe-List-prod {M} {S} l = map-List-prod {F = Subtype (λ x. x ∈ᵖ S) →* M} (subtype S) l
+
+pub mod AddSubmonoidClass where
+  pub coe-Multiset-sum {ℓ κ} :
+      {B : Type ℓ} ⦃cB : Coded B⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃slBM : SetLike B M⦄ ⦃asBM : AddSubmonoidClass B M⦄ {S : B}
+      (m : Multiset (Subtype λ (x : M). x ∈ᵖ S))
+      → (Multiset.sum m).0 ≡ Multiset.sum (Multiset.map (λ a. a.0) m)
+  unfolding subtype DFunLike.coe Multiset.foldr
+  coe-Multiset-sum {S} m = AddMonoidHom.map-Multiset-sum (subtype S) m
+
+pub mod SubmonoidClass where
+  mod _ {ℓ} {B : Type ℓ} ⦃cB : Coded B⦄ where
+    pub coe-Multiset-prod {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ ⦃slBM : SetLike B M⦄
+        ⦃subBM : SubmonoidClass B M⦄ {S : B} (m : Multiset (Subtype λ (x : M). x ∈ᵖ S))
+        → (Multiset.prod m).0 ≡ Multiset.prod (Multiset.map (λ a. a.0) m)
+    unfolding DFunLike.coe Multiset.foldr subtype
+    coe-Multiset-prod {S} m = MonoidHom.map-Multiset-prod (subtype S) m
+
+    pub coe-finset_prod {κ μ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄
+        ⦃slBM : SetLike B M⦄ ⦃subBM : SubmonoidClass B M⦄ {S : B}
+        (f : ι → Subtype λ (x : M). x ∈ᵖ S) (s : Finset ι)
+        → (∏∈ s f).0 ≡ ∏∈ s λ i. (f i).0
+    unfolding DFunLike.coe subtype
+    coe-finset_prod {M} {S} f s = map-prod {G = Subtype (λ x. x ∈ᵖ S) →* M} (subtype S) f s
+
+pub mod AddSubmonoidClass where
+  pub coe-finset_sum {ℓ κ μ} :
+      {B : Type ℓ} ⦃cB : Coded B⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃slBM : SetLike B M⦄ ⦃asBM : AddSubmonoidClass B M⦄ {S : B}
+      (f : ι → Subtype λ (x : M). x ∈ᵖ S) (s : Finset ι)
+      → (∑∈ s f).0 ≡ ∑∈ s λ i. (f i).0
+  unfolding subtype DFunLike.coe
+  coe-finset_sum {M} {S} f s = map-sum {G = Subtype (λ x. x ∈ᵖ S) →+ M} (subtype S) f s
+
+pub mod List where
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {B : Type κ} ⦃cB : Coded B⦄ where
+    -- Product of a list of elements in a submonoid is in the submonoid.
+    pub prod-mem :
+        ⦃mM : Monoid M⦄ ⦃slBM : SetLike B M⦄ ⦃subBM : SubmonoidClass B M⦄ {S : B} {l : List M}
+        (hl : (x : M) → x ∈ l → x ∈ S)
+        → prod l ∈ S
+    prod-mem {S} {l} hl =
+        obtain
+          (CanLift.prf ⦃i = can_lift {β = Subtype λ (x : M). x ∈ᵖ S} (λ a. a.0) λ x. x ∈ᵖ S⦄ l c)
+          λ y hy. rw (← hy, ← SubmonoidClass.coe-List-prod y) (prod y).1
+      where
+        c : El (∀ᵖ λ (x : M). x ∈ᵖ l →ᵖ x ∈ᵖ S)
+        c = enc hl
+
+    -- Sum of a list of elements in an `AddSubmonoid` is in the `AddSubmonoid`.
+    pub sum-mem :
+        ⦃mM : AddMonoid M⦄ ⦃slBM : SetLike B M⦄ ⦃asBM : AddSubmonoidClass B M⦄ {S : B} {l : List M}
+        (hl : (x : M) → x ∈ l → x ∈ S)
+        → sum l ∈ S
+    sum-mem {S} {l} hl =
+        obtain
+          (CanLift.prf ⦃i = can_lift {β = Subtype λ (x : M). x ∈ᵖ S} (λ a. a.0) λ x. x ∈ᵖ S⦄ l c)
+          λ y hy. rw (← hy, ← AddSubmonoidClass.coe-List-sum y) (sum y).1
+      where
+        c : El (∀ᵖ λ (x : M). x ∈ᵖ l →ᵖ x ∈ᵖ S)
+        c = enc hl
+
+pub mod Multiset where
+  mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    -- Product of a multiset of elements in a submonoid of a `CommMonoid` is in the submonoid.
+    pub prod-mem :
+        ⦃mM : CommMonoid M⦄ ⦃slBM : SetLike B M⦄ ⦃subBM : SubmonoidClass B M⦄ {S : B}
+        (m : Multiset M) (hm : (a : M) → a ∈ m → a ∈ S)
+        → prod m ∈ S
+    prod-mem {S} m hm =
+        obtain
+          (CanLift.prf {coe' = map λ (a : Subtype λ (x : M). x ∈ᵖ S). a.0}
+            {cond = λ m'. ∀ᵖ λ (a : M). a ∈ᵖ m' →ᵖ a ∈ᵖ S} m (enc hm))
+          λ m' e. rw (← e, ← SubmonoidClass.coe-Multiset-prod m') (prod m').1
+
+    -- Sum of a multiset of elements in an `AddSubmonoid` of an `AddCommMonoid` is
+    -- in the `AddSubmonoid`.
+    pub sum-mem :
+        ⦃mM : AddCommMonoid M⦄ ⦃slBM : SetLike B M⦄ ⦃asBM : AddSubmonoidClass B M⦄ {S : B}
+        (m : Multiset M) (hm : (a : M) → a ∈ m → a ∈ S)
+        → sum m ∈ S
+    sum-mem {S} m hm =
+        let e0 : El (∀ᵖ λ (a : M). a ∈ᵖ m →ᵖ a ∈ᵖ S) = enc hm in
+        obtain (CanLift.prf {cond = λ n. ∀ᵖ λ (a : M). a ∈ᵖ n →ᵖ a ∈ᵖ S} m e0) λ m' e.
+          let r : sum (map (λ (a : Subtype λ (x : M). x ∈ᵖ S). a.0) m') ∈ S =
+            rw (← AddSubmonoidClass.coe-Multiset-sum m') (sum m').1 in
+          rw (← e) r
+
+mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  -- Product of elements of a submonoid of a `CommMonoid` indexed by a `Finset` is in the
+  -- submonoid.
+  pub prod-mem {μ} :
+      ⦃mM : CommMonoid M⦄ ⦃slBM : SetLike B M⦄ ⦃subBM : SubmonoidClass B M⦄ {ι : Type μ}
+      ⦃cι : Coded ι⦄ {S : B} {t : Finset ι} {f : ι → M} (h : (c : ι) → c ∈ t → f c ∈ S)
+      → ∏∈ t f ∈ S
+  unfolding Finset.prod Multiset Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+  prod-mem {S} {t} {f} h =
+      Multiset.prod-mem {B = B} (Multiset.map f t.val)
+        λ x hx. obtain (Multiset.mem-map.0 hx) λ i p. subst (λ y. y ∈ S) p.1 (h i p.0)
+
+  mod _ {μ} ⦃mM : AddCommMonoid M⦄ ⦃slBM : SetLike B M⦄ ⦃asBM : AddSubmonoidClass B M⦄ {ι : Type μ}
+      ⦃cι : Coded ι⦄ {S : B} {t : Finset ι} {f : ι → M} (h : (c : ι) → c ∈ t → f c ∈ S) where
+    -- Sum of elements in an `AddSubmonoid` of an `AddCommMonoid` indexed by a `Finset`
+    -- is in the `AddSubmonoid`.
+    pub sum-mem : ∑∈ t f ∈ S
+    unfolding Finset.sum Multiset Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    sum-mem =
+        Multiset.sum-mem {B = B} (Multiset.map f t.val)
+          λ x hx. obtain (Multiset.mem-map.0 hx) λ i p. subst (λ y. y ∈ S) p.1 (h i p.0)
+
+    pub sum-memᵖ : ∑∈ t f ∈ᵖ S ≡ ⊤ᵖ
+    sum-memᵖ = eq-true sum-mem
 
 pub mod Submonoid where
-  -- The infimum, under a name that unfolds only where `SetLike.coe` does.
-  unfoldable abbrev pub infimum {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ → Set (Submonoid M) → Submonoid M
-  unfolding SetLike.coe
-  infimum {M} s = record {
-    to_subsemigroup = record {
-      carrier = ⋂∈ s (⟦◌⟧ {F = Submonoid M});
-      mul_mem'' =
-          unfold ◌∈ᵖ◌ in
-          λ a b hx hy. Set.mem-bi_inter λ (i : Submonoid M) h.
-            mul-mem i (Set.mem-i_inter₂.0 hx i h) (Set.mem-i_inter₂.0 hy i h);
-    };
-    one_mem'' = unfold ◌∈ᵖ◌ in Set.mem-bi_inter λ (i : Submonoid M) _. one-mem i;
-  }
-
-  instance abbrev pub inf_set {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ → InfSet (Submonoid M)
-  inf_set {M} = record { s_inf = infimum }
-
-pub from Submonoid use inf_set as Submonoid-inf_set
+  pub coe-List-prod {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (s : Submonoid M) (l : List (↥ s))
+      → (List.prod l).0 ≡ List.prod (List.map (λ a. a.0) l)
+  unfolding DFunLike.coe List.prod subtype
+  coe-List-prod s l = map-List-prod (subtype s) l
 
 pub mod AddSubmonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ where
-    unfoldable abbrev pub infimum : Set (AddSubmonoid M) → AddSubmonoid M
-    unfolding SetLike.coe
-    infimum s = record {
-      to_add_subsemigroup = record {
-        carrier = ⋂∈ s (⟦◌⟧ {F = AddSubmonoid M});
-        add_mem'' =
-            unfold ◌∈ᵖ◌ in
-            λ a b hx hy. Set.mem-bi_inter {s = s} {t = ⟦◌⟧} {y = a + b} λ (i : AddSubmonoid M) h.
-              add-mem i {x = a} {y = b}
-                ((Set.mem-i_inter₂ {ι = AddSubmonoid M} {κ = ◌∈ s} {x = a} {s = λ i _. ⟦ i ⟧}).0 hx
-                  i h)
-                ((Set.mem-i_inter₂ {ι = AddSubmonoid M} {κ = ◌∈ s} {x = b} {s = λ i _. ⟦ i ⟧}).0 hy
-                  i h);
-      };
-      zero_mem'' =
-          unfold ◌∈ᵖ◌ in
-          Set.mem-bi_inter {β = M} {s = s} {t = ⟦◌⟧} {y = 𝟘} λ (i : AddSubmonoid M) _. zero-mem i;
-    }
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    pub coe-List-sum : ⦃mM : AddMonoid M⦄ (s : AddSubmonoid M) (l : List (↥ s))
+        → (List.sum l).0 ≡ List.sum (List.map (λ a. a.0) l)
+    unfolding subtype DFunLike.coe List.sum
+    coe-List-sum s l = map-List-sum (subtype s) l
 
-    instance abbrev pub inf_set : InfSet (AddSubmonoid M)
-    inf_set = record { s_inf = infimum }
-
-    pub coe-s_inf : (S : Set (AddSubmonoid M)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = AddSubmonoid M})
-    unfolding Set.i_inter SetLike.coe
-    coe-s_inf S = refl
-
-    pub mem-s_inf :
-        {S : Set (AddSubmonoid M)} {x : M} → x ∈ s_inf S ↔ ((p : AddSubmonoid M) → p ∈ S → x ∈ p)
-    unfolding Set Set.i_inter SetLike.coe ◌∈ᵖ◌
-    mem-s_inf {x} =
-        (λ h p hp.
-            let h' : x ∈ ⋂ (λ (q : AddSubmonoid M). ⋂ λ _. ⟦ q ⟧) = h in Set.mem-i_inter₂.0 h' p hp,
-          λ h. Set.mem-i_inter₂.1 λ p j. h p j)
-
-    mem-s_infᵖ : {S : Set (AddSubmonoid M)} {x : M}
-        → x ∈ᵖ s_inf S ≡ ∀ᵖ λ (p : AddSubmonoid M). p ∈ᵖ S →ᵖ x ∈ᵖ p
-    mem-s_infᵖ {S} {x} = eqv (mem-s_inf {S = S} {x = x})
-
-    pub mem-i_inf {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ {S : ι → AddSubmonoid M} {x : M} → x ∈ ⨅ S ↔ ((i : ι) → x ∈ S i)
-    unfolding Set Set.range i_inf
-    mem-i_inf = iff_by (simp (Set.forall_mem-rangeᵖ, mem-s_infᵖ))
-
-    pub coe-i_inf {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ {S : ι → AddSubmonoid M} → ⟦ ⨅ S ⟧ ≡ ⋂ λ (i : ι). ⟦ S i ⟧
-    unfolding Set Set.i_inter SetLike.coe i_inf
-    coe-i_inf = simp Set.bi_inter-range
-
-pub from AddSubmonoid use inf_set as AddSubmonoid-inf_set
+    pub coe-Multiset-sum : ⦃mM : AddCommMonoid M⦄ (S : AddSubmonoid M) (m : Multiset (↥ S))
+        → (Multiset.sum m).0 ≡ Multiset.sum (Multiset.map (λ a. a.0) m)
+    unfolding subtype DFunLike.coe Multiset.sum
+    coe-Multiset-sum S m = AddMonoidHom.map-Multiset-sum (subtype S) m
 
 pub mod Submonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ where
-    pub coe-s_inf : (S : Set (Submonoid M)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = Submonoid M})
-    unfolding Set.i_inter SetLike.coe
-    coe-s_inf S = refl
-
-    pub mem-s_inf :
-        {S : Set (Submonoid M)} {x : M} → x ∈ s_inf S ↔ ((p : Submonoid M) → p ∈ S → x ∈ p)
-    unfolding Set Set.i_inter SetLike.coe ◌∈ᵖ◌
-    mem-s_inf {x} =
-        (λ h p hp.
-            let h' : x ∈ ⋂ (λ (q : Submonoid M). ⋂ λ _. ⟦ q ⟧) = h in Set.mem-i_inter₂.0 h' p hp,
-          λ h. Set.mem-i_inter₂.1 λ p j. h p j)
-
-    mem-s_infᵖ :
-        {S : Set (Submonoid M)} {x : M} → x ∈ᵖ s_inf S ≡ ∀ᵖ λ (p : Submonoid M). p ∈ᵖ S →ᵖ x ∈ᵖ p
-    mem-s_infᵖ {S} {x} = eqv (mem-s_inf {S = S} {x = x})
-
-    pub mem-i_inf {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ {S : ι → Submonoid M} {x : M} → x ∈ ⨅ S ↔ ((i : ι) → x ∈ S i)
-    unfolding Set Set.range i_inf
-    mem-i_inf = iff_by (simp (Set.forall_mem-rangeᵖ, mem-s_infᵖ))
-
-    pub coe-i_inf {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ {S : ι → Submonoid M} → ⟦ ⨅ S ⟧ ≡ ⋂ λ (i : ι). ⟦ S i ⟧
-    unfolding Set Set.i_inter SetLike.coe i_inf
-    coe-i_inf = simp Set.bi_inter-range
-
-    pub complete_lattice-IsGlb-s_inf : (x : Set (Submonoid M)) → IsGlb x (s_inf x)
-    unfolding Set.i_inter SetLike.coe
-    complete_lattice-IsGlb-s_inf _ =
-        IsGlb.of_image {β = Set M} (λ _ _. SetLike.coe-subset-coe) IsGlb.bi_inf
-
-    -- Submonoids of a monoid form a complete lattice.
-    instance abbrev pub complete_lattice : CompleteLattice (Submonoid M)
-    complete_lattice =
-        let s₁ = complete_lattice_of_inf (Submonoid M) complete_lattice-IsGlb-s_inf in
-        record s₁ {
-          to_lattice = record s₁.to_lattice {
-            inf = λ a b. a ⊓ b;
-            inf_le_left' = λ a b. IsConcreteLe.le_iff.1 λ x hx. (mem-inf.0 hx).0;
-            inf_le_right' = λ a b. IsConcreteLe.le_iff.1 λ x hx. (mem-inf.0 hx).1;
-            le_inf' =
-                unfold law in
-                λ a b c ha hb.
-                  IsConcreteLe.le_iff.1 λ x hx.
-                    mem-inf.1 (IsConcreteLe.le_iff.0 ha x hx, IsConcreteLe.le_iff.0 hb x hx);
-          };
-          to_bounded_order = record {
-            to_order_top = record {
-              to_top = has_top;
-              le_top' = λ a. IsConcreteLe.le_iff.1 λ x _. mem-top x;
-            };
-            to_order_bot = record {
-              to_bot = has_bot;
-              bot_le' = unfold ◌≤ᵖ◌ in λ S. in_all₂ λ _ hx. rw (mem-bot.0 hx) (one-mem S);
-            };
-          };
-        }
-
-pub from Submonoid use complete_lattice as Submonoid-complete_lattice
+  pub coe-Multiset-prod {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (S : Submonoid M) (m : Multiset (↥ S))
+      → (Multiset.prod m).0 ≡ Multiset.prod (Multiset.map (λ a. a.0) m)
+  unfolding DFunLike.coe Multiset.prod subtype
+  coe-Multiset-prod S m = MonoidHom.map-Multiset-prod (subtype S) m
 
 pub mod AddSubmonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ where
-    pub complete_lattice-IsGlb-s_inf : (x : Set (AddSubmonoid M)) → IsGlb x (s_inf x)
-    unfolding Set.i_inter SetLike.coe
-    complete_lattice-IsGlb-s_inf _ =
-        IsGlb.of_image {β = Set M} (λ _ _. SetLike.coe-subset-coe) IsGlb.bi_inf
-
-    pub complete_lattice-inf-le-left : (a b : AddSubmonoid M) → a ⊓ b ≤ a
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-inf-le-left x x' =
-        in_all λ x''. enc {P = x'' ∈ ⟦ x ⟧ × x'' ∈ ⟦ x' ⟧ → x'' ∈ ⟦ x ⟧} ⦃d = →_encodes⦄ λ s. s.0
-
-    pub complete_lattice-inf-le-right : (a b : AddSubmonoid M) → a ⊓ b ≤ b
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-inf-le-right x x' =
-        in_all λ x''. enc {P = x'' ∈ ⟦ x ⟧ × x'' ∈ ⟦ x' ⟧ → x'' ∈ ⟦ x' ⟧} ⦃d = →_encodes⦄ λ s. s.1
-
-    pub complete_lattice-le-inf : (a b c : AddSubmonoid M) → a ≤ b → a ≤ c → a ≤ b ⊓ c
-    unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    complete_lattice-le-inf _ _ _ ha hb = in_all₂ λ x hx. in_and (ha ⬝ x ⬝ hx) (hb ⬝ x ⬝ hx)
-
-    -- The `AddSubmonoid`s of an `AddMonoid` form a complete lattice.
-    instance abbrev pub complete_lattice : CompleteLattice (AddSubmonoid M)
-    complete_lattice =
-        let inf_lattice = complete_lattice_of_inf (AddSubmonoid M) complete_lattice-IsGlb-s_inf in
-        record {
-          to_lattice = record {
-            to_semilattice_sup = record {
-              to_partial_order = partial_order;
-              sup = inf_lattice.sup;
-              le_sup_left' =
-                  unfold Set.i_inter SetLike.coe in
-                  (complete_lattice_of_inf (AddSubmonoid M) λ _.
-                    IsGlb.of_image {β = Set M} {f = λ x. ⟦ x ⟧} (λ _ _. SetLike.coe-subset-coe)
-                      IsGlb.bi_inf).le_sup_left';
-              le_sup_right' =
-                  unfold Set.i_inter SetLike.coe in
-                  (complete_lattice_of_inf (AddSubmonoid M) λ _.
-                    IsGlb.of_image {β = Set M} {f = λ x. ⟦ x ⟧} (λ _ _. SetLike.coe-subset-coe)
-                      IsGlb.bi_inf).le_sup_right';
-              sup_le' =
-                  unfold Set.i_inter SetLike.coe in
-                  (complete_lattice_of_inf (AddSubmonoid M) λ _.
-                    IsGlb.of_image {β = Set M} {f = λ x. ⟦ x ⟧} (λ _ _. SetLike.coe-subset-coe)
-                      IsGlb.bi_inf).sup_le';
-            };
-            inf = ◌⊓◌;
-            inf_le_left' = complete_lattice-inf-le-left;
-            inf_le_right' = complete_lattice-inf-le-right;
-            le_inf' = complete_lattice-le-inf;
-          };
-          to_sup_set = inf_lattice.to_sup_set;
-          is_lub_s_sup' =
-              unfold Set.i_inter SetLike.coe in
-              (complete_lattice_of_inf (AddSubmonoid M) λ _.
-                IsGlb.of_image {β = Set M} {f = λ x. ⟦ x ⟧} (λ _ _. SetLike.coe-subset-coe)
-                  IsGlb.bi_inf).is_lub_s_sup';
-          to_inf_set = inf_set;
-          is_glb_s_inf' =
-              unfold Set.i_inter SetLike.coe in
-              (complete_lattice_of_inf (AddSubmonoid M) λ _.
-                IsGlb.of_image {β = Set M} {f = λ x. ⟦ x ⟧} (λ _ _. SetLike.coe-subset-coe)
-                  IsGlb.bi_inf).is_glb_s_inf';
-          to_bounded_order = record {
-            to_order_top = record {
-              to_top = has_top;
-              le_top' = unfold ◌≤ᵖ◌ in λ _. in_all₂ λ x _. mem-top x;
-            };
-            to_order_bot = record {
-              to_bot = has_bot;
-              bot_le' = unfold ◌≤ᵖ◌ in λ S. in_all₂ λ _ hx. rw (↔_mp mem-bot hx) (zero-mem S);
-            };
-          };
-        }
-
-pub from AddSubmonoid use complete_lattice as AddSubmonoid-complete_lattice
+  pub coe-finset_sum {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      (S : AddSubmonoid M) (f : ι → ↥ S) (s : Finset ι)
+      → (∑∈ s f).0 ≡ ∑∈ s λ i. (f i).0
+  unfolding subtype DFunLike.coe Finset.sum Multiset.sum
+  coe-finset_sum S f s = map-sum (subtype S) f s
 
 pub mod Submonoid where
-  -- The `Submonoid` generated by a set.
-  unfoldable pub closure {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ (s : Set M) → Submonoid M
-  closure s = s_inf (set_of λ S. s ⊆ᵖ ⟦ S ⟧)
+  pub coe-finset_prod {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (S : Submonoid M)
+      (f : ι → ↥ S) (s : Finset ι)
+      → (∏∈ s f).0 ≡ ∏∈ s λ i. (f i).0
+  unfolding DFunLike.coe Finset.prod Multiset.prod subtype
+  coe-finset_prod S f s = map-prod (subtype S) f s
+
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    -- Product of a list of elements in a submonoid is in the submonoid.
+    pub List-prod-mem :
+        ⦃mM : Monoid M⦄ (s : Submonoid M) {l : List M} (hl : (x : M) → x ∈ l → x ∈ s)
+        → List.prod l ∈ s
+    List-prod-mem s hl = search List.prod-mem
 
 pub mod AddSubmonoid where
-  -- The `AddSubmonoid` generated by a set
-  unfoldable pub closure {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ (s : Set M) → AddSubmonoid M
-  closure s = s_inf (set_of λ S. s ⊆ᵖ ⟦ S ⟧)
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    -- Sum of a list of elements in an `AddSubmonoid` is in the `AddSubmonoid`.
+    pub List-sum-mem :
+        ⦃mM : AddMonoid M⦄ (s : AddSubmonoid M) {l : List M} (hl : (x : M) → x ∈ l → x ∈ s)
+        → List.sum l ∈ s
+    List-sum-mem s hl = search List.sum-mem
 
 pub mod Submonoid where
-  pub mem-closure {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s : Set M} {x : M}
-      → x ∈ closure s ↔ ((S : Submonoid M) → s ⊆ ⟦ S ⟧ → x ∈ S)
-  unfolding closure
-  mem-closure = (λ h T hS. mem-s_inf.0 h T (rw Set.mem-of_pred-eq hS),
-      λ h. mem-s_inf.1 λ T hS. h T (rw Set.mem-of_pred-eq at hS))
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    -- Product of a multiset of elements in a submonoid of a `CommMonoid` is in the submonoid.
+    pub Multiset-prod-mem :
+        ⦃mM : CommMonoid M⦄ (S : Submonoid M) (m : Multiset M) (hm : (a : M) → a ∈ m → a ∈ S)
+        → Multiset.prod m ∈ S
+    Multiset-prod-mem S m hm = search Multiset.prod-mem
 
 pub mod AddSubmonoid where
-  pub mem-closure {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {s : Set M} {x : M}
-      → x ∈ closure s ↔ ((S : AddSubmonoid M) → s ⊆ ⟦ S ⟧ → x ∈ S)
-  unfolding closure
-  mem-closure = (λ h T hS. mem-s_inf.0 h T (rw Set.mem-of_pred-eq hS),
-      λ h. mem-s_inf.1 λ T hS. h T (rw Set.mem-of_pred-eq at hS))
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    -- Sum of a multiset of elements in an `AddSubmonoid` of an `AddCommMonoid` is
+    -- in the `AddSubmonoid`.
+    pub Multiset-sum-mem :
+        ⦃mM : AddCommMonoid M⦄ (S : AddSubmonoid M) (m : Multiset M) (hm : (a : M) → a ∈ m → a ∈ S)
+        → Multiset.sum m ∈ S
+    Multiset-sum-mem S m hm = search Multiset.sum-mem
+
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    pub Multiset-noncomm_sum-mem :
+        ⦃mM : AddMonoid M⦄ (S : AddSubmonoid M) (m : Multiset M)
+        (comm : Set.Pairwise (set_of λ (x : M). x ∈ᵖ m) AddCommuteᵖ) (h : (x : M) → x ∈ m → x ∈ S)
+        → Multiset.noncomm_sum m comm ∈ S
+    unfolding Multiset Multiset.of_list Quotient Quotient.mk
+    Multiset-noncomm_sum-mem S m comm h =
+        (Quotient.induction_on {s = List.is_setoid M}
+          {motive = λ q. El (∀ᵖ λ c. (∀ᵖ λ x. x ∈ᵖ q →ᵖ x ∈ᵖ S) →ᵖ Multiset.noncomm_sum q c ∈ᵖ S)} m
+          λ l. in_all₂ λ c e.
+            rw (Multiset.noncomm_sum-coe l c)
+              (List-sum-mem S λ x hx. e ⬝ x ⬝ Multiset.mem-coe.1 hx))
+        ⬝ comm
+        ⬝ in_all₂ h
+
+    -- Sum of elements in an `AddSubmonoid` of an `AddCommMonoid` indexed by a `Finset`
+    -- is in the `AddSubmonoid`.
+    pub sum-mem {κ} :
+        ⦃mM : AddCommMonoid M⦄ (S : AddSubmonoid M) {ι : Type κ} ⦃cι : Coded ι⦄ {t : Finset ι}
+        {f : ι → M} (h : (c : ι) → c ∈ t → f c ∈ S)
+        → ∑∈ t f ∈ S
+    unfolding Finset.sum Multiset Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    sum-mem S {t} {f} h =
+        Multiset-sum-mem S (Multiset.map f t.val)
+          λ x hx. obtain (Multiset.mem-map.0 hx) λ i p. subst (λ y. y ∈ S) p.1 (h i p.0)
+
+    pub noncomm_sum-mem {κ} :
+        ⦃mM : AddMonoid M⦄ (S : AddSubmonoid M) {ι : Type κ} ⦃cι : Coded ι⦄ (t : Finset ι)
+        (f : ι → M) (comm : Set.Pairwise ⟦ t ⟧ (AddCommuteᵖ on f)) (h : (c : ι) → c ∈ t → f c ∈ S)
+        → Finset.noncomm_sum t f comm ∈ S
+    unfolding Finset.noncomm_sum
+    noncomm_sum-mem S t f comm h =
+        Multiset-noncomm_sum-mem S (Multiset.map f t.val) (Finset.noncomm_sum_lemma t f comm)
+          λ y hy.
+            obtain (Multiset.mem-map.0 hy) λ x p. rw (← p.1) (h x (subst El Finset.mem-val p.0))
 
 pub mod Submonoid where
-  -- The submonoid generated by a set includes the set.
-  pub subset-closure {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s : Set M} → s ⊆ ⟦ closure s ⟧
-  unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  subset-closure = in_all₂ λ y hy. mem-closure.1 λ T hS. hS ⬝ y ⬝ hy
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    pub Multiset-noncomm_prod-mem :
+        ⦃mM : Monoid M⦄ (S : Submonoid M) (m : Multiset M)
+        (comm : Set.Pairwise (set_of λ (x : M). x ∈ᵖ m) Commuteᵖ) (h : (x : M) → x ∈ m → x ∈ S)
+        → Multiset.noncomm_prod m comm ∈ S
+    unfolding Multiset.Memᵖ Multiset.of_list Quotient.mk ◌∈ᵖ◌
+    Multiset-noncomm_prod-mem S m comm h =
+        Quotient.induction_on {s = List.is_setoid M}
+          {motive = λ m.
+            (comm : Set.Pairwise (set_of λ (x : M). x ∈ᵖ m) Commuteᵖ)
+            → ((x : M) → x ∈ m → x ∈ S)
+            → Multiset.noncomm_prod m comm ∈ S}
+          m (λ (l : List M) _ h'. simp Multiset.noncomm_prod-coe (List-prod-mem S h')) comm h
+
+    -- Product of elements of a submonoid of a `CommMonoid` indexed by a `Finset` is in the
+    -- submonoid.
+    pub prod-mem {κ} :
+        ⦃mM : CommMonoid M⦄ (S : Submonoid M) {ι : Type κ} ⦃cι : Coded ι⦄ {t : Finset ι} {f : ι → M}
+        (h : (c : ι) → c ∈ t → f c ∈ S)
+        → ∏∈ t f ∈ S
+    unfolding Finset.prod Multiset Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    prod-mem S {t} {f} h =
+        Multiset-prod-mem S (Multiset.map f t.val)
+          λ x hx. obtain (Multiset.mem-map.0 hx) λ i p. subst (λ y. y ∈ S) p.1 (h i p.0)
+
+    pub noncomm_prod-mem {κ} :
+        ⦃mM : Monoid M⦄ (S : Submonoid M) {ι : Type κ} ⦃cι : Coded ι⦄ (t : Finset ι) (f : ι → M)
+        (comm : Set.Pairwise ⟦ t ⟧ (Commuteᵖ on f)) (h : (c : ι) → c ∈ t → f c ∈ S)
+        → Finset.noncomm_prod t f comm ∈ S
+    unfolding Finset.noncomm_prod
+    noncomm_prod-mem S t f comm h =
+        Multiset-noncomm_prod-mem S (Multiset.map f t.val) (Finset.noncomm_prod_lemma t f comm)
+          λ y hy.
+            obtain (Multiset.mem-map.0 hy) λ x p. rw (← p.1) (h x (subst El Finset.mem-val p.0))
 
 pub mod AddSubmonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {s : Set M} where
-    -- The `AddSubmonoid` generated by a set includes the set.
-    pub subset-closure : s ⊆ ⟦ closure s ⟧
-    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    subset-closure = in_all₂ λ y hy. mem-closure.1 λ T hS. hS ⬝ y ⬝ hy
-
-    pub mem-closure_of_mem : {x : M} (hx : x ∈ s) → x ∈ closure s
-    unfolding Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-closure_of_mem {x} hx = mem-closure.1 λ T hS. hS ⬝ x ⬝ hx
-
-pub mod Submonoid where
-  pub mem-closure_of_mem {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s : Set M} {x : M} (hx : x ∈ s)
+  pub mem-closure_iff_exists_Finset-subset {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ {x : M} {s : Set M}
       → x ∈ closure s
-  unfolding Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  mem-closure_of_mem {x} hx = mem-closure.1 λ T hS. hS ⬝ x ⬝ hx
+        ↔ ∃₂ λ (f : M → ℕ) (t : Finset M).
+          ⟦ t ⟧ ⊆ s × (Function.support f ⊆ ⟦ t ⟧ × ∑∈ t (λ a. f a • a) ≡ x)
+  unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
+  mem-closure_iff_exists_Finset-subset {M} {x} {s} =
+      let instance iM = classical_eq {α = M} in
+      (closure_induction
+          {motive = λ y _. ∃₂ λ (f : M → ℕ) (t : Finset M).
+            ⟦ t ⟧ ⊆ s × (Function.support f ⊆ ⟦ t ⟧ × ∑∈ t (λ a. f a • a) ≡ y)}
+          (λ y hy.
+            witness₂ (Pi.single₁ y (ℕ# 1)) ｛ y ｝ᶠ
+              (rw (Finset.coe-singleton y) (Set.singleton-subset_iff.1 hy),
+                (rw (Pi.support-single_of_ne (simp (↔-false one-ne-zero, logic) tt),
+                    Finset.coe-singleton y)
+                  (Std.le_refl {α = Set M} _),
+                rw (Finset.sum-singleton (λ a. Pi.single₁ y (ℕ# 1) a • a) y) (
+                  rw (Pi.single_apply y (ℕ# 1) y, ite-eq_left_of_eq-true (ℕ# 1) 0 (eq_self y),
+                      one-nsmul y)
+                    refl))))
+          (witness₂ 𝟘 ∅ (
+            simp (Finset.coe-empty, Set.empty-subset, Function.support-zero, zero-nsmul,
+                Finset.sum-const-zero, logic)
+              tt))
+          λ a b _ _ ha hb. obtain₂ ha λ f t (hts, (hf, ea)). obtain₂ hb λ g u (hus, (hg, eb)).
+            rw (← ea, ← eb)
+              (witness₂ (f + g) (t ∪ u) (rw (Finset.coe-union t u) (Set.union-subset hts hus),
+                (le_trans {α = Set M} (Function.support-add f g)
+                  (rw (Finset.coe-union t u) (Set.union-subset-union hf hg)),
+                Finset.sum_congr refl (λ c _. add-nsmul c (f c) (g c))
+                  ∙ Finset.sum-add_distrib
+                  ∙ ap₂ ◌+◌ (sym (Finset.sum-subset Finset.subset-union_left λ c _. z f t hf c)) (
+                      sym (
+                        Finset.sum-subset (Finset.subset-union_right {s₁ = t})
+                          λ c _. z g u hg c))))),
+        λ h. obtain₂ h λ n t (hts, (_, e)). rw (← e) (
+          sum-mem (closure s) λ c hc.
+            nsmul-mem (Set.Subset.unfold (subset-closure) c (Set.Subset.unfold hts c hc)) (n c)))
+    where
+      z : (h : M → ℕ) (v : Finset M) → Function.support h ⊆ ⟦ v ⟧ → (c : M) → c ∉ v → h c • c ≡ 𝟘
+      z h v hv c hc = rw (Function.support-subset_iff'.0 hv c hc, zero-nsmul c) refl
+
+pub mod Submonoid where
+  pub mem-closure_iff_exists_Finset-subset {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ {x : M} {s : Set M}
+      → x ∈ closure s
+        ↔ ∃₂ λ (f : M → ℕ) (t : Finset M).
+          ⟦ t ⟧ ⊆ s × (Function.support f ⊆ ⟦ t ⟧ × ∏∈ t (λ a. a ^ f a) ≡ x)
+  unfolding ◌∈ᵖ◌
+  mem-closure_iff_exists_Finset-subset {M} {s} =
+      (λ hx.
+          let instance iM = classical_eq {α = M} in
+          closure_induction
+            {motive = λ y _. ∃₂ λ (f : M → ℕ) (t : Finset M).
+              ⟦ t ⟧ ⊆ s × (Function.support f ⊆ ⟦ t ⟧ × ∏∈ t (λ a. a ^ f a) ≡ y)}
+            (λ y h.
+              witness₂ (Pi.single₁ y 1) ｛ y ｝ᶠ
+                (rw (Finset.coe-singleton y) (Set.singleton-subset_iff.1 h),
+                  (rw (Pi.support-single_of_ne (simp (↔-false one-ne-zero, logic) tt),
+                      Finset.coe-singleton y)
+                    (Std.le_refl _),
+                  Finset.prod-singleton _ y
+                    ∙ ap (◌^◌ {β = ℕ} y) (Pi.single_apply y 1 y ∙ ite-eq_left {h = iM y y} in_refl)
+                    ∙ pow-one y)))
+            (witness₂ 𝟘 ∅ (
+              simp (Finset.coe-empty, Set.empty-subset, Function.support-zero, pow-zero,
+                  Finset.prod-const-one, logic)
+                tt))
+            (λ a b _ _ ha hb. obtain₂ ha λ f t (hts, (hf, ea)). obtain₂ hb λ g u (hus, (hg, eb)).
+              rw (← ea, ← eb)
+                (witness₂ (f + g) (t ∪ u) (rw (Finset.coe-union t u) (Set.union-subset hts hus),
+                  (rw (Finset.coe-union t u)
+                    (le_trans (Function.support-add f g) (Set.union-subset-union hf hg)),
+                  simp (pow-add, Finset.prod-mul_distrib)
+                    (ap₂ ◌*◌
+                      (sym (
+                        Finset.prod-subset Finset.subset-union_left λ c _ hc.
+                          rw (Function.support-subset_iff'.0 hf c λ h'. hc (Finset.mem-coe.0 h'),
+                            pow-zero c)))
+                      (sym (
+                        Finset.prod-subset (Finset.subset-union_right {s₁ = t}) λ c _ hc.
+                          rw (Function.support-subset_iff'.0 hg c λ h'. hc (Finset.mem-coe.0 h'),
+                            pow-zero c))))))))
+            hx,
+        λ h. obtain₂ h λ f t (hts, (_, e)). rw (← e) (
+          prod-mem _ λ c hc.
+            pow-mem
+              (unfold ◌≤ᵖ◌ in
+                Set.Subset.unfold subset-closure c (Set.Subset.unfold hts c (Finset.mem-coe.1 hc)))
+              (f c)))
 
 pub mod AddSubmonoid where
-  pub not_mem_of_not_mem-closure {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {s : Set M} {P : M} (hP : P ∉ closure s)
-      → P ∉ s
-  unfolding Set Set.Subsetᵖ ◌≤ᵖ◌
-  not_mem_of_not_mem-closure {M} {s} {P} hP h =
-      hP (SetLike.mem-coe.0 (dec {P = (a : M) → a ∈ s → a ∈ ⟦ closure s ⟧} subset-closure P h))
+  pub mem-closure-Finset {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ {x : M} {s : Finset M}
+      → x ∈ closure ⟦ s ⟧ ↔ ∃ λ (f : M → ℕ). Function.support f ⊆ ⟦ s ⟧ × ∑∈ s (λ a. f a • a) ≡ x
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  mem-closure-Finset {M} =
+      (λ h. obtain (mem-closure_iff_exists_Finset-subset.0 h) λ f r. obtain r λ t q. ∣ (f,
+          (le_trans {α = Set M} q.1.0 q.0,
+          sym (
+              Finset.sum-subset (Finset.coe-subset.0 q.0) λ y ys yt.
+                rw (Function.support-subset_iff'.0 q.1.0 y λ m. yt (SetLike.mem-coe.0 m),
+                  zero-nsmul y))
+            ∙ q.1.1)) ∣₁,
+        λ h. obtain h λ n q. rw (← q.1) (
+          sum-mem _ λ c hc.
+            nsmul-mem (SetLike.mem-coe.0 (subset-closure ⬝ c ⬝ SetLike.mem-coe.1 hc)) (n c)))
 
 pub mod Submonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s : Set M} where
-    pub not_mem_of_not_mem-closure : {P : M} (hP : P ∉ closure s) → P ∉ s
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    not_mem_of_not_mem-closure {P} hP h =
-        hP (SetLike.mem-coe.0 (dec {P = (a : M) → a ∈ s → a ∈ ⟦ closure s ⟧} subset-closure P h))
-
-    -- A submonoid `S` includes `closure s` if and only if it includes `s`.
-    pub closure-le : {S : Submonoid M} → closure s ≤ S ↔ s ⊆ ⟦ S ⟧
-    unfolding Set Set.Subsetᵖ closure ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure-le {S} = (Set.Subset.trans subset-closure, s_inf-le {a = S})
-
-    pub closure-leᵖ : {S : Submonoid M} → closure s ≤ᵖ S ≡ s ⊆ᵖ ⟦ S ⟧
-    closure-leᵖ = propext closure-le
-
-pub mod AddSubmonoid where
-  -- An additive submonoid `S` includes `closure s` if and only if it includes `s`.
-  pub closure-le {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {s : Set M} {S : AddSubmonoid M}
-      → closure s ≤ S ↔ s ⊆ ⟦ S ⟧
-  unfolding closure Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  closure-le {S} = (Set.Subset.trans subset-closure, s_inf-le {a = S})
-
-pub mod Submonoid where
-  -- Submonoid closure of a set is monotone in its argument: if `s ⊆ t`,
-  -- then `closure s ≤ closure t`.
-  pub closure_mono {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s t : Set M} (h : s ⊆ t)
-      → closure s ≤ closure t
-  closure_mono h = grind (subset-closure, closure-le, Set.Subset.trans)
-
-pub mod AddSubmonoid where
-  -- Additive submonoid closure of a set is monotone in its argument: if `s ⊆ t`,
-  -- then `closure s ≤ closure t`.
-  pub closure_mono {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {s t : Set M} (h : s ⊆ t)
-      → closure s ≤ closure t
-  closure_mono h = grind (closure-le, subset-closure, Set.Subset.trans)
-
-pub mod Submonoid where
-  pub closure-eq_of_le {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s : Set M} {S : Submonoid M}
-      (h₁ : s ⊆ ⟦ S ⟧) (h₂ : S ≤ closure s)
-      → closure s ≡ S
-  closure-eq_of_le h₁ h₂ = grind (closure-le, le_antisymm)
-
-pub mod AddSubmonoid where
-  pub closure-eq_of_le {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {s : Set M} {S : AddSubmonoid M}
-      (h₁ : s ⊆ ⟦ S ⟧) (h₂ : S ≤ closure s)
-      → closure s ≡ S
-  closure-eq_of_le h₁ h₂ = grind (closure-le, le_antisymm)
-
-pub mod Submonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s : Set M} where
-    closure_induction-mem-closure : (x : M) (h : x ∈ s) → x ∈ closure s
-    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure_induction-mem-closure x h = Set.Subset.unfold subset-closure x h
-
-    -- An induction principle for closure membership. If `p` holds for `𝟙` and all elements of `s`,
-    -- and is preserved under multiplication, then `p` holds for all elements of the closure of `s`.
-    pub closure_induction {κ} :
-        {motive : (x : M) → x ∈ closure s → Type κ}
-        ⦃m_motive : (x : M) (a : x ∈ closure s) → Mere (motive x a)⦄
-        (mem : (x : M) (h : x ∈ s) → motive x (mem-closure_of_mem h))
-        (one : motive 𝟙 (submonoid_class.one_mem' (closure s)))
-        (mul : (x y : M) (hx : x ∈ closure s) (hy : y ∈ closure s)
-          → motive x hx
-          → motive y hy
-          → motive (x * y) (Root.mul-mem hx hy))
-        {x : M} (hx : x ∈ closure s)
-        → motive x hx
-    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure_induction {motive} mem one mul {x} hx =
-        obtain
-          (out_ex (
-            (closure-le
-                {S = record {
-                  to_subsemigroup = record {
-                    carrier = set_of λ x. ∃ᵖ λ hx. ⟪ motive x hx ⟫;
-                    mul_mem'' = λ a b x x''. obtain (out_ex x) λ w hpx.
-                        obtain (out_ex x'') λ w' hpy.
-                          in_ex
-                            (mathlib.Algebra.Group.Subsemigroup.Defs.mul-mem {s = closure s} {b = b}
-                              w w')
-                            (prf (mul a b w w' (unbox hpx) (unbox hpy)));
-                  };
-                  one_mem'' =
-                      in_ex (mathlib.Algebra.Group.Submonoid.Defs.one-mem {M = M} (closure s))
-                        (prf one);
-                }}).1
-              (Set.Subset.fold
-                λ y hy. in_ex (Set.Subset.unfold subset-closure y hy) (prf (mem y hy)))
-            ⬝ x
-            ⬝ hx))
-          λ _. unbox
-
-pub mod AddSubmonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {s : Set M} where
-    closure_induction-subset-closure : (x : M) (h : x ∈ s) → x ∈ closure s
-    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure_induction-subset-closure x h = Set.Subset.unfold subset-closure x h
-
-    -- An induction principle for additive closure membership. If `p` holds for `𝟘` and all
-    -- elements of `s`, and is preserved under addition, then `p` holds for all elements of the
-    -- additive closure of `s`.
-    pub closure_induction {κ} :
-        {motive : (x : M) → x ∈ closure s → Type κ}
-        ⦃m_motive : (x : M) (a : x ∈ closure s) → Mere (motive x a)⦄
-        (mem : (x : M) (h : x ∈ s) → motive x (mem-closure_of_mem h))
-        (zero' : motive 𝟘 (add_submonoid_class.zero_mem' (closure s)))
-        (add : (x y : M) (hx : x ∈ closure s) (hy : y ∈ closure s)
-          → motive x hx
-          → motive y hy
-          → motive (x + y) (Root.add-mem hx hy))
-        {x : M} (hx : x ∈ closure s)
-        → motive x hx
-    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure_induction {motive} mem zero' add {x} hx =
-        obtain
-          (out_ex (
-            (closure-le
-                {S = record {
-                  to_add_subsemigroup = record {
-                    carrier = set_of λ y. ∃ᵖ λ h. ⟪ motive y h ⟫;
-                    add_mem'' = λ a b u v. obtain (out_ex u) λ w p. obtain (out_ex v) λ w' q.
-                        in_ex
-                          (mathlib.Algebra.Group.Subsemigroup.Defs.add-mem {s = closure s} {b = b} w
-                            w')
-                          (prf (add a b w w' (unbox p) (unbox q)));
-                  };
-                  zero_mem'' =
-                      in_ex (mathlib.Algebra.Group.Submonoid.Defs.zero-mem {M = M} (closure s))
-                        (prf zero');
-                }}).1
-              (Set.Subset.fold
-                λ y hy. in_ex (Set.Subset.unfold subset-closure y hy) (prf (mem y hy)))
-            ⬝ x
-            ⬝ hx))
-          λ _. unbox
-
-pub mod Submonoid where
-  -- An induction principle for closure membership for predicates with two arguments.
-  pub closure_induction₂ {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s : Set M}
-      {motive : (x y : M) → x ∈ closure s → y ∈ closure s → Type κ}
-      ⦃m_motive : (x y : M) (a : x ∈ closure s) (a' : y ∈ closure s) → Mere (motive x y a a')⦄
-      (mem : (x y : M) (hx : x ∈ s) (hy : y ∈ s)
-        → motive x y (mem-closure_of_mem hx) (mem-closure_of_mem hy))
-      (one_left : (x : M) (hx : x ∈ closure s)
-        → motive 𝟙 x (submonoid_class.one_mem' (closure s)) hx)
-      (one_right : (x : M) (hx : x ∈ closure s)
-        → motive x 𝟙 hx (submonoid_class.one_mem' (closure s)))
-      (mul_left : (x y z : M) (hx : x ∈ closure s) (hy : y ∈ closure s) (hz : z ∈ closure s)
-        → motive x z hx hz
-        → motive y z hy hz
-        → motive (x * y) z (Root.mul-mem hx hy) hz)
-      (mul_right : (x y z : M) (hx : x ∈ closure s) (hy : y ∈ closure s) (hz : z ∈ closure s)
-        → motive z x hz hx
-        → motive z y hz hy
-        → motive z (x * y) hz (Root.mul-mem hx hy))
-      {x y : M} (hx : x ∈ closure s) (hy : y ∈ closure s)
-      → motive x y hx hy
-  closure_induction₂ {motive} mem one_left one_right mul_left mul_right {x} hx hy =
-      closure_induction {motive = λ z hz. motive x z hx hz}
-        (λ z hz.
-          closure_induction {motive = λ w hw. motive w z hw (closure_induction-mem-closure z hz)}
-            (λ w hw. mem w z hw hz) (one_left z (closure_induction-mem-closure z hz))
-            (λ a b ha hb h1 h2. mul_left a b z ha hb (closure_induction-mem-closure z hz) h1 h2) hx)
-        (one_right x hx) (λ a b ha hb h1 h2. mul_right a b x ha hb hx h1 h2) hy
-
-pub mod AddSubmonoid where
-  -- An induction principle for additive closure membership for predicates with two arguments.
-  pub closure_induction₂ {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {s : Set M}
-      {motive : (x y : M) → x ∈ closure s → y ∈ closure s → Type κ}
-      ⦃m_motive : (x y : M) (a : x ∈ closure s) (a' : y ∈ closure s) → Mere (motive x y a a')⦄
-      (mem : (x y : M) (hx : x ∈ s) (hy : y ∈ s)
-        → motive x y (mem-closure_of_mem hx) (mem-closure_of_mem hy))
-      (zero_left : (x : M) (hx : x ∈ closure s)
-        → motive 𝟘 x (add_submonoid_class.zero_mem' (closure s)) hx)
-      (zero_right : (x : M) (hx : x ∈ closure s)
-        → motive x 𝟘 hx (add_submonoid_class.zero_mem' (closure s)))
-      (add_left : (x y z : M) (hx : x ∈ closure s) (hy : y ∈ closure s) (hz : z ∈ closure s)
-        → motive x z hx hz
-        → motive y z hy hz
-        → motive (x + y) z (Root.add-mem hx hy) hz)
-      (add_right : (x y z : M) (hx : x ∈ closure s) (hy : y ∈ closure s) (hz : z ∈ closure s)
-        → motive z x hz hx
-        → motive z y hz hy
-        → motive z (x + y) hz (Root.add-mem hx hy))
-      {x y : M} (hx : x ∈ closure s) (hy : y ∈ closure s)
-      → motive x y hx hy
-  closure_induction₂ {motive} mem zero_left zero_right add_left add_right {x} hx hy =
-      closure_induction {motive = λ z hz. motive x z hx hz}
-        (λ z hz.
-          closure_induction {motive = λ w hw. motive w z hw (closure_induction-subset-closure z hz)}
-            (λ w hw. mem w z hw hz) (zero_left z (closure_induction-subset-closure z hz))
-            (λ a b ha hb h1 h2. add_left a b z ha hb (closure_induction-subset-closure z hz) h1 h2)
-            hx)
-        (zero_right x hx) (λ a b ha hb h1 h2. add_right a b x ha hb hx h1 h2) hy
-
-pub mod Submonoid where
-  -- If `s` is a dense set in a monoid `M`, `Submonoid.closure s ≡ ⊤`, then in order to prove that
-  -- some predicate `p` holds for all `x : M` it suffices to verify `p x` for `x ∈ s`, verify `p 𝟙`,
-  -- and verify that `p x` and `p y` imply `p (x * y)`.
-  pub dense_induction {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {motive : M → Type κ}
-      ⦃m_motive : (a : M) → Mere (motive a)⦄ (s : Set M) (closure : Submonoid.closure s ≡ ⊤)
-      (mem : (x : M) → x ∈ s → motive x) (one : motive 𝟙)
-      (mul : (x y : M) → motive x → motive y → motive (x * y)) (x : M)
-      → motive x
-  dense_induction s closure mem one mul x =
-      closure_induction mem one (λ a b _ _. mul a b) (subst (λ T. x ∈ T) (sym closure) (mem-top x))
-
-pub mod AddSubmonoid where
-  -- If `s` is a dense set in an additive monoid `M`, `AddSubmonoid.closure s ≡ ⊤`, then in
-  -- order to prove that some predicate `p` holds for all `x : M` it suffices to verify `p x` for
-  -- `x ∈ s`, verify `p 𝟘`, and verify that `p x` and `p y` imply `p (x + y)`.
-  pub dense_induction {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {motive : M → Type κ}
-      ⦃m_motive : (a : M) → Mere (motive a)⦄ (s : Set M) (closure : AddSubmonoid.closure s ≡ ⊤)
-      (mem : (x : M) → x ∈ s → motive x) (zero' : motive 𝟘)
-      (add : (x y : M) → motive x → motive y → motive (x + y)) (x : M)
-      → motive x
-  dense_induction s closure mem zero' add x =
-      closure_induction mem zero' (λ a b _ _. add a b)
-        (subst (λ T. x ∈ T) (sym closure) (mem-top x))
-
-pub mod Submonoid where
-  -- The `closure` of a set is the union of `｛ 𝟙 ｝` and its `Subsemigroup.closure`.
-  pub closure-eq-one-union {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ (s : Set M)
-      → ⟦ closure s ⟧ ≡ ｛ 𝟙 ｝ˢ ∪ ⟦ Subsemigroup.closure s ⟧
-  unfolding Set Set.singleton Set.union SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  closure-eq-one-union {M} s =
-      le_antisymm
-        (dec (
-          Set.Subset.fold λ x hx. dec (
-            closure_induction {motive = λ x _. x ∈ ｛ 𝟙 ｝ˢ ∪ ⟦ Subsemigroup.closure s ⟧}
-              (λ x h. in_right (Set.Subset.unfold Subsemigroup.subset-closure x h))
-              (in_left (of_eq-true (simp eq_self)))
-              (λ x y _ _ a b.
-                or_elim (out_or a) (λ h. rw (out_eq h, one-mul y) b)
-                  λ c.
-                    or_elim (out_or b) (λ h. rw (out_eq h, mul-one x) a)
-                      λ d. in_right (Root.mul-mem {M = M} {s = Subsemigroup.closure s} c d))
-              {x = x} (dec hx))))
-        (dec (
-          Set.Subset.fold λ x a.
-            or_elim (out_or a) (λ h. rw (out_eq h) (dec (Root.one-mem {M = M} (closure s))))
-              λ h. dec (
-                (Subsemigroup.closure-le {S = (closure s).to_subsemigroup}).1 subset-closure
-                ⬝ x
-                ⬝ h)))
-
-pub mod AddSubmonoid where
-  -- The `closure` of a set is the union of `｛ 𝟘 ｝` and its
-  -- `AddSubsemigroup.closure`.
-  pub closure-eq-zero-union {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ (s : Set M)
-      → ⟦ closure s ⟧ ≡ ｛ 𝟘 ｝ˢ ∪ ⟦ AddSubsemigroup.closure s ⟧
-  unfolding Set Set.Subsetᵖ Set.singleton Set.union SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  closure-eq-zero-union {M} s =
-      le_antisymm
-        (dec (
-          Set.Subset.fold λ x hx. dec (
-            closure_induction {motive = λ x _. x ∈ ｛ 𝟘 ｝ˢ ∪ ⟦ AddSubsemigroup.closure s ⟧}
-              (λ x h. in_right (Set.Subset.unfold AddSubsemigroup.subset-closure x h))
-              (in_left in_refl)
-              (λ x y _ _ hx hy.
-                or_elim (out_or hx) (λ h. rw (out_eq h, zero-add) hy)
-                  λ hx.
-                    or_elim (out_or hy) (λ h. rw (out_eq h, add-zero) (in_right hx))
-                      λ hy. in_right (Root.add-mem {M = M} {s = AddSubsemigroup.closure s} hx hy))
-              {x = x} (dec hx))))
-        (dec (
-          Set.Subset.fold λ x a.
-            or_elim (out_or a) (λ hx. rw (out_eq hx) (dec (Root.zero-mem {M = M} (closure s))))
-              λ hx. dec (
-                (AddSubsemigroup.closure-le {S = (closure s).to_add_subsemigroup}).1 subset-closure
-                ⬝ x
-                ⬝ hx)))
-
-pub mod Submonoid where
-  -- `closure` forms a Galois insertion with the map sending a submonoid to its underlying
-  -- set.
-  unfoldable pub gi {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ → GaloisInsertion (closure {M = M}) ⟦◌⟧
-  gi M = record {
-    choice = λ s _. closure s;
-    gc' = GaloisConnection.fold λ _ _. closure-le;
-    le_l_u' = unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in λ x. subset-closure;
-    choice_eq' = λ _ _. in_refl;
-  }
-
-pub mod AddSubmonoid where
-  -- `closure` forms a Galois insertion with the map sending an additive submonoid to its
-  -- underlying set.
-  unfoldable pub gi {ℓ} :
-      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ → GaloisInsertion (closure {M = M}) ⟦◌⟧
-  gi M = record {
-    choice = λ s _. closure s;
-    gc' = GaloisConnection.fold λ _ _. closure-le;
-    le_l_u' = unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in λ x. subset-closure;
-    choice_eq' = λ _ _. in_refl;
-  }
-
-pub mod Submonoid where
-  -- Closure of a submonoid `S` equals `S`.
-  pub closure-eq {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ (S : Submonoid M) → closure ⟦ S ⟧ ≡ S
-  closure-eq {M} S = GaloisInsertion.l-u-eq (gi M) S
-
-pub mod AddSubmonoid where
-  -- Additive closure of an additive submonoid `S` equals `S`
-  pub closure-eq {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ (S : AddSubmonoid M) → closure ⟦ S ⟧ ≡ S
-  closure-eq {M} S = GaloisInsertion.l-u-eq (gi M) S
-
-pub mod Submonoid where
-  pub closure-empty {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ → closure {M = M} ∅ ≡ ⊥ₒ
-  closure-empty {M} = GaloisConnection.l-bot (GaloisInsertion.gc (gi M))
-
-pub mod AddSubmonoid where
-  pub closure-empty {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ → closure {M = M} ∅ ≡ ⊥ₒ
-  closure-empty {M} = GaloisConnection.l-bot (GaloisInsertion.gc (gi M))
-
-pub mod Submonoid where
-  pub closure-univ {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ → closure {M = M} Set.univ ≡ ⊤
-  unfolding Set.univ SetLike.coe closure ⊤ᵖ
-  closure-univ = search closure-eq
-
-pub mod AddSubmonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ where
-    pub closure-univ : closure {M = M} Set.univ ≡ ⊤
-    closure-univ = rw (← coe-top) (closure-eq ⊤)
-
-    pub closure-union : (s t : Set M) → closure (s ∪ t) ≡ closure s ⊔ closure t
-    closure-union s t = GaloisConnection.l-sup (GaloisInsertion.gc (gi M))
-
-pub mod Submonoid where
-  pub closure-union {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ (s t : Set M)
-      → closure (s ∪ t) ≡ closure s ⊔ closure t
-  closure-union {M} s t = GaloisConnection.l-sup (GaloisInsertion.gc (gi M))
-
-pub mod AddSubmonoid where
-  pub sup-eq-closure {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ (N N' : AddSubmonoid M)
-      → N ⊔ N' ≡ closure (⟦ N ⟧ ∪ ⟦ N' ⟧)
-  sup-eq-closure N N' = simp (closure-eq, closure-union)
-
-pub mod Submonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ where
-    pub sup-eq-closure : (N N' : Submonoid M) → N ⊔ N' ≡ closure (⟦ N ⟧ ∪ ⟦ N' ⟧)
-    sup-eq-closure N N' = rw (closure-union, closure-eq, closure-eq)
-
-    pub closure-i_union {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Set M) → closure (⋃ s) ≡ ⨆ λ (i : ι). closure (s i)
-    unfolding Set.i_union
-    closure-i_union s = GaloisConnection.l-i_sup (GaloisInsertion.gc (gi M))
-
-pub mod AddSubmonoid where
-  pub closure-i_union {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Set M)
-      → closure (⋃ s) ≡ ⨆ λ (i : ι). closure (s i)
-  unfolding Set.i_union
-  closure-i_union {M} s = GaloisConnection.l-i_sup (GaloisInsertion.gc (gi M))
-
-pub mod Submonoid where
-  pub closure-singleton-le_iff_mem {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ (m : M) (p : Submonoid M)
-      → closure ｛ m ｝ˢ ≤ p ↔ m ∈ p
-  closure-singleton-le_iff_mem m p =
-      Iff.trans closure-le (Iff.trans Set.singleton-subset_iff SetLike.mem-coe)
-
-pub mod AddSubmonoid where
-  pub closure-singleton-le_iff_mem {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ (m : M) (p : AddSubmonoid M)
-      → closure ｛ m ｝ˢ ≤ p ↔ m ∈ p
-  closure-singleton-le_iff_mem m p =
-      simp (closure-le, SetLike.mem-coe, Set.singleton-subset_iff) Iff.rfl
-
-pub mod Submonoid where
-  pub closure-insert-one {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ (s : Set M)
-      → closure (insert (𝟙 {α = M}) s) ≡ closure s
-  closure-insert-one s =
-      rw (Set.insert-eq, closure-union)
-        (sup-eq_right.1 ((closure-singleton-le_iff_mem 𝟙 (closure s)).1 (Root.one-mem (closure s))))
-
-pub mod AddSubmonoid where
-  pub closure-insert-zero {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ (s : Set M)
-      → closure (insert (𝟘 {α = M}) s) ≡ closure s
-  closure-insert-zero s =
-      grind
-        (closure-union, closure-singleton-le_iff_mem, Root.zero-mem, Set.insert-eq, sup-eq_right)
-
-pub mod Submonoid where
-  pub mem-i_sup {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (p : ι → Submonoid M) {m : M}
-      → m ∈ ⨆ p ↔ ((N : Submonoid M) → ((i : ι) → p i ≤ N) → m ∈ N)
-  mem-i_sup {ι} p {m} = Iff.trans (Iff.symm (closure-singleton-le_iff_mem m (⨆ λ (i : ι). p i))) (
-      Iff.trans le-i_sup_iff (λ h N hN. (closure-singleton-le_iff_mem m N).0 (h N hN),
-        λ h N hN. (closure-singleton-le_iff_mem m N).1 (h N hN)))
-
-pub mod AddSubmonoid where
-  pub mem-i_sup {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (p : ι → AddSubmonoid M) {m : M}
-      → m ∈ ⨆ p ↔ ((N : AddSubmonoid M) → ((i : ι) → p i ≤ N) → m ∈ N)
-  mem-i_sup {ι} p {m} = Iff.trans (Iff.symm (closure-singleton-le_iff_mem m (⨆ λ (i : ι). p i))) (
-      Iff.trans le-i_sup_iff (λ h N hN. (closure-singleton-le_iff_mem m N).0 (h N hN),
-        λ h N hN. (closure-singleton-le_iff_mem m N).1 (h N hN)))
-
-pub mod Submonoid where
-  pub i_sup-eq-closure {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (p : ι → Submonoid M)
-      → ⨆ p ≡ closure (⋃ λ (i : ι). ⟦ p i ⟧)
-  i_sup-eq-closure p = rw (closure-i_union, fun_ext λ i. closure-eq (p i)) refl
-
-pub mod AddSubmonoid where
-  pub i_sup-eq-closure {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (p : ι → AddSubmonoid M)
-      → ⨆ p ≡ closure (⋃ λ (i : ι). ⟦ p i ⟧)
-  i_sup-eq-closure p = simp (closure-eq, closure-i_union)
-
-pub mod Submonoid where
-  pub Disjoint-def {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {p₁ p₂ : Submonoid M}
-      → Disjoint p₁ p₂ ↔ ((x : M) → x ∈ p₁ → x ∈ p₂ → x ≡ 𝟙)
-  Disjoint-def =
-      (λ h x a b. mem-bot.0 (IsConcreteLe.le_iff.0 (Disjoint.iff_inf-le.0 h) x (mem-inf.1 (a, b))),
-        λ h.
-          Disjoint.iff_inf-le.1
-            (IsConcreteLe.le_iff.1 λ x c. mem-bot.1 (h x (mem-inf.0 c).0 (mem-inf.0 c).1)))
-
-pub mod AddSubmonoid where
-  pub Disjoint-def {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ {p₁ p₂ : AddSubmonoid M}
-      → Disjoint p₁ p₂ ↔ ((x : M) → x ∈ p₁ → x ∈ p₂ → x ≡ 𝟘)
-  Disjoint-def = Iff.trans Disjoint.iff_inf-le (
-      Iff.trans IsConcreteLe.le_iff (λ h x a b. mem-bot.0 (h x (mem-inf.1 (a, b))),
-        λ h x m. let (a, b) = mem-inf.0 m in mem-bot.1 (h x a b)))
-
-pub mod Submonoid where
-  pub Disjoint-def' {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {p₁ p₂ : Submonoid M}
-      → Disjoint p₁ p₂ ↔ ((x y : M) → x ∈ p₁ → y ∈ p₂ → x ≡ y → x ≡ 𝟙)
-  Disjoint-def' {p₂} =
-      Iff.trans Disjoint-def (λ h x y hx hy hxy. h x hx (subst (λ z. z ∈ p₂) (sym hxy) hy),
-        λ h x hx hx'. h x x hx hx' refl)
-
-pub mod AddSubmonoid where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ where
-    pub Disjoint-def' :
-        {p₁ p₂ : AddSubmonoid M} → Disjoint p₁ p₂ ↔ ((x y : M) → x ∈ p₁ → y ∈ p₂ → x ≡ y → x ≡ 𝟘)
-    Disjoint-def' {p₂} =
-        Iff.trans Disjoint-def (λ h x y hx hy hxy. h x hx (subst (λ z. z ∈ p₂) (sym hxy) hy),
-          λ h x hx hx'. h x x hx hx' refl)
-
-    pub closure-sdiff-eq-closure :
-        {s t : Set M} (hts : t ⊆ ⟦ closure (s ∖ t) ⟧) → closure (s ∖ t) ≡ closure s
-    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure-sdiff-eq-closure {t} hts = le_antisymm (closure_mono Set.sdiff-subset) (
-        closure-le.1 (
-          Set.Subset.fold λ x hxs.
-            by_em (x ∈ t) (Set.Subset.unfold hts x)
-              λ hxt. mem-closure.1 λ _ hN. Set.Subset.unfold hN x (Set.mem-sdiff_of_mem hxs hxt)))
-
-pub mod Submonoid where
-  pub closure-sdiff-eq-closure {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ {s t : Set M}
-      (hts : t ⊆ ⟦ closure (s ∖ t) ⟧)
-      → closure (s ∖ t) ≡ closure s
-  unfolding ◌≤ᵖ◌
-  closure-sdiff-eq-closure {t} hts = le_antisymm (closure_mono Set.sdiff-subset) (
-      closure-le.1 (dec (
-        Set.Subset.fold λ x hxs. by_em (x ∈ t) (Set.Subset.unfold hts x) λ hxt. SetLike.mem-coe.1 (
-          mem-closure.1
-            λ N hN. SetLike.mem-coe.0 (Set.Subset.unfold hN x (Set.mem-sdiff_of_mem hxs hxt))))))
-
-pub mod AddSubmonoid where
-  pub closure-sdiff-singleton-zero {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ (s : Set M)
-      → closure (s ∖ ｛ 𝟘 ｝ˢ) ≡ closure s
-  closure-sdiff-singleton-zero s = closure-sdiff-eq-closure (Set.singleton-subset_iff.1 (
-      SetLike.mem-coe.1 (Root.zero-mem (closure (s ∖ ｛ 𝟘 ｝ˢ)))))
-
-pub mod Submonoid where
-  pub closure-sdiff-singleton-one {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ (s : Set M)
-      → closure (s ∖ ｛ 𝟙 ｝ˢ) ≡ closure s
-  closure-sdiff-singleton-one s =
-      grind (closure-sdiff-eq-closure, Root.one-mem, SetLike.mem-coe, Set.singleton-subset_iff)
-
-pub mod MonoidHom where
-  -- If two monoid homomorphisms are equal on a set, then they are equal on its submonoid closure.
-  pub EqOn-closure_m {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
-      ⦃moN : MulOneClass N⦄ {f g : M →* N} {s : Set M} (h : EqOn ⟦ f ⟧ ⟦ g ⟧ s)
-      → EqOn ⟦ f ⟧ ⟦ g ⟧ ⟦ Submonoid.closure s ⟧
-  unfolding eq_locus_m Set Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  EqOn-closure_m {f} {g} {s} h = EqOn.fold λ x hx. out_eq (
-      Set.Subset.unfold
-        ((SetLike.coe-subset-coe {p = Submonoid.closure s} {q = eq_locus_m f g}).1 (
-          (Submonoid.closure-le {S = eq_locus_m f g}).1
-            (in_all₂ λ y hy. in_eq (EqOn.unfold h y hy))))
-        x hx)
-
-pub mod AddMonoidHom where
-  -- If two monoid homomorphisms are equal on a set, then they are equal on its submonoid
-  -- closure.
-  pub EqOn-closure_m {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
-      ⦃azN : AddZeroClass N⦄ {f g : M →+ N} {s : Set M} (h : EqOn ⟦ f ⟧ ⟦ g ⟧ s)
-      → EqOn ⟦ f ⟧ ⟦ g ⟧ ⟦ AddSubmonoid.closure s ⟧
-  unfolding eq_locus_m EqOnᵖ Set Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≡ᵖ◌ ◌≤ᵖ◌
-  EqOn-closure_m {f} {g} h = (AddSubmonoid.closure-le {S = eq_locus_m f g}).1 h
-
-pub mod MonoidHom where
-  pub eq_of_EqOn-dense_m {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃moM : MulOneClass M⦄
-      ⦃moN : MulOneClass N⦄ {s : Set M} (hs : Submonoid.closure s ≡ ⊤) {f g : M →* N}
-      (h : EqOn ⟦ f ⟧ ⟦ g ⟧ s)
-      → f ≡ g
-  eq_of_EqOn-dense_m hs {f} {g} h =
-      eq_of_EqOn-top_m (subst (λ S. EqOn ⟦ f ⟧ ⟦ g ⟧ ⟦ S ⟧) hs (EqOn-closure_m h))
-
-pub mod AddMonoidHom where
-  pub eq_of_EqOn-dense_m {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄
-      ⦃azN : AddZeroClass N⦄ {s : Set M} (hs : AddSubmonoid.closure s ≡ ⊤) {f g : M →+ N}
-      (h : EqOn ⟦ f ⟧ ⟦ g ⟧ s)
-      → f ≡ g
-  eq_of_EqOn-dense_m hs h = eq_of_EqOn-top_m (rw (← hs) (EqOn-closure_m h))
-
-pub mod IsUnit where
-  -- The submonoid consisting of the units of a monoid
-  unfoldable pub submonoid {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → Submonoid M
-  submonoid M = record {
-    to_subsemigroup = record {
-      carrier = set_of IsUnitᵖ;
-      mul_mem'' = λ _ _ ha hb.
-          rw Set.mem-of_pred-eq (mul (rw Set.mem-of_pred-eq at ha) (rw Set.mem-of_pred-eq at hb));
-    };
-    one_mem'' = unfold Set ◌∈ᵖ◌ in one;
-  }
-
-pub mod IsAddUnit where
-  -- The additive submonoid consisting of the additive units of an additive monoid
-  unfoldable pub add_submonoid {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ → AddSubmonoid M
-  add_submonoid M = record {
-    to_add_subsemigroup = record {
-      carrier = set_of IsAddUnitᵖ;
-      add_mem'' = dec (
-          in_all₄ λ a b ha hb.
-            rw Set.mem-of_pred-eq
-              (enc (add (rw Set.mem-of_pred-eq at ha) (rw Set.mem-of_pred-eq at hb))));
-    };
-    zero_mem'' = unfold Set ◌∈ᵖ◌ in Root.IsAddUnit.zero;
-  }
-
-  pub mem-add_submonoid_iff {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (a : M) → a ∈ add_submonoid M ↔ IsAddUnit a
-  unfolding add_submonoid SetLike.coe ◌∈ᵖ◌
-  mem-add_submonoid_iff a = (λ h. rw Set.mem-of_pred-eq at h, λ h. rw Set.mem-of_pred-eq h)
-
-pub mod IsUnit where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (a : M) where
-    pub mem-submonoid_iff : a ∈ submonoid M ↔ IsUnit a
-    unfolding submonoid SetLike.coe ◌∈ᵖ◌
-    mem-submonoid_iff = (λ h. rw Set.mem-of_pred-eq at h, λ h. rw Set.mem-of_pred-eq h)
-
-    pub mem-submonoid_iffᵖ : a ∈ᵖ submonoid M ≡ IsUnitᵖ a
-    mem-submonoid_iffᵖ = propext mem-submonoid_iff
-
-pub mod Submonoid where
-  pub Commute-coe-coe {ℓ κ} :
-      {S : Type ℓ} ⦃cS : Coded S⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ ⦃slSM : SetLike S M⦄
-      ⦃mmSM : MulMemClass S M⦄ {s : S} {x y : Subtype λ (x : M). x ∈ᵖ s}
-      → Commute x.0 y.0 ↔ Commute x y
-  Commute-coe-coe {x} {y} =
-      Iff.trans (Commute.iff_eq _ _)
-        (Iff.trans (Iff.symm Subtype.ext_iff) (Iff.symm (Commute.iff_eq x y)))
-
-pub mod MonoidHom where
-  -- Let `s` be a subset of a monoid `M` such that the closure of `s` is the whole monoid. Then
-  -- `of_closure_m_eq_top_left` defines a monoid homomorphism from `M` asking for a proof of
-  -- `f (x * y) ≡ f x * f y` only for `x ∈ s`.
-  unfoldable pub of_closure_m_eq_top_left {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄
-      {s : Set M} (f : M → N) (hs : Submonoid.closure s ≐ ⊤) (h1 : f 𝟙 ≐ 𝟙)
-      (hmul : (x : M) → x ∈ s → (y : M) → f (x * y) ≐ f x * f y)
-      → M →* N
-  of_closure_m_eq_top_left {s} f hs h1 hmul = record {
-    to_one_hom = record { to_fun = f; map_one'' = h1 };
-    map_mul'' =
-        Submonoid.dense_induction s (dec hs) hmul
-          (λ y. rw (one-mul y, out_eq h1, one-mul (f y)) in_refl)
-          λ a b ha hb y.
-            rw (mul_assoc a b y, out_eq (ha (b * y)), out_eq (ha b), out_eq (hb y), mul_assoc _)
-              in_refl;
-  }
-
-pub mod AddMonoidHom where
-  -- Let `s` be a subset of an additive monoid `M` such that the closure of `s` is the whole monoid.
-  -- Then `of_closure_m_eq_top_left` defines an additive monoid homomorphism from `M`
-  -- asking for a proof of `f (x + y) ≡ f x + f y` only for `x ∈ s`.
-  unfoldable pub of_closure_m_eq_top_left {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄
-      {s : Set M} (f : M → N) (hs : AddSubmonoid.closure s ≐ ⊤) (h1 : f 𝟘 ≐ 𝟘)
-      (hadd : (x : M) → x ∈ s → (y : M) → f (x + y) ≐ f x + f y)
-      → M →+ N
-  of_closure_m_eq_top_left {s} f hs h1 hadd = record {
-    to_zero_hom = record { to_fun = f; map_zero'' = h1 };
-    map_add'' =
-        AddSubmonoid.dense_induction s (dec hs) hadd
-          (λ y. rw (zero-add y, out_eq h1, zero-add (f y)) in_refl)
-          λ a b ha hb y.
-            rw (add_assoc a b y, out_eq (ha (b + y)), out_eq (ha b), out_eq (hb y), add_assoc _)
-              in_refl;
-  }
-
-pub mod MonoidHom where
-  pub coe-of_closure_m_eq_top_left {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄
-      {s : Set M} (f : M → N) (hs : Submonoid.closure s ≐ ⊤) (h1 : f 𝟙 ≐ 𝟙)
-      (hmul : (x : M) → x ∈ s → (y : M) → f (x * y) ≐ f x * f y)
-      → ⟦ of_closure_m_eq_top_left f hs h1 hmul ⟧ ≡ f
-  unfolding DFunLike.coe of_closure_m_eq_top_left
-  coe-of_closure_m_eq_top_left f hs h1 hmul = refl
-
-pub mod AddMonoidHom where
-  pub coe-of_closure_m_eq_top_left {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄
-      {s : Set M} (f : M → N) (hs : AddSubmonoid.closure s ≐ ⊤) (h1 : f 𝟘 ≐ 𝟘)
-      (hadd : (x : M) → x ∈ s → (y : M) → f (x + y) ≐ f x + f y)
-      → ⟦ of_closure_m_eq_top_left f hs h1 hadd ⟧ ≡ f
-  unfolding of_closure_m_eq_top_left DFunLike.coe
-  coe-of_closure_m_eq_top_left f hs h1 hadd = refl
-
-pub mod MonoidHom where
-  -- Let `s` be a subset of a monoid `M` such that the closure of `s` is the whole monoid. Then
-  -- `of_closure_m_eq_top_right` defines a monoid homomorphism from `M` asking for a proof
-  -- of `f (x * y) ≡ f x * f y` only for `y ∈ s`.
-  unfoldable pub of_closure_m_eq_top_right {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄
-      {s : Set M} (f : M → N) (hs : Submonoid.closure s ≐ ⊤) (h1 : f 𝟙 ≐ 𝟙)
-      (hmul : (x y : M) → y ∈ s → f (x * y) ≐ f x * f y)
-      → M →* N
-  of_closure_m_eq_top_right {s} f hs h1 hmul = record {
-    to_one_hom = record { to_fun = f; map_one'' = h1 };
-    map_mul'' = λ x y.
-        Submonoid.dense_induction s (dec hs) (λ b hb. in_all λ w. hmul w b hb)
-          (in_all λ w. in_eq (rw (mul-one w, out_eq h1, mul-one (f w))))
-          (λ a b p q. in_all λ w. in_eq (
-            rw (← mul_assoc w a b, out_eq (q ⬝ (w * a)), out_eq (p ⬝ w), out_eq (q ⬝ a),
-              mul_assoc (f w) (f a) (f b))))
-          y
-        ⬝ x;
-  }
-
-pub mod AddMonoidHom where
-  -- Let `s` be a subset of an additive monoid `M` such that the closure of `s` is the whole monoid.
-  -- Then `of_closure_m_eq_top_right` defines an additive monoid homomorphism from `M`
-  -- asking for a proof of `f (x + y) ≡ f x + f y` only for `y ∈ s`.
-  unfoldable pub of_closure_m_eq_top_right {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄
-      {s : Set M} (f : M → N) (hs : AddSubmonoid.closure s ≐ ⊤) (h1 : f 𝟘 ≐ 𝟘)
-      (hadd : (x y : M) → y ∈ s → f (x + y) ≐ f x + f y)
-      → M →+ N
-  of_closure_m_eq_top_right {M} {N} {s} f hs h1 hadd = record {
-    to_zero_hom = record { to_fun = f; map_zero'' = h1 };
-    map_add'' = λ x y. in_eq (
-        AddSubmonoid.dense_induction {motive = λ x. (x'' : M) → f (x'' + x) ≡ f x'' + f x} s
-          (dec hs) (λ y hy x. dec (hadd x y hy)) (λ x. rw (add-zero x, out_eq h1, add-zero (f x)))
-          (λ _ _ h₁ h₂ _. simp (← add_assoc {G = M} _, h₂, h₁, ← add_assoc {G = N} _)) y x);
-  }
-
-pub mod MonoidHom where
-  pub coe-of_closure_m_eq_top_right {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄
-      {s : Set M} (f : M → N) (hs : Submonoid.closure s ≐ ⊤) (h1 : f 𝟙 ≐ 𝟙)
-      (hmul : (x y : M) → y ∈ s → f (x * y) ≐ f x * f y)
-      → ⟦ of_closure_m_eq_top_right f hs h1 hmul ⟧ ≡ f
-  unfolding DFunLike.coe of_closure_m_eq_top_right
-  coe-of_closure_m_eq_top_right f hs h1 hmul = refl
-
-pub mod AddMonoidHom where
-  pub coe-of_closure_m_eq_top_right {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄
-      {s : Set M} (f : M → N) (hs : AddSubmonoid.closure s ≐ ⊤) (h1 : f 𝟘 ≐ 𝟘)
-      (hadd : (x y : M) → y ∈ s → f (x + y) ≐ f x + f y)
-      → ⟦ of_closure_m_eq_top_right f hs h1 hadd ⟧ ≡ f
-  unfolding of_closure_m_eq_top_right DFunLike.coe
-  coe-of_closure_m_eq_top_right f hs h1 hadd = refl
+  pub mem-closure-Finset {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ {x : M} {s : Finset M}
+      → x ∈ closure ⟦ s ⟧ ↔ ∃ λ (f : M → ℕ). Function.support f ⊆ ⟦ s ⟧ × ∏∈ s (λ a. a ^ f a) ≡ x
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  mem-closure-Finset {M} =
+      (λ h. obtain (mem-closure_iff_exists_Finset-subset.0 h) λ f r. obtain r λ t q. ∣ (f,
+          (le_trans {α = Set M} q.1.0 q.0,
+          sym (
+              Finset.prod-subset (Finset.coe-subset.0 q.0) λ y ys yt.
+                rw (Function.support-subset_iff'.0 q.1.0 y λ m. yt (SetLike.mem-coe.0 m),
+                  pow-zero y))
+            ∙ q.1.1)) ∣₁,
+        λ h. obtain h λ n q. rw (← q.1) (
+          prod-mem _
+            λ c hc. pow-mem (SetLike.mem-coe.0 (subset-closure ⬝ c ⬝ SetLike.mem-coe.1 hc)) (n c)))
 
 -- ── rulesets
-pub ruleset simps = (Submonoid.mem-s_inf, Submonoid.subset-closure, Submonoid.closure-le,
-    Submonoid.closure-leᵖ, Submonoid.closure-eq, Submonoid.closure-univ, AddSubmonoid.mem-s_inf,
-    AddSubmonoid.subset-closure, AddSubmonoid.closure-le, MonoidHom.coe-of_closure_m_eq_top_left,
-    AddSubmonoid.coe-i_inf, Submonoid.coe-s_inf, Submonoid.Commute-coe-coe,
-    MonoidHom.coe-of_closure_m_eq_top_right, AddMonoidHom.coe-of_closure_m_eq_top_right,
-    AddSubmonoid.coe-s_inf, AddSubmonoid.closure-eq, AddSubmonoid.closure-sdiff-singleton-zero,
-    AddSubmonoid.mem-i_inf, Submonoid.closure-sdiff-singleton-one, Submonoid.closure-empty,
-    Submonoid.mem-i_inf, AddSubmonoid.closure-empty, AddSubmonoid.closure-univ, Submonoid.coe-i_inf,
-    Submonoid.closure-insert-one, AddMonoidHom.coe-of_closure_m_eq_top_left,
-    AddSubmonoid.closure-insert-zero)
-
-pub ruleset gcongr = (Submonoid.closure_mono, AddSubmonoid.closure_mono)
-
-pub ruleset grw_rules = (Submonoid.closure_mono, AddSubmonoid.closure_mono)
+pub ruleset simps = (AddSubmonoidClass.coe-Multiset-sum, AddSubmonoidClass.coe-List-sum,
+    SubmonoidClass.coe-List-prod, SubmonoidClass.coe-Multiset-prod, SubmonoidClass.coe-finset_prod,
+    AddSubmonoidClass.coe-finset_sum)

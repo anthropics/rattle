@@ -1,46 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A right sketch. In the first order of matching the call decides the blank `zzd` as `zero`, the hypothesis's own term at a kept place, so `ZZJ (idn zzd) (suc ?h)` clashes at once, whatever
--- fills the hole: a `TypeMismatch` that is the fault of what the call filled in. In the second order `zzd` is `suc zero`, and that check honestly waits for `?h`. antt refuses it (NotStructural).
-data ZZ0 : Type 0 where
-  zz0c : ZZ0
-  zz1c : ZZ0
-
-zzdd : ZZ0 → ZZ0
-zzdd x = x
-
+-- A right program. The match on `s1 : S1 m (suc m)` at `S1 m (suc t.0)` makes `a`, a component of the first argument, the WHOLE second argument `m`, which the hypothesis
+-- takes from the call and the last clause refines to `suc m`. So the call may have `zero` there. Guards against a guard on calls with another constructor
+-- (matches §11.8) that takes `suc m` for kept and refuses the function.
+-- It is no fixture of accept/clauses. A unit test gives every match of the fixtures there to the index equations too, and holds the two ways to one verdict
+-- (`the_equations_say_of_every_fixture_what_the_small_inversion_says`). By the equations this function is refused: they leave `a` standing in the pattern, so the rule that reads
+-- the call's text wants `(a , _ , r)` as argument 1. That is a limit of the equations, which the small inversion does not share.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev pz : ℕ → ℕ
-pz zero = zero
-pz (suc n) = zero
+data D : ℕ → Type 0 where
+  dz : D zero
+  ds : (k : ℕ) → D k → D (suc k)
 
-data T5 : ℕ → Type 0 where
-  e0 : {b : ℕ} → T5 b
-  e1 : {b : ℕ} → T5 b → T5 b
+data S1 (m : ℕ) : ℕ → Type 0 where
+  s1 : S1 m (suc m)
 
-data ZZJ {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
-  zzjr : ZZJ a a
-
-abbrev zzsame {ℓ κ} : {A : Type ℓ} {B : Type κ} → (b x : B) → A → ZZJ b x → A
-zzsame b x r p = r
-
-data Wp : Type 0 where
-  wp : (n c : ℕ) → Wp
-
-abbrev fn : Wp → ℕ
-fn (wp n c) = n
-
-abbrev idn : ℕ → ℕ
-idn zero = zero
-idn (suc n) = suc n
-
-abbrev f : (w : Wp) → (d : ℕ) → T5 (pz (fn w)) → ℕ
-f (wp n c) zero e0 = zero
-f (wp n c) (suc d) e0 = zero
-f (wp zero c) zero (e1 p) = zero
-f (wp n c) (suc d) (e1 p) = zero
-f (wp (suc k) c) zero (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzd : ℕ = _ in let r : ℕ = suc (f (wp (suc (suc k)) c) zzd p) in let t : ZZJ (idn zzd) (suc ?h) = zzjr in zzsame zzd (suc zero) r zzjr
+abbrev f : (t : (a : ℕ) × (k : ℕ) × D k) → (m : ℕ) → S1 m (suc t.0) → ℕ → ℕ
+f (a , k , x) m s1 zero = zero
+f (a , k , dz) m s1 (suc b) = zero
+f (a , suc k , ds _ r) zero s1 (suc b) = zero
+f (a , suc k , ds _ r) (suc m) s1 (suc b) = f (zero , k , r) zero s1 (suc b)

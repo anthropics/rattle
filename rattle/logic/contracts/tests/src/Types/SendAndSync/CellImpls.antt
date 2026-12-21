@@ -1,107 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The impls of `Send` and `Sync` for the tests' own `Cell` and `Mutex`, and three wrong ones. `Rc` has none.
+-- What the tests of cells on two threads link with.
 
-mod CellImpls {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
-from RattleContracts.Crate {𝓁} use Sees
-from RattleContracts.Proofs.Marking {𝓁} use known
-from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use Cell, cell_meaning
-from RattleContractsTests.Memory.Cells.RcInterface {𝓁} use
-    Rc, RcBlock, rc_exports, rc_meaning, rc_to
-from RattleContractsTests.Support.Impls {𝓁} use Earned, earned, marks_with, rules_with
-from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use Mutex, NoInvariant, mutex_meaning
-from RattleLanguage.Syntax use Ty, u8
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Pointer, ptr
-from RattleOwnership.Builtin {𝓁} use Scalar, represented_by
-from RattleOwnership.Formula {𝓁} use Definition, ftrue
-from RattleOwnership.Marking {𝓁} use
-    IsEarned, Known, Rule, rule_for, send, to_left, to_right, unfixing
-from RattleOwnership.Meaning {𝓁} use mean, shared
-from RattleOwnership.Model use Model, nil
-from RattleOwnership.Name {𝓁} use Name, concrete_of, fixed, nothing
-from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations
-from RattleOwnership.Stored.Meaning {𝓁} use no_type
-from RattleSpecs.Ambient {𝓁} use flocal_as
-from RattleSpecs.Marking {𝓁} use always
-from RattleSpecs.Proofs.SepAssertion {𝓁} use first
-from RattleSpecs.Proofs.SepQuantifiers use for_each
-from RattleTriples.Memory {𝓁} use ThreadLocal
-from RattleTypes.Marking {𝓁} use is_threadless
-from RattleTypes.Rules.Threadless {𝓁} use by_shape
-from std.Bool use false, true
+mod CellLink {𝓁} where
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
+from RattleContracts.Crate {𝓁} use Crate
+from RattleContracts.Forms.RunsMain {0, 𝓁} use RunsMain
+from RattleContracts.Main {𝓁} use Executable
+from RattleContracts.Proofs.Marking {𝓁} use alike_by, known_by_rules
+from RattleContracts.Theorem {𝓁} use AllLinkable, no_more, ◌&◌, apart, Linkable
+from RattleContractsTests.Memory.Cells.Cell {𝓁} use cell_crate, cell_proved
+from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use Cell
+from RattleContractsTests.Memory.Cells.Rc {𝓁} use rc_crate, rc_proved
+from RattleContractsTests.Memory.Cells.RcInterface {𝓁} use Rc
+from RattleContractsTests.Memory.Heap.Closing {𝓁} use OverHeap, with_heap
+from RattleContractsTests.Memory.Heap.Dependencies {𝓁} use allocator_seen, an_allocator
+from RattleContractsTests.Memory.Heap.IsSync {𝓁} use heap_impls
+from RattleContractsTests.Support.Harness {𝓁} use executable, plain_main
+from RattleContractsTests.Support.Hosted {𝓁} use hosted
+from RattleContractsTests.Support.Impls {𝓁} use with_own_impls, Earned, marks_with, rules_with
+from RattleContractsTests.Support.Status use IsStatus
+from RattleContractsTests.Support.Targets use little64
+from RattleContractsTests.Threads.Sync.JoinInterface {𝓁} use Side
+from RattleContractsTests.Threads.Sync.JoinProof {𝓁} use join_crate, join_proved
+from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use Mutex, NoInvariant
+from RattleContractsTests.Threads.Sync.Sides {𝓁} use numbered_function, returns_one, side
+from RattleContractsTests.Together.Join {𝓁} use fsent
+from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use Byte, cell_impls, mutex_impls
+from RattleLanguage.Syntax use u8
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Builtin {𝓁} use Ref
+from RattleOwnership.Formula {𝓁} use Formula, ftrue
+from RattleOwnership.Marking {𝓁} use Rules, Threadless
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Declared
+from RattleOwnership.Values use int_type
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, give₁, itself, mono, ◌⨾◌
+from RattleSpecs.Witness {𝓁} use any_caller
+from RattleTriples.Fold use partial_fold
+from RattleTypes.Marking {𝓁} use FollowsEach
+from std.Bool use false
 from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use none, some
 from std.Path use refl, ◌≡◌
 
-abbrev pub Byte : Name
-Byte = Scalar (Ty.int u8)
+abbrev pub anywhere : List Concrete → Concrete → List Value → Formula → (Value → Formula) → Contract
+anywhere parameters result arguments pre post =
+    contract parameters result (Unit {0}) (λ _. arguments) (λ _. any_caller partial_fold) (λ _. [])
+      (λ _. pre) λ _. post
 
-abbrev pub cell_rule : Rule
-cell_rule = record { for_send = some [ (send, [ unfixing ]) ]; for_sync = none }
+abbrev pub idler : Pointer → Side
+idler p = side 602 p ftrue ftrue
 
-abbrev pub cell_impls : List Earned
-cell_impls =
-    [ earned 910 (λ D. cell_meaning ⦃D = D⦄) cell_rule []
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
+abbrev pub their_impls : List Earned
+their_impls = cell_impls ++ mutex_impls
 
-abbrev pub mutex_rule : Rule
-mutex_rule =
-    let both = some [ (send, [ to_left, unfixing ]), (send, [ to_right, unfixing ]) ] in
-    record { for_send = both; for_sync = both }
+abbrev pub is_joined : Crate → Executable
+is_joined test = with_own_impls their_impls (
+    executable little64 [ test, join_crate, cell_crate, rc_crate ] 600 (int_type u8) partial_fold
+      (IsStatus 1))
 
-abbrev pub mutex_impls : List Earned
-mutex_impls =
-    [ earned 600 (λ D. mutex_meaning ⦃D = D⦄) mutex_rule []
-        λ _ _ _. (hlevel by_shape, search by_shape depth 40, hlevel by_shape),
-      earned 602 (λ _ _. record no_type { owned = λ _ _. ftrue }) always []
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
+abbrev pub their_rules : Rules
+their_rules = rules_with (heap_impls ++ their_impls)
 
--- ---- Wrong impls, whose goals are false
-
-abbrev pub only_send : Rule
-only_send = record { for_send = some []; for_sync = none }
-
-abbrev program : Known (rules_with cell_impls)
-program = known (rule_for (rules_with cell_impls)) (rules_with cell_impls) refl
-
--- struct Wrapper(Rc<u8>)
-abbrev wrapper_meaning : Name → Definition
-wrapper_meaning _ = represented_by (Rc Byte) λ m r. m ≡ r
-
-mod _ ⦃D : Declarations⦄ where
-  cell_is_not_sync : Pointer → ¬ (IsEarned (rules_with cell_impls) cell_meaning always)
-  cell_is_not_sync p wrong =
-      (is_threadless program _ ((wrong program (fixed Byte)).1 [] nil p)).lower
-
-  rc_is_not_send :
-      RcBlock (concrete_of Byte) → ¬ (IsEarned (rules_with cell_impls) rc_meaning only_send)
-  rc_is_not_send b wrong =
-      (is_threadless program _
-        ((wrong program Byte).0 nil (rc_to (concrete_of Byte) b.pointer) b.pointer)).0.lower
-
-  wrapper_is_not_send : Pointer → ¬ (IsEarned (rules_with cell_impls) wrapper_meaning only_send)
-  wrapper_is_not_send p wrong =
-      let it = is_threadless program _ ((wrong program nothing).0 nil (ptr p) p) in
-      let clash : false ≡ true = (it.0 (record { lower = (nil, refl) })).lower.is in cc only clash
-
--- ---- Statics, which the link asks to be `Sync`
-
-a_static_needs_a_lock :
+these_stay :
     map
-      (λ (T : Name). (marks_with (cell_impls ++ mutex_impls) T).is_sync)
-      [ Mutex NoInvariant (Cell Byte), Cell Byte ]
-    ≡ [ true, false ]
-a_static_needs_a_lock = refl
+      (λ (T : Name). (marks_with their_impls T).is_send)
+      [ Ref [] (Cell Byte), Rc Byte, Cell (Rc Byte), Mutex NoInvariant (Rc Byte) ]
+    ≡ [ false, false, false, false ]
+these_stay = refl
 
--- ---- A thread local
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub sends : {Q : Assertion} (each : FollowsEach S.mark their_rules) (it : Side)
+      → Threadless (known_by_rules their_rules each) it.pre
+      → Threadless (known_by_rules their_rules each) it.post
+      → Q ⊢ mean (fsent it.pre it.post) ∗ Q
+  sends each it pre post =
+      let alike = alike_by their_rules each in
+      add_emp ⨾ mono (add_emp ⨾ mono (give₁ (alike it.pre pre)) (give₁ (alike it.post post))) itself
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃C : Sees rc_exports⦄ where
-  -- It is the precondition of `clone`, and the type owes nothing.
-  local_rc : (ν : ℕ) (m : Model) (l : ThreadLocal)
-      → mean (flocal_as (record { type = Rc Byte; model = m }) ν l)
-        ⊢ shared (Rc Byte) [ ν ] m l.pointer
-  local_rc _ _ _ = for_each λ _. first _
+  pub linked_with_join : (test : Crate) (all : OverHeap (is_joined test))
+      → Linkable test
+      → Declared (numbered_function 600) (row_of returns_one)
+      → AllLinkable (is_joined test).crates × RunsMain (with_heap (is_joined test))
+  linked_with_join test all proved main =
+      let (_, (joins, (cells, (rcs, _)))) = all.sees in
+      ((proved,
+          (apart (all.joins & joins & no_more)
+            λ R S _ inner joins. join_proved ⦃R = R⦄ ⦃S = S⦄ inner joins,
+          (apart (cells & no_more)
+            λ R S runtime cells. cell_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = cells⦄,
+          (hosted all.host (rcs & allocator_seen all.allocator & no_more)
+            λ R S os runtime rcs allocator.
+              let instance mapping = os.mapping in
+              rc_proved ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ ⦃C = rcs⦄ (an_allocator allocator),
+          tt)))),
+        plain_main main (λ _. tt) (λ _. refl) (λ _. (refl, itself)) λ _ _. itself)

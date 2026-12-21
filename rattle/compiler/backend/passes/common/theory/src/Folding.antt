@@ -1,78 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How operators on constants are computed from their bits.
+-- The foreign code that a program may have and still be optimized.
+--
+-- It computes with numbers, and reaches memory only through its arguments. So it makes no call, and
+-- can't tell one block from another or keep a pointer.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLanguage.Syntax use
-    BinaryOp, IntTy, Mode, add, bit_and, bit_or, bit_xor, bool, div, eq, ge, gt, int, le, lt, mul,
-    ne, rem, shl, shr, strict, sub, wrapping
-from RattleLanguage.Types use Concrete, scalar
-from RattleLanguage.Value use bool, int, is_signed, width
-from native.Bool use eqb, leb, ltb
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌
+from RattleDenotation.Denotation use aborting
+from RattleDenotation.Operations use Call, Op, on_memory
+from RattleDenotation.Program use no_foreign_code
+from RattleLanguage.MemoryOp use load, store
+from RattleLanguage.Syntax use AbortKind, FunctionId
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use
+    Byte, Pointer, Provenance, Value, aggregate, any_bytes, byte, no_provenance, ptr, to_block, unit
+from RattleTrees.Node use choose, fault, op, ω, ◌⊕◌
+from RattleTrees.Tree use Tree, iterate, node, pure, ◌>>=◌
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ◌≡◌
+from std.Path use refl, ◌≡◌
 
--- An integer type of at most 64 bits, or `bool`.
-pub record Scalar : Type 0 where
-  pub width : ℕ
-  pub count : ℕ  -- of its values
-  pub sign : ℕ  -- the sign bit's weight, or 0
+-- An access has the provenance of the argument with that index.
+pub data Script : Type 0 where
+  returns : Value → Script
+  faults : Script
+  aborts : AbortKind → Script
+  chooses : (ℕ → Script) → Script
+  loads : (argument address size : ℕ) → ((ℕ → Option ℕ) → Script) → Script
+  stores : (argument address size : ℕ) (numbers : ℕ → ℕ) → Script → Script
+  -- It goes on with the first number that passes, if there is one.
+  counts : (passes : ℕ → Bool) → (ℕ → Script) → Script
 
-abbrev pub scalar_of : IntTy → Scalar
-scalar_of ty = record {
-  width = width ty;
-  count = 2 ^ width ty;
-  sign = cond (is_signed ty) (2 ^ width ty / 2) 0;
-}
+abbrev pub is_plain : Value → Bool
+is_plain (ptr it) = elim it.provenance [ no_provenance ↦ true | _ ↦ false ]
+is_plain (any_bytes _ _) = false
+is_plain (aggregate _ _ _) = false
+is_plain _ = true
 
-pub data IsScalar : Option Concrete → Scalar → Type 0 where
-  a_bool : IsScalar (some (scalar bool)) (record { width = 1; count = 2; sign = 0 })
-  an_int : (ty : IntTy) → width ty ≤ 64 → IsScalar (some (scalar (int ty))) (scalar_of ty)
+abbrev pub provenance_in : Value → Provenance
+provenance_in (ptr it) = it.provenance
+provenance_in _ = no_provenance
 
-abbrev pub may_wrap : Mode → Bool
-may_wrap strict = true
-may_wrap wrapping = true
-may_wrap _ = false
+abbrev pub provenances : List Value → (argument : ℕ) → Provenance
+provenances arguments k = provenance_in (get_or arguments k unit)
 
-mod _ (it : Scalar) where
-  -- This puts signed numbers in order.
-  abbrev pub rank : (bits : ℕ) → ℕ
-  rank bits = (bits + it.sign) % it.count
+abbrev pub number_in : Byte → Option ℕ
+number_in (byte n _) = some n
+number_in _ = none
 
-  -- A strict operator that overflows faults, so it may give anything.
-  pub data Computes (a b : ℕ) : BinaryOp → ℕ → Type 0 where
-    computes_add :
-        (mode : Mode) → may_wrap mode ≡ true → Computes a b (add mode) ((a + b) % it.count)
-    computes_sub : (mode : Mode)
-        → may_wrap mode ≡ true
-        → Computes a b (sub mode) ((a + (it.count - b)) % it.count)
-    computes_mul : (mode : Mode) → may_wrap mode ≡ true → Computes a b (mul mode) (a * b % it.count)
-    computes_shl : (mode : Mode) → b < it.width → Computes a b (shl mode) (a * 2 ^ b % it.count)
-    computes_shr : (mode : Mode) → b < it.width → it.sign ≡ 0 → Computes a b (shr mode) (a / 2 ^ b)
-    computes_div : it.sign ≡ 0 → Computes a b (div strict) (a / b)
-    computes_rem : it.sign ≡ 0 → Computes a b (rem strict) (a % b)
-    computes_and : Computes a b bit_and (Prim.Native.Nat.bit_and a b)
-    computes_or : Computes a b bit_or (Prim.Native.Nat.bit_or a b)
-    computes_xor : Computes a b bit_xor (Prim.Native.Nat.bit_xor a b)
+abbrev pub counting : (ℕ → Bool) → ℕ → Tree (Op ⊕ Call) (ℕ ⊎ ℕ)
+counting passes n = pure (cond (passes n) (inr n) (inl (suc n)))
 
-abbrev pub compared : BinaryOp → (left right : ℕ) → Option Bool
-compared eq a b = some (eqb a b)
-compared ne a b = some (not (eqb a b))
-compared lt a b = some (ltb a b)
-compared le a b = some (leb a b)
-compared gt a b = some (ltb b a)
-compared ge a b = some (leb b a)
-compared _ _ _ = none
+abbrev pub pointer_at : Provenance → (address : ℕ) → Pointer
+pointer_at provenance address = record { address = address; provenance = provenance }
 
--- The operator gives its left operand.
-abbrev pub is_identity : BinaryOp → (right : ℕ) → Bool
-is_identity (add mode) b = may_wrap mode && eqb b 0
-is_identity (sub mode) b = may_wrap mode && eqb b 0
-is_identity (mul mode) b = may_wrap mode && eqb b 1
-is_identity _ _ = false
+abbrev pub run : ((argument : ℕ) → Provenance) → Script → Tree (Op ⊕ Call) Value
+run _ (returns value) = cond (is_plain value) (pure value) (node fault)
+run _ faults = node fault
+run _ (aborts kind) = aborting kind
+run from (chooses next) = node (choose ω λ n. run from (next n))
+run from (loads k address size next) = node (
+    op (inl (on_memory (load (pointer_at (from k) address) size 1)))
+      λ found. run from (next λ i. number_in (found i)))
+run from (stores k address size numbers next) = node (
+    op
+      (inl (on_memory
+          (store (pointer_at (from k) address) size 1 λ i. byte (numbers i % 256) no_provenance)))
+      λ _. run from next)
+run from (counts passes next) = iterate (counting passes) 0 >>= λ n. run from (next n)
 
--- A cast's result.
-abbrev pub extended : (from to : Scalar) (bits : ℕ) → ℕ
-extended from to bits = (rank from bits + (2 ^ 64 - from.sign)) % to.count
+-- What a script is told of an argument. Its index takes the place of its provenance.
+abbrev pub seen : (argument : ℕ) → Value → Value
+seen k (ptr it) = ptr (pointer_at (to_block k) it.address)
+seen _ other = cond (is_plain other) other unit
+
+abbrev pub all_seen : (first : ℕ) → List Value → List Value
+all_seen _ [] = []
+all_seen first (it ∷ rest) = seen first it ∷ all_seen (first + 1) rest
+
+abbrev pub Foreign : Type 0
+Foreign = FunctionId → (arguments : List Value) (result : Concrete) → Tree (Op ⊕ Call) Value
+
+pub record IsTame (foreign : Foreign) : Type 0 where
+  pub script : FunctionId → List Value → Concrete → Script
+  pub follows : (id : FunctionId) (arguments : List Value) (result : Concrete)
+      → foreign id arguments result
+        ≡ run (provenances arguments) (script id (all_seen 0 arguments) result)
+
+abbrev pub no_code_is_tame : IsTame no_foreign_code
+no_code_is_tame = record { script = λ _ _ _. faults; follows = λ _ _ _. refl }

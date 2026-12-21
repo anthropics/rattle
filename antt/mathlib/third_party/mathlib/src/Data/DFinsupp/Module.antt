@@ -1,284 +1,221 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Copyright (c) 2022 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Kenny Lau
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Group actions on `DFinsupp`
+-- # Equivalence between `Multiset` and `ℕ`-valued finitely supported functions
 --
--- ## Main results
---
--- * `DFinsupp.has_module`: pointwise scalar multiplication on `DFinsupp` gives a module structure
+-- This defines `DFinsupp.to_multiset` the equivalence between `Π₀ λ (a : α). ℕ` and `Multiset α`,
+-- along with `Multiset.to_dfinsupp` the reverse equivalence.
 
-from mathlib.Algebra.Group.Action.Defs use
-    IsCentralScalar, IsScalarTower, SMulCommClass, SemigroupAction-to_smul, op-smul-eq-smul,
-    smul_assoc, smul_comm
-use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
-use mathlib.Algebra.Group.Action.Defs.IsScalarTower
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-from mathlib.Algebra.Group.Basic use smul-ite
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-fun_like-coe
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddZero-to_add, AddZero-to_zero, Monoid,
-    Monoid-to_semigroup
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid, Pi-add_monoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction, SMulZeroClass, SMulZeroClass-to_smul, smul-zero, zero-smul
-from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-distrib_mul_action
-from mathlib.Algebra.Module.Defs use Module, add-smul
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.Pi use Pi-has_module
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_smul
-from mathlib.Algebra.Notation.Prod use Prod-has_smul
-from mathlib.Algebra.Opposites use MulOpposite-coded, ◌ᵐᵒᵖ
-from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+from mathlib.Base.Codes use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Core.Core use dite-eq_left, dite-eq_right
-from mathlib.Core.Data.Function use Injective, LeftInverse
-use mathlib.Core.Ext.Prod
-from mathlib.Core.Prelude use Decidable, DecidableEq, DecidablePred, ◌⊆◌
-use mathlib.Core.Prelude.Eq
-from mathlib.Data.DFinsupp.Defs use
-    DFinsupp-add_comm_monoid, DFinsupp-add_monoid, DFinsupp-coded, DFinsupp-dfun_like,
-    DFinsupp-dfun_like-coe, DFinsupp-has_add, DFinsupp-has_zero, Π₀◌
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-decidable_mem, Finset-has_subset_sign, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe
-use mathlib.Data.Option.Basic.Option
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Instances.Parts.Algebra use basics, modules, orders, semirings
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+from mathlib.Batteries.Logic use eq_rec_constant
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.SimpLemmas.Or
+from mathlib.Data.DFinsupp.Defs use DFinsupp-add_zero_class, Π₀◌
+from mathlib.Data.DFinsupp.Order use
+    DFinsupp-has_le, DFinsupp-preorder, DFinsupp-semilattice_inf, DFinsupp-semilattice_sup
+use mathlib.Data.Finset.Filter.Finset
+from mathlib.Data.Multiset.UnionInter use Multiset-has_inter, Multiset-has_union
+use mathlib.Data.Quot.Trunc
+from mathlib.Instances.Parts.Ring use add_monoids, direct_sums, encodings, lattices, multisets
+from mathlib.Prelude.Algebra use
+    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddEquiv-equiv_like-coe,
+    AddMonoidHom-fun_like-coe, AddZero-to_add, AddZero-to_zero, AddZeroClass, Nat-add_monoid,
+    Nat-has_le, ◌→+◌, ◌≃+◌
 from mathlib.Prelude.Base use
-    Coded, El, Option, SMul, Subtype, Zero, by_em, enc, eq_code, in_eq, law, none, recode, refl,
-    some, Ω, 𝟘, ↥◌, ◌•◌, ◌∈ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ⟦◌⟧
+    Coded, El-mere, enc, in_all, in_eq, in_refl, refl, sym, ℕ, ◌<◌, ◌↔◌, ◌∈◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ｛◌｝
+from mathlib.Prelude.Basic use
+    DecidableEq, Injective, Mathlib-em, Multiset, Nat-decidable_eq, Nat-distrib_lattice,
+    Nat-preorder, Not-decidable, SemilatticeInf-to_min, dite_congr, infer_instance,
+    lt_iff_lt_of_le_iff_le'
+use std.Logic.Iff
+mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Nat.Hom.AddMonoidHom use ext_nat
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddMonoidHom use to_add_equiv
 pub mod DFinsupp where
+  pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use sum_add_hom, sum_add_hom-single
   pub from mathlib.Data.DFinsupp.Defs.DFinsupp use
-      coe-add, comap_domain, comap_domain', comap_domain'_apply, comap_domain_apply, dfun_like, ext,
-      filter-add, map_range-zero, single, single_apply, subtype_domain-add, support,
-      support-map_range
-  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use
-      coe_fn_add_monoid_hom, equiv_prod_dfinsupp, filter, map_range, mk, subtype_domain, zip_with
-mod Injective where
-  pub from mathlib.Algebra.GroupWithZero.Action.Defs.Injective use distrib_mul_action
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
+      add_zero_class, ext, single, single_add_hom_apply, single_apply
+  pub from mathlib.Data.DFinsupp.Ext.DFinsupp use add_hom_ext'
+  pub from mathlib.Data.DFinsupp.Order.DFinsupp use le_def
+  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use support, zip_with
+pub mod Multiset where
+  pub from mathlib.Algebra.Order.Group.Multiset.Multiset use add_hom_ext
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset, to_finset
+  pub from mathlib.Data.Multiset.AddSub.Multiset use count-add
+  pub from mathlib.Data.Multiset.Count.Multiset use
+      count-eq-zero_of_not_mem, count-ne-zero, le_iff_count
+  pub from mathlib.Data.Multiset.Replicate.Multiset use count-replicate, replicate-one
+  pub from mathlib.Data.Multiset.UnionInter.Multiset use count-inter, count-union
+  unfoldable pub from mathlib.Algebra.Order.Group.Multiset.Multiset use replicate_add_monoid_hom
+  unfoldable pub from mathlib.Data.Multiset.Count.Multiset use count, count_p
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.Replicate.Multiset use replicate
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons
 
 pub mod DFinsupp where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    mod _ {κ μ} {γ : Type κ} ⦃cγ : Coded γ⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-        ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃smzγβ : (i : ι) → SMulZeroClass γ (β i)⦄ where
-      -- Dependent functions with finite support inherit a semiring action from an action on each
-      -- coordinate.
-      instance abbrev pub smul_zero_class : SMulZeroClass γ (Π₀ β)
-      smul_zero_class = record {
-        to_smul = record { smul = λ c v. map_range (λ _ x. c • x) (λ _. in_eq (smul-zero c)) v };
-        smul_zero' =
-            unfold law in λ x. in_eq (map_range-zero (λ _ x'. x • x') λ _. in_eq (smul-zero x));
-      }
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Non-dependent special case of `DFinsupp.add_zero_class`.
+    instance abbrev pub add_zero_class' {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃azβ : AddZeroClass β⦄ → AddZeroClass (Π₀ λ (_ : α). β)
+    add_zero_class' = add_zero_class
 
-      pub smul_apply : (b : γ) (v : Π₀ β) (i : ι) → ⟦ b • v ⟧ i ≡ b • ⟦ v ⟧ i
-      unfolding map_range DFunLike.coe
-      smul_apply b v i = refl
+    -- A DFinsupp version of `Finsupp.to_multiset`.
+    unfoldable pub to_multiset : ⦃dα : DecidableEq α⦄ → Π₀ (λ (_ : α). ℕ) →+ Multiset α
+    to_multiset = sum_add_hom λ a. Multiset.replicate_add_monoid_hom a
 
-      pub coe-smul : (b : γ) (v : Π₀ β) → ⟦ b • v ⟧ ≡ b • ⟦ v ⟧
-      unfolding map_range DFunLike.coe
-      coe-smul b v = refl
+    pub to_multiset-single :
+        ⦃dα : DecidableEq α⦄ (a : α) (n : ℕ) → ⟦ to_multiset ⟧ (single a n) ≡ Multiset.replicate n a
+    unfolding to_multiset DFunLike.coe Multiset.replicate_add_monoid_hom
+    to_multiset-single a n = sum_add_hom-single _ a n
 
-    mod _ {κ μ} {γ : Type κ} ⦃cγ : Coded γ⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ where
-      mod _ {ν} {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃zeroβ : (i : ι) → Zero (β i)⦄
-          ⦃smzγβ : (i : ι) → SMulZeroClass γ (β i)⦄ ⦃smzδβ : (i : ι) → SMulZeroClass δ (β i)⦄ where
-        instance pub smul_comm_class :
-            ⦃scγ : (i : ι) → SMulCommClass γ δ (β i)⦄ → SMulCommClass γ δ (Π₀ β)
-        unfolding map_range DFunLike.coe
-        smul_comm_class = SMulCommClass.intro λ r s m. ext λ i. smul_comm r s (⟦ m ⟧ i)
+pub from DFinsupp use add_zero_class' as DFinsupp-add_zero_class'
 
-        instance pub is_scalar_tower :
-            ⦃smulγδ : SMul γ δ⦄ ⦃stγ : (i : ι) → IsScalarTower γ δ (β i)⦄ → IsScalarTower γ δ (Π₀ β)
-        unfolding map_range DFunLike.coe
-        is_scalar_tower = IsScalarTower.intro λ r s m. ext λ i. smul_assoc r s (⟦ m ⟧ i)
-
-      instance pub is_central_scalar :
-          ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃smzγβ : (i : ι) → SMulZeroClass γ (β i)⦄
-          ⦃smzγβ' : (i : ι) → SMulZeroClass (γ ᵐᵒᵖ) (β i)⦄
-          ⦃csγβ : (i : ι) → IsCentralScalar γ (β i)⦄
-          → IsCentralScalar γ (Π₀ β)
-      unfolding map_range DFunLike.coe
-      is_central_scalar = IsCentralScalar.intro λ r m. ext λ i. op-smul-eq-smul r (⟦ m ⟧ i)
-
-    pub distrib_mul_action-coe-Injective {κ μ} :
-        {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃mβ : (i : ι) → AddMonoid (β i)⦄
-        → Injective ⟦ coe_fn_add_monoid_hom {β = β} ⟧
-    unfolding coe_fn_add_monoid_hom DFunLike.coe
-    distrib_mul_action-coe-Injective = dfun_like.coe_injective'
-
-    mod _ {κ μ} {γ : Type κ} ⦃cγ : Coded γ⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ where
-      mod _ ⦃mγ : Monoid γ⦄ ⦃mβ : (i : ι) → AddMonoid (β i)⦄
-          ⦃actγβ : (i : ι) → DistribMulAction γ (β i)⦄ where
-        pub distrib_mul_action-smul : (c : γ) (x : Π₀ β)
-            → ⟦ coe_fn_add_monoid_hom {β = β} ⟧ (c • x) ≐ c • ⟦ coe_fn_add_monoid_hom {β = β} ⟧ x
-        unfolding coe_fn_add_monoid_hom DFunLike.coe
-        distrib_mul_action-smul = recode (coe-smul {γ = γ} ⦃cβ = cβ⦄)
-
-        -- Dependent functions with finite support inherit a `DistribMulAction` structure from such
-        -- a structure on each coordinate.
-        instance abbrev pub distrib_mul_action : DistribMulAction γ (Π₀ β)
-        distrib_mul_action =
-            Injective.distrib_mul_action (coe_fn_add_monoid_hom {β = β})
-              (distrib_mul_action-coe-Injective {κ, μ}) distrib_mul_action-smul
-
-      -- Dependent functions with finite support inherit a module structure from such a structure on
-      -- each coordinate.
-      instance abbrev pub has_module :
-          ⦃sγ : Semiring γ⦄ ⦃mβ : (i : ι) → AddCommMonoid (β i)⦄ ⦃modγβ : (i : ι) → Module γ (β i)⦄
-          → Module γ (Π₀ β)
-      has_module = record {
-        to_distrib_mul_action = distrib_mul_action;
-        add_smul' =
-            unfold map_range zip_with DFunLike.coe in λ _ _ _. in_eq (ext λ _. simp add-smul);
-        zero_smul' =
-            unfold map_range DFunLike.coe in λ _. in_eq (ext λ i. simp (zero-smul γ {A = β i} _));
-      }
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    -- The map sending a `DFinsupp` to its underlying function in the pi type is a linear map.
-    unfoldable pub coe_fn_linear_map {κ μ} :
-        (γ : Type κ) ⦃cγ : Coded γ⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃sγ : Semiring γ⦄
-        ⦃mβ : (i : ι) → AddCommMonoid (β i)⦄ ⦃modγβ : (i : ι) → Module γ (β i)⦄
-        → Π₀ β →ₗ⟨ γ ⟩ ((i : ι) → β i)
-    coe_fn_linear_map γ {β} ⦃cβ⦄ = record {
-      to_add_hom = record { to_fun = ⟦◌⟧; map_add'' = recode (coe-add ⦃cβ = cβ⦄) };
-      map_smul'' = unfold DFunLike.coe in enc (coe-smul {γ = γ} {β = β});
+pub mod Multiset where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- A DFinsupp version of `Multiset.to_finsupp`.
+    unfoldable pub to_dfinsupp : Multiset α →+ Π₀ λ (_ : α). ℕ
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.count_p List.count_p-go count
+        count_p of_list
+    to_dfinsupp = record {
+      to_zero_hom = record {
+        to_fun = λ s. record {
+          to_fun = λ n. count n s;
+          support' =
+              Trunc.mk
+                (s, in_all λ i. enc (Or.imp_right count-eq-zero_of_not_mem (Mathlib-em (i ∈ s))));
+        };
+        map_zero'' = in_refl;
+      };
+      map_add'' =
+          unfold DFinsupp.zip_with DFunLike.coe in
+          λ x x'. in_eq (DFinsupp.ext λ x''. count-add x'' x x');
     }
 
-    mod _ {κ μ} {γ : Type κ} ⦃cγ : Coded γ⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ where
-      pub coe_fn_linear_map_apply :
-          ⦃sγ : Semiring γ⦄ ⦃mβ : (i : ι) → AddCommMonoid (β i)⦄ ⦃modγβ : (i : ι) → Module γ (β i)⦄
-          (v : Π₀ β)
-          → ⟦ coe_fn_linear_map γ {β = β} ⟧ v ≡ ⟦ v ⟧
-      unfolding coe_fn_linear_map DFunLike.coe
-      coe_fn_linear_map_apply v = refl
+    pub to_dfinsupp_apply : (s : Multiset α) (a : α) → ⟦ ⟦ to_dfinsupp ⟧ s ⟧ a ≡ count a s
+    unfolding DFunLike.coe to_dfinsupp
+    to_dfinsupp_apply s a = refl
 
-      pub filter-smul :
-          ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃smzγβ : (i : ι) → SMulZeroClass γ (β i)⦄ (p : ι → Ω)
-          ⦃dp : DecidablePred p⦄ (r : γ) (f : Π₀ β)
-          → filter p (r • f) ≡ r • filter p f
-      unfolding filter DFunLike.coe
-      filter-smul p r f = ext λ i.
-          rw (smul_apply r (filter p f) i, smul_apply r f i, smul-ite (p i) (⟦ f ⟧ i) 𝟘 r,
-            smul-zero r)
+    pub to_dfinsupp-support : (s : Multiset α) → DFinsupp.support (⟦ to_dfinsupp ⟧ s) ≡ to_finset s
+    unfolding DFinsupp.support DFunLike.coe to_dfinsupp Trunc.lift Trunc.mk
+    to_dfinsupp-support s =
+        Finset.filter-true_of_mem λ x hx. enc (count-ne-zero.1 (mem-to_finset.0 hx))
 
-    mod _ {κ μ} (γ : Type κ) ⦃cγ : Coded γ⦄ (β : ι → Type μ) ⦃cβ : (a : ι) → Coded (β a)⦄
-        ⦃sγ : Semiring γ⦄ ⦃mβ : (i : ι) → AddCommMonoid (β i)⦄ ⦃modγβ : (i : ι) → Module γ (β i)⦄
-        (p : ι → Ω) ⦃dp : DecidablePred p⦄ where
-      -- `DFinsupp.filter` as a `LinearMap`.
-      unfoldable pub filter_linear_map : Π₀ β →ₗ⟨ γ ⟩ Π₀ β
-      filter_linear_map = record {
-        to_add_hom = record { to_fun = filter p; map_add'' = recode (filter-add {β = β} p) };
-        map_smul'' = unfold DFunLike.coe in enc (filter-smul {γ = γ} {β = β} p);
-      }
+    pub to_dfinsupp-replicate :
+        (a : α) (n : ℕ) → ⟦ to_dfinsupp ⟧ (replicate n a) ≡ DFinsupp.single a n
+    unfolding DFunLike.coe to_dfinsupp
+    to_dfinsupp-replicate a n = DFinsupp.ext λ i.
+        rw (count-replicate i a n, DFinsupp.single_apply)
+          (dite_congr {c = a ≡ᵖ i} {db = infer_instance} refl (λ h. sym (eq_rec_constant n h))
+            λ h. refl)
 
-      pub filter_linear_map_apply : (x : Π₀ β) → ⟦ filter_linear_map ⟧ x ≡ filter p x
-      unfolding filter_linear_map filter DFunLike.coe
-      filter_linear_map_apply x = refl
+    pub to_dfinsupp-singleton : (a : α) → ⟦ to_dfinsupp ⟧ ｛ a ｝ ≡ DFinsupp.single a 1
+    to_dfinsupp-singleton a = rw (← replicate-one a, to_dfinsupp-replicate)
 
-    pub subtype_domain-smul {κ μ} :
-        {γ : Type κ} ⦃cγ : Coded γ⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-        ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃smzγβ : (i : ι) → SMulZeroClass γ (β i)⦄ {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ (r : γ) (f : Π₀ β)
-        → subtype_domain p (r • f) ≡ r • subtype_domain p f
-    unfolding map_range subtype_domain DFunLike.coe
-    subtype_domain-smul {β} {p} r f =
-        Injective.unfold (DFunLike.coe-Injective {α = Subtype p} {β = λ i. β i.0}) _ _ refl
+    -- `to_dfinsupp` as an `AddEquiv`.
+    unfoldable pub equiv_dfinsupp : Multiset α ≃+ Π₀ λ (_ : α). ℕ
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero DFunLike.coe cons of_list replicate
+    equiv_dfinsupp =
+        AddMonoidHom.to_add_equiv to_dfinsupp DFinsupp.to_multiset
+          (in_eq (add_hom_ext λ (x : α). rw (to_dfinsupp-singleton, DFinsupp.to_multiset-single)))
+          (in_eq (
+            DFinsupp.add_hom_ext' λ x. AddMonoidHom.ext_nat (
+              rw (DFinsupp.single_add_hom_apply (λ _. ℕ) x 1, DFinsupp.to_multiset-single x 1,
+                to_dfinsupp-singleton x))))
 
-    mod _ {κ μ} (γ : Type κ) ⦃cγ : Coded γ⦄ (β : ι → Type μ) ⦃cβ : (a : ι) → Coded (β a)⦄
-        ⦃sγ : Semiring γ⦄ ⦃mβ : (i : ι) → AddCommMonoid (β i)⦄ ⦃modγβ : (i : ι) → Module γ (β i)⦄
-        (p : ι → Ω) ⦃dp : DecidablePred p⦄ where
-      -- `DFinsupp.subtype_domain` as a `LinearMap`.
-      unfoldable pub subtype_domain_linear_map : Π₀ β →ₗ⟨ γ ⟩ Π₀ λ (i : Subtype p). β i.0
-      subtype_domain_linear_map = record {
-        to_add_hom = record {
-          to_fun = subtype_domain p;
-          map_add'' = recode (subtype_domain-add {β = β} ⦃dp = dp⦄);
-        };
-        map_smul'' = unfold DFunLike.coe in enc (subtype_domain-smul {γ = γ} {β = β} {p = p});
-      }
+    pub equiv_dfinsupp_apply : (a : Multiset α) → ⟦ equiv_dfinsupp ⟧ a ≡ ⟦ to_dfinsupp ⟧ a
+    unfolding AddMonoidHom.to_add_equiv DFunLike.coe equiv_dfinsupp
+    equiv_dfinsupp_apply a = refl
 
-      pub subtype_domain_linear_map_apply :
-          (x : Π₀ β) → ⟦ subtype_domain_linear_map ⟧ x ≡ subtype_domain p x
-      unfolding subtype_domain_linear_map subtype_domain DFunLike.coe
-      subtype_domain_linear_map_apply x = refl
+    pub equiv_dfinsupp_symm_apply : (a : Π₀ λ (_ : α). ℕ)
+        → ⟦ AddEquiv.symm equiv_dfinsupp ⟧ a ≡ ⟦ DFinsupp.to_multiset {α = α} ⟧ a
+    unfolding AddEquiv.symm AddMonoidHom.to_add_equiv DFunLike.coe equiv_dfinsupp
+    equiv_dfinsupp_symm_apply a = refl
 
-    mod _ {κ μ} {γ : Type κ} ⦃cγ : Coded γ⦄ {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄
-        ⦃dι : DecidableEq ι⦄ ⦃zeroβ : (i : ι) → Zero (β i)⦄
-        ⦃smzγβ : (i : ι) → SMulZeroClass γ (β i)⦄ where
-      pub mk-smul : {s : Finset ι} (c : γ) (x : (i : ↥ ⟦ s ⟧) → β i.0) → mk s (c • x) ≡ c • mk s x
-      unfolding map_range mk DFunLike.coe
-      mk-smul {s} c x = ext λ i.
-          by_em (El (i ∈ᵖ s)) (λ h. rw (dite-eq_left h, dite-eq_left h) refl)
-            λ n. rw (dite-eq_right n, dite-eq_right n, smul-zero) refl
+    pub to_dfinsupp-to_multiset :
+        (s : Multiset α) → ⟦ DFinsupp.to_multiset {α = α} ⟧ (⟦ to_dfinsupp ⟧ s) ≡ s
+    unfolding AddEquiv.symm AddMonoidHom.to_add_equiv DFunLike.coe equiv_dfinsupp
+    to_dfinsupp-to_multiset s = AddEquiv.symm_apply_apply equiv_dfinsupp s
 
-      pub single-smul : {i : ι} (c : γ) (x : β i) → single {β = β} i (c • x) ≡ c • single i x
-      single-smul {i} c x = ext λ j.
-          rw (single_apply, smul_apply c (single i x) j, single_apply)
-            (by_em (El (i ≡ᵖ j)) (λ h. rw (dite-eq_left h, dite-eq_left h) (lem j h))
-              λ n. rw (dite-eq_right n, dite-eq_right n, smul-zero c))
-        where
-          lem2 :
-              (j : ι) (q : Id ι i j) → J ι i (λ y e. β y) (c • x) j q ≡ c • J ι i (λ y e. β y) x j q
-          lem2 j q =
-              J ι i (λ y e. J ι i (λ y' e'. β y') (c • x) y e ≡ c • J ι i (λ y' e'. β y') x y e)
-                refl j q
+    pub to_dfinsupp-Injective : Injective ⟦ to_dfinsupp ⟧
+    unfolding AddMonoidHom.to_add_equiv DFunLike.coe equiv_dfinsupp
+    to_dfinsupp-Injective = AddEquiv.injective equiv_dfinsupp
 
-          lem : (j : ι) (h : El (i ≡ᵖ j))
-              → Eq.rec_on {motive = λ y _. β y} h (c • x) ≡ c • Eq.rec_on {motive = λ y _. β y} h x
-          lem j h = lem2 j (cι.inj i j (eq_code ι cι i j h))
+    pub to_dfinsupp_inj : {s t : Multiset α} → ⟦ to_dfinsupp ⟧ s ≡ ⟦ to_dfinsupp ⟧ t ↔ s ≡ t
+    to_dfinsupp_inj = Injective.eq_iff to_dfinsupp-Injective
 
-    pub support-smul {κ μ} :
-        {β : ι → Type κ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃dι : DecidableEq ι⦄ {γ : Type μ}
-        ⦃cγ : Coded γ⦄ ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃smzγβ : (i : ι) → SMulZeroClass γ (β i)⦄
-        ⦃inst : (i : ι) (x : β i) → Decidable (x ≢ᵖ 𝟘)⦄ (b : γ) (v : Π₀ β)
-        → support (b • v) ⊆ support v
-    support-smul b v = support-map_range
+    pub to_dfinsupp-le-to_dfinsupp :
+        {s t : Multiset α} → ⟦ to_dfinsupp ⟧ s ≤ ⟦ to_dfinsupp ⟧ t ↔ s ≤ t
+    unfolding DFunLike.coe to_dfinsupp
+    to_dfinsupp-le-to_dfinsupp = Iff.trans DFinsupp.le_def (Iff.symm le_iff_count)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {γ : Type ℓ₂} ⦃cγ : Coded γ⦄ {β : ι → Type ℓ₃}
-      ⦃cβ : (a : ι) → Coded (β a)⦄ {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ ⦃zeroβ : (i : ι) → Zero (β i)⦄
-      ⦃smzγβ : (i : ι) → SMulZeroClass γ (β i)⦄ (h : κ → ι) where
-    pub comap_domain-smul :
-        (hh : Injective h) (r : γ) (f : Π₀ β) → comap_domain h hh (r • f) ≡ r • comap_domain h hh f
-    comap_domain-smul hh r f = ext λ k. rw (smul_apply r (comap_domain h hh f) k,
-        comap_domain_apply h hh (r • f) k, smul_apply r f (h k), comap_domain_apply h hh f k)
+    pub to_dfinsupp-lt-to_dfinsupp :
+        {s t : Multiset α} → ⟦ to_dfinsupp ⟧ s < ⟦ to_dfinsupp ⟧ t ↔ s < t
+    to_dfinsupp-lt-to_dfinsupp =
+        lt_iff_lt_of_le_iff_le' to_dfinsupp-le-to_dfinsupp to_dfinsupp-le-to_dfinsupp
 
-    pub comap_domain'-smul : {h' : ι → κ} (hh' : LeftInverse h' h) (r : γ) (f : Π₀ β)
-        → comap_domain' h {h' = h'} hh' (r • f) ≡ r • comap_domain' h {h' = h'} hh' f
-    comap_domain'-smul hh' r f =
-        ext λ i. rw (smul_apply, comap_domain'_apply, smul_apply, comap_domain'_apply)
+    pub to_dfinsupp-inter :
+        (s t : Multiset α) → ⟦ to_dfinsupp ⟧ (s ∩ t) ≡ ⟦ to_dfinsupp ⟧ s ⊓ ⟦ to_dfinsupp ⟧ t
+    unfolding DFinsupp.zip_with DFunLike.coe to_dfinsupp
+    to_dfinsupp-inter s t = DFinsupp.ext λ i. count-inter i s t
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ where
-    instance abbrev pub distrib_mul_action₂ {μ ν} :
-        {α : ι → Type μ} ⦃cα : (a : ι) → Coded (α a)⦄ {δ : (i : ι) → α i → Type ν}
-        ⦃cδ : (i : ι) (a : α i) → Coded (δ i a)⦄ ⦃mγ : Monoid γ⦄
-        ⦃mδ : (i : ι) (j : α i) → AddMonoid (δ i j)⦄
-        ⦃actγδ : (i : ι) (j : α i) → DistribMulAction γ (δ i j)⦄
-        → DistribMulAction γ (Π₀ λ (i : ι). Π₀ (δ i))
-    distrib_mul_action₂ = distrib_mul_action
+    pub to_dfinsupp-union :
+        (s t : Multiset α) → ⟦ to_dfinsupp ⟧ (s ∪ t) ≡ ⟦ to_dfinsupp ⟧ s ⊔ ⟦ to_dfinsupp ⟧ t
+    unfolding DFinsupp.zip_with DFunLike.coe to_dfinsupp
+    to_dfinsupp-union s t = DFinsupp.ext λ i. count-union i s t
 
-    pub equiv_prod_dfinsupp-smul {μ} :
-        {α : Option ι → Type μ} ⦃cα : (a : Option ι) → Coded (α a)⦄
-        ⦃zeroα : (i : Option ι) → Zero (α i)⦄ ⦃smzγα : (i : Option ι) → SMulZeroClass γ (α i)⦄
-        (r : γ) (f : Π₀ α)
-        → ⟦ equiv_prod_dfinsupp {α = α} ⟧ (r • f) ≡ r • ⟦ equiv_prod_dfinsupp {α = α} ⟧ f
-    unfolding equiv_prod_dfinsupp DFunLike.coe
-    equiv_prod_dfinsupp-smul r f =
-        Prod.ext (smul_apply r f none) (comap_domain-smul some (Option.some-Injective _) r f)
+pub mod DFinsupp where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    pub to_multiset-to_dfinsupp :
+        (f : Π₀ λ (_ : α). ℕ) → ⟦ Multiset.to_dfinsupp {α = α} ⟧ (⟦ to_multiset {α = α} ⟧ f) ≡ f
+    unfolding AddEquiv.symm AddMonoidHom.to_add_equiv DFunLike.coe Multiset.equiv_dfinsupp
+    to_multiset-to_dfinsupp f = AddEquiv.apply_symm_apply Multiset.equiv_dfinsupp f
 
-pub from DFinsupp use
-    smul_zero_class as DFinsupp-smul_zero_class, smul_comm_class as DFinsupp-smul_comm_class,
-    is_scalar_tower as DFinsupp-is_scalar_tower, is_central_scalar as DFinsupp-is_central_scalar,
-    distrib_mul_action as DFinsupp-distrib_mul_action, has_module as DFinsupp-has_module,
-    distrib_mul_action₂ as DFinsupp-distrib_mul_action₂
+    pub to_multiset-Injective : Injective ⟦ to_multiset {α = α} ⟧
+    unfolding AddEquiv.symm AddMonoidHom.to_add_equiv DFunLike.coe Multiset.equiv_dfinsupp
+    to_multiset-Injective = AddEquiv.injective (AddEquiv.symm Multiset.equiv_dfinsupp)
+
+    pub to_multiset_inj :
+        {f g : Π₀ λ (_ : α). ℕ} → ⟦ to_multiset {α = α} ⟧ f ≡ ⟦ to_multiset {α = α} ⟧ g ↔ f ≡ g
+    to_multiset_inj = Injective.eq_iff to_multiset-Injective
+
+    pub to_multiset-le-to_multiset :
+        {f g : Π₀ λ (_ : α). ℕ} → ⟦ to_multiset {α = α} ⟧ f ≤ ⟦ to_multiset {α = α} ⟧ g ↔ f ≤ g
+    to_multiset-le-to_multiset {f} {g} = Iff.symm (
+        rw (to_multiset-to_dfinsupp f, to_multiset-to_dfinsupp g) at
+          (Multiset.to_dfinsupp-le-to_dfinsupp {s = ⟦ to_multiset {α = α} ⟧ f}
+            {t = ⟦ to_multiset {α = α} ⟧ g}))
+
+    pub to_multiset-lt-to_multiset :
+        {f g : Π₀ λ (_ : α). ℕ} → ⟦ to_multiset {α = α} ⟧ f < ⟦ to_multiset {α = α} ⟧ g ↔ f < g
+    to_multiset-lt-to_multiset {f} {g} = Iff.symm (
+        rw (to_multiset-to_dfinsupp f, to_multiset-to_dfinsupp g) at
+          (Multiset.to_dfinsupp-lt-to_dfinsupp {s = ⟦ to_multiset {α = α} ⟧ f}
+            {t = ⟦ to_multiset {α = α} ⟧ g}))
+
+    pub to_multiset-inf : (f g : Π₀ λ (_ : α). ℕ)
+        → ⟦ to_multiset {α = α} ⟧ (f ⊓ g) ≡ ⟦ to_multiset {α = α} ⟧ f ∩ ⟦ to_multiset {α = α} ⟧ g
+    to_multiset-inf f g = Injective.unfold Multiset.to_dfinsupp-Injective _ _ (
+        rw (to_multiset-to_dfinsupp, Multiset.to_dfinsupp-inter, to_multiset-to_dfinsupp,
+          to_multiset-to_dfinsupp))
+
+    pub to_multiset-sup : (f g : Π₀ λ (_ : α). ℕ)
+        → ⟦ to_multiset {α = α} ⟧ (f ⊔ g) ≡ ⟦ to_multiset {α = α} ⟧ f ∪ ⟦ to_multiset {α = α} ⟧ g
+    to_multiset-sup f g = Injective.unfold Multiset.to_dfinsupp-Injective _ _ (
+        rw (to_multiset-to_dfinsupp, Multiset.to_dfinsupp-union, to_multiset-to_dfinsupp,
+          to_multiset-to_dfinsupp))
 
 -- ── rulesets
-pub ruleset simps = (DFinsupp.coe-smul, DFinsupp.filter-smul, DFinsupp.filter_linear_map_apply,
-    DFinsupp.comap_domain'-smul, DFinsupp.comap_domain-smul, DFinsupp.mk-smul,
-    DFinsupp.subtype_domain-smul, DFinsupp.subtype_domain_linear_map_apply, DFinsupp.single-smul,
-    DFinsupp.coe_fn_linear_map_apply)
+pub ruleset simps = (Multiset.to_dfinsupp-replicate, Multiset.to_dfinsupp-singleton,
+    DFinsupp.to_multiset-single, DFinsupp.to_multiset-to_dfinsupp, Multiset.to_dfinsupp-union,
+    DFinsupp.to_multiset-sup, Multiset.to_dfinsupp-le-to_dfinsupp, DFinsupp.to_multiset_inj,
+    Multiset.to_dfinsupp-inter, DFinsupp.to_multiset-inf, Multiset.to_dfinsupp-lt-to_dfinsupp,
+    Multiset.to_dfinsupp-support, Multiset.equiv_dfinsupp_apply,
+    DFinsupp.to_multiset-le-to_multiset, DFinsupp.to_multiset-lt-to_multiset,
+    Multiset.to_dfinsupp_inj, Multiset.to_dfinsupp-to_multiset, Multiset.equiv_dfinsupp_symm_apply,
+    Multiset.to_dfinsupp_apply)

@@ -1,945 +1,935 @@
--- Copyright (c) 2024 Jack McKoen. All rights reserved.
+-- Copyright (c) 2024 Jakob von Raumer. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jack McKoen
+-- Authors: Jakob von Raumer
 -- Modified by Anthropic, 2026-12-13
 --
--- # Binary (co)products of type-valued functors
+-- # (Co)limits on the (strict) Grothendieck Construction
 --
--- Defines an explicit construction of binary products and coproducts of type-valued functors.
---
--- Also defines isomorphisms to the categorical product and coproduct, respectively.
+-- * Shows that if a functor `G : Grothendieck F ⥤ ℋ`, with `F : 𝒞 ⥤ Cat`, has a colimit, and every
+--   fiber of `G` has a colimit, then so does the fiberwise colimit functor `𝒞 ⥤ ℋ`.
+-- * Vice versa, if each fiber of `G` has a colimit and the fiberwise colimit functor has a colimit,
+--   then `G` has a colimit.
+-- * Shows that colimits of functors on the Grothendieck construction are colimits of
+--   "fibered colimits", i.e. of applying the colimit to each fiber of the functor.
+-- * Derives `HasColimitsOfShape (Grothendieck F) H` with `F : 𝒞 ⥤ Cat` from the presence of
+--   colimits on each fiber shape `F.obj X` and on the base category `C`.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
-    functor_category_has_colimit, functor_category_has_limit
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Cat use Cat-category, Cat-coded, Cat-str
+use mathlib.CategoryTheory.Category.Cat.Cat
+from mathlib.CategoryTheory.ConcreteCategory.Bundled use
+    Bundled-coded, Bundled-α, Bundled-α-coded, ↥ᴮ◌
+use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
+from mathlib.CategoryTheory.EqToHom use
+    eq_to_hom, eq_to_hom-map, eq_to_hom_refl, eq_to_hom_trans, eq_to_hom_trans_assoc, eq_to_iso
+from mathlib.CategoryTheory.Grothendieck use
+    Grothendieck, Grothendieck-Hom-coded, Grothendieck-category, Grothendieck-coded, Grothendieckᶜ
+use mathlib.CategoryTheory.Grothendieck.Grothendieck
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan use BinaryCofan, BinaryFan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, HasBinaryCoproduct-encodes, HasBinaryProduct, HasBinaryProduct-encodes,
-    coprod-inl, coprod-inr, prod-fst, prod-snd, ◌⨯⟨◌⟩◌, ◌⨿⟨◌⟩◌
-from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimit
-from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
-use mathlib.CategoryTheory.Types.Basic.Iso
-use mathlib.CategoryTheory.Types.Basic.TypeCat
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.CategoryTheory.Limits.Shapes as Up
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Products.Basic use evaluation
+use mathlib.Combinatorics.Quiver.Basic.Quiver
 from mathlib.Prelude.Base use
-    Coded, U, ap, ap₂, enc, fun_ext, in_all, in_all₃, in_eq, in_refl, out_eq, recode, refl, sym, ⇑,
-    ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⊎◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe
+    Coded, El-encodes, H, Unwrap, ap, ap₂, dec, enc, fun_ext, in_eq, out_eq, refl, sym, Π_encodes,
+    ⇑, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone,
-    ColimitCocone, Discrete, Discrete-coded, Functor-category, Functor-coded, HasColimit-encodes,
-    HasLimit-encodes, IsColimit, IsLimit, LimitCone, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe,
-    WalkingPair, WalkingPair-coded, colimit-iso_colimit_cocone, colimit-iso_colimit_cocone-ι-hom,
-    congr_app, discrete_category, limit-iso_limit_cone, limit-iso_limit_cone-inv-π, types,
-    types-comp, types-id, types_congr_hom, ↾◌, ⌜◌⌝, ◌$₁◌, ◌≅ᶠ◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
-from std.Equiv use ◌≃◌
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+    Category, Category-coded, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    Cocone, Functor-category, Functor-coded, HasColimit, HasColimitsOfShape, IsColimit,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, colim, colim_map, colimit,
+    colimit-comp-cocone_point_unique_up_to_iso-hom, colimit-desc, colimit-eq_to_hom-comp-ι,
+    colimit-hom_ext, colimit-is_colimit, colimit-map-desc, colimit-pre, colimit-pre-desc, colimit-w,
+    colimit-ι, colimit-ι-desc, colimit-ι-desc_assoc, colimit-ι-pre, colimit-ι-pre_assoc,
+    has_colimit_of_has_colimits_of_shape, ι-colim_map, ι-colim_map_assoc, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌,
+    ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, comp-map, map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use
+      associator, associator-hom-app, category, left_unitor
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      iso_whisker_right, whisker_left, whisker_right, whisker_right-app, whiskering_left
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Functor use cast_to_cat_of
+pub mod HasColimit where
+  pub from mathlib.CategoryTheory.Limits.HasLimits.HasColimit use mk', of_iso
 mod NatTrans where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.NatTrans use naturality_apply
   pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
-mod Prod where
-  pub from mathlib.Core.Ext.Prod use ext
-  pub from mathlib.Data.Prod.Basic.Prod use mk-eta
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use coded, inl-at, inr-at
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use map-id-id, map-map
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», map
-mod Root where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-      coprod-inl, coprod-inr, prod-fst, prod-snd
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-pub mod FunctorToTypes where
-  -- `prod F G` is the explicit binary product of type-valued functors `F` and `G`.
-  abbrev pub prod {ℓ κ μ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) → 𝒞 ⥤ ⌜ U {μ} ⌝
-  prod F G = record {
-    obj = λ a.
-        let instance ca = (F.obj a).coded in
-        let instance ca' = (G.obj a).coded in ⟨ (F.obj a).carrier × (G.obj a).carrier ⟩;
-    map = λ X.
-        let instance cX = (F.obj X).coded in
-        let instance cX' = (G.obj X).coded in
-        λ Y.
-          let instance cY = (F.obj Y).coded in
-          let instance cY' = (G.obj Y).coded in λ f. ↾ λ a. (⟦ F $₁ f ⟧ a.0, ⟦ G $₁ f ⟧ a.1);
-    map_id' =
-        unfold CategoryStruct-id in
-        λ X.
-          let instance cX = (F.obj X).coded in
-          let instance cX' = (G.obj X).coded in
-          simp (types_congr_hom (out_eq (F.map_id' X)),
-              CategoryTheory.id_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄,
-              types_congr_hom (out_eq (G.map_id' X)))
-            in_refl;
-    map_comp' =
-        unfold CategoryStruct-comp in
-        λ X.
-          let instance cX = (F.obj X).coded in
-          let instance cX' = (G.obj X).coded in
-          λ Y Z.
-            let instance cZ = (F.obj Z).coded in
-            let instance cZ' = (G.obj Z).coded in
-            λ f g.
-              simp (types_congr_hom (out_eq (F.map_comp' X Y Z f g)),
-                  CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄,
-                  types_congr_hom (out_eq (G.map_comp' X Y Z f g)))
-                in_refl;
-  }
+pub mod HasColimit where
+  pub ι-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
+      ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} (G : Grothendieckᶜ F ⥤ ℋ)
+      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄
+      (X : C)
+      → HasColimit (Grothendieck.ι F X ⋙ G)
+  ι-comp ⦃cC⦄ ⦃𝒞⦄ ⦃cH⦄ ⦃ℋ⦄ {F} G X =
+      unfold Bundled-α CategoryStruct-id in
+      of_iso ⦃cJ = Bundled.α-coded {s = F.obj X}⦄ ⦃𝒥 = _⦄ ⦃cC = cH⦄ ⦃𝒞 = ℋ⦄ (
+        Iso.symm ⦃𝒞 = _⦄ (
+          Functor.left_unitor ⦃cC = Bundled.α-coded {s = F.obj X}⦄ ⦃𝒞 = _⦄ ⦃cD = cH⦄ ⦃𝒟 = ℋ⦄
+            (Grothendieck.ι ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ F X ⋙ G))
+        ≪≫ Functor.iso_whisker_right ⦃cC = Bundled.α-coded {s = F.obj X}⦄ ⦃𝒞 = _⦄
+            ⦃cD = Bundled.α-coded {s = F.obj X}⦄ ⦃𝒟 = _⦄ ⦃cE = cH⦄ ⦃ℰ = ℋ⦄
+            (eq_to_iso
+              ⦃cC = Functor.coded ⦃cC = Bundled.α-coded {s = F.obj X}⦄
+                ⦃cD = Bundled.α-coded {s = F.obj X}⦄⦄
+              _
+              (in_eq (
+                ap (λ (a : Cat.Hom (F.obj X) (F.obj X)). a.to_functor)
+                  λ i.
+                    ⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = Cat.coded⦄⦄
+                      (sym (Functor.map-id ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃cD = Cat.coded⦄ ⦃𝒟 = _⦄ F X) i))))
+            (Grothendieck.ι ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ F X ⋙ G))
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub prod-obj {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄ (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) (a : C)
-        → let instance ca = (F.obj a).coded in
-          let instance ca' = (G.obj a).coded in
-          (prod F G).obj a ≡ ⟨ (F.obj a).carrier × (G.obj a).carrier ⟩
-    prod-obj F G a = refl
+mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
+  mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {H : Type ℓ₅} ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄
+      {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} (G : Grothendieckᶜ F ⥤ ℋ)
+      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄ where
+    pub fiberwise_colimit-map-id : (X : C)
+        → let instance iX = HasColimit.ι-comp G X in
+          colim_map (
+              Functor.whisker_right (Grothendieck.ι_nat_trans {ℓ₁, ℓ₂, ℓ₃, ℓ₄} (𝟙⟨ 𝒞 ⟩ X)) G
+              ≫ (Functor.associator (⇓ (F $₁ 𝟙⟨ 𝒞 ⟩ X)).to_functor (Grothendieck.ι F X) G).hom)
+            ≫ colimit-pre (Grothendieck.ι F X ⋙ G) (⇓ (F $₁ 𝟙⟨ 𝒞 ⟩ X)).to_functor
+          ≐ 𝟙⟨ ℋ ⟩ (colimit (Grothendieck.ι F X ⋙ G))
+    unfolding CategoryStruct-comp CategoryStruct-id
+    fiberwise_colimit-map-id X =
+        let instance iX = HasColimit.ι-comp G X in
+        let instance c = Bundled.coded ⦃cc = λ a. let instance ca = a.coded in Category.coded⦄ in
+        let ι₀ = Grothendieck.ι F X in
+        let I = ι₀ ⋙ G in
+        let S = Cat.str (F.obj X) in
+        let T = S.to_category_struct in
+        let L : S ⥤ S = (⇓ ⦃d = Quiver.Hom-unwrap-cast ⦃cV = c⦄⦄ (F $₁ 𝟙⟨ 𝒞 ⟩ X)).to_functor in
+        let ν : ι₀ ⟹ L ⋙ ι₀ = Grothendieck.ι_nat_trans (𝟙⟨ 𝒞 ⟩ X) in
+        let α : I ⟹ L ⋙ I = Functor.whisker_right ν G ≫ (Functor.associator L ι₀ G).hom in
+        let loop : (a b : ↥ᴮ F.obj X) (p : a ≐ b) (s : b ≐ a)
+            → eq_to_hom T p ≫ eq_to_hom T s ≡ 𝟙⟨ S ⟩ a =
+          λ a b p s.
+            ap (λ k. eq_to_hom T p ≫ k) (sym (Category.comp-id (eq_to_hom T s)))
+            ∙ eq_to_hom_trans_assoc p s (𝟙⟨ S ⟩ a)
+            ∙ Category.comp-id _
+            ∙ eq_to_hom_refl a (in_eq (out_eq p ∙ out_eq s)) in
+        in_eq (
+          colimit-hom_ext λ d.
+            let hj : L.obj d ≡ d =
+              ap (λ (φ : F.obj X ⟶⟨ Cat.category ⟩ F.obj X). (⇓ φ).to_functor.obj d)
+                (Functor.map-id F X)
+              ∙ unfold Functor.cast_to_cat_of in refl in
+            let q = ap ι₀.obj (sym hj) in
+            ι-colim_map_assoc α d (colimit-pre I L)
+            ∙ ap (λ k. (⇓ α).app d ≫ k) (colimit-ι-pre I L d)
+            ∙ ap (λ k. k ≫ colimit-ι I (L.obj d))
+                (Category.comp-id (G $₁ (⇓ ν).app d)
+                  ∙ ap (λ k. G $₁ k)
+                      (sym (
+                        Grothendieck.eq_to_hom-eq (in_eq q)
+                        ∙ ap ⇑ (
+                            Grothendieck.ext _ ((⇓ ν).app d).out
+                              (eq_to_hom_refl ⦃catC = _⦄ X (in_eq (ap (λ s. s.base) q)))
+                              (loop _ _ _ _))))
+                  ∙ eq_to_hom-map G (in_eq q))
+            ∙ colimit-eq_to_hom-comp-ι I hj
+            ∙ sym (Category.comp-id (colimit-ι I d)))
 
-    pub prod-map {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄ (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → let instance cX = (F.obj X).coded in
-          let instance cX' = (G.obj X).coded in
-          let instance cY = (F.obj Y).coded in
-          let instance cY' = (G.obj Y).coded in
-          prod F G $₁ f ≡ ↾ λ a. (⟦ F $₁ f ⟧ a.0, ⟦ G $₁ f ⟧ a.1)
-    prod-map F G f = refl
+    pub fiberwise_colimit-map-comp : (X : C)
+        → let instance iX = HasColimit.ι-comp G X in
+          (Y : C)
+          → let instance iY = HasColimit.ι-comp G Y in
+            (Z : C)
+            → let instance iZ = HasColimit.ι-comp G Z in
+              (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+              → colim_map (
+                    Functor.whisker_right (Grothendieck.ι_nat_trans (f ≫ g)) G
+                    ≫ (Functor.associator (⇓ (F $₁ (f ≫ g))).to_functor (Grothendieck.ι F Z) G).hom)
+                  ≫ colimit-pre (Grothendieck.ι F Z ⋙ G) (⇓ (F $₁ (f ≫ g))).to_functor
+                ≐ (colim_map (
+                      Functor.whisker_right (Grothendieck.ι_nat_trans f) G
+                      ≫ (Functor.associator (⇓ (F $₁ f)).to_functor (Grothendieck.ι F Y) G).hom)
+                    ≫ colimit-pre (Grothendieck.ι F Y ⋙ G) (⇓ (F $₁ f)).to_functor)
+                  ≫ colim_map (
+                      Functor.whisker_right (Grothendieck.ι_nat_trans g) G
+                      ≫ (Functor.associator (⇓ (F $₁ g)).to_functor (Grothendieck.ι F Z) G).hom)
+                  ≫ colimit-pre (Grothendieck.ι F Z ⋙ G) (⇓ (F $₁ g)).to_functor
+    fiberwise_colimit-map-comp X Y Z f g =
+        let instance c = Bundled.coded ⦃cc = λ a. Category.coded {ℓ₃, ℓ₄} ⦃c_obj = a.coded⦄⦄ in
+        let instance cX : Coded (↥ᴮ F.obj X) = Bundled.α-coded in
+        let instance cY : Coded (↥ᴮ F.obj Y) = Bundled.α-coded in
+        let hc = HasColimit.ι-comp G in
+        let instance iX = hc X in
+        let instance iY = hc Y in
+        let instance iZ = hc Z in
+        let fg : X ⟶⟨ 𝒞 ⟩ Z = ◌≫◌ f g in
+        let Ef : Cat.str (F.obj X) ⥤ Cat.str (F.obj Y) = (⇓ (F $₁ f)).to_functor in
+        let Eg : Cat.str (F.obj Y) ⥤ Cat.str (F.obj Z) = (⇓ (F $₁ g)).to_functor in
+        let Efg : Cat.str (F.obj X) ⥤ Cat.str (F.obj Z) = (⇓ (F $₁ fg)).to_functor in
+        let ιX = Grothendieck.ι F X in
+        let ιY = Grothendieck.ι F Y in
+        let ιZ = Grothendieck.ι F Z in
+        let GX : Cat.str (F.obj X) ⥤ ℋ = ιX ⋙ G in
+        let GY : Cat.str (F.obj Y) ⥤ ℋ = ιY ⋙ G in
+        let GZ : Cat.str (F.obj Z) ⥤ ℋ = ιZ ⋙ G in
+        let ιf : ιX ⟹ Ef ⋙ ιY = Grothendieck.ι_nat_trans f in
+        let ιg : ιY ⟹ Eg ⋙ ιZ = Grothendieck.ι_nat_trans g in
+        let ιfg : ιX ⟹ Efg ⋙ ιZ = Grothendieck.ι_nat_trans fg in
+        let αf : ◌⟹◌ GX (Ef ⋙ GY) =
+          ◌≫◌ (Functor.whisker_right ιf G) (Functor.associator Ef ιY G).hom in
+        let αg : ◌⟹◌ GY (Eg ⋙ GZ) =
+          ◌≫◌ (Functor.whisker_right ιg G) (Functor.associator Eg ιZ G).hom in
+        let αfg : ◌⟹◌ GX (Efg ⋙ GZ) =
+          ◌≫◌ (Functor.whisker_right ιfg G) (Functor.associator Efg ιZ G).hom in
+        let pf = colimit-pre GY Ef in
+        let pg = colimit-pre GZ Eg in
+        let hj : (d : ↥ᴮ F.obj X) → Eg.obj (Ef.obj d) ≡ Efg.obj d = λ d.
+          let h : Efg.obj d ≡ Eg.obj (Ef.obj d) =
+            rw (Functor.map-comp F f g) (Cat.Hom.comp-obj (F $₁ f) (F $₁ g) d) in
+          sym h in
+        let instance cZ : Coded (↥ᴮ F.obj Z) = Bundled.α-coded in
+        let S = Grothendieck.category ˢᵗ in
+        let gk : (d : ↥ᴮ F.obj X)
+            → ◌≫◌ ((⇓ ιfg).app d) (eq_to_hom S (in_eq (ap ιZ.obj (sym (hj d)))))
+              ≡ ◌≫◌ ((⇓ ιf).app d) ((⇓ ιg).app (Ef.obj d)) =
+          λ d.
+            let P = ap ιZ.obj (sym (hj d)) in
+            let E0 : Grothendieck.Hom (ιZ.obj (Efg.obj d)) (ιZ.obj (Eg.obj (Ef.obj d))) = record {
+              base = eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (λ s. s.base) P));
+              fiber =
+                  eq_to_hom (Cat.str (F.obj Z) ˢᵗ) (Grothendieck.eq_to_hom-eq-fiber-eq (in_eq P));
+            } in
+            ap (◌≫◌ ((⇓ ιfg).app d)) (Grothendieck.eq_to_hom-eq (in_eq P))
+            ∙ unfold CategoryStruct-comp Grothendieck.comp in
+              ap ⇑ (
+                Grothendieck.ext (Grothendieck.comp (⇓ ((⇓ ιfg).app d)) E0)
+                  (Grothendieck.comp (⇓ ((⇓ ιf).app d)) (⇓ ((⇓ ιg).app (Ef.obj d))))
+                  (ap (fg ≫◌) (eq_to_hom_refl Z (in_eq (ap (λ s. s.base) P))) ∙ Category.comp-id fg)
+                  (aux (⇓ (F $₁ E0.base)).to_functor Eg (Efg.obj d) (Ef.obj d) _ _ _ _)) in
+        let key : (d : ↥ᴮ F.obj X)
+            → ◌≫◌ ((⇓ αfg).app d) (eq_to_hom (ℋ ˢᵗ) (in_eq (ap GZ.obj (sym (hj d)))))
+              ≡ ◌≫◌ ((⇓ αf).app d) ((⇓ αg).app (Ef.obj d)) =
+          λ d.
+            let e1 =
+              NatTrans.comp-app (Functor.whisker_right ιfg G) (Functor.associator Efg ιZ G).hom d
+              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιfg G d) (Functor.associator-hom-app Efg ιZ G d)
+              ∙ Category.comp-id (G $₁ (⇓ ιfg).app d) in
+            let e2 =
+              NatTrans.comp-app (Functor.whisker_right ιf G) (Functor.associator Ef ιY G).hom d
+              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιf G d) (Functor.associator-hom-app Ef ιY G d)
+              ∙ Category.comp-id (G $₁ (⇓ ιf).app d) in
+            let e3 =
+              NatTrans.comp-app (Functor.whisker_right ιg G) (Functor.associator Eg ιZ G).hom
+                (Ef.obj d)
+              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιg G (Ef.obj d))
+                  (Functor.associator-hom-app Eg ιZ G (Ef.obj d))
+              ∙ Category.comp-id (G $₁ (⇓ ιg).app (Ef.obj d)) in
+            ap (◌≫ eq_to_hom (ℋ ˢᵗ) (in_eq (ap GZ.obj (sym (hj d))))) e1
+            ∙ ap ((G $₁ (⇓ ιfg).app d) ≫◌) (sym (eq_to_hom-map G (in_eq (ap ιZ.obj (sym (hj d))))))
+            ∙ sym (Functor.map-comp G _ _)
+            ∙ ap (λ h. G $₁ h) (gk d)
+            ∙ Functor.map-comp G _ _
+            ∙ sym (ap (◌≫ (⇓ αg).app (Ef.obj d)) e2 ∙ ap ((G $₁ (⇓ ιf).app d) ≫◌) e3) in
+        in_eq (
+          colimit-hom_ext λ d.
+            let a = (⇓ αfg).app d in
+            let k = colimit-ι GZ (Eg.obj (Ef.obj d)) in
+            ι-colim_map_assoc αfg d (colimit-pre GZ Efg)
+            ∙ ap (a ≫◌) (colimit-ι-pre GZ Efg d ∙ sym (colimit-eq_to_hom-comp-ι GZ (hj d)))
+            ∙ sym (Category.assoc a (eq_to_hom (ℋ ˢᵗ) (in_eq (ap GZ.obj (sym (hj d))))) k)
+            ∙ ap (◌≫ k) (key d)
+            ∙ Category.assoc ((⇓ αf).app d) ((⇓ αg).app (Ef.obj d)) k
+            ∙ sym (
+                ap (colimit-ι GX d ≫◌) (Category.assoc (colim_map αf) pf (colim_map αg ≫ pg))
+                ∙ ι-colim_map_assoc αf d (pf ≫ colim_map αg ≫ pg)
+                ∙ ap ((⇓ αf).app d ≫◌) (
+                    colimit-ι-pre_assoc GY Ef d (colim_map αg ≫ pg)
+                    ∙ ι-colim_map_assoc αg (Ef.obj d) pg
+                    ∙ ap ((⇓ αg).app (Ef.obj d) ≫◌) (colimit-ι-pre GZ Eg (Ef.obj d)))))
+      where
+        aux :
+            {A B D : Type ℓ₃} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cD : Coded D⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄
+            ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (K : 𝒜 ⥤ 𝒟) (L : ℬ ⥤ 𝒟) (x : A)
+            (y : B) {P Q : D} (a : P ≐ Q) (b : Q ≐ K.obj x) (c : K.obj x ≐ L.obj y)
+            (e : P ≐ L.obj y)
+            → eq_to_hom (𝒟 ˢᵗ) a ≫ (eq_to_hom (𝒟 ˢᵗ) b ≫ ((K $₁ (𝟙⟨ 𝒜 ⟩ x)) ≫ eq_to_hom (𝒟 ˢᵗ) c))
+              ≡ eq_to_hom (𝒟 ˢᵗ) e ≫ ((L $₁ (𝟙⟨ ℬ ⟩ y)) ≫ 𝟙⟨ 𝒟 ⟩ (L.obj y))
+        aux ⦃𝒟⦄ K L x y a b c e =
+            ap (eq_to_hom (𝒟 ˢᵗ) a ≫◌) (
+              ap (eq_to_hom (𝒟 ˢᵗ) b ≫◌) (
+                ap (◌≫ eq_to_hom (𝒟 ˢᵗ) c) (Functor.map-id K x)
+                ∙ Category.id-comp (eq_to_hom (𝒟 ˢᵗ) c)))
+            ∙ eq_to_hom_trans_assoc a b (eq_to_hom (𝒟 ˢᵗ) c)
+            ∙ eq_to_hom_trans (in_eq (out_eq a ∙ out_eq b)) c
+            ∙ sym (
+                ap (eq_to_hom (𝒟 ˢᵗ) e ≫◌) (
+                  ap (◌≫ 𝟙⟨ 𝒟 ⟩ (L.obj y)) (Functor.map-id L y)
+                  ∙ Category.id-comp (𝟙⟨ 𝒟 ⟩ (L.obj y)))
+                ∙ Category.comp-id (eq_to_hom (𝒟 ˢᵗ) e))
 
-    -- The first projection of `prod F G`, onto `F`.
-    unfoldable pub prod-fst {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} → prod ⦃𝒞 = 𝒞⦄ F G ⟹ F
-    prod-fst 𝒞 {F} {G} =
-        let instance i𝒞 = 𝒞 in
+    -- A functor taking a colimit on each fiber of a functor `G : Grothendieck F ⥤ ℋ`.
+    abbrev pub fiberwise_colimit : 𝒞 ⥤ ℋ
+    fiberwise_colimit = record {
+      obj = λ X. let instance iX = HasColimit.ι-comp G X in colimit (Grothendieck.ι F X ⋙ G);
+      map = λ X.
+          let instance iX = HasColimit.ι-comp G X in
+          λ Y.
+            let instance iY = HasColimit.ι-comp G Y in
+            λ f.
+              colim_map (
+                Functor.whisker_right (Grothendieck.ι_nat_trans f) G
+                ≫ (Functor.associator (⇓ (F $₁ f)).to_functor (Grothendieck.ι F Y) G).hom)
+              ≫ colimit-pre (Grothendieck.ι F Y ⋙ G) (⇓ (F $₁ f)).to_functor;
+      map_id' = fiberwise_colimit-map-id;
+      map_comp' = fiberwise_colimit-map-comp;
+    }
+
+    pub fiberwise_colimit-obj : (X : C)
+        → fiberwise_colimit.obj X ≡ colimit (Grothendieck.ι F X ⋙ G) ⦃colF = HasColimit.ι-comp G X⦄
+    fiberwise_colimit-obj X = refl
+
+    pub fiberwise_colimit-map : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → let instance iX = HasColimit.ι-comp G X in
+          let instance iY = HasColimit.ι-comp G Y in
+          fiberwise_colimit $₁ f
+          ≡ colim_map (
+              Functor.whisker_right (Grothendieck.ι_nat_trans f) G
+              ≫ (Functor.associator (⇓ (F $₁ f)).to_functor (Grothendieck.ι F Y) G).hom)
+            ≫ colimit-pre (Grothendieck.ι F Y ⋙ G) (⇓ (F $₁ f)).to_functor
+    fiberwise_colimit-map f = refl
+
+  mod _ {ℓ₃ ℓ₄} (F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}) where
+    pub fiberwise_colim-naturality {ℓ₅ ℓ₆} :
+        (H : Type ℓ₅) ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄
+        ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄
+        {X Y : Grothendieckᶜ {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F ⥤ ℋ} (α : X ⟹ Y) (c₁ c₂ : C) (f : c₁ ⟶⟨ 𝒞 ⟩ c₂)
+        → fiberwise_colimit {ℓ₃, ℓ₄, ℓ₅, ℓ₆} X $₁ f
+            ≫ colim (Cat.str (F.obj c₂)) ℋ $₁ Functor.whisker_left (Grothendieck.ι F c₂) α
+          ≐ colim (Cat.str (F.obj c₁)) ℋ $₁ Functor.whisker_left (Grothendieck.ι F c₁) α
+            ≫ fiberwise_colimit {ℓ₃, ℓ₄, ℓ₅, ℓ₆} Y $₁ f
+    fiberwise_colim-naturality H {X} {Y} α c₁ c₂ f =
+        let ι₁ = Grothendieck.ι F c₁ in
+        let ι₂ = Grothendieck.ι F c₂ in
+        let ιt = Grothendieck.ι_nat_trans f in
+        in_eq (
+          colimit-hom_ext λ j.
+            let Φ : Cat.str (F.obj c₁) ⥤ Cat.str (F.obj c₂) = (⇓ (F $₁ f)).to_functor in
+            let g = (⇓ ιt).app j in
+            let wr_x = Functor.whisker_right ιt X in
+            let as_x = (Functor.associator Φ ι₂ X).hom in
+            let wr_y = Functor.whisker_right ιt Y in
+            let as_y = (Functor.associator Φ ι₂ Y).hom in
+            let θX = wr_x ≫ as_x in
+            let θY = wr_y ≫ as_y in
+            let w₁ = Functor.whisker_left ι₁ α in
+            let w₂ = Functor.whisker_left ι₂ α in
+            let a = (⇓ α).app (ι₁.obj j) in
+            let eX : (⇓ θX).app j ≡ X $₁ g =
+              NatTrans.comp-app wr_x as_x j
+              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιt X j) (Functor.associator-hom-app Φ ι₂ X j)
+              ∙ Category.comp-id _ in
+            let eY : (⇓ θY).app j ≡ Y $₁ g =
+              NatTrans.comp-app wr_y as_y j
+              ∙ ap₂ ◌≫◌ (Functor.whisker_right-app ιt Y j) (Functor.associator-hom-app Φ ι₂ Y j)
+              ∙ Category.comp-id _ in
+            ap (colimit-ι (ι₁ ⋙ X) j ≫◌) (Category.assoc _ _ _)
+            ∙ ι-colim_map_assoc θX j _
+            ∙ ap ((⇓ θX).app j ≫◌) (colimit-ι-pre_assoc (ι₂ ⋙ X) Φ j _ ∙ ι-colim_map w₂ (Φ.obj j))
+            ∙ ap (◌≫ ((⇓ w₂).app (Φ.obj j) ≫ colimit-ι (ι₂ ⋙ Y) (Φ.obj j))) eX
+            ∙ NatTrans.naturality_assoc (⇓ α) g _
+            ∙ ap (a ≫◌) (ap (◌≫ colimit-ι (ι₂ ⋙ Y) (Φ.obj j)) (sym eY))
+            ∙ sym (
+                ι-colim_map_assoc w₁ j _
+                ∙ ap (a ≫◌)
+                    (ι-colim_map_assoc θY j _ ∙ ap ((⇓ θY).app j ≫◌) (colimit-ι-pre (ι₂ ⋙ Y) Φ j))))
+
+    -- Similar to `colimit` and `colim`, taking fiberwise colimits is a functor
+    -- `(Grothendieck F ⥤ ℋ) ⥤ (𝒞 ⥤ ℋ)` between functor categories.
+    abbrev pub fiberwise_colim {ℓ₅ ℓ₆} :
+        {H : Type ℓ₅} ⦃cH : Coded H⦄ (ℋ : Category {ℓ₅, ℓ₆} H)
+        ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄
+        → (Grothendieckᶜ F ⥤ᶜ ℋ) ⥤ 𝒞 ⥤ᶜ ℋ
+    fiberwise_colim {H} ℋ ⦃cosFH⦄ =
+        let instance iℋ = ℋ in
         record {
-          out = record {
-            app = λ x. ↾◌ ⦃cX = ((prod F G).obj x).coded⦄ ⦃cY = (F.obj x).coded⦄ λ a. a.0;
-            naturality' =
-                unfold CategoryStruct-comp DFunLike.coe in
-                enc
-                  {P = (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-                    → prod F G $₁ f
-                        ≫ ↾◌ ⦃cX = ((prod F G).obj Y).coded⦄ ⦃cY = (F.obj Y).coded⦄ (λ a. a.0)
-                      ≐ ↾◌ ⦃cX = ((prod F G).obj X).coded⦄ ⦃cY = (F.obj X).coded⦄ (λ a. a.0)
-                        ≫ F $₁ f}
-                  λ _ _ _. in_refl;
-          };
+          obj = λ G. fiberwise_colimit G;
+          map = λ _ _ α. ⇑ (record {
+            app = λ c. colim (Cat.str (F.obj c)) ℋ $₁ Functor.whisker_left (Grothendieck.ι F c) α;
+            naturality' = enc (fiberwise_colim-naturality H α);
+          });
+          map_id' =
+              unfold CategoryStruct-id in
+              λ G. in_eq (NatTrans.ext' (
+                  fun_ext
+                    λ x. Functor.map-id (colim (Cat.str (F.obj x)) ℋ) (Grothendieck.ι F x ⋙ G)));
+          map_comp' =
+              unfold CategoryStruct-comp in
+              λ X Y Z α β. in_eq (NatTrans.ext' (
+                  fun_ext λ x.
+                    Functor.map-comp (colim (Cat.str (F.obj x)) ℋ)
+                      (Functor.whisker_left (Grothendieck.ι F x) α)
+                      (Functor.whisker_left (Grothendieck.ι F x) β)));
         }
 
-    pub prod-fst-app {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄ {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} (x : C)
-        → (⇓ (prod-fst 𝒞 {F = F} {G = G})).app x ≡ ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ λ a. a.0
-    unfolding prod-fst
-    prod-fst-app x = refl
+    pub fiberwise_colim-map-app {ℓ₅ ℓ₆} :
+        (H : Type ℓ₅) ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄
+        ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ {X Y : Grothendieckᶜ F ⥤ ℋ}
+        (α : X ⟹ Y) (c : C)
+        → (⇓ (fiberwise_colim ℋ $₁ α)).app c
+          ≡ colim (Cat.str (F.obj c)) ℋ $₁ Functor.whisker_left (Grothendieck.ι F c) α
+    fiberwise_colim-map-app H α c = refl
 
-    -- The second projection of `prod F G`, onto `G`.
-    unfoldable pub prod-snd {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} → prod ⦃𝒞 = 𝒞⦄ F G ⟹ G
-    prod-snd 𝒞 {F} {G} =
-        let instance i𝒞 = 𝒞 in
-        record {
-          out = record {
-            app = λ x. ↾◌ ⦃cX = ((prod F G).obj x).coded⦄ ⦃cY = (G.obj x).coded⦄ λ a. a.1;
-            naturality' =
-                unfold CategoryStruct-comp DFunLike.coe in
-                enc
-                  {P = (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-                    → prod F G $₁ f
-                        ≫ ↾◌ ⦃cX = ((prod F G).obj Y).coded⦄ ⦃cY = (G.obj Y).coded⦄ (λ a. a.1)
-                      ≐ ↾◌ ⦃cX = ((prod F G).obj X).coded⦄ ⦃cY = (G.obj X).coded⦄ (λ a. a.1)
-                        ≫ G $₁ f}
-                  λ _ _ _. in_refl;
-          };
-        }
+    pub fiberwise_colim-obj {ℓ₅ ℓ₆} :
+        (H : Type ℓ₅) ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄
+        ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ (G : Grothendieckᶜ F ⥤ ℋ)
+        → (fiberwise_colim ℋ).obj G ≡ fiberwise_colimit G
+    fiberwise_colim-obj H G = refl
 
-    pub prod-snd-app {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄ {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} (x : C)
-        → (⇓ (prod-snd 𝒞 {F = F} {G = G})).app x ≡ ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ λ a. a.1
-    unfolding prod-snd
-    prod-snd-app x = refl
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅}
+    ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} where
+  mod _ (G : Grothendieckᶜ F ⥤ ℋ)
+      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄ where
+    pub nat_trans_into_forget_comp_fiberwise_colimit-naturality :
+        (x x' : Grothendieck {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F) (f : x ⟶⟨ Grothendieckᶜ F ⟩ x')
+        → G $₁ f
+            ≫ colimit-ι (Grothendieck.ι F x'.base ⋙ G) ⦃colF = HasColimit.ι-comp G x'.base⦄ x'.fiber
+          ≐ colimit-ι (Grothendieck.ι F x.base ⋙ G) ⦃colF = HasColimit.ι-comp G x.base⦄ x.fiber
+            ≫ (Grothendieck.forget {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F ⋙ fiberwise_colimit G) $₁ f
+    nat_trans_into_forget_comp_fiberwise_colimit-naturality x x' f =
+        let instance i = HasColimit.ι-comp G x.base in
+        let instance i' = HasColimit.ι-comp G x'.base in
+        let E = (⇓ (F $₁ (⇓ f).base)).to_functor in
+        let P = Grothendieck.ι F x'.base ⋙ G in
+        in_eq (
+          ap (λ g. G $₁ g ≫ colimit-ι P x'.fiber) key
+          ∙ step2
+          ∙ sym (
+              ι-colim_map_assoc
+                (Functor.whisker_right (Grothendieck.ι_nat_trans (⇓ f).base) G
+                  ≫ (Functor.associator E (Grothendieck.ι F x'.base) G).hom)
+                x.fiber (colimit-pre P E)
+              ∙ ap₂ ◌≫◌ (unfold CategoryStruct-comp in Category.comp-id _)
+                  (colimit-ι-pre P E x.fiber)))
+      where
+        dd : {X Y : C} → Unwrap (F.obj X ⟶⟨ Cat.category ⟩ F.obj Y)
+        dd = Quiver.Hom-unwrap-cast
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {μ} {F F₁ F₂ : 𝒞 ⥤ ⌜ U {μ} ⌝} (τ₁ : F ⟹ F₁) (τ₂ : F ⟹ F₂) where
-      -- Given natural transformations `F ⟶ F₁` and `F ⟶ F₂`, construct
-      -- a natural transformation `F ⟶ prod F₁ F₂`.
-      unfoldable pub prod-lift : F ⟹ prod F₁ F₂
-      unfolding DFunLike.coe
-      prod-lift = ⇑ (record {
-        app = λ x.
-            ↾◌ ⦃cX = (F.obj x).coded⦄ ⦃cY = ((prod F₁ F₂).obj x).coded⦄
-              λ y. (⟦ (⇓ τ₁).app x ⟧ y, ⟦ (⇓ τ₂).app x ⟧ y);
-        naturality' = in_all₃ λ X Y _.
-            let instance a = (F.obj X).coded in
-            let instance b = ((prod F₁ F₂).obj X).coded in
-            let instance c = (F.obj Y).coded in
-            let instance d = ((prod F₁ F₂).obj Y).coded in
-            let instance e = (F₁.obj Y).coded in
-            let instance f = (F₂.obj Y).coded in
-            in_eq (
-              ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                (TypeCat.Fun.ext (
-                  fun_ext λ _.
-                    simp
-                      (CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                          ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄ {X = _},
-                        TypeCat.of_hom_apply,
-                        NatTrans.naturality_apply ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-                          ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-                          ⦃conDFD = TypeCat.Fun.concrete_category {μ}⦄ {F = _}))));
-      })
+        merge :
+            {X Y Z W : ↥ᴮ F.obj x'.base} (a : X ≐ Z) (b : X ≐ Y) (c : Y ≐ Z)
+            (h : Z ⟶⟨ Cat.str (F.obj x'.base) ⟩ W)
+            → eq_to_hom (Cat.str (F.obj x'.base) ˢᵗ) a ≫ h
+              ≡ eq_to_hom (Cat.str (F.obj x'.base) ˢᵗ) b
+                ≫ eq_to_hom (Cat.str (F.obj x'.base) ˢᵗ) c
+                ≫ h
+        merge a b c h = sym (eq_to_hom_trans_assoc (dec b) (dec c) h)
 
-      pub prod-lift-app : (x : C)
-          → (⇓ prod-lift).app x ≡ ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ λ y. (⟦ (⇓ τ₁).app x ⟧ y, ⟦ (⇓ τ₂).app x ⟧ y)
-      unfolding prod-lift
-      prod-lift-app x = refl
+        key :
+            f ≡ (⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber
+              ≫ Grothendieck.ι F x'.base $₁ (⇓ f).fiber
+        key =
+            unfold CategoryStruct-comp Grothendieck.comp in
+            ap ⇑ (
+              Grothendieck.ext (⇓ f)
+                (⇓ (
+                  (⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber
+                  ≫ Grothendieck.ι F x'.base $₁ (⇓ f).fiber))
+                (sym (Category.comp-id _))
+                (rw (Functor.map-id (⇓ (F $₁ 𝟙⟨ 𝒞 ⟩ x'.base)).to_functor _, Category.id-comp _)
+                  (merge _ _ _ _)))
 
-      pub prod-lift-fst : prod-lift ≫ prod-fst 𝒞 ≡ τ₁
-      unfolding CategoryStruct-comp DFunLike.coe prod-fst prod-lift
-      prod-lift-fst = refl
+        step2 : ⦃i' : HasColimit (Grothendieck.ι F x'.base ⋙ G)⦄
+            → G
+                  $₁ ((⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber
+                      ≫ Grothendieck.ι F x'.base $₁ (⇓ f).fiber)
+                ≫ colimit-ι (Grothendieck.ι F x'.base ⋙ G) x'.fiber
+              ≡ G $₁ ((⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber)
+                ≫ colimit-ι
+                    (Grothendieck.ι F x'.base ⋙ G)
+                    ((⇓ (F $₁ (⇓ f).base)).to_functor.obj x.fiber)
+        step2 =
+            rw (Functor.map-comp G _ _, Category.assoc)
+              (ap ((G $₁ ((⇓ (Grothendieck.ι_nat_trans {F = F} (⇓ f).base)).app x.fiber)) ≫◌)
+                (colimit-w (Grothendieck.ι F x'.base ⋙ G) (⇓ f).fiber))
 
-      pub prod-lift-snd : prod-lift ≫ prod-snd 𝒞 ≡ τ₂
-      unfolding CategoryStruct-comp DFunLike.coe prod-lift prod-snd
-      prod-lift-snd = refl
+    -- Every functor `G : Grothendieck F ⥤ ℋ` induces a natural transformation from `G` to the
+    -- composition of the forgetful functor on `Grothendieck F` with the fiberwise colimit on `G`.
+    unfoldable pub nat_trans_into_forget_comp_fiberwise_colimit :
+        G ⟹ Grothendieck.forget F ⋙ fiberwise_colimit G
+    nat_trans_into_forget_comp_fiberwise_colimit = ⇑ (record {
+      app =
+          λ X. colimit-ι (Grothendieck.ι F X.base ⋙ G) ⦃colF = HasColimit.ι-comp G X.base⦄ X.fiber;
+      naturality' = enc nat_trans_into_forget_comp_fiberwise_colimit-naturality;
+    })
+      where
+        dd : {X Y : C} → Unwrap (F.obj X ⟶⟨ Cat.category ⟩ F.obj Y)
+        dd =
+            Quiver.Hom-unwrap-cast ⦃cV = Bundled.coded ⦃cc = λ a. Category.coded ⦃c_obj = a.coded⦄⦄⦄
 
-    mod _ {μ} (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) where
-      -- The binary fan whose point is `prod F G`.
-      abbrev pub binary_product_cone : BinaryFan (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G
-      binary_product_cone = BinaryFan.mk (prod-fst 𝒞 {G = G}) (prod-snd 𝒞 {F = F})
+        merge :
+            {c : C} {X Y Z W : ↥ᴮ F.obj c} (a : X ≐ Z) (b : X ≐ Y) (e : Y ≐ Z)
+            (h : Z ⟶⟨ Cat.str (F.obj c) ⟩ W)
+            → eq_to_hom (Cat.str (F.obj c) ˢᵗ) a ≫ h
+              ≡ eq_to_hom (Cat.str (F.obj c) ˢᵗ) b ≫ eq_to_hom (Cat.str (F.obj c) ˢᵗ) e ≫ h
+        merge a b e h = sym (eq_to_hom_trans_assoc (dec b) (dec e) h)
 
-      pub binary_product_cone-π-app : (x : Discrete WalkingPair)
-          → (⇓ binary_product_cone.π).app x
-            ≡ elim x.as'
-                as (λ j. prod F G ⟹ (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G).obj (Discrete.mk j)) [
-                  | WalkingPair.left ↦ prod-fst 𝒞
-                  | WalkingPair.right ↦ prod-snd 𝒞
-                ]
-      binary_product_cone-π-app x = refl
+    pub nat_trans_into_forget_comp_fiberwise_colimit-app : (X : Grothendieck F)
+        → (⇓ nat_trans_into_forget_comp_fiberwise_colimit).app X
+          ≡ colimit-ι (Grothendieck.ι F X.base ⋙ G) ⦃colF = _⦄ X.fiber
+    unfolding nat_trans_into_forget_comp_fiberwise_colimit
+    nat_trans_into_forget_comp_fiberwise_colimit-app X = refl
 
-      pub binary_product_cone-pt-map-hom_apply :
-          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (a : (F.obj X).carrier × (G.obj X).carrier)
-          → ⟦ binary_product_cone.pt $₁ f ⟧ a ≡ (⟦ F $₁ f ⟧ a.0, ⟦ G $₁ f ⟧ a.1)
-      unfolding DFunLike.coe
-      binary_product_cone-pt-map-hom_apply f a = refl
-
-      pub binary_product_cone-pt-obj : (a : C)
-          → let instance ca = (F.obj a).coded in
-            let instance ca' = (G.obj a).coded in
-            binary_product_cone.pt.obj a ≡ ⟨ (F.obj a).carrier × (G.obj a).carrier ⟩
-      binary_product_cone-pt-obj a = refl
-
-      -- `prod F G` is a limit cone.
-      unfoldable pub binary_product_limit : IsLimit binary_product_cone
-      unfolding CategoryStruct-comp DFunLike.coe prod-fst prod-lift prod-snd
-      binary_product_limit = record {
-        lift = λ s. prod-lift (BinaryFan.fst s) (BinaryFan.snd s);
-        fac' = λ x x'.
-            in_eq
-              (elim x'.as'
-                as (λ j.
-                  prod-lift (BinaryFan.fst x) (BinaryFan.snd x)
-                    ≫ (⇓ (binary_product_cone).π).app (Discrete.mk j)
-                  ≡ (⇓ x.π).app (Discrete.mk j)) [
-                    | WalkingPair.left ↦ refl
-                    | WalkingPair.right ↦ refl
-                  ]);
-        uniq' = λ _ _ h. simp (← h) in_refl;
-      }
-
-      pub binary_product_limit-lift : (s : BinaryFan (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G)
-          → binary_product_limit.lift s ≡ prod-lift (BinaryFan.fst s) (BinaryFan.snd s)
-      unfolding binary_product_limit
-      binary_product_limit-lift s = refl
-
-      -- `prod F G` is a binary product for `F` and `G`.
-      abbrev pub binary_product_limit_cone : LimitCone (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G)
-      binary_product_limit_cone = record {
-        cone = binary_product_cone;
-        is_limit = binary_product_limit;
-      }
-
-      pub binary_product_iso-has_binary_product : HasBinaryProduct (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G
-      binary_product_iso-has_binary_product =
-          let instance i = univ_le_of_max {0, μ} in
-          recode (functor_category_has_limit (Limits.pair (𝒞 ⥤ᶜ ⌜ U ⌝) F G))
-
-      -- The categorical binary product of type-valued functors is `prod F G`.
-      unfoldable pub binary_product_iso :
-          ◌⨯⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) G ⦃bpXY = binary_product_iso-has_binary_product⦄ ≅ᶠ prod F G
-      binary_product_iso =
-          let instance i = univ_le_of_max {0, μ} in limit-iso_limit_cone binary_product_limit_cone
-
-      pub binary_product_iso-hom-comp-fst :
-          let instance iG = binary_product_iso-has_binary_product in
-          binary_product_iso.hom ≫ prod-fst 𝒞 ≡ Root.prod-fst (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-      unfolding CategoryStruct-comp DFunLike.coe binary_product_iso binary_product_limit prod-fst
-          prod-lift IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism
-          IsLimit.unique_up_to_iso limit-iso_limit_cone
-      binary_product_iso-hom-comp-fst = refl
-
-      pub binary_product_iso-hom-comp-snd :
-          let instance iG = binary_product_iso-has_binary_product in
-          binary_product_iso.hom ≫ prod-snd 𝒞 ≡ Root.prod-snd (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-      unfolding CategoryStruct-comp DFunLike.coe binary_product_iso binary_product_limit prod-lift
-          prod-snd IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism
-          IsLimit.unique_up_to_iso limit-iso_limit_cone
-      binary_product_iso-hom-comp-snd = refl
-
-      pub binary_product_iso-inv-comp-fst :
-          let instance iG = binary_product_iso-has_binary_product in
-          binary_product_iso.inv ≫ Root.prod-fst (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) ≡ prod-fst 𝒞
-      unfolding binary_product_iso
-      binary_product_iso-inv-comp-fst =
-          limit-iso_limit_cone-inv-π ⦃limitF = _⦄ binary_product_limit_cone
-            (Discrete.mk WalkingPair.left)
-          ∙ binary_product_cone-π-app (Discrete.mk WalkingPair.left)
-
-      pub binary_product_iso-inv-comp-fst_apply : (a : C) (z : ((prod F G).obj a).carrier)
-          → let instance iG = binary_product_iso-has_binary_product in
-            ⟦ (⇓ (Root.prod-fst (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) {X = F} {Y = G})).app a ⟧
-              (⟦ (⇓ binary_product_iso.inv).app a ⟧ z)
-            ≡ z.0
-      unfolding CategoryStruct-comp DFunLike.coe prod-fst
-      binary_product_iso-inv-comp-fst_apply a z =
-          ConcreteCategory.congr_hom ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄
-            (congr_app (ap ⇓ binary_product_iso-inv-comp-fst) a) z
-
-      pub binary_product_iso-inv-comp-snd :
-          let instance iG = binary_product_iso-has_binary_product in
-          binary_product_iso.inv ≫ Root.prod-snd (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) ≡ prod-snd 𝒞
-      unfolding binary_product_iso
-      binary_product_iso-inv-comp-snd =
-          limit-iso_limit_cone-inv-π ⦃limitF = _⦄ binary_product_limit_cone
-            (Discrete.mk WalkingPair.right)
-          ∙ binary_product_cone-π-app (Discrete.mk WalkingPair.right)
-
-      pub binary_product_iso-inv-comp-snd_apply : (a : C) (z : ((prod F G).obj a).carrier)
-          → let instance iG = binary_product_iso-has_binary_product in
-            ⟦ (⇓ (Root.prod-snd (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) {X = F} {Y = G})).app a ⟧
-              (⟦ (⇓ binary_product_iso.inv).app a ⟧ z)
-            ≡ z.1
-      unfolding CategoryStruct-comp DFunLike.coe prod-snd
-      binary_product_iso-inv-comp-snd_apply a z =
-          ConcreteCategory.congr_hom ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄
-            (congr_app (ap ⇓ binary_product_iso-inv-comp-snd) a) z
-
-    mod _ {μ} {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} {a : C} where
-      -- Construct an element of `(F ⨯⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a` from an element of `F.obj a` and
-      -- an element of `G.obj a`.
-      unfoldable pub prod_mk : (x : (F.obj a).carrier) (y : (G.obj a).carrier)
-          → (((F ⨯⟨ (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) ⟩ G) ⦃bpXY = binary_product_iso-has_binary_product F G⦄).obj
-              a).carrier
-      prod_mk x y = ⟦ (⇓ (binary_product_iso F G).inv).app a ⟧ (x, y)
-
-      pub prod_mk-fst : (x : (F.obj a).carrier) (y : (G.obj a).carrier)
-          → let instance iG = binary_product_iso-has_binary_product F G in
-            ⟦ (⇓ (Root.prod-fst (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) {X = F} {Y = G})).app a ⟧ (prod_mk x y) ≡ x
-      unfolding prod_mk
-      prod_mk-fst x y = simp binary_product_iso-inv-comp-fst_apply
-
-      pub prod_mk-snd : (x : (F.obj a).carrier) (y : (G.obj a).carrier)
-          → let instance iG = binary_product_iso-has_binary_product F G in
-            ⟦ (⇓ (Root.prod-snd (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) {X = F} {Y = G})).app a ⟧ (prod_mk x y) ≡ y
-      unfolding prod_mk
-      prod_mk-snd x y = simp binary_product_iso-inv-comp-snd_apply
-
-      pub prod_ext : (z w : ((prod F G).obj a).carrier) (h1 : z.0 ≡ w.0) (h2 : z.1 ≡ w.1) → z ≡ w
-      prod_ext z w h1 h2 = Prod.ext ⦃cα = (F.obj a).coded⦄ ⦃cβ = (G.obj a).coded⦄ h1 h2
-
-      pub prod_ext_iff : {z w : ((prod F G).obj a).carrier} → z ≡ w ↔ z.0 ≡ w.0 × z.1 ≡ w.1
-      prod_ext_iff {z} {w} = (λ e. (ap (λ p. p.0) e, ap (λ p. p.1) e), λ h. prod_ext z w h.0 h.1)
-
-    mod _ {μ} (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) (a : C) where
-      -- `(F ⨯⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a` is in bijection with the product of `F.obj a` and
-      -- `G.obj a`.
-      unfoldable pub binary_product_equiv :
-          ((◌⨯⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) G ⦃bpXY = binary_product_iso-has_binary_product F G⦄).obj
-            a).carrier
-          ≃ (F.obj a).carrier × (G.obj a).carrier
-      unfolding prod_mk
-      binary_product_equiv =
-          let instance i = univ_le_of_max {0, μ} in
-          let instance ca = (F.obj a).coded in
-          let instance ca' = (G.obj a).coded in
-          Equiv.mk
-            ⦃cα = ((◌⨯⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U ⌝) G
-                ⦃bpXY = recode (functor_category_has_limit (Limits.pair (𝒞 ⥤ᶜ ⌜ U ⌝) F G))⦄).obj
-              a).coded⦄
-            (λ z. ⟦ (⇓ (binary_product_iso F G).hom).app a ⟧ z) (λ z. prod_mk z.0 z.1)
-            (in_all λ x. in_eq (
-              Iso.hom-inv-id-app_apply (binary_product_iso F G) a
-                ⦃cF₂ = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃f = _⦄
-                ⦃conDF₂ = TypeCat.Fun.concrete_category⦄ x))
-            (in_all λ _. in_eq (
-              simp (Prod.mk-eta ⦃cα = (F.obj a).coded⦄ ⦃cβ = (G.obj a).coded⦄,
-                Iso.inv-hom-id-app_apply {G = prod F G} _ _
-                  ⦃cF₂ = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃f = _⦄
-                  ⦃conDF₂ = TypeCat.Fun.concrete_category⦄ _)))
-
-      pub binary_product_equiv_apply :
-          (z : ((◌⨯⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) G ⦃bpXY = _⦄).obj a).carrier)
-          → let instance ca = (F.obj a).coded in
-            let instance ca' = (G.obj a).coded in
-            let instance iG = binary_product_iso-has_binary_product F G in
-            let instance ca'' = ((F ⨯⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a).coded in
-            ⟦ binary_product_equiv ⟧ z ≡ ((⟦ (⇓ (binary_product_iso F G).hom).app a ⟧ z).0,
-              (⟦ (⇓ (binary_product_iso F G).hom).app a ⟧ z).1)
-      unfolding DFunLike.coe binary_product_equiv
-      binary_product_equiv_apply z = refl
-
-      pub binary_product_equiv_symm_apply : (z : (F.obj a).carrier × (G.obj a).carrier)
-          → let instance ca = (F.obj a).coded in
-            let instance ca' = (G.obj a).coded in
-            let instance iG = binary_product_iso-has_binary_product F G in
-            let instance ca'' = ((F ⨯⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a).coded in
-            ⟦ Equiv.symm binary_product_equiv ⟧ z ≡ prod_mk z.0 z.1
-      unfolding DFunLike.coe binary_product_equiv
-      binary_product_equiv_symm_apply z = refl
-
-      pub prod_ext' :
-          (z w : ((◌⨯⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) G ⦃bpXY = _⦄).obj a).carrier)
-          (h1 : let instance i = univ_le_of_max {0, μ} in
-            ⟦ (⇓ (
-                  Root.prod-fst
-                    (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-                    {X = F}
-                    {Y = G}
-                    ⦃bpXY = recode (functor_category_has_limit
-                        (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G))⦄)).app
-                a ⟧
-              z
-            ≡ ⟦ (⇓ (
-                    Root.prod-fst
-                      (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-                      {X = F}
-                      {Y = G}
-                      ⦃bpXY = recode (functor_category_has_limit
-                          (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G))⦄)).app
-                  a ⟧
-                w)
-          (h2 : let instance i = univ_le_of_max {0, μ} in
-            ⟦ (⇓ (
-                  Root.prod-snd
-                    (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-                    {X = F}
-                    {Y = G}
-                    ⦃bpXY = recode (functor_category_has_limit
-                        (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G))⦄)).app
-                a ⟧
-              z
-            ≡ ⟦ (⇓ (
-                    Root.prod-snd
-                      (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-                      {X = F}
-                      {Y = G}
-                      ⦃bpXY = recode (functor_category_has_limit
-                          (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G))⦄)).app
-                  a ⟧
-                w)
-          → z ≡ w
-      unfolding DFunLike.coe binary_product_iso binary_product_limit prod-lift
-          IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso
-          limit-iso_limit_cone
-      prod_ext' z w h1 h2 =
-          let instance i = univ_le_of_max {0, μ} in
-          let instance ca = (F.obj a).coded in
-          let instance ca' = (G.obj a).coded in
-          let instance cz =
-            ((◌⨯⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U ⌝) G
-                ⦃bpXY = recode (functor_category_has_limit (Limits.pair (𝒞 ⥤ᶜ ⌜ U ⌝) F G))⦄).obj
-              a).coded in
-          Injective.unfold (Equiv.injective binary_product_equiv) z w (
-            binary_product_equiv_apply z
-            ∙ ap₂ (λ p q. (p, q)) h1 h2
-            ∙ sym (binary_product_equiv_apply w))
-
-    pub prod_ext'_iff {μ} :
-        {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} {a : C}
-        {z w : ((◌⨯⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) G ⦃bpXY = _⦄).obj a).carrier}
-        → let instance i = univ_le_of_max {0, μ} in
-          z ≡ w
-          ↔ ⟦ (⇓ (
-                    Root.prod-fst
-                      (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-                      {X = F}
-                      {Y = G}
-                      ⦃bpXY = recode (functor_category_has_limit
-                          (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G))⦄)).app
-                  a ⟧
-                z
-              ≡ ⟦ (⇓ (
-                      Root.prod-fst
-                        (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-                        {X = F}
-                        {Y = G}
-                        ⦃bpXY = recode (functor_category_has_limit
-                            (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G))⦄)).app
-                    a ⟧
-                  w
-            × ⟦ (⇓ (
-                    Root.prod-snd
-                      (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-                      {X = F}
-                      {Y = G}
-                      ⦃bpXY = recode (functor_category_has_limit
-                          (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G))⦄)).app
-                  a ⟧
-                z
-              ≡ ⟦ (⇓ (
-                      Root.prod-snd
-                        (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-                        {X = F}
-                        {Y = G}
-                        ⦃bpXY = recode (functor_category_has_limit
-                            (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G))⦄)).app
-                    a ⟧
-                  w
-    prod_ext'_iff {F} {G} {a} {z} {w} =
-        (λ e. (grind only e, grind only e), λ h. prod_ext' F G a z w h.0 h.1)
-
-  -- `coprod F G` is the explicit binary coproduct of type-valued functors `F` and `G`.
-  abbrev pub coprod {ℓ κ μ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) → 𝒞 ⥤ ⌜ U {μ} ⌝
-  coprod F G = record {
-    obj = λ a.
-        ⟨◌⟩ ((F.obj a).carrier ⊎ (G.obj a).carrier)
-          ⦃c = Sum.coded ⦃cα = (F.obj a).coded⦄ ⦃cβ = (G.obj a).coded⦄⦄;
-    map = λ X Y f.
-        ↾◌ ⦃cX = Sum.coded ⦃cα = (F.obj X).coded⦄ ⦃cβ = (G.obj X).coded⦄⦄
-          ⦃cY = Sum.coded ⦃cα = (F.obj Y).coded⦄ ⦃cβ = (G.obj Y).coded⦄⦄
-          (Sum.map ⟦ F $₁ f ⟧ ⟦ G $₁ f ⟧);
-    map_id' =
-        unfold CategoryStruct-id in
-        λ x. in_eq (
-          rw (out_eq (F.map_id' x), out_eq (G.map_id' x),
-            types-id (F.obj x).carrier ⦃cX = (F.obj x).coded⦄,
-            types-id (G.obj x).carrier ⦃cX = (G.obj x).coded⦄,
-            Sum.map-id-id ⦃cα = (F.obj x).coded⦄ ⦃cβ = (G.obj x).coded⦄));
-    map_comp' =
-        unfold CategoryStruct-comp in
-        λ X Y Z f g. in_eq (
-          rw (out_eq (F.map_comp' _ _ _ f g), out_eq (G.map_comp' _ _ _ f g),
-              types-comp ⦃cX = (F.obj X).coded⦄ ⦃cY = (F.obj Y).coded⦄ ⦃cZ = (F.obj Z).coded⦄
-                (F $₁ f),
-              types-comp ⦃cX = (G.obj X).coded⦄ ⦃cY = (G.obj Y).coded⦄ ⦃cZ = (G.obj Z).coded⦄
-                (G $₁ f))
-            (ap
-              (↾◌ ⦃cX = Sum.coded ⦃cα = (F.obj X).coded⦄ ⦃cβ = (G.obj X).coded⦄⦄
-                ⦃cY = Sum.coded ⦃cα = (F.obj Z).coded⦄ ⦃cβ = (G.obj Z).coded⦄⦄)
-              (fun_ext λ a. sym (
-                Sum.map-map ⦃cα' = (F.obj Y).coded⦄ ⦃cα'' = (F.obj Z).coded⦄ ⦃cβ' = (G.obj Y).coded⦄
-                  ⦃cβ'' = (G.obj Z).coded⦄ ⦃cα = (F.obj X).coded⦄ ⦃cβ = (G.obj X).coded⦄ _ _ _ _
-                  a))));
-  }
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub coprod-map {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄ (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → let instance cX = (F.obj X).coded in
-          let instance cX' = (G.obj X).coded in
-          let instance cY = (F.obj Y).coded in
-          let instance cY' = (G.obj Y).coded in coprod F G $₁ f ≡ ↾ (Sum.map ⟦ F $₁ f ⟧ ⟦ G $₁ f ⟧)
-    coprod-map F G f = refl
-
-    pub coprod-obj {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄ (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) (a : C)
-        → (coprod F G).obj a
-          ≡ ⟨◌⟩
-              ((F.obj a).carrier ⊎ (G.obj a).carrier)
-              ⦃c = Sum.coded ⦃cα = (F.obj a).coded⦄ ⦃cβ = (G.obj a).coded⦄⦄
-    coprod-obj F G a = refl
-
-    -- The left inclusion of `F` into `coprod F G`.
-    unfoldable pub coprod-inl {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} → F ⟹ coprod ⦃𝒞 = 𝒞⦄ F G
-    coprod-inl 𝒞 {F} {G} =
-        let instance i𝒞 = 𝒞 in
-        record {
-          out = record {
-            app = λ x. ↾◌ ⦃cX = (F.obj x).coded⦄ ⦃cY = ((coprod F G).obj x).coded⦄ Sum.inl-at;
-            naturality' =
-                unfold CategoryStruct-comp DFunLike.coe Sum.map in
-                enc
-                  {P = (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-                    → F $₁ f
-                        ≫ ↾◌ ⦃cX = (F.obj Y).coded⦄ ⦃cY = ((coprod F G).obj Y).coded⦄ Sum.inl-at
-                      ≐ ↾◌ ⦃cX = (F.obj X).coded⦄ ⦃cY = ((coprod F G).obj X).coded⦄ Sum.inl-at
-                        ≫ coprod F G $₁ f}
-                  λ _ _ _. in_refl;
-          };
-        }
-
-    pub coprod-inl-app {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄ {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} (x : C)
-        → (⇓ (coprod-inl 𝒞 {F = F} {G = G})).app x ≡ ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ λ y. Sum.inl-at y
-    unfolding coprod-inl
-    coprod-inl-app x = refl
-
-    -- The right inclusion of `G` into `coprod F G`.
-    unfoldable pub coprod-inr {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} → G ⟹ coprod ⦃𝒞 = 𝒞⦄ F G
-    coprod-inr 𝒞 {F} {G} =
-        let instance i𝒞 = 𝒞 in
-        record {
-          out = record {
-            app = λ x. ↾◌ ⦃cX = (G.obj x).coded⦄ ⦃cY = ((coprod F G).obj x).coded⦄ Sum.inr-at;
-            naturality' =
-                unfold CategoryStruct-comp DFunLike.coe Sum.map in
-                enc
-                  {P = (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-                    → G $₁ f
-                        ≫ ↾◌ ⦃cX = (G.obj Y).coded⦄ ⦃cY = ((coprod F G).obj Y).coded⦄ Sum.inr-at
-                      ≐ ↾◌ ⦃cX = (G.obj X).coded⦄ ⦃cY = ((coprod F G).obj X).coded⦄ Sum.inr-at
-                        ≫ coprod F G $₁ f}
-                  λ _ _ _. in_refl;
-          };
-        }
-
-    pub coprod-inr-app {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄ {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} (x : C)
-        → (⇓ (coprod-inr 𝒞 {F = F} {G = G})).app x ≡ ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ Sum.inr-at
-    unfolding coprod-inr
-    coprod-inr-app x = refl
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {μ} {F F₁ F₂ : 𝒞 ⥤ ⌜ U {μ} ⌝} (τ₁ : F₁ ⟹ F) (τ₂ : F₂ ⟹ F) where
-      -- Given natural transformations `F₁ ⟶ F` and `F₂ ⟶ F`, construct a natural transformation
-      -- `coprod F₁ F₂ ⟶ F`.
-      unfoldable pub coprod-desc : coprod F₁ F₂ ⟹ F
-      coprod-desc = record {
+  mod _ {G : Grothendieckᶜ F ⥤ ℋ}
+      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄ where
+    -- A cocone on a functor `G : Grothendieck F ⥤ ℋ` induces a cocone on the fiberwise colimit
+    -- on `G`.
+    abbrev pub cocone_fiberwise_colimit_of_cocone : (c : Cocone G) → Cocone (fiberwise_colimit G)
+    cocone_fiberwise_colimit_of_cocone c = record {
+      pt = c.pt;
+      ι = record {
         out = record {
-          app = λ a.
-              ↾◌ ⦃cX = ((coprod F₁ F₂).obj a).coded⦄ ⦃cY = (F.obj a).coded⦄
-                (Sum.elim ⟦ (⇓ τ₁).app a ⟧ ⟦ (⇓ τ₂).app a ⟧);
+          app = λ X.
+              let instance iX = HasColimit.ι-comp G X in
+              colimit-desc (Grothendieck.ι F X ⋙ G) (Cocone.whisker (Grothendieck.ι F X) c);
           naturality' =
-              unfold DFunLike.coe Sum.map in
+              unfold CategoryStruct-comp in
               enc
-                {P = (x x' : C) (x'' : x ⟶⟨ 𝒞 ⟩ x')
-                  → coprod F₁ F₂ $₁ x''
-                      ≫ ↾◌ ⦃cX = ((coprod F₁ F₂).obj x').coded⦄ ⦃cY = (F.obj x').coded⦄
-                          (Sum.elim ⟦ (⇓ τ₁).app x' ⟧ ⟦ (⇓ τ₂).app x' ⟧)
-                    ≐ ↾◌ ⦃cX = ((coprod F₁ F₂).obj x).coded⦄ ⦃cY = (F.obj x).coded⦄
-                        (Sum.elim ⟦ (⇓ τ₁).app x ⟧ ⟦ (⇓ τ₂).app x ⟧)
-                      ≫ F $₁ x''}
-                λ x.
-                  let instance cx = ((coprod F₁ F₂).obj x).coded in
-                  let instance cx' = (F.obj x).coded in
-                  let instance cx'' = (F₁.obj x).coded in
-                  let instance cx₃ = (F₂.obj x).coded in
-                  λ x.
-                    let instance cx₄ = (F.obj x).coded in
-                    let instance cx₅ = (F₁.obj x).coded in
-                    let instance cx₆ = (F₂.obj x).coded in
-                    λ _.
-                      let a = TypeCat.Fun.concrete_category-hom_coded in
-                      let b = TypeCat.Fun.concrete_category-carrier_coded in
-                      let c = TypeCat.Fun.concrete_category {μ} in
-                      in_eq (
-                        ConcreteCategory.ext ⦃cFC = a⦄ ⦃cCC = b⦄ ⦃flFC = _⦄ ⦃conCFC = c⦄ (
-                          TypeCat.Fun.ext (fun_ext (elim [
-                            | Sum.inl _ ↦
-                                simp
-                                  (CategoryTheory.comp_apply ⦃cFC = a⦄ ⦃cCC = b⦄ ⦃flFC = _⦄
-                                      ⦃conCFC = c⦄ {X = _},
-                                    NatTrans.naturality_apply ⦃𝒞 = 𝒞⦄ ⦃cFD = a⦄ ⦃cCD = b⦄ ⦃flFD = _⦄
-                                      ⦃conDFD = c⦄ {F = _})
-                            | Sum.inr _ ↦
-                                simp
-                                  (CategoryTheory.comp_apply ⦃cFC = a⦄ ⦃cCC = b⦄ ⦃flFC = _⦄
-                                      ⦃conCFC = c⦄ {X = _},
-                                    NatTrans.naturality_apply ⦃𝒞 = 𝒞⦄ ⦃cFD = a⦄ ⦃cCD = b⦄ ⦃flFD = _⦄
-                                      ⦃conDFD = c⦄ {F = _})
-                          ]))));
+                {P = (x x' : C) (f : x ⟶⟨ 𝒞 ⟩ x')
+                  → fiberwise_colimit G $₁ f
+                      ≫ colimit-desc (Grothendieck.ι F x' ⋙ G) ⦃colF = HasColimit.ι-comp G x'⦄
+                          (Cocone.whisker (Grothendieck.ι F x') c)
+                    ≐ colimit-desc (Grothendieck.ι F x ⋙ G) ⦃colF = HasColimit.ι-comp G x⦄
+                        (Cocone.whisker (Grothendieck.ι F x) c)
+                      ≫ (Functor.const 𝒞 ℋ).obj c.pt $₁ f}
+                λ x x' f.
+                  let instance ix = HasColimit.ι-comp G x in
+                  let instance ix' = HasColimit.ι-comp G x' in
+                  let L = (F $₁ f).out.to_functor in
+                  let α =
+                    Functor.whisker_right (Grothendieck.ι_nat_trans f) G
+                    ≫ (Functor.associator L (Grothendieck.ι F x') G).hom in
+                  let W = Cocone.whisker (Grothendieck.ι F x') c in
+                  in_eq (
+                    colimit-hom_ext λ j.
+                      ap (colimit-ι (Grothendieck.ι F x ⋙ G) j ≫◌) (
+                        Category.assoc (colim_map α) (colimit-pre (Grothendieck.ι F x' ⋙ G) L)
+                          (colimit-desc (Grothendieck.ι F x' ⋙ G) W))
+                      ∙ ι-colim_map_assoc α j (
+                          colimit-pre (Grothendieck.ι F x' ⋙ G) L
+                          ≫ colimit-desc (Grothendieck.ι F x' ⋙ G) W)
+                      ∙ ap (λ h. α.out.app j ≫ colimit-ι (L ⋙ Grothendieck.ι F x' ⋙ G) j ≫ h)
+                          (colimit-pre-desc (Grothendieck.ι F x' ⋙ G) L W)
+                      ∙ ap (α.out.app j ≫◌) (colimit-ι-desc (Cocone.whisker L W) j)
+                      ∙ ap (◌≫ c.ι.out.app ((Grothendieck.ι F x').obj (L.obj j)))
+                          (Category.comp-id (G $₁ (Grothendieck.ι_nat_trans f).out.app j))
+                      ∙ NatTrans.naturality c.ι.out ((Grothendieck.ι_nat_trans f).out.app j)
+                      ∙ sym (
+                          ap (◌≫ (Functor.const 𝒞 ℋ).obj c.pt $₁ f)
+                            (colimit-ι-desc (Cocone.whisker (Grothendieck.ι F x) c) j))
+                      ∙ Category.assoc (colimit-ι (Grothendieck.ι F x ⋙ G) j)
+                          (colimit-desc (Grothendieck.ι F x ⋙ G)
+                            (Cocone.whisker (Grothendieck.ι F x) c))
+                          ((Functor.const 𝒞 ℋ).obj c.pt $₁ f));
         };
-      }
+      };
+    }
 
-      pub coprod-desc-app : (a : C)
-          → (⇓ coprod-desc).app a
-            ≡ ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ (Sum.elim ⟦ (⇓ τ₁).app a ⟧ ⟦ (⇓ τ₂).app a ⟧)
-      unfolding coprod-desc
-      coprod-desc-app a = refl
+    pub cocone_fiberwise_colimit_of_cocone-ι-app : (c : Cocone G) (X : C)
+        → let instance iX = HasColimit.ι-comp G X in
+          (⇓ (cocone_fiberwise_colimit_of_cocone c).ι).app X
+          ≡ colimit-desc (Grothendieck.ι F X ⋙ G) (Cocone.whisker (Grothendieck.ι F X) c)
+    cocone_fiberwise_colimit_of_cocone-ι-app c X = refl
 
-      pub coprod-desc-inl : coprod-inl 𝒞 ≫ coprod-desc ≡ τ₁
-      unfolding CategoryStruct-comp DFunLike.coe coprod-desc coprod-inl Sum.elim
-      coprod-desc-inl = refl
+    pub cocone_fiberwise_colimit_of_cocone-pt :
+        (c : Cocone G) → (cocone_fiberwise_colimit_of_cocone c).pt ≡ c.pt
+    cocone_fiberwise_colimit_of_cocone-pt c = refl
 
-      pub coprod-desc-inr : coprod-inr 𝒞 ≫ coprod-desc ≡ τ₂
-      unfolding CategoryStruct-comp DFunLike.coe coprod-desc coprod-inr Sum.elim
-      coprod-desc-inr = refl
+    pub is_colimit_cocone_fiberwise_colimit_of_cocone-fac :
+        {c : Cocone G} (hc : IsColimit c) (s : Cocone (fiberwise_colimit G)) (c' : C)
+        → (⇓ (cocone_fiberwise_colimit_of_cocone c).ι).app c'
+            ≫ hc.desc (
+                Cocone.mk s.pt (
+                  nat_trans_into_forget_comp_fiberwise_colimit G
+                  ≫ Functor.whisker_left (Grothendieck.forget {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F) s.ι))
+          ≐ (⇓ s.ι).app c'
+    unfolding nat_trans_into_forget_comp_fiberwise_colimit
+    is_colimit_cocone_fiberwise_colimit_of_cocone-fac {c} hc s c' =
+        let instance i = HasColimit.ι-comp G c' in
+        in_eq (
+          colimit-hom_ext λ j.
+            colimit-ι-desc_assoc (Cocone.whisker (Grothendieck.ι F c') c) j _
+            ∙ IsColimit.fac hc _ _
+            ∙ unfold CategoryStruct-comp in refl)
 
-    mod _ {μ} (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) where
-      -- The binary cofan whose point is `coprod F G`.
-      abbrev pub binary_coproduct_cocone : BinaryCofan (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G
-      binary_coproduct_cocone = BinaryCofan.mk (coprod-inl 𝒞 {G = G}) (coprod-inr 𝒞 {F = F})
+    -- If `c` is a colimit cocone on `G : Grothendieck F ⥤ ℋ`, then the induced cocone on the
+    -- fiberwise colimit on `G` is a colimit cocone, too.
+    unfoldable pub is_colimit_cocone_fiberwise_colimit_of_cocone :
+        {c : Cocone G} (hc : IsColimit c) → IsColimit (cocone_fiberwise_colimit_of_cocone c)
+    is_colimit_cocone_fiberwise_colimit_of_cocone {c} hc = record {
+      desc = λ s. hc.desc (co s);
+      fac' = is_colimit_cocone_fiberwise_colimit_of_cocone-fac hc;
+      uniq' =
+          unfold CategoryStruct-comp nat_trans_into_forget_comp_fiberwise_colimit in
+          λ s _ hm. in_eq (
+            IsColimit.hom_ext hc λ X.
+              let this = hm X.base in
+              simp (IsColimit.fac hc (co s)) (
+                simp (← this,
+                  colimit-ι-desc_assoc ⦃colF = HasColimit.ι-comp G X.base⦄
+                    (Cocone.whisker (Grothendieck.ι F X.base) c))));
+    }
+      where
+        co : Cocone (fiberwise_colimit G) → Cocone G
+        co s = record {
+          pt = s.pt;
+          ι =
+              nat_trans_into_forget_comp_fiberwise_colimit G
+              ≫ Functor.whisker_left (Grothendieck.forget F) s.ι;
+        }
 
-      pub binary_coproduct_cocone-pt-map-hom_apply :
-          {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (a : (F.obj X).carrier ⊎ (G.obj X).carrier)
-          → ⟦ binary_coproduct_cocone.pt $₁ f ⟧ a ≡ Sum.map ⟦ F $₁ f ⟧ ⟦ G $₁ f ⟧ a
-      unfolding DFunLike.coe
-      binary_coproduct_cocone-pt-map-hom_apply f a = refl
+  mod _ {G : Grothendieckᶜ F ⥤ ℋ}
+      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄ where
+    pub cocone_of_cocone_fiberwise_colimit-naturality :
+        (c : Cocone (fiberwise_colimit G)) (X Y : Grothendieck {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F)
+        (x : X ⟶⟨ Grothendieckᶜ F ⟩ Y)
+        → G $₁ x
+            ≫ colimit-ι (Grothendieck.ι F Y.base ⋙ G) ⦃colF = HasColimit.ι-comp G Y.base⦄ Y.fiber
+            ≫ (⇓ c.ι).app Y.base
+          ≐ (colimit-ι (Grothendieck.ι F X.base ⋙ G) ⦃colF = HasColimit.ι-comp G X.base⦄ X.fiber
+              ≫ (⇓ c.ι).app X.base)
+            ≫ (Functor.const (Grothendieckᶜ {ℓ₁, ℓ₂, ℓ₃, ℓ₄} F) ℋ).obj c.pt $₁ x
+    cocone_of_cocone_fiberwise_colimit-naturality c X Y x =
+        let instance i = HasColimit.ι-comp G in
+        let b = x.out.base in
+        let φ = x.out.fiber in
+        let I = Grothendieck.ι F Y.base in
+        let E = (⇓ (F $₁ b)).to_functor in
+        let n = (⇓ (Grothendieck.ι_nat_trans {F = F} b)).app X.fiber in
+        let m = I $₁ φ in
+        in_eq (sym (
+          Category.comp-id _
+          ∙ l (sym (Cocone.w c b) ∙ Category.assoc _ _ _)
+          ∙ ι-colim_map_assoc {G = Grothendieck.ι F X.base ⋙ G} _ X.fiber _
+          ∙ l (
+              sym (Category.assoc _ _ _)
+              ∙ r (colimit-ι-pre (I ⋙ G) E X.fiber ∙ sym (colimit-w (I ⋙ G) φ))
+              ∙ Category.assoc _ _ _)
+          ∙ r (
+              NatTrans.comp-app {F = Grothendieck.ι F X.base ⋙ G} {H = E ⋙ I ⋙ G} _ _ X.fiber
+              ∙ Category.comp-id _)
+          ∙ sym (Category.assoc _ _ _)
+          ∙ r (l (Functor.comp-map I G φ) ∙ sym (Functor.map-comp G n m))
+          ∙ sym (r (
+              ap (λ f. G $₁ ⇑ f)
+                (Grothendieck.ext x.out (⇓ (n ≫ m))
+                  (sym (Grothendieck.comp-base n m ∙ Category.comp-id b))
+                  (sym (
+                    Grothendieck.comp-fiber n m
+                    ∙ l' (
+                        ap (λ z. z ≫ (⇓ m).fiber)
+                          (Functor.map-id (⇓ (F $₁ (⇓ m).base)).to_functor _)
+                        ∙ Category.id-comp (⇓ m).fiber)
+                    ∙ t _ _ _ _)))))))
+      where
+        l : {P Q R : H} {f : P ⟶⟨ ℋ ⟩ Q} {g h : Q ⟶⟨ ℋ ⟩ R} → g ≡ h → f ≫ g ≡ f ≫ h
+        l {f} = ap λ z. f ≫ z
 
-      pub binary_coproduct_cocone-ι-app : (x : Discrete WalkingPair)
-          → (⇓ binary_coproduct_cocone.ι).app x
-            ≡ elim x.as'
-                as (λ j. (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G).obj (Discrete.mk j) ⟹ coprod F G) [
-                  | WalkingPair.left ↦ coprod-inl 𝒞
-                  | WalkingPair.right ↦ coprod-inr 𝒞
-                ]
-      binary_coproduct_cocone-ι-app x = refl
+        r : {P Q R : H} {f g : P ⟶⟨ ℋ ⟩ Q} {h : Q ⟶⟨ ℋ ⟩ R} → f ≡ g → f ≫ h ≡ g ≫ h
+        r {h} = ap λ z. z ≫ h
 
-      pub binary_coproduct_cocone-pt-obj : (a : C)
-          → binary_coproduct_cocone.pt.obj a
-            ≡ ⟨ ((F.obj a).carrier ⊎ (G.obj a).carrier) ⟩
-                ⦃c = Sum.coded ⦃cα = (F.obj a).coded⦄ ⦃cβ = (G.obj a).coded⦄⦄
-      binary_coproduct_cocone-pt-obj a = refl
+        l' :
+            {c₀ : C} {P Q R : ↥ᴮ (F.obj c₀)} {f : P ⟶⟨ Cat.str (F.obj c₀) ⟩ Q}
+            {g h : Q ⟶⟨ Cat.str (F.obj c₀) ⟩ R}
+            → g ≡ h
+            → f ≫ g ≡ f ≫ h
+        l' {f} = ap λ z. f ≫ z
 
-      pub binary_coproduct_colimit-uniq :
-          (x : Cocone (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G)) (x' : (binary_coproduct_cocone).pt ⟹ x.pt)
-          → ((j : Discrete WalkingPair)
-              → (⇓ (binary_coproduct_cocone).ι).app j ≫ x' ≡ (⇓ x.ι).app j)
-          → x' ≐ coprod-desc (BinaryCofan.inl x) (BinaryCofan.inr x)
-      unfolding coprod-desc coprod-inl coprod-inr Sum.elim
-      binary_coproduct_colimit-uniq x _ h = in_eq (NatTrans.ext' (
-            fun_ext λ x'.
-              let instance cx' = (x.pt.obj x').coded in
-              let instance cx'' = (F.obj x').coded in
-              let instance cx₃ = (G.obj x').coded in
-              let a = TypeCat.Fun.concrete_category-hom_coded in
-              let b = TypeCat.Fun.concrete_category-carrier_coded in
-              let c = TypeCat.Fun.concrete_category in
-              ConcreteCategory.ext ⦃cFC = a⦄ ⦃cCC = b⦄ ⦃flFC = _⦄ ⦃conCFC = c⦄ (
-                TypeCat.Fun.ext (fun_ext (elim [
-                  | Sum.inl _ ↦
-                      simp
-                        (TypeCat.Fun.to_fun_apply
-                            {X = ((binary_coproduct_cocone).pt.obj x').carrier}
-                            {Y = (x.pt.obj x').carrier},
-                          ← h, NatTrans.comp-app,
-                          CategoryTheory.comp_apply ⦃cFC = a⦄ ⦃cCC = b⦄ ⦃flFC = _⦄ ⦃conCFC = c⦄
-                            {X = _},
-                          TypeCat.of_hom_apply)
-                  | Sum.inr _ ↦
-                      simp
-                        (TypeCat.Fun.to_fun_apply
-                            {X = ((binary_coproduct_cocone).pt.obj x').carrier}
-                            {Y = (x.pt.obj x').carrier},
-                          ← h, NatTrans.comp-app,
-                          CategoryTheory.comp_apply ⦃cFC = a⦄ ⦃cCC = b⦄ ⦃flFC = _⦄ ⦃conCFC = c⦄
-                            {X = _},
-                          TypeCat.of_hom_apply)
-                ])))))
+        t :
+            {c₀ : C} {A B E Z : ↥ᴮ (F.obj c₀)} (p : A ≐ E) (q : A ≐ B) (r : B ≐ E)
+            (f : E ⟶⟨ Cat.str (F.obj c₀) ⟩ Z)
+            → eq_to_hom ((Cat.str (F.obj c₀)) ˢᵗ) q ≫ eq_to_hom ((Cat.str (F.obj c₀)) ˢᵗ) r ≫ f
+              ≡ eq_to_hom ((Cat.str (F.obj c₀)) ˢᵗ) p ≫ f
+        t p q r f = eq_to_hom_trans_assoc q r f
 
-      -- `coprod F G` is a colimit cocone.
-      unfoldable pub binary_coproduct_colimit : IsColimit binary_coproduct_cocone
-      unfolding CategoryStruct-comp DFunLike.coe coprod-desc coprod-inl coprod-inr Sum.elim
-      binary_coproduct_colimit = record {
-        desc = λ s. coprod-desc (BinaryCofan.inl s) (BinaryCofan.inr s);
-        fac' = λ s j. in_eq (fac s j);
-        uniq' = binary_coproduct_colimit-uniq;
-      }
-        where
-          fac : (s : Cocone (Limits.pair (𝒞 ⥤ᶜ ⌜ U ⌝) F G)) (j : Discrete WalkingPair)
-              → (⇓ (binary_coproduct_cocone).ι).app j
-                  ≫ coprod-desc (BinaryCofan.inl s) (BinaryCofan.inr s)
-                ≡ (⇓ s.ι).app j
-          fac s record { as' = WalkingPair.left } = refl
-          fac s record { as' = WalkingPair.right } = refl
+    -- For a functor `G : Grothendieck F ⥤ ℋ`, every cocone over `fiberwise_colimit G` induces a
+    -- cocone over `G` itself.
+    abbrev pub cocone_of_cocone_fiberwise_colimit : (c : Cocone (fiberwise_colimit G)) → Cocone G
+    cocone_of_cocone_fiberwise_colimit c = record {
+      pt = c.pt;
+      ι = ⇑ (record {
+        app = λ X.
+            let instance iX : HasColimit (Grothendieck.ι F X.base ⋙ G) =
+              HasColimit.ι-comp G X.base in
+            colimit-ι (Grothendieck.ι F X.base ⋙ G) X.fiber ≫ (⇓ c.ι).app X.base;
+        naturality' = enc (cocone_of_cocone_fiberwise_colimit-naturality c);
+      });
+    }
 
-      pub binary_coproduct_colimit-desc : (s : BinaryCofan (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G)
-          → binary_coproduct_colimit.desc s ≡ coprod-desc (BinaryCofan.inl s) (BinaryCofan.inr s)
-      unfolding binary_coproduct_colimit
-      binary_coproduct_colimit-desc s = refl
+    pub cocone_of_cocone_fiberwise_colimit-ι-app :
+        (c : Cocone (fiberwise_colimit G)) (X : Grothendieck F)
+        → (⇓ (cocone_of_cocone_fiberwise_colimit c).ι).app X
+          ≡ colimit-ι (Grothendieck.ι F X.base ⋙ G) ⦃colF = _⦄ X.fiber ≫ (⇓ c.ι).app X.base
+    cocone_of_cocone_fiberwise_colimit-ι-app c X = refl
 
-      -- `coprod F G` is a binary coproduct for `F` and `G`.
-      abbrev pub binary_coproduct_colimit_cocone : ColimitCocone (Limits.pair (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G)
-      binary_coproduct_colimit_cocone = record {
-        cocone = binary_coproduct_cocone;
-        is_colimit = binary_coproduct_colimit;
-      }
+    pub cocone_of_cocone_fiberwise_colimit-pt :
+        (c : Cocone (fiberwise_colimit G)) → (cocone_of_cocone_fiberwise_colimit c).pt ≡ c.pt
+    cocone_of_cocone_fiberwise_colimit-pt c = refl
 
-      pub binary_coproduct_iso-has_binary_coproduct : HasBinaryCoproduct (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) F G
-      binary_coproduct_iso-has_binary_coproduct =
-          let instance i = univ_le_of_max {0, μ} in
-          recode (functor_category_has_colimit (Limits.pair (𝒞 ⥤ᶜ ⌜ U ⌝) F G))
+    pub is_colimit_cocone_of_fiberwise_cocone-naturality : (s : Cocone G) (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → fiberwise_colimit G $₁ f
+            ≫ colimit-desc
+                (Grothendieck.ι F Y ⋙ G)
+                ⦃colF = HasColimit.ι-comp G Y⦄
+                (Cocone.whisker (Grothendieck.ι F Y) s)
+          ≐ colimit-desc
+              (Grothendieck.ι F X ⋙ G)
+              ⦃colF = HasColimit.ι-comp G X⦄
+              (Cocone.whisker (Grothendieck.ι F X) s)
+            ≫ (Functor.const 𝒞 ℋ).obj s.pt $₁ f
+    is_colimit_cocone_of_fiberwise_cocone-naturality s X Y f =
+        let instance iX = HasColimit.ι-comp G X in
+        let instance iY = HasColimit.ι-comp G Y in
+        -- the transformation that fiberwise_colimit G $₁ f is built from
+        let α : Grothendieck.ι F X ⋙ G ⟹ (⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G =
+          Functor.whisker_right (Grothendieck.ι_nat_trans {ℓ₁, ℓ₂, ℓ₃, ℓ₄} f) G
+          ≫ (Functor.associator (⇓ (F $₁ f)).to_functor (Grothendieck.ι F Y) G).hom in
+        in_eq (
+          colimit-hom_ext {F = Grothendieck.ι F X ⋙ G} λ d.
+            ap (colimit-ι (Grothendieck.ι F X ⋙ G) d ≫◌) (
+              Category.assoc _ _ _
+              ∙ ap (colim_map α ≫◌) (
+                  colimit-pre-desc (Grothendieck.ι F Y ⋙ G) (⇓ (F $₁ f)).to_functor
+                    ⦃colEF = colFG X Y f⦄ (Cocone.whisker (Grothendieck.ι F Y) s))
+              ∙ colimit-map-desc ⦃colF = colFG X Y f⦄
+                  (Cocone.whisker (⇓ (F $₁ f)).to_functor (Cocone.whisker (Grothendieck.ι F Y) s))
+                  α)
+            ∙ colimit-ι-desc {F = Grothendieck.ι F X ⋙ G} _ d
+            ∙ sym (
+                sym (Category.assoc (colimit-ι (Grothendieck.ι F X ⋙ G) d) _ _)
+                ∙ ap (◌≫ 𝟙⟨ ℋ ⟩ s.pt) (colimit-ι-desc (Cocone.whisker (Grothendieck.ι F X) s) d)
+                ∙ sym (
+                    rw (NatTrans.comp-app, NatTrans.comp-app, Category.assoc, Category.id-comp,
+                        NatTrans.naturality (⇓ s.ι))
+                      refl)))
 
-      -- The categorical binary coproduct of type-valued functors is `coprod F G`.
-      unfoldable pub binary_coproduct_iso :
-          ◌⨿⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) G ⦃bcXY = binary_coproduct_iso-has_binary_coproduct⦄
-          ≅ᶠ coprod F G
-      binary_coproduct_iso =
-          let instance i = univ_le_of_max {0, μ} in
-          colimit-iso_colimit_cocone binary_coproduct_colimit_cocone
+    -- If a cocone `c` over a functor `G : Grothendieck F ⥤ ℋ` is a colimit, then the induced cocone
+    -- `cocone_of_cocone_fiberwise_colimit c`
+    unfoldable pub is_colimit_cocone_of_fiberwise_cocone :
+        {c : Cocone (fiberwise_colimit G)} (hc : IsColimit c)
+        → IsColimit (cocone_of_cocone_fiberwise_colimit c)
+    is_colimit_cocone_of_fiberwise_cocone {c} hc = record {
+      desc = λ s. hc.desc (record {
+        pt = s.pt;
+        ι = ⇑ (record {
+          app = λ X.
+              let instance iX = HasColimit.ι-comp G X in
+              colimit-desc (Grothendieck.ι F X ⋙ G) (Cocone.whisker (Grothendieck.ι F X) s);
+          naturality' = enc (is_colimit_cocone_of_fiberwise_cocone-naturality s);
+        });
+      });
+      fac' = λ s j. in_eq (
+          Category.assoc _ _ _
+          ∙ ap
+              (colimit-ι (Grothendieck.ι F j.base ⋙ G) ⦃colF = HasColimit.ι-comp G j.base⦄ j.fiber
+                ≫◌)
+              (IsColimit.fac hc _ j.base)
+          ∙ colimit-ι-desc ⦃colF = HasColimit.ι-comp G j.base⦄ _ j.fiber);
+      uniq' = λ s m hm. in_eq (
+          IsColimit.hom_ext hc λ X.
+            let instance i = HasColimit.ι-comp G X in
+            colimit-hom_ext {F = Grothendieck.ι F X ⋙ G} (λ d.
+              sym (Category.assoc _ _ m)
+              ∙ hm (record { base = X; fiber = d })
+              ∙ sym (colimit-ι-desc (Cocone.whisker (Grothendieck.ι F X) s) d))
+            ∙ sym (IsColimit.fac hc _ X));
+    }
 
-      pub inl-comp-binary_coproduct_iso-hom :
-          let instance iG = binary_coproduct_iso-has_binary_coproduct in
-          Root.coprod-inl (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) ≫ binary_coproduct_iso.hom ≡ coprod-inl 𝒞
-      unfolding binary_coproduct_iso
-      inl-comp-binary_coproduct_iso-hom =
-          colimit-iso_colimit_cocone-ι-hom ⦃colF = _⦄ binary_coproduct_colimit_cocone
-            (Discrete.mk WalkingPair.left)
+pub mod HasColimit where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅}
+      ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} where
+    pub fiberwise_colimit :
+        (G : Grothendieckᶜ F ⥤ ℋ)
+        ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄
+        ⦃colG : HasColimit G⦄
+        → HasColimit (Up.Grothendieck.fiberwise_colimit G)
+    fiberwise_colimit G = HasColimit.mk' (Nonempty.intro (record {
+      cocone = _;
+      is_colimit = is_colimit_cocone_fiberwise_colimit_of_cocone (colimit-is_colimit G);
+    }))
 
-      pub inl-comp-binary_coproduct_iso-hom_apply : (a : C) (x : (F.obj a).carrier)
-          → let instance iG = binary_coproduct_iso-has_binary_coproduct in
-            ⟦ (⇓ binary_coproduct_iso.hom).app a ⟧
-              (⟦ (⇓ (Root.coprod-inl (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) {X = F} {Y = G})).app a ⟧ x)
-            ≡ Sum.inl x
-      unfolding coprod-inl
-      inl-comp-binary_coproduct_iso-hom_apply a x =
-          unfold CategoryStruct-comp DFunLike.coe in
-          ConcreteCategory.congr_hom ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄
-            (congr_app (ap ⇓ inl-comp-binary_coproduct_iso-hom) a) x
+  -- We can infer that a functor `G : Grothendieck F ⥤ ℋ`, with `F : 𝒞 ⥤ Cat`, has a colimit from
+  -- the fact that each of its fibers has a colimit and that these fiberwise colimits, as a functor
+  -- `𝒞 ⥤ ℋ` have a colimit.
+  pub of_HasColimit-fiberwise_colimit_of_HasColimit {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
+      ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} (G : Grothendieckᶜ F ⥤ ℋ)
+      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄
+      ⦃colG : HasColimit (Up.Grothendieck.fiberwise_colimit G)⦄
+      → HasColimit G
+  of_HasColimit-fiberwise_colimit_of_HasColimit G = mk' (Nonempty.intro (record {
+    cocone = _;
+    is_colimit = is_colimit_cocone_of_fiberwise_cocone (colimit-is_colimit
+          (Up.Grothendieck.fiberwise_colimit G));
+  }))
 
-      pub inr-comp-binary_coproduct_iso-hom :
-          let instance iG = binary_coproduct_iso-has_binary_coproduct in
-          Root.coprod-inr (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) ≫ binary_coproduct_iso.hom ≡ coprod-inr 𝒞
-      unfolding binary_coproduct_iso
-      inr-comp-binary_coproduct_iso-hom =
-          colimit-iso_colimit_cocone-ι-hom ⦃colF = _⦄ binary_coproduct_colimit_cocone
-            (Discrete.mk WalkingPair.right)
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅}
+    ⦃cH : Coded H⦄ ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ where
+  mod _ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}} (G : Grothendieckᶜ F ⥤ ℋ)
+      ⦃colFG : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → HasColimit ((⇓ (F $₁ f)).to_functor ⋙ Grothendieck.ι F Y ⋙ G)⦄
+      ⦃colG : HasColimit (fiberwise_colimit G)⦄ where
+    -- For every functor `G` on the Grothendieck construction `Grothendieck F`, if `G` has a colimit
+    -- and every fiber of `G` has a colimit, then taking this colimit is isomorphic to first taking
+    -- the fiberwise colimit and then the colimit of the resulting functor.
+    unfoldable pub colimit_fiberwise_colimit_iso :
+        colimit (fiberwise_colimit G)
+        ≅⟨ ℋ ⟩ colimit G ⦃colF = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G⦄
+    colimit_fiberwise_colimit_iso =
+        let instance icolG = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
+        IsColimit.cocone_point_unique_up_to_iso (colimit-is_colimit (fiberwise_colimit G))
+          (is_colimit_cocone_fiberwise_colimit_of_cocone (colimit-is_colimit G))
 
-      pub inr-comp-binary_coproduct_iso-hom_apply : (a : C) (x : (G.obj a).carrier)
-          → let instance iG = binary_coproduct_iso-has_binary_coproduct in
-            ⟦ (⇓ binary_coproduct_iso.hom).app a ⟧
-              (⟦ (⇓ (Root.coprod-inr (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) {X = F} {Y = G})).app a ⟧ x)
-            ≡ Sum.inr x
-      unfolding coprod-inr
-      inr-comp-binary_coproduct_iso-hom_apply a x =
-          unfold CategoryStruct-comp DFunLike.coe in
-          ConcreteCategory.congr_hom ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-            ⦃conCFC = TypeCat.Fun.concrete_category⦄
-            (congr_app (ap ⇓ inr-comp-binary_coproduct_iso-hom) a) x
+    pub ι-colimit_fiberwise_colimit_iso-hom : (X : C) (d : ↥ᴮ (F.obj X))
+        → let instance i = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
+          let instance iX = HasColimit.ι-comp G X in
+          colimit-ι (Grothendieck.ι F X ⋙ G) d
+            ≫ colimit-ι (fiberwise_colimit G) X
+            ≫ colimit_fiberwise_colimit_iso.hom
+          ≡ colimit-ι G (record { base = X; fiber = d })
+    unfolding colimit_fiberwise_colimit_iso
+    ι-colimit_fiberwise_colimit_iso-hom X d =
+        ap (colimit-ι (Grothendieck.ι F X ⋙ G) ⦃colF = _⦄ d ≫◌)
+          (colimit-comp-cocone_point_unique_up_to_iso-hom {F = fiberwise_colimit G} _ X)
+        ∙ colimit-ι-desc {F = Grothendieck.ι F X ⋙ G} ⦃colF = _⦄ _ d
 
-      pub inl-comp-binary_coproduct_iso-inv :
-          let instance iG = binary_coproduct_iso-has_binary_coproduct in
-          coprod-inl 𝒞 ≫ binary_coproduct_iso.inv ≡ Root.coprod-inl (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-      unfolding CategoryStruct-comp DFunLike.coe binary_coproduct_colimit binary_coproduct_iso
-          coprod-desc coprod-inl IsColimit.cocone_point_unique_up_to_iso
-          IsColimit.desc_cocone_morphism IsColimit.unique_up_to_iso Sum.elim
-          colimit-iso_colimit_cocone
-      inl-comp-binary_coproduct_iso-inv = refl
+    pub ι-colimit_fiberwise_colimit_iso-hom_assoc :
+        (X : C) (d : ↥ᴮ (F.obj X)) {Z : H} (h : colimit G ⦃colF = _⦄ ⟶⟨ ℋ ⟩ Z)
+        → let instance i = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
+          let instance iX = HasColimit.ι-comp G X in
+          colimit-ι (Grothendieck.ι F X ⋙ G) d
+            ≫ colimit-ι (fiberwise_colimit G) X
+            ≫ colimit_fiberwise_colimit_iso.hom
+            ≫ h
+          ≡ colimit-ι G (record { base = X; fiber = d }) ≫ h
+    ι-colimit_fiberwise_colimit_iso-hom_assoc X d h =
+        rw (← Category.assoc, ← Category.assoc)
+          (Reassoc.eq-whisker' (rw Category.assoc (ι-colimit_fiberwise_colimit_iso-hom X d)) h)
 
-      pub inl-comp-binary_coproduct_iso-inv_apply : (a : C) (x : (F.obj a).carrier)
-          → let instance iG = binary_coproduct_iso-has_binary_coproduct in
-            ⟦ (⇓ binary_coproduct_iso.inv).app a ⟧ (Sum.inl x)
-            ≡ ⟦ (⇓ (Root.coprod-inl (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) {X = F} {Y = G})).app a ⟧ x
-      unfolding DFunLike.coe binary_coproduct_colimit binary_coproduct_iso coprod-desc
-          IsColimit.cocone_point_unique_up_to_iso IsColimit.desc_cocone_morphism
-          IsColimit.unique_up_to_iso Sum.elim colimit-iso_colimit_cocone
-      inl-comp-binary_coproduct_iso-inv_apply a x = refl
+    pub ι-colimit_fiberwise_colimit_iso-inv : (X : Grothendieck F)
+        → let instance i = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
+          let instance iX = HasColimit.ι-comp G X.base in
+          colimit-ι G X ≫ colimit_fiberwise_colimit_iso.inv
+          ≡ colimit-ι (Grothendieck.ι F X.base ⋙ G) X.fiber ≫ colimit-ι (fiberwise_colimit G) X.base
+    ι-colimit_fiberwise_colimit_iso-inv X =
+        (Iso.comp-inv-eq colimit_fiberwise_colimit_iso).1
+          (sym (Category.assoc _ _ _ ∙ ι-colimit_fiberwise_colimit_iso-hom X.base X.fiber))
 
-      pub inr-comp-binary_coproduct_iso-inv :
-          let instance iG = binary_coproduct_iso-has_binary_coproduct in
-          coprod-inr 𝒞 ≫ binary_coproduct_iso.inv ≡ Root.coprod-inr (𝒞 ⥤ᶜ ⌜ U {μ} ⌝)
-      unfolding CategoryStruct-comp DFunLike.coe binary_coproduct_colimit binary_coproduct_iso
-          coprod-desc coprod-inr IsColimit.cocone_point_unique_up_to_iso
-          IsColimit.desc_cocone_morphism IsColimit.unique_up_to_iso Sum.elim
-          colimit-iso_colimit_cocone
-      inr-comp-binary_coproduct_iso-inv = refl
+    pub ι-colimit_fiberwise_colimit_iso-inv_assoc :
+        (X : Grothendieck F) {Z : H} (h : colimit (fiberwise_colimit G) ⟶⟨ ℋ ⟩ Z)
+        → let instance i = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G in
+          let instance iX = HasColimit.ι-comp G X.base in
+          colimit-ι G X ≫ colimit_fiberwise_colimit_iso.inv ≫ h
+          ≡ colimit-ι (Grothendieck.ι F X.base ⋙ G) X.fiber
+            ≫ colimit-ι (fiberwise_colimit G) X.base
+            ≫ h
+    ι-colimit_fiberwise_colimit_iso-inv_assoc X h =
+        rw (← Category.assoc, ← Category.assoc)
+          (Reassoc.eq-whisker' (ι-colimit_fiberwise_colimit_iso-inv X) h)
 
-      pub inr-comp-binary_coproduct_iso-inv_apply : (a : C) (x : (G.obj a).carrier)
-          → let instance iG = binary_coproduct_iso-has_binary_coproduct in
-            ⟦ (⇓ binary_coproduct_iso.inv).app a ⟧ (Sum.inr x)
-            ≡ ⟦ (⇓ (Root.coprod-inr (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) {X = F} {Y = G})).app a ⟧ x
-      unfolding DFunLike.coe binary_coproduct_colimit binary_coproduct_iso coprod-desc
-          IsColimit.cocone_point_unique_up_to_iso IsColimit.desc_cocone_morphism
-          IsColimit.unique_up_to_iso Sum.elim colimit-iso_colimit_cocone
-      inr-comp-binary_coproduct_iso-inv_apply a x = refl
+  instance pub has_colimits_of_shape_grothendieck :
+      ⦃cosCH : HasColimitsOfShape 𝒞 ℋ⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
+      ⦃cosFH : (X : C) → HasColimitsOfShape (Cat.str (F.obj X)) ℋ⦄
+      → HasColimitsOfShape (Grothendieckᶜ F) ℋ
+  has_colimits_of_shape_grothendieck =
+      HasColimitsOfShape.mk λ G. HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit G
 
-    -- Construct an element of `(F ⨿⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a` from an element of `F.obj a`
-    abbrev pub coprod_inl {μ} : {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} {a : C} (x : (F.obj a).carrier)
-        → (((F ⨿⟨ (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) ⟩ G) ⦃bcXY = binary_coproduct_iso-has_binary_coproduct F G⦄).obj
-            a).carrier
-    coprod_inl {F} {G} {a} x = ⟦ (⇓ (binary_coproduct_iso F G).inv).app a ⟧ (Sum.inl x)
+mod _ {ℓ₁} {C : Type ℓ₁} ⦃cC : Coded C⦄ where
+  -- The isomorphism `colimit_fiberwise_colimit_iso` induces an isomorphism of functors
+  -- `(𝒥 ⥤ 𝒞) ⥤ 𝒞` between `fiberwise_colim F H ⋙ colim` and `colim`.
+  unfoldable pub fiberwise_colim_comp_colim_iso {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      (𝒞 : Category {ℓ₁, ℓ₂} C) {H : Type ℓ₅} ⦃cH : Coded H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
+      (ℋ : Category {ℓ₅, ℓ₆} H) ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄
+      ⦃cosCH : HasColimitsOfShape 𝒞 ℋ⦄
+      → let instance i𝒞 = 𝒞 in fiberwise_colim F ℋ ⋙ colim 𝒞 ℋ ≅ᶠ colim (Grothendieckᶜ F) ℋ
+  fiberwise_colim_comp_colim_iso 𝒞 ⦃cH⦄ {F} ℋ =
+      let instance i𝒞 = 𝒞 in
+      let instance iℋ = ℋ in
+      NatIso.of_components (λ G. colimit_fiberwise_colimit_iso G)
+        λ X Y x. in_eq (
+          colimit-hom_ext {F = (fiberwise_colim F ℋ).obj X} λ j.
+            let instance i = HasColimit.ι-comp X j in
+            colimit-hom_ext ⦃𝒥 = Cat.str (F.obj j)⦄ {F = Grothendieck.ι F j ⋙ X} λ d.
+              ap (colimit-ι (Grothendieck.ι F j ⋙ X) d ≫◌) (
+                ι-colim_map_assoc ⦃cJ = cC⦄
+                  ⦃colG = has_colimit_of_has_colimits_of_shape ((fiberwise_colim F ℋ).obj X)⦄
+                  ((fiberwise_colim F ℋ) $₁ x) j _)
+              ∙ ι-colim_map_assoc ⦃cJ = Bundled.α-coded⦄ ⦃𝒥 = Cat.str (F.obj j)⦄
+                  {G = Grothendieck.ι F j ⋙ X} _ d _
+              ∙ ap (x.out.app ((Grothendieck.ι F j).obj d) ≫◌)
+                  (ι-colimit_fiberwise_colimit_iso-hom Y j d)
+              ∙ sym (
+                  ι-colimit_fiberwise_colimit_iso-hom_assoc X j d _
+                  ∙ ι-colim_map ⦃colF = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit Y⦄
+                      ⦃colG = HasColimit.of_HasColimit-fiberwise_colimit_of_HasColimit X⦄ x _))
 
-    -- Construct an element of `(F ⨿⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a` from an element of `G.obj a`
-    abbrev pub coprod_inr {μ} : {F G : 𝒞 ⥤ ⌜ U {μ} ⌝} {a : C} (x : (G.obj a).carrier)
-        → (((F ⨿⟨ (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) ⟩ G) ⦃bcXY = binary_coproduct_iso-has_binary_coproduct F G⦄).obj
-            a).carrier
-    coprod_inr {F} {G} {a} x = ⟦ (⇓ (binary_coproduct_iso F G).inv).app a ⟧ (Sum.inr x)
+  mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
+      ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ ⦃cosCH : HasColimitsOfShape 𝒞 ℋ⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
+      ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ (X : Grothendieckᶜ F ⥤ ℋ) where
+    pub fiberwise_colim_comp_colim_iso-inv-app :
+        (⇓ (fiberwise_colim_comp_colim_iso 𝒞 {F = F} ℋ).inv).app X
+        ≡ (colimit_fiberwise_colimit_iso X).inv
+    unfolding fiberwise_colim_comp_colim_iso
+    fiberwise_colim_comp_colim_iso-inv-app = refl
 
-    -- `(F ⨿⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a` is in bijection with disjoint union of `F.obj a` and
-    -- `G.obj a`.
-    unfoldable pub binary_coproduct_equiv {μ} : (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) (a : C)
-        → ((◌⨿⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) G ⦃bcXY = binary_coproduct_iso-has_binary_coproduct F G⦄).obj
-            a).carrier
-          ≃ (F.obj a).carrier ⊎ (G.obj a).carrier
-    binary_coproduct_equiv F G a =
-        let instance i = univ_le_of_max {0, μ} in
-        let P =
-          ◌⨿⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U ⌝) G
-            ⦃bcXY = recode (functor_category_has_colimit (Limits.pair (𝒞 ⥤ᶜ ⌜ U ⌝) F G))⦄ in
-        Equiv.mk ⦃cα = (P.obj a).coded⦄
-          ⦃cβ = Sum.coded ⦃cα = (F.obj a).coded⦄ ⦃cβ = (G.obj a).coded⦄⦄
-          ⟦ (⇓ (binary_coproduct_iso F G).hom).app a ⟧ ⟦ (⇓ (binary_coproduct_iso F G).inv).app a ⟧
-          (in_all λ x. in_eq (
-            Iso.hom-inv-id-app_apply {F₁ = P} (binary_coproduct_iso F G) a
-              ⦃cF₂ = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃f = _⦄
-              ⦃conDF₂ = TypeCat.Fun.concrete_category⦄ x))
-          (in_all λ x. in_eq (
-            Iso.inv-hom-id-app_apply {F₁ = P} (binary_coproduct_iso F G) a
-              ⦃cF₂ = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃f = _⦄
-              ⦃conDF₂ = TypeCat.Fun.concrete_category⦄ x))
+    pub fiberwise_colim_comp_colim_iso-hom-app :
+        (⇓ (fiberwise_colim_comp_colim_iso 𝒞 {F = F} ℋ).hom).app X
+        ≡ (colimit_fiberwise_colimit_iso X).hom
+    unfolding fiberwise_colim_comp_colim_iso
+    fiberwise_colim_comp_colim_iso-hom-app = refl
 
-    pub binary_coproduct_equiv_apply {μ} :
-        (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) (a : C) (z : ((◌⨿⟨◌⟩◌ F (𝒞 ⥤ᶜ ⌜ U {μ} ⌝) G ⦃bcXY = _⦄).obj a).carrier)
-        → let instance ca = (F.obj a).coded in
-          let instance ca' = (G.obj a).coded in
-          let instance iG = binary_coproduct_iso-has_binary_coproduct F G in
-          let instance ca'' = ((F ⨿⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a).coded in
-          ⟦ binary_coproduct_equiv F G a ⟧ z ≡ ⟦ (⇓ (binary_coproduct_iso F G).hom).app a ⟧ z
-    unfolding DFunLike.coe binary_coproduct_equiv
-    binary_coproduct_equiv_apply F G a z = refl
+  -- Composing `fiberwise_colim F H` with the evaluation functor `(evaluation C H).obj c` is
+  -- naturally isomorphic to precomposing the Grothendieck inclusion `Grothendieck.ι` to `colim`.
+  unfoldable pub fiberwise_colim_comp_evaluation_iso {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      (𝒞 : Category {ℓ₁, ℓ₂} C) {H : Type ℓ₅} ⦃cH : Coded H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
+      (ℋ : Category {ℓ₅, ℓ₆} H) ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ (c : C)
+      → let instance i𝒞 = 𝒞 in
+        fiberwise_colim F ℋ ⋙ (evaluation 𝒞 ℋ).obj c
+        ≅ᶠ (Functor.whiskering_left (Cat.str (F.obj c)) (Grothendieckᶜ F) ℋ).obj
+            (Grothendieck.ι F c)
+          ⋙ colim (Cat.str (F.obj c)) ℋ
+  fiberwise_colim_comp_evaluation_iso 𝒞 {F} ℋ ⦃cosFH⦄ c =
+      let instance i𝒞 = 𝒞 in
+      Iso.refl ((Grothendieckᶜ F ⥤ᶜ ℋ) ⥤ᶜ ℋ) (fiberwise_colim F ℋ ⋙ (evaluation 𝒞 ℋ).obj c)
 
-    pub binary_coproduct_equiv_symm_apply {μ} :
-        (F G : 𝒞 ⥤ ⌜ U {μ} ⌝) (a : C) (z : (F.obj a).carrier ⊎ (G.obj a).carrier)
-        → let instance ca = (F.obj a).coded in
-          let instance ca' = (G.obj a).coded in
-          let instance iG = binary_coproduct_iso-has_binary_coproduct F G in
-          let instance ca'' = ((F ⨿⟨ 𝒞 ⥤ᶜ ⌜ U {μ} ⌝ ⟩ G).obj a).coded in
-          ⟦ Equiv.symm (binary_coproduct_equiv F G a) ⟧ z
-          ≡ ⟦ (⇓ (binary_coproduct_iso F G).inv).app a ⟧ z
-    unfolding DFunLike.coe binary_coproduct_equiv
-    binary_coproduct_equiv_symm_apply F G a z = refl
+  mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
+      ⦃ℋ : Category {ℓ₅, ℓ₆} H⦄ {F : 𝒞 ⥤ Cat.category {ℓ₄, ℓ₃}}
+      ⦃cosFH : (c : C) → HasColimitsOfShape (Cat.str (F.obj c)) ℋ⦄ (c : C)
+      (X : Grothendieckᶜ F ⥤ ℋ) where
+    pub fiberwise_colim_comp_evaluation_iso-inv-app :
+        (⇓ (fiberwise_colim_comp_evaluation_iso 𝒞 {F = F} ℋ c).inv).app X
+        ≡ 𝟙⟨ ℋ ⟩ (colimit (Grothendieck.ι F c ⋙ X))
+    unfolding CategoryStruct-id fiberwise_colim_comp_evaluation_iso
+    fiberwise_colim_comp_evaluation_iso-inv-app = refl
+
+    pub fiberwise_colim_comp_evaluation_iso-hom-app :
+        (⇓ (fiberwise_colim_comp_evaluation_iso 𝒞 {F = F} ℋ c).hom).app X
+        ≡ 𝟙⟨ ℋ ⟩ (colimit (Grothendieck.ι F c ⋙ X))
+    unfolding CategoryStruct-id fiberwise_colim_comp_evaluation_iso
+    fiberwise_colim_comp_evaluation_iso-hom-app = refl
 
 -- ── rulesets
-pub ruleset simps = (FunctorToTypes.inr-comp-binary_coproduct_iso-hom,
-    FunctorToTypes.inl-comp-binary_coproduct_iso-hom,
-    FunctorToTypes.inl-comp-binary_coproduct_iso-hom_apply,
-    FunctorToTypes.binary_coproduct_equiv_apply, FunctorToTypes.inl-comp-binary_coproduct_iso-inv,
-    FunctorToTypes.binary_product_iso-inv-comp-fst,
-    FunctorToTypes.binary_product_iso-inv-comp-fst_apply, FunctorToTypes.prod_mk-fst,
-    FunctorToTypes.binary_product_equiv_apply, FunctorToTypes.coprod-desc-inr,
-    FunctorToTypes.binary_product_cone-pt-map-hom_apply,
-    FunctorToTypes.binary_product_iso-hom-comp-fst,
-    FunctorToTypes.binary_coproduct_cocone-pt-map-hom_apply,
-    FunctorToTypes.inr-comp-binary_coproduct_iso-hom_apply,
-    FunctorToTypes.binary_product_iso-inv-comp-snd,
-    FunctorToTypes.binary_product_iso-inv-comp-snd_apply,
-    FunctorToTypes.inr-comp-binary_coproduct_iso-inv,
-    FunctorToTypes.binary_product_iso-hom-comp-snd, FunctorToTypes.binary_product_limit-lift,
-    FunctorToTypes.binary_product_equiv_symm_apply, FunctorToTypes.coprod-desc-inl,
-    FunctorToTypes.prod_mk-snd, FunctorToTypes.inr-comp-binary_coproduct_iso-inv_apply,
-    FunctorToTypes.coprod-inl-app, FunctorToTypes.coprod-desc-app,
-    FunctorToTypes.binary_coproduct_colimit-desc, FunctorToTypes.prod-lift-app,
-    FunctorToTypes.prod-lift-snd, FunctorToTypes.prod-fst-app, FunctorToTypes.coprod-inr-app,
-    FunctorToTypes.prod-snd-app, FunctorToTypes.inl-comp-binary_coproduct_iso-inv_apply,
-    FunctorToTypes.prod-lift-fst, FunctorToTypes.binary_coproduct_equiv_symm_apply)
+pub ruleset simps = (ι-colimit_fiberwise_colimit_iso-hom, ι-colimit_fiberwise_colimit_iso-hom_assoc,
+    ι-colimit_fiberwise_colimit_iso-inv, ι-colimit_fiberwise_colimit_iso-inv_assoc,
+    fiberwise_colim_comp_evaluation_iso-inv-app, nat_trans_into_forget_comp_fiberwise_colimit-app,
+    fiberwise_colim_comp_evaluation_iso-hom-app, fiberwise_colim_comp_colim_iso-inv-app,
+    fiberwise_colim_comp_colim_iso-hom-app)

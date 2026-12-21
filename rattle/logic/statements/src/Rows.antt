@@ -1,19 +1,18 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `descriptions/src/Rows.antt`.
-mod Rows {𝓁} where
-from RattleDescriptions.Calls use Floor, Wanted, no_rank
-pub from RattleDescriptions.Linking.Goals {𝓁} use AtSomeCall, GivesWanted, MeetsRow, RowsGoal
-from RattleDescriptions.Rows {𝓁} use IsHighEnough, IsInReach
-from RattleDescriptions.Use {𝓁} use Reach, lower_rank, partial_only, rank_for, same_rank
+-- What proofs need about `descriptions/src/Spec.antt`.
+
+mod Spec {𝓁} where
+from RattleDescriptions.Mode {𝓁} use Effects, panics_only_if
+from RattleDescriptions.Spec {𝓁} use Limit, Pre, map_over
 from RattleOwnership.Setting {𝓁} use
     the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Source {𝓁} use SourceType
 from RattleSpecs.Contract {𝓁} use the_logic
+from std.List use List
 
-pub in_reach : {wanted : Wanted} {witnesses : Floor} (reach : Reach) (own : Floor)
-    → IsHighEnough reach (rank_for reach own.rank) wanted witnesses own
-    → IsInReach reach (rank_for reach own.rank) wanted witnesses own
-in_reach partial_only own enough = (enough, no_rank own.depth)
-in_reach lower_rank own enough = (enough, own.is_deep)
-in_reach same_rank _ never = absurd never
+-- What the clause `panics_only_if` stands for.
+abbrev pub panicking_if : (parameters : List SourceType) → Pre parameters → Limit parameters
+panicking_if parameters condition this =
+    map_over {A = Type 𝓁} {B = Effects} parameters panics_only_if (condition this)

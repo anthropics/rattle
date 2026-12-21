@@ -3,549 +3,279 @@
 -- Authors: Aaron Anderson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Type Spaces
---
--- This file defines the space of complete types over a first-order theory.
--- (Note that types in model theory are different from types in type theory.)
+-- # Ultraproducts and Łoś's Theorem
 --
 -- ## Main Definitions
 --
--- - `FirstOrder.Language.Theory.CompleteType`:
---   `FirstOrder.Language.Theory.CompleteType T α` consists of complete types over the theory `T`
---   with variables `α`.
--- - `FirstOrder.Language.Theory.type_of` is the type of a given tuple.
--- - `FirstOrder.Language.Theory.realized_types`: `FirstOrder.Language.Theory.realized_types T M α`
---   is the set of types in `FirstOrder.Language.Theory.CompleteType T α` that are realized in `M` -
---   that is, the type of some tuple in `M`.
+-- - `FirstOrder.Language.Ultraproduct.structure` is the ultraproduct structure on `Filter.Product`.
 --
 -- ## Main Results
 --
--- - `FirstOrder.Language.Theory.CompleteType.Nonempty-iff`:
---   The space `FirstOrder.Language.Theory.CompleteType T α` is nonempty exactly when `T` is
---   satisfiable.
--- - `FirstOrder.Language.Theory.exists_ModelType_is_realized_in`: Every type is realized in some
---   model.
+-- - Łoś's Theorem: `FirstOrder.Language.Ultraproduct.Sentence-Realize`. An ultraproduct models a
+--   sentence `φ` if and only if the set of structures in the product that model `φ` is in the
+--   ultrafilter.
 --
--- ## Implementation Notes
+-- ## Tags
 --
--- - Complete types are implemented as maximal consistent theories in an expanded language. More
---   frequently they are described as maximal consistent sets of formulas, but this is equivalent.
+-- ultraproduct, Los's theorem
 
-use mathlib.Basic.SetLike.Basic.PartialOrder
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.List.Basic.List
-use mathlib.Core.Prelude.Empty
-use mathlib.Core.Prelude.Or
-use mathlib.Data.Finset.Dedup.Finset
-from mathlib.Instances.Parts.Data use basics, complete_lattices, finsets, sets
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.ModelTheory.Bundled use FirstOrder-Language-Theory-ModelType-coded
-from mathlib.ModelTheory.LanguageMap use
-    FirstOrder-Language-LHom-is_expansion_on_reduct, FirstOrder-Language-with_constants_expansion
-from mathlib.ModelTheory.Syntax use
-    FirstOrder-Language-BoundedFormula-coded, FirstOrder-Language-BoundedFormula-has_min,
-    FirstOrder-Language-BoundedFormula-has_top
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+use mathlib.Core.Core.Subsingleton
+use mathlib.Data.Fin.Tuple.Basic.Fin
+from mathlib.Instances.Parts.Data use basics, finiteness, fins
+from mathlib.ModelTheory.Quotients use FirstOrder-Language-quotient_structure
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.Defs use Eventuallyᵖ, ∀ᶠ, ∀ᶠᵖ
+from mathlib.Order.Filter.Germ.Basic use
+    Filter-Product-coded, Filter-Product-unwrap-cast, Filter-Product-wrap-cast
+from mathlib.Order.Filter.Ultrafilter.Defs use Ultrafilter
+use mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter
 from mathlib.Prelude.Base use
-    Coded, CoeFun, El, Nonempty, back, codes, dec, dec_iff, decode, enc_iff, eqv, iff_by, in_all,
-    in_eq, in_ex, nonempty_elim, obtain, out_ex, out_false, propext, refl, suppose_not, sym, ↔_mp,
-    ↔_mpr, ∃, ∅, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Empty, Fin, Nonempty, ap, dec, fun_ext, in_all, in_eq, in_iff, in_not, out_eq,
+    out_ex, out_not, propext, refl, subst, suppose_not, sym, via, ℕ, ⇑, ⇓, ¬ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Empty-coded, Equiv-equiv_like-coe, Finset,
-    Injective, IsEquiv-to_is_preorder, IsPreorder-to_is_trans, List-has_membership, PartialOrder,
-    Set, SetLike, iff_is_equiv, iff_not_comm, le_trans, not-notᵖ, set_of, trans, ⊤, ⋂◌, ⋃◌, ◌ᶜ,
-    ◌⊆ᵖ◌, ◌⊆◌
+    Empty-coded, Empty-is_empty, HasEquiv-Equivˢ⁰-encodes, Pi-unique_of_is_empty, Quotient,
+    Quotient-coded, Set, Set-has_membership, default, has_equiv_of_setoid, pi_setoid, set_of
+use mathlib.Tactic.Push.Push
 use std.Logic.Iff
+mod Classical where
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Core.Classical.Classical use epsilon, epsilon_spec
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use eventually_congr
+  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset
+  pub from mathlib.Order.Filter.Finite.Filter use i_inter-mem
+  pub from mathlib.Order.Filter.Germ.Basic.Filter use product_setoid
+  unfoldable pub from mathlib.Order.Filter.Germ.Basic.Filter use Product
 
 pub mod FirstOrder where
   pub from mathlib.ModelTheory.Basic.FirstOrder use Language
   pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use
-      Formula as Language-Formula, Sentence as Language-Sentence, Theory as Language-Theory
+      BoundedFormula as Language-BoundedFormula, Formula as Language-Formula,
+      Sentence as Language-Sentence, Term as Language-Term
 
   pub mod Language where
-    pub from mathlib.ModelTheory.Basic.FirstOrder.Language use Structure, constant_map
-    pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use
-        con, constants_on-structure, lhom_with_constants-Injective, with_constants,
-        with_constants_structure
-    pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language use complete_theory-is_maximal
-    pub from mathlib.ModelTheory.Semantics.FirstOrder.Language use
-        complete_theory, mem-complete_theory
-    unfoldable pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use lhom_with_constants
+    pub from mathlib.ModelTheory.Basic.FirstOrder.Language use Structure, Structure-fun_map
+    pub from mathlib.ModelTheory.Quotients.FirstOrder.Language use
+        Prestructure, Prestructure-to_structure, RelMap-quotient-mk', fun_map-quotient-mk'
 
     pub mod BoundedFormula where
-      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.BoundedFormula use coded
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula use Realize
       unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula use
           Realizeᵖ
-      unfoldable pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.BoundedFormula use not
-
-      pub mod Realize where
-        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula.Realize use
-            foldr-inf, inf
 
     pub mod Formula where
       pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realize
-      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.Formula use equiv_sentence, not
       unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realizeᵖ
 
-      pub mod Realize where
-        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula.Realize use
-            equiv_sentence_symm, equiv_sentence_symm_con
-
-    pub mod LHom where
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.LHom use on_theory-Model
-      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.LHom use on_theory
-
     pub mod Sentence where
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Sentence use Realize
       unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Sentence use Realizeᵖ
 
-    pub mod Theory where
-      pub from mathlib.ModelTheory.Bundled.FirstOrder.Language.Theory use ModelType
-      pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory use
-          IsMaximal, IsSatisfiable, ModelsBoundedFormula, models_Sentence_iff,
-          models_iff_not-IsSatisfiable
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Theory use
-          Model, complete_theory-subset
-      unfoldable pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory use
-          IsSatisfiableᵖ
+    pub mod Structure where
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Structure use RelMapᵖ, of_defaults
 
-      pub mod IsComplete where
-        pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory.IsComplete use
-            Realize-Sentence_iff
-
-      pub mod IsMaximal where
-        pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory.IsMaximal use
-            is_complete, mem-or-not-mem, mem_iff_models, mem_of_models, «unfold»
-
-      pub mod IsSatisfiable where
-        pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory.IsSatisfiable use
-            empty, mono, on_theory_iff
-
-      pub mod Model where
-        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Theory.Model use
-            Realize-of_mem, iff_subset-complete_theory
-
-      pub mod ModelType where
-        pub from mathlib.ModelTheory.Bundled.FirstOrder.Language.Theory.ModelType use
-            reduct, subtheory_model
-
-      pub mod ModelsBoundedFormula where
-        pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory.ModelsBoundedFormula use
-            fold, «unfold»
+    pub mod Term where
+      pub from mathlib.ModelTheory.Quotients.FirstOrder.Language.Term use realize-quotient-mk'
+      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Term use realize
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
+
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use mk, mk'
+  pub from mathlib.Data.Quot.Quotient use eq'', forall
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-univ_iff_forall, eq-univ_of_forall, mem-inter_iff, not-Nonempty_iff_eq-empty,
-      not-Nonempty_iff_eq-emptyᵖ, subset-union_left, subset-union_right, union-empty, union-subset
-  pub from mathlib.Data.Set.Defs.Set use coded, ext, univ
-  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff, singleton-subset_iffᵖ
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-subset_iffᵖ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-empty_iff
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+  pub from mathlib.Order.SetNotation.Set use mem-i_interᵖ
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+mod Sum where
+  pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use comp_elim
 
 pub mod FirstOrder where
   pub mod Language where
-    pub mod Theory where
-      -- A complete type over a given theory in a certain type of variables is a maximally
-      -- consistent (with the theory) set of formulas in that type.
-      pub record CompleteType {ℓ κ μ} {L : Language {ℓ, κ}} (T : Language-Theory L) (α : Type μ)
-          ⦃cα : Coded α⦄ : Type (ℓ ⊔ κ ⊔ μ) where
-        -- The underlying theory
-        pub to_theory : Language-Theory (with_constants L α)
-        pub subset'' : LHom.on_theory (lhom_with_constants L α) T ≤ to_theory
-        pub is_maximal'' : IsMaximal to_theory
+    pub mod Ultraproduct where
+      abbrev pub setoid_prestructure {ℓ κ μ ν} :
+          {α : Type ℓ} ⦃cα : Coded α⦄ (M : α → Type κ) ⦃cM : (a : α) → Coded (M a)⦄
+          (u : Ultrafilter α) {L : Language {μ, ν}} ⦃strLM : (a : α) → Structure L (M a)⦄
+          → Prestructure L (Filter.product_setoid u.to_filter M)
+      setoid_prestructure M u {L} ⦃strLM⦄ = record {
+        to_structure =
+            Structure.of_defaults (λ x f x' a. Structure-fun_map ⦃i = strLM a⦄ f λ i. x' i a)
+              λ x r x'. ∀ᶠᵖ u.to_filter λ a. Structure.RelMapᵖ ⦃i = strLM a⦄ r λ i. x' i a;
+        fun_equiv' =
+            unfold Eventuallyᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+            λ n f x y xy. dec (
+              Filter.mem_of_superset {f = u.to_filter}
+                ((Filter.i_inter-mem {f = u.to_filter} {s = λ i. set_of λ a. x i a ≡ᵖ y i a}).1
+                  (dec xy.out))
+                (dec (
+                  Set.Subset.fold λ a ha. in_eq (
+                    ap (Structure-fun_map {L = L} f) (fun_ext (via ha (simp Set.mem-i_interᵖ)))))));
+        rel_equiv' =
+            unfold Eventuallyᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+            λ n r x y xy. in_eq (propext (
+                Filter.eventually_congr {f = u.to_filter} (
+                  dec (
+                    Filter.mem_of_superset {f = u.to_filter}
+                      ((Filter.i_inter-mem {f = u.to_filter}
+                          {s = λ i. set_of λ a. x i a ≡ᵖ y i a}).1
+                        (dec xy.out))
+                      (dec (
+                        Set.Subset.fold λ a ha.
+                          rw
+                            (fun_ext {f = λ i. x i a} {g = λ i. y i a}
+                              (via ha (simp Set.mem-i_interᵖ)))
+                            (in_iff (λ h. h) λ h. h)))))));
+      }
 
-      pub mod CompleteType where
-        instance pub coded {ℓ κ μ} :
-            {L : Language {ℓ, κ}} {T : Language-Theory L} {α : Type μ} ⦃cα : Coded α⦄
-            → Coded (CompleteType T α)
-        coded = hlevel (codes, Empty.coded, BoundedFormula.coded, Set.coded)
+      mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {M : α → Type κ} ⦃cM : (a : α) → Coded (M a)⦄
+          {u : Ultrafilter α} {L : Language {μ, ν}} ⦃strLM : (a : α) → Structure L (M a)⦄ where
+        abbrev pub structure : Structure L (Filter.Product u.to_filter M)
+        structure =
+            let instance istrLM = setoid_prestructure M u ⦃strLM = strLM⦄ in
+            Structure.of_defaults (λ n a a'. ⇑ (Structure-fun_map {L = L} a λ a. ⇓ (a' a)))
+              λ n a a'. Structure.RelMapᵖ {L = L} a λ a. ⇓ (a' a)
 
-        abbrev pub mk {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-            (to_theory : Language-Theory (with_constants L α))
-            (subset' : LHom.on_theory (lhom_with_constants L α) T ≤ to_theory)
-            (is_maximal' : IsMaximal to_theory)
-            → CompleteType T α
-        mk to_theory subset' is_maximal' = record {
-          to_theory = to_theory;
-          subset'' = subset';
-          is_maximal'' = is_maximal';
-        }
+        pub fun_map-cast : {n : ℕ} (f : (L.Functions n).carrier) (x : Fin n → (a : α) → M a)
+            → let instance iu = Filter.product_setoid u.to_filter M in
+              let instance j = setoid_prestructure M u ⦃strLM = strLM⦄ in
+              Structure-fun_map {L = L} f (λ i. Quotient.mk' (x i))
+              ≡ Quotient.mk' λ a. Structure-fun_map ⦃i = strLM a⦄ f λ i. x i a
+        fun_map-cast f x =
+            fun_map-quotient-mk' {L = L} (Filter.product_setoid u.to_filter M)
+              ⦃ps = setoid_prestructure M u⦄ f x
 
-        mod _ {ℓ κ μ} {L : Language {ℓ, κ}} {T : Language-Theory L} {α : Type μ} ⦃cα : Coded α⦄
-            (s : CompleteType T α) where
-          pub subset' : LHom.on_theory (lhom_with_constants L α) T ≤ s.to_theory
-          subset' = s.subset''
+      pub Term-realize-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {α : Type ℓ₁} ⦃cα : Coded α⦄ {M : α → Type ℓ₂} ⦃cM : (a : α) → Coded (M a)⦄ {β : Type ℓ₅}
+          ⦃cβ : Coded β⦄ {u : Ultrafilter α} {L : Language {ℓ₃, ℓ₄}}
+          ⦃strLM : (a : α) → Structure L (M a)⦄ (x : β → (a : α) → M a) (t : Language-Term L β)
+          → let instance iu = Filter.product_setoid u.to_filter M in
+            let instance j = setoid_prestructure M u ⦃strLM = strLM⦄ in
+            Term.realize (λ i. Quotient.mk' (x i)) t ≡ Quotient.mk' λ a. Term.realize (λ i. x i a) t
+      unfolding Term.realize
+      Term-realize-cast {M} {u} {L} ⦃strLM⦄ x t =
+          let instance iu = Filter.product_setoid u.to_filter M in
+          let instance p = setoid_prestructure M u {L = L} in
+          let instance q = Prestructure-to_structure {L = L} iu in
+          Term.realize-quotient-mk' iu t x
+          ∙ ap Quotient.mk' (
+              fun_ext λ a. elim t as (λ t. Term.realize x t a ≡ Term.realize (λ i. x i a) t) [
+                | Language-Term.var _ ↦ refl
+                | Language-Term.func f (ts → ih) ↦ ap ((strLM a).fun_map _ f) (fun_ext ih)
+              ])
 
-          pub is_maximal' : IsMaximal s.to_theory
-          is_maximal' = s.is_maximal''
+      pub BoundedFormula-Realize-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {α : Type ℓ₁} ⦃cα : Coded α⦄ {M : α → Type ℓ₂} ⦃cM : (a : α) → Coded (M a)⦄
+          ⦃neM : (a : α) → Nonempty (M a)⦄ {β : Type ℓ₅} ⦃cβ : Coded β⦄ {u : Ultrafilter α}
+          {L : Language {ℓ₃, ℓ₄}} ⦃strLM : (a : α) → Structure L (M a)⦄ {n : ℕ}
+          (φ : Language-BoundedFormula L β n) (x : β → (a : α) → M a) (v : Fin n → (a : α) → M a)
+          → let instance iu = Filter.product_setoid u.to_filter M in
+            let instance j = setoid_prestructure M u ⦃strLM = strLM⦄ in
+            BoundedFormula.Realize φ (λ i. Quotient.mk' (x i)) (λ i. Quotient.mk' (v i))
+            ↔ ∀ᶠ u.to_filter λ a. BoundedFormula.Realizeᵖ φ (λ i. x i a) λ i. v i a
+      unfolding BoundedFormula.Realizeᵖ
+      BoundedFormula-Realize-cast {α} ⦃cα⦄ {M} ⦃cM⦄ ⦃neM⦄ {β} ⦃cβ⦄ {u} {L} ⦃strLM⦄ {n}
+            Language-BoundedFormula.falsum x v =
+          Iff.symm (Eventually.const ⦃t = Ultrafilter.ne_bot u⦄)
+      BoundedFormula-Realize-cast {α} ⦃cα⦄ {M} ⦃cM⦄ ⦃neM⦄ {β} ⦃cβ⦄ {u} {L} ⦃strLM⦄ {n}
+            (Language-BoundedFormula.equal t₁ t₂) x v =
+          let instance iu = Filter.product_setoid u.to_filter M in
+          let instance istrLM = setoid_prestructure M u {L = L} in
+          simp h2 (
+            rw (← Sum.comp_elim (Quotient.mk iu) x v) (
+              simp (Term-realize-cast (Sum.elim x v))
+                (λ h. Quotient.eq''.0 (out_eq h), λ h. in_eq (Quotient.eq''.1 h))))
+        where
+          h2 : (a : α) → Sum.elim (λ i. x i a) (λ i. v i a) ≡ λ i. Sum.elim x v i a
+          h2 a = sym (Sum.comp_elim (λ g. g a) x v)
+      BoundedFormula-Realize-cast {α} ⦃cα⦄ {M} ⦃cM⦄ ⦃neM⦄ {β} ⦃cβ⦄ {u} {L} ⦃strLM⦄ {n}
+            (Language-BoundedFormula.rel R ts) x v =
+          let instance iu = Filter.product_setoid u.to_filter M in
+          let instance istrLM = setoid_prestructure M u {L = L} in
+          simp h2 (
+            rw (← Sum.comp_elim (Quotient.mk iu) x v)
+              (simp (Term-realize-cast (Sum.elim x v)) (RelMap-quotient-mk' {L = L} iu R _)))
+        where
+          h2 : (a : α) → Sum.elim (λ i. x i a) (λ i. v i a) ≡ λ i. Sum.elim x v i a
+          h2 a = sym (Sum.comp_elim (λ g. g a) x v)
+      BoundedFormula-Realize-cast {α} ⦃cα⦄ {M} ⦃cM⦄ ⦃neM⦄ {β} ⦃cβ⦄ {u} {L} ⦃strLM⦄ {n}
+            (Language-BoundedFormula.imp f₁ f₂) x v =
+          let R₁ = BoundedFormula-Realize-cast {u = u} f₁ x v in
+          let R₂ = BoundedFormula-Realize-cast {u = u} f₂ x v in
+          (λ h. (Ultrafilter.Eventually-imp {f = u}).1 λ e. R₂.0 (h ⬝ R₁.1 e),
+            λ h. in_all λ r. R₂.1 ((Ultrafilter.Eventually-imp {f = u}).0 h (R₁.0 r)))
+      BoundedFormula-Realize-cast {α} ⦃cα⦄ {M} ⦃cM⦄ ⦃neM⦄ {β} ⦃cβ⦄ {u} {L} ⦃strLM⦄ {n}
+            (Language-BoundedFormula.all f) x v =
+          let instance iu = Filter.product_setoid u.to_filter M in
+          let instance istrLM = setoid_prestructure M u {L = L} in
+          let R = BoundedFormula-Realize-cast {u = u} f x in
+          (λ h.
+              let m : (a : α) → M a = λ a.
+                Classical.epsilon
+                  λ y. ¬ᵖ BoundedFormula.Realizeᵖ f (λ i. x i a) (Fin.snoc (λ i. v i a) y) in
+              Eventually.mono
+                ((R (Fin.snoc v m)).0 (
+                  subst (λ w. El (BoundedFormula.Realizeᵖ f (λ i. Quotient.mk iu (x i)) w))
+                    (sym (Fin.comp-snoc (Quotient.mk iu) v m)) (h ⬝ Quotient.mk iu m)))
+                λ a ha. suppose_not λ N.
+                  out_not (Classical.epsilon_spec (out_ex (rw Push.not_forall_eq at (in_not N)))) (
+                    subst (λ w. El (BoundedFormula.Realizeᵖ f (λ i. x i a) w))
+                      (Fin.comp-snoc (λ g. g a) v m) ha),
+            λ h. in_all (
+              Quotient.forall.1 λ m.
+                subst (λ w. El (BoundedFormula.Realizeᵖ f (λ i. Quotient.mk iu (x i)) w))
+                  (Fin.comp-snoc (Quotient.mk iu) v m)
+                  ((R (Fin.snoc v m)).1 (
+                    Eventually.mono h λ a ha.
+                      subst (λ w. El (BoundedFormula.Realizeᵖ f (λ i. x i a) w))
+                        (sym (Fin.comp-snoc (λ g. g a) v m)) (ha ⬝ m a)))))
 
-      from CompleteType use coded as CompleteType-coded
+      pub Realize-formula_cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {α : Type ℓ₁} ⦃cα : Coded α⦄ {M : α → Type ℓ₂} ⦃cM : (a : α) → Coded (M a)⦄
+          ⦃neM : (a : α) → Nonempty (M a)⦄ {β : Type ℓ₅} ⦃cβ : Coded β⦄ {u : Ultrafilter α}
+          {L : Language {ℓ₃, ℓ₄}} ⦃strLM : (a : α) → Structure L (M a)⦄ (φ : Language-Formula L β)
+          (x : β → (a : α) → M a)
+          → let instance iu = Filter.product_setoid u.to_filter M in
+            let instance j = setoid_prestructure M u ⦃strLM = strLM⦄ in
+            Formula.Realize φ (λ i. Quotient.mk' (x i))
+            ↔ ∀ᶠ u.to_filter λ a. Formula.Realizeᵖ φ λ i. x i a
+      unfolding Formula.Realizeᵖ
+      Realize-formula_cast {M} {u} {L} φ x =
+          let instance iu = Filter.product_setoid u.to_filter M in
+          rw
+            (Subsingleton.elim default λ (i : Fin 0). Quotient.mk' λ a. default {α = Fin 0 → M a} i)
+            (BoundedFormula-Realize-cast {u = u} φ x λ i a. default {α = Fin 0 → M a} i)
 
-      -- The clopen set of complete types which contain a formula.
-      unfoldable pub types_with {ℓ κ μ} :
-          {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} (T : Language-Theory L)
-          → Language-Sentence (with_constants L α)
-          → Set (CompleteType T α)
-      types_with T a = set_of λ p. a ∈ᵖ p.to_theory
+      mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : α → Type κ} ⦃cM : (a : α) → Coded (M a)⦄
+          ⦃neM : (a : α) → Nonempty (M a)⦄ {u : Ultrafilter α} where
+        -- **Łoś's Theorem**: A sentence is true in an ultraproduct if and only if the set of
+        -- structures it is true in is in the ultrafilter.
+        pub Sentence-Realize {μ ν} :
+            {L : Language {μ, ν}} ⦃strLM : (a : α) → Structure L (M a)⦄ (φ : Language-Sentence L)
+            → Sentence.Realize (Filter.Product u.to_filter M) ⦃strLM = structure {u = u}⦄ φ
+              ↔ ∀ᶠ u.to_filter λ a. Sentence.Realizeᵖ (M a) φ
+        unfolding Filter.Product Sentence.Realizeᵖ
+        Sentence-Realize φ =
+            let x0 : Empty → (a : α) → M a = default in
+            let e1 : (λ (i : Empty). Quotient.mk' ⦃s = Filter.product_setoid u.to_filter M⦄ (x0 i))
+                ≡ default =
+              fun_ext λ i. elim i [ ] in
+            let e2 : (λ (a : α). Formula.Realizeᵖ φ λ i. x0 i a) ≡ λ a. Formula.Realizeᵖ φ default =
+              fun_ext λ a. ap (Formula.Realizeᵖ φ) (fun_ext λ i. elim i [ ]) in
+            rw (e1, e2) at (Realize-formula_cast {u = u} φ x0)
 
-      pub mod CompleteType where
-        pub mod Sentence where
-          mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}}
-              {T : Language-Theory L} where
-            pub set_like-coe-Injective : Injective λ (p : CompleteType T α). p.to_theory
-            set_like-coe-Injective = Injective.fold λ p _ h i. record {
-              to_theory = h i;
-              subset'' = rw (back h i) p.subset'';
-              is_maximal'' = rw (back h i) p.is_maximal'';
-            }
-
-            instance abbrev pub set_like :
-                SetLike (CompleteType T α) (Language-Sentence (with_constants L α))
-            set_like = record { coe' = λ p. p.to_theory; coe_injective' = set_like-coe-Injective }
-
-        from Sentence use set_like as Sentence-set_like
-
-        instance abbrev pub partial_order {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-            → PartialOrder (CompleteType T α)
-        partial_order {α} {L} {T} =
-            PartialOrder.of_set_like (CompleteType T α) (Language-Sentence (with_constants L α))
-
-        pub mod Sentence where
-          instance abbrev pub set_like-coe {ℓ κ μ} :
-              {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-              → CoeFun (CompleteType T α)
-          set_like-coe {α} {L} = record {
-            Arrow = Set (Language-Sentence (with_constants L α));
-            fn = SetLike.coe;
-          }
-
-        from Sentence use set_like-coe as Sentence-set_like-coe
-
-        mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-            (p : CompleteType T α) where
-          pub is_maximal : IsMaximal ⟦ p ⟧
-          unfolding SetLike.coe
-          is_maximal = dec p.is_maximal''
-
-          pub subset : LHom.on_theory (lhom_with_constants L α) T ≤ ⟦ p ⟧
-          unfolding SetLike.coe
-          subset = p.subset''
-
-          pub mem-or-not-mem :
-              (φ : Language-Sentence (with_constants L α)) → φ ∈ p ∨₁ Formula.not φ ∈ p
-          unfolding SetLike.coe ◌∈ᵖ◌
-          mem-or-not-mem φ = IsMaximal.mem-or-not-mem p.is_maximal'' φ
-
-        pub false_of_mem_of_not-mem {ℓ κ} :
-            {L : Language {ℓ, κ}} {T : Language-Theory L} (hT : IsSatisfiable T)
-            {φ : Language-Sentence L} (hφ : φ ∈ T) (hφ' : BoundedFormula.not φ ∈ T)
-            → ⊥
-        unfolding BoundedFormula.Realizeᵖ BoundedFormula.not Formula.Realizeᵖ
-            FirstOrder.Language.Sentence.Realizeᵖ IsSatisfiableᵖ
-        false_of_mem_of_not-mem hT hφ hφ' = nonempty_elim hT λ M.
-            let R =
-              Model.Realize-of_mem ⦃cM = M.Carrier.coded⦄ ⦃strLM = M.struc⦄ ⦃i = M.is_model⦄ in
-            out_false (R _ hφ' ⬝ R _ hφ)
-
-        mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ where
-          mod _ {L : Language {ℓ, κ}} {T : Language-Theory L} where
-            pub mem_of_models :
-                (p : CompleteType T α) {φ : Language-Sentence (with_constants L α)}
-                (h : ModelsBoundedFormula (LHom.on_theory (lhom_with_constants L α) T) φ)
-                → φ ∈ p
-            unfolding ◌∈ᵖ◌
-            mem_of_models p {φ} h = Or.resolve_right (mem-or-not-mem p φ) λ c.
-                (models_iff_not-IsSatisfiable φ).0 h (
-                  IsSatisfiable.mono (IsMaximal.unfold (is_maximal p)).0
-                    (Set.union-subset (subset p) (Set.singleton-subset_iff.1 (dec c))))
-
-            pub not-mem_iff : (p : CompleteType T α) (φ : Language-Sentence (with_constants L α))
-                → Formula.not φ ∈ p ↔ φ ∉ p
-            unfolding ◌∈ᵖ◌
-            not-mem_iff p φ =
-                (λ hf ht. false_of_mem_of_not-mem (IsMaximal.unfold (is_maximal p)).0 {φ = φ} ht hf,
-                  Or.resolve_left (mem-or-not-mem p φ))
-
-            pub compl-set_of_pred-mem : {φ : Language-Sentence (with_constants L α)}
-                → (set_of λ (p : CompleteType T α). φ ∈ᵖ p) ᶜ ≡ set_of (Formula.not φ ∈ᵖ◌)
-            unfolding Set ◌∈ᵖ◌
-            compl-set_of_pred-mem {φ} = Set.ext λ x. Iff.symm (iff_by (eqv (not-mem_iff x φ)))
-
-            pub set_of_pred-subset-eq-empty_iff : (S : Language-Theory (with_constants L α))
-                → set_of (λ (p : CompleteType T α). S ≤ᵖ ⟦ p ⟧) ≡ ∅
-                  ↔ ¬ IsSatisfiable (LHom.on_theory (lhom_with_constants L α) T ∪ S)
-            unfolding IsSatisfiableᵖ Set Set.Nonemptyᵖ SetLike.coe ◌∈ᵖ◌
-            set_of_pred-subset-eq-empty_iff S = dec_iff (
-                enc_iff
-                  let U = LHom.on_theory (lhom_with_constants L α) T in
-                    (iff_not_comm {a = El (set_of (λ (p : CompleteType T α). S ≤ᵖ ⟦ p ⟧) ≡ᵖ ∅)}
-                        {b = El (IsSatisfiableᵖ (U ∪ S))}).1
-                      (rw (← Set.not-Nonempty_iff_eq-emptyᵖ) (
-                        iff_by (
-                          rw not-notᵖ (
-                            propext
-                              (λ h.
-                                  let M = Nonempty.some h in
-                                  let instance c = M.Carrier.coded in
-                                  let instance i = M.struc in
-                                  let instance j = M.is_model in
-                                  let instance k = M.nonempty' in
-                                  in_ex
-                                    (record {
-                                      to_theory = complete_theory _ M.Carrier.carrier;
-                                      subset'' =
-                                          le_trans (Set.subset-union_left {t = S})
-                                            complete_theory-subset;
-                                      is_maximal'' = complete_theory-is_maximal _ _;
-                                    })
-                                    (le_trans (Set.subset-union_right {s = U})
-                                      complete_theory-subset),
-                                λ a. obtain (out_ex a) λ p hp.
-                                  IsSatisfiable.mono (IsMaximal.unfold (is_maximal p)).0
-                                    (Set.union-subset (subset p) (dec hp))))))))
-
-            pub set_of_pred-mem-eq-univ_iff : (φ : Language-Sentence (with_constants L α))
-                → set_of (λ (p : CompleteType T α). φ ∈ᵖ p) ≡ Set.univ
-                  ↔ ModelsBoundedFormula (LHom.on_theory (lhom_with_constants L α) T) φ
-            set_of_pred-mem-eq-univ_iff φ =
-                let n = Formula.not φ in
-                simp models_iff_not-IsSatisfiable (
-                  Iff.trans (Iff.symm Set.compl-empty_iff) (
-                    rw compl-set_of_pred-mem (
-                      simp (← set_of_pred-subset-eq-empty_iff) (
-                        iff_by (
-                          simp
-                            (λ (p : CompleteType T α).
-                                Set.singleton-subset_iffᵖ {a = n} {s = ⟦ p ⟧},
-                              λ (p : CompleteType T α). SetLike.mem-coeᵖ {p = p} {x = n}))))))
-
-            pub set_of_pred-subset-eq-univ_iff : (S : Language-Theory (with_constants L α))
-                → set_of (λ (p : CompleteType T α). S ≤ᵖ ⟦ p ⟧) ≡ Set.univ ↔ (
-                    (φ : Language-Sentence (with_constants L α))
-                    → φ ∈ S
-                    → ModelsBoundedFormula (LHom.on_theory (lhom_with_constants L α) T) φ)
-            unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-            set_of_pred-subset-eq-univ_iff S =
-                Iff.trans Set.eq-univ_iff_forall
-                  (λ h φ φS.
-                      (set_of_pred-mem-eq-univ_iff φ).0
-                        (Set.eq-univ_iff_forall.1 λ q. Set.Subset.unfold (h q) φ φS),
-                    λ h q. Set.Subset.fold λ φ φS.
-                      Set.eq-univ_iff_forall.0 ((set_of_pred-mem-eq-univ_iff φ).1 (h φ φS)) q)
-
-            pub Nonempty-iff : Nonempty (CompleteType T α) ↔ IsSatisfiable T
-            Nonempty-iff =
-                let I = IsSatisfiable.on_theory_iff (lhom_with_constants-Injective L α) in
-                (λ n.
-                    nonempty_elim n
-                      λ p. I.0 (IsSatisfiable.mono (IsMaximal.unfold (is_maximal p)).0 (subset p)),
-                  λ hT. suppose_not λ n.
-                    (set_of_pred-subset-eq-empty_iff ∅).0
-                      (Set.not-Nonempty_iff_eq-empty.0
-                        λ ne. obtain (Set.Nonempty.unfold ne) λ x _. n (Nonempty.intro x))
-                      (rw Set.union-empty (I.1 hT)))
-
-          instance pub nonempty : {L : Language {ℓ, κ}} → Nonempty (CompleteType {L = L} ∅ α)
-          nonempty = Nonempty-iff.1 (IsSatisfiable.empty _)
-
-          pub i_inter-set_of_pred-subset {ν} :
-              {ι : Type ν} ⦃cι : Coded ι⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-              (S : ι → Language-Theory (with_constants L α))
-              → (⋂ λ i. set_of λ (p : CompleteType T α). S i ⊆ᵖ ⟦ p ⟧) ≡ set_of λ p. ⋃ S ⊆ᵖ ⟦ p ⟧
-          unfolding Set ◌∈ᵖ◌
-          i_inter-set_of_pred-subset S =
-              Set.ext λ _. simp (Set.mem-i_inter, Set.i_union-subset_iffᵖ) (iff_by refl)
-
-          pub to_list-foldr-inf-mem :
-              {L : Language {ℓ, κ}} {T : Language-Theory L} {p : CompleteType T α}
-              {t : Finset (Language-Sentence (with_constants L α))}
-              → List.foldr
-                    (λ (x₁ x₂ : Language-Sentence (with_constants L α)). x₁ ⊓ x₂)
-                    ⊤
-                    (Finset.to_list t)
-                  ∈ p
-                ↔ ⟦ t ⟧ ⊆ ⟦ p ⟧
-          unfolding Formula.Realizeᵖ FirstOrder.Language.Sentence.Realizeᵖ Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-          to_list-foldr-inf-mem {p} =
-              simp (IsMaximal.mem_iff_models (is_maximal p), decode)
-                (simp models_Sentence_iff (
-                  simp BoundedFormula.Realize.foldr-inf
-                    (simp Finset.mem-to_list (λ h φ hφ M. h M φ hφ, λ h M φ hφ. h φ hφ M))))
-
-      from CompleteType.Sentence use
-          set_like as CompleteType-Sentence-set_like,
-          set_like-coe as CompleteType-Sentence-set_like-coe
-      from CompleteType use
-          partial_order as CompleteType-partial_order, nonempty as CompleteType-nonempty
-
-      -- The set of all formulas true at a tuple in a structure forms a complete type.
-      unfoldable pub type_of {ℓ κ μ ν} :
-          {L : Language {ℓ, κ}} (T : Language-Theory L) {α : Type μ} ⦃cα : Coded α⦄ {M : Type ν}
-          ⦃cM : Coded M⦄ ⦃neM : Nonempty M⦄ ⦃strLM : Structure L M⦄ ⦃modelMT : Model M T⦄
-          (v : α → M)
-          → CompleteType T α
-      type_of {L} T {α} {M} ⦃modelMT⦄ v =
-          let instance iv = constants_on-structure v in
-          let instance iv' = with_constants_structure L {M = M} α in
-          record {
-            to_theory = complete_theory (with_constants L α) M;
-            subset'' =
-                let instance iv = constants_on-structure v in
-                let instance iv' = with_constants_structure L {M = M} α in
-                ↔_mp Model.iff_subset-complete_theory (↔_mpr (LHom.on_theory-Model _ _) modelMT);
-            is_maximal'' = complete_theory-is_maximal (with_constants L α) M;
-          }
-
-      pub mod CompleteType where
-        mod _ {ℓ κ μ ν} {α : Type μ} ⦃cα : Coded α⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃neM : Nonempty M⦄
-            {L : Language {ℓ, κ}} {T : Language-Theory L} ⦃strLM : Structure L M⦄
-            ⦃modelMT : Model M T⦄ {v : α → M} where
-          pub mem-type_of : {φ : Language-Sentence (with_constants L α)}
-              → φ ∈ type_of T v
-                ↔ Formula.Realize (⟦ Equiv.symm (Formula.equiv_sentence {α = α} {L = L}) ⟧ φ) v
-          unfolding type_of SetLike.coe ◌∈ᵖ◌
-          mem-type_of {φ} =
-              let instance iv = constants_on-structure v in
-              let instance iv' = with_constants_structure L {M = M} α in
-              Iff.trans (iff_by (eqv (mem-complete_theory {M = M} {φ = φ})))
-                (Iff.symm (Formula.Realize.equiv_sentence_symm M φ v))
-
-          pub formula_mem-type_of : {φ : Language-Formula L α}
-              → ⟦ Formula.equiv_sentence {α = α} {L = L} ⟧ φ ∈ type_of T v ↔ Formula.Realize φ v
-          formula_mem-type_of = simp (mem-type_of, Equiv.symm_apply_apply) Iff.rfl
-
-        mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}}
-            {T : Language-Theory L} where
-          pub mem-types_with_iff :
-              (φ : Language-Sentence (with_constants L α)) (p : CompleteType T α)
-              → p ∈ types_with T φ ↔ φ ∈ p
-          unfolding types_with Set SetLike.coe ◌∈ᵖ◌
-          mem-types_with_iff φ p = Iff.rfl
-
-          pub types_with-inf : (φ ψ : Language-Sentence (with_constants L α))
-              → types_with T (φ ⊓ ψ) ≡ types_with T φ ∩ types_with T ψ
-          types_with-inf φ ψ = Set.ext λ p.
-              Iff.trans
-                (Iff.trans (mem-types_with_iff (φ ⊓ ψ) p) (
-                  Iff.trans (Iff.symm SetLike.mem-coe)
-                    (IsMaximal.mem_iff_models (is_maximal p) (φ ⊓ ψ))))
-                (Iff.symm (
-                  Iff.trans (Set.mem-inter_iff p _ _) (
-                    Iff.trans
-                      (Iff.and
-                        (Iff.trans (mem-types_with_iff φ p) (
-                          Iff.trans (Iff.symm SetLike.mem-coe)
-                            (IsMaximal.mem_iff_models (is_maximal p) φ)))
-                        (Iff.trans (mem-types_with_iff ψ p) (
-                          Iff.trans (Iff.symm SetLike.mem-coe)
-                            (IsMaximal.mem_iff_models (is_maximal p) ψ))))
-                      (λ h. ModelsBoundedFormula.fold λ M v' xs.
-                          (BoundedFormula.Realize.inf ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).1
-                            (ModelsBoundedFormula.unfold h.0 M v' xs,
-                              ModelsBoundedFormula.unfold h.1 M v' xs),
-                        λ h.
-                          (ModelsBoundedFormula.fold λ M v' xs.
-                              ((BoundedFormula.Realize.inf ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).0
-                                (ModelsBoundedFormula.unfold h M v' xs)).0,
-                            ModelsBoundedFormula.fold λ M v' xs.
-                              ((BoundedFormula.Realize.inf ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).0
-                                (ModelsBoundedFormula.unfold h M v' xs)).1)))))
-
-          pub types_with-eq-univ_of_mem-on_theory-lhom_with_constants :
-              {φ : Language-Sentence (with_constants L α)}
-              (hφ : φ ∈ LHom.on_theory (lhom_with_constants L α) T)
-              → types_with T φ ≡ Set.univ
-          unfolding types_with Set ◌∈ᵖ◌ ◌≤ᵖ◌
-          types_with-eq-univ_of_mem-on_theory-lhom_with_constants hφ =
-              Set.eq-univ_of_forall λ p. dec (Set.Subset.unfold p.subset'' _ hφ)
-
-          pub types_with-top : types_with {α = α} T ⊤ ≡ Set.univ
-          unfolding types_with BoundedFormula.Realizeᵖ BoundedFormula.not Set ◌∈ᵖ◌
-          types_with-top = Set.eq-univ_of_forall λ p. dec (
-              IsMaximal.mem_of_models p.is_maximal''
-                (ModelsBoundedFormula.fold λ _ _ _. in_all λ a. a))
-
-          pub types_with-not : (φ : Language-Sentence (with_constants L α))
-              → types_with T (BoundedFormula.not φ) ≡ (types_with T φ) ᶜ
-          unfolding types_with SetLike.coe ◌∈ᵖ◌
-          types_with-not φ = sym compl-set_of_pred-mem
-
-      mod _ {ℓ κ} {L : Language {ℓ, κ}} (T : Language-Theory L) where
-        -- A complete type `p` is realized in a particular structure when there is some
-        -- tuple `v` whose type is `p`.
-        unfoldable pub realized_types {μ ν} :
-            (M : Type μ) ⦃cM : Coded M⦄ ⦃neM : Nonempty M⦄ ⦃strLM : Structure L M⦄
-            ⦃modelMT : Model M T⦄ (α : Type ν) ⦃cα : Coded α⦄
-            → Set (CompleteType T α)
-        realized_types M α = Set.range {ι = α → M} (type_of T)
-
-        pub exists_ModelType_is_realized_in {μ} : {α : Type μ} ⦃cα : Coded α⦄ (p : CompleteType T α)
-            → ∃ λ (M : ModelType {ℓ, κ, ℓ ⊔ κ ⊔ μ} T).
-              p ∈ realized_types M.Carrier.carrier ⦃cM = _⦄ ⦃neM = M.nonempty'⦄ ⦃strLM = M.struc⦄
-                ⦃modelMT = M.is_model⦄ α
-        unfolding realized_types IsSatisfiableᵖ lhom_with_constants Set Set.range ◌∈ᵖ◌
-        exists_ModelType_is_realized_in {α} p =
-            let h = CompleteType.is_maximal p in
-            nonempty_elim (IsMaximal.unfold h).0 λ M.
-              let instance iM = M.struc in
-              let N =
-                ModelType.reduct (lhom_with_constants L α)
-                  (ModelType.subtheory_model M (CompleteType.subset p)) in
-              let instance c' = N.Carrier.coded in
-              let instance i' = N.struc in
-              let instance n' = N.nonempty' in
-              ∣ (N,
-                dec (
-                  in_ex (λ a. constant_map ⦃strLM = M.struc⦄ (con L a))
-                    (in_eq (
-                      SetLike.ext λ (φ : Language-Sentence (with_constants L α)).
-                        simp CompleteType.mem-type_of (
-                          Iff.trans (Formula.Realize.equiv_sentence_symm_con M.Carrier.carrier φ) (
-                            dec_iff (
-                              trans {r = ◌↔ᵖ◌}
-                                (enc_iff (
-                                  IsComplete.Realize-Sentence_iff (IsMaximal.is_complete h) φ
-                                    M.Carrier.carrier ⦃modelMT = M.is_model⦄))
-                                (enc_iff (Iff.symm (IsMaximal.mem_iff_models h φ)))))))))) ∣₁
-
-    from Theory.CompleteType use
-        coded as Theory-CompleteType-coded, partial_order as Theory-CompleteType-partial_order,
-        nonempty as Theory-CompleteType-nonempty
-    from Theory.CompleteType.Sentence use
-        set_like as Theory-CompleteType-Sentence-set_like,
-        set_like-coe as Theory-CompleteType-Sentence-set_like-coe
-
-  from Language.Theory.CompleteType use
-      coded as Language-Theory-CompleteType-coded,
-      partial_order as Language-Theory-CompleteType-partial_order,
-      nonempty as Language-Theory-CompleteType-nonempty
-  from Language.Theory.CompleteType.Sentence use
-      set_like as Language-Theory-CompleteType-Sentence-set_like,
-      set_like-coe as Language-Theory-CompleteType-Sentence-set_like-coe
-
-pub from FirstOrder.Language.Theory.CompleteType use
-    coded as FirstOrder-Language-Theory-CompleteType-coded,
-    partial_order as FirstOrder-Language-Theory-CompleteType-partial_order,
-    nonempty as FirstOrder-Language-Theory-CompleteType-nonempty
-pub from FirstOrder.Language.Theory.CompleteType.Sentence use
-    set_like as FirstOrder-Language-Theory-CompleteType-Sentence-set_like,
-    set_like-coe as FirstOrder-Language-Theory-CompleteType-Sentence-set_like-coe
+        pub Product-nonempty : Nonempty (Filter.Product u.to_filter M)
+        unfolding Filter.Product Quotient
+        Product-nonempty =
+            Nonempty.intro
+              (Quotient.mk (Filter.product_setoid u.to_filter M) λ a. Classical.choice (neM a))
 
 -- ── rulesets
-pub ruleset simps = (FirstOrder.Language.Theory.CompleteType.mem-type_of,
-    FirstOrder.Language.Theory.CompleteType.compl-set_of_pred-mem,
-    FirstOrder.Language.Theory.CompleteType.mem-types_with_iff)
+pub ruleset unmarked = (FirstOrder.Language.Ultraproduct.setoid_prestructure,
+    FirstOrder.Language.Ultraproduct.structure, FirstOrder.Language.Ultraproduct.Product-nonempty)

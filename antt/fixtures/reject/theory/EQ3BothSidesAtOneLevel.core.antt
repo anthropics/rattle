@@ -1,11 +1,13 @@
--- expect: reject [TypeMismatch] claim
--- theory: EQ3
--- twin: accept/theory/EQ3Equivalences.core.antt; broken: A and B are at two levels, and Equiv is taken at their ⊔
+-- expect: reject [BoundaryMismatch] claim
+-- theory: 19.3
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-universe.md, row EQ3: Equiv has ONE level parameter, and A and B are both AT
--- it. There is no cumulativity (theory.md, D5), where Angiuli's App. B is cumulative: A : Type α is
--- no element of Type (α ⊔ β).
+-- docs/kernel/theory-data.md, 19.3 "There is no other equation about an eliminator": with the
+-- constructors for methods it is not the identity on a variable.
 
-claim {α β} : (A : Type α) → (B : Type β) → Type (α ⊔ β)
-claim = λ A B. Prim.Equiv {α ⊔ β} A B
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+claim : (n : ℕ) → Path ℕ (elim ℕ {0} (λ _. ℕ) zero (λ m h. suc h) n) n
+claim = λ n. ⟨_⟩ n

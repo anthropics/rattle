@@ -3,240 +3,277 @@
 -- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Take and drop lemmas for lists
---
--- This file provides lemmas about `List.take` and `List.drop` and related functions.
+-- # `List.take_while` and `List.drop_while`
 
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Core.Core use or_comm
-use mathlib.Core.Core.Eq
-from mathlib.Core.Data.List.Basic use List-has_append
-from mathlib.Core.GetElem use List-get_elem?, ◌⟬◌⟭'◌
-from mathlib.Core.Prelude use Inhabited, List-coded, Nat-dec_lt, Nat-has_min, default
-from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Algebra.Arithmetic.NatPrelude as Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_lt as Nat-has_lt
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.GetElem use ◌⟬◌⟭'◌
+use mathlib.Core.Prelude.Fin
+from mathlib.Instances.Parts.Base use basics, decidables, lists
 from mathlib.Prelude.Base use
-    Bool, Coded, Fin, List, ap, false, min, refl, subst, suc, sym, true, zero, ℕ, ◌++◌, ◌+◌, ◌-◌,
-    ◌<◌, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌
+    Bool, Coded, List, ap, eqv, false, fun_ext, iff_by, law, or_elim, or_inl, or_inr, refl, some,
+    subst, suc, sym, true, via, ∀ᵖ, ∃, ∥∥₁_map, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use
+    Nat-preorder, and_self_iffᵖ, decide, lt_self_iff_false, not_forallᵖ, not_impᵖ
 from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.Prelude.Fin use mk
+mod Bool where
+  pub from mathlib.Core.Prelude.Bool use not
+  pub from mathlib.Core.SimpLemmas.Bool use
+      not-eq-eq-eq-notᵖ, not-eq-false, not-eq-true, not-not, not-true
+  pub from mathlib.Data.Bool.Basic.Bool use decide_congr
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use
-      append-nil, append_assoc, drop-nil, drop_last, length-append, replicate, reverse-cons
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      append_right_eq_self, cons-ne-nil, ext_get_elem?, get_elem?-drop_last, get_elem?-tail
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
-      get_elem?-drop, get_elem?-take, length-take, take-append
-  pub from mathlib.Core.Data.List.TakeDrop.List use
-      drop-drop, drop-eq-get_elem-cons, length-drop, take-append-drop, take-append-get_elem,
-      take-eq-nil_iff, take_left, take_of_length-le
+  pub from mathlib.Core.Data.List.Lemmas.List use head-eq_iff_head?-eq-some, mem-cons, not-mem-nil
+  pub from mathlib.Core.Data.List.TakeDrop.List use take_while-cons_of_neg, take_while-cons_of_pos
   pub from mathlib.Core.Prelude.List use get, length
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use drop_slice, take_d
   unfoldable pub from mathlib.Core.Data.List.Basic.List use
-      drop, drop_while, get_last, head_d, reverse, reverse_aux, span, span-loop, tail, take,
-      take_while
-  unfoldable pub from mathlib.Data.List.Defs.List use take_i
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add_comm, le-add_right, min_def
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-eq-zero_iff_le
-  pub from mathlib.Algebra.Arithmetic.NatMinMax use min-le_left
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+      drop_while, find?, head, head?, take_while
 
 pub mod List where
-  pub drop-length-sub-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} (h : l ≢ [])
-      → drop (length l - 1) l ≡ get_last l h ∷ []
-  unfolding drop get_last Nat.sub
-  drop-length-sub-one {l = []} h = absurd (h refl)
-  drop-length-sub-one {l = [ a ]} h = refl
-  drop-length-sub-one {l = a ∷ (b ∷ l)} h = drop-length-sub-one (cons-ne-nil b l)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- ### take, drop
-
-    pub take-one-drop-eq_of_lt-length :
-        {l : List α} {n : ℕ} (h : n < length l) → take 1 (drop n l) ≡ get l (Fin.mk n h) ∷ []
-    unfolding take
-    take-one-drop-eq_of_lt-length h = rw (drop-eq-get_elem-cons h) refl
-
-    pub take-eq_self_iff : (x : List α) {n : ℕ} → take n x ≡ x ↔ length x ≤ n
-    take-eq_self_iff x {n} =
-        (λ e. rw (← rw length-take at (ap length e)) (Nat.min-le_left n (length x)),
-          take_of_length-le)
-
-    pub take_self_eq_iff : (x : List α) {n : ℕ} → x ≡ take n x ↔ length x ≤ n
-    take_self_eq_iff x = Iff.trans Eq.comm (take-eq_self_iff x)
-
-    pub take-eq_left_iff :
-        {x y : List α} {n : ℕ} → take n (x ++ y) ≡ take n x ↔ y ≡ [] ∨₁ n ≤ length x
-    take-eq_left_iff = rw take-append (
-        Iff.trans append_right_eq_self
-          (Iff.trans take-eq-nil_iff (Iff.trans (Iff.or Nat.sub-eq-zero_iff_le Iff.rfl) or_comm)))
-
-    pub left_eq-take_iff :
-        {x y : List α} {n : ℕ} → take n x ≡ take n (x ++ y) ↔ y ≡ [] ∨₁ n ≤ length x
-    left_eq-take_iff = Iff.trans Eq.comm take-eq_left_iff
-
-    pub drop-take-append-drop :
-        (x : List α) (m n : ℕ) → take n (drop m x) ++ drop (m + n) x ≡ drop m x
-    drop-take-append-drop x m n = grind (nat_arith, take-append-drop, drop-drop)
-
-    -- Compared to `drop-take-append-drop`, the order of summands is swapped.
-    pub drop-take-append-drop' :
-        (x : List α) (m n : ℕ) → take n (drop m x) ++ drop (n + m) x ≡ drop m x
-    drop-take-append-drop' x m n = simp (Nat.add_comm, drop-take-append-drop)
-
-    -- `List.take-concat-get`
-    pub take-concat-get' :
-        (l : List α) (i : ℕ) (h : i < length l) → take i l ++ l ⟬ i ⟭' h ∷ [] ≡ take (i + 1) l
-    take-concat-get' l i h = take-append-get_elem _
-
-    pub cons-get_elem-drop-succ :
-        {l : List α} {n : ℕ} {h : n < length l} → l ⟬ n ⟭' h ∷ drop (n + 1) l ≡ drop n l
-    cons-get_elem-drop-succ = grind (nat_arith, drop-eq-get_elem-cons)
-
-    pub cons-get-drop-succ :
-        {l : List α} {n : Fin (length l)} → get l n ∷ drop (n.val + 1) l ≡ drop n.val l
-    cons-get-drop-succ {n} = sym (drop-eq-get_elem-cons (Fin.is_lt n))
-
-    -- Applying `tail` to a list `n` times is equivalent to dropping `n` elements.
-    pub tail-iterate : (l : List α) (n : ℕ) → (tail ^⟨ n ⟩) l ≡ drop n l
-    unfolding drop tail Nat.iterate
-    tail-iterate l n = go l n
-      where
-        go : (l : List α) (n : ℕ) → (tail ^⟨ n ⟩) l ≡ drop n l
-        go l zero = refl
-        go [] (suc n) = go [] n ∙ drop-nil
-        go (a ∷ l) (suc n) = go l n
-
-    pub tail-take-eq-take-tail : (l : List α) (n : ℕ) → tail (take n l) ≡ take (n - 1) (tail l)
-    unfolding tail take Nat.sub
-    tail-take-eq-take-tail l zero = refl
-    tail-take-eq-take-tail [] (suc zero) = refl
-    tail-take-eq-take-tail [] (suc (suc m)) = refl
-    tail-take-eq-take-tail (a ∷ xs) (suc m) = refl
-
-    pub drop_last-take-eq-take-drop_last :
-        (l : List α) (n : ℕ) → drop_last (take n l) ≡ take (n - 1) (drop_last l)
-    drop_last-take-eq-take-drop_last l n = ext_get_elem? λ i. grind (get_elem?-drop_last,
-        get_elem?-take, length-take, Nat.min_def, ite-eq_left_of_eq-true, ite-eq_right_of_eq-false,
-        nat_arith)
-
-    pub tail-drop-eq-drop-tail : (l : List α) (n : ℕ) → tail (drop n l) ≡ drop n (tail l)
-    tail-drop-eq-drop-tail l n =
-        ext_get_elem? λ i. rw (get_elem?-tail, get_elem?-drop, get_elem?-drop, get_elem?-tail) refl
-
-    pub drop_last-drop-eq-drop-drop_last :
-        (l : List α) (n : ℕ) → drop_last (drop n l) ≡ drop n (drop_last l)
-    drop_last-drop-eq-drop-drop_last l n = ext_get_elem? λ i. grind (get_elem?-drop_last,
-        get_elem?-drop, length-drop, ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, nat_arith)
-
-  pub take_i-length {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃inhα : Inhabited α⦄ (n : ℕ) (l : List α)
-      → length (take_i n l) ≡ n
-  unfolding take_d take_i
-  take_i-length zero l = refl
-  take_i-length (suc n) l = ap suc (take_i-length n (tail l))
-
-  pub take_i-nil {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃inhα : Inhabited α⦄ (n : ℕ)
-      → take_i {α = α} n [] ≡ replicate n default
-  unfolding head_d tail take_d take_i
-  take_i-nil zero = refl
-  take_i-nil (suc n) = ap (λ t. default ∷ t) (take_i-nil n)
-
-  pub take_i-eq-take {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃inhα : Inhabited α⦄ {n : ℕ} {l : List α}
-      → n ≤ length l
-      → take_i n l ≡ take n l
-  unfolding head_d tail take take_d take_i
-  take_i-eq-take {n = zero} h = refl
-  take_i-eq-take {n = suc n} {l = []} h = absurd (omega nat_arith)
-  take_i-eq-take {n = suc n} {l = a ∷ l} h =
-      ap (λ t. a ∷ t) (take_i-eq-take (Nat.le_of_succ-le-succ h))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃inhα : Inhabited α⦄ where
-    pub take_i_left : (l₁ l₂ : List α) → take_i (length l₁) (l₁ ++ l₂) ≡ l₁
-    take_i_left l₁ l₂ = search (take_left, length-append, Nat.le-add_right, take_i-eq-take)
-
-    pub take_i_left' : {l₁ l₂ : List α} {n : ℕ} (h : length l₁ ≡ n) → take_i n (l₁ ++ l₂) ≡ l₁
-    take_i_left' {l₁} {l₂} h = subst (λ k. take_i k (l₁ ++ l₂) ≡ l₁) h (take_i_left l₁ l₂)
-
-  pub take_d-length {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (n : ℕ) (l : List α) (a : α) → length (take_d n l a) ≡ n
-  unfolding take_d
-  take_d-length zero l a = refl
-  take_d-length (suc n) l a = ap suc (take_d-length n (tail l) a)
-
-  pub take_d-eq-take {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} {l : List α} (a : α)
-      → n ≤ length l
-      → take_d n l a ≡ take n l
-  unfolding head_d tail take take_d
-  take_d-eq-take {n = zero} a h = refl
-  take_d-eq-take {n = suc n} {l = []} a h = absurd (omega nat_arith)
-  take_d-eq-take {n = suc n} {l = x ∷ xs} a h =
-      ap (λ t. x ∷ t) (take_d-eq-take a (Nat.le_of_succ-le-succ h))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub take_d_left : (l₁ l₂ : List α) (a : α) → take_d (length l₁) (l₁ ++ l₂) a ≡ l₁
-    take_d_left l₁ l₂ a = search (take_left, length-append, take_d-eq-take, Nat.le-add_right)
-
-    pub take_d_left' :
-        {l₁ l₂ : List α} {n : ℕ} {a : α} (h : length l₁ ≡ n) → take_d n (l₁ ++ l₂) a ≡ l₁
-    take_d_left' {l₁} {l₂} {a} h = subst (λ k. take_d k (l₁ ++ l₂) a ≡ l₁) h (take_d_left l₁ l₂ a)
-
-  -- ### filter
-
-  span-loop-eq-take-drop {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l₁ l₂ : List α)
-      → span-loop p l₁ l₂ ≡ (reverse l₂ ++ take_while p l₁, drop_while p l₁)
-  unfolding drop_while span-loop take_while
-  span-loop-eq-take-drop p [] l₂ = rw (append-nil (reverse l₂)) refl
-  span-loop-eq-take-drop p (a ∷ l) l₂ = go (p a) (span-loop-eq-take-drop p l (a ∷ l₂))
+  pub drop_while-get-zero-not {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α) (hl : 0 < length (drop_while p l))
+      → p (get (drop_while p l) (Fin.mk 0 hl)) ≢ true
+  unfolding drop_while
+  drop_while-get-zero-not p [] hl = λ _. omega nat_arith
+  drop_while-get-zero-not p (a ∷ l) hl = go (p a) refl hl (drop_while-get-zero-not p l)
     where
       go : (b : Bool)
-          → span-loop p l (a ∷ l₂) ≡ (reverse (a ∷ l₂) ++ take_while p l, drop_while p l)
-          → elim b [ false ↦ (reverse l₂, a ∷ l) | true ↦ span-loop p l (a ∷ l₂) ]
-            ≡ (reverse l₂ ++ elim b [ false ↦ [] | true ↦ a ∷ take_while p l ],
-                elim b [ false ↦ a ∷ l | true ↦ drop_while p l ])
-      go false r = rw (append-nil (reverse l₂)) refl
-      go true r = r ∙ rw (reverse-cons, append_assoc) refl
+          → p a ≡ b
+          → (h : 0 < length (elim b [ false ↦ a ∷ l | true ↦ drop_while p l ]))
+          → ((h' : 0 < length (drop_while p l)) → p (get (drop_while p l) (Fin.mk 0 h')) ≢ true)
+          → p (get (elim b [ false ↦ a ∷ l | true ↦ drop_while p l ]) (Fin.mk 0 h)) ≢ true
+      go false e h r = λ q. subst (λ c. elim c [ false ↦ Unit | true ↦ ⊥ ]) (sym e ∙ q) tt
+      go true e h r = r h
 
-  pub span-eq-take_while-drop_while {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α)
-      → span p l ≡ (take_while p l, drop_while p l)
-  unfolding reverse reverse_aux span
-  span-eq-take_while-drop_while p l = span-loop-eq-take-drop p l []
+  pub length-drop_while-le {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α) → length (drop_while p l) ≤ length l
+  unfolding drop_while
+  length-drop_while-le p [] = omega nat_arith
+  length-drop_while-le p (a ∷ l) = go (p a) (length-drop_while-le p l)
+    where
+      go : (b : Bool)
+          → length (drop_while p l) ≤ length l
+          → length (elim b [ false ↦ a ∷ l | true ↦ drop_while p l ]) ≤ suc (length l)
+      go false h = omega nat_arith
+      go true h = omega nat_arith
 
-  -- ### Miscellaneous lemmas
+  pub drop_while-eq-nil_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
+      → drop_while p l ≡ [] ↔ ((x : α) → x ∈ l → p x ≡ true)
+  unfolding drop_while
+  drop_while-eq-nil_iff {α} {p} {l = []} = (λ _ x hx. absurd (not-mem-nil hx), λ _. refl)
+  drop_while-eq-nil_iff {α} {p} {l = a ∷ l} = go (p a) refl (drop_while-eq-nil_iff {p = p} {l = l})
+    where
+      go : (b : Bool)
+          → p a ≡ b
+          → (drop_while p l ≡ [] ↔ ((x : α) → x ∈ l → p x ≡ true))
+          → elim b [ false ↦ a ∷ l | true ↦ drop_while p l ] ≡ []
+            ↔ ((x : α) → x ∈ a ∷ l → p x ≡ true)
+      go false e r = (λ q. absurd (subst (λ c. elim c [ [] ↦ ⊥ | _ ∷ _ ↦ Unit {0} ]) q tt),
+          λ h. absurd (
+            subst (λ c. elim c [ false ↦ Unit {0} | true ↦ ⊥ ])
+              (sym e ∙ h a (mem-cons.1 (or_inl refl))) tt))
+      go true e r = (λ q x hx. or_elim (mem-cons.0 hx) (λ y. rw y e) (r.0 q x),
+          λ h. r.1 λ x m. h x (mem-cons.1 (or_inr m)))
 
-  pub drop_slice-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (xs : List α) (n m : ℕ)
-      → drop_slice n m xs ≡ take n xs ++ drop (n + m) xs
-  unfolding drop drop_slice take
-  drop_slice-eq [] zero m = rw drop-nil refl
-  drop_slice-eq (x ∷ xs) zero m = let e : 0 + m ≡ m = omega nat_arith in rw e refl
-  drop_slice-eq [] (suc n) m = rw drop-nil refl
-  drop_slice-eq (x ∷ xs) (suc n) m =
-      let e : suc n + m ≡ suc (n + m) = omega nat_arith in
-      rw e (ap (λ t. x ∷ t) (drop_slice-eq xs n m))
+  pub drop_while-eq_self_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
+      → drop_while p l ≡ l ↔ ((hl : 0 < length l) → p (l ⟬ 0 ⟭' hl) ≢ true)
+  unfolding drop_while
+  drop_while-eq_self_iff {p} {l = []} = (λ _ hl. absurd ((lt_self_iff_false _).0 hl), λ _. refl)
+  drop_while-eq_self_iff {p} {l = hd ∷ tl} = g (p hd) refl
+    where
+      bc : Bool → Type 0
+      bc false = Unit
+      bc true = ⊥
 
-  pub length-drop_slice {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (i j : ℕ) (xs : List α)
-      → length (drop_slice i j xs) ≡ length xs - min j (length xs - i)
-  unfolding drop_slice
-  length-drop_slice zero j [] = omega nat_arith
-  length-drop_slice (suc i) j [] = omega nat_arith
-  length-drop_slice zero j (x ∷ xs) = rw length-drop (omega nat_arith)
-  length-drop_slice (suc i) j (x ∷ xs) = let ih = length-drop_slice i j xs in omega nat_arith
+      nt : {b : Bool} → b ≡ false → b ≢ true
+      nt e t = subst bc (sym e ∙ t) tt
 
-  pub length-drop_slice-lt {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (i j : ℕ) (hj : 0 < j) (xs : List α) (hi : i < length xs)
-      → length (drop_slice i j xs) < length xs
-  length-drop_slice-lt i j hj xs hi = let e = length-drop_slice i j xs in omega nat_arith
+      g : (b : Bool)
+          → p hd ≡ b
+          → drop_while p (hd ∷ tl) ≡ hd ∷ tl
+            ↔ ((hl : 0 < length (hd ∷ tl)) → p ((hd ∷ tl) ⟬ 0 ⟭' hl) ≢ true)
+      g true e =
+          let d : drop_while p (hd ∷ tl) ≡ drop_while p tl =
+            ap (λ (c : Bool). elim c [ false ↦ hd ∷ tl | true ↦ drop_while p tl ]) e in
+          (λ x. absurd (omega (nat_arith, ap length (sym d ∙ x), length-drop_while-le p tl)),
+            λ k. absurd (k (Nat.zero-lt-succ _) e))
+      g false e = (λ _ _. nt e,
+          λ _. ap (λ (c : Bool). elim c [ false ↦ hd ∷ tl | true ↦ drop_while p tl ]) e)
+
+  pub take_while-eq_self_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
+      → take_while p l ≡ l ↔ ((x : α) → x ∈ l → p x ≡ true)
+  unfolding take_while
+  take_while-eq_self_iff {α} {p} {l = []} = (λ _ x hx. absurd (not-mem-nil hx), λ _. refl)
+  take_while-eq_self_iff {α} {p} {l = a ∷ l} =
+      go (p a) refl (take_while-eq_self_iff {p = p} {l = l})
+    where
+      go : (b : Bool)
+          → p a ≡ b
+          → (take_while p l ≡ l ↔ ((x : α) → x ∈ l → p x ≡ true))
+          → elim b [ false ↦ [] | true ↦ a ∷ take_while p l ] ≡ a ∷ l
+            ↔ ((x : α) → x ∈ a ∷ l → p x ≡ true)
+      go false e r = (λ q. absurd (subst (λ c. elim c [ [] ↦ Unit {0} | _ ∷ _ ↦ ⊥ ]) q tt),
+          λ h. absurd (
+            subst (λ c. elim c [ false ↦ Unit {0} | true ↦ ⊥ ])
+              (sym e ∙ h a (mem-cons.1 (or_inl refl))) tt))
+      go true e r =
+          (λ q x hx.
+              or_elim (mem-cons.0 hx) (λ y. rw y e)
+                (r.0 (ap (λ c. elim c [ [] ↦ l | _ ∷ t ↦ t ]) q) x),
+            λ h. ap (a ∷◌) (r.1 λ x m. h x (mem-cons.1 (or_inr m))))
+
+  pub take_while-eq-nil_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
+      → take_while p l ≡ [] ↔ ((hl : 0 < length l) → p (get l (Fin.mk 0 hl)) ≢ true)
+  unfolding take_while
+  take_while-eq-nil_iff {α} {p} {l = []} = (λ _ hl. absurd ((lt_self_iff_false _).0 hl), λ _. refl)
+  take_while-eq-nil_iff {α} {p} {l = hd ∷ tl} = go (p hd) refl
+    where
+      nc : List α → Type 0
+      nc [] = ⊥
+      nc (_ ∷ _) = Unit
+
+      bc : Bool → Type 0
+      bc false = Unit
+      bc true = ⊥
+
+      go : (b : Bool)
+          → p hd ≡ b
+          → take_while p (hd ∷ tl) ≡ []
+            ↔ ((hl : 0 < length (hd ∷ tl)) → p (get (hd ∷ tl) (Fin.mk 0 hl)) ≢ true)
+      go true e = (λ x. absurd (subst nc (sym (take_while-cons_of_pos {p = p} e) ∙ x) tt),
+          λ f. absurd (f (Nat.zero-lt-succ _) e))
+      go false e =
+          let n : p hd ≢ true = λ t. subst bc (sym e ∙ t) tt in
+          (λ _ _. n, λ _. take_while-cons_of_neg {p = p} n)
+
+  pub mem-take_while_imp {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} {x : α} (hx : x ∈ take_while p l)
+      → p x ≡ true
+  unfolding take_while
+  mem-take_while_imp {p} {l = []} {x} hx = absurd (not-mem-nil hx)
+  mem-take_while_imp {p} {l = hd ∷ tl} {x} hx = go (p hd) refl hx (mem-take_while_imp {l = tl})
+    where
+      go : (b : Bool)
+          → p hd ≡ b
+          → x ∈ elim b [ false ↦ [] | true ↦ hd ∷ take_while p tl ]
+          → (x ∈ take_while p tl → p x ≡ true)
+          → p x ≡ true
+      go false e h r = absurd (not-mem-nil h)
+      go true e h r = or_elim (mem-cons.0 h) (λ q. rw q e) r
+
+  pub take_while-take_while {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p q : α → Bool) (l : List α)
+      → take_while p (take_while q l) ≡ take_while (λ a. decide (p a ≡ᵖ true ∧ᵖ q a ≡ᵖ true)) l
+  unfolding take_while
+  take_while-take_while {α} p q l = go l
+    where
+      bc : Bool → Type 0
+      bc false = Unit
+      bc true = ⊥
+
+      nt : {b : Bool} → b ≡ false → b ≢ true
+      nt e t = subst bc (sym e ∙ t) tt
+
+      g2 :
+          (hd : α) (tl : List α)
+          (ih : take_while p (take_while q tl)
+            ≡ take_while (λ a. decide (p a ≡ᵖ true ∧ᵖ q a ≡ᵖ true)) tl)
+          (b c : Bool)
+          → p hd ≡ b
+          → q hd ≡ c
+          → take_while p (take_while q (hd ∷ tl))
+            ≡ take_while (λ a. decide (p a ≡ᵖ true ∧ᵖ q a ≡ᵖ true)) (hd ∷ tl)
+      g2 hd tl ih true true e1 e2 =
+          rw (take_while-cons_of_pos e2, take_while-cons_of_pos e1,
+              take_while-cons_of_pos (simp (e1, e2) refl))
+            (ap (hd ∷◌) ih)
+      g2 hd tl ih false true e1 e2 = rw (take_while-cons_of_pos e2, take_while-cons_of_neg (nt e1),
+          take_while-cons_of_neg (nt (simp (e1, e2) refl)))
+      g2 hd tl ih true false e1 e2 =
+          rw (take_while-cons_of_neg (nt e2), take_while-cons_of_neg (nt (simp (e1, e2) refl)))
+      g2 hd tl ih false false e1 e2 =
+          rw (take_while-cons_of_neg (nt e2), take_while-cons_of_neg (nt (simp (e1, e2) refl)))
+
+      go : (l : List α)
+          → take_while p (take_while q l) ≡ take_while (λ a. decide (p a ≡ᵖ true ∧ᵖ q a ≡ᵖ true)) l
+      go [] = refl
+      go (hd ∷ tl) = g2 hd tl (go tl) (p hd) (q hd) refl refl
+
+  pub take_while_idem {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
+      → take_while p (take_while p l) ≡ take_while p l
+  take_while_idem {α} {p} = rw take_while-take_while (
+      simp λ (a : α).
+        Bool.decide_congr {p = p a ≡ᵖ true ∧ᵖ p a ≡ᵖ true} {q = p a ≡ᵖ true} (iff_by and_self_iffᵖ))
+
+  pub find?-eq-head?-drop_while-not {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α)
+      → find? p l ≡ head? (drop_while (λ x. Bool.not (p x)) l)
+  unfolding drop_while find? head?
+  find?-eq-head?-drop_while-not p [] = refl
+  find?-eq-head?-drop_while-not p (a ∷ l) = go (p a) (find?-eq-head?-drop_while-not p l)
+    where
+      go : (b : Bool)
+          → find? p l ≡ head? (drop_while (λ x. Bool.not (p x)) l)
+          → elim b [ false ↦ find? p l | true ↦ some a ]
+            ≡ head?
+                (elim (Bool.not b) [ false ↦ a ∷ l | true ↦ drop_while (λ x. Bool.not (p x)) l ])
+      go false r = r
+      go true r = refl
+
+  pub find?-not-eq-head?-drop_while {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α)
+      → find? (λ x. Bool.not (p x)) l ≡ head? (drop_while p l)
+  find?-not-eq-head?-drop_while p l =
+      simp Bool.not-not at (find?-eq-head?-drop_while-not (λ x. Bool.not (p x)) l)
+
+  pub drop_while-eq-nil_iffᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α}
+      → drop_while p l ≡ᵖ [] ≡ ∀ᵖ λ (x : α). x ∈ᵖ l →ᵖ p x ≡ᵖ true
+  drop_while-eq-nil_iffᵖ {p} {l} = eqv (drop_while-eq-nil_iff {p = p} {l = l})
+
+  pub drop_while-not-ne-nil {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} (h : ∃ λ (x : α). x ∈ l × p x ≡ true)
+      → drop_while (λ x. Bool.not (p x)) l ≢ []
+  drop_while-not-ne-nil {p} {l} h =
+      unfold law in
+      via h (
+        simp (drop_while-eq-nil_iffᵖ, Bool.not-eq-eq-eq-notᵖ, Bool.not-true,
+          not_forallᵖ {p = λ a. a ∈ᵖ l →ᵖ p a ≡ᵖ false}, not_impᵖ, Bool.not-eq-false))
+
+  pub find?-eq-head-drop_while-not {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} (h : ∃ λ (x : α). x ∈ l × p x ≡ true)
+      → find? p l ≡ some (head (drop_while (λ x. Bool.not (p x)) l) (drop_while-not-ne-nil h))
+  find?-eq-head-drop_while-not h =
+      rw find?-eq-head?-drop_while-not ((head-eq_iff_head?-eq-some _).0 refl)
+
+  pub find?-not-eq-head-drop_while {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} (h : ∃ λ (x : α). x ∈ l × p x ≢ true)
+      → find? (λ x. Bool.not (p x)) l
+        ≡ some (
+            head
+              (drop_while p l)
+              unfold law in
+                via h (simp (drop_while-eq-nil_iffᵖ, not_forallᵖ, not_impᵖ, Bool.not-eq-true)))
+  unfolding head
+  find?-not-eq-head-drop_while {α} {p} {l} h = g (
+      via h (
+        simp (drop_while-eq-nil_iffᵖ, not_forallᵖ {p = λ x. x ∈ᵖ l →ᵖ p x ≡ᵖ true},
+          λ (x : α). not_impᵖ {a = x ∈ᵖ l} {b = p x ≡ᵖ true}, λ (x : α). Bool.not-eq-true (p x))))
+    where
+      nt : (b : Bool) → b ≢ true → Bool.not b ≡ true
+      nt false n = refl
+      nt true n = absurd (n refl)
+
+      hd : (a b : List α) (e : a ≡ b) (h2 : b ≢ []) → head a (λ z. h2 (sym e ∙ z)) ≡ head b h2
+      hd a b e h2 =
+          subst (λ c. (k : c ≢ []) → head a (λ z. h2 (sym e ∙ z)) ≡ head c k) e (λ k. refl) h2
+
+      g : (h2 : drop_while p l ≢ [])
+          → find? (λ x. Bool.not (p x)) l ≡ some (head (drop_while p l) h2)
+      g h2 =
+          find?-eq-head-drop_while-not {p = λ x. Bool.not (p x)} {l = l}
+            (∥∥₁_map h λ (x, (m, n)). (x, (m, nt (p x) n)))
+          ∙ ap some (
+              hd (drop_while (λ x. Bool.not (Bool.not (p x))) l) (drop_while p l)
+                (ap (λ q. drop_while q l) (fun_ext λ x. Bool.not-not (p x))) h2)
 
 -- ── rulesets
-pub ruleset simps = (List.take_d_left, List.take-eq_self_iff, List.take_i-nil,
-    List.take_self_eq_iff, List.take-eq_left_iff, List.take_i_left, List.length-drop_slice,
-    List.left_eq-take_iff, List.take_d-length, List.take_i-length, List.drop-take-append-drop,
-    List.drop-take-append-drop', List.span-eq-take_while-drop_while)
+pub ruleset simps = (List.drop_while-eq-nil_iff, List.drop_while-eq-nil_iffᵖ,
+    List.take_while-eq-nil_iff, List.drop_while-eq_self_iff, List.take_while-eq_self_iff)

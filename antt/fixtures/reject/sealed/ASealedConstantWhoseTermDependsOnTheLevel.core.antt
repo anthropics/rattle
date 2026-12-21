@@ -1,15 +1,17 @@
--- expect: reject [BoundaryMismatch] claim
+-- expect: reject [ExpectedDataType] c
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": with no symbol assumed no instance unfolds.
--- Twin of accept/sealed/ASealedConstantWhoseTermDependsOnTheLevel.core.antt.
+-- docs/kernel/sealed.md, "The sealed constant": u is checked against A under ψ.
 
-symbol υU
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-δU {α} : Type (α + 1)
-δU = Type α
+symbol υf
 
-sealed U {α} : Sub (Type (α + 1)) [Υ υU ↦ δU {α}]
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
 
-claim : Path (Type 2) (U {1}) (Type 1)
-claim = ⟨_⟩ Type 1
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+
+sealed c : Sub (ℕ → ℕ) [Υ υf ↦ zero]

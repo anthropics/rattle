@@ -1,12 +1,26 @@
--- expect: reject [AnnotationMismatch] bad
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Each written side ψ ↦ (z.C) u of a box lies within a tube of the composite type: under ψ some
--- tube face φⱼ must hold, so that the written line C can be compared with that tube and u checked
--- at its far end (docs/kernel/universe.md "Formal composite types": box carries, beside each side,
--- "the type's tube, checked against the type as cap's annotation is"). The type's only tube is on
--- j = 0; under k = 0 alone the composite has not reduced and there is no type for the extra side,
--- so it is refused rather than ignored.
+-- The sides of a box agree pairwise (docs/kernel/theory.md, P7). Along a V line over a constant function `true` and `false` both
+-- coerce back to the cap. The second side meets neither of the others. The first and third differ where j = 0 and k = 0.
+-- twin: accept/universe/BoxFirstAndThirdSidesDisagreeTwin.core.antt; broken: the first side
 
-bad : (A : Type 0) (j k : 𝕀) (a : A) → hcom 0 1 (Type 0) [j = 0 ↦ z. A] A
-bad = λ A (j k : 𝕀) a. box 0 1 A [j = 0 ↦ (z. A) a | k = 0 ↦ (z. A) a] (coe 1 0 (z. A) a)
+data Bool : Type 0 where
+  true  : Bool
+  false : Bool
+
+K : Bool → Bool
+K = λ _. true
+IsEquivK : Type 0
+IsEquivK = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool K b)
+kEquiv : IsEquivK → Equiv {0} Bool Bool
+kEquiv = λ c. record { 0 = K; 1 = c }
+uaK : IsEquivK → Path (Type 0) Bool Bool
+uaK = λ c. ⟨x⟩ V x Bool Bool (kEquiv c)
+FK : IsEquivK → (i j k : 𝕀) → Type 0
+FK = λ c (i j k : 𝕀). hcom 1 0 (Type 0) [j = 0 ↦ z. uaK c @ z
+  | i = 0 ∧ j = 1 ∧ k = 1 ↦ z. uaK c @ z | k = 0 ↦ z. uaK c @ z] Bool
+
+bad : (c : IsEquivK) (i j k : 𝕀) → FK c i j k
+bad = λ c (i j k : 𝕀). box 1 0 Bool [j = 0 ↦ (z. uaK c @ z) true
+  | i = 0 ∧ j = 1 ∧ k = 1 ↦ (z. uaK c @ z) true | k = 0 ↦ (z. uaK c @ z) false] true

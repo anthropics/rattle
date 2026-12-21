@@ -1,79 +1,59 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AddGrpCat`.
+-- What the library has under `AddGrpObj`.
 
-pub from mathlib.Algebra.Category.Grp.Basic use AddGrpCat
-pub from mathlib.Algebra.Category.Grp.Basic.AddGrpCat use
-    Hom, category, coded, coe-comp, coe-id, coe_of, comp_apply, concrete_category, ext, ext_iff,
-    forget_reflects_isos, forget₂-map, forget₂-map-of_hom, full_mon_cat, has_forget_to_add_mon_cat,
-    has_zero_hom, hom-comp, hom-id, hom-neg_apply, hom-of_hom, hom_ext, hom_ext_iff, id_apply,
-    inhabited, neg-hom_apply, of, of_hom, of_hom-Injective, of_hom-comp, of_hom-hom, of_hom-id,
-    of_hom_apply, ulift_functor, ulift_functor-map, ulift_functor-obj, zero_apply
-unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddGrpCat use
-    carrier-coded, carrier-unwrap, carrier-wrap, fully_faihtful_forget₂_to_add_mon_cat
-pub from mathlib.Algebra.Category.Grp.CartesianMonoidal.AddGrpCat use
-    binary_product_limit_cone, binary_product_limit_cone-cone-pt,
-    binary_product_limit_cone-is_limit-lift, braided_category,
-    braided_forget_add_monoid_hom_carrier, cartesian_monoidal_category_add_grp, tensor_obj-eq,
-    μ-forget_apply
-pub from mathlib.Algebra.Category.Grp.EpiMono.AddGrpCat use
-    Epi-iff_Surjective, Epi-iff_range-eq-top, Mono-iff_Injective, Mono-iff_ker-eq-bot,
-    forget_grp_preserves_epi, forget_grp_preserves_mono, ker-eq-bot_of_Mono
-pub from mathlib.Algebra.Category.Grp.EquivalenceGroupAddGroup.AddGrpCat use
-    to_grp, to_grp-map, to_grp-obj-coe
-pub from mathlib.Algebra.Category.Grp.ForgetCorepresentable.AddGrpCat use forget_is_corepresentable
-unfoldable pub from mathlib.Algebra.Category.Grp.ForgetCorepresentable.AddGrpCat use
-    coyoneda_obj_iso_forget
-pub from mathlib.Algebra.Category.Grp.Limits.AddGrpCat use
-    HasLimit-iff_Small-sections, add_group_obj, forget_creates_limit,
-    forget_creates_limits_of_shape, forget_creates_limits_of_size, forget_preserves_limits,
-    forget_preserves_limits_of_shape, forget_preserves_limits_of_size,
-    forget₂_add_mon_preserves_limits_of_size, forget₂_mon_preserves_limits, has_limit, has_limits,
-    has_limits_of_shape, has_limits_of_size, limit_add_group, limit_cone, sections_add_group,
-    small_elem_forall
-unfoldable pub from mathlib.Algebra.Category.Grp.Limits.AddGrpCat use
-    limit_cone_is_limit, sections_add_subgroup, sections_π_add_monoid_hom
-pub from mathlib.Algebra.Category.Grp.Ulift.AddGrpCat use
-    creates_limits_of_size_ulift_functor, faithful_ulift_functor, full_ulift_functor,
-    ulift_functor_preserves_limit, ulift_functor_preserves_limits_of_shape,
-    ulift_functor_preserves_limits_of_size
-unfoldable pub from mathlib.Algebra.Category.Grp.Ulift.AddGrpCat use ulift_functor_fully_faithful
-pub from mathlib.Algebra.Category.Grp.Zero.AddGrpCat use
-    IsZero-iff_Subsingleton, IsZero-of_Subsingleton, IsZero-of_iff_Subsingleton,
-    Subsingleton-of_IsZero, has_zero_object
-pub mod FilteredColimits where
-  pub from mathlib.Algebra.Category.Grp.FilteredColimits.AddGrpCat.FilteredColimits use
-      G, G-mk, G-mk-eq, colimit, colimit-add-mk-eq, colimit-add-mk-eq', colimit-neg-mk-eq,
-      colimit-zero-eq, colimit_add_group, colimit_cocone, colimit_neg, colimit_neg_aux-eq_of_Rel,
-      forget_preserves_filtered_colimits, forget₂_add_mon_preserves_filtered_colimits
-  unfoldable pub from mathlib.Algebra.Category.Grp.FilteredColimits.AddGrpCat.FilteredColimits use
-      colimit_cocone_is_colimit, colimit_neg_aux
-pub mod Forget₂ where
-  pub from mathlib.Algebra.Category.Grp.Limits.AddGrpCat.Forget₂ use creates_limit
-pub mod Hom where
-  pub from mathlib.Algebra.Category.Grp.Basic.AddGrpCat.Hom use coded, ext, ext_iff, hom
+pub from mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj use
+    add_conj-eq-snd_of_IsCommAddMonObj, comp-neg, comp-neg_assoc, comp-sub, comp-sub_assoc,
+    comp-zsmul, comp-zsmul_assoc, lift-add_commutator-eq-add-add-neg-neg,
+    lift-add_commutator-eq-add-add-neg-neg_assoc, lift-add_conj-eq-add-add-neg,
+    lift-add_conj-eq-add-add-neg_assoc, neg-comp, neg-comp_assoc, neg-eq-neg, of_representable_by,
+    of_representable_by-yoneda_add_grp_obj_representable_by, sub-comp, sub-comp_assoc,
+    whisker_left-η-add_commutator, whisker_left-η-add_commutator_assoc, zero-neg, zero-neg_assoc,
+    zsmul-comp, zsmul-comp_assoc, η-whisker_right-add_commutator,
+    η-whisker_right-add_commutator_assoc
+unfoldable pub from mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj use
+    add_commutator, add_conj
+pub from mathlib.CategoryTheory.Monoidal.Grp use AddGrpObj
+pub from mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj use
+    add-neg, add-neg_assoc, add-neg_rev, add-neg_rev_assoc, add_right-hom, add_right-inv,
+    add_right-zero, coded, eq-lift-neg_left, eq-lift-neg_right, ext, ext_iff, is_iso_neg,
+    is_pullback, left_neg, left_neg_assoc, lift-comp-neg_left, lift-comp-neg_left_assoc,
+    lift-comp-neg_right, lift-comp-neg_right_assoc, lift-neg-comp_left, lift-neg-comp_left_assoc,
+    lift-neg-comp_right, lift-neg-comp_right_assoc, lift-neg_left_eq, lift-neg_right_eq,
+    lift_left_add_ext, neg-comp-neg, neg-comp-neg_assoc, neg-hom, neg-hom_assoc, neg-neg, neg_def,
+    of_iso, of_iso-add, of_iso-neg, of_iso-zero, right_neg, right_neg_assoc, tensor_add_unit,
+    tensor_hom-neg-neg-add, tensor_hom-neg-neg-add_assoc, tensor_obj-neg_def, tensor_obj-tensor_obj,
+    to_add_mon_obj-Injective
+unfoldable pub from mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj use add_right
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Category.Grp.Basic.AddGrpCat.coe-comp,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.coe-id,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.forget₂-map,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.forget₂-map-of_hom,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.hom-comp,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.hom-id,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.of_hom-comp,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.of_hom-hom,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.of_hom-id,
-    mathlib.Algebra.Category.Grp.Basic.AddGrpCat.zero_apply,
-    mathlib.Algebra.Category.Grp.CartesianMonoidal.AddGrpCat.binary_product_limit_cone-is_limit-lift,
-    mathlib.Algebra.Category.Grp.CartesianMonoidal.AddGrpCat.μ-forget_apply,
-    mathlib.Algebra.Category.Grp.EquivalenceGroupAddGroup.AddGrpCat.to_grp-obj-coe,
-    mathlib.Algebra.Category.Grp.FilteredColimits.AddGrpCat.FilteredColimits.colimit-neg-mk-eq)
+pub ruleset simps =
+    (mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.lift-add_commutator-eq-add-add-neg-neg,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.lift-add_commutator-eq-add-add-neg-neg_assoc,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.lift-add_conj-eq-add-add-neg,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.lift-add_conj-eq-add-add-neg_assoc,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.whisker_left-η-add_commutator,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.whisker_left-η-add_commutator_assoc,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.zero-neg,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.zero-neg_assoc,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.η-whisker_right-add_commutator,
+      mathlib.CategoryTheory.Monoidal.Cartesian.Grp.AddGrpObj.η-whisker_right-add_commutator_assoc,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.add_right-hom,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.add_right-inv,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.add_right-zero,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.left_neg,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.left_neg_assoc,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.lift-comp-neg_left,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.lift-comp-neg_left_assoc,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.lift-comp-neg_right,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.lift-comp-neg_right_assoc,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.neg-comp-neg,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.neg-comp-neg_assoc,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.neg-hom,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.neg-hom_assoc,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.neg-neg,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.right_neg,
+      mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.right_neg_assoc)
 
-pub ruleset unmarked =
-    (mathlib.Algebra.Category.Grp.FilteredColimits.AddGrpCat.FilteredColimits.colimit_add_group,
-      mathlib.Algebra.Category.Grp.FilteredColimits.AddGrpCat.FilteredColimits.colimit_neg,
-      mathlib.Algebra.Category.Grp.Limits.AddGrpCat.add_group_obj,
-      mathlib.Algebra.Category.Grp.Limits.AddGrpCat.limit_add_group,
-      mathlib.Algebra.Category.Grp.Limits.AddGrpCat.sections_add_group,
-      mathlib.Algebra.Category.Grp.Limits.AddGrpCat.small_elem_forall)
+pub ruleset unmarked = (mathlib.CategoryTheory.Monoidal.Grp.AddGrpObj.is_iso_neg)

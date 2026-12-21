@@ -1,81 +1,43 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this has to work for every lifetime, and doesn't
+  --> markers.rt:16:1
+   |
+16 | #[derive(Clone, Copy)]
+   | ^
 
-// Each of these would check if an impl were taken to hold at every lifetime.
+error: this has to work for every lifetime, and doesn't
+  --> markers.rt:21:1
+   |
+21 | impl Copy for Written<'_> {}
+   | ^
 
-struct Token<'a>(*mut &'a u8);
+error: a lifetime may not live long enough
+  --> markers.rt:29:1
+   |
+29 | #[derive(Drop)]
+   | ^
 
-impl Copy for Token<'static> {}
+error: a lifetime may not live long enough
+  --> markers.rt:32:27
+   |
+32 | fn lose(token: Token<'_>) {}
+   |                           ^^
 
-impl Clone for Token<'static> {
-    fn clone(&self) -> Self {
-        loop {}
-    }
-}
+error: a lifetime may not live long enough
+  --> markers.rt:47:5
+   |
+47 |     send(sent);
+   |     ^^^^^^^^^^
 
-#[derive(Clone, Copy)]
-struct Derived<'a>(Token<'a>);
+error: a lifetime may not live long enough
+  --> markers.rt:52:5
+   |
+52 |     send(sendable);
+   |     ^^^^^^^^^^^^^^
 
-struct Written<'a>(Option<Token<'a>>);
+error: this has to work for every lifetime, and doesn't
+  --> markers.rt:73:1
+   |
+73 | #[derive(Clone, Copy)]
+   | ^
 
-impl Copy for Written<'_> {}
-
-impl Clone for Written<'_> {
-    fn clone(&self) -> Self {
-        loop {}
-    }
-}
-
-#[derive(Drop)]
-struct Dropped<'a>(Token<'a>);
-
-fn lose(token: Token<'_>) {}
-
-trait Lasts<'a> {}
-
-impl<'a> Lasts<'a> for Token<'a> {}
-
-struct Sendable<T>(*mut T);
-
-unsafe impl<T: Lasts<'static>> Send for Sendable<T> {}
-
-struct Sent<'a>(Sendable<Token<'a>>);
-
-fn send<T: Send>(value: &T) {}
-
-fn send_short(sent: &Sent<'_>) {
-    send(sent);
-}
-
-// No type in this call has a lifetime, but the impl's bound does.
-fn send_generic<'a, T: Lasts<'a>>(sendable: &Sendable<T>) {
-    send(sendable);
-}
-
-trait Gives {
-    type Out;
-}
-
-impl<'a> Gives for Token<'a> {
-    type Out = &'a u8;
-}
-
-struct Tied<T, U>(*mut (T, U));
-
-impl<U, T: Gives<Out = U>> Copy for Tied<T, U> {}
-
-impl<U, T: Gives<Out = U>> Clone for Tied<T, U> {
-    fn clone(&self) -> Self {
-        loop {}
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Untied<'a, 'b>(Tied<Token<'a>, &'b u8>);
-
-// These are fine.
-
-#[derive(Clone, Copy)]
-struct Forever(Token<'static>);
-
-fn lose_forever(token: Token<'static>, forever: Forever) {}
+found 7 errors

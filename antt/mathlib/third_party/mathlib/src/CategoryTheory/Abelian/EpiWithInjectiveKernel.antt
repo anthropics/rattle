@@ -1,432 +1,644 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2020 Markus Himmel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Markus Himmel, Adam Topaz, Johan Commelin, Jakob von Raumer
 -- Modified by Anthropic, 2026-12-13
 --
--- # Epimorphisms with an injective kernel
+-- # Exact sequences in abelian categories
 --
--- In this file, we define the class of morphisms `Abelian.epi_with_injective_kernel` in an
--- abelian category. We show that this property of morphisms is multiplicative.
+-- In an abelian category, we get several interesting results related to exactness which are not
+-- true in more general settings.
 --
--- This shall be used in the file `mathlib.Algebra.Homology.Factorizations.Basic` in
--- order to define morphisms of cochain complexes which satisfy this property
--- degreewise.
+-- ## Main results
+-- * A short complex `S` is exact iff `image_subobject S.f ≡ kernel_subobject S.g`.
+-- * If `(f, g)` is exact, then `image-ι f` has the universal property of the kernel of `g`.
+-- * `f` is a monomorphism iff `kernel-ι f ≡ 𝟘` iff `ShortComplex.Exact 𝟘 f`, and `f` is an
+--   epimorphism iff `cokernel-π f ≡ 𝟘` iff `ShortComplex.Exact f 𝟘`.
+-- * A faithful functor between abelian categories that preserves zero morphisms reflects exact
+--   sequences.
+-- * `X ⟶ Y ⟶ Z ⟶ 𝟘` is exact if and only if the second map is a cokernel of the first, and
+--   `𝟘 ⟶ X ⟶ Y ⟶ Z` is exact if and only if the first map is a kernel of the second.
+-- * A functor `F` such that for all `S`, exactness of `S` implies exactness of its image under `F`,
+--   preserves both finite limits and colimits.
 
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddMonoid-to_add_zero_class, add-zero, zero-add
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, add_assoc
+from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
+from mathlib.Algebra.Homology.ImageToKernel use
+    image_to_kernel, image_to_kernel', image_to_kernel'-kernel_subobject_iso, image_to_kernel-arrow,
+    mono_image_to_kernel
 from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplex-coded
+from mathlib.Algebra.Homology.ShortComplex.Exact use ShortComplex-Exact-encodes
+from mathlib.Algebra.Homology.ShortComplex.Homology use CategoryWithHomology-has_homology
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.CategoryTheory.Abelian as Up
 from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_binary_biproducts, Abelian-has_kernels, Abelian-has_zero_object,
+    Abelian, Abelian-has_cokernels, Abelian-has_kernels, Abelian-has_strong_epi_mono_factorizations,
+    Abelian-has_zero_object, Abelian-mono_factor_thru_coimage, Abelian-non_preadditive_abelian,
     Abelian-to_is_normal_mono_category, Abelian-to_preadditive
+from mathlib.CategoryTheory.Abelian.NonPreadditive use
+    NonPreadditiveAbelian-has_cokernels, NonPreadditiveAbelian-has_kernels,
+    NonPreadditiveAbelian-to_has_zero_morphisms
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.CommSq use CommSq
-use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.Category.Basic.Epi
 use mathlib.CategoryTheory.Comma.Arrow.Arrow
-from mathlib.CategoryTheory.EffectiveEpi.Basic use epi_of_effective_epi
-use mathlib.CategoryTheory.EpiMono.IsSplitEpi
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.LiftingProperties.Basic use
-    HasLiftingProperty, HasLiftingProperty-encodes
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    HasBinaryBiproduct, biprod, biprod-fst, biprod-hom_ext', biprod-inl, biprod-inr, biprod-snd
-use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone
-use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBiproduct
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
 from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasEqualizer-encodes, WalkingParallelPair-coded, equalizer-hom_ext, equalizer-ι_mono,
-    parallel_pair, walking_parallel_pair_hom_category
+    HasCoequalizer-encodes, HasEqualizer-encodes, WalkingParallelPair, WalkingParallelPair-coded,
+    coequalizer-hom_ext, coequalizer-π_epi, equalizer-ι_mono, parallel_pair,
+    walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+    HasImages-has_image, epi_factor_thru_image_of_has_limit, factor_thru_image,
+    has_images_of_has_strong_epi_mono_factorizations, image-ext, image-fac, image-fac_assoc,
+    image-ι, mono_image_ι
+use mathlib.CategoryTheory.Limits.Shapes.Images.Image
+use mathlib.CategoryTheory.Limits.Shapes.Images.IsImage
 from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    HasKernels-has_limit, kernel, kernel-condition, kernel-condition_assoc, kernel-lift,
-    kernel-lift-ι, kernel-map, kernel-ι, kernel_is_kernel
+    CokernelCofork, HasCokernels-has_colimit, HasKernels-has_limit, KernelFork, cokernel,
+    cokernel-condition, cokernel-desc, cokernel-desc', cokernel-π, cokernel-π-desc,
+    cokernel_is_cokernel, kernel, kernel-condition, kernel-lift, kernel-lift', kernel-lift-ι,
+    kernel-lift_mono, kernel-ι, kernel_is_kernel
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.IsCokernel
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.IsKernel
 from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use
     regular_mono_category_of_normal_mono_category
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
 from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    effective_epi_of_is_regular_epi, is_regular_epi_of_is_split_epi,
     strong_mono_category_of_regular_mono_category
 from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use balanced_of_strong_mono_category
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject-zero', IsZero
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-from mathlib.CategoryTheory.MorphismProperty.LiftingProperty use
-    MorphismProperty-rlp_is_stable_under_base_change
-from mathlib.CategoryTheory.MorphismProperty.Retract use
-    MorphismProperty-IsStableUnderRetracts-epimorphisms
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject-zero'
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty-RespectsIso-epimorphisms
+use mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.CategoryTheory.Preadditive.Injective.Basic use
-    CategoryTheory-Injective-encodes, CategoryTheory-Injective-has_biprod,
-    CategoryTheory-Injective-zero_injective
-use mathlib.CategoryTheory.Preadditive.Injective.Basic.Retract
-from mathlib.CategoryTheory.Retract use Retract, RetractArrow
-use mathlib.CategoryTheory.Retract.RetractArrow
+from mathlib.CategoryTheory.Subobject.Basic use Subobject-partial_order
+use mathlib.CategoryTheory.Subobject.Basic.Subobject
+from mathlib.CategoryTheory.Subobject.Limits use
+    image_subobject, image_subobject_iso, kernel_subobject, kernel_subobject_iso
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, Nonempty, ap, ap₂, dec, enc, eqv, iff_by, in_all₄, in_and,
-    in_eq, is_true, nonempty_elim, obtain, obtain₃, out_and, out_eq, sym, witness₃, Π_encodes,
-    ∃_encodes, ∃₄, 𝟘, ◌+◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
-from mathlib.Prelude.Basic use Option-coded, true-and
+    Coded, El-encodes, ap, ap₂, dec, enc, iff_by, in_all, in_and, in_eq, in_ex, law, out_eq,
+    propext, refl, sym, Π_encodes, →_encodes, ↔_mp, ⇑, ∃_encodes, ≡_encodes, ⊥_encodes, 𝟘, ◌↔◌, ◌∙◌,
+    ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use
+    Nat-decidable_eq, Not-decidable, PUnit-coded, PartialOrder-to_preorder, Quotient-coded,
+    ge_of_eq, of_decide-eq-true
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Epi-encodes, Epiᵖ, HasLimit-encodes,
-    HasZeroMorphisms-zero, IsIso, IsIso-id, Mono, Mono-encodes, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, WalkingPair-coded, comp-zero,
-    limit-is_limit, whisker-eq, zero-comp, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, Comma-coded, Discrete-coded, Epi, Epi-encodes, Epiᵖ,
+    Functor-coded, HasLimit-encodes, HasZeroMorphisms-zero, IsColimit, IsIso, IsIso-id, IsLimit,
+    Mono, Mono-encodes, Monoᵖ, ObjectProperty-FullSubcategory-coded,
+    Preadditive-preadditive_has_zero_morphisms, PreservesColimit, PreservesLimit, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, as_iso, cancel_Epi, cancel_Mono, cancel_Monoᵖ,
+    comp-factor_thru_image-eq-zero, comp-zero, discrete_category, epi_comp, epi_id,
+    has_limit_of_has_limits_of_shape, image-ι-comp-eq-zero, mono_id, zero-comp, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌,
+    ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+from std.List use [], ◌∷◌
+use std.Logic.Iff
+pub mod Abelian where
+  pub from mathlib.CategoryTheory.Abelian.Basic.Abelian use
+      Epi-of_cokernel-π-eq-zero, Mono-of_kernel-ι-eq-zero, coimage-Iso-image',
+      coimage-Iso-image'-hom, coimage-Iso-image'-hom-ι-comp-factor_thru_image,
+      comp-coimage-π-eq-zero, epi_factor_thru_image, image-Iso-image,
+      image_strong_epi_mono_factorization, image_ι_comp_eq_zero, mono_factor_thru_coimage
+  pub from mathlib.CategoryTheory.Abelian.Images.Abelian use
+      coimage-π, factor_thru_coimage, factor_thru_image, image-ι
 
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory use
-      Injective, Injectiveᵖ
+mod CokernelCofork where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.CokernelCofork use
+      is_colimit_map_cocone_equiv, map_is_colimit
+  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork use of_π, π-of_π
 
-  pub mod Injective where
-    pub from mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory.Injective use
-        comp-factor_thru, factor_thru, has_biprod, iso_iff, of_iso, zero_injective
-    pub from mathlib.CategoryTheory.Preadditive.Injective.LiftingProperties.CategoryTheory.Injective use
-        HasLiftingProperty-of_IsZero
+  pub mod IsColimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.IsColimit use of_π
 
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use epi, eq_of_tgt, zero
+pub mod Functor where
+  pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor use PreservesHomology
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use
+      PreservesEpimorphisms, PreservesMonomorphisms, map_epi, map_mono
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
+      PreservesZeroMorphisms, map-zero, zero_of_map-zero
 
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use monomorphisms
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use IsMultiplicative
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use of_IsPullback
-  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
-      IsStableUnderRetracts, of_retract
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
-      rlp
+  pub mod PreservesEpimorphisms where
+    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.PreservesEpimorphisms use mk
 
-  pub mod ContainsIdentities where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
+  pub mod PreservesHomology where
+    pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor.PreservesHomology use
         mk
 
-  pub mod IsMultiplicative where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
-        mk
+  pub mod PreservesMonomorphisms where
+    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.PreservesMonomorphisms use mk
 
-  pub mod IsStableUnderComposition where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
-        mk
+mod IsIso where
+  pub from mathlib.CategoryTheory.Balanced.IsIso use iff_Mono-and-Epi, of_Mono_of_Epi
+  pub from mathlib.CategoryTheory.Iso.IsIso use epi_of_iso, mk
 
-  pub mod IsStableUnderRetracts where
-    pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty.IsStableUnderRetracts use
-        epimorphisms, mk
+mod KernelFork where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.KernelFork use
+      is_limit_map_cone_equiv, map_is_limit
+  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork use of_ι
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub mod IsLimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork.IsLimit use of_ι
 
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use mk, zero
-  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Splitting
+mod List where
+  pub from mathlib.Data.List.Tfae.List use Tfae
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
+
+  pub mod IsChain where
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+
+  pub mod Tfae where
+    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
+    pub from mathlib.Data.List.Tfae.List.Tfae use out
+
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+
+pub mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use iso_mk, map, mk
+  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact, Exactᵖ
 
   pub mod Exact where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use of_f_is_kernel
+    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use
+        f_is_kernel, g_is_cokernel, iff_Epi, iff_Epi-kernel-lift, iff_Mono,
+        iff_kernel-ι-comp-cokernel-π-zero, iff_of_Epi_of_IsIso_of_Mono, of_f_is_kernel,
+        of_g_is_cokernel, of_iso
 
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
-        f_is_kernel
+mod Root where
+  pub mod ShortComplex where
+    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use zero
 
-  pub mod Splitting where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Splitting use
-        f-r, id, of_exact_of_retraction, of_is_zero_of_is_iso, s-g, s-r, s-r_assoc
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.Splitting use short_exact
+pub mod ShortComplex where
+  pub mod Exact where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+      mod _ (S : ShortComplex 𝒞) where
+        pub iff_Epi-image_to_kernel' :
+            Exact S ↔ Epi (image_to_kernel' S.f S.g (in_eq (Root.ShortComplex.zero S)))
+        unfolding image_to_kernel'
+        iff_Epi-image_to_kernel' =
+            let instance e = Preadditive.HasEqualizers-of_HasKernels ⦃𝒞 = 𝒞⦄ in
+            let instance m =
+              equalizer-ι_mono {f = S.g} {g = 𝟘} ⦃equfg = dec (HasKernels-has_limit S.g).out⦄ in
+            let w = mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.zero S in
+            let s = image-ext S.f (image-fac_assoc S.f S.g ∙ w ∙ sym comp-zero) in
+            let t : factor_thru_image S.f ≫ image_to_kernel' S.f S.g (in_eq w)
+                ≡ kernel-lift S.g S.f (in_eq w) =
+              (cancel_Mono (kernel-ι S.g)).0 (
+                Category.assoc _ _ _
+                ∙ ap (factor_thru_image S.f ≫◌) (kernel-lift-ι _ _ (in_eq s))
+                ∙ image-fac S.f
+                ∙ sym (kernel-lift-ι _ _ (in_eq w))) in
+            Iff.trans (iff_Epi-kernel-lift _)
+              (λ a. Epi.of_Epi_fac ⦃epih = a⦄ t, λ a. rw (← t) (epi_comp _ _ ⦃epig = a⦄))
+
+        pub iff_Epi-image_to_kernel :
+            Exact S ↔ Epi (image_to_kernel S.f S.g (in_eq (Root.ShortComplex.zero S)))
+        iff_Epi-image_to_kernel =
+            let h = Root.ShortComplex.zero S in
+            Iff.trans iff_Epi-image_to_kernel' (
+              iff_by (propext (
+                MorphismProperty.Arrow.mk-iso_iff (MorphismProperty.epimorphisms 𝒞) (
+                  Arrow.iso_mk (Iso.symm (image_subobject_iso S.f))
+                    (Iso.symm (kernel_subobject_iso S.g))
+                    (in_eq (simp (image_to_kernel'-kernel_subobject_iso _ _ (in_eq h))))))))
+
+        pub iff_IsIso-image_to_kernel' :
+            Exact S ↔ IsIso (image_to_kernel' S.f S.g (in_eq (Root.ShortComplex.zero S)))
+        unfolding image_to_kernel'
+        iff_IsIso-image_to_kernel' =
+            let e = iff_Epi-image_to_kernel' in
+            let i = IsIso.iff_Mono-and-Epi (
+              image_to_kernel' S.f S.g
+                (in_eq (mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.zero S))) in
+            (λ h.
+                i.1
+                  (kernel-lift_mono S.g (image-ι S.f) (
+                      in_eq (
+                        image-ext S.f ⦃limitgh = dec (Abelian-has_kernels.has_limit _ _ _).out⦄ (
+                          rw (image-fac_assoc, comp-zero)
+                            (mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.zero S)))),
+                    e.0 h),
+              λ h. e.1 (i.0 h).1)
+
+        pub iff_IsIso-image_to_kernel :
+            Exact S ↔ IsIso (image_to_kernel S.f S.g (in_eq (Root.ShortComplex.zero S)))
+        iff_IsIso-image_to_kernel =
+            Iff.trans iff_Epi-image_to_kernel
+              (λ e. IsIso.of_Mono_of_Epi _ ⦃epif = e⦄, λ i. IsIso.epi_of_iso _ ⦃isof = i⦄)
+
+        pub IsIso-image_to_kernel :
+            (hS : Exact S) → IsIso (image_to_kernel S.f S.g (in_eq (Root.ShortComplex.zero S)))
+        IsIso-image_to_kernel hS = (iff_IsIso-image_to_kernel).0 hS
+
+        pub IsIso-image_to_kernel' :
+            (hS : Exact S) → IsIso (image_to_kernel' S.f S.g (in_eq (Root.ShortComplex.zero S)))
+        IsIso-image_to_kernel' hS = (iff_IsIso-image_to_kernel').0 hS
+
+        -- In an abelian category, a short complex `S` is exact
+        -- iff `image_subobject S.f ≡ kernel_subobject S.g`.
+        pub iff_image-eq-kernel : Exact S ↔ image_subobject S.f ≡ kernel_subobject S.g
+        iff_image-eq-kernel =
+            let w = Root.ShortComplex.zero S in
+            let i = image_to_kernel S.f S.g (in_eq w) in
+            Iff.trans (Up.Exact.ShortComplex.Exact.iff_IsIso-image_to_kernel _)
+              (λ a.
+                  Subobject.eq_of_comm (as_iso i ⦃isof = a⦄) (image_to_kernel-arrow _ _ (in_eq w)),
+                λ h.
+                  let o = Subobject.of_le _ _ (ge_of_eq h) in
+                  IsIso.mk (
+                    in_ex o (
+                      in_and
+                        (in_eq (Subobject.eq_of_comp-arrow-eq (
+                            Category.assoc i o _
+                            ∙ ap (i ≫◌) (Subobject.of_le-arrow (ge_of_eq h))
+                            ∙ image_to_kernel-arrow _ _ (in_eq w)
+                            ∙ sym (Category.id-comp _))))
+                        (in_eq (Subobject.eq_of_comp-arrow-eq (
+                            Category.assoc o i _
+                            ∙ ap (o ≫◌) (image_to_kernel-arrow _ _ (in_eq w))
+                            ∙ Subobject.of_le-arrow (ge_of_eq h)
+                            ∙ sym (Category.id-comp _)))))))
+
+        pub iff_of_forks :
+            {cg : KernelFork S.g} (hg : IsLimit cg) {cf : CokernelCofork S.f} (hf : IsColimit cf)
+            → Exact S ↔ Fork.ι cg ≫ Cofork.π cf ≡ 𝟘
+        iff_of_forks {cg} hg {cf} hf =
+            let e₁ = IsLimit.cone_point_unique_up_to_iso (kernel_is_kernel S.g) hg in
+            let e₂ = IsColimit.cocone_point_unique_up_to_iso (cokernel_is_cokernel S.f) hf in
+            let this : Fork.ι cg ≫ Cofork.π cf
+                ≡ e₁.inv ≫ ((kernel-ι S.g ≫ cokernel-π S.f) ≫ e₂.hom) =
+              sym (
+                ap₂ (λ u v. u ≫ v)
+                  (IsLimit.cone_point_unique_up_to_iso-inv-comp (kernel_is_kernel S.g) hg
+                    WalkingParallelPair.zero)
+                  (IsColimit.comp-cocone_point_unique_up_to_iso-hom (cokernel_is_cokernel S.f) hf
+                    WalkingParallelPair.one))
+              ∙ Category.assoc e₁.inv (kernel-ι S.g) (cokernel-π S.f ≫ e₂.hom)
+              ∙ ap (e₁.inv ≫◌) (sym (Category.assoc (kernel-ι S.g) (cokernel-π S.f) e₂.hom)) in
+            Iff.trans (iff_kernel-ι-comp-cokernel-π-zero S) (
+              rw this (
+                Iff.symm (
+                  Iff.trans
+                    (Preadditive.IsIso-comp_left_eq-zero e₁.inv
+                      ((kernel-ι S.g ≫ cokernel-π S.f) ≫ e₂.hom) ⦃isof = Iso.is_iso_inv e₁⦄)
+                    (Preadditive.IsIso-comp_right_eq-zero (kernel-ι S.g ≫ cokernel-π S.f) e₂.hom
+                      ⦃isog = Iso.is_iso_hom e₂⦄))))
+
+      mod _ {S : ShortComplex 𝒞} (h : Exact S) where
+        -- If `(f, g)` is exact, then `Abelian.image-ι S.f` is a kernel of `S.g`.
+        unfoldable pub is_limit_image : IsLimit (
+            KernelFork.of_ι
+              (Abelian.image-ι S.f)
+              (in_eq (Abelian.image_ι_comp_eq_zero (Root.ShortComplex.zero S))))
+        is_limit_image =
+            KernelFork.IsLimit.of_ι (Abelian.image-ι S.f)
+              (in_eq (Abelian.image_ι_comp_eq_zero (Root.ShortComplex.zero S)))
+              (λ _ u hu. kernel-lift (cokernel-π S.f) u (in_eq (p u (dec hu))))
+              (λ _ u hu. in_eq (kernel-lift-ι (cokernel-π S.f) u (in_eq (p u hu))))
+              λ _ x x' m hm.
+                rw
+                  (← cancel_Monoᵖ (Abelian.image-ι S.f)
+                      ⦃monof = equalizer-ι_mono
+                        ⦃equfg = dec (HasKernels-has_limit (cokernel-π S.f)).out⦄⦄,
+                    hm)
+                  (in_eq (sym (kernel-lift-ι (cokernel-π S.f) x (in_eq (p x x')))))
+          where
+            p : {W' : C} (u : W' ⟶⟨ 𝒞 ⟩ S.X₂) → u ≫ S.g ≡ 𝟘 → u ≫ cokernel-π S.f ≡ 𝟘
+            p u hu = rw (← kernel-lift-ι S.g u (in_eq hu), Category.assoc,
+                ↔_mp (iff_kernel-ι-comp-cokernel-π-zero _) h, comp-zero)
+
+        -- If `(f, g)` is exact, then `image-ι f` is a kernel of `g`.
+        unfoldable pub is_limit_image' :
+            let instance i = Preadditive.HasEqualizers-of_HasKernels ⦃𝒞 = 𝒞⦄ in
+            IsLimit (
+              KernelFork.of_ι
+                (image-ι S.f)
+                (in_eq (image-ι-comp-eq-zero (Root.ShortComplex.zero S))))
+        unfolding IsImage.iso_ext image-ι
+        is_limit_image' =
+            IsKernel.iso_kernel S.g (Image.mono_factorization S.f).m is_limit_image
+              (Iso.symm (Abelian.image-Iso-image S.f))
+              (in_eq (
+                IsImage.lift_fac (Image.is_image S.f)
+                  (Abelian.image_strong_epi_mono_factorization S.f).to_mono_factorization))
+
+        -- If `(f, g)` is exact, then `Abelian.coimage-π g` is a cokernel of `f`.
+        unfoldable pub is_colimit_coimage : IsColimit (
+            CokernelCofork.of_π
+              (Abelian.coimage-π S.g)
+              (in_eq (Abelian.comp-coimage-π-eq-zero (Root.ShortComplex.zero S))))
+        is_colimit_coimage =
+            CokernelCofork.IsColimit.of_π (Abelian.coimage-π S.g)
+              (in_eq (Abelian.comp-coimage-π-eq-zero (Root.ShortComplex.zero S)))
+              (λ _ u hu. cokernel-desc (kernel-ι S.g) u (in_eq (key u (dec hu))))
+              (λ _ g' eq'. in_eq (cokernel-π-desc (kernel-ι S.g) g' (in_eq (key g' eq'))))
+              λ _ g' eq' _ hm. in_eq (
+                coequalizer-hom_ext ⦃coefg = dec (HasCokernels-has_colimit (kernel-ι S.g)).out⦄
+                  (hm ∙ sym (cokernel-π-desc (kernel-ι S.g) g' (in_eq (key g' eq')))))
+          where
+            key : {Z' : C} (u : S.X₂ ⟶⟨ 𝒞 ⟩ Z') → S.f ≫ u ≡ 𝟘 → kernel-ι S.g ≫ u ≡ 𝟘
+            key u hu = rw (← cokernel-π-desc S.f u (in_eq hu), ← Category.assoc,
+                ↔_mp (iff_kernel-ι-comp-cokernel-π-zero _) h, zero-comp)
+
+        -- If `(f, g)` is exact, then `factor_thru_image g` is a cokernel of `f`.
+        unfoldable pub is_colimit_image : IsColimit (
+            CokernelCofork.of_π
+              (factor_thru_image S.g)
+              (in_eq (comp-factor_thru_image-eq-zero (Root.ShortComplex.zero S))))
+        is_colimit_image =
+            IsCokernel.cokernel_iso S.f (factor_thru_image S.g) is_colimit_coimage
+              (Abelian.coimage-Iso-image' S.g)
+              (in_eq (
+                ap (◌≫ (Abelian.coimage-Iso-image' S.g).hom) (
+                  CokernelCofork.π-of_π _ _
+                    (in_eq (Abelian.comp-coimage-π-eq-zero (Root.ShortComplex.zero S))))
+                ∙ ap (Abelian.coimage-π S.g ≫◌) (Abelian.coimage-Iso-image'-hom S.g)
+                ∙ cokernel-π-desc (kernel-ι S.g) (factor_thru_image S.g)
+                    (Abelian.coimage-Iso-image'-hom-ι-comp-factor_thru_image S.g)))
+
+      pub kernel : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → Exact (mk (kernel-ι f) f unfold law in in_eq (rw (kernel-condition f)))
+      kernel f =
+          let S = mk (kernel-ι f) f (in_eq (rw (kernel-condition f))) in
+          of_f_is_kernel S (kernel_is_kernel f)
+
+      pub cokernel : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → Exact (mk f (cokernel-π f) unfold law in in_eq (rw (cokernel-condition f)))
+      cokernel f =
+          let S = mk f (cokernel-π f) (in_eq (rw (cokernel-condition f))) in
+          of_g_is_cokernel S (cokernel_is_cokernel f)
+
+      pub iff_Exact-image-ι : (S : ShortComplex 𝒞)
+          → Exact S
+            ↔ Exact (
+                mk
+                  (Abelian.image-ι S.f)
+                  S.g
+                  (in_eq (Abelian.image_ι_comp_eq_zero (Root.ShortComplex.zero S))))
+      iff_Exact-image-ι S =
+          iff_of_Epi_of_IsIso_of_Mono
+            (⇑ (record {
+              τ₁ = Abelian.factor_thru_image S.f;
+              τ₂ = 𝟙⟨ 𝒞 ⟩ S.X₂;
+              τ₃ = 𝟙⟨ 𝒞 ⟩ S.X₃;
+              comm₁₂' =
+                  in_eq
+                    (kernel-lift-ι _ _ (in_eq (cokernel-condition S.f)) ∙ sym (Category.comp-id _));
+              comm₂₃' = in_eq (Category.id-comp _ ∙ sym (Category.comp-id _));
+            }))
+            ⦃epiφ = Abelian.epi_factor_thru_image S.f⦄
+
+      pub iff_Exact-coimage-π : (S : ShortComplex 𝒞)
+          → Exact S
+            ↔ Exact (
+                mk S.f
+                  (Abelian.coimage-π S.g)
+                  (in_eq (Abelian.comp-coimage-π-eq-zero (Root.ShortComplex.zero S))))
+      iff_Exact-coimage-π S = Iff.symm (
+          iff_of_Epi_of_IsIso_of_Mono
+            (⇑ (record {
+              τ₁ = 𝟙⟨ 𝒞 ⟩ S.X₁;
+              τ₂ = 𝟙⟨ 𝒞 ⟩ S.X₂;
+              τ₃ = Abelian.factor_thru_coimage S.g;
+              comm₁₂' = in_eq (Category.id-comp _ ∙ sym (Category.comp-id _));
+              comm₂₃' =
+                  in_eq
+                    (Category.id-comp _ ∙ sym (cokernel-π-desc _ _ (in_eq (kernel-condition S.g))));
+            }))
+            ⦃monoφ = Abelian.mono_factor_thru_coimage S.g⦄)
 
 pub mod Abelian where
-  -- The class of morphisms in an abelian category that are epimorphisms
-  -- and have an injective kernel.
-  unfoldable pub epi_with_injective_kernel {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃abC : Abelian 𝒞⦄
-      → MorphismProperty (𝒞 ˢᵗ)
-  epi_with_injective_kernel 𝒞 =
-      let instance i𝒞 = 𝒞 in λ _ _ f. Epiᵖ f ∧ᵖ CategoryTheory.Injectiveᵖ 𝒞 (kernel f)
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {X Y : C}
+      (f : X ⟶⟨ 𝒞 ⟩ Y) (Z : C) where
+    pub Tfae-Mono : List.Tfae (
+        Monoᵖ f
+        ∷ (kernel-ι f ≡ᵖ 𝟘)
+        ∷ ShortComplex.Exactᵖ (ShortComplex.mk {X₁ = Z} 𝟘 f (in_eq zero-comp))
+        ∷ [])
+    unfolding List.get_last List.get_last_d
+    Tfae-Mono =
+        let e : ShortComplex.Exact (ShortComplex.mk {X₁ = Z} 𝟘 f (in_eq zero-comp)) ↔ Mono f =
+          ShortComplex.Exact.iff_Mono _ refl in
+        List.Tfae.of_cycle
+          (List.IsChain.cons_cons
+            (in_all
+              λ h. in_eq ((cancel_Mono f ⦃monof = dec h⦄).0 (kernel-condition f ∙ sym zero-comp)))
+            (List.IsChain.cons_cons (in_all λ h. enc (e.1 (Mono-of_kernel-ι-eq-zero f (dec h))))
+              (List.IsChain.singleton _)))
+          λ h. enc (e.0 (dec h))
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-    -- A morphism `g : X ⟶ Y` is epi with an injective kernel iff there exists a morphism
-    -- `f : I ⟶ X` with `I` injective such that `f ≫ g ≡ 𝟘` and
-    -- the short complex `I ⟶ X ⟶ Y` has a splitting.
-    pub epi_with_injective_kernel_iff : {X Y : C} (g : X ⟶⟨ 𝒞 ⟩ Y)
-        → El (epi_with_injective_kernel 𝒞 X Y g)
-          ↔ ∃₄ λ (I : C) (_ : El (CategoryTheory.Injectiveᵖ 𝒞 I)) (f : I ⟶⟨ 𝒞 ⟩ X) (w : f ≫ g ≐ 𝟘).
-            Nonempty (ShortComplex.Splitting (ShortComplex.mk f g w))
-    unfolding epi_with_injective_kernel
-    epi_with_injective_kernel_iff g =
-        (λ a.
-            let (l, r) = out_and a in
-            let S = ShortComplex.mk (kernel-ι g) g (in_eq (kernel-condition g)) in
-            ∣ (S.X₁,
-              witness₃ r S.f (in_eq (ShortComplex.zero S)) (
-                Nonempty.intro (
-                  ShortComplex.Splitting.of_exact_of_retraction S
-                    (ShortComplex.Exact.of_f_is_kernel S (kernel_is_kernel g)
-                      ⦃homS = category_with_homology_of_abelian.has_homology S⦄)
-                    (CategoryTheory.Injective.factor_thru ⦃injJ = dec r⦄ (𝟙⟨ 𝒞 ⟩ S.X₁) (kernel-ι g)
-                      ⦃monof = equalizer-ι_mono ⦃equfg = dec (HasKernels-has_limit g).out⦄⦄)
-                    (in_eq (
-                      CategoryTheory.Injective.comp-factor_thru ⦃injJ = dec r⦄ _ _
-                        ⦃monof = equalizer-ι_mono ⦃equfg = dec (HasKernels-has_limit g).out⦄⦄))
-                    (dec l)))) ∣₁,
-          λ a. obtain a λ _ h. obtain₃ h λ w _ _ h. nonempty_elim h λ σ.
-            let this = IsSplitEpi.mk (Nonempty.intro
-                (record { section_ = σ.s; id' = in_eq (ShortComplex.Splitting.s-g σ) })) in
-            let instance i = is_regular_epi_of_is_split_epi g ⦃sef = this⦄ in
-            in_and (enc (epi_of_effective_epi g)) (
-              enc (
-                CategoryTheory.Injective.of_iso
-                  (IsLimit.cone_point_unique_up_to_iso
-                    (ShortComplex.ShortExact.f_is_kernel (ShortComplex.Splitting.short_exact σ))
-                    (limit-is_limit (parallel_pair g 𝟘)
-                      ⦃limitF = dec (HasKernels-has_limit g).out⦄))
-                  (dec w))))
-
-    pub epi_with_injective_kernel_of_iso :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ → El (epi_with_injective_kernel 𝒞 X Y f)
-    epi_with_injective_kernel_of_iso f ⦃isof⦄ =
-        let instance iaC = HasZeroObject-zero' {ℓ, κ} C in
-        (epi_with_injective_kernel_iff _).1 (
-          ∣ (𝟘,
-            witness₃ (enc (CategoryTheory.Injective.zero_injective {ℓ, κ} {C = C})) 𝟘
-              (in_eq zero-comp)
-              (Nonempty.intro
-                (ShortComplex.Splitting.of_is_zero_of_is_iso _ (IsZero.zero C) isof))) ∣₁)
-
-    pub epi_with_injective_kernel_iff_of_IsZero : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (hY : IsZero 𝒞 Y)
-        → El (epi_with_injective_kernel 𝒞 X Y f) ↔ CategoryTheory.Injective 𝒞 X
-    unfolding epi_with_injective_kernel
-    epi_with_injective_kernel_iff_of_IsZero {X} f hY =
-        let z = IsZero.eq_of_tgt hY (𝟙⟨ 𝒞 ⟩ X ≫ f) 𝟘 in
-        simp (is_true (IsZero.epi hY f), true-and)
-          (iff_by (eqv (CategoryTheory.Injective.iso_iff (
-              Iso.mk (kernel-ι f) (kernel-lift f (𝟙⟨ 𝒞 ⟩ X) (in_eq z))
-                (in_eq (
-                  equalizer-hom_ext ⦃equfg = dec (HasKernels-has_limit f).out⦄ (
-                    simp (Category.assoc, kernel-lift-ι _ _ (in_eq z), Category.comp-id,
-                      Category.id-comp))))
-                (in_eq (rw (kernel-lift-ι _ _ (in_eq z))))))))
-
-    instance pub is_multiplicative_epi_with_injective_kernel :
-        MorphismProperty.IsMultiplicative (epi_with_injective_kernel 𝒞)
-    is_multiplicative_epi_with_injective_kernel =
-        MorphismProperty.IsMultiplicative.mk
-          ⦃to_contains_identities = MorphismProperty.ContainsIdentities.mk
-            λ X. epi_with_injective_kernel_of_iso (𝟙⟨ 𝒞 ⟩ X)⦄
-          ⦃to_is_stable_under_composition = MorphismProperty.IsStableUnderComposition.mk
-            λ X Y Z g₁ g₂ h₁ h₂. obtain ((epi_with_injective_kernel_iff g₁).0 h₁) λ I₁ q₁.
-              obtain q₁ λ j₁ r₁. obtain r₁ λ f₁ s₁. obtain s₁ λ w₁ n₁.
-                obtain ((epi_with_injective_kernel_iff g₂).0 h₂) λ I₂ q₂. obtain q₂ λ j₂ r₂.
-                  obtain r₂ λ f₂ s₂. obtain s₂ λ w₂ n₂.
-                    nonempty_elim n₁
-                      λ σ₁. nonempty_elim n₂ (comp g₁ g₂ I₁ (dec j₁) f₁ w₁ σ₁ I₂ (dec j₂) f₂ w₂)⦄
+    pub Tfae-Epi : List.Tfae (
+        Epiᵖ f
+        ∷ (cokernel-π f ≡ᵖ 𝟘)
+        ∷ ShortComplex.Exactᵖ (ShortComplex.mk {X₃ = Z} f 𝟘 (in_eq comp-zero))
+        ∷ [])
+    unfolding List.get_last List.get_last_d
+    Tfae-Epi =
+        List.Tfae.of_cycle
+          (List.IsChain.cons_cons (enc h12)
+            (List.IsChain.cons_cons (enc h23) (List.IsChain.singleton _)))
+          λ e. enc (h31 (dec e))
       where
-        comp :
-            {X Y Z : C} (g₁ : X ⟶⟨ 𝒞 ⟩ Y) (g₂ : Y ⟶⟨ 𝒞 ⟩ Z) (I₁ : C)
-            (j₁ : CategoryTheory.Injective 𝒞 I₁) (f₁ : I₁ ⟶⟨ 𝒞 ⟩ X) (w₁ : f₁ ≫ g₁ ≐ 𝟘)
-            (σ₁ : ShortComplex.Splitting (ShortComplex.mk f₁ g₁ w₁)) (I₂ : C)
-            (j₂ : CategoryTheory.Injective 𝒞 I₂) (f₂ : I₂ ⟶⟨ 𝒞 ⟩ Y) (w₂ : f₂ ≫ g₂ ≐ 𝟘)
-            (σ₂ : ShortComplex.Splitting (ShortComplex.mk f₂ g₂ w₂))
-            → El (epi_with_injective_kernel 𝒞 X Z (g₁ ≫ g₂))
-        comp {X} {Y} g₁ g₂ I₁ j₁ f₁ w₁ σ₁ I₂ j₂ f₂ w₂ σ₂ = (epi_with_injective_kernel_iff _).1 (
-            ∣ (biprod 𝒞 I₁ I₂,
-              witness₃ (enc (CategoryTheory.Injective.has_biprod ⦃injP = j₁⦄ ⦃injQ = j₂⦄)) fB
-                (in_eq wB) (Nonempty.intro spl)) ∣₁)
-          where
-            instance bb : HasBinaryBiproduct 𝒞 I₁ I₂
-            bb =
-                mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.HasBinaryBiproducts-has_binary_biproduct
-                  I₁ I₂
+        h12 : Epi f → cokernel-π f ≡ 𝟘
+        h12 e = (cancel_Epi f ⦃epif = e⦄).0 (cokernel-condition f ∙ sym comp-zero)
 
-            fB : biprod 𝒞 I₁ I₂ ⟶⟨ 𝒞 ⟩ X
-            fB = biprod-fst 𝒞 ≫ f₁ + biprod-snd 𝒞 ≫ f₂ ≫ σ₁.s
+        h23 :
+            cokernel-π f ≡ 𝟘
+            → ShortComplex.Exact (ShortComplex.mk f (𝟘 {α = Y ⟶⟨ 𝒞 ⟩ Z}) (in_eq comp-zero))
+        h23 h = (ShortComplex.Exact.iff_Epi _ refl).1 (Epi-of_cokernel-π-eq-zero f h)
 
-            rB : X ⟶⟨ 𝒞 ⟩ biprod 𝒞 I₁ I₂
-            rB = σ₁.r ≫ biprod-inl 𝒞 + g₁ ≫ σ₂.r ≫ biprod-inr 𝒞
+        h31 : ShortComplex.Exact (ShortComplex.mk f (𝟘 {α = Y ⟶⟨ 𝒞 ⟩ Z}) (in_eq comp-zero)) → Epi f
+        h31 e = (ShortComplex.Exact.iff_Epi _ refl).0 e
 
-            reassoc : {V W U T : C} {f : V ⟶⟨ 𝒞 ⟩ W} {g : W ⟶⟨ 𝒞 ⟩ U} {k : V ⟶⟨ 𝒞 ⟩ U}
-                → f ≫ g ≡ k
-                → (h : U ⟶⟨ 𝒞 ⟩ T) → f ≫ g ≫ h ≡ k ≫ h
-            reassoc w h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' w h
+pub mod Functor where
+  pub reflects_Exact_of_Faithful {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ {D : Type μ}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃abD : Abelian 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
+      ⦃pzmF : PreservesZeroMorphisms F⦄ ⦃faiF : Faithful F⦄ (S : ShortComplex 𝒞)
+      (hS : ShortComplex.Exact (ShortComplex.map S F))
+      → ShortComplex.Exact S
+  reflects_Exact_of_Faithful F S hS =
+      let k = kernel-lift' (F $₁ S.g) (F $₁ kernel-ι S.g) (
+        in_eq (
+          rw (← map-comp F (kernel-ι S.g) S.g, kernel-condition S.g,
+            map-zero F (kernel S.g) S.X₃))) in
+      let l = cokernel-desc' (F $₁ S.f) (F $₁ cokernel-π S.f) (
+        in_eq (
+          rw (← map-comp F S.f (cokernel-π S.f), cokernel-condition S.f,
+            map-zero F S.X₁ (cokernel S.f)))) in
+      (ShortComplex.Exact.iff_kernel-ι-comp-cokernel-π-zero _).1 (
+        zero_of_map-zero F (kernel-ι S.g ≫ cokernel-π S.f) (
+          rw (map-comp F, ← out_eq l.1, ← out_eq k.1, Category.assoc,
+            rw Category.assoc at (
+              Reassoc.eq-whisker' ((ShortComplex.Exact.iff_kernel-ι-comp-cokernel-π-zero _).0 hS)
+                l.0),
+            zero-comp, comp-zero)))
 
-            cancel : {V W T : C} {f : V ⟶⟨ 𝒞 ⟩ W} {g : W ⟶⟨ 𝒞 ⟩ V}
-                → f ≫ g ≡ 𝟙⟨ 𝒞 ⟩ V
-                → (h : V ⟶⟨ 𝒞 ⟩ T) → f ≫ g ≫ h ≡ h
-            cancel w h = reassoc w h ∙ Category.id-comp h
+  pub mod PreservesMonomorphisms where
+    -- A functor which preserves exactness preserves monomorphisms.
+    pub of_map-Exact {ℓ κ μ ν} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃𝒜 : Category {ℓ, μ} A⦄
+        ⦃ℬ : Category {κ, ν} B⦄ ⦃abA : Abelian 𝒜⦄ ⦃abB : Abelian ℬ⦄ (L : 𝒜 ⥤ ℬ)
+        ⦃pzmL : PreservesZeroMorphisms L⦄
+        (hL : (S : ShortComplex 𝒜)
+          → ShortComplex.Exact S
+          → ShortComplex.Exact (ShortComplex.map S L))
+        → PreservesMonomorphisms L
+    unfolding Nat.sub
+    of_map-Exact {A} ⦃𝒜⦄ ⦃ℬ⦄ L ⦃pzmL⦄ hL =
+        let instance z = HasZeroObject-zero' A ⦃𝒞 = 𝒜⦄ in
+        mk λ X Y f hf.
+          let S = ShortComplex.mk {X₁ = 𝟘} 𝟘 f (in_eq zero-comp) in
+          let T = ShortComplex.mk {X₁ = L.obj 𝟘} 𝟘 (L $₁ f) (in_eq zero-comp) in
+          let e1 =
+            List.Tfae.out (Abelian.Tfae-Mono f 𝟘) 1 3 {a = Monoᵖ f} {b = ShortComplex.Exactᵖ S} refl
+              refl (dec (of_decide-eq-true refl)) (dec (of_decide-eq-true refl)) in
+          let e2 =
+            List.Tfae.out (Abelian.Tfae-Mono (L $₁ f) (L.obj 𝟘)) 3 1 {a = ShortComplex.Exactᵖ T}
+              {b = Monoᵖ (L $₁ f)} refl refl (dec (of_decide-eq-true refl))
+              (dec (of_decide-eq-true refl)) in
+          let hS = hL S (dec (e1.0 (enc hf))) in
+          let i =
+            ShortComplex.iso_mk {S₁ = ShortComplex.map S L} {S₂ = T} (Iso.refl ℬ _) (Iso.refl ℬ _)
+              (Iso.refl ℬ _)
+              (in_eq (simp (comp-zero ⦃𝒞 = ℬ⦄ {X = _}, map-zero _ ⦃pzmF = pzmL⦄, Category.comp-id)))
+              (in_eq (simp (Category.id-comp, Category.comp-id))) in
+          dec (e2.0 (enc (ShortComplex.Exact.of_iso i hS)))
 
-            f1gh : {W : C} (h : Y ⟶⟨ 𝒞 ⟩ W) → f₁ ≫ g₁ ≫ h ≡ 𝟘
-            f1gh h = reassoc (out_eq w₁) h ∙ zero-comp
+  pub mod PreservesEpimorphisms where
+    -- A functor which preserves exactness preserves epimorphisms.
+    pub of_map-Exact {ℓ κ μ ν} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃𝒜 : Category {ℓ, μ} A⦄
+        ⦃ℬ : Category {κ, ν} B⦄ ⦃abA : Abelian 𝒜⦄ ⦃abB : Abelian ℬ⦄ (L : 𝒜 ⥤ ℬ)
+        ⦃pzmL : PreservesZeroMorphisms L⦄
+        (hL : (S : ShortComplex 𝒜)
+          → ShortComplex.Exact S
+          → ShortComplex.Exact (ShortComplex.map S L))
+        → PreservesEpimorphisms L
+    unfolding Nat.sub
+    of_map-Exact {A} ⦃𝒜⦄ ⦃ℬ⦄ L ⦃pzmL⦄ hL =
+        let instance z = HasZeroObject-zero' A ⦃𝒞 = 𝒜⦄ in
+        mk λ X Y f hf.
+          let S = ShortComplex.mk f (𝟘 {α = Y ⟶⟨ 𝒜 ⟩ 𝟘}) (in_eq comp-zero) in
+          dec (
+            (List.Tfae.out (Abelian.Tfae-Epi (L $₁ f) (L.obj 𝟘)) 3 1 refl refl
+                (dec (of_decide-eq-true refl)) (dec (of_decide-eq-true refl))).0
+              (enc (
+                ShortComplex.Exact.of_iso {S₁ = ShortComplex.map S L}
+                  {S₂ = ShortComplex.mk (L $₁ f) (𝟘 {α = L.obj Y ⟶⟨ ℬ ⟩ L.obj 𝟘}) (in_eq comp-zero)}
+                  (ShortComplex.iso_mk (Iso.refl ℬ _) (Iso.refl ℬ _) (Iso.refl ℬ _)
+                    (in_eq (simp (Category.id-comp, Category.comp-id)))
+                    (in_eq (simp (Category.id-comp, Category.comp-id, map-zero _ ⦃pzmF = pzmL⦄))))
+                  (hL S (
+                    dec (
+                      (List.Tfae.out (Abelian.Tfae-Epi f 𝟘) 1 3 refl refl
+                          (dec (of_decide-eq-true refl)) (dec (of_decide-eq-true refl))).0
+                        (enc hf)))))))
 
-            wB : fB ≫ (g₁ ≫ g₂) ≡ 𝟘
-            wB =
-                Preadditive.add-comp _ _ _ _ _ _
-                ∙ ap₂ ◌+◌ (Category.assoc _ f₁ _ ∙ whisker-eq _ (f1gh g₂) ∙ comp-zero) (
-                    Category.assoc _ (f₂ ≫ σ₁.s) _
-                    ∙ whisker-eq _ (
-                        Category.assoc f₂ σ₁.s _
-                        ∙ whisker-eq f₂ (cancel (ShortComplex.Splitting.s-g σ₁) g₂)
-                        ∙ out_eq w₂)
-                    ∙ comp-zero)
-                ∙ add-zero 𝟘
+  pub mod PreservesHomology where
+    mod _ {ℓ κ μ ν} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃𝒜 : Category {ℓ, μ} A⦄
+        ⦃ℬ : Category {κ, ν} B⦄ ⦃abA : Abelian 𝒜⦄ ⦃abB : Abelian ℬ⦄ (L : 𝒜 ⥤ ℬ)
+        ⦃pzmL : PreservesZeroMorphisms L⦄ where
+      -- A functor which preserves the exactness of short complexes preserves homology.
+      pub of_map-Exact :
+          (hL : (S : ShortComplex 𝒜)
+            → ShortComplex.Exact S
+            → ShortComplex.Exact (ShortComplex.map S L))
+          → PreservesHomology L
+      of_map-Exact hL =
+          mk
+            (λ X Y f.
+              let S : ShortComplex 𝒜 = record {
+                X₁ = kernel f;
+                X₂ = X;
+                X₃ = Y;
+                f = kernel-ι f;
+                g = f;
+                zero' = in_eq (kernel-condition f);
+              } in
+              PreservesLimit.of_PreservesLimit-Cone (kernel_is_kernel f) (
+                Equiv.inv_fun
+                  (KernelFork.is_limit_map_cone_equiv
+                    (Fork.of_ι (kernel-ι f) (in_eq (kernel-condition f ∙ sym comp-zero))) L)
+                  (ShortComplex.Exact.f_is_kernel
+                    (hL S (ShortComplex.Exact.of_f_is_kernel S (kernel_is_kernel f)))
+                    ⦃monoS = map_mono L ⦃pmF = PreservesMonomorphisms.of_map-Exact L hL⦄
+                      (kernel-ι f) ⦃monof = equalizer-ι_mono ⦃equfg = _⦄⦄⦄)))
+            λ X Y f.
+              let S : ShortComplex 𝒜 = record {
+                X₁ = X;
+                X₂ = Y;
+                X₃ = cokernel f;
+                f = f;
+                g = cokernel-π f;
+                zero' = in_eq (cokernel-condition f);
+              } in
+              PreservesColimit.of_PreservesColimit-Cocone (cokernel_is_cokernel f) (
+                Equiv.inv_fun
+                  (CokernelCofork.is_colimit_map_cocone_equiv
+                    (Cofork.of_π (cokernel-π f) (in_eq (cokernel-condition f ∙ sym zero-comp))) L)
+                  (ShortComplex.Exact.g_is_cokernel
+                    (hL S (ShortComplex.Exact.of_g_is_cokernel S (cokernel_is_cokernel f)))
+                    ⦃epiS = map_epi L ⦃peF = PreservesEpimorphisms.of_map-Exact L hL⦄ (cokernel-π f)
+                      ⦃epif = coequalizer-π_epi ⦃coefg = _⦄⦄⦄))
 
-            lf : biprod-inl 𝒞 ≫ fB ≡ f₁
-            lf =
-                let b = BinaryBiproduct.bicone 𝒞 I₁ I₂ in
-                Preadditive.comp-add _ _ _ _ _ _
-                ∙ ap₂ ◌+◌ (BinaryBicone.inl-fst_assoc b f₁)
-                    (BinaryBicone.inl-snd_assoc b _ ∙ zero-comp)
-                ∙ add-zero f₁
+      -- A functor preserving zero morphisms, monos, and cokernels preserves homology.
+      pub of_preserves_monos-and-cokernels :
+          ⦃pmL : PreservesMonomorphisms L⦄
+          ⦃pcL : (X Y : A) (f : X ⟶⟨ 𝒜 ⟩ Y) → PreservesColimit (parallel_pair f 𝟘) L⦄
+          → PreservesHomology L
+      of_preserves_monos-and-cokernels = of_map-Exact λ S hS.
+          (ShortComplex.Exact.iff_of_Epi_of_IsIso_of_Mono
+              {S₁ = ShortComplex.map
+                (ShortComplex.mk S.f (Abelian.coimage-π S.g)
+                  (in_eq (Abelian.comp-coimage-π-eq-zero (Root.ShortComplex.zero S))))
+                L}
+              (⇑ (record {
+                τ₁ = 𝟙⟨ ℬ ⟩ _;
+                τ₂ = 𝟙⟨ ℬ ⟩ _;
+                τ₃ = L $₁ Abelian.factor_thru_coimage S.g;
+                comm₁₂' = in_eq (Category.id-comp _ ∙ sym (Category.comp-id _));
+                comm₂₃' = in_eq (
+                    Category.id-comp _
+                    ∙ ap (λ k. L $₁ k) (sym (cokernel-π-desc _ _ (in_eq (kernel-condition S.g))))
+                    ∙ map-comp L _ _);
+              }))
+              ⦃monoφ = map_mono L _ ⦃monof = Abelian.mono_factor_thru_coimage S.g⦄⦄).0
+            (ShortComplex.Exact.of_g_is_cokernel _ (
+              CokernelCofork.map_is_colimit _
+                (ShortComplex.Exact.g_is_cokernel ((ShortComplex.Exact.iff_Exact-coimage-π S).0 hS)
+                  ⦃epiS = coequalizer-π_epi ⦃coefg = _⦄⦄)
+                L))
 
-            rf : biprod-inr 𝒞 ≫ fB ≡ f₂ ≫ σ₁.s
-            rf =
-                let b = BinaryBiproduct.bicone 𝒞 I₁ I₂ in
-                Preadditive.comp-add _ _ _ _ _ _
-                ∙ ap₂ ◌+◌ (BinaryBicone.inr-fst_assoc b f₁ ∙ zero-comp)
-                    (BinaryBicone.inr-snd_assoc b _)
-                ∙ zero-add _
-
-            fr_b : fB ≫ rB ≡ 𝟙⟨ 𝒞 ⟩ (biprod 𝒞 I₁ I₂)
-            fr_b =
-                biprod-hom_ext' _ _
-                  (reassoc lf rB
-                    ∙ Preadditive.comp-add _ _ _ _ _ _
-                    ∙ ap₂ ◌+◌ (cancel (ShortComplex.Splitting.f-r σ₁) _) (f1gh _)
-                    ∙ add-zero _
-                    ∙ sym (Category.comp-id _))
-                  (reassoc rf rB
-                    ∙ Category.assoc f₂ σ₁.s rB
-                    ∙ whisker-eq f₂ (
-                        Preadditive.comp-add _ _ _ _ _ _
-                        ∙ ap₂ ◌+◌ (ShortComplex.Splitting.s-r_assoc σ₁ _ ∙ zero-comp)
-                            (cancel (ShortComplex.Splitting.s-g σ₁) _)
-                        ∙ zero-add _)
-                    ∙ cancel (ShortComplex.Splitting.f-r σ₂) _
-                    ∙ sym (Category.comp-id _))
-
-            hh : g₁ ≫ σ₂.r ≫ f₂ ≫ σ₁.s + g₁ ≫ g₂ ≫ σ₂.s ≫ σ₁.s ≡ g₁ ≫ σ₁.s
-            hh =
-                sym (
-                  whisker-eq g₁ (
-                    Preadditive.add-comp _ _ _ _ _ _
-                    ∙ ap₂ ◌+◌ (Category.assoc _ _ _) (Category.assoc _ _ _))
-                  ∙ Preadditive.comp-add _ _ _ _ _ _)
-                ∙ whisker-eq g₁ (
-                    Reassoc.eq-whisker' (ShortComplex.Splitting.id σ₂) σ₁.s ∙ Category.id-comp σ₁.s)
-
-            id_b : rB ≫ fB + (g₁ ≫ g₂) ≫ σ₂.s ≫ σ₁.s ≡ 𝟙⟨ 𝒞 ⟩ X
-            id_b =
-                ap₂ ◌+◌
-                  (Preadditive.add-comp _ _ _ _ _ _
-                    ∙ ap₂ ◌+◌ (Category.assoc σ₁.r _ fB ∙ whisker-eq σ₁.r lf) (
-                        Category.assoc g₁ _ fB
-                        ∙ whisker-eq g₁ (Category.assoc σ₂.r _ fB ∙ whisker-eq σ₂.r rf)))
-                  (Category.assoc g₁ g₂ _)
-                ∙ add_assoc
-                    ⦃sgG = mathlib.Algebra.Group.Semigroup.AddCommSemigroup-to_add_semigroup⦄
-                    (σ₁.r ≫ f₁) _ _
-                ∙ ap (λ t. σ₁.r ≫ f₁ + t) hh
-                ∙ ShortComplex.Splitting.id σ₁
-
-            spl : ShortComplex.Splitting (ShortComplex.mk fB (g₁ ≫ g₂) (in_eq wB))
-            spl = record {
-              r = rB;
-              s = σ₂.s ≫ σ₁.s;
-              f_r' = in_eq fr_b;
-              s_g' = in_eq (
-                  Category.assoc σ₂.s σ₁.s _
-                  ∙ whisker-eq σ₂.s (cancel (ShortComplex.Splitting.s-g σ₁) g₂)
-                  ∙ ShortComplex.Splitting.s-g σ₂);
-              id' = in_eq id_b;
-            }
-
-    instance pub is_stable_under_retracts_epi_with_injective_kernel :
-        MorphismProperty.IsStableUnderRetracts (epi_with_injective_kernel 𝒞)
-    unfolding epi_with_injective_kernel
-    is_stable_under_retracts_epi_with_injective_kernel =
-        MorphismProperty.IsStableUnderRetracts.mk λ X Y Z W f g r h.
-          in_and
-            (MorphismProperty.of_retract
-              ⦃surP = MorphismProperty.IsStableUnderRetracts.epimorphisms⦄ r (h ⬝₀))
-            (enc (Retract.injective (ρ X Y Z W f g r) ⦃i = dec (h ⬝₁)⦄))
-      where
-        ρ : (X Y Z W : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Z ⟶⟨ 𝒞 ⟩ W)
-            → RetractArrow f g
-            → Retract 𝒞 (kernel f) (kernel g)
-        ρ X Y Z W f g r = record {
-          i = ki;
-          r = kr;
-          retract' = in_eq (
-              equalizer-hom_ext ⦃equfg = dec (HasKernels-has_limit f).out⦄ (
-                Category.assoc ki kr (kernel-ι f)
-                ∙ ap (ki ≫◌) (kernel-lift-ι f (kernel-ι g ≫ Arrow.Hom.left r.r) (in_eq hr))
-                ∙ sym (Category.assoc ki (kernel-ι g) (Arrow.Hom.left r.r))
-                ∙ ap (◌≫ Arrow.Hom.left r.r)
-                    (kernel-lift-ι g (kernel-ι f ≫ Arrow.Hom.left r.i) (in_eq hi))
-                ∙ Category.assoc (kernel-ι f) (Arrow.Hom.left r.i) (Arrow.Hom.left r.r)
-                ∙ ap (kernel-ι f ≫◌) (RetractArrow.retract_left r)
-                ∙ Category.comp-id (kernel-ι f)
-                ∙ sym (Category.id-comp (kernel-ι f))));
-        }
-          where
-            ki : kernel f ⟶⟨ 𝒞 ⟩ kernel g
-            ki =
-                kernel-map f g (Arrow.Hom.left r.i) (Arrow.Hom.right r.i)
-                  (in_eq (sym (Arrow.w r.i)))
-
-            kr : kernel g ⟶⟨ 𝒞 ⟩ kernel f
-            kr =
-                kernel-map g f (Arrow.Hom.left r.r) (Arrow.Hom.right r.r)
-                  (in_eq (sym (Arrow.w r.r)))
-
-            hi : (kernel-ι f ≫ Arrow.Hom.left r.i) ≫ g ≡ 𝟘
-            hi =
-                Category.assoc (kernel-ι f) (Arrow.Hom.left r.i) g
-                ∙ ap (kernel-ι f ≫◌) (Arrow.w r.i)
-                ∙ kernel-condition_assoc f (Arrow.Hom.right r.i)
-                ∙ zero-comp
-
-            hr : (kernel-ι g ≫ Arrow.Hom.left r.r) ≫ f ≡ 𝟘
-            hr =
-                Category.assoc (kernel-ι g) (Arrow.Hom.left r.r) f
-                ∙ ap (kernel-ι g ≫◌) (Arrow.w r.r)
-                ∙ kernel-condition_assoc g (Arrow.Hom.right r.r)
-                ∙ zero-comp
-
-    pub epi_with_injective_kernel-has_lifting_property :
-        {X Y : C} {p : X ⟶⟨ 𝒞 ⟩ Y} (hp : El (epi_with_injective_kernel 𝒞 X Y p)) {A B : C}
-        (i : A ⟶⟨ 𝒞 ⟩ B) ⦃monoi : Mono i⦄
-        → HasLiftingProperty i p
-    unfolding MorphismProperty.rlp
-    epi_with_injective_kernel-has_lifting_property {X} {Y} {p} hp {A} {B} i ⦃monoi⦄ =
-        let instance z = HasZeroObject-zero' C ⦃𝒞 = 𝒞⦄ in
-        let R = MorphismProperty.rlp (MorphismProperty.monomorphisms 𝒞) in
-        let this : El (R X Y p) = obtain (simp epi_with_injective_kernel_iff at hp) λ I h.
-          obtain₃ h λ w s hs h. nonempty_elim h λ σ.
-            let hI : El (R I 𝟘 𝟘) = in_all₄ λ _ _ x x'. enc (
-              CategoryTheory.Injective.HasLiftingProperty-of_IsZero x ⦃monoi = dec x'⦄
-                ⦃injI = dec w⦄ (𝟘 {α = I ⟶⟨ 𝒞 ⟩ 𝟘}) (IsZero.zero C)) in
-            let sq : CommSq σ.r p (𝟘 {α = I ⟶⟨ 𝒞 ⟩ 𝟘}) 𝟘 = CommSq.mk (in_eq
-                (rw (comp-zero ⦃𝒞 = 𝒞⦄ {f = σ.r} {Z = 𝟘}, comp-zero ⦃𝒞 = 𝒞⦄ {X = _}))) in
-            MorphismProperty.of_IsPullback {P = R}
-              (IsPullback.mk {Z = 𝟘} {fst = σ.r} {snd = p} {f = 𝟘} {g = 𝟘} sq (
-                Nonempty.intro (
-                  PullbackCone.IsLimit.mk sq.w'
-                    (λ t.
-                      PullbackCone.fst {Y = Y} {Z = 𝟘} {f = 𝟘} {g = 𝟘} t ≫ s
-                      + PullbackCone.snd {X = I} {Z = 𝟘} {f = 𝟘} {g = 𝟘} t ≫ σ.s)
-                    (λ t. in_eq (
-                      simp (Preadditive.add-comp, Category.assoc, ShortComplex.Splitting.f-r σ,
-                        Category.comp-id, ShortComplex.Splitting.s-r σ, comp-zero ⦃𝒞 = 𝒞⦄ {X = _},
-                        add-zero {M = t.pt ⟶⟨ 𝒞 ⟩ I} _)))
-                    (λ t. in_eq (
-                      simp (Preadditive.add-comp, Category.assoc, out_eq hs,
-                        comp-zero ⦃𝒞 = 𝒞⦄ {X = _}, ShortComplex.Splitting.s-g σ, Category.comp-id,
-                        zero-add {M = t.pt ⟶⟨ 𝒞 ⟩ Y} _)))
-                    λ _ _ hm₁ hm₂. in_eq (
-                      simp (← hm₁, Category.assoc, ← hm₂, ← Preadditive.comp-add,
-                        ShortComplex.Splitting.id σ, Category.comp-id)))))
-              hI in
-        dec (this ⬝ A ⬝ B ⬝ i ⬝ enc monoi)
-
-pub from Abelian use
-    is_multiplicative_epi_with_injective_kernel as Abelian-is_multiplicative_epi_with_injective_kernel,
-    is_stable_under_retracts_epi_with_injective_kernel as Abelian-is_stable_under_retracts_epi_with_injective_kernel
+      -- A functor preserving zero morphisms, epis, and kernels preserves homology.
+      pub of_preserves_epis-and-kernels :
+          ⦃peL : PreservesEpimorphisms L⦄
+          ⦃plL : (X Y : A) (f : X ⟶⟨ 𝒜 ⟩ Y) → PreservesLimit (parallel_pair f 𝟘) L⦄
+          → PreservesHomology L
+      of_preserves_epis-and-kernels = of_map-Exact λ S hS.
+          (ShortComplex.Exact.iff_of_Epi_of_IsIso_of_Mono
+              {S₂ = ShortComplex.map
+                (ShortComplex.mk (Abelian.image-ι S.f) S.g
+                  (in_eq (Abelian.image_ι_comp_eq_zero (Root.ShortComplex.zero S))))
+                L}
+              (⇑ (record {
+                τ₁ = L $₁ Abelian.factor_thru_image S.f;
+                τ₂ = 𝟙⟨ ℬ ⟩ _;
+                τ₃ = 𝟙⟨ ℬ ⟩ _;
+                comm₁₂' = in_eq (
+                    sym (map-comp L _ _)
+                    ∙ ap (λ k. L $₁ k) (kernel-lift-ι _ _ (in_eq (cokernel-condition S.f)))
+                    ∙ sym (Category.comp-id _));
+                comm₂₃' = in_eq (Category.id-comp _ ∙ sym (Category.comp-id _));
+              }))
+              ⦃epiφ = map_epi L _ ⦃epif = Abelian.epi_factor_thru_image S.f⦄⦄).1
+            (ShortComplex.Exact.of_f_is_kernel _ (
+              KernelFork.map_is_limit _
+                (ShortComplex.Exact.f_is_kernel ((ShortComplex.Exact.iff_Exact-image-ι S).0 hS)
+                  ⦃monoS = equalizer-ι_mono ⦃equfg = _⦄⦄)
+                L))

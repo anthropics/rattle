@@ -1,19 +1,22 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HolderWith`.
+-- What the library has under `Hom`.
 
-pub from mathlib.Topology.MetricSpace.HausdorffDimension.HolderWith use
-    dim_h-image-le, dim_h-range-le
-pub from mathlib.Topology.MetricSpace.Holder use HolderWith
-pub from mathlib.Topology.MetricSpace.Holder.HolderWith use
-    HolderWith-zero_of_bounded, add, comp, comp-HolderOnWith, const, continuous, dist-le,
-    dist-le_of_le, ediam-image-le, edist-le, edist-le_of_le, fold, holder_on_with, id, interpolate,
-    interpolate-const, mono, nndist-le, nndist-le_of_le, of_IsEmpty, of_le, of_le_of_le, one,
-    restrict_iff, restrict_iffᵖ, smul, smul_iff, «unfold», uniform_continuous, zero, zero_iff
-pub from mathlib.Topology.MetricSpace.HolderNorm.HolderWith use
-    e_holder_norm-le, mem_holder, nnholder_norm-le
+pub from mathlib.CategoryTheory.Monoidal.Cartesian.Grp.Hom use
+    add_comm_group, add_group, comm_group, group, inv_def, neg_def
+pub from mathlib.CategoryTheory.Monoidal.Cartesian.Mod.Hom use
+    add_action, has_smul, has_vadd, mul_action, smul_def, vadd_def
+pub from mathlib.CategoryTheory.Monoidal.Cartesian.Mon.Hom use
+    add_comm_monoid, add_def, add_equiv_congr_right_apply, add_equiv_congr_right_symm_apply,
+    add_monoid, comm_monoid, monoid, mul_def, mul_equiv_congr_right_apply,
+    mul_equiv_congr_right_symm_apply, one_def, zero_def
+unfoldable pub from mathlib.CategoryTheory.Monoidal.Cartesian.Mon.Hom use
+    add_equiv_congr_right, mul_equiv_congr_right
+pub from mathlib.CategoryTheory.Monoidal.Ring.Hom use add-mul, comm_ring, mul-add, ring
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Topology.MetricSpace.Holder.HolderWith.one,
-    mathlib.Topology.MetricSpace.Holder.HolderWith.zero_iff)
+pub ruleset simps = (mathlib.CategoryTheory.Monoidal.Cartesian.Mon.Hom.add_equiv_congr_right_apply,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.Hom.add_equiv_congr_right_symm_apply,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.Hom.mul_equiv_congr_right_apply,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.Hom.mul_equiv_congr_right_symm_apply)

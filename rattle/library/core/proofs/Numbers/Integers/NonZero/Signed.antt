@@ -1,15 +1,15 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The structs inside a `NonZero` of a signed integer.
+-- The structs inside a `NonZero` of an unsigned integer.
 
 from RattleGenerated.Prelude use ThisTarget
-mod Signed {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Unsigned {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.core.contracts {𝓁} as contracts
 use Rattle.core.crate.contracts {𝓁} as private
 use Rattle.core.crate.goals {𝓁} as goals
 from Rattle.core.crate.proofs.Numbers.Integers.NonZero.Ranges {𝓁} use
-    in_range, narrow_holds, number_copies, number_made, number_out, signed_made, signed_read,
+    in_range, narrow_holds, number_copies, number_made, number_out, unsigned_made, unsigned_read,
     wide_holds
 use Rattle.core.crate.src
 from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use known_struct
@@ -19,7 +19,7 @@ from RattleContracts.Steps use implementing
 from RattleContracts.Steps {𝓁, 𝓁} use leaving
 from RattleDescriptions.DataType {𝓁} use type_name
 from RattleGenerated.Statics.Integers {𝓁} use integer_model
-from RattleLanguage.Syntax use Ty, i128, i16, i32, i64, i8
+from RattleLanguage.Syntax use Ty, u128, u16, u32, u64, u8
 from RattleLanguage.Types use no_args
 from RattleOwnership.Name {𝓁} use concrete_of, elastic, item
 from RattleOwnership.Setting {𝓁} use
@@ -46,31 +46,31 @@ from std.Option use none, some
 from std.Path use refl, subst, sym
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub num-nonzero-impl-Copy-for-InnerI8-by_hand : goals.num-nonzero-impl-Copy-for-InnerI8
-  num-nonzero-impl-Copy-for-InnerI8-by_hand _ _ _ has (item _ _ a) is_it _ =
+  pub num-nonzero-impl-Copy-for-InnerU8-by_hand : goals.num-nonzero-impl-Copy-for-InnerU8
+  num-nonzero-impl-Copy-for-InnerU8-by_hand _ _ _ has (item _ _ a) is_it _ =
       subst CopyLaws (λ i. item (is_it.lower.1 i) (is_it.lower.2 i) a) (number_copies has.0 a)
-  num-nonzero-impl-Copy-for-InnerI8-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
+  num-nonzero-impl-Copy-for-InnerU8-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
       absurd (false≢true (sym is_it.lower.0))
-  num-nonzero-impl-Copy-for-InnerI8-by_hand _ _ _ _ _ is_it _ = impossible is_it
+  num-nonzero-impl-Copy-for-InnerU8-by_hand _ _ _ _ _ is_it _ = impossible is_it
 
-  pub num-nonzero-impl-InnerI8-of-by_hand : goals.num-nonzero-impl-InnerI8-of
-  num-nonzero-impl-InnerI8-of-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI8-of-uses in
+  pub num-nonzero-impl-InnerU8-of-by_hand : goals.num-nonzero-impl-InnerU8-of
+  num-nonzero-impl-InnerU8-of-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU8-of-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI8-ownership refl in
-      let head = contracts.num-nonzero-InnerI8-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU8-ownership refl in
+      let head = contracts.num-nonzero-InnerU8-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerI8-of []
-        (goal_contract private.num-nonzero-impl-InnerI8-of-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU8-of []
+        (goal_contract private.num-nonzero-impl-InnerU8-of-contract none B it) K refl refl
         λ g _ _ _ _. do
           let v = first_value (g.0).values
           asked ← learn [ "pre" ] (second _ ⨾ asked_possible _)
           typed ← typing 0 refl
           is_model ← obtain "pre" (first _ ⨾ first _ ⨾ scalar_out ⦃B = G.runtime.builtins⦄ _ _ _)
-          let made = signed_made (Ty.int i8) v _ typed is_model asked.1.0
+          let made = unsigned_made (Ty.int u8) v _ typed is_model asked.1.0
           past_copies refl
-          restricting range refl (in_range (Ty.int i8) refl typed made.0)
+          restricting range refl (in_range (Ty.int u8) refl typed made.0)
           past_copies refl
           returning refl
           leaving [] refl (
@@ -78,16 +78,16 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
                 number_made numbers _ (arguments_of T) _ made.0
                 ⨾ with_clause λ _. made.1))
 
-  pub num-nonzero-impl-InnerI8-number-by_hand : goals.num-nonzero-impl-InnerI8-number
-  num-nonzero-impl-InnerI8-number-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI8-number-uses in
+  pub num-nonzero-impl-InnerU8-number-by_hand : goals.num-nonzero-impl-InnerU8-number
+  num-nonzero-impl-InnerU8-number-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU8-number-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI8-ownership refl in
-      let head = contracts.num-nonzero-InnerI8-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU8-ownership refl in
+      let head = contracts.num-nonzero-InnerU8-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerI8-number []
-        (goal_contract private.num-nonzero-impl-InnerI8-number-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU8-number []
+        (goal_contract private.num-nonzero-impl-InnerU8-number-contract none B it) K refl refl
         λ _ _ _ _ _. do
           typed ← typing 0 refl
           owned ← obtain "pre" (first _ ⨾ first _ ⨾ number_out numbers _ (arguments_of T) _ _)
@@ -98,33 +98,33 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           past_copies refl
           returning refl
           leaving [] refl (
-              plain_result G _ _ _ λ _. signed_read (Ty.int i8) one)
+              plain_result G _ _ _ λ _. unsigned_read (Ty.int u8) refl one)
 
-  pub num-nonzero-impl-Copy-for-InnerI16-by_hand : goals.num-nonzero-impl-Copy-for-InnerI16
-  num-nonzero-impl-Copy-for-InnerI16-by_hand _ _ _ has (item _ _ a) is_it _ =
+  pub num-nonzero-impl-Copy-for-InnerU16-by_hand : goals.num-nonzero-impl-Copy-for-InnerU16
+  num-nonzero-impl-Copy-for-InnerU16-by_hand _ _ _ has (item _ _ a) is_it _ =
       subst CopyLaws (λ i. item (is_it.lower.1 i) (is_it.lower.2 i) a) (number_copies has.0 a)
-  num-nonzero-impl-Copy-for-InnerI16-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
+  num-nonzero-impl-Copy-for-InnerU16-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
       absurd (false≢true (sym is_it.lower.0))
-  num-nonzero-impl-Copy-for-InnerI16-by_hand _ _ _ _ _ is_it _ = impossible is_it
+  num-nonzero-impl-Copy-for-InnerU16-by_hand _ _ _ _ _ is_it _ = impossible is_it
 
-  pub num-nonzero-impl-InnerI16-of-by_hand : goals.num-nonzero-impl-InnerI16-of
-  num-nonzero-impl-InnerI16-of-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI16-of-uses in
+  pub num-nonzero-impl-InnerU16-of-by_hand : goals.num-nonzero-impl-InnerU16-of
+  num-nonzero-impl-InnerU16-of-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU16-of-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI16-ownership refl in
-      let head = contracts.num-nonzero-InnerI16-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU16-ownership refl in
+      let head = contracts.num-nonzero-InnerU16-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerI16-of []
-        (goal_contract private.num-nonzero-impl-InnerI16-of-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU16-of []
+        (goal_contract private.num-nonzero-impl-InnerU16-of-contract none B it) K refl refl
         λ g _ _ _ _. do
           let v = first_value (g.0).values
           asked ← learn [ "pre" ] (second _ ⨾ asked_possible _)
           typed ← typing 0 refl
           is_model ← obtain "pre" (first _ ⨾ first _ ⨾ scalar_out ⦃B = G.runtime.builtins⦄ _ _ _)
-          let made = signed_made (Ty.int i16) v _ typed is_model asked.1.0
+          let made = unsigned_made (Ty.int u16) v _ typed is_model asked.1.0
           past_copies refl
-          restricting range refl (in_range (Ty.int i16) refl typed made.0)
+          restricting range refl (in_range (Ty.int u16) refl typed made.0)
           past_copies refl
           returning refl
           leaving [] refl (
@@ -132,16 +132,16 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
                 number_made numbers _ (arguments_of T) _ made.0
                 ⨾ with_clause λ _. made.1))
 
-  pub num-nonzero-impl-InnerI16-number-by_hand : goals.num-nonzero-impl-InnerI16-number
-  num-nonzero-impl-InnerI16-number-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI16-number-uses in
+  pub num-nonzero-impl-InnerU16-number-by_hand : goals.num-nonzero-impl-InnerU16-number
+  num-nonzero-impl-InnerU16-number-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU16-number-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI16-ownership refl in
-      let head = contracts.num-nonzero-InnerI16-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU16-ownership refl in
+      let head = contracts.num-nonzero-InnerU16-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerI16-number []
-        (goal_contract private.num-nonzero-impl-InnerI16-number-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU16-number []
+        (goal_contract private.num-nonzero-impl-InnerU16-number-contract none B it) K refl refl
         λ _ _ _ _ _. do
           typed ← typing 0 refl
           owned ← obtain "pre" (first _ ⨾ first _ ⨾ number_out numbers _ (arguments_of T) _ _)
@@ -152,33 +152,33 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           past_copies refl
           returning refl
           leaving [] refl (
-              plain_result G _ _ _ λ _. signed_read (Ty.int i16) one)
+              plain_result G _ _ _ λ _. unsigned_read (Ty.int u16) refl one)
 
-  pub num-nonzero-impl-Copy-for-InnerI32-by_hand : goals.num-nonzero-impl-Copy-for-InnerI32
-  num-nonzero-impl-Copy-for-InnerI32-by_hand _ _ _ has (item _ _ a) is_it _ =
+  pub num-nonzero-impl-Copy-for-InnerU32-by_hand : goals.num-nonzero-impl-Copy-for-InnerU32
+  num-nonzero-impl-Copy-for-InnerU32-by_hand _ _ _ has (item _ _ a) is_it _ =
       subst CopyLaws (λ i. item (is_it.lower.1 i) (is_it.lower.2 i) a) (number_copies has.0 a)
-  num-nonzero-impl-Copy-for-InnerI32-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
+  num-nonzero-impl-Copy-for-InnerU32-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
       absurd (false≢true (sym is_it.lower.0))
-  num-nonzero-impl-Copy-for-InnerI32-by_hand _ _ _ _ _ is_it _ = impossible is_it
+  num-nonzero-impl-Copy-for-InnerU32-by_hand _ _ _ _ _ is_it _ = impossible is_it
 
-  pub num-nonzero-impl-InnerI32-of-by_hand : goals.num-nonzero-impl-InnerI32-of
-  num-nonzero-impl-InnerI32-of-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI32-of-uses in
+  pub num-nonzero-impl-InnerU32-of-by_hand : goals.num-nonzero-impl-InnerU32-of
+  num-nonzero-impl-InnerU32-of-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU32-of-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI32-ownership refl in
-      let head = contracts.num-nonzero-InnerI32-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU32-ownership refl in
+      let head = contracts.num-nonzero-InnerU32-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerI32-of []
-        (goal_contract private.num-nonzero-impl-InnerI32-of-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU32-of []
+        (goal_contract private.num-nonzero-impl-InnerU32-of-contract none B it) K refl refl
         λ g _ _ _ _. do
           let v = first_value (g.0).values
           asked ← learn [ "pre" ] (second _ ⨾ asked_possible _)
           typed ← typing 0 refl
           is_model ← obtain "pre" (first _ ⨾ first _ ⨾ scalar_out ⦃B = G.runtime.builtins⦄ _ _ _)
-          let made = signed_made (Ty.int i32) v _ typed is_model asked.1.0
+          let made = unsigned_made (Ty.int u32) v _ typed is_model asked.1.0
           past_copies refl
-          restricting range refl (in_range (Ty.int i32) refl typed made.0)
+          restricting range refl (in_range (Ty.int u32) refl typed made.0)
           past_copies refl
           returning refl
           leaving [] refl (
@@ -186,16 +186,16 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
                 number_made numbers _ (arguments_of T) _ made.0
                 ⨾ with_clause λ _. made.1))
 
-  pub num-nonzero-impl-InnerI32-number-by_hand : goals.num-nonzero-impl-InnerI32-number
-  num-nonzero-impl-InnerI32-number-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI32-number-uses in
+  pub num-nonzero-impl-InnerU32-number-by_hand : goals.num-nonzero-impl-InnerU32-number
+  num-nonzero-impl-InnerU32-number-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU32-number-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI32-ownership refl in
-      let head = contracts.num-nonzero-InnerI32-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU32-ownership refl in
+      let head = contracts.num-nonzero-InnerU32-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerI32-number []
-        (goal_contract private.num-nonzero-impl-InnerI32-number-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU32-number []
+        (goal_contract private.num-nonzero-impl-InnerU32-number-contract none B it) K refl refl
         λ _ _ _ _ _. do
           typed ← typing 0 refl
           owned ← obtain "pre" (first _ ⨾ first _ ⨾ number_out numbers _ (arguments_of T) _ _)
@@ -206,33 +206,33 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           past_copies refl
           returning refl
           leaving [] refl (
-              plain_result G _ _ _ λ _. signed_read (Ty.int i32) one)
+              plain_result G _ _ _ λ _. unsigned_read (Ty.int u32) refl one)
 
-  pub num-nonzero-impl-Copy-for-InnerI64-by_hand : goals.num-nonzero-impl-Copy-for-InnerI64
-  num-nonzero-impl-Copy-for-InnerI64-by_hand _ _ _ has (item _ _ a) is_it _ =
+  pub num-nonzero-impl-Copy-for-InnerU64-by_hand : goals.num-nonzero-impl-Copy-for-InnerU64
+  num-nonzero-impl-Copy-for-InnerU64-by_hand _ _ _ has (item _ _ a) is_it _ =
       subst CopyLaws (λ i. item (is_it.lower.1 i) (is_it.lower.2 i) a) (number_copies has.0 a)
-  num-nonzero-impl-Copy-for-InnerI64-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
+  num-nonzero-impl-Copy-for-InnerU64-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
       absurd (false≢true (sym is_it.lower.0))
-  num-nonzero-impl-Copy-for-InnerI64-by_hand _ _ _ _ _ is_it _ = impossible is_it
+  num-nonzero-impl-Copy-for-InnerU64-by_hand _ _ _ _ _ is_it _ = impossible is_it
 
-  pub num-nonzero-impl-InnerI64-of-by_hand : goals.num-nonzero-impl-InnerI64-of
-  num-nonzero-impl-InnerI64-of-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI64-of-uses in
+  pub num-nonzero-impl-InnerU64-of-by_hand : goals.num-nonzero-impl-InnerU64-of
+  num-nonzero-impl-InnerU64-of-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU64-of-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI64-ownership refl in
-      let head = contracts.num-nonzero-InnerI64-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU64-ownership refl in
+      let head = contracts.num-nonzero-InnerU64-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerI64-of []
-        (goal_contract private.num-nonzero-impl-InnerI64-of-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU64-of []
+        (goal_contract private.num-nonzero-impl-InnerU64-of-contract none B it) K refl refl
         λ g _ _ _ _. do
           let v = first_value (g.0).values
           asked ← learn [ "pre" ] (second _ ⨾ asked_possible _)
           typed ← typing 0 refl
           is_model ← obtain "pre" (first _ ⨾ first _ ⨾ scalar_out ⦃B = G.runtime.builtins⦄ _ _ _)
-          let made = signed_made (Ty.int i64) v _ typed is_model asked.1.0
+          let made = unsigned_made (Ty.int u64) v _ typed is_model asked.1.0
           past_copies refl
-          restricting range refl (in_range (Ty.int i64) refl typed made.0)
+          restricting range refl (in_range (Ty.int u64) refl typed made.0)
           past_copies refl
           returning refl
           leaving [] refl (
@@ -240,16 +240,16 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
                 number_made numbers _ (arguments_of T) _ made.0
                 ⨾ with_clause λ _. made.1))
 
-  pub num-nonzero-impl-InnerI64-number-by_hand : goals.num-nonzero-impl-InnerI64-number
-  num-nonzero-impl-InnerI64-number-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI64-number-uses in
+  pub num-nonzero-impl-InnerU64-number-by_hand : goals.num-nonzero-impl-InnerU64-number
+  num-nonzero-impl-InnerU64-number-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU64-number-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI64-ownership refl in
-      let head = contracts.num-nonzero-InnerI64-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU64-ownership refl in
+      let head = contracts.num-nonzero-InnerU64-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerI64-number []
-        (goal_contract private.num-nonzero-impl-InnerI64-number-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU64-number []
+        (goal_contract private.num-nonzero-impl-InnerU64-number-contract none B it) K refl refl
         λ _ _ _ _ _. do
           typed ← typing 0 refl
           owned ← obtain "pre" (first _ ⨾ first _ ⨾ number_out numbers _ (arguments_of T) _ _)
@@ -260,30 +260,30 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           past_copies refl
           returning refl
           leaving [] refl (
-              plain_result G _ _ _ λ _. signed_read (Ty.int i64) one)
+              plain_result G _ _ _ λ _. unsigned_read (Ty.int u64) refl one)
 
-  pub num-nonzero-impl-Copy-for-InnerI128-by_hand : goals.num-nonzero-impl-Copy-for-InnerI128
-  num-nonzero-impl-Copy-for-InnerI128-by_hand _ _ _ has (item _ _ a) is_it _ =
+  pub num-nonzero-impl-Copy-for-InnerU128-by_hand : goals.num-nonzero-impl-Copy-for-InnerU128
+  num-nonzero-impl-Copy-for-InnerU128-by_hand _ _ _ has (item _ _ a) is_it _ =
       subst CopyLaws (λ i. item (is_it.lower.1 i) (is_it.lower.2 i) a) (number_copies has.0 a)
-  num-nonzero-impl-Copy-for-InnerI128-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
+  num-nonzero-impl-Copy-for-InnerU128-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
       absurd (false≢true (sym is_it.lower.0))
-  num-nonzero-impl-Copy-for-InnerI128-by_hand _ _ _ _ _ is_it _ = impossible is_it
+  num-nonzero-impl-Copy-for-InnerU128-by_hand _ _ _ _ _ is_it _ = impossible is_it
 
-  pub num-nonzero-impl-InnerI128-of-by_hand : goals.num-nonzero-impl-InnerI128-of
-  num-nonzero-impl-InnerI128-of-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI128-of-uses in
+  pub num-nonzero-impl-InnerU128-of-by_hand : goals.num-nonzero-impl-InnerU128-of
+  num-nonzero-impl-InnerU128-of-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU128-of-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI128-ownership refl in
-      let head = contracts.num-nonzero-InnerI128-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU128-ownership refl in
+      let head = contracts.num-nonzero-InnerU128-head in
       let T = type_name head [] [] [] in
-      implementing src.num-nonzero-impl-InnerI128-of []
-        (goal_contract private.num-nonzero-impl-InnerI128-of-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerU128-of []
+        (goal_contract private.num-nonzero-impl-InnerU128-of-contract none B it) K refl refl
         λ g _ _ _ _. do
           let v = first_value (g.0).values
           asked ← learn [ "pre" ] (second _ ⨾ asked_possible _)
           typed ← typing 0 refl
           is_model ← obtain "pre" (first _ ⨾ first _ ⨾ scalar_out ⦃B = G.runtime.builtins⦄ _ _ _)
-          let made = signed_made (Ty.int i128) v _ typed is_model asked.1.0
+          let made = unsigned_made (Ty.int u128) v _ typed is_model asked.1.0
           past_copies refl
           assigning refl
           past_copies refl
@@ -293,53 +293,53 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
                 number_made numbers _ (arguments_of T) _ made.0
                 ⨾ with_clause λ _. made.1))
 
-  pub num-nonzero-impl-InnerI128-number-by_hand : goals.num-nonzero-impl-InnerI128-number
-  num-nonzero-impl-InnerI128-number-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerI128-number-uses in
+  pub num-nonzero-impl-InnerU128-number-by_hand : goals.num-nonzero-impl-InnerU128-number
+  num-nonzero-impl-InnerU128-number-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerU128-number-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerI128-ownership refl in
-      let head = contracts.num-nonzero-InnerI128-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerU128-ownership refl in
+      let head = contracts.num-nonzero-InnerU128-head in
       let T = type_name head [] [] [] in
-      let variants = known_struct {types = [ int_type i128 ]} K (concrete_of T) refl in
-      implementing src.num-nonzero-impl-InnerI128-number []
-        (goal_contract private.num-nonzero-impl-InnerI128-number-contract none B it) K refl refl
+      let variants = known_struct {types = [ int_type u128 ]} K (concrete_of T) refl in
+      implementing src.num-nonzero-impl-InnerU128-number []
+        (goal_contract private.num-nonzero-impl-InnerU128-number-contract none B it) K refl refl
         λ _ _ _ _ _. do
           typed ← typing 0 refl
           owned ← obtain "pre" (first _ ⨾ first _ ⨾ number_out numbers _ (arguments_of T) _ _)
-          let one = wide_holds i128 variants typed owned
+          let one = wide_holds u128 variants typed owned
           rewriting 0 refl (sym one.value_is)
           past_copies refl
           assigning refl
           past_copies refl
           returning refl
           leaving [] refl (
-              plain_result G _ _ _ λ _. signed_read (Ty.int i128) one)
+              plain_result G _ _ _ λ _. unsigned_read (Ty.int u128) refl one)
 
-  pub num-nonzero-impl-Copy-for-InnerIsize-by_hand : goals.num-nonzero-impl-Copy-for-InnerIsize
-  num-nonzero-impl-Copy-for-InnerIsize-by_hand _ _ _ has (item _ _ a) is_it _ =
+  pub num-nonzero-impl-Copy-for-InnerUsize-by_hand : goals.num-nonzero-impl-Copy-for-InnerUsize
+  num-nonzero-impl-Copy-for-InnerUsize-by_hand _ _ _ has (item _ _ a) is_it _ =
       subst CopyLaws (λ i. item (is_it.lower.1 i) (is_it.lower.2 i) a) (number_copies has.0 a)
-  num-nonzero-impl-Copy-for-InnerIsize-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
+  num-nonzero-impl-Copy-for-InnerUsize-by_hand _ _ _ _ (elastic _ _ _) is_it _ =
       absurd (false≢true (sym is_it.lower.0))
-  num-nonzero-impl-Copy-for-InnerIsize-by_hand _ _ _ _ _ is_it _ = impossible is_it
+  num-nonzero-impl-Copy-for-InnerUsize-by_hand _ _ _ _ _ is_it _ = impossible is_it
 
-  pub num-nonzero-impl-InnerIsize-of-by_hand : goals.num-nonzero-impl-InnerIsize-of
-  num-nonzero-impl-InnerIsize-of-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerIsize-of-uses in
+  pub num-nonzero-impl-InnerUsize-of-by_hand : goals.num-nonzero-impl-InnerUsize-of
+  num-nonzero-impl-InnerUsize-of-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerUsize-of-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerIsize-ownership refl in
-      let head = contracts.num-nonzero-InnerIsize-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerUsize-ownership refl in
+      let head = contracts.num-nonzero-InnerUsize-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerIsize-of []
-        (goal_contract private.num-nonzero-impl-InnerIsize-of-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerUsize-of []
+        (goal_contract private.num-nonzero-impl-InnerUsize-of-contract none B it) K refl refl
         λ g _ _ _ _. do
           let v = first_value (g.0).values
           asked ← learn [ "pre" ] (second _ ⨾ asked_possible _)
           typed ← typing 0 refl
           is_model ← obtain "pre" (first _ ⨾ first _ ⨾ scalar_out ⦃B = G.runtime.builtins⦄ _ _ _)
-          let made = signed_made Ty.isize v _ typed is_model asked.1.0
+          let made = unsigned_made Ty.usize v _ typed is_model asked.1.0
           past_copies refl
-          restricting range refl (in_range Ty.isize refl typed made.0)
+          restricting range refl (in_range Ty.usize refl typed made.0)
           past_copies refl
           returning refl
           leaving [] refl (
@@ -347,16 +347,16 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
                 number_made numbers _ (arguments_of T) _ made.0
                 ⨾ with_clause λ _. made.1))
 
-  pub num-nonzero-impl-InnerIsize-number-by_hand : goals.num-nonzero-impl-InnerIsize-number
-  num-nonzero-impl-InnerIsize-number-by_hand G B it uses _ _ =
-      let all = goals.num-nonzero-impl-InnerIsize-number-uses in
+  pub num-nonzero-impl-InnerUsize-number-by_hand : goals.num-nonzero-impl-InnerUsize-number
+  num-nonzero-impl-InnerUsize-number-by_hand G B it uses _ _ =
+      let all = goals.num-nonzero-impl-InnerUsize-number-uses in
       let K = known_by G B.callees all uses in
-      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerIsize-ownership refl in
-      let head = contracts.num-nonzero-InnerIsize-head in
+      let numbers = use_among G B.callees all uses contracts.num-nonzero-InnerUsize-ownership refl in
+      let head = contracts.num-nonzero-InnerUsize-head in
       let T = type_name head [] [] [] in
       let range = declared_range (K.has_types head.declared _ refl) no_args _ refl in
-      implementing src.num-nonzero-impl-InnerIsize-number []
-        (goal_contract private.num-nonzero-impl-InnerIsize-number-contract none B it) K refl refl
+      implementing src.num-nonzero-impl-InnerUsize-number []
+        (goal_contract private.num-nonzero-impl-InnerUsize-number-contract none B it) K refl refl
         λ _ _ _ _ _. do
           typed ← typing 0 refl
           owned ← obtain "pre" (first _ ⨾ first _ ⨾ number_out numbers _ (arguments_of T) _ _)
@@ -367,4 +367,4 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           past_copies refl
           returning refl
           leaving [] refl (
-              plain_result G _ _ _ λ _. signed_read Ty.isize one)
+              plain_result G _ _ _ λ _. unsigned_read Ty.usize refl one)

@@ -2,104 +2,88 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.Futex
-public import X86User.Linux.Mm.Touch
+public import X86User.Linux.Mm.Pages
 
-/-! Locks that Linux gives up for a thread that ends. An error ends the walk of the robust list. -/
+/-! The area for restartable sequences. -/
 
 @[expose] public section
 namespace X86.User.Linux
 
-/-- The bytes, if they can be read, and the state. Bytes that may or may not fault must be in a free
-page, unless `reused`. -/
-def probe (a : U64) (size : Nat) (reused : Bool) : M (Option (List Byte) × State) := do
-  let found ← peek ⟨a, size, .read⟩
-  when (found.1.isNone && !found.2.mustFault .read a) do
-    demand (reused || !found.2.mapsAny (.around a size) fun _ => true)
-  pure found
+/-- The part of the area that Linux uses. -/
+abbrev rseqAreaBytes : Nat := 32
 
-/-- An aligned word. One that is not known counts as a fault. -/
-def loadWord (a : U64) : M U64 := do
-  demand (a.field 0 3 == 0)
-  let found ← probe a 8 (reused := false)
-  failIf found.1.isNone EFAULT
-  pure (Bits.ofBytes 64 (found.1.getD []))
+/-- The processor's number twice, then its node and the thread's concurrency number at byte 20. -/
+def writeRseqArea (area : U64) (first second node own : Nat) : M Unit :=
+  forM (fun x => store (area + x.1) (Bits.ofNat 32 x.2).toBytes)
+    [(0#64, first), (4#64, second), (20#64, node), (24#64, own)]
 
-/-- Mark the owner as dead if it is still thread `id`. The result is the value found. -/
-def markOwnerDied (id a : U64) (x : State) : M (Bits 32) := do
-  failIf (x.mustFault .write a) EFAULT
-  change32 a fun v => if heldBy id v then lockWord 0#64 true v.msb else v
+/-- In an area over 32 bytes, later Linux checks the numbers and may clear bytes 28 to 31. -/
+def isLongRseq (len : Bits 32) : Bool := rseqAreaBytes <ᵇ len.toNat
 
-/-- The wake at the end of a thread. -/
-def wakeOne (key : FutexKey) : M Unit := do
-  drain
+def noteLongRseq (i : Nat) (area : U64) (len : Bits 32) : M Unit :=
+  when (isLongRseq len) do
+    let left ← pinRead area rseqAreaBytes
+    modifyState (updateTask i fun t => { t with rseqBytes := left })
+
+/-- Linux first clears `rseq_cs` (bytes 8 to 15). It has at most 1024 nodes (`NODES_SHIFT`). -/
+def updateRseqCpu (i : Nat) (x : State) (area : U64) (len : Bits 32) : M Unit := do
+  let number ← choose (.cpu x.boot.maxCpu)
+  let node ← choose (.upTo 1023)
+  let own ← choose (.cpu x.boot.maxCpu)
+  store (area + 8#64) (Bits.toBytes 0#64)
+  writeRseqArea area number number node own
+  noteLongRseq i area len
+
+/-- A long area must be as Linux left it. In a short one, `rseq_cs` and the flags (bytes 8 to 19)
+must be zero: no sequence is under way. Linux stores only zeros there, so other threads may read
+them. -/
+def pinRseqArea (i : Nat) (area : U64) (len : Bits 32) : M Unit := do
+  pin area 8
+  pin (area + 20#64) 8
+  if isLongRseq len then demand ((← pinRead area rseqAreaBytes) == ((← get).task i).rseqBytes)
+  else demand (Bits.ofBytes 96 (← pinRead (area + 8#64) 12) == 0#96)
+
+/-- `rseq_cs` and the last four of the 32 bytes must be zero. Linux may set flags. -/
+def pinNewLongRseq (area : U64) : M Unit := do
+  pin area rseqAreaBytes
+  let found ← pinRead area rseqAreaBytes
+  demand (u64At found 8 == 0#64 && Bits.ofBytes 32 (found.drop 28) == 0#32)
+  havoc (area + 16#64) 4
+
+/-- Linux updates the area unless the thread stayed on its processor. -/
+def refreshRseq (i : Nat) (x : State) : M Unit :=
+  let t := x.task i
+  when (t.rseq != 0#64) do
+    pinRseqArea i t.rseq t.rseqLen
+    when (!(← chance .notMigrated)) (updateRseqCpu i x t.rseq t.rseqLen)
+
+/-- A thread registers one aligned area at a time, and withdraws it by the same arguments. -/
+def KernelTask.rseqErrno (t : KernelTask) (area flags : U64) (len sig : Bits 32) : Option Errno :=
+  let withdraws := has flags RSEQ_FLAG_UNREGISTER
+  if flags.field 1 31 != 0 then some EINVAL
+  else if t.rseq == 0#64 then
+    if withdraws || area.field 0 5 != 0 || len.toNat <ᵇ rseqAreaBytes then some EINVAL else none
+  else if t.rseq != area || t.rseqLen != len then some EINVAL
+  else if t.rseqSig != sig then some EPERM
+  else if withdraws then none else some EBUSY
+
+/-- Later versions of Linux refuse long areas that are not aligned to 64 bytes, give the second
+flag a meaning, and first mark the numbers as unset. -/
+def rseq (i : Nat) (area size flags signature : U64) : M Unit := do
   let x ← get
-  let args := [FUTEX_WAKE, 1, 0, 0, key.mask.toNat].map fun k => .value (Bits.ofNat 64 k)
-  let q := Request.syscall .futex (x.futexFileArg key :: args) false
-  demand (x.isInternalFutex key || !x.waitingOnMany.any (x.queuedAt · key))
-  when (!x.validKey key) (demandCopiesStay (.around key.address 4))
-  if x.isExternalFutex key then askEvenIfDying q else void (toWord (wakeWaiters key 1))
-
-/-- A lock that is `pending` was being taken or given up. -/
-def handleFutexDeath (id a : U64) (pending inherits : Bool) : M Unit := do
-  let key := FutexKey.shared a
-  let wake := when (!inherits) (wakeOne key)
-  failIf key.malformed EINVAL
-  let found ← probe a 4 pending
-  demand ((found.1.isSome && found.2.validKey key) || !found.2.hasWaiters key)
-  match found.1.map (Bits.ofBytes 32) with
-  | none => do
-    failIf (!pending || found.2.mustFault .read a) EFAULT
-    when (← chance .countsAsMapped) wake
-  | some first => do
-    let v ← (if heldBy id first then markOwnerDied id a found.2 else pure first)
-    when (if heldBy id v then v.msb else pending && (v.field 0 30 == 0 || !v.msb)) wake
-
-/-- Bit 0 of an entry says that its lock inherits priorities. -/
-abbrev entryAddress (entry : U64) : U64 := entry &&& ~~~1#64
-
-/-- An entry is visited even if its link faults. -/
-def walkRobustList (entry head : U64) (visit : U64 → M Unit) : (left : Nat) → M Unit
-  | .zero => pure ()
-  | .succ left => when (entryAddress entry != head) do
-    let next ← (loadWord (entryAddress entry)).attempt
-    visit entry
-    walkRobustList (← orFail next) head visit left
-
-/-- The head of the list is three words: the first entry, the distance from an entry to its lock,
-and the pending entry or zero. -/
-def releaseRobustList (id head : U64) : M Unit := do
-  let first ← loadWord head
-  let offset ← loadWord (head + 8#64)
-  let pending ← loadWord (head + 16#64)
-  let release := fun entry taking =>
-    handleFutexDeath id (entryAddress entry + offset) taking (entry.bit 0)
-  let visit := fun entry => when (entryAddress entry != entryAddress pending) (release entry false)
-  walkRobustList first head visit ROBUST_LIST_LIMIT
-  when (entryAddress pending != 0#64) (release pending true)
-
-def exitRobustList (t : KernelTask) : M Unit :=
-  when (t.robustList != 0#64) (void (releaseRobustList t.tid t.robustList).attempt)
-
-/-- One by one, the locks that inherit priorities lose their owner, which then leaves `ending`. -/
-def releasePiLocks (i : Nat) : M Unit := do
-  let disown := fun (l : PiLock) => { l with owner := l.owner.filter (· != i) }
-  let keys := (← get).piLocks.map (·.key)
-  let release := fun k => forM (fun key => modifyState (onPiLock key disown)) ((keys.drop k).take 1)
-  inAnyOrder release (List.range keys.length) keys.length
-  modifyState fun x =>
-    { x with piLocks := x.piLocks.map disown, ending := x.ending.filter (·.thread != i) }
-
-def setRobustList (i : Nat) (head size : U64) : M Unit := do
-  demandUserAddress head
-  failIf (size != 24#64) EINVAL
-  modifyState (updateTask i fun t => { t with robustList := head })
-
-/-- Only the caller's list may be asked for, and only by the number zero. -/
-def getRobustList (i : Nat) (thread head size : U64) : M Unit := do
-  let x ← get
-  demand (thread.field 0 32 == 0)
-  copyToUser size (Bits.toBytes 24#64)
-  copyToUser head (x.task i).robustList.toBytes
+  let len := size.slice 0 32
+  let sig := signature.slice 0 32
+  let kept := if has flags RSEQ_FLAG_UNREGISTER then 0#64 else area
+  demand (!flags.bit 1)
+  failIfSome ((x.task i).rseqErrno area flags len sig)
+  when (isLongRseq len && Bits.bit kept 5) (mayFail (fail EINVAL))
+  demand (area != 0#64 && area.toNat + size.field 0 32 ≤ᵇ x.userEnd)
+  (if isLongRseq len && kept != 0#64 then pinNewLongRseq area else pinRseqArea i area len)
+  modifyState (updateTask i fun t => { t with rseq := kept, rseqLen := len, rseqSig := sig })
+  if kept == 0#64 then writeRseqArea area 0 RSEQ_CPU_ID_UNINITIALIZED 0 0
+  else
+    when (!(← chance .featureMissing))
+      (writeRseqArea area RSEQ_CPU_ID_UNINITIALIZED RSEQ_CPU_ID_UNINITIALIZED 0 0)
+    noteLongRseq i area len
 
 end X86.User.Linux

@@ -1,57 +1,47 @@
--- Copyright (c) 2019 Alexander Bentkamp. All rights reserved.
+-- Copyright (c) 2020 Anne Baanen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Alexander Bentkamp
+-- Authors: Nathaniel Thomas, Jeremy Avigad, Johannes Hölzl, Mario Carneiro, Anne Baanen,
+--   Frédéric Dupuis, Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Addition and subtraction are linear maps from the product space
---
--- Note that these results use `IsLinearMap`.
---
--- ## Tags
--- linear algebra, vector space, module
+-- # Reinterpret an additive homomorphism as a `ℚ`-linear map.
 
-from mathlib.Algebra.Group.Basic use add_left_comm
+from mathlib.Algebra.Arithmetic.Rat use ℚ
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubtractionCommMonoid-to_subtraction_monoid,
-    neg-add_rev, sub-eq-add-neg
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZeroClass-to_add_zero
-from mathlib.Algebra.Group.Prod use Prod-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, add_assoc, add_comm
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, smul-add, smul-sub
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Hom.Defs use ◌→+◌
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero
 from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
-from mathlib.Algebra.Module.LinearMap.Defs use IsLinearMap
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_monoid
-from mathlib.Prelude.Base use Coded, in_eq, Σ_coded, ◌+◌, ◌-◌
-from mathlib.SolverAdapter.Abel use by_abel_monoid
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Vectors use vectors
-pub mod IsLinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap use intro
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded, LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.Rat use map-Rat-smul
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
+from mathlib.Algebra.Ring.Rat use Rat-semiring
+from mathlib.Base.Rat use ℚ_coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ
+from mathlib.Instances.Parts.Algebra use encodings, monoid_homs, rings
+from mathlib.Prelude.Base use Coded, ap, enc, in_all₃, in_eq, out_eq, recode, refl, ◌≡◌, ⟦◌⟧
+pub mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use ext, map-add'
 
-pub mod IsLinearMap where
-  pub IsLinearMap-add {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      → IsLinearMap R λ (x : M × M). x.0 + x.1
-  IsLinearMap-add {M} =
-      intro (λ x y. by_abel_monoid (reify vectors) tt) λ c _. simp (smul-add {A = M} c)
+pub mod AddMonoidHom where
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modM : Module ℚ M⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modM₂ : Module ℚ M₂⦄ where
+    -- Reinterpret an additive homomorphism as a `ℚ`-linear map.
+    unfoldable pub to_rat_linear_map : (f : M →+ M₂) → M →ₗ⟨ ℚ ⟩ M₂
+    to_rat_linear_map f = record {
+      to_add_hom = record { to_fun = f.to_fun; map_add'' = recode (map-add' f) };
+      map_smul'' = unfold DFunLike.coe in enc (map-Rat-smul {M = M} {M₂ = M₂} f);
+    }
 
-  pub IsLinearMap-sub {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → IsLinearMap R λ (x : M × M). x.0 - x.1
-  IsLinearMap-sub {R} {M} = record {
-    map_add' = λ _ _. in_eq (
-        simp (sub-eq-add-neg, neg-add_rev {G = M} _, add_comm {G = M} _, add_assoc {G = M} _,
-          add_left_comm {G = M} _));
-    map_smul' = λ _ _. in_eq (simp (smul-sub {M = R} {A = M} _));
-  }
+    pub to_rat_linear_map-Injective : Injective to_rat_linear_map
+    unfolding to_rat_linear_map DFunLike.coe Injectiveᵖ
+    to_rat_linear_map-Injective = in_all₃ λ f g h. in_eq (ext λ x. ap (λ l. ⟦ l ⟧ x) (out_eq h))
+
+    pub coe-to_rat_linear_map : (f : M →+ M₂) → ⟦ to_rat_linear_map f ⟧ ≡ ⟦ f ⟧
+    unfolding to_rat_linear_map DFunLike.coe
+    coe-to_rat_linear_map f = refl
+
+-- ── rulesets
+pub ruleset simps = (AddMonoidHom.coe-to_rat_linear_map)

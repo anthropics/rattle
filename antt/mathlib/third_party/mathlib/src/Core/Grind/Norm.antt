@@ -1,165 +1,186 @@
--- Copyright (c) 2024 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+-- Copyright (c) 2025 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 --
--- Normalization theorems.
+-- Helper theorems to assert constraints
 
 from mathlib.Algebra.Arithmetic.Int use
-    dec_lt as Int-dec_lt, has_add as Int-has_add, has_le as Int-has_le, has_lt as Int-has_lt,
-    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg
-use mathlib.Algebra.Arithmetic.Nat
-from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Core.Classical use not_forall
-from mathlib.Core.Core use
-    LawfulBEq, decide-true, eq_iff_iff, eq_iff_iffᵖ, imp_selfᵖ, ite-eq_left, ite-eq_right
+    decidable_eq as Int-decidable_eq, has_add as Int-has_add, has_le as Int-has_le,
+    has_lt as Int-has_lt, has_nat_cast as Int-has_nat_cast, lawful_beq, ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Core.Core use beq_iff_eq
 use mathlib.Core.Core.BEq
 from mathlib.Core.Data.BEq use EquivBEq-to_refl_beq, equiv_beq_of_lawful_beq
-use mathlib.Core.Data.Bool.Bool
-from mathlib.Core.Prelude use
-    BEq, Bool-decidable_eq, Decidable, DecidableEq, Nat-nat_pow, cond, decide, decide-eq-false,
-    has_pow_nat, if◌then◌else◌, ◌==◌
-from mathlib.Core.PropLemmas use not_existsᵖ
-from mathlib.Core.SimpLemmas use beq-eq-false_iff_ne, not-false-eq-true, not-true-eq-false
+from mathlib.Core.Grind.Module.Basic use
+    Grind-AddCommGroup-to_add_comm_monoid, Grind-AddCommMonoid-to_add, Grind-AddCommMonoid-to_zero
+from mathlib.Core.Grind.Ordered.Ring use Grind-OrderedRing-to_ordered_add
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-Ring-int_cast, Grind-Ring-to_add_comm_group, Grind-Ring-to_neg, Grind-Ring-to_semiring,
+    Grind-Semiring-to_add
+from mathlib.Core.Prelude use beq_of_decidable_eq, has_hadd, ◌==◌
 from mathlib.Prelude.Base use
-    Bool, Coded, El, El-coded, El-encodes, El-mere, by_em, dec, enc, enc_iff, in_all, in_and, in_eq,
-    in_ex, in_left, in_not, in_refl, in_right, in_true, logicᵖ, obtain, of_true, or_elim, or_inl,
-    or_inr, out_and, out_eq, out_ex, out_false, out_iff, out_not, out_or, propext, refl, subst,
-    suppose_not, sym, true, Π_encodes, Ω, Ω_coded, ℕ, ℤ, ℤ_coded, ∀ᵖ, ∀₂ᵖ, ∃ᵖ, ∥∥₁_mere, ∨_encodes,
-    ≡_encodes, ≡_mere, ⊤ᵖ, ⊥_encodes, ⊥_mere, ⊥ᵖ, ¬ᵖ◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌>◌, ◌^ₙ◌, ◌→ᵖ◌, ◌↔ᵖ◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝◌
+    Coded, El, El-mere, Le, Lt, by_em, in_eq, in_true, or_elim, out_false, propext, subst, sym,
+    true, Ω, ℤ, ℤ_coded, ⊤ᵖ, ⊥ᵖ, -◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌
 from mathlib.Solve.Int use int_arith
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use sign-eq-neg-one_iff_neg, sign-eq-one_iff_pos
-  pub from mathlib.Base.Int.Int use sign
-  unfoldable pub from mathlib.Algebra.Arithmetic.Int use Ltᵖ
-  unfoldable pub from mathlib.Base.Int.Int use computes
 
 pub mod Grind where
-  pub iff_eq : (p q : Ω) → p ↔ᵖ q ≡ p ≡ᵖ q
-  iff_eq p q = propext (λ h. in_eq (propext (out_iff h)), λ h. enc_iff (eq_iff_iff.0 (out_eq h)))
+  pub from mathlib.Core.Grind.Ordered.Ring.Grind use OrderedRing
+  pub from mathlib.Core.Grind.Ring.Basic.Grind use Ring, Ring-int_cast
 
-  pub eq-true-eq : (p : Ω) → p ≡ᵖ ⊤ᵖ ≡ p
-  eq-true-eq p = of_true (simp (eq_iff_iffᵖ, logicᵖ))
+  pub mod AddCommGroup where
+    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommGroup use add-neg_cancel
 
-  pub eq-false-eq : (p : Ω) → p ≡ᵖ ⊥ᵖ ≡ ¬ᵖ p
-  eq-false-eq p = of_true (simp (eq_iff_iffᵖ, logicᵖ))
+  pub mod OrderedAdd where
+    pub from mathlib.Core.Grind.Ordered.Module.Grind.OrderedAdd use add-le_left_iff
 
-  pub not-eq_prop : (p q : Ω) → p ≢ᵖ q ≡ p ≡ᵖ (¬ᵖ q)
-  not-eq_prop p q =
-      propext
-        (λ h.
-            let n : ¬ (p ≡ q) = λ e. out_not h (in_eq e) in
-            in_eq (
-              propext (λ hp. in_not λ hq. n (propext (λ _. hq, λ _. hp)),
-                λ hnq.
-                  suppose_not λ np. n (propext (λ x. absurd (np x), λ y. absurd (out_not hnq y))))),
-          λ e'. in_not λ e.
-            let t : q ≡ ¬ᵖ q = sym (out_eq e) ∙ out_eq e' in
-            let nq : ¬ El q = λ x. out_not (subst El t x) x in nq (subst El (sym t) (in_not nq)))
+  pub mod OrderedRing where
+    pub from mathlib.Core.Grind.Ordered.Ring.Grind.OrderedRing use le_of_int_cast-le-int_cast
 
-  pub forall_imp_eq-or {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) (q : Ω)
-      → ∀ᵖ (λ (a : α). p a) →ᵖ q ≡ ∃ᵖ (λ (a : α). ¬ᵖ p a) ∨ᵖ q
-  forall_imp_eq-or p q =
-      propext
-        (λ h.
-            by_em (El (∀ᵖ p)) (λ ha. in_right (h ⬝ ha))
-              λ n. obtain (not_forall.0 λ f. n (in_all f)) λ x hx. in_left (in_ex x (in_not hx)),
-          λ h. in_all λ ha.
-            or_elim (out_or h) (λ x. obtain (out_ex x) λ a na. absurd (out_not na (ha ⬝ a))) λ y. y)
+  pub mod Preorder where
+    pub from mathlib.Core.Grind.Ordered.Order.Grind.Preorder use
+        lt_irrefl, lt_of_le_of_lt, lt_of_lt_of_le, lt_trans
 
-  pub imp_self_eq : (p : Ω) → p →ᵖ p ≡ ⊤ᵖ
-  imp_self_eq p = of_true (simp (imp_selfᵖ, logicᵖ))
+  pub mod Ring where
+    pub from mathlib.Core.Grind.Ring.Basic.Grind.Ring use int_cast-add, int_cast-zero
 
-  pub not-true : ¬ᵖ ⊤ᵖ ≡ ⊥ᵖ
-  not-true = not-true-eq-false
+  pub mod Semiring where
+    pub from mathlib.Core.Grind.Ring.Basic.Grind.Semiring use add-zero, add_assoc, add_comm
 
-  pub not-false : ¬ᵖ ⊥ᵖ ≡ ⊤ᵖ
-  not-false = not-false-eq-true
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use blt'-eq-true
+  pub from mathlib.Base.Int.Int use blt'
 
-  pub not-not : (p : Ω) → ¬ᵖ (¬ᵖ p) ≡ p
-  not-not p =
-      by_em (El p)
-        (λ hp.
-          let e : p ≡ ⊤ᵖ = propext (λ _. in_true, λ _. hp) in
-          rw (e, not-true-eq-false, not-false-eq-true))
-        λ n.
-          let e : p ≡ ⊥ᵖ = propext (λ h. absurd (n h), λ h. absurd (out_false h)) in
-          rw (e, not-false-eq-true, not-true-eq-false)
+mod Std where
+  pub from mathlib.Core.Data.Order.Classes.Std use
+      IsLinearPreorder, IsPartialOrder, IsPreorder, LawfulOrderLt
+  pub from mathlib.Core.Data.Order.Lemmas.Std use le_of_lt
 
-  pub not-and : (p q : Ω) → ¬ᵖ (p ∧ᵖ q) ≡ ¬ᵖ p ∨ᵖ ¬ᵖ q
-  not-and p q =
-      propext
-        (λ h.
-            by_em (El p) (λ hp. in_right (in_not λ hq. out_not h (in_and hp hq)))
-              λ n. in_left (in_not n),
-          λ h.
-            in_not
-              λ a. or_elim (out_or h) (λ x. out_not x (out_and a).0) λ y. out_not y (out_and a).1)
+  pub mod IsLinearPreorder where
+    pub from mathlib.Core.Data.Order.Classes.Std.IsLinearPreorder use le_total
 
-  pub not-or : (p q : Ω) → ¬ᵖ (p ∨ᵖ q) ≡ ¬ᵖ p ∧ᵖ ¬ᵖ q
-  not-or p q =
-      propext (λ h. in_and (in_not λ a. out_not h (in_left a)) (in_not λ b. out_not h (in_right b)),
-        λ h.
-          in_not
-            λ o. or_elim (out_or o) (λ a. out_not (out_and h).0 a) λ b. out_not (out_and h).1 b)
+  pub mod IsPartialOrder where
+    pub from mathlib.Core.Data.Order.Classes.Std.IsPartialOrder use le_antisymm
 
-  pub not_exists {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) → ¬ᵖ ∃ᵖ (λ (x : α). p x) ≡ ∀ᵖ λ (x : α). ¬ᵖ p x
-  not_exists p = of_true (simp (not_existsᵖ, logicᵖ))
+  pub mod IsPreorder where
+    pub from mathlib.Core.Data.Order.Classes.Std.IsPreorder use le_refl, le_trans
 
-  pub cond-eq-ite {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (c : Bool) (a b : α) → cond c a b ≡ (if c ≡ᵖ true then a else b)
-  cond-eq-ite c a b = Bool.cond-eq-ite c a b
+  pub mod LawfulOrderLt where
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderLt use lt_iff
 
-  pub Nat-lt-eq : (a b : ℕ) → a <ᵖ b ≡ a + 1 ≤ᵖ b
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  Nat-lt-eq a b = refl
+pub mod Grind where
+  pub mod Order where
+    mod _ {p q : Ω} (h₁ : p ≡ q) where
+      pub eq_mp : (h₂ : El p) → El q
+      eq_mp h₂ = subst El h₁ h₂
 
-  pub Int-lt-eq : (a b : ℤ) → a <ᵖ b ≡ a + # 1 ≤ᵖ b
-  unfolding Int.Ltᵖ ◌<ᵖ◌ ◌≤ᵖ◌
-  Int-lt-eq a b = refl
+      pub eq_trans_false : (h₂ : q ≡ ⊥ᵖ) → p ≡ ⊥ᵖ
+      eq_trans_false h₂ = h₁ ∙ h₂
 
-  pub beq-eq-decide-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ ⦃dα : DecidableEq α⦄ (a b : α)
-      → a == b ≡ decide (a ≡ᵖ b)
-  beq-eq-decide-eq {α} ⦃dα⦄ a b =
-      by_em (a ≡ b) (λ h. rw h (BEq.rfl {α = α} ∙ dt (dα b b) in_refl))
-        λ n. beq-eq-false_iff_ne.1 n ∙ sym (decide-eq-false λ e. n (out_eq e))
-    where
-      dt : {p : Ω} (i : Decidable p) → El p → true ≡ decide p ⦃i = i⦄
-      dt i hp =
-          subst (λ q. (j : Decidable q) → true ≡ decide q ⦃i = j⦄) (propext (λ _. hp, λ _. in_true))
-            (λ j. sym (decide-true j)) i
+      pub eq_trans_true' : (h₂ : p ≡ ⊤ᵖ) → q ≡ ⊤ᵖ
+      eq_trans_true' h₂ = sym h₁ ∙ h₂
 
-  pub Nat-pow-one : (a : ℕ) → a ^ₙ 1 ≡ a
-  Nat-pow-one a = Nat.pow-one _
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+      pub le_of_eq_1 : ⦃preα : Std.IsPreorder α⦄ {a b : α} → a ≡ b → a ≤ b
+      le_of_eq_1 {b} h = subst (λ x. b ≥ x) (sym h) (Std.IsPreorder.le_refl b)
 
-  pub forall_forall_or {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ (p : α → Ω)
-      (q : (a : α) → β a → Ω)
-      → ∀ᵖ (λ (a : α). ∀ᵖ (λ (b : β a). q a b) ∨ᵖ p a) ≡ ∀₂ᵖ λ (a : α) (b : β a). q a b ∨ᵖ p a
-  forall_forall_or {α} {β} p q =
-      propext
-        (λ h.
-            let g : (a : α) → ((b : β a) → El (q a b)) ∨₁ El (p a) = dec h in
-            enc {P = (a : α) (b : β a) → El (q a b) ∨₁ El (p a)}
-              λ a b. or_elim (g a) (λ f. or_inl (f b)) λ x. or_inr x,
-          λ h.
-            let g : (a : α) (b : β a) → El (q a b) ∨₁ El (p a) = dec h in
-            enc {P = (a : α) → ((b : β a) → El (q a b)) ∨₁ El (p a)} λ a.
-              by_em (El (p a)) (λ hp. or_inr hp)
-                λ n. or_inl λ b. or_elim (g a b) (λ x. x) λ y. absurd (n y))
+      pub le_of_eq_2 : ⦃preα : Std.IsPreorder α⦄ {a b : α} → a ≡ b → b ≤ a
+      le_of_eq_2 {b} h = subst (λ x. b ≤ x) (sym h) (Std.IsPreorder.le_refl b)
 
-  pub Int-sign-eq :
-      (x : ℤ) → Int.sign x ≡ (if x >ᵖ # 0 then # 1 else if x <ᵖ # 0 then -# 1 else # 0)
-  unfolding Int.computes
-  Int-sign-eq x =
-      by_em (x > # 0) (λ h. rw (ite-eq_left h) (simp Int.sign-eq-one_iff_pos h))
-        λ h. rw (ite-eq_right λ a. h (dec a)) (
-          by_em (x < # 0) (λ g. rw (ite-eq_left g) (simp Int.sign-eq-neg-one_iff_neg g))
-            λ g.
-              let e : x ≡ # 0 = omega only (int_arith, enc h, enc g) in
-              rw (ite-eq_right λ a. g (dec a), e))
+      pub lt_of_not-le :
+          ⦃ltα : Lt α⦄ ⦃lolα : Std.LawfulOrderLt α⦄ ⦃lpα : Std.IsLinearPreorder α⦄ {a b : α}
+          → ¬ a ≤ b
+          → b < a
+      lt_of_not-le {a} {b} h =
+          (Std.LawfulOrderLt.lt_iff b a).1
+            (or_elim (Std.IsLinearPreorder.le_total a b) (λ x. absurd (h x)) λ y. y, h)
+
+      pub le_of_not-lt :
+          ⦃ltα : Lt α⦄ ⦃lolα : Std.LawfulOrderLt α⦄ ⦃lpα : Std.IsLinearPreorder α⦄ {a b : α}
+          → ¬ a < b
+          → b ≤ a
+      le_of_not-lt {a} {b} h =
+          by_em (b ≤ a) (λ x. x)
+            λ n. absurd (h (
+                (Std.LawfulOrderLt.lt_iff a b).1
+                  (or_elim (Std.IsLinearPreorder.le_total a b) (λ x. x) λ y. absurd (n y), n)))
+
+      -- Helper theorem for equality propagation
+
+      pub eq_of_le_of_le : ⦃poα : Std.IsPartialOrder α⦄ {a b : α} → a ≤ b → b ≤ a → a ≡ b
+      eq_of_le_of_le h₁ h₂ = search Std.IsPartialOrder.le_antisymm
+
+      -- Transitivity
+
+      pub le_trans : ⦃preα : Std.IsPreorder α⦄ {a b c : α} (h₁ : a ≤ b) (h₂ : b ≤ c) → a ≤ c
+      le_trans h₁ h₂ = search Std.IsPreorder.le_trans
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ ⦃ltα : Lt α⦄
+        ⦃lolα : Std.LawfulOrderLt α⦄ where
+      pub lt_trans : ⦃preα : Std.IsPreorder α⦄ {a b c : α} (h₁ : a < b) (h₂ : b < c) → a < c
+      lt_trans h₁ h₂ = search Preorder.lt_trans
+
+      pub le-lt_trans : ⦃preα : Std.IsPreorder α⦄ {a b c : α} (h₁ : a ≤ b) (h₂ : b < c) → a < c
+      le-lt_trans h₁ h₂ = search Preorder.lt_of_le_of_lt
+
+      pub lt-le_trans : ⦃preα : Std.IsPreorder α⦄ {a b c : α} (h₁ : a < b) (h₂ : b ≤ c) → a < c
+      lt-le_trans h₁ h₂ = search Preorder.lt_of_lt_of_le
+
+      pub lt_unsat : ⦃preα : Std.IsPreorder α⦄ (a : α) → a < a → ⊥
+      lt_unsat a h = search Preorder.lt_irrefl
+
+      -- Transitivity with offsets
+
+      le_trans_k :
+          ⦃preα : Std.IsPreorder α⦄ ⦃rα : Ring α⦄ ⦃orα : OrderedRing α⦄ {a b c : α} {k₁ k₂ : ℤ}
+          (k : ℤ) (h₁ : a ≤ b + ℤ↑ k₁) (h₂ : b ≤ c + ℤ↑ k₂)
+          → k == k₂ + k₁ ≡ true
+          → a ≤ c + ℤ↑ k
+      le_trans_k {a} {b} {k₁} k h₁ h₂ h =
+          let instance i = Ring-int_cast {α = α} in
+          rw (simp (beq_iff_eq {α = ℤ} {a = _}) at h, Ring.int_cast-add, ← Semiring.add_assoc)
+            (le_trans h₁ ((OrderedAdd.add-le_left_iff {a = b} (ℤ↑ {R = α} k₁)).0 h₂))
+
+      -- Unsat detection
+
+      le_unsat_k : ⦃preα : Std.IsPreorder α⦄ ⦃rα : Ring α⦄ ⦃orα : OrderedRing α⦄ {a : α} {k : ℤ}
+          → Int.blt' k (# 0) ≡ true
+          → a ≤ a + ℤ↑ k
+          → ⊥
+      le_unsat_k {a} {k} h₁ h₂ =
+          let h =
+            rw (AddCommGroup.add-neg_cancel a, Semiring.add_assoc a,
+                Semiring.add_comm {α = α} (ℤ↑ k), ← Semiring.add_assoc {α = α} a,
+                AddCommGroup.add-neg_cancel {M = α} a, Semiring.add_comm {α = α} _ (ℤ↑ k),
+                Semiring.add-zero {α = α}, ← Ring.int_cast-zero {α = α})
+              at ((OrderedAdd.add-le_left_iff (- a)).0 h₂) in
+          let c : # 0 ≤ k = OrderedRing.le_of_int_cast-le-int_cast _ _ h in
+          omega (subst El (Int.blt'-eq-true k (# 0)) (in_eq h₁), int_arith)
+
+      -- Helper theorems
+
+      -- Theorems for propagating constraints to `Unit`
+
+      pub le-eq-true_of_lt : {a b : α} → a < b → a ≤ᵖ b ≡ ⊤ᵖ
+      le-eq-true_of_lt h = propext (λ _. in_true, λ _. Std.le_of_lt h)
+
+      -- Theorems for propagating constraints to `⊥`
+
+      pub lt-eq-false_of_lt : ⦃preα : Std.IsPreorder α⦄ {a b : α} → a < b → b <ᵖ a ≡ ⊥ᵖ
+      lt-eq-false_of_lt {a} h =
+          propext (λ e. absurd (Preorder.lt_irrefl a (search Preorder.lt_trans)),
+            λ f. absurd (out_false f))
+
+      pub lt-eq-false_of_le : ⦃preα : Std.IsPreorder α⦄ {a b : α} → a ≤ b → b <ᵖ a ≡ ⊥ᵖ
+      lt-eq-false_of_le {a} h =
+          propext (λ e. absurd (Preorder.lt_irrefl a (search Preorder.lt_of_le_of_lt)),
+            λ f. absurd (out_false f))
+
+      pub le-eq-false_of_le-k :
+          ⦃preα : Std.IsPreorder α⦄ ⦃rα : Ring α⦄ ⦃orα : OrderedRing α⦄ {a b : α} {k₁ k₂ : ℤ}
+          → Int.blt' (k₂ + k₁) (# 0) ≡ true
+          → a ≤ b + ℤ↑ k₁
+          → b ≤ᵖ a + ℤ↑ k₂ ≡ ⊥ᵖ
+      le-eq-false_of_le-k {k₁} {k₂} h₁ h₂ =
+          propext (λ h₃. absurd (le_unsat_k h₁ (le_trans_k (k₂ + k₁) h₂ h₃ (BEq.rfl {α = ℤ}))),
+            λ e. absurd (out_false e))

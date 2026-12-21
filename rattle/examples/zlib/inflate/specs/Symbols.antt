@@ -1,80 +1,124 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- How the decoder follows the format through a block.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.common.specs.Codes use lengths_of
-from Rattle.common.specs.Output use Fails
-from Rattle.common.specs.Reading use Reads, position
-from Rattle.common.types use Error, bits-Bits as Bits
-from Rattle.format.specs.Tables use distance_bases, distance_extras
-from Rattle.inflate.specs.Entries use Entry, HasEntries, HasNumbers, from
-from Rattle.inflate.types use
-    symbols-Found as Found, symbols-Place as Place, table-Step as Step, table-Table as Table,
-    tables-Tables as Tables
-from Rattle.lemmas.specs.Chained.Deflate use Decoded
-from Rattle.lemmas.specs.Look use At
-from Rattle.lemmas.specs.Num use num
-from RattleGenerated.Prelude use Err, Ok, Result
-from native.List use get_or, length, take
-from std.List use List
-from std.Logic use ◌≢◌, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+//! The header of a dynamic block (RFC 1951, 3.2.7).
 
-pub record Looked (t : Table) (input : List ℕ) (p : Place) : Type 0 where
-  pub at : p.at ≡ num input (position p.bits) % 2 ^ t.bits
-  pub total : p.total ≡ get_or t.totals p.at 0
+use common::Bits;
+use crate::table::{Numbers, Table};
+use crate::tables::Tables;
 
-pub record Splits (main back : Table) (input : List ℕ) (p q : Place) : Type 0 where
-  pub entries : HasEntries main (lengths_of back.code)
-  pub distances : HasNumbers back distance_bases distance_extras
-  pub first : Reads input p.bits 64 × Looked main input p × 128 < p.total × 48 ≤ p.bits.count
-  pub second : Reads input q.bits 28 × Looked back input q × q.total ≢ 128
-  pub apart : position q.bits ≡ position p.bits + (p.total - 128)
+static ORDER: [u8; 19] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
+static RUN_BASES: [u16; 19] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 11];
+static RUN_EXTRAS: [u8; 19] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7];
 
-mod _ (t : Table) (ds input : List ℕ) (p : Place) (old : List ℕ) (taken put n : ℕ)
-    (new : List ℕ) where
-  -- It took and wrote no more than that, and has n bits loaded.
-  pub record Moved (q : Place) : Type 0 where
-    pub reads : Reads input q.bits n
-    pub looked : Looked t input q
-    pub bits : position p.bits ≤ position q.bits × p.bits.count ≤ q.bits.count + taken
-    pub end : p.end < q.end × q.end ≤ p.end + put
-    pub same :
-        from (lengths_of t.code) ds input (position p.bits) (take p.end old)
-        ≡ from (lengths_of t.code) ds input (position q.bits) (take q.end new)
+#[inline(always)]
+fn runs() -> Numbers
+    ensures { (result.bases.now ≡ specs.run_bases) × (result.extras.now ≡ specs.run_extras) }
+{
+    Numbers {
+        bases: &RUN_BASES,
+        extras: &RUN_EXTRAS,
+    }
+}
 
-  abbrev pub Moves : Option Place → Type 0
-  Moves (some q) = Moved q
-  Moves none = from (lengths_of t.code) ds input (position p.bits) (take p.end old) ≡ none
+/// The lengths of the code length code.
+fn first_lengths(input: &[u8], mut bits: Bits, count: usize) -> Option<(Bits, [u8; 19])>
+    requires reads { specs.Reads input.now bits 0 }
+    requires few { count ≤ 19 }
+    ensures { specs.ReadsTriples input.now bits count result }
+{
+    let mut lengths = [0; 19];
+    let mut i = 0;
+    while i < count {
+        bits = bits.fill(input);
+        if bits.count < 3 {
+            return None;
+        }
+        lengths[ORDER[i] as usize] = (bits.word & 7) as u8;
+        bits = bits.skip(3);
+        i += 1;
+    }
+    Some((bits, lengths))
+}
 
-mod _ (t : Tables) where
-  abbrev pub Finds : (x : ℕ) → Found → Type 0
-  Finds x (Found.Entry step total) =
-      total ≢ 128 × Entry (lengths_of t.main.code) (lengths_of t.back.code) x step total
-  Finds x (Found.End n) = At (lengths_of t.main.code) 256 n x
-  Finds x Found.Nothing = (v n : ℕ) → At (lengths_of t.main.code) v n x → 286 ≤ v
+const ROOM: usize = 286 + 30 + 8;
 
-  mod _ (input : List ℕ) where
-    -- what the rest of the block gives
-    abbrev pub rest : Bits → (out : List ℕ) → Decoded
-    rest b = from (lengths_of t.main.code) (lengths_of t.back.code) input (position b)
+/// Each run writes eight lengths. A longer one is of zeros, which are there already.
+fn read_lengths(
+    input: &[u8],
+    mut bits: Bits,
+    table: &Table,
+    total: usize,
+    lengths: &mut [u8; ROOM],
+) -> Option<Bits>
+    requires reads { specs.Reads input.now bits 0 }
+    requires table { specs.HasNumbers table.now specs.run_bases specs.run_extras }
+    requires symbols { length (specs.lengths_of table.now.code) ≡ 19 }
+    requires few { total ≤ 286 + 30 }
+    requires zeros { specs.AllLe 0 lengths.old }
+    ensures { specs.ReadsLengths input.now bits (specs.lengths_of table.now.code) total (take total lengths.new) result }
+{
+    let mut filled = 0;
+    let mut last = 0;
+    while filled < total {
+        bits = bits.fill(input);
+        let (step, taken) = table.number(runs(), bits)?;
+        let (symbol, run) = (step.count, step.number(bits.word));
+        if taken as u64 > bits.count || (symbol == 16 && filled == 0) || run > total - filled {
+            return None;
+        }
+        bits = bits.skip(taken as u64);
+        last = if symbol < 16 {
+            symbol as u64
+        } else if symbol == 16 {
+            last
+        } else {
+            0
+        };
+        bytes::store64(lengths, filled, last * 0x0101_0101_0101_0101);
+        filled += run;
+    }
+    Some(bits)
+}
 
-    pub record IsNext (b : Bits) (step : Step) (total : ℕ) : Type 0 where
-      pub reads : Reads input b 64
-      pub full : 56 ≤ b.count ⊎ (b.next ≡ length input)
-      pub found : Finds (num input (position b)) (Found.Entry step total)
+pub fn header(input: &[u8], bits: Bits, tables: &mut Tables) -> Option<Bits>
+    requires reads { specs.Reads input.now bits 0 }
+    requires kept { specs.Kept tables.old }
+    ensures kept { specs.Kept tables.new }
+    ensures read { specs.ReadsHeader input.now bits tables.new result }
+{
+    let bits = bits.fill(input);
+    if bits.count < 14 {
+        return None;
+    }
+    let literals = (bits.word & 31) as usize + 257;
+    let distances = (bits.word >> 5 & 31) as usize + 1;
+    if literals > 286 || distances > 30 {
+        return None;
+    }
+    let (bits, first) = first_lengths(input, bits.skip(14), (bits.word >> 10 & 15) as usize + 4)?;
 
-    -- It took at least `least` bits, and has n loaded.
-    abbrev pub Went : (least n : ℕ) → Bits → (out window : List ℕ) → Option (Bits × ℕ) → Type 0
-    Went least n b out window none = rest b out ≡ none
-    Went least n b out window (some to) =
-        Reads input to.0 n
-        × position b + least ≤ position to.0
-        × to.1 ≤ length window
-        × (rest b out ≡ rest to.0 (take to.1 window))
+    tables.back.code.set(&first);
+    if !tables.back.code.is_whole() {
+        return None;
+    }
+    tables.back.fill(runs(), 7);
+    let mut lengths = [0; ROOM];
+    let bits = read_lengths(
+        input,
+        bits,
+        &tables.back,
+        literals + distances,
+        &mut lengths,
+    )?;
 
-    abbrev pub Took : Bits → (out window : List ℕ) → Result (Bits × ℕ) Error → Type 0
-    Took b out window (Ok to) = Went 1 12 b out window (some to)
-    Took b out window (Err e) = Fails (rest b out) (length window) e
+    let (main, back) = lengths.split_at(literals + distances).0.split_at(literals);
+    // The end of the block comes once, so the length of its code tells how large a table the block repays.
+    if tables.set(main, back, (main[256] as usize).saturating_sub(1)) {
+        Some(bits)
+    } else {
+        None
+    }
+}

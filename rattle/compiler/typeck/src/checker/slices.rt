@@ -1,474 +1,641 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Indexing, and unsized places: `*vec` and `base[start..end]`.
+//! Checking nested expressions without recursion.
 //!
-//! No type is unsized, so such a place has the type of the most that it can lend. It can only be
-//! borrowed, indexed or compared, or be a receiver.
+//! A form that needs one of its parts checked notes that part, and leaves the rest of its own
+//! work in the context.
 
 ghost { from Rattle.typeck.specs.Forms use Continues, HasRest };
-ghost {
-  from Rattle.typeck.specs.Ids use
-    Builds, Grows, HasAnyTy, HasExpr, HasOperand, HasTrait, HasTy, HasTys, Makes, NamesTrait
-};
+ghost { from Rattle.typeck.specs.Ids use Builds, Grows, HasAnyTy, HasExpr, HasOperand, HasTy };
+ghost { from Rattle.typeck.types use checker-steps-Step as Step };
 ghost { from RattleLemmas.Options use IfSome };
 
 use super::Checker;
-use super::coercions::lent_as;
-use super::derefs::Derefs;
-use super::steps::{Part, Rest, Step, done};
-use crate::{Error, Expr, ExprKind};
+use super::calls::{Arguments, OpenCall, Site};
+use super::closures::{Enclosing, OpenClosure, OpenFuture};
+use super::control::{Arms, Branches, Entered, Join, Let, Matched, OpenBlock, OpenMatch};
+use super::destructuring::Assignments;
+use super::iteration::{Held, OpenRange, State};
+use super::operators::{Applied, Cast, Operation};
+use super::slices::{Operand, Unsized};
+use super::structs::{Braced, Elements, OpenVariant};
+use crate::context::Frame;
+use crate::{Arm, BinaryOp, Expr, Label, Pattern, Run, Statement, UnaryOp};
 use base::{ItemId, Span};
-use traits::Implements;
-use types::{Access, Head, IntTy, LangItem, Lifetime, Scalar, Ty};
+use resolve::Outside;
+use std::marker::Model;
+use syntax::{ArithmeticOp, Block, Ident, Path, Segment};
+use types::{Access, Head, Ty};
 
 type Source<'src> = syntax::Expr<'src>;
 
 #[derive(Clone, Copy)]
-pub(super) struct Operand {
-    pub(super) expr: Expr,
-    pub(super) is_unsized: bool,
+pub(super) enum Step {
+    /// The checker's next part has to be checked.
+    Check,
+    /// The same, where the context expects this type.
+    CheckAs(Ty),
+    /// The innermost form that waits can go on with this part.
+    Done(Expr),
+    /// The same, with a part that is an unsized place.
+    DoneUnsized(Expr),
+    /// No form waits, so this is the body.
+    End(Expr),
 }
 
-impl Operand {
-    #[inline]
-    pub(super) fn sized(expr: Expr) -> Self
-        ensures { result.expr ≡ expr }
-    {
-        Operand {
-            expr,
-            is_unsized: false,
-        }
-    }
-
-    pub(super) fn not_sized(expr: Expr) -> Self
-        ensures { result.expr ≡ expr }
-    {
-        Operand {
-            expr,
-            is_unsized: true,
-        }
-    }
-}
-
-/// Which unsized places the context of `*pointer` or `base[index]` can use.
+/// Something to check.
 #[derive(Clone, Copy)]
-pub(super) enum Unsized {
-    Any,
-    Slices,
-    None,
+pub(super) enum Part<'src> {
+    Expr(Source<'src>),
+    Deref(Span, Unsized, Source<'src>),
+    Index(Span, Unsized, Source<'src>, Source<'src>),
+    Block(Block<'src>),
+    /// Those of a block whose items are in scope.
+    Statements(Block<'src>),
+    /// `let pattern = value`, in a condition.
+    Let(Span, syntax::Pattern<'src>, Source<'src>),
+    /// `left && right`, in a condition.
+    Chain(Span, Source<'src>, Source<'src>),
+}
+
+/// The part to check next. Contracts don't see it.
+#[derive(Drop)]
+pub(super) struct Next<'src> {
+    part: Part<'src>,
+}
+
+impl<'src> Model for Next<'src> {
+    ghost Value = { ⊤ };
+
+    ghost Next = {
+        λ part. tt
+    };
+}
+
+impl<'src> Next<'src> {
+    #[inline(always)]
+    pub(super) fn new(part: Part<'src>) -> Self {
+        Next { part }
+    }
+
+    #[inline(always)]
+    fn part(&self) -> Part<'src> {
+        self.part
+    }
+}
+
+/// A form that waits for a part.
+#[derive(Clone, Copy)]
+pub(crate) struct Waiting<'src> {
+    takes: Use,
+    rest: Rest<'src>,
+}
+
+/// What happens to a part before its form goes on.
+#[derive(Clone, Copy)]
+struct Use {
+    /// Whether what follows is unreachable if the part has the type `!`.
+    may_diverge: bool,
+    coercion: Option<Ty>,
+}
+
+/// What a form has left to do once the part is checked.
+#[derive(Clone, Copy)]
+pub(super) enum Rest<'src> {
+    // Places and operators
+    Pointer(Span, Unsized),
+    IndexBase(Span, Unsized, Source<'src>),
+    Index(Span, Unsized, Expr),
+    FieldBase(Span, Ident<'src>),
+    Borrowed(Span, syntax::Access),
+    RawBorrowed { span: Span, is_mutable: bool },
+    Unary(Span, UnaryOp),
+    BinaryLeft(Span, BinaryOp, Source<'src>),
+    OverloadedRight(Applied),
+    PlainRight(Applied),
+    LazyLeft {
+        span: Span,
+        is_and: bool,
+        right: Source<'src>,
+    },
+    LazyRight {
+        span: Span,
+        is_and: bool,
+        left: Expr,
+        was_unreachable: bool,
+    },
+    ComparedLeft(Span, BinaryOp, Source<'src>),
+    ComparedRight(Span, BinaryOp, Operand),
+    AssignedPlace(Span, Option<ArithmeticOp>, Source<'src>),
+    AssignedValue(Span, Expr),
+    Destructured(Source<'src>),
+    Leaf(Assignments<'src>, Span, Expr),
+    Cast(Cast),
+
+    // Calls and other bodies
+    Callee(Site<'src>),
+    /// It may pick a form of this item, which the function's path goes through.
+    FirstArgument(Site<'src>, Path<'src>, ItemId),
+    Receiver(Site<'src>, Source<'src>, Segment<'src>),
+    Argument(Site<'src>, OpenCall, Ty),
+    LateArgument(Site<'src>, OpenCall, Expr),
+    OwnedArgument(Site<'src>, OpenCall, Access),
+    ClosureBody(OpenClosure, Enclosing),
+    AsyncBody(OpenFuture, Enclosing),
+    Awaited(Span),
+
+    // Values with fields
+    NamedField(OpenVariant<'src>, Braced<'src>, u32),
+    Base(OpenVariant<'src>),
+    PositionalField(OpenVariant<'src>, Path<'src>, Arguments<'src>, u32),
+    LateField(OpenVariant<'src>, Path<'src>, Arguments<'src>, usize),
+    Element(Elements<'src>, u32),
+    Repeated {
+        span: Span,
+        ty: Ty,
+        element: Ty,
+        length: Ty,
+    },
+    FirstBound(OpenRange, Option<Source<'src>>),
+    SecondBound(OpenRange, Expr),
+
+    // Blocks
+    BlockWithItems {
+        outside: Outside,
+        hidden_count: usize,
+    },
+    Statement(OpenBlock<'src>),
+    Tail(OpenBlock<'src>),
+    LetPlace(OpenBlock<'src>, Let<'src>, Ty),
+    LetBox(OpenBlock<'src>, Let<'src>, Ty),
+    LetAnnotated(OpenBlock<'src>, Let<'src>, Ty),
+    LetInferred(OpenBlock<'src>, Let<'src>),
+    LetElse {
+        block: OpenBlock<'src>,
+        source: Let<'src>,
+        subject: Matched,
+        was_unreachable: bool,
+    },
+    UnsafeBlock { was_unsafe: bool },
+    FinallyBody(Span, Block<'src>),
+    FinallyCleanup(Span, Frame, Expr),
+    ConstBlock(Span, Frame),
+
+    // Branches
+    Tested(Span, syntax::Pattern<'src>),
+    ChainLeft(Span, Source<'src>),
+    IfCondition {
+        span: Span,
+        body: Block<'src>,
+        otherwise: Option<Source<'src>>,
+        expected: Option<Ty>,
+        outer_names: usize,
+    },
+    IfBody(Branches, Expr, Option<Source<'src>>),
+    IfElse(Branches, Expr, Expr),
+    Scrutinee(Span, Arms<'src>, Option<Ty>),
+    Guard(Arms<'src>, OpenMatch, Pattern, Source<'src>),
+    ArmBody(Arms<'src>, OpenMatch, Pattern, Option<Expr>),
+    Tried(Span),
+
+    // Loops and jumps
+    LabeledBlock(Entered, Join),
+    LoopBody(Entered, Join),
+    WhileCondition(Entered, Block<'src>),
+    WhileBody(Entered, Expr),
+    ForItems(
+        Span,
+        Option<Ident<'src>>,
+        syntax::Pattern<'src>,
+        Block<'src>,
+    ),
+    ForBody(Entered, Held, Expr, Pattern),
+    CountingBody {
+        entered: Entered,
+        state: State,
+        test: Expr,
+        statements: Run,
+    },
+    Break(Span, Label),
+    Return(Span),
+}
+
+#[inline]
+pub(super) fn done(expr: Expr) -> Step
+    ensures { result ≡ Step.Done expr }
+{
+    Step::Done(expr)
 }
 
 impl<'src> Checker<'src> {
-    /// Like `expr`, where an unsized place is allowed.
+    // Whole bodies
+
+    pub(super) fn check_expr(&mut self, source: Source<'src>, ty: Ty) -> Expr
+        requires { HasTy self.old.cx ty }
+        ensures { Builds self.old.cx self.new.cx result }
+    {
+        let value = self.check_body(Part::Expr(source), ty);
+        self.note_divergence(value);
+        self.coerce(value, ty)
+    }
+
+    pub(super) fn check_block(&mut self, block: Block<'src>, ty: Ty) -> Expr
+        requires { HasTy self.old.cx ty }
+        ensures { Builds self.old.cx self.new.cx result }
+    {
+        let value = self.check_body(Part::Block(block), ty);
+        self.coerce(value, ty)
+    }
+
+    // Parts
+
+    /// Checks a literal, a path or a path's field at once. Common forms try this first, for speed.
+    #[inline]
+    pub(super) fn leaf(&mut self, source: Source<'src>, expected: Option<Ty>) -> Option<Expr>
+        requires { HasAnyTy self.old.cx expected }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    {
+        let span = self.at(source.span());
+        let expr = match source.kind() {
+            syntax::ExprKind::Literal(token) => self.literal(span, token, false, expected),
+            syntax::ExprKind::Path(path) => self.expected_path(span, path, expected),
+            syntax::ExprKind::Field { operand, name }
+                if let syntax::ExprKind::Path(path) = operand.kind() => {
+                let base = self.path(self.at(operand.span()), path);
+                self.note_divergence(base);
+                self.field(span, name, base)
+            }
+            _ => return None,
+        };
+        self.note_divergence(expr);
+        Some(expr)
+    }
+
+    /// Queues `source` to be checked, and `rest` to go on with its value.
+    /// `expected` is the type that the context expects. The value isn't coerced to it here.
     #[inline(always)]
-    pub(super) fn maybe_unsized(
+    pub(super) fn expr(
         &mut self,
         source: Source<'src>,
         expected: Option<Ty>,
-        allowed: Unsized,
         rest: Rest<'src>,
     ) -> Step
         requires { HasAnyTy self.old.cx expected × HasRest self.old.cx rest }
         ensures { Continues self.old.cx self.new.cx result }
     {
-        let span = self.at(source.span());
-        match source.kind() {
-            syntax::ExprKind::Deref(pointer) => self.then(
-                Part::Deref(span, allowed, pointer),
-                None,
-                rest,
-            ),
-            syntax::ExprKind::Index { operand, index } => self.then(
-                Part::Index(span, allowed, operand, index),
-                None,
-                rest,
-            ),
-            _ => self.expr(source, expected, rest),
-        }
+        let takes = Use {
+            may_diverge: true,
+            coercion: None,
+        };
+        self.cx.push_waiting(Waiting { takes, rest });
+        self.check_next(Part::Expr(source), expected)
     }
 
-    /// What patterns will be matched against, which may be unsized, like `*slice` or `list[..]`.
+    /// It also coerces the value to `ty`.
     #[inline(always)]
-    pub(super) fn scrutinee(&mut self, source: Source<'src>, rest: Rest<'src>) -> Step
-        requires { HasRest self.old.cx rest }
+    pub(super) fn coerced(&mut self, source: Source<'src>, ty: Ty, rest: Rest<'src>) -> Step
+        requires { HasTy self.old.cx ty × HasRest self.old.cx rest }
         ensures { Continues self.old.cx self.new.cx result }
     {
-        self.maybe_unsized(source, None, Unsized::Slices, rest)
-    }
-
-    pub(super) fn if_allowed(&mut self, span: Span, allowed: Unsized, place: Operand) -> Step
-        requires { HasOperand self.old.cx place }
-        ensures { Continues self.old.cx self.new.cx result }
-    {
-        if !place.is_unsized {
-            return done(place.expr);
-        }
-        let is_allowed = match allowed {
-            Unsized::Any => true,
-            Unsized::Slices => self.slice_of(self.cx.ty(place.expr)).is_some(),
-            Unsized::None => false,
+        let takes = Use {
+            may_diverge: true,
+            coercion: Some(ty),
         };
-        if is_allowed {
-            Step::DoneUnsized(place.expr)
-        } else {
-            done(self.reject(span, Error::UnborrowedSlice))
-        }
+        self.cx.push_waiting(Waiting { takes, rest });
+        self.check_next(Part::Expr(source), Some(ty))
     }
 
-    /// `&place` or `&mut place`, for an unsized one.
-    pub(super) fn lend(&mut self, span: Span, place: Expr, access: Access) -> Option<Expr>
-        requires { HasExpr self.old.cx place }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let lent = self.lend_tentatively(span, place, access)?;
-        if access == Access::Shared {
-            self.share_array_under(place);
-        }
-        Some(lent)
+    /// What is left of a form that waits. The innermost is at depth 0.
+    pub(super) fn waiting_rest(&self, depth: usize) -> Option<Rest<'src>> {
+        Some(self.cx.waiting_at(depth)?.rest)
     }
 
-    /// The same, but the place can still be lent in another way.
-    pub(super) fn lend_tentatively(
+    #[inline(always)]
+    pub(super) fn block(
         &mut self,
-        span: Span,
-        place: Expr,
-        access: Access,
-    ) -> Option<Expr>
-        requires { HasExpr self.old.cx place }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let ty = self.cx.ty(place);
-        if !matches!(self.lang_of(ty), None | Some(LangItem::RefStr)) {
-            let (owner, target) = self.cx.as_wide(ty)?;
-            let lent = self.wide_type(lent_as(owner, access)?, target)?;
-            return Some(self.cx.add(ExprKind::Reborrow(place), lent, span));
-        }
-
-        let kind = match self.cx.kind(place) {
-            _ if access != Access::Shared => return None,
-            ExprKind::Elements(_) | ExprKind::Subslice(..) => ExprKind::Reborrow(place),
-            _ => ExprKind::Value(place),
-        };
-        Some(self.cx.add(kind, ty, span))
-    }
-
-    /// Borrows a temporary array at once, so that `&[1, 2][..]` can be promoted.
-    pub(super) fn share_array_under(&mut self, place: Expr)
-        requires { HasExpr self.old.cx place }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        let mut elements = place;
-        while let ExprKind::Subslice(whole, _) = self.cx.kind(elements) {
-            elements = whole;
-        }
-        if let ExprKind::Elements(array) = self.cx.kind(elements)
-            && !self.cx.kind(array).is_place()
-            && self.cx.head(self.cx.ty(array)) == Head::Array
-        {
-            let reference = self.borrow(Access::Shared, array);
-            let pointee = self.pointee(reference, self.cx.ty(array));
-            self.cx.set_kind(elements, ExprKind::Elements(pointee));
-        }
-    }
-
-    /// Whether a type is known to dereference to a slice or to text.
-    pub(super) fn has_contents(&self, ty: Ty) -> bool
-        requires { HasTy self.now.cx ty }
-    {
-        self.cx.unknown_kind(ty).is_none()
-            && (self.candidate(LangItem::DerefSlice, ty).is_some()
-                || self.candidate(LangItem::DerefStr, ty).is_some())
-    }
-
-    /// `*owner`, if that is a slice or text.
-    pub(super) fn contents(&mut self, owner: Expr) -> Option<Expr>
-        requires { HasExpr self.old.cx owner }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let (ty, span) = (self.cx.ty(owner), self.cx.span(owner));
-        if !matches!(
-            self.head(ty),
-            Head::Named(_) | Head::Parameter(_) | Head::Part(_)
-        ) {
-            return None;
-        }
-        if matches!(
-            self.lang_of(ty),
-            Some(LangItem::RefSlice | LangItem::MutSlice | LangItem::RefStr)
-        ) {
-            return Some(owner);
-        }
-        if let Some(elements) = self.pinned_elements(owner) {
-            return Some(elements);
-        }
-
-        let lent = if let Some(trait_id) = self.deref_trait(span, LangItem::DerefSlice, ty) {
-            let kind = match self.candidate(LangItem::DerefSliceMut, ty) {
-                Some(_) => LangItem::MutSlice,
-                None => LangItem::RefSlice,
-            };
-            let element = self.require_output(span, trait_id, &[ty]);
-            self.wide_type(kind, element)?
-        } else {
-            let trait_id = self.deref_trait(span, LangItem::DerefStr, ty)?;
-            self.require_trait(span, trait_id, &[ty]);
-            let text = Head::Named(self.cx.lang(LangItem::RefStr)?);
-            self.cx.make(text, &[Lifetime::Inferred], &[])
-        };
-        Some(self.cx.add(ExprKind::Elements(owner), lent, span))
-    }
-
-    /// `*owner`, if that is a slice, text or what `DerefUnsized` lends.
-    pub(super) fn unsized_target(&mut self, owner: Expr) -> Option<Expr>
-        requires { HasExpr self.old.cx owner }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        if let Some(contents) = self.contents(owner) {
-            return Some(contents);
-        }
-        let (ty, span) = (self.cx.ty(owner), self.cx.span(owner));
-        if !matches!(
-            self.cx.head(ty),
-            Head::Named(_) | Head::Parameter(_) | Head::Part(_)
-        ) {
-            return None;
-        }
-
-        let trait_id = self.deref_trait(span, LangItem::DerefUnsized, ty)?;
-        let lent = self.require_output(span, trait_id, &[ty]);
-
-        // Elaboration tells the trait by the kind of reference.
-        if !matches!(self.head(lent), Head::Named(_))
-            || !matches!(self.lang_of(lent), None | Some(LangItem::RefDyn))
-        {
-            return None;
-        }
-        let most = match (
-            self.cx.as_wide(lent),
-            self.candidate(LangItem::DerefUnsizedMut, ty),
-        ) {
-            (Some((_, object)), Some(_)) => self.wide_type(LangItem::MutDyn, object)?,
-            _ => lent,
-        };
-        Some(self.cx.add(ExprKind::Elements(owner), most, span))
-    }
-
-    /// One of the traits behind `*`, if the type may have it. Its arguments can decide which.
-    pub(super) fn deref_trait(&mut self, span: Span, lang: LangItem, ty: Ty) -> Option<ItemId>
-        requires { HasTy self.old.cx ty × NamesTrait lang }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasTrait self.new.cx) }
-    {
-        let trait_id = self.candidate(lang, ty)?;
-        let holds = self.holds_beside(span, trait_id, LangItem::Deref, ty)
-            && self.holds_beside(span, trait_id, LangItem::DerefSlice, ty)
-            && self.holds_beside(span, trait_id, LangItem::DerefStr, ty)
-            && self.holds_beside(span, trait_id, LangItem::DerefUnsized, ty);
-        if holds { Some(trait_id) } else { None }
-    }
-
-    /// If its head has both traits, whether the type may have the first. Its unknowns mustn't leave
-    /// both possible.
-    fn holds_beside(&mut self, span: Span, trait_id: ItemId, other: LangItem, ty: Ty) -> bool
-        requires { HasTrait self.old.cx trait_id × NamesTrait other × HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        if self.cx.lang(other) == Some(trait_id) {
-            return true;
-        }
-        let Some(rival) = self.candidate(other, ty) else {
-            return true;
-        };
-
-        self.solve();
-        if matches!(self.cx.probe(trait_id, ty), Implements::No) {
-            return false;
-        }
-        if self.cx.has_unknown(ty) && !matches!(self.cx.probe(rival, ty), Implements::No) {
-            self.report(span, Error::AnnotationNeeded);
-        }
-        true
-    }
-
-    pub(super) fn index(
-        &mut self,
-        span: Span,
-        allowed: Unsized,
-        base: Source<'src>,
-        index: Source<'src>,
+        block: Block<'src>,
+        expected: Option<Ty>,
+        rest: Rest<'src>,
     ) -> Step
+        requires { HasAnyTy self.old.cx expected × HasRest self.old.cx rest }
         ensures { Continues self.old.cx self.new.cx result }
     {
-        let rest = Rest::IndexBase(span, allowed, index);
-        self.maybe_unsized(base, None, Unsized::Any, rest)
+        self.then(Part::Block(block), expected, rest)
     }
 
-    pub(super) fn element(&mut self, span: Span, written: Expr, index: Expr) -> Operand
-        requires { HasExpr self.old.cx written × HasExpr self.old.cx index }
+    #[inline(always)]
+    pub(super) fn coerced_block(&mut self, block: Block<'src>, ty: Ty, rest: Rest<'src>) -> Step
+        requires { HasTy self.old.cx ty × HasRest self.old.cx rest }
+        ensures { Continues self.old.cx self.new.cx result }
+    {
+        let takes = Use {
+            may_diverge: false,
+            coercion: Some(ty),
+        };
+        self.cx.push_waiting(Waiting { takes, rest });
+        self.check_next(Part::Block(block), Some(ty))
+    }
+
+    /// For a form whose part is another form, which the caller starts next.
+    pub(super) fn wait_for(&mut self, ty: Ty, rest: Rest<'src>)
+        requires { HasTy self.old.cx ty × HasRest self.old.cx rest }
+        ensures { self.new.cx ≡ self.old.cx }
+    {
+        let takes = Use {
+            may_diverge: false,
+            coercion: Some(ty),
+        };
+        self.cx.push_waiting(Waiting { takes, rest });
+    }
+
+    /// The part is taken as it is.
+    #[inline(always)]
+    pub(super) fn then(&mut self, part: Part<'src>, expected: Option<Ty>, rest: Rest<'src>) -> Step
+        requires { HasAnyTy self.old.cx expected × HasRest self.old.cx rest }
+        ensures { Continues self.old.cx self.new.cx result }
+    {
+        let takes = Use {
+            may_diverge: false,
+            coercion: None,
+        };
+        self.cx.push_waiting(Waiting { takes, rest });
+        self.check_next(part, expected)
+    }
+
+    /// For a part whose form waits already.
+    #[inline(always)]
+    pub(super) fn check_next(&mut self, part: Part<'src>, expected: Option<Ty>) -> Step
+        requires { HasAnyTy self.old.cx expected }
+        ensures { Continues self.old.cx self.new.cx result }
+    {
+        self.next = Next::new(part);
+        match expected {
+            Some(ty) => Step::CheckAs(ty),
+            None => Step::Check,
+        }
+    }
+
+    // Taking the steps
+
+    /// It goes on until no form waits, so none may be waiting when this is called.
+    fn check_body(&mut self, body: Part<'src>, ty: Ty) -> Expr
+        requires { HasTy self.old.cx ty }
+        ensures { Builds self.old.cx self.new.cx result }
+    {
+        let mut step = self.check_next(body, Some(ty));
+        'steps: loop {
+            step = match step {
+                Step::Check => self.start_part(None),
+                Step::CheckAs(expected) => self.start_part(Some(expected)),
+                Step::Done(value) => self.go_on(Operand::sized(value)),
+                Step::DoneUnsized(place) => self.go_on(Operand::not_sized(place)),
+                Step::End(value) => return value,
+            };
+        }
+    }
+
+    #[inline]
+    fn start_part(&mut self, expected: Option<Ty>) -> Step
+        requires { HasAnyTy self.old.cx expected }
+        ensures { Continues self.old.cx self.new.cx result }
+    {
+        match self.next.part() {
+            Part::Expr(source) => self.form(source, expected),
+            Part::Deref(span, allowed, pointer) => self.expr(
+                pointer,
+                None,
+                Rest::Pointer(span, allowed),
+            ),
+            Part::Index(span, allowed, base, index) => self.index(span, allowed, base, index),
+            Part::Block(block) => self.start_block(block, expected),
+            Part::Statements(block) => self.statements(block, expected),
+            Part::Let(span, pattern, value) => self.scrutinee(value, Rest::Tested(span, pattern)),
+            Part::Chain(span, left, right) => self.condition(left, Rest::ChainLeft(span, right)),
+        }
+    }
+
+    /// The part as the innermost form takes it.
+    #[inline]
+    fn take_part(&mut self, part: Operand) -> Operand
+        requires { HasOperand self.old.cx part }
         ensures { Grows self.old.cx self.new.cx × HasOperand self.new.cx result }
     {
-        let mut base = written;
-        let mut derefs = Derefs::new();
-        loop {
-            if let Some(found) = self.index_at(span, base, index) {
-                return found;
-            }
-            let Some(next) = self.next_deref(&mut derefs, base) else {
-                break;
-            };
-            base = next;
-        }
-
-        let ty = self.cx.ty(base);
-        Operand::sized(self.reject_type(span, ty, Error::CannotIndex(ty)))
-    }
-
-    /// Whether a type's `Index` for numbers and ranges is known to be that of its slice.
-    fn indexes_as_its_slice(&self, ty: Ty) -> bool
-        requires { HasTy self.now.cx ty }
-    {
-        match self.cx.head(ty) {
-            Head::Named(id) => self.cx.item(id).is_in_library(),
-            head => head == Head::Array,
-        }
-    }
-
-    /// A type's own `Index` comes first. But the library's lists take numbers and ranges as their
-    /// slices do, which gives the same element and has a contract.
-    fn index_at(&mut self, span: Span, base: Expr, index: Expr) -> Option<Operand>
-        requires { HasExpr self.old.cx base × HasExpr self.old.cx index }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasOperand self.new.cx) }
-    {
-        let (ty, index_ty) = (self.cx.ty(base), self.cx.ty(index));
-        let is_array = self.head(ty) == Head::Array;
-        let elements = if is_array {
-            Some(base)
-        } else if !self.indexes_as_its_slice(ty) && self.candidate(LangItem::Index, ty).is_some() {
-            // Its contents aren't used, so their impl needn't hold, and decides no type.
-            self.solve();
-
-            None
-        } else {
-            self.contents(base)
+        let Some(form) = self.cx.innermost_waiting() else {
+            return part;
         };
-
-        if self.cx.unknown_kind(ty).is_none()
-            && let Some(trait_id) = self.candidate(LangItem::Index, ty)
-            && (elements.is_none() || self.candidate(LangItem::Subslice, index_ty).is_none())
-        {
-            return Some(Operand::sized(self.overloaded_index(span, trait_id, base, index)));
+        let takes = form.takes;
+        if takes.may_diverge {
+            self.note_divergence(part.expr);
         }
-
-        let mut whole = elements?;
-        let whole_ty = self.cx.ty(whole);
-        if !matches!(self.head(index_ty), Head::Named(_) | Head::Tuple)
-            && let Some(element) = self.element_of(whole_ty)
-        {
-            let word = self.scalar(Scalar::Int(IntTy::Usize));
-            let position = self.coerce(index, word);
-            return Some(Operand::sized(
-                self.cx.add(ExprKind::Index(whole, position), element, span),
-            ));
-        }
-
-        if let Some((element, _)) = self.cx.as_array(ty) {
-            let slice = self.wide_type(LangItem::MutSlice, element)?;
-            whole = self
-                .cx
-                .add(ExprKind::Elements(base), slice, self.cx.span(base));
-        }
-        Some(Operand::not_sized(self.subslice(span, whole, index)?))
-    }
-
-    /// Of an array or a slice. Text has none.
-    fn element_of(&self, ty: Ty) -> Option<Ty>
-        requires { HasTy self.now.cx ty }
-        ensures { IfSome result (HasTy self.now.cx) }
-    {
-        match self.cx.as_array(ty) {
-            Some((element, _)) => Some(element),
-            None => Some(self.cx.as_slice(ty)?.1),
+        match takes.coercion {
+            Some(ty) => Operand::sized(self.coerce(part.expr, ty)),
+            None => part,
         }
     }
 
-    fn overloaded_index(&mut self, span: Span, trait_id: ItemId, base: Expr, written: Expr) -> Expr
-        requires {
-            HasTrait self.old.cx trait_id × HasExpr self.old.cx base × HasExpr self.old.cx written
-        }
-        ensures { Builds self.old.cx self.new.cx result }
+    #[inline]
+    fn note_divergence(&mut self, expr: Expr)
+        requires { HasExpr self.old.cx expr }
+        ensures { self.new.cx ≡ self.old.cx }
     {
-        let ty = self.cx.ty(base);
-        let wanted = self.deduced_operand(trait_id, ty);
-        if self.cx.unknown_kind(wanted).is_some() && self.is_library_type(ty) {
-            return self.index_by_query(span, trait_id, base, written, wanted);
+        // Naming a place doesn't read it.
+        if matches!(self.cx.head(self.cx.ty(expr)), Head::Never) && !self.cx.kind(expr).is_place() {
+            self.is_unreachable = true;
         }
-        let index = self.coerce(written, wanted);
-        let output = self.require_output(span, trait_id, &[ty, self.cx.ty(index)]);
-        self.cx
-            .add(ExprKind::OverloadedIndex(base, index), output, span)
     }
 
-    /// A map's impl is known before its index, which that impl may coerce.
-    fn index_by_query(
-        &mut self,
-        span: Span,
-        trait_id: ItemId,
-        base: Expr,
-        written: Expr,
-        wanted: Ty,
-    ) -> Expr
-        requires {
-            HasTrait self.old.cx trait_id
-            × HasExpr self.old.cx base
-            × HasExpr self.old.cx written
-            × HasTy self.old.cx wanted
-        }
-        ensures { Builds self.old.cx self.new.cx result }
+    #[inline(never)]
+    fn go_on(&mut self, part: Operand) -> Step
+        requires { HasOperand self.old.cx part }
+        ensures { Continues self.old.cx self.new.cx result }
     {
-        let witness = self.require_trait(span, trait_id, &[self.cx.ty(base), wanted]);
-        self.solve();
-        let query = self.index_as_query(witness, written, wanted);
-        let index = self.coerce(query, wanted);
-        let output = self.output_of(span, trait_id, witness);
-        self.solve();
-        self.cx
-            .add(ExprKind::OverloadedIndex(base, index), output, span)
-    }
+        let value = self.take_part(part);
+        let expr = value.expr;
+        self.cx.pop_waiting();
+        let Some(waiting) = self.cx.popped_waiting() else {
+            return Step::End(expr);
+        };
+        match waiting.rest {
+            Rest::Pointer(span, allowed) => {
+                let place = self.dereference(span, expr);
+                self.if_allowed(span, allowed, place)
+            }
+            Rest::IndexBase(span, allowed, index) => self.expr(
+                index,
+                None,
+                Rest::Index(span, allowed, expr),
+            ),
+            Rest::Index(span, allowed, base) => {
+                let place = self.element(span, base, expr);
+                self.if_allowed(span, allowed, place)
+            }
+            Rest::FieldBase(span, name) => done(self.field(span, name, expr)),
+            Rest::Borrowed(span, access) => done(self.borrow_after_place(span, access, value)),
+            Rest::RawBorrowed { span, is_mutable } => done(self.raw_borrow(span, is_mutable, expr)),
+            Rest::Unary(span, op) => done(self.unary_after_operand(span, op, expr)),
+            Rest::BinaryLeft(span, op, right) => self.binary_after_left(span, op, right, expr),
+            Rest::OverloadedRight(applied) => done(self.after_right(
+                applied,
+                Operation::ByTrait,
+                expr,
+            )),
+            Rest::PlainRight(applied) => done(self.after_plain_right(applied, expr)),
+            Rest::LazyLeft {
+                span,
+                is_and,
+                right,
+            } => self.lazy_after_left(span, is_and, right, expr),
+            Rest::LazyRight {
+                span,
+                is_and,
+                left,
+                was_unreachable,
+            } => done(self.lazy_after_right(span, is_and, left, was_unreachable, expr)),
+            Rest::ComparedLeft(span, op, right) => self.compare_after_left(span, op, right, value),
+            Rest::ComparedRight(span, op, left) => done(self.compare_after_right(
+                span, op, left, value,
+            )),
+            Rest::AssignedPlace(span, op, source) => self.assign_after_place(
+                span, op, source, expr,
+            ),
+            Rest::AssignedValue(span, place) => done(self.assign_after_value(span, place, expr)),
+            Rest::Destructured(target) => self.destructure(target, expr),
+            Rest::Leaf(left, span, variable) => self.after_leaf(left, span, variable, expr),
+            Rest::Cast(cast) => done(self.cast_after_operand(cast, expr)),
 
-    /// The range has to cut each kind of slice that `whole` can lend.
-    fn subslice(&mut self, span: Span, whole: Expr, range: Expr) -> Option<Expr>
-        requires { HasExpr self.old.cx whole × HasExpr self.old.cx range }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let (ty, trait_id) = (self.cx.ty(whole), self.cx.lang(LangItem::Subslice)?);
-        self.require_cut(span, trait_id, range, ty);
-        if let Some((Access::Unique, element)) = self.cx.as_slice(ty)
-            && !self.cx.has_reported()
-        {
-            let shared = self.wide_type(LangItem::RefSlice, element)?;
-            self.require_cut(span, trait_id, range, shared);
-        }
-        Some(self.cx.add(ExprKind::Subslice(whole, range), ty, span))
-    }
+            Rest::Callee(site) => self.call_value(site, expr),
+            Rest::FirstArgument(site, path, origin) => self.call_in_form(
+                site,
+                path,
+                origin,
+                Some(expr),
+            ),
+            Rest::Receiver(site, source, method) => self.method_call(site, source, method, value),
+            Rest::Argument(site, call, ty) => self.after_argument(site, call, ty, expr),
+            Rest::LateArgument(site, call, placeholder) => self.after_late_argument(
+                site,
+                call,
+                placeholder,
+                expr,
+            ),
+            Rest::OwnedArgument(site, call, access) => self.after_owned_argument(
+                site, call, access, expr,
+            ),
+            Rest::ClosureBody(closure, outer) => done(self.closure_after_body(
+                closure, outer, expr,
+            )),
+            Rest::AsyncBody(future, outer) => done(self.async_after_body(future, outer, expr)),
+            Rest::Awaited(span) => done(self.await_future(span, expr)),
 
-    fn require_cut(&mut self, span: Span, trait_id: ItemId, range: Expr, slice: Ty)
-        requires {
-            HasTrait self.old.cx trait_id × HasExpr self.old.cx range × HasTy self.old.cx slice
-        }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        let output = self.require_output(span, trait_id, &[self.cx.ty(range), slice]);
-        self.expect(span, output, slice);
-    }
+            Rest::NamedField(whole, written, index) => self.after_named_field(
+                whole,
+                written,
+                (index, expr),
+            ),
+            Rest::Base(whole) => done(self.update_after_base(whole, expr)),
+            Rest::PositionalField(whole, path, written, index) => self.after_positional_field(
+                whole,
+                path,
+                written,
+                (index, expr),
+            ),
+            Rest::LateField(whole, path, written, position) => self.after_late_field(
+                whole, path, written, position, expr,
+            ),
+            Rest::Element(whole, index) => self.after_element(whole, (index, expr)),
+            Rest::Repeated {
+                span,
+                ty,
+                element,
+                length,
+            } => done(self.repeat_after_value(span, ty, element, length, expr)),
+            Rest::FirstBound(range, second) => self.range_after_first(range, second, expr),
+            Rest::SecondBound(range, first) => done(self.range_after_second(range, first, expr)),
 
-    /// Requires a trait, and gives its associated type.
-    pub(super) fn require_output(&mut self, span: Span, trait_id: ItemId, arguments: &[Ty]) -> Ty
-        requires { HasTrait self.old.cx trait_id × HasTys self.old.cx arguments.now }
-        ensures { Makes self.old.cx self.new.cx result }
-    {
-        let witness = self.require_trait(span, trait_id, arguments);
-        let output = self.output_of(span, trait_id, witness);
-        self.solve();
-        output
+            Rest::BlockWithItems {
+                outside,
+                hidden_count,
+            } => {
+                self.leave_items(outside, hidden_count);
+                done(expr)
+            }
+            Rest::Statement(block) => self.after_statement(block, Statement::Expr(expr)),
+            Rest::Tail(block) => done(self.after_tail(block, expr)),
+            Rest::LetPlace(block, source, ty) => self.let_after_place(block, source, ty, expr),
+            Rest::LetBox(block, source, ty) => self.let_after_box(block, source, ty, expr),
+            Rest::LetAnnotated(block, source, ty) => self.let_after_value(block, source, ty, value),
+            Rest::LetInferred(block, source) => self.let_after_inferred(block, source, value),
+            Rest::LetElse {
+                block,
+                source,
+                subject,
+                was_unreachable,
+            } => self.let_after_else(block, source, subject, was_unreachable, expr),
+            Rest::UnsafeBlock { was_unsafe } => {
+                self.is_unsafe = was_unsafe;
+                done(expr)
+            }
+            Rest::FinallyBody(span, cleanup) => self.finally_after_body(span, cleanup, expr),
+            Rest::FinallyCleanup(span, outer, body) => done(self.finally_after_cleanup(
+                span, outer, body, expr,
+            )),
+            Rest::ConstBlock(span, outer) => done(self.end_const_block(span, outer, expr)),
+
+            Rest::Tested(span, pattern) => done(self.test_after_value(span, pattern, value)),
+            Rest::ChainLeft(span, right) => self.chain_after_left(span, right, expr),
+            Rest::IfCondition {
+                span,
+                body,
+                otherwise,
+                expected,
+                outer_names,
+            } => self.if_after_condition(span, body, otherwise, expected, outer_names, expr),
+            Rest::IfBody(branches, condition, otherwise) => self.if_after_body(
+                branches, condition, otherwise, expr,
+            ),
+            Rest::IfElse(branches, condition, on_true) => done(self.if_after_else(
+                branches, condition, on_true, expr,
+            )),
+            Rest::Scrutinee(span, arms, expected) => self.match_after_scrutinee(
+                span, arms, expected, value,
+            ),
+            Rest::Guard(arms, whole, pattern, body) => self.arm_body(
+                arms,
+                whole,
+                pattern,
+                Some(expr),
+                body,
+            ),
+            Rest::ArmBody(arms, whole, pattern, guard) => self.after_arm(
+                arms,
+                whole,
+                Arm::new(pattern, guard, expr),
+            ),
+            Rest::Tried(span) => done(self.question(span, expr)),
+
+            Rest::LabeledBlock(entered, start) => done(self.after_labeled_block(
+                entered, start, expr,
+            )),
+            Rest::LoopBody(entered, start) => done(self.loop_after_body(entered, start, expr)),
+            Rest::WhileCondition(entered, body) => self.while_after_condition(entered, body, expr),
+            Rest::WhileBody(entered, condition) => done(self.while_after_body(
+                entered, condition, expr,
+            )),
+            Rest::ForItems(span, label, pattern, body) => self.for_loop(
+                span, label, pattern, body, expr,
+            ),
+            Rest::ForBody(entered, iterator, next, on_some) => done(self.for_after_body(
+                entered, iterator, next, on_some, expr,
+            )),
+            Rest::CountingBody {
+                entered,
+                state,
+                test,
+                statements,
+            } => done(self.counting_after_body(entered, state, test, statements, expr)),
+            Rest::Break(span, label) => done(self.break_with(span, label, expr)),
+            Rest::Return(span) => done(self.return_checked(span, expr)),
+        }
     }
 }

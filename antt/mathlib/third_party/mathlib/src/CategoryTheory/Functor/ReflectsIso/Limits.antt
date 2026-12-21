@@ -1,85 +1,131 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Exactness of families of functors which jointly reflect isomorphisms
+-- # The category of type-valued sheaves is a regular epi category
 --
--- Let `Fᵢ : 𝒞 ⥤ Dᵢ` be a conservative family of functors (i.e. they jointly
--- reflect isomorphisms). Let `G : 𝒥 ⥤ 𝒞` be a functor that has a limit that
--- is preserved by the functors `Fᵢ`. In this file, we show that a cone for `G`
--- is a limit if it is so after applying the functors `Fᵢ`.
+-- This file proves that when the target category `D` is a regular epi category (i.e. every
+-- epimorphism is regular) and has pushouts and kernel pairs of epimorphisms, the functor category
+-- `𝒞 ⥤ 𝒟` is a regular epi category. This applies in particular when `D` is the category of types.
 
-from mathlib.CategoryTheory.Functor.ReflectsIso.Jointly use JointlyReflectIsomorphisms
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Functor.Category.NatTrans
 use mathlib.CategoryTheory.Iso.Iso
 use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.Cones.Cone
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use evaluation_jointly_reflects_colimits
+from mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono use epi_app_of_functor
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.Prelude.Base use Coded, El-encodes, in_eq, Π_encodes, ↔_mpr, ≡_encodes
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    Cofork, WalkingParallelPair, WalkingParallelPair-coded, WalkingParallelPairHom, parallel_pair,
+    walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback, HasPushouts, pullback-cone, pullback-is_limit
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    IsRegularEpiCategory, effective_epi_of_is_regular_epi, is_colimit_cofork_of_effective_epi
+use mathlib.CategoryTheory.Limits.Shapes.RegularMono.IsRegularEpi
+use mathlib.CategoryTheory.Limits.Shapes.RegularMono.IsRegularEpiCategory
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Products.Basic use evaluation
+from mathlib.Prelude.Base use Coded, El-encodes, in_eq, sym, Π_encodes, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Option-coded
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Cocone, Cone, Cone-category, Functor-coded, HasColimit,
-    HasLimit, IsColimit, IsIso, IsLimit, PreservesColimit, PreservesLimit, Quiver-Hom-unwrap-cast,
-    as_iso, colimit-desc, colimit-is_colimit, colimit-ι, colimit-ι-desc, is_colimit_of_preserves,
-    is_limit_of_preserves, limit-is_limit, limit-lift, limit-lift-π, limit-π, ◌$₁◌, ◌⥤◌
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
-pub mod JointlyReflectIsomorphisms where
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Jointly.JointlyReflectIsomorphisms use
-      IsIso-iff
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Epi,
+    Functor-category, Functor-coded, IsColimit-coded, IsLimit, Quiver-Hom-unwrap-cast,
+    WalkingPair-coded, ⌜◌⌝ₛ, ◌$₁◌, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+mod PullbackCone where
+  pub from mathlib.CategoryTheory.Limits.FunctorCategory.Shapes.Pullbacks.PullbackCone use combine
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone use
+      condition, fst, snd
 
-pub mod JointlyReflectIsomorphisms where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {I : Type ℓ₃}
-      ⦃cI : Coded I⦄ {D : I → Type ℓ₄} ⦃cD : (a : I) → Coded (D a)⦄
-      ⦃𝒟 : (i : I) → Category {ℓ₄, ℓ₅} (D i)⦄ {F : (i : I) → 𝒞 ⥤ 𝒟 i}
-      (hF : JointlyReflectIsomorphisms F) {J : Type ℓ₆} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₆, ℓ₇} J⦄
-      {G : 𝒥 ⥤ 𝒞} where
-    -- If `Fᵢ : 𝒞 ⥤ Dᵢ` is a conservative family of functors which also
-    -- preserve the (existing) limit of a functor `G : 𝒥 ⥤ 𝒞`, then a cone
-    -- for `G` is a limit if it is so after applying the functors `Fᵢ`
-    -- (see also `ReflectsLimit.of_ReflectsIsomorphisms` in the file
-    -- `mathlib.CategoryTheory.Limits.Preserves.Basic` for the corresponding
-    -- result for a single functor).
-    unfoldable pub jointly_reflects_limit :
-        {c : Cone G} (hc : (i : I) → IsLimit (Functor.map_cone (F i) c)) ⦃limitG : HasLimit G⦄
-        ⦃plGF : (i : I) → PreservesLimit G (F i)⦄
-        → IsLimit c
-    jointly_reflects_limit {c} hc =
-        IsLimit.of_iso_limit (limit-is_limit G) (
-          Iso.symm (Cone.ext (as_iso (limit-lift G c) ⦃isof = iso⦄) λ _. in_eq (simp limit-lift-π)))
-      where
-        iso : IsIso (limit-lift G c)
-        iso = ↔_mpr (IsIso-iff hF _) λ i.
-            let H = is_limit_of_preserves (F i) (limit-is_limit G) in
-            let e = IsLimit.cone_point_unique_up_to_iso (hc i) H in
-            rw
-              (← IsLimit.hom_ext H {f = e.hom} {f' = F i $₁ limit-lift G c} λ j.
-                simp (← Functor.map-comp (F i) (limit-lift G c) (limit-π G j), limit-lift-π c j)
-                  (IsLimit.cone_point_unique_up_to_iso-hom-comp (hc i) H j))
-              (Iso.is_iso_hom e)
+pub mod Functor where
+  instance pub is_regular_epi_category {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      ⦃𝒟 : Category {κ, ν} D⦄ ⦃h : (F G : D) (f : F ⟶⟨ 𝒟 ⟩ G) → Epi f → HasPullback f f⦄
+      ⦃pusD : HasPushouts 𝒟⦄ ⦃reD : IsRegularEpiCategory 𝒟⦄
+      → IsRegularEpiCategory (𝒞 ⥤ᶜ 𝒟)
+  unfolding CategoryStruct-comp CategoryStruct-id
+  is_regular_epi_category {C} {D} ⦃𝒞⦄ ⦃𝒟⦄ ⦃h⦄ = IsRegularEpiCategory.mk λ F G f ef.
+      IsRegularEpi.mk (Nonempty.intro (record {
+        W = (c f ef).pt;
+        left = PullbackCone.fst (c f ef);
+        right = PullbackCone.snd (c f ef);
+        w' = in_eq (PullbackCone.condition (c f ef));
+        is_colimit = evaluation_jointly_reflects_colimits _ λ k.
+            ⟦ IsColimit.equiv_of_nat_iso_of_iso (iso f ef k) (cof f ef k)
+                (map_cocone ((evaluation 𝒞 𝒟).obj k) (cf f ef))
+                (Cocone.ext (Iso.refl 𝒟 _) (wh f ef k)) ⟧
+              (is_colimit_cofork_of_effective_epi ((⇓ f).app k)
+                ⦃eef = effective_epi_of_is_regular_epi
+                  ⦃h = IsRegularEpiCategory.regular_epi_of_epi ((⇓ f).app k)
+                    ⦃epif = epi_app_of_functor f ⦃epif = ef⦄ k⦄⦄⦄
+                (pc f ef k) (pl f ef k));
+      }))
+    where
+      hp : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) → Epi f → (k : C) → HasPullback ((⇓ f).app k) ((⇓ f).app k)
+      hp f ef k = h _ _ _ (epi_app_of_functor f ⦃epif = ef⦄ k)
 
-    -- If `Fᵢ : 𝒞 ⥤ Dᵢ` is a conservative family of functors which also
-    -- preserve the (existing) colimit of a functor `G : 𝒥 ⥤ 𝒞`, then a cocone
-    -- for `G` is a colimit if it is so after applying the functors `Fᵢ`
-    -- (see also `ReflectsColimit.of_ReflectsIsomorphisms` in the file
-    -- `mathlib.CategoryTheory.Limits.Preserves.Basic` for the corresponding
-    -- result for a single functor)
-    unfoldable pub jointly_reflects_colimit :
-        {c : Cocone G} (hc : (i : I) → IsColimit (Functor.map_cocone (F i) c)) ⦃colG : HasColimit G⦄
-        ⦃pcGF : (i : I) → PreservesColimit G (F i)⦄
-        → IsColimit c
-    jointly_reflects_colimit {c} hc =
-        IsColimit.of_iso_colimit (colimit-is_colimit G)
-          (Cocone.ext (as_iso (colimit-desc G c) ⦃isof = iso⦄) λ _. in_eq (simp colimit-ι-desc))
-      where
-        iso : IsIso (colimit-desc G c)
-        iso = ↔_mpr (IsIso-iff hF _) λ i.
-            let H = is_colimit_of_preserves (F i) (colimit-is_colimit G) in
-            let e = IsColimit.cocone_point_unique_up_to_iso H (hc i) in
-            rw
-              (← IsColimit.hom_ext H {f = e.hom} {f' = F i $₁ colimit-desc G c} λ j.
-                simp
-                  (← Functor.map-comp (F i) (colimit-ι G j) (colimit-desc G c), colimit-ι-desc c j)
-                  (IsColimit.comp-cocone_point_unique_up_to_iso-hom H (hc i) j))
-              (Iso.is_iso_hom e)
+      pc : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) → Epi f → (k : C) → PullbackCone ((⇓ f).app k) ((⇓ f).app k)
+      pc f ef k = pullback-cone _ _ ⦃pulfg = hp f ef k⦄
+
+      pl : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) (ef : Epi f) (k : C) → IsLimit ⦃𝒥 = _⦄ (pc f ef k)
+      pl f ef k = pullback-is_limit _ _ ⦃pulfg = hp f ef k⦄
+
+      c : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) → Epi f → PullbackCone f f
+      c f ef = PullbackCone.combine f f (pc f ef) (pl f ef)
+
+      e : {X Y : D} (g : X ⟶⟨ 𝒟 ⟩ Y) → g ≫ 𝟙⟨ 𝒟 ⟩ Y ≐ 𝟙⟨ 𝒟 ⟩ X ≫ g
+      e g = in_eq (Category.comp-id g ∙ sym (Category.id-comp g))
+
+      comp : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) (ef : Epi f) (k : C) (j : WalkingParallelPair)
+          → (parallel_pair (PullbackCone.fst (pc f ef k)) (PullbackCone.snd (pc f ef k))).obj j
+            ≅⟨ 𝒟 ⟩
+              (parallel_pair (PullbackCone.fst (c f ef)) (PullbackCone.snd (c f ef))
+                  ⋙ (evaluation 𝒞 𝒟).obj k).obj
+                j
+      comp _ _ _ WalkingParallelPair.zero = Iso.refl 𝒟 _
+      comp _ _ _ WalkingParallelPair.one = Iso.refl 𝒟 _
+
+      nat :
+          {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) (ef : Epi f) (k : C) (X Y : WalkingParallelPair)
+          (g : X ⟶⟨ ⌜◌⌝ₛ WalkingParallelPair ⟩ Y)
+          → parallel_pair (PullbackCone.fst (pc f ef k)) (PullbackCone.snd (pc f ef k)) $₁ g
+              ≫ (comp f ef k Y).hom
+            ≐ (comp f ef k X).hom
+              ≫ (parallel_pair (PullbackCone.fst (c f ef)) (PullbackCone.snd (c f ef))
+                  ⋙ (evaluation 𝒞 𝒟).obj k)
+                $₁ g
+      nat _ _ _ _ _ record { out = WalkingParallelPairHom.left } = e _
+      nat _ _ _ _ _ record { out = WalkingParallelPairHom.right } = e _
+      nat _ _ _ _ _ record { out = WalkingParallelPairHom.id WalkingParallelPair.zero } = e _
+      nat _ _ _ _ _ record { out = WalkingParallelPairHom.id WalkingParallelPair.one } = e _
+
+      iso : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) (ef : Epi f) (k : C)
+          → parallel_pair (PullbackCone.fst (pc f ef k)) (PullbackCone.snd (pc f ef k))
+            ≅ᶠ (parallel_pair (PullbackCone.fst (c f ef)) (PullbackCone.snd (c f ef))
+                ⋙ (evaluation 𝒞 𝒟).obj k)
+      iso f ef k = NatIso.of_components (comp f ef k) (nat f ef k)
+
+      cof : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) (ef : Epi f) (k : C)
+          → Cofork (PullbackCone.fst (pc f ef k)) (PullbackCone.snd (pc f ef k))
+      cof f ef k = Cofork.of_π ((⇓ f).app k) (in_eq (PullbackCone.condition (pc f ef k)))
+
+      cf : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) (ef : Epi f)
+          → Cofork (PullbackCone.fst (c f ef)) (PullbackCone.snd (c f ef))
+      cf f ef = Cofork.of_π f (in_eq (PullbackCone.condition (c f ef)))
+
+      wh : {F G : 𝒞 ⥤ 𝒟} (f : F ⟹ G) (ef : Epi f) (k : C) (j : WalkingParallelPair)
+          → (⇓ ((Cocone.precompose (iso f ef k).inv).obj (cof f ef k)).ι).app j
+              ≫ (Iso.refl 𝒟 (G.obj k)).hom
+            ≐ (⇓ (map_cocone ((evaluation 𝒞 𝒟).obj k) (cf f ef)).ι).app j
+      wh _ _ _ WalkingParallelPair.zero =
+          in_eq (simp (Category.id-comp ⦃i = 𝒟⦄, Category.comp-id ⦃i = 𝒟⦄, NatTrans.comp-app))
+      wh _ _ _ WalkingParallelPair.one = in_eq (simp (Category.id-comp, Category.comp-id ⦃i = 𝒟⦄))
+
+pub from Functor use is_regular_epi_category as Functor-is_regular_epi_category

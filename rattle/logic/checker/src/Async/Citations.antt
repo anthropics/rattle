@@ -1,139 +1,90 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a generated proof cites about futures.
-mod Citations {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Async.Function {𝓁} use IsHidden
-from RattleChecker.Async.Hidden {𝓁} use
-    AsyncFunction, after_parameters, future_name, hidden_definition, name_arguments, named_only,
-    types_as_name, types_in_name
-from RattleChecker.Meaning {𝓁} use TypeMeaning
-from RattleDescriptions.Calls use ThisCall
-from RattleDescriptions.Futures {𝓁} use AsyncClauses, Cancels, Drop, Promises
-from RattleDescriptions.Use {𝓁} use ownership
-from RattleFutures.Hidden {𝓁} use decode_future
-from RattleFutures.Members {𝓁} use AsyncValue, async_drop, async_future, async_value
-from RattleFutures.Proofs.Members {𝓁} use cancels, promises
-from RattleLanguage.Options use is_some
-from RattleLanguage.Types use Concrete, instance_of, to_args
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use Model, nil
-from RattleOwnership.Name {𝓁} use fixed
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stage use below
-from RattleOwnership.Values use unit_type
-from RattleTriples.Measure use bounded
-from RattleTyping.Entry {𝓁} use Entry, Subject, givens
-from RattleTyping.Givens {𝓁} use UsesAbout, by_use_about
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, map
-from std.Option use Option, none, some
-from std.Path use sym, ◌∙◌, ◌≡◌
+-- What a running `async fn` owns of its frame.
+mod Frames {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌<◌
+from RattleAssertions.Shares use whole
+from RattleChecker.Async.Rules {𝓁} use taken_slots
+from RattleChecker.Steps {𝓁} use Housing, Kept, Resident, copied, in_slot, passed_in, pointing
+from RattleChecker.Tables {𝓁} use LocalUse, a_flag, a_scratch, a_value, an_address
+from RattleChecker.Tests use nth
+from RattleCoroutines.Frames {𝓁} use Slots, fframe, in_use, slot_address, tag_address, vacant
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Atom {𝓁} use has_room
+from RattleOwnership.Formula {𝓁} use Formula, fatom, fpoints, ftrue, fwand, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven
+from RattleOwnership.Values use bool_type, int_type, non_null_type, unit_type
+from RattleTyping.Loans {𝓁} use has_key
+from native.List use length
+from std.Bool use Bool, cond
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some
+from std.Path use ◌≡◌
 
--- A fact outlasts the poll that learned it. So clauses get this call, and can't depend on the poll's thread.
-abbrev pub any_poll : Ends → ThisCall
-any_poll π = record { ends = π; lock_limit = 0; alive = below 0; depth = bounded 0 0 }
+-- One frame, at the function's generic arguments.
+pub record FrameMemory : Type 0 where
+  pub type : Concrete
+  pub address : Pointer
+  pub slots : List LocalUse
+  pub concrete : (type : ℕ) → Concrete
 
-mod _ {Self Poll : Type 0} (reaches : Self → Self → Poll → Type 𝓁) (pending : Poll) where
-  abbrev pub WasPolled : (first now : Self) → Poll → Type 𝓁
-  WasPolled first now result =
-      (start : Self) → reaches start first pending → reaches start now result
+abbrev pub concrete_of_use : (concrete : ℕ → Concrete) → LocalUse → Concrete
+concrete_of_use concrete (a_value type) = concrete type
+concrete_of_use _ an_address = non_null_type
+concrete_of_use _ (a_flag _) = bool_type
+concrete_of_use _ (a_scratch _) = unit_type
 
-  -- What an `await` knows, which is all that one poll would ensure.
-  abbrev pub WasAwaited :
-      {Output : Type 0} (ready : Output → Poll) (first now : Self) → Poll → Type 𝓁
-  WasAwaited {Output} ready first now result =
-      WasPolled first now result
-      × ((output : Output) → result ≡ ready output → (start : Self) × reaches start now result)
+abbrev pub vacancies : (concrete : ℕ → Concrete) → List LocalUse → (is_taken : ℕ → Bool) → Slots
+vacancies _ [] _ = []
+vacancies concrete (it ∷ rest) is_taken =
+    (concrete_of_use concrete it, cond (is_taken 0) in_use vacant)
+    ∷ vacancies concrete rest λ i. is_taken (suc i)
 
--- The last equation is `refl`.
-pub not_yet_ready : {Poll Output : Type 0} {Goal : Type 𝓁} {pending given : Poll}
-    → pending ≡ given
-    → (output_of : Poll → Option Output)
-    → ◌≡◌ {A = Bool × Bool} (is_some (output_of pending), is_some (output_of given)) (false, true)
-    → Goal
-not_yet_ready same output_of e =
-    absurd (false≢true (sym (λ i. (e i).0) ∙ (λ i. is_some (output_of (same i))) ∙ λ i. (e i).1))
+abbrev pub fgives_back : (inner outer : Concrete) → Pointer → Formula
+fgives_back inner outer p = fwand (fatom (has_room inner p)) (fatom (has_room outer p))
 
--- A poll may panic if the function's clauses allow that, or if it is late.
-pub by_clauses :
-    {Cause Allowed : Type 𝓁} {InTime : Type 0} → (Cause → Allowed) → Cause → InTime → Allowed
-by_clauses allows cause _ = allows cause
+mod _ ⦃D : Declarations⦄ (M : FrameMemory) where
+  abbrev pub slot_type : (slot : ℕ) → Concrete
+  slot_type slot = concrete_of_use M.concrete (nth an_address M.slots slot)
 
-pub as_late :
-    {Allowed : Type 𝓁} {is_finished : Bool} → is_finished ≡ true → is_finished ≡ false → Allowed
-as_late is_over in_time = absurd (false≢true (sym in_time ∙ is_over))
+  abbrev pub slot_at : (slot : ℕ) → Pointer
+  slot_at = slot_address M.type M.address
 
--- ---- Its own future
+  abbrev pub state_at : Pointer
+  state_at = tag_address M.type M.address
 
-abbrev pub no_witness : Concrete
-no_witness = unit_type
+  -- The memory of every slot but these.
+  abbrev pub fvacant : (taken : List ℕ) → Formula
+  fvacant taken = fframe M.type M.address (vacancies M.concrete M.slots (has_key taken))
 
-abbrev pub frame_type : (id : ℕ) (generic_args : List Concrete) → Concrete
-frame_type id generic_args = instance_of id (to_args generic_args)
+  -- A resident's deed is what it takes to give its memory back.
+  abbrev pub fdeed : (type : ℕ) → Housing → Pointer → Formula
+  fdeed type (in_slot slot) p =
+      fgiven ((p ≡ slot_at slot) × slot < length M.slots)
+        (fgives_back (M.concrete type) (slot_type slot) p)
+  fdeed _ passed_in _ = ftrue
 
-abbrev pub FutureValue : (Arguments : Type 0) → Type 0
-FutureValue Arguments = AsyncValue Arguments
+  abbrev pub fdeeds : List Resident → List Pointer → Formula
+  fdeeds (it ∷ rest) (p ∷ addresses) = fdeed it.type it.housing p ⋆ fdeeds rest addresses
+  fdeeds _ _ = ftrue
 
-abbrev pub read_future : (Arguments : Type 0) → (Model → Arguments) → Model → AsyncValue Arguments
-read_future _ reader = decode_future (λ _. reader) λ _. nil
+  -- The copies of locals, and the slots that are still vacant.
+  abbrev pub fcopies : (value : ℕ → Value) → List Kept → (taken : List ℕ) → Formula
+  fcopies _ [] taken = fvacant taken
+  fcopies value (pointing _ _ ∷ rest) taken = fcopies value rest taken
+  fcopies value (copied x slot ∷ rest) taken =
+      fpoints (slot_type slot) whole (slot_at slot) (value x) ⋆ fcopies value rest (slot ∷ taken)
 
-abbrev pub Truth : Type 𝓁
-Truth = Unit {𝓁}
+  abbrev pub fany_state : Formula
+  fany_state = fatom (has_room (int_type Mir.u32) state_at)
 
-abbrev pub CarriesTypes : AsyncFunction → Type (𝓁 + 1)
-CarriesTypes f =
-    let all = f.derivation.tables.types in
-    types_in_name all (types_as_name all f.types)
-    ≡ map (λ (T : TypeMeaning). named_only T.name T.IsValid) f.types
-
-pub its_own_type :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {subject : Subject} (e : Entry subject)
-    (f : AsyncFunction)
-    → f.generics ≡ none
-    → UsesAbout (givens e) (future_name f) (ownership f.id (hidden_definition f.derivation))
-    → CarriesTypes f
-    → IsHidden e f
-its_own_type ⦃S = S⦄ e f has_all used carries = record {
-  definition = hidden_definition f.derivation S.declarations;
-  defines =
-      by_use_about (givens e) (future_name f) (ownership f.id (hidden_definition f.derivation))
-        used;
-  is_derived = λ i.
-      hidden_definition f.derivation S.declarations
-        (fixed (after_parameters f (name_arguments f (has_all i))));
-  carries = carries;
-}
-
-mod _ (Arguments Output : Type 0) (clauses : Arguments → AsyncClauses Output) where
-  abbrev pub future_reaches :
-      {Poll : Type 0} → (Poll → Option Output) → (start now : AsyncValue Arguments) → Poll → Type 𝓁
-  future_reaches output_of = (async_future clauses false (Unit {0}) output_of).reaches
-
-  abbrev pub future_drop : Drop (AsyncValue Arguments)
-  future_drop = async_drop clauses
-
-mod _ (f : AsyncFunction) (π : Ends) (models : Model) {Context Poll : Type 0} (limits_panics : Bool)
-    (output_of : Poll → Option f.Output) (pending : Poll)
-    (is_pending : output_of pending ≡ none) where
-  pub made_promises : (ready : f.Output → Poll)
-      → ((output : f.Output) → output_of (ready output) ≡ some output)
-      → Promises pending
-          (async_future f.clauses limits_panics Context output_of)
-          (f.clauses (f.arguments π models))
-          ready
-          (async_value false (f.arguments π models))
-  made_promises =
-      promises f.clauses limits_panics output_of pending is_pending (f.arguments π models)
-
-  pub made_cancels :
-      Cancels pending
-        (async_future f.clauses limits_panics Context output_of)
-        (f.clauses (f.arguments π models))
-        (async_drop f.clauses)
-        (async_value false (f.arguments π models))
-  made_cancels = cancels f.clauses limits_panics output_of pending is_pending (f.arguments π models)
+  -- A scene's `frame`. It has `lent` throughout, and the state is `at_end` once it has left the frame.
+  abbrev pub task_frame :
+      (context : Pointer) (lent at_end : Formula) → List Resident → List Pointer → Option Formula
+  task_frame context lent _ (_ ∷ _ ∷ own) (p ∷ q ∷ addresses) = some (
+      fgiven ((p ≡ M.address) × (q ≡ context))
+        (lent ⋆ fany_state ⋆ fdeeds own addresses ⋆ fvacant (taken_slots own)))
+  task_frame _ lent at_end _ _ = some (lent ⋆ at_end ⋆ fvacant [])

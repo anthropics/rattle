@@ -1,15 +1,9 @@
 -- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- vin's premise compares `e.0 u` with `v` under r = 0 at B, as B is there (docs/kernel/universe.md).
--- Here B is `P @ i`, which is `Bool` where i = 0, and `e.0 x` and the variable c are different Bools. Compared at A, which is
--- `One`, a type of one element, they would agree.
+-- `vin i A B e u v` requires v ≡ e.0 u under i = 0 (docs/kernel/universe.md): the B-component must be
+-- the equivalence's image of the A-component, or the element's two faces would not be related
+-- by e. Here v is an arbitrary b.
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-
-record One : Type 0 where
-
-bad : (P : Path (Type 0) Bool One) (e : Equiv {0} One Bool) (x : One) (i : 𝕀) (c : P @ i) → V i One (P @ i) e
-bad = λ P e x (i : 𝕀) c. vin i One (P @ i) e x c
+bad : (A B : Type 0) (e : Equiv {0} A B) (a : A) (b : B) (i : 𝕀) → V i A B e
+bad = λ A B e a b (i : 𝕀). vin i A B e a b

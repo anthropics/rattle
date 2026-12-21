@@ -1,355 +1,302 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Slope of a differentiable function
+-- # Darboux's theorem
 --
--- Given a function `f : 𝕜 → E` from a nontrivially normed field to a normed space over this field,
--- `dslope f a b` is defined as `slope f a b ≡ (b - a) ⁻¹ • (f b - f a)` for `a ≢ b` and as
--- `deriv f a` for `a ≡ b`.
---
--- In this file we define `dslope` and prove some basic lemmas about its continuity and
--- differentiability.
+-- In this file we prove that the derivative of a differentiable function on an interval takes all
+-- intermediate values. The proof is based on the
+-- [Wikipedia](https://en.wikipedia.org/wiki/Darboux%27s_theorem_(analysis)) page about this
+-- theorem.
 
-use mathlib.Algebra.Module.Defs.Module
-from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
-use mathlib.Analysis.Calculus as Up
-from mathlib.Analysis.Calculus.Deriv.Basic use deriv
-use mathlib.Analysis.Calculus.Deriv.Comp.HasFDerivAt
+from mathlib.Algebra.Order.Group.Defs use neg-lt-neg
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use
+    nonneg_of_mul_nonneg_right, nonpos_of_mul_nonneg_right
+from mathlib.Analysis.Calculus.Deriv.Basic use
+    HasDerivAtFilterᵖ, HasDerivWithinAt, HasDerivWithinAtᵖ, deriv, deriv_within
+use mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt
+use mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableWithinAt
+use mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt
 from mathlib.Analysis.Calculus.FDeriv.Defs use
-    DifferentiableAt, DifferentiableOn, DifferentiableWithinAt
+    DifferentiableAt, DifferentiableOn, HasFDerivWithinAtᵖ
+use mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn
+from mathlib.Analysis.Calculus.LocalExtr.Basic use sub-mem-pos_tangent_cone_at_of_segment-subset
+use mathlib.Analysis.Calculus.LocalExtr.Basic.IsLocalMin
+use mathlib.Analysis.Calculus.LocalExtr.Basic.IsLocalMinOn
+from mathlib.Analysis.Convex.Basic use Convex
+from mathlib.Analysis.Convex.Segment use segment-eq-Icc, segment_symm, ◌─⟨◌⟩◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Analysis use basics, fields, modules, normed_spaces, sets
-from mathlib.LinearAlgebra.AffineSpace.Slope use slope, slope-sub-smul, sub-smul-slope
-use mathlib.LinearAlgebra.AffineSpace.Slope.LinearMap
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Analysis use
+    basics, cancel_orders, complete_lattices, fields, modules, normed_spaces, order_topologies,
+    ordered_modules, ordered_rings, real_numbers, sets
+from mathlib.Order.Filter.Extr use IsMinOn
+from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_icc
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddZero-to_zero,
-    DivisionRing-to_division_semiring, DivisionRing-to_ring, Field-to_comm_ring, InvOneClass-to_inv,
-    Nat-has_lt, NegZeroClass-to_zero, Pi-has_inv, Pi-has_sub, Ring-to_add_comm_group,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, mul-smul, one-smul, pow-succ, pow-zero,
-    sub-add_cancel, sub-ne-zero, sub-zero, sub_self
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, InvolutiveNeg-to_neg,
+    MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    is_right_cancel_add_of_add_right_reflect_le, mul-one, neg-Injective, sub-eq-zero, sub-lt-zero,
+    sub-pos, sub_nonneg, sub_nonpos
 from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NormedAddCommGroup, NormedAlgebra-id, NormedAlgebra-to_normed_space,
-    NormedDivisionRing-to_division_ring, NormedDivisionRing-to_normed_ring, NormedField-to_field,
-    NormedField-to_metric_space, NormedRing-to_ring, NormedRing-to_seminormed_ring, NormedSpace,
-    SeminormedAddCommGroup-to_pseudo_metric_space
+    NormedAlgebra-id, NormedField-to_field, NormedRing-to_ring, Real-densely_normed_field,
+    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, ap, enc, fun_ext, or_elim, out_eq, refl, subst, suc, sym, zero, ℕ, ∀ᵖ, 𝟘, -◌, ◌+◌, ◌-◌,
-    ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    El, by_em, dec, in_and, in_eq, in_ex, obtain, or_elim, or_inl, or_inr, out_and, subst,
+    suppose_not, sym, ∃, 𝟘, -◌, ◌*◌, ◌-◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    DecidableEq, EqOn, Set, classical_eq, eq-or-ne, ne_of_mem_of_not-mem, ◌ᶜ, ◌∘◌, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    ContinuousAt, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-to_linear_map, ContinuousOn,
-    ContinuousWithinAt, Filter-has_membership, ◌=ᶠ⟨◌⟩◌, ◌→L⟨◌⟩◌, 𝓝≠◌, 𝓝◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.Topology.NhdsWithin use mem-nhds_within_of_mem-nhds, self_mem-nhds_within
+    ChainCompletePartialOrder-to_partial_order, OrdConnected, SemilatticeInf-to_partial_order, Set,
+    eq-or-lt_of_le, eq-or-lt_of_le', le_total, lt_asymm, not-le_of_gt, not-lt, ◌''◌, ◌⊆◌
+from mathlib.Prelude.Topology use Filter-has_membership, mem-interior_iff_mem-nhds
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+use mathlib.Topology.Defs.Filter.ContinuousOn
+use mathlib.Topology.Order.Compact.IsCompact
+from mathlib.Topology.Order.DenselyOrdered use interior-Icc
+use mathlib.Topology.Order.LocalExtr.IsMinOn
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod ContinuousAt where
-  pub from mathlib.Topology.ContinuousOn.ContinuousAt use continuous_within_at
-  pub from mathlib.Topology.Piecewise.ContinuousAt use update_same
-pub mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap use has_fderiv_at
-pub mod ContinuousOn where
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use continuous_at
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
-pub mod ContinuousWithinAt where
-  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt use sub
-  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousWithinAt use inv₀
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt use add
-  pub from mathlib.Topology.Algebra.MulAction.ContinuousWithinAt use smul
-  pub from mathlib.Topology.ContinuousOn.ContinuousWithinAt use const, id, univ
-  pub from mathlib.Topology.Separation.Basic.ContinuousWithinAt use update_of_ne
-pub mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use differentiable_within_at
-pub mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold, «unfold»
-pub mod DifferentiableWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.DifferentiableWithinAt use add-const, sub-const
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use id, univ
-  pub from mathlib.Analysis.Calculus.FDeriv.Congr.DifferentiableWithinAt use congr_of_EventuallyEq
-  pub from mathlib.Analysis.Calculus.FDeriv.Mul.DifferentiableWithinAt use fun-smul, inv, smul
-pub mod EqOn where
-  pub from mathlib.Data.Set.Operations.EqOn use fold
-  pub from mathlib.Order.Filter.Basic.EqOn use EventuallyEq-of_mem
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use
-      eq-update_iff, update, update_of_ne, update_self
-  pub from mathlib.Logic.Function.Defs.Function use swap
-  pub from mathlib.Logic.Function.Iterate.Function use iterate-succ_apply'
-mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, deriv_iff
-  pub from mathlib.Analysis.Calculus.Deriv.Slope.HasDerivAt use iff_Tendsto-slope
-mod IsOpen where
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-  pub from mathlib.Topology.Separation.Basic.IsOpen use ne
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+pub mod Convex where
+  pub from mathlib.Analysis.Convex.Basic.Convex use ord_connected
+pub mod HasDerivWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivWithinAt use neg, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use
+      continuous_within_at, has_deriv_at, id, mono
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivWithinAt use const-mul
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
+pub mod OrdConnected where
+  pub from mathlib.Analysis.Convex.Basic.OrdConnected use convex
+  pub from mathlib.Order.Interval.Set.OrdConnected.OrdConnected use of_Ioo, out
+
 mod Set where
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl-singleton_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  pub from mathlib.Order.Interval.Set.Basic.Set use left_mem-Icc, right_mem-Icc
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
+  pub from mathlib.Order.Interval.Set.OrdConnected.Set use ord_connected_icc
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-  -- `dslope f a b` is defined as `slope f a b ≡ (b - a) ⁻¹ • (f b - f a)` for `a ≢ b` and
-  -- `deriv f a` for `a ≡ b`.
-  unfoldable pub dslope : (f : 𝕜 → E) → 𝕜 → 𝕜 → E
-  dslope f a b = Function.update ⦃dα = classical_eq⦄ (slope f a) a (deriv f a) b
+  pub mod Ioo where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Icc_self
 
-  pub dslope_same : (f : 𝕜 → E) (a : 𝕜) → dslope f a a ≡ deriv f a
-  unfolding dslope
-  dslope_same f a =
-      Function.update_self ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ a (deriv f a) (slope f a)
+  pub mod Nonempty where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use icc
 
-  pub dslope_of_ne : {a b : 𝕜} (f : 𝕜 → E) (h : b ≢ a) → dslope f a b ≡ slope f a b
-  unfolding dslope
-  dslope_of_ne {a} {b} f h =
-      Function.update_of_ne ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ h (deriv f a)
-        (slope f a)
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod ContinuousLinearMap where
-  pub dslope-comp {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : E →L⟨ 𝕜 ⟩ F) (g : 𝕜 → E) (a b : 𝕜)
-      (H : a ≡ b → DifferentiableAt 𝕜 g a)
-      → dslope (⟦ f ⟧ ∘ g) a b ≡ ⟦ f ⟧ (dslope g a b)
-  unfolding DFunLike.coe
-  dslope-comp f g a b H =
-      or_elim (eq-or-ne b a)
-        (λ e.
-          subst (λ c. dslope (⟦ f ⟧ ∘ g) a c ≡ ⟦ f ⟧ (dslope g a c)) (sym e)
-            (rw (dslope_same, dslope_same)
-              (HasDerivAt.deriv (
-                HasFDerivAt.comp-HasDerivAt a (has_fderiv_at f)
-                  (DifferentiableAt.has_deriv_at (H (sym e)))))))
-        λ hne.
-          rw (dslope_of_ne _ hne, dslope_of_ne g hne)
-            (LinearMap.slope-comp (ContinuousLinearMap-to_linear_map f) g a b)
+-- **Darboux's theorem**: if `a ≤ b` and f' a < m < f' b, then `f' c ≡ m` for some
+-- c ∈ (a, b).
+pub exists_HasDerivWithinAt-eq_of_gt_of_lt :
+    {a b : ℝ} {f f' : ℝ → ℝ} (hab : a ≤ b)
+    (hf : (x : ℝ) → x ∈ Set.Icc a b → HasDerivWithinAt f (f' x) (Set.Icc a b) x) {m : ℝ}
+    (hma : f' a < m) (hmb : m < f' b)
+    → m ∈ f' '' Set.Ioo a b
+unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe HasDerivAtFilterᵖ HasDerivWithinAtᵖ
+    HasFDerivWithinAtᵖ LinearMap.smul_right LinearMap.to_span_singleton Set Set.Icc Set.Ioo
+    Set.image ◌∈ᵖ◌
+exists_HasDerivWithinAt-eq_of_gt_of_lt {a} {b} {f} {f'} hab hf {m} hma hmb = go λ x hx.
+    rw (mul-one m) at
+      (HasDerivWithinAt.sub (hf x hx) (HasDerivWithinAt.const-mul m (HasDerivWithinAt.id x _)))
+  where
+    go : {g : ℝ → ℝ}
+        → ((x : ℝ) → x ∈ Set.Icc a b → HasDerivWithinAt g (f' x - m) (Set.Icc a b) x)
+        → m ∈ f' '' Set.Ioo a b
+    go {g} hg =
+        or_elim (eq-or-lt_of_le hab) (λ e. absurd (lt_asymm hma (rw (← e) at hmb)))
+          λ hab'.
+            obtain
+              (IsCompact.exists_IsMinOn IsCompact.icc (Set.Nonempty.icc.1 hab)
+                (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hg x hx)))
+              λ c (cmem, hc).
+                let cm : c ∈ Set.Ioo a b =
+                  or_elim (eq-or-lt_of_le (cmem ⬝₀))
+                    (λ e. absurd (
+                      not-le_of_gt hma (
+                        sub_nonneg.0 (
+                          nonneg_of_mul_nonneg_right
+                            (d a b (Set.left_mem-Icc.1 hab) (rw (← e) at hc)
+                              (rw (segment-eq-Icc hab) Set.Subset.rfl))
+                            (sub-pos.1 hab')))))
+                    λ hac.
+                      or_elim (eq-or-lt_of_le' (cmem ⬝₁))
+                        (λ e. absurd (
+                          not-le_of_gt hmb (
+                            sub_nonpos.0 (
+                              nonpos_of_mul_nonneg_right
+                                (d b a (Set.right_mem-Icc.1 hab) (rw (← e) at hc)
+                                  (rw (segment_symm ℝ b a, segment-eq-Icc hab) Set.Subset.rfl))
+                                (sub-lt-zero.1 hab')))))
+                        λ hcb. in_and hac hcb in
+                let hs =
+                  mem-interior_iff_mem-nhds.0 (
+                    subst (λ (w : Set ℝ). c ∈ w) (sym (interior-Icc {α = ℝ} {a = a} {b = b})) cm) in
+                in_ex c (
+                  in_and cm (
+                    in_eq (sub-eq-zero.0 (
+                      IsLocalMin.HasDerivAt-eq-zero (IsMinOn.is_local_min hc hs)
+                        (HasDerivWithinAt.has_deriv_at (hg c cmem) hs)))))
+      where
+        d : (x y : ℝ)
+            → x ∈ Set.Icc a b
+            → IsMinOn g (Set.Icc a b) x
+            → x ─⟨ ℝ ⟩ y ⊆ Set.Icc a b
+            → 𝟘 ≤ (y - x) * (f' x - m)
+        d x y hx hm hs =
+            IsLocalMinOn.HasFDerivWithinAt-nonneg (IsMinOn.is_local_min_on hm) (hg x hx)
+              (sub-mem-pos_tangent_cone_at_of_segment-subset hs)
 
-pub mod EqOn where
-  pub dslope-slope {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ (f : 𝕜 → E) (a : 𝕜)
-      → EqOn (dslope f a) (slope f a) (｛ a ｝ˢ ᶜ)
-  dslope-slope f a = fold λ x hx. dslope_of_ne f (Set.mem-compl-singleton_iff.0 hx)
+-- **Darboux's theorem**: if `a ≤ b` and f' b < m < f' a, then `f' c ≡ m` for some c ∈ (a, b).
+pub exists_HasDerivWithinAt-eq_of_lt_of_gt :
+    {a b : ℝ} {f f' : ℝ → ℝ} (hab : a ≤ b)
+    (hf : (x : ℝ) → x ∈ Set.Icc a b → HasDerivWithinAt f (f' x) (Set.Icc a b) x) {m : ℝ}
+    (hma : m < f' a) (hmb : f' b < m)
+    → m ∈ f' '' Set.Ioo a b
+unfolding Set.Unwrapᵖ Set.image ◌∈ᵖ◌
+exists_HasDerivWithinAt-eq_of_lt_of_gt {a} {b} {f'} hab hf {m} hma hmb =
+    let r =
+      exists_HasDerivWithinAt-eq_of_gt_of_lt hab (λ x hx. HasDerivWithinAt.neg (hf x hx))
+        (neg-lt-neg hma) (neg-lt-neg hmb) in
+    let e : ∃ λ (c : ℝ). El (c ∈ᵖ Set.Ioo a b) × (- f' c ≡ - m) = dec r in
+    obtain e λ c hc. in_ex c (in_and hc.0 (in_eq (Injective.unfold neg-Injective _ _ hc.1)))
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-  pub dslope-EventuallyEq-slope_of_ne :
-      {a b : 𝕜} (f : 𝕜 → E) (h : b ≢ a) → dslope f a =ᶠ⟨ 𝓝 b ⟩ slope f a
-  unfolding Set Set.singleton ◌∈ᵖ◌
-  dslope-EventuallyEq-slope_of_ne {a} f h =
-      EqOn.EventuallyEq-of_mem (EqOn.dslope-slope f a) (IsOpen.mem-nhds IsOpen.ne (enc h))
+pub mod OrdConnected where
+  -- **Darboux's theorem**: the image of a `OrdConnected` set under `f'` is a `OrdConnected`
+  -- set, `HasDerivWithinAt` version.
+  pub image-HasDerivWithinAt :
+      {f f' : ℝ → ℝ} {s : Set ℝ} (hs : OrdConnected s)
+      (hf : (x : ℝ) → x ∈ s → HasDerivWithinAt f (f' x) s x)
+      → OrdConnected (f' '' s)
+  unfolding Set Set.Ioo Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+  image-HasDerivWithinAt {f'} {s} hs hf = of_Ioo λ x a.
+      obtain {P = λ a. a ∈ s × f' a ≡ x} (dec a) λ a (ha, right). rw (← right) λ y a''.
+        obtain {P = λ b. b ∈ s × f' b ≡ y} (dec a'') λ b (hb, right'). rw (← right') λ _. dec (
+          Set.Subset.fold λ m a₃.
+            let (hma, hmb) = out_and a₃ in
+            or_elim (le_total a b)
+              (λ hab.
+                let this = out hs ha hb in
+                obtain {P = λ c. c ∈ Set.Ioo a b × f' c ≡ m}
+                  (dec (
+                    exists_HasDerivWithinAt-eq_of_gt_of_lt hab
+                      (λ x hx. HasDerivWithinAt.mono (hf x (Set.Subset.unfold this x hx)) this)
+                      (dec hma) (dec hmb)))
+                  λ c (cmem, hc). dec (
+                    in_ex c (
+                      in_and
+                        (Set.Subset.unfold this c
+                          (Set.Subset.unfold Set.Ioo.subset-Icc_self c cmem))
+                        (in_eq hc))))
+              λ hab.
+                let this = out hs hb ha in
+                obtain {P = λ c. c ∈ Set.Ioo b a × f' c ≡ m}
+                  (dec (
+                    exists_HasDerivWithinAt-eq_of_lt_of_gt hab
+                      (λ x hx. HasDerivWithinAt.mono (hf x (Set.Subset.unfold this x hx)) this)
+                      (dec hmb) (dec hma)))
+                  λ c (cmem, hc). dec (
+                    in_ex c (
+                      in_and
+                        (Set.Subset.unfold this c
+                          (Set.Subset.unfold Set.Ioo.subset-Icc_self c cmem))
+                        (in_eq hc))))
 
-  pub dslope-EventuallyEq-slope-nhds_ne : {a : 𝕜} (f : 𝕜 → E) → dslope f a =ᶠ⟨ 𝓝≠ a ⟩ slope f a
-  dslope-EventuallyEq-slope-nhds_ne f =
-      grind (EqOn.dslope-slope, self_mem-nhds_within, EqOn.EventuallyEq-of_mem)
+  mod _ {f : ℝ → ℝ} {s : Set ℝ} (hs : OrdConnected s) where
+    -- **Darboux's theorem**: the image of a `OrdConnected` set under `f'` is a `OrdConnected`
+    -- set, `deriv_within` version.
+    pub image-deriv_within : (hf : DifferentiableOn ℝ f s) → OrdConnected (deriv_within f s '' s)
+    image-deriv_within hf =
+        image-HasDerivWithinAt hs
+          λ x hx. DifferentiableWithinAt.has_deriv_within_at (DifferentiableOn.unfold hf x hx)
 
-  pub sub-smul-dslope : (f : 𝕜 → E) (a b : 𝕜) → (b - a) • dslope f a b ≡ f b - f a
-  sub-smul-dslope f a b =
-      or_elim (eq-or-ne b a)
-        (λ e.
-          subst (λ c. (c - a) • dslope f a c ≡ f c - f a) (sym e)
-            (ap (λ t. t • dslope f a a) (sub_self a)
-              ∙ out_eq ((Module.to_mul_action_with_zero {R = 𝕜}).zero_smul' (dslope f a a))
-              ∙ sym (sub_self (f a))))
-        λ hne. rw (dslope_of_ne f hne, sub-smul-slope {k = 𝕜} {E = E} {PE = E} f a b) refl
+    -- **Darboux's theorem**: the image of a `OrdConnected` set under `f'` is a `OrdConnected`
+    -- set, `deriv` version.
+    pub image-deriv : (hf : (x : ℝ) → x ∈ s → DifferentiableAt ℝ f x) → OrdConnected (deriv f '' s)
+    image-deriv hf =
+        image-HasDerivWithinAt hs
+          λ x hx. HasDerivAt.has_deriv_within_at (DifferentiableAt.has_deriv_at (hf x hx))
 
-  pub dslope-sub-smul_of_ne :
-      {a b : 𝕜} (f : 𝕜 → E) (h : b ≢ a) → dslope (λ x. (x - a) • f x) a b ≡ f b
-  dslope-sub-smul_of_ne f h = rw (dslope_of_ne _ h, slope-sub-smul f (Ne.symm h))
+pub mod Convex where
+  -- **Darboux's theorem**: the image of a convex set under `f'` is a convex set,
+  -- `HasDerivWithinAt` version.
+  pub image-HasDerivWithinAt :
+      {f f' : ℝ → ℝ} {s : Set ℝ} (hs : Convex ℝ s)
+      (hf : (x : ℝ) → x ∈ s → HasDerivWithinAt f (f' x) s x)
+      → Convex ℝ (f' '' s)
+  image-HasDerivWithinAt hs hf =
+      OrdConnected.convex (OrdConnected.image-HasDerivWithinAt (ord_connected hs) hf)
 
-pub mod EqOn where
-  pub dslope-sub-smul {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ (f : 𝕜 → E) (a : 𝕜)
-      → EqOn (dslope (λ x. (x - a) • f x) a) f (｛ a ｝ˢ ᶜ)
-  dslope-sub-smul f a = fold λ x hx. dslope-sub-smul_of_ne f (Set.mem-compl-singleton_iff.0 hx)
+  mod _ {f : ℝ → ℝ} {s : Set ℝ} (hs : Convex ℝ s) where
+    -- **Darboux's theorem**: the image of a convex set under `f'` is a convex set,
+    -- `deriv_within` version.
+    pub image-deriv_within : (hf : DifferentiableOn ℝ f s) → Convex ℝ (deriv_within f s '' s)
+    image-deriv_within hf =
+        OrdConnected.convex (OrdConnected.image-deriv_within (ord_connected hs) hf)
 
-pub dslope-sub-smul {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃d𝕜 : DecidableEq 𝕜⦄ (f : 𝕜 → E) (a : 𝕜)
-    → dslope (λ x. (x - a) • f x) a ≡ Function.update f a (deriv (λ x. (x - a) • f x) a)
-dslope-sub-smul f a = Function.eq-update_iff.1 (dslope_same _ _, λ x. dslope-sub-smul_of_ne f)
+    -- **Darboux's theorem**: the image of a convex set under `f'` is a convex set,
+    -- `deriv` version.
+    pub image-deriv : (hf : (x : ℝ) → x ∈ s → DifferentiableAt ℝ f x) → Convex ℝ (deriv f '' s)
+    image-deriv hf = OrdConnected.convex (OrdConnected.image-deriv (ord_connected hs) hf)
 
-pub mod ContinuousAt where
-  pub dslope_same {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a : 𝕜}
-      → ContinuousAt (dslope f a) a ↔ DifferentiableAt 𝕜 f a
-  unfolding dslope
-  dslope_same {a} =
-      Iff.trans (update_same ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄)
-        (Iff.trans (Iff.symm HasDerivAt.iff_Tendsto-slope) HasDerivAt.deriv_iff)
+mod _ {a b : ℝ} {f f' : ℝ → ℝ} (hab : a ≤ b)
+    (hf : (x : ℝ) → x ∈ Set.Icc a b → HasDerivWithinAt f (f' x) (Set.Icc a b) x) {m : ℝ} where
+  -- **Darboux's theorem**: if `a ≤ b` and f' a ≤ m ≤ f' b, then `f' c ≡ m` for some
+  -- c ∈ [a, b].
+  pub exists_HasDerivWithinAt-eq_of_ge_of_le :
+      (hma : f' a ≤ m) (hmb : m ≤ f' b) → m ∈ f' '' Set.Icc a b
+  unfolding Set.Icc Set.Subsetᵖ ◌≤ᵖ◌
+  exists_HasDerivWithinAt-eq_of_ge_of_le hma hmb =
+      Set.Subset.unfold
+        (OrdConnected.out (OrdConnected.image-HasDerivWithinAt Set.ord_connected_icc hf)
+          (Set.mem-image_of_mem f' ((Set.left_mem-Icc {α = ℝ}).1 hab))
+          (Set.mem-image_of_mem f' ((Set.right_mem-Icc {α = ℝ}).1 hab)))
+        m ((Set.mem-Icc {α = ℝ}).1 (hma, hmb))
 
-pub mod ContinuousWithinAt where
-  pub of_dslope {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a b : 𝕜} {s : Set 𝕜}
-      (h : ContinuousWithinAt (dslope f a) s b)
-      → ContinuousWithinAt f s b
-  of_dslope {𝕜} {E} {f} {a} {b} {s} h =
-      let this : ContinuousWithinAt (λ x. (x - a) • dslope f a x + f a) s b =
-        add (smul (sub id const) h) const in
-      simp (sub-smul-dslope {𝕜 = 𝕜} {E = E}, sub-add_cancel {G = E}) at this
+  -- **Darboux's theorem**: if `a ≤ b` and f' b ≤ m ≤ f' a, then `f' c ≡ m` for some
+  -- c ∈ [a, b].
+  pub exists_HasDerivWithinAt-eq_of_le_of_ge :
+      (hma : m ≤ f' a) (hmb : f' b ≤ m) → m ∈ f' '' Set.Icc a b
+  unfolding Set.Icc Set.Subsetᵖ ◌≤ᵖ◌
+  exists_HasDerivWithinAt-eq_of_le_of_ge hma hmb =
+      Set.Subset.unfold
+        (OrdConnected.out (OrdConnected.image-HasDerivWithinAt Set.ord_connected_icc hf)
+          (Set.mem-image_of_mem f' ((Set.right_mem-Icc {α = ℝ}).1 hab))
+          (Set.mem-image_of_mem f' ((Set.left_mem-Icc {α = ℝ}).1 hab)))
+        m ((Set.mem-Icc {α = ℝ}).1 (hmb, hma))
 
-pub mod ContinuousAt where
-  pub of_dslope {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a b : 𝕜}
-      (h : ContinuousAt (dslope f a) b)
-      → ContinuousAt f b
-  of_dslope {f} {b} h =
-      (ContinuousWithinAt.univ f b).0 (ContinuousWithinAt.of_dslope (continuous_within_at h))
+pub mod HasDerivWithinAt where
+  -- If the derivative of a function is never equal to `m`, then either
+  -- it is always greater than `m`, or it is always less than `m`.
+  pub forall_lt-or_forall_gt_of_forall_ne :
+      {f f' : ℝ → ℝ} {s : Set ℝ} (hs : Convex ℝ s)
+      (hf : (x : ℝ) → x ∈ s → HasDerivWithinAt f (f' x) s x) {m : ℝ}
+      (hf' : (x : ℝ) → x ∈ s → f' x ≢ m)
+      → ((x : ℝ) → x ∈ s → f' x < m) ∨₁ ((x : ℝ) → x ∈ s → m < f' x)
+  unfolding Set Set.Icc Set.Subsetᵖ Set.Unwrapᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+  forall_lt-or_forall_gt_of_forall_ne {f'} {s} hs hf {m} hf' =
+      by_em ((x : ℝ) → x ∈ s → f' x < m) or_inl λ n1.
+        by_em ((x : ℝ) → x ∈ s → m < f' x) or_inr λ n2.
+          absurd (
+            obtain (P n1)
+              λ b hb. obtain (Q n2) λ a ha. obtain (e a b ha hb) λ y hy. hf' y hy.0 hy.1)
+    where
+      P : ¬ ((x : ℝ) → x ∈ s → f' x < m) → ∃ λ (x : ℝ). (x ∈ s) × (m ≤ f' x)
+      P n1 = suppose_not λ k. n1 λ x hx. suppose_not λ l. k (∣ (x, (hx, not-lt.0 l)) ∣₁)
 
-pub mod ContinuousOn where
-  pub of_dslope {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a : 𝕜} {s : Set 𝕜}
-      (h : ContinuousOn (Up.DSlope.dslope f a) s)
-      → ContinuousOn f s
-  of_dslope h = fold λ x hx. ContinuousWithinAt.of_dslope (ContinuousOn.unfold h x hx)
+      Q : ¬ ((x : ℝ) → x ∈ s → m < f' x) → ∃ λ (x : ℝ). (x ∈ s) × (f' x ≤ m)
+      Q n2 = suppose_not λ k. n2 λ x hx. suppose_not λ l. k (∣ (x, (hx, not-lt.0 l)) ∣₁)
 
-pub mod ContinuousWithinAt where
-  pub dslope_of_ne {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a b : 𝕜} {s : Set 𝕜}
-      (h : b ≢ a)
-      → ContinuousWithinAt (dslope f a) s b ↔ ContinuousWithinAt f s b
-  unfolding dslope slope
-  dslope_of_ne h = (of_dslope,
-      λ hc.
-        (update_of_ne ⦃dX = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄ h).1
-          (smul (inv₀ (sub id const) (sub-ne-zero.1 h)) (sub hc const)))
-
-pub mod ContinuousAt where
-  pub dslope_of_ne {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a b : 𝕜} (h : b ≢ a)
-      → ContinuousAt (dslope f a) b ↔ ContinuousAt f b
-  dslope_of_ne {f} {a} {b} h =
-      Iff.trans (Iff.symm (ContinuousWithinAt.univ (dslope f a) b))
-        (Iff.trans (ContinuousWithinAt.dslope_of_ne h) (ContinuousWithinAt.univ f b))
-
-pub mod ContinuousOn where
-  pub dslope {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a : 𝕜} {s : Set 𝕜}
-      (h : s ∈ 𝓝 a)
-      → ContinuousOn (Up.DSlope.dslope f a) s ↔ ContinuousOn f s × DifferentiableAt 𝕜 f a
-  dslope {f} {a} {s} h =
-      (λ hc.
-          (ContinuousOn.of_dslope hc, ContinuousAt.dslope_same.0 (ContinuousOn.continuous_at hc h)),
-        λ (hc, hd). ContinuousOn.fold λ x hx.
-          or_elim (eq-or-ne x a)
-            (λ e.
-              subst (ContinuousWithinAt (Up.DSlope.dslope f a) s) (sym e)
-                (ContinuousAt.continuous_within_at (ContinuousAt.dslope_same.1 hd)))
-            λ hne. (ContinuousWithinAt.dslope_of_ne hne).1 (ContinuousOn.unfold hc x hx))
-
-pub mod DifferentiableWithinAt where
-  pub of_dslope {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a b : 𝕜} {s : Set 𝕜}
-      (h : DifferentiableWithinAt 𝕜 (dslope f a) s b)
-      → DifferentiableWithinAt 𝕜 f s b
-  of_dslope {𝕜} {f} {a} {b} {s} h =
-      subst (λ g. DifferentiableWithinAt 𝕜 g s b)
-        (fun_ext λ y. rw (sub-smul-dslope f a y, sub-add_cancel (f y) (f a)))
-        (add-const (f a) (fun-smul (sub-const id a) h))
-
-pub mod DifferentiableAt where
-  pub of_dslope {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a b : 𝕜}
-      (h : DifferentiableAt 𝕜 (dslope f a) b)
-      → DifferentiableAt 𝕜 f b
-  of_dslope h =
-      DifferentiableWithinAt.univ.0 (DifferentiableWithinAt.of_dslope (differentiable_within_at h))
-
-pub mod DifferentiableOn where
-  pub of_dslope {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a : 𝕜} {s : Set 𝕜}
-      (h : DifferentiableOn 𝕜 (dslope f a) s)
-      → DifferentiableOn 𝕜 f s
-  of_dslope h = fold λ x hx. DifferentiableWithinAt.of_dslope (DifferentiableOn.unfold h x hx)
-
-pub mod DifferentiableWithinAt where
-  pub dslope_of_ne {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a b : 𝕜} {s : Set 𝕜}
-      (h : b ≢ a)
-      → DifferentiableWithinAt 𝕜 (dslope f a) s b ↔ DifferentiableWithinAt 𝕜 f s b
-  unfolding Set Set.singleton slope ∀ᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
-  dslope_of_ne {f} {a} h = (DifferentiableWithinAt.of_dslope,
-      λ hd.
-        DifferentiableWithinAt.congr_of_EventuallyEq
-          (DifferentiableWithinAt.smul
-            (DifferentiableWithinAt.inv
-              (DifferentiableWithinAt.sub-const DifferentiableWithinAt.id a) (sub-ne-zero.1 h))
-            (DifferentiableWithinAt.sub-const hd (f a)))
-          (EqOn.EventuallyEq-of_mem (EqOn.dslope-slope f a)
-            (mem-nhds_within_of_mem-nhds (IsOpen.mem-nhds IsOpen.ne (enc h))))
-          (Up.DSlope.dslope_of_ne f h))
-
-pub mod DifferentiableOn where
-  pub dslope_of_not_mem {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a : 𝕜} {s : Set 𝕜}
-      (h : a ∉ s)
-      → DifferentiableOn 𝕜 (dslope f a) s ↔ DifferentiableOn 𝕜 f s
-  dslope_of_not_mem h =
-      (λ hd. fold λ x hx.
-          (DifferentiableWithinAt.dslope_of_ne (ne_of_mem_of_not-mem hx h)).0
-            (DifferentiableOn.unfold hd x hx),
-        λ hd. fold λ x hx.
-          (DifferentiableWithinAt.dslope_of_ne (ne_of_mem_of_not-mem hx h)).1
-            (DifferentiableOn.unfold hd x hx))
-
-pub mod DifferentiableAt where
-  pub dslope_of_ne {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a b : 𝕜} (h : b ≢ a)
-      → DifferentiableAt 𝕜 (dslope f a) b ↔ DifferentiableAt 𝕜 f b
-  dslope_of_ne h =
-      (λ hd.
-          DifferentiableWithinAt.univ.0
-            ((DifferentiableWithinAt.dslope_of_ne h).0 (DifferentiableWithinAt.univ.1 hd)),
-        λ hd.
-          DifferentiableWithinAt.univ.0
-            ((DifferentiableWithinAt.dslope_of_ne h).1 (DifferentiableWithinAt.univ.1 hd)))
-
-pub sub-smul-dslope_of_zero {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a : 𝕜} (hf : f a ≡ 𝟘) (b : 𝕜)
-    → (b - a) • dslope f a b ≡ f b
-sub-smul-dslope_of_zero {f} {a} hf b = rw (sub-smul-dslope f a b, hf, sub-zero (f b))
-
-pub pow-sub-smul-iterate-dslope_of_zero {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {f : 𝕜 → E} {a : 𝕜} (n : ℕ)
-    (hf : (k : ℕ) → k < n → (Function.swap dslope a ^⟨ k ⟩) f a ≡ 𝟘) (b : 𝕜)
-    → (b - a) ^ n • (Function.swap dslope a ^⟨ n ⟩) f b ≡ f b
-unfolding Nat.iterate
-pow-sub-smul-iterate-dslope_of_zero {𝕜} ⦃c𝕜⦄ {E} ⦃cE⦄ ⦃f𝕜⦄ ⦃gE⦄ ⦃n𝕜E⦄ {f} {a} zero hf b =
-    rw (pow-zero {M = 𝕜} _, one-smul 𝕜 (f b))
-pow-sub-smul-iterate-dslope_of_zero {𝕜} ⦃c𝕜⦄ {E} ⦃cE⦄ ⦃f𝕜⦄ ⦃gE⦄ ⦃n𝕜E⦄ {f} {a} (suc n) hf b =
-    rw (Function.iterate-succ_apply' (Function.swap {φ = λ _ _. 𝕜 → E} dslope a) n f,
-      pow-succ {M = 𝕜} _ n, mul-smul {α = 𝕜} {β = E} _ _ _,
-      sub-smul-dslope_of_zero (hf n (Nat.lt-succ_self n)) b,
-      pow-sub-smul-iterate-dslope_of_zero n (λ k hk. hf k (omega nat_arith)) b)
-
--- ── rulesets
-pub ruleset simps = (dslope_same, sub-smul-dslope, ContinuousAt.dslope_same)
+      e : (a b : ℝ)
+          → (a ∈ s) × (f' a ≤ m)
+          → (b ∈ s) × (m ≤ f' b)
+          → ∃ λ (y : ℝ). (y ∈ s) × (f' y ≡ m)
+      e a b ha hb =
+          let mem : m ∈ f' '' s =
+            Set.Subset.unfold
+              (OrdConnected.out (OrdConnected.image-HasDerivWithinAt (Convex.ord_connected hs) hf)
+                (Set.mem-image_of_mem f' ha.0) (Set.mem-image_of_mem f' hb.0))
+              m ((Set.mem-Icc {α = ℝ}).1 (ha.1, hb.1)) in
+          dec mem

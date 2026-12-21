@@ -3,229 +3,137 @@
 -- Authors: Michael Jendrusch, Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # The category of types is a (symmetric) monoidal category
+-- # `(𝟙ᵗ C ⟶ -)` is a lax monoidal functor to `Type`
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
 use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
 use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
 use mathlib.CategoryTheory.Limits.Types.Products.Types
-from mathlib.CategoryTheory.Monoidal.Braided.Basic use BraidedCategory, β_
 from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
-    CartesianMonoidalCategory, CartesianMonoidalCategory-tensor_product_is_binary_product,
     CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
     SemiCartesianMonoidalCategory-to_monoidal_category
-use mathlib.CategoryTheory.Monoidal.Cartesian.Basic.BraidedCategory
 from mathlib.CategoryTheory.Monoidal.Category use
     MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, α_, λ_, ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌,
-    ◌⊗ₘ◌, ◌▷◌, ◌◁◌
-use mathlib.Core.Prelude.PUnit
-use mathlib.Data.Fin.Tuple.Basic.Fin
+    ◌⊗ₘ◌
+use mathlib.CategoryTheory.Monoidal.Functor.Functor
+from mathlib.CategoryTheory.Monoidal.Types.Basic use
+    left_unitor-hom_apply, tensor_apply, types_cartesian_monoidal_category
+use mathlib.CategoryTheory.Types.Basic.TypeCat
+from mathlib.CategoryTheory.Yoneda use coyoneda
 from mathlib.Instances.Parts.Base use basics
-from mathlib.Prelude.Base use Coded, Fin, PUnit, U, refl, ℕ, ◌+◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Base use Coded, U, ap, fun_ext, in_eq, refl, sym, ◌∙◌, ◌≐◌, ◌≡◌
+from mathlib.Prelude.Basic use ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
-    TypeCat-Fun-concrete_category-coe, types, ⌜◌⌝, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌⟶◌, ◌⥤◌
-pub mod CartesianMonoidalCategory where
-  pub from mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory use
-      of_chosen_finite_products
-  unfoldable pub from mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory use
-      lift
-mod Equiv where
-  pub from mathlib.CategoryTheory.Types.Basic.Equiv use to_iso
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-coded,
+    Quiver-Hom-coded, TypeCat-Fun-concrete_category, types, types-comp_apply, types-id_apply, 𝟙ˡ,
+    ↾◌, ⌜◌⌝, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+mod MonoidalCategory where
+  pub from mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory use
+      associator_naturality, id-tensor_hom, left_unitor_naturality, tensor_hom-comp-tensor_hom,
+      tensor_hom-id, triangle_assoc_comp_right_inv, whisker_right-id
+  pub from mathlib.CategoryTheory.Monoidal.CoherenceLemmas.MonoidalCategory use unitors_inv_equal
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Monoidal.Functor.Functor use Monoidal
-
-  pub mod Monoidal where
-    pub from mathlib.CategoryTheory.Monoidal.Functor.Functor.Monoidal use μ_iso
-
-mod IsLimit where
-  unfoldable pub from mathlib.CategoryTheory.Limits.IsLimit.IsLimit use
-      cone_point_unique_up_to_iso, lift_cone_morphism, unique_up_to_iso
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.IsLimit use
-      assoc
-
-instance abbrev pub types_cartesian_monoidal_category {ℓ} : CartesianMonoidalCategory ⌜ U {ℓ} ⌝
-types_cartesian_monoidal_category =
-    let instance i =
-      CartesianMonoidalCategory.of_chosen_finite_products Types.terminal_limit_cone λ (X : U).
-        let instance cX = X.coded in
-        λ (Y : U {ℓ}).
-          let instance cY = Y.coded in Types.binary_product_limit_cone X.carrier Y.carrier in
-    record {
-      to_semi_cartesian_monoidal_category =
-          let semi_cart =
-            CartesianMonoidalCategory-to_semi_cartesian_monoidal_category ⦃𝒞 = types {ℓ}⦄ in
-          record semi_cart {
-            to_monoidal_category =
-                let mon = SemiCartesianMonoidalCategory-to_monoidal_category ⦃𝒞 = types {ℓ}⦄ in
-                record {
-                  to_monoidal_category_struct =
-                      record (MonoidalCategory-to_monoidal_category_struct ⦃𝒞 = types {ℓ}⦄) {
-                        tensor_obj = λ X.
-                            let instance cX = X.coded in
-                            λ Y. let instance cY = Y.coded in ⟨ X.carrier × Y.carrier ⟩;
-                        tensor_unit = ⟨ PUnit ⟩;
-                      };
-                  tensor_hom_def' = mon.tensor_hom_def';
-                  id_tensor_hom_id' = mon.id_tensor_hom_id';
-                  tensor_hom_comp_tensor_hom' = mon.tensor_hom_comp_tensor_hom';
-                  whisker_left_id' = mon.whisker_left_id';
-                  id_whisker_right' = mon.id_whisker_right';
-                  associator_naturality' = mon.associator_naturality';
-                  left_unitor_naturality' = mon.left_unitor_naturality';
-                  right_unitor_naturality' = mon.right_unitor_naturality';
-                  pentagon' = mon.pentagon';
-                  triangle' = mon.triangle';
-                };
-            fst_def' = semi_cart.fst_def';
-            snd_def' = semi_cart.snd_def';
-          };
-      tensor_product_is_binary_product =
-          CartesianMonoidalCategory-tensor_product_is_binary_product ⌜ U {ℓ} ⌝;
-    }
-
-instance abbrev pub braided_category_type {ℓ} : BraidedCategory ⌜ U {ℓ} ⌝
-braided_category_type = BraidedCategory.of_cartesian_monoidal_category ⌜ U ⌝
-
-pub types-tensor_obj_def {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄
-    → ⟨ X ⟩ ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ ⟨ Y ⟩ ≡ ⟨ X × Y ⟩
-types-tensor_obj_def = refl
-
-pub types-tensor_unit_def {ℓ} : 𝟙ᵗ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ≡ ⟨ PUnit ⟩
-types-tensor_unit_def = refl
-
-pub tensor_apply {ℓ} :
-    {W : Type ℓ} ⦃cW : Coded W⦄ {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type ℓ}
-    ⦃cZ : Coded Z⦄ (f : ⟨ W ⟩ ⟶ ⟨ X ⟩) (g : ⟨ Y ⟩ ⟶ ⟨ Z ⟩)
-    (p : (⟨ W ⟩ ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ ⟨ Y ⟩).carrier)
-    → ⟦ f ⊗ₘ g ⟧ p ≡ (⟦ f ⟧ p.0, ⟦ g ⟧ p.1)
-unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp DFunLike.coe Types.binary_product_limit
-tensor_apply f g p = refl
-
-pub whisker_left_apply {ℓ} :
-    (X : Type ℓ) ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type ℓ} ⦃cZ : Coded Z⦄
-    (f : ⟨ Y ⟩ ⟶ ⟨ Z ⟩) (p : (⟨ X ⟩ ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ ⟨ Y ⟩).carrier)
-    → ⟦ ⟨ X ⟩ ◁ f ⟧ p ≡ (p.0, ⟦ f ⟧ p.1)
+pub lax_monoidal_coyoneda_tensor_unit-associativity {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ (X Y Z : C)
+    → (↾ (λ p. (λ_ monC (𝟙ᵗ monC)).inv ≫ (p.0 ⊗ₘ p.1))
+          ⊗ₘ 𝟙ˡ (((coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀)).obj Z))
+        ≫ ↾◌ (λ p. (λ_ monC (𝟙ᵗ monC)).inv ≫ (p.0 ⊗ₘ p.1))
+        ≫ (coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀) $₁ (α_ monC X Y Z).hom
+      ≐ (α_
+          ⌜ ⌜ U {κ} ⌝ ⌝ᵐ
+          (((coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀)).obj X)
+          (((coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀)).obj Y)
+          (((coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀)).obj Z)).hom
+        ≫ (𝟙ˡ (((coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀)).obj X)
+            ⊗ₘ ↾◌ λ p. (λ_ monC (𝟙ᵗ monC)).inv ≫ (p.0 ⊗ₘ p.1))
+        ≫ ↾◌ λ p. (λ_ monC (𝟙ᵗ monC)).inv ≫ (p.0 ⊗ₘ p.1)
 unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp CategoryStruct-id DFunLike.coe
+    IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso
     Types.binary_product_limit
-whisker_left_apply X f p = refl
+lax_monoidal_coyoneda_tensor_unit-associativity C ⦃𝒞⦄ ⦃monC⦄ X Y Z = in_eq (
+    ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+      ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+      ⦃conCFC = TypeCat.Fun.concrete_category {κ}⦄
+      (TypeCat.Fun.ext
+        (fun_ext λ p. simp (types-comp_apply, TypeCat.of_hom_apply, Category.assoc, key) refl)))
+  where
+    key : (f : 𝟙ᵗ monC ⟶⟨ 𝒞 ⟩ X) (g : 𝟙ᵗ monC ⟶⟨ 𝒞 ⟩ Y) (h : 𝟙ᵗ monC ⟶⟨ 𝒞 ⟩ Z)
+        → (((λ_ monC (𝟙ᵗ monC)).inv ≫ (f ⊗ₘ g)) ⊗ₘ h) ≫ (α_ monC X Y Z).hom
+          ≡ f ⊗ₘ ((λ_ monC (𝟙ᵗ monC)).inv ≫ (g ⊗ₘ h))
+    key f g h =
+        let t =
+          rw (← MonoidalCategory.tensor_hom-id, ← MonoidalCategory.unitors_inv_equal) at
+            (MonoidalCategory.triangle_assoc_comp_right_inv {ℓ, κ} (𝟙ᵗ monC) (𝟙ᵗ monC)) in
+        ap (λ k. (((λ_ monC (𝟙ᵗ monC)).inv ≫ (f ⊗ₘ g)) ⊗ₘ k) ≫ (α_ monC X Y Z).hom)
+          (sym (Category.id-comp h))
+        ∙ ap (λ k. k ≫ (α_ monC X Y Z).hom)
+            (sym (
+              MonoidalCategory.tensor_hom-comp-tensor_hom (λ_ monC (𝟙ᵗ monC)).inv (𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC))
+                (f ⊗ₘ g) h))
+        ∙ Category.assoc _ _ _
+        ∙ ap (λ k. ((λ_ monC (𝟙ᵗ monC)).inv ⊗ₘ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC)) ≫ k)
+            (MonoidalCategory.associator_naturality f g h)
+        ∙ sym (Category.assoc _ _ _)
+        ∙ ap (λ k. k ≫ (f ⊗ₘ (g ⊗ₘ h))) t
+        ∙ ap (λ k. k ≫ (f ⊗ₘ (g ⊗ₘ h)))
+            (sym (MonoidalCategory.id-tensor_hom (𝟙ᵗ monC) (λ_ monC (𝟙ᵗ monC)).inv))
+        ∙ MonoidalCategory.tensor_hom-comp-tensor_hom (𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC)) (λ_ monC (𝟙ᵗ monC)).inv f
+            (g ⊗ₘ h)
+        ∙ ap (λ k. k ⊗ₘ ((λ_ monC (𝟙ᵗ monC)).inv ≫ (g ⊗ₘ h))) (Category.id-comp f)
 
-pub whisker_right_apply {ℓ} :
-    {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type ℓ} ⦃cZ : Coded Z⦄ (f : ⟨ Y ⟩ ⟶ ⟨ Z ⟩) (X : Type ℓ)
-    ⦃cX : Coded X⦄ (p : (⟨ Y ⟩ ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ ⟨ X ⟩).carrier)
-    → ⟦ f ▷ ⟨ X ⟩ ⟧ p ≡ (⟦ f ⟧ p.0, p.1)
-unfolding BinaryFan.IsLimit.lift' CategoryStruct-comp CategoryStruct-id DFunLike.coe
-    Types.binary_product_limit
-whisker_right_apply f X p = refl
+pub lax_monoidal_coyoneda_tensor_unit-right_unitality {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ (X : C)
+    → (ρ_ ⌜ ⌜ U {κ} ⌝ ⌝ᵐ (((coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀)).obj X)).hom
+      ≐ (𝟙ˡ (((coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀)).obj X)
+          ⊗ₘ ↾◌ ⦃cX = (𝟙ᵗ ⌜ ⌜ U {κ} ⌝ ⌝ᵐ).coded⦄
+              ⦃cY = (((coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀)).obj (𝟙ᵗ monC)).coded⦄
+              λ _. 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC))
+        ≫ ↾◌ ⦃cX = _⦄ ⦃cY = _⦄ (λ p. (λ_ monC (𝟙ᵗ monC)).inv ≫ (p.0 ⊗ₘ p.1))
+        ≫ (coyoneda 𝒞).obj (𝟙ᵗ monC ᵒᵖ₀) $₁ (ρ_ monC X).hom
+unfolding BinaryFan.IsLimit.lift' BinaryFan.right_unitor CategoryStruct-comp CategoryStruct-id
+    DFunLike.coe Types.binary_product_limit
+lax_monoidal_coyoneda_tensor_unit-right_unitality C X = in_eq (
+    ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+      ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+      ⦃conCFC = TypeCat.Fun.concrete_category⦄
+      (TypeCat.Fun.ext (
+        fun_ext λ (f, _). sym (
+          simp (MonoidalCategory.unitors_inv_equal, MonoidalCategory.tensor_hom-id,
+              MonoidalCategory.whisker_right-id, Category.assoc, Iso.inv-hom-id_assoc,
+              Iso.inv-hom-id, Category.comp-id)
+            refl))))
 
-mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {x : X} where
-  pub left_unitor-hom_apply : {p : PUnit {ℓ}} → ⟦ (λ_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩).hom ⟧ (p, x) ≡ x
-  unfolding BinaryFan.left_unitor DFunLike.coe
-  left_unitor-hom_apply = refl
-
-  pub left_unitor-inv_apply : ⟦ (λ_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩).inv ⟧ x ≡ (PUnit.unit, x)
-  unfolding BinaryFan.left_unitor CategoryStruct-id DFunLike.coe Types.binary_product_limit
-      Types.is_terminal_punit
-  left_unitor-inv_apply = refl
-
-  pub right_unitor-hom_apply : {p : PUnit {ℓ}} → ⟦ (ρ_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩).hom ⟧ (x, p) ≡ x
-  unfolding BinaryFan.right_unitor DFunLike.coe
-  right_unitor-hom_apply = refl
-
-  pub right_unitor-inv_apply : ⟦ (ρ_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩).inv ⟧ x ≡ (x, PUnit.unit)
-  unfolding BinaryFan.right_unitor CategoryStruct-id DFunLike.coe Types.binary_product_limit
-      Types.is_terminal_punit
-  right_unitor-inv_apply = refl
-
-mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ where
-  mod _ {Z : Type ℓ} ⦃cZ : Coded Z⦄ {x : X} {y : Y} {z : Z} where
-    pub associator-hom_apply :
-        ⟦ (α_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩ ⟨ Y ⟩ ⟨ Z ⟩).hom ⟧ ((x, y), z) ≡ (x, (y, z))
-    unfolding CategoryStruct-comp DFunLike.coe IsLimit.cone_point_unique_up_to_iso
-        IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso Types.binary_product_limit
-    associator-hom_apply = refl
-
-    pub associator-inv_apply :
-        ⟦ (α_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩ ⟨ Y ⟩ ⟨ Z ⟩).inv ⟧ (x, (y, z)) ≡ ((x, y), z)
-    unfolding BinaryFan.IsLimit.lift CategoryStruct-comp DFunLike.coe IsLimit.assoc
-        IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso
-        Types.binary_product_limit
-    associator-inv_apply = refl
-
-  mod _ {Z : Type ℓ} ⦃cZ : Coded Z⦄
-      {x : ((⟨ X ⟩ ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ ⟨ Y ⟩) ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ ⟨ Z ⟩).carrier} where
-    pub associator-hom_apply_1 : (⟦ (α_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩ ⟨ Y ⟩ ⟨ Z ⟩).hom ⟧ x).0 ≡ x.0.0
-    unfolding CategoryStruct-comp DFunLike.coe IsLimit.cone_point_unique_up_to_iso
-        IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso Types.binary_product_limit
-    associator-hom_apply_1 = refl
-
-    pub associator-hom_apply_2_1 : (⟦ (α_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩ ⟨ Y ⟩ ⟨ Z ⟩).hom ⟧ x).1.0 ≡ x.0.1
-    unfolding CategoryStruct-comp DFunLike.coe IsLimit.cone_point_unique_up_to_iso
-        IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso Types.binary_product_limit
-    associator-hom_apply_2_1 = refl
-
-    pub associator-hom_apply_2_2 : (⟦ (α_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩ ⟨ Y ⟩ ⟨ Z ⟩).hom ⟧ x).1.1 ≡ x.1
-    unfolding DFunLike.coe IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism
-        IsLimit.unique_up_to_iso Types.binary_product_limit
-    associator-hom_apply_2_2 = refl
-
-  mod _ {Z : Type ℓ} ⦃cZ : Coded Z⦄
-      {x : (⟨ X ⟩ ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ ⟨ Y ⟩ ⊗ᶜ⟨ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟩ ⟨ Z ⟩).carrier} where
-    pub associator-inv_apply_1_1 : (⟦ (α_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩ ⟨ Y ⟩ ⟨ Z ⟩).inv ⟧ x).0.0 ≡ x.0
-    unfolding BinaryFan.IsLimit.lift DFunLike.coe IsLimit.assoc IsLimit.cone_point_unique_up_to_iso
-        IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso Types.binary_product_limit
-    associator-inv_apply_1_1 = refl
-
-    pub associator-inv_apply_1_2 : (⟦ (α_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩ ⟨ Y ⟩ ⟨ Z ⟩).inv ⟧ x).0.1 ≡ x.1.0
-    unfolding BinaryFan.IsLimit.lift CategoryStruct-comp DFunLike.coe IsLimit.assoc
-        IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso
-        Types.binary_product_limit
-    associator-inv_apply_1_2 = refl
-
-    pub associator-inv_apply_2 : (⟦ (α_ ⌜ ⌜ U {ℓ} ⌝ ⌝ᵐ ⟨ X ⟩ ⟨ Y ⟩ ⟨ Z ⟩).inv ⟧ x).1 ≡ x.1.1
-    unfolding CategoryStruct-comp DFunLike.coe IsLimit.assoc IsLimit.cone_point_unique_up_to_iso
-        IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso Types.binary_product_limit
-    associator-inv_apply_2 = refl
-
-  pub braiding-hom_apply :
-      {x : X} {y : Y} → ⟦ (β_ braided_category_type ⟨ X ⟩ ⟨ Y ⟩).hom ⟧ (x, y) ≡ (y, x)
-  unfolding BinaryFan.IsLimit.lift' BinaryFan.IsLimit.mk CartesianMonoidalCategory.lift DFunLike.coe
-      Types.binary_product_limit
-  braiding-hom_apply = refl
-
-  pub braiding-inv_apply :
-      {x : X} {y : Y} → ⟦ (β_ braided_category_type ⟨ X ⟩ ⟨ Y ⟩).inv ⟧ (y, x) ≡ (x, y)
-  unfolding BinaryFan.IsLimit.lift' BinaryFan.IsLimit.mk CartesianMonoidalCategory.lift DFunLike.coe
-      Types.binary_product_limit
-  braiding-inv_apply = refl
-
-pub mod CartesianMonoidalCategory where
-  pub lift_apply {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type ℓ} ⦃cZ : Coded Z⦄
-      {f : ⟨ X ⟩ ⟶ ⟨ Y ⟩} {g : ⟨ X ⟩ ⟶ ⟨ Z ⟩} {x : X}
-      → ⟦ lift f g ⟧ x ≡ (⟦ f ⟧ x, ⟦ g ⟧ x)
-  unfolding BinaryFan.IsLimit.lift' BinaryFan.IsLimit.mk lift DFunLike.coe
-      Types.binary_product_limit
-  lift_apply = refl
-
-pub mod MonoidalFunctor where
-  -- If `F` is a monoidal functor out of `Type`, it takes the (n+1)st Cartesian power
-  -- of a type to the image of that type, tensored with the image of the nth Cartesian power.
-  unfoldable pub map_pi {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      (F : ⌜ U {μ} ⌝ ⥤ 𝒞) ⦃monF : Functor.Monoidal F⦄ (n : ℕ) (β : Type μ) ⦃cβ : Coded β⦄
-      → F.obj ⟨ (Fin (n + 1) → β) ⟩ ≅⟨ 𝒞 ⟩ F.obj ⟨ β ⟩ ⊗ᶜ⟨ monC ⟩ F.obj ⟨ (Fin n → β) ⟩
-  map_pi F n β =
-      Functor.map_iso F (Equiv.to_iso (Equiv.symm (Fin.cons_equiv {n = n} λ _. β)))
-      ≪≫ Iso.symm (Functor.Monoidal.μ_iso F ⟨ β ⟩ ⟨ (Fin n → β) ⟩)
-
--- ── rulesets
-pub ruleset simps = (braiding-hom_apply, associator-inv_apply, whisker_left_apply,
-    associator-inv_apply_1_1, CartesianMonoidalCategory.lift_apply, whisker_right_apply,
-    left_unitor-inv_apply, tensor_apply, right_unitor-hom_apply, associator-hom_apply_2_1,
-    right_unitor-inv_apply, associator-inv_apply_2, associator-inv_apply_1_2, left_unitor-hom_apply,
-    associator-hom_apply, associator-hom_apply_2_2, braiding-inv_apply, associator-hom_apply_1)
+instance abbrev pub lax_monoidal_coyoneda_tensor_unit {ℓ κ} :
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+    → Functor.LaxMonoidal ((coyoneda 𝒞).obj ((𝟙ᵗ monC) ᵒᵖ₀))
+lax_monoidal_coyoneda_tensor_unit C ⦃𝒞⦄ ⦃monC⦄ =
+    Functor.LaxMonoidal.of_tensor_hom (↾◌ λ _. 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC))
+      (λ X Y. ↾◌ λ p. (λ_ monC (𝟙ᵗ monC)).inv ≫ (p.0 ⊗ₘ p.1))
+      (λ X Y X' Y' f g. in_eq (
+        ConcreteCategory.ext ⦃𝒞 = types⦄ ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+          ⦃conCFC = TypeCat.Fun.concrete_category⦄
+          (TypeCat.Fun.ext (
+            fun_ext λ p.
+              simp (TypeCat.Fun.to_fun_apply {Y = (𝟙ᵗ monC) ⟶⟨ 𝒞 ⟩ (Y ⊗ᶜ⟨ monC ⟩ Y')},
+                  types-comp_apply, tensor_apply, TypeCat.of_hom_apply, Category.assoc,
+                  MonoidalCategory.tensor_hom-comp-tensor_hom {C = C} {X₁ = 𝟙ᵗ monC} {Y₁ = X}
+                    {Z₁ = Y} {X₂ = 𝟙ᵗ monC} {Y₂ = X'} {Z₂ = Y'})
+                refl))))
+      (lax_monoidal_coyoneda_tensor_unit-associativity C)
+      (λ X. in_eq (
+        ConcreteCategory.hom_ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+          ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _
+          λ (u, f).
+            rw (types-comp_apply, types-comp_apply,
+                left_unitor-hom_apply {X = (𝟙ᵗ monC) ⟶⟨ 𝒞 ⟩ X} {x = f} {p = u})
+              (sym (
+                simp (TypeCat.Fun.mk_apply, tensor_apply, types-id_apply,
+                    MonoidalCategory.id-tensor_hom, Category.assoc,
+                    MonoidalCategory.left_unitor_naturality, Iso.inv-hom-id_assoc)
+                  refl))))
+      (lax_monoidal_coyoneda_tensor_unit-right_unitality C)

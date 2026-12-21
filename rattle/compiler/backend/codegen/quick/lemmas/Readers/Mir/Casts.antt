@@ -1,258 +1,136 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Casts, and the choice of a NaN's bits.
+-- Operands that are constants.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
 from Rattle.flat.specs.Internal.Data use Lowers, made_of
-from Rattle.flat.specs.Internal.Mir use ReadsOperand, ReadsValue
-from Rattle.flat.specs.Internal.Operating use WritesCast, datum
-from Rattle.flat.specs.Internal.Operating.Halves use HasSigns, IsAnyCast, KeepsBits, signs_of
-from Rattle.flat.specs.Internal.Operating.Numbers use CastsTo
-from Rattle.flat.specs.Internal.Types use Checks, is_scalar
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating.Casts use evaluates_cast, evaluates_choice
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Evaluating.Numbers use evaluates_cast_to
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use is_further
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use scalar_is_there, scalar_side
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use same_lists
-from Rattle.flat.specs.Lemmas.Readers.Mir.Achieving use keeps_itself, with_lowerer
-from Rattle.flat.specs.Lemmas.Readers.Mir.Constants use is_long_type
-from Rattle.flat.specs.Lemmas.Readers.Mir.Rooms use IsFitFor
-from Rattle.flat.specs.Lemmas.Readers.Mir.Straight use
-    fit_after, reads_less, reads_lowering, reads_then, runs_after, runs_less, runs_straight,
-    same_lowerer
-from Rattle.flat.specs.Lemmas.Readers.Mir.Types use type_of_home
-from Rattle.flat.specs.Lemmas.Readers.Mir.Values use not_in_memory
-from Rattle.flat.types use
-    data-Datum as Datum, data-Lowerer as Lowerer, from_mir-Home as Home, from_mir-Reader as Reader
-from Rattle.flat_rules.specs.Reading.Known use Run, reader_of
+from Rattle.flat.specs.Internal.Mir use ReadsOperand, ReadsType
+from Rattle.flat.specs.Internal.Operating use WritesLiteral
+from Rattle.flat.specs.Internal.Operating.Constants use MakesConstant
+from Rattle.flat.specs.Internal.Operating.Halves use IsShort, sign_of
+from Rattle.flat.specs.Internal.Operating.Numbers use WritesNumber
+from Rattle.flat.specs.Internal.Operating.Vectors use two_words
+from Rattle.flat.specs.Internal.Types use IsCompound, IsScalarType, IsType, is_scalar
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use goes_less
+from Rattle.flat.specs.Lemmas.Readers.Mir.Achieving use with_lowerer
+from Rattle.flat.specs.Lemmas.Readers.Mir.Straight use reads_lowering, runs_straight, same_reader
+from Rattle.flat.specs.Lemmas.Readers.Operating.Literals use
+    constant_is_of, makes_blank, makes_long, makes_scalar, short_unless_pair
+from Rattle.flat.specs.Lemmas.Types use kept_is_right
+from Rattle.flat.specs.Ready use IsFormOf
+from Rattle.flat.types use data-Datum as Datum, data-Lowerer as Lowerer, from_mir-Reader as Reader
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself
+from Rattle.flat_rules.specs.Reading.Known use reader_of
+from Rattle.flat_rules.specs.Reading.Moving use nothing
+from Rattle.layout.specs.Internal.Functions use StandsFor, answers_of
+from Rattle.layout.specs.Soundness use AreSound
 from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use ty-Ty as Ty
-from Rattle.o3_tracking.specs.Reading.Reader use types
-from Rattle.o3_tracking.specs.Reading.Statements use run_reserved
-from RattleDenotation.Denotation use finish_with, run_action
-from RattleDenotation.Expressions use cast_by, gives_in
-from RattleIeee.Float use Format
-from RattleLanguage.Operators use
-    cast_value, reinterpreted_value, rounded_value, saturated_value, truncated_value
-from RattleLanguage.Options use bind
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Value use Value
-from RattleTrees.Tree use ◌>>=◌
-from native.List use get_elem?
-from std.Bool use true
-from std.List use []
+from Rattle.mir.types use ty-IntTy as IntTy, ty-Ty as Ty
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use long
+from RattleDenotation.Context use Context, concrete
+use RattleLanguage.Syntax
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Concrete, scalar
+from RattleLists.Cases use by_test
+from std.Bool use Bool, false, true
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, some
-from std.Path use refl, ◌≡◌
+from std.Option use some, some as Some, some-injective
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub record IsCast (statement : Mir.Statement) (local : ℕ) (source : Mir.Operand)
-    (Casts : Mir.Ty → (a found : Value) → Type 0) : Type 1 where
-  pub convert : Mir.Ty → Value → Option Value
-  pub mode : Mir.Mode
-  pub first : Mir.Ty
-  pub second : Mir.Ty
-  pub runs : (it : Run)
-      → run_reserved (reader_of it) statement ≡ λ locals.
-          run_action (bind (cast_by it.context locals convert first second source) (gives_in mode))
-          >>= finish_with it.context (types (reader_of it)) locals local
-  pub is_written : (own : Mir.Ty) (a found : Value) → convert own a ≡ some found → Casts own a found
+-- The code is right for a type of some kind, and the constant's type is of that kind.
+pub record IsConstant (r : Reader) (l : Lowerer) (ty : Syntax.Ty) (low high : ℕ) (result : Datum)
+    : Type 1 where
+  pub Is : Concrete → Type 0
+  pub makes : Lowers r.l l (IsType result.ty × MakesConstant r.l l Is low high result)
+  pub has_type : (context : Context)
+      → l.is_supported ≡ true
+      → context.declarations.target ≡ x86_64
+      → AreSound
+          (answers_of r.layouts.now)
+          context.declarations context.environment
+          (StandsFor r.layouts.now context.declarations)
+      → (own : Concrete) × (concrete context ty ≡ some own)
+        × IsFormOf context.declarations own result.ty
+        × Is own
 
-mod _ (local : ℕ) (first second : Mir.Ty) (source : Mir.Operand) where
-  abbrev pub Converts : Mir.Ty → (a found : Value) → Type 0
-  Converts own a found =
-      (cast_value own a ≡ some found)
-      ⊎ ((mode : Mir.Mode) × (rounded_value mode own a ≡ some found))
+pub reads_constant : (r : Reader) (l : Lowerer) (ty : Syntax.Ty) (low high : ℕ) (result : Datum)
+    → IsConstant r l ty low high result
+    → ReadsOperand r (with_lowerer r l) (Syntax.constant ty (low + 2 ^ 64 * high)) result
+reads_constant r l ty low high result constant =
+    reads_lowering r l constant.makes λ is (_, ready) (is_type, makes). ((makes.is_there, is_type),
+      runs_straight r l ready makes.lists makes.runs λ it _ _ context did known now value _ is_read.
+        let (own, is_own, form, is_kind) =
+          constant.has_type it.context is (is_for_x86 (reader_of it)) context.fits.is_sound in
+        (constant_is_of it known now ty (low + 2 ^ 64 * high) value is_read result own is_own form,
+          0, λ in_memory. inl (makes.is_unset in_memory),
+          goes_less it (covers_itself it (made_of r.l) nothing) (λ _ _ _ _. tt)
+            ((did known now).1 ty own value (is_own, form, is_kind) is_read) λ _ _ _ holds. holds))
 
-  abbrev pub exact : IsCast (Mir.assign local (Mir.cast first second source)) local source Converts
-  exact = record {
-    convert = cast_value;
-    mode = Mir.strict;
-    first = first;
-    second = second;
-    runs = λ _. refl;
-    is_written = λ _ _ _ found. inl found;
-  }
+pub is_long_type : (ty : Ty) (signed : Bool)
+    → sign_of ty ≡ Some signed
+    → (ty_of ty ≡ Syntax.int (long signed)) × IsScalarType ty two_words
+is_long_type (Ty.Int IntTy.U128) false _ = (refl, kept_is_right (Ty.Int IntTy.U128) refl)
+is_long_type (Ty.Int IntTy.I128) true _ = (refl, kept_is_right (Ty.Int IntTy.I128) refl)
+is_long_type _ _ never = absurd (cc only never)
 
-  abbrev pub rounding : (mode : Mir.Mode)
-      → IsCast (Mir.assign local (Mir.rounding_cast mode first second source)) local source Converts
-  rounding mode = record {
-    convert = rounded_value mode;
-    mode = mode;
-    first = first;
-    second = second;
-    runs = λ _. refl;
-    is_written = λ _ _ _ found. inr (mode, found);
-  }
+pub long_constant :
+    (r : Reader) (l : Lowerer) (ty : Ty) (signed : Bool) (low high : ℕ) (result : Datum)
+    → (sign_of ty ≡ Some signed) × (result.ty ≡ two_words)
+    → WritesNumber r.l l (low + 2 ^ 64 * high) result
+    → IsConstant r l (ty_of ty) low high result
+long_constant r l ty signed low high result (sign, is_pair) writes =
+    let (same, (is_type, has_form)) = is_long_type ty signed sign in
+    record {
+      Is = λ own. own ≡ scalar (Syntax.int (long signed));
+      makes = record {
+        was_supported = writes.was_supported;
+        claim = λ is fit. (rw is_pair is_type,
+            makes_long low high result r.l l signed is_pair (λ _ is_long. is_long)
+              (writes.claim is fit (rw is_pair is_type)));
+      };
+      has_type = λ context _ for_x86 _.
+          let (own, is_own, form) = has_form context.declarations context.environment for_x86 in
+          (own, rw for_x86 is_own, rw is_pair form,
+            some-injective own _ (sym is_own ∙ rw same refl));
+    }
 
-  abbrev pub truncating :
-      IsCast
-        (Mir.assign local (Mir.truncating_cast first second source))
-        local source
-        λ own a found. truncated_value own a ≡ some found
-  truncating = record {
-    convert = truncated_value;
-    mode = Mir.strict;
-    first = first;
-    second = second;
-    runs = λ _. refl;
-    is_written = λ _ _ _ found. found;
-  }
-
-  abbrev pub saturating :
-      IsCast
-        (Mir.assign local (Mir.saturating_cast first second source))
-        local source
-        λ own a found. saturated_value own a ≡ some found
-  saturating = record {
-    convert = saturated_value;
-    mode = Mir.strict;
-    first = first;
-    second = second;
-    runs = λ _. refl;
-    is_written = λ _ _ _ found. found;
-  }
-
-  pub of_bits :
-      IsCast
-        (Mir.assign local (Mir.bit_cast first second source))
-        local source
-        λ own a found. reinterpreted_value own a ≡ some found
-  of_bits = record {
-    convert = reinterpreted_value;
-    mode = Mir.strict;
-    first = first;
-    second = second;
-    runs = λ _. refl;
-    is_written = λ _ _ _ found. found;
-  }
-
-pub reads_cast :
-    (old middle : Reader) (l last : Lowerer) (local : ℕ) (home : Home) (statement : Mir.Statement)
-    (source : Mir.Operand) (held result : Datum) (value : ℕ)
-    (Casts : Mir.Ty → (a found : Value) → Type 0)
-    → get_elem? old.homes local ≡ some home
-    → IsCast statement local source Casts
-    → ReadsOperand old middle source held
-    → (middle.l.is_supported ≡ true → is_scalar held.ty.form ≡ true)
-    → WritesCast middle.l l held.ty home.ty held.at value Casts
-    → Checks l last ((result ≡ datum home.ty value) × (is_scalar home.ty.form ≡ true))
-    → ReadsValue old (with_lowerer middle last) local statement result
-reads_cast old middle l last local home _ source held _ value _ found cast reads scalar writes
-      checks =
-    let both : Lowers middle.l last (Unit {1}) = record {
-      was_supported = λ is. writes.was_supported (checks.was_supported is);
-      claim = λ _ _. tt;
-    } in
-    reads_then reads (reads_lowering middle last both λ _ _ did. did)
-      λ supported (fit, ready) ((there, is_type), runs) _.
-        let was = checks.was_supported supported in
-        let is_so = scalar (writes.was_supported was) in
-        let (same, is_number) = checks.claim supported in
-        let made = datum home.ty value in
-        let answers =
-          writes.claim was (fit_after runs.achieves fit)
-            (record {
-              is_type = is_type;
-              is_scalar = is_so;
-              side = scalar_side middle.l held is_so there;
-            },
-              type_of_home old local home ready found, is_number) in
-        rw (same_lowerer l last checks.keeps (supported, was), same)
-          (scalar_is_there l made is_number answers.is_operand.side,
-            runs_after ready (reads.keeps, runs) (keeps_itself middle l,
-                runs_straight middle l runs.achieves.is_ready
-                  (rw answers.keeps (same_lists middle.l _ middle.l.words)) answers.runs
-                  λ _ _ _ _ did. did)
-              λ it _ scope (before, _) fetches computes _ is_free suits. rw (cast.runs it) (
-                evaluates_cast it (made_of old.l) _ scope local 0
-                  (is_free, rw before.is_scope.loans λ _ never. absurd never)
-                  before.is_scope.is_within (IsFitFor it local made) middle.l l made cast.convert
-                  cast.mode cast.first cast.second source held (is_further it runs.achieves.extends)
-                  (suits, is_number, λ _ _ in_memory. absurd (cc only (rw in_memory at is_number)))
-                  is_so
-                  (λ known now own settled is_read.
-                    let (of, address, _, moving) = fetches known now own settled is_read in
-                    (of, address, tt, moving))
-                  λ known now asked own contents (typed, converts).
-                    computes known now asked own contents
-                      (typed, cast.is_written asked.0 asked.1.value own converts)))
-
-mod _ (old middle : Reader) (l : Lowerer) (local : ℕ) (home : Home) (from to : Ty)
-    (source : Mir.Operand) (held result : Datum) (found : get_elem? old.homes local ≡ some home)
-    (reads : ReadsOperand old middle source held) where
-  reads_cast_to :
-      (statement : Mir.Statement) {Written : Mir.Ty → (a found : Value) → Type 0}
-      (Casts : Mir.Ty → (a found : Value) → Type 0) (cast : IsCast statement local source Written)
-      → (cast.first ≡ ty_of from) × (cast.second ≡ ty_of to)
-      → ((own : Mir.Ty) (a value : Value)
-          → cast.convert own a ≡ some value
-          → Casts own a value × IsAnyCast own a value)
-      → CastsTo middle.l l home.ty held result (HasSigns (signs_of from to) Casts)
-      → ReadsValue old (with_lowerer middle l) local statement result
-  reads_cast_to _ Casts cast (first, second) casts writes =
-      reads_then reads (reads_lowering middle l writes λ _ _ did. did)
-        λ _ (fit, ready) (there, runs) later.
-          let ((number, same), gives) =
-            later (fit_after runs.achieves fit) runs.achieves.is_ready
-              (there, type_of_home old local home ready found) in
-          (gives.is_there,
-            runs_after ready (reads.keeps, runs) (keeps_itself middle l,
-                runs_straight middle l runs.achieves.is_ready gives.lists gives.runs
-                  λ _ _ _ _ did. did)
-              λ it _ scope (before, _) fetches computes _ is_free suits. rw (cast.runs it) (
-                evaluates_cast_to it (made_of old.l) _ scope local 0
-                  (is_free, rw before.is_scope.loans λ _ never. absurd never)
-                  before.is_scope.is_within (IsFitFor it local result) middle.l l result
-                  (is_further it runs.achieves.extends) suits gives.is_number
-                  (λ _ _ in_memory. absurd (not_in_memory result.ty gives.is_number in_memory))
-                  Casts (signs_of from to) cast.convert cast.mode cast.first cast.second source held
-                  casts (λ signed sign. rw (first, (is_long_type from signed sign).0) refl,
-                    λ signed sign. rw (second, (is_long_type to signed sign).0) refl)
-                  number
-                  (λ known now own settled is_read.
-                    let (of, address, _, moving) = fetches known now own settled is_read in
-                    (of, address, tt, moving))
-                  λ known now asked own (have, (kind, kept)).
-                    computes known now asked own (have, (rw same at kind, kept))))
-
-  abbrev Reads : (Casts : Mir.Ty → (a found : Value) → Type 0) → Mir.Rvalue → Type 1
-  Reads Casts rvalue =
-      CastsTo middle.l l home.ty held result (HasSigns (signs_of from to) Casts)
-      → ReadsValue old (with_lowerer middle l) local (Mir.assign local rvalue) result
-
-  pub reads_long_cast : Reads KeepsBits (Mir.cast (ty_of from) (ty_of to) source)
-  reads_long_cast =
-      reads_cast_to _ KeepsBits (exact local (ty_of from) (ty_of to) source) (refl, refl)
-        λ _ _ _ is. (inl is, inl (inl is))
-
-  pub reads_long_truncation : Reads KeepsBits (Mir.truncating_cast (ty_of from) (ty_of to) source)
-  reads_long_truncation =
-      reads_cast_to _ KeepsBits (truncating local (ty_of from) (ty_of to) source) (refl, refl)
-        λ _ _ _ is. (inr is, inl (inr (inr is)))
-
-  pub reads_long_rounding :
-      (mode : Mir.Mode) → Reads IsAnyCast (Mir.rounding_cast mode (ty_of from) (ty_of to) source)
-  reads_long_rounding mode =
-      reads_cast_to _ IsAnyCast (rounding local (ty_of from) (ty_of to) source mode) (refl, refl)
-        λ _ _ _ is. (inl (inr (inl (mode, is))), inl (inr (inl (mode, is))))
-
-  pub reads_long_saturation : Reads IsAnyCast (Mir.saturating_cast (ty_of from) (ty_of to) source)
-  reads_long_saturation =
-      reads_cast_to _ IsAnyCast (saturating local (ty_of from) (ty_of to) source) (refl, refl)
-        λ _ _ _ is. (inr is, inr is)
-
-pub reads_choice :
-    (old new : Reader) (local : ℕ) (format : Format) (source : Mir.Operand) (held : Datum)
-    → ReadsOperand old new source held
-    → ReadsValue old new local (Mir.assign local (Mir.choose_bits format source)) held
-reads_choice old new local format source held reads = reads_less reads λ _ _ ((there, _), runs).
-    (there,
-      runs_less runs λ it _ scope context fetches _ is_free suits.
-        evaluates_choice it (made_of old.l) _ scope local 0
-          (is_free, rw context.is_scope.loans λ _ never. absurd never) context.is_scope.is_within
-          (IsFitFor it local held) new.l format source held held.ty
-          (suits, λ _ is_so _ _ in_memory. absurd (cc only (rw in_memory at is_so)))
-          λ known now value settled found.
-            let (of, address, _, moving) = fetches known now value settled found in
-            (of, address, tt, moving))
+pub short_constant : (old middle : Reader) (l : Lowerer) (ty : Ty) (low high : ℕ) (result : Datum)
+    → ReadsType old middle ty result.ty
+    → WritesLiteral middle.l l result.ty low result
+    → (is_scalar result.ty.form ≡ false → (result.at ≡ 0xFFFF_FFFF) × (l ≡ middle.l))
+    → low < 2 ^ 64
+    → (¬ (result.ty ≡ two_words))
+      ⊎ IsCompound old.layouts.now ((answers_of old.layouts.now).shape ty)
+    → IsConstant old l (ty_of ty) low high result
+short_constant old middle l ty low high result typed writes blank small other = record {
+  Is = IsShort;
+  makes = record {
+    was_supported = λ is. typed.was_supported (writes.was_supported is);
+    claim = λ is fit.
+        let was = writes.was_supported is in
+        let same = same_reader old middle typed.keeps (was, typed.was_supported was) in
+        let is_type = typed.is_type was in
+        (is_type,
+          rw (← same) (
+            by_test {Goal = MakesConstant middle.l l IsShort low high result}
+              (is_scalar result.ty.form)
+              (λ is_so.
+                makes_scalar low high result middle.l l ((is_type, is_so), small)
+                  (writes.claim is (rw same fit) (is_type, is_so)))
+              λ is_not. rw (blank is_not).1 (
+                makes_blank low high result middle.l (is_not, (blank is_not).0)
+                  λ _ _ known. known.1)));
+  };
+  has_type = λ context is for_x86 sound.
+      let (own, is_own, form) = typed.has_form context (writes.was_supported is) for_x86 sound in
+      (own, is_own, form,
+        elim other [
+          | inl differs ↦ short_unless_pair context.declarations own result.ty form differs
+          | inr (id, found, each) ↦
+              let (named, is_named, describes) = sound.shape ty id found in
+              let same = some-injective own named (sym is_own ∙ rw for_x86 is_named) in
+              λ _ is_long. each _ named for_x86 describes _ (sym same ∙ is_long)
+        ]);
+}

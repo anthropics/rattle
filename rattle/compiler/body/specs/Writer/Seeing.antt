@@ -1,160 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is written with variables that are in scope gives a function that is scoped.
+-- What a caller sees of a `Writer`, and what each call makes of it.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.body.specs.Internal.Placing use HasEntry
-from Rattle.body.specs.Storage use Stored, within
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.specs.Typing use IsInScope, declared_by, in_operand, named_by, on_path
-from Rattle.body.specs.Writer.Labeling use Labeling, Rules
-from Rattle.body.specs.Writer.Writing use View
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Storage use Stored, nothing_stored, stored
+from Rattle.body.specs.Writer.Levels use has_body, levels, with_arm
 from Rattle.body.types use
-    builder-Unfinished as Unfinished, function-Node as Node, handle-Variable as Variable,
-    place-Entry as Entry, place-Step as Step
-from Rattle.types.specs.Checks.Kinds use World
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Quantifiers use All, AllPairs, Any
-from native.List use get_elem?
-from std.List use IsPrefix, List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use some as Some
+    builder-Builder as Builder, builder-Level as Level, builder-Open as Open, function-Node as Node,
+    handle-Extent as Extent, handle-Variable as Variable, place-Place as Place,
+    statement-Statement as Statement
+from RattleLanguage.Options use is_some
+from RattleLemmas.Tests use IsTrue
+from native.List use drop, length, set
+from std.Bool use Bool, false, true
+from std.List use List, [], map, reverse, ◌++◌, ◌∷◌
+from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub IsAmong : List Variable → Variable → Type 0
-IsAmong variables x = Any (λ other. other ≡ x) variables
+pub record Written : Type 0 where
+  -- An open statement holds its place as `Unreachable`.
+  pub statements : List Statement
+  pub flagged : List Place
+  pub body_end : Option ℕ
 
-abbrev pub AreAmong : (some all : List Variable) → Type 0
-AreAmong some all = (x : Variable) → IsAmong some x → IsAmong all x
+unfoldable pub adding : Written → Statement → Written
+adding it statement = record it { statements = it.statements ++ [ statement ] }
 
-abbrev pub KeepsPaths : (old new : List Entry) → Type 0
-KeepsPaths old new =
-    (place : ℕ) (entry : Entry)
-    → get_elem? old place ≡ Some entry
-    → HasEntry new place λ later. (later.root ≡ entry.root) × (later.from ≡ entry.from)
+unfoldable pub ended : Written → Written
+ended it = record it { body_end = Some (length it.statements) }
 
--- Each handle still names what it named.
-pub record Extends (old new : Stored) : Type 0 where
-  pub operands : IsPrefix old.operands new.operands
-  pub variables : IsPrefix old.variables new.variables
-  pub callees : IsPrefix old.callees new.callees
-  pub places : KeepsPaths old.places new.places
+-- One point gets a statement with a body. The length and each other point stay.
+pub record ClosesOne (old new : List Statement) : Type 0 where
+  pub point : ℕ
+  pub statement : Statement
+  pub is_there : point < length old
+  pub has_body : IsTrue (has_body statement)
+  pub sets : new ≡ set old point statement
 
-pub record Agrees (it : Function) (written : Stored) (parameters : ℕ) : Type 0 where
-  pub operands : IsPrefix written.operands it.tables.operands
-  pub variables : IsPrefix written.variables it.tables.variables
-  pub callees : IsPrefix written.callees it.tables.callees
-  pub places : KeepsPaths written.places it.tables.places.entries
-  pub parameter_count : it.parameter_count ≡ parameters
+-- All that has handles in it. No call says what becomes of it, only what still holds of it.
+pub record Raw : Type 0 where
+  pub tables : Stored
+  pub begun : List Open
+  pub arm_starts : List (ℕ × Extent)
 
-abbrev pub index_in : Step → List Variable
-index_in (Step.Element index) = [ index ]
-index_in _ = []
+abbrev pub nothing_raw : Raw
+nothing_raw = record { tables = nothing_stored; begun = []; arm_starts = [] }
 
--- It holds of the function, whatever else is written.
-abbrev pub Stands : View → (parameters : ℕ) → (World → Function → Type 0) → Type 0
-Stands view parameters Holds =
-    (world : World) (it : Function) → Agrees it view.raw.tables parameters → Holds world it
+pub record View : Type 0 where
+  -- The open statements, innermost first.
+  pub opened : List Level
+  pub variables : ℕ
+  pub places : ℕ
+  -- What follows a coroutine's body is being written.
+  pub has_ended : Bool
+  pub written : Written
+  pub raw : Raw
 
--- The variables of each open statement come innermost first. Only a scope has any.
-abbrev pub flattened : List (List Variable) → List Variable
-flattened [] = []
-flattened (first ∷ outer) = first ++ flattened outer
+-- Without what is raw.
+abbrev pub seen : Builder → View
+seen it = record {
+  opened = levels (reverse it.open) it.arm_starts;
+  variables = length it.tables.declarations;
+  places = length it.tables.places.entries;
+  has_ended = is_some it.body_end;
+  written = record {
+    statements = map (λ (node : Node). node.statement) it.tables.nodes;
+    flagged = it.tables.flagged;
+    body_end = it.body_end;
+  };
+  raw = nothing_raw;
+}
 
-abbrev pub scopes_inside : List (List Variable) → List (List Variable)
-scopes_inside [] = []
-scopes_inside (first ∷ outer) = (first ++ flattened outer) ∷ scopes_inside outer
+abbrev pub viewed : Builder → View
+viewed it = record (seen it) {
+  raw = record { tables = stored it.tables; begun = it.open; arm_starts = it.arm_starts };
+}
 
-abbrev pub AreWider : (sooner later : List (List Variable)) → Type 0
-AreWider [] [] = ⊤
-AreWider (first ∷ outer) (more ∷ later) = AreAmong first more × AreWider outer later
-AreWider _ _ = ⊥
+abbrev pub unused : View
+unused = record {
+  opened = [];
+  variables = 0;
+  places = 0;
+  has_ended = false;
+  written = record { statements = []; flagged = []; body_end = None };
+  raw = nothing_raw;
+}
 
-pub record AreNew (parameters : ℕ) (declared variables : List Variable) : Type 0 where
-  pub are_local : All (λ (x : Variable). parameters ≤ x.field-0) variables
-  pub are_fresh : All (λ x. ¬ (IsAmong declared x)) variables
-  pub differ : AllPairs (λ x y. x ≢ y) variables
+mod _ (it : View) where
+  abbrev pub HasVariable : Variable → Type 0
+  HasVariable x = x.field-0 < it.variables
 
-mod _ (world : World) (it : Function) where
-  abbrev pub named_when_begun : Unfinished → List Variable
-  named_when_begun (Unfinished.Branch condition) = in_operand world it condition
-  named_when_begun (Unfinished.Switch place) = on_path world it place
-  named_when_begun (Unfinished.Await its) =
-      its.destination ∷ its.future ∷ within it.tables.variables its.kept.field-0
-  named_when_begun _ = []
+  abbrev pub HasPlace : Place → Type 0
+  HasPlace place = place.field-0 < it.places
 
-  abbrev pub by_scopes : Rules (List Variable)
-  by_scopes = record {
-    Allows = λ in_scope statement. All (IsInScope world it in_scope) (named_by world it statement);
-    inside = λ in_scope statement. declared_by world it statement ++ in_scope;
-    Below = AreAmong;
-    Begins = λ in_scope begun. All (IsInScope world it in_scope) (named_when_begun begun);
-    outermost = [];
+  abbrev pub declaring : View
+  declaring = record it { variables = it.variables + 1; places = it.places + 1 }
+
+  abbrev pub with_places : ℕ → View
+  with_places count = record it { places = count }
+
+  abbrev pub flagging : List Place → View
+  flagging all = record it { written = record it.written { flagged = all } }
+
+  abbrev pub pushing : Statement → View
+  pushing statement = record it { written = adding it.written statement }
+
+  abbrev pub opening : Level → View
+  opening level = record (pushing Statement.Unreachable) { opened = level ∷ it.opened }
+
+  abbrev pub branching : (is_otherwise : Bool) → View
+  branching is = record it { opened = with_arm is it.opened }
+
+  abbrev pub closing : (statements : List Statement) → View
+  closing all = record it {
+    opened = drop 1 it.opened;
+    written = record it.written { statements = all };
   }
 
-  -- No variable is declared twice.
-  pub record DeclaresOnce (nodes : List Node) (declared : List Variable) : Type 0 where
-    pub each : (point : ℕ) (node : Node)
-        → get_elem? nodes point ≡ Some node
-        → let own = declared_by world it node.statement in
-          AreNew it.parameter_count [] own × AreAmong own declared
-    pub apart : (point other : ℕ) (node other_node : Node) (x : Variable)
-        → get_elem? nodes point ≡ Some node
-        → get_elem? nodes other ≡ Some other_node
-        → IsAmong (declared_by world it node.statement) x
-        → IsAmong (declared_by world it other_node.statement) x
-        → point ≡ other
+  abbrev pub ending : View
+  ending = record it { has_ended = true; written = ended it.written }
 
--- The scopes that have ended declared these. The open ones are to declare at least those.
-pub record Scopes : Type 0 where
-  pub parameters : ℕ
-  pub declared : List Variable
-  pub ahead : List (List Variable)
+  -- The later view is this one, but for what is raw.
+  abbrev pub Becomes : (later : View) → Type 0
+  Becomes later = later ≡ record it { raw = later.raw }
 
-pub record IsSeen (view : View) (scopes : Scopes) : Type 0 where
-  pub once :
-      Stands view scopes.parameters
-        λ world it. DeclaresOnce world it view.raw.tables.nodes scopes.declared
-  pub labeled : (later : List (List Variable))
-      → AreWider scopes.ahead later
-      → Stands view scopes.parameters λ world it.
-        Labeling (by_scopes world it) view.raw.tables.nodes view.raw.begun (scopes_inside later)
-
-abbrev pub AreVisible : View → Scopes → (World → Function → List Variable) → Type 0
-AreVisible view scopes named =
-    Stands view scopes.parameters
-      λ world it. All (IsInScope world it (flattened scopes.ahead)) (named world it)
-
-abbrev pub entering : Scopes → Scopes
-entering scopes = record scopes { ahead = [] ∷ scopes.ahead }
-
-abbrev pub before_leaving : Scopes → (own : List Variable) → Scopes
-before_leaving scopes own = record scopes { ahead = own ∷ scopes.ahead }
-
-abbrev pub after_leaving : Scopes → (own : List Variable) → Scopes
-after_leaving scopes own = record scopes { declared = own ++ scopes.declared }
-
-abbrev pub unscoped : (parameters : ℕ) → Scopes
-unscoped parameters = record { parameters = parameters; declared = []; ahead = [] }
-
-abbrev pub KeepsPoints : (old new : View) → Type 0
-KeepsPoints old new =
-    (new.raw.tables.nodes ≡ old.raw.tables.nodes) × (new.raw.begun ≡ old.raw.begun)
-
-abbrev pub StaysSeen : (old new : View) → Type 0
-StaysSeen old new = (scopes : Scopes) → IsSeen old scopes → IsSeen new scopes
-
-abbrev pub IsEntered : (old new : View) → (World → Function → List Variable) → Type 0
-IsEntered old new named =
-    (scopes : Scopes)
-    → IsSeen old scopes
-    → AreVisible old scopes named
-    → IsSeen new (entering scopes)
-
-abbrev pub IsLeft : (old new : View) (own : List Variable) → Type 0
-IsLeft old new own =
-    (scopes : Scopes)
-    → IsSeen old (before_leaving scopes own)
-    → AreNew scopes.parameters scopes.declared own
-    → IsSeen new (after_leaving scopes own)
+  -- Each call but `finish` gives this, so a handle lasts.
+  abbrev pub Grows : (later : View) → Type 0
+  Grows later = (it.variables ≤ later.variables) × (it.places ≤ later.places)

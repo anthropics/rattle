@@ -1,52 +1,93 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/7-function.md, the form that antt cures itself: both recursive calls are handed as values to a helper that picks one, and the count's step is a constructor.
+-- Toy of docs/slow-checks/9-tactics.md: simp over a goal that unfolds to a tree of 2^n calls.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
 
-data L : Type 0 where
-  nil : L
-  cons : ℕ → L → L
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]
 
-abbrev is_zero : ℕ → Bool
-is_zero zero = true
-is_zero (suc n) = false
+abbrev g0 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g0 f x = x
 
--- both recursive calls are handed to the helper as values
-abbrev count : ℕ → L → ℕ
-count acc nil = acc
-count acc (cons x xs) = w (count (suc acc) xs) (count acc xs) (is_zero x)
-  where
-    w : ℕ → ℕ → Bool → ℕ
-    w a b true = a
-    w a b false = b
+abbrev g1 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g1 f x = f (g0 f (f x zero)) (g0 f (suc x))
 
-c8 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) 4
-c8 = refl
+abbrev g2 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g2 f x = f (g1 f (f x zero)) (g1 f (suc x))
 
-c12 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) 6
-c12 = refl
+abbrev g3 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g3 f x = f (g2 f (f x zero)) (g2 f (suc x))
 
-c16 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) 8
-c16 = refl
+abbrev g4 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g4 f x = f (g3 f (f x zero)) (g3 f (suc x))
 
-c24 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) 12
-c24 = refl
+abbrev g5 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g5 f x = f (g4 f (f x zero)) (g4 f (suc x))
 
--- the count begun at a variable
-o8 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) (suc (suc (suc (suc (a)))))
-o8 a = refl
+abbrev g6 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g6 f x = f (g5 f (f x zero)) (g5 f (suc x))
 
-o12 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) (suc (suc (suc (suc (suc (suc (a)))))))
-o12 a = refl
+abbrev g7 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g7 f x = f (g6 f (f x zero)) (g6 f (suc x))
 
-o16 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (a)))))))))
-o16 a = refl
+abbrev g8 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g8 f x = f (g7 f (f x zero)) (g7 f (suc x))
 
-o24 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (a)))))))))))))
-o24 a = refl
+abbrev g9 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g9 f x = f (g8 f (f x zero)) (g8 f (suc x))
+
+abbrev g10 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g10 f x = f (g9 f (f x zero)) (g9 f (suc x))
+
+abbrev g11 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g11 f x = f (g10 f (f x zero)) (g10 f (suc x))
+
+abbrev g12 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g12 f x = f (g11 f (f x zero)) (g11 f (suc x))
+
+abbrev g13 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g13 f x = f (g12 f (f x zero)) (g12 f (suc x))
+
+abbrev g14 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g14 f x = f (g13 f (f x zero)) (g13 f (suc x))
+
+abbrev g15 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g15 f x = f (g14 f (f x zero)) (g14 f (suc x))
+
+abbrev g16 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g16 f x = f (g15 f (f x zero)) (g15 f (suc x))
+
+abbrev g17 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+g17 f x = f (g16 f (f x zero)) (g16 f (suc x))
+
+simp8 : (f : ℕ → ℕ → ℕ) (h : ℕ → ℕ) (e : (y : ℕ) → h y ≡ y) (x y : ℕ) → f (g8 f x) (h y) ≡ f (g8 f x) y
+simp8 f h e x y = simp e
+
+simp12 : (f : ℕ → ℕ → ℕ) (h : ℕ → ℕ) (e : (y : ℕ) → h y ≡ y) (x y : ℕ) → f (g12 f x) (h y) ≡ f (g12 f x) y
+simp12 f h e x y = simp e
+
+simp17 : (f : ℕ → ℕ → ℕ) (h : ℕ → ℕ) (e : (y : ℕ) → h y ≡ y) (x y : ℕ) → f (g17 f x) (h y) ≡ f (g17 f x) y
+simp17 f h e x y = simp e
+
+in_clause12 : (f : ℕ → ℕ → ℕ) (h : ℕ → ℕ) (e : (y : ℕ) → h y ≡ y) (x y n : ℕ) → f (g12 f x) (h y) ≡ f (g12 f x) y
+in_clause12 f h e x y zero = simp e
+in_clause12 f h e x y (suc n) = simp12 f h e x y
+
+over_variable : (f : ℕ → ℕ → ℕ) (h : ℕ → ℕ) (e : (y : ℕ) → h y ≡ y) (big y : ℕ) → f big (h y) ≡ f big y
+over_variable f h e big y = simp e
+
+by_lemma17 : (f : ℕ → ℕ → ℕ) (h : ℕ → ℕ) (e : (y : ℕ) → h y ≡ y) (x y : ℕ) → f (g17 f x) (h y) ≡ f (g17 f x) y
+by_lemma17 f h e x y = over_variable f h e (g17 f x) y
+
+by_hand17 : (f : ℕ → ℕ → ℕ) (h : ℕ → ℕ) (e : (y : ℕ) → h y ≡ y) (x y : ℕ) → f (g17 f x) (h y) ≡ f (g17 f x) y
+by_hand17 f h e x y = λ i. f (g17 f x) (e y i)
+
+shut17 : (ℕ → ℕ → ℕ) → ℕ → ℕ
+shut17 f x = g17 f x
+
+simp_shut17 : (f : ℕ → ℕ → ℕ) (h : ℕ → ℕ) (e : (y : ℕ) → h y ≡ y) (x y : ℕ) → f (shut17 f x) (h y) ≡ f (shut17 f x) y
+simp_shut17 f h e x y = simp e

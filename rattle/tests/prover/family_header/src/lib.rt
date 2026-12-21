@@ -1,22 +1,27 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A bound on a generic associated type may use the witness of an earlier one.
+load("//bazel:logic.bzl", "logic_test")
 
-pub trait Source {
-    type Item;
-}
+_CORE = ["//library/core:core_files"]
 
-pub struct Wrap<T: Source>(T);
-
-pub trait Holds<T> {
-    fn count() -> u64;
-}
-
-pub trait Family {
-    type Of<'a>: Source<Item = u8> + Holds<Wrap<Self::Of<'a>>>;
-}
-
-pub fn one() -> u64 {
-    1
-}
+[
+    logic_test(
+        name = name + "_test",
+        size = size,
+        compiler = "//bazel:rattle",
+        data = data + ["//tests/prover:steps.sh"],
+        program = name + ".sh",
+    )
+    for name, size, data in [
+        ("bounds", "medium", _CORE),
+        ("builds", "medium", []),
+        ("cuts", "large", []),
+        ("damaged", "medium", []),
+        ("inputs", "medium", []),
+        ("layers", "medium", []),
+        ("shared", "medium", _CORE),
+        ("stale", "medium", []),
+        ("trial", "medium", []),
+    ]
+]

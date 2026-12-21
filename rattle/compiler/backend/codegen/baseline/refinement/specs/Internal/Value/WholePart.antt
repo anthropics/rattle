@@ -1,15 +1,19 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The integer that a float is cut to.
+-- An integer's words of 64 bits, and the types that take two.
 
-from RattleIeee.Convert use to_signed
-from RattleIeee.Float use Float, is_nan
+from Prim.Native.Nat use ℕ, ◌^◌
+use Rattle.x64_refinement.specs.Internal.Value.Digits
 from RattleIntegers.Integer use ℤ
-from std.Bool use false
-from std.Path use ◌≡◌
+from RattleLanguage.Syntax use IntTy, i128, u128
+from std.Bool use Bool, cond
 
--- The float isn't a NaN, and this is its whole part.
-pub record HasWholePart (x : Float) (n : ℤ) : Type 0 where
-  pub is_number : is_nan x ≡ false
-  pub is : to_signed 65 x ≡ n
+abbrev pub word : ℤ → (index : ℕ) → ℕ
+word = Digits.word (2 ^ 64)
+
+abbrev pub above : ℤ → (count : ℕ) → ℤ
+above = Digits.above (2 ^ 64)
+
+abbrev pub long : (signed : Bool) → IntTy
+long signed = cond signed i128 u128

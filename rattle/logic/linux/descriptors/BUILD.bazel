@@ -1,15 +1,18 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:antt.bzl", "antt_library")
-
-antt_library(
-    name = "descriptors",
-    deps = [
-        "//logic/guarantees",
-        "//logic/semantics/denotation",
-        "//logic/semantics/integers",
-        "//logic/semantics/language",
-        "//logic/semantics/machine",
-    ],
-)
+{
+  "name": "RattleLinuxDescriptors",
+  "mounts": {
+    "RattleDenotation": "../../semantics/denotation",
+    "RattleGuarantees": "../../guarantees",
+    "RattleIntegers": "../../semantics/integers",
+    "RattleLanguage": "../../semantics/language",
+    "RattleMachine": "../../semantics/machine",
+    "native": "../../../antt/lib/native",
+    "std": "../../../antt/lib",
+    "text": "../../../antt/lib/native-text"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

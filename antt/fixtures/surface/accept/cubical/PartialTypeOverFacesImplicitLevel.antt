@@ -1,46 +1,46 @@
 -- expect: accept
+-- nf: loopP
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The codomain of a partial type over a disjunction, `[k = 0 ∨ k = 1] → T`, is a TYPE under a
--- cofibration with two branches: it is elaborated once under each face, and one face's term is kept
--- if it serves in every face — is a type there, of the same sort, converting to that face's own
--- term (docs/elaborator s4, the context paragraph's "As built").
--- When T takes an implicit argument, each face's elaboration introduces its own
--- metavariables for it — for an implicit LEVEL, its own level metavariable, each solved to the
--- same level — so the sorts compared across the faces must be read through those solutions (the
--- kernel's sort of the term it will see), or two spellings of `Type 0` look different. Each
--- definition below has such a codomain: `Id a` with its level and type implicit (at level 0 and at
--- the declaration's ℓ), and the V line `ua e k`, whose faces really differ as values (A at k = 0,
--- B at k = 1) but are one term.
--- (Guards against a refusal with "this type
--- comes out differently under the different faces … (`Id {0} A a → A` versus `Id {0} A a → A`)".)
+-- A path constructor used bare or under-applied against an extension type (or, with two or more dimensions, lines) is
+-- η-expanded over the missing dimensions — and, under a function type, the missing fields first
+-- (docs/surface-syntax.md §2.2 "Constructors may be used unapplied"; docs/elaborator/s4 §4.5):
+-- `loop` at `Path S¹ base base` is `λ i. loop i`, `surf` at the square's type binds both
+-- dimensions at once, `surf i` at a path type binds the one that is missing, `eq a b` at
+-- `R a b → Path …` binds the field and then the dimension. The boundary of the λ it becomes is
+-- checked where a written λ's is: by the elaborator against each face, then by the kernel.
 abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev Fib {ℓ} : (A B : Type ℓ) (f : A → B) (b : B) → Type ℓ
-Fib A B f b = (a : A) × Path B (f a) b
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
 
-abbrev Contr {ℓ} : (C : Type ℓ) → Type ℓ
-Contr C = (c : C) × ((x : C) → Path C x c)
+abbrev loopP : Path S¹ base base
+loopP = loop
 
-abbrev Eqv {ℓ} : (A B : Type ℓ) → Type ℓ
-Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
+data T² : Type 0 where
+  pt : T²
+  p : (i : 𝕀) → T² [ i = 0 ↦ pt | i = 1 ↦ pt ]
+  q : (j : 𝕀) → T² [ j = 0 ↦ pt | j = 1 ↦ pt ]
+  surf : (i j : 𝕀) → T² [ i = 0 ↦ q j | i = 1 ↦ q j | j = 0 ↦ p i | j = 1 ↦ p i ]
 
--- the line of types univalence needs; its level and end types are implicit, as in lib/Univalence
-abbrev ua {ℓ} : {A B : Type ℓ} → Eqv A B → 𝕀 → Type ℓ
-ua {A = A} {B = B} e i = V i A B e
+abbrev square : (i j : 𝕀) → T² [ i = 0 ↦ q j | i = 1 ↦ q j | j = 0 ↦ p i | j = 1 ↦ p i ]
+square = surf
 
+abbrev lines : (i j : 𝕀) → T²
+lines = surf
 
-abbrev Id {ℓ} : {X : Type ℓ} → X → Type ℓ
-Id {X = X} x = X
+abbrev row : (i : 𝕀) → Path T² (p i) (p i)
+row i = surf i
 
-abbrev constOverFaces : (A : Type 0) (a : A) (k : 𝕀) → [ k = 0 ∨ k = 1 ] → Id a → A
-constOverFaces A a k = [ k = 0 ↦ λ v. v | k = 1 ↦ λ v. v ]
+data Quot (A : Type 0) (R : A → A → Type 0) : Type 0 where
+  cls : A → Quot A R
+  eq : (a b : A) → R a b → (i : 𝕀) → Quot A R [ i = 0 ↦ cls a | i = 1 ↦ cls b ]
 
--- under k = 0 the V line is A and `e.0` takes it to B; under k = 1 it is B already
-abbrev unglueEnds : (A B : Type 0) (e : Eqv A B) (k : 𝕀) → [ k = 0 ∨ k = 1 ] → ua e k → B
-unglueEnds A B e k = [ k = 0 ↦ λ v. e.0 v | k = 1 ↦ λ v. v ]
+abbrev eqP : (A : Type 0) (R : A → A → Type 0) (a b : A) → R a b → Path (Quot A R) (cls a) (cls b)
+eqP A R a b = eq a b
 
--- at the declaration's own level, the metavariables are solved to the parameter ℓ
-abbrev constOverFacesPoly {ℓ} : (A : Type ℓ) (a : A) (k : 𝕀) → [ k = 0 ∨ k = 1 ] → Id a → A
-constOverFacesPoly A a k = [ k = 0 ↦ λ v. v | k = 1 ↦ λ v. v ]
+-- the η-expansion is the written λ, judgmentally
+abbrev same : Path (Path S¹ base base) loopP (λ i. loop i)
+same = λ _. loopP

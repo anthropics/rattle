@@ -1,173 +1,145 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Yury Kudryashov
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about `extend_from` in an order topology.
+-- # Maximum/minimum on the closure of a set
+--
+-- In this file we prove several versions of the following statement: if `f : X → Y` has a (local or
+-- not) maximum (or minimum) on a set `s` at a point `a` and is continuous on the closure of `s`,
+-- then `f` has an extremum of the same type on the closure of `s` at `a`.
 
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Order.Filter.Tendsto.Tendsto
-from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Filter.Extr use
+    IsExtrFilterᵖ, IsExtrOn, IsExtrOnᵖ, IsMaxFilterᵖ, IsMaxOn, IsMaxOnᵖ, IsMinFilterᵖ, IsMinOn,
+    IsMinOnᵖ
+use mathlib.Order.Filter.Extr.IsMinFilter
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, by_em, dec, logic, or_elim, subst, sym, ∅, ∥∥₁_mere, ≡_mere, ◌<◌,
-    ◌≡◌, ◌≤ᵖ◌
+    Coded, El-coded, El-encodes, El-mere, dec, in_left, in_right, obtain, out_and, Π_coded,
+    Π_encodes, Ω_coded, ◌∈ᵖ◌, ◌∩◌, ◌≤ᵖ◌, ◌⬝◌
 from mathlib.Prelude.Basic use
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, DenselyOrdered,
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Le-le-refl, LinearOrder,
-    LinearOrder-to_partial_order, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, SemilatticeSup-to_partial_order,
-    Set-complete_atomic_boolean_algebra, Set-has_empty_collection, Set-has_membership,
-    distrib_lattice_of_linear_order, le_of_lt, lt-or-gt_of_ne, lt_self_iff_false, ne_of_lt, ◌⊆◌
+    ConditionallyCompletePartialOrderSup-to_partial_order, OrderDual, OrderDual-preorder,
+    PartialOrder-to_preorder, Preorder, Preorder-to_le, Set, Set-complete_atomic_boolean_algebra,
+    Set-has_inter, Set-has_membership, le_trans, set_of
 from mathlib.Prelude.Topology use
-    ContinuousOn, ContinuousWithinAtᵖ, OrderTopology, OrderTopology-to_order_closed_topology,
-    T2Space, Tendsto, TopologicalSpace, closed_ici_topology, closed_iic_topology,
-    nhds_within-Ioo-eq-nhds_gt, nhds_within-Ioo-eq-nhds_lt, nhds_within_mono, 𝓝<◌, 𝓝>◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.Topology.ExtendFrom use extend_from, extend_from-eq
-from mathlib.Topology.Order.DenselyOrdered use closure-Ioo, closure-u_ioo
-from mathlib.Topology.Separation.Regular use RegularSpace
-from std.Logic use ◌≢◌
-pub mod ContinuousOn where
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use empty, singleton
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use «unfold»
-  pub from mathlib.Topology.ExtendFrom.ContinuousOn use extend_from
+    ContinuousOn, Eventuallyᵖ, OrderClosedTopology, OrderDual-order_closed_topology,
+    TopologicalSpace, closure, subset-closure
+from mathlib.Topology.ClusterPt use mem-closure_iff_nhds_within-NeBot
+use mathlib.Topology.Defs.Filter.ContinuousOn
+use mathlib.Topology.Neighborhoods.IsOpen
+from mathlib.Topology.NhdsWithin use mem-nhds_within, nhds_within-inter_of_mem, nhds_within-le-nhds
+from mathlib.Topology.Order.LocalExtr use
+    IsLocalExtrOn, IsLocalExtrOnᵖ, IsLocalMaxOn, IsLocalMaxOnᵖ, IsLocalMinOn, IsLocalMinOnᵖ
+mod ContinuousWithinAt where
+  pub from mathlib.Topology.ContinuousOn.ContinuousWithinAt use const, mono
+  pub from mathlib.Topology.Order.OrderClosed.ContinuousWithinAt use closure-le
+pub mod IsExtrOn where
+  pub from mathlib.Order.Filter.Extr.IsExtrOn use «elim»
+pub mod IsLocalExtrOn where
+  pub from mathlib.Topology.Order.LocalExtr.IsLocalExtrOn use «elim»
+pub mod IsMaxOn where
+  pub from mathlib.Order.Filter.Extr.IsMaxOn use iff
+pub mod IsMinOn where
+  pub from mathlib.Order.Filter.Extr.IsMinOn use dual
+mod OrderDual where
+  pub from mathlib.Order.OrderDual.OrderDual use preorder
+  pub from mathlib.Topology.Order.OrderClosed.OrderDual use order_closed_topology
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use to_dual
 
 mod Set where
-  pub from mathlib.Order.Interval.Set.Basic.Set use
-      Icc_self, eq_endpoints_or-mem-Ioo_of_mem-Icc, eq_left_or-mem-Ioo_of_mem-Ico,
-      eq_right_or-mem-Ioo_of_mem-Ioc, left_mem-Icc, right_mem-Icc
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioo
-  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use
-      left_mem-u_icc, right_mem-u_icc, u_icc_of_gt, u_icc_of_le, u_icc_of_lt, u_ioo, u_ioo_of_gt,
-      u_ioo_of_le, u_ioo_of_lt
-
-  pub mod Ico where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ico use eq-empty, subset-Icc_self
-
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use eq-empty, subset-Icc_self
-
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use eq-empty, subset-Iio_self, subset-Ioi_self
+  pub from mathlib.Data.Set.Basic.Set use inter-subset_right
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
 mod Root where
-  pub from mathlib.Topology.ExtendFrom use extend_from
+  pub from mathlib.Prelude.Topology use closure
 
-pub mod ContinuousOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃oα : LinearOrder α⦄ ⦃doα : DenselyOrdered α⦄ ⦃otα : OrderTopology α⦄
-      ⦃tβ : TopologicalSpace β⦄ ⦃regβ : RegularSpace β⦄ where
-    pub Icc-extend_from-Ioo :
-        {f : α → β} {a b : α} {la lb : β} (hf : ContinuousOn f (Set.Ioo a b))
-        (ha : Tendsto f (𝓝> a) (𝓝 la)) (hb : Tendsto f (𝓝< b) (𝓝 lb))
-        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Icc a b)
-    unfolding ContinuousWithinAtᵖ ◌≤ᵖ◌
-    Icc-extend_from-Ioo {f} {a} {b} {la} {lb} hf ha hb =
-        by_em (a ≡ b) (λ h. rw (h, Set.Icc_self b) (singleton _ b))
-          λ n.
-            extend_from
-              (subst (λ S. Set.Icc a b ⊆ S) (sym (closure-Ioo n))
-                (dec (Set.Subset.fold λ x hx. hx)))
-              λ x hx.
-                or_elim (Set.eq_endpoints_or-mem-Ioo_of_mem-Icc hx)
-                  (λ e. ∣ (la,
-                    rw e (Tendsto.mono_left ha (nhds_within_mono a Set.Ioo.subset-Ioi_self))) ∣₁)
-                  λ o.
-                    or_elim o
-                      (λ e. ∣ (lb,
-                        rw e
-                          (Tendsto.mono_left hb (nhds_within_mono b Set.Ioo.subset-Iio_self))) ∣₁)
-                      λ h. ∣ (f x, ContinuousOn.unfold hf x h) ∣₁
+pub mod IsMaxOn where
+  pub closure {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃oY : Preorder Y⦄ ⦃octY : OrderClosedTopology Y⦄ {f : X → Y}
+      {s : Set X} {a : X} (h : IsMaxOn f s a) (hc : ContinuousOn f (Root.closure s))
+      → IsMaxOn f (Root.closure s) a
+  closure h hc = iff.1 λ x hx.
+      ContinuousWithinAt.closure-le hx
+        (ContinuousWithinAt.mono (ContinuousOn.unfold hc x hx) subset-closure)
+        ContinuousWithinAt.const (iff.0 h)
 
-    pub u_icc-extend_from-u_ioo :
-        {f : α → β} {a b : α} {la lb : β} (hf : ContinuousOn f (Set.u_ioo a b))
-        (ha : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ a) (𝓝 la))
-        (hb : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ b) (𝓝 lb))
-        → ContinuousOn (Root.extend_from (Set.u_ioo a b) f) ⟦⟦ a ， b ⟧⟧
-    u_icc-extend_from-u_ioo {f} {a} {b} hf ha hb =
-        by_em (a ≡ b)
-          (λ hab.
-            rw (hab, Set.u_ioo_of_le (Std.le_refl b),
-                Set.Ioo.eq-empty (simp (lt_self_iff_false, logic) tt),
-                Set.u_icc_of_le (Std.le_refl b), Set.Icc_self)
-              (singleton (Root.extend_from ∅ f) b))
-          λ hab.
-            or_elim (lt-or-gt_of_ne hab)
-              (λ hab'.
-                rw (Set.u_ioo_of_lt hab', Set.u_icc_of_lt hab')
-                  (Icc-extend_from-Ioo (rw (Set.u_ioo_of_lt hab') at hf)
-                    (simp (Set.u_ioo_of_lt hab', nhds_within-Ioo-eq-nhds_gt hab') at ha)
-                    (rw (Set.u_ioo_of_lt hab', nhds_within-Ioo-eq-nhds_lt hab') at hb)))
-              λ hba'.
-                rw (Set.u_ioo_of_gt hba', Set.u_icc_of_gt hba')
-                  (Icc-extend_from-Ioo (rw (Set.u_ioo_of_gt hba') at hf)
-                    (simp (Set.u_ioo_of_gt hba', nhds_within-Ioo-eq-nhds_gt hba') at hb)
-                    (rw (Set.u_ioo_of_gt hba', nhds_within-Ioo-eq-nhds_lt hba') at ha))
+pub mod IsMinOn where
+  pub closure {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃oY : Preorder Y⦄ ⦃octY : OrderClosedTopology Y⦄ {f : X → Y}
+      {s : Set X} {a : X} (h : IsMinOn f s a) (hc : ContinuousOn f (Root.closure s))
+      → IsMinOn f (Root.closure s) a
+  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual.to_dual
+      ◌≤ᵖ◌
+  closure {Y} ⦃oY⦄ h hc =
+      unfold OrderDual Set in
+      IsMaxOn.closure ⦃oY = OrderDual.preorder Y ⦃oα = oY⦄⦄
+        ⦃octY = OrderDual.order_closed_topology ⦃oα = oY⦄⦄ (dual ⦃oβ = oY⦄ h) hc
 
-    pub Ico-extend_from-Ioo :
-        {f : α → β} {a b : α} {la : β} (hf : ContinuousOn f (Set.Ioo a b))
-        (ha : Tendsto f (𝓝> a) (𝓝 la))
-        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Ico a b)
-    unfolding ContinuousWithinAtᵖ
-    Ico-extend_from-Ioo {f} {a} {b} {la} hf ha =
-        by_em (a < b)
-          (λ h.
-            extend_from
-              (subst (λ S. Set.Ico a b ⊆ S) (sym (closure-Ioo (ne_of_lt h)))
-                Set.Ico.subset-Icc_self)
-              λ x hx.
-                or_elim (Set.eq_left_or-mem-Ioo_of_mem-Ico hx)
-                  (λ e. ∣ (la, rw (e, nhds_within-Ioo-eq-nhds_gt h) ha) ∣₁)
-                  λ h2. ∣ (f x, ContinuousOn.unfold hf x h2) ∣₁)
-          λ n. rw (Set.Ico.eq-empty n) (empty _)
+pub mod IsExtrOn where
+  pub closure {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃oY : Preorder Y⦄ ⦃octY : OrderClosedTopology Y⦄ {f : X → Y}
+      {s : Set X} {a : X} (h : IsExtrOn f s a) (hc : ContinuousOn f (Root.closure s))
+      → IsExtrOn f (Root.closure s) a
+  unfolding IsExtrFilterᵖ IsExtrOnᵖ IsMaxOnᵖ IsMinOnᵖ
+  closure h hc =
+      IsExtrOn.elim h (λ h. in_left (IsMinOn.closure h hc)) λ h. in_right (IsMaxOn.closure h hc)
 
-    pub Ioc-extend_from-Ioo :
-        {f : α → β} {a b : α} {lb : β} (hf : ContinuousOn f (Set.Ioo a b))
-        (hb : Tendsto f (𝓝< b) (𝓝 lb))
-        → ContinuousOn (Root.extend_from (Set.Ioo a b) f) (Set.Ioc a b)
-    unfolding ContinuousWithinAtᵖ
-    Ioc-extend_from-Ioo {f} {a} {b} {lb} hf hb =
-        by_em (a < b)
-          (λ h.
-            extend_from
-              (subst (λ S. Set.Ioc a b ⊆ S) (sym (closure-Ioo (ne_of_lt h)))
-                Set.Ioc.subset-Icc_self)
-              λ x hx.
-                or_elim (Set.eq_right_or-mem-Ioo_of_mem-Ioc hx)
-                  (λ e. ∣ (lb, rw (e, nhds_within-Ioo-eq-nhds_lt h) hb) ∣₁)
-                  λ h2. ∣ (f x, ContinuousOn.unfold hf x h2) ∣₁)
-          λ n. rw (Set.Ioc.eq-empty n) (empty _)
+pub mod IsLocalMaxOn where
+  pub closure {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃oY : Preorder Y⦄ ⦃octY : OrderClosedTopology Y⦄ {f : X → Y}
+      {s : Set X} {a : X} (h : IsLocalMaxOn f s a) (hc : ContinuousOn f (Root.closure s))
+      → IsLocalMaxOn f (Root.closure s) a
+  unfolding Eventuallyᵖ IsLocalMaxOnᵖ IsMaxFilterᵖ Set Set.Subsetᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+  closure {X} {f} {s} {a} h hc =
+      obtain ((mem-nhds_within {t = set_of λ x. f x ≤ᵖ f a} {a = a} {s = s}).0 h)
+        λ U (Uo, (aU, hU)).
+          (mem-nhds_within {t = set_of λ x. f x ≤ᵖ f a} {a = a} {s = Root.closure s}).1 (
+            ∣ (U, (Uo, (aU,
+              Set.Subset.fold {s₁ = U ∩ Root.closure s} {s₂ = set_of λ x. f x ≤ᵖ f a} λ (x : X) a'.
+                let (hxU, hxs) = out_and a' in
+                ContinuousWithinAt.closure-le {g = λ _. f a}
+                  (mem-closure_iff_nhds_within-NeBot.1 (
+                    rw
+                      (nhds_within-inter_of_mem
+                        (nhds_within-le-nhds {a = x} {s = s} ⬝ U ⬝ IsOpen.mem-nhds {x = x} Uo hxU))
+                      (mem-closure_iff_nhds_within-NeBot.0 hxs)))
+                  (ContinuousWithinAt.mono {s = U ∩ s} (ContinuousOn.unfold hc x hxs) (
+                    le_trans {a = U ∩ s} {b = s} {c = Root.closure s}
+                      (Set.inter-subset_right {s = U} {t = s}) (subset-closure {s = s})))
+                  ContinuousWithinAt.const (dec hU)))) ∣₁)
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-    ⦃oα : LinearOrder α⦄ ⦃doα : DenselyOrdered α⦄ ⦃otα : OrderTopology α⦄ ⦃tβ : TopologicalSpace β⦄
-    ⦃t2β : T2Space β⦄ {f : α → β} {a b : α} where
-  pub eq-lim_at_left_extend_from-Ioo :
-      {la : β} (hab : a < b) (ha : Tendsto f (𝓝> a) (𝓝 la)) → extend_from (Set.Ioo a b) f a ≡ la
-  eq-lim_at_left_extend_from-Ioo hab ha =
-      extend_from-eq (rw (closure-Ioo (ne_of_lt hab)) (Set.left_mem-Icc.1 (le_of_lt hab)))
-        (rw (nhds_within-Ioo-eq-nhds_gt hab) ha)
+pub mod IsLocalMinOn where
+  pub closure {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃oY : Preorder Y⦄ ⦃octY : OrderClosedTopology Y⦄ {f : X → Y}
+      {s : Set X} {a : X} (h : IsLocalMinOn f s a) (hc : ContinuousOn f (Root.closure s))
+      → IsLocalMinOn f (Root.closure s) a
+  unfolding DFunLike.coe Equiv.refl IsLocalMaxOnᵖ IsLocalMinOnᵖ IsMaxFilterᵖ IsMinFilterᵖ
+      OrderDual.to_dual ◌≤ᵖ◌
+  closure {Y} ⦃oY⦄ h hc =
+      unfold OrderDual Set in
+      IsLocalMaxOn.closure ⦃oY = OrderDual.preorder Y ⦃oα = oY⦄⦄
+        ⦃octY = OrderDual.order_closed_topology ⦃oα = oY⦄⦄ (IsMinFilter.dual ⦃oβ = oY⦄ h) hc
 
-  pub eq-lim_at_right_extend_from-Ioo :
-      {lb : β} (hab : a < b) (hb : Tendsto f (𝓝< b) (𝓝 lb)) → extend_from (Set.Ioo a b) f b ≡ lb
-  eq-lim_at_right_extend_from-Ioo hab hb =
-      extend_from-eq (rw (closure-Ioo (ne_of_lt hab)) (Set.right_mem-Icc.1 (le_of_lt hab)))
-        (rw (nhds_within-Ioo-eq-nhds_lt hab) hb)
-
-  pub eq-lim_at_left_extend_from-u_ioo :
-      {la : β} (hab : a ≢ b) (ha : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ a) (𝓝 la))
-      → extend_from (Set.u_ioo a b) f a ≡ la
-  eq-lim_at_left_extend_from-u_ioo hab ha =
-      search (extend_from-eq, closure-u_ioo, Set.left_mem-u_icc)
-
-  pub eq-lim_at_right_extend_from-u_ioo :
-      {lb : β} (hab : a ≢ b) (hb : Tendsto f (𝓝⟨ Set.u_ioo a b ⟩ b) (𝓝 lb))
-      → extend_from (Set.u_ioo a b) f b ≡ lb
-  eq-lim_at_right_extend_from-u_ioo hab hb =
-      search (extend_from-eq, closure-u_ioo, Set.right_mem-u_icc)
+pub mod IsLocalExtrOn where
+  pub closure {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃oY : Preorder Y⦄ ⦃octY : OrderClosedTopology Y⦄ {f : X → Y}
+      {s : Set X} {a : X} (h : IsLocalExtrOn f s a) (hc : ContinuousOn f (Root.closure s))
+      → IsLocalExtrOn f (Root.closure s) a
+  unfolding IsExtrFilterᵖ IsLocalExtrOnᵖ IsLocalMaxOnᵖ IsLocalMinOnᵖ
+  closure h hc =
+      IsLocalExtrOn.elim h (λ h. in_left (IsLocalMinOn.closure h hc))
+        λ h. in_right (IsLocalMaxOn.closure h hc)

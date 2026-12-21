@@ -1,230 +1,245 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A statement that calls.
+-- Values that aren't too large for the way in which they travel.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.types use Operand as Word
-from Rattle.mir.specs.Meaning use operand_of
-from Rattle.mir.types use rvalue-Operand as Operand
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.layout.specs.Internal.Functions use IsCurrent, answers_of
+from Rattle.layout.specs.Internal.Lookups use scalar_extent
+from Rattle.layout.specs.Lemmas.Ids use current_scalar, shape_is_current
+from Rattle.layout.specs.Types.Layouts use Layouts
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.layout.types use layouts-Kind as Kind
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.types use
+    rvalue-Operand as Operand, ty-Format as Format, ty-IntTy as IntTy, ty-Ty as Ty
 from Rattle.o3_graph.types use Graph, Target
-from Rattle.o3_interface.specs.Compiled use plan_of
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Builtins.Generic.Callees use named_by_descriptor
-from Rattle.o3_rules.specs.Lemmas.Calls.Entries use c_callee_pointer, generic_signature
-from Rattle.o3_rules.specs.Lemmas.Calls.Invoking use call_rule, named_at_once
-from Rattle.o3_rules.specs.Lemmas.Calls.Naming use
-    HasWord, IsPointer, IsSite, Names, names_c_pointer, names_site, pointer_lasts, site_lasts
-from Rattle.o3_rules.specs.Lemmas.Open.Lending use closed_is_apart
-from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_rules.specs.Lemmas.Within use finds_less
-from Rattle.o3_tracking.specs.Activation use setting as setting_of
-from Rattle.o3_tracking.specs.Admitting use Admits
-from Rattle.o3_tracking.specs.Known use Known, Run, Scope, this
-from Rattle.o3_tracking.specs.Within use Lasts
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.to_mid.specs.Internal.Asking use AsksMore
-from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
-from Rattle.to_mid.specs.Internal.Builtins.Finding use FindsDescriptor, FindsSite, ReadsPointer
+from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86
+from Rattle.o3_rules.specs.Lemmas.Calls.Handing use in_program
+from Rattle.o3_rules.specs.Lemmas.Calls.Passings use type_passing
+from Rattle.o3_rules.specs.Lemmas.Calls.Readying use result_size
+from Rattle.o3_rules.specs.Lemmas.Values.Operands use found_or
+from Rattle.o3_tracking.specs.Arguments use direct_for, direct_result_for, indirect_for
+from Rattle.o3_tracking.specs.Known use Run, types
+from Rattle.to_mid.specs.Internal.Calls use by_size_at, direct_at, direct_result_at, indirect_at
 from Rattle.to_mid.specs.Internal.Calls.Invoking use
-    CallsClosed, Completing, FinishesCall, IsByTypes, IsWay, PassesFirst, PointsTo
-from Rattle.to_mid.specs.Internal.Slots use IsReady, setting
-from Rattle.to_mid.specs.Internal.Statements use Achieves, Fits, LowersStatement, scope_of
-from Rattle.to_mid.specs.Lemmas.Building.Acting use is_early
-from Rattle.to_mid.specs.Lemmas.Building.Asking use asks_both, same_slots
-from Rattle.to_mid.specs.Lemmas.Building.Sequencing use conclude, emitting, ◌▸◌
-from Rattle.to_mid.specs.Lemmas.Calls.Completing use IsSigned, completes
-from Rattle.to_mid.specs.Lemmas.Calls.Handing use conclude_within, no_code
-from Rattle.to_mid.specs.Lemmas.Moving.Freeing use is_free
-from Rattle.to_mid.types use call-arguments-Arguments as Arguments, function-Lowering as Lowering
-from Rattle.x64_backend.specs.Emits use HasSignatures
-from Rattle.x64_refinement.specs.Convention use Signature
-from Rattle.x64_refinement.specs.Internal.Frame use Plan
-from RattleDenotation.Expressions use read, read_callee, read_known
-from RattleDenotation.Intrinsics use as_c_callee
-from RattleFunction.Processor use Routine, function
-from RattleLanguage.Options use traverse
+    AllSuit, CanTake, IsPassedTo, Suits, SuitsOperand, SuitsResult, size_of_type
+from Rattle.to_mid.specs.Internal.Operands use HasShape
+from Rattle.to_mid.specs.Internal.Slots use shape_size
+from Rattle.to_mid.specs.Internal.Statements use Fits
+from Rattle.to_mid.specs.Lemmas.Building.Lists use drop_one
+from Rattle.to_mid.specs.Lemmas.Values.Slots use same_type
+from Rattle.to_mid.types use function-Lowering as Lowering, value-Value as Held
+from Rattle.x64_backend.specs.Meaning use passing_from
+from Rattle.x64_backend.types use signature-Passing as Written-Passing
+from Rattle.x64_refinement.specs.Convention use
+    Passing, passing_by_size, returning_by_size, type_size
+from Rattle.x64_refinement.specs.Lemmas.Layouts use shape-ty_of
+from RattleDenotation.Context use concrete
+from RattleLanguage.Options use bind
 from RattleLanguage.Proofs.Options use bind_found
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Callee, Provenance, Value, to_c_function, to_function
-from RattleTables.Proofs.Lists use traverse_first
-from native.List use length
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLists.Cases use by_test, same_found
+from native.Bool use eqb, leb
+from native.List use drop, get_elem?, get_or, length
+from std.Bool use false
 from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, Option as prelude-Option, none as None, some, some as Some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Option use Option as prelude-Option, none as None, some, some as Some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub some_are_read : {A B : Type 0} (f : A → Option B) (list : List A) (values : List B)
-    → 0 < length list
-    → traverse f list ≡ some values
-    → 0 < length values
-some_are_read _ [] _ never _ = absurd (omega only never)
-some_are_read f (first ∷ rest) values _ found =
-    let (_, _, _, _, same) = traverse_first f first rest values found in
-    let count = ap length same in omega only count
+pub suits_nothing : (passing : Passing) → Suits passing 0
+suits_nothing Passing.in_word = omega only
+suits_nothing Passing.in_float = omega only
+suits_nothing Passing.in_two_words = omega only
+suits_nothing (Passing.in_many_words _) = omega only
+suits_nothing _ = tt
 
-mod _ (old named new : Lowering) (local : ℕ) (name : Mir.FunctionRef) (sources : List Operand)
-    (target : Target) (through : prelude-Option Word) (word : Word) (way : ℕ)
-    (Holds : Run → Callee → ℕ → MirState → Type 0)
-    (Needs : Run → Routine → List Value → Type 0) where
-  abbrev statement : Mir.Statement
-  statement = Mir.call local name (map operand_of sources)
+suits_by_size : (size : ℕ) → Suits (passing_by_size size) size
+suits_by_size size =
+    by_test (eqb size 0) (λ empty. rw empty tt)
+      λ some_bytes.
+        by_test (leb size 8) (λ one. rw (some_bytes, one) (grind_qf only one))
+          λ more.
+            by_test (leb size 16) (λ two. rw (some_bytes, more, two) (grind_qf only two))
+              λ many. rw (some_bytes, more, many) tt
 
-  calls_named :
-      (IsReady old
-        → Achieves old named λ it _ from to.
-          Admits it statement → Names it (taken_by old.out) from to name word (Holds it))
-      → AsksMore old named
-      → setting new ≡ setting named
-      → (IsReady named
-          → Achieves named new (Completing named new local target through sources Needs))
-      → ((it : Run) (scope : Scope) (answer : Callee × ℕ)
-          → Lasts it scope (taken_by named.out) (HasWord word (Holds it) answer))
-      → ((it : Run) (callee : Callee) (now : MirState) (regs : Regs)
-          → Holds it callee (operand regs word) now
-          → PointsTo it target through callee now regs)
-      → ((it : Run) (graph : Graph) (known : Known) (callee : Callee)
-          → Fits it graph old
-          → read_callee it.context known.locals name ≡ some callee
-          → IsWay target through callee way
-            × ((ty : Concrete) (values : List Value) → Needs it (function callee ty way) values))
-      → LowersStatement old new statement
-  calls_named names adds same completing lasts points is_way may_write ready =
-      let first = names ready in
-      let second = completing first.keeps.is_ready in
-      (asks_both adds (same_slots named new same),
-        conclude_within _ (first ▸ second)
-          λ it graph _ _ fits _ has_depth (_, finds, goes_on) admits quiet.
-            let closed = admits.is_closed in
-            call_rule [] (λ (answer : Callee × ℕ). answer.0)
-              (λ known answer _. read_callee it.context known.locals name ≡ some answer.0)
-              (λ _. HasWord word (Holds it)) local name (map operand_of sources) (omega only,
-                record {
-                  registers = first.advances.registers;
-                  depth = omega only (first.advances.depth, second.advances.depth, has_depth);
-                })
-              (λ known now next _. finds admits known now next) (λ _. lasts it (scope_of old)) way
-              (may_write local refl)
-              (λ _ _ settled. (rw settled.has_loans (quiet refl),
-                closed_is_apart it local settled (grind_qf only closed), admits.spares.1))
-              λ known answer now values ty settled found are_read is_typed.
-                let (way_in, needs) = is_way it graph known answer.0 fits found in
-                goes_on (scope_of old) known now _ answer.0 ty way values first.advances.depth
-                  settled (grind_qf only closed, are_read)
-                  (record {
-                    is_free = is_free (grind_qf only closed) admits.spares;
-                    has_type = is_typed;
-                    is_way = way_in;
-                    points = λ state regs _ has. points it answer.0 state regs (rw has.0 has.1);
-                  })
-                  (needs ty values))
+result_by_size : (size : ℕ) → SuitsResult (returning_by_size size) size
+result_by_size size =
+    by_test (leb size 16)
+      (λ few.
+        by_test (eqb size 0) (λ empty. rw (few, empty) (grind_qf only empty))
+          λ some_bytes.
+            by_test (leb size 8) (λ one. rw (few, some_bytes, one) (grind_qf only one))
+              λ more. rw (few, some_bytes, more) (grind_qf only few))
+      λ more.
+        by_test (leb size 56)
+          (λ many. let small : size ≤ 56 = grind_qf only many in rw (more, many) (omega only small))
+          λ large. rw (more, large) tt
 
--- What the pass knows of a generic function's signature is what the linker declares.
-pub is_declared : (pass : Lowering) (id : Mir.FunctionId) (signature : Signature)
-    → ((plan : Plan) → HasSignatures plan pass.signatures.now → plan.signatures id ≡ some signature)
-    → (it : Run) (graph : Graph) → Fits it graph pass
-    → it.call.scene.host.linking.declared id ≡ signature
-is_declared pass id signature found it _ fits =
-    fits.is_linked.has_signatures id signature
-      (found (plan_of fits.input fits.needs) (record { each = fits.has_signatures }))
+scalar_result_suits : (ty : Ty)
+    → SuitsResult
+        (direct_result_for (Kind.Scalar ty) (scalar_extent ty).size)
+        (scalar_extent ty).size
+unfolding scalar_extent
+scalar_result_suits (Ty.Float Format.Binary32) = omega only
+scalar_result_suits (Ty.Float Format.Binary64) = omega only
+scalar_result_suits (Ty.MaybeNan Format.Binary32) = omega only
+scalar_result_suits (Ty.MaybeNan Format.Binary64) = omega only
+scalar_result_suits ty = result_by_size (scalar_extent ty).size
 
-abbrev c_function : Callee → ℕ → Provenance
-c_function callee address = to_c_function address callee.id
+scalar_suits_directly :
+    (ty : Ty) → Suits (direct_for (Kind.Scalar ty) (scalar_extent ty).size) (scalar_extent ty).size
+unfolding scalar_extent
+scalar_suits_directly (Ty.Float Format.Binary32) = omega only
+scalar_suits_directly (Ty.Float Format.Binary64) = omega only
+scalar_suits_directly (Ty.MaybeNan Format.Binary32) = omega only
+scalar_suits_directly (Ty.MaybeNan Format.Binary64) = omega only
+scalar_suits_directly ty = suits_by_size (scalar_extent ty).size
 
-abbrev described : Callee → ℕ → Provenance
-described callee address = to_function address callee
+scalar_suits_indirectly : (ty : Ty) → Suits (indirect_for (Kind.Scalar ty)) (scalar_extent ty).size
+unfolding scalar_extent
+scalar_suits_indirectly (Ty.Int IntTy.U128) = tt
+scalar_suits_indirectly (Ty.Int IntTy.I128) = tt
+scalar_suits_indirectly (Ty.Int _) = omega only
+scalar_suits_indirectly (Ty.Float Format.Binary32) = omega only
+scalar_suits_indirectly (Ty.Float _) = omega only
+scalar_suits_indirectly (Ty.MaybeNan Format.Binary32) = omega only
+scalar_suits_indirectly (Ty.MaybeNan _) = omega only
+scalar_suits_indirectly _ = omega only
 
-mod _ (old new : Lowering) (local : ℕ) (sources : List Operand) where
-  pub calls_function : (id : Mir.FunctionId)
-      → CallsClosed old new local (Target.Symbol (Symbol.Function id)) None sources
-      → LowersStatement old new (Mir.call local (Mir.function id []) (map operand_of sources))
-  calls_function id calls =
-      calls_named old old new local (Mir.function id []) sources _ None (Word.Imm 0) 0
-        (λ _ _ _ _. Unit) (IsByTypes (Target.Symbol (Symbol.Function id)))
-        (λ ready.
-          conclude _ (emitting ready (refl, no_code old.out)) λ _ _ _ _ _ (no_step, _) _ _ _ next.
-            rw no_step (
-              finds_less (named_at_once (Mir.function id []) next refl refl) (λ _ _ _ _. tt)
-                λ callee _ _ found. ((callee, 0), refl, found.0, λ _ _ _ _. (refl, tt))))
-        (same_slots old old refl) calls.0 calls.1 (λ _ _ _ _ _ _ _ _ _ _ has. has) (λ _ _ _ _ _. tt)
-        λ _ _ _ callee _ found.
-          let same : record { id = id; generic_args = [] } ≡ callee = cc only found in
-          (rw (← same) (refl, refl, refl), λ _ _. inr (rw (← same)))
+mod _ (layouts : Layouts) where
+  pub size_is_found : (ty : Ty) (found : prelude-Option ShapeId)
+      → (answers_of layouts).shape ty ≡ found
+      → size_of_type layouts (ty_of ty) ≡ shape_size layouts found
+  unfolding size_of_type
+  size_is_found ty None missing = rw (shape-ty_of (answers_of layouts) ty, missing)
+  size_is_found ty (Some _) found = rw (shape-ty_of (answers_of layouts) ty, found)
 
-  pub calls_c_pointer : (named : Lowering) (pointer : Mir.Operand) (word : Word)
-      → ReadsPointer old named word pointer
-      → CallsClosed named new local Target.Code (Some word) sources
-      → LowersStatement old new (Mir.call local (Mir.indirect_c pointer) (map operand_of sources))
-  calls_c_pointer named pointer word reads calls =
-      calls_named old named new local (Mir.indirect_c pointer) sources Target.Code (Some word) word
-        0 (λ it. IsPointer it c_function) (IsByTypes Target.Code)
-        (λ ready. conclude _ (reads.achieves ready) λ _ _ _ _ _ code admits.
-          let closed = admits.is_closed in names_c_pointer pointer (code (grind_qf only closed)))
-        reads.names calls.0 calls.1
-        (λ it scope answer.
-          pointer_lasts it scope _ word (is_early named.out word reads.is_there) answer c_function)
-        (λ _ _ _ _ holds. holds)
-        λ it _ known callee _ found.
-          let (value, _, is_callee) =
-            bind_found (read it.context known.locals pointer) as_c_callee found in
-          let (_, _, _, same) = c_callee_pointer value callee is_callee in
-          (rw same (refl, refl), λ _ _. inr (rw same))
+  mod _ (shape : ShapeId) (current : IsCurrent layouts shape) where
+    abbrev size : ℕ
+    size = ((answers_of layouts).layout shape).size
 
-  pub calls_by_descriptor : (named : Lowering) (name : Mir.FunctionRef) (word : Word)
-      → ((id : Mir.FunctionId) → ¬ (name ≡ Mir.function id []))
-      → FindsDescriptor old named word name
-      → CallsClosed named new local Target.Descriptor (Some word) sources
-      → LowersStatement old new (Mir.call local name (map operand_of sources))
-  calls_by_descriptor named name word is_other (_, finds) calls =
-      calls_named old named new local name sources Target.Descriptor (Some word) word 1
-        (λ it. IsPointer it described) (IsByTypes Target.Descriptor)
-        (λ ready. conclude _ (finds.achieves ready) λ _ _ _ _ _ code admits.
-          let closed = admits.is_closed in
-          named_by_descriptor (code (grind_qf only closed) λ id same. absurd (is_other id same)))
-        finds.names calls.0 calls.1
-        (λ it scope answer.
-          pointer_lasts it scope _ word (is_early named.out word finds.is_there) answer described)
-        (λ _ _ _ _ holds. holds) λ _ _ _ _ _ _. (refl, λ _ _. inl refl)
+    suits_either_way : (kind : Kind)
+        → (answers_of layouts).kind shape ≡ kind
+        → Suits (direct_at layouts shape) size × Suits (indirect_at layouts shape) size
+    suits_either_way (Kind.Scalar ty) is_kind =
+        rw (is_kind, (current_scalar layouts shape ty current is_kind).1)
+          (scalar_suits_directly ty, scalar_suits_indirectly ty)
+    suits_either_way _ is_kind = rw is_kind (suits_by_size size, tt)
 
-  pub calls_generic :
-      (named passed : Lowering) (id : Mir.FunctionId) (arguments : List Mir.GenericArg)
-      (word : Word) (listed : Arguments) (signature : Signature)
-      → 0 < length arguments
-      → ((it : Run) (graph : Graph)
-          → Fits it graph old
-          → it.call.scene.host.linking.declared id ≡ signature)
-      → FindsSite old named word id arguments
-      → PassesFirst named passed signature.parameters sources listed
-      → FinishesCall passed new local
-          (Target.Symbol (Symbol.Function id))
-          (Some word)
-          signature.result listed
-      → LowersStatement old new
-          (Mir.call local (Mir.function id arguments) (map operand_of sources))
-  calls_generic named passed id arguments word listed signature is_generic declares finds handing
-        finishes =
-      let target = Target.Symbol (Symbol.Function id) in
-      calls_named old named new local (Mir.function id arguments) sources target (Some word) word 0
-        (λ _. IsSite) (IsSigned signature.parameters signature.result)
-        (λ ready.
-          conclude _ (finds.achieves ready) λ _ _ _ _ _ code _. names_site id arguments code)
-        finds.names (finishes.0 ∙ handing.passes.same)
-        (rw handing.is_split (
-          completes named passed new local target (Some word) listed signature.parameters
-            signature.result handing.first handing.others handing.passes finishes))
-        (λ it scope answer.
-          site_lasts it scope _ word (is_early named.out word finds.is_there) answer)
-        (λ _ _ _ _ holds. holds)
-        λ it graph known callee fits found.
-          let (values, have_values, is_callee) =
-            bind_found (traverse (read_known it.context known.locals) arguments) _ found in
-          let same : record { id = id; generic_args = values } ≡ callee = cc only is_callee in
-          (rw (← same) (refl, refl),
-            λ ty operands.
-              generic_signature it.call.scene.host.linking (setting_of (this it)) callee ty operands
-                (rw (← same) (
-                  some_are_read (read_known it.context known.locals) arguments values is_generic
-                    have_values))
-              ∙ rw (← same) (declares it graph fits))
+    result_suits_directly : (kind : Kind)
+        → (answers_of layouts).kind shape ≡ kind
+        → SuitsResult (direct_result_at layouts shape) size
+    result_suits_directly (Kind.Scalar ty) is_kind =
+        rw (is_kind, (current_scalar layouts shape ty current is_kind).1) (scalar_result_suits ty)
+    result_suits_directly _ is_kind = rw is_kind (result_by_size size)
+
+    result_suits_target : (target : Target)
+        → SuitsResult
+            (elim target [
+              | Target.Descriptor ↦ by_size_at layouts shape
+              | _ ↦ direct_result_at layouts shape
+            ])
+            size
+    result_suits_target Target.Descriptor = result_by_size size
+    result_suits_target _ = result_suits_directly _ refl
+
+mod _ (pass : Lowering) (source : Operand) where
+  pub suits_its_shape : (passing : Passing) (shape : ShapeId)
+      → HasShape pass source shape
+      → SuitsOperand pass passing source
+      → Suits passing ((answers_of pass.layouts.now).layout shape).size
+  suits_its_shape passing _ (ty, is_type, found) =
+      subst (Suits passing)
+        (ap (size_of_type pass.layouts.now) (sym is_type) ∙ size_is_found _ ty _ found)
+
+  -- The caller's own type has chosen the way.
+  mod _ (target : Target) (passing : Passing) where
+    suits_as_typed : (passed : IsPassedTo pass target source passing)
+        → Suits passing ((answers_of pass.layouts.now).layout passed.0).size
+    suits_as_typed (shape, (ty, _, found), same) =
+        let layouts = pass.layouts.now in
+        let (directly, indirectly) =
+          suits_either_way layouts shape (shape_is_current layouts ty shape found) _ refl in
+        rw same (by_target target directly indirectly)
+      where
+        by_target : (it : Target) {first second : Passing} {size : ℕ}
+            → Suits first size
+            → Suits second size
+            → Suits (elim it [ Target.Descriptor ↦ second | _ ↦ first ]) size
+        by_target Target.Descriptor _ indirectly = indirectly
+        by_target _ directly _ = directly
+
+    pub passed_suits : IsPassedTo pass target source passing → SuitsOperand pass passing source
+    passed_suits (shape, (ty, is_type, found), same) =
+        subst⁻¹ (Suits passing)
+          (ap (size_of_type pass.layouts.now) (sym is_type) ∙ size_is_found _ ty _ found)
+          (suits_as_typed (shape, (ty, is_type, found), same))
+
+pub result_suits :
+    (pass : Lowering) (it : Run) (graph : Graph) (fits : Fits it graph pass) (local : ℕ)
+    (home : Held)
+    → get_elem? pass.homes local ≡ some home
+    → it.plan.is_open local ≡ false
+    → (target : Target) (passing : Passing) (ty : Concrete)
+    → bind (get_elem? (types it) local) (concrete it.context) ≡ some ty
+    → CanTake pass local target passing
+    → SuitsResult passing home.size
+result_suits _ _ _ _ _ home is_home _ _ _ _ _ (inl (own, is_own, suits)) =
+    rw (same_found is_home is_own) suits
+result_suits pass it _ fits local home is_home closed target passing ty found
+      (inr (shape, (written, is_written, has_shape), same)) =
+    let (own, exists, is_concrete) =
+      bind_found (get_elem? (types it) local) (concrete it.context) found in
+    let is_own =
+      is_written
+      ∙ same_type fits (Mir.copy local) (rw closed)
+      ∙ found_or (types it) local own exists in
+    let passed =
+      type_passing _ it.context _ fits.is_sound (is_for_x86 it) written shape has_shape ty
+        (rw is_own is_concrete) in
+    let size =
+      (fits.has_homes local home closed is_home).0
+      ∙ result_size it local ty found
+      ∙ ap (λ (all : Declarations). type_size all ty) (sym (in_program it))
+      ∙ passed.size in
+    subst⁻¹ (SuitsResult passing) size (
+      rw same (
+        result_suits_target pass.layouts.now shape
+          (shape_is_current pass.layouts.now written shape has_shape) target))
+
+mod _ (old new : Lowering) (types : new.types ≡ old.types)
+    (layouts : new.layouts ≡ old.layouts) where
+  pub still_suits : (passing : Passing) (source : Operand)
+      → SuitsOperand old passing source
+      → SuitsOperand new passing source
+  still_suits _ _ suits = rw (types, layouts) suits
+
+  pub still_passed : (target : Target) (source : Operand) (passing : Passing)
+      → IsPassedTo old target source passing
+      → IsPassedTo new target source passing
+  still_passed _ _ _ passed = rw (types, layouts) passed
+
+  pub still_suit : (passings : List Passing) (sources : List Operand)
+      → AllSuit old passings sources
+      → AllSuit new passings sources
+  still_suit (passing ∷ passings) (source ∷ sources) (suits, others) =
+      (still_suits passing source suits, still_suit passings sources others)
+  still_suit [] _ _ = tt
+  still_suit _ [] _ = tt
+
+-- The operands from here on, against the parameters from this one on.
+mod _ (pass : Lowering) (parameters : List Written-Passing) (index : ℕ) (other : Written-Passing)
+    (inside : index < length parameters) (source : Operand) (rest : List Operand) where
+  abbrev Both : Type 0
+  Both =
+      SuitsOperand pass (passing_from (get_or parameters index other)) source
+      × AllSuit pass (map passing_from (drop (index + 1) parameters)) rest
+
+  pub suit_apart : AllSuit pass (map passing_from (drop index parameters)) (source ∷ rest) → Both
+  suit_apart all = rw (← drop_one parameters index other inside) at all
+
+  pub suit_together : Both → AllSuit pass (map passing_from (drop index parameters)) (source ∷ rest)
+  suit_together both = rw (← drop_one parameters index other inside) both

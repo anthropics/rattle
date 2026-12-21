@@ -3,117 +3,177 @@
 -- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Explicit limits and colimits
+-- # The light profinite set classifying convergent sequences
 --
--- This file applies the general API for explicit limits and colimits in `CompHausLike P` (see
--- the file `mathlib.Topology.Category.CompHausLike.Limits`) to the special case of
--- `LightProfinite`.
+-- This file defines the light profinite set ℕ∪{∞}, defined as the one point compactification of
+-- `ℕ`.
 
-use mathlib.Basic.Countable.Defs.Finite
+from mathlib.Algebra.Algebra.Rat use DivisionSemiring-to_nn_rat_algebra
+from mathlib.Algebra.Field.Rat use Rat-field
+from mathlib.Algebra.Module.Rat use IsScalarTower-nnrat
+from mathlib.Algebra.Ring.Rat use Rat-char_zero
+from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
+use mathlib.Analysis.SpecificLimits.Basic.Tendsto
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Rat use ℚ_coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Basic.Countable.Basic use Option-countable
+use mathlib.Basic.Countable.Basic.Option
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Category.Basic use Epi, ⌜◌⌝, ◌⟶◌
-from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsTerminal
-use mathlib.Core.Data.Function.Surjective
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
+from mathlib.Data.Rat.Init use NnRat-coded
+use mathlib.Data.Set.Defs.Set
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroupWithOne-to_add_monoid_with_one,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddLeftMono-to_add_left_reflect_lt,
+    AddMonoidWithOne-to_nat_cast, Algebra-to_module, CommGroupWithZero-to_division_comm_monoid,
+    CommSemiring-to_semiring, DistribMulAction-to_mul_action, DivInvMonoid-to_div,
+    DivInvMonoid-to_inv, DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_involutive_inv,
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_semifield,
+    FloorRing-to_floor_semiring, FloorSemiring-char_zero, GroupWithZero-to_monoid_with_zero,
+    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt, IsOrderedAddMonoid-to_add_left_mono,
+    Module-to_distrib_mul_action, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_zero_class, Nat-has_add, Real-floor_ring, Ring-to_add_group_with_one,
+    Ring-to_semiring, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
+    Semiring-to_monoid, add_left_inj, add_right_reflect_le_of_add_left_reflect_le, inv-eq-zero,
+    inv_inj, is_right_cancel_add_of_add_right_reflect_le, one-div, zero-eq-inv, ℕ↑
+from mathlib.Prelude.Analysis use
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-id,
+    NormedAlgebra-to_normed_space, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_division_ring, NormedField-to_normed_division_ring, NormedSpace-to_module,
+    Real-add_comm_semigroup, Real-add_left_cancel_semigroup, Real-div_inv_monoid, Real-field,
+    Real-has_nat_cast, Real-has_one, Real-is_ordered_add_monoid, Real-linear_order,
+    Real-normed_comm_ring, Real-normed_field, Real-partial_order, Real-preorder,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedCommRing-to_non_unital_seminormed_comm_ring,
+    SeminormedCommRing-to_seminormed_ring, normed_algebra_rat, ℝ
 from mathlib.Prelude.Base use
-    El-coded, El-encodes, El-mere, PUnit, SameCode-refl, in_all, in_eq, in_ex, in_refl, obtain,
-    recode, sym, Π_encodes, Σ_coded, ↥₁◌, ↥◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ⟦◌⟧
+    Coded, ap, no_confusion_of_nat, none, out_false, refl, some, sym, ℕ, ⇑, ⇓, 𝟘, 𝟙, ↥₁◌, ◌+◌, ◌/◌,
+    ◌↔◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finite-to_countable, PUnit-coded, PUnit-countable, Set, Set-Elem-sort, Set-has_membership,
-    Sigma, Sigma-coded, Surjectiveᵖ, set_of
+    Countable, Nat-countable, Nat-preorder, Option-coded, PartialOrder-to_preorder, Preorder-to_le,
+    Set, Set-Unwrap-cast, Set-has_inter, Set-has_membership, Set-wrap-cast
 from mathlib.Prelude.Topology use
-    EMetricSpace-metrizable_space, EMetricSpace-to_pseudo_emetric_space,
-    MetricSpace-to_emetric_space, PUnit-indiscrete_topology, PUnit-topological_space,
-    Prod-topological_space, PseudoEMetricSpace-pseudo_metrizable_space, SecondCountableTopologyᵖ,
-    Sigma-topological_space, Subtype-topological_space, T1Space-t0_space, T2Space-t1_space,
-    TopologicalSpace-Subtype-second_countable_topology, TopologicalSpace-second_countable_topology,
-    TopologicalSpace-second_countable_topology_prod,
-    TopologicalSpace-second_countable_topology_sigma, TopologicalSpace-t2_space_of_metrizable_space
-use mathlib.Topology.Bases.TopologicalSpace
-from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike-HasProp-encodes, CompHausLike-category, CompHausLike-coded,
-    CompHausLike-concrete_category-coe
-from mathlib.Topology.Category.CompHausLike.Limits use
-    CompHausLike-HasExplicitFiniteCoproduct-encodes, CompHausLike-HasExplicitPullback-encodes
-use mathlib.Topology.Category.CompHausLike.Limits.CompHausLike
-from mathlib.Topology.Category.LightProfinite.Basic use
-    LightProfinite, LightProfinite-has_prop_and_totally
+    Continuous, ContinuousMap-fun_like-coe, EMetricSpace-metrizable_space, IsClosedEmbedding,
+    MetricSpace-to_emetric_space, MetrizableSpace, MetrizableSpace-to_pseudo_metrizable_space,
+    Nat-discrete_topology, Nat-topological_space, PseudoMetricSpace-to_uniform_space,
+    Real-metric_space, Real-pseudo_metric_space, Tendsto, TopologicalSpace,
+    TopologicalSpace-second_countable_topology, TopologicalSpace-t2_space_of_metrizable_space,
+    UniformSpace-to_topological_space, at_top, ◌→ᶜ◌, 𝓝◌
+from mathlib.Topology.Category.LightProfinite.Basic use LightProfinite
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-use mathlib.Topology.Category.TopCat.Basic.TopCat
-from mathlib.Topology.Compactness.Compact use compact_space_indiscrete_topology
-from mathlib.Topology.Compactness.Lindelof.Countable use lindelof_space as Countable-lindelof_space
+    TopCat-carrier, TopCat-carrier-type, TopCat-carrier-wrap-cast
+from mathlib.Topology.Compactification.OnePoint.Basic use
+    OnePoint, OnePoint-coded, OnePoint-compact_space, OnePoint-topological_space,
+    OnePoint-totally_separated_space, OnePoint-unwrap-cast, OnePoint-wrap-cast
+use mathlib.Topology.Compactification.OnePoint.Basic.OnePoint
+use mathlib.Topology.Compactness.Compact.IsClosed
+from mathlib.Topology.Compactness.Lindelof use lindelof_space_of_sigma_compact_space
+from mathlib.Topology.Compactness.SigmaCompact use CompactSpace-sigma_compact
 from mathlib.Topology.Connected.TotallyDisconnected use
-    Prod-totally_disconnected_space, Sigma-totally_disconnected_space,
-    Subtype-totally_disconnected_space, TotallyDisconnectedSpaceᵖ,
-    TotallySeparatedSpace-totally_disconnected_space, totally_separated_space_of_zero_dimensional
-use mathlib.Topology.Connected.TotallyDisconnected.Sigma
-from mathlib.Topology.InductiveDimension.Classes use zero_dimensional_space_of_indiscrete_topology
-from mathlib.Topology.MetricSpace.Defs use PUnit-metric_space
+    TotallySeparatedSpace-totally_disconnected_space
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+use mathlib.Topology.Defs.Basic.IsClosedMap
+from mathlib.Topology.Instances.Rat use NnRat-continuous_smul, NnRat-continuous_smul_rat_real
+use mathlib.Topology.Metrizable.Basic.IsEmbedding
+mod IsClosedEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use to_is_embedding
+  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use of_Continuous-Injective-IsClosedMap
+mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use image
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
 pub mod LightProfinite where
-  pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use
-      Epi-iff_Surjective, has_prop_and_totally, of, second_countable_topology_carrier_to,
-      totally_disconnected_space_carrier_to
+  pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use of
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
 
 pub mod LightProfinite where
-  instance pub has_explicit_pullbacks_and_totally {ℓ} :
-      CompHausLike.HasExplicitPullbacks {ℓ}
-        λ Y. TotallyDisconnectedSpaceᵖ (↥₁ Y) ∧ᵖ SecondCountableTopologyᵖ (↥₁ Y)
-  has_explicit_pullbacks_and_totally = CompHausLike.HasExplicitPullbacks.mk λ X Y _ f g.
-      let instance a = totally_disconnected_space_carrier_to {X = X} in
-      let instance b = totally_disconnected_space_carrier_to {X = Y} in
-      let instance c = second_countable_topology_carrier_to {X = X} in
-      let instance d = second_countable_topology_carrier_to {X = Y} in
-      recode (has_prop_and_totally
-        (↥ set_of λ (xy : ↥₁ X.to_top × ↥₁ Y.to_top). ⟦ f ⟧ xy.0 ≡ᵖ ⟦ g ⟧ xy.1))
+  unfoldable abbrev pub nat_union_infty_embedding-cast {ℓ} :
+      {α : OnePoint ℕ → Type ℓ} {a : OnePoint ℕ} (x : α (⇑ (⇓ a))) → α a
+  unfolding OnePoint
+  nat_union_infty_embedding-cast x = x
 
-  instance pub has_explicit_finite_coproducts_and_totally {ℓ κ} :
-      CompHausLike.HasExplicitFiniteCoproducts {ℓ, κ}
-        λ Y. TotallyDisconnectedSpaceᵖ (↥₁ Y) ∧ᵖ SecondCountableTopologyᵖ (↥₁ Y)
-  has_explicit_finite_coproducts_and_totally = CompHausLike.HasExplicitFiniteCoproducts.mk λ α i x.
-      let instance ca = α.coded in
-      recode (
-        has_prop_and_totally (Sigma λ (a : α.carrier). ↥₁ (x a).to_top)
-          ⦃tdX = Sigma.totally_disconnected_space ⦃cX = λ a. TopCat.carrier-coded⦄
-            ⦃tdX = λ i. totally_disconnected_space_carrier_to {X = x i}⦄⦄
-          ⦃sctX = TopologicalSpace.second_countable_topology_sigma ⦃cE = λ a. TopCat.carrier-coded⦄
-            ⦃cntι = Finite.to_countable ⦃finα = i⦄⦄
-            ⦃sctE = λ i. second_countable_topology_carrier_to {X = x i}⦄⦄)
+  abbrev pub nat_union_infty_embedding-elim_one_point {ℓ} :
+      (motive : OnePoint ℕ → Type ℓ) (x : OnePoint ℕ) (h₁ : Unit {0} → motive (⇑ none))
+      (h₂ : (n : ℕ) → motive (⇑ (some n)))
+      → motive x
+  nat_union_infty_embedding-elim_one_point motive x h₁ h₂ =
+      nat_union_infty_embedding-cast {α = motive}
+        (elim (⇓ x) as (λ x. motive (⇑ x)) [ none ↦ h₁ tt | some val ↦ h₂ val ])
 
-  -- A one-element space is terminal in `LightProfinite`
-  abbrev pub is_terminal_punit {ℓ} : IsTerminal ⌜ LightProfinite {ℓ} ⌝ (of PUnit)
-  is_terminal_punit = CompHausLike.is_terminal_punit
+  -- The continuous map from ℕ∪{∞} to `ℝ` sending `n` to 1/(n+1) and `∞` to `0`.
+  unfoldable pub nat_union_infty_embedding : OnePoint ℕ →ᶜ ℝ
+  nat_union_infty_embedding = record {
+    to_fun = λ x. nat_union_infty_embedding-elim_one_point (λ _. ℝ) x (λ _. 𝟘) λ n. 𝟙 / (ℕ↑ n + 𝟙);
+    continuous_to_fun' =
+        unfold OnePoint.infty OnePoint.some in
+        (OnePoint.Continuous-iff_from_nat _).1 Tendsto.one-div-add-at_top-nhds-zero_nat;
+  }
 
-  pub epi_comp_haus-has_explicit_pullback {ℓ} :
-      {X Y Z : LightProfinite {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) → CompHausLike.HasExplicitPullback f g
-  epi_comp_haus-has_explicit_pullback {X} {Y} f g =
-      let instance iX = totally_disconnected_space_carrier_to {X = X} in
-      let instance iY = totally_disconnected_space_carrier_to {X = Y} in
-      let instance iX' = second_countable_topology_carrier_to {X = X} in
-      let instance iY' = second_countable_topology_carrier_to {X = Y} in
-      recode (has_prop_and_totally
-        (↥ (set_of λ (xy : ↥₁ X.to_top × ↥₁ Y.to_top). ⟦ f ⟧ xy.0 ≡ᵖ ⟦ g ⟧ xy.1)))
+  -- The continuous map from `OnePoint ℕ` to `ℝ` sending `n` to 1/(n+1) and ∞ to `𝟘` is a closed
+  -- embedding.
+  pub IsClosedEmbedding-nat_union_infty_embedding : IsClosedEmbedding ⟦ nat_union_infty_embedding ⟧
+  unfolding DFunLike.coe nat_union_infty_embedding OnePoint
+  IsClosedEmbedding-nat_union_infty_embedding =
+      IsClosedEmbedding.of_Continuous-Injective-IsClosedMap
+        (ContinuousMap.continuous nat_union_infty_embedding) (Injective.fold inj)
+        (IsClosedMap.fold λ s hC. IsCompact.is_closed (
+          IsCompact.image (IsClosed.is_compact hC)
+            (ContinuousMap.continuous nat_union_infty_embedding)))
+    where
+      inj : (a b : OnePoint ℕ)
+          → ⟦ nat_union_infty_embedding ⟧ a ≡ ⟦ nat_union_infty_embedding ⟧ b
+          → a ≡ b
+      inj none none h = refl
+      inj none (some m) h =
+          let e : ℕ↑ {R = ℝ} 0 ≡ ℕ↑ (m + 1) =
+            rw (Nat.cast-add m 1, Nat.cast-zero, Nat.cast-one)
+              (zero-eq-inv.0 (rw (one-div {G = ℝ}) at h)) in
+          absurd (out_false (no_confusion_of_nat (λ x. x) (Nat.cast_inj.0 e)))
+      inj (some n) none h =
+          let e : ℕ↑ {R = ℝ} 0 ≡ ℕ↑ (n + 1) =
+            rw (Nat.cast-add n 1, Nat.cast-zero, Nat.cast-one)
+              (sym (inv-eq-zero.0 (rw (one-div {G = ℝ}) at h))) in
+          absurd (out_false (no_confusion_of_nat (λ x. x) (Nat.cast_inj.0 e)))
+      inj (some n) (some m) h = ap some (
+          (Nat.cast_inj).0
+            ((add_left_inj 𝟙).0 (inv_inj.0 (rw (one-div {G = ℝ}, one-div {G = ℝ}) at h))))
 
-  instance pub epi_comp_haus_fst {ℓ} :
-      {X Y Z : LightProfinite {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃h : Epi g⦄
-      → let instance ig = epi_comp_haus-has_explicit_pullback f g in
-        Epi (CompHausLike.pullback-fst f g)
-  unfolding CompHausLike.pullback-fst Set Surjectiveᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
-  epi_comp_haus_fst f g ⦃h⦄ = (Epi-iff_Surjective _).1 (
-      in_all λ x. obtain (Surjective.unfold ((Epi-iff_Surjective g).0 h) (⟦ f ⟧ x)) λ y hy.
-        in_ex (unfold Set TopCat-carrier in ((x, y), in_eq (sym hy)))
-          unfold DFunLike.coe TopCat-carrier in in_refl)
+  instance pub metrizable_space_one_point_nat : MetrizableSpace (OnePoint ℕ)
+  metrizable_space_one_point_nat =
+      IsEmbedding.metrizable_space
+        (IsClosedEmbedding.to_is_embedding IsClosedEmbedding-nat_union_infty_embedding)
 
-  instance pub epi_comp_haus {ℓ} : {X Y Z : LightProfinite {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃h : Epi f⦄
-      → let instance ig = epi_comp_haus-has_explicit_pullback f g in
-        Epi (CompHausLike.pullback-snd f g)
-  unfolding CompHausLike.pullback-snd Set Surjectiveᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
-  epi_comp_haus f g ⦃h⦄ = (Epi-iff_Surjective _).1 (
-      in_all λ y. obtain (Surjective.unfold ((Epi-iff_Surjective f).0 h) (⟦ g ⟧ y)) λ x hx.
-        in_ex (unfold Set TopCat-carrier in ((x, y), in_eq hx))
-          unfold DFunLike.coe TopCat-carrier in in_refl)
+  -- The one point compactification of the natural numbers as a light profinite set.
+  abbrev pub nat_union_infty : LightProfinite {0}
+  nat_union_infty =
+      let instance i = lindelof_space_of_sigma_compact_space {X = OnePoint ℕ} in of (OnePoint ℕ)
+
+  instance pub countable_carrier_to : Countable (↥₁ nat_union_infty.to_top)
+  unfolding OnePoint TopCat-carrier
+  countable_carrier_to = Option.countable
 
 pub from LightProfinite use
-    has_explicit_pullbacks_and_totally as LightProfinite-has_explicit_pullbacks_and_totally,
-    has_explicit_finite_coproducts_and_totally as LightProfinite-has_explicit_finite_coproducts_and_totally,
-    epi_comp_haus_fst as LightProfinite-epi_comp_haus_fst,
-    epi_comp_haus as LightProfinite-epi_comp_haus
+    metrizable_space_one_point_nat as LightProfinite-metrizable_space_one_point_nat,
+    countable_carrier_to as LightProfinite-countable_carrier_to
+
+pub mod TopologicalSpace where
+  abbrev pub via_one_point : (x : TopologicalSpace (OnePoint ℕ))
+      → TopologicalSpace (↥₁ LightProfinite.nat_union_infty.to_top)
+  via_one_point x = record {
+    IsOpen = λ a. x.IsOpen (⇑ λ a'. ⇓ a (⇑ a'));
+    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
+    is_open_inter' = unfold Set TopCat-carrier in x.is_open_inter';
+    is_open_s_union' = unfold Set TopCat-carrier in x.is_open_s_union';
+  }
+
+pub mod LightProfinite where
+  pub Continuous-iff_convergent {ℓ} :
+      {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ (f : ↥₁ nat_union_infty.to_top → Y)
+      → Continuous ⦃tX = TopologicalSpace.via_one_point OnePoint.topological_space⦄ f
+        ↔ Tendsto (λ (x : ℕ). f (⇑ (OnePoint.some x))) at_top (𝓝 (f (⇑ OnePoint.infty)))
+  unfolding Set TopCat-carrier
+  Continuous-iff_convergent f = OnePoint.Continuous-iff_from_nat f

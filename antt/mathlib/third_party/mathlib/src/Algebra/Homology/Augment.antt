@@ -1,549 +1,1213 @@
--- Copyright (c) 2021 Kim Morrison. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Augmentation and truncation of `ℕ`-indexed (co)chain complexes.
+-- # The action of a bifunctor on homological complexes
+--
+-- Given a bifunctor `F : 𝒞₁ ⥤ 𝒞₂ ⥤ 𝒟` and complexes shapes `c₁ : ComplexShape I₁` and
+-- `c₂ : ComplexShape I₂`, we define a bifunctor `Functor.map_bifunctor_homological_complex F c₁ c₂`
+-- of type `HomologicalComplex C₁ c₁ ⥤ HomologicalComplex C₂ c₂ ⥤ HomologicalComplex₂ D c₁ c₂`.
+--
+-- Then, when `K₁ : HomologicalComplex C₁ c₁`, `K₂ : HomologicalComplex C₂ c₂` and
+-- `c : ComplexShape J` are such that we have `TotalComplexShape c₁ c₂ c`, we introduce
+-- a class `HomologicalComplex.HasMapBifunctor K₁ K₂ F c` which allows to define
+-- `HomologicalComplex.map_bifunctor K₁ K₂ F c : HomologicalComplex D c` as the total complex of the
+-- bicomplex `(((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂)`.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Monoid use AddCancelCommMonoid-to_add_cancel_monoid, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-add_monoid, Nat-has_one
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
+from mathlib.Algebra.Group.Action.Units use Units-has_smul
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use ZSMul-to_smul
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-monoid
 from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
-    AddSemigroup-to_add
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
+    AddCommMagma-to_add, AddRightCancelSemigroup-to_add_semigroup,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add
+from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
+from mathlib.Algebra.Homology.ComplexShapeSigns use
+    ComplexShape-tensor_signs_int_up, ComplexShape-total_complex_shape, TotalComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplex, ChainComplexᶜ, CochainComplex, CochainComplexᶜ, HomologicalComplex-category,
-    HomologicalComplex-coded
-use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
+    CochainComplex, CochainComplexᶜ, HomologicalComplex, HomologicalComplex-category,
+    HomologicalComplex-coded, HomologicalComplex-has_zero_morphisms, HomologicalComplexᶜ
+from mathlib.Algebra.Homology.TotalComplex use HomologicalComplex₂-HasTotal-encodes
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
-use mathlib.Core.Prelude.Eq
-from mathlib.Instances.Parts.Algebra use add_monoids, basics
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.CategoryTheory.GradedObject use GradedObject-HasMap-encodes, GradedObjectᶜ
+from mathlib.Instances.Parts.Category use basics, categories, integers, rings
 from mathlib.Prelude.Base use
-    Coded, El, ap, dec, decode, enc, in_eq, in_refl, law, out_eq, refl, subst, suc, sym, zero, ℕ, ⇑,
-    ⇓, 𝟘, 𝟙, ◌+◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Nat-decidable_eq, Nat-preorder, dite, ne_of_lt
+    Coded, El, Enc, Mere, ap, dec, enc, eq_self, fun_ext, in_eq, in_refl, law, logic, out_eq, refl,
+    sym, Ω, ℤ, ⇑, ⇓, 𝟘, ◌+◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use DecidableEq, dite-eq_left, dite-eq_right
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, HasZeroMorphisms,
-    HasZeroMorphisms-zero, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌$₁◌,
-    ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-pub mod ChainComplex where
-  pub from mathlib.Algebra.Homology.Single.ChainComplex use single₀, to_single₀_equiv
-pub mod CochainComplex where
-  pub from mathlib.Algebra.Homology.Single.CochainComplex use from_single₀_equiv, single₀
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-succ-ne-one
-  pub from mathlib.Algebra.Arithmetic.NatBitwise use HasNotBit
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_right_cancel_iff, one-lt-succ-succ
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use ne_of_beq-eq-false
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatBitwise use
-      HasNotBitᵖ, bitwise, bitwise-unary, land
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatPrelude use ctor_idx
-  unfoldable pub from mathlib.Base.Nat.Nat use shift_right
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+    Category, CategoryStruct-comp, CategoryStruct-id, Functor-has_zero_morphisms, HasZeroMorphisms,
+    HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
+    Preadditive-preadditive_has_zero_morphisms, zero-app, 𝟙ᶠ, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌,
+    𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+from std.Logic use ◌≢◌
+mod ComplexShape where
+  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use next, up
+  pub from mathlib.Algebra.Homology.ComplexShapeSigns.ComplexShape use ε₁, ε₂, π
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec⁰
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id, mk
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
+      PreservesZeroMorphisms, map-zero
+mod GradedObject where
+  pub from mathlib.CategoryTheory.GradedObject.GradedObject use category_of_graded_objects
+  pub from mathlib.CategoryTheory.GradedObject.Bifunctor.GradedObject use map_bifunctor
+  unfoldable pub from mathlib.CategoryTheory.GradedObject.GradedObject use ι_map_obj_or_zero
 
-pub mod ChainComplex where
-  -- The truncation of an `ℕ`-indexed chain complex,
-  -- deleting the object at `0` and shifting everything else down.
-  abbrev pub truncate {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
-      → ChainComplexᶜ 𝒱 ℕ ⥤ ChainComplexᶜ 𝒱 ℕ
-  truncate 𝒱 =
-      let instance i𝒱 = 𝒱 in
-      record {
-        obj = λ C. record {
-          X = λ i. C.X (i + 1);
-          d = λ i j. C.d (i + 1) (j + 1);
-          shape' =
-              unfold law in
-              λ i j w. in_eq (
-                HomologicalComplex.shape C (i + 1) (j + 1)
-                  (simp (Nat.add_right_cancel_iff, decode) λ a. w (in_eq a)));
-          d_comp_d'' = unfold law in λ _ _ _ _ _. in_eq (rw HomologicalComplex.d-comp-d);
-        };
-        map = λ _ _ f. record {
-          out = record {
-            f = λ i. (⇓ f).f (i + 1);
-            comm'' = unfold law in λ _ _ _. in_eq (simp HomologicalComplex.Hom.comm);
-          };
-        };
-        map_id' = unfold CategoryStruct-id HomologicalComplex.id in λ _. in_refl;
-        map_comp' = unfold CategoryStruct-comp HomologicalComplex.comp in λ _ _ _ _ _. in_refl;
+pub mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
+      comp-f, d-comp-d, hom_ext, id-f, shape
+  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm
+
+mod HomologicalComplex₂ where
+  pub from mathlib.Algebra.Homology.HomologicalBicomplex.HomologicalComplex₂ use
+      of_graded_object, to_graded_object
+  pub from mathlib.Algebra.Homology.TotalComplex.HomologicalComplex₂ use
+      D₁, D₂, HasTotalᵖ, d₁, d₁-eq, d₁-eq', d₁-eq-zero, d₁-eq-zero', d₂, d₂-eq, d₂-eq', d₂-eq-zero,
+      d₂-eq-zero', total, total-hom_ext, total-map, total_desc, ι-D₁, ι-D₂, ι-total_desc,
+      ι_total-map, HasTotal
+  unfoldable pub from mathlib.Algebra.Homology.HomologicalBicomplex.HomologicalComplex₂ use hom_mk
+  unfoldable pub from mathlib.Algebra.Homology.TotalComplex.HomologicalComplex₂ use
+      ι_total, ι_total_or_zero
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use mk
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext', id-app
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+pub mod Functor where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ ⦃zmC₁ : HasZeroMorphisms 𝒞₁⦄ ⦃zmC₂ : HasZeroMorphisms 𝒞₂⦄ where
+    mod _ {ℓ₇ ℓ₈} ⦃zmD : HasZeroMorphisms 𝒟⦄ (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄
+        {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ {c₁ : ComplexShape I₁} (c₂ : ComplexShape I₂) where
+      pub map_bifunctor_homological_complex_obj-shape₁ :
+          ⦃pzmF : PreservesZeroMorphisms F⦄ (K₁ : HomologicalComplex 𝒞₁ c₁)
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ i₁' : I₁)
+          → ¬ El (c₁.Rel i₁ i₁')
+          → (i₂ : I₂) → (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂) ≐ 𝟘
+      map_bifunctor_homological_complex_obj-shape₁ K₁ K₂ i₁ i₁' h₁ i₂ =
+          rw (HomologicalComplex.shape K₁ _ _ h₁, map-zero F,
+              zero-app (F.obj (K₁.X i₁)) (F.obj (K₁.X i₁')) (K₂.X i₂))
+            in_refl
+
+      pub map_bifunctor_homological_complex_obj-shape₂ :
+          ⦃pzmF : (X₁ : C₁) → PreservesZeroMorphisms (F.obj X₁)⦄ (K₁ : HomologicalComplex 𝒞₁ c₁)
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ : I₁) (i₂ i₂' : I₂)
+          → ¬ El (c₂.Rel i₂ i₂')
+          → F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂' ≐ 𝟘
+      map_bifunctor_homological_complex_obj-shape₂ K₁ K₂ _ _ _ h₂ =
+          rw (HomologicalComplex.shape _ _ _ h₂, map-zero) in_refl
+
+      pub map_bifunctor_homological_complex_obj-d₁-comp-d₁ :
+          ⦃pzmF : PreservesZeroMorphisms F⦄ (K₁ : HomologicalComplex 𝒞₁ c₁)
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ i₁' i₁'' : I₁) (i₂ : I₂)
+          → (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂) ≫ (⇓ (F $₁ K₁.d i₁' i₁'')).app (K₂.X i₂) ≐ 𝟘
+      map_bifunctor_homological_complex_obj-d₁-comp-d₁ K₁ K₂ i₁ i₁' i₁'' i₂ =
+          rw (← NatTrans.comp-app (F $₁ K₁.d i₁ i₁') (F $₁ K₁.d i₁' i₁'') (K₂.X i₂), ← map-comp F,
+              HomologicalComplex.d-comp-d K₁, map-zero F,
+              zero-app (F.obj (K₁.X i₁)) (F.obj (K₁.X i₁'')) (K₂.X i₂))
+            in_refl
+
+      pub map_bifunctor_homological_complex_obj-d₂-comp-d₂ :
+          ⦃pzmF : (X₁ : C₁) → PreservesZeroMorphisms (F.obj X₁)⦄ (K₁ : HomologicalComplex 𝒞₁ c₁)
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ : I₁) (i₂ i₂' i₂'' : I₂)
+          → F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂' ≫ F.obj (K₁.X i₁) $₁ K₂.d i₂' i₂'' ≐ 𝟘
+      map_bifunctor_homological_complex_obj-d₂-comp-d₂ K₁ K₂ _ _ _ _ =
+          rw (← map-comp, HomologicalComplex.d-comp-d, map-zero) in_refl
+
+    pub map_bifunctor_homological_complex_obj-comm {ℓ₇ ℓ₈} :
+        (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄
+        {c₁ : ComplexShape I₁} (c₂ : ComplexShape I₂) (K₁ : HomologicalComplex 𝒞₁ c₁)
+        (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ i₁' : I₁) (i₂ i₂' : I₂)
+        → (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂) ≫ F.obj (K₁.X i₁') $₁ K₂.d i₂ i₂'
+          ≐ F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂' ≫ (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂')
+    map_bifunctor_homological_complex_obj-comm F c₂ K₁ K₂ _ _ _ _ = rw NatTrans.naturality in_refl
+
+    mod _ {ℓ₇ ℓ₈} ⦃zmD : HasZeroMorphisms 𝒟⦄ (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄
+        {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ {c₁ : ComplexShape I₁} (c₂ : ComplexShape I₂)
+        ⦃pzmF : PreservesZeroMorphisms F⦄ ⦃pzmF' : (X₁ : C₁) → PreservesZeroMorphisms (F.obj X₁)⦄
+        (K₁ : HomologicalComplex 𝒞₁ c₁) where
+      pub map_bifunctor_homological_complex_obj-comm₁ :
+          {K₂ K₂' : HomologicalComplex 𝒞₂ c₂} {φ : K₂ ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂'}
+          (i₁ i₁' : I₁) (i₂ : I₂)
+          → El (c₁.Rel i₁ i₁')
+          → ⇓
+                ((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X
+                  $₁ ⇑ {F = K₂.X ⟶⟨ GradedObjectᶜ 𝒞₂ I₂ ⟩ K₂'.X} (⇓ φ).f)
+                (i₁, i₂)
+              ≫ (⇓ (
+                    (HomologicalComplex₂.of_graded_object c₁ c₂
+                        (((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X).obj K₂'.X)
+                        (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂'.X i₂))
+                        (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ K₂'.d i₂ i₂')
+                        (map_bifunctor_homological_complex_obj-shape₁ F c₂ K₁ K₂')
+                        (map_bifunctor_homological_complex_obj-shape₂ F c₂ K₁ K₂')
+                        (map_bifunctor_homological_complex_obj-d₁-comp-d₁ F c₂ K₁ K₂')
+                        (map_bifunctor_homological_complex_obj-d₂-comp-d₂ F c₂ K₁ K₂')
+                        (map_bifunctor_homological_complex_obj-comm F c₂ K₁ K₂')).d
+                      i₁ i₁')).f
+                  i₂
+            ≐ (⇓ (
+                  (HomologicalComplex₂.of_graded_object c₁ c₂
+                      (((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X).obj K₂.X)
+                      (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂))
+                      (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂')
+                      (map_bifunctor_homological_complex_obj-shape₁ F c₂ K₁ K₂)
+                      (map_bifunctor_homological_complex_obj-shape₂ F c₂ K₁ K₂)
+                      (map_bifunctor_homological_complex_obj-d₁-comp-d₁ F c₂ K₁ K₂)
+                      (map_bifunctor_homological_complex_obj-d₂-comp-d₂ F c₂ K₁ K₂)
+                      (map_bifunctor_homological_complex_obj-comm F c₂ K₁ K₂)).d
+                    i₁ i₁')).f
+                i₂
+              ≫ ⇓
+                  ((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X
+                    $₁ ⇑ {F = K₂.X ⟶⟨ GradedObjectᶜ 𝒞₂ I₂ ⟩ K₂'.X} (⇓ φ).f)
+                  (i₁', i₂)
+      map_bifunctor_homological_complex_obj-comm₁ _ _ _ _ = rw NatTrans.naturality in_refl
+
+      pub map_bifunctor_homological_complex_obj-comm₂ :
+          {K₂ K₂' : HomologicalComplex 𝒞₂ c₂} {φ : K₂ ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂'} (i₁ : I₁)
+          (i₂ i₂' : I₂)
+          → El (c₂.Rel i₂ i₂')
+          → ⇓
+                ((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X
+                  $₁ ⇑ {F = K₂.X ⟶⟨ GradedObjectᶜ 𝒞₂ I₂ ⟩ K₂'.X} (⇓ φ).f)
+                (i₁, i₂)
+              ≫ ((HomologicalComplex₂.of_graded_object c₁ c₂
+                      (((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X).obj K₂'.X)
+                      (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂'.X i₂))
+                      (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ K₂'.d i₂ i₂')
+                      (map_bifunctor_homological_complex_obj-shape₁ F c₂ K₁ K₂')
+                      (map_bifunctor_homological_complex_obj-shape₂ F c₂ K₁ K₂')
+                      (map_bifunctor_homological_complex_obj-d₁-comp-d₁ F c₂ K₁ K₂')
+                      (map_bifunctor_homological_complex_obj-d₂-comp-d₂ F c₂ K₁ K₂')
+                      (map_bifunctor_homological_complex_obj-comm F c₂ K₁ K₂')).X
+                    i₁).d
+                  i₂ i₂'
+            ≐ ((HomologicalComplex₂.of_graded_object c₁ c₂
+                    (((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X).obj K₂.X)
+                    (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂))
+                    (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂')
+                    (map_bifunctor_homological_complex_obj-shape₁ F c₂ K₁ K₂)
+                    (map_bifunctor_homological_complex_obj-shape₂ F c₂ K₁ K₂)
+                    (map_bifunctor_homological_complex_obj-d₁-comp-d₁ F c₂ K₁ K₂)
+                    (map_bifunctor_homological_complex_obj-d₂-comp-d₂ F c₂ K₁ K₂)
+                    (map_bifunctor_homological_complex_obj-comm F c₂ K₁ K₂)).X
+                  i₁).d
+                i₂ i₂'
+              ≫ ⇓
+                  ((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X
+                    $₁ ⇑ {F = K₂.X ⟶⟨ GradedObjectᶜ 𝒞₂ I₂ ⟩ K₂'.X} (⇓ φ).f)
+                  (i₁, i₂')
+      map_bifunctor_homological_complex_obj-comm₂ {K₂'} {φ} i₁ i₂ i₂' _ = in_eq (
+          rw (← map-comp (F.obj (K₁.X i₁)) ((⇓ φ).f i₂) (K₂'.d i₂ i₂'), HomologicalComplex.Hom.comm,
+            ← map-comp))
+
+      pub map_bifunctor_homological_complex_obj-map-comp :
+          (X Y Z : HomologicalComplex 𝒞₂ c₂) (f : X ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ Y)
+          (g : Y ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ Z)
+          → let obj₁ = (GradedObject.map_bifunctor F I₁ I₂).obj K₁.X in
+            let obj₂ = obj₁.obj in
+            let h₁ = map_bifunctor_homological_complex_obj-shape₁ F c₂ K₁ X in
+            let h₂ = map_bifunctor_homological_complex_obj-shape₂ F c₂ K₁ X in
+            let h₃ = map_bifunctor_homological_complex_obj-d₁-comp-d₁ F c₂ K₁ X in
+            let h₄ = map_bifunctor_homological_complex_obj-d₂-comp-d₂ F c₂ K₁ X in
+            HomologicalComplex₂.hom_mk {c₂ = c₂}
+              {K = HomologicalComplex₂.of_graded_object c₁ c₂
+                (obj₂ X.X)
+                (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (X.X i₂))
+                (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ X.d i₂ i₂')
+                h₁ h₂ h₃ h₄
+                (map_bifunctor_homological_complex_obj-comm F c₂ K₁ X)}
+              {L = HomologicalComplex₂.of_graded_object c₁ c₂
+                (obj₂ Z.X)
+                (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (Z.X i₂))
+                (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ Z.d i₂ i₂')
+                (map_bifunctor_homological_complex_obj-shape₁ F c₂ K₁ Z)
+                (map_bifunctor_homological_complex_obj-shape₂ F c₂ K₁ Z)
+                (map_bifunctor_homological_complex_obj-d₁-comp-d₁ F c₂ K₁ Z)
+                (map_bifunctor_homological_complex_obj-d₂-comp-d₂ F c₂ K₁ Z)
+                (map_bifunctor_homological_complex_obj-comm F c₂ K₁ Z)}
+              (obj₁ $₁ ⇑ {F = X.X ⟶⟨ GradedObjectᶜ 𝒞₂ I₂ ⟩ Z.X} (⇓ (f ≫ g)).f)
+              (map_bifunctor_homological_complex_obj-comm₁ {φ = f ≫ g})
+              (map_bifunctor_homological_complex_obj-comm₂ {φ = f ≫ g})
+            ≐ HomologicalComplex₂.hom_mk {c₂ = c₂}
+                {K = HomologicalComplex₂.of_graded_object c₁ c₂
+                  (obj₂ X.X)
+                  (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (X.X i₂))
+                  (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ X.d i₂ i₂')
+                  h₁ h₂ h₃ h₄
+                  (map_bifunctor_homological_complex_obj-comm F c₂ K₁ X)}
+                {L = HomologicalComplex₂.of_graded_object c₁ c₂
+                  (obj₂ Y.X)
+                  (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (Y.X i₂))
+                  (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ Y.d i₂ i₂')
+                  (map_bifunctor_homological_complex_obj-shape₁ F c₂ K₁ Y)
+                  (map_bifunctor_homological_complex_obj-shape₂ F c₂ K₁ Y)
+                  (map_bifunctor_homological_complex_obj-d₁-comp-d₁ F c₂ K₁ Y)
+                  (map_bifunctor_homological_complex_obj-d₂-comp-d₂ F c₂ K₁ Y)
+                  (map_bifunctor_homological_complex_obj-comm F c₂ K₁ Y)}
+                (obj₁ $₁ ⇑ {F = X.X ⟶⟨ GradedObjectᶜ 𝒞₂ I₂ ⟩ Y.X} (⇓ f).f)
+                (map_bifunctor_homological_complex_obj-comm₁ {φ = f})
+                (map_bifunctor_homological_complex_obj-comm₂ {φ = f})
+              ≫ HomologicalComplex₂.hom_mk
+                  (obj₁ $₁ ⇑ {F = Y.X ⟶⟨ GradedObjectᶜ 𝒞₂ I₂ ⟩ Z.X} (⇓ g).f)
+                  (map_bifunctor_homological_complex_obj-comm₁ {φ = g})
+                  (map_bifunctor_homological_complex_obj-comm₂ {φ = g})
+      unfolding CategoryStruct-comp HomologicalComplex.comp HomologicalComplex₂.hom_mk
+      map_bifunctor_homological_complex_obj-map-comp _ _ _ _ _ =
+          in_eq
+            (HomologicalComplex.hom_ext _ _ λ _. HomologicalComplex.hom_ext _ _ λ _. rw map-comp)
+
+      -- Auxiliary definition for `Functor.map_bifunctor_homological_complex`.
+      abbrev pub map_bifunctor_homological_complex_obj :
+          HomologicalComplexᶜ 𝒞₂ c₂ ⥤ HomologicalComplexᶜ (HomologicalComplexᶜ 𝒟 c₂) c₁
+      map_bifunctor_homological_complex_obj = record {
+        obj = λ K₂.
+            HomologicalComplex₂.of_graded_object c₁ c₂
+              (((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X).obj K₂.X)
+              (λ i₁ i₁' i₂. (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂))
+              (λ i₁ i₂ i₂'. F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂')
+              (λ i₁ i₁' h₁ i₂. in_eq (rw (HomologicalComplex.shape K₁ _ _ h₁, map-zero, zero-app)))
+              (λ i₁ i₂ i₂' h₂. in_eq (rw (HomologicalComplex.shape K₂ _ _ h₂, map-zero)))
+              (λ i₁ i₁' i₁'' i₂.
+                rw (← NatTrans.comp-app (F $₁ K₁.d i₁ i₁') (F $₁ K₁.d i₁' i₁'') (K₂.X i₂),
+                    ← map-comp F, HomologicalComplex.d-comp-d K₁, map-zero F,
+                    zero-app (F.obj (K₁.X i₁)) (F.obj (K₁.X i₁'')) (K₂.X i₂))
+                  in_refl)
+              (λ i₁ i₂ i₂' i₂''. in_eq (rw (← map-comp, HomologicalComplex.d-comp-d, map-zero)))
+              λ i₁ i₁' i₂ i₂'.
+                in_eq (sym (NatTrans.naturality (⇓ (F $₁ K₁.d i₁ i₁')) (K₂.d i₂ i₂')));
+        map = λ K₂ K₂' φ.
+            HomologicalComplex₂.hom_mk ((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X $₁ ⇑ (⇓ φ).f)
+              (λ _ _ _ _. rw NatTrans.naturality in_refl)
+              map_bifunctor_homological_complex_obj-comm₂;
+        map_id' =
+            unfold CategoryStruct-id HomologicalComplex.id HomologicalComplex₂.hom_mk in
+            λ K₂. in_eq (
+              HomologicalComplex.hom_ext _ _ λ i₁. HomologicalComplex.hom_ext _ _ λ i₂.
+                ap (λ g. ⇓ g (i₁, i₂))
+                  (map-id ⦃𝒞 = GradedObject.category_of_graded_objects I₂⦄
+                    ⦃𝒟 = GradedObject.category_of_graded_objects (I₁ × I₂)⦄
+                    ((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X) K₂.X));
+        map_comp' = map_bifunctor_homological_complex_obj-map-comp;
       }
 
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ where
-    mod _ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
-      pub truncate-obj-d :
-          (C : ChainComplex 𝒱 ℕ) (i j : ℕ) → ((truncate 𝒱).obj C).d i j ≡ C.d (i + 1) (j + 1)
-      truncate-obj-d C i j = refl
+      pub map_bifunctor_homological_complex_obj-map-f-f :
+          {K₂ K₂' : HomologicalComplex 𝒞₂ c₂} {φ : K₂ ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂'} (i₁ : I₁)
+          (i₂ : I₂)
+          → (⇓ ((⇓ (map_bifunctor_homological_complex_obj $₁ φ)).f i₁)).f i₂
+            ≡ F.obj (K₁.X i₁) $₁ (⇓ φ).f i₂
+      unfolding HomologicalComplex₂.hom_mk
+      map_bifunctor_homological_complex_obj-map-f-f i₁ i₂ = refl
 
-      pub truncate-obj-X : (C : ChainComplex 𝒱 ℕ) (i : ℕ) → ((truncate 𝒱).obj C).X i ≡ C.X (i + 1)
-      truncate-obj-X C i = refl
+      pub map_bifunctor_homological_complex_obj-obj-d-f :
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ i₁' : I₁) (i₂ : I₂)
+          → (⇓ ((map_bifunctor_homological_complex_obj.obj K₂).d i₁ i₁')).f i₂
+            ≡ (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂)
+      map_bifunctor_homological_complex_obj-obj-d-f K₂ i₁ i₁' i₂ = refl
 
-      pub truncate-map-f : {X Y : ChainComplex 𝒱 ℕ} (f : X ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ Y) (i : ℕ)
-          → (⇓ (truncate 𝒱 $₁ f)).f i ≡ (⇓ f).f (i + 1)
-      truncate-map-f f i = refl
+      pub map_bifunctor_homological_complex_obj-obj-X-X :
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ : I₁) (i₂ : I₂)
+          → ((map_bifunctor_homological_complex_obj.obj K₂).X i₁).X i₂
+            ≡ (F.obj (K₁.X i₁)).obj (K₂.X i₂)
+      map_bifunctor_homological_complex_obj-obj-X-X K₂ i₁ i₂ = refl
 
-    -- There is a canonical chain map from the truncation of a chain map `C` to the "single object"
-    -- chain complex consisting of the truncated object `C.X 0` in degree 0. The components of this
-    -- chain map are `C.d 1 0` in degree 0, and zero otherwise.
-    unfoldable pub truncate_to :
-        ⦃zoV : HasZeroObject 𝒱⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ (C : ChainComplex 𝒱 ℕ)
-        → (truncate 𝒱).obj C ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ (single₀ 𝒱).obj (C.X 0)
-    truncate_to C =
-        ⟦ Equiv.symm (to_single₀_equiv ((truncate 𝒱).obj C) (C.X 0)) ⟧
-          (C.d 1 0, in_eq (simp HomologicalComplex.d-comp-d))
+      pub map_bifunctor_homological_complex_obj-obj-X-d :
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ : I₁) (i₂ i₂' : I₂)
+          → ((map_bifunctor_homological_complex_obj.obj K₂).X i₁).d i₂ i₂'
+            ≡ F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂'
+      map_bifunctor_homological_complex_obj-obj-X-d K₂ i₁ i₂ i₂' = refl
 
-  pub augment-cases_on_succ-zero-has_not_bit {ℓ} : Nat.HasNotBit 2 (Nat.ctor_idx zero)
-  unfolding Nat.HasNotBitᵖ Nat.bitwise Nat.bitwise-unary Nat.ctor_idx Nat.land Nat.shift_right
-  augment-cases_on_succ-zero-has_not_bit =
-      enc (Nat.ne_of_beq-eq-false {n = Nat.land 1 (Nat.shift_right 2 0)} {m = 1} refl)
+    mod _ {ℓ₇ ℓ₈} ⦃zmD : HasZeroMorphisms 𝒟⦄ (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄
+        {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ (c₁ : ComplexShape I₁) (c₂ : ComplexShape I₂)
+        ⦃pzmF : PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → PreservesZeroMorphisms (F.obj X₁)⦄ where
+      pub map_bifunctor_homological_complex-comm₁ :
+          {K₁ K₁' : HomologicalComplex 𝒞₁ c₁} (f : K₁ ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁')
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ i₁' : I₁) (i₂ : I₂)
+          → El (c₁.Rel i₁ i₁')
+          → ⇓
+                ((⇓ (
+                    GradedObject.map_bifunctor F I₁ I₂
+                    $₁ ⇑ {F = K₁.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ K₁'.X} (⇓ f).f)).app
+                  K₂.X)
+                (i₁, i₂)
+              ≫ (⇓ (((map_bifunctor_homological_complex_obj F c₂ K₁').obj K₂).d i₁ i₁')).f i₂
+            ≐ (⇓ (((map_bifunctor_homological_complex_obj F c₂ K₁).obj K₂).d i₁ i₁')).f i₂
+              ≫ ⇓
+                  ((⇓ (
+                      GradedObject.map_bifunctor F I₁ I₂
+                      $₁ ⇑ {F = K₁.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ K₁'.X} (⇓ f).f)).app
+                    K₂.X)
+                  (i₁', i₂)
+      map_bifunctor_homological_complex-comm₁ f K₂ i₁ i₁' i₂ _ = in_eq (
+          rw (← NatTrans.comp-app, ← NatTrans.comp-app ⦃cC = cC₂⦄, ← map-comp F, ← map-comp F,
+            HomologicalComplex.Hom.comm (⇓ f) i₁ i₁'))
 
-  abbrev pub augment-cases_on_succ {ℓ} :
-      {motive : ℕ → Type ℓ} (t : ℕ) (succ : (n : ℕ) → motive (suc n))
-      (else' : Nat.HasNotBit 2 (Nat.ctor_idx t) → motive t)
-      → motive t
-  augment-cases_on_succ {motive} t succ =
-      elim t as (λ t. (Nat.HasNotBit 2 (Nat.ctor_idx t) → motive t) → motive t) [
-        | zero ↦ λ else'. else' (augment-cases_on_succ-zero-has_not_bit {ℓ})
-        | suc n ↦ λ _. succ n
-      ]
+      pub map_bifunctor_homological_complex-comm₂ :
+          {K₁ K₁' : HomologicalComplex 𝒞₁ c₁} (f : K₁ ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁')
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ : I₁) (i₂ i₂' : I₂)
+          → El (c₂.Rel i₂ i₂')
+          → ⇓
+                ((⇓ (
+                    GradedObject.map_bifunctor F I₁ I₂
+                    $₁ ⇑ {F = K₁.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ K₁'.X} (⇓ f).f)).app
+                  K₂.X)
+                (i₁, i₂)
+              ≫ (((map_bifunctor_homological_complex_obj F c₂ K₁').obj K₂).X i₁).d i₂ i₂'
+            ≐ (((map_bifunctor_homological_complex_obj F c₂ K₁).obj K₂).X i₁).d i₂ i₂'
+              ≫ ⇓
+                  ((⇓ (
+                      GradedObject.map_bifunctor F I₁ I₂
+                      $₁ ⇑ {F = K₁.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ K₁'.X} (⇓ f).f)).app
+                    K₂.X)
+                  (i₁, i₂')
+      map_bifunctor_homological_complex-comm₂ f K₂ _ _ _ =
+          simp (NatTrans.naturality, eq_self, logic) tt
 
-  abbrev pub augment-cases_pair {ℓ} :
-      (motive : ℕ → ℕ → Type ℓ) (x y : ℕ) (h₁ : Unit {0} → motive 1 0)
-      (h₂ : (i j : ℕ) → motive (suc i) (suc j)) (h₃ : (x x'' : ℕ) → motive x x'')
-      → motive x y
-  augment-cases_pair motive x y h₁ h₂ h₃ =
-      augment-cases_on_succ {motive = λ x. motive x y} x
-        (λ n.
-          dite (n ≡ᵖ 0)
-            (Eq.ndrec_symm {motive = λ n. motive (suc n) y}
-              (elim y as (motive (suc 0)) [ zero ↦ h₁ tt | suc n ↦ h₂ 0 n ]))
-            λ _. augment-cases_on_succ {motive = motive (suc n)} y (h₂ n) λ _. h₃ (suc n) y)
-        λ _. h₃ x y
+      pub map_bifunctor_homological_complex-naturality :
+          {K₁ K₁' : HomologicalComplex 𝒞₁ c₁} (f : K₁ ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁')
+          (X Y : HomologicalComplex 𝒞₂ c₂) (f' : X ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ Y)
+          → map_bifunctor_homological_complex_obj F c₂ K₁ $₁ f'
+              ≫ HomologicalComplex₂.hom_mk
+                  ((⇓ (
+                      GradedObject.map_bifunctor F I₁ I₂
+                      $₁ ⇑ {F = K₁.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ K₁'.X} (⇓ f).f)).app
+                    Y.X)
+                  (map_bifunctor_homological_complex-comm₁ f Y)
+                  (map_bifunctor_homological_complex-comm₂ f Y)
+            ≐ HomologicalComplex₂.hom_mk
+                ((⇓ (
+                    GradedObject.map_bifunctor F I₁ I₂
+                    $₁ ⇑ {F = K₁.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ K₁'.X} (⇓ f).f)).app
+                  X.X)
+                (map_bifunctor_homological_complex-comm₁ f X)
+                (map_bifunctor_homological_complex-comm₂ f X)
+              ≫ map_bifunctor_homological_complex_obj F c₂ K₁' $₁ f'
+      unfolding CategoryStruct-comp HomologicalComplex.comp HomologicalComplex₂.hom_mk
+      map_bifunctor_homological_complex-naturality f X Y f' = in_eq (
+          HomologicalComplex.hom_ext _ _ λ i₁.
+            HomologicalComplex.hom_ext _ _
+              λ i₂. NatTrans.naturality (⇓ (F $₁ (⇓ f).f i₁)) ((⇓ f').f i₂))
 
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      (C : ChainComplex 𝒱 ℕ) {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (w : C.d 1 0 ≫ f ≐ 𝟘) where
-    -- We can "augment" a chain complex by inserting an arbitrary object in degree zero
-    -- (shifting everything else up), along with a suitable differential.
-    abbrev pub augment : ChainComplex 𝒱 ℕ
-    augment = record { X = O; d = D; shape' = sh; d_comp_d'' = dd }
-      where
-        O : ℕ → V
-        O x = elim x [ zero ↦ X | suc i ↦ C.X i ]
+      pub map_bifunctor_homological_complex-map-id : (X : HomologicalComplex 𝒞₁ c₁)
+          → ⇑ (
+              NatTrans.mk
+                (λ K₂.
+                  HomologicalComplex₂.hom_mk
+                    ((⇓ (
+                        GradedObject.map_bifunctor F I₁ I₂
+                        $₁ ⇑ {F = X.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ X.X}
+                            (⇓ (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ X)).f)).app
+                      K₂.X)
+                    (map_bifunctor_homological_complex-comm₁ (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ X) K₂)
+                    (map_bifunctor_homological_complex-comm₂ (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ X) K₂))
+                (enc (map_bifunctor_homological_complex-naturality
+                    (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ X))))
+            ≐ 𝟙ᶠ (map_bifunctor_homological_complex_obj F c₂ X)
+      unfolding CategoryStruct-id HomologicalComplex.id HomologicalComplex₂.hom_mk
+      map_bifunctor_homological_complex-map-id X = in_eq (NatTrans.ext' (
+            fun_ext λ K₂. HomologicalComplex.hom_ext _ _ λ i₁.
+              HomologicalComplex.hom_ext _ _
+                λ i₂. ap (λ g. (⇓ g).app (K₂.X i₂)) (map-id F (X.X i₁))))
 
-        D : (x y : ℕ) → O x ⟶⟨ 𝒱 ⟩ O y
-        D x y = augment-cases_pair (λ a b. O a ⟶⟨ 𝒱 ⟩ O b) x y (λ _. f) (λ i j. C.d i j) λ _ _. 𝟘
+      pub map_bifunctor_homological_complex-map-comp :
+          (X Y Z : HomologicalComplex 𝒞₁ c₁) (f : X ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Y)
+          (g : Y ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Z)
+          → ⇑
+              {F = map_bifunctor_homological_complex_obj F c₂ X
+                ⟹ map_bifunctor_homological_complex_obj F c₂ Z}
+              (NatTrans.mk
+                (λ K₂.
+                  HomologicalComplex₂.hom_mk
+                    ((⇓ (
+                        GradedObject.map_bifunctor F I₁ I₂
+                        $₁ ⇑ {F = X.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ Z.X} (⇓ (f ≫ g)).f)).app
+                      K₂.X)
+                    (map_bifunctor_homological_complex-comm₁ (f ≫ g) K₂)
+                    (map_bifunctor_homological_complex-comm₂ (f ≫ g) K₂))
+                (enc (map_bifunctor_homological_complex-naturality (f ≫ g))))
+            ≐ ⇑
+                {F = map_bifunctor_homological_complex_obj F c₂ X
+                  ⟹ map_bifunctor_homological_complex_obj F c₂ Y}
+                (NatTrans.mk
+                  (λ K₂.
+                    HomologicalComplex₂.hom_mk
+                      ((⇓ (
+                          GradedObject.map_bifunctor F I₁ I₂
+                          $₁ ⇑ {F = X.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ Y.X} (⇓ f).f)).app
+                        K₂.X)
+                      (map_bifunctor_homological_complex-comm₁ f K₂)
+                      (map_bifunctor_homological_complex-comm₂ f K₂))
+                  (enc (map_bifunctor_homological_complex-naturality f)))
+              ≫ ⇑ (
+                  NatTrans.mk
+                    (λ K₂.
+                      HomologicalComplex₂.hom_mk
+                        ((⇓ (
+                            GradedObject.map_bifunctor F I₁ I₂
+                            $₁ ⇑ {F = Y.X ⟶⟨ GradedObjectᶜ 𝒞₁ I₁ ⟩ Z.X} (⇓ g).f)).app
+                          K₂.X)
+                        (map_bifunctor_homological_complex-comm₁ g K₂)
+                        (map_bifunctor_homological_complex-comm₂ g K₂))
+                    (enc (map_bifunctor_homological_complex-naturality g)))
+      unfolding CategoryStruct-comp HomologicalComplex.comp HomologicalComplex₂.hom_mk
+      map_bifunctor_homological_complex-map-comp X Y Z f g = in_eq (NatTrans.ext' (
+            fun_ext λ K₂. HomologicalComplex.hom_ext _ _ λ i₁. HomologicalComplex.hom_ext _ _ λ i₂.
+              ap (λ φ. (⇓ φ).app (K₂.X i₂)) (map-comp F ((⇓ f).f i₁) ((⇓ g).f i₁))
+              ∙ NatTrans.comp-app (F $₁ (⇓ f).f i₁) (F $₁ (⇓ g).f i₁) (K₂.X i₂)))
 
-        sh : (x y : ℕ) → ¬ El ((ComplexShape.down ℕ).Rel x y) → D x y ≐ 𝟘
-        sh zero _ _ = in_refl
-        sh (suc zero) zero x = absurd (x in_refl)
-        sh (suc zero) (suc j) x = C.shape' zero j λ h. x (in_eq (ap suc (out_eq h)))
-        sh (suc (suc n)) (suc j) x = C.shape' (suc n) j λ h. x (in_eq (ap suc (out_eq h)))
-        sh (suc (suc _)) zero _ = in_refl
-
-        dd : (x y z : ℕ)
-            → El ((ComplexShape.down ℕ).Rel x y)
-            → El ((ComplexShape.down ℕ).Rel y z)
-            → D x y ≫ D y z ≐ 𝟘
-        dd x y zero a b = in_eq (rw (← out_eq a, ← out_eq b) (dec w))
-        dd x y (suc k) a b =
-            in_eq
-              (rw (← out_eq a, ← out_eq b) (HomologicalComplex.d-comp-d C (k + 1 + 1) (k + 1) k))
-
-    pub augment-X-zero : augment.X 0 ≡ X
-    augment-X-zero = refl
-
-    pub augment-X-succ : (i : ℕ) → augment.X (i + 1) ≡ C.X i
-    augment-X-succ i = refl
-
-    pub augment-d-one-zero : augment.d 1 0 ≡ f
-    augment-d-one-zero = refl
-
-    pub augment-d-succ-succ : (i j : ℕ) → augment.d (i + 1) (j + 1) ≡ C.d i j
-    augment-d-succ-succ zero j = refl
-    augment-d-succ-succ (suc i) j = refl
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
-    mod _ (C : ChainComplex 𝒱 ℕ) where
-      -- Truncating an augmented chain complex is isomorphic (with components the identity)
-      -- to the original complex.
-      unfoldable pub truncate_augment : {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (w : C.d 1 0 ≫ f ≐ 𝟘)
-          → (truncate 𝒱).obj (augment C f w) ≅⟨ ChainComplexᶜ 𝒱 ℕ ⟩ C
-      truncate_augment {X} f w = record {
-        hom = ⇑ (record {
-          f = λ x. 𝟙⟨ 𝒱 ⟩ (T.X x);
-          comm'' = λ i j _. in_eq (Category.id-comp _ ∙ sym (e i j) ∙ sym (Category.comp-id _));
+      -- Given a functor `F : 𝒞₁ ⥤ 𝒞₂ ⥤ 𝒟`, this is the bifunctor which sends
+      -- `K₁ : HomologicalComplex C₁ c₁` and `K₂ : HomologicalComplex C₂ c₂` to the bicomplex which
+      -- in degree `(i₁, i₂)` consists of `(F.obj (K₁.X i₁)).obj (K₂.X i₂)`.
+      abbrev pub map_bifunctor_homological_complex :
+          HomologicalComplexᶜ 𝒞₁ c₁
+          ⥤ HomologicalComplexᶜ 𝒞₂ c₂
+          ⥤ᶜ HomologicalComplexᶜ (HomologicalComplexᶜ 𝒟 c₂) c₁
+      map_bifunctor_homological_complex = record {
+        obj = map_bifunctor_homological_complex_obj F c₂;
+        map = λ K₁ K₁' f. ⇑ (record {
+          app = λ K₂.
+              HomologicalComplex₂.hom_mk
+                ((⇓ (
+                    GradedObject.map_bifunctor F I₁ I₂
+                    $₁ ⇑ {F = K₁.X ⟶⟨ GradedObject.category_of_graded_objects ⦃𝒞 = 𝒞₁⦄ I₁ ⟩ K₁'.X}
+                        (⇓ f).f)).app
+                  K₂.X)
+                (λ i₁ i₁' i₂ _. in_eq (
+                  rw (NatTrans.comp-app, NatTrans.comp-app) at
+                    (ap (λ g. (⇓ g).app (K₂.X i₂))
+                      (sym (map-comp F _ _)
+                        ∙ ap (λ g. F $₁ g) (HomologicalComplex.Hom.comm (⇓ f) i₁ i₁')
+                        ∙ map-comp F _ _))))
+                λ i₁ i₂ i₂' _.
+                  in_eq (sym (NatTrans.naturality (⇓ (F $₁ (⇓ f).f i₁)) (K₂.d i₂ i₂')));
+          naturality' = enc (map_bifunctor_homological_complex-naturality f);
         });
-        inv = ⇑ (record {
-          f = λ x. 𝟙⟨ 𝒱 ⟩ (C.X x);
-          comm'' = λ i j _. in_eq (Category.id-comp _ ∙ e i j ∙ sym (Category.comp-id _));
-        });
-        hom_inv_id' = in_eq (
-            HomologicalComplex.hom_ext _ _ λ i.
-              HomologicalComplex.comp-f {c = ComplexShape.down ℕ} {C₁ = T} {C₂ = C} {C₃ = T} _ _ i
-              ∙ Category.id-comp _
-              ∙ sym (HomologicalComplex.id-f T i));
-        inv_hom_id' = in_eq (
-            HomologicalComplex.hom_ext _ _ λ i.
-              HomologicalComplex.comp-f {c = ComplexShape.down ℕ} {C₁ = C} {C₂ = T} {C₃ = C} _ _ i
-              ∙ Category.id-comp _
-              ∙ sym (HomologicalComplex.id-f C i));
+        map_id' = map_bifunctor_homological_complex-map-id;
+        map_comp' = map_bifunctor_homological_complex-map-comp;
       }
-        where
-          T : ChainComplex 𝒱 ℕ
-          T = (truncate 𝒱).obj (augment C f w)
 
-          e : (i j : ℕ) → T.d i j ≡ C.d i j
-          e i j = augment-d-succ-succ C f w i j
+      pub map_bifunctor_homological_complex-map-app-f-f :
+          {K₁ K₁' : HomologicalComplex 𝒞₁ c₁} (f : K₁ ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁')
+          (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ : I₁) (i₂ : I₂)
+          → (⇓ ((⇓ ((⇓ (map_bifunctor_homological_complex $₁ f)).app K₂)).f i₁)).f i₂
+            ≡ (⇓ (F $₁ (⇓ f).f i₁)).app (K₂.X i₂)
+      unfolding HomologicalComplex₂.hom_mk
+      map_bifunctor_homological_complex-map-app-f-f f K₂ i₁ i₂ = refl
 
-      pub truncate_augment-hom-f : {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (w : C.d 1 0 ≫ f ≐ 𝟘) (i : ℕ)
-          → (⇓ (truncate_augment f w).hom).f i ≡ 𝟙⟨ 𝒱 ⟩ (C.X i)
-      unfolding CategoryStruct-id truncate_augment
-      truncate_augment-hom-f f w i = refl
+      pub map_bifunctor_homological_complex-obj-map-f-f :
+          (K₁ : HomologicalComplex 𝒞₁ c₁) {K₂ K₂' : HomologicalComplex 𝒞₂ c₂}
+          {φ : K₂ ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂'} (i₁ : I₁) (i₂ : I₂)
+          → (⇓ ((⇓ (map_bifunctor_homological_complex.obj K₁ $₁ φ)).f i₁)).f i₂
+            ≡ F.obj (K₁.X i₁) $₁ (⇓ φ).f i₂
+      unfolding HomologicalComplex₂.hom_mk
+      map_bifunctor_homological_complex-obj-map-f-f K₁ i₁ i₂ = refl
 
-      pub truncate_augment-inv-f : {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (w : C.d 1 0 ≫ f ≐ 𝟘) (i : ℕ)
-          → (⇓ (truncate_augment f w).inv).f i ≡ 𝟙⟨ 𝒱 ⟩ (((truncate 𝒱).obj (augment C f w)).X i)
-      unfolding CategoryStruct-id truncate_augment
-      truncate_augment-inv-f f w i = refl
+      pub map_bifunctor_homological_complex-obj-obj-X-X :
+          (K₁ : HomologicalComplex 𝒞₁ c₁) (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ : I₁) (i₂ : I₂)
+          → (((map_bifunctor_homological_complex.obj K₁).obj K₂).X i₁).X i₂
+            ≡ (F.obj (K₁.X i₁)).obj (K₂.X i₂)
+      map_bifunctor_homological_complex-obj-obj-X-X K₁ K₂ i₁ i₂ = refl
 
-      pub ChainComplex-d-succ-succ-zero : (i : ℕ) → C.d (i + 2) 0 ≡ 𝟘
-      ChainComplex-d-succ-succ-zero i =
-          HomologicalComplex.shape C (i + 2) 0 λ h. Ne.symm (Nat.succ-succ-ne-one i) (out_eq h)
+      pub map_bifunctor_homological_complex-obj-obj-X-d :
+          (K₁ : HomologicalComplex 𝒞₁ c₁) (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ : I₁) (i₂ i₂' : I₂)
+          → (((map_bifunctor_homological_complex.obj K₁).obj K₂).X i₁).d i₂ i₂'
+            ≡ F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂'
+      map_bifunctor_homological_complex-obj-obj-X-d K₁ K₂ i₁ i₂ i₂' = refl
 
-      -- Augmenting a truncated complex with the original object and morphism is isomorphic
-      -- (with components the identity) to the original complex.
-      unfoldable pub augment_truncate :
-          augment
-            ((truncate 𝒱).obj C)
-            (C.d 1 0)
-            (in_eq (HomologicalComplex.d-comp-d C (1 + 1) (0 + 1) 0))
-          ≅⟨ ChainComplexᶜ 𝒱 ℕ ⟩ C
+      pub map_bifunctor_homological_complex-obj-obj-d-f :
+          (K₁ : HomologicalComplex 𝒞₁ c₁) (K₂ : HomologicalComplex 𝒞₂ c₂) (i₁ i₁' : I₁) (i₂ : I₂)
+          → (⇓ (((map_bifunctor_homological_complex.obj K₁).obj K₂).d i₁ i₁')).f i₂
+            ≡ (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂)
+      map_bifunctor_homological_complex-obj-obj-d-f K₁ K₂ i₁ i₁' i₂ = refl
+
+    pub map_bifunctor_homological_complex-obj-obj-to_graded_object {ℓ₇ ℓ₈} :
+        ⦃zmD : HasZeroMorphisms 𝒟⦄ (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ℓ₈}
+        ⦃cI₂ : Coded I₂⦄ {c₁ : ComplexShape I₁} {c₂ : ComplexShape I₂}
+        ⦃pzmF : PreservesZeroMorphisms F⦄ ⦃pzmF' : (X₁ : C₁) → PreservesZeroMorphisms (F.obj X₁)⦄
+        (K₁ : HomologicalComplex 𝒞₁ c₁) (K₂ : HomologicalComplex 𝒞₂ c₂)
+        → HomologicalComplex₂.to_graded_object
+            (((map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂)
+          ≡ ((GradedObject.map_bifunctor F I₁ I₂).obj K₁.X).obj K₂.X
+    map_bifunctor_homological_complex-obj-obj-to_graded_object F K₁ K₂ = refl
+
+pub mod HomologicalComplex where
+  abbrev pub HasMapBifunctorᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
+      {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄
+      {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ {J : Type ℓ₉}
+      ⦃zmC₁ : HasZeroMorphisms 𝒞₁⦄ ⦃zmC₂ : HasZeroMorphisms 𝒞₂⦄ ⦃paD : Preadditive 𝒟⦄
+      {c₁ : ComplexShape I₁} {c₂ : ComplexShape I₂} (K₁ : HomologicalComplex 𝒞₁ c₁)
+      (K₂ : HomologicalComplex 𝒞₂ c₂) (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+      ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ (c : ComplexShape J)
+      ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄
+      → Ω
+  HasMapBifunctorᵖ {c₁} {c₂} K₁ K₂ F c =
+      HomologicalComplex₂.HasTotalᵖ
+        (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+
+  -- The condition that `((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂` has
+  -- a total complex.
+  pub record HasMapBifunctor {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄
+      {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄
+      {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ {J : Type ℓ₉} ⦃zmC₁ : HasZeroMorphisms 𝒞₁⦄
+      ⦃zmC₂ : HasZeroMorphisms 𝒞₂⦄ ⦃paD : Preadditive 𝒟⦄ {c₁ : ComplexShape I₁}
+      {c₂ : ComplexShape I₂} (K₁ : HomologicalComplex 𝒞₁ c₁) (K₂ : HomologicalComplex 𝒞₂ c₂)
+      (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+      ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ (c : ComplexShape J)
+      ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄ : Type 0 where
+    pub out : El (HasMapBifunctorᵖ K₁ K₂ F c)
+
+  pub mod HasMapBifunctor where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
+        ⦃cC₂ : Coded C₂⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄
+        {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ {J : Type ℓ₉} ⦃zmC₁ : HasZeroMorphisms 𝒞₁⦄
+        ⦃zmC₂ : HasZeroMorphisms 𝒞₂⦄ ⦃paD : Preadditive 𝒟⦄ {c₁ : ComplexShape I₁}
+        {c₂ : ComplexShape I₂} {K₁ : HomologicalComplex 𝒞₁ c₁} {K₂ : HomologicalComplex 𝒞₂ c₂}
+        {F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟} ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ {c : ComplexShape J}
+        ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄ where
+      pub fold :
+          (h : HomologicalComplex₂.HasTotal
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂)
+            c)
+          → HasMapBifunctor K₁ K₂ F c
+      fold h = record { out = enc h }
+
+      pub «unfold» : (h : HasMapBifunctor K₁ K₂ F c)
+          → HomologicalComplex₂.HasTotal
+              (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂)
+              c
+      «unfold» h = dec h.out
+
+    instance abbrev pub encodes {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
+        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+        ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄
+        {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ {J : Type ℓ₉}
+        ⦃zmC₁ : HasZeroMorphisms 𝒞₁⦄ ⦃zmC₂ : HasZeroMorphisms 𝒞₂⦄ ⦃paD : Preadditive 𝒟⦄
+        {c₁ : ComplexShape I₁} {c₂ : ComplexShape I₂} {K₁ : HomologicalComplex 𝒞₁ c₁}
+        {K₂ : HomologicalComplex 𝒞₂ c₂} {F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟} ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ {c : ComplexShape J}
+        ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄
+        → Enc (HasMapBifunctor K₁ K₂ F c)
+    encodes {K₁} {K₂} {F} {c} = record {
+      code = HasMapBifunctorᵖ K₁ K₂ F c;
+      enc = λ h. h.out;
+      dec = λ h. record { out = h };
+    }
+
+    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
+        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+        ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄
+        {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ {J : Type ℓ₉}
+        ⦃zmC₁ : HasZeroMorphisms 𝒞₁⦄ ⦃zmC₂ : HasZeroMorphisms 𝒞₂⦄ ⦃paD : Preadditive 𝒟⦄
+        {c₁ : ComplexShape I₁} {c₂ : ComplexShape I₂} {K₁ : HomologicalComplex 𝒞₁ c₁}
+        {K₂ : HomologicalComplex 𝒞₂ c₂} {F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟} ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ {c : ComplexShape J}
+        ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄
+        → Mere (HasMapBifunctor K₁ K₂ F c)
+    mere = Root.mere λ x _ _. x
+
+  from HasMapBifunctor use encodes as HasMapBifunctor-encodes, mere as HasMapBifunctor-mere
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄
+      {J : Type ℓ₉} ⦃cJ : Coded J⦄ ⦃zmC₁ : HasZeroMorphisms 𝒞₁⦄ ⦃zmC₂ : HasZeroMorphisms 𝒞₂⦄
+      ⦃paD : Preadditive 𝒟⦄ where
+    mod _ {c₁ : ComplexShape I₁} {c₂ : ComplexShape I₂} (K₁ : HomologicalComplex 𝒞₁ c₁)
+        (K₂ : HomologicalComplex 𝒞₂ c₂) (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ (c : ComplexShape J)
+        ⦃dJ : DecidableEq J⦄ ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄
+        ⦃mbK₁ : HasMapBifunctor K₁ K₂ F c⦄ where
+      -- Given `K₁ : HomologicalComplex C₁ c₁`, `K₂ : HomologicalComplex C₂ c₂`, a bifunctor
+      -- `F : 𝒞₁ ⥤ 𝒞₂ ⥤ 𝒟` and a complex shape `ComplexShape J` such that we have
+      -- `TotalComplexShape c₁ c₂ c`, this
+      -- `map_bifunctor K₁ K₂ F c : HomologicalComplex D c` is the total complex of
+      -- the bicomplex obtained by applying `F` to `K₁` and `K₂`.
+      abbrev pub map_bifunctor : HomologicalComplex 𝒟 c
+      map_bifunctor =
+          HomologicalComplex₂.total
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄
+
+      -- The inclusion of a summand of `(map_bifunctor K₁ K₂ F c).X j`.
+      abbrev pub ι_map_bifunctor :
+          (i₁ : I₁) (i₂ : I₂) (j : J) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j)
+          → (F.obj (K₁.X i₁)).obj (K₂.X i₂) ⟶⟨ 𝒟 ⟩ map_bifunctor.X j
+      ι_map_bifunctor i₁ i₂ j h =
+          HomologicalComplex₂.ι_total
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ i₁ i₂ j h
+
+      -- The inclusion of a summand of `(map_bifunctor K₁ K₂ F c).X j`, or zero.
+      abbrev pub ι_map_bifunctor_or_zero :
+          (i₁ : I₁) (i₂ : I₂) (j : J) → (F.obj (K₁.X i₁)).obj (K₂.X i₂) ⟶⟨ 𝒟 ⟩ map_bifunctor.X j
+      ι_map_bifunctor_or_zero i₁ i₂ j =
+          HomologicalComplex₂.ι_total_or_zero
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ i₁ i₂ j
+
+      pub ι_map_bifunctor_or_zero-eq :
+          (i₁ : I₁) (i₂ : I₂) (j : J) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j)
+          → ι_map_bifunctor_or_zero i₁ i₂ j ≡ ι_map_bifunctor i₁ i₂ j h
+      unfolding GradedObject.ι_map_obj_or_zero HomologicalComplex₂.ι_total
+          HomologicalComplex₂.ι_total_or_zero
+      ι_map_bifunctor_or_zero-eq i₁ i₂ j h =
+          dite-eq_left {h = dJ (ComplexShape.π c₁ c₂ c (i₁, i₂)) j} h
+
+      pub ι_map_bifunctor_or_zero-eq-zero :
+          (i₁ : I₁) (i₂ : I₂) (j : J) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≢ j)
+          → ι_map_bifunctor_or_zero i₁ i₂ j ≡ 𝟘
+      unfolding GradedObject.ι_map_obj_or_zero HomologicalComplex₂.ι_total_or_zero
+      ι_map_bifunctor_or_zero-eq-zero i₁ i₂ j h =
+          dite-eq_right {h = dJ (ComplexShape.π c₁ c₂ c (i₁, i₂)) j} λ e. h (out_eq e)
+
+    mod _ ⦃dJ : DecidableEq J⦄ {c₁ : ComplexShape I₁} {c₂ : ComplexShape I₂}
+        {K₁ : HomologicalComplex 𝒞₁ c₁} {K₂ : HomologicalComplex 𝒞₂ c₂} {F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟}
+        ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ {c : ComplexShape J}
+        ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄ ⦃mbK₁ : HasMapBifunctor K₁ K₂ F c⦄ where
+      -- Constructor for morphisms from `(map_bifunctor K₁ K₂ F c).X j`.
+      unfoldable pub map_bifunctor_desc :
+          {A : D} {j : J}
+          (f : (i₁ : I₁) (i₂ : I₂)
+            → ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j
+            → (F.obj (K₁.X i₁)).obj (K₂.X i₂) ⟶⟨ 𝒟 ⟩ A)
+          → (map_bifunctor K₁ K₂ F c).X j ⟶⟨ 𝒟 ⟩ A
+      map_bifunctor_desc f =
+          HomologicalComplex₂.total_desc
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) {c₁₂ = c}
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ f
+
+      pub ι-map_bifunctor_desc :
+          {A : D} {j : J}
+          (f : (i₁ : I₁) (i₂ : I₂)
+            → ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j
+            → (F.obj (K₁.X i₁)).obj (K₂.X i₂) ⟶⟨ 𝒟 ⟩ A)
+          (i₁ : I₁) (i₂ : I₂) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j)
+          → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j h ≫ map_bifunctor_desc f ≡ f i₁ i₂ h
+      unfolding map_bifunctor_desc
+      ι-map_bifunctor_desc f i₁ i₂ h =
+          HomologicalComplex₂.ι-total_desc
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) {c₁₂ = c}
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ f i₁ i₂ h
+
+      pub ι-map_bifunctor_desc_assoc :
+          {A : D} {j : J}
+          (f : (i₁ : I₁) (i₂ : I₂)
+            → ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j
+            → (F.obj (K₁.X i₁)).obj (K₂.X i₂) ⟶⟨ 𝒟 ⟩ A)
+          (i₁ : I₁) (i₂ : I₂) (h₁ : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j) {Z : D} (h₂ : A ⟶⟨ 𝒟 ⟩ Z)
+          → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j h₁ ≫ map_bifunctor_desc f ≫ h₂ ≡ f i₁ i₂ h₁ ≫ h₂
+      ι-map_bifunctor_desc_assoc f i₁ i₂ h₁ h₂ =
+          sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (ι-map_bifunctor_desc f i₁ i₂ h₁) h₂
+
+      pub map_bifunctor-hom_ext :
+          {Y : D} {j : J} {f g : (map_bifunctor K₁ K₂ F c).X j ⟶⟨ 𝒟 ⟩ Y}
+          (h : (i₁ : I₁) (i₂ : I₂) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≡ j)
+            → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j (in_eq h) ≫ f
+              ≡ ι_map_bifunctor K₁ K₂ F c i₁ i₂ j (in_eq h) ≫ g)
+          → f ≡ g
+      map_bifunctor-hom_ext h =
+          HomologicalComplex₂.total-hom_ext
+            {K = ((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂} c
+            ⦃totalKc₁₂ = _⦄ h
+
+      pub map_bifunctor-hom_ext_iff : {Y : D} {j : J} {f g : (map_bifunctor K₁ K₂ F c).X j ⟶⟨ 𝒟 ⟩ Y}
+          → f ≡ g ↔ (
+              (i₁ : I₁) (i₂ : I₂) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≡ j)
+              → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j (in_eq h) ≫ f
+                ≡ ι_map_bifunctor K₁ K₂ F c i₁ i₂ j (in_eq h) ≫ g)
+      map_bifunctor-hom_ext_iff {j} =
+          (λ e i₁ i₂ h. ap (λ k. ι_map_bifunctor K₁ K₂ F c i₁ i₂ j (in_eq h) ≫ k) e,
+            map_bifunctor-hom_ext)
+
+    mod _ {c₁ : ComplexShape I₁} {c₂ : ComplexShape I₂} (K₁ : HomologicalComplex 𝒞₁ c₁)
+        (K₂ : HomologicalComplex 𝒞₂ c₂) (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ (c : ComplexShape J)
+        ⦃dJ : DecidableEq J⦄ ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄
+        ⦃mbK₁ : HasMapBifunctor K₁ K₂ F c⦄ where
+      -- The first differential on `map_bifunctor K₁ K₂ F c`
+      unfoldable pub map_bifunctor-D₁ :
+          (j j' : J) → (map_bifunctor K₁ K₂ F c).X j ⟶⟨ 𝒟 ⟩ (map_bifunctor K₁ K₂ F c).X j'
+      map_bifunctor-D₁ j j' =
+          HomologicalComplex₂.D₁
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ j j'
+
+      -- The second differential on `map_bifunctor K₁ K₂ F c`
+      unfoldable pub map_bifunctor-D₂ :
+          (j j' : J) → (map_bifunctor K₁ K₂ F c).X j ⟶⟨ 𝒟 ⟩ (map_bifunctor K₁ K₂ F c).X j'
+      map_bifunctor-D₂ j j' =
+          HomologicalComplex₂.D₂
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ j j'
+
+      pub map_bifunctor-d-eq : (j j' : J)
+          → (map_bifunctor K₁ K₂ F c).d j j' ≡ map_bifunctor-D₁ j j' + map_bifunctor-D₂ j j'
+      unfolding map_bifunctor-D₁ map_bifunctor-D₂
+      map_bifunctor-d-eq j j' = refl
+
+      -- The first differential on a summand of `map_bifunctor K₁ K₂ F c`
+      unfoldable pub map_bifunctor-d₁ : (i₁ : I₁) (i₂ : I₂) (j : J)
+          → (F.obj (K₁.X i₁)).obj (K₂.X i₂) ⟶⟨ 𝒟 ⟩ (map_bifunctor K₁ K₂ F c).X j
+      map_bifunctor-d₁ i₁ i₂ j =
+          HomologicalComplex₂.d₁
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ i₁ i₂ j
+
+      -- The second differential on a summand of `map_bifunctor K₁ K₂ F c`
+      unfoldable pub map_bifunctor-d₂ : (i₁ : I₁) (i₂ : I₂) (j : J)
+          → (F.obj (K₁.X i₁)).obj (K₂.X i₂) ⟶⟨ 𝒟 ⟩ (map_bifunctor K₁ K₂ F c).X j
+      map_bifunctor-d₂ i₁ i₂ j =
+          HomologicalComplex₂.d₂
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ i₁ i₂ j
+
+      pub map_bifunctor-d₁-eq-zero :
+          (i₁ : I₁) (i₂ : I₂) (j : J) (h : ¬ ComplexShape-Rel c₁ i₁ (ComplexShape.next c₁ i₁))
+          → map_bifunctor-d₁ i₁ i₂ j ≡ 𝟘
+      unfolding map_bifunctor-d₁
+      map_bifunctor-d₁-eq-zero i₁ i₂ j h =
+          HomologicalComplex₂.d₁-eq-zero {c₁ = c₁} {c₂ = c₂} _ c ⦃totalKc₁₂ = _⦄ i₁ i₂ j h
+
+      pub map_bifunctor-d₂-eq-zero :
+          (i₁ : I₁) (i₂ : I₂) (j : J) (h : ¬ ComplexShape-Rel c₂ i₂ (ComplexShape.next c₂ i₂))
+          → map_bifunctor-d₂ i₁ i₂ j ≡ 𝟘
+      unfolding map_bifunctor-d₂
+      map_bifunctor-d₂-eq-zero i₁ i₂ j h =
+          HomologicalComplex₂.d₂-eq-zero {c₁ = c₁} {c₂ = c₂} _ c ⦃totalKc₁₂ = _⦄ i₁ i₂ j h
+
+      pub map_bifunctor-d₁-eq-zero' :
+          {i₁ i₁' : I₁} (h : ComplexShape-Rel c₁ i₁ i₁') (i₂ : I₂) (j : J)
+          (h' : ComplexShape.π c₁ c₂ c (i₁', i₂) ≢ j)
+          → map_bifunctor-d₁ i₁ i₂ j ≡ 𝟘
+      unfolding map_bifunctor-d₁
+      map_bifunctor-d₁-eq-zero' h i₂ j h' =
+          HomologicalComplex₂.d₁-eq-zero' {c₁ = c₁} {c₂ = c₂} _ c ⦃totalKc₁₂ = _⦄ h i₂ j h'
+
+      pub map_bifunctor-d₂-eq-zero' :
+          (i₁ : I₁) {i₂ i₂' : I₂} (h : ComplexShape-Rel c₂ i₂ i₂') (j : J)
+          (h' : ComplexShape.π c₁ c₂ c (i₁, i₂') ≢ j)
+          → map_bifunctor-d₂ i₁ i₂ j ≡ 𝟘
+      unfolding map_bifunctor-d₂
+      map_bifunctor-d₂-eq-zero' i₁ h j h' =
+          HomologicalComplex₂.d₂-eq-zero' {c₁ = c₁} {c₂ = c₂} _ c ⦃totalKc₁₂ = _⦄ i₁ h j h'
+
+      pub map_bifunctor-d₁-eq' : {i₁ i₁' : I₁} (h : ComplexShape-Rel c₁ i₁ i₁') (i₂ : I₂) (j : J)
+          → map_bifunctor-d₁ i₁ i₂ j
+            ≡ ComplexShape.ε₁ c₁ c₂ c (i₁, i₂)
+              • (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂) ≫ ι_map_bifunctor_or_zero K₁ K₂ F c i₁' i₂ j
+      unfolding map_bifunctor-d₁
+      map_bifunctor-d₁-eq' h i₂ j =
+          HomologicalComplex₂.d₁-eq'
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c ⦃totalKc₁₂ = _⦄
+            h i₂ j
+
+      pub map_bifunctor-d₂-eq' : (i₁ : I₁) {i₂ i₂' : I₂} (h : ComplexShape-Rel c₂ i₂ i₂') (j : J)
+          → map_bifunctor-d₂ i₁ i₂ j
+            ≡ ComplexShape.ε₂ c₁ c₂ c (i₁, i₂)
+              • F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂' ≫ ι_map_bifunctor_or_zero K₁ K₂ F c i₁ i₂' j
+      unfolding map_bifunctor-d₂
+      map_bifunctor-d₂-eq' i₁ h j =
+          HomologicalComplex₂.d₂-eq' {c₁ = c₁} {c₂ = c₂} _ c ⦃totalKc₁₂ = _⦄ i₁ h j
+
+      pub map_bifunctor-d₁-eq :
+          {i₁ i₁' : I₁} (h : ComplexShape-Rel c₁ i₁ i₁') (i₂ : I₂) (j : J)
+          (h' : ComplexShape.π c₁ c₂ c (i₁', i₂) ≐ j)
+          → map_bifunctor-d₁ i₁ i₂ j
+            ≡ ComplexShape.ε₁ c₁ c₂ c (i₁, i₂)
+              • (⇓ (F $₁ K₁.d i₁ i₁')).app (K₂.X i₂) ≫ ι_map_bifunctor K₁ K₂ F c i₁' i₂ j h'
+      unfolding map_bifunctor-d₁
+      map_bifunctor-d₁-eq h i₂ j h' =
+          HomologicalComplex₂.d₁-eq
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c ⦃totalKc₁₂ = _⦄
+            h i₂ j h'
+
+      pub map_bifunctor-d₂-eq :
+          (i₁ : I₁) {i₂ i₂' : I₂} (h : ComplexShape-Rel c₂ i₂ i₂') (j : J)
+          (h' : ComplexShape.π c₁ c₂ c (i₁, i₂') ≐ j)
+          → map_bifunctor-d₂ i₁ i₂ j
+            ≡ ComplexShape.ε₂ c₁ c₂ c (i₁, i₂)
+              • F.obj (K₁.X i₁) $₁ K₂.d i₂ i₂' ≫ ι_map_bifunctor K₁ K₂ F c i₁ i₂' j h'
+      unfolding map_bifunctor-d₂
+      map_bifunctor-d₂-eq i₁ h j h' =
+          HomologicalComplex₂.d₂-eq
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c ⦃totalKc₁₂ = _⦄
+            i₁ h j h'
+
+      pub map_bifunctor-ι-D₁ :
+          (j j' : J) (i₁ : I₁) (i₂ : I₂) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j)
+          → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j h ≫ map_bifunctor-D₁ j j' ≡ map_bifunctor-d₁ i₁ i₂ j'
+      unfolding map_bifunctor-D₁ map_bifunctor-d₁
+      map_bifunctor-ι-D₁ j j' i₁ i₂ h =
+          HomologicalComplex₂.ι-D₁
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ j j' i₁ i₂ h
+
+      pub map_bifunctor-ι-D₁_assoc :
+          (j j' : J) (i₁ : I₁) (i₂ : I₂) (h₁ : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j) {Z : D}
+          (h₂ : (map_bifunctor K₁ K₂ F c).X j' ⟶⟨ 𝒟 ⟩ Z)
+          → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j h₁ ≫ map_bifunctor-D₁ j j' ≫ h₂
+            ≡ map_bifunctor-d₁ i₁ i₂ j' ≫ h₂
+      map_bifunctor-ι-D₁_assoc j j' i₁ i₂ h₁ h₂ =
+          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (map_bifunctor-ι-D₁ j j' i₁ i₂ h₁) h₂
+
+      pub map_bifunctor-ι-D₂ :
+          (j j' : J) (i₁ : I₁) (i₂ : I₂) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j)
+          → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j h ≫ map_bifunctor-D₂ j j' ≡ map_bifunctor-d₂ i₁ i₂ j'
+      unfolding map_bifunctor-D₂ map_bifunctor-d₂
+      map_bifunctor-ι-D₂ j j' i₁ i₂ h =
+          HomologicalComplex₂.ι-D₂
+            (((Functor.map_bifunctor_homological_complex F c₁ c₂).obj K₁).obj K₂) c
+            ⦃totalKc₁₂ = dec mbK₁.out⦄ j j' i₁ i₂ h
+
+      pub map_bifunctor-ι-D₂_assoc :
+          (j j' : J) (i₁ : I₁) (i₂ : I₂) (h₁ : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j) {Z : D}
+          (h₂ : (map_bifunctor K₁ K₂ F c).X j' ⟶⟨ 𝒟 ⟩ Z)
+          → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j h₁ ≫ map_bifunctor-D₂ j j' ≫ h₂
+            ≡ map_bifunctor-d₂ i₁ i₂ j' ≫ h₂
+      map_bifunctor-ι-D₂_assoc j j' i₁ i₂ h₁ h₂ =
+          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (map_bifunctor-ι-D₂ j j' i₁ i₂ h₁) h₂
+
+    mod _ {c₁ : ComplexShape I₁} {c₂ : ComplexShape I₂} {K₁ L₁ : HomologicalComplex 𝒞₁ c₁}
+        {K₂ L₂ : HomologicalComplex 𝒞₂ c₂} (f₁ : K₁ ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ L₁)
+        (f₂ : K₂ ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ L₂) (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟)
+        ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → Functor.PreservesZeroMorphisms (F.obj X₁)⦄ (c : ComplexShape J)
+        ⦃dJ : DecidableEq J⦄ ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄ ⦃mbK₁ : HasMapBifunctor K₁ K₂ F c⦄
+        ⦃mbL₁ : HasMapBifunctor L₁ L₂ F c⦄ where
+      -- The morphism `map_bifunctor K₁ K₂ F c ⟶ map_bifunctor
+      -- L₁ L₂ F c` induced by morphisms of complexes `K₁ ⟶ L₁` and `K₂ ⟶ L₂`.
+      unfoldable pub map_bifunctor_map :
+          map_bifunctor K₁ K₂ F c ⟶⟨ HomologicalComplexᶜ 𝒟 c ⟩ map_bifunctor L₁ L₂ F c
+      map_bifunctor_map =
+          HomologicalComplex₂.total-map
+            ((⇓ (Functor.map_bifunctor_homological_complex F c₁ c₂ $₁ f₁)).app K₂
+              ≫ (Functor.map_bifunctor_homological_complex F c₁ c₂).obj L₁ $₁ f₂)
+            c ⦃totalKc₁₂ = dec mbK₁.out⦄ ⦃totalLc₁₂ = dec mbL₁.out⦄
+
+      pub ι-map_bifunctor_map :
+          (i₁ : I₁) (i₂ : I₂) (j : J) (h : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j)
+          → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j h ≫ (⇓ map_bifunctor_map).f j
+            ≡ (⇓ (F $₁ (⇓ f₁).f i₁)).app (K₂.X i₂)
+              ≫ F.obj (L₁.X i₁) $₁ (⇓ f₂).f i₂
+              ≫ ι_map_bifunctor L₁ L₂ F c i₁ i₂ j h
+      unfolding map_bifunctor_map comp
+      ι-map_bifunctor_map i₁ i₂ j h =
+          let s = Functor.map_bifunctor_homological_complex F c₁ c₂ in
+          HomologicalComplex₂.ι_total-map ((s.obj K₁).obj K₂) ((s.obj L₁).obj L₂)
+            ((⇓ (s $₁ f₁)).app K₂ ≫ s.obj L₁ $₁ f₂) c ⦃totalKc₁₂ = dec mbK₁.out⦄
+            ⦃totalLc₁₂ = dec mbL₁.out⦄ i₁ i₂ j h
+          ∙ unfold CategoryStruct-comp in
+            simp (Functor.map_bifunctor_homological_complex-map-app-f-f F c₁ c₂ f₁ K₂ i₁ i₂,
+                Functor.map_bifunctor_homological_complex-obj-map-f-f F c₁ c₂ L₁ {φ = f₂} i₁ i₂,
+                Category.assoc ((⇓ (F $₁ (⇓ f₁).f i₁)).app (K₂.X i₂)))
+              refl
+
+      pub ι-map_bifunctor_map_assoc :
+          (i₁ : I₁) (i₂ : I₂) (j : J) (h₁ : ComplexShape.π c₁ c₂ c (i₁, i₂) ≐ j) {Z : D}
+          (h₂ : (map_bifunctor L₁ L₂ F c).X j ⟶⟨ 𝒟 ⟩ Z)
+          → ι_map_bifunctor K₁ K₂ F c i₁ i₂ j h₁ ≫ (⇓ map_bifunctor_map).f j ≫ h₂
+            ≡ (⇓ (F $₁ (⇓ f₁).f i₁)).app (K₂.X i₂)
+              ≫ F.obj (L₁.X i₁) $₁ (⇓ f₂).f i₂
+              ≫ ι_map_bifunctor L₁ L₂ F c i₁ i₂ j h₁
+              ≫ h₂
+      ι-map_bifunctor_map_assoc i₁ i₂ j h₁ h₂ =
+          sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' (ι-map_bifunctor_map i₁ i₂ j h₁) h₂
+          ∙ Category.assoc _ _ _
+          ∙ ap (◌≫◌ _) (Category.assoc _ _ _)
+
+pub from HomologicalComplex.HasMapBifunctor use
+    encodes as HomologicalComplex-HasMapBifunctor-encodes,
+    mere as HomologicalComplex-HasMapBifunctor-mere
+
+pub mod Functor where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₄} C₁⦄ ⦃𝒞₂ : Category {ℓ₂, ℓ₅} C₂⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ ⦃zmC₁ : HasZeroMorphisms 𝒞₁⦄ ⦃zmC₂ : HasZeroMorphisms 𝒞₂⦄
+      ⦃paD : Preadditive 𝒟⦄ (F : 𝒞₁ ⥤ 𝒞₂ ⥤ᶜ 𝒟) where
+    mod _ {ℓ₇ ℓ₈ ℓ₉} {I₁ : Type ℓ₇} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ℓ₈} ⦃cI₂ : Coded I₂⦄ {J : Type ℓ₉}
+        ⦃cJ : Coded J⦄ ⦃pzmF : PreservesZeroMorphisms F⦄
+        ⦃pzmF' : (X₁ : C₁) → PreservesZeroMorphisms (F.obj X₁)⦄ (c₁ : ComplexShape I₁)
+        (c₂ : ComplexShape I₂) (c : ComplexShape J) ⦃dJ : DecidableEq J⦄
+        ⦃tcsc₁ : TotalComplexShape c₁ c₂ c⦄
+        ⦃mbF : (K₁ : HomologicalComplex 𝒞₁ c₁) (K₂ : HomologicalComplex 𝒞₂ c₂)
+          → HomologicalComplex.HasMapBifunctor K₁ K₂ F c⦄ where
+      pub map₂_homological_complex-map-id :
+          (K₁ : HomologicalComplex 𝒞₁ c₁) (X : HomologicalComplex 𝒞₂ c₂)
+          → HomologicalComplex.map_bifunctor_map
+              (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁)
+              (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ X)
+              F c
+            ≐ 𝟙⟨ HomologicalComplexᶜ 𝒟 c ⟩ (HomologicalComplex.map_bifunctor K₁ X F c)
+      map₂_homological_complex-map-id K₁ X = in_eq (
+          HomologicalComplex.hom_ext _ _ λ i.
+            HomologicalComplex.map_bifunctor-hom_ext ⦃mbK₁ = mbF K₁ X⦄ λ i₁ i₂ h. dec (
+              Eq.rec⁰
+                {motive = λ i h.
+                  HomologicalComplex.ι_map_bifunctor K₁ X F c i₁ i₂ i h
+                    ≫ (⇓ (
+                          HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁)
+                            (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ X) F c)).f
+                        i
+                  ≡ᵖ HomologicalComplex.ι_map_bifunctor K₁ X F c i₁ i₂ i h
+                    ≫ (⇓ (
+                          𝟙⟨ HomologicalComplexᶜ 𝒟 c ⟩
+                            (HomologicalComplex.map_bifunctor K₁ X F c))).f
+                        i}
+                (in_eq (
+                  HomologicalComplex.ι-map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁)
+                    (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ X) F c i₁ i₂ (ComplexShape.π c₁ c₂ c (i₁, i₂))
+                    in_refl
+                  ∙ rw (HomologicalComplex.id-f K₁ i₁, map-id F (K₁.X i₁), NatTrans.id-app,
+                        HomologicalComplex.id-f X i₂, map-id (F.obj (K₁.X i₁)) (X.X i₂),
+                        Category.id-comp, Category.id-comp, HomologicalComplex.id-f)
+                      (sym (Category.comp-id _))))
+                h))
+
+      pub map₂_homological_complex-map-comp :
+          (K₁ : HomologicalComplex 𝒞₁ c₁) (X Y Z : HomologicalComplex 𝒞₂ c₂)
+          (f : X ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ Y) (g : Y ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ Z)
+          → HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁) (f ≫ g) F c
+            ≐ HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁) f F c
+              ≫ HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁) g F c
+      map₂_homological_complex-map-comp K₁ X Y Z f g = in_eq (
+          HomologicalComplex.hom_ext _ _ λ i.
+            HomologicalComplex.map_bifunctor-hom_ext ⦃mbK₁ = mbF K₁ X⦄ λ i₁ i₂ h.
+              let G = F.obj (K₁.X i₁) in
+              let M = λ (A B : HomologicalComplex 𝒞₂ c₂) (u : A ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ B).
+                HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁) u F c in
+              let ι = λ (A : HomologicalComplex 𝒞₂ c₂).
+                HomologicalComplex.ι_map_bifunctor K₁ A F c i₁ i₂ i (in_eq h) in
+              let kA = λ (A B : HomologicalComplex 𝒞₂ c₂) (u : A ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ B).
+                rw (HomologicalComplex.id-f, map-id F (K₁.X i₁), NatTrans.id-app, Category.id-comp)
+                  at
+                  (HomologicalComplex.ι-map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁) u F c
+                    i₁ i₂ i (in_eq h)) in
+              kA X Z (f ≫ g)
+              ∙ ap (λ u. G $₁ u ≫ ι Z) (HomologicalComplex.comp-f f g i₂)
+              ∙ ap (λ u. u ≫ ι Z) (map-comp G ((⇓ f).f i₂) ((⇓ g).f i₂))
+              ∙ Category.assoc (G $₁ (⇓ f).f i₂) (G $₁ (⇓ g).f i₂) (ι Z)
+              ∙ ap (λ u. G $₁ (⇓ f).f i₂ ≫ u) (sym (kA Y Z g))
+              ∙ sym (Category.assoc (G $₁ (⇓ f).f i₂) (ι Y) ((⇓ (M Y Z g)).f i))
+              ∙ ap (λ u. u ≫ (⇓ (M Y Z g)).f i) (sym (kA X Y f))
+              ∙ Category.assoc (ι X) ((⇓ (M X Y f)).f i) ((⇓ (M Y Z g)).f i)
+              ∙ ap (λ u. ι X ≫ u) (sym (HomologicalComplex.comp-f (M X Y f) (M Y Z g) i)))
+
+      pub map₂_homological_complex-naturality :
+          {X Y : HomologicalComplex 𝒞₁ c₁} (f : X ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Y)
+          (X' Y' : HomologicalComplex 𝒞₂ c₂) (f' : X' ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ Y')
+          → mk
+                  (λ K₂. HomologicalComplex.map_bifunctor X K₂ F c)
+                  (λ _ _ g.
+                    HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ X) g F c)
+                  (map₂_homological_complex-map-id X)
+                  (map₂_homological_complex-map-comp X)
+                $₁ f'
+              ≫ HomologicalComplex.map_bifunctor_map f (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ Y') F c
+            ≐ HomologicalComplex.map_bifunctor_map f (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ X') F c
+              ≫ mk
+                  (λ K₂. HomologicalComplex.map_bifunctor Y K₂ F c)
+                  (λ _ _ g.
+                    HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Y) g F c)
+                  (map₂_homological_complex-map-id Y)
+                  (map₂_homological_complex-map-comp Y)
+                $₁ f'
+      map₂_homological_complex-naturality {X} {Y} f X' Y' f' = in_eq (
+          HomologicalComplex.hom_ext _ _ λ i.
+            HomologicalComplex.map_bifunctor-hom_ext ⦃mbK₁ = mbF X X'⦄ λ i₁ i₂ h.
+              let MA =
+                λ (A : HomologicalComplex 𝒞₁ c₁) (A' B' : HomologicalComplex 𝒞₂ c₂)
+                    (g : A' ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ B').
+                  HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ A) g F c in
+              let MB =
+                λ (A B : HomologicalComplex 𝒞₁ c₁) (g : A ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ B)
+                    (B' : HomologicalComplex 𝒞₂ c₂).
+                  HomologicalComplex.map_bifunctor_map g (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ B') F c in
+              let ι = λ (A : HomologicalComplex 𝒞₁ c₁) (A' : HomologicalComplex 𝒞₂ c₂).
+                HomologicalComplex.ι_map_bifunctor A A' F c i₁ i₂ i (in_eq h) in
+              let τ = ⇓ (F $₁ (⇓ f).f i₁) in
+              let kA =
+                λ (A : HomologicalComplex 𝒞₁ c₁) (A' B' : HomologicalComplex 𝒞₂ c₂)
+                    (g : A' ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ B').
+                  rw (HomologicalComplex.id-f, map-id F (A.X i₁), NatTrans.id-app, Category.id-comp)
+                    at
+                    (HomologicalComplex.ι-map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ A) g F c
+                      i₁ i₂ i (in_eq h)) in
+              let kB =
+                λ (A B : HomologicalComplex 𝒞₁ c₁) (g : A ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ B)
+                    (B' : HomologicalComplex 𝒞₂ c₂).
+                  rw (HomologicalComplex.id-f, map-id, Category.id-comp) at
+                    (HomologicalComplex.ι-map_bifunctor_map g (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ B') F
+                      c i₁ i₂ i (in_eq h)) in
+              ap (λ u. ι X X' ≫ u) (HomologicalComplex.comp-f (MA X X' Y' f') (MB X Y f Y') i)
+              ∙ sym (Category.assoc (ι X X') ((⇓ (MA X X' Y' f')).f i) ((⇓ (MB X Y f Y')).f i))
+              ∙ ap (λ u. u ≫ (⇓ (MB X Y f Y')).f i) (kA X X' Y' f')
+              ∙ Category.assoc (F.obj (X.X i₁) $₁ (⇓ f').f i₂) (ι X Y') ((⇓ (MB X Y f Y')).f i)
+              ∙ ap (λ u. F.obj (X.X i₁) $₁ (⇓ f').f i₂ ≫ u) (kB X Y f Y')
+              ∙ NatTrans.naturality_assoc τ ((⇓ f').f i₂) (ι Y Y')
+              ∙ ap (λ u. τ.app (X'.X i₂) ≫ u) (sym (kA Y X' Y' f'))
+              ∙ sym (Category.assoc (τ.app (X'.X i₂)) (ι Y X') ((⇓ (MA Y X' Y' f')).f i))
+              ∙ ap (λ u. u ≫ (⇓ (MA Y X' Y' f')).f i) (sym (kB X Y f X'))
+              ∙ Category.assoc (ι X X') ((⇓ (MB X Y f X')).f i) ((⇓ (MA Y X' Y' f')).f i)
+              ∙ ap (λ u. ι X X' ≫ u)
+                  (sym (HomologicalComplex.comp-f (MB X Y f X') (MA Y X' Y' f') i)))
+
+      pub map₂_homological_complex-obj_map-comp :
+          (X Y Z : HomologicalComplex 𝒞₁ c₁) (f : X ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Y)
+          (g : Y ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Z)
+          → ⇑
+              {F = mk
+                  (λ K₂. HomologicalComplex.map_bifunctor X K₂ F c)
+                  (λ _ _ g.
+                    HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ X) g F c)
+                  (map₂_homological_complex-map-id X)
+                  (map₂_homological_complex-map-comp X)
+                ⟹ record {
+                  obj = λ K₂. HomologicalComplex.map_bifunctor Z K₂ F c;
+                  map = λ _ _ g.
+                      HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Z) g F c;
+                  map_id' = map₂_homological_complex-map-id Z;
+                  map_comp' = map₂_homological_complex-map-comp Z;
+                }}
+              (NatTrans.mk
+                (λ K₂.
+                  HomologicalComplex.map_bifunctor_map
+                    (f ≫ g)
+                    (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂)
+                    F c)
+                (enc (map₂_homological_complex-naturality (f ≫ g))))
+            ≐ ⇑
+                {F = mk
+                    (λ K₂. HomologicalComplex.map_bifunctor X K₂ F c)
+                    (λ _ _ g.
+                      HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ X) g F c)
+                    (map₂_homological_complex-map-id X)
+                    (map₂_homological_complex-map-comp X)
+                  ⟹ record {
+                    obj = λ K₂. HomologicalComplex.map_bifunctor Y K₂ F c;
+                    map = λ _ _ g.
+                        HomologicalComplex.map_bifunctor_map
+                          (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Y)
+                          g F c;
+                    map_id' = map₂_homological_complex-map-id Y;
+                    map_comp' = map₂_homological_complex-map-comp Y;
+                  }}
+                (record {
+                  app = λ K₂.
+                      HomologicalComplex.map_bifunctor_map f
+                        (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂)
+                        F c;
+                  naturality' = enc (map₂_homological_complex-naturality f);
+                })
+              ≫ ⇑ (record {
+                app = λ K₂.
+                    HomologicalComplex.map_bifunctor_map g (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂) F c;
+                naturality' = enc (map₂_homological_complex-naturality g);
+              })
       unfolding CategoryStruct-comp CategoryStruct-id HomologicalComplex.comp HomologicalComplex.id
-      augment_truncate = record {
-        hom = ⇑ (record { f = h; comm'' = λ i j p. rw (← out_eq p) (q j) });
-        inv = ⇑ (record { f = k; comm'' = λ i j p. rw (← out_eq p) (q' j) });
-        hom_inv_id' = in_eq (HomologicalComplex.hom_ext _ _ r);
-        inv_hom_id' = in_eq (HomologicalComplex.hom_ext _ _ r');
+      map₂_homological_complex-obj_map-comp X Y Z f g = in_eq (NatTrans.ext' (
+            fun_ext λ K₂. HomologicalComplex.hom_ext _ _ λ j.
+              HomologicalComplex.map_bifunctor-hom_ext {K₁ = X} {K₂ = K₂} {F = F} {c = c} λ i₁ i₂ h.
+                rw
+                  (HomologicalComplex.ι-map_bifunctor_map (f ≫ g)
+                      (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂) F c i₁ i₂ j (in_eq h),
+                    HomologicalComplex.ι-map_bifunctor_map_assoc f
+                      (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂) F c i₁ i₂ j (in_eq h),
+                    HomologicalComplex.ι-map_bifunctor_map g (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂) F c
+                      i₁ i₂ j (in_eq h),
+                    map-comp F ((⇓ f).f i₁) ((⇓ g).f i₁),
+                    NatTrans.comp-app (F $₁ (⇓ f).f i₁) (F $₁ (⇓ g).f i₁) (K₂.X i₂),
+                    map-id (F.obj (Z.X i₁)) (K₂.X i₂), map-id (F.obj (Y.X i₁)) (K₂.X i₂))
+                  (rw (Category.id-comp _, Category.assoc _ _ _, Category.id-comp _) refl)))
+
+      -- The bifunctor on homological complexes that is induced by a bifunctor.
+      abbrev pub map₂_homological_complex :
+          HomologicalComplexᶜ 𝒞₁ c₁ ⥤ HomologicalComplexᶜ 𝒞₂ c₂ ⥤ᶜ HomologicalComplexᶜ 𝒟 c
+      map₂_homological_complex = record {
+        obj = λ K₁. record {
+          obj = λ K₂. HomologicalComplex.map_bifunctor K₁ K₂ F c;
+          map = λ _ _ g.
+              HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁) g F c;
+          map_id' = λ X. in_eq (idh K₁ X);
+          map_comp' = map₂_homological_complex-map-comp K₁;
+        };
+        map = λ _ _ f. ⇑ (record {
+          app =
+              λ K₂. HomologicalComplex.map_bifunctor_map f (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂) F c;
+          naturality' = enc (map₂_homological_complex-naturality f);
+        });
+        map_id' =
+            unfold law in λ X. in_eq (NatTrans.ext' (fun_ext λ K₂. rw NatTrans.id-app (idh X K₂)));
+        map_comp' = map₂_homological_complex-obj_map-comp;
       }
         where
-          A : ChainComplex 𝒱 ℕ
-          A =
-              augment ((truncate 𝒱).obj C) (C.d 1 0)
-                (in_eq (HomologicalComplex.d-comp-d C (1 + 1) (0 + 1) 0))
+          idh : (K₁ : HomologicalComplex 𝒞₁ c₁) (K₂ : HomologicalComplex 𝒞₂ c₂)
+              → HomologicalComplex.map_bifunctor_map
+                  (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁)
+                  (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂)
+                  F c
+                ≡ 𝟙⟨ HomologicalComplexᶜ 𝒟 c ⟩ (HomologicalComplex.map_bifunctor K₁ K₂ F c)
+          idh K₁ K₂ = HomologicalComplex.hom_ext _ _ λ j.
+              HomologicalComplex.map_bifunctor-hom_ext {K₁ = K₁} {K₂ = K₂} {F = F} {c = c}
+                λ i₁ i₂ h. rw (HomologicalComplex.ι-map_bifunctor_map _ _ F c i₁ i₂ j (in_eq h),
+                  HomologicalComplex.id-f K₁ i₁, map-id F (K₁.X i₁),
+                  NatTrans.id-app (F.obj (K₁.X i₁)) (K₂.X i₂), HomologicalComplex.id-f K₂ i₂,
+                  map-id (F.obj (K₁.X i₁)) (K₂.X i₂), Category.id-comp, Category.id-comp,
+                  HomologicalComplex.id-f (HomologicalComplex.map_bifunctor K₁ K₂ F c) j,
+                  Category.comp-id)
 
-          h : (x : ℕ) → A.X x ⟶⟨ 𝒱 ⟩ C.X x
-          h x = elim x as (λ x. A.X x ⟶⟨ 𝒱 ⟩ C.X x) [
-            | zero ↦ 𝟙⟨ 𝒱 ⟩ (A.X 0)
-            | suc n ↦ 𝟙⟨ 𝒱 ⟩ (A.X (n + 1))
-          ]
+      pub map₂_homological_complex-obj-obj :
+          (K₁ : HomologicalComplex 𝒞₁ c₁) (K₂ : HomologicalComplex 𝒞₂ c₂)
+          → (map₂_homological_complex.obj K₁).obj K₂ ≡ HomologicalComplex.map_bifunctor K₁ K₂ F c
+      map₂_homological_complex-obj-obj K₁ K₂ = refl
 
-          k : (x : ℕ) → C.X x ⟶⟨ 𝒱 ⟩ A.X x
-          k x = elim x as (λ x. C.X x ⟶⟨ 𝒱 ⟩ A.X x) [
-            | zero ↦ 𝟙⟨ 𝒱 ⟩ (C.X 0)
-            | suc n ↦ 𝟙⟨ 𝒱 ⟩ (C.X (n + 1))
-          ]
+      pub map₂_homological_complex-map-app :
+          {X Y : HomologicalComplex 𝒞₁ c₁} (f : X ⟶⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ Y)
+          (K₂ : HomologicalComplex 𝒞₂ c₂)
+          → (⇓ (map₂_homological_complex $₁ f)).app K₂
+            ≡ HomologicalComplex.map_bifunctor_map f (𝟙⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ K₂) F c
+      map₂_homological_complex-map-app f K₂ = refl
 
-          e : {X Y : V} {f : X ⟶⟨ 𝒱 ⟩ Y} → 𝟙⟨ 𝒱 ⟩ X ≫ f ≐ f ≫ 𝟙⟨ 𝒱 ⟩ Y
-          e = in_eq (Category.id-comp _ ∙ sym (Category.comp-id _))
+      pub map₂_homological_complex-obj-map :
+          (K₁ : HomologicalComplex 𝒞₁ c₁) {X Y : HomologicalComplex 𝒞₂ c₂}
+          (g : X ⟶⟨ HomologicalComplexᶜ 𝒞₂ c₂ ⟩ Y)
+          → map₂_homological_complex.obj K₁ $₁ g
+            ≡ HomologicalComplex.map_bifunctor_map (𝟙⟨ HomologicalComplexᶜ 𝒞₁ c₁ ⟩ K₁) g F c
+      map₂_homological_complex-obj-map K₁ g = refl
 
-          q : (j : ℕ) → h (j + 1) ≫ C.d (j + 1) j ≐ A.d (j + 1) j ≫ h j
-          q zero = e
-          q (suc m) = e
-
-          q' : (j : ℕ) → k (j + 1) ≫ A.d (j + 1) j ≐ C.d (j + 1) j ≫ k j
-          q' zero = e
-          q' (suc m) = e
-
-          r : (i : ℕ) → h i ≫ k i ≡ 𝟙⟨ 𝒱 ⟩ (A.X i)
-          r zero = Category.id-comp _
-          r (suc n) = Category.id-comp _
-
-          r' : (i : ℕ) → k i ≫ h i ≡ 𝟙⟨ 𝒱 ⟩ (C.X i)
-          r' zero = Category.id-comp _
-          r' (suc n) = Category.id-comp _
-
-      pub augment_truncate-hom-f-zero : (⇓ augment_truncate.hom).f 0 ≡ 𝟙⟨ 𝒱 ⟩ (C.X 0)
-      unfolding CategoryStruct-id augment_truncate
-      augment_truncate-hom-f-zero = refl
-
-      pub augment_truncate-hom-f-succ :
-          (i : ℕ) → (⇓ augment_truncate.hom).f (i + 1) ≡ 𝟙⟨ 𝒱 ⟩ (C.X (i + 1))
-      unfolding CategoryStruct-id augment_truncate
-      augment_truncate-hom-f-succ i = refl
-
-      pub augment_truncate-inv-f-zero : (⇓ augment_truncate.inv).f 0 ≡ 𝟙⟨ 𝒱 ⟩ (C.X 0)
-      unfolding CategoryStruct-id augment_truncate
-      augment_truncate-inv-f-zero = refl
-
-      pub augment_truncate-inv-f-succ :
-          (i : ℕ) → (⇓ augment_truncate.inv).f (i + 1) ≡ 𝟙⟨ 𝒱 ⟩ (C.X (i + 1))
-      unfolding CategoryStruct-id augment_truncate
-      augment_truncate-inv-f-succ i = refl
-
-    -- A chain map from a chain complex to a single object chain complex in degree zero
-    -- can be reinterpreted as a chain complex.
-    --
-    -- This is the inverse construction of `truncate_to`.
-    unfoldable pub to_single₀_as_complex :
-        ⦃zoV : HasZeroObject 𝒱⦄ (C : ChainComplex 𝒱 ℕ) (X : V)
-        (f : C ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ (single₀ 𝒱).obj X)
-        → ChainComplex 𝒱 ℕ
-    to_single₀_as_complex C X f =
-        augment C (⟦ to_single₀_equiv C X ⟧ f).0 (⟦ to_single₀_equiv C X ⟧ f).1
-
-pub mod CochainComplex where
-  -- The truncation of an `ℕ`-indexed cochain complex,
-  -- deleting the object at `0` and shifting everything else down.
-  abbrev pub truncate {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
-      → CochainComplexᶜ 𝒱 ℕ ⥤ CochainComplexᶜ 𝒱 ℕ
-  truncate 𝒱 = record {
-    obj = λ C. record {
-      X = λ i. C.X (i + 1);
-      d = λ i j. C.d (i + 1) (j + 1);
-      shape' = λ i j w.
-          C.shape' (i + 1) (j + 1)
-            (simp (Nat.add_right_cancel_iff {m = i + 1} {k = j} {n = 1}, decode) λ x. w (in_eq x));
-      d_comp_d'' =
-          unfold law in let instance i𝒱 = 𝒱 in λ _ _ _ _ _. in_eq (rw HomologicalComplex.d-comp-d);
-    };
-    map = λ _ _ f. record {
-      out = record {
-        f = λ i. (⇓ f).f (i + 1);
-        comm'' =
-            unfold law in let instance i𝒱 = 𝒱 in λ _ _ _. in_eq (simp HomologicalComplex.Hom.comm);
-      };
-    };
-    map_id' = unfold CategoryStruct-id HomologicalComplex.id in λ _. in_refl;
-    map_comp' = unfold CategoryStruct-comp HomologicalComplex.comp in λ _ _ _ _ _. in_refl;
-  }
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ where
-    mod _ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
-      pub truncate-map-f : {X Y : CochainComplex 𝒱 ℕ} (f : X ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ Y) (i : ℕ)
-          → (⇓ (truncate 𝒱 $₁ f)).f i ≡ (⇓ f).f (i + 1)
-      truncate-map-f f i = refl
-
-      pub truncate-obj-X : (C : CochainComplex 𝒱 ℕ) (i : ℕ) → ((truncate 𝒱).obj C).X i ≡ C.X (i + 1)
-      truncate-obj-X C i = refl
-
-      pub truncate-obj-d :
-          (C : CochainComplex 𝒱 ℕ) (i j : ℕ) → ((truncate 𝒱).obj C).d i j ≡ C.d (i + 1) (j + 1)
-      truncate-obj-d C i j = refl
-
-    -- There is a canonical chain map from the truncation of a cochain complex `C` to the "single
-    -- object" cochain complex consisting of the truncated object `C.X 0` in degree 0. The
-    -- components of this chain map are `C.d 0 1` in degree 0, and zero otherwise.
-    unfoldable pub to_truncate :
-        ⦃zoV : HasZeroObject 𝒱⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ (C : CochainComplex 𝒱 ℕ)
-        → (single₀ 𝒱).obj (C.X 0) ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ (truncate 𝒱).obj C
-    to_truncate C =
-        ⟦ Equiv.symm (from_single₀_equiv ((truncate 𝒱).obj C) (C.X 0)) ⟧
-          (C.d 0 1, in_eq (simp HomologicalComplex.d-comp-d))
-
-  abbrev pub augment-cases_pair {ℓ} :
-      (motive : ℕ → ℕ → Type ℓ) (x y : ℕ) (h₁ : Unit {0} → motive 0 1)
-      (h₂ : (i j : ℕ) → motive (suc i) (suc j)) (h₃ : (x x'' : ℕ) → motive x x'')
-      → motive x y
-  augment-cases_pair motive x y h₁ h₂ h₃ = elim x as (λ x. motive x y) [
-    | zero ↦ dite (y ≡ᵖ 1) (Eq.ndrec_symm {motive = motive zero} (h₁ tt)) λ _. h₃ zero y
-    | suc n ↦
-        ChainComplex.augment-cases_on_succ {motive = motive (suc n)} y (h₂ n) λ _. h₃ (suc n) y
-  ]
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      (C : CochainComplex 𝒱 ℕ) {X : V} (f : X ⟶⟨ 𝒱 ⟩ C.X 0) (w : f ≫ C.d 0 1 ≐ 𝟘) where
-    -- We can "augment" a cochain complex by inserting an arbitrary object in degree zero
-    -- (shifting everything else up), along with a suitable differential.
-    abbrev pub augment : CochainComplex 𝒱 ℕ
-    augment = record {
-      X = Obj;
-      d = D;
-      shape' = sh;
-      d_comp_d'' =
-          unfold law in
-          λ i j k a b.
-            subst (λ k. D i j ≫ D j k ≐ 𝟘) (rel b)
-              (subst (λ j. D i j ≫ D j (j + 1) ≐ 𝟘) (rel a) (g i));
-    }
-      where
-        Obj : ℕ → V
-        Obj x = elim x [ zero ↦ X | suc i ↦ C.X i ]
-
-        D : (i j : ℕ) → Obj i ⟶⟨ 𝒱 ⟩ Obj j
-        D x x' =
-            augment-cases_pair (λ x x₃. Obj x ⟶⟨ 𝒱 ⟩ Obj x₃) x x' (λ _. f) (λ i j. C.d i j) λ _ _. 𝟘
-
-        rel : {i j : ℕ} → El ((ComplexShape.up ℕ).Rel i j) → i + 1 ≡ j
-        rel {i} {j} r = out_eq (subst El (ComplexShape.up-Rel ℕ i j) r)
-
-        unrel : {i j : ℕ} → i + 1 ≡ j → El ((ComplexShape.up ℕ).Rel i j)
-        unrel {i} {j} e = subst El (sym (ComplexShape.up-Rel ℕ i j)) (in_eq e)
-
-        sh : (i j : ℕ) → ¬ El ((ComplexShape.up ℕ).Rel i j) → D i j ≐ 𝟘
-        sh zero zero n = in_eq refl
-        sh zero (suc zero) n = absurd (n (unrel refl))
-        sh zero (suc (suc j)) n = in_eq refl
-        sh (suc i) zero n = in_eq refl
-        sh (suc i) (suc j) n =
-            in_eq (HomologicalComplex.shape C i j λ r. n (unrel (ap suc (rel r))))
-
-        g : (i : ℕ) → D i (i + 1) ≫ D (i + 1) (i + 1 + 1) ≐ 𝟘
-        g zero = w
-        g (suc i) = in_eq (HomologicalComplex.d-comp-d C i (i + 1) (i + 1 + 1))
-
-    pub augment-X-zero : augment.X 0 ≡ X
-    augment-X-zero = refl
-
-    pub augment-X-succ : (i : ℕ) → augment.X (i + 1) ≡ C.X i
-    augment-X-succ i = refl
-
-    pub augment-d-zero-one : augment.d 0 1 ≡ f
-    augment-d-zero-one = refl
-
-    pub augment-d-succ-succ : (i j : ℕ) → augment.d (i + 1) (j + 1) ≡ C.d i j
-    augment-d-succ-succ i j = refl
-
-    -- Truncating an augmented cochain complex is isomorphic (with components the identity)
-    -- to the original complex.
-    unfoldable pub truncate_augment : (truncate 𝒱).obj augment ≅⟨ CochainComplexᶜ 𝒱 ℕ ⟩ C
-    truncate_augment = record {
-      hom = ⇑ (record {
-        f = λ x. 𝟙⟨ 𝒱 ⟩ (C.X x);
-        comm'' = λ _ _ _. in_eq (rw (Category.id-comp, Category.comp-id));
-      });
-      inv = ⇑ (record {
-        f = λ x. 𝟙⟨ 𝒱 ⟩ (C.X x);
-        comm'' = λ _ _ _. in_eq (rw (Category.id-comp, Category.comp-id));
-      });
-      hom_inv_id' = in_eq (
-          HomologicalComplex.hom_ext _ _
-            λ i. simp (HomologicalComplex.comp-f, HomologicalComplex.id-f, Category.id-comp));
-      inv_hom_id' = in_eq (
-          HomologicalComplex.hom_ext _ _
-            λ i. simp (HomologicalComplex.comp-f, HomologicalComplex.id-f, Category.id-comp));
-    }
-
-    pub truncate_augment-hom-f : (i : ℕ) → (⇓ truncate_augment.hom).f i ≡ 𝟙⟨ 𝒱 ⟩ (C.X i)
-    unfolding CategoryStruct-id truncate_augment
-    truncate_augment-hom-f i = refl
-
-    pub truncate_augment-inv-f :
-        (i : ℕ) → (⇓ truncate_augment.inv).f i ≡ 𝟙⟨ 𝒱 ⟩ (((truncate 𝒱).obj augment).X i)
-    unfolding CategoryStruct-id truncate_augment
-    truncate_augment-inv-f i = refl
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
-    mod _ (C : CochainComplex 𝒱 ℕ) where
-      pub CochainComplex-d-succ-succ-zero : (i : ℕ) → C.d 0 (i + 2) ≡ 𝟘
-      CochainComplex-d-succ-succ-zero i = HomologicalComplex.shape C 0 (i + 2) λ h.
-          ne_of_lt (Nat.one-lt-succ-succ i)
-            (rw (zero-add 𝟙) at (out_eq (rw (ComplexShape.up-Rel ℕ 0 (i + 2)) at h)))
-
-      -- Augmenting a truncated complex with the original object and morphism is isomorphic
-      -- (with components the identity) to the original complex.
-      unfoldable pub augment_truncate :
-          augment ((truncate 𝒱).obj C) (C.d 0 1) (in_eq (HomologicalComplex.d-comp-d C 0 1 (1 + 1)))
-          ≅⟨ CochainComplexᶜ 𝒱 ℕ ⟩ C
-      augment_truncate = record {
-        hom = ⇑ (record {
-          f = φ;
-          comm'' = λ i j r. in_eq (subst (λ j. φ i ≫ C.d i j ≡ A.d i j ≫ φ j) (out_eq r) (c₁ i));
-        });
-        inv = ⇑ (record {
-          f = ψ;
-          comm'' = λ i j r. in_eq (subst (λ j. ψ i ≫ A.d i j ≡ C.d i j ≫ ψ j) (out_eq r) (c₂ i));
-        });
-        hom_inv_id' = in_eq (
-            HomologicalComplex.hom_ext _ _
-              λ i. rw (HomologicalComplex.comp-f, HomologicalComplex.id-f) (hi i));
-        inv_hom_id' = in_eq (
-            HomologicalComplex.hom_ext _ _
-              λ i. rw (HomologicalComplex.comp-f, HomologicalComplex.id-f) (ih i));
-      }
-        where
-          T : CochainComplex 𝒱 ℕ
-          T = (truncate 𝒱).obj C
-
-          A : CochainComplex 𝒱 ℕ
-          A = augment T (C.d 0 1) (in_eq (HomologicalComplex.d-comp-d C 0 1 (1 + 1)))
-
-          w : C.d 0 1 ≫ T.d 0 1 ≡ 𝟘
-          w = HomologicalComplex.d-comp-d C 0 1 (1 + 1)
-
-          φ : (x : ℕ) → A.X x ⟶⟨ 𝒱 ⟩ C.X x
-          φ x = elim x as (λ x. A.X x ⟶⟨ 𝒱 ⟩ C.X x) [
-            | zero ↦ 𝟙⟨ 𝒱 ⟩ (A.X 0)
-            | suc n ↦ 𝟙⟨ 𝒱 ⟩ (A.X (n + 1))
-          ]
-
-          ψ : (x : ℕ) → C.X x ⟶⟨ 𝒱 ⟩ A.X x
-          ψ x = elim x as (λ x. C.X x ⟶⟨ 𝒱 ⟩ A.X x) [
-            | zero ↦ 𝟙⟨ 𝒱 ⟩ (C.X 0)
-            | suc n ↦ 𝟙⟨ 𝒱 ⟩ (C.X (n + 1))
-          ]
-
-          e0 : A.d 0 1 ≡ C.d 0 1
-          e0 = augment-d-zero-one T (C.d 0 1) (in_eq w)
-
-          es : (n : ℕ) → A.d (suc n) (suc n + 1) ≡ C.d (suc n) (suc n + 1)
-          es n = augment-d-succ-succ T (C.d 0 1) (in_eq w) n (n + 1)
-
-          c₁ : (i : ℕ) → φ i ≫ C.d i (i + 1) ≡ A.d i (i + 1) ≫ φ (i + 1)
-          c₁ zero = Category.id-comp _ ∙ sym (Category.comp-id _ ∙ e0)
-          c₁ (suc n) = Category.id-comp _ ∙ sym (Category.comp-id _ ∙ es n)
-
-          c₂ : (i : ℕ) → ψ i ≫ A.d i (i + 1) ≡ C.d i (i + 1) ≫ ψ (i + 1)
-          c₂ zero = Category.id-comp _ ∙ e0 ∙ sym (Category.comp-id _)
-          c₂ (suc n) = Category.id-comp _ ∙ es n ∙ sym (Category.comp-id _)
-
-          hi : (x : ℕ) → φ x ≫ ψ x ≡ 𝟙⟨ 𝒱 ⟩ (A.X x)
-          hi zero = Category.id-comp _
-          hi (suc n) = Category.id-comp _
-
-          ih : (x : ℕ) → ψ x ≫ φ x ≡ 𝟙⟨ 𝒱 ⟩ (C.X x)
-          ih zero = Category.id-comp _
-          ih (suc n) = Category.id-comp _
-
-      pub augment_truncate-hom-f-zero : (⇓ augment_truncate.hom).f 0 ≡ 𝟙⟨ 𝒱 ⟩ (C.X 0)
-      unfolding CategoryStruct-id augment_truncate
-      augment_truncate-hom-f-zero = refl
-
-      pub augment_truncate-hom-f-succ :
-          (i : ℕ) → (⇓ augment_truncate.hom).f (i + 1) ≡ 𝟙⟨ 𝒱 ⟩ (C.X (i + 1))
-      unfolding CategoryStruct-id augment_truncate
-      augment_truncate-hom-f-succ i = refl
-
-      pub augment_truncate-inv-f-zero : (⇓ augment_truncate.inv).f 0 ≡ 𝟙⟨ 𝒱 ⟩ (C.X 0)
-      unfolding CategoryStruct-id augment_truncate
-      augment_truncate-inv-f-zero = refl
-
-      pub augment_truncate-inv-f-succ :
-          (i : ℕ) → (⇓ augment_truncate.inv).f (i + 1) ≡ 𝟙⟨ 𝒱 ⟩ (C.X (i + 1))
-      unfolding CategoryStruct-id augment_truncate
-      augment_truncate-inv-f-succ i = refl
-
-    -- A chain map from a single object cochain complex in degree zero to a cochain complex
-    -- can be reinterpreted as a cochain complex.
-    --
-    -- This is the inverse construction of `to_truncate`.
-    unfoldable pub from_single₀_as_complex :
-        ⦃zoV : HasZeroObject 𝒱⦄ (C : CochainComplex 𝒱 ℕ) (X : V)
-        (f : (single₀ 𝒱).obj X ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ C)
-        → CochainComplex 𝒱 ℕ
-    from_single₀_as_complex C X f =
-        augment C (⟦ from_single₀_equiv C X ⟧ f).0 (⟦ from_single₀_equiv C X ⟧ f).1
+    -- The bifunctor on cochain complexes that is induced by a bifunctor.
+    abbrev pub map₂_cochain_complex :
+        ⦃pzmF : PreservesZeroMorphisms F⦄ ⦃pzmF' : (X₁ : C₁) → PreservesZeroMorphisms (F.obj X₁)⦄
+        ⦃mbF : (K₁ : CochainComplex 𝒞₁ ℤ) (K₂ : CochainComplex 𝒞₂ ℤ)
+          → HomologicalComplex.HasMapBifunctor K₁ K₂ F (ComplexShape.up ℤ)⦄
+        → CochainComplexᶜ 𝒞₁ ℤ ⥤ CochainComplexᶜ 𝒞₂ ℤ ⥤ᶜ CochainComplexᶜ 𝒟 ℤ
+    map₂_cochain_complex =
+        map₂_homological_complex (ComplexShape.up ℤ) (ComplexShape.up ℤ) (ComplexShape.up ℤ)
 
 -- ── rulesets
-pub ruleset simps = (ChainComplex.augment-d-succ-succ, ChainComplex.augment_truncate-hom-f-zero,
-    ChainComplex.augment_truncate-inv-f-succ, CochainComplex.truncate_augment-inv-f,
-    ChainComplex.truncate_augment-hom-f, CochainComplex.augment_truncate-hom-f-zero,
-    CochainComplex.augment_truncate-inv-f-succ, CochainComplex.augment_truncate-hom-f-succ,
-    CochainComplex.CochainComplex-d-succ-succ-zero, ChainComplex.truncate_augment-inv-f,
-    ChainComplex.augment_truncate-inv-f-zero, ChainComplex.ChainComplex-d-succ-succ-zero,
-    CochainComplex.truncate_augment-hom-f, ChainComplex.augment_truncate-hom-f-succ,
-    CochainComplex.augment_truncate-inv-f-zero)
+pub ruleset simps = (Functor.map_bifunctor_homological_complex-map-app-f-f,
+    Functor.map_bifunctor_homological_complex-obj-map-f-f, HomologicalComplex.ι-map_bifunctor_map,
+    HomologicalComplex.ι-map_bifunctor_map_assoc, HomologicalComplex.ι-map_bifunctor_desc,
+    HomologicalComplex.map_bifunctor-ι-D₁, HomologicalComplex.map_bifunctor-ι-D₂,
+    HomologicalComplex.map_bifunctor-ι-D₂_assoc,
+    Functor.map_bifunctor_homological_complex_obj-map-f-f,
+    HomologicalComplex.map_bifunctor-ι-D₁_assoc, HomologicalComplex.ι-map_bifunctor_desc_assoc)

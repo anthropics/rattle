@@ -1,223 +1,631 @@
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Yury Kudryashov
+-- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Infinite sum in the reals
+-- # Infinite sum in a ring
 --
--- This file provides lemmas about Cauchy sequences in terms of infinite sums and infinite sums
--- valued in the reals.
+-- This file provides lemmas about the interaction between infinite sums and multiplication.
+--
+-- ## Main results
+--
+-- * `Summable.tsum-mul-tsum-eq-tsum-sum-antidiagonal`: Cauchy product formula
+-- * `Summable.tsum-pow-mul-one-sub`, `Summable.one-sub-mul-tsum-pow`: geometric series formula.
+-- * `tprod-one-add`: expanding `∏' λ (i : ι). (𝟙 + f i)` as infinite sum.
 
-from mathlib.Base.Real use Real
-from mathlib.Basic.ExistsUnique use ∃!
+from mathlib.Algebra.Order.Antidiag.Prod use HasAntidiagonal, antidiagonal
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+use mathlib.Algebra.Ring.Basic.AddMonoidHom
+from mathlib.Algebra.Ring.GeomSum use geom_sum-mul-neg, mul-neg_geom_sum
+from mathlib.Base.Codes use Bool-coded, V⁰-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal-can_lift, NnReal-coded, ℝ≥0, ↑ℝ◌
-from mathlib.Basic.Real.Basic use Real-add_comm_group, ℝ
-use mathlib.Core.Core.Sigma
-from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, finsets, metric_spaces, naturals, order_topologies, ordered_rings,
-    real_line, sets
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
+from mathlib.Order.Directed use SemilatticeInf-is_codirected_order, SemilatticeSup-is_directed_order
+from mathlib.Order.Filter.AtTopBot.Basic use Filter-at_bot_ne_bot, Filter-at_top_ne_bot
 use mathlib.Order.Filter.AtTopBot.Basic.Filter
+from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
+from mathlib.Order.Filter.Defs use Tendsto
+from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrderBot, LocallyFiniteOrderTop
+from mathlib.Order.Lattice.Nat use Nat-lattice
 from mathlib.Prelude.Algebra use
-    AddMonoid-to_add_zero_class, Pi-has_zero, add_right_Injective,
-    is_left_cancel_add_of_add_left_reflect_le, zero-add, ∑∈
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one, AddZeroClass-to_add_zero, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Commute,
+    Commuteᵖ, Distrib-to_add, Distrib-to_mul, DivInvMonoid-to_div, DivInvMonoid-to_inv,
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid, DivisionSemiring,
+    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring,
+    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
+    HasDistribNeg-to_involutive_neg, InvOneClass-to_inv, InvolutiveNeg-to_neg, Monoid-to_npow,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-add_comm_monoid,
+    Nat-has_add, Nat-has_sub, NegZeroClass-to_neg, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, Pi-div_inv_monoid, Pi-has_div, Pi-has_one,
+    Pi-mul_one_class, Ring, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Ring-to_non_assoc_ring, Ring-to_semiring, SemiconjBy, SemiconjByᵖ, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-zero, distrib_of_semiring, div-eq-mul-inv,
+    inv-mul_cancel_left₀, inv-ne-zero, mul-inv_cancel_right₀, mul-zero, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, neg-mul, one-mul, sub-eq-add-neg, sub-zero, zero-mul, ∏∈, ∑∈
 from mathlib.Prelude.Base use
-    Coded, dec, enc, in_all, in_ex, obtain, suc, suppose_not, via, via_iff, ℕ, ∀ᵖ, ∃, 𝟘, -◌, ↥◌,
-    ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
+    Zero-coded, ap, by_em, dec, fun_ext, in_eq, obtain, or_elim, out_eq, out_ex, refl, subst, sym,
+    via, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ_coded,
+    →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ↥◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BddAboveᵖ, ConditionallyCompletePartialOrderSup-to_partial_order, Equiv-equiv_like-coe, Finset,
-    Set, Sigma, le_rfl, le_trans, lt_irrefl, lt_of_lt_of_le, nonempty_of_inhabited, upper_bounds
-from mathlib.Prelude.Topology use
-    CauchySeq, PseudoMetricSpace, Real-is_uniform_add_group, Tendsto, Tendstoᵖ, at_top, dist,
-    dist_nonneg, edist-le-coeᵖ, le_of_Tendsto, nndist, 𝓝◌
-use mathlib.Tactic.Lift.CanLift
-use mathlib.Tactic.Lift.Pi
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵖ, Summableᵘ, ∑'◌
+    DistribLattice-to_lattice, Equiv-equiv_like-coe, Finset, Finset-Subtype-fintype, Finset-coded,
+    Finset-set_like, Finset-set_like-coe, Finset-set_like-sort, FinsetCoe-fintype,
+    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder,
+    LinearOrder-to_decidable_lt, LinearOrder-to_partial_order, Nat-inhabited, Nat-preorder,
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
+    SemilatticeSup-to_partial_order, Set-Elem-sort, SetLike-has_membership, Sigma, Sigma-coded,
+    Subtype-coded, distrib_lattice_of_linear_order, le_trans, lt_iff_le-not-ge,
+    nonempty_of_inhabited
+from mathlib.Topology.Algebra.Group.Defs use
+    IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalAddGroup-to_continuous_sub
+use mathlib.Topology.Algebra.InfiniteSum as Up
+from mathlib.Topology.Algebra.InfiniteSum.Basic use
+    tprod-empty, tsum-Fintype, tsum-empty, tsum-zero, tsum_congr
+use mathlib.Topology.Algebra.InfiniteSum.Basic.IsClosedEmbedding
+from mathlib.Topology.Algebra.InfiniteSum.Defs use
+    HasProdᵖ, HasProdᵘ, HasSum, HasSumᵖ, HasSumᵘ, Multipliableᵖ, Multipliableᵘ, Summable, Summableᵖ,
+    Summableᵘ, tsum-eq-zero_of_not-Summable, tsum_along, ∏'◌, ∑'◌
+from mathlib.Topology.Algebra.InfiniteSum.Group use tsum-neg
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+    SummationFilter, SummationFilter-le_at_top_unconditional, SummationFilter-ne_bot_unconditional
 use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.MetricSpace.Pseudo.Basic use dist-le-Ico-sum_of_dist-le
-from mathlib.Topology.Order.MonotoneConvergence use LinearOrder-sup_convergence_class
+from mathlib.Topology.Algebra.Monoid.Defs use
+    ContinuousAdd, separately_continuous_add_of_continuous_add
+from mathlib.Topology.Algebra.Ring.Basic use
+    IsSemitopologicalRing-to_is_topological_add_group, IsSemitopologicalSemiring-to_continuous_add,
+    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalRing,
+    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
+    IsTopologicalSemiring, IsTopologicalSemiring-to_continuous_mul,
+    IsTopologicalSemiring-to_is_semitopological_semiring
+from mathlib.Topology.Defs.Basic use TopologicalSpace
+from mathlib.Topology.Defs.Filter use 𝓝◌
+from mathlib.Topology.Separation.Hausdorff use T2Space
+from mathlib.Topology.Separation.Regular use
+    T25Space-t2_space, T3Space, T3Space-t25_space, T3Space-to_regular_space
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod CauchySeq where
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.CauchySeq use of_edist-le_of_Summable
+pub mod Commute where
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use symm
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Continuous.Continuous use const, id
 mod Equiv where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use Summable-iff
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use Sigma-Equiv-Prod
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use Summable-iff, tsum-eq
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Equiv.Equiv use mul_left₀, mul_right₀
+
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  pub from mathlib.Algebra.BigOperators.Intervals.Finset use sum-Ico-eq-sum-range
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum_mono_set_of_nonneg
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-Finset-coe, sum_congr
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use
+      mul-sum, prod-one-add, prod-one-add_ordered, prod-one-add_ordered', sum-mul
+  pub from mathlib.Data.Finset.Defs.Finset use ext
+  pub from mathlib.Data.Finset.Filter.Finset use mem-filter
   pub from mathlib.Data.Finset.Range.Finset use range
-mod NnReal where
-  pub from mathlib.Basic.NnReal.Basic.NnReal use coe-sum
-  pub from mathlib.Basic.NnReal.Defs.NnReal use can_lift
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.NnReal use
-      Summable-sigma, not-Summable_iff_Tendsto-Nat-at_top
-  pub from mathlib.Topology.Instances.NnReal.Lemmas.NnReal use
-      Summable-coe, Summable-coeᵖ, Tendsto-coe-at_top, coe-tsum
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use to_real
-mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
-  unfoldable pub from mathlib.Data.Set.Lattice.Disjoint.Set use sigma_equiv
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use
+      Ici, Iic, Iio, Ioi, mem-Ici, mem-Iic, mem-Iio, mem-Ioi
+
+  pub mod Nat where
+    pub from mathlib.Algebra.BigOperators.NatAntidiagonal.Finset.Nat use
+        sum-antidiagonal-eq-sum-range-succ
+
+pub mod HasProd where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasProd use tprod-eq
+
+pub mod HasSum where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use map
+  pub from mathlib.Topology.Algebra.InfiniteSum.Constructions.HasSum use prod_fiberwise
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use fintype, summable, tsum-eq, unique
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use Tendsto-sum_nat
+
+mod Homeomorph where
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use is_closed_embedding
+  unfoldable pub from mathlib.Topology.Algebra.GroupWithZero.Homeomorph use mul_left₀, mul_right₀
+
+pub mod Multipliable where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Multipliable use fold
+
+pub mod SemiconjBy where
+  pub from mathlib.Algebra.GroupWithZero.Semiconj.SemiconjBy use zero_left
+
 pub mod Summable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use fold
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
-  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use comp-Injective
-  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use
-      sum-le-tsum, tsum-le_of_sum-le, tsum-le_of_sum-range-le, tsum-lt-tsum
+  pub from mathlib.Topology.Algebra.InfiniteSum.Constructions.Summable use sigma', tsum-sigma'
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum, «unfold»
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use neg
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable use Tendsto-at_top-zero
+
 mod Tendsto where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Tendsto use dist
+  pub from mathlib.Order.Filter.AtTopBot.Finset.Tendsto use
+      Finset-Ici-at_bot-at_top, Finset-Iic-at_top-at_top, Finset-powerset-at_top-at_top
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-add
   pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.MonotoneConvergence.Tendsto use at_top-ci_sup
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
 
-pub mod CauchySeq where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {f : ℕ → α} where
-    -- If the distance between consecutive points of a sequence is estimated by a summable series,
-    -- then the original sequence is a Cauchy sequence.
-    pub of_dist-le_of_Summable :
-        (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d) → CauchySeq f
-    unfolding NnReal.to_real ◌≤ᵖ◌ dist nndist
-    of_dist-le_of_Summable d hf hd =
-        obtain
-          (CanLift.prf
-            ⦃i = Pi.can_lift ℕ (λ _. ℝ) (λ _. ℝ≥0) (λ _ x. ↑ℝ x) (λ _ r. 𝟘 ≤ᵖ r)
-              ⦃clα = λ _. NnReal.can_lift⦄⦄
-            d (in_all λ n. le_trans {α = Real} (dist_nonneg {x = f n}) (hf n)))
-          λ d h.
-            let g : (n : ℕ) → dist (f n) (f (suc n)) ≤ ↑ℝ (d n) = rw (← h) at hf in
-            let k = rw (← h) at hd in
-            of_edist-le_of_Summable d (via g (simp (← edist-le-coeᵖ)))
-              (simp NnReal.Summable-coe at k)
+mod Units where
+  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Units use mul_left, mul_right
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
 
-    pub of_Summable-dist : (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) → CauchySeq f
-    of_Summable-dist h = search (of_dist-le_of_Summable, le_rfl)
+pub mod HasSum where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄
+      ⦃sα : NonUnitalNonAssocSemiring α⦄ ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄
+      {L : SummationFilter ι} {f : ι → α} {a₁ : α} (a₂ : α) where
+    pub mul_left : (h : HasSum f a₁ L) → HasSum (λ i. a₂ * f i) (a₂ * a₁) L
+    unfolding AddMonoidHom.mul_left DFunLike.coe
+    mul_left h = map h (AddMonoidHom.mul_left a₂) (Continuous.mul Continuous.const Continuous.id)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {f : ℕ → α} where
-  pub dist-le-tsum_of_dist-le_of_Tendsto :
-      (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d) {a : α}
-      (ha : Tendsto f at_top (𝓝 a)) (n : ℕ)
-      → dist (f n) a ≤ ∑' λ (m : ℕ). d (n + m)
-  dist-le-tsum_of_dist-le_of_Tendsto d hf hd ha n =
-      le_of_Tendsto (Tendsto.dist Tendsto.const-nhds ha) (
-        Eventually.at_top.1 (
-          ∣ (n,
-            λ m hnm. le_trans (dist-le-Ico-sum_of_dist-le {f = f} hnm λ k _ _. hf k) (
-              rw Finset.sum-Ico-eq-sum-range (
-                Summable.sum-le-tsum (Finset.range (m - n))
-                  (λ x _. le_trans (dist_nonneg {x = f (n + x)}) (hf (n + x)))
-                  (Summable.comp-Injective hd (
-                    add_right_Injective ⦃lcaG = is_left_cancel_add_of_add_left_reflect_le⦄
-                      n))))) ∣₁))
-
-  pub dist-le-tsum_of_dist-le_of_Tendsto₀ :
-      {a : α} (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d)
-      (ha : Tendsto f at_top (𝓝 a))
-      → dist (f 0) a ≤ ∑' d
-  dist-le-tsum_of_dist-le_of_Tendsto₀ d hf hd ha =
-      simp (zero-add {M = ℕ}) at (dist-le-tsum_of_dist-le_of_Tendsto d hf hd ha 0)
-
-  pub dist-le-tsum-dist_of_Tendsto :
-      {a : α} (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) (ha : Tendsto f at_top (𝓝 a))
-      (n : ℕ)
-      → dist (f n) a ≤ ∑' λ (m : ℕ). dist (f (n + m)) (f (suc (n + m)))
-  dist-le-tsum-dist_of_Tendsto h ha n =
-      dist-le-tsum_of_dist-le_of_Tendsto (λ k. dist (f k) (f (suc k))) (λ _. le_rfl) h ha n
-
-  pub dist-le-tsum-dist_of_Tendsto₀ :
-      {a : α} (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) (ha : Tendsto f at_top (𝓝 a))
-      → dist (f 0) a ≤ ∑' λ (n : ℕ). dist (f n) (f (suc n))
-  dist-le-tsum-dist_of_Tendsto₀ h ha =
-      simp (zero-add {M = ℕ}) at (dist-le-tsum-dist_of_Tendsto h ha 0)
-
-pub not-Summable_iff_Tendsto-Nat-at_top_of_nonneg : {f : ℕ → ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n)
-    → ¬ Summableᵘ f ↔ Tendsto (λ (n : ℕ). ∑∈ (Finset.range n) f) at_top at_top
-not-Summable_iff_Tendsto-Nat-at_top_of_nonneg {f} hf =
-    obtain
-      (CanLift.prf ⦃i = Pi.can_lift ℕ (λ _. ℝ) (λ _. ℝ≥0) (λ _. ↑ℝ◌) λ _ r. 𝟘 ≤ᵖ r⦄ f (in_all hf))
-      λ _ h. rw (← h) (
-        simp (NnReal.Summable-coe, ← NnReal.coe-sum, NnReal.Tendsto-coe-at_top)
-          NnReal.not-Summable_iff_Tendsto-Nat-at_top)
+    pub mul_right : (hf : HasSum f a₁ L) → HasSum (λ i. f i * a₂) (a₁ * a₂) L
+    unfolding AddMonoidHom.mul_right DFunLike.coe
+    mul_right hf =
+        map hf (AddMonoidHom.mul_right a₂) (Continuous.mul Continuous.id Continuous.const)
 
 pub mod Summable where
-  pub iff_not-Tendsto-Nat-at_top_of_nonneg : {f : ℕ → ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n)
-      → Summableᵘ f ↔ ¬ Tendsto (λ (n : ℕ). ∑∈ (Finset.range n) f) at_top at_top
-  iff_not-Tendsto-Nat-at_top_of_nonneg hf =
-      let N = not-Summable_iff_Tendsto-Nat-at_top_of_nonneg hf in
-      (λ s t. N.1 t s, λ nt. suppose_not λ ns. nt (N.0 ns))
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄
+      ⦃sα : NonUnitalNonAssocSemiring α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃tsα : IsTopologicalSemiring α⦄ where
+    pub mul_left :
+        {L : SummationFilter ι} {f : ι → α} (a : α) (hf : Summable f L) → Summable (λ i. a * f i) L
+    mul_left a hf = HasSum.summable (HasSum.mul_left a (has_sum hf))
 
-  pub sigma_of_nonneg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {f : Sigma β → ℝ}
-      (hf : (x : Sigma β) → 𝟘 ≤ f x)
-      → Summableᵘ f
-        ↔ ((x : α) → Summableᵘ λ (y : β x). f (Sigma.mk x y))
-          × Summableᵘ λ (x : α). ∑' λ (y : β x). f (Sigma.mk x y)
-  sigma_of_nonneg {β} {f} hf =
-      obtain
-        (CanLift.prf ⦃i = Pi.can_lift (Sigma β) (λ _. ℝ) (λ _. ℝ≥0) (λ _ x. ↑ℝ x) λ _ r. 𝟘 ≤ᵖ r⦄ f
-          (enc hf))
-        λ f h.
-          rw (← h) (
-            via_iff (NnReal.Summable-sigma {f = f})
-              (simp (← NnReal.Summable-coeᵖ, NnReal.coe-tsum)))
+    pub mul_right :
+        {L : SummationFilter ι} {f : ι → α} (a : α) (hf : Summable f L) → Summable (λ i. f i * a) L
+    mul_right a hf = HasSum.summable (HasSum.mul_right a (has_sum hf))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub partition : {f : β → ℝ} (hf : 𝟘 ≤ f) {s : α → Set β} (hs : (i : β) → ∃! λ (j : α). i ∈ᵖ s j)
-        → Summableᵘ f
-          ↔ ((j : α) → Summableᵘ λ (i : ↥ (s j)). f i.0)
-            × Summableᵘ λ (j : α). ∑' λ (i : ↥ (s j)). f i.0
-    unfolding DFunLike.coe Set.sigma_equiv ◌≤ᵖ◌
-    partition hf {s} hs =
-        Iff.trans (Iff.symm (Equiv.Summable-iff (Set.sigma_equiv s hs)))
-          (sigma_of_nonneg λ x. hf ⬝ _)
+    pub tsum-mul_left :
+        ⦃t2α : T2Space α⦄ {L : SummationFilter ι} {f : ι → α} ⦃neL : SummationFilter.NeBot L⦄
+        (a : α) (hf : Summable f L)
+        → tsum_along (λ i. a * f i) L ≡ a * tsum_along f L
+    tsum-mul_left a hf = HasSum.tsum-eq (HasSum.mul_left a (has_sum hf))
 
-    pub prod_of_nonneg : {f : α × β → ℝ} (hf : 𝟘 ≤ f)
-        → Summableᵘ f
-          ↔ ((x : α) → Summableᵘ λ (y : β). f (x, y)) × Summableᵘ λ (x : α). ∑' λ (y : β). f (x, y)
-    unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod ◌≤ᵖ◌
-    prod_of_nonneg hf =
-        Iff.trans (Iff.symm (Equiv.Summable-iff (Equiv.Sigma-Equiv-Prod α β)))
-          (sigma_of_nonneg λ x. hf ⬝ _)
+    pub tsum-mul_right :
+        ⦃t2α : T2Space α⦄ {L : SummationFilter ι} {f : ι → α} ⦃neL : SummationFilter.NeBot L⦄
+        (a : α) (hf : Summable f L)
+        → tsum_along (λ i. f i * a) L ≡ tsum_along f L * a
+    tsum-mul_right a hf = HasSum.tsum-eq (HasSum.mul_right a (has_sum hf))
 
-  pub of_sum-le {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℝ} {c : ℝ} (hf : 𝟘 ≤ f) (h : (u : Finset ι) → ∑∈ u f ≤ c)
-      → Summableᵘ f
-  unfolding BddAboveᵖ HasSumᵖ Set Set.Nonemptyᵖ Set.range SummationFilter.unconditional Tendstoᵖ
-      upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  of_sum-le {ι} {f} {c} hf h = fold (
-      ∣ (_,
-        Tendsto.at_top-ci_sup (Finset.sum_mono_set_of_nonneg λ x. hf ⬝ x) (
-          in_ex c (
-            in_all λ a. in_all λ hx.
-              let h' : ∃ λ (u : Finset ι). Finset.sum u f ≡ a = dec hx in
-              obtain h' λ u e. rw (← e) (h u)))) ∣₁)
+pub mod SemiconjBy where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄
+      ⦃sα : NonUnitalNonAssocSemiring α⦄ ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄
+      ⦃t2α : T2Space α⦄ {L : SummationFilter ι} where
+    pub tsum_left :
+        {f : ι → α} ⦃neL : SummationFilter.NeBot L⦄ {a b : α} (h : (i : ι) → SemiconjBy (f i) a b)
+        → SemiconjBy (tsum_along f L) a b
+    unfolding SemiconjByᵖ ◌≡ᵖ◌
+    tsum_left {f} {a} {b} h =
+        by_em (Summable f L)
+          (λ hf. in_eq (
+            sym (Summable.tsum-mul_right a hf)
+            ∙ tsum_congr (λ i. out_eq (h i))
+            ∙ Summable.tsum-mul_left b hf))
+          λ n. rw (tsum-eq-zero_of_not-Summable n) (zero_left a b)
 
-  pub of_sum-range-le :
-      {f : ℕ → ℝ} {c : ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n) (h : (n : ℕ) → ∑∈ (Finset.range n) f ≤ c)
-      → Summableᵘ f
-  of_sum-range-le {c} hf h = (iff_not-Tendsto-Nat-at_top_of_nonneg hf).1 λ H.
-      obtain (Filter.exists_lt_of_Tendsto-at_top H 0 c)
-        λ n hn. lt_irrefl c (lt_of_lt_of_le hn.1 (h n))
+    pub tsum_right :
+        ⦃neL : SummationFilter.NeBot L⦄ {f g : ι → α} (a : α) (hf : Summable f L)
+        (hg : Summable g L) (h : (i : ι) → SemiconjBy a (f i) (g i))
+        → SemiconjBy a (tsum_along f L) (tsum_along g L)
+    unfolding SemiconjByᵖ ◌≡ᵖ◌
+    tsum_right a hf hg h = in_eq (
+        sym (Summable.tsum-mul_left a hf)
+        ∙ tsum_congr (λ i. out_eq (h i))
+        ∙ Summable.tsum-mul_right a hg)
 
-pub mod Real where
-  pub tsum-le_of_sum-le {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℝ} {c : ℝ} (hf : 𝟘 ≤ f) (h : (u : Finset ι) → ∑∈ u f ≤ c)
-      → ∑' f ≤ c
-  tsum-le_of_sum-le hf h = Summable.tsum-le_of_sum-le (Summable.of_sum-le hf h) h
+pub mod Commute where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄
+      ⦃sα : NonUnitalNonAssocSemiring α⦄ ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄
+      ⦃t2α : T2Space α⦄ {L : SummationFilter ι} {f : ι → α} ⦃neL : SummationFilter.NeBot L⦄
+      (a : α) where
+    pub tsum_left : (h : (i : ι) → Commute (f i) a) → Commute (tsum_along f L) a
+    unfolding Commuteᵖ tsum_along
+    tsum_left h = grind SemiconjBy.tsum_left
 
-  pub tsum-le_of_sum-range-le :
-      {f : ℕ → ℝ} {c : ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n) (h : (n : ℕ) → ∑∈ (Finset.range n) f ≤ c)
-      → ∑' f ≤ c
-  tsum-le_of_sum-range-le hf h = Summable.tsum-le_of_sum-range-le (Summable.of_sum-range-le hf h) h
+    pub tsum_right : (h : (i : ι) → Commute a (f i)) → Commute a (tsum_along f L)
+    tsum_right h = search (Up.Ring.Commute.tsum_left, symm)
+
+pub mod HasSum where
+  pub div-const {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ {L : SummationFilter ι} {f : ι → α}
+      {a : α} (h : HasSum f a L) (b : α)
+      → HasSum (λ i. f i / b) (a / b) L
+  div-const {L} {f} {a} h b =
+      subst (λ g. HasSum g (a / b) L) (fun_ext λ i. sym (div-eq-mul-inv (f i) b))
+        (rw (div-eq-mul-inv a b) (mul_right (b ⁻¹) h))
 
 pub mod Summable where
-  -- If a sequence `f` with non-negative terms is dominated by a sequence `g` with summable
-  -- series and at least one term of `f` is strictly smaller than the corresponding term in `g`,
-  -- then the series of `f` is strictly smaller than the series of `g`.
-  pub tsum-lt-tsum_of_nonneg :
-      {i : ℕ} {f g : ℕ → ℝ} (h0 : (b : ℕ) → 𝟘 ≤ f b) (h : (b : ℕ) → f b ≤ g b) (hi : f i < g i)
-      (hg : Summableᵘ g)
-      → ∑' f < ∑' g
-  unfolding ∀ᵖ ◌≤ᵖ◌
-  tsum-lt-tsum_of_nonneg h0 h hi hg = tsum-lt-tsum (in_all h) hi (of_nonneg_of_le h0 h hg) hg
+  pub div-const {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ {L : SummationFilter ι} {f : ι → α}
+      (h : Summable f L) (b : α)
+      → Summable (λ i. f i / b) L
+  div-const h b = HasSum.summable (HasSum.div-const (has_sum h) b)
+
+pub mod HasSum where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ where
+    pub mul_left_iff : {L : SummationFilter ι} {f : ι → α} {a₁ a₂ : α} (h : a₂ ≢ 𝟘)
+        → HasSum (λ i. a₂ * f i) (a₂ * a₁) L ↔ HasSum f a₁ L
+    mul_left_iff {a₂} h = (λ H. simp (inv-mul_cancel_left₀ h) at (mul_left (a₂ ⁻¹) H), mul_left a₂)
+
+    pub mul_right_iff : {L : SummationFilter ι} {f : ι → α} {a₁ a₂ : α} (h : a₂ ≢ 𝟘)
+        → HasSum (λ i. f i * a₂) (a₁ * a₂) L ↔ HasSum f a₁ L
+    mul_right_iff {a₂} h =
+        (λ H. simp (mul-inv_cancel_right₀ h) at (mul_right (a₂ ⁻¹) H), mul_right a₂)
+
+    pub div-const_iff : {L : SummationFilter ι} {f : ι → α} {a₁ a₂ : α} (h : a₂ ≢ 𝟘)
+        → HasSum (λ i. f i / a₂) (a₁ / a₂) L ↔ HasSum f a₁ L
+    div-const_iff h = simp (div-eq-mul-inv {G = α}) (mul_right_iff (inv-ne-zero h))
+
+pub mod Summable where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ where
+    pub mul_left_iff : {L : SummationFilter ι} {f : ι → α} {a : α} (h : a ≢ 𝟘)
+        → Summable (λ i. a * f i) L ↔ Summable f L
+    mul_left_iff {a} h = (λ H. simp (inv-mul_cancel_left₀ h) at (mul_left (a ⁻¹) H), mul_left a)
+
+    pub mul_right_iff : {L : SummationFilter ι} {f : ι → α} {a : α} (h : a ≢ 𝟘)
+        → Summable (λ i. f i * a) L ↔ Summable f L
+    mul_right_iff {a} h = (λ H. simp (mul-inv_cancel_right₀ h) at (mul_right (a ⁻¹) H), mul_right a)
+
+    pub div-const_iff : {L : SummationFilter ι} {f : ι → α} {a : α} (h : a ≢ 𝟘)
+        → Summable (λ i. f i / a) L ↔ Summable f L
+    div-const_iff h = simp div-eq-mul-inv (mul_right_iff (inv-ne-zero h))
+
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+    ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ ⦃t2α : T2Space α⦄ where
+  pub tsum-mul_left :
+      {L : SummationFilter ι} {f : ι → α} {a : α} → tsum_along (λ x. a * f x) L ≡ a * tsum_along f L
+  unfolding AddMonoidHom.mul_left DFunLike.coe Equiv.mul_left₀ Homeomorph.mul_left₀ Units.mk0
+      Units.mul_left
+  tsum-mul_left {f} {a} =
+      by_em (a ≡ 𝟘) (λ ha. rw ha (simp (zero-mul {M₀ = α}, tsum-zero) refl))
+        λ n. sym (
+          IsClosedEmbedding.map-tsum f {g = AddMonoidHom.mul_left a}
+            (Homeomorph.is_closed_embedding (Homeomorph.mul_left₀ a n)))
+
+  pub tsum-mul_right :
+      {L : SummationFilter ι} {f : ι → α} {a : α} → tsum_along (λ x. f x * a) L ≡ tsum_along f L * a
+  unfolding AddMonoidHom.mul_right DFunLike.coe Equiv.mul_right₀ Homeomorph.mul_right₀ Units.mk0
+      Units.mul_right
+  tsum-mul_right {f} {a} =
+      by_em (a ≡ 𝟘) (λ ha. rw ha (simp (mul-zero {M₀ = α}, tsum-zero) refl))
+        λ n. sym (
+          IsClosedEmbedding.map-tsum f {g = AddMonoidHom.mul_right a}
+            (Homeomorph.is_closed_embedding (Homeomorph.mul_right₀ a n)))
+
+  pub tsum-div-const :
+      {L : SummationFilter ι} {f : ι → α} {a : α} → tsum_along (λ x. f x / a) L ≡ tsum_along f L / a
+  tsum-div-const = simp (div-eq-mul-inv {G = α}) tsum-mul_right
+
+pub mod HasSum where
+  pub const-div {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ {L : SummationFilter ι} {f : ι → α}
+      {a : α} (h : HasSum (λ x. 𝟙 / f x) a L) (b : α)
+      → HasSum (λ i. b / f i) (b * a) L
+  const-div {α} h b =
+      simp div-eq-mul-inv (simp (div-eq-mul-inv {G = α}, one-mul {M = α}) at (mul_left b h))
+
+pub mod Summable where
+  pub const-div {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ {L : SummationFilter ι} {f : ι → α}
+      (h : Summable (λ x. 𝟙 / f x) L) (b : α)
+      → Summable (λ i. b / f i) L
+  const-div h b = HasSum.summable (HasSum.const-div (has_sum h) b)
+
+pub mod HasSum where
+  pub const-div_iff {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ {L : SummationFilter ι} {f : ι → α}
+      {a₁ a₂ : α} (h : a₂ ≢ 𝟘)
+      → HasSum (λ i. a₂ / f i) (a₂ * a₁) L ↔ HasSum (𝟙 / f) a₁ L
+  const-div_iff {ι} {α} h = simp (div-eq-mul-inv {G = α}, one-mul {M = ι → α}) (mul_left_iff h)
+
+pub mod Summable where
+  pub const-div_iff {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : DivisionSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃tsα : IsTopologicalSemiring α⦄ {L : SummationFilter ι} {f : ι → α}
+      {a : α} (h : a ≢ 𝟘)
+      → Summable (λ i. a / f i) L ↔ Summable (𝟙 / f) L
+  const-div_iff {ι} {α} h = simp (div-eq-mul-inv {G = α}, one-mul {M = ι → α}) (mul_left_iff h)
+
+pub mod HasSum where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃}
+      ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃t3α : T3Space α⦄ ⦃sα : NonUnitalNonAssocSemiring α⦄
+      ⦃tsα : IsTopologicalSemiring α⦄ {f : ι → α} {g : κ → α} {s t : α} where
+    -- ### Multiplying two infinite sums
+    --
+    -- In this section, we prove various results about `(∑' λ (x : ι). f x) * (∑' λ (y : κ). g y)`.
+    -- Note that we always assume that the family `λ (x : ι × κ). f x.0 * g x.1` is summable, since
+    -- there is no way to deduce this from the summabilities of `f` and `g` in general, but if you
+    -- are working in a normed space, you may want to use the analogous lemmas in
+    -- `mathlib.Analysis.Normed.Module.Basic` (e.g `tsum-mul-tsum_of_Summable-norm`).
+    --
+    -- We first establish results about arbitrary index types, `ι` and `κ`, and then we specialize
+    -- to ι = κ = ℕ to prove the Cauchy product formula (see
+    -- `Summable.tsum-mul-tsum-eq-tsum-sum-antidiagonal`).
+    --
+    -- #### Arbitrary index types
+
+    pub mul-eq :
+        {u : α} (hf : HasSumᵘ f s) (hg : HasSumᵘ g t)
+        (hfg : HasSumᵘ (λ (x : ι × κ). f x.0 * g x.1) u)
+        → s * t ≡ u
+    mul-eq hf hg hfg = unique (mul_right t hf) (prod_fiberwise hfg λ i. mul_left (f i) hg)
+
+    pub mul : (hf : HasSumᵘ f s) (hg : HasSumᵘ g t) (hfg : Summableᵘ λ (x : ι × κ). f x.0 * g x.1)
+        → HasSumᵘ (λ (x : ι × κ). f x.0 * g x.1) (s * t)
+    unfolding Summableᵖ
+    mul hf hg hfg =
+        obtain (out_ex hfg) λ z hz.
+          let hz' : HasSumᵘ (λ (x : ι × κ). f x.0 * g x.1) z = hz in rw (mul-eq hf hg hz') hz'
+
+pub mod Summable where
+  -- Product of two infinite sums indexed by arbitrary types.
+  -- See also `tsum-mul-tsum_of_Summable-norm` if `f` and `g` are absolutely summable.
+  pub tsum-mul-tsum {ℓ₁ ℓ₂ ℓ₃} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃t3α : T3Space α⦄ ⦃sα : NonUnitalNonAssocSemiring α⦄
+      ⦃tsα : IsTopologicalSemiring α⦄ {f : ι → α} {g : κ → α} (hf : Summableᵘ f) (hg : Summableᵘ g)
+      (hfg : Summableᵘ λ (x : ι × κ). f x.0 * g x.1)
+      → ∑' f * ∑' g ≡ ∑' λ (x : ι × κ). f x.0 * g x.1
+  tsum-mul-tsum hf hg hfg = grind (HasSum.mul-eq, has_sum)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃mA : AddCommMonoid A⦄ ⦃antA : HasAntidiagonal A⦄
+        ⦃tα : TopologicalSpace α⦄ ⦃sα : NonUnitalNonAssocSemiring α⦄ where
+      -- #### `ℕ`-indexed families (Cauchy product)
+      --
+      -- We prove two versions of the Cauchy product formula. The first one is
+      -- `Summable.tsum-mul-tsum-eq-tsum-sum-range`, where the `n`-th term is a sum over
+      -- `Finset.range (n + 1)` involving `ℕ` subtraction. In order to avoid `ℕ` subtraction, we
+      -- also provide `Summable.tsum-mul-tsum-eq-tsum-sum-antidiagonal`, where the `n`-th term is a
+      -- sum over all pairs `(k, l)` such that `k + l ≡ n`, which corresponds to the `Finset`
+      -- `Finset.antidiagonal n`. This in fact allows us to generalize to any type satisfying
+      -- `HasAntidiagonal A`
+
+      -- The family (k, l) ↦ f k * g l on ℕ × ℕ is summable if and only if the family (n,
+      -- (k, l)) ↦ f k * g l, indexed by n : ℕ and (k, l) in the antidiagonal of n, is summable.
+      pub mul-prod_iff_Summable-mul-sigma-antidiagonal : {f g : A → α}
+          → Summableᵘ (λ (x : A × A). f x.0 * g x.1)
+            ↔ Summableᵘ λ (x : Sigma λ (n : A). ↥ (antidiagonal n)). f x.snd.0.0 * g x.snd.0.1
+      unfolding DFunLike.coe HasAntidiagonal.sigma_antidiagonal_equiv_prod
+      mul-prod_iff_Summable-mul-sigma-antidiagonal =
+          Iff.symm (Equiv.Summable-iff HasAntidiagonal.sigma_antidiagonal_equiv_prod)
+
+      pub sum-mul-antidiagonal_of_Summable-mul :
+          ⦃t3α : T3Space α⦄ ⦃tsα : IsTopologicalSemiring α⦄ {f g : A → α}
+          (h : Summableᵘ λ (x : A × A). f x.0 * g x.1)
+          → Summableᵘ λ (n : A). ∑∈ (antidiagonal n) λ x. f x.0 * g x.1
+      unfolding ◌∈ᵖ◌
+      sum-mul-antidiagonal_of_Summable-mul {f} {g} h =
+          let e : (λ (n : A). ∑∈ (antidiagonal n) λ x. f x.0 * g x.1) ≡ λ n.
+          ∑' λ (b : ↥ ⟦ antidiagonal n ⟧). f b.0.0 * g b.0.1 =
+            fun_ext λ n. rw (← Finset.sum-Finset-coe,
+              ← tsum-Fintype {L = SummationFilter.unconditional (↥ ⟦ antidiagonal n ⟧)}) in
+          rw e (
+            sigma' (mul-prod_iff_Summable-mul-sigma-antidiagonal.0 h)
+              λ n. HasSum.summable (HasSum.fintype _ _))
+
+      -- The **Cauchy product formula** for the product of two infinite sums indexed by `ℕ`,
+      -- expressed by summing on `antidiagonal`.
+      --
+      -- See also `tsum-mul-tsum-eq-tsum-sum-antidiagonal_of_Summable-norm` if `f` and `g` are
+      -- absolutely summable.
+      pub tsum-mul-tsum-eq-tsum-sum-antidiagonal :
+          ⦃t3α : T3Space α⦄ ⦃tsα : IsTopologicalSemiring α⦄ {f g : A → α} (hf : Summableᵘ f)
+          (hg : Summableᵘ g) (hfg : Summableᵘ λ (x : A × A). f x.0 * g x.1)
+          → ∑' f * ∑' g ≡ ∑' λ (n : A). ∑∈ (antidiagonal n) λ x. f x.0 * g x.1
+      unfolding DFunLike.coe HasAntidiagonal.sigma_antidiagonal_equiv_prod ◌∈ᵖ◌
+      tsum-mul-tsum-eq-tsum-sum-antidiagonal {f} {g} hf hg hfg =
+          let e : (λ n. ∑∈ (antidiagonal n) λ x. f x.0 * g x.1) ≡ λ n.
+          ∑' λ (b : ↥ ⟦ antidiagonal n ⟧). f b.0.0 * g b.0.1 =
+            fun_ext λ n. rw (← Finset.sum-Finset-coe,
+              ← tsum-Fintype {L = SummationFilter.unconditional (↥ ⟦ antidiagonal n ⟧)}) in
+          dec (
+            rw (e, tsum-mul-tsum hf hg hfg,
+                ← Equiv.tsum-eq HasAntidiagonal.sigma_antidiagonal_equiv_prod
+                  λ (x : A × A). f x.0 * g x.1)
+              (in_eq (
+                tsum-sigma' (λ n. HasSum.summable (HasSum.fintype _ _))
+                  (mul-prod_iff_Summable-mul-sigma-antidiagonal.0 hfg))))
+
+    mod _ ⦃tα : TopologicalSpace α⦄ ⦃sα : NonUnitalNonAssocSemiring α⦄ ⦃t3α : T3Space α⦄
+        ⦃tsα : IsTopologicalSemiring α⦄ {f g : ℕ → α} where
+      pub sum-mul-range_of_Summable-mul : (h : Summableᵘ λ (x : ℕ × ℕ). f x.0 * g x.1)
+          → Summableᵘ λ (n : ℕ). ∑∈ (Finset.range (n + 1)) λ k. f k * g (n - k)
+      sum-mul-range_of_Summable-mul h =
+          subst Summableᵘ (fun_ext (Finset.Nat.sum-antidiagonal-eq-sum-range-succ λ k l. f k * g l))
+            (sum-mul-antidiagonal_of_Summable-mul h)
+
+      -- The **Cauchy product formula** for the product of two infinite sums indexed by `ℕ`,
+      -- expressed by summing on `Finset.range`.
+      --
+      -- See also `tsum-mul-tsum-eq-tsum-sum-range_of_Summable-norm` if `f` and `g` are absolutely
+      -- summable.
+      pub tsum-mul-tsum-eq-tsum-sum-range :
+          (hf : Summableᵘ f) (hg : Summableᵘ g) (hfg : Summableᵘ λ (x : ℕ × ℕ). f x.0 * g x.1)
+          → ∑' f * ∑' g ≡ ∑' λ (n : ℕ). ∑∈ (Finset.range (n + 1)) λ k. f k * g (n - k)
+      tsum-mul-tsum-eq-tsum-sum-range hf hg hfg =
+          tsum-mul-tsum-eq-tsum-sum-antidiagonal hf hg hfg
+          ∙ ap (λ F. ∑' F)
+              (fun_ext (Finset.Nat.sum-antidiagonal-eq-sum-range-succ λ k l. f k * g l))
+
+    mod _ ⦃rα : Ring α⦄ ⦃tα : TopologicalSpace α⦄ ⦃trα : IsTopologicalRing α⦄ ⦃t2α : T2Space α⦄
+        {x : α} (h : Summableᵘ λ (x' : ℕ). x ^ x') where
+      -- ### Geometric series `∑' λ (n : ℕ). x ^ₙ n`
+      --
+      -- This section gives a general result about geometric series without assuming additional
+      -- structure on the topological ring. For normed ring, see also `geom_series_mul-neg` and
+      -- friends.
+
+      pub tsum-pow-mul-one-sub : ∑' (λ (x' : ℕ). x ^ x') * (𝟙 - x) ≡ 𝟙
+      tsum-pow-mul-one-sub =
+          Tendsto.nhds_unique (HasSum.Tendsto-sum_nat (HasSum.mul_right (𝟙 - x) (has_sum h))) (
+            via (Tendsto.sub {f = λ _. 𝟙} {a = 𝟙} Tendsto.const-nhds (Tendsto-at_top-zero h)) (
+              simp
+                (← Finset.sum-mul {ι = ℕ} {R = α} _, geom_sum-mul-neg {R = α}, sub-zero {G = α} _)))
+
+      pub one-sub-mul-tsum-pow : (𝟙 - x) * ∑' (λ (x' : ℕ). x ^ x') ≡ 𝟙
+      one-sub-mul-tsum-pow =
+          Tendsto.nhds_unique (HasSum.Tendsto-sum_nat (HasSum.mul_left (𝟙 - x) (has_sum h))) (
+            via (Tendsto.sub {f = λ _. 𝟙} {a = 𝟙} Tendsto.const-nhds (Tendsto-at_top-zero h)) (
+              simp
+                (← Finset.mul-sum {ι = ℕ} {R = α} _, mul-neg_geom_sum {R = α}, sub-zero {G = α} _)))
+
+-- ### Infinite product of `𝟙 + f i`
+--
+-- This section extends `Finset.prod-one-add` to the infinite product
+-- `∏' (λ (i : ι). 𝟙 + f i) ≡ ∑' λ (s : Finset ι). ∏∈ s λ i. f i`.
+
+pub mod HasProd where
+  pub one-add_of_HasSum-prod {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : CommSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ {f : ι → α} {a : α} (h : HasSumᵘ (λ (x : Finset ι). ∏∈ x f) a)
+      → HasProdᵘ (λ (x : ι). 𝟙 + f x) a
+  unfolding HasProdᵖ HasSumᵖ SummationFilter.unconditional
+  one-add_of_HasSum-prod {ι} {α} {f} h =
+      rw (fun_ext (Finset.prod-one-add {ι = ι} {R = α} {f = f}))
+        (Tendsto.comp h Tendsto.Finset-powerset-at_top-at_top)
+
+pub mod Multipliable where
+  -- `∏' λ (i : ι). (𝟙 + f i)` is convergent if `∑' λ (s : Finset ι). ∏∈ s λ i. f i` is convergent.
+  --
+  -- For complete normed ring, see also `Multipliable.one-add_of_Summable`.
+  pub one-add_of_Summable-prod {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : CommSemiring α⦄
+      ⦃tα : TopologicalSpace α⦄ {f : ι → α} (h : Summableᵘ λ (x : Finset ι). ∏∈ x f)
+      → Multipliableᵘ λ (x : ι). 𝟙 + f x
+  one-add_of_Summable-prod h =
+      obtain (Summable.unfold h) λ a ha. fold (∣ (a, HasProd.one-add_of_HasSum-prod ha) ∣₁)
+
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃sα : CommSemiring α⦄
+    ⦃tα : TopologicalSpace α⦄ where
+  pub tprod-one-add : ⦃t2α : T2Space α⦄ {f : ι → α} (h : Summableᵘ λ (x : Finset ι). ∏∈ x f)
+      → ∏' (λ (i : ι). 𝟙 + f i) ≡ ∑' λ (x : Finset ι). ∏∈ x f
+  tprod-one-add h = HasProd.tprod-eq (HasProd.one-add_of_HasSum-prod (Summable.has_sum h))
+
+  -- The infinite version of `Finset.prod-one-add_ordered`.
+  pub tprod-one-add_ordered :
+      ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ ⦃t2α : T2Space α⦄ ⦃caα : ContinuousAdd α⦄
+      {f : ι → α} (hsum : Summableᵘ λ (i : ι). f i * ∏∈ (Finset.Iio i) λ j. 𝟙 + f j)
+      (hprod : Multipliableᵘ λ (j : ι). 𝟙 + f j)
+      → ∏' (λ (j : ι). 𝟙 + f j) ≡ 𝟙 + ∑' λ (i : ι). f i * ∏∈ (Finset.Iio i) λ j. 𝟙 + f j
+  unfolding HasProdᵖ HasSumᵖ Multipliableᵖ Summableᵖ SummationFilter.unconditional
+  tprod-one-add_ordered {f} hsum hprod =
+      or_elim (IsEmpty.or-Nonempty ι)
+        (λ h.
+          simp (tprod-empty {α = α} ⦃empβ = h⦄, tsum-empty {α = α} ⦃empβ = h⦄, add-zero {M = α} _))
+        λ h. obtain (out_ex hprod) λ x hx. obtain (out_ex hsum) λ a ha.
+          rw (HasProd.tprod-eq {L = SummationFilter.unconditional ι} hx, HasSum.tsum-eq ha)
+            (Tendsto.nhds_unique ⦃nel = Filter.at_top_ne_bot ⦃neα = h⦄⦄
+              (subst (λ F. Tendsto F at_top (𝓝 x)) e
+                (Tendsto.comp hx Tendsto.Finset-Iic-at_top-at_top))
+              (Tendsto.const-add 𝟙 (Tendsto.comp ha Tendsto.Finset-Iic-at_top-at_top)))
+    where
+      e :
+          ◌≡◌ {A = ι → α}
+            (λ s. ∏∈ (Finset.Iic s) λ j. 𝟙 + f j)
+            λ s. 𝟙 + ∑∈ (Finset.Iic s) λ i. f i * ∏∈ (Finset.Iio i) λ j. 𝟙 + f j
+      e = fun_ext λ s.
+          Finset.prod-one-add_ordered _ f
+          ∙ ap (𝟙 +◌) (
+              Finset.sum_congr refl λ i hi.
+                ap (λ t. f i * ∏∈ t λ j. 𝟙 + f j)
+                  (Finset.ext λ b. (λ h. Finset.mem-Iio.1 ((Finset.mem-filter ⦃dp = _⦄).0 h).1,
+                    λ h.
+                      (Finset.mem-filter ⦃dp = _⦄).1
+                        (Finset.mem-Iic.1 (
+                            le_trans (lt_iff_le-not-ge.0 (Finset.mem-Iio.0 h)).0
+                              (Finset.mem-Iic.0 hi)),
+                          Finset.mem-Iio.0 h))))
+
+  pub tprod-one-add_ordered' :
+      ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrderTop ι⦄ ⦃t2α : T2Space α⦄ ⦃caα : ContinuousAdd α⦄
+      {f : ι → α} (hsum : Summableᵘ λ (i : ι). f i * ∏∈ (Finset.Ioi i) λ j. 𝟙 + f j)
+      (hprod : Multipliableᵘ λ (j : ι). 𝟙 + f j)
+      → ∏' (λ (j : ι). 𝟙 + f j) ≡ 𝟙 + ∑' λ (i : ι). f i * ∏∈ (Finset.Ioi i) λ j. 𝟙 + f j
+  unfolding HasProdᵖ HasSumᵖ Multipliableᵖ Summableᵖ SummationFilter.unconditional
+  tprod-one-add_ordered' {f} hsum hprod =
+      or_elim (IsEmpty.or-Nonempty ι)
+        (λ h.
+          simp (tprod-empty {α = α} ⦃empβ = h⦄, tsum-empty {α = α} ⦃empβ = h⦄, add-zero {M = α} _))
+        λ h. obtain (out_ex hprod) λ x hx. obtain (out_ex hsum) λ a ha.
+          rw (HasProd.tprod-eq {L = SummationFilter.unconditional ι} hx, HasSum.tsum-eq ha)
+            (Tendsto.nhds_unique ⦃nel = Filter.at_bot_ne_bot ⦃neα = h⦄⦄
+              (subst (λ F. Tendsto F at_bot (𝓝 x)) e
+                (Tendsto.comp hx Tendsto.Finset-Ici-at_bot-at_top))
+              (Tendsto.const-add 𝟙 (Tendsto.comp ha Tendsto.Finset-Ici-at_bot-at_top)))
+    where
+      e :
+          ◌≡◌ {A = ι → α}
+            (λ s. ∏∈ (Finset.Ici s) λ j. 𝟙 + f j)
+            λ s. 𝟙 + ∑∈ (Finset.Ici s) λ i. f i * ∏∈ (Finset.Ioi i) λ j. 𝟙 + f j
+      e = fun_ext λ s.
+          Finset.prod-one-add_ordered' _ f
+          ∙ ap (𝟙 +◌) (
+              Finset.sum_congr refl λ i hi.
+                ap (λ t. f i * ∏∈ t λ j. 𝟙 + f j)
+                  (Finset.ext λ b. (λ h. Finset.mem-Ioi.1 ((Finset.mem-filter ⦃dp = _⦄).0 h).1,
+                    λ h.
+                      (Finset.mem-filter ⦃dp = _⦄).1
+                        (Finset.mem-Ici.1 (
+                            le_trans (Finset.mem-Ici.0 hi)
+                              (lt_iff_le-not-ge.0 (Finset.mem-Ioi.0 h)).0),
+                          Finset.mem-Ioi.0 h))))
+
+mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ where
+  -- The infinite version of `Finset.prod-one-sub_ordered`.
+  pub tprod-one-sub_ordered {κ} :
+      ⦃oι' : LocallyFiniteOrderBot ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃t2α : T2Space α⦄ ⦃tagα : IsTopologicalAddGroup α⦄ {f : ι → α}
+      (hsum : Summableᵘ λ (i : ι). f i * ∏∈ (Finset.Iio i) λ j. 𝟙 - f j)
+      (hprod : Multipliableᵘ λ (j : ι). 𝟙 - f j)
+      → ∏' (λ (j : ι). 𝟙 - f j) ≡ 𝟙 - ∑' λ (i : ι). f i * ∏∈ (Finset.Iio i) λ j. 𝟙 - f j
+  tprod-one-sub_ordered {α} {f} a b = simp (sub-eq-add-neg {G = α}) (
+      simp (← tsum-neg {α = α} {f = _}) (
+        simp (← neg-mul {α = α} _) (
+          tprod-one-add_ordered
+            (simp (← neg-mul {α = α} _) at (Summable.neg (simp (sub-eq-add-neg {G = α}) at a)))
+            (simp sub-eq-add-neg at b))))
+
+  pub tprod-one-sub_ordered' {κ} :
+      ⦃oι' : LocallyFiniteOrderTop ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃rα : CommRing α⦄
+      ⦃tα : TopologicalSpace α⦄ ⦃t2α : T2Space α⦄ ⦃tagα : IsTopologicalAddGroup α⦄ {f : ι → α}
+      (hsum : Summableᵘ λ (i : ι). f i * ∏∈ (Finset.Ioi i) λ j. 𝟙 - f j)
+      (hprod : Multipliableᵘ λ (j : ι). 𝟙 - f j)
+      → ∏' (λ (j : ι). 𝟙 - f j) ≡ 𝟙 - ∑' λ (i : ι). f i * ∏∈ (Finset.Ioi i) λ j. 𝟙 - f j
+  tprod-one-sub_ordered' {α} {f} a b = simp (sub-eq-add-neg {G = α}) (
+      simp (← tsum-neg {α = α} {f = _}) (
+        simp (← neg-mul {α = α} _) (
+          tprod-one-add_ordered'
+            (simp (← neg-mul {α = α} _) at (Summable.neg (simp (sub-eq-add-neg {G = α}) at a)))
+            (simp sub-eq-add-neg at b))))

@@ -1,57 +1,129 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Looking up an item.
+-- The words for contracts in a pass that builds types.
 
-from Prim.Native.Nat use ℕ
-from Rattle.base.specs.Text use Text
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.types.specs.Arity use HasSubject
+from Rattle.types.specs.Closure.Closed use
+    AreKnown, HasFields, IsClosed, Knows, KnowsHead, KnowsItem, KnowsNode, NameTraits,
+    arguments_for, parameters_at, sort_at
+from Rattle.types.specs.Closure.Mentions use head_of_part, id_in, sort_in, sort_of, witness_of
 from Rattle.types.specs.Layout.Lookup use Items, item_at
-from Rattle.types.specs.Tags.LangLangItem use the_tag
+from Rattle.types.specs.Layout.Storage use Table, no_levels
+from Rattle.types.specs.Ranges use Grows, HasParts
+from Rattle.types.specs.Table use Has, HasAny, node_at
 from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.specs.Unify use Inference
 from Rattle.types.types use
-    item-ItemKind as ItemKind, item-signature-Owner as Owner, lang-LangItem as LangItem
-from RattleLanguage.Options use is_some
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use [], reverse, ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use Option, get_or, none as None, some as Some
+    closed-Sort as Sort, definition-Definition as Definition, definition-Variant as Variant,
+    head-Head as Head, item-Impl as Impl, item-Trait as Trait, table-Ty as Ty
+from Rattle.walk.specs.Postorder use AllNodes, LeavesEnough
+from Rattle.walk.specs.Types.Schedule use Schedule
+from RattleLemmas.Options use IsSome, map_or
+from RattleLemmas.Quantifiers use All
+from native.List use length
+from std.List use List, []
+from std.Option use some as Some
 from std.Path use ◌≡◌
 
-abbrev pub find : Items → (id : ℕ) → Option Header
-find = item_at
+mod _ (items : Items) where
+  unfoldable pub table_at : (id : ℕ) → Table
+  table_at id =
+      map_or (λ (item : Header). item.table) (item_at items id)
+        (record { entries = []; children = []; lifetimes = []; levels = no_levels })
 
--- Whether a table holds the constants of this owner.
-abbrev pub is_in_table : Items → Owner → Bool
-is_in_table _ (Owner.Trait _ _) = true
-is_in_table items (Owner.Impl id) = elim (find items id) [
-  | Some found ↦ elim found.kind [ ItemKind.Impl it ↦ is_some it.implements | _ ↦ false ]
-  | None ↦ false
-]
-is_in_table _ _ = false
+  abbrev pub AreAll : Sort → List ℕ → Type 0
+  AreAll sort = All λ id. sort_at items id ≡ Some sort
 
-abbrev pub Inserts : (old new : Items) → Header → Type 0
-Inserts old new item =
-    (find new item.path.id ≡ Some item) × ((id : ℕ) → id ≢ item.path.id → find new id ≡ find old id)
+  -- Each of these also says that all that the id leads to is there.
+  abbrev pub IsItem : ℕ → Type 0
+  IsItem id = IsClosed items × IsSome (sort_at items id)
 
-unfoldable pub lang_id : Items → LangItem → Option ℕ
-lang_id items lang = get_or (get_elem? items.by_lang (the_tag lang)) None
+  abbrev pub IsData : ℕ → Type 0
+  IsData id = IsClosed items × (sort_at items id ≡ Some Sort.Data)
 
--- What comes before the first `::`.
-abbrev pub before_colons : Text → Text
-before_colons (first ∷ second ∷ rest) =
-    let later = before_colons (second ∷ rest) in
-    cond (eqb first b':' && eqb second b':') [] (first ∷ later)
-before_colons short = short
+  abbrev pub IsTrait : ℕ → Type 0
+  IsTrait id = IsClosed items × (sort_at items id ≡ Some Sort.Trait)
 
--- The last name of a path.
-unfoldable pub last_name : (path : Text) → Text
-last_name path = reverse (before_colons (reverse path))
+  abbrev pub IsImpl : ℕ → Type 0
+  IsImpl id = IsClosed items × (sort_at items id ≡ Some Sort.Impl)
 
-abbrev pub name_of : Header → Text
-name_of item = last_name item.path.text
+  abbrev pub IsFunction : ℕ → Type 0
+  IsFunction id = IsClosed items × (sort_at items id ≡ Some Sort.Function)
 
--- The id that the item's code has. A definition of a linked item takes that item's.
-abbrev pub in_mir : Items → (id : ℕ) → ℕ
-in_mir items id = elim (find items id) [ Some found ↦ get_or found.defines id | None ↦ id ]
+  -- The item is one of these.
+  abbrev pub IsIn : Header → Type 0
+  IsIn item =
+      IsClosed items
+      × KnowsItem items item
+      × (sort_at items item.path.id ≡ Some (sort_of item.kind))
+      × (table_at item.path.id ≡ item.table)
+      × (parameters_at items item.path.id ≡ length item.generics.parameters)
+
+  abbrev pub IsImplIn : Header → Type 0
+  IsImplIn item = IsIn item × (sort_of item.kind ≡ Sort.Impl)
+
+  pub record KnowsTrait (id : ℕ) (it : Trait) : Type 0 where
+    pub parts : HasParts (table_at id) it.parts
+    pub subjects : All (λ part. HasSubject (table_at id) (witness_of part)) it.parts
+    pub families : All (λ part. KnowsHead items (head_of_part part)) it.parts
+    pub methods : AreAll Sort.Function it.methods
+    pub constants : AreKnown items it.constants
+    pub final_methods : AreKnown items it.final_methods
+
+  pub record KnowsMarkers (it : Definition) : Type 0 where
+    pub each : All (λ (rule : ℕ × List (ℕ × ℕ)). NameTraits items rule.1) it.markers
+
+  pub record KnowsDefinition (id : ℕ) (it : Definition) : Type 0 where
+    pub fields : All (λ (variant : Variant). HasFields (table_at id) variant.fields) it.variants
+    pub markers : KnowsMarkers it
+
+  pub record KnowsImpl (id : ℕ) (it : Impl) : Type 0 where
+    pub self_ty : Has (table_at id) it.self_ty
+    pub header : HasAny (table_at id) it.implements
+    pub members : AreKnown items it.members
+
+-- There is one for each of the item's parameters.
+abbrev pub AreEnough : Header → (arguments : List Ty) → Type 0
+AreEnough item arguments = length item.generics.parameters ≤ length arguments
+
+abbrev pub NamesTrait : Head → ℕ → Type 0
+NamesTrait head id = (id_in head ≡ Some id) × (sort_in head ≡ Some Sort.Trait)
+
+-- Types are only added, and they mention nothing that these items lack.
+abbrev pub Keeps : Items → (old new : Inference) → Type 0
+Keeps items old new = Grows old.table new.table × (Knows items old.table → Knows items new.table)
+
+-- These are for code that has a table but no items. The premise is repeated for `grind` to match.
+abbrev pub WhereKnown : Table → (Items → Type 0) → Type 0
+WhereKnown table Fact = (items : Items) → Knows items table → Knows items table × Fact items
+
+abbrev pub Mentions : Table → Head → Type 0
+Mentions table head = WhereKnown table λ items. KnowsHead items head
+
+abbrev pub MentionsWith : Table → Head → (children : ℕ) → Type 0
+MentionsWith table head children = WhereKnown table λ items. KnowsNode items head children
+
+abbrev pub IsCopiedWith : Table → Ty → (children : ℕ) → Type 0
+IsCopiedWith table ty children = length (node_at table ty).children ≤ children
+
+-- Each node of a walk keeps a head, and will have the results that the head needs.
+unfoldable pub KnowsHeads : {T : Type 0} → Items → (T → Head) → Schedule T → (results : ℕ) → Type 0
+KnowsHeads items head walk results =
+    AllNodes (λ it. KnowsHead items (head it)) walk
+    × LeavesEnough (λ it. arguments_for items (head it)) walk results
+
+abbrev pub AddsNothing : (old new : Table) → Type 0
+AddsNothing old new = Grows old new × WhereKnown old λ items. Knows items new
+
+abbrev pub AddsNode : (old new : Table) → Head → (children : ℕ) → Type 0
+AddsNode old new head children =
+    Grows old new × WhereKnown old λ items. KnowsNode items head children → Knows items new
+
+-- It is a leaf, or needs no count of its children.
+abbrev pub AddsHead : (old new : Table) → Head → Type 0
+AddsHead old new head = AddsNode old new head 0
+
+abbrev pub AddsFrom : (old new from : Table) → Type 0
+AddsFrom old new from = Grows old new × WhereKnown old λ items. Knows items from → Knows items new

@@ -1,139 +1,175 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions on numbers that the model's floats are built from: its logarithm, its square root
--- and its rounding division.
+-- What each arithmetic instruction leaves in a lane.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleFloats.Proofs.Root use Root, whole_part
-from RattleIeee.Arithmetic use closest, ratio_ceil, root_below
-from RattleIeee.Round use size
+from Prim.Native.Nat use ℕ
+from RattleIeee.Arithmetic use mul_add, sqrt, to_whole
+from RattleIeee.Bits use nan_bits, of_bits
+from RattleIeee.Float use Float, Format
 from RattleLists.Cases use by_test
-from RattleSep.Proofs.Ieee.Digits use size-le, size-lt
-from RattleX86Arithmetic.Proofs.Logarithm use div-log2
-from X86.Arith.Ieee use away, roundDiv
-from X86.State.Mxcsr use RoundMode
-from X86.Std.Nat use blt, log2, sqrt, sqrtFuel
-from native.Bits use two-pow-le-two-pow, two-pow-pos
-from native.Bool use ltb
-from native.Nat use
-    div-add-mod, div-eq_of_lt-le, div-lt_iff_lt-mul, div-mul-le_self, le-div_iff_mul-le,
-    le_of_mul-le-mul_right, lt-div-mul-add, mul-le-mul, mul-le-mul_right
+from RattleX86Floats.Formats use
+    Pattern, controls_for, default_controls, layout_of, precision_of, rounding_of
+from RattleX86Floats.Proofs.Comparisons use IsOutcome-compared
+from RattleX86Floats.Proofs.Exact use
+    IsRepresentable-roundDiv, nearest-add, nearest-div, nearest-mul, nearest-mulAdd,
+    nearest-roundToMultiple, nearest-sub
+from RattleX86Floats.Proofs.Patterns use Denotes-unpack, isNan-unpack, one-layout_of, toNat-quiet
+from RattleX86Floats.Proofs.Roots use nearest-sqrt
+from RattleX86Floats.Proofs.Rounding use finish_representable, toNat-finish
+from RattleX86Floats.Results use
+    operation_result, result_bits, ternary_result, unary_result, unless_nan
+from RattleX86Floats.Values use Denotes, finites, nearest_float, one
+from X86.Arith.FloatArith use FloatOp-apply, FmaOp-apply, FmaOp-exact
+from X86.Arith.FloatCompare use pickFloat
+from X86.Arith.FloatLane use FloatUnaryOp-apply, RoundGrid-control, RoundGrid-step, roundToGrid
+use X86.Arith.Ieee as Model
+from X86.Arith.Ieee use
+    ExactResult, FloatFormat, FloatOrder, FloatResult-without, FloatValue, eqFloatOrder, exactly,
+    finish, operate, roundToMultiple, unpack
+from X86.Base.Bits use toNat
+from X86.Init use ◌==◌
+from X86.State.Mxcsr use FloatException, Mxcsr, RoundMode
+from X86.Std.List use find?
+from X86.Syntax.Simd use FloatOp, FloatUnaryOp, FmaOp, RoundGrid
 from std.Bool use Bool, cond
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], foldr, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
--- ## Powers of two and the logarithm
+mod _ (format : Format) (mxcsr : Mxcsr) where
+  abbrev layout : FloatFormat
+  layout = layout_of format
 
-pub lt-size : (n j : ℕ) → 2 ^ j ≤ n → j < size n
-lt-size n j reaches = grind_qf (two-pow-le-two-pow (size n) j, size-lt n)
+  abbrev controls : Mxcsr
+  controls = default_controls mxcsr
 
-pub log2-size : (n : ℕ) → log2 n ≡ size n - 1
-log2-size zero = refl
-log2-size (suc m) =
-    let n = suc m in
-    let power = two-pow-pos (log2 n) in
-    let leading = div-log2 n omega in
-    omega (lt-size n (log2 n) (omega ((le-div_iff_mul-le {x = 1} {y = n} power).0 omega)),
-      size-le n (suc (log2 n)) (omega ((div-lt_iff_lt-mul {x = n} {y = 2} power).0 omega)))
+  -- ## NaNs among the operands
 
--- ## The square root
+  abbrev pub unless_any_nan : List (Pattern format) → (result : ℕ) → ℕ
+  unless_any_nan operands result = foldr (λ it. unless_nan format (toNat it)) result operands
 
-pub lt_of_square-lt : (a b : ℕ) → a * a < b * b → a < b
-lt_of_square-lt a b squares = grind_qf λ (order : b ≤ a). mul-le-mul order order
+  abbrev quieted_or : (result : ℕ) → Option (Pattern format) → ℕ
+  quieted_or _ (some found) = toNat (Model.quiet layout found)
+  quieted_or result none = result
 
--- The geometric mean is at most the arithmetic one.
-four-mul-le : (a b : ℕ) → 4 * (a * b) ≤ (a + b) * (a + b)
-four-mul-le zero _ = omega
-four-mul-le (suc _) zero = omega
-four-mul-le (suc a) (suc b) = omega (four-mul-le a b)
+  abbrev first_nan : RoundMode → List (Pattern format) → Option (Pattern format)
+  first_nan mode = find? λ it. Model.isNan (unpack layout (controls_for mode mxcsr) it)
 
--- So a step of Newton's method never lands below the root.
-newton_step :
-    (n guess : ℕ) → 0 < guess → let next = (guess + n / guess) / 2 in n < (next + 1) * (next + 1)
-newton_step n guess positive =
-    let mean : guess + (n / guess + 1) ≤ 2 * ((guess + n / guess) / 2 + 1) = omega in
-    omega (lt-div-mul-add {a = n} positive, four-mul-le guess (n / guess + 1), mul-le-mul mean mean)
+  quieted_or-first_nan : (mode : RoundMode) (result : ℕ) (operands : List (Pattern format))
+      → quieted_or result (first_nan mode operands) ≡ unless_any_nan operands result
+  quieted_or-first_nan _ _ [] = refl
+  quieted_or-first_nan mode result (first ∷ rest) =
+      let same_test = isNan-unpack format mode mxcsr first in
+      by_test (nan_bits format (toNat first))
+        (λ is_nan. rw (same_test ∙ is_nan, is_nan) (toNat-quiet format first))
+        λ is_number. rw (same_test ∙ is_number, is_number) (quieted_or-first_nan mode result rest)
 
-Root-sqrtFuel : (fuel n guess : ℕ)
-    → guess ≤ fuel
-    → n < (guess + 1) * (guess + 1)
-    → Root (sqrtFuel fuel n guess) n
-Root-sqrtFuel zero n guess lasts is_above = (omega (mul-le-mul lasts lasts), is_above)
-Root-sqrtFuel (suc fuel) n guess lasts is_above =
-    by_test (blt ((guess + n / guess) / 2) guess)
-      (λ falls. rw falls (Root-sqrtFuel fuel n _ grind_qf (newton_step n guess grind_qf)))
-      λ stays.
-        let is_small : guess ≤ n / guess = grind_qf only stays in
-        rw stays (omega (mul-le-mul_right guess is_small, div-mul-le_self n guess), is_above)
+  toNat-operate :
+      (mode : RoundMode) (operands : List (Pattern format)) (exact : ExactResult) (result : ℕ)
+      → ((raised : List FloatException)
+          → toNat (finish layout (controls_for mode mxcsr) raised exact).value ≡ result)
+      → toNat (operate layout (controls_for mode mxcsr) operands exact).value
+        ≡ unless_any_nan operands result
+  unfolding operate
+  toNat-operate mode operands exact result finishes =
+      by_search (first_nan mode operands) refl ∙ quieted_or-first_nan mode result operands
+    where
+      by_search : (found : Option (Pattern format))
+          → first_nan mode operands ≡ found
+          → toNat (operate layout (controls_for mode mxcsr) operands exact).value
+            ≡ quieted_or result found
+      by_search (some _) finds = rw finds
+      by_search none finds = rw finds (finishes _)
 
-Root-sqrt : (n : ℕ) → Root (sqrt n) n
-Root-sqrt n =
-    let half = suc (log2 n / 2) in
-    Root-sqrtFuel _ n (2 ^ half) omega
-      (omega (size-lt n, two-pow-le-two-pow (size n) (half + half) (omega (log2-size n))))
+  -- ## Operations that round to nearest
 
-pub sqrt-root_below : (n : ℕ) → sqrt n ≡ root_below (size n) n
-sqrt-root_below n = unique (Root-sqrt n) (whole_part n)
-  where
-    unique : {a b : ℕ} → Root a n → Root b n → a ≡ b
-    unique {a} {b} first second =
-        omega (lt_of_square-lt a (b + 1) omega, lt_of_square-lt b (a + 1) omega)
+  pub rounds_once : (operands : List (Pattern format)) {exact : ExactResult} {result : Float}
+      → nearest_float format exact ≡ result
+      → toNat (operate layout controls operands exact).value
+        ≡ unless_any_nan operands (result_bits format result)
+  rounds_once operands {exact} is_nearest =
+      toNat-operate RoundMode.nearest operands exact _
+        λ raised. toNat-finish format mxcsr raised exact ∙ ap (result_bits format) is_nearest
 
--- ## Fractions
+  operand :
+      (a : Pattern format) → Denotes format (unpack layout controls a) (of_bits format (toNat a))
+  operand = Denotes-unpack format RoundMode.nearest mxcsr
 
--- Two pairs of fractions that are equal compare alike.
-pub ltb_same : {b d : ℕ} (a a' c c' : ℕ)
-    → 0 < b
-    → 0 < d
-    → a * d ≡ c * b
-    → a' * d ≡ c' * b
-    → ltb a a' ≡ ltb c c'
-ltb_same {b} {d} a a' c c' b_positive d_positive same same' =
-    sym (scaled a a' d d_positive) ∙ rw (same, same') (scaled c c' b b_positive)
-  where
-    scaled : (m n factor : ℕ) → 0 < factor → ltb (m * factor) (n * factor) ≡ ltb m n
-    scaled m n factor positive =
-        grind_qf
-          (mul-le-mul_right {m = suc m} {n = n} factor, mul-le-mul_right {m = n} {n = m} factor)
+  pub toNat-unary : (exact : FloatValue → ExactResult) (op : Float → Float)
+      → ((value : FloatValue) (x : Float)
+          → Denotes format value x
+          → nearest_float format (exact value) ≡ op x)
+      → (a : Pattern format)
+      → toNat (Model.unary layout controls exact a).value ≡ unary_result format op (toNat a)
+  unfolding Model.unary
+  toNat-unary _ _ agree a = rounds_once [ a ] (agree _ _ (operand a))
 
-ratio_ceil_mono : (a b c d : ℕ) → 0 < b → 0 < d → a * d ≤ c * b → ratio_ceil a b ≤ ratio_ceil c d
-ratio_ceil_mono a b c d b_positive d_positive ordered =
-    let ceiling = ratio_ceil c d in
-    let covers_second : c ≤ ceiling * d = omega (lt-div-mul-add {a = c + d - 1} d_positive) in
-    let covers_first : a ≤ ceiling * b =
-      le_of_mul-le-mul_right (omega (mul-le-mul_right b covers_second)) d_positive in
-    omega ((div-lt_iff_lt-mul {x = a + b - 1} {y = ceiling + 1} b_positive).1 omega)
+  pub toNat-sqrt : (a : Pattern format)
+      → toNat (Model.unary layout controls (Model.sqrt layout) a).value
+        ≡ unary_result format (sqrt format) (toNat a)
+  toNat-sqrt = toNat-unary (Model.sqrt layout) (sqrt format) λ _ _. nearest-sqrt
 
-pub ratio_ceil_same :
-    (a b c d : ℕ) → 0 < b → 0 < d → a * d ≡ c * b → ratio_ceil a b ≡ ratio_ceil c d
-ratio_ceil_same a b c d b_positive d_positive same =
-    omega (ratio_ceil_mono a b c d omega omega omega, ratio_ceil_mono c d a b omega omega omega)
+  toNat-pickFloat : (wanted : FloatOrder) (a b : Pattern format) {is_wanted : Bool}
+      → (Model.compare (unpack layout controls a) (unpack layout controls b) == wanted) ≡ is_wanted
+      → toNat (pickFloat wanted layout controls a b).value ≡ cond is_wanted (toNat a) (toNat b)
+  unfolding pickFloat Model.asRead
+  toNat-pickFloat _ _ _ {is_wanted} compares =
+      by_test is_wanted (λ yes. rw (compares, yes)) λ no. rw (compares, no)
 
-pub roundDiv-nearest : (sign : Bool) (a b : ℕ) → roundDiv RoundMode.nearest sign a b ≡ closest a b
-unfolding roundDiv
-roundDiv-nearest sign a b = grind_qf
+  pub toNat-FloatOp-apply : (op : FloatOp) (old a b : Pattern format)
+      → toNat (FloatOp-apply (precision_of format) op controls old a b).value
+        ≡ operation_result op format (toNat a) (toNat b)
+  unfolding FloatOp-apply Model.binary
+  toNat-FloatOp-apply FloatOp.add _ a b = rounds_once [ a, b ] (nearest-add (operand a) (operand b))
+  toNat-FloatOp-apply FloatOp.sub _ a b = rounds_once [ a, b ] (nearest-sub (operand a) (operand b))
+  toNat-FloatOp-apply FloatOp.mul _ a b = rounds_once [ a, b ] (nearest-mul (operand a) (operand b))
+  toNat-FloatOp-apply FloatOp.div _ a b = rounds_once [ a, b ] (nearest-div (operand a) (operand b))
+  toNat-FloatOp-apply FloatOp.min _ a b =
+      toNat-pickFloat FloatOrder.less a b (IsOutcome-compared format mxcsr a b).less
+  toNat-FloatOp-apply FloatOp.max _ a b =
+      toNat-pickFloat FloatOrder.greater a b (IsOutcome-compared format mxcsr a b).greater
 
-ratio_ceil_by_remainder :
-    (a b : ℕ) → 0 < b → ratio_ceil a b ≡ cond (ltb 0 (a % b)) (a / b + 1) (a / b)
-ratio_ceil_by_remainder a b positive =
-    by_test (ltb 0 (a % b))
-      (λ inexact.
-        rw inexact (div-eq_of_lt-le b (grind_qf (div-add-mod a b)) (omega (div-add-mod a b))))
-      λ exact. rw exact (div-eq_of_lt-le b (omega (div-add-mod a b)) (grind_qf (div-add-mod a b)))
+  pub toNat-fmadd : (a b c : Pattern format)
+      → toNat (FmaOp-apply FmaOp.fmadd layout controls a b c).value
+        ≡ ternary_result format (mul_add format) (toNat a) (toNat b) (toNat c)
+  unfolding FmaOp-apply FmaOp-exact Model.ternary
+  toNat-fmadd a b c = rounds_once [ a, b, c ] (nearest-mulAdd (operand a) (operand b) (operand c))
 
-pub roundDiv_directed : (mode : RoundMode) (sign : Bool) (a b : ℕ)
-    → ¬ (mode ≡ RoundMode.nearest)
-    → 0 < b
-    → roundDiv mode sign a b ≡ cond (away sign mode) (ratio_ceil a b) (a / b)
-unfolding roundDiv
-roundDiv_directed mode sign a b is_directed positive =
-    grind_qf (ratio_ceil_by_remainder a b positive)
+  -- ## Rounding to a whole number
 
-pub roundDiv-le : (mode : RoundMode) (sign : Bool) (a b : ℕ) → roundDiv mode sign a b ≤ a / b + 1
-unfolding roundDiv
-roundDiv-le mode sign a b = grind_qf
+  -- The model goes on to round the whole number in the instruction's mode, which leaves it alone.
+  finish_whole : (mode : RoundMode) (raised : List FloatException) {value : FloatValue} {x : Float}
+      → Denotes format value x
+      → let whole = exactly (roundToMultiple mode (one format) value) in
+        (finish layout (controls_for mode mxcsr) raised whole).value
+        ≡ (finish layout controls raised whole).value
+  unfolding exactly roundToMultiple finish
+  finish_whole mode raised (finites sign _ _ _ _ fits) =
+      finish_representable format mxcsr mode raised sign _ (IsRepresentable-roundDiv mode sign fits)
+  finish_whole _ _ _ = refl
 
-pub roundDiv_exact :
-    (mode : RoundMode) (sign : Bool) (a b : ℕ) → 0 < b → a % b ≡ 0 → roundDiv mode sign a b ≡ a / b
-unfolding roundDiv
-roundDiv_exact mode sign a b positive is_exact = grind_qf
+  toNat-roundToGrid : (mode : RoundMode) (a : Pattern format)
+      → toNat (roundToGrid layout (controls_for mode mxcsr) (one format) a).value
+        ≡ unary_result format (to_whole (rounding_of mode) format) (toNat a)
+  unfolding roundToGrid
+  toNat-roundToGrid mode a =
+      let denotes = Denotes-unpack format mode mxcsr a in
+      toNat-operate mode [ a ] _
+        (result_bits format (to_whole (rounding_of mode) format (of_bits format (toNat a))))
+        λ raised.
+          ap toNat (finish_whole mode raised denotes)
+          ∙ toNat-finish format mxcsr raised _
+          ∙ ap (result_bits format) (nearest-roundToMultiple mode denotes)
+
+  pub toNat-round_whole : (mode : RoundMode) (grid : RoundGrid)
+      → toNat grid.places ≡ 0
+      → grid.mode ≡ some mode
+      → (a : Pattern format)
+      → toNat (FloatUnaryOp-apply layout controls a (FloatUnaryOp.round grid)).value
+        ≡ unary_result format (to_whole (rounding_of mode) format) (toNat a)
+  unfolding FloatUnaryOp-apply FloatResult-without RoundGrid-control
+  toNat-round_whole mode grid no_places has_mode a =
+      let step : RoundGrid-step grid layout ≡ one format =
+        unfold RoundGrid-step in rw (no_places, one-layout_of format) omega in
+      rw (step, has_mode) (toNat-roundToGrid mode a)

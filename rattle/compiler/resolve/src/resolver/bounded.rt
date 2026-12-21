@@ -1,159 +1,211 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! In the dialect, a generic impl has implicit bounds, and so must a type or a derive that uses one.
-//!
-//! The others go without, since more bounds would only limit their users. Which ones need them shows once
-//! their fields have resolved, and other headers have used them by then. So the crate resolves again.
+//! The errors that show only once every header has resolved.
 
-ghost { from Rattle.resolve.specs.Presence use KeepsItems };
-ghost { from Rattle.types.specs.Table use Has };
+mod cycles;
 
-use super::stages::own_type_and_trait;
-use super::{Place, Resolver};
-use crate::Definitions;
-use crate::steps::is_derivable;
+ghost { from Rattle.resolve.specs.Presence use AreLocated };
+ghost { from Rattle.types.specs.Closure.Closed use HasTraits, IsClosed };
+ghost { from Rattle.types.specs.Known use IsIn };
+
+use super::privacy::check_privacy;
+use super::rings::changes_levels;
+use crate::collect::{Declared, Kind};
+use crate::names::imports::Glob;
+use crate::resolver::Place;
+use crate::{Definitions, Diagnostic, Error, ImplError, LevelError, headers};
 use base::ItemId;
-use parallel::{cheap_cuts, concat};
+use parallel::{cheap_cuts, concat, unzip};
 use pool::Pool;
-use std::collections::HashSet;
-use traits::{Impls, check_derived};
-use types::{Head, Inference, ItemKind, LangItem, Origin, Table, Ty};
+use std::collections::HashMap;
+use syntax::ItemKind;
+use types::proved::Inference;
+use types::{Head, Item, Items};
 
-/// The types that are known to need more bounds.
-#[derive(Clone, Drop)]
-pub struct Bounded {
-    /// Each of these holds a witness of all its bounds, written or implicit.
-    pub(crate) types: HashSet<ItemId>,
-    /// The derives on each of these have the implicit bounds.
-    pub(crate) derives: HashSet<ItemId>,
-}
-
-impl Bounded {
-    pub fn new() -> Self {
-        Bounded {
-            types: HashSet::new(),
-            derives: HashSet::new(),
-        }
-    }
-
-    pub fn count(&self) -> usize {
-        self.types.len().saturating_add(self.derives.len())
-    }
-}
-
-impl<'s> Resolver<'s> {
-    /// A field of each of the `short` types lacks a witness.
-    pub(super) fn bound_types(&mut self, short: &[ItemId])
-        ensures { KeepsItems self.old self.new }
-    {
-        let earlier = &self.definitions.bounded.types;
-        self.definitions.bounded.types = self.with_holders(earlier, short);
-    }
-
-    pub(super) fn bound_derives(&mut self, pool: &Pool)
-        ensures { KeepsItems self.old self.new }
-    {
-        let Some(impls) = &self.impls else {
-            return;
-        };
-        let (definitions, all) = (&self.definitions, self.locations.as_slice());
-        let short = concat(pool.map(
-            &cheap_cuts(pool, all.len()),
-            |cut|
-                requires { cut.now.end ≤ length all.now }
-            { with_failing_derive(definitions, impls, cut.within(all)) },
-        ));
-
-        let earlier = &self.definitions.bounded.derives;
-        self.definitions.bounded.derives = self.with_holders(earlier, &short);
-    }
-
-    /// Both sets, and the types that pass a parameter to one of them. Those would fail in the next try.
-    fn with_holders(&self, earlier: &HashSet<ItemId>, short: &[ItemId]) -> HashSet<ItemId> {
-        let (mut all, mut latest) = (earlier.clone(), short.to_vec());
-        while !latest.is_empty() {
-            for &id in &latest {
-                all.insert(id);
-            }
-            latest = self.new_holders(&all);
-        }
-        all
-    }
-
-    fn new_holders(&self, held: &HashSet<ItemId>) -> Vec<ItemId> {
-        let mut holders = Vec::new();
-        for place in &self.locations {
-            if !held.contains(&place.id) && is_holder(&self.definitions, place.id, held) {
-                holders.push(place.id);
-            }
-        }
-        holders
-    }
-}
-
-fn is_holder(definitions: &Definitions, id: ItemId, held: &HashSet<ItemId>) -> bool {
-    match definitions.items().find(id) {
-        Some(item) => {
-            matches!(item.kind(), ItemKind::Type(_))
-                && passes_parameter_to(item.table(), held)
-                && definitions.has_implicit_drop(id)
-        }
-        None => false,
-    }
-}
-
-fn passes_parameter_to(table: &Table, ids: &HashSet<ItemId>) -> bool {
-    for index in 0..table.len() {
-        let ty = Ty::from_index(index);
-        if matches!(table.head_at(ty), Head::Named(id) if ids.contains(&id))
-            && has_parameter(table, ty)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn has_parameter(table: &Table, ty: Ty) -> bool
-    requires { Has table.now ty }
-{
-    table.any_part(ty, |part| matches!(table.head_at(part), Head::Parameter(_)))
-}
-
-/// The types with a derive here whose trait a field lacks, or whose supertrait isn't met.
-fn with_failing_derive(
+pub(super) fn check_items(
+    pool: &Pool,
     definitions: &Definitions,
-    impls: &Impls,
-    places: &[Place<'_>],
-) -> Vec<ItemId> {
-    let (mut short, mut inference) = (Vec::new(), Inference::new());
-    for place in places {
-        if let Some(id) = deriving_type(definitions, place)
-            && check_derived(definitions.items(), impls, &mut inference, place.id).is_err()
-        {
-            short.push(id);
-        }
+    locations: &[Place<'_>],
+) -> Vec<Diagnostic>
+    requires { IsClosed definitions.now.items × AreLocated definitions.now.items locations.now }
+{
+    let (repeated, constants) = unzip(pool.map(
+        &cheap_cuts(pool, locations.len()),
+        |cut|
+            requires {
+                (cut.now.end ≤ length locations.now)
+                × IsClosed definitions.now.items
+                × AreLocated definitions.now.items locations.now
+            }
+        { check_each(definitions, locations, *cut) },
+    ));
+    let errors = concat(repeated);
+    if errors.is_empty() {
+        cyclic_constants(definitions, &concat(constants))
+    } else {
+        errors
     }
-    short
 }
 
-/// If this is a derived impl that the implicit bounds could matter to, its type.
-fn deriving_type(definitions: &Definitions, place: &Place<'_>) -> Option<ItemId> {
-    let item = definitions.items().find(place.id)?;
-    if !matches!(item.kind(), ItemKind::Impl(it) if it.origin() == Origin::Derived)
-        || item.generics().parameters().is_empty()
-        || !definitions.has_implicit_drop(place.id)
+/// Also gives the computed constants.
+fn check_each<'s>(
+    definitions: &Definitions,
+    locations: &[Place<'s>],
+    cut: parallel::Cut,
+) -> (Vec<Diagnostic>, Vec<Place<'s>>)
+    requires located {
+        IsClosed definitions.now.items × AreLocated definitions.now.items locations.now
+    }
+    requires cut { cut.end ≤ length locations.now }
+{
+    let (mut errors, mut constants) = (Vec::new(), Vec::new());
+    for index in cut.start()..cut.end() {
+        let location = &locations[index];
+        let item = definitions.items().present(location.id);
+        if let Err(error) = check_privacy(definitions, item).and(check_levels(definitions, item)) {
+            errors.push(diagnostic(location, error));
+            continue;
+        }
+        check_members(definitions, locations, item, &mut errors);
+        if is_computed_constant(item) {
+            constants.push(Place {
+                id: location.id,
+                module: location.module,
+                file: location.file,
+                item: location.item,
+                origin: location.origin,
+            });
+        }
+    }
+    (errors, constants)
+}
+
+pub(super) fn check_aliases(
+    definitions: &Definitions,
+    entries: &[(Kind, &Declared<'_>)],
+) -> Vec<Diagnostic>
+    requires { HasTraits definitions.now.items }
+{
+    let (mut errors, mut types) = (Vec::new(), Inference::new());
+    for &(kind, entry) in entries {
+        if kind != Kind::Other {
+            continue;
+        }
+        types.clear();
+        if let Err((span, error)) = headers::check_alias_bounds(definitions, &mut types, entry) {
+            errors.push(Diagnostic::new(entry.file, span, error));
+        }
+    }
+    errors
+}
+
+pub(super) fn check_negative_impl(
+    definitions: &Definitions,
+    id: ItemId,
+    trait_id: ItemId,
+    header: &Item,
+) -> Result<(), Error> {
+    let items = definitions.items();
+    if !definitions
+        .impls(Some(trait_id), Head::Named(id))
+        .is_empty()
     {
-        return None;
+        return Err(Error::Impl(ImplError::WithheldAndImplemented));
+    }
+    if let Some(of) = items.find(id)
+        && !headers::is_unconditional(items, header, of)
+    {
+        return Err(Error::Impl(ImplError::ConditionalNegativeImpl));
+    }
+    Ok(())
+}
+
+pub(super) fn wrongly_opened(items: &Items, globs: &[Glob]) -> Vec<Diagnostic> {
+    let mut errors = Vec::new();
+    for it in globs {
+        if !it.opens_module_or_enum(items) {
+            errors.push(Diagnostic::at(it.place, Error::ExpectedModule));
+        }
+    }
+    errors
+}
+
+fn check_levels(definitions: &Definitions, item: &Item) -> Result<(), Error> {
+    if !item.table().knows_its_levels() {
+        Err(Error::Level(LevelError::LevelTooHigh))
+    } else if changes_levels(definitions.items(), item) {
+        Err(Error::Level(LevelError::RingChangesLevels))
+    } else {
+        Ok(())
+    }
+}
+
+/// An item that defines what an earlier one does.
+pub(super) fn second_definition(items: &Items) -> Option<base::ItemId> {
+    let mut defined = Vec::new();
+    for item in items.added() {
+        if let Some(linked) = item.defines() {
+            if defined.contains(&linked) {
+                return Some(item.id());
+            }
+            defined.push(linked);
+        }
+    }
+    None
+}
+
+fn check_members(
+    definitions: &Definitions,
+    locations: &[Place<'_>],
+    item: &Item,
+    errors: &mut Vec<Diagnostic>,
+)
+    requires { IsIn definitions.now.items item.now }
+{
+    if let types::ItemKind::Impl(it) = item.kind()
+        && it.implements().is_none()
+    {
+        let items = definitions.items();
+        for &id in items.known_impl(item.id()).members() {
+            if definitions.is_member_elsewhere(item, items.present(id).name()) {
+                let place = super::place_of(locations, id);
+                errors.push(Diagnostic::at(place, Error::DuplicateName));
+            }
+        }
+    }
+}
+
+fn cyclic_constants(definitions: &Definitions, locations: &[Place<'_>]) -> Vec<Diagnostic> {
+    let (mut constants, mut named) = (Vec::new(), HashMap::new());
+    for location in locations {
+        if let ItemKind::Const {
+            value: Some(value),
+            ..
+        } = location.item.kind()
+        {
+            constants.push(location.id);
+            named.insert(
+                location.id,
+                cycles::named_constants(definitions, location.id, value),
+            );
+        }
     }
 
-    let (id, _, lang) = own_type_and_trait(definitions, item)?;
-    let may_matter = match lang {
-        Some(LangItem::Drop) => false,
-        // An enum's default variant has no fields.
-        Some(LangItem::Default) => !matches!(place.item.kind(), syntax::ItemKind::Enum(_)),
-        _ => is_derivable(lang),
-    };
-    may_matter.then_some(id)
+    let cyclic = cycles::find_cycles(&constants, &named);
+    let mut errors = Vec::new();
+    for location in locations {
+        if cyclic.contains(&location.id) {
+            errors.push(diagnostic(location, Error::CyclicConstant));
+        }
+    }
+    errors
+}
+
+pub(super) fn is_computed_constant(item: &Item) -> bool {
+    item.constant().is_some() && item.literal().is_none()
+}
+
+fn diagnostic(location: &Place<'_>, error: Error) -> Diagnostic {
+    Diagnostic::new(location.file, location.item.span(), error)
 }

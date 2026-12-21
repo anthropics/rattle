@@ -1,41 +1,82 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A thread sleeps until a value is put in a mutex that has a level. Putting it there is total.
+load("//tests:defs.bzl", "program_test")
 
-use std::sync::{Arc, Condvar, Leveled, Mutex};
-use std::thread;
+# Don't regenerate the output with the compiler that it tests.
+program_test(
+    name = "locals",
+    srcs = ["locals.rt"],
+    const_eval = True,
+    output = "locals.stdout",
+    # It owes goals, and has no proofs.
+    proved = False,
+    root = "locals.rt",
+    deps = ["//library/std"],
+)
 
-fn send(slot: &Mutex<u8, Leveled>, changed: &Condvar, value: u8)
-    total_if { specs.MayLock slot.now this-call.lock_limit }
-    panics_only_if { ⊥ }
-{
-    let mut guard = slot.lock();
-    *guard = value;
-    changed.notify_all();
-    guard.unlock();
-}
+program_test(
+    name = "plain",
+    srcs = ["plain.rt"],
+    const_eval = True,
+    optimize_too = True,
+    output = "plain.stdout",
+    # It owes goals, and has no proofs.
+    proved = False,
+    root = "plain.rt",
+    deps = ["//library/std"],
+)
 
-fn receive(slot: &Mutex<u8, Leveled>, changed: &Condvar) -> u8
-    ensures { ¬ (result ≡ 0) }
-    panics_only_if { ⊥ }
-{
-    loop {
-        let guard = slot.lock();
-        let value = *guard;
-        let listener = changed.listen();
-        guard.unlock();
+program_test(
+    name = "computed",
+    srcs = ["computed.rs"],
+    const_eval = True,
+    interpret = False,
+    optimize_too = True,
+    output = "computed.stdout",
+    root = "computed.rs",
+    deps = ["//library/std"],
+)
 
-        if value != 0 {
-            return value;
-        }
-        listener.wait();
-    }
-}
+program_test(
+    name = "first_set",
+    srcs = ["first_set.rs"],
+    interpret = False,
+    output = "first_set.stdout",
+    # Its thread locals owe goals, and have no proofs.
+    proved = False,
+    root = "first_set.rs",
+    deps = ["//library/std"],
+)
 
-fn main() -> u8 {
-    let shared = Arc::new((Mutex::with_level(0u8), Condvar::new()));
-    let theirs = shared.clone();
-    thread::spawn_detached(move || send(&theirs.0, &theirs.1, 7));
-    receive(&shared.0, &shared.1)
-}
+# The destructor uses its own key.
+program_test(
+    name = "late_use",
+    srcs = ["late_use.rs"],
+    interpret = False,
+    output = "late_use.stdout",
+    # Its thread locals owe goals, and have no proofs.
+    proved = False,
+    root = "late_use.rs",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "reused",
+    srcs = ["reused.rs"],
+    const_eval = True,
+    interpret = False,
+    output = "reused.stdout",
+    root = "reused.rs",
+    deps = ["//library/std"],
+)
+
+program_test(
+    name = "hidden_names",
+    srcs = ["hidden_names.rs"],
+    const_eval = True,
+    interpret = False,
+    output = "hidden_names.stdout",
+    root = "hidden_names.rs",
+    deps = ["//library/std"],
+)

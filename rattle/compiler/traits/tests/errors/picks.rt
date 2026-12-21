@@ -1,24 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: not supported yet: a bound or its supertrait is about concrete types, and an impl also meets it
+  --> picks.rt:14:1
+   |
+14 | fn bound_is_ignored() where Option<bool>: Source {}
+   | ^
 
-// Each of these has two readings that would run different code, so it is refused.
+error: calls of a trait that a `dyn` has at several arguments aren't supported yet
+  --> picks.rt:23:5
+   |
+23 |     both.take(0);
+   |     ^^^^^^^^^^^^
 
-trait Source {
-    type Item;
-}
-
-impl<T> Source for Option<T> {
-    type Item = u8;
-}
-
-fn bound_is_ignored() where Option<bool>: Source {}
-
-trait Takes<T> {
-    fn take(&self, value: T);
-}
-
-trait TakesBoth: Takes<u8> + Takes<i32> {}
-
-fn through_dyn(both: &dyn TakesBoth) {
-    both.take(0);
-}
+found 2 errors

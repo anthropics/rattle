@@ -1,7 +1,9 @@
--- expect: reject [BoundaryMismatch] a
+-- expect: reject [ConstructorArity] a
+-- message: `es` has no implicit field called `zzz`
+-- code: match-no-such-implicit-field a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The case of a path constructor of the sort that the scrutinee is NOT of is held to its boundary like any other: at `i = 0` it must be `wr`'s case.
+-- An implicit field is given by its name: refused at the pattern, as under one motive (matches §4.6).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -29,14 +31,12 @@ abbrev n10 : ℕ
 n10 = (n2 + n3) + (n2 + n3)
 
 mutual
-  data K : Type 0 where
-    k0 : K
-    kn : N → K
+  data Even : ℕ → Type 0 where
+    ez : Even zero
+    es : {n : ℕ} {m : ℕ} → Id ℕ n m → Odd n → Even (suc m)
 
-  data N : Type 0 where
-    lf : N
-    wr : K → N
-    np : (c : K) (i : 𝕀) → N [ i = 0 ↦ wr c | i = 1 ↦ wr c ]
+  data Odd : ℕ → Type 0 where
+    os : {n : ℕ} → Even n → Odd (suc n)
 
-a : K → ℕ
-a x = elim x as (λ _. ℕ) (λ _. ℕ) [ k0 ↦ zero | kn (n → h) ↦ h | lf ↦ zero | wr c ↦ zero | np c i ↦ suc zero ]
+a : (k : ℕ) → Even k → ℕ
+a k e = elim e as (λ _ _. ℕ) (λ _ _. ℕ) [ ez ↦ zero | es {zzz = x} p (o → h) ↦ h | os (d → h) ↦ h ]

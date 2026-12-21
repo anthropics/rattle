@@ -1,624 +1,1010 @@
--- Copyright (c) 2019 Jean Lo. All rights reserved.
+-- Copyright (c) 2022 Moritz Doll. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jean Lo, Bhavik Mehta, Yaël Dillies
+-- Authors: Moritz Doll
 -- Modified by Anthropic, 2026-12-13
 --
--- # Local convexity
+-- # Von Neumann Boundedness
 --
--- This file defines absorbent and balanced sets.
---
--- An absorbent set is one that "surrounds" the origin. The idea is made precise by requiring that
--- any point belongs to all large enough scalings of the set. This is the vector world analog of a
--- topological neighborhood of the origin.
---
--- A balanced set is one that is everywhere around the origin. This means that `a • s ⊆ s` for all
--- `a` of norm less than `𝟙`.
+-- This file defines natural or von Neumann bounded sets and proves elementary properties.
 --
 -- ## Main declarations
 --
--- For a module over a normed ring:
--- * `Absorbs` (in `mathlib.Topology.Bornology.Absorbs`): A set `s` absorbs a set `t` if all large
---   scalings of `s` contain `t`.
--- * `Absorbent` (in `mathlib.Topology.Bornology.Absorbs`): A set `s` is absorbent if every point
---   eventually belongs to all large scalings of `s`.
--- * `Balanced`: A set `s` is balanced if `a • s ⊆ s` for all `a` of norm less than `𝟙`.
+-- * `Bornology.IsVonNBounded`: A set `s` is von Neumann-bounded if every neighborhood of zero
+--   absorbs `s`.
+-- * `Bornology.von_n_bornology`: The bornology made of the von Neumann-bounded sets.
 --
--- ## Main Results
--- * `Absorbent.Submodule-eq-top` shows that when the base field is nontrivially normed, an
---   absorbent submodule is actually the whole space. As an application, a linear function is
---   surjective if and only if its image contains an absorbent set.
+-- ## Main results
+--
+-- * `Bornology.IsVonNBounded.of_TopologicalSpace-le`: A coarser topology admits more
+--   von Neumann-bounded sets.
+-- * `Bornology.IsVonNBounded.image`: A continuous linear image of a bounded set is bounded.
+-- * `Bornology.IsVonNBounded.iff_smul-Tendsto-zero`: Given any sequence `ε` of scalars which tends
+--   to `𝓝≠ 𝟘`, we have that a set `S` is bounded if and only if for any sequence `x : ℕ → ↥ S`,
+--   `ε • x` tends to 0. This shows that bounded sets are completely determined by sequences, which
+--   is the key fact for proving that sequential continuity implies continuity for linear maps
+--   defined on a bornological space
 --
 -- ## References
 --
--- * [H. H. Schaefer, *Topological Vector Spaces*][schaefer1966]
---
--- ## Tags
---
--- absorbent, balanced, locally convex, LCTVS
+-- * [Bourbaki, *Topological Vector Spaces*][bourbaki1987]
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use
-    Set-is_scalar_tower, Set-smul_comm_class_set
-from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set use Set-distrib_smul_set
-from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀, smul-inv-smul₀
-use mathlib.Algebra.Module.Submodule.Defs.Submodule
-use mathlib.Algebra.Module.Submodule.Range.LinearMap
-from mathlib.Algebra.Order.Group.Abs use abs-le
-from mathlib.Algebra.Order.Monoid.NatCast use zero-le-two
-from mathlib.Analysis.Convex.Basic use Convex
-from mathlib.Analysis.Convex.Hull use convex_hull, convex_hull-min, subset-convex_hull
-from mathlib.Analysis.Convex.Star use StarConvex
-use mathlib.Analysis.Convex.Star.StarConvex
+from mathlib.Algebra.Field.Basic use Field-is_domain
+from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-add_action_set
+from mathlib.Algebra.Group.Pointwise.Set.Basic use
+    Set-add, Set-add_comm_semigroup, Set-neg, Set-subtraction_monoid
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vadd_set
+use mathlib.Algebra.GroupWithZero.Action.Defs.MulActionWithZero
+from mathlib.Algebra.Module.Torsion.Free use smul-eq-zeroᵖ
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+use mathlib.Analysis.LocallyConvex as Up
+from mathlib.Analysis.LocallyConvex.BalancedCoreHull use nhds-basis-Balanced
+from mathlib.Analysis.LocallyConvex.Basic use Balanced
+use mathlib.Analysis.LocallyConvex.Basic.Balanced
 from mathlib.Analysis.Normed.Field.Basic use
     NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedDivisionRing,
-    NormedDivisionRing-to_division_ring, NormedDivisionRing-to_norm,
-    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
-    NormedDivisionRing-to_normed_ring, NormedField, NormedField-nhds_ne_ne_bot,
-    NormedField-to_field, NormedField-to_normed_division_ring, Real-normed_field, norm-inv
+    NormedDivisionRing-to_division_ring, NormedDivisionRing-to_metric_space,
+    NormedDivisionRing-to_norm, NormedDivisionRing-to_normed_ring, NormedField,
+    NormedField-nhds_ne_ne_bot, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring
+use mathlib.Analysis.Normed.Field.Basic.NormedField
 from mathlib.Analysis.Normed.Group.Basic use
-    dist-zero_right, norm-le-zero_iff, norm-neg, norm-zero, norm_nonneg
+    SeminormedAddGroup-to_nnnorm, dist-eq-norm, nndist-eq-nnnorm, nnnorm-ne-zero_iff, norm-pos_iff
+from mathlib.Analysis.Normed.Group.Bounded use IsBounded-iff_forall_norm-le
 from mathlib.Analysis.Normed.Group.Defs use
-    NormedAddCommGroup-to_normed_add_group, NormedAddGroup-to_add_group,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space, norm, ‖◌‖
-from mathlib.Analysis.Normed.MulAction use NormMulClass-to_norm_smul_class, NormSMulClass, norm-smul
+    NormedAddCommGroup-to_normed_add_group, SeminormedAddCommGroup,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    ‖◌‖, ‖◌‖₊
+from mathlib.Analysis.Normed.Module.Basic use
+    NormedAlgebra, NormedAlgebra-to_algebra, NormedAlgebra-to_normed_space,
+    NormedField-to_normed_space, NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
+    NormedSpace-to_norm_smul_class
+use mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm
+from mathlib.Analysis.Normed.Module.Seminorm.Norm use ball-norm_seminorm, norm_seminorm
+from mathlib.Analysis.Normed.MulAction use nnnorm-smul
 from mathlib.Analysis.Normed.Ring.Basic use
+    NonUnitalNormedCommRing-to_non_unital_normed_ring,
     NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormOneClass, NormedRing,
-    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
-    SeminormedRing, SeminormedRing-to_non_unital_seminormed_ring, SeminormedRing-to_ring, norm-one
-from mathlib.Base.Encode use the
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group,
+    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedRing, NormedRing-to_non_unital_normed_ring, NormedRing-to_ring,
+    NormedRing-to_seminormed_ring, RingHomIsometric, RingHomIsometric-ids,
+    SeminormedCommRing-to_seminormed_ring, SeminormedRing,
+    SeminormedRing-to_non_unital_seminormed_ring, SeminormedRing-to_ring
+from mathlib.Base.Data use ℕ_coded
 from mathlib.Base.Real use Real-coded
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Real.Basic use Real-div_inv_monoid, Real-has_nat_cast, ℝ
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.GroupTheory.GroupAction.Hom use
-    MulActionHom-coded, MulActionHom-fun_like, MulActionHom-fun_like-coe,
-    MulActionHom-mul_action_semi_hom_class, map-smul, ◌→⟨◌⟩◌
-from mathlib.GroupTheory.GroupAction.SubMulAction use SMulMemClass
-use mathlib.GroupTheory.GroupAction.SubMulAction.SMulMemClass
-from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, groups_with_zero, metric_spaces, modules, ordered_rings, pointwise,
-    real_field, rings, sets, submodules
-from mathlib.Order.Closure use ClosureOperator-fun_like-coe
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.NnReal.Defs use
+    NnReal-coded, NnReal-has_div, NnReal-partial_order, NnReal-semifield, NnReal-semiring, ℝ≥0
+from mathlib.Basic.Real.Basic use
+    Real-has_le, Real-has_lt, Real-linear_order, Real-partial_order, Real-preorder, Real-ring,
+    Real-zero_le_one_class, ℝ
+use mathlib.Basic.Real.Basic.Real
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Image.Surjective
+from mathlib.GroupTheory.GroupAction.Pointwise use image-smul-Setₛₗ
+use mathlib.Logic.Function.Basic.Function
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Lattice.Nat use Nat-lattice
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
-    DivisionRing-to_division_semiring, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field-to_comm_ring, Field-to_semifield, InvOneClass-to_inv, IsScalarTower,
-    LinearMap-fun_like-coe, Module, Monoid-to_semigroup, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, Ring-to_add_comm_group, RingHomSurjective,
-    SMulCommClass, SMulWithZero, SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, SemigroupAction-to_smul,
-    Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, Submodule, Submodule-smul_mem_class, SubtractionMonoid-to_involutive_neg,
-    SubtractionMonoid-to_sub_neg_monoid, add-smul, div-eq-inv-mul, div-le-one_of_le₀, div_nonneg,
-    neg-neg, neg-smul, one-pos, one-smul, smul-add, smul-neg, smul-zero, smul_assoc, smul_comm,
-    sub-eq-add-neg, sub_nonneg_of_le, zero-smul, #◌, ◌→+*◌, ◌→ₛₗ⟨◌⟩◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_action,
+    AddMonoid-to_add_zero_class, AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_one,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, Algebra-to_smul,
+    CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    CommSemiring-to_semiring, DistribMulAction, DistribMulAction-to_distrib_smul,
+    DistribMulAction-to_mul_action, DistribSMul, DistribSMul-to_smul_zero_class,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_division_semiring,
+    DivisionRing-to_nontrivial, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, GroupWithZero-to_monoid_with_zero,
+    GroupWithZero-to_mul_div_cancel_class, InvOneClass-to_inv, IsDomain-to_is_cancel_mul_zero,
+    IsScalarTower, IsScalarTower-left, IsStrictOrderedRing-to_is_ordered_ring, Module,
+    Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MonoidWithZeroHomClass-to_zero_hom_class, MulAction, MulAction-to_semigroup_action,
+    MulActionWithZero, MulActionWithZero-to_mul_action, MulActionWithZero-to_smul_with_zero,
+    MulOne-to_one, MulOneClass-to_mul_one, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class,
+    Nat-is_strict_ordered_ring, Nat-semiring, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocSemiring-to_mul_zero_one_class, Pi-add_comm_group, Pi-has_module, Pi-smul',
+    Real-floor_ring, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomSurjective, RingHomSurjective-ids,
+    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
+    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubNegZeroMonoid-to_sub_neg_monoid, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add_comm, div-eq-inv-mul, map-zero,
+    mul-div_cancel_right₀, neg-neg, neg-vadd-vadd, one-ne-zero, one-ne-zeroᵖ, smul-one-smul,
+    smul_comm_class_self, sub-eq-add-neg, sub-smul, vadd_of_add, zero-add, zero-lt-one, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, SMul, code_of, dec, enc, eq-true, iff_by, in_left, in_refl, in_true,
-    insert, logicᵖ, obtain, of_true, or_elim, propext, Π_reads, Ω, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙,
-    -◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌>◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌∪◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤∎⟨◌⟩, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, El-reads, Enc, Mere, SMul, U-coded, Zero, ap, by_em,
+    by_prf, code_of, dec, dec_iff, enc, enc_iff, false-∨, in_all, in_ex, insert, le_of_le_of_eq,
+    logic, obtain, or_elim, out_all, out_not, refl, subst, suppose_not, sym, ×_mere, Π_coded,
+    Π_encodes, Π_mere, Π_reads, Σ_coded, Ω, Ω_coded, ℕ, ℚ_coded, →_encodes, ↔-false, ∀ᵖ, ∃, ∃_congr,
+    ∃_encodes, ∃ᵖ, ∅, ∥∥₁_congr, ∥∥₁_mere, ≡_encodes, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ¬ᵖ◌, ↥◌, ◌*◌,
+    ◌+ᵥ◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∨₁◌, ◌∪◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
+    ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, MapsToᵖ, PartialOrder, Set, SetLike, Surjective,
-    eq-or-ne, forall₂_imp, ge_of_eq, le_antisymm, le_of_eq, le_reflᵖ, le_trans, lt_of_lt_of_le,
-    nonempty_of_inhabited, set_of, ⊤, ⋂₀◌, ⋂◌, ⋃₀◌, ⋃◌, ◌⁻¹'◌, ◌⊆◌, ⟦◌⟧ˢ⟨◌⟩
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, Finite, Lattice-to_semilattice_sup, Nat-inhabited,
+    Nat-partial_order, Nat-preorder, Nontrivial, PartialOrder-to_preorder, Preorder-to_le, Set,
+    Set-Elem-sort, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_compl,
+    Set-has_empty_collection, Set-has_insert, Set-has_le, Set-has_membership, Set-has_union,
+    Subsingleton, forall₂_congr, le_imp_le_of_le_of_le, le_of_lt, le_refl, le_trans, lt_trans,
+    nonempty_of_inhabited, not-lt, not_exists, or-false, set_of, ⋃∈, ⋃₀◌, ⋃◌, ◌''◌, ◌ᶜ, ◌⊆ᵖ◌, ◌⊆◌,
+    ⟮◌，◌⟯, （◌，◌）, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    Eventuallyᵖ, Filter-has_membership, Tendstoᵖ, TopologicalSpace, closed_ball, closure,
-    closure_mono, image-closure-subset-closure-image, interior, nhds_within, ∀ᶠ, ∀ᶠᵖ, 𝓝≠◌, 𝓝◌
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, continuous-const-smul
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
-from mathlib.Topology.Bornology.Absorbs use Absorbent, Absorbentᵖ, Absorbs, Absorbsᵖ
-from mathlib.Topology.Bornology.Basic use cobounded
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.NhdsWithin use nhds_ne-sup-pure
+    CompleteSpace, ContinuousAdd, ContinuousLinearMap-add_monoid_hom_class,
+    ContinuousLinearMap-coded, ContinuousLinearMap-continuous_semilinear_map_class,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_smul,
+    ContinuousLinearMap-one, ContinuousSemilinearMapClass-to_semilinear_map_class,
+    EMetricSpace-to_pseudo_emetric_space, Eventuallyᵖ, Filter, Filter-at_top_ne_bot, Filter-coded,
+    Filter-has_membership, Filter-inf_set, Filter-partial_order,
+    FirstCountableTopology-nhds_generated_countable, IsClosed, IsClosed-encodes, IsCompact,
+    IsComplete, IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add,
+    MetricSpace-to_emetric_space, NeBot, Pi-topological_space, Prod-topological_space,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_pseudo_emetric_space,
+    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace-first_countable_topology, T1Space,
+    Tendsto, Tendstoᵖ, TopologicalSpace, TopologicalSpace-is_countably_generated_nhds_within,
+    TopologicalSpace-partial_order, TotallyBounded, UniformSpace, UniformSpace-to_topological_space,
+    at_top, ball, closed_ball, closure, closure-subset_iff_IsClosed, closure_mono, continuous-add,
+    exists_IsOpen-nhds-zero-add-subset, le_iff_nhds, mem_of_mem-nhds, nhds-pi, nhds-prod-eq,
+    nhds_ne_bot, ∀ᶠ, ◌→SL⟨◌⟩◌, 𝓝≠◌, 𝓝◌
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, closure-smul₀
+from mathlib.Topology.Algebra.Group.Basic use neg-mem-nhds-zero
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use
+    IsUniformAddGroup, IsUniformAddGroup-is_topological_add_group
+use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsTopologicalAddGroup
+use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+from mathlib.Topology.Bornology.Absorbs use Absorbs, Absorbsᵖ, absorbs_i_union, absorbs_union
+from mathlib.Topology.Bornology.Basic use Bornology, BoundedSpace
+use mathlib.Topology.Bornology.Basic.BoundedSpace
+use mathlib.Topology.Continuous.Continuous
+use mathlib.Topology.Maps.Basic.IsEmbedding
+from mathlib.Topology.MetricSpace.Algebra use
+    IsBoundedSMul-continuous_smul, IsBoundedSMul-to_uniform_continuous_const_smul
+use mathlib.Topology.MetricSpace.Antilipschitz.AntilipschitzWith
+use mathlib.Topology.MetricSpace.Isometry.Isometry
+use mathlib.Topology.Neighborhoods.IsOpen
+from mathlib.Topology.NhdsWithin use nhds_within-le-nhds, nhds_within-univ, self_mem-nhds_within
+from mathlib.Topology.Separation.Regular use RegularSpace, exists_mem-nhds-IsClosed-subset
+use mathlib.Topology.UniformSpace.Cauchy.CauchySeq
 use std.Logic.Iff
-pub mod Absorbent where
-  pub from mathlib.Topology.Bornology.Absorbs.Absorbent use iff_inv-smul, mono
-pub mod Absorbs where
-  pub from mathlib.Topology.Bornology.Absorbs.Absorbs use iff_Eventually-cobounded-MapsTo
-mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use fold, «unfold»
-  pub from mathlib.Analysis.Convex.Hull.Convex use convex_hull
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use and, exists, sup
-  pub from mathlib.Order.Filter.Map.Eventually use pure
-  pub from mathlib.Topology.NhdsWithin.Eventually use mem-nhds_within
+mod Absorbent where
+  pub from mathlib.Analysis.LocallyConvex.Basic.Absorbent use nhds-zero
+  pub from mathlib.Topology.Bornology.Absorbs.Absorbent use Absorbs-Finite, absorbs, vadd-Absorbs
+mod Absorbs where
+  pub from mathlib.Analysis.LocallyConvex.Basic.Absorbs use
+      exists_pos, iff_Eventually-nhds-zero, iff_norm
+  pub from mathlib.Topology.Bornology.Absorbs.Absorbs use
+      add, empty, mono_left, mono_right, neg-neg, of_BoundedSpace, restrict_scalars
 
-mod Filter where
-  pub from mathlib.Analysis.Normed.Field.Lemmas.Filter use inv-cobounded₀
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_top-basis, at_top-basis'
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
+pub mod Bornology where
+  pub from mathlib.Topology.Bornology.Basic.Bornology use IsBounded, ext_iff_IsBounded, of_bounded
+
+  pub mod IsBounded where
+    pub from mathlib.Topology.Bornology.Basic.Bornology.IsBounded use of_bounded_iff, subset
+    pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsBounded use subset-ball
+
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mp⁰
+
+pub mod Filter where
+  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Filter use exists_seq-Tendsto
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
+  pub from mathlib.Order.Filter.Basic.Filter use Nonempty-of_mem
+  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
+  pub from mathlib.Order.Filter.SmallSets.Filter use
+      small_sets, small_sets-comap-eq-comap-image, small_sets-i_inf
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map, pi
+  unfoldable pub from mathlib.Topology.Bornology.Absorbs.Filter use absorbing
 
   pub mod HasBasis where
-    pub from mathlib.Analysis.Normed.Group.Bounded.Filter.HasBasis use cobounded_of_norm
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Eventually-iff
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff, mem_of_mem, prod
 
-mod IsOpenMap where
-  pub from mathlib.Topology.Algebra.ConstMulAction.IsOpenMap use smul₀
-  pub from mathlib.Topology.Maps.Basic.IsOpenMap use MapsTo-interior
+mod Frequently where
+  pub from mathlib.Order.Filter.Basic.Frequently use false
+
+mod IsClosed where
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.UniformSpace.Cauchy.IsClosed use is_complete
+
+pub mod IsCompact where
+  pub from mathlib.Topology.UniformSpace.Cauchy.IsCompact use totally_bounded
 
 mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use image-subset, singletonᵖ
-  pub from mathlib.Data.Set.Operations.MapsTo use fold
+  pub from mathlib.Data.Set.Function.MapsTo use iff_image-subsetᵖ
+  pub from mathlib.Data.Set.Operations.MapsTo use «unfold»
 
-mod Real where
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm_of_nonneg
-  pub from mathlib.Base.Real.Cut.Real use coded
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use IsBounded-ball, IsBounded-closed_ball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      IsBounded-iff, ball-mem-nhds, ball-subset-closed_ball, nhds-basis-ball
 
-mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use add-subset-add, mem-neg, neg-subset-neg
-  pub from mathlib.Algebra.Group.Pointwise.Set.Lattice.Set use
-      smul-Set-i_inter-subset, smul-Set-i_union
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+
+mod RingHom where
+  pub from mathlib.Algebra.Ring.CompTypeclasses.RingHom use surjective
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
+  pub from mathlib.Analysis.Normed.Ring.Lemmas.RingHom use isometry
+
+pub mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use
+      add-empty, add-subset_iff, empty-add, neg-eq-empty, nonempty-neg
   pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use
-      smul-Set-empty, smul-Set-inter-subset, smul-Set-subset_iff, smul-Set-subset_iffᵖ,
-      smul-Set-union, smul-Set_mono, smul-mem-smul-Set, smul-subset_iff
-  pub from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set.Set use zero-smul-Set
-  pub from mathlib.Algebra.Ring.Action.Pointwise.Set.Set use smul-Set-neg
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-univ_iff_forall, inter-subset-inter, mem_of_subset_of_mem, subset-union_left, subset-univᵖ,
-      union-subset-union
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Image.Set use image-insert-eq
-  pub from mathlib.Data.Set.Insert.Set use insert-eq_self, insert-subset-insert
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_union-eq-bi_union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_mono, i_union_mono
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Order.SetNotation.Set use mem-s_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, insert, singleton, union
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici
+      singleton-vadd, smul-Set_mono, smul-mem-smul-Set
+  pub from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set.Set use mem-inv-smul-Set_iff₀
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, eq-univ_iff_forall, subset-univ
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
+  pub from mathlib.Data.Set.Image.Set use forall_mem-image, image-image
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union-eq-i_union, s_union-eq-bi_union
+  pub from mathlib.Data.Set.NAry.Set use image-subset-image2_right
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred, mk-mem-prod, range
+  pub from mathlib.Order.SetNotation.Set use mem-s_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, insert, singleton, union
+
+  pub mod Finite where
+    pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
+    pub from mathlib.Topology.Bornology.Absorbs.Set.Finite use Absorbs-bi_union
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+    pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set.Nonempty use neg
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use ne-empty
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Image.Set.Nonempty use image
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod StrictMono where
-  pub from mathlib.Order.BoundedOrder.Monotone.StrictMono use apply_eq-top_iff
-  pub from mathlib.Order.Monotone.Defs.StrictMono use fold
+mod Subsingleton where
+  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
+  pub from mathlib.Data.Set.Basic.Subsingleton use eq-univ_of_Nonempty
 
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Field.Lemmas.Tendsto use inv₀-cobounded
-  pub from mathlib.Topology.Algebra.MulAction.Tendsto use zero-smul-const
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.Bases.Basic.Tendsto use basis_left
+  pub from mathlib.Order.Filter.SmallSets.Tendsto use
+      image-small_sets, of_small_sets, small_sets_iff
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comap_iff, comp, eventually, i_inf, map'_iff
+  pub from mathlib.Topology.NhdsWithin.Tendsto use nhds_within_iff
+  pub from mathlib.Topology.UniformSpace.Cauchy.Tendsto use cauchy_seq
+
+pub mod TotallyBounded where
+  pub from mathlib.Topology.Algebra.IsUniformGroup.Basic.TotallyBounded use
+      iff_subset-Finite-i_union-nhds-zero
+  pub from mathlib.Topology.UniformSpace.Cauchy.TotallyBounded use IsCompact-of_IsComplete, closure
 
 mod Root where
-  pub from mathlib.Prelude.Topology use closure, interior
-  pub from mathlib.Analysis.Convex.Hull use convex_hull
+  pub from mathlib.Prelude.Topology use closure
+  pub from mathlib.Prelude.Base use insert, mere
 
-mod _ {ℓ κ} (𝕜 : Type ℓ) {E : Type κ} ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ (A : Set E) where
-  unfoldable pub Balancedᵖ : Ω
-  Balancedᵖ = code_of ((a : 𝕜) → ‖ a ‖ ≤ 𝟙 → a • A ⊆ A)
+pub mod Bornology where
+  mod _ {ℓ κ} (𝕜 : Type ℓ) {E : Type κ} ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃zeroE : Zero E⦄
+      ⦃tE : TopologicalSpace E⦄ (s : Set E) where
+    unfoldable pub IsVonNBoundedᵖ : Ω
+    IsVonNBoundedᵖ = code_of ((V : Set E) → V ∈ 𝓝 (𝟘 {α = E}) → Absorbs 𝕜 V s)
 
-  -- A set `A` is balanced if `a • A` is contained in `A` whenever `a` has norm at most `𝟙`.
-  abbrev pub Balanced : Type 0
-  Balanced = El Balancedᵖ
+    -- A set `s` is von Neumann bounded if every neighborhood of 0 absorbs `s`.
+    abbrev pub IsVonNBounded : Type 0
+    IsVonNBounded = El IsVonNBoundedᵖ
 
-pub mod Absorbs where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-      ⦃smul𝕜E : SMul 𝕜 E⦄ {A B : Set E} where
-    pub iff_norm : Absorbs 𝕜 A B ↔ ∃ λ (r : ℝ). (c : 𝕜) → r ≤ ‖ c ‖ → B ⊆ c • A
-    unfolding Absorbsᵖ Eventuallyᵖ Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    iff_norm =
-        let hb =
-          Filter.HasBasis.Eventually-iff (Filter.HasBasis.cobounded_of_norm Filter.at_top-basis) in
-        (λ h. ∥∥₁_map (hb.0 h) λ p. (p.0, p.1.1), λ h. hb.1 (∥∥₁_map h λ p. (p.0, (in_true, p.1))))
+  pub mod IsVonNBounded where
+    pub fold {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+        ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄ {s : Set E}
+        (h : (V : Set E) → V ∈ 𝓝 (𝟘 {α = E}) → Absorbs 𝕜 V s)
+        → IsVonNBounded 𝕜 s
+    unfolding IsVonNBoundedᵖ
+    fold h = enc h
 
-    pub of_norm : ∃ (λ (r : ℝ). (c : 𝕜) → r ≤ ‖ c ‖ → B ⊆ c • A) → Absorbs 𝕜 A B
-    of_norm h = grind iff_norm
+    pub empty {ℓ κ} :
+        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+        ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄
+        → IsVonNBounded 𝕜 {E = E} ∅
+    empty 𝕜 E = fold λ V hV. Absorbs.empty
 
-    pub exists_pos : (h : Absorbs 𝕜 A B) → ∃ λ (r : ℝ). r > 𝟘 × ((c : 𝕜) → r ≤ ‖ c ‖ → B ⊆ c • A)
-    unfolding Absorbsᵖ Eventuallyᵖ Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_pos h =
-        obtain
-          ((Filter.HasBasis.Eventually-iff (Filter.HasBasis.cobounded_of_norm
-                (Filter.at_top-basis' 𝟙))).0
-            h)
-          λ r hx. ∣ (r, (lt_of_lt_of_le (one-pos ⦃h = NeZero.char_zero_one⦄) hx.0, hx.1)) ∣₁
+    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+        ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄ where
+      pub iff : (s : Set E) → IsVonNBounded 𝕜 s ↔ ((V : Set E) → V ∈ 𝓝 (𝟘 {α = E}) → Absorbs 𝕜 V s)
+      unfolding IsVonNBoundedᵖ
+      iff s = (λ h V hV. h ⬝ V ⬝ hV, λ h. in_all λ V. in_all (h V))
 
-pub mod Balanced where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ where
-      pub iff_smul-mem :
-          {s : Set E} → Balanced 𝕜 s ↔ ((a : 𝕜) → ‖ a ‖ ≤ 𝟙 → (x : E) → x ∈ s → a • x ∈ s)
-      unfolding Balancedᵖ
-      iff_smul-mem = iff_by (simp Set.smul-Set-subset_iffᵖ)
-
-      pub smul-mem : {s : Set E} → Balanced 𝕜 s → {a : 𝕜} → ‖ a ‖ ≤ 𝟙 → {x : E} → x ∈ s → a • x ∈ s
-      smul-mem h₁ h₂ h₃ = grind iff_smul-mem
-
-      pub iff_closed_ball-smul : {s : Set E} → Balanced 𝕜 s ↔ closed_ball (𝟘 {α = 𝕜}) 𝟙 • s ⊆ s
-      iff_closed_ball-smul = Iff.trans iff_smul-mem (
-          Iff.symm (
-            Iff.trans Set.smul-subset_iff
-              (λ H a ha. H a (Metric.mem-closed_ball.1 (rw (dist-zero_right a) ha)),
-                λ H a ha. H a (rw (← dist-zero_right a) (Metric.mem-closed_ball.0 ha)))))
-
-      pub fold : {A : Set E} (h : (a : 𝕜) → ‖ a ‖ ≤ 𝟙 → a • A ⊆ A) → Balanced 𝕜 A
-      unfolding Balancedᵖ
-      fold h = enc h
-
-      pub empty : Balanced 𝕜 {E = E} ∅
-      unfolding Balancedᵖ
-      empty = of_true (simp (Set.smul-Set-empty, le_reflᵖ, logicᵖ))
-
-      pub univ : Balanced 𝕜 {E = E} Set.univ
-      unfolding Balancedᵖ
-      univ = of_true (simp (Set.subset-univᵖ, logicᵖ))
-
-      pub univᵖ : Balancedᵖ 𝕜 {E = E} Set.univ ≡ ⊤ᵖ
-      univᵖ = eq-true univ
-
-      pub «unfold» : {A : Set E} (h : Balanced 𝕜 A) (a : 𝕜) → ‖ a ‖ ≤ 𝟙 → a • A ⊆ A
-      unfolding Balancedᵖ
+      pub «unfold» :
+          {s : Set E} (h : IsVonNBounded 𝕜 s) (V : Set E) → V ∈ 𝓝 (𝟘 {α = E}) → Absorbs 𝕜 V s
+      unfolding IsVonNBoundedᵖ
       «unfold» h = dec h
 
-      pub union : {A B : Set E} (hA : Balanced 𝕜 A) (hB : Balanced 𝕜 B) → Balanced 𝕜 (A ∪ B)
-      union hA hB = fold λ x ha.
-          le_trans (le_of_eq (Set.smul-Set-union {a = x}))
-            (Set.union-subset-union («unfold» hA x ha) («unfold» hB x ha))
+pub mod Filter where
+  pub mod HasBasis where
+    pub IsVonNBounded-iff {ℓ κ μ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+        ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄
+        {q : ι → Ω} {s : ι → Set E} {A : Set E} (h : HasBasis (𝓝 𝟘) q s)
+        → Bornology.IsVonNBounded 𝕜 A ↔ ((i : ι) → El (q i) → Absorbs 𝕜 (s i) A)
+    IsVonNBounded-iff {s} h = (λ hA i hi. Bornology.IsVonNBounded.unfold hA (s i) (mem_of_mem h hi),
+        λ hA.
+          Bornology.IsVonNBounded.fold
+            λ V hV. obtain ((mem_iff h).0 hV) λ i p. Absorbs.mono_left (hA i p.0) p.1)
 
-      pub inter : {A B : Set E} (hA : Balanced 𝕜 A) (hB : Balanced 𝕜 B) → Balanced 𝕜 (A ∩ B)
-      inter hA hB = fold λ a ha.
-          le_trans (Set.smul-Set-inter-subset {α = 𝕜})
-            (Set.inter-subset-inter («unfold» hA a ha) («unfold» hB a ha))
+pub mod Bornology where
+  pub mod IsVonNBounded where
+    -- Subsets of bounded sets are bounded.
+    pub subset {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+        ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄ {s₁ s₂ : Set E} (h : s₁ ⊆ s₂)
+        (hs₂ : IsVonNBounded 𝕜 s₂)
+        → IsVonNBounded 𝕜 s₁
+    subset h hs₂ = fold λ V hV. Absorbs.mono_right («unfold» hs₂ V hV) h
 
-    pub i_union {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ {f : ι → Set E}
-        (h : (i : ι) → Balanced 𝕜 (f i))
-        → Balanced 𝕜 (⋃ f)
-    i_union {f} h = fold λ x ha.
-        le_trans (le_of_eq (Set.smul-Set-i_union x f)) (Set.i_union_mono λ x'. «unfold» (h x') x ha)
-
-  pub i_union₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-      {κ : ι → Type ℓ₄} ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
-      {f : (i : ι) → κ i → Set E} (h : (i : ι) (j : κ i) → Balanced 𝕜 (f i j))
-      → Balanced 𝕜 (⋃ λ (i : ι). ⋃ (f i))
-  i_union₂ h = grind i_union
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ {S : Set (Set E)}
-        (h : (s : Set E) → s ∈ S → Balanced 𝕜 s) where
-      pub s_union : Balanced 𝕜 (⋃₀ S)
-      s_union = rw Set.s_union-eq-bi_union (i_union₂ h)
-
-      pub s_inter : Balanced 𝕜 (⋂₀ S)
-      s_inter =
-          iff_smul-mem.1
-            λ a ha x hx. Set.mem-s_inter.1 λ t ht. smul-mem (h t ht) ha (Set.mem-s_inter.0 hx t ht)
-
-    pub i_inter {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ {f : ι → Set E}
-        (h : (i : ι) → Balanced 𝕜 (f i))
-        → Balanced 𝕜 (⋂ f)
-    i_inter {f} h = fold λ a ha.
-        le_trans (Set.smul-Set-i_inter-subset a f) (Set.i_inter_mono λ i. «unfold» (h i) a ha)
-
-  pub i_inter₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-      {κ : ι → Type ℓ₄} ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
-      {f : (i : ι) → κ i → Set E} (h : (i : ι) (j : κ i) → Balanced 𝕜 (f i j))
-      → Balanced 𝕜 (⋂ λ (i : ι). ⋂ (f i))
-  i_inter₂ h = grind i_inter
-
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-    pub MulActionHom-preimage {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-        ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃smul𝕜F : SMul 𝕜 F⦄ {s : Set F} (hs : Balanced 𝕜 s) (f : E →⟨ 𝕜 ⟩ F)
-        → Balanced 𝕜 (⟦ f ⟧ ⁻¹' s)
-    MulActionHom-preimage hs f = iff_smul-mem.1 λ a ha x hx.
-        Set.mem-preimage.1 (rw (map-smul f a x) (smul-mem hs ha (Set.mem-preimage.0 hx)))
-
-    pub closure {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄ {A : Set E} (hA : Balanced 𝕜 A)
-        → Balanced 𝕜 (Root.closure A)
-    closure hA = fold λ a ha.
-        le_trans (image-closure-subset-closure-image (continuous-const-smul a))
-          (closure_mono («unfold» hA a ha))
-
-    pub smul {κ μ} :
-        {𝕝 : Type κ} ⦃c𝕝 : Coded 𝕝⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-        ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃smul𝕝E : SMul 𝕝 E⦄ ⦃sc𝕜 : SMulCommClass 𝕜 𝕝 E⦄ {s : Set E} (a : 𝕝)
-        (hs : Balanced 𝕜 s)
-        → Balanced 𝕜 (a • s)
-    smul {s} a hs =
-        fold λ x hb.
-          le_trans (le_of_eq (smul_comm x a s)) (Set.smul-Set_mono {a = a} («unfold» hs x hb))
-
-    pub neg {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
-        → Balanced 𝕜 s
-        → Balanced 𝕜 (- s)
-    unfolding Balancedᵖ
-    neg {s} h = fold (
-        forall₂_imp
-          (λ (x : 𝕜) _ h'. le_trans (le_of_eq (Set.smul-Set-neg x s)) (Set.neg-subset-neg.1 h'))
-          (dec h))
-
-pub balanced-neg {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-    ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E}
-    → Balanced 𝕜 (- s) ↔ Balanced 𝕜 s
-balanced-neg {s} = (λ h. rw (neg-neg s) at (Balanced.neg h), Balanced.neg)
-
-pub mod Balanced where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-    pub neg-mem_iff :
-        ⦃no𝕜 : NormOneClass 𝕜⦄ {s : Set E} (h : Balanced 𝕜 s) {x : E} → - x ∈ s ↔ x ∈ s
-    neg-mem_iff h {x} =
-        let hn : ‖ - 𝟙 {α = 𝕜} ‖ ≤ 𝟙 = rw (norm-neg 𝟙, norm-one) (Std.le_refl _) in
-        (λ hx. rw neg-neg at (
-            rw (neg-smul {R = 𝕜} {M = E}, one-smul 𝕜 (- x)) at
-              (smul-mem ⦃smul𝕜E = _⦄ h {a = - 𝟙} hn hx)),
-          λ hx.
-            rw (neg-smul {R = 𝕜} {M = E}, one-smul 𝕜 x) at
-              (smul-mem ⦃smul𝕜E = _⦄ h {a = - 𝟙} hn hx))
-
-    pub neg-eq : ⦃no𝕜 : NormOneClass 𝕜⦄ {s : Set E} (h : Balanced 𝕜 s) → - s ≡ s
-    neg-eq h = Set.ext λ x. Iff.trans Set.mem-neg (neg-mem_iff h)
-
-    pub add : {s t : Set E} (hs : Balanced 𝕜 s) (ht : Balanced 𝕜 t) → Balanced 𝕜 (s + t)
-    add {s} {t} hs ht = fold λ x ha.
-        le_trans (le_of_eq (smul-add x s t))
-          (Set.add-subset-add («unfold» hs x ha) («unfold» ht x ha))
-
-    pub sub : {s t : Set E} (hs : Balanced 𝕜 s) (ht : Balanced 𝕜 t) → Balanced 𝕜 (s - t)
-    sub {s} {t} hs ht = rw (sub-eq-add-neg s t) (add hs (neg ht))
-
-  pub zero {ℓ κ} :
+  pub is_von_n_bounded-union {ℓ κ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      → Balanced 𝕜 {E = E} 𝟘
-  zero = Balanced.fold λ x _. le_of_eq (smul-zero x)
+      ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄ {s t : Set E}
+      → IsVonNBounded 𝕜 (s ∪ t) ↔ IsVonNBounded 𝕜 s × IsVonNBounded 𝕜 t
+  is_von_n_bounded-union =
+      (λ hu. (IsVonNBounded.fold λ V hV. (absorbs_union.0 (IsVonNBounded.unfold hu V hV)).0,
+          IsVonNBounded.fold λ V hV. (absorbs_union.0 (IsVonNBounded.unfold hu V hV)).1),
+        λ p.
+          IsVonNBounded.fold
+            λ V hV. absorbs_union.1 (IsVonNBounded.unfold p.0 V hV, IsVonNBounded.unfold p.1 V hV))
 
-pub mod Absorbs where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s t : Set E} where
-    pub iff_Eventually-nhds_ne-zero : Absorbs 𝕜 s t ↔ ∀ᶠ (𝓝≠ 𝟘) λ (c : 𝕜). MapsToᵖ (c •◌) t s
-    unfolding Eventuallyᵖ Filter.map Set ◌∈ᵖ◌
-    iff_Eventually-nhds_ne-zero =
-        Iff.trans iff_Eventually-cobounded-MapsTo (rw (← Filter.inv-cobounded₀) Iff.rfl)
+  pub mod IsVonNBounded where
+    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃r𝕜 : SeminormedRing 𝕜⦄ where
+      mod _ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄ where
+        -- The union of two bounded sets is bounded.
+        pub union : {s₁ s₂ : Set E} (hs₁ : IsVonNBounded 𝕜 s₁) (hs₂ : IsVonNBounded 𝕜 s₂)
+            → IsVonNBounded 𝕜 (s₁ ∪ s₂)
+        union hs₁ hs₂ = grind is_von_n_bounded-union
 
-    pub Eventually-nhds_ne-zero : Absorbs 𝕜 s t → ∀ᶠ (𝓝≠ 𝟘) λ (c : 𝕜). MapsToᵖ (c •◌) t s
-    Eventually-nhds_ne-zero h = grind iff_Eventually-nhds_ne-zero
+        pub of_BoundedSpace : ⦃bou𝕜 : BoundedSpace 𝕜⦄ {s : Set E} → IsVonNBounded 𝕜 s
+        of_BoundedSpace = fold λ V hV. Absorbs.of_BoundedSpace
 
-    pub iff_Eventually-nhds_ne-zeroᵖ : Absorbsᵖ 𝕜 s t ≡ ∀ᶠᵖ (𝓝≠ 𝟘) λ (c : 𝕜). MapsToᵖ (c •◌) t s
-    iff_Eventually-nhds_ne-zeroᵖ = propext iff_Eventually-nhds_ne-zero
+        pub of_Subsingleton : ⦃ssE : Subsingleton E⦄ {s : Set E} → IsVonNBounded 𝕜 s
+        unfolding Absorbsᵖ
+        of_Subsingleton {s} = fold λ _ hU. Eventually.of_forall λ c.
+            le_of_le_of_eq (Set.subset-univ s) (
+              sym (Subsingleton.eq-univ_of_Nonempty
+                (Set.Nonempty.image (c •◌) (Filter.Nonempty-of_mem hU))))
 
-    pub iff_Eventually-nhds-zero :
-        (h₀ : 𝟘 {α = E} ∈ s) → Absorbs 𝕜 s t ↔ ∀ᶠ (𝓝 𝟘) λ (c : 𝕜). MapsToᵖ (c •◌) t s
-    iff_Eventually-nhds-zero h₀ =
-        Iff.trans iff_Eventually-nhds_ne-zero
-          (λ h. rw (← nhds_ne-sup-pure 𝟘) (Eventually.sup.1 (h, Eventually.pure.1 z)),
-            λ h. (Eventually.sup.0 (rw (← nhds_ne-sup-pure 𝟘) at h)).0)
-      where
-        z : El (MapsToᵖ (λ (x : E). 𝟘 {α = 𝕜} • x) t s)
-        z = unfold MapsToᵖ in in_all₂ λ x _. rw (zero-smul 𝕜 x) h₀
+        pub i_union {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {s : ι → Set E}
+            → IsVonNBounded 𝕜 (⋃ s) ↔ ((i : ι) → IsVonNBounded 𝕜 (s i))
+        i_union = (λ h i. fold λ V hV. absorbs_i_union.0 («unfold» h V hV) i,
+            λ h. fold λ V hV. absorbs_i_union.1 λ i. «unfold» (h i) V hV)
 
-    pub Eventually-nhds-zero :
-        (h : Absorbs 𝕜 s t) (h₀ : 𝟘 {α = E} ∈ s) → ∀ᶠ (𝓝 𝟘) λ (c : 𝕜). MapsToᵖ (c •◌) t s
-    Eventually-nhds-zero h h₀ = grind iff_Eventually-nhds-zero
+        pub bi_union {μ} :
+            {ι : Type μ} ⦃cι : Coded ι⦄ {I : Set ι} (hI : Set.Finite I) {s : ι → Set E}
+            → IsVonNBounded 𝕜 (⋃∈ I s) ↔ ((i : ι) → i ∈ I → IsVonNBounded 𝕜 (s i))
+        bi_union hI = rw Set.bi_union-eq-i_union (
+            Iff.trans (i_union ⦃finι = Set.Finite.to_subtype hI⦄)
+              (λ h i hi. h ⟮ i ， hi ⟯, λ h x. h x.0 x.1))
 
-pub mod Absorbent where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄
-      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} where
-    pub iff_Eventually-nhds_ne-zero : Absorbent 𝕜 s ↔ ((x : E) → ∀ᶠ (𝓝≠ 𝟘) λ (c : 𝕜). c • x ∈ᵖ s)
-    unfolding Absorbentᵖ Absorbsᵖ Eventuallyᵖ MapsToᵖ Set nhds_within
-    iff_Eventually-nhds_ne-zero =
-        iff_by (simp (Absorbs.iff_Eventually-nhds_ne-zeroᵖ, MapsTo.singletonᵖ))
+        pub s_union : {S : Set (Set E)} (hS : Set.Finite S)
+            → IsVonNBounded 𝕜 (⋃₀ S) ↔ ((s : Set E) → s ∈ S → IsVonNBounded 𝕜 s)
+        s_union hS = rw Set.s_union-eq-bi_union (bi_union hS)
 
-    pub Eventually-nhds_ne-zero : Absorbent 𝕜 s → (x : E) → ∀ᶠ (𝓝≠ 𝟘) λ (c : 𝕜). c • x ∈ᵖ s
-    Eventually-nhds_ne-zero h x = grind iff_Eventually-nhds_ne-zero
+      pub add :
+          ⦃azE : AddZeroClass E⦄ ⦃tE : TopologicalSpace E⦄ ⦃caE : ContinuousAdd E⦄
+          ⦃dsm𝕜E : DistribSMul 𝕜 E⦄ {s t : Set E} (hs : IsVonNBounded 𝕜 s) (ht : IsVonNBounded 𝕜 t)
+          → IsVonNBounded 𝕜 (s + t)
+      add hs ht = fold λ U hU. obtain (exists_IsOpen-nhds-zero-add-subset hU) λ V h.
+          Absorbs.mono_left
+            (Absorbs.add («unfold» hs V (IsOpen.mem-nhds h.0 h.1.0))
+              («unfold» ht V (IsOpen.mem-nhds h.0 h.1.0)))
+            h.1.1
 
-pub mod Balanced where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕝 : Type κ} ⦃c𝕝 : Coded 𝕝⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃r𝕜 : NormedDivisionRing 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃r𝕝 : NormedRing 𝕝⦄
-      ⦃mod𝕜𝕝 : Module 𝕜 𝕝⦄ ⦃nsm𝕜𝕝 : NormSMulClass 𝕜 𝕝⦄ ⦃sm𝕝E : SMulWithZero 𝕝 E⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 𝕝 E⦄ where
-    -- Scalar multiplication (by possibly different types) of a balanced set is monotone.
-    pub smul_mono :
-        {s : Set E} {b : 𝕜} (hs : Balanced 𝕝 s) {a : 𝕝} (h : ‖ a ‖ ≤ ‖ b ‖) → a • s ⊆ b • s
-    smul_mono {s} {b} hs {a} h =
-        or_elim (eq-or-ne b 𝟘)
-          (λ h'.
-            rw h'
-              let h'' = rw h' at h in
-                simp (simp (norm-le-zero_iff {E = 𝕝} {a = _}) at (rw (norm-zero {E = 𝕜}) at h''),
-                    zero-smul _, zero-smul 𝕜 {A = E} _)
-                  Set.Subset.rfl)
-          λ hb.
-            _
-            ≡≤⟨ rw (smul_assoc (b ⁻¹) a s, smul-inv-smul₀ hb (a • s)) ⟩
-              b
-              • (b ⁻¹ • a)
-              • s ≤∎⟨ Set.smul-Set_mono {a = b} (
-                  «unfold» hs (b ⁻¹ • a) (
-                    rw (norm-smul {α = 𝕜} {β = 𝕝}, norm-inv {α = 𝕜}, ← div-eq-inv-mul _)
-                      (div-le-one_of_le₀ h (norm_nonneg b)))) ⟩
+      pub neg :
+          ⦃gE : AddGroup E⦄ ⦃tE : TopologicalSpace E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
+          ⦃act𝕜E : DistribMulAction 𝕜 E⦄ {s : Set E} (hs : IsVonNBounded 𝕜 s)
+          → IsVonNBounded 𝕜 (- s)
+      neg hs =
+          fold
+            λ U hU. rw (← neg-neg U) (Absorbs.neg-neg («unfold» hs (- U) (neg-mem-nhds-zero E hU)))
 
-    pub smul-mem_mono :
-        ⦃sc𝕝 : SMulCommClass 𝕝 𝕜 E⦄ {s : Set E} {a : 𝕜} {x : E} (hs : Balanced 𝕝 s) {b : 𝕝}
-        (ha : a • x ∈ s) (hba : ‖ b ‖ ≤ ‖ a ‖)
-        → b • x ∈ s
-    smul-mem_mono {a} {x} hs {b} ha hba =
-        or_elim (eq-or-ne a 𝟘)
-          (λ h.
-            let ha' = rw h at ha in
-            let hba' = rw h at hba in
-            simp (simp (the (norm-zero {E = 𝕜}), norm-le-zero_iff {E = 𝕝} {a = _}) at hba',
-                zero-smul _)
-              (simp (zero-smul 𝕜 {A = E} _) at ha'))
-          λ ha₀.
-            rw
-              (← let a' : (a ⁻¹ • b) • a • x ≡ b • x = rw (smul_comm {M = 𝕝} {N = 𝕜} {α = E},
-                  smul_assoc {α = E} {M = 𝕜} {N = 𝕝}, smul-inv-smul₀ ha₀ (b • x)) in
-                a')
-              (smul-mem hs
-                (rw (norm-smul {α = 𝕜} {β = 𝕝}, norm-inv {α = 𝕜}, ← div-eq-inv-mul _)
-                  (div-le-one_of_le₀ hba (norm_nonneg a)))
-                ha)
+  pub is_von_n_bounded-neg {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+      ⦃gE : AddGroup E⦄ ⦃tE : TopologicalSpace E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
+      ⦃act𝕜E : DistribMulAction 𝕜 E⦄ {s : Set E}
+      → IsVonNBounded 𝕜 (- s) ↔ IsVonNBounded 𝕜 s
+  is_von_n_bounded-neg {s} = (λ h. rw (neg-neg s) at (IsVonNBounded.neg h), IsVonNBounded.neg)
 
-pub mod Absorbent where
-  -- Every neighborhood of the origin is absorbent.
-  pub nhds-zero {ℓ κ} :
+  pub mod IsVonNBounded where
+    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+      mod _ ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃gE : AddGroup E⦄ ⦃tE : TopologicalSpace E⦄
+          ⦃tagE : IsTopologicalAddGroup E⦄ ⦃act𝕜E : DistribMulAction 𝕜 E⦄ {s : Set E} where
+        pub of_neg : IsVonNBounded 𝕜 (- s) → IsVonNBounded 𝕜 s
+        of_neg h = is_von_n_bounded-neg.0 h
+
+        pub sub :
+            {t : Set E} (hs : IsVonNBounded 𝕜 s) (ht : IsVonNBounded 𝕜 t) → IsVonNBounded 𝕜 (s - t)
+        sub {t} hs ht = rw (sub-eq-add-neg s t) (add hs (neg ht))
+
+      -- If a topology `t'` is coarser than `t`, then any set `s` that is bounded with respect to
+      -- `t` is bounded with respect to `t'`.
+      pub of_TopologicalSpace-le :
+          ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+          {t t' : TopologicalSpace E} (h : t ≤ t') {s : Set E} (hs : IsVonNBounded 𝕜 ⦃tE = t⦄ s)
+          → IsVonNBounded 𝕜 ⦃tE = t'⦄ s
+      unfolding ◌≤ᵖ◌
+      of_TopologicalSpace-le {t} h hs =
+          fold ⦃tE = _⦄ λ V hV. «unfold» ⦃tE = _⦄ hs V ((le_iff_nhds t _).0 h 𝟘 ⬝ V ⬝ hV)
+
+      mod _ ⦃r𝕜 : NormedDivisionRing 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+          ⦃tE : TopologicalSpace E⦄ {S : Set E} where
+        pub iff_Tendsto-small_sets-nhds :
+            IsVonNBounded 𝕜 S ↔ Tendsto (λ (x : 𝕜). x • S) (𝓝 𝟘) (Filter.small_sets (𝓝 𝟘))
+        unfolding IsVonNBoundedᵖ
+        iff_Tendsto-small_sets-nhds = simp Tendsto.small_sets_iff (
+            dec_iff (
+              enc_iff {P = (a : Set E) → El (a ∈ᵖ 𝓝 𝟘) → Absorbs 𝕜 a S}
+                {Q = (t : Set E) → El (t ∈ᵖ 𝓝 𝟘) → ∀ᶠ (𝓝 𝟘) λ (x : 𝕜). x • S ⊆ᵖ t}
+                (forall₂_congr λ _ hV.
+                  simp (Absorbs.iff_Eventually-nhds-zero (mem_of_mem-nhds hV),
+                      MapsTo.iff_image-subsetᵖ)
+                    Iff.rfl)))
+
+        pub Tendsto-small_sets-nhds :
+            IsVonNBounded 𝕜 S → Tendsto (λ (x : 𝕜). x • S) (𝓝 𝟘) (Filter.small_sets (𝓝 𝟘))
+        Tendsto-small_sets-nhds h = grind iff_Tendsto-small_sets-nhds
+
+        pub iff_absorbing-le : IsVonNBounded 𝕜 S ↔ Filter.absorbing 𝕜 S ≤ 𝓝 𝟘
+        unfolding Absorbsᵖ IsVonNBoundedᵖ Filter.absorbing Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        iff_absorbing-le = Iff.rfl
+
+    pub pi_iff {ℓ κ μ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : ι → Type μ}
+        ⦃cE : (a : ι) → Coded (E a)⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄ ⦃gE : (i : ι) → AddCommGroup (E i)⦄
+        ⦃mod𝕜E : (i : ι) → Module 𝕜 (E i)⦄ ⦃tE : (i : ι) → TopologicalSpace (E i)⦄
+        {S : Set ((i : ι) → E i)}
+        → IsVonNBounded 𝕜 S ↔ ((i : ι) → IsVonNBounded 𝕜 (Function.eval i '' S))
+    unfolding Filter.pi
+    pi_iff {𝕜} {ι} {E} {S} = simp iff_Tendsto-small_sets-nhds (
+        rw (nhds-pi, Filter.small_sets-i_inf)
+          (simp Filter.small_sets-comap-eq-comap-image (
+            simp Tendsto.i_inf (
+              simp Tendsto.comap_iff (
+                simp (λ (i : ι) (x : 𝕜). Set.image-image (Function.eval i) (x •◌) S)
+                  (simp
+                    (λ (i : ι) (x : 𝕜). Set.image-image (λ (y : E i). x • y) (Function.eval i) S)
+                    Iff.rfl))))))
+
+    -- A continuous linear image of a bounded set is bounded.
+    pub image {ℓ κ μ ν} :
+        {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ {𝕜₁ : Type μ} ⦃c𝕜₁ : Coded 𝕜₁⦄
+        {𝕜₂ : Type ν} ⦃c𝕜₂ : Coded 𝕜₂⦄ ⦃r𝕜₁ : NormedDivisionRing 𝕜₁⦄ ⦃r𝕜₂ : NormedDivisionRing 𝕜₂⦄
+        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜₁E : Module 𝕜₁ E⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄
+        ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ {σ : 𝕜₁ →+* 𝕜₂}
+        ⦃rhsσ : RingHomSurjective σ⦄ ⦃rhiσ : RingHomIsometric σ⦄ {s : Set E}
+        (hs : IsVonNBounded 𝕜₁ s) (f : E →SL⟨ σ ⟩ F)
+        → IsVonNBounded 𝕜₂ (⟦ f ⟧ '' s)
+    image {σ} hs f =
+        let this : Filter.map ⟦ σ ⟧ (𝓝 𝟘) ≡ 𝓝 𝟘 =
+          rw (IsEmbedding.map-nhds-eq (Isometry.is_embedding (RingHom.isometry σ)),
+            Surjective.range-eq (RingHom.surjective σ), nhds_within-univ, map-zero) in
+        let hf₀ = Continuous.tendsto' (ContinuousLinearMap.continuous f) 𝟘 𝟘 (map-zero f) in
+        simp (iff_Tendsto-small_sets-nhds, ← this, Tendsto.map'_iff)
+          (simp (image-smul-Setₛₗ {σ = ⟦ σ ⟧}) at
+            (Tendsto.comp (Tendsto.image-small_sets hf₀) (simp iff_Tendsto-small_sets-nhds at hs)))
+
+    mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ where
+      pub smul-Tendsto-zero :
+          ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+          {S : Set E} {ε : ι → 𝕜} {x : ι → E} {l : Filter ι} (hS : IsVonNBounded 𝕜 S)
+          (hxS : ∀ᶠ l λ n. x n ∈ᵖ S) (hε : Tendsto ε l (𝓝 𝟘))
+          → Tendsto (ε • x) l (𝓝 𝟘)
+      smul-Tendsto-zero hS hxS hε =
+          Tendsto.of_small_sets (Tendsto.comp (Tendsto-small_sets-nhds hS) hε)
+            (Eventually.mono hxS λ n. Set.smul-mem-smul-Set {α = 𝕜})
+
+      mod _ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
+          ⦃tE : TopologicalSpace E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {ε : ι → 𝕜} {l : Filter ι}
+          ⦃nel : NeBot l⦄ where
+        pub of_smul-Tendsto-zero :
+            (hε : ∀ᶠ l λ n. ε n ≢ᵖ 𝟘) {S : Set E}
+            (H : (x : ι → E) → ((n : ι) → x n ∈ S) → Tendsto (ε • x) l (𝓝 𝟘))
+            → IsVonNBounded 𝕜 S
+        unfolding ◌≤ᵖ◌
+        of_smul-Tendsto-zero hε {S} H =
+            (Filter.HasBasis.IsVonNBounded-iff (nhds-basis-Balanced 𝕜 E)).1 λ V hV.
+              suppose_not λ hVS.
+                obtain (Eventually.choice (Eventually.mono hε (g V (hV ⬝₁) hVS))) λ x hx.
+                  Frequently.false l (
+                    Eventually.frequently (
+                      Eventually.mono
+                        (Eventually.and hx (
+                          Tendsto.eventually (H (λ n. (x n).0) λ n. (x n).1)
+                            (Eventually.mem-Set.1 (hV ⬝₀))))
+                        λ n h. absurd (out_not (h ⬝₀) (h ⬝₁))))
+          where
+            g : (V : Set E)
+                → Balanced 𝕜 V
+                → ¬ Absorbs 𝕜 V S
+                → (n : ι) → El (ε n ≢ᵖ 𝟘)
+                → El (∃ᵖ λ (y : ↥ S). ¬ᵖ (ε n • y.0 ∈ᵖ V))
+            g V hb hVS n hn = suppose_not λ hno. hVS (Absorbs.iff_norm.1 (
+                  ∣ (‖ (ε n) ⁻¹ ‖,
+                    λ c hc. dec (
+                      Set.Subset.fold λ x hx.
+                        Set.Subset.unfold (Balanced.smul_mono {𝕜 = 𝕜} hb hc) x (
+                          (Set.mem-inv-smul-Set_iff₀ {a = ε n} (dec hn) V x).1
+                            (Classical.by_contradiction λ h. hno (in_ex ⟮ x ， hx ⟯ (enc h)))))) ∣₁))
+
+        -- Given any sequence `ε` of scalars which tends to `𝓝≠ 𝟘`, we have that a set `S` is
+        -- bounded if and only if for any sequence `x : ℕ → ↥ S`, `ε • x` tends to 0. This actually
+        -- works for any indexing type `ι`, but in the special case `ι ≡ ℕ` we get the important
+        -- fact that convergent sequences fully characterize bounded sets.
+        pub iff_smul-Tendsto-zero : (hε : Tendsto ε l (𝓝≠ 𝟘)) {S : Set E}
+            → IsVonNBounded 𝕜 S ↔ ((x : ι → E) → ((n : ι) → x n ∈ S) → Tendsto (ε • x) l (𝓝 𝟘))
+        unfolding Eventuallyᵖ Filter.map Set Set.singleton Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        iff_smul-Tendsto-zero hε =
+            (λ hS x hxS.
+                smul-Tendsto-zero {ε = ε} {x = x} {l = l} hS
+                  (Eventually.of_forall {f = l} (out_all (enc hxS)))
+                  (le_trans {a = Filter.map ε l} {b = 𝓝≠ 𝟘} {c = 𝓝 𝟘} hε
+                    (nhds_within-le-nhds {α = 𝕜} {a = 𝟘} {s = ｛ 𝟘 ｝ˢ ᶜ})),
+              of_smul-Tendsto-zero
+                (hε ⬝ ｛ 𝟘 ｝ˢ ᶜ ⬝ self_mem-nhds_within {α = 𝕜} {a = 𝟘} {s = ｛ 𝟘 ｝ˢ ᶜ}))
+
+    mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
+      -- If a set is von Neumann bounded with respect to a smaller field,
+      -- then it is also von Neumann bounded with respect to a larger field.
+      -- See also `Bornology.IsVonNBounded.restrict_scalars` below.
+      pub extend_scalars {κ μ} :
+          ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄
+          ⦃mod𝕜E : Module 𝕜 E⦄ (𝕝 : Type μ) ⦃c𝕝 : Coded 𝕝⦄ ⦃f𝕝 : NontriviallyNormedField 𝕝⦄
+          ⦃alg𝕜𝕝 : NormedAlgebra 𝕜 𝕝⦄ ⦃mod𝕝E : Module 𝕝 E⦄ ⦃tE : TopologicalSpace E⦄
+          ⦃csm𝕝E : ContinuousSMul 𝕝 E⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕝 E⦄ {s : Set E}
+          (h : IsVonNBounded 𝕜 s)
+          → IsVonNBounded 𝕝 s
+      unfolding Set Set.singleton ◌∈ᵖ◌
+      extend_scalars {E} 𝕝 h =
+          obtain
+            (simp (Tendsto.nhds_within_iff, ∥∥₁_congr) at
+              (Filter.exists_seq-Tendsto (𝓝≠ 𝟘 {α = 𝕜})))
+            λ ε (hε, hε₀).
+              of_smul-Tendsto-zero {ε = λ x. ε x • 𝟙} {l = at_top}
+                (simp
+                  (smul-eq-zeroᵖ {R = 𝕜} {r = _}, one-ne-zeroᵖ {α = 𝕝} ⦃h = NeZero.one⦄, or-false)
+                  hε₀)
+                λ x hx.
+                  let this = smul-Tendsto-zero h (Eventually.of_forall hx) hε in
+                  simp (smul-one-smul {α = E} {M = 𝕜}) this
+
+      mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄
+          ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ where
+        -- The closure of a bounded set is bounded.
+        pub closure :
+            ⦃t1E : T1Space E⦄ ⦃regE : RegularSpace E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄ {a : Set E}
+            (ha : IsVonNBounded 𝕜 a)
+            → IsVonNBounded 𝕜 (Root.closure a)
+        unfolding Absorbsᵖ Eventuallyᵖ
+        closure {a} ha = fold λ V hV.
+            obtain (exists_mem-nhds-IsClosed-subset hV) λ W (hW₁, (hW₂, hW₃)).
+              Filter.mp_mem (Bornology.IsVonNBounded.unfold ha W hW₁) (
+                Filter.univ-mem' λ b.
+                  unfold Set ◌∈ᵖ◌ in
+                  in_all λ ha'. le_imp_le_of_le_of_le (closure_mono ha') (le_refl _) (
+                    rw (closure-smul₀ b W) (
+                      le_imp_le_of_le_of_le
+                        (Set.smul-Set_mono {a = b} (closure-subset_iff_IsClosed.1 hW₂)) (le_refl _)
+                        (le_imp_le_of_le_of_le (Set.smul-Set_mono {a = b} hW₃) (le_refl _)
+                          (le_refl _)))))
+
+        -- Singletons are bounded.
+        pub singleton : ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ (x : E) → IsVonNBounded 𝕜 ｛ x ｝ˢ
+        singleton x = fold λ V hV. Absorbent.absorbs (Absorbent.nhds-zero hV)
+
+  pub is_von_n_bounded-insert {ℓ κ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
       ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {A : Set E} (hA : A ∈ 𝓝 (𝟘 {α = E}))
-      → Absorbent 𝕜 A
-  unfolding Eventuallyᵖ Filter.map Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  nhds-zero {𝕜} hA =
-      iff_inv-smul.1
-        λ x. Tendsto.zero-smul-const {l = cobounded 𝕜} (Tendsto.inv₀-cobounded {α = 𝕜}) x ⬝ _ ⬝ hA
+      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ (x : E) {s : Set E}
+      → IsVonNBounded 𝕜 (insert x s) ↔ IsVonNBounded 𝕜 s
+  is_von_n_bounded-insert x {s} =
+      let e : insert x s ≡ ｛ x ｝ˢ ∪ s =
+        unfold Set Set.insert Set.singleton Set.union ◌∈ᵖ◌ in refl in
+      rw e (λ h. (is_von_n_bounded-union.0 h).1,
+        λ h. is_von_n_bounded-union.1 (IsVonNBounded.singleton x, h))
 
-pub mod Balanced where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    mod _ ⦃r𝕜 : NormedDivisionRing 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {s : Set E} where
-      pub subset-smul : {a : 𝕜} (hs : Balanced 𝕜 s) (ha : 𝟙 ≤ ‖ a ‖) → s ⊆ a • s
-      subset-smul {a} hs ha = rw (one-smul 𝕜 s) at (smul_mono {b = a} hs ha')
-        where
-          ha' : ‖ 𝟙 {α = 𝕜} ‖ ≤ ‖ a ‖
-          ha' = rw norm-one ha
+  pub mod IsVonNBounded where
+    pub insert {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ (x : E) {s : Set E}
+        → IsVonNBounded 𝕜 s
+        → IsVonNBounded 𝕜 (Root.insert x s)
+    insert x h = (is_von_n_bounded-insert x).1 h
 
-      pub smul_congr : {a b : 𝕜} (hs : Balanced 𝕜 s) (h : ‖ a ‖ ≡ ‖ b ‖) → a • s ≡ b • s
-      smul_congr hs h =
-          le_antisymm (smul_mono {𝕜 = 𝕜} hs (le_of_eq h)) (smul_mono {𝕜 = 𝕜} hs (ge_of_eq h))
+pub mod Set where
+  pub mod Finite where
+    -- Finite sets are bounded.
+    pub is_von_n_bounded {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {s : Set E} (hs : Finite s)
+        → Bornology.IsVonNBounded 𝕜 s
+    is_von_n_bounded hs =
+        Bornology.IsVonNBounded.fold λ V hV. Absorbent.Absorbs-Finite (Absorbent.nhds-zero hV) hs
 
-      pub smul-eq : {a : 𝕜} (hs : Balanced 𝕜 s) (ha : ‖ a ‖ ≡ 𝟙) → a • s ≡ s
-      smul-eq {a} hs ha = le_antisymm («unfold» hs a (le_of_eq ha)) (subset-smul hs (ge_of_eq ha))
+pub mod Bornology where
+  pub mod IsVonNBounded where
+    pub vadd {ℓ κ} :
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃caE : ContinuousAdd E⦄ {s : Set E} (hs : IsVonNBounded 𝕜 s)
+        (x : E)
+        → IsVonNBounded 𝕜 (x +ᵥ s)
+    vadd {𝕜} {s} hs x =
+        let h : IsVonNBounded 𝕜 (｛ x ｝ˢ + s) = add (singleton x) hs in rw (← Set.singleton-vadd) h
 
-      -- A balanced set absorbs itself.
-      pub Absorbs-self : (hs : Balanced 𝕜 s) → Absorbs 𝕜 s s
-      Absorbs-self hs = Absorbs.of_norm (∣ (𝟙, λ c. subset-smul hs) ∣₁)
+  pub is_von_n_bounded-vadd {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃caE : ContinuousAdd E⦄ {s : Set E} (x : E)
+      → IsVonNBounded 𝕜 (x +ᵥ s) ↔ IsVonNBounded 𝕜 s
+  is_von_n_bounded-vadd {𝕜} {s} x =
+      (λ h. let k = IsVonNBounded.vadd h (- x) in subst (IsVonNBounded 𝕜) (neg-vadd-vadd x s) k,
+        λ h. IsVonNBounded.vadd h x)
 
-    mod _ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-      pub smul-mem_iff : {s : Set E} {x : E} {a b : 𝕜} (hs : Balanced 𝕜 s) (h : ‖ a ‖ ≡ ‖ b ‖)
-          → a • x ∈ s ↔ b • x ∈ s
-      smul-mem_iff hs h = (λ m. smul-mem_mono {𝕜 = 𝕜} hs m (ge_of_eq h),
-          λ m. smul-mem_mono {𝕜 = 𝕜} hs m (le_of_eq h))
+  pub mod IsVonNBounded where
+    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃caE : ContinuousAdd E⦄ where
+      pub of_add_right :
+          {s t : Set E} (hst : IsVonNBounded 𝕜 (s + t)) (hs : Set.Nonempty s) → IsVonNBounded 𝕜 t
+      of_add_right hst hs =
+          obtain (Set.Nonempty.unfold hs)
+            λ x hx. (is_von_n_bounded-vadd x).0 (subset (Set.image-subset-image2_right hx) hst)
 
-      -- The union of `｛ 𝟘 ｝` with the interior of a balanced set is balanced.
-      pub zero-insert-interior :
-          ⦃tE : TopologicalSpace E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {A : Set E} (hA : Balanced 𝕜 A)
-          → Balanced 𝕜 (insert (𝟘 {α = E}) (Root.interior A))
-      unfolding Set Set.insert Set.singleton Set.union ◌∈ᵖ◌
-      zero-insert-interior hA = fold λ a ha.
-          or_elim (eq-or-ne a 𝟘)
-            (λ h.
-              rw
-                (h, Set.zero-smul-Set {α = 𝕜} (Set.Nonempty.fold (∣ (𝟘, dec (in_left in_refl)) ∣₁)))
-                Set.subset-union_left)
-            λ h.
-              rw (Set.image-insert-eq, smul-zero a)
-                (Set.insert-subset-insert (MapsTo.image-subset (
-                    IsOpenMap.MapsTo-interior (IsOpenMap.smul₀ h)
-                      (MapsTo.fold λ _. smul-mem hA ha))))
+      pub of_add_left :
+          {s t : Set E} (hst : IsVonNBounded 𝕜 (s + t)) (ht : Set.Nonempty t) → IsVonNBounded 𝕜 s
+      of_add_left hst ht = of_add_right (rw (add_comm {G = Set E}) at hst) ht
 
-      -- The interior of a balanced set is balanced if it contains the origin.
-      pub interior :
-          ⦃tE : TopologicalSpace E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {A : Set E} (hA : Balanced 𝕜 A)
-          (h : 𝟘 {α = E} ∈ Root.interior A)
-          → Balanced 𝕜 (Root.interior A)
-      interior hA h = rw (← Set.insert-eq_self.1 h) (zero-insert-interior hA)
+      pub add_of_Nonempty : {s t : Set E} (hs : Set.Nonempty s) (ht : Set.Nonempty t)
+          → IsVonNBounded 𝕜 (s + t) ↔ IsVonNBounded 𝕜 s × IsVonNBounded 𝕜 t
+      add_of_Nonempty hs ht = (λ h. (of_add_left h ht, of_add_right h hs), λ (a, b). add a b)
 
-    pub convex_hull :
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        ⦃o𝕜 : PartialOrder 𝕜⦄ {s : Set E} (hs : Balanced 𝕜 s)
-        → Balanced 𝕜 (⟦ Root.convex_hull 𝕜 {E = E} ⟧ s)
-    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    convex_hull {s} hs =
-        let t : Convex 𝕜 (
-            set_of λ (x : E). ∀ᵖ λ (b : 𝕜).
-              ‖ b ‖ ≤ᵖ 𝟙 →ᵖ b • x ∈ᵖ ⟦ mathlib.Analysis.Convex.Hull.convex_hull 𝕜 {E = E} ⟧ s) =
-          Convex.fold λ y hy. StarConvex.fold λ z hz p q hp hq hpq. dec (
-            in_all₂ λ b hb.
-              rw (smul-add {M = 𝕜} {A = E} _, ← smul_comm p b y, ← smul_comm q b z)
-                (StarConvex.unfold
-                  (Convex.unfold (Convex.convex_hull 𝕜 s) (b • y) (dec (hy ⬝ b ⬝ hb))) (b • z)
-                  (dec (hz ⬝ b ⬝ hb)) p q hp hq hpq)) in
-        iff_smul-mem.1 λ a ha x hx. dec (
-          Set.Subset.unfold
-            (convex_hull-min
-              (dec (
-                Set.Subset.fold λ y hy. dec (
-                  in_all₂ λ b hb.
-                    Set.Subset.unfold (subset-convex_hull 𝕜 s) _
-                      (iff_smul-mem.0 hs b (dec hb) y hy))))
-              t)
-            x hx
-          ⬝ a
-          ⬝ ha)
+  pub is_von_n_bounded-add {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃caE : ContinuousAdd E⦄ {s t : Set E}
+      → IsVonNBounded 𝕜 (s + t) ↔ s ≡ ∅ ∨₁ t ≡ ∅ ∨₁ IsVonNBounded 𝕜 s × IsVonNBounded 𝕜 t
+  is_von_n_bounded-add {s} {t} =
+      or_elim (Set.eq-empty-or-Nonempty s)
+        (λ h. rw h (simp (Set.empty-add, IsVonNBounded.empty, logic) tt))
+        λ hs.
+          or_elim (Set.eq-empty-or-Nonempty t)
+            (λ h. rw h (simp (Set.add-empty, IsVonNBounded.empty, logic) tt))
+            λ ht.
+              simp (IsVonNBounded.add_of_Nonempty hs ht, ↔-false (Set.Nonempty.ne-empty hs),
+                  ↔-false (Set.Nonempty.ne-empty ht), false-∨, logic)
+                tt
 
-pub mod Absorbent where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ where
-    pub eq-univ_of_SMulMemClass {μ} :
-        {S : Type μ} ⦃cS : Coded S⦄ ⦃slSE : SetLike S E⦄ ⦃smmS : SMulMemClass S 𝕜 E⦄ {V : S}
-        (hV : Absorbent 𝕜 ⟦ V ⟧ˢ⟨ slSE ⟩)
-        → ⟦ V ⟧ˢ⟨ slSE ⟩ ≡ Set.univ
-    unfolding Set Set.singleton ◌∈ᵖ◌
-    eq-univ_of_SMulMemClass hV = Set.eq-univ_iff_forall.1 λ x.
-        obtain
-          (Eventually.exists
-            (Eventually.and (iff_Eventually-nhds_ne-zero.0 hV x) Eventually.mem-nhds_within))
-          λ c h.
-            rw (← inv-smul-smul₀ {a = c} (dec (h ⬝₁)) x)
-              (dec (SMulMemClass.smul-mem (c ⁻¹) (dec (h ⬝₀))))
+  pub mod IsVonNBounded where
+    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ where
+      pub add_self :
+          ⦃caE : ContinuousAdd E⦄ {s : Set E} → IsVonNBounded 𝕜 (s + s) ↔ IsVonNBounded 𝕜 s
+      add_self {s} =
+          or_elim (Set.eq-empty-or-Nonempty s) (λ e. rw (e, Set.add-empty) Iff.rfl)
+            λ hs. Iff.trans (add_of_Nonempty hs hs) (λ p. p.0, λ p. (p, p))
 
-    pub Submodule-eq-top : {V : Submodule 𝕜 E} (hV : Absorbent 𝕜 ⟦ V ⟧) → V ≡ ⊤
-    unfolding Set.Subsetᵖ SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-    Submodule-eq-top {V} hV =
-        (StrictMono.apply_eq-top_iff (StrictMono.fold λ _ _ a. a)).0
-          (eq-univ_of_SMulMemClass {V = V} hV)
+      pub of_sub_left :
+          ⦃caE : ContinuousAdd E⦄ {s t : Set E} (hst : IsVonNBounded 𝕜 (s - t))
+          (ht : Set.Nonempty t)
+          → IsVonNBounded 𝕜 s
+      of_sub_left {s} {t} hst ht =
+          of_add_left (rw (sub-eq-add-neg s t) at hst) (Set.Nonempty.neg ht)
 
-    pub subset-range_iff_Surjective {μ ν} :
-        {F : Type μ} ⦃cF : Coded F⦄ {𝕜₂ : Type ν} ⦃c𝕜₂ : Coded 𝕜₂⦄ ⦃s𝕜₂ : Semiring 𝕜₂⦄
-        ⦃gF : AddCommGroup F⦄ ⦃mod𝕜₂F : Module 𝕜₂ F⦄ {σ : 𝕜₂ →+* 𝕜} ⦃rhsσ : RingHomSurjective σ⦄
-        {f : F →ₛₗ⟨ σ ⟩ E} {s : Set E} (hs_abs : Absorbent 𝕜 s)
-        → s ⊆ ⟦ LinearMap.range f ⟧ ↔ Surjective ⟦ f ⟧
-    unfolding LinearMap.range Set.Subsetᵖ Set.Unwrapᵖ Set.range SetLike.coe Submodule.copy ∀ᵖ ∃ᵖ
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    subset-range_iff_Surjective hs_abs =
-        (λ hs. LinearMap.range-eq-top.0 (Submodule-eq-top (mono hs_abs hs)),
-          λ h. in_all₂ λ a _. enc (Surjective.unfold h a))
+      pub of_sub_right :
+          ⦃tagE : IsTopologicalAddGroup E⦄ {s t : Set E} (hst : IsVonNBounded 𝕜 (s - t))
+          (hs : Set.Nonempty s)
+          → IsVonNBounded 𝕜 t
+      of_sub_right {s} {t} hst hs = of_neg (of_add_right (rw (sub-eq-add-neg s t) at hst) hs)
 
-pub mod Balanced where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃modE : Module ℝ E⦄ {s : Set E} where
-    pub iff_neg-mem : (hs : Convex ℝ s) → Balanced ℝ s ↔ ((x : E) → x ∈ s → - x ∈ s)
-    unfolding norm
-    iff_neg-mem hs = (λ h x. (neg-mem_iff h {x = x}).1,
-        λ h. fold λ a ha.
-          (Set.smul-Set-subset_iff {0, ℓ} ⦃cα = Real.coded⦄ ⦃cβ = cE⦄
-              ⦃smulαβ = SMulZeroClass-to_smul⦄).1
-            λ x hx.
-              rw (by_field {s = a} {t = - ((𝟙 - a) / # 2) + (a - - 𝟙) / # 2} (reify terms) tt,
-                  add-smul ⦃modRM = modE⦄ _, neg-smul ⦃modRM = modE⦄ _,
-                  ← smul-neg {M = ℝ} {A = E} _)
-                (StarConvex.unfold (Convex.unfold hs (- x) (h x hx)) x hx ((𝟙 - a) / # 2)
-                  ((a - - 𝟙) / # 2)
-                  (div_nonneg (sub_nonneg_of_le (simp (abs-le {G = ℝ} {a = _}) at ha).1)
-                    (zero-le-two {α = ℝ}))
-                  (div_nonneg (sub_nonneg_of_le (simp (abs-le {G = ℝ} {a = _}) at ha).0)
-                    (zero-le-two {α = ℝ}))
-                  (by_field (reify terms) tt)))
+      pub sub_of_Nonempty :
+          ⦃tagE : IsTopologicalAddGroup E⦄ {s t : Set E} (hs : Set.Nonempty s) (ht : Set.Nonempty t)
+          → IsVonNBounded 𝕜 (s - t) ↔ IsVonNBounded 𝕜 s × IsVonNBounded 𝕜 t
+      sub_of_Nonempty {s} {t} hs ht = rw (sub-eq-add-neg s t) (
+          Iff.trans (add_of_Nonempty hs (Set.nonempty-neg.1 ht))
+            (Iff.and Iff.rfl is_von_n_bounded-neg))
 
-    pub star_convex : (hs : Balanced ℝ s) → StarConvex ℝ 𝟘 s
-    star_convex hs = StarConvex.zero_iff.1 λ x hx a ha₀ ha₁.
-        Set.mem_of_subset_of_mem («unfold» hs a (rw (Real.norm_of_nonneg ha₀) ha₁))
-          (Set.smul-mem-smul-Set {a = a} hx)
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ where
+    pub is_von_n_bounded-sub : ⦃tagE : IsTopologicalAddGroup E⦄ {s t : Set E}
+        → IsVonNBounded 𝕜 (s - t) ↔ s ≡ ∅ ∨₁ t ≡ ∅ ∨₁ IsVonNBounded 𝕜 s × IsVonNBounded 𝕜 t
+    is_von_n_bounded-sub {s} {t} = rw (sub-eq-add-neg s t) (
+        Iff.trans is_von_n_bounded-add
+          (Iff.or Iff.rfl (Iff.or Set.neg-eq-empty (Iff.and Iff.rfl is_von_n_bounded-neg))))
+
+    -- The union of all bounded sets is the whole space.
+    pub s_union-IsVonNBounded-eq-univ : ⋃₀ (set_of (IsVonNBoundedᵖ 𝕜 {E = E})) ≡ Set.univ
+    unfolding IsVonNBoundedᵖ Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
+    s_union-IsVonNBounded-eq-univ =
+        Set.eq-univ_iff_forall.1
+          λ x. Set.mem-s_union.1 (∣ (｛ x ｝ˢ, (IsVonNBounded.singleton x, Set.mem-singleton x)) ∣₁)
+
+  -- The von Neumann bornology defined by the von Neumann bounded sets.
+  --
+  -- Note that this is not an instance, since it would compete with the metric bornology.
+  abbrev pub von_n_bornology {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
+      → Bornology E
+  von_n_bornology 𝕜 E =
+      of_bounded (set_of (IsVonNBoundedᵖ 𝕜)) (Set.mem-of_pred.1 (IsVonNBounded.empty 𝕜 E))
+        (λ _ hs _ ht. Set.mem-of_pred.1 (IsVonNBounded.subset ht (Set.mem-of_pred.0 hs)))
+        (λ _ hs _ ht.
+          Set.mem-of_pred.1 (IsVonNBounded.union (Set.mem-of_pred.0 hs) (Set.mem-of_pred.0 ht)))
+        λ x. Set.mem-of_pred.1 (IsVonNBounded.singleton x)
+
+  pub mod IsBounded where
+    pub iff_IsVonNBounded {ℓ κ} :
+        (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+        ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {s : Set E}
+        → IsBounded ⦃borα = von_n_bornology 𝕜 E⦄ s ↔ IsVonNBounded 𝕜 s
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+    iff_IsVonNBounded 𝕜 {E} {s} =
+        let h =
+          of_bounded_iff {s = s} (set_of (IsVonNBoundedᵖ 𝕜))
+            {empty_mem = enc (IsVonNBounded.empty 𝕜 E)}
+            {subset_mem = λ a ha b hb. enc (IsVonNBounded.subset {𝕜 = 𝕜} {E = E} hb (dec ha))}
+            {union_mem = λ a ha b hb.
+              enc (IsVonNBounded.union {𝕜 = 𝕜} {E = E} {s₁ = a} {s₂ = b} (dec ha) (dec hb))}
+            {s_union_univ = λ x. enc (IsVonNBounded.singleton {𝕜 = 𝕜} {E = E} x)} in
+        (λ a. dec (h.0 a), λ b. h.1 (enc b))
+
+pub mod TotallyBounded where
+  pub is_von_n_bounded {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃uE : UniformSpace E⦄ ⦃uagE : IsUniformAddGroup E⦄
+      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {s : Set E} (hs : TotallyBounded s)
+      → Bornology.IsVonNBounded 𝕜 s
+  is_von_n_bounded 𝕜 {E} ⦃f𝕜⦄ {s} hs = by_em (∃ λ x. 𝟙 < ‖ x ‖) main λ n.
+      Bornology.IsVonNBounded.of_BoundedSpace
+        ⦃bou𝕜 = BoundedSpace.mk (Metric.IsBounded-iff.1
+            (∣ (𝟙, λ a _ b _. rw (dist-eq-norm a b) (not-lt.0 (not_exists.0 n (a - b)))) ∣₁))⦄
+    where
+      main : ∃ (λ (x : 𝕜). 𝟙 < ‖ x ‖) → Bornology.IsVonNBounded 𝕜 s
+      main h =
+          let instance nf : NontriviallyNormedField 𝕜 = record {
+            to_normed_field = f𝕜;
+            non_trivial' = enc h;
+          } in
+          let hs' = iff_subset-Finite-i_union-nhds-zero.0 hs in
+          let hT : Tendsto (λ (p : E × E). p.0 + p.1) (𝓝 (𝟘, 𝟘)) (𝓝 𝟘) =
+            Continuous.tendsto' continuous-add (𝟘, 𝟘) 𝟘 (zero-add 𝟘) in
+          let hT' = rw nhds-prod-eq at hT in
+          let h' = Filter.HasBasis.prod (nhds-basis-Balanced 𝕜 E) (nhds-basis-Balanced 𝕜 E) in
+          Bornology.IsVonNBounded.fold λ U hU. obtain (Tendsto.basis_left hT' h' U hU) λ i hi.
+            obtain (hs' i.1 (hi.0 ⬝₁ ⬝₀)) λ t ht.
+              Absorbs.mono_right
+                ((Set.Finite.Absorbs-bi_union ht.0).1 λ y _.
+                  Absorbs.mono_left
+                    (Absorbent.vadd-Absorbs (Absorbent.nhds-zero (hi.0 ⬝₀ ⬝₀))
+                      (Balanced.Absorbs-self (hi.0 ⬝₁ ⬝₁)))
+                    (Set.add-subset_iff.1
+                      λ z1 hz1 z2 hz2. MapsTo.unfold hi.1 （ z1 ， z2 ） (Set.mk-mem-prod hz1 hz2)))
+                ht.1
+
+pub mod IsCompact where
+  pub is_von_n_bounded {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {s : Set E} (hs : IsCompact s)
+      → Bornology.IsVonNBounded 𝕜 s
+  is_von_n_bounded 𝕜 {E} hs =
+      TotallyBounded.is_von_n_bounded 𝕜 ⦃uE = IsTopologicalAddGroup.right_uniform_space E⦄
+        ⦃uagE = IsUniformAddGroup.of_AddCommGroup⦄
+        (totally_bounded ⦃uα = IsTopologicalAddGroup.right_uniform_space E⦄ hs)
+
+pub mod Tendsto where
+  pub IsVonNBounded-range {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ {f : ℕ → E} {x : E}
+      (hf : Tendsto f at_top (𝓝 x))
+      → Bornology.IsVonNBounded 𝕜 (Set.range f)
+  IsVonNBounded-range 𝕜 {E} hf =
+      TotallyBounded.is_von_n_bounded 𝕜 ⦃uE = IsTopologicalAddGroup.right_uniform_space E⦄
+        ⦃uagE = IsUniformAddGroup.of_AddCommGroup⦄
+        (CauchySeq.TotallyBounded-range ⦃uα = IsTopologicalAddGroup.right_uniform_space E⦄
+          (cauchy_seq ⦃uα = IsTopologicalAddGroup.right_uniform_space E⦄ hf))
+
+pub mod Bornology where
+  pub mod IsVonNBounded where
+    mod _ {ℓ κ μ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ {E : Type μ}
+        ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃r𝕜' : NormedRing 𝕜'⦄
+        ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ where
+      pub restrict_scalars_of_Nontrivial :
+          ⦃nt𝕜' : Nontrivial 𝕜'⦄ ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
+          ⦃act𝕜'E : MulAction 𝕜' E⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' E⦄ {s : Set E}
+          (h : IsVonNBounded 𝕜' s)
+          → IsVonNBounded 𝕜 s
+      restrict_scalars_of_Nontrivial h = fold λ V hV. Absorbs.restrict_scalars («unfold» h V hV) (
+          AntilipschitzWith.Tendsto-cobounded {K = ‖ 𝟙 {α = 𝕜'} ‖₊ ⁻¹} (
+            AntilipschitzWith.of_le-mul-nndist λ x y.
+              rw (nndist-eq-nnnorm x y, nndist-eq-nnnorm {E = 𝕜'} _, ← sub-smul {M = 𝕜'} x y 𝟙,
+                  nnnorm-smul {α = 𝕜} {β = 𝕜'} _, ← div-eq-inv-mul {α = ℝ≥0} _,
+                  mul-div_cancel_right₀ _
+                    (nnnorm-ne-zero_iff.1 (one-ne-zero {α = 𝕜'} ⦃h = NeZero.one⦄)))
+                (le_refl ‖ x - y ‖₊)))
+
+      pub restrict_scalars :
+          ⦃zeroE : Zero E⦄ ⦃tE : TopologicalSpace E⦄ ⦃smul𝕜E : SMul 𝕜 E⦄
+          ⦃act𝕜'E : MulActionWithZero 𝕜' E⦄ ⦃st𝕜 : IsScalarTower 𝕜 𝕜' E⦄ {s : Set E}
+          (h : IsVonNBounded 𝕜' s)
+          → IsVonNBounded 𝕜 s
+      restrict_scalars h =
+          or_elim (Subsingleton.or-Nontrivial 𝕜')
+            (λ hs. of_Subsingleton ⦃ssE = MulActionWithZero.subsingleton 𝕜' E ⦃ssM₀ = hs⦄⦄)
+            λ hn. restrict_scalars_of_Nontrivial ⦃nt𝕜' = hn⦄ h
+
+pub mod NormedSpace {ℓ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ where
+  pub IsVonNBounded-of_IsBounded {κ} :
+      {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : SeminormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {s : Set E} (h : Bornology.IsBounded s)
+      → Bornology.IsVonNBounded 𝕜 s
+  IsVonNBounded-of_IsBounded {E} h = obtain (Bornology.IsBounded.subset-ball h 𝟘) λ r hr.
+      (Filter.HasBasis.IsVonNBounded-iff Metric.nhds-basis-ball).1 λ ε hε.
+        Absorbs.mono_right
+          (subst (λ B. Absorbs 𝕜 (B 𝟘 ε) (B 𝟘 r)) (ball-norm_seminorm 𝕜 E)
+            (Seminorm.ball-zero-Absorbs-ball-zero (norm_seminorm 𝕜 E) hε))
+          hr
+
+  mod _ {κ} (E : Type κ) ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃gE : SeminormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ (r : ℝ) where
+    pub IsVonNBounded-ball : Bornology.IsVonNBounded 𝕜 {E = E} (ball 𝟘 r)
+    IsVonNBounded-ball =
+        grind (Up.Bounded.NormedSpace.IsVonNBounded-of_IsBounded, Metric.IsBounded-ball)
+
+    pub IsVonNBounded-closed_ball : Bornology.IsVonNBounded 𝕜 {E = E} (closed_ball 𝟘 r)
+    IsVonNBounded-closed_ball =
+        grind (Up.Bounded.NormedSpace.IsVonNBounded-of_IsBounded, Metric.IsBounded-closed_ball)
+
+  mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+    pub IsVonNBounded-iff : {s : Set E} → Bornology.IsVonNBounded 𝕜 s ↔ Bornology.IsBounded s
+    IsVonNBounded-iff {s} =
+        let instance i = Real.has_mul in
+        (λ h.
+            obtain
+              (Absorbs.exists_pos (
+                Bornology.IsVonNBounded.unfold h (ball 𝟘 𝟙)
+                  (Metric.ball-mem-nhds 𝟘 (zero-lt-one ⦃h = NeZero.char_zero_one⦄))))
+              λ ρ (hρ, hρball). obtain (NormedField.exists_lt-norm 𝕜 ρ) λ a ha.
+                Bornology.IsBounded.subset Metric.IsBounded-ball (
+                  subst (λ x. s ⊆ x 𝟘 (‖ a ‖ * 𝟙)) (ball-norm_seminorm 𝕜 E)
+                    (Eq.mp⁰ (ap (s ⊆ᵖ◌) (Seminorm.smul-ball-zero (norm-pos_iff.0 (lt_trans hρ ha))))
+                      (rw (← ball-norm_seminorm 𝕜 E) at (hρball a (le_of_lt ha))))),
+          IsVonNBounded-of_IsBounded)
+
+    pub IsVonNBounded-iff' :
+        {s : Set E} → Bornology.IsVonNBounded 𝕜 s ↔ ∃ λ (r : ℝ). (x : E) → x ∈ s → ‖ x ‖ ≤ r
+    IsVonNBounded-iff' = Iff.trans IsVonNBounded-iff IsBounded-iff_forall_norm-le
+
+    pub image-IsVonNBounded_iff {μ} : {α : Type μ} ⦃cα : Coded α⦄ {f : α → E} {s : Set α}
+        → Bornology.IsVonNBounded 𝕜 (f '' s) ↔ ∃ λ (r : ℝ). (x : α) → x ∈ s → ‖ f x ‖ ≤ r
+    image-IsVonNBounded_iff =
+        Iff.trans IsVonNBounded-iff' (∃_congr λ r. let F = Set.forall_mem-image in F)
+
+    -- In a normed space, the von Neumann bornology (`Bornology.von_n_bornology`) is equal to the
+    -- metric bornology.
+    pub von_n_bornology-eq : Bornology.von_n_bornology 𝕜 E ≡ gE.to_bornology
+    von_n_bornology-eq =
+        Bornology.ext_iff_IsBounded.1
+          λ s. Iff.trans (Bornology.IsBounded.iff_IsVonNBounded 𝕜) IsVonNBounded-iff
+
+    pub IsBounded-iff_subset-smul-ball :
+        {s : Set E} → Bornology.IsBounded s ↔ ∃ λ (a : 𝕜). s ⊆ a • ball 𝟘 𝟙
+    unfolding ContinuousLinearMap.id DFunLike.coe
+    IsBounded-iff_subset-smul-ball =
+        (λ h.
+            obtain
+              (Absorbs.exists_pos (
+                Bornology.IsVonNBounded.unfold ((IsVonNBounded-iff).1 h) (ball 𝟘 𝟙)
+                  (Metric.ball-mem-nhds 𝟘 (zero-lt-one ⦃h = NeZero.char_zero_one⦄))))
+              λ ρ hh.
+                obtain (NormedField.exists_lt-norm 𝕜 ρ) λ a ha. ∣ (a, hh.1 a (le_of_lt ha)) ∣₁,
+          λ e. obtain e λ a ha. (IsVonNBounded-iff).0 (
+            Bornology.IsVonNBounded.subset ha (
+              Bornology.IsVonNBounded.image {σ = RingHom.id 𝕜} (IsVonNBounded-ball E 𝟙) (◌•◌ a 𝟙))))
+
+    pub IsBounded-iff_subset-smul-closed_ball :
+        {s : Set E} → Bornology.IsBounded s ↔ ∃ λ (a : 𝕜). s ⊆ a • closed_ball 𝟘 𝟙
+    unfolding ContinuousLinearMap.id DFunLike.coe
+    IsBounded-iff_subset-smul-closed_ball =
+        (λ h. obtain ((IsBounded-iff_subset-smul-ball).0 h) λ a ha.
+            ∣ (a, le_trans ha (Set.smul-Set_mono {α = 𝕜} Metric.ball-subset-closed_ball)) ∣₁,
+          λ e. obtain e λ a ha. (IsVonNBounded-iff).0 (
+            Bornology.IsVonNBounded.subset ha (
+              Bornology.IsVonNBounded.image {σ = RingHom.id 𝕜} (IsVonNBounded-closed_ball E 𝟙)
+                (◌•◌ a 𝟙))))
+
+-- A locally convex space is quasi-complete if every closed and von Neumann bounded set is
+-- complete.
+pub record QuasiCompleteSpace {ℓ κ} (𝕜 : Type ℓ) (E : Type κ) ⦃zeroE : Zero E⦄ ⦃uE : UniformSpace E⦄
+    ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ : Type κ where
+  -- A locally convex space is quasi-complete if every closed and von Neumann bounded set is
+  -- complete.
+  pub quasi_complete' : (s : Set E) → Bornology.IsVonNBounded 𝕜 s → IsClosed s → IsComplete s
+
+abbrev pub QuasiCompleteSpaceᵖ {ℓ κ} :
+    (𝕜 : Type ℓ) (E : Type κ) ⦃zeroE : Zero E⦄ ⦃uE : UniformSpace E⦄ ⦃r𝕜 : SeminormedRing 𝕜⦄
+    ⦃smul𝕜E : SMul 𝕜 E⦄
+    → Ω
+QuasiCompleteSpaceᵖ 𝕜 E = ⟪ QuasiCompleteSpace 𝕜 E ⟫
+
+pub mod QuasiCompleteSpace where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} {E : Type κ} ⦃zeroE : Zero E⦄ ⦃uE : UniformSpace E⦄
+      ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ where
+    instance abbrev pub encodes : Enc (QuasiCompleteSpace 𝕜 E)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (QuasiCompleteSpace 𝕜 E)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        (quasi_complete : (s : Set E) → Bornology.IsVonNBounded 𝕜 s → IsClosed s → IsComplete s)
+        → QuasiCompleteSpace 𝕜 E
+    mk quasi_complete = record { quasi_complete' = quasi_complete }
+
+  pub quasi_complete {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃zeroE : Zero E⦄ ⦃uE : UniformSpace E⦄
+      ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃i : QuasiCompleteSpace 𝕜 E⦄ {s : Set E}
+      → Bornology.IsVonNBounded 𝕜 s
+      → IsClosed s
+      → IsComplete s
+  quasi_complete ⦃i⦄ {s} h₁ h₂ = i.quasi_complete' s h₁ h₂
+
+pub from QuasiCompleteSpace use
+    encodes as QuasiCompleteSpace-encodes, mere as QuasiCompleteSpace-mere
+
+-- A complete space is quasi-complete with respect to any scalar ring.
+instance pub quasi_complete_space_of_complete_space {ℓ κ} :
+    {𝕜 : Type ℓ} {E : Type κ} ⦃cE : Coded E⦄ ⦃zeroE : Zero E⦄ ⦃uE : UniformSpace E⦄
+    ⦃r𝕜 : SeminormedRing 𝕜⦄ ⦃smul𝕜E : SMul 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
+    → QuasiCompleteSpace 𝕜 E
+quasi_complete_space_of_complete_space {E} = QuasiCompleteSpace.mk (dec
+      (in_all λ s. in_all λ _. in_all λ hc. enc (IsClosed.is_complete (dec {P = IsClosed s} hc))))
+
+pub mod IsCompact where
+  -- [Bourbaki, *Topological Vector Spaces*, III §1.6][bourbaki1987]
+  pub closure_of_TotallyBounded-quasi_complete {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄
+      ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃uE : UniformSpace E⦄ ⦃uagE : IsUniformAddGroup E⦄
+      ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄ ⦃qc𝕜E : QuasiCompleteSpace 𝕜 E⦄ {s : Set E}
+      (hs : TotallyBounded s)
+      → IsCompact (closure s)
+  closure_of_TotallyBounded-quasi_complete {𝕜} hs =
+      TotallyBounded.IsCompact-of_IsComplete (TotallyBounded.closure hs) (
+        QuasiCompleteSpace.quasi_complete
+          (TotallyBounded.is_von_n_bounded 𝕜 (TotallyBounded.closure hs)) IsClosed.closure)
 
 -- ── rulesets
-pub ruleset simps = (Balanced.univ, Balanced.univᵖ, Balanced.empty, balanced-neg)
+pub ruleset simps = (Bornology.is_von_n_bounded-vadd, Bornology.is_von_n_bounded-neg,
+    Bornology.is_von_n_bounded-union, Bornology.is_von_n_bounded-insert,
+    Bornology.IsVonNBounded.empty, Bornology.IsBounded.iff_IsVonNBounded,
+    Bornology.IsVonNBounded.i_union, Bornology.IsVonNBounded.add_self)

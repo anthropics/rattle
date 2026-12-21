@@ -1,25 +1,25 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test")
+// This dialect gives `T` a `Drop` bound, which the lang item may not have.
 
-errors_test(
-    name = "dialect_test",
-    size = "small",
-    src = "dialect.rt",
-    expected = "dialect.stderr",
-)
+#![dialect(Rust)]
 
-errors_test(
-    name = "family_test",
-    size = "small",
-    src = "family.rt",
-    expected = "family.stderr",
-)
+#[lang = "prelude"]
+mod prelude {}
 
-errors_test(
-    name = "misdeclared_test",
-    size = "small",
-    src = "misdeclared.rt",
-    expected = "misdeclared.stderr",
-)
+#[lang = "drop"]
+trait Drop {
+    fn drop(&mut self);
+}
+
+#[lang = "drop_for_mut"]
+impl<'a, T> Drop for &'a mut T {
+    fn drop(&mut self);
+}
+
+fn take<T>(_value: T) {}
+
+fn pass(reference: &mut u8) {
+    take(reference);
+}

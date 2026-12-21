@@ -1,249 +1,310 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Joining a run of frees.
+-- The counts in `lent.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod Run {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use rewriting_latest
+mod Tally {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.String use String
 use Rattle.heap.crate.goals {𝓁} as goals
-from Rattle.heap.crate.proofs.Calling.Bodies {𝓁} use atomic_host, call, declares, leave
-from Rattle.heap.crate.proofs.Calling.Pages {𝓁} use to_page_owner
-from Rattle.heap.crate.proofs.Calling.Remote {𝓁} use to_page_out
-from Rattle.heap.crate.proofs.Calling.Run {𝓁} use
-    in_run_join, in_run_restart, to_run_free_left, to_run_restart
-from Rattle.heap.crate.proofs.Laws.Links {𝓁} use block_room
-from Rattle.heap.crate.proofs.Laws.Names {𝓁} use one_page
-from Rattle.heap.crate.proofs.Laws.Shares {𝓁} use known_twice, words_name, words_twice
-from Rattle.heap.crate.proofs.Lent.Laws {𝓁} use run_in, run_out, run_parts
-from Rattle.heap.crate.proofs.Page.Chains {𝓁} use chain_push, one_block
-from Rattle.heap.crate.proofs.Page.Laws {𝓁} use permit_block
-from Rattle.heap.crate.proofs.Page.Lease {𝓁} use block_freed
+from Rattle.heap.crate.proofs.Calling.Bodies {𝓁} use call, declares, leave
+from Rattle.heap.crate.proofs.Calling.Calls {𝓁} use to_segment_of
+from Rattle.heap.crate.proofs.Calling.Lent {𝓁} use to_lent_hand_back
+from Rattle.heap.crate.proofs.Calling.Tally {𝓁} use
+    in_lent_count, in_lent_count_all, in_lent_count_unfilled, in_lent_has_unfilled,
+    in_lent_note_gain, in_lent_note_sweep, in_lent_uncount, to_lent_count, to_lent_one_less,
+    to_lent_sum
+from Rattle.heap.crate.proofs.Laws.Links {𝓁} use lending_next, reach
+from Rattle.heap.crate.proofs.Lent.Laws {𝓁} use lending_size, lent_field, lent_in, lent_out, parts
 use Rattle.heap.mir
-from Rattle.heap.specs.Basics use has_pointer
-from Rattle.heap.specs.Layout use IsPage, Page, block_at, page_at
-from Rattle.heap.specs.Lent use RunType, waiting
-from Rattle.heap.specs.Pages use known, page_share, permit
-from Rattle.heap.specs.Remote use chain
-from RattleAssertions.Assertion {𝓁} use ◌-∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists
-from RattleSep.Places.Laws {𝓁} use room_place
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, update
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
+from Rattle.heap.specs.Basics use has_size
+from Rattle.heap.specs.Lent use blanks, header_at, spread
+from Rattle.heap.specs.Queue {𝓁} use IsFirst, queue
 from RattleAssertions.Shares use whole
-from RattleLanguage.Value use Pointer, Value, ptr
+from RattleSpecs.Proofs.SepQuantifiers use there_is
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
+from RattleLanguage.Value use Pointer, ptr
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use a_usize, field_pointer
+from RattleOwnership.Values use a_usize
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_room
-from RattleSep.Statements.Accesses {𝓁} use loading, storing
+from RattleSep.Places.Laws {𝓁} use points_place, points_room
+from RattleSep.Places.Typing use place_non_null
+from RattleSep.Statements.Accesses {𝓁} use loading, loading_from, storing
 from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Effects {𝓁} use addressing_part, in_bounds
 from RattleSep.Statements.Scalars use space_at_least, usize_result
 from RattleSep.Statements.Steps {𝓁} use
-    Invariant, arriving, assigning, branching, computing, joining, returning, rewriting
+    Invariant, assigning, branching, computing, looping, repeating, returning
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assuming, first, forget, itself, mono, same, second, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, applied, itself, mono, same, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
 from RattleSpecs.Proofs.SepQuantifiers use choosing
 from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from native.List use length
 from std.Bool use false, true
-from std.List use [], ◌∷◌
+from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
+abbrev both : List String
+both = [ "segments", "counts" ]
+
+first_link : (p : Pointer) (back : List Pointer)
+    → IsFirst p back
+    → ¬ (p.address ≡ 0)
+    → (rest : List Pointer) × (back ≡ p ∷ rest) × length rest < length back
+first_link _ [] null not_null = absurd (not_null null)
+first_link _ (x ∷ rest) is _ = (rest, ap (λ y. y ∷ rest) (sym is), omega)
+
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  chain_lends : (P : Page) (more : ℕ) (first last : Pointer)
-      → mean (chain P more first last)
-        ⊢ exists λ (z : ℕ × IsPage P).
-          mean (page_share P z.0) ∗ (mean (page_share P z.0) -∗ mean (chain P more first last))
-  chain_lends P more _ _ = for_each λ z. by do
-    from [ "links", "room", "last" ]
-    y ← obtain "last" itself
-    have [ "last" ] [ "permit", "bytes" ] itself
-    it ← obtain "permit" itself
-    exact [ "permit", "links", "room", "bytes" ] (
-        choosing _ (suc y.0, it.0) (
-          mono itself (
-            assuming _ _ _ (
-              by do
-                from [ "kept", "permit" ]
-                have [ "kept" ] [ "links", "room", "bytes" ] itself
-                have [ "permit", "bytes" ] [ "last" ] (choosing _ y (mono (give it) itself))
-                exact [ "links", "room", "last" ] (choosing _ z itself)))))
-
-  waiting_out : (page : Pointer) (count : ℕ) (first last : Pointer)
-      → ¬ (count ≡ 0)
-      → mean (waiting page count first last)
-        ⊢ exists λ (z : (P : Page) × (more : ℕ) × (page ≡ page_at P) × suc more < 64 × (count ≡ more + 1)).
-          mean (known z.0) ∗ mean (chain z.0 z.1 first last)
-  waiting_out _ zero _ _ h = absurd (h refl)
-  waiting_out _ (suc more) _ _ _ = for_each λ z. choosing _ (z.0, more, z.1, z.2, omega) itself
-
-  waiting_in : (P : Page) (more count : ℕ) (page first last : Pointer)
-      → page ≡ page_at P
-      → suc more < 64
-      → suc more ≡ count
-      → mean (known P) ∗ mean (chain P more first last) ⊢ mean (waiting page count first last)
-  waiting_in P more count page first last is few e =
-      choosing _ (P, is, few) itself
-      ⨾ same (mean (waiting page (suc more) first last))
-      ⨾ along (λ n. mean (waiting page n first last)) e
-
-  pub run-restart-by_hand : goals.run-restart
-  run-restart-by_hand = in_run_restart λ B t here τ p next. do
-    declared ← obtain "pre" (run_out p)
-    (page, count, first, last) ← obtain "pre" itself
-    have [ "pre" ] run_parts itself
-    loading _ _ "count" refl itself
-    assigning refl
-    _ ← branching refl λ some_wait. do
-      (P, more, is, few, counted) ← obtain "waiting" (waiting_out page count first last grind)
-      loading _ _ "page" refl itself
-      rewriting_latest refl (ap ptr is)
-      loading _ _ "first" refl itself
-      loading _ _ "last" refl itself
-      rewriting 3 refl (ap a_usize counted)
-      _ ← call (to_run_free_left here refl P more first last omega) [ "waiting" ] "waiting" refl itself
-      storing "count" refl (points_room _ _ _)
-      storing "page" refl (points_room _ _ _)
-      past_copies refl
-      returning refl
-      leave _ run_parts refl (false, refl) refl (run_in p declared (next, 0, first, last))
-    storing "count" refl (points_room _ _ _)
-    storing "page" refl (points_room _ _ _)
-    have [ "waiting" ] [ "waiting" ] forget
-    past_copies refl
+  pub lent-note_gain-by_hand : goals.lent-note_gain
+  lent-note_gain-by_hand = in_lent_note_gain λ B t here τ p first. do
+    it ← obtain "pre" (lent_out p)
+    have [ "pre" ] parts itself
+    n ← obtain "gains" itself
+    loading _ _ "gains" refl itself
+    new ← call (to_lent_sum here refl n 1) [] "_" refl itself
+    storing "gains" refl (points_room _ _ _)
+    have [ "gains" ] [ "gains" ] (there_is (λ k. mean (has_size whole (lent_field p 10) k)) new)
+    all ← call (to_lent_sum here refl new first) [] "_" refl itself
     returning refl
-    leave _ run_parts refl (false, refl) refl (run_in p declared (next, 0, first, last))
+    leave _ parts refl all refl (lent_in p it)
 
-  pub run-join-by_hand : goals.run-join
-  run-join-by_hand = in_run_join λ B t here τ P i p is_small. do
-    let space = space_at_least S.declarations.target
-    let atomics = atomic_host here refl
-    let block = block_at P i
-    have [ "pre" ] [ "known", "block", "pre" ] itself
-    declared ← obtain "pre" (run_out p)
-    (page, count, first, last) ← obtain "pre" itself
-    have [ "pre" ] run_parts itself
-    loading _ _ "count" refl itself
-    past_copies refl
-    assigning refl
-    loading _ _ "page" refl itself
-    past_copies refl
-    assigning refl
-    assigning refl
-    assigning refl
-    assigning refl
-    may_join ← branching refl λ _. do
-      (kept, not_kept) ←
-          call (to_run_restart here refl p (page_at P)) run_parts "run" refl
-            (run_in p declared (page, count, first, last))
-      rewriting_latest refl (ap Value.bool not_kept)
-      past_copies refl
-      returning refl
-      leave _ [ "run", "known", "block" ] refl false refl itself
-    let follows : (page_at P).address ≡ page.address = grind only may_join
-    have [ "known" ] [ "known", "words", "copy" ]
-        (known_twice P ⨾ mono itself (second _ ⨾ words_twice P))
-    have [ "block" ] [ "permit", "bytes" ] itself
-    is_block ← learn [ "permit" ] (permit_block P i)
-    _ ← call (to_page_owner here refl P i) [ "words", "permit" ] "permit" refl itself
-    have [ "permit" ] [ "permit" ] (second _)
+  pub lent-count_unfilled-by_hand : goals.lent-count_unfilled
+  lent-count_unfilled-by_hand = in_lent_count_unfilled λ B t here τ p page_count change. do
+    it ← obtain "pre" (lent_out p)
+    have [ "pre" ] parts itself
     past_copies refl
     assigning refl
     _ ← branching refl λ _. do
-      (kept, not_kept) ←
-          call (to_run_restart here refl p (page_at P)) run_parts "run" refl
-            (run_in p declared (page, count, first, last))
-      rewriting_latest refl (ap Value.bool not_kept)
-      past_copies refl
+      n ← obtain "small" itself
+      loading _ _ "small" refl itself
+      new ← call (to_lent_sum here refl n change) [] "_" refl itself
+      storing "small" refl (points_room _ _ _)
+      have [ "small" ] [ "small" ] (there_is (λ k. mean (has_size whole (lent_field p 8) k)) new)
       returning refl
-      have [ "permit", "bytes" ] [ "block" ] itself
-      leave _ [ "run", "known", "block" ] refl false refl itself
-    _ ← obtain "permit" itself
-    have [ "permit" ] [ "start", "size", "life", "share" ] itself
-    out ← call (to_page_out here refl P (suc i) is_block.0) [ "copy", "life" ] "life" refl itself
-    let linked : Invariant = record {
-      Ghost = (page : Pointer) × Pointer × (page ≡ page_at P) × count < 64;
-      locals = λ _. [];
-      holds = λ g.
-          mean (has_pointer whole (field_pointer RunType 0 0 p) g.0)
-          ∗ mean (has_pointer whole (field_pointer RunType 0 3 p) g.1)
-          ∗ mean (has_pointer whole (field_pointer RunType 0 2 p) first)
-          ∗ mean (known P)
-          ∗ mean (chain P count block g.1);
-      size = λ _. 0;
-    }
-    assigning refl
-    (page, last, is, few) ←
-        joining linked
-          [ "page", "last", "first", "waiting", "known", "start", "size", "life", "share", "bytes" ]
-          "linked" do
-      some_wait ← branching refl λ none_wait. do
-        let is_first : 0 ≡ count = grind only none_wait
-        storing "page" refl (points_room _ _ _)
-        storing "last" refl (points_room _ _ _)
-        have [ "start", "size", "life", "share" ] [ "permit" ] (give is_block)
-        have [ "permit", "bytes" ] [ "chain" ] (
-            one_block atomics P i ⨾ along (λ n. mean (chain P n block block)) is_first)
-        arriving (page_at P, block, refl, omega) [ "page", "last", "first", "known", "chain" ] refl
-            itself itself tt
-      (Q, more, is, few, counted) ← obtain "waiting" (waiting_out page count first last grind)
-      have [ "waiting" ] [ "other", "chain" ] itself
-      (n, _) ← obtain "chain" (chain_lends Q more first last)
-      have [ "chain" ] [ "its share", "chain" ] itself
-      have [ "its share" ] [ "its start", "its size", "its life", "its rest" ] itself
-      have [ "its life" ] [ "its token", "its life" ] itself
-      have [ "life" ] [ "token", "life" ] itself
-      have [ "known" ] [ "known", "name" ] (known_twice P ⨾ mono itself (second _ ⨾ words_name P))
-      have [ "other" ] [ "other" ] (second _ ⨾ words_name Q)
-      update [ "name", "other", "token", "its token" ] [ "tokens" ]
-          (one_page P Q (follows ∙ ap (λ (q : Pointer). q.address) is) (suc i) n)
-      same_page ← obtain "tokens" itself
-      have [ "tokens" ] [ "token", "its token" ] itself
-      have [ "its token", "its life" ] [ "its life" ] itself
-      have [ "chain", "its start", "its size", "its life", "its rest" ] [ "chain" ]
-          (applied _ ⨾ along (λ (x : Page). mean (chain x more first last)) (sym same_page))
-      have [ "token", "life" ] [ "life" ] itself
-      have [ "start", "size", "life", "share" ] [ "permit" ] (give is_block)
-      have [ "permit", "bytes" ] [ "link", "freed" ] (block_freed atomics P i)
-      place ← learn [ "link" ] (room_place _ _)
-      have [ "link" ] [ "link", "rest" ] (block_room (declares here _ mir.stack-Block refl) block)
-      loading _ _ "first" refl itself
-      storing "link" refl itself
-      have [ "link", "rest", "freed" ] [ "freed" ] itself
-      let longer : suc more ≡ count = omega
-      have [ "freed", "chain" ] [ "chain" ] (
-          chain_push atomics P i more first last is_block place
-          ⨾ along (λ n. mean (chain P n block last)) longer)
-      arriving (page, last, is ∙ ap page_at (sym same_page), omega)
-          [ "page", "last", "first", "known", "chain" ] refl itself itself tt
-    have [ "linked" ] [ "page", "last", "first", "known", "chain" ] itself
-    storing "first" refl (points_room _ _ _)
-    computing refl (usize_result (count + 1) omega)
+      leave _ parts refl tt refl (lent_in p it)
+    n ← obtain "larger" itself
+    loading _ _ "larger" refl itself
+    new ← call (to_lent_sum here refl n change) [] "_" refl itself
+    storing "larger" refl (points_room _ _ _)
+    have [ "larger" ] [ "larger" ] (there_is (λ k. mean (has_size whole (lent_field p 9) k)) new)
+    returning refl
+    leave _ parts refl tt refl (lent_in p it)
+
+  pub lent-has_unfilled-by_hand : goals.lent-has_unfilled
+  lent-has_unfilled-by_hand = in_lent_has_unfilled λ B t here τ p page_count. do
+    it ← obtain "pre" (lent_out p)
+    have [ "pre" ] parts itself
     past_copies refl
     assigning refl
-    computing refl (usize_result (count + 1) omega)
-    assigning refl
-    assigning refl
-    goes_on ← branching refl λ _. do
-      storing "count" refl (points_room _ _ _)
-      loading _ _ "last" refl itself
-      computing refl (usize_result (count + 1) omega)
-      _ ←
-          call (to_run_free_left here refl P count block last few) [ "known", "chain" ] "waiting"
-            refl itself
-      past_copies refl
+    _ ← branching refl λ _. do
+      n ← obtain "small" itself
+      loading _ _ "small" refl itself
+      have [ "small" ] [ "small" ] (there_is (λ k. mean (has_size whole (lent_field p 8) k)) n)
+      assigning refl
       returning refl
-      leave _ run_parts refl true refl (run_in p declared (page, 0, block, last) ⨾ alone)
-    let short : suc count < 64 = grind only (goes_on, few)
-    computing refl (usize_result (count + 1) omega)
-    storing "count" refl (points_room _ _ _)
-    have [ "known", "chain" ] [ "waiting" ]
-        (waiting_in P count (count + 1) page block last is short omega)
+      leave _ parts refl _ refl (lent_in p it)
+    n ← obtain "larger" itself
+    loading _ _ "larger" refl itself
+    have [ "larger" ] [ "larger" ] (there_is (λ k. mean (has_size whole (lent_field p 9) k)) n)
+    assigning refl
+    returning refl
+    leave _ parts refl _ refl (lent_in p it)
+
+  pub lent-note_sweep-by_hand : goals.lent-note_sweep
+  lent-note_sweep-by_hand = in_lent_note_sweep λ B t here τ p. do
+    it ← obtain "pre" (lent_out p)
+    have [ "pre" ] parts itself
+    n ← obtain "sweeps" itself
+    loading _ _ "sweeps" refl itself
+    new ← call (to_lent_sum here refl n 1) [] "_" refl itself
+    past_copies refl
+    assigning refl
+    _ ← branching refl λ _. do
+      storing "sweeps" refl (points_room _ _ _)
+      have [ "sweeps" ] [ "sweeps" ] (there_is (λ k. mean (has_size whole (lent_field p 3) k)) new)
+      returning refl
+      leave _ parts refl tt refl (lent_in p it)
+    storing "sweeps" refl (points_room _ _ _)
+    have [ "sweeps" ] [ "sweeps" ] (there_is (λ k. mean (has_size whole (lent_field p 3) k)) 0)
+    fewest ← obtain "fewest" itself
+    loading _ _ "fewest" refl itself
+    have [ "fewest" ] [ "fewest" ] (there_is (λ k. mean (has_size whole (lent_field p 2) k)) fewest)
+    _ ← call (to_lent_hand_back here refl p fewest) parts "pre" refl (lent_in p it)
+    it ← obtain "pre" (lent_out p)
+    have [ "pre" ] parts itself
+    blanks ← obtain "blanks" itself
+    loading _ _ "blanks" refl itself
+    have [ "blanks" ] [ "blanks" ] (there_is (λ k. mean (has_size whole (lent_field p 1) k)) blanks)
+    _ ← obtain "fewest" itself
+    storing "fewest" refl (points_room _ _ _)
+    have [ "fewest" ] [ "fewest" ] (there_is (λ k. mean (has_size whole (lent_field p 2) k)) blanks)
+    returning refl
+    leave _ parts refl tt refl (lent_in p it)
+
+  pub lent-uncount-by_hand : goals.lent-uncount
+  lent-uncount-by_hand = in_lent_uncount λ B t here τ p address. do
+    let space = space_at_least S.declarations.target
+    let walk : Invariant = record {
+      Ghost = ℕ;
+      locals = λ i. [ (2, a_usize i) ];
+      holds = λ _. mean (spread p);
+      size = λ i. 8 - i;
+    }
+    past_copies refl
+    i ← looping walk 0 [ "pre" ] "pre" refl itself
+    past_copies refl
+    assigning refl
+    _ ← branching refl λ more. do
+      let small : i < 8 = grind only more
+      have [ "pre" ] both itself
+      have [ "segments" ] [ "one", "segments" ] (lending_size (lent_field p 6) i small)
+      there ← obtain "one" itself
+      place ← learn [ "one" ] (points_place _ _ _ _)
+      past_copies refl
+      addressing_part refl (in_bounds i 8 small) (place_non_null place)
+      loading _ _ "one" refl itself
+      have [ "segments", "one" ] [ "segments" ] (mono itself (choosing _ there itself) ⨾ applied _)
+      assigning refl
+      _ ← branching refl λ _. do
+        have [ "counts" ] [ "one", "counts" ] (lending_size (lent_field p 7) i small)
+        n ← obtain "one" itself
+        place ← learn [ "one" ] (points_place _ _ _ _)
+        past_copies refl
+        addressing_part refl (in_bounds i 8 small) (place_non_null place)
+        loading _ _ "one" refl itself
+        new ← call (to_lent_one_less here refl n) [] "_" refl itself
+        past_copies refl
+        addressing_part refl (in_bounds i 8 small) (place_non_null place)
+        storing "one" refl (points_room _ _ _)
+        have [ "counts", "one" ] [ "counts" ] (mono itself (choosing _ new itself) ⨾ applied _)
+        computing refl (usize_result (i + 1) omega)
+        repeating (i + 1) both refl itself itself omega
+      computing refl (usize_result (i + 1) omega)
+      repeating (i + 1) both refl itself itself omega
+    returning refl
+    leave _ [ "pre" ] refl tt refl itself
+
+  pub lent-count-by_hand : goals.lent-count
+  lent-count-by_hand = in_lent_count λ B t here τ p address. do
+    let space = space_at_least S.declarations.target
+    let walk : Invariant = record {
+      Ghost = ℕ × (free : ℕ) × free ≤ 8;
+      locals = λ g. [ (3, a_usize g.1), (4, a_usize g.0) ];
+      holds = λ _. mean (spread p);
+      size = λ g. 8 - g.0;
+    }
+    past_copies refl
+    (i, free, within) ← looping walk (0, 8, omega) [ "pre" ] "pre" refl itself
+    past_copies refl
+    assigning refl
+    have [ "pre" ] both itself
+    _ ← branching refl λ more. do
+      let small : i < 8 = grind only more
+      have [ "counts" ] [ "one", "counts" ] (lending_size (lent_field p 7) i small)
+      n ← obtain "one" itself
+      place ← learn [ "one" ] (points_place _ _ _ _)
+      past_copies refl
+      addressing_part refl (in_bounds i 8 small) (place_non_null place)
+      loading _ _ "one" refl itself
+      have [ "counts", "one" ] [ "counts" ] (mono itself (choosing _ n itself) ⨾ applied _)
+      assigning refl
+      _ ← branching refl λ _. do
+        past_copies refl
+        computing refl (usize_result (i + 1) omega)
+        repeating (i + 1, i, omega) both refl itself itself omega
+      have [ "segments" ] [ "one", "segments" ] (lending_size (lent_field p 6) i small)
+      there ← obtain "one" itself
+      place ← learn [ "one" ] (points_place _ _ _ _)
+      past_copies refl
+      addressing_part refl (in_bounds i 8 small) (place_non_null place)
+      loading _ _ "one" refl itself
+      have [ "segments", "one" ] [ "segments" ] (mono itself (choosing _ there itself) ⨾ applied _)
+      assigning refl
+      _ ← branching refl λ _. do
+        new ← call (to_lent_sum here refl n 1) [] "_" refl itself
+        have [ "counts" ] [ "one", "counts" ] (lending_size (lent_field p 7) i small)
+        _ ← obtain "one" itself
+        place ← learn [ "one" ] (points_place _ _ _ _)
+        past_copies refl
+        addressing_part refl (in_bounds i 8 small) (place_non_null place)
+        storing "one" refl (points_room _ _ _)
+        have [ "counts", "one" ] [ "counts" ] (mono itself (choosing _ new itself) ⨾ applied _)
+        returning refl
+        leave _ both refl true refl itself
+      computing refl (usize_result (i + 1) omega)
+      repeating (i + 1, free, within) both refl itself itself omega
+    past_copies refl
+    assigning refl
+    some_free ← branching refl λ _. do
+      returning refl
+      leave _ both refl false refl itself
+    let small : free < 8 = grind only (some_free, within)
+    have [ "segments" ] [ "one", "segments" ] (lending_size (lent_field p 6) free small)
+    _ ← obtain "one" itself
+    place ← learn [ "one" ] (points_place _ _ _ _)
+    past_copies refl
+    addressing_part refl (in_bounds free 8 small) (place_non_null place)
+    storing "one" refl (points_room _ _ _)
+    have [ "segments", "one" ] [ "segments" ] (mono itself (choosing _ address itself) ⨾ applied _)
+    have [ "counts" ] [ "one", "counts" ] (lending_size (lent_field p 7) free small)
+    _ ← obtain "one" itself
+    place ← learn [ "one" ] (points_place _ _ _ _)
+    past_copies refl
+    addressing_part refl (in_bounds free 8 small) (place_non_null place)
+    storing "one" refl (points_room _ _ _)
+    have [ "counts", "one" ] [ "counts" ] (mono itself (choosing _ 1 itself) ⨾ applied _)
     past_copies refl
     returning refl
-    leave _ run_parts refl true refl (run_in p declared (page, count + 1, block, last) ⨾ alone)
+    leave _ both refl true refl itself
+
+  pub lent-count_all-by_hand : goals.lent-count_all
+  lent-count_all-by_hand = in_lent_count_all λ B t here τ p. do
+    let head = lent_field p 0
+    let declared = declares here _ mir.queue-Link refl
+    it ← obtain "pre" (lent_out p)
+    have [ "pre" ] parts itself
+    all ← obtain "blank" itself
+    let l = map header_at all
+    have [ "blank" ] [ "queue", "pages" ] itself
+    have [ "queue" ] [ "head", "links" ] itself
+    first ← obtain "head" itself
+    loading _ _ "head" refl itself
+    have [ "head", "links" ] [ "queue" ] (mono (choosing _ first itself) itself)
+    let walk : Invariant = record {
+      Ghost = (q : Pointer) × (front back : List Pointer) × IsFirst q back × (l ≡ front ++ back);
+      locals = λ g. [ (1, ptr g.0) ];
+      holds = λ _. mean (queue head l) ∗ mean (spread p);
+      size = λ g. length g.2;
+    }
+    g ←
+        looping walk (first.0, [], l, first.1, refl) [ "queue", "segments", "counts" ] "state" refl
+          itself
+    let (q, front, back, is_first, split) = g
+    have [ "state" ] [ "queue", "segments", "counts" ] itself
+    past_copies refl
+    assigning refl
+    assigning refl
+    _ ← branching refl λ not_null. do
+      let (rest, starts, fewer) = first_link q back is_first grind
+      let is : l ≡ front ++ q ∷ rest = split ∙ ap (λ x. front ++ x) starts
+      have [ "queue" ] [ "queue" ] (along (λ x. mean (queue head x)) is)
+      earlier ← obtain "queue" (reach declared head front [] (q ∷ rest) (q ∷ rest) tt)
+      have [ "queue" ] [ "chain", "close" ] itself
+      next ← obtain "chain" (lending_next declared head earlier.0 q rest)
+      loading_from _ _ _ "chain" refl itself
+      have [ "close", "chain" ] [ "queue" ]
+          (applied _ ⨾ along (λ x. mean (queue head x)) (sym is))
+      past_copies refl
+      _ ← call (to_segment_of here refl q) [] "_" refl itself
+      past_copies refl
+      assigning refl
+      _ ← call (to_lent_count here refl p _) both "spread" refl itself
+      past_copies refl
+      repeating (next.0, front ++ [ q ], rest, next.1, is ∙ sym (append_assoc front [ q ] rest))
+          [ "queue", "spread" ] refl itself itself fewer
+    have [ "queue", "pages" ] [ "blank" ] (choosing _ all itself ⨾ same (mean (blanks head 32)))
+    returning refl
+    leave _ parts refl tt refl (lent_in p it)

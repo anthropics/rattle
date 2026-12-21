@@ -1,165 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Places side by side.
-mod Elements {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use for_any
-from RattleLanguage.Value use Pointer
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use defining, mean, place, shared
-from RattleOwnership.Model use Model, listed, model_at
-from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of, shortened
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use HasLength, element_at, fplaces, fshared_places
-from RattleOwnership.Stored.Setting {𝓁} use immortal, included
-from RattleOwnership.Values use type_size
-from RattleSep.Script {𝓁} use both_twice
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, along, applied, assoc, assoc', assuming, comm, drop_emp, first, forget, itself, mono,
-    rotate, same, second, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use for_all, picking
-from RattleTriples.Locations use offset_by
-from RattleTypes.Builtin.Shared {𝓁} use both_included, target_longer
-pub from RattleTypes.Model use unlisted_listed
-from RattleTypes.Name {𝓁} use same_concrete, shortened_concrete, sub_refl
-from RattleTypes.Rules.Ownership {𝓁} use
-    shared_included, shared_shorter, shared_subtype, shared_twice
-from native.List use drop, length, set, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+-- The last value of a `&mut [T]` is as long as its current one.
+mod Lengths {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌+◌
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Model use Model, left_of, listed, number, pair, right_of, unlisted
+from RattleOwnership.References use as_long_as, decode_list, decode_mut_slice, mut_name, mut_now
+from RattleOwnership.Slice {𝓁} use HasLength
+from RattleTypes.Slice.Elements {𝓁} use listed_length, unlisted_listed
+from native.List use drop, length, length-append, length-map, take, take-append-drop
+from std.List use List, map, ◌++◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub listed_length : {count : ℕ} (ms : List Model) → length ms ≡ count → HasLength count (listed ms)
-listed_length ms e =
-    (ap listed (unlisted_listed ms), ap (λ (l : List Model). length l) (unlisted_listed ms) ∙ e)
+abbrev pub EquallyLong : Model → Model → Type 0
+EquallyLong a b = length (unlisted a) ≡ length (unlisted b)
 
-pub same_address : (p : Pointer) (a b : ℕ)
-    → a ≡ b
-    → ◌≡◌ {A = Pointer} (record p { address = a }) (record p { address = b })
-same_address p a b e = λ i. record p { address = e i }
+pub made_as_long : (now last : Model) → EquallyLong (as_long_as now last) now
+unfolding as_long_as
+made_as_long (pair _ rest) last = ap suc (made_as_long rest (right_of last))
+made_as_long (number _) _ = refl
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (T : Name) where
-  abbrev pub next_element : Pointer → Pointer
-  next_element p = offset_by p (type_size (concrete_of T))
+already_as_long :
+    (now last : Model) → EquallyLong now last → as_long_as now last ≡ listed (unlisted last)
+unfolding as_long_as
+already_as_long (pair _ a) (pair x b) e = ap (pair x) (already_as_long a b (omega only e))
+already_as_long (number _) (number _) _ = refl
+already_as_long (pair _ _) (number _) e = absurd (omega only e)
+already_as_long (number _) (pair _ _) e = absurd (omega only e)
 
-  pub first_element : (p : Pointer) → element_at T p 0 ≡ p
-  first_element p = same_address p (element_at T p 0).address p.address omega
+pub is_as_long : {count : ℕ} (now last : Model)
+    → HasLength count now
+    → HasLength count last
+    → as_long_as now last ≡ last
+is_as_long now last was is = already_as_long now last (was.1 ∙ sym is.1) ∙ is.0
 
-  pub later_element :
-      (p : Pointer) (i : ℕ) → element_at T p (suc i) ≡ element_at T (next_element p) i
-  later_element p i =
-      same_address p (element_at T p (suc i)).address (element_at T (next_element p) i).address
-        omega
+only_its_length : (a b last : Model) → EquallyLong a b → as_long_as a last ≡ as_long_as b last
+unfolding as_long_as
+only_its_length (pair _ a) (pair _ b) last e =
+    ap (pair (left_of last)) (only_its_length a b (right_of last) (omega only e))
+only_its_length (number _) (number _) _ _ = refl
+only_its_length (pair _ _) (number _) _ e = absurd (omega only e)
+only_its_length (number _) (pair _ _) _ e = absurd (omega only e)
 
-  abbrev pub places : Pointer → List Model → Assertion
-  places p ms = mean (fplaces T p ms)
+pub halves_as_long : (all : List Model) (middle : ℕ) (a b : Model)
+    → let front = as_long_as (listed (take middle all)) a in
+      let rear = as_long_as (listed (drop middle all)) b in
+      length (unlisted front ++ unlisted rear) ≡ length all
+halves_as_long all middle a b =
+    let as_long = λ (part : List Model) (last : Model).
+      made_as_long (listed part) last ∙ (listed_length part refl).1 in
+    length-append (unlisted (as_long_as (listed (take middle all)) a)) _
+    ∙ (λ i. as_long (take middle all) a i + as_long (drop middle all) b i)
+    ∙ sym (length-append (take middle all) (drop middle all))
+    ∙ ap length (take-append-drop middle all)
 
-  pub places_split : (p : Pointer) (a b : List Model)
-      → places p (a ++ b) ⊢ places p a ∗ places (element_at T p (length a)) b
-  places_split p [] b = along (λ r. places r b) (sym (first_element p)) ⨾ add_emp
-  places_split p (m ∷ a) b =
-      mono (same (place T m p)) (
-        places_split (next_element p) a b
-        ⨾ mono itself (along (λ r. places r b) (sym (later_element p (length a)))))
-      ⨾ assoc' _ _ _
+mod _ {A : Type 0} (decode : Ends → Model → A) (π : Ends) where
+  pub keeps_length : (now last : Model)
+      → length (decode_list decode π (as_long_as now last)) ≡ length (decode_list decode π now)
+  keeps_length now last =
+      length-map (unlisted (as_long_as now last)) (decode π)
+      ∙ made_as_long now last
+      ∙ sym (length-map (unlisted now) (decode π))
 
-  pub places_join : (p : Pointer) (a b : List Model)
-      → places p a ∗ places (element_at T p (length a)) b ⊢ places p (a ++ b)
-  places_join p [] b = drop_emp ⨾ along (λ r. places r b) (first_element p)
-  places_join p (m ∷ a) b =
-      assoc _ _ _
-      ⨾ mono (same (place T m p)) (
-          mono itself (along (λ r. places r b) (later_element p (length a)))
-          ⨾ places_join (next_element p) a b)
+  -- Writing to its elements leaves a slice's last value alone.
+  pub keeps_last : (slice now : Model)
+      → EquallyLong now (mut_now slice)
+      → decode_list decode π (as_long_as now (π (mut_name slice)))
+        ≡ (decode_mut_slice decode π slice).new
+  keeps_last slice now e =
+      ap (decode_list decode π) (only_its_length now (mut_now slice) (π (mut_name slice)) e)
 
-  pub one_place : (p : Pointer) (ms : List Model) (i : ℕ)
-      → i < length ms
-      → places p ms
-        ⊢ place T (model_at ms i) (element_at T p i)
-          ∗ for_any λ w. place T w (element_at T p i) -∗ places p (set ms i w)
-  one_place p [] i h = absurd omega
-  one_place p (m ∷ rest) zero h = mono (along (place T m) (sym (first_element p))) (
-      for_all λ w. assuming _ _ _ (
-        comm _ _
-        ⨾ mono (along (place T w) (first_element p)) (same (places (next_element p) rest))))
-  one_place p (m ∷ rest) (suc i) h =
-      let r = element_at T (next_element p) i in
-      mono (same (place T m p)) (one_place (next_element p) rest i omega)
-      ⨾ rotate _ _ _
-      ⨾ mono (along (place T (model_at rest i)) (sym (later_element p i))) (
-          for_all λ w. assuming _ _ _ (
-            assoc _ _ _
-            ⨾ mono (same (place T m p)) (
-                mono (picking (λ x. place T x r -∗ places (next_element p) (set rest i x)) w)
-                  (along (place T w) (later_element p i))
-                ⨾ applied _)))
+  pub read_as_is : (slice : Model)
+      → let it = decode_mut_slice decode π slice in
+        let last = decode_list decode π (π (mut_name slice)) in
+        length last ≡ length it.old → it.new ≡ last
+  read_as_is slice e =
+      let now = mut_now slice in
+      let last = π (mut_name slice) in
+      let as_long =
+        sym (length-map (unlisted now) (decode π))
+        ∙ sym e
+        ∙ length-map (unlisted last) (decode π) in
+      ap (decode_list decode π) (already_as_long now last as_long)
+      ∙ ap (map (decode π)) (unlisted_listed (unlisted last))
 
-  mod _ where
-    abbrev pub shared_places : Lifetime → Pointer → List Model → Assertion
-    shared_places κ p ms = mean (fshared_places T κ p ms)
+  pub read_last : (slice : Model) (last : List Model)
+      → π (mut_name slice) ≡ listed last
+      → length last ≡ length (unlisted (mut_now slice))
+      → (decode_mut_slice decode π slice).new ≡ decode_list decode π (listed last)
+  read_last slice last ends as_long =
+      let now = mut_now slice in
+      let is = listed_length last as_long in
+      ap (decode_list decode π)
+        (ap (as_long_as now) ends ∙ already_as_long now (listed last) (sym is.1) ∙ is.0)
 
-    pub shared_places_defining : (κ : Lifetime) (p : Pointer) (ms : List Model)
-        → shared_places κ p ms ⊢ defining (fshared_places T κ p ms)
-    shared_places_defining κ p [] = itself
-    shared_places_defining κ p (m ∷ rest) =
-        mono itself (shared_places_defining κ (next_element p) rest)
-
-    pub shared_places_twice : (κ : Lifetime) (p : Pointer) (ms : List Model)
-        → shared_places κ p ms ⊢ shared_places κ p ms ∗ shared_places κ p ms
-    shared_places_twice κ p [] = add_emp
-    shared_places_twice κ p (m ∷ rest) =
-        both_twice (shared_twice T κ m p) (shared_places_twice κ (next_element p) rest)
-
-    pub shared_places_included : (α κ : Lifetime) (p : Pointer) (ms : List Model)
-        → included α κ ∗ shared_places κ p ms ⊢ shared_places α p ms
-    shared_places_included α κ p [] = forget
-    shared_places_included α κ p (m ∷ rest) =
-        both_included _ _ _ _ (shared_included T α κ m p)
-          (shared_places_included α κ (next_element p) rest)
-
-    pub shared_take : (κ : Lifetime) (p : Pointer) (n : ℕ) (ms : List Model)
-        → shared_places κ p ms ⊢ shared_places κ p (take n ms)
-    shared_take κ p zero ms = forget
-    shared_take κ p (suc n) [] = itself
-    shared_take κ p (suc n) (m ∷ rest) = mono itself (shared_take κ (next_element p) n rest)
-
-    pub shared_drop : (κ : Lifetime) (p : Pointer) (n : ℕ) (ms : List Model)
-        → shared_places κ p ms ⊢ shared_places κ (element_at T p n) (drop n ms)
-    shared_drop κ p zero ms = along (λ r. shared_places κ r ms) (sym (first_element p))
-    shared_drop κ p (suc n) [] = itself
-    shared_drop κ p (suc n) (m ∷ rest) =
-        second _
-        ⨾ shared_drop κ (next_element p) n rest
-        ⨾ along (λ r. shared_places κ r (drop n rest)) (sym (later_element p n))
-
-    pub one_shared : (κ : Lifetime) (p : Pointer) (ms : List Model) (i : ℕ)
-        → i < length ms
-        → shared_places κ p ms ⊢ shared T κ (model_at ms i) (element_at T p i)
-    one_shared κ p [] i below = absurd omega
-    one_shared κ p (m ∷ rest) zero below = first _ ⨾ along (shared T κ m) (sym (first_element p))
-    one_shared κ p (m ∷ rest) (suc i) below =
-        second _
-        ⨾ one_shared κ (next_element p) rest i omega
-        ⨾ along (shared T κ (model_at rest i)) (sym (later_element p i))
-
-pub shared_places_longer :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ (Δ : Lifetime) (T : Name) (κ : Lifetime) (p : Pointer)
-    (ms : List Model)
-    → immortal Δ ∗ shared_places (shortened Δ T) (Δ ++ κ) p ms ⊢ shared_places T κ p ms
-shared_places_longer Δ T κ p [] = second _
-shared_places_longer Δ T κ p (m ∷ rest) = both_included _ _ _ _ (target_longer Δ T κ m p) (
-    shared_places_longer Δ T κ (next_element (shortened Δ T) p) rest
-    ⨾ along (λ c. shared_places T κ (offset_by p (type_size c)) rest)
-        (shortened_concrete Δ T (sub_refl _)))
-
-pub shared_places_below : ⦃R : Resources⦄ ⦃S : Setting⦄ {U T : Name} {α κ : Lifetime}
-    → Subtype U T
-    → α ⊑ κ
-    → (p : Pointer) (ms : List Model) → shared_places U κ p ms ⊢ shared_places T α p ms
-shared_places_below below shorter p [] = itself
-shared_places_below {U} {T} {α} below shorter p (m ∷ rest) =
-    mono (shared_subtype _ m p below ⨾ shared_shorter T m p shorter) (
-      shared_places_below below shorter (next_element U p) rest
-      ⨾ along (λ c. shared_places T α (offset_by p (type_size c)) rest) (same_concrete below))
+  pub slice_ends : (slice : Model)
+      → π (mut_name slice) ≡ mut_now slice
+      → let it = decode_mut_slice decode π slice in it.new ≡ it.old
+  slice_ends slice e =
+      let same = ap (decode_list decode π) e in read_as_is slice (ap length same) ∙ same

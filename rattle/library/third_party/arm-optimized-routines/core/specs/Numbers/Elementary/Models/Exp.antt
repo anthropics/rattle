@@ -1,9 +1,9 @@
--- Double-precision 2^x function.
+-- Double-precision x^y function.
 --
 -- Copyright (c) 2018, Arm Limited.
 -- SPDX-License-Identifier: MIT
 --
--- ===----------------------------------------------------------------------===//
+-- ===-- Double-precision log10(x) function --------------------------------===//
 --
 -- Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 -- See https://llvm.org/LICENSE.txt for license information.
@@ -38,277 +38,246 @@
 -- SOFTWARE.
 -- Modified by Anthropic, 2026-12-14
 
--- What `exp.rt` and `tables/exp.rt` compute, operation by operation.
+-- What `log.rt` and `tables/log.rt` compute, operation by operation.
 use Prim.Native.Nat as Nat
 from Prim.Native.Nat use ℕ, ◌^◌
 use Rattle.core.specs.Numbers.Elementary.Models.Double as D
 from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
-from Rattle.core.specs.Numbers.Elementary.Models.ExpTable use powers
+from Rattle.core.specs.Numbers.Elementary.Models.Exp use odd, one, small, tiny
+from Rattle.core.specs.Numbers.Elementary.Models.LogTable use binary_logarithms, reciprocals
 from Rattle.core.specs.Numbers.Elementary.Models.Ops use
-    abs, from_bits, lit, mul_add, neg, to_bits, to_whole, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+    from_bits, lit, mul_add, neg, sqrt, to_bits, ◌*◌, ◌+◌, ◌-◌, ◌/◌
 from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use at_or
-from RattleIeee.Arithmetic use ties_even, toward_negative
-from RattleIeee.Compare use le, lt
-from RattleIeee.Float use Float, canonicalize, is_nan, with_sign
-from native.Bool use eqb
+from RattleIeee.Compare use eq, le, lt
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, binary64, canonicalize, with_sign
+from RattleIntegers.Integer use pos
+from native.Bool use ltb
 from std.Bool use Bool, cond, false, ◌&&◌
 from std.List use []
-from std.Path use ◌≡◌
 
--- The bits of a normal number above 0, with at most 22 digits.
-abbrev pub IsShort : (bits : ℕ) → Type 0
-IsShort bits = Nat.◌≤◌ (2 ^ 52) bits × Nat.◌<◌ bits 0x7ff0000000000000 × (Nat.◌%◌ bits (2 ^ 31) ≡ 0)
+abbrev pub wrapping_add : ℕ → ℕ → ℕ
+wrapping_add a b = Nat.◌%◌ (Nat.◌+◌ a b) (2 ^ 64)
 
-abbrev pub IsBetween : (x low high : Float) → Bool → Type 0
-IsBetween x low high result =
-    IsShort (to_bits low) × IsShort (to_bits high) × Nat.◌≤◌ (to_bits low) (to_bits high)
-    → result ≡ (le low (with_sign false x) && lt (with_sign false x) high)
+abbrev pub wrapping_sub : ℕ → ℕ → ℕ
+wrapping_sub a b = Nat.◌%◌ (Nat.◌-◌ (Nat.◌+◌ a (2 ^ 64)) b) (2 ^ 64)
 
-abbrev pub small : Float
-small = lit 0x3e10000000000000
+abbrev pub are_normal : (bits : ℕ) → Bool
+are_normal bits = ltb (wrapping_sub bits 0x10000000000000) 0x7fe0000000000000
 
-abbrev pub tiny : Float
-tiny = lit 0x3c30000000000000
+abbrev pub first : ℕ
+first = 0x3fe6b00000000000
 
-abbrev pub moderate : Float
-moderate = lit 0x4084a00000000000
+abbrev pub usual : Float
+usual = lit 0x408ff80000000000
 
-abbrev pub one : Float
-one = lit 0x3ff0000000000000
+abbrev pub huge : Float
+huge = lit 0x7e70000000000000
 
-abbrev pub word : ℕ → ℕ
-word n = Nat.◌%◌ n (2 ^ 64)
+abbrev pub large : Float
+large = lit 0x58f0000000000000
 
-unfoldable pub power_row : (steps : ℕ) → ℕ × Float
-power_row steps =
-    let row = at_or powers (Nat.◌%◌ steps 128) [] in (at_or row 0 0, from_bits (at_or row 1 0))
+abbrev pub near_one : Float
+near_one = lit 0x3ff0000000010000
 
-unfoldable pub power : (steps : ℕ) → Float × Float
-power steps =
-    let row = at_or powers (Nat.◌%◌ steps 128) [] in
-    (from_bits (word (Nat.◌+◌ (at_or row 0 0) (word (Nat.◌*◌ steps (2 ^ 45))))),
-      from_bits (at_or row 1 0))
+unfoldable pub reciprocal : ℕ → Float × Float × Float
+reciprocal index =
+    let row = at_or reciprocals (Nat.◌%◌ index 128) [] in
+    (canonicalize (at_or row 0 D.zero), canonicalize (at_or row 1 D.zero),
+      canonicalize (at_or row 2 D.zero))
 
-abbrev pub whole : Float
-whole = lit 0x4338000000000000
+unfoldable pub binary_logarithm : ℕ → Double
+binary_logarithm index =
+    let row = at_or binary_logarithms (Nat.◌%◌ index 128) [] in
+    (canonicalize (at_or row 0 D.zero), canonicalize (at_or row 1 D.zero))
 
-abbrev pub per_step : Float
-per_step = lit 0x40671547652b82fe
+abbrev pub split : (bits : ℕ) (bias : Float) → Float × Float × ℕ
+split bits bias =
+    let shifted = wrapping_add bits 0x9500000000000 in
+    (of_int binary64 (pos (Nat.◌%◌ (Nat.◌/◌ shifted (2 ^ 52)) (2 ^ 32))) - bias,
+      from_bits (Nat.◌+◌ (Nat.◌%◌ shifted (2 ^ 52)) first), Nat.◌/◌ shifted (2 ^ 45))
 
-abbrev pub step_back : Float
-step_back = lit 0xbf762e42fefa39ef
-
-abbrev pub step_back_low : Float
-step_back_low = lit 0xbc0abc9e3b39803f
-
-abbrev pub shifted : Float → Float
-shifted x = mul_add x per_step whole
-
--- Else the bits of the steps are a NaN's, which no model gives.
-abbrev pub HasSteps : Float → Type 0
-HasSteps x = is_nan (shifted x) ≡ false
-
-unfoldable pub steps_in : Float → Float × ℕ × Float
-steps_in x =
-    let count = shifted x - whole in (count, to_bits (shifted x), mul_add count step_back x)
-
-abbrev pub less : ℕ → ℕ → ℕ
-less a b = word (Nat.◌-◌ (Nat.◌+◌ a (2 ^ 64)) b)
-
-unfoldable pub half_powers : (steps : ℕ) → (Float × Float) × (Float × Float)
-half_powers steps = (power (less steps 128), power (less (less 0 128) steps))
-
-abbrev pub normal_square : Float → Float
-normal_square r = mul_add r r (lit 0x2d30000000000000)
-
-unfoldable pub growth : (offset rough r : Float) → Float
-growth offset rough r =
-    let lower = mul_add rough (lit 0x3fc555555555546a) (lit 0x3fdffffffffffdbd) in
-    let upper = mul_add rough (lit 0x3f811111610b9881) (lit 0x3fa55555cf16ce62) in
-    mul_add (normal_square r) (mul_add (normal_square rough) upper lower) (r + offset)
-
-unfoldable pub exp_near : Float → Float
-exp_near x =
-    let steps = steps_in x in
-    let row = power steps.1 in
-    mul_add row.0 (growth row.1 steps.2 (mul_add steps.0 step_back_low steps.2)) row.0
-
-abbrev pub exp2_shifted : Float → Float
-exp2_shifted x = x + lit 0x42c8000000000000
-
-abbrev pub exp2_growth : (offset r : Float) → Float
-exp2_growth offset r =
-    let square = normal_square r in
-    let lower = mul_add r (lit 0x3fac6b08d7049f89) (lit 0x3fcebfbdff82c362) in
-    let upper = mul_add r (lit 0x3f55d8804d815e92) (lit 0x3f83b2abe02bb6a9) in
-    mul_add square (mul_add square upper lower) (mul_add r (lit 0x3fe62e42fefa39ef) offset)
-
-unfoldable pub exp2_near : Float → Float
-exp2_near x =
-    let row = power (to_bits (exp2_shifted x)) in
-    mul_add row.0 (exp2_growth row.1 (x - (exp2_shifted x - lit 0x42c8000000000000))) row.0
-
-abbrev pub cosh_rest : (up down : Float × Float) (r : Float) → Float
-cosh_rest up down r =
-    let square = r * r in
-    let head = D.fast_sum up.0 down.0 in
-    let slope = (up.0 - down.0) * r in
-    let even = head.0 * mul_add square (lit 0x3fa55555cf16ce62) (lit 0x3fdffffffffffdbd) in
-    let curve =
-      mul_add slope (mul_add square (lit 0x3f811111610b9881) (lit 0x3fc555555555546a)) even in
-    mul_add square curve (mul_add down.0 down.1 (up.0 * up.1) + (head.1 + slope))
-
-unfoldable pub cosh_near : Float → Float
-cosh_near x =
-    let steps = steps_in x in
-    let rows = half_powers steps.1 in
-    rows.0.0 + rows.1.0 + cosh_rest rows.0 rows.1 (mul_add steps.0 step_back_low steps.2)
-
--- The steps, the high part and the low part.
+-- The whole part, the small part and the rest.
 abbrev pub Reduced : Type 0
-Reduced = ℕ × Float × Float
+Reduced = Float × Float × Float
 
-unfoldable pub nearest_steps : (x factor : Float) → Float × ℕ
-nearest_steps x factor = let sum = mul_add x factor whole in (sum - whole, to_bits sum)
+unfoldable pub reduce : (bits : ℕ) (bias : Float) → Reduced
+reduce bits bias =
+    let (k, m, part) = split bits bias in
+    let row = reciprocal part in
+    (mul_add k (lit 0x3fe62e42fefa3800) row.1, mul_add k (lit 0x3d2ef35793c76730) row.2,
+      mul_add m row.0 (lit 0xbff0000000000000))
 
-unfoldable pub reduce : Double → Reduced
-reduce x =
-    let near = nearest_steps x.0 per_step in
-    (near.1, mul_add near.0 step_back x.0, mul_add near.0 step_back_low x.1)
+abbrev pub reduce_subnormal : Float → Reduced
+reduce_subnormal x = reduce (to_bits (x * lit 0x4350000000000000)) (lit 0x4090d40000000000)
 
-unfoldable pub series : (square : Float) → Float × Float
-series square = (mul_add square (lit 0x3f81111111111111) (lit 0x3fc5555555555555),
-    mul_add square (lit 0x3f56c16c16c16c17) (lit 0x3fa5555555555555))
-
-unfoldable pub grown : (start high tail : Float) → Double
-grown start high tail =
-    let head = mul_add start high start in
-    (head, mul_add start tail (mul_add start high (start - head)))
-
-abbrev pub tail : (offset high low : Float) → Float
-tail offset high low =
-    let low = low + offset in
-    let square = high * high in
-    let lower = mul_add high (lit 0x3fc5555555555555) (lit 0x3fe0000000000000) in
-    let upper =
-      mul_add square (lit 0x3f56c16c16c16c17)
-        (mul_add high (lit 0x3f81111111111111) (lit 0x3fa5555555555555)) in
-    mul_add square (mul_add square upper lower) (mul_add low (mul_add square lower high) low)
+abbrev pub tail : (rest small error : Float) → Float
+tail r small error =
+    let square = r * r in
+    let a = mul_add r (lit 0x3fd5555555555555) (lit 0xbfe0000000000000) in
+    let b = mul_add r (lit 0x3fc999999999999a) (lit 0xbfd0000000000000) in
+    let c = mul_add r (lit 0x3fc2492492492492) (lit 0xbfc555704bf5979e) in
+    mul_add (square * square) (mul_add square c b) (mul_add square a small + error)
 
 unfoldable pub evaluate : Reduced → Double
-evaluate x = let row = power x.0 in grown row.0 x.1 (tail row.1 x.1 x.2)
+evaluate x = let head = D.fast_sum x.0 x.2 in (head.0, tail x.2 x.1 head.1)
 
-abbrev pub tails : (up_offset down_offset high low : Float) → Float × Float
-tails up_offset down_offset high low =
-    let r = high + low in
+abbrev pub long_series : Float → Float
+long_series r =
     let square = r * r in
-    let terms = series square in
-    let odd = r * terms.0 in
-    let even = mul_add square terms.1 (lit 0x3fe0000000000000) in
-    (mul_add square (even + odd) (mul_add up_offset high up_offset + low),
-      mul_add square (even - odd) (mul_add down_offset (neg high) down_offset - low))
+    let a = mul_add r (lit 0xbfd0000000000000) (lit 0x3fd5555555555555) in
+    let b = mul_add r (lit 0xbfc5555555555555) (lit 0x3fc999999999999a) in
+    let c =
+      mul_add square (lit 0x3fbc71c71c71c71c)
+        (mul_add r (lit 0xbfc0000000000000) (lit 0x3fc2492492492492)) in
+    mul_add (square * square) c (mul_add square b a)
 
-unfoldable pub halves : Float → Double × Double
-halves x =
-    let x = reduce (D.exactly (canonicalize x)) in
-    let up = (half_powers x.0).0 in
-    let down = (half_powers x.0).1 in
-    let rest = tails up.1 down.1 x.1 x.2 in (grown up.0 x.1 rest.0, grown down.0 (neg x.1) rest.1)
+unfoldable pub evaluate_wide : Reduced → Double
+evaluate_wide x =
+    let r = x.2 in
+    let head = D.fast_sum x.0 r in
+    let half = D.product (r * lit 0xbfe0000000000000) r in
+    let more = D.fast_sum head.0 half.0 in
+    D.fast_sum more.0 (mul_add (r * r * r) (long_series r) (x.1 + head.1 + (half.1 + more.1)))
 
-abbrev pub rounded : Double → Float
-rounded x = x.0 + x.1
+unfoldable pub ln_outside : Float → Double
+ln_outside x = cond (eq x (lit 0)) (D.exactly (neg (from_bits 0x7ff0000000000000))) (
+    cond (lt (lit 0) x && le x (lit 0x7fefffffffffffff)) (evaluate_wide (reduce_subnormal x))
+      (D.exactly (sqrt x)))
 
-unfoldable pub power_of_two : Float → Float
-power_of_two exponent =
-    from_bits (word (Nat.◌*◌ (to_bits (exponent + lit 0x43300000000003ff)) (2 ^ 52)))
+unfoldable pub ln : Float → Double
+ln x =
+    cond (le (lit 0x0010000000000000) x && le x (lit 0x7fefffffffffffff))
+      (evaluate_wide (reduce (to_bits x) usual)) (ln_outside x)
 
-unfoldable pub scale : (value exponent : Float) → Float
-scale value exponent =
-    let half = to_whole toward_negative (exponent * lit 0x3fe0000000000000) in
-    value * power_of_two half * power_of_two (exponent - half)
+unfoldable pub ln_plus : (x error inverse : Float) → Float
+ln_plus x error inverse =
+    let it = reduce (to_bits x) usual in
+    let log = evaluate (it.0, mul_add error inverse it.1, it.2) in log.0 + log.1
 
-unfoldable pub at_most : (value most : Float) → Float
-at_most value most = cond (lt most value) most value
+abbrev pub times : (log factor : Double) → Float
+times log factor = mul_add log.0 factor.0 (mul_add log.1 factor.0 (log.0 * factor.1))
 
-unfoldable pub exp_parts : Double → Float × Float
-exp_parts x =
-    let high =
-      neg (at_most (neg (at_most x.0 (lit 0x4089000000000000))) (lit 0x4089000000000000)) in
-    let k = to_whole ties_even (high * lit 0x3ff71547652b82fe) in
-    (rounded (evaluate (reduce (mul_add k (neg D.ln_2.0) high, mul_add k (neg D.ln_2.1) x.1))), k)
+abbrev pub evaluate_times : Reduced → Double → Float
+evaluate_times x = times (evaluate x)
 
-unfoldable pub exp_far : Double → Float
-exp_far x = let parts = exp_parts x in scale parts.0 parts.1
+abbrev pub log2_e : Double
+log2_e = (lit 0x3ff71547652b82fe, lit 0x3c7777d0ffda0d24)
 
-unfoldable pub exp : Double → Float
-exp x = cond (lt (abs x.0) moderate) (rounded (evaluate (reduce x))) (exp_far x)
+abbrev pub log10_e : Double
+log10_e = (lit 0x3fdbcb7b1526e50e, lit 0x3c695355baaafad3)
 
-unfoldable pub exp_of_large_product : Double → Float → Float
-exp_of_large_product x y =
-    let rough = x.0 * y in
-    exp (cond (lt (abs rough) (lit 0x4089000000000000)) (D.times x y) (D.exactly rough))
+abbrev pub binary_tail : (rest small gap : Float) → Float
+binary_tail r small gap =
+    let square = r * r in
+    let a = mul_add r (lit 0x3fdec709dc3a03fd) (lit 0xbfe71547652b82fe) in
+    let b = mul_add r (lit 0x3fd2776c50ef9bfe) (lit 0xbfd71547652b82fe) in
+    let c = mul_add r (lit 0x3fca61762a7aded9) (lit 0xbfcec730c29c6683) in
+    let lower = mul_add square a (mul_add r log2_e.1 small) in
+    mul_add (square * square) (mul_add square c b) lower + mul_add r log2_e.0 gap
 
-unfoldable pub half_exp : Float → Float
-half_exp x = let parts = exp_parts (D.exactly (canonicalize x)) in scale parts.0 (parts.1 - one)
+abbrev pub binary_sum : (whole small rest : Float) → Float
+binary_sum whole small r =
+    let high = mul_add r log2_e.0 whole in high + binary_tail r small (whole - high)
 
-unfoldable pub less_one : Float → Double
-less_one x =
-    let power = evaluate (reduce (D.exactly x)) in
-    let head = D.sum power.0 (lit 0xbff0000000000000) in (head.0, head.1 + power.1)
+unfoldable pub normal_log2 : ℕ → Float
+normal_log2 bits =
+    let (k, m, part) = split bits usual in
+    let row = binary_logarithm part in
+    binary_sum (k + row.0) row.1 (mul_add m (reciprocal part).0 (lit 0xbff0000000000000))
 
-unfoldable pub tanh_near : Float → Float
-tanh_near x =
-    let power = evaluate (reduce (D.exactly (x + x))) in
-    let above = D.fast_sum power.0 one in
-    let rough = one / above.0 in
-    let error = mul_add rough (neg (above.1 + power.1)) (mul_add rough (neg above.0) one) in
-    let more = mul_add error (mul_add error error error) error in
-    let twice = neg (rough + rough) in
-    let head = D.fast_sum one twice in head.0 + mul_add more twice head.1
+unfoldable pub ln_of_sides : (long short root side : Float) → Float
+ln_of_sides long short root side =
+    let total = D.fast_sum long short in
+    let difference = D.fast_sum long (neg short) in
+    let excess = mul_add difference.0 total.0 (lit 0xbff0000000000000) in
+    let error = mul_add total.0 (mul_add total.1 side difference.1) excess in
+    ln_plus total.0 error (side * lit 0x3fe0000000000000 / (root * total.0))
 
-unfoldable pub odd : (x size : Float) → Float
-odd x size = cond (eqb (Nat.◌/◌ (to_bits x) (2 ^ 63)) 1) (neg size) size
+abbrev pub ln_of_quotient : Float → Float
+ln_of_quotient x =
+    let above = D.fast_sum one x in
+    let below = D.fast_sum one (neg x) in
+    let quotient = above.0 / below.0 in
+    let rest = mul_add quotient (neg below.1) (mul_add quotient (neg below.0) above.0 + above.1) in
+    ln_plus quotient rest (one / above.0)
+
+unfoldable pub atanh_near : Float → Float
+atanh_near x = ln_of_quotient x * lit 0x3fe0000000000000
+
+unfoldable pub outside_times : Float → Double → Float
+outside_times x factor =
+    cond (lt (lit 0) x && le x (lit 0x7fefffffffffffff))
+      (evaluate_times (reduce_subnormal x) factor) (ln_outside x).0
+
+abbrev pub if_normal : (x value : Float) → Double → Float
+if_normal x value factor =
+    cond (are_normal (to_bits x)) value (outside_times (canonicalize x) factor)
+
+unfoldable pub ln_with_root : (x one : Float) → Float
+ln_with_root x one =
+    let it = D.exactly (canonicalize x) in
+    cond (lt it.0 (lit 0x43b0000000000000))
+      (let total = D.add it (D.sqrt (D.add (D.square it.0) (D.exactly one))) in
+        ln_plus total.0 total.1 (lit 0x3ff0000000000000 / total.0))
+      (cond (le it.0 (lit 0x7fefffffffffffff)) (D.add (ln it.0) D.ln_2).0 it.0)
+
+abbrev pub short_ln_1p : Float → Float
+short_ln_1p y = mul_add (y * y) (mul_add y (lit 0x3fd5555555555555) (lit 0xbfe0000000000000)) y
+
+unfoldable pub wide_ln_1p : Float → Float
+wide_ln_1p x = cond (lt (with_sign false x) tiny) (canonicalize x) (
+    cond (lt (with_sign false x) small) (short_ln_1p (canonicalize x))
+      (ln (canonicalize x + one)).0)
+
+unfoldable pub wide_asinh : Float → Float
+wide_asinh x =
+    cond (lt (with_sign false x) small) (canonicalize x)
+      (odd x (ln_with_root (with_sign false x) (lit 0x3ff0000000000000)))
+
+unfoldable pub wide_acosh : Float → Float
+wide_acosh x =
+    cond (lt x (lit 0x3ff0000000000000)) (sqrt (lit 0xbff0000000000000))
+      (ln_with_root x (lit 0xbff0000000000000))
+
+unfoldable pub wide_atanh : Float → Float
+wide_atanh x =
+    let size = canonicalize (with_sign false x) in
+    cond (lt (with_sign false x) small) (canonicalize x)
+      (odd x (size / sqrt (neg size + (lit 0x3ff0000000000000))))
 
 -- ---- The methods, which give these but for a NaN's bits
 
-unfoldable pub exp64 : Float → Float
-exp64 x =
-    cond (lt (with_sign false x) (lit 0x4085e00000000000)) (exp_near (canonicalize x))
-      (cond (lt x (lit 0xc087500000000000)) (lit 0) (exp_far (D.exactly (canonicalize x))))
+unfoldable pub ln64 : Float → Float
+ln64 x =
+    let log = evaluate (reduce (to_bits x) usual) in
+    cond (are_normal (to_bits x)) (log.0 + log.1) (ln_outside (canonicalize x)).0
 
-unfoldable pub exp2 : Float → Float
-exp2 x =
-    cond (lt (with_sign false x) (lit 0x408f400000000000)) (exp2_near (canonicalize x))
-      (cond (lt x (lit 0xc090d40000000000)) (lit 0) (exp_of_large_product D.ln_2 (canonicalize x)))
+unfoldable pub log2 : Float → Float
+log2 x = if_normal x (normal_log2 (to_bits x)) log2_e
 
-abbrev pub short_exp_m1 : Float → Float
-short_exp_m1 x = mul_add (x * x) (mul_add x (lit 0x3fc5555555555555) (lit 0x3fe0000000000000)) x
+unfoldable pub log10 : Float → Float
+log10 x = if_normal x (evaluate_times (reduce (to_bits x) usual) log10_e) log10_e
 
-unfoldable pub exp_m1 : Float → Float
-exp_m1 x =
-    let size = with_sign false x in
-    cond (le small size && lt size moderate) (rounded (less_one (canonicalize x))) (
-      cond (lt size tiny) (canonicalize x) (
-        cond (lt size small) (short_exp_m1 (canonicalize x))
-          (cond (lt x (lit 0)) (lit 0xbff0000000000000) (exp_far (D.exactly (canonicalize x))))))
+unfoldable pub ln_1p : Float → Float
+ln_1p x =
+    let total = D.sum one (canonicalize x) in
+    cond ((le small (with_sign false x) && lt (lit 0xbff0000000000000) x) && lt x huge)
+      (ln_plus total.0 total.1 (one / total.0)) (wide_ln_1p x)
 
-abbrev pub parted : (up down : Double) → Float
-parted up down = let head = D.fast_sum up.0 (neg down.0) in head.0 + (head.1 + (up.1 - down.1))
+unfoldable pub asinh : Float → Float
+asinh x =
+    let size = canonicalize (with_sign false x) in
+    let root = sqrt (mul_add size size one) in
+    cond (le small (with_sign false x) && lt (with_sign false x) large)
+      (odd x (ln_of_sides root size root (lit 0xbff0000000000000))) (wide_asinh x)
 
-unfoldable pub sinh : Float → Float
-sinh x =
-    let size = with_sign false x in
-    cond (le small size && lt size moderate) (odd x (parted (halves size).0 (halves size).1))
-      (cond (lt size small) (canonicalize x) (odd x (half_exp size)))
+unfoldable pub acosh : Float → Float
+acosh x =
+    let root = sqrt (mul_add (canonicalize x) (canonicalize x) (lit 0xbff0000000000000)) in
+    cond (le near_one x && lt x large) (ln_of_sides (canonicalize x) root root one) (wide_acosh x)
 
-unfoldable pub cosh : Float → Float
-cosh x =
-    let size = with_sign false x in
-    cond (lt size small) one
-      (cond (lt size moderate) (cosh_near (canonicalize size)) (half_exp size))
-
-unfoldable pub tanh : Float → Float
-tanh x =
-    let size = with_sign false x in
-    cond (le small size && lt size (lit 0x4036000000000000)) (odd x (tanh_near (canonicalize size)))
-      (cond (le (lit 0x4036000000000000) size) (odd x one) (canonicalize x))
+unfoldable pub atanh : Float → Float
+atanh x =
+    cond (le small (with_sign false x) && lt (with_sign false x) one)
+      (odd x (atanh_near (canonicalize (with_sign false x)))) (wide_atanh x)

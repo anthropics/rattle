@@ -1,275 +1,141 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A written type is a scalar or a term, so types, operands and places name nothing.
+-- What follows a label names only what the whole body names.
 
-from Prim.Native.Nat use ℕ
-from Rattle.mir.specs.Bodies use body_of, statement_of
-from Rattle.mir.specs.Constants use constant_of
-from Rattle.mir.specs.Items use
-    enter, static_of, thread_local_of, type_definition_of, written_function_of
-from Rattle.mir.specs.Meaning use
-    function_ref_of, generic_arg_of, intrinsic_of, mask_of, operand_of, place_of, project,
-    rvalue_of, term_of, ty_of, vector_op_of
-from Rattle.mir.specs.Parts use without_fields
-from Rattle.mir.specs.Types.BodyStatement use Statement
-from Rattle.mir.specs.Types.Constant use Constant
-from Rattle.mir.specs.Types.Items.ItemEntry use Entry
-from Rattle.mir.specs.Types.Items.ItemFunction use Function
-from Rattle.mir.specs.Types.Items.ItemStatic use Static
-from Rattle.mir.specs.Types.Items.ItemThreadLocal use ThreadLocal
-from Rattle.mir.specs.Types.Items.ItemTypeDefinition use TypeDefinition
-from Rattle.mir.specs.Types.OperatorIntrinsic use Intrinsic
-from Rattle.mir.specs.Types.Rvalues.Rvalue use Rvalue
-from Rattle.mir.specs.Types.Rvalues.RvalueFunctionRef use FunctionRef
-from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
-from Rattle.mir.specs.Types.Rvalues.RvalueVectorOp use VectorOp
-from Rattle.mir.specs.Types.TyTerm use Term
-from Rattle.mir.types use
-    body-Statement as Statement-variants, constant-Constant as Constant-variants,
-    item-Entry as Entry-variants, operator-Intrinsic as Intrinsic-variants,
-    rvalue-FunctionRef as FunctionRef-variants, rvalue-GenericArg as GenericArg,
-    rvalue-Mask as Mask, rvalue-Operand as Operand, rvalue-Projection as Projection,
-    rvalue-Rvalue as Rvalue-variants, rvalue-VectorOp as VectorOp-variants,
-    ty-Term as Term-variants, ty-Ty as Ty
-from Rattle.pruning.specs.Names use outside_bodies
-from RattleDenotation.Coroutine use entries
-use RattleLanguage.Syntax as Mir
-from RattlePruning.Names use
-    in_argument, in_arms, in_body, in_callee, in_constant, in_function, in_intrinsic, in_mask,
-    in_operand, in_place, in_rvalue, in_static, in_term, in_thread_local, in_type,
-    in_type_definition, in_vector
-from RattleTables.Table use gather
-from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Rattle.pruning.specs.Lemmas.Adding use adds_same
+from Rattle.pruning.specs.Lemmas.Labels use aborts_name_nothing, in_body-append
+from Rattle.pruning.specs.Names use Adds
+from RattleDenotation.Coroutine use append, entries, first_of, from_label, inside, inside_arms
+from RattleLanguage.Options use bind, only_if
+from RattleLanguage.Syntax use
+    Arms, Body, Statement, arm, block, label, loop, otherwise, skip, switch, ◌⨾◌
+from RattleMirOptimizer.Operands use given
+from RattleMirOptimizer.Proofs.Lists use in_either, in_left, in_right
+from RattlePruning.Names use in_arms, in_body, in_operand, in_statement
+from RattleTables.Table use IsIn
+from native.Bool use eqb
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use subst, sym, ◌≡◌
 
-both : {a b : List ℕ} → a ≡ [] → b ≡ [] → a ++ b ≡ []
-both p q = λ i. p i ++ q i
+record AreAmong (names all : List ℕ) : Type 0 where
+  each : (id : ℕ) → IsIn id names → IsIn id all
 
-after : {a : List ℕ} (b : List ℕ) → a ≡ [] → a ++ b ≡ b
-after b p = λ i. p i ++ b
+abbrev in_found : Option Body → List ℕ
+in_found found = given found in_body
 
-before : (a : List ℕ) {b : List ℕ} → b ≡ [] → a ++ b ≡ a
-before a p = (λ i. a ++ p i) ∙ append-nil a
+no_names : {all : List ℕ} → AreAmong [] all
+no_names = record { each = λ _ never. absurd never }
 
-pub of_type : (it : Ty) → in_type (ty_of it) ≡ []
-of_type Ty.Unit = refl
-of_type _ = refl
+same_names : {all : List ℕ} → AreAmong all all
+same_names = record { each = λ _ found. found }
 
-pub of_types : (list : List Ty) → gather in_type (map ty_of list) ≡ []
-of_types [] = refl
-of_types (first ∷ rest) = both (of_type first) (of_types rest)
+both_among : {left right all : List ℕ}
+    → AreAmong left all
+    → AreAmong right all
+    → AreAmong (left ++ right) all
+both_among {left} {right} of_left of_right = record {
+  each = λ id found. elim (in_either id left right found) [
+    | inl it ↦ of_left.each id it
+    | inr it ↦ of_right.each id it
+  ];
+}
 
-of_operand : (it : Operand) → in_operand (operand_of it) ≡ []
-of_operand (Operand.Copy _) = refl
-of_operand (Operand.Constant ty _) = of_type ty
-of_operand (Operand.WideConstant ty _) = of_type ty
+among_left :
+    {names left : List ℕ} (right : List ℕ) → AreAmong names left → AreAmong names (left ++ right)
+among_left {left} right among = record {
+  each = λ id found. in_left id left right (among.each id found);
+}
 
-of_operands : (list : List Operand) → gather in_operand (map operand_of list) ≡ []
-of_operands [] = refl
-of_operands (first ∷ rest) = both (of_operand first) (of_operands rest)
+among_right :
+    {names right : List ℕ} (left : List ℕ) → AreAmong names right → AreAmong names (left ++ right)
+among_right {right} left among = record {
+  each = λ id found. in_right id left right (among.each id found);
+}
 
-of_projections : (start : Mir.Place) (list : List Projection)
-    → in_place start ≡ []
-    → in_place (project start list) ≡ []
-of_projections _ [] none_yet = none_yet
-of_projections start (Projection.Further count ∷ rest) none_yet =
-    of_projections (Mir.further start (operand_of count)) rest (both none_yet (of_operand count))
-of_projections start (Projection.Element index ∷ rest) none_yet =
-    of_projections (Mir.element_of start (operand_of index)) rest (both none_yet (of_operand index))
-of_projections start (Projection.Unaligned ∷ rest) none_yet =
-    of_projections (Mir.unaligned start) rest none_yet
-of_projections start (Projection.Field variant index ∷ rest) none_yet =
-    of_projections (Mir.field_of start variant index) rest none_yet
+either_among : (first second : Option Body) {left right : List ℕ}
+    → AreAmong (in_found first) left
+    → AreAmong (in_found second) right
+    → AreAmong (in_found (first_of first second)) (left ++ right)
+either_among (some _) _ {right} of_first _ = among_left right of_first
+either_among none _ {left} _ of_second = among_right left of_second
 
-pub of_place : (it : Place) → in_place (place_of it) ≡ []
-of_place it = of_projections _ it.projections (both (of_operand it.pointer) (of_type it.ty))
+before_among : (found other : Option Body) (rest : Body) {names : List ℕ}
+    → AreAmong (in_found found) names
+    → AreAmong (in_found other) (in_body rest)
+    → AreAmong
+        (in_found (first_of (bind found λ part. some (append part rest)) other))
+        (names ++ in_body rest)
+before_among none _ _ {names} _ of_other = among_right names of_other
+before_among (some part) _ rest {names} among _ =
+    subst (λ it. AreAmong it (names ++ in_body rest)) (sym (in_body-append part rest))
+      (both_among (among_left (in_body rest) among) (among_right names same_names))
 
-of_argument : (it : GenericArg) → in_argument (generic_arg_of it) ≡ []
-of_argument (GenericArg.Known _) = refl
-of_argument (GenericArg.FromTable pointer) = of_operand pointer
-of_argument (GenericArg.TablePart pointer _) = of_operand pointer
+block_among : (found : Option Body) {all : List ℕ}
+    → AreAmong (in_found found) all
+    → AreAmong (in_found (bind found λ part. some (block part ⨾ skip))) all
+block_among none among = among
+block_among (some _) among = both_among among no_names
 
-of_mask : (it : Mask) → in_mask (mask_of it) ≡ []
-of_mask (Mask.TrueLanes it) = of_operand it
-of_mask (Mask.TopBits it) = of_operand it
-of_mask (Mask.SetBits it) = of_operand it
-of_mask (Mask.FirstLanes it) = of_operand it
+loop_among : (found : Option Body) (body : Body)
+    → AreAmong (in_found found) (in_body body)
+    → AreAmong (in_found (bind found λ part. some (block part ⨾ loop body ⨾ skip))) (in_body body)
+loop_among none _ among = among
+loop_among (some _) _ among = both_among among (both_among same_names no_names)
 
-of_intrinsic : (it : Intrinsic) → in_intrinsic (intrinsic_of it) ≡ []
-of_intrinsic (Intrinsic-variants.Wide _ ty) = of_type ty
-of_intrinsic (Intrinsic-variants.Select ty) = of_type ty
-of_intrinsic (Intrinsic-variants.Repeat ty) = of_type ty
-of_intrinsic (Intrinsic-variants.BlackBox ty) = of_type ty
-of_intrinsic (Intrinsic-variants.Transmute from to) = both (of_type from) (of_type to)
-of_intrinsic (Intrinsic-variants.AtomicLoad _ ty) = of_type ty
-of_intrinsic (Intrinsic-variants.AtomicStore _ ty) = of_type ty
-of_intrinsic (Intrinsic-variants.Swap _ ty) = of_type ty
-of_intrinsic (Intrinsic-variants.CompareExchange _ ty) = of_type ty
-of_intrinsic (Intrinsic-variants.Fetch _ _ ty) = of_type ty
-of_intrinsic _ = refl
+label_among : (is_own : Bool) → AreAmong (in_found (only_if is_own skip)) []
+label_among true = no_names
+label_among false = no_names
 
--- ## What is left
+mod _ (number : ℕ) where
+  mutual
+    rest_among : (body : Body) → AreAmong (in_found (from_label number body)) (in_body body)
+    rest_among skip = no_names
+    rest_among (first ⨾ rest) =
+        before_among (inside number first) (from_label number rest) rest (inside_among first)
+          (rest_among rest)
 
-abbrev pub term_names : Term → List ℕ
-term_names (Term-variants.Named id _) = [ id ]
-term_names (Term-variants.Impl id _) = [ id ]
-term_names _ = []
+    inside_among : (it : Statement) → AreAmong (in_found (inside number it)) (in_statement it)
+    inside_among (label own) = label_among (eqb own number)
+    inside_among (block body) = block_among (from_label number body) (rest_among body)
+    inside_among (loop body) = loop_among (from_label number body) body (rest_among body)
+    inside_among (Statement.cond test on_true on_false) =
+        either_among (from_label number on_true) (from_label number on_false)
+          (among_right (in_operand test) (rest_among on_true)) (rest_among on_false)
+    inside_among (switch source arms) = among_right (in_operand source) (arms_among arms)
+    inside_among _ = no_names
 
-pub of_term : (it : Term) → in_term (term_of it) ≡ term_names it
-of_term (Term-variants.«Type» ty) = of_type ty
-of_term (Term-variants.FixedArray ty _) = of_type ty
-of_term (Term-variants.FixedSimd ty _) = of_type ty
-of_term (Term-variants.MaybeUninit ty) = of_type ty
-of_term _ = refl
+    arms_among : (arms : Arms) → AreAmong (in_found (inside_arms number arms)) (in_arms arms)
+    arms_among (otherwise body) = rest_among body
+    arms_among (arm _ body rest) =
+        either_among (from_label number body) (inside_arms number rest) (rest_among body)
+          (arms_among rest)
 
-abbrev pub callee_names : FunctionRef → List ℕ
-callee_names (FunctionRef-variants.Function id _) = [ id ]
-callee_names _ = []
+entries_among : (body : Body) (count : ℕ) → AreAmong (in_arms (entries body count)) (in_body body)
+entries_among _ zero = no_names
+entries_among body (suc number) =
+    both_among
+      (subst (λ it. AreAmong it (in_body body)) (aborts_name_nothing (from_label number body))
+        (rest_among number body))
+      (entries_among body number)
 
-pub of_callee : (it : FunctionRef) → in_callee (function_ref_of it) ≡ callee_names it
-of_callee (FunctionRef-variants.Function _ _) = refl
-of_callee (FunctionRef-variants.Method witness _ _ _) = of_argument witness
-of_callee (FunctionRef-variants.Indirect pointer) = of_operand pointer
-of_callee (FunctionRef-variants.IndirectC pointer) = of_operand pointer
+first_entry_has_all : (rest : Body) (last : ℕ)
+    → AreAmong (in_body rest) (in_arms (entries (label 0 ⨾ rest) (suc last)))
+first_entry_has_all _ zero = among_left [] same_names
+first_entry_has_all rest (suc last) = among_right _ (first_entry_has_all rest last)
 
-abbrev pub rvalue_names : Rvalue → List ℕ
-rvalue_names (Rvalue-variants.FunctionPointer callee) = in_callee (function_ref_of callee)
-rvalue_names (Rvalue-variants.CFunctionPointer id) = [ id ]
-rvalue_names (Rvalue-variants.ThreadLocalPointer id) = [ id ]
-rvalue_names _ = []
-
-of_cast : (from to : Ty) (source : Operand)
-    → in_type (ty_of from) ++ in_type (ty_of to) ++ in_operand (operand_of source) ≡ []
-of_cast from to source = both (both (of_type from) (of_type to)) (of_operand source)
-
-pub of_rvalue : (it : Rvalue) → in_rvalue (rvalue_of it) ≡ rvalue_names it
-of_rvalue (Rvalue-variants.Operand a) = of_operand a
-of_rvalue (Rvalue-variants.Unary _ ty a) = both (of_type ty) (of_operand a)
-of_rvalue (Rvalue-variants.Binary _ ty a b) = both (of_type ty) (of_operands [ a, b ])
-of_rvalue (Rvalue-variants.MulAdd _ ty a b c) = both (of_type ty) (of_operands [ a, b, c ])
-of_rvalue (Rvalue-variants.Cast from to a) = of_cast from to a
-of_rvalue (Rvalue-variants.TruncatingCast from to a) = of_cast from to a
-of_rvalue (Rvalue-variants.SaturatingCast from to a) = of_cast from to a
-of_rvalue (Rvalue-variants.BitCast from to a) = of_cast from to a
-of_rvalue (Rvalue-variants.RoundingCast _ from to a) = of_cast from to a
-of_rvalue (Rvalue-variants.ChooseBits _ a) = of_operand a
-of_rvalue (Rvalue-variants.Construct ty _ fields) = both (of_type ty) (of_operands fields)
-of_rvalue (Rvalue-variants.Extract a _ _) = of_operand a
-of_rvalue (Rvalue-variants.VariantOf a) = of_operand a
-of_rvalue (Rvalue-variants.Load place) = of_place place
-of_rvalue (Rvalue-variants.AddressOf place) = of_place place
-of_rvalue (Rvalue-variants.VariantAt place) = of_place place
-of_rvalue (Rvalue-variants.SizeOf ty) = of_type ty
-of_rvalue (Rvalue-variants.AlignOf ty) = of_type ty
-of_rvalue (Rvalue-variants.SizeFrom a) = of_argument a
-of_rvalue (Rvalue-variants.AlignFrom a) = of_argument a
-of_rvalue (Rvalue-variants.IsSame a b) = both (of_argument a) (of_argument b)
-of_rvalue (Rvalue-variants.Intrinsic name operands) =
-    both (of_intrinsic name) (of_operands operands)
-of_rvalue _ = refl
-
-abbrev pub vector_names : VectorOp → List ℕ
-vector_names (VectorOp-variants.EachLane it) = in_rvalue (rvalue_of it)
-vector_names (VectorOp-variants.AllOnesIf it) = in_rvalue (rvalue_of it)
-vector_names _ = []
-
-pub of_vector : (it : VectorOp) → in_vector (vector_op_of it) ≡ vector_names it
-of_vector (VectorOp-variants.Select mask a b) = both (of_mask mask) (of_operands [ a, b ])
-of_vector (VectorOp-variants.Fold _ a b) = of_operands [ a, b ]
-of_vector (VectorOp-variants.GetLane a b) = of_operands [ a, b ]
-of_vector (VectorOp-variants.SetLane a b c) = of_operands [ a, b, c ]
-of_vector (VectorOp-variants.Shuffle a b _) = of_operands [ a, b ]
-of_vector (VectorOp-variants.ShuffleBy a b c) = of_operands [ a, b, c ]
-of_vector (VectorOp-variants.Swizzle _ a b) = of_operands [ a, b ]
-of_vector (VectorOp-variants.ToBools mask) = of_mask mask
-of_vector (VectorOp-variants.ToBitmask a) = of_operand a
-of_vector (VectorOp-variants.FromArray a) = of_operand a
-of_vector (VectorOp-variants.ToArray a) = of_operand a
-of_vector (VectorOp-variants.Reinterpret a) = of_operand a
-of_vector (VectorOp-variants.MaskedLoad mask a b) = both (of_mask mask) (of_operands [ a, b ])
-of_vector (VectorOp-variants.Gather mask a b) = both (of_mask mask) (of_operands [ a, b ])
-of_vector (VectorOp-variants.MaskedStore mask a b) = both (of_mask mask) (of_operands [ a, b ])
-of_vector (VectorOp-variants.Scatter mask a b) = both (of_mask mask) (of_operands [ a, b ])
-of_vector (VectorOp-variants.Sha256Rounds a b) = of_operands [ a, b ]
-of_vector (VectorOp-variants.Sha256Schedule a) = of_operand a
-of_vector _ = refl
-
-abbrev pub statement_names : Statement → List ℕ
-statement_names (Statement-variants.Assign _ it) = in_rvalue (rvalue_of it)
-statement_names (Statement-variants.Vector _ it) = in_vector (vector_op_of it)
-statement_names (Statement-variants.Call _ callee _) = in_callee (function_ref_of callee)
-statement_names (Statement-variants.WithWitness _ _ terms _ _) = gather in_term (map term_of terms)
-statement_names _ = []
-
-pub of_statement : (it : Statement) → outside_bodies (statement_of it) ≡ statement_names it
-of_statement (Statement-variants.Store place source) = both (of_place place) (of_operand source)
-of_statement (Statement-variants.Bulk _ _ operands) = of_operands operands
-of_statement (Statement-variants.Call _ callee arguments) =
-    before (in_callee (function_ref_of callee)) (of_operands arguments)
-of_statement (Statement-variants.ReadConstant _ witness _ _) = of_argument witness
-of_statement (Statement-variants.WithStorage _ ty _) = of_type ty
-of_statement (Statement-variants.WithWitness table _ terms variables _) =
-    let own = gather in_term (map term_of terms) in
-    before (in_operand (operand_of table) ++ own) (of_types variables)
-    ∙ after own (of_operand table)
-of_statement (Statement-variants.Cond condition _ _) = of_operand condition
-of_statement (Statement-variants.Switch source _ _) = of_operand source
-of_statement (Statement-variants.Return source) = of_operand source
-of_statement _ = refl
-
-pub of_constant : (it : Constant)
-    → ((a b : _) → ¬ (it ≡ Constant-variants.Function a b))
-    → in_constant (without_fields (constant_of it)) ≡ []
-of_constant (Constant-variants.Scalar ty _) _ = of_type ty
-of_constant (Constant-variants.Aggregate ty _ _) _ = both (of_type ty) refl
-of_constant (Constant-variants.Repeat ty _ _) _ = both (of_type ty) refl
-of_constant (Constant-variants.Function _ _) differs = absurd (differs _ _ refl)
-of_constant _ _ = refl
-
--- ## Items
-
-pub of_variants : (list : List (List Ty)) → gather (gather in_type) (map (map ty_of) list) ≡ []
-of_variants [] = refl
-of_variants (first ∷ rest) = both (of_types first) (of_variants rest)
-
-pub of_type_definition : (it : TypeDefinition)
-    → in_type_definition (type_definition_of it) ≡ gather in_term (map term_of it.generics.terms)
-of_type_definition it =
-    before (gather in_term (map term_of it.generics.terms)) (of_variants it.variants)
-
-pub of_static : (it : Static)
-    → in_static (static_of it)
-      ≡ gather in_term (map term_of it.terms) ++ in_constant (constant_of it.initial)
-of_static it = λ i.
-    before (gather in_term (map term_of it.terms)) (of_type it.ty) i
-    ++ in_constant (constant_of it.initial)
-
-pub of_thread_local : (it : ThreadLocal)
-    → in_thread_local (thread_local_of it) ≡ gather in_term (map term_of it.terms)
-of_thread_local it = before (gather in_term (map term_of it.terms)) (of_type it.ty)
-
-of_locals : (first second : List Ty) → gather in_type (map ty_of first ++ map ty_of second) ≡ []
-of_locals [] second = of_types second
-of_locals (first ∷ rest) second = both (of_type first) (of_locals rest second)
-
-abbrev pub entry_names : Entry → Mir.Body → List ℕ
-entry_names Entry-variants.Start body = in_body body
-entry_names (Entry-variants.Resume _ _ count) body = in_arms (entries body count)
-
-pub of_function : (it : Function) (start : Entry)
-    → in_function (enter start (written_function_of it))
-      ≡ gather in_term (map term_of it.generics.terms) ++ entry_names start (body_of it.body)
-of_function it start =
-    let own = gather in_term (map term_of it.generics.terms) in
-    let head = before own (both (of_type it.result) (of_locals it.parameters it.variables)) in
-    elim start
-      as (λ way.
-        in_function (enter way (written_function_of it))
-        ≡ own ++ entry_names way (body_of it.body)) [
-          | Entry-variants.Start ↦ λ i. head i ++ in_body (body_of it.body)
-          | Entry-variants.Resume tag _ count ↦
-              let arms = in_arms (entries (body_of it.body) count) in
-              let tail = after (arms ++ []) (of_place tag) ∙ append-nil arms in
-              λ i. head i ++ tail i
-        ]
+pub all_is_entered : {old new : List ℕ} (body : Body) (count : ℕ)
+    → 0 < count
+    → (rest : Body) × (body ≡ label 0 ⨾ rest)
+    → Adds old (in_body body) new
+    → Adds old (in_arms (entries body count)) new
+all_is_entered _ zero never _ _ = absurd (omega only never)
+all_is_entered body (suc last) _ (rest, starts) adds =
+    adds_same _
+      (subst (λ it. AreAmong (in_body it) (in_arms (entries it (suc last)))) (sym starts)
+        (first_entry_has_all rest last)).each
+      (entries_among body (suc last)).each adds

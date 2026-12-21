@@ -1,152 +1,105 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- MIR's type checker takes the built-in types, impls and methods, under their own headers.
+-- An initializer that never returns has no constant.
 
-from Prim.Native.Nat use ℕ
-from Rattle.base.specs.Item use child_id
-from Rattle.lower.specs.BuiltIns use declarations, functions, headers
-from Rattle.lower.specs.Declared use Declared, a_type, an_impl
-from Rattle.lower.specs.Foreign use forwarder
-from Rattle.lower.specs.Typing use Typing, of_function, of_impl, of_trait, of_type
-from RattleLanguage.Options use all
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Declarations
-from RattleTypeCheck.Headers use Headers, Signature, Trait, a_type as type_kind, a_witness
-from RattleTypeCheck.Items use function_ok, impl_ok, trait_ok, type_ok
-from native.Bool use eqb
-from native.List use length, replicate
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.lower.specs.Statics use Initializes
+from Rattle.lower_statement_tests.specs.Initializers use byte, endless, running
+from RattleDenotation.Operations use Invocation, call
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use Static
+from RattleLanguage.Types use scalar
+from RattleMachine.Fairness use HasTurn, IsFair, Run
+from RattleMachine.History use empty_history
+from RattleMachine.Machine use State, moves, schedules, start
+from RattleMachine.Thread use ThreadStep
+from RattleMachine.World use World
+from RattleMachineTests.Run use
+    Moves, ScriptCaller, ScriptThread, first_memory, move, placement, thread_of
+from RattleMachineTests.Script use no_scripts, op_script, ret_script
+from RattleMemory.Result use done
+from RattleTrees.Proofs.Tree use root-node
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Logic use inr
+from std.Option use none, some
+from std.Path use refl
 
-abbrev pub first_with : {A B : Type 0} → (A → Option B) → List (ℕ × A) → (id : ℕ) → Option B
-first_with _ [] _ = none
-first_with pick (row ∷ rest) id = elim (cond (eqb row.0 id) (pick row.1) none) [
-  | some found ↦ some found
-  | none ↦ first_with pick rest id
-]
+abbrev whole : Program
+whole = running endless
 
-abbrev over : List Mir.Term → Mir.Generics
-over terms = record { parameter_count = 1; terms = terms }
+abbrev main : Invocation
+main = call (record { id = 0; generic_args = [] }) [] (scalar byte)
 
-abbrev method : (trait : ℕ) → List Mir.Term → List Mir.Ty → Mir.Ty → Signature
-method trait terms parameters result = record {
-  scope = record { generics = over terms; kinds = [ a_witness trait [] ] };
-  parameters = parameters;
-  result = result;
+abbrev next_move : (thread : ScriptThread) → Moves whole (no_scripts whole) (thread_of thread)
+next_move thread = move whole (no_scripts whole) thread.0 thread.1
+
+mod _ (thread : ScriptThread) where
+  abbrev moved : Moves whole (no_scripts whole) (thread_of thread) → ScriptThread
+  moved (some it) = it.0
+  moved none = thread
+
+  abbrev IsPossible : Moves whole (no_scripts whole) (thread_of thread) → Type 0
+  IsPossible (some _) = Unit {0}
+  IsPossible none = ⊥
+
+  its_step : (found : Moves whole (no_scripts whole) (thread_of thread))
+      → IsPossible found
+      → ThreadStep whole (thread_of thread) (thread_of (moved found))
+  its_step (some it) _ = it.1 tt
+  its_step none never = absurd never
+
+abbrev after : (time : ℕ) → ScriptThread → ScriptThread
+after zero thread = thread
+after (suc time) thread = after time (moved thread (next_move thread))
+
+abbrev calling : ScriptCaller → List ScriptCaller → ScriptThread
+calling next callers = (op_script (inr main) next, callers)
+
+-- Three steps later it is about to call itself again.
+keeps_moving : (time : ℕ) (next : ScriptCaller) (callers : List ScriptCaller)
+    → let thread = after time (calling next callers) in IsPossible thread (next_move thread)
+keeps_moving (suc (suc (suc time))) next callers =
+    let later = after 3 (calling next callers) in
+    keeps_moving time
+      (elim later.0 as (λ _. ScriptCaller) [ op_script (inr _) rest ↦ rest | _ ↦ next ]) later.1
+keeps_moving _ _ _ = tt
+
+step_at : (time : ℕ) (thread : ScriptThread)
+    → IsPossible (after time thread) (next_move (after time thread))
+    → ThreadStep whole (thread_of (after time thread)) (thread_of (after (suc time) thread))
+step_at zero thread = its_step thread (next_move thread)
+step_at (suc time) thread = step_at time (moved thread (next_move thread))
+
+abbrev untouched : World
+untouched = record {
+  memory = elim (first_memory whole (no_scripts whole)) [ done it ↦ it | _ ↦ [] ];
+  history = empty_history;
+  sleepers = [];
+  trace = [];
 }
 
--- `Self`, the output and the arguments.
-abbrev closure_trait : (id : ℕ) (receiver : Mir.Ty) → ℕ × Typing
-closure_trait id receiver =
-    let terms = [ Mir.part_term 0 0, Mir.part_term 0 1, Mir.part_term 0 2 ] in
-    (id,
-      of_trait (record {
-        generics = over terms;
-        parts = [ type_kind, type_kind, type_kind ];
-        methods = [ method id terms [ receiver, Mir.generic 3 ] (Mir.generic 2) ];
-      }))
-
-abbrev library : List (ℕ × Typing)
-library = [ (10,
-      of_trait (record {
-        generics = over [];
-        parts = [ type_kind ];
-        methods = [ method 10 [] [ Mir.non_null ] Mir.unit ];
-      })),
-    closure_trait 11 Mir.non_null, closure_trait 12 (Mir.generic 1) ]
-
-abbrev or_else : {A : Type 0} → Option A → A → A
-or_else (some a) _ = a
-or_else none default = default
-
-mod _ (declared : List (ℕ × Declared)) (told : List (ℕ × Typing)) where
-  abbrev program : Declarations
-  program = record {
-    target = x86_64;
-    limits = record { max_type_depth = 128 };
-    types = first_with (elim [ a_type it ↦ some it | _ ↦ none ]) declared;
-    impls = first_with (elim [ an_impl it ↦ some it | _ ↦ none ]) declared;
-    any_trait = 10;
-    thread_locals = λ _. none;
-  }
-
-  abbrev seen : Headers
-  seen = record {
-    functions = first_with (elim [ of_function it ↦ some it | _ ↦ none ]) told;
-    traits = first_with (elim [ of_trait it ↦ some it | _ ↦ none ]) told;
-    type_kinds = λ id. or_else (first_with (elim [ of_type it ↦ some it | _ ↦ none ]) told id) [];
-    impl_kinds = λ id. or_else (first_with (elim [ of_impl it ↦ some it | _ ↦ none ]) told id) [];
-    is_static = λ _. false;
-  }
-
-  abbrev passes : List (ℕ × Mir.Function) → Bool
-  passes defined =
-      all
-        (λ (row : ℕ × Declared). elim row.1 [
-          | a_type it ↦ type_ok program seen row.0 it
-          | an_impl it ↦ impl_ok program seen row.0 it
-          | _ ↦ false
-        ])
-        declared
-      && all (λ (row : ℕ × Mir.Function). function_ok program seen row.0 row.1) defined
-      && all
-          (λ (row : ℕ × Typing). elim row.1 [
-            | of_trait it ↦ trait_ok program seen row.0 it
-            | _ ↦ true
-          ])
-          told
-
-abbrev pub calls : List (ℕ × Bool)
-calls = [ (11, true), (12, false) ]
-
-mod _ where
-  unfolding child_id replicate
-
-  built_ins_pass :
-      passes (declarations 16 10 calls) (library ++ headers 16 10 calls) (functions 16 10 calls)
-      ≡ true
-  built_ins_pass = refl
-
-  -- Each method has one header, since the ids differ.
-  as_many_headers : length (headers 3 10 calls) ≡ 38
-  as_many_headers = refl
-
-  -- A tuple's drop needs that tuple's header.
-  a_header_is_needed :
-      passes (declarations 3 10 calls) (library ++ headers 2 10 calls) (functions 3 10 calls)
-      ≡ false
-  a_header_is_needed = refl
-
-abbrev imported : Mir.Function
-imported = record {
-  generics = record { parameter_count = 0; terms = [] };
-  parameters = [ Mir.usize, Mir.bool ];
-  result = Mir.non_null;
-  variables = [];
-  body = Mir.skip;
+abbrev forever : Run whole
+forever = record {
+  state = λ time. State.running [ thread_of (after time (calling ret_script [])) ] untouched;
+  step = λ time.
+      let thread = thread_of (after time (calling ret_script [])) in
+      schedules [ thread ] untouched 0 thread refl refl
+        (moves (step_at time (calling ret_script []) (keeps_moving time ret_script [])));
 }
 
-abbrev header_for : List Mir.Ty → Typing
-header_for parameters = of_function (record {
-  scope = record { generics = imported.generics; kinds = [] };
-  parameters = parameters;
-  result = Mir.non_null;
-})
+has_turn : (id now : ℕ) → HasTurn (λ _. false) forever id now
+has_turn zero _ _ = (_, refl)
+has_turn (suc _) _ runs = absurd (cc only runs)
 
-forwarder_passes :
-    passes []
-      [ (20, header_for imported.parameters), (21, header_for imported.parameters) ]
-      [ (20, forwarder imported 21) ]
-    ≡ true
-forwarder_passes = refl
+is_fair : IsFair (λ _. false) forever
+is_fair = record {
+  to_threads = λ id now. (now, omega, has_turn id now);
+  to_writes = λ _. (0, λ _ _. refl);
+}
 
-the_adapter_has_the_same_parameters :
-    passes []
-      [ (20, header_for imported.parameters), (21, header_for [ Mir.bool, Mir.usize ]) ]
-      [ (20, forwarder imported 21) ]
-    ≡ false
-the_adapter_has_the_same_parameters = refl
+pub has_no_constant : (it : Static) → ¬ Initializes whole it main
+has_no_constant _ holds =
+    holds.ends forever (placement whole (no_scripts whole), rw root-node) is_fair
+      λ _. (_, untouched, refl)

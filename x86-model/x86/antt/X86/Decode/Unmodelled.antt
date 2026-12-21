@@ -1,56 +1,131 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Opcodes that may belong to extensions the model omits.
-use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
-use X86.Config.Config.{CpuModel, CpuModel-has, CpuModel-hasLaterAvx10}
-use X86.Config.Feature.{
-  Feature, amd3dNow, avx512er, avx512pf, avx512x4fmaps, avx512x4vnniw, clflushopt, fma4, lwp, tbm,
-  xop,
+-- Delivering an interrupt is a forced call: look the vector up in the interrupt descriptor table
+-- (IDT), switch to the handler's privilege level and stack, save where to return to, and jump.
+-- Delivery reads and writes memory, so it can itself fault. SDM 3A 7.14 and 2A INT n, APM 2 8.9.
+use X86.Base.Bits
+use X86.Base.Bits.{Bits}
+use X86.Config.Choice.{Choice}
+use X86.Config.Choice.Choice.{
+  deliveryKeepsBuffer, faultTagFree, heldTrapFree, interruptKeepsPrefetch, kernelBranchStepFree,
+  pageFaultKeepsBuffer, systemTrapsInexact,
 }
-use X86.Config.Quirk.{CpuModel-hidesFma4}
-use X86.Decode.Head
-use X86.Decode.Head.{Head}
-use X86.Decode.Parser.{Parser}
-use X86.Decode.Parser.Parser.{invalid, mayReject, next, reserved, unmodelled}
-use X86.Init.{Bool, List, [], eqNat, !◌, if◌then◌else◌, ◌!=◌, ◌&&◌, ◌++◌, ◌==◌, ◌||◌, ◌∷◌}
-use X86.Std.List
-use X86.Syntax.Operand.{eqEncoding}
-use X86.Syntax.Operand.Encoding.{evex, legacy, vex}
+use X86.Config.Config.{CpuModel-has}
+use X86.Config.Feature
+use X86.Config.Quirk.{Quirk}
+use X86.Delivery.EventKind.{Interrupt-isDoubleFault, Interrupt-setsExt}
+use X86.Delivery.FredDelivery.{Fred-enter}
+use X86.Delivery.LegacyDelivery.{Delivery-enterProtected, Delivery-enterReal}
+use X86.Delivery.LongDelivery.{Delivery-enterLong}
+use X86.Init.{Bool, false, none, some, true, !◌, if◌then◌else◌, ◌&&◌, ◌==◌, ◌||◌}
+use X86.Machine.Guest.GuestNotice.{GuestNotice}
+use X86.Machine.Memory.{Fence}
+use X86.Machine.Prog.{Stop, Unmodelled}
+use X86.Sem.Access.{discardPrefetch, fence}
+use X86.Sem.Breakpoint.{reportDebug, resetDue, setDue, singleStepTrap, watchingAccesses}
+use X86.Sem.PageRoot.{dropFaulted}
+use X86.Sem.Progress.{persistResumeFlag}
+use X86.Sem.Segmentation
+use X86.Sem.Sem.{
+  Sem, anyBits, anyBool, cpu, maybe, modifyRegs, notifyHost, onFault, persist, pure, quirk, raise,
+  regs, showsIf, startRegs, stop, stuck, unlessShown, when, whenShownIf, ◌>>=◌, ◌>>◌,
+}
+use X86.State.Debug.{PendingBreakpoint}
+use X86.State.Interrupt.{
+  Exception, Exception-escalate, Exception-report, Interrupt,
+  exceptionClass as Interrupt-exceptionClass, isNmi as Interrupt-isNmi,
+}
+use X86.State.Interrupt.Exception.{alignmentCheck, debug, pageFault}
+use X86.State.Interrupt.Interrupt.{exception}
+use X86.State.Mode.{Regs-mode, Regs-trapDue, Regs-trapPending}
+use X86.State.Mode.Mode.{protected16, protected32, real16, real32, v86, wideV86}
+use X86.State.Regs.{ExceptionClass, InterruptShadow, eqInterruptShadow}
+use X86.Std.Option
 
-unfoldable pub xeonPhiFeatures : List Feature
-xeonPhiFeatures = [ avx512pf, avx512er, avx512x4vnniw, avx512x4fmaps ]
+unfoldable pub enterByMode : (e : Interrupt) → Sem Unit
+enterByMode e = do
+  elim (Regs-mode (← regs)) [
+    | real16 ↦ Delivery-enterReal e
+    | real32 ↦ Delivery-enterReal e
+    | v86 ↦ Delivery-enterProtected e
+    | wideV86 ↦ Delivery-enterProtected e
+    | protected16 ↦ Delivery-enterProtected e
+    | protected32 ↦ Delivery-enterProtected e
+    | _ ↦ do if (← regs).cr4.fred then Fred-enter e else Delivery-enterLong e
+  ]
 
--- Retired extensions.
-unfoldable pub retiredFeatures : List Feature
-retiredFeatures = [ xop, lwp, fma4, tbm, amd3dNow ] ++ xeonPhiFeatures
+-- The manuals differ on whether an alignment fault is marked external, and on what it does
+-- during a double fault, so that case may be stuck. SDM 3A 7.15 (vectors 8, 17), APM 2 8.2.9 and
+-- 8.2.17.
+unfoldable pub raiseDuring : (e : Interrupt) → Exception → Sem Unit
+raiseDuring e (alignmentCheck _) = do
+  when (Interrupt-isDoubleFault e) (maybe (stuck Unmodelled.system))
+  raise (alignmentCheck (Interrupt-setsExt e && (← anyBool)))
+raiseDuring e fault = raise fault
 
--- Where retired extensions had opcodes: the XOP prefix, 3DNow!, VEX map 3 (FMA4 and XOP) and EVEX
--- map 2 (Xeon Phi).
-unfoldable pub Head-amongOmitted : (h : Head) (c : CpuModel) → Bool
-Head-amongOmitted h c = elim h.encoding [
-  | legacy ↦ List.contains [ 0x8F, 0x0F0E, 0x0F0F ] (Head.opcodeKey h)
-  | vex ↦ h.map == 3
-  | evex ↦ h.map == 2 && List.any xeonPhiFeatures (CpuModel-has c)
-]
+unfoldable pub isDebug : Interrupt → Bool
+isDebug (exception (debug _)) = true
+isDebug _ = false
 
--- The span of AMD's FMA4 opcodes, with the string comparisons that lie inside it.
-unfoldable pub Head-amongFma4 : (h : Head) → Bool
-Head-amongFma4 h = 0x0F3A5C ≤ᵇ Head.opcodeKey h && Head.opcodeKey h ≤ᵇ 0x0F3A7F
+-- A debug handler also receives the trap that a load of SS held back.
+unfoldable pub enter : (e : Interrupt) → Sem Unit
+enter e = do
+  notifyHost (GuestNotice.delivering e (← regs).rip)
+  onFault (enterByMode e) (raiseDuring e)
+  when (isDebug e) (modifyRegs (setDue PendingBreakpoint.no))
+  notifyHost GuestNotice.delivered
 
--- Whether the processor may give this opcode a meaning that the model omits. Those without
--- CLFLUSHOPT may ignore prefixes that later select other forms of `0F AE`.
-unfoldable pub Head-mayBeOmitted : (h : Head) (c : CpuModel) → Bool
-Head-mayBeOmitted h c =
-    CpuModel-hasLaterAvx10 c
-    || (List.any retiredFeatures (CpuModel-has c) && Head-amongOmitted h c)
-    || (CpuModel-hidesFma4 c && h.encoding != evex && Head-amongFma4 h)
-    || (! CpuModel-has c clflushopt && Head.opcodeKey h == 0x0FAE)
+-- Whether a page fault shows any value in place of AMD's tag, as it may for an access that ran
+-- into the tag's bits. APM 2 5.10.3.
+unfoldable pub losesTag : (address : Bits 64) → Sem Bool
+losesTag address = do
+  r ← regs
+  pure ((← showsIf faultTagFree r.efer.uaie) || (r.efer.uaie && Segmentation.tagged r address))
 
--- Rejected bytes may be valid in an extension that the model omits.
-unfoldable pub unlessOmitted : {α : Type 0} (omits : Bool) → Parser α → Parser α
-unlessOmitted omits invalid = if omits then unmodelled else invalid
-unlessOmitted omits (mayReject d rest) = mayReject d (unlessOmitted omits rest)
-unlessOmitted omits (reserved d rest) = reserved d (unlessOmitted omits rest)
-unlessOmitted omits (next k) = next λ b. unlessOmitted omits (k b)
-unlessOmitted omits p = p
+unfoldable pub forgetTag : Interrupt → Sem Unit
+forgetTag (exception (pageFault address _ _)) = do
+  when (← losesTag address)
+      do tag ← anyBits 7; persist λ r. record r { cr2 = Bits.splice r.cr2 57 tag }
+forgetTag _ = pure tt
+
+unfoldable pub keepsBuffer : Interrupt → Choice
+keepsBuffer (exception (pageFault _ _ _)) = pageFaultKeepsBuffer
+keepsBuffer _ = deliveryKeepsBuffer
+
+-- Deliver an exception or hardware interrupt. The manuals drain the buffer here (SDM 3A 14.10, APM
+-- 2 7.5.1), but processors may not.
+unfoldable pub run : (e : Interrupt) → Sem Unit
+run e = do
+  reportDebug e
+  forgetTag e
+  let dropped = Regs-trapDue (← regs) && ! (← showsIf heldTrapFree (Regs-trapDue (← regs)))
+  persist λ r.
+      record (resetDue
+        (Regs-trapPending r && r.interruptShadow == InterruptShadow.movSs && ! dropped) r) {
+          interruptShadow = InterruptShadow.none;
+          nmiBlocked = r.nmiBlocked || Interrupt-isNmi e;
+          delivering = some (Interrupt-exceptionClass e);
+        }
+  let drain = unlessShown (keepsBuffer e) (fence Fence.drain)
+  drain
+  unlessShown interruptKeepsPrefetch (fence Fence.discardPrefetch)
+  watchingAccesses systemTrapsInexact (enter e)
+  modifyRegs λ r. record r { delivering = none }
+  unlessShown interruptKeepsPrefetch do drain; discardPrefetch
+  let stepping = (← startRegs).systemFlags.tf && (← regs).debug.debugCtl.btf
+  whenShownIf kernelBranchStepFree (stepping && (← quirk Quirk.interruptIsBranch)) singleStepTrap
+
+-- An exit to a hypervisor may have left RF set. SDM 3C 30.3.3.
+unfoldable pub afterHiddenExit : Sem Unit
+afterHiddenExit = do when (CpuModel-has (← cpu) Feature.hypervisor) (maybe persistResumeFlag)
+
+-- Deliver the exception or a double fault, or shut down, which may set RF. SDM 3C 30.3.3.
+unfoldable pub afterRaise : (e : Exception) → Sem Unit
+afterRaise e = do
+  dropFaulted e
+  persist λ r. Exception-report r e
+  elim (Exception-escalate e (Option.getD (← regs).delivering ExceptionClass.benign)) [
+    | some next ↦ run (exception next)
+    | none ↦ do maybe persistResumeFlag; stop Stop.shutdown
+  ]

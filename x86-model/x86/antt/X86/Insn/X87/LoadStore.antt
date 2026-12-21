@@ -1,116 +1,156 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Moving numbers between memory and the x87 stack.
+-- The register stack and the status word. An instruction runs as if every exception were masked. If
+-- one that stops it turns out to be unmasked, `stoppable` undoes the work. The fault itself waits
+-- for a later instruction. SDM 1 8.5 and 8.6, APM 1 6.8.
 use X86.Arith.Extended
-use X86.Arith.Extended.{Rounded, X87Value, format, indefinite}
+use X86.Arith.Extended.{Rounded, X87Value}
+use X86.Arith.Extended.X87Value.{number, unsupported}
 use X86.Arith.Ieee
-use X86.Arith.Ieee.{ExactResult}
-use X86.Arith.Ieee.ExactResult.{ratio}
-use X86.Arith.Series
+use X86.Arith.Ieee.{ExactResult, FloatValue}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
-use X86.Base.Size.Size.{b16, b32, b64}
-use X86.Config.ChipResult.{ChipResult}
-use X86.Config.Choice.Choice.{laterFaultFirst, stoppedStoreChecked}
-use X86.Config.Quirk.{Quirk}
-use X86.Init.{Nat, [], addNat, divNat, eqNat, false, min, if◌then◌else◌, ◌+++◌, ◌/◌, ◌==◌, ◌∷◌}
-use X86.Insn.ReadWrite.{Address-plus, locateMem, readMem, storeInTwo}
-use X86.Insn.X87.Stack.{
-  Rounded-report, beforePush, computeOne, copySt, fullPrecision, storeStops, valueSt, writeSt, x87,
+use X86.Base.Table
+use X86.Config.Choice.{Choice}
+use X86.Init.{
+  Bool, List, Nat, Option, [], addBits, eqBits, false, none, some, true, !◌, if◌then◌else◌, ◌#◌,
+  ◌+◌, ◌==◌, ◌||◌, ◌∷◌,
 }
-use X86.Sem.Access.{loadAs, store}
-use X86.Sem.Order.{loadInTurn}
-use X86.Sem.Physical.{Atomicity}
-use X86.Sem.Sem.{Sem, pure, quirk, undefinedResult, void, whenShown, whenShownIf, ◌>>=◌, ◌>>◌}
-use X86.State.Translation.AccessKind.{read, write}
+use X86.Sem.Sem.{Sem, anyBits, anyBool, modifyRegs, pure, regs, showsIf, when, ◌>>=◌, ◌>>◌}
+use X86.State.Mxcsr.{FloatException, FloatException-all, FloatExceptions-adding}
 use X86.State.X87
-use X86.State.X87.{X87Control, st0}
+use X86.State.X87.{StackPos, X87, X87Control, X87Status, st0, st7}
+use X86.Std.BitVec
 use X86.Std.List
-use X86.Syntax.Operand.{Address}
-use X86.Syntax.X87Instr.{ShortFormat, StMem, X87Constant, X87Format}
-use X86.Syntax.X87Instr.ShortFormat.{double, int16, int32, single}
-use X86.Syntax.X87Instr.StMem.{mem, reg}
-use X86.Syntax.X87Instr.X87Constant.{fld1, fldl2e, fldl2t, fldlg2, fldln2, fldpi, fldz}
-use X86.Syntax.X87Instr.X87Format.{bcd, extended, int64, short}
+use X86.Std.Option
+use X86.Syntax.X87Instr.{Pop}
 
--- A ten-byte number is accessed as eight bytes and two, neither promised to be atomic.
-unfoldable pub readTenBytes : (a : Address) → Sem (Bits 80)
-readTenBytes a = do
-  (low, high) ←
-      loadInTurn laterFaultFirst (do loadAs Atomicity.bytewise 64 (← locateMem a 8 read))
-        do loadAs Atomicity.bytewise 16 (← locateMem (Address-plus a 8) 2 read)
-  pure (high +++ low)
+unfoldable pub x87 : Sem X87
+x87 = do pure (← regs).x87
 
--- A stopped store may still fault on its address.
-unfoldable pub writeNumber : {n : Nat} (a : Address) (x : Bits n) → Sem Unit
-writeNumber {n} a x = do
-  if X87.stopped (← x87) storeStops
-      then do
-        whenShown stoppedStoreChecked (void (locateMem a (min 8 (n / 8)) write))
-        whenShownIf stoppedStoreChecked (n == 80) (void (locateMem (Address-plus a 8) 2 write))
-      else if n == 80
-      then do
-        storeInTwo (← quirk Quirk.tenBytesCheckedFirst) a (Bits.zext 64 x) (Bits.slice x 64 16)
-      else do store (← locateMem a (n / 8) write) x
+unfoldable pub setX87 : (f : X87 → X87) → Sem Unit
+setX87 f = modifyRegs λ r. record r { x87 = f r.x87 }
 
-unfoldable pub ShortFormat-read : (a : Address) → ShortFormat → Sem X87Value
-ShortFormat-read a single = do pure (Extended.ofFloat Ieee.single (← readMem b32 a))
-ShortFormat-read a double = do pure (Extended.ofFloat Ieee.double (← readMem b64 a))
-ShortFormat-read a int16 = do pure (Extended.ofSigned (← readMem b16 a))
-ShortFormat-read a int32 = do pure (Extended.ofSigned (← readMem b32 a))
+unfoldable pub setX87Status : (f : X87Status → X87Status) → Sem Unit
+setX87Status f = setX87 λ s. record s { status = f s.status }
 
-unfoldable pub StMem-value : StMem ShortFormat → Sem X87Value
-StMem-value (reg i) = valueSt i
-StMem-value (mem format a) = ShortFormat-read a format
+unfoldable pub setC1 : (b : Bool) → Sem Unit
+setC1 b = setX87Status λ s. record s { c1 = b }
 
-unfoldable pub readDecimal : (a : Address) → Sem (Bits 80)
-readDecimal a = do
-  x ← readTenBytes a
-  if List.all (Extended.digits x) (◌<ᵇ 10)
-      then computeOne Ieee.exactly (Extended.ofDecimal x)
-      else do pure ((← undefinedResult ChipResult.badDecimal 80) [ Bits.toNat x ])
+unfoldable pub setC2 : (b : Bool) → Sem Unit
+setC2 b = setX87Status λ s. record s { c2 = b }
 
--- The value a load pushes.
-unfoldable pub StMem-loaded : StMem X87Format → Sem (Bits 80)
-StMem-loaded (reg i) = beforePush indefinite (copySt i)
-StMem-loaded (mem (short format) a) = do
-  computeOne Ieee.exactly (← beforePush X87Value.unsupported (ShortFormat-read a format))
-StMem-loaded (mem extended a) = beforePush indefinite (readTenBytes a)
-StMem-loaded (mem int64 a) =
-    beforePush indefinite do computeOne Ieee.exactly (Extended.ofSigned (← readMem b64 a))
-StMem-loaded (mem bcd a) = beforePush indefinite (readDecimal a)
+unfoldable pub undefineC3C0 : Sem Unit
+undefineC3C0 = do x ← anyBits 2; setX87Status λ s. record s { c3 = Bits.bit x 1; c0 = Bits.bit x 0 }
 
-unfoldable pub X87Constant-exact : X87Constant → ExactResult
-X87Constant-exact fldz = ratio false 0 1
-X87Constant-exact fld1 = ratio false 1 1
-X87Constant-exact fldpi = ratio false Series.pi Series.unit
-X87Constant-exact fldl2t = ratio false Series.ln10 Series.ln2
-X87Constant-exact fldl2e = ratio false Series.unit Series.ln2
-X87Constant-exact fldlg2 = ratio false Series.ln2 Series.ln10
-X87Constant-exact fldln2 = ratio false Series.ln2 Series.unit
+unfoldable pub undefineC3C2C0 : Sem Unit
+undefineC3C2C0 = do undefineC3C0; setC2 (← anyBool)
 
--- Rounding a constant reports nothing. SDM 1 8.3.4.
-unfoldable pub X87Constant-value : (c : X87Constant) → Sem (Bits 80)
-X87Constant-value c = do
-  pure (Extended.round (← fullPrecision) [] (Ieee.scale Extended.one 1 (X87Constant-exact c))).value
+unfoldable pub undefineAllCodes : Sem Unit
+undefineAllCodes = do undefineC3C2C0; setC1 (← anyBool)
 
-unfoldable pub writeConverted :
-    {n : Nat} (a : Address) (convert : X87Control → X87Value → Rounded n) → Sem Unit
-writeConverted a convert = do
-  writeNumber a (← Rounded-report (convert (← x87).control (← valueSt st0)))
+unfoldable pub recordX87Exceptions : (es : List FloatException) → Sem Unit
+recordX87Exceptions es = setX87Status λ s. record s { raised = FloatExceptions-adding s.raised es }
 
-unfoldable pub X87Format-write : (a : Address) → X87Format → Sem Unit
-X87Format-write a (short single) = writeConverted a (Extended.toFloat Ieee.single)
-X87Format-write a (short double) = writeConverted a (Extended.toFloat Ieee.double)
-X87Format-write a (short int16) = writeConverted a λ c. Extended.toSigned 16 c.mode
-X87Format-write a (short int32) = writeConverted a λ c. Extended.toSigned 32 c.mode
-X87Format-write a int64 = writeConverted a λ c. Extended.toSigned 64 c.mode
-X87Format-write a bcd = writeConverted a λ c. Extended.toDecimal c.mode
-X87Format-write a extended = do writeNumber a (← copySt st0)
+unfoldable pub Rounded-report : {n : Nat} (r : Rounded n) → Sem (Bits n)
+Rounded-report r = do recordX87Exceptions r.raised; when r.up (setC1 true); pure r.value
 
-unfoldable pub StMem-writeTop :
-    {Format : Type 0} (embed : Format → X87Format) → StMem Format → Sem Unit
-StMem-writeTop embed (reg i) = do writeSt i (← copySt st0)
-StMem-writeTop embed (mem f a) = X87Format-write a (embed f)
+unfoldable pub recordStackFault : (overflow : Bool) → Sem Unit
+recordStackFault overflow = do
+  recordX87Exceptions [ FloatException.invalid ]
+  setX87Status λ s. record s { stackFault = true; c1 = overflow }
+
+-- `none` after a stack underflow.
+unfoldable pub readSt : (i : StackPos) → Sem (Option (Bits 80))
+readSt i = do
+  f ← x87
+  when (! X87.holds f i) (recordStackFault false)
+  pure (if X87.holds f i then some (X87.st f i) else none)
+
+unfoldable pub copySt : (i : StackPos) → Sem (Bits 80)
+copySt i = do pure (Option.getD (← readSt i) Extended.indefinite)
+
+unfoldable pub valueSt : (i : StackPos) → Sem X87Value
+valueSt i = do pure (Option.getD (Option.map Extended.unpack (← readSt i)) unsupported)
+
+unfoldable pub writeSt : (i : StackPos) (x : Bits 80) → Sem Unit
+writeSt i x = setX87 λ f. record f {
+  reg = Table.set f.reg (X87.physical f i) x;
+  inUse = Table.set f.inUse (X87.physical f i) true;
+}
+
+unfoldable pub freeSt : (i : StackPos) → Sem Unit
+freeSt i = setX87 λ f. record f { inUse = Table.set f.inUse (X87.physical f i) false }
+
+unfoldable pub moveTop : (delta : Bits 3) → Sem Unit
+moveTop delta = setX87Status λ s. record s { top = s.top + delta }
+
+unfoldable pub popSt : Sem Unit
+popSt = do freeSt st0; moveTop (1 # 3)
+
+unfoldable pub Pop-run : Pop → Sem Unit
+Pop-run Pop.keep = pure tt
+Pop-run Pop.pop = popSt
+
+unfoldable pub pushSt : (x : Bits 80) → Sem Unit
+pushSt x = do moveTop (BitVec.neg (1 # 3)); writeSt st0 x
+
+-- The operand of an instruction that pushes, or `missing` after a stack overflow.
+unfoldable pub beforePush : {α : Type 0} (missing : α) (operand : Sem α) → Sem α
+beforePush missing operand = do
+  let full = X87.holds (← x87) st7
+  when full (recordStackFault true)
+  x ← operand
+  pure (if full then missing else x)
+
+-- The control word as seen by instructions that ignore precision control.
+unfoldable pub fullPrecision : Sem X87Control
+fullPrecision = do pure (record (← x87).control { precision = 3 # 2 })
+
+-- The control word as seen by instructions that obey precision control.
+unfoldable pub chosenPrecision : Sem X87Control
+chosenPrecision = do
+  let c = (← x87).control
+  if (← showsIf Choice.reservedPrecision (c.precision == 1 # 2))
+      then do pure (record c { precision = (← anyBits 2) })
+      else pure c
+
+-- Apply `op` to numbers and round the result.
+unfoldable pub compute : (c : X87Control) (op : FloatValue → FloatValue → Sem ExactResult)
+    → X87Value
+    → X87Value
+    → Sem (Rounded 80)
+compute c op (number a d) (number b e) = do
+  pure (Extended.round c (Ieee.raisedIf (d || e) FloatException.denormal) (← op a b))
+compute c op x y = pure (Extended.propagate x y)
+
+unfoldable pub computeOne : (op : FloatValue → ExactResult) (x : X87Value) → Sem (Bits 80)
+computeOne op x = do Rounded-report (← compute (← fullPrecision) (λ a _. pure (op a)) x x)
+
+-- If one of `stops` is unmasked and raised, only those exceptions and a stack fault remain.
+unfoldable pub stoppable : {α : Type 0} (stops : List FloatException) (m : Sem α) → Sem α
+stoppable stops m = do
+  old ← x87
+  result ← m
+  f ← x87
+  when (X87.stopped f stops) do
+    setX87 λ _. old
+    recordX87Exceptions (List.filter (Table.get f.status.raised) stops)
+    when (X87.stopped f [ FloatException.invalid ])
+        (setX87Status λ s. record s { stackFault = f.status.stackFault; c1 = f.status.c1 })
+  pure result
+
+-- `m` sees only the exceptions it raises, so one that is being ignored does not stop it.
+unfoldable pub withOwnExceptions : (m : Sem Unit) → Sem Unit
+withOwnExceptions m = do
+  let earlier = (← x87).status.raised
+  setX87Status λ s. record s { raised = Table.const false }
+  m
+  recordX87Exceptions (List.filter (Table.get earlier) FloatException-all)
+
+unfoldable pub operandStops : List FloatException
+operandStops = [ FloatException.invalid, FloatException.denormal, FloatException.zeroDivide ]
+
+unfoldable pub storeStops : List FloatException
+storeStops = [ FloatException.invalid, FloatException.overflow, FloatException.underflow ]

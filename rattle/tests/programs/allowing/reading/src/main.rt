@@ -1,68 +1,134 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reading and writing a vector or a block of slots in place doesn't use the heap.
+//! A triple's first argument limits what a call does, though the program may do any IO.
 
-use std::slot::Slots;
+use std::io::{self, Write};
 
-mod quiet {
-    use std::slot::Slots;
+trait Source {
+    fn get(&self) -> u8;
+}
 
-    pub fn first(items: &Vec<u8>) -> u8
-        requires { 0 < length items.now }
+#[derive(Clone, Copy)]
+struct Plain(u8);
+
+impl Source for Plain {
+    fn get(&self) -> u8
+        spec { λ run. total (λ _ _. no_effects) (λ _ _. Unit) run (λ _ _ _. Unit) }
     {
-        items[0]
-    }
-
-    pub fn sum(items: &Vec<u8>) -> u8 {
-        let mut total = 0u8;
-        for item in items {
-            total = total.wrapping_add(*item);
-        }
-        total
-    }
-
-    pub fn double(items: &mut Vec<u8>) {
-        for item in items.as_mut_slice() {
-            *item = item.wrapping_mul(2);
-        }
-    }
-
-    pub fn last(items: &Vec<u8>) -> u8 {
-        if items.is_empty() {
-            0
-        } else {
-            items.as_slice().last().copied().unwrap_or(0)
-        }
-    }
-
-    pub fn nothing() -> (Vec<u8>, Slots<u8>) {
-        (Vec::default(), Slots::new().vacated())
-    }
-
-    pub fn size(text: &String) -> usize {
-        text.as_str().len().wrapping_add(text.len())
-    }
-
-    pub fn fill(slots: &mut Slots<u8>, value: u8) -> usize {
-        if slots.capacity() > 0 {
-            slots.put(0, value);
-        }
-        slots.as_slice().len()
+        self.0
     }
 }
 
-fn main() -> u8 {
-    let (mut items, _none) = quiet::nothing();
-    items.push(3);
-    let first = quiet::first(&items);
-    items.push(8);
-    quiet::double(&mut items);
+#[derive(Clone, Copy)]
+struct Boxing(u8);
 
-    let mut slots = Slots::with_capacity(1);
-    let room = u8::from(quiet::fill(&mut slots, first) == 1);
-    first
-        .wrapping_add(quiet::sum(&items))
-        .wrapping_add(quiet::last(&items))
-        .wrapping_add(room)
+impl Source for Boxing {
+    fn get(&self) -> u8
+        spec { λ run. partial (λ _ self. any_effects) (λ _ _. Unit) run (λ _ _ _. Unit) }
+    {
+        *Box::new(self.0)
+    }
+}
+
+/// With no spec, its drop may do anything.
+pub struct Noisy;
+
+impl Drop for Noisy {
+    fn drop(&mut self);
+}
+
+fn larger(x: u8, y: u8) -> u8
+    spec {
+        λ run. total (λ _ _ _. no_effects) (λ _ _ _. ⊤) run
+            (λ _ x _ result. x ≤ result)
+    }
+{
+    if x < y { y } else { x }
+}
+
+/// These three do only what their bounds do.
+fn best_of_two<S: Source>(source: &S) -> u8
+    spec {
+        λ run. total_if (λ this-call source. S-Source.get-total_if this-call source)
+            (λ this-call source. S-Source.get-allows this-call source) (λ _ _. ⊤) run
+            (λ _ _ _. ⊤)
+    }
+{
+    larger(source.get(), source.get())
+}
+
+fn call<F: Fn()>(callback: &F)
+    spec {
+        λ run. partial (λ this-call callback. F-Fn.call-allows this-call callback tt)
+            (λ _ callback. F-Fn.pre callback.now tt) run (λ _ _ _. ⊤)
+    }
+{
+    callback()
+}
+
+fn discard<T: Drop>(value: T)
+    spec {
+        λ run. partial (λ this-call value. T-Drop.drop-allows this-call value) (λ _ _. ⊤) run
+            (λ _ _ _. ⊤)
+    }
+{
+}
+
+/// It holds one byte without the heap.
+#[derive(Drop)]
+struct Small {
+    is_full: bool,
+    first: u8,
+    rest: Vec<u8>,
+}
+
+/// It allocates only if it is full.
+fn push(small: &mut Small, byte: u8)
+    spec {
+        λ run. partial (λ _ small _. only_if (Lift (small.old.is_full ≡ true)) any_effects)
+            (λ _ _ _. ⊤) run (λ _ _ _ _. ⊤)
+    }
+{
+    if small.is_full {
+        small.rest.push(byte);
+    } else {
+        small.first = byte;
+        small.is_full = true;
+    }
+}
+
+fn quiet(small: &mut Small, least: u8) -> u8
+    spec {
+        λ run. partial (λ _ _ _. all_but (system_calls ∪ maps_pages))
+            (λ _ small _. small.old.is_full ≡ false) run
+            (λ _ _ least result. least ≤ result)
+    }
+{
+    push(small, least);
+    discard(Plain(1));
+    let _name = "quiet";
+    call(&|| -> ()
+        spec { λ run. total (λ _. no_effects) (λ _. ⊤) run (λ _ _. ⊤) }
+    {});
+    larger(least, best_of_two(&Plain(7)))
+}
+
+#[unconfined]
+fn greet(text: &[u8])
+    spec { λ run. partial (λ _ text. any_effects) (λ _ _. ⊤) run (λ _ _ _. ⊤) }
+{
+    let _written = io::stdout().write_all(text);
+}
+
+#[unconfined]
+fn main() -> u8 {
+    call(&|| greet("hello\n".as_bytes()));
+
+    let mut small = Small {
+        is_full: false,
+        first: 0,
+        rest: Vec::new(),
+    };
+    quiet(&mut small, best_of_two(&Boxing(3)))
 }

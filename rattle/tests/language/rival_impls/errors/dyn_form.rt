@@ -1,13 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a type's form has to be in that type's crate
+ --> dyn_form.rt:8:3
+  |
+8 | #[dyn_form(lookup::Wrapper)]
+  |   ^^^^^^^^
 
-// This would be an impl for `Wrapper<dyn Object>`, whose crate counts on its having none.
-
-trait Object {}
-
-#[dyn_form(lookup::Wrapper)]
-struct Pointer<T>(*const T);
-
-impl lookup::Items for Pointer<dyn Object> {}
-
-fn main() {}
+found 1 error

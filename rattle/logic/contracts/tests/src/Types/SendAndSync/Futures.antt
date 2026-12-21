@@ -1,310 +1,264 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `Async/Library/Bump`, which borrows its own local across an await, but with an `Rc` on each side of the await.
--- Neither is kept across it, so the future is `Send`, and each poll's `Rc` is its own thread's.
+-- Two threads each write a `Mutex`'s cell, through a `&` that they take from its guard.
 
-mod Futures {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
-from RattleContracts.Contract {𝓁} use between_homes
-from RattleContracts.Crate {𝓁} use Implements, Sees, declares, known_from, ◌and◌
-from RattleContracts.Proofs.Marking {𝓁} use known
+mod LockedCell {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
+from RattleContracts.Crate {𝓁} use
+    Crate, Implements, Proved, Sees, crate, declares, known_from, no_exports, ◌and◌
+from RattleContracts.Main {𝓁} use IsAdequate
 from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
-from RattleContracts.Witness {𝓁} use partial_covers
-from RattleContractsTests.Async.Futures.Contracts {𝓁} use Future, finished, unfinished
-from RattleContractsTests.Async.Futures.Rules {𝓁} use
-    AsyncFn, AsyncRun, Await, all_vacant, async_body, async_type, at_await, at_start, awaiting,
-    canceled, completing, droppable, ensuring, lowered_async, newly_pinned, run_of, some_calls,
-    while_polled
-from RattleContractsTests.Async.Library.Code {𝓁} use
-    bump, bump_kept, bump_parameters, bump_type, yield_now_type
-from RattleContractsTests.Async.Library.Interface {𝓁} use
-    Bump, U8, YieldNow, async_exports, bump_contract, bump_future, bump_of, name_in,
-    returning_within, value_in, yield_now_declared, yield_now_drop_declared, yield_now_future,
-    yield_now_poll_declared
-from RattleContractsTests.Async.Library.Lemmas {𝓁} use has_pin, loan_ends, u8_out, u8_room
-from RattleContractsTests.Memory.Cells.RcInterface {𝓁} use Rc, rc_exports, rc_new_declared
-from RattleContractsTests.Support.Impls {𝓁} use rules_with
-from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use only_send
-from RattleContractsTests.Types.SendAndSync.FutureCode {𝓁} use bump_code, bump_drop, bump_poll
-from RattleCoroutines.Frames {𝓁} use
-    blank, captured, fframe, holding, in_use, slot_address, with_slot
-from RattleCoroutines.Functions {𝓁} use BothImplemented, Calls, coroutine_implements
-from RattleCoroutines.Proofs.Frames {𝓁} use making_frame
-from RattleCoroutines.Steps {𝓁} use
-    BodyProof, Stop, entering_slot, leaving_slot, no_states, stops, unstarted
-from RattleCoroutines.Suspending {𝓁} use States, without_labels
-from RattleCoroutines.Types {𝓁} use IsCoroutine, coroutine_type, is_coroutine
+from RattleContracts.Theorem {𝓁} use no_more, ◌&◌
+from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use
+    Cell, cell_exports, cell_in, cell_new_declared, cell_out, cell_replace_declared
+from RattleContractsTests.Memory.Cells.RcInterface {𝓁} use rc_exports
+from RattleContractsTests.Memory.Heap.Closing {𝓁} use passes_with_heap, with_heap
+from RattleContractsTests.Queue.Mir.Ids use drop_for_ptr_id
+from RattleContractsTests.Support.Claims {𝓁} use Gives, gives
+from RattleContractsTests.Support.Harness {𝓁} use runs_to_the_end
+from RattleContractsTests.Support.Impls {𝓁} use apart_following
+from RattleContractsTests.Support.Targets use little64
+from RattleContractsTests.Threads.Sync.JoinInterface {𝓁} use
+    Side, join_declared, join_exports, side_contract
+from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use
+    Guard, Mutex, NoInvariant, guard_get_declared, guarding, lock_declared, lock_exports,
+    mutex_new_declared, unlock_declared
+from RattleContractsTests.Threads.Sync.LockLemmas {𝓁} use no_invariant
+from RattleContractsTests.Threads.Sync.Sides {𝓁} use
+    any_call, may_join, numbered_function, returns_one, side, side_impls
+from RattleContractsTests.Types.SendAndSync.CellCode use lock_and_write, locking_main, write_cell
+from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use Byte
+from RattleContractsTests.Types.SendAndSync.CellLink {𝓁} use
+    anywhere, is_joined, linked_with_join, sends, their_impls, their_rules
 from RattleIntegers.Integer use pos
 from RattleLanguage.Syntax use u8
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, Value, int, ptr
+from RattleLanguage.Types use Concrete, no_args, witness_of
+from RattleLanguage.Value use Callee, Pointer, int, ptr
 from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, freferent
-from RattleOwnership.Formula {𝓁} use Definition, Formula, fborrow, fholds_at, flender, fown
-from RattleOwnership.Formula.Forms {𝓁} use fpinned
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Ref
+from RattleOwnership.Formula {𝓁} use Row, fown, ftrue
+from RattleOwnership.Formula.Forms {𝓁} use fplace
 from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Marking {𝓁} use IsEarned, Rule, Rules, mark_by, rule_for
-from RattleOwnership.Meaning {𝓁} use own, place
+from RattleOwnership.Meaning {𝓁} use own
 from RattleOwnership.Model use Model, nil, number
-from RattleOwnership.Name {𝓁} use Name, region, region_of, unmarked
-from RattleOwnership.Needs use Home, Mark
-from RattleOwnership.Place.Pin use pinned_place
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use mut, reference
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.References use reference
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Shift {𝓁} use Alike, as_read
-from RattleOwnership.Stored.Meaning {𝓁} use or_false
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use bool_type, int_type, pointer_of
+from RattleOwnership.Tokens use Token, entire
+from RattleOwnership.Values use pointer_of, unit_type
 from RattleSep.Places.Laws {𝓁} use points_room
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.Statements.Accesses {𝓁} use loading, storing
-from RattleSep.Statements.Steps {𝓁} use assigning, returning
-from RattleSep.Statements.Symbolic use directly
-from RattleSpecs.Contract {𝓁} use mean_on, the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, first, itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+from RattleSep.Statements.Accesses {𝓁} use releasing, reserving, storing
+from RattleSep.Statements.Known use Known
+from RattleSep.Statements.Scalars use as_raw, typed_raw
+from RattleSep.Statements.Steps {𝓁} use returning, rewriting, typing
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, give₁, itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use entailed, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Fold use MayCall, partial_fold
-from RattleTypes.Builtin.Mutable {𝓁} use lend_mut, mut_close, mut_drop, mut_open
-from RattleTypes.Builtin.Owned {𝓁} use scalar_in, scalar_place_in
-from RattleTypes.Lifetime use ⊑_child
-from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, within
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Fold use partial_fold
+from RattleTypes.Builtin.Mutable {𝓁} use
+    follow_one, lend_mut, mut_back, mut_close, mut_drop, mut_open
+from RattleTypes.Builtin.Owned {𝓁} use scalar_in, place_in
+from RattleTypes.Builtin.Shared {𝓁} use shared_back, lend_shared, ref_in, ref_out, ref_twice
+from RattleTypes.Lifetime use append_right, ⊑_refl
+from RattleTypes.Marking {𝓁} use FollowsEach
+from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime, within
 from RattleTypes.Rules.Threadless {𝓁} use by_shape
-from RattleTypes.Setting {𝓁} use lender
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, subst, ◌≡◌
+from std.Bool use true
+from std.List use [], ◌∷◌
+from std.Option use none
+from std.Path use refl, ◌≡◌
 
-may_finish : MayCall partial_fold (returning_within 0).fold
-may_finish = (tt, tt)
+abbrev C : Name
+C = Cell Byte
 
-abbrev fout : Lifetime → (start : Model) → Value → Formula
-fout κ start = fown (Mut κ U8) (mut (name_in start) (value_in start))
+-- It shares the cell, writes it through the `&`, and has it back.
+abbrev write_contract : Model → Pointer → Contract
+write_contract m p = anywhere [ reference ] unit_type [ ptr p ] (fplace C m p) λ _. fplace C nil p
 
-abbrev pub bump_fields : List Concrete
-bump_fields = [ reference, int_type u8, reference, bool_type ]
+abbrev M : Name
+M = Mutex NoInvariant C
 
-mod _ ⦃D : Declarations⦄ (κ : Lifetime) where
-  abbrev at_first : Model × Value → Stop
-  at_first (start, out) =
-      at_start start bump_parameters (with_slot 0 (holding out) (all_vacant bump_fields))
-        [ ("out", fout κ start out) ]
+abbrev locker : (id : ℕ) → Lifetime → Pointer → Side
+locker id κ x = side id x (fown (Ref κ M) nil (ptr x)) ftrue
 
-  -- x is lent to r, for a lifetime that the body began.
-  abbrev at_yield : Pointer → Model × Value → ℕ × ℕ → Await
-  at_yield p (start, out) (a, δ) =
-      let x = slot_address bump_of p 1 in
-      record {
-        start = start;
-        state = 1;
-        kept = bump_kept;
-        slots = [
-          (reference, holding out),
-          (int_type u8, in_use),
-          (reference, holding (ptr x)),
-          (bool_type, in_use),
-        ];
-        lifetimes = [ a ];
-        owns = [
-          ("out", fout κ start out),
-          ("x", flender 0 [ a ] (freferent U8 δ x)),
-          ("r", fown (Mut [ a ] U8) (mut δ (number 1)) (ptr x)),
-        ];
-        made = nil;
-        address = slot_address bump_of p 3;
-      }
+abbrev glue : Concrete
+glue = witness_of drop_for_ptr_id no_args
 
-  abbrev bump_states : Pointer → States
-  bump_states p =
-      stops bump_of p _ at_first
-        λ z. stops bump_of p _ (λ loan. at_await YieldNow (at_yield p z loan)) λ _. no_states
+data Declares : Callee → Row → Type (𝓁 + 1) where
+  main_declared : Declares (numbered_function 600) (row_of returns_one)
+  first_declared : (κ : Lifetime) (x : Pointer)
+      → Declares (numbered_function 601) (row_of (side_contract κ partial_fold (locker 601 κ x)))
+  second_declared : (κ : Lifetime) (x : Pointer)
+      → Declares (numbered_function 602) (row_of (side_contract κ partial_fold (locker 602 κ x)))
+  write_declared :
+      (m : Model) (p : Pointer) → Declares (numbered_function 603) (row_of (write_contract m p))
 
-abbrev pub bump_meaning : ⦃D : Declarations⦄ → Name → Definition
-bump_meaning a = async_type bump_of bump_code bump_fields (bump_states (region_of (unmarked a)))
+abbrev app : Crate
+app =
+    crate (record no_exports { impls = side_impls; specs = one_triple_each Declares })
+      [ (600, locking_main), (601, lock_and_write), (602, lock_and_write), (603, write_cell) ]
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃library : Sees async_exports⦄
-    (rcs : Sees rc_exports) (defined : Defines bump_type bump_meaning) (κ : Lifetime) where
-  abbrev pub allocating : Future
-  allocating = record (bump_future κ) { needs = any_caller partial_fold }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (this : Sees app.exports)
+    (joins : Sees join_exports) (cells : Sees cell_exports) (rcs : Sees rc_exports)
+    (locks : Sees lock_exports) (each : FollowsEach S.mark their_rules) where
+  abbrev seen : Known
+  seen = known_from this and known_from cells and known_from rcs and known_from locks
 
-  abbrev pub bump_fn : AsyncFn
-  bump_fn = droppable allocating [] bump_code bump_poll bump_drop bump_fields (bump_states κ)
+  abbrev static_token : Token
+  static_token = record { lifetime = []; portions = λ _. entire }
 
-  is_bump : IsCoroutine (Bump κ) (lowered_async bump_fn).states
-  is_bump = is_coroutine defined bump_of (region κ) _ refl
+  always_alive : emp ⊢ alive static_token
+  unfolding alive
+  always_alive = itself
 
-  pub bump_starts : Implements bump [] (row_of (bump_contract κ))
-  bump_starts = implementing bump [] (bump_contract κ) (known_from library) refl refl λ g τ t _ _.
-      let z : Model × Value = (mut g.0 g.1, g.2) in
-      making_frame _ bump_of
-        [ captured 0 reference g.2, blank _ (int_type u8), blank _ reference, blank _ bool_type ]
-        refl
-        λ v is_new. do
-          returning refl
-          update [ "pre" ] [ "made" ] (
-              is_bump.created _ (unfinished z.0 nil) v λ p.
-                mono alone itself
-                ⨾ unstarted _ v (at_first κ z) p is_new
-                ⨾ choosing _ z (on_left _)
-                ⨾ on_right _)
-          leaving [ "made" ] refl itself
-
-  mod _ (calls : Calls (lowered_async bump_fn)) where
-    abbrev this : AsyncRun
-    this = record {
-      it = bump_fn;
-      known = known_from library and known_from rcs;
-      dispatches = λ _ _ _ _. refl;
-      calls = calls;
-    }
-
-    -- The loan of x ends, whether the future goes on or is dropped.
-    x_returns : (a δ : ℕ) (n : Model) (p : Pointer) (τ : Token)
-        → alive (within a τ)
-            ∗ lender 0 [ a ] (freferent U8 δ p)
-            ∗ own (Mut [ a ] U8) (mut δ n) (ptr p)
-          ⇛ alive τ ∗ place U8 n p
-    x_returns a δ n p τ =
-        entailed (mono itself (mono itself (mut_drop _ _ _ _ _))) ▸ loan_ends a [] δ n p τ
-
-    body : BodyProof (run_of this)
-    body = do
-      let x = slot_address bump_of calls.address 1
-      let future = slot_address bump_of calls.address 3
-      let τ = calls.resuming.token
-      let instance calm : calls.resuming.thread.owes ≡ [] = calls.resuming.suits.0
-      z ←
-          async_body this (at_first κ) (record { code = refl; cut = refl })
-            (λ _. record { code = refl; cut = refl })
-            λ _ is_dropped. do
-              returning refl
-              canceled this _ is_dropped [ "out" ] (mut_drop _ _ _ _ _ ⨾ alone) itself refl
-      loan ←
-          awaiting this (λ _. yield_now_future) (at_yield κ calls.address z)
-            (λ there is_now. do
-              _ ←
-                  invoking _ _ (declares rcs (rc_new_declared U8)) (number 1, int u8 (pos 1)) [] "_"
-                    refl ⊑_static (calm, tt) partial_covers.fold (scalar_in _ (int u8 (pos 1)))
-              -- let mut x = 1; let r = &mut x;
-              entering_slot (run_of this) _ "x" 1 itself refl
-              storing "x" refl itself
-              assigning refl
-              update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
-              a ← obtain "alive" itself
-              have [ "x" ] [ "x" ] (scalar_place_in _ _ _ ⨾ same (place U8 (number 1) x))
-              update [ "x" ] [ "r" ] (lend_mut _ _ _ [ a ] U8)
-              δ ← obtain "r" itself
-              have [ "r" ] [ "r", "x" ] itself
-              -- yield_now()
-              _ ←
-                  invoking _ _ (declares library yield_now_declared) tt [] "made" refl ⊑_static
-                    (tt, tt) may_finish itself
-              entering_slot (run_of this) _ "future" 3 itself refl
-              storing "future" refl itself
-              have [ "future", "made" ] [ "future" ] (newly_pinned YieldNow _ _ _ _)
-              there.reach (a, δ) is_now refl itself)
-            (λ _ _. record {
-              label = record { code = refl; cut = refl };
-              polls = refl;
-              returns = refl;
-            })
-            (λ _. record {
-              callee = _;
-              resolves = directly;
-              declared = declares library yield_now_poll_declared;
-              covers = record { fold = may_finish; offers = λ _ _. (tt, tt) };
-              lasts = ⊑_static;
-            })
-            λ loan is_dropped. do
-              progress ← obtain "future" itself
-              _ ←
-                  invoking _ _ (declares library yield_now_drop_declared)
-                    (unfinished nil progress, future) [ "future" ] "future" refl ⊑_static (tt, tt)
-                    may_finish itself
-              leaving_slot (run_of this) _ "future" 3 itself refl (first _)
-              update [ "alive", "x", "r" ] [ "alive", "x" ]
-                  (x_returns loan.0 loan.1 (number 1) x calls.dropping.token)
-              leaving_slot (run_of this) _ "x" 1 itself refl (u8_room _ _)
-              returning refl
-              canceled this _ is_dropped [ "out" ] (mut_drop _ _ _ _ _ ⨾ alone) itself refl
-      without_labels λ is_now _. do
-        let (a, δ) = loan
+  write_meets : (m : Model) (p : Pointer) → Implements write_cell [] (row_of (write_contract m p))
+  write_meets m p = implementing write_cell [] (write_contract m p) seen refl refl λ _ τ t _ offers.
+      do
+        let instance calm : t.owes ≡ [] = offers.0
+        v ← obtain "pre" itself
+        have [ "pre" ] [ "pre" ] (
+            mono itself (
+              cell_out ⦃C = cells⦄ Byte m v
+              ⨾ for_each λ z. cell_in ⦃C = cells⦄ Byte nil z.0 ⨾ along (own C nil) z.1)
+            ⨾ place_in nil p v C)
+        update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+        atom ← obtain "alive" itself
+        let α = atom ∷ τ.lifetime
+        update [ "pre" ] [ "cell", "lender" ] (lend_shared _ nil p α C)
         _ ←
-            invoking _ _ (declares library yield_now_drop_declared) (finished, future) [ "future" ]
-              "future" refl ⊑_static (tt, tt) may_finish itself
-        leaving_slot (run_of this) _ "future" 3 itself refl (first _)
-        _ ←
-            invoking _ _ (declares rcs (rc_new_declared U8)) (number 1, int u8 (pos 1)) [] "_" refl
-              ⊑_static (calm, tt) partial_covers.fold (scalar_in _ (int u8 (pos 1)))
-        -- *r += 1;
-        update [ "r", "alive" ] [ "opened", "r" ]
-            (mut_open {κ = [ a ]} _ (within a τ) U8 δ (number 1) (ptr x) (⊑_child ⊑_static))
-        loading _ _ "r" refl (u8_out _ _)
-        assigning refl
-        storing "r" refl (points_room _ _ _)
-        have [ "r" ] [ "r" ] (scalar_place_in _ _ _ ⨾ same (place U8 (number 2) x))
-        update [ "opened", "r" ] [ "r", "alive" ]
-            (mut_close _ [ a ] (within a τ) U8 δ (number 2) (ptr x))
-        update [ "alive", "x", "r" ] [ "alive", "x" ] (x_returns a δ (number 2) x τ)
-        -- *out = x
-        loading _ _ "x" refl (u8_out _ _)
-        update [ "out", "alive" ] [ "opened", "out" ]
-            (mut_open _ τ U8 (name_in z.0) (value_in z.0) z.1 (while_polled this))
-        storing "out" refl (u8_room _ _)
-        have [ "out" ] [ "out" ]
-            (scalar_place_in _ _ _ ⨾ same (place U8 (number 2) (pointer_of z.1)))
-        update [ "opened", "out" ] [ "out", "alive" ]
-            (mut_close _ κ τ U8 (name_in z.0) (number 2) z.1)
-        leaving_slot (run_of this) _ "x" 1 itself refl (points_room _ _ _)
-        (completing this).stop refl itself
-        assigning refl
+            invoking _ _ (declares cells (cell_replace_declared Byte α partial_fold))
+              (p, int u8 (pos 1)) [ "cell" ] "_" refl ⊑_refl offers any_call
+              (alone ⨾ mono itself (choosing _ (number 1) (scalar_in _ (int u8 (pos 1)))))
+        update [ "alive" ] [ "alive", "dead" ] (end_lifetime atom τ)
+        update [ "lender", "dead" ] [ "cell", "_" ] (shared_back _ α C nil p)
         returning refl
-        ensuring this is_now [ "out" ] (mut_drop _ _ _ _ _) itself
+        leaving [ "cell" ] refl itself
 
-  pub bump_meets : BothImplemented (lowered_async bump_fn)
-  bump_meets =
-      coroutine_implements _ (known_from library and known_from rcs) (λ _ _ _ _. refl)
-        (some_calls bump_fn nil) is_bump body
+  locker_meets : (id : ℕ) (κ : Lifetime) (x : Pointer)
+      → Implements lock_and_write [] (row_of (side_contract κ partial_fold (locker id κ x)))
+  locker_meets id κ x =
+      implementing lock_and_write [] (side_contract κ partial_fold (locker id κ x)) seen refl refl
+        λ _ τ t live suits. do
+          let instance calm : t.owes ≡ [] = suits.1
+          let T = C
+          let G = Guard κ NoInvariant T
+          slot ← reserving "slot" "right" refl
+          guard ←
+              invoking _ _
+                (declares locks (lock_declared NoInvariant T glue κ partial_fold λ no. no)) x
+                [ "pre" ] "guard" refl live calm any_call (ref_out κ M nil (ptr x))
+          content ← obtain "guard" itself
+          storing "slot" refl itself
+          have [ "slot", "guard" ] [ "guard" ]
+              (mono itself (first _) ⨾ place_in (guarding content) slot guard G)
+          update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+          atom ← obtain "alive" itself
+          let α = atom ∷ τ.lifetime
+          update [ "guard" ] [ "guard" ] (lend_mut _ (guarding content) slot α G)
+          γ ← obtain "guard" itself
+          have [ "guard" ] [ "guard", "lender" ] itself
+          cell ←
+              invoking _ _
+                (declares locks (
+                  guard_get_declared NoInvariant T glue α κ partial_fold
+                    (⊑_trans (append_right [ atom ] τ.lifetime) live)))
+                (slot, γ, content) [ "guard" ] "cell" refl ⊑_refl tt any_call itself
+          typed ← typing 3 refl
+          rewriting 3 refl (typed_raw (as_raw typed)).0
+          ε ← obtain "cell" itself
+          have [ "cell" ] [ "cell", "follows" ] itself
+          update [ "cell", "alive" ] [ "opened", "cell" ]
+              (mut_open _ (within atom τ) T ε content cell (⊑_refl {α = α}))
+          have [] [ "alive" ] always_alive
+          _ ←
+              invoking _ _ (declares this (write_declared content (pointer_of cell))) tt [ "cell" ]
+                "cell" refl ⊑_static (calm, tt) any_call itself
+          have [ "alive" ] [ "_" ] itself
+          update [ "opened", "cell" ] [ "cell", "alive" ]
+              (mut_close _ α (within atom τ) T ε nil cell)
+          have [ "follows", "cell" ] [ "last" ]
+              (mono itself (mut_drop α T ε nil cell) ⨾ follow_one γ ε _ nil)
+          update [ "alive" ] [ "alive", "dead" ] (end_lifetime atom τ)
+          update [ "lender", "dead", "last" ] [ "guard", "_" ]
+              (mut_back _ 0 α G γ (guarding nil) slot)
+          _ ←
+              invoking _ _ (declares locks (unlock_declared NoInvariant T glue κ partial_fold))
+                (slot, nil) [ "guard" ] "slot" refl live tt any_call
+                (alone ⨾ mono itself (no_invariant ⦃L = locks⦄ nil))
+          returning refl
+          releasing "slot" "right" refl itself
+          leaving [] refl itself
 
-abbrev both_send : Rules
-both_send = [ (yield_now_type, only_send), (bump_type, only_send) ]
+  main_meets : Implements locking_main [] (row_of returns_one)
+  main_meets = implementing locking_main [] returns_one seen refl refl λ _ τ t _ suits. do
+    let instance calm : t.owes ≡ [] = suits
+    x ← reserving "x" "right" refl
+    cell ←
+        invoking _ _ (declares cells (cell_new_declared Byte partial_fold)) (int u8 (pos 0)) []
+          "cell" refl ⊑_static (calm, tt) any_call
+          (choosing _ (number 0) (scalar_in _ (int u8 (pos 0))))
+    v ←
+        invoking _ _ (declares locks (mutex_new_declared NoInvariant C glue partial_fold))
+          (cell, nil) [ "cell" ] "mutex" refl ⊑_static tt any_call
+          (alone ⨾ mono itself (no_invariant ⦃L = locks⦄ nil))
+    storing "x" refl itself
+    have [ "x", "mutex" ] [ "x" ] (place_in nil x v M)
+    update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+    atom ← obtain "alive" itself
+    let α = atom ∷ τ.lifetime
+    update [ "x" ] [ "x", "lender" ] (lend_shared _ nil x α M)
+    have [ "x" ] [ "x" ] (ref_in α M nil (ptr x))
+    _ ←
+        invoking _ _
+          (declares joins (
+            join_declared α (locker 601 α x) (locker 602 α x) (
+              may_join (known_from this) (locker 601 α x) (locker 602 α x) refl refl (λ _. tt)
+                λ _. tt)))
+          tt [ "x" ] "_" refl ⊑_refl (tt, calm) any_call
+          (ref_twice _ _ _ _
+            ⨾ sends each (locker 601 α x) (search by_shape depth 30) (search by_shape depth 30)
+            ⨾ give₁ (declares this (second_declared α x))
+            ⨾ give₁ (declares this (first_declared α x)))
+    update [ "alive" ] [ "alive", "dead" ] (end_lifetime atom τ)
+    update [ "lender", "dead" ] [ "x", "_" ] (shared_back _ α M nil x)
+    _ ← obtain "x" itself
+    returning refl
+    releasing "x" "right" refl (mono (first _ ⨾ points_room _ _ _) itself)
+    leaving [] refl (give refl)
 
-abbrev rules : ℕ → Rule
-rules = rule_for (rules_with [] ++ both_send)
+  all_proved : Proved app
+  all_proved _ _ main_declared = main_meets
+  all_proved _ _ (first_declared κ x) = locker_meets 601 κ x
+  all_proved _ _ (second_declared κ x) = locker_meets 602 κ x
+  all_proved _ _ (write_declared m p) = write_meets m p
 
-pub it_is_send : ⦃D : Declarations⦄ → IsEarned (rules_with [] ++ both_send) bump_meaning only_send
-unfolding fframe
-it_is_send _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+is_adequate : IsAdequate (with_heap (is_joined app))
+is_adequate = passes_with_heap (is_joined app) (record {
+  impls = their_impls;
+  has_impls = (refl, refl);
+  chip = little64;
+  checks = refl;
+  loads = λ _. refl;
+  proof = λ ⦃R⦄ ⦃S⦄ all marks.
+      let (this, (joins, (cells, (rcs, _)))) = all.sees in
+      linked_with_join app all
+        (apart_following their_rules marks (λ _. Unit {0}) tt
+          (this & joins & cells & rcs & all.locks & no_more)
+          λ R S runtime each _ this joins cells rcs locks.
+            all_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ this joins cells rcs locks each)
+        (declares this main_declared);
+})
 
--- What one poll leaves is what the next needs, on any thread. `bump_meets` holds in each one's setting.
-pub polled_elsewhere :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ (κ : Lifetime) (m : Model) (p : Pointer) (from : Home)
-    → mark_by rules ≡ S.mark
-    → mean_on from (fpinned (Bump κ) m p) ⊢ pinned_place (Bump κ) m p
-polled_elsewhere ⦃R⦄ ⦃S⦄ κ m p from marks =
-    let P = fpinned (Bump κ) m p in
-    between_homes P (subst (λ (mark : Name → Mark). Alike mark P) marks λ _. refl) from S.home
+two_threads_write_one_cell : Gives (with_heap (is_joined app)) 1 true none
+two_threads_write_one_cell = gives (with_heap (is_joined app)) 1 omega is_adequate
 
-abbrev reader_of : Formula → Home
-reader_of (fborrow _ P) = reader_of P
-reader_of (fholds_at k _ _ _) = k
-reader_of _ = 0
-
--- A coroutine whose state holds an `Rc` isn't.
-pub not_across_an_await : (frame : Concrete) (v : Value) (p : Pointer)
-    → ¬ (
-        Alike
-          (mark_by rules)
-          (or_false nil p (coroutine_type frame λ _ m. fown (Rc U8) m v).pinned))
-unfolding as_read
-not_across_an_await _ _ _ it =
-    subst (λ (n : ℕ). elim n [ zero ↦ ⊥ | suc _ ↦ Unit {0} ]) (ap reader_of (it 1)) tt
+it_runs : runs_to_the_end (with_heap (is_joined app)) ≡ true
+it_runs = refl

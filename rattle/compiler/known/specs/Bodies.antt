@@ -1,42 +1,43 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The body that is checked. Its own ids are in the words of `body`'s `Ranges`.
+-- The test of items has reached all that a body names.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.body.specs.Internal.Testing use IsFit, IsReceived
-from Rattle.body.specs.Ranges use CanStart, places_of, points_of, variables_of
-from Rattle.body.specs.Reading use read
+from Prim.Native.Nat use ℕ
 from Rattle.body.specs.Types.Function use Function
-from Rattle.body.specs.Types.Ranged use Ranged
-from Rattle.body.specs.Typing use Receives
-from Rattle.body.types use statement-Operand as Operand
-from Rattle.known.specs.Calls use IsReached
-from Rattle.known.specs.Scopes use reach_by, seen_by
-from Rattle.known.types use items-Known as Known
-from Rattle.types.specs.Checks.Kinds use World
-from RattleLemmas.Options use IsSomeAnd
+from Rattle.body.types use statement-Callee as Callee
+from Rattle.known.specs.World use Reach
+from Rattle.types.specs.Checks.Kinds use IsScope, World
+from Rattle.types.specs.Checks.Tested use NamesSeen
+from Rattle.types.specs.Closure.Mentions use methods_of
+from Rattle.types.specs.Types.ItemHeader use Header
+from RattleGenerated.Prelude use ⊤
+from RattleLemmas.Options use IfSome, and_then
+from RattleLemmas.Proofs.Rules use props
 from RattleLemmas.Quantifiers use All
-from native.List use get_elem?, length
-from std.List use List, map
-from std.Path use ◌≡◌
+from RattleLemmas.Tests use IsTrue
+from native.List use get_elem?
+from std.Option use Option
 
-abbrev pub AllStart : List (ℕ × Ranged) → Type 0
-AllStart = All λ (it : ℕ × Ranged). CanStart (read it.1)
+abbrev pub method_id : World → (trait index : ℕ) → Option ℕ
+method_id world trait index =
+    and_then (λ (item : Header). get_elem? (methods_of item.kind) index) (world trait)
 
-abbrev pub bodies_of : List (ℕ × Ranged) → List (ℕ × Function)
-bodies_of = map λ (it : ℕ × Ranged). (it.0, read it.1)
+mod _ (world : Reach) where
+  abbrev pub SeesMethod : (trait index : ℕ) → Type 0
+  SeesMethod trait index =
+      IsTrue (world.has trait)
+      × IfSome (method_id world.full trait index) λ id. IsTrue (world.has id)
 
-pub record IsInReach (known : Known) (it : ℕ × Ranged) : Type 0 where
-  pub body : IsReached (reach_by known) (read it.1)
+  abbrev pub SeesCallee : Callee → Type 0
+  SeesCallee (Callee.Function id _) = IsTrue (world.has id)
+  SeesCallee (Callee.Method _ trait index _) = SeesMethod trait index
+  SeesCallee (Callee.DynMethod _ trait index _) = SeesMethod trait index
+  SeesCallee _ = ⊤
 
--- What the tests at the entry found of the bodies that one function becomes.
-pub record AreReady (known : Known) (inherited : ℕ) (bodies : List (ℕ × Ranged)) : Type 0 where
-  pub start : AllStart bodies
-  pub fit : All (IsFit (seen_by known) inherited) bodies
-  pub received : All (IsReceived (seen_by known) inherited bodies) known.local.now
-  pub reached : All (IsInReach known) bodies
-
--- The body at this position is the closure's.
-pub record IsBodyOf (world : World) (bodies : List (ℕ × Ranged)) (it : ℕ × ℕ) : Type 0 where
-  pub receives : IsSomeAnd (get_elem? bodies it.0) λ body. Receives world it.1 (read body.1)
+  pub record IsReached (body : Function) : Type 0 where
+    pub table : NamesSeen world.has body.table
+    -- The same look-ups test the table itself.
+    pub scope : IsScope world.full body.table body.generics
+    pub callees : All SeesCallee body.tables.callees
+    -- A ghost field has to be a proposition.

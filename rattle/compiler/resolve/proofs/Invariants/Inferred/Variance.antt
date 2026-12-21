@@ -2,40 +2,49 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Variance {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+mod Written {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    inferred-variance-add_fields-given, inferred-variance-before_fields-given,
-    inferred-variance-enter-given, inferred-variance-visit_lifetimes-given
-from Rattle.resolve.specs.Terms use HasFirsts
-from Rattle.types.specs.Checks.Kinds use lifetime_count
-from native.List use length
-from std.Path use ◌≡◌
+    inferred-written-ghost_parameters-given, inferred-written-has_a_body-given,
+    inferred-written-has_member-given, inferred-written-may_dangle-given,
+    inferred-written-written_drop_uses-given
 
-abbrev pub inferred-variance-add_fields : inferred-variance-add_fields-given {0}
-inferred-variance-add_fields = record {
-  loop-uses = λ now.
-      HasFirsts now.item.now.table now.uses × (length now.found.old ≡ length now.found-initial.old);
-}
-
-abbrev pub inferred-variance-before_fields : inferred-variance-before_fields-given {0}
-inferred-variance-before_fields = record {
+abbrev pub inferred-written-ghost_parameters : inferred-written-ghost_parameters-given {0}
+inferred-written-ghost_parameters = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. length now.found ≡ lifetime_count now.item.now + index-at;
+        now.index λ index-at. Unit;
 }
 
-abbrev pub inferred-variance-enter : inferred-variance-enter-given {0}
-inferred-variance-enter = record {
+abbrev pub inferred-written-has_a_body : inferred-written-has_a_body-given {0}
+inferred-written-has_a_body = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. HasFirsts now.item.now.table now.uses.old;
+        now.index λ index-at. Unit;
 }
 
-abbrev pub inferred-variance-visit_lifetimes : inferred-variance-visit_lifetimes-given {0}
-inferred-variance-visit_lifetimes = record {
+abbrev pub inferred-written-has_member : inferred-written-has_member-given {0}
+inferred-written-has_member = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub inferred-written-may_dangle : inferred-written-may_dangle-given {0}
+inferred-written-may_dangle = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub inferred-written-written_drop_uses : inferred-written-written_drop_uses-given {0}
+inferred-written-written_drop_uses = record {
   loop-slot = λ now.
       loops.Ranged now.slot-initial (λ at. now.slot-initial ≤ now.slot-end → at ≤ now.slot-end)
-        now.slot λ slot-at. length now.found.old ≡ length now.found-initial.old;
+        now.slot λ slot-at. Unit;
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. Unit;
 }

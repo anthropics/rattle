@@ -1,75 +1,52 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A call that is given a guard pays its debt.
+//! Closures for a bound that is `OnAccount`.
 
-use crate::{pay_after, pay_under, set_and_drop, set_and_pay, wait};
-use std::sync::{Leveled, Mutex};
+use core::marker::OnAccount;
+use std::sync::MutexGuard;
 
-pub fn by_helper(mutex: &Mutex<u8, Leveled>) {
-    set_and_drop(mutex.lock(), true);
+type Guard = MutexGuard<'static, u8>;
+
+fn either<F: FnOnce(u8) + OnAccount>(work: F) -> F {
+    work
 }
 
-pub fn with_result(outer: &Mutex<u8, Leveled>, inner: &Mutex<u8, Leveled>) -> u8
-    requires { (outer.now ≡ Some 1) × (inner.now ≡ Some 0) }
-    ensures { result ≡ 7 }
-    total_if { 2 < this-call.lock_limit }
+fn with_triple<F: FnOnce(Guard) + OnAccount + 'static>(work: F) -> F
+    requires { F-FnOnce-call_once-rule.is_given ≡ true }
 {
-    pay_under(outer.lock(), inner)
+    work
 }
 
-pub fn oldest_first<T>(outer: &Mutex<T, Leveled>, inner: &Mutex<u8, Leveled>) -> u8
-    requires { (outer.now ≡ Some 2) × (inner.now ≡ Some 1) }
-    ensures { result ≡ 1 }
+fn passed_on<F: FnOnce(Guard) + OnAccount + 'static>(work: F) -> F
+    requires { F-FnOnce-call_once-rule.is_given ≡ true }
 {
-    let (mut flag, first) = (0, outer.lock());
-    let _second = inner.lock();
-    set_and_pay(first, &mut flag);
-    flag
+    with_triple(work)
 }
 
-pub fn with_closure(mutex: &Mutex<u8, Leveled>) {
-    let work = pay_after(mutex.lock(), || total_if { ⊤ } {});
-    work()
+pub fn paying_closure() {
+    let _work = passed_on(
+        |guard: Guard|
+            spec {
+                λ run. total_triple (λ _ _ _. panics_only_if ⊥) (λ _ _ _. ⊤) run
+                  λ account _ guard _ account_after. specs.paying guard.debt account ≡ account_after
+            }
+        { guard.unlock() },
+    );
 }
 
-/// It needn't end, so it starts with no debts.
-pub fn once(mutex: &Mutex<u8, Leveled>)
-    requires { mutex.now ≡ Some 1 }
-{
-    let mut guard = mutex.lock();
-    if *guard == 0 {
-        guard = wait(guard, mutex);
-    }
-    wait(guard, mutex).unlock();
+pub fn plain_closure() {
+    either(|_: u8| {})(1)
 }
 
-pub fn each_turn(outer: &Mutex<u8, Leveled>, mutex: &Mutex<u8, Leveled>, mut left: u8)
-    requires { (outer.now ≡ Some 3) × (mutex.now ≡ Some 1) }
-    total_if { 4 < this-call.lock_limit }
-    panics_only_if { ⊥ }
-{
-    let _outer = outer.lock();
-    let mut guard = mutex.lock();
-    while left > 0 && *guard == 0 {
-        guard = wait(guard, mutex);
-        left -= 1;
-    }
-    guard.unlock();
+pub fn plain_bound<F: FnOnce(u8)>(work: F) -> F {
+    either(work)
 }
 
-pub fn on_some_turns(mutex: &Mutex<u8, Leveled>, mut left: u8)
-    requires { mutex.now ≡ Some 1 }
-    total_if { 2 < this-call.lock_limit }
-{
-    let mut guard = mutex.lock();
-    *guard = 0;
-    while left > 0 {
-        if left == 5 {
-            guard.unlock();
-            guard = mutex.lock();
-        }
-        *guard = left;
-        left -= 1;
-    }
+fn for_one_lifetime<F: FnOnce(&'static u8) + OnAccount>(work: F) -> F {
+    work
+}
+
+pub fn from_any_lifetime<F: FnOnce(&u8)>(work: F) -> F {
+    for_one_lifetime(work)
 }

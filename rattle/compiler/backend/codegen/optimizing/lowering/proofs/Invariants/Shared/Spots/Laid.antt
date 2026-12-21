@@ -2,51 +2,75 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Laid {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.o3_tracking.specs.Shared.Loans use AreAmong
+mod Lent {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.mir.specs.Meaning use operand_of
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, Loan
 use Rattle.to_mid.crate.given {𝓁} as goal
-from Rattle.to_mid.specs.Internal.Control.Laying use AreClearOf
-from Rattle.to_mid.specs.Internal.Existing use borrowers
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.to_mid.specs.Internal.Control.Lending use AreCarried, FillsIn
+from Rattle.to_mid.specs.Internal.Control.Usages use AreReadFrom, AreSizedFrom
+from Rattle.to_mid.specs.Internal.Existing use Knows, Stays, borrowers, greatest, named_by
 from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of
 from Rattle.to_mid.specs.Internal.Slots use fixed, is_spare_in
-from Rattle.to_mid.specs.Internal.Statements use owned_in
-from RattleLanguage.Options use is_some
-from native.Bool use ltb
-from native.List use length
-from std.Bool use ◌&&◌
-from std.Option use some
+from RattleTables.Table use IsIn
+from native.List use get_elem?, length
+from std.Bool use false
+from std.List use map
 from std.Path use ◌≡◌
 
-abbrev pub shared-spots-laid-apart : goal.shared-spots-laid-apart-given {0}
-shared-spots-laid-apart = record {
-  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index.
-      record {
-        value :
-            AreAmong (loans_of now.kept) (loans_of now.args.lent.now)
-            × AreClearOf now.args.pass.now (some now.args.written) now.args.keeps_own
-                (loans_of now.kept);
-        named : borrowers now.kept ≤ borrowers now.args.lent.now;
-      };
+abbrev pub shared-spots-lent-carried : goal.shared-spots-lent-carried-given {0}
+shared-spots-lent-carried = record {
+  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ _. record {
+    value :
+        AreAmong (loans_of now.lent) (loans_of now.args.pass.now.loans)
+        × AreCarried (fixed now.args.pass.now) (is_spare_in (fixed now.args.pass.now))
+            (loans_of now.lent);
+    named : borrowers now.lent ≤ borrowers now.args.pass.now.loans;
+  };
 }
 
-abbrev pub shared-spots-laid-planned : goal.shared-spots-laid-planned-given {0}
-shared-spots-laid-planned = record {
-  loop-pointer = λ now.
-      loops.Ranged now.pointer-initial
-        (λ at. now.pointer-initial ≤ now.pointer-end → at ≤ now.pointer-end) now.pointer
-        λ pointer-at.
-          (length now.roots ≡ now.pointer-end) × (now.pointer-end ≤ length now.types.now);
+abbrev pub shared-spots-lent-find_lent : goal.shared-spots-lent-find_lent-given {0}
+shared-spots-lent-find_lent = record {
+  loop-index = λ now. record {
+    rest : (at : ℕ) → get_elem? now.args.fields (now.index + at) ≡ get_elem? now.fields at;
+    named : greatest named_by now.fields ≤ greatest named_by now.args.fields;
+  };
 }
 
-abbrev pub shared-spots-laid-spares : goal.shared-spots-laid-spares-given {0}
-shared-spots-laid-spares = record {
-  loop-local = λ now.
-      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
-        now.local
-        λ local-at.
-          (other : ℕ)
-          → is_some (owned_in now.spares other)
-            ≡ ltb other local-at && is_spare_in (fixed now.args.pass.now) other;
+abbrev pub shared-spots-lent-are_closed_but : goal.shared-spots-lent-are_closed_but-given {0}
+shared-spots-lent-are_closed_but = record {
+  loop-index = λ now. record {
+    value :
+        AreReadFrom now.args.pass.now now.args.lent now.index now.fields
+        → AreReadFrom now.args.pass.now now.args.lent 0 now.args.fields;
+    exists : Knows now.args.pass.now (greatest named_by now.fields);
+  };
+}
+
+abbrev pub shared-spots-lent-write_others : goal.shared-spots-lent-write_others-given {1}
+shared-spots-lent-write_others = record {
+  loop-index = λ now. record {
+    main :
+        let sources = map operand_of now.args.fields in
+        ((i : ℕ) → get_elem? (map operand_of now.fields) i ≡ get_elem? sources (now.index + i))
+        × FillsIn now.args.pass.old now.pass.old now.args.shape now.args.variant now.args.whole
+            sources λ index. index < now.index × ¬ (index ≡ now.args.lent);
+    exists :
+        Stays now.args.pass.old now.pass.old × Knows now.pass.old (greatest named_by now.fields);
+    counted : now.index + length now.fields ≡ length now.args.fields;
+    sized : AreSizedFrom now.args.pass.old.layouts.now now.args.lent now.index now.fields;
+  };
+}
+
+abbrev pub shared-spots-lent-plain : goal.shared-spots-lent-plain-given {0}
+shared-spots-lent-plain = record {
+  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ _. record {
+    value :
+        AreAmong (loans_of now.plain) (loans_of now.args.pass.now.loans)
+        × ((loan : Loan)
+            → IsIn loan (loans_of now.plain)
+            → is_spare_in (fixed now.args.pass.now) loan.local ≡ false);
+    named : borrowers now.plain ≤ borrowers now.args.pass.now.loans;
+  };
 }

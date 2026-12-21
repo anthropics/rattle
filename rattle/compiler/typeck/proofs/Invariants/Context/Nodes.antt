@@ -2,25 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Nodes {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod FillAtEnd
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod FillAtEnd {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+use Rattle.goal_lemmas.specs.LargeLoops as loops
 use Rattle.typeck.crate.given {𝓁} as goal
-from native.List use take
-from std.List use ◌++◌
+from RattleLemmas.Quantifiers use All
+from native.List use length
 from std.Path use ◌≡◌
 
-abbrev pub context-nodes-extend : (generics : _) → goal.context-nodes-extend-given {0} generics
-context-nodes-extend generics = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. now.list.old ≡ now.args.list.old ++ take item-index now.items.now;
-}
-
-abbrev pub context-nodes-impl-Context-written_instance :
-    goal.context-nodes-impl-Context-written_instance-given {0}
-context-nodes-impl-Context-written_instance = record {
-  loop-other =
-      λ now. loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
+abbrev pub context-nodes-fill_at_end :
+    (generics : _) → goal.context-nodes-fill_at_end-given {1} generics
+context-nodes-fill_at_end generics = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          (length now.list.old + now.full.start ≡ length now.args.list.old + index-at)
+          × (now.full.start ≤ index-at)
+          × ((P : generics.T.Value → Type 0) → All P now.args.list.old → All P now.list.old);
+  loop-list = λ now.
+      (length now.list-initial.old ≤ length now.list.old)
+      × ((P : generics.T.Value → Type 0)
+          → P now.item
+          → All P now.list-initial.old
+          → All P now.list.old);
 }

@@ -1,79 +1,54 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AddMonCat`.
+-- What the library has under `AddMonObj`.
 
-pub from mathlib.Algebra.Category.MonCat.Adjunctions.AddMonCat use
-    adjoin_zero, adjoin_zero-map, adjoin_zero-obj-coe, free, has_forget_to_add_semigroup
-unfoldable pub from mathlib.Algebra.Category.MonCat.Adjunctions.AddMonCat use adj, adjoin_zero_adj
-pub from mathlib.Algebra.Category.MonCat.Basic use AddMonCat
-pub from mathlib.Algebra.Category.MonCat.Basic.AddMonCat use
-    Hom, add_of, category, coded, coe-comp, coe-id, coe_of, comp_apply, concrete_category,
-    equivalence, equivalence-counit_iso, equivalence-functor-map, equivalence-functor-obj-coe,
-    equivalence-inverse-map, equivalence-inverse-obj-coe, equivalence-unit_iso, ext, ext_iff,
-    forget-map, forget_reflects_isos, has_zero_hom, hom-comp, hom-id, hom-neg_apply, hom-of_hom,
-    hom-zero, hom_ext, hom_ext_iff, id_apply, inhabited, neg-hom_apply, of, of_hom, of_hom-comp,
-    of_hom-hom, of_hom-id, of_hom_apply, ulift_functor, ulift_functor-map, ulift_functor-obj-coe,
-    zero_hom_apply, zero_of
-unfoldable pub from mathlib.Algebra.Category.MonCat.Basic.AddMonCat use
-    carrier-coded, carrier-unwrap, carrier-wrap
-pub from mathlib.Algebra.Category.MonCat.ForgetCorepresentable.AddMonCat use
-    forget_is_corepresentable
-unfoldable pub from mathlib.Algebra.Category.MonCat.ForgetCorepresentable.AddMonCat use
-    coyoneda_obj_iso_forget
-pub from mathlib.Algebra.Category.MonCat.Limits.AddMonCat use
-    add_monoid_obj, forget_creates_limit, forget_creates_limits, forget_creates_limits_of_shape,
-    forget_creates_limits_of_size, forget_preserves_limits, forget_preserves_limits_of_shape,
-    forget_preserves_limits_of_size, has_limits, has_limits_of_size, limit_add_monoid,
-    sections_add_monoid
-unfoldable pub from mathlib.Algebra.Category.MonCat.Limits.AddMonCat use
-    limit_π_add_monoid_hom, sections_add_submonoid
-
-pub mod FilteredColimits where
-  pub from mathlib.Algebra.Category.MonCat.FilteredColimits.AddMonCat.FilteredColimits use
-      M, cocone_naturality, colimit, colimit-add-mk-eq, colimit-add-mk-eq', colimit-zero-eq,
-      colimit_add, colimit_add_aux-eq_of_Rel_left, colimit_add_aux-eq_of_Rel_right,
-      colimit_add_monoid, colimit_add_zero_class, colimit_cocone, colimit_zero,
-      forget_preserves_filtered_colimits
-  unfoldable pub from mathlib.Algebra.Category.MonCat.FilteredColimits.AddMonCat.FilteredColimits use
-      cocone_morphism, colimit_add_aux, colimit_cocone_is_colimit, colimit_desc
-
-  pub mod M where
-    pub from mathlib.Algebra.Category.MonCat.FilteredColimits.AddMonCat.FilteredColimits.M use
-        coded, map-mk, mk, mk-eq, mk_surjective
-
-pub mod HasLimits where
-  pub from mathlib.Algebra.Category.MonCat.Limits.AddMonCat.HasLimits use
-      has_limit, has_limits_of_shape, limit_cone
-  unfoldable pub from mathlib.Algebra.Category.MonCat.Limits.AddMonCat.HasLimits use
-      limit_cone_is_limit
-
-pub mod Hom where
-  pub from mathlib.Algebra.Category.MonCat.Basic.AddMonCat.Hom use coded, ext, ext_iff, hom
+pub from mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj use
+    add-comp, add-comp_assoc, add-eq-add, comp-add, comp-add_assoc, comp-nsmul, comp-nsmul_assoc,
+    comp-zero, comp-zero_assoc, is_add_mon_hom_add, is_add_mon_hom_fst, is_add_mon_hom_lift,
+    is_add_mon_hom_snd, is_add_mon_hom_to_add_unit, is_add_mon_hom_zero, lift-comp-zero_left,
+    lift-comp-zero_left_assoc, lift-comp-zero_right, lift-comp-zero_right_assoc, lift-lift_assoc,
+    mono_zero, nsmul-comp, nsmul-comp_assoc, of_representable_by, of_representable_by-add,
+    of_representable_by-yoneda_add_mon_obj_representable_by, of_representable_by-zero, zero-comp,
+    zero-comp_assoc, zero-eq-zero
+pub from mathlib.CategoryTheory.Monoidal.Mon use AddMonObj
+pub from mathlib.CategoryTheory.Monoidal.Mon.AddMonObj use
+    AddMon-tensor-add-zero, AddMon-tensor-add_assoc, AddMon-tensor-zero-add, add-add-add_comm,
+    add-add-add_comm', add-add-add_comm'_assoc, add-add-add_comm_assoc, add-associator,
+    add-braiding, add-left_unitor, add-right_unitor, add-zero, add-zero-hom, add-zero-hom_assoc,
+    add-zero_assoc, add_assoc, add_assoc_assoc, add_assoc_flip, add_assoc_flip_assoc, add_def,
+    coded, ext, ext_iff, is_add_mon_hom_hom_associator, is_add_mon_hom_hom_braiding,
+    is_add_mon_hom_hom_left_unitor, is_add_mon_hom_hom_right_unitor, is_add_mon_hom_id,
+    is_add_mon_hom_tensor_hom, is_add_mon_hom_whisker_left, is_add_mon_hom_whisker_right, mk,
+    of_iso, of_iso-add, of_iso-zero, tensor_add_unit, tensor_obj-add_def, tensor_obj-tensor_obj,
+    tensor_obj-zero_def, zero-add, zero-add-hom, zero-add-hom_assoc, zero-add_assoc,
+    zero-associator, zero-braiding, zero-left_unitor, zero-right_unitor, zero_def
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Category.MonCat.Adjunctions.AddMonCat.adjoin_zero-obj-coe,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.add_of,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.coe-comp,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.coe-id,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.equivalence-counit_iso,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.equivalence-functor-obj-coe,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.equivalence-inverse-obj-coe,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.equivalence-unit_iso,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.forget-map,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.hom-comp,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.hom-id,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.hom-zero,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.of_hom-comp,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.of_hom-hom,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.of_hom-id,
-    mathlib.Algebra.Category.MonCat.Basic.AddMonCat.ulift_functor-obj-coe,
-    mathlib.Algebra.Category.MonCat.FilteredColimits.AddMonCat.FilteredColimits.cocone_naturality)
+pub ruleset simps = (mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.comp-zero,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.comp-zero_assoc,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.lift-comp-zero_left,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.lift-comp-zero_left_assoc,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.lift-comp-zero_right,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.lift-comp-zero_right_assoc,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.zero-comp,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.zero-comp_assoc,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add-add-add_comm,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add-add-add_comm',
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add-add-add_comm'_assoc,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add-add-add_comm_assoc,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add-zero,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add-zero-hom,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add-zero-hom_assoc,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add-zero_assoc,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add_assoc,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.add_assoc_assoc,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.zero-add,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.zero-add-hom,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.zero-add-hom_assoc,
+    mathlib.CategoryTheory.Monoidal.Mon.AddMonObj.zero-add_assoc)
 
-pub ruleset unmarked =
-    (mathlib.Algebra.Category.MonCat.FilteredColimits.AddMonCat.FilteredColimits.colimit_add,
-      mathlib.Algebra.Category.MonCat.FilteredColimits.AddMonCat.FilteredColimits.colimit_add_monoid,
-      mathlib.Algebra.Category.MonCat.FilteredColimits.AddMonCat.FilteredColimits.colimit_add_zero_class,
-      mathlib.Algebra.Category.MonCat.FilteredColimits.AddMonCat.FilteredColimits.colimit_zero,
-      mathlib.Algebra.Category.MonCat.Limits.AddMonCat.add_monoid_obj,
-      mathlib.Algebra.Category.MonCat.Limits.AddMonCat.sections_add_monoid)
+pub ruleset unmarked = (mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.is_add_mon_hom_add,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.is_add_mon_hom_to_add_unit,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.is_add_mon_hom_zero,
+    mathlib.CategoryTheory.Monoidal.Cartesian.Mon.AddMonObj.mono_zero)

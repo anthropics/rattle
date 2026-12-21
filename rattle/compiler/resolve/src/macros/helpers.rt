@@ -1,150 +1,252 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A derive macro's helper attributes. They mean nothing to the compiler.
+//! The imports that a macro's path may go through.
 
-use super::finder::Finder;
-use super::is_built_in_derive;
-use crate::attributes::{Attributes, find_only, is_unknown, paths};
-use crate::collect::Declared;
-use crate::error::Outcome;
-use crate::names::Position;
-use crate::{Definitions, Error};
-use expansion::{Macro, Scope, names_in};
-use syntax::{Attribute, Expr, ExprKind, Fields, Ident, Item, ItemKind, List};
+use crate::collect::blocks::covers;
+use crate::names::imports::Import;
+use crate::names::{ALL_CRATES, Names};
+use base::{ItemId, Name, Span};
+use std::collections::{HashMap, HashSet};
+use syntax::{Ident, ImportKind, Origin};
 
-/// Reads a macro's `#[macro_derive(attributes(..))]`.
-pub(crate) fn declare(item: Item<'_>, rules: &mut Macro) -> Outcome<()> {
-    let Some(attribute) = find_only(item.attributes(), "macro_derive")? else {
-        return Ok(());
-    };
-    let malformed = (attribute.name().span(), Error::MalformedAttribute);
+pub(super) type MacroPath = Vec<(Name, Origin)>;
 
-    let names = listed(attribute).ok_or(malformed)?;
-    for index in 0..names.len() {
-        let name = name_in(names.element(index)).ok_or(malformed)?;
-        if !rules.add_helper(name.as_str()) {
-            return Err((name.span(), Error::ReservedHelper));
+/// Only these are resolved for a round: the globs, and those that share a name with a module or a macro.
+/// Names are compared by their hashes, which can only keep more.
+pub(super) fn toward_macros<'d, 's>(names: &Names, all: &[&'d Import<'s>]) -> Vec<&'d Import<'s>> {
+    let (mut pending, mut renames) = (
+        names_on_the_way(names, all),
+        HashMap::<ItemId, Vec<ItemId>>::new(),
+    );
+    for &import in all {
+        let (old, new) = (import.last_name(), import.bound_name());
+        if may_name_crate(import) {
+            pending.push(ItemId::root(new));
+        } else if old != new {
+            let mut others = renames.remove(&ItemId::root(old)).unwrap_or(Vec::new());
+            others.push(ItemId::root(new));
+            renames.insert(ItemId::root(old), others);
         }
     }
-    Ok(())
+
+    let mut wanted = HashSet::new();
+    while let Some(name) = pending.pop() {
+        wanted.insert(name);
+        pending.append(&mut renames.remove(&name).unwrap_or(Vec::new()));
+    }
+
+    let mut kept = Vec::new();
+    for &import in all {
+        if import.name.is_none() || wanted.contains(&ItemId::root(import.bound_name())) {
+            kept.push(import);
+        }
+    }
+    kept
 }
 
-fn listed<'s>(attribute: Attribute<'s>) -> Option<List<'s, Expr<'s>>> {
-    if attribute.value().is_some() || attribute.arguments().len() != 1 {
-        return None;
+/// Only an import with a name looks at these, and only at those that it writes.
+fn names_on_the_way(names: &Names, imports: &[&Import<'_>]) -> Vec<ItemId> {
+    let mut found = vec![ItemId::root("self"), ItemId::root("super")];
+    let mut written = HashSet::new();
+    for import in imports {
+        if import.name.is_some() {
+            written.insert(ItemId::root(import.last_name()));
+            written.insert(ItemId::root(import.bound_name()));
+        }
     }
-    let ExprKind::Call { callee, arguments } = attribute.arguments().get(0)?.kind() else {
-        return None;
-    };
-    if name_in(callee)?.as_str() == "attributes" {
-        Some(arguments)
-    } else {
-        None
-    }
-}
-
-fn name_in<'s>(expr: Expr<'s>) -> Option<Ident<'s>> {
-    match expr.kind() {
-        ExprKind::Path(path) => path.as_ident(),
-        _ => None,
-    }
-}
-
-/// Each unknown attribute of a type, its variants and its fields has to be the helper of an earlier
-/// derive. A known one may not be, so that it has only one meaning.
-pub(crate) fn check(definitions: &Definitions, entry: &Declared<'_>) -> Outcome<()> {
-    check_all(definitions, entry, entry.item.attributes())?;
-    match entry.item.kind() {
-        ItemKind::Struct(it) => check_fields(definitions, entry, it.fields()),
-        ItemKind::Enum(it) => {
-            let variants = it.variants();
-            for index in 0..variants.len() {
-                check_all(definitions, entry, variants.element(index).attributes())?;
-                check_fields(definitions, entry, variants.element(index).fields())?;
+    if !written.is_empty() {
+        for binding in names.modules_and_macros(0) {
+            let name = ItemId::root(binding.name.as_str());
+            if written.contains(&name) {
+                found.push(name);
             }
-            Ok(())
-        }
-        _ => Ok(()),
-    }
-}
-
-fn check_fields(
-    definitions: &Definitions,
-    entry: &Declared<'_>,
-    fields: Fields<'_>,
-) -> Outcome<()> {
-    if let Fields::Named(list) | Fields::Tuple(list) = fields {
-        for index in 0..list.len() {
-            check_all(definitions, entry, list.element(index).attributes())?;
         }
     }
-    Ok(())
+    found
 }
 
-fn check_all(
-    definitions: &Definitions,
-    entry: &Declared<'_>,
-    attributes: Attributes<'_>,
-) -> Outcome<()> {
-    for index in 0..attributes.len() {
-        if attributes.element(index).name().as_str() != "derive" {
-            check_one(definitions, entry, attributes.element(index))?;
+fn may_name_crate(import: &Import<'_>) -> bool {
+    match import.path() {
+        [_] => true,
+        [first, _] => first.as_str() == ALL_CRATES,
+        _ => false,
+    }
+}
+
+/// One name or glob of a `use` in a block of the item that is being expanded. That block's module comes
+/// later, so this only gives a guess, which `recheck` tests.
+#[derive(Drop)]
+pub(super) struct BlockImport {
+    block: Span,
+    /// A glob has none.
+    name: Option<Name>,
+    path: MacroPath,
+    /// A `{self}` can't be one.
+    may_be_macro: bool,
+}
+
+impl BlockImport {
+    /// The least goes first: that of an inner block, and then a name before a glob.
+    pub(super) fn precedence(&self) -> (u32, bool) {
+        (self.block.len(), self.name.is_none())
+    }
+
+    /// What a path stands for if its first name is from this import.
+    fn apply(&self, path: &[(Name, Origin)]) -> Option<MacroPath> {
+        let ((first, _), others) = path.split_first()?;
+        let rest = match &self.name {
+            None if !matches!(first.as_str(), "::" | "crate" | "self" | "super") => path,
+            Some(name)
+                if name.as_str() == first.as_str() && (self.may_be_macro || !others.is_empty()) =>
+                others,
+            _ => return None,
+        };
+
+        let mut longer = copy_of(&self.path);
+        longer.append(&mut copy_of(rest));
+        Some(longer)
+    }
+}
+
+fn copy_of(path: &[(Name, Origin)]) -> MacroPath {
+    let mut copy = Vec::new();
+    for (name, origin) in path {
+        copy.push((name.clone(), *origin));
+    }
+    copy
+}
+
+pub(super) fn add_block_imports(
+    written: syntax::Import<'_>,
+    block: Span,
+    out: &mut Vec<BlockImport>,
+) {
+    // Each part that is left comes with the number of names before it.
+    let (mut pending, mut prefix) = (vec![(written, 0usize)], MacroPath::new());
+    while let Some((import, depth)) = pending.pop() {
+        prefix.truncate(depth);
+        match import.kind() {
+            ImportKind::Name { name, alias } => {
+                let may_be_macro = name.as_str() != "self" || prefix.is_empty();
+                if may_be_macro {
+                    prefix.push(segment(name));
+                }
+                let bound = match (alias, prefix.last()) {
+                    (None, Some(last)) => last.0.clone(),
+                    _ => Name::new(alias.unwrap_or(name).as_str()),
+                };
+                out.push(BlockImport {
+                    block,
+                    name: Some(bound),
+                    path: copy_of(&prefix),
+                    may_be_macro,
+                });
+            }
+            ImportKind::Glob => out.push(BlockImport {
+                block,
+                name: None,
+                path: copy_of(&prefix),
+                may_be_macro: true,
+            }),
+            ImportKind::Within { name, rest } => {
+                prefix.push(segment(name));
+                pending.push((rest, prefix.len()));
+            }
+            ImportKind::Group(imports) => {
+                for index in 0..imports.len() {
+                    pending.push((imports.element(index), depth));
+                }
+            }
         }
     }
-    Ok(())
 }
 
-fn check_one(
-    definitions: &Definitions,
-    entry: &Declared<'_>,
-    attribute: Attribute<'_>,
-) -> Outcome<()> {
-    if is_doc(attribute) {
-        return Ok(());
+/// For an `extern crate`.
+pub(super) fn add_block_crate(
+    name: Ident<'_>,
+    alias: Ident<'_>,
+    block: Span,
+    out: &mut Vec<BlockImport>,
+) {
+    let path = match name.as_str() {
+        "self" => vec![(Name::new("crate"), name.origin())],
+        _ => vec![(Name::new(ALL_CRATES), name.origin()), segment(name)],
+    };
+    out.push(BlockImport {
+        block,
+        name: Some(Name::new(alias.as_str())),
+        path,
+        may_be_macro: false,
+    });
+}
+
+fn segment(name: Ident<'_>) -> (Name, Origin) {
+    (Name::new(name.as_str()), name.origin())
+}
+
+/// What a path at this position may stand for outside the item, with the likeliest first. The imports
+/// are sorted by precedence.
+pub(super) fn through_blocks(
+    imports: &[BlockImport],
+    position: u32,
+    path: &[(Name, Origin)],
+) -> Vec<MacroPath> {
+    let mut seen = Vec::new();
+    for import in imports {
+        if covers(import.block, position) {
+            seen.push(import);
+        }
     }
 
-    let span = attribute.name().span();
-    match (
-        is_unknown(attribute),
-        is_helper(definitions, entry, attribute.name())?,
-    ) {
-        (true, false) => Err((span, Error::UnknownAttribute)),
-        (false, true) => Err((span, Error::ReservedHelper)),
-        (true, true) if attribute.is_inner() => Err((span, Error::MisplacedAttribute)),
-        _ => Ok(()),
+    let mut found = Vec::new();
+    for index in 0..seen.len() {
+        if let Some(longer) = seen[index].apply(path) {
+            let mut others = seen.clone();
+            let block = others.remove(index).block;
+            found.append(&mut chain_from(longer, block, others));
+        }
     }
+    found
 }
 
-/// Any derive may read these.
-fn is_doc(attribute: Attribute<'_>) -> bool {
-    attribute.name().as_str() == "doc"
-        && !attribute.is_inner()
-        && matches!(attribute.value(), Some(text) if matches!(text.kind(), ExprKind::Literal(_)))
+/// An import of this block may go through other imports. Each is used once, so that a cycle ends.
+fn chain_from(
+    mut path: MacroPath,
+    mut block: Span,
+    mut unused: Vec<&BlockImport>,
+) -> Vec<MacroPath> {
+    let mut chain = Vec::new();
+    while let Some((longer, outer)) = take_named(&mut unused, block, &path) {
+        chain.push(std::mem::replace(&mut path, longer));
+        block = outer;
+    }
+
+    let mut through_globs = Vec::new();
+    for import in unused {
+        if import.name.is_none() && import.block.len() >= block.len() {
+            through_globs.extend(import.apply(&path));
+        }
+    }
+    chain.push(path);
+    chain.reverse();
+    chain.append(&mut through_globs);
+    chain
 }
 
-fn is_helper(definitions: &Definitions, entry: &Declared<'_>, name: Ident<'_>) -> Outcome<bool> {
-    for &path in &paths(entry.item.attributes(), "derive")? {
-        if !is_built_in_derive(path)
-            && path.span().start() < name.span().start()
-            && reads(definitions, entry, path, name.as_str())
+fn take_named(
+    unused: &mut Vec<&BlockImport>,
+    block: Span,
+    path: &[(Name, Origin)],
+) -> Option<(MacroPath, Span)> {
+    for index in 0..unused.len() {
+        let import = *unused.get(index)?;
+        if import.name.is_some()
+            && import.block.len() >= block.len()
+            && let Some(longer) = import.apply(path)
         {
-            return Ok(true);
+            return Some((longer, unused.remove(index).block));
         }
     }
-    Ok(false)
-}
-
-fn reads(
-    definitions: &Definitions,
-    entry: &Declared<'_>,
-    derive: syntax::Path<'_>,
-    name: &str,
-) -> bool {
-    let place = Position::new(entry.file, entry.item.span());
-    let mut finder = Finder::new(definitions, entry.home.module, Some(place), &[], &[]);
-    match finder.find(names_in(derive)) {
-        Some(rules) => rules.has_helper(name),
-        None => false,
-    }
+    None
 }

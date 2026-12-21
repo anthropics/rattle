@@ -1,8 +1,8 @@
--- expect: reject [TypeMismatch] stuck
--- message: `one.@unfold-1` is the constant that an `unfold … in` stands for
+-- expect: reject [CannotInfer] x
+-- message: no type is known for this `unfold … in`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.15: to unfold `one` is not to unfold what the form inside it names.
+-- docs/elaborator/s4 §4.15: the form is checked, never inferred.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -22,9 +22,5 @@ suc m + n = suc (m + n)
 data D : ℕ → Type 0 where
   mk : (n : ℕ) → D n
 
-one : ℕ
-one = unfold ◌+◌ in (zero + suc zero)
-
-stuck : one ≡ suc zero
-unfolding one
-stuck = refl
+x : ℕ
+x = let y = unfold ◌+◌ in zero in y

@@ -1,10 +1,17 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, AtF, atf
-abbrev pub af·hand : (F : Type 0) (s : F) (n : ℕ) → AtF F s n → ℕ
-af·hand F s n x = (elim x as (λ y₁ y₂ _. (q₁ : Id F y₁ s) (q₂ : Id ℕ y₂ n) → ℕ)
-  [ atf t m ↦ λ q₁ q₂. J' F s (λ t' _. (m' : ℕ) (q₂' : Id ℕ m' n) → ℕ) (λ m' q₂'. J' ℕ n (λ m'' _. ℕ) n m' q₂') t q₁ m q₂ ]) refl refl
--- the clauses, stated of the hand-written term
-abbrev af-cl : (F : Type 0) (s : F) (n : ℕ) → Id ℕ (af·hand F s n (atf s n)) n
-af-cl F s n = refl
+{
+ "functions": [
+  "af"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "7.1 guard no (neutral type)",
+  "7.5 case 2",
+  "7.9",
+  "9.3",
+  "9.4"
+ ],
+ "derivation": "split x : AtF F s n (Δ₂ empty, two plain indices). Case atf t m: q₁ : Id F t s, One element no (F neutral), Field case 2, t ≔ s by J', Ξ = m , q₂; then q₂' : Id ℕ m' n, Field case 2, m ≔ n by J', Ξ empty; rest = n.",
+ "term_by": "a hand"
+}

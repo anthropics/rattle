@@ -1,7 +1,7 @@
 -- expect: reject [InvalidSeal] c
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, the shape rule: ψ is a CONJUNCTION of symbols. The paper's P is a meet semilattice.
+-- docs/kernel/sealed.md, the shape rule, at depth: ∨ under ∧.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -19,4 +19,4 @@ symbol υg
 δg : ℕ → ℕ
 δg = λ n. n
 
-sealed c : Sub ℕ [Υ υf ∨ Υ υg ↦ zero]
+sealed c : Sub ℕ [(Υ υf ∨ Υ υg) ∧ Υ υf ↦ zero]

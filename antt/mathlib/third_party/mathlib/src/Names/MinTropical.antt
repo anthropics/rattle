@@ -1,76 +1,22 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `MinTropical`.
+-- What the library has under `Minimal`.
 
-unfoldable pub from mathlib.Algebra.Tropical.Basic use MinTropical
-pub from mathlib.Algebra.Tropical.Basic.MinTropical use
-    Injective-trop, Injective-untrop, LeftInverse-trop, RightInverse-trop, Surjective-trop,
-    Surjective-untrop, add-eq-zero_iff, add-eq_iff, add-eq_left, add-eq_left_iff, add-eq_right,
-    add-eq_right_iff, add-pow, add_comm_monoid, add_comm_semigroup, add_left_mono,
-    add_monoid_with_one, add_self, comm_group, comm_monoid, comm_semigroup, comm_semiring,
-    decidable_eq, decidable_le, decidable_lt, distrib, group, has_add, has_div, has_inv, has_le,
-    has_lt, has_mul, has_one, has_pow, has_top, has_zero, inf-eq-add, inhabited, le-zero,
-    linear_order, min-eq-add, monoid, mul-eq-zero_iff, mul_left_mono, mul_left_strict_mono,
-    mul_one_class, mul_right_mono, mul_right_strict_mono, no_zero_divisors, nontrivial, order_top,
-    partial_order, preorder, semigroup, succ-nsmul, trop-Injective, trop-Monotone, trop-add,
-    trop-add_def, trop-coe-ne-zero, trop-eq_iff_eq-untrop, trop-inf, trop-max_def, trop-min,
-    trop-mul_def, trop-nsmul, trop-smul, trop-sup_def, trop-top, trop-untrop, trop-zero, trop-zsmul,
-    trop_equiv-coe-fn, trop_equiv_symm_coe-fn, trop_inj_iff, trop_inj_iffᵖ, trop_order_iso-coe-fn,
-    trop_order_iso_symm_coe-fn, untrop-Injective, untrop-Monotone, untrop-add, untrop-div,
-    untrop-eq_iff_eq-trop, untrop-inv, untrop-le_iff, untrop-lt_iff, untrop-max, untrop-mul,
-    untrop-one, untrop-pow, untrop-sup, untrop-trop, untrop-zero, untrop-zpow, untrop_inj_iff,
-    zero-ne-trop-coe
-unfoldable pub from mathlib.Algebra.Tropical.Basic.MinTropical use
-    coded, equiv_max_tropical, trop, trop_equiv, trop_order_iso, trop_rec, untrop, unwrap, wrap
-pub from mathlib.Algebra.Tropical.BigOperators.MinTropical use
-    trop-i_inf, trop-s_inf-image, trop-sum, untrop-prod, untrop-sum, untrop-sum-eq-s_inf-image
-pub from mathlib.Algebra.Tropical.Lattice.MinTropical use
-    conditionally_complete_lattice, conditionally_complete_linear_order, inf_set, lattice,
-    semilattice_inf, semilattice_sup, sup_set
-pub mod Finset where
-  pub from mathlib.Algebra.Tropical.BigOperators.MinTropical.Finset use
-      trop-inf, untrop-sum, untrop-sum'
-pub mod List where
-  pub from mathlib.Algebra.Tropical.BigOperators.MinTropical.List use
-      trop-minimum, trop-sum, untrop-prod
-pub mod Multiset where
-  pub from mathlib.Algebra.Tropical.BigOperators.MinTropical.Multiset use
-      trop-inf, trop-sum, untrop-prod, untrop-sum
+pub from mathlib.Order.Bounds.Basic.Minimal use iff_IsLeast
+pub from mathlib.Order.Defs.Unbundled use Minimal
+pub from mathlib.Order.Defs.Unbundled.Minimal use fold, le_of_le, prop, «unfold»
+pub from mathlib.Order.Minimal.Minimal use
+    and_iff_left_of_imp, and_iff_right_of_imp, and_left, and_right, dual, eq_iff, eq_of_ge,
+    eq_of_le, eq_of_subset, eq_of_superset, false, ge_iff, iff, iff_IsMin,
+    iff_Minimal_of_imp_of_forall, iff_eq, iff_forall_lt, iff_forall_ltᵖ, le, le_iff, lt_iff,
+    mem-Icc, mem-Ico, mem-image_antitone, mem-image_antitone_iff, mem-image_monotone,
+    mem-image_monotone_iff, mem_iff, minimal, mono, not-lt, not-ssubset,
+    not_mem_of_prop_sdiff-singleton, not_prop_of_lt, not_prop_of_ssubset, of_dual, or, subset_iff,
+    subset_iff', subtype, to_dual, true, true-Subtype
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Tropical.Basic.MinTropical.add-eq-zero_iff,
-    mathlib.Algebra.Tropical.Basic.MinTropical.add-eq_left,
-    mathlib.Algebra.Tropical.Basic.MinTropical.add-eq_right,
-    mathlib.Algebra.Tropical.Basic.MinTropical.add-pow,
-    mathlib.Algebra.Tropical.Basic.MinTropical.le-zero,
-    mathlib.Algebra.Tropical.Basic.MinTropical.succ-nsmul,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop-add,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop-coe-ne-zero,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop-inf,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop-min,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop-nsmul,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop-smul,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop-untrop,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop-zsmul,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop_equiv-coe-fn,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop_equiv_symm_coe-fn,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop_inj_iff,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop_inj_iffᵖ,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop_order_iso-coe-fn,
-    mathlib.Algebra.Tropical.Basic.MinTropical.trop_order_iso_symm_coe-fn,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-add,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-div,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-inv,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-le_iff,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-lt_iff,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-max,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-mul,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-one,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-pow,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-sup,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-trop,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-zero,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop-zpow,
-    mathlib.Algebra.Tropical.Basic.MinTropical.untrop_inj_iff,
-    mathlib.Algebra.Tropical.Basic.MinTropical.zero-ne-trop-coe)
+pub ruleset simps = (mathlib.Order.Minimal.Minimal.subtype, mathlib.Order.Minimal.Minimal.eq_iff,
+    mathlib.Order.Minimal.Minimal.false, mathlib.Order.Minimal.Minimal.ge_iff,
+    mathlib.Order.Minimal.Minimal.le_iff, mathlib.Order.Minimal.Minimal.lt_iff,
+    mathlib.Order.Minimal.Minimal.to_dual, mathlib.Order.Minimal.Minimal.true)

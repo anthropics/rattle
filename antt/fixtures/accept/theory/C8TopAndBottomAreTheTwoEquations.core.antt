@@ -1,10 +1,9 @@
 -- expect: accept
--- theory: C8.1, C8.2, D23
+-- theory: Δ2.2, Δ2.1, D18, R7
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row C8: the raw constants ⊤ and ⊥ are equal to 0 = 0 and 0 = 1 (by C3).
--- So a partial element on the one is a partial element on the other. Under ⊥ and under 0 = 1 the
--- codomain is a dead position, written [] here (R3, "No visit").
+-- docs/kernel/theory.md, row Δ2: let x : J = t in u = u[t/x], with J a form that is no type.
 
-row : (A B : Type 0) → ([⊤] → A) → ([⊥] → []) → (([0 = 0] → A) → ([0 = 1] → []) → B) → B
-row = λ A B u v k. k u v
+row : (φ : 𝔽) (A B : Type 0) (h : ([φ] → A) → ([φ] → A) → B) (a : A) →
+  Path B (let u : [φ] → A = λ [φ]. a in h u u) (h (λ [φ]. a) (λ [φ]. a))
+row = λ (φ : 𝔽) A B h a. ⟨_⟩ h (λ [φ]. a) (λ [φ]. a)

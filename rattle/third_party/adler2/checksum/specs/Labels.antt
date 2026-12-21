@@ -1,18 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The labels in `block`'s machine code.
+pub mod Labels
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+pub from Rattle.format.specs.Adler32 use adler32
+from native.List use get_or
+from std.List use List
 
-from Prim.Native.Nat use ℕ
+-- the two sums of x 0 to x (n - 1), from 0 and with no modulus
+unfoldable pub first : (x : ℕ → ℕ) (n : ℕ) → ℕ
+first x zero = 0
+first x (suc n) = first x n + x n
 
-abbrev pub vectors : ℕ
-vectors = 0
+unfoldable pub second : (x : ℕ → ℕ) (n : ℕ) → ℕ
+second x zero = 0
+second x (suc n) = second x n + first x (suc n)
 
-abbrev pub lanes : ℕ
-lanes = 1
-
-abbrev pub singles : ℕ
-singles = 2
-
-abbrev pub finish : ℕ
-finish = 3
+abbrev pub byte : List ℕ → ℕ → ℕ
+byte bytes i = get_or bytes i 0

@@ -2,599 +2,520 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `grw (h, grw_rules)` and `search gcongr_rules`, for `≤`, `<` and `⊆`.
--- Many laws restate a lemma over the ordered rings and fields, so that a call looks up those
--- classes alone.
-from mathlib.Algebra.Arithmetic.Int use has_le as Int-has_le, has_lt as Int-has_lt, ℤ↑
-from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero as Nat-succ-ne-zero
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Algebra.Arithmetic.Rat use has_le as Rat-has_le, has_lt as Rat-has_lt, ℚ
+-- The laws that `search continuity` takes for any space.
 from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
-from mathlib.Algebra.Divisibility.Basic use pow-dvd-pow
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_comm_ring
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_division_semiring, DivisionRing-to_rat_cast, DivisionSemiring-to_semiring,
-    Field, Field-to_division_ring, Semifield
-from mathlib.Algebra.Field.Defs.DivisionSemiring use
-    to_group_with_zero as DivisionSemiring-to_group_with_zero
-from mathlib.Algebra.Field.Defs.Semifield use
-    to_comm_group_with_zero as Semifield-to_comm_group_with_zero,
-    to_division_semiring as Semifield-to_division_semiring
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionSemiring-to_semiring,
+    Field-to_division_ring
 from mathlib.Algebra.Group.Action.Defs use MulAction-to_semigroup_action, SemigroupAction-to_smul
 from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
-from mathlib.Algebra.Group.Basic.DivisionMonoid use
-    to_div_inv_one_monoid as DivisionMonoid-to_div_inv_one_monoid
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid,
     AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.Defs.AddCommGroup use
-    to_add_cancel_comm_monoid as AddCommGroup-to_add_cancel_comm_monoid,
-    to_add_comm_monoid as AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.Defs.AddGroup use to_add_cancel_monoid as AddGroup-to_add_cancel_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_div_inv_monoid, DivInvOneMonoid-to_inv_one_class,
-    DivisionCommMonoid-to_division_monoid, InvOneClass-to_one, InvolutiveNeg-to_neg,
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_involutive_neg, ZPow-to_pow
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
+    DivInvMonoid-to_monoid, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_neg_zero_class
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_add, CommMonoid-to_monoid, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_one, Monoid-to_semigroup
-from mathlib.Algebra.Group.Monoid.AddCancelCommMonoid use
-    to_add_left_cancel_monoid as AddCancelCommMonoid-to_add_left_cancel_monoid
-from mathlib.Algebra.Group.Monoid.AddCancelMonoid use
-    to_add_right_cancel_monoid as AddCancelMonoid-to_add_right_cancel_monoid
-from mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid use
-    to_add_left_cancel_semigroup as AddLeftCancelMonoid-to_add_left_cancel_semigroup
-from mathlib.Algebra.Group.Monoid.AddMonoid use to_add_zero_class as AddMonoid-to_add_zero_class
-from mathlib.Algebra.Group.Monoid.AddRightCancelMonoid use
-    to_add_right_cancel_semigroup as AddRightCancelMonoid-to_add_right_cancel_semigroup
-from mathlib.Algebra.Group.Monoid.AddZeroClass use to_add_zero as AddZeroClass-to_add_zero
-from mathlib.Algebra.Group.Monoid.NPow use to_pow as NPow-to_pow
-from mathlib.Algebra.Group.Nat.Defs use Nat-comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddRightCancelSemigroup-to_is_right_cancel_add,
-    IsCancelAdd-to_is_left_cancel_add, IsCancelAdd-to_is_right_cancel_add
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add, CommMonoid, CommMonoid-to_monoid,
+    Monoid, Monoid-to_mul, Monoid-to_npow, Monoid-to_semigroup, NPow-to_pow
 from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
-from mathlib.Algebra.GroupWithZero.Defs use
-    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_comm_monoid,
-    MonoidWithZero-to_monoid, MulZeroClass-to_mul, MulZeroClass-to_zero
-from mathlib.Algebra.GroupWithZero.Defs.CommMonoidWithZero use
-    to_monoid_with_zero as CommMonoidWithZero-to_monoid_with_zero
-from mathlib.Algebra.GroupWithZero.Defs.MonoidWithZero use
-    to_mul_zero_one_class as MonoidWithZero-to_mul_zero_one_class
-from mathlib.Algebra.GroupWithZero.Defs.MulZeroOneClass use
-    to_mul_zero_class as MulZeroOneClass-to_mul_zero_class
-from mathlib.Algebra.GroupWithZero.Units.Basic.CommGroupWithZero use
-    to_division_comm_monoid as CommGroupWithZero-to_division_comm_monoid
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
-from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module
-from mathlib.Algebra.Notation use ◌⁺, ◌⁻
-from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum as Finset-sum-le-sum
-from mathlib.Algebra.Order.Field.Basic use div-le_self, div-lt_self
-from mathlib.Algebra.Order.Group.Defs use
-    inv-le-inv', neg-le-neg, neg-lt-neg, neg-neg_of_pos, neg_nonpos_of_nonneg
-from mathlib.Algebra.Order.Group.PosPart use
-    has_neg_part, has_pos_part, neg_part_anti, pos_part_mono
-from mathlib.Algebra.Order.Group.Unbundled.Abs use
-    abs-le-abs_of_nonneg, le-abs_self, neg-abs-le, neg-le-abs, ∣◌∣
-from mathlib.Algebra.Order.Group.Unbundled.Basic use
-    div-le-div'', sub-le-sub, sub-le_self, sub-lt-sub_left, sub-lt-sub_right, sub-lt_self
-from mathlib.Algebra.Order.GroupWithZero.Basic use
-    MulPosStrictMono-to_mul_pos_mono, PosMulStrictMono-to_pos_mul_mono, div-le-div_of_nonneg_right,
-    div-le-div₀, div-lt-div_of_pos_left, div-lt-div_of_pos_right, div-lt-div₀, div-lt-div₀',
-    inv-StrictAnti₀, inv_anti₀, le-mul_of_one-le_left, le-mul_of_one-le_right,
-    mul-le_of_le-one_left, mul-le_of_le-one_right, mul-lt-mul'', one-le-mul_of_one-le_of_one-le,
-    one-le-pow₀, pow-le-one₀, pow-le-pow_left₀, pow-le-pow_of_le-one, pow-le-pow_right₀,
-    pow-lt-pow_left₀, pow-lt-pow_right₀, zpow-le-zpow_left₀, zpow-le-zpow_right₀,
-    zpow-lt-zpow_right₀
-from mathlib.Algebra.Order.GroupWithZero.Basic.MulPosReflectLe use
-    to_mul_pos_reflect_lt as MulPosReflectLe-to_mul_pos_reflect_lt
-from mathlib.Algebra.Order.GroupWithZero.Basic.PosMulReflectLe use
-    to_pos_mul_reflect_lt as PosMulReflectLe-to_pos_mul_reflect_lt
-from mathlib.Algebra.Order.GroupWithZero.Defs use
-    mul-le-mul, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-lt-mul, mul-lt-mul',
-    mul-lt-mul_of_pos_left, mul-lt-mul_of_pos_right
-from mathlib.Algebra.Order.GroupWithZero.Defs.MulPosStrictMono use
-    to_mul_pos_reflect_le as MulPosStrictMono-to_mul_pos_reflect_le
-from mathlib.Algebra.Order.GroupWithZero.Defs.PosMulStrictMono use
-    to_pos_mul_reflect_le as PosMulStrictMono-to_pos_mul_reflect_le
-from mathlib.Algebra.Order.Module.Defs use
-    smul-le-smul_of_nonneg_left, smul-le-smul_of_nonneg_right, smul-lt-smul_of_pos_left,
-    smul-lt-smul_of_pos_right
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid, IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
-from mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid use
-    to_add_left_mono as IsOrderedAddMonoid-to_add_left_mono,
-    to_add_right_mono as IsOrderedAddMonoid-to_add_right_mono
-from mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid use
-    to_is_cancel_add as IsOrderedCancelAddMonoid-to_is_cancel_add
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add, add-lt-add_of_le_of_lt, add-lt-add_of_lt_of_le, le-add_of_le_of_nonneg,
-    le-add_of_nonneg_of_le, lt-add_of_le_of_pos, lt-add_of_pos_of_le, mul-le-mul'
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddGroup-add_right_reflect_le_of_add_right_mono, AddLeftStrictMono-to_add_right_strict_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd use
-    add_left_strict_mono_of_add_left_mono as IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd use
-    add_right_strict_mono_of_add_right_mono as IsRightCancelAdd-add_right_strict_mono_of_add_right_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Monoid.Unbundled.Pow use nsmul-le-nsmul_right, pow-le-pow_left'
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_mul_pos_strict_mono,
-    IsStrictOrderedRing-to_nontrivial, IsStrictOrderedRing-to_pos_mul_strict_mono
-from mathlib.Algebra.Order.Ring.Defs.IsStrictOrderedRing use
-    to_char_zero as IsStrictOrderedRing-to_char_zero,
-    to_is_ordered_ring as IsStrictOrderedRing-to_is_ordered_ring
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use
-    mul-le-mul_of_nonpos_left, mul-le-mul_of_nonpos_right
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
+from mathlib.Algebra.Notation.Defs use Star, star
+from mathlib.Algebra.Polynomial.Basic use ◌[X]
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring,
-    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_unital_non_assoc_ring,
+    CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
     NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring, Ring-to_add_group_with_one,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring
-from mathlib.Algebra.Ring.Defs.NonAssocSemiring use
-    to_add_comm_monoid_with_one as NonAssocSemiring-to_add_comm_monoid_with_one
-from mathlib.Algebra.Ring.Defs.Semiring use
-    to_monoid_with_zero as Semiring-to_monoid_with_zero,
-    to_non_assoc_semiring as Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Data use suc, ℕ
-from mathlib.Base.Notation use
-    Add, Add-coded, Le, Le-coded, Lt-coded, Neg, Neg-coded, Sub, Sub-coded, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌∈◌, ◌≢◌, ◌≤◌
-from mathlib.Base.Sets.Iter use Coded
-from mathlib.Basic.SetLike.Basic.SetLike use has_membership as SetLike-has_membership
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Core.Prelude use ◌⊆◌
-from mathlib.Data.Finset.Card.Finset use card-le-card as Finset-card-le-card
-from mathlib.Data.Finset.Defs use Finset, Finset-has_subset_sign, Finset-partial_order
-from mathlib.Data.Finset.Defs.Finset use set_like as Finset-set_like
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_int_cast
-from mathlib.Data.Nat.Basic.Nat use preorder as Nat-preorder
+    Semiring, Semiring-to_non_assoc_semiring
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Analysis.Complex.Basic use Complex-normed_field, Complex-rc_like
+from mathlib.Analysis.InnerProductSpace.Basic use RcLike-inner_product_space
+from mathlib.Analysis.InnerProductSpace.Defs use
+    InnerProductSpace, InnerProductSpace-to_inner, ⟪◌，◌⟫_⟨◌⟩
+from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace, PiLp-inner_product_space
+from mathlib.Analysis.Normed.Field.Basic use
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
+    NormedDivisionRing-to_metric_space, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, Real-densely_normed_field, Real-normed_field
+from mathlib.Analysis.Normed.Group.Defs use
+    Norm, Norm-coded, NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    ‖◌‖⟬◌⟭
+from mathlib.Analysis.Normed.Lp.PiLp use PiLp-normed_add_comm_group, PiLp-topological_space
+from mathlib.Analysis.Normed.Lp.WithLp use WithLp, WithLp-coded
+from mathlib.Analysis.Normed.Ring.Basic use
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
+    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space
+from mathlib.Analysis.RcLike.Basic use RcLike, RcLike-to_densely_normed_field, Real-rc_like
+from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
+from mathlib.Base.Codes use coded, Π_coded
+from mathlib.Base.Notation use Max-coded, Min-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Basic.Complex.Basic use Complex-coded, ℂ
+from mathlib.Basic.EnnReal.Basic use
+    EnnReal-coded, EnnReal-comm_semiring, fact_one_le_two_ennreal, ℝ≥0∞
+from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
+from mathlib.Basic.NnReal.Defs use NnReal-coded
+from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-has_le, Real-has_lt, Real-preorder, ℝ
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Data.Finset.Defs use Finset, Finset-set_like
+from mathlib.Data.Fintype.Defs use Fintype
 from mathlib.Data.Nat.Cast.Defs use
     AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast
-from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt as Nat-cast-lt, mono_cast as Nat-mono_cast
-from mathlib.Data.Set.Basic.Set use
-    inter-subset-inter as Set-inter-subset-inter, union-subset-union as Set-union-subset-union
-from mathlib.Data.Set.Image.Set use image_mono as Set-image_mono, preimage_mono as Set-preimage_mono
-from mathlib.Order.BooleanAlgebra.Set.Set use
-    compl-subset-compl_of_subset as Set-compl-subset-compl_of_subset,
-    sdiff-subset-sdiff as Set-sdiff-subset-sdiff
-from mathlib.Order.BoundedOrder.Basic use bot-le, le-top
-from mathlib.Order.CompleteLattice.Basic use i_inf_mono, i_sup_mono
-from mathlib.Order.ConditionallyCompleteLattice.Basic use cs_inf-le-cs_inf, cs_sup-le-cs_sup
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_inf_mono, ci_sup_mono
+from mathlib.Data.Set.Defs use Set, Set-has_membership
 from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, SemilatticeInf-to_partial_order, inf-le-inf, inf-le_left,
-    inf-le_right, le-sup_left, le-sup_right, sup-le-sup
-from mathlib.Order.Defs.Lattice.Lattice use to_semilattice_inf as Lattice-to_semilattice_inf
-from mathlib.Order.Defs.LinearOrder use LinearOrder, max-le, max-lt
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, le_refl,
-    le_trans, lt_of_le_of_lt, lt_of_lt_of_le
+    PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, ne_of_gt
 from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-from mathlib.Order.MinMax use
-    max-lt-max, min-le_of_left_le, min-le_of_right_le, min-lt-min, min-lt_of_left_lt,
-    min-lt_of_right_lt
-from mathlib.Order.Monotone.Defs.Monotone use imp as Monotone-imp
-from mathlib.Prelude.Base use Lt, ℤ, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌•◌
-from mathlib.SolverAdapter.Search.Modular use dvd_rules
-from mathlib.SolverAdapter.Search.Monotone use
-    grw_le-lt, grw_lt-le, int_abs-le-abs_of_nonneg, monotone_rules
-from mathlib.SolverAdapter.Search.Positivity use positivity
+from mathlib.Prelude.Base use
+    Add, Coded, Inv, Max, Min, Mul, Neg, SMul, Sub, max, min, or_inl, or_inr, ℕ, 𝟘, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌≤◌, ◌⊓◌, ◌⊓⟬◌⟭◌, ◌⊔◌, ◌⊔⟬◌⟭◌, ⟦◌⟧
 from mathlib.SolverAdapter.Search.Same use Is, is_eq
-mod Antitone where
-  pub from mathlib.Order.Monotone.Defs.Antitone use imp
-mod Finset where
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      prod-le-prod, sum-le-sum_of_subset_of_nonneg, sum-lt-sum_of_Nonempty
-  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use prod-le-prod₀
-  pub from mathlib.Data.Finset.Card.Finset use card-lt-card
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
-  pub from mathlib.Data.Finset.Erase.Finset use erase-subset
-  pub from mathlib.Data.Finset.Filter.Finset use filter-subset
-  pub from mathlib.Data.Finset.SDiff.Finset use sdiff-subset
-  pub from mathlib.Data.Fintype.Defs.Finset use subset-univ
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use ediv-le-ediv
-  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-le, le-ceil
-  pub from mathlib.Algebra.Order.Floor.Ring.Int use fract-lt-one, lt-floor-add-one
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
-mod Monotone where
-  pub from mathlib.Order.Monotone.Defs.Monotone use imp
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pow-le-pow_right, pow-lt-pow_left, succ-le_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-le_self, mod-le
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use pow-lt-pow_right
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self, sub-le, succ-le-succ
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use floor-le, le-ceil, lt-floor-add-one
-  pub from mathlib.Core.Data.Nat.Div.Lemmas.Nat use div-le-div
-  pub from mathlib.Core.Prelude.Nat use mod-lt
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-le-cast
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-dvd-factorial, factorial-lt_of_lt
-mod NeZero where
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-mod Rat where
-  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-le, cast-lt
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.Group.Defs use ContinuousInv, ContinuousNeg, ContinuousSub
+from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic use
+    ContinuousLinearMap-fun_like-coe, ◌→SL⟨◌⟩◌
+from mathlib.Topology.Algebra.Monoid.Defs use ContinuousAdd, ContinuousMul
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.Ring.Basic use IsTopologicalSemiring
+from mathlib.Topology.Algebra.Star use ContinuousStar
+from mathlib.Topology.Constructions use Pi-topological_space
+from mathlib.Topology.Constructions.SumProd use Prod-topological_space
+from mathlib.Topology.ContinuousMap.Defs use
+    ContinuousMap-fun_like-coe, ContinuousMapClass, map-Continuous, ◌→ᶜ◌
+from mathlib.Topology.Defs.Basic use Continuous, TopologicalSpace
+from mathlib.Topology.Defs.Filter use ContinuousAt, ContinuousOn
+from mathlib.Topology.EMetricSpace.Defs use
+    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
+from mathlib.Topology.MetricSpace.Basic use
+    MetricSpace-to_emetric_space, NnReal-metric_space, Real-metric_space
+from mathlib.Topology.MetricSpace.Pseudo.Constructions use NnReal-pseudo_metric_space
+from mathlib.Topology.MetricSpace.Pseudo.Defs use
+    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
+    Real-pseudo_metric_space
+from mathlib.Topology.Order.Lattice use ContinuousInf, ContinuousSup
+from mathlib.Topology.Order.OrderClosed use OrderClosedTopology
+from mathlib.Topology.Order.Real use EnnReal-topological_space
+from mathlib.Topology.UniformSpace.Defs use UniformSpace-to_topological_space
+mod Continuous where
+  pub from mathlib.Analysis.InnerProductSpace.Continuous.Continuous use inner
+  pub from mathlib.Analysis.Normed.Group.Continuity.Continuous use norm
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.Continuous use rpow-const
+  pub from mathlib.Topology.Algebra.ConstMulAction.Continuous use fun-const-smul
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-inv, fun-neg, fun-sub
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use finset_prod, finset_sum, fun-pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use fun-add, fun-mul
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use fun-smul
+  pub from mathlib.Topology.Algebra.Star.Continuous use star
+  pub from mathlib.Topology.Constructions.Continuous use apply, pi
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, snd
+  pub from mathlib.Topology.Continuous.Continuous use comp', continuous_at
+  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn'
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.Continuous use Real-to_nn_real
+  pub from mathlib.Topology.Order.Lattice.Continuous use inf, sup
+  pub from mathlib.Topology.Order.OrderClosed.Continuous use max, min
+mod ContinuousAt where
+  pub from mathlib.Analysis.Normed.Group.Continuity.ContinuousAt use norm
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use fun-neg, fun-sub
+  pub from mathlib.Topology.Algebra.Monoid.ContinuousAt use fun-pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use fun-add, fun-mul
+  pub from mathlib.Topology.Algebra.MulAction.ContinuousAt use fun-smul
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp'
+mod ContinuousLinearMap where
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      continuous
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
+mod ContinuousOn where
+  pub from mathlib.Analysis.Normed.Group.Continuity.ContinuousOn use norm
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousOn use fun-neg, fun-sub
+  pub from mathlib.Topology.Algebra.Monoid.ContinuousOn use fun-pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use fun-add, fun-mul
+  pub from mathlib.Topology.Algebra.MulAction.ContinuousOn use fun-smul
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
+  pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal use Continuous-of_real
+mod PiLp where
+  pub from mathlib.Analysis.Normed.Lp.PiLp.PiLp use Continuous-apply, topological_space
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval
+  pub from mathlib.Topology.Algebra.Polynomial.Polynomial use continuous
+
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cosh, sinh
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use arctan
+  pub from mathlib.Basic.NnReal.Defs.Real use to_nn_real
+
+  pub mod Continuous where
+    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real.Continuous use arctan
+    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real.Continuous use cosh, sinh
+
 mod Set where
-  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator-le-indicator
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-subset, inter-subset_left, inter-subset_right, subset-union_left, subset-union_right,
-      subset-univ
-  pub from mathlib.Data.Set.Card.Set use ncard-le-ncard
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_mono
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_mono, i_union_mono
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
-
-mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃o : PartialOrder M⦄ where
-  mod _ ⦃m : AddCommMonoid M⦄ where
-    pub gcongr_le-add : ⦃h : IsOrderedAddMonoid M⦄ {a b c d : M} → a ≤ b → c ≤ d → a + c ≤ b + d
-    gcongr_le-add = add-le-add
-
-    pub gcongr_le-sum {κ} :
-        ⦃h : IsOrderedAddMonoid M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f g : ι → M} {t : Finset ι}
-        → ((i : ι) → i ∈ t → f i ≤ g i)
-        → ∑∈ t f ≤ ∑∈ t g
-    gcongr_le-sum = Finset-sum-le-sum
-
-    pub gcongr_le-sum-subset {κ} :
-        ⦃h : IsOrderedAddMonoid M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f g : ι → M} {s t : Finset ι}
-        → s ⊆ t
-        → ((i : ι) → i ∈ s → f i ≤ g i)
-        → ((i : ι) → i ∈ t → 𝟘 ≤ g i)
-        → ∑∈ s f ≤ ∑∈ t g
-    gcongr_le-sum-subset p q r =
-        le_trans (gcongr_le-sum q) (Finset.sum-le-sum_of_subset_of_nonneg p λ i k _. r i k)
-
-    pub gcongr_lt-sum {κ} :
-        ⦃h : IsOrderedCancelAddMonoid M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f g : ι → M} {t : Finset ι}
-        → ((i : ι) → i ∈ t → f i < g i)
-        → Finset.Nonempty t
-        → ∑∈ t f < ∑∈ t g
-    gcongr_lt-sum p q = Finset.sum-lt-sum_of_Nonempty q p
-
-    pub gcongr_lt-add :
-        ⦃h : IsOrderedCancelAddMonoid M⦄ {a b c d : M} → a < b → c ≤ d → a + c < b + d
-    gcongr_lt-add = add-lt-add_of_lt_of_le
-
-    pub gcongr_lt-add' :
-        ⦃h : IsOrderedCancelAddMonoid M⦄ {a b c d : M} → a ≤ b → c < d → a + c < b + d
-    gcongr_lt-add' = add-lt-add_of_le_of_lt
-
-  mod _ ⦃g : AddCommGroup M⦄ ⦃h : IsOrderedAddMonoid M⦄ where
-    pub gcongr_le-sub : {a b c d : M} → a ≤ b → d ≤ c → a - c ≤ b - d
-    gcongr_le-sub = sub-le-sub
-
-    pub gcongr_lt-sub : {a b c d : M} → a < b → d ≤ c → a - c < b - d
-    gcongr_lt-sub {b} {c} p q = lt_of_lt_of_le (sub-lt-sub_right p c) (sub-le-sub (le_refl b) q)
-
-    pub gcongr_lt-sub' : {a b c d : M} → a ≤ b → d < c → a - c < b - d
-    gcongr_lt-sub' {b} {c} p q = lt_of_le_of_lt (sub-le-sub p (le_refl c)) (sub-lt-sub_left q b)
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄ where
-  mod _ ⦃h : IsOrderedRing R⦄ where
-    pub gcongr_le-mul_left : (c : R) {a b : R} → 𝟘 ≤ c → a ≤ b → c * a ≤ c * b
-    gcongr_le-mul_left c p q = mul-le-mul_of_nonneg_left q p
-
-    pub gcongr_le-mul_right : (c : R) {a b : R} → 𝟘 ≤ c → a ≤ b → a * c ≤ b * c
-    gcongr_le-mul_right c p q = mul-le-mul_of_nonneg_right q p
-
-    pub gcongr_le-mul : {a b c d : R} → a ≤ b → c ≤ d → 𝟘 ≤ c → 𝟘 ≤ b → a * c ≤ b * d
-    gcongr_le-mul = mul-le-mul
-
-    pub gcongr_le-pow : {a b : R} {n : ℕ} → 𝟘 ≤ a → a ≤ b → a ^ n ≤ b ^ n
-    gcongr_le-pow p q = pow-le-pow_left₀ p q _
-
-    pub gcongr_le_exponent : {a : R} {m n : ℕ} → 𝟙 ≤ a → m ≤ n → a ^ m ≤ a ^ n
-    gcongr_le_exponent = pow-le-pow_right₀
-
-    pub gcongr_le-cast : {m n : ℕ} → m ≤ n → ℕ↑ {R = R} m ≤ ℕ↑ n
-    gcongr_le-cast = Monotone-imp Nat-mono_cast
-
-  mod _ ⦃h : IsStrictOrderedRing R⦄ where
-    pub gcongr_lt-mul_left : (c : R) {a b : R} → 𝟘 < c → a < b → c * a < c * b
-    gcongr_lt-mul_left c p q = mul-lt-mul_of_pos_left q p
-
-    pub gcongr_lt-mul_right : (c : R) {a b : R} → 𝟘 < c → a < b → a * c < b * c
-    gcongr_lt-mul_right c p q = mul-lt-mul_of_pos_right q p
-
-    pub gcongr_lt-mul : {a b c d : R} → a < b → c < d → 𝟘 ≤ a → 𝟘 ≤ c → a * c < b * d
-    gcongr_lt-mul = mul-lt-mul''
-
-    pub gcongr_lt-pow : {a b : R} {n : ℕ} → 𝟘 ≤ a → a < b → a ^ₙ suc n < b ^ₙ suc n
-    gcongr_lt-pow {n} p q = pow-lt-pow_left₀ q p (Nat-succ-ne-zero n)
-
-    pub gcongr_lt-cast : {m n : ℕ} → m < n → ℕ↑ {R = R} m < ℕ↑ n
-    gcongr_lt-cast = Nat-cast-lt.1
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Semifield K⦄ ⦃o : LinearOrder K⦄
-    ⦃h : IsStrictOrderedRing K⦄ where
-  pub gcongr_le-div_left : (c : K) {a b : K} → 𝟘 ≤ c → a ≤ b → a / c ≤ b / c
-  gcongr_le-div_left c p q = div-le-div_of_nonneg_right q p
-
-  pub gcongr_le-div : {a b c d : K} → a ≤ b → d ≤ c → 𝟘 ≤ b → 𝟘 < d → a / c ≤ b / d
-  gcongr_le-div p q r s = div-le-div₀ r p s q
-
-  pub gcongr_le-inv : {a b : K} → b ≤ a → 𝟘 < b → a ⁻¹ ≤ b ⁻¹
-  gcongr_le-inv p q = inv_anti₀ q p
-
-  pub gcongr_lt-div_left : (c : K) {a b : K} → 𝟘 < c → a < b → a / c < b / c
-  gcongr_lt-div_left c p q = div-lt-div_of_pos_right q p
-
-  pub gcongr_lt-div_right : (c : K) {a b : K} → 𝟘 < c → b < a → 𝟘 < b → c / a < c / b
-  gcongr_lt-div_right c p q r = div-lt-div_of_pos_left p r q
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄ where
-  mod _ ⦃h : IsOrderedRing R⦄ where
-    pub gcongr_ge_exponent : {a : R} {m n : ℕ} → 𝟘 ≤ a → a ≤ 𝟙 → n ≤ m → a ^ m ≤ a ^ n
-    gcongr_ge_exponent p q r = pow-le-pow_of_le-one p q r
-
-    pub gcongr_le-nsmul : {a b : R} {n : ℕ} → a ≤ b → n • a ≤ n • b
-    gcongr_le-nsmul {n} p = nsmul-le-nsmul_right p n
-
-  mod _ ⦃h : IsStrictOrderedRing R⦄ where
-    pub gcongr_lt_exponent : {a : R} {m n : ℕ} → 𝟙 < a → m < n → a ^ m < a ^ n
-    gcongr_lt_exponent = pow-lt-pow_right₀
-
-    pub gcongr_lt-pow' : {a b : R} {n : ℕ} → 𝟘 ≤ a → a < b → n ≢ 0 → a ^ n < b ^ n
-    gcongr_lt-pow' p q = pow-lt-pow_left₀ q p
-
-    pub gcongr_lt-mul_of_lt_of_le : {a b c d : R} → a < b → c ≤ d → 𝟘 < c → 𝟘 ≤ b → a * c < b * d
-    gcongr_lt-mul_of_lt_of_le = mul-lt-mul
-
-    pub gcongr_lt-mul_of_le_of_lt : {a b c d : R} → a ≤ b → c < d → 𝟘 ≤ c → 𝟘 < b → a * c < b * d
-    gcongr_lt-mul_of_le_of_lt = mul-lt-mul'
-
-pub gcongr_le-prod {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : CommSemiring R⦄ ⦃o : PartialOrder R⦄ ⦃h : IsOrderedRing R⦄
-    {ι : Type κ} ⦃cι : Coded ι⦄ {f g : ι → R} {t : Finset ι}
-    → ((i : ι) → i ∈ t → f i ≤ g i)
-    → ((i : ι) → i ∈ t → 𝟘 ≤ f i)
-    → ∏∈ t f ≤ ∏∈ t g
-gcongr_le-prod p q = Finset.prod-le-prod₀ q p
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃r : Ring R⦄ ⦃o : LinearOrder R⦄
-    ⦃h : IsStrictOrderedRing R⦄ where
-  pub gcongr_le-abs : {a b : R} → 𝟘 ≤ a → a ≤ b → ∣ a ∣ ≤ ∣ b ∣
-  gcongr_le-abs = abs-le-abs_of_nonneg
-
-  pub gcongr_ge-mul_left : {a b c : R} → b ≤ a → c ≤ 𝟘 → c * a ≤ c * b
-  gcongr_ge-mul_left = mul-le-mul_of_nonpos_left
-
-  pub gcongr_ge-mul_right : {a b c : R} → b ≤ a → c ≤ 𝟘 → a * c ≤ b * c
-  gcongr_ge-mul_right = mul-le-mul_of_nonpos_right
-
-  pub gcongr_le-int_cast : {m n : ℤ} → m ≤ n → ℤ↑ {R = R} m ≤ ℤ↑ n
-  gcongr_le-int_cast = (Int.cast-le ⦃h = NeZero.one⦄).1
-
-  pub gcongr_lt-int_cast : {m n : ℤ} → m < n → ℤ↑ {R = R} m < ℤ↑ n
-  gcongr_lt-int_cast = (Int.cast-lt ⦃h = NeZero.one⦄).1
-
-  pub gcongr_le-pos_part : {a b : R} → a ≤ b → a ⁺ ≤ b ⁺
-  gcongr_le-pos_part = Monotone.imp pos_part_mono
-
-  pub gcongr_le-neg_part : {a b : R} → b ≤ a → a ⁻ ≤ b ⁻
-  gcongr_le-neg_part = Antitone.imp neg_part_anti
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Semifield K⦄ ⦃o : LinearOrder K⦄
-    ⦃h : IsStrictOrderedRing K⦄ where
-  pub gcongr_lt-inv : {a b : K} → b < a → 𝟘 < b → a ⁻¹ < b ⁻¹
-  gcongr_lt-inv p q = inv-StrictAnti₀ q p
-
-  pub gcongr_lt-div : {a b c d : K} → a < b → d ≤ c → 𝟘 ≤ b → 𝟘 < d → a / c < b / d
-  gcongr_lt-div = div-lt-div₀
-
-  pub gcongr_lt-div' : {a b c d : K} → a ≤ b → d < c → 𝟘 < b → 𝟘 < d → a / c < b / d
-  gcongr_lt-div' = div-lt-div₀'
-
-  pub gcongr_le-zpow : {a b : K} {n : ℤ} → 𝟘 ≤ a → a ≤ b → 𝟘 ≤ n → a ^ n ≤ b ^ n
-  gcongr_le-zpow p q r = zpow-le-zpow_left₀ r p q
-
-  pub gcongr_le_zexponent : {a : K} {m n : ℤ} → 𝟙 ≤ a → m ≤ n → a ^ m ≤ a ^ n
-  gcongr_le_zexponent = zpow-le-zpow_right₀
-
-  pub gcongr_lt_zexponent : {a : K} {m n : ℤ} → 𝟙 < a → m < n → a ^ m < a ^ n
-  gcongr_lt_zexponent = zpow-lt-zpow_right₀
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Field K⦄ ⦃o : LinearOrder K⦄ ⦃h : IsStrictOrderedRing K⦄
-    {p q : ℚ} where
-  pub gcongr_le-rat_cast : p ≤ q → ℚ↑ {R = K} p ≤ ℚ↑ q
-  gcongr_le-rat_cast = Rat.cast-le.1
-
-  pub gcongr_lt-rat_cast : p < q → ℚ↑ {R = K} p < ℚ↑ q
-  gcongr_lt-rat_cast = Rat.cast-lt.1
-
-pub nat_exponent_le : {a m n : ℕ} → 0 < a → m ≤ n → a ^ m ≤ a ^ n
-nat_exponent_le h = Nat.pow-le-pow_right h
-
--- ---- bounds between sides of two shapes
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄
-    ⦃h : IsStrictOrderedRing R⦄ {a b c : R} where
-  pub bound_le-add_nonneg : a ≤ b → 𝟘 ≤ c → a ≤ b + c
-  bound_le-add_nonneg = le-add_of_le_of_nonneg
-
-  pub bound_le_nonneg_add : a ≤ b → 𝟘 ≤ c → a ≤ c + b
-  bound_le_nonneg_add p q = le-add_of_nonneg_of_le q p
-
-  pub bound_lt-add-pos : a ≤ b → 𝟘 < c → a < b + c
-  bound_lt-add-pos = lt-add_of_le_of_pos
-
-  pub bound_lt-pos-add : a ≤ b → 𝟘 < c → a < c + b
-  bound_lt-pos-add p q = lt-add_of_pos_of_le q p
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄
-    ⦃h : IsStrictOrderedRing R⦄ {a b : R} where
-  pub bound_le-mul_large : 𝟘 ≤ a → 𝟙 ≤ b → a ≤ a * b
-  bound_le-mul_large = le-mul_of_one-le_right
-
-  pub bound_le_large_mul : 𝟘 ≤ a → 𝟙 ≤ b → a ≤ b * a
-  bound_le_large_mul = le-mul_of_one-le_left
-
-  pub bound_mul_small_le : 𝟘 ≤ a → b ≤ 𝟙 → a * b ≤ a
-  bound_mul_small_le = mul-le_of_le-one_right
-
-  pub bound_small_mul-le : 𝟘 ≤ a → b ≤ 𝟙 → b * a ≤ a
-  bound_small_mul-le = mul-le_of_le-one_left
-
-  pub bound_mul-le-one : a ≤ 𝟙 → 𝟘 ≤ b → b ≤ 𝟙 → a * b ≤ 𝟙
-  bound_mul-le-one p q r = le_trans (small_mul_le' q p) r
-    where
-      small_mul_le' : 𝟘 ≤ b → a ≤ 𝟙 → a * b ≤ b
-      small_mul_le' = mul-le_of_le-one_left
-
-  pub bound_one-le-mul : 𝟙 ≤ a → 𝟙 ≤ b → 𝟙 ≤ a * b
-  bound_one-le-mul = one-le-mul_of_one-le_of_one-le
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃r : Ring R⦄ ⦃o : LinearOrder R⦄ ⦃h : IsStrictOrderedRing R⦄
-    {a b c : R} where
-  pub bound_sub_nonneg_le : a ≤ b → 𝟘 ≤ c → a - c ≤ b
-  bound_sub_nonneg_le p q = le_trans (sub-le_self a q) p
-
-  pub bound_sub-pos-lt : a ≤ b → 𝟘 < c → a - c < b
-  bound_sub-pos-lt p q = lt_of_lt_of_le (sub-lt_self a q) p
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃r : Ring R⦄ ⦃o : LinearOrder R⦄ ⦃h : IsStrictOrderedRing R⦄
-    {a : R} where
-  pub bound_le-abs_self : a ≤ ∣ a ∣
-  bound_le-abs_self = le-abs_self a
-
-  pub bound_neg-le-abs : - a ≤ ∣ a ∣
-  bound_neg-le-abs = neg-le-abs a
-
-  pub bound_neg-abs-le : - ∣ a ∣ ≤ a
-  bound_neg-abs-le = neg-abs-le a
-
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃f : Semifield K⦄ ⦃o : LinearOrder K⦄
-    ⦃h : IsStrictOrderedRing K⦄ {a b : K} where
-  pub bound_div_large_le : 𝟘 ≤ a → 𝟙 ≤ b → a / b ≤ a
-  bound_div_large_le = div-le_self
-
-  pub bound_div_large_lt : 𝟘 < a → 𝟙 < b → a / b < a
-  bound_div_large_lt = div-lt_self
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃s : Semiring R⦄ ⦃o : PartialOrder R⦄
-    ⦃h : IsStrictOrderedRing R⦄ {n : ℕ} where
-  pub bound_pow-le-one : {a : R} → 𝟘 ≤ a → a ≤ 𝟙 → a ^ n ≤ 𝟙
-  bound_pow-le-one = pow-le-one₀
-
-  pub bound_one-le-pow : {a : R} → 𝟙 ≤ a → 𝟙 ≤ a ^ n
-  bound_one-le-pow p = one-le-pow₀ p
-
-  pub bound_one-le-cast : 0 < n → 𝟙 {α = R} ≤ ℕ↑ n
-  bound_one-le-cast h = Nat.one-le-cast.1 (Nat.succ-le_of_lt h)
-
--- ---- `grw` looks no structure up from the fields that a goal shows
-mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ {i : Le M} where
-  abbrev Below : M → M → Type 0
-  Below = ◌≤◌ ⦃i = i⦄
-
-  mod _ ⦃o : Preorder M⦄ ⦃e : Is i o.to_le⦄ where
-    pub grw_refl : (a : M) → Below a a
-    grw_refl a = rw (is_eq e) (le_refl a)
-
-    pub grw_trans : {a b c : M} → Below a b → Below b c → Below a c
-    grw_trans {a} {b} {c} = rw (is_eq e) le_trans
-
-  mod _ ⦃o : PartialOrder M⦄ ⦃e : Is i o.to_le⦄ where
-    pub grw_add :
-        {j : Add M} ⦃m : AddCommMonoid M⦄ ⦃h : IsOrderedAddMonoid M⦄ ⦃f : Is j m.to_add⦄
-        {a b c d : M}
-        → Below a b
-        → Below c d
-        → Below (◌+◌ ⦃i = j⦄ a c) (◌+◌ ⦃i = j⦄ b d)
-    grw_add ⦃f⦄ {a} {b} {c} {d} = rw (is_eq e, is_eq f) gcongr_le-add
-
-    pub grw_sub :
-        {j : Sub M} ⦃g : AddCommGroup M⦄ ⦃h : IsOrderedAddMonoid M⦄ ⦃f : Is j g.to_sub⦄
-        {a b c d : M}
-        → Below a b
-        → Below d c
-        → Below (◌-◌ ⦃i = j⦄ a c) (◌-◌ ⦃i = j⦄ b d)
-    grw_sub ⦃f⦄ {a} {b} {c} {d} = rw (is_eq e, is_eq f) gcongr_le-sub
-
-    pub grw_neg :
-        {j : Neg M} ⦃g : AddCommGroup M⦄ ⦃h : IsOrderedAddMonoid M⦄ ⦃f : Is j g.to_neg⦄ {a b : M}
-        → Below b a
-        → Below (-◌ ⦃i = j⦄ a) (-◌ ⦃i = j⦄ b)
-    grw_neg ⦃f⦄ {a} {b} = rw (is_eq e, is_eq f) neg-le-neg
-
-mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ {i : Lt M} where
-  abbrev Under : M → M → Type 0
-  Under = ◌<◌ ⦃i = i⦄
-
-  mod _ ⦃o : PartialOrder M⦄ ⦃e : Is i o.to_lt⦄ where
-    mod _ {j : Add M} ⦃m : AddCommMonoid M⦄ ⦃h : IsOrderedCancelAddMonoid M⦄ ⦃f : Is j m.to_add⦄
-        {a b c : M} where
-      pub grw_add-lt : Under a b → Under (a +⟬ j ⟭ c) (b +⟬ j ⟭ c)
-      grw_add-lt = rw (is_eq e, is_eq f) λ p. gcongr_lt-add p (le_refl c)
-
-      pub grw_add-lt' : Under a b → Under (c +⟬ j ⟭ a) (c +⟬ j ⟭ b)
-      grw_add-lt' = rw (is_eq e, is_eq f) (gcongr_lt-add' (le_refl c))
-
-    mod _ ⦃g : AddCommGroup M⦄ ⦃h : IsOrderedAddMonoid M⦄ where
-      pub grw_sub-lt :
-          {j : Sub M} ⦃f : Is j g.to_sub⦄ {a b c : M} → Under a b → Under (a -⟬ j ⟭ c) (b -⟬ j ⟭ c)
-      grw_sub-lt ⦃f⦄ {a} {b} {c} = rw (is_eq e, is_eq f) λ p. gcongr_lt-sub p (le_refl c)
-
-      pub grw_sub-lt' :
-          {j : Sub M} ⦃f : Is j g.to_sub⦄ {a b c : M} → Under b a → Under (c -⟬ j ⟭ a) (c -⟬ j ⟭ b)
-      grw_sub-lt' ⦃f⦄ {a} {b} {c} = rw (is_eq e, is_eq f) (gcongr_lt-sub' (le_refl c))
-
-      pub grw_neg-lt : {j : Neg M} ⦃f : Is j g.to_neg⦄ {a b : M}
-          → Under b a
-          → Under (-◌ ⦃i = j⦄ a) (-◌ ⦃i = j⦄ b)
-      grw_neg-lt ⦃f⦄ {a} {b} = rw (is_eq e, is_eq f) neg-lt-neg
-
--- `grw (h, grw_rules) t`, by `h : a ≤ b`, `a < b` or `a ⊆ b`. Under a product list the sign of the
--- other factor, unless it is a numeral: `gcongr_le-mul_left c hc`. Where a law asks something of
--- the term that moves, give the step itself: `grw (gcongr_le-pow ha h, grw_rules) t`.
-pub ruleset grw_rules = (grw_refl, grw_trans, grw_add, grw_sub, grw_neg, sup-le-sup, inf-le-inf,
-    gcongr_le-cast, Set-union-subset-union, Set-inter-subset-inter, Set-sdiff-subset-sdiff,
-    Set-compl-subset-compl_of_subset, Set-image_mono, Set-preimage_mono, Finset-card-le-card,
-    grw_le-lt, grw_lt-le, grw_add-lt, grw_add-lt', grw_sub-lt, grw_sub-lt', grw_neg-lt,
-    monotone_rules)
-
-pub ruleset bound_rules = (bound_le-add_nonneg, bound_le_nonneg_add, bound_lt-add-pos,
-    bound_lt-pos-add, bound_le-mul_large, bound_le_large_mul, bound_mul_small_le,
-    bound_small_mul-le, bound_mul-le-one, bound_one-le-mul, bound_pow-le-one, bound_one-le-pow,
-    bound_one-le-cast, bound_sub_nonneg_le, bound_sub-pos-lt, bound_le-abs_self, bound_neg-le-abs,
-    bound_neg-abs-le, neg_nonpos_of_nonneg, neg-neg_of_pos, bound_div_large_le, bound_div_large_lt,
-    min-le_of_left_le, min-le_of_right_le, min-lt_of_left_lt, min-lt_of_right_lt, max-le, max-lt,
-    Nat.sub-le, Nat.div-le_self, Nat.mod-le, Nat.mod-lt, Nat.floor-le, Nat.le-ceil, Int.floor-le,
-    Int.le-ceil, Int.lt-floor-add-one, Nat.lt-floor-add-one, Int.fract-lt-one, Nat.lt-succ_self,
-    Set.subset-union_left, Set.subset-union_right, Set.inter-subset_left, Set.inter-subset_right,
-    Set.sdiff-subset, Set.subset-univ, Set.empty-subset, le-sup_left, le-sup_right, inf-le_left,
-    inf-le_right, le-top, bot-le, Finset.filter-subset, Finset.subset-univ, Finset.erase-subset,
-    Finset.sdiff-subset)
-
--- `search gcongr_rules` compares two sides of one shape, by the hypotheses, `positivity` and simple
--- bounds such as `a ≤ a + 𝟙`. For a monotone function of your own list `Monotone.imp hf`.
-pub ruleset gcongr_rules = (le_refl, gcongr_le-add, gcongr_lt-add, gcongr_lt-add', gcongr_le-sub,
-    gcongr_lt-sub, gcongr_lt-sub', neg-le-neg, neg-lt-neg, gcongr_le-mul_left, gcongr_le-mul_right,
-    gcongr_le-mul, gcongr_lt-mul_left, gcongr_lt-mul_right, gcongr_lt-mul, gcongr_le-div_left,
-    gcongr_le-div, gcongr_le-inv, gcongr_lt-div_left, gcongr_lt-div_right, gcongr_le-pow,
-    gcongr_le_exponent, gcongr_lt-pow, gcongr_le-cast, gcongr_lt-cast, gcongr_le-sum, sup-le-sup,
-    inf-le-inf, Set-union-subset-union, Set-inter-subset-inter, Set-sdiff-subset-sdiff,
-    Set-compl-subset-compl_of_subset, Set-image_mono, Set-preimage_mono, Finset-card-le-card,
-    gcongr_ge_exponent, gcongr_le-nsmul, gcongr_le-sum-subset, gcongr_lt_exponent, gcongr_lt-pow',
-    gcongr_lt-mul_of_lt_of_le, gcongr_lt-mul_of_le_of_lt, gcongr_lt-sum, gcongr_le-prod,
-    gcongr_le-abs, int_abs-le-abs_of_nonneg, gcongr_ge-mul_left, gcongr_ge-mul_right,
-    gcongr_le-int_cast, gcongr_lt-int_cast, gcongr_le-pos_part, gcongr_le-neg_part, gcongr_lt-inv,
-    gcongr_lt-div, gcongr_lt-div', gcongr_le-zpow, gcongr_le_zexponent, gcongr_lt_zexponent,
-    gcongr_le-rat_cast, gcongr_lt-rat_cast, nat_exponent_le, Nat.pow-lt-pow_right,
-    Nat.pow-lt-pow_left, Nat.div-le-div, Nat.factorial-lt_of_lt, Nat.succ-le-succ,
-    Nat.factorial-dvd-factorial, pow-dvd-pow, Int.ediv-le-ediv, smul-le-smul_of_nonneg_left,
-    smul-le-smul_of_nonneg_right, smul-lt-smul_of_pos_left, smul-lt-smul_of_pos_right,
-    cs_sup-le-cs_sup, cs_inf-le-cs_inf, ci_sup_mono, ci_inf_mono, i_sup_mono, i_inf_mono,
-    Set.indicator-le-indicator, Set.i_union_mono, Set.i_inter_mono, Set.bi_union_mono,
-    Finset.card-lt-card, Set.ncard-le-ncard, mul-le-mul', inv-le-inv', pow-le-pow_left',
-    div-le-div'', Finset.prod-le-prod, max-lt-max, min-lt-min, dvd_rules, monotone_rules,
-    positivity, bound_rules)
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ioi, mem-Ici, mem-Ioi
+
+-- The topology of a norm, by a way that needs no `Coded E`.
+abbrev pub norm_topology {ℓ} : {E : Type ℓ} → SeminormedAddCommGroup E → TopologicalSpace E
+norm_topology g = g.to_pseudo_metric_space.to_uniform_space.to_topological_space
+
+-- The first rounds of `search` find `f` and `g` only if no argument before them is an instance that
+-- nothing else mentions. Such instances come after them.
+mod _ {ℓ κ} {X : Type ℓ} {M : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tM : TopologicalSpace M⦄ where
+  pub any_add : ⦃cM : Coded M⦄ ⦃i : Add M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousAdd M⦄
+      → Continuous f
+      → Continuous g
+      → Continuous λ (x : X). f x + g x
+  any_add = Continuous.fun-add
+
+  pub any_mul : ⦃cM : Coded M⦄ ⦃i : Mul M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → Continuous f
+      → Continuous g
+      → Continuous λ (x : X). f x * g x
+  any_mul = Continuous.fun-mul
+
+  pub any_sub : ⦃cM : Coded M⦄ ⦃i : Sub M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSub M⦄
+      → Continuous f
+      → Continuous g
+      → Continuous λ (x : X). f x - g x
+  any_sub = Continuous.fun-sub
+
+  pub any_neg : ⦃cM : Coded M⦄ ⦃i : Neg M⦄ {f : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousNeg M⦄
+      → Continuous f
+      → Continuous λ (x : X). - f x
+  any_neg = Continuous.fun-neg
+
+  pub any_inv : ⦃cM : Coded M⦄ ⦃i : Inv M⦄ {f : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousInv M⦄
+      → Continuous f
+      → Continuous λ (x : X). f x ⁻¹
+  any_inv = Continuous.fun-inv
+
+  pub any_sup : ⦃cM : Coded M⦄ ⦃i : Max M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSup M⦄
+      → Continuous f
+      → Continuous g
+      → Continuous λ (x : X). f x ⊔ g x
+  any_sup = Continuous.sup
+
+  pub any_inf : ⦃cM : Coded M⦄ ⦃i : Min M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousInf M⦄
+      → Continuous f
+      → Continuous g
+      → Continuous λ (x : X). f x ⊓ g x
+  any_inf = Continuous.inf
+
+  -- The primed laws are for a goal that writes `max` or `min`.
+  mod _ ⦃cM : Coded M⦄ ⦃o : LinearOrder M⦄ where
+    pub any_max :
+        {j : Max M} {f g : X → M} ⦃cX : Coded X⦄ ⦃e : Is j o.to_max⦄ ⦃h : OrderClosedTopology M⦄
+        → Continuous f
+        → Continuous g
+        → Continuous λ (x : X). f x ⊔⟬ j ⟭ g x
+    any_max ⦃e⦄ h k = rw (is_eq e) (Continuous.max h k)
+
+    pub any_max' :
+        {j : Max M} {f g : X → M} ⦃cX : Coded X⦄ ⦃e : Is j o.to_max⦄ ⦃h : OrderClosedTopology M⦄
+        → Continuous f
+        → Continuous g
+        → Continuous λ (x : X). max ⦃i = j⦄ (f x) (g x)
+    any_max' {j} = any_max {j = j}
+
+    pub any_min :
+        {j : Min M} {f g : X → M} ⦃cX : Coded X⦄ ⦃e : Is j o.to_min⦄ ⦃h : OrderClosedTopology M⦄
+        → Continuous f
+        → Continuous g
+        → Continuous λ (x : X). f x ⊓⟬ j ⟭ g x
+    any_min ⦃e⦄ h k = rw (is_eq e) (Continuous.min h k)
+
+    pub any_min' :
+        {j : Min M} {f g : X → M} ⦃cX : Coded X⦄ ⦃e : Is j o.to_min⦄ ⦃h : OrderClosedTopology M⦄
+        → Continuous f
+        → Continuous g
+        → Continuous λ (x : X). min ⦃i = j⦄ (f x) (g x)
+    any_min' {j} = any_min {j = j}
+
+  pub any_star : ⦃cM : Coded M⦄ ⦃i : Star M⦄ {f : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousStar M⦄
+      → Continuous f
+      → Continuous λ (x : X). star (f x)
+  any_star = Continuous.star
+
+  pub any_pow :
+      ⦃cM : Coded M⦄ ⦃i : Monoid M⦄ {f : X → M} {n : ℕ} ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → Continuous f
+      → Continuous λ (x : X). f x ^ n
+  any_pow {n} h = Continuous.fun-pow h n
+
+  pub any_smul {μ} :
+      {R : Type μ} ⦃cR : Coded R⦄ ⦃cM : Coded M⦄ ⦃tR : TopologicalSpace R⦄ ⦃i : SMul R M⦄
+      {f : X → R} {g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSMul R M⦄
+      → Continuous f
+      → Continuous g
+      → Continuous λ (x : X). f x • g x
+  any_smul = Continuous.fun-smul
+
+  pub any_const-smul {μ} :
+      {R : Type μ} ⦃i : SMul R M⦄ {c : R} {g : X → M} ⦃cX : Coded X⦄ ⦃cR : Coded R⦄ ⦃cM : Coded M⦄
+      ⦃h : ContinuousConstSMul R M⦄
+      → Continuous g
+      → Continuous λ (x : X). c • g x
+  any_const-smul {c} h = Continuous.fun-const-smul h c
+
+  pub any_sum {μ} :
+      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃cM : Coded M⦄ ⦃i : AddCommMonoid M⦄ {f : ι → X → M}
+      {s : Finset ι} ⦃cX : Coded X⦄ ⦃h : ContinuousAdd M⦄
+      → ((i : ι) → i ∈ s → Continuous (f i))
+      → Continuous λ (x : X). ∑∈ s λ i. f i x
+  any_sum {s} = Continuous.finset_sum s
+
+  pub any_prod {μ} :
+      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃cM : Coded M⦄ ⦃i : CommMonoid M⦄ {f : ι → X → M} {s : Finset ι}
+      ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → ((i : ι) → i ∈ s → Continuous (f i))
+      → Continuous λ (x : X). ∏∈ s λ i. f i x
+  any_prod {s} = Continuous.finset_prod s
+
+  pub any_fst {μ} :
+      {N : Type μ} ⦃cM : Coded M⦄ ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ {f : X → M × N}
+      ⦃cX : Coded X⦄
+      → Continuous f
+      → Continuous λ (x : X). (f x).0
+  any_fst = Continuous.fst
+
+  pub any_snd {μ} :
+      {N : Type μ} ⦃cM : Coded M⦄ ⦃cN : Coded N⦄ ⦃tN : TopologicalSpace N⦄ {f : X → N × M}
+      ⦃cX : Coded X⦄
+      → Continuous f
+      → Continuous λ (x : X). (f x).1
+  any_snd = Continuous.snd
+
+  pub any_apply {μ} :
+      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃cM : Coded M⦄ {i : ι} {f : X → ι → M} ⦃cX : Coded X⦄
+      → Continuous f
+      → Continuous λ (x : X). f x i
+  any_apply {i} = Continuous.comp' (Continuous.apply i)
+
+  pub linear_map {μ ν ξ} :
+      {R : Type μ} ⦃cR : Coded R⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      {E : Type ξ} ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃a : Module R E⦄ ⦃b : Module S M⦄ {σ : R →+* S} {L : E →SL⟨ σ ⟩ M}
+      {f : X → E} ⦃cX : Coded X⦄
+      → Continuous f
+      → Continuous λ (x : X). ⟦ L ⟧ (f x)
+  linear_map {L} = Continuous.comp' (ContinuousLinearMap.continuous L)
+
+  pub continuous_map {μ} :
+      {Y : Type μ} ⦃cY : Coded Y⦄ ⦃cM : Coded M⦄ ⦃tY : TopologicalSpace Y⦄ {L : Y →ᶜ M} {f : X → Y}
+      ⦃cX : Coded X⦄
+      → Continuous f
+      → Continuous λ (x : X). ⟦ L ⟧ (f x)
+  continuous_map {L} = Continuous.comp' (ContinuousMap.continuous L)
+
+  pub bundled_map {μ ν} :
+      {F : Type μ} {Y : Type ν} ⦃cF : Coded F⦄ ⦃cY : Coded Y⦄ ⦃cM : Coded M⦄ ⦃a : FunLike F Y M⦄
+      ⦃tY : TopologicalSpace Y⦄ {L : F} {f : X → Y} ⦃cX : Coded X⦄ ⦃h : ContinuousMapClass F Y M⦄
+      → Continuous f
+      → Continuous λ (x : X). ⟦ L ⟧⟨ a ⟩ (f x)
+  bundled_map {L} = Continuous.comp' (map-Continuous L)
+
+  pub poly_eval :
+      ⦃cM : Coded M⦄ ⦃s : Semiring M⦄ {p : M [X]} {f : X → M} ⦃cX : Coded X⦄
+      ⦃h : IsTopologicalSemiring M⦄
+      → Continuous f
+      → Continuous λ (x : X). Polynomial.eval (f x) p
+  poly_eval {p} = Continuous.comp' (Polynomial.continuous p)
+
+  pub lp_apply {μ} :
+      {p : ℝ≥0∞} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃cM : Coded M⦄ {i : ι} {f : X → WithLp p (ι → M)}
+      ⦃cX : Coded X⦄
+      → Continuous ⦃tY = PiLp.topological_space p λ _. M⦄ f
+      → Continuous λ (x : X). (f x).of_lp i
+  lp_apply {p} {i} = Continuous.comp' (PiLp.Continuous-apply p (λ _. M) i)
+
+  pub cont_after {μ} : {Y : Type μ} ⦃tY : TopologicalSpace Y⦄ {g : Y → M}
+      → Continuous g
+      → {f : X → Y} ⦃cX : Coded X⦄ ⦃cY : Coded Y⦄ ⦃cM : Coded M⦄ → Continuous f
+      → Continuous λ (x : X). g (f x)
+  cont_after hg = Continuous.comp' hg
+
+mod _ {ℓ κ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {E : Type κ} where
+  pub any_norm :
+      ⦃g : SeminormedAddCommGroup E⦄ {n : Norm E} {f : X → E} ⦃cX : Coded X⦄ ⦃cE : Coded E⦄
+      ⦃e : Is n g.to_norm⦄
+      → Continuous ⦃tY = norm_topology g⦄ f
+      → Continuous λ (x : X). ‖ f x ‖⟬ n ⟭
+  any_norm ⦃e⦄ h = rw (is_eq e) (Continuous.norm h)
+
+  pub real_inner :
+      ⦃cE : Coded E⦄ ⦃n : SeminormedAddCommGroup E⦄ ⦃p : InnerProductSpace ℝ E⦄ {f g : X → E}
+      ⦃cX : Coded X⦄
+      → Continuous f
+      → Continuous g
+      → Continuous λ (x : X). ⟪ f x ， g x ⟫_⟨ ℝ ⟩
+  real_inner = Continuous.inner
+
+  pub complex_inner :
+      ⦃cE : Coded E⦄ ⦃n : SeminormedAddCommGroup E⦄ ⦃p : InnerProductSpace ℂ E⦄ {f g : X → E}
+      ⦃cX : Coded X⦄
+      → Continuous f
+      → Continuous g
+      → Continuous λ (x : X). ⟪ f x ， g x ⟫_⟨ ℂ ⟩
+  complex_inner = Continuous.inner
+
+  pub any_pi {μ} :
+      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃cE : Coded E⦄ ⦃tE : TopologicalSpace E⦄ {f : ι → X → E}
+      ⦃cX : Coded X⦄
+      → ((i : ι) → Continuous (f i))
+      → Continuous {Y = ι → E} λ (x : X) (i : ι). f i x
+  any_pi = Continuous.pi
+
+mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {f : X → ℝ} ⦃cX : Coded X⦄ where
+  pub cont_arctan : Continuous f → Continuous λ (x : X). Real.arctan (f x)
+  cont_arctan = Continuous.comp' Real.Continuous.arctan
+
+  pub cont_sinh : Continuous f → Continuous λ (x : X). Real.sinh (f x)
+  cont_sinh = Continuous.comp' Real.Continuous.sinh
+
+  pub cont_cosh : Continuous f → Continuous λ (x : X). Real.cosh (f x)
+  cont_cosh = Continuous.comp' Real.Continuous.cosh
+
+  pub cont_of_real : Continuous f → Continuous λ (x : X). EnnReal.of_real (f x)
+  cont_of_real = Continuous.comp' EnnReal.Continuous-of_real
+
+  pub cont_to_nn_real : Continuous f → Continuous λ (x : X). Real.to_nn_real (f x)
+  cont_to_nn_real = Continuous.comp' Continuous.Real-to_nn_real
+
+mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {f : X → ℝ} {p : ℝ} ⦃cX : Coded X⦄ where
+  pub cont_rpow : Continuous f → 𝟘 ≤ p → Continuous λ (x : X). f x ^ p
+  cont_rpow hf h = Continuous.rpow-const hf λ _. or_inr h
+
+  pub cont_rpow' : Continuous f → ((x : X) → 𝟘 < f x) → Continuous λ (x : X). f x ^ p
+  cont_rpow' hf h = Continuous.rpow-const hf λ x. or_inl (ne_of_gt (h x))
+
+pub euclidean_inner {ℓ κ μ} :
+    {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
+    ⦃r : RcLike 𝕜⦄ ⦃n : Fintype ι⦄ {f g : X → EuclideanSpace 𝕜 ι} ⦃cX : Coded X⦄
+    → Continuous f
+    → Continuous g
+    → Continuous λ (x : X). ⟪ f x ， g x ⟫_⟨ 𝕜 ⟩
+euclidean_inner = Continuous.inner
+
+mod _ {ℓ κ} {X : Type ℓ} {M : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tM : TopologicalSpace M⦄
+    {a : X} where
+  pub any_at_add : ⦃cM : Coded M⦄ ⦃i : Add M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousAdd M⦄
+      → ContinuousAt f a
+      → ContinuousAt g a
+      → ContinuousAt (λ x. f x + g x) a
+  any_at_add = ContinuousAt.fun-add
+
+  pub any_at_mul : ⦃cM : Coded M⦄ ⦃i : Mul M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → ContinuousAt f a
+      → ContinuousAt g a
+      → ContinuousAt (λ x. f x * g x) a
+  any_at_mul = ContinuousAt.fun-mul
+
+  pub any_at_sub : ⦃cM : Coded M⦄ ⦃i : Sub M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSub M⦄
+      → ContinuousAt f a
+      → ContinuousAt g a
+      → ContinuousAt (λ x. f x - g x) a
+  any_at_sub = ContinuousAt.fun-sub
+
+  pub any_at_neg : ⦃i : Neg M⦄ {f : X → M} ⦃cX : Coded X⦄ ⦃cM : Coded M⦄ ⦃h : ContinuousNeg M⦄
+      → ContinuousAt f a
+      → ContinuousAt (λ x. - f x) a
+  any_at_neg = ContinuousAt.fun-neg
+
+  pub any_at_pow :
+      ⦃cM : Coded M⦄ ⦃i : Monoid M⦄ {f : X → M} {n : ℕ} ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → ContinuousAt f a
+      → ContinuousAt (λ x. f x ^ n) a
+  any_at_pow {n} h = ContinuousAt.fun-pow h n
+
+  pub any_at_smul {μ} :
+      {R : Type μ} ⦃cR : Coded R⦄ ⦃cM : Coded M⦄ ⦃tR : TopologicalSpace R⦄ ⦃i : SMul R M⦄
+      {f : X → R} {g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSMul R M⦄
+      → ContinuousAt f a
+      → ContinuousAt g a
+      → ContinuousAt (λ x. f x • g x) a
+  any_at_smul = ContinuousAt.fun-smul
+
+  pub cont_at_after {μ} : {Y : Type μ} ⦃tY : TopologicalSpace Y⦄ {g : Y → M}
+      → Continuous g
+      → {f : X → Y} ⦃cX : Coded X⦄ ⦃cY : Coded Y⦄ ⦃cM : Coded M⦄ → ContinuousAt f a
+      → ContinuousAt (λ x. g (f x)) a
+  cont_at_after hg = ContinuousAt.comp' (Continuous.continuous_at hg)
+
+pub any_at_norm {ℓ κ} :
+    {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {a : X} {E : Type κ} ⦃g : SeminormedAddCommGroup E⦄
+    {n : Norm E} {f : X → E} ⦃cX : Coded X⦄ ⦃cE : Coded E⦄ ⦃e : Is n g.to_norm⦄
+    → ContinuousAt ⦃tY = norm_topology g⦄ f a
+    → ContinuousAt (λ x. ‖ f x ‖⟬ n ⟭) a
+any_at_norm ⦃e⦄ h = rw (is_eq e) (ContinuousAt.norm h)
+
+mod _ {ℓ κ} {X : Type ℓ} {M : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tM : TopologicalSpace M⦄
+    {s : Set X} where
+  pub any_on_add : ⦃cM : Coded M⦄ ⦃i : Add M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousAdd M⦄
+      → ContinuousOn f s
+      → ContinuousOn g s
+      → ContinuousOn (λ x. f x + g x) s
+  any_on_add = ContinuousOn.fun-add
+
+  pub any_on_mul : ⦃cM : Coded M⦄ ⦃i : Mul M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → ContinuousOn f s
+      → ContinuousOn g s
+      → ContinuousOn (λ x. f x * g x) s
+  any_on_mul = ContinuousOn.fun-mul
+
+  pub any_on_sub : ⦃cM : Coded M⦄ ⦃i : Sub M⦄ {f g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSub M⦄
+      → ContinuousOn f s
+      → ContinuousOn g s
+      → ContinuousOn (λ x. f x - g x) s
+  any_on_sub = ContinuousOn.fun-sub
+
+  pub any_on_neg : ⦃i : Neg M⦄ {f : X → M} ⦃cX : Coded X⦄ ⦃cM : Coded M⦄ ⦃h : ContinuousNeg M⦄
+      → ContinuousOn f s
+      → ContinuousOn (λ x. - f x) s
+  any_on_neg = ContinuousOn.fun-neg
+
+  pub any_on_pow :
+      ⦃cM : Coded M⦄ ⦃i : Monoid M⦄ {f : X → M} {n : ℕ} ⦃cX : Coded X⦄ ⦃h : ContinuousMul M⦄
+      → ContinuousOn f s
+      → ContinuousOn (λ x. f x ^ n) s
+  any_on_pow {n} h = ContinuousOn.fun-pow h n
+
+  pub any_on_smul {μ} :
+      {R : Type μ} ⦃cR : Coded R⦄ ⦃cM : Coded M⦄ ⦃tR : TopologicalSpace R⦄ ⦃i : SMul R M⦄
+      {f : X → R} {g : X → M} ⦃cX : Coded X⦄ ⦃h : ContinuousSMul R M⦄
+      → ContinuousOn f s
+      → ContinuousOn g s
+      → ContinuousOn (λ x. f x • g x) s
+  any_on_smul = ContinuousOn.fun-smul
+
+  pub cont_on_after {μ} : {Y : Type μ} ⦃tY : TopologicalSpace Y⦄ {g : Y → M}
+      → Continuous g
+      → {f : X → Y} ⦃cX : Coded X⦄ ⦃cY : Coded Y⦄ ⦃cM : Coded M⦄ → ContinuousOn f s
+      → ContinuousOn (λ x. g (f x)) s
+  cont_on_after hg = Continuous.comp-ContinuousOn' hg
+
+pub any_on_norm {ℓ κ} :
+    {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ {s : Set X} {E : Type κ} ⦃g : SeminormedAddCommGroup E⦄
+    {n : Norm E} {f : X → E} ⦃cX : Coded X⦄ ⦃cE : Coded E⦄ ⦃e : Is n g.to_norm⦄
+    → ContinuousOn ⦃tY = norm_topology g⦄ f s
+    → ContinuousOn (λ x. ‖ f x ‖⟬ n ⟭) s
+any_on_norm ⦃e⦄ h = rw (is_eq e) (ContinuousOn.norm h)
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃o : Preorder α⦄ {a x : α} where
+  pub lt_of_Ioi : x ∈ Set.Ioi a → a < x
+  lt_of_Ioi = Set.mem-Ioi.0
+
+  pub le_of_Ici : x ∈ Set.Ici a → a ≤ x
+  le_of_Ici = Set.mem-Ici.0
+
+pub ruleset continuity_rules = (any_add, any_mul, any_sub, any_neg, any_inv, any_max, any_max',
+    any_min, any_min', any_sup, any_inf, any_star, any_pow, any_smul, any_const-smul, any_sum,
+    any_prod, any_fst, any_snd, any_apply, linear_map, continuous_map, bundled_map, poly_eval,
+    lp_apply, any_norm, real_inner, complex_inner, any_pi, cont_arctan, cont_sinh, cont_cosh,
+    cont_of_real, cont_to_nn_real, cont_rpow, cont_rpow', PiLp.Continuous-apply, euclidean_inner,
+    any_at_add, any_at_mul, any_at_sub, any_at_neg, any_at_pow, any_at_smul, any_at_norm,
+    any_on_add, any_on_mul, any_on_sub, any_on_neg, any_on_pow, any_on_smul, any_on_norm, lt_of_Ioi,
+    le_of_Ici, cont_after, cont_at_after, cont_on_after, coded)

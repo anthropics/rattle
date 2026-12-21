@@ -1,232 +1,209 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+data "s.N" : Type 0 where
+  "s.zero" : "s.N"
 
-//! Four faults that the compiler of matches cured, held through the built binary.
+"s.N.ap_zero" : "Prim.Id" {0} "s.N" "s.zero" "s.zero"
+"s.N.ap_zero" = let Y : Type 0 = "s.N" in let lhs : Y = "s.zero" in "Prim.refl"
 
-mod common;
+"s.N.NoConfusion" {κ} : Type κ → (s : "s.N") → (t : "s.N") → "Prim.Id" {0} "s.N" s t → Type κ
+"s.N.NoConfusion" = λ R. let x : "s.N" → Type (κ + 1) = λ s'. "Prim.Id" {0} "s.N" s' "s.zero" → Type κ in let x' : (s' : "s.N") → x s' → (t : "s.N") → "Prim.Id" {0} "s.N" s' t → Type κ = λ s' w. elim "s.N" {κ + 1} (λ t. "Prim.Id" {0} "s.N" s' t → Type κ) (λ e. w e) in let x'' : (s' : "s.N") → (t : "s.N") → "Prim.Id" {0} "s.N" s' t → Type κ = elim "s.N" {κ + 1} (λ s'. (t : "s.N") → "Prim.Id" {0} "s.N" s' t → Type κ) (λ t e. x' "s.zero" (λ e'. ("Prim.Id" {0} ("Prim.Id" {0} "s.N" "s.zero" "s.zero") e' "s.N.ap_zero" → R) → R) t e) in λ s' t e. x'' s' t e
 
-use std::path::PathBuf;
-use std::process::Command;
+"s.N.diag" {κ} : (R : Type κ) → (s' : "s.N") → "s.N.NoConfusion" {κ} R s' s' "Prim.refl"
+"s.N.diag" = λ R s'. elim "s.N" {κ} (λ s''. "s.N.NoConfusion" {κ} R s'' s'' "Prim.refl") (λ k. k "Prim.refl") s'
 
-const NAT: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
+"s.N.no_confusion" {κ} : (R : Type κ) → (s' : "s.N") → (t : "s.N") → (e : "Prim.Id" {0} "s.N" s' t) → "s.N.NoConfusion" {κ} R s' t e
+"s.N.no_confusion" = λ R s' t e. "Prim.J" {0, κ} "s.N" s' (λ t' e'. "s.N.NoConfusion" {κ} R s' t' e') ("s.N.diag" {κ} R s') t e
 
-/// Runs `antt args… --no-cache file after…` in a fresh project of one library, `lib`, that holds `files`: whether it exits 0, and its standard output.
-/// `tag` names the folder, so each call has its own: the tests run in parallel.
-fn antt(
-    tag: &str,
-    files: &[(&str, &str)],
-    args: &[&str],
-    file: &str,
-    after: &[&str],
-) -> (bool, String) {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("cured-by-matches-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let project = r#"{ "name": "lib", "src": "." }"#;
-    std::fs::write(dir.join("antt-project.json"), project).unwrap();
-    for (name, text) in files {
-        std::fs::write(dir.join(name), text).unwrap();
-    }
-    let out = Command::new(common::antt_program())
-        .args(args)
-        .arg("--no-cache")
-        .arg(dir.join(file))
-        .args(after)
-        .output()
-        .expect("antt runs");
-    let _ = std::fs::remove_dir_all(&dir);
-    (out.status.success(), String::from_utf8(out.stdout).unwrap())
-}
+"s.N.set_by_fields" : "Prim.IsSet" {0} "s.N"
+"s.N.set_by_fields" = let x : Type 0 = "Prim.Unit" {0} in let x' : "s.N" → x = elim "s.N" {0} (λ x'. x) record {} in let x'' : x → "s.N" = λ a. "s.zero" in let x3 : (x3 : "s.N") → "Prim.Derive.Alone" {0} x (x' x3) → "Prim.Derive.Alone" {0} "s.N" x3 = "Prim.Derive.alone_retract" {0} "s.N" x x' x'' (elim "s.N" {0} (λ x3. Path "s.N" (x'' (x' x3)) x3) (⟨i⟩ "s.zero")) in elim "s.N" {0} (λ x4. "Prim.Derive.Alone" {0} "s.N" x4) (x3 "s.zero" (λ x4 x5 x6. ⟨i i'⟩ record {}))
 
-fn report(tag: &str, files: &[(&str, &str)], flags: &[&str], file: &str) -> serde_json::Value {
-    let args: Vec<&str> = ["report"].iter().chain(flags).copied().collect();
-    serde_json::from_str(&antt(tag, files, &args, file, &[]).1).expect("a report")
-}
+"s.N.discrete_by_fields" : "Prim.Discrete" {0} "s.N"
+"s.N.discrete_by_fields" = let x : Type 0 = "Prim.Unit" {0} in let x' : "s.N" → x = elim "s.N" {0} (λ x'. x) record {} in let x'' : x → "s.N" = λ a. "s.zero" in let x3 : (x3 : "s.N") → "Prim.Derive.Decides" {0} x (x' x3) → "Prim.Derive.Decides" {0} "s.N" x3 = "Prim.Derive.decides_retract" {0} "s.N" x x' x'' (elim "s.N" {0} (λ x3. Path "s.N" (x'' (x' x3)) x3) (⟨i⟩ "s.zero")) in elim "s.N" {0} (λ x4. "Prim.Derive.Decides" {0} "s.N" x4) (x3 "s.zero" (λ x4. let x5 : Type 0 = Path x record {} x4 in "Prim.Derive.decided" {0} x5 (⟨i⟩ record {})))
 
-fn declaration<'r>(report: &'r serde_json::Value, name: &str) -> &'r serde_json::Value {
-    (report["declarations"].as_array().unwrap().iter())
-        .find(|d| d["name"].as_str().unwrap().rsplit('.').next() == Some(name))
-        .expect("the declaration is reported")
-}
+"s.N.Below" {κ} : ("s.N" → Type κ) → "s.N" → Type κ
+"s.N.Below" = λ P. elim "s.N" {κ + 1} (λ x. Type κ) ("Prim.Unit" {κ})
 
-/// The kind and the words of the first error of `name`.
-fn refusal(report: &serde_json::Value, name: &str) -> (String, String) {
-    let error = &declaration(report, name)["errors"][0];
-    let text = |key: &str| error[key].as_str().unwrap().to_owned();
-    (text("kind"), text("message"))
-}
+"s.N.below" {κ} : (P : "s.N" → Type κ) → ((x : "s.N") → "s.N.Below" {κ} P x → P x) → (x : "s.N") → "s.N.Below" {κ} P x
+"s.N.below" = λ P F. elim "s.N" {κ} (λ x. "s.N.Below" {κ} P x) record {}
 
-/// A known fault: the goal had a computed form that wrote the inner match out as a raw `elim`, and said no more than the stated type.
-#[test]
-fn a_goal_at_a_match_two_deep_that_fired_once_has_no_raw_computed_form() {
-    let text = format!(
-        "{NAT}data L : Type 0 where
-  nil : L
-  cons : ℕ → L → L
+"s.N.rec_below" {κ} : (P : "s.N" → Type κ) → ((x : "s.N") → "s.N.Below" {κ} P x → P x) → (x : "s.N") → P x
+"s.N.rec_below" = λ P F x. F x ("s.N.below" {κ} P F x)
 
-abbrev stars : L → ℕ
-stars nil = zero
-stars (cons c nil) = c
-stars (cons c (cons d g)) = suc (stars (cons d g))
+data "s.E" {κ} (A : Type κ) : Type κ where
 
-squeeze : L → L
-squeeze g = g
+"s.E.NoConfusion" {κ κ'} : (A : Type κ) → Type (κ ⊔ κ') → (s : "s.E" {κ} A) → (t : "s.E" {κ} A) → "Prim.Id" {κ} ("s.E" {κ} A) s t → Type (κ ⊔ κ')
+"s.E.NoConfusion" = λ A R. let x : "s.E" {κ} A → Type ((κ + 1) ⊔ (κ' + 1)) = λ s. Type (κ ⊔ κ') in let x' : (s : "s.E" {κ} A) → x s → (t : "s.E" {κ} A) → "Prim.Id" {κ} ("s.E" {κ} A) s t → Type (κ ⊔ κ') = λ s w. elim "s.E" {κ, (κ + 1) ⊔ (κ' + 1)} A (λ t. "Prim.Id" {κ} ("s.E" {κ} A) s t → Type (κ ⊔ κ')) in let x'' : (s : "s.E" {κ} A) → (t : "s.E" {κ} A) → "Prim.Id" {κ} ("s.E" {κ} A) s t → Type (κ ⊔ κ') = elim "s.E" {κ, (κ + 1) ⊔ (κ' + 1)} A (λ s. (t : "s.E" {κ} A) → "Prim.Id" {κ} ("s.E" {κ} A) s t → Type (κ ⊔ κ')) in λ s t e. x'' s t e
 
-data P : ℕ → Type 0 where
-  p : (n : ℕ) → P n
+"s.E.diag" {κ κ'} : (A : Type κ) → (R : Type (κ ⊔ κ')) → (s' : "s.E" {κ} A) → "s.E.NoConfusion" {κ, κ'} A R s' s' "Prim.refl"
+"s.E.diag" = λ A R s'. elim "s.E" {κ, κ ⊔ κ'} A (λ s''. "s.E.NoConfusion" {κ, κ'} A R s'' s'' "Prim.refl") s'
 
-goal : (c : ℕ) (g : L) → P (stars (cons c (squeeze g)))
-goal c g = ?
+"s.E.no_confusion" {κ κ'} : (A : Type κ) → (R : Type (κ ⊔ κ')) → (s' : "s.E" {κ} A) → (t : "s.E" {κ} A) → (e : "Prim.Id" {κ} ("s.E" {κ} A) s' t) → "s.E.NoConfusion" {κ, κ'} A R s' t e
+"s.E.no_confusion" = λ A R s' t e. "Prim.J" {κ, κ ⊔ κ'} ("s.E" {κ} A) s' (λ t' e'. "s.E.NoConfusion" {κ, κ'} A R s' t' e') ("s.E.diag" {κ, κ'} A R s') t e
 
-control : (c : ℕ) → P (stars (cons c nil))
-control c = ?
-"
-    );
-    let report = report(
-        "goal",
-        &[("Lib.antt", &text)],
-        &["--allow-holes"],
-        "Lib.antt",
-    );
-    let goal = &declaration(&report, "goal")["goals"][0];
-    assert_eq!(goal["goal"]["glued"], "P (stars (cons c (squeeze g)))");
-    assert!(goal["computed"].is_null(), "{goal}");
-    // a goal that does compute shows what it computes to
-    let control = &declaration(&report, "control")["goals"][0];
-    assert!(control.to_string().contains("P c"), "{control}");
-    assert!(control.get("computed").is_some(), "{control}");
-}
+"s.E.set_by_fields" {κ} : (A : Type κ) → "Prim.IsSet" {κ} ("s.E" {κ} A)
+"s.E.set_by_fields" = λ A. elim "s.E" {κ, κ} A (λ x. "Prim.Derive.Alone" {κ} ("s.E" {κ} A) x)
 
-/// A known fault: the call two constructors down got a vaguer refusal than the call one down.
-#[test]
-fn an_unfold_over_a_recursive_call_gets_one_refusal_however_deep_the_call() {
-    let text = format!(
-        "{NAT}infixl 6 ◌+◌
-◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
+"s.E.discrete_by_fields" {κ} : (A : Type κ) → "Prim.Discrete" {κ} ("s.E" {κ} A)
+"s.E.discrete_by_fields" = λ A. elim "s.E" {κ, κ} A (λ x. "Prim.Derive.Decides" {κ} ("s.E" {κ} A) x)
 
-t : ℕ → ℕ
-t zero = zero
-t (suc zero) = zero
-t (suc (suc n)) = unfold ◌+◌ in (zero + t n)
+"s.E.Below" {κ κ'} : (A : Type κ) → ("s.E" {κ} A → Type κ') → "s.E" {κ} A → Type (κ ⊔ κ')
+"s.E.Below" = λ A P. elim "s.E" {κ, (κ + 1) ⊔ (κ' + 1)} A (λ x. Type (κ ⊔ κ'))
 
-u : ℕ → ℕ
-u zero = zero
-u (suc n) = unfold ◌+◌ in (zero + u n)
-"
-    );
-    let report = report("unfold", &[("Lib.antt", &text)], &[], "Lib.antt");
-    let (two_down, one_down) = (refusal(&report, "t"), refusal(&report, "u"));
-    assert_eq!(two_down, one_down);
-    assert!(
-        two_down.1.contains("uses the result of a recursive call"),
-        "{two_down:?}"
-    );
-}
+"s.E.below" {κ κ'} : (A : Type κ) → (P : "s.E" {κ} A → Type κ') → ((x : "s.E" {κ} A) → "s.E.Below" {κ, κ'} A P x → P x) → (x : "s.E" {κ} A) → "s.E.Below" {κ, κ'} A P x
+"s.E.below" = λ A P F. elim "s.E" {κ, κ ⊔ κ'} A (λ x. "s.E.Below" {κ, κ'} A P x)
 
-/// A known fault: at a record with numbered fields the refusal was in poorer words than at one with named fields.
-#[test]
-fn a_tuple_pattern_at_an_index_of_a_record_is_refused_alike_whatever_the_fields_are_called() {
-    let text = format!(
-        "{NAT}record Pn : Type 0 where
-  0 : ℕ
-  1 : ℕ
+"s.E.rec_below" {κ κ'} : (A : Type κ) → (P : "s.E" {κ} A → Type κ') → ((x : "s.E" {κ} A) → "s.E.Below" {κ, κ'} A P x → P x) → (x : "s.E" {κ} A) → P x
+"s.E.rec_below" = λ A P F x. F x ("s.E.below" {κ, κ'} A P F x)
 
-record Px : Type 0 where
-  x : ℕ
-  y : ℕ
+data "s.M" {ℓ} (A : Type ℓ) : Type (ℓ + 1) where
+  "s.mk" : "s.M" {ℓ} A → "s.N" → ("s.N" → A → "s.M" {ℓ} A) → A → "s.M" {ℓ} A
 
-data Fn : Pn → Type 0 where
-  c : (a : ℕ) → Fn (record {{ 0 = a ; 1 = a }})
+"s.M.ap_mk" {ℓ} : (A : Type ℓ) → (x : "s.M" {ℓ} A) → (n : "s.N") → (f : "s.N" → A → "s.M" {ℓ} A) → (a : A) → (x' : "s.M" {ℓ} A) → (n' : "s.N") → (f' : "s.N" → A → "s.M" {ℓ} A) → (a' : A) → "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) x x' → "Prim.Id" {0} "s.N" n n' → "Prim.Id" {ℓ + 1} ("s.N" → A → "s.M" {ℓ} A) f f' → "Prim.Id" {ℓ} A a a' → "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) ("s.mk" x n f a) ("s.mk" x' n' f' a')
+"s.M.ap_mk" = λ A x n f a x' n' f' a' e e' e'' e3. let Y : Type (ℓ + 1) = "s.M" {ℓ} A in let lhs : Y = "s.mk" x n f a in "Prim.J" {ℓ + 1, ℓ + 1} ("s.M" {ℓ} A) x (λ b p. "Prim.Id" {ℓ + 1} Y lhs ("s.mk" b n' f' a')) ("Prim.J" {0, ℓ + 1} "s.N" n (λ b p. "Prim.Id" {ℓ + 1} Y lhs ("s.mk" x b f' a')) ("Prim.J" {ℓ + 1, ℓ + 1} ("s.N" → A → "s.M" {ℓ} A) f (λ b p. "Prim.Id" {ℓ + 1} Y lhs ("s.mk" x n b a')) ("Prim.J" {ℓ, ℓ + 1} A a (λ b p. "Prim.Id" {ℓ + 1} Y lhs ("s.mk" x n f b)) "Prim.refl" a' e3) f' e'') n' e') x' e
 
-data Fx : Px → Type 0 where
-  d : (a : ℕ) → Fx (record {{ x = a ; y = a }})
+"s.M.NoConfusion" {ℓ κ} : (A : Type ℓ) → Type ((ℓ + 1) ⊔ κ) → (s : "s.M" {ℓ} A) → (t : "s.M" {ℓ} A) → "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) s t → Type ((ℓ + 1) ⊔ κ)
+"s.M.NoConfusion" = λ A R. let x : "s.M" {ℓ} A → Type ((ℓ + 2) ⊔ (κ + 1)) = λ s'. (x : "s.M" {ℓ} A) → (n : "s.N") → (f : "s.N" → A → "s.M" {ℓ} A) → (a : A) → "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) s' ("s.mk" x n f a) → Type ((ℓ + 1) ⊔ κ) in let x' : (s' : "s.M" {ℓ} A) → x s' → (t : "s.M" {ℓ} A) → "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) s' t → Type ((ℓ + 1) ⊔ κ) = λ s' w. elim "s.M" {ℓ, (ℓ + 2) ⊔ (κ + 1)} A (λ t. "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) s' t → Type ((ℓ + 1) ⊔ κ)) (λ x' x'' n f x3 a e. w x' n f a e) in let x'' : (s' : "s.M" {ℓ} A) → (t : "s.M" {ℓ} A) → "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) s' t → Type ((ℓ + 1) ⊔ κ) = elim "s.M" {ℓ, (ℓ + 2) ⊔ (κ + 1)} A (λ s'. (t : "s.M" {ℓ} A) → "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) s' t → Type ((ℓ + 1) ⊔ κ)) (λ x'' x3 n f x4 a t e. x' ("s.mk" x'' n f a) (λ x5 n' f' a' e'. ((e'' : "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) x'' x5) → (e3 : "Prim.Id" {0} "s.N" n n') → (e4 : "Prim.Id" {ℓ + 1} ("s.N" → A → "s.M" {ℓ} A) f f') → (e5 : "Prim.Id" {ℓ} A a a') → "Prim.Id" {ℓ + 1} ("Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) ("s.mk" x'' n f a) ("s.mk" x5 n' f' a')) e' ("s.M.ap_mk" {ℓ} A x'' n f a x5 n' f' a' e'' e3 e4 e5) → R) → R) t e) in λ s' t e. x'' s' t e
 
-h : {{v : Pn}} → Fn v → ℕ
-h {{v = (p, _)}} (c a) = p
+"s.M.diag" {ℓ κ} : (A : Type ℓ) → (R : Type ((ℓ + 1) ⊔ κ)) → (s' : "s.M" {ℓ} A) → "s.M.NoConfusion" {ℓ, κ} A R s' s' "Prim.refl"
+"s.M.diag" = λ A R s'. elim "s.M" {ℓ, (ℓ + 1) ⊔ κ} A (λ s''. "s.M.NoConfusion" {ℓ, κ} A R s'' s'' "Prim.refl") (λ x x' n f x'' a k. k "Prim.refl" "Prim.refl" "Prim.refl" "Prim.refl" "Prim.refl") s'
 
-k : {{v : Px}} → Fx v → ℕ
-k {{v = (p, _)}} (d a) = p
-"
-    );
-    let report = report("tuple", &[("Lib.antt", &text)], &[], "Lib.antt");
-    let (numbered, named) = (refusal(&report, "h"), refusal(&report, "k"));
-    assert_eq!(numbered.0, "ExpectedRecord");
-    assert_eq!(numbered.0, named.0);
-    assert_eq!(numbered.1.replace("`Pn`", "`Px`"), named.1);
-}
+"s.M.no_confusion" {ℓ κ} : (A : Type ℓ) → (R : Type ((ℓ + 1) ⊔ κ)) → (s' : "s.M" {ℓ} A) → (t : "s.M" {ℓ} A) → (e : "Prim.Id" {ℓ + 1} ("s.M" {ℓ} A) s' t) → "s.M.NoConfusion" {ℓ, κ} A R s' t e
+"s.M.no_confusion" = λ A R s' t e. "Prim.J" {ℓ + 1, (ℓ + 1) ⊔ κ} ("s.M" {ℓ} A) s' (λ t' e'. "s.M.NoConfusion" {ℓ, κ} A R s' t' e') ("s.M.diag" {ℓ, κ} A R s') t e
 
-const BLOCK: &str = "\
-pub data B : Type 0 where
-  b0 : B
-  b1 : B
+"s.M.set_by_fields" {ℓ} : (A : Type ℓ) → "Prim.IsSet" {ℓ} ("s.N" × A) → "Prim.IsSet" {ℓ + 1} ("s.M" {ℓ} A)
+"s.M.set_by_fields" = λ A s. let x : Type ℓ = "s.N" × A in let x' : x → Type (ℓ + 1) = λ e. "s.M" {ℓ} A × ("s.N" → A → "s.M" {ℓ} A) in let x'' : Type (ℓ + 1) = (x'' : x) × x' x'' in let x3 : "s.M" {ℓ} A → x'' = elim "s.M" {ℓ, ℓ + 1} A (λ x3. x'') (λ x3 x4 n f x5 a. record {0 = record {0 = n; 1 = a}; 1 = record {0 = x3; 1 = f}}) in let x4 : x'' → "s.M" {ℓ} A = λ a. "s.mk" a.1.0 a.0.0 a.1.1 a.0.1 in let x5 : (x5 : "s.M" {ℓ} A) → "Prim.Derive.Alone" {ℓ + 1} x'' (x3 x5) → "Prim.Derive.Alone" {ℓ + 1} ("s.M" {ℓ} A) x5 = "Prim.Derive.alone_retract" {ℓ + 1} ("s.M" {ℓ} A) x'' x3 x4 (elim "s.M" {ℓ, ℓ + 1} A (λ x5. Path ("s.M" {ℓ} A) (x4 (x3 x5)) x5) (λ x5 x6 n f x7 a. ⟨i⟩ "s.mk" x5 n f a)) in elim "s.M" {ℓ, ℓ + 1} A (λ x6. "Prim.Derive.Alone" {ℓ + 1} ("s.M" {ℓ} A) x6) (λ x6 h n f h' a. x5 ("s.mk" x6 n f a) ("Prim.Derive.alone_pair" {ℓ, ℓ + 1} x x' s record {0 = n; 1 = a} record {0 = x6; 1 = f} (λ x7 x8 x9. ⟨i i'⟩ record {0 = h x7.0 (⟨i''⟩ (x8 @ i'').0) (⟨i''⟩ (x9 @ i'').0) @ i @ i'; 1 = λ w w'. h' w w' (x7.1 w w') (⟨i''⟩ (x8 @ i'').1 w w') (⟨i''⟩ (x9 @ i'').1 w w') @ i @ i'})))
 
-mutual
-  pub data S : Type 0 where
-    nil : S
-    cons : T → S
+"s.M.Below" {ℓ κ} : (A : Type ℓ) → ("s.M" {ℓ} A → Type κ) → "s.M" {ℓ} A → Type ((ℓ + 1) ⊔ κ)
+"s.M.Below" = λ A P. elim "s.M" {ℓ, (ℓ + 2) ⊔ (κ + 1)} A (λ x. Type ((ℓ + 1) ⊔ κ)) (λ x B n f B' a. P x × B × ((x' : "s.N") → (x'' : A) → P (f x' x'')) × ((x' : "s.N") → (x'' : A) → B' x' x''))
 
-  pub data T : Type 0 where
-    nil2 : T
-";
+"s.M.below" {ℓ κ} : (A : Type ℓ) → (P : "s.M" {ℓ} A → Type κ) → ((x : "s.M" {ℓ} A) → "s.M.Below" {ℓ, κ} A P x → P x) → (x : "s.M" {ℓ} A) → "s.M.Below" {ℓ, κ} A P x
+"s.M.below" = λ A P F. elim "s.M" {ℓ, (ℓ + 1) ⊔ κ} A (λ x. "s.M.Below" {ℓ, κ} A P x) (λ x b n f b' a. record {0 = F x b; 1 = b; 2 = λ x' x''. F (f x' x'') (b' x' x''); 3 = b'})
 
-/// A module with `from lib.M use always`, then a `use` line for each of `lines` in that order, then `body`.
-fn over_the_block(always: &str, lines: &[&str], body: &str) -> String {
-    let lines: String = (lines.iter())
-        .map(|line| format!("from lib.M use {line}\n"))
-        .collect();
-    format!("from lib.M use {always}\n{lines}\n{body}")
-}
+"s.M.rec_below" {ℓ κ} : (A : Type ℓ) → (P : "s.M" {ℓ} A → Type κ) → ((x : "s.M" {ℓ} A) → "s.M.Below" {ℓ, κ} A P x → P x) → (x : "s.M" {ℓ} A) → P x
+"s.M.rec_below" = λ A P F x. F x ("s.M.below" {ℓ, κ} A P F x)
 
-/// A known fault: where one name stood for two constructors of a `mutual` block, the order of the `use` lines moved a term and a verdict.
-#[test]
-fn one_name_for_two_constructors_of_a_block_fares_alike_in_both_orders_of_the_use_lines() {
-    let project = |text: &str| -> Vec<(String, String)> {
-        [
-            ("Lib.antt", "pub mod M\nmod A\n"),
-            ("M.antt", BLOCK),
-            ("A.antt", text),
-        ]
-        .map(|(name, text)| (name.to_owned(), text.to_owned()))
-        .to_vec()
-    };
-    fn borrowed(files: &[(String, String)]) -> Vec<(&str, &str)> {
-        files
-            .iter()
-            .map(|(n, t)| (n.as_str(), t.as_str()))
-            .collect()
-    }
-    // one motive: the same term in both orders
-    let one_motive = "abbrev pub f : S → B\nf = λ x. elim x [ nil ↦ b0 | cons t ↦ b1 ]\n";
-    let printed = |tag: &str, lines: &[&str]| {
-        let files = project(&over_the_block("B, b0, b1, S, cons", lines, one_motive));
-        let (ok, text) = antt(tag, &borrowed(&files), &["print"], "A.antt", &["f"]);
-        assert!(ok, "{text}");
-        text
-    };
-    let first = printed("p1", &["nil", "nil2 as nil"]);
-    assert!(first.contains("elim"), "{first}");
-    assert_eq!(first, printed("p2", &["nil2 as nil", "nil"]));
-    // a motive for each type: the same refusal in both orders
-    let kind = |tag: &str, always: &str, lines: &[&str], last: &str| {
-        let body = format!(
-            "abbrev pub g : S → B\ng = λ x. elim x as (λ _. B) (λ _. B) [ p ↦ b0 | cons (t → h) ↦ h | {last} ↦ b1 ]\n"
-        );
-        let files = project(&over_the_block(always, lines, &body));
-        refusal(&report(tag, &borrowed(&files), &[], "A.antt"), "g").0
-    };
-    let base = "B, b0, b1, S, cons";
-    let one_way = ["nil as p", "nil2 as p", "nil2 as q", "nil as q"];
-    let other_way = ["nil2 as p", "nil as p", "nil as q", "nil2 as q"];
-    assert_eq!(kind("k1", base, &one_way, "q"), "CannotInfer");
-    assert_eq!(kind("k2", base, &other_way, "q"), "CannotInfer");
-    let named = "B, b0, b1, S, cons, nil2";
-    for (tag, lines) in [
-        ("k3", ["nil as p", "nil2 as p"]),
-        ("k4", ["nil2 as p", "nil as p"]),
-    ] {
-        assert_eq!(kind(tag, named, &lines, "nil2"), "CannotInfer");
-    }
-}
+data "s.Tr" | "s.Fo" (A : Type 0) : Type 0 where
+  "s.node" : A → "s.Fo" A → "s.Tr" A
+  "s.none" : "s.Fo" A
+  "s.more" : "s.Tr" A → "s.Fo" A → "s.Fo" A
+
+"s.Tr.@belows" {κ} : (A : Type 0) → ("s.Tr" A → Type κ) → ("s.Fo" A → Type κ) → ("s.Tr" A → Type κ) × ("s.Fo" A → Type κ)
+"s.Tr.@belows" = λ A P P'. let m : A → "s.Fo" A → Type κ → Type κ = λ x x' B. P' x' × B in let m' : Type κ = "Prim.Unit" {κ} in let m'' : "s.Tr" A → Type κ → "s.Fo" A → Type κ → Type κ = λ x B x' B'. P x × B × P' x' × B' in record {0 = elim "s.Tr" {κ + 1} A (λ x. Type κ) (λ x. Type κ) m m' m''; 1 = elim "s.Fo" {κ + 1} A (λ x. Type κ) (λ x. Type κ) m m' m''}
+
+"s.Tr.ap_node" : (A : Type 0) → (x : A) → (x' : "s.Fo" A) → (x'' : A) → (x3 : "s.Fo" A) → "Prim.Id" {0} A x x'' → "Prim.Id" {0} ("s.Fo" A) x' x3 → "Prim.Id" {0} ("s.Tr" A) ("s.node" x x') ("s.node" x'' x3)
+"s.Tr.ap_node" = λ A x x' x'' x3 e e'. let Y : Type 0 = "s.Tr" A in let lhs : Y = "s.node" x x' in "Prim.J" {0, 0} A x (λ b p. "Prim.Id" {0} Y lhs ("s.node" b x3)) ("Prim.J" {0, 0} ("s.Fo" A) x' (λ b p. "Prim.Id" {0} Y lhs ("s.node" x b)) "Prim.refl" x3 e') x'' e
+
+"s.Tr.NoConfusion" {κ} : (A : Type 0) → Type κ → (s : "s.Tr" A) → (t : "s.Tr" A) → "Prim.Id" {0} ("s.Tr" A) s t → Type κ
+"s.Tr.NoConfusion" = λ A R. let x : "s.Tr" A → Type (κ + 1) = λ s'. (x : A) → (x' : "s.Fo" A) → "Prim.Id" {0} ("s.Tr" A) s' ("s.node" x x') → Type κ in let x' : (s' : "s.Tr" A) → x s' → (t : "s.Tr" A) → "Prim.Id" {0} ("s.Tr" A) s' t → Type κ = λ s' w. elim "s.Tr" {κ + 1} A (λ t. "Prim.Id" {0} ("s.Tr" A) s' t → Type κ) (λ x'. "Prim.Unit" {κ + 1}) (λ x' x'' x3 e. w x' x'' e) record {} (λ x' x'' x3 x4. record {}) in let x'' : (s' : "s.Tr" A) → (t : "s.Tr" A) → "Prim.Id" {0} ("s.Tr" A) s' t → Type κ = elim "s.Tr" {κ + 1} A (λ s'. (t : "s.Tr" A) → "Prim.Id" {0} ("s.Tr" A) s' t → Type κ) (λ x''. "Prim.Unit" {κ + 1}) (λ x'' x3 x4 t e. x' ("s.node" x'' x3) (λ x5 x6 e'. ((e'' : "Prim.Id" {0} A x'' x5) → (e3 : "Prim.Id" {0} ("s.Fo" A) x3 x6) → "Prim.Id" {0} ("Prim.Id" {0} ("s.Tr" A) ("s.node" x'' x3) ("s.node" x5 x6)) e' ("s.Tr.ap_node" A x'' x3 x5 x6 e'' e3) → R) → R) t e) record {} (λ x'' x3 x4 x5. record {}) in λ s' t e. x'' s' t e
+
+"s.Tr.diag" {κ} : (A : Type 0) → (R : Type κ) → (s' : "s.Tr" A) → "s.Tr.NoConfusion" {κ} A R s' s' "Prim.refl"
+"s.Tr.diag" = λ A R s'. elim "s.Tr" {κ} A (λ s''. "s.Tr.NoConfusion" {κ} A R s'' s'' "Prim.refl") (λ x. "Prim.Unit" {κ}) (λ x x' x'' k. k "Prim.refl" "Prim.refl" "Prim.refl") record {} (λ x x' x'' x3. record {}) s'
+
+"s.Tr.no_confusion" {κ} : (A : Type 0) → (R : Type κ) → (s' : "s.Tr" A) → (t : "s.Tr" A) → (e : "Prim.Id" {0} ("s.Tr" A) s' t) → "s.Tr.NoConfusion" {κ} A R s' t e
+"s.Tr.no_confusion" = λ A R s' t e. "Prim.J" {0, κ} ("s.Tr" A) s' (λ t' e'. "s.Tr.NoConfusion" {κ} A R s' t' e') ("s.Tr.diag" {κ} A R s') t e
+
+"s.Tr.set_by_fields" : (A : Type 0) → "Prim.IsSet" {0} A → "Prim.IsSet" {0} ("s.Tr" A)
+"s.Tr.set_by_fields" = λ A s. let x : Type 0 = A in let x' : x → Type 0 = λ e. {0 : "s.Fo" A} in let x'' : Type 0 = (x'' : x) × x' x'' in let x3 : "s.Tr" A → x'' = elim "s.Tr" {0} A (λ x3. x'') (λ x3. "Prim.Unit" {0}) (λ x3 x4 x5. record {0 = x3; 1 = record {0 = x4}}) record {} (λ x3 x4 x5 x6. record {}) in let x4 : x'' → "s.Tr" A = λ a. "s.node" a.0 a.1.0 in let x5 : (x5 : "s.Tr" A) → "Prim.Derive.Alone" {0} x'' (x3 x5) → "Prim.Derive.Alone" {0} ("s.Tr" A) x5 = "Prim.Derive.alone_retract" {0} ("s.Tr" A) x'' x3 x4 (elim "s.Tr" {0} A (λ x5. Path ("s.Tr" A) (x4 (x3 x5)) x5) (λ x5. "Prim.Unit" {0}) (λ x5 x6 x7. ⟨i⟩ "s.node" x5 x6) record {} (λ x5 x6 x7 x8. record {})) in let x6 : Type 0 = "Prim.Unit" {0} in let x7 : Type 0 = "s.Tr" A × "s.Fo" A in let x8 : Type 0 = "Prim.Derive.Or" {0} x6 x7 in let x9 : "s.Fo" A → x8 = elim "s.Fo" {0} A (λ x9. "Prim.Unit" {0}) (λ x9. x8) (λ x9 x10 x11. record {}) ("Prim.Derive.left" record {}) (λ x9 x10 x11 x12. "Prim.Derive.right" record {0 = x9; 1 = x11}) in let x10 : x8 → "s.Fo" A = elim "Prim.Derive.Or" {0, 0} x6 x7 (λ x10. "s.Fo" A) (λ a. "s.none") (λ a. "s.more" a.0 a.1) in let x11 : (x11 : "s.Fo" A) → "Prim.Derive.Alone" {0} x8 (x9 x11) → "Prim.Derive.Alone" {0} ("s.Fo" A) x11 = "Prim.Derive.alone_retract" {0} ("s.Fo" A) x8 x9 x10 (elim "s.Fo" {0} A (λ x11. "Prim.Unit" {0}) (λ x11. Path ("s.Fo" A) (x10 (x9 x11)) x11) (λ x11 x12 x13. record {}) (⟨i⟩ "s.none") (λ x11 x12 x13 x14. ⟨i⟩ "s.more" x11 x13)) in elim "s.Tr" {0} A (λ x12. "Prim.Derive.Alone" {0} ("s.Tr" A) x12) (λ x12. "Prim.Derive.Alone" {0} ("s.Fo" A) x12) (λ x12 x13 h. x5 ("s.node" x12 x13) ("Prim.Derive.alone_pair" {0, 0} x x' s x12 record {0 = x13} (λ x14 x15 x16. ⟨i i'⟩ record {0 = h x14.0 (⟨i''⟩ (x15 @ i'').0) (⟨i''⟩ (x16 @ i'').0) @ i @ i'}))) (x11 "s.none" ("Prim.Derive.alone_left" {0} x6 x7 record {} (λ x12 x13 x14. ⟨i i'⟩ record {}))) (λ x12 h x13 h'. x11 ("s.more" x12 x13) ("Prim.Derive.alone_right" {0} x6 x7 record {0 = x12; 1 = x13} (λ x14 x15 x16. ⟨i i'⟩ record {0 = h x14.0 (⟨i''⟩ (x15 @ i'').0) (⟨i''⟩ (x16 @ i'').0) @ i @ i'; 1 = h' x14.1 (⟨i''⟩ (x15 @ i'').1) (⟨i''⟩ (x16 @ i'').1) @ i @ i'})))
+
+"s.Tr.discrete_by_fields" : (A : Type 0) → "Prim.Discrete" {0} A → "Prim.Discrete" {0} ("s.Tr" A)
+"s.Tr.discrete_by_fields" = λ A s. let x : Type 0 = A in let x' : x → Type 0 = λ e. {0 : "s.Fo" A} in let x'' : Type 0 = (x'' : x) × x' x'' in let x3 : "s.Tr" A → x'' = elim "s.Tr" {0} A (λ x3. x'') (λ x3. "Prim.Unit" {0}) (λ x3 x4 x5. record {0 = x3; 1 = record {0 = x4}}) record {} (λ x3 x4 x5 x6. record {}) in let x4 : x'' → "s.Tr" A = λ a. "s.node" a.0 a.1.0 in let x5 : (x5 : "s.Tr" A) → "Prim.Derive.Decides" {0} x'' (x3 x5) → "Prim.Derive.Decides" {0} ("s.Tr" A) x5 = "Prim.Derive.decides_retract" {0} ("s.Tr" A) x'' x3 x4 (elim "s.Tr" {0} A (λ x5. Path ("s.Tr" A) (x4 (x3 x5)) x5) (λ x5. "Prim.Unit" {0}) (λ x5 x6 x7. ⟨i⟩ "s.node" x5 x6) record {} (λ x5 x6 x7 x8. record {})) in let x6 : Type 0 = "Prim.Unit" {0} in let x7 : Type 0 = "s.Tr" A × "s.Fo" A in let x8 : Type 0 = "Prim.Derive.Or" {0} x6 x7 in let x9 : "s.Fo" A → x8 = elim "s.Fo" {0} A (λ x9. "Prim.Unit" {0}) (λ x9. x8) (λ x9 x10 x11. record {}) ("Prim.Derive.left" record {}) (λ x9 x10 x11 x12. "Prim.Derive.right" record {0 = x9; 1 = x11}) in let x10 : x8 → "s.Fo" A = elim "Prim.Derive.Or" {0, 0} x6 x7 (λ x10. "s.Fo" A) (λ a. "s.none") (λ a. "s.more" a.0 a.1) in let x11 : (x11 : "s.Fo" A) → "Prim.Derive.Decides" {0} x8 (x9 x11) → "Prim.Derive.Decides" {0} ("s.Fo" A) x11 = "Prim.Derive.decides_retract" {0} ("s.Fo" A) x8 x9 x10 (elim "s.Fo" {0} A (λ x11. "Prim.Unit" {0}) (λ x11. Path ("s.Fo" A) (x10 (x9 x11)) x11) (λ x11 x12 x13. record {}) (⟨i⟩ "s.none") (λ x11 x12 x13 x14. ⟨i⟩ "s.more" x11 x13)) in elim "s.Tr" {0} A (λ x12. "Prim.Derive.Decides" {0} ("s.Tr" A) x12) (λ x12. "Prim.Derive.Decides" {0} ("s.Fo" A) x12) (λ x12 x13 h. x5 ("s.node" x12 x13) ("Prim.Derive.decides_pair" {0, 0} x (x' x12) s x12 record {0 = x13} (λ x14. let x15 : Type 0 = Path (x' x12) record {0 = x13} x14 in "Prim.Derive.and_then" {0, 0} (Path ("s.Fo" A) x13 x14.0) x15 (h x14.0) (λ x16. "Prim.Derive.decided" {0} x15 (⟨i⟩ record {0 = x16 @ i})) (λ x16. ⟨i⟩ (x16 @ i).0)))) (x11 "s.none" ("Prim.Derive.decides_left" {0} x6 x7 record {} (λ x12. let x13 : Type 0 = Path x6 record {} x12 in "Prim.Derive.decided" {0} x13 (⟨i⟩ record {})))) (λ x12 h x13 h'. x11 ("s.more" x12 x13) ("Prim.Derive.decides_right" {0} x6 x7 record {0 = x12; 1 = x13} (λ x14. let x15 : Type 0 = Path x7 record {0 = x12; 1 = x13} x14 in "Prim.Derive.and_then" {0, 0} (Path ("s.Tr" A) x12 x14.0) x15 (h x14.0) (λ x16. "Prim.Derive.and_then" {0, 0} (Path ("s.Fo" A) x13 x14.1) x15 (h' x14.1) (λ x17. "Prim.Derive.decided" {0} x15 (⟨i⟩ record {0 = x16 @ i; 1 = x17 @ i})) (λ x17. ⟨i⟩ (x17 @ i).1)) (λ x16. ⟨i⟩ (x16 @ i).0))))
+
+"s.Tr.Below" {κ} : (A : Type 0) → ("s.Tr" A → Type κ) → ("s.Fo" A → Type κ) → "s.Tr" A → Type κ
+"s.Tr.Below" = λ A P P'. ("s.Tr.@belows" {κ} A P P').0
+
+"s.Fo.ap_none" : (A : Type 0) → "Prim.Id" {0} ("s.Fo" A) "s.none" "s.none"
+"s.Fo.ap_none" = λ A. let Y : Type 0 = "s.Fo" A in let lhs : Y = "s.none" in "Prim.refl"
+
+"s.Fo.ap_more" : (A : Type 0) → (x : "s.Tr" A) → (x' : "s.Fo" A) → (x'' : "s.Tr" A) → (x3 : "s.Fo" A) → "Prim.Id" {0} ("s.Tr" A) x x'' → "Prim.Id" {0} ("s.Fo" A) x' x3 → "Prim.Id" {0} ("s.Fo" A) ("s.more" x x') ("s.more" x'' x3)
+"s.Fo.ap_more" = λ A x x' x'' x3 e e'. let Y : Type 0 = "s.Fo" A in let lhs : Y = "s.more" x x' in "Prim.J" {0, 0} ("s.Tr" A) x (λ b p. "Prim.Id" {0} Y lhs ("s.more" b x3)) ("Prim.J" {0, 0} ("s.Fo" A) x' (λ b p. "Prim.Id" {0} Y lhs ("s.more" x b)) "Prim.refl" x3 e') x'' e
+
+"s.Fo.NoConfusion" {κ} : (A : Type 0) → Type κ → (s : "s.Fo" A) → (t : "s.Fo" A) → "Prim.Id" {0} ("s.Fo" A) s t → Type κ
+"s.Fo.NoConfusion" = λ A R. let x : "s.Fo" A → Type (κ + 1) = λ s'. (("Prim.Id" {0} ("s.Fo" A) s' "s.none" → Type κ) → Type κ) → (((x : "s.Tr" A) → (x' : "s.Fo" A) → "Prim.Id" {0} ("s.Fo" A) s' ("s.more" x x') → Type κ) → Type κ) → Type κ in let x' : (s' : "s.Fo" A) → x s' → (t : "s.Fo" A) → "Prim.Id" {0} ("s.Fo" A) s' t → Type κ = λ s' w. elim "s.Fo" {κ + 1} A (λ x'. "Prim.Unit" {κ + 1}) (λ t. "Prim.Id" {0} ("s.Fo" A) s' t → Type κ) (λ x' x'' x3. record {}) (λ e. w (λ w'. w' e) (λ x'. R)) (λ x' x'' x3 x4 e. w (λ x5. R) (λ w'. w' x' x3 e)) in let x'' : (s' : "s.Fo" A) → (t : "s.Fo" A) → "Prim.Id" {0} ("s.Fo" A) s' t → Type κ = elim "s.Fo" {κ + 1} A (λ x''. "Prim.Unit" {κ + 1}) (λ s'. (t : "s.Fo" A) → "Prim.Id" {0} ("s.Fo" A) s' t → Type κ) (λ x'' x3 x4. record {}) (λ t e. x' "s.none" (λ l r. l (λ e'. ("Prim.Id" {0} ("Prim.Id" {0} ("s.Fo" A) "s.none" "s.none") e' ("s.Fo.ap_none" A) → R) → R)) t e) (λ x'' x3 x4 x5 t e. x' ("s.more" x'' x4) (λ l r. r (λ x6 x7 e'. ((e'' : "Prim.Id" {0} ("s.Tr" A) x'' x6) → (e3 : "Prim.Id" {0} ("s.Fo" A) x4 x7) → "Prim.Id" {0} ("Prim.Id" {0} ("s.Fo" A) ("s.more" x'' x4) ("s.more" x6 x7)) e' ("s.Fo.ap_more" A x'' x4 x6 x7 e'' e3) → R) → R)) t e) in λ s' t e. x'' s' t e
+
+"s.Fo.diag" {κ} : (A : Type 0) → (R : Type κ) → (s' : "s.Fo" A) → "s.Fo.NoConfusion" {κ} A R s' s' "Prim.refl"
+"s.Fo.diag" = λ A R s'. elim "s.Fo" {κ} A (λ x. "Prim.Unit" {κ}) (λ s''. "s.Fo.NoConfusion" {κ} A R s'' s'' "Prim.refl") (λ x x' x''. record {}) (λ k. k "Prim.refl") (λ x x' x'' x3 k. k "Prim.refl" "Prim.refl" "Prim.refl") s'
+
+"s.Fo.no_confusion" {κ} : (A : Type 0) → (R : Type κ) → (s' : "s.Fo" A) → (t : "s.Fo" A) → (e : "Prim.Id" {0} ("s.Fo" A) s' t) → "s.Fo.NoConfusion" {κ} A R s' t e
+"s.Fo.no_confusion" = λ A R s' t e. "Prim.J" {0, κ} ("s.Fo" A) s' (λ t' e'. "s.Fo.NoConfusion" {κ} A R s' t' e') ("s.Fo.diag" {κ} A R s') t e
+
+"s.Fo.set_by_fields" : (A : Type 0) → "Prim.IsSet" {0} A → "Prim.IsSet" {0} ("s.Fo" A)
+"s.Fo.set_by_fields" = λ A s. let x : Type 0 = A in let x' : x → Type 0 = λ e. {0 : "s.Fo" A} in let x'' : Type 0 = (x'' : x) × x' x'' in let x3 : "s.Tr" A → x'' = elim "s.Tr" {0} A (λ x3. x'') (λ x3. "Prim.Unit" {0}) (λ x3 x4 x5. record {0 = x3; 1 = record {0 = x4}}) record {} (λ x3 x4 x5 x6. record {}) in let x4 : x'' → "s.Tr" A = λ a. "s.node" a.0 a.1.0 in let x5 : (x5 : "s.Tr" A) → "Prim.Derive.Alone" {0} x'' (x3 x5) → "Prim.Derive.Alone" {0} ("s.Tr" A) x5 = "Prim.Derive.alone_retract" {0} ("s.Tr" A) x'' x3 x4 (elim "s.Tr" {0} A (λ x5. Path ("s.Tr" A) (x4 (x3 x5)) x5) (λ x5. "Prim.Unit" {0}) (λ x5 x6 x7. ⟨i⟩ "s.node" x5 x6) record {} (λ x5 x6 x7 x8. record {})) in let x6 : Type 0 = "Prim.Unit" {0} in let x7 : Type 0 = "s.Tr" A × "s.Fo" A in let x8 : Type 0 = "Prim.Derive.Or" {0} x6 x7 in let x9 : "s.Fo" A → x8 = elim "s.Fo" {0} A (λ x9. "Prim.Unit" {0}) (λ x9. x8) (λ x9 x10 x11. record {}) ("Prim.Derive.left" record {}) (λ x9 x10 x11 x12. "Prim.Derive.right" record {0 = x9; 1 = x11}) in let x10 : x8 → "s.Fo" A = elim "Prim.Derive.Or" {0, 0} x6 x7 (λ x10. "s.Fo" A) (λ a. "s.none") (λ a. "s.more" a.0 a.1) in let x11 : (x11 : "s.Fo" A) → "Prim.Derive.Alone" {0} x8 (x9 x11) → "Prim.Derive.Alone" {0} ("s.Fo" A) x11 = "Prim.Derive.alone_retract" {0} ("s.Fo" A) x8 x9 x10 (elim "s.Fo" {0} A (λ x11. "Prim.Unit" {0}) (λ x11. Path ("s.Fo" A) (x10 (x9 x11)) x11) (λ x11 x12 x13. record {}) (⟨i⟩ "s.none") (λ x11 x12 x13 x14. ⟨i⟩ "s.more" x11 x13)) in elim "s.Fo" {0} A (λ x12. "Prim.Derive.Alone" {0} ("s.Tr" A) x12) (λ x12. "Prim.Derive.Alone" {0} ("s.Fo" A) x12) (λ x12 x13 h. x5 ("s.node" x12 x13) ("Prim.Derive.alone_pair" {0, 0} x x' s x12 record {0 = x13} (λ x14 x15 x16. ⟨i i'⟩ record {0 = h x14.0 (⟨i''⟩ (x15 @ i'').0) (⟨i''⟩ (x16 @ i'').0) @ i @ i'}))) (x11 "s.none" ("Prim.Derive.alone_left" {0} x6 x7 record {} (λ x12 x13 x14. ⟨i i'⟩ record {}))) (λ x12 h x13 h'. x11 ("s.more" x12 x13) ("Prim.Derive.alone_right" {0} x6 x7 record {0 = x12; 1 = x13} (λ x14 x15 x16. ⟨i i'⟩ record {0 = h x14.0 (⟨i''⟩ (x15 @ i'').0) (⟨i''⟩ (x16 @ i'').0) @ i @ i'; 1 = h' x14.1 (⟨i''⟩ (x15 @ i'').1) (⟨i''⟩ (x16 @ i'').1) @ i @ i'})))
+
+"s.Fo.discrete_by_fields" : (A : Type 0) → "Prim.Discrete" {0} A → "Prim.Discrete" {0} ("s.Fo" A)
+"s.Fo.discrete_by_fields" = λ A s. let x : Type 0 = A in let x' : x → Type 0 = λ e. {0 : "s.Fo" A} in let x'' : Type 0 = (x'' : x) × x' x'' in let x3 : "s.Tr" A → x'' = elim "s.Tr" {0} A (λ x3. x'') (λ x3. "Prim.Unit" {0}) (λ x3 x4 x5. record {0 = x3; 1 = record {0 = x4}}) record {} (λ x3 x4 x5 x6. record {}) in let x4 : x'' → "s.Tr" A = λ a. "s.node" a.0 a.1.0 in let x5 : (x5 : "s.Tr" A) → "Prim.Derive.Decides" {0} x'' (x3 x5) → "Prim.Derive.Decides" {0} ("s.Tr" A) x5 = "Prim.Derive.decides_retract" {0} ("s.Tr" A) x'' x3 x4 (elim "s.Tr" {0} A (λ x5. Path ("s.Tr" A) (x4 (x3 x5)) x5) (λ x5. "Prim.Unit" {0}) (λ x5 x6 x7. ⟨i⟩ "s.node" x5 x6) record {} (λ x5 x6 x7 x8. record {})) in let x6 : Type 0 = "Prim.Unit" {0} in let x7 : Type 0 = "s.Tr" A × "s.Fo" A in let x8 : Type 0 = "Prim.Derive.Or" {0} x6 x7 in let x9 : "s.Fo" A → x8 = elim "s.Fo" {0} A (λ x9. "Prim.Unit" {0}) (λ x9. x8) (λ x9 x10 x11. record {}) ("Prim.Derive.left" record {}) (λ x9 x10 x11 x12. "Prim.Derive.right" record {0 = x9; 1 = x11}) in let x10 : x8 → "s.Fo" A = elim "Prim.Derive.Or" {0, 0} x6 x7 (λ x10. "s.Fo" A) (λ a. "s.none") (λ a. "s.more" a.0 a.1) in let x11 : (x11 : "s.Fo" A) → "Prim.Derive.Decides" {0} x8 (x9 x11) → "Prim.Derive.Decides" {0} ("s.Fo" A) x11 = "Prim.Derive.decides_retract" {0} ("s.Fo" A) x8 x9 x10 (elim "s.Fo" {0} A (λ x11. "Prim.Unit" {0}) (λ x11. Path ("s.Fo" A) (x10 (x9 x11)) x11) (λ x11 x12 x13. record {}) (⟨i⟩ "s.none") (λ x11 x12 x13 x14. ⟨i⟩ "s.more" x11 x13)) in elim "s.Fo" {0} A (λ x12. "Prim.Derive.Decides" {0} ("s.Tr" A) x12) (λ x12. "Prim.Derive.Decides" {0} ("s.Fo" A) x12) (λ x12 x13 h. x5 ("s.node" x12 x13) ("Prim.Derive.decides_pair" {0, 0} x (x' x12) s x12 record {0 = x13} (λ x14. let x15 : Type 0 = Path (x' x12) record {0 = x13} x14 in "Prim.Derive.and_then" {0, 0} (Path ("s.Fo" A) x13 x14.0) x15 (h x14.0) (λ x16. "Prim.Derive.decided" {0} x15 (⟨i⟩ record {0 = x16 @ i})) (λ x16. ⟨i⟩ (x16 @ i).0)))) (x11 "s.none" ("Prim.Derive.decides_left" {0} x6 x7 record {} (λ x12. let x13 : Type 0 = Path x6 record {} x12 in "Prim.Derive.decided" {0} x13 (⟨i⟩ record {})))) (λ x12 h x13 h'. x11 ("s.more" x12 x13) ("Prim.Derive.decides_right" {0} x6 x7 record {0 = x12; 1 = x13} (λ x14. let x15 : Type 0 = Path x7 record {0 = x12; 1 = x13} x14 in "Prim.Derive.and_then" {0, 0} (Path ("s.Tr" A) x12 x14.0) x15 (h x14.0) (λ x16. "Prim.Derive.and_then" {0, 0} (Path ("s.Fo" A) x13 x14.1) x15 (h' x14.1) (λ x17. "Prim.Derive.decided" {0} x15 (⟨i⟩ record {0 = x16 @ i; 1 = x17 @ i})) (λ x17. ⟨i⟩ (x17 @ i).1)) (λ x16. ⟨i⟩ (x16 @ i).0))))
+
+"s.Fo.Below" {κ} : (A : Type 0) → ("s.Tr" A → Type κ) → ("s.Fo" A → Type κ) → "s.Fo" A → Type κ
+"s.Fo.Below" = λ A P P'. ("s.Tr.@belows" {κ} A P P').1
+
+"s.Tr.below" {κ} : (A : Type 0) → (P : "s.Tr" A → Type κ) → (P' : "s.Fo" A → Type κ) → ((x : "s.Fo" A) → "s.Fo.Below" {κ} A P P' x → P' x) → ((x : "s.Tr" A) → "s.Tr.Below" {κ} A P P' x → P x) → (x : "s.Tr" A) → "s.Tr.Below" {κ} A P P' x
+"s.Tr.below" = λ A P P' F F'. elim "s.Tr" {κ} A (λ x. "s.Tr.Below" {κ} A P P' x) (λ x. "s.Fo.Below" {κ} A P P' x) (λ x x' b. record {0 = F x' b; 1 = b}) record {} (λ x b x' b'. record {0 = F' x b; 1 = b; 2 = F x' b'; 3 = b'})
+
+"s.Tr.rec_below" {κ} : (A : Type 0) → (P : "s.Tr" A → Type κ) → (P' : "s.Fo" A → Type κ) → ((x : "s.Fo" A) → "s.Fo.Below" {κ} A P P' x → P' x) → ((x : "s.Tr" A) → "s.Tr.Below" {κ} A P P' x → P x) → (x : "s.Tr" A) → P x
+"s.Tr.rec_below" = λ A P P' F F' x. F' x ("s.Tr.below" {κ} A P P' F F' x)
+
+"s.Fo.below" {κ} : (A : Type 0) → (P : "s.Tr" A → Type κ) → (P' : "s.Fo" A → Type κ) → ((x : "s.Tr" A) → "s.Tr.Below" {κ} A P P' x → P x) → ((x : "s.Fo" A) → "s.Fo.Below" {κ} A P P' x → P' x) → (x : "s.Fo" A) → "s.Fo.Below" {κ} A P P' x
+"s.Fo.below" = λ A P P' F F'. elim "s.Fo" {κ} A (λ x. "s.Tr.Below" {κ} A P P' x) (λ x. "s.Fo.Below" {κ} A P P' x) (λ x x' b. record {0 = F' x' b; 1 = b}) record {} (λ x b x' b'. record {0 = F x b; 1 = b; 2 = F' x' b'; 3 = b'})
+
+"s.Fo.rec_below" {κ} : (A : Type 0) → (P : "s.Tr" A → Type κ) → (P' : "s.Fo" A → Type κ) → ((x : "s.Tr" A) → "s.Tr.Below" {κ} A P P' x → P x) → ((x : "s.Fo" A) → "s.Fo.Below" {κ} A P P' x → P' x) → (x : "s.Fo" A) → P' x
+"s.Fo.rec_below" = λ A P P' F F' x. F' x ("s.Fo.below" {κ} A P P' F F' x)
+
+data "s.P" : "s.N" → Type 0 | "s.Q" : Type 0 where
+  "s.p" : (n : "s.N") → "s.Q" → "s.P" n
+  "s.q" : ((n : "s.N") → "s.P" n) → "s.Q"
+
+"s.P.@belows" {κ} : ((x : "s.N") → "s.P" x → Type κ) → ("s.Q" → Type κ) → ((x : "s.N") → "s.P" x → Type κ) × ("s.Q" → Type κ)
+"s.P.@belows" = λ P P'. let m : "s.N" → "s.Q" → Type κ → Type κ = λ n x B. P' x × B in let m' : ((n : "s.N") → "s.P" n) → ("s.N" → Type κ) → Type κ = λ f B. ((n : "s.N") → P n (f n)) × ((n : "s.N") → B n) in record {0 = elim "s.P" {κ + 1} (λ x x'. Type κ) (λ x. Type κ) m m'; 1 = elim "s.Q" {κ + 1} (λ x x'. Type κ) (λ x. Type κ) m m'}
+
+"s.P.Below" {κ} : ((x : "s.N") → "s.P" x → Type κ) → ("s.Q" → Type κ) → (x : "s.N") → "s.P" x → Type κ
+"s.P.Below" = λ P P'. ("s.P.@belows" {κ} P P').0
+
+"s.Q.Below" {κ} : ((x : "s.N") → "s.P" x → Type κ) → ("s.Q" → Type κ) → "s.Q" → Type κ
+"s.Q.Below" = λ P P'. ("s.P.@belows" {κ} P P').1
+
+"s.P.below" {κ} : (P : (x : "s.N") → "s.P" x → Type κ) → (P' : "s.Q" → Type κ) → ((x : "s.Q") → "s.Q.Below" {κ} P P' x → P' x) → ((x : "s.N") → (x' : "s.P" x) → "s.P.Below" {κ} P P' x x' → P x x') → (x : "s.N") → (x' : "s.P" x) → "s.P.Below" {κ} P P' x x'
+"s.P.below" = λ P P' F F'. elim "s.P" {κ} (λ x x'. "s.P.Below" {κ} P P' x x') (λ x. "s.Q.Below" {κ} P P' x) (λ n x b. record {0 = F x b; 1 = b}) (λ f b. record {0 = λ n. F' n (f n) (b n); 1 = b})
+
+"s.P.rec_below" {κ} : (P : (x : "s.N") → "s.P" x → Type κ) → (P' : "s.Q" → Type κ) → ((x : "s.Q") → "s.Q.Below" {κ} P P' x → P' x) → ((x : "s.N") → (x' : "s.P" x) → "s.P.Below" {κ} P P' x x' → P x x') → (x : "s.N") → (x' : "s.P" x) → P x x'
+"s.P.rec_below" = λ P P' F F' x x'. F' x x' ("s.P.below" {κ} P P' F F' x x')
+
+"s.Q.below" {κ} : (P : (x : "s.N") → "s.P" x → Type κ) → (P' : "s.Q" → Type κ) → ((x : "s.N") → (x' : "s.P" x) → "s.P.Below" {κ} P P' x x' → P x x') → ((x : "s.Q") → "s.Q.Below" {κ} P P' x → P' x) → (x : "s.Q") → "s.Q.Below" {κ} P P' x
+"s.Q.below" = λ P P' F F'. elim "s.Q" {κ} (λ x x'. "s.P.Below" {κ} P P' x x') (λ x. "s.Q.Below" {κ} P P' x) (λ n x b. record {0 = F' x b; 1 = b}) (λ f b. record {0 = λ n. F n (f n) (b n); 1 = b})
+
+"s.Q.rec_below" {κ} : (P : (x : "s.N") → "s.P" x → Type κ) → (P' : "s.Q" → Type κ) → ((x : "s.N") → (x' : "s.P" x) → "s.P.Below" {κ} P P' x x' → P x x') → ((x : "s.Q") → "s.Q.Below" {κ} P P' x → P' x) → (x : "s.Q") → P' x
+"s.Q.rec_below" = λ P P' F F' x. F' x ("s.Q.below" {κ} P P' F F' x)
+
+"s.F" : "s.N" → Type 0
+"s.F" = λ n. "s.N"
+
+data "s.D" (B : "s.N" → Type 0) : Type 0 where
+  "s.d" : (m : "s.N") → (a : "s.N") → "s.F" m → B a → "s.N" → "s.D" B
+
+"s.D.tail_d_1" : (B : "s.N" → Type 0) → (m : "s.N") → (a : "s.N") → (a' : "s.N") → "s.F" m → B a' → "s.N" → "Prim.Id" {0} "s.N" a a' → "s.F" m × B a × "s.N"
+"s.D.tail_d_1" = λ B m a a' x b c e. "Prim.tr" {0, 0} "s.N" a (λ y. "s.F" m × B y × "s.N") a' e record {0 = x; 1 = b; 2 = c}
+
+"s.D.ap_d" : (B : "s.N" → Type 0) → (m : "s.N") → (a : "s.N") → (x : "s.F" m) → (b : B a) → (c : "s.N") → (m' : "s.N") → (a' : "s.N") → (x' : "s.F" m') → (b' : B a') → (c' : "s.N") → "Prim.Id" {0} "s.N" m m' → (e : "Prim.Id" {0} "s.N" a a') → "Prim.Id" {0} ("s.F" m) x ("s.D.tail_d_1" B m a a' x' b' c' e).0 → "Prim.Id" {0} (B a) b ("s.D.tail_d_1" B m a a' x' b' c' e).1 → "Prim.Id" {0} "s.N" c ("s.D.tail_d_1" B m a a' x' b' c' e).2 → "Prim.Id" {0} ("s.D" B) ("s.d" m a x b c) ("s.d" m' a' x' b' c')
+"s.D.ap_d" = λ B m a x b c m' a' x' b' c' e e' e'' e3 e4. let Y : Type 0 = "s.D" B in let lhs : Y = "s.d" m a x b c in "Prim.J" {0, 0} "s.N" m (λ b'' p. "Prim.Id" {0} Y lhs ("s.d" b'' a' x' b' c')) ("Prim.J" {0, 0} "s.N" a (λ b'' p. (x'' : "s.F" m) → (b3 : B b'') → (c'' : "s.N") → "Prim.Id" {0} ("s.F" m) x ("s.D.tail_d_1" B m a b'' x'' b3 c'' p).0 → "Prim.Id" {0} (B a) b ("s.D.tail_d_1" B m a b'' x'' b3 c'' p).1 → "Prim.Id" {0} "s.N" c ("s.D.tail_d_1" B m a b'' x'' b3 c'' p).2 → "Prim.Id" {0} Y lhs ("s.d" m b'' x'' b3 c'')) (λ x'' b'' c'' e5 e6 e7. "Prim.J" {0, 0} ("s.F" m) x (λ b3 p. "Prim.Id" {0} Y lhs ("s.d" m a b3 b'' c'')) ("Prim.J" {0, 0} (B a) b (λ b3 p. "Prim.Id" {0} Y lhs ("s.d" m a x b3 c'')) ("Prim.J" {0, 0} "s.N" c (λ b3 p. "Prim.Id" {0} Y lhs ("s.d" m a x b b3)) "Prim.refl" c'' e7) b'' e6) x'' e5) a' e' x' b' c' e'' e3 e4) m' e
+
+"s.D.NoConfusion" {κ} : (B : "s.N" → Type 0) → Type κ → (s : "s.D" B) → (t : "s.D" B) → "Prim.Id" {0} ("s.D" B) s t → Type κ
+"s.D.NoConfusion" = λ B R. let x : "s.D" B → Type (κ + 1) = λ s'. (m : "s.N") → (a : "s.N") → (x : "s.F" m) → (b : B a) → (c : "s.N") → "Prim.Id" {0} ("s.D" B) s' ("s.d" m a x b c) → Type κ in let x' : (s' : "s.D" B) → x s' → (t : "s.D" B) → "Prim.Id" {0} ("s.D" B) s' t → Type κ = λ s' w. elim "s.D" {κ + 1} B (λ t. "Prim.Id" {0} ("s.D" B) s' t → Type κ) (λ m a x' b c e. w m a x' b c e) in let x'' : (s' : "s.D" B) → (t : "s.D" B) → "Prim.Id" {0} ("s.D" B) s' t → Type κ = elim "s.D" {κ + 1} B (λ s'. (t : "s.D" B) → "Prim.Id" {0} ("s.D" B) s' t → Type κ) (λ m a x'' b c t e. x' ("s.d" m a x'' b c) (λ m' a' x3 b' c' e'. ((e'' : "Prim.Id" {0} "s.N" m m') → (e3 : "Prim.Id" {0} "s.N" a a') → (e4 : "Prim.Id" {0} ("s.F" m) x'' ("s.D.tail_d_1" B m a a' x3 b' c' e3).0) → (e5 : "Prim.Id" {0} (B a) b ("s.D.tail_d_1" B m a a' x3 b' c' e3).1) → (e6 : "Prim.Id" {0} "s.N" c ("s.D.tail_d_1" B m a a' x3 b' c' e3).2) → "Prim.Id" {0} ("Prim.Id" {0} ("s.D" B) ("s.d" m a x'' b c) ("s.d" m' a' x3 b' c')) e' ("s.D.ap_d" B m a x'' b c m' a' x3 b' c' e'' e3 e4 e5 e6) → R) → R) t e) in λ s' t e. x'' s' t e
+
+"s.D.diag" {κ} : (B : "s.N" → Type 0) → (R : Type κ) → (s' : "s.D" B) → "s.D.NoConfusion" {κ} B R s' s' "Prim.refl"
+"s.D.diag" = λ B R s'. elim "s.D" {κ} B (λ s''. "s.D.NoConfusion" {κ} B R s'' s'' "Prim.refl") (λ m a x b c k. k "Prim.refl" "Prim.refl" "Prim.refl" "Prim.refl" "Prim.refl" "Prim.refl") s'
+
+"s.D.no_confusion" {κ} : (B : "s.N" → Type 0) → (R : Type κ) → (s' : "s.D" B) → (t : "s.D" B) → (e : "Prim.Id" {0} ("s.D" B) s' t) → "s.D.NoConfusion" {κ} B R s' t e
+"s.D.no_confusion" = λ B R s' t e. "Prim.J" {0, κ} ("s.D" B) s' (λ t' e'. "s.D.NoConfusion" {κ} B R s' t' e') ("s.D.diag" {κ} B R s') t e
+
+"s.D.set_by_fields" : (B : "s.N" → Type 0) → "Prim.IsSet" {0} ((x : "s.N") × (x' : "s.N") × "s.F" x × B x' × "s.N") → "Prim.IsSet" {0} ("s.D" B)
+"s.D.set_by_fields" = λ B s'. let x : Type 0 = (x : "s.N") × (x' : "s.N") × "s.F" x × B x' × "s.N" in let x' : x → Type 0 = λ e. "Prim.Unit" {0} in let x'' : Type 0 = (x'' : x) × x' x'' in let x3 : "s.D" B → x'' = elim "s.D" {0} B (λ x3. x'') (λ m a x3 b c. record {0 = record {0 = m; 1 = a; 2 = x3; 3 = b; 4 = c}; 1 = record {}}) in let x4 : x'' → "s.D" B = λ a. "s.d" a.0.0 a.0.1 a.0.2 a.0.3 a.0.4 in let x5 : (x5 : "s.D" B) → "Prim.Derive.Alone" {0} x'' (x3 x5) → "Prim.Derive.Alone" {0} ("s.D" B) x5 = "Prim.Derive.alone_retract" {0} ("s.D" B) x'' x3 x4 (elim "s.D" {0} B (λ x5. Path ("s.D" B) (x4 (x3 x5)) x5) (λ m a x5 b c. ⟨i⟩ "s.d" m a x5 b c)) in elim "s.D" {0} B (λ x6. "Prim.Derive.Alone" {0} ("s.D" B) x6) (λ m a x6 b c. x5 ("s.d" m a x6 b c) ("Prim.Derive.alone_pair" {0, 0} x x' s' record {0 = m; 1 = a; 2 = x6; 3 = b; 4 = c} record {} (λ x7 x8 x9. ⟨i i'⟩ record {})))
+
+"s.D.discrete_by_fields" : (B : "s.N" → Type 0) → "Prim.Discrete" {0} ((x : "s.N") × (x' : "s.N") × "s.F" x × B x' × "s.N") → "Prim.Discrete" {0} ("s.D" B)
+"s.D.discrete_by_fields" = λ B s'. let x : Type 0 = (x : "s.N") × (x' : "s.N") × "s.F" x × B x' × "s.N" in let x' : x → Type 0 = λ e. "Prim.Unit" {0} in let x'' : Type 0 = (x'' : x) × x' x'' in let x3 : "s.D" B → x'' = elim "s.D" {0} B (λ x3. x'') (λ m a x3 b c. record {0 = record {0 = m; 1 = a; 2 = x3; 3 = b; 4 = c}; 1 = record {}}) in let x4 : x'' → "s.D" B = λ a. "s.d" a.0.0 a.0.1 a.0.2 a.0.3 a.0.4 in let x5 : (x5 : "s.D" B) → "Prim.Derive.Decides" {0} x'' (x3 x5) → "Prim.Derive.Decides" {0} ("s.D" B) x5 = "Prim.Derive.decides_retract" {0} ("s.D" B) x'' x3 x4 (elim "s.D" {0} B (λ x5. Path ("s.D" B) (x4 (x3 x5)) x5) (λ m a x5 b c. ⟨i⟩ "s.d" m a x5 b c)) in elim "s.D" {0} B (λ x6. "Prim.Derive.Decides" {0} ("s.D" B) x6) (λ m a x6 b c. x5 ("s.d" m a x6 b c) ("Prim.Derive.decides_pair" {0, 0} x (x' record {0 = m; 1 = a; 2 = x6; 3 = b; 4 = c}) s' record {0 = m; 1 = a; 2 = x6; 3 = b; 4 = c} record {} (λ x7. let x8 : Type 0 = Path (x' record {0 = m; 1 = a; 2 = x6; 3 = b; 4 = c}) record {} x7 in "Prim.Derive.decided" {0} x8 (⟨i⟩ record {}))))
+
+"s.D.Below" {κ} : (B : "s.N" → Type 0) → ("s.D" B → Type κ) → "s.D" B → Type κ
+"s.D.Below" = λ B P. elim "s.D" {κ + 1} B (λ x. Type κ) (λ m a x b c. "Prim.Unit" {κ})
+
+"s.D.below" {κ} : (B : "s.N" → Type 0) → (P : "s.D" B → Type κ) → ((x : "s.D" B) → "s.D.Below" {κ} B P x → P x) → (x : "s.D" B) → "s.D.Below" {κ} B P x
+"s.D.below" = λ B P F. elim "s.D" {κ} B (λ x. "s.D.Below" {κ} B P x) (λ m a x b c. record {})
+
+"s.D.rec_below" {κ} : (B : "s.N" → Type 0) → (P : "s.D" B → Type κ) → ((x : "s.D" B) → "s.D.Below" {κ} B P x → P x) → (x : "s.D" B) → P x
+"s.D.rec_below" = λ B P F x. F x ("s.D.below" {κ} B P F x)
+

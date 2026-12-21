@@ -1,7 +1,8 @@
-error: only `core`, `alloc`, `os` and `std` can declare this
-  --> deref_move.rt:13:1
-   |
-13 | impl DerefMove for Wrapper {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+struct Guard;
+
+impl Drop for Guard {
+    fn drop(self) {}
+}

@@ -1,364 +1,529 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An `async fn` is an ordinary function that returns an opaque type.
-//!
-//! Its `requires` is the call's. Its other clauses are about the future, so they go in `f-clauses`, and the
-//! call ensures that the future keeps them. The call runs none of the body, so it is total.
+//! When a function ends, and what it may do.
 
-use crate::clauses::{plain_clauses, raised};
-use crate::functions::Function;
-use crate::names::{Library, Named, logic};
-use crate::opaque::opaque_type_of;
-use crate::scope::{Value, find_impl};
+ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
+
+use crate::callable::{constantly, guarantees_see_ghosts, is_raised, no_guarantee};
+use crate::clauses::{all_of, limit_of, named_clause, plain_clauses, spec_beside};
+use crate::entry::is_main;
+use crate::functions::{Function, Role, beside};
+use crate::names::{Named, list, logic};
 use crate::stating::Stated;
+use crate::summary::bounds_word;
 use crate::terms::Selection;
-use crate::{Error, Summaries, Summary};
+use crate::traits::generic_methods::is_generic_method;
+use crate::traits::summary_name;
+use crate::{Error, Summary, closures};
 use antt::Term;
-use base::ItemPath;
-use types::{
-    DataRef, FunctionRef, FutureRef, Head, ItemRef, KindRef, LangItem, PartRef, TraitImplRef,
-    TraitRef,
-};
-
-const FUTURE_MEMBERS: [&str; 5] = [
-    "reaches",
-    "poll-total_if",
-    "poll-allows",
-    "finish-total_if",
-    "finish-allows",
-];
-
-const DROP_MEMBERS: [&str; 3] = ["dropped", "drop-total_if", "drop-allows"];
-
-/// The index of `Output` among the parts of `Future`.
-const OUTPUT: u32 = 1;
-
-/// A future's impls that have members: of `Future`, and then of `Drop` unless it is linear.
-pub(crate) fn impls_of<'a>(future: DataRef<'a>) -> Vec<TraitImplRef<'a>> {
-    let (items, mut impls) = (future.item().items(), Vec::new());
-    for name in ["impl-Future", "impl-Drop"] {
-        if let Some(item) = items.get().find_child(future.id(), name) {
-            impls.extend(find_impl(items, item.id()));
-        }
-    }
-    impls
-}
-
-/// An `async fn` and its future's methods are all summarized from its source. This gives each its share.
-pub(crate) fn share_of(header: FunctionRef<'_>, mut written: Summary) -> Summary {
-    let function = header.item().get();
-    if header.get().is_async() {
-        written.may_be_total = true;
-        written.has_ensures = true;
-        written.ensures_fields.clear();
-    } else if opaque_type_of(header.item()).is_some() {
-        if function.name() == "finish" {
-            written.may_be_total = true;
-            written.is_marked_total = true;
-        }
-        written.never_panics = written.never_panics || written.is_marked_total;
-        written.has_requires = false;
-        written.has_ensures = false;
-        written.ghosts.clear();
-        written.requires_fields.clear();
-        written.ensures_fields.clear();
-    }
-    written
-}
-
-/// An `async fn`'s body runs in its future's `poll`, so that says what the body promises.
-pub(crate) fn poll_summary<'a>(
-    summaries: &'a Summaries,
-    function: ItemRef<'_>,
-) -> Option<&'a Summary> {
-    let KindRef::Function(it) = function.kind() else {
-        return None;
-    };
-    summaries.find(it.future()?.polls.implementation.id().child("poll"))
-}
-
-/// Whether it is a supertrait of one of these, and another has its name.
-fn yields_name(of: TraitRef<'_>, all: &[TraitRef<'_>]) -> bool {
-    let (mut has_namesake, mut is_a_supertrait) = (false, false);
-    for other in all {
-        if other.id() != of.id() && other.item().name() == of.item().name() {
-            has_namesake = true;
-        }
-        for part in other.parts() {
-            if let PartRef::Witness(bound) = part
-                && matches!(bound.subject.head(), Head::Parameter(0))
-                && bound.of.id() == of.id()
-            {
-                is_a_supertrait = true;
-            }
-        }
-    }
-    has_namesake && is_a_supertrait
-}
 
 impl<'w, 'a> Function<'w, 'a> {
-    /// An `ensures` calls the members of a returned `impl Trait` `result-Trait`.
-    pub(crate) fn result_members(&mut self, keyword: &str) -> Result<Named, Error> {
-        let (own, mut names) = (self.terms.scope.own(), Named::new());
-        if keyword != "ensures" {
-            return Ok(names);
-        }
-
-        let (mut returned, mut traits) = (Vec::new(), Vec::new());
-        for real in self.header.returned_witnesses() {
-            let witness = self.terms.scope.evaluate(real, &own)?;
-            let (of, _) = self.terms.scope.bound_of(&witness)?;
-            returned.push((of, witness));
-            traits.push(of);
-        }
-
-        for (of, witness) in &returned {
-            let name = format!("result-{}", of.item().name());
-            if !of.get().is_marker() && self.ensures_mention(&name) && !yields_name(*of, &traits) {
-                names.push(&name, self.terms.members(witness)?);
-            }
-        }
-        Ok(names)
-    }
-
-    fn ensures_mention(&self, name: &str) -> bool {
-        plain_clauses(self.written.syntax, "ensures")
-            .iter()
-            .any(|clause| clause.text().as_str().contains(name))
-    }
-
-    /// Defines `f-clauses`, and the call's `ensures`, `total_if` and `allows`.
-    pub(crate) fn define_promises(
+    /// `f-total_if T .. this-call x ..`. Each impl gives its own for a trait's method.
+    pub(super) fn define_guarantee(
         &mut self,
         stated: &mut Stated,
-        returned: &FutureRef<'a>,
-    ) -> Result<(), Error> {
-        let (written, future, drop) = (self.written, returned.polls, returned.drops.clone());
-
-        if drop.is_none() && !plain_clauses(written.syntax, "canceled").is_empty() {
-            return Err(Error::CanceledLinearFuture);
+        keyword: &str,
+    ) -> Result<(), Error>
+        panics_only_if { AnttMayPanic }
+    {
+        let names_bounds = self.summary.names_bounds(keyword);
+        if names_bounds {
+            self.define_of_bounds(stated, keyword)?;
         }
-        self.define_async_clauses(stated, future)?;
-        self.define_async_ensures(stated, future, drop)?;
 
-        for (keyword, claim) in [("total_if", "Trivial"), ("panics_only_if", "Never")] {
-            let binders = self.terms.bind(Selection::Plain, 0)?;
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (first, mut names) = self.ghosts_of_guarantees(binders.len())?;
+
+        let this_call = binders.len().saturating_add(first.len());
+        let values = self.value_binders(first, false)?;
+        if names_bounds {
+            let cited = self.at_own_variables(&format!("bounds-{keyword}"), &binders, &values);
+            names.push(bounds_word(keyword), cited);
+        }
+        let is_written = !plain_clauses(self.written.syntax, keyword).is_empty();
+        let by_contents = self.by_contents(keyword, this_call)?;
+
+        let body = match self.guarantee_of_trait(keyword)? {
+            Some(given) => given,
+            None if is_written => values.lambdas(
+                self.members_in_scope()?
+                    .into_lets(names.into_lets(all_of(self.written, keyword)?)),
+            ),
+            None if beside::says(self.summary, &format!("{keyword}-by-spec")) => self.part_of_spec(
+                keyword,
+            )?,
+            None if let Some(claim) = by_contents => values.lambdas(claim),
+            None => values.lambdas(
+                match closures::guarantee(
+                    self.written,
+                    &mut self.terms,
+                    self.header,
+                    keyword,
+                    this_call,
+                )? {
+                    Some(claim) => claim,
+                    None => self.default_guarantee(self.summary, keyword == "total_if", this_call)?,
+                },
+            ),
+        };
+
+        let written = self.written;
+        if !is_raised(written.summaries, self.header, keyword)? {
             written.define(
                 stated,
                 self.library,
                 keyword,
-                self.value_binders(binders, false)?,
-                Term::UniverseAboveLevel(0),
-                logic(claim),
+                binders,
+                values.into_pis(Term::UniverseAboveLevel(0)),
+                body,
             );
-        }
-        self.define_limit_by_panics(stated)
-    }
-
-    /// `f-clauses T .. x ..`. Its `this-call` is a poll or the drop.
-    fn define_async_clauses(
-        &mut self,
-        stated: &mut Stated,
-        future: TraitImplRef<'a>,
-    ) -> Result<(), Error> {
-        let written = self.written;
-        let generics = self.terms.bind(Selection::Plain, 0)?;
-        let binders = self.parameter_binders(generics, false)?;
-        let names = self.names_for_future(&binders)?;
-        let this_call = binders.len().saturating_add(names.len());
-
-        let mut clauses = Named::new()
-            .with(
-                "ensures",
-                Term::lambda(
-                    "result",
-                    raised(written, &plain_clauses(written.syntax, "ensures"))?,
-                ),
-            )
-            .with(
-                "canceled",
-                raised(written, &plain_clauses(written.syntax, "canceled"))?,
-            );
-
-        let poll = written
-            .summaries
-            .required(future.implementation.id().child("poll"))?;
-        for keyword in ["total_if", "panics_only_if"] {
-            let is_written = !plain_clauses(written.syntax, keyword).is_empty();
-            let claim = if is_written {
-                raised(written, &plain_clauses(written.syntax, keyword))?
-            } else {
-                self.default_guarantee(poll, keyword == "total_if", this_call)?
-            };
-
-            let (field, claim) = if keyword == "total_if" {
-                (keyword, claim)
-            } else if is_written || poll.never_panics {
-                ("allows", logic("panics_only_if").apply(claim))
-            } else {
-                ("allows", logic("any_effects"))
-            };
-            clauses.push(field, Term::lambda("this-call", claim));
+            return Ok(());
         }
 
-        let ty = promises("AsyncClauses").apply(self.output_type(future)?);
         written.define(
             stated,
             self.library,
-            "clauses",
+            &format!("{keyword}-as-written"),
             binders,
-            ty,
-            names.into_lets(clauses.into_record()),
+            values.into_pis(Term::UniverseOfBody),
+            body,
         );
-        self.define_lone_ensures(stated, future)
+        let (binders, values) = self.guarantee_binders()?;
+        self.define_raised(stated, keyword, binders, values);
+        Ok(())
     }
 
-    /// What a clause about the future sees beside these binders. A block's last is its captures.
-    fn names_for_future(&mut self, binders: &Named) -> Result<Named, Error> {
-        let last = binders.len().saturating_sub(1);
-        let captures = crate::closures::names_in_block(self.written, &self.terms, last)?;
-        Ok(self.members_in_scope()?.then(captures))
+    /// `f-bounds-total_if` or `f-bounds-panics_only_if`, which is what a mark would give that guarantee.
+    fn define_of_bounds(&mut self, stated: &mut Stated, keyword: &str) -> Result<(), Error> {
+        let (binders, values) = self.guarantee_binders()?;
+        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
+        let this_call = binders.len().saturating_add(first.len());
+
+        let body = values.lambdas(self.guarantee_of_bounds(keyword == "total_if", this_call)?);
+        let ty = values.into_pis(Term::UniverseAboveLevel(0));
+        let part = format!("bounds-{keyword}");
+        self.written
+            .define(stated, self.library, &part, binders, ty, body);
+        Ok(())
     }
 
-    /// `f-awaited T .. x .. result`, by which a caller's goals give a lone clause its name.
-    fn define_lone_ensures(
-        &mut self,
-        stated: &mut Stated,
-        future: TraitImplRef<'a>,
-    ) -> Result<(), Error> {
-        let written = self.written;
-        let clauses = plain_clauses(written.syntax, "ensures");
-        let [only] = clauses.as_slice() else {
+    /// Three lemmas, which split a markable method's guarantees into its member's and its own
+    /// bounds'.
+    pub(super) fn define_by_bounds(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        let Role::TraitMethod(_, witness) = self.role.clone() else {
             return Ok(());
         };
-        if only.name().is_some() {
+        for (lemma, claim, keyword) in [
+            ("ends_with_own", "EndsWithOwn", "total_if"),
+            ("panics_with_own", "PanicsWithOwn", "allows"),
+            ("does_with_own", "DoesWithOwn", "allows"),
+        ] {
+            let (ty, body) = (
+                self.at_own_bounds(claim, &witness, keyword)?,
+                self.at_own_bounds(lemma, &witness, keyword)?,
+            );
+            let binders = self.terms.bind(Selection::Plain, 0)?;
+            self.written
+                .define(stated, self.library, lemma, binders, ty, body);
+        }
+        Ok(())
+    }
+
+    fn at_own_bounds(
+        &mut self,
+        definition: &str,
+        witness: &crate::Value<'a>,
+        keyword: &str,
+    ) -> Result<Term, Error> {
+        let (member, claims) = self.terms.member_and_claims(witness, keyword)?;
+        let stated = logic(definition)
+            .apply(member)
+            .apply(Term::lambda("this-call", claims));
+        if keyword == "total_if" {
+            return Ok(stated);
+        }
+        let does = self.terms.effects_of_own_bounds(witness)?;
+        Ok(stated.apply(Term::lambda("this-call", does)))
+    }
+
+    /// A member, or whatever else the trait decides.
+    fn guarantee_of_trait(&mut self, keyword: &str) -> Result<Option<Term>, Error> {
+        Ok(Some(match &self.role.clone() {
+            Role::TraitMethod(_, witness)
+                if crate::is_counted(self.written.summaries, self.header) => {
+                let head = if keyword == "total_if" {
+                    "EndsWith"
+                } else {
+                    "effects_with"
+                };
+                let (member, claims) = self.terms.member_and_claims(witness, keyword)?;
+                let this_call = Term::Variable(base::Name::new("this-call"));
+                let mut claim = logic(head).apply(member).apply(this_call).apply(claims);
+                if keyword != "total_if" {
+                    claim = claim.apply(self.terms.effects_of_own_bounds(witness)?);
+                }
+                for _ in 0..crate::callable::parameter_count(self.header) {
+                    claim = Term::lambda("_", claim);
+                }
+                Term::lambda("this-call", claim)
+            }
+            Role::TraitMethod(..) if self.header.is_supplied() => {
+                let is_ending = keyword == "total_if";
+                constantly(
+                    self.header,
+                    if is_ending { "Trivial" } else { "no_effects" },
+                )
+            }
+            Role::TraitMethod(..) if is_generic_method(self.header) => no_guarantee(
+                self.header,
+                keyword,
+            ),
+            Role::TraitMethod(_, witness) => Term::project(
+                self.terms.members(&witness)?,
+                &format!("{}-{keyword}", self.written.item.name()),
+            ),
+            Role::ImplMethod(method, witness)
+                if self.is_hidden_method() || self.has_traits_spec()? || method.is_supplied() =>
+                self.inherit(*method, &witness, keyword)?,
+            _ => return Ok(None),
+        }))
+    }
+
+    /// `f-allows` and `f-panics_only_if`, which take what `f-total_if` does. A plain clause or a mark limits
+    /// only panics.
+    pub(super) fn define_limit(&mut self, stated: &mut Stated) -> Result<(), Error>
+        panics_only_if { AnttMayPanic }
+    {
+        if let Some(text) = limit_of(self.written.syntax) {
+            self.define_written_limit(stated, text)?;
+        }
+        let has_both = self.limits_panics_apart();
+        if has_both {
+            self.define_guarantee(stated, "panics_only_if")?;
+        }
+        if let Some(given) = self.given_limit()? {
+            let (binders, values) = self.guarantee_binders()?;
+            let ty = values.into_pis(logic("Effects"));
+            self.written
+                .define(stated, self.library, "allows", binders, ty, given);
+            if has_both {
+                return Ok(());
+            }
+            return self.define_panics_by_limit(stated);
+        }
+
+        self.define_guarantee(stated, "panics_only_if")?;
+        let summary = self.summary;
+        if summary.never_panics
+            || beside::says(summary, beside::PANICS)
+            || crate::allowance_of(summary).restricts()
+            || is_raised(self.written.summaries, self.header, "panics_only_if")?
+        {
+            return self.define_limit_by_panics(stated);
+        }
+
+        let (binders, values) = self.guarantee_binders()?;
+        let body = values.lambdas(logic("any_effects"));
+        let ty = values.into_pis(logic("Effects"));
+        self.written
+            .define(stated, self.library, "allows", binders, ty, body);
+        Ok(())
+    }
+
+    /// The limit that its trait gives it, a spec beside its clauses, its closure's spec, or the function that its
+    /// closure is the path of.
+    fn given_limit(&mut self) -> Result<Option<Term>, Error>
+        panics_only_if { AnttMayPanic }
+    {
+        let (written, summary) = (self.written, self.summary);
+        if limit_of(written.syntax).is_some() {
+            return Ok(Some(self.narrowed_limit()?));
+        }
+        if summary.has_limit && spec_beside(written.syntax).is_some() {
+            return Ok(Some(self.part_of_spec("allows")?));
+        }
+        if written.closure.is_none() || !summary.has_limit {
+            return self.guarantee_of_trait("allows");
+        }
+
+        let (binders, values) = self.guarantee_binders()?;
+        let limit = closures::guarantee(
+            written,
+            &mut self.terms,
+            self.header,
+            "allows",
+            binders.len(),
+        )?
+        .ok_or(Error::MisplacedSpec)?;
+        Ok(Some(values.lambdas(limit)))
+    }
+
+    /// antt checks that the spec is `λ run. limited_to allows this-clauses run` at this `allows`.
+    fn define_written_limit(
+        &mut self,
+        stated: &mut Stated,
+        text: syntax::Term<'_>,
+    ) -> Result<(), Error> {
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (ghosts, names) = self.ghosts_of_guarantees(binders.len())?;
+
+        let mut text = self.written.snippet(text);
+        for name in ["this-clauses", "limited_to", "_", "_", "_"] {
+            text = Term::lambda(name, text);
+        }
+        let limit = if is_main(self.written.item.get()) {
+            self.define_limit_of_main(stated, text)
+        } else {
+            logic("limit_in")
+                .apply(self.type_of_limit()?)
+                .apply(text)
+                .apply(logic("refl"))
+        };
+        let body = ghosts.lambdas(self.members_in_scope()?.into_lets(names.into_lets(limit)));
+
+        let ty = ghosts.into_pis(self.type_of_limit()?);
+        self.written.define(stated, self.library, "allows-as-written", binders, ty, body);
+        Ok(())
+    }
+
+    /// Defines `main-limit`, which is in `Type 0` as a program's claim is, and returns it as a function's limit.
+    fn define_limit_of_main(&self, stated: &mut Stated, text: Term) -> Term {
+        let limit = logic("limit_of_main").apply(text).apply(logic("refl"));
+        let ty = logic("SmallEffects");
+        self.written
+            .define(stated, self.library, "limit", Named::new(), ty, limit);
+
+        let own = self.library.cite(self.written.item, "limit");
+        Term::lambda("_", logic("raised_effects").apply(own))
+    }
+
+    /// Whether it has a `panics_only_if` beside its limit.
+    fn limits_panics_apart(&self) -> bool {
+        let written = self.written.syntax;
+        limit_of(written).is_some() && !plain_clauses(written, "panics_only_if").is_empty()
+    }
+
+    /// It does only what its written limit allows, and so does its `panics_only_if` or its crate's mark.
+    fn narrowed_limit(&mut self) -> Result<Term, Error> {
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
+        let this_call = binders.len().saturating_add(first.len());
+        let values = self.value_binders(first, false)?;
+
+        let summary = self.summary;
+        let others = if self.limits_panics_apart() {
+            let condition = self.at_own_variables("panics_only_if", &binders, &values);
+            self.panicking_if(condition, this_call)?
+        } else if summary.never_panics {
+            let condition = self.guarantee_of_bounds(false, this_call)?;
+            self.panicking_if(condition, this_call)?
+        } else if crate::allowance_of(summary).restricts() {
+            self.panicking_if(logic("Trivial"), this_call)?
+        } else {
+            logic("any_effects")
+        };
+        let own = self.at_own_variables("allows-as-written", &binders, &values);
+        Ok(values.lambdas(logic("in_both").apply(own).apply(others)))
+    }
+
+    /// It panics only on this condition. With an allowance, it otherwise does only that and what its bounds do.
+    fn panicking_if(&mut self, condition: Term, this_call: usize) -> Result<Term, Error> {
+        if !crate::allowance_of(self.summary).restricts() {
+            return Ok(logic("panics_only_if").apply(condition));
+        }
+        let bounds = logic("any_among").apply(self.of_each_bound("MayDo", this_call)?);
+        Ok(
+            logic("keeping_to")
+                .apply(super::allowances::allowance_term(self.summary))
+                .apply(bounds)
+                .apply(condition),
+        )
+    }
+
+    pub(super) fn type_of_limit(&mut self) -> Result<Term, Error> {
+        Ok(
+            self.value_binders(Named::new(), false)?
+                .into_pis(logic("Effects")),
+        )
+    }
+
+    pub(super) fn define_limit_by_panics(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        let (binders, values) = self.guarantee_binders()?;
+        let condition = self.at_own_variables("panics_only_if", &binders, &values);
+
+        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
+        let this_call = binders.len().saturating_add(first.len());
+        let body = values.lambdas(self.panicking_if(condition, this_call)?);
+        let ty = values.into_pis(logic("Effects"));
+        self.written
+            .define(stated, self.library, "allows", binders, ty, body);
+        Ok(())
+    }
+
+    pub(super) fn define_panics_by_limit(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        let (binders, values) = self.guarantee_binders()?;
+        let limit = self.at_own_variables("allows", &binders, &values);
+
+        let body = values.lambdas(limit.apply(logic("panic")));
+        let ty = values.into_pis(Term::UniverseAboveLevel(0));
+        self.written
+            .define(stated, self.library, "panics_only_if", binders, ty, body);
+        Ok(())
+    }
+
+    /// Those of the slots, and then of any ghosts and the values.
+    fn guarantee_binders(&mut self) -> Result<(Named, Named), Error> {
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
+        Ok((binders, self.value_binders(first, false)?))
+    }
+
+    pub(super) fn at_own_variables(&self, part: &str, binders: &Named, values: &Named) -> Term {
+        let mut term = self.library.cite(self.written.item, part);
+        for variable in 0..binders.len().saturating_add(values.len()) {
+            term = term.apply(Term::Local(variable));
+        }
+        term
+    }
+
+    /// For a default body with a mark or an allowance. Its method's own guarantees are each impl's.
+    pub(super) fn define_guarantees_of_body(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        if crate::unassumed_methods(self.header, self.summary).is_empty() {
             return Ok(());
         }
 
-        let generics = self.terms.bind(Selection::Plain, 0)?;
-        let binders = self.parameter_binders(generics, false)?;
-        let names = self.names_for_future(&binders)?;
-        let result = Named::new().with("result", self.output_type(future)?);
-        let body = result.lambdas(names.into_lets(written.snippet(only.text())));
+        for keyword in ["total_if", "panics_only_if", "allows"] {
+            let (binders, values) = self.guarantee_binders()?;
+            let mut claim = self.default_guarantee(
+                self.summary,
+                keyword == "total_if",
+                binders.len(),
+            )?;
+            let mut sort = Term::UniverseAboveLevel(0);
+            if keyword == "allows" {
+                claim = self.panicking_if(claim, binders.len())?;
+                sort = logic("Effects");
+            }
+
+            let (part, body) = (
+                format!("{keyword}{}", crate::BY_DEFAULT),
+                values.lambdas(claim),
+            );
+            self.written.define(
+                stated,
+                self.library,
+                &part,
+                binders,
+                values.into_pis(sort),
+                body,
+            );
+        }
+        Ok(())
+    }
+
+    /// `spec defaults { proof }` shows that the written guarantees give all that `#[total]` would, so that
+    /// a caller who needs no more has nothing to prove. `f-defaults` takes what `f-total_if` does. A limit
+    /// alone needs no proof.
+    pub(super) fn define_defaults(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        let (written, summary) = (self.written, self.summary);
+        if !summary.keeps_defaults {
+            return Ok(());
+        }
+
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (first, names) = self.ghosts_of_guarantees(binders.len())?;
+        let this_call = binders.len().saturating_add(first.len());
+        let values = self.value_binders(first, false)?;
+
+        let mut law = logic("KeepsDefaults");
+        for keyword in ["total_if", "panics_only_if"] {
+            let part = if is_raised(written.summaries, self.header, keyword)? {
+                format!("{keyword}-as-written")
+            } else {
+                String::from(keyword)
+            };
+            let mut own = self.library.cite(written.item, &part);
+            for variable in 0..binders.len().saturating_add(values.len()) {
+                own = own.apply(Term::Local(variable));
+            }
+            law = law
+                .apply(self.guarantee_of_bounds(keyword == "total_if", this_call)?)
+                .apply(own);
+        }
+
+        let proof = match named_clause(written.syntax, "spec", "defaults") {
+            Some(proof) => names.into_lets(written.snippet(proof)),
+            None => self
+                .by_contents("defaults", this_call)?
+                .unwrap_or(logic("limit_keeps_defaults")),
+        };
+        let body = values.lambdas(proof);
         written.define(
             stated,
             self.library,
-            "awaited",
+            "defaults",
             binders,
-            result.into_pis(Term::UniverseOfBody),
+            values.into_pis(law),
             body,
         );
         Ok(())
     }
 
-    /// `Promises`, and `Cancels` too if the future has a drop.
-    fn define_async_ensures(
+    pub(super) fn ghosts_of_guarantees(
         &mut self,
-        stated: &mut Stated,
-        future: TraitImplRef<'a>,
-        drop: Option<TraitImplRef<'a>>,
-    ) -> Result<(), Error> {
-        let before = self
-            .terms
-            .bind(Selection::Plain, 0)?
-            .with("these-ghosts", logic("Trivial"))
-            .with("this-call", logic("ThisCall"));
-        let first = before.len();
-        let binders = self.parameter_binders(before, true)?;
-        let last = binders.len().saturating_sub(1);
-
-        let ready = self.poll_variant(future, "make-Ready")?;
-        let mut claims = Named::new().with(
-            "promises",
-            self.about_clauses("Promises", future, first, last)?
-                .apply(ready)
-                .apply(Term::Local(last)),
-        );
-        if let Some(drop) = drop {
-            let members = self.members_of(drop, &DROP_MEMBERS)?;
-            claims.push(
-                "cancels",
-                self.about_clauses("Cancels", future, first, last)?
-                    .apply(members)
-                    .apply(Term::Local(last)),
-            );
+        variable: usize,
+    ) -> Result<(Named, Named), Error> {
+        if guarantees_see_ghosts(self.written.summaries, self.header)? {
+            return self.ghost_parameters(variable);
         }
-
-        let claim = Term::RecordType(Box::new(claims.into_fields()));
-        self.written.define(
-            stated,
-            self.library,
-            "ensures",
-            binders,
-            Term::UniverseAboveLevel(0),
-            claim,
-        );
-        Ok(())
+        Ok((Named::new(), Named::new()))
     }
 
-    /// `head Pending members clauses`, where the parameters are the variables `first..end`.
-    fn about_clauses(
+    /// A total function keeps what its bounds' methods keep at all their arguments. Any other may run
+    /// forever or panic.
+    pub(super) fn default_guarantee(
         &mut self,
-        head: &str,
-        future: TraitImplRef<'a>,
-        first: usize,
-        end: usize,
+        summary: &Summary,
+        is_termination: bool,
+        this_call: usize,
     ) -> Result<Term, Error> {
-        let mut clauses = self.terms.cite(
-            self.library,
-            self.written.item,
-            "clauses",
-            &self.terms.scope.own(),
-            Selection::Plain,
-        )?;
-        for parameter in first..end {
-            clauses = clauses.apply(Term::Local(parameter));
+        if !(if is_termination {
+            summary.is_marked_total
+        } else {
+            summary.never_panics
+        }) {
+            return Ok(logic(if is_termination { "Never" } else { "Trivial" }));
         }
-        Ok(
-            promises(head)
-                .apply(self.poll_variant(future, "make-Pending")?)
-                .apply(self.members_of(future, &FUTURE_MEMBERS)?)
-                .apply(clauses),
-        )
+        self.guarantee_of_bounds(is_termination, this_call)
     }
 
-    /// A record of some of an impl's members.
-    fn members_of(
+    pub(super) fn guarantee_of_bounds(
         &mut self,
-        implementation: TraitImplRef<'a>,
-        names: &[&str],
+        is_termination: bool,
+        this_call: usize,
     ) -> Result<Term, Error> {
-        let witness = self.own_witness(implementation);
-        let mut members = Named::new();
-        for name in names {
-            members.push(*name, Term::project(self.terms.members(&witness)?, *name));
+        let (join, part) = if is_termination {
+            ("AllOf", "AlwaysEnds")
+        } else {
+            ("AnyOf", "MayPanic")
+        };
+        Ok(logic(join).apply(self.of_each_bound(part, this_call)?))
+    }
+
+    fn of_each_bound(&mut self, part: &str, this_call: usize) -> Result<Term, Error> {
+        let mut each = Vec::new();
+        for witness in self.terms.callable_bounds() {
+            if !self.terms.is_marker(&witness)? {
+                let name = summary_name(part, &self.terms.unassumed_of(&witness));
+                let claim = self.terms.cite_trait(&witness, &name)?;
+                each.push(
+                    claim
+                        .apply(self.terms.members(&witness)?)
+                        .apply(Term::Local(this_call)),
+                );
+            }
         }
-        Ok(members.into_record())
+        Ok(list(each))
     }
-
-    fn poll_variant(&mut self, future: TraitImplRef<'a>, maker: &str) -> Result<Term, Error> {
-        let poll = self.terms.scope.lang_item(LangItem::Poll)?;
-        Ok(
-            Library::Contracts
-                .cite(poll, maker)
-                .apply(self.output_type(future)?),
-        )
-    }
-
-    fn output_type(&mut self, future: TraitImplRef<'a>) -> Result<Term, Error> {
-        let witness = self.own_witness(future);
-        let output = self.terms.scope.part(&witness, OUTPUT)?;
-        self.terms.value_type(&output)
-    }
-
-    /// A future's impls have its function's generics.
-    fn own_witness(&mut self, implementation: TraitImplRef<'a>) -> Value<'a> {
-        let own = self.terms.scope.own();
-        self.terms.scope.witness_of(implementation, own)
-    }
-}
-
-fn promises(name: &str) -> Term {
-    Term::global(&ItemPath::root("RattleDescriptions").child("Futures"), name)
 }

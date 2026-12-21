@@ -2,66 +2,80 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod LoadWidth {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Suits {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.ids.types as ids-types
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.wide_run.specs.Steps use loaded, loads, sized
+from Rattle.wide_run.specs.Steps use adds, compares, loaded, loads, swaps
 use Rattle.x64_layout.crate.needs {𝓁} as goal
-from Rattle.x64_layout.specs.Lemmas.Stepping use loading, row_at
+from Rattle.x64_layout.specs.Lemmas.Stepping use stepping, stepping_at
 from RattleLemmas.Tests use Passes
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, subst, sym
 
--- `steps::load_width` meets its contract.
+-- `steps::suits` meets its contract.
 
-pub steps-load_width-returns : goal.steps-load_width-returns-goal
-steps-load_width-returns known = elim known.match-step.branch [
-  | inl way ↦
-      let same_0 = sym (
-        bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
-          (record {
-            params = record { first = 0; len = 0 };
-            results = record { first = 0; len = 0 };
-            in_line = bridge.no;
-            step = ids-types.None;
-          })
-          known.element-sigs-of.is) in
-      let found =
-        ((simp (same_0, way.value-is) at
-            (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
-          (subst Passes (sym known.if-not-suits.is) tt) in
-      bridge.but known.element-sigs-of.value (
-        simp (same_0, way.value-is)
-          (loading known.args.sigs.now known.args.callee loaded Width.W64 found
-              ((simp (same_0, way.value-is) at
-                (bridge.beside known.element-sigs-of.value way.in-Load.is)).0)
-              refl refl,
+pub steps-suits-returns : goal.steps-suits-returns-goal
+steps-suits-returns known = elim known.match-step.branch [
+  | inl w1 ↦ grind_qf
+  | inr (inl w1) ↦ elim w1.after-if-are.branch [
+    | inl way_2 ↦ bridge.but (w1.value-is 0) (
+        simp (w1.value-is, way_2.value-is)
+          (λ t.
+              let params = w1.are.ensures.value (subst Passes (sym way_2.if-are.is) tt) in
+              let results =
+                way_2.are-then-are.ensures.value (subst Passes (sym way_2.if-are-then-are.is) tt) in
+              elim w1.in-Load.is [
+                | inl way ↦
+                    let e = way.is in
+                    stepping known.args.sigs.now known.args.sig loaded e refl tt params results
+                | inr way ↦
+                    let w = way.w in
+                    let e = way.is in
+                    stepping_at known.args.sigs.now known.args.sig w loads e refl tt params results
+              ],
             refl))
-  | inr (inl way) ↦
-      let same_0 = sym (
-        bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
-          (record {
-            params = record { first = 0; len = 0 };
-            results = record { first = 0; len = 0 };
-            in_line = bridge.no;
-            step = ids-types.None;
-          })
-          known.element-sigs-of.is) in
-      let found =
-        ((simp (same_0, way.value-is) at
-            (bridge.beside known.element-sigs-of.value known.suits.ensures.value)).0)
-          (subst Passes (sym known.if-not-suits.is) tt) in
-      let w = way.in-LoadAt.w in
-      bridge.but known.element-sigs-of.value (
-        simp (same_0, way.value-is)
-          (loading known.args.sigs.now known.args.callee (sized (width w) loads) w found
-              ((simp (same_0, way.value-is) at
-                (bridge.beside known.element-sigs-of.value way.in-LoadAt.is)).0)
-              refl (row_at w loads),
+    | inr way_2 ↦ elim way_2.not-then-are.branch [ inl way_3 ↦ grind_qf | inr way_3 ↦ grind_qf ]
+  ]
+  | inr (inr (inl w1)) ↦ elim w1.after-if-are-in-CompareSwapAt.branch [
+    | inl way_2 ↦ bridge.but (w1.value-is 0) (
+        simp (w1.value-is, way_2.value-is)
+          (λ t.
+              let params =
+                w1.are-in-CompareSwapAt.ensures.value
+                  let said = subst Passes (sym way_2.if-are-then-are-2.is) tt in grind_qf in
+              stepping_at known.args.sigs.now known.args.sig w1.in-CompareSwapAt.w compares
+                w1.in-CompareSwapAt.is refl tt params
+                (way_2.are-then-are-2.ensures.value let said = t in grind_qf),
             refl))
-  | inr (inr way) ↦ grind_qf
+    | inr way_2 ↦ elim way_2.not-then-are-in-CompareSwapAt.branch [
+      | inl way_3 ↦ grind_qf
+      | inr way_3 ↦ grind_qf
+    ]
+  ]
+  | inr (inr (inr w1)) ↦ elim w1.after-if-are-in-AddAt.branch [
+    | inl way_2 ↦ bridge.but (w1.value-is 0) (
+        simp (w1.value-is, way_2.value-is)
+          (λ t.
+              let params =
+                w1.are-in-AddAt.ensures.value (subst Passes (sym way_2.if-are-in-AddAt.is) tt) in
+              let results =
+                way_2.are-then-are-3.ensures.value
+                  (subst Passes (sym way_2.if-are-then-are-3.is) tt) in
+              elim w1.in-AddAt.is [
+                | inl way ↦
+                    let w = way.w in
+                    let e = way.is in
+                    stepping_at known.args.sigs.now known.args.sig w adds e refl tt params results
+                | inr way ↦
+                    let w = way.w in
+                    let e = way.is in
+                    stepping_at known.args.sigs.now known.args.sig w swaps e refl tt params results
+              ],
+            refl))
+    | inr way_2 ↦ elim way_2.not-then-are-in-AddAt.branch [
+      | inl way_3 ↦ grind_qf
+      | inr way_3 ↦ grind_qf
+    ]
+  ]
 ]

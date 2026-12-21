@@ -1,79 +1,50 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! A const parameter that is narrower than a word has its own type's range.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
 
-fn get<const N: u32>() -> u32
-    ensures { result ≡ N }
-{
-    N
+from Rattle.scalars.crate.needs use
+    extent-needs, gap-needs, half-needs, is_failure-needs, mean-needs, next_index-needs,
+    predecessor-needs, ratio-needs, size-needs, twice_negated-needs
+from std.Path use refl
+
+pub mean {𝓁} : mean-needs {𝓁}
+mean = record {
+  cast-result = λ known. omega;
+  cast-result-2 = λ known. omega;
+  overflow_add-result = λ known. omega;
+  cast-result-3 = λ known. omega;
+  returns = λ _. refl;
 }
 
-pub fn passed() -> u32
-    ensures { result ≡ 4294967295 }
-{
-    get::<4_294_967_295>()
+pub next_index {𝓁} : next_index-needs {𝓁}
+next_index = record {
+  overflow_add-next = λ known. omega;
+  overflow_add-result = λ known. grind;
+  returns = λ known. grind;
 }
 
-pub fn passed_on<const N: u32>() -> u32
-    ensures { result ≡ N }
-{
-    get::<N>()
-}
+pub predecessor {𝓁} : predecessor-needs {𝓁}
+predecessor = record { overflow_sub-result = λ known. omega; returns = λ known. omega }
 
-pub fn in_a_closure<const N: u32>() -> u32 {
-    (|| get::<N>())()
-}
+pub size {𝓁} : size-needs {𝓁}
+size = record { returns = λ known. grind }
 
-pub async fn in_a_future<const N: u32>() -> u32 {
-    get::<N>()
-}
+pub half {𝓁} : half-needs {𝓁}
+half = record { overflow_div-result = λ known. grind }
 
-pub fn choose<const IS_FIRST: bool, const A: u8, const B: u16>() -> u16
-    ensures { result ≡ elim IS_FIRST [ true ↦ A | false ↦ B ] }
-{
-    if IS_FIRST { A as u16 } else { B }
-}
+pub ratio {𝓁} : ratio-needs {𝓁}
+ratio = record { nonzero_div-result = λ known. grind; overflow_div-result = λ known. grind }
 
-pub fn chosen() -> u16
-    ensures { result ≡ 255 }
-{
-    choose::<true, 255, 65_535>()
-}
+pub twice_negated {𝓁} : twice_negated-needs {𝓁}
+twice_negated = record { returns-then-not-n-ne0 = λ known. known.if-not-n-ne0.is; returns = λ _. refl }
 
-pub trait Modular {
-    ghost prime: { ℕ };
+pub gap {𝓁} : gap-needs {𝓁}
+gap = record { overflow_sub-result = λ known. grind_qf }
 
-    fn modulus(&self) -> u32
-        ensures { result ≡ prime };
+pub is_failure {𝓁} : is_failure-needs {𝓁}
+is_failure = record { returns = λ known. grind }
 
-    fn other<const Q: u8>(&self) -> u8
-        ensures { result ≡ Q };
-}
-
-#[derive(Clone, Copy)]
-pub struct Residue<const P: u32>(pub u32);
-
-impl<const P: u32> Modular for Residue<P> {
-    ghost prime = { P };
-
-    fn modulus(&self) -> u32 {
-        P
-    }
-
-    fn other<const Q: u8>(&self) -> u8 {
-        Q
-    }
-}
-
-fn through_a_bound<T: Modular>(it: &T) -> (u32, u8)
-    ensures { result ≡ (T-Modular.prime, 3) }
-{
-    (it.modulus(), it.other::<3>())
-}
-
-pub fn in_a_type(it: &Residue<7>) -> (u32, u8)
-    ensures { result ≡ (7, 3) }
-{
-    through_a_bound(it)
-}
+pub extent {𝓁} : extent-needs {𝓁}
+extent = record { returns = λ known it same. grind_qf }

@@ -1,1326 +1,700 @@
--- Copyright (c) 2022 Jireh Loreaux. All rights reserved.
+-- Copyright (c) 2026 Monica Omar. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jireh Loreaux, Jon Bannon
+-- Authors: Monica Omar
 -- Modified by Anthropic, 2026-12-13
 --
--- # Multiplier Algebra of a C⋆-algebra
+-- # Characterization of positive continuous linear functionals on C⋆-algebras
 --
--- Define the multiplier algebra of a C⋆-algebra as the algebra (over `𝕜`) of double centralizers,
--- which is written 𝓜(𝕜, A) in comments. A double centralizer is a pair of continuous linear maps
--- `L R : A →L⟨ 𝕜 ⟩ A` satisfying the intertwining condition `R x * y ≡ x * L y`.
---
--- There is a natural embedding A → 𝓜(𝕜, A) which sends `a : A` to the continuous linear maps
--- `L R : A →L⟨ 𝕜 ⟩ A` given by left and right multiplication by `a`.
---
--- The multiplier algebra corresponds to a non-commutative Stone–Čech compactification in the sense
--- that when the algebra `A` is commutative, it can be identified with `X →C₀ ℂ` for some locally
--- compact Hausdorff space `X`, and in that case `DoubleCentralizer 𝕜 A` can be identified with
--- `(β X) →ᶜ ℂ`.
---
--- ## Implementation notes
---
--- We make the hypotheses on `𝕜` as weak as possible so that, in particular, this construction works
--- for both `𝕜 ≡ ℝ` and `𝕜 ≡ ℂ`.
---
--- The reader familiar with C⋆-algebra theory may recognize that one only needs `L` and `R` to be
--- functions instead of continuous linear maps, at least when `A` is a C⋆-algebra.
---
--- We pull back the `NormedAlgebra` structure (and everything contained therein) through the ring
--- (even algebra) homomorphism `DoubleCentralizer.to_prod_mul_opposite_hom` from
--- `DoubleCentralizer 𝕜 A` to `(A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) ᵐᵒᵖ` which sends
--- `a : DoubleCentralizer 𝕜 A` to `(a.to_prod.0, MulOpposite.op a.to_prod.1)`. The star structure is
--- provided separately.
---
--- ## References
---
--- * https://en.wikipedia.org/wiki/Multiplier_algebra
+-- In this file we show that a continuous linear functional `f` on a non-unital C⋆-algebra is
+-- monotone if `f` tendsto `‖ f ‖` along any/some approximate unit. Therefore, when
+-- the algebra is unital, `f` is monotone if and only if `‖ f ‖ ≡ f 𝟙`.
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.Algebra.Defs.AlgebraLaws
-from mathlib.Algebra.Algebra.Prod use Prod-algebra
-use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
-use mathlib.Algebra.Group.Action.Defs.IsScalarTower
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-from mathlib.Algebra.Group.Action.Prod use
-    Prod-is_central_scalar, Prod-is_scalar_tower, Prod-smul_comm_class
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Hom.Defs.ZeroHom
-from mathlib.Algebra.Group.IsApply use
-    add_apply, mul_apply_eq-comp, one_apply_eq_self, smul_apply, sub_apply
-from mathlib.Algebra.Group.Opposite use MulOpposite-monoid
-from mathlib.Algebra.GroupWithZero.Action.Prod use Prod-smul_zero_class
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.Notation.Prod use Prod-has_one, Prod-has_smul
-from mathlib.Algebra.Ring.Opposite use MulOpposite-ring, MulOpposite-semiring
-from mathlib.Algebra.Ring.Prod use Prod-ring
-use mathlib.Algebra.Star.Basic.StarModule
-from mathlib.Algebra.Star.StarAlgHom use NonUnitalStarAlgHom-fun_like-coe, ◌→⋆ₙₐ⟨◌⟩◌
-from mathlib.Analysis.CStarAlgebra.Basic use
-    CStarRing, CStarRing-to_normed_star_group, NormedStarGroup, nnnorm-star, norm-star, starₗᵢ
+from mathlib.Algebra.Field.Basic use Field-to_grind_field, add_halves
+from mathlib.Algebra.Group.IsApply use zero_apply
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.Module.Defs use IsOrderedModule-to_pos_smul_mono, smul_nonneg
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_nonneg_iff_of_pos_left
+from mathlib.Algebra.Order.Star.Basic use
+    StarOrderedRing, StarOrderedRing-to_is_ordered_add_monoid, is_ordered_module,
+    star-mul_self_nonneg
+use mathlib.Algebra.Order.Star.Basic.Le
+from mathlib.Algebra.Order.Star.Real use Real-star_ordered_ring
+from mathlib.Algebra.Order.Sub.Defs use tsub-le_iff_right
+use mathlib.Algebra.Ring.CharZero.CharZero
+from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjoint
+from mathlib.Analysis.CStarAlgebra.ApproximateUnit use CStarAlgebra-ne_bot_approximate_unit
 use mathlib.Analysis.CStarAlgebra.Basic.CStarRing
 from mathlib.Analysis.CStarAlgebra.Classes use
-    CStarAlgebra, NonUnitalCStarAlgebra, NonUnitalCStarAlgebra-to_complete_space,
+    CStarAlgebra, CStarAlgebra-to_non_unital_cstar_algebra, CStarAlgebra-to_normed_ring,
+    CStarAlgebra-to_star_ring, CommCStarAlgebra-to_non_unital_comm_cstar_algebra,
+    CommCStarAlgebra-to_normed_comm_ring, Complex-comm_cstar_algebra, NonUnitalCStarAlgebra,
     NonUnitalCStarAlgebra-to_cstar_ring, NonUnitalCStarAlgebra-to_is_scalar_tower,
     NonUnitalCStarAlgebra-to_non_unital_normed_ring, NonUnitalCStarAlgebra-to_normed_space,
     NonUnitalCStarAlgebra-to_smul_comm_class, NonUnitalCStarAlgebra-to_star_module,
-    NonUnitalCStarAlgebra-to_star_ring
-from mathlib.Analysis.CStarAlgebra.Unitization use CStarRing-regular_normed_algebra
-from mathlib.Analysis.Normed.Group.Constructions use
-    MulOpposite-seminormed_add_comm_group, MulOpposite-seminormed_add_group,
-    Prod-seminormed_add_group, Prod-to_norm
-from mathlib.Analysis.Normed.MulAction use norm-smul-le
+    NonUnitalCStarAlgebra-to_star_ring, NonUnitalCommCStarAlgebra-to_non_unital_cstar_algebra
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Basic use
+    IsStarNormal-non_unital_isometric_continuous_functional_calculus
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Instances use
+    IsSelfAdjoint-non_unital_continuous_functional_calculus
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Isometric use
+    NonUnitalIsometricContinuousFunctionalCalculus-to_non_unital_continuous_functional_calculus
+use mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap
+from mathlib.Analysis.Complex.Basic use
+    Complex-continuous_star, Complex-densely_normed_field, Complex-normed_field, Complex-rc_like,
+    Complex-t2_space, NormedSpace-complex_to_real
+from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
+from mathlib.Analysis.Complex.Order use Complex-partial_order
+from mathlib.Analysis.Normed.MulAction use norm-smul
 from mathlib.Analysis.Normed.Operator.Basic use
-    ContinuousLinearMap-to_normed_space, ContinuousLinearMap-to_seminormed_add_comm_group
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
-from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_ring
-use mathlib.Analysis.Normed.Ring.Basic.NormedRing
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Base.Steps use in_all₂
+    ContinuousLinearMap-has_op_norm, ContinuousLinearMap-to_seminormed_add_comm_group
+from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
+from mathlib.Analysis.Normed.Ring.Lemmas use
+    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.PosPart.Basic use
+    Cfc-self_adjoint_decompose
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subtype
-from mathlib.Core.Data.Zero use npow_rec
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.GroupTheory.GroupAction.Ring use
-    NonUnitalNonAssocRing-int_is_scalar_tower, NonUnitalNonAssocSemiring-nat_is_scalar_tower,
-    NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, complex_numbers, linear_ordered_monoids, orders, semirings, topological_spaces
-use mathlib.Logic.Function.Basic.Involutive
-from mathlib.Order.Bounds.Basic use mem-upper_bounds
+from mathlib.Basic.Real.Star use Real-star_ring
+from mathlib.Core.Grind.Ring.Basic use
+    Grind-CommRing-to_ring, Grind-Ring-to_semiring, Grind-Semiring-to_mul
+from mathlib.Core.Grind.Ring.Field use
+    Grind-Field-to_comm_ring, Grind-Field-to_div, Grind-Field-to_inv
+from mathlib.LinearAlgebra.Complex.Module use
+    IsScalarTower-complex_to_real, SMulCommClass-complex_to_real, StarModule-complex_to_real
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.Map use Filter-pure_ne_bot
+use mathlib.Order.Hom.Basic.OrderHomClass
+use mathlib.Order.Interval.Set.Defs.Set
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommGroup-to_int_module,
-    AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddGroup-int_smul_comm_class,
-    AddGroup-int_smul_comm_class', AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_int_cast, AddMonoid-nat_smul_comm_class, AddMonoid-nat_smul_comm_class',
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
-    AddZero-to_add, AddZero-to_zero, Algebra, Algebra-id, Algebra-to_smul, CommMonoid-to_monoid,
-    CommRing-to_comm_monoid, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    DistribMulAction, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Int-monoid, Int-semiring, InvolutiveStar-to_star,
-    IsCentralScalar, IsOrderedMonoid-to_mul_right_mono, IsOrderedRing-to_mul_pos_mono,
-    IsScalarTower, IsScalarTower-op_left, LinearMap-fun_like-coe, Module, Monoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-fun_like-coe,
-    MonoidHomClass-to_one_hom_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulOne-to_mul, MulOne-to_one, MulOpposite, MulOpposite-coded, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-comm_semiring, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddGroup-to_ordered_sub, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_one, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, CommMagma-to_mul,
+    CommMonoid-to_monoid, CommRing-to_non_unital_comm_ring, CommSemigroup-to_comm_magma,
+    CommSemiring-to_semiring, Distrib-left_distrib_class, Distrib-right_distrib_class,
+    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
+    GroupWithZero-to_monoid_with_zero, HasDistribNeg-to_involutive_neg, Int-has_nat_cast,
+    InvOneClass-to_inv, InvolutiveNeg-to_neg, InvolutiveStar-to_star,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono, IsScalarTower-left,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearMap-IsScalarTower-compatible_smul,
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_npow, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHom-fun_like-coe, MulOne-to_mul,
+    MulOneClass-to_mul_one, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalNonAssocCommSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocRing-to_has_distrib_neg,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
     NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
     NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalRing-to_non_unital_non_assoc_ring,
-    NonUnitalRing-to_non_unital_semiring, NonUnitalRingHomClass-to_mul_hom_class, Ring,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_add_monoid_hom_class, RingHomClass-to_monoid_hom_class,
-    RingHomClass-to_non_unital_ring_hom_class, RingHomCompTriple-ids, RingHomInvPair-star_ring_end,
-    RingHomInvPair-triples₂, SMulCommClass, SMulCommClass-op_left, SMulCommClass-op_right,
-    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemigroupWithZero-to_semigroup, SemilinearMapClass-to_mul_action_semi_hom_class, Semiring,
-    Semiring-to_monoid_with_zero, Star, StarAddMonoid, StarAddMonoid-to_involutive_star, StarModule,
-    StarRing, StarRing-to_star_add_monoid, StarRing-to_star_mul, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionMonoid-to_sub_neg_zero_monoid, ZSMul-to_smul, add-mul, algebra_map, conj, map-add,
-    map-mul, map-one, map-zero, mul-add, mul-le-mul', mul-le-mul_left, mul-neg, mul-one,
-    mul-smul_comm, mul-sub, mul-zero, mul_assoc, mul_comm, mul_self_div_self, neg-mul,
-    op-smul-eq-smul, pow-lt-pow_left₀, pow-succ', smul-mul_assoc, smul_assoc, smul_comm, sq, star,
-    star-add, star-mul, star-mul-star, star-smul, star-star, star-star-mul, star_add_equiv, sub-mul,
-    zero-le, zero-le-one, zero-mul, ℕ↑, ℤ↑, ◌ᵐᵒᵖ, ◌→+*◌, ◌→+◌
+    NonUnitalRing-to_non_unital_semiring, NonUnitalSemiring-to_non_unital_non_assoc_semiring,
+    Real-floor_ring, Ring-to_add_group_with_one, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring,
+    StarAddMonoid-to_involutive_star, StarRing-to_star_add_monoid, StarRing-to_star_mul,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-le-add, add-mul, add-zero, distrib_of_semiring,
+    half-le_self, half-pos, inv-mul_cancel₀, inv-pos, inv_nonneg, le-add_iff_nonneg_right,
+    le-add_of_nonneg_right, map-add, map-sub, map-zero, mul-add, mul-inv_cancel₀,
+    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-le_of_le-one_right,
+    mul-lt-mul_of_pos_right, mul-one, mul-pow, mul-smul_comm, mul-zero, mul_nonneg,
+    mul_self_le-mul_self, mul_zero_one_class_of_semiring, neg-mul, one-mul, pow-le-pow_left₀,
+    pow-two, pow_nonneg, smul-eq-mul, smul-mul_assoc, smul-smul, sq, star, star-add, star-mul',
+    star-smul, sub-le-sub_left, sub-le_self, sub-zero, sub_self, two-ne-zero', zero-lt-one,
+    zero-mul, #◌, #⟨◌⟩, ∣◌∣
 from mathlib.Prelude.Analysis use
-    DenselyNormedField, DenselyNormedField-to_nontrivially_normed_field,
-    DenselyNormedField-to_normed_field, MulOpposite-normed_ring, MulOpposite-normed_space, NnReal,
-    NnReal-coded, NnReal-comm_semiring, NnReal-conditionally_complete_linear_order_bot,
-    NnReal-is_ordered_ring, NnReal-linear_ordered_comm_group_with_zero, NnReal-mul_left_mono,
-    NnReal-partial_order, NnReal-semifield, NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing, NonUnitalNormedRing-to_metric_space,
-    NonUnitalNormedRing-to_non_unital_ring, NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalNormedRing-to_normed_add_comm_group, NonUnitalSeminormedRing-to_non_unital_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
-    NontriviallyNormedField-to_normed_field, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
-    NormedField-to_field, NormedField-to_norm, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_space, NormedRing, NormedRing-to_non_unital_normed_ring,
-    NormedRing-to_seminormed_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
-    NormedSpace-to_module, PolynormableSpace-continuous_smul, Prod-normed_ring, Real-has_le,
-    Real-has_one, Real-linear_order, Real-preorder, Real-ring, Real-zero_le_one_class,
-    RingHomIsometric-ids, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_is_uniform_add_group, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_nnnorm, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring, coe-nnnorm,
-    is_normable_space, mem-closed_ball-zero_iff, nnnorm, nnnorm-mul-le, norm,
-    polynormable_space_of_is_normable_space, ℂ, ℝ≥0, ‖◌‖, ‖◌‖₊, ↑ℝ◌
+    Complex-add_comm_group, Complex-coded, Complex-comm_ring, Complex-field, Complex-has_add,
+    Complex-has_mul, Complex-star_ring, DenselyNormedField-to_nontrivially_normed_field,
+    DenselyNormedField-to_normed_field, NnReal-coded, NnReal-partial_order, NnReal-semiring,
+    NonUnitalNormedRing-to_metric_space, NonUnitalNormedRing-to_non_unital_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_norm,
+    NonUnitalNormedRing-to_normed_add_comm_group, NonUnitalSeminormedRing-to_pseudo_metric_space,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
+    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, NormedRing-to_ring,
+    NormedRing-to_seminormed_ring, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
+    RcLike-order_closed_topology, RcLike-to_pos_mul_reflect_lt, RcLike-to_star_ordered_ring,
+    Real-add_comm_group, Real-add_group, Real-comm_monoid, Real-comm_ring, Real-div_inv_monoid,
+    Real-field, Real-has_le, Real-has_lt, Real-has_max, Real-has_nat_cast, Real-has_one,
+    Real-is_ordered_add_monoid, Real-is_ordered_cancel_add_monoid, Real-is_ordered_ring,
+    Real-is_strict_ordered_ring, Real-lattice, Real-linear_order, Real-norm, Real-normed_field,
+    Real-partial_order, Real-preorder, Real-rc_like, Real-semigroup, Real-semilattice_sup,
+    Real-semiring, Real-zero_le_one_class, RingHomIsometric-ids,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_nnnorm,
+    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space, coe-nnnorm, nnnorm, norm,
+    norm-add-le, norm-eq-zero, norm-inv, norm-mul-le, norm-norm, norm-pos_iff, norm-zero,
+    norm_nonneg, ℂ, ℝ, ‖◌‖, ‖◌‖₊, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Add, Coded, El, IntCast, Mul, NatCast, Neg, One, Pow, SMul, Sub, Zero, ap, ap₂, by_fields,
-    by_law, dec, enc, fun_ext, in_eq, in_ex, in_refl, law, le_of_eq_of_le, obtain, out_eq, refl,
-    subst, suc, sym, via, zero, Σ_coded, ℕ, ℤ, ∀₂ᵖ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-encodes, El-mere, SameCode-refl, ap, ap₂, by_em, fun_ext⁻, in_eq, max, obtain,
+    refl, subst, suppose_not, sym, Π_encodes, Ω, ℚ_coded, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BddAbove, BddAboveᵖ, ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order,
-    ConditionallyCompletePartialOrderSup-to_sup_set, Inhabited, Injective, OrderIso-fun_like-coe,
-    Set, Set-has_membership, cs_sup-eq_of_forall_le_of_forall_lt_exists_gt, cs_sup-le,
-    exists_lt_of_lt-cs_sup, le_antisymm, le_of_eq, le_rfl, le_trans, lt-cs_sup_of_lt, max-eq_right,
-    s_sup, set_of, ◌''◌
+    Monotone, OrderIso-fun_like-coe, PartialOrder, PartialOrder-to_preorder, Preorder-to_le,
+    Set-has_membership, le_of_lt, le_of_not-gt, le_refl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le,
+    lt_of_not-ge, max_self, not-le, smul_of_mul, sup-le-sup
 from mathlib.Prelude.Topology use
-    AddMonoid-continuous_const_smul_nat, CompleteSpace, CompleteSpace-prod,
-    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-algebra,
-    ContinuousLinearMap-coded, ContinuousLinearMap-continuous_semilinear_map_class,
-    ContinuousLinearMap-distrib_smul, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module, ContinuousLinearMap-has_mul,
-    ContinuousLinearMap-is_add_apply, ContinuousLinearMap-is_central_scalar,
-    ContinuousLinearMap-is_mul_apply_eq_comp, ContinuousLinearMap-is_one_apply,
-    ContinuousLinearMap-is_scalar_tower, ContinuousLinearMap-is_smul_apply,
-    ContinuousLinearMap-is_sub_apply, ContinuousLinearMap-monoid_with_zero, ContinuousLinearMap-one,
-    ContinuousLinearMap-ring, ContinuousLinearMap-smul_comm_class,
-    ContinuousSemilinearMapClass-to_semilinear_map_class, EMetricSpace-metrizable_space,
-    EMetricSpace-to_pseudo_emetric_space, IsTopologicalAddGroup-to_continuous_add,
-    IsUniformEmbedding, MetricSpace-to_emetric_space, PseudoEMetricSpace-pseudo_metrizable_space,
-    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace-first_countable_topology,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, closed_ball,
-    continuous-const-mul, continuous-mul-const, separately_continuous_mul_of_continuous_mul,
-    ◌→L⟨◌⟩◌, ◌∘L◌
-from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Ring.RingNf.RingNf
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul, ContinuousConstSMul-op
-from mathlib.Topology.Algebra.Constructions use MulOpposite-topological_space
-from mathlib.Topology.Algebra.Group.ZPow use AddGroup-continuous_const_smul_int
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-complete_space_of_sequential_space,
-    ContinuousLinearMap-continuous_eval_const, ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-from mathlib.Topology.MetricSpace.Algebra use Prod-is_bounded_smul
+    ContinuousLinearMap-add_hom_class, ContinuousLinearMap-add_monoid_hom_class,
+    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
+    ContinuousLinearMap-is_zero_apply, ContinuousSemilinearMapClass-to_semilinear_map_class,
+    EventuallyEqᵖ, EventuallyLeᵖ, Filter, IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalAddGroup-to_continuous_sub,
+    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
+    PseudoMetricSpace-to_uniform_space, Real-order_topology, Real-pseudo_metric_space, Tendsto,
+    UniformSpace-to_topological_space, closed_iic_topology, le_of_Tendsto, le_of_Tendsto_of_Tendsto,
+    lt-mem-nhds, map-Continuous, separately_continuous_add_of_continuous_add,
+    separately_continuous_mul_of_continuous_mul, ∀ᶠ, ◌=ᶠ⟨◌⟩◌, ◌→L⟨◌⟩◌, ◌≤ᶠ⟨◌⟩◌, 𝓝◌
+from mathlib.SolverAdapter.Module use by_module
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Tactic.Linarith.Lemmas.Linarith
+from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Positive use
+    PositiveContinuousLinearMap-coded, PositiveContinuousLinearMap-continuous_linear_map_class,
+    PositiveContinuousLinearMap-continuous_map_class, PositiveContinuousLinearMap-fun_like,
+    PositiveContinuousLinearMap-fun_like-coe, PositiveContinuousLinearMap-order_hom_class, ◌→P⟨◌⟩◌
+use mathlib.Topology.Continuous.Continuous
+use mathlib.Topology.Continuous.ContinuousAt
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
 use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.UniformSpace.Equiv use CompleteSpace-mul_opposite
-use mathlib.Topology.UniformSpace.UniformEmbedding.CompleteSpace
-mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, snd
-  pub from mathlib.Topology.Continuous.Continuous use comp', id'
-  pub from mathlib.Topology.Hom.ContinuousEvalConst.Continuous use eval-const
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use le-op_norm_of_le
-  pub from mathlib.Analysis.Normed.Operator.Mul.ContinuousLinearMap use
-      mul_apply', op_nnnorm-mul_apply
+use std.Logic.Iff
+mod CStarAlgebra where
+  pub from mathlib.Analysis.CStarAlgebra.ApproximateUnit.CStarAlgebra use
+      approximate_unit, increasing_approximate_unit
+  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Order.CStarAlgebra use
+      mul_self_le_of_nonneg_of_norm-le-one, norm-le-norm_of_le_of_nonneg, norm-sub-le-max_of_nonneg
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use norm_of_nonneg'
+  pub from mathlib.Analysis.Complex.Norm.Complex use
+      norm-I, norm-mul, norm-neg', norm_real, norm_sq-eq-norm-sq, re-le-norm
+  pub from mathlib.Analysis.Complex.Order.Complex use le_def
+  pub from mathlib.Basic.Complex.Basic.Complex use
+      I, I-im, I-re, add-im, add-re, conj-I, conj-of_real, mul-im, mul-re, norm_sq_apply, star_def,
+      zero-im, of_real-re, of_real-im
+  pub from mathlib.LinearAlgebra.Complex.Module.Complex use coe-smul
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use sub
+pub mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use
+      le-op_norm, unit-le-op_norm
   pub from mathlib.Analysis.Normed.Operator.NnNorm.ContinuousLinearMap use
-      le-op_nnnorm, op_nnnorm-le_bound, s_sup-unit_closed_ball-eq-nnnorm
+      exists_lt_apply_of_lt-op_norm
   pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      ext, is_central_scalar
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use flip
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Mul.ContinuousLinearMap use mul
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe_lmₛₗ, comp, id
-  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
-      to_linear_map₁₂
+      map-smul, map-smul_of_tower
 
-mod Equiv where
-  pub mod Perm where
-    unfoldable pub from mathlib.Algebra.Star.Basic.Equiv.Perm use star
+mod Filter where
+  pub from mathlib.Analysis.CStarAlgebra.ApproximateUnit.Filter use IsIncreasingApproximateUnit
+  pub from mathlib.Topology.ApproximateUnit.Filter use IsApproximateUnit
 
-mod Injective where
-  pub from mathlib.Algebra.Module.Defs.Injective use «module»
-  pub from mathlib.Algebra.Ring.InjSurj.Injective use ring
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-right_iff
 
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use i_inter
-  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
-  pub from mathlib.Topology.UniformSpace.Cauchy.IsClosed use is_complete
+  pub mod IsApproximateUnit where
+    pub from mathlib.Topology.ApproximateUnit.Filter.IsApproximateUnit use
+        Tendsto-mul_left, Tendsto-mul_right, ne_bot
 
-mod IsUniformEmbedding where
-  pub from mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding use is_uniform_inducing
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformEmbedding use comap
+  pub mod IsIncreasingApproximateUnit where
+    pub from mathlib.Analysis.CStarAlgebra.ApproximateUnit.Filter.IsIncreasingApproximateUnit use
+        Eventually-IsSelfAdjoint, Eventually-nonneg, Eventually-norm, pure-one,
+        to_is_approximate_unit
 
-mod LinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
-      mk_continuous_of_exists_bound₂, mk_continuous₂, mk_continuous₂_of_exists
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous_of_exists_bound
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂, mk₂', mk₂'ₛₗ
+mod IsSelfAdjoint where
+  pub from mathlib.Algebra.Order.Star.Basic.IsSelfAdjoint use of_nonneg
+  pub from mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint use star-eq
 
-mod MulOpposite where
-  pub from mathlib.Algebra.Opposites.MulOpposite use
-      op, op-Injective, op-add, op-neg, op-smul, op-sub, unop, unop-op
-  pub from mathlib.Topology.Algebra.Constructions.MulOpposite use Continuous-unop
-  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use wrap
+mod Monotone where
+  pub from mathlib.Algebra.Order.Hom.Monoid.Monotone use iff_map_nonneg
+  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
 
 mod NnReal where
-  pub from mathlib.Analysis.Real.Sqrt.NnReal use sq-sqrt, sqrt, sqrt-lt-sqrt, sqrt-mul_self
-  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-le-coe, coe-mul, div-le_of_le-mul
+  pub from mathlib.Analysis.Real.Sqrt.NnReal use sqrt
+  pub from mathlib.Basic.NnReal.Basic.NnReal use to_real-le
+  pub from mathlib.Basic.NnReal.Defs.NnReal use coe-mul
   unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk
 
-mod Prod where
-  pub from mathlib.Algebra.Group.Action.Prod.Prod use is_central_scalar
-  pub from mathlib.Core.Ext.Prod use ext
-
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
-  unfoldable pub from mathlib.Algebra.Ring.Prod.RingHom use prod
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_forall
-  pub from mathlib.Data.Set.Operations.Set use mem-image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-    pub from mathlib.Data.Set.Image.Set.Nonempty use image
-
--- The type of *double centralizers*, also known as the *multiplier algebra*, of a non-unital normed
--- algebra.
---
--- If `x : DoubleCentralizer 𝕜 A`, then `x.to_prod.0` and `x.to_prod.1` are what is usually referred
--- to as L and R.
-pub record DoubleCentralizer {ℓ κ} (𝕜 : Type ℓ) (A : Type κ) ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄
-    ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ : Type κ where
-  pub to_prod : (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)
-  -- The centrality condition that the linear maps intertwine one another.
-  pub central' : (x y : A) → ⟦ to_prod.1 ⟧ x * y ≐ x * ⟦ to_prod.0 ⟧ y
-
-pub mod DoubleCentralizer where
-  instance abbrev pub coded {ℓ κ} :
-      {𝕜 : Type ℓ} {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 A A⦄
-      → Coded (DoubleCentralizer 𝕜 A)
-  coded =
-      by_fields (_ × _) (λ s. (s.to_prod, s.central'))
-        (λ t. record { to_prod = t.0; central' = t.1 }) (λ _. Id.refl)
-        ⦃c = Σ_coded ⦃b = λ _. by_law λ _ _. Id.refl⦄⦄
-
-  pub central {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ (s : DoubleCentralizer 𝕜 A) (x y : A)
-      → ⟦ s.to_prod.1 ⟧ x * y ≡ x * ⟦ s.to_prod.0 ⟧ y
-  central s x y = out_eq (s.central' x y)
-
-  pub ext {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ (a b : DoubleCentralizer 𝕜 A) (h : a.to_prod ≡ b.to_prod)
-      → a ≡ b
-  ext 𝕜 A a b h =
-      subst
-        (λ p.
-          (c : (x y : A) → ⟦ p.1 ⟧ x * y ≐ x * ⟦ p.0 ⟧ y)
-          → a ≡ record { to_prod = p; central' = c })
-        h (λ c. refl) b.central'
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ where
-    mod _ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ where
-      pub ext_iff : {a b : DoubleCentralizer 𝕜 A} → a ≡ b ↔ a.to_prod ≡ b.to_prod
-      ext_iff {a} {b} = (ap λ z. z.to_prod, ext 𝕜 A a b)
-
-      -- ### Algebraic structure
-      --
-      -- Because the multiplier algebra is defined as the algebra of double centralizers, there is a
-      -- natural injection `DoubleCentralizer.to_prod_mul_opposite : DoubleCentralizer 𝕜 A → (A →L⟨
-      -- 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) ᵐᵒᵖ` defined by `λ a. (a.to_prod.0, MulOpposite.op a.to_prod.1)`. We
-      -- use this map to pull back the ring, module and algebra structure from
-      -- `(A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) ᵐᵒᵖ` to `DoubleCentralizer 𝕜 A`.
-
-      pub range-to_prod :
-          Set.range (λ (a : DoubleCentralizer 𝕜 A). a.to_prod)
-          ≡ set_of λ lr. ∀₂ᵖ λ (x y : A). ⟦ lr.1 ⟧ x * y ≡ᵖ x * ⟦ lr.0 ⟧ y
-      unfolding Set Set.range ◌∈ᵖ◌
-      range-to_prod = Set.ext λ x.
-          (λ h. obtain (dec {P = ∃ λ (a : DoubleCentralizer 𝕜 A). a.to_prod ≡ x} h) λ a e.
-              subst (λ p. El (∀₂ᵖ λ (u' v' : A). ⟦ p.1 ⟧ u' * v' ≡ᵖ u' * ⟦ p.0 ⟧ v')) e
-                (in_all₂ a.central'),
-            λ h. in_ex (record { to_prod = x; central' = λ u' v'. h ⬝ u' ⬝ v' }) in_refl)
-
-      pub has_add-central : (a b : DoubleCentralizer 𝕜 A) (x y : A)
-          → ⟦ a.to_prod.1 + b.to_prod.1 ⟧ x * y ≐ x * ⟦ a.to_prod.0 + b.to_prod.0 ⟧ y
-      has_add-central a b _ _ = in_eq (
-          simp (add_apply {F = A →L⟨ 𝕜 ⟩ A} {α = A} {β = A} _, add-mul {R = A},
-            central {𝕜 = 𝕜} {A = A}, mul-add {R = A}))
-
-      instance abbrev pub has_add : Add (DoubleCentralizer 𝕜 A)
-      has_add = record {
-        add = λ a b.
-            let x : (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) = a.to_prod + b.to_prod in
-            record { to_prod = x; central' = has_add-central a b };
-      }
-
-    pub has_zero-central : (x y : A)
-        → ⟦ (𝟘 {α = (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)}).1 ⟧ x * y
-          ≐ x * ⟦ (𝟘 {α = (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)}).0 ⟧ y
-    unfolding DFunLike.coe
-    has_zero-central x y = in_eq (zero-mul y ∙ sym (mul-zero x))
-
-    mod _ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ where
-      instance abbrev pub has_zero : Zero (DoubleCentralizer 𝕜 A)
-      has_zero = record { zero = record { to_prod = 𝟘; central' = has_zero-central } }
-
-      instance abbrev pub has_neg : Neg (DoubleCentralizer 𝕜 A)
-      has_neg = record {
-        neg = λ a. record {
-          to_prod = - a.to_prod;
-          central' =
-              unfold DFunLike.coe in
-              λ _ _. in_eq (simp (neg-mul {α = A} _, central, mul-neg {α = A} _));
-        };
-      }
-
-      pub has_sub-central : (a b : DoubleCentralizer 𝕜 A) (x y : A)
-          → ⟦ a.to_prod.1 - b.to_prod.1 ⟧ x * y ≐ x * ⟦ a.to_prod.0 - b.to_prod.0 ⟧ y
-      has_sub-central a b _ _ = in_eq (
-          simp (sub_apply {F = A →L⟨ 𝕜 ⟩ A} {α = A} {β = A} _, sub-mul {α = A},
-            central {𝕜 = 𝕜} {A = A}, mul-sub {α = A}))
-
-      instance abbrev pub has_sub : Sub (DoubleCentralizer 𝕜 A)
-      has_sub = record {
-        sub = λ a b.
-            let x : (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) = a.to_prod - b.to_prod in
-            record { to_prod = x; central' = has_sub-central a b };
-      }
-
-      pub has_smul-central {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃actSA : DistribMulAction S A⦄
-          ⦃sc𝕜' : SMulCommClass 𝕜 S A⦄ ⦃ccsmSA : ContinuousConstSMul S A⦄
-          ⦃stS : IsScalarTower S A A⦄ ⦃scS : SMulCommClass S A A⦄ (s : S)
-          (a : DoubleCentralizer 𝕜 A) (x y : A)
-          → ⟦ s • a.to_prod.1 ⟧ x * y ≐ x * ⟦ s • a.to_prod.0 ⟧ y
-      has_smul-central {S} s a = λ _ _. in_eq (
-          simp (smul_apply {M = S} {F = A →L⟨ 𝕜 ⟩ A} {α = A} {β = A} _,
-            smul-mul_assoc {α = S} {β = A}, central {𝕜 = 𝕜} {A = A}, mul-smul_comm {α = S} {β = A}))
-
-      instance abbrev pub has_smul {μ} :
-          {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : Monoid S⦄ ⦃actSA : DistribMulAction S A⦄
-          ⦃sc𝕜' : SMulCommClass 𝕜 S A⦄ ⦃ccsmSA : ContinuousConstSMul S A⦄
-          ⦃stS : IsScalarTower S A A⦄ ⦃scS : SMulCommClass S A A⦄
-          → SMul S (DoubleCentralizer 𝕜 A)
-      has_smul = record {
-        smul = λ s a.
-            let x : (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) = s • a.to_prod in
-            record { to_prod = x; central' = has_smul-central s a };
-      }
-
-    mod _ {μ} ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ {S : Type μ} ⦃cS : Coded S⦄
-        ⦃mS : Monoid S⦄ ⦃actSA : DistribMulAction S A⦄ ⦃sc𝕜' : SMulCommClass 𝕜 S A⦄
-        ⦃ccsmSA : ContinuousConstSMul S A⦄ ⦃stS : IsScalarTower S A A⦄
-        ⦃scS : SMulCommClass S A A⦄ where
-      pub smul-to_prod : (s : S) (a : DoubleCentralizer 𝕜 A) → (s • a).to_prod ≡ s • a.to_prod
-      smul-to_prod s a = refl
-
-      pub smul-fst : (s : S) (a : DoubleCentralizer 𝕜 A) → (s • a).to_prod.0 ≡ s • a.to_prod.0
-      smul-fst s a = refl
-
-      pub smul-snd : (s : S) (a : DoubleCentralizer 𝕜 A) → (s • a).to_prod.1 ≡ s • a.to_prod.1
-      smul-snd s a = refl
-
-      instance pub is_scalar_tower {ν} :
-          {T : Type ν} ⦃cT : Coded T⦄ ⦃mT : Monoid T⦄ ⦃actTA : DistribMulAction T A⦄
-          ⦃sc𝕜'' : SMulCommClass 𝕜 T A⦄ ⦃ccsmTA : ContinuousConstSMul T A⦄
-          ⦃stT : IsScalarTower T A A⦄ ⦃scT : SMulCommClass T A A⦄ ⦃smulST : SMul S T⦄
-          ⦃stS' : IsScalarTower S T A⦄
-          → IsScalarTower S T (DoubleCentralizer 𝕜 A)
-      is_scalar_tower = IsScalarTower.mk λ x y a. in_eq (ext 𝕜 A _ _ (smul_assoc x y a.to_prod))
-
-      instance pub smul_comm_class {ν} :
-          {T : Type ν} ⦃cT : Coded T⦄ ⦃mT : Monoid T⦄ ⦃actTA : DistribMulAction T A⦄
-          ⦃sc𝕜'' : SMulCommClass 𝕜 T A⦄ ⦃ccsmTA : ContinuousConstSMul T A⦄
-          ⦃stT : IsScalarTower T A A⦄ ⦃scT : SMulCommClass T A A⦄ ⦃scS' : SMulCommClass S T A⦄
-          → SMulCommClass S T (DoubleCentralizer 𝕜 A)
-      smul_comm_class = SMulCommClass.mk λ x y a. in_eq (ext 𝕜 A _ _ (smul_comm x y a.to_prod))
-
-    instance pub is_central_scalar {μ} :
-        ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ {R : Type μ} ⦃cR : Coded R⦄
-        ⦃sR : Semiring R⦄ ⦃modRA : Module R A⦄ ⦃sc𝕜' : SMulCommClass 𝕜 R A⦄
-        ⦃ccsmRA : ContinuousConstSMul R A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃scR : SMulCommClass R A A⦄
-        ⦃modRA' : Module (R ᵐᵒᵖ) A⦄ ⦃csRA : IsCentralScalar R A⦄
-        → IsCentralScalar R (DoubleCentralizer 𝕜 A)
-    is_central_scalar = IsCentralScalar.mk λ m a. in_eq (
-        ext 𝕜 A _ _ (
-          op-smul-eq-smul
-            ⦃i = Prod.is_central_scalar ⦃csMα = ContinuousLinearMap.is_central_scalar⦄
-              ⦃csMβ = ContinuousLinearMap.is_central_scalar⦄⦄
-            m a.to_prod))
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ where
-    pub has_one-central : (x y : A)
-        → ⟦ (𝟙 {α = (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)}).1 ⟧ x * y
-          ≐ x * ⟦ (𝟙 {α = (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)}).0 ⟧ y
-    unfolding ContinuousLinearMap.id DFunLike.coe
-    has_one-central _ _ = in_refl
-
-    instance abbrev pub has_one :
-        ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ → One (DoubleCentralizer 𝕜 A)
-    has_one = record { one = record { to_prod = 𝟙; central' = has_one-central } }
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ where
-    instance abbrev pub has_mul :
-        ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ → Mul (DoubleCentralizer 𝕜 A)
-    has_mul = record {
-      mul = λ a b. record {
-        to_prod = (a.to_prod.0 ∘L b.to_prod.0, b.to_prod.1 ∘L a.to_prod.1);
-        central' =
-            unfold ContinuousLinearMap.comp DFunLike.coe in λ _ _. in_eq (rw (central, central));
-      };
-    }
-
-    pub has_nat_cast-central : (n : ℕ) (x y : A)
-        → ⟦ (ℕ↑ {R = (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)} n).1 ⟧ x * y
-          ≐ x * ⟦ (ℕ↑ {R = (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)} n).0 ⟧ y
-    has_nat_cast-central n _ _ = in_eq (
-        simp (smul_apply {M = ℕ} {F = A →L⟨ 𝕜 ⟩ A} {α = A} {β = A} _,
-          one_apply_eq_self {F = A →L⟨ 𝕜 ⟩ A} {α = A} _, smul-mul_assoc {α = ℕ} {β = A} _,
-          mul-smul_comm {α = ℕ} {β = A} _))
-
-    instance abbrev pub has_nat_cast :
-        ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ → NatCast (DoubleCentralizer 𝕜 A)
-    has_nat_cast = record {
-      nat_cast = λ n. record { to_prod = ℕ↑ n; central' = has_nat_cast-central n };
-    }
-
-    pub has_int_cast-central : (n : ℤ) (x y : A)
-        → ⟦ (ℤ↑ {R = (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)} n).1 ⟧ x * y
-          ≐ x * ⟦ (ℤ↑ {R = (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)} n).0 ⟧ y
-    has_int_cast-central n _ _ = in_eq (
-        grind only (smul_apply {M = ℤ} {F = A →L⟨ 𝕜 ⟩ A} {α = A} {β = A} _,
-          one_apply_eq_self {F = A →L⟨ 𝕜 ⟩ A} {α = A} _, smul-mul_assoc {α = ℤ} {β = A} _,
-          mul-smul_comm {α = ℤ} {β = A} _))
-
-    mod _ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ where
-      instance abbrev pub has_int_cast : IntCast (DoubleCentralizer 𝕜 A)
-      has_int_cast = record {
-        int_cast = λ n. record { to_prod = ℤ↑ n; central' = has_int_cast-central n };
-      }
-
-      pub has_pow-central : (a : DoubleCentralizer 𝕜 A) (n : ℕ) (x y : A)
-          → ⟦ (a.to_prod ^ n).1 ⟧ x * y ≐ x * ⟦ (a.to_prod ^ n).0 ⟧ y
-      unfolding ContinuousLinearMap.id DFunLike.coe npow_rec
-      has_pow-central a n x y = in_eq (
-          (elim n as (λ n. (x y : A) → ⟦ (a.to_prod ^ n).1 ⟧ x * y ≡ x * ⟦ (a.to_prod ^ n).0 ⟧ y) [
-            | zero ↦ λ _ _. refl
-            | suc (k → hk) ↦ λ x y. rw (pow-succ' a.to_prod.1 k,
-                mul_apply_eq-comp {F = A →L⟨ 𝕜 ⟩ A} {α = A} _, central {𝕜 = 𝕜} {A = A},
-                hk x (⟦ a.to_prod.0 ⟧ y), mul_apply_eq-comp {F = A →L⟨ 𝕜 ⟩ A} {α = A} _)
-          ])
-            x y)
-
-      instance abbrev pub has_pow : Pow (DoubleCentralizer 𝕜 A) ℕ
-      has_pow = record {
-        pow = λ a n. record { to_prod = a.to_prod ^ n; central' = has_pow-central a n };
-      }
-
-      instance abbrev pub inhabited : Inhabited (DoubleCentralizer 𝕜 A)
-      inhabited = record { default = 𝟘 }
-
-      pub add-to_prod : (a b : DoubleCentralizer 𝕜 A) → (a + b).to_prod ≡ a.to_prod + b.to_prod
-      add-to_prod a b = refl
-
-      pub zero-to_prod : (𝟘 {α = DoubleCentralizer 𝕜 A}).to_prod ≡ 𝟘
-      zero-to_prod = refl
-
-      pub neg-to_prod : (a : DoubleCentralizer 𝕜 A) → (- a).to_prod ≡ - a.to_prod
-      neg-to_prod a = refl
-
-      pub sub-to_prod : (a b : DoubleCentralizer 𝕜 A) → (a - b).to_prod ≡ a.to_prod - b.to_prod
-      sub-to_prod a b = refl
-
-      pub one-to_prod : (𝟙 {α = DoubleCentralizer 𝕜 A}).to_prod ≡ 𝟙
-      one-to_prod = refl
-
-      pub nat_cast-to_prod : (n : ℕ) → (ℕ↑ {R = DoubleCentralizer 𝕜 A} n).to_prod ≡ ℕ↑ n
-      nat_cast-to_prod n = refl
-
-      pub int_cast-to_prod : (n : ℤ) → (ℤ↑ {R = DoubleCentralizer 𝕜 A} n).to_prod ≡ ℤ↑ n
-      int_cast-to_prod n = refl
-
-      pub pow-to_prod : (n : ℕ) (a : DoubleCentralizer 𝕜 A) → (a ^ n).to_prod ≡ a.to_prod ^ n
-      pow-to_prod n a = refl
-
-      pub add-fst : (a b : DoubleCentralizer 𝕜 A) → (a + b).to_prod.0 ≡ a.to_prod.0 + b.to_prod.0
-      add-fst a b = refl
-
-      pub add-snd : (a b : DoubleCentralizer 𝕜 A) → (a + b).to_prod.1 ≡ a.to_prod.1 + b.to_prod.1
-      add-snd a b = refl
-
-      pub zero-fst : (𝟘 {α = DoubleCentralizer 𝕜 A}).to_prod.0 ≡ 𝟘
-      zero-fst = refl
-
-      pub zero-snd : (𝟘 {α = DoubleCentralizer 𝕜 A}).to_prod.1 ≡ 𝟘
-      zero-snd = refl
-
-      pub neg-fst : (a : DoubleCentralizer 𝕜 A) → (- a).to_prod.0 ≡ - a.to_prod.0
-      neg-fst a = refl
-
-      pub neg-snd : (a : DoubleCentralizer 𝕜 A) → (- a).to_prod.1 ≡ - a.to_prod.1
-      neg-snd a = refl
-
-      pub sub-fst : (a b : DoubleCentralizer 𝕜 A) → (a - b).to_prod.0 ≡ a.to_prod.0 - b.to_prod.0
-      sub-fst a b = refl
-
-      pub sub-snd : (a b : DoubleCentralizer 𝕜 A) → (a - b).to_prod.1 ≡ a.to_prod.1 - b.to_prod.1
-      sub-snd a b = refl
-
-      pub one-fst : (𝟙 {α = DoubleCentralizer 𝕜 A}).to_prod.0 ≡ 𝟙
-      one-fst = refl
-
-      pub one-snd : (𝟙 {α = DoubleCentralizer 𝕜 A}).to_prod.1 ≡ 𝟙
-      one-snd = refl
-
-      pub mul-fst : (a b : DoubleCentralizer 𝕜 A) → (a * b).to_prod.0 ≡ a.to_prod.0 * b.to_prod.0
-      mul-fst a b = refl
-
-      pub mul-snd : (a b : DoubleCentralizer 𝕜 A) → (a * b).to_prod.1 ≡ b.to_prod.1 * a.to_prod.1
-      mul-snd a b = refl
-
-      pub nat_cast-fst : (n : ℕ) → (ℕ↑ {R = DoubleCentralizer 𝕜 A} n).to_prod.0 ≡ ℕ↑ n
-      nat_cast-fst n = refl
-
-      pub nat_cast-snd : (n : ℕ) → (ℕ↑ {R = DoubleCentralizer 𝕜 A} n).to_prod.1 ≡ ℕ↑ n
-      nat_cast-snd n = refl
-
-      pub int_cast-fst : (n : ℤ) → (ℤ↑ {R = DoubleCentralizer 𝕜 A} n).to_prod.0 ≡ ℤ↑ n
-      int_cast-fst n = refl
-
-      pub int_cast-snd : (n : ℤ) → (ℤ↑ {R = DoubleCentralizer 𝕜 A} n).to_prod.1 ≡ ℤ↑ n
-      int_cast-snd n = refl
-
-      pub pow-fst : (n : ℕ) (a : DoubleCentralizer 𝕜 A) → (a ^ n).to_prod.0 ≡ a.to_prod.0 ^ n
-      pow-fst n a = refl
-
-      pub pow-snd : (n : ℕ) (a : DoubleCentralizer 𝕜 A) → (a ^ n).to_prod.1 ≡ a.to_prod.1 ^ n
-      pow-snd n a = refl
-
-  -- The natural injection from `to_prod` except the second coordinate inherits `MulOpposite.op`.
-  -- The ring structure on `DoubleCentralizer 𝕜 A` is the pullback under this map.
-  unfoldable pub to_prod_mul_opposite {ℓ κ} :
-      {𝕜 : Type ℓ} {A : Type κ} ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rA : NonUnitalNormedRing A⦄
-      ⦃n𝕜A : NormedSpace 𝕜 A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄
-      → DoubleCentralizer 𝕜 A
-      → (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) ᵐᵒᵖ
-  to_prod_mul_opposite a = (a.to_prod.0, MulOpposite.op a.to_prod.1)
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄
-      ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ where
-    pub to_prod_mul_opposite-Injective : Injective (to_prod_mul_opposite {𝕜 = 𝕜} {A = A})
-    unfolding to_prod_mul_opposite
-    to_prod_mul_opposite-Injective = Injective.fold λ a b h. ext 𝕜 A a b (
-        Prod.ext (ap (λ z. z.0) h)
-          (Injective.unfold MulOpposite.op-Injective _ _ (ap (λ z. z.1) h)))
-
-    pub range-to_prod_mul_opposite :
-        Set.range (to_prod_mul_opposite {𝕜 = 𝕜} {A = A})
-        ≡ set_of λ lr. ∀₂ᵖ λ (x y : A). ⟦ MulOpposite.unop lr.1 ⟧ x * y ≡ᵖ x * ⟦ lr.0 ⟧ y
-    unfolding to_prod_mul_opposite MulOpposite Set Set.range ◌∈ᵖ◌
-    range-to_prod_mul_opposite = Set.ext λ x.
-        (λ h.
-            obtain (dec {P = ∃ λ (a : DoubleCentralizer 𝕜 A). to_prod_mul_opposite a ≡ x} h) λ a e.
-              subst
-                (λ p. El (∀₂ᵖ λ (u' v' : A). ⟦ MulOpposite.unop p.1 ⟧ u' * v' ≡ᵖ u' * ⟦ p.0 ⟧ v')) e
-                (in_all₂ a.central'),
-          λ h.
-            in_ex
-              (record { to_prod = (x.0, MulOpposite.unop x.1); central' = λ u' v'. h ⬝ u' ⬝ v' })
-              (in_eq (Prod.ext refl refl)))
-
-    -- The ring structure is inherited as the pullback under the injective map
-    -- `to_prod_mul_opposite : DoubleCentralizer 𝕜 A → (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)
-    -- ᵐᵒᵖ`.
-    instance abbrev pub ring : Ring (DoubleCentralizer 𝕜 A)
-    ring =
-        Injective.ring φ
-          (Injective.fold λ a b e. ext 𝕜 A a b (
-            Prod.ext (ap (λ p. p.0) e)
-              (Injective.unfold MulOpposite.op-Injective _ _ (ap (λ p. p.1) e))))
-          (in_eq refl) (in_eq refl) (λ x y. in_eq (Prod.ext refl (MulOpposite.op-add _ _)))
-          (λ x y. in_eq (rw (MulOpposite.unop-op, MulOpposite.unop-op) refl))
-          (λ x. in_eq (Prod.ext refl (MulOpposite.op-neg _)))
-          (λ x y. in_eq (Prod.ext refl (MulOpposite.op-sub _ _)))
-          (λ _ _. in_eq (Prod.ext refl (MulOpposite.op-smul {α = ℕ} _ _)))
-          (λ _ _. in_eq (Prod.ext refl (MulOpposite.op-smul {α = ℤ} _ _)))
-          (λ x n. in_eq (rw MulOpposite.unop-op refl)) (λ n. in_eq refl) λ n. in_eq refl
+pub mod PositiveContinuousLinearMap where
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Positive.PositiveContinuousLinearMap use
+      coe-to_continuous_linear_map, map_nonneg, to_continuous_linear_map
+
+mod Real where
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Sqrt.Real use coe-sqrt, sq-sqrt, sqrt-Monotone, sqrt_nonneg
+  pub from mathlib.Basic.Real.Basic.Real use nontrivial
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use closed_ball-eq-Icc
+
+mod Tendsto where
+  pub from mathlib.Analysis.Complex.Basic.Tendsto use of_real
+  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr', eventually
+  pub from mathlib.Topology.Algebra.Group.ContinuousDiv.Tendsto use sub-const
+  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
+  pub from mathlib.Topology.Algebra.Monoid.Tendsto use pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-add, const-mul
+  pub from mathlib.Topology.Neighborhoods.Tendsto use pure-nhds
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+
+pub mod PositiveContinuousLinearMap where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ ⦃oA : PartialOrder A⦄
+      ⦃sorA : StarOrderedRing A⦄ (f : A →P⟨ ℂ ⟩ ℂ) where
+    pub norm-map-le-sqrt-op_norm-mul :
+        (x : A) → ‖ ⟦ f ⟧ x ‖ ≤ √ ‖ to_continuous_linear_map f ‖ * √ ‖ ⟦ f ⟧ (star x * x) ‖
+    norm-map-le-sqrt-op_norm-mul x =
+        le_of_Tendsto
+          (Tendsto.norm {E = ℂ} (
+            Tendsto.comp (ContinuousAt.tendsto (Continuous.continuous_at (map-Continuous f))) (
+              Filter.IsApproximateUnit.Tendsto-mul_right
+                (Filter.IsIncreasingApproximateUnit.to_is_approximate_unit h) x)))
+          (Eventually.mono
+            (Eventually.and (Filter.IsIncreasingApproximateUnit.Eventually-nonneg h)
+              (Filter.IsIncreasingApproximateUnit.Eventually-norm h))
+            λ e p. k e (p ⬝₀) (p ⬝₁))
       where
-        φ : DoubleCentralizer 𝕜 A → (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) ᵐᵒᵖ
-        φ a = (a.to_prod.0, MulOpposite.op a.to_prod.1)
+        h : Filter.IsIncreasingApproximateUnit (CStarAlgebra.approximate_unit A)
+        h = CStarAlgebra.increasing_approximate_unit A
 
-    -- The canonical map `to_prod` as an additive group homomorphism.
-    unfoldable pub to_prod_hom : DoubleCentralizer 𝕜 A →+ ((A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A))
-    to_prod_hom = AddMonoidHom.mk (ZeroHom.mk (λ a. a.to_prod) in_refl) λ _ _. in_refl
+        m : (e : A) → 𝟘 ≤ e → ‖ e ‖ ≤ 𝟙 → ‖ ⟦ f ⟧ (e * e) ‖ ≤ ‖ to_continuous_linear_map f ‖
+        m e he1 he2 =
+            let c : ‖ ⟦ f ⟧ (e * e) ‖ ≤ ‖ to_continuous_linear_map f ‖ * (‖ e ‖ * ‖ e ‖) =
+              subst (λ z. ‖ ⟦ f ⟧ (z * e) ‖ ≤ ‖ to_continuous_linear_map f ‖ * (‖ e ‖ * ‖ e ‖))
+                (Le.le-star-eq he1)
+                (subst
+                  (λ (g : A → ℂ).
+                    ‖ g (star e * e) ‖ ≤ ‖ to_continuous_linear_map f ‖ * (‖ e ‖ * ‖ e ‖))
+                  (coe-to_continuous_linear_map f)
+                  (subst
+                    (λ r.
+                      ‖ ⟦ to_continuous_linear_map f ⟧ (star e * e) ‖
+                      ≤ ‖ to_continuous_linear_map f ‖ * r)
+                    (CStarRing.norm-star-mul_self {x = e})
+                    (ContinuousLinearMap.le-op_norm (to_continuous_linear_map f) (star e * e)))) in
+            le_trans c (
+              subst (λ r. ‖ to_continuous_linear_map f ‖ * (‖ e ‖ * ‖ e ‖) ≤ r)
+                (mul-one ‖ to_continuous_linear_map f ‖)
+                (mul-le-mul_of_nonneg_left
+                  (le_trans
+                    (subst (λ r. ‖ e ‖ * ‖ e ‖ ≤ r) (mul-one ‖ e ‖)
+                      (mul-le-mul_of_nonneg_left he2 (norm_nonneg e)))
+                    he2)
+                  (norm_nonneg (to_continuous_linear_map f))))
 
-    pub to_prod_hom_apply : (s : DoubleCentralizer 𝕜 A) → ⟦ to_prod_hom ⟧ s ≡ s.to_prod
-    unfolding DFunLike.coe to_prod_hom
-    to_prod_hom_apply s = refl
-
-    -- The canonical map `to_prod_mul_opposite` as a ring homomorphism.
-    unfoldable pub to_prod_mul_opposite_hom :
-        DoubleCentralizer 𝕜 A →+* ((A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) ᵐᵒᵖ)
-    unfolding to_prod_mul_opposite MulOpposite
-    to_prod_mul_opposite_hom = record {
-      to_monoid_hom = record {
-        to_one_hom = record { to_fun = to_prod_mul_opposite; map_one'' = in_refl };
-        map_mul'' = λ _ _. in_refl;
-      };
-      map_zero'' = in_refl;
-      map_add'' = λ _ _. in_refl;
-    }
-
-    pub to_prod_mul_opposite_hom_apply :
-        (a : DoubleCentralizer 𝕜 A) → ⟦ to_prod_mul_opposite_hom ⟧ a ≡ to_prod_mul_opposite a
-    unfolding DFunLike.coe to_prod_mul_opposite_hom
-    to_prod_mul_opposite_hom_apply a = refl
-
-    -- The module structure is inherited as the pullback under the additive group monomorphism
-    -- `to_prod_hom` from `DoubleCentralizer 𝕜 A` to
-    -- `(A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)`.
-    instance abbrev pub has_module {μ} :
-        {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃modSA : Module S A⦄
-        ⦃sc𝕜' : SMulCommClass 𝕜 S A⦄ ⦃ccsmSA : ContinuousConstSMul S A⦄ ⦃stS : IsScalarTower S A A⦄
-        ⦃scS : SMulCommClass S A A⦄
-        → Module S (DoubleCentralizer 𝕜 A)
-    has_module {S} =
-        Injective.module S to_prod_hom
-          (Injective.fold λ a b e. ext _ _ a b (rw (to_prod_hom_apply, to_prod_hom_apply) at e))
-          λ c x. in_eq (rw (to_prod_hom_apply, to_prod_hom_apply, smul-to_prod))
-
-    pub algebra-central : (k : 𝕜) (x y : A)
-        → ⟦ (⟦ algebra_map 𝕜 ((A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)) ⟧ k).1 ⟧ x * y
-          ≐ x * ⟦ (⟦ algebra_map 𝕜 ((A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)) ⟧ k).0 ⟧ y
-    unfolding DFunLike.coe RingHom.prod
-    algebra-central k x y =
-        rw (one_apply_eq_self {F = A →L⟨ 𝕜 ⟩ A} x, one_apply_eq_self {F = A →L⟨ 𝕜 ⟩ A} y,
-            mul-smul_comm {α = 𝕜} {β = A})
-          (in_eq (smul-mul_assoc k x y))
-
-    abbrev pub plain_algebra : Algebra 𝕜 (DoubleCentralizer 𝕜 A)
-    plain_algebra =
-        let φ = algebra_map 𝕜 ((A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)) in
-        let cφ : (r : 𝕜) (p : (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)) → ⟦ φ ⟧ r * p ≡ p * ⟦ φ ⟧ r =
-          Algebra.commutes in
-        let sφ : (r : 𝕜) (p : (A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)) → r • p ≡ ⟦ φ ⟧ r * p =
-          Algebra.smul_def in
-        let mφ : (x y : 𝕜) → ⟦ φ ⟧ (x * y) ≡ ⟦ φ ⟧ x * ⟦ φ ⟧ y = map-mul φ in
-        let mφ' : (x y : 𝕜) → ⟦ φ ⟧ (x * y) ≡ ⟦ φ ⟧ y * ⟦ φ ⟧ x =
-          λ x y. ap ⟦ φ ⟧ (mul_comm x y) ∙ mφ y x in
-        record {
-          to_smul = has_smul;
-          algebra_map = record {
-            to_monoid_hom = record {
-              to_one_hom = record {
-                to_fun = λ k. record { to_prod = ⟦ φ ⟧ k; central' = algebra-central k };
-                map_one'' = in_eq (ext _ _ _ _ (map-one φ));
-              };
-              map_mul'' = λ x y.
-                  in_eq (ext _ _ _ _ (Prod.ext (ap (λ p. p.0) (mφ x y)) (ap (λ p. p.1) (mφ' x y))));
-            };
-            map_zero'' = in_eq (ext _ _ _ _ (map-zero φ));
-            map_add'' = λ x y. in_eq (ext _ _ _ _ (map-add φ x y));
-          };
-          laws =
-              unfold DFunLike.coe in
-              AlgebraLaws.of
-                (λ r x. in_eq (
-                  ext _ _ _ _ (
-                    Prod.ext (ap (λ p. p.0) (cφ r x.to_prod))
-                      (sym (ap (λ p. p.1) (cφ r x.to_prod))))))
-                λ r x. in_eq (
-                  ext _ _ _ _ (
-                    Prod.ext (ap (λ p. p.0) (sφ r x.to_prod))
-                      (ap (λ p. p.1) (sφ r x.to_prod ∙ cφ r x.to_prod))));
-        }
-
-    instance abbrev pub algebra : Algebra 𝕜 (DoubleCentralizer 𝕜 A)
-    algebra = record plain_algebra { laws = AlgebraLaws.over has_module plain_algebra.laws }
-
-    pub algebra_map-to_prod : (k : 𝕜)
-        → (⟦ algebra_map 𝕜 (DoubleCentralizer 𝕜 A) ⟧ k).to_prod
-          ≡ ⟦ algebra_map 𝕜 ((A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A)) ⟧ k
-    unfolding DFunLike.coe
-    algebra_map-to_prod k = refl
-
-    pub algebra_map-fst : (k : 𝕜)
-        → (⟦ algebra_map 𝕜 (DoubleCentralizer 𝕜 A) ⟧ k).to_prod.0
-          ≡ ⟦ algebra_map 𝕜 (A →L⟨ 𝕜 ⟩ A) ⟧ k
-    unfolding DFunLike.coe RingHom.prod
-    algebra_map-fst k = refl
-
-    pub algebra_map-snd : (k : 𝕜)
-        → (⟦ algebra_map 𝕜 (DoubleCentralizer 𝕜 A) ⟧ k).to_prod.1
-          ≡ ⟦ algebra_map 𝕜 (A →L⟨ 𝕜 ⟩ A) ⟧ k
-    unfolding DFunLike.coe RingHom.prod
-    algebra_map-snd k = refl
-
-    mod _ ⦃r𝕜 : StarRing 𝕜⦄ ⦃rA' : StarRing A⦄ ⦃sm𝕜A : StarModule 𝕜 A⦄
-        ⦃nsgA : NormedStarGroup A⦄ where
-      -- ### Star structure
-
-      -- The star operation on `a : DoubleCentralizer 𝕜 A` is given by (star a).to_prod = (star ∘
-      -- a.to_prod.1 ∘ star, star ∘ a.to_prod.0 ∘ star).
-      instance abbrev pub has_star : Star (DoubleCentralizer 𝕜 A)
-      has_star = record {
-        star = λ a. record {
-          to_prod =
-              (ContinuousLinearMap.comp
-                  (ContinuousLinearMap.comp {σ₁₃ = conj 𝕜}
-                    (ContinuousLinearEquiv.to_continuous_linear_map (
-                      LinearIsometryEquiv.to_continuous_linear_equiv (starₗᵢ 𝕜 {E = A})))
-                    a.to_prod.1)
-                  (ContinuousLinearEquiv.to_continuous_linear_map (
-                    LinearIsometryEquiv.to_continuous_linear_equiv (starₗᵢ 𝕜 {E = A}))),
-                ContinuousLinearMap.comp
-                  (ContinuousLinearMap.comp {σ₁₃ = conj 𝕜}
-                    (ContinuousLinearEquiv.to_continuous_linear_map (
-                      LinearIsometryEquiv.to_continuous_linear_equiv (starₗᵢ 𝕜 {E = A})))
-                    a.to_prod.0)
-                  (ContinuousLinearEquiv.to_continuous_linear_map (
-                    LinearIsometryEquiv.to_continuous_linear_equiv (starₗᵢ 𝕜 {E = A}))));
-          central' =
-              unfold ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
-                DFunLike.coe Equiv.Perm.star LinearIsometry.to_continuous_linear_map
-                LinearIsometryEquiv.to_continuous_linear_equiv
-                LinearIsometryEquiv.to_linear_isometry star_add_equiv starₗᵢ in
-              λ x y.
-                via (sym (ap (star {R = A}) (out_eq (a.central' (star y) (star x)))))
-                  (simp (star-mul, star-star {R = A}));
-        };
-      }
-
-      pub star-fst : (a : DoubleCentralizer 𝕜 A) (b : A)
-          → ⟦ (star a).to_prod.0 ⟧ b ≡ star (⟦ a.to_prod.1 ⟧ (star b))
-      unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp DFunLike.coe
-          LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.to_continuous_linear_equiv
-          LinearIsometryEquiv.to_linear_isometry star_add_equiv starₗᵢ
-      star-fst a b = refl
-
-      pub star-snd : (a : DoubleCentralizer 𝕜 A) (b : A)
-          → ⟦ (star a).to_prod.1 ⟧ b ≡ star (⟦ a.to_prod.0 ⟧ (star b))
-      unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp DFunLike.coe
-          LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.to_continuous_linear_equiv
-          LinearIsometryEquiv.to_linear_isometry star_add_equiv starₗᵢ
-      star-snd a b = refl
-
-      instance abbrev pub star_add_monoid : StarAddMonoid (DoubleCentralizer 𝕜 A)
-      star_add_monoid = record {
-        to_involutive_star = record {
-          to_star = has_star;
-          star_involutive' =
-              unfold law in
-              Involutive.fold λ x. ext _ _ _ _ (
-                Prod.ext
-                  (ContinuousLinearMap.ext λ b. simp (star-fst, star-snd, star-star {R = A}) refl)
-                  (ContinuousLinearMap.ext λ b. simp (star-fst, star-snd, star-star {R = A}) refl));
-        };
-        star_add' =
-            unfold ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
-              DFunLike.coe Equiv.Perm.star LinearIsometry.to_continuous_linear_map
-              LinearIsometryEquiv.to_continuous_linear_equiv LinearIsometryEquiv.to_linear_isometry
-              star_add_equiv starₗᵢ in
-            λ x y. in_eq (
-              ext 𝕜 A _ _ (
-                Prod.ext (ContinuousLinearMap.ext λ _. simp (star-add {R = A} _))
-                  (ContinuousLinearMap.ext λ _. simp (star-add {R = A} _))));
-      }
-
-      instance abbrev pub star_ring : StarRing (DoubleCentralizer 𝕜 A)
-      star_ring = record {
-        to_star_mul = record {
-          to_involutive_star = StarAddMonoid-to_involutive_star;
-          star_mul' =
-              unfold ContinuousLinearMap.comp DFunLike.coe in
-              λ x x'. in_eq (
-                ext _ _ _ _ (
-                  Prod.ext
-                    (ContinuousLinearMap.ext λ b.
-                      simp (star-fst, mul_apply_eq-comp {α = A}, mul_apply_eq-comp {α = A},
-                          star-star {R = A})
-                        refl)
-                    (ContinuousLinearMap.ext λ b.
-                      simp (star-snd, mul_apply_eq-comp {α = A}, mul_apply_eq-comp {α = A},
-                          star-star {R = A})
-                        refl)));
-        };
-        star_add' = (star_add_monoid).star_add';
-      }
-
-      instance pub star_module : StarModule 𝕜 (DoubleCentralizer 𝕜 A)
-      unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp DFunLike.coe
-          LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.to_continuous_linear_equiv
-          LinearIsometryEquiv.to_linear_isometry star_add_equiv starₗᵢ
-      star_module = StarModule.mk λ r a. in_eq (
-          ext 𝕜 A _ _ (
-            Prod.ext (ContinuousLinearMap.ext λ x. star-smul {R = 𝕜} _ _)
-              (ContinuousLinearMap.ext λ x. star-smul {R = 𝕜} _ _)))
-
-  -- ### The canonical map from an algebra into its multiplier algebra
-
-  -- The natural map of `A` into `DoubleCentralizer 𝕜 A` given by sending `a : A` to the pair of
-  -- linear maps `Lₐ Rₐ : A →L⟨ 𝕜 ⟩ A` given by left- and right-multiplication by `a`, respectively.
-  --
-  -- If `A ≡ 𝕜`, then this map is equal to `algebra_map 𝕜 (DoubleCentralizer 𝕜 𝕜)`. See
-  -- `DoubleCentralizer.coe-eq-algebra_map` below.
-  unfoldable pub «coe» {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄
-      ⦃st𝕜 : IsScalarTower 𝕜 A A⦄
-      → A
-      → DoubleCentralizer 𝕜 A
-  «coe» 𝕜 {A} a = record {
-    to_prod = (⟦ ContinuousLinearMap.mul 𝕜 A ⟧ a,
-        ⟦ ContinuousLinearMap.flip (ContinuousLinearMap.mul 𝕜 A) ⟧ a);
-    central' =
-        unfold ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.flip ContinuousLinearMap.mul
-          ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe LinearMap.flip
-          LinearMap.mk_continuous_of_exists_bound LinearMap.mk_continuous_of_exists_bound₂
-          LinearMap.mk_continuous₂ LinearMap.mk_continuous₂_of_exists LinearMap.mk₂ LinearMap.mk₂'
-          LinearMap.mk₂'ₛₗ in
-        λ x x'. in_eq (mul_assoc x a x');
-  }
-
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄
-        ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ (a : A) where
-      pub coe-fst : («coe» 𝕜 a).to_prod.0 ≡ ⟦ ContinuousLinearMap.mul 𝕜 A ⟧ a
-      unfolding «coe»
-      coe-fst = refl
-
-      pub coe-snd :
-          («coe» 𝕜 a).to_prod.1 ≡ ⟦ ContinuousLinearMap.flip (ContinuousLinearMap.mul 𝕜 A) ⟧ a
-      unfolding «coe»
-      coe-snd = refl
-
-    pub coe-eq-algebra_map :
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ → «coe» 𝕜 ≡ ⟦ algebra_map 𝕜 (DoubleCentralizer 𝕜 𝕜) ⟧
-    unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.flip ContinuousLinearMap.id
-        ContinuousLinearMap.mul ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe «coe»
-        LinearMap.flip LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-        LinearMap.mk_continuous₂_of_exists LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-        RingHom.prod
-    coe-eq-algebra_map =
-        fun_ext λ x. ext 𝕜 𝕜 _ _ (Prod.ext refl (ContinuousLinearMap.ext λ y. mul_comm y x))
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃n𝕜A : NormedSpace 𝕜 A⦄
-      ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄ where
-    -- The canonical map of an algebra into its multiplier algebra as a non-unital star algebra
-    -- homomorphism.
-    unfoldable pub coe_hom :
-        ⦃r𝕜 : StarRing 𝕜⦄ ⦃rA' : StarRing A⦄ ⦃sm𝕜A : StarModule 𝕜 A⦄ ⦃nsgA : NormedStarGroup A⦄
-        → A →⋆ₙₐ⟨ 𝕜 ⟩ DoubleCentralizer 𝕜 A
-    coe_hom = record {
-      to_non_unital_alg_hom = record {
-        to_distrib_mul_action_hom = record {
-          to_mul_action_hom = record {
-            to_fun = λ a. «coe» 𝕜 a;
-            map_smul'' =
-                unfold DFunLike.coe «coe» in
-                enc {P = (x : 𝕜) (x' : A) → «coe» 𝕜 (x • x') ≐ ⟦ MonoidHom.id 𝕜 ⟧ x • «coe» 𝕜 x'}
-                  λ x y. in_eq (
-                    ext 𝕜 A _ _ (
-                      Prod.ext
-                        (map-smul
-                          ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
-                            {σ = RingHom.id 𝕜}⦄
-                          (ContinuousLinearMap.mul 𝕜 A) x y)
-                        (map-smul
-                          ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
-                            {σ = RingHom.id 𝕜}⦄
-                          (ContinuousLinearMap.flip (ContinuousLinearMap.mul 𝕜 A)) x y)));
-          };
-          map_zero'' =
-              unfold «coe» in
-              in_eq (
-                ext 𝕜 A _ 𝟘 (
-                  Prod.ext (map-zero (ContinuousLinearMap.mul 𝕜 A))
-                    (map-zero (ContinuousLinearMap.flip (ContinuousLinearMap.mul 𝕜 A)))));
-          map_add'' =
-              unfold «coe» in
-              λ x x'. in_eq (
-                ext 𝕜 A _ _ (
-                  Prod.ext (map-add (ContinuousLinearMap.mul 𝕜 A) x x')
-                    (map-add (ContinuousLinearMap.flip (ContinuousLinearMap.mul 𝕜 A)) x x')));
-        };
-        map_mul'' =
-            unfold ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.flip
-              ContinuousLinearMap.mul ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe «coe»
-              LinearMap.flip LinearMap.mk_continuous_of_exists_bound
-              LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-              LinearMap.mk_continuous₂_of_exists LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ in
-            λ x x'. in_eq (
-              ext 𝕜 A _ _ (
-                Prod.ext (ContinuousLinearMap.ext (mul_assoc x x'))
-                  (ContinuousLinearMap.ext λ y. sym (mul_assoc y x x'))));
-      };
-      map_star'' =
-          unfold ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.coe_lmₛₗ
-            ContinuousLinearMap.comp ContinuousLinearMap.flip ContinuousLinearMap.mul
-            ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe «coe» Equiv.Perm.star
-            LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.to_continuous_linear_equiv
-            LinearIsometryEquiv.to_linear_isometry LinearMap.flip
-            LinearMap.mk_continuous_of_exists_bound LinearMap.mk_continuous_of_exists_bound₂
-            LinearMap.mk_continuous₂ LinearMap.mk_continuous₂_of_exists LinearMap.mk₂ LinearMap.mk₂'
-            LinearMap.mk₂'ₛₗ star_add_equiv starₗᵢ in
-          λ x. in_eq (
-            ext 𝕜 A («coe» 𝕜 (star x)) (star («coe» 𝕜 x)) (
-              Prod.ext (ContinuousLinearMap.ext λ x'. sym (star-star-mul x' x))
-                (ContinuousLinearMap.ext λ x'. sym (star-mul-star x x'))));
-    }
-
-    pub coe_hom_apply :
-        ⦃r𝕜 : StarRing 𝕜⦄ ⦃rA' : StarRing A⦄ ⦃sm𝕜A : StarModule 𝕜 A⦄ ⦃nsgA : NormedStarGroup A⦄
-        (a : A)
-        → ⟦ coe_hom ⟧ a ≡ «coe» 𝕜 a
-    unfolding DFunLike.coe coe_hom
-    coe_hom_apply a = refl
-
-    -- ### Norm structures
-    -- We define the norm structure on 𝓜(𝕜, A) as the pullback under
-    -- `to_prod_mul_opposite_hom : DoubleCentralizer 𝕜 A →+* (A →L⟨ 𝕜 ⟩ A) × (A →L⟨
-    -- 𝕜 ⟩ A) ᵐᵒᵖ`, which provides an isometric embedding. Consequently, completeness of 𝓜(𝕜, A) is
-    -- obtained by proving that the range of this map is closed.
-    --
-    -- In addition, we prove that `DoubleCentralizer 𝕜 A` is a normed algebra, and, when `A` is a
-    -- C⋆-algebra, we show that `DoubleCentralizer 𝕜 A` is also a C⋆-algebra. Moreover, in this
-    -- case, for `a : DoubleCentralizer 𝕜 A`, the norm of `a` equals the norms of `a.to_prod.0` and
-    -- of `a.to_prod.1`.
-
-    pub normed_ring-to_prod-MulOpposite-Injective :
-        Injective ⟦ to_prod_mul_opposite_hom {𝕜 = 𝕜} {A = A} ⟧
-    unfolding DFunLike.coe to_prod_mul_opposite_hom
-    normed_ring-to_prod-MulOpposite-Injective = to_prod_mul_opposite-Injective
-
-    -- The normed group structure is inherited as the pullback under the ring monomorphism
-    -- `to_prod_mul_opposite_hom` from `DoubleCentralizer 𝕜 A` to
-    -- `(A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) ᵐᵒᵖ`.
-    instance abbrev pub normed_ring : NormedRing (DoubleCentralizer 𝕜 A)
-    normed_ring =
-        record (NormedRing.induced (DoubleCentralizer 𝕜 A) ((A →L⟨ 𝕜 ⟩ A) × (A →L⟨ 𝕜 ⟩ A) ᵐᵒᵖ)
-          to_prod_mul_opposite_hom normed_ring-to_prod-MulOpposite-Injective) { to_ring = ring }
-
-    pub norm_def : (a : DoubleCentralizer 𝕜 A) → ‖ a ‖ ≡ ‖ ⟦ to_prod_hom {𝕜 = 𝕜} {A = A} ⟧ a ‖
-    unfolding DFunLike.coe to_prod_hom to_prod_mul_opposite to_prod_mul_opposite_hom MulOpposite
-        norm
-    norm_def a = refl
-
-    pub nnnorm_def : (a : DoubleCentralizer 𝕜 A) → ‖ a ‖₊ ≡ ‖ ⟦ to_prod_hom {𝕜 = 𝕜} {A = A} ⟧ a ‖₊
-    unfolding DFunLike.coe to_prod_hom to_prod_mul_opposite to_prod_mul_opposite_hom MulOpposite
-        nnnorm norm
-    nnnorm_def a = refl
-
-    pub norm_def' :
-        (a : DoubleCentralizer 𝕜 A) → ‖ a ‖ ≡ ‖ ⟦ to_prod_mul_opposite_hom {𝕜 = 𝕜} {A = A} ⟧ a ‖
-    unfolding norm
-    norm_def' a = refl
-
-    pub nnnorm_def' :
-        (a : DoubleCentralizer 𝕜 A) → ‖ a ‖₊ ≡ ‖ ⟦ to_prod_mul_opposite_hom {𝕜 = 𝕜} {A = A} ⟧ a ‖₊
-    unfolding nnnorm norm
-    nnnorm_def' a = refl
-
-    instance abbrev pub normed_space : NormedSpace 𝕜 (DoubleCentralizer 𝕜 A)
-    normed_space = record {
-      to_module = has_module;
-      norm_smul_le' =
-          unfold DFunLike.coe to_prod_mul_opposite to_prod_mul_opposite_hom MulOpposite.wrap norm in
-          λ k a. norm-smul-le k (to_prod_mul_opposite a);
-    }
-
-    instance abbrev pub normed_algebra : NormedAlgebra 𝕜 (DoubleCentralizer 𝕜 A)
-    normed_algebra = record { to_algebra = algebra; norm_smul_le' = normed_space.norm_smul_le' }
-
-    pub IsUniformEmbedding-to_prod_mul_opposite :
-        IsUniformEmbedding (to_prod_mul_opposite {𝕜 = 𝕜} {A = A})
-    unfolding DFunLike.coe to_prod_mul_opposite_hom
-    IsUniformEmbedding-to_prod_mul_opposite =
-        IsUniformEmbedding.comap to_prod_mul_opposite-Injective
-
-    instance pub complete_space : ⦃cplA : CompleteSpace A⦄ → CompleteSpace (DoubleCentralizer 𝕜 A)
-    complete_space =
-        (CompleteSpace.iff_IsComplete-range
-            (IsUniformEmbedding.is_uniform_inducing IsUniformEmbedding-to_prod_mul_opposite)).1
-          (IsClosed.is_complete (
-            simp (range-to_prod_mul_opposite, Set.of_pred_forall)
-              (IsClosed.i_inter λ x. IsClosed.i_inter λ y.
-                IsClosed.eq
-                  (Continuous.comp' (continuous-mul-const y) (
-                    Continuous.eval-const
-                      (Continuous.comp' MulOpposite.Continuous-unop (Continuous.snd Continuous.id'))
-                      x))
-                  (Continuous.comp' (continuous-const-mul x)
-                    (Continuous.eval-const (Continuous.fst Continuous.id') y)))))
-
-    mod _ ⦃rA' : StarRing A⦄ ⦃csrA : CStarRing A⦄ (a : DoubleCentralizer 𝕜 A) where
-      -- For `a : DoubleCentralizer 𝕜 A`, the norms of `a.to_prod.0` and `a.to_prod.1` coincide, and
-      -- hence these also coincide with `‖ a ‖` which is `max (‖ a.to_prod.0 ‖) (‖ a.to_prod.1 ‖)`.
-      pub norm-fst-eq-snd : ‖ a.to_prod.0 ‖ ≡ ‖ a.to_prod.1 ‖
-      norm-fst-eq-snd =
-          sym (coe-nnnorm a.to_prod.0)
-          ∙ ap ↑ℝ◌ (
-              le_antisymm (h0 a.to_prod.0 ‖ a.to_prod.1 ‖₊ h1) (h0 a.to_prod.1 ‖ a.to_prod.0 ‖₊ h2))
-          ∙ coe-nnnorm a.to_prod.1
-        where
-          canc : (C x y : ℝ≥0) → x ^ₙ 2 ≤ C * x * y → x ≤ C * y
-          canc C x y h =
-              subst (λ t. t ≤ C * y) (mul_self_div_self x)
-                (NnReal.div-le_of_le-mul (
-                  le_of_eq_of_le (sym (sq x)) (
-                    subst (λ t. x ^ₙ 2 ≤ t)
-                      (sym (RingNf.mul_assoc_rev C x y)
-                        ∙ ap (λ t. C * t) (mul_comm x y)
-                        ∙ RingNf.mul_assoc_rev C y x)
-                      h)))
-
-          h0 : (f : A →L⟨ 𝕜 ⟩ A) (C : ℝ≥0)
-              → ((b : A) → ‖ ⟦ f ⟧ b ‖₊ ^ₙ 2 ≤ C * ‖ ⟦ f ⟧ b ‖₊ * ‖ b ‖₊)
-              → ‖ f ‖₊ ≤ C
-          h0 f C h =
-              ContinuousLinearMap.op_nnnorm-le_bound f C λ b. canc C ‖ ⟦ f ⟧ b ‖₊ ‖ b ‖₊ (h b)
-
-          h1 : (b : A)
-              → ‖ ⟦ a.to_prod.0 ⟧ b ‖₊ ^ₙ 2 ≤ ‖ a.to_prod.1 ‖₊ * ‖ ⟦ a.to_prod.0 ⟧ b ‖₊ * ‖ b ‖₊
-          h1 b =
-              le_of_eq_of_le
-                (sq ‖ ⟦ a.to_prod.0 ⟧ b ‖₊
-                  ∙ sym (CStarRing.nnnorm-star-mul_self {E = A})
-                  ∙ ap (λ t. ‖ t ‖₊) (sym (central a (star (⟦ a.to_prod.0 ⟧ b)) b)))
-                (le_trans (nnnorm-mul-le (⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ b))) b) (
-                  subst
-                    (λ t.
-                      ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ b)) ‖₊ * ‖ b ‖₊
-                      ≤ ‖ a.to_prod.1 ‖₊ * t * ‖ b ‖₊)
-                    (nnnorm-star (⟦ a.to_prod.0 ⟧ b))
-                    (mul-le-mul_left
-                      (ContinuousLinearMap.le-op_nnnorm a.to_prod.1 (star (⟦ a.to_prod.0 ⟧ b)))
-                      ‖ b ‖₊)))
-
-          r2 : (b c : A) → ‖ b ‖₊ * ‖ ⟦ a.to_prod.0 ⟧ c ‖₊ ≤ ‖ a.to_prod.0 ‖₊ * ‖ c ‖₊ * ‖ b ‖₊
-          r2 b c =
-              le_of_eq_of_le (mul_comm ‖ b ‖₊ ‖ ⟦ a.to_prod.0 ⟧ c ‖₊)
-                (mul-le-mul_left (ContinuousLinearMap.le-op_nnnorm a.to_prod.0 c) ‖ b ‖₊)
-
-          h2 : (b : A)
-              → ‖ ⟦ a.to_prod.1 ⟧ b ‖₊ ^ₙ 2 ≤ ‖ a.to_prod.0 ‖₊ * ‖ ⟦ a.to_prod.1 ⟧ b ‖₊ * ‖ b ‖₊
-          h2 b =
-              le_of_eq_of_le
-                (sq ‖ ⟦ a.to_prod.1 ⟧ b ‖₊
-                  ∙ sym (CStarRing.nnnorm_self_mul-star {E = A})
-                  ∙ ap (λ t. ‖ t ‖₊) (central a b (star (⟦ a.to_prod.1 ⟧ b))))
-                (le_trans (nnnorm-mul-le b (⟦ a.to_prod.0 ⟧ (star (⟦ a.to_prod.1 ⟧ b)))) (
-                  subst
-                    (λ t.
-                      ‖ b ‖₊ * ‖ ⟦ a.to_prod.0 ⟧ (star (⟦ a.to_prod.1 ⟧ b)) ‖₊
-                      ≤ ‖ a.to_prod.0 ‖₊ * t * ‖ b ‖₊)
-                    (nnnorm-star (⟦ a.to_prod.1 ⟧ b)) (r2 b (star (⟦ a.to_prod.1 ⟧ b)))))
-
-      pub nnnorm-fst-eq-snd : ‖ a.to_prod.0 ‖₊ ≡ ‖ a.to_prod.1 ‖₊
-      unfolding NnReal NnReal.mk nnnorm norm
-      nnnorm-fst-eq-snd = Subtype.ext norm-fst-eq-snd
-
-      pub norm-fst : ‖ a.to_prod.0 ‖ ≡ ‖ a ‖
-      unfolding DFunLike.coe to_prod_mul_opposite to_prod_mul_opposite_hom MulOpposite norm
-      norm-fst = rw norm-fst-eq-snd (sym (max-eq_right le_rfl))
-
-      pub norm-snd : ‖ a.to_prod.1 ‖ ≡ ‖ a ‖
-      norm-snd = rw (← norm-fst, norm-fst-eq-snd)
-
-      pub nnnorm-fst : ‖ a.to_prod.0 ‖₊ ≡ ‖ a ‖₊
-      unfolding NnReal NnReal.mk nnnorm norm
-      nnnorm-fst = Subtype.ext norm-fst
-
-      pub nnnorm-snd : ‖ a.to_prod.1 ‖₊ ≡ ‖ a ‖₊
-      unfolding NnReal NnReal.mk nnnorm norm
-      nnnorm-snd = Subtype.ext norm-snd
-
-  instance pub cstar_ring {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃f𝕜 : DenselyNormedField 𝕜⦄
-      ⦃r𝕜 : StarRing 𝕜⦄ ⦃rA : NonUnitalNormedRing A⦄ ⦃rA' : StarRing A⦄ ⦃csrA : CStarRing A⦄
-      ⦃n𝕜A : NormedSpace 𝕜 A⦄ ⦃sc𝕜 : SMulCommClass 𝕜 A A⦄ ⦃st𝕜 : IsScalarTower 𝕜 A A⦄
-      ⦃sm𝕜A : StarModule 𝕜 A⦄
-      → CStarRing (DoubleCentralizer 𝕜 A)
-  cstar_ring {𝕜} {A} = CStarRing.mk λ a. le_of_eq (sym (conv a (main a)))
-    where
-      hball : Set.Nonempty (closed_ball (𝟘 {α = A}) 𝟙)
-      hball = Metric.Nonempty-closed_ball.1 zero-le-one
-
-      opb : (a : DoubleCentralizer 𝕜 A) (z : A)
-          → ‖ z ‖ ≤ 𝟙
-          → ‖ ⟦ a.to_prod.0 ⟧ z ‖₊ ≤ ‖ a.to_prod.0 ‖₊
-      opb a z hz = NnReal.coe-le-coe.0 (
-          rw (coe-nnnorm (⟦ a.to_prod.0 ⟧ z), coe-nnnorm a.to_prod.0)
-            (rw (mul-one (‖ a.to_prod.0 ‖)) at
-              (ContinuousLinearMap.le-op_norm_of_le a.to_prod.0 hz)))
-
-      nstar : (x : A) → x ∈ closed_ball (𝟘 {α = A}) 𝟙 → star x ∈ closed_ball (𝟘 {α = A}) 𝟙
-      nstar x hx =
-          mem-closed_ball-zero_iff.1
-            (subst (λ t. t ≤ 𝟙) (sym (norm-star x)) (mem-closed_ball-zero_iff.0 hx))
-
-      key : (a : DoubleCentralizer 𝕜 A) (x y : A)
-          → ‖ x ‖ ≤ 𝟙
-          → ‖ y ‖ ≤ 𝟙
-          → ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star x))) * y ‖₊ ≤ ‖ a ‖₊ * ‖ a ‖₊
-      key a x y hx hy =
-          le_of_eq_of_le (ap (λ t. ‖ t ‖₊) (central a (star (⟦ a.to_prod.0 ⟧ (star x))) y)) (
+        k : (e : A)
+            → 𝟘 ≤ e
+            → ‖ e ‖ ≤ 𝟙
+            → ‖ ⟦ f ⟧ (e * x) ‖ ≤ √ ‖ to_continuous_linear_map f ‖ * √ ‖ ⟦ f ⟧ (star x * x) ‖
+        k e he1 he2 =
             le_trans
+              (subst (λ z. ‖ ⟦ f ⟧ (z * x) ‖ ≤ √ ‖ ⟦ f ⟧ (z * e) ‖ * √ ‖ ⟦ f ⟧ (star x * x) ‖)
+                (Le.le-star-eq he1) (PositiveLinearMap.cauchy_schwarz_star-mul f e x))
+              (mul-le-mul_of_nonneg_right (Monotone.unfold Real.sqrt-Monotone _ _ (m e he1 he2))
+                (Real.sqrt_nonneg _))
+
+    pub nnnorm-map-le-sqrt-op_nnnorm-mul : (x : A)
+        → ‖ ⟦ f ⟧ x ‖₊
+          ≤ ⟦ NnReal.sqrt ⟧ ‖ to_continuous_linear_map f ‖₊
+            * ⟦ NnReal.sqrt ⟧ ‖ ⟦ f ⟧ (star x * x) ‖₊
+    nnnorm-map-le-sqrt-op_nnnorm-mul x = grind only (NnReal.to_real-le, coe-nnnorm _,
+        NnReal.coe-mul, Real.coe-sqrt, coe-nnnorm {E = A →L⟨ ℂ ⟩ ℂ} _,
+        norm-map-le-sqrt-op_norm-mul x)
+
+    pub norm-map-sq-le-op_norm-mul :
+        (x : A) → ‖ ⟦ f ⟧ x ‖ ^ₙ 2 ≤ ‖ to_continuous_linear_map f ‖ * ‖ ⟦ f ⟧ (star x * x) ‖
+    norm-map-sq-le-op_norm-mul x =
+        subst (λ y. ‖ ⟦ f ⟧ x ‖ ^ₙ 2 ≤ y)
+          (mul-pow _ _ 2
+            ∙ ap₂ ◌*◌ (Real.sq-sqrt (norm_nonneg (to_continuous_linear_map f)))
+                (Real.sq-sqrt (norm_nonneg (⟦ f ⟧ (star x * x)))))
+          (pow-le-pow_left₀ (norm_nonneg (⟦ f ⟧ x)) (norm-map-le-sqrt-op_norm-mul x) 2)
+
+    pub nnnorm-map-sq-le-op_nnnorm-mul :
+        (x : A) → ‖ ⟦ f ⟧ x ‖₊ ^ₙ 2 ≤ ‖ to_continuous_linear_map f ‖₊ * ‖ ⟦ f ⟧ (star x * x) ‖₊
+    unfolding NnReal.mk ◌≤ᵖ◌ nnnorm norm
+    nnnorm-map-sq-le-op_nnnorm-mul x = norm-map-sq-le-op_norm-mul x
+
+    pub Tendsto-nhds-op_norm : {l : Filter A} (hl : Filter.IsIncreasingApproximateUnit l)
+        → Tendsto ⟦ f ⟧ l (𝓝 ↑ℂ ‖ to_continuous_linear_map f ‖)
+    Tendsto-nhds-op_norm {l} hl = Tendsto.congr' heq (Tendsto.of_real key)
+      where
+        mono2 :
+            {p q r : A → Ω} → ∀ᶠ l p → ∀ᶠ l q → ((x : A) → El (p x) → El (q x) → El (r x)) → ∀ᶠ l r
+        mono2 hp hq h = Eventually.mono (Eventually.and hp hq) λ x hx. h x (hx ⬝₀) (hx ⬝₁)
+
+        heq : (λ x. ↑ℂ ‖ ⟦ f ⟧ x ‖) =ᶠ⟨ l ⟩ ⟦ f ⟧
+        heq =
+            unfold EventuallyEqᵖ in
+            Eventually.mono (Filter.IsIncreasingApproximateUnit.Eventually-nonneg hl)
+              λ x hx. in_eq (Complex.norm_of_nonneg' (map_nonneg f hx))
+
+        alg2 : (N d : ℝ) → N - d ≡ N + (𝟘 - d)
+        alg2 N d = by_ring (reify terms) tt
+
+        hup : ∀ᶠ l λ x. ‖ ⟦ f ⟧ x ‖ ≤ᵖ ‖ to_continuous_linear_map f ‖
+        hup = Eventually.mono (Filter.IsIncreasingApproximateUnit.Eventually-norm hl) λ x hx.
+            subst (λ (g : A → ℂ). ‖ g x ‖ ≤ ‖ to_continuous_linear_map f ‖)
+              (coe-to_continuous_linear_map f)
+              (ContinuousLinearMap.unit-le-op_norm (to_continuous_linear_map f) x hx)
+
+        h3 : (a : A)
+            → ‖ a ‖ < 𝟙
+            → ∀ᶠ l λ x. ‖ ⟦ f ⟧ (x * a) ‖ ^ₙ 2 ≤ᵖ ‖ ⟦ f ⟧ x ‖ * ‖ to_continuous_linear_map f ‖
+        h3 a ha1 =
+            mono2 (Filter.IsIncreasingApproximateUnit.Eventually-nonneg hl)
+              (Filter.IsIncreasingApproximateUnit.Eventually-norm hl)
+              λ x hx1 hx2.
+                subst (λ z. ‖ ⟦ f ⟧ (z * a) ‖ ^ₙ 2 ≤ ‖ ⟦ f ⟧ x ‖ * ‖ to_continuous_linear_map f ‖)
+                  (Le.le-star-eq hx1)
+                  (le_trans (PositiveLinearMap.norm-map-star-mul-sq-le f x a) (
+                    le_trans
+                      (mul-le-mul_of_nonneg_right
+                        (CStarAlgebra.norm-le-norm_of_le_of_nonneg
+                          (Monotone.unfold (OrderHomClass.mono f) (star x * x) x (
+                            subst (λ z. z * x ≤ x) (sym (Le.le-star-eq hx1))
+                              (CStarAlgebra.mul_self_le_of_nonneg_of_norm-le-one hx1 hx2)))
+                          (map_nonneg f (star-mul_self_nonneg x)))
+                        (norm_nonneg (⟦ f ⟧ (star a * a))))
+                      (mul-le-mul_of_nonneg_left
+                        (le_trans
+                          (subst
+                            (λ (g : A → ℂ).
+                              ‖ g (star a * a) ‖ ≤ ‖ to_continuous_linear_map f ‖ * ‖ star a * a ‖)
+                            (coe-to_continuous_linear_map f)
+                            (ContinuousLinearMap.le-op_norm (to_continuous_linear_map f)
+                              (star a * a)))
+                          (subst
+                            (λ (t : ℝ).
+                              ‖ to_continuous_linear_map f ‖ * t ≤ ‖ to_continuous_linear_map f ‖)
+                            (sym (CStarRing.norm-star-mul_self {x = a}))
+                            (mul-le_of_le-one_right (norm_nonneg (to_continuous_linear_map f)) (
+                              le_trans (mul-le_of_le-one_right (norm_nonneg a) (le_of_lt ha1))
+                                (le_of_lt ha1)))))
+                        (norm_nonneg (⟦ f ⟧ x)))))
+
+        alg : (N d : ℝ) → (N - d) * (N - d) ≡ (N - (d + d)) * N + d * d
+        alg N d = by_ring (reify terms) tt
+
+        nl : (ε : ℝ) {y m N : ℝ} → 𝟘 < ε → 𝟘 ≤ m → y ^ₙ 2 ≤ m * N → N - ε / # 2 < y → N - ε ≤ m
+        nl ε {y} {m} {N} hε hm b c =
+            by_em (N - ε ≤ 𝟘) (λ h. le_trans h hm)
+              λ h.
+                let hp : 𝟘 < N - ε = lt_of_not-ge h in
+                let h1 : (N - ε / # 2) * (N - ε / # 2) ≤ y * y =
+                  mul_self_le-mul_self
+                    (le_trans (le_of_lt hp) (sub-le-sub_left (half-le_self (le_of_lt hε)) N))
+                    (le_of_lt c) in
+                let h2 : (N - ε) * N ≤ (N - ε / # 2) * (N - ε / # 2) =
+                  subst (λ t. (N - ε) * N ≤ t)
+                    (sym (
+                      subst
+                        (λ t. (N - ε / # 2) * (N - ε / # 2) ≡ (N - t) * N + (ε / # 2) * (ε / # 2))
+                        (add_halves ⦃h = CharZero.NeZero-two⦄ ε) (alg N (ε / # 2))))
+                    (le-add_of_nonneg_right
+                      (mul_nonneg (le_of_lt (half-pos hε)) (le_of_lt (half-pos hε)))) in
+                le_of_not-gt λ n. Linarith.lt_irrefl (
+                  lt_of_le_of_lt (le_trans h2 (le_trans h1 (subst (λ t. t ≤ m * N) (pow-two y) b)))
+                    (mul-lt-mul_of_pos_right
+                      ⦃mpsmα = mathlib.Algebra.Order.Ring.Defs.IsStrictOrderedRing-to_mul_pos_strict_mono⦄
+                      n (lt_of_lt_of_le hp (sub-le_self N (le_of_lt hε)))))
+
+        lt1 : (N d : ℝ) → 𝟘 < d → N - d < N
+        lt1 N d hd =
+            subst (λ t. t < N) (sym (alg2 N d))
+              (Linarith.add-lt_of_le_of_neg (le_refl N) (Linarith.sub-neg_of_lt hd))
+
+        hlow : (ε : ℝ) → 𝟘 < ε → ∀ᶠ l λ x. ‖ to_continuous_linear_map f ‖ - ε ≤ᵖ ‖ ⟦ f ⟧ x ‖
+        hlow ε hε =
+            obtain
+              (ContinuousLinearMap.exists_lt_apply_of_lt-op_norm (to_continuous_linear_map f)
+                (lt1 _ _ (half-pos hε)))
+              λ a ha.
+                mono2 (h3 a ha.0)
+                  (Tendsto.eventually
+                    (Tendsto.norm {E = ℂ} (
+                      Tendsto.comp
+                        (ContinuousAt.tendsto (Continuous.continuous_at (map-Continuous f)))
+                        (Filter.IsApproximateUnit.Tendsto-mul_right
+                          (Filter.IsIncreasingApproximateUnit.to_is_approximate_unit hl) a)))
+                    (lt-mem-nhds (
+                      subst (λ (g : A → ℂ). ‖ to_continuous_linear_map f ‖ - ε / # 2 < ‖ g a ‖)
+                        (coe-to_continuous_linear_map f) ha.1)))
+                  λ x b c. nl ε hε (norm_nonneg (⟦ f ⟧ x)) b c
+
+        key : Tendsto (λ x. ‖ ⟦ f ⟧ x ‖) l (𝓝 ‖ to_continuous_linear_map f ‖)
+        key = (Filter.HasBasis.Tendsto-right_iff Metric.nhds-basis-closed_ball).1 λ ε hε.
+            mono2 hup (hlow ε hε) λ x a b.
+              rw Real.closed_ball-eq-Icc
+                (Set.mem-Icc.1 (b, le_trans a (le-add_of_nonneg_right (le_of_lt hε))))
+
+  pub of_real-op_norm-eq-map-one {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CStarAlgebra A⦄ ⦃oA : PartialOrder A⦄
+      ⦃sorA : StarOrderedRing A⦄ (f : A →P⟨ ℂ ⟩ ℂ)
+      → ↑ℂ ‖ to_continuous_linear_map f ‖ ≡ ⟦ f ⟧ 𝟙
+  of_real-op_norm-eq-map-one {A} f =
+      Tendsto.nhds_unique (Tendsto-nhds-op_norm f (Filter.IsIncreasingApproximateUnit.pure-one A))
+        (Tendsto.pure-nhds ⟦ f ⟧ 𝟙)
+
+pub mod ContinuousLinearMap where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄ ⦃oA : PartialOrder A⦄
+      ⦃sorA : StarOrderedRing A⦄ {f : A →L⟨ ℂ ⟩ ℂ} {l : Filter A}
+      (hl : Filter.IsIncreasingApproximateUnit l) where
+    im_apply_eq-zero_of_Tendsto-nhds-op_norm_aux : (y N Z Q : ℝ)
+        → y ≢ 𝟘
+        → N ≢ 𝟘
+        → ((t : ℝ) → Z + # 2 * y * t * N + t ^ₙ 2 * N ^ₙ 2 ≤ N ^ₙ 2 * (Q + t ^ₙ 2))
+        → ⊥
+    im_apply_eq-zero_of_Tendsto-nhds-op_norm_aux y N Z Q hy hN h =
+        let h2 : #⟨ ℝ ⟩ 2 ≢ 𝟘 = two-ne-zero' ℝ ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄ in
+        let K : ℝ = N ^ₙ 2 * Q - Z + 𝟙 in
+        let T : ℝ = K * (#⟨ ℝ ⟩ 2) ⁻¹ * y ⁻¹ * N ⁻¹ in
+        let fs0 : # 2 * y * T * N ≡ K * (#⟨ ℝ ⟩ 2 * (#⟨ ℝ ⟩ 2) ⁻¹) * (y * y ⁻¹) * (N * N ⁻¹) =
+          by_ring (reify terms) tt in
+        let fs : # 2 * y * T * N ≡ K =
+          simp (mul-inv_cancel₀ h2, mul-inv_cancel₀ hy, mul-inv_cancel₀ hN, mul-one K) at fs0 in
+        let e : Z + # 2 * y * T * N + T ^ₙ 2 * N ^ₙ 2 ≡ N ^ₙ 2 * (Q + T ^ₙ 2) + 𝟙 =
+          rw fs (by_ring (reify terms) tt) in
+        let W : ℝ = N ^ₙ 2 * (Q + T ^ₙ 2) in
+        let c1 : - W + (W + 𝟙) ≡ 𝟙 = by_ring (reify terms) tt in
+        let c0 : - W + W ≡ 𝟘 = by_ring (reify terms) tt in
+        let i2 : - W + (W + 𝟙) ≤ - W + W = add-le-add (le_refl (- W)) (rw e at (h T)) in
+        not-le.1 (zero-lt-one ⦃h = NeZero.one ⦃ntM₀ = Real.nontrivial⦄⦄) (rw (c1, c0) at i2)
+
+    norm-add-I-mul-sq : (z : ℂ) (t N : ℝ)
+        → ‖ z + Complex.I * ↑ℂ t * ↑ℂ N ‖ ^ₙ 2 ≡ ‖ z ‖ ^ₙ 2 + # 2 * z.im * t * N + t ^ₙ 2 * N ^ₙ 2
+    norm-add-I-mul-sq z t N =
+        simp (← Complex.norm_sq-eq-norm-sq, Complex.norm_sq_apply, Complex.add-re, Complex.add-im,
+            Complex.mul-re, Complex.mul-im, Complex.I-re, Complex.I-im, Complex.of_real-re,
+            Complex.of_real-im)
+          (by_ring (reify terms) tt)
+
+    norm-I-mul-sq : (t : ℝ) → ‖ Complex.I * ↑ℂ t ‖ ^ₙ 2 ≡ t ^ₙ 2
+    norm-I-mul-sq t = rw (Complex.norm-mul Complex.I (↑ℂ t), Complex.norm-I, Complex.norm_real t,
+        Real.norm-eq-abs t, one-mul (∣ t ∣), sq (∣ t ∣), abs-mul-abs_self t, sq t)
+
+    im_apply_eq-zero_of_Tendsto-nhds-op_norm :
+        (hf : Tendsto ⟦ f ⟧ l (𝓝 ↑ℂ ‖ f ‖)) {a : A} (ha : IsSelfAdjoint a) → (⟦ f ⟧ a).im ≡ 𝟘
+    im_apply_eq-zero_of_Tendsto-nhds-op_norm hf {a} ha =
+        by_em (‖ f ‖ ≡ 𝟘)
+          (λ h.
+            let e : f ≡ 𝟘 = norm-eq-zero.0 h in
+            ap (λ g. (⟦ g ⟧ a).im) e ∙ rw (zero_apply {β = ℂ} a) Complex.zero-im)
+          λ hN. suppose_not λ hy.
+            im_apply_eq-zero_of_Tendsto-nhds-op_norm_aux _ _ (‖ ⟦ f ⟧ a ‖ ^ₙ 2) (‖ a ‖ ^ₙ 2) hy hN
+              λ t.
+                subst (λ (r : ℝ). r ≤ ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + t ^ₙ 2))
+                  (norm-add-I-mul-sq (⟦ f ⟧ a) t (norm f))
+                  (subst
+                    (λ (r : ℝ).
+                      ‖ ⟦ f ⟧ a + Complex.I * ↑ℂ t * ↑ℂ (norm f) ‖ ^ₙ 2
+                      ≤ ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + r))
+                    (norm-I-mul-sq t) (key (Complex.I * ↑ℂ t) (hc t)))
+      where
+        hu : Filter.IsApproximateUnit l
+        hu = Filter.IsIncreasingApproximateUnit.to_is_approximate_unit hl
+
+        hc : (t : ℝ) → star (Complex.I * ↑ℂ t) ≡ - (Complex.I * ↑ℂ t)
+        hc t =
+            star-mul' Complex.I (↑ℂ t)
+            ∙ ap₂ (λ (u v : ℂ). u * v) (fun_ext⁻ Complex.star_def Complex.I ∙ Complex.conj-I)
+                (fun_ext⁻ Complex.star_def (↑ℂ t) ∙ Complex.conj-of_real t)
+            ∙ neg-mul Complex.I (↑ℂ t)
+
+        nb : (c : ℂ)
+            → star c ≡ - c
+            → (x : A) → IsSelfAdjoint x
+            → ‖ x ‖ ≤ 𝟙
+            → ‖ a + c • x ‖ ^ₙ 2 ≤ ‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2 + ‖ c ‖ * ‖ a * x - x * a ‖
+        nb c hs x hx hx2 =
+            let e : star (a + c • x) * (a + c • x)
+                ≡ a * a + c • (a * x - x * a) + (- c * c) • (x * x) =
+              rw (star-add a (c • x), star-smul c x, hs, IsSelfAdjoint.star-eq ha,
+                  IsSelfAdjoint.star-eq hx)
+                (simp (mul-add {R = A}, add-mul {R = A}, smul-mul_assoc, mul-smul_comm, smul-smul)
+                  (by_module ℂ (reify vectors) tt)) in
+            let e1 : ‖ a + c • x ‖ ^ₙ 2 ≡ ‖ a * a + c • (a * x - x * a) + (- c * c) • (x * x) ‖ =
+              sq (‖ a + c • x ‖) ∙ sym (CStarRing.norm-star-mul_self {E = A}) ∙ ap (λ w. ‖ w ‖) e in
+            let e2 : ‖ a * a ‖ ≡ ‖ a ‖ * ‖ a ‖ =
+              ap (λ w. ‖ w * a ‖) (sym (IsSelfAdjoint.star-eq ha))
+              ∙ CStarRing.norm-star-mul_self {E = A} in
+            let hxx : ‖ x * x ‖ ≤ 𝟙 =
+              le_trans (norm-mul-le x x)
+                (le_trans (mul-le_of_le-one_right (norm_nonneg x) hx2) hx2) in
+            let i5 : ‖ (- c * c) • (x * x) ‖ ≤ ‖ c ‖ * ‖ c ‖ =
+              rw (norm-smul (- c * c) (x * x), Complex.norm-mul (- c) c, Complex.norm-neg' c)
+                (mul-le_of_le-one_right (mul_nonneg (norm_nonneg c) (norm_nonneg c)) hxx) in
+            let fin : ‖ a * a ‖ + ‖ c • (a * x - x * a) ‖ + ‖ c ‖ * ‖ c ‖
+                ≡ ‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2 + ‖ c ‖ * ‖ a * x - x * a ‖ =
+              rw (e2, norm-smul c (a * x - x * a)) (by_ring (reify terms) tt) in
+            rw (e1, ← fin)
+              (le_trans (norm-add-le {E = A} _ _) (add-le-add (norm-add-le {E = A} _ _) i5))
+
+        p1 : (y : A) → ‖ ⟦ f ⟧ y ‖ ^ₙ 2 ≤ ‖ f ‖ ^ₙ 2 * ‖ y ‖ ^ₙ 2
+        p1 y =
+            rw (← mul-pow (norm f) (norm y) 2)
+              (pow-le-pow_left₀ (norm_nonneg (⟦ f ⟧ y)) (le-op_norm f y) 2)
+
+        ev : (c : ℂ)
+            → star c ≡ - c
+            → (λ x. ‖ ⟦ f ⟧ a + c * ⟦ f ⟧ x ‖ ^ₙ 2)
+              ≤ᶠ⟨ l ⟩ λ x. ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2 + ‖ c ‖ * ‖ a * x - x * a ‖)
+        ev c hs =
+            unfold EventuallyLeᵖ in
+            Eventually.mono
+              (Eventually.and (Filter.IsIncreasingApproximateUnit.Eventually-IsSelfAdjoint hl)
+                (Filter.IsIncreasingApproximateUnit.Eventually-norm hl))
+              λ x h.
+                subst
+                  (λ (z : ℂ).
+                    ‖ z ‖ ^ₙ 2 ≤ ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2 + ‖ c ‖ * ‖ a * x - x * a ‖))
+                  (map-add f a (c • x) ∙ ap (⟦ f ⟧ a +◌) (map-smul f c x ∙ smul-eq-mul c (⟦ f ⟧ x)))
+                  (le_trans (p1 (a + c • x)) (
+                    mul-le-mul_of_nonneg_left (nb c hs x (h ⬝₀) (h ⬝₁))
+                      (pow_nonneg (norm_nonneg f) 2)))
+
+        key : (c : ℂ)
+            → star c ≡ - c
+            → ‖ ⟦ f ⟧ a + c * ↑ℂ (norm f) ‖ ^ₙ 2 ≤ ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2)
+        key c hs =
+            le_of_Tendsto_of_Tendsto ⦃hb = Filter.IsApproximateUnit.ne_bot hu⦄
+              (Tendsto.pow (Tendsto.norm (Tendsto.const-add (⟦ f ⟧ a) (Tendsto.const-mul c hf))) 2)
               (subst
-                (λ t.
-                  ‖ star (⟦ a.to_prod.0 ⟧ (star x)) * ⟦ a.to_prod.0 ⟧ y ‖₊
-                  ≤ t * ‖ ⟦ a.to_prod.0 ⟧ y ‖₊)
-                (nnnorm-star (⟦ a.to_prod.0 ⟧ (star x)))
-                (nnnorm-mul-le (star (⟦ a.to_prod.0 ⟧ (star x))) (⟦ a.to_prod.0 ⟧ y)))
-              (subst (λ t. ‖ ⟦ a.to_prod.0 ⟧ (star x) ‖₊ * ‖ ⟦ a.to_prod.0 ⟧ y ‖₊ ≤ t * t)
-                (nnnorm-fst a)
-                (mul-le-mul' (opb a (star x) (subst (λ t. t ≤ 𝟙) (sym (norm-star x)) hx))
-                  (opb a y hy))))
+                (λ (y : ℝ).
+                  Tendsto (λ x. ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2 + ‖ c ‖ * ‖ a * x - x * a ‖))
+                    l (𝓝 y))
+                lim
+                (Tendsto.const-mul (‖ f ‖ ^ₙ 2) (
+                  Tendsto.const-add (‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2) (
+                    Tendsto.const-mul (‖ c ‖) (
+                      Tendsto.norm (
+                        Tendsto.sub (Filter.IsApproximateUnit.Tendsto-mul_left hu a)
+                          (Filter.IsApproximateUnit.Tendsto-mul_right hu a)))))))
+              (ev c hs)
+          where
+            lim :
+                ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2 + ‖ c ‖ * ‖ a - a ‖)
+                ≡ ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2)
+            lim =
+                ap (λ (r : ℝ). ‖ f ‖ ^ₙ 2 * (‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2 + ‖ c ‖ * r))
+                  (ap (λ (w : A). ‖ w ‖) (sub_self a) ∙ norm-zero {E = A})
+                ∙ ap (‖ f ‖ ^ₙ 2 *◌)
+                    (ap ((‖ a ‖ ^ₙ 2 + ‖ c ‖ ^ₙ 2) +◌) (mul-zero (‖ c ‖)) ∙ add-zero _)
 
-      conv : (a : DoubleCentralizer 𝕜 A)
-          → ‖ star a * a ‖₊ ≡ ‖ a ‖₊ * ‖ a ‖₊
-          → ‖ star a * a ‖ ≡ ‖ a ‖ * ‖ a ‖
-      conv a h =
-          sym (coe-nnnorm (star a * a))
-          ∙ ap ↑ℝ◌ h
-          ∙ NnReal.coe-mul (‖ a ‖₊) (‖ a ‖₊)
-          ∙ ap₂ ◌*◌ (coe-nnnorm a) (coe-nnnorm a)
+    pub Monotone-iff_Tendsto-nhds-op_norm : Monotone ⟦ f ⟧ ↔ Tendsto ⟦ f ⟧ l (𝓝 ↑ℂ ‖ f ‖)
+    unfolding Complex.sub
+    Monotone-iff_Tendsto-nhds-op_norm = (fwd, λ hf. (Monotone.iff_map_nonneg f).1 (pos hf))
+      where
+        fwd : Monotone ⟦ f ⟧ → Tendsto ⟦ f ⟧ l (𝓝 ↑ℂ ‖ f ‖)
+        fwd hf =
+            let g : A →P⟨ ℂ ⟩ ℂ = record {
+              to_positive_linear_map = record {
+                to_linear_map = f.to_linear_map;
+                monotone'' = unfold DFunLike.coe in hf;
+              };
+              cont' = f.cont';
+            } in
+            let e : PositiveContinuousLinearMap.to_continuous_linear_map g ≡ f = refl in
+            subst (λ (h : A →L⟨ ℂ ⟩ ℂ). Tendsto ⟦ h ⟧ l (𝓝 ↑ℂ ‖ h ‖)) e
+              (subst
+                (λ (k : A → ℂ).
+                  Tendsto k l (𝓝 ↑ℂ ‖ PositiveContinuousLinearMap.to_continuous_linear_map g ‖))
+                (sym (PositiveContinuousLinearMap.coe-to_continuous_linear_map g))
+                (PositiveContinuousLinearMap.Tendsto-nhds-op_norm g hl))
 
-      inner : (a : DoubleCentralizer 𝕜 A) (x : A)
-          → ‖ ⟦ a.to_prod.1 * (star a).to_prod.1 ⟧ x ‖₊
-            ≡ s_sup (
-                (λ y. ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star x))) * y ‖₊)
-                '' closed_ball 𝟘 𝟙)
-      inner a x =
-          ap (λ t. ‖ t ‖₊)
-            (mul_apply_eq-comp a.to_prod.1 (star a).to_prod.1 x
-              ∙ ap (λ t. ⟦ a.to_prod.1 ⟧ t) (star-snd a x))
-          ∙ sym (
-              ContinuousLinearMap.op_nnnorm-mul_apply 𝕜 A
-                (⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star x)))))
-          ∙ sym (ContinuousLinearMap.s_sup-unit_closed_ball-eq-nnnorm
-              (⟦ ContinuousLinearMap.mul 𝕜 A ⟧ (⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star x))))))
-          ∙ ap (λ (f : A → ℝ≥0). s_sup (f '' closed_ball 𝟘 𝟙))
-              (fun_ext λ y.
-                ap (λ w. ‖ w ‖₊)
-                  (ContinuousLinearMap.mul_apply' 𝕜 A
-                    (⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star x)))) y))
+        step : (b y : A) → 𝟘 ≤ b → ‖ b ‖ ≤ 𝟙 → 𝟘 ≤ y → ‖ y ‖ ≤ 𝟙 → ‖ ⟦ f ⟧ y - ⟦ f ⟧ b ‖ ≤ ‖ f ‖
+        step b y hb hb1 hy hy1 =
+            subst (λ (r : ℂ). ‖ r ‖ ≤ ‖ f ‖) (map-sub f y b)
+              (le_trans (le-op_norm f (y - b)) (
+                subst (λ (r : ℝ). ‖ f ‖ * ‖ y - b ‖ ≤ r) (mul-one (‖ f ‖))
+                  (mul-le-mul_of_nonneg_left
+                    (le_trans (CStarAlgebra.norm-sub-le-max_of_nonneg hy hb)
+                      (subst (λ (r : ℝ). max ‖ y ‖ ‖ b ‖ ≤ r) (max_self 𝟙) (sup-le-sup hy1 hb1)))
+                    (norm_nonneg f))))
 
-      bdd : (a : DoubleCentralizer 𝕜 A) (z : A)
-          → z ∈ closed_ball (𝟘 {α = A}) 𝟙
-          → BddAbove
-              ((λ y. ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star z))) * y ‖₊) '' closed_ball 𝟘 𝟙)
-      bdd a z hz =
-          unfold BddAboveᵖ in
-          Set.Nonempty.fold (
-            ∣ (‖ a ‖₊ * ‖ a ‖₊,
-              mem-upper_bounds.1 λ b hb. obtain ((Set.mem-image _ _ _).0 hb) λ y (hy, e).
-                subst (λ t. t ≤ ‖ a ‖₊ * ‖ a ‖₊) e
-                  (key a z y (mem-closed_ball-zero_iff.0 hz) (mem-closed_ball-zero_iff.0 hy))) ∣₁)
+        ev : (b : A) → 𝟘 ≤ b → ‖ b ‖ ≤ 𝟙 → ∀ᶠ l λ c. ‖ ⟦ f ⟧ c - ⟦ f ⟧ b ‖ ≤ᵖ ‖ f ‖
+        ev b hb hb1 =
+            Eventually.mono
+              (Eventually.and (Filter.IsIncreasingApproximateUnit.Eventually-nonneg hl)
+                (Filter.IsIncreasingApproximateUnit.Eventually-norm hl))
+              λ x h. step b x hb hb1 (h ⬝₀) (h ⬝₁)
 
-      up : (a : DoubleCentralizer 𝕜 A) (b : ℝ≥0)
-          → b ∈ (λ x.
-            s_sup (
-              (λ y. ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star x))) * y ‖₊) '' closed_ball 𝟘 𝟙))
-              '' closed_ball 𝟘 𝟙
-          → b ≤ ‖ a ‖₊ * ‖ a ‖₊
-      up a b hb = obtain ((Set.mem-image _ _ _).0 hb) λ x (hx, e).
-          subst (λ t. t ≤ ‖ a ‖₊ * ‖ a ‖₊) e
-            (cs_sup-le (Set.Nonempty.image _ hball) λ c hc.
-              obtain ((Set.mem-image _ _ _).0 hc) λ y (hy, e').
-                subst (λ t. t ≤ ‖ a ‖₊ * ‖ a ‖₊) e'
-                  (key a x y (mem-closed_ball-zero_iff.0 hx) (mem-closed_ball-zero_iff.0 hy)))
+        lim :
+            Tendsto ⟦ f ⟧ l (𝓝 ↑ℂ ‖ f ‖)
+            → (b : A) → 𝟘 ≤ b
+            → ‖ b ‖ ≤ 𝟙
+            → ‖ ↑ℂ (‖ f ‖) - ⟦ f ⟧ b ‖ ≤ ‖ f ‖
+        lim hf b hb hb1 =
+            le_of_Tendsto
+              ⦃hx = Filter.IsApproximateUnit.ne_bot
+                (Filter.IsIncreasingApproximateUnit.to_is_approximate_unit hl)⦄
+              (Tendsto.norm (Tendsto.sub-const hf (⟦ f ⟧ b))) (ev b hb hb1)
 
-      hr' : (a : DoubleCentralizer 𝕜 A) (r : ℝ≥0)
-          → r < ‖ a ‖₊ * ‖ a ‖₊
-          → ⟦ NnReal.sqrt ⟧ r < s_sup ((λ x. ‖ ⟦ a.to_prod.0 ⟧ x ‖₊) '' closed_ball 𝟘 𝟙)
-      hr' a r hr =
-          subst (λ t. ⟦ NnReal.sqrt ⟧ r < t)
-            (sym (ContinuousLinearMap.s_sup-unit_closed_ball-eq-nnnorm a.to_prod.0 ∙ nnnorm-fst a))
-            (subst (λ t. ⟦ NnReal.sqrt ⟧ r < t) (NnReal.sqrt-mul_self (‖ a ‖₊))
-              (NnReal.sqrt-lt-sqrt.1 hr))
+        ar : (n r : ℝ) → n - r ≤ n → 𝟘 ≤ r
+        ar n r h =
+            (le-add_iff_nonneg_right ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le⦄ n).0
+              (tsub-le_iff_right.0 h)
 
-      fin : (a : DoubleCentralizer 𝕜 A) (r : ℝ≥0) (x : A)
-          → ⟦ NnReal.sqrt ⟧ r < ‖ ⟦ a.to_prod.0 ⟧ x ‖₊
-          → r < ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star (star x)))) * x ‖₊
-      fin a r x h =
-          subst (λ t. r < t)
-            (sym (
-              ap (λ z. ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ z)) * x ‖₊) (star-star x)
-              ∙ ap (λ t. ‖ t ‖₊) (central a (star (⟦ a.to_prod.0 ⟧ x)) x)
-              ∙ CStarRing.nnnorm-star-mul_self {E = A}
-              ∙ sym (sq (‖ ⟦ a.to_prod.0 ⟧ x ‖₊))))
-            (subst (λ t. t < ‖ ⟦ a.to_prod.0 ⟧ x ‖₊ ^ₙ 2) (NnReal.sq-sqrt r)
-              (pow-lt-pow_left₀ h zero-le (omega nat_arith)))
+        reb : Tendsto ⟦ f ⟧ l (𝓝 ↑ℂ ‖ f ‖) → (b : A) → 𝟘 ≤ b → ‖ b ‖ ≤ 𝟙 → 𝟘 ≤ (⟦ f ⟧ b).re
+        reb hf b hb hb1 =
+            let h : ‖ f ‖ - (⟦ f ⟧ b).re ≤ ‖ f ‖ =
+              le_trans (Complex.re-le-norm (↑ℂ (‖ f ‖) - ⟦ f ⟧ b)) (lim hf b hb hb1) in
+            ar (‖ f ‖) (⟦ f ⟧ b).re h
 
-      ex : (a : DoubleCentralizer 𝕜 A) (w : ℝ≥0)
-          → w < ‖ a ‖₊ * ‖ a ‖₊
-          → ∃ λ (b : ℝ≥0).
-            b ∈ (λ x. s_sup (
-                  (λ y. ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star x))) * y ‖₊)
-                  '' closed_ball 𝟘 𝟙))
-                '' closed_ball 𝟘 𝟙
-            × w < b
-      ex a r hr =
-          obtain (exists_lt_of_lt-cs_sup (Set.Nonempty.image _ hball) (hr' a r hr)) λ b (hb, hxr).
-            obtain ((Set.mem-image _ _ _).0 hb) λ x (hx, e).
-              ∣ (s_sup (
-                  (λ y. ‖ ⟦ a.to_prod.1 ⟧ (star (⟦ a.to_prod.0 ⟧ (star (star x)))) * y ‖₊)
-                  '' closed_ball 𝟘 𝟙),
-                ((Set.mem-image _ _ _).1 (∣ (star x, (nstar x hx, refl)) ∣₁),
-                lt-cs_sup_of_lt (bdd a (star x) (nstar x hx))
-                  ((Set.mem-image _ _ _).1 (∣ (x, (hx, refl)) ∣₁))
-                  (fin a r x (subst (λ t. ⟦ NnReal.sqrt ⟧ r < t) (sym e) hxr)))) ∣₁
+        smul_re : (r : ℝ) (z : ℂ) → (↑ℂ r * z).re ≡ r * z.re
+        smul_re r z =
+            Complex.mul-re (↑ℂ r) z
+            ∙ ap (λ (q : ℝ). r * z.re - q) (zero-mul z.im)
+            ∙ sub-zero (r * z.re)
 
-      main : (a : DoubleCentralizer 𝕜 A) → ‖ star a * a ‖₊ ≡ ‖ a ‖₊ * ‖ a ‖₊
-      main a =
-          sym (nnnorm-snd (star a * a))
-          ∙ ap (λ f. ‖ f ‖₊) (mul-snd (star a) a)
-          ∙ sym (ContinuousLinearMap.s_sup-unit_closed_ball-eq-nnnorm _)
-          ∙ ap (λ (f : A → ℝ≥0). s_sup (f '' closed_ball 𝟘 𝟙)) (fun_ext (inner a))
-          ∙ cs_sup-eq_of_forall_le_of_forall_lt_exists_gt (Set.Nonempty.image _ hball) (up a) (ex a)
+        fsm : (r : ℝ) (x : A) → ⟦ f ⟧ (r • x) ≡ ↑ℂ r * ⟦ f ⟧ x
+        fsm r x =
+            ap (λ (w : A). ⟦ f ⟧ w) (sym (Complex.coe-smul r x))
+            ∙ map-smul_of_tower f (↑ℂ r) x
+            ∙ smul-eq-mul (↑ℂ r) (⟦ f ⟧ x)
 
-  instance abbrev pub cstar_algebra {ℓ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : NonUnitalCStarAlgebra A⦄
-      → CStarAlgebra (DoubleCentralizer ℂ A)
-  cstar_algebra = record {
-    to_normed_ring = normed_ring;
-    to_star_ring = star_ring;
-    to_complete_space = unfold law in complete_space;
-    to_cstar_ring = unfold law in cstar_ring;
-    to_normed_algebra = normed_algebra;
-    to_star_module = star_module;
-  }
+        nb : (a : A) → a ≢ 𝟘 → ‖ (‖ a ‖) ⁻¹ • a ‖ ≤ 𝟙
+        nb a n =
+            subst (λ (r : ℝ). r ≤ 𝟙)
+              (sym (
+                norm-smul ((‖ a ‖) ⁻¹) a
+                ∙ ap (◌* ‖ a ‖) (norm-inv (‖ a ‖) ∙ ap (λ (r : ℝ). r ⁻¹) (norm-norm a))
+                ∙ inv-mul_cancel₀ λ e. n (norm-eq-zero.0 e)))
+              (le_refl 𝟙)
 
-pub from DoubleCentralizer use
-    coded as DoubleCentralizer-coded, has_add as DoubleCentralizer-has_add,
-    has_zero as DoubleCentralizer-has_zero, has_neg as DoubleCentralizer-has_neg,
-    has_sub as DoubleCentralizer-has_sub, has_smul as DoubleCentralizer-has_smul,
-    is_scalar_tower as DoubleCentralizer-is_scalar_tower,
-    smul_comm_class as DoubleCentralizer-smul_comm_class,
-    is_central_scalar as DoubleCentralizer-is_central_scalar, has_one as DoubleCentralizer-has_one,
-    has_mul as DoubleCentralizer-has_mul, has_nat_cast as DoubleCentralizer-has_nat_cast,
-    has_int_cast as DoubleCentralizer-has_int_cast, has_pow as DoubleCentralizer-has_pow,
-    inhabited as DoubleCentralizer-inhabited, ring as DoubleCentralizer-ring,
-    has_module as DoubleCentralizer-has_module, algebra as DoubleCentralizer-algebra,
-    has_star as DoubleCentralizer-has_star, star_add_monoid as DoubleCentralizer-star_add_monoid,
-    star_ring as DoubleCentralizer-star_ring, star_module as DoubleCentralizer-star_module,
-    normed_ring as DoubleCentralizer-normed_ring, normed_space as DoubleCentralizer-normed_space,
-    normed_algebra as DoubleCentralizer-normed_algebra,
-    complete_space as DoubleCentralizer-complete_space, cstar_ring as DoubleCentralizer-cstar_ring,
-    cstar_algebra as DoubleCentralizer-cstar_algebra
+        rea : Tendsto ⟦ f ⟧ l (𝓝 ↑ℂ ‖ f ‖) → (a : A) → 𝟘 ≤ a → a ≢ 𝟘 → 𝟘 ≤ (⟦ f ⟧ a).re
+        rea hf a ha n = (mul_nonneg_iff_of_pos_left (inv-pos.1 (norm-pos_iff.1 n))).0 (
+            subst (λ (r : ℝ). 𝟘 ≤ r)
+              (ap (λ (w : ℂ). w.re) (fsm ((‖ a ‖) ⁻¹) a) ∙ smul_re ((‖ a ‖) ⁻¹) (⟦ f ⟧ a))
+              (reb hf ((‖ a ‖) ⁻¹ • a) (smul_nonneg (inv_nonneg.1 (norm_nonneg a)) ha) (nb a n)))
 
--- ── rulesets
-pub ruleset simps = (DoubleCentralizer.to_prod_hom_apply, DoubleCentralizer.norm-fst,
-    DoubleCentralizer.norm-snd, DoubleCentralizer.nnnorm-fst, DoubleCentralizer.nnnorm-snd,
-    DoubleCentralizer.algebra_map-to_prod, DoubleCentralizer.coe_hom_apply,
-    DoubleCentralizer.coe-fst, DoubleCentralizer.star-fst, DoubleCentralizer.coe-snd,
-    DoubleCentralizer.star-snd, DoubleCentralizer.to_prod_mul_opposite_hom_apply)
+        pos : Tendsto ⟦ f ⟧ l (𝓝 ↑ℂ ‖ f ‖) → (a : A) → 𝟘 ≤ a → 𝟘 ≤ ⟦ f ⟧ a
+        pos hf a ha =
+            by_em (a ≡ 𝟘)
+              (λ h0.
+                subst (λ (w : A). 𝟘 ≤ ⟦ f ⟧ w) (sym h0)
+                  (subst (λ (r : ℂ). 𝟘 ≤ r) (sym (map-zero f)) (le_refl 𝟘)))
+              λ n. Complex.le_def.1 (rea hf a ha n,
+                sym (im_apply_eq-zero_of_Tendsto-nhds-op_norm hf (IsSelfAdjoint.of_nonneg ha)))
+
+  pub Monotone-iff_op_norm-eq-map-one {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CStarAlgebra A⦄ ⦃oA : PartialOrder A⦄
+      ⦃sorA : StarOrderedRing A⦄ {f : A →L⟨ ℂ ⟩ ℂ}
+      → Monotone ⟦ f ⟧ ↔ ↑ℂ ‖ f ‖ ≡ ⟦ f ⟧ 𝟙
+  Monotone-iff_op_norm-eq-map-one {A} {f} =
+      Iff.trans (Monotone-iff_Tendsto-nhds-op_norm (Filter.IsIncreasingApproximateUnit.pure-one A))
+        (λ h. Tendsto.nhds_unique h (Tendsto.pure-nhds ⟦ f ⟧ 𝟙),
+          λ h. rw h (Tendsto.pure-nhds ⟦ f ⟧ 𝟙))

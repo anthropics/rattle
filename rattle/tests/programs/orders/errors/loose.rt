@@ -1,40 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this impl applies to some of the same types as `core::lang::rust::traits::impl-LoosePartialEq-for-T`
+  --> loose.rt:14:5
+   |
+14 |     impl std::cmp::PartialEq for Key {
+   |     ^
 
-//! Each of these would give one type two orders.
+error: this is built in, so it can't use the impl that the module imports
+  --> loose.rt:38:9
+   |
+38 |         a.max(b)
+   |         ^^^^^^^^
 
-#![dialect(Rust)]
-
-mod tight {
-    use std::lang::rust::native::PartialEq;
-
-    #[derive(PartialEq)]
-    pub struct Key(pub u8);
-
-    impl std::cmp::PartialEq for Key {
-        fn eq(&self, _other: &Key) -> bool {
-            true
-        }
-    }
-
-    // This is accepted, since it never compares two keys.
-    impl std::cmp::PartialEq<u8> for Key {
-        fn eq(&self, other: &u8) -> bool {
-            self.0 == *other
-        }
-    }
-}
-
-impl Ord for u8 as Down {
-    fn cmp(&self, other: &u8) -> std::cmp::Ordering {
-        other.cmp(self)
-    }
-}
-
-mod down {
-    use super::Down;
-
-    fn greater(a: u8, b: u8) -> u8 {
-        a.max(b)
-    }
-}
+found 2 errors

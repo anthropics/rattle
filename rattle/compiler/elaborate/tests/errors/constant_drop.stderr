@@ -1,25 +1,18 @@
-error: computing this constant runs the destructor `app::impl-Drop-for-Sets::drop`
-  --> constant_drop.rt:14:1
-   |
-14 | const SET: u8 = {
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: computing this constant runs the destructor `app::impl-Drop-for-Sets::drop`
-  --> constant_drop.rt:38:1
-   |
-38 | const IN_A_STRUCT: () = {
-   | ^
+// A constant is refused exactly if its name starts with `BAD`.
 
-error: computing this constant runs the destructor `app::impl-Drop-for-Sets::drop`
-  --> constant_drop.rt:42:1
-   |
-42 | const IN_AN_ENUM: () = {
-   | ^
+#[derive(Clone, Copy)]
+struct Holder(Option<*const u8>);
 
-error: computing this constant runs the destructor `app::impl-Drop-for-Sets::drop`, in `core::cell::UnsafeCell::impl-Drop::drop`, called from `core::cell::plain_cell::impl-Drop-for-Cell-T::drop`
-  --> constant_drop.rt:46:1
-   |
-46 | const IN_A_CELL: () = {
-   | ^
+const fn address(of: &u8) -> *const u8 { of }
+const fn read(from: &u8) -> u8 { *from }
 
-found 4 errors
+const PROMOTED: *const u8 = &7u8;
+const BAD_RETURNED: Holder = Holder(Some(address(&[read(&7)][0])));
+const BAD_HIDDEN: core::cell::UnsafeCell<*const u8> = core::cell::UnsafeCell::new(address(&[read(&7)][0]));
+const BAD_BUILT_IN: core::ptr::NonNull<u8> = unsafe { core::ptr::NonNull::new_unchecked(address(&[read(&7)][0]) as *mut u8) };
+
+const NULL: *const u8 = 0 as *const u8;
+const COPIED: (u8, Option<bool>) = (read(&7), None);

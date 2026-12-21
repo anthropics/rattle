@@ -1,25 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A session may seek, resize or write at an offset, but this claim allows none of those.
+-- The byte goes nowhere but file 2, which is "b", whatever descriptors Linux gives. It needn't be written.
 
 from Prim.Native.Nat use ℕ
-from Rattle.reopen.specs use AllExpected, closes, creates_first, creates_second, prints, writes
-from Rattle.std.specs.System.Files use is_among
+pub from Rattle.std.specs.System.Files use Kept
+from Rattle.std.specs.System.Fs.Clauses use IsClose, IsCreate, IsWrite
 from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Sessions use Log, then_call
-from std.Bool use Bool, false
+from RattleDescriptions.Io.Sessions use Log, no_calls, then_call
 from std.List use [], ◌∷◌
-from std.Path use sym, ◌≡◌
+from std.Path use ◌≡◌
 
-abbrev is_unwanted : Exchange → Bool
-is_unwanted call = is_among call [ "lseek", "ftruncate", "pwrite64" ]
+pub data IsExpected (call : Exchange) : (file : ℕ) → Type 0 where
+  prints : IsWrite 1 [ 10 ] call → IsExpected call 0
+  creates_first : IsCreate [ 97, 0 ] call → IsExpected call 1
+  creates_second : IsCreate [ 98, 0 ] call → IsExpected call 2
+  writes : (descriptor : ℕ) → IsWrite descriptor [ 120 ] call → IsExpected call 2
+  closes : (file descriptor : ℕ) → IsClose descriptor call → IsExpected call file
 
-never : (earlier : Log) (file : ℕ) (call : Exchange)
-    → AllExpected (then_call earlier file call)
-    → is_unwanted call ≡ false
-never _ _ call (_, prints is) i = is_unwanted (record call { request = sym is.request i })
-never _ _ call (_, creates_first is) i = is_unwanted (record call { request = sym is i })
-never _ _ call (_, creates_second is) i = is_unwanted (record call { request = sym is i })
-never _ _ call (_, writes _ is) i = is_unwanted (record call { request = sym is.request i })
-never _ _ call (_, closes _ _ is) i = is_unwanted (record call { request = sym is i })
+abbrev pub AllExpected : Log → Type 0
+AllExpected no_calls = Unit {0}
+AllExpected (then_call earlier file call) = AllExpected earlier × IsExpected call file

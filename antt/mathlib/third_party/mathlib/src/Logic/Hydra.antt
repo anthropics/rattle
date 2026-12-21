@@ -1,352 +1,158 @@
--- Copyright (c) 2022 Junyan Xu. All rights reserved.
+-- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Junyan Xu
+-- Authors: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 --
--- # Termination of a hydra game
+-- # Classes for commuting heterogeneous operations
 --
--- This file deals with the following version of the hydra game: each head of the hydra is
--- labeled by an element in a type `α`, and when you cut off one head with label `a`, it
--- grows back an arbitrary but finite number of heads, all labeled by elements smaller than
--- `a` with respect to a well-founded relation `r` on `α`. We show that no matter how (in
--- what order) you choose cut off the heads, the game always terminates, i.e. all heads will
--- eventually be cut off (but of course it can last arbitrarily long, i.e. takes an
--- arbitrary finite number of steps).
+-- The three classes in this file are for two-argument functions where one input is of type `α`,
+-- the output is of type `β` and the other input is of type `α` or `β`.
+-- They express the property that permuting arguments of type `α` does not change the result.
 --
--- This result is stated as the well-foundedness of the `Relation.CutExpand` relation defined in
--- this file: we model the heads of the hydra as a multiset of elements of `α`, and the
--- valid "moves" of the game are modeled by the relation `Relation.CutExpand r` on `Multiset α`:
--- `Relation.CutExpand r s' s` is true iff `s'` is obtained by removing one head `a ∈ s` and
--- adding back an arbitrary multiset `t` of heads such that all `a' ∈ t` satisfy `r a' a`.
+-- ## Main definitions
 --
--- We follow the proof by Peter LeFanu Lumsdaine at https://mathoverflow.net/a/229084/3332.
+-- * `IsSymmOp`: for `op : α → α → β`, `op a b ≡ op b a`.
+-- * `LeftCommutative`: for `op : α → β → β`, `op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)`.
+-- * `RightCommutative`: for `op : β → α → β`, `op (op b a₁) a₂ ≡ op (op b a₂) a₁`.
 
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-from mathlib.Algebra.Order.Group.Multiset use
-    Multiset-add_cancel_comm_monoid, Multiset-add_left_reflect_le
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Core use flip
 use mathlib.Core.Core.Std
-from mathlib.Core.Wf use WellFounded
-use mathlib.Data.Finsupp.Lex.Finsupp
-from mathlib.Data.Multiset.AddSub use Multiset-has_add
-from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
-use mathlib.Order.GameAdd.Prod
-from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid-to_add_comm_semigroup,
-    AddCommMonoid-to_add_monoid, AddCommSemigroup-to_add_comm_magma, AddEquiv-equiv_like-coe,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddSemigroup-to_add, Finsupp-has_add,
-    MulZeroClass-to_zero, Nat-add_monoid, Nat-has_lt, Nat-mul_zero_class, add_assoc, add_comm,
-    add_left_cancel_iff, add_right_comm, is_left_cancel_add_of_add_left_reflect_le, zero-add
+from mathlib.Instances.Parts.Base use encodings
 from mathlib.Prelude.Base use
-    Acc, Accᵖ, Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, El-reads,
-    IntCast-coded, Inv-coded, Le-coded, Lt-coded, Max-coded, Mere, Min-coded, Mul-coded,
-    NatCast-coded, Neg-coded, OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded,
-    Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded, Zero-coded, ap, code_of, dec, dec_iff,
-    enc, enc_iff, in_all, in_all₃, in_refl, insert, obtain₂, or_elim, or_inl, out_eq, out_false,
-    out_iff, out_not, subst⁻¹, sym, witness₂, ×_encodes, ×_mere, ×_reads, Π_coded, Π_encodes,
-    Π_mere, Π_reads, Σ_coded, Ω, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∀ᵖ, ∃, ∃_encodes, ∃_reads,
-    ∃₂, ∥∥₁_congr, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ≡_reads, ⊥_encodes, ⊥_mere, ⊥ᵖ, 𝟘, ◌+◌,
-    ◌<ᵖ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ｛◌｝
-from mathlib.Prelude.Basic use
-    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
-    DecidableEq, Finsupp-coded, InvImageᵖ, Lattice-to_semilattice_inf, List-coded, Multiset,
-    Multiset-coded, Multiset-has_insert, Multiset-has_membership, Multiset-has_singleton,
-    Multiset-has_zero, Multiset-partial_order, Pi-has_compl, Pi-has_min, Prop-complete_lattice,
-    Prop-has_compl, SemilatticeInf-to_min, and_congr, classical_eq, exists₂_congr, irrefl,
-    irrefl_of, ite-eq_right, mt, ◌ᶜ, （◌，◌）
-from std.List use []
-use std.Logic.Iff
-pub mod Acc where
-  pub from mathlib.Base.Primitives.Acc use intro, rec
-  pub from mathlib.Logic.Relation.Acc use of_Fibration
-  pub from mathlib.Order.GameAdd.Acc use prod-GameAdd
+    Coded, Enc, Mere, ap, by_prf, fun_ext, in_eq, out_eq, recode, sym, Ω, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod List where
-  pub mod Mem where
-    pub from mathlib.Core.Data.List.Basic.List.Mem use «unfold»
+-- `IsSymmOp op` where `op : α → α → β` says that `op` is a symmetric operation, i.e.
+-- `op a b ≡ op b a`. It is the natural generalization of `Std.Commutative` (`β ≡ α`) and of
+-- symmetric relations (`β ≡ Ω`).
+pub record IsSymmOp {ℓ κ} {α : Type ℓ} {β : Type κ} (op : α → α → β) : Type ℓ where
+  -- A symmetric operation satisfies `op a b ≡ op b a`.
+  pub symm_op' : (a b : α) → op a b ≐ op b a
 
-mod Multiset where
-  pub from mathlib.Data.Multiset.AddSub.Multiset use
-      add-singleton-eq_iff, add-singleton-eq_iffᵖ, cons-erase, count-add, erase, erase-add_left_pos,
-      erase-add_right_pos, erase-singleton, mem-add, mem_of_mem-erase, singleton-add
-  pub from mathlib.Data.Multiset.Count.Multiset use
-      count, count-eq-zero, count-singleton, count-singleton_self
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use
-      forall_mem-cons, induction, mem-cons, mem-singleton
-  unfoldable pub from mathlib.Data.Finsupp.Multiset.Multiset use to_finsupp
-  unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use add
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, of_list
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
+abbrev pub IsSymmOpᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (op : α → α → β) → Ω
+IsSymmOpᵖ op = ⟪ IsSymmOp op ⟫
 
-mod Pi where
-  pub mod Lex where
-    pub from mathlib.Order.PiLex.Pi.Lex use fold
+pub mod IsSymmOp where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {op : α → α → β} where
+    instance abbrev pub encodes : Enc (IsSymmOp op)
+    encodes = by_prf λ x _ _. x
 
-pub mod Relation where
-  pub from mathlib.Logic.Relation.Relation use Fibration
+    instance pub mere : Mere (IsSymmOp op)
+    mere = Root.mere λ x _ _. x
 
-  pub mod Fibration where
-    pub from mathlib.Logic.Relation.Relation.Fibration use fold
+    pub mk : (symm_op : (a b : α) → op a b ≐ op b a) → IsSymmOp op
+    mk symm_op = record { symm_op' = symm_op }
 
-pub mod WellFounded where
-  pub from mathlib.Core.Wf.WellFounded use apply, intro
-  pub from mathlib.Order.WellFounded.WellFounded use irrefl
+  pub intro {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {op : α → α → β}
+      (symm_op : (a b : α) → op a b ≡ op b a)
+      → IsSymmOp op
+  intro symm_op = record { symm_op' = λ a b. in_eq (symm_op a b) }
 
-pub mod Relation where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) (s' s : Multiset α) where
-    unfoldable pub CutExpandᵖ : Ω
-    CutExpandᵖ =
-        code_of
-          (∃₂ λ (t : Multiset α) (a : α). ((a' : α) → a' ∈ t → El (r a' a)) × s' + ｛ a ｝ ≡ s + t)
+  pub symm_op {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {op : α → α → β} ⦃i : IsSymmOp op⦄
+      (a b : α)
+      → op a b ≡ op b a
+  symm_op ⦃i⦄ = recode i.symm_op'
 
-    -- The relation that specifies valid moves in our hydra game. `CutExpand r s' s`
-    -- means that `s'` is obtained by removing one head `a ∈ s` and adding back an arbitrary
-    -- multiset `t` of heads such that all `a' ∈ t` satisfy `r a' a`.
-    --
-    -- This is most directly translated into `s' ≡ Multiset.erase s a + t`, but `Multiset.erase`
-    -- requires `DecidableEq α`, so we use the equivalent condition `s' + ｛ a ｝ ≡ s + t` instead,
-    -- which is also easier to verify for explicit multisets `s'`, `s` and `t`.
-    --
-    -- We also don't include the condition `a ∈ s` because `s' + ｛ a ｝ ≡ s + t` already
-    -- guarantees `a ∈ s + t`, and if `r` is irreflexive then `a ∉ t`, which is the
-    -- case when `r` is well-founded, the case we are primarily interested in.
-    --
-    -- The lemma `Relation.CutExpand.iff` below converts between this convenient definition
-    -- and the direct translation when `r` is irreflexive.
-    abbrev pub CutExpand : Type 0
-    CutExpand = El CutExpandᵖ
+pub from IsSymmOp use encodes as IsSymmOp-encodes, mere as IsSymmOp-mere
 
-  pub mod CutExpand where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub «unfold» : {r : α → α → Ω} {s' s : Multiset α} (h : CutExpand r s' s)
-          → ∃₂ λ (t : Multiset α) (a : α). ((a' : α) → a' ∈ t → El (r a' a)) × s' + ｛ a ｝ ≡ s + t
-      unfolding CutExpandᵖ
-      «unfold» h = dec h
+-- `LeftCommutative op` where `op : α → β → β` says that `op` is a left-commutative operation,
+-- i.e. `op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)`.
+pub record LeftCommutative {ℓ κ} {α : Type ℓ} {β : Type κ} (op : α → β → β) : Type (ℓ ⊔ κ) where
+  -- A left-commutative operation satisfies `op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)`.
+  pub left_comm' : (a₁ a₂ : α) (b : β) → op a₁ (op a₂ b) ≐ op a₂ (op a₁ b)
 
-      pub le-InvImage-Lex : ⦃dα : DecidableEq α⦄ {r : α → α → Ω} ⦃irrr : Std.Irrefl r⦄
-          → CutExpandᵖ r
-            ≤ InvImageᵖ (Finsupp.Lexᵖ (r ᶜ ⊓ ◌≢ᵖ◌) ◌<ᵖ◌) ⟦ Multiset.to_finsupp {α = α} ⟧
-      unfolding DFunLike.coe Finsupp.Lexᵖ Multiset.to_finsupp ◌≤ᵖ◌
-      le-InvImage-Lex {r} = in_all₃ λ _ _ a. obtain₂ («unfold» a) λ u a (hr, he).
-          let hr' : (a' : α) → ¬ El (r a' a) → a' ∉ u = λ a'. mt (hr a') in
-          Pi.Lex.fold (
-            ∣ (a,
-              (λ b h.
-                simp (Multiset.count-add, Multiset.count-singleton, ite-eq_right (out_not (h ⬝₁)),
-                    Multiset.count-eq-zero.1 (hr' b (out_not (h ⬝₀))))
-                  at (ap (Multiset.count b) he),
-              rw
-                (← simp (Multiset.count-add, Multiset.count-singleton_self,
-                    Multiset.count-eq-zero.1 (hr' a (irrefl_of r a)))
-                  at (ap (Multiset.count a) he))
-                (Nat.lt-succ_self _))) ∣₁)
+abbrev pub LeftCommutativeᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (op : α → β → β) → Ω
+LeftCommutativeᵖ op = ⟪ LeftCommutative op ⟫
 
-      mod _ {r : α → α → Ω} where
-        pub fold :
-            {s' s : Multiset α}
-            (h : ∃₂
-              λ (t : Multiset α) (a : α). ((a' : α) → a' ∈ t → El (r a' a)) × s' + ｛ a ｝ ≡ s + t)
-            → CutExpand r s' s
-        unfolding CutExpandᵖ
-        fold h = enc h
+pub mod LeftCommutative where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {op : α → β → β} where
+    instance abbrev pub encodes : Enc (LeftCommutative op)
+    encodes = by_prf λ x _ _. x
 
-        pub singleton :
-            {s : Multiset α} {x : α} (h : (x' : α) → x' ∈ s → El (r x' x)) → CutExpand r s ｛ x ｝
-        singleton {s} {x} h = fold (witness₂ s x (h, add_comm s ｛ x ｝))
+    instance pub mere : Mere (LeftCommutative op)
+    mere = Root.mere λ x _ _. x
 
-        pub singleton-singleton : {x' x : α} (h : El (r x' x)) → CutExpand r ｛ x' ｝ ｛ x ｝
-        singleton-singleton h = singleton λ _ h'. rw (Multiset.mem-singleton.0 h') h
+    pub mk :
+        (left_comm : (a₁ a₂ : α) (b : β) → op a₁ (op a₂ b) ≐ op a₂ (op a₁ b)) → LeftCommutative op
+    mk left_comm = record { left_comm' = left_comm }
 
-        pub add_left :
-            {t u : Multiset α} (s : Multiset α) → CutExpand r (s + t) (s + u) ↔ CutExpand r t u
-        unfolding CutExpandᵖ
-        add_left {t} {u} s = out_iff (
-            enc_iff
-              {P = ∃₂ λ (a : Multiset α) (a' : α).
-                ((a'' : α) → a'' ∈ a → El (r a'' a')) × s + t + ｛ a' ｝ ≡ s + u + a}
-              {Q = ∃₂ λ (a : Multiset α) (a' : α).
-                ((a'' : α) → a'' ∈ a → El (r a'' a')) × t + ｛ a' ｝ ≡ u + a}
-              (exists₂_congr λ _ _. and_congr Iff.rfl (
-                simp (add_assoc {G = Multiset α} _,
-                    add_left_cancel_iff {G = Multiset α}
-                      ⦃lcaG = is_left_cancel_add_of_add_left_reflect_le⦄ {a = _})
-                  Iff.rfl)))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {op : α → β → β} where
+    pub intro :
+        (left_comm : (a₁ a₂ : α) (b : β) → op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)) → LeftCommutative op
+    intro left_comm = mk (recode left_comm)
 
-        pub add_right :
-            {s' s : Multiset α} (t : Multiset α) → CutExpand r (s' + t) (s + t) ↔ CutExpand r s' s
-        add_right {s'} {s} t = rw (add_comm s' t, add_comm s t) (add_left t)
+    pub left_comm : ⦃i : LeftCommutative op⦄ (a₁ a₂ : α) (b : β) → op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)
+    left_comm ⦃i⦄ = recode i.left_comm'
 
-        pub add-single :
-            {a' a : α} (s : Multiset α) (h : El (r a' a)) → CutExpand r (s + ｛ a' ｝) (s + ｛ a ｝)
-        add-single s h = (add_left _).1 (singleton-singleton h)
+pub from LeftCommutative use encodes as LeftCommutative-encodes, mere as LeftCommutative-mere
 
-        pub single-add :
-            {a' a : α} (h : El (r a' a)) (s : Multiset α) → CutExpand r (｛ a' ｝ + s) (｛ a ｝ + s)
-        single-add h s = (add_right s).1 (singleton-singleton h)
+-- `RightCommutative op` where `op : β → α → β` says that `op` is a right-commutative operation,
+-- i.e. `op (op b a₁) a₂ ≡ op (op b a₂) a₁`.
+pub record RightCommutative {ℓ κ} {α : Type ℓ} {β : Type κ} (op : β → α → β) : Type (ℓ ⊔ κ) where
+  -- A right-commutative operation satisfies `op (op b a₁) a₂ ≡ op (op b a₂) a₁`.
+  pub right_comm' : (b : β) (a₁ a₂ : α) → op (op b a₁) a₂ ≐ op (op b a₂) a₁
 
-      pub iff : ⦃dα : DecidableEq α⦄ {r : α → α → Ω} ⦃irrr : Std.Irrefl r⦄ {s' s : Multiset α}
-          → CutExpand r s' s
-            ↔ ∃₂ λ (t : Multiset α) (a : α).
-              ((a' : α) → a' ∈ t → El (r a' a)) × (a ∈ s × s' ≡ Multiset.erase s a + t)
-      unfolding CutExpandᵖ
-      iff {r} {s'} {s} = simp Multiset.add-singleton-eq_iffᵖ (
-          dec_iff (
-            enc_iff
-              {P = ∃₂ λ t a.
-                ((a' : α) → a' ∈ t → El (r a' a)) × (a ∈ s + t × s' ≡ Multiset.erase (s + t) a)}
-              {Q = ∃₂
-                λ t a. ((a' : α) → a' ∈ t → El (r a' a)) × (a ∈ s × s' ≡ Multiset.erase s a + t)}
-              (exists₂_congr λ t a.
-                (λ (ht, (ha, e)). rw e (
-                    or_elim (Multiset.mem-add.0 ha)
-                      (λ h. (ht, (h, Multiset.erase-add_left_pos t h)))
-                      λ h. absurd (irrefl {r = r} a (ht a h))),
-                  λ (ht, (h, e)).
-                    rw e (ht, (Multiset.mem-add.1 (or_inl h),
-                      sym (Multiset.erase-add_left_pos t h)))))))
+abbrev pub RightCommutativeᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (op : β → α → β) → Ω
+RightCommutativeᵖ op = ⟪ RightCommutative op ⟫
 
-      -- For any relation `r` on `α`, multiset addition `Multiset α × Multiset α → Multiset α` is a
-      -- fibration between the game sum of `CutExpand r` with itself and `CutExpand r`
-      -- itself.
-      pub fibration : (r : α → α → Ω)
-          → Relation.Fibration
-              (Prod.GameAddᵖ (CutExpandᵖ r) (CutExpandᵖ r))
-              (CutExpandᵖ r)
-              λ s. s.0 + s.1
-      fibration r =
-          let instance iα = classical_eq {α = α} in
-          Relation.Fibration.fold λ (s₁, s₂) _ a'. obtain₂ («unfold» a') λ t a (hr, he).
-            let (ha, right) = Multiset.add-singleton-eq_iff.0 he in
-            subst⁻¹
-              (λ s. ∃ λ (a' : Multiset α × Multiset α).
-                Prod.GameAdd (CutExpandᵖ r) (CutExpandᵖ r) a' (s₁, s₂) × a'.0 + a'.1 ≡ s)
-              right
-              (or_elim (simp Multiset.mem-add at (rw (add_assoc s₁ s₂ t) at ha))
-                (λ h. ∣ ((Multiset.erase s₁ a + t, s₂),
-                  (Prod.GameAdd.fst (fold (
-                      witness₂ t a (hr,
-                        rw (add_comm (Multiset.erase s₁ a + t) ｛ a ｝,
-                          ← add_assoc {G = Multiset α} _, Multiset.singleton-add,
-                          Multiset.cons-erase h)))),
-                  rw (add_assoc s₁ s₂ t, Multiset.erase-add_left_pos _ h,
-                    add_right_comm (Multiset.erase s₁ a) t (（ Multiset.erase s₁ a + t ， s₂ ）).1,
-                    add_assoc {G = Multiset α} _))) ∣₁)
-                λ h. ∣ ((s₁, Multiset.erase (s₂ + t) a),
-                  (Prod.GameAdd.snd (fold (
-                      witness₂ t a (hr,
-                        rw (add_comm (Multiset.erase (s₂ + t) a) ｛ a ｝, Multiset.singleton-add,
-                          Multiset.cons-erase h)))),
-                  rw (add_assoc s₁ s₂ t, Multiset.erase-add_right_pos s₁ h))) ∣₁)
+pub mod RightCommutative where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {op : β → α → β} where
+    instance abbrev pub encodes : Enc (RightCommutative op)
+    encodes = by_prf λ x _ _. x
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-    pub not-CutExpand-zero : ⦃irrr : Std.Irrefl r⦄ (s : Multiset α) → ¬ CutExpand r s 𝟘
-    unfolding Multiset.Memᵖ Multiset.of_list Multiset.zero ◌∈ᵖ◌
-    not-CutExpand-zero s =
-        let instance iα = classical_eq {α = α} in
-        simp CutExpand.iff λ a. obtain₂ a λ _ w (_, (left, _)). out_false (
-          List.Mem.unfold w [] left (λ l. l ≡ᵖ [] →ᵖ ⊥ᵖ) (λ _. in_all λ h. cc only (out_eq h))
-            (λ _ _ _. in_all λ h. cc only (out_eq h))
-          ⬝ in_refl)
+    instance pub mere : Mere (RightCommutative op)
+    mere = Root.mere λ x _ _. x
 
-  pub mod CutExpand where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-      pub zero : {x : α} → CutExpand r 𝟘 ｛ x ｝
-      unfolding Multiset.Memᵖ Multiset.of_list Multiset.zero ◌∈ᵖ◌
-      zero {x} = CutExpand.fold (
-          witness₂ 𝟘 x
-            (λ a a'. absurd (out_false (
-                  List.Mem.unfold a [] a' (λ l. l ≡ᵖ [] →ᵖ ⊥ᵖ) (λ _. in_all λ h. cc only (out_eq h))
-                    (λ _ _ _. in_all λ h. cc only (out_eq h))
-                  ⬝ in_refl)),
-              add_comm 𝟘 ｛ x ｝))
+    pub mk :
+        (right_comm : (b : β) (a₁ a₂ : α) → op (op b a₁) a₂ ≐ op (op b a₂) a₁) → RightCommutative op
+    mk right_comm = record { right_comm' = right_comm }
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
-      -- `CutExpand` preserves leftward-closedness under a relation.
-      pub closed {κ} :
-          ⦃irrr : Std.Irrefl r⦄ (p : α → Type κ) ⦃mp : (a : α) → Mere (p a)⦄
-          (h : (a' a : α) → El (r a' a) → p a → p a') {s' s : Multiset α}
-          → CutExpand r s' s
-          → ((a : α) → a ∈ s → p a)
-          → (a : α) → a ∈ s'
-          → p a
-      closed ⦃irrr⦄ p h h₁ h₂ a h₃ =
-          let instance iα = classical_eq {α = α} in
-          obtain₂ (iff.0 h₁) λ _ b (irrr, (ha, e)).
-            or_elim (Multiset.mem-add.0 (rw e at h₃)) (λ h'. h₂ a (Multiset.mem_of_mem-erase h'))
-              λ h'. h a b (irrr a h') (h₂ b ha)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {op : β → α → β} where
+    pub intro :
+        (right_comm : (b : β) (a₁ a₂ : α) → op (op b a₁) a₂ ≡ op (op b a₂) a₁) → RightCommutative op
+    intro right_comm = mk (recode right_comm)
 
-      pub double :
-          {a a₁ a₂ : α} (h₁ : El (r a₁ a)) (h₂ : El (r a₂ a)) → CutExpand r (insert a₁ ｛ a₂ ｝) ｛ a ｝
-      double h₁ h₂ = singleton λ x hx.
-          or_elim (Multiset.mem-cons.0 hx) (λ e. rw e h₁) λ m. rw (Multiset.mem-singleton.0 m) h₂
+    pub right_comm :
+        ⦃i : RightCommutative op⦄ (b : β) (a₁ a₂ : α) → op (op b a₁) a₂ ≡ op (op b a₂) a₁
+    right_comm ⦃i⦄ = recode i.right_comm'
 
-      pub pair_left :
-          {a' a b : α} (hr : El (r a' a)) → CutExpand r (insert a' ｛ b ｝) (insert a ｛ b ｝)
-      unfolding Multiset.add Multiset.cons Multiset.zero
-      pair_left {b} hr = (add_right ｛ b ｝).1 (singleton-singleton hr)
+pub from RightCommutative use encodes as RightCommutative-encodes, mere as RightCommutative-mere
 
-      pub pair_right :
-          {a b' b : α} (hr : El (r b' b)) → CutExpand r (insert a ｛ b' ｝) (insert a ｛ b ｝)
-      unfolding Multiset.add Multiset.cons Multiset.zero
-      pair_right {a} hr = (add_left ｛ a ｝).1 (singleton-singleton hr)
+instance pub is_symm_op_of_is_commutative {ℓ} :
+    (α : Type ℓ) (op : α → α → α) ⦃comop : Std.Commutative op⦄ → IsSymmOp op
+is_symm_op_of_is_commutative α op ⦃comop⦄ = record { symm_op' = comop.comm' }
 
-      pub double_left : {a a₁ a₂ b : α} (h₁ : El (r a₁ a)) (h₂ : El (r a₂ a))
-          → CutExpand r (insert a₁ (insert a₂ ｛ b ｝)) (insert a ｛ b ｝)
-      unfolding Multiset.add Multiset.cons Multiset.zero
-      double_left {b} h₁ h₂ = (add_right ｛ b ｝).1 (double h₁ h₂)
+pub mod IsSymmOp where
+  pub flip-eq {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (op : α → α → β) ⦃soop : IsSymmOp op⦄
+      → flip op ≡ op
+  unfolding flip
+  flip-eq op = fun_ext λ a. fun_ext λ b. symm_op {op = op} b a
 
-  -- A multiset is accessible under `CutExpand` if all its singleton subsets are,
-  -- assuming `r` is irreflexive.
-  pub Acc-of_singleton {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃irrr : Std.Irrefl r⦄ {s : Multiset α}
-      (hs : (a : α) → a ∈ s → Acc (CutExpandᵖ r) ｛ a ｝)
-      → Acc (CutExpandᵖ r) s
-  Acc-of_singleton {α} {r} {s} hs =
-      Multiset.induction
-        {p = λ s. El (∀ᵖ (λ (a : α). a ∈ᵖ s →ᵖ Accᵖ (CutExpandᵖ r) ｛ a ｝) →ᵖ Accᵖ (CutExpandᵖ r) s)}
-        (in_all λ _. Acc.intro 𝟘 λ s h. absurd (not-CutExpand-zero s h))
-        (λ a s ihs. in_all λ hs.
-          let k = (Multiset.forall_mem-cons {s = s}).0 (dec hs) in
-          rw (← Multiset.singleton-add) (
-            Acc.of_Fibration (λ s. s.0 + s.1) (CutExpand.fibration r)
-              (Acc.prod-GameAdd k.0 (ihs ⬝ in_all₂ λ a' ha. k.1 a' (dec ha)))))
-        s
-      ⬝ enc hs
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ where
+  instance pub right_commutative_of_left_commutative :
+      {f : α → β → β} ⦃h : LeftCommutative f⦄ → RightCommutative λ (x : β) (y : α). f y x
+  right_commutative_of_left_commutative ⦃h⦄ =
+      RightCommutative.mk λ b x y. in_eq (sym (out_eq (h.left_comm' x y b)))
 
-pub mod Acc where
-  -- A singleton `｛ a ｝` is accessible under `Relation.CutExpand r` if `a` is accessible under `r`,
-  -- assuming `r` is irreflexive.
-  pub cut_expand {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃irrr : Std.Irrefl r⦄ {a : α} (hacc : Acc r a)
-      → Acc (Relation.CutExpandᵖ r) ｛ a ｝
-  cut_expand {α} {r} {a} hacc =
-      let instance iα = classical_eq {α = α} in
-      rec {motive = λ a _. Acc (Relation.CutExpandᵖ r) ｛ a ｝}
-        (λ a _ ih. intro ｛ a ｝ λ _.
-          simp (Relation.CutExpand.iff, Multiset.mem-singleton, ∥∥₁_congr)
-            λ a. obtain₂ a λ t a (hr', (left, right')).
-              let ih' = rw (← left) at ih in
-              rw (rw (← left) at right') (
-                Relation.Acc-of_singleton
-                  λ a'. rw (Multiset.erase-singleton, zero-add t) λ x. ih' a' (hr' a' x)))
-        hacc
+  instance pub left_commutative_of_right_commutative :
+      {f : β → α → β} ⦃h : RightCommutative f⦄ → LeftCommutative λ (x : α) (y : β). f y x
+  left_commutative_of_right_commutative ⦃h⦄ =
+      LeftCommutative.mk λ x y b. in_eq (sym (out_eq (h.right_comm' b x y)))
 
-pub mod WellFounded where
-  -- `Relation.CutExpand r` is well-founded when `r` is.
-  instance pub cut_expand {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃hr : WellFounded r⦄
-      → WellFounded (Relation.CutExpandᵖ r)
-  cut_expand ⦃hr⦄ =
-      let this = irrefl hr in
-      intro λ x.
-        Relation.Acc-of_singleton ⦃irrr = this⦄ λ a _. Acc.cut_expand ⦃irrr = this⦄ (apply hr a)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α → α} ⦃hc : Std.Commutative f⦄
+    ⦃ha : Std.Associative f⦄ where
+  instance pub left_commutative_of_commutative_of_associative : LeftCommutative f
+  left_commutative_of_commutative_of_associative = LeftCommutative.mk λ a b c. in_eq (
+      sym (Std.Associative.assoc {op = f} a b c)
+      ∙ ap (λ x. f x c) (Std.Commutative.comm {op = f} a b)
+      ∙ Std.Associative.assoc {op = f} b a c)
 
-pub from WellFounded use cut_expand as WellFounded-cut_expand
+  instance pub right_commutative_of_commutative_of_associative : RightCommutative f
+  right_commutative_of_commutative_of_associative = RightCommutative.mk λ x a b. in_eq (
+      Std.Associative.assoc {op = f} x a b
+      ∙ ap (f x) (Std.Commutative.comm {op = f} a b)
+      ∙ sym (Std.Associative.assoc {op = f} x b a))

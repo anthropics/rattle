@@ -1,23 +1,45 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The second method of `core`'s `Drop`, in the impls that no source declares.
+//! Which enums have a tag of their own.
 
-ghost { from Rattle.lower.specs.BuiltIns use supplied_in };
-ghost { from Rattle.mir.specs.Items use method_of };
-ghost { from std.List use map };
+ghost { from Rattle.lower.specs.Items use has_pin, has_pins, stored_tag };
 
-use crate::erasure::in_core_ops;
-use base::ItemId;
-use mir::{List, Method, MethodBuf};
+use types::{Definition, Field, IntTy, Variant};
 
-pub(crate) fn add_to(methods: &mut MethodBuf, trait_id: ItemId)
-    ensures { map method_of methods.new ≡ map method_of methods.old ++ supplied_in trait_id }
+/// A pinned field promises nothing of its bytes, so the tag can't be in its niche.
+pub(crate) fn stored_tag(definition: &Definition) -> Option<IntTy>
+    ensures { result ≡ stored_tag definition.now }
 {
-    if trait_id == in_core_ops("Drop") {
-        methods.push(&Method {
-            function: in_core_ops("drops_something"),
-            arguments: List::empty(),
-        });
+    let (written, variants) = (definition.tag(), definition.variants());
+    if written.is_some() || variants.len() < 2 || !has_pins(variants) {
+        return written;
     }
+    Some(if variants.len() <= 256 {
+        IntTy::U8
+    } else {
+        IntTy::U32
+    })
+}
+
+fn has_pins(variants: &[Variant]) -> bool
+    ensures { result ≡ has_pins variants.now }
+{
+    for variant in variants {
+        if has_pin(variant.fields()) {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_pin(fields: &[Field]) -> bool
+    ensures { result ≡ has_pin fields.now }
+{
+    for field in fields {
+        if field.is_pinned() {
+            return true;
+        }
+    }
+    false
 }

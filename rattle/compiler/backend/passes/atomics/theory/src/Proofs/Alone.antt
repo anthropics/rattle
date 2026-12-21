@@ -1,529 +1,498 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- With one thread, the history allows no race and no old value.
+-- A body follows the body that it was made from.
 
-from Prim.Native.Nat use ℕ, ◌%◌
-from Prim.Native.String use String
-from RattleDenotation.Operations use AtomicOp, Request, RequestAnswer, atomic, plain, wait
-from RattleDenotation.Platform use OpenCall, SystemCall
-from RattleLanguage.Bytes use Bytes, is_inside, overlap, range, read_number
-from RattleLanguage.MemoryOp use load, store
-from RattleLanguage.Options use any, is_some
-from RattleLanguage.Syntax use Ordering
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleDenotation.Constants use Held, by_static, by_table, constant_of
+from RattleDenotation.Context use Context, as_bits, as_bool, as_pointer, concrete
+from RattleDenotation.Coroutine use append
+from RattleDenotation.Denotation use
+    Flow, aborting, after_block, after_iteration, after_scope, and_then, can_enter, exiting,
+    finish_with, load_constant, normally, of_trait, only_first, or_fault, reserving, returning,
+    run_actions, run_arms, run_body, run_statement, total_size, with_terms
+from RattleDenotation.Expressions use Locals, begin_storage, end_storage, holds_of, load_from, read
+from RattleDenotation.Operations use call, end_of_scope, for_scope, for_tables, on_memory
+from RattleDenotation.Tables use late_method
+from RattleDenotation.Vectors use Plan, becomes_bytes, plan_for
+from RattleLanguage.MemoryOp use find_static
+from RattleLanguage.Options use bind, find, is_some, traverse
+from RattleLanguage.Proofs.Options use bind_found
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use
+    Arms, Body, Local, Operand, Rvalue, Statement, Term, Ty, type_overflow, ◌⨾◌
 from RattleLanguage.Target use Target
-from RattleLanguage.Value use Pointer, Value
-from RattleMachine.Fairness use passed_over
-from RattleMachine.History use Access, empty_history
-use RattleMachine.Proofs.Progress as progress
-from RattleMachine.Proofs.Progress use Goes, Possible, checking, finishes, nothing_newer
-from RattleMachine.World use
-    RequestChoice, Sleeper, World, access_at, atomic_answer, may_write, needs_a_number, perform,
-    start_call, written
-from RattleMemory.Memory use Memory, access, block_id, load_bytes, store_bytes, write_block
-from RattleMemory.Result use Result, done, impossible, require, required, undefined, ◌>>=◌
-from RattleOneThread.Proofs.Contents use by_test
-from RattleOneThread.Proofs.Following use Site
-from RattleOneThread.Proofs.Simple use
-    Exact, Like, Refused, any_is_simple, bare, both_done, both_fault, both_impossible,
-    both_undefined, call_is_simple, finishing, newest, newest_is_simple, plain_is_simple, ruled_out,
-    simple, simple_atomic, simple_call, simple_plain
-from RattleOneThread.Proofs.Solo use Solo
-from native.Bool use eqb, eqb-eq-true_iff
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, []
+from RattleLanguage.Types use Declarations, Environment
+from RattleLanguage.Value use Value, has_nan
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Same
+from RattleOneThread.Plain use
+    AlignsIntegers, MakesPlain, PlainArms, PlainBody, PlainStatement, in_arm, in_block, in_cond,
+    in_loop, in_otherwise, in_storage, in_switch, in_witness, keeping, may_stay, no_statements,
+    plain_compare_exchange, plain_fetch, plain_swap, replacing, staying
+from RattleOneThread.Proofs.Following use Follows
+from RattleOneThread.Proofs.Lanes use PlanStays, by_lanes, no_plan, plans
+from RattleOneThread.Proofs.Locals use
+    Extends, Flows, IsHarmless, follows_action, follows_actions, follows_finish, follows_nans,
+    follows_rvalue, follows_transfer, has_more, read_fits, same_nans, type_stays, when_found,
+    when_written
+from RattleOneThread.Proofs.Replacing use follows_update
+from RattleOneThread.Proofs.Staying use
+    Any, Does, Fits, IfFound, SecondFits, Stays, after, all_reads, bulk_is_shared, callee_deep,
+    callees, generics, is_still, itself, part_deep, reads, rvalues, spawns, stays_bind, stores,
+    then_same, type_laid_out, was_none, with_layout_stays, witnesses
+from RattleOneThread.Proofs.Trees use
+    Either, follows_abort, follows_at, follows_bind, follows_cond, follows_fault, follows_iterate,
+    follows_pure, follows_reserving, follows_then, follows_trigger, follows_wanting
+from RattleTrees.Proofs.Tree use bind_assoc, fault-bind, pure-bind, root-node
+from RattleTrees.Tree use pure, root, ◌>>=◌
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub record IsAlone (world : World) : Type 0 where
-  pub solo : Solo world.memory world.history
+then_both : (first second : Locals → Code Flow) (flow : Flow)
+    → and_then (λ it. first it >>= and_then second) flow ≡ (and_then first flow >>= and_then second)
+then_both _ _ (normally _) = refl
+then_both _ second flow = sym (pure-bind flow (and_then second))
 
-pub record Alike (new old : World) : Type 0 where
-  pub memory : new.memory ≡ old.memory
-  pub sleepers : new.sleepers ≡ old.sleepers
-  pub trace : new.trace ≡ old.trace
-  pub new_alone : IsAlone new
-  pub old_alone : IsAlone old
+run_body-append : (context : Context) (types : List Ty) (first second : Body) (locals : Locals)
+    → run_body context types (append first second) locals
+      ≡ (run_body context types first locals >>= and_then (run_body context types second))
+run_body-append context types Mir.skip second locals =
+    sym (pure-bind (normally locals) (and_then (run_body context types second)))
+run_body-append context types (s ⨾ rest) second locals =
+    let start =
+      reserving (is_some (late_method s)) for_tables (run_statement context types s locals) in
+    (λ i. start >>= and_then λ it. run_body-append context types rest second it i)
+    ∙ (λ i. start >>= λ flow.
+        then_both (run_body context types rest) (run_body context types second) flow i)
+    ∙ sym (
+        bind_assoc start (and_then (run_body context types rest))
+          (and_then (run_body context types second)))
 
-pub starts_alone : (memory : Memory)
-    → IsAlone (record { memory = memory; history = empty_history; sleepers = []; trace = [] })
-starts_alone _ = record {
-  solo = record { sees_all = λ _ never. absurd (omega only never); latest = λ _. tt };
-}
+not_spawning : (local : Local) (rvalue : Rvalue)
+    → may_stay (Mir.assign local rvalue) ≡ true
+    → spawns rvalue ≡ false
+not_spawning _ (Mir.intrinsic Mir.spawn _) never = absurd (false≢true never)
+not_spawning _ _ _ = refl
 
-pub with_sleepers : (world : World) (sleepers : List Sleeper)
-    → IsAlone world
-    → IsAlone (record world { sleepers = sleepers })
-with_sleepers _ _ it = record { solo = it.solo }
+length-append : {A : Type 0} (a b : List A) → length (a ++ b) ≡ length a + length b
+length-append [] _ = omega
+length-append (_ ∷ rest) b = let later = length-append rest b in omega only later
 
-same_bare : {new old : World} → Alike new old → bare new ≡ bare old
-same_bare it = λ i. record {
-  memory = it.memory i;
-  history = empty_history;
-  sleepers = it.sleepers i;
-  trace = it.trace i;
-}
+nothing_more : (base more : List Ty) → length base ≡ length (base ++ more) → more ≡ []
+nothing_more _ [] _ = refl
+nothing_more base (first ∷ rest) same =
+    let sum = length-append base (first ∷ rest) in absurd (omega only (same, sum))
 
-alike_by : (new old : World)
-    → bare new ≡ bare old
-    → Solo new.memory new.history
-    → Solo old.memory old.history
-    → Alike new old
-alike_by _ _ same first second = record {
-  memory = λ i. (same i).memory;
-  sleepers = λ i. (same i).sleepers;
-  trace = λ i. (same i).trace;
-  new_alone = record { solo = first };
-  old_alone = record { solo = second };
-}
+mod _ (context : Context) (count : ℕ) (new old : Locals) (it : Extends count new old) where
+  second_fits : (sources : List Operand) (values : List Value)
+      → traverse (read context old) sources ≡ some values
+      → SecondFits context values
+  second_fits (a ∷ b ∷ rest) (_ ∷ second ∷ _) found =
+      let (_, _, later) = bind_found (read context old a) _ found in
+      let (others, has, same) = bind_found (traverse (read context old) (b ∷ rest)) _ later in
+      let (value, is, last) = bind_found (read context old b) _ has in
+      let (_, _, final) = bind_found (traverse (read context old) rest) _ last in
+      subst Fits (grind_qf only (same, final))
+        (subst (IfFound Fits) is (read_fits context old b it.fitting))
+  second_fits [ a ] (_ ∷ _ ∷ _) found =
+      let (_, _, later) = bind_found (read context old a) _ found in absurd (grind_qf only later)
+  second_fits [] (_ ∷ _ ∷ _) found = absurd (grind_qf only found)
+  second_fits _ [ _ ] _ = tt
+  second_fits _ [] _ = tt
 
-abbrev IsDone : {A : Type 0} → Result A → Type 0
-IsDone (done _) = Unit
-IsDone _ = ⊥
+found_as : {A : Type 0} {old new : Option A}
+    → Stays Any old new
+    → (a : Option A) → old ≡ a
+    → Stays (λ x. a ≡ some x) old new
+found_as was_none _ _ = was_none
+found_as (is_still x _) _ same = is_still x (sym same)
 
-abbrev IsUndefined : {A : Type 0} → Result A → Type 0
-IsUndefined undefined = Unit
-IsUndefined _ = ⊥
+mod _ (context : Context) where
+  begins : (ty : Ty) → Does (begin_storage context ty)
+  begins ty =
+      after (concrete context ty) _ _
+        λ own. with_layout_stays context own _ _ λ _ _. is_still _ (refl, tt)
 
-abbrev or_else : {A : Type 0} → A → Result A → A
-or_else _ (done a) = a
-or_else other _ = other
+  ends : (ty : Ty) (pointer : Value) → Does (end_storage context ty pointer)
+  ends ty pointer =
+      stays_bind _ _ _ _ (type_laid_out context ty)
+        λ _ _. after (as_pointer pointer) _ _ λ _. is_still _ (refl, tt)
 
-done-injective : {A : Type 0} (a b : A) → done a ≡ done b → a ≡ b
-done-injective a _ same = ap (or_else a) same
+  constant_follows : (ty : Ty) (held : Held)
+      → Follows context.declarations.target Same
+          (load_constant context ty held)
+          (load_constant context ty held)
+  constant_follows _ (by_table _) = follows_pure _ _ refl
+  constant_follows ty (by_static id) =
+      follows_then _ _ _ _ (follows_trigger (inl (on_memory (find_static id))) refl tt) λ pointer.
+        follows_action (load_from context ty pointer) _
+          (stays_bind _ _ _ _ (type_laid_out context ty) λ _ _. is_still _ (refl, tt))
 
-mod _ {A B : Type 0} {R : A → B → Type 0} where
-  done_left : {r : Result A} {s : Result B} {a : A}
-      → Exact R r s
-      → r ≡ done a
-      → (b : B) × (s ≡ done b) × R a b
-  done_left {a = a} (both_done own b like) is =
-      (b, refl, subst (λ it. R it b) (done-injective own a is) like)
-  done_left both_undefined never = absurd (subst IsDone (sym never) tt)
-  done_left both_impossible never = absurd (subst IsDone (sym never) tt)
+  guarded :
+      {A B C : Type 0} {R : B → C → Type 0} (was is : Bool) (a b : Option A) (f : A → Code B)
+      (g : A → Code C)
+      → (was ≡ is) ⊎ ((was ≡ false) × (a ≡ none))
+      → Stays Any a b
+      → ((x : A) → Follows context.declarations.target R (f x) (g x))
+      → Follows context.declarations.target R
+          (cond is (aborting type_overflow) (or_fault b) >>= f)
+          (cond was (aborting type_overflow) (or_fault a) >>= g)
+  guarded was _ a b f g (inl same) it next =
+      follows_at (ap (λ test. cond test (aborting type_overflow) (or_fault b) >>= f) (sym same))
+        refl
+        (follows_then _ _ f g
+          (follows_cond was _ _ _ _ (follows_abort type_overflow) (same_found a b it)) next)
+    where
+      same_found : {A : Type 0} (a b : Option A)
+          → Stays Any a b
+          → Follows context.declarations.target Same (or_fault b) (or_fault a)
+      same_found _ _ was_none = follows_fault _ _ (root-node _)
+      same_found _ _ (is_still x _) = follows_pure x x refl
+  guarded _ _ _ _ _ g (inr (fails, faults)) _ _ = follows_fault _ _ (
+      (λ i. root (cond (fails i) (aborting type_overflow) (or_fault (faults i)) >>= g))
+      ∙ ap root (fault-bind g)
+      ∙ root-node _)
 
-  done_right : {r : Result A} {s : Result B} {b : B}
-      → Exact R r s
-      → s ≡ done b
-      → (a : A) × (r ≡ done a) × R a b
-  done_right {b = b} (both_done a own like) is =
-      (a, refl, subst (R a) (done-injective own b is) like)
-  done_right both_undefined never = absurd (subst IsDone (sym never) tt)
-  done_right both_impossible never = absurd (subst IsDone (sym never) tt)
+  mod _ (base more : List Ty) (new old : Locals) (it : Extends (length base) new old) where
+    abbrev Runs : Code Flow → Code Flow → Type 1
+    Runs = Follows context.declarations.target (Flows (length base))
 
-  undefined_left : {r : Result A} {s : Result B} → Exact R r s → r ≡ undefined → s ≡ undefined
-  undefined_left both_undefined _ = refl
-  undefined_left _ never = absurd (subst IsUndefined (sym never) tt)
+    set : (local : ℕ) → Stays Any (old local) (new local)
+    set = has_more it
 
-  undefined_right : {r : Result A} {s : Result B} → Exact R r s → s ≡ undefined → r ≡ undefined
-  undefined_right both_undefined _ = refl
-  undefined_right _ never = absurd (subst IsUndefined (sym never) tt)
+    finish : (local : Local) (value : Value)
+        → Runs
+            (finish_with context (base ++ more) new local value)
+            (finish_with context base old local value)
+    finish = follows_finish context base more new old it
 
-mod _ {target : Target} {A B : Type 0} where
-  not_done : {r : Result A} {s : Result B} {a : A} → Refused target r s → ¬ (r ≡ done a)
-  not_done (ruled_out _) never = subst IsDone (sym never) tt
-  not_done both_fault never = subst IsDone (sym never) tt
+    goes_on : Runs (pure (normally new)) (pure (normally old))
+    goes_on = follows_pure (normally new) (normally old) it
 
-  refused_left : {r : Result A} {s : Result B} → Refused target r s → r ≡ undefined → s ≡ undefined
-  refused_left (ruled_out _) never = absurd (subst IsUndefined (sym never) tt)
-  refused_left both_fault _ = refl
+    bytes_nans : (source : Option Operand)
+        → holds_of (bind source (read context new)) has_nan
+          ≡ holds_of (bind source (read context old)) has_nan
+    bytes_nans (some source) = same_nans context source it
+    bytes_nans none = refl
 
-first_undefined : {A B : Type 0} (first : Result A) (next : A → Result B)
-    → ((a : A) → IsDone (next a))
-    → (first >>= next) ≡ undefined
-    → first ≡ undefined
-first_undefined (done a) _ ends never = absurd (subst IsDone never (ends a))
-first_undefined undefined _ _ _ = refl
-first_undefined impossible _ _ never = absurd (subst IsUndefined (sym never) tt)
+    planned : (local : Local) (a b : Option Plan)
+        → PlanStays a b
+        → Runs
+            (or_fault b >>= λ plan. run_actions plan.lanes >>= λ lanes.
+              finish_with context (base ++ more) new local (plan.result lanes))
+            (or_fault a >>= λ plan. run_actions plan.lanes >>= λ lanes.
+              finish_with context base old local (plan.result lanes))
+    planned _ _ _ no_plan = follows_fault _ _ (ap root (fault-bind _) ∙ root-node _)
+    planned local _ _ (by_lanes _ _ result lanes) =
+        follows_at (pure-bind _ _) (pure-bind _ _)
+          (follows_then _ _ _ _ (follows_actions lanes) λ values. finish local (result values))
 
-first_done : {A B : Type 0} (first : Result A) (next : A → Result B) (b : B)
-    → (first >>= next) ≡ done b
-    → (a : A) × (first ≡ done a) × (next a ≡ done b)
-first_done (done a) _ _ is = (a, refl, is)
-first_done undefined _ _ never = absurd (subst IsDone (sym never) tt)
-first_done impossible _ _ never = absurd (subst IsDone (sym never) tt)
+    plan_at : (nans : ℕ) (operation : Mir.VectorOp) (a b : Option Ty)
+        → Stays (λ _. Unit {0}) a b
+        → PlanStays
+            (bind a λ ty. plan_for context old ty nans operation)
+            (bind b λ ty. plan_for context new ty nans operation)
+    plan_at _ _ _ _ was_none = no_plan
+    plan_at nans operation _ _ (is_still ty _) = plans context old new set ty nans operation
 
-needing : {A B : Type 0} (found : Option A) (next : A → Result B)
-    → ((a : A) → Goes (next a))
-    → Goes (required found >>= next)
-needing (some a) _ rest = rest a
-needing none _ _ = record { is_possible = tt }
+    types_at : (local : Local) → Stays Any (get_elem? base local) (get_elem? (base ++ more) local)
+    types_at local = forget _ _ (type_stays base more local)
+      where
+        forget : (a b : Option Ty) → Stays (λ _. local < length base) a b → Stays Any a b
+        forget _ _ was_none = was_none
+        forget _ _ (is_still ty _) = is_still ty tt
 
-store_is_possible : (memory : Memory) (pointer : Pointer) (size align : ℕ) (bytes : Bytes)
-    → Goes (store_bytes memory pointer size align bytes)
-store_is_possible memory pointer size align bytes =
-    let accessed : Goes (access memory pointer size) = needing (block_id pointer) _ λ id.
-      needing (get_elem? memory id) _ λ block.
-        checking (block.live && is_inside (range pointer.address size) block.addresses) _
-          (checking (not (any (overlap (range pointer.address size)) block.holes)) _ finishes) in
-    let writes = access memory pointer size >>= write_block memory pointer size bytes in
-    checking (eqb (pointer.address % align) 0) _
-      (elim (eqb size 0) as (λ test. Goes (cond test (done memory) writes)) [
-        | true ↦ finishes
-        | false ↦
-            progress.after (access memory pointer size) _ accessed
-              λ found. checking found.1.writable _ finishes
-      ])
+    stays : (s : Statement)
+        → may_stay s ≡ true
+        → Runs (run_statement context (base ++ more) s new) (run_statement context base s old)
+    stays (Mir.assign local rvalue) may =
+        follows_then _ _ _ _
+          (follows_rvalue rvalue _ _
+            (rvalues context old new set rvalue (not_spawning local rvalue may)))
+          (finish local)
+    stays (Mir.store place source) _ =
+        follows_then _ _ _ _
+          (follows_nans (read context old source) (read context new source)
+            (same_nans context source it))
+          λ nans.
+            follows_then _ _ _ _ (follows_action _ _ (stores context old new set place source nans))
+              λ _. goes_on
+    stays (Mir.vector local operation) _ =
+        follows_then _ _ _ _
+          (follows_nans (bind (becomes_bytes operation) (read context old))
+            (bind (becomes_bytes operation) (read context new))
+            (bytes_nans (becomes_bytes operation)))
+          λ nans. planned local _ _ (plan_at nans operation _ _ (types_at local))
+    stays (Mir.bulk local operation sources) _ =
+        when_found _ _ _ _
+          (stays_bind _ _ _ _ (found_as (all_reads context old new set sources) _ refl)
+            λ values found.
+              bulk_is_shared context operation values
+                (second_fits context (length base) new old it sources values found))
+          λ transfer shared. follows_then _ _ _ _ (follows_transfer transfer shared) (finish local)
+    stays (Mir.call local name arguments) _ =
+        guarded _ _ _ _ _ _ (callee_deep context old new set name)
+          (callees context old new set name)
+          λ callee. when_found _ _ _ _ (all_reads context old new set arguments) λ values _.
+            when_found _ _ _ _ (then_same _ _ (concrete context) (types_at local)) λ result _.
+              follows_then _ _ _ _ (follows_trigger (inr (call callee values result)) refl tt)
+                (finish local)
+    stays (Mir.read_constant local source trait index) _ =
+        guarded _ _ _ _ _ _ (part_deep context old new set source)
+          (generics context old new set source)
+          λ witness.
+            when_found _ _ _ _ (itself (constant_of context.declarations witness trait index))
+              λ held _.
+                when_found _ _ _ _ (types_at local)
+                  λ ty _. follows_then _ _ _ _ (constant_follows ty held) (finish local)
+    stays (Mir.exit depth) _ = follows_pure (exiting depth new) (exiting depth old) (refl, it)
+    stays (Mir.return source) _ = returns _ _ (reads context old new set source)
+      where
+        returns : (a b : Option Value)
+            → Stays Any a b
+            → Runs
+                (or_fault (bind b λ value. some (returning value)))
+                (or_fault (bind a λ value. some (returning value)))
+        returns _ _ was_none = follows_fault _ _ (root-node _)
+        returns _ _ (is_still value _) = follows_pure (returning value) (returning value) refl
+    stays (Mir.label _) _ = goes_on
+    stays (Mir.abort kind) _ = follows_abort kind
+    stays Mir.unreachable _ = follows_fault _ _ (root-node _)
+    stays _ never = absurd (false≢true never)
 
-mod _ (at : Site) (memory : Memory) where
-  abbrev IsAligned : Type 0
-  IsAligned = eqb (at.pointer.address % at.size) 0 ≡ true
+mod _ (count : ℕ) where
+  block_flows : (a b : Flow) → Flows count a b → Flows count (after_block a) (after_block b)
+  block_flows (normally _) (normally _) it = it
+  block_flows (exiting zero _) (exiting zero _) it = it.1
+  block_flows (exiting (suc a) _) (exiting (suc b) _) it = (omega only it.0, it.1)
+  block_flows (exiting zero _) (exiting (suc _) _) it = absurd (omega only it.0)
+  block_flows (exiting (suc _) _) (exiting zero _) it = absurd (omega only it.0)
+  block_flows (returning _) (returning _) it = it
+  block_flows _ _ never = absurd never
 
-  also_aligned : IsAligned → eqb (at.pointer.address % at.align) 0 ≡ true
-  also_aligned it = (eqb-eq-true_iff _ 0).1 (at.is_aligned ((eqb-eq-true_iff _ 0).0 it))
+  loop_flows : (a b : Flow)
+      → Flows count a b
+      → Either (Extends count) (Flows count) (after_iteration a) (after_iteration b)
+  loop_flows (normally _) (normally _) it = it
+  loop_flows (exiting zero _) (exiting zero _) it = it.1
+  loop_flows (exiting (suc a) _) (exiting (suc b) _) it = (omega only it.0, it.1)
+  loop_flows (exiting zero _) (exiting (suc _) _) it = absurd (omega only it.0)
+  loop_flows (exiting (suc _) _) (exiting zero _) it = absurd (omega only it.0)
+  loop_flows (returning _) (returning _) it = it
+  loop_flows _ _ never = absurd never
 
-  same_load :
-      IsAligned
-      → load_bytes memory at.pointer at.size at.size ≡ load_bytes memory at.pointer at.size at.align
-  same_load it = rw (it, also_aligned it)
+  entering : (larger : ℕ) (new old : Locals)
+      → count ≤ larger
+      → Extends count new old
+      → Extends larger new old
+  entering _ _ _ grows it = record {
+    each = it.each;
+    above = λ local high. it.above local (omega only (high, grows));
+    fitting = it.fitting;
+  }
 
-  same_store : (bytes : Bytes)
-      → IsAligned
-      → store_bytes memory at.pointer at.size at.size bytes
-        ≡ store_bytes memory at.pointer at.size at.align bytes
-  same_store _ it = rw (it, also_aligned it)
+  leaving : (larger : ℕ) (new old : Locals)
+      → Extends larger new old
+      → Extends count (only_first count new) (only_first count old)
+  leaving _ new old it = record {
+    each = λ local.
+        elim (ltb local count)
+          as (λ test.
+            ((cond test (old local) none ≡ none) × IsHarmless (cond test (new local) none))
+            ⊎ (cond test (new local) none ≡ cond test (old local) none)) [
+              | true ↦ it.each local
+              | false ↦ inr refl
+            ];
+    above = λ local high. grind_qf only high;
+    fitting = λ local.
+        elim (ltb local count) as (λ test. IfFound Fits (cond test (old local) none)) [
+          | true ↦ it.fitting local
+          | false ↦ tt
+        ];
+  }
 
-  load_undefined :
-      load_bytes memory at.pointer at.size at.align ≡ undefined
-      → load_bytes memory at.pointer at.size at.size ≡ undefined
-  load_undefined is =
-      by_test (eqb (at.pointer.address % at.size) 0) (λ it. same_load it ∙ is) λ not_so. rw not_so
+  scope_flows : (larger : ℕ) (a b : Flow)
+      → Flows larger a b
+      → Flows count (after_scope count a) (after_scope count b)
+  scope_flows larger (normally a) (normally b) it = leaving larger a b it
+  scope_flows larger (exiting _ a) (exiting _ b) it = (it.0, leaving larger a b it.1)
+  scope_flows _ (returning _) (returning _) it = it
+  scope_flows _ _ _ never = absurd never
 
-mod _ (target : Target) (at : Site) where
-  loaded_simply : (world : World) (end : Bytes × World)
-      → simple_plain target (load at.pointer at.size at.align) tt world ≡ done end
-      → (load_bytes world.memory at.pointer at.size at.align ≡ done end.0) × (end.1 ≡ world)
-  loaded_simply world end is =
-      let (result, performs, last) = first_done _ _ end is in
-      let (bytes, loads, same) = first_done _ _ result performs in
-      let first = done-injective (bytes, world.memory) result same in
-      let second = done-injective (result.0, record world { memory = result.1 }) end last in
-      (loads ∙ ap done ((λ i. (first i).0) ∙ λ i. (second i).0),
-        sym ((λ i. record world { memory = (first i).1 }) ∙ λ i. (second i).1))
+  mod _ {target : Target} where
+    follows_rest : (f g : Locals → Code Flow)
+        → ((a b : Locals) → Extends count a b → Follows target (Flows count) (f a) (g b))
+        → (a b : Flow) → Flows count a b
+        → Follows target (Flows count) (and_then f a) (and_then g b)
+    follows_rest _ _ rest (normally a) (normally b) it = rest a b it
+    follows_rest _ _ _ (exiting m a) (exiting n b) it = follows_pure (exiting m a) (exiting n b) it
+    follows_rest _ _ _ (returning a) (returning b) it = follows_pure (returning a) (returning b) it
+    follows_rest _ _ _ _ _ never = absurd never
 
-  stored_simply : (bytes : Bytes) (world : World) (end : Unit {0} × World)
-      → simple_plain target (store at.pointer at.size at.align bytes) tt world ≡ done end
-      → (store_bytes world.memory at.pointer at.size at.align bytes ≡ done end.1.memory)
-        × (end.1 ≡ record world { memory = end.1.memory })
-  stored_simply _ world end is =
-      let (result, performs, last) = first_done _ _ end is in
-      let (memory, stores, same) = first_done _ _ result performs in
-      let first = done-injective (tt, memory) result same in
-      let second = done-injective (result.0, record world { memory = result.1 }) end last in
-      let moved : result.1 ≡ end.1.memory = λ i. (second i).1.memory in
-      (stores ∙ ap done ((λ i. (first i).1) ∙ moved),
-        sym (λ i. (second i).1) ∙ λ i. record world { memory = moved i })
+not_late : {count : ℕ} {types : List Ty} {a : Statement} {piece : Body}
+    → MakesPlain count types a piece
+    → late_method a ≡ none
+not_late (plain_swap _ _ _ _ _ _ _ _) = refl
+not_late (plain_fetch _ _ _ _ _ _ _ _ _ _ _ _) = refl
+not_late (plain_compare_exchange _ _ _ _ _ _ _ _ _ _ _) = refl
 
-  mod _ (o : AtomicOp) (world : World) (bytes : Bytes) where
-    abbrev last : Result (Bytes × World)
-    last =
-        finishing target at.pointer at.size bytes world (written target.endianness o at.size bytes)
+abbrev starting : Context → Locals → (s : Statement) → Code Flow → Code Flow
+starting context locals s = reserving (is_some (late_method s)) for_tables
 
-    passes : {A : Type 0} (first : Result A) (rest : Result (Bytes × World))
-        → Goes first
-        → (rest ≡ undefined) ⊎ (rest ≡ last)
-        → ((first >>= λ _. rest) ≡ undefined) ⊎ ((first >>= λ _. rest) ≡ last)
-    passes (done _) _ _ it = it
-    passes undefined _ _ _ = inl refl
-    passes impossible _ never _ = absurd never.is_possible
+same_start : {count : ℕ} {types : List Ty} {a b : Statement} (context : Context) (locals : Locals)
+    → PlainStatement count types a b
+    → starting context locals b ≡ starting context locals a
+same_start _ _ (staying _) = refl
+same_start _ _ _ = refl
 
-    checks : (test : Bool) → Goes (require test)
-    checks true = finishes
-    checks false = record { is_possible = tt }
+-- What a `with_witness` does once it has its witness.
+abbrev in_scope : Context → List Term → (types variables : List Ty) → Body → Locals → Code Flow
+in_scope inner terms types variables body locals = reserving true for_tables (
+    cond (can_enter inner (types ++ variables))
+      (reserving true (for_scope (total_size inner variables)) (
+        run_body inner (types ++ variables) body locals >>= λ flow.
+        reserving true end_of_scope (pure (after_scope (length types) flow))))
+      (aborting type_overflow))
 
-    finds : (found : Option Access) → Goes (required found)
-    finds (some _) = finishes
-    finds none = record { is_possible = tt }
+mod _ (declarations : Declarations) (aligns : AlignsIntegers declarations.target) where
+  abbrev at : Environment → Context
+  at terms = record { declarations = declarations; environment = terms }
 
-    tries : (test : Bool)
-        → Goes (
-            cond test
-              (store_bytes world.memory at.pointer at.size at.size bytes)
-              (done world.memory))
-    tries true = store_is_possible world.memory at.pointer at.size at.size bytes
-    tries false = finishes
+  abbrev Keeps :
+      (count : ℕ) (types : List Ty) (old new : Context → List Ty → Locals → Code Flow) → Type 1
+  Keeps count types old new =
+      (terms : Environment) (base more : List Ty) (a b : Locals)
+      → count ≡ length base
+      → types ≡ base ++ more
+      → Extends (length base) a b
+      → Follows declarations.target (Flows (length base)) (new (at terms) (base ++ more) a)
+          (old (at terms) base b)
 
-    -- Once the load has gone through, the atomic faults or gets to its write.
-    described :
-        load_bytes world.memory at.pointer at.size at.align ≡ done bytes
-        → (simple_atomic target o at.pointer at.size world ≡ undefined)
-          ⊎ (IsAligned at world.memory × (simple_atomic target o at.pointer at.size world ≡ last))
-    described holds =
-        by_test (eqb (at.pointer.address % at.size) 0)
-          (λ aligned.
-            let loads = same_load at world.memory aligned ∙ holds in
-            elim (passes _ _ (finds (access_at at.pointer at.size false true)) (
-              passes _ _
-                (checks
-                  (not (needs_a_number o) || is_some (read_number target.endianness at.size bytes)))
-                (passes _ _ (tries (may_write o)) (inr refl)))) [
-                  | inl broken ↦ inl (rw loads broken)
-                  | inr it ↦ inr (aligned, rw loads it)
-                ])
-          λ not_so. inl (rw not_so)
+  scope :
+      (terms : Environment) (base : List Ty) (more : List Term) (variables : List Ty)
+      (old new : Body) (a b : Locals)
+      → Follows declarations.target
+          (Flows (length (base ++ variables)))
+          (run_body (at terms) (base ++ variables) new a)
+          (run_body (at terms) (base ++ variables) old b)
+      → Follows declarations.target
+          (Flows (length base))
+          (in_scope (at terms) more base variables new a)
+          (in_scope (at terms) more base variables old b)
+  scope terms base _ variables _ _ _ _ inner = follows_wanting true _ _ (
+      follows_cond (can_enter (at terms) (base ++ variables)) _ _ _ _
+        (follows_reserving (for_scope (total_size (at terms) variables)) _ _ refl (
+          follows_bind _ _ _ _ inner λ x y it.
+            follows_reserving end_of_scope _ _ refl
+              (follows_pure _ _ (scope_flows (length base) (length (base ++ variables)) x y it))))
+        (follows_abort type_overflow))
 
-mod _ (target : Target) where
-  abbrev pub Faults : Request → World → Type 0
-  Faults request world =
-      (choice : RequestChoice request) × (perform target 0 request choice world ≡ undefined)
+  mutual
+    statement_keeps : {count : ℕ} {types : List Ty} {old new : Statement}
+        → PlainStatement count types old new
+        → Keeps count types
+            (λ context own. run_statement context own old)
+            λ context own. run_statement context own new
+    statement_keeps (staying {a = s} may) terms base more a b _ _ it =
+        stays (at terms) base more a b it s may
+    statement_keeps (in_storage {pointer} {ty} inner) terms base more a b p q it =
+        follows_then _ _ _ _ (follows_action _ _ (begins (at terms) ty)) λ value.
+          when_written (at terms) base more a b it pointer value _ _ λ x y now.
+            follows_bind _ _ _ _ (body_keeps inner terms base more x y p q now) λ u v flows.
+              follows_then _ _ _ _ (follows_action _ _ (ends (at terms) ty value))
+                λ _. follows_pure u v flows
+    statement_keeps
+          (in_witness {count} {types} {table} {trait} {terms = added} {variables} {old} {new} all
+            inner)
+          terms base more a b p q it =
+        let empty = nothing_more base more (sym p ∙ all ∙ ap length q) in
+        let same : base ++ more ≡ base = ap (λ it. base ++ it) empty ∙ append-nil base in
+        let sum = length-append base variables in
+        let later = body_keeps inner in
+        when_found _ _ _ _
+          (then_same _ _ (of_trait declarations trait)
+            (witnesses (at terms) b a (has_more it) table))
+          λ witness _.
+            let within = (with_terms (at terms) witness added).environment in
+            follows_at (ap (λ own. in_scope (at within) added own variables new a) same) refl (
+              scope within base added variables old new a b (
+                follows_at
+                  (ap (λ own. run_body (at within) own new a)
+                    (sym (append-nil (base ++ variables))))
+                  refl
+                  (later within (base ++ variables) [] a b (omega only (p, sum))
+                    (ap (λ own. own ++ variables) (q ∙ same) ∙ sym (append-nil (base ++ variables)))
+                    (entering (length base) _ a b (omega only sum) it))))
+    statement_keeps (in_cond {test} first second) terms base more a b p q it =
+        let x = body_keeps first terms base more a b p q it in
+        let y = body_keeps second terms base more a b p q it in
+        when_found _ _ _ _ (then_same _ _ as_bool (reads (at terms) b a (has_more it) test))
+          λ holds _. follows_cond holds _ _ _ _ x y
+    statement_keeps (in_switch {test} arms) terms base more a b p q it =
+        when_found _ _ _ _ (then_same _ _ as_bits (reads (at terms) b a (has_more it) test))
+          λ bits _. arms_keep arms bits terms base more a b p q it
+    statement_keeps (in_block inner) terms base more a b p q it =
+        follows_bind _ _ _ _ (body_keeps inner terms base more a b p q it)
+          λ x y flows. follows_pure _ _ (block_flows (length base) x y flows)
+    statement_keeps (in_loop {old} {new} inner) terms base more a b p q it =
+        follows_iterate {Q = Extends (length base)}
+          (λ current.
+            run_body (at terms) (base ++ more) new current >>= λ flow. pure (after_iteration flow))
+          (λ current. run_body (at terms) base old current >>= λ flow. pure (after_iteration flow))
+          (λ x y now.
+            follows_bind _ _ _ _ (body_keeps inner terms base more x y p q now)
+              λ u v flows. follows_pure _ _ (loop_flows (length base) u v flows))
+          a b it
 
-  -- It misses no write.
-  abbrev pub Gives : (request : Request) → World → RequestAnswer request → (World → Type 0) → Type 0
-  Gives request world answer Then =
-      (choice : RequestChoice request) × (after : World) × (perform target 0 request choice world
-        ≡ done (answer, after))
-      × (passed_over world request choice ≡ [])
-      × Then after
+    body_keeps : {count : ℕ} {types : List Ty} {old new : Body}
+        → PlainBody count types old new
+        → Keeps count types
+            (λ context own. run_body context own old)
+            λ context own. run_body context own new
+    body_keeps no_statements _ _ _ a b _ _ it = follows_pure (normally a) (normally b) it
+    body_keeps (keeping {a = s} {b = t} first rest) terms base more a b p q it =
+        follows_bind _ _ _ _
+          (follows_at
+            (ap (λ f. f (run_statement (at terms) (base ++ more) t a))
+              (same_start (at terms) a first))
+            refl
+            (follows_wanting (is_some (late_method s)) _ _
+              (statement_keeps first terms base more a b p q it)))
+          (follows_rest (length base) _ _ λ x y now. body_keeps rest terms base more x y p q now)
+    body_keeps (replacing {a = s} {piece} {old} {new} plain rest) terms base more a b p q it =
+        let made = coe 0 1 (i. MakesPlain (p i) (q i) s piece) plain in
+        follows_at (run_body-append (at terms) (base ++ more) piece new a)
+          (λ i.
+            reserving (is_some (not_late plain i)) for_tables (run_statement (at terms) base s b)
+            >>= and_then (run_body (at terms) base old))
+          (follows_bind _ _ _ _ (follows_update (at terms) base more a b s piece aligns made it)
+            (follows_rest (length base) _ _ λ x y now. body_keeps rest terms base more x y p q now))
 
-  passes_nothing : (request : Request) (choice : RequestChoice request) (world : World)
-      → passed_over world request (newest target request choice) ≡ []
-  passes_nothing (atomic _ _ pointer size) _ world = nothing_newer world pointer size
-  passes_nothing (wait pointer _ _) _ world = nothing_newer world pointer 4
-  passes_nothing _ _ _ = refl
+    arms_keep : {count : ℕ} {types : List Ty} {old new : Arms}
+        → PlainArms count types old new
+        → (bits : ℕ)
+        → Keeps count types
+            (λ context own. run_arms context own old bits)
+            λ context own. run_arms context own new bits
+    arms_keep (in_arm {keys} first rest) bits terms base more a b p q it =
+        follows_cond (is_some (find (eqb bits) keys)) _ _ _ _
+          (body_keeps first terms base more a b p q it)
+          (arms_keep rest bits terms base more a b p q it)
+    arms_keep (in_otherwise inner) _ terms base more a b p q it =
+        body_keeps inner terms base more a b p q it
 
-  mod _ (request : Request) (choice : RequestChoice request) (world : World) where
-    faults :
-        IsAlone world → simple target request choice (bare world) ≡ undefined → Faults request world
-    faults it simply = (newest target request choice,
-        undefined_right (newest_is_simple target request choice world it.solo) simply)
-
-    gives : (answer : RequestAnswer request) (end : World)
-        → IsAlone world
-        → simple target request choice (bare world) ≡ done (answer, end)
-        → Gives request world answer λ after. Like after end
-    gives _ _ it simply =
-        let (found, is, like) =
-          done_right (newest_is_simple target request choice world it.solo) simply in
-        (newest target request choice, found.1, is ∙ λ i. done (like.0 i, found.1),
-          passes_nothing request choice world, like.1)
-
-    follows : (answer : RequestAnswer request) (other : World)
-        → IsAlone world
-        → Solo other.memory other.history
-        → simple target request choice (bare world) ≡ done (answer, bare other)
-        → Gives request world answer (Alike other)
-    follows answer other it solo simply =
-        let (picked, after, is, misses, like) = gives answer (bare other) it simply in
-        (picked, after, is, misses, alike_by other after (sym like.0) solo like.1)
-
-  mod _ (new old : World) (alike : Alike new old) where
-    pub same_request :
-        (request : Request) (choice : RequestChoice request) (answer : RequestAnswer request)
-        (after : World)
-        → perform target 0 request choice new ≡ done (answer, after)
-        → Gives request old answer (Alike after)
-    same_request request choice answer after is =
-        elim (any_is_simple target request choice new alike.new_alone.solo) [
-          | inl exact ↦
-              let (middle, simply, like) = done_left exact is in
-              follows request choice old answer after alike.old_alone like.1.1 (
-                ap (simple target request choice) (sym (same_bare alike))
-                ∙ simply
-                ∙ sym λ i. done (like.0 i, like.1.0 i))
-          | inr refused ↦ absurd (not_done refused is)
-        ]
-
-    pub same_fault : (request : Request) → Faults request new → Faults request old
-    same_fault request (choice, is) =
-        let simply : simple target request choice (bare new) ≡ undefined =
-          elim (any_is_simple target request choice new alike.new_alone.solo) [
-            | inl exact ↦ undefined_left exact is
-            | inr refused ↦ refused_left refused is
-          ] in
-        faults request choice old alike.old_alone
-          (ap (simple target request choice) (sym (same_bare alike)) ∙ simply)
-
-    mod _ (row : Option SystemCall) (name : String) (operands : List Value) (junk : ℕ → ℕ) where
-      pub same_call : (opened : OpenCall) (after : World)
-          → start_call target 0 row name operands junk new ≡ done (opened, after)
-          → (other : World) × (start_call target 0 row name operands junk old
-              ≡ done (opened, other))
-            × Alike after other
-      same_call _ after is =
-          let (middle, first, like) =
-            done_left (call_is_simple target row name operands junk new alike.new_alone.solo) is in
-          let (other, second, like_too) =
-            done_right (call_is_simple target row name operands junk old alike.old_alone.solo)
-              (ap (simple_call target row name operands junk) (sym (same_bare alike)) ∙ first) in
-          (other.1, second ∙ λ i. done ((like_too.0 ∙ sym like.0) i, other.1),
-            alike_by after other.1 (like.1.0 ∙ sym like_too.1.0) like.1.1 like_too.1.1)
-
-      pub same_misuse :
-          start_call target 0 row name operands junk new ≡ undefined
-          → start_call target 0 row name operands junk old ≡ undefined
-      same_misuse is =
-          undefined_right (call_is_simple target row name operands junk old alike.old_alone.solo) (
-            ap (simple_call target row name operands junk) (sym (same_bare alike))
-            ∙ undefined_left (call_is_simple target row name operands junk new alike.new_alone.solo)
-                is)
-
-    mod _ (at : Site) (order : Ordering) (o : AtomicOp) where
-      abbrev pub Holds : World → Bytes → Type 0
-      Holds world bytes = load_bytes world.memory at.pointer at.size at.align ≡ done bytes
-
-      atomic_faults :
-          simple_atomic target o at.pointer at.size (bare old) ≡ undefined
-          → Faults (atomic order o at.pointer at.size) old
-      atomic_faults broken =
-          faults (atomic order o at.pointer at.size) 0 old alike.old_alone (rw broken)
-
-      gives_from : (bytes : Bytes) (end : World)
-          → simple_atomic target o at.pointer at.size (bare old) ≡ done (bytes, end)
-          → Gives
-              (atomic order o at.pointer at.size)
-              old
-              (atomic_answer o bytes)
-              λ after. Like after end
-      gives_from bytes end simply =
-          gives (atomic order o at.pointer at.size) 0 old (atomic_answer o bytes) end
-            alike.old_alone (rw simply)
-
-      atomic_gives : (bytes : Bytes) (other : World)
-          → IsAlone other
-          → simple_atomic target o at.pointer at.size (bare old) ≡ done (bytes, bare other)
-          → Gives (atomic order o at.pointer at.size) old (atomic_answer o bytes) (Alike other)
-      atomic_gives bytes other alone simply =
-          follows (atomic order o at.pointer at.size) 0 old (atomic_answer o bytes) other
-            alike.old_alone alone.solo (rw simply)
-
-      pub load_faults :
-          Faults (plain (load at.pointer at.size at.align)) new
-          → Faults (atomic order o at.pointer at.size) old
-      load_faults (_, is) =
-          let simply =
-            undefined_left
-              (plain_is_simple target (load at.pointer at.size at.align) tt new
-                alike.new_alone.solo)
-              is in
-          let plainly : load_bytes old.memory at.pointer at.size at.align ≡ undefined =
-            ap (λ memory. load_bytes memory at.pointer at.size at.align) (sym alike.memory)
-            ∙ first_undefined _ _ (λ _. tt) (first_undefined _ _ (λ _. tt) simply) in
-          atomic_faults (rw (load_undefined at old.memory plainly))
-
-      pub load_alone : (bytes : Bytes) (after : World)
-          → perform target 0 (plain (load at.pointer at.size at.align)) tt new ≡ done (bytes, after)
-          → Alike after old × Holds old bytes
-      load_alone bytes after is =
-          let (middle, simply, like) =
-            done_left
-              (plain_is_simple target (load at.pointer at.size at.align) tt new
-                alike.new_alone.solo)
-              is in
-          let (loaded, same) = loaded_simply target at (bare new) middle simply in
-          (alike_by after old (like.1.0 ∙ same ∙ same_bare alike) like.1.1 alike.old_alone.solo,
-            ap (λ memory. load_bytes memory at.pointer at.size at.align) (sym alike.memory)
-              ∙ loaded
-              ∙ ap done (sym like.0))
-
-      pub atomic_reads : (bytes : Bytes)
-          → Holds old bytes
-          → written target.endianness o at.size bytes ≡ none
-          → Faults (atomic order o at.pointer at.size) old
-            ⊎ Gives
-                (atomic order o at.pointer at.size)
-                old
-                (atomic_answer o bytes)
-                λ after. Alike new after × Holds after bytes
-      atomic_reads bytes holds keeps = elim (described target at o (bare old) bytes holds) [
-        | inl broken ↦ inl (atomic_faults broken)
-        | inr it ↦
-            let (choice, after, is, misses, alike_after) =
-              atomic_gives bytes old alike.old_alone
-                (it.1 ∙ ap (finishing target at.pointer at.size bytes (bare old)) keeps) in
-            inr (choice, after, is, misses,
-              (alike_by new after (same_bare alike ∙ same_bare alike_after) alike.new_alone.solo
-                alike_after.old_alone.solo,
-              subst (λ memory. load_bytes memory at.pointer at.size at.align ≡ done bytes)
-                alike_after.memory holds))
-      ]
-
-      pub atomic_goes : (bytes : Bytes)
-          → Holds old bytes
-          → Faults (atomic order o at.pointer at.size) old
-            ⊎ Gives (atomic order o at.pointer at.size) old (atomic_answer o bytes) λ _. Unit
-      atomic_goes bytes holds = by_change (written target.endianness o at.size bytes) refl
-        where
-          by_store : (changed : Bytes) (stored : Result Memory)
-              → store_bytes old.memory at.pointer at.size at.size changed ≡ stored
-              → simple_atomic target o at.pointer at.size (bare old)
-                ≡ finishing target at.pointer at.size bytes (bare old) (some changed)
-              → Faults (atomic order o at.pointer at.size) old
-                ⊎ Gives (atomic order o at.pointer at.size) old (atomic_answer o bytes) λ _. Unit
-          by_store _ (done memory) is simply =
-              let (choice, after, performs, misses, _) =
-                gives_from bytes (record (bare old) { memory = memory }) (simply ∙ rw is) in
-              inr (choice, after, performs, misses, tt)
-          by_store _ undefined is simply = inl (atomic_faults (simply ∙ rw is))
-          by_store changed impossible is _ = absurd (
-              subst Possible is
-                (store_is_possible old.memory at.pointer at.size at.size changed).is_possible)
-
-          by_change : (change : Option Bytes)
-              → written target.endianness o at.size bytes ≡ change
-              → Faults (atomic order o at.pointer at.size) old
-                ⊎ Gives (atomic order o at.pointer at.size) old (atomic_answer o bytes) λ _. Unit
-          by_change none keeps = elim (atomic_reads bytes holds keeps) [
-            | inl broken ↦ inl broken
-            | inr (choice, after, is, misses, _) ↦ inr (choice, after, is, misses, tt)
-          ]
-          by_change (some changed) writes = elim (described target at o (bare old) bytes holds) [
-            | inl broken ↦ inl (atomic_faults broken)
-            | inr it ↦
-                by_store changed _ refl
-                  (it.1 ∙ ap (finishing target at.pointer at.size bytes (bare old)) writes)
-          ]
-
-      pub store_faults : (bytes changed : Bytes)
-          → Holds old bytes
-          → written target.endianness o at.size bytes ≡ some changed
-          → Faults (plain (store at.pointer at.size at.align changed)) new
-          → Faults (atomic order o at.pointer at.size) old
-      store_faults bytes changed holds writes (_, is) =
-          let simply =
-            undefined_left
-              (plain_is_simple target (store at.pointer at.size at.align changed) tt new
-                alike.new_alone.solo)
-              is in
-          let plainly : store_bytes old.memory at.pointer at.size at.align changed ≡ undefined =
-            ap (λ memory. store_bytes memory at.pointer at.size at.align changed) (sym alike.memory)
-            ∙ first_undefined _ _ (λ _. tt) (first_undefined _ _ (λ _. tt) simply) in
-          elim (described target at o (bare old) bytes holds) [
-            | inl broken ↦ atomic_faults broken
-            | inr it ↦
-                let also = same_store at old.memory changed it.0 ∙ plainly in
-                atomic_faults (
-                  it.1 ∙ ap (finishing target at.pointer at.size bytes (bare old)) writes ∙ rw also)
-          ]
-
-      pub atomic_writes : (bytes changed : Bytes) (after : World)
-          → Holds old bytes
-          → written target.endianness o at.size bytes ≡ some changed
-          → perform target 0 (plain (store at.pointer at.size at.align changed)) tt new
-            ≡ done (tt, after)
-          → Faults (atomic order o at.pointer at.size) old
-            ⊎ Gives (atomic order o at.pointer at.size) old (atomic_answer o bytes) (Alike after)
-      atomic_writes bytes changed after holds writes is =
-          let (middle, simply, like) =
-            done_left
-              (plain_is_simple target (store at.pointer at.size at.align changed) tt new
-                alike.new_alone.solo)
-              is in
-          let (stored, same) = stored_simply target at changed (bare new) middle simply in
-          elim (described target at o (bare old) bytes holds) [
-            | inl broken ↦ inl (atomic_faults broken)
-            | inr it ↦
-                let also =
-                  same_store at old.memory changed it.0
-                  ∙ ap (λ memory. store_bytes memory at.pointer at.size at.align changed)
-                      (sym alike.memory)
-                  ∙ stored in
-                let ends : bare after ≡ record (bare old) { memory = middle.1.memory } =
-                  like.1.0 ∙ same ∙ λ i. record (same_bare alike i) { memory = middle.1.memory } in
-                inr (
-                  atomic_gives bytes after (record { solo = like.1.1 })
-                    (it.1
-                      ∙ ap (finishing target at.pointer at.size bytes (bare old)) writes
-                      ∙ rw also (ap (λ world. done (bytes, world)) (sym ends))))
-          ]
+pub follows_body : (context : Context) (base more : List Ty) (old new : Body) (a b : Locals)
+    → AlignsIntegers context.declarations.target
+    → PlainBody (length base) (base ++ more) old new
+    → Extends (length base) a b
+    → Follows context.declarations.target
+        (Flows (length base))
+        (run_body context (base ++ more) new a)
+        (run_body context base old b)
+follows_body context base more _ _ a b aligns plain =
+    body_keeps context.declarations aligns plain context.environment base more a b refl refl

@@ -2,99 +2,164 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# Checks that an error advises only what applies, and that following its advice works.
+# Checks that an `asm fn` has a theorem only if its machine code is proved, and what its author is told.
 source "$(dirname "$0")/steps.sh"
-library=core
+logic+=(--untracked)
 
-proving_step() {
-  step "$@" "${logic[@]}" --checked-logic "$work/core.logic"
+step() {
+  "$RATTLE" "$1" --crate-name app --threads 8 --output "$work/$1" "${logic[@]}" "${@:2}" "$work/main.rt"
 }
 
-core=$(dirname "$0")/../../library/core
-step logic core "${logic[@]}"
-step interface core "$core/src/lib.rt"
-proving_step contracts core "$core/src/lib.rt" $(find -L "$core/specs" -name '*.antt' -printf '--antt %P=%p\n') \
-  $(find -L "$core/proofs" -path '*/proofs/Impls*.antt' -printf '--antt ../proofs/%P=%p\n')
+# Takes the instructions, what they claim, and the file of proofs.
+prove() {
+  cat > "$work/specs.antt" <<END
+from RattleAssembly.Body use Body
+from RattleAssembly.Machine use Instruction
+use RattleAssembly.Mnemonics as M
+from RattleAssembly.Notation use jmp, label, mov, rax, rbx, rdi, reg, ret, vreg
+from RattleAssembly.WideNotation use vpdpbusd
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
 
-# Takes a crate's source.
-proofs=()
-proved() {
-  echo "$1" > "$work/app.rt"
-  proving_step theorem app --interface "$work/core.interface" --contracts "$work/core.contracts" "${proofs[@]}" "$work/app.rt"
+pub hidden : Instruction
+hidden = ret
+
+abbrev pub body : Body
+body = record { code = [ $1 ]; Claims = $2 }
+END
+  step contracts --antt "Lib.antt=$work/specs.antt" &&
+    step theorem --contracts "$work/contracts" --antt "Lib.antt=$work/$3"
 }
 
-unexpected() {
-  echo "expected $1"
+# Takes the words that the error has, and then the same.
+refused() {
+  if ! fails prove "${@:2}" || ! grep -q -e "$1" "$work/errors"; then
+    echo "expected an error with: $1"
+    cat "$work/errors"
+    exit 1
+  fi
+}
+
+cat > "$work/main.rt" <<'END'
+#[total]
+asm fn idle(_x: u64) for "x86-64-v3" { specs.body } {}
+END
+
+: > "$work/none.antt"
+cat > "$work/proof.antt" <<'END'
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+use Rattle.app.crate.assembly as assembly
+from RattleAssembly.Machine use performs, returns
+from std.Path use refl
+
+pub idle-asm-by_hand {𝓁} : assembly.idle {𝓁}
+idle-asm-by_hand _ _ _ _ = record {
+  result = tt;
+  left = tt;
+  is_valid = (tt, tt);
+  is_allowed = tt;
+  is_only = λ _ _ _ _. (refl, refl);
+  computes = record {
+    floats_fit = omega;
+    runs = λ _ _. performs _ _ (refl, refl) (returns (refl, tt, tt));
+  };
+}
+END
+
+prove 'mov rax (reg rdi), ret' Unit proof.antt
+refused 'idle-asm-by_hand' 'mov rax (reg rdi), ret' Unit none.antt
+refused 'idle-claims-by_hand' 'mov rax (reg rdi), ret' 'rax ≡ rbx' proof.antt
+refused 'instruction 3 jumps to a label' 'mov rax (reg rdi), ret, jmp 1' Unit proof.antt
+refused 'instruction 3 is a label' 'mov rax (reg rdi), ret, label 1, label 1' Unit proof.antt
+refused 'has to be an .abbrev' 'mov rax (reg rdi), ret, hidden' Unit proof.antt
+
+# It would do nothing in the goal, so its author is told before there is a proof.
+refused 'instruction 2 has no form' 'mov rax (reg rdi), M.test M.al M.al, ret' Unit none.antt
+
+# Only a function for a processor with AVX-512 may have it, and that one has to.
+refused 'instruction 3 needs AVX-512' 'mov rax (reg rdi), ret, vpdpbusd 0 1 (vreg 2)' Unit proof.antt
+sed -i 's/x86-64-v3/x86-64-v4+vbmi2+vnni+vpopcntdq/' "$work/main.rt"
+prove 'mov rax (reg rdi), ret, vpdpbusd 0 1 (vreg 2)' Unit proof.antt
+refused 'has to use AVX-512' 'mov rax (reg rdi), ret' Unit proof.antt
+sed -i 's/x86-64-v4[^"]*/x86-64-v3/' "$work/main.rt"
+
+if ! fails step contracts --processor x86-64-v4+vbmi2+vnni+vpopcntdq ||
+  ! grep -q 'take this `--processor`' "$work/errors"; then
+  echo "a step that has no use for the processor has to refuse it"
+  exit 1
+fi
+
+# Its caller keeps a value in this register.
+refused 'saved (registers_at' 'mov rbx (reg rdi), ret' Unit proof.antt
+
+# A generated module with this many definitions is usually divided.
+cp "$work/main.rt" "$work/one.rt"
+cp "$work/proof.antt" "$work/many.antt"
+for n in {1..128}; do
+  sed "s/idle/idle$n/" "$work/one.rt" >> "$work/main.rt"
+  sed -n "/^pub idle/,\$ { s/idle/idle$n/g; p }" "$work/proof.antt" >> "$work/many.antt"
+done
+prove 'mov rax (reg rdi), ret' Unit many.antt
+cp "$work/one.rt" "$work/main.rt"
+
+echo 'fn main() -> u8 { idle(0); 0 }' >> "$work/main.rt"
+prove 'mov rax (reg rdi), ret' Unit proof.antt
+if "$RATTLE" verdict --crate-name app --mir --output "$work/mir" "${logic[@]}" "$work/theorem" 2> "$work/errors" ||
+  ! grep -q "a file of MIR can't hold" "$work/errors"; then
+  echo "a verdict has to refuse to write MIR that calls machine code"
   cat "$work/errors"
   exit 1
+fi
+cp "$work/one.rt" "$work/main.rt"
+
+# A macro's arguments can be in its clauses and its code.
+cat > "$work/main.rt" <<'END'
+macro_rules! idle {
+    ($limit:literal, $code:path) => {
+        #[total]
+        asm fn idle(x: u64) requires { x < $limit } for "x86-64-v3" { $code } {}
+    };
 }
 
-# Takes a crate's source, and then words that its errors have.
-told() {
-  fails proved "$1" || unexpected "a refusal of: $1"
-  for words in "${@:2}"; do
-    grep -qF -- "$words" "$work/errors" || unexpected "an error with: $words"
-  done
+idle!(10, specs::body);
+END
+prove 'mov rax (reg rdi), ret' Unit proof.antt
+
+# Takes some declarations, and the type of the parameter.
+borrowing() {
+  { echo "$1"; sed "s/u64/${2//&/\\&}/" "$work/one.rt"; } > "$work/main.rt"
 }
 
-but_not() {
-  for words; do
-    ! grep -qF -- "$words" "$work/errors" || unexpected "no error with: $words"
-  done
-}
+borrowing 'struct Inner([i16; 2]); #[repr(C)] struct Outer { a: Inner, b: f32, c: [Inner; 3], d: [bool; 4] }' '&[Outer; 1000]'
+prove 'mov rax (reg rdi), ret' Unit proof.antt
 
-# ---- A goal that needs a mark
+while IFS='|' read -r words declarations; do
+  borrowing "$declarations #[repr(C)] struct Outer { all: [Inner; 2] }" '&mut Outer'
+  refused "can't borrow the .Inner. in .Outer., since .*$words" 'mov rax (reg rdi), ret' Unit proof.antt
+done <<'END'
+any order|struct Inner(u32, u32);
+padding|#[repr(C)] struct Inner(u8, u32);
+padding|#[repr(C)] struct Inner(u32, u8);
+padding|#[repr(align(8))] struct Inner(u32);
+no fields|struct Inner;
+other than|struct Inner(char);
+other than|struct Inner(u128);
+other than|struct Inner(*const u8);
+isn't a struct|enum Inner { Only(u8) }
+generic|struct Inner<T = u8>(T);
+ghost field|struct Inner { n: u8, ghost is_small: { n < 8 } }
+END
+cp "$work/one.rt" "$work/main.rt"
 
-cell='#[derive(Clone, Copy, PartialEq)] enum Cell { Wall, Open }
-  #[never_panics] fn is_wall(it: Cell) -> bool { it == Cell::Wall }
-  #[total] fn are_same(a: Option<Cell>, b: Option<Cell>) -> bool { a == b }'
-told "$cell" 'the derived `Cell::eq` lets it panic' 'goal eq-allowed is false' "only what its bounds' methods do" \
-  'mark `Cell` `#[total]`, or start the crate with `#![total(derives)]`' 'remove its `#[never_panics]`'
-but_not 'answer each'
-proved "#[total] $cell"
-proved "#![total(derives)] $cell"
+# The default tactic's failure on a wrong reference isn't about the claims.
+sed -i 's/{ specs.body } {}/{ specs.body } { let _next = _x + 1; }/' "$work/main.rt"
+sed -i 's/Path use refl/&, ◌≡◌\nfrom Prim.Native.Nat use ℕ, ◌+◌/' "$work/proof.antt"
+cat >> "$work/proof.antt" <<'END'
 
-told '#![total] #[partial] fn g() {} fn f(a: u8) -> u8 { g(); a + 1 }' 'lets it run forever or panic' \
-  'remove `#[partial]` from `g`' 'mark it `#[partial]`' 'answer each other goal' 'pub f-overflow_add-result'
-proved '#![total] #[partial] fn g() {} #[partial] fn f() { g() }'
+pub plus_zero : (n : ℕ) → 0 + n ≡ n
+plus_zero n = omega
 
-told '#![total] #[derive(Clone, Copy, PartialEq)] #[partial] struct A(u8); #[derive(Clone, Copy, PartialEq)] struct B(A);' \
-  'remove `#[partial]` from `A`'
-but_not 'to let `eq`'
-
-# A derived drop needs no mark of its own.
-told 'struct A; impl Drop for A { fn drop(&mut self) {} } #[derive(Drop)] struct B(A); #[total] fn f(it: B) {}' 'the derived `B::drop`'
-but_not 'mark `B`'
-
-# A clause of the caller's or the callee's may make the goal true.
-told 'fn g() {} fn some(a: u8) total_if { a ≡ 0 } panics_only_if { a ≡ 1 } { if a == 1 { g() } }
-  #[total] fn f(a: Option<u8>) { some(0); a.unwrap(); }' 'goal g-ends' 'goal some-allowed' 'goal unwrap-allowed' 'answer each goal'
-but_not 'lets it' 'to let'
-
-# ---- The default tactic
-
-halve='fn f(a: u8) -> u8 { a / 2 + 1 }'
-told "$halve" 'to have the default tactic try every goal' 'or answer each goal'
-sed -n 's/^ *\(.* as default_tactic\)$/\1/p' "$work/errors" > "$work/Lib.antt"
-proofs=(--antt "Lib.antt=$work/Lib.antt")
-proved "$halve"
-
-told 'fn f(a: u8) -> u8 { a + 1 } #[total] fn g(a: &u8) { while *a > 9 {} }' "its tactic doesn't prove" "proofs/ doesn't answer"
-but_not 'default_tactic'
-
-# ---- A refused function's goals aren't also reported as missing
-
-printf '%s\n' 'from RattleGenerated.Prelude use ThisTarget' 'mod invariants ⦃this_target : ThisTarget⦄ where' \
-  'from Rattle.app.crate.given use f-given' > "$work/Invariants.antt"
-proofs=(--antt "Invariants.antt=$work/Invariants.antt")
-told '#[unconfined] fn io() {} fn f() { io() }' 'mark the function `#[unconfined]`' 'found 1 error'
-told '#[unconfined] fn io() {} fn g() { io() }' 'mark the function `#[unconfined]`' 'has no `f-given`'
-
-# ---- A recursion's size can be pasted
-
-proofs=(--antt "Lib.antt=$work/Lib.antt")
-down='#[total] fn f<level m, T>(it: &T, n: u8) { if n > 0 { f(it, n - 1) } }'
-told "$down" 'needs a size'
-sed -n '/define it in.*like this:/,/ = /s/^      //p' "$work/errors" | sed 's/= \.\./= n/' > "$work/Invariants.antt"
-proofs+=(--antt "Invariants.antt=$work/Invariants.antt")
-proved "$down"
+pub ruleset default_tactic = (plus_zero)
+END
+refused "its tactic doesn't prove" 'mov rax (reg rdi), ret' Unit proof.antt

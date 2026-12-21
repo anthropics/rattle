@@ -1,174 +1,183 @@
--- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2024 Antoine Chambert-Loir. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Antoine Chambert-Loir
 -- Modified by Anthropic, 2026-12-13
 --
--- # Monoid action by iterates of a map
+-- # Iwasawa criterion for simplicity
 --
--- In this file we define `IterateMulAct f`, `f : α → α`, as a one field structure wrapper over `ℕ`
--- that acts on `α` by iterates of `f`: the element with value `n` acts by `f ^⟨ n ⟩`.
+-- - `MulAction.IwasawaStructure` : the structure underlying the Iwasawa criterion.
+--   For a group `G`, this consists of an action of `G` on a type `α` and,
+--   for every `a : α`, of a subgroup `T a`, such that the following properties hold:
+--   - for all `a`, `T a` is commutative
+--   - for all `g : G` and `a : α`, `T (g • a) ≡ MulAut.conj g • T a`
+--   - the subgroups `T a` generate `G`
 --
--- It is useful to convert between definitions and theorems about maps and monoid actions.
+-- We then prove two versions of the Iwasawa criterion when
+-- there is an Iwasawa structure.
+--
+-- - `MulAction.IwasawaStructure.commutator-le` asserts that if the action of `G` on `α`
+--   is quasiprimitive, then every normal subgroup that acts nontrivially
+--   contains `commutator G`.
+--
+-- - `MulAction.IwasawaStructure.is_simple_group` : the Iwasawa criterion for simplicity.
+--   If the action of `G` on `α` is quasiprimitive and faithful,
+--   and `G` is nontrivial and perfect, then `G` is simple.
 
-from mathlib.Base.Data use ℕ_coded
+use mathlib.Algebra.Group.Action.Basic.MulDistribMulAction
+from mathlib.Algebra.Group.Action.End use MulAut-apply_mul_distrib_mul_action
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul, eq_of_smul-eq-smul
+from mathlib.Algebra.Group.End use MulAut-group
+use mathlib.Algebra.Group.End.MulAut
+from mathlib.Algebra.Group.Subgroup.Actions use Subgroup-mul_action_subtype_mem
+from mathlib.Algebra.Group.Subgroup.Lattice use Subgroup-complete_lattice, Subgroup-has_top
+from mathlib.Algebra.Group.Subgroup.Pointwise use Subgroup-pointwise_mul_action
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.Countable.Defs.Injective
-from mathlib.Instances.Parts.Algebra use actions, add_actions, add_monoids, encodings
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
+use mathlib.Basic.Nonempty.Nonempty
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Data.Set.Basic.Subtype
+from mathlib.GroupTheory.Commutator.Basic use commutator
+from mathlib.GroupTheory.Subgroup.Simple use IsSimpleGroup
+use mathlib.GroupTheory.Subgroup.Simple.IsSimpleGroup
 from mathlib.Prelude.Algebra use
-    AddAction, AddCommMonoid, AddCommMonoid-to_add_monoid, AddSemigroupAction-to_vadd,
-    AddZero-to_zero, CommMonoid, CommMonoid-to_monoid, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulAction, MulOne-to_one, MulOneClass-to_mul_one, Nat-has_add, Nat-has_mul,
-    SemigroupAction-to_smul
+    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
+    Group, Group-to_div_inv_monoid, Group-to_division_monoid, IsMulCommutative, Monoid-End-monoid,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-fun_like-coe, MulAction,
+    MulAction-to_semigroup_action, MulEquiv-coded, MulOne-to_mul, MulOneClass-to_mul_one,
+    SemigroupAction-to_smul, Subgroup, Subgroup-coded, Subgroup-partial_order, Subgroup-set_like,
+    Subgroup-set_like-coe, Subgroup-set_like-sort, Subgroup-to_group, one-smul
 from mathlib.Prelude.Base use
-    Coded, ap, by_fields, in_all, in_eq, in_refl, law, out_eq, recode, refl, ℕ, ∀ᵖ, ◌*◌, ◌+ᵥ◌, ◌+◌,
-    ◌•◌, ◌↔◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Basic use Countable, Injectiveᵖ, Nat-countable
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add_assoc, add_comm, succ-mul, zero-add, zero-mul
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+    Coded, El, El-coded, El-encodes, El-mere, by_em, codes, dec, obtain, or_inl, or_inr, out_eq,
+    out_ex, subst, Π_coded, Σ_coded, Ω_coded, ≡_mere, ↥◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌,
+    ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_conditionally_complete_lattice,
+    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Lattice-to_semilattice_sup, Nontrivial,
+    Nontrivial-to_nonempty, PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup-to_max, Set,
+    SetLike-has_membership, eq-top_iff, ge_of_eq, i_sup-le_iff, le_trans, top-le_iff, ⊤, ⨆◌
+from std.Logic use ◌≢◌
 
--- A structure with a single field `val : ℕ` that additively acts on `α` so that the element with
--- value `n` acts by `f ^⟨ n ⟩`.
-pub record IterateAddAct {ℓ} {α : Type ℓ} (f : α → α) : Type 0 where
-  -- The value of `n : IterateAddAct f`.
-  pub val : ℕ
+pub mod MulAction where
+  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use exists_smul-eq
+  pub from mathlib.GroupTheory.GroupAction.Basic.MulAction use Nontrivial-of_fixed_points-ne-univ
+  pub from mathlib.GroupTheory.GroupAction.Primitive.MulAction use IsQuasiPreprimitive
+  unfoldable pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use fixed_points
 
-pub mod IterateAddAct where
-  instance abbrev pub coded {ℓ} : {α : Type ℓ} {f : α → α} → Coded (IterateAddAct f)
-  coded = by_fields _ (λ s. s.val) (λ t. record { val = t }) λ _. Id.refl
+  pub mod IsQuasiPreprimitive where
+    pub from mathlib.GroupTheory.GroupAction.Primitive.MulAction.IsQuasiPreprimitive use
+        IsPretransitive-of_Normal
 
-  abbrev pub mk {ℓ} : {α : Type ℓ} {f : α → α} (val : ℕ) → IterateAddAct f
-  mk val = record { val = val }
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
+  pub from mathlib.Data.Set.Defs.Set use univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image
 
-pub from IterateAddAct use coded as IterateAddAct-coded
+mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Actions.Subgroup use smul_def
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use
+      Normal, coded, inv-mem, mul-mem, to_group
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use
+      eq-bot_iff_forall, mem-sup_left, mem-sup_right
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use map
 
--- A structure with a single field `val : ℕ` that acts on `α` so that the element with value `n`
--- acts by `f ^⟨ n ⟩`.
-pub record IterateMulAct {ℓ} {α : Type ℓ} (f : α → α) : Type 0 where
-  -- The value of `n : IterateMulAct f`.
-  pub val : ℕ
+  pub mod Normal where
+    pub from mathlib.GroupTheory.Commutator.Basic.Subgroup.Normal use
+        commutator-le_of_self_sup-commutative-eq-top
 
-pub mod IterateMulAct where
-  instance abbrev pub coded {ℓ} : {α : Type ℓ} {f : α → α} → Coded (IterateMulAct f)
-  coded = by_fields _ (λ s. s.val) (λ t. record { val = t }) λ _. Id.refl
+pub mod MulAction where
+  -- The structure underlying the Iwasawa criterion
+  pub record IwasawaStructure {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃gM : Group M⦄ (α : Type κ)
+      ⦃actMα : MulAction M α⦄ : Type (ℓ ⊔ κ) where
+    -- The subgroups of the Iwasawa structure
+    pub T : α → Subgroup M
+    -- The commutativity property of the subgroups
+    pub is_comm : (x : α) → IsMulCommutative (↥ (T x))
+    -- The conjugacy property of the subgroups
+    pub is_conj' : (g : M) (x : α) → T (g • x) ≐ ⟦ MulAut.conj {G = M} ⟧ g • T x
+    -- The subgroups generate the group
+    pub is_generator' : ⨆ T ≐ ⊤
 
-  abbrev pub mk {ℓ} : {α : Type ℓ} {f : α → α} (val : ℕ) → IterateMulAct f
-  mk val = record { val = val }
+  pub mod IwasawaStructure where
+    instance pub coded {ℓ κ} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : Group M⦄ {α : Type κ} ⦃cα : Coded α⦄
+        ⦃actMα : MulAction M α⦄
+        → Coded (IwasawaStructure M α)
+    coded = hlevel (codes, Subgroup.coded)
 
-pub from IterateMulAct use coded as IterateMulAct-coded
+    pub is_generator {ℓ κ} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : Group M⦄ {α : Type κ} ⦃cα : Coded α⦄
+        ⦃actMα : MulAction M α⦄ (s : IwasawaStructure M α)
+        → ⨆ s.T ≡ ⊤
+    is_generator s = out_eq s.is_generator'
 
-pub mod IterateAddAct where
-  pub ext {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {x y : IterateAddAct f} (val : x.val ≡ y.val) → x ≡ y
-  ext val i = record { val = val i }
+  from IwasawaStructure use coded as IwasawaStructure-coded
 
-pub mod IterateMulAct where
-  pub ext {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {x y : IterateMulAct f} (val : x.val ≡ y.val) → x ≡ y
-  ext val i = record { val = val i }
+  IwasawaStructure-is_comm {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : Group M⦄ {α : Type κ} ⦃actMα : MulAction M α⦄
+      (s : IwasawaStructure M α) (x : α)
+      → IsMulCommutative (↥ (s.T x))
+  IwasawaStructure-is_comm s = s.is_comm
 
-  pub ext_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {x y : IterateMulAct f} → x ≡ y ↔ x.val ≡ y.val
-  ext_iff = (ap λ z. z.val, ext)
+  pub mod IwasawaStructure where
+    mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : Group M⦄ {α : Type κ} ⦃cα : Coded α⦄
+        ⦃actMα : MulAction M α⦄ where
+      pub is_conj : (s : IwasawaStructure M α) (g : M) (x : α)
+          → s.T (g • x) ≡ ⟦ MulAut.conj {G = M} ⟧ g • s.T x
+      is_conj s g x = out_eq (s.is_conj' g x)
 
-pub mod IterateAddAct where
-  pub ext_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {x y : IterateAddAct f} → x ≡ y ↔ x.val ≡ y.val
-  ext_iff = (ap λ z. z.val, ext)
+      -- The Iwasawa criterion : If a quasiprimitive action of a group G on X
+      -- has an Iwasawa structure, then any normal subgroup that acts nontrivially
+      -- contains the group of commutators.
+      pub commutator-le :
+          (IwaS : IwasawaStructure M α) ⦃qpMα : IsQuasiPreprimitive M α⦄ (N : Subgroup M)
+          ⦃nN : Subgroup.Normal N⦄ (hNX : fixed_points (↥ N) α ≢ Set.univ)
+          → commutator M ≤ N
+      unfolding MulAut.conj MulDistribMulAction.to_monoid_end Set Set.image SetLike.coe Subgroup.map
+          ◌∈ᵖ◌ ◌≤ᵖ◌
+      commutator-le IwaS N hNX =
+          let o = Nonempty.some (
+            Nontrivial.to_nonempty
+              ⦃ntα = Nontrivial-of_fixed_points-ne-univ ⦃gG = Subgroup.to_group N⦄ hNX⦄) in
+          let S = N ⊔ IwaS.T o in
+          Subgroup.Normal.commutator-le_of_self_sup-commutative-eq-top {N = N} {H = IwaS.T o}
+            ((eq-top_iff {a = S}).1 (
+              subst (◌≤ S) (out_eq IwaS.is_generator') (
+                (i_sup-le_iff {f = IwaS.T} {a = S}).1 λ x.
+                  obtain
+                    (exists_smul-eq (↥ N) ⦃smulMα = _⦄
+                      ⦃preMα = IsQuasiPreprimitive.IsPretransitive-of_Normal {N = N} hNX⦄ o x)
+                    λ g e.
+                      subst (λ x. IwaS.T x ≤ S) e
+                        (rw (Subgroup.smul_def {S = N} g o, is_conj IwaS g.0 o)
+                          (dec (
+                            in_all₂ λ y m. obtain (out_ex m) λ k q.
+                              subst (λ y. El (y ∈ᵖ S)) (out_eq (q ⬝₁))
+                                let hg : g.0 ∈ S =
+                                    Subgroup.mem-sup_left {S = N} {T = IwaS.T o}
+                                      (dec (Subtype.mem {s = ⟦ N ⟧} g)) in
+                                  Subgroup.mul-mem S
+                                    (Subgroup.mul-mem S hg
+                                      (Subgroup.mem-sup_right {S = N} {T = IwaS.T o} (q ⬝₀)))
+                                    (Subgroup.inv-mem S hg)))))))
+            ⦃mcGH = IwasawaStructure-is_comm IwaS o⦄
 
-  instance pub countable {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} → Countable (IterateAddAct f)
-  unfolding Injectiveᵖ ∀ᵖ
-  countable = Injective.countable (in_all₂ λ _ _. in_all λ e. in_eq (ext (out_eq e)))
+      -- The Iwasawa criterion for simplicity
+      pub is_simple_group :
+          ⦃ntM : Nontrivial M⦄ (is_perfect : commutator M ≡ ⊤) ⦃qpMα : IsQuasiPreprimitive M α⦄
+          (IwaS : IwasawaStructure M α) (is_faithful : FaithfulSMul M α)
+          → IsSimpleGroup M
+      unfolding fixed_points Set ◌∈ᵖ◌
+      is_simple_group is_perfect IwaS is_faithful = IsSimpleGroup.intro λ H nH.
+          by_em (fixed_points (↥ H) α ≡ Set.univ)
+            (λ h. or_inl (
+              (Subgroup.eq-bot_iff_forall H).1 λ n hn. eq_of_smul-eq-smul ⦃i = is_faithful⦄ λ x.
+                rw (one-smul M)
+                  (rw Subgroup.smul_def at (out_eq (Set.eq-univ_iff_forall.0 h x ⬝ (n, hn))))))
+            λ n. or_inr (top-le_iff.0
+                (le_trans (ge_of_eq is_perfect) (commutator-le IwaS H ⦃nN = nH⦄ n)))
 
-pub from IterateAddAct use countable as IterateAddAct-countable
-
-pub mod IterateMulAct where
-  instance pub countable {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} → Countable (IterateMulAct f)
-  unfolding Injectiveᵖ ∀ᵖ
-  countable = Injective.countable (in_all₂ λ _ _. in_all λ e. in_eq (ext (out_eq e)))
-
-pub from IterateMulAct use countable as IterateMulAct-countable
-
-pub mod IterateAddAct where
-  instance abbrev pub add_comm_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} → AddCommMonoid (IterateAddAct f)
-  add_comm_monoid = record {
-    to_add_monoid = record {
-      to_zero = record { zero = record { val = 0 } };
-      to_add = record { add = λ m n. record { val = m.val + n.val } };
-      add_assoc' = unfold law in λ a b c. in_eq (ext (Nat.add_assoc a.val b.val c.val));
-      zero_add' = unfold law in λ x. in_eq (ext (Nat.zero-add x.val));
-      add_zero' = unfold law in λ x. in_refl;
-      to_nsmul = record { nsmul = λ n a. record { val = n * a.val } };
-      nsmul_zero' = unfold law in λ x. in_eq (ext (Nat.zero-mul x.val));
-      nsmul_succ' = unfold law in λ n a. in_eq (ext (Nat.succ-mul n a.val));
-    };
-    add_comm' = unfold law in λ x x'. in_eq (ext (Nat.add_comm x.val x'.val));
-  }
-
-pub from IterateAddAct use add_comm_monoid as IterateAddAct-add_comm_monoid
-
-pub mod IterateMulAct where
-  pub comm_monoid-one-mul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} (x : IterateMulAct f) → mk (0 + x.val) ≐ x
-  comm_monoid-one-mul _ = in_eq (ext (Nat.zero-add _))
-
-  pub comm_monoid-mul-one {ℓ} :
-      {α : Type ℓ} {f : α → α} (x : IterateMulAct f) → mk {f = f} (x.val + 0) ≐ mk (x.val + 0)
-  comm_monoid-mul-one _ = in_refl
-
-  instance abbrev pub comm_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} → CommMonoid (IterateMulAct f)
-  comm_monoid = record {
-    to_monoid = record {
-      to_one = record { one = record { val = 0 } };
-      to_mul = record { mul = λ m n. record { val = m.val + n.val } };
-      mul_assoc' = unfold law in λ a b c. in_eq (ext (Nat.add_assoc a.val b.val c.val));
-      one_mul' = comm_monoid-one-mul;
-      mul_one' = comm_monoid-mul-one;
-      to_npow = record { npow = λ n a. record { val = n * a.val } };
-      npow_zero' = unfold law in λ x. in_eq (ext (Nat.zero-mul x.val));
-      npow_succ' = unfold law in λ n a. in_eq (ext (Nat.succ-mul n a.val));
-    };
-    mul_comm' = unfold law in λ x x'. in_eq (ext (Nat.add_comm x.val x'.val));
-  }
-
-pub from IterateMulAct use comm_monoid as IterateMulAct-comm_monoid
-
-pub mod IterateAddAct where
-  instance abbrev pub add_action {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} → AddAction (IterateAddAct f) α
-  add_action {f} = record {
-    to_add_semigroup_action = record {
-      to_vadd = record { vadd = λ n x. (f ^⟨ n.val ⟩) x };
-      add_vadd' = unfold law in λ x x'. recode (Function.iterate-add_apply f x.val x'.val);
-    };
-    zero_vadd' = unfold Nat.iterate in λ _. in_refl;
-  }
-
-pub from IterateAddAct use add_action as IterateAddAct-add_action
-
-pub mod IterateMulAct where
-  instance abbrev pub mul_action {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} → MulAction (IterateMulAct f) α
-  mul_action {f} = record {
-    to_semigroup_action = record {
-      to_smul = record { smul = λ n x. (f ^⟨ n.val ⟩) x };
-      mul_smul' = unfold law in λ x x'. recode (Function.iterate-add_apply f x.val x'.val);
-    };
-    one_smul' = unfold Nat.iterate in λ _. in_refl;
-  }
-
-pub from IterateMulAct use mul_action as IterateMulAct-mul_action
-
-pub mod IterateAddAct where
-  pub mk-vadd {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} (n : ℕ) (x : α) → mk {f = f} n +ᵥ x ≡ (f ^⟨ n ⟩) x
-  mk-vadd n x = refl
-
-pub mod IterateMulAct where
-  pub mk-smul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} (n : ℕ) (x : α) → mk {f = f} n • x ≡ (f ^⟨ n ⟩) x
-  mk-smul n x = refl
+pub from MulAction.IwasawaStructure use coded as MulAction-IwasawaStructure-coded

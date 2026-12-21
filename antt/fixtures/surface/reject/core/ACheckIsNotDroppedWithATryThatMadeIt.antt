@@ -1,42 +1,20 @@
--- expect: reject [ExpectedRecord] ill_typed
--- also: [Unsolved] a_blank
--- also: [ExpectedFunctionType] the_one_element
+-- expect: reject [ExpectedRecord] t
+-- message: a tuple is checked against a type not yet determined here — it depends on ?0 (the implicit argument {A} of `k`)
+-- message: give it as `k {A = …}`, or put the tuple under a typed `let`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Each tuple pattern of the first λ says its last word, and then the second λ is checked, with the annotation that it holds.
+-- docs/elaborator/s4 §4.5 "A check waits for its type": no later argument and no expected type decides {A}. What is left when
+-- the outermost application ends is refused at its own place, with its refusal as last made: nothing is inferred for
+-- it and nothing is chosen. By then the second argument has decided {B}, so the advice no longer names it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev id : {A : Type 0} → A → A
-id a = a
+abbrev k : {A B : Type 0} → A → B → ℕ
+k a b = zero
 
-abbrev R : Type 0
-R = record { x : ℕ }
+abbrev ok : ℕ
+ok = k {A = ℕ × ℕ} (zero, zero) zero
 
-abbrev K : {X : Type 0} → Type 0 → X → Type 0
-K T x = T
-
-abbrev app : {A D : Type 0} → (A × D → Type 0) → (R → A) → (D → ℕ) → (ℕ → D) → Type 0
-app f a g d = f (a (record { x = zero }), d zero)
-
-ill_typed : app (λ ((record { x = a }, b), (u, v)). ℕ) (λ y. (y, id {A = ℕ → ℕ} (λ (z : K ℕ (zero zero, zero zero)). z))) (λ (p, q). zero) (λ w. (w, w))
-ill_typed = zero
-
-a_blank : app (λ ((record { x = a }, b), (u, v)). ℕ) (λ y. (y, id {A = ℕ → ℕ} (λ (z : K ℕ _). z))) (λ (p, q). zero) (λ w. (w, w))
-a_blank = zero
-
-record One : Type 0 where
-
-over : {P : Type 0} → (O : Type 0) → (P × O → ℕ) → P → ℕ
-over O k p = zero
-
--- The same of the annotation in `h`'s λ.
-the_one_element : (s : R) (n : ℕ) →
-  let h : _ = λ x (y : K ℕ (λ (a, b). zero zero)). record {} in
-  let h2 : ℕ → ℕ → One = h in
-  let T : Type 0 = _ in
-  let z : ℕ = over T (λ ((record { x = c }, a), record { x = d }). zero) (s, n) in
-  let w : T = s in
-  ℕ
-the_one_element s n = zero
+abbrev t : ℕ
+t = k (zero, zero) zero

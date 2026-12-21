@@ -2,50 +2,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Redirect {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.base_slices.specs.Lemmas.Items use found_at
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+mod ShownVariant {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌
 use Rattle.specializer.crate.needs {𝓁} as goal
-from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
-from Rattle.specializer.specs.Lemmas.Builder.Control.Linking use
-    can_link_next, redirecting_ends, redirecting_goes_on, redirecting_starts
-from Rattle.specializer_rules.specs.Building use no_index
-from RattleLemmas.Proofs.Rules use common_steps
-from std.Path use refl, ◌≡◌
+from Rattle.specializer.specs.Lemmas.Builder.Control.Arms use has_arm
+from RattleLemmas.Options use IfSome
+from std.Logic use inl, ◌⊎◌
+from std.Option use Option as Maybe, none as None, some as Some
 
-pub builder-control-redirect-item-exit-requires :
-    goal.builder-control-redirect-item-exit-requires-goal
-builder-control-redirect-item-exit-requires known = grind (usual, common_steps)
+on_the_left : (found : Maybe ℕ) (P Q : ℕ → Type 0) → IfSome found P → IfSome found λ it. P it ⊎ Q it
+on_the_left (Some _) _ _ p = inl p
+on_the_left None _ _ _ = tt
 
-pub builder-control-redirect-loop-exit-init : goal.builder-control-redirect-loop-exit-init-goal
-builder-control-redirect-loop-exit-init known = (refl,
-    rw (known.put.ensures.items, known.marker.ensures.value)
-      (redirecting_starts _ _ _ known.requires
-        (found_at known.args.b.old.out known.args.block known.item-exit.ensures.value)))
+pub builder-control-shown_variant-returns-then-is_second_of_two-clause-shows :
+    goal.builder-control-shown_variant-returns-then-is_second_of_two-clause-shows-goal
+builder-control-shown_variant-returns-then-is_second_of_two-clause-shows known = grind_qf
 
-pub builder-control-redirect-item-next-requires :
-    goal.builder-control-redirect-item-next-requires-goal
-builder-control-redirect-item-next-requires known =
-    (can_link_next _ _ _ known.requires _ _ known.loop-exit-test.is
-      known.loop-exit.invariant.1).has_exit
-
-pub builder-control-redirect-link-requires : goal.builder-control-redirect-link-requires-goal
-builder-control-redirect-link-requires known =
-    can_link_next _ _ _ known.requires _ _ known.loop-exit-test.is known.loop-exit.invariant.1
-
-pub builder-control-redirect-loop-exit-preserved :
-    goal.builder-control-redirect-loop-exit-preserved-goal
-builder-control-redirect-loop-exit-preserved known =
-    let (same, so_far) = known.loop-exit.invariant in
-    (rw (known.link.ensures.rest, same) refl,
-      redirecting_goes_on _ _ _ known.requires _ _ known.loop-exit-test.is so_far _
-        (found_at known.loop-exit.b.out known.loop-exit.exit known.item-next.ensures.value)
-        known.link.ensures.links)
-
-pub builder-control-redirect-returns-clause-links :
-    goal.builder-control-redirect-returns-clause-links-goal
-builder-control-redirect-returns-clause-links known =
-    let over : known.loop-exit.exit ≡ no_index = grind_qf only known.loop-exit-test.is in
-    rw (ended_at known.args.b known.end-b)
-      (redirecting_ends (rw over at known.loop-exit.invariant.1))
+pub builder-control-shown_variant-only_key-requires :
+    goal.builder-control-shown_variant-only_key-requires-goal
+builder-control-shown_variant-only_key-requires known =
+    let (has, inside) = known.requires.arms in
+    rw known.is_second_of_two.ensures.rest (has_arm _ _ _ known.args.arm has inside)

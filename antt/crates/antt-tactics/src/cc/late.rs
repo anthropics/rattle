@@ -1,425 +1,336 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What needs records or a look by conversion. It comes late, since it can change the way of a proof that the earlier means find.
+//! The laws of constructors: each is injective in the fields whose types name no earlier one, and two are apart.
+//! Equal record values have equal fields. A use of a law is an equation, whose proof is read when the goal's proof takes it.
 
-use super::Cc;
 use super::graph::{Id, Met, Place, Shape};
-use super::means::Came;
-use super::shares::{Bound, SMALL};
-use crate::Tc;
-use antt_tree::call::Follows;
-use antt_values::globals::Extension;
-use antt_values::{Binder, ConId, DIM, Kind, Map, Name, Node, Set, Tm, Val};
+use super::proof::Proof;
+use super::shares::Bound;
+use super::{By, Cc, Equation};
+use antt_values::{ConId, Map, Node, Set, Tm, Val, View};
 
-/// How many compositions and partial elements are held against each other.
-const FORMS_OF_THE_CUBE: usize = 12;
-/// The steps after which no further round of looks is begun.
-const FOR_THE_ROUNDS: u64 = 250_000;
-/// The steps for the calls of λs.
-const FOR_LAMBDAS: u64 = 250_000;
-/// The steps for one pair of applications with cubical arguments, and those after which no pair is begun.
-const FOR_A_PAIR: [u64; 2] = [50_000, 100_000];
-/// The steps in which to see that a type has one element.
-const AT_A_GLANCE: u64 = 1_000;
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Law {
+    /// the field of this number
+    Injective(u32),
+    Apart,
+    EqualFields(u32),
+}
+
+/// Why nothing was concluded, or not of a field.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Not {
+    PathConstructor,
+    Dependent(u32),
+    IllTyped,
+    OpenEntry,
+}
 
 #[derive(Clone, Default)]
-pub struct Late {
-    /// it has run
-    pub has_run: bool,
-    /// how many terms have had a look at their types
-    typed: usize,
-    /// how many have been looked through for constructors of numbers, characters and texts, and those of these that equal no literal yet
-    sorted: usize,
-    to_fold: Vec<(Id, ConId, Extension)>,
-    /// pairs that were compared, and λs with the arguments at which they were called
-    compared: Set<[Id; 2]>,
-    called: Set<[Id; 2]>,
-    /// the terms and unions that there were when the calls of λs last came to nothing
-    in_vain: Option<(usize, u32)>,
+pub struct Laws {
+    pub on: bool,
+    pub of_records: bool,
+    /// the uses that were found
+    uses: Map<([Id; 2], Law), u32>,
+    /// pairs from which nothing follows, since the proof that they are equal is refused
+    pub refused: Set<[Id; 2]>,
+    pub not_concluded: Vec<([Id; 2], Not)>,
+    /// the literals whose outermost constructor has been written out
+    pub peeled: Set<Id>,
+    /// the first two different literals that were joined
+    pub literals: Option<[Id; 2]>,
+    pub broken_off: bool,
+    /// the steps that went into proofs of their own, and whether these have met the bound
+    proving: u64,
+    given_up: bool,
+    /// of a term that a use has for a side, how many uses lie one under another there
+    depth: Map<Id, u64>,
 }
 
 impl Cc<'_, '_, '_> {
-    /// A look that may be broken off, which is not told.
-    fn look<T>(&mut self, steps: u64, work: impl FnOnce(&mut Tc) -> T) -> Option<T> {
-        let marks = self.tc.marks();
-        let seen = self.tc.a_later_step(steps, work);
-        self.tc.put_back(marks);
-        seen
-    }
-
-    /// Joins the two if they convert within these steps. Each pair is asked once.
-    fn joins_if_they_convert(&mut self, [a, b]: [Id; 2], steps: u64) -> bool {
-        if self.s.classes.same(a, b) || !self.s.late.compared.insert([a, b]) {
-            return false;
-        }
-        let one = self.convert([a, b], steps);
-        if one {
-            self.computes(a, b);
-        }
-        one
-    }
-
-    /// Whether the two are seen to convert within these steps.
-    pub fn convert(&mut self, both: [Id; 2], steps: u64) -> bool {
-        let ([s, t], [u, v]) = (both.map(|it| self.ty(it)), both.map(|it| self.val(it)));
-        let depth = self.cx.depth as usize;
-        let convert = |tc: &mut Tc| tc.m.conv_ty(depth, s, t) && tc.m.conv(depth, s, u, v);
-        s != Val::DEAD && t != Val::DEAD && self.look(steps, convert) == Some(true)
-    }
-
-    /// The looks, with cheap computing after each gain. Whether the sides are joined.
-    pub fn late(&mut self) -> bool {
-        let told = (self.shares.clone(), self.s.laws.broken_off);
-        self.shares.gets_back(Bound::StepsOfLaws);
-        self.s.late.has_run = true;
-        if !std::mem::replace(&mut self.s.laws.of_records, true) {
-            self.laws_look_again();
-        }
-        let looks: [fn(&mut Self); 6] = [
-            Self::writes_records_out,
-            Self::folds_literals,
-            Self::reads_all_fields,
-            Self::joins_only_elements,
-            |cc| _ = cc.joins_if_they_convert(cc.goal.sides, SMALL),
-            Self::compares_forms_of_the_cube,
-        ];
-        let (mut unions, began) = (self.s.classes.unions, self.tc.steps());
-        while !(self.close() || looks.iter().any(|look| (look(self), self.close()).1)) {
-            if unions == self.s.classes.unions || self.tc.steps() - began > FOR_THE_ROUNDS {
-                break;
-            }
-            self.shares.anew(true);
-            self.shares.ran_out = false;
-            if self.computes_all() {
-                break;
-            }
-            unions = self.s.classes.unions;
-        }
-        (self.shares, self.s.laws.broken_off) = told;
-        self.joined()
-    }
-
-    /// The same, with its proof. If that is ill typed nothing is left behind, so that other means may find another.
-    pub fn tries_late(&mut self) -> Result<(), Came> {
-        let before = self.s.clone();
-        match self.tries(Self::late) {
-            Err(Came::Apart) => self.s = before,
-            came => came?,
-        }
-        self.s.late.has_run = true;
-        Ok(())
-    }
-
-    /// A term of a record type whose class has each of its projections in sight is the record of these.
-    fn writes_records_out(&mut self) {
-        let (mut subjects, mut labels) = (Vec::new(), Map::<Id, Vec<Name>>::default());
-        let s = &self.s;
-        for n in s.graph.ids() {
-            let Shape::Proj(label) = s.graph[n].shape else {
-                continue;
-            };
-            let (of, record) = (s.graph.parts(n)[0], |it: &Id| {
-                matches!(s.graph[*it].shape, Shape::Rec(_))
-            });
-            if !s.classes.built(of).iter().any(record) {
-                let all = labels.entry(s.classes.root(of)).or_default();
-                subjects.extend(all.is_empty().then_some(of));
-                all.push(label);
-            }
-        }
-        for of in subjects {
-            let ty = self.ty(of);
-            let ty = if ty == Val::DEAD {
-                ty
-            } else {
-                self.tc.m.force(ty)
-            };
-            let Some((_, _, own)) = self.tc.m.record_fields(ty) else {
-                continue;
-            };
-            let (all, seen) = (
-                self.tc.m.terms.labels(own),
-                &labels[&self.s.classes.root(of)],
-            );
-            let declared = crate::fields::declared_record(self.tc.m, ty);
-            let private = declared.and_then(|r| crate::fields::private_field(self.tc, r));
-            let v = self.val(of);
-            let shows = |k: usize| {
-                seen.contains(&all[k]) || {
-                    let field = self.tc.m.field_type(ty, v, k);
-                    self.only_element(field).is_some()
-                }
-            };
-            if private.is_none() && (0..all.len()).all(shows) {
-                let subject = self.s.graph[of].term;
-                let fields =
-                    Vec::from_iter(all.iter().map(|&l| self.tc.mk(Node::Proj(subject, l))));
-                let t = self.tc.mk(Node::Rec(own, &fields));
-                self.take(t, Place::At(ty), Met::Written);
-            }
-        }
-    }
-
-    /// A constructor of numbers, characters or texts over what equals literals is a literal.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "bindings are in the key of the session"
-    )]
-    pub fn folds_literals(&mut self) {
-        let bound = [Extension::Nat, Extension::Char, Extension::String];
-        let bound = bound.map(|x| (x, self.tc.m.literal_sort(x)));
-        let (s, m) = (&mut self.s, &*self.tc.m);
-        let from = std::mem::replace(&mut s.late.sorted, s.graph.order.len());
-        let of_a_bound_sort = |&n: &Id| match s.graph[n].shape {
-            Shape::Con(c) => {
-                (bound.iter().find(|it| it.1 == Some(m.con_ref(c).data))).map(|it| (n, c, it.0))
-            }
-            _ => None,
-        };
-        (s.late.to_fold).extend(s.graph.order[from..].iter().filter_map(of_a_bound_sort));
-        // (parts come first, so a tower folds in one pass)
-        let (mut all, mut known) = (std::mem::take(&mut s.late.to_fold), Map::default());
-        self.tc.spend(all.len() as u64 / 8);
-        all.retain(|&(n, c, x)| {
-            let s = &self.s;
-            let mut literal = |n: Id| {
-                let mut all = s.classes.built(n).iter().copied();
-                *(known.entry(s.classes.root(n)))
-                    .or_insert_with(|| all.find(|&it| s.graph.is_literal(it)))
-            };
-            if literal(n).is_some() {
+    /// Uses the laws in the classes where such terms have met, until one has given something. Whether one has.
+    pub fn uses_laws(&mut self) -> bool {
+        let unions = |cc: &Self| (cc.s.classes.waiting(), cc.s.classes.unions);
+        let before = unions(self);
+        let on = self.s.laws.on && !self.s.laws.given_up;
+        while on && unions(self) == before && !self.s.classes.met.is_empty() {
+            if self.shares.left(Bound::StepsOfLaws) == 0 {
+                self.breaks_off();
                 return false;
             }
-            let parts = s.graph.parts(n).iter().map(|&it| literal(it));
-            let whole = parts.collect::<Option<Vec<_>>>().and_then(|parts| {
-                self.on_share(Bound::ConstructorsPutIn, |cc| cc.folded(n, (c, x), &parts))?
-            });
-            known.insert(self.s.classes.root(n), whole);
-            whole.is_none()
-        });
-        self.s.late.to_fold = all;
+            let class = self.s.classes.met.pop_front().expect("a class");
+            self.on_share(Bound::StepsOfLaws, |cc| cc.relates(class));
+        }
+        unions(self) != before
     }
 
-    /// The literal that the constructor makes of these, if they are of the types that its application `n` asks for.
-    fn folded(&mut self, n: Id, (c, x): (ConId, Extension), parts: &[Id]) -> Option<Id> {
-        for (k, &it) in parts.iter().enumerate() {
-            let (asked, has) = (self.type_of_part(n, k), self.ty(it));
-            (self.tc.m.conv_ty(self.cx.depth as usize, asked, has)).then_some(())?;
-        }
-        let values = Vec::from_iter(parts.iter().map(|&it| self.val(it)));
-        let (v, ty) = (self.tc.m.con_value(c, &values), self.ty(n));
-        let v = self.tc.m.literal(x, v)?;
-        let whole = self.read(v, ty);
-        if self.s.laws.peeled.insert(whole) {
-            self.comes_to(whole, Shape::Con(c), parts);
-        }
-        Some(whole)
-    }
-
-    fn reads_all_fields(&mut self) {
-        for n in self.s.graph.ids() {
-            if let Shape::Proj(_) = self.s.graph[n].shape {
-                self.reads_the_field(n, false);
-            }
+    fn breaks_off(&mut self) {
+        if !std::mem::replace(&mut self.s.laws.broken_off, true) {
+            self.shares.met(Bound::StepsOfLaws);
         }
     }
 
-    /// Each term of a record type that has one element is that element.
-    fn joins_only_elements(&mut self) {
-        let upto = self.s.graph.order.len();
-        let mut known = Map::default();
-        for k in std::mem::replace(&mut self.s.late.typed, upto)..upto {
-            let n = self.s.graph.order[k];
-            let it = &self.s.graph[n];
-            let neutral = matches!(it.shape, Shape::App | Shape::Proj(_))
-                || matches!(self.tc.m.node(it.term), Node::Var(_) | Node::Def(..));
-            if !(it.whole && neutral) {
-                continue;
-            }
-            let ty = self.ty(n);
-            let element = *known.entry(ty).or_insert_with(|| self.only_element(ty));
-            if let Some(t) = element {
-                let it = self.take(t, Place::At(ty), Met::Normal);
-                self.computes(n, it);
-            }
-        }
-    }
-
-    /// Of a record type that has one element, which the author could write: that element.
-    fn only_element(&mut self, ty: Val) -> Option<Tm> {
-        let may = ty.waits() || matches!(self.tc.m.kind_of(ty), Some(Kind::Record | Kind::RecTy));
-        let depth = may.then_some(self.cx.depth)?;
-        self.look(AT_A_GLANCE, |tc| {
-            let ty = tc.m.force(ty);
-            tc.m.record_fields(ty)?;
-            let declared = crate::fields::declared_record(tc.m, ty);
-            let private = declared.and_then(|r| crate::fields::private_field(tc, r));
-            tc.m.only_element(depth, ty).filter(|_| private.is_none())
-        })?
-    }
-
-    fn compares_forms_of_the_cube(&mut self) {
-        let of_the_cube = |n: &Id| {
-            use Node::*;
-            let it = self.tc.m.node(self.s.graph[*n].term);
-            matches!(
-                it,
-                HCom(..) | Coe(_) | FCoe(_) | TCoe(..) | Sys(_) | Lam(Binder::Proof(_), _)
-            )
+    /// The proof is refused. If a use of a law in it has no proof of its own, the classes are made anew without it, and its steps come back;
+    /// if the steps for such proofs are spent, without any law. Then: whether the sides are still joined.
+    pub fn gives_up_a_law(&mut self, proof: &Proof) -> Option<bool> {
+        let premise = |it: &(u32, _)| match self.s.equations[it.0 as usize].by {
+            By::Law { from, .. } => from,
+            _ => unreachable!("a law's"),
         };
-        let all = self.s.graph.order.iter().copied().filter(of_the_cube);
-        let all = Vec::from_iter(all.take(FORMS_OF_THE_CUBE));
-        for (k, &b) in all.iter().enumerate() {
-            for &a in &all[..k] {
-                self.joins_if_they_convert([a, b], SMALL);
+        let all = Vec::from_iter(proof.laws.iter().map(premise));
+        let (before, began) = ((!all.is_empty()).then(|| self.s.clone())?, self.tc.steps());
+        let left = Bound::StepsOfLaws
+            .most()
+            .saturating_sub(before.laws.proving);
+        let refused = |cc: &mut Self| all.into_iter().find(|&it| !cc.are_shown_equal(it));
+        match crate::tc::within(self, |cc| cc.tc, left, refused) {
+            Some(None) => {
+                self.s.laws.proving += self.tc.steps() - began;
+                return None;
+            }
+            Some(Some(from)) => {
+                self.s.laws.refused.insert(from);
+                self.not_concluded(from, Not::IllTyped);
+            }
+            None => {
+                self.s = before;
+                self.s.laws.given_up = true;
+                self.breaks_off();
             }
         }
+        self.shares.gets_back(Bound::StepsOfLaws);
+        let joined = self.closes_anew();
+        self.s.laws.proving += self.tc.steps() - began;
+        Some(joined)
     }
 
-    /// A call of what equals a λ computes.
-    pub fn by_lambdas(&mut self) -> Result<(), Came> {
-        let now = Some((self.s.graph.len(), self.s.classes.unions));
-        if self.s.late.in_vain == now || self.calls_of_lambdas().is_empty() {
-            return Ok(());
-        }
-        self.tries_aside(FOR_LAMBDAS.min(self.tc.room() / 2), |cc| {
-            while cc.calls_lambdas() {
-                cc.shares.anew(true);
-                cc.shares.ran_out = false;
-                if cc.close() || cc.computes_all() || cc.late() {
-                    return true;
-                }
-            }
-            cc.shares.anew(false);
-            cc.computes_all() || cc.late()
-        })?;
-        self.s.late.in_vain = now;
-        Ok(())
-    }
-
-    /// Each application whose function equals a λ, by that and its argument, if it is new.
-    fn calls_of_lambdas(&self) -> Vec<[Id; 2]> {
-        let (s, mut lambdas) = (&self.s, Map::<Id, Vec<Id>>::default());
+    /// Has the laws look at every class again.
+    pub fn laws_look_again(&mut self) {
+        let s = &mut self.s;
         for n in s.graph.ids() {
-            if let Node::Lam(Binder::Term, _) = self.tc.m.node(s.graph[n].term)
-                && s.graph[n].shape == Shape::Whole
-            {
-                lambdas.entry(s.classes.root(n)).or_default().push(n);
+            if s.classes.root(n) == n && s.classes.built(n).len() > 1 {
+                s.classes.apart(n).1 = 0;
+                s.classes.met.push_back(n);
             }
         }
-        let calls = s
-            .graph
-            .order
-            .iter()
-            .filter(|&&n| s.graph[n].shape == Shape::App);
-        let each = |&n: &Id| {
-            let &[f, x] = s.graph.parts(n) else {
-                unreachable!("an application")
-            };
-            let all = lambdas.get(&s.classes.root(f)).into_iter().flatten();
-            all.map(move |&it| [it, x])
-                .filter(|it| !s.late.called.contains(it))
-        };
-        calls.flat_map(each).collect()
     }
 
-    /// Whether there was such a call. It ends where the sides are joined.
-    fn calls_lambdas(&mut self) -> bool {
-        let all = self.calls_of_lambdas();
-        self.tc.spend(self.s.graph.len() as u64 / 8);
-        for &[f, x] in &all {
-            let new = self.s.late.called.insert([f, x]);
-            let Some(of) = self.type_of(f).filter(|_| new) else {
+    /// Holds each term that is new to the class against those that stand apart in it: one of each type, but where a proof was refused.
+    fn relates(&mut self, class: Id) {
+        let (mut kept, held) = std::mem::take(self.s.classes.apart(class));
+        let mut new = kept.split_off(held);
+        new.sort();
+        for y in new {
+            if !self.s.laws.of_records && matches!(self.s.graph[y].shape, Shape::Rec(_)) {
+                kept.push(y);
                 continue;
-            };
-            let [of, function, argument] = [of, f, x].map(|it| self.s.graph[it].term);
-            let function = self.tc.mk(Node::The(of, function));
-            let call = self.tc.app(function, &[argument]);
-            let Ok(ty) = self.tc.infer(self.cx, call) else {
-                continue;
-            };
-            let [function, argument] = [f, x].map(|it| self.val(it));
-            let v = self.tc.m.app(function, argument);
-            let form = self.read(v, ty);
-            self.comes_to(form, Shape::App, &[f, x]);
-            if self.close() {
-                break;
+            }
+            self.tc.spend(1 + kept.len() as u64);
+            let serves = (0..kept.len()).filter(|&k| self.held_against(kept[k], y));
+            match serves.min() {
+                // (the one that was met first stands for both)
+                Some(k) if !self.s.graph.is_literal(y) => kept[k] = kept[k].min(y),
+                Some(_) => {}
+                None if !self.s.laws.refused.is_empty() && self.held_against_another(y) => {}
+                None => kept.push(y),
             }
         }
-        !all.is_empty()
+        let held = kept.len();
+        *self.s.classes.apart(class) = (kept, held);
     }
 
-    /// Lines and tubes are read as they are written, so two calls of one function may differ in spelling alone.
-    pub fn last_try(&mut self) -> Result<(), Came> {
-        let pairs = self.calls_with_cubical_arguments();
-        if pairs.is_empty()
-            || self.tc.leaves_out_a_try()
-            || self.tc.follows().any(Follows::A_READING)
-        {
-            return Ok(());
-        }
-        self.tries_aside(self.tc.for_a_step(u64::MAX), |cc| {
-            let (from, mut gained) = (cc.tc.steps(), false);
-            for pair in cc.calls_with_cubical_arguments() {
-                if cc.tc.steps() - from > FOR_A_PAIR[1] {
-                    break;
-                }
-                gained |= cc.joins_if_they_convert(pair, FOR_A_PAIR[0]);
-                if cc.close() {
-                    return true;
-                }
-            }
-            gained && cc.late()
+    fn held_against_another(&mut self, y: Id) -> bool {
+        let all = self.s.classes.built(y).len();
+        self.tc.spend(all as u64);
+        (0..all).any(|k| {
+            let x = self.s.classes.built(y)[k];
+            x < y && self.held_against(x, y)
         })
     }
 
-    /// Pairs of calls of which one has such an argument, among the terms to which classes and parts lead from the goal's sides; the goal's own first.
-    fn calls_with_cubical_arguments(&self) -> Vec<[Id; 2]> {
-        let (s, terms) = (&self.s, self.tc.m.terms);
-        let (mut todo, mut seen) = (self.goal.sides.to_vec(), Set::default());
-        let (mut near, mut cubical, mut applied) = (Vec::new(), Set::default(), Set::default());
-        while let Some(class) = todo.pop() {
-            let new = seen.insert(s.classes.root(class));
-            for n in s.classes.members(class).filter(|_| new) {
-                todo.extend(s.graph.parts(n));
-                if terms.flags(s.graph[n].term) & DIM != 0 {
-                    cubical.insert(s.classes.root(n));
+    /// Whether the laws have said all that they say of the second by saying it of the first.
+    fn held_against(&mut self, x: Id, y: Id) -> bool {
+        let (graph, pair) = (&self.s.graph, [x.min(y), x.max(y)]);
+        let serves = match pair.map(|it| graph[it].shape) {
+            _ if self.s.laws.refused.contains(&pair) => false,
+            [Shape::Con(c), Shape::Con(d)] => self.constructors(pair, [c, d]),
+            [Shape::Rec(a), Shape::Rec(b)] => a == b && self.records(pair),
+            [Shape::Rec(_), _] | [_, Shape::Rec(_)] => false,
+            _ => {
+                let literals = pair.map(|it| graph.is_literal(it));
+                if literals == [true; 2] {
+                    self.s.laws.literals.get_or_insert(pair);
                 }
-                if s.graph[n].shape == Shape::App {
-                    applied.insert(s.graph.parts(n)[0]);
-                }
-                near.extend((s.graph[n].shape == Shape::App || s.graph.is_built(n)).then_some(n));
+                // (the constructor's application speaks for the literal from here on)
+                (pair.into_iter().zip(literals))
+                    .for_each(|(it, is)| _ = is.then(|| self.peels(it)));
+                self.s.graph.is_literal(y)
+            }
+        };
+        serves && !self.s.laws.refused.contains(&pair)
+    }
+
+    /// Joins a literal to its outermost constructor's application.
+    pub fn peels(&mut self, n: Id) {
+        if !self.s.laws.peeled.insert(n) {
+            return;
+        }
+        let (v, ty) = (self.val(n), self.ty(n));
+        let (c, fields) = self.tc.m.peel(v);
+        let fields = Vec::from_iter(
+            fields
+                .to_vec()
+                .into_iter()
+                .map(|it| self.tc.m.quote(self.cx, it)),
+        );
+        let t = self.tc.mk(Node::Con(c, &fields));
+        let peeled = self.take(t, Place::At(ty), Met::Normal);
+        let depth = self.s.laws.depth.get(&n).copied();
+        self.s.laws.depth.extend(depth.map(|it| (peeled, it)));
+        self.computes(n, peeled);
+    }
+
+    fn not_concluded(&mut self, pair: [Id; 2], why: Not) {
+        self.s.laws.not_concluded.push((pair, why));
+    }
+
+    fn constructors(&mut self, pair: [Id; 2], [c, d]: [ConId; 2]) -> bool {
+        let ((of, data, con, info), other) = (self.tc.m.con_of(c), self.tc.m.con_of(d));
+        let one = |cc: &mut Self| cc.s.graph[pair[0]].tells || cc.at_one_type(pair[0], pair[1]);
+        if (of, con.sort) != (other.0, other.2.sort) || !one(self) {
+            return false;
+        }
+        if data.cons.iter().any(|it| it.dims > 0) {
+            self.not_concluded(pair, Not::PathConstructor);
+        } else if c != d {
+            self.gives(pair, Law::Apart, self.goal.sides);
+        } else {
+            for (k, &dependent) in (0..).zip(&info.dependent) {
+                self.field(pair, k, Law::Injective(k), dependent);
             }
         }
-        near.retain(|n| s.graph[*n].whole || !applied.contains(n));
-        near.sort();
-        let (mut calls, mut pairs) = (Map::<_, [Vec<Id>; 2]>::default(), Vec::new());
-        for n in near {
-            let function =
-                |it: &Id| (s.graph[*it].shape == Shape::App).then(|| s.graph.parts(*it)[0]);
-            let spine = Vec::from_iter(std::iter::successors(Some(n), function));
-            let (&head, spine) = spine.split_last().expect("a head");
-            // (a constructor's application or a record value counts as a call at its fields)
-            let (of, fields) = match s.graph[n].shape {
-                Shape::App => (Ok((head, spine.len())), &[][..]),
-                shape => (Err(shape.words(s.graph[n].term)), s.graph.parts(n)),
+        true
+    }
+
+    fn records(&mut self, pair: [Id; 2]) -> bool {
+        if !self.at_one_type(pair[0], pair[1]) {
+            return false;
+        }
+        let ty = self.ty(pair[0]);
+        let ty = self.tc.m.force(ty);
+        let Some((_, fields, _)) = self.tc.m.record_fields(ty) else {
+            return false;
+        };
+        let declared = crate::fields::declared_record(self.tc.m, ty);
+        for (k, &field) in (0..).zip(fields) {
+            if !declared.is_some_and(|r| self.tc.field_hidden(r, k)) {
+                let dependent = self.tc.m.terms.mentions(field, 0, k);
+                self.field(pair, k, Law::EqualFields(k), dependent);
+            }
+        }
+        true
+    }
+
+    fn field(&mut self, pair: [Id; 2], k: u32, law: Law, dependent: bool) {
+        let sides = pair.map(|it| self.s.graph.parts(it)[k as usize]);
+        if self.s.classes.same(sides[0], sides[1]) {
+            return;
+        }
+        if dependent {
+            return self.not_concluded(pair, Not::Dependent(k));
+        }
+        self.gives(pair, law, sides);
+    }
+
+    fn gives(&mut self, from: [Id; 2], law: Law, sides: [Id; 2]) {
+        if !self.s.laws.uses.contains_key(&(from, law)) && !self.may_conclude(from) {
+            return;
+        }
+        // (its proof holds those of the uses under it, and the price keeps that from nesting without end)
+        let under = from.iter().filter_map(|it| self.s.laws.depth.get(it)).max();
+        let depth = 1 + under.copied().unwrap_or(0);
+        self.tc.spend(2 * depth);
+        self.s.laws.depth.extend(sides.map(|it| (it, depth)));
+        let next = self.s.equations.len() as u32;
+        let e = *self.s.laws.uses.entry((from, law)).or_insert(next);
+        if e == next {
+            let (by, term) = (By::Law { law, from }, Tm(0));
+            self.s.equations.push(Equation { sides, term, by });
+        }
+        self.s
+            .classes
+            .join(sides[0], sides[1], super::classes::Why::By(e));
+    }
+
+    /// What the law makes of `body`, which goes from one of `from` to the other along the innermost of `depth` dimensions; `ty` is their type, outside these.
+    pub fn concluded(&mut self, law: Law, from: [Id; 2], (body, ty): (Tm, Tm), depth: u32) -> Tm {
+        let (shape, its) = (self.s.graph[from[0]].shape, self.ty(from[0]));
+        if let (Law::EqualFields(k), Shape::Rec(labels)) = (law, shape) {
+            let label = self.tc.m.terms.labels(labels)[k as usize];
+            let t = self.tc.mk(Node::Proj(body, label));
+            return self.tc.m.reduced(t);
+        }
+        let Shape::Con(own) = shape else {
+            unreachable!("a constructor")
+        };
+        // A function by cases into one type: at this constructor the field or the goal's left side, elsewhere the first's field or the right side.
+        let (into, elsewhere) = match law {
+            Law::Injective(k) => (
+                self.type_of_part(from[0], k as usize),
+                self.s.graph.parts(from[0])[k as usize],
+            ),
+            _ => (self.goal.ty, self.goal.sides[1]),
+        };
+        let level = self.tc.m.sort_of(self.cx.depth, into).level();
+        let (into, its) = (self.written(into, Val::NONE), self.tc.m.force(its));
+        let ty = match self.tc.m.node(self.tc.m.terms.head_of(ty)) {
+            Node::Data(..) => ty,
+            _ => self.written(its, Val::NONE),
+        };
+        let m = &mut *self.tc.m;
+        let (View::Data(d, sort, ..), Ok(level)) = (m.view(its), level) else {
+            return body;
+        };
+        let (data, (former, args)) = (m.data(d), m.terms.applied(ty));
+        let levels = m
+            .terms
+            .levels(m.terms.levels_at(former).expect("a data type"));
+        let levels = m.levels(&[levels, &[level]].concat());
+        let args = Vec::from_iter(args.iter().map(|&it| m.shift(it, depth)));
+        let (params, indices) = args.split_at(data.params.len());
+        let mut shared = params.to_vec();
+        for it in &data.sorts {
+            let binds = it.indices.len() as u32 + 1;
+            let motive = m.shift(into, depth + binds);
+            shared.push(m.out().lams(binds, motive));
+        }
+        // (if the field is of the type itself, each other constructor goes to itself, so that a chain of uses has one function)
+        let itself = |k: u32| {
+            let field = &data.info().cons[(own.0 - data.first_con.0) as usize].recs[k as usize];
+            indices.is_empty()
+                && field
+                    .as_ref()
+                    .is_some_and(|it| (it.sort, it.doms) == (sort, 0))
+        };
+        for ((c, info), con) in (data.first_con.0..).zip(&data.info().cons).zip(&data.cons) {
+            let upto = |k: usize| (k + info.recs[..k].iter().flatten().count()) as u32;
+            let binds = upto(info.fields.len());
+            let value = match law {
+                Law::Injective(k) if c == own.0 => m.out().var(binds - 1 - upto(k as usize)),
+                Law::Injective(k) if con.sort == sort && itself(k) => {
+                    let fields = (0..info.fields.len()).map(|k| m.out().var(binds - 1 - upto(k)));
+                    let fields = Vec::from_iter(fields);
+                    m.out().mk(Node::Con(ConId(c), &fields))
+                }
+                _ if c == own.0 => m.shift(self.s.graph[self.goal.sides[0]].term, depth + binds),
+                _ => m.shift(self.s.graph[elsewhere].term, depth + binds),
             };
-            let arguments = spine.iter().map(|&it| s.graph.parts(it)[1]);
-            let mut arguments = arguments.chain(fields.iter().copied());
-            let own = arguments.any(|it| cubical.contains(&s.classes.root(it)));
-            let others = calls.entry(of).or_default();
-            for those in &others[usize::from(!own)..] {
-                let first = those.iter().take(FORMS_OF_THE_CUBE);
-                pairs.extend(
-                    first
-                        .filter(|&&it| !s.classes.same(it, n))
-                        .map(|&it| [it, n]),
-                );
-            }
-            others[usize::from(own)].push(n);
+            shared.push(m.out().lams(binds, value));
         }
-        pairs.sort();
-        pairs
+        let by_cases = Node::Elim(d, sort, levels, shared.len() as u32, indices.len() as u32);
+        let by_cases = m.reference(by_cases);
+        self.tc
+            .app(by_cases, &[&shared[..], indices, &[body]].concat())
     }
 }

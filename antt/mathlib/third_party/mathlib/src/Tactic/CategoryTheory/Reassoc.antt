@@ -1,23 +1,18 @@
--- Copyright (c) 2022 Kim Morrison. All rights reserved.
+-- Copyright (c) 2024 Calle Sönne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison, Robin Carlier
+-- Authors: Calle Sönne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas that translated proofs rest on: CategoryTheory, Reassoc
+-- # Lemmas that translated proofs rest on: CategoryTheory, ToApp
 
-from mathlib.CategoryTheory.Category.Basic use Category, Category-to_category_struct, ◌≫◌, ◌⟶⟨◌⟩◌
-from mathlib.Prelude.Base use Coded, ◌≡◌
+from mathlib.CategoryTheory.Category.Cat use Cat, Cat-Hom-quiver, Cat-quiver
+use mathlib.CategoryTheory.Category.Cat.Cat
+from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌⟶q⟨◌⟩◌
+from mathlib.Prelude.Base use ⇓, ◌≡◌
 
-pub mod Reassoc where
-  -- A variant of `eq-whisker` with another argument order.
-  pub eq-whisker' {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} (w : f ≡ g)
-      {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
-      → f ≫ h ≡ g ≫ h
-  eq-whisker' w h = search
-
-  pub eq-whisker'-whisker_eq {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : Y ⟶⟨ 𝒞 ⟩ X} (w : f ≡ g)
-      {Z : C} (h : Z ⟶⟨ 𝒞 ⟩ Y)
-      → h ≫ f ≡ h ≫ g
-  eq-whisker'-whisker_eq w h = search
+pub mod Tactic where
+  pub mod CategoryTheory where
+    pub ToApp-to_nat_trans_congr {ℓ κ} :
+        {C D : Cat {ℓ, κ}} {F G : C ⟶q⟨ Cat.quiver ⟩ D} {η θ : F ⟶q⟨ Cat.Hom.quiver ⟩ G} (h : η ≡ θ)
+        → (⇓ η).to_nat_trans ≡ (⇓ θ).to_nat_trans
+    ToApp-to_nat_trans_congr h = rw h

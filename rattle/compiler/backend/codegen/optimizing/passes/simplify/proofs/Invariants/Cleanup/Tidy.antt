@@ -2,157 +2,101 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Tidy {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.ids.types use Run
-from Rattle.mid.specs.Edges use cases_up_to, no_case
-from Rattle.mid.specs.Grown use IsOpen, RowsGrew, Sized, block_row
-from Rattle.mid.specs.TheConstants use BLOCKS, LISTS
-from Rattle.mid.types use Func, Term
+mod Descent {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.shallow.specs.Descent use Fits, room_for
+from Rattle.shallow.specs.Fixed use top_first
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Tidy use ApartOk, CasesGo, Goes, Renames, TermOk
-from Rattle.simplify.specs.Fitting use Fitting
-from Rattle.simplify.specs.Kept use with_cases
-from Rattle.simplify.specs.Lemmas.Editing.Filling use total
-from Rattle.simplify.specs.Lemmas.Editing.Shortening use cases_in
-from Rattle.simplify.specs.Moved use Forgotten, Noting
-from native.List use get_or, length
-from std.Bool use false
-from std.List use List
-from std.Path use ◌≡◌
+from RattleDescriptions.Reader use a_field, case_at, last_case, making, next_case
+from RattleLemmas.Options use option_to_list
+from RattleOwnership.Model use Model, left_of, number_of, right_of, unlisted
+from native.List use get_elem?, length
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use get_or, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub cleanup-tidy-apart_from : goal.cleanup-tidy-apart_from-given {0}
-cleanup-tidy-apart_from = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. ApartOk now.f.now now.found;
-}
+-- A stack's items, as a reader sees them.
+abbrev items_at : {A : Type 0} → (Model → A) → (variant : ℕ) → Model → List A
+items_at read variant fields =
+    get_or
+      (case_at
+        (next_case (making none)
+          (last_case (a_field (λ m. map read (unlisted m)) λ all. making (some all))))
+        variant fields)
+      []
 
-abbrev pub cleanup-tidy-chain : goal.cleanup-tidy-chain-given {0}
-cleanup-tidy-chain = record {
-  loop-t = λ now.
-      Sized now.out.old
-      × (now.b.id < now.f.now.nblocks)
-      × (Fitting now.f.now now.out-initial.old → Fitting now.f.now now.out.old)
-      × (length now.moved.old ≡ BLOCKS)
-      × (Fitting now.f.now now.out-initial.old
-          → Noting now.f.now now.out-initial.old now.moved-initial.old
-          → Noting now.f.now now.out.old now.moved.old)
-      × IsOpen now.out.old now.label.id;
-  loop-t-measure = λ now. total now.g.rank - get_or now.g.rank now.b.id 0;
-}
+abbrev items_in : {A : Type 0} → (Model → A) → Model → List A
+items_in read m = items_at read (number_of (left_of m)) (right_of m)
 
-abbrev pub cleanup-tidy-forget : goal.cleanup-tidy-forget-given {0}
-cleanup-tidy-forget = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          (b-at ≤ now.f.now.nblocks)
-          × (length now.moved.old ≡ BLOCKS)
-          × Forgotten b-at now.moved.old;
-}
+abbrev models_at : (variant : ℕ) → Model → List Model
+models_at zero _ = []
+models_at (suc _) fields = unlisted (left_of fields)
 
-abbrev pub cleanup-tidy-name_chains : goal.cleanup-tidy-name_chains-given {0}
-cleanup-tidy-name_chains = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.g.now.norder)
-          × Renames now.t.old
-          × (now.t.old.terms ≡ now.t-initial.old.terms)
-          × (now.t.old.cases ≡ now.t-initial.old.cases);
-  loop-i-2 = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-2-at.
-          (i-2-at ≤ now.g.now.norder)
-          × Sized now.out.old
-          × Renames now.t.old
-          × (now.t.old.terms ≡ now.t-initial.old.terms)
-          × (now.t.old.cases ≡ now.t-initial.old.cases)
-          × (length now.origins.old ≡ BLOCKS)
-          × (now.out.old.ninsts ≡ now.out-initial.old.ninsts)
-          × (now.out.old.nregs ≡ now.out-initial.old.nregs);
-}
+are_read : {A : Type 0} (read : Model → A) (variant : ℕ) (fields : Model)
+    → items_at read variant fields ≡ map read (models_at variant fields)
+are_read _ zero _ = refl
+are_read _ (suc _) _ = refl
 
-abbrev pub cleanup-tidy-past_empty : goal.cleanup-tidy-past_empty-given {0}
-cleanup-tidy-past_empty = record {
-  loop-steps = λ now. Goes now.f.now.nblocks now.at × (now.steps ≤ 12);
-  loop-steps-measure = λ now. 12 - now.steps;
-}
+mod _ {A B : Type 0} (one : Model → A) (other : Model → B) where
+  same_length : (all : List Model) → length (map one all) ≡ length (map other all)
+  same_length [] = refl
+  same_length (_ ∷ rest) = ap suc (same_length rest)
 
-abbrev pub cleanup-tidy-relabeled : goal.cleanup-tidy-relabeled-given {0}
-cleanup-tidy-relabeled = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          Sized now.out.old
-          × (now.first ≤ now.out.old.ncases)
-          × (k-at ≤ now.cases.old.len)
-          × (Fitting now.f.now now.out-initial.old → Fitting now.f.now now.out.old)
-          × ((rs : List Run)
-              → Noting now.f.now now.out-initial.old rs
-              → Noting now.f.now now.out.old rs)
-          × RowsGrew now.out-initial.old now.out.old;
-}
+  still_within :
+      (len : ℕ) (m : Model) → len ≤ length (items_in one m) → len ≤ length (items_in other m)
+  still_within len m =
+      subst (λ most. len ≤ most)
+        (ap length (are_read one (number_of (left_of m)) (right_of m))
+          ∙ same_length (models_at (number_of (left_of m)) (right_of m))
+          ∙ sym (ap length (are_read other (number_of (left_of m)) (right_of m))))
 
-abbrev pub RowsDone : ℕ → ℕ → Func → List Term → ℕ → Type 0
-RowsDone n m g ts b =
-    (i : ℕ)
-    → i < b
-    → TermOk n g.ncases m (get_or ts i Term.Stuck) × ((block_row g i).term ≡ get_or ts i Term.Stuck)
+mod _ {A : Type 0} (read : Model → A) where
+  one_more : (all : List Model) (index : ℕ) (rest : List Model)
+      → option_to_list (get_elem? (map read all) index) ++ map read rest
+        ≡ map read (option_to_list (get_elem? all index) ++ rest)
+  one_more [] zero _ = refl
+  one_more [] (suc _) _ = refl
+  one_more (_ ∷ _) zero _ = refl
+  one_more (_ ∷ later) (suc index) rest = one_more later index rest
 
-abbrev pub cleanup-tidy-shorten : goal.cleanup-tidy-shorten-given {0}
-cleanup-tidy-shorten = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          Sized now.spare.old
-          × (now.spare.old.full ≡ false)
-          × (now.spare.old.nblocks ≡ now.f.now.nblocks)
-          × CasesGo now.f.now.nblocks now.spare.old
-          × (b-at ≤ now.f.now.nblocks)
-          × Renames now.t.old
-          × (cases_in now.t.old.terms Term.Stuck b-at ≤ now.spare.old.ncases)
-          × (now.spare.old.ncases ≤ cases_up_to now.f.now b-at)
-          × RowsDone now.f.now.nblocks now.f.now.noperands now.spare.old now.t.old.terms b-at
-          × (length now.t.old.terms ≡ BLOCKS)
-          × (length now.t.old.cases ≡ LISTS);
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (now.t.old.terms ≡ now.t-initial.old.terms)
-          × Renames now.t.old
-          × (length now.t.old.cases ≡ LISTS)
-          × (k-at ≤ now.spare.old.ncases)
-          × ((i : ℕ)
-              → i < k-at
-              → get_or now.t.old.cases i no_case ≡ get_or now.spare.old.cases i no_case);
-}
+  top_is_read :
+      (len : ℕ) (all : List Model) → top_first len (map read all) ≡ map read (top_first len all)
+  top_is_read zero _ = refl
+  top_is_read (suc len) all =
+      ap (λ rest. option_to_list (get_elem? (map read all) len) ++ rest) (top_is_read len all)
+      ∙ one_more all len (top_first len all)
 
-abbrev pub cleanup-tidy-switch : goal.cleanup-tidy-switch-given {0}
-cleanup-tidy-switch = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          Sized now.spare.old
-          × (now.spare.old.full ≡ false)
-          × CasesGo now.f.now.nblocks now.spare.old
-          × (now.spare.old ≡ with_cases now.spare-initial.old now.spare.old.cases
-                now.spare.old.ncases)
-          × (now.spare.old.ncases ≡ now.spare-initial.old.ncases + k-at)
-          × (k-at ≤ now.cases.len);
-}
+  stack_is_read : (len : ℕ) (m : Model)
+      → top_first len (items_in read m)
+        ≡ map read (top_first len (models_at (number_of (left_of m)) (right_of m)))
+  stack_is_read len m =
+      ap (top_first len) (are_read read (number_of (left_of m)) (right_of m)) ∙ top_is_read len _
 
-abbrev pub cleanup-tidy-tidy : goal.cleanup-tidy-tidy-given {0}
-cleanup-tidy-tidy = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (i-at ≤ now.g.old.norder)
-          × Sized now.spare.old
-          × Fitting now.f.now now.spare.old
-          × (length now.t.old.moved ≡ BLOCKS)
-          × Noting now.f.now now.spare.old now.t.old.moved
-          × (now.t.old.names ≡ now.t-initial.old.names);
-}
+mod _ {A B : Type 0} (one : Model → A × ℕ) (other : Model → B × ℕ)
+    (agree : (m : Model) → (one m).1 ≡ (other m).1) where
+  same_room : (all : List Model) → room_for (map one all) ≡ room_for (map other all)
+  same_room [] = refl
+  same_room (first ∷ rest) =
+      λ i. max (same_length one other rest i + agree first i + 1) (same_room rest i)
+
+  still_fits : (room depth len : ℕ) (m : Model)
+      → Fits room (top_first len (items_in one m)) depth
+      → Fits room (top_first len (items_in other m)) depth
+  still_fits room depth len m fits =
+      let all = top_first len (models_at (number_of (left_of m)) (right_of m)) in
+      let before = subst (λ pending. Fits room pending depth) (stack_is_read one len m) fits in
+      subst (λ pending. Fits room pending depth) (sym (stack_is_read other len m))
+        (subst (λ it. it ≤ room) (same_room all) before.0,
+          λ has. subst (λ it. it + depth < room) (same_length one other all) (before.1 has))
+
+pub shallow-descent-Descent-is_parametric : goal.shallow-descent-Descent-is_parametric-goal
+shallow-descent-Descent-is_parametric _ _ _ read room m =
+    let stack = right_of (left_of (right_of m)) in
+    let len = number_of (left_of stack) in
+    let items = left_of (right_of stack) in
+    (λ it. record {
+      lower = record { fits = still_fits _ _ (λ _. refl) room _ len items it.lower.fits };
+    },
+      λ it. record {
+        lower = record { fits = still_fits _ _ (λ _. refl) room _ len items it.lower.fits };
+      })

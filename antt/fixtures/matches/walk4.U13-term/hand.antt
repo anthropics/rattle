@@ -1,14 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Fin, fz, fs, Eq2, mk2
-
-abbrev pub nf·hand : (n : ℕ) → Fin n → Eq2 n zero → ℕ
-nf·hand n i e = (elim e as (λ y₁ y₂ _. (q₁ : Id ℕ y₁ n) (q₂ : Id ℕ y₂ zero) → ℕ)
-  [ mk2 m ↦ λ q₁ q₂. J' ℕ n (λ m' _. (q₂' : Id ℕ m' zero) → ℕ)
-      (λ q₂'. J' ℕ zero (λ n' _. (i' : Fin n') → ℕ)
-         (λ i'. (elim i' as (λ y _. (q₃ : Id ℕ y zero) → ℕ)
-            [ fz k ↦ λ q₃. ℕ.no_confusion {0} ℕ (suc k) zero q₃
-            | fs k j ↦ λ q₃. ℕ.no_confusion {0} ℕ (suc k) zero q₃ ]) refl) n q₂' i) m q₁ q₂ ]) refl refl
-
--- the clauses, stated of the hand-written term: none: the one clause is absurd (4.8) and states nothing
+{
+ "functions": [
+  "nf"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "3.4 clause 3 (an ordinary variable before x is bound again by Binder)",
+  "3.6 bare place",
+  "7.5 case 2",
+  "7.5 nothing is merged",
+  "7.6 w on the target's side",
+  "7.9 J'",
+  "7.4 conflict",
+  "9.4",
+  "9.5 no padding"
+ ],
+ "derivation": "split e (Δ₁ = n, i; Δ₂ empty); mk2 m: q₁ Field case 2, m ≔ n by J', Ξ = q₂; q₂' : Id ℕ n zero, place (2) holds a solved field, so Binder with w = n on the target's side, n ≔ zero by J', Ξ = i. Then split i' : Fin zero; fz and fs are both closed by Refute (conflict), Ξ empty.",
+ "term_by": "a hand"
+}

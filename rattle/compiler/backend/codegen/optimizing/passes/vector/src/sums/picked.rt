@@ -1,240 +1,352 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A sum's row that adds under a test, or picks by an order.
+//! Words of which only the total of the lanes counts.
 
-ghost { from Rattle.machine.specs.Sizes use width };
-ghost { from Rattle.mid.types use Inst, Reg-Type as Reg, Test-Type as Test };
-ghost { from Rattle.simplify_theory.specs.Uses use All, of_test };
-ghost { from Rattle.vector.specs.Lanes.Asked use is_order, pick_of };
-ghost { from Rattle.vector.specs.Groups use Held as Owned, Later, Shaped, Wrote, group_of };
-ghost { from Rattle.vector.specs.Turns.Moment use Keeps, Pure, Set, Stays, scene_of, turns };
+ghost { from Rattle.lower_build.specs.Emits use Whole };
+ghost { from Rattle.machine.types use Width };
 ghost {
-  from Rattle.vector.specs.Sums use
-    Chose, Counts, FitsLanes, Moved, SumsOk, TookIf, TookPick, Writes, nsums_of, sum_at, where_of
+  from Rattle.vector.specs.Groups use
+    Added, Held, LastWords, Ready as IsReady, Sound, Steady, Wrote, out_of, regs_of, splat_of,
+    twice_of as twiceAs
 };
-ghost { from Rattle.vector.specs.View use len_of, row_at };
-ghost { from Rattle.vector.types use roles-Fold as Fold };
-ghost { from Rattle.vector_theory.specs.Carries use Carries };
-ghost { from Rattle.vector_theory.specs.Sums use Gathers, neutral };
-ghost { from RattleLemmas.Words use truncate as cut };
+ghost {
+  from Rattle.vector.specs.Lanes.Totals use
+    Across, Adds, Halved, Kept, Made, Paired, SameSum, Shifted, Takes, Within as InWords,
+    first_of as first_of_, move_line, unit_of, words_by
+};
+ghost { from Rattle.vector_theory.specs.Guards use Gives };
+ghost { from Rattle.vector_theory.specs.Lemmas.Across use up_to };
 
-use crate::body::{Body, Mask};
-use crate::groups::Group;
-use crate::roles::Fold;
-use crate::sums::{Held, is_fold, part_beside, take_group, totals};
-use crate::widths;
-use machine::Width;
-use mid::{BinOp, Cond, Inst, Operand, Reg, Test};
-use mid_func::operand::{reg, same, same_test};
+use crate::groups::{Emitter, Group, each, is_wider, vector};
+use ids::Class;
+use machine::{Size, Width};
+use mid::{BinOp, Inst, LaneOp, Operand, Reg, VectorOp};
+use mid_func::operand::{imm, reg};
+use mid_func::{build, lanes};
 use support::word;
 
-/// Whether a part of 0 leaves the sum as it is.
-fn passes_zero(op: BinOp) -> bool
-    ensures { result ≡ true → Gathers op × (neutral op ≡ 0) }
+/// A sum takes this many words, one vector register, whatever the count of turns.
+pub const WORDS: u32 = 2;
+
+/// A sum by `Add`, `Or` or `Xor` takes this many, the widest register.
+const ADDED_WORDS: u32 = 4;
+
+/// A product waits long for the one before, so it takes four such registers.
+const MULTIPLIED_WORDS: u32 = 16;
+
+/// The words of a sum by the operation.
+pub fn words_by(op: BinOp) -> u32
+    ensures { result ≡ words_by op }
 {
     match op {
-        BinOp::Add => true,
-        BinOp::Or => true,
-        BinOp::Xor => true,
-        _ => false,
+        BinOp::Add | BinOp::Or | BinOp::Xor => ADDED_WORDS,
+        BinOp::Mul => MULTIPLIED_WORDS,
+        _ => WORDS,
     }
 }
 
-/// The part of the sum's row `added` counts only where the test holds, or where it fails.
-fn add_guarded(b: &mut Body, held: &Held, nth: usize, test: Test, added: usize, holds: bool)
-    requires {
-        Set b.old
-        × SumsOk b.old held.now
-        × (nth < nsums_of b.old)
-        × (added < len_of b.old.f.now b.old.t.now)
-    }
-    ensures { Moved b.old b.new held.now nth × TookIf b.old b.new held.now nth test added holds }
-{
-    let Inst::Bin {
-        op,
-        s,
-        lhs,
-        rhs,
-        ..
-    } = b.t.row(b.f, added)
-    else {
-        b.e.need(false);
-        return;
-    };
-    let Some(w) = b.p.widths.of[added] else {
-        b.e.need(false);
-        return;
-    };
-    if !passes_zero(op) || !is_fold(b, nth, op, s) {
-        b.e.need(false);
-        return;
-    }
-    let part = part_beside(b, nth, lhs, rhs);
-    let kept = only_where(b, test, holds, part, w);
-    let most = b.most(part);
-    take_group(b, held, nth, op, kept, most);
+/// The first `len` words of a group.
+#[derive(Clone, Copy)]
+pub struct Words {
+    pub of: Group,
+    pub len: u32,
 }
 
-/// The part in each turn whose test comes out as `holds`, and else 0.
-fn only_where(b: &mut Body, test: Test, holds: bool, part: Operand, w: Width) -> Group
-    requires { Set b.old }
+pub fn fresh(e: &mut Emitter, w: Width, len: u32) -> Words
+    requires { IsReady e.old × (1 ≤ len) × (len ≤ 1024) }
     ensures {
-        Owned b.new.e result
-        × Pure b.old b.new (λ σ μ ρ ρ'.
-          All (Stays σ μ ρ) (of_test test [])
-          → Stays σ μ ρ part
-          → Carries (turns σ) ρ' (group_of result) (where_of σ μ test holds part))
+        Added e.old e.new []
+        × InWords e.new result
+        × (result.of.w ≡ w)
+        × (result.len ≡ len)
+        × Made e.old e.new result
     }
 {
-    let found = b.mask(test, w);
-    let a = b.value(part, w);
-    let mask = Mask {
-        lanes: found.lanes,
-        holds: found.holds == holds,
-    };
-    b.only_if(mask, a)
-}
-
-pub fn is_order(cond: Cond) -> bool
-    ensures { result ≡ is_order cond }
-{
-    match cond {
-        Cond::Eq | Cond::Ne => false,
-        Cond::Ult | Cond::Ule | Cond::Ugt | Cond::Uge => true,
-        Cond::Slt | Cond::Sle | Cond::Sgt | Cond::Sge => true,
+    let first = build::fresh(e.out, Class::Float);
+    for counter in 1..len {
+        build::fresh(e.out, Class::Float);
     }
+    let of = Group { first, step: 1, w };
+    Words { of, len }
 }
 
-pub fn pick(b: &mut Body, order: Cond, first: bool, x: Group, y: Group) -> Group
-    requires { Set b.old × Owned b.old.e x × Shaped b.old.e y x.w }
+/// Joins the upper half of the words to the lower.
+fn halved(e: &mut Emitter, op: BinOp, a: Words) -> Words
+    requires { IsReady e.old × InWords e.old a × (2 ≤ a.len) }
     ensures {
-        Shaped b.new.e result x.w
-        × Keeps b.old b.new
-        × Wrote b.old.e b.new.e (λ φ ρ ρ'. (f g : ℕ → ℕ)
-            → Carries b.old.e.turns ρ (group_of x) f
-            → Carries b.old.e.turns ρ (group_of y) g
-            → Carries b.old.e.turns ρ'
-                (group_of result)
-                (λ j. pick_of order first x.w (cut (width x.w) (f j)) (cut (width x.w) (g j))))
-        × Later b.old.e b.new.e result
+        InWords e.new result
+        × (result.of.w ≡ a.of.w)
+        × (result.len ≡ a.len / 2)
+        × Wrote e.old e.new (λ φ ρ ρ'. Halved φ ρ ρ' op result a)
     }
 {
-    let mask = b.compare(order, x, y, widths::is_signed(order));
-    if first {
-        b.choose(mask, x, y)
+    let made = fresh(e, a.of.w, a.len / 2);
+    e.need(a.len % 2 == 0);
+    for q in 0..made.len {
+        let upper = a.of.word(q + made.len);
+        e.line(each(op), a.of.w, made.of.word(q), a.of.word(q), upper);
+    }
+    made
+}
+
+/// One word with the total of all.
+pub fn single(e: &mut Emitter, op: BinOp, a: Words) -> Words
+    requires { IsReady e.old × InWords e.old a }
+    ensures {
+        InWords e.new result
+        × (result.of.w ≡ a.of.w)
+        × (result.len ≡ 1)
+        × Wrote e.old e.new (λ φ ρ ρ'. Kept ρ ρ' op result a)
+    }
+{
+    let mut less = a;
+    while less.len > 1 {
+        less = halved(e, op, less);
+    }
+    less
+}
+
+/// The operation at the width `at` on each word of `a` and that word of `b`, as lanes of the width
+/// `to`.
+fn across(e: &mut Emitter, op: LaneOp, at: Width, to: Width, a: Words, b: Group) -> Words
+    requires { IsReady e.old × InWords e.old a × InWords e.old (first_of_ b a.len) }
+    ensures {
+        InWords e.new result
+        × (result.of.w ≡ to)
+        × (result.len ≡ a.len)
+        × Wrote e.old e.new (λ φ ρ ρ'. Across φ ρ ρ' op at result a (first_of_ b a.len))
+    }
+{
+    let made = fresh(e, to, a.len);
+    for q in 0..a.len {
+        e.line(op, at, made.of.word(q), a.of.word(q), b.word(q));
+    }
+    made
+}
+
+/// Each lane of the width `at`, shifted.
+pub fn shifted(e: &mut Emitter, shift: VectorOp, at: Width, a: Words, by: u64) -> Words
+    requires { IsReady e.old × InWords e.old a }
+    ensures {
+        InWords e.new result
+        × (result.len ≡ a.len)
+        × Wrote e.old e.new (λ φ ρ ρ'. Shifted φ ρ ρ' shift at result a by)
+    }
+{
+    let made = fresh(e, at, a.len);
+    let op = vector(shift);
+    for q in 0..a.len {
+        e.line(op, at, made.of.word(q), a.of.word(q), imm(by));
+    }
+    made
+}
+
+/// The lanes added two by two, at twice the width.
+fn pairs(e: &mut Emitter, a: Words) -> Words
+    requires { IsReady e.old × InWords e.old a × ¬ (a.of.w ≡ Width.W64) }
+    ensures {
+        InWords e.new result
+        × (result.of.w ≡ twiceAs a.of.w)
+        × (result.len ≡ a.len)
+        × Wrote e.old e.new (λ φ ρ ρ'. Paired φ ρ ρ' result a)
+    }
+{
+    let w = a.of.w;
+    let to = lanes::twice(w);
+    let mask = e.splat(imm(word::mask(w)), to);
+    let low = across(e, each(BinOp::And), to, to, a, mask);
+    let high = shifted(e, VectorOp::Shr, to, a, word::bits(w) as u64);
+    across(e, each(BinOp::Add), to, to, low, high.of)
+}
+
+/// Lanes of twice the width with the same sum. Four lanes' sum fits one, so the words may be
+/// halved.
+fn doubled(e: &mut Emitter, a: Words) -> Words
+    requires { IsReady e.old × InWords e.old a × ¬ (a.of.w ≡ Width.W64) }
+    ensures {
+        InWords e.new result
+        × (result.of.w ≡ twiceAs a.of.w)
+        × Wrote e.old e.new (λ φ ρ ρ'. SameSum ρ ρ' result a)
+    }
+{
+    let wide = pairs(e, a);
+    if wide.len > ADDED_WORDS {
+        halved(e, BinOp::Add, wide)
     } else {
-        b.choose(mask, y, x)
+        wide
     }
 }
 
-/// The row that a guarded choice picks or passes over.
-fn guarded_row(b: &Body, a: Operand) -> Option<usize>
-    requires { Set b.now }
-    ensures { (row : ℕ) → result ≡ Option.some row → Writes b.now row a }
+/// Lanes of the width `to` with the same sum.
+pub fn widened(e: &mut Emitter, a: Words, to: Width) -> Words
+    requires { IsReady e.old × InWords e.old a }
+    ensures {
+        InWords e.new result
+        × (e.new.ok ≡ true → result.of.w ≡ to)
+        × Wrote e.old e.new (λ φ ρ ρ'. SameSum ρ ρ' result a)
+    }
 {
-    let Operand::Reg { reg: of } = b.t.origin(b.f, a) else {
-        return None;
+    let mut now = a;
+    while is_wider(to, now.of.w) {
+        now = doubled(e, now);
+    }
+    e.need(now.of.w == to);
+    now
+}
+
+/// Lanes of the width `to` whose sum is that of the group's lanes, which are at most `most`.
+pub fn added(e: &mut Emitter, a: Group, most: u64, to: Width) -> Words
+    requires { IsReady e.old × Held e.old a × (e.old.turns ≤ 64) }
+    ensures {
+        InWords e.new result
+        × (e.new.ok ≡ true → result.of.w ≡ to)
+        × Wrote e.old e.new (λ φ ρ ρ'. Adds e.old.turns ρ ρ' result a most)
+    }
+{
+    let len = e.words(a.w);
+    e.must_fill(a.w);
+    e.need(!is_wider(to, a.w) || most <= word::mask(a.w));
+    if a.w == Width::W8 && to == Width::W64 {
+        let of = e.with(vector(VectorOp::SumAbs), a, 0).at(to);
+        return Words { of, len };
+    }
+    if a.w == Width::W16 && is_wider(to, a.w) && most <= 0x7fff {
+        let of = e.with(vector(VectorOp::MulAdd), a, 1).at(Width::W32);
+        return widened(e, Words { of, len }, to);
+    }
+    widened(e, Words { of: a, len }, to)
+}
+
+/// The sum's words with the part taken in.
+pub fn taken(e: &mut Emitter, sum: Group, op: BinOp, part: Words) -> Group
+    requires { IsReady e.old × InWords e.old (first_of_ sum (words_by op)) × InWords e.old part }
+    ensures {
+        InWords e.new (first_of_ result (words_by op))
+        × (result.w ≡ sum.w)
+        × Wrote e.old e.new (λ φ ρ ρ'.
+          Takes ρ ρ' op (first_of_ result (words_by op)) (first_of_ sum (words_by op)) part)
+        × (Whole (out_of e.new) → regs_of e.old ≤ result.first.id)
+    }
+{
+    let len = words_by(op);
+    let mut less = part;
+    while less.len > len {
+        less = halved(e, op, less);
+    }
+    e.need(less.of.w == sum.w);
+    let made = fresh(e, sum.w, len).of;
+    for q in 0..len {
+        if q < less.len {
+            e.line(each(op), sum.w, made.word(q), sum.word(q), less.of.word(q));
+        } else {
+            let dst = Reg {
+                id: made.first.id + q,
+            };
+            let src = sum.word(q);
+            e.put(Inst::Move { dst, src });
+        }
+    }
+    made
+}
+
+/// One word for all: the number as it is, or the register's low bits in each lane.
+pub fn unit(e: &mut Emitter, of: Operand, w: Width) -> Group
+    requires { IsReady e.old }
+    ensures {
+        Steady e.old e.new
+        × Sound result
+        × (result.step ≡ 0)
+        × (Whole (out_of e.new) → regs_of e.old ≤ result.first.id)
+        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.first.id ≡ unit_of w ρ of)
+    }
+{
+    let src = match of {
+        Operand::Imm { .. } => of,
+        Operand::Reg { reg: whole } => {
+            let general = in_general(e, whole);
+            reg(spread(e, general, w))
+        }
     };
-    let row = b.t.writer(b.f, of)?;
-    if b.p.roles.is_guarded[row] {
-        Some(row)
-    } else {
-        None
-    }
+    let made = e.fresh(w, 0);
+    e.put(Inst::Move {
+        dst: made.first,
+        src,
+    });
+    made
 }
 
-/// Whether the test puts the two values in this order, in lanes of the width.
-fn is_pick(test: Test, yes: Operand, no: Operand, order: Cond, first: bool, w: Width) -> bool
-    ensures { result ≡ true → test ≡ Test.Int order w (cond first yes no) (cond first no yes) }
+fn spread(e: &mut Emitter, src: Reg, w: Width) -> Reg
+    requires { IsReady e.old }
+    ensures {
+        Steady e.old e.new
+        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.id ≡ splat_of w (ρ src.id))
+    }
 {
-    let lhs = if first { yes } else { no };
-    let rhs = if first { no } else { yes };
-    let asked = Test::Int {
-        cond: order,
-        w,
-        lhs,
-        rhs,
-    };
-    same_test(test, asked)
+    let low = e.spare();
+    e.put(Inst::Zext {
+        from: w,
+        dst: low,
+        src,
+    });
+    let dst = e.spare();
+    e.put(Inst::Bin {
+        op: BinOp::Mul,
+        s: Size::S64,
+        dst,
+        lhs: reg(low),
+        rhs: imm(lanes::units(w)),
+    });
+    dst
 }
 
-/// Whether the part is a register that the lanes hold.
-fn fits_lanes(b: &Body, part: Operand, w: Width) -> bool
-    requires { Set b.now }
-    ensures { result ≡ true → FitsLanes b.now part w }
-{
-    match part {
-        Operand::Reg { .. } => b.most(part) <= word::mask(w),
-        Operand::Imm { .. } => false,
+/// The register in a general register: it may be of another class, which the lines of `spread`
+/// may not read.
+fn in_general(e: &mut Emitter, src: Reg) -> Reg
+    requires { IsReady e.old }
+    ensures {
+        Steady e.old e.new
+        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.id ≡ ρ src.id)
     }
+{
+    let dst = e.spare();
+    e.put(Inst::Move { dst, src: reg(src) });
+    dst
 }
 
-fn add_picked(
-    b: &mut Body,
-    held: &Held,
-    nth: usize,
-    test: Test,
-    yes: Operand,
-    no: Operand,
-    part: Operand,
-)
-    requires { Set b.old × SumsOk b.old held.now × (nth < nsums_of b.old) }
-    ensures { Moved b.old b.new held.now nth × TookPick b.old b.new held.now nth test yes no part }
+/// The last words of the group, as many as a sum takes.
+pub fn last(e: &mut Emitter, a: Group) -> Group
+    requires { IsReady e.old × Held e.old a }
+    ensures { LastWords e.old e.new a result }
 {
-    let Fold::Picks { order, first } = b.p.roles.sums[nth].fold else {
-        b.e.need(false);
-        return;
-    };
-    let to = b.sums[nth];
-    let fits = fits_lanes(b, part, to.w);
-    b.e.need(fits && is_pick(test, yes, no, order, first, to.w));
-    b.e.must_fill(to.w);
-    let a = b.value(part, to.w);
-    let picked = pick(b, order, first, to, a);
-    b.sums[nth] = picked;
+    let len = e.words(a.w);
+    e.must_fill(a.w);
+    e.need(len >= WORDS);
+    let made = fresh(e, a.w, WORDS).of;
+    if len < WORDS {
+        return made;
+    }
+    let from = len - WORDS;
+    for q in 0..WORDS {
+        let dst = Reg {
+            id: made.first.id + q,
+        };
+        let src = a.word(from + q);
+        e.put(Inst::Move { dst, src });
+    }
+    made
 }
 
-pub fn choose(
-    b: &mut Body,
-    held: &Held,
-    row: usize,
-    nth: usize,
-    test: Test,
-    yes: Operand,
-    no: Operand,
-)
-    requires {
-        Set b.old
-        × SumsOk b.old held.now
-        × (row < len_of b.old.f.now b.old.t.now)
-        × (nth < nsums_of b.old)
-    }
-    ensures { Moved b.old b.new held.now nth × Chose b.old b.new held.now row nth test yes no }
+/// Moves the first `len` words of `from` to `to`.
+pub fn assign(e: &mut Emitter, to: Group, from: Group, len: u32)
+    requires { IsReady e.old × Sound to × Sound from × (len ≤ 1024) }
+    ensures { Added e.old e.new (up_to len (move_line to from)) × (regs_of e.new ≡ regs_of e.old) }
 {
-    let other = part_beside(b, nth, yes, no);
-    match guarded_row(b, other) {
-        Some(added) => add_guarded(b, held, nth, test, added, same(other, yes)),
-        None => add_picked(b, held, nth, test, yes, no, other),
+    for q in 0..len {
+        let dst = Reg {
+            id: to.first.id + q,
+        };
+        let src = from.word(q);
+        build::push(e.out, Inst::Move { dst, src });
     }
-}
-
-/// The words of a sum by `Latest` take the last turns of `src`, which is its tip.
-pub fn replace(b: &mut Body, held: &Held, row: usize, nth: usize, src: Operand)
-    requires {
-        Set b.old
-        × SumsOk b.old held.now
-        × (nth < nsums_of b.old)
-        × (row < len_of b.old.f.now b.old.t.now)
-        × ((d : Reg) × (row_at b.old.f.now b.old.t.now row ≡ Inst.Move d src))
-        × ((sum_at (scene_of b.old) nth).fold ≡ Fold.Latest)
-    }
-    ensures { Counts b.old b.new held.now }
-{
-    let w = held.lanes[nth].w;
-    let tip = b.p.roles.sums[nth].tip;
-    b.e.need(b.trip.way == 1 && same(b.t.origin(b.f, src), reg(tip)));
-    let now = b.value(src, w);
-    b.sums[nth] = totals::last(&mut b.e, now);
-    b.tips[nth] = tip;
 }

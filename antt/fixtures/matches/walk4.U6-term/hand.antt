@@ -1,13 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, E3, c3
-abbrev pub e3·hand : (n : ℕ) → E3 n n → ℕ
-e3·hand n x = (elim x as (λ y₁ y₂ x'. (q₁ : Id ℕ y₁ n) (q₂ : Id ℕ y₂ n) → ℕ)
-  [ c3 m ↦ λ q₁ q₂. J ℕ (suc m) (λ n' _. (q₂' : Id ℕ (suc zero) n') → ℕ)
-      (λ q₂'. ℕ.no_confusion {0} ℕ (suc zero) (suc m) q₂' (λ q₃ α.
-         J' (Id ℕ (suc zero) (suc m)) (ℕ.ap_suc zero m q₃) (λ e' _. ℕ)
-           (J ℕ zero (λ m' _. ℕ) zero m q₃) q₂' α)) n q₁ q₂ ]) refl refl
--- the clauses, stated of the hand-written term
-abbrev cl-1 : Id ℕ (e3·hand (suc zero) (c3 zero)) zero
-cl-1 = refl
+{
+ "functions": [
+  "e3"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "3.7 block",
+  "6.3 block left out",
+  "7.6 block",
+  "7.7",
+  "7.6 unsolved field on the scrutinee's side",
+  "7.9 J"
+ ],
+ "derivation": "Plain split of x : E3 n n (Δ₁ = n, Δ₂ empty). Case c3 m: q₁ Binder n ≔ suc m by J, block {m} left out, Ξ = q₂; q₂' Heads at suc, Ξ empty, J' on α; q₃ : Id ℕ zero m Binder at the unsolved field m on the scrutinee's side, m ≔ zero by J, Ξ empty; the body m is zero.",
+ "term_by": "a hand"
+}

@@ -1,19 +1,15 @@
-error: no bound in scope and no impl shows what this type needs
-  --> assumed.rt:20:15
-   |
-20 | struct Unsent(Pool<Task<(u8, Local)>>);
-   |               ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: no bound in scope and no impl shows what this type needs
-  --> assumed.rt:24:13
-   |
-24 | struct Held(Pool<Task<Holder<Local>>>);
-   |             ^^^^
+//! A clone of a `&pin const` would otherwise pin whatever this gave.
 
-error: no bound in scope and no impl shows what this type needs
-  --> assumed.rt:26:34
-   |
-26 | struct Projected(<Task<Local> as Job>::Out);
-   |                                  ^^^
+struct Node(Option<Box<Node>>);
 
-found 3 errors
+impl<'a> Clone for &'a Node {
+    fn clone(&self) -> Self {
+        match &self.0 {
+            Some(next) => next,
+            None => self,
+        }
+    }
+}

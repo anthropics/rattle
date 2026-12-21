@@ -1,119 +1,244 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the rules ask, and some things that they refuse.
-
-mod Rules {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources
+-- The script steps on small functions, at any declarations, word size and generic arguments.
+mod Statements {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Resources, emp
 from RattleAssertions.Derived {𝓁} use never
-from RattleDenotation.Operations use Builtin, system_call
-from RattleLanguage.Syntax use heap_overflow, stack_overflow, user_abort
-from RattleLanguage.Types use Declarations
-from RattleTrees.Node use fault
-from RattleTriples.Fold use
-    Allows, Fold, Includes, MayAbort, MayCall, allowing, partial_fold, total_fold
-from RattleTriples.Measure use
-    Measure, above, by_step, first_below, no_calls, none_below, one_below, same_depth, second_below,
-    shallower, ≺_trans, ◌≺◌
-from RattleTriples.Memory {𝓁} use Machine
-from RattleTriples.Milestones {𝓁} use Excuse
-from RattleTriples.Obligations use MayAwait, Obligation, is_kept, no_milestone
-from RattleTriples.Rule {𝓁} use Claim, Code, Logic, node_rule
-from RattleTriples.Triple {𝓁} use tree_system
-from std.Bool use Bool, cond, false, true
+from RattleAssertions.Quantifiers use given, truth
+from RattleAssertions.Shares use whole
+from RattleContractsTests.Queue.Mir.Core use
+    cell_definition, mutex_definition, mutex_new, option_definition, replace
+from RattleContractsTests.Queue.Mir.Ids use cell_type, mutex_type, option_type
+from RattleDenotation.Denotation use denotation
+use RattleDenotation.Operations
+from RattleLanguage.Syntax use
+    Function, Intrinsic, Statement, add, address_of, arm, array, binary, block, bool, copy, deref,
+    element_of, exit, field_of, function, function_pointer, generic, int, intrinsic, load, loop, lt,
+    named_term, non_null, operand, otherwise, raw_pointer, return, seq, size_of, skip, store,
+    strict, switch, u32, u8, usize, variant_at, with_storage
+from RattleLanguage.Target use address_space
+from RattleLanguage.Types use Concrete, Declarations, array_of, instance_of, to_args
+from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
+from RattleMachineTests.Build use fn, generic_fn, over, word, ◌≔◌
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Values use
+    HasType, IsValidTarget, a_usize, field_pointer, int_type, non_null_type
+from RattleSep.Milestones {𝓁} use freely
+from RattleSep.Obtaining use learn
+use RattleSep.Operations.Requests {𝓁} as Requests
+from RattleSep.Places.Fields {𝓁} use points_field, points_tag
+from RattleSep.Places.Laws {𝓁} use points_place, points_room
+from RattleSep.Places.Typing use unit_typed
+from RattleSep.Statements.Accesses {𝓁} use
+    loading, loading_from, loading_part, matching, releasing, reserving, storing
+from RattleSep.Statements.Effects {𝓁} use
+    addressing, by_intrinsic, in_bounds, known_variant, performing, pointing_to
+from RattleSep.Statements.Known use Extends, Known, nothing_known
+from RattleSep.Statements.Scalars use as_raw, usize_result, usize_type, usize_typed
+from RattleSep.Statements.Steps {𝓁} use
+    Invariant, arriving, assigning, branching, comparing, computing, entering, finishing, joining,
+    looping, looping_freely, receiving, repeating, returning, retyping, sizing, switching,
+    unchanging
+from RattleSep.Statements.Symbolic use AllTyped, directly, is_pointer
+from RattleSep.Triple {𝓁} use starting
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, comm, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use give, picking
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
+from RattleTriples.Fold use IsTotal
+from RattleTriples.Memory {𝓁} use Machine, obligations
+from RattleTriples.Rule {𝓁} use Claim, Logic
+from RattleTriples.Triple {𝓁} use Triple
+from native.Bool use eqb
+from std.Bool use cond
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none
-from std.Path use refl, subst, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌≡◌
 
--- ---- Calls
+-- let mut i = 0; while i < n { i += 1 } i
+abbrev count_up : Function
+count_up = fn [ usize ] usize [ usize, bool ] λ n i test. seq (i ≔ operand (word 0)) (
+    seq
+      (block (
+        seq
+          (loop (
+            seq (test ≔ binary lt usize (copy i) (copy n)) (
+              seq (Statement.cond (copy test) skip (seq (exit 1) skip))
+                (seq (i ≔ binary (add strict) usize (copy i) (word 1)) skip))))
+          skip))
+      (seq (return (copy i)) skip))
 
-calls_a_smaller_one : (m : Measure) → MayCall (total_fold (above m)) (total_fold m)
-calls_a_smaller_one m = (tt, first_below)
+-- fn unwrap_or<T>(option: Option<T>, other: T) -> T { if let Some(x) = &option { other = *x } other }
+abbrev unwrap_or : Function
+unwrap_or =
+    generic_fn (over 1 [ named_term option_type [ 0 ] ]) [ generic 1, generic 0 ] (generic 0)
+      [ non_null, int u32, non_null ]
+      λ option other place variant part.
+        let stored = deref (copy place) (generic 1) in
+        let if_some =
+          seq (part ≔ address_of (field_of stored 1 0))
+            (seq (other ≔ load (deref (copy part) (generic 0))) skip) in
+        seq
+          (with_storage place (generic 1) (
+            seq (store stored (copy option)) (
+              seq (variant ≔ variant_at stored) (
+                seq (switch (copy variant) (arm [ 0 ] skip (otherwise if_some)))
+                  (seq (return (copy other)) skip)))))
+          skip
 
-total_cannot_call_partial : (m : Measure) → ¬ (MayCall (total_fold m) partial_fold)
-total_cannot_call_partial m may = may.1
+-- fn mixed<T>(p: *const [u8; 4], i: usize) -> u8 { let _ = (size_of::<T>(), main as fn()); if i == 0 { fence() } (*p)[i] }
+abbrev mixed : Function
+mixed =
+    generic_fn (over 1 []) [ non_null, usize ] (int u8)
+      [ usize, non_null, raw_pointer, RattleLanguage.Syntax.Ty.unit, int u8 ]
+      λ p i size entry raw nothing result.
+        let fenced = seq (nothing ≔ intrinsic Intrinsic.fence []) skip in
+        let read =
+          seq (result ≔ load (element_of (deref (copy raw) (array (int u8) 4)) (copy i)))
+            (seq (return (copy result)) skip) in
+        seq (size ≔ size_of (generic 0)) (
+          seq (entry ≔ function_pointer (function 0 [])) (
+            seq (raw ≔ operand (copy p))
+              (seq (switch (copy i) (arm [ 0 ] fenced (otherwise skip))) read)))
 
-abbrev HasCalls : Measure → Type 0
-HasCalls no_calls = ⊥
-HasCalls _ = Unit {0}
+abbrev forever : Function
+forever = fn [] usize [] (seq (loop skip) skip)
 
-has_calls : {m n : Measure} → m ≺ n → HasCalls n
-has_calls first_below = tt
-has_calls second_below = tt
-has_calls (one_below _) = tt
-has_calls none_below = tt
-has_calls (by_step (same_depth _)) = tt
-has_calls (by_step (shallower _)) = tt
-has_calls (≺_trans _ last) = has_calls last
+abbrev core_types : ℕ → Option RattleLanguage.Syntax.TypeDefinition
+core_types id = cond (eqb id cell_type) (some cell_definition) (
+    cond (eqb id mutex_type) (some mutex_definition)
+      (cond (eqb id option_type) (some option_definition) none))
 
-a_leaf_cannot_recur : ¬ (MayCall (total_fold no_calls) (total_fold no_calls))
-a_leaf_cannot_recur may = has_calls may.1
+mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ (valid : IsValidTarget D.target)
+    (claim : Claim) where
+  abbrev counting : ℕ → Invariant
+  counting n = record {
+    Ghost = (i : ℕ) × i ≤ n;
+    locals = λ z. [ (1, a_usize z.0) ];
+    holds = λ _. emp;
+    size = λ z. n - z.0;
+  }
 
-total_may_spawn_partial : (m : Measure) → Includes (total_fold m) partial_fold
-total_may_spawn_partial _ = tt
+  -- This holds of every claim, total ones included.
+  counts_up : (n : ℕ)
+      → n < address_space D.target
+      → Triple claim emp
+          (denotation D count_up [] [ a_usize n ] usize_type)
+          λ v. given (HasType usize_type v) (truth (v ≡ a_usize n))
+  counts_up n small = do
+    starting []
+    entering valid count_up [] [ a_usize n ] usize_type _ nothing_known refl refl
+        (usize_typed small, tt)
+    assigning refl
+    z ← looping (counting n) (0, omega) [] "_" refl itself
+    assigning refl
+    done ← branching refl λ more. do
+      let below : z.0 < n = grind_qf only more
+      computing refl (usize_result (z.0 + 1) (omega only (below, small)))
+      repeating (z.0 + 1, omega only below) [] refl itself itself (omega only below)
+    returning refl
+    let reached : z.0 ≡ n = grind_qf only (done, z.1)
+    finishing [] (give (ap a_usize reached))
 
--- ---- Limits on operations
+  replaces : (T drop : Concrete) (p : Pointer) (old new : Value)
+      → HasType non_null_type (ptr p)
+      → HasType T new
+      → Triple claim
+          (points T whole p old)
+          (denotation D replace [ T, drop ] [ ptr p, new ] T)
+          λ v. given (HasType T v) (given (v ≡ old) (points T whole p new))
+  replaces T drop p old new is_pointer typed = do
+    starting [ "place" ]
+    entering valid replace [ T, drop ] [ ptr p, new ] T _ nothing_known refl refl
+        (is_pointer, (typed, tt))
+    loading _ _ "place" refl itself
+    storing "place" refl (points_room _ _ _)
+    returning refl
+    finishing [ "place" ] (give refl)
 
-abbrev is_silent : Builtin → Bool
-is_silent (system_call _ _) = false
-is_silent _ = true
+  -- Partial code may loop for good while its thread owes nothing.
+  spins :
+      ¬ (IsTotal claim.fold)
+      → Triple claim
+          (obligations claim.thread [])
+          (denotation D forever [] [] usize_type)
+          λ v. given (HasType usize_type v) never
+  spins is_partial = do
+    starting [ "owes" ]
+    entering valid forever [] [] usize_type _ nothing_known refl refl tt
+    let clear : Invariant = record unchanging { holds = λ _. obligations claim.thread [] }
+    _ ←
+        looping_freely is_partial clear (λ _. add_emp ⨾ comm _ _ ⨾ freely _ _ (first _)) tt
+          [ "owes" ] "owes" refl itself
+    repeating tt [ "owes" ] refl itself itself tt
 
-abbrev silent : Fold
-silent = allowing is_silent partial_fold
+  indexes : (T : Concrete) (p : Pointer) (i : ℕ) (x : Value)
+      → i < 4
+      → AllTyped [ non_null_type, usize_type ] [ ptr p, a_usize i ]
+      → Triple claim emp (Requests.requesting Operations.Request.fence) (λ _. emp)
+      → Triple claim
+          (points (int_type u8) whole (field_pointer (array_of (int_type u8) 4) 0 i p) x)
+          (denotation D mixed [ T ] [ ptr p, a_usize i ] (int_type u8))
+          λ v. given (HasType (int_type u8) v) (truth (v ≡ x))
+  indexes T p i x inside typed fences = do
+    starting [ "element" ]
+    entering valid mixed [ T ] [ ptr p, a_usize i ] (int_type u8) _ nothing_known refl refl typed
+    _ ← sizing refl
+    _ ← pointing_to refl refl tt directly
+    retyping 0 refl as_raw
+    assigning refl
+    _ ← joining unchanging [] "_" do
+      _ ← comparing refl λ _. do
+        _ ← performing [] "_" refl (by_intrinsic refl) fences
+        receiving refl refl unit_typed
+        arriving tt [] refl itself itself tt
+      arriving tt [] refl itself itself tt
+    loading_part _ _ _ "element" refl (in_bounds i 4 inside) alone itself
+    returning refl
+    finishing [] (give refl)
 
-a_write_is_refused : ¬ (Allows silent (system_call "write" []))
-a_write_is_refused may = subst (λ b. cond b ⊥ (Unit {0})) may tt
+  mod _ (has_core : (id : ℕ) → Extends (core_types id) (D.types id)) where
+    abbrev core : Known
+    core = record nothing_known { types = core_types; has_types = has_core }
 
-so_is_an_unlimited_callee : ¬ (MayCall silent partial_fold)
-so_is_an_unlimited_callee may = a_write_is_refused (may.0 (system_call "write" []) tt)
+    makes_mutex : (T drop : Concrete) (v : Value)
+        → HasType T v
+        → let Mutex = instance_of mutex_type (to_args [ T ]) in
+          Triple claim emp
+            (denotation D mutex_new [ T, drop ] [ v ] Mutex)
+            λ result. given (HasType Mutex result) emp
+    makes_mutex T drop v typed = do
+      starting []
+      entering valid mutex_new [ T, drop ] [ v ] _ _ core refl refl (typed, tt)
+      assigning refl
+      assigning refl
+      assigning refl
+      returning refl
+      finishing [] itself
 
-and_an_unlimited_child : ¬ (Includes silent partial_fold)
-and_an_unlimited_child may = a_write_is_refused (may (system_call "write" []) tt)
+    abbrev Maybe : Concrete → Concrete
+    Maybe T = instance_of option_type (to_args [ T ])
 
--- ---- Aborts
-
-abbrev never_panics : Fold
-never_panics = record partial_fold { may_abort = false }
-
-a_panic_is_refused : ¬ (MayAbort never_panics user_abort)
-a_panic_is_refused may = subst (λ b. cond b ⊥ (Unit {0})) may tt
-
-a_full_stack_is_not : MayAbort never_panics stack_overflow
-a_full_stack_is_not = tt
-
-nor_is_a_full_heap : MayAbort never_panics heap_overflow
-nor_is_a_full_heap = tt
-
--- ---- Nodes, loops and locks
-
-abbrev lock : (level : ℕ) → Obligation
-lock level = record {
-  name = 0;
-  futex = record { address = 8; level = level; place = 0; sole = none; credits = 0 };
-}
-
-mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ where
-  a_fault_needs_false : (c : Claim) (post : ℕ → Assertion) (child : Code ℕ → Assertion)
-      → node_rule c post child fault ≡ never
-  a_fault_needs_false _ _ _ = refl
-
-  total_code_cannot_repeat :
-      (m : Measure) → ¬ (tree_system ℕ (record { thread = 0; fold = total_fold m })).MayRepeat
-  total_code_cannot_repeat m may = may tt
-
-  waits_for_a_lower_lock : MayAwait [ lock 2 ] (is_kept (lock 1))
-  waits_for_a_lower_lock = (inl omega, tt)
-
-  cannot_wait_for_its_own : ¬ (MayAwait [ lock 1 ] (is_kept (lock 1)))
-  cannot_wait_for_its_own (inl lower, _) = omega only lower
-  cannot_wait_for_its_own (inr (_, earlier), _) = omega only earlier
-
-  cannot_wait_for_nothing : ¬ (MayAwait [] no_milestone)
-  cannot_wait_for_nothing may = may
-
-  -- A loop that has heard of the release can't wait for it again.
-  old_news_is_no_excuse :
-      (it : Excuse (no_milestone, 0) [ is_kept (lock 1) ]) → ¬ (is_kept (lock 1) ≡ it.milestone)
-  old_news_is_no_excuse it same = it.unheard (inl same)
+    unwraps : (T : Concrete) (x other : Value)
+        → let arguments = [ aggregate (Maybe T) 1 (to_values [ x ]), other ] in
+          AllTyped [ Maybe T, T ] arguments
+          → Triple claim emp
+              (denotation D unwrap_or [ T ] arguments T)
+              λ v. given (HasType T v) (truth (v ≡ x))
+    unwraps T x other typed = do
+      starting []
+      entering valid unwrap_or [ T ] [ aggregate (Maybe T) 1 (to_values [ x ]), other ] T _ core
+          refl refl typed
+      let variant = known_variant core (Maybe T) 1 refl
+      p ← reserving "option" "block" refl
+      storing "option" refl itself
+      matching _ _ "option" 1 refl (points_tag _ _ _ _ variant.has_variants)
+      switching refl
+      place ← learn [ "option" ] (points_place _ _ _ _)
+      addressing refl place
+      loading_from _ _ _ "option" refl
+          (points_field _ _ variant (x, tt) 0 refl ⨾ mono itself (picking _ x))
+      returning refl
+      releasing "option" "block" refl (mono (points_room _ _ _) itself)
+      finishing [] (give refl)

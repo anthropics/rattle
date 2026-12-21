@@ -1,8 +1,8 @@
--- expect: reject [IllSorted] t
+-- expect: reject [IllSorted] T
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The live twin of DeadTypeComponentNested: a pretype as a component of a system of types, which is the codomain of a
--- function type in a Kan position. Here no outer system stands round it, so the component's cofibration can hold. The
--- two are refused alike: the walk does not ask whether a face can hold (docs/kernel/raw-terms.md).
-t : (A : Type 0) → (a : A) → (i : 𝕀) → [i = 0 ∨ i = 1] → Type 0
-t = λ A a. λ (i : 𝕀). λ [i = 0 ∨ i = 1]. Path (A → [i = 0 ↦ A | i = 1 ↦ Sub A [⊤ ↦ a]]) (λ x. x) (λ x. x)
+-- `𝕀` as the body of a tube, which is a place for a term. The walk refuses that before anything is typed, and does
+-- not ask whether a face can hold (docs/kernel/raw-terms.md). The tube is dead: the face i = 0 ∧ j = 1
+-- is one clause that pins both dimensions, and under it the inner tube's face i = j cannot hold.
+T : (A : Type 0) (a : A) → Type 0
+T = λ A a. Ext (i j. A) [i = 0 ∧ j = 1 ↦ hcom 0 1 A [i = j ↦ z. 𝕀] a]

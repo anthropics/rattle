@@ -1,25 +1,27 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:antt.bzl", "antt_library")
-
-antt_library(
-    name = "tests",
-    deps = [
-        "//logic/assembly",
-        "//logic/assertions",
-        "//logic/descriptions",
-        "//logic/guarantees",
-        "//logic/ownership",
-        "//logic/routines",
-        "//logic/semantics/denotation",
-        "//logic/semantics/ieee",
-        "//logic/semantics/integers",
-        "//logic/semantics/language",
-        "//logic/semantics/machine",
-        "//logic/semantics/memory",
-        "//logic/semantics/trees",
-        "//logic/statements",
-        "//logic/swapping",
-    ],
-)
+{
+  "name": "RattleSwappingTests",
+  "mounts": {
+    "RattleAssembly": "../../assembly",
+    "RattleAssertions": "../../assertions",
+    "RattleDenotation": "../../semantics/denotation",
+    "RattleDescriptions": "../../descriptions",
+    "RattleGuarantees": "../../guarantees",
+    "RattleIeee": "../../semantics/ieee",
+    "RattleIntegers": "../../semantics/integers",
+    "RattleLanguage": "../../semantics/language",
+    "RattleMachine": "../../semantics/machine",
+    "RattleMemory": "../../semantics/memory",
+    "RattleOwnership": "../../ownership",
+    "RattleRoutines": "../../routines",
+    "RattleStatements": "../../statements",
+    "RattleSwapping": "..",
+    "RattleTrees": "../../semantics/trees",
+    "native": "../../../antt/lib/native",
+    "std": "../../../antt/lib"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

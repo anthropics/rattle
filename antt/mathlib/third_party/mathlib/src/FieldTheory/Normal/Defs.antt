@@ -1,617 +1,607 @@
--- Copyright (c) 2020 Kenny Lau. All rights reserved.
+-- Copyright (c) 2025 Michal Staromiejski. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau, Thomas Browning, Patrick Lutz
+-- Authors: Michal Staromiejski
 -- Modified by Anthropic, 2026-12-13
 --
--- # Normal field extensions
+-- # Normalized trace
 --
--- In this file we define normal field extensions.
+-- This file defines the *normalized trace* map; that is, an `F`-linear map from the algebraic
+-- closure of `F` to `F` defined as the trace of an element from its adjoin extension divided by its
+-- degree.
 --
--- ## Main Definitions
+-- We define it here as a map from an arbitrary algebraic (equivalently integral) extension of `F`.
 --
--- - `Normal F K` where `K` is a field extension of `F`.
+-- ## Main definitions
+--
+-- - `Algebra.normalized_trace`: the trace of an element from the simple adjoin divided by the
+--   degree; it is a non-trivial `F`-linear map from an arbitrary algebraic extension `K` to `F`.
+--
+-- ## Main results
+--
+-- - `Algebra.normalized_trace-IntermediateField`: for a tower K / E / F of algebraic extensions,
+--   `Algebra.normalized_trace F E` agrees with `Algebra.normalized_trace F K` on `E`.
+-- - `Algebra.normalized_trace_trans`: for a tower K / E / F of algebraic extensions, the normalized
+--   trace from `K` to `E` composed with the normalized trace from `E` to `F` equals the normalized
+--   trace from `K` to `F`.
+-- - `Algebra.normalized_trace_self`: `Algebra.normalized_trace F F` is the identity map.
 
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
-from mathlib.Algebra.Algebra.Equiv use
-    AlgEquiv-alg_equiv_class, AlgEquiv-aut, AlgEquiv-coded, AlgEquiv-equiv_like,
-    AlgEquiv-fun_like-coe, AlgEquivClass-to_alg_hom_class, ◌≃ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.Hom use
-    AlgHom-alg_hom_class, AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class,
-    ◌→ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_hom_class, AlgHom-mul_hom_class
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra-algebra, Subalgebra-coded, Subalgebra-partial_order, Subalgebra-set_like,
-    Subalgebra-set_like-sort, Subalgebra-to_semiring
+use mathlib.Algebra.Algebra.Hom.IsScalarTower
+from mathlib.Algebra.Algebra.NonUnitalHom use
+    AlgHom-non_unital_alg_hom_class, NonUnitalAlgHomClass-linear_map_class
+from mathlib.Algebra.Algebra.Rat use
+    DivisionSemiring-to_nn_rat_algebra, RingHomClass-to_linear_map_class_nn_rat
 use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring
-from mathlib.Algebra.Field.IsField use is_domain_of_semifield
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, IsScalarTower-left
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
-    Group-to_div_inv_monoid, Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, InvOneClass-to_one,
-    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_sub_neg_monoid,
-    SubtractionCommMonoid-to_subtraction_monoid
+from mathlib.Algebra.CharP.IntermediateField use IntermediateField-char_zero
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Field.Subfield.Defs use SubfieldClass-to_subring_class
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use
-    MonoidHom-fun_like-coe, MonoidHomClass-to_one_hom_class, map-add, map-mul, map-one, map-zero,
-    ◌→*◌
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one
-from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.GroupWithZero.Hom use
-    MonoidWithZeroHomClass-to_monoid_hom_class, MonoidWithZeroHomClass-to_zero_hom_class
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
+use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddMemClass
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
+from mathlib.Algebra.Module.Basic use inv-nat_cast-smul-eq
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
 from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
 from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring,
-    Distrib-to_mul, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    Ring-to_add_comm_group, Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, distrib_of_semiring
-from mathlib.Algebra.Ring.Equiv use
-    RingEquiv-coded, RingEquiv-equiv_like, RingEquiv-equiv_like-coe, RingEquiv-ring_equiv_class,
-    RingEquivClass-to_ring_hom_class, ◌≃+*◌
 use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-fun_like-coe, RingHomClass-to_monoid_with_zero_hom_class
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Ring.Subring.Defs.Subring
-from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring-set_like-coe
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_subsemiring_class
+from mathlib.Algebra.Ring.Subsemiring.Defs use
+    Subsemiring-set_like, SubsemiringClass-nontrivial, SubsemiringClass-to_add_submonoid_class
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
+from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
+from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use IntermediateField-finite_dimensional_sup
+from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice, ◌⦅◌⦆
+from mathlib.FieldTheory.IntermediateField.Algebraic use
+    IntermediateField-finite_dimensional_right, IntermediateField-is_algebraic_tower_bot
 from mathlib.FieldTheory.IntermediateField.Basic use
     IntermediateField, IntermediateField-algebra', IntermediateField-algebra_subtype_mem,
-    IntermediateField-is_scalar_tower_mid', IntermediateField-set_like,
-    IntermediateField-set_like-sort, IntermediateField-to_field
-from mathlib.FieldTheory.Minpoly.Basic use
-    minpoly, minpoly-AlgEquiv-eq, minpoly-aeval, minpoly-irreducible,
-    minpoly-mem-range_of_degree-eq-one, minpoly-ne-zero
-from mathlib.FieldTheory.Minpoly.Field use
-    minpoly-dvd, minpoly-dvd-map_of_IsScalarTower, minpoly-eq-X-sub-C',
-    minpoly-map-eq_of_equiv-equiv
+    IntermediateField-coded, IntermediateField-is_scalar_tower,
+    IntermediateField-is_scalar_tower_bot, IntermediateField-is_scalar_tower_mid,
+    IntermediateField-module', IntermediateField-set_like, IntermediateField-set_like-sort,
+    IntermediateField-smul_mem_class, IntermediateField-subfield_class, IntermediateField-to_field
+from mathlib.FieldTheory.Minpoly.Basic use minpoly
+from mathlib.FieldTheory.Minpoly.Field use minpoly-map-algebra_map
+from mathlib.FieldTheory.PurelyInseparable.Basic use
+    IsPurelyInseparable-is_integral, is_purely_inseparable_self
+from mathlib.GroupTheory.GroupAction.Hom use DistribMulActionSemiHomClass-to_add_monoid_hom_class
 from mathlib.Instances.Parts.Data use basics, sets
 from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+use mathlib.LinearAlgebra.Dimension.Finrank.LinearEquiv
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use
+    FiniteDimensional, FiniteDimensional-finite_dimensional_self
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
 use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one, AddSubmonoidClass-to_add_comm_monoid, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, AlgHom-alg_hom_class, AlgHom-coded, AlgHom-fun_like,
+    AlgHom-fun_like-coe, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul,
+    Algebra-to_smul_comm_class, CharZero, CommGroupWithZero-to_division_comm_monoid,
+    CommMagma-to_mul, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, InvOneClass-to_inv, IsScalarTower,
+    IsScalarTower-left, IsScalarTower-right, LinearMap-IsScalarTower-compatible_smul,
+    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_smul,
+    LinearMap-has_zero, LinearMap-semilinear_map_class, Module-to_distrib_mul_action,
+    Monoid-to_mul_action, Nat-has_mul, NegZeroClass-to_neg, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalRingHomClass-to_mul_hom_class, Polynomial-semiring, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded, RingHom-fun_like,
+    RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
+    RingHomClass-to_non_unital_ring_hom_class, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    SemilinearMapClass-distrib_mul_action_semi_hom_class, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubNegZeroMonoid-to_sub_neg_monoid, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, algebra_map, distrib_of_semiring, div-eq-mul-inv,
+    inv-one, is_domain_of_semifield, map-add, map-mul, map-nat_cast, map-neg, mul-div-mul_right,
+    mul-inv, mul-neg, mul_comm, nsmul-eq-mul, one-ne-zero, one-smul, smul-add, smul-eq-mul,
+    smul_assoc, smul_comm, ℕ↑, ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, ap, by_prf, dec, in_all, in_and, in_eq, in_ex, in_refl, mere, obtain, out_eq,
-    out_ex, refl, sym, Ω, 𝟙, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, ap, ap₂, enc, in_eq, obtain, refl, sym, ℕ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌,
+    ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bijective, Equiv-equiv_like-coe, EquivLike-to_fun_like, Injectiveᵖ, PartialOrder-to_preorder,
-    Preorder-to_le, Set, smul_of_mul
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    Finite-of_fintype, Finset-set_like-coe, FinsetCoe-fintype, Lattice-to_semilattice_sup,
+    SemilatticeSup-to_max, Surjective, le-sup_left, le-sup_right, smul_of_mul, ⟮◌，◌⟯, ｛◌｝ˢ
 from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-is_integral
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic use is_integral-algebra_map
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
 from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
-pub mod AlgEquiv where
-  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use apply_symm_apply, ext, ext_iff
-  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
-      of_bijective, refl, symm, to_alg_hom, trans
+from mathlib.RingTheory.Trace.Basic use trace-adjoin_simple_gen, trace-eq-trace-adjoin
+from std.Logic use ◌≢◌
+mod AlgEquiv where
+  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use to_linear_equiv
+  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use trans
   unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use
-      of_injective, of_injective_field, of_left_inverse
-pub mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use commutes, comp-algebra_map, ext, fun_like
+      of_injective, of_left_inverse
+mod AlgHom where
   unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict, range
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict
 
-mod Algebra where
-  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+pub mod Algebra where
+  pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra use IsIntegral
+  pub from mathlib.RingTheory.Trace.Basic.Algebra use trace-eq_of_AlgEquiv
+  pub from mathlib.RingTheory.Trace.Defs.Algebra use trace, trace-trace, trace_self_apply
+  unfoldable pub from mathlib.Algebra.Algebra.BasicCasts.Algebra use of_subsemiring-cast
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
 
   pub mod IsAlgebraic where
-    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use Bijective-of_IsScalarTower'
-    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use mk
+    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use is_integral
 
   pub mod IsIntegral where
     pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
+    pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.Algebra.IsIntegral use
+        tower_top, trans
 
-pub mod IntermediateField where
+  pub mod IsSeparable where
+    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use of_integral
+
+mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use
+      FiniteDimensional-adjoin, adjoin-finite_dimensional, adjoin-finrank, finite_dimensional_sup
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
+      adjoin, adjoin-map, mem-adjoin_simple_self, subset-adjoin
   pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra_subtype_mem, is_scalar_tower_mid', to_field
+      add-mem, module', smul-mem, to_field
   unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra_subtype_mem-cast, restrict_scalars
+      algebra'-cast, equiv_map, equiv_of_eq, restrict_scalars, val
 
-mod IsIntegral where
-  pub from mathlib.RingTheory.Algebraic.Integral.IsIntegral use is_algebraic
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use
-      map, map_of_comp-eq, tower_top
+  pub mod AdjoinSimple where
+    unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.AdjoinSimple use
+        gen
 
-pub mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-eq, algebra_map_apply
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
+mod Module where
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-mul-finrank
+  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module use finrank_self
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use trans
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
 
 mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval-AlgHom_apply
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map, map-C, map-X, map-sub
-  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use map-dvd-map', map-ne-zero
-  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits
-  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use
-      aeval-algebra_map-eq-zero_iff, aeval-map-algebra_map
-
-  pub mod Splits where
-    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use
-        X-sub-C, degree-eq-one_of_Irreducible, map, of_dvd
-
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, id_apply
-  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
-  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use range
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.RingHom use
-      cast_of_class_subsemiring
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeffs
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree, next_coeff
+  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use nat_degree-map, next_coeff-map-eq
+  pub from mathlib.Algebra.Polynomial.Lifts.Polynomial use lifts, lifts_iff_coeffs-subset-range
 
 mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Image.Set use image-singleton
+  pub from mathlib.Data.Set.Operations.Set use mem-range
 
-mod Subsemiring where
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use map
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy, subtype
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Data.Set.Basic.Subtype use mem
+mod SetLike where
+  pub from mathlib.Basic.SetLike.Basic.SetLike use mem-coe
+  pub from mathlib.GroupTheory.GroupAction.SubMulAction.SetLike use mk-smul-mk
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+pub mod Algebra where
+  mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ where
+    unfoldable pub normalized_trace_aux {κ} :
+        (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ → K → F
+    normalized_trace_aux K a =
+        (ℕ↑ {R = F} (finrank F (↥ (IntermediateField.adjoin F ｛ a ｝ˢ)))) ⁻¹
+        • ⟦ trace F (↥ (IntermediateField.adjoin F ｛ a ｝ˢ)) ⟧
+            (IntermediateField.AdjoinSimple.gen F a)
 
--- Class for normal field extensions: an algebraic extension of fields K/F is *normal*
--- if the minimal polynomial of every element `x` in `K` splits in `K`, i.e. every `F`-conjugate
--- of `x` is in `K`.
-pub record Normal {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄
-    ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ : Type κ where
-  pub to_is_algebraic : Algebra.IsAlgebraic F K
-  pub open to_is_algebraic use *
-  pub splits'' : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F K) (minpoly F x))
+    mod _ {κ} (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ where
+      normalized_trace_aux_def : (a : K)
+          → normalized_trace_aux K a
+            ≡ (ℕ↑ {R = F} (finrank F (↥ (IntermediateField.adjoin F ｛ a ｝ˢ)))) ⁻¹
+              • ⟦ trace F (↥ (IntermediateField.adjoin F ｛ a ｝ˢ)) ⟧
+                  (IntermediateField.AdjoinSimple.gen F a)
+      unfolding normalized_trace_aux
+      normalized_trace_aux_def a = refl
 
-abbrev pub Normalᵖ {ℓ κ} :
-    (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-    ⦃algFK : Algebra F K⦄
-    → Ω
-Normalᵖ F K = ⟪ Normal F K ⟫
+      normalized_trace_aux-map {μ} :
+          {E : Type μ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (f : E →ₐ⟨ F ⟩ K) (a : E)
+          → normalized_trace_aux K (⟦ f ⟧ a) ≡ normalized_trace_aux E a
+      unfolding AlgEquiv.of_injective AlgEquiv.of_left_inverse AlgEquiv.trans AlgHom.cod_restrict
+          AlgHom.comp normalized_trace_aux DFunLike.coe Equiv.trans
+          IntermediateField.AdjoinSimple.gen IntermediateField.equiv_map
+          IntermediateField.equiv_of_eq IntermediateField.val MulEquiv.trans RingEquiv.trans
+          RingHomClass.to_ring_hom Subalgebra.equiv_of_eq Subalgebra.val
+      normalized_trace_aux-map f a =
+          let p = rw Set.image-singleton at (IntermediateField.adjoin-map F ｛ a ｝ˢ f) in
+          let e =
+            AlgEquiv.trans ⦃sA₁ = _⦄ ⦃sA₂ = _⦄ ⦃sA₃ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = _⦄ ⦃algRA₃ = _⦄
+              (IntermediateField.equiv_map (IntermediateField.adjoin F ｛ a ｝ˢ) f)
+              (IntermediateField.equiv_of_eq (in_eq p)) in
+          ap₂ (λ n t. ℕ↑ {R = F} n ⁻¹ • t)
+            (sym (
+              LinearEquiv.finrank-eq
+                ⦃mM = AddSubmonoidClass.to_add_comm_monoid (IntermediateField.adjoin F ｛ a ｝ˢ)⦄
+                ⦃modRM = IntermediateField.module' (IntermediateField.adjoin F ｛ a ｝ˢ)⦄
+                ⦃mN = AddSubmonoidClass.to_add_comm_monoid
+                  (IntermediateField.adjoin F ｛ ⟦ f ⟧ a ｝ˢ)⦄
+                ⦃modRN = IntermediateField.module' (IntermediateField.adjoin F ｛ ⟦ f ⟧ a ｝ˢ)⦄
+                (AlgEquiv.to_linear_equiv ⦃sA₁ = _⦄ ⦃sA₂ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = _⦄ e)))
+            (trace-eq_of_AlgEquiv ⦃rB = _⦄ ⦃rC = _⦄ ⦃algAB = _⦄ ⦃algAC = _⦄ e
+              (IntermediateField.AdjoinSimple.gen F a))
 
-pub mod Normal where
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ where
-    instance abbrev pub encodes : Enc (Normal F K)
-    encodes = by_prf λ x _ _. x
+      pub normalized_trace_aux-IntermediateField : {E : IntermediateField F K} (a : ↥ E)
+          → normalized_trace_aux K a.0 ≡ normalized_trace_aux (↥ E) a
+      unfolding DFunLike.coe IntermediateField.val Subalgebra.val
+      normalized_trace_aux-IntermediateField {E} a =
+          normalized_trace_aux-map ⦃fE = IntermediateField.to_field E⦄ ⦃algFE = _⦄
+            (IntermediateField.val E) a
 
-    instance pub mere : Mere (Normal F K)
-    mere = Root.mere λ x _ _. x
+    pub normalized_trace_aux-eq_of_FiniteDimensional {κ} :
+        {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+        ⦃czF : CharZero F⦄ ⦃fdFK : FiniteDimensional F K⦄ (a : K)
+        → normalized_trace_aux K a ≡ (ℕ↑ {R = F} (finrank F K)) ⁻¹ • ⟦ trace F K ⟧ a
+    normalized_trace_aux-eq_of_FiniteDimensional {K} a =
+        let h : ℕ↑ (finrank (↥ IntermediateField.adjoin F ｛ a ｝ˢ) K) ≢ 𝟘 =
+          Nat.cast-ne-zero.1 (Nat.pos_iff_ne-zero.0 Module.finrank-pos) in
+        normalized_trace_aux_def K a
+        ∙ smul-eq-mul _ _
+        ∙ hl _ _ _ h
+        ∙ ap₂ (λ u v. u * v)
+            (ap (λ u. u ⁻¹)
+              (sym (Nat.cast-mul _ _)
+                ∙ ap ℕ↑ (Module.finrank-mul-finrank F (↥ IntermediateField.adjoin F ｛ a ｝ˢ) K)))
+            (sym (trace-eq-trace-adjoin F a ∙ nsmul-eq-mul _ _))
+        ∙ sym (smul-eq-mul _ _)
+      where
+        hl : (x y t : F) → y ≢ 𝟘 → x ⁻¹ * t ≡ (x * y) ⁻¹ * (y * t)
+        hl x y t hy =
+            rw (mul_comm (x ⁻¹) t, ← div-eq-mul-inv t x, mul_comm ((x * y) ⁻¹) (y * t),
+                ← div-eq-mul-inv, mul_comm y t)
+              (sym (mul-div-mul_right t x hy))
 
-    pub mk :
-        ⦃to_is_algebraic : Algebra.IsAlgebraic F K⦄
-        (splits' : (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F K) (minpoly F x)))
-        → Normal F K
-    mk ⦃to_is_algebraic⦄ splits' = record { to_is_algebraic = to_is_algebraic; splits'' = splits' }
+    mod _ {κ} (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+        ⦃czF : CharZero F⦄ ⦃intFK : IsIntegral F K⦄ where
+      pub normalized_trace-map-smul' : (m : F) (a : K)
+          → normalized_trace_aux K (m • a) ≐ ⟦ RingHom.id F ⟧ m • normalized_trace_aux K a
+      normalized_trace-map-smul' m a =
+          in_eq
+            let E = IntermediateField.adjoin F ｛ a ｝ˢ in
+              let instance fd =
+                IntermediateField.adjoin-finite_dimensional {K = F} (IsIntegral.is_integral a) in
+              let ha = IntermediateField.mem-adjoin_simple_self F a in
+              let a' : ↥ E = (a, ha) in
+              let ma' : ↥ E = (m • a, IntermediateField.smul-mem E ha) in
+              let sm = sym (SetLike.mk-smul-mk E m a ha) in
+              let idm : ⟦ RingHom.id F ⟧ m ≡ m = unfold DFunLike.coe in refl in
+              let ea =
+                normalized_trace_aux-IntermediateField K a'
+                ∙ normalized_trace_aux-eq_of_FiniteDimensional ⦃algFK = _⦄ a' in
+              normalized_trace_aux-IntermediateField K ma'
+              ∙ normalized_trace_aux-eq_of_FiniteDimensional ⦃algFK = _⦄ ma'
+              ∙ ap (◌•◌ {M = F} _) (
+                  ap (DFunLike.coe _) sm
+                  ∙ LinearMap.map-smul ⦃mM = _⦄ ⦃modRM = _⦄ (trace F (↥ E) ⦃algRS = _⦄) m a')
+              ∙ smul_comm {M = F} _ m _
+              ∙ ap (m •◌) (sym ea)
+              ∙ ap (◌• normalized_trace_aux K a) (sym idm)
 
-pub from Normal use encodes as Normal-encodes, mere as Normal-mere
+      -- The normalized trace map from an algebraic extension `K` to the base field `F`.
+      unfoldable pub normalized_trace : K →ₗ⟨ F ⟩ F
+      normalized_trace = record {
+        to_add_hom = record {
+          to_fun = normalized_trace_aux K;
+          map_add'' =
+              unfold ◌≤ᵖ◌ in
+              λ a b.
+                let A = IntermediateField.adjoin F ｛ a ｝ˢ in
+                let B = IntermediateField.adjoin F ｛ b ｝ˢ in
+                let instance i =
+                  IntermediateField.finite_dimensional_sup A B
+                    ⦃fdKL = IntermediateField.adjoin-finite_dimensional (IsIntegral.is_integral a)⦄
+                    ⦃fdKL' = IntermediateField.adjoin-finite_dimensional
+                      (IsIntegral.is_integral b)⦄ in
+                let E = A ⊔ B in
+                let ha : a ∈ E =
+                  le-sup_left {a = A} ⬝ a ⬝ IntermediateField.mem-adjoin_simple_self F a in
+                let hb : b ∈ E =
+                  le-sup_right {b = B} ⬝ b ⬝ IntermediateField.mem-adjoin_simple_self F b in
+                let a' : ↥ E = (a, ha) in
+                let b' : ↥ E = (b, hb) in
+                let t = trace F (↥ E) in
+                let N = normalized_trace_aux-IntermediateField K {E = E} in
+                let M = normalized_trace_aux-eq_of_FiniteDimensional {K = ↥ E} in
+                in_eq (
+                  N (a + b, IntermediateField.add-mem E ha hb)
+                  ∙ M _
+                  ∙ ap (λ x. ℕ↑ {R = F} (finrank F (↥ E)) ⁻¹ • ⟦ t ⟧ x)
+                      (sym (
+                        AddMemClass.mk-add-mk
+                          ⦃hA = mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass-to_add_mem_class⦄
+                          E a b ha hb))
+                  ∙ ap (λ x. ℕ↑ {R = F} (finrank F (↥ E)) ⁻¹ • x)
+                      (map-add
+                        ⦃ahF = (LinearMap.semilinear_map_class {M = ↥ E} {M₃ = F}).to_add_hom_class⦄
+                        t a' b')
+                  ∙ smul-add {M = F} {A = F} _ _ _
+                  ∙ sym (ap₂ ◌+◌ (N a' ∙ M a') (N b' ∙ M b')));
+        };
+        map_smul'' = enc normalized_trace-map-smul';
+      }
 
-instance pub Normal-to_is_algebraic {ℓ κ} :
-    {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-    ⦃algFK : Algebra F K⦄ ⦃i : Normal F K⦄
-    → Algebra.IsAlgebraic F K
-Normal-to_is_algebraic ⦃i⦄ = i.to_is_algebraic
+      pub normalized_trace_def : (a : K)
+          → ⟦ normalized_trace ⟧ a
+            ≡ (ℕ↑ {R = F} (finrank F (↥ (F ⦅ a ⦆)))) ⁻¹
+              • ⟦ trace F (↥ (F ⦅ a ⦆)) ⟧ (IntermediateField.AdjoinSimple.gen F a)
+      unfolding normalized_trace normalized_trace_aux DFunLike.coe
+      normalized_trace_def a = refl
 
-pub mod Normal where
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ where
-    pub splits' : ⦃i : Normal F K⦄ (x : K)
-        → Polynomial.Splits (Polynomial.map (algebra_map F K) (minpoly F x))
-    splits' ⦃i⦄ = i.splits''
+    -- Normalized trace defined purely in terms of the degree and the next coefficient of the
+    -- minimal polynomial. Could be an alternative definition but it is harder to work with
+    -- linearity.
+    pub normalized_trace-minpoly {κ} :
+        {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+        ⦃czF : CharZero F⦄ ⦃intFK : IsIntegral F K⦄ (a : K)
+        → ⟦ normalized_trace K ⟧ a
+          ≡ (ℕ↑ {R = F} (Polynomial.nat_degree (minpoly F a))) ⁻¹
+            • - Polynomial.next_coeff (minpoly F a)
+    normalized_trace-minpoly {K} a =
+        let h = IsIntegral.is_integral a in
+        normalized_trace_def K a
+        ∙ ap₂ (λ x y. ℕ↑ {R = F} x ⁻¹ • y) (IntermediateField.adjoin-finrank h)
+            (trace-adjoin_simple_gen h)
 
-    pub is_integral : Normal F K → (x : K) → IsIntegral F x
-    is_integral h x = let instance ih = h in Algebra.IsIntegral.is_integral x
+  pub normalized_trace_self_apply {ℓ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃czF : CharZero F⦄ (a : F)
+      → ⟦ normalized_trace F F ⟧ a ≡ a
+  unfolding normalized_trace DFunLike.coe
+  normalized_trace_self_apply {F} a =
+      normalized_trace_aux-eq_of_FiniteDimensional F a
+      ∙ ap (λ n. ℕ↑ {R = F} n ⁻¹ • ⟦ trace F F ⟧ a) (Module.finrank_self F)
+      ∙ rw (Nat.cast-one {R = F}, inv-one {G = F}, one-smul F {α = F}, trace_self_apply a)
 
-    pub splits :
-        Normal F K → (x : K) → Polynomial.Splits (Polynomial.map (algebra_map F K) (minpoly F x))
-    splits h x = search splits'
+  mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ where
+    pub normalized_trace_self :
+        ⦃fF : Field F⦄ ⦃czF : CharZero F⦄ → normalized_trace F F ≡ LinearMap.id
+    unfolding DFunLike.coe
+    normalized_trace_self = LinearMap.ext normalized_trace_self_apply
 
-    pub iff : Normal F K ↔ (
-        (x : K)
-        → IsIntegral F x × Polynomial.Splits (Polynomial.map (algebra_map F K) (minpoly F x)))
-    iff = (λ h x. (is_integral h x, splits h x),
-        λ h.
-          mk
-            ⦃to_is_algebraic = Algebra.IsAlgebraic.mk (dec
-                (in_all λ x. IsIntegral.is_algebraic (h x).0))⦄
-            λ x. (h x).1)
+    pub normalized_trace-eq_of_FiniteDimensional_apply {κ} :
+        {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+        ⦃czF : CharZero F⦄ ⦃intFK : IsIntegral F K⦄ ⦃fdFK : FiniteDimensional F K⦄ (a : K)
+        → ⟦ normalized_trace F K ⟧ a ≡ (ℕ↑ {R = F} (finrank F K)) ⁻¹ • ⟦ trace F K ⟧ a
+    unfolding normalized_trace DFunLike.coe
+    normalized_trace-eq_of_FiniteDimensional_apply a =
+        normalized_trace_aux-eq_of_FiniteDimensional F a
 
-    pub out :
-        Normal F K
-        → (x : K)
-        → IsIntegral F x × Polynomial.Splits (Polynomial.map (algebra_map F K) (minpoly F x))
-    out h x = grind iff
+    mod _ {κ} (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+        ⦃czF : CharZero F⦄ ⦃intFK : IsIntegral F K⦄ where
+      pub normalized_trace-eq_of_FiniteDimensional : ⦃fdFK : FiniteDimensional F K⦄
+          → normalized_trace F K ≡ (ℕ↑ {R = F} (finrank F K)) ⁻¹ • trace F K
+      unfolding DFunLike.coe
+      normalized_trace-eq_of_FiniteDimensional =
+          LinearMap.ext normalized_trace-eq_of_FiniteDimensional_apply
 
-instance pub normal_self {ℓ} : (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ → Normal F F
-unfolding DFunLike.coe
-normal_self F =
-    Normal.mk
-      ⦃to_is_algebraic = Algebra.IsAlgebraic.mk
-        λ x. IsIntegral.is_algebraic is_integral-algebra_map⦄
-      λ x.
-        rw (minpoly-eq-X-sub-C' x, Polynomial.map-sub, Polynomial.map-C, Polynomial.map-X)
-          (Polynomial.Splits.X-sub-C _)
+      -- The normalized trace transfers via (injective) maps.
+      pub normalized_trace-map {μ} :
+          {E : Type μ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ ⦃intFE : IsIntegral F E⦄
+          (f : E →ₐ⟨ F ⟩ K) (a : E)
+          → ⟦ normalized_trace F K ⟧ (⟦ f ⟧ a) ≡ ⟦ normalized_trace F E ⟧ a
+      unfolding normalized_trace normalized_trace_aux DFunLike.coe
+      normalized_trace-map f a = normalized_trace_aux-map F K f a
 
-pub mod Normal where
-  pub tower_top_of_Normal {ℓ κ μ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ (E : Type μ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
-      ⦃algKE : Algebra K E⦄ ⦃stF : IsScalarTower F K E⦄ ⦃h : Normal F E⦄
-      → Normal K E
-  tower_top_of_Normal F K E ⦃h⦄ = iff.1 λ x.
-      let hx = (out h x).0 in
-      let hhx = rw (IsScalarTower.algebra_map-eq F K E, ← Polynomial.map-map) at (out h x).1 in
-      (IsIntegral.tower_top hx,
-        Polynomial.Splits.of_dvd hhx
-          (Polynomial.map-ne-zero (Polynomial.map-ne-zero (minpoly-ne-zero hx)))
-          ((Polynomial.map-dvd-map' (algebra_map K E)).1 (minpoly-dvd-map_of_IsScalarTower F K x)))
-
-pub mod IntermediateField where
-  instance pub normal {ℓ κ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ (K : IntermediateField F E) ⦃norFE : Normal F E⦄
-      → Normal (↥ K) E
-  normal F E K = Normal.tower_top_of_Normal F (↥ K) E
-
-pub from IntermediateField use normal as IntermediateField-normal
-
-pub mod AlgHom where
-  pub Normal-Bijective {ℓ κ μ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ (E : Type μ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
-      ⦃algKE : Algebra K E⦄ ⦃stF : IsScalarTower F K E⦄ ⦃h : Normal F E⦄ (ϕ : E →ₐ⟨ F ⟩ K)
-      → Bijective ⟦ ϕ ⟧
-  Normal-Bijective F K E ϕ = Algebra.IsAlgebraic.Bijective-of_IsScalarTower' _
-
-pub mod Normal where
-  pub of_AlgEquiv {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ {E' : Type μ} ⦃cE' : Coded E'⦄ ⦃fE' : Field E'⦄ ⦃algFE' : Algebra F E'⦄
-      ⦃h : Normal F E⦄ (f : E ≃ₐ⟨ F ⟩ E')
-      → Normal F E'
-  of_AlgEquiv {F} ⦃h⦄ f = iff.1 λ x.
-      let hx = iff.0 h (⟦ AlgEquiv.symm f ⟧ x) in
-      rw (← AlgEquiv.apply_symm_apply f x) (IsIntegral.map {A = F} f hx.0,
-        rw (minpoly-AlgEquiv-eq f, ← AlgHom.comp-algebra_map (AlgEquiv.to_alg_hom f),
-            ← Polynomial.map-map)
-          (Polynomial.Splits.map hx.1 _))
-
-pub mod AlgEquiv where
-  pub transfer-Normal {ℓ κ μ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ {E' : Type μ} ⦃cE' : Coded E'⦄ ⦃fE' : Field E'⦄ ⦃algFE' : Algebra F E'⦄
-      (f : E ≃ₐ⟨ F ⟩ E')
-      → Normal F E ↔ Normal F E'
-  transfer-Normal f = (λ h. Normal.of_AlgEquiv ⦃h = h⦄ f, λ h. Normal.of_AlgEquiv ⦃h = h⦄ (symm f))
-
-pub mod Normal where
-  pub of_equiv-equiv {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃fN : Field N⦄
-      ⦃fM : Field M⦄ ⦃algMN : Algebra M N⦄ ⦃h : Normal F E⦄ {f : F ≃+* M} {g : E ≃+* N}
-      (hcomp : RingHom.comp (algebra_map M N) (RingHomClass.to_ring_hom f)
-        ≡ RingHom.comp (RingHomClass.to_ring_hom g) (algebra_map F E))
-      → Normal M N
-  unfolding DFunLike.coe RingHomClass.to_ring_hom
-  of_equiv-equiv {F} {E} ⦃algFE⦄ {M} {N} ⦃algMN⦄ ⦃h⦄ {f} {g} hcomp =
-      let G =
-        RingHomClass.to_ring_hom ⦃flF = EquivLike.to_fun_like ⦃elE = RingEquiv.equiv_like⦄⦄ g in
-      (iff ⦃algFK = algMN⦄).1 λ x.
-        let y = ⟦ RingEquiv.symm g ⟧ x in
-        let hx = (iff ⦃algFK = algFE⦄).0 h y in
-        rw (← RingEquiv.apply_symm_apply g x)
-          (IsIntegral.map_of_comp-eq (RingHomClass.to_ring_hom f) G hcomp hx.0,
-            rw (← minpoly-map-eq_of_equiv-equiv {f = f} {g = g} hcomp y,
-                Polynomial.map-map (RingHomClass.to_ring_hom f) (algebra_map M N) (minpoly F y),
-                hcomp, ← Polynomial.map-map {T = N} (algebra_map F E) G (minpoly F y))
-              (Polynomial.Splits.map hx.1 G))
-
-pub mod IntermediateField where
-  pub restrict_scalars-Normal {ℓ κ μ} :
+  pub normalized_trace-IntermediateField-is_integral {ℓ κ} :
       {F : Type ℓ} ⦃cF : Coded F⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-      ⦃algKL : Algebra K L⦄ ⦃stF : IsScalarTower F K L⦄ {E : IntermediateField K L}
-      → Normal F (↥ (restrict_scalars F E)) ↔ Normal F (↥ E)
-  unfolding restrict_scalars SetLike.coe ◌∈ᵖ◌
-  restrict_scalars-Normal = Iff.rfl
+      ⦃algFK : Algebra F K⦄ ⦃czF : CharZero F⦄ ⦃intFK : IsIntegral F K⦄ (E : IntermediateField F K)
+      → IsIntegral F (↥ E)
+  normalized_trace-IntermediateField-is_integral {F} {K} E =
+      let instance iintFK = IsSeparable.of_integral F K in
+      let instance iintFK' = mathlib.FieldTheory.Separable.Algebra.IsSeparable.is_algebraic F K in
+      IsAlgebraic.is_integral
 
-pub mod AlgHom where
-  mod _ {ℓ κ μ ν} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {K₁ : Type κ} ⦃cK₁ : Coded K₁⦄
-      {K₂ : Type μ} ⦃cK₂ : Coded K₂⦄ ⦃fK₁ : Field K₁⦄ ⦃fK₂ : Field K₂⦄ ⦃algFK₁ : Algebra F K₁⦄
-      ⦃algFK₂ : Algebra F K₂⦄ (ϕ : K₁ →ₐ⟨ F ⟩ K₂) (E : Type ν) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ ⦃algEK₁ : Algebra E K₁⦄ ⦃algEK₂ : Algebra E K₂⦄
-      ⦃stF : IsScalarTower F E K₁⦄ ⦃stF' : IsScalarTower F E K₂⦄ where
-    -- Restrict algebra homomorphism to image of normal subfield
-    unfoldable pub restrict_normal_aux : ⦃h : Normal F E⦄
-        → ↥ (range (IsScalarTower.to_alg_hom F E K₁))
-          →ₐ⟨ F ⟩ ↥ (range (IsScalarTower.to_alg_hom F E K₂))
-    restrict_normal_aux ⦃h⦄ =
-        let R₁ = range (IsScalarTower.to_alg_hom F E K₁) in
-        let R₂ = range (IsScalarTower.to_alg_hom F E K₂) in
-        record {
-          to_ring_hom = record {
-            to_monoid_hom = record {
-              to_one_hom = record {
-                to_fun = λ x. (⟦ ϕ ⟧ x.0,
-                    unfold range DFunLike.coe IsScalarTower.to_alg_hom RingHom.range RingHom.range_s
-                        RingHomClass.to_ring_hom Set Set.image Set.range SetLike.coe Subalgebra.map
-                        Subring.copy Subsemiring.copy Subsemiring.map ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                      let g = IsScalarTower.to_alg_hom F E K₁ in
-                      let f = RingHomClass.to_ring_hom {α = K₁} {β = K₂} ϕ in
-                      let this : Subalgebra.map ϕ (range g)
-                          ≤ range (IsScalarTower.to_alg_hom F E K₂) =
-                        in_all₂ λ u v.
-                          obtain {P = λ y. y ∈ ⟦ (range g).to_subsemiring ⟧ × ⟦ f ⟧ y ≡ u} (dec v)
-                            λ y (l, hx). obtain (out_ex l) λ z hy.
-                              rw (← hx, ← out_eq hy)
-                                let s = ⟦ f ⟧ (⟦ g.to_ring_hom ⟧ z) in
-                                  minpoly-mem-range_of_degree-eq-one E s (
-                                    Polynomial.Splits.degree-eq-one_of_Irreducible
-                                      (Polynomial.Splits.of_dvd (Normal.splits h z)
-                                        (Polynomial.map-ne-zero (minpoly-ne-zero
-                                            (Normal.is_integral h z)))
-                                        (minpoly-dvd E s (
-                                          simp (Polynomial.aeval-map-algebra_map E ⦃stR = stF'⦄ _,
-                                            Polynomial.aeval-AlgHom_apply ϕ,
-                                            map-eq-zero ⦃flF = fun_like {A = K₁} ⦃algRB = algFK₂⦄⦄
-                                              _,
-                                            Polynomial.aeval-algebra_map-eq-zero_iff K₁ ⦃stR = stF⦄
-                                              _,
-                                            minpoly-aeval _))))
-                                      (minpoly-irreducible (IsIntegral.tower_top (
-                                          IsIntegral.map {A = F} ϕ (
-                                            IsIntegral.map ⦃algAC = algFK₁⦄ g
-                                              (Normal.is_integral h z)))))) in
-                      this ⬝ ⟦ ϕ ⟧ x.0 ⬝ in_ex x.0 (in_and (Subtype.mem x) in_refl));
-                map_one'' = in_eq (Subtype.ext (
-                      rw (Subalgebra.coe-one R₁, Subalgebra.coe-one R₂)
-                        (map-one {F = K₁ →ₐ⟨ F ⟩ K₂} ϕ)));
-              };
-              map_mul'' = λ x y. in_eq (Subtype.ext (
-                    rw (Subalgebra.coe-mul R₁ x y, Subalgebra.coe-mul R₂)
-                      (map-mul {F = K₁ →ₐ⟨ F ⟩ K₂} ϕ x.0 y.0)));
-            };
-            map_zero'' = in_eq (Subtype.ext (
-                  rw (Subalgebra.coe-zero R₁, Subalgebra.coe-zero R₂)
-                    (map-zero {F = K₁ →ₐ⟨ F ⟩ K₂} ϕ)));
-            map_add'' = λ x y. in_eq (Subtype.ext (
-                  rw (Subalgebra.coe-add R₁ x y, Subalgebra.coe-add R₂)
-                    (map-add {F = K₁ →ₐ⟨ F ⟩ K₂} ϕ x.0 y.0)));
-          };
-          commutes'' = unfold DFunLike.coe in in_all λ x. in_eq (Subtype.ext (commutes ϕ x));
-        }
-
-    -- Restrict algebra homomorphism to normal subfield.
-    unfoldable pub restrict_normal : ⦃norFE : Normal F E⦄ → E →ₐ⟨ F ⟩ E
-    restrict_normal =
-        comp
-          (comp
-            (AlgEquiv.to_alg_hom (AlgEquiv.symm (AlgEquiv.of_injective_field
-                (IsScalarTower.to_alg_hom F E K₂))))
-            restrict_normal_aux)
-          (AlgEquiv.to_alg_hom (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F E K₁)))
-
-    -- Restrict algebra homomorphism to normal subfield (`AlgEquiv` version)
-    unfoldable pub restrict_normal' : ⦃norFE : Normal F E⦄ → E ≃ₐ⟨ F ⟩ E
-    restrict_normal' =
-        AlgEquiv.of_bijective restrict_normal (Normal-Bijective F E E restrict_normal)
-
-    pub restrict_normal_commutes : ⦃norFE : Normal F E⦄ (x : E)
-        → ⟦ algebra_map E K₂ ⟧ (⟦ restrict_normal ⟧ x) ≡ ⟦ ϕ ⟧ (⟦ algebra_map E K₁ ⟧ x)
-    unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
-        AlgEquiv.symm AlgEquiv.to_alg_hom restrict_normal restrict_normal_aux cod_restrict comp
-        DFunLike.coe IsScalarTower.to_alg_hom RingEquiv.symm RingHomClass.to_ring_hom
-    restrict_normal_commutes x = Subtype.ext_iff.0 (
-        AlgEquiv.apply_symm_apply (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F E K₂)) (
-          ⟦ restrict_normal_aux ⟧
-            (⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F E K₁) ⟧ x)))
-
-  pub restrict_normal-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {F : Type ℓ₁} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {K₁ : Type ℓ₂} ⦃cK₁ : Coded K₁⦄ {K₂ : Type ℓ₃}
-      ⦃cK₂ : Coded K₂⦄ {K₃ : Type ℓ₄} ⦃cK₃ : Coded K₃⦄ ⦃fK₁ : Field K₁⦄ ⦃fK₂ : Field K₂⦄
-      ⦃fK₃ : Field K₃⦄ ⦃algFK₁ : Algebra F K₁⦄ ⦃algFK₂ : Algebra F K₂⦄ ⦃algFK₃ : Algebra F K₃⦄
-      (ϕ : K₁ →ₐ⟨ F ⟩ K₂) (ψ : K₂ →ₐ⟨ F ⟩ K₃) (E : Type ℓ₅) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ ⦃algEK₁ : Algebra E K₁⦄ ⦃algEK₂ : Algebra E K₂⦄ ⦃algEK₃ : Algebra E K₃⦄
-      ⦃stF : IsScalarTower F E K₁⦄ ⦃stF' : IsScalarTower F E K₂⦄ ⦃stF'' : IsScalarTower F E K₃⦄
-      ⦃norFE : Normal F E⦄
-      → comp (restrict_normal ψ E) (restrict_normal ϕ E) ≡ restrict_normal (comp ψ ϕ) E
-  unfolding comp DFunLike.coe RingHomClass.to_ring_hom
-  restrict_normal-comp {K₃} ϕ ψ E = ext λ _.
-      Injective.unfold (RingHom.injective (algebra_map E K₃)) _ _ (simp restrict_normal_commutes)
-
-pub mod AlgEquiv where
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {K₁ : Type κ} ⦃cK₁ : Coded K₁⦄ where
-    mod _ {μ ν} {K₂ : Type μ} ⦃cK₂ : Coded K₂⦄ ⦃fK₁ : Field K₁⦄ ⦃fK₂ : Field K₂⦄
-        ⦃algFK₁ : Algebra F K₁⦄ ⦃algFK₂ : Algebra F K₂⦄ (χ : K₁ ≃ₐ⟨ F ⟩ K₂) (E : Type ν)
-        ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ ⦃algEK₁ : Algebra E K₁⦄
-        ⦃algEK₂ : Algebra E K₂⦄ ⦃stF : IsScalarTower F E K₁⦄ ⦃stF' : IsScalarTower F E K₂⦄
-        ⦃norFE : Normal F E⦄ where
-      -- Restrict algebra isomorphism to a normal subfield
-      unfoldable pub restrict_normal : E ≃ₐ⟨ F ⟩ E
-      restrict_normal = AlgHom.restrict_normal' (to_alg_hom χ) E
-
-      pub restrict_normal_commutes :
-          (x : E) → ⟦ algebra_map E K₂ ⟧ (⟦ restrict_normal ⟧ x) ≡ ⟦ χ ⟧ (⟦ algebra_map E K₁ ⟧ x)
-      unfolding restrict_normal of_bijective symm to_alg_hom AlgHom.restrict_normal' DFunLike.coe
-          Equiv.of_bijective MulEquiv.symm RingEquiv.of_bijective RingEquiv.symm
-          RingHomClass.to_ring_hom
-      restrict_normal_commutes x = AlgHom.restrict_normal_commutes (to_alg_hom χ) E x
-
-    mod _ ⦃fK₁ : Field K₁⦄ ⦃algFK₁ : Algebra F K₁⦄ (L : IntermediateField F K₁)
-        ⦃norFK₁ : Normal F (↥ L)⦄ (σ : K₁ ≃ₐ⟨ F ⟩ K₁) where
-      pub restrict_normal_apply : (x : ↥ L) → (⟦ restrict_normal σ (↥ L) ⟧ x).0 ≡ ⟦ σ ⟧ x.0
-      unfolding DFunLike.coe IntermediateField.algebra_subtype_mem-cast
-          RingHom.cast_of_class_subsemiring Subsemiring.subtype
-      restrict_normal_apply x =
-          restrict_normal_commutes σ (↥ L) ⦃fE = IntermediateField.to_field L⦄ ⦃algFE = _⦄
-            ⦃algEK₁ = IntermediateField.algebra_subtype_mem L⦄
-            ⦃algEK₂ = IntermediateField.algebra_subtype_mem L⦄
-            ⦃stF = IntermediateField.is_scalar_tower_mid' L⦄
-            ⦃stF' = IntermediateField.is_scalar_tower_mid' L⦄ x
-
-      pub restrict_normal-eq-one_iff :
-          restrict_normal σ (↥ L) ≡ 𝟙 ↔ ((x : K₁) → x ∈ L → ⟦ σ ⟧ x ≡ x)
-      unfolding refl DFunLike.coe RingEquiv.refl
-      restrict_normal-eq-one_iff =
-          Iff.trans ext_iff
-            (λ h x hx. sym (restrict_normal_apply (x, hx)) ∙ ap (λ y. y.0) (h (x, hx)),
-              λ h y. Subtype.ext_iff.1 (restrict_normal_apply y ∙ h y.0 y.1))
-
-  pub restrict_normal_trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {F : Type ℓ₁} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {K₁ : Type ℓ₂} ⦃cK₁ : Coded K₁⦄ {K₂ : Type ℓ₃}
-      ⦃cK₂ : Coded K₂⦄ {K₃ : Type ℓ₄} ⦃cK₃ : Coded K₃⦄ ⦃fK₁ : Field K₁⦄ ⦃fK₂ : Field K₂⦄
-      ⦃fK₃ : Field K₃⦄ ⦃algFK₁ : Algebra F K₁⦄ ⦃algFK₂ : Algebra F K₂⦄ ⦃algFK₃ : Algebra F K₃⦄
-      (χ : K₁ ≃ₐ⟨ F ⟩ K₂) (ω : K₂ ≃ₐ⟨ F ⟩ K₃) (E : Type ℓ₅) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ ⦃algEK₁ : Algebra E K₁⦄ ⦃algEK₂ : Algebra E K₂⦄ ⦃algEK₃ : Algebra E K₃⦄
-      ⦃stF : IsScalarTower F E K₁⦄ ⦃stF' : IsScalarTower F E K₂⦄ ⦃stF'' : IsScalarTower F E K₃⦄
-      ⦃norFE : Normal F E⦄
-      → restrict_normal (trans χ ω) E ≡ trans (restrict_normal χ E) (restrict_normal ω E)
-  unfolding trans DFunLike.coe Equiv.trans Injectiveᵖ MulEquiv.trans RingEquiv.trans
-  restrict_normal_trans {K₃} χ ω E = ext λ a. out_eq (
-      RingHom.injective (algebra_map E K₃)
-      ⬝ _
-      ⬝ _
-      ⬝ in_eq (
-          restrict_normal_commutes (trans χ ω) E a
-          ∙ sym (
-              restrict_normal_commutes ω E _ ∙ ap (λ y. ⟦ ω ⟧ y) (restrict_normal_commutes χ E a))))
-
-  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {K₁ : Type κ} ⦃cK₁ : Coded K₁⦄
-      ⦃fK₁ : Field K₁⦄ ⦃algFK₁ : Algebra F K₁⦄ where
-    -- Restriction to a normal subfield as a group homomorphism
-    unfoldable pub restrict_normal_hom {μ} :
-        (E : Type μ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ ⦃algEK₁ : Algebra E K₁⦄
-        ⦃stF : IsScalarTower F E K₁⦄ ⦃norFE : Normal F E⦄
-        → (K₁ ≃ₐ⟨ F ⟩ K₁) →* (E ≃ₐ⟨ F ⟩ E)
-    unfolding AlgEquiv-aut
-    restrict_normal_hom E =
-        MonoidHom.mk' (λ χ. restrict_normal χ E) λ ω χ. in_eq (restrict_normal_trans χ ω E)
-
-    pub restrict_normal_hom_apply :
-        (L : IntermediateField F K₁) ⦃norFK₁ : Normal F (↥ L)⦄ (σ : K₁ ≃ₐ⟨ F ⟩ K₁) (x : ↥ L)
-        → (⟦ ⟦ restrict_normal_hom (↥ L) ⟧ σ ⟧ x).0 ≡ ⟦ σ ⟧ x.0
-    unfolding restrict_normal_hom DFunLike.coe IntermediateField.algebra_subtype_mem-cast
-        MonoidHom.mk' RingHom.cast_of_class_subsemiring Subsemiring.subtype
-    restrict_normal_hom_apply L σ x =
-        restrict_normal_commutes σ (↥ L) ⦃fE = _⦄ ⦃algFE = _⦄
-          ⦃algEK₁ = IntermediateField.algebra_subtype_mem L⦄
-          ⦃algEK₂ = IntermediateField.algebra_subtype_mem L⦄
-          ⦃stF = IntermediateField.is_scalar_tower_mid' L⦄
-          ⦃stF' = IntermediateField.is_scalar_tower_mid' L⦄ x
-
-pub mod Normal where
-  mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (K₁ : Type κ) ⦃cK₁ : Coded K₁⦄
-      ⦃fK₁ : Field K₁⦄ ⦃algFK₁ : Algebra F K₁⦄ (E : Type μ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ ⦃algEK₁ : Algebra E K₁⦄ ⦃stF : IsScalarTower F E K₁⦄
-      ⦃norFE : Normal F E⦄ where
-    -- If K₁/E/F is a tower of fields with E/F normal then `AlgHom.restrict_normal'` is an
-    -- equivalence.
-    unfoldable pub AlgHom-Equiv-aut : (E →ₐ⟨ F ⟩ K₁) ≃ (E ≃ₐ⟨ F ⟩ E)
-    unfolding AlgEquiv.of_bijective AlgEquiv.to_alg_hom AlgHom.restrict_normal' AlgHom.comp
-        DFunLike.coe Equiv.of_bijective IsScalarTower.to_alg_hom RingEquiv.of_bijective
-        RingHomClass.to_ring_hom
-    AlgHom-Equiv-aut =
-        Equiv.mk (λ σ. AlgHom.restrict_normal' σ E)
-          (λ σ. AlgHom.comp (IsScalarTower.to_alg_hom F E K₁) (AlgEquiv.to_alg_hom σ))
-          (in_all
-            λ _. in_eq (AlgHom.ext λ _. simp (AlgHom.restrict_normal_commutes, RingHom.id_apply)))
-          (in_all λ σ. in_eq (
-            AlgEquiv.ext λ a.
-              Injective.unfold (FaithfulSMul.algebra_map-Injective E K₁)
-                (⟦ AlgHom.restrict_normal
-                    (AlgHom.comp (IsScalarTower.to_alg_hom F E K₁) (AlgEquiv.to_alg_hom σ)) E ⟧
-                  a)
-                (⟦ σ ⟧ a) (rw AlgHom.restrict_normal_commutes)))
-
-    pub AlgHom-Equiv-aut_apply :
-        (σ : E →ₐ⟨ F ⟩ K₁) → ⟦ AlgHom-Equiv-aut ⟧ σ ≡ AlgHom.restrict_normal' σ E
-    unfolding AlgEquiv.of_bijective AlgHom.restrict_normal' DFunLike.coe AlgHom-Equiv-aut
-    AlgHom-Equiv-aut_apply σ = refl
-
-    pub AlgHom-Equiv-aut_symm_apply : (σ : E ≃ₐ⟨ F ⟩ E)
-        → ⟦ Equiv.symm AlgHom-Equiv-aut ⟧ σ
-          ≡ AlgHom.comp (IsScalarTower.to_alg_hom F E K₁) (AlgEquiv.to_alg_hom σ)
-    unfolding AlgHom.comp DFunLike.coe AlgHom-Equiv-aut
-    AlgHom-Equiv-aut_symm_apply σ = refl
-
-pub mod AlgEquiv where
-  -- The group homomorphism given by restricting an algebra isomorphism to itself
-  -- is the identity map.
-  pub restrict_normal_hom-id {ℓ κ} :
+  -- The normalized trace transfers via restriction to a subextension.
+  pub normalized_trace-IntermediateField {ℓ κ} :
       (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ ⦃norFK : Normal F K⦄
-      → restrict_normal_hom K ≡ MonoidHom.id (K ≃ₐ⟨ F ⟩ K)
-  unfolding restrict_normal_hom DFunLike.coe MonoidHom.mk' AlgEquiv-aut
-  restrict_normal_hom-id F K = MonoidHom.ext λ f. ext λ x.
-      Injective.unfold (RingHom.injective (algebra_map K K)) _ _ (restrict_normal_commutes f K x)
+      ⦃algFK : Algebra F K⦄ ⦃czF : CharZero F⦄ ⦃intFK : IsIntegral F K⦄ {E : IntermediateField F K}
+      (a : ↥ E)
+      → ⟦ normalized_trace F K ⟧ a.0
+        ≡ ⟦ normalized_trace F (↥ E) ⦃intFK = normalized_trace-IntermediateField-is_integral E⦄ ⟧ a
+  unfolding normalized_trace DFunLike.coe
+  normalized_trace-IntermediateField F K a = normalized_trace_aux-IntermediateField F K a
 
-pub mod IsScalarTower where
-  -- In a scalar tower K₃/K₂/K₁/F with `K₁` and `K₂` normal over `F`, the group homomorphism
-  -- which restricts algebra isomorphisms of `K₃` to `K₁` is equal to the composition of
-  -- the group homomorphism given by restricting an algebra isomorphism of `K₃` to `K₂` and
-  -- the group homomorphism given by restricting an algebra isomorphism of `K₂` to `K₁`.
-  pub AlgEquiv-restrict_normal_hom-comp {ℓ κ μ ν} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ (K₁ : Type κ) ⦃cK₁ : Coded K₁⦄ (K₂ : Type μ) ⦃cK₂ : Coded K₂⦄
-      (K₃ : Type ν) ⦃cK₃ : Coded K₃⦄ ⦃fF : Field F⦄ ⦃fK₁ : Field K₁⦄ ⦃fK₂ : Field K₂⦄
-      ⦃fK₃ : Field K₃⦄ ⦃algFK₁ : Algebra F K₁⦄ ⦃algFK₂ : Algebra F K₂⦄ ⦃algFK₃ : Algebra F K₃⦄
-      ⦃algK₁K₂ : Algebra K₁ K₂⦄ ⦃algK₁K₃ : Algebra K₁ K₃⦄ ⦃algK₂K₃ : Algebra K₂ K₃⦄
-      ⦃stF : IsScalarTower F K₁ K₃⦄ ⦃stF' : IsScalarTower F K₁ K₂⦄ ⦃stF'' : IsScalarTower F K₂ K₃⦄
-      ⦃stK₁ : IsScalarTower K₁ K₂ K₃⦄ ⦃norFK₁ : Normal F K₁⦄ ⦃norFK₂ : Normal F K₂⦄
-      → AlgEquiv.restrict_normal_hom {F = F} {K₁ = K₃} K₁
-        ≡ MonoidHom.comp (AlgEquiv.restrict_normal_hom K₁) (AlgEquiv.restrict_normal_hom K₂)
-  unfolding AlgEquiv.restrict_normal_hom DFunLike.coe MonoidHom.mk'
-  AlgEquiv-restrict_normal_hom-comp F K₁ K₂ K₃ = MonoidHom.ext λ f. AlgEquiv.ext λ x.
-      Injective.unfold (RingHom.injective (algebra_map K₁ K₃)) _ _ (
-        AlgEquiv.restrict_normal_commutes f K₁ x
-        ∙ ap ⟦ f ⟧ (algebra_map_apply K₁ K₂ K₃ x)
-        ∙ sym (AlgEquiv.restrict_normal_commutes f K₂ (⟦ algebra_map K₁ K₂ ⟧ x))
-        ∙ sym (
-            ap ⟦ algebra_map K₂ K₃ ⟧
-              (AlgEquiv.restrict_normal_commutes (AlgEquiv.restrict_normal f K₂) K₁ x))
-        ∙ sym (algebra_map_apply K₁ K₂ K₃ _))
+  mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ (K : Type μ) ⦃cK : Coded K⦄
+      ⦃fF : Field F⦄ ⦃fE : Field E⦄ ⦃fK : Field K⦄ ⦃algFE : Algebra F E⦄ ⦃algEK : Algebra E K⦄
+      ⦃algFK : Algebra F K⦄ ⦃stF : IsScalarTower F E K⦄ where
+    pub normalized_trace-algebra_map_apply :
+        ⦃intFE : IsIntegral F E⦄ ⦃intFK : IsIntegral F K⦄ ⦃czF : CharZero F⦄ (a : E)
+        → ⟦ normalized_trace F K ⟧ (⟦ algebra_map E K ⟧ a) ≡ ⟦ normalized_trace F E ⟧ a
+    unfolding DFunLike.coe IsScalarTower.to_alg_hom
+    normalized_trace-algebra_map_apply a =
+        normalized_trace-map F K (IsScalarTower.to_alg_hom F E K) a
 
-  pub AlgEquiv-restrict_normal_hom-comp_apply {ℓ κ μ ν} :
-      (K₁ : Type ℓ) ⦃cK₁ : Coded K₁⦄ (K₂ : Type κ) ⦃cK₂ : Coded K₂⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {K₃ : Type ν} ⦃cK₃ : Coded K₃⦄ ⦃fF : Field F⦄ ⦃fK₁ : Field K₁⦄ ⦃fK₂ : Field K₂⦄
-      ⦃fK₃ : Field K₃⦄ ⦃algFK₁ : Algebra F K₁⦄ ⦃algFK₂ : Algebra F K₂⦄ ⦃algFK₃ : Algebra F K₃⦄
-      ⦃algK₁K₂ : Algebra K₁ K₂⦄ ⦃algK₁K₃ : Algebra K₁ K₃⦄ ⦃algK₂K₃ : Algebra K₂ K₃⦄
-      ⦃stF : IsScalarTower F K₁ K₃⦄ ⦃stF' : IsScalarTower F K₁ K₂⦄ ⦃stF'' : IsScalarTower F K₂ K₃⦄
-      ⦃stK₁ : IsScalarTower K₁ K₂ K₃⦄ ⦃norFK₁ : Normal F K₁⦄ ⦃norFK₂ : Normal F K₂⦄
-      (f : K₃ ≃ₐ⟨ F ⟩ K₃)
-      → ⟦ AlgEquiv.restrict_normal_hom {F = F} {K₁ = K₃} K₁ ⟧ f
-        ≡ ⟦ AlgEquiv.restrict_normal_hom {F = F} {K₁ = K₂} K₁ ⟧
-            (⟦ AlgEquiv.restrict_normal_hom {F = F} {K₁ = K₃} K₂ ⟧ f)
-  AlgEquiv-restrict_normal_hom-comp_apply K₁ K₂ {F} {K₃} f =
-      ap (λ φ. ⟦ φ ⟧ f) (AlgEquiv-restrict_normal_hom-comp F K₁ K₂ K₃) ∙ MonoidHom.comp_apply _ _ f
+    pub normalized_trace-algebra_map :
+        ⦃intFE : IsIntegral F E⦄ ⦃intFK : IsIntegral F K⦄ ⦃czF : CharZero F⦄
+        → normalized_trace F K ∘ₗ LinearMap.restrict_scalars F (linear_map E K)
+          ≡ normalized_trace F E
+    unfolding linear_map DFunLike.coe LinearMap.restrict_scalars
+    normalized_trace-algebra_map = LinearMap.ext normalized_trace-algebra_map_apply
+
+    -- If all the coefficients of `minpoly E a` are in `F`, then the normalized trace of `a` from
+    -- `K` to `E` equals the normalized trace of `a` from `K` to `F`.
+    pub normalized_trace-algebra_map_of_lifts :
+        ⦃intFK : IsIntegral F K⦄ ⦃czF : CharZero F⦄ ⦃czE : CharZero E⦄ ⦃intEK : IsIntegral E K⦄
+        (a : K) (h : minpoly E a ∈ Polynomial.lifts (algebra_map F E))
+        → ⟦ algebra_map F E ⟧ (⟦ normalized_trace F K ⟧ a) ≡ ⟦ normalized_trace E K ⟧ a
+    normalized_trace-algebra_map_of_lifts a h = simp (normalized_trace-minpoly _, mul-neg {α = F} _,
+        map-neg {G = F} {H = E} {F = F →+* E}
+          ⦃amhF = DistribMulActionSemiHomClass-to_add_monoid_hom_class {φ = ⟦ RingHom.id ℚ≥0 ⟧}⦄ _,
+        map-mul, map-inv₀ {G₀ = F} {G₀' = E} {F = F →+* E} _,
+        map-nat_cast {R = F} {S = E} {F = F →+* E} _, normalized_trace-minpoly _,
+        ← minpoly-map-algebra_map (IsIntegral.is_integral {R = F} a) h, Polynomial.nat_degree-map,
+        Polynomial.next_coeff-map-eq, mul-neg {α = E} _)
+
+    normalized_trace_trans_apply_aux :
+        ⦃intFE : IsIntegral F E⦄ ⦃intFK : IsIntegral F K⦄ ⦃czF : CharZero F⦄
+        ⦃fdFE : FiniteDimensional F E⦄ ⦃intEK : IsIntegral E K⦄ ⦃czE : CharZero E⦄ (a : K)
+        → ⟦ normalized_trace F E ⟧ (⟦ normalized_trace E K ⟧ a) ≡ ⟦ normalized_trace F K ⟧ a
+    unfolding IntermediateField.restrict_scalars
+    normalized_trace_trans_apply_aux ⦃intFK⦄ a =
+        let instance fd1 =
+          IntermediateField.adjoin-finite_dimensional {K = E} (IsIntegral.is_integral a) in
+        let L = IntermediateField.adjoin E ｛ a ｝ˢ in
+        let g = IntermediateField.AdjoinSimple.gen E a in
+        let n = finrank E (↥ L) in
+        let m = finrank F E in
+        let t = ⟦ trace E (↥ L) ⟧ g in
+        let e1 : ⟦ normalized_trace E K ⟧ a ≡ (Nat.cast {R = E} n) ⁻¹ • t =
+          normalized_trace_def E K a in
+        let e2 : (Nat.cast {R = E} n) ⁻¹ • t ≡ (Nat.cast {R = F} n) ⁻¹ • t =
+          inv-nat_cast-smul-eq E F n t in
+        let s1 : ⟦ normalized_trace F E ⟧ (⟦ normalized_trace E K ⟧ a)
+            ≡ ⟦ normalized_trace F E ⟧ ((Nat.cast {R = F} n) ⁻¹ • t) =
+          ap (λ x. ⟦ normalized_trace F E ⟧ x) (e1 ∙ e2) in
+        let s2 : ⟦ normalized_trace F E ⟧ ((Nat.cast {R = F} n) ⁻¹ • t)
+            ≡ (Nat.cast {R = F} n) ⁻¹ • ⟦ normalized_trace F E ⟧ t =
+          LinearMap.map-smulₛₗ (normalized_trace F E) (Nat.cast {R = F} n ⁻¹) t
+          ∙ ap (λ z. z • ⟦ normalized_trace F E ⟧ t) (RingHom.id_apply (Nat.cast {R = F} n ⁻¹)) in
+        let s3 : ⟦ normalized_trace F E ⟧ t ≡ (Nat.cast {R = F} m) ⁻¹ • ⟦ trace F E ⟧ t =
+          normalized_trace-eq_of_FiniteDimensional_apply F t in
+        let s4 : ⟦ trace F E ⟧ t ≡ ⟦ trace F (↥ L) ⟧ g = trace-trace g in
+        let s5 : (Nat.cast {R = F} n) ⁻¹ • ((Nat.cast {R = F} m) ⁻¹ • ⟦ trace F (↥ L) ⟧ g)
+            ≡ (Nat.cast {R = F} (m * n)) ⁻¹ • ⟦ trace F (↥ L) ⟧ g =
+          sh n m (⟦ trace F (↥ L) ⟧ g) in
+        let s6 : m * n ≡ finrank F (↥ L) = Module.finrank-mul-finrank F E (↥ L) in
+        let s7 : (Nat.cast {R = F} (m * n)) ⁻¹ • ⟦ trace F (↥ L) ⟧ g
+            ≡ (Nat.cast {R = F} (finrank F (↥ L))) ⁻¹ • ⟦ trace F (↥ L) ⟧ g =
+          ap (λ k. (Nat.cast {R = F} k) ⁻¹ • ⟦ trace F (↥ L) ⟧ g) s6 in
+        let instance fd2 = fd2h in
+        let h2 =
+          normalized_trace-IntermediateField F K ah
+          ∙ normalized_trace-eq_of_FiniteDimensional_apply F ⦃intFK = _⦄ ah in
+        s1
+        ∙ s2
+        ∙ ap (λ x. (Nat.cast {R = F} n) ⁻¹ • x) (s3 ∙ ap (λ x. (Nat.cast {R = F} m) ⁻¹ • x) s4)
+        ∙ s5
+        ∙ s7
+        ∙ unfold IntermediateField.AdjoinSimple.gen IntermediateField.algebra'-cast in sym h2
+      where
+        sh : (n m : ℕ) (v : F)
+            → (Nat.cast {R = F} n) ⁻¹ • ((Nat.cast {R = F} m) ⁻¹ • v)
+              ≡ (Nat.cast {R = F} (m * n)) ⁻¹ • v
+        sh n m v =
+            let f : F → F = λ z. z ⁻¹ in
+            let w : F → F = λ z. z • v in
+            sym (smul_assoc (Nat.cast {R = F} n ⁻¹) (Nat.cast {R = F} m ⁻¹) v)
+            ∙ ap w (
+                smul-eq-mul (Nat.cast {R = F} n ⁻¹) (Nat.cast {R = F} m ⁻¹)
+                ∙ mul_comm (Nat.cast {R = F} n ⁻¹) (Nat.cast {R = F} m ⁻¹)
+                ∙ sym (mul-inv (Nat.cast {R = F} m) (Nat.cast {R = F} n))
+                ∙ ap f (sym (Nat.cast-mul m n)))
+
+        r0h : Module.Finite F (↥ IntermediateField.adjoin E ｛ a ｝ˢ)
+        r0h =
+            Module.Finite.trans E (↥ IntermediateField.adjoin E ｛ a ｝ˢ)
+              ⦃finAM = IntermediateField.adjoin-finite_dimensional {K = E}
+                (IsIntegral.is_integral a)⦄
+
+        fd2h :
+            FiniteDimensional F
+              (↥ (IntermediateField.restrict_scalars F (IntermediateField.adjoin E ｛ a ｝ˢ)))
+        fd2h = unfold IntermediateField.algebra'-cast SetLike.coe ◌∈ᵖ◌ in r0h
+
+        ah : ↥ IntermediateField.restrict_scalars F (IntermediateField.adjoin E ｛ a ｝ˢ)
+        ah = unfold SetLike.coe ◌∈ᵖ◌ in IntermediateField.AdjoinSimple.gen E a
+
+  mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ (K : Type μ) ⦃cK : Coded K⦄
+      ⦃fF : Field F⦄ ⦃fE : Field E⦄ ⦃fK : Field K⦄ ⦃algFE : Algebra F E⦄ ⦃algEK : Algebra E K⦄
+      ⦃algFK : Algebra F K⦄ ⦃stF : IsScalarTower F E K⦄ ⦃intFE : IsIntegral F E⦄
+      ⦃intFK : IsIntegral F K⦄ ⦃czF : CharZero F⦄ ⦃intEK : IsIntegral E K⦄ ⦃czE : CharZero E⦄ where
+    -- For a tower K / E / F of algebraic extensions, the normalized trace from `K` to `E` composed
+    -- with the normalized trace from `E` to `F` equals the normalized trace from `K` to `F`.
+    pub normalized_trace_trans_apply :
+        (a : K) → ⟦ normalized_trace F E ⟧ (⟦ normalized_trace E K ⟧ a) ≡ ⟦ normalized_trace F K ⟧ a
+    unfolding DFunLike.coe Subsemiring.subtype
+    normalized_trace_trans_apply a =
+        let E₀ = IntermediateField.adjoin F ⟦ Polynomial.coeffs (minpoly E a) ⟧ in
+        go E₀ ⦃fd = IntermediateField.FiniteDimensional-adjoin λ x _. IsIntegral.is_integral x⦄ (
+          (Polynomial.lifts_iff_coeffs-subset-range _).1
+            unfold ◌≤ᵖ◌ in
+              Set.Subset.fold λ x hx. Set.mem-range.1 (
+                ∣ (⟮ x ， SetLike.mem-coe.0
+                    (Set.Subset.unfold (IntermediateField.subset-adjoin F _) x hx) ⟯,
+                  unfold of_subsemiring-cast in refl) ∣₁))
+      where
+        go : (E₀ : IntermediateField F E) ⦃fd : FiniteDimensional F (↥ E₀)⦄
+            → minpoly E a ∈ Polynomial.lifts (algebra_map (↥ E₀) E)
+            → ⟦ normalized_trace F E ⟧ (⟦ normalized_trace E K ⟧ a) ≡ ⟦ normalized_trace F K ⟧ a
+        go E₀ hl =
+            let instance ii : IsIntegral F (↥ E₀) =
+              mathlib.RingTheory.IntegralClosure.Algebra.Basic.Algebra.IsIntegral.of_finite F
+                (↥ E₀) in
+            let instance i1 : IsIntegral (↥ E₀) E = IsIntegral.tower_top F in
+            let instance i2 : IsIntegral (↥ E₀) K = IsIntegral.trans E in
+            ap (λ x. ⟦ normalized_trace F E ⟧ x)
+              (sym (normalized_trace-algebra_map_of_lifts (↥ E₀) E K a hl))
+            ∙ normalized_trace-algebra_map_apply F (↥ E₀) E (⟦ normalized_trace (↥ E₀) K ⟧ a)
+            ∙ normalized_trace_trans_apply_aux F (↥ E₀) K a
+
+    pub normalized_trace_trans :
+        normalized_trace F E ∘ₗ LinearMap.restrict_scalars F (normalized_trace E K)
+        ≡ normalized_trace F K
+    unfolding DFunLike.coe LinearMap.restrict_scalars
+    normalized_trace_trans = LinearMap.ext normalized_trace_trans_apply
+
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fF : Field F⦄ ⦃fK : Field K⦄
+      ⦃algFK : Algebra F K⦄ ⦃czF : CharZero F⦄ ⦃intFK : IsIntegral F K⦄ where
+    pub normalized_trace-algebra_map_apply_eq_self :
+        (a : F) → ⟦ normalized_trace F K ⟧ (⟦ algebra_map F K ⟧ a) ≡ a
+    normalized_trace-algebra_map_apply_eq_self a =
+        simp (normalized_trace-algebra_map_apply, normalized_trace_self, LinearMap.id-coe)
+
+    -- The normalized trace map is a left inverse of the algebra map.
+    pub normalized_trace-algebra_map-eq-id : normalized_trace F K ∘ₗ linear_map F K ≡ LinearMap.id
+    unfolding linear_map DFunLike.coe
+    normalized_trace-algebra_map-eq-id = LinearMap.ext normalized_trace-algebra_map_apply_eq_self
+
+    -- The normalized trace commutes with (injective) maps.
+    pub normalized_trace-comp-AlgHom {μ} :
+        {E : Type μ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ ⦃intFE : IsIntegral F E⦄
+        (f : E →ₐ⟨ F ⟩ K)
+        → normalized_trace F K ∘ₗ LinearMap.of_class f ≡ normalized_trace F E
+    unfolding DFunLike.coe LinearMap.of_class
+    normalized_trace-comp-AlgHom f = LinearMap.ext (normalized_trace-map F K f)
+
+    pub normalized_trace-Surjective : Surjective ⟦ normalized_trace F K ⟧
+    normalized_trace-Surjective =
+        Surjective.fold
+          λ a. ∣ (⟦ algebra_map F K ⟧ a, normalized_trace-algebra_map_apply_eq_self a) ∣₁
+
+    -- The normalized trace map is non-trivial.
+    pub normalized_trace-ne-zero : normalized_trace F K ≢ 𝟘
+    unfolding DFunLike.coe
+    normalized_trace-ne-zero e =
+        obtain (Surjective.unfold normalized_trace-Surjective 𝟙)
+          λ a ha. one-ne-zero ⦃h = NeZero.char_zero_one⦄ (sym ha ∙ ap (λ g. ⟦ g ⟧ a) e)
 
 -- ── rulesets
-pub ruleset simps = (AlgHom.restrict_normal_commutes, Normal.AlgHom-Equiv-aut_apply,
-    AlgEquiv.restrict_normal_commutes, IntermediateField.restrict_scalars-Normal,
-    AlgEquiv.restrict_normal_hom-id, Normal.AlgHom-Equiv-aut_symm_apply)
+pub ruleset simps = (Algebra.normalized_trace_self, Algebra.normalized_trace-map,
+    Algebra.normalized_trace-comp-AlgHom, Algebra.normalized_trace-algebra_map_apply,
+    Algebra.normalized_trace-algebra_map, Algebra.normalized_trace_trans)

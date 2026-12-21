@@ -2,128 +2,160 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod LowerLeaf {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Rattle.mir.specs.Bodies use statement_of
+mod Relay {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Meaning use place_of, rvalue_of, ty_of
+from Rattle.o3_rules.specs.Lemmas.Open.Lending.Borrowing use forgets_memory
+from Rattle.o3_tracking.specs.Assigning use AreBeside
 use Rattle.to_mid.crate.needs {𝓁} as goal
-from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of
-from Rattle.to_mid.specs.Internal.Slots use fixed
-from Rattle.to_mid.specs.Lemmas.Control.Closing use
-    declines_leaf, names_none_unread, with_fewer_loans
-from Rattle.to_mid.specs.Lemmas.Control.Seeing use
-    carried_marked, fewer_kept, is_target_of, marked, passing_marked, sees_leaf, sees_usage
+from Rattle.to_mid.specs.Internal.Statements use loans_in
+from Rattle.to_mid.specs.Lemmas.Control.Relaying use
+    builds_pair, declines_pair, declines_triple, relays_pair, skips_one, wraps_triple
+from Rattle.to_mid.specs.Lemmas.Control.Relaying.Skipped use skips_fields
+from Rattle.to_mid.specs.Lemmas.Control.Structures use one_leaf
 from Rattle.to_mid.types use Declined
-from std.Path use ap, refl, ◌∙◌
+use RattleLanguage.Syntax as Mir
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl
 
-pub shared-spots-lower_leaf-returns-then-not-may_assign :
-    goal.shared-spots-lower_leaf-returns-then-not-may_assign-goal
-shared-spots-lower_leaf-returns-then-not-may_assign known = λ _. rw known.end-pass (
-    declines_leaf known.args.pass.old (statement_of known.args.statement) known.args.shared.now
-      Declined.Borrow)
+pub shared-spots-relay-assign-returns : goal.shared-spots-relay-assign-returns-goal
+shared-spots-relay-assign-returns known =
+    let same = rw known.in-None.is at known.take_wrapper.ensures.value in
+    elim known.match-take_store.branch [
+      | inl way ↦ λ _.
+          let (is_next, spotted) = rw way.in-Some-take_store.is at known.take_store.ensures.value in
+          rw (← same, is_next) (way.build.ensures.value (body_of known.args.rest.new) spotted)
+      | inr way ↦ λ covers.
+          rw (rw way.in-None-take_store.is at known.take_store.ensures.value, same)
+            (way.assign_alone.ensures.value (body_of known.args.rest.old) covers)
+    ]
 
-pub shared-spots-lower_leaf-returns-then-not-statement :
-    goal.shared-spots-lower_leaf-returns-then-not-statement-goal
-shared-spots-lower_leaf-returns-then-not-statement known = λ _.
+pub shared-spots-relay-assign-returns-in-Some : goal.shared-spots-relay-assign-returns-in-Some-goal
+shared-spots-relay-assign-returns-in-Some known = λ _.
+    rw known.end-rest
+      (known.wrap.ensures.value _ _ (rw known.in-Some.is at known.take_wrapper.ensures.value))
+
+pub shared-spots-relay-assign_alone-returns : goal.shared-spots-relay-assign_alone-returns-goal
+shared-spots-relay-assign_alone-returns known = elim known.after-match-rvalue.branch [
+  | inl way ↦ λ rest _.
+      let old = known.args.pass.old in
+      let own = way.in-Construct in
+      let test = way.if-is_bypassed-fits.is in
+      let parts = way.take_loans-lent.ensures.value in
+      let start = record old { loans = way.take_loans-lent.result } in
+      let (is_last, _, same, rejoined) = way.rejoin.ensures.value in
+      rw (is_last, parts.is_new, own.is)
+        (skips_one old (record old { loans = way.borrow-release.new }) way.borrow-take_loans.new
+          known.args.shared.now known.args.local _ _ known.requires.4 way.release.ensures.value
+          parts start start known.args.pass.new rest
+          (way.is_bypassed.ensures.value (grind_qf only test))
+          (refl, rw (same, way.replace-kept.ensures.value, way.deref.ensures.value) at rejoined)
+          (skips_fields start known.args.local own.field-1 (ty_of own.field-0) own.field-2
+            (rw (← way.len.ensures.value) (way.fits.ensures.value (grind_qf only test)))))
+  | inr way ↦ elim way.not-in-Construct.branch [
+    | inl way_2 ↦ λ rest covers.
+        one_leaf known.args.pass.old known.args.pass.new known.args.shared.now known.args.shared.now
+          (Mir.assign known.args.local (rvalue_of known.args.rvalue))
+          (way.lower_closed.ensures.value covers) rest
+    | inr way_2 ↦ λ rest covers.
+        one_leaf known.args.pass.old known.args.pass.new known.args.shared.now known.args.shared.now
+          (Mir.assign known.args.local (rvalue_of known.args.rvalue))
+          (way.lower_closed.ensures.value covers) rest
+  ]
+]
+
+pub shared-spots-relay-build-returns-then-not-rvalue-place :
+    goal.shared-spots-relay-build-returns-then-not-rvalue-place-goal
+shared-spots-relay-build-returns-then-not-rvalue-place known = λ later _.
     let old = known.args.pass.old in
-    let spared = known.borrow-spare.new in
-    let shared = known.args.shared.now in
-    let statement = statement_of known.args.statement in
     let parts = known.take_loans-lent.ensures.value in
-    let (is_new, among, _) = known.spare.ensures.value in
-    rw (known.end-pass, is_new, parts.is_new)
-      (with_fewer_loans old statement spared _ shared shared (fewer_kept among parts.are_kept).0
-        (declines_leaf (record old { loans = spared.loans }) statement shared known.fault.result))
+    rw (known.end-pass, parts.is_new)
+      (declines_pair old (record old { loans = known.borrow-release.new })
+        known.borrow-take_loans.new known.args.shared.now known.args.local
+        (rvalue_of known.args.rvalue) _ known.requires.5 known.release.ensures.value parts
+        (place_of known.args.place) later Declined.Borrow)
 
-pub shared-spots-lower_leaf-returns-then-is_written :
-    goal.shared-spots-lower_leaf-returns-then-is_written-goal
-shared-spots-lower_leaf-returns-then-is_written known = λ _.
+pub shared-spots-relay-build-returns-in-Some : goal.shared-spots-relay-build-returns-in-Some-goal
+shared-spots-relay-build-returns-in-Some known = λ later spotted.
     let old = known.args.pass.old in
-    let spared = known.borrow-spare.new in
-    let shared = known.args.shared.now in
-    let statement = statement_of known.args.statement in
     let parts = known.take_loans-lent.ensures.value in
-    let (is_new, among, _) = known.spare.ensures.value in
-    rw (known.end-pass, is_new, parts.is_new)
-      (with_fewer_loans old statement spared _ shared shared (fewer_kept among parts.are_kept).0
-        (declines_leaf (record old { loans = spared.loans }) statement shared Declined.Borrow))
-
-pub shared-spots-lower_leaf-returns-in-Some-2 : goal.shared-spots-lower_leaf-returns-in-Some-2-goal
-shared-spots-lower_leaf-returns-in-Some-2 known = λ _.
-    known.pass_on.ensures.value (statement_of known.args.statement) known.args.shared.now
-      (rw known.in-Some-taker.is at known.taker.ensures.value) known.requires.3
-
-pub shared-spots-lower_leaf-returns-in-Some-3 : goal.shared-spots-lower_leaf-returns-in-Some-3-goal
-shared-spots-lower_leaf-returns-in-Some-3 known = λ covers.
-    let old = known.args.pass.old in
-    let taken = known.borrow-take_loans.new in
-    let spared = known.borrow-spare.new in
-    let shared = known.args.shared.now in
-    let target = known.target_of-target in
-    let may = known.may_assign.ensures.value known.if-not-may_assign.is in
-    let (apart, clear) = known.keep_apart.ensures.value in
-    let marks = loans_of known.borrow-keep_apart.new in
-    let parts = known.take_loans-lent.ensures.value in
-    let (is_spared, among, spares) = known.spare.ensures.value in
-    let is_new = is_spared ∙ ap (λ at. record at { loans = spared.loans }) parts.is_new in
-    let (is_it, is_usage, kind, finds) = rw known.in-Some-usage.is at known.usage.ensures.value in
-    let (is_last, own, lends, rejoined) = known.rejoin.ensures.value in
-    rw (is_last, is_it)
-      (sees_usage old spared (record old { loans = known.borrow-replace.new }) _ known.args.pass.new
-        shared known.in-Some-usage.field-0 target.result own _ _ known.requires.3 may.0
-        (fewer_kept among parts.are_kept)
-        (rw is_it at (
-          is_target_of (record old { loans = taken.loans }) spared _ own target.result
-            target.ensures.found target.ensures.missing (rw parts.is_new at spares)
-            (rw known.replace-kept.ensures.value at lends)))
-        (marked (fixed old) marks) (λ loan listed. parts.are_lent.0 loan (apart loan listed),
-          carried_marked (fixed old) _ marks marks parts.are_lent.1 apart λ _ listed. listed)
-        (passing_marked old spared target.result marks
-          (λ loan listed. parts.are_plain loan (among loan listed)) (rw is_new at clear))
-        (rw known.deref.ensures.value at rejoined) (rw is_new at is_usage) (rw is_new at finds)
-        (rw is_it at (
-          names_none_unread old shared known.args.statement kind (covers.if_direct known.requires.3)
-            (omega only known.requires)))
-        (rw is_it at may.1)
-        (rw (known.replace-kept.ensures.unnamed-2, known.new.ensures.value) refl)
-        (rw is_new at known.lower.ensures.value))
-
-pub shared-spots-lower_leaf-returns : goal.shared-spots-lower_leaf-returns-goal
-shared-spots-lower_leaf-returns known = λ covers.
-    let old = known.args.pass.old in
-    let taken = known.borrow-take_loans.new in
-    let spared = known.borrow-spare.new in
-    let shared = known.args.shared.now in
-    let statement = statement_of known.args.statement in
-    let target = known.target_of-target in
-    let may = known.may_assign.ensures.value known.if-not-may_assign.is in
-    let (apart, clear) = known.keep_apart.ensures.value in
-    let marks = loans_of known.borrow-keep_apart.new in
-    let parts = known.take_loans-lent.ensures.value in
-    let (is_spared, among, spares) = known.spare.ensures.value in
-    let is_new = is_spared ∙ ap (λ at. record at { loans = spared.loans }) parts.is_new in
-    let (fewer, quiet) = known.keep_if_quiet.ensures.value in
-    let lent = loans_of known.borrow-keep_if_quiet.new in
-    let closed = rw known.if-not-statement.is at known.statement.ensures in
-    let (is_last, own, lends, rejoined) = known.rejoin-2.ensures.value in
+    let (is_last, _, same, rejoined) = known.rejoin.ensures.value in
     rw is_last (
-      sees_leaf old spared (record old { loans = known.borrow-replace-2.new })
-        known.borrow-lower_leaf-2.new known.args.pass.new shared statement target.result own lent
-        lent known.requires.3 may.0 (fewer_kept among parts.are_kept)
-        (is_target_of (record old { loans = taken.loans }) spared statement own target.result
-          target.ensures.found target.ensures.missing (rw parts.is_new at spares)
-          (rw known.replace-kept-2.ensures.value at lends))
-        (marked (fixed old) marks)
-        (λ loan listed. parts.are_lent.0 loan (apart loan (fewer loan listed)),
-          carried_marked (fixed old) _ lent marks parts.are_lent.1
-            (λ loan listed. apart loan (fewer loan listed)) fewer)
-        (passing_marked old spared target.result marks
-          (λ loan listed. parts.are_plain loan (among loan listed)) (rw is_new at clear))
-        (rw known.deref-3.ensures.value at rejoined)
-        (rw is_new at (closed.value.finds refl known.requires.3))
-        (names_none_unread old shared known.args.statement (closed.kind refl)
-          (covers.if_direct known.requires.3) (omega only known.requires))
-        (rw is_new at (known.is_written.ensures.value known.if-is_written.is))
-        (rw (known.replace-kept-2.ensures.unnamed-2, known.copy.ensures.value,
+      builds_pair old (record old { loans = known.borrow-release.new }) known.borrow-take_loans.new
+        known.args.shared.now known.args.local (rvalue_of known.args.rvalue) _ known.requires.5
+        known.release.ensures.value parts (place_of known.args.place) later
+        (record old { loans = known.borrow-replace.new }) _ known.args.pass.new _ spotted
+        (rw (same, known.replace-kept.ensures.value, known.deref.ensures.value) at rejoined)
+        known.in-Some.field-0
+        (rw (loans_in, known.replace-kept.ensures.unnamed-2, known.new.ensures.value) refl)
+        (rw (parts.is_new, known.in-Some.is) at known.built.ensures.value)
+        (rw parts.is_new at known.build.ensures.value))
+
+pub shared-spots-relay-build-returns : goal.shared-spots-relay-build-returns-goal
+shared-spots-relay-build-returns known = λ later spotted.
+    let old = known.args.pass.old in
+    let direct = known.requires.5 in
+    let test = known.if-not-rvalue-place.is in
+    let parts = known.take_loans-lent.ensures.value in
+    let (is_last, _, same, rejoined) = known.rejoin-2.ensures.value in
+    rw is_last (
+      relays_pair old (record old { loans = known.borrow-release.new }) known.borrow-take_loans.new
+        known.args.shared.now known.args.local (rvalue_of known.args.rvalue) _ direct
+        known.release.ensures.value parts (place_of known.args.place) later
+        (record old { loans = known.borrow-replace-2.new }) known.borrow-build_at.new
+        known.args.pass.new _ spotted
+        (rw (same, known.replace-kept-2.ensures.value, known.deref-3.ensures.value) at rejoined)
+        (rw (loans_in, known.replace-kept-2.ensures.unnamed-2, known.copy.ensures.value,
               known.deref-2.ensures.value)
             refl,
-          refl, quiet)
-        (rw is_new at known.lower_leaf-2.ensures.value))
+          known.forget.ensures.value.are_among, forgets_memory known.forget.ensures.value)
+        (λ is_gone gone.
+          (known.rvalue.ensures.value.finds (grind_qf only test) direct is_gone
+              (rw parts.is_new gone),
+            known.place.ensures.value.finds (grind_qf only test) direct is_gone
+              (rw parts.is_new gone)))
+        (rw parts.is_new at known.build_at.ensures.value))
+
+pub shared-spots-relay-wrap-returns : goal.shared-spots-relay-wrap-returns-goal
+shared-spots-relay-wrap-returns known = λ _ later (is_rest, spotted, is_unowned).
+    let old = known.args.pass.old in
+    let around = known.args.around in
+    let direct = known.requires.6 in
+    let released = record old { loans = known.borrow-release-2.new } in
+    let beside : AreBeside (loans_in old) (loans_in released) known.args.local = λ loan listed.
+      known.release.ensures.value loan (known.release-2.ensures.value loan listed).0 in
+    let parts = known.take_loans-lent.ensures.value in
+    elim known.after-match-rvalue.branch [
+      | inl way ↦
+          let test = way.if-is_closed.is in
+          let (is_last, _, same, rejoined) = way.rejoin.ensures.value in
+          rw (is_rest, is_last)
+            (wraps_triple old released known.borrow-take_loans.new known.args.shared.now
+              known.args.local (rvalue_of known.args.rvalue) _ direct beside parts around.local
+              (ty_of around.ty) around.variant (place_of around.place) later
+              (record old { loans = way.borrow-replace.new }) way.borrow-wrap_at.new
+              known.args.pass.new _ (spotted, is_unowned)
+              (λ loan listed. (known.release-2.ensures.value loan listed).1)
+              (rw (same, way.replace-kept.ensures.value, way.deref-then-is_closed.ensures.value) at
+                rejoined)
+              (rw (loans_in, way.replace-kept.ensures.unnamed-2, way.copy.ensures.value,
+                    way.deref.ensures.value)
+                  refl,
+                way.forget.ensures.value.are_among, forgets_memory way.forget.ensures.value)
+              (λ is_gone gone.
+                (known.rvalue.ensures.value.finds (grind_qf only (test, known.is_closed)) direct
+                    is_gone (rw parts.is_new gone),
+                  known.place.ensures.value.finds (grind_qf only (test, known.is_closed)) direct
+                    is_gone (rw parts.is_new gone)))
+              (rw way.in-Construct.is (
+                rw parts.is_new at
+                  (way.wrap_at.ensures.value (ty_of way.in-Construct.field-0) (ty_of around.ty)))))
+      | inr way ↦
+          rw (is_rest, way.end-pass, parts.is_new)
+            (declines_triple old released known.borrow-take_loans.new known.args.shared.now
+              known.args.local (rvalue_of known.args.rvalue) _ direct beside parts around.local
+              (ty_of around.ty) around.variant (place_of around.place) later Declined.Borrow)
+    ]

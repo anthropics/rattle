@@ -1,52 +1,33 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use ◌≡◌, rev
-from cubical.Cubical.Foundations.Prelude use IsSet, ◌∙◌
-from cubical.Cubical.Foundations.Function use Constant2, uncurry
-from cubical.Cubical.Foundations.HLevels use IsOfHLevel-Σ
+from cubical.Cubical.Core.Everything use ◌≡◌
+from cubical.Cubical.Foundations.Prelude use IsSet, refl
+from cubical.Cubical.Foundations.Function use Constant2, Constant2-IsProp
+from cubical.Cubical.Foundations.Equiv.Base use Fiber
 from cubical.Cubical.Data.Sigma.Properties use Σ≡Prop
-from cubical.Agda.Builtin.Nat use suc, zero
 from cubical.Cubical.Hits.PropositionalTruncation.Base use ∥◌∥₁
 
--- see SetElim.fib: the generated eqv is Agda's verbatim except for Σ≡Prop's {u = …} argument, where
--- Agda had inlined its own value of fib g' — the pair with refl as second component, which is no longer
--- fib g''s second component here (nor well-typed: its refl needs the lost computation rule). It is
--- replaced by fib g' itself, which is what eqv's type states; the path argument only ever concerned the
--- first components.
-abbrev pub eqv {ℓ ℓ₁} :
+-- Agda's fib (g , kg) = (rec→Set g kg , refl): the refl needs mkKmap (rec→Set g kg) — that is
+-- (rec→Set g kg ∘ ∣_∣₁ , kcomp (rec→Set g kg)) — to be (g , kg) by definition, and its second half,
+-- rec→Set g kg (squash₁ ∣ x ∣₁ ∣ y ∣₁ i) = kg x y i, is a computation rule only Agda's recursive-recursive
+-- rec→Set/helper pair has (see SetElim.rec→Set: antt's ∥ ∥₁-eliminator takes the squash₁ case with the
+-- two recursive results opaque, so whatever a single elim returns on squash₁ ∣ x ∣₁ ∣ y ∣₁ is built from
+-- those results by path algebra and cannot be kg x y on the nose). The first half still holds by
+-- definition, and Constant2 g is a proposition because B is a set, so the path is Σ≡Prop over refl.
+-- eqv needs one matching touch (see SetElim.eqv: Agda had inlined the old fib value into it);
+-- trunc→Set≃ then goes through unchanged.
+abbrev pub fib {ℓ ℓ₁} :
     {B : Type ℓ}
     → (Bset : IsSet {ℓ} B) → {A : Type ℓ₁}
     → (g' : (x : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x)
-    → (fi : (x : ∥◌∥₁ {ℓ₁} A → B) × ◌≡◌ {ℓ ⊔ ℓ₁}
-          {A = (x' : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x'}
-          (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} x)
-          g')
-    → ◌≡◌ {ℓ ⊔ ℓ₁}
-        {A = (x : ∥◌∥₁ {ℓ₁} A → B) × ◌≡◌ {ℓ ⊔ ℓ₁}
-            {A = (x' : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x'}
-            (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} x)
-            g'}
-        (fib {ℓ, ℓ₁} {B = B} Bset {A = A} g')
-        fi
-eqv {B = B} Bset {A = A} g' (f', p) =
-    Σ≡Prop {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = ∥◌∥₁ {ℓ₁} A → B}
-      {B = λ a.
-        ◌≡◌ {ℓ ⊔ ℓ₁} {A = (x : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x}
-          (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} a) g'}
-      (λ f''.
-        IsOfHLevel-Σ {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} (Constant2 {ℓ₁, ℓ} {A = A} {B = B})
-          (suc (suc zero)) (Fset {ℓ, ℓ₁} B Bset A) (Kset {ℓ, ℓ₁} {B = B} Bset {A = A})
-          (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} f'') g')
-      {u = fib {ℓ, ℓ₁} {B = B} Bset {A = A} g'} {v = (f', p)}
-      (◌∙◌ {ℓ ⊔ ℓ₁} {A = ∥◌∥₁ {ℓ₁} A → B}
-        {x = uncurry {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} {B = Constant2 {ℓ₁, ℓ} {A = A} {B = B}}
-          {C = λ a x. ∥◌∥₁ {ℓ₁} A → B} (rec→Set {ℓ, ℓ₁} {B = B} Bset {A = A}) g'}
-        {y = uncurry {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} {B = Constant2 {ℓ₁, ℓ} {A = A} {B = B}}
-          {C = λ a x. ∥◌∥₁ {ℓ₁} A → B} (rec→Set {ℓ, ℓ₁} {B = B} Bset {A = A})
-          (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} f')}
-        {z = f'}
-        (λ i.
-          uncurry {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} {B = Constant2 {ℓ₁, ℓ} {A = A} {B = B}}
-            {C = λ a x. ∥◌∥₁ {ℓ₁} A → B} (rec→Set {ℓ, ℓ₁} {B = B} Bset {A = A})
-            (rev {A = (x : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x} (λ k. p k) i))
-        (set_rec_lemma {ℓ, ℓ₁} {B = B} Bset {A = A} f'))
+    → Fiber {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = ∥◌∥₁ {ℓ₁} A → B}
+        {B = (x : A → B) × Constant2 {ℓ₁, ℓ} {A = A} {B = B} x}
+        (mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A})
+        g'
+fib {B = B} Bset {A = A} (g', kg) = (
+  rec→Set {ℓ, ℓ₁} {B = B} Bset {A = A} g' kg,
+  Σ≡Prop {ℓ ⊔ ℓ₁, ℓ ⊔ ℓ₁} {A = A → B} {B = λ x. Constant2 {ℓ₁, ℓ} {A = A} {B = B} x}
+      (λ x. Constant2-IsProp {ℓ₁, ℓ} {A = A} {B = B} Bset x)
+      {u = mk_kmap {ℓ, ℓ₁} {B = B} Bset {A = A} (rec→Set {ℓ, ℓ₁} {B = B} Bset {A = A} g' kg)}
+      {v = (g', kg)} (refl {ℓ ⊔ ℓ₁} {A = A → B} {x = g'}),
+)

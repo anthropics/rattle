@@ -1,12 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The check of a written clause RUNS the compiler's part of the left-hand side before it compares (matches §13;
--- oracle.rs `state`). `vh`'s
--- match is made by index equations, so the compiled function computes through definitions of the compiler's own before it
--- comes to `slow twenty`. Run first, the left-hand side is `slow twenty` too, and the two sides meet without either being run.
--- Compared as it stood, the function was refused at the step limit. (The model of functions that went
--- from 0.2 M steps to no verdict at 1,000 M.)
+-- The check of a written clause runs the left-hand side only through the compiler's own definitions, never a `where`-bound
+-- function (oracle.rs `state`). Both sides name the one lifted `go`, so
+-- conversion compares its arguments and need not run `slow twenty`. Running the left-hand side until it met the body's head, which it never does here, would be refused at the step limit.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -40,9 +37,9 @@ twenty = plus four (plus four (plus four (plus four four)))
 abbrev slow : ℕ → Bool
 slow k = drain (pow k)
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-abbrev vh : {n : ℕ} → Vec Bool (suc n) → Bool
-vh (cons x xs) = slow twenty
+abbrev v : Bool → ℕ → Bool
+v true k = go k
+  where
+  go : ℕ → Bool
+  go j = slow twenty
+v false k = false

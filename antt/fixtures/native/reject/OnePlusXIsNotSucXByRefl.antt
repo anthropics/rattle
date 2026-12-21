@@ -1,8 +1,9 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [Scope] two
+-- message: It holds the literal `2`, and a pattern cannot match a literal
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The twin of XPlusOneIsNotSucXByRefl: `+`'s clauses recurse on the first argument, and they do not run either.
-from Prim.Native.Nat use ℕ, suc, ◌+◌
+-- A closed numeral of the `nat` extension computes to a literal, and a `pattern abbrev` has to compute to constructors.
+from Prim.Native.Nat use ℕ, zero, suc
 
-abbrev claim : (x : ℕ) → Id ℕ (1 + x) (suc x)
-claim x = refl
+pattern abbrev two : ℕ
+two = suc (suc zero)

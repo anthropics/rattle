@@ -1,45 +1,135 @@
-===============================================================================
+// Modified by Anthropic, 2026-12-14
+// See NOTICE for its origin and license.
 
-Copyright (c) 2016 Alex Crichton
-Copyright (c) 2017 The Tokio Authors
+//! Stages that take turns on one thread, and a search tree for what comes out.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
+mod tree;
 
-	http://www.apache.org/licenses/LICENSE-2.0
+pub use collections::{List, Output, Random, mix};
+use core::cell::UnsafeCell;
+use core::future::Future;
+use core::task::{Context, Poll, Waker};
+pub use tree::Tree;
 
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
+/// Is pending once.
+#[derive(Drop)]
+pub struct Yield(bool);
 
-===============================================================================
+impl Future for Yield {
+    type Output = ();
 
-Copyright (c) 2016 Alex Crichton
-Copyright (c) 2017 The Tokio Authors
+    fn poll(&pin mut self, _context: &mut Context<'_>) -> Poll<()> {
+        if self.0 {
+            return Poll::Ready(());
+        }
+        self.0 = true;
+        Poll::Pending
+    }
 
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
+    fn finish(pin self) {}
+}
 
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
+#[derive(Drop)]
+struct Ring<T> {
+    slots: List<Option<T>>,
+    first: usize,
+    len: usize,
+    is_closed: bool,
+}
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
+/// Holds four items. Its two ends are on one thread.
+#[derive(Drop)]
+pub struct Pipe<T>(UnsafeCell<Ring<T>>);
+
+impl<T: Copy> Pipe<T> {
+    pub fn new() -> Pipe<T> {
+        Pipe(UnsafeCell::new(Ring { slots: List::filled(None, 4), first: 0, len: 0, is_closed: false }))
+    }
+
+    fn try_send(&self, item: T) -> bool {
+        let ring = unsafe { &mut *self.0.get() };
+        if ring.len == 4 {
+            return false;
+        }
+        ring.slots.set((ring.first + ring.len) % 4, Some(item));
+        ring.len += 1;
+        true
+    }
+
+    fn try_receive(&self) -> Poll<Option<T>> {
+        let ring = unsafe { &mut *self.0.get() };
+        if ring.len == 0 {
+            return if ring.is_closed { Poll::Ready(None) } else { Poll::Pending };
+        }
+        let item = ring.slots.get(ring.first);
+        ring.first = (ring.first + 1) % 4;
+        ring.len -= 1;
+        Poll::Ready(item)
+    }
+
+    pub fn close(&self) {
+        unsafe { (*self.0.get()).is_closed = true };
+    }
+}
+
+pub async fn send<T: Copy>(pipe: &Pipe<T>, item: T) {
+    while !pipe.try_send(item) {
+        Yield(false).await;
+    }
+}
+
+pub async fn receive<T: Copy>(pipe: &Pipe<T>) -> Option<T> {
+    loop {
+        if let Poll::Ready(item) = pipe.try_receive() {
+            return item;
+        }
+        Yield(false).await;
+    }
+}
+
+/// Passes on what `step` makes of each item, and counts the items that it drops.
+pub async fn stage<A: Copy, B: Copy>(from: &Pipe<A>, to: &Pipe<B>, step: fn(A) -> Option<B>) -> u64 {
+    let mut dropped = 0;
+    while let Some(item) = receive(from).await {
+        match step(item) {
+            Some(made) => send(to, made).await,
+            None => dropped += 1,
+        }
+    }
+    to.close();
+    dropped
+}
+
+/// Polls the three in turn until all are ready, and gives their sum and the number of rounds.
+pub fn run_three<A, B, C>(mut first: A, mut second: B, mut third: C) -> (u64, u64)
+where
+    A: Future<Output = u64> + Drop,
+    B: Future<Output = u64> + Drop,
+    C: Future<Output = u64> + Drop,
+{
+    let mut context = Context::from_waker(Waker::noop());
+    let mut is_done = [false; 3];
+    let (mut sum, mut rounds) = (0, 0);
+    while !(is_done[0] && is_done[1] && is_done[2]) {
+        rounds += 1;
+        if !is_done[0] {
+            if let Poll::Ready(value) = A::poll(&pin mut first, &mut context) {
+                is_done[0] = true;
+                sum += value;
+            }
+        }
+        if !is_done[1] {
+            if let Poll::Ready(value) = B::poll(&pin mut second, &mut context) {
+                is_done[1] = true;
+                sum += value;
+            }
+        }
+        if !is_done[2] {
+            if let Poll::Ready(value) = C::poll(&pin mut third, &mut context) {
+                is_done[2] = true;
+                sum += value;
+            }
+        }
+    }
+    (sum, rounds)
+}

@@ -1,13 +1,39 @@
-error: a value that is passed to or from C here has a field whose layout C doesn't know
-  --> transparent.rt:19:1
-   |
-19 | extern "C" fn own(_: Own) {}
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a value that is passed to or from C here has a field whose layout C doesn't know
-  --> transparent.rt:21:1
-   |
-21 | extern "C" fn hidden(_: Hidden) {}
-   | ^
+unsafe extern "C" {
+    fn risky();
+}
 
-found 2 errors
+#[rust_path = "a"]
+extern "Rust" {
+    type Linear;
+    type Unique;
+    type Local: Drop;
+
+    fn name(of: &Local) -> &str;
+}
+
+impl Copy for Unique {}
+
+fn unmarked() {
+    risky();
+}
+
+fn leaks(_value: Linear) {}
+
+fn opens(local: Local) {
+    let Local { value } = local;
+}
+
+fn needs_send<T: Send>(value: T) -> T {
+    value
+}
+
+fn sends(local: Local) -> Local {
+    needs_send(local)
+}
+
+fn dangles(local: Local) -> &'static str {
+    name(&local)
+}

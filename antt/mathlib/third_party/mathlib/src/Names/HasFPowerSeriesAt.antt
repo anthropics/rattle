@@ -1,29 +1,27 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasFPowerSeriesAt`.
+-- What the library has under `HasFPowerSeriesOnBall`.
 
-pub from mathlib.Analysis.Analytic.Basic use HasFPowerSeriesAt
-pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesAt use
-    Eventually-HasSum, Eventually-HasSum-sub, Eventually-eq-zero,
-    IsBigO-image-sub-norm-mul-norm-sub, IsBigO-sub-partial_sum-pow, Tendsto-partial_sum,
-    analytic_at, coeff-zero, comp-sub, congr, continuous_at, eventually, fold,
-    has_fpower_series_within_at, iff, iff', radius-pos, «unfold»
-pub from mathlib.Analysis.Analytic.Composition.HasFPowerSeriesAt use comp
-pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesAt use
-    add, comp_continuous_linear_map, const, const-smul, neg, pi, pi_iff, prod, restrict_scalars, sub
-pub from mathlib.Analysis.Analytic.Inverse.HasFPowerSeriesAt use
-    Eventually-HasSum_of_comp, Tendsto-partial_sum-prod_of_comp
-pub from mathlib.Analysis.Analytic.IsolatedZeros.HasFPowerSeriesAt use
-    eq-pow-order-mul-iterate-dslope, has_fpower_series-dslope-fslope,
-    has_fpower_series-iterate-dslope-fslope, iterate-dslope-fslope-ne-zero, locally_ne-zero,
-    locally_zero_iff
-pub from mathlib.Analysis.Analytic.Uniqueness.HasFPowerSeriesAt use
-    apply_eq-zero, eq-FormalMultilinearSeries, eq-FormalMultilinearSeries_of_Eventually, eq-zero,
-    eq-zero_of_eventually
-pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesAt use
-    Eventually-DifferentiableAt, deriv, differentiable_at, fderiv-eq, has_deriv_at, has_fderiv_at,
-    has_strict_deriv_at, has_strict_fderiv_at
-pub from mathlib.Analysis.SpecialFunctions.Complex.Analytic.HasFPowerSeriesAt use
-    clog-one, clog-one-add, log-one, log-one-add
-pub from mathlib.Probability.Moments.MgfAnalytic.HasFPowerSeriesAt use mgf
+pub from mathlib.Analysis.Analytic.Basic use HasFPowerSeriesOnBall
+pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesOnBall use
+    Eventually-HasSum, Eventually-HasSum-sub, Eventually-eq-zero, HasSum-sub,
+    IsBigO-image-sub-image-sub-deriv-principal, Tendsto-partial_sum, Tendsto-partial_sum-prod,
+    analytic_at, coeff-zero, comp-sub, congr, continuous_on, encodes, has_fpower_series_at,
+    has_fpower_series_within_on_ball, has_sum, image-sub-sub-deriv-le, mk, mono, r-le, r-pos,
+    radius-pos, sum, tendsto_locally_uniformly_on, tendsto_locally_uniformly_on',
+    tendsto_uniformly_on, tendsto_uniformly_on', uniform_geometric_approx,
+    uniform_geometric_approx', unique
+pub from mathlib.Analysis.Analytic.ChangeOrigin.HasFPowerSeriesOnBall use
+    AnalyticAt-of_mem, analytic_on_nhd, change_origin
+pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesOnBall use
+    add, comp_continuous_linear_map, const, const-smul, inv-one-add, inv-one-sub, inverse-one-add,
+    inverse-one-sub, neg, pi, pi_iff, prod, restrict_scalars, sub, unshift
+pub from mathlib.Analysis.Analytic.IteratedFDeriv.HasFPowerSeriesOnBall use
+    iterated_fderiv-eq-sum, iterated_fderiv-eq-sum_of_CompleteSpace
+pub from mathlib.Analysis.Analytic.Uniqueness.HasFPowerSeriesOnBall use
+    exchange_radius, r-eq-top_of_exists
+pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesOnBall use
+    HasSum-iterated_fderiv, differentiable_on, factorial-smul, fderiv, fderiv-eq, has_fderiv_at,
+    iterated_fderiv-zero_apply_diag
+pub from mathlib.Instances.Mere.Analysis.HasFPowerSeriesOnBall use mere

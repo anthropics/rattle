@@ -1,38 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this associated type mentions an item that is more private than its impl
+  --> private_types.rt:32:1
+   |
+32 | impl Gives for u8 {
+   | ^^^^^^^^^^^^^^^^^^^
 
-struct Private;
+error: this associated type mentions an item that is more private than its impl
+  --> private_types.rt:37:5
+   |
+37 |     type Out<'a> = &'a Private;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-trait Own {
-    type Out;
-}
-
-pub struct Public<T>(T);
-
-pub trait Gives {
-    type Out;
-}
-
-pub trait Lends {
-    type Out<'a>;
-}
-
-// These are accepted, since each header is private too.
-
-impl Gives for Public<Private> {
-    type Out = Private;
-}
-
-impl Own for u8 {
-    type Out = Private;
-}
-
-// These aren't.
-
-impl Gives for u8 {
-    type Out = Public<Private>;
-}
-
-impl Lends for u8 {
-    type Out<'a> = &'a Private;
-}
+found 2 errors

@@ -1,10 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_binary")
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.directories.crate.given use visit-given
+from Rattle.directories.specs use AllExpected
+from Rattle.std.specs.Lemmas.Fs use ghost_for
 
-# No test runs it, since it writes to its working directory.
-rattle_binary(
-    name = "directories",
-    deps = ["//library/std"],
-)
+abbrev pub visit {𝓁} : visit-given {𝓁}
+visit = record { File-ghosts = record { allows = ghost_for AllExpected } }

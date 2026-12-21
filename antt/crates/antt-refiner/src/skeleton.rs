@@ -1,140 +1,141 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Skeletons: which leading places of a declared type are implicit (s4 §4.11). A handle names the places from one on; 0 if none of them
-//! is implicit.
+//! Blanks and unification for a tactic's task, which has a machine of its own and no text.
 
-use crate::El;
-use antt_tree::Item;
-use antt_tree::rows::{self, Kernel, Row};
-use antt_values::hash::Map;
-use antt_values::kept::{ROWS, of_item};
-use antt_values::{DefId, Held, Name, narrow};
-use std::ops::Range;
+use crate::unify::{self, Compared};
+use crate::wait::{Late, On, Role, Site};
+use crate::{Cx, El};
+use antt_tree::call::{Answer, Around, Tactic, Tactics, Task};
+use antt_tree::finding::{BlankOrigin, LevelOrigin};
+use antt_tree::looks::Looks;
+use antt_tree::made::{Ask, Mode};
+use antt_tree::syntax::CallId;
+use antt_tree::{Item, Place, Tree};
+use antt_values::{self as values, BlankId, Level, Machine, Tm, Val};
+use std::mem::swap;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
-#[derive(Clone, Copy, PartialEq)]
-pub struct Implicit {
-    pub name: Name,
-    /// `⦃x⦄`
-    pub instance: bool,
+pub(crate) struct NoCalls;
+
+impl Tactics for NoCalls {
+    fn tactic(&self, _: Item) -> Option<&Tactic> {
+        None
+    }
+    fn run(&self, _: &Tree, _: CallId, _: &Task, _: &mut dyn Around) -> Answer {
+        unreachable!("there is no text")
+    }
 }
 
 #[derive(Default)]
-pub struct Skeletons {
-    /// each place, and how many of its skeleton follow it
-    places: Vec<(Option<Implicit>, u32)>,
-    of_rows: Map<Item, u32>,
+struct Kept {
+    w: crate::wait::Waiting,
+    told: crate::told::Told,
+    levels: crate::levels::State,
+    unifier: unify::State,
 }
 
-impl Skeletons {
-    pub fn again(mut self) -> Skeletons {
-        self.places.clear();
-        self.of_rows = crate::drive::emptied(self.of_rows);
-        self
-    }
+#[derive(Default)]
+pub struct Solver {
+    kept: Kept,
+    /// what a comparison has waited for that may not be solved here: a blank, or a level's number
+    pub waited_for: Vec<Result<BlankId, u32>>,
 }
 
-impl El<'_, '_> {
-    pub fn skeleton(&mut self, places: &[Option<Implicit>]) -> u32 {
-        let Some(last) = places.iter().rposition(Option::is_some) else {
-            return 0;
-        };
-        let (all, left) = (&mut self.skeletons.places, (0..=last as u32).rev());
-        let first = narrow(all.len() + 1);
-        all.extend(places.iter().copied().zip(left));
-        first
-    }
-
-    /// That of the row's telescope, past so many places.
-    pub fn skeleton_of_row(&mut self, g: Item, skip: u32) -> u32 {
-        let known = self.skeletons.of_rows.get(&g).copied();
-        let first = known.unwrap_or_else(|| {
-            let words = self.of_row(0, g, |el, row| {
-                let each = |it: &Option<rows::Implicit>| match it {
-                    Some(it) => u64::from(el.m.name(&it.name).0) << 2 | 2 | u64::from(it.instance),
-                    None => 0,
-                };
-                let written = row.telescope.iter().rposition(Option::is_some);
-                row.telescope[..written.map_or(0, |k| k + 1)]
-                    .iter()
-                    .map(each)
-                    .collect()
-            });
-            let each = |(&it, left): (&u64, u32)| {
-                let (name, instance) = (Name((it >> 2) as u32), it & 1 == 1);
-                ((it != 0).then_some(Implicit { name, instance }), left)
-            };
-            let (all, len) = (&mut self.skeletons.places, words.len() as u32);
-            let first = if len == 0 { 0 } else { narrow(all.len() + 1) };
-            all.extend(
-                self.m.of_items.words[words]
-                    .iter()
-                    .zip((0..len).rev())
-                    .map(each),
-            );
-            self.skeletons.of_rows.insert(g, first);
-            first
-        });
-        self.past(first, skip)
-    }
-
-    /// What `find` reads off a row, where the machine keeps words. A row is never made anew for one item of the kernel's.
-    /// `what`: the question's number, 0 for skeletons and 1 for heads.
-    pub fn of_row(
+impl Solver {
+    fn with<T>(
         &mut self,
-        what: u64,
-        g: Item,
-        find: impl Fn(&mut Self, &Row) -> Vec<u64> + Copy,
-    ) -> Range<usize> {
-        let row = self.looks.row(g);
-        let find = |el: &mut Self, _| {
-            let found = antt_tree::looks::blindly(el, |el| &mut el.looks, |el| find(el, row));
-            let from = el.m.of_items.words.len();
-            el.m.of_items.words.extend(found);
-            [from, el.m.of_items.words.len()].map(|n| n as u64)
+        m: &mut Machine,
+        looks: &dyn Looks,
+        k: values::Cx,
+        work: impl FnOnce(&mut El, Cx) -> T,
+    ) -> T {
+        let (tree, kept) = (Tree::default(), &mut self.kept);
+        let mode = Mode {
+            ask: Ask::Whole,
+            allow_holes: false,
+            hovers: false,
+            asked: Default::default(),
+            advice: true,
+            probe: None,
+            steps: u64::MAX,
+            bytes: 0,
+            floor: 0,
         };
-        let [from, to] = match row.kernel {
-            Kernel::Def(id) | Kernel::Sealed(id) | Kernel::Field(id) | Kernel::Record(id) => {
-                Some(id)
-            }
-            Kernel::Sort(it) => Some(it.data),
-            Kernel::Con(it) => Some(it.data),
-            _ => None,
+        let mut el = El::new(m, &tree, looks, &NoCalls, &mode, Default::default());
+        let mut trade = |el: &mut El| {
+            swap(&mut el.w, &mut kept.w);
+            swap(&mut el.told, &mut kept.told);
+            swap(&mut el.levels, &mut kept.levels);
+            swap(&mut el.unifier, &mut kept.unifier);
+        };
+        trade(&mut el);
+        let cx = el.with_values(Cx::EMPTY, k);
+        let frozen = el.m.freeze();
+        el.m.thaw(frozen);
+        let done = catch_unwind(AssertUnwindSafe(|| work(&mut el, cx)));
+        if done.is_err() {
+            el.m.thaw(frozen);
+            el.w.break_off();
         }
-        .and_then(|id| {
-            of_item(
-                self,
-                |el| el.m,
-                (ROWS + 2 * u64::from(g.0) + what, DefId(id), Held::NONE),
-                find,
-            )
+        trade(&mut el);
+        done.unwrap_or_else(|stopped| resume_unwind(stopped))
+    }
+
+    /// `solvable`: else it is a hole, or stands for what others decide.
+    pub fn blank(
+        &mut self,
+        m: &mut Machine,
+        looks: &dyn Looks,
+        (k, ty): (values::Cx, Val),
+        at: Place,
+        solvable: bool,
+    ) -> (BlankId, Tm, Val) {
+        let role = if solvable { Role::Free } else { Role::Hole };
+        let (b, out) = self.with(m, looks, k, |el, cx| {
+            el.blank(cx, ty, at, BlankOrigin::Written, role)
+        });
+        (b, out.tm, out.val)
+    }
+
+    pub fn level(&mut self, m: &mut Machine, looks: &dyn Looks, at: Place) -> Level {
+        let k = values::Cx::empty(values::Lenv::NONE);
+        self.with(m, looks, k, |el, _| {
+            el.level_blank(at, LevelOrigin::Written)
         })
-        .unwrap_or_else(|| find(self, Held::NONE));
-        from as usize..to as usize
     }
 
-    /// The places after so many.
-    pub fn past(&self, at: u32, skip: u32) -> u32 {
-        match at {
-            1.. if skip <= self.skeletons.places[at as usize - 1].1 => at + skip,
-            _ => 0,
-        }
+    /// Whether the comparison has held, with no part left that waits.
+    #[must_use]
+    pub fn unify(
+        &mut self,
+        m: &mut Machine,
+        looks: &dyn Looks,
+        k: values::Cx,
+        ty: Option<Val>,
+        [a, b]: [Val; 2],
+    ) -> bool {
+        let (held, frozen) = self.with(m, looks, k, |el, cx| {
+            let (at, late, mark) = (Place::default(), Late::Types, el.mark());
+            let found = match el.compare(Site::new(cx, at, late), ty, a, b, false) {
+                Ok(Compared::Waits) => el.hold_with_all_means(mark).ok(),
+                found => matches!(found, Ok(Compared::Held)).then_some(true),
+            };
+            let frozen = |on| match on {
+                On::Blank(b) => el.m.is_frozen(b).then_some(Ok(b)),
+                On::Level(p) => el.m.level_is_frozen(p).then_some(Err(p)),
+            };
+            let left = el.still_waiting(mark);
+            let whole = found == Some(true) && left.is_empty();
+            let left = left.into_iter().filter(|_| found.is_some());
+            (whole, left.flat_map(|it| it.3).find_map(frozen))
+        });
+        self.waited_for.extend(frozen);
+        held
     }
 
-    /// The first place, and the rest.
-    #[inline]
-    pub fn place(&self, at: u32) -> (Option<Implicit>, u32) {
-        match at {
-            0 => (None, 0),
-            _ => (self.skeletons.places[at as usize - 1].0, self.past(at, 1)),
-        }
-    }
-
-    /// All the places up to the last implicit one.
-    pub fn places(&self, at: u32) -> impl Iterator<Item = Option<Implicit>> + Clone {
-        let all = &self.skeletons.places;
-        let from = (at as usize).checked_sub(1);
-        let run = from.map_or(&all[..0], |k| &all[k..=k + all[k].1 as usize]);
-        run.iter().map(|it| it.0)
+    pub fn give_units(&mut self, m: &mut Machine, looks: &dyn Looks) {
+        let k = values::Cx::empty(values::Lenv::NONE);
+        _ = self.with(m, looks, k, |el, _| unify::give_units(el, 0));
     }
 }

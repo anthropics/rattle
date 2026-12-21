@@ -1,223 +1,172 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use base::{ItemId, Name};
-use expecting::{ExpectInInterner, new_item};
+use expecting::{ExpectInInference, ExpectInInterner};
 use types::{
-    ClosedItems, Flaw, FullName, Generics, Head, Implementation, Inline, Interner, Item, ItemKind,
-    Items, KindRef, LangItem, Owner, Parameter, Part, PartRef, Signature, Trait, TraitRef, Ty,
-    Visibility,
+    Access, Goal, Head, Inference, IntTy, Interner, Items, Lifetime, Scalar, Topic, Ty, UnknownKind,
 };
 
-fn id(name: &str) -> ItemId {
-    ItemId::root("app").child(name)
+const BOOL: Head = Head::Scalar(Scalar::Bool);
+
+fn pair(inference: &mut Inference, first: Ty, second: Ty) -> Ty {
+    inference.make(Head::Tuple, &[], &[first, second])
 }
 
-/// A trait whose table has `Self`, its witness and then `head` over `Self`, and whose one part is the
-/// type with this index.
-fn trait_with(name: &str, lang: Option<LangItem>, head: Head, part: u32) -> Item {
-    try_trait_with(name, lang, head, part).expect("the part is in the table")
-}
-
-fn try_trait_with(name: &str, lang: Option<LangItem>, head: Head, part: u32) -> Option<Item> {
-    let mut table = Interner::new(2);
-    table.intern(head, &[], &[Ty::from_index(0)]);
-    let own = table.intern(bound(name), &[], &[Ty::from_index(0)]);
-
-    let parts = vec![Part::Witness(Ty::from_index(part))];
-    Item::try_new(
-        FullName::root("app").child(name),
-        Visibility::Public,
-        lang,
-        table.finish(),
-        Generics::new(
-            Vec::new(),
-            vec![Parameter::Type(Name::new("Self")), Parameter::Witness(own)],
-            Vec::new(),
-            Vec::new(),
-            0,
-        ),
-        ItemKind::Trait(Trait::new(false, false, parts, Vec::new(), Vec::new())),
-    )
-}
-
-/// A trait `A` whose one method is `method`, which says that it is at this position.
-fn trait_with_method(position: u32) -> [Item; 2] {
-    let generics = |own, inherited| {
-        let parameters = vec![Parameter::Type(Name::new("Self")), Parameter::Witness(own)];
-        Generics::new(Vec::new(), parameters, Vec::new(), Vec::new(), inherited)
-    };
-
-    let mut table = Interner::new(2);
-    let own = table.intern(bound("A"), &[], &[Ty::from_index(0)]);
-    let methods = vec![id("method")];
-    let declared = new_item(
-        FullName::root("app").child("A"),
-        Visibility::Public,
-        None,
-        table.finish(),
-        generics(own, 0),
-        ItemKind::Trait(Trait::new(false, false, Vec::new(), methods, Vec::new())),
+#[test]
+fn unknowns_are_found_through_each_other() {
+    let mut inference = Inference::new();
+    let (x, y) = (
+        inference.fresh(UnknownKind::Any),
+        inference.fresh(UnknownKind::Any),
     );
+    let boolean = inference.leaf(BOOL);
+    let (left, right) = (pair(&mut inference, x, y), pair(&mut inference, y, boolean));
 
-    let mut table = Interner::new(2);
-    let own = table.intern(bound("A"), &[], &[Ty::from_index(0)]);
-    let head = Head::Function {
-        binds: 0,
-        is_unsafe: false,
-    };
-    let ty = table.intern(head, &[], &[Ty::from_index(0)]);
-    let owner = Owner::Trait(id("A"), position);
-    let written = Implementation::Written;
-    let method = new_item(
-        FullName::root("app").child("method"),
-        Visibility::Public,
-        None,
-        table.finish(),
-        generics(own, 2),
-        ItemKind::Function(Signature::new(owner, None, ty, written, false, Inline::Unmarked)),
-    );
-    [declared, method]
+    assert!(inference.unify(left, right));
+    assert_eq!(inference.head(x), BOOL);
+    assert!(inference.is_settled());
 }
 
-fn bound(name: &str) -> Head {
-    Head::Bound {
-        trait_id: id(name),
-        binds: 0,
-        has_self: true,
+#[test]
+fn a_type_cannot_contain_itself() {
+    let mut inference = Inference::new();
+    let (x, y) = (
+        inference.fresh(UnknownKind::Any),
+        inference.fresh(UnknownKind::Any),
+    );
+    let (of_x, of_y) = (pair(&mut inference, x, x), pair(&mut inference, y, y));
+
+    assert!(!inference.unify(x, of_x));
+    assert!(inference.unify(x, of_y));
+    assert!(!inference.unify(y, of_x));
+}
+
+#[test]
+fn a_deep_type_needs_no_deep_stack() {
+    let mut written = Interner::new(1);
+    let parameter = Ty::from_index(0);
+    let mut deep = parameter;
+    for _ in 0..1_000_000 {
+        deep = written.intern(Head::Tuple, &[], &[deep, parameter]);
     }
+
+    let (table, mut inference) = (written.finish(), Inference::new());
+    let (x, boolean) = (inference.fresh(UnknownKind::Any), inference.leaf(BOOL));
+    let left = inference.instantiate(&table, deep, &[x], &mut Vec::new());
+    let right = inference.instantiate(&table, deep, &[boolean], &mut Vec::new());
+
+    assert!(inference.has_unknown(left));
+    assert!(!inference.unify(x, left));
+    assert!(inference.may_unify(left, right));
+    assert!(inference.unify(left, right));
+    assert!(!inference.has_unknown(left));
 }
 
-fn alias_of_pointer(children: usize) -> Item {
-    let mut table = Interner::new(0);
-    let never = table.intern(Head::Never, &[], &[]);
-    let pointer = table.intern(
-        Head::Pointer { is_mutable: false },
-        &[],
-        &vec![never; children],
+#[test]
+fn an_integer_stays_one_after_a_mismatch_and_defaults_to_i32() {
+    let mut inference = Inference::new();
+    let any = inference.fresh(UnknownKind::Any);
+    let (integer, float) = (
+        inference.fresh(UnknownKind::Integer),
+        inference.fresh(UnknownKind::Float),
     );
-    new_item(
-        FullName::root("app").child("A"),
-        Visibility::Public,
-        None,
-        table.finish(),
-        Generics::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0),
-        ItemKind::Alias(pointer),
-    )
+    let boolean = inference.leaf(BOOL);
+
+    assert!(inference.unify(any, integer));
+    assert!(!inference.unify(any, boolean));
+    assert!(!inference.unify(any, float));
+    assert_eq!(inference.unknown_kind(any), Some(UnknownKind::Integer));
+
+    inference.default_numbers();
+    assert_eq!(inference.head(any), Head::Scalar(Scalar::Int(IntTy::I32)));
 }
 
-fn flaw_of(item: Item) -> Option<Flaw> {
-    let mut items = Items::new();
-    items.insert(item);
-    ClosedItems::new(&items).err().map(|(_, flaw)| flaw)
+#[test]
+fn an_error_is_equal_to_anything() {
+    let mut inference = Inference::new();
+    let (error, boolean) = (inference.leaf(Head::Error), inference.leaf(BOOL));
+    let integer = inference.fresh(UnknownKind::Integer);
+
+    assert!(inference.unify(error, boolean));
+    assert!(inference.unify(integer, error));
 }
 
-fn supertrait<'a>(child: TraitRef<'a>) -> TraitRef<'a> {
-    if let Some(PartRef::Witness(bound)) = child.parts().pop() {
-        return bound.of;
+#[test]
+fn instantiating_erases_lifetimes_and_leaves_projections_to_the_solver() {
+    let mut interner = Interner::new(1);
+    let projection = interner.intern(Head::Part(1), &[], &[Ty::from_index(0)]);
+    let declared = interner.intern(
+        Head::Reference(Access::Shared),
+        &[Lifetime::Static],
+        &[projection],
+    );
+
+    let mut inference = Inference::new();
+    let witness = inference.fresh(UnknownKind::Any);
+    let mut goals = Vec::new();
+    let instance = inference.instantiate(interner.table(), declared, &[witness], &mut goals);
+
+    let pointee = inference.child(instance, 0);
+    assert!(matches!(
+        inference.lifetimes(instance),
+        [Lifetime::Inferred]
+    ));
+    assert!(matches!(goals.as_slice(), [Goal::Part { index: 1, ty, .. }] if *ty == pointee));
+}
+
+#[test]
+fn rewinding_forgets_a_cached_scalar() {
+    let mut inference = Inference::new();
+    let checkpoint = inference.checkpoint();
+    inference.leaf(BOOL);
+    inference.rewind(checkpoint);
+
+    inference.leaf(Head::Never);
+    let boolean = inference.leaf(BOOL);
+    assert_eq!(inference.head(boolean), BOOL);
+}
+
+#[test]
+fn a_type_that_keeps_doubling_is_too_large() {
+    let mut inference = Inference::new();
+    let mut ty = inference.leaf(BOOL);
+    assert!(!inference.is_too_large(ty, Items::new().limits()));
+
+    for _ in 0..64 {
+        ty = pair(&mut inference, ty, ty);
     }
-    panic!("the trait has a supertrait")
+    assert!(inference.is_too_large(ty, Items::new().limits()));
 }
 
 #[test]
-fn handles_follow_a_cycle() {
-    let mut items = Items::new();
-    items.insert(trait_with("A", None, bound("B"), 2));
-    items.insert(trait_with("B", None, bound("A"), 2));
+fn rewinding_unsets_an_older_unknown() {
+    let mut inference = Inference::new();
+    let unknown = inference.fresh(UnknownKind::Any);
+    let checkpoint = inference.checkpoint();
 
-    let closed = ClosedItems::new(&items).ok().expect("the items are closed");
-    let Some(KindRef::Trait(first)) = closed.find(id("A")).map(|it| it.kind()) else {
-        panic!("`A` is a trait");
-    };
-    assert_eq!(supertrait(first).item().name(), "B");
-    assert_eq!(supertrait(supertrait(first)).item().name(), "A");
+    let never = inference.leaf(Head::Never);
+    assert!(inference.unify(unknown, never));
+    inference.rewind(checkpoint);
+    assert_eq!(inference.unknown_kind(unknown), Some(UnknownKind::Any));
 }
 
 #[test]
-fn a_missing_item_is_a_flaw() {
-    assert_eq!(
-        flaw_of(trait_with("A", None, bound("B"), 2)),
-        Some(Flaw::Dangling)
-    );
-}
+fn a_rewind_forgets_answers_that_rest_on_an_unset_unknown() {
+    let mut inference = Inference::new();
+    let unknown = inference.fresh(UnknownKind::Any);
+    let about = inference.make(Head::Tuple, &[], &[unknown]);
+    let asker = Some(inference.inner.new_asker());
 
-#[test]
-fn an_item_of_another_kind_is_a_flaw() {
-    let mut items = Items::new();
-    items.insert(trait_with("A", None, Head::Named(id("A")), 2));
-    assert!(items.close().is_err());
-}
+    let checkpoint = inference.inner.checkpoint();
+    let value = inference.make(Head::Tuple, &[], &[]);
+    assert!(inference.unify(unknown, value));
+    let question = inference
+        .inner
+        .question(asker, Topic::Part(0), about)
+        .expect("it has no unknown");
+    inference.inner.remember(question, about);
+    assert!(inference.inner.is_answered(question));
 
-#[test]
-fn a_witness_with_no_bound_is_a_flaw() {
-    assert_eq!(
-        flaw_of(trait_with("A", None, bound("A"), 0)),
-        Some(Flaw::Dangling)
-    );
-}
-
-#[test]
-fn an_item_with_a_type_outside_its_table_is_refused() {
-    assert!(try_trait_with("A", None, bound("A"), 2).is_some());
-    assert!(try_trait_with("A", None, bound("A"), 3).is_none());
-}
-
-#[test]
-fn a_lang_item_has_its_kind() {
-    assert_eq!(
-        flaw_of(trait_with("A", Some(LangItem::Copy), bound("A"), 2)),
-        None
-    );
-    assert_eq!(
-        flaw_of(trait_with("A", Some(LangItem::Option), bound("A"), 2)),
-        Some(Flaw::WrongKind(LangItem::Option))
-    );
-}
-
-#[test]
-fn a_pointer_has_one_pointee() {
-    assert_eq!(flaw_of(alias_of_pointer(1)), None);
-    assert_eq!(flaw_of(alias_of_pointer(2)), Some(Flaw::IllKinded));
-}
-
-#[test]
-fn a_method_names_its_position_also_after_a_first_closing() {
-    let mut items = Items::new();
-    for item in trait_with_method(0) {
-        items.insert(item);
-    }
-    let (_, earlier) = ClosedItems::first(&items)
-        .ok()
-        .expect("the items are closed");
-    assert!(ClosedItems::again(&items, &earlier).is_ok());
-
-    let [_, moved] = trait_with_method(1);
-    items.insert(moved);
-    let flaw = ClosedItems::again(&items, &earlier).err();
-    assert_eq!(flaw, Some((id("A"), Flaw::IllKinded)));
-}
-
-#[test]
-fn items_stay_closed_only_if_a_replacement_has_no_flaw() {
-    let mut items = Items::new();
-    items.insert(trait_with("A", None, bound("A"), 2));
-    assert!(items.close().is_ok());
-
-    items.insert(trait_with("A", None, bound("A"), 2));
-    assert!(items.is_closed());
-    items.insert(trait_with("A", None, bound("B"), 2));
-    assert!(!items.is_closed());
-}
-
-#[test]
-fn closing_again_notices_that_a_mentioned_item_is_gone() {
-    let mut items = Items::new();
-    items.insert(trait_with("A", None, bound("A"), 2));
-    items.insert(trait_with("B", None, bound("A"), 2));
-    assert!(items.close().is_ok());
-
-    items.remove(id("A"));
-    assert!(items.close().is_err());
-    items.insert(trait_with("A", None, bound("B"), 2));
-    assert!(items.close().is_ok());
+    inference.inner.rewind(checkpoint);
+    assert!(!inference.inner.is_answered(question));
 }

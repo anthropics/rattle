@@ -1,73 +1,54 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the lines of all the rows do in one turn of the wide loop.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.lower_build.specs.Emits use Whole
-from Rattle.lower_theory.specs.Rules use Below, straight
-from Rattle.mid.specs.Graph use Line
+-- What ties the target's registers to the source's while a wide loop is made ready and runs.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.mid.specs.Meaning use Regs
-from Rattle.vector.specs.Groups use Added, Fine, out_of, regs_of
-from Rattle.vector.specs.Sums use Opened, Summed, Summing, SumsOk, Tipped, Tops, nsums_of
-from Rattle.vector.specs.Turns.Moment use Knows, Moment, Scene, Set, Stored, loop, scene_of, turns
-from Rattle.vector.specs.Turns.Roles use Idems
-from Rattle.vector.specs.View use len_of
-from Rattle.vector.types use body-Body as Body, sums-Held as Held
-from Rattle.vector_theory.specs.Turns use Painted
+from Rattle.mid.types use Func, Operand
+from Rattle.simplify_theory.specs.Uses use All, OfReg, inputs
+from Rattle.vector.specs.View use len_of, loop_of, row_at, rows_of
+from Rattle.vector.types use turn-Turn as Turn
+from Rattle.vector_theory.specs.Stepping use Advanced, Stepper
+from Rattle.vector_theory.specs.Turns use Apart, Carried, Clears, Files, Located, Unwritten, Upto
 from Rattle.wide_run.specs.Run use Mem
-from std.Bool use true
-from std.List use List
-from std.Logic use ◌⊎◌
-from std.Option use Option, some
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
 from std.Path use ◌≡◌
 
--- the rows before n are done, in the turn that began at ρin
-abbrev pub Reached : Body → Held → ℕ → (σ : Scene) → Moment σ → Regs → Regs → Mem → Type 0
-Reached b h n σ μ ρin ρ m =
-    Knows σ μ b.groups ρ
-    × Stored σ μ b.waiting n ρ m
-    × Summing σ μ h b.tips b.sums ρin ρ
-    × Tops σ μ h ρ
+abbrev pub Among : ℕ → List Operand → Type 0
+Among r xs = ¬ All (OfReg λ x. x ≢ r) xs
 
-abbrev pub Passed : Body → Body → Held → ℕ → ℕ → Type 0
-Passed b b' h from to =
-    Set b'
-    × (scene_of b' ≡ scene_of b)
-    × SumsOk b' h
-    × (ls : List Line) × Added b.e b'.e ls
-    × (Fine b'.e
-        → (σ : Scene) → σ ≡ scene_of b
-        → (μ : Moment σ) (ρin ρ : Regs) (m : Mem) → Reached b h from σ μ ρin ρ m
-        → (ρ' : Regs) × (m' : Mem) × (straight μ.area ls ρ m ≡ some (ρ', m'))
-          × Below (regs_of b.e) ρ ρ'
-          × Reached b' h to σ μ ρin ρ' m')
+mod _ (f : Func) (t : Turn) where
+  -- a row or the test reads r
+  abbrev pub Reads : ℕ → Type 0
+  Reads r =
+      ((v : ℕ) × (v < len_of f t) × Among r (inputs (row_at f t v)))
+      ⊎ Among r [ Operand.Reg t.count, t.end ]
 
-abbrev pub Unbegun : Body → Held → Type 0
-Unbegun b h =
-    Set b
-    × SumsOk b h
-    × (b.waiting ≡ Option.none)
-    × (b.sums ≡ h.lanes)
-    × (b.e.ok ≡ true → (nth : ℕ) → nth < nsums_of b → Opened (scene_of b) b.tips nth)
-    × (Whole (out_of b.e) → b.trip.all.id < regs_of b.e)
+  -- the first turn reads r as it was before the loop
+  abbrev pub Outer : ℕ → Type 0
+  Outer r = Reads r × (Unwritten (rows_of f t) r ⊎ Carried (rows_of f t) r)
 
--- The words may stand at the file i of the moment, not at its first, where every sum may count a
--- turn twice.
-abbrev pub Rowed : Body → Body → Held → Type 0
-Rowed b b' h =
-    Set b'
-    × (scene_of b' ≡ scene_of b)
-    × SumsOk b' h
-    × (ls : List Line) × Added b.e b'.e ls
-    × (Fine b'.e
-        → Tipped b' h
-          × ((σ : Scene)
-              → σ ≡ scene_of b
-              → (μ : Moment σ) (ρ₀ ρ : Regs) (i : ℕ) → i ≤ turns σ
-              → (i ≡ 0) ⊎ Idems σ.p.roles
-              → Knows σ μ b.groups ρ
-              → Summed σ h ρ₀ (μ.F i) ρ
-              → (ρ' : Regs) × (m' : Mem) × (straight μ.area ls ρ μ.m₀ ≡ some (ρ', m'))
-                × Below (σ.trip.all.id + 1) ρ ρ'
-                × Painted (loop σ) μ.area μ.m₀ (turns σ) μ.F (len_of σ.f σ.t) m'
-                × Summed σ h ρ₀ (μ.F (turns σ)) ρ'))
+  abbrev pub Tied : Regs → Regs → Type 0
+  Tied ρ₀ ρ' = (r : ℕ) → Outer r → ρ₀ r ≡ ρ' r
+
+  mod _ (S : Stepper) (area : ℕ) (ρ₀ : Regs) where
+    -- any L turns, up to k, among the first all may run side by side, place tells where the turns
+    -- after b go up to the last of them, and no store meets a row that Q names
+    abbrev pub Spread : ℕ → ℕ → (ℕ → Type 0) → Type 0
+    Spread k all Q =
+        (L : ℕ)
+        → L ≤ k
+        → (m : Mem) (b : ℕ) (ρ : Regs) → ((r : ℕ) → ρ₀ r < 2 ^ 64)
+        → ((F : Files) (j u : ℕ)
+            → F 0 ≡ ρ
+            → Upto (loop_of f t) area m F j u
+            → (x r : ℕ) → x ≤ j
+            → F x r < 2 ^ 64)
+        → b + L ≤ all
+        → Advanced (loop_of f t) S b ρ₀ ρ m
+        → (place : ℕ → ℕ → ℕ) × ((n : ℕ)
+            → b + n ≤ all
+            → Located (loop_of f t) area m n ρ place S.reads)
+          × Apart (loop_of f t) area m L place
+          × Clears (loop_of f t) area m L place Q

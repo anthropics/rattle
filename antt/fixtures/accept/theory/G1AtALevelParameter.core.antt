@@ -2,13 +2,16 @@
 -- theory: G1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G1 at a declaration with a level parameter.
+-- docs/kernel/theory-data.md, row G1 at a plain declaration with two sorts: each field is composed
+-- at its own sort.
 
-data L {u} (A : Type u) : Type u where
-  nil : L A
-  cons : A → L A → L A
+data Tree (A : Type 0) : Type 0 | Forest : Type 0 where
+  node : A → Forest A → Tree A
+  fnil : Forest A
+  fcons : Tree A → Forest A → Forest A
 
-row {u} : (A : Type u) (r s : 𝕀) (φ : 𝔽) (a : 𝕀 → A) (l : 𝕀 → L {u} A) → Path (L {u} A)
-  (hcom r s (L {u} A) [φ ↦ y. cons (a y) (l y)] (cons (a r) (l r)))
-  (cons (hcom r s A [φ ↦ y. a y] (a r)) (hcom r s (L {u} A) [φ ↦ y. l y] (l r)))
-row = λ A (r s : 𝕀) (φ : 𝔽) a l. ⟨_⟩ hcom r s (L {u} A) [φ ↦ y. cons (a y) (l y)] (cons (a r) (l r))
+row : (A : Type 0) (r s : 𝕀) (φ : 𝔽) (t : 𝕀 → Tree A) (f : 𝕀 → Forest A) → Path (Forest A)
+  (hcom r s (Forest A) [φ ↦ y. fcons (t y) (f y)] (fcons (t r) (f r)))
+  (fcons (hcom r s (Tree A) [φ ↦ y. t y] (t r)) (hcom r s (Forest A) [φ ↦ y. f y] (f r)))
+row = λ A (r s : 𝕀) (φ : 𝔽) t f. ⟨_⟩ hcom r s (Forest A) [φ ↦ y. fcons (t y) (f y)]
+  (fcons (t r) (f r))

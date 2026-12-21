@@ -1,93 +1,29 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Types that hold a file, with no `impl Owns`.
-
 use std::fs::File;
-use std::io::{self, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 
-struct Journal {
-    file: File,
-    lines: u8,
-}
-
-impl Journal {
-    fn new(file: File) -> Journal {
-        Journal { file, lines: 0 }
-    }
-
-    fn create(path: &str) -> io::Result<Journal> {
-        Ok(Journal::new(File::create(path)?))
-    }
-
-    fn add(&mut self, line: &[u8]) -> io::Result<()> {
-        self.lines += 1;
-        self.file.write_all(line)
-    }
-
-    fn into_file(self) -> File {
-        self.file
-    }
-}
-
-impl Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.file.write(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
-    }
-}
-
-enum Sink {
-    Nowhere,
-    One(Journal),
-    Several(Vec<File>),
-}
-
-struct Tagged<T> {
-    tag: T,
-    sink: Sink,
-}
-
-struct Chain {
-    file: Option<File>,
-    next: Option<Box<Chain>>,
-}
-
-fn count<T>(tagged: &Tagged<T>) -> usize {
-    match &tagged.sink {
-        Sink::Nowhere => 0,
-        Sink::One(_) => 1,
-        Sink::Several(files) => files.len(),
-    }
-}
-
-/// Its header has only the file, and its body only the type that holds one.
-fn greet(file: File) -> io::Result<File> {
-    let mut journal = Journal::new(file);
-    journal.write_all(b"hi\n")?;
-    Ok(journal.into_file())
-}
-
-/// Nothing here names a file.
-fn count_none() -> usize {
-    count(&Tagged { tag: (), sink: Sink::Nowhere })
+fn read_two(file: &mut File) -> io::Result<usize> {
+    let mut two = [0; 2];
+    file.read(&mut two)
 }
 
 fn main() -> io::Result<()> {
-    let mut journal = Journal::create("first")?;
-    journal.add(b"one\n")?;
-    let one = Tagged { tag: 7u8, sink: Sink::One(journal) };
+    let mut out = BufWriter::new(File::create("lines")?);
+    writeln!(out, "a\nb")?;
+    drop(out);
 
-    let files = vec![greet(File::create("second")?)?];
-    let several = Tagged { tag: true, sink: Sink::Several(files) };
+    for line in BufReader::new(File::open("lines")?).lines() {
+        println!("{}", line?);
+    }
 
-    let last = Chain { file: Some(File::open("first")?), next: None };
-    let chain = Chain { file: None, next: Some(Box::new(last)) };
-
-    assert!(count(&one) + count(&several) + count_none() == 2);
-    assert!(one.tag == 7 && chain.file.is_none() && chain.next.is_some());
+    let mut file = File::open("lines")?;
+    let (mut none, mut one) = ([0; 0], [0; 1]);
+    println!("{}", file.metadata()?.len());
+    println!("{}", file.read(&mut none)?);
+    println!("{}", file.read(&mut one)?);
+    println!("{}", read_two(&mut file)?);
+    println!("{}", File::create("lines")?.write(&one)?);
     Ok(())
 }

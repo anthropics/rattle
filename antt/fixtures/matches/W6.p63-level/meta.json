@@ -1,14 +1,7 @@
-{
- "functions": [
-  "f1"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.5 case 2",
-  "7.4 conflict",
-  "7.7",
-  "5.1"
- ],
- "derivation": "attack/walk6/p63-level/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub f1 : {n : ℕ} → Vec ℕ (suc n) → (B : Type 0) → B → B
+f1 (cons x xs) B b = b

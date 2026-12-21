@@ -1,27 +1,23 @@
--- expect: reject [ExpectedRecord] t2
--- message: `.0` projects from a `×` type or a record, but this has a type not yet determined here — it depends on ?0 (the implicit argument {A} of `app`)
--- message: give it as `app {A = …}`, or give the term before `.0` a type (annotate its binder, `λ (r : …). …`, or bind it with a typed `let`)
+-- expect: reject [Unsolved] t
+-- message: the argument `A` of `Opt` in the implicit argument {B} of `omap`
+-- message: omap {B = ▢}
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A projection from a variable whose type is an unsolved metavariable: the binder of a λ passed to `app`. The check of `r.0`
--- waits (docs/elaborator/s4 §4.5 "A check waits for its type"), and in `later` the next argument lets it through. In `t2`
--- nothing decides {A}: when the application ends the refusal is told, where it arose. It names whose metavariable it is and
--- both edits that fix it.
+-- A NULLARY constructor against `omap`'s undetermined {B} refines it to `Opt ?A` (s4 §4.5), and
+-- then nothing decides `?A`: `none` has no field to read it from. The
+-- report says which argument of which type is open and that `omap {B = …}` decides it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev app : {A B : Type 0} → (A → B) → A → B
-app f a = f a
+data Opt (A : Type 0) : Type 0 where
+  none : Opt A
+  some : A → Opt A
 
-abbrev ok : ℕ × ℕ → ℕ
-ok p = app {A = ℕ × ℕ} (λ r. r.0) p
+abbrev omap : {A B : Type 0} → Opt A → (A → B) → Opt B
+omap none f = none
+omap (some a) f = some (f a)
 
-abbrev ok' : ℕ × ℕ → ℕ
-ok' p = app (λ (r : ℕ × ℕ). r.0) p
 
-abbrev later : ℕ × ℕ → ℕ
-later p = app (λ r. r.0) p
-
-abbrev t2 : ℕ
-t2 = app (λ r. r.0) _
+abbrev t : Opt ℕ → ℕ
+t o = let p = omap o (λ a. none) in zero

@@ -1,546 +1,475 @@
--- Copyright (c) 2026 Michael Rothgang. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Rothgang
+-- Authors: Alexander Bentkamp, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Continuous linear maps with a continuous left/right inverse
+-- # Metric properties of convex sets in normed spaces
 --
--- This file defines continuous linear maps which admit a continuous left/right inverse.
+-- We prove the following facts:
 --
--- We prove that both of these classes of maps are closed under products, composition and contain
--- linear equivalences, and a sufficient criterion in finite dimension: a surjective linear map on a
--- finite-dimensional space always admits a continuous right inverse; an injective linear map on a
--- finite-dimensional space always admits a continuous left inverse.
---
--- We also prove an equivalent characterization of admitting a continuous left inverse: `f` admits a
--- continuous left inverse if and only if it is injective, has closed range and its range admits a
--- closed complement. This characterization is used to extract a complement from immersions, for use
--- in the regular value theorem. (For submersions, there is a natural choice of complement, and an
--- analogous statement is not necessary.)
---
--- This concept is used to give an equivalent definition of immersions and submersions of manifolds.
---
--- ## Main definitions and results
---
--- * `ContinuousLinearMap.HasLeftInverse`: a continuous linear map admits a left inverse
---   which is a continuous linear map itself
--- * `ContinuousLinearMap.HasRightInverse`: a continuous linear map admits a right inverse
---   which is a continuous linear map itself
---
--- * `ContinuousLinearMap.HasLeftInverse.IsClosed-range`: if `f` has a continuous left inverse,
---   its range is closed
--- * `ContinuousLinearMap.HasLeftInverse.ClosedComplemented-range`: if `f` has a continuous left
---   inverse, its range admits a closed complement
--- * `ContinuousLinearMap.HasLeftInverse.complement`: a choice of closed complement for `range f`
--- * `ContinuousLinearMap.HasLeftInverse.of_Injective_of_IsClosed-range_of_closed_complement-range`:
---   if `f` is injective and has closed range with a closed complement, it admits a continuous left
---   inverse
---
--- * `ContinuousLinearEquiv.has_left_inverse` and `ContinuousLinearEquiv.has_right_inverse`:
---   a continuous linear equivalence admits a continuous left (resp. right) inverse
--- * `ContinuousLinearMap.HasLeftInverse.comp`, `ContinuousLinearMap.HasRightInverse.comp`: if
---   `f : E → F` and `g : F → G` both admit a continuous left (resp. right) inverse, so does
---   `g ∘L f`.
--- * `ContinuousLinearMap.HasLeftInverse.of_comp`, `ContinuousLinearMap.HasRightInverse.of_comp`:
---   suppose `f : E → F` and `g : F → G` are continuous linear maps. If `g ∘L f` admits a continuous
---   left inverse, then so does `f`. If `g ∘L f` admits a continuous right inverse, then so does
---   `g`.
--- * `ContinuousLinearMap.HasLeftInverse.prod_map`, `ContinuousLinearMap.HasRightInverse.prod_map`:
---   having a continuous left/right inverse is closed under taking products
--- * `ContinuousLinearMap.HasLeftInverse.inl`, `ContinuousLinearMap.HasLeftInverse.inr`:
---   `ContinuousLinearMap.inl` and `ContinuousLinearMap.inr` have a continuous left inverse
--- * `ContinuousLinearMap.HasRightInverse.fst`, `ContinuousLinearMap.HasRightInverse.snd`:
---   `ContinuousLinearMap.fst` and `ContinuousLinearMap.snd` have a continuous right inverse
--- * `ContinuousLinearMap.HasLeftInverse.of_Injective_of_FiniteDimensional`:
---   if `f : E → F` is injective and `F` is finite-dimensional, `f` has a continuous left inverse.
--- * `ContinuousLinearMap.HasRightInverse.of_Surjective_of_FiniteDimensional`:
---   if `f : E → F` is surjective and `F` is finite-dimensional, `f` has a continuous right inverse.
+-- * `ConvexOn.norm`, `ConvexOn.dist` : norm and distance to a fixed point is convex on any convex
+--   set;
+-- * `ConvexOn.univ-norm`, `ConvexOn.univ-dist` : norm and distance to a fixed point is convex on
+--   the whole space;
+-- * `convex_hull-ediam`, `convex_hull-diam` : convex hull of a set has the same (e)metric diameter
+--   as the original set;
+-- * `IsBounded-convex_hull` : convex hull of a set is bounded if and only if the original set
+--   is bounded.
 
-from mathlib.Algebra.Module.Projective use Module-Projective-of_free
+from mathlib.Algebra.CharP.Invertible use invertible_two
+use mathlib.Algebra.Group.DivInvMonoid.SubtractionMonoid
+from mathlib.Algebra.Order.Group.Abs use abs-eq_self
+from mathlib.Analysis.Convex.Basic use Convex
+from mathlib.Analysis.Convex.Function use ConvexOn
+from mathlib.Analysis.Convex.Hull use
+    convex_hull, convex_hull-min, convex_hull-vadd, mem-convex_hull_iff, subset-convex_hull
+use mathlib.Analysis.Convex.PathConnected.IsTopologicalAddGroup
+from mathlib.Analysis.Convex.Segment use segment-eq-image', ◌─⟨◌⟩◌
+use mathlib.Analysis.Convex.Star.StarConvex
+from mathlib.Analysis.Normed.Field.Basic use
+    NormedDivisionRing-to_norm_mul_class, NormedField-to_field, NormedField-to_normed_division_ring,
+    Real-normed_field
+from mathlib.Analysis.Normed.Group.Basic use
+    dist-eq-norm, dist-zero_right, mem-closed_ball-zero_iff, mem-sphere_iff_norm, norm-add-le,
+    norm-eq-zero, norm-neg, norm-pos_iff, norm_nonneg
+from mathlib.Analysis.Normed.Group.Defs use
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, SeminormedAddCommGroup,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_add_group, norm, ‖◌‖
+from mathlib.Analysis.Normed.Group.Pointwise use add-ball-zero, vadd-closed_ball-zero
+use mathlib.Analysis.Normed.Group.Real.Real
+from mathlib.Analysis.Normed.Group.Uniform use
+    NormedAddGroup-to_is_isometric_vadd, SeminormedAddCommGroup-to_is_topological_add_group
+from mathlib.Analysis.Normed.Module.Basic use
+    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
+    NormedSpace-to_norm_smul_class
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Ring.Basic use norm-mul
+from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-partial_order, ℝ≥0∞
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.LeftInverse
-use mathlib.Core.Data.Function.RightInverse
-use mathlib.Data.Prod.Basic.Prod
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Analysis use
-    basics, continuous_linear_maps, fields, modules, normed_spaces, pairs, product_spaces,
-    submodules
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-use mathlib.Logic.Function.Defs.Function
+from mathlib.Basic.Real.Basic use Real-add_comm_group, Real-field, ℝ
+use mathlib.Core.Prelude.Function
+from mathlib.Instances.Parts.Topology use
+    add_actions, basics, complete_lattices, fields, metric_spaces, modules, ordered_modules,
+    ordered_rings, real_line, sets, topological_groups
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use AffineMap-has_sub
+use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
+from mathlib.LinearAlgebra.AffineSpace.Midpoint use midpoint_self_neg
+from mathlib.LinearAlgebra.Ray use
+    SameRayᵖ, exists_nonneg_left_iff_SameRayᵖ, exists_pos_left_iff_SameRay-and-ne-zeroᵖ
+use mathlib.LinearAlgebra.Ray.SameRay
+from mathlib.Order.Closure use ClosureOperator-fun_like-coe
+use mathlib.Order.Filter.Map.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, DivisionRing-to_ring, Module, Ring,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring, SubNegMonoid-to_add_monoid,
-    Submodule, Submodule-add_comm_group, Zero-nonempty
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NormedAddCommGroup, NormedField-to_field, NormedSpace,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddZero-to_add, AddZero-to_zero,
+    DivisionRing-to_ring, IsStrictOrderedRing-to_char_zero, MulOne-to_mul, MulZeroClass-to_mul,
+    MulZeroClass-to_smul_with_zero, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semigroup-to_mul, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg, add-sub_cancel, add-sub_cancel_left,
+    add-zero, inv-mul_cancel_right₀, inv-mul_cancel₀, inv-pos_of_pos, mul-le-mul_of_nonneg_left,
+    mul-le-mul_of_nonneg_right, mul-one, mul-pos, mul_assoc, mul_comm, neg-neg, one-mul, one-smul,
+    smul-eq-mul, smul_assoc, sub-zero, vadd-eq-add, ∑∈
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, ap, ap₂, code_of, dec, in_all, in_eq, in_ex, in_exists, in_refl, obtain,
-    out_eq, out_ex, subst, sym, Ω, ∃, ∃_reads, 𝟘, -◌, ◌-◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+    Coded, ap, ap₂, by_em, dec, fun_ext, iff_by, in_all, in_all₄, obtain, or_elim, subst, sym, via,
+    Ω, ∀ᵖ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_bounded_order, Injective, IsCompl, LeftInverse, LeftInverseᵖ, RightInverse,
-    Set, Surjective, exists_apply_eq_apply
+    ChainCompletePartialOrder-to_partial_order, Finset, Finset-set_like,
+    LinearOrder-to_partial_order, Nontrivial, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, Set, inf_assoc, le_antisymm, le_of_lt, le_refl, le_rfl,
+    le_total, le_trans, lt_of_le_of_ne', set_of, ◌⊆ᵖ◌, ◌⊆◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, IsClosed, IsTopologicalAddGroup, Subtype-t1_space, T1Space, T2Space,
-    TopologicalSpace, ◌→L⟨◌⟩◌, ◌∘L◌
-from mathlib.Topology.Algebra.Module.Equiv.Basic use ◌≃L⟨◌⟩◌
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-pub mod ContinuousLinearEquiv where
-  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      apply_symm_apply, coe-comp-coe_symm, coe_symm_comp-coe, injective, symm
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      to_continuous_linear_map
+    Filter, Filter-coded, Filter-complete_lattice, Filter-has_inf,
+    PseudoEMetricSpace-to_uniform_space, T1Space-t0_space, Tendsto, ball, closed_ball, closed_eball,
+    dist, dist_comm, dist_nonneg, eball, edist-dist, nhds_within, sphere, ∀ᶠ, ◌×ᶠ◌, 𝓝◌, 𝓝⟨◌⟩
+use mathlib.Topology.Bornology.Basic.Bornology
+from mathlib.Topology.Connected.Basic use IsConnected
+from mathlib.Topology.Connected.PathConnected use
+    PathConnectedSpace, PathConnectedSpace-connected_space
+from mathlib.Topology.MetricSpace.Algebra use
+    IsBoundedSMul-continuous_smul, IsBoundedSMul-to_uniform_continuous_const_smul
+from mathlib.Topology.MetricSpace.Thickening use cthickening, thickening
+from std.Logic use ◌≢◌
+mod ContinuousOn where
+  pub from mathlib.Topology.Algebra.MulAction.ContinuousOn use fun-smul
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, id'
+pub mod Convex where
+  pub from mathlib.Analysis.Convex.Basic.Convex use
+      add, i_inter₂, iff_segment-subset, midpoint-mem, segment-subset, star_convex, translate, univ
+  pub from mathlib.Analysis.Convex.Combination.Convex use sum-mem
+  pub from mathlib.Analysis.Convex.Hull.Convex use convex_hull
+  pub from mathlib.Analysis.Convex.Topology.Convex use closure
+pub mod ConvexOn where
+  pub from mathlib.Analysis.Convex.Function.ConvexOn use Convex-le, Convex-lt, comp-AffineMap, fold
+  pub from mathlib.Analysis.Convex.Jensen.ConvexOn use exists_ge_of_mem-convex_hull
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use rec_top_coe, to_real
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-le-of_real
+pub mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use inf-principal, mono, mp
+pub mod IsConnected where
+  pub from mathlib.Topology.Connected.Basic.IsConnected use image, univ
+  pub from mathlib.Topology.Order.IntermediateValue.IsConnected use ici, ioi
+mod Metric where
+  pub from mathlib.Topology.EMetricSpace.Defs.Metric use closed_eball-top
+  pub from mathlib.Topology.EMetricSpace.Diam.Metric use
+      ediam, ediam-le, ediam_mono, edist-le-ediam_of_mem
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use IsBounded-iff_ediam-ne-topᵖ
+  pub from mathlib.Topology.MetricSpace.Defs.Metric use closed_ball-zero
+  pub from mathlib.Topology.MetricSpace.IsometricSMul.Metric use vadd-sphere
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      Eventually-prod-nhds_iff, Tendsto-nhds, closed_eball-coe, eball-coe, eball-top,
+      mem-closed_ball, mem-closed_ball_self, sphere-subset-closed_ball
+  pub from mathlib.Topology.MetricSpace.Thickening.Metric use
+      cthickening-eq-i_inter-thickening, cthickening_of_nonpos
+  unfoldable pub from mathlib.Topology.MetricSpace.Bounded.Metric use diam
+pub mod NormedSpace where
+  pub from mathlib.Analysis.Normed.Module.RcLike.Real.NormedSpace use sphere-Nonempty
 
-pub mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      IsClosed-ker, RightInverse-of_comp, ext, range-to_linear_map
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap use
-      IsInvertible
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.ContinuousLinearMap use
-      ker-cod_restrict
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Banach.ContinuousLinearMap use
-      left_inverse_of_injective_of_is_closed_range
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp, id
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      fst, inl, inr, prod, prod_map, snd
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.ContinuousLinearMap use
-      cod_restrict
+mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-add_left
+  pub from mathlib.Data.Set.Basic.Set use sep-univ
+  pub from mathlib.Data.Set.Defs.Set use Subset, ext
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimageᵖ
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image, univ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ioi
 
-  pub mod IsInvertible where
-    pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap.IsInvertible use
-        «unfold»
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Projective.LinearMap use exists_RightInverse_of_surjective
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-bot, ker-eq-bot_of_Injective
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
-      coe-range, mem-range, mem-range_self, range-eq-ker_of_LeftInverse, range-eq-top_of_Surjective
-  pub from mathlib.LinearAlgebra.Basis.VectorSpace.LinearMap use
-      exists_LeftInverse_of_injective, left_inverse_apply_of_inj
-  pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
-      Continuous-of_FiniteDimensional
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use prod, snd
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Submodule where
-  pub from mathlib.Topology.Algebra.Module.Complement.Submodule use ClosedComplemented
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+mod Root where
+  unfoldable pub from mathlib.Analysis.Normed.Group.Defs use norm
+  pub from mathlib.Prelude.Topology use ball, eball, closed_ball, closed_eball
+  unfoldable pub from mathlib.Prelude.Topology use dist
+  pub from mathlib.Topology.MetricSpace.Thickening use thickening, cthickening
 
-  pub mod ClosedComplemented where
-    pub from mathlib.Topology.Algebra.Module.Complement.Submodule.ClosedComplemented use
-        IsClosed-complement, IsCompl-complement, complement, fold, «unfold»
+pub mod ConvexOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+    -- The norm on a real normed space is convex on any convex set. See also `Seminorm.convex_on`
+    -- and `ConvexOn.univ-norm`.
+    pub norm : {s : Set E} (hs : Convex ℝ s) → ConvexOn ℝ s Root.norm
+    norm hs = fold (hs,
+        λ x _ y _ a b ha hb _. le_trans (norm-add-le (a • x) (b • y)) (
+          rw (norm-smul a x, norm-smul b y, Real.norm_of_nonneg ha, Real.norm_of_nonneg hb) le_rfl))
 
-pub mod ContinuousLinearMap where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃sR : Semiring R⦄ {E : Type κ} {F : Type μ} ⦃tE : TopologicalSpace E⦄
-      ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄
-      ⦃modRF : Module R F⦄ (f : E →L⟨ R ⟩ F) where
-    unfoldable pub HasLeftInverseᵖ : Ω
-    HasLeftInverseᵖ = code_of (∃ λ (g : F →L⟨ R ⟩ E). LeftInverse ⟦ g ⟧ ⟦ f ⟧)
+    -- The norm on a real normed space is convex on the whole space. See also `Seminorm.convex_on`
+    -- and `norm`.
+    pub univ-norm : ConvexOn ℝ Set.univ (Root.norm {E = E})
+    univ-norm = norm Convex.univ
 
-    -- A continuous linear map admits a left inverse which is a continuous linear map itself.
-    abbrev pub HasLeftInverse : Type 0
-    HasLeftInverse = El HasLeftInverseᵖ
+    pub dist : {s : Set E} (z : E) (hs : Convex ℝ s) → ConvexOn ℝ s λ z'. Root.dist z' z
+    unfolding AffineMap.const AffineMap.id DFunLike.coe Function.const Set ◌∈ᵖ◌
+    dist {s} z hs =
+        subst (λ S. ConvexOn ℝ S λ z'. mathlib.Prelude.Topology.dist z' z)
+          (Set.ext λ w.
+            (subst (λ v. v ∈ s) (ap (λ v. v + (w - z)) (neg-neg z) ∙ add-sub_cancel z w),
+              subst (λ v. v ∈ s) (sym (ap (λ v. v + (w - z)) (neg-neg z) ∙ add-sub_cancel z w))))
+          (subst
+            (ConvexOn ℝ λ x. s (
+              ◌+◌
+                (SubtractionMonoid.to_involutive_neg.neg
+                  (SubtractionMonoid.to_involutive_neg.neg z))
+                (◌-◌ x z)))
+            (fun_ext λ w. sym (dist-eq-norm w z))
+            (rw Set.image-add_left at (
+              comp-AffineMap (AffineMap.id ℝ E - AffineMap.const ℝ E z)
+                (norm (Convex.translate hs (- z))))))
 
-    unfoldable pub HasRightInverseᵖ : Ω
-    HasRightInverseᵖ = code_of (∃ λ (g : F →L⟨ R ⟩ E). RightInverse ⟦ g ⟧ ⟦ f ⟧)
+    pub univ-dist : (z : E) → ConvexOn ℝ Set.univ λ (z' : E). Root.dist z' z
+    univ-dist z = dist z Convex.univ
 
-    -- A continuous linear map admits a right inverse which is a continuous linear map itself.
-    abbrev pub HasRightInverse : Type 0
-    HasRightInverse = El HasRightInverseᵖ
+pub mod Convex where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      (a : E) where
+    pub ball : (r : ℝ) → Convex ℝ (Root.ball a r)
+    unfolding mathlib.Prelude.Topology.ball
+    ball r = via (ConvexOn.Convex-lt (ConvexOn.univ-dist a) r) (simp Set.sep-univ)
 
-  pub mod HasLeftInverse where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃modRE : Module R E⦄ ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-        {f : E →L⟨ R ⟩ F} where
-      pub fold : (h : ∃ λ (g : F →L⟨ R ⟩ E). LeftInverse ⟦ g ⟧ ⟦ f ⟧) → HasLeftInverse f
-      unfolding HasLeftInverseᵖ
-      fold h = in_exists h
+    pub eball : (r : ℝ≥0∞) → Convex ℝ (Root.eball a r)
+    eball r =
+        EnnReal.rec_top_coe {C = λ r. Convex ℝ (Root.eball a r)} (rw (Metric.eball-top a) univ)
+          (λ x. rw Metric.eball-coe (ball _)) r
 
-      pub «unfold» : (h : HasLeftInverse f) → ∃ λ (g : F →L⟨ R ⟩ E). LeftInverse ⟦ g ⟧ ⟦ f ⟧
-      unfolding HasLeftInverseᵖ
-      «unfold» h = out_ex h
+    pub closed_ball : (r : ℝ) → Convex ℝ (Root.closed_ball a r)
+    unfolding mathlib.Prelude.Topology.closed_ball
+    closed_ball r = rw Set.sep-univ at (ConvexOn.Convex-le (ConvexOn.univ-dist a) r)
 
-    -- Choice of continuous left inverse for `f : E →L⟨ R ⟩ F`, given that such an inverse exists.
-    unfoldable pub left_inverse {ℓ κ μ} :
-        {R : Type ℓ} ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ {f : E →L⟨ R ⟩ F}
-        (h : HasLeftInverse f)
-        → F →L⟨ R ⟩ E
-    unfolding HasLeftInverseᵖ
-    left_inverse h = Classical.choose h
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+  -- A finite convex combination of vectors of norm at most `r` has norm at most `r`.
+  pub norm-sum-smul-le {κ} :
+      {ι : Type κ} ⦃cι : Coded ι⦄ {t : Finset ι} {w : ι → ℝ} {r : ℝ} {z : ι → E}
+      (h0 : (i : ι) → i ∈ t → 𝟘 ≤ w i) (h1 : ∑∈ t w ≡ 𝟙) (hz : (i : ι) → i ∈ t → ‖ z i ‖ ≤ r)
+      → ‖ ∑∈ t (λ i. w i • z i) ‖ ≤ r
+  norm-sum-smul-le {r} h0 h1 hz =
+      (mem-closed_ball-zero_iff {E = E}).0
+        (Convex.sum-mem (Convex.closed_ball 𝟘 r) h0 h1 λ i hi. mem-closed_ball-zero_iff.1 (hz i hi))
 
-  pub mod HasRightInverse where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃modRE : Module R E⦄ ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-        {f : E →L⟨ R ⟩ F} where
-      pub fold : (h : ∃ λ (g : F →L⟨ R ⟩ E). RightInverse ⟦ g ⟧ ⟦ f ⟧) → HasRightInverse f
-      unfolding HasRightInverseᵖ
-      fold h = in_exists h
+  -- The segment from `x` to `y` is contained in the closed ball centered at `x` with radius
+  -- `dist x y`.
+  pub segment-subset-closed_ball_left : (x y : E) → x ─⟨ ℝ ⟩ y ⊆ closed_ball x (dist x y)
+  segment-subset-closed_ball_left x y =
+      Convex.segment-subset (Convex.closed_ball x _)
+        (Metric.mem-closed_ball_self (dist_nonneg {α = E}))
+        (Metric.mem-closed_ball.1 (rw (dist_comm y x) (le_refl _)))
 
-      pub «unfold» : (h : HasRightInverse f) → ∃ λ (g : F →L⟨ R ⟩ E). RightInverse ⟦ g ⟧ ⟦ f ⟧
-      unfolding HasRightInverseᵖ
-      «unfold» h = out_ex h
+  -- The segment from `x` to `y` is contained in the closed ball centered at `y` with radius
+  -- `dist x y`.
+  pub segment-subset-closed_ball_right : (x y : E) → x ─⟨ ℝ ⟩ y ⊆ closed_ball y (dist x y)
+  segment-subset-closed_ball_right x y =
+      Convex.segment-subset (Convex.closed_ball y _) (Metric.mem-closed_ball.1 (le_refl _))
+        (Metric.mem-closed_ball_self (dist_nonneg {α = E}))
 
-  pub mod HasLeftInverse where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃modRE : Module R E⦄ ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-        {f : E →L⟨ R ⟩ F} where
-      pub left_inverse-left_inverse : (h : HasLeftInverse f) → LeftInverse ⟦ left_inverse h ⟧ ⟦ f ⟧
-      unfolding left_inverse HasLeftInverseᵖ
-      left_inverse-left_inverse h = dec (Classical.choose_spec h)
+pub mod Convex where
+  pub closed_eball {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (a : E)
+      (r : ℝ≥0∞)
+      → Convex ℝ (Root.closed_eball a r)
+  closed_eball a r =
+      EnnReal.rec_top_coe {C = λ r. Convex ℝ (Root.closed_eball a r)}
+        (rw (Metric.closed_eball-top a) univ) (λ x. rw Metric.closed_eball-coe (closed_ball a _)) r
 
-      pub injective : (h : HasLeftInverse f) → Injective ⟦ f ⟧
-      injective h = LeftInverse.injective {g = ⟦ left_inverse h ⟧} (left_inverse-left_inverse h)
+pub convex_hull-sphere-eq-closed_ball {ℓ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄
+    ⦃ntF : Nontrivial F⦄ (x : F) {r : ℝ} (hr : 𝟘 ≤ r)
+    → ⟦ convex_hull ℝ {E = F} ⟧ (sphere x r) ≡ closed_ball x r
+convex_hull-sphere-eq-closed_ball {F} x {r} hr =
+    ap (λ (s : Set F). ⟦ convex_hull ℝ {E = F} ⟧ s)
+      (sym (Metric.vadd-sphere x 𝟘 r ∙ ap (λ (w : F). sphere w r) (vadd-eq-add x 𝟘 ∙ add-zero x)))
+    ∙ (rw H0 at (convex_hull-vadd {𝕜 = ℝ} x (sphere 𝟘 r)))
+    ∙ vadd-closed_ball-zero r x
+  where
+    zero_mem : (U : Set F) → Set.Subset (sphere 𝟘 r) U → Convex ℝ U → ◌∈◌ {α = F} 𝟘 U
+    zero_mem U hU_sub hU = obtain (Set.Nonempty.unfold (NormedSpace.sphere-Nonempty.1 hr)) λ z hz.
+        subst (λ (w : F). w ∈ U) (midpoint_self_neg ℝ ⦃inst = invertible_two⦄ z)
+          (Convex.midpoint-mem ⦃inst = invertible_two⦄ hU (Set.Subset.unfold hU_sub z hz) (
+            Set.Subset.unfold hU_sub (- z) (
+              mem-sphere_iff_norm.1 (
+                ap (λ (w : F). ‖ w ‖) (sub-zero (- z))
+                ∙ norm-neg z
+                ∙ sym (ap (λ (w : F). ‖ w ‖) (sub-zero z))
+                ∙ mem-sphere_iff_norm.0 hz))))
 
-      pub congr : {g : E →L⟨ R ⟩ F} (hf : HasLeftInverse f) (hfg : g ≡ f) → HasLeftInverse g
-      congr hf hfg = subst HasLeftInverse (sym hfg) hf
+    ny : (y : F) → y ≢ 𝟘 → ‖ y ‖ ≢ 𝟘
+    ny y hy hn = hy (norm-eq-zero.0 hn)
 
-pub mod ContinuousLinearEquiv where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-      ⦃modRE : Module R E⦄ ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-      (f : E ≃L⟨ R ⟩ F) where
-    -- A continuous linear equivalence has a continuous left inverse.
-    pub has_left_inverse : ContinuousLinearMap.HasLeftInverse (to_continuous_linear_map f)
-    has_left_inverse = ContinuousLinearMap.HasLeftInverse.fold (
-        ∣ (to_continuous_linear_map (symm f),
-          dec (ContinuousLinearMap.RightInverse-of_comp (coe_symm_comp-coe f))) ∣₁)
+    rpos : r ≢ 𝟘 → r ≢ 𝟘
+    rpos hr₀ = hr₀
 
-    pub left_inverse-has_left_inverse :
-        ContinuousLinearMap.HasLeftInverse.left_inverse has_left_inverse
-        ≡ to_continuous_linear_map (symm f)
-    unfolding to_continuous_linear_map DFunLike.coe
-    left_inverse-has_left_inverse =
-        let g = has_left_inverse in
-        ContinuousLinearMap.ext λ y.
-          ap ⟦ ContinuousLinearMap.HasLeftInverse.left_inverse g ⟧ (sym (apply_symm_apply f y))
-          ∙ dec (ContinuousLinearMap.HasLeftInverse.left_inverse-left_inverse g ⬝ _)
+    t0 : (y : F) → r ≢ 𝟘 → y ≢ 𝟘 → 𝟘 ≤ r ⁻¹ * ‖ y ‖
+    t0 y hr₀ hy = le_of_lt (mul-pos (inv-pos_of_pos (lt_of_le_of_ne' hr hr₀)) (norm-pos_iff.1 hy))
 
-pub mod ContinuousLinearMap where
-  pub mod HasLeftInverse where
-    -- An invertible continuous linear map has a continuous left inverse.
-    pub of_IsInvertible {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-        ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ {f : E →L⟨ R ⟩ F}
-        (hf : IsInvertible f)
-        → HasLeftInverse f
-    of_IsInvertible hf =
-        obtain (IsInvertible.unfold hf)
-          λ e he. subst HasLeftInverse he (ContinuousLinearEquiv.has_left_inverse e)
+    hr₁ : (y : F) → y ∈ closed_ball {α = F} 𝟘 r → r ≢ 𝟘 → r ⁻¹ * ‖ y ‖ ≤ 𝟙
+    hr₁ y h hr₀ =
+        subst (λ (w : ℝ). r ⁻¹ * ‖ y ‖ ≤ w) (inv-mul_cancel₀ hr₀)
+          (mul-le-mul_of_nonneg_left
+            (subst (λ (w : ℝ). w ≤ r) (dist-zero_right y) (Metric.mem-closed_ball.0 h))
+            (le_of_lt (inv-pos_of_pos (lt_of_le_of_ne' hr hr₀))))
 
-    -- If `f` and `g` admit continuous left inverses, so does `ContinuousLinearMap.prod_map f g`.
-    pub prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {E' : Type ℓ₃}
-        ⦃cE' : Coded E'⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ {F' : Type ℓ₅} ⦃cF' : Coded F'⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃tE' : TopologicalSpace E'⦄ ⦃mE' : AddCommMonoid E'⦄ ⦃modRE' : Module R E'⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-        ⦃tF' : TopologicalSpace F'⦄ ⦃mF' : AddCommMonoid F'⦄ ⦃modRF' : Module R F'⦄
-        {f : E →L⟨ R ⟩ F} {g : E' →L⟨ R ⟩ F'} (hf : HasLeftInverse f) (hg : HasLeftInverse g)
-        → HasLeftInverse (ContinuousLinearMap.prod_map f g)
-    unfolding ContinuousLinearMap.comp fst prod ContinuousLinearMap.prod_map snd DFunLike.coe
-        Function.prod LinearMap.prod
-    prod_map hf hg = obtain («unfold» hf) λ a ha. obtain («unfold» hg) λ b hb. fold (
-        ∣ (ContinuousLinearMap.prod_map a b,
-          (Prod.map-LeftInverse {f₁ = ⟦ a ⟧} {g₁ = ⟦ b ⟧}).1 (ha, hb)) ∣₁)
+    hz : (y : F) → y ≢ 𝟘 → (r * ‖ y ‖ ⁻¹) • y ∈ sphere {α = F} 𝟘 r
+    hz y hy = mem-sphere_iff_norm.1 (
+        ap (λ (w : F). ‖ w ‖) (sub-zero ((r * ‖ y ‖ ⁻¹) • y))
+        ∙ norm-smul (r * ‖ y ‖ ⁻¹) y
+        ∙ ap (λ (w : ℝ). w * ‖ y ‖)
+            (norm-mul r (‖ y ‖ ⁻¹)
+              ∙ ap₂ (λ (a b : ℝ). a * b) (Real.norm-eq-abs r ∙ abs-eq_self.1 hr)
+                  (Real.norm-eq-abs (‖ y ‖ ⁻¹)
+                    ∙ abs-eq_self.1 (le_of_lt (inv-pos_of_pos (norm-pos_iff.1 hy)))))
+        ∙ inv-mul_cancel_right₀ (ny y hy) r)
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-      mod _ {κ μ ν} {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν}
-          ⦃cG : Coded G⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-          ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-          ⦃tG : TopologicalSpace G⦄ ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄ {f : E →L⟨ R ⟩ F}
-          {g : F →L⟨ R ⟩ G} where
-        pub comp : (hg : HasLeftInverse g) (hf : HasLeftInverse f) → HasLeftInverse (g ∘L f)
-        unfolding HasLeftInverseᵖ ContinuousLinearMap.comp DFunLike.coe
-        comp hg hf =
-            let a : ∥ ((k : F →L⟨ R ⟩ E) × El (LeftInverseᵖ ⟦ k ⟧ ⟦ f ⟧)) ∥₁ = dec hf in
-            let b : ∥ ((k : G →L⟨ R ⟩ F) × El (LeftInverseᵖ ⟦ k ⟧ ⟦ g ⟧)) ∥₁ = dec hg in
-            obtain a λ fi hfi. obtain b λ gi hgi.
-              in_ex (fi ∘L gi)
-                (in_all λ x. in_eq (ap ⟦ fi ⟧ (out_eq (hgi ⬝ (⟦ f ⟧ x))) ∙ out_eq (hfi ⬝ x)))
+    coef : (a b : ℝ) → a ≢ 𝟘 → b ≢ 𝟘 → a ⁻¹ * b * (a * b ⁻¹) ≡ 𝟙
+    coef a b ha hb =
+        ap (λ (w : ℝ). w * (a * b ⁻¹)) (mul_comm (a ⁻¹) b)
+        ∙ sym (mul_assoc (b * a ⁻¹) a (b ⁻¹))
+        ∙ ap (λ (w : ℝ). w * b ⁻¹)
+            (mul_assoc b (a ⁻¹) a ∙ ap (λ (w : ℝ). b * w) (inv-mul_cancel₀ ha) ∙ mul-one b)
+        ∙ mul_comm b (b ⁻¹)
+        ∙ inv-mul_cancel₀ hb
 
-        pub of_comp : (hfg : HasLeftInverse (g ∘L f)) → HasLeftInverse f
-        unfolding HasLeftInverseᵖ ContinuousLinearMap.comp DFunLike.coe
-        of_comp hfg = obtain (dec hfg) λ h hh. in_ex (h ∘L g) (in_all λ y. hh ⬝ y)
+    eqn : (y : F) → r ≢ 𝟘 → y ≢ 𝟘 → (r ⁻¹ * ‖ y ‖) • (r * ‖ y ‖ ⁻¹) • y ≡ y
+    eqn y hr₀ hy =
+        sym (smul_assoc (r ⁻¹ * ‖ y ‖) (r * ‖ y ‖ ⁻¹) y)
+        ∙ ap (λ (w : ℝ). w • y)
+            (smul-eq-mul (r ⁻¹ * ‖ y ‖) (r * ‖ y ‖ ⁻¹) ∙ coef r ‖ y ‖ hr₀ (ny y hy))
+        ∙ one-smul ℝ y
 
-      mod _ {κ μ ν} {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ {F' : Type ν}
-          ⦃cF' : Coded F'⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-          ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-          ⦃tF' : TopologicalSpace F'⦄ ⦃mF' : AddCommMonoid F'⦄ ⦃modRF' : Module R F'⦄
-          {f : E →L⟨ R ⟩ F} where
-        pub comp-continuous_linear_equivalence : {f₀ : F' ≃L⟨ R ⟩ E} (hf : HasLeftInverse f)
-            → HasLeftInverse (f ∘L ContinuousLinearEquiv.to_continuous_linear_map f₀)
-        comp-continuous_linear_equivalence {f₀} hf =
-            comp hf (ContinuousLinearEquiv.has_left_inverse f₀)
+    main : (y : F)
+        → y ∈ closed_ball {α = F} 𝟘 r
+        → (U : Set F) → Set.Subset (sphere 𝟘 r) U
+        → Convex ℝ U
+        → r ≢ 𝟘
+        → y ≢ 𝟘
+        → y ∈ U
+    main y h U hU_sub hU hr₀ hy =
+        subst (λ (w : F). w ∈ U) (eqn y hr₀ hy)
+          (StarConvex.smul-mem (Convex.star_convex hU (zero_mem U hU_sub hU))
+            (Set.Subset.unfold hU_sub _ (hz y hy)) (t0 y hr₀ hy) (hr₁ y h hr₀))
 
-        pub continuous_linear_equivalence-comp : {g : F ≃L⟨ R ⟩ F'} (hf : HasLeftInverse f)
-            → HasLeftInverse (ContinuousLinearEquiv.to_continuous_linear_map g ∘L f)
-        continuous_linear_equivalence-comp {g} hf =
-            comp (ContinuousLinearEquiv.has_left_inverse g) hf
+    key : (y : F)
+        → y ∈ closed_ball {α = F} 𝟘 r
+        → (U : Set F) → Set.Subset (sphere 𝟘 r) U
+        → Convex ℝ U
+        → y ∈ U
+    key y h U hU_sub hU =
+        by_em (r ≡ 𝟘)
+          (λ hr₀.
+            subst (λ (w : F). w ∈ U)
+              (sym (Set.mem-singleton_iff.0 (
+                  subst (λ (s : Set F). y ∈ s) Metric.closed_ball-zero
+                    (subst (λ (w : ℝ). y ∈ closed_ball 𝟘 w) hr₀ h))))
+              (zero_mem U hU_sub hU))
+          λ hr₀.
+            by_em (y ≡ 𝟘) (λ hy. subst (λ (w : F). w ∈ U) (sym hy) (zero_mem U hU_sub hU))
+              λ hy. main y h U hU_sub hU hr₀ hy
 
-      mod _ {κ μ} {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃tF : TopologicalSpace F⦄
-          ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃tG : TopologicalSpace G⦄
-          ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄ where
-        -- `ContinuousLinearMap.inl` has a continuous left inverse.
-        pub inl : HasLeftInverse (ContinuousLinearMap.inl R F G)
-        unfolding HasLeftInverseᵖ fst id ContinuousLinearMap.inl prod DFunLike.coe Function.prod
-            LinearMap.prod
-        inl = in_ex (fst R F G) (in_all λ x. in_refl)
+    sub2 : Set.Subset (closed_ball 𝟘 r) (⟦ convex_hull ℝ {E = F} ⟧ (sphere {α = F} 𝟘 r))
+    sub2 =
+        Set.Subset.fold
+          λ y h. mem-convex_hull_iff.1 λ U hU_sub hU. key y h U (unfold ◌≤ᵖ◌ in hU_sub) hU
 
-        -- `ContinuousLinearMap.inr` has a continuous left inverse.
-        pub inr : HasLeftInverse (ContinuousLinearMap.inr R F G)
-        unfolding HasLeftInverseᵖ id ContinuousLinearMap.inr prod snd DFunLike.coe Function.prod
-            LinearMap.prod LinearMap.snd
-        inr = in_ex (snd R F G) (in_all λ x. in_refl)
+    H0 : ⟦ convex_hull ℝ {E = F} ⟧ (sphere {α = F} 𝟘 r) ≡ closed_ball 𝟘 r
+    H0 =
+        Set.Subset.antisymm
+          (convex_hull-min Metric.sphere-subset-closed_ball (Convex.closed_ball 𝟘 r))
+          unfold ◌≤ᵖ◌ in sub2
 
-    -- If `f : E → F` is injective and `F` is finite-dimensional,
-    -- `f` has a continuous left inverse.
-    pub of_Injective_of_FiniteDimensional {ℓ κ μ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-        ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csm𝕜F : ContinuousSMul 𝕜 F⦄ ⦃t2F : T2Space F⦄
-        ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄ {f : E →L⟨ 𝕜 ⟩ F}
-        (hf : Injective ⟦ f ⟧)
-        → HasLeftInverse f
-    unfolding HasLeftInverseᵖ DFunLike.coe
-    of_Injective_of_FiniteDimensional {f} hf =
-        obtain
-          (LinearMap.exists_LeftInverse_of_injective f.to_linear_map
-            (LinearMap.ker-eq-bot_of_Injective hf))
-          λ g hg.
-            in_ex
-              (record { to_linear_map = g; cont' = LinearMap.Continuous-of_FiniteDimensional g })
-              (in_all λ x. in_eq (ap (λ h. ⟦ h ⟧ x) hg))
+-- Given a point `x` in the convex hull of `s` and a point `y`, there exists a point
+-- of `s` at distance at least `dist x y` from `y`.
+pub convex_hull_exists_dist-ge {ℓ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {s : Set E}
+    {x : E} (hx : x ∈ ⟦ convex_hull ℝ {E = E} ⟧ s) (y : E)
+    → ∃ λ (x' : E). x' ∈ s × dist x y ≤ dist x' y
+convex_hull_exists_dist-ge hx y =
+    ConvexOn.exists_ge_of_mem-convex_hull (ConvexOn.dist y (Convex.convex_hull ℝ _))
+      (subset-convex_hull ℝ _) hx
 
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-        ⦃cF : Coded F⦄ where
-      mod _ ⦃rR : Ring R⦄ ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄ ⦃modRE : Module R E⦄
-          ⦃tF : TopologicalSpace F⦄ ⦃gF : AddCommGroup F⦄ ⦃modRF : Module R F⦄ where
-        -- An equivalent characterization of maps with a continuous left inverse
+pub mod Convex where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+    pub thickening : {s : Set E} (hs : Convex ℝ s) (δ : ℝ) → Convex ℝ (Root.thickening δ s)
+    thickening {s} hs δ = rw (← add-ball-zero δ s) (add hs (ball 𝟘 δ))
 
-        -- If `f` has a continuous left inverse, its range admits a closed complement.
-        pub ClosedComplemented-range : {f : E →L⟨ R ⟩ F} (hf : HasLeftInverse f)
-            → Submodule.ClosedComplemented (LinearMap.range f.to_linear_map)
-        unfolding cod_restrict ContinuousLinearMap.comp DFunLike.coe LinearMap.cod_restrict
-            LinearMap.range Set Set.range Submodule.copy ◌∈ᵖ◌
-        ClosedComplemented-range {f} hf = Submodule.ClosedComplemented.fold (
-            ∣ (cod_restrict (f ∘L left_inverse hf) _
-                λ y. simp LinearMap.mem-range (exists_apply_eq_apply ⟦ f ⟧ (⟦ left_inverse hf ⟧ y)),
-              λ (y, p). dec (
-                obtain (out_ex p) λ x h. in_eq (Subtype.ext
-                    (rw (← out_eq h) (ap ⟦ f ⟧ (out_eq (left_inverse-left_inverse hf ⬝ x))))))) ∣₁)
+    pub cthickening : {s : Set E} (hs : Convex ℝ s) (δ : ℝ) → Convex ℝ (Root.cthickening δ s)
+    cthickening hs δ =
+        or_elim (le_total 𝟘 δ)
+          (λ hδ. rw (Metric.cthickening-eq-i_inter-thickening hδ) (i_inter₂ λ x _. thickening hs x))
+          λ hδ. rw (Metric.cthickening_of_nonpos hδ) (closure hs)
 
-        pub IsClosed-range :
-            ⦃t1F : T1Space F⦄ {f : E →L⟨ R ⟩ F} (hf : HasLeftInverse f)
-            ⦃tagF : IsTopologicalAddGroup F⦄
-            → IsClosed (Set.range ⟦ f ⟧)
-        unfolding ContinuousLinearMap.comp id DFunLike.coe
-        IsClosed-range {f} hf =
-            rw (← range-to_linear_map f, ← LinearMap.coe-range,
-                LinearMap.range-eq-ker_of_LeftInverse {g = (left_inverse hf).to_linear_map}
-                  (left_inverse-left_inverse hf))
-              (IsClosed-ker (f ∘L left_inverse hf - id R F))
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+  -- Given a point `x` in the convex hull of `s` and a point `y` in the convex hull of `t`,
+  -- there exist points `x' ∈ s` and `y' ∈ t` at distance at least `dist x y`.
+  pub convex_hull_exists_dist-ge2 :
+      {s t : Set E} {x y : E} (hx : x ∈ ⟦ convex_hull ℝ {E = E} ⟧ s)
+      (hy : y ∈ ⟦ convex_hull ℝ {E = E} ⟧ t)
+      → ∃ λ (x' : E). x' ∈ s × ∃ λ (y' : E). y' ∈ t × dist x y ≤ dist x' y'
+  convex_hull_exists_dist-ge2 {y} hx hy = obtain (convex_hull_exists_dist-ge hx y) λ x' hx.
+      obtain (convex_hull_exists_dist-ge hy x') λ y' hy. ∣ (x', (hx.0,
+        ∣ (y', (hy.0, le_trans hx.1 (rw (dist_comm y x', dist_comm y' x') at hy.1))) ∣₁)) ∣₁
 
-        -- Choice of a closed complement of the range of `f`
-        unfoldable pub complement : {f : E →L⟨ R ⟩ F} (h : HasLeftInverse f) → Submodule R F
-        complement h = Submodule.ClosedComplemented.complement (ClosedComplemented-range h)
+  -- Emetric diameter of the convex hull of a set `s` equals the emetric diameter of `s`.
+  pub convex_hull-ediam : (s : Set E) → Metric.ediam (⟦ convex_hull ℝ {E = E} ⟧ s) ≡ Metric.ediam s
+  convex_hull-ediam s =
+      le_antisymm
+        (Metric.ediam-le λ x hx y hy. obtain (convex_hull_exists_dist-ge2 hx hy) λ x' h1.
+          obtain h1.1 λ y' h2. rw (edist-dist x y) (
+            le_trans (EnnReal.of_real-le-of_real h2.1)
+              (rw (← edist-dist x' y') (Metric.edist-le-ediam_of_mem h1.0 h2.0))))
+        (Metric.ediam_mono (subset-convex_hull ℝ s))
 
-        pub IsClosed-complement :
-            ⦃t1F : T1Space F⦄ {f : E →L⟨ R ⟩ F} (h : HasLeftInverse f) → IsClosed ⟦ complement h ⟧
-        unfolding complement
-        IsClosed-complement h =
-            Submodule.ClosedComplemented.IsClosed-complement (ClosedComplemented-range h)
+  -- Diameter of the convex hull of a set `s` equals the diameter of `s`.
+  pub convex_hull-diam : (s : Set E) → Metric.diam (⟦ convex_hull ℝ {E = E} ⟧ s) ≡ Metric.diam s
+  unfolding Metric.diam
+  convex_hull-diam s = ap EnnReal.to_real (convex_hull-ediam s)
 
-        pub IsCompl-complement : {f : E →L⟨ R ⟩ F} (h : HasLeftInverse f)
-            → IsCompl (LinearMap.range f.to_linear_map) (complement h)
-        unfolding complement
-        IsCompl-complement h =
-            Submodule.ClosedComplemented.IsCompl-complement (ClosedComplemented-range h)
+  -- Convex hull of `s` is bounded if and only if `s` is bounded.
+  pub IsBounded-convex_hull :
+      {s : Set E} → Bornology.IsBounded (⟦ convex_hull ℝ {E = E} ⟧ s) ↔ Bornology.IsBounded s
+  IsBounded-convex_hull = iff_by (
+      rw
+        (Metric.IsBounded-iff_ediam-ne-topᵖ, convex_hull-ediam, Metric.IsBounded-iff_ediam-ne-topᵖ))
 
-      -- A continuous linear map between Banach spaces has a continuous left inverse if it is
-      -- injective, has closed range and its range has a closed complement.
-      pub of_Injective_of_IsClosed-range_of_closed_complement-range :
-          ⦃fR : NontriviallyNormedField R⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nRE : NormedSpace R E⦄
-          ⦃cplE : CompleteSpace E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nRF : NormedSpace R F⦄
-          ⦃cplF : CompleteSpace F⦄ {f : E →L⟨ R ⟩ F} (hf : Injective ⟦ f ⟧)
-          (hf' : IsClosed (Set.range ⟦ f ⟧))
-          (hf'' : Submodule.ClosedComplemented (LinearMap.range f.to_linear_map))
-          → HasLeftInverse f
-      unfolding cod_restrict ContinuousLinearMap.comp left_inverse_of_injective_of_is_closed_range
-          DFunLike.coe LinearMap.cod_restrict LinearMap.mk_continuous
-      of_Injective_of_IsClosed-range_of_closed_complement-range {f} hf hf' hf'' =
-          let this =
-            ker-cod_restrict f (LinearMap.range f.to_linear_map)
-              (LinearMap.mem-range_self f.to_linear_map)
-            ∙ LinearMap.ker-eq-bot.1 hf in
-          obtain (Submodule.ClosedComplemented.unfold hf'') λ p hp. fold (
-            ∣ (left_inverse_of_injective_of_is_closed_range f hf hf' ∘L p,
-              dec (
-                in_all λ x. in_eq (
-                  ap (λ y. ⟦ left_inverse_of_injective_of_is_closed_range f hf hf' ⟧ y)
-                    (hp (⟦ f ⟧ x, LinearMap.mem-range_self f.to_linear_map x))
-                  ∙ LinearMap.left_inverse_apply_of_inj this x))) ∣₁)
+pub mod NormedSpace where
+  instance pub path_connected_space {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      → PathConnectedSpace E
+  path_connected_space = IsTopologicalAddGroup.path_connected_space
 
-  pub mod HasRightInverse where
-    -- Choice of continuous right inverse for `f : E →L⟨ R ⟩ F`, given that such an inverse exists.
-    unfoldable pub right_inverse {ℓ κ μ} :
-        {R : Type ℓ} ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ {f : E →L⟨ R ⟩ F}
-        (h : HasRightInverse f)
-        → F →L⟨ R ⟩ E
-    unfolding HasRightInverseᵖ
-    right_inverse h = Classical.choose h
+pub from NormedSpace use path_connected_space as NormedSpace-path_connected_space
 
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃modRE : Module R E⦄ ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-        {f : E →L⟨ R ⟩ F} where
-      pub right_inverse-right_inverse :
-          (h : HasRightInverse f) → RightInverse ⟦ right_inverse h ⟧ ⟦ f ⟧
-      unfolding right_inverse HasRightInverseᵖ
-      right_inverse-right_inverse h = dec (Classical.choose_spec h)
+pub mod IsConnected where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+    -- The set of vectors in the same ray as `x` is connected.
+    pub set_of_pred-SameRay : (x : E) → IsConnected (set_of λ (y : E). SameRayᵖ ℝ x y)
+    unfolding Set Set.Ici Set.image Set.univ ◌∈ᵖ◌
+    set_of_pred-SameRay x =
+        by_em (x ≡ 𝟘) (λ hx. simp (hx, SameRay.zero_leftᵖ) univ)
+          λ hx. simp (← exists_nonneg_left_iff_SameRayᵖ hx) (
+            image ici (λ (r : ℝ). r • x)
+              (ContinuousOn.fun-smul (ContinuousOn.id' _) ContinuousOn.const))
 
-      pub surjective : (h : HasRightInverse f) → Surjective ⟦ f ⟧
-      surjective h = RightInverse.surjective (right_inverse-right_inverse h)
+    -- The set of nonzero vectors in the same ray as the nonzero vector `x` is connected.
+    pub set_of_pred-SameRay-and-ne-zero :
+        {x : E} (hx : x ≢ 𝟘) → IsConnected (set_of λ (y : E). SameRayᵖ ℝ x y ∧ᵖ y ≢ᵖ 𝟘)
+    unfolding Set Set.Ioi Set.image ◌∈ᵖ◌
+    set_of_pred-SameRay-and-ne-zero {x} hx = simp (← exists_pos_left_iff_SameRay-and-ne-zeroᵖ hx) (
+        image ioi (λ (r : ℝ). r • x)
+          (ContinuousOn.fun-smul (ContinuousOn.id' _) ContinuousOn.const))
 
-      pub congr : {g : E →L⟨ R ⟩ F} (hf : HasRightInverse f) (hfg : g ≡ f) → HasRightInverse g
-      congr hf hfg = subst HasRightInverse (sym hfg) hf
+pub norm-sub-le_of_mem-segment {ℓ} :
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {x y z : E}
+    (hy : y ∈ x ─⟨ ℝ ⟩ z)
+    → ‖ y - x ‖ ≤ ‖ z - x ‖
+norm-sub-le_of_mem-segment {x} {y} {z} hy =
+    obtain ((Set.mem-image _ _ _).0 (subst (λ S. y ∈ S) (segment-eq-image' ℝ x z) hy)) λ u hu.
+      let hI = Set.mem-Icc.0 hu.0 in
+      subst (λ w. ‖ w - x ‖ ≤ ‖ z - x ‖) hu.1
+        (subst (λ w. w ≤ ‖ z - x ‖)
+          (sym (
+            ap norm (add-sub_cancel_left x (u • (z - x)))
+            ∙ norm-smul u (z - x)
+            ∙ ap (◌* ‖ z - x ‖) (Real.norm_of_nonneg hI.0)))
+          (subst (λ w. u * ‖ z - x ‖ ≤ w) (one-mul ‖ z - x ‖)
+            (mul-le-mul_of_nonneg_right hI.1 (norm_nonneg (z - x)))))
 
-pub mod ContinuousLinearEquiv where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄
-      ⦃modRE : Module R E⦄ ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-      (f : E ≃L⟨ R ⟩ F) where
-    -- A continuous linear equivalence has a continuous right inverse.
-    pub has_right_inverse : ContinuousLinearMap.HasRightInverse (to_continuous_linear_map f)
-    has_right_inverse = ContinuousLinearMap.HasRightInverse.fold (
-        ∣ (to_continuous_linear_map (symm f),
-          ContinuousLinearMap.RightInverse-of_comp (coe-comp-coe_symm f)) ∣₁)
+pub mod Eventually where
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {α : Type κ} ⦃cα : Coded α⦄ where
+    pub segment_of_prod-nhds :
+        {f : Filter α} {x : E} {y z : α → E} {r : α → E → Ω} (hy : Tendsto y f (𝓝 x))
+        (hz : Tendsto z f (𝓝 x)) (hr : ∀ᶠ (f ×ᶠ 𝓝 x) λ p. r p.0 p.1)
+        → ∀ᶠ f λ χ. ∀ᵖ λ (v : E). v ∈ᵖ y χ ─⟨ ℝ ⟩ z χ →ᵖ r χ v
+    unfolding Set ball ◌∈ᵖ◌ ◌≤ᵖ◌
+    segment_of_prod-nhds {f} {x} {y} {z} hy hz hr =
+        obtain (Metric.Eventually-prod-nhds_iff.0 hr) λ p (hp, h). obtain h λ δ (hδ, hr').
+          mp {f = f} (Metric.Tendsto-nhds.0 hz δ hδ) (
+            mp {f = f} (Metric.Tendsto-nhds.0 hy δ hδ) (
+              mono {f = f} hp λ χ hp. in_all₄ λ a b v hv. hr' χ hp v (
+                dec (
+                  Set.Subset.unfold
+                    (Convex.iff_segment-subset.0 (Convex.ball x δ) (y χ) (dec a) (z χ) (dec b)) v
+                    (dec hv)))))
 
-    pub right_inverse-has_right_inverse :
-        ContinuousLinearMap.HasRightInverse.right_inverse has_right_inverse
-        ≡ to_continuous_linear_map (symm f)
-    unfolding to_continuous_linear_map DFunLike.coe
-    right_inverse-has_right_inverse = ContinuousLinearMap.ext λ y.
-        Injective.unfold (injective f) _ _ (
-          out_eq
-            (ContinuousLinearMap.HasRightInverse.right_inverse-right_inverse has_right_inverse ⬝ y)
-          ∙ sym (apply_symm_apply f y))
-
-pub mod ContinuousLinearMap where
-  pub mod HasRightInverse where
-    -- An invertible continuous linear map has a continuous right inverse.
-    pub of_IsInvertible {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-        ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ {f : E →L⟨ R ⟩ F}
-        (hf : IsInvertible f)
-        → HasRightInverse f
-    of_IsInvertible hf =
-        obtain (IsInvertible.unfold hf)
-          λ e he. congr (ContinuousLinearEquiv.has_right_inverse e) (sym he)
-
-    -- If `f` and `g` split, then so does `ContinuousLinearMap.prod_map f g`.
-    pub prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {E' : Type ℓ₃}
-        ⦃cE' : Coded E'⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ {F' : Type ℓ₅} ⦃cF' : Coded F'⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃tE' : TopologicalSpace E'⦄ ⦃mE' : AddCommMonoid E'⦄ ⦃modRE' : Module R E'⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-        ⦃tF' : TopologicalSpace F'⦄ ⦃mF' : AddCommMonoid F'⦄ ⦃modRF' : Module R F'⦄
-        {f : E →L⟨ R ⟩ F} {g : E' →L⟨ R ⟩ F'} (hf : HasRightInverse f) (hg : HasRightInverse g)
-        → HasRightInverse (ContinuousLinearMap.prod_map f g)
-    unfolding HasRightInverseᵖ ContinuousLinearMap.comp ContinuousLinearMap.fst prod
-        ContinuousLinearMap.prod_map ContinuousLinearMap.snd DFunLike.coe Function.prod
-        LinearMap.prod
-    prod_map hf hg = obtain (out_ex hf) λ fi hfi. obtain (out_ex hg) λ gi hgi.
-        in_ex (ContinuousLinearMap.prod_map fi gi)
-          (in_all λ p. in_eq (ap₂ (λ a b. (a, b)) (out_eq (hfi ⬝ p.0)) (out_eq (hgi ⬝ p.1))))
-
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-      mod _ {κ μ ν} {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν}
-          ⦃cG : Coded G⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-          ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-          ⦃tG : TopologicalSpace G⦄ ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄ {f : E →L⟨ R ⟩ F}
-          {g : F →L⟨ R ⟩ G} where
-        pub comp : (hg : HasRightInverse g) (hf : HasRightInverse f) → HasRightInverse (g ∘L f)
-        unfolding HasRightInverseᵖ ContinuousLinearMap.comp DFunLike.coe
-        comp hg hf = obtain (out_ex hf) λ fi hfi. obtain (out_ex hg) λ gi hgi.
-            in_ex (fi ∘L gi)
-              (in_all λ x. in_eq (ap ⟦ g ⟧ (out_eq (hfi ⬝ ⟦ gi ⟧ x)) ∙ out_eq (hgi ⬝ x)))
-
-        pub of_comp : (hfg : HasRightInverse (g ∘L f)) → HasRightInverse g
-        unfolding HasRightInverseᵖ ContinuousLinearMap.comp DFunLike.coe
-        of_comp hfg = obtain (out_ex hfg) λ fi hfi. in_ex (f ∘L fi) (in_all λ y. hfi ⬝ y)
-
-      mod _ {κ μ ν} {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ {F' : Type ν}
-          ⦃cF' : Coded F'⦄ ⦃tE : TopologicalSpace E⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-          ⦃tF : TopologicalSpace F⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-          ⦃tF' : TopologicalSpace F'⦄ ⦃mF' : AddCommMonoid F'⦄ ⦃modRF' : Module R F'⦄
-          {f : E →L⟨ R ⟩ F} where
-        pub comp-continuous_linear_equivalence : {f₀ : F' ≃L⟨ R ⟩ E} (hf : HasRightInverse f)
-            → HasRightInverse (f ∘L ContinuousLinearEquiv.to_continuous_linear_map f₀)
-        comp-continuous_linear_equivalence {f₀} hf =
-            comp hf (ContinuousLinearEquiv.has_right_inverse f₀)
-
-        pub continuous_linear_equivalence-comp : {g : F ≃L⟨ R ⟩ F'} (hf : HasRightInverse f)
-            → HasRightInverse (ContinuousLinearEquiv.to_continuous_linear_map g ∘L f)
-        continuous_linear_equivalence-comp {g} hf =
-            comp (ContinuousLinearEquiv.has_right_inverse g) hf
-
-      mod _ {κ μ} {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃tF : TopologicalSpace F⦄
-          ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃tG : TopologicalSpace G⦄
-          ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄ where
-        -- `ContinuousLinearMap.fst` has a continuous right inverse.
-        pub fst : HasRightInverse (ContinuousLinearMap.fst R F G)
-        unfolding HasRightInverseᵖ ContinuousLinearMap.fst id prod DFunLike.coe Function.prod
-            LinearMap.prod
-        fst = in_ex (prod (id R F) 𝟘) (in_all λ x. in_refl)
-
-        -- `ContinuousLinearMap.snd` has a continuous right inverse.
-        pub snd : HasRightInverse (ContinuousLinearMap.snd R F G)
-        unfolding HasRightInverseᵖ id prod ContinuousLinearMap.snd DFunLike.coe Function.prod
-            LinearMap.prod
-        snd = in_ex (prod 𝟘 (id R G)) (in_all λ x. in_refl)
-
-    -- If `f : E → F` is surjective and `F` is finite-dimensional,
-    -- `f` has a continuous right inverse.
-    pub of_Surjective_of_FiniteDimensional {ℓ κ μ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃tE : TopologicalSpace E⦄ ⦃gE : AddCommGroup E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tagE : IsTopologicalAddGroup E⦄ ⦃csm𝕜E : ContinuousSMul 𝕜 E⦄
-        ⦃tF : TopologicalSpace F⦄ ⦃gF : AddCommGroup F⦄ ⦃mod𝕜F : Module 𝕜 F⦄
-        ⦃tagF : IsTopologicalAddGroup F⦄ ⦃csm𝕜F : ContinuousSMul 𝕜 F⦄ ⦃t2F : T2Space F⦄
-        ⦃cpl𝕜 : CompleteSpace 𝕜⦄ ⦃fd𝕜F : FiniteDimensional 𝕜 F⦄ {f : E →L⟨ 𝕜 ⟩ F}
-        (hf : Surjective ⟦ f ⟧)
-        → HasRightInverse f
-    unfolding HasRightInverseᵖ DFunLike.coe
-    of_Surjective_of_FiniteDimensional {f} hf =
-        obtain
-          (LinearMap.exists_RightInverse_of_surjective f.to_linear_map
-            (LinearMap.range-eq-top_of_Surjective f.to_linear_map hf))
-          λ g hg.
-            in_ex
-              (record { to_linear_map = g; cont' = LinearMap.Continuous-of_FiniteDimensional g })
-              (in_all λ x. in_eq (ap (λ x'. ⟦ x' ⟧ x) hg))
+    pub segment_of_prod-nhds_within :
+        {s : Set E} {f : Filter α} {x : E} {y z : α → E} {r : α → E → Ω} (hy : Tendsto y f (𝓝 x))
+        (hz : Tendsto z f (𝓝 x)) (hr : ∀ᶠ (f ×ᶠ 𝓝⟨ s ⟩ x) λ p. r p.0 p.1)
+        (seg : ∀ᶠ f λ χ. y χ ─⟨ ℝ ⟩ z χ ⊆ᵖ s)
+        → ∀ᶠ f λ χ. ∀ᵖ λ (v : E). v ∈ᵖ y χ ─⟨ ℝ ⟩ z χ →ᵖ r χ v
+    unfolding nhds_within ◌≤ᵖ◌
+    segment_of_prod-nhds_within {s} {f} {r} hy hz hr seg = mp {f = f} seg (
+        mono {f = f}
+          (segment_of_prod-nhds {r = λ a v. v ∈ᵖ s →ᵖ r a v} hy hz (
+            simp (Filter.comap-inf, Filter.comap-principal, ← inf_assoc {α = Filter (α × E)} _,
+                inf-principal, Set.mem-preimageᵖ)
+              at hr))
+          λ χ h. in_all λ hsub. in_all λ v. in_all λ hv. h ⬝ v ⬝ hv ⬝ Set.Subset.unfold hsub v hv)
 
 -- ── rulesets
-pub ruleset simps = (ContinuousLinearEquiv.left_inverse-has_left_inverse,
-    ContinuousLinearEquiv.right_inverse-has_right_inverse)
+pub ruleset simps = (convex_hull-ediam, convex_hull-diam, IsBounded-convex_hull)

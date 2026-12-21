@@ -1,260 +1,277 @@
--- Copyright (c) 2023 Siddharth Bhat. All rights reserved.
+-- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Siddharth Bhat, Jeremy Avigad
+-- Authors: Jeremy Avigad, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
+--
+-- ## Quotient and remainder
+--
+-- There are three main conventions for integer division, referred here as the E, F, T rounding
+-- conventions. All three pairs satisfy the identity `x % y + (x / y) * y ≡ x` unconditionally, and
+-- satisfy `x / 𝟘 ≡ 𝟘` and `x % 𝟘 ≡ x`.
 
 from mathlib.Algebra.Arithmetic.Int use
-    cases_on, has_add, has_dvd, has_le, has_mul, has_nat_cast, has_neg, has_zero_of_of_nat, nat_pow,
-    ℤ#, -⟨◌+1⟩, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.IntBitwise use
-    hshift_left, hshift_right, shift_left, shift_right, shift_right-cases
-from mathlib.Algebra.Arithmetic.IntDivMod use has_div
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use
-    ediv_nonneg, ediv_nonpos_of_nonpos_of_neg, ne_zero, neg_succ-ediv
-from mathlib.Algebra.Arithmetic.IntLemmas use mul-eq-zero, nat_cast-mul
-from mathlib.Algebra.Arithmetic.IntOrder use is_linear_order, nat_cast_nonneg, of_nat-lt
-from mathlib.Algebra.Arithmetic.IntPow use nat_cast-pow, ne_zero_hpow_nat, pow-add
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatBitwise use has_shift_left, has_shift_right
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_mul as Nat-has_mul,
-    has_sub as Nat-has_sub
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.Core use mt
-from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use
-    ediv-mul_cancel, mul-ediv_cancel, mul-ediv_cancel_left
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
-from mathlib.Core.Data.Order.Classes use
-    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearPreorder-to_is_preorder
-from mathlib.Core.Data.Order.Lemmas use Std-refl_le
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Prelude use
-    HShiftLeft-hshift_left, HShiftRight-hshift_right, Nat-nat_pow, has_pow_nat, ◌<<<◌, ◌>>>◌
+    cases_on, dec_lt, has_add, has_dvd, has_lt, has_nat_cast, has_neg, has_sub, -⟨◌+1⟩, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_div as Nat-has_div
+from mathlib.Core.Prelude use Nat-decidable_eq, Nat-has_mod, if◌then◌else◌
 from mathlib.Prelude.Base use
-    ap, by_em, obtain, or_elim, or_inl, refl, suc, sym, zero, ℕ, ℕ#, ℤ, ℤ_coded, ≡_mere, 𝟘, -◌, ◌*◌,
-    ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌↔◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤◌
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
+    Div, Mod, refl, suc, zero, ℕ, ℤ, -◌, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌
 mod Int where
+  pub from mathlib.Base.Int.Int use ediv, emod, emod-eq-mod_core, nat_abs, of_nat, rec, sub_nat_nat
   unfoldable pub from mathlib.Base.Int.Int use computes
-  pub from mathlib.Base.Int.Int use add-eq-rec, ediv, neg-eq-rec, neg_of_nat, of_nat, rec
-  pub from mathlib.Base.Int.Laws.Int use
-      add-mul, ediv-one, mul-one, mul_assoc, mul_comm, mul_left_comm, mul_right_comm, neg-mul,
-      neg_succ-eq, pow-succ, pow-zero, zero-ediv
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat.Le use dest as Le-dest
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add-sub_cancel_left, le_total, mul_comm, sub-eq-zero_of_le, zero-lt-two
-  pub from mathlib.Algebra.Arithmetic.NatBitwise use
-      shift_right-add, shift_right-eq-div-pow, shift_right-le
-  pub from mathlib.Algebra.Arithmetic.NatBitwiseLemmas use le-shift_left
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      shift_left-succ, zero-shift_left, zero-shift_right
-  pub from mathlib.Core.Prelude.Nat use pow-pos
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
+  pub from mathlib.Algebra.Arithmetic.Int.Nat use mod_core-eq-mod
+  pub from mathlib.Algebra.Arithmetic.NatDiv use zero-div
 
-mod Omega where
-  pub mod Int where
-    pub from mathlib.Core.Omega.Int.Omega.Int use of_nat-lt_of_lt, of_nat-pow
+-- ### E-rounding division
+-- This pair satisfies 0 ≤ x mod y < |y| for `y ≢ 0`.
 
-pub shift_right-eq : (n : ℤ) (s : ℕ) → HShiftRight-hshift_right n s ≡ shift_right n s
-shift_right-eq n s = refl
+pub emod-eq_rec : (x y : ℤ)
+    → Int.emod x y
+      ≡ Int.rec
+          (λ m. Int.of_nat (m % Int.nat_abs y))
+          (λ m. Int.sub_nat_nat (Int.nat_abs y) (suc (m % Int.nat_abs y)))
+          x
+emod-eq_rec x y = simp (Int.emod-eq-mod_core, Nat.mod_core-eq-mod)
 
-pub nat_cast-shift_right : (n s : ℕ) → ↑ℤ (n >>> s) ≡ HShiftRight-hshift_right (↑ℤ n) s
+pub emod_at_of_nat : (m : ℕ) (y : ℤ) → Int.emod (Int.of_nat m) y ≡ Int.of_nat (m % Int.nat_abs y)
+emod_at_of_nat m y = unfold Int.computes in emod-eq_rec (Int.of_nat m) y
+
+pub emod_at_neg_succ : (m : ℕ) (y : ℤ)
+    → Int.emod -⟨ m +1⟩ y ≡ Int.sub_nat_nat (Int.nat_abs y) (suc (m % Int.nat_abs y))
+emod_at_neg_succ m y = unfold Int.computes in emod-eq_rec -⟨ m +1⟩ y
+
+-- The `Div ℤ` and `Mod ℤ` instances use `Int.ediv` and `Int.emod` for compatibility with SMT-LIB
+-- and because mathematical reasoning tends to be easier.
+instance abbrev pub has_div : Div ℤ
+has_div = record { div = Int.ediv }
+
+-- The `Div ℤ` and `Mod ℤ` instances use `Int.ediv` and `Int.emod` for compatibility with SMT-LIB
+-- and because mathematical reasoning tends to be easier.
+instance abbrev pub has_mod : Mod ℤ
+has_mod = record { «mod» = Int.emod }
+
+pub nat_cast-ediv : (m n : ℕ) → ↑ℤ (m / n) ≡ ↑ℤ m / ↑ℤ n
 unfolding Int.computes
-nat_cast-shift_right n s = refl
+nat_cast-ediv m n = refl
 
-pub neg_succ-shift_right : (m n : ℕ) → HShiftRight-hshift_right -⟨ m +1⟩ n ≡ -⟨ m >>> n +1⟩
+pub of_nat-ediv-of_nat : {a b : ℕ} → ↑ℤ a / ↑ℤ b ≡ ↑ℤ (a / b)
 unfolding Int.computes
-neg_succ-shift_right m n = refl
+of_nat-ediv-of_nat = refl
 
-pub shift_right-add : (i : ℤ) (m n : ℕ)
-    → HShiftRight-hshift_right {γ = ℤ} i (m + n)
-      ≡ HShiftRight-hshift_right (HShiftRight-hshift_right {γ = ℤ} i m) n
+pub neg_succ-ediv-of_nat-succ : {a b : ℕ} → -⟨ a +1⟩ / ↑ℤ (b + 1) ≡ -⟨ a / suc b +1⟩
 unfolding Int.computes
-shift_right-add i m n =
-    rw (shift_right-eq i, shift_right-eq, shift_right-eq)
-      (cases_on {motive = λ j. shift_right j (m + n) ≡ shift_right (shift_right j m) n} i
-        (λ a. ap Int.of_nat (Nat.shift_right-add a m n))
-        λ a. ap (λ k. -⟨ k +1⟩) (Nat.shift_right-add a m n))
+neg_succ-ediv-of_nat-succ = refl
 
-abbrev pub shift_right-cases-splitter {ℓ} :
-    (motive : ℤ → ℕ → Type ℓ) (x : ℤ) (y : ℕ) (h₁ : (n s : ℕ) → motive (Int.of_nat n) s)
-    (h₂ : (n s : ℕ) → motive -⟨ n +1⟩ s)
-    → motive x y
-shift_right-cases-splitter motive x y h₁ h₂ =
-    cases_on {motive = λ x. motive x y} x (λ a. h₁ a y) λ a. h₂ a y
-
-pub shift_right-eq-div-pow : (m : ℤ) (n : ℕ) → HShiftRight-hshift_right m n ≡ m / ↑ℤ (2 ^ n)
-shift_right-eq-div-pow m n =
-    Int.rec {motive = λ j. HShiftRight-hshift_right j n ≡ j / ℕ↑ (2 ^ n)}
-      (λ a. simp Nat.shift_right-eq-div-pow unfold Int.computes in refl)
-      (λ a. simp Nat.shift_right-eq-div-pow (
-        rw (neg_succ-ediv a (of_nat-lt.1 (Nat.pow-pos Nat.zero-lt-two)))
-          unfold Int.computes in
-            let k = Int.ediv (ℕ↑ a) (ℕ↑ (2 ^ n)) in
-            sym (
-              Int.neg-eq-rec (k + # 1)
-              ∙ ap (Int.rec Int.neg_of_nat λ b. Int.of_nat (suc b)) (Int.add-eq-rec k (# 1)))))
-      m
-
-pub zero-shift_right : (n : ℕ) → HShiftRight-hshift_right (ℤ# 0) n ≡ ℤ# 0
-zero-shift_right n = rw (shift_right-eq-div-pow, Int.zero-ediv)
-
-pub shift_right-zero : (n : ℤ) → HShiftRight-hshift_right n (ℕ# 0) ≡ n
-unfolding Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
-shift_right-zero n = simp (shift_right-eq-div-pow, Int.ediv-one)
-
-pub le-shift_right_of_nonpos : {n : ℤ} {s : ℕ} (h : n ≤ # 0) → n ≤ HShiftRight-hshift_right n s
+pub neg_succ-ediv-neg_succ : {a b : ℕ} → -⟨ a +1⟩ / -⟨ b +1⟩ ≡ ↑ℤ (a / (b + 1) + 1)
 unfolding Int.computes
-le-shift_right_of_nonpos {n} {s} h =
-    shift_right-cases-splitter
-      (λ x x'.
-        n ≡ x
-        → s ≡ x'
-        → n ≤ shift_right-cases (λ _ _. ℤ) n s (λ n s. ↑ℤ (n >>> s)) λ n s. -⟨ n >>> s +1⟩)
-      n s
-      (λ n _ h'.
-        rw h'
-          let h'' = rw h' at h in
-            λ _.
-              by_em (n ≡ 0) (λ hm. simp (hm, Nat.zero-shift_right) (Std.le_refl (# 0)))
-                λ hm. omega only (int_arith, h'', hm))
-      (λ n _ h. rw h λ _. let this = Nat.shift_right-le n s in omega only (int_arith, this)) refl
-      refl
+neg_succ-ediv-neg_succ = refl
 
-pub shift_right-le_of_nonneg : {n : ℤ} {s : ℕ} (h : # 0 ≤ n) → HShiftRight-hshift_right n s ≤ n
+pub of_nat-ediv-neg_succ : {a b : ℕ} → Int.of_nat a / -⟨ b +1⟩ ≡ - ↑ℤ (a / (b + 1))
 unfolding Int.computes
-shift_right-le_of_nonneg {n} {s} h =
-    shift_right-cases-splitter
-      (λ x x'.
-        n ≡ x
-        → s ≡ x'
-        → shift_right-cases (λ _ _. ℤ) n s (λ n s. ↑ℤ (n >>> s)) (λ n s. -⟨ n >>> s +1⟩) ≤ n)
-      n s (λ n _ h. rw h λ _. let this = Nat.shift_right-le n s in omega only (int_arith, this))
-      (λ _ _ h'. rw h' let h'' = rw h' at h in λ _. omega only (int_arith, h'')) refl refl
+of_nat-ediv-neg_succ = refl
 
-pub le-shift_right_of_nonneg : {n : ℤ} {s : ℕ} (h : 𝟘 ≤ n) → ℤ# 0 ≤ HShiftRight-hshift_right n s
-le-shift_right_of_nonneg h = rw shift_right-eq-div-pow (ediv_nonneg h (nat_cast_nonneg _))
+pub neg_succ-emod-of_nat : {a b : ℕ} → -⟨ a +1⟩ % ↑ℤ b ≡ Int.sub_nat_nat b (suc (a % b))
+neg_succ-emod-of_nat {a} {b} = simp (emod_at_neg_succ a (↑ℤ b)) unfold Int.computes in refl
 
-pub shift_right-le_of_nonpos : {n : ℤ} {s : ℕ} (h : n ≤ 𝟘) → HShiftRight-hshift_right n s ≤ ℤ# 0
-shift_right-le_of_nonpos h =
-    rw shift_right-eq-div-pow
-      (ediv_nonpos_of_nonpos_of_neg h (Omega.Int.of_nat-lt_of_lt (Nat.pow-pos Nat.zero-lt-two)))
+pub neg_succ-emod-neg_succ :
+    {a b : ℕ} → -⟨ a +1⟩ % -⟨ b +1⟩ ≡ Int.sub_nat_nat (b + 1) (suc (a % (b + 1)))
+unfolding Int.computes
+neg_succ-emod-neg_succ {a} {b} = emod_at_neg_succ a -⟨ b +1⟩
 
-pub nat_cast-shift_left : (n s : ℕ) → ↑ℤ (n <<< s) ≡ HShiftLeft-hshift_left (↑ℤ n) s
-unfolding Int.computes shift_left
-nat_cast-shift_left n s = refl
+-- Division of two divisible integers. Division by `𝟘` returns `𝟘`.
+unfoldable pub div_exact : (x y : ℤ) (h : y ∣ x) → ℤ
+div_exact x y h = x / y
 
-pub zero-shift_left : (n : ℕ) → HShiftLeft-hshift_left (ℤ# 0) n ≡ ℤ# 0
-zero-shift_left n = simp (← nat_cast-shift_left, Nat.zero-shift_left)
+pub div_exact-eq-ediv : {x y : ℤ} (h : y ∣ x) → div_exact x y h ≡ x / y
+unfolding div_exact
+div_exact-eq-ediv h = refl
 
-pub shift_left-zero : (n : ℤ) → HShiftLeft-hshift_left n (ℕ# 0) ≡ n
-unfolding Nat.shift_left Nat.sub shift_left
-shift_left-zero n =
-    cases_on {motive = λ n. shift_left n 0 ≡ n} n (λ _. unfold Int.computes in refl)
-      λ _. unfold Int.computes in refl
+-- ### T-rounding division
 
-pub shift_left-succ :
-    (m : ℤ) (n : ℕ) → HShiftLeft-hshift_left {γ = ℤ} m (n + 1) ≡ HShiftLeft-hshift_left m n * # 2
-unfolding shift_left
-shift_left-succ m n =
-    cases_on {motive = λ m. shift_left m (n + 1) ≡ shift_left m n * # 2} m
-      (λ _. unfold Int.computes in rw (Nat.shift_left-succ, Nat.mul_comm, nat_cast-mul))
-      λ m.
-        unfold Int.computes in
-        rw (Nat.shift_left-succ, Nat.mul_comm, Int.neg_succ-eq ((m + 1) <<< n * 2 - 1))
-          let this = Nat.le-shift_left {a = m + 1} {b = n} in omega only (int_arith, this)
+-- Integer division using the T-rounding convention.
+--
+-- In [the T-rounding convention][t-rounding] (division with truncation), all rounding is toward
+-- zero. Division by 0 is defined to be 0. In this convention,
+-- `Int.tmod a b + b * Int.tdiv a b ≡ a`.
+--
+-- [t-rounding]: https://dl.acm.org/doi/pdf/10.1145/128861.128862
+--
+-- Examples:
+-- * `tdiv (ℤ# 7) (ℤ# 0) ≡ 𝟘`
+-- * `tdiv (ℤ# 0) (ℤ# 7) ≡ 𝟘`
+-- * `tdiv (ℤ# 12) (ℤ# 6) ≡ # 2`
+-- * `tdiv (ℤ# 12) (- # 6) ≡ - # 2`
+-- * `tdiv (- # 12) (ℤ# 6) ≡ - # 2`
+-- * `tdiv (- # 12) (- # 6) ≡ # 2`
+-- * `tdiv (ℤ# 12) (ℤ# 7) ≡ 𝟙`
+-- * `tdiv (ℤ# 12) (- # 7) ≡ - 𝟙`
+-- * `tdiv (- # 12) (ℤ# 7) ≡ - 𝟙`
+-- * `tdiv (- # 12) (- # 7) ≡ 𝟙`
+abbrev pub tdiv : ℤ → ℤ → ℤ
+tdiv n m =
+    cases_on {motive = λ _. ℤ} n
+      (λ a.
+        cases_on {motive = λ _. ℤ} m (λ a'. Int.of_nat (a / a')) λ a'. - Int.of_nat (a / suc a'))
+      λ a.
+        cases_on {motive = λ _. ℤ} m (λ a'. - Int.of_nat (suc a / a'))
+          λ a'. Int.of_nat (suc a / suc a')
 
-pub shift_left-succ' :
-    (m : ℤ) (n : ℕ) → HShiftLeft-hshift_left {γ = ℤ} m (n + 1) ≡ # 2 * HShiftLeft-hshift_left m n
-shift_left-succ' m n = rw shift_left-succ (Int.mul_comm (HShiftLeft-hshift_left m n) (# 2))
+-- Integer modulo using the T-rounding convention.
+--
+-- In [the T-rounding convention][t-rounding] (division with truncation), all rounding is toward
+-- zero. Division by 0 is defined to be 0 and `Int.tmod a 𝟘 ≡ a`.
+--
+-- In this convention, `Int.tmod a b + b * Int.tdiv a b ≡ a`. Additionally,
+-- `Int.nat_abs (Int.tmod a b) ≡ Int.nat_abs a % Int.nat_abs b`, and when `b` does not divide `a`,
+-- `Int.tmod a b` has the same sign as `a`.
+--
+-- [t-rounding]: https://dl.acm.org/doi/pdf/10.1145/128861.128862
+--
+-- Examples:
+-- * `tmod (ℤ# 7) (ℤ# 0) ≡ # 7`
+-- * `tmod (ℤ# 0) (ℤ# 7) ≡ 𝟘`
+-- * `tmod (ℤ# 12) (ℤ# 6) ≡ 𝟘`
+-- * `tmod (ℤ# 12) (- # 6) ≡ 𝟘`
+-- * `tmod (- # 12) (ℤ# 6) ≡ 𝟘`
+-- * `tmod (- # 12) (- # 6) ≡ 𝟘`
+-- * `tmod (ℤ# 12) (ℤ# 7) ≡ # 5`
+-- * `tmod (ℤ# 12) (- # 7) ≡ # 5`
+-- * `tmod (- # 12) (ℤ# 7) ≡ - # 5`
+-- * `tmod (- # 12) (- # 7) ≡ - # 5`
+abbrev pub tmod : ℤ → ℤ → ℤ
+tmod n m =
+    cases_on {motive = λ _. ℤ} n
+      (λ a. cases_on {motive = λ _. ℤ} m (λ a'. Int.of_nat (a % a')) λ a'. Int.of_nat (a % suc a'))
+      λ a.
+        cases_on {motive = λ _. ℤ} m (λ a'. - Int.of_nat (suc a % a'))
+          λ a'. - Int.of_nat (suc a % suc a')
 
-pub shift_left-eq : (a : ℤ) (b : ℕ) → HShiftLeft-hshift_left a b ≡ a * # 2 ^ b
-shift_left-eq a zero = rw (shift_left-zero, Int.pow-zero, Int.mul-one)
-shift_left-eq a (suc b') =
-    rw (shift_left-succ, shift_left-eq a b', Int.pow-succ (# 2) b', Int.mul_assoc)
+pub of_nat-tdiv : (m n : ℕ) → ↑ℤ (m / n) ≡ tdiv (↑ℤ m) (↑ℤ n)
+unfolding Int.computes
+of_nat-tdiv m n = refl
 
-pub shift_left-eq' : (a : ℤ) (b : ℕ) → HShiftLeft-hshift_left a b ≡ a * ↑ℤ (2 ^ b)
-shift_left-eq' a b = rw (shift_left-eq, Omega.Int.of_nat-pow)
+-- ### F-rounding division
+-- This pair satisfies `Int.fdiv x y ≡ ⌊ x / y ⌋`.
 
-pub shift_left-add : (a : ℤ) (b c : ℕ)
-    → HShiftLeft-hshift_left {γ = ℤ} a (b + c)
-      ≡ HShiftLeft-hshift_left (HShiftLeft-hshift_left {γ = ℤ} a b) c
-shift_left-add a b c = simp (shift_left-eq, pow-add, Int.mul_assoc)
+-- Integer division using the F-rounding convention.
+--
+-- In the F-rounding convention (flooring division), `Int.fdiv x y` satisfies
+-- `Int.fdiv x y ≡ ⌊ x / y ⌋` and `Int.fmod` is the unique function satisfying
+-- `Int.fmod x y + (Int.fdiv x y) * y ≡ x`.
+--
+-- Examples:
+-- * `fdiv (ℤ# 7) (ℤ# 0) ≡ 𝟘`
+-- * `fdiv (ℤ# 0) (ℤ# 7) ≡ 𝟘`
+-- * `fdiv (ℤ# 12) (ℤ# 6) ≡ # 2`
+-- * `fdiv (ℤ# 12) (- # 6) ≡ - # 2`
+-- * `fdiv (- # 12) (ℤ# 6) ≡ - # 2`
+-- * `fdiv (- # 12) (- # 6) ≡ # 2`
+-- * `fdiv (ℤ# 12) (ℤ# 7) ≡ 𝟙`
+-- * `fdiv (ℤ# 12) (- # 7) ≡ - # 2`
+-- * `fdiv (- # 12) (ℤ# 7) ≡ - # 2`
+-- * `fdiv (- # 12) (- # 7) ≡ 𝟙`
+abbrev pub fdiv : ℤ → ℤ → ℤ
+fdiv n m =
+    cases_on {motive = λ _. ℤ} n
+      (λ a. elim a as (λ _. ℤ) [
+        | zero ↦ # 0
+        | suc n ↦
+            cases_on {motive = λ _. ℤ} m (λ a. Int.of_nat (suc n / a)) λ n''. -⟨ n / suc n'' +1⟩
+      ])
+      λ a.
+        cases_on {motive = λ _. ℤ} m
+          (λ a'. elim a' as (λ _. ℤ) [ zero ↦ # 0 | suc n ↦ -⟨ a / suc n +1⟩ ])
+          λ a'. Int.of_nat (suc a / suc a')
 
-pub shift_left-shift_right_cancel :
-    (a : ℤ) (b : ℕ) → HShiftRight-hshift_right (HShiftLeft-hshift_left {γ = ℤ} a b) b ≡ a
-shift_left-shift_right_cancel a b =
-    rw (shift_left-eq, shift_right-eq-div-pow, nat_cast-pow) (mul-ediv_cancel a (NeZero.ne _))
+-- Integer modulus using the F-rounding convention.
+--
+-- In the F-rounding convention (flooring division), `Int.fdiv x y` satisfies
+-- `Int.fdiv x y ≡ ⌊ x / y ⌋` and `Int.fmod` is the unique function satisfying
+-- `Int.fmod x y + (Int.fdiv x y) * y ≡ x`.
+--
+-- Examples:
+--
+-- * `fmod (ℤ# 7) (ℤ# 0) ≡ # 7`
+-- * `fmod (ℤ# 0) (ℤ# 7) ≡ 𝟘`
+--
+-- * `fmod (ℤ# 12) (ℤ# 6) ≡ 𝟘`
+-- * `fmod (ℤ# 12) (- # 6) ≡ 𝟘`
+-- * `fmod (- # 12) (ℤ# 6) ≡ 𝟘`
+-- * `fmod (- # 12) (- # 6) ≡ 𝟘`
+--
+-- * `fmod (ℤ# 12) (ℤ# 7) ≡ # 5`
+-- * `fmod (ℤ# 12) (- # 7) ≡ - # 2`
+-- * `fmod (- # 12) (ℤ# 7) ≡ # 2`
+-- * `fmod (- # 12) (- # 7) ≡ - # 5`
+abbrev pub fmod : ℤ → ℤ → ℤ
+fmod n m =
+    cases_on {motive = λ _. ℤ} n
+      (λ a. elim a as (λ _. ℤ) [
+        | zero ↦ # 0
+        | suc n ↦
+            cases_on {motive = λ _. ℤ} m (λ a. Int.of_nat (suc n % a))
+              λ a. Int.sub_nat_nat (n % suc a) a
+      ])
+      λ a.
+        cases_on {motive = λ _. ℤ} m (λ a'. Int.sub_nat_nat a' (suc (a % a')))
+          λ a'. - Int.of_nat (suc a % suc a')
 
-pub shift_left-shift_right-eq-shift_left_of_le : {b c : ℕ} (h : c ≤ b) (a : ℤ)
-    → HShiftRight-hshift_right {γ = ℤ} (HShiftLeft-hshift_left {γ = ℤ} a b) c
-      ≡ HShiftLeft-hshift_left a (b - c)
-shift_left-shift_right-eq-shift_left_of_le {c} h a = obtain (Nat.Le-dest h) λ b h. rw (← h) (
-    simp (shift_left-eq a (c + b), pow-add (# 2) c b, Int.mul_left_comm a (# 2 ^ c) (# 2 ^ b),
-      shift_right-eq-div-pow (# 2 ^ c * (a * # 2 ^ b)) c, nat_cast-pow 2 c,
-      mul-ediv_cancel_left (a * # 2 ^ b) (NeZero.ne (ℤ# 2 ^ c)), Nat.add-sub_cancel_left c b,
-      shift_left-eq a b))
+pub of_nat-fdiv : (m n : ℕ) → ↑ℤ (m / n) ≡ fdiv (↑ℤ m) (↑ℤ n)
+of_nat-fdiv zero n = unfold Int.computes in simp Nat.zero-div
+of_nat-fdiv (suc _) n = unfold Int.computes in refl
 
-pub shift_left-shift_right-eq-shift_right_of_le : {b c : ℕ} (h : b ≤ c) (a : ℤ)
-    → HShiftRight-hshift_right {γ = ℤ} (HShiftLeft-hshift_left {γ = ℤ} a b) c
-      ≡ HShiftRight-hshift_right a (c - b)
-shift_left-shift_right-eq-shift_right_of_le h a =
-    obtain (Nat.Le-dest h)
-      λ _ h. rw (← h, shift_right-add, shift_left-shift_right_cancel, Nat.add-sub_cancel_left)
+-- # `bmod` ("balanced" mod)
+--
+-- Balanced mod (and balanced div) are a division and modulus pair such that b times the balanced
+-- quotient of a by b, plus `Int.bmod a b`, equals a, and -b/2 ≤ `Int.bmod a b` < b/2 for all
+-- `a : ℤ` and `b > 0`.
+--
+-- Note that unlike `emod`, `fmod`, and `tmod`,
+-- `bmod` takes a natural number as the second argument, rather than an integer.
 
-pub shift_left-shift_right-eq : (a : ℤ) (b c : ℕ)
-    → HShiftRight-hshift_right {γ = ℤ} (HShiftLeft-hshift_left {γ = ℤ} a b) c
-      ≡ HShiftRight-hshift_right (HShiftLeft-hshift_left {γ = ℤ} a (b - c)) (c - b)
-shift_left-shift_right-eq a b c =
-    or_elim (Nat.le_total b c)
-      (λ h.
-        rw (shift_left-shift_right-eq-shift_right_of_le h a, Nat.sub-eq-zero_of_le h,
-          shift_left-zero))
-      λ h.
-        rw (shift_left-shift_right-eq-shift_left_of_le h a, Nat.sub-eq-zero_of_le h,
-          shift_right-zero)
+-- Balanced modulus.
+--
+-- This version of integer modulus uses the balanced rounding convention, which guarantees that -m/2
+-- ≤ `Int.bmod x m` < m/2 for `m ≢ 0` and `Int.bmod x m` is congruent to `x` modulo `m`.
+--
+-- If `m ≡ 0`, then `Int.bmod x m ≡ x`.
+--
+-- Examples:
+-- * `bmod (ℤ# 7) 0 ≡ # 7`
+-- * `bmod (ℤ# 0) 7 ≡ 𝟘`
+-- * `bmod (ℤ# 12) 6 ≡ 𝟘`
+-- * `bmod (ℤ# 12) 7 ≡ - # 2`
+-- * `bmod (ℤ# 12) 8 ≡ - # 4`
+-- * `bmod (ℤ# 12) 9 ≡ # 3`
+-- * `bmod (- # 12) 6 ≡ 𝟘`
+-- * `bmod (- # 12) 7 ≡ # 2`
+-- * `bmod (- # 12) 8 ≡ - # 4`
+-- * `bmod (- # 12) 9 ≡ - # 3`
+abbrev pub bmod : (x : ℤ) (m : ℕ) → ℤ
+bmod x m = let r : ℤ = x % ↑ℤ m in if r <ᵖ (↑ℤ m + # 1) / # 2 then r else r - ↑ℤ m
 
-pub shift_right-shift_left_cancel : {a : ℤ} {b : ℕ} (h : # 2 ^ b ∣ a)
-    → HShiftLeft-hshift_left (HShiftRight-hshift_right {γ = ℤ} a b) b ≡ a
-shift_right-shift_left_cancel h =
-    rw (shift_left-eq, shift_right-eq-div-pow, nat_cast-pow) (ediv-mul_cancel h)
-
-pub add-shift_left : (a b : ℤ) (n : ℕ)
-    → HShiftLeft-hshift_left {γ = ℤ} (a + b) n
-      ≡ HShiftLeft-hshift_left a n + HShiftLeft-hshift_left b n
-add-shift_left a b n = simp (shift_left-eq, Int.add-mul)
-
-pub neg-shift_left :
-    (a : ℤ) (n : ℕ) → HShiftLeft-hshift_left {γ = ℤ} (- a) n ≡ - HShiftLeft-hshift_left a n
-neg-shift_left a n = rw (shift_left-eq (- a) n, Int.neg-mul, shift_left-eq)
-
-pub shift_left-mul :
-    (a b : ℤ) (n : ℕ) → HShiftLeft-hshift_left a n * b ≡ HShiftLeft-hshift_left (a * b) n
-shift_left-mul a b n = rw (shift_left-eq a n, Int.mul_right_comm, shift_left-eq)
-
-pub mul-shift_left :
-    (a b : ℤ) (n : ℕ) → a * HShiftLeft-hshift_left b n ≡ HShiftLeft-hshift_left (a * b) n
-mul-shift_left a b n = rw (shift_left-eq b n, shift_left-eq, Int.mul_assoc)
-
-pub shift_left-mul-shift_left : (a b : ℤ) (m n : ℕ)
-    → HShiftLeft-hshift_left {γ = ℤ} a m * HShiftLeft-hshift_left b n
-      ≡ HShiftLeft-hshift_left (a * b) (m + n)
-shift_left-mul-shift_left a b m n = rw (mul-shift_left, shift_left-mul, shift_left-add)
-
-pub shift_left-eq-zero_iff : {a : ℤ} {n : ℕ} → HShiftLeft-hshift_left a n ≡ ℤ# 0 ↔ a ≡ 𝟘
-shift_left-eq-zero_iff {a} {n} =
-    rw (shift_left-eq a n) (λ h. or_elim (mul-eq-zero.0 h) (λ x. x) λ y. absurd (NeZero.ne _ y),
-      λ h. mul-eq-zero.1 (or_inl h))
-
-instance pub ne_zero_hshift_left_nat :
-    {a : ℤ} {n : ℕ} ⦃nza : NeZero a⦄ → NeZero {R = ℤ} (HShiftLeft-hshift_left a n)
-ne_zero_hshift_left_nat = grind (nat_arith, int_arith, shift_left-eq-zero_iff, NeZero.ne, mt)
+-- Balanced division.
+--
+-- This returns the unique integer so that `b * Int.bdiv a b + Int.bmod a b ≡ a`.
+--
+-- Examples:
+-- * `bdiv (ℤ# 7) 0 ≡ 𝟘`
+-- * `bdiv (ℤ# 0) 7 ≡ 𝟘`
+-- * `bdiv (ℤ# 12) 6 ≡ # 2`
+-- * `bdiv (ℤ# 12) 7 ≡ # 2`
+-- * `bdiv (ℤ# 12) 8 ≡ # 2`
+-- * `bdiv (ℤ# 12) 9 ≡ 𝟙`
+-- * `bdiv (- # 12) 6 ≡ - # 2`
+-- * `bdiv (- # 12) 7 ≡ - # 2`
+-- * `bdiv (- # 12) 8 ≡ - 𝟙`
+-- * `bdiv (- # 12) 9 ≡ - 𝟙`
+abbrev pub bdiv : (x : ℤ) (m : ℕ) → ℤ
+bdiv x m =
+    if m ≡ᵖ 0
+    then # 0
+    else let q : ℤ = x / ↑ℤ m in
+      let r : ℤ = x % ↑ℤ m in if r <ᵖ (↑ℤ m + # 1) / # 2 then q else q + # 1
 
 -- ── rulesets
-pub ruleset simps = (shift_left-zero, shift_right-zero, shift_right-shift_left_cancel,
-    shift_left-shift_right_cancel, shift_left-eq-zero_iff, zero-shift_left, nat_cast-shift_right,
-    zero-shift_right, nat_cast-shift_left, neg_succ-shift_right)
+pub ruleset simps = (nat_cast-ediv, div_exact-eq-ediv)

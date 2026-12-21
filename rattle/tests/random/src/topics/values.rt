@@ -1,114 +1,343 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Values of nested types, as constants and statics, and on their way through generic code.
-//!
-//! A case builds each type from those with lower numbers, along with a function that makes its values.
+#![dialect(Rust)]
 
-pub const RULES: &str = "
-part:
-    $items*1 $leaf-0*1 $leaf-1*1 $leaf-2*1 $nested-3*1 $nested-4*1 $nested-5*1 $nested-6*1
-run:
-    $use*8
-items:
-    pub use std::{any::Any, cell::{Cell, RefCell}, cmp::Ordering, collections::*, fmt::Debug, marker::PhantomData, num::NonZero, rc::Rc, sync::*}; $nothing*0 $derives pub struct G<A, B>(pub A, pub u8, pub B); $nothing*0 $derives pub enum H<A, B> { N, L(A), R { b: B }, M, Both(B, A) } $nothing*0 pub fn print(value: &dyn Debug) { log(format!(\"{value:?}\")) } $nothing*0 pub trait Pass<X> { fn pass(&self, x: X) -> X { x } } impl<X> Pass<X> for u8 {} $nothing*0 pub trait Pack: Drop { type Packed: Debug + Clone; fn pack(self) -> Self::Packed; } impl<X: Debug + Clone> Pack for X { type Packed = (u8, Option<X>, u16); fn pack(self) -> Self::Packed { (1, Some(self), 2) } } $nothing*0 pub fn ready<F: Future>(f: F) -> F::Output { let mut f = Box::pin(f); loop { if let std::task::Poll::Ready(x) = f.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())) { return x } } } $nothing*0 pub async fn pause() { let mut is_ready = false; std::future::poll_fn(move |_| if std::mem::replace(&mut is_ready, true) { std::task::Poll::Ready(()) } else { std::task::Poll::Pending }).await } $nothing*0 pub fn through<A: $bounds, B: $bounds>(mut a: A, mut b: B, depth: u8) -> (A, B) { $step*4 (a, b) } $nothing*0 pub fn inner<A: $bounds, B: $bounds>(mut a: A, mut b: B) -> (A, B) { $moving*2 (a, b) }
-bounds: Debug+Clone+PartialOrd+Any
-derives:
-    #[derive(Clone, Debug, PartialEq, PartialOrd)]
+//! What every case builds on: a value that logs what happens to it, and a way to show a value with its type.
 
-leaf:
-    pub type T~ = @integer; pub const fn v~(n: u32) -> T~ { (n as u128).wrapping_mul(0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c835) as @integer }
-    pub type T~ = @integer; pub const fn v~(n: u32) -> T~ { [0, 1, 2, @integer::MAX, @integer::MIN][n as usize % 5] }
-    pub type T~ = NonZero<@integer>; pub const fn v~(n: u32) -> T~ { if n % 2 == 0 { <T~>::MIN } else { <T~>::MAX } }
-    pub type T~ = @float; pub const fn v~(n: u32) -> T~ { n as @float / -4.0 }
-    pub type T~ = bool; pub const fn v~(n: u32) -> T~ { n % 2 == 0 }
-    pub type T~ = char; pub const fn v~(n: u32) -> T~ { ['a', char::MAX, '\\0'][n as usize % 3] }
-    pub type T~ = (); pub const fn v~(_: u32) -> T~ {}
-    pub type T~ = [@integer; 0]; pub const fn v~(_: u32) -> T~ { [] }
-    pub type T~ = &'static str; pub const fn v~(n: u32) -> T~ { if n % 2 == 0 { \"\" } else { \"ab\" } }
-    pub type T~ = &'static [@integer]; pub const fn v~(n: u32) -> T~ { if n % 2 == 0 { &[] } else { &[1, 2] } }
-    pub type T~ = &'static @integer; pub const fn v~(n: u32) -> T~ { if n % 2 == 0 { &0 } else { &7 } }
-    pub type T~ = Vec<u8>; pub const fn v~(_: u32) -> T~ { Vec::new() }
-    pub type T~ = Ordering; pub const fn v~(n: u32) -> T~ { [Ordering::Less, Ordering::Equal, Ordering::Greater][n as usize % 3] }
-    $derives pub enum Never~ {} pub type T~ = Result<@integer, Never~>; pub const fn v~(n: u32) -> T~ { Ok(n as @integer) }
-    $derives $tag pub enum T~ { A = $discriminant, B = 5, C } pub const fn v~(n: u32) -> T~ { match n % 3 { 0 => T~::A, 1 => T~::B, _ => T~::C } }
-    $owning_@favorite_maker-~
-    $owning_@favorite_maker-~
-    $owning_@favorite_maker-~
-favorite_maker: constant constant running
-maker: $maker_@favorite_maker
-maker_constant:
-    pub const fn
-maker_running:
-    pub fn
-owning_constant: $leaf-~
-owning_running:
-    pub type T~ = Loud; pub fn v~(n: u32) -> T~ { loud(n as u8 % 3) }
-    pub type T~ = Box<Loud>; pub fn v~(n: u32) -> T~ { Box::new(loud(n as u8 % 3)) }
-    pub type T~ = String; pub fn v~(n: u32) -> T~ { n.to_string() }
-    pub type T~ = Rc<str>; pub fn v~(n: u32) -> T~ { n.to_string().into() }
-integer: u8 u8 i8 u16 i32 u64 usize u128 i128
-float: f32 f64
-tag: $nothing $nothing #[repr(u8)] #[repr(i16)] #[repr(i64)]
-discriminant: 0 1 -1 127 255
-layout: $nothing $nothing $nothing #[repr(C)] #[repr(align(32))]
-below_3: 0 1 2
-below_4: 0 1 2 3 3
-below_5: 0 1 2 3 4 4
-below_6: 0 1 2 3 4 5 5 5
-a: $below_~
-b: $below_~
-c: $below_~
-nested:
-    pub type T~ = (T@a-~, T@b-~, T@c-~); $maker v~(n: u32) -> T~ { (v@a-~(n), v@b-~(n / 2), v@c-~(n / 3)) }
-    pub type T~ = [T@a-~; 3]; $maker v~(n: u32) -> T~ { [v@a-~(n), v@a-~(n / 2), v@a-~(n / 3)] }
-    pub type T~ = Option<T@a-~>; $maker v~(n: u32) -> T~ { if n % 4 == 0 { None } else { Some(v@a-~(n / 4)) } }
-    pub type T~ = Option<T@a-~>; $maker v~(n: u32) -> T~ { if n % 3 == 0 { None } else { Some(v@a-~(n / 3)) } }
-    pub type T~ = Result<T@a-~, T@b-~>; $maker v~(n: u32) -> T~ { if n % 2 == 0 { Ok(v@a-~(n / 2)) } else { Err(v@b-~(n / 2)) } }
-    pub type T~ = G<T@a-~, T@b-~>; $maker v~(n: u32) -> T~ { G(v@a-~(n), n as u8, v@b-~(n / 2)) }
-    pub type T~ = H<T@a-~, T@b-~>; $maker v~(n: u32) -> T~ { match n % 5 { 0 => H::N, 1 => H::L(v@a-~(n / 5)), 2 => H::R { b: v@b-~(n / 5) }, 3 => H::M, _ => H::Both(v@b-~(n / 5), v@a-~(n / 7)) } }
-    $derives $layout pub struct T~ { a: T@a-~, b: T@b-~, c: T@c-~ } $maker v~(n: u32) -> T~ { T~ { c: v@c-~(n), a: v@a-~(n / 2), b: v@b-~(n / 3) } }
-    $derives $tag pub enum T~ { A, B(T@a-~, T@b-~), C, D { c: T@c-~ } } $maker v~(n: u32) -> T~ { match n % 5 { 0 => T~::A, 1 => T~::C, 2 => T~::D { c: v@c-~(n / 5) }, _ => T~::B(v@a-~(n / 5), v@b-~(n / 7)) } }
-    $derives pub enum T~ { A, B(T@a-~, T@b-~), C } $maker v~(n: u32) -> T~ { match n % 4 { 0 => T~::A, 1 => T~::C, _ => T~::B(v@a-~(n / 4), v@b-~(n / 7)) } }
+use std::cell::UnsafeCell;
+use std::cmp::{Ordering, Reverse};
+use std::fmt::{self, Debug, Display, Formatter};
+use std::hash::Hash;
+use std::ops::{Add, AddAssign, Deref, DerefMut, Index, IndexMut, Neg, Range};
+use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
-top: 3 4 5 6 6 6
-other: 0 1 2 3 4 5
-use:
-    { const C: T@top = v@top($N); print(&C); }
-    { const C: &[T@top] = &[v@top($N), v@top($N), v@top($N)]; print(&C); }
-    { static S: [T@top; 2] = [v@top($N), v@top($N)]; print(&S); }
-    { static S: (T@other, T@top) = (v@other($N), v@top($N)); static R: Option<&T@top> = Some(&S.1); print(&R); }
-    { static S: Mutex<T@top> = Mutex::new(v@top($N)); print(&std::mem::replace(&mut *S.lock().unwrap(), v@top($N))); print(&*S.lock().unwrap()); }
-    print(&[const { v@top($N) }; 2]);
-    for n in 0..6 { print(&v@top(n * $N).partial_cmp(&v@top(n))); }
-    for n in 0..4 { print(&through(v@top(n + $N), v@other(n + $N), 1)); }
-    for n in 0..4 { print(&through(v@other(n + $N), v@top(n + $N), 1)); }
-    for n in 0..4 { let (mut a, mut b) = (v@top(n + $N), v@other(n + $N)); $moving*2 print(&(a, b)); }
-step: $moving $moving $moving
-    if depth > 0 { (b, a) = through(b, a, depth - 1); }
-    print(&inner(Some(a.clone()), G(b.clone(), 1, a.clone())));
-    print(&inner(H::Both(a.clone(), b.clone()), [b.clone(), b.clone()]));
-moving:
-    a = *Box::new(a);
-    a = Some(Some(a)).flatten().unwrap();
-    a = vec![a.clone(), a].pop().unwrap();
-    a = Rc::unwrap_or_clone(Rc::new(a));
-    a = RefCell::new(a.clone()).replace(a);
-    a = Mutex::new(a).into_inner().unwrap();
-    a = BTreeMap::from([(1u8, a)]).remove(&1).unwrap();
-    a = HashMap::from([(1u16, a)]).remove(&1).unwrap();
-    a = (&1u8 as &dyn Pass<_>).pass(a);
-    a = *(Box::new(a) as Box<dyn Any>).downcast().ok().unwrap();
-    let f: fn(_) -> _ = std::convert::identity; a = f(a);
-    let f: Box<dyn FnOnce(u8, _) -> _> = Box::new(move |_, b| (a, b)); (a, b) = f(1, b);
-    let n = 3u8; let f = move || (n, a, b); (_, a, b) = f.clone()();
-    (a, b) = ready(async move { let held = (1u8, b); pause().await; (a, held.1) });
-    G(a, _, b) = G(a, 1, b).clone();
-    let mut g = G(b, 1, (2u16, a)); let r = &mut g.2.1; *r = r.clone(); print(&g); a = g.2.1; b = g.0;
-    let H::Both(x, y) = H::Both(a, b) else { panic!() }; (a, b) = (x, y);
-    print(&[H::N, H::L(a.clone()), H::R { b: b.clone() }, H::M].map(Some));
-    print(&[None, Some(None), Some(Some(Ok(a.clone()))), Some(Some(Err(b.clone())))]);
-    print(&(a.clone(), b.clone()).pack().pack());
-    let mut pair = [(1u8, a.clone()), (2, a)]; pair.swap(0, 1); print(&&pair[1..]); [(_, a), _] = pair;
-    print(&(G(a.clone(), 1, b.clone()) < G(a.clone(), 2, b.clone())));
-";
+/// An atomic that a static can hold.
+struct Counter(UnsafeCell<u32>);
+
+unsafe impl Sync for Counter {}
+
+impl Counter {
+    /// Gives the new count. It wraps.
+    fn change(&self, amount: i32) -> i32 {
+        let atomic = unsafe { &*(self.0.get() as *const AtomicU32) };
+        (atomic.fetch_add(amount as u32, SeqCst) as i32).wrapping_add(amount)
+    }
+}
+
+static MADE: Counter = Counter(UnsafeCell::new(0));
+static LIVE: Counter = Counter(UnsafeCell::new(0));
+static MUTES: Counter = Counter(UnsafeCell::new(0));
+static SHUFFLES: Counter = Counter(UnsafeCell::new(0));
+
+/// Gives the number of the case to run.
+pub fn start() -> u32 {
+    std::env::args().nth(1).unwrap().parse().unwrap()
+}
+
+/// Shows a leak or a double drop, even after `mute`.
+pub fn finish() {
+    println!("{} live", LIVE.change(0));
+}
+
+/// Stops the log, before a call whose order of events is known to differ. Results are still shown.
+pub fn mute() {
+    MUTES.change(1);
+}
+
+/// Makes `drain` sort from here on, before a table whose order is unspecified. It also mutes.
+pub fn shuffle() {
+    SHUFFLES.change(1);
+    mute();
+}
+
+/// After `shuffle`, this sorts the characters.
+pub fn unshuffled(text: String) -> String {
+    let mut characters: Vec<char> = text.chars().collect();
+    if SHUFFLES.change(0) > 0 {
+        characters.sort();
+    }
+    characters.into_iter().collect()
+}
+
+pub fn log(event: String) {
+    if MUTES.change(0) == 0 {
+        println!("{event}");
+    }
+}
+
+pub fn say(number: u32) { log(number.to_string()) }
+pub fn note<T>(number: u32, value: T) -> T { say(number); value }
+pub fn show<T: Show>(value: &T) { println!("{}: {}", T::text(value), T::name()) }
+pub fn show_value<T: Show>(value: T) { show(&value) }
+pub fn seen<T: Show>(value: T) -> T { show(&value); value }
+pub fn leak<T: 'static>(value: T) -> &'static mut T { Box::leak(Box::new(value)) }
+pub fn same<T>(_: &T, _: &T) {}
+
+/// Logs that a closure saw a value, and gives that value's first digit.
+pub fn key<T: Show>(closure: u32, value: &T) -> u8 {
+    let text = T::text(value);
+    log(format!("call {closure} {text}"));
+    text.bytes().find(|byte| byte.is_ascii_digit()).unwrap_or(b'0') - b'0'
+}
+
+/// Shows the first few items.
+pub fn drain<I: IntoIterator>(items: I) where I::Item: Show {
+    if SHUFFLES.change(0) > 0 {
+        return drain_sorted(items.into_iter());
+    }
+
+    let mut left = 4;
+    for item in items {
+        show(&item);
+        left -= 1;
+        if left == 0 {
+            break;
+        }
+    }
+}
+
+/// Shows items that come in no fixed order.
+pub fn drain_sorted<I: Iterator>(items: I) where I::Item: Show {
+    let mut texts: Vec<String> = items.map(|item| Show::text(&item)).collect();
+    texts.sort();
+    show(&texts);
+}
+
+/// A value with mixed bits, which the seed decides.
+pub fn sample<T: Sample>(seed: u64) -> T { T::from_sample(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)) }
+
+pub trait Sample {
+    fn from_sample(bits: u64) -> Self;
+}
+
+macro_rules! sampled {
+    (|$bits:ident| $value:expr; $($ty:ty),*) => { $(
+        impl Sample for $ty {
+            fn from_sample($bits: u64) -> Self { $value }
+        }
+    )* };
+}
+
+sampled!(|bits| bits as i64 as Self; u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, isize, f32, f64);
+sampled!(|bits| bits >> 63 == 1; bool);
+sampled!(|_bits| (); ());
+sampled!(|bits| &"abc"[bits as usize % 4..]; &'static str);
+
+impl<T: Sample + 'static> Sample for &'static T {
+    fn from_sample(bits: u64) -> Self { leak(sample(bits)) }
+}
+
+impl<T: Sample + 'static> Sample for &'static [T] {
+    fn from_sample(bits: u64) -> Self { &leak([sample(bits), sample(!bits)])[bits as usize % 3..] }
+}
+
+/// A bound that says nothing.
+pub trait Any {}
+
+impl<T> Any for T {}
+
+/// Tells a reference from a value of any other type.
+pub struct Probe<T>(pub T);
+
+pub trait NotAReference {
+    fn is_reference(&self) -> bool { false }
+}
+
+impl<T> NotAReference for Probe<T> {}
+
+impl<T> Probe<&&T> {
+    pub fn is_reference(&self) -> bool { true }
+}
+
+/// Only the key is compared. The id tells equal values apart, and a clone from its original.
+pub struct Loud {
+    pub key: u8,
+    pub id: u32,
+}
+
+pub fn loud(key: u8) -> Loud {
+    LIVE.change(1);
+    let id = MADE.change(1) as u32;
+    log(format!("new {key}#{id}"));
+    Loud { key, id }
+}
+
+impl Default for Loud {
+    fn default() -> Loud { loud(0) }
+}
+
+impl Clone for Loud {
+    fn clone(&self) -> Loud {
+        log(format!("clone #{}", self.id));
+        LIVE.change(1);
+        Loud { key: self.key, id: self.id + 1000 }
+    }
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        log(format!("drop #{}", self.id));
+        LIVE.change(-1);
+    }
+}
+
+impl PartialEq for Loud {
+    fn eq(&self, other: &Loud) -> bool {
+        log(format!("eq #{} #{}", self.id, other.id));
+        self.key == other.key
+    }
+}
+
+impl Eq for Loud {}
+
+impl PartialOrd for Loud {
+    fn partial_cmp(&self, other: &Loud) -> Option<Ordering> {
+        log(format!("partial_cmp #{} #{}", self.id, other.id));
+        self.key.partial_cmp(&other.key)
+    }
+}
+
+impl Ord for Loud {
+    fn cmp(&self, other: &Loud) -> Ordering {
+        log(format!("cmp #{} #{}", self.id, other.id));
+        self.key.cmp(&other.key)
+    }
+}
+
+impl Hash for Loud {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) { self.key.hash(state) }
+}
+
+impl Display for Loud {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result { write!(f, "{}#{}", self.key, self.id) }
+}
+
+impl Debug for Loud {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result { Display::fmt(self, f) }
+}
+
+impl Add for Loud {
+    type Output = Loud;
+    fn add(self, other: Loud) -> Loud { &self + &other }
+}
+
+impl Add<&Loud> for &Loud {
+    type Output = Loud;
+    fn add(self, other: &Loud) -> Loud { loud(key(1, &(self, other))) }
+}
+
+impl AddAssign for Loud {
+    fn add_assign(&mut self, other: Loud) { self.key = key(2, &(other, &*self)) }
+}
+
+impl Neg for Loud {
+    type Output = Loud;
+    fn neg(self) -> Loud { loud(key(3, &self)) }
+}
+
+/// Logs each dereference and index, and its drop.
+pub struct Guard<T>(pub T);
+pub struct Table<T>(pub T, pub T);
+
+impl<T> Drop for Guard<T> {
+    fn drop(&mut self) { say(4) }
+}
+
+impl<T> Deref for Guard<T> {
+    type Target = T;
+    fn deref(&self) -> &T { note(5, &self.0) }
+}
+
+impl<T> DerefMut for Guard<T> {
+    fn deref_mut(&mut self) -> &mut T { note(6, &mut self.0) }
+}
+
+impl<T, I: Show> Index<I> for Table<T> {
+    type Output = T;
+    fn index(&self, index: I) -> &T { if key(7, &index) == 0 { &self.0 } else { &self.1 } }
+}
+
+impl<T, I: Show> IndexMut<I> for Table<T> {
+    fn index_mut(&mut self, index: I) -> &mut T { if key(8, &index) == 0 { &mut self.0 } else { &mut self.1 } }
+}
+
+/// An iterator that logs each step.
+#[derive(Clone)]
+pub struct Source<T>(Vec<T>);
+
+pub fn source<T>(items: Vec<T>) -> Source<T> { Source(items) }
+
+impl<T> Iterator for Source<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { if note(9, self.0.is_empty()) { None } else { Some(self.0.remove(0)) } }
+}
+
+impl<T> DoubleEndedIterator for Source<T> {
+    fn next_back(&mut self) -> Option<T> { note(10, self.0.pop()) }
+}
+
+/// Its functions have no receiver, so they compete with no method.
+pub trait Show {
+    fn name() -> String;
+    fn text(_value: &Self) -> String { String::new() }
+}
+
+macro_rules! by_debug {
+    ($($ty:ident $name:literal)*) => { $(
+        impl Show for $ty {
+            fn name() -> String { String::from($name) }
+            fn text(value: &Self) -> String { format!("{value:?}") }
+        }
+    )* };
+}
+
+by_debug!(u8 "u8" u16 "u16" u32 "u32" u64 "u64" u128 "u128" usize "usize");
+by_debug!(i8 "i8" i16 "i16" i32 "i32" i64 "i64" i128 "i128" isize "isize");
+by_debug!(f32 "f32" f64 "f64" bool "bool" char "char" String "String" Ordering "Ordering" Loud "Loud");
+
+macro_rules! shown {
+    ([$($parameter:tt)*] $ty:ty, ($($name:tt)*), |$value:ident| $text:expr) => {
+        impl<$($parameter)*> Show for $ty {
+            fn name() -> String { format!($($name)*) }
+            fn text($value: &Self) -> String { $text }
+        }
+    };
+}
+
+shown!([] (), ("()"), |_value| String::new());
+shown!([] &str, ("&str"), |value| format!("{value:?}"));
+shown!([T: Show] &T, ("&{}", T::name()), |value| T::text(value));
+shown!([T: Show] &mut T, ("&mut {}", T::name()), |value| T::text(value));
+shown!([T: Show] Box<T>, ("Box<{}>", T::name()), |value| T::text(value));
+shown!([T: Show] Guard<T>, ("Guard<{}>", T::name()), |value| T::text(&value.0));
+shown!([T: Show] Reverse<T>, ("Reverse<{}>", T::name()), |value| T::text(&value.0));
+shown!([T: Show] Range<T>, ("Range<{}>", T::name()), |value| T::text(&value.start) + ".." + &T::text(&value.end));
+shown!([T: Show] &[T], ("&[{}]", T::name()), |value| list(value));
+shown!([T: Show] &mut [T], ("&mut [{}]", T::name()), |value| list(value));
+shown!([T: Show] Vec<T>, ("Vec<{}>", T::name()), |value| list(value));
+shown!([T: Show, const N: usize] [T; N], ("[{}; {}]", T::name(), N), |value| list(value));
+shown!([A: Show] (A,), ("({},)", A::name()), |value| A::text(&value.0));
+shown!([A: Show, B: Show] (A, B), ("({}, {})", A::name(), B::name()), |value| {
+    format!("({}, {})", A::text(&value.0), B::text(&value.1))
+});
+shown!([A: Show, B: Show, C: Show] (A, B, C), ("({}, {}, {})", A::name(), B::name(), C::name()), |value| {
+    format!("({}, {}, {})", A::text(&value.0), B::text(&value.1), C::text(&value.2))
+});
+shown!([T: Show] Option<T>, ("Option<{}>", T::name()), |value| match value {
+    Some(content) => format!("Some({})", T::text(content)),
+    None => String::from("None"),
+});
+shown!([T: Show, E: Show] Result<T, E>, ("Result<{}, {}>", T::name(), E::name()), |value| match value {
+    Ok(content) => format!("Ok({})", T::text(content)),
+    Err(error) => format!("Err({})", E::text(error)),
+});
+
+fn list<T: Show>(values: &[T]) -> String {
+    let mut text = String::from("[");
+    for value in values {
+        text.push_str(&T::text(value));
+        text.push(',');
+    }
+    text + "]"
+}

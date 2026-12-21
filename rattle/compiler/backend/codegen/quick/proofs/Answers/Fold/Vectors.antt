@@ -2,109 +2,128 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Vectors {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Weaves {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Fine.Refining use refines_itself
-from Rattle.flat.specs.Lemmas.Fine.Vectors use
-    broadcasts, fuses_lanes, gets_lane, loads, sets_lane, stores, takes_signs, works_by_constant,
-    works_on_lanes
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl
+from Rattle.flat.specs.Passes.Weaving use
+    beside_part, extended, half_for, in_part, itself, origin_in, shifted
+from Rattle.flat_ir.specs.Program use woven_from
+from Rattle.flat_ir.types use Kind
+from RattleLists.Cases use by_test
+from native.Bool use eqb
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
 
-pub fold-vectors-broadcast-returns-clause-fine :
-    goal.fold-vectors-broadcast-returns-clause-fine-goal
-fold-vectors-broadcast-returns-clause-fine known = λ fine.
-    broadcasts fine known.args.width known.args.word (record {
-      value = known.push.ensures.value;
-      pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-      keeps = known.push.ensures.keeps;
+pub fold-weaves-earlier-returns-clause-found : goal.fold-weaves-earlier-returns-clause-found-goal
+fold-weaves-earlier-returns-clause-found known =
+    let same = known.at-op.ensures.op in
+    elim known.if-matches.branch [
+      | inl way ↦
+          let kind : known.at-op.result.kind ≡ Kind.Insert =
+            grind_qf only (known.matches!match-kind.branch, way.if-matches.is) in
+          elim way.after-if-start-at.branch [
+            | inl on ↦
+                rw (way.value-is, on.value-is, same) λ _ _ so_far.
+                  in_part so_far
+                    (rw same at kind, rw same at on.if-start-at.is, rw same at on.if-at-end.is)
+            | inr on ↦
+                let outside : (known.args.from.1 < known.at-op.result.x)
+                    ⊎ (known.at-op.result.x + known.at-op.result.width ≤ known.args.from.1) =
+                  grind_qf only on.not-then-start-at.branch in
+                rw (way.value-is, on.value-is, same)
+                  λ _ _ so_far. beside_part so_far (rw same at kind, rw same at outside)
+          ]
+      | inr way ↦ elim way.after-match-kind.branch [
+        | inl on ↦
+            let kind : known.at-op.result.kind ≡ Kind.Extend =
+              grind_qf only (way.matches!match-kind-else-matches.branch, on.matches!if.is) in
+            rw (way.value-is, on.value-is, same)
+              λ _ _ so_far. extended so_far (rw same at kind, rw same at on.if-at-width.is)
+        | inr on ↦ elim on.after-if-moves_down.branch [
+          | inl down ↦
+              let bytes : down.byte.result ≡ known.at-op.result.d / 8 =
+                omega only (down.byte.ensures.value, down.if-at-lt8.is) in
+              rw (way.value-is, on.value-is, down.value-is, bytes, same) λ _ _ so_far.
+                shifted so_far (rw same at (on.moves_down.ensures.value down.if-moves_down.is),
+                  rw same at down.if-at-lt8.is)
+          | inr other ↦ rw (way.value-is, on.value-is, other.value-is) tt
+        ]
+      ]
+    ]
+
+pub fold-weaves-origin-steps-init : goal.fold-weaves-origin-steps-init-goal
+fold-weaves-origin-steps-init known = (itself, known.requires.1, known.requires.2)
+
+pub fold-weaves-or_woven-returns-then-has_bytes-clause-meaning :
+    goal.fold-weaves-or_woven-returns-then-has_bytes-clause-meaning-goal
+fold-weaves-or_woven-returns-then-has_bytes-clause-meaning known =
+    let inner = known.at-inner.ensures.op in
+    let size = known.run_from-size.result in
+    let half : known.if-size-lt8.value
+        ≡ half_for known.at-inner.result.b known.args.op.b size =
+      grind_qf only known.if-size-lt8.branch in
+    inr (record {
+      halves = (known.is_on_half.ensures.value known.if-not-is_on_half.is,
+          rw inner at (
+            known.is_on_half-else-not-is_on_half.ensures.value
+              known.if-not-is_on_half-else-not-is_on_half.is));
+      form = known.origin-first.result.place / 8;
+      first = known.origin-first.result;
+      second = known.origin-second.result;
+      is_made = (omega only known.origin-first.ensures.exists.1,
+          rw known.weave-turns.ensures.value refl);
+      is_valid = grind_qf only known.at-has_bytes-requires;
+      are_used = ((0, rw inner at known.origin-first.ensures.found),
+          (size, rw (half, inner) at known.origin-second.ensures.found));
+      bytes = rw inner at (known.has_bytes.ensures.value known.if-has_bytes.is);
     })
 
-pub fold-vectors-get_lane-returns-clause-fine : goal.fold-vectors-get_lane-returns-clause-fine-goal
-fold-vectors-get_lane-returns-clause-fine known = λ fine (side, is_lane).
-    gets_lane fine known.args.width known.args.lane is_lane known.args.vector
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-      side
-
-pub fold-vectors-lanes-returns-clause-fine : goal.fold-vectors-lanes-returns-clause-fine-goal
-fold-vectors-lanes-returns-clause-fine known = λ fine.
-    works_on_lanes fine known.args.operator known.args.width known.args.left known.args.right
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-
-pub fold-vectors-lanes_by-returns-clause-fine : goal.fold-vectors-lanes_by-returns-clause-fine-goal
-fold-vectors-lanes_by-returns-clause-fine known = λ fine.
-    works_by_constant fine known.args.operator known.args.width known.args.vector
-      known.args.constant
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-
-pub fold-vectors-load-returns-clause-fine : goal.fold-vectors-load-returns-clause-fine-goal
-fold-vectors-load-returns-clause-fine known = λ fine at. loads fine known.args.from at (record {
-  value = known.push.ensures.value;
-  pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-  keeps = known.push.ensures.keeps;
-})
-
-pub fold-vectors-mul_add-returns-clause-fine : goal.fold-vectors-mul_add-returns-clause-fine-goal
-fold-vectors-mul_add-returns-clause-fine known = λ fine.
-    fuses_lanes fine known.args.width known.args.left known.args.right known.args.addend
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-      grind_qf
-
-pub fold-vectors-set_lane-returns-clause-fine : goal.fold-vectors-set_lane-returns-clause-fine-goal
-fold-vectors-set_lane-returns-clause-fine known = λ fine (vector, word, is_lane).
-    sets_lane fine known.args.width known.args.lane is_lane known.args.vector known.args.word
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-      (vector, word)
-
-pub fold-vectors-signs-returns-clause-fine : goal.fold-vectors-signs-returns-clause-fine-goal
-fold-vectors-signs-returns-clause-fine known = λ fine.
-    takes_signs fine known.args.width 0 known.args.vector (record {
-      value = known.push.ensures.value;
-      pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-      keeps = known.push.ensures.keeps;
-    })
-
-pub fold-vectors-store-returns-clause-fine : goal.fold-vectors-store-returns-clause-fine-goal
-fold-vectors-store-returns-clause-fine known = elim known.if-value-ne0.branch [
-  | inl way ↦ λ fine (at, side).
-      stores fine known.args.to at known.args.value
-        (record {
-          value = way.push.ensures.value;
-          pushes = rw way.op.ensures.value at way.push.ensures.pushes;
-          keeps = way.push.ensures.keeps;
-        })
-        (side, way.if-value-ne0.is, (known).ranges.value)
-  | inr way ↦ λ fine _. rw way.end-b (refines_itself known.args.b.old fine)
+pub fold-weaves-or_woven-returns-clause-meaning :
+    goal.fold-weaves-or_woven-returns-clause-meaning-goal
+fold-weaves-or_woven-returns-clause-meaning known = elim known.if-has_bytes-2.branch [
+  | inl way ↦
+      let inner = known.at-inner.ensures.op in
+      let used = rw inner at known.origin-first.ensures.found in
+      rw way.value-is (
+        inr (record {
+          halves = (known.is_on_half.ensures.value known.if-not-is_on_half.is,
+              rw inner at (
+                known.is_on_half-else-not-is_on_half.ensures.value
+                  known.if-not-is_on_half-else-not-is_on_half.is));
+          form = 2;
+          first = known.origin-first.result;
+          second = known.origin-first.result;
+          is_made = (omega only, rw known.weave-fours.ensures.value refl);
+          is_valid = grind_qf only known.at-has_bytes-2-requires;
+          are_used = ((0, used), (0, used));
+          bytes = rw inner at (known.has_bytes-2.ensures.value way.if-has_bytes-2.is);
+        }))
+  | inr way ↦ inl way.value-is
 ]
 
-pub fold-vectors-tops-returns-clause-fine : goal.fold-vectors-tops-returns-clause-fine-goal
-fold-vectors-tops-returns-clause-fine known = λ fine side.
-    takes_signs fine 1 known.args.how known.args.vector
-      (record {
-        value = known.push.ensures.value;
-        pushes = rw known.op.ensures.value at known.push.ensures.pushes;
-        keeps = known.push.ensures.keeps;
-      })
-      (side, refl)
+pub fold-weaves-has_bytes-loop-index-preserved :
+    goal.fold-weaves-has_bytes-loop-index-preserved-goal
+fold-weaves-has_bytes-loop-index-preserved known =
+    let index = known.loop-index.index in
+    let woven = known.args.woven in
+    let found = known.origin-found.result in
+    let wanted = origin_in woven (woven_from woven index) in
+    let from = known.taken_from-from.ensures.value in
+    let half : known.if-index-lt8.value ≡ half_for known.args.low known.args.high index =
+      grind_qf only known.if-index-lt8.branch in
+    let (source, side) : (found.source ≡ wanted.source) × (found.is_word ≡ wanted.is_word) =
+      grind_qf only (from, known.if-from-lt16.branch, known.if-source-source.is,
+        known.if-is_word-is_word.is) in
+    let place : found.place ≡ wanted.place = rw from at known.if-place-from.is in
+    record {
+      starts = omega only;
+      stays = λ _. omega only known.loop-index-test.is;
+      holds = λ other early.
+          by_test (eqb other index)
+            (λ is.
+              let at : other ≡ index = grind_qf only is in
+              rw (at, ← half, ← source, ← side, ← place) known.origin-found.ensures.found)
+            λ not_yet.
+              known.loop-index.invariant.holds other
+                (grind_qf only (early, not_yet, known.loop-index-test.is));
+    }

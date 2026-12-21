@@ -1,12 +1,14 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module Twins: two data types whose constructors have different names. Modules Spelled and Lines
--- import one constructor of each under one spelling.
-pub data L : Type 0 where
-  l0 : L
-  ls : L → L
+-- Module TypeOnly: uses `Defs.double` only through its TYPE — it is applied, never unfolded
+-- (nothing here is compared with anything that would need its body). A change to double's body
+-- that keeps its type must leave this module reusable; a change to its type must not.
+from incr.Base use ℕ, one
+from incr.Defs use double
 
-pub data R : Type 0 where
-  r0 : R
-  rs : R → R
+abbrev apply : (ℕ → ℕ) → ℕ → ℕ
+apply f n = f n
+
+abbrev viaType : ℕ
+viaType = apply double one

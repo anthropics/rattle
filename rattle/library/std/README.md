@@ -1,198 +1,525 @@
-# std
+#!/bin/bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-The library for programs that have an operating system: `Arc`, `String`, formatting, `fs`, `io`, `thread` and the locks of `sync`. It also has `core`'s and [`alloc`'s](../alloc/README.md) modules, under the same names. A crate that uses it lists `//library/std` in its `deps`, and so gets its prelude. A program has to list it even if only a dependency uses it, since the prelude gives it an allocator. The default allocator has thread locals, and the link keeps those even in a program that starts no thread.
+# Writes src/os/linux.rt and its proofs from the table of signatures. It needs antt on the PATH.
+set -euo pipefail
+cd "$(dirname "$0")"
 
-The crates `alloc`, `os`, `access`, `heap` and `global` are below it, so a program that uses it can't have its own crates of those names.
+signatures=$(realpath ../../logic/linux/signatures) project=$(mktemp -d)
+trap 'rm -r "$project"' EXIT
+mkdir "$project/src"
+sed "s|: \"\.|: \"$signatures/.|; s|RattleLinuxSignatures|Calls|; s|\"mounts\": {|& \"RattleLinuxSignatures\": \"$signatures\",|" \
+  "$signatures/antt-project.json" > "$project/antt-project.json"
+cat > "$project/src/Lib.antt" << END
+from Prim.Native.String use String
+from RattleLinuxSignatures.Shapes use Test, shapes
+from RattleLinuxSignatures.Signatures use starts, test_of
+from RattleSpecs.SystemCalls use CallSignature
+from std.List use List, [], map, ◌∷◌
+abbrev calls : List (String × CallSignature)
+calls = map (λ (it : String × (Test → CallSignature)). (it.0, it.1 (test_of it.0))) shapes
+abbrev with_starts : List String
+with_starts = map (λ (it : String × _). it.0) starts
+END
 
-[`core`'s README](../core/README.md) explains the contracts' notation and the folders.
+# One line for each call: its name, its kind, whether it takes any arguments or only some, and its parameters.
+calls=$(antt nf --whole "$project/src/Lib.antt" calls | sed 's/("/\n&/g' |
+  sed -E '/^$/d; s/(\w+\.)+(\w)/\2/g; s/\[\]\)? \(λ \w+\. true\).*/]any/; s/\[\]\)? \(λ.*/]some/; s/(stops_program|takes_buffers|takes_header|takes_attribute).*/\1 ]any/
+    s/\("(\w+)", (\w+) (.*)\](\w+)/\1 \2 \4\n\3/' | while read -r head && read -r rest; do
+  echo "$head $(sed -E 's/[()]//g; s/ ∷ ?/,/g; s/ /:/g; s/,/ /g' <<< "$rest")"
+done)
+with_starts=$(antt nf --whole "$project/src/Lib.antt" with_starts)
+has_start() { [[ $with_starts = *\"$call\"* ]]; }
 
-## Big ideas
+joined() { local all=$(printf "%s$1" "${@:2}"); echo "${all%"$1"}"; }
+list() { if (($#)); then echo "[ $(joined ', ' "$@") ]"; else echo '[]'; fi; }
+nested() { if (($#)); then echo "($1, $(nested "${@:2}"))"; else echo tt; fi; }
+each() { local one; for one in "${@:2}"; do printf "$1\n" "$one"; done; }
 
-- **`Global` is the allocator that the program marks `#[global_allocator]`,** or else [`Heap`](../heap/README.md). Allocating and freeing are total on a fair run, under any lock, while it is alive. They make no system call, start no thread and give `Err` instead of aborting, so an allocator's crate needs `("", fallible_allocations)` in its `specs/Allows.antt`, or the goal `always_returns` stays open. A thread local whose destructor needs `Global` lists it in `uses`.
-- **When the allocator has no room, a `try_` method gives `Err`, and any other aborts.**
-- **The logic knows no system call by name.** It logs each call whole, and `specs/System/Io.antt` says which of those are reads and writes. A call is declared by name. Its signature comes from `logic/linux/signatures`, and the link checks that against the platform's table.
-- **`os::linux` has a thin wrapper for each call,** with a contract that says only which call it made. That part is for a caller with `io` clauses. Any other gets `Made`, which says that such a call could give this result, and not that one happened. `io::read` and `io::write` are written over two of them. `generate-linux.sh` writes them and their proofs from those signatures. `readv`, `sendmsg` and the six like them are wrapped in `io` instead.
-- **A `File` owns its part of that log, and so does a `StdinSession` or a `StdoutSession`.** A program's claim is a ghost parameter of their types. If a `File` is in a function's body and not its signature, `Invariants.antt` gives that parameter. It defaults to no claim in a partial, unconfined function with no `io` clauses and no entry there. A program with a claim reads and writes through `fs::logged::Logged`, and an unconfined one through `Read` and `Write`. If the claim allows every read of a file or of standard input, or every write, `fs::logged::Stream` has those traits too. If it allows both and every seek, `fs::logged::Accessor` also has `Seek`. A stream's session says that it made no more calls if it ends by `end`, and not by a drop.
-- **Each method of `Read`, `Write`, `BufRead` and `Seek` that isn't final or vectored has a ghost member, such as `read_gives`,** which says nothing by default. So only an impl says that a count is at most the buffer's length. `specs/System/Io/` has the words, and `specs/Lemmas/StreamsKnown.antt` turns a chain of calls into a fact about lists, or about a session's calls. `InMemory.antt` beside it has the cases for slices and vectors.
-- **Printing needs an unconfined function, and formatting doesn't.** A function with no clause about IO is unconfined in a crate whose root is in the Rust dialect and whose `main` has no clause. Whoever picks an impl shows that it may do IO, so even an impl of `Display` may print.
-- **A `Mutex<T>` has no level, and a `Mutex<T, Leveled>` may have one,** which is a ghost argument of `with_level`. With one, `lock` is total on a fair run, and whoever holds the mutex has to release it or end the program, even in partial code. So it can do no IO meanwhile, since any system call may block. With none it can deadlock, and only partial code that holds no lock with a level may take it.
-- **Joining a thread counts as taking a lock,** so the same levels rule out a deadlock there. A thread has a level only if a total call started it, and only partial code joins any other.
-- **The [`ThreadLocal`s](../os/README.md) that are dropped go before `join` returns.** That a destructor runs at all is tested, and not proved. Destructors may take a `Mutex` at level 0, so a total `spawn` or `join` needs a lock limit above 2. `spawn_detached` needs none, since nobody waits for it. A destructor may take a higher level if the thread's closure may, and its accessor's `total_if` is `MayLockAtExit`.
+# Like list, but an item between question marks is a list itself.
+flattened() {
+  local all=$(list "$@" | sed -E 's/\?([^?]*)\?/] ++ \1 ++ [/g; s/, \]/ ]/g; s/\[, /[ /g; s/\[ \] \+\+ | \+\+ \[ \]//g')
+  if [[ $* = *\?* ]]; then echo "($all)"; else echo "$all"; fi
+}
 
-## What isn't proved
+# ---- Each kind of parameter adds to the wrapper's text, and to its proof's steps.
 
-`format!`, `write!` and `to_string` say what a hole with no options gives if its impl says what it `shows`. For `{}`, those of a number, a `bool`, a `char`, a `&str`, a `String`, and a reference or a `Box` to one do. An `Rc` or an `Arc` does only for text. For `{:?}`, so do those of `()`, an `Option`, a `Result`, a slice, an array and a `Vec` of such values (`specs/Debug.antt`), and a derived one, where [statements' README](../../compiler/proving/statements/README.md#derived-debug) says that it can. For a radix, those of an integer and a `&` to one do. Only `{}` says what a float's digits are, a `Duration`'s `{:?}` leaves its text open, and no radix says what a negative number's are. Nothing says so for a hole with options, or for a print or an `io::Write`. Such an impl also causes no error of its own, whatever the options. So `format!`, `to_string` and an `io::Write`'s `write!` can be total for it, and may panic by their contracts for any other hole, such as a tuple or a map. A list needs the lemma `list_stated`, and an `fmt` that writes several times those of `specs/Lemmas/Fmt.antt`, as in `library/std/tests/text/shown`. Of `Debug`'s helpers, `debug_map`, `entries` and `finish_non_exhaustive` have no contracts.
+require() { requires+="
+    requires $1 { $2 }"; }
 
-An impl that inherits a method such as `write_all` says nothing of it, and nor does a `dyn`. Of a descriptor's `read` and `write`, only the bound on the count is stated, and nothing of its `write_all`, `read_exact`, `flush` or `seek`. Its `read_to_end` and `read_to_string` keep what was there, count what they add and never report an interruption. A trait's method has no `io` clauses, so a body that makes no call would meet any of these contracts. Only the loop inside the last two is proved to retry, and to report each other error (`specs/System/Descriptors.antt`). An error whose kind is `Interrupted` has the number 4. A claim that limits which bytes are written can't use `Write`, since that has no precondition.
+add_number() {
+  local name=number_$((index + 1))
+  inputs+=("$name: $1") operands+=("$name: $1") passed+=("$name") numbers+=("$name")
+  models+=("n$index")
+  steps+="
+    let n$index = nth_number a.models $index
+    typed ← typing $index refl
+    is ← learn [ \"$index\" ] (scalar_out _ _ _)
+    rewriting $index refl ($1_is typed is)"
+}
 
-`specs/System/Io/Ending.antt` says when a buffer or an adapter ends or panics, in terms of the stream inside. These aren't proved to end: `copy`, and `read_exact`, `read_to_end`, `read_until`, `skip_until` and `read_line` where they loop over `read` or `fill_buf`. An inherited method that loops may panic by its contract, and so may such a `skip_until` and a `write!` to a standard stream.
+the_lent() { echo "nth_lent (a.ghost.0 $lifetimes) a.models a.values $index"; }
 
-These may also panic by their contracts: `home_dir`, most collections' `Debug`, a `LocalKey`'s methods, and most methods of the dialect's maps, sets, locks and threads.
+add_slice() {
+  local type=$1 start="$name.$3()" slice=$(the_lent)
+  case $mode in
+  maybe) type="Option<$1>" start="match $name { Some(it) => it.$3(), None => 0 as $2 }" ;;
+  some) slice="inside ($slice)" ;;
+  empty) slice="or_empty ($slice)" ;;
+  esac
 
-A raw call's buffer has what the call received, and then what it had before. Only for data and for a whole struct is the length received bounded from below. So nothing says that `poll` answers for each entry, that its count is at most their number, or that `recvfrom` gives a sender.
+  inputs+=("$name: $type") operands+=("$name: $2") passed+=("${name}_start")
+  body+="
+    let ${name}_start = $start;"
+  steps+="
+    let s$index = $slice
+    let lasts$index = outlives_nth a.ghost.0 $slice_count B.witnesses.during $lifetimes refl lasts"
+  lifetimes=$((lifetimes + 1))
+}
 
-Nothing says what the `extend` of a `String`, a `VecDeque` or a `LinkedList` adds, or that it ends. `replace` says nothing of a closure's matches, nor `join` of a `Cow`, `Rc` or `Arc`'s text. Unicode's cases, beyond ASCII, promise only to return. Nothing says what `fmt::Write::write_char` does, or the methods of `ToOwned` and of `os::fd`'s traits.
+enter_arm() {
+  reads+="
+    rewriting $index refl case$index.0
+    assigning refl
+    switching refl
+    assigning refl"
+}
 
-This crate's `BUILD.bazel` and `alloc`'s list the modules that have no proofs. A program that can reach one gets no verdict, and needs `proved = False`. Among them are `Box::new_uninit`, `spare_capacity_mut` and the like, which have no contracts yet. A proof can use `set_len` only to shorten a vector.
+name_parts() {
+  local parts="let parts$index = slice_is $2 $bytes s$index
+      (declared_variants (K.has_types core_types.slice-$1-head.id _ refl) (to_args [ int_type u8 ]) refl) typed is$index"
+  if [ "$mode" = some ]; then
+    enter_arm
+    reads+="
+    typed ← typing_latest refl
+    $parts
+    rewriting_latest refl parts$index.0"
+  else
+    steps+="
+    typed ← typing $index refl
+    $parts
+    rewriting $index refl parts$index.0"
+  fi
+}
 
-The logic's theorem that a total call returns needs every triple of its function to be total, and `lock` has partial ones for a mutex with no level. So it can reach a mutex only through a caller that requires a level.
+# read_field CALLEE TYPE
+read_field() {
+  [ $bytes = sent_bytes ] || reads+=$(printf '\n    assigning refl%.0s' 1 2 3)
+  reads+="
+    _ ← invoking τ t ($1 G B (has $1_use refl) partly) (as_slice $2 $bytes s$index) [] \"field\" refl
+      ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
+    is ← obtain \"field\" itself
+    rewriting_latest refl is"
+}
 
-Only a function with `io` clauses can open a `File` under a claim, and only by `File::open`, `File::create` or `OpenOptions::open`, with the default `mode`. It may hand the file to another thread. Under a claim, use `File::rename`, `File::create_dir` and `File::remove_dir` for those of `fs`, and `File::remove` and `File::metadata_of` for `fs::remove_file` and `fs::metadata`. `Logged` can also sync, resize, seek, list a directory, and read or write at an offset. A claim on files allows making and listing directories unless it bans them, and never allows changing the working directory. The clocks' `now`, `elapsed` and `try_elapsed` keep a claim, and give what Linux answered. That `Instant` never goes back is a premise, `NeverGoesBack`, which a claim may assume of one thread's calls. Their arithmetic is exact, in nanoseconds (`specs/System/Time.antt`), though nothing relates that number to their `<` yet. A claim on files allows only the calls that `specs/System/Files.antt` lists. Only an unconfined function can call `write_all_at`, and no contract says what it writes. Of an error's `kind`, a contract says only whether it is `NotFound` or `Interrupted` (`specs/System/Io/Errors.antt`).
+add_sent() {
+  name=$1_$((index + 1)) bytes=sent_bytes
+  size="length $name.now" sent+=("$name.now") shared+=($index) roles+=("(sends, s$index)")
+  add_slice '&[u8]' '*const u8' as_ptr
+  steps+="
+    is$index ← learn [ \"$index\" ] (measured s$index)"
+  name_parts RefSlice shared_bytes
+  read_field the_ptr shared_bytes
+}
 
-A verdict speaks only of `main`. So nothing yet says of a compiled partial program that each of its allocations returns.
+# add_filled fills|updates
+add_filled() {
+  name=buffer_$((index + 1)) bytes=old_bytes
+  size="length $name.old" buffers+=("($name.old, $name.new)") mutable+=($index) roles+=("($1, s$index)")
+  [ $1 = fills ] || sent+=("$name.old")
+  add_slice '&mut [u8]' '*mut u8' as_mut_ptr
+  steps+="
+    update [ \"$index\", \"alive\" ] [ \"$index\" ] (measuring τ s$index lasts$index)
+    is$index ← obtain \"$index\" itself
+    have [ \"$index\" ] [ \"$index\", \"alive\" ] itself"
+  name_parts MutSlice mutable_bytes
+  read_field the_mut_ptr mutable_bytes
+}
 
-A `HashMap` or a `HashSet` keeps its own invariant, so its struct has the bounds `K: Hash` and `S: BuildHasher`. A generic struct that holds one needs them too, with `#[keyed_by(..)]`. A contract sees just the list of entries, whose order any change of keys may alter, and `specs/Lemmas/Distinct.antt` has the lemmas for that. `iter_mut` and `values_mut` lend it as a slice's does (`library/std/tests/collections/hash_visits`). Their clauses ask only that the hasher is a function, which `default_hasher` proves. Their `extend` says only that the stored keys stay, and nothing says how much room they reserve. After `collect`, `first_keys_in_map` and `first_keys_in_set` give the stored key. With a hasher whose `is_fixed` is false, `==` allocates.
+measure() {
+  body+="
+    let ${name}_size = $name.len();"
+  read_field the_len shared_bytes
+  arguments+=("$1 (span $bytes s$index).start (span $bytes s$index).size")
+}
 
-A `BTreeMap`, a `BTreeSet` or a `BinaryHeap` keeps its own order in the same way, with the bound `Ord`. A map's or a set's `iter`, `keys`, `values` and owning iterators say what they yield, and end (`specs/Traits/Iterator/Counted.antt` in `core`). A hash map's or set's `drain`, `collect` and `from` an array say what they give too, and so do a `HashMap`'s `entry` and that entry's methods. So does each method of a `BTreeMap`'s entries (`specs/Collections/Entries.antt`). A contract sees a B-tree as the list of its entries, and its `range` says which it yields. Its `iter_mut`, `values_mut`, `range_mut`, `extract_if` and `append`, and a map's or a set's `retain`, say what they leave (`library/std/tests/collections/ordered_walks`). A set's `union` and its kin, its operators, `is_subset`, `is_superset` and `is_disjoint` say what they give (`SetOperations.antt` and `OrderedSets.antt` in `specs/Collections/`), and end, but for a `BTreeSet`'s operators. A B-tree's `from` an array says what it holds, and its `extend` that the stored keys stay. Nothing says what `extend` adds, nor what a B-tree's `collect` gives.
+add_size() {
+  measure $1
+  operands+=("${name}_size: usize") passed+=("${name}_size") numbers+=("$size")
+  models+=("length ($bytes s$index)")
+  if [ "$mode" != empty ]; then
+    not_empty+=("inl asked.$name") && require $name "0 < $size"
+    [ $1 = sending ] || room+=("asked.$name")
+    return
+  fi
 
-Cloning any of the five hashes and compares nothing, so its proof needs each key's clone to equal it. A `Copy` key has that, and so does a derive or a container of such keys. A written `Clone` sets `ghost exact`, and generic code adds the bound `ExactClone`, as in `library/std/tests/collections/cloned_keys`. The dialect's collections need neither.
+  local parts="(span $bytes s$index).start (span $bytes s$index).size"
+  body+="
+    let ${name}_start: ${operands[-2]#*: } = crate::io::start_for(${name}_start, ${name}_size);"
+  reads+="
+    past_copies refl
+    _ ← asking (ptr (start_for $parts)) (to_start_for G B τ t suits (has start_use refl) (z.1).1 $parts) refl
+    past_copies refl"
+  arguments[-1]="$1 (start_for $parts) (span $bytes s$index).size" not_empty+=("may_start $parts")
+  [ $1 = sending ] || room+=(tt)
+}
 
-`sort_by_cached_key` promises only a permutation. `dedup_by` and `dedup_by_key` promise only that a `Vec` doesn't grow. `pop_if` says what it does for a closure that changes nothing. `into_flattened` says only when it panics. Some forms of `extract_if` have no contract, such as a `LinkedList`'s and the loose collections'. An `Ok` from a map's `try_reserve` doesn't promise room.
+# Only these take an empty slice. Given one, getxattr would answer with a size that it didn't fill.
+if_empty() { case $call in read | write | pread64 | pwrite64 | sendto | recvfrom*) echo empty ;; esac; }
 
-Nothing limits the effects of some functions, such as `spawn`, `join` and `Box::pin`, so code [whose effects are limited](../../compiler/proving/statements/README.md#a-modules-limit) can't call them.
+# add_items ROLE ARGUMENT SIZE BYTES [NULLABLE]: a slice of a fixed size, or of a number of items.
+add_items() {
+  local nullable=${5:-} count=$4 model=$4 items=0 positive=omega slice
+  if [ $3 = previous_u32 ]; then add_number u32 && items=n$index && index=$((index + 1)); fi
+  if [ $1 = sends ]; then add_sent bytes; else add_filled $1; fi
+  slice=$index
+  if [ -n "$nullable" ]; then numbers+=(1) models+=(1); fi
+  if [[ $3 = next_* ]]; then index=$((index + 1)) && add_number ${3#next_} && items=n$index; fi
 
-No contract rules out:
+  if [ $3 != fixed_size ]; then
+    count="number_$((${items#n} + 1)) * $4" model="$items * $4" positive="omega only asked.${name}_not_empty"
+    require ${name}_not_empty "0 < ${count% \* *}"
+  fi
+  require $name "$size ≡ ${count% \* 1}"
+  steps+="
+    let size$slice : (span $bytes s$slice).size ≡ $model = omega only asked.$name"
+  [ $1 = sends ] || room+=("has_room size$slice ($positive)")
+  sizes+=(size$slice) not_empty+=("($positive${nullable:+, parts$slice.1})")
 
-- a print landing in a file, if the program starts with a standard stream closed;
-- a leak in the drop of an `Arc`, a `Box` or a `Mutex`, or after a refused thread;
-- an `Arc` that miscounts its owners on the safe side, so that `make_mut` always clones, `into_inner`, `try_unwrap`, `get_mut` or `upgrade` always fails, or `clone` aborts. `ptr_eq` says only that `true` means equal values, as an `Rc`'s does, and a `Weak`'s or a `dyn`'s says nothing. The counts have no contracts, and nothing says which value `upgrade` gives, or that an `Arc`'s ends;
-- an allocator that refuses a request which it could have met. That includes `Heap`, whose code gives `Err` only if the host refuses or the size is too large;
-- a `try_put` that refuses a new key though the allocator has room;
-- a `Vec` with another capacity or allocator than it was given, since a contract sees only its elements;
-- a spawn that gives `Err` or aborts though the host would have started the thread;
-- a `Signals::new` that fails though no thread was started, or an `available_parallelism` that gives another count than Linux did;
-- a `Mutex` with no level that never unlocks;
-- a thread whose stack isn't the size that its spawn named.
+  local argument=${2/START/(span $bytes s$slice).start}
+  arguments+=("${argument/ITEMS/$items}")
+}
 
-## Rules and limits
+# add_none ARGUMENT SIZE. Its number of items, if it has one, is 0.
+add_none() {
+  local count= slice
+  if [ $2 = previous_u32 ]; then add_number u32 && count=$index models[-1]=0 index=$((index + 1)); fi
+  enter_arm
+  slice=$index models+=(0) arguments+=("$1") lifetimes=$((lifetimes + 1))
+  if [[ $2 = next_* ]]; then index=$((index + 1)) && add_number ${2#next_} && count=$index models[-1]=0; fi
 
-### Allocation and pointers
+  [ -z "$count" ] || zeros+=" $count " steps+="
+    let zero$count = asked.${names[slice]}_not_empty
+    rewriting $count refl (is_zero zero$count)"
+}
 
-- `Allocator` takes a size and a power-of-two alignment, and `alloc::allocate` a type and a count.
-- `==` on an `Rc` or an `Arc` compares the contents even if the pointers are equal, so a cyclic value overflows the stack.
-- `leak`, `Box::into_raw` and `MaybeUninit`'s `new` and `write` ask for `Drop`, so that nobody loses a linear value by mistake. Safe code can still lose one in a cycle of `Rc`s, a static, a `Slot` or `Slots`.
-- `Box::try_new_in` gives the value back when it fails. Only a box in `Global` can be cloned, turned into a raw pointer or coerced to a `dyn`.
-- A full count in an `Arc` aborts, as a full heap does. There is no `new_cyclic` or `increment_strong_count`. Only an `Rc` or an `Arc` of a sized type has `into_raw`, and a proof can only give that pointer back to `from_raw`, not read through it.
-- A raw copy of an `Arc` that has one owner, as from `from_raw` in a `ManuallyDrop`, aborts if it is cloned while that owner is in `get_mut` on another thread, since that locks the count. Keep a second owner for the pointer.
-- The functions of an `Rc` or `Arc` of a `dyn`, such as `downgrade`, are `RcDyn`'s or `ArcDyn`'s. The `dyn` has to list `Drop`. A contract sees the `dyn`'s value, as in a `Box`, but not after `upgrade` or for a cell, and the drop may always panic. A program gets no verdict if it can reach `downcast`, making one from a `Box`, an upcast of one, or a call through one that takes `self` in it.
-- A `dyn Error` downcasts only to a struct or an enum with no type parameter, so generic code asks for `T: NotGeneric`. Those methods aren't proved, so a program that reaches one gets no verdict.
-- A walk over `Error::source` can't be proved not to panic, since nothing is known of the `dyn` that it gives, or of showing one. A trait of your own can write the whole chain in a method whose spec rules out a panic, as in `tests/programs/triples/reports`.
-- The `dyn` may also be in a `RefCell`, a `Mutex` with no level or an `RwLock`, behind an `Rc`, an `Arc`, a `Weak` or a `&`. Its lifetime can't be shortened. There is no `Box` or `&mut` of such a cell, no cell in a cell, and no `Ref::map`. A `&` to one and its guards stay on their thread.
-- `RcSlice`, `RcStr` and `Arc`'s two point to a `BoxSlice` or a `BoxStr`, so they take two blocks. Their weak pointers are `RcWeakSlice`, `RcWeakStr` and `Arc`'s two. Only the slices can be collected.
-- A `Waker` owns a `Task` of one word. `Waker::from_raw` is a method of a trait in the prelude. It isn't `const`, and it boxes its `RawWaker`, as each clone does, and `will_wake` is false of two such wakers. So one that is never dropped, as in a `ManuallyDrop`, leaks 16 bytes. A proof can give it only functions that are safe at any pointer. `RawWaker` and `RawWakerVTable` are in `std::task` alone, and their `Debug` prints just the name. An `Option` of a `Waker`, or of a `Weak` of a `dyn`, takes an extra word.
+# Rewrites what a slice adds to the clauses, so that it is about an `Option`.
+add_option() {
+  local earlier=$requires slice=$index flag=${#numbers[@]} sent_before=${#sent[@]} filled_before=${#buffers[@]} count=
+  case $1 in
+  *:next_*) count=number_$((index + 2)) ;;
+  *:previous_*) count=number_$((index + 1)) slice=$((index + 1)) flag=$((flag + 1)) ;;
+  esac
+  options+=("$slice $([[ $1 = sends* ]] && echo shared || echo mutable) $(index=$slice the_lent)")
+  requires=
+  mode=maybe add_parameter $1
 
-### Formatting and text
+  local name=${inputs[slice]%%:*}
+  requires=$earlier$(sed -E "s/$name\./it./; s/\{ (.*) \}/{ elim $name [ Some it ↦ \1 | None ↦ ⊤ ] }/
+    /_not_empty/ { s/Some it/Some _/; s/⊤/$count ≡ 0/ }" <<< "$requires")
+  numbers[flag]="specs.linux.flag $name"
+  ((sent_before == ${#sent[@]})) || sent[-1]="?specs.linux.if_any $name (λ it. ${sent[-1]//$name/it})?"
+  ((filled_before == ${#buffers[@]})) || buffers[-1]="?specs.linux.if_any $name (λ it. ${buffers[-1]//$name/it})?"
+}
 
-- `write!` streams. An impl of `Display` with neither method overflows the stack. `write_fmt` is final.
-- A `fmt` can write only to a `String`. So for a print or any other writer, a hole that isn't `{}`, or whose impl has no `fmt_to`, is gathered in one first. What such an impl prints comes before its own text, and a panic there loses that text. A written `fmt_to` that prints may also get ahead of the print's earlier pieces.
-- `format_args!` borrows a temporary whose type lists its holes, so a function can give one as its value only if it has no hole, and it may be `Send`. So can a branch, unless it ends a `let`'s initializer. There the branches need the same holes, or the type `Arguments` written out. It coerces to `Arguments`, a `dyn`, only where that type is already known, so not in `Note::from(format_args!(..))`. An `Arguments` doesn't say what it `shows`, and counts as one such hole.
-- A temporary among the arguments of `let text = format_args!(..)` is dropped at the end of that statement, so `text` can't be used after it.
-- A width above 65,535 that comes from an argument pads, and doesn't panic. A width or precision of `usize::MAX` counts as one less.
-- A format string has to be a literal, or a macro such as `concat!` that gives one. Of pointers to something with no size, only `&[T]`, `&mut [T]` and `&str` have `Pointer`. A function pointer has it, and `Debug`, only if it isn't `extern`. `as_str` gives `None` for any format string with a hole, even if its argument is a literal. `fmt::write` has no contract, and nothing can be claimed through a `dyn fmt::Write`.
-- A `PhantomData` shows no type, a `DefaultHasher` only its name, and `dbg!` prints no location. Of the iterators, those that own or change a collection's items mostly show only their names. `flat_map`'s shows as `Flatten`, a slice's `rsplit` as `Rev`, and `once` and the iterators of an `Option` or a `Result` as `IntoIter`. `Zip` always shows its two sides. Once it has ended, a `Fuse` or a `Flatten` shows `None` for its source, a slice's `split` no items, and `1..=3` shows as `3..=3 (exhausted)`.
-- `&str`'s methods that give a `String`, and `join`, are in traits of the prelude.
-- `Cow` takes the types of the reference and of the owner, and `Cow<'a, str>` and its like name the usual pairs.
-- A `String`'s own `as_ref` gives text unless the call's place expects another type, and its `leak` a shared reference. Its `as_mut_vec` isn't proved, since no clause can make a caller owe valid text when the borrow ends. Of text's iterators, only `Bytes`, `Chars`, `CharIndices` and a `String`'s `Drain` show their state in `Debug`.
-- `panic!` and `assert!` print their message only in an unconfined crate. Only there do `expect` and a `Result`'s `unwrap` show the value, and so need its `Debug`. Only there does a panic print its location. Its path has at most 255 bytes, so a longer one loses its first folders. A total function there has to show that they don't fail, and a `const fn` can't use `expect`. These are traits' methods, so a call is refused as ambiguous if a program's own trait gives a `Result` one of the same name.
-- A panic aborts, so `catch_unwind` never gives an `Err`, and every type is `UnwindSafe`, so an impl of that changes nothing. A hook runs only for the macros that print as above, for such a crate's `expect` and `Result::unwrap`, and for `panic_any`, not for a bad index, an `Option`'s `unwrap` or an overflow. Its payload is a `String` even for a literal message, and `payload_as_str` doesn't see a `&str` given to `panic_any`. A panic inside the hook, or on another thread meanwhile, is printed by the default one. `thread::panicking` is `false` even in the hook. `Location::caller` gives a value, not a reference, and it can't be compared.
-- A `Backtrace` has no frames. `capture` gives a disabled one, whatever the environment says, and `force_capture` an unsupported one.
+# add_queued ROLE ARGUMENT TYPE..: a queue's message, and then the numbers after it. The first is its text's size.
+add_queued() {
+  local slice=$index given= ty text_size=$((index + 1))
+  if [ $1 = sends ]; then add_sent message && numbers+=(1) models+=(1); else add_filled fills; fi
+  for ty in "${@:3}"; do index=$((index + 1)) && add_number $ty && given+=" n$index"; done
 
-### IO, files and the process
+  require ${name}_not_empty "0 < number_$((text_size + 1))"
+  require $name "$size ≡ 8 + number_$((text_size + 1))"
+  operands+=("${name}_text: *mut u8") passed+=("${name}_text")
+  body+="
+    let ${name}_text = crate::intrinsics::with_addr(${name}_start, crate::intrinsics::addr(${name}_start) + 8);"
 
-- `io::read` doesn't see what `stdin` has buffered.
-- `io::Error::other(e).source()` is `None`, so a printed chain of causes stops there.
-- Linux's error numbers show LLVM libc's texts, which may differ from other programs'. So match on `raw_os_error`, and not on those.
-- `stdout` has no contract about IO. A program that claims what it prints calls `io::write` or `io::write_all`, as `library/std/tests/system/whole_writes` does, or uses a `StdoutSession`.
-- `stdout` is buffered by lines only under an unconfined `main` that has no clause and may panic, which the compiler ends with a flush. `process::exit` flushes too, as do `expect` and the macros that panic, in an unconfined crate. Any other abort, such as a bad index's, or `linux::exit_group`, loses an unfinished line. So can an exit while another thread is writing that line out, since it waits only briefly. The last flush doesn't wait for a thread that only holds the lock, and writes what that thread has left unfinished. `io::write` goes past the buffer.
-- No impl of `io::Write` can override `write_fmt`, so generic code or a `Box` locks a `Stdout` for each piece. The standard streams have their own, which hides any trait's.
-- `io::Error::new` keeps only the text of the error that it is given, so there is no `get_ref` or `into_inner`. It asks for `Display` and `Debug`, so generic code that has only `Into<Box<dyn Error + Send + Sync>>` has to convert first.
-- `io::read_vectored` and the functions like it use only the first 1024 buffers, and so do those methods of a file, a socket or a pipe's end. The methods have no contracts. The standard streams write each buffer in turn. A `BufWriter` passes on a list that would fill it, and a `LineWriter` all the buffers up to the last that has a line's end. Of those, a default `write_vectored` takes only one. Once code writes through an `IoSliceMut`, no contract says what its lender gets back. Behind a `&`, a proof by hand can pick its `.new`, as it can a `&mut`'s.
-- `send_message` and `receive_message` need at most 1024 buffers, since a shorter list would cut a datagram. They take no control data, and no contract says what address size or flags were received.
-- `main` may return `()`, `!`, a `u8`, an `ExitCode` or a `Result`, and its clauses see the exit status whatever it returns. Reporting any result but `()`, `!`, a `u8` or an `ExitCode` may print, so that `main` has to be unconfined. A contract sees an `ExitCode` as its status, which `to_u8` gives.
-- A `main` with no parameters in a crate's root is an entry point, even in a library, so nothing can call it.
-- `&Path` is the struct `RefPath`, `Box<Path>` is `BoxPath`, as for `Rc` and `Arc`, and `AsRef<Path>` is the trait `AsPath`. `RefOsStr` and `RefCStr` are alike, and `AsRef<OsStr>` is `AsOsStr`. That is what `Path::new`, `OsStr::new`, the edits of a file's name and `env`'s look-ups take. An impl that doesn't set `as_ref_gives`, as in a `.rs` file, learns nothing from their contracts, and may panic in an edit of the extension. A `Cow<CStr>` has no `==`, hash or `as_ref`, so deref it first. A path's methods, comparisons and hash have contracts over its components (`specs/System/Path/Parts.antt`), but for `file_prefix`. Nothing says what a `PathBuf` derefs to, so a proof calls `as_path`.
-- `with_extension` treats `..a` as `set_extension` does, and doesn't turn it into `..`.
-- Only unconfined code can drop a `ReadDir` or a `DirEntry`, since the last one closes the directory. `{:?}` shows only some of a `File`'s or a `Metadata`'s fields.
-- What `File::metadata_of` and `Logged` give has no time of creation. `set_times` needs Linux 5.8. `open` refuses `O_ASYNC` and `O_DIRECT` in `custom_flags`. `home_dir` looks a user up only in `/etc/passwd`. No contract says what arguments `set_times`, `home_dir`, or `chown` and its kin give Linux.
-- Nothing sets an environment variable. `Args::next` may panic, so a program that never panics uses `next_bytes`.
-- A proof can't assume that there is an argument, not even the program's name.
-- Clocks, `sleep`, sockets, `process::id` and `process::exit` need an unconfined function, and so does dropping a socket or an `OwnedFd`. A claim allows only the clocks, and one on files doesn't allow `thread::available_parallelism`. `specs/Allows.antt` lists the calls of all but those two of `process`, so they work under a limit. A socket writes by `sendto`, so a limit that allows that also allows `send_to` any address. `now`, `elapsed` and `sleep` panic if Linux refuses the call, so a program that never panics uses `Instant::try_now`, `SystemTime::try_elapsed` and `try_sleep`. The tests that run a socket are tagged `needs_loopback`, and run only when named.
-- `signal::Signals` has seven signals. Nothing unblocks them, and `new` fails once a thread has been started. A function with `io` clauses has to `close` one, as `library/std/tests/system/signals` does, or keep it in a `ManuallyDrop`, and a claim on files allows none of its calls.
-- A host's name is looked up in `/etc/hosts`, and then by asking the servers in `/etc/resolv.conf`. The look-up fails if either file is there and can't be read, but `localhost` needs no right to read them. Nothing reads `nsswitch.conf`, and a server's IPv4 addresses come first. `net::dns` has the resolver and its messages, for a program that chooses its own servers.
-- There is no `Command`, since the logic doesn't allow its calls.
+  if [ $1 = sends ]; then
+    numbers+=(1) models+=(1) shared=(_type _text) sent_as="(specs.linux.as_parts $name.now)"
+    reads+="
+    cut ← obtain \"$slice\" (cut_shared s$slice n$text_size asked.$name)
+    have [ \"$slice\" ] [ \"_type\", \"_text\", \"_\" ] itself"
+  else
+    mutable=(_type _text) filled_as="(specs.linux.in_parts $name.old $name.new)" whole=s$slice
+    room=("has_room cut.1.type_length omega" "has_room cut.1.text_length asked.${name}_not_empty")
+    reads+="
+    update [ \"$slice\", \"alive\" ] [ \"$slice\" ] (cut_mutable τ s$slice n$text_size lasts$slice asked.$name)
+    cut ← obtain \"$slice\" itself
+    have [ \"$slice\" ] [ \"$slice\", \"alike\", \"alive\" ] itself
+    have [ \"$slice\" ] [ \"_type\", \"_text\", \"_\" ] itself
+    assigning refl
+    assigning refl"
+  fi
+  reads+="
+    let lasts_type = lasts$slice
+    let lasts_text = lasts$slice
+    assigning refl
+    computing refl (usize_result _ cut.1.in_space)
+    assigning refl"
+  roles=("($1, its_type cut.0)" "($1, its_text cut.0)") sizes+=(cut.1.spans)
+  arguments+=("$2 (span $bytes s$slice).start$given") not_empty+=("(asked.${name}_not_empty, parts$slice.1)")
+}
 
-### Threads and locks
+# A parameter that may be null starts with maybe_ for the text, and with some_ or none_ for a case of the proof.
+add_parameter() {
+  local name bytes size kind first second third
+  IFS=: read -r kind first second third <<< "$1"
+  case $kind in
+  maybe_*) add_option ${1#maybe_} && return ;;
+  some_*) mode=some add_parameter ${1#some_} && reads+=$'\n    past_copies refl' && return ;;
+  none_sends_items) add_none "sending_none ($first $second)" $first ;;
+  none_fills_items) add_none "filling_none ($first $second)" $first ;;
+  none_updates_struct) add_none "updating_none $first" fixed_size ;;
+  takes_*) add_number ${kind#takes_} && arguments+=("with_${kind#takes_} n$index") ;;
+  sends_bytes) local mode=$(if_empty) && add_sent bytes && add_size sending ;;
+  fills_bytes) local mode=$(if_empty) && add_filled fills && add_size filling ;;
+  sends_string)
+    add_sent string && measure sending_string
+    last_operands+=("${name}_size: usize") last_passed+=("${name}_size")
+    forms+=("(a_string _ asked.$name).0") not_empty+=("(a_string _ asked.$name).1")
+    require $name "specs.linux.is_string $name.now ≡ true"
+    ;;
+  fills_struct) add_items fills "filling_struct START $first" fixed_size $first ;;
+  sends_items) add_items sends "sending_items ($first $second) START ITEMS" $first $second nullable ;;
+  fills_items) add_items fills "filling_items ($first $second) $third START ITEMS" $first $second ${third/true/} ;;
+  updates_struct) add_items updates "updating_struct START $first" fixed_size $first nullable ;;
+  updates_room) add_items updates 'updating_room START' fixed_size 128 && unset 'not_empty[-1]' ;;
+  sends_queued) add_queued sends sending_queued usize u32 ;;
+  fills_queued) add_queued fills filling_queued usize usize u32 ;;
+  updates_entries)
+    add_items updates 'updating_entries START ITEMS' next_u32 8
+    forms+=("asked.${name}_form") && require ${name}_form "specs.linux.AreUnanswered $name.old"
+    ;;
+  updates_size)
+    add_items updates "updating_size START $first" fixed_size 4 && unset 'not_empty[-1]'
+    forms+=("asked.${name}_form") && require ${name}_form "$name.old ≡ [ $((first % 256)), $((first / 256)), 0, 0 ]"
+    ;;
+  esac
+  index=$((index + 1))
+}
 
-- `spawn` aborts when it is refused a thread, as `Box::new` does when it is refused memory. A `Builder` gives `Err` instead, always error 11, of kind `WouldBlock`. It drops the closure, which therefore needs `Drop`. It still aborts if the heap is full.
-- `Builder::stack_size`, `join_with_stack`, `spawn_with_stack` and `spawn_detached_with_stack` take the stack's size in bytes, and 0 means the default, which `ulimit -s` sets. All of it is for calls, since the thread locals and the runtime's own room come on top.
-- A `thread_local!`'s first value, even a `const` one, is moved through the stack at its first use. That takes up to 16 times its size with the baseline generator, so put a large one in a `Box`. A `const` one that is `Copy` is read from a static, unless it is written out and holds a reference. So it gets no verdict if it holds a raw pointer, or if a call gives it a `&dyn` or a reference to a static with a cell. One that can't be computed while compiling is refused, as when it calls `NonNull::new` or makes a NaN. Leaving out the `const` cures both.
-- A `thread_local!`'s `try_with` panics only if its initializer, its closure or the value's drop does. Its other methods may panic by contract, since none says that a stored value can be lent. `with` is partial, so a proved destructor can't use it, and uses an `access::thread_local!` instead. The value's drop has to be total, so a `Box<dyn Trait>`, a recursive type or a written `Drop` with no mark leaves the goal `drop_at_exit`. A `LocalKey` has a second parameter, and a proved crate that declares one needs `const_eval = True`. The macro's type can't name a function's own items, start with `super` or leave out a `'static`. A key with `uses` can't be in a function. The main thread never drops its values, so a `BufWriter` in one isn't flushed.
-- A `Scope` has one lifetime, so its threads can't borrow the scope itself. Those of the dialect's can, and plain Rattle finds that in `lang::rust::thread`. A struct that wraps that one should declare `'env: 'scope`, or a `spawn` through it may have no proof. Joining a scoped thread doesn't wait for its thread locals to be dropped. Its postcondition is in starred clauses, as `spawn`'s is; `library/std/tests/threads/scoped` uses one. The end of a scope says nothing of the threads that weren't joined, so [work on a slice's chunks](../../examples/chunks/README.md) is proved over `join`. A full count of threads aborts, as a full heap does.
-- A `Condvar` has no timed wait. `wait` requires a guard with no debt, so a loop around it needs that invariant, while `wait_while` needs none. With a `Leveled` mutex, wait by `listen`. Both waits are partial.
-- A total wait needs a promised notification (`sync/promise.rt`). A promise borrows the `Condvar` mutably, so there is one at a time, and only the thread that made it can pay its debt. `Promise::spawn` hands that debt to a new thread, once, if the `Condvar` is `'static`.
-- Dropping a `JoinHandle` detaches its thread, which may then drop the result. So `spawn` needs `T: Drop`, and a total call needs that drop to be total. If the closure has returned, dropping the handle waits for the thread's destructors, and it is `#[partial]`, so total code uses `spawn_detached`.
-- A join may return before its thread has given up its stack, so a `ulimit -v` with room for just one stack can refuse the next spawn.
-- A `JoinHandle` has no `thread` or `is_finished`, and `Builder::name` does nothing. The main thread has no name.
-- `Once`, `OnceLock`, `LazyLock` and `Barrier` have no levels yet, so only partial code waits for them. They are proved safe, and only tests check whom they let through. All but `LazyLock` panic only if a closure or a drop does.
-- An `RwLock` has a `Mutex`'s levels, but its guards have no `unlock`. With a level, a thread can't read it twice at once. Just after a writer leaves, `try_read` can still be refused while the readers that waited go in.
-- A `LazyLock` keeps its closure beside the value, so it is larger than it need be.
-- A `KeyedMutex` has only `new` and `with`, and no level. To wait, use a `Condvar`'s `listen`.
-- A `Leveled` lock has no `try_` methods. A `Mutex`'s `Debug` leaves the value out.
-- The guard of a `Mutex` with a level has to be dropped or unlocked by the function that took it. `drop(guard)` is generic, so it frees the mutex but leaves the debt, and that function has no proof.
-- `lock` needs a `Mutex`'s second argument to be known, so it can't be a type parameter, and `Mutex::lock` needs `Mutex::<T>`.
-- `lock` and `join` return no `Result`, since a panic aborts. So `lock().unwrap()` and `join().is_ok()` apply to the value itself, if that is an `Option` or a `Result`.
-- A caller of `spawn` proves its starred clause by hand only if it needs the closure's postcondition, which `thread::join` and `join_with_stack` give in a plain clause. One whose `join` has to end is proved wholly by hand, since only `spawn`'s rows give the handle's level.
-- The dialect has its own `Mutex`, `RwLock`, `Condvar`, `spawn` and `scope`, with no levels, whose `Result`s are `Ok` but for a `try_` method's and a `Builder`'s. That `Condvar` is proved safe, and has timed waits. One that runs out may say that it didn't, if it ends or another wait starts before a notified thread has woken. Those handles have `thread` and `is_finished`. Their `join` waits for every thread local to be dropped, and so does the end of a `scope`. Dropping a handle doesn't wait for the thread. A drop during the thread's destructors keeps a few bytes until a later such drop, or for good if another such drop is in the way. Its `Builder` keeps a name, and gives a stack at least 64 KiB.
-- Only the dialect has `sync::mpsc`. A channel is a queue under a mutex, so even `try_send` and `try_recv` may wait briefly for another thread. It is proved safe, and only tests check what it delivers. `recv_timeout` needs an unconfined function.
+# ---- The text
 
-### Collections
+unsafety() { case $call in close | close_range | dup2 | dup3) printf 'unsafe ' ;; esac; }
 
-- Whether a collection's drop ends or panics depends only on the elements that it holds, and on the type of any hasher or allocator. It shows the elements' `dropped`. The same goes for its `into_iter`, except on a `BTreeMap` or a set. Other iterators ask about every value of the element's type.
-- `DefaultHasher` gives other numbers than usual for a `PathBuf`, an `Ipv4Addr` and an `Ordering`.
-- A `BTreeMap` takes seven words. It drops and clones its entries in the order of their keys. `into_iter` allocates a little if the map has several nodes. `append` moves whole leaves where one map's keys don't fall among the other's, unless it has only a few to add. Which keys a search compares depends on the key's layout (`btree_map/search.rt`). An operation on two sets may pass a whole leaf by comparing its last key. In the dialect, `min` and `max` of a walk over keys or entries take its ends, by the map's own order. Plain Rattle's compare every item, so there use `next` and `next_back`.
-- A `BTreeMap`'s or a `BTreeSet`'s `try_put` is an `insert` that gives the entry back if memory runs out. Code that bans the heap's abort can call it, look a key up and drop the collection, if the key's own `Ord` is limited, as that of a number, a `String`, a `Vec` or a `Box` is. The dialect's don't have it.
-- A `BTreeMap`'s `range` takes a range of keys, or a pair of bounds on keys or on references to them. In the dialect, its ends may also be what a key points to, or a reference to its text or elements. That type is written `range::<&str, _>`, and a bound `K: Borrow<Q>` doesn't allow a range of `Q`. A backward one panics.
-- When a `Vec` is full, `push` doubles its capacity, or makes it 4 if it was 0: 8 for bytes, and 1 for elements over 1,024 bytes. Elements of no size have a capacity too, and more than `isize::MAX` of them abort. A `Box<[T]>` has that limit, as does a boxed array's `into_iter`, which gives a `Vec`'s iterator. After `reserve`, twice the length and what was asked for fits a `usize`. An `extend` by references needs the element type to be known from elsewhere.
-- A `Vec`'s own `extend` hides `Extend`'s, says what it adds, and ends if the iterator's `remaining` is finite. It takes elements, or references to `Copy` ones, so reach any other impl by `Extend::extend`. That trait takes only items that have `Drop`, so push linear ones into any other collection one at a time.
-- `collect` and `from_iter` fill a new buffer, even from a `Vec`'s `into_iter`. To keep it, change the vector in place, or convert it by `from`.
-- A `Copy` type may write its own `clone`, which `extend_from_slice` and `resize` call, even under the bound `T: Copy`. So generic code that needs equal values calls `extend_from_copies` and `resize_with_copies`, which never call it. Or it requires `IsEquality T-Clone.is_clone`, with the tactic `with_exact_clones`.
-- A `Vec<T, A>` needs `A: Copy` to make a second buffer, as in `clone`. Only with `Global` can a `for` loop take a `&Vec` or `&mut Vec`, so use `iter()` or `iter_mut()`.
-- A `Vec` has `drain`, `splice`, `extract_if` and `leak` only in `Global`. The first three hold the buffer until their iterator is dropped, so forgetting it leaves the vector empty. `Drain` is invariant in its element's type.
-- A slice's `sort`, `to_vec`, `concat`, `join` and `repeat` come from traits in the prelude. A stable sort of more than 20 items allocates.
-- A `VecDeque` moves to the start of a new block when it grows. Its binary searches may give any match, and not the last. Its `Drain` is invariant in `T`, and leaking one empties the queue. Elements of no size have a capacity too.
-- A `BinaryHeap` gives equal elements in no promised order.
-- A `LinkedList` checks its length for overflow as it grows. Its `Iter` takes five words, and is shown as a list. Forgetting its `ExtractIf` loses the elements that weren't tested.
-- Some of the collections' iterators are other names for a slice's, a `Vec`'s or each other's, so a trait can't have an impl for each, and they may be shown differently.
-- A `vec!` that lists about 200,000 elements reaches the limit on macro steps. Raise `--max-macro-steps`, or write `Vec::from([..])`.
-- `vec![zero; len]` writes each element unless the zero is a literal number, a byte's literal or `false`. Then it asks for zeros, or clears a freed block of 256 KiB to 32 MiB. `Vec::zeroed` asks the allocator for zeros, for any `Zeroable` type.
-- `HashMap` and `HashSet` compare 16 control bytes at once, and grow in place if the allocator can. Their default hasher is `FoldState`, whose seed is fixed, so use `RandomState` for keys that an adversary picks. Making one of those is IO, and the contracts say nothing of look-ups with it. They iterate in no promised order. Their control bytes and their entries take two blocks.
-- `ToOwned::Owned` has no `Borrow` bound, so generic code can't call `borrow` on it.
-- `Borrow` and `Cow` take the reference as their parameter, as in `Borrow<&str>`. A map's look-up takes any reference that its key borrows as, once `HashKey` or `OrdKey` proves that the two agree. If the key borrows as several, as a `String` does, that argument isn't coerced, so a `&&K` needs a `*`. Generic code writes just that bound, since `Hash` or `Ord` beside it brings a second equality. `library/std/tests/collections/borrowed_keys` defines its own reference. The dialect has its own `Borrow`, and its maps their own queries.
+# Only Signals::new blocks signals, since it knows that no thread has started.
+if_private() { [ $call != rt_sigprocmask_block ] || printf "$1"; }
 
-## Lemmas
+# collect FUNCTION PARAMETER..: calls the function with what the parameters add.
+collect() {
+  local inputs=() operands=() passed=() last_operands=() last_passed=() numbers=() sent=() buffers=() options=()
+  local models=() arguments=() shared=() mutable=() roles=() room=() forms=() not_empty=() sizes=()
+  local requires= body= steps= reads= zeros= mode= lifetimes=0 index=0 parameter sent_as= filled_as= whole=
+  for parameter in "${@:2}"; do add_parameter $parameter; done
+  if has_start; then
+    require may_start "specs.linux.may_start \"$call\" $(list "${sent[@]}") ≡ true"
+    arguments=("starting_as (start_of \"$call\")" "${arguments[@]}") forms=(asked.may_start "${forms[@]}")
+  fi
+  $1
+}
 
-The files in `specs/Lemmas/`, for other crates' proofs. `specs/System/Lemmas/Net.antt` and `specs/System/Path/Lemmas.antt` have those on addresses and paths.
+ending() { case $1 in 0) echo itself ;; 1) echo alone ;; *) echo "mono itself ($(ending $(($1 - 1))))" ;; esac }
 
-| File | What it has |
-|---|---|
-| `BTree` | A map's comparisons have their laws |
-| `Claims` | What `Own` and `Kept` say of a whole program, when they are `main`'s `always io` |
-| `Debug` | For an impl of `Debug` that says what it shows, and uses a helper |
-| `Descriptors` | Examples of runs of Linux's table of descriptors, and of what `Numbers` needs besides |
-| `Distinct` | What a hash map's look-ups give after a change to its entries |
-| `Files` | Files keep the rules of sessions |
-| `FirstValues` | The values that a static's mutex or linked list starts with |
-| `Fmt` | For an impl of `Display` that says what it shows |
-| `Fs` | A program states its claim on logs, and these carry that to `File`'s ghost |
-| `Hashed` | What a test finds in a map's slots, and that equality of maps and of sets has its laws |
-| `InMemory` | For streams over slices and vectors: what a call that loops does in all |
-| `Io` | What one more read or write does to a program's calls |
-| `Lookups` | A `default_tactic` for code that uses a hash map or set with the default hasher |
-| `Numbers` | Which file each call is on, from the descriptors' numbers alone |
-| `Ordered` | What a look-up finds in a `BTreeMap` or a `BTreeSet` that was changed at a key |
-| `Promises` | How a thread's postcondition reaches whoever joins it |
-| `Query` | What a key's laws say of a query |
-| `Shapes` | What each collection's `new` gives, so that a static can start with one |
-| `Streams` | For code that reads and writes |
-| `StreamsKnown` | For a stream whose bytes are a function of its state |
-| `Threadless` | For the goals of `Send` and `Sync`: one lemma for each formula that is shut or defined by cases |
+# along ENDS TERM: a path from a term of the contract to what it is in this case.
+along() {
+  local index value binders= term=${2//Some/some}
+  for index in "${!names[@]}"; do
+    case ${types[index]} in
+    Option*) value="case$index.1 $1 i" ;;
+    '&mut'*) value="lent_as_seen $1 s$index.model" ;;
+    '&'*) value="as_seen $1 s$index.model" ;;
+    *) if [[ $zeros = *" $index "* ]]; then value="zero$index i"; else value="nth_number a.models $index"; fi ;;
+    esac
+    [[ $2 != *${names[index]}* ]] || binders+="let ${names[index]} = $value in "
+  done
+  term=${term//None/none}
+  echo "(λ i. $binders${term//⊤/Unit {0\}})"
+}
+
+prove_case() {
+  local filled="(each_after $(list $(each s%s "${mutable[@]}")))" rule=on_numbers lent=refl name clause carried= text rejoin=
+  [ -z "$whole" ] || filled="(parts_after $whole)" rejoin='
+    have [ "alike", "ends" ] [ "ends" ] (rejoined cut.0 r.0)'
+  if ((slice_count)); then
+    ((${#sizes[@]} == 0)) || lent="(cc only ($(joined ', ' "${sizes[@]}")))"
+    rule=lending lent="$(list "${roles[@]}") $lent"
+    lent+=" $(nested "${room[@]}") ($(nested $(each lasts%s "${shared[@]}")), $(nested $(each lasts%s "${mutable[@]}")))"
+  fi
+
+  local passes=$passes plain=plain io=io post="plainly G _ $filled answer r" may='may_append x.1 (a.ghost.1).1 _ z.1.0.1'
+  local limit=as_named
+  case $call in
+  read) [ -z "$suffix" ] || rule=lending_within may='λ call is fits. may_append_within x.1 (a.ghost.1).1 _ _ z.1.0.1 call is fits.0' ;;
+  write) limit=as_on ;;
+  esac
+  if ((${#splits[@]})); then
+    local made="specs.linux.Made $request $changed (result_of answer)"
+    local gave="(it : specs.linux.Appends $request (a.ghost.1).1 (log_after io.0)) × specs.linux.Gave it.call $changed (result_of answer)"
+    plain="transport⁻¹ $(along π "$made") plain" io="transport⁻¹ $(along π "$gave") io"
+    post="plainly_as G _ $filled answer r _ λ π plain. $plain"
+    may="may_append_as x.1 (a.ghost.1).1 z.1.0.1 $(along z.0 "$request")"
+  fi
+  while read -r name clause; do
+    if [[ $clause = elim* ]]; then
+      carried+="
+    let asked-$name = transport $(zeros= along z.0 "$clause") asked.$name"
+    elif [[ $clause = *linux.flag* ]]; then
+      passes="(transport $(along z.0 "$clause") $passes)"
+    fi
+  done < <(sed -nE 's/ *requires (\w+) \{ (.*) \}/\1 \2/p' <<< "$clauses")
+
+  local why='(free_right λ call. granted.calls call refl)'
+  if [ -n "$suffix" ]; then
+    why='(own_right x.1 (a.ghost.1).1)' may="($may)"
+    post="appending G _ $filled answer r _ x.1 (a.ghost.1).1 λ π plain io. record { plain = $plain; io = $io }"
+  else
+    may='λ _ _. tt'
+  fi
+
+  text="$steps$reads
+    have $(list $(each '"%s"' "${shared[@]}")) [ \"sent\" ] ($(ending ${#shared[@]}))
+    have $(list $(each '"%s"' "${mutable[@]}")) [ \"filled\" ] ($(ending ${#mutable[@]}))
+    let can = fact (makes_system_call \"$call\" (named \"$call\")) refl
+    answer ← performing [ \"sent\", \"filled\", \"permit\", \"alive\", \"thread\" ] \"after\" refl (by_intrinsic refl) (
+      ${sent_as:+with_sent τ $why _ _ _ cut.1.bytes (}$rule can τ $why $(list "${arguments[@]}") ⦃allowed = (z.1).2 (system_call \"$call\" _) $limit⦄
+        $(list "${models[@]}") refl $(nested "${not_empty[@]}") $passes
+        can.stops (may_rest B t suits (z.1).1) $lent $(nested "${forms[@]}")${sent_as:+)} $may)
+    r ← obtain \"after\" itself
+    have [ \"after\" ] [ \"permit\", \"ends\", \"alive\", \"thread\" ] itself$rejoin
+    receiving refl refl (int_typed _ answer r.1)
+    past_copies refl
+    returning refl
+    leaving [ \"permit\", \"ends\" ] refl ($post)"
+  for name in $(grep -oP 'let asked-\K\w+' <<< "$carried"); do text=${text//asked.$name/asked-$name}; done
+  echo "$carried$text"
+}
+
+# prove_cases PARAMETERS OPTION..
+prove_cases() {
+  if (($# == 1)); then collect prove_case $1 && return; fi
+  local index kind lent
+  read -r index kind lent <<< "$2"
+  echo "
+    cases \"$index\" (${kind}_cases (has options_use refl) ($lent)) do
+      case$index ← obtain \"$index\" itself$(prove_cases "${1/maybe_/some_}" "${@:3}" | sed 's/^./  &/')
+    case$index ← learn [ \"$index\" ] itself$(prove_cases "${1/maybe_/none_}" "${@:3}")"
+}
+
+# prove SUFFIX: the proof of the plain contract, or of the one named io.
+prove() {
+  local suffix=$1 f=os-linux-$call asked=z.1.0 seen='asked_possible _'
+  local pre='have [ "pre" ] [ "arguments", "requires" ] itself
+    have [] [ "permit" ] itself'
+  if [ -n "$1" ]; then
+    asked=z.1.0.0.plain seen='io_asked_possible _ _'
+    pre='have [ "pre" ] [ "arguments", "requires", "permit" ] itself'
+  fi
+  [ -n "$requires" ] || seen='observed_possible _'
+
+  local text="
+pub $f$1-by_hand : goals.$f$1
+$f$1-by_hand G B x uses _ granted =
+  let fact = fact_among G B.callees goals.$f-uses uses in
+  let K = known_by G B.callees goals.$f-uses uses in
+  let instance builtins = G.runtime.builtins in
+  let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in$( ((slice_count)) && echo "
+  let has = use_among G B.callees goals.$f-uses uses in
+  let instance slices = slices_used G B.callees goals.$f-uses uses refl in")
+  implementing src.$f [] (goal_contract $(if_private private_)contracts.$f$1-contract none B x) K refl refl λ (a, _) τ t lasts suits. do
+    let instance calm = entered B t suits
+    $pre
+    have [ \"arguments\" ] $(list $(each '"%s"' "${!inputs[@]}" _)) itself
+    z ← learn [ \"requires\" ] ($seen)
+${requires:+    let asked = $asked
+}    let partly = is_false B.wanted.is_total (z.1).1$(prove_cases "$rest" "${splits[@]}")"
+  sed 's/^./  &/' <<< "$text"
+}
+
+wrap() {
+  local request="(specs.linux.request \"$call\" $(list "${numbers[@]}") ${sent_as:-$(flattened "${sent[@]}")})"
+  local changed=${filled_as:-$(flattened "${buffers[@]}")} passes=refl
+  if [ $takes = some ]; then
+    require may_pass "specs.linux.may_pass \"$call\" $(list "${numbers[@]}") ≡ true"
+    passes=asked.may_pass
+  fi
+
+  # io's read and write are written over these two, which therefore say more.
+  local limit="λ _$(for _ in "${inputs[@]}"; do printf ' _'; done). call_named \"$call\"" step="Appends $request"
+  case $call in
+  read) step="AppendsWithin $request (length buffer_2.old)" ;;
+  write) limit='λ _ number_1 _. call_on "write" number_1' ;;
+  esac
+
+  declarations+="
+
+    #[system_call = \"$call\"]
+    pub unsafe fn $call($(joined ', ' "${operands[@]}" "${last_operands[@]}")) -> isize;"
+  wrappers+="
+
+#[partial]
+#[unconfined]
+pub$(if_private '(crate)') $(unsafety)fn $call($(joined ', ' "${inputs[@]}")) -> isize$requires
+    ensures { specs.linux.Made $request $changed result }
+    panics_only_if { ⊥ }
+    spec { λ run. limited_to ($limit) this-clauses run }
+
+    always io { specs.io.Own (specs.linux.$step io.old) io.log }
+    ensures io {
+        (it : specs.linux.Appends $request io.old io.new)
+        × specs.linux.Gave it.call $changed result
+    }
+{$body
+    unsafe { raw::$call($(joined ', ' "${passed[@]}" "${last_passed[@]}")) }
+}"
+
+  local names=("${inputs[@]%%:*}") types=("${inputs[@]#*: }") splits=("${options[@]}") clauses=$requires
+  proofs+="$(prove '')
+$(prove -io)
+"
+}
+
+sized='(fixed_size|next_u32|next_usize|previous_u32):[0-9]+'
+known="takes_u32|takes_usize|(sends|fills)_bytes|sends_string|(fills|updates)_struct:[0-9]+|updates_(entries|size:[0-9]+|room)"
+known+="|(sends|fills)_queued|sends_items:$sized|fills_items:$sized:(true|false)"
+wrappers= declarations= proofs= skipped=()
+while read -r call kind takes rest; do
+  if ! [[ "$call $kind $takes" =~ ^[a-z0-9_]+\ [a-z_]+\ (any|some)$ ]]; then
+    echo "can't read the signature of $call" >&2
+    exit 1
+  fi
+
+  if [[ $kind = returns_* && $rest =~ ^(($known)( |$))*$ ]]; then
+    # The table's tests refuse a null buffer whose size is passed by pointer.
+    rest=$(sed -E 's/sends_items|fills_items\S*false|updates_struct/maybe_&/g; s/maybe_(\S* updates_size)/\1/' <<< "$rest")
+    # A tested buffer can't be null either, and an empty set of descriptors does for a null one.
+    if has_start; then rest=${rest//maybe_/}; else rest=${rest//maybe_updates_struct:128/updates_struct:128}; fi
+    slice_count=$(each %s $rest | grep -vc takes_ || true)
+    collect wrap $rest
+  elif [[ $kind = returns_* ]]; then
+    skipped+=($call)
+  fi
+done <<< "$calls"
+
+# replace FILE TEXT: keeps what is above the file's mention of this script.
+replace() {
+  local head=$(sed '/generate-linux.sh wrote/q' "$1")
+  printf '%s\n' "$head$2" > "$1"
+}
+
+replace src/os/linux.rt "$wrappers
+
+mod raw {${declarations#?}
+}${skipped:+
+
+$(fmt -w 110 -p // <<< "// These take a kind of parameter that has no wrapper here: $(joined ', ' "${skipped[@]}").")}"
+replace proofs/System/Linux/Wrappers.antt "
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where$proofs"
+names=$(grep -oP '^ *pub \K[\w-]+-by_hand' proofs/System/Linux/Wrappers.antt)
+sed -zi "s/\(Linux.Wrappers {𝓁} use\)[^\n]*\(\n [^\n]*\)*/\1 $(joined ', ' $names)/" proofs/Lib.antt
+table=../../tests/programs/linux/unclaimed/proofs/Table.antt
+replace $table "
+is_current : map (λ (it : String × _). it.0) shapes ≡
+$(fmt -w 100 <<< "    $(list $(each '"%s"' $(cut -d ' ' -f 1 <<< "$calls")))")
+is_current = refl"
+antt fmt proofs/Lib.antt

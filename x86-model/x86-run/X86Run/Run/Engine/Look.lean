@@ -1,101 +1,128 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-import X86Run.Run.Engine.State
+import X86User.Proofs.Load
+import X86Run.Run.Engine.Turn
 
-/-! Quick answers to the kernel's looks at memory, away from bytes that are pinned for writing. -/
+/-! A child or a new program is a process of its own, which starts from a state that was
+reached. -/
 namespace X86.User.Runner
+attribute [local simp] Linux.PageRange.stop
 open Linux
-variable {κ : Type} (s : RunState κ) (i : Nat)
+variable (setup : Setup State) (boot : Boot) (file : File) (launch : Launch)
 
-/-- The lowest and highest frame of each buffer that is pinned for writing. -/
-def Split.spans : List (Nat × Nat) :=
-  s.threads.pinning.flatMap fun t => (t.pinned.filter (·.buffer.kind == .write)).map fun p =>
-    (p.loc.min?.getD 0 / pageBytes, p.loc.max?.getD 0 / pageBytes)
+/-- The current process, as the first and only one. -/
+def detach (x : State) : State :=
+  pruneCache { x with
+    isRoot := true, firstThread := 0, parent := none, sharers := [], otherSpaces := []
+    rootStatus := none, family := .empty }
 
-def outside (spans : List (Nat × Nat)) (frame : Nat) : Bool :=
-  spans.all fun y => frame < y.1 || y.2 < frame
+/-- The child keeps the numbers of the frames. -/
+def childOf (b : ForkChild interface State) (x : State) : Option State := do
+  let .forked id .. := b.notice none x | none
+  let y ← b.admit 0 0 { x with groupExit := none }
+  let z ← y.focus y.spaces (·.pid == id)
+  pure (detach (setBorn id { z with touched := x.touched }))
 
-theorem unpinned {a : Nat} (free : outside s.spans (a / pageBytes)) :
-    a ∉ s.dense.pinnedForWrite := fun pinned => by
-  obtain ⟨j, listed, pinned⟩ := List.mem_flatMap.1 pinned
-  obtain ⟨p, held, inside⟩ := List.mem_flatMap.1 pinned
-  have := List.all_eq_true.1 free _ (List.mem_flatMap.2 ⟨j, listed, List.mem_map_of_mem held⟩)
-  have := Nat.div_le_div_right (c := pageBytes) (List.min?_getD_le_of_mem (k := 0) inside)
-  have := Nat.div_le_div_right (c := pageBytes) (List.le_max?_getD_of_mem (k := 0) inside)
-  grind
+/-- No frame is in use, and thread `i` is the first and only one. Children that have left the model
+stay known, unless a wait may have collected them. -/
+def emptied (i : Nat) (x : State) : State :=
+  let known := x.family.children.filter fun c => !c.inModel && x.family.waiters.isEmpty
+  { detach x with
+    frames := ⟨0, .const false, [], .const false⟩, threads := [0]
+    tasks := [{ x.task i with thread := 0 }], family := ⟨known, x.family.births, []⟩ }
 
-def Split.nonzero (spans : Thunk (List (Nat × Nat))) (frame : Nat) : Bool :=
-  if !outside spans.get frame || !(s.queue.get (.processor i)).isEmpty then
-    s.dense.nonzero i frame
-  else if s.ram.blank frame then false
-  else Nat.any 4096 fun k _ => (s.ram.byte (frame * 4096 + k)).toBitVec != 0#8
+def single (x : State) (u : UserRegs) (entry : KernelEntry) (contents : Contents) :
+    UserMachine interface State where
+  threads := [.inKernel .empty (setup.kernel.enter 0 u entry)]
+  kernel := x
+  mem := .initial contents
+  status := none
 
-theorem Split.nonzero_eq : s.nonzero i (.mk fun _ => s.spans) = s.machine.nonzero i := by
-  funext frame
-  refine .trans ?_ (by rw [UserMachine.nonzero, ← s.pinned_machine]; rfl : s.dense.nonzero .. = _)
-  unfold Split.nonzero
-  split
+/-- The first program and what comes of it. -/
+inductive Origin : UserMachine interface State → Prop
+  | initial {s} (loaded : Loaded s boot file launch) : Origin s
+  | fork {s t i pins b k x} (started : Origin s)
+      (path : Lts.Reachable (Step x86Isa setup.host setup.kernel) s t)
+      (asks : t.threads.get i = .inKernel pins (.ask (.fork b) k))
+      (child : childOf b (t.seenBy setup.kernel i).kernel = some x) :
+      Origin (single setup x b.regs .forked t.mem.contents)
+  | exec {s t i g y} (started : Origin s)
+      (path : Lts.Reachable (Step x86Isa setup.host setup.kernel) s t)
+      (ends : ending setup.kernel t.kernel i (t.threads.get i) = some (.replaced g))
+      (loads : Loads (emptied i (t.seenBy setup.kernel i).kernel) 0 g y) :
+      Origin (single setup y.state y.regs .signal y.contents)
+
+def fileOfArray (bytes : Array Byte) : File := ⟨bytes.size, (bytes.getD · 0#8)⟩
+
+theorem fileOfArray_eq (bytes : List Byte) : fileOfArray bytes.toArray = .ofList bytes := by
+  simp [fileOfArray, File.ofList]
+
+/-- Above the files and the vDSO, only the start of the stack is written. -/
+def ramOf (f : File) (given : Launch) (x : LoaderChoices) : Ram :=
+  (Elf.parse f).elim (.of (.const 0#8) 0) fun e =>
+    let p := Load.program boot given x f e
+    let l := Load.interpreter p boot given x
+    let v := Load.vdsoPages p l boot given x
+    let pieces := (Load.stack p l boot given x).pieces (Load.stackTop given x)
+    (Ram.of (Load.image p l boot given x)
+      (max p.stop (max (l.elim 0 (·.stop)) ((v.first + v.count) * pageBytes)))).write
+      (pieces.flatMap fun y => (List.range' y.1 y.2.length).zip y.2)
+
+theorem byteOf_above {i : Image} {a} (above : i.stop ≤ a) : Load.byteOf i a = 0#8 := by
+  match found : Load.segmentAt i a with
+  | none => rw [Load.byteOf, found]; rfl
+  | some g =>
+    have ⟨_, member, covered⟩ := Load.segmentAt_found found
+    have := And.intro (Elf.Segment.covers_iff.1 covered) (Elf.stop_le_highest (low := 0) member)
+    exact absurd above (by unfold Image.stop Elf.stop Elf.highest at *; omega)
+
+theorem ramOf_contents {boot f given x l} (ok : Linux.load boot f given x = some l) :
+    (ramOf boot f given x).contents = l.mem.contents := by
+  obtain ⟨e, parsed, rfl⟩ := Option.map_eq_some_iff.1 (Option.ite_none_right_eq_some.1 ok).2
+  rw [ramOf, parsed, Option.elim, Ram.contents_write, Ram.contents_of fun (a : Nat) above => ?_]
   · rfl
-  next quick =>
-    simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false] at quick
-    have none : s.dense.pinnedForWrite.filter (· / pageBytes == frame) = [] :=
-      List.filter_eq_nil_iff.2 fun a pinned e => unpinned s (eq_of_beq e ▸ quick.1) pinned
-    have view (a) : (s.dense.memView i).get a = (s.ram.byte a).toBitVec := by
-      simp [Memory.view, Memory.pending, dense, Split.with, mem, List.isEmpty_iff.1 quick.2,
-        Ram.contents]
-    have scan : s.dense.nonzero i frame ↔
-        ∃ k < 4096, (s.ram.byte (frame * 4096 + k)).toBitVec ≠ 0#8 := by
-      simp only [UserMachine.nonzero, none, view]
-      simp [pageBytes, List.mem_range']
-      exact ⟨fun ⟨⟨_, k, low, e, used⟩, _⟩ => ⟨k, low, e ▸ used⟩,
-        fun ⟨k, low, used⟩ => ⟨⟨_, k, low, rfl, used⟩, _, ⟨k, low, rfl⟩, used⟩⟩
-    refine Bool.eq_iff_iff.2 (Iff.trans ?_ scan.symm)
-    split
-    next blank =>
-      refine iff_of_false nofun fun ⟨k, low, e⟩ => e (s.ram.blank_zero _ ?_)
-      rwa [show (frame * 4096 + k) / 4096 = frame by omega]
-    next => generalize 4096 = size; simp [Nat.any_eq_finRange_any, Fin.exists_iff]
-
-def Split.peek (K : Kernel interface κ) (x : Buffer) : Option (List Byte) :=
-  let y := s.dense.seenBy K i
-  let spans := s.spans
-  if x.accessible (y.reach K) && (y.loc K x).all (outside spans <| · / pageBytes) then
-    some ((y.loc K x).map (y.memView i).get)
-  else y.peek K i x
-
-theorem Split.peek_eq (K x) : s.peek i K x = (s.machine.seenBy K i).peek K i x := by
-  refine .trans ?_ (congrArg (fun l => ite (_ && !overlap _ l) _ _) s.pinned_machine.symm)
-  unfold Split.peek
-  extract_lets y
+  simp only [Load.image, Load.imageWith, Table.get_ofFn, Nat.max_le, pageBytes] at above ⊢
   split
-  next quick =>
-    obtain ⟨granted, free⟩ := Bool.and_eq_true_iff.1 quick
-    have : overlap (y.loc K x) y.pinnedForWrite = false :=
-      List.any_eq_false.2 fun a named pinned =>
-        unpinned s (List.all_eq_true.1 free a named) (List.contains_iff_mem.1 pinned)
-    exact (if_pos (Bool.and_eq_true_iff.2 ⟨granted, congrArg not this⟩)).symm
+  · exact byteOf_above above.1
+  rw [if_neg (by simp [PageRange.contains]; omega)]
+  cases found : Load.interpreter ..
   · rfl
+  · exact byteOf_above (by simpa [found] using above.2.1)
 
-/-- The step of thread `i`, if it is a look. -/
-@[noinline] def Split.look (K : Kernel interface κ) : Option (RunState κ) :=
-  if s.mem.fenced (.processor i) then none else
-  match s.threads.get i with
-  | .inKernel pins (.ask (.scanNonzero f) k) =>
-    let y := f (s.nonzero i (.mk fun _ => s.spans)) (s.seen K i)
-    some { s.set i (.inKernel pins (k ())) with kernel := y }
-  | .inKernel pins (.ask (.peek x) k) =>
-    some { s.set i (.inKernel pins (k (s.peek i K x, s.seen K i))) with kernel := s.seen K i }
+namespace Reached
+variable {setup boot file launch}
+
+def loaded {x l} (ok : Linux.load boot file launch x = some l) :
+    Reached setup (Origin setup boot file launch) :=
+  first l (.initial (load_loaded ok)) (let ⟨_, _, same, _⟩ := load_loaded ok; same ▸ rfl)
+    (ramOf boot file launch x) (ramOf_contents ok) (.replicate (2 ^ 20) none) 0
+
+variable (x : Reached setup (Origin setup boot file launch)) (i : Nat)
+
+def child : Option (Reached setup (Origin setup boot file launch)) :=
+  let ⟨s, reachable, memo, time, _⟩ := x
+  match asks : s.threads.get i with
+  | .inKernel _ (.ask (.fork b) _) => (childOf b (s.seen setup.kernel i)).pmap (fun _ made =>
+    first _ (let ⟨_, started, path⟩ := reachable; .fork started path (s.get_machine ▸ asks) made)
+      rfl s.ram rfl memo time) fun _ made => made
   | _ => none
 
-theorem Steps.look {h : UserConfig} {K t} (e : s.look i K = some t) : Steps h K s t := by
-  unfold Split.look at e
-  rw [Split.nonzero_eq] at e
-  simp only [Split.peek_eq] at e
-  split at e <;> try contradiction
-  have unfenced := Bool.eq_false_iff.2 ‹_›
-  rw [← Split.get_machine] at e
-  split at e <;> cases e <;> simp only [Steps, Split.machine, Split.set, Live.expand_set]
-  · exact .head (Step.kernel (s := s.machine) ‹_› (.answer .scanNonzero) unfenced) .start
-  · exact .head (Step.kernel (s := s.machine) ‹_› (.answer .peek) unfenced) .start
+/-- The next program, if it can be loaded. -/
+def nextProgram {g} (ends : x.state.ending setup i = some (.replaced g)) (random : Bits 128) :
+    Option (Reached setup (Origin setup boot file launch)) :=
+  let old := emptied i (x.state.seen setup.kernel i)
+  let given := { old.nextLaunch 0 g with interpreter := fileOfArray g.interpreter.toArray }
+  (Linux.load old.boot (fileOfArray g.file.toArray) given ⟨random, old.pid⟩).pbind fun l ok =>
+  match ready : l.threads.get 0 with
+  | .ready u =>
+    have origin : Origin setup boot file launch
+        (single setup (stateAfterExec 0 l.kernel old) u .signal l.mem.contents) := by
+      obtain ⟨_, started, path⟩ := x.reachable
+      simp only [given, fileOfArray_eq] at ok
+      rw [Split.ending, ← Split.get_machine] at ends
+      exact .exec (y := ⟨_, u, _, _, _⟩) started path ends ⟨rfl, l, load_loaded ok, ready, rfl⟩
+    some (first _ origin rfl _ (ramOf_contents ok :) x.memo x.time)
+  | _ => none
 
+end Reached
 end X86.User.Runner

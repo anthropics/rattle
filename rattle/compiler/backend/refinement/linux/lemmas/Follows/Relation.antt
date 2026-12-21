@@ -1,345 +1,591 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How a running process of the model relates to one of the middle machine.
+-- Rules for `Wp` that every system call uses.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.linux.specs.Lemmas.Follows.Calls use Never, Resumed, Undisturbed, entering
-from Rattle.linux.specs.Lemmas.Follows.Follows use Guards, Stay, Wp, is_steady
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Follows use
+    Always, Asks, Becomes, Folds, IsPending, Stay, Then, WasGiven, Wp, at_return
 from Rattle.linux.specs.Lemmas.Follows.Scene use
-    IsScene, IsUnfiltered, Knows, Local, Scene, Setup, allocator_of, host_of, pages_in, processor_of
-from Rattle.linux.specs.Lemmas.Follows.Signals.Subscribed use IsSubscribed
-from Rattle.linux.specs.Lemmas.Follows.Space use layout_has_pages
-from Rattle.linux.specs.Lemmas.Follows.Table use Duty, HasDuty, IsBalanced
-from Rattle.linux.specs.Lemmas.Follows.Waiters use ShowsWaiters
-from Rattle.x86_processor.specs.Lemmas.User.Keep use still_between, still_in_user_mode, still_needs
-from Rattle.x86_processor.specs.Lemmas.User.Kernel use Throughout, places
-from Rattle.x86_processor.specs.Lemmas.User.Matches use
-    AreValid, HasPages, MemoryMatches, Pages, has_right, place_of
-from Rattle.x86_processor.specs.Lemmas.User.Thread use InUserMode, IsBetween, Needs
+    Accounts, IsQueue, IsSeating, IsStaying, KeepsMemory, Knows, Local, Moves, Scene, Sees, Setup,
+    ends_with, host_of, is_leaving, one_seat, pages_in, processor_of, sleeps_on
+from Rattle.linux.specs.Lemmas.Follows.Table use same_table
+from Rattle.linux.specs.Observe use
+    Allocation, LinuxEvent, add_event, asks_for_thread, asks_to_unmap, bytes_asked, is_ordinary,
+    is_plain_allocation, refuses_memory, refuses_thread
+from Rattle.x86_processor.specs.Lemmas.User.Matches use Pages
+from RattleBehavior.Behavior use Ledger
+from RattleBehavior.Budget use mapped_bytes, new_threads, unmappings
+from RattleDenotation.Platform use Event
 from RattleFunction.Processor use Processor
-from RattleLanguage.Bytes use in_range, range
 from RattleLanguage.Options use is_some
 from RattleMemory.Memory use ThreadId
-from RattleThreads.Kernel use kernel_reads, kernel_writes
+from RattleThreads.Buffers use Buffered, assigned
 use RattleThreads.Machine as Middle
-from RattleThreads.Machine use Task
-from RattleThreads.Runs use
-    IsSound, MayRead, MayWrite, ProcessSteps, is_answered, is_being_filled, is_pinned, service_of
-from X86.Base.Bits use toNat
-from X86.Init use ◌∈◌
-from X86.Machine.Memory use Memory
-from X86.Proofs.Basics use by_cases
-from X86.State.Regs use UserRegs
-from X86.State.Translation use Access
+from RattleThreads.Machine use Task, with_task
+from RattleThreads.Runs use ProcessSteps, stays
+from X86.Init use if◌then◌else◌
 use X86.Std.List
-from X86User.Linux.Interface use interface
-from X86User.Linux.Kernel use pageFault
-from X86User.Linux.Mm.Touch use touchingBuffers
-from X86User.Linux.Monad use M
-from X86User.Linux.State use PageMap-space, State
-from X86User.Machine.AddressSpace use Buffer
-from X86User.Machine.Interface use U64
-from X86User.Machine.UserMachine use Pin, Pins, Thread, Threads-get
-from std.Bool use Bool, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none, some
+from X86User.Linux.Choose use choose
+from X86User.Linux.Interface use Chance, Notice, Request, Request-Reply, interface
+from X86User.Linux.Mm.FileMap use demandCopiesStay
+from X86User.Linux.Monad use M, awaitReply, chance, demand, fail, failIf, getMm, modifyState, when
+from X86User.Linux.State use FutexKey, PageRange, ProcessState, State
+use X86User.Machine.Interface
+from X86User.Machine.Interface use OrError
+from X86User.Machine.KernelOps use admitIf, get, getModifyState, request
+use X86User.Machine.KernelProg
+from X86User.Machine.KernelProg use KernelExit, KernelReq, KernelReq-Ans, ask, exit, pure, ret
+from std.Bool use Bool, cond, false, false≢true, true, true≢false, ◌&&◌
+from std.List use List, [], foldl, foldl-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub RealThread : Type 0
-RealThread = Thread interface State
+pub assigned_own : {A : Type 0} (table : ℕ → A) (id : ℕ) (new : A) → assigned table id new id ≡ new
+assigned_own _ _ _ = grind_qf
 
--- Why a thread is in the kernel.
-pub data Purpose (setup : Setup) : Type 0 where
-  calling : Purpose setup
-  pausing : ThreadId → UserRegs → Task (processor_of setup) → Purpose setup
+pub assigned_other : {A : Type 0} (table : ℕ → A) (id other : ℕ) (new : A)
+    → other ≢ id
+    → assigned table id new other ≡ table other
+assigned_other _ _ _ _ differ = grind_qf
 
-mod _ {setup : Setup} where
-  -- Now and after any steps, it is sound, the filter passes its calls, and its waiters show.
-  abbrev pub StaysSound : Scene setup → Type 0
-  StaysSound now =
-      (labels : List Middle.Label) (later : Middle.Process (processor_of setup))
-      → ProcessSteps (host_of setup) now.process labels later
-      → later.ended ≡ none
-      → ((id : ThreadId) → IsSound (host_of setup) later id)
-        × IsUnfiltered setup later
-        × ShowsWaiters later
+pub assigned_keeps : {A B : Type 0} (view : A → B) (table : ℕ → A) (id : ℕ) (new : A)
+    → view new ≡ view (table id)
+    → (other : ℕ) → view (assigned table id new other) ≡ view (table other)
+assigned_keeps view table id new same other = grind_qf
 
-  abbrev pub AllSound : Scene setup → Type 0
-  AllSound now = (id : ThreadId) → IsSound (host_of setup) now.process id
+pub all_snoc : {A : Type 0} (test : A → Bool) (items : List A) (last : A)
+    → List.all items test ≡ true
+    → test last ≡ true
+    → List.all (items ++ [ last ]) test ≡ true
+all_snoc _ [] _ _ holds = grind_qf
+all_snoc test (first ∷ rest) last before holds = grind_qf (all_snoc test rest last)
 
-  pub record HasPins (pages : Pages) (stay : Stay setup) (pins : Pins) : Type 0 where
-    pub held : (it : Pin)
-        → it ∈ pins.held
-        → (it.buffer ∈ stay.pins) × (it.loc ≡ places pages (toNat it.buffer.start) it.buffer.size)
-    pub guarded : (buffer : Buffer) → buffer ∈ stay.pins → Guards setup stay.local.task buffer
-    pub uncontested : pins.contested ≡ []
-    pub is_first : stay.may_have_stored ≡ false → pins.written ≡ []
+count_cons : {A : Type 0} (test : A → Bool) (first : A) (rest : List A)
+    → List.countP test (first ∷ rest) ≡ List.countP test rest + cond (test first) 1 0
+count_cons _ _ _ = grind_qf
 
-  abbrev pub Between : Scene setup → ThreadId → UserRegs → Task (processor_of setup) → Type 0
-  Between now id =
-      IsBetween setup.chip setup.abi (host_of setup) (pages_in now).frame_of now.process.mapped
-        (now.process.stable id)
+pub count_snoc : {A : Type 0} (test : A → Bool) (items : List A) (last : A)
+    → List.countP test (items ++ [ last ]) ≡ List.countP test items + cond (test last) 1 0
+count_snoc _ [] _ = grind_qf
+count_snoc test (first ∷ rest) last = grind_qf (count_snoc test rest last)
 
-  abbrev pub InUser :
-      Scene setup → ThreadId → RealThread → Task (processor_of setup) → Bool → Type 0
-  InUser now id =
-      InUserMode setup.chip setup.abi (host_of setup) (pages_in now).frame_of now.process.mapped
-        (now.process.stable id)
+pub trace_snoc : {trace : List Event} (events : List LinuxEvent) (event : LinuxEvent)
+    → trace ≡ foldl add_event [] events
+    → add_event trace event ≡ foldl add_event [] (events ++ [ event ])
+trace_snoc events event same =
+    ap (λ it. add_event it event) same ∙ sym (foldl-append add_event [] events [ event ])
 
-  abbrev pub Returning : (slot : ℕ) → Purpose setup → UserRegs → Stay setup → Type 0
-  Returning slot calling = Resumed slot
-  Returning slot (pausing id context task) = Undisturbed slot context (entering setup id task)
+pub memory_unchanged : (pages : Pages) (memory : Buffered) (stable : ThreadId → ℕ → Bool)
+    → KeepsMemory pages pages memory memory stable stable
+memory_unchanged _ _ _ = record {
+  same_frames = λ _ _ _. refl;
+  matches = λ _ _ _ _ it. it;
+  less_stable = λ _ _ it. it;
+}
 
-  abbrev pub HasPurpose : Scene setup → (slot : ℕ) → Purpose setup → Type 0
-  HasPurpose _ _ calling = Unit
-  HasPurpose now slot (pausing id context task) =
-      (now.seats slot ≡ some id) × Between now id context task
+pub knows_with_events :
+    {setup : Setup} {slot : ℕ} {local : Local setup} {now : Scene setup} (events : List LinuxEvent)
+    → Knows slot local now
+    → Knows slot local (record now { events = events })
+knows_with_events _ it = record {
+  seat = it.seat;
+  task = it.task;
+  mood = it.mood;
+  reserved = it.reserved;
+  drained = it.drained;
+  seen = it.seen;
+}
 
-  pub record IsInside (now : Scene setup) (slot : ℕ) (purpose : Purpose setup) (stay : Stay setup)
-      (pins : Pins) : Type 0 where
-    pub knows : Knows slot stay.local now
-    pub has_pins : HasPins (pages_in now) stay pins
-    pub has_purpose : HasPurpose now slot purpose
-    pub has_duty : HasDuty slot now.duties stay.local.duty
-    pub stays_on : stay.is_returning ≡ false
+-- ## The ledger
 
-  pub data InKernel (now : Scene setup) (slot : ℕ) (pins : Pins) (rest : M UserRegs) : Type 0 where
-    working : (purpose : Purpose setup) (stay : Stay setup)
-        → IsInside now slot purpose stay pins
-        → Wp slot (Returning slot purpose) Never rest stay
-        → InKernel now slot pins rest
-    -- The kernel has yet to look up the address of a page fault.
-    paging :
-        (id : ThreadId) (context : UserRegs) (task : Task (processor_of setup)) (address : U64)
-        (access : Access)
-        → IsInside now slot (pausing id context task) (entering setup id task) pins
-        → Needs setup.chip setup.abi
-            (host_of setup)
-            (now.process.stable id)
-            access.kind
-            (toNat address)
-            task
-        → rest ≡ touchingBuffers
-            (allocator_of setup)
-            (pageFault (allocator_of setup) slot context address access)
-        → InKernel now slot pins rest
+mod _ {old : Ledger} {events : List LinuxEvent} {allocations : List Allocation}
+    (before : Accounts old events allocations) where
+  pub accounts_event : (new : Ledger) (event : LinuxEvent)
+      → old.asked mapped_bytes ≤ new.asked mapped_bytes
+        × old.asked unmappings ≤ new.asked unmappings
+        × old.asked new_threads + cond (asks_for_thread event) 1 0 ≤ new.asked new_threads
+        × ((has_size : ℕ → Bool) → new.refused_maps has_size ≤ old.refused_maps has_size)
+        × new.refused_threads ≤ old.refused_threads + cond (refuses_thread event) 1 0
+      → Accounts new (events ++ [ event ]) allocations
+  accounts_event _ event (a, b, c, d, e) = record {
+    are_plain = before.are_plain;
+    bytes = omega before.bytes;
+    unmaps = omega before.unmaps;
+    threads = omega (before.threads, count_snoc asks_for_thread events event);
+    refused_maps = λ has_size. omega (before.refused_maps has_size, d has_size);
+    refused_threads = omega (before.refused_threads, count_snoc refuses_thread events event);
+  }
 
-  abbrev pub IsUser : Scene setup → (slot : ℕ) → RealThread → (has_retired : Bool) → Type 0
-  IsUser now slot thread has_retired =
-      (id : ThreadId) × (task : Task (processor_of setup)) × Knows slot
-        (entering setup id task).local now
-      × InUser now id thread task has_retired
+  pub accounts_log : (event : LinuxEvent)
+      → asks_for_thread event ≡ false
+      → Accounts old (events ++ [ event ]) allocations
+  accounts_log event no_thread =
+      accounts_event old event (omega, omega, rw no_thread omega, omega, omega)
 
-  abbrev pub IsThread : Scene setup → (slot : ℕ) → RealThread → (has_retired : Bool) → Type 0
-  IsThread now slot Thread.absent has_retired = (has_retired ≡ false) × (now.seats slot ≡ none)
-  IsThread now slot (Thread.inKernel pins rest) has_retired =
-      (has_retired ≡ false) × InKernel now slot pins rest
-  IsThread now slot thread has_retired = IsUser now slot thread has_retired
+  pub accounts_allocation : (new : Ledger) (it : Allocation) {earlier : List Allocation}
+      → earlier ≡ allocations
+      → is_plain_allocation it ≡ true
+      → old.asked mapped_bytes + bytes_asked it ≤ new.asked mapped_bytes
+        × old.asked unmappings + cond (asks_to_unmap it) 1 0 ≤ new.asked unmappings
+        × old.asked new_threads ≤ new.asked new_threads
+        × ((has_size : ℕ → Bool)
+            → new.refused_maps has_size
+              ≤ old.refused_maps has_size
+                + cond (refuses_memory it && has_size (bytes_asked it)) 1 0)
+        × new.refused_threads ≤ old.refused_threads
+      → Accounts new events (it ∷ earlier)
+  accounts_allocation new it same is_plain (a, b, c, d, e) =
+      subst (λ rest. Accounts new events (it ∷ rest)) (sym same)
+        (record {
+          are_plain = λ i. is_plain i && before.are_plain i;
+          bytes = omega before.bytes;
+          unmaps = omega (before.unmaps, count_cons asks_to_unmap it allocations);
+          threads = omega before.threads;
+          refused_maps = λ has_size. omega (before.refused_maps has_size, d has_size,
+              count_cons (λ (one : Allocation). refuses_memory one && has_size (bytes_asked one)) it
+                allocations);
+          refused_threads = omega before.refused_threads;
+        })
 
-  pub record Tied (threads : List RealThread) (memory : Memory ℕ) (now : Scene setup)
-      (retired : ℕ → Bool) : Type 0 where
-    pub scene : IsScene now
-    pub matches : MemoryMatches (pages_in now) now.seats memory now.process.memory
-    pub each : (slot : ℕ) → IsThread now slot (Threads-get threads slot) (retired slot)
-    pub same_count : List.length threads ≡ now.process.task_count
-    pub table : IsBalanced setup.inherited now.kernel.current now.process.trace now.duties
-    pub subscribed :
-        IsSubscribed setup.subscription now.events now.kernel.tasks now.process.task_count
+-- ## A change to the thread's own task
 
-  -- ## What a change of scene leaves true of a thread
+mod _ {processor : Processor} {seats : ℕ → Option ThreadId} {tasks : ThreadId → Task processor}
+    (id : ThreadId) (new : Task processor) where
+  pub queue_keeps : {queue : List (ℕ × FutexKey)}
+      → IsQueue seats tasks queue
+      → sleeps_on new ≡ sleeps_on (tasks id)
+      → IsQueue seats (assigned tasks id new) queue
+  queue_keeps it same =
+      let each = assigned_keeps (sleeps_on {processor = processor}) tasks id new same in
+      record {
+        has_only = λ entry member.
+            let old = it.has_only entry member in
+            (old.0, old.1, each old.0 ∙ old.2, old.3, old.4, old.5);
+        has_all = λ other address found. it.has_all other address (sym (each other) ∙ found);
+        has_no_repeats = it.has_no_repeats;
+      }
 
-  pub record Shifts (slot : ℕ) (now later : Scene setup) : Type 0 where
-    pub are_valid : AreValid (pages_in now) × AreValid (pages_in later)
-    pub are_sound : AllSound now × AllSound later
-    pub seat : later.seats slot ≡ now.seats slot
-    pub less_stable : (id : ThreadId)
-        → now.seats slot ≡ some id
-        → (address : ℕ) → later.process.stable id address ≡ true
-        → now.process.stable id address ≡ true
-    pub keeps_stable : (id : ThreadId) (address : ℕ)
-        → later.process.stable id address ≡ true
-        → now.process.mapped address ≡ true
-        → later.process.mapped address ≡ true
-    pub same_frames : (address : ℕ)
-        → (pages_in now).is_present address ≡ true
-        → (pages_in later).is_present address ≡ true
-        → (pages_in later).frame_of (address / 4096) ≡ (pages_in now).frame_of (address / 4096)
-
-  pub scene_has_pages :
-      {now : Scene setup} → IsScene now → HasPages (PageMap-space now.kernel.pages) (pages_in now)
-  scene_has_pages scene = layout_has_pages scene.layout
-
-pub in_range_of : (start size address : ℕ)
-    → start ≤ address
-    → address < start + size
-    → in_range (range start size) address ≡ true
-in_range_of _ _ _ low high = grind_qf
-
-pub filled_is_pinned : {processor : Processor} (task : Task processor) (address : ℕ)
-    → is_being_filled task address ≡ true
-    → is_pinned task address ≡ true
-filled_is_pinned task address =
-    both (not (is_answered task)) (kernel_reads (service_of task) address)
-      (kernel_writes (service_of task) address)
-  where
-    both : (a b c : Bool) → a && c ≡ true → a && (b || c) ≡ true
-    both _ _ _ holds = grind_qf
-
-same_places : (old new : Pages) (size start : ℕ)
-    → ((address : ℕ)
-        → start ≤ address
-        → address < start + size
-        → place_of old address ≡ place_of new address)
-    → places old start size ≡ places new start size
-same_places _ _ zero _ _ = refl
-same_places old new (suc size) start same =
-    let rest = same_places old new size (suc start) λ address low high. same address omega omega in
-    let first = same start omega omega in λ i. first i ∷ rest i
-
-mod _ {setup : Setup} (now : Scene setup) (id : ThreadId) (address : ℕ)
-    (steady : is_steady setup (now.process.tasks id) address ≡ true) where
-  pub steady_is_present : AllSound now → (pages_in now).is_present address ≡ true
-  steady_is_present sound =
-      by_cases (is_pinned (now.process.tasks id) address)
-        (λ pinned. ((sound id).pins address pinned).is_mapped) λ free. grind_qf only (steady, free)
-
-  pub only_writer :
-      IsScene now
-      → (other : ThreadId) → MayWrite (host_of setup) now.process other address
-      → id ≡ other
-  only_writer scene _ writes =
-      by_cases (is_pinned (now.process.tasks id) address) (writes.no_race id) λ free.
-        absurd (grind_qf only (steady, free, writes.is_mapped, scene.layout.is_apart address))
-
-  pub steady_may_read : IsScene now → AllSound now → MayRead (host_of setup) now.process id address
-  steady_may_read scene sound = record {
-    is_mapped = steady_is_present sound;
-    no_race = λ other filled. sym (only_writer scene other ((sound other).fills address filled));
+  pub seating_keeps : {task_count : ℕ} {group : ProcessState} (slot : ℕ)
+      → IsSeating seats tasks task_count group
+      → seats slot ≡ some id
+      → ends_with (tasks id) ≡ none
+      → is_leaving (tasks id) ≡ false
+      → IsSeating seats (assigned tasks id new) task_count group
+  seating_keeps slot it seated no_end no_exit = record {
+    own_seat = it.own_seat;
+    in_bounds = it.in_bounds;
+    are_threads = it.are_threads;
+    has_thread = it.has_thread;
+    unborn = λ other beyond.
+        assigned_other tasks id other new (omega (it.in_bounds slot id seated))
+        ∙ it.unborn other beyond;
+    all_seated = λ alive other.
+        let cases : (id ≡ other) ⊎ ¬ (other ≡ id) = omega in
+        elim cases [
+          | inl same ↦ inr (slot, seated ∙ ap some same)
+          | inr differ ↦ elim (it.all_seated alive other) [
+            | inl gone ↦ inl (assigned_other tasks id other new differ ∙ gone)
+            | inr found ↦ inr found
+          ]
+        ];
+    all_listed =
+        λ alive place other found. grind_qf only (it.all_listed alive place other found, no_exit);
+    are_few =
+        let was : (place : ℕ)
+            → IsStaying seats (assigned tasks id new) place
+            → IsStaying seats tasks place =
+          λ _ stays_on. (stays_on.0, stays_on.1, grind_qf only (stays_on.2, no_exit)) in
+        (it.are_few.0, λ place a. it.are_few.1 place (was place a),
+          λ a b c d. it.are_few.2 a b (was a c) (was b d));
+    has_cause = λ status ending is_own.
+        let old = it.has_cause status ending is_own in
+        (old.0,
+          ap (ends_with {processor = processor}) (
+              assigned_other tasks id old.0 new λ same.
+                none-ne-some _ (sym no_end ∙ ap (λ who. ends_with (tasks who)) (sym same) ∙ old.1))
+            ∙ old.1);
   }
 
 mod _ {setup : Setup} {slot : ℕ} {local : Local setup} {now : Scene setup}
-    (knows : Knows slot local now) where
-  pub guarded_now : (buffer : Buffer)
-      → Guards setup local.task buffer
-      → Guards setup (now.process.tasks local.id) buffer
-  guarded_now buffer guards = elim knows.task [
-    | inl same ↦ subst (λ task. Guards setup task buffer) (sym same) guards
-    | inr woken ↦ absurd (false≢true (ap is_some (sym guards.0) ∙ woken.0))
+    (sees : Sees slot local now) where
+  pub own_task : sleeps_on local.task ≡ none → now.process.tasks local.id ≡ local.task
+  own_task awake = elim sees.knows.task [
+    | inl same ↦ same
+    | inr woken ↦ absurd (false≢true (ap is_some (sym awake) ∙ woken.0))
   ]
 
-  pub guarded_has_right :
-      AllSound now
-      → (buffer : Buffer) → Guards setup local.task buffer
-      → Throughout (toNat buffer.start) buffer.size (has_right (pages_in now) buffer.kind)
-  guarded_has_right sound buffer guards address low high =
-      elim ((guarded_now buffer guards).1 address (in_range_of _ _ _ low high)) [
-        | inl it ↦
-            ap (λ kind. has_right (pages_in now) kind address) it.0
-            ∙ steady_is_present now local.id address it.1 sound
-        | inr it ↦
-            ap (λ kind. has_right (pages_in now) kind address) it.0
-            ∙ ((sound local.id).fills address it.1).is_mapped
-      ]
+  pub other_id : (other : ℕ) (theirs : Local setup)
+      → other ≢ slot
+      → Knows other theirs now
+      → theirs.id ≢ local.id
+  other_id other theirs differ knows same =
+      differ (
+        one_seat sees.scene.seating other slot local.id (knows.seat ∙ ap some same) sees.knows.seat)
 
-  pub guarded_is_steady : (buffer : Buffer)
-      → Guards setup local.task buffer
-      → Throughout (toNat buffer.start) buffer.size (is_steady setup (now.process.tasks local.id))
-  guarded_is_steady buffer guards address low high =
-      elim ((guarded_now buffer guards).1 address (in_range_of _ _ _ low high)) [
-        | inl it ↦ it.1
-        | inr it ↦ rw (filled_is_pinned (now.process.tasks local.id) address it.1)
-      ]
-
-  pub guarded_is_present :
-      AllSound now
-      → (buffer : Buffer) → Guards setup local.task buffer
-      → Throughout (toNat buffer.start) buffer.size (pages_in now).is_present
-  guarded_is_present sound buffer guards address low high =
-      steady_is_present now local.id address (guarded_is_steady buffer guards address low high)
-        sound
-
-mod _ {setup : Setup} {slot : ℕ} {now later : Scene setup} (shifts : Shifts slot now later) where
-  same_place : (address : ℕ)
-      → (pages_in now).is_present address ≡ true
-      → (pages_in later).is_present address ≡ true
-      → place_of (pages_in later) address ≡ place_of (pages_in now) address
-  same_place address before after =
-      ap (λ frame. frame * 4096 + address % 4096) (shifts.same_frames address before after)
-
-  pub purpose_stays :
-      (purpose : Purpose setup) → HasPurpose now slot purpose → HasPurpose later slot purpose
-  purpose_stays calling _ = tt
-  purpose_stays (pausing id _ _) it = (shifts.seat ∙ it.0,
-      still_between setup.chip setup.abi (host_of setup) (later.process.stable id)
-        (shifts.less_stable id it.0) (pages_in later).frame_of later.process.mapped
-        (shifts.keeps_stable id) it.1)
-
-  pub inside_stays :
-      {purpose : Purpose setup} {stay : Stay setup} {pins : Pins} (local : Local setup)
-      → Knows slot local later
-      → HasDuty slot later.duties local.duty
-      → ((buffer : Buffer)
-          → buffer ∈ stay.pins
-          → Guards setup stay.local.task buffer
-          → Guards setup local.task buffer)
-      → IsInside now slot purpose stay pins
-      → IsInside later slot purpose (record stay { local = local }) pins
-  inside_stays {purpose} local knows has_duty guards inside = record {
-    knows = knows;
-    has_duty = has_duty;
-    stays_on = inside.stays_on;
-    has_pins = record {
-      held = λ it listed.
-          let (member, place) = inside.has_pins.held it listed in
-          let buffer = it.buffer in
-          let old = inside.has_pins.guarded buffer member in
-          (member,
-            place
-              ∙ same_places (pages_in now) (pages_in later) buffer.size (toNat buffer.start)
-                  λ address low high. sym (
-                    same_place address
-                      (guarded_is_present inside.knows shifts.are_sound.0 buffer old address low
-                        high)
-                      (guarded_is_present knows shifts.are_sound.1 buffer (guards buffer member old)
-                        address low high)));
-      guarded = λ buffer member. guards buffer member (inside.has_pins.guarded buffer member);
-      uncontested = inside.has_pins.uncontested;
-      is_first = inside.has_pins.is_first;
+  -- Only this thread's task, the traces and the ledger change.
+  pub own_moves :
+      (new : Task (processor_of setup)) (trace : List Event) (ledger : Ledger)
+      (events : List LinuxEvent) {labels : List Middle.Label}
+      → ProcessSteps
+          (host_of setup)
+          now.process labels
+          (record (with_task now.process local.id new) { trace = trace; ledger = ledger })
+      → sleeps_on new ≡ sleeps_on (now.process.tasks local.id)
+      → ends_with (now.process.tasks local.id) ≡ none
+      → is_leaving (now.process.tasks local.id) ≡ false
+      → List.all events is_ordinary ≡ true
+      → trace ≡ foldl add_event [] events
+      → Accounts ledger events now.kernel.allocHistory
+      → Moves slot now (record now {
+        events = events;
+        process = record (with_task now.process local.id new) { trace = trace; ledger = ledger };
+      })
+  own_moves new _ _ _ {labels} steps same_sleep no_end no_exit ordinary trace ledger = record {
+    labels = labels;
+    steps = steps;
+    is_scene = record {
+      plain = sees.scene.plain;
+      group = sees.scene.group;
+      layout = sees.scene.layout;
+      movable = sees.scene.movable;
+      leaving = sees.scene.leaving;
+      queue = queue_keeps local.id new sees.scene.queue same_sleep;
+      seating = seating_keeps local.id new slot sees.scene.seating sees.knows.seat no_end no_exit;
+      is_running = sees.scene.is_running;
+      set_up = sees.scene.set_up;
+      ordinary = ordinary;
+      trace = trace;
+      ledger = ledger;
     };
-    has_purpose = purpose_stays purpose inside.has_purpose;
+    keeps_memory = memory_unchanged (pages_in now) now.process.memory now.process.stable;
+    keeps_stable = λ _ _ _ it. it;
+    keeps_ending = λ ending. ending;
+    keeps_held = λ _ it. it;
+    keeps_others = λ other theirs differ knows.
+        let same =
+          assigned_other now.process.tasks local.id theirs.id new
+            (other_id other theirs differ knows) in
+        record {
+          seat = knows.seat;
+          task = elim knows.task [ inl it ↦ inl (same ∙ it) | inr it ↦ inr (it.0, same ∙ it.1) ];
+          mood = knows.mood;
+          reserved = knows.reserved;
+          drained = knows.drained;
+          seen = knows.seen;
+        };
   }
 
-  mod _ (duties : (duty : Duty) → HasDuty slot now.duties duty → HasDuty slot later.duties duty)
-      (keeps : (local : Local setup) → Knows slot local now → Knows slot local later) where
-    user_stays : (thread : RealThread) (has_retired : Bool)
-        → IsUser now slot thread has_retired
-        → IsUser later slot thread has_retired
-    user_stays _ _ (id, task, knows, mode) = (id, task, keeps _ knows,
-        still_in_user_mode setup.chip setup.abi (host_of setup) (later.process.stable id)
-          (shifts.less_stable id knows.seat) (pages_in later).frame_of later.process.mapped
-          (shifts.keeps_stable id) (pages_in now).is_spare shifts.are_valid.0
-          (pages_in later).is_spare shifts.are_valid.1 same_place mode)
+  pub only_events : (events : List LinuxEvent)
+      → List.all events is_ordinary ≡ true
+      → now.process.trace ≡ foldl add_event [] events
+      → Accounts now.process.ledger events now.kernel.allocHistory
+      → Moves slot now (record now { events = events })
+  only_events events ordinary trace ledger = record {
+    labels = [];
+    steps = stays;
+    is_scene = record {
+      plain = sees.scene.plain;
+      group = sees.scene.group;
+      layout = sees.scene.layout;
+      movable = sees.scene.movable;
+      leaving = sees.scene.leaving;
+      queue = sees.scene.queue;
+      seating = sees.scene.seating;
+      is_running = sees.scene.is_running;
+      set_up = sees.scene.set_up;
+      ordinary = ordinary;
+      trace = trace;
+      ledger = ledger;
+    };
+    keeps_memory = memory_unchanged (pages_in now) now.process.memory now.process.stable;
+    keeps_stable = λ _ _ _ it. it;
+    keeps_ending = λ ending. ending;
+    keeps_held = λ _ it. it;
+    keeps_others = λ _ _ _. knows_with_events events;
+  }
 
-    kernel_stays : {pins : Pins} {rest : M UserRegs}
-        → InKernel now slot pins rest
-        → InKernel later slot pins rest
-    kernel_stays (working purpose stay inside follows) =
-        working purpose stay
-          (inside_stays stay.local (keeps _ inside.knows) (duties stay.local.duty inside.has_duty)
-            (λ _ _ it. it) inside)
-          follows
-    kernel_stays (paging id context task address access inside needs same) =
-        paging id context task address access
-          (inside_stays _ (keeps _ inside.knows) tt (λ _ _ it. it) inside)
-          (still_needs setup.chip setup.abi (host_of setup) (later.process.stable id)
-            (shifts.less_stable id inside.knows.seat) needs)
-          same
+mod _ {setup : Setup} {slot : ℕ} where
+  -- ## Steps
 
-    pub thread_stays : (thread : RealThread) (has_retired : Bool)
-        → IsThread now slot thread has_retired
-        → IsThread later slot thread has_retired
-    thread_stays Thread.absent _ it = (it.0, shifts.seat ∙ it.1)
-    thread_stays (Thread.inKernel _ _) _ it = (it.0, kernel_stays it.1)
-    thread_stays thread has_retired it = user_stays thread has_retired it
+  pub unchanged : {stay : Stay setup} {now : Scene setup}
+      → Sees slot stay.local now
+      → Becomes slot stay now now.kernel now.events stay.local
+  unchanged {now} sees = record {
+    process = now.process;
+    reserved = now.reserved;
+    moves = only_events sees now.events sees.scene.ordinary sees.scene.trace sees.scene.ledger;
+    knows = sees.knows;
+    same_count = refl;
+    table = same_table;
+    opens = λ _ _ _ found. inl found;
+    keeps_window = λ _ _ it. it;
+    guards = λ _ _ it. it;
+  }
+
+  pub as_last_step :
+      {stay : Stay setup} {now : Scene setup} {kernel : State} {events : List LinuxEvent}
+      {local : Local setup}
+      → Becomes slot stay now kernel events local
+      → Becomes slot (at_return stay) now kernel events local
+  as_last_step it = record {
+    process = it.process;
+    reserved = it.reserved;
+    moves = it.moves;
+    knows = it.knows;
+    same_count = it.same_count;
+    table = it.table;
+    opens = it.opens;
+    keeps_window = λ never. absurd (true≢false never);
+    guards = λ _ member. elim member [ ];
+  }
+
+  -- An event that MIR's trace doesn't have.
+  pub logs : {stay : Stay setup} {now : Scene setup}
+      → Sees slot stay.local now
+      → (event : LinuxEvent) → is_ordinary event ≡ true
+      → now.process.trace ≡ add_event now.process.trace event
+      → asks_for_thread event ≡ false
+      → Becomes slot stay now now.kernel (now.events ++ [ event ]) stay.local
+  logs {now} sees event ordinary skipped no_thread = record {
+    process = now.process;
+    reserved = now.reserved;
+    moves =
+        only_events sees (now.events ++ [ event ])
+          (all_snoc is_ordinary now.events event sees.scene.ordinary ordinary)
+          (skipped ∙ trace_snoc now.events event sees.scene.trace)
+          (accounts_log sees.scene.ledger event no_thread);
+    knows = knows_with_events (now.events ++ [ event ]) sees.knows;
+    same_count = refl;
+    table = same_table;
+    opens = λ _ _ _ found. inl found;
+    keeps_window = λ _ _ it. it;
+    guards = λ _ _ it. it;
+  }
+
+-- ## Programs
+
+-- Application, so that a proof reads as one rule for each step.
+infixr 1 ◌◁◌
+abbrev pub ◌◁◌ : {A B : Type 0} → (A → B) → A → B
+rule ◁ rest = rule rest
+
+mod _ {setup : Setup} (slot : ℕ) where
+  pub asks_weaken :
+      (stay : Stay setup) (asked : KernelReq interface State)
+      (First Second : KernelReq-Ans asked → Stay setup → Type 0)
+      → ((it : KernelReq-Ans asked) (next : Stay setup) → First it next → Second it next)
+      → Asks slot stay asked First
+      → Asks slot stay asked Second
+  asks_weaken _ (KernelReq.choose _) _ _ f h = λ it ok. f _ _ (h it ok)
+  asks_weaken _ (KernelReq.getModify _) _ _ f h =
+      λ now sees. let r = h now sees in (r.0, r.1, f _ _ r.2)
+  asks_weaken _ (KernelReq.scanNonzero _) _ _ f h =
+      λ now sees used. let r = h now sees used in (r.0, r.1, f _ _ r.2)
+  asks_weaken _ (KernelReq.peek _) _ _ f h = λ now sees. ((h now sees).0,
+      λ found known. let it = (h now sees).1 found known in (it.0, it.1, f _ _ it.2))
+  asks_weaken _ (KernelReq.pinRead _) _ _ f h =
+      (h.0, λ now sees bytes same. let r = h.1 now sees bytes same in (r.0, r.1, f _ _ r.2))
+  asks_weaken _ (KernelReq.pin _) _ _ f h = (h.0, f _ _ h.1)
+  asks_weaken _ (KernelReq.pinLoose _) _ _ f h =
+      (h.0, λ now sees bytes same. let r = h.1 now sees bytes same in (r.0, r.1, f _ _ r.2))
+  asks_weaken _ (KernelReq.unpin _) _ _ f h = f _ _ h
+  asks_weaken _ (KernelReq.load _ _) _ _ f h =
+      (h.0, h.1, λ now sees found same. let r = h.2 now sees found same in (r.0, r.1, f _ _ r.2))
+  asks_weaken _ (KernelReq.store _ _) _ _ f h = (h.0, h.1, f _ _ h.2)
+  asks_weaken _ KernelReq.drain _ _ f h = f _ _ h
+  asks_weaken _ (KernelReq.block _) _ _ f h =
+      λ now sees. ((h now sees).0, λ over. let r = (h now sees).1 over in (r.0, r.1, f _ _ r.2))
+  asks_weaken _ (KernelReq.spawn _ _ _ _) _ _ f h = (h.0, h.1, h.2, f _ _ h.3,
+      λ now sees new after a b c.
+        let r = h.4 now sees new after a b c in (r.0, r.1, r.2, f _ _ r.3))
+  asks_weaken _ (KernelReq.notify (Notice.sigprocmask _ _)) _ _ f h =
+      λ now sees. ((h now sees).0, λ heard. let r = (h now sees).1 heard in (r.0, r.1, f _ _ r.2))
+  asks_weaken _ (KernelReq.notify _) _ _ f h =
+      λ now sees. let r = h now sees in (r.0, r.1, f _ _ r.2)
+  asks_weaken _ (KernelReq.send _ _) _ _ f h =
+      λ now sees. let r = h now sees in (r.0, r.1, f _ _ r.2)
+  asks_weaken _ (KernelReq.receive _ _ _) _ _ f h = (h.0,
+      λ now sees.
+        let each = h.1 now sees in
+        (each.0, λ over. let r = each.1 over in (r.0, r.1, f _ _ r.2),
+          λ found after a b. let r = each.2 found after a b in (r.0, r.1, f _ _ r.2)))
+  asks_weaken _ _ _ _ _ h = h
+
+  pub folds_weaken :
+      {A : Type 0} (Returns Returns' : A → Stay setup → Type 0)
+      (Fails Fails' : ℕ → Stay setup → Type 0)
+      → ((it : A) (last : Stay setup) → Returns it last → Returns' it last)
+      → ((code : ℕ) (last : Stay setup) → Fails code last → Fails' code last)
+      → (program : M A) (stay : Stay setup) → Folds slot Returns Fails program stay
+      → Folds slot Returns' Fails' program stay
+  folds_weaken _ _ _ _ f _ (ret it) stay h = f it stay h
+  folds_weaken _ _ _ _ _ g (exit (KernelExit.fail code)) stay h = g code stay h
+  folds_weaken _ _ _ _ _ _ (exit _) _ h = h
+  folds_weaken R R' F F' f g (ask asked next) stay h =
+      asks_weaken stay asked (λ it. Folds slot R F (next it)) (λ it. Folds slot R' F' (next it))
+        (λ it. folds_weaken R R' F F' f g (next it)) h
+
+  pub bind_sound :
+      {A B : Type 0} (Returns : B → Stay setup → Type 0) (Fails : ℕ → Stay setup → Type 0)
+      (rest : A → M B) (first : M A) (stay : Stay setup)
+      → Folds slot (λ it. Folds slot Returns Fails (rest it)) Fails first stay
+      → Folds slot Returns Fails (KernelProg.bind first rest) stay
+  unfolding KernelProg.bind
+  bind_sound _ _ _ (ret _) _ h = h
+  bind_sound _ _ _ (exit (KernelExit.fail _)) _ h = h
+  bind_sound _ _ _ (exit _) _ h = h
+  bind_sound R F rest (ask asked next) stay h =
+      asks_weaken stay asked (λ it. Folds slot (λ a. Folds slot R F (rest a)) F (next it))
+        (λ it. Folds slot R F (KernelProg.bind (next it) rest))
+        (λ it. bind_sound R F rest (next it)) h
+
+  attempt_sound :
+      {A : Type 0} (Returns : OrError A → Stay setup → Type 0) (Fails : ℕ → Stay setup → Type 0)
+      (first : M A) (stay : Stay setup)
+      → Folds slot (λ it. Returns (OrError.ok it)) (λ code. Returns (OrError.error code)) first stay
+      → Folds slot Returns Fails (KernelProg.attempt first) stay
+  unfolding KernelProg.attempt
+  attempt_sound _ _ (ret _) _ h = h
+  attempt_sound _ _ (exit (KernelExit.fail _)) _ h = h
+  attempt_sound _ _ (exit _) _ h = h
+  attempt_sound R F (ask asked next) stay h =
+      asks_weaken stay asked
+        (λ it. Folds slot (λ a. R (OrError.ok a)) (λ code. R (OrError.error code)) (next it))
+        (λ it. Folds slot R F (KernelProg.attempt (next it))) (λ it. attempt_sound R F (next it)) h
+
+mod _ {setup : Setup} {slot : ℕ} {Fails : ℕ → Stay setup → Type 0} {stay : Stay setup} where
+  pub wp_weaken :
+      {A : Type 0} {Returns Returns' : A → Stay setup → Type 0} {Fails' : ℕ → Stay setup → Type 0}
+      {program : M A}
+      → Wp slot Returns Fails program stay
+      → ((it : A) (last : Stay setup) → Returns it last → Returns' it last)
+      → ((code : ℕ) (last : Stay setup) → Fails code last → Fails' code last)
+      → Wp slot Returns' Fails' program stay
+  wp_weaken {Returns} {Returns'} {Fails'} {program} h f g = record {
+    holds = folds_weaken slot Returns Returns' Fails Fails' f g program stay h.holds;
+  }
+
+  mod _ {A : Type 0} {Returns : A → Stay setup → Type 0} where
+    pub wp_bind : {B : Type 0} (first : M B) (rest : B → M A)
+        → Wp slot (λ it. Wp slot Returns Fails (rest it)) Fails first stay
+        → Wp slot Returns Fails (KernelProg.bind first rest) stay
+    wp_bind first rest h = record {
+      holds = bind_sound slot Returns Fails rest first stay (
+          folds_weaken slot (λ it. Wp slot Returns Fails (rest it))
+            (λ it. Folds slot Returns Fails (rest it)) Fails Fails (λ _ _ it. it.holds)
+            (λ _ _ it. it) first stay h.holds);
+    }
+
+    pub wp_same : {program : M A} (other : M A)
+        → program ≡ other
+        → Wp slot Returns Fails other stay
+        → Wp slot Returns Fails program stay
+    wp_same _ same h = subst (λ it. Wp slot Returns Fails it stay) (sym same) h
+
+    pub wp_pure : {it : A} → Returns it stay → Wp slot Returns Fails (pure it) stay
+    wp_pure h = record { holds = h }
+
+    pub wp_fail : (code : ℕ) → Fails code stay → Wp slot Returns Fails (fail code) stay
+    unfolding fail
+    wp_fail _ h = record { holds = h }
+
+    pub wp_if : (test : Bool) (yes no : M A)
+        → (test ≡ true → Wp slot Returns Fails yes stay)
+        → (test ≡ false → Wp slot Returns Fails no stay)
+        → Wp slot Returns Fails (if test then yes else no) stay
+    wp_if true _ _ h _ = h refl
+    wp_if false _ _ _ h = h refl
+
+  pub wp_attempt : {A : Type 0} {Returns : OrError A → Stay setup → Type 0} (first : M A)
+      → Wp slot (λ it. Returns (OrError.ok it)) (λ code. Returns (OrError.error code)) first stay
+      → Wp slot Returns Fails (KernelProg.attempt first) stay
+  wp_attempt {Returns} first h = record {
+    holds = attempt_sound slot Returns Fails first stay h.holds;
+  }
+
+  pub wp_request :
+      (asked : KernelReq interface State) {Returns : KernelReq-Ans asked → Stay setup → Type 0}
+      → Asks slot stay asked Returns
+      → Wp slot Returns Fails (request asked) stay
+  unfolding request
+  wp_request _ h = record { holds = h }
+
+  pub wp_await :
+      (asked : Request) (fits : Request-Reply asked → Bool) (is_over : State → Bool)
+      {Returns : Option (Request-Reply asked) → Stay setup → Type 0}
+      → IsPending stay.local.task is_over asked (admitIf fits)
+        × Always slot stay (λ now.
+          (is_over now.kernel ≡ false → now.kernel.groupExit ≡ none)
+          × (is_over now.kernel ≡ true → Then slot stay now now.kernel now.events (Returns none))
+          × ((found : Request-Reply asked)
+              → fits found ≡ true
+              → WasGiven now.world asked found
+              → Then slot stay now now.kernel
+                  (now.events ++ [ Interface.reply slot asked found ])
+                  (Returns (some found))))
+      → Wp slot Returns Fails (awaitReply asked fits is_over) stay
+  unfolding admitIf
+  wp_await asked fits is_over (pending, each) =
+      wp_request (KernelReq.receive asked (admitIf fits) is_over) (pending,
+        λ now sees. ((each now sees).0, (each now sees).1,
+          λ found after admitted.
+            let facts : (fits found ≡ true) × (after ≡ now.kernel) = grind_qf only admitted in
+            rw facts.1 ((each now sees).2 found facts.0)))
+
+  pub wp_get : {Returns : State → Stay setup → Type 0}
+      → ((now : Scene setup) → Sees slot stay.local now → Returns now.kernel stay)
+      → Wp slot Returns Fails get stay
+  unfolding request get getModifyState
+  wp_get h = record { holds = λ now sees. (stay.local, unchanged sees, h now sees) }
+
+  pub wp_get_modify : {Returns : State → Stay setup → Type 0} (f : State → State)
+      → Always slot stay (λ now. Then slot stay now (f now.kernel) now.events (Returns now.kernel))
+      → Wp slot Returns Fails (getModifyState f) stay
+  unfolding request getModifyState
+  wp_get_modify _ h = record { holds = h }
+
+  pub wp_chance : {Returns : Bool → Stay setup → Type 0} (what : Chance)
+      → ((it : Bool) → Returns it stay)
+      → Wp slot Returns Fails (chance what) stay
+  unfolding request chance choose
+  wp_chance _ h = record { holds = λ it _. h it }
+
+  mod _ {Returns : Unit {0} → Stay setup → Type 0} where
+    pub wp_modify : (f : State → State)
+        → Always slot stay (λ now. Then slot stay now (f now.kernel) now.events (Returns tt))
+        → Wp slot Returns Fails (modifyState f) stay
+    unfolding request modifyState getModifyState KernelProg.bind
+    wp_modify _ h = record { holds = h }
+
+    pub wp_when : (test : Bool) (body : M (Unit {0}))
+        → (test ≡ true → Wp slot Returns Fails body stay)
+        → (test ≡ false → Returns tt stay)
+        → Wp slot Returns Fails (when test body) stay
+    unfolding when
+    wp_when true _ h _ = h refl
+    wp_when false _ _ h = wp_pure (h refl)
+
+    pub wp_demand :
+        (test : Bool) → test ≡ true → Returns tt stay → Wp slot Returns Fails (demand test) stay
+    unfolding demand
+    wp_demand true _ h = wp_pure h
+    wp_demand false never _ = absurd (false≢true never)
+
+    pub wp_fail_if : (test : Bool) (code : ℕ)
+        → (test ≡ true → Fails code stay)
+        → (test ≡ false → Returns tt stay)
+        → Wp slot Returns Fails (failIf test code) stay
+    unfolding failIf
+    wp_fail_if test code fails passes = wp_when test _ (λ on. wp_fail code (fails on)) passes
+
+    -- The process maps no file.
+    pub wp_copies_stay :
+        (part : PageRange) → Returns tt stay → Wp slot Returns Fails (demandCopiesStay part) stay
+    unfolding demandCopiesStay getMm
+    wp_copies_stay _ h = wp_bind _ _ (
+        wp_bind _ _ (
+          wp_get λ _ _. wp_pure (
+            wp_bind _ _
+              (wp_bind _ _ (wp_get λ _ sees. wp_pure (wp_demand _ (rw sees.scene.plain.2) h))))))

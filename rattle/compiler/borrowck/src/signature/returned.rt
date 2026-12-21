@@ -1,625 +1,562 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Choosing the lifetimes of the real type behind each returned `impl Trait`.
-//!
-//! Each is the longest of the function's own that all that flows into it outlives. Of several unrelated
-//! ones, it is one that outlives the type's `+ 'a`. The usual check then runs with that choice, so a wrong
-//! one is only an error. It is left out if the walk that finds the choice shows that it would pass.
+//! The lifetimes that make a body well typed, for the proof generator.
 
-ghost { from Rattle.body.specs.Ranges use IsInRange };
-ghost { from Rattle.borrowck.specs.Faults use FailsIf, KeepsFault, ListsIf };
-ghost { from Rattle.borrowck.specs.Ids.Body use AreOf, body_of };
-ghost { from Rattle.borrowck.specs.Ids.Tables use Grows };
-ghost { from Rattle.borrowck.specs.Ids.Walk use IsWalk };
-ghost { from Rattle.known.specs.Bodies use AreReady };
-ghost { from Rattle.types.specs.Checks.Kinds use IsPromise };
-ghost { from Rattle.types.specs.Ranges use Grows as TableGrows };
-ghost { from Rattle.types.specs.Table use Has, HasAny };
-ghost { from Rattle.types.specs.Views use world_of };
+mod code;
+pub(crate) mod objects;
+mod solved;
+
+ghost { from Rattle.borrowck.specs.Ids.Facts use IsLoan, IsStep };
+ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasOrigin, IsInstance, KeepsOrigins };
+ghost { from Rattle.borrowck.specs.Ids.Walk use Agree };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
 
-use crate::closures::{ClosureBounds, Order, PassedBounds};
-use crate::context::{Context, Known, Scope};
-use crate::families::members::limits_of;
-use crate::ids::OriginId;
+use crate::facts::graph::{Control, Step};
+use crate::facts::places::Projection;
+use crate::facts::{Facts, Trace};
+use crate::ids::{LoanId, OriginId, StepId};
+use crate::loans::Loan;
+use crate::loans::escapes::{Escape, Escapes};
+use crate::loans::liveness::{Liveness, StepSet};
+use crate::loans::paths::holders_by_path;
 use crate::origins::Holder;
-use crate::regions::{Instance, Relations};
-use crate::signature::promised::find_named;
-use crate::signature::{Unmet, at_home, lifetime_of, open_index, still_unmet};
-use crate::witnesses::promises::read_promises;
-use crate::{Error, Scratch};
-use base::checked::to_u32;
-use base::{Diagnostics, ItemId, Span};
-use body::{Function, Ranged};
-use known::Listing;
-use limits::CHOICES_TO_TRY_FOR_ONE_WALK;
-use types::{
-    Head, Item, ItemKind, Items, Lifetime, Table, Tested, Ty, View, keeps_promise, lifetime_count,
-    real_count,
-};
+use crate::regions::{Region, Regions, Relations};
+use crate::signature::lifetime_of;
+use crate::tables::Tables;
+use crate::{LoanKind, Subject};
+use base::{Id, IdVec, SmallVec};
+use body::{Point, Variable};
+pub use solved::Solved;
 
-/// The open lifetimes are numbered by their place in the type, and the choices by their origin.
-#[derive(Drop)]
-struct Limits {
-    /// One for each of the first rows of origins.
-    choice_count: u32,
-    ruled_out: Vec<(u32, u32)>,
-    /// Each type that has a `+ 'a`, with that choice.
-    promised: Vec<(ItemId, u32)>,
-    /// Of two open lifetimes, the first outlives the second.
-    flows: Vec<(u32, u32)>,
-    /// The same, of two choices.
-    known: Vec<(u32, u32)>,
-    /// Pairs of choices that some body would refuse. One choice alone is there twice.
-    refused: Vec<(Choice, Choice)>,
-    /// Whether the bodies and the promises have no error but for those.
-    is_checked: bool,
-    /// How many more choices may be tried for that.
-    tries_left: u32,
+/// A lifetime that the function begins and ends. Each loan has one, and they count from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LocalLifetime(u32);
+
+impl LocalLifetime {
+    pub fn index(self) -> u32
+        ensures { result ≡ self.field-0 }
+    {
+        self.0
+    }
 }
 
-/// An open lifetime, and a choice for it.
-type Choice = (u32, u32);
-
-#[derive(Drop)]
-pub struct RealTypes {
-    pub items: Vec<Item>,
-    /// Whether [`Scratch::check`] and [`Scratch::check_promises`] would find no error with these items.
-    pub is_checked: bool,
+/// An origin ends with the first of its atoms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Atom {
+    /// It lasts for the call, and the type parameters outlive it. A generic function has it in each origin
+    /// that doesn't reach the caller.
+    Call,
+    /// In a generic function, an origin that outlives one of the caller's lifetimes but equals none has this
+    /// in place of `Call`. It may end with anything that all such lifetimes end with.
+    Reaches(types::Lifetime),
+    Parameter(u32),
+    Local(LocalLifetime),
 }
 
-impl Scratch {
-    /// Gives the first local items anew, which are the types with their fields.
-    #[cold]
-    pub fn choose_lifetimes(
-        &mut self,
-        tested: &mut Tested<'_>,
-        local: &[Item],
-        bodies: &[(ItemId, &Function)],
-        witnesses: &[(ItemId, Ty)],
-    ) -> Result<Vec<Item>, Error>
-        requires { All (λ it. IsInRange it.1.now) bodies.now }
-        ensures own { FailsIf self.new.walk.relations.tables result }
-        ensures items { tested.new.items.now ≡ tested.old.items.now }
-    {
-        let RealTypes { items, .. } = self.choose_and_check(tested, local, bodies, witnesses)?;
-        Ok(items)
+/// A lifetime that a variable's type or a call leaves to be inferred.
+#[derive(Clone, Copy)]
+pub struct Origin {
+    id: OriginId,
+    live: Option<StepSet>,
+    is_covariant: bool,
+    is_used_by_drop: bool,
+}
+
+/// A place in the control flow.
+#[derive(Clone, Copy, Debug)]
+pub struct Moment(u32);
+
+/// An origin has the atom at these steps, or at all of them.
+#[derive(Clone, Copy)]
+struct Hold {
+    atom: Atom,
+    steps: Option<StepSet>,
+}
+
+#[derive(Drop)]
+struct Statement {
+    before: Moment,
+    during: Moment,
+    after: Moment,
+    callee: SmallVec<Origin>,
+    loan: Option<LocalLifetime>,
+}
+
+#[derive(Drop)]
+pub struct Solution {
+    statements: IdVec<Point, Statement>,
+    /// Each variable's origins, and where its value is still to be used.
+    variables: IdVec<Variable, (SmallVec<Origin>, Option<StepSet>)>,
+
+    /// By origin, up to the last that holds anything.
+    holds: Vec<Vec<Hold>>,
+    liveness: Liveness,
+    loan_count: u32,
+    depends_on_path: bool,
+    /// Where the caller has a loan that it gets only on some paths.
+    given: Vec<(LocalLifetime, StepSet)>,
+
+    assumed: Vec<(Subject, types::Lifetime)>,
+    needed: Vec<(u32, types::Lifetime)>,
+    varies_in_code: Option<Point>,
+    is_lenient: bool,
+    /// What the hidden types in the variables' types may borrow, each live with its variable.
+    hidden: Vec<Origin>,
+}
+
+impl Solution {
+    /// Whether a later use or drop of its variable needs it.
+    #[inline]
+    pub fn is_live(&self, origin: Origin, moment: Moment) -> bool {
+        match origin.live {
+            Some(steps) => self.includes(steps, moment),
+            None => false,
+        }
     }
 
-    #[cold]
-    pub fn choose_and_check(
-        &mut self,
-        tested: &mut Tested<'_>,
-        local: &[Item],
-        bodies: &[(ItemId, &Function)],
-        witnesses: &[(ItemId, Ty)],
-    ) -> Result<RealTypes, Error>
-        requires { All (λ it. IsInRange it.1.now) bodies.now }
-        ensures own { FailsIf self.new.walk.relations.tables result }
-        ensures items { tested.new.items.now ≡ tested.old.items.now }
-    {
-        self.forgive();
-        let bodies = known::in_range(bodies).ok_or(Error::IllFormed)?;
-        let chosen = self.choose(tested, local, &bodies, witnesses);
-        self.walk.relations.tables.fault()?;
-        chosen.ok_or(Error::IllFormed)
+    pub fn is_covariant(&self, origin: Origin) -> bool {
+        origin.is_covariant
     }
 
-    /// `None` if what elaboration gave is ill formed.
-    fn choose(
-        &mut self,
-        tested: &mut Tested<'_>,
-        local: &[Item],
-        bodies: &[(ItemId, Ranged<'_>)],
-        witnesses: &[(ItemId, Ty)],
-    ) -> Option<RealTypes>
-        ensures own { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
-        ensures items { tested.new.items.now ≡ tested.old.items.now }
-    {
-        let hidden_count = real_count(local);
-        let open = &local[..hidden_count];
-        let (mut trial, count) = with_lifetimes(open, None)?;
-        trial.extend_from_slice(&local[hidden_count..]);
+    pub fn is_used_by_drop(&self, origin: Origin) -> bool {
+        origin.is_used_by_drop
+    }
 
-        let inherited = lifetime_count(open.first()?) as usize;
-        let mut limits = Limits {
-            choice_count: to_u32(inherited + 1),
-            ruled_out: Vec::new(),
-            promised: promised_choices(tested.items(), open),
-            flows: Vec::new(),
-            known: Vec::new(),
-            refused: Vec::new(),
-            is_checked: false,
-            tries_left: CHOICES_TO_TRY_FOR_ONE_WALK,
+    /// The loans come last, and each kind is in order.
+    #[inline]
+    pub fn push_atoms(&self, origin: Origin, moment: Moment, atoms: &mut Vec<Atom>) {
+        // The list ends with the last origin that holds anything.
+        let Some(holds) = self.holds.get(origin.id.index() as usize) else {
+            return;
         };
-        if count > 0 && inherited > 0 {
-            self.walk.relations.unheld.is_tracked = goes_by_held(tested.items(), open, bodies);
-            let (mut marks, mut listing) = (tested.marks(), Listing::new());
-            let known = Known::of_bodies(
-                tested,
-                &mut marks,
-                &mut listing,
-                &trial,
-                inherited,
-                bodies,
-            )?;
-            limits.is_checked = !self.walk.relations.unheld.is_tracked
-                && is_usual(known, bodies, open, inherited);
-            self.find_limits(known, bodies, count, inherited, &mut limits);
+        for &hold in holds.iter().rev() {
+            if self.is_in_force(hold, moment) {
+                atoms.push(hold.atom);
+            }
+        }
+    }
 
-            let relations = &mut self.walk.relations;
-            relations.open_count = count;
-            for &(owner, witness) in witnesses {
-                if require_promise(relations, tested, &trial, owner, witness).is_some() {
-                    limits.add_promise(relations);
+    /// The loans of each opened `dyn` whose hidden type still has a value to use or drop.
+    pub fn push_hidden_atoms(&self, moment: Moment, atoms: &mut Vec<Atom>) {
+        for &origin in &self.hidden {
+            if self.is_live(origin, moment) {
+                self.push_atoms(origin, moment, atoms);
+            }
+        }
+    }
+
+    pub fn local_lifetime_count(&self) -> u32 {
+        self.loan_count
+    }
+
+    /// Whether some loan had to be followed path by path. If not, an origin has the same atoms at
+    /// every moment.
+    #[inline]
+    pub fn depends_on_path(&self) -> bool {
+        self.depends_on_path
+    }
+
+    pub fn is_given_to_caller(&self, local: LocalLifetime, moment: Moment) -> bool {
+        for (loan, steps) in self.given.as_slice() {
+            if *loan == local && self.includes(*steps, moment) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The bounds that a closure's body assumes, and that its maker shows. The first outlives the second.
+    pub fn assumed_bounds(&self) -> &[(Subject, types::Lifetime)] {
+        self.assumed.as_slice()
+    }
+
+    /// Each lifetime parameter that the body needs to outlive another, with that other.
+    pub fn needed_bounds(&self) -> &[(u32, types::Lifetime)] {
+        self.needed.as_slice()
+    }
+
+    /// A statement that is well typed only if a lifetime varies inside a function's type. No proof can follow
+    /// such a solution.
+    pub fn varies_in_code(&self) -> Option<Point> {
+        self.varies_in_code
+    }
+
+    /// Whether a closure or a returned `impl Trait` outlives a lifetime in its type. A proof can follow only
+    /// some such solutions.
+    pub fn is_lenient(&self) -> bool {
+        self.is_lenient
+    }
+
+    #[inline]
+    fn includes(&self, steps: StepSet, moment: Moment) -> bool {
+        self.liveness.contains(steps, Id::new(moment.0))
+    }
+
+    #[inline]
+    fn is_in_force(&self, hold: Hold, moment: Moment) -> bool {
+        match (hold.atom, hold.steps) {
+            (Atom::Local(local), Some(steps)) => {
+                self.includes(steps, moment) && !self.is_given_to_caller(local, moment)
+            }
+            _ => true,
+        }
+    }
+}
+
+// Building a solution
+
+impl Solution {
+    /// The loans in `by_path` are held only where they have flowed to.
+    pub(crate) fn new(
+        facts: &Facts,
+        relations: &mut Relations,
+        by_path: &[LoanId],
+        assumed: Vec<(Subject, types::Lifetime)>,
+    ) -> Self
+        requires agree { Agree facts.now relations.old.tables }
+        requires traced { relations.old.tables.traces ≡ facts.now.points }
+        ensures { Grows relations.old.tables relations.new.tables }
+    {
+        let mut solution = Solution {
+            statements: IdVec::new(),
+            variables: IdVec::with_capacity(facts.variable_count() as usize),
+            holds: Vec::new(),
+            liveness: Liveness::new(),
+            loan_count: facts.loan_count(),
+            depends_on_path: !by_path.is_empty(),
+            given: Vec::new(),
+            assumed,
+            needed: Vec::new(),
+            varies_in_code: None,
+            is_lenient: relations.unheld.is_tracked,
+            hidden: Vec::new(),
+        };
+
+        solution.add_variables(facts, relations);
+        solution.add_hidden(facts, relations);
+        let mut statements = IdVec::new();
+        for index in 0..relations.tables.trace_count() {
+            statements.push(solution.statement_of(facts, relations, relations.tables.trace(index)));
+        }
+
+        solution.varies_in_code = code::fix_in_code(facts, relations, solution.assumed_bounds());
+        objects::shorten_objects(relations);
+        bound_raw_borrows(facts, relations);
+
+        // An origin's atoms are read last first.
+        let count = facts.loan_count();
+        for later in 0..count {
+            let id = Id::new(count - 1 - later);
+            let (loan, local) = (facts.loan(id), LocalLifetime(id.index()));
+            if solution.add_loan(facts, relations, loan, local, by_path.contains(&id)) {
+                let borrow = Id::new(facts.step(loan.issued).point.index());
+                statements.at_mut(borrow).loan = Some(local);
+            }
+        }
+        solution.add_parameters(relations);
+        solution.statements = statements;
+        solution
+    }
+
+    fn solve(&mut self, facts: &Facts, relations: &Relations, id: OriginId) -> Origin
+        requires agree { Agree facts.now relations.now.tables }
+        requires id { HasOrigin relations.now.tables id }
+    {
+        let Holder::Local {
+            local,
+            is_covariant,
+            is_used_by_drop,
+        } = relations.tables.holder(id)
+        else {
+            return Origin {
+                id,
+                live: None,
+                is_covariant: true,
+                is_used_by_drop: false,
+            };
+        };
+        Origin {
+            id,
+            live: Some(self.liveness.of(facts, local, is_used_by_drop)),
+            is_covariant,
+            is_used_by_drop,
+        }
+    }
+
+    fn list_lifetimes(
+        &mut self,
+        facts: &Facts,
+        relations: &Relations,
+        regions: Regions,
+        list: &mut SmallVec<Origin>,
+    )
+        requires agree { Agree facts.now relations.now.tables }
+        requires regions { regions.end ≤ relations.now.tables.regions }
+    {
+        let mut rest = regions;
+        while let Some(id) = rest.pop_front() {
+            if let Region::Origin(origin) = relations.tables.region(id)
+                && matches!(relations.subject(origin), Subject::Lifetime(_))
+            {
+                list.push(self.solve(facts, relations, origin));
+            }
+        }
+    }
+
+    fn add_hidden(&mut self, facts: &Facts, relations: &Relations)
+        requires { Agree facts.now relations.now.tables }
+    {
+        for &index in &relations.hidden {
+            if index < relations.tables.next_origin().index() {
+                let origin = self.solve(facts, relations, Id::new(index));
+                self.hidden.push(origin);
+            }
+        }
+    }
+
+    fn add_variables(&mut self, facts: &Facts, relations: &Relations)
+        requires { Agree facts.now relations.now.tables }
+    {
+        for index in 0..facts.variable_count() {
+            let (mut list, mut used) = (SmallVec::new(), None);
+            if let Some(id) = facts.local_of(Variable::from_index(index)) {
+                let local = facts.local(id);
+                let (regions, is_parameter) = (
+                    facts.place(local.root).regions,
+                    local.scope.start().index() == 0,
+                );
+                if !is_parameter {
+                    self.list_lifetimes(facts, relations, regions, &mut list);
+                }
+                if !regions.is_empty() {
+                    used = Some(self.liveness.of(facts, id, true));
                 }
             }
-            relations.open_count = 0;
+            self.variables.push((list, used));
         }
-
-        limits.spread();
-        Some(RealTypes {
-            items: with_lifetimes(open, Some(&limits))?.0,
-            is_checked: limits.is_checked && limits.suit_all(open.first()?.id(), count),
-        })
     }
 
-    /// Checks that each witness shows what its impl says, at the lifetimes that the impl has. No method
-    /// need mention those. The first local items are the types with their fields.
-    #[cold]
-    pub fn check_promises(
+    fn statement_of(&mut self, facts: &Facts, relations: &Relations, trace: Trace) -> Statement
+        requires agree { Agree facts.now relations.now.tables }
+        requires callee { IsInstance relations.now.tables trace.callee }
+    {
+        let Trace {
+            before,
+            during,
+            after,
+            callee,
+        } = trace;
+
+        let (mut list, mut arguments) = (SmallVec::new(), callee.arguments);
+        self.list_lifetimes(facts, relations, callee.lifetimes, &mut list);
+        while let Some(argument) = arguments.pop_front() {
+            let regions = relations.argument_regions(argument);
+            self.list_lifetimes(facts, relations, regions, &mut list);
+        }
+        Statement {
+            before: moment_of(before),
+            during: moment_of(during),
+            after: moment_of(after),
+            callee: list,
+            loan: None,
+        }
+    }
+
+    /// Says whether the loan gets a lifetime of its own.
+    fn add_loan(
         &mut self,
-        tested: &mut Tested<'_>,
-        local: &[Item],
-        witnesses: &[(ItemId, Ty)],
-    ) -> Diagnostics<Error>
-        ensures own { ListsIf self.new.walk.relations.tables result }
-        ensures items { tested.new.items.now ≡ tested.old.items.now }
+        facts: &Facts,
+        relations: &mut Relations,
+        loan: Loan,
+        local: LocalLifetime,
+        is_by_path: bool,
+    ) -> bool
+        requires agree { Agree facts.now relations.old.tables }
+        requires loan { IsLoan facts.now loan }
+        ensures { Grows relations.old.tables relations.new.tables }
     {
-        self.forgive();
-        self.walk.relations.unheld.is_tracked = true;
-        let mut errors = Diagnostics::new();
-        if let Err(error) = self.first_broken_promise(tested, local, witnesses) {
-            errors.report(Span::new(0, 0), error);
-        }
-        self.report_fault(&mut errors);
-        errors
-    }
-
-    fn first_broken_promise(
-        &mut self,
-        tested: &mut Tested<'_>,
-        local: &[Item],
-        witnesses: &[(ItemId, Ty)],
-    ) -> Result<(), Error>
-        ensures own { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
-        ensures items { tested.new.items.now ≡ tested.old.items.now }
-    {
-        let relations = &mut self.walk.relations;
-        for &(owner, witness) in witnesses {
-            require_promise(relations, tested, local, owner, witness).ok_or(Error::IllFormed)?;
-            let all_unmet = still_unmet(relations);
-            if relations.tables.has_errors() {
-                return Err(Error::NotGeneralEnough);
-            }
-            if let Some(unmet) = all_unmet.first() {
-                let longer = relations.subject(unmet.longer);
-                return Err(Error::MustOutlive { longer });
-            }
-        }
-        Ok(())
-    }
-
-    fn find_limits(
-        &mut self,
-        known: Known<'_>,
-        bodies: &[(ItemId, Ranged<'_>)],
-        count: u32,
-        inherited: usize,
-        limits: &mut Limits,
-    )
-        requires { AreReady known inherited bodies.now }
-        ensures { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
-    {
-        let mut order = Order::innermost_first(known, bodies, inherited);
-        let mut closures = PassedBounds::new();
-        while let Some((index, closure)) = order.next() {
-            let (id, function) = known.body_at(bodies, inherited, index);
-            let context = Context::new(known, id, function, &closures);
-            self.walk.relations.open_count = if closure.is_some() { 0 } else { count };
-            let mut moved = Diagnostics::new();
-            self.moves.run(&context, &mut moved);
-            self.walk.run(&context, self.moves.may_drop(), false, true);
-
-            let relations = &mut self.walk.relations;
-            let mut bounds = ClosureBounds::new(
-                &context,
-                relations,
-                closure,
-                order.is_method(index),
-                inherited,
-            );
-            self.check_bounds(&context, &mut bounds);
-            limits.is_checked &= moved.is_empty();
-            self.add_limits(&context, limits, index == 0);
-            closures.add(bounds);
-        }
-        self.walk.relations.open_count = 0;
-    }
-
-    fn add_limits(&mut self, context: &Context<'_>, limits: &mut Limits, is_own_body: bool)
-        requires { IsWalk self.old.walk × AreOf (body_of context.now) self.old.walk.facts }
-        ensures { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
-    {
-        limits.add(&mut self.walk.relations, is_own_body);
-        limits.is_checked = limits.is_checked && self.passes_rest(context);
-        self.errors.clear();
-    }
-
-    /// Does what is left of the usual check. What it finds holds at any choice only if no flow waited
-    /// for others, and no loan was followed by path.
-    fn passes_rest(&mut self, context: &Context<'_>) -> bool
-        requires { IsWalk self.old.walk × AreOf (body_of context.now) self.old.walk.facts }
-        ensures { KeepsFault self.old.walk.relations.tables self.new.walk.relations.tables }
-    {
-        let relations = &mut self.walk.relations;
-        if context.chosen.has_openings
-            || !relations.projections.is_empty()
-            || relations.tables.has_errors()
-        {
+        if matches!(loan.kind, LoanKind::Matched | LoanKind::Reserved) {
             return false;
+        } else if is_by_path {
+            self.spread_by_path(facts, relations, loan, local);
+        } else if reaches_caller(relations, loan.origin, None) {
+            return false;
+        } else {
+            self.spread(relations, Atom::Local(local), loan.origin);
         }
-        self.loans.run(
-            context,
-            &self.walk.facts,
-            &mut relations.tables,
-            &relations.unheld,
-            &mut self.errors,
-        );
-        self.errors.is_empty() && self.loans.by_path.is_empty()
+        true
     }
-}
 
-/// Whether the usual check starts as this one does, and the function returns one such type, at its
-/// own lifetimes in order.
-fn is_usual(
-    known: Known<'_>,
-    bodies: &[(ItemId, Ranged<'_>)],
-    open: &[Item],
-    inherited: usize,
-) -> bool {
-    let (Some(&(_, function)), [real]) = (bodies.first(), open) else {
-        return false;
-    };
-    let Some(returned) = find_named(function.table(), function.result(), real.id()) else {
-        return false;
-    };
-    let mut lifetimes = function.table().lifetimes_at(returned).iter().enumerate();
-    function.generics().lifetimes().len() == inherited
-        && lifetimes.all(|(index, it)| *it == Lifetime::Declared(index as u32))
-        && limits_of(known.items(), bodies).is_empty()
-}
-
-/// Whether one of its lifetimes is still to be chosen.
-pub fn is_open(relations: &Relations, bound: Unmet) -> bool {
-    open_index(relations, bound.longer).is_some() || open_index(relations, bound.shorter).is_some()
-}
-
-/// Also counts the open lifetimes. With no limits yet, each gets a stand-in.
-fn with_lifetimes(open: &[Item], limits: Option<&Limits>) -> Option<(Vec<Item>, u32)> {
-    let (mut all, mut count) = (Vec::new(), 0);
-    for item in open {
-        let (filled, next) = filled_from(item, count, limits)?;
-        all.push(filled);
-        count = next;
-    }
-    Some((all, count))
-}
-
-fn filled_from(item: &Item, first: u32, limits: Option<&Limits>) -> Option<(Item, u32)> {
-    let field = item.only_field()?;
-    if !item.table().has(field) {
-        return None;
-    }
-    match limits {
-        Some(found) => item.with_field_lifetimes(field, first, &|it| found.longest(item.id(), it)),
-        None => item.with_field_lifetimes(field, first, &|it| Lifetime::InferredTogether(!it)),
-    }
-}
-
-/// Whether only what a value holds may rule a choice out. That is so if it has to be `'static`, or may
-/// come from another function's `impl Trait + 'a`.
-fn goes_by_held(items: &Items, open: &[Item], bodies: &[(ItemId, Ranged<'_>)]) -> bool {
-    let Some(&(function, _)) = bodies.first() else {
-        return false;
-    };
-    is_any_static(items, open)
-        || bodies
-            .iter()
-            .any(|it| uses_a_promise(items, function, it.1.table()))
-}
-
-fn uses_a_promise(items: &Items, function: ItemId, table: &Table) -> bool {
-    for index in 0..table.len() {
-        if let Head::Named(id) = table.head_at(Ty::from_index(index))
-            && items.promised_by(id).is_some()
-            && items.returner_of(id) != Some(function)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn promised_choices(items: &Items, open: &[Item]) -> Vec<(ItemId, u32)> {
-    let mut all = Vec::new();
-    for item in open {
-        if let Some(Lifetime::Declared(index)) = items.promised_by(item.id()) {
-            all.push((item.id(), index.saturating_add(1)));
-        }
-    }
-    all
-}
-
-fn is_any_static(items: &Items, open: &[Item]) -> bool {
-    for item in open {
-        if items.promised_by(item.id()) == Some(Lifetime::Static) {
-            return true;
-        }
-    }
-    false
-}
-
-/// An impl's header, in a copy of its table that has the real types and its witness too.
-#[derive(Drop)]
-struct Promise<'a> {
-    owner: &'a Item,
-    table: Table,
-    header: Ty,
-    /// The header, with the real types in place.
-    bound: Ty,
-    witness: Ty,
-}
-
-impl<'a> Promise<'a> {
-    /// `None` if what elaboration gave is ill formed.
-    fn new(items: &'a Items, local: &'a [Item], owner: ItemId, witness: Ty) -> Option<Self>
-        ensures {
-            IfSome result λ it.
-              Has it.table it.header
-              × IsPromise (world_of items.now local.now) it.table it.owner.now it.bound it.witness
-        }
+    fn spread(&mut self, relations: &mut Relations, atom: Atom, from: OriginId)
+        requires { HasOrigin relations.old.tables from }
+        ensures { Grows relations.old.tables relations.new.tables }
     {
-        let view = View::new(items, local);
-        let item = view.find(owner)?;
-        let ItemKind::Impl(promised) = item.kind() else {
-            return None;
-        };
-        let (header, mut table) = (promised.implements()?, item.table().clone());
-        if !table.has(header) || !table.has(promised.self_ty()) {
-            return None;
+        relations.tables.start_search(from);
+        while let Some(origin) = relations.tables.next_found() {
+            self.add_hold(origin, atom, None);
+            relations.tables.search_forward();
         }
-        let reals = &local[..real_count(local)];
-        let from = named(reals, table.head_at(promised.self_ty()))?.table();
-        if !from.has(witness) || table.missing_parameter(from).is_some() {
-            return None;
+    }
+
+    /// An origin that equals one of the caller's gets no other parameter, so it is written as that one is.
+    fn add_parameters(&mut self, relations: &mut Relations)
+        ensures { Grows relations.old.tables relations.new.tables }
+    {
+        let escapes = Escapes::new(&mut relations.tables);
+        // The first named origin is `'static`.
+        let mut named = relations.tables.named_origins().end().index();
+        while named > 1 {
+            named -= 1;
+            let (from, parameter) = (Id::new(named), named - 1);
+            relations.tables.start_search(from);
+            while let Some(origin) = relations.tables.next_found() {
+                if !matches!(escapes.of(origin), Escape::Equals(_))
+                    || escapes.of(origin) == escapes.of(from)
+                {
+                    self.add_hold(origin, Atom::Parameter(parameter), None);
+                    relations.tables.search_forward();
+                } else if let Escape::Equals(shorter) = escapes.of(origin) {
+                    self.needed.push((parameter, lifetime_of(shorter)));
+                }
+            }
         }
 
-        let given = table.push_copy_at(from, witness);
-        let bound = push_revealed(&mut table, header, reals)?;
-        if !keeps_promise(view, &table, item, bound, given) {
-            return None;
+        if !relations.tables.own().arguments.is_empty() {
+            for index in 0..relations.tables.next_origin().index() {
+                if escapes.of(Id::new(index)) == Escape::Stays {
+                    self.add_hold(Id::new(index), Atom::Call, None);
+                }
+            }
+            self.add_reached(&mut relations.tables, &escapes);
         }
-        Some(Promise {
-            owner: item,
-            table,
-            header,
-            bound,
-            witness: given,
-        })
+    }
+
+    fn add_reached(&mut self, tables: &mut Tables, escapes: &Escapes)
+        requires { length escapes.now.by_origin ≡ tables.old.origins }
+        ensures { KeepsOrigins tables.old tables.new }
+    {
+        let mut named = tables.named_origins().end().index();
+        while named > 0 {
+            named -= 1;
+            let chosen = Id::new(named);
+            tables.start_search(chosen);
+            while let Some(origin) = tables.next_found() {
+                if matches!(escapes.of(origin), Escape::Outlives(_)) {
+                    self.add_hold(origin, Atom::Reaches(lifetime_of(chosen)), None);
+                }
+                tables.search_backward();
+            }
+        }
+    }
+
+    #[cold]
+    fn spread_by_path(
+        &mut self,
+        facts: &Facts,
+        relations: &Relations,
+        loan: Loan,
+        local: LocalLifetime,
+    )
+        requires agree { Agree facts.now relations.now.tables }
+        requires loan { IsLoan facts.now loan }
+    {
+        let found = holders_by_path(facts, &relations.tables, &mut self.liveness, loan);
+        for index in 0..found.len() {
+            let origin = Id::new(index);
+            match (found.get(origin), relations.tables.holder(origin)) {
+                (Some(steps), Holder::Caller) => self.given.push((local, steps)),
+                (Some(steps), _) => self.add_hold(origin, Atom::Local(local), Some(steps)),
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn add_hold(&mut self, origin: OriginId, atom: Atom, steps: Option<StepSet>) {
+        let index = origin.index() as usize;
+        while self.holds.len() <= index {
+            self.holds.push(Vec::new());
+        }
+        self.holds[index].push(Hold { atom, steps });
     }
 }
 
-fn named<'a>(reals: &'a [Item], head: Head) -> Option<&'a Item> {
-    for real in reals {
-        if head == Head::Named(real.id()) {
-            return Some(real);
+fn moment_of(step: StepId) -> Moment {
+    Moment(step.index())
+}
+
+fn equate_in_code(relations: &mut Relations)
+    ensures { Grows relations.old.tables relations.new.tables }
+{
+    while let Some((from, to, step)) = relations.tables.pop_in_code() {
+        if let (Region::Origin(one), Region::Origin(other)) = (
+            relations.tables.region(from),
+            relations.tables.region(to),
+        ) {
+            relations.tables.add_flow(one, other, step);
+            relations.tables.add_flow(other, one, step);
+        }
+    }
+}
+
+/// Nothing limits a borrow through a raw pointer, so its author would have to prove it for `'static`. It
+/// ends instead with each lifetime parameter that it needn't outlast.
+fn bound_raw_borrows(facts: &Facts, relations: &mut Relations)
+    requires { Agree facts.now relations.old.tables }
+    ensures { Grows relations.old.tables relations.new.tables }
+{
+    let mut steps = facts.steps();
+    while let Some(step) = steps.pop_front() {
+        let Some(reference) = raw_borrow_at(facts, facts.step(step)) else {
+            continue;
+        };
+        let origin = relations.origin_at(reference, 0);
+        for index in 1..relations.tables.named_origins().end().index() {
+            let parameter = Id::new(index);
+            if !reaches_caller(relations, origin, Some(parameter)) {
+                relations.tables.add_flow(parameter, origin, step);
+            }
+        }
+    }
+}
+
+/// The regions of the reference that it makes, which are one more than its place's.
+fn raw_borrow_at(facts: &Facts, step: Step) -> Option<Regions>
+    requires { IsStep facts.now step }
+    ensures { IfSome result (λ it. (it.start < it.end) × (it.end ≤ facts.now.regions)) }
+{
+    let (Control::Define(local), mut accesses) = (step.control, step.accesses) else {
+        return None;
+    };
+    let reference = facts.place(facts.local(local).root).regions;
+
+    while let Some(id) = accesses.pop_front() {
+        let mut place = facts.place(facts.access(id).place);
+        let is_borrowed = place.regions.len() < reference.len();
+        while is_borrowed
+            && place.is_aliased
+            && place.projection != Projection::Deref(types::Access::Shared)
+        {
+            if matches!(place.projection, Projection::RawDeref { .. }) {
+                return Some(reference);
+            }
+            place = facts.place(place.parent);
         }
     }
     None
 }
 
-fn push_revealed(table: &mut Table, ty: Ty, reals: &[Item]) -> Option<Ty>
-    requires { Has table.old ty }
-    ensures grows { TableGrows table.old table.new }
-    ensures has { HasAny table.new result }
+fn reaches_caller(relations: &mut Relations, from: OriginId, except: Option<OriginId>) -> bool
+    requires from { HasOrigin relations.old.tables from }
+    requires except { IfSome except (HasOrigin relations.old.tables) }
+    ensures { Grows relations.old.tables relations.new.tables }
 {
-    let (mut heads, mut fields) = (Vec::new(), Vec::new());
-    for real in reals {
-        let (head, from, field) = (Head::Named(real.id()), real.table(), real.only_field()?);
-        if table.contains_at(ty, head) {
-            if !from.has(field) || table.missing_parameter(from).is_some() {
-                return None;
-            }
-            heads.push(head);
-            fields.push(table.push_copy_at(from, field));
+    relations.tables.start_search(from);
+    while let Some(origin) = relations.tables.next_found() {
+        if matches!(relations.tables.holder(origin), Holder::Caller) && Some(origin) != except {
+            return true;
         }
+        relations.tables.search_forward();
     }
-    Some(table.push_replaced(ty, &heads, &fields))
-}
-
-/// Starts on an impl, and asks that the witness shows its header with the real types in place.
-fn require_promise(
-    relations: &mut Relations,
-    tested: &mut Tested<'_>,
-    local: &[Item],
-    owner: ItemId,
-    witness: Ty,
-) -> Option<()>
-    ensures kept { KeepsFault relations.old.tables relations.new.tables }
-    ensures refused { result ≡ None → relations.new.tables.refused ≡ 1 }
-    ensures items { tested.new.items.now ≡ tested.old.items.now }
-{
-    let Some(promise) = Promise::new(tested.items(), local, owner, witness) else {
-        relations.tables.refuse();
-        return None;
-    };
-    let mut marks = tested.marks();
-    let Some(known) = Known::of_table(tested, &mut marks, local, &promise.table) else {
-        relations.tables.refuse();
-        return None;
-    };
-    let scope = Scope::tested(known, &promise.table, promise.owner.generics());
-    relations.start(&scope);
-    relations.signature_type(&scope, promise.header);
-
-    let (home, own) = at_home(relations, &scope);
-    let within = Instance {
-        reading: relations.stored.new_reading(),
-        ..Instance::new(own.lifetimes, own.arguments)
-    };
-    let (wanted, placeholders) = relations.bound_in(
-        &scope,
-        home,
-        promise.bound,
-        within,
-        Holder::Placeholder,
-    );
-    let shown = relations.evidence_of(&scope, home, promise.witness, within);
-    relations.meet(&scope, shown, wanted, placeholders);
-    read_promises(relations, &scope);
-    Some(())
-}
-
-impl Limits {
-    fn add_promise(&mut self, relations: &mut Relations)
-        ensures { Grows relations.old.tables relations.new.tables }
-    {
-        let is_kept = self.add(relations, false);
-        self.is_checked &= is_kept
-            && relations.projections.is_empty()
-            && !relations.tables.has_errors();
-    }
-
-    /// Says whether each unmet bound is on an open lifetime.
-    fn add(&mut self, relations: &mut Relations, is_own_body: bool) -> bool
-        ensures { Grows relations.old.tables relations.new.tables }
-    {
-        let mut are_open = true;
-        for unmet in still_unmet(relations) {
-            match (
-                open_index(relations, unmet.longer),
-                open_index(relations, unmet.shorter),
-            ) {
-                (Some(longer), Some(shorter)) => {
-                    self.flows.push((longer, shorter));
-                    self.refuse_between(relations, longer, shorter);
-                }
-                (None, Some(shorter)) => {
-                    self.may_try(self.choice_count);
-                    for choice in 0..self.choice_count {
-                        if !relations.is_known(unmet.longer, OriginId::new(choice)) {
-                            self.ruled_out.push((shorter, choice));
-                        }
-                    }
-                }
-                (Some(longer), None) => self.refuse_short(relations, longer, unmet.shorter),
-                (None, None) => are_open = false,
-            }
-        }
-
-        for longer in 0..self.choice_count {
-            for shorter in 0..self.choice_count {
-                if is_own_body
-                    && relations.is_known(OriginId::new(longer), OriginId::new(shorter))
-                {
-                    self.known.push((longer, shorter));
-                }
-            }
-        }
-        are_open
-    }
-
-    /// With too many tries, the usual check is the cheaper way.
-    fn may_try(&mut self, count: u32) -> bool {
-        self.is_checked &= count <= self.tries_left;
-        self.tries_left = self.tries_left.saturating_sub(count);
-        self.is_checked
-    }
-
-    fn refuse_short(&mut self, relations: &Relations, longer: u32, shorter: OriginId) {
-        if !self.may_try(self.choice_count) {
-            return;
-        }
-        for choice in 0..self.choice_count {
-            if !relations.is_known(OriginId::new(choice), shorter) {
-                self.refused.push(((longer, choice), (longer, choice)));
-            }
-        }
-    }
-
-    fn refuse_between(&mut self, relations: &Relations, longer: u32, shorter: u32) {
-        if !self.may_try(self.choice_count.saturating_mul(self.choice_count)) {
-            return;
-        }
-        'longer: for first in 0..self.choice_count {
-            'shorter: for second in 0..self.choice_count {
-                if !relations.is_known(OriginId::new(first), OriginId::new(second)) {
-                    self.refused.push(((longer, first), (shorter, second)));
-                }
-            }
-        }
-    }
-
-    /// Whether the only type's longest choices meet every bound that was found.
-    fn suit_all(&self, ty: ItemId, count: u32) -> bool {
-        let mut chosen = Vec::new();
-        for open in 0..count {
-            let Some(choice) = self.best(ty, open) else {
-                return false;
-            };
-            chosen.push((open, choice));
-        }
-        let mut refused = self.refused.iter();
-        !refused.any(|it| chosen.contains(&it.0) && chosen.contains(&it.1))
-    }
-
-    fn spread(&mut self) {
-        let mut pending = self.ruled_out.clone();
-        while let Some((open, choice)) = pending.pop() {
-            for &(longer, shorter) in &self.flows {
-                if longer == open && !self.ruled_out.contains(&(shorter, choice)) {
-                    self.ruled_out.push((shorter, choice));
-                    pending.push((shorter, choice));
-                }
-            }
-        }
-    }
-
-    /// If no choice is left it is `'static`, and `suit_all` leaves the error to the usual check.
-    fn longest(&self, ty: ItemId, open: u32) -> Lifetime {
-        lifetime_of(OriginId::new(self.best(ty, open).unwrap_or(0)))
-    }
-
-    /// The type's `+ 'a`, unless that is ruled out.
-    fn preferred(&self, ty: ItemId, open: u32) -> Option<u32> {
-        let &(_, choice) = self.promised.iter().find(|it| it.0 == ty)?;
-        (choice < self.choice_count && !self.ruled_out.contains(&(open, choice))).then_some(choice)
-    }
-
-    fn best(&self, ty: ItemId, open: u32) -> Option<u32> {
-        let mut best = self.preferred(ty, open);
-        for choice in 0..self.choice_count {
-            let is_longer = match best {
-                Some(other) => self.known.contains(&(choice, other)),
-                None => true,
-            };
-            if is_longer && !self.ruled_out.contains(&(open, choice)) {
-                best = Some(choice);
-            }
-        }
-        best
-    }
+    false
 }

@@ -1,207 +1,155 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The estimates of roots for 32 bits.
-from Prim.Native.Nat use ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use times
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Trig.Sizes use below_limit
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrowly use
-    looser, narrowed, narrows_alike, nearest_if_clear, number
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Power.Operations use
-    Rounded, added, multiplied
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use of_abs, sized, ◌≤±◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Values use rat_within
-use Rattle.core.crate.proofs.Numbers.Elementary.Tracked.Root as Root
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use sqrt_moves
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Powers use hypot_squared
-use Rattle.core.specs.Numbers.Elementary as It
-from Rattle.core.specs.Numbers.Elementary use Near64
-use Rattle.core.specs.Numbers.Elementary.Functions as Functions
-from Rattle.core.specs.Numbers.Elementary.Models.Narrow use Decides, FindsNearest
-use Rattle.core.specs.Numbers.Elementary.Models.NarrowPower as Model
-use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary32, canonicalize, fin, fits, inf, nan, rounded
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.FloatOps use lt_iff
-from RattleFloats.Proofs.Real use abs_le, rat-add, rat-mul, rat-sub, rat_nonneg, ℝ_algebra
-from RattleFloats.Proofs.Results use Close
-from RattleFloats.Rounds use bit, real
-from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+-- Each row of the table is a power of two times the polynomial's last coefficient.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.ExpTable use root, root_above, root_below
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use About
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Lifted use power
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Scale use powers-mul, powers_mono
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Steps use splits, steps_of
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Turns use Is
+from Rattle.core.crate.proofs.Numbers.Elementary.Rows use all, all_rows, each, each_row
+from Rattle.core.specs.Numbers.Elementary.Functions use exp2
+from Rattle.core.specs.Numbers.Elementary.Models.Exp use word
+from Rattle.core.specs.Numbers.Elementary.Models.NarrowPower use scaled_power
+from Rattle.core.specs.Numbers.Elementary.Models.NarrowPowerTable use powers
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use from_bits
+from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use at_or
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.ErrorFree use canonicalize_finite
+from RattleFloats.Proofs.Patterns use of_bits_normal
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_nonneg
+from RattleFloats.Rounds use bit
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
 use RattleFloats.Solve.Real as S
 from RattleFloats.Solve.Real use of_≡
 from RattleFloats.Tracking use tests
-from RattleFloats.Value use IsFinite, val
-from RattleSep.Proofs.Ieee.Fits use fits_widens
-from reals.Analysis.Sqrt use sqrt_nonneg
-from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use rat
-from reals.Rational.Dec use T
-from reals.Rational.Rat use abs, nat, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use ℚ_algebra
-from reals.Solver.Order use abs_of_nonneg, square_nonneg
-from std.Bool use Bool, cond, false, true
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+use reals.Field.CompleteField as R
+from reals.Field.CompleteField use rat, ◌≤±◌
+use reals.Rational.Dec as Dec
+from reals.Rational.Dec use T, T-not
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use nat, ℚ, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use leb→≤, nat-add, ≤→leb
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
--- An estimate is near the value that the outcome names, and normal in 32 bits.
-abbrev pub IsEstimate : It.Outcome → Float → Type 1
-IsEstimate outcome y =
-    (v : ℝ) × ((r : Float) → Near64 outcome r → Near64 (It.near v) r)
-    × Good y
-    × (1 // (2 ^ 125) ≤ abs (val y))
-    × Close (7 // (2 ^ 39)) v (val y)
+abbrev pub last : ℚ
+last = 0x1c6b0dbd68d228 // (2 ^ 57)
 
-abbrev pub Estimates : It.Outcome → Option Float → Type 1
-Estimates outcome estimate = (y : Float) → estimate ≡ some y → IsEstimate outcome y
+abbrev digits : (j row : ℕ) → ℕ
+digits j row = N.◌+◌ (2 ^ 52) (N.◌+◌ row (N.◌*◌ j (2 ^ 46)) % 2 ^ 52)
 
-pub decides : (outcome : It.Outcome) (estimate : Option Float) (y wide : Float)
-    → Estimates outcome estimate
-    → Near64 outcome wide
-    → estimate ≡ some y
-    → Decides y wide
-decides outcome estimate y wide estimates meets is clear =
-    let (v, value, Y, normal, close) = estimates y is in
-    narrows_alike v y _ Y normal close (narrowed v wide (value wide meets)) (clear (number y Y))
+abbrev place : (j row : ℕ) → ℕ
+place j row = N.◌-◌ (N.◌/◌ (N.◌+◌ row (N.◌*◌ j (2 ^ 46))) (2 ^ 52)) 1
 
--- ---- `hypot`
+-- The row's float, over the coefficient.
+abbrev ratio : (j row : ℕ) → ℚ
+ratio j row =
+    nat (digits j row) * (2 ^ N.◌-◌ (place j row) 1017) // (2 ^ 57) * (2 ^ 57) // 0x1c6b0dbd68d228
 
-guarded : (P : Float → Type 0) (b : Bool) (y : Float)
-    → (T b → P y)
-    → (z : Float) → cond b (some y) none ≡ some z
-    → P z
-guarded P false y h z is = absurd (grind_qf only is)
-guarded P true y h z is = let same : z ≡ y = grind_qf only is in rw same (h tt)
+abbrev checks : (j row : ℕ) → List Bool
+checks j row =
+    let wanted = nat (2 ^ N.◌+◌ j j) in
+    [ Dec.leb 1017 (place j row), Dec.leb (place j row) 1022, Q.leb (99 // 100) (ratio j row),
+      Q.leb (ratio j row) (nat 2), Q.ltb (Q.◌^◌ (ratio j row - bit 51) 128) wanted,
+      Q.ltb wanted (Q.◌^◌ (ratio j row + bit 51) 128) ]
 
-abbrev IsDiagonal : (x y root : Float) → Type 0
-IsDiagonal x y root =
-    Good root
-    × (1 // (2 ^ 125) ≤ abs (val root))
-    × Close (7 // (2 ^ 39)) (Functions.hypot (real x) (real y)) (val root)
+abbrev passes : (j row : ℕ) → Bool
+passes j row = all (checks j row)
 
-squared : (x : Float)
-    → T (fits binary32 x)
-    → IsFinite x
-    → let q = val x * val x in Rounded (Ops.◌*◌ x x) q q × (𝟘 ≤ q) × (q ≤ nat (2 ^ 256))
-squared x fit X =
-    let size : val x ≤± nat (2 ^ 128) =
-      lin (below_limit x fit X & sized (val x)) (reify atom) unfold follows in tt in
-    let facts = times size size & square_nonneg ℚ_algebra (val x) in
-    let good : Good x = (X, fits_widens x fit) in
-    (multiplied x x good good _ (lin facts (reify atom) unfold follows in tt),
-      square_nonneg ℚ_algebra (val x), lin facts (reify atom) unfold follows in tt)
+all_pass : T (all_rows passes 0 powers)
+unfolding tests
+all_pass = tt
 
-hypot_estimates : (x y : Float)
-    → T (fits binary32 x)
-    → T (fits binary32 y)
-    → IsFinite x
-    → IsFinite y
-    → (root : Float) → Model.diagonal x y ≡ some root
-    → IsDiagonal x y root
-unfolding Model.diagonal
-hypot_estimates x y x_fits y_fits X Y = guarded (IsDiagonal x y) _ _ λ h.
-    let first = squared x x_fits X in
-    let second = squared y y_fits Y in
-    let terms = first.0.1 & first.1 & first.2 & second.0.1 & second.1 & second.2 in
-    let exact = val x * val x + val y * val y in
-    let squares = Ops.◌+◌ (Ops.◌*◌ x x) (Ops.◌*◌ y y) in
-    let (Squares, sum) =
-      added (Ops.◌*◌ x x) (Ops.◌*◌ y y) first.0.0 second.0.0 (nat 2 * exact + bit 900)
-        (lin terms (reify atom) unfold follows in tt) in
-    let low = Ops.lit 0x309217aefe690777 in
-    let end : bit 246 ≤ val low = unfold tests in tt in
-    let range = terms & sum & end & (lt_iff low squares tt Squares.0).0 h in
-    let (G, least, _, root) =
-      Root.root_near squares Squares (lin range (reify atom) unfold follows in tt)
-        (lin range (reify atom) unfold follows in tt) in
-    let r = val (Ops.sqrt squares) in
-    let facts = range & of_abs _ _ root in
-    let close : r * r - exact ≤± 7 // (2 ^ 39) * exact =
-      lin facts (reify atom) unfold follows in tt in
-    let normal : bit 124 < r = λ k.
-      let s : r ≤± bit 124 = lin (k & least) (reify atom) unfold follows in tt in
-      lin (times s s & facts) (reify atom) unfold follows in tt in
-    let H = Functions.hypot (real x) (real y) in
-    let moved =
-      sqrt_moves (rat r) H (rat (7 // (2 ^ 39)))
-        (rat_nonneg r (lin least (reify atom) unfold follows in tt)) (sqrt_nonneg _)
-        (S.lin tt (reify atom) unfold follows in tt) (S.lin tt (reify atom) unfold follows in tt)
-        (S.lin
-          (rat_within _ _ close
-            & of_≡ (hypot_squared (real x) (real y))
-            & of_≡ (rat-sub (r * r) exact)
-            & of_≡ (rat-mul (7 // (2 ^ 39)) exact)
-            & of_≡ (rat-mul r r)
-            & of_≡ (rat-add (val x * val x) (val y * val y))
-            & of_≡ (rat-mul (val x) (val x))
-            & of_≡ (rat-mul (val y) (val y)))
-          (reify atom) unfold follows in tt)
-      & of_≡ (abs_of_nonneg ℝ_algebra H (sqrt_nonneg _)) in
-    (G, lin (normal & sized r) (reify atom) unfold follows in tt,
-      abs_le _ _ (S.lin moved (reify atom) unfold follows in tt)
-        (S.lin moved (reify atom) unfold follows in tt))
+abbrev Row : Float → (e j : ℕ) → Type 0
+Row it e j =
+    (u : ℚ) × Is it (last * (power e * u))
+    × (99 // 100 ≤ u × u ≤ nat 2)
+    × R.◌-◌ (rat u) (root j) ≤± rat (bit 51)
 
--- A finite term changes neither an infinite sum nor a NaN.
-absorbed : (p : Float)
-    → IsFinite p
-    → (s : Bool)
-    → let square = Ops.◌*◌ (inf s) (inf s) in
-      (Ops.◌+◌ p square ≡ inf false)
-      × (Ops.◌+◌ square p ≡ inf false)
-      × (Ops.◌+◌ p F.canonical_nan ≡ F.canonical_nan)
-absorbed (fin _ _ _) _ false = (refl, refl, refl)
-absorbed (fin _ _ _) _ true = (refl, refl, refl)
-absorbed (inf _) h _ = absurd h
-absorbed (nan _ _ _) h _ = absurd h
+row_of : (row steps e j : ℕ)
+    → T (passes j row)
+    → N.◌<◌ j 64 × N.◌≤◌ 1000 e × N.◌≤◌ e 1400
+    → steps % 2 ^ 18 ≡ N.◌+◌ (N.◌*◌ 64 (N.◌+◌ e 2896)) j % 2 ^ 18
+    → Row (from_bits (word (N.◌+◌ row (word (N.◌*◌ steps (2 ^ 46)))))) e (N.◌+◌ j j)
+row_of row steps e j pass range counts =
+    let (t₀, (t₁, (t₂, (t₃, (t₄, (t₅, _)))))) = each (checks j row) pass in
+    let places : N.◌≤◌ 1017 (place j row) × N.◌≤◌ (place j row) 1022 =
+      (Dec.leb→le _ _ t₀, Dec.leb→le _ _ t₁) in
+    let n = digits j row in
+    let k = N.◌-◌ (N.◌+◌ (place j row) e) 1200 in
+    let u = ratio j row in
+    let bits : word (N.◌+◌ row (word (N.◌*◌ steps (2 ^ 46)))) ≡ N.◌+◌ (N.◌*◌ k (2 ^ 52)) n =
+      omega only (range, counts, places) in
+    let (G, value) = of_bits_normal k n omega omega (omega only (range, places)) in
+    let units =
+      powers-mul (N.◌-◌ (place j row) 1017) e k 57 1200 1074 (omega only (range, places)) in
+    let least = leb→≤ (99 // 100) u t₂ in
+    let facts =
+      root_above (N.◌+◌ j j) (u - bit 51) (λ h. T-not _ t₄ (≤→leb _ _ h))
+      & root_below (N.◌+◌ j j) (u + bit 51) (lin least (reify atom) unfold follows in tt)
+          (λ h. T-not _ t₅ (≤→leb _ _ h))
+      & of_≡ (rat-sub u (bit 51))
+      & of_≡ (rat-add u (bit 51)) in
+    subst (λ it. Row it e (N.◌+◌ j j)) (sym (ap from_bits bits ∙ canonicalize_finite _ G.0)) (u,
+        (G, lin (value & multiple (nat n) units) (reify atom) unfold follows in tt),
+        (least, leb→≤ _ _ t₃), S.lin facts (reify atom) unfold follows in tt)
 
-mod _ (root wide : Float) where
-  of_nan : {outcome : It.Outcome} (squares : Float)
-      → squares ≡ F.canonical_nan
-      → Model.root_of squares ≡ some root
-      → Decides root wide × FindsNearest root outcome
-  of_nan squares is found =
-      let never : none ≡ some root = subst (λ it. Model.root_of it ≡ some root) is found in
-      absurd (grind_qf only never)
+pub record Start (it : Float) (k : ℚ) : Type 0 where
+  pub size : ℚ
+  pub is : Is it (last * size)
+  pub range : 99 // 100 * bit 124 ≤ size × size ≤ nat (2 ^ 126)
+  pub near : About (exp2 (rat k)) size (bit 50 * size)
 
-  of_infinity : (squares : Float)
-      → squares ≡ inf false
-      → wide ≡ inf false
-      → Model.root_of squares ≡ some root
-      → Decides root wide × FindsNearest root (It.exactly (inf false))
-  of_infinity squares is meets found =
-      let same : some (inf false) ≡ some root =
-        subst (λ it. Model.root_of it ≡ some root) is found in
-      let equal : root ≡ wide = grind_qf only (same, meets) in
-      (λ _. ap (rounded binary32) equal, λ _. ap (rounded binary32) (equal ∙ meets))
-
-pub hypot_decides : (x y root wide : Float)
-    → T (fits binary32 x)
-    → T (fits binary32 y)
-    → Near64 (It.hypot x y) wide
-    → Model.diagonal (canonicalize x) (canonicalize y) ≡ some root
-    → Decides root wide × FindsNearest root (It.hypot x y)
-unfolding Model.diagonal
-hypot_decides (fin s m e) (fin t n d) root wide X Y meets = λ found.
-    let v = Functions.hypot (real (fin s m e)) (real (fin t n d)) in
-    let (G, normal, close) = hypot_estimates (fin s m e) (fin t n d) X Y tt tt root found in
-    (λ clear. narrows_alike v root _ G normal close (narrowed v wide meets) (clear (number root G)),
-      λ clear. nearest_if_clear v root G normal (looser _ _ close) (clear (number root G)))
-hypot_decides (fin s m e) (inf t) root wide X _ meets =
-    of_infinity root wide _ (absorbed _ (squared (fin s m e) X tt).0.0.0 t).0 meets
-hypot_decides (inf s) (fin t n d) root wide _ Y meets =
-    of_infinity root wide _ (absorbed _ (squared (fin t n d) Y tt).0.0.0 s).1 meets
-hypot_decides (inf false) (inf false) root wide _ _ meets =
-    of_infinity root wide (inf false) refl meets
-hypot_decides (inf false) (inf true) root wide _ _ meets =
-    of_infinity root wide (inf false) refl meets
-hypot_decides (inf true) (inf false) root wide _ _ meets =
-    of_infinity root wide (inf false) refl meets
-hypot_decides (inf true) (inf true) root wide _ _ meets =
-    of_infinity root wide (inf false) refl meets
-hypot_decides (fin s m e) (nan _ _ _) root wide X _ _ =
-    of_nan root wide {outcome = It.a_nan} _ (absorbed _ (squared (fin s m e) X tt).0.0.0 false).2
-hypot_decides (inf _) (nan _ _ _) root wide _ _ _ =
-    of_nan root wide {outcome = It.exactly (inf false)} F.canonical_nan refl
-hypot_decides (nan s q p) y root wide _ _ _ =
-    of_nan root wide {outcome = It.hypot (nan s q p) y} F.canonical_nan refl
+pub start_is : (steps count : ℕ)
+    → N.◌≤◌ 145664 count × N.◌≤◌ count 161537
+    → N.◌+◌ steps 153600 % 2 ^ 18 ≡ count
+    → Start (scaled_power steps) (steps_of count * 1 // 64)
+unfolding scaled_power
+start_is steps count range counts =
+    let j = steps % 64 in
+    let twice = N.◌-◌ (N.◌+◌ count count) 153600 in
+    let e = N.◌/◌ twice 128 in
+    let row = at_or powers j 0 in
+    let (u, is, sizes, near) =
+      row_of row steps e j
+        (subst (λ i. T (passes i row)) {x = N.◌+◌ 0 j} omega
+          (each_row passes 0 powers 0 j all_pass omega))
+        (omega only range) (omega only (range, counts)) in
+    let same : steps_of count * 1 // 64 ≡ steps_of twice * 1 // 128 =
+      lin
+        (ap nat {x = N.◌+◌ twice 153600} {y = N.◌+◌ count count} (omega only range)
+          & nat-add twice 153600
+          & nat-add count count)
+        (reify atom) unfold follows in tt in
+    let value : exp2 (rat (steps_of count * 1 // 64)) ≡ R.◌*◌ (rat (power e)) (root (N.◌+◌ j j)) =
+      ap (λ q. exp2 (rat q)) same
+      ∙ splits twice
+      ∙ ap (λ i. R.◌*◌ (rat (power e)) (root i)) {x = twice % 128} {y = N.◌+◌ j j}
+          (omega only (range, counts)) in
+    let scale =
+      powers_mono 1076 e (2 ^ 1200) (omega only range)
+      & powers_mono e 1325 (2 ^ 1200) (omega only range) in
+    let positive = rat_nonneg (power e) (lin scale (reify atom) unfold follows in tt) in
+    record {
+      size = power e * u;
+      is = is;
+      range = lin (scale & sizes & scale ✕ sizes) (reify atom) unfold follows in tt;
+      near = record {
+        is =
+            S.lin
+              (of_≡ value
+                & positive ✕ near.0
+                & positive ✕ near.1
+                & positive ✕ rat_mono _ _ sizes.0
+                & positive
+                & of_≡ (rat-mul (power e) u)
+                & of_≡ (rat-mul (bit 50) (power e * u)))
+              (reify atom) unfold follows in tt;
+      };
+    }

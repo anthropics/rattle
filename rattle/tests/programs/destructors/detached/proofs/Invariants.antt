@@ -1,16 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the thread local owns.
 from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
-from Rattle.detached.crate.given use watch-given
-use Rattle.detached.types as types
-from Rattle.os.specs.Lemmas.Local use a_local
-from RattleDescriptions.ThreadLocal use ThreadLocalItem
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Access
+mod Guarantee
+use Rattle.detached.crate.needs as needs
+pub from Rattle.detached.crate.proofs.Access use replace_baton-by_hand
+from std.Logic use inl, inr
 
-abbrev pub BATON {𝓁} : ThreadLocalItem {𝓁}
-BATON = a_local (types.Baton-name) (types.BATON-stage {𝓁})
+pub impl-Drop-for-Baton-drop {𝓁} : needs.impl-Drop-for-Baton-drop-needs {𝓁}
+impl-Drop-for-Baton-drop = record {
+  spawn_detached-ends = λ _ _. tt;
+  spawn_detached-allowed = λ _ never. never.1;
+}
 
-abbrev pub watch {𝓁} : watch-given {𝓁, _}
-watch = record { loop-tries = λ _. Unit {0}; loop-tries-measure = λ now. now.tries }
+pub watch {𝓁} : needs.watch-needs {𝓁}
+watch = record {
+  join-ends = λ _ has_levels. (omega only has_levels, tt, tt);
+  join-allowed = λ _. elim [ inl cause ↦ cause.1 | inr cause ↦ cause ];
+  loop-tries-init = λ _. tt;
+  loop-tries-preserved = λ _. tt;
+  overflow_sub-tries = λ known. omega only known.loop-tries-test.is;
+  loop-tries-smaller = λ known. omega only (known.loop-tries-test.is, known.tries.is);
+}
+
+pub main {𝓁} : needs.main-needs {𝓁}
+main = record {
+  watch-ends = λ known _. omega only known.lock_limit;
+  watch-allowed = λ _ never. never;
+}

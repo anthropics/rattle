@@ -1,8 +1,9 @@
 -- expect: reject [ConstructorArity] a
--- message: is written too late
+-- message: which is no recursive field: its type does not end in the type that is matched on
+-- code: match-hypothesis-of-no-recursive-field a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Implicit fields are matched by name in the type's order: refused at the pattern, as under one motive.
+-- `(n → h)` at a field of an outside type, which has no hypothesis: refused at the pattern (matches §12.4).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -30,12 +31,13 @@ abbrev n10 : ℕ
 n10 = (n2 + n3) + (n2 + n3)
 
 mutual
-  data Even : ℕ → Type 0 where
-    ez : Even zero
-    es : {n : ℕ} {m : ℕ} → Id ℕ n m → Odd n → Even (suc m)
+  data Tree : Type 0 where
+    leaf : ℕ → Tree
+    node : Forest → Tree
 
-  data Odd : ℕ → Type 0 where
-    os : {n : ℕ} → Even n → Odd (suc n)
+  data Forest : Type 0 where
+    nil : Forest
+    cons : Tree → Forest → Forest
 
-a : (k : ℕ) → Even k → ℕ
-a k e = elim e as (λ _ _. ℕ) (λ _ _. ℕ) [ ez ↦ zero | es {m = y} {n = x} p (o → h) ↦ h | os (d → h) ↦ h ]
+a : Tree → ℕ
+a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf (n → h) ↦ n | node (f → h) ↦ h | nil ↦ zero | cons (u → h) (f → k) ↦ k ]

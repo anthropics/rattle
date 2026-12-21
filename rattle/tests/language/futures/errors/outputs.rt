@@ -1,15 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a lifetime may not live long enough
+ --> outputs.rt:9:14
+  |
+9 |     let Task(future) = task;
+  |              ^^^^^^
 
-use core::future::Future;
+error: a lifetime may not live long enough
+  --> outputs.rt:14:5
+   |
+14 |     task
+   |     ^^^^
 
-struct Task<'f, T>(&'f pin mut (dyn Future<Output = T> + Drop));
-
-fn longer<'f, 'a>(task: Task<'f, &'a u8>) -> Task<'f, &'static u8> {
-    let Task(future) = task;
-    Task(future)
-}
-
-fn as_a_whole<'f, 'a>(task: Task<'f, &'a u8>) -> Task<'f, &'static u8> {
-    task
-}
+found 2 errors

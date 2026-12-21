@@ -1,174 +1,106 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A float's digits up to a given place. A tie goes to the even digit.
+//! How many digits of some place a number of quarter steps is worth.
 
-use super::scaled::scaled;
-use super::{ONES, place_of};
-use crate::marker::Model;
+use super::ONES;
+use crate::cmp::Ordering;
 use crate::num::ten_to;
 use crate::str::parse_float::natural::Natural;
+use crate::str::parse_float::powers::power_of_ten;
 
-/// No float has more digits than this, from its first to its last.
-pub const MOST_DIGITS: usize = 767;
+/// At this `twos` a quarter is 1.
+const WHOLE: u64 = 1076;
 
-/// A finite float without its sign. A contract sees how many times `2^-1074` it is.
-#[derive(Clone, Copy)]
-pub struct Magnitude {
-    significand: u64,
-    twos: u64,
-    ghost fits: { (significand < 2 ^ 53) × (twos < 2047) },
-}
-
-impl Model for Magnitude {
-    ghost Value = { ℕ };
-
-    ghost Magnitude = { λ significand twos. significand * 2 ^ twos };
-}
-
-impl Magnitude {
-    #[inline]
-    pub fn of(value: f64) -> Magnitude
-        ensures { result ≡ specs.float_places.magnitude_of (specs.f64.to_bits value) }
-    {
-        let bits = value.to_bits();
-        let (field, fraction) = (
-            bits % 0x8000_0000_0000_0000 / 0x10_0000_0000_0000,
-            bits % 0x10_0000_0000_0000,
-        );
-        if field == 0 {
-            return Magnitude {
-                significand: fraction,
-                twos: 0,
-            };
-        }
-        Magnitude {
-            significand: 0x10_0000_0000_0000 + fraction,
-            twos: field - 1,
-        }
-    }
-
-    pub fn first_place(self) -> usize
-        ensures { specs.float_places.IsFirstPlace self result }
-    {
-        if self.significand == 0 {
-            return ONES;
-        }
-        let place = place_of(self.twos);
-        let (whole, _) = scaled(4 * self.significand, self.twos, place);
-        place - whole.ilog10() as usize
-    }
-
-    /// That place, or an earlier one after which it has only zeros.
-    #[inline]
-    pub fn needed_place(self, place: usize) -> usize
-        ensures value { (result ≤ place) × (result < place → specs.float_places.EndsBy self result) }
-        ensures room { specs.float_places.HasRoom self result }
-        ensures bound { result ≤ 1383 }
-    {
-        // Each halving adds one digit.
-        let last = if self.significand == 0 {
-            ONES
-        } else {
-            ONES + 1074usize.saturating_sub(self.twos as usize)
-        };
-        if place <= last { place } else { last }
-    }
-
-    /// Its digits as a number. It may give up on more than 18, or on fewer for a subnormal float.
-    pub fn rounded_word(self, place: usize) -> Option<u64>
-        ensures { (digits : ℕ) → result ≡ Some digits → digits ≡ specs.float_places.rounded_at self place }
-    {
-        if self.significand == 0 {
-            return Some(0);
-        }
-        let known = finest_place(self.twos);
-        if place > known {
-            return None;
-        }
-        let (halves, is_exact) = scaled(8 * self.significand, self.twos, known);
-        if known - place > 19 {
-            return Some(0);
-        }
-        let unit = ten_to((known - place) as u32);
-        let kept = halves / unit;
-        Some(halved(kept, is_exact & (kept * unit == halves)))
-    }
-
-    /// Writes its digits at the end of the buffer, and returns where they start.
-    pub fn spell_rounded(self, place: usize, buffer: &mut [u8; MOST_DIGITS]) -> usize
-        requires { specs.float_places.HasRoom self place }
-        ensures fits { result < 767 }
-        ensures spells { drop result buffer.new ≡ specs.decimal.of_natural (specs.float_places.rounded_at self place) }
-    {
-        // Whole limbs hold what is less than a half.
-        let limbs = (1073 + 63u64).saturating_sub(self.twos) / 64;
-        let mut number = Natural::of_word(
-            self.significand,
-            place.saturating_sub(ONES) as u64,
-            self.twos + 64 * limbs - 1073,
-        );
-        let is_exact = number.drop_limbs(limbs as usize)
-            & number.drop_digits(ONES.saturating_sub(place) as u64);
-        spell_halved(&mut number, is_exact, buffer)
-    }
-}
-
-/// The last place at which any significand's halves fit a word.
+/// The whole part of `quarters * 2^(twos - 1076) * 10^(place - 309)`, and whether that is all of it.
 #[inline]
-fn finest_place(twos: u64) -> usize
-    requires { twos < 2047 }
-    ensures { specs.float_steps.IsNearPlace twos result }
+pub(super) fn scaled(quarters: u64, twos: u64, place: usize) -> (u64, bool)
+    requires { (0 < quarters) × (quarters < 2 ^ 56) × specs.float_steps.IsNearPlace twos place }
+    ensures value { specs.float_steps.IsScaled quarters twos place result.0 result.1 }
+    ensures fits { result.0 < 2 ^ 64 - 1 }
 {
-    // The table of powers ends at place 634.
-    let place = place_of(twos);
-    if place < 633 { place + 2 } else { place + 1 }
+    if place >= ONES && place - ONES <= 27 && twos + (place - ONES) as u64 <= WHOLE {
+        return by_fives(quarters, twos, place - ONES);
+    }
+    if place <= ONES && ONES - place <= 19 && twos >= WHOLE && twos - WHOLE <= 8 {
+        return by_division(quarters, twos - WHOLE, (ONES - place) as u64);
+    }
+    by_table(quarters, twos, place)
 }
 
-/// The whole number nearest to this many halves, or to a bit more if they aren't exact.
+/// A ten is a five and a two, so this is exact in 128 bits.
 #[inline]
-fn halved(halves: u64, is_exact: bool) -> u64
-    ensures { result ≡ specs.float_places.halved halves is_exact }
+fn by_fives(quarters: u64, twos: u64, places: usize) -> (u64, bool)
+    requires {
+        (quarters < 2 ^ 56) × (places ≤ 27) × (twos + places ≤ 1076)
+            × specs.float_steps.IsNearPlace twos (309 + places)
+    }
+    ensures { specs.float_steps.IsScaled quarters twos (309 + places) result.0 result.1 }
 {
-    let is_even_tie = is_exact & (halves % 4 == 1);
-    if is_even_tie {
-        halves / 2
-    } else {
-        halves - halves / 2
+    let product = quarters as u128 * FIVES[places] as u128;
+    let down = WHOLE - twos - places as u64;
+    let whole = product >> down;
+    (whole as u64, whole << down == product)
+}
+
+#[inline]
+fn by_division(quarters: u64, up: u64, zeros: u64) -> (u64, bool)
+    requires { (quarters < 2 ^ 56) × (up ≤ 8) × (zeros ≤ 19) }
+    ensures { specs.float_steps.IsScaled quarters (1076 + up) (309 - zeros) result.0 result.1 }
+{
+    let (number, unit) = (quarters << up, ten_to(zeros as u32));
+    (number / unit, number % unit == 0)
+}
+
+/// The product with the power's first 128 bits is less than 2 of its last bit too low.
+#[inline]
+fn by_table(quarters: u64, twos: u64, place: usize) -> (u64, bool)
+    requires { (0 < quarters) × (quarters < 2 ^ 56) × specs.float_steps.IsNearPlace twos place }
+    ensures { specs.float_steps.IsScaled quarters twos place result.0 result.1 }
+{
+    let power = place as u64 + 33;
+    let row = power_of_ten(power);
+    let product = (row >> 64) * quarters as u128
+        + (((row & 0xffff_ffff_ffff_ffff) * quarters as u128) >> 64);
+
+    let down = 2278 - twos - ((power * 217_706 + 58_980) / 65_536 + 2);
+    let whole = product >> down;
+    let fraction = product - (whole << down);
+    if fraction == 0 {
+        return by_comparison(quarters, twos, place, whole as u64);
+    }
+    if fraction + 2 > 1 << down {
+        return by_comparison(quarters, twos, place, whole as u64 + 1);
+    }
+    (whole as u64, false)
+}
+
+/// The number is less than 1 from `near`.
+#[inline(never)]
+fn by_comparison(quarters: u64, twos: u64, place: usize, near: u64) -> (u64, bool)
+    requires {
+        let value = quarters * specs.float_digits.scale twos place in
+        (0 < quarters) × (twos < 2047) × (place ≤ 634)
+            × (near * specs.float_digits.unit < value + specs.float_digits.unit)
+            × (value < near * specs.float_digits.unit + specs.float_digits.unit)
+    }
+    ensures { specs.float_steps.IsScaled quarters twos place result.0 result.1 }
+{
+    // Neither side needs the tens that both have.
+    let common = if place < ONES { place } else { ONES };
+    let number = Natural::of_word(quarters, (place - common) as u64, twos);
+    let whole = Natural::of_word(near, (ONES - common) as u64, WHOLE);
+    match number.compare(&whole) {
+        Ordering::Less => (near - 1, false),
+        Ordering::Equal => (near, true),
+        Ordering::Greater => (near, false),
     }
 }
 
-fn spell_halved(halves: &mut Natural, is_exact: bool, buffer: &mut [u8; MOST_DIGITS]) -> usize
-    requires { specs.float_places.halved halves.old.value is_exact < 10 ^ 767 }
-    ensures fits { result < 767 }
-    ensures spells {
-        drop result buffer.new ≡ specs.decimal.of_natural (specs.float_places.halved halves.old.value is_exact)
-    }
-{
-    // Only the last two bits decide how it rounds.
-    let last = halves.divide(4);
-    halves.multiply_add(2, halved(last, is_exact));
-    spell(halves, buffer)
-}
-
-fn spell(number: &mut Natural, buffer: &mut [u8; MOST_DIGITS]) -> usize
-    requires { number.old.value < 10 ^ 767 }
-    ensures fits { result < 767 }
-    ensures spells { drop result buffer.new ≡ specs.decimal.of_natural number.old.value }
-{
-    // Of the digits that are still to be written, `group` has the last `count`.
-    let (mut end, mut group, mut count) = (MOST_DIGITS, 0u64, 0u64);
-    loop {
-        if count == 0 {
-            group = number.divide(10_000_000_000_000_000_000);
-            count = 19;
-        }
-        buffer[end - 1] = b'0' + (group % 10) as u8;
-        if group < 10 && number.is_zero() {
-            return end - 1;
-        }
-        group /= 10;
-        count -= 1;
-        end -= 1;
-    }
-}
+const FIVES: &[u64; 28] = &[
+    1, 5, 25, 125, 625, 3_125, 15_625, 78_125, 390_625, 1_953_125, 9_765_625, 48_828_125,
+    244_140_625, 1_220_703_125, 6_103_515_625, 30_517_578_125, 152_587_890_625, 762_939_453_125,
+    3_814_697_265_625, 19_073_486_328_125, 95_367_431_640_625, 476_837_158_203_125,
+    2_384_185_791_015_625, 11_920_928_955_078_125, 59_604_644_775_390_625, 298_023_223_876_953_125,
+    1_490_116_119_384_765_625, 7_450_580_596_923_828_125,
+];

@@ -1,529 +1,421 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the constants that a fold holds stand for the values in locals and on the stack.
+-- The MIR of a statement with no body inside it does what the fold's step says.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.specs.Checking use has_address
-from Rattle.body.specs.Erasure use LangItems
-from Rattle.body.specs.Lowering use count_local, local_of, mir_ty, plain
-from Rattle.body.specs.Syntax use Function, Place, Variable, home_of, type_of, variable
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.body.specs.Checking use is_local, is_rvalue, is_statement
+from Rattle.body.specs.Lowering use
+    call_drop, function_ref, known, locate, lower_statement, method_ref, mir_ty, plain, single,
+    store, term, ◌+++◌
+from Rattle.body.specs.Moves use empties, fills
+from Rattle.body.specs.Syntax use
+    Callee, Operand, Place, Rvalue, Statement, Variable, assign, call, construct, copy, drop,
+    function, method, move, note, operand, repeat, root_of, scope, take, to_slice, type_of,
+    variable, write
 use Rattle.body.specs.Types
-from Rattle.lower.specs.Internal.Statics.Folds use HasLength, Held, IsNumber, held_by
-from Rattle.lower.specs.Lemmas.Folding.Blocks use
-    AreLoaded, Changes, IsWritten, Kept, Stores, kept_by_change, kept_by_new, nothing_to_clean,
-    still_stores, stores_before
-from Rattle.lower.specs.Lemmas.Folding.Ending use Watch
-from Rattle.lower.specs.Statics use Constructors
-from RattleDenotation.Context use Context, concrete
-from RattleDenotation.Expressions use Locals, pointer_to, scalar_value, update
-from RattleDenotation.Program use Program
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Options use repeat, traverse
-from RattleLanguage.Proofs.Options use bind_found
+from Rattle.body.specs.Types use impl, term_at
+from Rattle.lower.specs.Internal.Statics.Folds use
+    Assigns, Evaluates, Held, Steps, Takes, after_use, held_by, value_of
+from Rattle.lower.specs.Lemmas.Folding.Blocks use after_store, stores_written
+from Rattle.lower.specs.Lemmas.Folding.Ending use done_first, same_done
+from Rattle.lower.specs.Lemmas.Folding.Expressions use ReadAll, an_operand, is_pointer
+from Rattle.lower.specs.Lemmas.Folding.Flags use IsFull, root_of_part, skips
+from Rattle.lower.specs.Lemmas.Folding.States use
+    Agrees, Encodes, IsLocal, IsSlot, Stage, at, context, held_after_set, typed_is_declared,
+    variable_count, watch, with_local, with_nothing_stored, with_stored
+from Rattle.lower.specs.Lemmas.Folding.Trees use
+    Gives, acting, acts_on, acts_with_layout, after_found, at_once, by_action, calling, choosing,
+    finishes, if_found, in_turn, runs_both, runs_nothing, runs_one, unless_too_deep
+from Rattle.lower.specs.Lemmas.Folding.Values use
+    Goes, InLocal, ReadsLocals, after_operand, by_home, evaluates, lowered, reads_operand, sets,
+    takes_all
+from Rattle.lower.specs.Statics use HasBody, IsConstructor, Joins
+from RattleDenotation.Context use as_pointer, concrete
+from RattleDenotation.Denotation use choose_nans
+from RattleDenotation.Expressions use Locals, holds_of, read, read_callee, read_known
+from RattleLanguage.Options use any, bind, traverse
+from RattleLanguage.Proofs.Options use All, bind_found
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use
-    Constant, Constants, aggregate_constant, function_constant, next_constant, no_constants,
-    repeat_constant, scalar_constant, static_constant, table_constant
-from RattleLanguage.Types use Concrete, Environment, a_const, array_of, lookup
-from RattleLanguage.Value use Pointer, Value, aggregate, bool, ptr, to_function, to_table, to_values
-from RattleLists.Cases use not_none, same_found, same_or_not, same_some
-from RattleLists.Elements use is_below, same_or_set
-from RattleLists.Ends use length_next
-from RattleMachine.Statics use Placement, position_of
-from RattleMemory.Memory use Block, Memory, block_id, pointer_into, stack
+from RattleLanguage.Syntax use Constant, Constants, aggregate_constant
+use RattleLanguage.Value as values
+from RattleLanguage.Value use Value, has_nan
+from RattleLists.Cases use both_true, not_none, same_found, same_or_not, same_some
+from RattleLists.Elements use at_other, at_set, is_below
+from RattleLists.Tests use any_at
+from RattleMemory.Memory use Memory, store_bytes
+from RattleTrees.Node use choose, ω
+from RattleTrees.Tree use node, pure
 from native.Bool use eqb
-from native.List use get_elem?, length, length-append, length-set, set
-from std.Bool use false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from native.List use get_elem?, length, length-set, set
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, fun_ext, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub updated :
-    (locals : Locals) (local : ℕ) (value : Value) → update locals local value local ≡ some value
-updated _ local _ = let same : eqb local local ≡ true = grind_qf in rw same
+abbrev Holds : Held → Variable → Type 0
+Holds held x = (it : Constant) × (held_by held x ≡ some it)
 
-pub not_updated : (locals : Locals) (local other : ℕ) (value : Value)
-    → ¬ (other ≡ local)
-    → update locals local value other ≡ locals other
-not_updated _ local other _ differs =
-    let apart : eqb other local ≡ false = grind_qf only differs in rw apart
+holds_now : (held : Held) (x : Variable) (it : Constant)
+    → x < length held
+    → held_by (set held x (some it)) x ≡ some it
+holds_now held x it inside = rw (at_set held x (some it) inside)
 
-pub held_after_set : (held : Held) (x y : Variable) (new : Option Constant) (it : Constant)
-    → held_by (set held x new) y ≡ some it
-    → ((y ≡ x) × (new ≡ some it)) ⊎ (¬ (y ≡ x) × (held_by held y ≡ some it))
-held_after_set held x y new it is =
-    let (entry, found, same) = bind_found (get_elem? (set held x new) y) _ is in
-    elim (same_or_set held x y new found) [
-      | inl (here, its) ↦ inl (here, its ∙ same)
-      | inr (differs, was) ↦ inr (differs, rw was same)
-    ]
+holds_beside : (held : Held) (x y : Variable) (new : Option Constant)
+    → ¬ (y ≡ x)
+    → Holds held y
+    → Holds (set held x new) y
+holds_beside held x y new differs (it, is) = (it, rw (at_other held x y new differs) is)
 
--- A typed body, and one run of its MIR.
-pub record Stage : Type 1 where
-  pub lang : LangItems
-  pub library : Constructors
-  pub f : Function
-  pub terms : List Mir.Term
-  pub program : Program
-  pub placement : Placement program.declarations.target
-  pub first : Memory
-  pub loaded : AreLoaded program placement program.statics first
-  pub Returns : Value → Type 0
-  pub environment : Environment
-  pub types : List Mir.Ty
-  pub counts_in_words : get_elem? types (count_local lang f plain) ≡ some Mir.usize
-  pub locals_have_types : (x : Variable) (ty : Types.Ty)
-      → type_of f (variable x) ≡ some ty
-      → has_address lang f false (variable x) ≡ false
-      → get_elem? types (local_of lang f plain x) ≡ some (mir_ty lang f plain ty)
-  pub numbers : (index n : ℕ) (it : Concrete)
-      → IsNumber terms index n
-      → lookup environment index ≡ some it
-      → a_const n ≡ it
-  pub lengths : (ty : Mir.Ty) (n : ℕ) (element : Concrete) (count : ℕ)
-      → HasLength terms ty n
-      → concrete (record { declarations = program.declarations; environment = environment }) ty
-        ≡ some (array_of element count)
-      → n ≡ count
+still_holds :
+    (held : Held) (x y : Variable) (it : Constant) → Holds held y → Holds (set held x (some it)) y
+still_holds held x y it holds = elim (same_or_not y x) [
+  | inl same ↦
+      let inside = is_below held y (bind_found (get_elem? held y) _ holds.1).1 in
+      (it, rw same (holds_now held x it (omega only (same, inside))))
+  | inr differs ↦ holds_beside held x y (some it) differs holds
+]
 
 mod _ (s : Stage) where
-  abbrev pub context : Context
-  context = record { declarations = s.program.declarations; environment = s.environment }
+  -- ## What the check of structure gives
 
-  abbrev pub watch : Watch
-  watch = record {
-    program = s.program;
-    Kept = Kept s.first;
-    Returns = s.Returns;
-    no_cleanup = nothing_to_clean s.program s.placement s.first s.loaded;
-  }
+  abbrev IsFree : Variable → Type 0
+  IsFree x = IsLocal s x × (any (λ place. eqb x (root_of place)) s.f.flagged ≡ false)
 
-  abbrev pub at : Variable → Mir.Local
-  at = local_of s.lang s.f plain
+  abbrev MovesNoRoot : Operand → Type 0
+  MovesNoRoot (move x) = any (λ place. eqb x (root_of place)) s.f.flagged ≡ false
+  MovesNoRoot _ = Unit
 
-  abbrev pub variable_count : ℕ
-  variable_count = length s.f.variables
+  mod _ (xs : List Variable) where
+    is_free : (x : Variable) → is_local s.lang s.f false xs x ≡ true → IsFree x
+    is_free _ is = grind_qf only is
 
-  abbrev mutual
-    pub Stands : Constant → Value → Type 0
-    Stands (scalar_constant ty bits) value = scalar_value context ty bits ≡ some value
-    Stands (aggregate_constant ty variant constants) value =
-        (own : Concrete) × (fields : List Value) × (concrete context ty ≡ some own)
-        × AllStand constants fields
-        × (aggregate own variant (to_values fields) ≡ value)
-    Stands (repeat_constant ty count element) value =
-        (own : Concrete) × (each : Value) × (concrete context ty ≡ some own)
-        × Stands element each
-        × (aggregate own 0 (to_values (repeat count each)) ≡ value)
-    Stands (function_constant id indices) value =
-        (arguments : List Concrete) × (choice : ℕ) × (traverse (lookup s.environment) indices
-          ≡ some arguments)
-        × (pointer_to (λ origin. to_function origin (record { id = id; generic_args = arguments }))
-              choice
-            ≡ value)
-    Stands (table_constant index) value =
-        (witness : Concrete) × (choice : ℕ) × (lookup s.environment index ≡ some witness)
-        × (pointer_to (λ origin. to_table origin witness) choice ≡ value)
-    Stands (static_constant id offset) value =
-        (position : ℕ) × (position_of id s.program.statics ≡ some position)
-        × (ptr (pointer_into position (s.placement.of_static id + offset)) ≡ value)
+    pub free_operand : (a : Operand)
+        → is_rvalue s.lang s.f false xs (operand a) ≡ true
+        → InLocal s a × MovesNoRoot a
+    free_operand (copy x) is = ((is_free x is).0, tt)
+    free_operand (move x) is = is_free x is
+    free_operand _ _ = (tt, tt)
 
-    pub AllStand : Constants → List Value → Type 0
-    AllStand no_constants [] = Unit
-    AllStand (next_constant first rest) (value ∷ values) = Stands first value × AllStand rest values
-    AllStand _ _ = ⊥
+    free_operands : (operands : List Operand)
+        → is_rvalue s.lang s.f false xs (construct 0 operands) ≡ true
+        → All (InLocal s) operands × All MovesNoRoot operands
+    free_operands [] _ = (tt, tt)
+    free_operands (first ∷ rest) is =
+        let (head, tail) =
+          both_true (is_rvalue s.lang s.f false xs (operand first))
+            (is_rvalue s.lang s.f false xs (construct 0 rest)) is in
+        let own = free_operand first head in
+        let others = free_operands rest tail in ((own.0, others.0), (own.1, others.1))
 
-  abbrev pub IsLocal : Variable → Type 0
-  IsLocal x = has_address s.lang s.f false (variable x) ≡ false
+    reads_locals :
+        (value : Rvalue) → is_rvalue s.lang s.f false xs value ≡ true → ReadsLocals s value
+    reads_locals (operand a) is = (free_operand a is).0
+    reads_locals (construct _ fields) is = (free_operands fields is).0
+    reads_locals (repeat a _) is = (free_operand a is).0
+    reads_locals (to_slice a _) is = (free_operand a is).0
+    reads_locals _ _ = tt
 
-  pub record IsSlot (x : Variable) (ty : Types.Ty) : Type 0 where
-    pub has_type : type_of s.f (variable x) ≡ some ty
-    pub in_memory : has_address s.lang s.f false (variable x) ≡ true
+  -- ## Which flagged places stay full
 
-  pub local_is_declared : (x : Variable) → IsLocal x → x < variable_count
-  local_is_declared x is = by_entry (get_elem? s.f.variables x) refl
-    where
-      by_entry : (found : Option _) → get_elem? s.f.variables x ≡ found → x < variable_count
-      by_entry (some _) has = is_below s.f.variables x has
-      by_entry none lacks = absurd (cc only (rw lacks at is))
+  mod _ (flag : ℕ) (place : Place) (found : get_elem? s.f.flagged flag ≡ some place) where
+    kept_by_use : (held : Held) (a : Operand)
+        → MovesNoRoot a
+        → Holds held (root_of place)
+        → Holds (after_use held a) (root_of place)
+    kept_by_use held (move x) no_root = holds_beside held x _ none λ same. false≢true (
+        sym no_root ∙ any_at (λ it. eqb x (root_of it)) s.f.flagged flag found (grind_qf only same))
+    kept_by_use _ _ _ = λ holds. holds
 
-  pub typed_is_declared :
-      (x : Variable) (ty : Types.Ty) → type_of s.f (variable x) ≡ some ty → x < variable_count
-  typed_is_declared x _ is =
-      is_below s.f.variables x (bind_found (get_elem? s.f.variables x) _ is).1
+    kept_by_uses : (held : Held) (operands : List Operand) (fields : Constants) (later : Held)
+        → All MovesNoRoot operands
+        → Takes s.lang s.library s.f s.terms held operands fields later
+        → Holds held (root_of place)
+        → Holds later (root_of place)
+    kept_by_uses _ [] _ _ _ takes holds = rw takes.1 holds
+    kept_by_uses held (first ∷ rest) _ later no_roots takes holds =
+        kept_by_uses (after_use held first) rest takes.1 later no_roots.1 takes.3
+          (kept_by_use held first no_roots.0 holds)
 
-  pub record Encodes (it : Constant) (ty : Types.Ty) (memory : Memory) (pointer : Pointer)
-      : Type 0 where
-    pub value : Value
-    pub own : Concrete
-    pub layout : Layout
-    pub nans : ℕ
-    pub bytes : Bytes
-    pub stands : Stands it value
-    pub has_type : concrete context (mir_ty s.lang s.f plain ty) ≡ some own
-    pub has_layout : layout_of s.program.declarations own ≡ some layout
-    pub encodes : layout.encode nans value ≡ some bytes
-    pub stores : Stores memory pointer layout.size bytes
+    kept_by_value :
+        (xs : List Variable) (held : Held) (x : Variable) (ty : Types.Ty) (value : Rvalue)
+        (it : Constant) (later : Held)
+        → is_rvalue s.lang s.f false xs value ≡ true
+        → Evaluates s.lang s.library s.f s.terms held ty value it later
+        → empties (assign x value) place ≡ false
+        → IsFull held place
+        → Holds later (root_of place)
+    kept_by_value xs held _ _ (operand a) _ _ is done _ full =
+        rw done.1 (kept_by_use held a (free_operand xs a is).1 (full.0, full.1))
+    kept_by_value _ held _ _ (take (variable y)) _ _ _ done stays full = rw done.1 (
+        holds_beside held y _ none (λ same. false≢true (sym stays ∙ rw (← same) full.2))
+          (full.0, full.1))
+    kept_by_value xs held _ _ (construct _ fields) _ later is done _ full =
+        kept_by_uses held fields done.0 later (free_operands xs fields is).1 done.1 (full.0, full.1)
+    kept_by_value xs held _ _ (repeat a _) _ _ is done _ full = elim done.2 [
+      | inl empty ↦ rw empty.2 (full.0, full.1)
+      | inr used ↦ rw used.3 (kept_by_use held a (free_operand xs a is).1 (full.0, full.1))
+    ]
+    kept_by_value _ _ _ _ _ _ _ _ done _ full = rw done.1 (full.0, full.1)
 
-  -- What a local that points to its variable holds.
-  pub record Points (held : Held) (memory : Memory) (x : Variable) (ty : Types.Ty) (value : Value)
-      : Type 0 where
-    pub pointer : Pointer
-    pub id : ℕ
-    pub is_pointer : ptr pointer ≡ value
-    pub has_id : block_id pointer ≡ some id
-    pub is_late : length s.first ≤ id
-    pub is_made : id < length memory
-    pub encodes : (it : Constant) → held_by held x ≡ some it → Encodes it ty memory pointer
+    kept_by_assigning :
+        (xs : List Variable) (held : Held) (x : Variable) (value : Rvalue) (later : Held)
+        → is_rvalue s.lang s.f false xs value ≡ true
+        → Assigns s.lang s.library s.f s.terms held x value later
+        → empties (assign x value) place ≡ false
+        → IsFull held place
+        → IsFull later place
+    kept_by_assigning xs held x value _ is step stays full =
+        let holds = still_holds step.between x (root_of place) step.it (
+          kept_by_value xs held x step.ty value step.it step.between is step.evaluates stays
+            full) in
+        (holds.0, rw step.holds holds.1, full.2)
 
-  still_encodes :
-      {it : Constant} {ty : Types.Ty} {memory later : Memory} {pointer : Pointer}
-      (was : Encodes it ty memory pointer)
-      → Stores later pointer was.layout.size was.bytes
-      → Encodes it ty later pointer
-  still_encodes was stores = record {
-    value = was.value;
-    own = was.own;
-    layout = was.layout;
-    nans = was.nans;
-    bytes = was.bytes;
-    stands = was.stands;
-    has_type = was.has_type;
-    has_layout = was.has_layout;
-    encodes = was.encodes;
-    stores = stores;
-  }
+    pub stays_full :
+        (xs : List Variable) (targets : ℕ) (held : Held) (statement : Statement) (later : Held)
+        → is_statement s.lang s.f false xs targets statement ≡ true
+        → Steps s.lang s.library s.f s.terms held statement later
+        → ¬ ((ys : List Variable) × (body : _) × (statement ≡ scope ys body))
+        → empties statement place ≡ false
+        → IsFull held place
+        → IsFull later place
+    stays_full xs _ held (assign x value) later is step _ =
+        kept_by_assigning xs held x value later (both_true _ _ is).1 step
+    stays_full xs _ held (write (variable x) value) later is step _ =
+        λ _. kept_by_assigning xs held x (operand value) later (both_true _ _ is).1 step refl
+    stays_full xs _ held (call x _ operands) later is step _ = λ _.
+        kept_by_assigning xs held x (construct 0 operands) later
+          (both_true _ _ (both_true _ _ is).0).1 step.1 refl
+    stays_full _ _ _ (scope ys body) _ _ _ never = absurd (never (ys, body, refl))
+    stays_full _ _ _ (drop _ _) _ _ step _ = λ _ full. rw step.2 full
+    stays_full _ _ _ (note _) _ _ step _ = λ _ full. rw step full
+    stays_full _ _ _ _ _ _ never _ = absurd never
 
-  still_points :
-      {held now : Held} {memory later : Memory} {x : Variable} {ty : Types.Ty} {value : Value}
-      (was : Points held memory x ty value)
-      → was.id < length later
-      → ((it : Constant) → held_by now x ≡ some it → Encodes it ty later was.pointer)
-      → Points now later x ty value
-  still_points was is_made encodes = record {
-    pointer = was.pointer;
-    id = was.id;
-    is_pointer = was.is_pointer;
-    has_id = was.has_id;
-    is_late = was.is_late;
-    is_made = is_made;
-    encodes = encodes;
-  }
+  pub gets_full : (held : Held) (statement : Statement) (later : Held) (place : Place)
+      → length later ≡ variable_count s
+      → Steps s.lang s.library s.f s.terms held statement later
+      → fills statement place ≡ true
+      → IsFull later place
+  gets_full _ (write (variable x) _) _ place count step within =
+      let same = root_of_part x place within in
+      let inside : x < length step.between = omega only (count, ap length step.holds,
+        length-set step.between x (some step.it), typed_is_declared s x step.ty step.has_type) in
+      (step.it, rw (← same, step.holds) (holds_now step.between x step.it inside),
+        rw (← same) within)
+  gets_full _ (write _ _) _ _ _ never _ = absurd never
+  gets_full _ (Statement.unpack _ _) _ _ _ never _ = absurd never
+  gets_full _ _ _ _ _ _ never = absurd (false≢true never)
 
-  abbrev pub AreApart : Locals → Type 0
-  AreApart locals =
-      (x y : Variable) (a b : Types.Ty) (p q : Pointer) (id : ℕ)
-      → IsSlot x a
-      → IsSlot y b
-      → locals (at x) ≡ some (ptr p)
-      → locals (at y) ≡ some (ptr q)
-      → block_id p ≡ some id
-      → block_id q ≡ some id
-      → x ≡ y
+  -- ## The statements
 
-  abbrev pub AreSet : (Full : Place → Type 0) → Locals → Type 0
-  AreSet Full locals =
-      (flag : ℕ) (place : Place) (value : Value)
-      → get_elem? s.f.flagged flag ≡ some place
-      → locals (at (variable_count + flag)) ≡ some value
-      → (bool false ≡ value) ⊎ Full place
-
-  -- Only the flags of `Full` places may be set.
-  pub record Agrees (Full : Place → Type 0) (held : Held) (locals : Locals) (memory : Memory)
-      : Type 0 where
-    pub kept : Kept s.first memory
-    pub count : length held ≡ variable_count
-    pub in_locals : (x : Variable) (it : Constant) (value : Value)
-        → IsLocal x
-        → held_by held x ≡ some it
-        → locals (at x) ≡ some value
-        → Stands it value
-    pub in_slots : (x : Variable) (ty : Types.Ty) (value : Value)
-        → IsSlot x ty
-        → locals (at x) ≡ some value
-        → Points held memory x ty value
-    pub apart : AreApart locals
-    pub flags : AreSet Full locals
+  abbrev pub IsJoined : Statement → Type 0
+  IsJoined (call x callee _) =
+      IsConstructor s.lang s.library s.f x callee
+      → HasBody s.lang s.library s.f callee
+        × ((found : values.Callee)
+            → read_callee (context s) (λ _. none) (function_ref s.lang s.f plain callee)
+              ≡ some found
+            → Joins s.program found)
+  IsJoined _ = Unit
 
   mod _ {Full : Place → Type 0} {held : Held} {locals : Locals} {memory : Memory}
-      (old : Agrees Full held locals memory) where
-    pub with_flags : {Now : Place → Type 0} (new : Locals)
-        → ((x : Variable) → x < variable_count → new (at x) ≡ locals (at x))
-        → AreSet Now new
-        → Agrees Now held new memory
-    with_flags new same flags = record {
-      kept = old.kept;
-      count = old.count;
-      in_locals = λ x it value is_local holds has.
-          old.in_locals x it value is_local holds
-            (sym (same x (local_is_declared x is_local)) ∙ has);
-      in_slots = λ x ty value slot has.
-          old.in_slots x ty value slot (sym (same x (typed_is_declared x ty slot.has_type)) ∙ has);
-      apart = λ x y a b p q id first second has_p has_q.
-          old.apart x y a b p q id first second
-            (sym (same x (typed_is_declared x a first.has_type)) ∙ has_p)
-            (sym (same y (typed_is_declared y b second.has_type)) ∙ has_q);
-      flags = flags;
-    }
+      (agrees : Agrees s Full held locals memory) where
+    any_nans : (value : Option Value) {Post : ℕ → Memory → Type 0}
+        → ((nans : ℕ) → Post nans memory)
+        → Gives (watch s) (choose_nans value) memory Post
+    any_nans value {Post} post = by_test (holds_of value has_nan)
+      where
+        by_test :
+            (test : Bool) → Gives (watch s) (cond test (node (choose ω pure)) (pure 0)) memory Post
+        by_test true = choosing _ ω pure λ nans. at_once _ nans (post nans)
+        by_test false = at_once _ 0 (post 0)
 
-    pub with_scratch : (local : Mir.Local) (value : Value)
-        → variable_count + length s.f.flagged ≤ local
-        → Agrees Full held (update locals local value) memory
-    with_scratch local value past =
-        with_flags _ (λ x below. not_updated locals local (at x) value (omega only (below, past)))
-          λ flag place its found has.
-            let below = is_below s.f.flagged flag found in
-            old.flags flag place its found
-              (sym (not_updated locals local _ value (omega only (below, past))) ∙ has)
+    stores : (x : Variable) (ty : Types.Ty) (a : Operand) (it : Constant)
+        → IsSlot s x ty
+        → InLocal s a
+        → value_of s.lang s.library s.f s.terms held a ≡ some it
+        → Goes s
+            (single (
+              Mir.store (Mir.deref (Mir.copy (at s x)) (mir_ty s.lang s.f plain ty)) (lowered s a)))
+            locals memory
+            (Agrees s Full (set (after_use held a) x (some it)))
+    stores x ty a it slot in_a_local holds =
+        let after = after_operand s agrees a in
+        let source = read (context s) locals (lowered s a) in
+        runs_one _ _ _ _ (
+          in_turn _ (
+            any_nans source λ nans. in_turn _ (
+              by_action _ (
+                acts_on _ (bind (locals (at s x)) as_pointer) _ λ pointer has.
+                  let (found, is, points) = bind_found (locals (at s x)) as_pointer has in
+                  let has_pointer = is ∙ ap some (sym (is_pointer found pointer points)) in
+                  acts_on _ (concrete (context s) (mir_ty s.lang s.f plain ty)) _ λ own has_type.
+                    acts_with_layout _ (context s) own _ λ layout has_layout.
+                      acts_on _ (bind source (layout.encode nans)) _ λ bytes encoded.
+                        let (value, has_value, encodes) = bind_found source _ encoded in
+                        let stored : (later : Memory) → _ → Encodes s it ty later pointer =
+                          λ _ is_there. record {
+                            value = value;
+                            own = own;
+                            layout = layout;
+                            nans = nans;
+                            bytes = bytes;
+                            stands = reads_operand s agrees a it in_a_local holds value has_value;
+                            has_type = has_type;
+                            has_layout = has_layout;
+                            encodes = encodes;
+                            stores = is_there;
+                          } in
+                        acting _ _ (tt,
+                          λ _ _ later performed.
+                            let (changed, is_stored, last) =
+                              done_first (store_bytes memory pointer layout.size layout.align bytes)
+                                _ performed in
+                            let same : (tt, changed) ≡ (tt, later) = same_done last in
+                            let now : Agrees s Full (set (after_use held a) x (some it)) locals
+                                changed =
+                              elim (after_store memory pointer _ layout.align bytes changed
+                                is_stored) [
+                                  | inl (empty, stays) ↦ rw (← stays) (
+                                      with_nothing_stored s after x ty slot pointer has_pointer it (
+                                        stored memory
+                                          λ _ _ _ _ never. absurd (omega only (empty, never))))
+                                  | inr change ↦
+                                      with_stored s after x ty slot pointer has_pointer it bytes
+                                        change (stored changed (stores_written bytes change))
+                                ] in
+                            let at_last = subst (Agrees s Full _ locals) (λ i. (same i).1) now in
+                            (at_last.kept, λ _ _. at_once _ _ at_last))))))
 
-    pub with_less : (later : Held)
-        → length later ≡ length held
-        → ((x : Variable) (it : Constant) → held_by later x ≡ some it → held_by held x ≡ some it)
-        → Agrees Full later locals memory
-    with_less _ count was = record {
-      kept = old.kept;
-      apart = old.apart;
-      flags = old.flags;
-      count = count ∙ old.count;
-      in_locals = λ x it value is_local holds. old.in_locals x it value is_local (was x it holds);
-      in_slots = λ x ty value slot has.
-          let points = old.in_slots x ty value slot has in
-          still_points points points.is_made λ it holds. points.encodes it (was x it holds);
-    }
+    writes : (x : Variable) (a : Operand) (later : Held) (body : Mir.Body)
+        → InLocal s a
+        → Assigns s.lang s.library s.f s.terms held x (operand a) later
+        → lower_statement s.lang s.f plain (write (variable x) a) ≡ some body
+        → Goes s body locals memory (Agrees s Full later)
+    writes x a later body in_a_local step is =
+        let (found, located, rest) = bind_found (locate s.lang s.f plain (variable x)) _ is in
+        let (holds, between) = step.evaluates in
+        let Post = Agrees s Full (set (after_use held a) x (some step.it)) in
+        rw (step.holds, between)
+          (by_home s x
+            (λ its.
+              bind (store s.lang s.f plain (lowered s a) its.1) (λ it. some (its.0 +++ it))
+                ≡ some body
+              → Goes s body locals memory Post)
+            found located
+            (λ is_local its.
+              subst (λ it. Goes s it locals memory Post) (same_some its)
+                (sets s (after_operand s agrees a) x step.it _ is_local (λ _. refl)
+                  (an_operand s locals memory (lowered s a) step.it
+                    (reads_operand s agrees a step.it in_a_local holds))))
+            (λ ty slot its.
+              subst (λ it. Goes s it locals memory Post) (same_some its)
+                (stores x ty a step.it slot in_a_local holds))
+            rest)
 
-    pub without_value : (x : Variable) → Agrees Full (set held x none) locals memory
-    without_value x = with_less _ (length-set held x none) λ y it holds.
-        elim (held_after_set held x y none it holds) [
-          | inl (_, never) ↦ absurd (not_none never)
-          | inr (_, was) ↦ was
-        ]
+    same_known : (arguments : List Mir.GenericArg)
+        → traverse (read_known (context s) locals) arguments
+          ≡ traverse (read_known (context s) λ _. none) arguments
+    same_known arguments =
+        ap (λ f. traverse f arguments) (fun_ext (elim [ Mir.known _ ↦ refl | _ ↦ refl ]))
 
-    flags_stay : (x : Variable) (value : Value)
-        → x < variable_count
-        → AreSet Full (update locals (at x) value)
-    flags_stay x value below flag place its found has =
-        old.flags flag place its found
-          (sym (not_updated locals (at x) _ value (omega only below)) ∙ has)
+    abbrev NamesNoLocal : Mir.FunctionRef → Type 0
+    NamesNoLocal name =
+        read_callee (context s) locals name ≡ read_callee (context s) (λ _. none) name
 
-    pub with_local : (x : Variable) (it : Constant) (value : Value)
-        → IsLocal x
-        → Stands it value
-        → Agrees Full (set held x (some it)) (update locals (at x) value) memory
-    with_local x it value is_local stands =
-        let other : (y : Variable) (ty : Types.Ty) → IsSlot y ty → ¬ (y ≡ x) =
-          λ y ty slot same. cc only (is_local, slot.in_memory, same) in
-        let stays = λ (y : Variable) (differs : ¬ (y ≡ x)).
-          sym (not_updated locals (at x) (at y) value (omega only differs)) in
-        record {
-          kept = old.kept;
-          count = length-set held x (some it) ∙ old.count;
-          in_locals = λ y its found y_is_local holds has.
-              elim (held_after_set held x y (some it) its holds) [
-                | inl (same, is) ↦
-                    let is_value : value ≡ found =
-                      same_found (updated locals (at x) value) (rw same at has) in
-                    subst (Stands its) is_value (subst (λ c. Stands c value) (same_some is) stands)
-                | inr (differs, was) ↦
-                    old.in_locals y its found y_is_local was (stays y differs ∙ has)
-              ];
-          in_slots = λ y ty found slot has.
-              let points = old.in_slots y ty found slot (stays y (other y ty slot) ∙ has) in
-              still_points points points.is_made λ its holds.
-                elim (held_after_set held x y (some it) its holds) [
-                  | inl (same, _) ↦ absurd (other y ty slot same)
-                  | inr (_, was) ↦ points.encodes its was
-                ];
-          apart = λ y z a b p q id first second has_p has_q.
-              old.apart y z a b p q id first second (stays y (other y a first) ∙ has_p)
-                (stays z (other z b second) ∙ has_q);
-          flags = flags_stay x value (local_is_declared x is_local);
-        }
+    is_direct : (witness trait index : ℕ) (own : List Mir.GenericArg)
+        → NamesNoLocal (method_ref s.lang s.f plain witness trait index own)
+    is_direct witness trait index own = by_term (term_at s.f.table witness)
+      where
+        by_table : Mir.FunctionRef
+        by_table = Mir.method (Mir.known (term s.lang s.f plain witness)) trait index own
 
-    -- One block on the stack changes. `next` says what each variable in memory then has.
-    with_change :
-        {later : Memory} {pointer : Pointer} {size : ℕ} {New : (old new : Block) → Type 0}
-        (change : Changes memory pointer size later New) (now : Held)
-        → length s.first ≤ change.id
-        → length now ≡ length held
-        → ((x : Variable) (it : Constant)
-            → IsLocal x
-            → held_by now x ≡ some it
-            → held_by held x ≡ some it)
-        → ((x : Variable) (ty : Types.Ty) (value : Value)
-            → IsSlot x ty
-            → locals (at x) ≡ some value
-            → (points : Points held memory x ty value) (it : Constant) → held_by now x ≡ some it
-            → Encodes it ty later points.pointer)
-        → Agrees Full now locals later
-    with_change change _ is_late count was next = record {
-      kept = kept_by_change s.first change is_late old.kept;
-      count = count ∙ old.count;
-      in_locals =
-          λ x it value is_local holds. old.in_locals x it value is_local (was x it is_local holds);
-      in_slots = λ x ty value slot has.
-          let points = old.in_slots x ty value slot has in
-          still_points points
-            (omega only
-              (points.is_made, ap length change.is_set, length-set memory change.id change.new))
-            (next x ty value slot has points);
-      apart = old.apart;
-      flags = old.flags;
-    }
+        or_by_table : Option Mir.FunctionRef → Mir.FunctionRef
+        or_by_table direct = elim direct [ some it ↦ it | none ↦ by_table ]
 
-    pub with_freed :
-        {later : Memory} {pointer : Pointer} {size : ℕ}
-        (change : Changes memory pointer size later λ old new. new.contents ≡ old.contents)
-        → length s.first ≤ change.id
-        → Agrees Full held locals later
-    with_freed change is_late =
-        with_change change held is_late refl (λ _ _ _ holds. holds)
-          λ _ _ _ _ _ points it holds.
-            let was = points.encodes it holds in
-            still_encodes was (still_stores change _ _ _ (λ _. change.is_new) was.stores)
+        by_method : (first : List Mir.GenericArg) (found : Option ℕ)
+            → NamesNoLocal (or_by_table (bind found λ it. some (Mir.function it (first ++ own))))
+        by_method first (some _) = rw (same_known (first ++ own))
+        by_method _ none = rw (same_known own)
 
-    mod _ (x : Variable) (ty : Types.Ty) (slot : IsSlot x ty) (pointer : Pointer)
-        (has_pointer : locals (at x) ≡ some (ptr pointer)) (it : Constant) where
-      is_own : (y : Variable) (its : Types.Ty) (value : Value) {later : Memory}
-          → IsSlot y its
-          → locals (at y) ≡ some value
-          → (points : Points held memory y its value) → y ≡ x
-          → Encodes it ty later pointer
-          → Encodes it its later points.pointer
-      is_own y its value {later} other has points same encodes =
-          let same_type : ty ≡ its = same_found slot.has_type (rw same at other.has_type) in
-          let same_value : ptr pointer ≡ value = same_found has_pointer (rw same at has) in
-          let same_pointer : pointer ≡ points.pointer = cc only (same_value, points.is_pointer) in
-          subst (Encodes it its later) same_pointer
-            (subst (λ a. Encodes it a later pointer) same_type encodes)
+        by_term : (found : Option Types.Term)
+            → NamesNoLocal (or_by_table (elim found [
+              | some (impl id arguments) ↦
+                  bind
+                    (s.lang.own_method id index)
+                    λ it. some (Mir.function it (known s.lang s.f plain arguments ++ own))
+              | _ ↦ none
+            ]))
+        by_term (some (impl id arguments)) =
+            by_method (known s.lang s.f plain arguments) (s.lang.own_method id index)
+        by_term _ = by_method [] none
 
-      not_local : (y : Variable) (its : Constant)
-          → IsLocal y
-          → held_by (set held x (some it)) y ≡ some its
-          → held_by held y ≡ some its
-      not_local y its is_local holds = elim (held_after_set held x y (some it) its holds) [
-        | inl (same, _) ↦ absurd (cc only (is_local, slot.in_memory, same))
-        | inr (_, was) ↦ was
-      ]
+    calls : (x : Variable) (name : Mir.FunctionRef) (operands : List Operand) (later : Held)
+        → IsLocal s x
+        → All (InLocal s) operands
+        → Assigns s.lang s.library s.f s.terms held x (construct 0 operands) later
+        → ((found : values.Callee)
+            → read_callee (context s) locals name ≡ some found
+            → Joins s.program found)
+        → Goes s
+            (single (Mir.call (at s x) name (map (lowered s) operands)) +++ Mir.skip)
+            locals memory
+            (Agrees s Full later)
+    calls x name operands later is_local in_locals step joins =
+        let (fields, takes, is) = step.evaluates in
+        let is_typed = s.locals_have_types x step.ty step.has_type is_local in
+        let (read_all, after) =
+          takes_all s held operands fields step.between agrees in_locals takes in
+        runs_one _ _ _ _ (
+          in_turn _ (
+            unless_too_deep _ _ (
+              if_found _ (read_callee (context s) locals name) λ callee found.
+                after_found _ (traverse (read (context s) locals) (map (lowered s) operands))
+                  λ arguments have.
+                    after_found _ (bind (get_elem? s.types (at s x)) (concrete (context s)))
+                      λ result has_result. in_turn _ (
+                        calling _ _ (joins callee found arguments result) (
+                          finishes _ (context s) _ locals (at s x) _ λ _.
+                            rw (step.holds, is)
+                              (with_local s after x _ _ is_local (result, arguments,
+                                rw is_typed at has_result, read_all arguments have, refl)))))))
 
-      pub with_stored :
-          {later : Memory} {size : ℕ} (bytes : Bytes)
-          (change : Changes memory pointer size later (IsWritten memory pointer size bytes))
-          → Encodes it ty later pointer
-          → Agrees Full (set held x (some it)) locals later
-      with_stored {later} _ change encodes =
-          let own = old.in_slots x ty _ slot has_pointer in
-          let same_pointer : own.pointer ≡ pointer = cc only own.is_pointer in
-          let same_id : own.id ≡ change.id =
-            same_found (rw same_pointer at own.has_id) change.is_in.0 in
-          with_change change _ (omega only (own.is_late, same_id)) (length-set held x (some it))
-            not_local
-            λ y its value other has points found holds.
-              elim (held_after_set held x y (some it) found holds) [
-                | inl (same, is) ↦
-                    subst (λ c. Encodes c its later points.pointer) (same_some is)
-                      (is_own y its value other has points same encodes)
-                | inr (differs, was_held) ↦
-                    let was = points.encodes found was_held in
-                    still_encodes was (
-                      still_stores change _ _ _
-                        (λ clash. absurd (differs (
-                            old.apart y x its ty points.pointer pointer change.id other slot
-                              (has ∙ ap some (sym points.is_pointer)) has_pointer clash
-                              change.is_in.0)))
-                        was.stores)
-              ]
-
-      -- A value of no bytes.
-      pub with_nothing_stored :
-          Encodes it ty memory pointer → Agrees Full (set held x (some it)) locals memory
-      with_nothing_stored encodes = record {
-        kept = old.kept;
-        apart = old.apart;
-        flags = old.flags;
-        count = length-set held x (some it) ∙ old.count;
-        in_locals = λ y its value is_local holds.
-            old.in_locals y its value is_local (not_local y its is_local holds);
-        in_slots = λ y its value other has.
-            let points = old.in_slots y its value other has in
-            still_points points points.is_made λ found holds.
-              elim (held_after_set held x y (some it) found holds) [
-                | inl (same, is) ↦
-                    subst (λ c. Encodes c its memory points.pointer) (same_some is)
-                      (is_own y its value other has points same encodes)
-                | inr (_, was) ↦ points.encodes found was
-              ];
-      }
-
-    pub with_slot : (x : Variable) (ty : Types.Ty) (new : Block) (address : ℕ)
-        → IsSlot x ty
-        → held_by held x ≡ none
-        → new.kind ≡ stack
-        → let made = ptr (pointer_into (length memory) address) in
-          Agrees Full held (update locals (at x) made) (memory ++ [ new ])
-    with_slot x ty new address slot is_empty is_stack =
-        let pointer = pointer_into (length memory) address in
-        let stays = λ (y : Variable) (differs : ¬ (y ≡ x)).
-          sym (not_updated locals (at x) (at y) (ptr pointer) (omega only differs)) in
-        let is_new : (y : Variable) (value : Value)
-            → y ≡ x
-            → update locals (at x) (ptr pointer) (at y) ≡ some value
-            → ptr pointer ≡ value =
-          λ y value same has. same_found (updated locals (at x) (ptr pointer)) (rw same at has) in
-        let not_both : (y z : Variable) (b : Types.Ty) (p q : Pointer) (id : ℕ)
-            → y ≡ x
-            → ¬ (z ≡ x)
-            → IsSlot z b
-            → update locals (at x) (ptr pointer) (at y) ≡ some (ptr p)
-            → update locals (at x) (ptr pointer) (at z) ≡ some (ptr q)
-            → block_id p ≡ some id
-            → ¬ (block_id q ≡ some id) =
-          λ y z b p q id same differs other has_p has_q of_p of_q.
-            let points = old.in_slots z b _ other (stays z differs ∙ has_q) in
-            let is_p : pointer ≡ p = cc only (is_new y _ same has_p) in
-            let is_q : points.pointer ≡ q = cc only points.is_pointer in
-            let last : length memory ≡ id = same_some (rw (← is_p) at of_p) in
-            let earlier : points.id ≡ id = same_found (rw is_q at points.has_id) of_q in
-            omega only (last, earlier, points.is_made) in
-        record {
-          kept = kept_by_new s.first memory new is_stack old.kept;
-          count = old.count;
-          in_locals = λ y it value is_local holds has.
-              old.in_locals y it value is_local holds
-                (stays y (λ same. cc only (is_local, slot.in_memory, same)) ∙ has);
-          in_slots = λ y its value other has. elim (same_or_not y x) [
-            | inl same ↦ record {
-              pointer = pointer;
-              id = length memory;
-              is_pointer = is_new y value same has;
-              has_id = refl;
-              is_late = omega only (ap length old.kept.is, length-append s.first old.kept.more);
-              is_made = omega only (length_next memory new);
-              encodes = λ it holds. absurd (not_none (sym is_empty ∙ rw same at holds));
-            }
-            | inr differs ↦
-                let points = old.in_slots y its value other (stays y differs ∙ has) in
-                still_points points (omega only (points.is_made, length_next memory new))
-                  λ it holds.
-                    let was = points.encodes it holds in
-                    still_encodes was (
-                      stores_before memory new points.pointer points.id _ _ points.has_id
-                        points.is_made was.stores)
-          ];
-          apart = λ y z a b p q id first second has_p has_q of_p of_q. elim (same_or_not y x) [
-            | inl y_is ↦ elim (same_or_not z x) [
-              | inl z_is ↦ y_is ∙ sym z_is
-              | inr z_differs ↦
-                  absurd (not_both y z b p q id y_is z_differs second has_p has_q of_p of_q)
-            ]
-            | inr y_differs ↦ elim (same_or_not z x) [
-              | inl z_is ↦ absurd (not_both z y a q p id z_is y_differs first has_q has_p of_q of_p)
-              | inr z_differs ↦
-                  old.apart y z a b p q id first second (stays y y_differs ∙ has_p)
-                    (stays z z_differs ∙ has_q) of_p of_q
-            ]
-          ];
-          flags = flags_stay x _ (typed_is_declared x ty slot.has_type);
-        }
+    pub steps :
+        (xs : List Variable) (targets : ℕ) (statement : Statement) (later : Held) (body : Mir.Body)
+        → is_statement s.lang s.f false xs targets statement ≡ true
+        → IsJoined statement
+        → ((place : Place) → Full place → IsFull held place)
+        → Steps s.lang s.library s.f s.terms held statement later
+        → ¬ ((ys : List Variable) × (inner : _) × (statement ≡ scope ys inner))
+        → lower_statement s.lang s.f plain statement ≡ some body
+        → Goes s body locals memory (Agrees s Full later)
+    steps xs _ (assign x value) _ body fits _ _ step _ is =
+        let (destination, source) = both_true (is_local s.lang s.f false xs x) _ fits in
+        rw step.holds (
+          evaluates s agrees x (is_free xs x destination).0 step.ty value step.it step.between body
+            (reads_locals xs value source) step.evaluates (rw step.has_type at is))
+    steps xs _ (write (variable x) a) later body fits _ _ step _ is =
+        writes x a later body (free_operand xs a (both_true _ _ fits).1).0 step is
+    steps xs _ (call x (method witness trait index own) operands) later _ fits joined _ step _ is =
+        let (destination, sources) = both_true _ _ (both_true _ _ fits).0 in
+        subst (λ it. Goes s it locals memory (Agrees s Full later)) (same_some is)
+          (calls x _ operands later (is_free xs x destination).0
+            (free_operands xs operands sources).0 step.1
+            λ found has. (joined step.0).1 found (sym (is_direct witness trait index _) ∙ has))
+    steps xs _ (call x (function id own) operands) later _ fits joined _ step _ is =
+        let (destination, sources) = both_true _ _ (both_true _ _ fits).0 in
+        let (has_body, joins) = joined step.0 in
+        subst (λ it. Goes s it locals memory (Agrees s Full later)) (same_some (rw has_body at is))
+          (calls x _ operands later (is_free xs x destination).0
+            (free_operands xs operands sources).0 step.1
+            λ found has. joins found (rw (← same_known _) has))
+    steps _ _ (call _ _ _) _ _ _ _ _ step _ _ = absurd step.0
+    steps _ _ (scope ys inner) _ _ _ _ _ _ never _ = absurd (never (ys, inner, refl))
+    steps _ _ (drop place witness) _ body _ _ is_full step _ is =
+        let (dropping, _, rest) = bind_found (call_drop s.lang s.f plain place witness) _ is in
+        rw step.2 (skips s agrees place step.1 is_full dropping body step.0 rest)
+    steps _ _ (note _) later _ _ _ _ step _ is =
+        subst (λ it. Goes s it locals memory (Agrees s Full later)) (same_some is)
+          (runs_nothing _ _ _ (rw step agrees))
+    steps _ _ _ _ _ _ _ _ never _ _ = absurd never

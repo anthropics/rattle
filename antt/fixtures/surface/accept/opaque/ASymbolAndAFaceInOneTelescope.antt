@@ -1,10 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14, "The body is read under the guards": what is found inside a tube under an `unfolding` line is closed over a telescope
--- with two kinds of hypothesis, the symbol, which comes first, and the tube's face, which comes after the dimension that it mentions.
---   sq     the implicit of `idf` is found inside each tube; the cap meets the tube at `i = 0` only because `double` computes
---   sq'    the same with a `where`-bound function, used under the face
+-- docs/elaborator/appendix-grammar-and-names.md, Appendix B; s4 §4.14: the definition that holds an opaque definition's body is
+-- `two.@unfolding`. Here `two`'s own `where` block declares a function `«unfolding»` (the reserved word, escaped), which is `two.@where.unfolding`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -16,20 +14,12 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 
-abbrev idf {ℓ} : {A : Type ℓ} → A → A
-idf x = x
-
-double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
-
-abbrev sq : (i : 𝕀) → ℕ [ i = 0 ↦ double (suc zero) | i = 1 ↦ suc (suc zero) ]
-unfolding double
-sq i = hcom 0 1 (suc (suc zero)) [ i = 0 ↦ _. idf (double (suc zero)) | i = 1 ↦ _. idf (suc (suc zero)) ]
-
-abbrev sq' : (i : 𝕀) → ℕ [ i = 0 ↦ double (suc zero) | i = 1 ↦ suc (suc zero) ]
-unfolding double
-sq' i = hcom 0 1 two [ i = 0 ↦ _. idf two | i = 1 ↦ _. suc (suc zero) ]
+two : ℕ
+two = «unfolding»
   where
-    two : ℕ
-    two = double (suc zero)
+    «unfolding» : ℕ
+    «unfolding» = suc (suc zero)
+
+abbrev two-is : two ≡ suc (suc zero)
+unfolding two
+two-is = refl

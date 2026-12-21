@@ -3,8 +3,11 @@
 
 load("//tests:defs.bzl", "program_test")
 
+# Don't regenerate an output with the compiler that it tests.
 program_test(
-    name = "derives",
-    const_eval = True,
+    name = "both_orders",
+    srcs = ["main.rt"],
+    output = "main.stdout",
+    root = "main.rt",
     deps = ["//library/std"],
 )

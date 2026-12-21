@@ -3,509 +3,838 @@
 -- Authors: Johannes Hölzl, Mario Carneiro, Alexander Bentkamp
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bases of submodules
+-- # Bases in a vector space
+--
+-- This file provides results for bases of a vector space.
+--
+-- ## Main statements
+--
+-- * `Basis.of_vector_space` states that every vector space has a basis.
+-- * `Module.Free.of_division_ring` states that every vector space is a free module.
+--
+-- ## Tags
+--
+-- basis, bases
 
-from mathlib.Algebra.Algebra.Basic use Ring-to_int_algebra, algebra_map_smul
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
-use mathlib.Algebra.Algebra.Defs.Algebra
-from mathlib.Algebra.Arithmetic.Int use ℤ↑
-use mathlib.Algebra.Arithmetic.Nat
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈, ∑◌
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, SMulCommClass, mul-smul_comm, smul-mul_assoc
-from mathlib.Algebra.Group.Center use IsMulCentral, IsMulCentral-encodes
-use mathlib.Algebra.Group.Center.IsMulCentral
+from mathlib.Algebra.Algebra.Defs use Algebra-id
+from mathlib.Algebra.Field.Basic use Field-is_domain
+from mathlib.Algebra.Field.Defs use
+    DivisionRing, DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring,
+    DivisionRing-to_nontrivial, DivisionRing-to_ring, Field, Field-to_comm_ring,
+    Semifield-to_comm_semiring
+from mathlib.Algebra.Group.Action.Defs use smul-eq-mul
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_comm_group
-from mathlib.Algebra.Group.Hom.Defs use map-one
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, HasUniqueDiv, add-zero
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, Commute
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroup
-from mathlib.Algebra.Group.Submonoid.BigOperators use sum-mem
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-zero, zero-smul
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, add-neg_cancel
+from mathlib.Algebra.Group.DivInvMonoid use
+    InvOneClass-to_inv, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_zero, mul-one
+from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    AddMonoid-nat_smul_comm_class', SMulZeroClass-to_smul, zero-smul
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀
 use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-to_linear_map
+from mathlib.Algebra.GroupWithZero.Units.Basic use div-mul_cancel₀
+from mathlib.Algebra.Module.Defs use Module, distrib_smul_self
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module
+from mathlib.Algebra.Module.Pi use Pi-Function-has_module
+from mathlib.Algebra.Module.Submodule.Basic use Submodule-is_torsion_free
 from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-add_submonoid_class,
-    Submodule-coded, Submodule-has_module, Submodule-partial_order, Submodule-set_like,
-    Submodule-set_like-sort
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot, Submodule-has_top
-from mathlib.Algebra.Module.Torsion.Free use Int-is_torsion_free, smul_left_Injective
-use mathlib.Algebra.Module.Torsion.Free.Module
-from mathlib.Algebra.NeZero use one-ne-zero, one-ne-zeroᵖ
+    Submodule, Submodule-add_comm_group, Submodule-decidable_eq
+from mathlib.Algebra.Module.Torsion.Field use DivisionSemiring-to_module_is_torsion_free
+from mathlib.Algebra.NeZero use one-ne-zero, zero-ne-one
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    IsDomain, IsDomain-to_is_cancel_mul_zero, IsDomain-to_nontrivial,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonUnitalNonAssocSemiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring, Int-is_domain, Int-ring
+    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
+from mathlib.Algebra.Ring.Nat use Nat-semiring
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
+from mathlib.Basic.Logic.Basic use eq-or-ne
+use mathlib.Basic.Logic.Basic.Classical
+from mathlib.Basic.Nontrivial.Defs use Nontrivial, Nontrivial-mere, exists_ne
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Eq
-from mathlib.Core.Prelude use default, ◌∘◌
-use mathlib.Core.Prelude.Subtype
-from mathlib.Data.Finset.Defs use Finset
+from mathlib.Core.Classical use classical_pred
+use mathlib.Core.Classical.Exists
+from mathlib.Core.Prelude use Trans-trans, dite, id, nonempty_of_inhabited, ◌⊆◌
+use mathlib.Core.Prelude.Inhabited
+use mathlib.Core.Prelude.Or
+from mathlib.Core.PropLemmas use ne_of_apply_ne
+from mathlib.Core.SimpLemmas use dite-eq_left_of_eq-true
 from mathlib.Data.Finsupp.Defs use ◌→₀◌
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+use mathlib.Data.Finsupp.Single.Finsupp
+use mathlib.Data.Fintype.Card.Fintype
 from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Fintype.EquivFin use Finite-of_fintype
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
-from mathlib.Data.Set.Defs use Set, Set-has_membership
-from mathlib.Instances.Parts.Data use
-    add_groups, basics, fins, finsupps, linear_maps, modules, monoids_with_zero, naturals,
-    number_modules, orders, subgroups
-from mathlib.Lean.Meta.CongrTheorems use Meta-fast_subsingleton_fin
+from mathlib.Data.Fintype.Sets use Subtype-fintype
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+from mathlib.Data.Set.Defs use Set, ◌''◌, ｛◌｝ˢ
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, class_codes, complete_lattices, fields, finsupps, linear_maps, pairs, sets,
+    submodules
+use mathlib.LinearAlgebra.Basis as Up
 from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
-from mathlib.LinearAlgebra.Finsupp.LSum use LinearMap-CompatibleSMul-finsupp_cod
-use mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent, LinearIndependentᵖ
-use mathlib.LinearAlgebra.LinearIndependent.Defs.Fintype
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe
-from mathlib.Order.Notation use ⊥ₒ
+from mathlib.LinearAlgebra.LinearIndependent.Defs use
+    LinearIndepOn, LinearIndepOnᵖ, LinearIndependent
+use mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent
+use mathlib.LinearAlgebra.LinearPMap.LinearPMap
+from mathlib.LinearAlgebra.Quotient.Defs use Submodule-has_quotient
+from mathlib.LinearAlgebra.Span.Defs use ◌∙ₛ◌
+from mathlib.Logic.Equiv.Defs use Equiv-has_trans
+use mathlib.Logic.Function.Basic.Function
+use mathlib.Logic.Function.Basic.LeftInverse
+from mathlib.Order.Atoms use IsAtom, IsAtomistic
+from mathlib.Order.Basic use lt_iff_le-and-ne
+from mathlib.Order.BoundedOrder.Basic use top-le_iff
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.PartialOrder use le_rfl, le_trans
+from mathlib.Order.Disjoint use ComplementedLattice, Disjoint, IsCompl, IsCompl-encodes
+use mathlib.Order.Disjoint.ComplementedLattice
+use mathlib.Order.Disjoint.Disjoint
+use mathlib.Order.Disjoint.IsCompl
+from mathlib.Order.Notation use ⊤, ⊥ₒ
 from mathlib.Prelude.Base use
-    Coded, El, Fin, ap, dec, enc, fun_ext⁻, iff_by, in_eq, in_false, in_refl, logicᵖ, obtain,
-    or_elim, out_eq, out_ex, refl, subst, suc, suppose_not, sym, via, zero, ℕ, ℤ, ↔_mp, ∀ᵖ, ∀₂ᵖ, ∃,
-    ∃_congr, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
-use std.Logic.Iff
-mod AddSubgroup where
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use closure
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Lattice.AddSubgroup use to_int_submodule
+    Coded, El, Nonempty, Subtype, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_eq, in_ex, in_exists,
+    in_true, insert, obtain, or_elim, or_inl, or_inr, out_and, out_eq, out_ex, out_not, propext,
+    refl, subst, suppose_not, sym, ℕ, ↔_mpr, ∃, ∃₃, ∃₄, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌,
+    ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.Tactic.Lift use Subtype-can_lift
+from std.Equiv use ◌≃◌
 pub mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use
-      linear_independent, smul-eq-zero, span-eq, span_apply
-  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use ext, linear_combination-repr, repr_self
-  unfoldable pub from mathlib.LinearAlgebra.Basis.Basic.Basis use mk, span
-  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use map
-mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use symm
-  pub from mathlib.Algebra.Group.Semigroup.Commute use eq, iff_eq
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use exists_congr_left
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-mod False where
-  pub from mathlib.Base.Lemmas.False use «elim»
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use cases
-  pub from mathlib.Basic.Unique.Fin use unique
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons, cons-succ, cons-zero
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-singleton, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, sum-mul
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum-Fintype
-  pub from mathlib.Data.Finsupp.Single.Finsupp use map_range-single, single
-  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use map_range-linear_map_apply
-  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
-      linear_combination_apply, range-linear_combination
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      equiv_fun_on_finite, map_range, on_finset
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use map_range-linear_map
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use coe-to_linear_map
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_eq
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      comp, comp_apply, map-zero, restrict_scalars_apply
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use dom_restrict_apply
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use dom_restrict
+  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use coe-mk, linear_independent, mk_apply, span-eq
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use
+      constr, constr-Basis, coord, coord_apply, ext, reindex, repr_self
+  unfoldable pub from mathlib.LinearAlgebra.Basis.Basic.Basis use mk
+mod CompleteLattice where
+  pub from mathlib.Order.Atoms.CompleteLattice use IsAtomistic-iff
 
-mod Meta where
-  pub mod FastSubsingleton where
-    pub from mathlib.Lean.Meta.CongrTheorems.Meta.FastSubsingleton use «elim»
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use has_trans, refl, symm
+  pub from mathlib.Logic.Equiv.Set.Equiv use of_injective
+  pub from mathlib.Logic.Equiv.Sum.Equiv use sum_congr
+
+  pub mod Set where
+    pub from mathlib.Logic.Equiv.Set.Equiv.Set use sum_diff_subset
+
+pub mod IsAtom where
+  pub from mathlib.Order.Atoms.IsAtom use fold, «unfold»
+
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl
+  pub from mathlib.LinearAlgebra.Prod.LinearEquiv use prod_congr
+
+mod LinearIndepOn where
+  pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndepOn use image, singleton_iff
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndepOn use
+      LinearIndependent-restrict, empty, linear_independent
+  pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndepOn use
+      LinearIndepOn-extend, extend, extend-subset, id-insert, subset-extend, subset-span-extend
+
+pub mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      coe-comp, comp-id, comp_apply, comp_assoc, ext, ext_iff, id, id-coe, map-add, map-smul,
+      smul_apply, zero_apply
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot, map-coe-ker, mem-ker
+  pub from mathlib.LinearAlgebra.Projection.LinearMap use IsCompl-of_proj
+
+pub mod Module where
+  pub from mathlib.LinearAlgebra.Basis.Basic.Module use card-Fintype
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use of_Basis
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use range-comp
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self
-  unfoldable pub from mathlib.Algebra.Group.Center.Set use center
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+  pub from mathlib.Data.Set.Basic.Set use empty-subset, subset-univ, univ-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use mem-insert, mem-insert_iff, mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-image, mem-image_of_mem, mem-range, mem-range_self, of_pred-mem-eq, range
+  pub from mathlib.Data.Set.Restrict.Set use dom_restrict-id
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
 pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem, zero-mem
+  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use smul-mem_iff
+  pub from mathlib.Algebra.Module.Submodule.Ker.Submodule use ker-subtype
   pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use
-      eq-bot_iff, mem-bot, to_add_subgroup-to_int_submodule
+      coe-eq-univ, eq-top_iff', mem-bot, ne-bot_iff
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use coe-subtype, subtype_apply
   pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
   pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top, range-subtype
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use map-span
+  pub from mathlib.LinearAlgebra.Projection.Submodule use
+      prod_equiv_of_is_compl, quotient_equiv_of_is_compl
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use span-image
   pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
-      span-Int-eq-add_subgroup_closure, span-le, subset-span
+      Submodule-eq-s_sup-le_nonzero_spans, mem-span-insert', mem-span-singleton,
+      mem-span-singleton_self, span, span-le, span-singleton-eq-bot, span-singleton-le_iff_mem,
+      subset-span
   unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use mk
+  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
+  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
+  pub from mathlib.Data.Subtype.Subtype use coe_inj
 
 pub mod Basis where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ where
-    -- If the submodule `P` has a basis, `x ∈ P` iff it is a linear combination of basis vectors.
-    pub mem-Submodule_iff :
-        ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {P : Submodule R M}
-        (b : Basis ι R (↥ P)) {x : M}
-        → x ∈ P ↔ ∃ λ (c : ι →₀ R). x ≡ Finsupp.sum c λ i x. x • (⟦ b ⟧ᵇ i).0
-    unfolding DFunLike.coe Submodule.subtype
-    mem-Submodule_iff {P} b {x} =
-        let e : P ≡ LinearMap.range (Finsupp.linear_combination R λ i. (⟦ b ⟧ᵇ i).0) =
-          sym (Submodule.range-subtype P)
-          ∙ sym (Submodule.map-top (Submodule.subtype P))
-          ∙ ap (Submodule.map (Submodule.subtype P)) (sym (span-eq b))
-          ∙ Submodule.map-span (Submodule.subtype P) _
-          ∙ ap (Submodule.span R) (sym (Set.range-comp ⟦ Submodule.subtype P ⟧ ⟦ b ⟧ᵇ))
-          ∙ sym (Finsupp.range-linear_combination R) in
-        (λ h.
-            ∥∥₁_map (LinearMap.mem-range.0 (subst (λ Q. x ∈ Q) e h))
-              λ (c, q). (c, sym q ∙ Finsupp.linear_combination_apply R c),
-          λ h.
-            subst (λ Q. x ∈ Q) (sym e)
-              (LinearMap.mem-range.1
-                (∥∥₁_map h λ (c, q). (c, Finsupp.linear_combination_apply R c ∙ sym q))))
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ {s : Set V} (hs : LinearIndepOn K id s) where
+    pub extend-LinearIndependent-extend :
+        LinearIndependent K (Set.dom_restrict (LinearIndepOn.extend hs (Set.subset-univ s)) id)
+    extend-LinearIndependent-extend =
+        LinearIndepOn.LinearIndependent-restrict
+          (LinearIndepOn.LinearIndepOn-extend hs (Set.subset-univ s))
 
-    -- If the submodule `P` has a finite basis,
-    -- `x ∈ P` iff it is a linear combination of basis vectors.
-    pub mem-Submodule_iff' :
-        ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃ftι : Fintype ι⦄
-        {P : Submodule R M} (b : Basis ι R (↥ P)) {x : M}
-        → x ∈ P ↔ ∃ λ (c : ι → R). x ≡ ∑ λ (i : ι). c i • (⟦ b ⟧ᵇ i).0
-    unfolding DFunLike.coe Finsupp.equiv_fun_on_finite
-    mem-Submodule_iff' b {x} = Iff.trans (mem-Submodule_iff b) (
-        Iff.trans (Equiv.exists_congr_left Finsupp.equiv_fun_on_finite) (
-          ∃_congr λ _. iff_by (simp (
-              Finsupp.sum-Fintype _ (λ (i : ι) (x : R). x • (⟦ b ⟧ᵇ i).0)
-                λ _. simp (zero-smul R _)))))
+    pub extend-top-le-span-extend :
+        ⊤ ≤ Submodule.span K
+          (Set.range (Set.dom_restrict (LinearIndepOn.extend hs (Set.subset-univ s)) id))
+    extend-top-le-span-extend =
+        simp (Set.dom_restrict-id, Subtype.range-coe-Subtype, Set.of_pred-mem-eq,
+            Submodule.coe-eq-univ.0 (Set.univ-subset_iff.0
+                (LinearIndepOn.subset-span-extend hs (Set.subset-univ s))))
+          le_rfl
 
-    pub eq-bot_of_rank-eq-zero :
-        ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃domR : IsDomain R⦄
-        (b : Basis ι R M) (N : Submodule R M)
-        (rank_eq : (m : ℕ) (v : Fin m → ↥ N) → LinearIndependent R ((λ a. a.0) ∘ v) → m ≡ 0)
-        → N ≡ ⊥ₒ
-    eq-bot_of_rank-eq-zero b N rank_eq = (Submodule.eq-bot_iff N).1 λ x hx. suppose_not λ ne.
-        subst P
-          (rank_eq 1 (λ _. Subtype.mk x hx)
-            (Fintype.LinearIndependent-iff.1 λ g s i.
-              let d0 : Fin 1 = default ⦃i = Fin.unique.to_inhabited⦄ in
-              let s' : g d0 • x ≡ 𝟘 =
-                sym (Finset.sum-singleton (λ j. g j • x) d0)
-                ∙ ap (λ t. Finset.sum t λ j. g j • x) (sym Finset.univ-Unique)
-                ∙ s in
-              or_elim ((smul-eq-zero b).0 s') (λ h. rw (Meta.FastSubsingleton.elim i d0) h)
-                λ h. absurd (ne h)))
-          tt
-      where
-        P : ℕ → Type 0
-        P zero = ⊥
-        P (suc n) = Unit
+    -- If `s` is a linear independent set of vectors, we can extend it to a basis.
+    unfoldable pub extend : Basis (↥ (LinearIndepOn.extend hs (Set.subset-univ s))) K V
+    extend =
+        mk
+          (LinearIndepOn.LinearIndependent-restrict
+            (LinearIndepOn.LinearIndepOn-extend hs (Set.subset-univ s)))
+          (simp (Set.dom_restrict-id, Subtype.range-coe-Subtype, Set.of_pred-mem-eq,
+              Submodule.coe-eq-univ.0 (Set.univ-subset_iff.0
+                  (LinearIndepOn.subset-span-extend hs (Set.subset-univ s))))
+            le_rfl)
+
+    pub extend_apply_self :
+        (x : ↥ (LinearIndepOn.extend hs (Set.subset-univ s))) → ⟦ extend ⟧ᵇ x ≡ x.0
+    unfolding extend mk Set.dom_restrict
+    extend_apply_self x =
+        mk_apply
+          (LinearIndepOn.LinearIndependent-restrict
+            (LinearIndepOn.LinearIndepOn-extend hs (Set.subset-univ s)))
+          (simp (Set.dom_restrict-id, Subtype.range-coe-Subtype, Set.of_pred-mem-eq,
+              Submodule.coe-eq-univ.0 (Set.univ-subset_iff.0
+                  (LinearIndepOn.subset-span-extend hs (Set.subset-univ s))))
+            le_rfl)
+          x
+
+    pub coe-extend : ⟦ extend ⟧ᵇ ≡ λ s. s.0
+    coe-extend = simp Up.VectorSpace.Basis.extend_apply_self
+
+    pub range-extend : Set.range ⟦ extend ⟧ᵇ ≡ LinearIndepOn.extend hs (Set.subset-univ s)
+    range-extend = rw (coe-extend, Subtype.range-coe-Subtype, Set.of_pred-mem-eq)
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {K : Type κ} ⦃cK : Coded K⦄ {V : Type μ} ⦃cV : Coded V⦄
+      ⦃rK : DivisionRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ {v : ι → V}
+      (hs : LinearIndependent K v) where
+    -- Auxiliary definition: the index for the new basis vectors in `Basis.sum_extend`.
+    unfoldable pub sum_extend_index : Set V
+    sum_extend_index =
+        LinearIndepOn.extend (LinearIndependent.LinearIndepOn-id hs) (Set.subset-univ (Set.range v))
+        ∖ Set.range v
+
+    -- If `v` is a linear independent family of vectors, extend it to a basis indexed by a sum type.
+    unfoldable pub sum_extend : Basis (ι ⊎ ↥ sum_extend_index) K V
+    unfolding sum_extend_index
+    sum_extend =
+        let s : Set V = Set.range v in
+        let e : ι ≃ ↥ s = Equiv.of_injective v (LinearIndependent.injective hs) in
+        let b : Set V =
+          LinearIndepOn.extend (LinearIndependent.LinearIndepOn-id hs)
+            (Set.subset-univ (Set.range v)) in
+        reindex (extend (LinearIndependent.LinearIndepOn-id hs)) (
+          Equiv.symm (
+            Trans-trans ⦃i = Equiv.has_trans⦄ {a = ⟨ ι ⊎ ↥ (b ∖ s) ⟩} {b = ⟨ ↥ s ⊎ ↥ (b ∖ s) ⟩}
+              {c = ⟨ ↥ b ⟩} (Equiv.sum_congr e (Equiv.refl (↥ (b ∖ s))))
+              (Equiv.Set.sum_diff_subset
+                (LinearIndepOn.subset-extend (LinearIndependent.LinearIndepOn-id hs)
+                  (Set.subset-univ (Set.range v)))
+                ⦃dαs = classical_pred⦄)))
+
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ where
+    pub subset-extend :
+        {s : Set V} (hs : LinearIndepOn K id s) → s ⊆ LinearIndepOn.extend hs (Set.subset-univ s)
+    subset-extend hs = search LinearIndepOn.subset-extend
+
+    mod _ {s t : Set V} (hs : LinearIndepOn K id s) (hst : s ⊆ t)
+        (ht : ⊤ ≤ Submodule.span K t) where
+      -- If `s` is a family of linearly independent vectors contained in a set `t` spanning `V`,
+      -- then one can get a basis of `V` containing `s` and contained in `t`.
+      unfoldable pub extend_le : Basis (↥ (LinearIndepOn.extend hs hst)) K V
+      extend_le =
+          mk (LinearIndepOn.linear_independent (LinearIndepOn.LinearIndepOn-extend hs hst)) (
+            le_trans ht (
+              ↔_mpr Submodule.span-le (
+                simp (Subtype.range-coe-Subtype, Set.of_pred-mem-eq)
+                  (LinearIndepOn.subset-span-extend hs hst))))
+
+      pub extend_le_apply_self : (x : ↥ (LinearIndepOn.extend hs hst)) → ⟦ extend_le ⟧ᵇ x ≡ x.0
+      unfolding extend_le
+      extend_le_apply_self x =
+          mk_apply (LinearIndepOn.linear_independent (LinearIndepOn.LinearIndepOn-extend hs hst))
+            (le_trans ht (
+              ↔_mpr Submodule.span-le (
+                simp (Subtype.range-coe-Subtype, Set.of_pred-mem-eq)
+                  (LinearIndepOn.subset-span-extend hs hst))))
+            x
+
+      pub coe-extend_le : ⟦ extend_le ⟧ᵇ ≡ λ s. s.0
+      coe-extend_le = fun_ext extend_le_apply_self
+
+      pub range-extend_le : Set.range ⟦ extend_le ⟧ᵇ ≡ LinearIndepOn.extend hs hst
+      range-extend_le = rw (coe-extend_le, Subtype.range-coe-Subtype, Set.of_pred-mem-eq)
+
+      pub subset-extend_le : s ⊆ Set.range ⟦ extend_le ⟧ᵇ
+      subset-extend_le = search (Up.VectorSpace.Basis.range-extend_le, LinearIndepOn.subset-extend)
+
+      pub extend_le-subset : Set.range ⟦ extend_le ⟧ᵇ ⊆ t
+      extend_le-subset = search (Up.VectorSpace.Basis.range-extend_le, LinearIndepOn.extend-subset)
+
+    mod _ {s : Set V} (hs : ⊤ ≤ Submodule.span K s) where
+      -- If a set `s` spans the space, this is a basis contained in `s`.
+      unfoldable pub of_span :
+          Basis (↥ (LinearIndepOn.extend (LinearIndepOn.empty K id) (Set.empty-subset s))) K V
+      unfolding LinearIndepOnᵖ
+      of_span = extend_le (LinearIndependent.empty K V) (Set.empty-subset s) hs
+
+      pub of_span_apply_self :
+          (x : ↥ (LinearIndepOn.extend (LinearIndepOn.empty K id) (Set.empty-subset s)))
+          → ⟦ of_span ⟧ᵇ x ≡ x.0
+      unfolding of_span
+      of_span_apply_self x =
+          extend_le_apply_self (LinearIndependent.empty K V) (Set.empty-subset s) hs x
+
+      pub coe-of_span : ⟦ of_span ⟧ᵇ ≡ λ s. s.0
+      coe-of_span = simp Up.VectorSpace.Basis.of_span_apply_self
+
+      pub range-of_span :
+          Set.range ⟦ of_span ⟧ᵇ
+          ≡ LinearIndepOn.extend (LinearIndepOn.empty K id) (Set.empty-subset s)
+      range-of_span = rw (coe-of_span, Subtype.range-coe-Subtype, Set.of_pred-mem-eq)
+
+      pub of_span-subset : Set.range ⟦ of_span ⟧ᵇ ⊆ s
+      unfolding of_span
+      of_span-subset = extend_le-subset (LinearIndependent.empty K V) (Set.empty-subset s) hs
+
+  mod _ {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ (V : Type κ) ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ where
+    -- A set used to index `Basis.of_vector_space`.
+    unfoldable pub of_vector_space_index : Set V
+    of_vector_space_index = LinearIndepOn.extend (LinearIndepOn.empty K id) (Set.subset-univ _)
+
+    -- Each vector space has a basis.
+    unfoldable pub of_vector_space : Basis (↥ of_vector_space_index) K V
+    unfolding of_vector_space_index LinearIndepOnᵖ
+    of_vector_space = extend (LinearIndependent.empty K V)
+
+pub mod Module where
+  pub mod Free where
+    instance pub of_division_ring {ℓ κ} :
+        (K : Type ℓ) ⦃cK : Coded K⦄ (V : Type κ) ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+        → Free K V
+    of_division_ring K V = of_Basis (Basis.of_vector_space K V)
+
+  from Free use of_division_ring as Free-of_division_ring
+
+pub from Module.Free use of_division_ring as Module-Free-of_division_ring
+
+pub mod Basis where
+  mod _ {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ (V : Type κ) ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ where
+    pub of_vector_space_apply_self :
+        (x : ↥ (of_vector_space_index K V)) → ⟦ of_vector_space K V ⟧ᵇ x ≡ x.0
+    unfolding extend of_vector_space Set.dom_restrict
+    of_vector_space_apply_self x = mk_apply _ _ x
+
+    pub coe-of_vector_space : ⟦ of_vector_space K V ⟧ᵇ ≡ λ s. s.0
+    unfolding of_vector_space of_vector_space_index DFunLike.coe Set
+    coe-of_vector_space = simp Up.VectorSpace.Basis.of_vector_space_apply_self
+
+    pub of_vector_space_index-linear_independent :
+        LinearIndependent K λ (a : Subtype λ (x : V). x ∈ᵖ of_vector_space_index K V). a.0
+    of_vector_space_index-linear_independent =
+        rw (fun_ext λ x. sym (of_vector_space_apply_self x))
+          (linear_independent (of_vector_space K V))
+
+    pub range-of_vector_space : Set.range ⟦ of_vector_space K V ⟧ᵇ ≡ of_vector_space_index K V
+    unfolding of_vector_space of_vector_space_index
+    range-of_vector_space = range-extend _
+
+    pub exists_Basis : ∃ λ (s : Set V). Nonempty (Basis (↥ s) K V)
+    exists_Basis = ∣ (of_vector_space_index K V, Nonempty.intro (of_vector_space K V)) ∣₁
+
+pub mod VectorSpace where
+  pub card-Fintype {ℓ κ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ (V : Type κ) ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃ftK : Fintype K⦄ ⦃ftV : Fintype V⦄
+      → ∃ λ (n : ℕ). Fintype.card V ≡ Fintype.card K ^ n
+  card-Fintype K V = ∣ (_,
+      Module.card-Fintype ⦃ftι = Subtype.fintype _ ⦃dp = Classical.dec_pred _⦄⦄
+        (Basis.of_vector_space K V)) ∣₁
+
+-- For a module over a division ring, the span of a nonzero element is an atom of the
+-- lattice of submodules.
+pub nonzero_span-IsAtom {ℓ κ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+    ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ (v : V) (hv : v ≢ 𝟘)
+    → IsAtom (K ∙ₛ v)
+unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+nonzero_span-IsAtom {K} v hv =
+    IsAtom.fold ((Submodule.ne-bot_iff _).1 (∣ (v, (Submodule.mem-span-singleton_self v, hv)) ∣₁),
+      λ T hT.
+        let hT' : T ≤ K ∙ₛ v × ¬ (K ∙ₛ v ≤ T) = dec hT in
+        suppose_not λ h. obtain ((Submodule.ne-bot_iff T).0 h) λ s hs.
+          obtain (Submodule.mem-span-singleton.0 (hT'.0 ⬝ s ⬝ hs.0)) λ a ha. hT'.1 (
+            (Submodule.span-singleton-le_iff_mem v T).1 (
+              or_elim (eq-or-ne a 𝟘) (λ a0. absurd (hs.1 (rw (← ha, a0, zero-smul K v))))
+                λ an. (Submodule.smul-mem_iff T an).0 (rw ha hs.0))))
+
+pub mod IsAtom where
+  -- The atoms of the lattice of submodules of a module over a division ring are the
+  -- submodules equal to the span of a nonzero element of the module.
+  pub iff_nonzero_span {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ (W : Submodule K V)
+      → IsAtom W ↔ ∃ λ (v : V). v ≢ 𝟘 × W ≡ K ∙ₛ v
+  iff_nonzero_span {K} W =
+      (λ a.
+          let hh = IsAtom.unfold a in
+          obtain ((Submodule.ne-bot_iff W).0 hh.0) λ v q. ∣ (v, (q.1,
+            suppose_not λ heq. q.1 (Submodule.span-singleton-eq-bot.0 (
+                hh.1 (K ∙ₛ v) (
+                  lt_iff_le-and-ne.1
+                    ((Submodule.span-singleton-le_iff_mem v W).1 q.0, Ne.symm heq)))))) ∣₁,
+        λ e. obtain e λ v p. subst IsAtom (sym p.1) (nonzero_span-IsAtom v p.0))
 
 pub mod Submodule where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ where
-    pub induction_on_rank_aux-rank-le :
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (n : ℕ) (N : Submodule R M)
-        (rank_le : (m : ℕ) (v : Fin m → ↥ N) → LinearIndependent R ((λ a. a.0) ∘ v) → m ≤ n + 1)
-        (N' : Submodule R M) (N'_le : N' ≤ N) (x : M) (x_mem : x ∈ N)
-        (x_ortho : (c : R) (y : M) → y ∈ N' → c • x + y ≡ 𝟘 → c ≐ 𝟘) (m : ℕ) (v : Fin m → ↥ N')
-        → LinearIndependent R ((λ a. a.0) ∘ v)
-        → m ≤ n
-    unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-    induction_on_rank_aux-rank-le n N rank_le N' N'_le x x_mem x_ortho m v hli =
-        let c : Fin (suc m) → ↥ N = Fin.cons (x, x_mem) λ i. ((v i).0, N'_le ⬝ (v i).0 ⬝ (v i).1) in
-        Nat.succ-le-succ_iff.0 (
-          rank_le (suc m) c (
-            simp
-              (λ (i : Fin (suc m)).
-                Fin.cases {motive = λ j. ((λ a. a.0) ∘ c) j ≡ Fin.cons x ((λ a. a.0) ∘ v) j}
-                  (simp Fin.cons-zero) (λ _. simp Fin.cons-succ) i)
-              (LinearIndependent.fin_cons' x ((λ a. a.0) ∘ v) hli λ d y hy hc. dec (
-                x_ortho d y
-                  (dec (
-                    span-le.1 (dec (
-                      Set.Subset.fold
-                        λ _ a. obtain (out_ex a) λ z h. rw (← out_eq h) (dec (v z).1)))
-                    ⬝ y
-                    ⬝ hy))
-                  hc))))
+  -- The lattice of submodules of a module over a division ring is atomistic.
+  instance pub is_atomistic {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄
+      → IsAtomistic (Submodule K V)
+  unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+  is_atomistic = CompleteLattice.IsAtomistic-iff.1 λ W. ∣ (_,
+      (Submodule-eq-s_sup-le_nonzero_spans W,
+      λ a ha. obtain (out_ex ha) λ m hm.
+        let h2 = out_and (out_and hm).1 in
+        rw (out_eq h2.1) (nonzero_span-IsAtom m λ e. out_not h2.0 (in_eq e)))) ∣₁
 
-    pub induction_on_rank_aux-bot-false :
-        ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (N : Submodule R M) (x : M)
-        (x_mem : x ∈ ⊥ₒ {α = Submodule R M})
-        (x_ortho : (c : R) (y : M) → y ∈ N → c • x + y ≡ 𝟘 → c ≐ 𝟘)
-        → ⊥
-    induction_on_rank_aux-bot-false N x x_mem x_ortho = via (x_ortho 𝟙 𝟘 (zero-mem N)) (
-        simp (simp (mem-bot _) at x_mem, smul-zero {M = R} {A = M} _, add-zero {M = M} _,
-          one-ne-zeroᵖ {α = R} ⦃h = NeZero.one⦄, logicᵖ))
+pub from Submodule use is_atomistic as Submodule-is_atomistic
 
-  -- If `N` is a submodule with finite rank, do induction on adjoining a linear independent
-  -- element to a submodule.
-  unfoldable pub induction_on_rank_aux {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rR : Ring R⦄ ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (b : Basis ι R M)
-      (P : Submodule R M → Type ν) ⦃cP : (a : Submodule R M) → Coded (P a)⦄
-      (ih : (N : Submodule R M)
-        → ((N' : Submodule R M)
-            → N' ≤ N
-            → (x : M) → x ∈ N
-            → El (∀₂ᵖ λ (c : R) (y : M). y ∈ᵖ N' →ᵖ c • x + y ≡ᵖ 𝟘 →ᵖ c ≡ᵖ 𝟘)
-            → P N')
-        → P N)
-      (n : ℕ) (N : Submodule R M)
-      (rank_le : (m : ℕ) (v : Fin m → ↥ N) → LinearIndependent R ((λ a. a.0) ∘ v) → m ≤ n)
-      → P N
-  induction_on_rank_aux {R} {M} b P ih n N rank_le =
-      let Pbot : P ⊥ₒ = ih ⊥ₒ λ N _ x x_mem x_ortho.
-        False.elim (in_false (induction_on_rank_aux-bot-false N x x_mem (dec x_ortho))) in
-      Nat.rec_aux
-        {motive = λ n.
-          (N : Submodule R M)
-          → El (∀₂ᵖ λ (m : ℕ) (v : Fin m → ↥ N). LinearIndependentᵖ R ((λ a. a.0) ∘ v) →ᵖ m ≤ᵖ n)
-          → P N}
-        (λ N rank_le.
-          Eq.mpr
-            (in_eq (
-              ap (λ (x : Submodule R M). ⟨ P x ⟩)
-                (Basis.eq-bot_of_rank-eq-zero b N
-                  λ m v hv. ↔_mp Nat.le-zero (rank_le ⬝ m ⬝ v ⬝ hv))))
-            Pbot)
-        (λ n rank_ih N rank_le. ih N λ N' N'_le x x_mem x_ortho.
-          rank_ih N'
-            (enc (induction_on_rank_aux-rank-le n N (dec rank_le) N' N'_le x x_mem (dec x_ortho))))
-        n N (enc rank_le)
+pub mod LinearMap where
+  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V' : Type μ}
+      ⦃cV' : Coded V'⦄ ⦃rK : DivisionRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃gV' : AddCommGroup V'⦄
+      ⦃modKV : Module K V⦄ ⦃modKV' : Module K V'⦄ where
+    pub exists_LeftInverse_of_injective :
+        (f : V →ₗ⟨ K ⟩ V') (hf_inj : ker f ≡ ⊥ₒ) → ∃ λ (g : V' →ₗ⟨ K ⟩ V). g ∘ₗ f ≡ id
+    unfolding Set Set.dom_restrict ◌∈ᵖ◌ ◌≤ᵖ◌
+    exists_LeftInverse_of_injective f hf_inj =
+        let instance igV = Inhabited.mk (𝟘 {α = V}) in
+        let hB₀ = LinearIndependent.LinearIndepOn-id (Basis.linear_independent
+            (Basis.of_vector_space K V)) in
+        let this : LinearIndepOn K mathlib.Core.Prelude.id
+            (⟦ f ⟧ '' Basis.of_vector_space_index K V) =
+          let h₁ = LinearIndepOn.image {f = f} hB₀ (
+            simp (Basis.coe-of_vector_space, Subtype.range-coe-Subtype,
+                Set.of_pred-mem-eq {α = V} {s = Basis.of_vector_space_index K V}, hf_inj)
+              Disjoint.bot_right) in
+          rw Basis.range-of_vector_space at h₁ in
+        let BC = LinearIndepOn.subset-extend this (Set.subset-univ _) in
+        ∣ (⟦ Basis.constr {M' = V} (Basis.extend this) ℕ ⟧ (
+            Set.dom_restrict (LinearIndepOn.extend this (Set.subset-univ _))
+              (Function.inv_fun ⟦ f ⟧)),
+          Basis.ext (Basis.of_vector_space K V) λ b.
+            let fb_eq : ⟦ f ⟧ b.0
+                ≡ ⟦ Basis.extend this ⟧ᵇ
+                    (⟦ f ⟧ b.0, Set.Subset.unfold (Set.image-subset_iff.0 BC) b.0 b.1) =
+              simp Basis.extend_apply_self in
+            simp (coe-comp ⦃module_M₁ = modKV⦄ ⦃module_M₃ = modKV⦄ _, id-coe)
+              (rw (Basis.of_vector_space_apply_self K V b, fb_eq, Basis.constr-Basis)
+                (dec (LeftInverse.inv_fun (ker-eq-bot.0 hf_inj) ⬝ b.0)))) ∣₁
 
-pub mod Basis where
-  -- An element of a non-unital-non-associative algebra is in the center exactly when it commutes
-  -- with the basis elements.
-  pub mem-center_iff {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃sR : Semiring R⦄ ⦃sA : NonUnitalNonAssocSemiring A⦄ ⦃modRA : Module R A⦄
-      ⦃scR : SMulCommClass R A A⦄ ⦃scR' : SMulCommClass R R A⦄ ⦃stR : IsScalarTower R A A⦄
-      (b : Basis ι R A) {z : A}
-      → z ∈ Set.center A
-        ↔ ((i : ι) → Commute (⟦ b ⟧ᵇ i) z)
-          × ((i j : ι)
-              → z * (⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j) ≡ z * ⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j
-                × ⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j * z ≡ ⟦ b ⟧ᵇ i * (⟦ b ⟧ᵇ j * z))
-  unfolding Finsupp.sum Set Set.center ◌∈ᵖ◌
-  mem-center_iff {ι} {R} {A} b {z} =
-      (λ h.
-          let m = dec {P = IsMulCentral z} h in
-          (λ i. Commute.symm (m.comm' _),
-            λ i j. (IsMulCentral.left_assoc m _ _, IsMulCentral.right_assoc m _ _)),
-        λ h. enc (
-          IsMulCentral.intro {z = z}
-            (λ y.
-              (Commute.iff_eq z y).1 (
-                rw (← rep y)
-                  (cm (λ i. Commute.eq (h.0 i)) (⟦ b.repr ⟧ y).support ⟦ ⟦ b.repr ⟧ y ⟧)))
-            (λ c d.
-              rw (← rep c, ← rep d)
-                (la (λ i j. (h.1 i j).0) (⟦ b.repr ⟧ c).support ⟦ ⟦ b.repr ⟧ c ⟧
-                  (⟦ b.repr ⟧ d).support ⟦ ⟦ b.repr ⟧ d ⟧))
-            λ c d.
-              rw (← rep c, ← rep d)
-                (ra (λ i j. (h.1 i j).1) (⟦ b.repr ⟧ c).support ⟦ ⟦ b.repr ⟧ c ⟧
-                  (⟦ b.repr ⟧ d).support ⟦ ⟦ b.repr ⟧ d ⟧)))
-    where
-      rep : (x : A) → ∑∈ (⟦ b.repr ⟧ x).support (λ i. ⟦ ⟦ b.repr ⟧ x ⟧ i • ⟦ b ⟧ᵇ i) ≡ x
-      rep x =
-          sym (Finsupp.linear_combination_apply R {v = ⟦ b ⟧ᵇ} (⟦ b.repr ⟧ x))
-          ∙ linear_combination-repr b x
+    -- The left inverse of `f : E →ₗ⟨ 𝕜 ⟩ F`.
+    --
+    -- If `f` is not injective, then we use the junk value `𝟘`.
+    unfoldable pub left_inverse : (f : V →ₗ⟨ K ⟩ V') → V' →ₗ⟨ K ⟩ V
+    left_inverse f =
+        dite (ker f ≡ᵖ ⊥ₒ)
+          (λ h_inj. Exists.choose (enc (exists_LeftInverse_of_injective f (dec h_inj)))) λ _. 𝟘
 
-      cm : (hc : (i : ι) → ⟦ b ⟧ᵇ i * z ≡ z * ⟦ b ⟧ᵇ i) (s : Finset ι) (f : ι → R)
-          → z * ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) ≡ ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * z
-      cm hc s f =
-          Finset.mul-sum s (λ i. f i • ⟦ b ⟧ᵇ i) z
-          ∙ Finset.sum_congr refl (λ i _.
-            mul-smul_comm (f i) z (⟦ b ⟧ᵇ i)
-            ∙ ap (λ w. f i • w) (sym (hc i))
-            ∙ sym (smul-mul_assoc (f i) (⟦ b ⟧ᵇ i) z))
-          ∙ sym (Finset.sum-mul s (λ i. f i • ⟦ b ⟧ᵇ i) z)
+    pub left_inverse-comp_of_inj :
+        {f : V →ₗ⟨ K ⟩ V'} (h_inj : ker f ≡ ⊥ₒ) → left_inverse f ∘ₗ f ≡ id
+    unfolding left_inverse
+    left_inverse-comp_of_inj {f} h_inj =
+        let P : ∥ ((g : V' →ₗ⟨ K ⟩ V) × El (g ∘ₗ f ≡ᵖ id)) ∥₁ =
+          ∥∥₁_map (exists_LeftInverse_of_injective f h_inj) λ (g, e). (g, in_eq e) in
+        rw (dite-eq_left_of_eq-true {α = V' →ₗ⟨ K ⟩ V} (propext (λ _. in_true, λ _. in_eq h_inj)))
+          (dec (Exists.choose_spec (in_exists P)))
 
-      la1 :
-          (hl : (i j : ι) → z * (⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j) ≡ z * ⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j) (u : ι)
-          (t : Finset ι) (g : ι → R)
-          → z * (⟦ b ⟧ᵇ u * ∑∈ t λ j. g j • ⟦ b ⟧ᵇ j) ≡ z * ⟦ b ⟧ᵇ u * ∑∈ t λ j. g j • ⟦ b ⟧ᵇ j
-      la1 hl u t g =
-          ap (λ w. z * w) (Finset.mul-sum t (λ j. g j • ⟦ b ⟧ᵇ j) (⟦ b ⟧ᵇ u))
-          ∙ Finset.mul-sum t (λ j. ⟦ b ⟧ᵇ u * (g j • ⟦ b ⟧ᵇ j)) z
-          ∙ Finset.sum_congr refl (λ j _.
-            ap (λ w. z * w) (mul-smul_comm (g j) (⟦ b ⟧ᵇ u) (⟦ b ⟧ᵇ j))
-            ∙ mul-smul_comm (g j) z (⟦ b ⟧ᵇ u * ⟦ b ⟧ᵇ j)
-            ∙ ap (λ w. g j • w) (hl u j)
-            ∙ sym (mul-smul_comm (g j) (z * ⟦ b ⟧ᵇ u) (⟦ b ⟧ᵇ j)))
-          ∙ sym (Finset.mul-sum t (λ j. g j • ⟦ b ⟧ᵇ j) (z * ⟦ b ⟧ᵇ u))
+  -- If `f` is injective, then the left inverse composed with `f` is the identity.
+  pub left_inverse_apply_of_inj {ℓ κ μ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V' : Type μ} ⦃cV' : Coded V'⦄
+      ⦃rK : DivisionRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃gV' : AddCommGroup V'⦄ ⦃modKV : Module K V⦄
+      ⦃modKV' : Module K V'⦄ {f : V →ₗ⟨ K ⟩ V'} (h_inj : ker f ≡ ⊥ₒ) (x : V)
+      → ⟦ left_inverse f ⟧ (⟦ f ⟧ x) ≡ x
+  unfolding DFunLike.coe
+  left_inverse_apply_of_inj h_inj x = ext_iff.0 (left_inverse-comp_of_inj h_inj) x
 
-      la :
-          (hl : (i j : ι) → z * (⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j) ≡ z * ⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j) (s : Finset ι)
-          (f : ι → R) (t : Finset ι) (g : ι → R)
-          → z * (∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * ∑∈ t λ j. g j • ⟦ b ⟧ᵇ j)
-            ≡ z * ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * ∑∈ t λ j. g j • ⟦ b ⟧ᵇ j
-      la hl s f t g =
-          ap (λ w. z * w) (Finset.sum-mul s (λ i. f i • ⟦ b ⟧ᵇ i) (∑∈ t λ j. g j • ⟦ b ⟧ᵇ j))
-          ∙ Finset.mul-sum s (λ i. f i • ⟦ b ⟧ᵇ i * ∑∈ t λ j. g j • ⟦ b ⟧ᵇ j) z
-          ∙ Finset.sum_congr refl (λ i _.
-            ap (λ w. z * w) (smul-mul_assoc (f i) (⟦ b ⟧ᵇ i) (∑∈ t λ j. g j • ⟦ b ⟧ᵇ j))
-            ∙ mul-smul_comm (f i) z (⟦ b ⟧ᵇ i * ∑∈ t λ j. g j • ⟦ b ⟧ᵇ j)
-            ∙ ap (λ w. f i • w) (la1 hl i t g)
-            ∙ sym (smul-mul_assoc (f i) (z * ⟦ b ⟧ᵇ i) (∑∈ t λ j. g j • ⟦ b ⟧ᵇ j))
-            ∙ ap (λ w. w * ∑∈ t λ j. g j • ⟦ b ⟧ᵇ j) (sym (mul-smul_comm (f i) z (⟦ b ⟧ᵇ i))))
-          ∙ sym (Finset.sum-mul s (λ i. z * (f i • ⟦ b ⟧ᵇ i)) (∑∈ t λ j. g j • ⟦ b ⟧ᵇ j))
-          ∙ ap (λ w. w * ∑∈ t λ j. g j • ⟦ b ⟧ᵇ j) (sym (Finset.mul-sum s (λ i. f i • ⟦ b ⟧ᵇ i) z))
+pub mod Submodule where
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ where
+    pub exists_IsCompl : (p : Submodule K V) → ∃ λ (q : Submodule K V). IsCompl p q
+    unfolding DFunLike.coe subtype
+    exists_IsCompl p = ∣ (LinearMap.ker (LinearMap.left_inverse (subtype p)),
+        LinearMap.IsCompl-of_proj (LinearMap.left_inverse_apply_of_inj (ker-subtype p))) ∣₁
 
-      ra1 :
-          (hr : (i j : ι) → ⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j * z ≡ ⟦ b ⟧ᵇ i * (⟦ b ⟧ᵇ j * z)) (v : ι)
-          (s : Finset ι) (f : ι → R)
-          → ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * ⟦ b ⟧ᵇ v * z ≡ ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * (⟦ b ⟧ᵇ v * z)
-      ra1 hr v s f =
-          ap (λ w. w * z) (Finset.sum-mul s (λ i. f i • ⟦ b ⟧ᵇ i) (⟦ b ⟧ᵇ v))
-          ∙ Finset.sum-mul s (λ i. f i • ⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ v) z
-          ∙ Finset.sum_congr refl (λ i _.
-            ap (λ w. w * z) (smul-mul_assoc (f i) (⟦ b ⟧ᵇ i) (⟦ b ⟧ᵇ v))
-            ∙ smul-mul_assoc (f i) (⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ v) z
-            ∙ ap (λ w. f i • w) (hr i v)
-            ∙ sym (smul-mul_assoc (f i) (⟦ b ⟧ᵇ i) (⟦ b ⟧ᵇ v * z)))
-          ∙ sym (Finset.sum-mul s (λ i. f i • ⟦ b ⟧ᵇ i) (⟦ b ⟧ᵇ v * z))
+    instance pub complemented_lattice : ComplementedLattice (Submodule K V)
+    complemented_lattice = ComplementedLattice.intro exists_IsCompl
 
-      ra :
-          (hr : (i j : ι) → ⟦ b ⟧ᵇ i * ⟦ b ⟧ᵇ j * z ≡ ⟦ b ⟧ᵇ i * (⟦ b ⟧ᵇ j * z)) (s : Finset ι)
-          (f : ι → R) (t : Finset ι) (g : ι → R)
-          → ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * ∑∈ t (λ j. g j • ⟦ b ⟧ᵇ j) * z
-            ≡ ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * (∑∈ t (λ j. g j • ⟦ b ⟧ᵇ j) * z)
-      ra hr s f t g =
-          ap (λ w. w * z) (Finset.mul-sum t (λ j. g j • ⟦ b ⟧ᵇ j) (∑∈ s λ i. f i • ⟦ b ⟧ᵇ i))
-          ∙ Finset.sum-mul t (λ j. ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * (g j • ⟦ b ⟧ᵇ j)) z
-          ∙ Finset.sum_congr refl (λ j _.
-            ap (λ w. w * z) (mul-smul_comm (g j) (∑∈ s λ i. f i • ⟦ b ⟧ᵇ i) (⟦ b ⟧ᵇ j))
-            ∙ smul-mul_assoc (g j) (∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * ⟦ b ⟧ᵇ j) z
-            ∙ ap (λ w. g j • w) (ra1 hr j s f)
-            ∙ sym (mul-smul_comm (g j) (∑∈ s λ i. f i • ⟦ b ⟧ᵇ i) (⟦ b ⟧ᵇ j * z))
-            ∙ ap (λ w. ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * w) (sym (smul-mul_assoc (g j) (⟦ b ⟧ᵇ j) z)))
-          ∙ sym (Finset.mul-sum t (λ j. g j • ⟦ b ⟧ᵇ j * z) (∑∈ s λ i. f i • ⟦ b ⟧ᵇ i))
-          ∙ ap (λ w. ∑∈ s (λ i. f i • ⟦ b ⟧ᵇ i) * w)
-              (sym (Finset.sum-mul t (λ j. g j • ⟦ b ⟧ᵇ j) z))
+pub from Submodule use complemented_lattice as Submodule-complemented_lattice
 
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ (R : Type κ) ⦃cR : Coded R⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ ⦃rS : Ring S⦄
-      ⦃ntS : Nontrivial S⦄ ⦃gM : AddCommGroup M⦄ ⦃algRS : Algebra R S⦄ ⦃modSM : Module S M⦄
-      ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R S M⦄ ⦃tfRS : Module.IsTorsionFree R S⦄
-      (b : Basis ι S M) where
-    -- Let `b` be an `S`-basis of `M`. Let `R` be a CommRing such that `Algebra R S` has no zero
-    -- smul divisors, then the submodule of `M` spanned by `b` over `R` admits `b` as an `R`-basis.
-    unfoldable pub restrict_scalars : Basis ι R (↥ (Submodule.span R (Set.range ⟦ b ⟧ᵇ)))
-    restrict_scalars = span (
-        LinearIndependent.restrict_scalars
-          (smul_left_Injective R (one-ne-zero {α = S} ⦃h = NeZero.one⦄)) (linear_independent b))
+pub mod LinearMap where
+  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V' : Type μ}
+      ⦃cV' : Coded V'⦄ ⦃rK : DivisionRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃gV' : AddCommGroup V'⦄
+      ⦃modKV : Module K V⦄ ⦃modKV' : Module K V'⦄ where
+    -- Any linear map `f : p →ₗ⟨ K ⟩ V'` defined on a subspace `p` can be extended to the whole
+    -- space.
+    pub exists_extend : {p : Submodule K V} (f : ↥ p →ₗ⟨ K ⟩ V')
+        → ∃ λ (g : V →ₗ⟨ K ⟩ V'). g ∘ₗ Submodule.subtype p ≡ f
+    exists_extend {p} f =
+        obtain (exists_LeftInverse_of_injective (Submodule.subtype p) (Submodule.ker-subtype p))
+          λ g hg.
+            ∣ (f ∘ₗ g, comp_assoc (Submodule.subtype p) g f ∙ ap (λ h. f ∘ₗ h) hg ∙ comp-id f) ∣₁
 
-    pub restrict_scalars_apply : (i : ι) → (⟦ restrict_scalars ⟧ᵇ i).0 ≡ ⟦ b ⟧ᵇ i
-    unfolding restrict_scalars
-    restrict_scalars_apply i = ap (λ z. z.0) (span_apply _ i)
+    pub exists_extend_of_not_mem :
+        {p : Submodule K V} {v : V} (f : ↥ p →ₗ⟨ K ⟩ V') (hv : v ∉ p) (y : V')
+        → ∃ λ (g : V →ₗ⟨ K ⟩ V'). g ∘ₗ Submodule.subtype p ≡ f × ⟦ g ⟧ v ≡ y
+    unfolding DFunLike.coe LinearPMap.to_fun' Submodule.subtype
+    exists_extend_of_not_mem {p} {v} f hv y =
+        obtain
+          (exists_extend
+            (LinearPMap.sup_span_singleton (record { domain = p; to_fun = f }) v y hv).to_fun)
+          λ g hg. ∣ (g,
+            (ext λ x.
+              ap
+                (λ h. ⟦ h ⟧ (x.0,
+                  LinearPMap.sup_span_singleton_apply_mk_of_mem-mem_domain
+                    (record { domain = p; to_fun = f }) y hv x.1))
+                hg
+              ∙ LinearPMap.sup_span_singleton_apply_mk_of_mem (record { domain = p; to_fun = f }) y
+                  hv x.1,
+            ap
+                (λ h. ⟦ h ⟧ (v,
+                  LinearPMap.sup_span_singleton_apply_self-mem_domain
+                    (record { domain = p; to_fun = f }) y hv))
+                hg
+              ∙ LinearPMap.sup_span_singleton_apply_self (record { domain = p; to_fun = f }) y
+                  hv)) ∣₁
 
-    pub restrict_scalars-repr_apply : (m : ↥ (Submodule.span R (Set.range ⟦ b ⟧ᵇ))) (i : ι)
-        → ⟦ algebra_map R S ⟧ (⟦ ⟦ restrict_scalars.repr ⟧ m ⟧ i) ≡ ⟦ ⟦ b.repr ⟧ m.0 ⟧ i
-    restrict_scalars-repr_apply m i =
-        unfold Algebra.linear_map DFunLike.coe Finsupp.map_range Finsupp.map_range-linear_map
-          Finsupp.on_finset LinearMap.dom_restrict LinearMap.restrict_scalars Submodule.subtype in
-        ap (λ f. ⟦ ⟦ f ⟧ m ⟧ i) key
+pub mod Submodule where
+  pub exists_le-ker_of_not_mem {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ {p : Submodule K V} {v : V} (hv : v ∉ p)
+      → ∃ λ (f : V →ₗ⟨ K ⟩ K). ⟦ f ⟧ v ≢ 𝟘 × p ≤ LinearMap.ker f
+  exists_le-ker_of_not_mem {K} {p} hv = obtain (LinearMap.exists_extend_of_not_mem 𝟘 hv 𝟙) λ g h.
+      ∣ (g, (λ e. one-ne-zero ⦃h = NeZero.one⦄ (sym h.1 ∙ e),
+        suppose_not λ n. obtain (IsConcreteLe.not-le_iff_exists.0 n) λ x hx.
+          let y = Subtype.mk x hx.0 in
+          let c : ⟦ g ∘ₗ subtype p ⟧ y ≡ ⟦ g ⟧ (⟦ subtype p ⟧ y) = rw LinearMap.comp_apply in
+          let e : ⟦ g ⟧ x ≡ 𝟘 =
+            ap (λ z. ⟦ g ⟧ z) (sym (subtype_apply y))
+            ∙ sym c
+            ∙ DFunLike.congr_fun {β = λ x'. K} h.0 y
+            ∙ LinearMap.zero_apply y in
+          hx.1 (LinearMap.mem-ker.1 e))) ∣₁
+
+pub mod LinearMap where
+  -- If `V` and `V'` are nontrivial vector spaces over a field `K`, the space of `K`-linear maps
+  -- between them is nontrivial.
+  instance pub nontrivial {ℓ κ μ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ {V' : Type μ} ⦃cV' : Coded V'⦄
+      ⦃rK : DivisionRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃gV' : AddCommGroup V'⦄ ⦃modKV : Module K V⦄
+      ⦃modKV' : Module K V'⦄ ⦃ntV : Nontrivial V⦄ ⦃ntV' : Nontrivial V'⦄
+      → Nontrivial (V →ₗ⟨ K ⟩ V')
+  nontrivial {K} = obtain (exists_ne 𝟘) λ v' hv. obtain (exists_ne 𝟘) λ w' hw.
+      obtain (exists_extend_of_not_mem 𝟘 (λ m. hv ((Submodule.mem-bot K).0 m)) w') λ g h.
+        let ne : g ≢ 𝟘 = DFunLike.ne_iff.1 (∣ (v', λ e. hw (sym h.1 ∙ e ∙ zero_apply v')) ∣₁) in
+        Nontrivial.mk (in_ex g (in_ex 𝟘 (enc ne)))
+
+pub from LinearMap use nontrivial as LinearMap-nontrivial
+
+pub mod Submodule where
+  -- If `p < ⊤` is a subspace of a vector space `V`, then there exists a nonzero linear map
+  -- `f : V →ₗ⟨ K ⟩ K` such that `p ≤ ker f`.
+  pub exists_le-ker_of_lt-top {ℓ κ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
+      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ (p : Submodule K V) (hp : p < ⊤)
+      → ∃ λ (f : V →ₗ⟨ K ⟩ K). f ≢ 𝟘 × p ≤ LinearMap.ker f
+  exists_le-ker_of_lt-top p hp = obtain (IsConcreteLe.exists_of_lt hp) λ v' hv.
+      obtain (exists_le-ker_of_not_mem hv.1) λ f hf.
+        ∣ (f, (ne_of_apply_ne (λ g. ⟦ g ⟧ v') λ e. hf.0 (e ∙ LinearMap.zero_apply v'), hf.1)) ∣₁
+
+mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ where
+  pub quotient-prod-LinearEquiv :
+      ⦃rK : DivisionRing K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ (p : Submodule K V)
+      → Nonempty (((V ⧸ p) × ↥ p) ≃ₗ⟨ K ⟩ V)
+  quotient-prod-LinearEquiv p = obtain (Submodule.exists_IsCompl p) λ q hq. Nonempty.intro (
+      LinearEquiv.prod_congr (Submodule.quotient_equiv_of_is_compl p q hq)
+        (LinearEquiv.refl K (↥ p))
+      ≪≫ₗ Submodule.prod_equiv_of_is_compl q p (IsCompl.symm hq))
+
+  mod _ ⦃fK : Field K⦄ ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ {f : V →ₗ⟨ K ⟩ K} {v : V} where
+    -- In a vector space, given a nonzero linear form `f`,
+    -- a nonzero vector `v` such that `f v ≢ 𝟘`,
+    -- there exists a basis `b` with an index `i`
+    -- such that `v ≡ b i` and `f ≡ (f v) • Basis.coord b i`.
+    pub exists_Basis_of_pairing-ne-zero : (hfv : ⟦ f ⟧ v ≢ 𝟘)
+        → ∃₃ λ (n : Set V) (b : Basis (↥ n) K V) (i : ↥ n).
+          v ≡ ⟦ b ⟧ᵇ i × f ≡ ⟦ f ⟧ v • Basis.coord b i
+    unfolding LinearIndepOnᵖ ◌≤ᵖ◌
+    exists_Basis_of_pairing-ne-zero hfv =
+        let k : Submodule K V = LinearMap.ker f in
+        let b₁ : Basis (↥ (Basis.of_vector_space_index K (↥ k))) K (↥ k) =
+          Basis.of_vector_space K (↥ k) in
+        fin (⟦ Submodule.subtype k ⟧ '' Set.range ⟦ b₁ ⟧ᵇ)
+          (Submodule.span-image (Submodule.subtype k)
+            ∙ ap (Submodule.map (Submodule.subtype k)) (Basis.span-eq b₁)
+            ∙ Submodule.map-top (Submodule.subtype k)
+            ∙ Submodule.range-subtype k)
+          (LinearIndepOn.image (LinearIndependent.LinearIndepOn-id (Basis.linear_independent b₁)) (
+            subst (Disjoint (Submodule.span K (Set.range ⟦ b₁ ⟧ᵇ))) (sym (Submodule.ker-subtype k))
+              Disjoint.bot_right))
       where
-        key :
-            LinearMap.comp ⦃mM₁ = _⦄
-              (Finsupp.map_range-linear_map {α = ι} (Algebra.linear_map R S))
-              (LinearEquiv-to_linear_map ⦃mM = _⦄ (restrict_scalars).repr)
-            ≡ LinearMap.dom_restrict
-                (LinearMap.restrict_scalars R (LinearEquiv-to_linear_map b.repr))
-                (Submodule.span R (Set.range ⟦ b ⟧ᵇ))
-        key = ext restrict_scalars λ j.
-            (LinearMap.comp_apply _ _ _
-              ∙ ap (λ y. ⟦ Finsupp.map_range-linear_map {α = ι} (Algebra.linear_map R S) ⟧ y)
-                  (fun_ext⁻ (LinearEquiv.coe-to_linear_map (restrict_scalars).repr)
-                      (⟦ restrict_scalars ⟧ᵇ j)
-                    ∙ repr_self restrict_scalars j)
-              ∙ Finsupp.map_range-linear_map_apply (Algebra.linear_map R S) _
-              ∙ Finsupp.map_range-single {f = ⟦ Algebra.linear_map R S ⟧}
-                  {hf = in_eq (LinearMap.map-zero (Algebra.linear_map R S))} {a = j} {b = 𝟙}
-              ∙ ap (Finsupp.single j) (Algebra.linear_map_apply R S 𝟙 ∙ map-one (algebra_map R S)))
-            ∙ sym (
-                LinearMap.dom_restrict_apply _ _ _
-                ∙ LinearMap.restrict_scalars_apply _ _ _
-                ∙ ap (λ y. ⟦ LinearEquiv-to_linear_map b.repr ⟧ y) (restrict_scalars_apply j)
-                ∙ (unfold DFunLike.coe in refl)
-                ∙ repr_self b j)
+        coef : {n : Set V} (b : Basis (↥ n) K V) (i : ↥ n)
+            → ⟦ b ⟧ᵇ i ≡ v
+            → ((j : ↥ n) → i ≢ j → ⟦ f ⟧ (⟦ b ⟧ᵇ j) ≡ 𝟘)
+            → f ≡ ⟦ f ⟧ v • Basis.coord b i
+        coef {n} b i hi h0 = Basis.ext b λ j.
+            let cb : ⟦ Basis.coord b i ⟧ (⟦ b ⟧ᵇ j) ≡ ⟦ Finsupp.single j (𝟙 {α = K}) ⟧ i =
+              Basis.coord_apply b i (⟦ b ⟧ᵇ j)
+              ∙ ap (λ (g : ↥ n →₀ K). ⟦ g ⟧ i) (Basis.repr_self b j) in
+            let s0 : ⟦ ⟦ f ⟧ v • Basis.coord b i ⟧ (⟦ b ⟧ᵇ j)
+                ≡ ⟦ f ⟧ v • ⟦ Finsupp.single j (𝟙 {α = K}) ⟧ i =
+              LinearMap.smul_apply (⟦ f ⟧ v) (Basis.coord b i) (⟦ b ⟧ᵇ j)
+              ∙ ap (λ (x : K). ⟦ f ⟧ v • x) cb in
+            by_em (i ≡ j)
+              (λ e.
+                let q : ⟦ Finsupp.single j (𝟙 {α = K}) ⟧ i ≡ 𝟙 =
+                  subst (λ t. ⟦ Finsupp.single t (𝟙 {α = K}) ⟧ i ≡ 𝟙) e Finsupp.single-eq_same in
+                let m : ⟦ f ⟧ v • 𝟙 ≡ ⟦ f ⟧ v = rw (smul-eq-mul {α = K}, mul-one {M = K}) in
+                let s1 : ⟦ f ⟧ v • ⟦ Finsupp.single j (𝟙 {α = K}) ⟧ i ≡ ⟦ f ⟧ (⟦ b ⟧ᵇ j) =
+                  ap (λ (x : K). ⟦ f ⟧ v • x) q
+                  ∙ m
+                  ∙ ap (λ y. ⟦ f ⟧ y) (sym hi ∙ ap (λ t. ⟦ b ⟧ᵇ t) e) in
+                sym (s0 ∙ s1))
+              λ ne.
+                let m0 : ⟦ f ⟧ v • 𝟘 ≡ 𝟘 = rw (smul-eq-mul {α = K}, mul-zero {M₀ = K}) in
+                let s1 : ⟦ f ⟧ v • ⟦ Finsupp.single j (𝟙 {α = K}) ⟧ i ≡ ⟦ f ⟧ (⟦ b ⟧ᵇ j) =
+                  ap (λ (x : K). ⟦ f ⟧ v • x) (Finsupp.single-eq_of_ne ne) ∙ m0 ∙ sym (h0 j ne) in
+                sym (s0 ∙ s1)
 
-    -- Let `b` be an `S`-basis of `M`. Then `m : M` lies in the `R`-module spanned by `b` iff all
-    -- the coordinates of `m` on the basis `b` are in `R` (see `Basis.mem-span` for the case
-    -- `R ≡ S`).
-    pub mem-span_iff_repr-mem : (m : M)
-        → m ∈ Submodule.span R (Set.range ⟦ b ⟧ᵇ)
-          ↔ ((i : ι) → ⟦ ⟦ b.repr ⟧ m ⟧ i ∈ Set.range ⟦ algebra_map R S ⟧)
-    unfolding Finsupp.sum Set.Subsetᵖ Set.Unwrapᵖ Set.range Submodule.span ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-span_iff_repr-mem m =
-        (λ hm i.
-            subst (λ y. y ∈ Set.range ⟦ algebra_map R S ⟧)
-              (restrict_scalars-repr_apply (Subtype.mk m hm) i) (Set.mem-range_self _),
-          λ h.
-            subst (λ y. y ∈ Submodule.span R (Set.range ⟦ b ⟧ᵇ)) (linear_combination-repr b m)
-              (subst {A = M} (λ y. y ∈ Submodule.span R (Set.range ⟦ b ⟧ᵇ))
-                (sym (Finsupp.linear_combination_apply S _))
-                (sum-mem λ i _. obtain (out_ex (h i)) λ r hr.
-                  subst (λ y. y • ⟦ b ⟧ᵇ i ∈ Submodule.span R (Set.range ⟦ b ⟧ᵇ)) (out_eq hr)
-                    (subst (λ y. y ∈ Submodule.span R (Set.range ⟦ b ⟧ᵇ))
-                      (sym (algebra_map_smul S r (⟦ b ⟧ᵇ i)))
-                      (Submodule.smul-mem _ r
-                        (Submodule.subset-span ⬝ _ ⬝ (Set.mem-range_self i)))))))
+        hr : (n : Set V) → Set.range (λ (x : ↥ n). id x.0) ≡ n
+        hr n = Subtype.range-coe-Subtype ∙ Set.of_pred-mem-eq
 
-  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      ⦃ntR : Nontrivial R⦄ ⦃udR : HasUniqueDiv R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      (A : AddSubgroup M) {ι : Type μ} ⦃cι : Coded ι⦄ (b : Basis ι R M)
-      (h : A ≐ AddSubgroup.closure (Set.range ⟦ b ⟧ᵇ)) where
-    -- Let `A` be a subgroup of an additive commutative group `M` that is also an `R`-module.
-    -- Construct a basis of `A` as a `ℤ`-basis from an `R`-basis of `M` that generates `A`.
-    unfoldable pub add_subgroup_of_closure :
-        Basis ι ℤ (↥ (⟦ AddSubgroup.to_int_submodule {M = M} ⟧ A))
-    add_subgroup_of_closure = map (restrict_scalars ℤ b) (
-        LinearEquiv.of_eq (Submodule.span ℤ (Set.range ⟦ b ⟧ᵇ))
-          (⟦ AddSubgroup.to_int_submodule {M = M} ⟧ A)
-          (rw (out_eq h, ← Submodule.span-Int-eq-add_subgroup_closure,
-              Submodule.to_add_subgroup-to_int_submodule)
-            in_refl))
+        spn : (s : Set V) → Submodule.span K s ≡ LinearMap.ker f → ⊤ ≤ Submodule.span K (insert v s)
+        spn s hs = top-le_iff.1 (
+            Submodule.eq-top_iff'.1 λ x.
+              let e1 : (- ⟦ f ⟧ x / ⟦ f ⟧ v) • ⟦ f ⟧ v ≡ - ⟦ f ⟧ x =
+                rw (smul-eq-mul {α = K}, div-mul_cancel₀ (- ⟦ f ⟧ x) hfv) in
+              let e3 : ⟦ f ⟧ (x + (- ⟦ f ⟧ x / ⟦ f ⟧ v) • v) ≡ 𝟘 =
+                LinearMap.map-add f x ((- ⟦ f ⟧ x / ⟦ f ⟧ v) • v)
+                ∙ ap (λ y. ⟦ f ⟧ x + y) (LinearMap.map-smul f (- ⟦ f ⟧ x / ⟦ f ⟧ v) v ∙ e1)
+                ∙ add-neg_cancel (⟦ f ⟧ x) in
+              Submodule.mem-span-insert'.1 (
+                ∣ (- ⟦ f ⟧ x / ⟦ f ⟧ v,
+                  subst (λ (m : Submodule K V). x + (- ⟦ f ⟧ x / ⟦ f ⟧ v) • v ∈ m) (sym hs)
+                    (LinearMap.mem-ker.1 e3)) ∣₁))
 
-    pub add_subgroup_of_closure_apply : (i : ι) → (⟦ add_subgroup_of_closure ⟧ᵇ i).0 ≡ ⟦ b ⟧ᵇ i
-    unfolding AddSubgroup.closure AddSubgroup.to_int_submodule add_subgroup_of_closure
-        restrict_scalars map mk span DFunLike.coe Equiv.trans Finsupp.linear_combination
-        Finsupp.lsum LinearEquiv.of_eq LinearEquiv.trans Set.range Submodule.span
-    add_subgroup_of_closure_apply i = restrict_scalars_apply ℤ b i
+        zero : (s : Set V)
+            → Submodule.span K s ≡ LinearMap.ker f
+            → (j : ↥ (insert v s)) → (v, Set.mem-insert v s) ≢ j
+            → ⟦ f ⟧ j.0 ≡ 𝟘
+        zero s hs j ne = LinearMap.mem-ker.0 (
+            subst (λ (m : Submodule K V). j.0 ∈ m) hs
+              (SetLike.mem-coe.0 (
+                Set.Subset.unfold Submodule.subset-span j.0 (
+                  Or.resolve_left (Set.mem-insert_iff.0 j.1) λ e. ne (Subtype.coe_inj.0 (sym e))))))
 
-    pub add_subgroup_of_closure-repr_apply : (x : ↥ A) (i : ι)
-        → ℤ↑ (
-            ⟦ ⟦ (add_subgroup_of_closure).repr ⟧
-                (x.0, unfold AddSubgroup.to_int_submodule DFunLike.coe SetLike.coe ◌∈ᵖ◌ in x.1) ⟧
-              i)
-          ≡ ⟦ ⟦ b.repr ⟧ x.0 ⟧ i
-    unfolding add_subgroup_of_closure map DFunLike.coe Equiv.refl Equiv.subtype_equiv
-        Equiv.subtype_equiv_prop LinearEquiv.of_eq LinearEquiv.trans Set.equiv_of_eq
-    add_subgroup_of_closure-repr_apply x i =
-        sym (eq-int_cast (algebra_map ℤ R) _) ∙ restrict_scalars-repr_apply ℤ b _ i ∙ refl
+        fin : (s : Set V)
+            → Submodule.span K s ≡ LinearMap.ker f
+            → LinearIndepOn K id s
+            → ∃₃ λ (n : Set V) (b : Basis (↥ n) K V) (i : ↥ n).
+              v ≡ ⟦ b ⟧ᵇ i × f ≡ ⟦ f ⟧ v • Basis.coord b i
+        fin s hs hli =
+            let n : Set V = insert v s in
+            let H₁ : LinearIndepOn K id n =
+              LinearIndepOn.id-insert hli
+                λ h. hfv (LinearMap.mem-ker.0 (subst (λ (m : Submodule K V). v ∈ m) hs h)) in
+            let H₂ : ⊤ ≤ Submodule.span K (Set.range λ (x : ↥ n). id x.0) =
+              subst (λ (t : Set V). ⊤ ≤ Submodule.span K t) (sym (hr n)) (spn s hs) in
+            let b : Basis (↥ n) K V = Basis.mk H₁ H₂ in
+            let i : ↥ n = (v, Set.mem-insert v s) in
+            let A : v ≡ ⟦ b ⟧ᵇ i = sym (fun_ext⁻ (Basis.coe-mk H₁ H₂) i) in
+            let B : f ≡ ⟦ f ⟧ v • Basis.coord b i =
+              coef b i (sym A)
+                λ j ne. ap (λ y. ⟦ f ⟧ y) (fun_ext⁻ (Basis.coe-mk H₁ H₂) j) ∙ zero s hs j ne in
+            ∣ (n, ∣ (b, ∣ (i, (A, B)) ∣₁) ∣₁) ∣₁
+
+    -- In a vector space, given a nonzero linear form `f`,
+    -- a nonzero vector `v` such that `f v ≡ 𝟘`,
+    -- there exists a basis `b` with two distinct indices `i`, `j`
+    -- such that `v ≡ b i` and `f ≡ Basis.coord b j`.
+    pub exists_Basis_of_pairing-eq-zero : (hfv : ⟦ f ⟧ v ≡ 𝟘) (hf : f ≢ 𝟘) (hv : v ≢ 𝟘)
+        → ∃₄ λ (n : Set V) (b : Basis (↥ n) K V) (i j : ↥ n).
+          i ≢ j × (v ≡ ⟦ b ⟧ᵇ i × f ≡ Basis.coord b j)
+    unfolding LinearIndepOnᵖ ◌≤ᵖ◌
+    exists_Basis_of_pairing-eq-zero hfv hf hv =
+        obtain (mk (v, LinearMap.mem-ker.1 hfv) hv)
+          λ s p. obtain hw0 (core p.0 p.1.0 p.1.1.0 p.1.1.1)
+      where
+        exs : (a : ↥ (LinearMap.ker f)) → ⟦ Submodule.subtype (LinearMap.ker f) ⟧ a ≡ a.0
+        exs a = fun_ext⁻ (Submodule.coe-subtype (LinearMap.ker f)) a
+
+        nz : ∃ λ (u : V). ⟦ f ⟧ u ≢ 𝟘
+        nz = suppose_not λ n. hf (
+            DFunLike.ext_iff.1 λ x.
+              by_em (⟦ f ⟧ x ≡ 𝟘) (λ e. e ∙ sym (LinearMap.zero_apply x))
+                λ m. absurd (n (∣ (x, m) ∣₁)))
+
+        hw0 : ∃ λ (w : V). ⟦ f ⟧ w ≡ 𝟙
+        hw0 = obtain nz λ u hu.
+            let e2 : (⟦ f ⟧ u) ⁻¹ • ⟦ f ⟧ u ≡ 𝟙 = rw (smul-eq-mul {α = K}, inv-mul_cancel₀ hu) in
+            ∣ ((⟦ f ⟧ u) ⁻¹ • u, LinearMap.map-smul f ((⟦ f ⟧ u) ⁻¹) u ∙ e2) ∣₁
+
+        hiof : (x : ↥ (LinearMap.ker f)) → x.0 ≢ 𝟘 → LinearIndepOn K id ｛ x ｝ˢ
+        hiof x h = (LinearIndepOn.singleton_iff K).1 λ e. h (ZeroMemClass.coe-eq-zero.1 e)
+
+        memR : (x : ↥ (LinearMap.ker f)) (h : x.0 ≢ 𝟘) → x ∈ Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ
+        memR x h =
+            let y : ↥ (LinearIndepOn.extend (hiof x h) (Set.subset-univ ｛ x ｝ˢ)) = (x,
+              Set.Subset.unfold (LinearIndepOn.subset-extend (hiof x h) (Set.subset-univ ｛ x ｝ˢ)) x
+                (Set.mem-singleton_iff.1 refl)) in
+            subst (λ z. z ∈ Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ)
+              (fun_ext⁻ (Basis.coe-extend (hiof x h)) y) (Set.mem-range_self y)
+
+        spn : (x : ↥ (LinearMap.ker f)) (h : x.0 ≢ 𝟘)
+            → Submodule.span K
+                (⟦ Submodule.subtype (LinearMap.ker f) ⟧ '' Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ)
+              ≡ LinearMap.ker f
+        spn x h =
+            Submodule.span-image (Submodule.subtype (LinearMap.ker f))
+            ∙ ap (Submodule.map (Submodule.subtype (LinearMap.ker f)))
+                (Basis.span-eq (Basis.extend (hiof x h)))
+            ∙ Submodule.map-top (Submodule.subtype (LinearMap.ker f))
+            ∙ Submodule.range-subtype (LinearMap.ker f)
+
+        knl : (x : ↥ (LinearMap.ker f)) (h : x.0 ≢ 𝟘) (y : V)
+            → y ∈ ⟦ Submodule.subtype (LinearMap.ker f) ⟧ '' Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ
+            → ⟦ f ⟧ y ≡ 𝟘
+        knl x h z hz =
+            obtain ((Set.mem-image _ _ z).0 hz)
+              λ a q. ap (λ y. ⟦ f ⟧ y) (sym q.1 ∙ exs a) ∙ LinearMap.map-coe-ker f a
+
+        mk : (x : ↥ (LinearMap.ker f))
+            → x.0 ≢ 𝟘
+            → ∃ λ (s : Set V).
+              LinearIndepOn K id s
+              × (Submodule.span K s ≡ LinearMap.ker f × (x.0 ∈ s × ((y : V) → y ∈ s → ⟦ f ⟧ y ≡ 𝟘)))
+        mk x h =
+            let li : LinearIndepOn K id (
+                ⟦ Submodule.subtype (LinearMap.ker f) ⟧ '' Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ) =
+              LinearIndepOn.image
+                (LinearIndependent.LinearIndepOn-id (Basis.linear_independent (Basis.extend
+                    (hiof x h))))
+                (subst (Disjoint (Submodule.span K (Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ)))
+                  (sym (Submodule.ker-subtype (LinearMap.ker f))) Disjoint.bot_right) in
+            let mv : x.0 ∈ ⟦ Submodule.subtype (LinearMap.ker f) ⟧
+                  '' Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ =
+              subst
+                (λ z.
+                  z ∈ ⟦ Submodule.subtype (LinearMap.ker f) ⟧
+                    '' Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ)
+                (exs x) (Set.mem-image_of_mem ⟦ Submodule.subtype (LinearMap.ker f) ⟧ (memR x h)) in
+            ∣ (⟦ Submodule.subtype (LinearMap.ker f) ⟧ '' Set.range ⟦ Basis.extend (hiof x h) ⟧ᵇ,
+              (li, (spn x h, (mv, knl x h)))) ∣₁
+
+        rng : (t : Set V) → Set.range (λ (x : ↥ t). x.0) ≡ t
+        rng t = Set.ext λ x. (λ h. obtain (Set.mem-range.0 h) λ y e. subst (λ z. z ∈ t) e y.1,
+            λ h. Set.mem-range.1 (∣ ((x, h), refl) ∣₁))
+
+        core : {s : Set V}
+            → LinearIndepOn K id s
+            → Submodule.span K s ≡ LinearMap.ker f
+            → v ∈ s
+            → ((y : V) → y ∈ s → ⟦ f ⟧ y ≡ 𝟘)
+            → (w : V) → ⟦ f ⟧ w ≡ 𝟙
+            → ∃₄ λ (n : Set V) (b : Basis (↥ n) K V) (i j : ↥ n).
+              i ≢ j × (v ≡ ⟦ b ⟧ᵇ i × f ≡ Basis.coord b j)
+        core {s} H0 hs hvs hsk w hw =
+            let li0 : LinearIndepOn K id (insert w s) = LinearIndepOn.id-insert H0 λ h.
+              one-ne-zero ⦃h = NeZero.one⦄
+                (sym hw ∙ LinearMap.mem-ker.0 (subst (λ (m : Submodule K V). w ∈ m) hs h)) in
+            let li : LinearIndependent K (λ (x : ↥ (insert w s)). x.0) = li0 in
+            let H2 : ⊤ ≤ Submodule.span K (insert w s) = top-le_iff.1 (
+              Submodule.eq-top_iff'.1 λ x.
+                let e1 : - ⟦ f ⟧ x • ⟦ f ⟧ w ≡ - ⟦ f ⟧ x =
+                  rw (hw, smul-eq-mul {α = K}, mul-one {M = K}) in
+                let e3 : ⟦ f ⟧ (x + - ⟦ f ⟧ x • w) ≡ 𝟘 =
+                  LinearMap.map-add f x (- ⟦ f ⟧ x • w)
+                  ∙ ap (λ y. ⟦ f ⟧ x + y) (LinearMap.map-smul f (- ⟦ f ⟧ x) w ∙ e1)
+                  ∙ add-neg_cancel (⟦ f ⟧ x) in
+                Submodule.mem-span-insert'.1 (
+                  ∣ (- ⟦ f ⟧ x,
+                    subst (λ (m : Submodule K V). x + (- ⟦ f ⟧ x) • w ∈ m) (sym hs)
+                      (LinearMap.mem-ker.1 e3)) ∣₁)) in
+            let hsp : ⊤ ≤ Submodule.span K (Set.range λ (x : ↥ (insert w s)). x.0) =
+              subst (λ (t : Set V). ⊤ ≤ Submodule.span K t) (sym (rng (insert w s))) H2 in
+            let b : Basis (↥ (insert w s)) K V = Basis.mk li hsp in
+            let i : ↥ (insert w s) = (v, Set.mem-insert_iff.1 (or_inr hvs)) in
+            let j : ↥ (insert w s) = (w, Set.mem-insert_iff.1 (or_inl refl)) in
+            let fz : (z : ↥ (insert w s)) → V = λ z. z.0 in
+            let ne : i ≢ j =
+              λ e. zero-ne-one ⦃h = NeZero.one⦄ (sym hfv ∙ ap (λ z. ⟦ f ⟧ (fz z)) e ∙ hw) in
+            let hvb : v ≡ ⟦ b ⟧ᵇ i = sym (fun_ext⁻ (Basis.coe-mk li hsp) i) in
+            let hb : f ≡ Basis.coord b j = Basis.ext b λ x.
+              let mx : x.0 ∈ insert w s = x.1 in
+              let P : ⟦ f ⟧ x.0 ≡ ⟦ Finsupp.single x (𝟙 {α = K}) ⟧ j =
+                or_elim (Set.mem-insert_iff.0 mx)
+                  (λ e.
+                    let ej : x ≡ j = Subtype.ext e in
+                    subst (λ t. ⟦ f ⟧ t.0 ≡ ⟦ Finsupp.single t (𝟙 {α = K}) ⟧ j) (sym ej)
+                      (hw ∙ sym Finsupp.single-eq_same))
+                  λ hx.
+                    hsk x.0 hx
+                    ∙ sym (
+                        Finsupp.single-eq_of_ne' λ e.
+                          zero-ne-one ⦃h = NeZero.one⦄
+                            (sym (hsk x.0 hx) ∙ ap (λ z. ⟦ f ⟧ (fz z)) e ∙ hw)) in
+              ap (λ y. ⟦ f ⟧ y) (fun_ext⁻ (Basis.coe-mk li hsp) x)
+              ∙ P
+              ∙ sym (
+                  Basis.coord_apply b j (⟦ b ⟧ᵇ x)
+                  ∙ ap (λ (g : ↥ (insert w s) →₀ K). ⟦ g ⟧ j) (Basis.repr_self b x)) in
+            ∣ (insert w s, ∣ (b, ∣ (i, ∣ (j, (ne, (hvb, hb))) ∣₁) ∣₁) ∣₁) ∣₁
 
 -- ── rulesets
-pub ruleset simps = (Basis.restrict_scalars_apply, Basis.restrict_scalars-repr_apply,
-    Basis.add_subgroup_of_closure_apply, Basis.add_subgroup_of_closure-repr_apply)
+pub ruleset simps =
+    (Basis.coe-of_span, Basis.coe-of_vector_space, Basis.coe-extend, Basis.coe-extend_le)

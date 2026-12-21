@@ -1,31 +1,16 @@
-error: a borrowed value doesn't live long enough
-  --> later_calls.rt:75:1
-   |
-75 | }
-   | ^
-note: the borrow is at later_calls.rt:74:18
-   |
-74 |     Small::outer(&byte)
-   |                  ^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a borrowed value doesn't live long enough
-  --> later_calls.rt:93:1
-   |
-93 | }
-   | ^
-note: the borrow is at later_calls.rt:92:27
-   |
-92 |     through::<Box<Small>>(&byte)
-   |                           ^^^^^
+#![dialect(Rust)]
 
-error: a borrowed value doesn't live long enough
-   --> later_calls.rt:116:1
-    |
-116 | }
-    | ^
-note: the borrow is at later_calls.rt:115:29
-    |
-115 |     Wrapped::<Large>::outer(&byte)
-    |                             ^^^^^
+trait K { type Value; type Other; }
+trait Names { type Keeper: K; }
+struct Lent<'a, T>(&'a u8, T);
+impl<'a, T: Names> K for Lent<'a, T> { type Value = <T::Keeper as K>::Other; type Other = &'a u8; }
+struct X<'a>(&'a u8);
+impl<'a> Names for X<'a> { type Keeper = Lent<'a, X<'a>>; }
 
-found 3 errors
+fn make<'a>(x: &'a u8) -> <Lent<'a, X<'a>> as K>::Value { x }
+fn value<T: K>(value: T::Value) -> T::Value { value }
+fn kept<'a>(x: &'a u8) -> &'a u8 { value::<Lent<'a, X<'a>>>(x) }
+fn bad_longer<'a>(x: &'a u8) -> &'static u8 { value::<Lent<'static, X<'static>>>(x) }

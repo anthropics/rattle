@@ -1,38 +1,29 @@
 -- expect: accept-with-axioms
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: point -> Carrier
--- message: Chain -> Carrier
--- message: Pointed -> Carrier
--- message: length -> Carrier
--- message: one -> Carrier
--- message: one -> point
--- message: first -> point
--- A `data` and a `record` whose fields lie in an axiom's type rest on the axiom, and so does what is defined over them:
--- `length` matches on `Chain` and names no axiom itself. A projection from a record value computes as ever,
--- and stops at the axiom: `first` holds by `refl`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- message: b -> a
+-- message: c -> a
+-- message: d -> a
+-- message: a ->
+-- message: apart ->
+-- What rests on an axiom says so at every remove: `b` mentions the axiom `a` in a body that
+-- nobody outside can unfold, `c` mentions only `b`, and `d` only `c`, in its type. Each carries `a` in its
+-- `depends_on_axioms`. The axiom does not list itself, and `apart` rests on none. The twin under a hole is
+-- accept/holes/RestsOnAHoleAtTwoRemoves.antt.
+data Two : Type 0 where
+  ff : Two
+  tt : Two
 
-axiom Carrier : Type 0
+axiom a : Two
 
-axiom point : Carrier
+b : Two
+b = a
 
-data Chain : Type 0 where
-  end : Chain
-  link : Carrier → Chain → Chain
+abbrev c : Two
+c = b
 
-record Pointed : Type 0 where
-  here : Carrier
-  rest : Chain
+abbrev d : Id Two c c
+d = refl
 
-abbrev length : Chain → ℕ
-length end = zero
-length (link c cs) = suc (length cs)
-
-abbrev one : Pointed
-one = record { here = point ; rest = link point end }
-
-abbrev first : Id Carrier one.here point
-first = refl
+abbrev apart : Two
+apart = tt

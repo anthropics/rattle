@@ -1,17 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- using and renaming change the names in scope, not the copies Agda makes.
-module Renamed where
+-- A copied type used short of its parameters: passed as a function.
+module Short where
 
 open import Base
-open import Param Bool using (List; []; Pair) renaming (_∷_ to _,,_; length to len; mkPair to _&_)
+import Through
 
-bits : List
-bits = true ,, (false ,, [])
+ListOf : Set → Set
+ListOf = Through.List
 
-len-bits : len bits ≡ suc (suc zero)
-len-bits = refl
-
-both : Pair
-both = true & false
+n1 : ListOf ℕ
+n1 = Through._∷_ zero Through.[]

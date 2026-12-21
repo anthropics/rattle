@@ -1,25 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: unknown attribute
+ --> derive_helpers.rt:8:21
+  |
+8 | struct Undeclared(#[other] u8);
+  |                     ^^^^^
 
-#[macro_derive(attributes(code, default))]
-macro_rules! Coded { derive() ($($item:tt)*) => {}; }
+error: unknown attribute
+  --> derive_helpers.rt:10:20
+   |
+10 | struct Underived(#[code] u8);
+   |                    ^^^^
 
-#[derive(Coded)]
-struct Undeclared(#[other] u8);
+error: unknown attribute
+  --> derive_helpers.rt:13:7
+   |
+13 |     #[code]
+   |       ^^^^
 
-struct Underived(#[code] u8);
+error: unknown attribute
+  --> derive_helpers.rt:17:3
+   |
+17 | #[code]
+   |   ^^^^
 
-enum AlsoUnderived {
-    #[code]
-    Only,
-}
+error: a derive's helper can't have the name of a built-in attribute
+  --> derive_helpers.rt:23:7
+   |
+23 |     #[default]
+   |       ^^^^^^^
 
-#[code]
-#[derive(Coded)]
-struct TooEarly;
-
-#[derive(Coded, Default)]
-enum TwoMeanings {
-    #[default]
-    Only,
-}
+found 5 errors

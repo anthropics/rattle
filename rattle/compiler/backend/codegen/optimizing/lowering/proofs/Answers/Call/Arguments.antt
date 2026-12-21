@@ -2,73 +2,118 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Arguments {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Callees {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.o3_graph.specs.Meaning use place_of
 use Rattle.to_mid.crate.needs {𝓁} as goal
-from Rattle.to_mid.specs.Internal.Existing use needed_by
-from Rattle.to_mid.specs.Lemmas.Building.Existing use greatest-append
-from Rattle.to_mid.specs.Lemmas.Calls.Listing use lists_in_class
-from RattleLemmas.Proofs.Rules use bounds, common_steps
-from std.List use [], ◌∷◌
-from std.Path use refl
+from Rattle.to_mid.specs.Internal.Code use Nothing, Writes
+from Rattle.to_mid.specs.Lemmas.Building.Lists use found_in_slice
+from Rattle.to_mid.specs.Lemmas.Building.Writing use stays, then_nothing
+from Rattle.to_mid.specs.Lemmas.Calls.Rows use has_row, row_added, run_of_agreeing
+from Rattle.to_mid.specs.Lemmas.Calls.Usable use can_give_as, one_more_row, row_is_inside
+from RattleLemmas.Proofs.Rules use common_steps
+from native.List use length
+from std.List use map
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub call-arguments-impl-Arguments-add-returns : goal.call-arguments-impl-Arguments-add-returns-goal
-call-arguments-impl-Arguments-add-returns known = bridge.but known.args.self.new (
-    simp known.end-self
-      (record {
-        lists =
-            lists_in_class _ _ known.args.class _
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.next.ensures.value)).0)
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.next.ensures.rows)).0);
-        has_words =
-            (simp known.end-self at (bridge.beside known.args.self.new known.push.ensures.value)).0;
-      },
+pub call-callees-add_callee-returns-clause-writes :
+    goal.call-callees-add_callee-returns-clause-writes-goal
+call-callees-add_callee-returns-clause-writes known =
+    bridge.but known.args.out.new (simp known.end-out (grind common_steps, refl))
+
+pub call-callees-add_callee-returns-clause-row :
+    goal.call-callees-add_callee-returns-clause-row-goal
+call-callees-add_callee-returns-clause-row known = bridge.but known.args.out.new (
+    simp known.end-out
+      (row_added _ _ _ known.borrow-list_locations.new _ _ _
+          ((simp known.end-out at (bridge.beside known.args.out.new known.push.ensures.value)).0)
+          ((simp known.end-out at
+              (bridge.beside known.args.out.new known.list_locations.ensures.rows)).0,
+            known.list_locations-2.ensures.rows)
+          ((simp known.end-out at
+            (bridge.beside known.args.out.new known.list_locations.ensures.run)).0)
+          known.list_locations-2.ensures.run,
         refl))
 
-pub call-arguments-impl-Arguments-add-returns-clause-needs :
-    goal.call-arguments-impl-Arguments-add-returns-clause-needs-goal
-call-arguments-impl-Arguments-add-returns-clause-needs known = bridge.but known.args.self.new (
-    simp known.end-self
-      (rw ((simp known.end-self at (bridge.beside known.args.self.new known.push.ensures.value)).0,
-            greatest-append needed_by known.args.self.old.words [ known.args.value ])
-          (omega only),
+pub call-callees-add_callee-returns-clause-exists :
+    goal.call-callees-add_callee-returns-clause-exists-goal
+call-callees-add_callee-returns-clause-exists known =
+    let usable =
+      one_more_row
+        (record known.args.out.old.graph {
+          callees = known.borrow-push.new;
+          locations = known.borrow-list_locations-2.new;
+        })
+        _ _ known.borrow-list_locations.new _ _ _
+        ((simp known.end-out at (bridge.beside known.args.out.new known.push.ensures.value)).0)
+        ((simp known.end-out at
+            (bridge.beside known.args.out.new known.list_locations.ensures.rows)).0,
+          known.list_locations-2.ensures.rows)
+        ((simp known.end-out at
+          (bridge.beside known.args.out.new known.list_locations.ensures.run)).0)
+        known.list_locations-2.ensures.run known.requires in
+    bridge.but known.args.out.new (simp known.end-out ((omega only usable, refl), refl))
+
+pub call-callees-add_first_callee-callee-requires-clause-places :
+    goal.call-callees-add_first_callee-callee-requires-clause-places-goal
+call-callees-add_first_callee-callee-requires-clause-places known = (known.requires.1,
+    can_give_as _ _
+      (ap (map place_of) known.deref.ensures.value ∙ known.result_locations.ensures.value))
+
+pub call-callees-callee_as-returns-then-is_written-clause-writes :
+    goal.call-callees-callee_as-returns-then-is_written-clause-writes-goal
+call-callees-callee_as-returns-then-is_written-clause-writes known = bridge.but known.len.result (
+    simp (known.len.ensures.value, known.end-out)
+      (has_row _ _ _ _
+          (subst (λ it. Writes known.args.out.old it Nothing)
+            (sym (
+              (simp (known.len.ensures.value, known.end-out) at
+                (bridge.beside known.len.result known.remember-known.ensures.value)).0))
+            (stays known.args.out.old
+              (record known.args.out.old { callees = known.borrow-remember.new.callees })
+              (refl, refl) omega))
+          ((rw known.if-is_written.is at known.is_written.ensures.value) refl),
         refl))
 
-pub call-arguments-impl-Arguments-add_at-returns-clause-needs :
-    goal.call-arguments-impl-Arguments-add_at-returns-clause-needs-goal
-call-arguments-impl-Arguments-add_at-returns-clause-needs known = bridge.but known.args.self.new (
-    simp known.end-self
-      (rw
-          ((simp known.end-self at
-              (bridge.beside known.args.self.new known.push-2.ensures.value)).0,
-            greatest-append needed_by known.args.self.old.words [ known.args.value ])
-          (omega only),
+pub call-callees-callee_as-returns-clause-writes :
+    goal.call-callees-callee_as-returns-clause-writes-goal
+call-callees-callee_as-returns-clause-writes known =
+    has_row _ _ _ _
+      (then_nothing
+        (subst (λ it. Writes known.args.out.old it Nothing) (sym known.remember-known.ensures.value)
+          (stays known.args.out.old
+            (record known.args.out.old { callees = known.borrow-remember.new.callees }) (refl, refl)
+            omega))
+        known.add_callee.ensures.writes)
+      let same : length known.borrow-remember.new.graph.callees ≡ known.small-id.result =
+          rw known.remember-known.ensures.value omega in
+        bridge.but known.len.result
+          (simp known.len.ensures.value (rw (← same) known.add_callee.ensures.row, refl))
+
+pub call-callees-is_run_of-returns : goal.call-callees-is_run_of-returns-goal
+call-callees-is_run_of-returns known = bridge.but known.first.result (
+    simp (known.first.is, known.len.ensures.value, known.len-2.ensures.value)
+      (λ _. run_of_agreeing _ _ known.args.run omega λ i inside.
+          ((simp (known.first.is, known.len.ensures.value, known.len-2.ensures.value) at
+              (bridge.beside known.first.result known.loop-index.invariant)).0)
+            i omega,
         refl))
 
-pub call-arguments-impl-Parameters-add-returns :
-    goal.call-arguments-impl-Parameters-add-returns-goal
-call-arguments-impl-Parameters-add-returns known = bridge.but known.args.self.new (
-    simp known.end-self
-      (record {
-        lists =
-            lists_in_class _ _ known.args.class _
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.next.ensures.value)).0)
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.next.ensures.rows)).0);
-        has_registers =
-            (simp known.end-self at (bridge.beside known.args.self.new known.push.ensures.value)).0;
-      },
+pub call-callees-is_written-is_run_of-has_parameters-requires :
+    goal.call-callees-is_written-is_run_of-has_parameters-requires-goal
+call-callees-is_written-is_run_of-has_parameters-requires known = bridge.but known.len.result (
+    simp known.len.ensures.value
+      (rw known.deref.ensures.value
+          (row_is_inside known.args.graph.now known.args.id _ known.requires
+            (found_in_slice _ known.args.id _ known.row-row.ensures.value)).0,
         refl))
 
-pub call-arguments-impl-Parameters-add_words-returns-then-total-eq0 :
-    goal.call-arguments-impl-Parameters-add_words-returns-then-total-eq0-goal
-call-arguments-impl-Parameters-add_words-returns-then-total-eq0 known = search bounds
-
-pub call-arguments-impl-Parameters-add_words-returns :
-    goal.call-arguments-impl-Parameters-add_words-returns-goal
-call-arguments-impl-Parameters-add_words-returns known = grind (usual, common_steps)
+pub call-callees-is_written-is_run_of-has_results-requires :
+    goal.call-callees-is_written-is_run_of-has_results-requires-goal
+call-callees-is_written-is_run_of-has_results-requires known = bridge.but known.len.result (
+    simp known.len.ensures.value
+      (rw known.deref-2.ensures.value
+          (row_is_inside known.args.graph.now known.args.id _ known.requires
+            (found_in_slice _ known.args.id _ known.row-row.ensures.value)).1,
+        refl))

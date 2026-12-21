@@ -2,105 +2,57 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Machine.Guest.GuestNotice
-public import X86.State.Apic
-public import X86.State.Regs
-public import X86.Base.Size
-public import X86.Machine.Memory
-public import X86.State.Translation
+public import X86.Machine.Machine
 
-/-! The effect signature of instructions: the operations and the type each one returns. `add [x], 1`
-asks at least `translate`, `load`, `store`; with LOCK, `translate`, `rmw`. -/
+/-! How a processor carries out a broadcast invalidation, and what it waits for. -/
 
 @[expose] public section
 namespace X86
+variable {n : Nat} {Mem : Type}
 
-structure Port where
-  number : Bits 16
-  width : Size32Down
+/-- The target of `x` drops its early reads and the translations that `x` names, only stale ones if
+`x` has expired. `rest` is still pending. -/
+def Machine.shootdown (s : Machine n Mem) (x : PendingShootdown n)
+    (rest : List (PendingShootdown n)) : Machine n Mem :=
+  let c := s.processors.get x.target
+  let mmu :=
+    if x.expired then c.mmu.sweep c.regs.paging x.request
+    else c.mmu.change c.regs.paging (.flush x.request)
+  { s with
+    processors := s.processors.set x.target { c with mmu := mmu, readAhead := none }
+    platform.shootdowns := rest }
 
-abbrev Port.Value (port : Port) := Bits port.width.size.bits
+/-- The translations of `x` expire at its target, and the rest of `x` stays pending. -/
+def Machine.splitShootdown (s : Machine n Mem) (x : PendingShootdown n)
+    (rest : List (PendingShootdown n)) : Machine n Mem :=
+  let c := s.processors.get x.target
+  { s with
+    processors := s.processors.set x.target { c with mmu := c.mmu.expire c.regs.paging x.request }
+    platform.shootdowns := { x with expired := true } :: rest }
 
-/-- Requests that the platform answers. -/
-inductive PlatformReq
-  /-- Ask every processor to drop translations. -/
-  | invlpgb (f : TlbFlush)
-  /-- Whether a shootdown that this processor asked for is still pending. -/
-  | tlbsync
-  | readMsr (index : Bits 32)
-  | writeMsr (index : Bits 32) (v : Bits 64)
-  /-- Interrupt other processors. -/
-  | ipi (m : ApicMessage)
-  /-- Tell devices that a level-triggered interrupt has ended. -/
-  | eoi (vector : Bits 8)
-  | portIn (port : Port)
-  | portOut (port : Port) (v : port.Value)
-  /-- Draw from the random number generator. -/
-  | random
-  | clock
+/-- The processor runs in another context than `x` names, and has nothing left to drop. -/
+def Processor.bystander (c : Processor) (x : PendingShootdown n) : Bool :=
+  (x.request.pcid.any (· != c.regs.paging.pcid) || !x.request.asids.has c.regs.paging.asid)
+    && (if x.expired then c.mmu.stale else c.mmu).spared c.regs.paging x.request
 
-/-- `readMsr` answers `none` when the platform holds no value; `random` answers `none` when no
-number is ready. -/
-abbrev PlatformReq.Ans : PlatformReq → Type
-  | .invlpgb _ | .writeMsr _ _ | .ipi _ | .eoi _ | .portOut _ _ => Unit
-  | .tlbsync => Bool
-  | .readMsr _ | .random => Option (Bits 64)
-  | .portIn port => port.Value
-  | .clock => Nat
+/-- The choice that lets `f` skip a bystander. -/
+def Processor.skippedUnder (c : Processor) (f : TlbFlush) : Choice :=
+  if f.asids.has c.regs.paging.asid && !c.regs.paging.inGuest then .invlpgbSkipsBystander
+  else .invlpgbSkipsOtherAsid
 
-/-- Requests for virtual machines that write nothing. -/
-inductive VirtReq
-  /-- Asked only by guests, which may exit here instead. -/
-  | notify (x : GuestNotice)
-  /-- Whether a physical address is ordinary memory. Bytes read ahead there may then be loaded
-  (`EarlyRead.claimControl`). -/
-  | isRam (a : PAddr)
-  /-- Whether translations made in another paging mode are cached for this guest. -/
-  | unflushed
-  /-- Whether any translation is cached under a guest's ASID. -/
-  | caches (asid : Bits 32)
-  /-- The pages logged as dirty since the entry. -/
-  | logged
+variable (cfg : Config n) (M : MemorySystem (Fin n) Mem)
 
-abbrev VirtReq.Ans : VirtReq → Type
-  | .notify _ => Unit
-  | .isRam _ | .unflushed | .caches _ => Bool
-  | .logged => List PAddr
+/-- A shootdown has waited long enough for the stores of processor `i`. -/
+inductive Machine.ShootdownOrdered (s : Machine n Mem) (x : PendingShootdown n) (i : Fin n) : Prop
+  /-- Memory could serve a drain. The state after it is not kept. -/
+  | drained {m : Mem} (served : M s.mem (.processor i, some (.fence .drain)) m) :
+      ShootdownOrdered s x i
+  | skipped (allowed : cfg.profile.allows (x.passing i)) : ShootdownOrdered s x i
 
-/-- What an instruction may ask of the rest of the machine. Each request is one step. -/
-inductive Req
-  /-- Any number up to `bound`. -/
-  | any (bound : Nat)
-  /-- Whether to behave as `d` describes. The profile says which answers it admits. -/
-  | choice (d : Choice)
-  | translate (la : Bits 64) (acc : Access)
-  /-- Translate a guest-physical address. -/
-  | translatePhysical (a : PAddr) (kind : AccessKind)
-  /-- The code at `loc`, in that order, read at once. `none` if it fails on an outdated copy. -/
-  | fetch (loc : Loc)
-  | load (loc : Loc)
-  | store (kind : StoreKind) (bytes : Bytes)
-  /-- An atomic read-modify-write. Answers the old value. -/
-  | rmw (who : RmwKind) (loc : Loc) (f : loc.Value → loc.Value)
-  | fence (f : Fence)
-  /-- Change the registers that a fault restores. -/
-  | persist (f : Regs → Regs)
-  | changeTlb (v : TlbOp)
-  | readApic
-  | writeApic (f : Apic → Apic)
-  | platform (q : PlatformReq)
-  | virt (q : VirtReq)
-
-/-- The type of the answer to each request. -/
-abbrev Req.Ans : Req → Type
-  | .any _ => Nat
-  | .choice _ => Bool
-  | .translate _ _ | .translatePhysical _ _ => Translation
-  | .fetch _ => Option (List Byte)
-  | .load loc | .rmw _ loc _ => loc.Value
-  | .store _ _ | .fence _ | .persist _ | .changeTlb _ | .writeApic _ => Unit
-  | .readApic => Apic
-  | .platform q => q.Ans
-  | .virt q => q.Ans
+/-- What a shootdown does to the code that processor `i` fetched early. -/
+inductive Machine.ShootdownPrefetch (m : Mem) (i : Fin n) : Mem → Prop
+  | dropped {t : Mem} (served : M m (.processor i, some (.fence .discardPrefetch)) t) :
+      ShootdownPrefetch m i t
+  | kept (allowed : cfg.profile.allows .invlpgbKeepsCode) : ShootdownPrefetch m i m
 
 end X86

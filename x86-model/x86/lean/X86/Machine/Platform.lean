@@ -2,77 +2,156 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Machine.Processor
+public import X86.Machine.Prog
+public import X86.Machine.Accept
+public import X86.Machine.ReadAhead
 
-/-! State outside processors and memory: model-specific registers (MSRs), which processors may
-share, a clock per processor, and interrupt messages and TLB shootdowns on their way. Port input and
-output are left open for devices. -/
+/-! The state of one logical processor, and the events it exchanges with memory and the platform.
+Its rules are in `Step`. -/
 
 @[expose] public section
 namespace X86
 
-/-- The unit that holds a copy of a model-specific register. -/
-inductive MsrOwner (n : Nat)
-  | processor (i : Fin n)
-  | core (k : Nat)
-  | socket (k : Nat)
-  deriving DecidableEq, Hashable
+/-! ## State -/
 
-structure PendingShootdown (n : Nat) where
-  (issuer target : Fin n)
-  request : TlbFlush
-  /-- Only stale pages are left to drop. -/
-  expired : Bool
+/-- What a processor begins. -/
+inductive EntryPoint
+  | instruction
+  /-- The response to an exception just raised. A pending INIT may replace a single-step trap. -/
+  | exception (e : Exception)
+  /-- The response to an interrupt, which may have ended a stop. -/
+  | accepted (e : Accepted) (stopped : Option Stop)
 
-/-- What lets the shootdown pass the buffered stores of processor `i`. -/
-def PendingShootdown.passing {n : Nat} (x : PendingShootdown n) (i : Fin n) : Choice :=
-  if i == x.issuer then .invlpgbPassesIssuer else .invlpgbPassesTarget
+/-- An instruction set: what a processor with these registers does at each entry point. -/
+abbrev Isa := CpuModel → Regs → EntryPoint → Prog Regs
 
-structure Platform (n : Nat) where
-  msr : Table (MsrOwner n) (Table (Bits 32) (Bits 64))
-  time : Table (Fin n) Nat
-  /-- Signals on their way, with their targets, oldest first. -/
-  inFlight : List (Fin n × ApicSignal)
-  shootdowns : List (PendingShootdown n)
+inductive Status
+  | ready
+  | stopped (s : Stop)
+  | running (entry : EntryPoint) (rest : Prog Regs)
 
-namespace Platform
-variable {n : Nat} (cfg : Config n) (s : Platform n)
+/-- The processor has requests left to make. -/
+def Status.asking : Status → Bool
+  | .running _ (.ask _ _) => true
+  | _ => false
 
-def owner (i : Fin n) : MsrScope → MsrOwner n
-  | .processor => .processor i
-  | .core => .core (cfg.topology.core i)
-  | .socket => .socket (cfg.topology.socket (cfg.topology.core i))
+def Status.stop? : Status → Option Stop
+  | .stopped s => some s
+  | .ready | .running _ _ => none
 
-def getMsr (i : Fin n) (index : Bits 32) : Option (Bits 64) :=
-  (cfg.msrScope index).map fun scope => (s.msr.get (owner cfg i scope)).get index
+structure Processor extends mmu : Mmu where
+  /-- The registers as last saved. A fault restores them, and paging and `Accept` read them. -/
+  regs : Regs
+  status : Status
+  apic : Apic
+  /-- What was read ahead of a page walk. -/
+  readAhead : Option ReadAhead
 
-def setMsr (i : Fin n) (index : Bits 32) (v : Bits 64) : Platform n :=
-  match cfg.msrScope index with
-  | some scope =>
-    let h := owner cfg i scope
-    { s with msr := s.msr.set h ((s.msr.get h).set index v) }
-  | none => s
+def Processor.enter (c : Processor) (isa : Isa) (cpu : CpuModel) (entry : EntryPoint) : Processor :=
+  { c with status := .running entry (isa cpu c.regs entry) }
 
-def targets (m : ApicMessage) : List (Fin n × ApicSignal) :=
-  ((List.finRange n).filter fun i => m.dest.includes (cfg.cpu i).apicId).map fun i => (i, m.signal)
+/-! ## Events -/
 
-def post (signals : List (Fin n × ApicSignal)) : Platform n :=
-  { s with inFlight := s.inFlight ++ signals }
+inductive ProcessorEvent
+  | tau
+  | memory (e : MemEvent)
+  /-- A request to the platform, with its answer. -/
+  | platform (q : PlatformReq) (a : q.Ans)
+  | receive (m : ApicSignal)
+  /-- What began at `entry` ends, and `r` is saved. The processor may then stop, as after HLT, a
+  triple fault or INIT. Each round of a repeated instruction and each refetch also commits. -/
+  | commit (entry : EntryPoint) (r : Regs)
+  /-- What began ends in an exception. -/
+  | raise (e : Exception)
+  | interrupt (e : Accepted)
+  /-- An access the hardware makes unasked. -/
+  | speculative (e : MemEvent)
+  /-- Bytes read earlier take the place of this access. -/
+  | early (e : MemEvent)
+  /-- A cached walk is dropped. -/
+  | evict
 
-/-- Whether `m` may reach processor `i` ahead of the signals sent `before` it. INIT may always
-pass a startup signal. -/
-def mayArrive (before : List (Fin n × ApicSignal)) (i : Fin n) (m : ApicSignal) : Bool :=
-  cfg.profile.allows .startupUnordered || !m.boots ||
-    before.all fun x => x.1 != i || (m == .init && x.2.boots)
+def ProcessorEvent.ofTranslation : Option MemEvent → ProcessorEvent
+  | some e => .memory e
+  | none => .tau
 
-def startShootdown (i : Fin n) (f : TlbFlush) : Platform n :=
-  { s with
-    shootdowns := s.shootdowns ++ (List.finRange n).map fun j =>
-      { issuer := i, target := j, request := f, expired := false } }
+def ProcessorEvent.access : ProcessorEvent → Option MemEvent
+  | .memory e | .speculative e => some e
+  | .tau | .platform _ _ | .receive _ | .commit _ _ | .raise _ | .interrupt _ | .early _
+  | .evict => none
 
-def shootdownPending (i : Fin n) : Bool := s.shootdowns.any (·.issuer == i)
+def ProcessorEvent.isLocal : ProcessorEvent → Bool
+  | .tau | .commit _ _ | .raise _ | .interrupt _ | .early _ | .evict => true
+  | .memory _ | .platform _ _ | .receive _ | .speculative _ => false
 
-def tick (i : Fin n) : Platform n := { s with time := s.time.set i (s.time.get i + 1) }
+def ProcessorEvent.isWalkUpdate : ProcessorEvent → Bool
+  | .memory (.walkUpdate _) => true
+  | .tau | .memory _ | .platform _ _ | .receive _ | .commit _ _ | .raise _ | .interrupt _
+  | .speculative _ | .early _ | .evict => false
 
-end Platform
+/-! ## When an interrupt is let in -/
+
+/-- The events for guest mode that end a stop. SDM 3C 29.7.2. -/
+def Stop.endedBy : Stop → Arrival → Bool
+  | .halted, x | .waiting _, x => x != .sipi
+  | .shutdown, x => [.init, .nmi, .virtualNmi, .preemption].contains x
+  | .waitForSipi, x => x == .sipi
+
+def Stop.accepts : Stop → Accepted → Bool
+  | s, .diverted x => s.endedBy x
+  | _, .init | .halted, .deliver _ | .waiting _, .deliver _ => true
+  | .waitForSipi, .sipi _ | .shutdown, .ignoredInit => true
+  | .shutdown, .deliver e => e.isNmi
+  | .waitForSipi, .deliver _ | _, .user | _, .ignoredInit | _, .sipi _ => false
+
+/-- Whether the event is let in. Between instructions only the listed events are handed to guest
+mode, whose virtual events and timer wait for the start of the next instruction. -/
+def Status.accepts : Status → Accepted → Bool
+  | .ready, .diverted x => [.init, .nmi, .interrupt, .doorbell].contains x
+  | .ready, .init | .ready, .deliver _ | .ready, .user => true
+  | .ready, .ignoredInit | .ready, .sipi _ | .running _ _, _ => false
+  | .stopped s, e => s.accepts e
+
+/-! ## Translations and virtual machines -/
+
+def Req.lookup : Req → Option Lookup
+  | .translate la acc => some (.linear la acc)
+  | .translatePhysical a kind => some (.physical a kind)
+  | _ => none
+
+namespace Processor
+
+def changeTlb (c : Processor) (v : TlbOp) : Processor :=
+  { c with mmu := c.mmu.change c.regs.paging v }
+
+def answerVirt (c : Processor) (isRam : PAddr → Bool) : (q : VirtReq) → q.Ans
+  | .notify _ => ()
+  | .isRam a => isRam a
+  | .unflushed => c.guestTlb.clashes c.regs.paging
+  | .caches asid => c.guestTlb.linear.any (·.1.asid == asid)
+  | .logged => c.guestTlb.log
+
+/-- The leases that the processor may use now: only between instructions, and only in a guest or
+in the kernel of an Intel host. -/
+def leases (c : Processor) : List Lease :=
+  match c.status with
+  | .running _ _ => []
+  | _ =>
+    if c.regs.virt.inGuest || (c.regs.cpl == ring0 && !c.regs.virt.isBare) then c.regs.virt.leases
+    else []
+
+/-- Two accesses may come unasked. An implicit write to a leased byte updates the lease. A load that
+finds leased bytes changed leaves the processor stuck. SDM 3C 27.11, APM 2 15.5.1. -/
+def useLease (c : Processor) : MemEvent → Option Processor
+  | .rmw .implicit [y] =>
+    let virt := { c.regs.virt with leases := c.leases.map (·.afterWrite y) }
+    if c.leases.any (·.admits y.addr) then some { c with regs.virt := virt }
+    else none
+  | .load bytes =>
+    if c.leases.any (·.brokenBy bytes) then
+      some { c with status := .running .instruction (.exit (.stuck .controlBlock)) }
+    else none
+  | _ => none
+
+end Processor
 end X86

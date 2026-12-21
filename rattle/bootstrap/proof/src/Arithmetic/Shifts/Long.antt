@@ -1,156 +1,163 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Shifts of 128-bit numbers.
+-- Shifts of numbers, place by place. A word has `w` bits.
 
-from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Machine use signed_shr
 from RattleIntegers.Integer use floor_div, modulo, negsuc, pos, ℤ
-from RattleLanguage.Syntax use i128
-from RattleLanguage.Value use fits
-from RattleMini.Arithmetic.Terms use both, either, minus, shifted_left, shifted_right
-from RattleMini.Numbers use Number
-from RattleMini.Words use Word, binary, number, shift_left, shift_right, shift_right_signed
-from RattleMiniProof.Arithmetic.Operands use Means
-from RattleMiniProof.Arithmetic.Shifts.Windows use
-    IsSignedWord, far_left_high, far_left_low, far_right, floor_bits, floor_twice, left_high,
-    left_low, right_high, right_low, signed_shr-floor
-from RattleMiniProof.Arithmetic.Terms use
-    IsLong, binary_is, both_is, either_is, is_also, long_is_small, minus_is, number_is, picked_is
-from RattleMiniProof.Machine.Scene use Is, Scene
-from native.Bits use bit_and-two-pow, test_bit_def
-from native.Nat use div-le_self
-from std.Bool use false, true
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Bits use bit_at, from_places, rotated_right
+from native.Bits use
+    bit_not, digit_laws, eq_of_test_bit-eq, mul-two-pow-bit_or, test_bit, test_bit-div-two-pow,
+    test_bit-mul-two-pow-add_of_le, test_bit-mul-two-pow-add_of_lt, test_bit_def, two-pow-pos
+from native.Bool use eqb, ltb
+from native.Nat use
+    div-add-mod, div-div-eq-div-mul, div-le_self, mod-eq-sub-mod, mod-eq_of_lt, pow-add, pow-suc
+from std.Bool use Bool, cond, false, true
+from std.Logic use ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-is_far : (k : ℕ) → k < 128 → ¬ (bit_and k 64 ≡ 0) → (k % 64 < 64) × (64 + k % 64 ≡ k)
-is_far k small set = grind_qf only (small, set, bit_and-two-pow 6 k, test_bit_def k 6)
+pub floor_twice : (a : ℤ) (first second : ℕ)
+    → floor_div (floor_div a (2 ^ first)) (2 ^ second) ≡ floor_div a (2 ^ (first + second))
+floor_twice (pos _) _ _ = rw (div-div-eq-div-mul, pow-add)
+floor_twice (negsuc _) _ _ = rw (div-div-eq-div-mul, pow-add)
 
-is_near : (k : ℕ) → k < 128 → bit_and k 64 ≡ 0 → (k < 64) × (k % 64 ≡ k)
-is_near k small clear = grind_qf only (small, clear, bit_and-two-pow 6 k, test_bit_def k 6)
+pub floor_bits : (a : ℤ) (shift count total : ℕ)
+    → shift + count ≤ total
+    → modulo (floor_div a (2 ^ shift)) (2 ^ count) ≡ modulo a (2 ^ total) / 2 ^ shift % 2 ^ count
+floor_bits (pos _) _ _ _ is_within = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
+floor_bits (negsuc m) shift count total is_within =
+    let flipped : (w n : ℕ) → 2 ^ w - suc (n % 2 ^ w) ≡ bit_not w n = λ w n. omega in
+    rw (flipped count (m / 2 ^ shift), flipped total m)
+      (eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf)
 
-high_is_signed : (x : ℤ) → fits i128 x ≡ true → IsSignedWord (floor_div x (2 ^ 64))
-high_is_signed (pos n) small = grind_qf only small
-high_is_signed (negsuc n) small = grind_qf only small
+abbrev pub IsSignedWord : ℤ → Type 0
+IsSignedWord (pos n) = n < 2 ^ 63
+IsSignedWord (negsuc n) = n < 2 ^ 63
 
-high_word : (x : ℤ) → modulo x (2 ^ 128) / 2 ^ 64 ≡ modulo (floor_div x (2 ^ 64)) (2 ^ 64)
-high_word (pos n) = omega
-high_word (negsuc n) = omega
+pub signed_shr-floor : (a : ℤ) (amount : ℕ)
+    → IsSignedWord a
+    → signed_shr (modulo a (2 ^ 64)) amount ≡ modulo (floor_div a (2 ^ amount)) (2 ^ 64)
+unfolding signed_shr
+signed_shr-floor (pos n) amount small =
+    let same : n % 2 ^ 64 ≡ n = omega only small in
+    rw same (grind_qf only (small, div-le_self n (2 ^ amount)))
+signed_shr-floor (negsuc n) amount small =
+    let same : 2 ^ 64 - 1 - (2 ^ 64 - suc (n % 2 ^ 64)) ≡ n = omega only small in
+    rw same (grind_qf only (small, div-le_self n (2 ^ amount)))
 
-low_word : (x : ℤ) → modulo x (2 ^ 128) % 2 ^ 64 ≡ modulo x (2 ^ 64)
-low_word (pos n) = omega
-low_word (negsuc n) = omega
+-- ## Numbers of two words
 
-only_sign : (x : ℤ) (j : ℕ)
-    → IsSignedWord x
-    → modulo (floor_div x (2 ^ 63)) (2 ^ 64) ≡ modulo (floor_div x (2 ^ j)) (2 ^ 128) / 2 ^ 64
-only_sign (pos n) j small = omega only (small, div-le_self n (2 ^ j))
-only_sign (negsuc n) j small = omega only (small, div-le_self n (2 ^ j))
+mod _ (w m amount : ℕ) (is_short : amount < w) where
+  pub left_low : m % 2 ^ w * 2 ^ amount % 2 ^ w ≡ m * 2 ^ amount % 2 ^ (w + w) % 2 ^ w
+  left_low = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
 
-mod _ {scene : Scene} {a : Number} {amount : Word} {k : ℕ} (is_amount : Is scene amount k)
-    (small : k < 128) where
-  test : Is scene (both amount (number 64)) (bit_and k 64)
-  test = both_is is_amount (number_is 64)
+  pub left_high :
+      bit_or (m / 2 ^ w * 2 ^ amount % 2 ^ w) (m % 2 ^ w / 2 ^ 1 / 2 ^ (w - 1 - amount))
+      ≡ m * 2 ^ amount % 2 ^ (w + w) / 2 ^ w
+  left_high = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
 
-  rest : k < 64 → Is scene (minus (number 63) amount) (64 - 1 - k)
-  rest near = is_also (omega only near) (minus_is (number_is 63) is_amount)
+  pub far_left_low : 0 ≡ m * 2 ^ (w + amount) % 2 ^ (w + w) % 2 ^ w
+  far_left_low = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
 
-  mod _ {m : ℕ} (it : IsLong scene a m) where
-    pub shifted_left_is : IsLong scene (shifted_left a amount) (m * 2 ^ k % 2 ^ 128)
-    unfolding shifted_left
-    shifted_left_is =
-        let moved = binary_is shift_left tt it.low is_amount in
-        picked_is test
-          (λ set.
-            let (short, same) = is_far k small set in
-            rw (← same) (record {
-              low = is_also (far_left_low 64 m _ short) (number_is 0);
-              high = is_also (far_left_high 64 m _ short) moved;
-            }))
-          λ clear.
-            let (short, same) = is_near k small clear in
-            let left : (64 - 1 - k) % 64 ≡ 64 - 1 - k = omega in
-            record {
-              low = is_also (rw same (left_low 64 m k short)) moved;
-              high = is_also (rw (left, same) (left_high 64 m k short)) (
-                  either_is (binary_is shift_left tt it.high is_amount) (
-                    binary_is shift_right tt (binary_is shift_right tt it.low (number_is 1))
-                      (rest short)));
-            }
+  pub far_left_high : m % 2 ^ w * 2 ^ amount % 2 ^ w ≡ m * 2 ^ (w + amount) % 2 ^ (w + w) / 2 ^ w
+  far_left_high = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
 
-    near_low :
-        k < 64
-        → k % 64 ≡ k
-        → Is scene
-            (either
-              (binary shift_right a.low amount)
-              (binary shift_left (binary shift_left a.high (number 1)) (minus (number 63) amount)))
-            (m / 2 ^ k % 2 ^ 64)
-    near_low short same =
-        let left : (64 - 1 - k) % 64 ≡ 64 - 1 - k = omega in
-        is_also (rw (left, same) (right_low 64 m k short)) (
-          either_is (binary_is shift_right tt it.low is_amount)
-            (binary_is shift_left tt (binary_is shift_left tt it.high (number_is 1)) (rest short)))
+  pub right_low :
+      bit_or (m % 2 ^ w / 2 ^ amount) (m / 2 ^ w * 2 ^ 1 % 2 ^ w * 2 ^ (w - 1 - amount) % 2 ^ w)
+      ≡ m / 2 ^ amount % 2 ^ w
+  right_low = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
 
-    pub shifted_right_is : IsLong scene (shifted_right false a amount) (m / 2 ^ k)
-    unfolding shifted_right
-    shifted_right_is =
-        let moved = binary_is shift_right tt it.high is_amount in
-        picked_is test
-          (λ set.
-            let (short, same) = is_far k small set in
-            let whole : m / 2 ^ 64 / 2 ^ (k % 64) ≡ m / 2 ^ k =
-              far_right 64 m _ short ∙ ap (λ j. m / 2 ^ j) same in
-            let bound = div-le_self (m / 2 ^ 64) (2 ^ (k % 64)) in
-            record {
-              low = is_also (omega only (whole, bound, long_is_small it)) moved;
-              high = is_also (omega only (whole, bound, long_is_small it)) (number_is 0);
-            })
-          λ clear.
-            let (short, same) = is_near k small clear in
-            record {
-              low = near_low short same;
-              high = is_also (rw same (right_high 64 m k short)) moved;
-            }
+  pub right_high : m / 2 ^ w / 2 ^ amount ≡ m / 2 ^ amount / 2 ^ w
+  right_high = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
 
-  pub shifted_signed_means : (x : ℤ)
-      → fits i128 x ≡ true
-      → Means scene a x
-      → Means scene (shifted_right true a amount) (floor_div x (2 ^ k))
-  unfolding shifted_right
-  shifted_signed_means x fit it =
-      let top = floor_div x (2 ^ 64) in
-      let is_signed = high_is_signed x fit in
-      let high = is_also (high_word x) it.high in
-      let moved =
-        is_also (signed_shr-floor top (k % 64) is_signed)
-          (binary_is shift_right_signed tt high is_amount) in
-      picked_is test
-        (λ set.
-          let (_, same) = is_far k small set in
-          let whole : floor_div top (2 ^ (k % 64)) ≡ floor_div x (2 ^ k) =
-            floor_twice x 64 _ ∙ ap (λ j. floor_div x (2 ^ j)) same in
-          record {
-            low = is_also (ap (λ n. modulo n (2 ^ 64)) whole ∙ sym (low_word _)) moved;
-            high =
-                is_also
-                  (signed_shr-floor top 63 is_signed
-                    ∙ only_sign top (k % 64) is_signed
-                    ∙ ap (λ n. modulo n (2 ^ 128) / 2 ^ 64) whole)
-                  (binary_is shift_right_signed tt high (number_is 63));
-          })
-        λ clear.
-          let (short, same) = is_near k small clear in
-          let swapped : 64 + k % 64 ≡ k + 64 = omega only same in
-          record {
-            low =
-                is_also (sym (low_word _ ∙ floor_bits x k 64 128 (omega only short)))
-                  (near_low it short same);
-            high =
-                is_also
-                  (ap (λ n. modulo n (2 ^ 64))
-                      (floor_twice x 64 _
-                        ∙ ap (λ j. floor_div x (2 ^ j)) swapped
-                        ∙ sym (floor_twice x k 64))
-                    ∙ sym (high_word _))
-                  moved;
-          }
+  pub far_right : m / 2 ^ w / 2 ^ amount ≡ m / 2 ^ (w + amount)
+  far_right = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
+
+pub narrower_left : (count total m amount : ℕ)
+    → count ≤ total
+    → m % 2 ^ total * 2 ^ amount % 2 ^ total % 2 ^ count ≡ m * 2 ^ amount % 2 ^ count
+narrower_left _ _ _ _ is_within = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
+
+pub narrower_word : (count total m : ℕ) → count ≤ total → m % 2 ^ total % 2 ^ count ≡ m % 2 ^ count
+narrower_word _ _ _ is_within = eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf
+
+-- ## Two numbers of `count` bits, shifted as one in words of `total` bits
+
+mod _ (count total high low amount : ℕ) (is_within : count ≤ total) (is_short : amount < count)
+    (is_below : low < 2 ^ count) where
+  pub funnel_left :
+      bit_or (high * 2 ^ amount % 2 ^ total) (low / 2 ^ 1 / 2 ^ (count - 1 - amount)) % 2 ^ count
+      ≡ (high % 2 ^ count * 2 ^ count + low) / 2 ^ (count - amount) % 2 ^ count
+  funnel_left =
+      rw (← mul-two-pow-bit_or count (high % 2 ^ count) low is_below, ← mod-eq_of_lt is_below)
+        (eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf)
+
+  pub funnel_right :
+      bit_or (low / 2 ^ amount) (high * 2 ^ 1 % 2 ^ total * 2 ^ (count - 1 - amount) % 2 ^ total)
+        % 2 ^ count
+      ≡ (high % 2 ^ count * 2 ^ count + low) / 2 ^ amount % 2 ^ count
+  funnel_right =
+      rw (← mul-two-pow-bit_or count (high % 2 ^ count) low is_below, ← mod-eq_of_lt is_below)
+        (eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf)
+
+-- ## Rotations
+
+next_bit : (n unit : ℕ) → 0 < unit → cond (eqb (n / unit % 2) 1) unit 0 + n % unit ≡ n % (unit * 2)
+next_bit n unit is_positive = grind_qf (div-div-eq-div-mul n unit 2,
+    ap (λ it. unit * it) (div-add-mod (n / unit) 2), div-add-mod n unit, div-add-mod n (unit * 2))
+
+from_own_bits : (count n : ℕ) (is_set : ℕ → Bool)
+    → ((place : ℕ) → place < count → is_set place ≡ bit_at n place)
+    → from_places count is_set ≡ n % 2 ^ count
+from_own_bits zero _ _ _ = omega
+from_own_bits (suc count) n is_set same =
+    ap (λ top. cond top (2 ^ count) 0 + from_places count is_set) (same count omega)
+    ∙ ap (λ rest. cond (bit_at n count) (2 ^ count) 0 + rest)
+        (from_own_bits count n is_set λ place is_below. same place omega)
+    ∙ next_bit n (2 ^ count) (two-pow-pos count)
+    ∙ ap (λ unit. n % unit) (sym (pow-suc 2 count))
+
+doubled_bit : (count x place : ℕ) (is_low : Bool)
+    → ltb place count ≡ is_low
+    → x < 2 ^ count
+    → place < count + count
+    → test_bit (x * 2 ^ count + x) place ≡ test_bit x (place % count)
+doubled_bit count x place true is_low _ _ =
+    let below : place < count = grind_qf only is_low in
+    test_bit-mul-two-pow-add_of_lt count x x place below
+    ∙ ap (test_bit x) (sym (mod-eq_of_lt below))
+doubled_bit count x place false is_high is_below is_near =
+    let past : count ≤ place = grind_qf only is_high in
+    test_bit-mul-two-pow-add_of_le count x x place is_below past
+    ∙ ap (test_bit x) (sym (mod-eq-sub-mod past ∙ mod-eq_of_lt (omega only (past, is_near))))
+
+rotated_by_window : (count x amount : ℕ)
+    → x < 2 ^ count
+    → amount ≤ count
+    → rotated_right count x amount ≡ (x * 2 ^ count + x) / 2 ^ amount % 2 ^ count
+rotated_by_window count x amount is_below is_short =
+    let doubled = x * 2 ^ count + x in
+    from_own_bits count (doubled / 2 ^ amount) (λ place. bit_at x ((place + amount) % count))
+      λ place is_inside.
+        let swapped : place + amount ≡ amount + place = omega only in
+        sym (test_bit_def x ((place + amount) % count))
+        ∙ ap (λ it. test_bit x (it % count)) swapped
+        ∙ sym (
+            test_bit-div-two-pow amount doubled place
+            ∙ doubled_bit count x (amount + place) _ refl is_below
+                (omega only (is_short, is_inside)))
+        ∙ test_bit_def (doubled / 2 ^ amount) place
+
+pub rotated_by_shifts : (count m left right : ℕ)
+    → (left + right ≡ count) ⊎ ((left ≡ 0) × (right ≡ 0))
+    → bit_or (m * 2 ^ left % 2 ^ count) (m % 2 ^ count / 2 ^ right % 2 ^ count)
+      ≡ rotated_right count (m % 2 ^ count) right
+rotated_by_shifts count m left right turn =
+    let is_below : m % 2 ^ count < 2 ^ count = omega only (two-pow-pos count) in
+    let window : bit_or (m * 2 ^ left % 2 ^ count) (m % 2 ^ count / 2 ^ right % 2 ^ count)
+        ≡ bit_or (m % 2 ^ count * 2 ^ count) (m % 2 ^ count) / 2 ^ right % 2 ^ count =
+      eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf in
+    window
+    ∙ ap (λ it. it / 2 ^ right % 2 ^ count) (mul-two-pow-bit_or count _ _ is_below)
+    ∙ sym (rotated_by_window count _ right is_below (omega only turn))

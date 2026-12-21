@@ -1,310 +1,259 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finding the items in a function's body.
+//! Compares two files' abstract syntax.
 
-ghost { from Rattle.syntax.specs.Internal.Subtree use IsPlaced };
+ghost { from Rattle.syntax.specs.Ast use Sort };
+ghost {
+  from Rattle.syntax.specs.Internal.Compare use
+    AddsChildren, AgreeBefore, AllEqual, AllSameItems, EqualBefore
+};
+ghost { from Rattle.syntax.specs.Internal.Meaning use many_in };
+ghost { from Rattle.syntax.specs.Internal.Subtree use IsSource, children_of, tree_at };
+ghost { from Rattle.syntax.specs.Internal.Tree use ast_in };
+ghost { from Rattle.syntax.specs.Programs use SameProgram, SameSyntax, read_body };
+ghost { from Rattle.syntax.specs.Views use body_text_of, errors_of };
 
 use crate::form::Form;
-use crate::input::Input;
-use crate::scan::{self, byte_at};
-use crate::token::TokenKind::*;
+use crate::parser::{parse_body_text, parse_borrowed};
 use crate::tree::Scratch;
 use crate::view::any::AnyNode;
-use crate::view::expressions::{Block, Expr};
-use crate::view::items::{BodyText, Item};
-use crate::view::macros::Piece;
-use crate::view::{Body, Subtree};
-use base::Span;
-use std::simd::prelude::*;
+use crate::view::items::BodyText;
+use crate::view::{File, View};
+use base::SourceFile;
 
-const LANES: usize = 32;
+/// Nodes that are still to be compared, each with its counterpart in the other file.
+type Pairs<'a> = Vec<(AnyNode<'a>, AnyNode<'a>)>;
 
-impl BodyText<'_> {
-    /// This is true of every body that has an item, and much faster than parsing one.
-    pub fn may_have_items(self) -> bool {
-        let (mut pieces, mut may_start) = (self.input().pieces(), false);
-        for _ in 0..self.as_str().len() {
-            let Some((text, is_token)) = pieces.next() else {
-                break;
-            };
-            let text = text.as_bytes();
-            if is_token {
-                if may_start && starts_as_item(text) && may_be_item(text) {
-                    return true;
-                }
-                may_start = may_follow(byte_at(text, 0), may_start);
-                continue;
-            }
-            if may_start_item(text, may_start) {
-                return true;
-            }
-            // A comment also ends where its stretch of source does.
-            may_start = true;
-        }
-        false
-    }
-}
-
-/// Whether a statement may follow the token that starts with this byte. A fragment's brackets are
-/// spelled as spaces.
-#[inline(always)]
-fn may_follow(first: u8, may_start: bool) -> bool {
-    if first == b' ' {
-        may_start
-    } else {
-        ends_statement(first)
-    }
-}
-
-/// A statement comes after a brace or a semicolon, or else after a comment.
-fn may_start_item(text: &[u8], may_start: bool) -> bool {
-    let (mut may, mut index) = (may_start, 0);
-    while index < text.len() {
-        match text[index] {
-            b' ' | b'\t' | b'\r' => {}
-            b'\n' => {
-                may = true;
-                index = before_indented(text, index);
-            }
-            byte if ends_statement(byte) => may = true,
-            _ if may && starts_as_item(&text[index..]) && may_be_item(&text[index..]) => {
-                return true;
-            }
-            _ => {
-                may = false;
-                index = before_statement_end(text, index);
-            }
-        }
-        index += 1;
-    }
-    false
-}
-
-/// The last position before the next byte that may end a statement.
-#[inline]
-fn before_statement_end(text: &[u8], start: usize) -> usize
-    requires { start < length text.now }
-    ensures { (start ≤ result) × (result < length text.now) }
+#[partial]
+pub fn is_same_program(left: &SourceFile, right: &SourceFile) -> bool
+    ensures { result ≡ true → SameProgram left.now right.now }
 {
-    let mut index = start;
-    while text.len() - index > LANES {
-        let len = len_before_end(&text[index + 1..]);
-        index += len;
-        if len < LANES {
-            return index;
-        }
+    let (left, right) = (parse_borrowed(left), parse_borrowed(right));
+    if error_count(&left) > 0 || error_count(&right) > 0 {
+        return false;
     }
-    while index + 1 < text.len() && !ends_statement(text[index + 1]) {
-        index += 1;
-    }
-    index
+    same_items(left.root(), right.root())
 }
 
-/// How many of the first bytes come before one that may end a statement.
-#[inline(always)]
-fn len_before_end(text: &[u8]) -> usize
-    requires { 32 ≤ length text.now }
-    ensures { result ≤ 32 }
+fn error_count(file: &File<'_>) -> usize
+    ensures { result ≡ length (errors_of file.now) }
 {
-    let bytes = u8x32::from_slice(text);
-    let braces = bytes.simd_eq(u8x32::splat(b'{')) | bytes.simd_eq(u8x32::splat(b'}'));
-    let lines = bytes.simd_eq(u8x32::splat(b';')) | bytes.simd_eq(u8x32::splat(b'\n'));
-    let ends = braces | lines | bytes.simd_eq(u8x32::splat(b'/'));
-    ends.first_set().unwrap_or(LANES)
+    file.errors().len()
 }
 
-/// The last position before what follows a line's indentation, if that is short.
-#[inline(always)]
-fn before_indented(text: &[u8], start: usize) -> usize
-    requires { start < length text.now }
-    ensures { (start ≤ result) × (result < length text.now) }
+#[partial]
+fn same_items<'a>(left: AnyNode<'a>, right: AnyNode<'a>) -> bool
+    ensures {
+        result ≡ true
+        → SameSyntax
+            (many_in (tree_at left.node) Sort.item)
+            (many_in (tree_at right.node) Sort.item)
+    }
 {
-    if text.len() - start <= LANES {
-        return start;
+    let (mut items, mut scratch) = (Vec::new(), Vec::new());
+    if !add_all_children(left, right, &mut items) {
+        return false;
     }
-    start + spaces_len(&text[start + 1..])
+    while let Some((left, right)) = items.pop() {
+        if !same_item(left, right, &mut items, &mut scratch) {
+            return false;
+        }
+    }
+    true
 }
 
-/// How many of the first bytes are spaces.
-#[inline(always)]
-fn spaces_len(text: &[u8]) -> usize
-    requires { 32 ≤ length text.now }
-    ensures { result ≤ 32 }
+/// Nested items are added to `items`, to be compared later.
+#[partial]
+fn same_item<'a>(
+    left: AnyNode<'a>,
+    right: AnyNode<'a>,
+    items: &mut Pairs<'a>,
+    scratch: &mut Pairs<'a>,
+) -> bool
+    ensures {
+        result ≡ true
+        → AllSameItems items.new
+        → AllSameItems items.old
+          × SameSyntax
+              (ast_in (tree_at left.node) Sort.item)
+              (ast_in (tree_at right.node) Sort.item)
+    }
 {
-    let others = u8x32::from_slice(text).simd_ne(u8x32::splat(b' '));
-    others.first_set().unwrap_or(LANES)
-}
-
-/// It has no branch, since most bytes are in the middle of a statement.
-#[inline(always)]
-fn ends_statement(byte: u8) -> bool {
-    const LOW: u64 = 1 << b';' | 1 << b'\n' | 1 << b'/';
-    const HIGH: u64 = 1 << (b'{' - 64) | 1 << (b'}' - 64);
-    let half = if byte < 64 { LOW } else { HIGH };
-    (byte < 128) & (half >> (byte & 63) & 1 == 1)
-}
-
-/// Most statements differ from every item in their first two bytes. Each word of `may_be_item` is listed here.
-#[inline(always)]
-fn starts_as_item(text: &[u8]) -> bool {
-    match (byte_at(text, 0), byte_at(text, 1)) {
-        (b'#', _) | (b'a', b's') | (b'c', b'o') | (b'e', b'n' | b'x') | (b'f', b'i' | b'n') => true,
-        (b'g', b'h') | (b'i', b'm') | (b'm', b'a' | b'o') | (b'p', b'u') | (b's', b't') => true,
-        (b't', b'r' | b'y') | (b'u', b'n' | b's') => true,
-        _ => false,
-    }
-}
-
-fn may_be_item(text: &[u8]) -> bool {
-    let (kind, len) = scan::token(text);
-    match kind {
-        Async | Unsafe => {
-            let rest = &text[len.min(text.len())..];
-            let next = scan::token(&rest[scan::trivia_len(rest)..]).0;
-            !matches!((kind, next), (_, OpenBrace) | (Async, Move))
+    match (left.form(), right.form()) {
+        (Form::Item, Form::Item) => {
+            equal_children(left, right, 7, scratch)
+                && same_declaration(left.child(7), right.child(7), items, scratch)
         }
-        Pound | Pub | Final | Extern => true,
-        Const | Enum | Fn | Ghost | Impl | Mod | Static | Struct | Trait | TypeKeyword | Use => {
-            true
-        }
-        _ => text.starts_with("macro_rules".as_bytes()) || text.starts_with("asm".as_bytes()),
+        _ => equal(left, right, scratch),
     }
 }
 
-/// An item in a block, which is parsed apart from it.
-#[derive(Clone, Copy)]
-pub struct InnerItem<'a> {
-    span: Span,
-    written: Input<'a>,
-}
-
-impl<'a> InnerItem<'a> {
-    pub(super) fn of(node: AnyNode<'a>) -> Self {
-        let (span, written) = (node.span(), node.node().written());
-        InnerItem { span, written }
+/// A declaration's body or items are its last child.
+#[partial]
+fn same_declaration<'a>(
+    left: AnyNode<'a>,
+    right: AnyNode<'a>,
+    items: &mut Pairs<'a>,
+    scratch: &mut Pairs<'a>,
+) -> bool
+    ensures {
+        result ≡ true
+        → AllSameItems items.new
+        → AllSameItems items.old
+          × SameSyntax
+              (ast_in (tree_at left.node) Sort.declaration)
+              (ast_in (tree_at right.node) Sort.declaration)
     }
-
-    pub fn span(self) -> Span {
-        self.span
-    }
-
-    pub fn written(self) -> Input<'a> {
-        self.written
-    }
-}
-
-impl<'a> Body<'a> {
-    /// Those of one block are in order.
-    pub fn items(&self) -> Vec<InnerItem<'a>> {
-        let mut items = Vec::new();
-        for index in 0..self.tree.nodes.len() {
-            if self.tree.nodes[index].form == Form::ItemStatement {
-                items.push(self.item_at(index));
-            }
-        }
-        items
-    }
-
-    fn item_at(&self, index: usize) -> InnerItem<'a>
-        requires { index < length self.now.tree.nodes }
-    {
-        let node = self.tree.nodes[index];
-        let span = Span::new(node.start, node.len);
-        let written = self.input.piece(span);
-        InnerItem { span, written }
-    }
-}
-
-impl Piece<'_> {
-    /// Each item that is directly in one of its blocks, or of its functions' bodies.
-    pub fn items_in_bodies(&self) -> Vec<Input<'_>> {
-        let mut items = Vec::new();
-        for (node, _) in self.nodes_if_any_item() {
-            if let Some(body) = node.function_body() {
-                add_items(body, &mut items);
-            } else if node.form() == Form::ItemStatement {
-                items.push(InnerItem::of(node).written());
-            }
-        }
-        items
-    }
-}
-
-fn add_items<'a>(written: BodyText<'a>, items: &mut Vec<Input<'a>>) {
-    if written.may_have_items()
-        && let Ok(body) = &crate::parse_body_text(written, &mut Scratch::new())
-    {
-        for item in body.items() {
-            items.push(item.written());
-        }
-    }
-}
-
-impl Block<'_> {
-    #[inline]
-    pub fn has_items(self) -> bool {
-        has_items(self.node())
-    }
-
-    /// Where each block with items is, in the function's body that has this one. They are in no
-    /// particular order.
-    pub fn all_with_items(self) -> Vec<Span> {
-        let (tree, mut spans) = (self.node().tree, Vec::new());
-        for index in 0..tree.nodes.len() {
-            let node = Subtree { tree, index };
-            if node.has_form(Form::Block) && has_items(node) {
-                spans.push(node.span());
-            }
-        }
-        spans
-    }
-}
-
-impl Expr<'_> {
-    /// The same for the value of a constant or a static.
-    pub fn blocks_with_items(self) -> Vec<Span> {
-        with_items_in(self.node())
-    }
-}
-
-impl Item<'_> {
-    /// The same for an item, outside its functions' bodies.
-    pub fn blocks_with_items(self) -> Vec<Span> {
-        with_items_in(self.node())
-    }
-}
-
-fn with_items_in(outer: Subtree<'_>) -> Vec<Span>
-    requires { IsPlaced outer }
 {
-    let (mut spans, mut pending) = (Vec::new(), Vec::new());
-    pending.push(outer);
-    // No node is met twice.
-    for _ in 0..outer.tree.nodes.len() {
-        let Some(node) = pending.pop() else {
-            break;
-        };
-        if node.has_form(Form::Block) && has_items(node) {
-            spans.push(node.span());
+    match (left.form(), right.form()) {
+        (Form::Function, Form::Function) if agree_before(left, right, 7, scratch) => {
+            same_body(
+                View::of(left.child(7).node()),
+                View::of(right.child(7).node()),
+            )
         }
-        let (first, count) = node.children();
-        for index in 0..count {
-            pending.push(first.sibling(index));
+        (Form::Impl, Form::Impl) if agree_before(left, right, 6, scratch) => {
+            add_all_children(left.child(6), right.child(6), items)
         }
+        (Form::Trait, Form::Trait) if agree_before(left, right, 4, scratch) => {
+            add_all_children(left.child(4), right.child(4), items)
+        }
+        (Form::Module, Form::Module) if agree_before(left, right, 1, scratch) => {
+            add_all_children(left.child(1), right.child(1), items)
+        }
+        _ => equal(left, right, scratch),
     }
-    spans
 }
 
-#[inline]
-fn has_items(block: Subtree<'_>) -> bool
-    requires { IsPlaced block }
+/// Whether this child is present in both, and the ones before it are equal.
+#[partial]
+fn agree_before<'a>(
+    left: AnyNode<'a>,
+    right: AnyNode<'a>,
+    last: usize,
+    scratch: &mut Pairs<'a>,
+) -> bool
+    requires { (last < length (children_of left.node)) × (last < length (children_of right.node)) }
+    ensures {
+        result ≡ true
+        → AgreeBefore last (children_of left.node) (children_of right.node)
+    }
 {
-    let (first, count) = block.children();
+    !left.child(last).node().has_form(Form::Absent)
+        && !right.child(last).node().has_form(Form::Absent)
+        && equal_children(left, right, last, scratch)
+}
+
+#[partial]
+fn same_body(left: BodyText<'_>, right: BodyText<'_>) -> bool
+    ensures {
+        result ≡ true → read_body (body_text_of left) ≡ read_body (body_text_of right)
+    }
+{
+    let mut scratch = Scratch::new();
+    let left = parse_body_text(left, &mut scratch);
+    let right = parse_body_text(right, &mut scratch);
+    let (Ok(left), Ok(right)) = (left, right) else {
+        return false;
+    };
+    equal(left.root(), right.root(), &mut Vec::new())
+}
+
+#[partial]
+fn equal<'a>(left: AnyNode<'a>, right: AnyNode<'a>, scratch: &mut Pairs<'a>) -> bool
+    ensures { result ≡ true → tree_at left.node ≡ tree_at right.node }
+{
+    scratch.clear();
+    scratch.push((left, right));
+    all_equal(scratch)
+}
+
+#[partial]
+fn equal_children<'a>(
+    left: AnyNode<'a>,
+    right: AnyNode<'a>,
+    count: usize,
+    scratch: &mut Pairs<'a>,
+) -> bool
+    requires {
+        (count ≤ length (children_of left.node)) × (count ≤ length (children_of right.node))
+    }
+    ensures {
+        result ≡ true
+        → EqualBefore count (children_of left.node) (children_of right.node)
+    }
+{
+    scratch.clear();
+    add_children(left, right, count, scratch);
+    all_equal(scratch)
+}
+
+#[partial]
+fn all_equal(pending: &mut Pairs<'_>) -> bool
+    ensures { result ≡ true → AllEqual pending.old }
+{
+    while let Some((left, right)) = pending.pop() {
+        if left.form() != right.form()
+            || left.token() != right.token()
+            || left.bytes() != right.bytes()
+            || !are_source(left, right)
+            || !add_all_children(left, right, pending)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn are_source(left: AnyNode<'_>, right: AnyNode<'_>) -> bool
+    ensures {
+        result ≡ true → IsSource (tree_at left.node) × IsSource (tree_at right.node)
+    }
+{
+    left.is_source() && right.is_source()
+}
+
+/// If the numbers of children differ, it adds nothing and is false.
+fn add_all_children<'a, level l>(
+    left: AnyNode<'a>,
+    right: AnyNode<'a>,
+    pending: &mut Pairs<'a>,
+) -> bool
+where
+    l >= 1,
+    logic l
+    ensures {
+        result ≡ true
+        → (length (children_of left.node) ≡ length (children_of right.node))
+          × AddsChildren
+              (length (children_of left.node))
+              left right pending.old pending.new
+    }
+{
+    let count = left.child_count();
+    if count != right.child_count() {
+        return false;
+    }
+    add_children(left, right, count, pending);
+    true
+}
+
+fn add_children<'a, level l>(
+    left: AnyNode<'a>,
+    right: AnyNode<'a>,
+    count: usize,
+    pending: &mut Pairs<'a>,
+)
+where
+    l >= 1,
+    logic l
+    requires {
+        (count ≤ length (children_of left.node)) × (count ≤ length (children_of right.node))
+    }
+    ensures { AddsChildren count left right pending.old pending.new }
+{
     for index in 0..count {
-        if first.sibling(index).has_form(Form::ItemStatement) {
-            return true;
-        }
+        pending.push((left.child(index), right.child(index)));
     }
-    false
 }

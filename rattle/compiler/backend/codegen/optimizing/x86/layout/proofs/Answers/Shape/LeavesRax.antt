@@ -2,40 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod LeavesRax {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod NamesRsp {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.ids.specs.Rows use rows
-from Rattle.ids.specs.Tags.At use the_type
-from Rattle.ids.specs.TheConstants use ATS
-use Rattle.ids.types as ids-types
-from Rattle.ids.types use At
-from Rattle.std_lemmas.specs.Tagged use tag_of
+use Rattle.wide_low.types as wide_low-types
+from Rattle.wide_low.types use Loc
 use Rattle.x64_layout.crate.needs {𝓁} as goal
-from Rattle.x64_layout.specs.Fits use NotRax
-from Rattle.x64_layout.specs.Lemmas.Shaping use run_step
-from Rattle.x64_layout_theory.specs.Laid use Each
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLemmas.Proofs.Tests use not_listed
-from RattleLemmas.Tests use OneOf
-from native.List use get_or, length, take
+from Rattle.x64_layout.specs.Fits use NotRsp
+from Rattle.x64_layout.specs.Lemmas.Shaping use Each-read, not_gpr
+from native.List use get_or, length
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, sym, ◌≡◌
 
--- The loop invariants of `shape::leaves_rax`.
+-- The loop invariants of `shape::names_rsp`.
 
--- `shape::leaves_rax` meets its contract.
+-- `shape::names_rsp` meets its contract.
 
-not_gpr {ℓ ≥ 1} : (x : At) → OneOf [ 1, 2 ] (tag_of (the_type {ℓ}) x) → NotRax x
-not_gpr (At.Gpr n) k = absurd (not_listed [ 1, 2 ] 0 tt k)
-not_gpr (At.Xmm n) k = tt
-not_gpr (At.Stack s) k = tt
-
-pub shape-leaves_rax-loop-k-preserved : goal.shape-leaves_rax-loop-k-preserved-goal
-shape-leaves_rax-loop-k-preserved known =
+pub shape-names_rsp-loop-k-preserved : goal.shape-names_rsp-loop-k-preserved-goal
+shape-names_rsp-loop-k-preserved known =
     let k-loop = known.loop-k.invariant in
     let k-holds = k-loop.holds in
     loops.ranged_at (known.loop-k.k + 1) grind_qf (record {
@@ -43,29 +29,24 @@ shape-leaves_rax-loop-k-preserved known =
       stays = grind_qf;
       holds =
           let same_0 = sym (
-            bridge.element_is known.args.sigs.now.ats (known.args.ats.first + known.loop-k.k)
-              known.element-sigs-ats.value (ids-types.Gpr 0) known.element-sigs-ats.is) in
-          let S = known.args.sigs.now in
-          let run = known.args.ats in
-          let k = known.loop-k.k in
-          let test : k < run.len = known.loop-k-test.is in
-          let long : length S.ats ≡ ATS = grind_qf in
-          let room : run.first + run.len ≤ length S.ats = omega known.requires in
-          bridge.but known.element-sigs-ats.value (
+            bridge.element_is known.args.locs.now.locs known.loop-k.k known.element-locs-locs.value
+              (wide_low-types.Gpr (record { n = 0 })) known.element-locs-locs.is) in
+          let L = known.args.locs.now in
+          let test : known.loop-k.k < L.len = known.loop-k-test.is in
+          let long : length L.locs ≡ 272 = grind_qf in
+          let room : known.loop-k.k < length L.locs = omega known.requires in
+          bridge.but known.element-locs-locs.value (
             simp same_0
-              (let step : NotRax (get_or S.ats (run.first + k) (At.Gpr 0))
-                      → (k + 1 ≤ run.len) × Each NotRax (take (k + 1) (rows S.ats run)) =
-                    λ p. (omega,
-                      run_step NotRax S.ats run k room test
-                        ((simp same_0 at (bridge.beside known.element-sigs-ats.value k-holds)).0).1
-                        p) in
-                  elim (known).after-match-ats.branch [
-                    | inl v11 ↦ step let said = v11.if-n-n.is in grind_qf
-                    | inr v11 ↦
-                        step (not_gpr {1} (get_or S.ats (run.first + k) (At.Gpr 0)) grind_qf)
-                  ],
+              (elim (known).after-match-locs.branch [
+                | inl v11 ↦ (omega,
+                    Each-read NotRsp L.locs known.loop-k.k (Loc.Gpr (record { n = 0 })) room
+                      ((simp same_0 at (bridge.beside known.element-locs-locs.value k-holds)).0).1
+                      let said = v11.if-n-n.is in grind_qf)
+                | inr v11 ↦ (omega,
+                    Each-read NotRsp L.locs known.loop-k.k (Loc.Gpr (record { n = 0 })) room
+                      ((simp same_0 at (bridge.beside known.element-locs-locs.value k-holds)).0).1
+                      (not_gpr {1} (get_or L.locs known.loop-k.k (Loc.Gpr (record { n = 0 })))
+                        grind_qf))
+              ],
                 refl));
     })
-
-pub shape-leaves_rax-returns : goal.shape-leaves_rax-returns-goal
-shape-leaves_rax-returns known = grind (usual, common_steps)

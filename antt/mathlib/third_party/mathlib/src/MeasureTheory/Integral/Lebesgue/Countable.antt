@@ -3,637 +3,390 @@
 -- Authors: Mario Carneiro, Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lebesgue integral over finite and countable types, sets and measures
+-- # Dominated convergence theorem
 --
--- The lemmas in this file require at least one of the following of the Lebesgue integral:
--- * The type of the set of integration is finite or countable
--- * The set of integration is finite or countable
--- * The measure is finite, s-finite or sigma-finite
+-- Lebesgue's dominated convergence theorem states that the limit and Lebesgue integral of
+-- a sequence of (almost everywhere) measurable functions can be swapped if the functions are
+-- pointwise dominated by a fixed function. This file provides a few variants of the result.
 
+use mathlib.Algebra.CharZero.Defs.NeZero
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.EnnReal.Basic use
-    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-div_inv_monoid, EnnReal-has_min, ℝ≥0∞,
-    ∞, ↑ℝ≥0∞◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal-inhabited, ℝ≥0
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Basic.Unique.Unique
+from mathlib.Basic.EnnReal.Basic use EnnReal, ℝ≥0∞, ∞
 use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
 use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Prelude.Function
-use mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint
 from mathlib.Instances.Parts.Topology use
-    basics, boolean_algebras, extended_real_line, finiteness, finsets, linear_ordered_monoids,
-    naturals, ordered_rings, semirings, sets
-from mathlib.MeasureTheory.Constructions.BorelSpace.Real use measurable-coe-NnReal-EnnReal
-from mathlib.MeasureTheory.Function.SimpleFunc use
-    SimpleFunc, SimpleFunc-coded, SimpleFunc-fun_like-coe, SimpleFunc-has_add
-from mathlib.MeasureTheory.Integral.Lebesgue.Add use lintegral-add_left
+    basics, class_codes, extended_real_line, metric_spaces, naturals, order_topologies,
+    ordered_rings, orders, sets
+from mathlib.MeasureTheory.Integral.Lebesgue.Add use
+    lintegral-Tendsto_of_Tendsto_of_Monotone, lintegral-liminf-le
 from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
-    exists_Measurable-le-lintegral-eq, i_inf-mul-le-lintegral, lintegral, lintegral-add-compl,
-    lintegral-bi_union, lintegral-const, lintegral-eq_nn_real, lintegral-indicator,
-    lintegral-le-i_sup-mul, lintegral-smul-measure, lintegral-sum-measure, lintegral-union,
-    lintegral-zero-measure, lintegral_congr, lintegral_congr_ae, lintegral_mono, lintegral_mono_ae,
-    set_lintegral-i_union_of_Directed, set_lintegral-lt-top_of_le_nn_real, ∫⁻∂, ∫⁻∈∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-comp
-from mathlib.MeasureTheory.Integral.Lebesgue.Markov use meas-ge-le-lintegral-div
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    measurable_singleton_class_of_measurable_eq
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace
-from mathlib.MeasureTheory.MeasurableSpace.Instances use
-    Nat-measurable_singleton_class, Nat-measurable_space
-from mathlib.MeasureTheory.Measure.Dirac.Basic use
-    Measure-dirac-is_probability_measure, ae-eq-dirac, ae-eq-dirac', restrict-dirac, restrict-dirac'
-from mathlib.MeasureTheory.Measure.Module use Measure-has_smul
-from mathlib.MeasureTheory.Measure.Trim use le-trim, trim-eq_self
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, is_finite_measure_restrict, measure-lt-top, measure-ne-top
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure, measure-univ
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
-    IsFiniteMeasure-to_sigma_finite, SFinite, SigmaFinite, i_union-spanning_sets,
-    is_finite_measure_sfinite_seq, measure-spanning_sets-lt-top,
-    preimage-spanning_sets_index-singleton, sfinite_of_sigma_finite, sfinite_seq, spanning_sets,
-    spanning_sets_index, sum-sfinite_seq
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
+    exists_Measurable-le-lintegral-eq, i_sup₂-lintegral-le, lintegral_congr_ae, lintegral_mono,
+    lintegral_mono_ae, ∫⁻∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Markov use ae-eq_of_ae-le_of_lintegral-le, ae-lt-top'
+from mathlib.MeasureTheory.Integral.Lebesgue.Sub use
+    lintegral-Tendsto_of_Tendsto_of_Antitone, lintegral-i_inf
+use mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable
 use mathlib.Order.BoundedOrder.Basic.Ne
 from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Directed.Directed
-from mathlib.Order.Disjointed use disjointed, disjointed-subset
-from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
-from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, Algebra-id,
-    CommSemiring-to_non_unital_comm_semiring, DivInvMonoid-to_div,
-    IsOrderedRing-to_is_ordered_add_monoid, IsScalarTower-right,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Semiring-to_add_comm_monoid,
-    add-le-add, add-zero, add_comm, mul-one, mul_comm, zero-add, zero-le, zero-mul, ℕ↑, ∑∈, ∑◌, ⌈◌⌉₊
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Basic.EventuallyEq
+from mathlib.Order.LiminfLimsup use liminf, limsup
+use mathlib.Order.Monotone.Defs.Antitone
+from mathlib.Prelude.Algebra use AddCommMonoidWithOne-to_add_monoid_with_one, one-ne-zero
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_exists, in_refl,
-    insert, le_of_le_of_eq, min, obtain, or_inl, out_eq, refl, subst, sym, via, Ω, ℕ, ∀ᵖ, ∃,
-    ∥∥₁_map, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌∈ᵖ◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
-    ⟦◌⟧
+    Coded, El, dec, enc, fun_ext, in_all, in_eq, in_exists, max, obtain, or_elim, or_inl, out_eq,
+    subst, suc, sym, zero, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∥∥₁_map, 𝟙, ◌+◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌≥◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    BddAboveᵖ, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLinearOrder-to_complete_lattice,
+    Antitone, Antitoneᵖ, CompleteLinearOrder-to_complete_lattice,
     CompleteLinearOrder-to_completely_distrib_lattice,
     CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
     CompletelyDistribLattice-to_complete_lattice,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
     ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
     ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderInf-to_inf_set,
-    ConditionallyCompletePartialOrderSup-to_sup_set, Countable, Decidable, Finset, Fintype,
-    Monotone, Set, Unique, classical_pred, default, forall_constᵖ, i_sup-le, i_sup₂-le, ite-eq_left,
-    ite-eq_right, le-i_sup, le-min, le_antisymm, le_refl, le_rfl, le_trans, lt-i_sup_iff,
-    lt_of_le_of_lt, lt_trans, min-le_left, min-le_right, ne_of_lt, set_of, smul_of_mul,
-    upper_bounds, ⊤, if◌then◌else◌, ⋃◌, ◌ᶜ, ◌∘◌, ⨅◌, ⨆◌, ｛◌｝ˢ
+    ConditionallyCompletePartialOrderSup-to_partial_order,
+    ConditionallyCompletePartialOrderSup-to_sup_set, LinearOrder-to_partial_order, Monotone,
+    Monotoneᵖ, OrderBot-to_bot, Pi-preorder, Set, Subtype-countable, dite, dite-eq_left, i_inf_mono,
+    i_sup-le, i_sup-le-i_sup_of_subset, le-max_iff, le-max_right, le_antisymm, le_of_eq, le_trans,
+    lt_of_le_of_lt, max-le, ne-top_of_le-ne-top, ne_of_lt, nonempty_of_inhabited, not-le, set_of, ⊤,
+    ⊥ₒ, ◌∘◌
 from mathlib.Prelude.Measure use
-    BorelSpace-opens_measurable, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
-    MeasurableSet, MeasurableSingletonClass, MeasurableSpace, MeasurableSpace-coded,
-    MeasurableSpace-has_le, MeasurableSpace-partial_order, Measurableᵖ, Measure, Measure-coded,
-    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, NnReal-measurable_space,
-    measurable_eq_of_second_countable_t2, measurable_set-singleton, to_measurable, ∀ᵐ,
-    MeasurableSet⟬◌⟭, Measure⟬◌⟭
-from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, tsum_along, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Defs.Summable
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-pub mod EnnReal where
-  pub from mathlib.Analysis.SpecificLimits.Basic.EnnReal use exists_pos-tsum-mul-lt_of_Countable
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      coe-add, coe-le-coe, coe-le-coeᵖ, coe-lt-top, coe-ne-top, coe_inj
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use div-le-div, div-lt_iff
-  pub from mathlib.Basic.EnnReal.Lemmas.EnnReal use coe-indicator
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use
-      add-lt-add, add-lt-top, exists_lt-add_of_lt-add, le_of_add-le-add_right, mul-lt-top,
-      not-lt-zero
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use tsum-coe-eq, tsum-le-tsum
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, univ
-  pub from mathlib.Data.Set.Countable.Finset use Countable-to_set
-  pub from mathlib.Data.Set.Finite.Lattice.Finset use bdd_above
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Finset use tsum-subtype'
-pub mod IsFiniteMeasure where
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.IsFiniteMeasure use to_sigma_finite
+    AeMeasurable, AeMeasurableᵖ, BorelSpace-opens_measurable, EnnReal-borel_space,
+    EnnReal-measurable_space, Measurable, MeasurableSpace, Measurableᵖ, Measure, Measure-coded,
+    Measure-fun_like, Measure-outer_measure_class, ae, ae-all_iff, ∀ᵐ, ∀ᵐᵖ, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
+from mathlib.Prelude.Topology use
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter,
+    IsBoundedUnderᵖ, Nat-discrete_topology, Nat-topological_space, Tendsto, Tendstoᵖ,
+    TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-second_countable_topology, at_top, ge_of_Tendsto', le_of_Tendsto',
+    pure-le-nhds, ∀ᶠ, 𝓝◌
+from mathlib.Topology.Instances.Nat use Nat-metric_space
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use lt-add_right
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.EnnReal use AeMeasurable-of_Tendsto
+
+mod Filter where
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Filter use OrderBot-at_bot-eq
+  pub from mathlib.Order.Filter.CountablyGenerated.Filter use IsCountablyGenerated
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem, mp_mem, univ-mem'
+  pub from mathlib.Order.LiminfLimsup.Filter use limsup-eq-i_inf-i_sup_of_nat
+
+  pub mod IsBounded where
+    pub from mathlib.Order.Filter.IsBounded.Filter.IsBounded use ge_of_bot, le_of_top
+
 mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Measurable use i_sup
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use coe-NnReal-EnnReal
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use from_nat
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.Measurable use bi_sup, max
   pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.MeasurableSet use
-      spanning_sets, spanning_sets_index
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Dirac.Basic.Measure use restrict-singleton, sum-smul-dirac
-  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use dirac
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map_apply
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
-      restrict, restrict-sum_of_Countable, restrict-univ, restrict_apply'
-  pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Measure use
-      exists_subset-measure-lt-top, restrict-to_measurable_of_SFinite
-  unfoldable pub from mathlib.MeasureTheory.Measure.Count.Measure use count
+
 mod Monotone where
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.SFinite.Monotone use spanning_sets
+  pub from mathlib.Order.Monotone.Basic.Monotone use Nat_of_le-succ
   pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
+
 mod Nat where
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
+  pub from mathlib.Algebra.Arithmetic.Nat use le-add_left
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use Leᵖ, le-succ
 
 mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator, piecewise-eq-indicator
-  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator-le-indicator_of_subset
-  pub from mathlib.Data.Set.Basic.Set use univ-inter
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Insert.Set use union-singleton
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_of_singleton
-  pub from mathlib.Data.Set.Operations.Set use mem-univᵖ
+  pub from mathlib.Data.Set.Countable.Set use to_Countable
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_right
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Tendsto use
+      add-at_top_iff_nat, at_top', at_top-at_top_iff_of_Monotone
+  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Tendsto use iff_seq_Tendsto
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, mono_right
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.Basic.Tendsto use of_Tendsto_of_Tendsto_of_le_of_le
+  pub from mathlib.Topology.Order.LiminfLimsup.Tendsto use
+      liminf-eq, limsup-eq, of_le-liminf_of_limsup-le
+  pub from mathlib.Topology.Order.MonotoneConvergence.Tendsto use
+      at_top_of_Antitone, at_top_of_Monotone
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
 
-pub mod SimpleFunc where
-  pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use
-      coe-map, induction, measurable, mem-range_self, range
-  pub from mathlib.MeasureTheory.Integral.Lebesgue.Basic.SimpleFunc use lintegral-eq-lintegral
-  unfoldable pub from mathlib.MeasureTheory.Function.SimpleFunc.SimpleFunc use
-      bind, const, map, piecewise, seq
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {μ : Measure α} where
-  pub set_lintegral-const-lt-top :
-      ⦃fmμ : IsFiniteMeasure μ⦄ (s : Set α) {c : ℝ≥0∞} (hc : c ≢ ∞) → ∫⁻∈∂ s μ (λ _. c) < ∞
-  set_lintegral-const-lt-top s hc =
-      rw lintegral-const
-        (EnnReal.mul-lt-top (Ne.lt-top hc) (measure-lt-top (Measure.restrict μ s) Set.univ))
-
-  pub lintegral-const-lt-top :
-      ⦃fmμ : IsFiniteMeasure μ⦄ {c : ℝ≥0∞} (hc : c ≢ ∞) → ∫⁻∂ μ (λ _. c) < ∞
-  lintegral-const-lt-top hc = rw Measure.restrict-univ at (set_lintegral-const-lt-top Set.univ hc)
-
-  pub lintegral-eq-const :
-      ⦃pmμ : IsProbabilityMeasure μ⦄ {f : α → ℝ≥0∞} {c : ℝ≥0∞} (hf : ∀ᵐ μ λ (x : α). f x ≡ᵖ c)
-      → ∫⁻∂ μ f ≡ c
-  unfolding EventuallyEqᵖ Eventuallyᵖ
-  lintegral-eq-const {c} hf = rw (lintegral_congr_ae hf, lintegral-const c, measure-univ, mul-one c)
-
-  pub lintegral-le-const :
-      ⦃pmμ : IsProbabilityMeasure μ⦄ {f : α → ℝ≥0∞} {c : ℝ≥0∞} (hf : ∀ᵐ μ λ (x : α). f x ≤ᵖ c)
-      → ∫⁻∂ μ f ≤ c
-  lintegral-le-const hf =
-      le_of_le_of_eq (lintegral_mono_ae hf) (rw (lintegral-const, measure-univ, mul-one) refl)
-
-  pub i_inf-le-lintegral : ⦃pmμ : IsProbabilityMeasure μ⦄ (f : α → ℝ≥0∞) → ⨅ f ≤ ∫⁻∂ μ f
-  i_inf-le-lintegral f =
-      let h : ⨅ f ≤ ⨅ f * ⟦ μ ⟧ Set.univ = rw (measure-univ {μ = μ}, mul-one (⨅ f)) (le_refl _) in
-      le_trans h (i_inf-mul-le-lintegral {μ = μ} f)
-
-  pub lintegral-le-i_sup : ⦃pmμ : IsProbabilityMeasure μ⦄ (f : α → ℝ≥0∞) → ∫⁻∂ μ f ≤ ⨆ f
-  lintegral-le-i_sup f =
-      le_trans (lintegral-le-i_sup-mul f)
-        (rw (measure-univ, mul-one (⨆ λ (x : α). f x)) (Std.le_refl _))
-
-pub mod IsFiniteMeasure where
-  pub lintegral-lt-top_of_bounded_to_enn_real {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (μ : Measure α)
-      ⦃fmμ : IsFiniteMeasure μ⦄ {f : α → ℝ≥0∞} (f_bdd : ∃ λ (c : ℝ≥0). (x : α) → f x ≤ ↑ℝ≥0∞ c)
-      → ∫⁻∂ μ f < ∞
-  lintegral-lt-top_of_bounded_to_enn_real μ f_bdd = rw (← Measure.restrict-univ {μ = μ}) (
-      set_lintegral-lt-top_of_le_nn_real (measure-ne-top μ Set.univ)
-        (via f_bdd (simp (Set.mem-univᵖ, forall_constᵖ))))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
-  pub lintegral-dirac' : (a : α) {f : α → ℝ≥0∞} (hf : Measurable f) → ∫⁻∂ (Measure.dirac a) f ≡ f a
-  unfolding Function.const
-  lintegral-dirac' a {f} hf =
-      rw (lintegral_congr_ae (ae-eq-dirac' hf), lintegral-const (f a), measure-univ, mul-one (f a))
-        refl
-
-  pub lintegral-dirac :
-      ⦃msα' : MeasurableSingletonClass α⦄ (a : α) (f : α → ℝ≥0∞) → ∫⁻∂ (Measure.dirac a) f ≡ f a
-  unfolding Function.const
-  lintegral-dirac a f =
-      rw (lintegral_congr_ae (ae-eq-dirac f), lintegral-const (f a), measure-univ, mul-one (f a))
-        refl
-
-  pub set_lintegral-dirac' :
-      {a : α} {f : α → ℝ≥0∞} (hf : Measurable f) {s : Set α} (hs : MeasurableSet s)
-      ⦃dsa : Decidable (a ∈ᵖ s)⦄
-      → ∫⁻∈∂ s (Measure.dirac a) f ≡ (if a ∈ᵖ s then f a else 𝟘)
-  set_lintegral-dirac' {a} {f} hf {s} hs = rw (restrict-dirac' hs) (
-      by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h) (lintegral-dirac' a hf))
-        λ n. rw (ite-eq_right n, ite-eq_right n) (lintegral-zero-measure f))
-
-  pub set_lintegral-dirac :
-      {a : α} (f : α → ℝ≥0∞) (s : Set α) ⦃msα' : MeasurableSingletonClass α⦄
-      ⦃dsa : Decidable (a ∈ᵖ s)⦄
-      → ∫⁻∈∂ s (Measure.dirac a) f ≡ (if a ∈ᵖ s then f a else 𝟘)
-  set_lintegral-dirac {a} f s = rw restrict-dirac (
-      by_em (El (a ∈ᵖ s)) (λ h. rw (ite-eq_left h, ite-eq_left h) (lintegral-dirac a f))
-        λ n. rw (ite-eq_right n, ite-eq_right n) (lintegral-zero-measure f))
-
-  pub lintegral-count' : {f : α → ℝ≥0∞} (hf : Measurable f) → ∫⁻∂ Measure.count f ≡ ∑' f
-  unfolding Measure.count
-  lintegral-count' {f} hf =
-      rw (lintegral-sum-measure f Measure.dirac)
-        (ap (λ g. ∑' g) (fun_ext λ a. lintegral-dirac' a hf))
-
-  pub lintegral-count :
-      ⦃msα' : MeasurableSingletonClass α⦄ (f : α → ℝ≥0∞) → ∫⁻∂ Measure.count f ≡ ∑' f
-  unfolding Measure.count
-  lintegral-count f =
-      rw lintegral-sum-measure (
-        ap (λ g. tsum_along g (SummationFilter.unconditional α)) (fun_ext λ a. lintegral-dirac a f))
-
-pub mod EnnReal where
-  -- Markov's inequality for the counting measure with hypothesis using `tsum` in `ℝ≥0∞`.
-  pub count-const-le-le_of_tsum-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃msα' : MeasurableSingletonClass α⦄
-      {a : α → ℝ≥0∞} (a_mble : Measurable a) {c : ℝ≥0∞} (tsum_le_c : ∑' a ≤ c) {ε : ℝ≥0∞}
-      (ε_ne_zero : ε ≢ 𝟘) (ε_ne_top : ε ≢ ∞)
-      → ⟦ Measure.count {α = α} ⟧ (set_of λ i. ε ≤ᵖ a i) ≤ c / ε
-  count-const-le-le_of_tsum-le {a} a_mble tsum_le_c ε_ne_zero ε_ne_top =
-      le_trans (meas-ge-le-lintegral-div (Measurable.aemeasurable a_mble) ε_ne_zero ε_ne_top)
-        (div-le-div (rw (lintegral-count a) tsum_le_c) le_rfl)
-
-pub mod NnReal where
-  -- Markov's inequality for the counting measure with hypothesis using `tsum` in `ℝ≥0`.
-  pub count-const-le-le_of_tsum-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃msα' : MeasurableSingletonClass α⦄
-      {a : α → ℝ≥0} (a_mble : Measurable a) (a_summable : Summableᵘ a) {c : ℝ≥0}
-      (tsum_le_c : ∑' a ≤ c) {ε : ℝ≥0} (ε_ne_zero : ε ≢ 𝟘)
-      → ⟦ Measure.count {α = α} ⟧ (set_of λ i. ε ≤ᵖ a i) ≤ ↑ℝ≥0∞ c / ↑ℝ≥0∞ ε
-  unfolding EnnReal.of_nn_real
-  count-const-le-le_of_tsum-le {α} {a} a_mble a_summable tsum_le_c {ε} ε_ne_zero =
+pub limsup-lintegral-le {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {μ : Measure α} {f : ℕ → α → ℝ≥0∞}
+    (g : α → ℝ≥0∞) (hf_meas : (n : ℕ) → Measurable (f n)) (h_bound : (n : ℕ) → f n ≤ᵐ⟨ μ ⟩ g)
+    (h_fin : ∫⁻∂ μ g ≢ ∞)
+    → limsup (λ (n : ℕ). ∫⁻∂ μ (f n)) at_top ≤ ∫⁻∂ μ λ a. limsup (λ (n : ℕ). f n a) at_top
+unfolding EventuallyLeᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+limsup-lintegral-le {α} {μ} {f} g hf_meas h_bound h_fin =
+    simp (Filter.limsup-eq-i_inf-i_sup_of_nat {α = ℝ≥0∞}) (
       rw
-        (let a' : ◌≡◌ {A = α → Ω} (λ i. ε ≤ᵖ a i) λ i. ↑ℝ≥0∞ ε ≤ᵖ (↑ℝ≥0∞◌ ∘ a) i =
-            simp EnnReal.coe-le-coeᵖ in
-          a')
-        (EnnReal.count-const-le-le_of_tsum-le (Measurable.comp measurable-coe-NnReal-EnnReal a_mble)
-          (via (EnnReal.coe-le-coe.1 tsum_le_c)
-            (simp (EnnReal.tsum-coe-eq (Summable.has_sum a_summable))))
-          (λ e. ε_ne_zero (EnnReal.coe_inj.0 (e ∙ sym Nat.cast-zero) ∙ Nat.cast-zero))
-          EnnReal.coe-ne-top)
+        (lintegral-i_inf
+          (λ n. Measurable.bi_sup (Nat.Leᵖ n) (Set.to_Countable (Nat.Leᵖ n)) λ i _. hf_meas i)
+          (Antitone.fold λ n m hnm. in_all λ a.
+            i_sup-le-i_sup_of_subset {α = ℝ≥0∞}
+              (Set.Subset.fold λ i. le_trans {a = n} {b = m} {c = i} hnm))
+          (ne-top_of_le-ne-top h_fin (
+            lintegral_mono_ae {g = g} (
+              Eventually.mono (ae-all_iff.1 h_bound)
+                λ n hn. i_sup-le {a = g n} λ (i : ℕ). i_sup-le {a = g n} λ (_ : i ≥ 0). hn ⬝ i))))
+        (i_inf_mono {α = ℝ≥0∞} λ n. i_sup₂-lintegral-le {μ = μ} λ (i : ℕ) _. f i))
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
-  pub lintegral-Countable' :
-      ⦃cntα : Countable α⦄ ⦃msα' : MeasurableSingletonClass α⦄ {μ : Measure α} (f : α → ℝ≥0∞)
-      → ∫⁻∂ μ f ≡ ∑' λ (a : α). f a * ⟦ μ ⟧ ｛ a ｝ˢ
-  lintegral-Countable' {μ} f =
-      ap (λ ν. ∫⁻∂ ν f) (sym (Measure.sum-smul-dirac μ))
-      ∙ lintegral-sum-measure f _
-      ∙ ap (λ g. tsum_along g (SummationFilter.unconditional α))
-          (fun_ext
-            λ a. lintegral-smul-measure (⟦ μ ⟧ ｛ a ｝ˢ) f ∙ rw (lintegral-dirac a f) (mul_comm _ _))
-
-  pub lintegral-singleton' : {μ : Measure α} {f : α → ℝ≥0∞} (hf : Measurable f) (a : α)
-      → ∫⁻∈∂ ｛ a ｝ˢ μ f ≡ f a * ⟦ μ ⟧ ｛ a ｝ˢ
-  lintegral-singleton' {μ} {f} hf a =
-      rw (Measure.restrict-singleton μ a, lintegral-smul-measure (⟦ μ ⟧ ｛ a ｝ˢ) f,
-          lintegral-dirac' a hf)
-        (sym (mul_comm (f a) (⟦ μ ⟧ ｛ a ｝ˢ)))
-
-  mod _ ⦃msα' : MeasurableSingletonClass α⦄ {μ : Measure α} where
-    pub lintegral-singleton : (f : α → ℝ≥0∞) (a : α) → ∫⁻∈∂ ｛ a ｝ˢ μ f ≡ f a * ⟦ μ ⟧ ｛ a ｝ˢ
-    lintegral-singleton f a =
-        rw (Measure.restrict-singleton μ a, lintegral-smul-measure (⟦ μ ⟧ ｛ a ｝ˢ) f,
-            lintegral-dirac a f)
-          (sym (mul_comm (f a) (⟦ μ ⟧ ｛ a ｝ˢ)))
-
-    pub lintegral-Countable : (f : α → ℝ≥0∞) {s : Set α} (hs : Set.Countable s)
-        → ∫⁻∈∂ s μ f ≡ ∑' λ (a : ↥ s). f a.0 * ⟦ μ ⟧ ｛ a.0 ｝ˢ
-    unfolding Set ◌∈ᵖ◌ ◌≡ᵖ◌
-    lintegral-Countable f {s} hs =
-        ap (λ t. ∫⁻∈∂ t μ f) (sym (Set.bi_union_of_singleton s))
-        ∙ lintegral-bi_union hs (λ i _. measurable_set-singleton i)
-            (PairwiseDisjoint.fiber (λ x. x) s) f
-        ∙ ap (λ g. ∑' g) (fun_ext λ x. lintegral-singleton f x.0)
-
-    pub lintegral-insert : {a : α} {s : Set α} (h : a ∉ s) (f : α → ℝ≥0∞)
-        → ∫⁻∈∂ (insert a s) μ f ≡ f a * ⟦ μ ⟧ ｛ a ｝ˢ + ∫⁻∈∂ s μ f
-    lintegral-insert {a} {s} h f =
-        rw (← Set.union-singleton,
-            lintegral-union (measurable_set-singleton a) (Set.Disjoint.singleton_right.1 h),
-            lintegral-singleton f a)
-          (add_comm (∫⁻∈∂ s μ f) (f a * ⟦ μ ⟧ ｛ a ｝ˢ))
-
-    pub lintegral-Finset :
-        (s : Finset α) (f : α → ℝ≥0∞) → ∫⁻∈∂ ⟦ s ⟧ μ f ≡ ∑∈ s λ x. f x * ⟦ μ ⟧ ｛ x ｝ˢ
-    lintegral-Finset s f =
-        rw (lintegral-Countable f (Finset.Countable-to_set s))
-          (Finset.tsum-subtype' s λ x. f x * ⟦ μ ⟧ ｛ x ｝ˢ)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  mod _ ⦃msα : MeasurableSpace α⦄ where
-    pub lintegral-Fintype :
-        ⦃msα' : MeasurableSingletonClass α⦄ ⦃ftα : Fintype α⦄ {μ : Measure α} (f : α → ℝ≥0∞)
-        → ∫⁻∂ μ f ≡ ∑ λ (x : α). f x * ⟦ μ ⟧ ｛ x ｝ˢ
-    lintegral-Fintype {μ} f =
-        sym (ap (λ t. ∫⁻∂ t f) Measure.restrict-univ)
-        ∙ ap (λ t. ∫⁻∈∂ t μ f) (sym Finset.coe-univ)
-        ∙ lintegral-Finset Finset.univ f
-
-    pub lintegral-Unique :
-        ⦃uqα : Unique α⦄ {μ : Measure α} (f : α → ℝ≥0∞) → ∫⁻∂ μ f ≡ f default * ⟦ μ ⟧ Set.univ
-    lintegral-Unique f =
-        lintegral_congr
-          (λ x. out_eq ((Unique.forall_iff {p = λ y. El (f y ≡ᵖ f default)}).1 in_refl x))
-        ∙ lintegral-const (f default)
-
-    -- If `μ` is an s-finite measure, then for any function `f`
-    -- there exists a measurable function `g ≤ f`
-    -- that has the same Lebesgue integral over every set.
-    --
-    -- For the integral over the whole space, the statement is true without extra assumptions,
-    -- see `exists_Measurable-le-lintegral-eq`.
-    -- See also `Measure.restrict-to_measurable_of_SFinite` for a similar result.
-    pub exists_Measurable-le_forall_set_lintegral-eq :
-        (μ : Measure α) ⦃sfμ : SFinite μ⦄ (f : α → ℝ≥0∞)
-        → ∃ λ (g : α → ℝ≥0∞). Measurable g × (g ≤ f × ((s : Set α) → ∫⁻∈∂ s μ f ≡ ∫⁻∈∂ s μ g))
-    unfolding DFunLike.coe SimpleFunc.bind SimpleFunc.const SimpleFunc.map upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_Measurable-le_forall_set_lintegral-eq μ ⦃sfμ⦄ f =
-        obtain
-          (choose_all λ n. fin (sfinite_seq μ n) ⦃hν = is_finite_measure_sfinite_seq ⦃h = sfμ⦄ n⦄)
-          λ G hG. ∣ (λ x. ⨆ λ n. G n x, (Measurable.i_sup λ n. hG n ⬝₀,
-            (in_all λ x. i_sup-le {α = ℝ≥0∞} λ n. (hG n ⬝₁ ⬝₀) ⬝ x,
-            λ s.
-              le_antisymm
-                (rw (← sum-sfinite_seq μ, Measure.restrict-sum_of_Countable, lintegral-sum-measure,
-                    lintegral-sum-measure)
-                  (EnnReal.tsum-le-tsum λ n.
-                    le_trans {α = ℝ≥0∞} (hG n ⬝₁ ⬝₁ ⬝ s)
-                      (lintegral_mono (in_all λ x. le-i_sup (λ k. G k x) n))))
-                (lintegral_mono (in_all λ x. i_sup-le {α = ℝ≥0∞} λ n. (hG n ⬝₁ ⬝₀) ⬝ x))))) ∣₁
+pub mod Tendsto where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ where
+    -- **Dominated convergence theorem** for nonnegative `Measurable` functions.
+    pub lintegral_of_dominated_convergence :
+        {μ : Measure α} {F : ℕ → α → ℝ≥0∞} {f : α → ℝ≥0∞} (bound : α → ℝ≥0∞)
+        (hF_meas : (n : ℕ) → Measurable (F n)) (h_bound : (n : ℕ) → F n ≤ᵐ⟨ μ ⟩ bound)
+        (h_fin : ∫⁻∂ μ bound ≢ ∞)
+        (h_lim : ∀ᵐ μ λ (a : α). Tendstoᵖ (λ (n : ℕ). F n a) at_top (𝓝 (f a)))
+        → Tendsto (λ (n : ℕ). ∫⁻∂ μ (F n)) at_top (𝓝 (∫⁻∂ μ f))
+    unfolding EventuallyEqᵖ IsBoundedUnderᵖ
+    lintegral_of_dominated_convergence {μ} {F} {f} bound hF_meas h_bound h_fin h_lim =
+        of_le-liminf_of_limsup-le (rw (lintegral_congr_ae e1) (lintegral-liminf-le hF_meas))
+          (rw (← lintegral_congr_ae e2) (limsup-lintegral-le bound hF_meas h_bound h_fin))
+          Filter.IsBounded.le_of_top Filter.IsBounded.ge_of_bot
       where
-        choose_all : {P : ℕ → (α → ℝ≥0∞) → Ω}
-            → ((n : ℕ) → ∃ λ (g : α → ℝ≥0∞). El (P n g))
-            → ∃ λ (G : ℕ → α → ℝ≥0∞). (n : ℕ) → El (P n (G n))
-        choose_all h = ∣ (λ n. Classical.choose (in_exists (h n)),
-            λ n. Classical.choose_spec (in_exists (h n))) ∣₁
+        e1 : f =ᵐ⟨ μ ⟩ λ a. liminf (λ (n : ℕ). F n a) at_top
+        e1 = Eventually.mono h_lim λ a h. in_eq (sym (liminf-eq h))
 
-        hex : (ν : Measure α) (n : ℕ)
-            → ∃ λ (g : α → ℝ≥0∞). El (
-                Measurableᵖ g
-                ∧ᵖ ((g ≤ᵖ λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ n)))
-                    ∧ᵖ (∫⁻∂ ν (λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ n))) ≡ᵖ ∫⁻∂ ν g)))
-        hex ν n =
-            ∥∥₁_map (exists_Measurable-le-lintegral-eq ν λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ n)))
-              λ (g, h). (g, in_and h.0 (in_and h.1.0 (in_eq h.1.1)))
+        e2 : (λ a. limsup (λ (n : ℕ). F n a) at_top) =ᵐ⟨ μ ⟩ f
+        e2 = Eventually.mono h_lim λ a h. in_eq (limsup-eq h)
 
-        fin : (ν : Measure α) ⦃hν : IsFiniteMeasure ν⦄
-            → ∃ λ (g : α → ℝ≥0∞).
-              El (Measurableᵖ g ∧ᵖ ((g ≤ᵖ f) ∧ᵖ ∀ᵖ λ (s : Set α). ∫⁻∈∂ s ν f ≤ᵖ ∫⁻∈∂ s ν g))
-        fin ν = obtain (choose_all (hex ν)) λ H hH. ∣ (λ x. ⨆ λ n. H n x,
-            in_and (Measurable.i_sup λ n. hH n ⬝₀) (
-              in_and
-                (in_all λ x.
-                  i_sup-le {α = ℝ≥0∞}
-                    λ n. le_trans {α = ℝ≥0∞} ((hH n ⬝₁ ⬝₀) ⬝ x) (min-le_left {α = ℝ≥0∞} _ _))
-                (in_all λ s. rw (lintegral-eq_nn_real f (Measure.restrict ν s)) (
-                  i_sup₂-le {α = ℝ≥0∞} λ ψ hψ.
-                    obtain {α = ℝ≥0}
-                      (Set.Nonempty.unfold {s = upper_bounds (SetLike.coe (SimpleFunc.range ψ))}
-                        unfold BddAboveᵖ in Finset.bdd_above (SimpleFunc.range ψ))
-                      λ C hC.
-                        le_trans {b = ∫⁻∈∂ s ν λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ ⌈ C ⌉₊))}
-                          (rw (← SimpleFunc.lintegral-eq-lintegral) (
-                            lintegral_mono (
-                              in_all λ a. le-min {α = ℝ≥0∞} (hψ ⬝ a) (
-                                EnnReal.coe-le-coe.1 (
-                                  le_trans {α = ℝ≥0}
-                                    (unfold Set in
-                                      hC
-                                      ⬝ (⟦ ψ ⟧ a)
-                                      ⬝ Finset.mem-coe.1 (SimpleFunc.mem-range_self ψ a))
-                                    (Nat.le-ceil C))))))
-                          (le_trans {α = ℝ≥0∞}
-                            (EnnReal.le_of_add-le-add_right
-                              (ne_of_lt (
-                                IsFiniteMeasure.lintegral-lt-top_of_bounded_to_enn_real
-                                  (Measure.restrict ν ((to_measurable ν s) ᶜ))
-                                  {f = λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ ⌈ C ⌉₊))}
-                                  (∣ (ℕ↑ ⌈ C ⌉₊, λ x. min-le_right {α = ℝ≥0∞} _ _) ∣₁)))
-                              (rw
-                                (← Measure.restrict-to_measurable_of_SFinite
-                                    ⦃sfμ = sfinite_of_sigma_finite
-                                      ⦃sfμ = IsFiniteMeasure.to_sigma_finite ν⦄⦄
-                                    s,
-                                  lintegral-add-compl (λ a. min (f a) (↑ℝ≥0∞ (ℕ↑ ⌈ C ⌉₊)))
-                                    (MeasurableSet.to_measurable ν s),
-                                  out_eq (hH ⌈ C ⌉₊ ⬝₁ ⬝₁),
-                                  ← lintegral-add-compl (λ a. H ⌈ C ⌉₊ a)
-                                    (MeasurableSet.to_measurable ν s))
-                                (add-le-add {α = ℝ≥0∞} (le_rfl {α = ℝ≥0∞})
-                                  (lintegral_mono (hH ⌈ C ⌉₊ ⬝₁ ⬝₀)))))
-                            (lintegral_mono (in_all λ x. le-i_sup (λ k. H k x) ⌈ C ⌉₊))))))) ∣₁
+    -- **Dominated convergence theorem** for nonnegative `AeMeasurable` functions.
+    pub lintegral_of_dominated_convergence' :
+        {μ : Measure α} {F : ℕ → α → ℝ≥0∞} {f : α → ℝ≥0∞} (bound : α → ℝ≥0∞)
+        (hF_meas : (n : ℕ) → AeMeasurable (F n) μ) (h_bound : (n : ℕ) → F n ≤ᵐ⟨ μ ⟩ bound)
+        (h_fin : ∫⁻∂ μ bound ≢ ∞)
+        (h_lim : ∀ᵐ μ λ (a : α). Tendstoᵖ (λ (n : ℕ). F n a) at_top (𝓝 (f a)))
+        → Tendsto (λ (n : ℕ). ∫⁻∂ μ (F n)) at_top (𝓝 (∫⁻∂ μ f))
+    unfolding EventuallyEqᵖ EventuallyLeᵖ
+    lintegral_of_dominated_convergence' {μ} {F} bound hF_meas h_bound h_fin h_lim =
+        let this : (n : ℕ) → ∫⁻∂ μ (F n) ≡ ∫⁻∂ μ λ a. AeMeasurable.mk (F n) (hF_meas n) a =
+          λ n. lintegral_congr_ae (AeMeasurable.ae-eq-mk (hF_meas n)) in
+        simp this (
+          lintegral_of_dominated_convergence bound (λ n. AeMeasurable.Measurable-mk (hF_meas n))
+            (λ n.
+              Eventually.mp (AeMeasurable.ae-eq-mk (hF_meas n))
+                (Eventually.mono (h_bound n) λ _ H. in_all λ H'. rw (out_eq H') at H))
+            h_fin
+            let this' : (n : ℕ) → ∀ᵐ μ λ (a : α). AeMeasurable.mk (F n) (hF_meas n) a ≡ᵖ F n a =
+                λ n. EventuallyEq.symm (AeMeasurable.ae-eq-mk (hF_meas n)) in
+              let this'' = ae-all_iff.1 this' in
+              Eventually.mp h_lim
+                (Eventually.mono this'' λ _ H. in_all λ H'. simp (λ (n : ℕ). out_eq (H ⬝ n)) H'))
 
-    -- In a sigma-finite measure space, there exists an integrable function which is
-    -- positive everywhere (and with an arbitrarily small integral).
-    pub exists_pos-lintegral-lt_of_SigmaFinite :
-        (μ : Measure α) ⦃sfμ : SigmaFinite μ⦄ {ε : ℝ≥0∞} (ε0 : ε ≢ 𝟘)
-        → ∃ λ (g : α → ℝ≥0). ((x : α) → 𝟘 < g x) × (Measurable g × ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (g x)) < ε)
-    exists_pos-lintegral-lt_of_SigmaFinite μ ε0 =
-        let this : (n : ℕ) → ⟦ μ ⟧ (disjointed (spanning_sets μ) n) < ∞ = λ n.
-          lt_of_le_of_lt (measure_mono (disjointed-subset (spanning_sets μ) n))
-            (measure-spanning_sets-lt-top μ n) in
-        obtain
-          (EnnReal.exists_pos-tsum-mul-lt_of_Countable ε0
-            (λ (i : ℕ). ⟦ μ ⟧ (disjointed (spanning_sets μ) i)) λ n. ne_of_lt (this n))
-          λ (δ : ℕ → ℝ≥0) (δpos, δsum).
-            let hN_meas = MeasurableSet.spanning_sets_index μ in
-            let hNs = preimage-spanning_sets_index-singleton μ in
-            ∣ (δ ∘ spanning_sets_index μ, (λ x. δpos (spanning_sets_index μ x),
-              (Measurable.comp (Measurable.from_nat {f = δ}) hN_meas,
-              simp
-                (lintegral-comp (Measurable.coe-NnReal-EnnReal (Measurable.from_nat {f = δ}))
-                  hN_meas)
-                (via δsum (
-                  simp (lintegral-Countable',
-                    λ (a : ℕ).
-                      Measure.map_apply {μ = μ} (MeasurableSet.spanning_sets_index μ)
-                        (MeasurableSpace.MeasurableSet-top {s = ｛ a ｝ˢ}),
-                    hNs, mul_comm {G = ℝ≥0∞} _)))))) ∣₁
+    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ {μ : Measure α} {l : Filter ι}
+        ⦃cgl : Filter.IsCountablyGenerated l⦄ where
+      -- **Dominated convergence theorem** for filters with a countable basis and
+      -- AEMeasurable functions.
+      pub lintegral-Filter_of_dominated_convergence' :
+          {F : ι → α → ℝ≥0∞} {f : α → ℝ≥0∞} (bound : α → ℝ≥0∞)
+          (hF_meas : ∀ᶠ l λ n. AeMeasurableᵖ (F n) μ)
+          (h_bound : ∀ᶠ l λ n. ∀ᵐᵖ μ λ (a : α). F n a ≤ᵖ bound a) (h_fin : ∫⁻∂ μ bound ≢ ∞)
+          (h_lim : ∀ᵐ μ λ (a : α). Tendstoᵖ (λ n. F n a) l (𝓝 (f a)))
+          → Tendsto (λ n. ∫⁻∂ μ (F n)) l (𝓝 (∫⁻∂ μ f))
+      unfolding EventuallyLeᵖ Eventuallyᵖ Set Set.inter ◌∈ᵖ◌
+      lintegral-Filter_of_dominated_convergence' {F} {f} bound hF_meas h_bound h_fin h_lim =
+          iff_seq_Tendsto.1 λ x xl.
+            let hxl = simp at_top' at xl in
+            let h = Filter.inter-mem {f = l} hF_meas h_bound in
+            let h' =
+              hxl (set_of (λ x. AeMeasurableᵖ (F x) μ) ∩ set_of λ x. ∀ᵐᵖ μ λ a. F x a ≤ᵖ bound a)
+                h in
+            obtain h' λ k h. simp (← add-at_top_iff_nat {f = (λ n. ∫⁻∂ μ (F n)) ∘ x} k) (
+              lintegral_of_dominated_convergence' bound (λ n. h (n + k) (Nat.le-add_left k n) ⬝₀)
+                (λ n. h (n + k) (Nat.le-add_left k n) ⬝₁) h_fin
+                (Eventually.mono {f = ae μ} h_lim
+                  λ _ h_lim. comp h_lim ((add-at_top_iff_nat k).1 xl)))
 
-  pub univ-le_of_forall_fin_meas-le :
-      {m m0 : MeasurableSpace α} {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0)
-      ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ (C : ℝ≥0∞) {f : Set α → ℝ≥0∞}
-      (hf : (s : Set α) → MeasurableSet⟬ m ⟭ s → ⟦ μ ⟧ s ≢ ∞ → f s ≤ C)
-      (h_F_lim : (S : ℕ → Set α)
-        → ((n : ℕ) → MeasurableSet⟬ m ⟭ (S n))
-        → Monotone S
-        → f (⋃ S) ≤ ⨆ λ (n : ℕ). f (S n))
-      → f Set.univ ≤ C
-  univ-le_of_forall_fin_meas-le {m} {μ} hm C hf h_F_lim =
-      rw (← i_union-spanning_sets ⦃m0 = m⦄ (Measure.trim μ hm)) (
-        le_trans
-          (h_F_lim (spanning_sets {m0 = m} (Measure.trim μ hm))
-            (MeasurableSet.spanning_sets ⦃m0 = m⦄ (Measure.trim μ hm))
-            (Monotone.spanning_sets ⦃m0 = m⦄ (Measure.trim μ hm)))
-          (i_sup-le λ n. hf _ (MeasurableSet.spanning_sets ⦃m0 = m⦄ (Measure.trim μ hm) n) (
-            ne_of_lt (
-              lt_of_le_of_lt (le-trim hm)
-                (measure-spanning_sets-lt-top ⦃m0 = m⦄ (Measure.trim μ hm) n)))))
+      -- **Dominated convergence theorem** for filters with a countable basis.
+      pub lintegral-Filter_of_dominated_convergence :
+          {F : ι → α → ℝ≥0∞} {f : α → ℝ≥0∞} (bound : α → ℝ≥0∞)
+          (hF_meas : ∀ᶠ l λ n. Measurableᵖ (F n))
+          (h_bound : ∀ᶠ l λ n. ∀ᵐᵖ μ λ (a : α). F n a ≤ᵖ bound a) (h_fin : ∫⁻∂ μ bound ≢ ∞)
+          (h_lim : ∀ᵐ μ λ (a : α). Tendstoᵖ (λ n. F n a) l (𝓝 (f a)))
+          → Tendsto (λ n. ∫⁻∂ μ (F n)) l (𝓝 (∫⁻∂ μ f))
+      lintegral-Filter_of_dominated_convergence bound hF_meas h_bound h_fin h_lim =
+          lintegral-Filter_of_dominated_convergence' bound
+            (Eventually.mono hF_meas λ n. Measurable.aemeasurable) h_bound h_fin h_lim
 
-  mod _ {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} (hm : m ≤ m0)
-      ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ (C : ℝ≥0∞) {f : α → ℝ≥0∞}
-      (hf : (s : Set α) → MeasurableSet⟬ m ⟭ s → ⟦ μ ⟧ s ≢ ∞ → ∫⁻∈∂ s μ f ≤ C) where
-    -- If the Lebesgue integral of a function is bounded by some constant on all sets with finite
-    -- measure in a sub-σ-algebra and the measure is σ-finite on that sub-σ-algebra, then the
-    -- integral over the whole space is bounded by that same constant.
-    pub lintegral-le_of_forall_fin_meas-trim-le : ∫⁻∂ μ f ≤ C
-    lintegral-le_of_forall_fin_meas-trim-le = rw (← Measure.restrict-univ {μ = μ}) (
-        univ-le_of_forall_fin_meas-le hm C hf λ S _ hS.
-          rw (set_lintegral-i_union_of_Directed f (Directed.of_IsDirected-le (Monotone.unfold hS)))
-            (le_refl _))
-
-    pub lintegral-le_of_forall_fin_meas-le_of_measurable : ∫⁻∂ μ f ≤ C
-    lintegral-le_of_forall_fin_meas-le_of_measurable = lintegral-le_of_forall_fin_meas-trim-le
-
-  -- If the Lebesgue integral of a function is bounded by some constant on all sets with finite
-  -- measure and the measure is σ-finite, then the integral over the whole space is bounded by that
-  -- same constant.
-  pub lintegral-le_of_forall_fin_meas-le :
-      ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃sfμ : SigmaFinite μ⦄ (C : ℝ≥0∞) {f : α → ℝ≥0∞}
-      (hf : (s : Set α) → MeasurableSet s → ⟦ μ ⟧ s ≢ ∞ → ∫⁻∈∂ s μ f ≤ C)
-      → ∫⁻∂ μ f ≤ C
-  lintegral-le_of_forall_fin_meas-le ⦃sfμ⦄ C hf =
-      lintegral-le_of_forall_fin_meas-trim-le le_rfl
-        ⦃sfμhm = subst SigmaFinite (sym trim-eq_self) sfμ⦄ C hf
-
-pub mod SimpleFunc where
-  pub exists_lt-lintegral-SimpleFunc_of_lt-lintegral {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} ⦃sfμ : SigmaFinite μ⦄
-      {f : SimpleFunc α ℝ≥0} {L : ℝ≥0∞} (hL : L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ f ⟧ x))
-      → ∃ λ (g : SimpleFunc α ℝ≥0).
-        ((x : α) → ⟦ g ⟧ x ≤ ⟦ f ⟧ x)
-        × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ g ⟧ x)) < ∞ × L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ g ⟧ x))
-  unfolding ◌≤ᵖ◌
-  exists_lt-lintegral-SimpleFunc_of_lt-lintegral {α} {μ} {f} {L} hL = dec (
-      induction (λ c s hs. enc (cst c s hs)) (λ p q _ h₁ h₂. enc (add p q (dec h₁) (dec h₂))) f
-      ⬝ L
-      ⬝ hL)
+  -- If a monotone sequence of functions has an upper bound and the sequence of integrals of these
+  -- functions tends to the integral of the upper bound, then the sequence of functions converges
+  -- almost everywhere to the upper bound. Auxiliary version assuming moreover that the
+  -- functions in the sequence are ae measurable.
+  pub of_lintegral-Tendsto_of_Monotone_aux {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {f : ℕ → α → ℝ≥0∞} {F : α → ℝ≥0∞}
+      {μ : Measure α} (hf_meas : (n : ℕ) → AeMeasurable (f n) μ) (hF_meas : AeMeasurable F μ)
+      (hf_tendsto : Tendsto (λ (i : ℕ). ∫⁻∂ μ (f i)) at_top (𝓝 (∫⁻∂ μ F)))
+      (hf_mono : ∀ᵐ μ λ (a : α). Monotoneᵖ λ (i : ℕ). f i a)
+      (h_bound : ∀ᵐ μ λ (a : α). ∀ᵖ λ (i : ℕ). f i a ≤ᵖ F a) (h_int_finite : ∫⁻∂ μ F ≢ ∞)
+      → ∀ᵐ μ λ (a : α). Tendstoᵖ (λ (i : ℕ). f i a) at_top (𝓝 (F a))
+  unfolding EventuallyEqᵖ EventuallyLeᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+  of_lintegral-Tendsto_of_Monotone_aux {α} {f} {F} {μ} hf_meas hF_meas hf_tendsto hf_mono h_bound
+        h_int_finite =
+      up hE hT hT λ a e t _. rw (← out_eq e) t
     where
-      coeadd : (p q : SimpleFunc α ℝ≥0) (x : α) → ⟦ p + q ⟧ x ≡ ⟦ p ⟧ x + ⟦ q ⟧ x
-      coeadd p q x = unfold DFunLike.coe bind const map seq in refl
+      up : {p q r s : α → Ω}
+          → ∀ᵐ μ p
+          → ∀ᵐ μ q
+          → ∀ᵐ μ r
+          → ((x : α) → El (p x) → El (q x) → El (r x) → El (s x))
+          → ∀ᵐ μ s
+      up a b c k = Filter.mp_mem {f = ae μ} c (
+          Filter.mp_mem {f = ae μ} b
+            (Filter.mp_mem {f = ae μ} a (Filter.univ-mem' {f = ae μ} λ x. enc (k x))))
 
-      pwi : (t : Set α) (ht : MeasurableSet t) (c : ℝ≥0) (x : α)
-          → ⟦ piecewise t ht (const α c) (const α 𝟘) ⟧ x ≡ Set.indicator t (λ _. c) x
-      pwi t ht c x =
-          unfold DFunLike.coe const piecewise in
-          fun_ext⁻ (Set.piecewise-eq-indicator ⦃dαs = classical_pred⦄) x
+      L : α → ℝ≥0∞ → Ω
+      L a y = Tendstoᵖ (λ i. f i a) at_top (𝓝 y)
 
-      ind : (t : Set α) (ht : MeasurableSet t) (c : ℝ≥0)
-          → ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ piecewise t ht (const α c) (const α 𝟘) ⟧ x)) ≡ ↑ℝ≥0∞ c * ⟦ μ ⟧ t
-      ind t ht c =
-          ap (lintegral μ)
-            (fun_ext λ x. ap EnnReal.of_nn_real (pwi t ht c x) ∙ EnnReal.coe-indicator t (λ _. c) x)
-          ∙ lintegral-indicator ht (λ _. ↑ℝ≥0∞ c)
-          ∙ lintegral-const (↑ℝ≥0∞ c)
-          ∙ ap (λ u'. ↑ℝ≥0∞ c * u')
-              (Measure.restrict_apply' ht ∙ ap (λ u'. ⟦ μ ⟧ u') (Set.univ-inter t))
+      hex : ∀ᵐ μ λ a. ∃ᵖ (L a)
+      hex = up h_bound (ae-lt-top' hF_meas h_int_finite) hf_mono λ a u v w.
+          or_elim (at_top_of_Monotone w)
+            (λ h. obtain ((at_top-at_top_iff_of_Monotone w).0 h (F a + 𝟙)) λ i j. absurd (
+              not-le.1 (EnnReal.lt-add_right (ne_of_lt v) (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+                (le_trans j (u ⬝ i))))
+            λ h. enc h
 
-      addeq : (p q : SimpleFunc α ℝ≥0)
-          → ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p + q ⟧ x))
-            ≡ ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p ⟧ x)) + ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ q ⟧ x)
-      addeq p q =
-          ap (lintegral μ) (
-            fun_ext λ x. ap EnnReal.of_nn_real (coeadd p q x) ∙ EnnReal.coe-add (⟦ p ⟧ x) (⟦ q ⟧ x))
-          ∙ lintegral-add_left (Measurable.coe-NnReal-EnnReal (measurable p)) λ x. ↑ℝ≥0∞ (⟦ q ⟧ x)
+      F' : α → ℝ≥0∞
+      F' a = dite (∃ᵖ (L a)) ⦃h = Classical.prop_decidable _⦄ Exists.choose λ _. ⊤
 
-      mono_r : (p q : SimpleFunc α ℝ≥0) (x : α) → ⟦ q ⟧ x ≤ ⟦ p + q ⟧ x
-      mono_r p q x = rw (coeadd p q x) (
-          rw (zero-add (⟦ q ⟧ x)) at
-            (add-le-add {α = ℝ≥0} (zero-le {a = ⟦ p ⟧ x}) (le_rfl {a = ⟦ q ⟧ x})))
+      hT : ∀ᵐ μ λ a. L a (F' a)
+      hT = up hex hex hex λ a h _ _.
+          subst (λ y. El (L a y)) (sym (dite-eq_left {h = Classical.prop_decidable _} h))
+            (Exists.choose_spec {p = L a} (dec h))
 
-      mono_l : (p q : SimpleFunc α ℝ≥0) (x : α) → ⟦ p ⟧ x ≤ ⟦ p + q ⟧ x
-      mono_l p q x = rw (coeadd p q x) (
-          rw (add-zero (⟦ p ⟧ x)) at
-            (add-le-add {α = ℝ≥0} (le_rfl {a = ⟦ p ⟧ x}) (zero-le {a = ⟦ q ⟧ x})))
+      eq_i : ∫⁻∂ μ F' ≡ ∫⁻∂ μ F
+      eq_i = nhds_unique (lintegral-Tendsto_of_Tendsto_of_Monotone hf_meas hf_mono hT) hf_tendsto
 
-      cst : (c : ℝ≥0) (s : Set α) (hs : MeasurableSet s) (K : ℝ≥0∞)
-          → K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ piecewise s hs (const α c) (const α 𝟘) ⟧ x))
-          → ∃ λ (k : SimpleFunc α ℝ≥0).
-            ((x : α) → ⟦ k ⟧ x ≤ ⟦ piecewise s hs (const α c) (const α 𝟘) ⟧ x)
-            × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)) < ⊤ × K < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ k ⟧ x))
-      cst c s hs K hK =
-          let hK' : K < ↑ℝ≥0∞ c * ⟦ μ ⟧ s = rw (ind s hs c) at hK in
-          let cne' : ↑ℝ≥0∞ c ≢ 𝟘 = λ e. EnnReal.not-lt-zero (rw (e, zero-mul (⟦ μ ⟧ s)) at hK') in
-          obtain
-            (Measure.exists_subset-measure-lt-top hs (
-              (EnnReal.div-lt_iff (or_inl cne') (or_inl EnnReal.coe-ne-top)).1
-                (rw (mul_comm (↑ℝ≥0∞ c) (⟦ μ ⟧ s)) at hK')))
-            λ t h. ∣ (piecewise t h.0 (const α c) (const α 𝟘),
-              (λ x.
-                rw (pwi t h.0 c x, pwi s hs c x)
-                  (Set.indicator-le-indicator_of_subset {f = λ _. c} h.1.0
-                      (in_all λ y. zero-le {a = c})
-                    ⬝ x),
-              (rw (ind t h.0 c) (EnnReal.mul-lt-top EnnReal.coe-lt-top h.1.1.1),
-              rw (ind t h.0 c, mul_comm (↑ℝ≥0∞ c) (⟦ μ ⟧ t))
-                ((EnnReal.div-lt_iff (or_inl cne') (or_inl EnnReal.coe-ne-top)).0 h.1.1.0)))) ∣₁
+      hE : ∀ᵐ μ λ a. F' a ≡ᵖ F a
+      hE =
+          ae-eq_of_ae-le_of_lintegral-le (up h_bound hT hT λ a h t _. le_of_Tendsto' t λ m. h ⬝ m)
+            (λ e. h_int_finite (sym eq_i ∙ e)) hF_meas (le_of_eq (sym eq_i))
 
-      add :
-          (p q : SimpleFunc α ℝ≥0)
-          (h₁ : (K : ℝ≥0∞)
-            → K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p ⟧ x))
-            → ∃ λ (k : SimpleFunc α ℝ≥0).
-              ((x : α) → ⟦ k ⟧ x ≤ ⟦ p ⟧ x)
-              × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)) < ⊤ × K < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)))
-          (h₂ : (K : ℝ≥0∞)
-            → K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ q ⟧ x))
-            → ∃ λ (k : SimpleFunc α ℝ≥0).
-              ((x : α) → ⟦ k ⟧ x ≤ ⟦ q ⟧ x)
-              × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)) < ⊤ × K < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)))
-          (K : ℝ≥0∞)
-          → K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p + q ⟧ x))
-          → ∃ λ (k : SimpleFunc α ℝ≥0).
-            ((x : α) → ⟦ k ⟧ x ≤ ⟦ p + q ⟧ x)
-            × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ k ⟧ x)) < ⊤ × K < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ k ⟧ x))
-      add p q h₁ h₂ K hK =
-          let hL' : K < ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p ⟧ x)) + ∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ q ⟧ x)) =
-            rw (addeq p q) at hK in
-          by_em (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ p ⟧ x)) ≡ 𝟘)
-            (λ hf₁.
-              ∥∥₁_map (h₂ K (rw (hf₁, zero-add (∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ q ⟧ x))) at hL'))
-                λ (g, hg). (g, (λ x. le_trans {α = ℝ≥0} (hg.0 x) (mono_r p q x), hg.1)))
-            λ hf₁.
-              by_em (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ q ⟧ x)) ≡ 𝟘)
-                (λ hf₂.
-                  ∥∥₁_map (h₁ K (rw (hf₂, add-zero (∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ p ⟧ x))) at hL'))
-                    λ (g, hg). (g, (λ x. le_trans {α = ℝ≥0} (hg.0 x) (mono_l p q x), hg.1)))
-                λ hf₂. obtain (EnnReal.exists_lt-add_of_lt-add hL' hf₁ hf₂) λ L₁ r.
-                  obtain r.1 λ L₂ r2. obtain (h₁ L₁ r.0) λ g₁ k₁. obtain (h₂ L₂ r2.0) λ g₂ k₂.
-                    ∣ (g₁ + g₂,
-                      (λ x.
-                        rw (coeadd g₁ g₂ x, coeadd p q x) (add-le-add {α = ℝ≥0} (k₁.0 x) (k₂.0 x)),
-                      (rw (addeq g₁ g₂) (EnnReal.add-lt-top.1 (k₁.1.0, k₂.1.0)),
-                      rw (addeq g₁ g₂) (lt_trans r2.1 (EnnReal.add-lt-add k₁.1.1 k₂.1.1))))) ∣₁
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {f : ℕ → α → ℝ≥0∞} {F : α → ℝ≥0∞}
+      {μ : Measure α} where
+    -- If a monotone sequence of functions has an upper bound and the sequence of integrals of these
+    -- functions tends to the integral of the upper bound, then the sequence of functions converges
+    -- almost everywhere to the upper bound.
+    pub of_lintegral-Tendsto_of_Monotone :
+        (hF_meas : AeMeasurable F μ)
+        (hf_tendsto : Tendsto (λ (i : ℕ). ∫⁻∂ μ (f i)) at_top (𝓝 (∫⁻∂ μ F)))
+        (hf_mono : ∀ᵐ μ λ (a : α). Monotoneᵖ λ (i : ℕ). f i a)
+        (h_bound : ∀ᵐ μ λ (a : α). ∀ᵖ λ (i : ℕ). f i a ≤ᵖ F a) (h_int_finite : ∫⁻∂ μ F ≢ ∞)
+        → ∀ᵐ μ λ (a : α). Tendstoᵖ (λ (i : ℕ). f i a) at_top (𝓝 (F a))
+    unfolding Eventuallyᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    of_lintegral-Tendsto_of_Monotone hF_meas hf_tendsto hf_mono h_bound h_int_finite =
+        up
+          (of_lintegral-Tendsto_of_Monotone_aux (λ n. Measurable.aemeasurable (M n)) hF_meas
+            (subst (λ h. El (Tendstoᵖ h at_top (𝓝 (∫⁻∂ μ F)))) (sym (fun_ext Int_eq)) hf_tendsto)
+            (Eventually.of_forall {f = ae μ}
+              λ x. Monotone.Nat_of_le-succ λ n. le-max_right {α = EnnReal} _ _)
+            (up h_bound I' I' λ x h'x hx _. in_all λ n. le_trans {α = ℝ≥0∞} (hx ⬝ n) (h'x ⬝ n))
+            h_int_finite)
+          I' h_bound λ x hx. of_Tendsto_of_Tendsto_of_le_of_le hx const-nhds
+      where
+        up : {p q r s : α → Ω}
+            → ∀ᵐ μ p
+            → ∀ᵐ μ q
+            → ∀ᵐ μ r
+            → ((x : α) → El (p x) → El (q x) → El (r x) → El (s x))
+            → ∀ᵐ μ s
+        up h h' h'' k = Filter.mp_mem {f = ae μ} h'' (
+            Filter.mp_mem {f = ae μ} h'
+              (Filter.mp_mem {f = ae μ} h (Filter.univ-mem' {f = ae μ} λ x. enc (k x))))
 
-pub exists_lt-lintegral-SimpleFunc_of_lt-lintegral {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} ⦃sfμ : SigmaFinite μ⦄
-    {f : α → ℝ≥0} {L : ℝ≥0∞} (hL : L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (f x))
-    → ∃ λ (g : SimpleFunc α ℝ≥0).
-      ((x : α) → ⟦ g ⟧ x ≤ f x)
-      × (∫⁻∂ μ (λ x. ↑ℝ≥0∞ (⟦ g ⟧ x)) < ∞ × L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ g ⟧ x))
-exists_lt-lintegral-SimpleFunc_of_lt-lintegral {μ} {f} {L} hL =
-    obtain (lt-i_sup_iff.0 (rw (lintegral-eq_nn_real (λ x. ↑ℝ≥0∞ (f x)) μ) at hL)) λ g₀ h.
-      obtain (lt-i_sup_iff.0 h) λ hg₀ g₀L.
-        let h'L : L < ∫⁻∂ μ λ x. ↑ℝ≥0∞ (⟦ g₀ ⟧ x) =
-          rw (← SimpleFunc.lintegral-eq-lintegral, SimpleFunc.coe-map ↑ℝ≥0∞◌ g₀) at g₀L in
-        obtain (SimpleFunc.exists_lt-lintegral-SimpleFunc_of_lt-lintegral h'L)
-          λ g (hg, r). ∣ (g, (λ x. le_trans (hg x) (EnnReal.coe-le-coe.0 (dec (hg₀ ⬝ x))), r)) ∣₁
+        ex : (n : ℕ)
+            → ∃ λ (k : α → ℝ≥0∞). El (Measurableᵖ k ∧ᵖ (k ≤ᵖ f n ∧ᵖ (∫⁻∂ μ (f n) ≡ᵖ ∫⁻∂ μ k)))
+        ex n = ∥∥₁_map (exists_Measurable-le-lintegral-eq μ (f n)) λ (k, hk). (k, enc hk)
 
--- ── rulesets
-pub ruleset simps = (lintegral-dirac)
+        g : ℕ → α → ℝ≥0∞
+        g n = Classical.choose (in_exists (ex n))
+
+        gs : (n : ℕ) → El (Measurableᵖ (g n) ∧ᵖ (g n ≤ᵖ f n ∧ᵖ (∫⁻∂ μ (f n) ≡ᵖ ∫⁻∂ μ (g n))))
+        gs n = Classical.choose_spec (in_exists (ex n))
+
+        g' : ℕ → α → ℝ≥0∞
+        g' zero = g 0
+        g' (suc n) = λ x. max (g (suc n) x) (g' n x)
+
+        M : (n : ℕ) → Measurable (g' n)
+        M zero = gs 0 ⬝₀
+        M (suc n) = Measurable.max (gs (suc n) ⬝₀) (M n)
+
+        I : (n : ℕ) (x : α) → g n x ≤ g' n x
+        I zero x = Std.le_refl (g 0 x)
+        I (suc n) x = (le-max_iff {α = ℝ≥0∞}).1 (or_inl (Std.le_refl (g (suc n) x)))
+
+        I'' : (x : α) → Monotone (λ i. f i x) → (n : ℕ) → g' n x ≤ f n x
+        I'' x hx zero = gs 0 ⬝₁ ⬝₀ ⬝ x
+        I'' x hx (suc n) =
+            max-le {α = ℝ≥0∞} (gs (suc n) ⬝₁ ⬝₀ ⬝ x)
+              (le_trans {α = ℝ≥0∞} (I'' x hx n) (Monotone.unfold hx n (suc n) (Nat.le-succ n)))
+
+        I' : ∀ᵐ μ λ x. ∀ᵖ λ n. g' n x ≤ᵖ f n x
+        I' = up hf_mono hf_mono hf_mono λ x hx _ _. in_all (I'' x hx)
+
+        Int_eq : (n : ℕ) → ∫⁻∂ μ (g' n) ≡ ∫⁻∂ μ (f n)
+        Int_eq n =
+            le_antisymm (lintegral_mono_ae (up I' I' I' λ x hx _ _. hx ⬝ n))
+              (rw (out_eq (gs n ⬝₁ ⬝₁)) (lintegral_mono (in_all (I n))))
+
+    -- If an antitone sequence of functions has a lower bound and the sequence of integrals of these
+    -- functions tends to the integral of the lower bound, then the sequence of functions converges
+    -- almost everywhere to the lower bound.
+    pub of_lintegral-Tendsto_of_Antitone :
+        (hf_meas : (n : ℕ) → AeMeasurable (f n) μ)
+        (hf_tendsto : Tendsto (λ (i : ℕ). ∫⁻∂ μ (f i)) at_top (𝓝 (∫⁻∂ μ F)))
+        (hf_mono : ∀ᵐ μ λ (a : α). Antitoneᵖ λ (i : ℕ). f i a)
+        (h_bound : ∀ᵐ μ λ (a : α). ∀ᵖ λ (i : ℕ). F a ≤ᵖ f i a) (h0 : ∫⁻∂ μ (f 0) ≢ ∞)
+        → ∀ᵐ μ λ (a : α). Tendstoᵖ (λ (i : ℕ). f i a) at_top (𝓝 (F a))
+    unfolding EventuallyEqᵖ EventuallyLeᵖ ◌≤ᵖ◌
+    of_lintegral-Tendsto_of_Antitone hf_meas hf_tendsto hf_mono h_bound h0 =
+        Eventually.mono (Eventually.and heq hF'_tendsto)
+          λ a h. subst (λ y. Tendsto (λ (i : ℕ). f i a) at_top (𝓝 y)) (out_eq (h ⬝₀)) (h ⬝₁)
+      where
+        h_int_finite : ∫⁻∂ μ F ≢ ⊤
+        h_int_finite = ne_of_lt (
+            lt_of_le_of_lt (lintegral_mono_ae (Eventually.mono h_bound λ a ha. ha ⬝ 0))
+              (Ne.lt-top h0))
+
+        ex : (a : α)
+            → Antitone (λ (i : ℕ). f i a)
+            → ∃ λ (l : ℝ≥0∞). Tendsto (λ (i : ℕ). f i a) at_top (𝓝 l)
+        ex a hm =
+            or_elim (at_top_of_Antitone hm)
+              (λ h.
+                ∣ (⊥ₒ, mono_right h (rw (Filter.OrderBot-at_bot-eq ℝ≥0∞) (pure-le-nhds ⬝ ⊥ₒ))) ∣₁)
+              λ h. h
+
+        h_exists : ∀ᵐ μ λ (a : α). ∃ᵖ λ (l : ℝ≥0∞). Tendstoᵖ (λ (i : ℕ). f i a) at_top (𝓝 l)
+        h_exists = Eventually.mono hf_mono λ a hm. enc (ex a hm)
+
+        F' : α → ℝ≥0∞
+        F' a =
+            dite (∃ᵖ λ (l : ℝ≥0∞). Tendstoᵖ (λ (i : ℕ). f i a) at_top (𝓝 l))
+              ⦃h = Classical.prop_decidable _⦄ Exists.choose λ _. ⊤
+
+        hF'_tendsto : ∀ᵐ μ λ (a : α). Tendstoᵖ (λ (i : ℕ). f i a) at_top (𝓝 (F' a))
+        hF'_tendsto = Eventually.mono h_exists λ a ha.
+            let e : F' a ≡ Exists.choose ha = dite-eq_left {h = Classical.prop_decidable _} ha in
+            subst (λ y. Tendsto (λ (i : ℕ). f i a) at_top (𝓝 y)) (sym e)
+              (Exists.choose_spec {p = λ (l : ℝ≥0∞). Tendstoᵖ (λ (i : ℕ). f i a) at_top (𝓝 l)}
+                (dec ha))
+
+        hint : ∫⁻∂ μ F' ≡ ∫⁻∂ μ F
+        hint =
+            nhds_unique (lintegral-Tendsto_of_Tendsto_of_Antitone hf_meas hf_mono h0 hF'_tendsto)
+              hf_tendsto
+
+        hF'_le : F ≤ᵐ⟨ μ ⟩ F'
+        hF'_le =
+            let e : ∀ᵐ μ λ (a : α). F a ≤ᵖ F' a =
+              Eventually.mono (Eventually.and h_bound hF'_tendsto)
+                λ a h. ge_of_Tendsto' (h ⬝₁) λ m. h ⬝₀ ⬝ m in
+            e
+
+        heq : ∀ᵐ μ λ (a : α). F' a ≡ᵖ F a
+        heq = EventuallyEq.symm (
+            ae-eq_of_ae-le_of_lintegral-le hF'_le h_int_finite
+              (EnnReal.AeMeasurable-of_Tendsto hf_meas hF'_tendsto) (le_of_eq hint))

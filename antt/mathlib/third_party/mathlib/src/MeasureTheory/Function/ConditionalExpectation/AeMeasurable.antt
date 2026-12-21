@@ -3,1098 +3,936 @@
 -- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Functions a.e. measurable with respect to a sub-σ-algebra
+-- # Conditional expectation
 --
--- A function `f` verifies `AeStronglyMeasurable ⦃m = m⦄ f μ` if it is `μ`-a.e. equal to an
--- `m`-strongly measurable function. This is similar to `AeStronglyMeasurable`, but the
--- `MeasurableSpace` structures used for the measurability statement and for the measure are
--- different.
+-- We build the conditional expectation of an integrable function `f` with value in a Banach space
+-- with respect to a measure `μ` (defined on a measurable space structure `m₀`) and a measurable
+-- space structure `m` with `hm : m ≤ m₀` (a sub-sigma-algebra). This is an `m`-strongly measurable
+-- function `cond_exp m μ f` which is integrable and verifies `∫∈∂ s μ (cond_exp m μ f) ≡ ∫∈∂ s μ f`
+-- for all `m`-measurable sets `s`. It is unique as an element of L¹.
 --
--- We define `lp_meas F 𝕜 m p μ`, the subspace of `Lp F p μ` containing functions `f` verifying
--- `AeStronglyMeasurable ⦃m = m⦄ f μ`, i.e. functions which are `μ`-a.e. equal to an `m`-strongly
--- measurable function.
+-- The construction is done in four steps:
+-- * Define the conditional expectation of an L² function, as an element of L². This is the
+--   orthogonal projection on the subspace of almost everywhere `m`-measurable functions.
+-- * Show that the conditional expectation of the indicator of a measurable set with finite measure
+--   is integrable and define a map from sets in `α` to continuous real-linear maps from `E` to
+--   L¹(μ; E), which to a set associates a linear map. That linear map sends `x ∈ E` to the
+--   conditional expectation of the indicator of the set with value `x`.
+-- * Extend that map to `cond_exp_l1_clm`, a continuous real-linear map from L¹(μ; E) to itself.
+--   This is done using the same construction as the Bochner integral (see the file
+--   `mathlib.MeasureTheory.Integral.SetToL1`).
+-- * Define the conditional expectation of a function `f : α → E`, which is an integrable function
+--   `α → E` equal to 0 if `f` is not integrable, and equal to an `m`-measurable representative of
+--   `cond_exp_l1_clm` applied to [f], the equivalence class of `f` in L¹.
 --
--- ## Main statements
+-- The first step is done in `mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL2`, the
+-- two next steps in `mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1` and the final
+-- step is performed in this file.
 --
--- We define an `IsometryEquiv` between `lp_meas_subgroup` and the `Lp` space corresponding to the
--- measure `Measure.trim μ hm`. As a consequence, the completeness of `Lp` implies completeness of
--- `lp_meas`.
+-- ## Main results
 --
--- `Lp.induction_StronglyMeasurable` (see also `MemLp.induction_StronglyMeasurable`):
--- To prove something for an `Lp` function a.e. strongly measurable with respect to a
--- sub-σ-algebra `m` in a normed space, it suffices to show that
--- * the property holds for (multiples of) characteristic functions which are measurable w.r.t. `m`;
--- * is closed under addition;
--- * the set of functions in `Lp` strongly measurable w.r.t. `m` for which the property holds is
---   closed.
+-- The conditional expectation and its properties
+--
+-- * `cond_exp m μ f`: conditional expectation of `f` with respect to `m`.
+-- * `Integrable.cond_exp` : `cond_exp` is integrable.
+-- * `StronglyMeasurable.cond_exp` : `cond_exp` is `m`-strongly-measurable.
+-- * `set_integral-cond_exp`: for `f` integrable, if `m ≤ m₀` (the σ-algebra over which the measure
+--   is defined), then the conditional expectation verifies
+--   `∫∈∂ s μ (λ x. cond_exp m μ f x) ≡ ∫∈∂ s μ λ x. f x` for any `m`-measurable set `s`.
+--
+-- While `cond_exp` is function-valued, we also define `cond_exp_l1` with value in L¹ and a
+-- continuous linear map `cond_exp_l1_clm` from L¹ to L¹. `cond_exp` should be used in most cases.
+--
+-- Uniqueness of the conditional expectation
+--
+-- * `ae-eq-cond_exp_of_forall_set_integral-eq`: an a.e. `m`-measurable function which verifies the
+--   equality of integrals is a.e. equal to `cond_exp`.
+--
+-- ## Notation
+--
+-- For a measure `μ` defined on a measurable space structure `m₀`, another measurable space
+-- structure `m` with `hm : m ≤ m₀` (a sub-σ-algebra) and a function `f`, comments use the notation
+-- * μ[f | m] for `cond_exp m μ f`.
+--
+-- ## Tags
+--
+-- conditional expectation, conditional expected value
 
-use mathlib.Algebra.Group.Defs.AddCommGroup
-use mathlib.Algebra.Group.Hom.Defs.AddHom
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
-use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-use mathlib.Algebra.Notation.Support.Function
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
-use mathlib.Algebra.Ring.Defs.Semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Analysis.Normed.Group.Defs.NormedAddCommGroup
-from mathlib.Analysis.Normed.Group.Subgroup use AddSubgroup-seminormed_add_comm_group
-from mathlib.Analysis.Normed.Group.Submodule use Submodule-seminormed_add_comm_group
-use mathlib.Analysis.Normed.Module.Basic.NormedSpace
-from mathlib.Analysis.Normed.Operator.LinearIsometry use
-    LinearIsometryEquiv-equiv_like-coe, ◌≃ₗᵢ⟨◌⟩◌
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Real use Real-coded
+use mathlib.Algebra.Module.NatInt.Nat
+from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
+from mathlib.Algebra.Order.Module.Defs use IsOrderedModule
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
+from mathlib.Algebra.Order.Ring.Star use StarOrderedRing-to_is_ordered_ring
+from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
+from mathlib.Algebra.Ring.Pi use Pi-non_assoc_semiring
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Exists
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Basic.NnReal.Defs.NnReal
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+use mathlib.Core.Prelude.And
+use mathlib.Data.Nat.Cast.Basic.Pi
+from mathlib.Instances.Parts.Analysis use
+    basics, extended_real_line, naturals, orders, real_numbers, sets
 from mathlib.MeasureTheory.Function.AeEqFun use
     AeEqFun-add_comm_monoid, AeEqFun-add_group, AeEqFun-coded, ⟦◌⟧ᵐ
-use mathlib.MeasureTheory.Function.AeEqFun.AeEqFun
 use mathlib.MeasureTheory.Function.ConditionalExpectation as Up
-from mathlib.MeasureTheory.Function.LpSeminorm.Basic use e_lp_norm_congr_ae
-from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp, MemLpᵖ
-from mathlib.MeasureTheory.Function.LpSeminorm.Trim use e_lp_norm-trim
+from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1 use
+    cond_exp_l1, cond_exp_l1-add, cond_exp_l1-eq, cond_exp_l1-smul, cond_exp_l1_clm,
+    cond_exp_l1_congr_ae, cond_exp_l1_mono, cond_exp_l1_of_AeStronglyMeasurable', cond_exp_l1_undef,
+    set_integral-cond_exp_l1
+from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL2 use
+    cond_exp_l2, integral-cond_exp_l2-eq
+use mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL2.IntegrableOn
+from mathlib.MeasureTheory.Function.ConditionalExpectation.Unique use
+    ae-eq_of_forall_set_integral-eq_of_SigmaFinite'
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ, integrable_congr
+from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
 from mathlib.MeasureTheory.Function.LpSpace.Basic use
-    Lp, Lp-has_module, Lp-has_norm, Lp-normed_add_comm_group
+    Lp-has_module, Lp-normed_add_comm_group, Lp-normed_space
 from mathlib.MeasureTheory.Function.LpSpace.Complete use Lp-complete_space
-from mathlib.MeasureTheory.Function.LpSpace.Indicator use
-    indicator_const_lp, indicator_const_lp-coe_fn
 from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
-    AeStronglyMeasurable, AeStronglyMeasurableᵖ, AeStronglyMeasurableᵖ⟬◌⟭, AeStronglyMeasurable⟬◌⟭
+    AeStronglyMeasurable, AeStronglyMeasurable⟬◌⟭
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous
 from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use
-    FinStronglyMeasurable, StronglyMeasurableᵖ⟬◌⟭, StronglyMeasurable⟬◌⟭
+    StronglyMeasurable, StronglyMeasurableᵖ⟬◌⟭, StronglyMeasurable⟬◌⟭
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral-const, integral-zero, integral_undef, ∫∂, ∫∈∂
+from mathlib.MeasureTheory.Integral.Bochner.Set use
+    integral-indicator, set_integral-const, set_integral-univ, set_integral_congr_ae
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use ∫⁻∂
+from mathlib.MeasureTheory.Integral.SetToL1.DominatedConvergence use
+    enorm-set_to_fun-le, set_to_fun-tsum
 use mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable
-from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ae-eq-comp
-from mathlib.MeasureTheory.Measure.Restrict use indicator-ae-eq_of_ae-eq-Set
-from mathlib.MeasureTheory.Measure.Trim use ae-eq_of_ae-eq-trim, le-trim
+use mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-ne_zero_enn_real_coe_set_univ
+from mathlib.MeasureTheory.Measure.Filter use ae-zero
+from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
+from mathlib.MeasureTheory.Measure.Trim use is_finite_measure_trim
+use mathlib.MeasureTheory.Measure.Trim.SigmaFinite
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+    IsFiniteMeasure, IsFiniteMeasure-mere, measure-ne-top, not-IsFiniteMeasure_iff
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
+    IsProbabilityMeasure, IsProbabilityMeasure-has_ne_zero, prob_real-univ
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
+    IsFiniteMeasure-to_sigma_finite, SigmaFinite, SigmaFinite-encodes, SigmaFinite-mere,
+    SigmaFiniteᵖ
+use mathlib.MeasureTheory.Measure.Typeclasses.SFinite.IsFiniteMeasure
 use mathlib.Order.BoundedOrder.Basic.Ne
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Order.Filter.Basic.EventuallyLe
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddSemigroup-to_add, AddSubgroup,
-    AddSubgroup-add, AddSubgroup-add_subgroup_class, AddSubgroup-coded, AddSubgroup-neg,
-    AddSubgroup-set_like, AddSubgroup-set_like-coe, AddSubgroup-set_like-sort, AddSubgroup-sub,
-    AddSubgroup-to_add_group, AddSubgroupClass-to_add_submonoid_class,
-    AddSubmonoidClass-to_add_comm_monoid, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommSemiring-to_semiring, DFinsupp-equiv_like_linear_equiv, Distrib-to_mul,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_nat_cast,
+    AddSubgroup-add_subgroup_class, AddSubgroup-coded, AddSubgroup-set_like,
+    AddSubgroup-set_like-sort, AddSubgroupClass-to_add_submonoid_class,
+    AddSubmonoidClass-to_add_comm_monoid, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_division_ring,
-    Field-to_semifield, Function-has_smul, IsScalarTower-left, Module-to_distrib_mul_action,
-    MulZeroClass-to_zero, NegZeroClass-to_neg, NegZeroClass-to_zero, Pi-has_add, Pi-has_neg,
-    Pi-has_smul, Pi-has_zero, Ring-to_semiring, RingHom-fun_like, RingHom-fun_like-coe,
-    RingHomInvPair-ids, SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    Submodule, Submodule-coded, Submodule-has_module, Submodule-set_like, Submodule-set_like-sort,
-    Submodule-smul, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, distrib_of_semiring, mul_zero_class_of_semiring,
-    sub-eq-add-neg
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionSemiring-to_group_with_zero, Field-to_semifield,
+    Function-has_smul, GroupWithZero-to_monoid_with_zero, IsOrderedAddMonoid,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_zero_le_one_class, IsScalarTower-left,
+    Module-to_distrib_mul_action, Module-to_mul_action_with_zero,
+    MonoidWithZero-to_mul_zero_one_class, MulActionWithZero-to_smul_with_zero, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, Nat-comm_semiring, Nat-star_ring, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, Pi-Function-has_module, Pi-add_comm_group, Pi-has_mul, Pi-has_of_nat,
+    Ring-to_add_group_with_one, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, Submodule-has_module,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    Zero-nonempty, add-zero, distrib_of_semiring, eq-zero-or-NeZero, inv-mul_cancel₀, inv-one,
+    inv-zero, map-zero, mul-one, mul_zero_one_class_of_semiring, neg-one-smul, nsmul-eq-mul,
+    of_nat_at_least_two, one-mul, one-smul, smul-eq-mul, smul-zero, smul_assoc, sub-eq-add-neg,
+    zero-le-one, zero-smul, ℕ↑, ∑∈, #◌
 from mathlib.Prelude.Analysis use
-    ContinuousENorm-to_enorm, DenselyNormedField-to_normed_field,
-    ESeminormedAddMonoid-to_continuous_enorm, EnnReal-coded, EnnReal-has_le, EnnReal-has_one,
-    EnnReal-has_zero, EnnReal-order_top, EnnReal-partial_order, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_normed_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedRing-to_ring, NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module, RcLike,
-    RcLike-to_densely_normed_field, Real-rc_like, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
+    ContinuousENorm-to_enorm, DenselyNormedField-to_nontrivially_normed_field,
+    DenselyNormedField-to_normed_field, ESeminormedAddMonoid-to_continuous_enorm,
+    EnnReal-comm_semiring, InnerProductSpace, InnerProductSpace-to_normed_space,
+    NonUnitalNormedRing-to_normed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedCommRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedRing, NormedRing-to_non_unital_normed_ring, NormedRing-to_ring,
+    NormedRing-to_seminormed_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
+    NormedSpace-to_module, RcLike, RcLike-to_densely_normed_field, Real-densely_normed_field,
+    Real-has_nat_cast, Real-normed_add_comm_group, Real-normed_field, RingHomIsometric-ids,
+    SeminormedAddCommGroup-to_eseminormed_add_comm_monoid,
+    SeminormedAddCommGroup-to_is_topological_add_group,
     SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_eseminormed_add_monoid, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, dist-eq-norm, norm, ℝ, ℝ≥0∞, ∞, ‖◌‖, ‖◌‖⟬◌⟭
+    SeminormedAddGroup-to_eseminormed_add_monoid, ℝ, ∞, ‖◌‖, ‖◌‖ₑ
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, SameCode-refl, ap, ap₂, dec, enc, in_all, in_all₃, in_eq,
-    or_inr, recode, subst, subst⁻¹, sym, ×_encodes, Π_coded, Π_encodes, Σ_coded, Ω, ℚ_coded,
-    →_encodes, ↔_mp, ∀₂ᵖ, ∃, ∃_encodes, ≡_encodes, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌-⟬◌⟭◌, ◌<◌, ◌•◌, ◌•⟬◌⟭◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈ᵖ⟬◌⟭◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    #', Coded, El, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_all, in_and, in_eq, le_of_le_of_eq,
+    obtain, or_elim, out_eq, refl, subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌∙◌,
+    ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BooleanAlgebra-to_generalized_boolean_algebra, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, Disjoint, EquivLike-to_fun_like, Fact,
-    HeytingAlgebra-to_order_bot, LeftInverse, Order-Frame-to_heyting_algebra,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, RightInverse, Set,
-    Set-boolean_algebra, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_empty_collection,
-    Set-has_inter, Set-has_membership, Set-has_sdiff, SetLike-has_membership, Subtype-coded, le_rfl,
-    lt_of_le_of_lt, ne_of_lt, set_of, smul_of_mul, ◌+⟨◌⟩◌, ◌•⟨◌⟩◌, ◌∘◌, ⟦◌⟧⟨◌⟩
+    And-decidable, AtLeastTwo, BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order,
+    Countable, Finset, Finset-set_like, OrderBot-to_bot, PartialOrder, Set, bot-le, classical,
+    classical_eq, dite, dite-eq_left, dite-eq_right, diteᶜ, ite-eq_left, ite-eq_right, le_trans,
+    lt_of_le_of_lt, ne_of_lt, nonempty_of_inhabited, not-or, smul_of_mul, ⊤, ⊥ₒ, ifᶜ◌then◌else◌, ◌∘◌
 from mathlib.Prelude.Measure use
-    AeMeasurable, MeasurableSpace, MeasurableSpace-coded, MeasurableSpace-has_le,
-    MeasurableSpace-partial_order, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
-    Measure-outer_measure_class, MeasurableSet⟬◌⟭, Measure⟬◌⟭, ◌=ᵐᵖ⟨◌⟩◌, ◌=ᵐ⟨◌⟩◌
+    Measurable, MeasurableSet, MeasurableSpace, MeasurableSpace-coded,
+    MeasurableSpace-complete_lattice, MeasurableSpace-has_le, MeasurableSpace-partial_order,
+    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, ae,
+    ae-all_iff, ae-eq_rfl, ∀ᵐ, MeasurableSet⟬◌⟭, Measure⟬◌⟭, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    CompleteSpace, EMetricSpace-metrizable_space, EMetricSpace-to_pseudo_emetric_space, IsClosed,
-    IsComplete, IsTopologicalAddGroup-to_continuous_add, IsTopologicalAddGroup-to_continuous_neg,
-    MetricSpace-to_emetric_space, MetrizableSpace, PseudoMetricSpace-to_uniform_space,
-    Subtype-pseudo_emetric_space, Subtype-topological_space, TopologicalSpace,
-    UniformSpace-to_topological_space
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
-from mathlib.Topology.GDelta.MetrizableSpace use t4_space_of_metrizable_space
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-use mathlib.Topology.MetricSpace.Basic.MetricSpace
-from mathlib.Topology.MetricSpace.Isometry use Isometry, ◌≃ᵢ◌
-use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
-from mathlib.Topology.Separation.Regular use T3Space-to_t0_space, T4Space-t3_space
-use mathlib.Topology.UniformSpace.UniformEmbedding.CompleteSpace
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod AeStronglyMeasurable where
+    ClosedIciTopology, CompleteSpace, ContinuousLinearMap-add_monoid_hom_class,
+    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
+    EMetricSpace-metrizable_space, EventuallyEqᵖ, Filter-at_top_ne_bot,
+    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space,
+    OrderTopology-to_order_closed_topology, PseudoMetricSpace-to_uniform_space,
+    Subtype-topological_space, Tendsto, Tendstoᵖ, TopologicalSpace-t2_space_of_metrizable_space,
+    UniformSpace-to_topological_space, at_top, ◌→L⟨◌⟩◌, 𝓝◌
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-zero
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.Order.Summable
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
+mod AeStronglyMeasurable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1.AeStronglyMeasurable use
+      cond_exp_l1
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL2.AeStronglyMeasurable use
+      cond_exp_l2
   pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-      StronglyMeasurable-mk, add, ae-eq-mk, congr, const-smul, fold, neg, of_trim
-  unfoldable pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-      mk
-mod Disjoint where
-  pub from mathlib.Order.BooleanAlgebra.Basic.Disjoint use sdiff-sdiff
-  pub from mathlib.Order.Disjoint.Disjoint use mono
-mod EventuallyEq where
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use add, const-smul, neg, symm, trans
-  pub from mathlib.Order.Filter.IndicatorFunction.EventuallyEq use support
-
-mod Filter where
-  pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use diff, inter, rfl
-
-pub mod IsClosed where
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-
-pub mod IsComplete where
-  pub from mathlib.Topology.UniformSpace.CompleteSeparated.IsComplete use is_closed
-
-pub mod Isometry where
-  pub from mathlib.Topology.MetricSpace.Isometry.Isometry use of_dist-eq
-
-pub mod Lp where
+      StronglyMeasurable-mk, ae-eq-mk, mk
+pub mod ContinuousLinearMap where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.ContinuousLinearMap use Integrable-comp
+  pub from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap.ContinuousLinearMap use
+      integral-comp_comm
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use cont
+mod DominatedFinMeasAdditive where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1.DominatedFinMeasAdditive use
+      cond_exp_ind
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_real-eq-zero_iff
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use summable
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_nn_real, to_real
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-insert
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty
+  pub from mathlib.Data.Finset.Insert.Finset use
+      forall_of_forall_insert, induction_on, mem-insert_self
+pub mod Integrable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1.Integrable use
+      cond_exp_l1
+  pub from mathlib.MeasureTheory.Function.L1Space.AeEqFun.Integrable use to_l1
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+      congr, const, finset_sum', neg, restrict, «unfold», zero
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use integrable_on
+mod Lp where
   pub from mathlib.MeasureTheory.Function.LpSpace.Basic.Lp use
-      aestrongly_measurable, coe_fn-add, coe_fn-neg, coe_fn-smul, coe_fn-zero, e_lp_norm-lt-top,
-      ext, has_module, has_norm, mem_lp, normed_add_comm_group, strongly_measurable
-  pub from mathlib.MeasureTheory.Function.LpSpace.Complete.Lp use complete_space
-  pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.Lp use
-      induction, simple_func-coe-indicator_const, simple_func-indicator_const
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Lp.Lp use fin_strongly_measurable
-
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use diff
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
-
-mod MeasurableSpace where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use comap
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use has_le
-
+      coe_fn-add, coe_fn-smul, coe_fn-zero, ext, ext_iff
+  pub from mathlib.MeasureTheory.Function.LpSpace.InfiniteSum.Lp use coe_fn-tsum
 mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
   pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
-
+  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
 pub mod MemLp where
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use ae-eq
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use aestrongly_measurable
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Indicator.MemLp use indicator-const
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.TriangleInequality.MemLp use add
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Trim.MemLp use of_MemLp-trim
-  pub from mathlib.MeasureTheory.Function.LpSpace.Basic.MemLp use coe_fn-to_lp, to_lp, to_lp_congr
-
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use one_iff_Integrable
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.CompareExp.MemLp use mono_exponent
+  pub from mathlib.MeasureTheory.Function.LpSpace.Basic.MemLp use coe_fn-to_lp, to_lp
 mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator, indicator-support, support-indicator-subset
-  pub from mathlib.Data.Set.Basic.Set use inter_comm
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-empty, sdiff-inter_self_eq-sdiff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, wrap
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_inter-eq-empty
-
-mod StronglyMeasurable where
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  pub from mathlib.Data.Set.Defs.Set use univ
+pub mod StronglyMeasurable where
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable use
+      aestrongly_measurable
   pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
-      MeasurableSet-support, add, ae-eq-trim_iff, ae-eq-trim_of_StronglyMeasurable, comp-Measurable,
-      const, const-smul, indicator, neg, zero
+      ae-eq-trim_of_StronglyMeasurable, bot_iff, const, zero
+pub mod Tendsto where
+  pub from mathlib.MeasureTheory.Integral.SetToL1.DominatedConvergence.Tendsto use
+      set_to_fun_of_dominated_convergence
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique_of_EventuallyEq
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use has_module, set_like, set_like-sort
-  pub from mathlib.Analysis.Normed.Group.Submodule.Submodule use seminormed_add_comm_group
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  cond_exp-definition-SigmaFinite-trim :
+      (m : MeasurableSpace α) ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ (μ : Measure α)
+      (f : α → E) (hm : m ≤ m₀) (h : SigmaFinite (Measure.trim μ hm) × Integrable f μ)
+      → SigmaFinite (Measure.trim μ hm)
+  cond_exp-definition-SigmaFinite-trim m μ f hm h = h.0
 
-pub mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Data.Set.Basic.Subtype use mem
-  pub from mathlib.Topology.EMetricSpace.Defs.Subtype use pseudo_emetric_space
+  -- Conditional expectation of a function, written μ[f | m] in comments.
+  --
+  -- It is defined as 0 if any one of the following conditions is true:
+  -- - `m` is not a sub-σ-algebra of `m₀`,
+  -- - `μ` is not σ-finite with respect to `m`,
+  -- - `f` is not integrable.
+  unfoldable pub cond_exp :
+      (m : MeasurableSpace α) {m₀ : MeasurableSpace α} ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ (μ : Measure⟬ m₀ ⟭) (f : α → E)
+      → α
+      → E
+  cond_exp m μ f =
+      diteᶜ (m ≤ᵖ _)
+        (λ hm.
+          dite (SigmaFiniteᵖ (Measure.trim μ hm) ∧ᵖ Integrableᵖ f μ)
+            ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
+            (λ h.
+              ifᶜ StronglyMeasurableᵖ⟬ m ⟭ f
+              then f
+              else AeStronglyMeasurable.mk {μ = μ} _ (
+                  AeStronglyMeasurable.cond_exp_l1 ⦃m0 = _⦄ {hm = hm} ⦃sfμhm = dec (h ⬝₀)⦄ {f = f}))
+            λ _. 𝟘)
+        λ _. 𝟘
 
-pub ae-eq-trim_iff_of_AeStronglyMeasurable {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tβ : TopologicalSpace β⦄
-    ⦃metβ : MetrizableSpace β⦄ {m m0 : MeasurableSpace α} {μ : Measure⟬ m0 ⟭} {f g : α → β}
-    (hm : m ≤ m0) (hfm : AeStronglyMeasurable⟬ m ⟭ f μ) (hgm : AeStronglyMeasurable⟬ m ⟭ g μ)
-    → AeStronglyMeasurable.mk f hfm =ᵐ⟨ Measure.trim μ hm ⟩ AeStronglyMeasurable.mk g hgm
-      ↔ f =ᵐ⟨ μ ⟩ g
-ae-eq-trim_iff_of_AeStronglyMeasurable hm hfm hgm =
-    Iff.trans
-      (StronglyMeasurable.ae-eq-trim_iff hm (AeStronglyMeasurable.StronglyMeasurable-mk hfm)
-        (AeStronglyMeasurable.StronglyMeasurable-mk hgm))
-      (λ h.
-          EventuallyEq.trans (AeStronglyMeasurable.ae-eq-mk ⦃m₀ = _⦄ hfm)
-            (EventuallyEq.trans h (EventuallyEq.symm (AeStronglyMeasurable.ae-eq-mk ⦃m₀ = _⦄ hgm))),
-        λ h.
-          EventuallyEq.trans (EventuallyEq.symm (AeStronglyMeasurable.ae-eq-mk ⦃m₀ = _⦄ hfm))
-            (EventuallyEq.trans h (AeStronglyMeasurable.ae-eq-mk ⦃m₀ = _⦄ hgm)))
+  pub cond_exp_def-sigma_finite :
+      {m : MeasurableSpace α} ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ {μ : Measure α}
+      {f : α → E} {hm : m ≤ m₀} (h : El (SigmaFiniteᵖ (Measure.trim μ hm) ∧ᵖ Integrableᵖ f μ))
+      → SigmaFinite (Measure.trim μ hm)
+  cond_exp_def-sigma_finite {m} {μ} {f} {hm} h =
+      cond_exp-definition-SigmaFinite-trim m μ f hm (dec h)
 
-pub mod AeStronglyMeasurable where
-  pub comp-ae_measurable' {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-      ⦃tβ : TopologicalSpace β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msγ : MeasurableSpace γ⦄ {f : α → β}
-      {μ : Measure γ} {g : γ → α} (hf : AeStronglyMeasurable f (Measure.map g μ))
-      (hg : AeMeasurable g μ)
-      → AeStronglyMeasurable⟬ MeasurableSpace.comap g mα ⟭ (f ∘ g) μ
-  comp-ae_measurable' ⦃mα⦄ {g} hf hg = fold ⦃m = _⦄ (
-      ∣ (_,
-        (StronglyMeasurable.comp-Measurable ⦃msγ = _⦄ (StronglyMeasurable-mk hf)
-          ((Measurable.iff_comap-le ⦃m₁ = MeasurableSpace.comap g mα⦄).1 le_rfl),
-        ae-eq-comp hg (ae-eq-mk hf))) ∣₁)
+  pub cond_exp_def :
+      (m : MeasurableSpace α) ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ (μ : Measure α) (f : α → E)
+      → cond_exp m μ f
+        ≡ diteᶜ
+            (m ≤ᵖ m₀)
+            (λ hm.
+              dite
+                (SigmaFiniteᵖ (Measure.trim μ hm) ∧ᵖ Integrableᵖ f μ)
+                ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
+                (λ h.
+                  let instance s = cond_exp_def-sigma_finite h in
+                  ifᶜ StronglyMeasurableᵖ⟬ m ⟭ f
+                  then f
+                  else AeStronglyMeasurable.mk
+                      ⟦ (cond_exp_l1 hm μ f).0 ⟧ᵐ
+                      AeStronglyMeasurable.cond_exp_l1)
+                λ _. 𝟘)
+            λ _. 𝟘
+  unfolding cond_exp
+  cond_exp_def m μ f = refl
 
--- ## The subset `lp_meas` of `Lp` functions a.e. measurable with respect to a sub-sigma-algebra
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {m : MeasurableSpace α} where
+  mod _ ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {μ : Measure α}
+      {f : α → E} where
+    pub cond_exp_of_not-le : (hm_not : ¬ m ≤ m₀) → cond_exp m μ f ≡ 𝟘
+    cond_exp_of_not-le hm_not =
+        cond_exp_def m μ f ∙ dite-eq_right {h = mathlib.Core.Classical.classical} hm_not
 
--- `lp_meas_subgroup F m p μ` is the subspace of `Lp F p μ` containing functions `f` verifying
--- `AeStronglyMeasurable ⦃m = m⦄ f μ`, i.e. functions which are `μ`-a.e. equal to an `m`-strongly
--- measurable function.
-unfoldable pub lp_meas_subgroup {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ (F : Type κ) ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    (m : MeasurableSpace α) ⦃msα : MeasurableSpace α⦄ (p : ℝ≥0∞) (μ : Measure α)
-    → AddSubgroup (↥ (Lp F p μ))
-lp_meas_subgroup F m p μ = record {
-  to_add_submonoid = record {
-    to_add_subsemigroup = record {
-      carrier = set_of λ f. AeStronglyMeasurableᵖ⟬ m ⟭ ⟦ f.0 ⟧ᵐ μ;
-      add_mem'' =
-          unfold Set ◌∈ᵖ◌ in
-          λ f g hf hg.
-            AeStronglyMeasurable.congr (AeStronglyMeasurable.add hf hg)
-              (EventuallyEq.symm (Lp.coe_fn-add f g));
-    };
-    zero_mem'' =
-        unfold Set ◌∈ᵖ◌ in
-        AeStronglyMeasurable.fold ⦃m = m⦄
-          (∣ (𝟘, (StronglyMeasurable.zero ⦃msα = m⦄, Lp.coe_fn-zero F p μ)) ∣₁);
-  };
-  neg_mem'' =
-      unfold Set ◌∈ᵖ◌ in
-      λ f hf.
-        AeStronglyMeasurable.congr (AeStronglyMeasurable.neg hf)
-          (EventuallyEq.symm (Lp.coe_fn-neg f));
-}
+    pub cond_exp_of_not-SigmaFinite :
+        (hm : m ≤ m₀) (hμm_not : ¬ SigmaFinite (Measure.trim μ hm)) → cond_exp m μ f ≡ 𝟘
+    cond_exp_of_not-SigmaFinite hm hμm_not =
+        cond_exp_def m μ f
+        ∙ dite-eq_left {h = classical} hm
+        ∙ dite-eq_right {h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄}
+            λ h. hμm_not (dec (◌⬝₀ h))
 
--- `lp_meas F 𝕜 m p μ` is the subspace of `Lp F p μ` containing functions `f` verifying
--- `AeStronglyMeasurable ⦃m = m⦄ f μ`, i.e. functions which are `μ`-a.e. equal to an `m`-strongly
--- measurable function.
-unfoldable pub lp_meas {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ (F : Type ℓ₂) ⦃cF : Coded F⦄ (𝕜 : Type ℓ₃) ⦃c𝕜 : Coded 𝕜⦄
-    ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (m : MeasurableSpace α)
-    ⦃msα : MeasurableSpace α⦄ (p : ℝ≥0∞) (μ : Measure α)
-    → Submodule 𝕜 (↥ (Lp F p μ))
-unfolding Set ◌∈ᵖ◌
-lp_meas F 𝕜 m ⦃msα⦄ p μ = record {
-  to_add_submonoid = record {
-    to_add_subsemigroup = record {
-      carrier = set_of λ f. AeStronglyMeasurableᵖ ⦃m = m⦄ ⟦ f.0 ⟧ᵐ μ;
-      add_mem'' = λ f g hf hg.
-          AeStronglyMeasurable.congr (AeStronglyMeasurable.add hf hg)
-            (EventuallyEq.symm (Lp.coe_fn-add f g));
-    };
-    zero_mem'' =
-        AeStronglyMeasurable.fold ⦃m = m⦄
-          (∣ (𝟘, (StronglyMeasurable.zero ⦃msα = m⦄, Lp.coe_fn-zero F p μ)) ∣₁);
-  };
-  smul_mem'' = in_all₃ λ c f hf.
-      AeStronglyMeasurable.congr (AeStronglyMeasurable.const-smul hf c)
-        (EventuallyEq.symm (Lp.coe_fn-smul c f));
-}
+    pub cond_exp_of_SigmaFinite : (hm : m ≤ m₀) ⦃hμm : SigmaFinite (Measure.trim μ hm)⦄
+        → cond_exp m μ f ≡ (
+            ifᶜ Integrableᵖ f μ
+            then ifᶜ StronglyMeasurableᵖ⟬ m ⟭ f
+              then f
+              else AeStronglyMeasurable.mk
+                  ⟦ (cond_exp_l1 hm μ f).0 ⟧ᵐ
+                  AeStronglyMeasurable.cond_exp_l1
+            else 𝟘)
+    cond_exp_of_SigmaFinite hm ⦃hμm⦄ =
+        by_em (Integrable f μ)
+          (λ hi.
+            cond_exp_def m μ f
+            ∙ dite-eq_left {h = classical} hm
+            ∙ dite-eq_left {h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄}
+                (in_and (enc hμm) hi)
+            ∙ sym (dite-eq_left {h = classical} hi))
+          λ ni.
+            cond_exp_def m μ f
+            ∙ dite-eq_left {h = classical} hm
+            ∙ dite-eq_right {h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄} (λ h. ni (h ⬝₁))
+            ∙ sym (dite-eq_right {h = classical} ni)
 
-pub mem-lp_meas_subgroup_iff_AeStronglyMeasurable {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} {μ : Measure α} {f : ↥ Lp F p μ}
-    → f ∈ lp_meas_subgroup F m p μ ↔ AeStronglyMeasurable⟬ m ⟭ ⟦ f.0 ⟧ᵐ μ
-unfolding Set SetLike.coe lp_meas_subgroup ◌∈ᵖ◌
-mem-lp_meas_subgroup_iff_AeStronglyMeasurable = (dec, enc)
+  pub cond_exp_of_StronglyMeasurable :
+      {m₀ : MeasurableSpace α} ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {μ : Measure⟬ m₀ ⟭} (hm : m ≤ m₀) ⦃hμm : SigmaFinite (Measure.trim μ hm)⦄ {f : α → E}
+      (hf : StronglyMeasurable⟬ m ⟭ f) (hfi : Integrable f μ)
+      → cond_exp m μ f ≡ f
+  cond_exp_of_StronglyMeasurable hm hf hfi =
+      rw (cond_exp_of_SigmaFinite ⦃m₀ = _⦄ hm, ite-eq_left hfi, ite-eq_left hf)
 
-mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {𝕜 : Type ℓ₃}
-    ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-  pub mem-lp_meas_iff_AeStronglyMeasurable :
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} {μ : Measure α} {f : ↥ Lp F p μ}
-      → f ∈ lp_meas F 𝕜 m p μ ↔ AeStronglyMeasurable⟬ m ⟭ ⟦ f.0 ⟧ᵐ μ
-  unfolding SetLike.coe lp_meas ◌∈ᵖ◌
-  mem-lp_meas_iff_AeStronglyMeasurable = (dec, enc)
+  mod _ ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+    pub cond_exp-const : {μ : Measure α} (hm : m ≤ m₀) (c : E) ⦃fmμ : IsFiniteMeasure μ⦄
+        → cond_exp m μ (λ _. c) ≡ λ _. c
+    cond_exp-const hm c =
+        cond_exp_of_StronglyMeasurable hm (StronglyMeasurable.const ⦃msα = m⦄) (Integrable.const c)
 
-  pub lp_meas-aestrongly_measurable :
-      {m : MeasurableSpace α} ⦃msα : MeasurableSpace α⦄ {p : ℝ≥0∞} {μ : Measure α}
-      (f : ↥ lp_meas F 𝕜 m p μ)
-      → AeStronglyMeasurable⟬ m ⟭ ⟦ f.0.0 ⟧ᵐ μ
-  lp_meas-aestrongly_measurable f = mem-lp_meas_iff_AeStronglyMeasurable.0 f.1
-
-  pub mem-lp_meas_self : ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} (μ : Measure α) (f : ↥ (Lp F p μ))
-      → f ∈ lp_meas F 𝕜 m0 p μ
-  mem-lp_meas_self μ f = mem-lp_meas_iff_AeStronglyMeasurable.1 (Lp.aestrongly_measurable f)
-
-  pub mem-lp_meas-indicator_const_lp :
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} (hm : m ≤ m0) {μ : Measure α}
-      {s : Set α} (hs : MeasurableSet⟬ m ⟭ s) (hμs : ⟦ μ ⟧ s ≢ ∞) {c : F}
-      → indicator_const_lp p (unfold ◌≤ᵖ◌ in hm ⬝ s ⬝ hs) hμs c ∈ lp_meas F 𝕜 m p μ
-  mem-lp_meas-indicator_const_lp {m} hm {s} hs hμs {c} = mem-lp_meas_iff_AeStronglyMeasurable.1 (
-      AeStronglyMeasurable.fold ⦃m = m⦄ (
-        ∣ (Set.indicator s λ _. c,
-          (StronglyMeasurable.indicator ⦃msα = m⦄ (StronglyMeasurable.const ⦃msα = m⦄) hs,
-          indicator_const_lp-coe_fn)) ∣₁))
-
--- ## The subspace `lp_meas` is complete.
---
--- We define an `IsometryEquiv` between `lp_meas_subgroup` and the `Lp` space corresponding to the
--- measure `Measure.trim μ hm`. As a consequence, the completeness of `Lp` implies completeness of
--- `lp_meas_subgroup` (and `lp_meas`).
-
-pub mod MemLp where
-  -- If `f` belongs to `lp_meas_subgroup F m p μ`, then the measurable function it is almost
-  -- everywhere equal to (given by `AeMeasurable.mk`) belongs to `ℒp` for the measure
-  -- `Measure.trim μ hm`.
-  pub trim_of_mem-lp_meas_subgroup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} {μ : Measure α} (hm : m ≤ m0)
-      (f : ↥ Lp F p μ) (hf_meas : f ∈ lp_meas_subgroup F m p μ)
-      → MemLp
-          (Exists.choose {p = λ g. StronglyMeasurableᵖ⟬ m ⟭ g ∧ᵖ ⟦ f.0 ⟧ᵐ =ᵐᵖ⟨ μ ⟩ g}
-            unfold AeStronglyMeasurableᵖ in
-              ↔_mp mem-lp_meas_subgroup_iff_AeStronglyMeasurable hf_meas)
-          p
-          (Measure.trim μ hm)
-  unfolding AeStronglyMeasurable.mk MemLpᵖ
-  trim_of_mem-lp_meas_subgroup ⦃m0⦄ {p} {μ} hm f hf_meas =
-      let hf = mem-lp_meas_subgroup_iff_AeStronglyMeasurable.0 hf_meas in
-      let r : MemLp {m0 = _} (AeStronglyMeasurable.mk _ hf) p (Measure.trim μ hm) =
-        rw (e_lp_norm-trim hm (AeStronglyMeasurable.StronglyMeasurable-mk hf),
-            e_lp_norm_congr_ae (EventuallyEq.symm (AeStronglyMeasurable.ae-eq-mk hf)))
-          (Lp.e_lp_norm-lt-top f) in
-      r
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  -- If `f` belongs to `Lp` for the measure `Measure.trim μ hm`, then it belongs to the subgroup
-  -- `lp_meas_subgroup F m p μ`.
-  pub mem-lp_meas_subgroup-to_lp_of_trim {κ} :
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ {m m0 : MeasurableSpace α} {p : ℝ≥0∞}
-      {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0) (f : ↥ Lp F p (Measure.trim μ hm))
-      → let instance im0 = m0 in
-        MemLp.to_lp ⟦ f.0 ⟧ᵐ (MemLp.of_MemLp-trim hm (Lp.mem_lp ⦃m = m⦄ f))
-        ∈ lp_meas_subgroup F m p μ
-  mem-lp_meas_subgroup-to_lp_of_trim {m} {m0} hm f =
-      let instance im = m in
-      let hf_mem_ℒp = MemLp.of_MemLp-trim ⦃m0 = _⦄ hm (Lp.mem_lp f) in
-      (mem-lp_meas_subgroup_iff_AeStronglyMeasurable ⦃m0 = m0⦄).1 (
-        AeStronglyMeasurable.congr ⦃m₀ = m0⦄
-          (AeStronglyMeasurable.of_trim hm (Lp.aestrongly_measurable f))
-          (EventuallyEq.symm (MemLp.coe_fn-to_lp ⦃m = m0⦄ hf_mem_ℒp)))
-
-  -- Map from `lp_meas_subgroup` to `Lp F p (Measure.trim μ hm)`.
-  unfoldable pub lp_meas_subgroup_to_lp_trim {κ} :
-      (F : Type κ) ⦃cF : Coded F⦄ (p : ℝ≥0∞) ⦃gF : NormedAddCommGroup F⦄ {m m0 : MeasurableSpace α}
-      (μ : Measure⟬ m0 ⟭) (hm : m ≤ m0) (f : ↥ lp_meas_subgroup F m ⦃msα = m0⦄ p μ)
-      → ↥ Lp F p (Measure.trim μ hm)
-  unfolding AeStronglyMeasurableᵖ ◌∈ᵖ◌
-  lp_meas_subgroup_to_lp_trim F p {m} {m0} μ hm f =
-      MemLp.to_lp ⦃m = m⦄ {p = p}
-        (Exists.choose (
-          (mem-lp_meas_subgroup_iff_AeStronglyMeasurable {m = m} ⦃m0 = m0⦄ {p = p} {f = f.0}).0
-            (Subtype.mem {s = ⟦ lp_meas_subgroup F m ⦃msα = m0⦄ p μ ⟧} f)))
-        (MemLp.trim_of_mem-lp_meas_subgroup ⦃m0 = m0⦄ hm f.0
-          (Subtype.mem {s = ⟦ lp_meas_subgroup F m ⦃msα = m0⦄ p μ ⟧} f))
-
--- Map from `lp_meas` to `Lp F p (Measure.trim μ hm)`.
-unfoldable pub lp_meas_to_lp_trim {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ (F : Type ℓ₂) ⦃cF : Coded F⦄ (𝕜 : Type ℓ₃) ⦃c𝕜 : Coded 𝕜⦄
-    (p : ℝ≥0∞) ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) (hm : m ≤ m0)
-    (f : ↥ lp_meas F 𝕜 m ⦃msα = m0⦄ p μ)
-    → ↥ Lp F p (Measure.trim μ hm)
-unfolding AeStronglyMeasurableᵖ SetLike.coe lp_meas lp_meas_subgroup ◌∈ᵖ◌
-lp_meas_to_lp_trim F 𝕜 p ⦃n𝕜F⦄ {m} {m0} μ hm f =
-    MemLp.to_lp ⦃m = m⦄
-      (Exists.choose (
-        (mem-lp_meas_iff_AeStronglyMeasurable ⦃n𝕜F = n𝕜F⦄ {m = m} ⦃m0 = m0⦄ {p = p} {f = f.0}).0
-          f.1))
-      (MemLp.trim_of_mem-lp_meas_subgroup ⦃m0 = m0⦄ hm f.0 f.1)
-
--- Map from `Lp F p (Measure.trim μ hm)` to `lp_meas_subgroup`, inverse of
--- `lp_meas_subgroup_to_lp_trim`.
-unfoldable pub lp_trim_to_lp_meas_subgroup {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ (F : Type κ) ⦃cF : Coded F⦄ (p : ℝ≥0∞) ⦃gF : NormedAddCommGroup F⦄
-    {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) (hm : m ≤ m0) (f : ↥ Lp F p (Measure.trim μ hm))
-    → ↥ lp_meas_subgroup F m ⦃msα = m0⦄ p μ
-lp_trim_to_lp_meas_subgroup F p {m} {m0} μ hm f =
-    (MemLp.to_lp ⦃m = m0⦄ ⟦ f.0 ⟧ᵐ (MemLp.of_MemLp-trim ⦃m0 = m0⦄ hm (Lp.mem_lp ⦃m = m⦄ f)),
-      mem-lp_meas_subgroup-to_lp_of_trim hm f)
-
--- Map from `Lp F p (Measure.trim μ hm)` to `lp_meas`, inverse of `lp_meas_to_lp_trim`.
-unfoldable pub lp_trim_to_lp_meas {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ (F : Type ℓ₂) ⦃cF : Coded F⦄ (𝕜 : Type ℓ₃) ⦃c𝕜 : Coded 𝕜⦄
-    (p : ℝ≥0∞) ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) (hm : m ≤ m0) (f : ↥ Lp F p (Measure.trim μ hm))
-    → ↥ lp_meas F 𝕜 m ⦃msα = m0⦄ p μ
-lp_trim_to_lp_meas F 𝕜 p {m} {m0} μ hm f =
-    (MemLp.to_lp ⦃m = m0⦄ ⟦ f.0 ⟧ᵐ (MemLp.of_MemLp-trim ⦃m0 = m0⦄ hm (Lp.mem_lp ⦃m = m⦄ f)),
-      unfold SetLike.coe lp_meas lp_meas_subgroup ◌∈ᵖ◌ in
-        mem-lp_meas_subgroup-to_lp_of_trim {p = p} hm f)
-
-mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {𝕜 : Type ℓ₃}
-    ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} where
-  pub lp_meas_to_lp_trim-ae-eq : {μ : Measure α} (hm : m ≤ m0) (f : ↥ (lp_meas F 𝕜 m p μ))
-      → ⟦ (lp_meas_to_lp_trim F 𝕜 p μ hm f).0 ⟧ᵐ =ᵐ⟨ μ ⟩ ⟦ f.0.0 ⟧ᵐ
-  unfolding SetLike.coe lp_meas lp_meas_subgroup lp_meas_to_lp_trim
-  lp_meas_to_lp_trim-ae-eq {μ} hm f =
-      let h : f.0 ∈ lp_meas_subgroup F m p μ = f.1 in
-      EventuallyEq.trans
-        (ae-eq_of_ae-eq-trim
-          (MemLp.coe_fn-to_lp ⦃m = m⦄ (MemLp.trim_of_mem-lp_meas_subgroup hm f.0 h)))
-        (EventuallyEq.symm
-          (Exists.choose_spec ((mem-lp_meas_subgroup_iff_AeStronglyMeasurable {f = f.0}).0 h) ⬝₁))
-
-  pub lp_trim_to_lp_meas-ae-eq :
-      {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0) (f : ↥ Lp F p (Measure.trim μ hm))
-      → ⟦ (lp_trim_to_lp_meas F 𝕜 p μ hm f).0.0 ⟧ᵐ =ᵐ⟨ μ ⟩ ⟦ f.0 ⟧ᵐ
-  unfolding lp_trim_to_lp_meas
-  lp_trim_to_lp_meas-ae-eq hm f = MemLp.coe_fn-to_lp (MemLp.of_MemLp-trim hm (Lp.mem_lp ⦃m = _⦄ f))
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} where
-  pub lp_meas_subgroup_to_lp_trim-ae-eq :
-      {μ : Measure α} (hm : m ≤ m0) (f : ↥ (lp_meas_subgroup F m p μ))
-      → ⟦ (lp_meas_subgroup_to_lp_trim F p μ hm f).0 ⟧ᵐ =ᵐ⟨ μ ⟩ ⟦ f.0.0 ⟧ᵐ
-  unfolding lp_meas_subgroup_to_lp_trim
-  lp_meas_subgroup_to_lp_trim-ae-eq {μ} hm f =
-      let h : f.0 ∈ lp_meas_subgroup F m p μ = f.1 in
-      EventuallyEq.trans
-        (ae-eq_of_ae-eq-trim
-          (MemLp.coe_fn-to_lp ⦃m = m⦄ (MemLp.trim_of_mem-lp_meas_subgroup hm f.0 h)))
-        (EventuallyEq.symm
-          (Exists.choose_spec (mem-lp_meas_subgroup_iff_AeStronglyMeasurable.0 h) ⬝₁))
-
-  pub lp_trim_to_lp_meas_subgroup-ae-eq :
-      {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0) (f : ↥ Lp F p (Measure.trim μ hm))
-      → ⟦ (lp_trim_to_lp_meas_subgroup F p μ hm f).0.0 ⟧ᵐ =ᵐ⟨ μ ⟩ ⟦ f.0 ⟧ᵐ
-  unfolding lp_trim_to_lp_meas_subgroup
-  lp_trim_to_lp_meas_subgroup-ae-eq hm f =
-      MemLp.coe_fn-to_lp (MemLp.of_MemLp-trim hm (Lp.mem_lp ⦃m = _⦄ f))
-
-  -- `lp_trim_to_lp_meas_subgroup` is a right inverse of `lp_meas_subgroup_to_lp_trim`.
-  pub lp_meas_subgroup_to_lp_trim_right_inv : {μ : Measure α} (hm : m ≤ m0)
-      → RightInverse (lp_trim_to_lp_meas_subgroup F p μ hm) (lp_meas_subgroup_to_lp_trim F p μ hm)
-  lp_meas_subgroup_to_lp_trim_right_inv {μ} hm = dec (
-      in_all λ f. in_eq (
-        Lp.ext ⦃m = m⦄ (
-          StronglyMeasurable.ae-eq-trim_of_StronglyMeasurable hm
-            (Lp.strongly_measurable ⦃m = m⦄
-              (lp_meas_subgroup_to_lp_trim F p μ hm (lp_trim_to_lp_meas_subgroup F p μ hm f)))
-            (Lp.strongly_measurable ⦃m = m⦄ f)
-            (EventuallyEq.trans (lp_meas_subgroup_to_lp_trim-ae-eq hm _)
-              (lp_trim_to_lp_meas_subgroup-ae-eq hm f)))))
-
-  -- `lp_trim_to_lp_meas_subgroup` is a left inverse of `lp_meas_subgroup_to_lp_trim`.
-  pub lp_meas_subgroup_to_lp_trim_left_inv : {μ : Measure α} (hm : m ≤ m0)
-      → LeftInverse (lp_trim_to_lp_meas_subgroup F p μ hm) (lp_meas_subgroup_to_lp_trim F p μ hm)
-  lp_meas_subgroup_to_lp_trim_left_inv hm = dec (
-      in_all λ f. in_eq (Subtype.ext (Lp.ext (
-          EventuallyEq.trans (lp_trim_to_lp_meas_subgroup-ae-eq hm _)
-            (lp_meas_subgroup_to_lp_trim-ae-eq hm f)))))
-
-  pub lp_meas_subgroup_to_lp_trim-add :
-      {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0) (f g : ↥ lp_meas_subgroup F m p μ)
-      → lp_meas_subgroup_to_lp_trim F p μ hm (f + g)
-        ≡ lp_meas_subgroup_to_lp_trim F p μ hm f
-          +⟨ AddSubgroup.add ⦃gG = _⦄ (Lp F p (Measure.trim μ hm)) ⟩
-            lp_meas_subgroup_to_lp_trim F p μ hm g
-  lp_meas_subgroup_to_lp_trim-add {μ} hm f g =
-      let s = ◌+◌ ⦃i = AddSubgroup.add (lp_meas_subgroup F m ⦃msα = m0⦄ p μ)⦄ f g in
-      let a = lp_meas_subgroup_to_lp_trim F p μ hm f in
-      let b = lp_meas_subgroup_to_lp_trim F p μ hm g in
-      Lp.ext ⦃m = m⦄ (
-        EventuallyEq.trans
-          (StronglyMeasurable.ae-eq-trim_of_StronglyMeasurable hm
-            (Lp.strongly_measurable ⦃m = m⦄ (lp_meas_subgroup_to_lp_trim F p μ hm s))
-            (StronglyMeasurable.add ⦃mα = m⦄ (Lp.strongly_measurable ⦃m = m⦄ a)
-              (Lp.strongly_measurable ⦃m = m⦄ b))
-            (EventuallyEq.trans (lp_meas_subgroup_to_lp_trim-ae-eq hm s) (
-              EventuallyEq.trans (Lp.coe_fn-add ⦃m = m0⦄ f.0 g.0) (
+    pub cond_exp-ae-eq-cond_exp_l1 :
+        ⦃cplE : CompleteSpace E⦄ {μ : Measure α} (hm : m ≤ m₀)
+        ⦃hμm : SigmaFinite (Measure.trim μ hm)⦄ (f : α → E)
+        → cond_exp m μ f =ᵐ⟨ μ ⟩ ⟦ (cond_exp_l1 hm μ f).0 ⟧ᵐ
+    cond_exp-ae-eq-cond_exp_l1 {μ} hm f = rw (cond_exp_of_SigmaFinite hm) (
+        by_em (Integrable f μ)
+          (λ hfi. rw (ite-eq_left hfi) (
+            by_em (StronglyMeasurable ⦃msα = m⦄ f)
+              (λ hfm. rw (ite-eq_left hfm) (
                 EventuallyEq.symm (
-                  EventuallyEq.add (lp_meas_subgroup_to_lp_trim-ae-eq hm f)
-                    (lp_meas_subgroup_to_lp_trim-ae-eq hm g))))))
-          (EventuallyEq.symm (Lp.coe_fn-add ⦃m = m⦄ a b)))
+                  cond_exp_l1_of_AeStronglyMeasurable'
+                    (StronglyMeasurable.aestrongly_measurable hfm) hfi)))
+              λ hfm. rw (ite-eq_right hfm) (
+                EventuallyEq.symm
+                  (AeStronglyMeasurable.ae-eq-mk AeStronglyMeasurable.cond_exp_l1))))
+          λ hfi.
+            rw (ite-eq_right hfi, cond_exp_l1_undef hfi) (EventuallyEq.symm (Lp.coe_fn-zero E 𝟙 μ)))
 
-  pub lp_meas_subgroup_to_lp_trim-neg :
-      {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0) (f : ↥ lp_meas_subgroup F m p μ)
-      → lp_meas_subgroup_to_lp_trim F p μ hm (- f)
-        ≡ -◌ ⦃i = AddSubgroup.neg ⦃gG = _⦄ (Lp F p (Measure.trim μ hm))⦄
-            (lp_meas_subgroup_to_lp_trim F p μ hm f)
-  lp_meas_subgroup_to_lp_trim-neg {μ} hm f = Lp.ext ⦃m = m⦄ (
+    pub cond_exp-ae-eq-cond_exp_l1_clm :
+        ⦃cplE : CompleteSpace E⦄ {μ : Measure α} {f : α → E} (hm : m ≤ m₀)
+        ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ (hf : Integrable f μ)
+        → cond_exp m μ f =ᵐ⟨ μ ⟩ ⟦ (⟦ cond_exp_l1_clm E hm μ ⟧ (Integrable.to_l1 f hf)).0 ⟧ᵐ
+    cond_exp-ae-eq-cond_exp_l1_clm {μ} {f} hm hf =
+        rw (← cond_exp_l1-eq {α = α} {F' = E} {m = m} {μ = μ} {hm = hm} {f = f} hf)
+          (cond_exp-ae-eq-cond_exp_l1 hm f)
+
+    pub cond_exp_of_not-Integrable :
+        {μ : Measure α} {f : α → E} (hf : ¬ Integrable f μ) → cond_exp m μ f ≡ 𝟘
+    cond_exp_of_not-Integrable {μ} hf =
+        by_em (m ≤ m₀)
+          (λ hm.
+            by_em (SigmaFinite (Measure.trim μ hm))
+              (λ hμ. rw (cond_exp_of_SigmaFinite hm ⦃hμm = hμ⦄, ite-eq_right hf))
+              (cond_exp_of_not-SigmaFinite hm))
+          cond_exp_of_not-le
+
+    pub cond_exp-zero : {μ : Measure α} → cond_exp {E = E} m μ 𝟘 ≡ 𝟘
+    cond_exp-zero {μ} =
+        by_em (m ≤ m₀)
+          (λ hm.
+            by_em (SigmaFinite (Measure.trim μ hm))
+              (λ hμ.
+                cond_exp_of_StronglyMeasurable hm ⦃hμm = hμ⦄ (StronglyMeasurable.zero ⦃msα = _⦄)
+                  (Integrable.zero α E μ))
+              (cond_exp_of_not-SigmaFinite hm))
+          cond_exp_of_not-le
+
+    pub cond_exp-fun-zero : {μ : Measure α} → cond_exp {E = E} m μ (λ _. 𝟘) ≡ λ _. 𝟘
+    cond_exp-fun-zero = cond_exp-zero
+
+pub mod StronglyMeasurable where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {m : MeasurableSpace α} where
+    pub cond_exp :
+        {m₀ : MeasurableSpace α} ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+        {μ : Measure⟬ m₀ ⟭} {f : α → E}
+        → StronglyMeasurable⟬ m ⟭ (Up.Basic.cond_exp m μ f)
+    cond_exp {m₀} {μ} {f} =
+        by_em (m ≤ m₀)
+          (λ hm.
+            by_em (SigmaFinite (Measure.trim μ hm))
+              (λ hμ. rw (cond_exp_of_SigmaFinite ⦃m₀ = _⦄ hm ⦃hμm = hμ⦄) (
+                by_em (Integrable {msα = _} f μ)
+                  (λ hfi. rw (ite-eq_left hfi) (
+                    by_em (StronglyMeasurable ⦃msα = m⦄ f) (λ hfm. rw (ite-eq_left hfm) hfm)
+                      λ hfm. rw (ite-eq_right hfm) (
+                        AeStronglyMeasurable.StronglyMeasurable-mk
+                          (AeStronglyMeasurable.cond_exp_l1 ⦃m0 = _⦄ ⦃sfμhm = hμ⦄))))
+                  λ hfi. rw (ite-eq_right hfi) (StronglyMeasurable.zero ⦃msα = _⦄)))
+              λ n.
+                rw (cond_exp_of_not-SigmaFinite ⦃m₀ = _⦄ hm n) (StronglyMeasurable.zero ⦃msα = _⦄))
+          λ n. rw (cond_exp_of_not-le ⦃m₀ = _⦄ n) (StronglyMeasurable.zero ⦃msα = _⦄)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {m : MeasurableSpace α} where
+  pub cond_exp_congr_ae :
+      ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {μ : Measure α} {f g : α → E} (h : f =ᵐ⟨ μ ⟩ g)
+      → cond_exp m μ f =ᵐ⟨ μ ⟩ cond_exp m μ g
+  cond_exp_congr_ae ⦃m₀⦄ {μ} {f} {g} h =
+      by_em (m ≤ m₀)
+        (λ hm.
+          by_em (SigmaFinite (Measure.trim μ hm))
+            (λ hμ. EventuallyEq.trans (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμ⦄ f) (
+              rw (cond_exp_l1_congr_ae hm h)
+                (EventuallyEq.symm (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμ⦄ g))))
+            λ n.
+              rw (cond_exp_of_not-SigmaFinite hm n, cond_exp_of_not-SigmaFinite hm n)
+                (EventuallyEq.refl _ _))
+        λ n. rw (cond_exp_of_not-le n, cond_exp_of_not-le n) (EventuallyEq.refl _ _)
+
+  pub cond_exp_congr_ae-trim :
+      {m₀ : MeasurableSpace α} ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {μ : Measure⟬ m₀ ⟭} {f g : α → E} (hm : m ≤ m₀) (hfg : f =ᵐ⟨ μ ⟩ g)
+      → cond_exp m μ f =ᵐ⟨ Measure.trim μ hm ⟩ cond_exp m μ g
+  cond_exp_congr_ae-trim hm hfg =
+      StronglyMeasurable.ae-eq-trim_of_StronglyMeasurable hm StronglyMeasurable.cond_exp
+        StronglyMeasurable.cond_exp (cond_exp_congr_ae ⦃m₀ = _⦄ hfg)
+
+  pub cond_exp_of_AeStronglyMeasurable' :
+      ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {μ : Measure α} (hm : m ≤ m₀) ⦃hμm : SigmaFinite (Measure.trim μ hm)⦄
+      {f : α → E} (hf : AeStronglyMeasurable⟬ m ⟭ f μ) (hfi : Integrable f μ)
+      → cond_exp m μ f =ᵐ⟨ μ ⟩ f
+  cond_exp_of_AeStronglyMeasurable' hm hf hfi =
       EventuallyEq.trans
-        (StronglyMeasurable.ae-eq-trim_of_StronglyMeasurable hm
-          (Lp.strongly_measurable ⦃m = m⦄ (lp_meas_subgroup_to_lp_trim F p μ hm (-◌ f)))
-          (StronglyMeasurable.neg ⦃mα = m⦄
-            (Lp.strongly_measurable ⦃m = m⦄ (lp_meas_subgroup_to_lp_trim F p μ hm f)))
-          (EventuallyEq.trans (lp_meas_subgroup_to_lp_trim-ae-eq hm _) (
-            EventuallyEq.trans (Lp.coe_fn-neg f.0)
-              (EventuallyEq.symm (EventuallyEq.neg (lp_meas_subgroup_to_lp_trim-ae-eq hm f))))))
-        (EventuallyEq.symm (Lp.coe_fn-neg ⦃m = m⦄ (lp_meas_subgroup_to_lp_trim F p μ hm f))))
+        (EventuallyEq.trans (cond_exp_congr_ae (AeStronglyMeasurable.ae-eq-mk hf)) (
+          rw
+            (cond_exp_of_StronglyMeasurable hm (AeStronglyMeasurable.StronglyMeasurable-mk hf)
+              ((integrable_congr (AeStronglyMeasurable.ae-eq-mk hf)).0 hfi))
+            (EventuallyEq.refl _ _)))
+        (EventuallyEq.symm (AeStronglyMeasurable.ae-eq-mk hf))
 
-  pub lp_meas_subgroup_to_lp_trim-sub :
-      {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0) (f g : ↥ lp_meas_subgroup F m p μ)
-      → lp_meas_subgroup_to_lp_trim F p μ hm (f - g)
-        ≡ lp_meas_subgroup_to_lp_trim F p μ hm f
-          -⟬ AddSubgroup.sub ⦃gG = _⦄ (Lp F p (Measure.trim μ hm)) ⟭
-            lp_meas_subgroup_to_lp_trim F p μ hm g
-  lp_meas_subgroup_to_lp_trim-sub {μ} hm f g =
-      ap (lp_meas_subgroup_to_lp_trim F p μ hm) (sub-eq-add-neg f g)
-      ∙ lp_meas_subgroup_to_lp_trim-add hm f (- g)
-      ∙ ap
-          (◌+◌ ⦃i = AddSubgroup.add ⦃gG = _⦄ (Lp F {m = m} p (Measure.trim μ hm))⦄
-            (lp_meas_subgroup_to_lp_trim F p μ hm f))
-          (lp_meas_subgroup_to_lp_trim-neg hm g)
-      ∙ sym (
-          sub-eq-add-neg
-            ⦃mG = (AddSubgroup.to_add_group ⦃gG = AeEqFun.add_group ⦃msα = m⦄⦄
-              (Lp F {m = m} p (Measure.trim μ hm))).to_sub_neg_monoid⦄
-            (lp_meas_subgroup_to_lp_trim F p μ hm f) (lp_meas_subgroup_to_lp_trim F p μ hm g))
-
-pub lp_meas_to_lp_trim-smul {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {m : MeasurableSpace α}
-    ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} {μ : Measure⟬ m0 ⟭} (hm : m ≤ m0) (c : 𝕜)
-    (f : ↥ lp_meas F 𝕜 m p μ)
-    → lp_meas_to_lp_trim F 𝕜 p μ hm (c • f)
-      ≡ c
-        •⟬ (DistribMulAction.to_distrib_smul ⦃mA = _⦄
-            ⦃actMA = (Lp.has_module ⦃m = m⦄).to_distrib_mul_action⦄).to_smul ⟭
-          lp_meas_to_lp_trim F 𝕜 p μ hm f
-lp_meas_to_lp_trim-smul {F} {𝕜} {m} {p} {μ} hm c f =
-    h _ (Lp.coe_fn-smul c f.0) _ (Lp.coe_fn-smul ⦃m = m⦄ c (lp_meas_to_lp_trim F 𝕜 p μ hm f))
-  where
-    h : (g : ↥ (lp_meas F 𝕜 m p μ))
-        → ⟦ g.0.0 ⟧ᵐ =ᵐ⟨ μ ⟩ c • ⟦ f.0.0 ⟧ᵐ
-        → (k : ↥ (Lp F {m = m} p (Measure.trim μ hm)))
-        → ⟦ k.0 ⟧ᵐ =ᵐ⟨ Measure.trim μ hm ⟩ c • ⟦ (lp_meas_to_lp_trim F 𝕜 p μ hm f).0 ⟧ᵐ
-        → lp_meas_to_lp_trim F 𝕜 p μ hm g ≡ k
-    h g e k e' = Lp.ext ⦃m = m⦄ (
-        EventuallyEq.trans
-          (StronglyMeasurable.ae-eq-trim_of_StronglyMeasurable hm
-            (Lp.strongly_measurable ⦃m = m⦄ (lp_meas_to_lp_trim F 𝕜 p μ hm g))
-            (StronglyMeasurable.const-smul ⦃mα = m⦄
-              (Lp.strongly_measurable ⦃m = m⦄ (lp_meas_to_lp_trim F 𝕜 p μ hm f)) c)
-            (EventuallyEq.trans (lp_meas_to_lp_trim-ae-eq hm g) (
-              EventuallyEq.trans e
-                (EventuallyEq.symm (EventuallyEq.const-smul (lp_meas_to_lp_trim-ae-eq hm f) c)))))
-          (EventuallyEq.symm e'))
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} {μ : Measure⟬ m0 ⟭}
-    ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0) where
-  -- `lp_meas_subgroup_to_lp_trim` preserves the norm.
-  pub lp_meas_subgroup_to_lp_trim-norm-map : (f : ↥ lp_meas_subgroup F m p μ)
-      → ‖◌‖ ⦃normE = Lp.has_norm ⦃m = m⦄⦄ (lp_meas_subgroup_to_lp_trim F p μ hm f) ≡ ‖ f ‖
-  unfolding AddSubgroup.subtype DFunLike.coe norm
-  lp_meas_subgroup_to_lp_trim-norm-map f =
+  -- The integral of the conditional expectation `cond_exp m μ f` over an `m`-measurable set is
+  -- equal to the integral of `f` on that set.
+  pub set_integral-cond_exp :
+      {m₀ : MeasurableSpace α} ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {μ : Measure⟬ m₀ ⟭} {f : α → E} {s : Set α} (hm : m ≤ m₀)
+      ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ (hf : Integrable f μ) (hs : MeasurableSet⟬ m ⟭ s)
+      → ∫∈∂ s μ (λ x. cond_exp m μ f x) ≡ ∫∈∂ s μ f
+  unfolding EventuallyEqᵖ ◌≤ᵖ◌
+  set_integral-cond_exp {f} {s} hm hf hs =
       rw
-        (e_lp_norm-trim _ (Lp.strongly_measurable ⦃m = m⦄ (lp_meas_subgroup_to_lp_trim F p μ hm f)))
-        let heq = e_lp_norm_congr_ae {p = p} (lp_meas_subgroup_to_lp_trim-ae-eq hm f) in rw heq
+        (set_integral_congr_ae ⦃mX = _⦄ (hm ⬝ s ⬝ hs)
+          (Eventually.mono (cond_exp-ae-eq-cond_exp_l1 ⦃m₀ = _⦄ hm f) λ x hx. in_all λ _. hx))
+        (set_integral-cond_exp_l1 ⦃m0 = _⦄ hf hs)
 
-pub mod Isometry where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} {μ : Measure⟬ m0 ⟭}
-      ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0) where
-    pub lp_meas_subgroup_to_lp_trim :
-        Isometry
-          ⦃metβ = (MetricSpace.to_emetric_space
-            ⦃metγ = (Lp.normed_add_comm_group ⦃m = m⦄).to_metric_space⦄).to_pseudo_emetric_space⦄
-          (Up.AeMeasurable.lp_meas_subgroup_to_lp_trim F p μ hm)
-    lp_meas_subgroup_to_lp_trim =
-        Isometry.of_dist-eq
-          ⦃metβ = (NormedAddCommGroup.to_seminormed_add_comm_group
-            ⦃gE = Lp.normed_add_comm_group ⦃m = m⦄⦄).to_pseudo_metric_space⦄
-          λ f g.
-            dist-eq-norm
-              ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group
-                ⦃gE = Lp.normed_add_comm_group ⦃m = m⦄⦄⦄
-              (Up.AeMeasurable.lp_meas_subgroup_to_lp_trim F p μ hm f)
-              (Up.AeMeasurable.lp_meas_subgroup_to_lp_trim F p μ hm g)
-            ∙ ap
-                (‖◌‖
-                  ⦃normE = (NormedAddCommGroup.to_seminormed_add_comm_group
-                    ⦃gE = Lp.normed_add_comm_group ⦃m = m⦄⦄).to_norm⦄)
-                (sym (lp_meas_subgroup_to_lp_trim-sub hm f g))
-            ∙ (lp_meas_subgroup_to_lp_trim-norm-map hm) (f - g)
-            ∙ sym (dist-eq-norm f g)
+  pub integral-cond_exp :
+      ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {μ : Measure α} {f : α → E} (hm : m ≤ m₀)
+      ⦃hμm : SigmaFinite (Measure.trim μ hm)⦄
+      → ∫∂ μ (λ x. cond_exp m μ f x) ≡ ∫∂ μ f
+  integral-cond_exp {μ} {f} hm =
+      by_em (Integrable f μ)
+        (λ hf.
+          rw (← set_integral-univ, ← set_integral-univ {f = f})
+            (set_integral-cond_exp hm hf (MeasurableSet.univ ⦃m = _⦄)))
+        λ hf. rw (cond_exp_of_not-Integrable hf, integral_undef hf) (integral-zero α E)
 
--- `lp_meas_subgroup` and `Lp F p (Measure.trim μ hm)` are isometric.
-unfoldable pub lp_meas_subgroup_to_lp_trim_iso {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ (F : Type κ) ⦃cF : Coded F⦄ (p : ℝ≥0∞) ⦃gF : NormedAddCommGroup F⦄
-    {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0)
-    → let instance im = m in
-      ◌≃ᵢ◌
-        (↥ lp_meas_subgroup F m ⦃msα = m0⦄ p μ)
-        ⦃metα = Subtype.pseudo_emetric_space
-          ⦃metα = (MetricSpace.to_emetric_space
-            ⦃metγ = (Lp.normed_add_comm_group ⦃m = m0⦄).to_metric_space⦄).to_pseudo_emetric_space⦄⦄
-        (↥ Lp F p (Measure.trim μ hm))
-lp_meas_subgroup_to_lp_trim_iso F p {m0} μ hm = record {
-  to_equiv =
-      Equiv.mk (lp_meas_subgroup_to_lp_trim F p μ hm) (lp_trim_to_lp_meas_subgroup F p μ hm)
-        (lp_meas_subgroup_to_lp_trim_left_inv {F = F} ⦃m0 = m0⦄ {p = p} {μ = μ} hm)
-        (lp_meas_subgroup_to_lp_trim_right_inv {F = F} ⦃m0 = m0⦄ {p = p} {μ = μ} hm);
-  isometry_to_fun' = Isometry.lp_meas_subgroup_to_lp_trim ⦃m0 = m0⦄ hm;
-}
+pub mod Integrable where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {m : MeasurableSpace α} where
+    pub cond_exp :
+        ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+        ⦃cplE : CompleteSpace E⦄ {μ : Measure α} {f : α → E}
+        → Integrable (Up.Basic.cond_exp m μ f) μ
+    cond_exp ⦃m₀⦄ {μ} {f} =
+        by_em (m ≤ m₀)
+          (λ hm.
+            by_em (SigmaFinite (Measure.trim μ hm))
+              (λ hμ.
+                Integrable.congr (Integrable.cond_exp_l1 ⦃sfμhm = hμ⦄ f)
+                  (EventuallyEq.symm (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμ⦄ f)))
+              λ n. rw (cond_exp_of_not-SigmaFinite hm n) (Integrable.zero α E μ))
+          λ n. rw (cond_exp_of_not-le n) (Integrable.zero α E μ)
 
-mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ (F : Type ℓ₂) ⦃cF : Coded F⦄ (𝕜 : Type ℓ₃)
-    ⦃c𝕜 : Coded 𝕜⦄ (p : ℝ≥0∞) where
-  -- `lp_meas_subgroup` and `lp_meas` are isometric.
-  unfoldable pub lp_meas_subgroup_to_lp_meas_iso :
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) ⦃hp : Fact (𝟙 ≤ᵖ p)⦄
-      → let instance i = m0 in ↥ lp_meas_subgroup F m p μ ≃ᵢ ↥ lp_meas F 𝕜 m p μ
-  unfolding SetLike.coe lp_meas lp_meas_subgroup ◌∈ᵖ◌
-  lp_meas_subgroup_to_lp_meas_iso {m} {m0} μ =
-      IsometryEquiv.refl (↥ (lp_meas_subgroup F m ⦃msα = m0⦄ p μ))
-        ⦃metα = Subtype.pseudo_emetric_space
-          ⦃metα = (MetricSpace.to_emetric_space
-            ⦃metγ = (Lp.normed_add_comm_group {E = F} ⦃m = m0⦄ {p = p}
-              {μ = μ}).to_metric_space⦄).to_pseudo_emetric_space⦄⦄
+-- **Law of total probability** using `cond_exp` as conditional probability.
+pub integral-cond_exp-indicator {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m₀ : MeasurableSpace α⦄
+    ⦃mβ : MeasurableSpace β⦄ {μ : Measure α} {Y : α → β} (hY : Measurable Y)
+    ⦃sfμhY : SigmaFinite (Measure.trim μ (Measurable.comap-le hY))⦄ {A : Set α}
+    (hA : MeasurableSet A)
+    → ∫∂ μ (λ x. cond_exp (MeasurableSpace.comap Y mβ) μ (Set.indicator A λ _. 𝟙) x)
+      ≡ Measure.real μ A
+integral-cond_exp-indicator {α} {μ} hY {A} hA = rw (integral-cond_exp (Measurable.comap-le hY),
+    integral-indicator {X = α} {E = ℝ} {f = λ x. 𝟙} {s = A} {μ = μ} hA,
+    set_integral-const {X = α} {E = ℝ} 𝟙, smul-eq-mul, mul-one {M = ℝ} (Measure.real μ A))
 
-  mod _ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0) where
-    pub lp_meas_to_lp_trim_lie-map_add :
-        let instance top_F = NormedAddCommGroup.to_seminormed_add_comm_group.to_topological_space in
-        let instance coded₁ = AeEqFun.coded ⦃cβ = cF⦄ {tβ = top_F} {μ = μ} in
-        let inst_module₁ = Lp.has_module ⦃m = m0⦄ in
-        let lp_meas₁ = lp_meas F 𝕜 m ⦃msα = m0⦄ p μ in
-        let LpMeas = ↥ lp_meas₁ in
-        (x y : LpMeas)
-        → lp_meas_to_lp_trim F 𝕜 p μ hm (
-            x
-            +⟨ (AddCommSemigroup.to_add_comm_magma
-                ⦃i = AddCommMonoid.to_add_comm_semigroup
-                  ⦃i = AddCommGroup.to_add_comm_monoid
-                    ⦃i = (Submodule.seminormed_add_comm_group
-                      ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group
-                        ⦃gE = Lp.normed_add_comm_group ⦃m = m0⦄⦄⦄
-                      ⦃mod𝕜E = inst_module₁⦄ lp_meas₁).to_add_comm_group⦄⦄⦄).to_add ⟩
-              y)
-          ≐ lp_meas_to_lp_trim F 𝕜 p μ hm x
-            +⟨ (AddCommSemigroup.to_add_comm_magma
-                ⦃i = AddCommMonoid.to_add_comm_semigroup
-                  ⦃i = AddCommGroup.to_add_comm_monoid
-                    ⦃i = (NormedAddCommGroup.to_seminormed_add_comm_group
-                      ⦃gE = Lp.normed_add_comm_group ⦃m = m⦄⦄).to_add_comm_group⦄⦄⦄).to_add ⟩
-              lp_meas_to_lp_trim F 𝕜 p μ hm y
-    unfolding SetLike.coe lp_meas lp_meas_subgroup lp_meas_subgroup_to_lp_trim lp_meas_to_lp_trim
-    lp_meas_to_lp_trim_lie-map_add =
-        let instance im = m in
-        recode (lp_meas_subgroup_to_lp_trim-add {F = F} ⦃m0 = _⦄ {p = p} {μ = μ} hm)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  -- **Uniqueness of the conditional expectation** If a function is a.e. `m`-measurable, verifies an
+  -- integrability condition and has same integral as `f` on all `m`-measurable sets, then it is
+  -- a.e. equal to `cond_exp m μ f`.
+  pub ae-eq-cond_exp_of_forall_set_integral-eq :
+      {m : MeasurableSpace α} ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ {μ : Measure α} (hm : m ≤ m₀)
+      ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ {f g : α → E} (hf : Integrable f μ)
+      (hg_int_finite : (s : Set α) → MeasurableSet⟬ m ⟭ s → ⟦ μ ⟧ s < ∞ → IntegrableOn g s μ)
+      (hg_eq : (s : Set α) → MeasurableSet⟬ m ⟭ s → ⟦ μ ⟧ s < ∞ → ∫∈∂ s μ g ≡ ∫∈∂ s μ f)
+      (hgm : AeStronglyMeasurable⟬ m ⟭ g μ)
+      → g =ᵐ⟨ μ ⟩ cond_exp m μ f
+  ae-eq-cond_exp_of_forall_set_integral-eq hm hf hg_int_finite hg_eq hgm =
+      ae-eq_of_forall_set_integral-eq_of_SigmaFinite' hm hg_int_finite
+        (λ s _ _. Integrable.integrable_on Integrable.cond_exp)
+        (λ s hs hμs. rw (hg_eq s hs hμs, set_integral-cond_exp hm hf hs)) hgm
+        (StronglyMeasurable.aestrongly_measurable StronglyMeasurable.cond_exp)
 
-    pub lp_meas_to_lp_trim_lie-map_smul :
-        El
-          let semi_group = NormedAddCommGroup.to_seminormed_add_comm_group in
-            let instance top_F = semi_group.to_topological_space in
-            let instance coded₁ = AeEqFun.coded ⦃cβ = cF⦄ {tβ = top_F} {μ = μ} in
-            let inst_add_group₁ = AeEqFun.add_group ⦃msα = m0⦄ in
-            let add_monoid =
-              AddSubmonoidClass.to_add_comm_monoid ⦃mM = AeEqFun.add_comm_monoid ⦃msα = m0⦄⦄
-                ⦃asAM = AddSubgroupClass-to_add_submonoid_class
-                  ⦃mG = inst_add_group₁.to_sub_neg_monoid⦄⦄
-                (Lp F p μ) in
-            let inst_module₁ = Lp.has_module ⦃m = m0⦄ in
-            let lp_meas₁ = lp_meas F 𝕜 m ⦃msα = m0⦄ p μ in
-            ∀₂ᵖ λ (m' : 𝕜) (x : ↥ lp_meas₁).
-              lp_meas_to_lp_trim F 𝕜 p μ hm (
-                m'
-                •⟨ (let coded₂ = Subtype.coded in
-                    DistribMulAction.to_distrib_smul ⦃mA = _⦄
-                      ⦃actMA = (Submodule.has_module ⦃cM = coded₂⦄ ⦃mM = add_monoid⦄
-                        ⦃module_M = inst_module₁⦄ lp_meas₁).to_distrib_mul_action⦄).to_smul ⟩
-                  x)
-              ≡ᵖ (let non_assoc = Semiring.to_non_assoc_semiring in
-                  ⟦ RingHom.id 𝕜 ⦃sα = non_assoc⦄ ⟧ m')
-                •⟨ (DistribMulAction.to_distrib_smul
-                    ⦃mA = (AddCommGroup.to_add_comm_monoid
-                      ⦃i = (NormedAddCommGroup.to_seminormed_add_comm_group
-                        ⦃gE = Lp.normed_add_comm_group ⦃m = m⦄⦄).to_add_comm_group⦄).to_add_monoid⦄
-                    ⦃actMA = (Lp.has_module ⦃m = m⦄).to_distrib_mul_action⦄).to_smul ⟩
-                  lp_meas_to_lp_trim F 𝕜 p μ hm x
+  mod _ ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {μ : Measure α} where
+    pub cond_exp-bot' :
+        ⦃hμ : NeZero μ⦄ (f : α → E) → cond_exp ⊥ₒ μ f ≡ λ _. (Measure.real μ Set.univ) ⁻¹ • ∫∂ μ f
+    unfolding EnnReal.to_nn_real EnnReal.to_real Measure.real NnReal.mk NnReal.to_real
+        WithTop.rec_top_coe WithTop.untop_d
+    cond_exp-bot' f =
+        by_em (IsFiniteMeasure μ)
+          (λ hf.
+            obtain
+              (StronglyMeasurable.bot_iff.0 (StronglyMeasurable.cond_exp {m = ⊥ₒ} {μ = μ} {f = f}))
+              λ c h.
+                h
+                ∙ fun_ext λ _. sym (
+                    ap (λ z. Measure.real μ Set.univ ⁻¹ • z)
+                      (sym (
+                          integral-cond_exp {μ = μ} {f = f} (bot-le {a = m₀})
+                            ⦃hμm = IsFiniteMeasure.to_sigma_finite ⦃m0 = _⦄ _
+                              ⦃fmμ = is_finite_measure_trim bot-le ⦃fmμ = hf⦄⦄⦄)
+                        ∙ ap (∫∂ μ) h
+                        ∙ integral-const c)
+                    ∙ sym (smul_assoc (Measure.real μ Set.univ ⁻¹) (Measure.real μ Set.univ) c)
+                    ∙ ap (λ a. a • c)
+                        (smul-eq-mul (Measure.real μ Set.univ ⁻¹) (Measure.real μ Set.univ)
+                          ∙ inv-mul_cancel₀ (
+                              simp EnnReal.to_real-eq-zero_iff (
+                                not-or.1 (NeZero.ne (⟦ μ ⟧ Set.univ),
+                                  measure-ne-top μ ⦃fmμ = hf⦄ Set.univ))))
+                    ∙ one-smul ℝ c))
+          λ hf.
+            rw
+              (cond_exp_of_not-SigmaFinite {E = E} (bot-le {a = m₀})
+                (simp SigmaFinite.trim-bot_iff hf))
+              (simp (simp not-IsFiniteMeasure_iff at hf, the (inv-zero {G₀ = ℝ}),
+                zero-smul ℝ {A = E} _))
+
+    pub cond_exp-bot-ae-eq :
+        (f : α → E) → cond_exp ⊥ₒ μ f =ᵐ⟨ μ ⟩ λ _. (Measure.real μ Set.univ) ⁻¹ • ∫∂ μ f
+    unfolding EventuallyEqᵖ
+    cond_exp-bot-ae-eq f =
+        or_elim (eq-zero-or-NeZero μ)
+          (λ h.
+            subst (λ ν. cond_exp ⊥ₒ ν f =ᵐ⟨ ν ⟩ λ _. Measure.real ν Set.univ ⁻¹ • ∫∂ ν f) (sym h)
+              (rw ae-zero Eventually.bot))
+          λ hμ. Eventually.of_forall λ x. in_eq (fun_ext⁻ (cond_exp-bot' ⦃hμ = hμ⦄ f) x)
+
+    pub cond_exp-bot : ⦃pmμ : IsProbabilityMeasure μ⦄ (f : α → E) → cond_exp ⊥ₒ μ f ≡ λ _. ∫∂ μ f
+    cond_exp-bot f = cond_exp-bot' f ∙ rw (prob_real-univ, inv-one {G = ℝ}, one-smul ℝ) refl
+
+    pub cond_exp-add :
+        {f g : α → E} (hf : Integrable f μ) (hg : Integrable g μ) (m : MeasurableSpace α)
+        → cond_exp m μ (f + g) =ᵐ⟨ μ ⟩ cond_exp m μ f + cond_exp m μ g
+    cond_exp-add {f} {g} hf hg m =
+        by_em (m ≤ m₀)
+          (λ hm.
+            by_em (SigmaFinite (Measure.trim μ hm))
+              (λ hμm. EventuallyEq.trans (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμm⦄ (f + g)) (
+                rw (cond_exp_l1-add hf hg) (
+                  EventuallyEq.trans
+                    (Lp.coe_fn-add (cond_exp_l1 hm μ ⦃sfμhm = hμm⦄ f)
+                      (cond_exp_l1 hm μ ⦃sfμhm = hμm⦄ g))
+                    (EventuallyEq.add
+                      (EventuallyEq.symm (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμm⦄ f))
+                      (EventuallyEq.symm (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμm⦄ g))))))
+              λ n.
+                rw (cond_exp_of_not-SigmaFinite {f = f + g} hm n,
+                    cond_exp_of_not-SigmaFinite {f = f} hm n,
+                    cond_exp_of_not-SigmaFinite {f = g} hm n, add-zero {M = α → E})
+                  (EventuallyEq.refl _ _))
+          λ n.
+            rw (cond_exp_of_not-le {μ = μ} {f = f + g} n, cond_exp_of_not-le {μ = μ} {f = f} n,
+                cond_exp_of_not-le {μ = μ} {f = g} n, add-zero {M = α → E})
+              (EventuallyEq.refl _ _)
+
+mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ where
+  pub cond_exp-finset_sum {ℓ₃} :
+      ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄ {μ : Measure α} {s : Finset ι}
+      {f : ι → α → E} (hf : (i : ι) → i ∈ s → Integrable (f i) μ) (m : MeasurableSpace α)
+      → cond_exp m μ (∑∈ s f) =ᵐ⟨ μ ⟩ ∑∈ s λ i. cond_exp m μ (f i)
+  cond_exp-finset_sum {ι} {μ} {s} {f} hf m =
+      let instance iι = classical_eq {α = ι} in
+      Finset.induction_on
+        {motive = λ s.
+          ((i : ι) → i ∈ s → Integrable (f i) μ)
+          → cond_exp m μ (∑∈ s f) =ᵐ⟨ μ ⟩ ∑∈ s λ i. cond_exp m μ (f i)}
+        s (λ _. rw (Finset.sum-empty, Finset.sum-empty, cond_exp-zero) (EventuallyEq.refl (ae μ) 𝟘))
+        (λ i s his heq hf.
+          rw (Finset.sum-insert his, Finset.sum-insert his)
+            (EventuallyEq.trans
+              (cond_exp-add (hf i (Finset.mem-insert_self i s))
+                (Integrable.finset_sum' s (Finset.forall_of_forall_insert hf)) m)
+              (EventuallyEq.add (EventuallyEq.refl (ae μ) (cond_exp m μ (f i)))
+                (heq (Finset.forall_of_forall_insert hf)))))
+        hf
+
+  pub cond_exp-smul {ℓ₃} :
+      {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃m₀ : MeasurableSpace α⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {μ : Measure α} (c : 𝕜) (f : α → E) (m : MeasurableSpace α)
+      → cond_exp m μ (c • f) =ᵐ⟨ μ ⟩ c • cond_exp m μ f
+  unfolding EventuallyEqᵖ
+  cond_exp-smul ⦃m₀⦄ {μ} c f m =
+      by_em (m ≤ m₀)
+        (λ hm.
+          by_em (SigmaFinite (Measure.trim μ hm))
+            (λ hμ. EventuallyEq.trans (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμ⦄ (c • f)) (
+              rw (cond_exp_l1-smul c f) (
+                EventuallyEq.trans (Lp.coe_fn-smul c (cond_exp_l1 hm μ ⦃sfμhm = hμ⦄ f)) (
+                  Eventually.mono (EventuallyEq.symm (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμ⦄ f))
+                    λ x hx. in_eq (ap (c •◌) (out_eq hx))))))
+            λ n.
+              rw (cond_exp_of_not-SigmaFinite hm n, cond_exp_of_not-SigmaFinite hm n)
+                (Eventually.mono (ae-eq_rfl {f = 𝟘 {α = α → E}}) λ x hx. in_eq (sym (smul-zero c))))
+        λ n.
+          rw (cond_exp_of_not-le n, cond_exp_of_not-le n)
+            (Eventually.mono (ae-eq_rfl {f = 𝟘 {α = α → E}}) λ x hx. in_eq (sym (smul-zero c)))
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  mod _ ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {μ : Measure α} where
+    pub cond_exp-neg :
+        (f : α → E) (m : MeasurableSpace α) → cond_exp m μ (- f) =ᵐ⟨ μ ⟩ - cond_exp m μ f
+    cond_exp-neg f m =
+        rw (← neg-one-smul ℝ f, ← neg-one-smul ℝ (cond_exp m μ f)) (cond_exp-smul {𝕜 = ℝ} (- 𝟙) f m)
+
+    pub cond_exp-sub :
+        {f g : α → E} (hf : Integrable f μ) (hg : Integrable g μ) (m : MeasurableSpace α)
+        → cond_exp m μ (f - g) =ᵐ⟨ μ ⟩ cond_exp m μ f - cond_exp m μ g
+    cond_exp-sub {f} {g} hf hg m =
+        rw (sub-eq-add-neg f g, sub-eq-add-neg (cond_exp m μ f) (cond_exp m μ g))
+          (EventuallyEq.trans (cond_exp-add hf (Integrable.neg hg) m)
+            (EventuallyEq.add EventuallyEq.rfl (cond_exp-neg g m)))
+
+  -- **Tower property of the conditional expectation**.
+  --
+  -- Taking the `m₂`-conditional expectation then the `m₁`-conditional expectation, where `m₁` is a
+  -- smaller σ-algebra, is the same as taking the `m₁`-conditional expectation directly.
+  pub cond_exp-cond_exp_of_le :
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
+      {m₁ m₂ : MeasurableSpace α} ⦃m₀ : MeasurableSpace α⦄ {f : α → E} {μ : Measure α}
+      (hm₁₂ : m₁ ≤ m₂) (hm₂ : m₂ ≤ m₀) ⦃sfμhm₂ : SigmaFinite (Measure.trim μ hm₂)⦄
+      → cond_exp m₁ μ (cond_exp m₂ μ f) =ᵐ⟨ μ ⟩ cond_exp m₁ μ f
+  unfolding ◌≤ᵖ◌
+  cond_exp-cond_exp_of_le {m₁} {f} {μ} hm₁₂ hm₂ =
+      let h = le_trans {a = m₁} hm₁₂ hm₂ in
+      by_em (SigmaFinite (Measure.trim μ h))
+        (λ hs.
+          by_em (Integrable f μ)
+            (λ hf.
+              ae-eq_of_forall_set_integral-eq_of_SigmaFinite' h ⦃sfμhm = hs⦄
+                (λ _ _ _. Integrable.integrable_on Integrable.cond_exp)
+                (λ _ _ _. Integrable.integrable_on Integrable.cond_exp)
+                (λ s hs' _.
+                  rw (set_integral-cond_exp h ⦃sfμhm = hs⦄ (Integrable.cond_exp {f = f}) hs',
+                      set_integral-cond_exp h ⦃sfμhm = hs⦄ hf hs')
+                    (set_integral-cond_exp hm₂ hf (hm₁₂ ⬝ s ⬝ hs')))
+                (StronglyMeasurable.aestrongly_measurable StronglyMeasurable.cond_exp)
+                (StronglyMeasurable.aestrongly_measurable StronglyMeasurable.cond_exp))
+            λ hf.
+              rw (cond_exp_of_not-Integrable hf, cond_exp_of_not-Integrable hf, cond_exp-zero)
+                (EventuallyEq.refl (ae μ) 𝟘))
+        λ hs.
+          rw (cond_exp_of_not-SigmaFinite h hs, cond_exp_of_not-SigmaFinite h hs)
+            (EventuallyEq.refl (ae μ) 𝟘)
+
+pub mod ContinuousLinearMap where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {m : MeasurableSpace α}
+      ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃cplF : CompleteSpace F⦄ ⦃nF : NormedSpace ℝ F⦄ {μ : Measure α} {f : α → E} where
+    -- Conditional expectation commutes with continuous linear maps.
+    pub comp-cond_exp_comm : (hf_int : Integrable f μ) (T : E →L⟨ ℝ ⟩ F)
+        → ⟦ T ⟧ ∘ cond_exp m μ f =ᵐ⟨ μ ⟩ cond_exp m μ (⟦ T ⟧ ∘ f)
     unfolding DFunLike.coe
-    lp_meas_to_lp_trim_lie-map_smul =
-        let instance im = m in enc (lp_meas_to_lp_trim-smul ⦃n𝕜F = n𝕜F⦄ ⦃m0 = _⦄ {p = p} {μ = μ} hm)
+    comp-cond_exp_comm hf_int T =
+        by_em (m ≤ m₀)
+          (λ hm.
+            by_em (SigmaFinite (Measure.trim μ hm))
+              (λ hμ.
+                ae-eq-cond_exp_of_forall_set_integral-eq hm ⦃sfμhm = hμ⦄ (Integrable-comp T hf_int)
+                  (λ s ms hs. Integrable.integrable_on (Integrable-comp T Integrable.cond_exp))
+                  (λ s ms hs.
+                    integral-comp_comm T (Integrable.restrict Integrable.cond_exp)
+                    ∙ ap (λ y. ⟦ T ⟧ y) (set_integral-cond_exp hm ⦃sfμhm = hμ⦄ hf_int ms)
+                    ∙ sym (integral-comp_comm T (Integrable.restrict hf_int)))
+                  (Continuous.comp-AeStronglyMeasurable (cont T)
+                    (StronglyMeasurable.aestrongly_measurable StronglyMeasurable.cond_exp)))
+              λ n. rw (cond_exp_of_not-SigmaFinite hm n, cond_exp_of_not-SigmaFinite hm n) z)
+          λ n. rw (cond_exp_of_not-le n, cond_exp_of_not-le n) z
+      where
+        z : ⟦ T ⟧ ∘ 𝟘 {α = α → E} =ᵐ⟨ μ ⟩ 𝟘
+        z = let e : ⟦ T ⟧ ∘ 𝟘 {α = α → E} ≡ 𝟘 = fun_ext λ x. map-zero {M = E} T in rw e ae-eq_rfl
 
-  pub lp_meas_to_lp_trim_lie-left_inv :
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0)
-      → LeftInverse (lp_trim_to_lp_meas F 𝕜 p μ hm) (lp_meas_to_lp_trim F 𝕜 p μ hm)
-  unfolding SetLike.coe lp_meas lp_meas_subgroup lp_meas_subgroup_to_lp_trim lp_meas_to_lp_trim
-      lp_trim_to_lp_meas lp_trim_to_lp_meas_subgroup
-  lp_meas_to_lp_trim_lie-left_inv {m0} μ hm =
-      lp_meas_subgroup_to_lp_trim_left_inv {F = F} ⦃m0 = m0⦄ {p = p} {μ = μ} hm
-
-  pub lp_meas_to_lp_trim_lie-right_inv :
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0)
-      → RightInverse (lp_trim_to_lp_meas F 𝕜 p μ hm) (lp_meas_to_lp_trim F 𝕜 p μ hm)
-  unfolding lp_meas_subgroup_to_lp_trim lp_meas_to_lp_trim lp_trim_to_lp_meas
-      lp_trim_to_lp_meas_subgroup
-  lp_meas_to_lp_trim_lie-right_inv {m0} μ hm =
-      lp_meas_subgroup_to_lp_trim_right_inv {F = F} ⦃m0 = m0⦄ {p = p} {μ = μ} hm
-
-  pub lp_meas_to_lp_trim_lie-norm_map :
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {m m0 : MeasurableSpace α} (μ : Measure⟬◌⟭ m0) ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0)
-      → let s₂ = NormedAddCommGroup.to_seminormed_add_comm_group in
-        let inst_add_group₁ = AeEqFun.add_group ⦃msα = m0⦄ {μ = μ} in
-        let lp₁ = Lp F p μ in
-        let instance s₆ = NormedSpace.to_is_bounded_smul ⦃gE = s₂⦄ ⦃n𝕜E = n𝕜F⦄ in
-        let inst_module₁ = Lp.has_module ⦃m = m0⦄ {μ = μ} in
-        let lp_meas₁ = lp_meas F 𝕜 m ⦃msα = m0⦄ p μ in
-        let s₇ = ↥◌ lp_meas₁ in
-        (x : s₇)
-        → let coded₂ = Subtype.coded in
-          let s₈ =
-            Submodule.seminormed_add_comm_group
-              ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group
-                ⦃gE = Lp.normed_add_comm_group ⦃m = m0⦄ {μ = μ}⦄⦄
-              ⦃mod𝕜E = inst_module₁⦄ lp_meas₁ in
-          (let trim₁ = Measure.trim μ hm in
-            let s₉ =
-              NormedAddCommGroup.to_seminormed_add_comm_group
-                ⦃gE = Lp.normed_add_comm_group ⦃m = m⦄ {μ = trim₁}⦄ in
-            ‖ (let ids₁ = RingHomInvPair.ids in
-              let s₁₀ = AddCommGroup.to_add_comm_monoid ⦃i = s₈.to_add_comm_group⦄ in
-              let s₁₁ = AddCommGroup.to_add_comm_monoid ⦃i = s₉.to_add_comm_group⦄ in
-              let module₁ =
-                Submodule.has_module ⦃cM = coded₂⦄
-                  ⦃mM = AddSubmonoidClass.to_add_comm_monoid
-                    ⦃mM = AeEqFun.add_comm_monoid ⦃msα = m0⦄ {μ = μ}⦄
-                    ⦃asAM = AddSubgroupClass-to_add_submonoid_class
-                      ⦃mG = inst_add_group₁.to_sub_neg_monoid⦄⦄
-                    lp₁⦄
-                  ⦃module_M = inst_module₁⦄ lp_meas₁ in
-              let inst_module₂ = Lp.has_module ⦃m = m⦄ {μ = trim₁} in
-              ⟦ LinearEquiv.mk ⦃mM = s₁₀⦄ ⦃mM₂ = s₁₁⦄ ⦃modRM = module₁⦄ ⦃modSM₂ = inst_module₂⦄
-                  ⦃rhipσ'σ = ids₁⦄
-                  (LinearMap.mk ⦃mM = s₁₀⦄ ⦃mM₂ = s₁₁⦄ ⦃modRM = module₁⦄ ⦃modSM₂ = inst_module₂⦄
-                    (AddHom.mk
-                      ⦃addM = (AddCommSemigroup.to_add_comm_magma
-                        ⦃i = AddCommMonoid.to_add_comm_semigroup ⦃i = s₁₀⦄⦄).to_add⦄
-                      ⦃addN = (AddCommSemigroup.to_add_comm_magma
-                        ⦃i = AddCommMonoid.to_add_comm_semigroup ⦃i = s₁₁⦄⦄).to_add⦄
-                      (lp_meas_to_lp_trim F 𝕜 p μ hm)
-                      (lp_meas_to_lp_trim_lie-map_add μ hm))
-                    (lp_meas_to_lp_trim_lie-map_smul μ hm))
-                  (lp_trim_to_lp_meas F 𝕜 p μ hm)
-                  (lp_meas_to_lp_trim_lie-left_inv μ hm)
-                  (lp_meas_to_lp_trim_lie-right_inv μ hm) ⟧⟨ EquivLike.to_fun_like ⟩
-                x) ‖⟬ s₉.to_norm ⟭)
-          ≐ ‖ x ‖⟬ s₈.to_norm ⟭
-  unfolding AddSubgroup.subtype DFunLike.coe LinearMap.to_add_monoid_hom SetLike.coe
-      Submodule.subtype lp_meas lp_meas_subgroup lp_meas_subgroup_to_lp_trim lp_meas_to_lp_trim
-      lp_trim_to_lp_meas lp_trim_to_lp_meas_subgroup
-  lp_meas_to_lp_trim_lie-norm_map {m} μ hm =
-      let instance im = m in
-      recode (lp_meas_subgroup_to_lp_trim-norm-map {F = F} ⦃m0 = _⦄ {p = p} {μ = μ} hm)
-
-  -- `lp_meas` and `Lp F p (Measure.trim μ hm)` are isometric, with a linear equivalence.
-  unfoldable pub lp_meas_to_lp_trim_lie :
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {m m0 : MeasurableSpace α} (μ : Measure⟬ m0 ⟭) ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0)
-      → let instance i0 = m0 in
-        ◌≃ₗᵢ⟨◌⟩◌
-          (↥ lp_meas F 𝕜 m p μ)
-          𝕜
-          (↥ Lp F p (Measure.trim μ hm))
-          ⦃gF = NormedAddCommGroup.to_seminormed_add_comm_group
-            ⦃gE = Lp.normed_add_comm_group ⦃m = m⦄⦄⦄
-          ⦃modRF = Lp.has_module ⦃m = m⦄⦄
-  unfolding SetLike.coe lp_meas lp_meas_subgroup lp_meas_subgroup_to_lp_trim lp_meas_to_lp_trim
-      lp_trim_to_lp_meas lp_trim_to_lp_meas_subgroup
-  lp_meas_to_lp_trim_lie ⦃n𝕜F⦄ {m} {m0} μ hm = record {
-    to_linear_equiv = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = lp_meas_to_lp_trim F 𝕜 p μ hm;
-          map_add'' =
-              unfold SetLike.coe lp_meas lp_meas_subgroup lp_meas_subgroup_to_lp_trim
-                lp_meas_to_lp_trim in
-              λ f g.
-                in_eq (lp_meas_subgroup_to_lp_trim-add {F = F} ⦃m0 = m0⦄ {p = p} {μ = μ} hm f g);
-        };
-        map_smul'' =
-            unfold DFunLike.coe in
-            let instance im = m in
-            enc (lp_meas_to_lp_trim-smul ⦃n𝕜F = n𝕜F⦄ ⦃m0 = _⦄ {p = p} {μ = μ} hm);
-      };
-      inv_fun = lp_trim_to_lp_meas F 𝕜 p μ hm;
-      left_inv' = lp_meas_subgroup_to_lp_trim_left_inv {F = F} ⦃m0 = m0⦄ {p = p} {μ = μ} hm;
-      right_inv' = lp_meas_subgroup_to_lp_trim_right_inv {F = F} ⦃m0 = m0⦄ {p = p} {μ = μ} hm;
-    };
-    norm_map'' = lp_meas_to_lp_trim_lie-norm_map μ hm;
-  }
-
-pub mod Subtype where
-  instance pub complete_space_lp_meas_subgroup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ ⦃hm : Fact (m ≤ᵖ m0)⦄
-      ⦃cplF : CompleteSpace F⦄ {p : ℝ≥0∞} {μ : Measure α} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄
-      → CompleteSpace (↥ (lp_meas_subgroup F m p μ))
-  complete_space_lp_meas_subgroup {F} ⦃hm⦄ {p} {μ} =
-      (IsometryEquiv.CompleteSpace-iff ⦃metβ = _⦄
-          (lp_meas_subgroup_to_lp_trim_iso F p μ (Fact.elim hm))).1
-        (Lp.complete_space ⦃m = _⦄)
-
-  instance pub complete_space_lp_meas {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {m : MeasurableSpace α}
-      ⦃m0 : MeasurableSpace α⦄ ⦃hm : Fact (m ≤ᵖ m0)⦄ ⦃cplF : CompleteSpace F⦄ {p : ℝ≥0∞}
-      {μ : Measure α} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄
-      → CompleteSpace (↥ lp_meas F 𝕜 m p μ)
-  complete_space_lp_meas {F} {𝕜} {p} {μ} =
-      (IsometryEquiv.CompleteSpace-iff (IsometryEquiv.symm
-            (lp_meas_subgroup_to_lp_meas_iso F 𝕜 p μ))).1
-        complete_space_lp_meas_subgroup
-
-pub from Subtype use
-    complete_space_lp_meas_subgroup as Subtype-complete_space_lp_meas_subgroup,
-    complete_space_lp_meas as Subtype-complete_space_lp_meas
-
-pub mod IsComplete where
-  pub ae_strongly_measurable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ ⦃cplF : CompleteSpace F⦄ {p : ℝ≥0∞}
-      {μ : Measure α} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0)
-      → IsComplete (set_of λ (f : ↥ Lp F p μ). AeStronglyMeasurableᵖ⟬ m ⟭ ⟦ f.0 ⟧ᵐ μ)
-  unfolding SetLike.coe lp_meas_subgroup ◌∈ᵖ◌
-  ae_strongly_measurable hm =
-      CompleteSpace.coe_iff_IsComplete.0 (Subtype.complete_space_lp_meas_subgroup ⦃hm = Fact.mk hm⦄)
-
-pub mod IsClosed where
-  pub ae_strongly_measurable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ ⦃cplF : CompleteSpace F⦄ {p : ℝ≥0∞}
-      {μ : Measure α} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0)
-      → IsClosed (set_of λ (f : ↥ Lp F p μ). AeStronglyMeasurableᵖ⟬ m ⟭ ⟦ f.0 ⟧ᵐ μ)
-  ae_strongly_measurable hm = IsComplete.is_closed (IsComplete.ae_strongly_measurable hm)
-
--- We do not get `AeFinStronglyMeasurable f (Measure.trim μ hm)`, since we don't have
--- `f =ᵐ⟨ Measure.trim μ hm ⟩ lp_meas_to_lp_trim F 𝕜 p μ hm f` but only the weaker
--- `f =ᵐ⟨ μ ⟩ lp_meas_to_lp_trim F 𝕜 p μ hm f`.
-pub lp_meas-ae-FinStronglyMeasurable' {ℓ₁ ℓ₂ ℓ₃} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {𝕜 : Type ℓ₃} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {m : MeasurableSpace α}
-    ⦃m0 : MeasurableSpace α⦄ {p : ℝ≥0∞} {μ : Measure α} (hm : m ≤ m0) (f : ↥ lp_meas F 𝕜 m p μ)
-    (hp_ne_zero : p ≢ 𝟘) (hp_ne_top : p ≢ ∞)
-    → ∃ λ (g : α → F). FinStronglyMeasurable g (Measure.trim μ hm) × ⟦ f.0.0 ⟧ᵐ =ᵐ⟨ μ ⟩ g
-unfolding SetLike.coe lp_meas lp_meas_subgroup
-lp_meas-ae-FinStronglyMeasurable' {F} {m} {p} {μ} hm f a b = ∣ (_,
-    (Lp.fin_strongly_measurable ⦃m0 = m⦄ (lp_meas_subgroup_to_lp_trim F p μ hm f) a b,
-    EventuallyEq.symm (lp_meas_subgroup_to_lp_trim-ae-eq hm f))) ∣₁
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-    {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ ⦃nF : NormedSpace ℝ F⦄ {p : ℝ≥0∞} where
-  -- When applying the inverse of `lp_meas_to_lp_trim_lie` (which takes a function in the Lp space
-  -- of the sub-sigma algebra and returns its version in the larger Lp space) to an indicator of the
-  -- sub-sigma-algebra, we obtain an indicator in the Lp space of the larger sigma-algebra.
-  pub lp_meas_to_lp_trim_lie_symm_indicator :
-      ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ {hm : m ≤ m0} {s : Set α} {μ : Measure⟬ m0 ⟭} (hs : MeasurableSet⟬ m ⟭ s)
-      (hμs : ⟦ Measure.trim μ hm ⟧ s ≢ ∞) (c : F)
-      → (⟦ LinearIsometryEquiv.symm ⦃gE₂ = _⦄ ⦃modR₂E₂ = _⦄ (lp_meas_to_lp_trim_lie F ℝ p μ hm) ⟧
-          (indicator_const_lp ⦃m = m⦄ p hs hμs c)).0
-        ≡ indicator_const_lp p
-            (unfold ◌≤ᵖ◌ in hm ⬝ s ⬝ hs)
-            (ne_of_lt (lt_of_le_of_lt (le-trim hm) (Ne.lt-top hμs)))
-            c
-  unfolding DFunLike.coe LinearIsometryEquiv.symm lp_meas_to_lp_trim_lie
-  lp_meas_to_lp_trim_lie_symm_indicator {hm} hs hμs c = Lp.ext (
-      EventuallyEq.trans
-        (lp_trim_to_lp_meas-ae-eq {𝕜 = ℝ} hm (indicator_const_lp ⦃m = m⦄ p hs hμs c))
-        (EventuallyEq.trans (ae-eq_of_ae-eq-trim (indicator_const_lp-coe_fn ⦃m = m⦄))
-          (EventuallyEq.symm indicator_const_lp-coe_fn)))
-
-  pub lp_meas_to_lp_trim_lie_symm_to_lp :
-      {μ : Measure⟬ m0 ⟭} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0) (f : α → F)
-      (hf : MemLp f p (Measure.trim μ hm))
-      → (⟦ LinearIsometryEquiv.symm ⦃gE₂ = _⦄ ⦃modR₂E₂ = _⦄ (lp_meas_to_lp_trim_lie F ℝ p μ hm) ⟧
-          (MemLp.to_lp ⦃m = m⦄ f hf)).0
-        ≡ MemLp.to_lp f (MemLp.of_MemLp-trim hm hf)
-  unfolding DFunLike.coe LinearIsometryEquiv.symm lp_meas_to_lp_trim_lie
-  lp_meas_to_lp_trim_lie_symm_to_lp hm f hf = Lp.ext (
-      EventuallyEq.trans (lp_trim_to_lp_meas-ae-eq {𝕜 = ℝ} hm (MemLp.to_lp ⦃m = m⦄ f hf)) (
-        EventuallyEq.trans (ae-eq_of_ae-eq-trim (MemLp.coe_fn-to_lp ⦃m = m⦄ hf))
-          (EventuallyEq.symm (MemLp.coe_fn-to_lp (MemLp.of_MemLp-trim hm hf)))))
-
-pub mod Lp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ ⦃nF : NormedSpace ℝ F⦄ {p : ℝ≥0∞}
-      {μ : Measure⟬ m0 ⟭} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0) (hp_ne_top : p ≢ ∞)
-      (P : ↥ (Lp F p μ) → Ω) where
-    -- Auxiliary lemma for `Lp.induction_StronglyMeasurable`.
-    pub induction_StronglyMeasurable_aux :
-        (h_ind : (c : F) (s : Set α) (hs : MeasurableSet⟬ m ⟭ s) (hμs : ⟦ μ ⟧ s < ∞)
-          → El (P (simple_func-indicator_const p (unfold ◌≤ᵖ◌ in hm ⬝ s ⬝ hs) (ne_of_lt hμs) c).0))
-        (h_add : (f g : α → F) (hf : MemLp f p μ) (hg : MemLp g p μ)
-          → AeStronglyMeasurable⟬ m ⟭ f μ
-          → AeStronglyMeasurable⟬ m ⟭ g μ
-          → Disjoint (Function.support f) (Function.support g)
-          → El (P (MemLp.to_lp f hf))
-          → El (P (MemLp.to_lp g hg))
-          → El (P (MemLp.to_lp f hf + MemLp.to_lp g hg)))
-        (h_closed : IsClosed (set_of λ (f : ↥ lp_meas F ℝ m p μ). P f.0)) (f : ↥ Lp F p μ)
-        → AeStronglyMeasurable⟬ m ⟭ ⟦ f.0 ⟧ᵐ μ
-        → El (P f)
-    unfolding Set.Unwrapᵖ Set.wrap SetLike.coe lp_meas ◌∈ᵖ◌ ◌≤ᵖ◌
-    induction_StronglyMeasurable_aux h_ind h_add h_closed f h =
-        let e = lp_meas_to_lp_trim_lie F ℝ p μ hm in
-        let e_symm = LinearIsometryEquiv.symm ⦃gE = _⦄ ⦃gE₂ = _⦄ ⦃modRE = _⦄ ⦃modR₂E₂ = _⦄ e in
-        let h_eq = lp_meas_to_lp_trim_lie_symm_to_lp hm in
-        subst (λ x. El (P x.0))
-          (LinearIsometryEquiv.symm_apply_apply ⦃gE = _⦄ ⦃gE₂ = _⦄ ⦃modRE = _⦄ ⦃modR₂E₂ = _⦄ e
-            (f, unfold Set in h))
-          (induction ⦃msα = m⦄ hp_ne_top (λ g. P (⟦ e_symm ⟧ g).0)
-            (λ b t ht hμt.
-              let hμt' = lt_of_le_of_lt (le-trim hm) hμt in
-              subst⁻¹ (λ x. El (P x))
-                (ap (λ y. (⟦ e_symm ⟧ y).0)
-                    (simple_func-coe-indicator_const ⦃msα = m⦄ ht (ne_of_lt hμt) b)
-                  ∙ lp_meas_to_lp_trim_lie_symm_indicator ht (ne_of_lt hμt) b
-                  ∙ sym (simple_func-coe-indicator_const (hm ⬝ t ⬝ ht) (ne_of_lt hμt') b))
-                (h_ind b t ht hμt'))
-            (λ f g hf hg h_disj hfP hgP.
-              subst⁻¹ (λ x. El (P x))
-                (ap (λ y. y.0)
-                    (LinearIsometryEquiv.map-add ⦃gE = _⦄ ⦃gE₂ = _⦄ ⦃modRE = _⦄ ⦃modR₂E₂ = _⦄ e_symm
-                      (MemLp.to_lp ⦃m = m⦄ f hf) (MemLp.to_lp ⦃m = m⦄ g hg))
-                  ∙ ap₂ (◌+◌ ⦃i = AddSubgroup.add (Lp F p μ)⦄) (h_eq f hf) (h_eq g hg))
-                (h_add f g (MemLp.of_MemLp-trim hm hf) (MemLp.of_MemLp-trim hm hg)
-                  (AeStronglyMeasurable.of_trim hm (MemLp.aestrongly_measurable ⦃m0 = m⦄ hf))
-                  (AeStronglyMeasurable.of_trim hm (MemLp.aestrongly_measurable ⦃m0 = m⦄ hg)) h_disj
-                  (subst (λ x. El (P x)) (h_eq f hf) hfP) (subst (λ x. El (P x)) (h_eq g hg) hgP)))
-            (IsClosed.preimage ⦃tX = _⦄ ⦃tY = _⦄
-              (LinearIsometryEquiv.continuous ⦃gE = _⦄ ⦃gE₂ = _⦄ ⦃modRE = _⦄ ⦃modR₂E₂ = _⦄ e_symm)
-              h_closed)
-            (⟦ e ⟧ (f, unfold Set in h)))
-
-    -- To prove something for an `Lp` function a.e. strongly measurable with respect to a
-    -- sub-σ-algebra `m` in a normed space, it suffices to show that
-    -- * the property holds for (multiples of) characteristic functions which are measurable w.r.t.
-    --   `m`;
-    -- * is closed under addition;
-    -- * the set of functions in `Lp` strongly measurable w.r.t. `m` for which the property holds is
-    --   closed.
-    pub induction_StronglyMeasurable :
-        (h_ind : (c : F) (s : Set α) (hs : MeasurableSet⟬ m ⟭ s) (hμs : ⟦ μ ⟧ s < ∞)
-          → El (P (simple_func-indicator_const p (unfold ◌≤ᵖ◌ in hm ⬝ s ⬝ hs) (ne_of_lt hμs) c).0))
-        (h_add : (f g : α → F) (hf : MemLp f p μ) (hg : MemLp g p μ)
-          → StronglyMeasurable⟬ m ⟭ f
-          → StronglyMeasurable⟬ m ⟭ g
-          → Disjoint (Function.support f) (Function.support g)
-          → El (P (MemLp.to_lp f hf))
-          → El (P (MemLp.to_lp g hg))
-          → El (P (MemLp.to_lp f hf + MemLp.to_lp g hg)))
-        (h_closed : IsClosed (set_of λ (f : ↥ lp_meas F ℝ m p μ). P f.0)) (f : ↥ Lp F p μ)
-        → AeStronglyMeasurable⟬ m ⟭ ⟦ f.0 ⟧ᵐ μ
-        → El (P f)
-    induction_StronglyMeasurable h_ind h_add h_closed f h =
-        induction_StronglyMeasurable_aux h_ind
-          (λ f g hf hg hfm hgm hd hPf hPg.
-            let a = AeStronglyMeasurable.mk f hfm in
-            let b = AeStronglyMeasurable.mk g hgm in
-            let s = Function.support a in
-            let t = Function.support b in
-            let ma = AeStronglyMeasurable.StronglyMeasurable-mk hfm in
-            let mb = AeStronglyMeasurable.StronglyMeasurable-mk hgm in
-            let hs = StronglyMeasurable.MeasurableSet-support ⦃m = m⦄ ma in
-            let ht = StronglyMeasurable.MeasurableSet-support ⦃m = m⦄ mb in
-            let ea = AeStronglyMeasurable.ae-eq-mk hfm in
-            let eb = AeStronglyMeasurable.ae-eq-mk hgm in
-            let e = rw (Set.Disjoint.iff_inter-eq-empty.0 hd) at (
-              Filter.EventuallyEqSet.inter (EventuallyEq.support (EventuallyEq.symm ea))
-                (EventuallyEq.support (EventuallyEq.symm eb))) in
-            let u = EventuallyEq.trans ea (
-              rw Set.indicator-support at (
-                EventuallyEq.symm (
-                  indicator-ae-eq_of_ae-eq-Set {f = a} (
-                    rw (Set.inter_comm s t, Set.sdiff-inter_self_eq-sdiff, Set.sdiff-empty) at
-                      (Filter.EventuallyEqSet.diff (Filter.EventuallyEqSet.rfl {s = s}) e))))) in
-            let v = EventuallyEq.trans eb (
-              rw Set.indicator-support at (
-                EventuallyEq.symm (
-                  indicator-ae-eq_of_ae-eq-Set {f = b} (
-                    rw (Set.sdiff-inter_self_eq-sdiff, Set.sdiff-empty) at
-                      (Filter.EventuallyEqSet.diff (Filter.EventuallyEqSet.rfl {s = t}) e))))) in
-            let hu = MemLp.ae-eq u hf in
-            let hv = MemLp.ae-eq v hg in
-            let cu = MemLp.to_lp_congr hf hu u in
-            let cv = MemLp.to_lp_congr hg hv v in
-            rw (cu, cv)
-              (h_add _ _ hu hv
-                (StronglyMeasurable.indicator ⦃msα = m⦄ ma (MeasurableSet.diff ⦃m = m⦄ hs ht))
-                (StronglyMeasurable.indicator ⦃msα = m⦄ mb (MeasurableSet.diff ⦃m = m⦄ ht hs))
-                (Disjoint.mono Set.support-indicator-subset Set.support-indicator-subset
-                  (Disjoint.sdiff-sdiff {x = s} {y = t}))
-                (rw cu at hPf) (rw cv at hPg)))
-          h_closed f h
+    -- Conditional expectation commutes with affine functions. Note that `IsFiniteMeasure μ` is a
+    -- necessary assumption because we want constant functions to be integrable.
+    pub comp-cond_exp-add-const_comm :
+        ⦃fmμ : IsFiniteMeasure μ⦄ (hm : m ≤ m₀) (hf_int : Integrable f μ) (T : E →L⟨ ℝ ⟩ F) (a : F)
+        → (λ x. ⟦ T ⟧ (cond_exp m μ f x) + a) =ᵐ⟨ μ ⟩ cond_exp m μ λ y. ⟦ T ⟧ (f y) + a
+    unfolding EventuallyEqᵖ
+    comp-cond_exp-add-const_comm hm hf_int T a =
+        let hp : (λ x. ⟦ T ⟧ (cond_exp m μ f x) + a)
+            =ᵐ⟨ μ ⟩ cond_exp m μ (⟦ T ⟧ ∘ f) + cond_exp m μ (λ _. a) =
+          rw (cond_exp-const hm a) (
+            Eventually.mono (comp-cond_exp_comm hf_int T)
+              λ x hx. in_eq (ap (λ y. y + a) (out_eq hx))) in
+        EventuallyEq.trans hp
+          (EventuallyEq.symm (cond_exp-add (Integrable-comp T hf_int) (Integrable.const a) m))
 
 pub mod MemLp where
-  -- To prove something for an arbitrary `MemLp` function a.e. strongly measurable with respect
-  -- to a sub-σ-algebra `m` in a normed space, it suffices to show that
-  -- * the property holds for (multiples of) characteristic functions which are measurable w.r.t.
-  --   `m`;
-  -- * is closed under addition;
-  -- * the set of functions in the Lᵖ space strongly measurable w.r.t. `m` for which the property
-  --   holds is closed.
-  -- * the property is closed under the almost-everywhere equal relation.
-  pub induction_StronglyMeasurable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      {m : MeasurableSpace α} ⦃m0 : MeasurableSpace α⦄ ⦃nF : NormedSpace ℝ F⦄ {p : ℝ≥0∞}
-      {μ : Measure α} ⦃hp : Fact (𝟙 ≤ᵖ p)⦄ (hm : m ≤ m0) (hp_ne_top : p ≢ ∞) (P : (α → F) → Ω)
-      (h_ind : (c : F) (s : Set α)
-        → MeasurableSet⟬ m ⟭ s
-        → ⟦ μ ⟧ s < ∞
-        → El (P (Set.indicator s λ _. c)))
-      (h_add : (f g : α → F)
-        → Disjoint (Function.support f) (Function.support g)
-        → MemLp f p μ
-        → MemLp g p μ
-        → StronglyMeasurable⟬ m ⟭ f
-        → StronglyMeasurable⟬ m ⟭ g
-        → El (P f)
-        → El (P g)
-        → El (P (f + g)))
-      (h_closed : IsClosed (set_of λ (f : ↥ lp_meas F ℝ m p μ). P ⟦ f.0.0 ⟧ᵐ))
-      (h_ae : (f g : α → F) → f =ᵐ⟨ μ ⟩ g → MemLp f p μ → El (P f) → El (P g)) {f : α → F}
-      → MemLp f p μ
-      → AeStronglyMeasurable⟬ m ⟭ f μ
-      → El (P f)
-  unfolding ◌≤ᵖ◌
-  induction_StronglyMeasurable {α} {F} {p} {μ} hm hp_ne_top P h_ind h_add h_closed h_ae {f} h₁ h₂ =
-      k f h₁ (
-        Lp.induction_StronglyMeasurable hm hp_ne_top (λ f. P ⟦ f.0 ⟧ᵐ)
-          (λ c s hs hμs. rw (Lp.simple_func-coe-indicator_const (hm ⬝ s ⬝ hs) (ne_of_lt hμs) c) (
-            h_ae _ _ (EventuallyEq.symm indicator_const_lp-coe_fn)
-              (indicator-const p (MeasurableSet.null_measurable_set (hm ⬝ s ⬝ hs)) c
-                (or_inr (ne_of_lt hμs)))
-              (h_ind c s hs hμs)))
-          (λ f g hf hg hfm hgm hd hfP hgP.
-            h_ae (f + g) _
-              (EventuallyEq.trans
-                (EventuallyEq.add (EventuallyEq.symm (coe_fn-to_lp hf))
-                  (EventuallyEq.symm (coe_fn-to_lp hg)))
-                (EventuallyEq.symm (Lp.coe_fn-add (to_lp f hf) (to_lp g hg))))
-              (add hf hg) (h_add f g hd hf hg hfm hgm (k f hf hfP) (k g hg hgP)))
-          h_closed (to_lp f h₁)
-          (AeStronglyMeasurable.congr h₂ (EventuallyEq.symm (coe_fn-to_lp h₁))))
-    where
-      k : (g : α → F) (h : MemLp g p μ) → El (P ⟦ (to_lp g h).0 ⟧ᵐ) → El (P g)
-      k g h = h_ae ⟦ (to_lp g h).0 ⟧ᵐ g (coe_fn-to_lp h) (Lp.mem_lp (to_lp g h))
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {𝕜 : Type ℓ₃}
+      ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ {m : MeasurableSpace α} ⦃m₀ : MeasurableSpace α⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄
+      ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {μ : Measure α} {f : α → E} (hm : m ≤ m₀) where
+    pub cond_exp_l2-ae-eq-cond_exp' :
+        (hf1 : Integrable f μ) (hf2 : MemLp f (# 2) μ) ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄
+        → ⟦ (⟦ cond_exp_l2 E 𝕜 {μ = μ} hm ⟧ (to_lp f hf2)).0.0 ⟧ᵐ =ᵐ⟨ μ ⟩ cond_exp m μ f
+    unfolding EventuallyEqᵖ ◌≤ᵖ◌
+    cond_exp_l2-ae-eq-cond_exp' hf1 hf2 =
+        ae-eq-cond_exp_of_forall_set_integral-eq hm hf1
+          (λ _ _ htop. IntegrableOn.cond_exp_l2_of_measure-ne-top hm (ne_of_lt htop) (to_lp f hf2))
+          (λ s hs htop. rw (integral-cond_exp_l2-eq hm _ hs (ne_of_lt htop)) (
+            set_integral_congr_ae (hm ⬝ s ⬝ hs)
+              (Eventually.mono (coe_fn-to_lp hf2) λ _ hω. in_all λ _. hω)))
+          (AeStronglyMeasurable.cond_exp_l2 hm (to_lp f hf2))
+
+    pub cond_exp_l2-ae-eq-cond_exp : (hf : MemLp f (# 2) μ) ⦃fmμ : IsFiniteMeasure μ⦄
+        → ⟦ (⟦ cond_exp_l2 E 𝕜 {μ = μ} hm ⟧ (to_lp f hf)).0.0 ⟧ᵐ =ᵐ⟨ μ ⟩ cond_exp m μ f
+    cond_exp_l2-ae-eq-cond_exp hf =
+        cond_exp_l2-ae-eq-cond_exp' (one_iff_Integrable.0 (mono_exponent hf one-le-two)) hf
+
+pub cond_exp-of_nat {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {m : MeasurableSpace α} ⦃m₀ : MeasurableSpace α⦄ {R : Type κ}
+    ⦃cR : Coded R⦄ ⦃rR : NormedRing R⦄ ⦃nR : NormedSpace ℝ R⦄ ⦃cplR : CompleteSpace R⦄
+    {μ : Measure α} (n : ℕ) ⦃altn : AtLeastTwo n⦄ (f : α → R)
+    → let instance i = Pi.has_of_nat {α = α} {π = λ _. R} n ⦃onπn = λ _. of_nat_at_least_two⦄ in
+      cond_exp m μ (#' n * f) =ᵐ⟨ μ ⟩ #' n * cond_exp m μ f
+cond_exp-of_nat {α} {m} {R} {μ} n f =
+    let e = Nat.cast-smul-eq-nsmul ℝ n f in
+    let e' = Nat.cast-smul-eq-nsmul ℝ n (cond_exp m μ f) in
+    simp (e, nsmul-eq-mul {α = α → R} _, e') at (cond_exp-smul {μ = μ} (ℕ↑ {R = ℝ} n) f m)
+
+pub mod Tendsto where
+  -- **Lebesgue dominated convergence theorem**: sufficient conditions under which almost
+  -- everywhere convergence of a sequence of functions implies the convergence of their image by
+  -- `cond_exp_l1`.
+  pub cond_exp_l1_of_dominated_convergence {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {m : MeasurableSpace α}
+      ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {μ : Measure α}
+      (hm : m ≤ m₀) ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ {fs : ℕ → α → E} {f : α → E}
+      (bound_fs : α → ℝ) (hfs_meas : (n : ℕ) → AeStronglyMeasurable (fs n) μ)
+      (h_int_bound_fs : Integrable bound_fs μ)
+      (hfs_bound : (n : ℕ) → ∀ᵐ μ λ (x : α). ‖ fs n x ‖ ≤ᵖ bound_fs x)
+      (hfs : ∀ᵐ μ λ (x : α). Tendstoᵖ (λ (n : ℕ). fs n x) at_top (𝓝 (f x)))
+      → Tendsto (λ (n : ℕ). cond_exp_l1 hm μ (fs n)) at_top (𝓝 (cond_exp_l1 hm μ f))
+  unfolding cond_exp_l1
+  cond_exp_l1_of_dominated_convergence {E} {μ} hm bound_fs hfs_meas h_int_bound_fs hfs_bound hfs =
+      set_to_fun_of_dominated_convergence (DominatedFinMeasAdditive.cond_exp_ind E hm μ) bound_fs
+        hfs_meas h_int_bound_fs hfs_bound hfs
+
+pub cond_exp-tsum {ℓ₁ ℓ₂ ℓ₃} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {m : MeasurableSpace α}
+    ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+    ⦃cplE : CompleteSpace E⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α}
+    {f : ι → α → E} (hf : (i : ι) → AeStronglyMeasurable (f i) μ)
+    (hf' : ∑' (λ (i : ι). ∫⁻∂ μ λ a. ‖ f i a ‖ₑ) ≢ ∞)
+    → cond_exp m μ (λ a. ∑' λ (i : ι). f i a) =ᵐ⟨ μ ⟩ λ a. ∑' λ (i : ι). cond_exp m μ (f i) a
+unfolding EventuallyEqᵖ cond_exp_l1
+cond_exp-tsum {α} {E} {m} ⦃m₀⦄ {μ} {f} hf hf' =
+    by_em (m ≤ m₀)
+      (λ hm.
+        by_em (SigmaFinite (Measure.trim μ hm)) (λ hμm. main hm ⦃hμm = hμm⦄)
+          λ n. zc λ g. cond_exp_of_not-SigmaFinite hm n)
+      λ n. zc λ g. cond_exp_of_not-le n
+  where
+    zc :
+        ((g : α → E) → cond_exp m μ g ≡ 𝟘)
+        → cond_exp m μ (λ a. ∑' λ i. f i a) =ᵐ⟨ μ ⟩ λ a. ∑' λ i. cond_exp m μ (f i) a
+    zc h =
+        let e : cond_exp m μ (λ a. ∑' λ i. f i a) ≡ (λ a. ∑' λ i. cond_exp m μ (f i) a) =
+          fun_ext λ a.
+            fun_ext⁻ (h λ a. ∑' λ i. f i a) a
+            ∙ sym (ap (λ g. ∑' g) (fun_ext λ i. fun_ext⁻ (h (f i)) a) ∙ tsum-zero) in
+        rw e ae-eq_rfl
+
+    main : (hm : m ≤ m₀) ⦃hμm : SigmaFinite (Measure.trim μ hm)⦄
+        → cond_exp m μ (λ a. ∑' λ i. f i a) =ᵐ⟨ μ ⟩ λ a. ∑' λ i. cond_exp m μ (f i) a
+    main hm =
+        let s : cond_exp_l1 hm μ (λ a. ∑' λ i. f i a) ≡ ∑' (λ i. cond_exp_l1 hm μ (f i)) =
+          set_to_fun-tsum (DominatedFinMeasAdditive.cond_exp_ind E hm μ) hf hf' in
+        let B : ∑' (λ i. ‖ cond_exp_l1 hm μ (f i) ‖ₑ) ≢ ⊤ = ne_of_lt (
+          lt_of_le_of_lt
+            (Summable.tsum-le-tsum
+              (λ i.
+                le_of_le_of_eq
+                  (enorm-set_to_fun-le (DominatedFinMeasAdditive.cond_exp_ind E hm μ) zero-le-one)
+                  (one-mul _))
+              EnnReal.summable EnnReal.summable)
+            (Ne.lt-top hf')) in
+        let A = ae-all_iff.1 λ i. cond_exp-ae-eq-cond_exp_l1 hm (f i) in
+        EventuallyEq.trans (cond_exp-ae-eq-cond_exp_l1 hm λ a. ∑' λ i. f i a) (
+          EventuallyEq.trans
+            (subst (λ g. ⟦ g.0 ⟧ᵐ =ᵐ⟨ μ ⟩ λ x. ∑' λ n. ⟦ (cond_exp_l1 hm μ (f n)).0 ⟧ᵐ x) (sym s)
+              (Lp.coe_fn-tsum B))
+            (Eventually.mono A λ a ha. in_eq (ap (λ g. ∑' g) (fun_ext λ i. sym (out_eq (ha ⬝ i))))))
+
+pub mod Tendsto where
+  -- If two sequences of functions have a.e. equal conditional expectations at each step, converge
+  -- and verify dominated convergence hypotheses, then the conditional expectations of their limits
+  -- are a.e. equal.
+  pub cond_exp_unique {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {m : MeasurableSpace α}
+      ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {μ : Measure α} (fs gs : ℕ → α → E) (f g : α → E)
+      (hfs_int : (n : ℕ) → Integrable (fs n) μ) (hgs_int : (n : ℕ) → Integrable (gs n) μ)
+      (hfs : ∀ᵐ μ λ (x : α). Tendstoᵖ (λ (n : ℕ). fs n x) at_top (𝓝 (f x)))
+      (hgs : ∀ᵐ μ λ (x : α). Tendstoᵖ (λ (n : ℕ). gs n x) at_top (𝓝 (g x))) (bound_fs : α → ℝ)
+      (h_int_bound_fs : Integrable bound_fs μ) (bound_gs : α → ℝ)
+      (h_int_bound_gs : Integrable bound_gs μ)
+      (hfs_bound : (n : ℕ) → ∀ᵐ μ λ (x : α). ‖ fs n x ‖ ≤ᵖ bound_fs x)
+      (hgs_bound : (n : ℕ) → ∀ᵐ μ λ (x : α). ‖ gs n x ‖ ≤ᵖ bound_gs x)
+      (hfg : (n : ℕ) → cond_exp m μ (fs n) =ᵐ⟨ μ ⟩ cond_exp m μ (gs n))
+      → cond_exp m μ f =ᵐ⟨ μ ⟩ cond_exp m μ g
+  unfolding EventuallyEqᵖ
+  cond_exp_unique {α} {E} {m} ⦃m₀⦄ {μ} fs gs f g hfs_int hgs_int hfs hgs bound_fs h_int_bound_fs
+        bound_gs h_int_bound_gs hfs_bound hgs_bound hfg =
+      by_em (m ≤ m₀)
+        (λ hm.
+          by_em (SigmaFinite (Measure.trim μ hm))
+            (λ hs.
+              let c = λ (k : α → E). cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hs⦄ k in
+              let e : cond_exp_l1 hm μ ⦃sfμhm = hs⦄ g ≡ cond_exp_l1 hm μ ⦃sfμhm = hs⦄ f =
+                nhds_unique_of_EventuallyEq
+                  (cond_exp_l1_of_dominated_convergence hm ⦃sfμhm = hs⦄ bound_gs
+                    (λ n. (Integrable.unfold (hgs_int n)).0) h_int_bound_gs hgs_bound hgs)
+                  (cond_exp_l1_of_dominated_convergence hm ⦃sfμhm = hs⦄ bound_fs
+                    (λ n. (Integrable.unfold (hfs_int n)).0) h_int_bound_fs hfs_bound hfs)
+                  (Eventually.of_forall λ n. in_eq (Lp.ext (
+                      EventuallyEq.trans (EventuallyEq.symm (c (gs n)))
+                        (EventuallyEq.trans (EventuallyEq.symm (hfg n)) (c (fs n)))))) in
+              EventuallyEq.trans (c f)
+                (EventuallyEq.symm (EventuallyEq.trans (c g) (Lp.ext_iff.0 e))))
+            λ n.
+              rw (cond_exp_of_not-SigmaFinite hm n, cond_exp_of_not-SigmaFinite hm n)
+                (EventuallyEq.refl (ae μ) 𝟘))
+        λ n. rw (cond_exp_of_not-le n, cond_exp_of_not-le n) (EventuallyEq.refl (ae μ) 𝟘)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {E : Type κ} ⦃cE : Coded E⦄ {m : MeasurableSpace α}
+    ⦃m₀ : MeasurableSpace α⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+    ⦃cplE : CompleteSpace E⦄ ⦃oE : PartialOrder E⦄ ⦃citE : ClosedIciTopology E⦄
+    ⦃oamE : IsOrderedAddMonoid E⦄ ⦃omE : IsOrderedModule ℝ E⦄ where
+  pub cond_exp_mono :
+      {μ : Measure α} {f g : α → E} (hf : Integrable f μ) (hg : Integrable g μ) (hfg : f ≤ᵐ⟨ μ ⟩ g)
+      → cond_exp m μ f ≤ᵐ⟨ μ ⟩ cond_exp m μ g
+  cond_exp_mono {μ} {f} {g} hf hg hfg =
+      by_em (m ≤ m₀)
+        (λ hm.
+          by_em (SigmaFinite (Measure.trim μ hm))
+            (λ hμm. EventuallyEq.trans_le (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμm⦄ f) (
+              EventuallyLe.trans_eq (cond_exp_l1_mono ⦃sfμhm = hμm⦄ hf hg hfg)
+                (EventuallyEq.symm (cond_exp-ae-eq-cond_exp_l1 hm ⦃hμm = hμm⦄ g))))
+            λ hμm.
+              rw (cond_exp_of_not-SigmaFinite hm hμm, cond_exp_of_not-SigmaFinite hm hμm)
+                (EventuallyLe.refl (ae μ) 𝟘))
+        λ hm. rw (cond_exp_of_not-le hm, cond_exp_of_not-le hm) (EventuallyLe.refl (ae μ) 𝟘)
+
+  pub cond_exp_nonneg : {μ : Measure α} {f : α → E} (hf : 𝟘 ≤ᵐ⟨ μ ⟩ f) → 𝟘 ≤ᵐ⟨ μ ⟩ cond_exp m μ f
+  cond_exp_nonneg {μ} {f} hf =
+      by_em (Integrable f μ)
+        (λ h. rw (← cond_exp-zero {m = m} {μ = μ}) (cond_exp_mono (Integrable.zero α E μ) h hf))
+        λ n. rw (cond_exp_of_not-Integrable n) (EventuallyLe.refl (ae μ) 𝟘)
+
+  pub cond_exp_nonpos : {μ : Measure α} {f : α → E} (hf : f ≤ᵐ⟨ μ ⟩ 𝟘) → cond_exp m μ f ≤ᵐ⟨ μ ⟩ 𝟘
+  cond_exp_nonpos {μ} {f} hf =
+      by_em (Integrable f μ)
+        (λ h. rw (← cond_exp-zero {m = m} {μ = μ}) (cond_exp_mono h (Integrable.zero α E μ) hf))
+        λ n. rw (cond_exp_of_not-Integrable n) (EventuallyLe.refl (ae μ) 𝟘)
+
+-- ── rulesets
+pub ruleset fun_prop = (Integrable.cond_exp, StronglyMeasurable.cond_exp)
+
+pub ruleset simps =
+    (cond_exp-const, cond_exp-of_nat, cond_exp-zero, cond_exp-bot, cond_exp-fun-zero)
+
+pub ruleset gcongr = (cond_exp_congr_ae)

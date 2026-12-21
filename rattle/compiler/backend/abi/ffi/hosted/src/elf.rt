@@ -1,340 +1,458 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reading and writing the records of a 64-bit, little-endian ELF file.
+//! Calls from foreign code, which may come on any thread and on any stack.
+//!
+//! Rattle code needs its thread locals in `r14` and its stack's limit in `r15`, and C uses both
+//! registers for other things. So each thread has a *record* of them, under a pthread key. A thread
+//! that foreign code started gets one at its first call.
+//!
+//! A call stays on the stack that it came on if the record names that stack. Otherwise we don't know
+//! where the stack ends, so the call borrows another.
 
-ghost { from Rattle.hosted.specs.TheConstants use elf-HEADER_BYTES as HEADER_BYTES };
+ghost { from Rattle.assembler.specs.Labels use IsMade, SettlesWithin };
 
-pub const MAGIC: [u8; 7] = [0x7f, b'E', b'L', b'F', 2, 1, 1];
+use crate::routines::{
+    FRAME_BYTES, GUARD, at, call_libc, close_frame, define, map_region, open_frame, routine,
+    unmap_region,
+};
+use adapters::RED_ZONE_BYTES;
+use assembler::AluOp::{Add, And, Cmp, Sub};
+use assembler::Instruction::{Alu, CallIndirect, FromXmm, Lea, Mov, Ret, Store, ToXmm, ZeroExtend};
+use assembler::Register::{R10, R11, R12, R13, R14, R15, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Rsi, Rsp};
+use assembler::RelativeOp::{Call, Jump, JumpIf, LoadAddress};
+use assembler::Source::{Imm, Mem, Reg};
+use assembler::{Address, Assembler, Condition, Label, Precision, Register, Width, Xmm};
+use base::{ItemId, Name};
+use object::{Code, Contents, Declaration, Definition, Marker, Runtime, Symbol, foreign_id};
 
-pub const PAGE_BYTES: u64 = 4096;
+// The fields of a thread's record.
 
-pub const ET_REL: u64 = 1;
+/// The value of `r14`.
+const LOCALS: i32 = 0;
 
-pub const ET_EXEC: u64 = 2;
+/// Null, or the top of a stack that is in use. The word there has that stack's limit.
+const STACK: i32 = 8;
 
-pub const ET_DYN: u64 = 3;
+/// Null, or a region that the next call can borrow.
+const SPARE: i32 = 16;
 
-const EM_X86_64: u64 = 62;
+/// The size of the mapping that the record begins, or 0 if the record lies on a stack.
+const MAPPED: i32 = 24;
 
-pub const PT_LOAD: u64 = 1;
+/// What `STACK` is when no stack is borrowed. It is null for a thread that foreign code started.
+const OWN_STACK: i32 = 32;
 
-pub const PT_DYNAMIC: u64 = 2;
+/// How many calls have borrowed a stack and not yet returned. A coroutine may suspend one.
+const OPEN: i32 = 40;
 
-pub const PT_INTERP: u64 = 3;
+/// A record on a stack takes this much, with the stack's limit above it.
+const PUSHED_BYTES: i32 = 64;
 
-pub const PT_PHDR: u64 = 6;
+/// A mapped record has a page to itself, and then come the thread locals.
+const RECORD_PAGE: i32 = 4096;
 
-const DT_NULL: u64 = 0;
+/// The key has a pushed record's address plus this, which marks it even once its stack is reused.
+const PUSHED: i32 = 1;
 
-const DT_FLAGS_1: u64 = 0x6fff_fffb;
+/// Above `_enter`'s frame, the red zone and the return address come C's stack arguments.
+const STACK_ARGUMENTS: i32 = FRAME_BYTES + RED_ZONE_BYTES + 8;
 
-pub const DF_1_NODELETE: u64 = 0x8;
-
-pub const DF_1_PIE: u64 = 0x0800_0000;
-
-pub const SHT_PROGBITS: u64 = 1;
-
-pub const SHT_SYMTAB: u64 = 2;
-
-pub const SHT_STRTAB: u64 = 3;
-
-pub const SHT_RELA: u64 = 4;
-
-pub const SHT_NOBITS: u64 = 8;
-
-/// A symbol's `info` is this binding plus its type.
-pub const STB_GLOBAL: u64 = 0x10;
-
-pub const HEADER_BYTES: u64 = 64;
-
-pub const SEGMENT_BYTES: u64 = 56;
-
-const SECTION_BYTES: u64 = 64;
-
-pub const SYMBOL_BYTES: u64 = 24;
-
-const DYNAMIC_BYTES: u64 = 16;
-
-/// Larger counts and indices of segments and sections have special meanings.
-pub const MAX_COUNT: usize = 0xfeff;
-
-#[derive(Clone, Copy)]
-pub struct Header {
-    pub(crate) kind: u64,
-    pub(crate) entry: u64,
-    pub(crate) segments: u64,
-    pub(crate) sections: u64,
-    pub(crate) segment_count: u64,
-    pub(crate) section_count: u64,
-    /// The index of the section that has the sections' names.
-    pub(crate) names: u64,
+pub fn definitions(reserve: i32) -> Vec<Definition> {
+    vec![
+        Definition::new(key(), Contents::Zeroed(8, 8)),
+        define(adapters::enter(), enter(reserve)),
+        define(routine("_adopt_thread"), adopt_thread()),
+        define(routine("_borrowed_size"), borrowed_size(reserve)),
+        define(routine("_end_thread"), end_thread()),
+    ]
 }
 
-impl Header {
-    pub fn read(file: &[u8]) -> Option<Header> {
-        if !file.starts_with(&MAGIC) || read(file, 18, 2)? != EM_X86_64 {
-            return None;
-        }
-        Some(Header {
-            kind: read(file, 16, 2)?,
-            entry: read(file, 24, 8)?,
-            segments: read(file, 32, 8)?,
-            sections: read(file, 40, 8)?,
-            segment_count: read(file, 56, 2)?,
-            section_count: read(file, 60, 2)?,
-            names: read(file, 62, 2)?,
-        })
-    }
-
-    /// Overwrites the start of the file.
-    pub fn write(&self, file: &mut [u8])
-        requires { HEADER_BYTES ≤ length file.old }
-    {
-        let mut out = MAGIC.to_vec();
-        out.resize(16, 0);
-        push(&mut out, 2, &[self.kind, EM_X86_64]);
-        push(&mut out, 4, &[1]);
-        push(&mut out, 8, &[self.entry, self.segments, self.sections]);
-        push(&mut out, 4, &[0]);
-        push(
-            &mut out,
-            2,
-            &[HEADER_BYTES, SEGMENT_BYTES, self.segment_count],
-        );
-        push(
-            &mut out,
-            2,
-            &[SECTION_BYTES, self.section_count, self.names],
-        );
-        overwrite(file, 0, &out);
-    }
-
-    pub fn read_segments(&self, file: &[u8]) -> Option<Vec<Segment>> {
-        let mut segments = Vec::new();
-        for index in 0..self.segment_count {
-            segments.push(Segment::read(record(file, self.segments, SEGMENT_BYTES, index)?)?);
-        }
-        Some(segments)
-    }
-
-    pub fn read_sections(&self, file: &[u8]) -> Option<Vec<Section>> {
-        let mut sections = Vec::new();
-        for index in 0..self.section_count {
-            sections.push(Section::read(record(file, self.sections, SECTION_BYTES, index)?)?);
-        }
-        Some(sections)
-    }
+/// What drops the locals of a thread that foreign code started.
+pub fn drop_locals() -> Declaration {
+    routine("_drop_locals")
 }
 
-#[derive(Clone, Copy)]
-pub struct Segment {
-    pub(crate) kind: u64,
-    pub(crate) flags: u64,
-    pub(crate) offset: u64,
-    pub(crate) address: u64,
-    pub(crate) file_size: u64,
-    pub(crate) memory_size: u64,
-    pub(crate) align: u64,
+pub fn define_drop_locals(destroy_all: Option<ItemId>) -> Definition {
+    let mut asm = Assembler::new();
+    match destroy_all {
+        Some(id) => asm.refer(Jump, Symbol::Function(id)),
+        None => asm.emit(Ret),
+    }
+    define(drop_locals(), asm.finish_short())
 }
 
-impl Segment {
-    fn read(bytes: &[u8]) -> Option<Segment> {
-        Some(Segment {
-            kind: read(bytes, 0, 4)?,
-            flags: read(bytes, 4, 4)?,
-            offset: read(bytes, 8, 8)?,
-            address: read(bytes, 16, 8)?,
-            file_size: read(bytes, 32, 8)?,
-            memory_size: read(bytes, 40, 8)?,
-            align: read(bytes, 48, 8)?,
-        })
-    }
-
-    pub fn write(&self, out: &mut Vec<u8>) {
-        push(out, 4, &[self.kind, self.flags]);
-        push(out, 8, &[self.offset, self.address, self.address]);
-        push(out, 8, &[self.file_size, self.memory_size, self.align]);
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct Section {
-    pub(crate) name: u64,
-    pub(crate) kind: u64,
-    pub(crate) flags: u64,
-    pub(crate) address: u64,
-    pub(crate) offset: u64,
-    pub(crate) size: u64,
-    pub(crate) link: u64,
-    pub(crate) info: u64,
-    pub(crate) align: u64,
-    pub(crate) entry_size: u64,
-}
-
-impl Section {
-    pub fn empty(name: u64, kind: u64) -> Section {
-        Section {
-            name,
-            kind,
-            flags: 0,
-            address: 0,
-            offset: 0,
-            size: 0,
-            link: 0,
-            info: 0,
-            align: 0,
-            entry_size: 0,
-        }
-    }
-
-    fn read(bytes: &[u8]) -> Option<Section> {
-        Some(Section {
-            name: read(bytes, 0, 4)?,
-            kind: read(bytes, 4, 4)?,
-            flags: read(bytes, 8, 8)?,
-            address: read(bytes, 16, 8)?,
-            offset: read(bytes, 24, 8)?,
-            size: read(bytes, 32, 8)?,
-            link: read(bytes, 40, 4)?,
-            info: read(bytes, 44, 4)?,
-            align: read(bytes, 48, 8)?,
-            entry_size: read(bytes, 56, 8)?,
-        })
-    }
-
-    pub fn write(&self, out: &mut Vec<u8>)
-        ensures { length out.old ≤ length out.new }
-    {
-        push(out, 4, &[self.name, self.kind]);
-        push(out, 8, &[self.flags, self.address, self.offset, self.size]);
-        push(out, 4, &[self.link, self.info]);
-        push(out, 8, &[self.align, self.entry_size]);
-    }
-
-    pub fn contents<'a>(&self, file: &'a [u8]) -> Option<&'a [u8]> {
-        slice(file, self.offset, self.size)
-    }
-
-    /// Returns this section with other contents, which it adds to the file.
-    pub fn with_contents(self, file: &mut Vec<u8>, contents: &[u8]) -> Section
-        ensures { length file.old ≤ length file.new }
-    {
-        let offset = align(file);
-        file.extend_from_slice(contents);
-        Section {
-            offset,
-            size: contents.len() as u64,
-            ..self
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct Symbol {
-    pub(crate) name: u64,
-    pub(crate) info: u64,
-    pub(crate) section: u64,
-    pub(crate) value: u64,
-    pub(crate) size: u64,
-}
-
-impl Symbol {
-    pub fn read(table: &[u8], index: u64) -> Option<Symbol> {
-        let bytes = record(table, 0, SYMBOL_BYTES, index)?;
-        Some(Symbol {
-            name: read(bytes, 0, 4)?,
-            info: read(bytes, 4, 1)?,
-            section: read(bytes, 6, 2)?,
-            value: read(bytes, 8, 8)?,
-            size: read(bytes, 16, 8)?,
-        })
-    }
-
-    pub fn write(&self, out: &mut Vec<u8>) {
-        push(out, 4, &[self.name]);
-        push(out, 2, &[self.info, self.section]);
-        push(out, 8, &[self.value, self.size]);
-    }
-}
-
-pub fn section_at(sections: &[Section], index: u64) -> Option<Section> {
-    sections.get(usize::try_from(index).ok()?).copied()
-}
-
-/// The `DF_1_` flags in the contents of a dynamic segment.
-pub fn loader_flags(dynamic: &[u8]) -> Option<u64> {
-    for index in 0..dynamic.len() as u64 / DYNAMIC_BYTES {
-        let entry = record(dynamic, 0, DYNAMIC_BYTES, index)?;
-        let tag = read(entry, 0, 8)?;
-        if tag == DT_NULL {
-            break;
-        }
-        if tag == DT_FLAGS_1 {
-            return read(entry, 8, 8);
-        }
-    }
-    Some(0)
-}
-
-/// The bytes from `start` up to the next zero.
-pub fn string_at(table: &[u8], start: u64) -> Option<&[u8]> {
-    let rest = table.get(usize::try_from(start).ok()?..)?;
-    rest.get(..rest.iter().position(|byte| *byte == 0)?)
-}
-
-/// Returns where the string starts.
-pub fn push_string(table: &mut Vec<u8>, string: &[u8]) -> u64 {
-    let start = table.len() as u64;
-    table.extend_from_slice(string);
-    table.push(0);
-    start
-}
-
-/// Appends the low `width` bytes of each number.
-pub fn push(out: &mut Vec<u8>, width: usize, numbers: &[u64])
-    ensures { length out.new ≡ length out.old + width * length numbers.now }
+/// Lets calls in from now on. This needs a spare word at `rsp`.
+pub fn create_key(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 1024 }
 {
-    for number in numbers {
-        let mut rest = *number;
-        for _byte in 0..width {
-            out.push((rest % 256) as u8);
-            rest /= 256;
-        }
-    }
+    clear(asm, at(Rsp, 0));
+    asm.emit(Mov(Rdi, Reg(Rsp)));
+    asm.refer(LoadAddress(Rsi), routine("_end_thread").symbol());
+    call_or_overflow(asm, "pthread_key_create");
+
+    asm.emit(Mov(Rax, Mem(at(Rsp, 0))));
+    asm.emit(Alu(Add, Rax, Imm(1)));
+    asm.refer(LoadAddress(Rdi), key().symbol());
+    store(asm, at(Rdi, 0), Rax);
 }
 
-/// Pads the file to a multiple of 16 bytes, and returns its size.
-pub fn align(file: &mut Vec<u8>) -> u64
-    ensures { length file.old ≤ length file.new }
+/// Gives a thread that we started its record, at the new `rsp`. `r14` and `r15` are set up already.
+pub fn push_record(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 2048 }
 {
-    for _byte in 0..(16 - file.len() % 16) % 16 {
-        file.push(0);
-    }
-    file.len() as u64
+    asm.emit(Lea(Rax, at(Rsp, -8)));
+    asm.emit(Alu(Sub, Rsp, Imm(PUSHED_BYTES)));
+    store(asm, at(Rax, 0), R15);
+
+    store(asm, at(Rsp, LOCALS), R14);
+    store(asm, at(Rsp, STACK), Rax);
+    store(asm, at(Rsp, OWN_STACK), Rax);
+    clear(asm, at(Rsp, SPARE));
+    clear(asm, at(Rsp, MAPPED));
+    clear(asm, at(Rsp, OPEN));
+
+    asm.emit(Lea(Rsi, at(Rsp, PUSHED)));
+    set_record(asm);
 }
 
-pub fn overwrite(file: &mut [u8], start: usize, bytes: &[u8])
-    requires { start + length bytes.now ≤ length file.old }
+/// Undoes that. A later call, as from one of C's destructors, gets new thread locals.
+///
+/// This leaves the number of open calls in `r12`. Those still use the record and the old locals, so
+/// unless it is 0 their memory has to stay.
+pub fn pop_record(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 8192 }
 {
-    for index in 0..bytes.len() {
-        file[start + index] = bytes[index];
-    }
+    let kept = asm.new_label();
+
+    asm.emit(Mov(R12, Reg(Rsp)));
+    forget_record(asm);
+    jump_if_open(asm, kept.label());
+    free_record(asm);
+
+    asm.bind(kept);
+    asm.emit(Mov(R12, Mem(at(R12, OPEN))));
+    asm.emit(Alu(Add, Rsp, Imm(PUSHED_BYTES)));
 }
 
-pub fn slice(bytes: &[u8], start: u64, len: u64) -> Option<&[u8]> {
-    let rest = bytes.get(usize::try_from(start).ok()?..)?;
-    rest.get(..usize::try_from(len).ok()?)
+fn forget_record(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 2048 }
+{
+    asm.emit(Mov(Rsi, Imm(0)));
+    set_record(asm);
 }
 
-fn record(file: &[u8], table: u64, size: u64, index: u64) -> Option<&[u8]> {
-    slice(file, table.checked_add(index.checked_mul(size)?)?, size)
+/// Jumps if the record at `r12` has an open call.
+fn jump_if_open(asm: &mut Assembler, kept: Label)
+    requires { IsMade asm.old kept }
+    ensures settles { SettlesWithin asm.old asm.new 128 }
+{
+    asm.emit(Mov(Rcx, Mem(at(R12, OPEN))));
+    asm.emit(Alu(Cmp, Rcx, Imm(0)));
+    asm.jump(JumpIf(Condition::NotEqual), kept);
 }
 
-fn read(bytes: &[u8], start: u64, width: u64) -> Option<u64> {
-    let mut number: u64 = 0;
-    for byte in slice(bytes, start, width)?.iter().rev() {
-        number = number.wrapping_mul(256).wrapping_add(*byte as u64);
-    }
-    Some(number)
+/// Adds to the open calls of the record at `r12`. This changes only `rcx`.
+fn count_open(asm: &mut Assembler, change: i32)
+    ensures settles { SettlesWithin asm.old asm.new 64 }
+{
+    asm.emit(Mov(Rcx, Mem(at(R12, OPEN))));
+    asm.emit(Alu(Add, Rcx, Imm(change)));
+    store(asm, at(R12, OPEN), Rcx);
+}
+
+/// Frees the record at `r12` and what it has.
+fn free_record(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 4096 }
+{
+    asm.emit(Mov(Rbx, Mem(at(R12, SPARE))));
+    free_spare(asm);
+
+    asm.emit(Mov(Rdi, Reg(R12)));
+    asm.emit(Mov(Rsi, Mem(at(R12, MAPPED))));
+    asm.refer(Call, Symbol::Runtime(Runtime::UnmapPages));
+}
+
+/// Calls `r11` with `r10` at C's stack arguments. The others are in the red zone already.
+fn enter(reserve: i32) -> Code {
+    let mut asm = Assembler::new();
+    let elsewhere = asm.new_label();
+
+    asm.emit(Alu(Sub, Rsp, Imm(RED_ZONE_BYTES)));
+    open_frame(&mut asm);
+    store(&mut asm, at(Rsp, 0), R11);
+    find_record(&mut asm);
+    asm.emit(Mov(R14, Mem(at(R12, LOCALS))));
+
+    find_limit(&mut asm, reserve, elsewhere.label());
+    asm.emit(Mov(R10, Reg(Rsp)));
+    call_saved(&mut asm);
+
+    let done = asm.label_here();
+    close_frame(&mut asm);
+    asm.emit(Alu(Add, Rsp, Imm(RED_ZONE_BYTES)));
+    asm.emit(Ret);
+
+    asm.bind(elsewhere);
+    borrow_stack(&mut asm, reserve);
+    call_saved(&mut asm);
+    return_stack(&mut asm);
+    asm.jump(Jump, done);
+    asm.finish_short()
+}
+
+/// Calls the function in the spare word of the frame at `r10`.
+fn call_saved(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 512 }
+{
+    asm.emit(Mov(R11, Mem(at(R10, 0))));
+    asm.emit(Alu(Add, R10, Imm(STACK_ARGUMENTS)));
+    asm.emit(CallIndirect(R11));
+}
+
+/// Leaves this thread's record in `r12`.
+fn find_record(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 1024 }
+{
+    let found = asm.new_label();
+
+    load_key(asm);
+    call_libc(asm, "pthread_getspecific");
+    asm.emit(Alu(Cmp, Rax, Imm(0)));
+    asm.jump(JumpIf(Condition::NotEqual), found.label());
+    asm.refer(Call, routine("_adopt_thread").symbol());
+
+    asm.bind(found);
+    asm.emit(Mov(R12, Reg(Rax)));
+    asm.emit(Alu(And, R12, Imm(!PUSHED)));
+}
+
+/// Sets `r15` if we are on the record's stack, and otherwise jumps. The reserve and the guard count
+/// as part of it, so that endless recursion overflows instead of borrowing stack after stack.
+fn find_limit(asm: &mut Assembler, reserve: i32, elsewhere: Label)
+    requires { IsMade asm.old elsewhere }
+    ensures settles { SettlesWithin asm.old asm.new 128 }
+{
+    asm.emit(Mov(Rax, Mem(at(R12, STACK))));
+    asm.emit(Alu(Cmp, Rsp, Reg(Rax)));
+    asm.jump(JumpIf(Condition::AboveOrEqual), elsewhere);
+
+    asm.emit(Mov(R15, Mem(at(Rax, 0))));
+    asm.emit(Lea(Rax, at(Rsp, reserve)));
+    asm.emit(Alu(Add, Rax, Imm(GUARD)));
+    asm.emit(Alu(Cmp, Rax, Reg(R15)));
+    asm.jump(JumpIf(Condition::Below), elsewhere);
+}
+
+/// Moves to the spare region or a new one, and leaves the old `rsp` in `r10`.
+fn borrow_stack(asm: &mut Assembler, reserve: i32)
+    ensures settles { SettlesWithin asm.old asm.new 2048 }
+{
+    let mapped = asm.new_label();
+    let failed = asm.new_label();
+
+    load_borrowed_size(asm);
+    asm.emit(Mov(Rbx, Mem(at(R12, SPARE))));
+    clear(asm, at(R12, SPARE));
+    asm.emit(Alu(Cmp, Rbx, Imm(0)));
+    asm.jump(JumpIf(Condition::NotEqual), mapped.label());
+    map_region(asm, failed.label());
+    asm.jump(Jump, mapped.label());
+
+    asm.bind(failed);
+    asm.refer(Jump, Symbol::Runtime(Runtime::Overflow));
+
+    asm.bind(mapped);
+    asm.emit(Lea(R15, at(Rbx, reserve)));
+    asm.emit(Mov(R10, Reg(Rsp)));
+    asm.emit(Alu(Add, R13, Reg(Rbx)));
+    asm.emit(Lea(Rsp, at(R13, -32)));
+    store(asm, at(Rsp, 0), R15);
+    store(asm, at(Rsp, 8), R10);
+    store(asm, at(Rsp, 16), R12);
+    store(asm, at(Rsp, 24), Rbx);
+    store(asm, at(R12, STACK), Rsp);
+    count_open(asm, 1);
+}
+
+/// Goes back to C's stack, and keeps the result's registers. The borrowed region becomes the spare.
+///
+/// The record then names the thread's own stack. If C switches between coroutines, calls may return in
+/// any order, so the one that it named before may be gone.
+fn return_stack(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 2048 }
+{
+    asm.emit(Mov(R12, Mem(at(Rsp, 16))));
+    asm.emit(Mov(Rsi, Mem(at(Rsp, 24))));
+    count_open(asm, -1);
+    asm.emit(Mov(Rcx, Mem(at(R12, OWN_STACK))));
+    store(asm, at(R12, STACK), Rcx);
+    asm.emit(Mov(Rsp, Mem(at(Rsp, 8))));
+
+    asm.emit(Mov(Rbx, Mem(at(R12, SPARE))));
+    store(asm, at(R12, SPARE), Rsi);
+
+    // A result has a word at most in each of these, and the frame has the registers that keep them.
+    asm.emit(Mov(R12, Reg(Rax)));
+    asm.emit(Mov(R14, Reg(Rdx)));
+    asm.emit(FromXmm(Precision::Double, R15, Xmm::Xmm0));
+    asm.emit(FromXmm(Precision::Double, Rbp, Xmm::Xmm1));
+    free_spare(asm);
+    asm.emit(Mov(Rax, Reg(R12)));
+    asm.emit(Mov(Rdx, Reg(R14)));
+    asm.emit(ToXmm(Xmm::Xmm0, R15));
+    asm.emit(ToXmm(Xmm::Xmm1, Rbp));
+}
+
+/// Frees the region in `rbx`, unless that is null.
+fn free_spare(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 1024 }
+{
+    let done = asm.new_label();
+
+    asm.emit(Alu(Cmp, Rbx, Imm(0)));
+    asm.jump(JumpIf(Condition::Equal), done.label());
+    load_borrowed_size(asm);
+    unmap_region(asm);
+    asm.bind(done);
+}
+
+fn load_borrowed_size(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 256 }
+{
+    asm.refer(Call, routine("_borrowed_size").symbol());
+}
+
+/// Leaves in `r13` the size of a region with the default stack. It keeps `rdx` and the float registers.
+fn borrowed_size(reserve: i32) -> Code {
+    let mut asm = Assembler::new();
+    runtime::load_stack_size(&mut asm, Rsi);
+    runtime::find_region_size(&mut asm, reserve);
+    asm.emit(Mov(R13, Reg(Rsi)));
+    asm.emit(Ret);
+    asm.finish_short()
+}
+
+/// Gives a thread that foreign code started its record and its thread locals, and returns the record.
+fn adopt_thread() -> Code {
+    let mut asm = Assembler::new();
+
+    open_frame(&mut asm);
+    asm.refer(LoadAddress(R14), Symbol::Marker(Marker::LocalsStart));
+    asm.refer(LoadAddress(R13), Symbol::Marker(Marker::LocalsEnd));
+    asm.emit(Alu(Sub, R13, Reg(R14)));
+    asm.emit(Alu(Add, R13, Imm(RECORD_PAGE)));
+
+    asm.emit(Mov(Rdi, Reg(R13)));
+    asm.refer(Call, Symbol::Runtime(Runtime::MapPages));
+    asm.emit(Alu(Cmp, Rax, Imm(0)));
+    overflow_if(&mut asm, Condition::Equal);
+    asm.emit(Mov(R12, Reg(Rax)));
+
+    asm.emit(Lea(Rsi, at(R12, RECORD_PAGE)));
+    runtime::find_thread_pointer(&mut asm);
+    store(&mut asm, at(R12, LOCALS), R14);
+    store(&mut asm, at(R12, MAPPED), R13);
+
+    asm.emit(Mov(Rsi, Reg(R12)));
+    set_record(&mut asm);
+    asm.emit(Mov(Rax, Reg(R12)));
+    close_frame(&mut asm);
+    asm.emit(Ret);
+    asm.finish_short()
+}
+
+/// libc calls this with the record of a thread that ends. It has cleared the key, which the thread
+/// locals' destructors still need.
+///
+/// If a call is open, the key stays set. libc then calls this again after its other destructors, a
+/// few times at most, and one of those may finish the call. Otherwise the record leaks.
+fn end_thread() -> Code {
+    let mut asm = Assembler::new();
+
+    return_if_pushed(&mut asm);
+    open_frame(&mut asm);
+    asm.emit(Mov(R12, Reg(Rdi)));
+    asm.emit(Mov(Rsi, Reg(R12)));
+    set_record(&mut asm);
+
+    let kept = asm.new_label();
+    jump_if_open(&mut asm, kept.label());
+    asm.refer(Call, drop_locals().symbol());
+    jump_if_open(&mut asm, kept.label());
+
+    forget_record(&mut asm);
+    free_record(&mut asm);
+
+    asm.bind(kept);
+    close_frame(&mut asm);
+    asm.emit(Ret);
+    asm.finish_short()
+}
+
+/// If `rdi` marks a pushed record, foreign code ended a thread that we started. The record may be
+/// overwritten by now, so what it has leaks.
+fn return_if_pushed(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 128 }
+{
+    let mapped = asm.new_label();
+
+    asm.emit(Mov(Rax, Reg(Rdi)));
+    asm.emit(Alu(And, Rax, Imm(PUSHED)));
+    asm.jump(JumpIf(Condition::Equal), mapped.label());
+    asm.emit(Ret);
+    asm.bind(mapped);
+}
+
+/// One more than the pthread key, or 0 until Rattle has started.
+fn key() -> Declaration {
+    let symbol = Symbol::Static(foreign_id("main").child("key"));
+    Declaration::new(symbol, Name::new("_thread_key"), Vec::new())
+}
+
+/// Leaves the key in `rdi`, and panics if Rattle hasn't started.
+fn load_key(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 256 }
+{
+    asm.refer(LoadAddress(Rdi), key().symbol());
+    asm.emit(Mov(Rdi, Mem(at(Rdi, 0))));
+    asm.emit(Alu(Sub, Rdi, Imm(1)));
+    asm.refer(JumpIf(Condition::Below), Symbol::Runtime(Runtime::Panic));
+}
+
+/// Makes `rsi` the key's value for this thread.
+fn set_record(asm: &mut Assembler)
+    ensures settles { SettlesWithin asm.old asm.new 1024 }
+{
+    load_key(asm);
+    call_or_overflow(asm, "pthread_setspecific");
+}
+
+/// These functions fail only if libc has no more memory or keys.
+fn call_or_overflow(asm: &mut Assembler, name: &str)
+    ensures settles { SettlesWithin asm.old asm.new 512 }
+{
+    call_libc(asm, name);
+    asm.emit(ZeroExtend(Rax, Width::Bits32));
+    asm.emit(Alu(Cmp, Rax, Imm(0)));
+    overflow_if(asm, Condition::NotEqual);
+}
+
+fn overflow_if(asm: &mut Assembler, condition: Condition)
+    ensures settles { SettlesWithin asm.old asm.new 128 }
+{
+    asm.refer(JumpIf(condition), Symbol::Runtime(Runtime::Overflow));
+}
+
+fn clear(asm: &mut Assembler, word: Address)
+    ensures settles { SettlesWithin asm.old asm.new 32 }
+{
+    asm.emit(Mov(Rcx, Imm(0)));
+    store(asm, word, Rcx);
+}
+
+fn store(asm: &mut Assembler, word: Address, value: Register)
+    ensures settles { SettlesWithin asm.old asm.new 16 }
+{
+    asm.emit(Store(Width::Bits64, word, value));
 }

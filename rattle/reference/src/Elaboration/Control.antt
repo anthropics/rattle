@@ -1,101 +1,135 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Statements, conditions and matches.
+-- The methods of the built-in derives. Each calls the same method on the fields, in order.
 
 use Rattle.body.specs.Syntax as Code
 from Rattle.body.specs.Syntax use Variable
-from RattleReference.Checks.Boxes use check_move_from, match_leaves_rest
-from RattleReference.Checks.Exhaustiveness use require_exhaustive
+from Rattle.body.specs.Types use shared, unique
+use RattleLanguage.Syntax as Mir
 from RattleReference.Elaboration.Builder use
-    Build, DropScope, Steps, emit, move_to, temporary_scope, variable_scope
-from RattleReference.Elaboration.Jumps use
-    Fallible, drop_scope, fail_unless, first_success, in_new, on_failure
-from RattleReference.Elaboration.Patterns use
-    Way, every_way, give_places, match_any, use_by_patterns, variables_of, ways
-from RattleReference.Elaboration.Places use Place, empties, is_owned, reading
-from RattleReference.Elaboration.Temporaries use
-    Elaborator, Position, as_operand, as_place, as_temporary_scope, ordinary
-from RattleReference.Elaboration.Uses use use_place
+    Build, DropScope, Steps, aggregate, all_items, constant, emit, end_of_body, move_to, new_local,
+    store
+from RattleReference.Elaboration.Calls use callee_of, emit_call
+from RattleReference.Elaboration.Discriminants use discriminant_as, rank_of, u32
+from RattleReference.Elaboration.Drops use emit_drops
+from RattleReference.Elaboration.Fields use fields_at, variant_count, variant_types
+from RattleReference.Elaboration.Jumps use Fallible, fail_unless, first_success, jump_to, on_failure
+from RattleReference.Elaboration.Patterns use test_variant, unpack
+from RattleReference.Elaboration.Places use
+    Place, body_variable, deref_place, field, project, type_at
+from RattleReference.Elaboration.Uses use borrow, copy_or_move
+from RattleReference.Names.Items use Generic, Item, Variant, item, lang
+from RattleReference.Names.Queries use variants_of
 from RattleReference.Prelude use
-    Bool, List, [], any, done, false, for_each, is_empty, map, not, only_if, some, when, without,
-    if◌then◌else◌, ◌&&◌, ◌>>=◌, ◌>>◌, ◌∷◌
-from RattleReference.Typing.Tree use
-    Expr, Pattern, Tree, absent, arm, bind, case, declare, discard, expr, from_many, holds, many,
-    matches, maybe, present, statement, test, type_of
+    Bool, List, String, [], all, any, count_from, done, expect, find, for_each, get_or, is_empty,
+    map, numbered, position, pure, repeat, some, spells, try_map, unwrap_or, when, without, zip, ℕ,
+    if◌then◌else◌, ◌&&◌, ◌++◌, ◌<◌, ◌>>=◌, ◌>>◌, ◌∷◌
+from RattleReference.Types use Ty, bool, has_head, head, leaf, of_named, of_scalar, part, unit
+-- `method` is the trait's.
+mod Derives (method : Item) (parameters : List Ty) (result : Ty) (scope : DropScope) where
 
-mod _ ⦃inner : Elaborator⦄ where
-  -- Each pattern comes with whether it has a guard.
-  abbrev scrutinee : Position → List (Pattern × Bool) → Expr → Build Place
-  scrutinee position patterns value = do
-    how ← use_by_patterns (map (λ it. it.0) patterns)
-    when (empties how) (check_move_from value (match_leaves_rest (type_of value) patterns))
-    as_place position how value
+abbrev behind : (parameter : ℕ) → Place
+behind x = deref_place (body_variable x (get_or parameters x unit))
 
-  abbrev match_place : DropScope → Pattern → Place → Fallible
-  match_place scope wanted place = match_any scope (ways wanted place) λ _. done
+abbrev self : Place
+self = behind 0
 
-  abbrev pub bind_place : DropScope → Pattern → Place → Steps
-  bind_place scope wanted place = do
-    require_exhaustive place [ wanted ]
-    match_place scope wanted place (emit Code.unreachable)
+-- Each of the trait's parameters is `τ`.
+abbrev call_for : (τ : Ty) (own : List Ty) (gives : Ty) → List Variable → Build Variable
+call_for τ own gives values = do
+  emit_call gives (← callee_of method.id (repeat method.generics.inherited τ ++ own)) values
 
-  abbrev test_all : DropScope → Tree (many test) → Fallible
-  test_all scope tests fail = for_each (from_many tests) (elim [
-    | holds condition ↦ do fail_unless (← as_temporary_scope ordinary condition) fail
-    | matches wanted value ↦ do
-      place ← scrutinee ordinary [ (wanted, false) ] value
-      use_place reading place  -- so a closure captures all of it
-      match_place scope wanted place fail
-  ])
+abbrev by_variant : (ℕ → Build Variable) → Build Variable
+by_variant value = do
+  x ← new_local result
+  let try_variant =
+      λ (variant : ℕ) (fail : Steps). test_variant self variant fail >> value variant >>= move_to x
+  first_success (map try_variant (count_from 0 (← variant_count (type_at self))))
+      (emit Code.unreachable)
+  pure x
 
-  -- If `let (None, _) = (a(), &b()) else { .. }` fails, it drops the tuple and then `b()`, before
-  -- the `else`.
-  abbrev run_let : DropScope → Pattern → Expr → (otherwise : Tree (maybe expr)) → Steps
-  run_let scope wanted value otherwise =
-      let has_ref = any (λ it. it.is_written_ref && is_owned it.source) (variables_of wanted) in
-      let position = record ordinary { extending = some scope; extended = only_if has_ref scope } in
-      let place = scrutinee position [ (wanted, false) ] value in
-      elim otherwise [
-        | absent ↦ in_new temporary_scope λ _. place >>= bind_place scope wanted
-        | present diverging ↦
-            on_failure
-              (λ fail. in_new temporary_scope λ _. do match_place scope wanted (← place) fail)
-              (drop_scope scope >> as_temporary_scope ordinary diverging >> emit Code.unreachable)
-      ]
+abbrev if_it_has_fields : ((variant : ℕ) → Steps) → Steps
+if_it_has_fields steps = do
+  for_each (without (λ it. is_empty it.1) (numbered (← variant_types (type_at self))))
+      λ (variant, _). on_failure (λ fail. test_variant self variant fail >> steps variant) done
 
-  -- Each `let` starts a scope that lasts for the rest of the block.
-  abbrev pub run_block : List (Tree statement) → (last : Build Variable) → Build Variable
-  run_block [] last = last
-  run_block (discard value ∷ rest) last =
-      in_new temporary_scope (λ scope. as_operand scope ordinary value) >> run_block rest last
-  run_block (declare wanted ∷ rest) last =
-      in_new variable_scope λ scope. give_places scope (variables_of wanted) >> run_block rest last
-  run_block (bind wanted value otherwise ∷ rest) last =
-      in_new variable_scope λ scope. run_let scope wanted value otherwise >> run_block rest last
+abbrev drop : Build Variable
+drop = do
+  if has_head (of_named (lang (← all_items) "manually_drop")) (type_at self)
+      then constant unit 0
+      else by_variant
+          λ variant. unpack self variant >> fields_at self variant >>= emit_drops >> constant unit 0
 
-  abbrev pub run_if :
-      Position → Tree (many test) → (on_true on_false : Expr) (result : Variable) → Steps
-  run_if position tests on_true on_false result =
-      let branch = λ (it : Expr). as_temporary_scope position it >>= move_to result in
-      on_failure
-        (λ fail. in_new temporary_scope λ scope. test_all scope tests fail >> branch on_true)
-        (branch on_false)
+abbrev clone_fields : Build Variable
+clone_fields = by_variant λ variant. do
+  clones ←
+      try_map (← fields_at self variant)
+        λ it. do call_for (type_at it) [] (type_at it) [ (← borrow shared it) ]
+  aggregate result variant clones
 
-  -- A guard runs again for each way that its pattern matches.
-  abbrev try_arm : Position → Place → (result : Variable) → Tree arm → Fallible
-  try_arm position place result (case wanted guard body) fail = do
-    let try_ways = λ (some_ways : List Way) (next : Steps). in_new temporary_scope λ scope. do
-      match_any scope some_ways (test_all scope guard) next
-      as_temporary_scope position body >>= move_to result
-    if is_empty (from_many guard)
-        then try_ways (ways wanted place) fail
-        else first_success (map (λ way. try_ways [ way ]) (every_way wanted place)) fail
+abbrev is_copied : (type : Item) → Bool
+is_copied type =
+    any (λ (name, word). spells "derive" name && spells "Copy" word) type.attributes
+    && all (λ (it : Generic). it.is_const) type.generics.parameters
 
-  abbrev pub run_match : Position → Expr → List (Tree arm) → (result : Variable) → Steps
-  run_match position value arms result = do
-    let patterns : List (Pattern × Bool) =
-        map (elim [ case wanted guard _ ↦ (wanted, not (is_empty (from_many guard))) ]) arms
-    place ← scrutinee ordinary patterns value
-    require_exhaustive place (map (λ it. it.0) (without (λ it. it.1) patterns))
-    first_success (map (try_arm position place result) arms) (emit Code.unreachable)
+abbrev clone : Build Variable
+clone = all_items >>= λ items. elim (head result) [
+  | of_named id ↦ if is_copied (item items id) then copy_or_move self else clone_fields
+  | _ ↦ clone_fields
+]
+
+abbrev default : Build Variable
+default = do
+  let marked = position (λ (it : Variant). it.is_default) (variants_of (← all_items) result)
+  let variant = unwrap_or marked 0
+  try_map (get_or (← variant_types result) variant []) (λ τ. call_for τ [] τ [])
+      >>= aggregate result variant
+
+abbrev hash : Build Variable
+hash = do
+  let state = behind 1
+  let add : Place → Steps = λ it. do
+    call_for (type_at it) [ type_at state ] unit [ (← borrow shared it), (← borrow unique state) ]
+    done
+  let isize = leaf (of_scalar Mir.isize)
+  when (1 < (← variant_count (type_at self)))
+      (discriminant_as isize self >>= store scope isize >>= add)
+  if_it_has_fields λ variant. do for_each (← fields_at self variant) add
+  constant unit 0
+
+-- The variants are compared, and then the fields, until an answer isn't "equal".
+abbrev compare : (is_equal : Place → Fallible) (equal : Build Variable) → Build Variable
+compare is_equal equal = do
+  let other = behind 1
+  let step : Place × Place → Steps = λ (left, right). do
+    let operands : List Variable = [ (← borrow shared left), (← borrow shared right) ]
+    answer ← call_for (type_at left) [] result operands >>= store scope result
+    on_failure (is_equal answer) do jump_to end_of_body (some (← copy_or_move answer))
+  when (1 < (← variant_count (type_at self)))
+      do step ((← rank_of self >>= store scope u32), (← rank_of other >>= store scope u32))
+  if_it_has_fields
+      λ variant. do for_each (zip (← fields_at self variant) (← fields_at other variant)) step
+  equal
+
+-- `Ordering::Equal` and `Option::Some` are both variant 1.
+abbrev methods : List (String × Build Variable)
+methods =
+    let ordering = part result 0 in
+    [
+      ("drop", drop),
+      ("clone", clone),
+      ("default", default),
+      ("hash", hash),
+      ("eq", compare (λ it fail. do fail_unless (← copy_or_move it) fail) (constant bool 1)),
+      ("cmp", compare (λ it. test_variant it 1) (aggregate result 1 [])),
+      ("partial_cmp",
+          compare
+            (λ it fail.
+              test_variant it 1 fail >> test_variant (project it (field 1 0) ordering) 1 fail)
+            do aggregate result 1 [ (← aggregate ordering 1 []) ]),
+    ]
+
+abbrev pub derived_body : Build Variable
+derived_body =
+    expect "an unknown derive" (find (λ it. spells it.0 method.name) methods) >>= λ it. it.1

@@ -1,18 +1,22 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, the, D, g0, g1
-abbrev pub f·hand : (n : ℕ) → D n n → ℕ
-f·hand n x = (elim x as (λ y₁ y₂ x'. (n° : ℕ) (q₁ : Id ℕ y₁ n°) (q₂ : Id ℕ y₂ n°) → ℕ)
-  [ g0 k p ↦ λ n° q₁ q₂. J ℕ p.0 (λ n' _. (q₂' : Id ℕ k n') → ℕ)
-      (λ q₂'. the ((c₁ c₂ : ℕ) (q₂'' : Id ℕ k c₁) → ℕ)
-         (λ c₁ c₂ q₂''. J ℕ k (λ c' _. (c₃ : ℕ) → ℕ) (λ c₃. c₃) c₁ q₂'' c₂) p.0 p.1 q₂') n° q₁ q₂
-  | g1 k p (t → h) ↦ λ n° q₁ q₂. J ℕ p.0 (λ n' _. (q₂' : Id ℕ k n') → ℕ)
-      (λ q₂'. the ((c₁ c₂ : ℕ) (t₁ : D (suc c₁) (suc k)) (h₁ : (n''' : ℕ) → Id ℕ (suc c₁) n''' → Id ℕ (suc k) n''' → ℕ) (q₂'' : Id ℕ k c₁) → ℕ)
-         (λ c₁ c₂ t₁ h₁ q₂''. J ℕ k (λ c' _. (c₃ : ℕ) (t₂ : D (suc c') (suc k)) (h₂ : (n''' : ℕ) → Id ℕ (suc c') n''' → Id ℕ (suc k) n''' → ℕ) → ℕ)
-            (λ c₃ t₂ h₂. h₂ (suc k) refl refl) c₁ q₂'' c₂ t₁ h₁) p.0 p.1 t h q₂') n° q₁ q₂ ]) n refl refl
--- the clauses, stated of the hand-written term
-abbrev cl-1 : (k b : ℕ) → Id ℕ (f·hand k (g0 k (k , b))) b
-cl-1 k b = refl
-abbrev cl-2 : (k b : ℕ) (t : D (suc k) (suc k)) → Id ℕ (f·hand k (g1 k (k , b) t)) (f·hand (suc k) t)
-cl-2 k b t = refl
+{
+ "functions": [
+  "f"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2 reach",
+  "3.6 bare place (component)",
+  "7.5 case 1",
+  "7.6 (w a copy)",
+  "7.6 (w a component of a later unsolved field on the scrutinee's side)",
+  "7.6 block",
+  "7.9 J",
+  "8.2",
+  "9.3",
+  "9.4"
+ ],
+ "derivation": "ind x, Σ = n. Each case: q₁ : p .0 ≗ n°, Field case 1 → Binder, n° ≔ p .0 by J, Ξ = q₂. q₂ : k ≗ p .0, Field case 1 → Binder at the component: 8.2 opens p, Ξ = (t , h ,) q₂; then c₁ ≔ k by J, Ξ = c₂ (, t₁ , h₁). g0 ends at c₃, g1 at h₂ (suc k) refl refl.",
+ "term_by": "a hand",
+ "note": "The term never splits p. It is opened only by 8.2 under the Binder step, so src writes p as a variable and the body p .1; the stated clauses give the value at (k , b). The forced column n is written _. The helper 'the' is used by hand only but is kept in the Prelude so that hand.antt holds the term alone. × , .0 , .1 and pairs are taken as built in, as in the text. Section 8 is not in the digest: the opening's spelling was checked against 9.4's row for 8.1, taken to hold for 8.2 as well, and against the derivation only."
+}

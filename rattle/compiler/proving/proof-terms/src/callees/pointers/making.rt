@@ -1,466 +1,392 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Making a function pointer. A call through one keeps alive only the types in its signature, so the code can
-//! need no others.
+//! Calls within a cycle, which have to be at smaller arguments by the author's `NAME-size`.
+//!
+//! A generic callee that is given an impl from the cycle gets it as total only below a limit. Its own
+//! `total_if` then says which arguments have to be smaller. A subtrait's members are typed over its
+//! supertrait's, so they are made again too.
 
-use super::Keeps;
-use super::fitting::Fit;
 use crate::Unsupported;
 use crate::builder::Builder;
-use crate::callees::alive::UNKNOWN;
-use crate::callees::bounds::{Called, Need};
-use crate::callees::recursion::Reached;
-use crate::callees::relaxed::{CallLifetimes, Span};
+use crate::callees::bounds::Called;
+use crate::callees::relaxed::Span;
 use crate::callees::showing::Goal;
-use crate::certificate::tables::CalleeRow;
-use crate::handles::{Arguments, Callee, CalleeId, Ty, Variable};
-use crate::items::{Callable, Member};
-use crate::ownership::values::{Typed, Value};
-use crate::terms::expr::{Expr, count};
+use crate::items::Callable;
+use crate::ownership::values::Typed;
+use crate::terms::expr::{Braces, Expr, Exprs, Node};
 use crate::terms::instances::Type;
-use types::{FunctionRef, TraitRef};
+use crate::terms::rewrite::Rewrite;
+use goals::{Library, Planned};
+use statements::{Scope, Selection, Sort};
+use types::Head;
 
-const OF_A_BOUND: &str =
-    "a pointer to a bound's method that is generic, or whose bound has lifetimes; point to a closure that calls it";
+pub(crate) const ANOTHER_IMPL: &str =
+    "a total recursive call that is given an impl other than the caller's own bounds";
 
-#[derive(Drop)]
-struct Pointee<'a> {
-    /// The function whose clauses apply.
-    called: Called<'a>,
-    /// Its `FunctionRef`.
-    code: Expr<'a>,
-    /// If it is a method of one of the function's own bounds.
-    need: Option<Need<'a>>,
-    /// Where it is, if it is a default body in a known impl's table.
-    in_table: Option<[Expr<'a>; 4]>,
+/// The term has no binders.
+pub(crate) fn replaced<'a>(
+    x: &'a Exprs,
+    expr: Expr<'a>,
+    pairs: &[(Expr<'a>, Expr<'a>)],
+) -> Expr<'a> {
+    if pairs.is_empty() {
+        return expr;
+    }
+    let mut rewrite = Rewrite::of(x, expr);
+    while let Some(part) = rewrite.next() {
+        match (pairs.iter().find(|it| it.0 == part), x.node(part)) {
+            (Some(pair), _) => rewrite.put(pair.1),
+            (None, Node::Apply(..) | Node::Record(..)) => rewrite.enter(),
+            _ => rewrite.put(part),
+        }
+    }
+    rewrite.result()
+}
+
+/// How a function reaches one that it calls.
+#[derive(Clone, Copy)]
+pub(crate) enum Reached<'a> {
+    Partial,
+    Lower,
+    /// With the callee's plan.
+    Cycle(&'a Planned),
+}
+
+impl Reached<'_> {
+    pub(crate) fn is_lower(self) -> bool {
+        matches!(self, Reached::Lower)
+    }
 }
 
 impl<'a> Builder<'a> {
-    pub(crate) fn make_pointer(
-        &mut self,
-        id: CalleeId<'a>,
-        ty: &Type<'a>,
-        variable: Variable<'a>,
-    ) -> Result<Value<'a>, Unsupported> {
-        let x = self.exprs;
-        self.begin_pointer(ty)?;
-
-        // The code is found twice: with a position for each lifetime, and then at those that fit.
-        let general = self.pointee(id, &[])?;
-        let mut fit = self.fit_pointer(&general.called, ty)?;
-        let pointee = self.pointee(id, &fit.lifetimes(x))?;
-
-        let mark = x.call("number", &[x.number(self.earlier_pointers())]);
-        let (row, regions) = self.pointing_row(&pointee, &mut fit, ty, mark)?;
-        let number = self.callee_number(row);
-        self.setting_step(
-            "call",
-            variable,
-            ty,
-            &[x.number(number), x.list(&regions), x.list(&[])],
-        );
-
-        let fixed = self.at_static(ty);
-        let keeps = self.keeps_as_pointer(&pointee.called, &fixed, mark)?;
-
-        // The answer is at this call's `ends`, and the pointer's calls have their own.
-        let required = match &keeps.goal {
-            Some((name, claim)) => x.call(
-                "with_answer",
-                &[self.answer(name, *claim), keeps.follows],
-            ),
-            None => keeps.follows,
-        };
-        self.show_pointer_goals(required);
-
-        let (model, is_marked) = (self.assume("pointer"), self.assume("is_marked"));
-        let (entry, own) = (self.begin_entry("pointer"), x.call("right_of", &[model]));
-        let code = self.add_part(entry, "code", x.library("Model"), own);
-        Ok(Value {
-            model,
-            typed: Typed {
-                term: x.call("pair", &[mark, code]),
-                path: x.on(x.lowered(is_marked)),
-            },
-        })
+    pub(crate) fn is_in_cycle(&self, called: &Called<'a>) -> bool {
+        matches!(self.reach_of(called.function), Ok(Reached::Cycle(_)))
     }
 
-    /// The checker's proof that a static may point to this function, which still takes its `Keeps`.
-    pub(crate) fn point_statically(
+    /// Its `CalleeMeaning`.
+    pub(crate) fn callee_in_cycle(
         &mut self,
-        code: (Callable<'a>, &[Type<'a>]),
-        ty: &Type<'a>,
-        mark: Expr<'a>,
-    ) -> Result<(Expr<'a>, Keeps<'a>), Unsupported> {
-        let x = self.exprs;
-        self.begin_pointer(ty)?;
-        let general = self.static_pointee(code, &[])?;
-        let mut fit = self.fit_pointer(&general.called, ty)?;
-        let pointee = self.static_pointee(code, &fit.lifetimes(x))?;
+        called: &Called<'a>,
+        planned: &Planned,
+    ) -> Result<Expr<'a>, Unsupported> {
+        let (x, mut each) = (self.exprs, Vec::new());
+        let generics = self.offered_generics(called.function, self.generics_of(called));
+        for goal in self.needs_in_cycle(called, Span::TheCall)? {
+            each.push(self.show_goal(goal)?);
+        }
+        let shown = self.at_bound_lifetimes(self.all_in_cycle(&each));
+        self.place_hidden_bounds(called)?;
 
-        let code = self.describe_code(&pointee, &mut fit, ty)?;
-        let fits = self.show_fit(&fit)?;
-        self.calling.described = CallLifetimes::new(&[]);
-
-        let fitted = [
-            self.type_name(ty),
-            mark,
-            x.function(&["picked"], x.list(&fit.lifetimes(x))),
-            x.refl(),
-            x.function(&["picked"], fits),
-        ];
-        let rule = x.call("static_code", &[self.own_givens(), x.refl(), x.refl()]);
-        Ok((
-            x.apply(x.apply(rule, &code), &fitted),
-            self.keeps_as_pointer(&pointee.called, ty, mark)?,
+        Ok(x.call(
+            "callee_in_cycle",
+            &[
+                self.own_givens(),
+                self.offered_index(called.function),
+                self.offered_contract(called.function),
+                self.offered_size(called.function, planned),
+                x.function(&["regions"], self.at_bound_lifetimes(generics)),
+                self.picked(called),
+                self.positions(called),
+                self.fixed_lifetimes(),
+                x.list(&self.calling.described.bounds),
+                x.function(&["regions", "during", "lasts", "outlive"], shown),
+                self.is_offered(called.function),
+                self.may_roam(called.function),
+            ],
         ))
     }
 
-    /// Whether a function at these generic arguments has a pointer's signature, but for lifetimes.
-    pub(crate) fn has_signature(
+    /// The callee's bounds have to take the same lifetimes as the caller's.
+    pub(crate) fn needs_in_cycle(
         &mut self,
-        (function, arguments): (Callable<'a>, &[Type<'a>]),
-        pointer: &Type<'a>,
-    ) -> Result<bool, Unsupported> {
-        self.begin_callee();
-        let code = self.static_pointee((function, arguments), &[])?;
-        let mut own = vec![self.stated_result(&code.called)?];
-        for ty in function.seen.signature().parameters() {
-            let written = self.type_of_callee(ty, &code.called);
-            own.push(self.normalized(&written));
+        called: &Called<'a>,
+        span: Span<'a>,
+    ) -> Result<Vec<Goal<'a>>, Unsupported> {
+        if self.ranked_needs(called)?.iter().any(|it| it.is_some()) {
+            return self.unsupported(ANOTHER_IMPL);
         }
 
-        let bound = vec![self.exprs.list(&[]); self.as_pointer(pointer)?.0];
-        for (ty, part) in own.iter().zip(pointer.parts.iter()) {
-            let wanted = self.opened(part, 0, &bound);
-            if !self.is_same_type(&self.at_static(ty), &self.at_static(&wanted)) {
-                return Ok(false);
+        let mut goals = Vec::new();
+        for (need, its_span, lifetimes) in self.needs_and_spans(called, span)? {
+            if lifetimes > 0 && self.position_of_need(&need).is_none() {
+                return self.unsupported(ANOTHER_IMPL);
             }
+            goals.push(Goal::InCycle(need, its_span));
         }
-        Ok(own.len() == pointer.parts.len())
+        Ok(goals)
     }
 
-    fn begin_pointer(&mut self, ty: &Type<'a>) -> Result<(), Unsupported> {
-        if self
-            .position_of_need(&Need::CanCallPointer(ty.clone()))
-            .is_some()
-        {
-            return self.unsupported(
-                "making a pointer of the same type as one in a parameter or a bound; add `where fn(..): Unconditional`",
-            );
+    pub(crate) fn all_in_cycle(&self, each: &[Expr<'a>]) -> Expr<'a> {
+        let mut shown = self.exprs.library("none_in_cycle");
+        for one in each.iter().rev() {
+            shown = self.exprs.call("and_in_cycle", &[*one, shown]);
         }
-        self.begin_callee();
-        Ok(())
+        shown
     }
 
-    fn static_pointee(
-        &mut self,
-        (function, arguments): (Callable<'a>, &[Type<'a>]),
-        regions: &[Expr<'a>],
-    ) -> Result<Pointee<'a>, Unsupported> {
-        self.calling.described = CallLifetimes::new(regions);
-        let mut called = self.at_any_lifetimes(function, &[]);
-        called.arguments = arguments.to_vec();
-        let found = Pointee {
-            called,
-            code: self.function_ref(function.id(), &[]),
-            need: None,
-            in_table: None,
-        };
-        self.check_pointee(found)
-    }
-
-    fn pointee(
-        &mut self,
-        callee: CalleeId<'a>,
-        regions: &[Expr<'a>],
-    ) -> Result<Pointee<'a>, Unsupported> {
-        self.calling.described = CallLifetimes::new(regions);
-        let found = self.find_pointee(callee)?;
-        self.check_pointee(found)
-    }
-
-    fn check_pointee(&mut self, found: Pointee<'a>) -> Result<Pointee<'a>, Unsupported> {
-        let summary = found.called.function.summary();
-        if !summary.is_plain
-            || summary.is_locking
-            || summary.has_starred
-            || !summary.ghosts.is_empty()
-            || self.calls_with_io(found.called.function)
-        {
-            return self.unsupported(
-                "a pointer to a function with ghosts, starred clauses, or clauses about IO or locks; if it has only an `ensures*`, point to a closure that calls it",
-            );
-        }
-        if summary.is_unconfined && !self.written_function().summary().is_unconfined {
-            return self.unsupported("a pointer to an `unconfined` function, in one that isn't");
-        }
-        if !self.calling.described.is_plain() || self.needs_erasing(&found.called.arguments) {
-            return self.unsupported(
-                "a pointer to a function that needs a bound with lifetimes or generic associated types",
-            );
-        }
-        Ok(found)
-    }
-
-    fn find_pointee(&mut self, callee: CalleeId<'a>) -> Result<Pointee<'a>, Unsupported> {
-        match self.function.callee(callee) {
-            Callee::Function(declared, arguments) => self.find_function_pointee(
-                declared, arguments,
-            ),
-            Callee::Method {
-                witness,
-                of,
-                member,
-                arguments,
-            } => self.find_method_pointee(witness, (of, member), arguments),
-            _ => self.unsupported("a pointer to a `dyn`'s method"),
-        }
-    }
-
-    fn find_function_pointee(
-        &mut self,
-        declared: FunctionRef<'a>,
-        arguments: Arguments<'a>,
-    ) -> Result<Pointee<'a>, Unsupported> {
-        let function = self.callable_at(declared, arguments.levels())?;
-        let (given, terms) = (self.function.terms(arguments), self.scope_of(function)?);
-        for (index, argument) in given.iter().enumerate() {
-            if !terms.unused_bounds.contains(&count(index)) {
-                self.fix_bound_lifetimes(&[*argument]);
-            }
-        }
-        Ok(Pointee {
-            called: self.at_any_lifetimes(function, &given),
-            code: self.function_ref(declared.id(), &given),
-            need: None,
-            in_table: None,
-        })
-    }
-
-    fn find_method_pointee(
-        &mut self,
-        in_table: Ty<'a>,
-        (of, member): (TraitRef<'a>, Member<'a>),
-        arguments: Arguments<'a>,
-    ) -> Result<Pointee<'a>, Unsupported> {
-        let given = self.function.terms(arguments);
-        self.fix_bound_lifetimes(&[in_table]);
-        self.fix_bound_lifetimes(&given);
-        let witness = self.general_witness(in_table, member);
-        let Some(called) = self.general_method(&witness, member, &given) else {
-            return self.unsupported("a pointer to a method that is built in");
-        };
-        if !self.is_assumed(&witness) {
-            return Ok(Pointee {
-                code: self.impl_method_ref(in_table, (of, member), &called, &given),
-                need: None,
-                in_table: self.entry_in_table(&called, (of, member), &given),
-                called,
-            });
-        }
-        if !given.is_empty() {
-            return self.unsupported(OF_A_BOUND);
-        }
-        Ok(Pointee {
-            called,
-            code: self.bound_method_ref(in_table, (of, member), &given),
-            need: Some(Need::Method(witness, member)),
-            in_table: None,
-        })
-    }
-
-    /// The table's row for making the pointer, and the regions that the step gives that row.
-    fn pointing_row(
-        &mut self,
-        pointee: &Pointee<'a>,
-        fit: &mut Fit<'a>,
-        ty: &Type<'a>,
-        mark: Expr<'a>,
-    ) -> Result<(CalleeRow<'a>, Vec<Expr<'a>>), Unsupported> {
-        let (x, code) = (self.exprs, self.describe_code(pointee, fit, ty)?);
-        let (pointer, fits) = (self.at_next_positions(ty, &mut 0), self.show_fit(fit)?);
-        let bounds = x.list(&self.calling.described.bounds);
-
-        let info = x.call("pointing_info", &[pointee.code, self.scheme(&pointer)]);
-        let fitted = [
-            x.function(&["regions"], self.type_name(&pointer)),
-            mark,
-            x.function(&["regions", "picked"], x.list(&fit.lifetimes(x))),
-            bounds,
-            self.fixed_lifetimes(),
-            x.constantly(x.refl()),
-            x.function(&["regions", "outlive", "picked"], fits),
-        ];
-        let rule = x.call("pointed_callee", &[self.own_givens(), x.refl(), x.refl()]);
-        let mut regions = fit.regions.clone();
-        let row = CalleeRow {
-            info: self.with_own_lifetimes(x.call("with_bounds", &[bounds, info]), &mut regions),
-            meaning: x.apply(x.apply(rule, &code), &fitted),
-        };
-        Ok((row, regions))
-    }
-
-    /// What the checker's rules take of the code. The fit gets the bounds that it needs, and after this a position
-    /// is among the fit's regions.
-    fn describe_code(
-        &mut self,
-        pointee: &Pointee<'a>,
-        fit: &mut Fit<'a>,
-        ty: &Type<'a>,
-    ) -> Result<[Expr<'a>; 8], Unsupported> {
-        let (x, during) = (self.exprs, self.call_lifetime(fit.position_of_call()));
-        let is_total = self.is_own_total_pointer(ty);
-        self.calling.described.are_alive = false;
-        self.calling.described.pointer_tokens = Some((during, fit.tokens.clone()));
-        let (mut named, mut is_callable) = match &pointee.need {
-            Some(need) => self.method_pointee(need, during)?,
-            None if is_total => self.total_pointee(&pointee.called, during)?,
-            None => self.function_pointee(&pointee.called, during)?,
-        };
-        let how = if is_total {
-            x.call("total_call", &[self.own_givens()])
+    /// The `Size` of the contract that this proof uses, or proves.
+    pub(crate) fn offered_size(&self, function: Callable<'a>, planned: &Planned) -> Expr<'a> {
+        let part = if self.calls_with_io(function) {
+            "io-size"
         } else {
-            x.library("any_call")
+            "size"
         };
-        if let Some(entry) = &pointee.in_table {
-            let shown = [how, during, named, x.refl(), is_callable];
-            is_callable = x.apply(x.call("pointee_in_table", entry), &shown);
-            named = x.apply(x.call("named_in_table", entry), &[named]);
-        }
-        let late = x.call("scheme", &[x.number(0), self.positions(&pointee.called)]);
-        let picked = x.pair(x.call("picked", &[x.the("regions"), late]), x.unit());
-        let (bounds, fixed) = (
-            self.calling.described.bounds.clone(),
-            self.fixed_lifetimes(),
-        );
-        fit.add_needed(x, &bounds, &self.keys_in(fixed));
-
-        let code = [
-            how,
-            x.function(&["regions"], named),
-            x.function(&["regions"], picked),
-            self.position_of(during),
-            x.list(&bounds),
-            fixed,
-            x.list(&fit.tokens),
-            x.function(&["regions", "outlive", "tokens"], is_callable),
-        ];
-        self.calling.described = CallLifetimes::new(&fit.regions);
-        Ok(code)
+        self.at_levels_of(function, planned.cite(Library::Goals, part))
     }
 
-    /// The checker's `Named` and `IsCallableDuring`.
-    fn function_pointee(
-        &mut self,
-        called: &Called<'a>,
-        during: Expr<'a>,
-    ) -> Result<(Expr<'a>, Expr<'a>), Unsupported> {
+    fn size_of(&self, called: &Called<'a>, planned: &Planned, values: &[Typed<'a>]) -> Typed<'a> {
         let x = self.exprs;
-        let offer = match self.reach_of(called.function)? {
-            Reached::Lower => x.call("first_offer", &[self.is_offered(called.function)]),
-            Reached::Partial => x.call("second_offer", &[self.is_offered(called.function)]),
-            Reached::Cycle(_) => {
-                return self.unsupported("a pointer to a function in the same cycle");
-            }
+        let Ok(slots) = self.passed_for(called.function, &[], &called.arguments, Selection::Plain)
+        else {
+            return Typed::fixed(self.unstated());
         };
 
-        self.check_unconditional(called)?;
-        let needs = self.needs_and_spans(called, Span::Throughout(during))?;
-        let (mut shown, mut ranked) = (x.library("no_constraints"), self.ranked_needs(called)?);
-        for (need, span, taken) in needs.iter().rev() {
-            let rank = ranked.pop();
-            if let Need::FindsAlive(_) = need {
-                continue;
-            }
-            let this = self.show_goal(match (*taken, rank) {
-                (_, Some(Some(it))) => Goal::Ranked(it, *span),
-                (0, _) => Goal::Relaxed(need.clone(), *span),
-                (lifetimes, _) => Goal::ForAll(need.clone(), lifetimes, *span),
-            })?;
-            shown = x.call("and_constraints", &[this, shown]);
+        let written = planned.cite(Library::Invariants, "size");
+        let mut size = self.at_levels_of(called.function, written);
+        for (_, argument) in &slots {
+            size = x.apply(size, &[*argument]);
         }
-
-        let (contract, generics) = (
-            self.contract(called.function),
-            self.limited_generics(called),
-        );
-        Ok((
-            x.call("named_function", &[contract, generics]),
-            x.call(
-                "function_pointee",
-                &[
-                    self.own_givens(),
-                    during,
-                    contract,
-                    generics,
-                    offer,
-                    self.may_roam(called.function),
-                    shown,
-                ],
-            ),
-        ))
+        Typed::apply(x, size, values)
     }
 
-    /// The same, for a pointer whose calls end.
-    fn total_pointee(
+    fn own_size(&self) -> Typed<'a> {
+        let (own, mut values) = (self.itself(), Vec::new());
+        for it in &self.state.parameters {
+            values.push(it.original.typed);
+        }
+        self.size_of(&own, self.own_planned(), &values)
+    }
+
+    pub(crate) fn ask_smaller(
         &mut self,
         called: &Called<'a>,
-        during: Expr<'a>,
-    ) -> Result<(Expr<'a>, Expr<'a>), Unsupported> {
-        if self.has_bounds(called)? {
-            return self.unsupported("a total pointer to a function with bounds");
-        }
-        let (x, function) = (
+        planned: &Planned,
+        name: &str,
+        values: &[Typed<'a>],
+    ) -> Expr<'a> {
+        let (x, sizes) = (
             self.exprs,
-            [self.contract(called.function), self.generics_of(called)],
+            [self.size_of(called, planned, values), self.own_size()],
         );
-        let rule = x.apply(
-            x.call("total_pointee", &[self.own_givens(), during]),
-            &function,
-        );
-
-        let mut found = x.unit();
-        for need in self.needs_of(called)?.iter().rev() {
-            let shown = match need {
-                Need::FindsAlive(local) => self.alive_at_entry(local),
-                _ => Some(x.refl()),
-            };
-            let Some(shown) = shown else {
-                return self.unsupported(UNKNOWN);
-            };
-            found = x.pair(shown, found);
-        }
-        Ok((
-            x.call("named_function", &function),
-            x.apply(
-                rule,
-                &[
-                    self.is_offered(called.function),
-                    self.may_roam(called.function),
-                    found,
-                ],
-            ),
-        ))
+        let less = Typed::apply(x, x.library("NaturalLess"), &sizes);
+        self.ask_if_total(&format!("{name}-smaller"), less)
     }
 
-    /// `Named` and `IsCallableDuring`, for one of the function's own bounds.
-    fn method_pointee(
+    /// It may assume the function's own `total_if`, which is `total`, unless a lock may be held.
+    pub(crate) fn ask_if_total(&mut self, name: &str, claim: Typed<'a>) -> Expr<'a> {
+        if let Some(why) = self.resources.lock_tables.why {
+            return self.ask_if_ending(name, claim, why);
+        }
+        if self.must_end() {
+            return self.ask(name, claim);
+        }
+
+        let (x, sides) = (self.exprs, [self.own_clause("total_if", None), claim]);
+        x.apply(
+            self.ask(name, Typed::apply(x, x.library("Entails"), &sides)),
+            &[x.the("total")],
+        )
+    }
+
+    // Impls in the cycle
+
+    /// The callee's `total_if`, at any limit that the caller's own size is within.
+    pub(crate) fn ask_ends(
         &mut self,
-        need: &Need<'a>,
-        during: Expr<'a>,
-    ) -> Result<(Expr<'a>, Expr<'a>), Unsupported> {
-        let (x, Some(position)) = (self.exprs, self.position_of_need(need)) else {
-            return self.unsupported(OF_A_BOUND);
+        called: &Called<'a>,
+        name: &str,
+        values: &[Typed<'a>],
+    ) -> Expr<'a> {
+        let (x, name, claim) = (
+            self.exprs,
+            format!("{name}-ends"),
+            self.clause(called.function, "total_if", &called.arguments, values),
+        );
+        let pairs = self.limited_impls(&called.arguments, x.the("limit"));
+        if pairs.is_empty() {
+            return self.ask_total_if(called, &name, claim);
+        }
+
+        let limited = Typed {
+            term: x.function(&["limit"], replaced(x, claim.term, &pairs)),
+            path: x.function(&["limit"], replaced(x, claim.path, &pairs)),
         };
-        let shown = self.show_goal(Goal::Relaxed(need.clone(), Span::Throughout(during)))?;
-        Ok((
-            x.call("bounds_method", &[self.own_givens(), position]),
-            x.call(
-                "method_pointee",
-                &[self.own_givens(), during, position, shown],
-            ),
-        ))
+        let claim = Typed::apply(x, x.library("AtAnyLimit"), &[self.own_size(), limited]);
+        x.apply(
+            self.ask_total_if(called, &name, claim),
+            &[self.size_limit(), x.the("within")],
+        )
+    }
+
+    fn ask_total_if(&mut self, called: &Called<'a>, name: &str, claim: Typed<'a>) -> Expr<'a> {
+        self.asked.advice = self.lock_limit_text(called.function);
+        let answer = self.ask_if_total(name, claim);
+        self.asked.advice = String::new();
+        answer
+    }
+
+    /// The callee's `Generics`.
+    pub(crate) fn limited_generics(&mut self, called: &Called<'a>) -> Expr<'a> {
+        let pairs = self.limited_impls(&called.arguments, self.size_limit());
+        replaced(self.exprs, self.generics_of(called), &pairs)
+    }
+
+    fn size_limit(&self) -> Expr<'a> {
+        let x = self.exprs;
+        x.field(x.field(x.the("entry"), "budget"), "size")
+    }
+
+    /// Each one's members, and what replaces them.
+    fn limited_impls(
+        &mut self,
+        arguments: &[Type<'a>],
+        limit: Expr<'a>,
+    ) -> Vec<(Expr<'a>, Expr<'a>)> {
+        let mut pairs = Vec::new();
+        if !self.planned.is_recursive() {
+            return pairs;
+        }
+
+        for (witness, below) in self.impls_in(arguments).iter().rev() {
+            if let Some(pair) = self.limited_members(witness, below, &pairs, limit) {
+                pairs.push(pair);
+            }
+        }
+        pairs
+    }
+
+    /// Each with its `members_below`. It comes before those, and before the impls that meet its own bounds.
+    fn impls_in(&mut self, arguments: &[Type<'a>]) -> Vec<(Type<'a>, Vec<Type<'a>>)> {
+        let (mut all, mut pending) = (Vec::new(), arguments.to_vec());
+        let most = self.plan.items().limits().max_type_size() as usize;
+        while let Some(ty) = pending.pop() {
+            pending.append(&mut ty.parts.clone());
+            if matches!(ty.head, Head::Impl(_) | Head::BuiltIn(_)) {
+                let below = self.members_below(&ty).unwrap_or_default();
+                // An associated type's bound may lead to ever larger impls.
+                if all.len() < most {
+                    pending.append(&mut below.clone());
+                }
+                all.push((ty, below));
+            }
+        }
+        all
+    }
+
+    /// The other witnesses whose members the type of this one's takes, such as its supertraits'.
+    fn members_below(&mut self, witness: &Type<'a>) -> Option<Vec<Type<'a>>> {
+        let (own, mut below) = (self.itself(), Vec::new());
+        let (mut terms, value, variables) = self.in_own_scope(witness).ok()?;
+        let (of, at) = self.tried(terms.scope.bound_of(&value))?;
+        let scope = self.tried(Scope::new(of.item()))?;
+        for slot in scope.slots() {
+            if slot.sort == Sort::Members
+                && !slot.path.is_empty()
+                && let Some(other) = &self.tried(terms.scope.follow(&slot.path, &at))
+                && !other.is(&value)
+            {
+                let ty = self.translate(&mut terms, other, &own, &variables);
+                below.push(self.normalized(&ty));
+            }
+        }
+        Some(below)
+    }
+
+    fn is_any_replaced(&self, witnesses: &[Type<'a>], pairs: &[(Expr<'a>, Expr<'a>)]) -> bool {
+        for (replaced, _) in pairs {
+            for witness in witnesses {
+                if self.members(witness) == *replaced {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// `inner` has those that are replaced so far.
+    fn limited_members(
+        &mut self,
+        witness: &Type<'a>,
+        below: &[Type<'a>],
+        inner: &[(Expr<'a>, Expr<'a>)],
+        limit: Expr<'a>,
+    ) -> Option<(Expr<'a>, Expr<'a>)> {
+        let (x, methods) = (self.exprs, self.methods_of(witness)?);
+        let (mut terms, value, variables) = self.in_own_scope(witness).ok()?;
+        if self.stated(terms.is_marker(&value)).ok()? || terms.scope.is_family(&value) {
+            return None;
+        }
+        let whole = self.import(&self.tried(terms.members(&value))?, &variables);
+        let members = replaced(x, whole, inner);
+
+        let (mut fields, mut is_limited) = (Vec::new(), self.is_any_replaced(below, inner));
+        let of = self.tried(terms.scope.bound_of(&value))?.0;
+        for member in &self.summary_of(of).ok()?.ghosts {
+            fields.push((
+                x.common(member.name.as_str()),
+                x.field(members, member.name.as_str()),
+            ));
+        }
+        for method in &methods {
+            let name = method.function.seen.item().name();
+            let (ends, allows) = (format!("{name}-total_if"), format!("{name}-allows"));
+            let clause = x.field(members, &ends);
+
+            is_limited = is_limited || self.is_in_cycle(method);
+            fields.push((
+                x.common(&ends),
+                if let Ok(Reached::Cycle(planned)) = self.reach_of(method.function) {
+                    self.below_limit(method, planned, clause, limit)
+                } else {
+                    clause
+                },
+            ));
+            fields.push((x.common(&allows), x.field(members, &allows)));
+        }
+        for method in &statements::markable_methods(of) {
+            for keyword in ["total_if", "allows"] {
+                let name = format!("{}-{keyword}", method.item().name());
+                fields.push((x.common(&name), x.field(members, &name)));
+            }
+        }
+        fields.push((x.common("is-large"), x.field(members, "is-large")));
+
+        if is_limited && !inner.iter().any(|it| it.0 == whole) {
+            Some((whole, x.record(Braces::Value, &fields)))
+        } else {
+            None
+        }
+    }
+
+    fn below_limit(
+        &self,
+        method: &Called<'a>,
+        planned: &Planned,
+        clause: Expr<'a>,
+        limit: Expr<'a>,
+    ) -> Expr<'a> {
+        let (x, mut binders, mut values) = (self.exprs, Vec::new(), Vec::new());
+        for index in 0..self.arity(method.function) {
+            let binder = x.common(&format!("argument-{index}"));
+            binders.push(binder);
+            values.push(Typed::fixed(x.bound(binder)));
+        }
+
+        let as_written = Typed::apply(x, x.apply(clause, &[x.the("inner-call")]), &values).term;
+        let mut limited = x.call(
+            "Besides",
+            &[
+                as_written,
+                x.call(
+                    "NaturalLess",
+                    &[self.size_of(method, planned, &values).term, limit],
+                ),
+            ],
+        );
+        while let Some(binder) = binders.pop() {
+            limited = x.lambda(binder, limited);
+        }
+        x.function(&["inner-call"], limited)
     }
 }

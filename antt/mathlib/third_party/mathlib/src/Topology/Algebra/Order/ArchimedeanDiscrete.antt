@@ -1,405 +1,593 @@
--- Copyright (c) 2025 David Loeffler. All rights reserved.
+-- Copyright (c) 2022 Benjamin Davidson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: David Loeffler
+-- Authors: Benjamin Davidson, Devon Tuma, Eric Rodriguez, Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Discreteness of subgroups in archimedean ordered groups
+-- # Topologies on linear ordered fields
 --
--- This file contains some supplements to the results in
--- `mathlib.Topology.Algebra.Order.Archimedean`, involving discreteness of subgroups.
+-- In this file we prove that a linear ordered field with order topology has continuous
+-- multiplication and division (apart from zero in the denominator). We also prove that if `f` tends
+-- to a positive number and `g` tends to positive infinity, then `f * g` tends to positive infinity.
 
-from mathlib.Algebra.Group.Subgroup.Lattice use
-    AddSubgroup-has_top, AddSubgroup-unique_subtype_mem_bot, Subgroup-has_top,
-    Subgroup-unique_subtype_mem_bot
-from mathlib.Algebra.Order.Archimedean.Defs use Archimedean, MulArchimedean
-from mathlib.Algebra.Order.Group.Basic use zpow-lt-zpow_iff_right, zsmul-lt-zsmul_iff_left
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Basic.Logic.Basic.Xor
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Ext.Subtype
-use mathlib.GroupTheory.ArchimedeanDensely.LinearOrderedAddCommGroup
-use mathlib.GroupTheory.ArchimedeanDensely.LinearOrderedCommGroup
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use
-    is_add_cyclic_of_subsingleton, is_cyclic_of_subsingleton
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup use
-    AddSubgroup-is_add_cyclic, Subgroup-is_cyclic
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid, AddMonoid-to_add_zero_class, AddSubgroup, AddSubgroup-coded,
-    AddSubgroup-set_like, AddSubgroup-set_like-coe, AddSubgroup-set_like-sort,
-    AddSubgroup-to_add_group, AddZero-to_add, AddZeroClass-to_add_zero, CommGroup,
-    CommGroup-to_comm_monoid, CommGroup-to_group, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid, Group-to_div_inv_monoid,
-    Group-to_division_monoid, Int-has_lt, Int-has_nat_cast, Int-has_neg, InvOneClass-to_inv,
-    InvOneClass-to_one, IsAddCyclic, IsAddCyclic-encodes, IsAddCyclic-mere, IsAddCyclicᵖ, IsCyclic,
-    IsCyclic-encodes, IsCyclic-mere, IsCyclicᵖ,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedMonoid, IsOrderedMonoid-to_mul_left_mono,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulOneClass-to_mul_one, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, Subgroup, Subgroup-coded, Subgroup-set_like,
-    Subgroup-set_like-coe, Subgroup-set_like-sort, Subgroup-to_group,
-    SubtractionMonoid-to_sub_neg_zero_monoid, ZPow-to_pow, ZSMul-to_smul,
-    is_left_cancel_add_of_add_left_reflect_le, neg-zsmul, neg_nonneg, of_nat-zsmul, one-le-inv',
-    one-nsmul, zero-zsmul, zpow-zero, ℤ#, #◌, ◌^ℤ◌
+from mathlib.Algebra.Arithmetic.Int use ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Field.Defs use
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring, Semifield,
+    Semifield-to_comm_semiring
+from mathlib.Algebra.Group.Basic use inv-Surjective, sub-zero, zpow-neg
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_inv, InvOneClass-to_inv, InvOneClass-to_one, InvolutiveInv-to_inv,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, div-eq-mul-inv, inv-inv,
+    neg-neg, zpow-nat_cast, zpow-zero
+from mathlib.Algebra.Group.Monoid use AddZero-to_add, mul-one, pow-zero
+from mathlib.Algebra.Group.Semigroup use IsLeftCancelAdd, mul_comm
+from mathlib.Algebra.GroupWithZero.Basic use zero-div
+from mathlib.Algebra.GroupWithZero.Defs use
+    GroupWithZero-to_div_inv_monoid, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, mul-zero, zero-mul
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.GroupWithZero.Units.Equiv.Equiv
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_inv
+from mathlib.Algebra.Order.Field.Basic use
+    exists_pos-mul-lt, half-lt_self, half-pos, one-half-lt-one, one-half-pos
+from mathlib.Algebra.Order.Group.Abs use abs-le
+from mathlib.Algebra.Order.Group.OrderIso use neg-le
+from mathlib.Algebra.Order.Group.Unbundled.Abs use
+    abs, abs-zero, abs_nonneg, le-abs_self, neg-le-abs, ∣◌∣
+from mathlib.Algebra.Order.Group.Unbundled.Basic use neg-pos
+from mathlib.Algebra.Order.GroupWithZero.Basic use
+    inv-lt-one_of_one-lt₀, inv-lt_of_inv-lt₀, inv-neg'', inv-pos, lt-inv_of_lt-inv₀,
+    mul-le_of_le-one_left, one-lt-inv₀
+from mathlib.Algebra.Order.GroupWithZero.Defs use
+    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use is_left_cancel_add_of_add_left_reflect_le
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Algebra.Order.Ring.Defs use
+    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero,
+    IsStrictOrderedRing-to_no_max_order, IsStrictOrderedRing-to_zero_le_one_class
+from mathlib.Algebra.Order.ZeroLeOne use one-pos
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring-to_non_unital_comm_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, NonUnitalNonAssocRing,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_mul_zero_class,
+    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, neg-mul, neg-mul-eq-mul-neg
+from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Function
+from mathlib.Instances.Parts.Data use
+    basics, cancel_orders, complete_lattices, fields, filters, integers, ordered_rings
+from mathlib.Order.Directed use SemilatticeInf-is_codirected_order, SemilatticeSup-is_directed_order
+from mathlib.Order.Filter.AtTopBot.Basic use Filter-at_top_ne_bot
+from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
+from mathlib.Order.Filter.Basic use Filter-complete_lattice
+from mathlib.Order.Filter.Defs use
+    EventuallyLeᵖ, Eventuallyᵖ, Filter, Filter-coded, Tendsto, Tendstoᵖ, ∀ᶠ, ◌×ᶠ◌, 𝓟◌
+from mathlib.Order.Filter.Pointwise use Filter-involutive_inv
+from mathlib.Order.Max use no_bot_order_of_no_min_order, no_top_order_of_no_max_order
+from mathlib.Order.MinMax use le-max_of_le_left, le-max_of_le_right
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-mere, ap, by_em, dec, enc, obtain, or_elim, or_inl, or_inr, out_eq, out_ex,
-    subst, suppose_not, sym, Π_mere, Σ_coded, ℤ, ∃, ∃_encodes, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere,
-    ⊥_mere, 𝟘, 𝟙, -◌, ↥◌, ◌-◌, ◌<◌, ◌>◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    Coded, ap, fun_ext, in_all, in_and, le_of_le_of_eq, max, obtain, or_elim, or_inl, or_inr, subst,
+    sym, Ω, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    DenselyOrdered, DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder, Nontrivial,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set,
-    Set-has_membership, SetLike-has_membership, Unique-subsingleton, Xor,
-    distrib_lattice_of_linear_order, eq-or-lt_of_le, false_of_Nontrivial_of_Subsingleton,
-    le_of_not-ge, xor_iff_iff_not, ⊤, ◌⁻¹'◌, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    Dense, DenseRangeᵖ, Denseᵖ, DiscreteTopology, DiscreteTopology-mere,
-    IsTopologicalAddGroup-to_continuous_add, IsTopologicalGroup-to_continuous_mul,
-    OrderClosedTopology-to_t2_space, OrderTopology, OrderTopology-to_order_closed_topology,
-    Subsingleton-discrete_topology, Subtype-topological_space, T2Space-t1_space, TopologicalSpace,
-    separately_continuous_add_of_continuous_add, separately_continuous_mul_of_continuous_mul
+    LinearOrder, Nontrivial-to_nonempty, SemilatticeInf-to_partial_order, Set, Set-has_membership,
+    eq-or-ne, inf-le_left, le-max_left, le-max_right, le_of_eq, le_of_lt, le_trans, lt_of_le_of_lt,
+    lt_of_lt_of_le, lt_trans, lt_trichotomy, max-lt, ne_of_gt, set_of
 from mathlib.Solve.Int use int_arith
-use mathlib.Tactic.Nontriviality.Core.Nontriviality
-use mathlib.Topology.Algebra.Group.Basic.DiscreteTopology
-from mathlib.Topology.Algebra.Group.Subgroup use
-    AddSubgroup-is_topological_add_group_subtype_mem, Subgroup-is_topological_group_subtype_mem
-from mathlib.Topology.Algebra.OpenSubgroup use
-    AddSubgroup-is_closed_of_discrete_topology, Subgroup-is_closed_of_discrete_topology
-from mathlib.Topology.Algebra.Order.Group use
-    LinearOrderedAddCommGroup-to_is_topological_add_group,
-    LinearOrderedCommGroup-to_is_topological_group, not-DenseRange-zpow, not-DenseRange-zsmul
-use mathlib.Topology.Closure.Dense
-use mathlib.Topology.Closure.IsClosed
-use mathlib.Topology.Order.Defs.Subsingleton
-use mathlib.Topology.Order.DenselyOrdered.DenselyOrdered
-pub mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use coe-eq-univ
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup use
-      zmultiples-neg, zmultiples-zero-eq-bot
-  pub from mathlib.GroupTheory.ArchimedeanDensely.AddSubgroup use IsAddCyclic-of_Disjoint-Ioo-zero
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.AddSubgroup use
-      IsAddCyclic-iff_exists_zmultiples-eq-top, is_add_cyclic
-  pub from mathlib.Topology.Algebra.OpenSubgroup.AddSubgroup use is_closed_of_discrete_topology
-  pub from mathlib.Topology.Algebra.Order.Archimedean.AddSubgroup use Dense-of_not_isolated_zero
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup use zmultiples
+from mathlib.Solve.Omega use nat_arith
+from mathlib.Tactic.Lift use Int-can_lift
+use mathlib.Tactic.Lift.CanLift
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing
+use mathlib.Topology.Algebra.Field.IsTopologicalDivisionRing
+from mathlib.Topology.Algebra.Group.Defs use IsTopologicalAddGroup
+from mathlib.Topology.Algebra.GroupWithZero use ContinuousInv₀
+use mathlib.Topology.Algebra.GroupWithZero.ContinuousInv₀
+from mathlib.Topology.Algebra.Monoid.Defs use
+    ContinuousMul, separately_continuous_mul_of_continuous_mul
+use mathlib.Topology.Algebra.Order as Up
+from mathlib.Topology.Algebra.Order.Group use LinearOrderedAddCommGroup-to_is_topological_add_group
+from mathlib.Topology.Algebra.Ring.Basic use
+    IsSemitopologicalRing-to_continuous_neg, IsTopologicalRing,
+    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
+    IsTopologicalSemiring-to_continuous_mul
+from mathlib.Topology.Defs.Basic use TopologicalSpace
+from mathlib.Topology.Defs.Filter use nhds, nhds_within, 𝓝<◌, 𝓝>◌, 𝓝◌
+from mathlib.Topology.Order.Basic use
+    OrderTopology, OrderTopology-to_order_closed_topology, lt-mem-nhds
+from mathlib.Topology.Order.LeftRightNhds use nhds-basis-abs-sub-lt, nhds_gt-basis, nhds_lt-basis
+from mathlib.Topology.Order.OrderClosed use
+    Ioi-mem-nhds, Ioo-mem-nhds, OrderClosedTopology-to_t2_space, closed_ici_topology,
+    closed_iic_topology, not-Tendsto-nhds_of_Tendsto-at_bot, not-Tendsto-nhds_of_Tendsto-at_top
+from mathlib.Topology.Separation.Hausdorff use T2Space-t1_space
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+pub mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use mono, mp
+  pub from mathlib.Order.Filter.Map.Eventually use comap
+
+mod Filter where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_bot-basis-Iio', at_top-basis-Ioi'
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
+  pub from mathlib.Order.Filter.Defs.Filter use comap, mp_mem, univ-mem'
+  pub from mathlib.Order.Filter.Map.Filter use comap-inf, comap-principal
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
+        Tendsto-iff, comp-Surjective, congr, eq_of_same_basis, map, prod
 
 mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use DiscreteTopology-iff
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use comap-nhds-eq
+  unfoldable pub from mathlib.Topology.Algebra.GroupWithZero.Homeomorph use mul_left₀
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
 
-  pub mod Set where
-    pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph.Set use univ
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
+  pub from mathlib.Algebra.Arithmetic.IntOrder use neg_succ-lt-zero
+  pub from mathlib.Base.Int.Int use rec
 
-mod IsOpen where
-  pub from mathlib.Topology.Order.Defs.IsOpen use induced_iff
-  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioo
+pub mod IsTopologicalRing where
+  pub from mathlib.Topology.Algebra.Ring.Basic.IsTopologicalRing use of_AddGroup_of_nhds-zero
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ioo, mem-Ioo
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-inv-eq-inv
+  pub from mathlib.Algebra.Order.Group.Pointwise.Interval.Set use
+      inv-Iio₀, inv-Ioi₀, preimage-const-mul-Ioi₀
+  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio, Ioi, Ioo
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.AtTopBot.Field.Tendsto use
+      at_top-mul-const, const-mul-pow-at_bot_iff, const-mul-pow-at_top_iff
+  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot-at_top, neg-at_top-at_bot
+  pub from mathlib.Order.Filter.AtTopBot.Ring.Tendsto use pow-at_top
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use Eventually-ge-at_top, at_top_mono'
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, eventually, mono_right
+  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use neg
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-mul, mul
+  pub from mathlib.Topology.Algebra.Order.Group.Tendsto use abs, zero_iff_abs-Tendsto-zero
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.Basic.Tendsto use of_Tendsto_of_Tendsto_of_le_of_le', order
+  pub from mathlib.Topology.Separation.Basic.Tendsto use const-nhds_iff
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
 
-pub mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use coe-eq-univ
-  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use zpowers-inv, zpowers-one-eq-bot
-  pub from mathlib.GroupTheory.ArchimedeanDensely.Subgroup use IsCyclic-of_Disjoint-Ioo-one
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.Subgroup use
-      IsCyclic-iff_exists_zpowers-eq-top, is_cyclic
-  pub from mathlib.Topology.Algebra.OpenSubgroup.Subgroup use is_closed_of_discrete_topology
-  pub from mathlib.Topology.Algebra.Order.Archimedean.Subgroup use Dense-of_not_isolated_one
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use zpowers
+mod Units where
+  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Units use mul_left
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
 
-pub mod Subgroup where
-  -- In a linearly ordered group with the order topology, the powers of a single element form a
-  -- discrete subgroup.
-  instance pub discrete_topology_zmultiples {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃oG : LinearOrder G⦄ ⦃omG : IsOrderedMonoid G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄ (g : G)
-      → DiscreteTopology (↥ (zpowers g))
-  discrete_topology_zmultiples {G} g = by_em (𝟙 ≤ g) (pos g) λ n.
-      subst (λ H. DiscreteTopology (↥ H)) (zpowers-inv {G = G})
-        (pos (g ⁻¹) (one-le-inv'.1 (le_of_not-ge n)))
+pub mod Tendsto where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃f𝕜 : Semifield 𝕜⦄
+      ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄
+      ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+    -- In a linearly ordered semifield with the order topology, if `f` tends to `at_top` and `g`
+    -- tends to a positive constant `C` then `f * g` tends to `at_top`.
+    pub at_top-mul-pos :
+        {l : Filter α} {f g : α → 𝕜} {C : 𝕜} (hC : 𝟘 < C) (hf : Tendsto f l at_top)
+        (hg : Tendsto g l (𝓝 C))
+        → Tendsto (λ x. f x * g x) l at_top
+    unfolding EventuallyLeᵖ
+    at_top-mul-pos {l} hC hf hg =
+        at_top_mono' l
+          (Eventually.mp (Eventually-ge-at_top hf 𝟘) (
+            Eventually.mono (eventually hg (lt-mem-nhds (half-lt_self hC)))
+              λ _ hg. in_all (mul-le-mul_of_nonneg_left (le_of_lt hg))))
+          (at_top-mul-const (half-pos hC) hf)
+
+    -- In a linearly ordered semifield with the order topology, if `f` tends to a positive constant
+    -- `C` and `g` tends to `at_top` then `f * g` tends to `at_top`.
+    pub pos-mul-at_top :
+        {l : Filter α} {f g : α → 𝕜} {C : 𝕜} (hC : 𝟘 < C) (hf : Tendsto f l (𝓝 C))
+        (hg : Tendsto g l at_top)
+        → Tendsto (λ x. f x * g x) l at_top
+    pos-mul-at_top {f} {g} hC hf hg =
+        rw (fun_ext λ x. mul_comm (g x) (f x)) at (at_top-mul-pos hC hg hf)
+
+mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+    ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+  pub inv-at_top₀ : (at_top {α = 𝕜}) ⁻¹ ≡ 𝓝> 𝟘
+  inv-at_top₀ =
+      Filter.HasBasis.eq_of_same_basis
+        (Filter.HasBasis.comp-Surjective (Filter.HasBasis.map ◌⁻¹ (Filter.at_top-basis-Ioi' 𝟘))
+          inv-Surjective)
+        (Filter.HasBasis.congr (nhds_gt-basis 𝟘) (λ a. (inv-pos.1, inv-pos.0))
+          λ a ha.
+            sym (Set.image-inv-eq-inv ∙ Set.inv-Ioi₀ (inv-pos.1 ha) ∙ ap (Set.Ioo 𝟘) (inv-inv a)))
+
+  pub inv-nhds_gt-zero : (𝓝> (𝟘 {α = 𝕜})) ⁻¹ ≡ at_top
+  inv-nhds_gt-zero = ap ◌⁻¹ (sym inv-at_top₀) ∙ inv-inv at_top
+
+pub mod Tendsto where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+    -- The function `λ x. x ⁻¹` tends to +∞ on the right of `𝟘`.
+    pub inv-nhds_gt-zero : Tendsto (λ (x : 𝕜). x ⁻¹) (𝓝> 𝟘) at_top
+    unfolding Set.Ioi Tendstoᵖ nhds_within
+    inv-nhds_gt-zero = grind (Up.Field.inv-nhds_gt-zero, le_of_eq)
+
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
+    -- The function `λ r. r ⁻¹` tends to `𝟘` on the right as r → +∞.
+    pub inv-at_top-nhds_gt-zero :
+        ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+        → Tendsto (λ (r : 𝕜). r ⁻¹) at_top (𝓝> 𝟘)
+    unfolding Set.Ioi Tendstoᵖ nhds_within
+    inv-at_top-nhds_gt-zero = grind (inv-at_top₀, le_of_eq)
+
+    pub nhds_gt-zero_of_comp-inv-Tendsto-at_top {κ} :
+        {α : Type κ} ⦃cα : Coded α⦄ ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+        ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+        {l : Filter α} {f : 𝕜 → α} (h : Tendsto (λ (x : 𝕜). f (x ⁻¹)) at_top l)
+        → Tendsto f (𝓝> 𝟘) l
+    nhds_gt-zero_of_comp-inv-Tendsto-at_top {l} {f} h =
+        subst (λ g. Tendsto g (𝓝> 𝟘) l) (fun_ext λ x. ap f (inv-inv x)) (comp h inv-nhds_gt-zero)
+
+    pub inv-at_top-zero :
+        ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+        → Tendsto (λ (r : 𝕜). r ⁻¹) at_top (𝓝 𝟘)
+    unfolding nhds_within
+    inv-at_top-zero = mono_right inv-at_top-nhds_gt-zero inf-le_left
+
+    mod _ {κ} {α : Type κ} ⦃cα : Coded α⦄ ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+        ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+        {l : Filter α} {f : α → 𝕜} where
+      pub inv-Tendsto-at_top : (h : Tendsto f l at_top) → Tendsto (f ⁻¹) l (𝓝 𝟘)
+      inv-Tendsto-at_top h = comp inv-at_top-zero h
+
+      pub inv-Tendsto-nhds_gt-zero : (h : Tendsto f l (𝓝> 𝟘)) → Tendsto (f ⁻¹) l at_top
+      inv-Tendsto-nhds_gt-zero h = comp inv-nhds_gt-zero h
+
+    mod _ ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+      -- The function `λ (x : 𝕜). x ^ (- ↑ℤ n)` tends to `𝟘` at +∞ for any positive natural `n`. A
+      -- version for positive real powers exists as `Tendsto.rpow-neg-at_top`.
+      pub pow-neg-at_top : {n : ℕ} (hn : n ≢ 0) → Tendsto (λ (x : 𝕜). x ^ (- ↑ℤ n)) at_top (𝓝 𝟘)
+      pow-neg-at_top {n} hn =
+          subst (λ g. Tendsto g at_top (𝓝 𝟘))
+            (sym (fun_ext λ x. zpow-neg x (ℕ↑ n) ∙ ap ◌⁻¹ (zpow-nat_cast x n)))
+            (inv-Tendsto-at_top (pow-at_top hn))
+
+      pub zpow-at_top-zero : {n : ℤ} (hn : n < 𝟘) → Tendsto (λ (x : 𝕜). x ^ n) at_top (𝓝 𝟘)
+      zpow-at_top-zero {n} hn =
+          obtain (CanLift.prf {cond = 𝟘 ≤ᵖ◌} (- n) (omega (nat_arith, int_arith))) λ N h.
+            subst (λ m. Tendsto (λ (x : 𝕜). x ^ m) at_top (𝓝 𝟘)) (ap (λ z. - z) h ∙ neg-neg n)
+              (pow-neg-at_top {n = N} λ e. omega (nat_arith, int_arith))
+
+pub mod IsStrictOrderedRing where
+  instance pub to_continuous_inv₀ {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Semifield 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+      ⦃cm𝕜 : ContinuousMul 𝕜⦄
+      → ContinuousInv₀ 𝕜
+  unfolding Eventuallyᵖ Set Set.Ioi Set.Ioo ◌∈ᵖ◌
+  to_continuous_inv₀ = ContinuousInv₀.of_nhds-one (
+      Tendsto.order.1
+        (λ x hx.
+            let h₀ : 𝟘 < max x (𝟙 / # 2) = lt_of_lt_of_le one-half-pos (le-max_right x (𝟙 / # 2)) in
+            let h₁ : max x (𝟙 / # 2) < 𝟙 = max-lt hx one-half-lt-one in
+            Filter.mp_mem {f = 𝓝 𝟙}
+              (Ioo-mem-nhds (one-pos ⦃h = NeZero.one⦄) ((one-lt-inv₀ h₀).1 h₁))
+              (Filter.univ-mem' {f = 𝓝 𝟙} λ y.
+                in_all λ hy.
+                  lt_of_le_of_lt (le-max_left x (𝟙 / # 2)) (lt-inv_of_lt-inv₀ (hy ⬝₀) (hy ⬝₁))),
+          λ x hx. Filter.mp_mem {f = 𝓝 𝟙} (Ioi-mem-nhds (inv-lt-one_of_one-lt₀ hx)) (
+            Filter.univ-mem' {f = 𝓝 𝟙}
+              λ y. in_all (inv-lt_of_inv-lt₀ (lt_trans (one-pos ⦃h = NeZero.one⦄) hx)))))
+
+pub from IsStrictOrderedRing use to_continuous_inv₀ as IsStrictOrderedRing-to_continuous_inv₀
+
+pub mod IsTopologicalRing where
+  -- If a (possibly non-unital and/or non-associative) ring `R` admits a submultiplicative
+  -- nonnegative norm `norm : R → 𝕜`, where `𝕜` is a linear ordered field, and the open balls
+  -- `set_of λ x. norm x <ᵖ ε`, `ε > 𝟘`, form a basis of neighborhoods of zero, then `R` is a
+  -- topological ring.
+  pub of_norm {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rR : NonUnitalNonAssocRing R⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃tagR : IsTopologicalAddGroup R⦄ (norm : R → 𝕜) (norm_nonneg : (x : R) → 𝟘 ≤ norm x)
+      (norm_mul_le : (x y : R) → norm (x * y) ≤ norm x * norm y)
+      (nhds_basis : Filter.HasBasis (𝓝 𝟘) (λ (x : 𝕜). 𝟘 <ᵖ x) λ ε. set_of λ x. norm x <ᵖ ε)
+      → IsTopologicalRing R
+  unfolding Function.uncurry Set Set.prod ◌∈ᵖ◌
+  of_norm {R} {𝕜} norm norm_nonneg norm_mul_le nhds_basis =
+      of_AddGroup_of_nhds-zero hm (λ a. h0 _ (norm a) (norm_nonneg a) (norm_mul_le a))
+        λ b. h0 (◌* b) (norm b) (norm_nonneg b) λ a. le_of_le_of_eq (norm_mul_le a b) (mul_comm _ _)
     where
-      zn : (n : ℤ) → - # 1 < n → n < # 1 → n ≡ # 0
-      zn n h1 h2 = omega int_arith
+      h0 : (f : R → R) (c : 𝕜) → 𝟘 ≤ c → ((x : R) → norm (f x) ≤ c * norm x) → Tendsto f (𝓝 𝟘) (𝓝 𝟘)
+      h0 f c c0 hf = (Filter.HasBasis.Tendsto-iff nhds_basis nhds_basis).1 λ ε ε0.
+          obtain (exists_pos-mul-lt ε0 c) λ δ hδ. ∣ (δ, (hδ.0,
+            λ x hx.
+              let hx' : norm x < δ = hx in
+              lt_of_le_of_lt (hf x)
+                (lt_of_le_of_lt (mul-le-mul_of_nonneg_left (le_of_lt hx') c0) hδ.1))) ∣₁
 
-      mem : (a : G) (x : ↥ zpowers a) → ∃ λ (n : ℤ). a ^ℤ n ≡ x.0
-      mem a x = unfold Set Set.range SetLike.coe zpowers ◌∈ᵖ◌ in dec x.1
+      hm : Tendsto (Function.uncurry λ (x₁ x₂ : R). x₁ * x₂) (𝓝 𝟘 ×ᶠ 𝓝 𝟘) (𝓝 𝟘)
+      hm =
+          (Filter.HasBasis.Tendsto-iff (Filter.HasBasis.prod nhds_basis nhds_basis) nhds_basis).1
+            λ ε ε0. ∣ ((𝟙, ε), (in_and (one-pos ⦃h = NeZero.one⦄) ε0,
+              λ p hp.
+                let hx : norm p.0 < 𝟙 = hp ⬝₀ in
+                let hy : norm p.1 < ε = hp ⬝₁ in
+                lt_of_le_of_lt (norm_mul_le p.0 p.1)
+                  (lt_of_le_of_lt (mul-le_of_le-one_left (norm_nonneg p.1) (le_of_lt hx)) hy))) ∣₁
 
-      lo : (a : G) → 𝟙 < a → a ^ℤ (- # 1) < 𝟙 × 𝟙 < a ^ℤ # 1
-      lo a hlt =
-          (subst (λ y. a ^ℤ (- # 1) < y) (zpow-zero a)
-              ((zpow-lt-zpow_iff_right hlt).1 (omega int_arith)),
-            subst (λ y. y < a ^ℤ # 1) (zpow-zero a)
-              ((zpow-lt-zpow_iff_right hlt).1 (omega int_arith)))
+pub mod IsStrictOrderedRing where
+  instance pub topological_ring {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+      → IsTopologicalRing 𝕜
+  topological_ring {𝕜} =
+      IsTopologicalRing.of_norm abs abs_nonneg (λ a b. le_of_eq (abs-mul a b))
+        (simp sub-zero at (nhds-basis-abs-sub-lt {α = 𝕜} 𝟘))
 
-      fwd : (a : G)
-          → 𝟙 < a
-          → (x : ↥ zpowers a) → x ∈ (λ (y : ↥ zpowers a). y.0) ⁻¹' Set.Ioo (a ^ℤ (- # 1)) (a ^ℤ # 1)
-          → x ∈ ｛◌｝ˢ {α = ↥ zpowers a} 𝟙
-      fwd a hlt x h = obtain (mem a x) λ n hn.
-          let p : a ^ℤ (- # 1) < x.0 × x.0 < a ^ℤ # 1 = Set.mem-Ioo.0 (Set.mem-preimage.0 h) in
-          let e : n ≡ # 0 =
-            zn n ((zpow-lt-zpow_iff_right hlt).0 (subst (λ y. a ^ℤ (- # 1) < y) (sym hn) p.0))
-              ((zpow-lt-zpow_iff_right hlt).0 (subst (λ y. y < a ^ℤ # 1) (sym hn) p.1)) in
-          Set.mem-singleton_iff.1 (Subtype.ext_iff.1 (sym hn ∙ ap (λ k. a ^ℤ k) e ∙ zpow-zero a))
+pub from IsStrictOrderedRing use topological_ring as IsStrictOrderedRing-topological_ring
 
-      bwd : (a : G)
-          → 𝟙 < a
-          → (x : ↥ zpowers a) → x ∈ ｛◌｝ˢ {α = ↥ zpowers a} 𝟙
-          → x ∈ (λ (y : ↥ zpowers a). y.0) ⁻¹' Set.Ioo (a ^ℤ (- # 1)) (a ^ℤ # 1)
-      bwd a hlt x h = rw (Set.mem-singleton_iff.0 h) (Set.mem-preimage.1 (Set.mem-Ioo.1 (lo a hlt)))
+pub mod Tendsto where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃f𝕜 : Field 𝕜⦄
+      ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄
+      ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+    -- In a linearly ordered field with the order topology, if `f` tends to `at_top` and `g`
+    -- tends to a negative constant `C` then `f * g` tends to `at_bot`.
+    pub at_top-mul-neg :
+        {l : Filter α} {f g : α → 𝕜} {C : 𝕜} (hC : C < 𝟘) (hf : Tendsto f l at_top)
+        (hg : Tendsto g l (𝓝 C))
+        → Tendsto (λ x. f x * g x) l at_bot
+    at_top-mul-neg {l} {f} {g} hC hf hg =
+        let instance ilc : IsLeftCancelAdd 𝕜 = is_left_cancel_add_of_add_left_reflect_le in
+        subst (λ h. Tendsto h l at_bot)
+          (fun_ext λ x. ap -◌ (sym (neg-mul-eq-mul-neg (f x) (g x))) ∙ neg-neg (f x * g x))
+          (comp neg-at_top-at_bot (at_top-mul-pos (neg-pos.1 hC) hf (neg hg)))
 
-      posl : (a : G) → 𝟙 < a → DiscreteTopology (↥ zpowers a)
-      posl a hlt = DiscreteTopology.iff_IsOpen-singleton-one.1 (IsOpen.induced_iff.1 (
-            ∣ (Set.Ioo (a ^ℤ (- # 1)) (a ^ℤ # 1), (IsOpen.ioo,
-              Set.ext λ x. (fwd a hlt x, bwd a hlt x))) ∣₁))
+    -- In a linearly ordered field with the order topology, if `f` tends to a negative constant `C`
+    -- and `g` tends to `at_top` then `f * g` tends to `at_bot`.
+    pub neg-mul-at_top :
+        {l : Filter α} {f g : α → 𝕜} {C : 𝕜} (hC : C < 𝟘) (hf : Tendsto f l (𝓝 C))
+        (hg : Tendsto g l at_top)
+        → Tendsto (λ x. f x * g x) l at_bot
+    neg-mul-at_top {l} {f} {g} hC hf hg =
+        subst (λ h. Tendsto h l at_bot) (fun_ext λ x. mul_comm (g x) (f x))
+          (at_top-mul-neg hC hg hf)
 
-      pos : (a : G) → 𝟙 ≤ a → DiscreteTopology (↥ zpowers a)
-      pos a ha =
-          or_elim (eq-or-lt_of_le ha)
-            (λ e.
-              subst (λ b. DiscreteTopology (↥ zpowers b)) e
-                (subst (λ H. DiscreteTopology (↥ H)) (sym (zpowers-one-eq-bot {G = G}))
-                  Subsingleton.discrete_topology))
-            (posl a)
+    -- In a linearly ordered field with the order topology, if `f` tends to `at_bot` and `g`
+    -- tends to a positive constant `C` then `f * g` tends to `at_bot`.
+    pub at_bot-mul-pos :
+        {l : Filter α} {f g : α → 𝕜} {C : 𝕜} (hC : 𝟘 < C) (hf : Tendsto f l at_bot)
+        (hg : Tendsto g l (𝓝 C))
+        → Tendsto (λ x. f x * g x) l at_bot
+    at_bot-mul-pos {l} {f} {g} hC hf hg =
+        subst (λ h. Tendsto h l at_bot)
+          (fun_ext λ x. ap -◌ (neg-mul (f x) (g x)) ∙ neg-neg (f x * g x))
+          (comp neg-at_top-at_bot (at_top-mul-pos hC (comp neg-at_bot-at_top hf) hg))
 
-pub from Subgroup use discrete_topology_zmultiples as Subgroup-discrete_topology_zmultiples
+    -- In a linearly ordered field with the order topology, if `f` tends to `at_bot` and `g`
+    -- tends to a negative constant `C` then `f * g` tends to `at_top`.
+    pub at_bot-mul-neg :
+        {l : Filter α} {f g : α → 𝕜} {C : 𝕜} (hC : C < 𝟘) (hf : Tendsto f l at_bot)
+        (hg : Tendsto g l (𝓝 C))
+        → Tendsto (λ x. f x * g x) l at_top
+    at_bot-mul-neg {l} {f} {g} hC hf hg =
+        subst (λ k. Tendsto k l at_top)
+          (fun_ext λ x. ap -◌ (neg-mul (f x) (g x)) ∙ neg-neg (f x * g x))
+          (comp neg-at_bot-at_top (at_top-mul-neg hC (comp neg-at_bot-at_top hf) hg))
 
-pub mod AddSubgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃oG : LinearOrder G⦄
-      ⦃oamG : IsOrderedAddMonoid G⦄ ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄ where
-    -- In a linearly ordered additive group with the order topology, the multiples of a
-    -- single element form a discrete subgroup.
-    instance pub discrete_topology_zmultiples : (g : G) → DiscreteTopology (↥ (zmultiples g))
-    discrete_topology_zmultiples g = by_em (𝟘 ≤ g) (main g) λ ha.
-        subst (λ y. DiscreteTopology (↥ y)) (zmultiples-neg {g = g})
-          (main (- g) (neg_nonneg.1 (le_of_not-ge ha)))
-      where
-        mem : (k x : G) → x ∈ zmultiples k → ∃ λ (n : ℤ). n • k ≡ x
-        mem k x h =
-            unfold zmultiples Set Set.range SetLike.coe ◌∈ᵖ◌ in
-            ∥∥₁_map (out_ex h) λ (n, e). (n, out_eq e)
+    -- In a linearly ordered field with the order topology, if `f` tends to a positive constant `C`
+    -- and `g` tends to `at_bot` then `f * g` tends to `at_bot`.
+    pub pos-mul-at_bot :
+        {l : Filter α} {f g : α → 𝕜} {C : 𝕜} (hC : 𝟘 < C) (hf : Tendsto f l (𝓝 C))
+        (hg : Tendsto g l at_bot)
+        → Tendsto (λ x. f x * g x) l at_bot
+    pos-mul-at_bot {l} {f} {g} hC hf hg =
+        subst (λ k. Tendsto k l at_bot) (fun_ext λ x. mul_comm (g x) (f x))
+          (at_bot-mul-pos hC hg hf)
 
-        om : (k : G) → ℤ# 1 • k ≡ k
-        om k = of_nat-zsmul k 1 ∙ one-nsmul k
+    -- In a linearly ordered field with the order topology, if `f` tends to a negative constant `C`
+    -- and `g` tends to `at_bot` then `f * g` tends to `at_top`.
+    pub neg-mul-at_bot :
+        {l : Filter α} {f g : α → 𝕜} {C : 𝕜} (hC : C < 𝟘) (hf : Tendsto f l (𝓝 C))
+        (hg : Tendsto g l at_bot)
+        → Tendsto (λ x. f x * g x) l at_top
+    neg-mul-at_bot {l} {f} {g} hC hf hg =
+        subst (λ k. Tendsto k l at_top) (fun_ext λ x. mul_comm (g x) (f x))
+          (at_bot-mul-neg hC hg hf)
 
-        fwd : (k : G) → 𝟘 < k → (a : G) (n : ℤ) → n • k ≡ a → - k < a → a < k → a ≡ 𝟘
-        fwd k hlt a n e h1 h2 =
-            let t1 : - ℤ# 1 • k < n • k = rw (neg-zsmul, om k, e) h1 in
-            let t2 : n • k < ℤ# 1 • k = rw (om k, e) h2 in
-            let l1 : - ℤ# 1 < n = (zsmul-lt-zsmul_iff_left hlt).0 t1 in
-            let l2 : n < ℤ# 1 = (zsmul-lt-zsmul_iff_left hlt).0 t2 in
-            let n0 : n ≡ # 0 = omega int_arith in sym e ∙ ap (λ m. m • k) n0 ∙ zero-zsmul k
+mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+    ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+  pub inv-at_bot₀ : (at_bot {α = 𝕜}) ⁻¹ ≡ 𝓝< 𝟘
+  inv-at_bot₀ =
+      Filter.HasBasis.eq_of_same_basis
+        (Filter.HasBasis.comp-Surjective (Filter.HasBasis.map ◌⁻¹ (Filter.at_bot-basis-Iio' 𝟘))
+          inv-Surjective)
+        (Filter.HasBasis.congr (nhds_lt-basis 𝟘) (λ i. (inv-neg''.1, inv-neg''.0))
+          λ a ha. rw (Set.image-inv-eq-inv, Set.inv-Iio₀ (inv-neg''.1 ha), inv-inv {G = 𝕜}))
 
-        pos : (k : G) → 𝟘 < k → DiscreteTopology (↥ zmultiples k)
-        pos k hlt = DiscreteTopology.iff_IsOpen-singleton-zero.1 (IsOpen.induced_iff.1 (
-              ∣ (Set.Ioo (- k) k, (IsOpen.ioo,
-                Set.ext λ x.
-                  (λ h.
-                      let h12 : - k < x.0 × x.0 < k = Set.mem-Ioo.0 (Set.mem-preimage.0 h) in
-                      Set.mem-singleton_iff.1 (Subtype.ext_iff.1
-                        (obtain (mem k x.0 x.1) λ n e. fwd k hlt x.0 n e h12.0 h12.1)),
-                    λ h.
-                      let p : x.0 ≡ 𝟘 = ap (λ y. y.0) (Set.mem-singleton_iff.0 h) in
-                      Set.mem-preimage.1 (
-                        Set.mem-Ioo.1
-                          (subst (λ y. - k < y) (sym p)
-                              ((Left.neg-neg_iff
-                                  ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono G
-                                    ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
-                                      ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄).1
-                                hlt),
-                            subst (λ y. y < k) (sym p) hlt))))) ∣₁))
+  pub inv-nhds_lt-zero : (𝓝< (𝟘 {α = 𝕜})) ⁻¹ ≡ at_bot
+  inv-nhds_lt-zero = rw (← inv-at_bot₀, inv-inv)
 
-        main : (k : G) → 𝟘 ≤ k → DiscreteTopology (↥ zmultiples k)
-        main k hk =
-            or_elim (eq-or-lt_of_le hk)
-              (λ e.
-                subst (λ y. DiscreteTopology (↥ zmultiples y)) e
-                  (subst (λ y. DiscreteTopology (↥ y)) (sym (zmultiples-zero-eq-bot {G = G}))
-                    Subsingleton.discrete_topology))
-              (pos k)
+pub mod Tendsto where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+    -- The function `λ x. x ⁻¹` tends to -∞ on the left of `𝟘`.
+    pub inv-nhds_lt-zero : Tendsto (λ (x : 𝕜). x ⁻¹) (𝓝< 𝟘) at_bot
+    unfolding Set.Iio Tendstoᵖ nhds_within
+    inv-nhds_lt-zero = grind (Up.Field.inv-nhds_lt-zero, le_of_eq)
 
-    instance pub is_add_cyclic_of_discrete_topology :
-        ⦃arcG : Archimedean G⦄ ⦃dtG : DiscreteTopology G⦄ → IsAddCyclic G
-    is_add_cyclic_of_discrete_topology = record {
-      exists_zsmul_surjective' =
-          Nontriviality.Subsingleton-or-Nontrivial_elim
-            (λ s. (is_add_cyclic_of_subsingleton ⦃ssα = s⦄).exists_zsmul_surjective')
-            λ nt.
-              ((LinearOrderedAddCommGroup.IsAddCyclic-iff_not-DenselyOrdered ⦃ntA = nt⦄).1 λ d.
-                false_of_Nontrivial_of_Subsingleton G ⦃ntα = nt⦄
-                  ⦃ssα = DenselyOrdered.Subsingleton-of_DiscreteTopology
-                    ⦃doα = d⦄⦄).exists_zsmul_surjective';
-    }
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
+    pub nhds_lt-zero_of_comp-inv-Tendsto-at_bot {κ} :
+        {α : Type κ} ⦃cα : Coded α⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+        ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+        {l : Filter α} {f : 𝕜 → α} (h : Tendsto (λ (x : 𝕜). f (x ⁻¹)) at_bot l)
+        → Tendsto f (𝓝< 𝟘) l
+    nhds_lt-zero_of_comp-inv-Tendsto-at_bot {l} {f} h =
+        subst (λ g. Tendsto g (𝓝< 𝟘) l) (fun_ext λ x. ap f (inv-inv x)) (comp h inv-nhds_lt-zero)
 
-pub from AddSubgroup use
-    discrete_topology_zmultiples as AddSubgroup-discrete_topology_zmultiples,
-    is_add_cyclic_of_discrete_topology as AddSubgroup-is_add_cyclic_of_discrete_topology
+    mod _ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+        ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+      -- The function `λ r. r ⁻¹` tends to `𝟘` on the left as r → -∞.
+      pub inv-at_bot-nhds_lt-zero : Tendsto (λ (r : 𝕜). r ⁻¹) at_bot (𝓝< 𝟘)
+      unfolding Set.Iio Tendstoᵖ nhds_within
+      inv-at_bot-nhds_lt-zero = grind (inv-at_bot₀, le_of_eq)
 
-pub mod Subgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃oG : LinearOrder G⦄
-      ⦃omG : IsOrderedMonoid G⦄ ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄
-      ⦃maG : MulArchimedean G⦄ where
-    instance pub is_cyclic_of_discrete_topology : ⦃dtG : DiscreteTopology G⦄ → IsCyclic G
-    is_cyclic_of_discrete_topology = dec (
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ s. enc (is_cyclic_of_subsingleton ⦃ssα = s⦄))
-          λ n. enc (
-            (LinearOrderedCommGroup.IsCyclic-iff_not-DenselyOrdered ⦃ntG = n⦄).1 λ h. absurd (
-              false_of_Nontrivial_of_Subsingleton G ⦃ntα = n⦄
-                ⦃ssα = DenselyOrdered.Subsingleton-of_DiscreteTopology ⦃doα = h⦄⦄)))
+      pub inv-at_bot-zero : Tendsto (λ (r : 𝕜). r ⁻¹) at_bot (𝓝 𝟘)
+      unfolding nhds_within
+      inv-at_bot-zero = mono_right inv-at_bot-nhds_lt-zero inf-le_left
 
-    -- A subgroup of an archimedean linear ordered multiplicative commutative group `G` with order
-    -- topology either is dense in `G` or is a cyclic subgroup.
-    pub Dense-or-IsCyclic : (H : Subgroup G) → Dense ⟦ H ⟧ ∨₁ IsCyclic (↥ H)
-    Dense-or-IsCyclic H =
-        by_em ((ε : G) → ε > 𝟙 → ∃ λ (g : G). g ∈ H × g ∈ Set.Ioo 𝟙 ε)
-          (λ h. or_inl (Dense-of_not_isolated_one H h))
-          λ h. or_inr (
-            dec {P = IsCyclic (↥ H)} (
-              Classical.by_contradiction λ nc. h λ ε e1. suppose_not λ ne. nc (enc (
-                  IsCyclic-of_Disjoint-Ioo-one e1
-                    (Set.Disjoint.left.1 λ a ha hi. ne (∣ (a, (SetLike.mem-coe.0 ha, hi)) ∣₁))))))
+    mod _ {κ} {α : Type κ} ⦃cα : Coded α⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+        ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+        {l : Filter α} where
+      pub div-at_top : {f g : α → 𝕜} {a : 𝕜} (h : Tendsto f l (𝓝 a)) (hg : Tendsto g l at_top)
+          → Tendsto (λ x. f x / g x) l (𝓝 𝟘)
+      div-at_top {f} {g} {a} h hg =
+          subst (λ k. Tendsto k l (𝓝 𝟘)) (fun_ext λ x. sym (div-eq-mul-inv (f x) (g x)))
+            (rw (mul-zero a) at (mul h (comp inv-at_top-zero hg)))
 
-pub from Subgroup use is_cyclic_of_discrete_topology as Subgroup-is_cyclic_of_discrete_topology
+      pub div-at_bot : {f g : α → 𝕜} {a : 𝕜} (h : Tendsto f l (𝓝 a)) (hg : Tendsto g l at_bot)
+          → Tendsto (λ x. f x / g x) l (𝓝 𝟘)
+      div-at_bot {a} h hg =
+          simp div-eq-mul-inv (rw (mul-zero a) at (mul h (comp inv-at_bot-zero hg)))
 
-pub mod AddSubgroup where
-  -- An additive subgroup of an archimedean linear ordered additive commutative group `G`
-  -- with order topology either is dense in `G` or is a cyclic subgroup.
-  pub Dense-or-IsCyclic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃oG : LinearOrder G⦄
-      ⦃oamG : IsOrderedAddMonoid G⦄ ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄
-      ⦃arcG : Archimedean G⦄ (H : AddSubgroup G)
-      → Dense ⟦ H ⟧ ∨₁ IsAddCyclic (↥ H)
-  unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  Dense-or-IsCyclic {G} H =
-      by_em ((ε : G) → ε > 𝟘 → ∥ ((g : G) × (g ∈ H × g ∈ Set.Ioo 𝟘 ε)) ∥₁)
-        (λ h. or_inl (Dense-of_not_isolated_zero H h))
-        λ n. or_inr (
-          suppose_not λ nc. n λ ε hε. suppose_not λ ne. nc (
-            IsAddCyclic-of_Disjoint-Ioo-zero {H = H} hε
-              (Set.Disjoint.left.1 λ a ha hi. ne (∣ (a, (ha, hi)) ∣₁))))
+      pub const-div-at_top :
+          {g : α → 𝕜} (hg : Tendsto g l at_top) (r : 𝕜) → Tendsto (λ n. r / g n) l (𝓝 𝟘)
+      const-div-at_top hg r = div-at_top const-nhds hg
 
-pub mod Subgroup where
-  -- In a nontrivial densely linear ordered archimedean topological multiplicative group,
-  -- a subgroup is either dense or is cyclic, but not both.
-  --
-  -- For a non-exclusive version with weaker assumptions, see `Dense-or-IsCyclic` above.
-  pub Dense-xor-IsCyclic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃oG : LinearOrder G⦄ ⦃omG : IsOrderedMonoid G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄ ⦃maG : MulArchimedean G⦄
-      ⦃ntG : Nontrivial G⦄ ⦃doG : DenselyOrdered G⦄ (H : Subgroup G)
-      → Xor (Denseᵖ ⟦ H ⟧) (IsCyclicᵖ (↥ H))
-  unfolding DenseRangeᵖ SetLike.coe zpowers
-  Dense-xor-IsCyclic H =
-      by_em (Dense ⟦ H ⟧)
-        (λ hd. Xor.fold (
-          or_inl (hd,
-            λ hc.
-              obtain ((IsCyclic-iff_exists_zpowers-eq-top H).0 (dec hc))
-                λ a e. not-DenseRange-zpow (subst (λ K. Dense ⟦ K ⟧) (sym e) hd))))
-        λ nd. Xor.fold (or_inr (or_elim (Dense-or-IsCyclic H) (λ d. absurd (nd d)) enc, nd))
+      pub const-div-at_bot :
+          {g : α → 𝕜} (hg : Tendsto g l at_bot) (r : 𝕜) → Tendsto (λ n. r / g n) l (𝓝 𝟘)
+      const-div-at_bot hg r = div-at_bot const-nhds hg
 
-pub mod AddSubgroup where
-  -- In a nontrivial densely linear ordered archimedean topological additive group,
-  -- a subgroup is either dense or is cyclic, but not both.
-  --
-  -- For a non-exclusive version with weaker assumptions, see `Dense-or-IsCyclic` above.
-  pub Dense-xor-IsAddCyclic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃oG : LinearOrder G⦄
-      ⦃oamG : IsOrderedAddMonoid G⦄ ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄
-      ⦃arcG : Archimedean G⦄ ⦃ntG : Nontrivial G⦄ ⦃doG : DenselyOrdered G⦄ (H : AddSubgroup G)
-      → Xor (Denseᵖ ⟦ H ⟧) (IsAddCyclicᵖ (↥ H))
-  unfolding zmultiples DenseRangeᵖ SetLike.coe
-  Dense-xor-IsAddCyclic H =
-      by_em (Dense ⟦ H ⟧)
-        (λ hd. Xor.fold (
-          or_inl (hd,
-            λ hc.
-              obtain ((IsAddCyclic-iff_exists_zmultiples-eq-top H).0 (dec hc))
-                λ a e. not-DenseRange-zsmul (subst (λ K. Dense ⟦ K ⟧) (sym e) hd))))
-        λ nd. Xor.fold (or_inr (or_elim (Dense-or-IsCyclic H) (λ d. absurd (nd d)) enc, nd))
+      pub inv-Tendsto-at_bot : {f : α → 𝕜} (h : Tendsto f l at_bot) → Tendsto (f ⁻¹) l (𝓝 𝟘)
+      inv-Tendsto-at_bot h = comp inv-at_bot-zero h
 
-pub mod Subgroup where
-  pub Dense-iff_not-IsCyclic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃oG : LinearOrder G⦄ ⦃omG : IsOrderedMonoid G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄ ⦃maG : MulArchimedean G⦄
-      ⦃ntG : Nontrivial G⦄ ⦃doG : DenselyOrdered G⦄ {H : Subgroup G}
-      → Dense ⟦ H ⟧ ↔ ¬ IsCyclic (↥ H)
-  Dense-iff_not-IsCyclic {H} =
-      let h = xor_iff_iff_not.0 (Dense-xor-IsCyclic H) in
-      (λ d c. h.0 d (enc c), λ n. h.1 λ e. n (dec e))
+      pub inv-Tendsto-nhds_lt-zero : {f : α → 𝕜} (h : Tendsto f l (𝓝< 𝟘)) → Tendsto (f ⁻¹) l at_bot
+      inv-Tendsto-nhds_lt-zero h = comp inv-nhds_lt-zero h
 
-pub mod AddSubgroup where
-  pub Dense-iff_not-IsAddCyclic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃oG : LinearOrder G⦄
-      ⦃oamG : IsOrderedAddMonoid G⦄ ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄
-      ⦃arcG : Archimedean G⦄ ⦃ntG : Nontrivial G⦄ ⦃doG : DenselyOrdered G⦄ {H : AddSubgroup G}
-      → Dense ⟦ H ⟧ ↔ ¬ IsAddCyclic (↥ H)
-  Dense-iff_not-IsAddCyclic {H} =
-      let h = xor_iff_iff_not.0 (Dense-xor-IsAddCyclic H) in
-      (λ d c. h.0 d (enc c), λ n. h.1 λ e. n (dec e))
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃f𝕜 : Field 𝕜⦄
+    ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄
+    ⦃ot𝕜 : OrderTopology 𝕜⦄ {l : Filter α} {f g : α → 𝕜} where
+  -- If `g` tends to zero and there exists a constant `C : 𝕜` such that eventually `∣ f x ∣ ≤ C`,
+  -- then the product `f * g` tends to zero.
+  pub bdd_le-mul-Tendsto-zero' : (C : 𝕜) (hf : ∀ᶠ l λ x. ∣ f x ∣ ≤ᵖ C) (hg : Tendsto g l (𝓝 𝟘))
+      → Tendsto (λ x. f x * g x) l (𝓝 𝟘)
+  bdd_le-mul-Tendsto-zero' C hf hg =
+      (Tendsto.zero_iff_abs-Tendsto-zero _).1
+        let hC : Tendsto (λ x. ∣ C * g x ∣) l (𝓝 𝟘) =
+            Eq.mpr⁰ (ap (Tendstoᵖ _ l) (ap 𝓝◌ (simp (mul-zero {M₀ = 𝕜} _) (simp abs-zero))))
+              (Tendsto.abs (Tendsto.const-mul C hg)) in
+          Tendsto.of_Tendsto_of_Tendsto_of_le_of_le' {g = λ _. 𝟘} Tendsto.const-nhds hC
+            (Eventually.mono hf λ x _. abs_nonneg (f x * g x))
+            (Eventually.mono hf λ x hx.
+              simp abs-mul
+                (mul-le-mul_of_nonneg_right (le_trans hx (le-abs_self C)) (abs_nonneg (g x))))
 
-pub mod Subgroup where
-  -- In an Archimedean linearly ordered group (with the order topology), a subgroup is
-  -- discrete iff it is cyclic.
-  pub IsCyclic-iff_DiscreteTopology {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃oG : LinearOrder G⦄ ⦃omG : IsOrderedMonoid G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄ ⦃maG : MulArchimedean G⦄ {H : Subgroup G}
-      → IsCyclic (↥ H) ↔ DiscreteTopology (↥ H)
-  unfolding SetLike.coe ◌∈ᵖ◌
-  IsCyclic-iff_DiscreteTopology {G} {H} =
-      (λ h.
-          obtain ((IsCyclic-iff_exists_zpowers-eq-top H).0 h)
-            λ g h. subst (λ K. DiscreteTopology (↥ K)) h (discrete_topology_zmultiples g),
-        λ hA.
-          or_elim (Dense-or-IsCyclic H)
-            (λ h.
-              let a : H ≡ ⊤ = coe-eq-univ.0 (
-                sym (IsClosed.closure-eq (is_closed_of_discrete_topology {U = H} ⦃dtGU = hA⦄))
-                ∙ Dense.iff_closure-eq.0 h) in
-              rw a (
-                is_cyclic
-                  ⦃cycα = is_cyclic_of_discrete_topology
-                    ⦃dtG = (Homeomorph.DiscreteTopology-iff (Homeomorph.Set.univ G)).0
-                      (subst (λ K. DiscreteTopology (↥ K)) a hA)⦄⦄
-                  ⊤))
-            λ h. h)
+  -- If `g` tends to zero and there exist constants `b B : 𝕜` such that eventually b ≤ f x ≤ B, then
+  -- the product `f * g` tends to zero.
+  pub bdd_le-mul-Tendsto-zero :
+      {b B : 𝕜} (hb : ∀ᶠ l λ x. b ≤ᵖ f x) (hB : ∀ᶠ l λ x. f x ≤ᵖ B) (hg : Tendsto g l (𝓝 𝟘))
+      → Tendsto (λ x. f x * g x) l (𝓝 𝟘)
+  bdd_le-mul-Tendsto-zero {b} {B} hb hB hg =
+      let hb_c : - (∣ b ∣ ⊔ ∣ B ∣) ≤ b = neg-le.1 (le-max_of_le_left {c = ∣ B ∣} (neg-le-abs b)) in
+      let hBC = le-max_of_le_right {b = ∣ b ∣} (le-abs_self B) in
+      bdd_le-mul-Tendsto-zero' (∣ b ∣ ⊔ ∣ B ∣)
+        (Eventually.mp hB (
+          Eventually.mono hb λ x hbx.
+            in_all λ hBx.
+              (abs-le {a = f x} {b = ∣ b ∣ ⊔ ∣ B ∣}).1 (le_trans hb_c hbx, le_trans hBx hBC)))
+        hg
 
-pub mod AddSubgroup where
-  -- In an Archimedean linearly ordered additive group (with the order topology), a
-  -- subgroup is discrete iff it is cyclic.
-  pub IsAddCyclic-iff_DiscreteTopology {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃oG : LinearOrder G⦄
-      ⦃oamG : IsOrderedAddMonoid G⦄ ⦃tG : TopologicalSpace G⦄ ⦃otG : OrderTopology G⦄
-      ⦃arcG : Archimedean G⦄ {H : AddSubgroup G}
-      → IsAddCyclic (↥ H) ↔ DiscreteTopology (↥ H)
-  unfolding SetLike.coe ◌∈ᵖ◌
-  IsAddCyclic-iff_DiscreteTopology {G} {H} =
-      (λ h.
-          obtain ((IsAddCyclic-iff_exists_zmultiples-eq-top H).0 h)
-            λ g h. subst (λ K. DiscreteTopology (↥ K)) h (discrete_topology_zmultiples g),
-        λ hA.
-          or_elim (Dense-or-IsCyclic H)
-            (λ h.
-              let a : H ≡ ⊤ = coe-eq-univ.0 (
-                sym (IsClosed.closure-eq (is_closed_of_discrete_topology {U = H} ⦃dtGU = hA⦄))
-                ∙ Dense.iff_closure-eq.0 h) in
-              rw a (
-                is_add_cyclic
-                  ⦃acα = is_add_cyclic_of_discrete_topology
-                    ⦃dtG = (Homeomorph.DiscreteTopology-iff (Homeomorph.Set.univ G)).0
-                      (subst (λ K. DiscreteTopology (↥ K)) a hA)⦄⦄
-                  ⊤))
-            λ h. h)
+pub mod Tendsto where
+  -- If `g` tends to `at_top` and there exist constants `b B : 𝕜` such that eventually b ≤ f x ≤ B,
+  -- then the quotient `f / g` tends to zero.
+  pub bdd_div-at_top-nhds-zero {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+      {l : Filter α} {f g : α → 𝕜} {b B : 𝕜} (hb : ∀ᶠ l λ x. b ≤ᵖ f x) (hB : ∀ᶠ l λ x. f x ≤ᵖ B)
+      (hg : Tendsto g l at_top)
+      → Tendsto (λ x. f x / g x) l (𝓝 𝟘)
+  bdd_div-at_top-nhds-zero {l} {f} {g} hb hB hg =
+      subst (λ k. Tendsto k l (𝓝 𝟘)) (fun_ext λ x. sym (div-eq-mul-inv (f x) (g x)))
+        (bdd_le-mul-Tendsto-zero hb hB (inv-Tendsto-at_top hg))
+
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄
+      ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ where
+    pub const-mul-zpow-at_top-zero :
+        {n : ℤ} {c : 𝕜} (hn : n < 𝟘) → Tendsto (λ (x : 𝕜). c * x ^ n) at_top (𝓝 𝟘)
+    const-mul-zpow-at_top-zero {c} hn =
+        rw (mul-zero {M₀ = 𝕜}) at (const-mul c (zpow-at_top-zero {𝕜 = 𝕜} hn))
+
+    pub const-mul-pow-nhds_iff' :
+        {n : ℕ} {c d : 𝕜} → Tendsto (λ (x : 𝕜). c * x ^ n) at_top (𝓝 d) ↔ (c ≡ 𝟘 ∨₁ n ≡ 0) × c ≡ d
+    const-mul-pow-nhds_iff' {n} {c} {d} =
+        (λ h.
+            or_elim (eq-or-ne n 0)
+              (λ m. (or_inr m,
+                const-nhds_iff.0 (simp (pow-zero {M = 𝕜}, mul-one {M = 𝕜}) at (rw m at h))))
+              λ hn.
+                or_elim (lt_trichotomy c 𝟘)
+                  (λ hc.
+                    absurd (
+                      not-Tendsto-nhds_of_Tendsto-at_bot (const-mul-pow-at_bot_iff.1 (hn, hc)) d h))
+                  λ t.
+                    or_elim t
+                      (λ e.
+                        (or_inl e, e ∙ const-nhds_iff.0 (simp (zero-mul {M₀ = 𝕜}) at (rw e at h))))
+                      λ hc. absurd (
+                        not-Tendsto-nhds_of_Tendsto-at_top (const-mul-pow-at_top_iff.1 (hn, hc)) d
+                          h),
+          λ p.
+            or_elim p.0 (λ e. rw (← p.1, e) (simp (zero-mul {M₀ = 𝕜}) const-nhds))
+              λ m. rw (← p.1, m) (simp (pow-zero {M = 𝕜}, mul-one {M = 𝕜}) const-nhds))
+
+    pub const-mul-pow-nhds_iff :
+        {n : ℕ} {c d : 𝕜} (hc : c ≢ 𝟘) → Tendsto (λ (x : 𝕜). c * x ^ n) at_top (𝓝 d) ↔ n ≡ 0 × c ≡ d
+    const-mul-pow-nhds_iff hc =
+        Iff.trans const-mul-pow-nhds_iff'
+          (λ p. (or_elim p.0 (λ h. absurd (hc h)) λ h. h, p.1), λ p. (or_inr p.0, p.1))
+
+    pub const-mul-zpow-at_top-nhds_iff : {n : ℤ} {c d : 𝕜} (hc : c ≢ 𝟘)
+        → Tendsto (λ (x : 𝕜). c * x ^ n) at_top (𝓝 d) ↔ n ≡ 𝟘 × c ≡ d ∨₁ n < 𝟘 × d ≡ 𝟘
+    const-mul-zpow-at_top-nhds_iff {n} {c} {d} hc =
+        (Int.rec
+            {motive = λ m.
+              Tendsto (λ x. c * x ^ m) at_top (𝓝 d) → m ≡ # 0 × c ≡ d ∨₁ m < # 0 × d ≡ 𝟘}
+            (λ k h.
+              let r = (const-mul-pow-nhds_iff hc).0 (simp (zpow-nat_cast {G = 𝕜}) at h) in
+              or_inl (Int.nat_cast-eq-zero.1 r.0, r.1))
+            (λ k h. or_inr (Int.neg_succ-lt-zero k,
+              nhds_unique h (const-mul-zpow-at_top-zero (Int.neg_succ-lt-zero k))))
+            n,
+          λ o.
+            or_elim o (λ q. simp (q.0, zpow-zero {G = 𝕜}, mul-one {M = 𝕜}, q.1) const-nhds)
+              λ q. rw q.1 (const-mul-zpow-at_top-zero q.0))
+
+pub mod IsStrictOrderedRing where
+  instance pub to_is_topological_division_ring {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄
+      → IsTopologicalDivisionRing 𝕜
+  to_is_topological_division_ring = IsTopologicalDivisionRing.mk
+
+pub from IsStrictOrderedRing use
+    to_is_topological_division_ring as IsStrictOrderedRing-to_is_topological_division_ring
+
+pub comap-mul_left-nhds_gt-zero {ℓ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+    ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ {x : 𝕜} (hx : 𝟘 < x)
+    → Filter.comap (λ (x' : 𝕜). x * x') (𝓝> 𝟘) ≡ 𝓝> 𝟘
+unfolding DFunLike.coe Equiv.mul_left₀ Homeomorph.mul_left₀ Homeomorph.symm Units.mk0 Units.mul_left
+    nhds_within
+comap-mul_left-nhds_gt-zero {𝕜} {x} hx =
+    rw (Filter.comap-inf, Filter.comap-principal, Set.preimage-const-mul-Ioi₀ 𝟘 hx,
+        zero-div {G₀ = 𝕜})
+      (ap (λ F. F ⊓ 𝓟 (Set.Ioi 𝟘))
+        (Homeomorph.comap-nhds-eq (Homeomorph.mul_left₀ x (ne_of_gt hx)) 𝟘 ∙ ap nhds (mul-zero _)))
+
+pub mod Eventually where
+  pub nhds_gt-zero-mul_left {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
+      ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃ot𝕜 : OrderTopology 𝕜⦄ {x : 𝕜} (hx : 𝟘 < x) {p : 𝕜 → Ω}
+      (h : ∀ᶠ (𝓝> 𝟘) p)
+      → ∀ᶠ (𝓝> 𝟘) λ (ε : 𝕜). p (x * ε)
+  nhds_gt-zero-mul_left hx h = rw (← comap-mul_left-nhds_gt-zero hx) (comap h _)
+
+-- ── rulesets
+pub ruleset simps = (inv-at_top₀, inv-at_bot₀, inv-nhds_lt-zero, inv-nhds_gt-zero)

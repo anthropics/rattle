@@ -1,69 +1,90 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Saturating sums and differences, by the lesser of two numbers.
-from Prim.Native.Nat use bit_xor, min, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from Rattle.lanes_theory.specs.Lemmas.Bits use not_is_xor
+-- What an operand's lanes are, by its role.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp, Cond
-from RattleLemmas.Widths use bits
+from Rattle.mid.specs.Meaning use Regs, operand
+from Rattle.mid.types use Operand, Reg-Type as Reg
+from Rattle.vector.specs.Lemmas.RowLines.Moments use turn_inside
+from Rattle.vector.specs.Tags.RolesRole use the_tag
+from Rattle.vector.specs.Turns.Moment use
+    Knows, Moment, Scene, Stays, role_at, turns, value_of, way_of
+from Rattle.vector.specs.Turns.Roles use RoleOf
+from Rattle.vector.specs.View use len_of, row_at, written_by
+from Rattle.vector.types use groups-Group as Row, roles-Role as Role
+from Rattle.vector_theory.specs.Carries use Carries, Group
+from Rattle.vector_theory.specs.Lemmas.Carrying.Lanewise use Carries-same
+from Rattle.vector_theory.specs.Way use turn_of
 from RattleLemmas.Words use truncate
-from native.Bool use ltb
-from std.Bool use cond
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Bool use Bool
+from std.List use List
+from std.Logic use inl, inr
+from std.Option use Option
+from std.Path use ap, refl, sym, ◌≡◌
 
-abbrev pub lesser_of : Width → ℕ → ℕ → ℕ
-lesser_of w x y = cond (compare Cond.Ult (width w) x y) x y
+low_alike :
+    (w : Width) (x y : ℕ) → x % 2 ^ 64 ≡ y % 2 ^ 64 → truncate (width w) x ≡ truncate (width w) y
+low_alike Width.W8 x y e = omega
+low_alike Width.W16 x y e = omega
+low_alike Width.W32 x y e = omega
+low_alike Width.W64 x y e = e
 
-is_least : (w : Width) (x y : ℕ) → lesser_of w x y ≡ min x y
-unfolding compare
-is_least w x y = let it : cond (ltb x y) x y ≡ min x y = grind_qf in it
+pub Carries-words : (k : ℕ) (ρ : Regs) (g : Group) (f h : ℕ → ℕ)
+    → ((j : ℕ) → j < k → f j % 2 ^ 64 ≡ h j % 2 ^ 64)
+    → Carries k ρ g f
+    → Carries k ρ g h
+Carries-words k ρ g f h same = Carries-same k ρ g f h λ j l. low_alike g.w (f j) (h j) (same j l)
 
-turned : (w : Width) (y : ℕ)
-    → let v = width w in
-      bin BinOp.Xor v (truncate v y) (truncate v (2 ^ bits v - 1)) ≡ 2 ^ bits v - 1 - truncate v y
-unfolding bin
-turned Width.W8 y = sym (not_is_xor 8 (truncate (width Width.W8) y) omega)
-turned Width.W16 y = sym (not_is_xor 16 (truncate (width Width.W16) y) omega)
-turned Width.W32 y = sym (not_is_xor 32 (truncate (width Width.W32) y) omega)
-turned Width.W64 y = sym (not_is_xor 64 (truncate (width Width.W64) y) omega)
+abbrev start_of : Role → Operand
+start_of (Role.Step a by) = a
+start_of Role.Lane = Operand.Imm 0
+start_of (Role.Sum nth of) = Operand.Imm 0
+start_of Role.Other = Operand.Imm 0
+start_of (Role.Paced phi start per ahead) = Operand.Imm 0
 
-summed : (w : Width) (x y : ℕ)
-    → let v = width w in
-      truncate v (
-        bin BinOp.Add v
-          (truncate v (min (truncate v x) (truncate v (2 ^ bits v - 1 - truncate v y))))
-          (truncate v y))
-      ≡ truncate v (min (truncate v x + truncate v y) (2 ^ bits v - 1))
-unfolding bin
-summed Width.W8 x y = omega
-summed Width.W16 x y = omega
-summed Width.W32 x y = omega
-summed Width.W64 x y = omega
+abbrev by_of : Role → ℕ
+by_of (Role.Step a by) = by
+by_of Role.Lane = 0
+by_of (Role.Sum nth of) = 0
+by_of Role.Other = 0
+by_of (Role.Paced phi start per ahead) = 0
 
-pub filled : (w : Width) (x y : ℕ)
-    → let v = width w in
-      let room = bin BinOp.Xor v (truncate v y) (truncate v (2 ^ bits v - 1)) in
-      truncate v
-        (bin BinOp.Add v (truncate v (lesser_of w (truncate v x) (truncate v room))) (truncate v y))
-      ≡ truncate v (min (truncate v x + truncate v y) (2 ^ bits v - 1))
-filled w x y = rw (turned w y, is_least w _ _) (summed w x y)
+pub step_value : (σ : Scene) (μ : Moment σ) (gs : List (Option Row)) (ρ : Regs)
+    → Knows σ μ gs ρ
+    → (a start : Operand) (by : ℕ) → RoleOf σ.f σ.t σ.p.roles a (Role.Step start by)
+    → Stays σ μ ρ a
+    → (j : ℕ) → j < turns σ
+    → (operand ρ start + ρ σ.done.id * (by * σ.trip.way) + turn_of (way_of σ.trip) (turns σ) j * by)
+        % 2 ^ 64
+      ≡ value_of σ μ a j % 2 ^ 64
+step_value σ μ gs ρ known (Operand.Imm n) start by is stays j l =
+    rw (ap start_of is, ap by_of is) omega
+step_value σ μ gs ρ known (Operand.Reg d) start by (inl (free, is)) stays j l =
+    rw (ap start_of is, ap by_of is, stays.1 free _ (turn_inside (way_of σ.trip) (turns σ) j l))
+      omega
+step_value σ μ gs ρ known (Operand.Reg d) start by (inr (u, writer, is)) stays j l = sym (
+    known.steps u by start d writer.0 (sym is) writer.1 _
+      (turn_inside (way_of σ.trip) (turns σ) j l))
 
-less : (w : Width) (x y : ℕ)
-    → let v = width w in
-      truncate v (bin BinOp.Sub v (truncate v x) (truncate v (min (truncate v x) (truncate v y))))
-      ≡ truncate v (truncate v x - truncate v y)
-unfolding bin
-less Width.W8 x y = omega
-less Width.W16 x y = omega
-less Width.W32 x y = omega
-less Width.W64 x y = omega
+-- a role that steps is a row's, whose start is known
+pub step_row : (σ : Scene) (a start : Operand) (by : ℕ)
+    → RoleOf σ.f σ.t σ.p.roles a (Role.Step start by)
+    → ¬ (by ≡ 0)
+    → (u : ℕ) × (u < len_of σ.f σ.t) × (role_at σ u ≡ Role.Step start by)
+step_row σ (Operand.Imm n) start by is moves = absurd (moves (ap by_of is))
+step_row σ (Operand.Reg d) start by (inl (free, is)) moves = absurd (moves (ap by_of is))
+step_row σ (Operand.Reg d) start by (inr (u, writer, is)) moves = (u, writer.0, sym is)
 
-pub taken_off : (w : Width) (x y : ℕ)
-    → let v = width w in
-      truncate v
-        (bin BinOp.Sub v (truncate v x) (truncate v (lesser_of w (truncate v x) (truncate v y))))
-      ≡ truncate v (truncate v x - truncate v y)
-taken_off w x y = rw (is_least w (truncate (width w) x) (truncate (width w) y)) (less w x y)
+-- a role that moves by a register is a row's
+pub paced_row : (σ : Scene) (a : Operand) (phi start per : Reg) (ahead : Bool)
+    → RoleOf σ.f σ.t σ.p.roles a (Role.Paced phi start per ahead)
+    → (u : ℕ) × (d : Reg) × (a ≡ Operand.Reg d)
+      × (u < len_of σ.f σ.t)
+      × (written_by (row_at σ.f σ.t u) ≡ Option.some d)
+      × (role_at σ u ≡ Role.Paced phi start per ahead)
+paced_row σ (Operand.Imm n) phi start per ahead is = absurd (omega (ap the_tag is))
+paced_row σ (Operand.Reg d) phi start per ahead (inl (free, is)) = absurd (omega (ap the_tag is))
+paced_row σ (Operand.Reg d) phi start per ahead (inr (u, writer, is)) =
+    (u, d, refl, writer.0, writer.1, sym is)

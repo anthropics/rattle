@@ -1,101 +1,121 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The line on the other word of a vector register. A rule that removes one line of such a pair
-//! costs more than it saves, so the rules ask here first. No answer needs to be right.
+//! A loop that takes several parts a turn into one carried vector joins the parts first, so that
+//! the next turn waits for one step.
 
-ghost { from Rattle.mid.specs.Grown use Sized };
 ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of };
-ghost { from Rattle.simplify.specs.Walk.Told.Units use Named };
-ghost { from Rattle.simplify.specs.Walk.Values use InTable };
+ghost { from Rattle.simplify.specs.Walk.Told.Behind use ChainBehind };
+ghost { from Rattle.simplify.specs.Walk.Told.Chained use Associates, ChainOf };
+ghost { from Rattle.simplify.specs.Walk.Told.Summed use Joined as Joined_ };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::walk::lanes::Line;
-use crate::walk::lanes::places::Mate;
-use crate::walk::state::Walk;
-use machine::Width;
-use mid::{Addr, BLOCKS, Func, INSTS, Inst, LaneOp, Operand, Reg, VectorOp};
+use crate::ssa::roles::Role;
+use crate::walk::lanes::choosing::masks::defined;
+use crate::walk::lanes::widths::tallies::summed;
+use crate::walk::lanes::{Line, beside, sides};
+use crate::walk::state::{Stage, Walk};
+use crate::walk::tables::values::def;
+use ids::Label;
+use mid::{BLOCKS, BinOp, Cond, Inst, LaneOp, Operand, REGS, Reg};
 use mid_func::lanes;
-use mid_func::operand::{imm, reg, same, same_start};
+use mid_func::operand::same;
 
-/// Longer blocks are not searched.
-const MAX_ROWS: u32 = 2048;
-
-fn is_pick(op: LaneOp) -> bool {
-    match op {
-        LaneOp::Pick { .. } => true,
-        _ => false,
-    }
-}
-
-/// Whether two such lines on the same words are one instruction that fills a register.
-fn fills_both(op: LaneOp) -> bool {
-    match op {
-        LaneOp::Pick { .. } => true,
-        LaneOp::Vector { op } => op == VectorOp::Pack || op == VectorOp::PackSigned,
-        _ => false,
-    }
-}
-
-pub fn are_alike(first: Inst, second: Inst) -> bool {
-    if let Inst::Lanes { op, w, .. } = first {
-        if let Inst::Lanes {
-            op: other,
-            w: width,
-            ..
-        } = second
-        {
-            return w == width && (lanes::same(op, other) || is_pick(op) && is_pick(other));
-        }
-    }
-    false
-}
-
-fn writes(inst: Inst, r: Reg) -> bool {
-    match inst {
-        Inst::Lanes { dst, .. } => dst.id == r.id,
-        _ => false,
-    }
-}
-
-/// How many rows may lie between two stores of one value.
-const NEAR: u64 = 8;
-
-fn stores_next(f: &Func, at: u64, end: u64, low: Addr) -> bool
-    requires { Sized f.now }
+fn associates(op: LaneOp) -> bool
+    ensures { T result → Associates op }
 {
-    for next in at..end.min(at.saturating_add(NEAR)) {
-        if let Inst::Store {
-            w: Width::W64,
-            addr,
-            ..
-        } = row(f, next)
-            && same_start(low, addr)
-            && low.disp as i64 + 8 == addr.disp as i64
-        {
-            return true;
-        }
+    match op {
+        LaneOp::Each { op: BinOp::Add } => true,
+        LaneOp::Each { op: BinOp::And } => true,
+        LaneOp::Each { op: BinOp::Or } => true,
+        LaneOp::Each { op: BinOp::Xor } => true,
+        LaneOp::Choose { cond: Cond::Ult } => true,
+        LaneOp::Choose { cond: Cond::Ugt } => true,
+        LaneOp::Choose { cond: Cond::Slt } => true,
+        LaneOp::Choose { cond: Cond::Sgt } => true,
+        _ => false,
     }
-    false
 }
 
-/// Whether a block of a loop stores neighboring words. The first store would keep the second word's
-/// loads narrow, so they wait for `sink::merged`.
-pub fn stores_two_words(w: &Walk) -> bool
+/// The line is `(onto op x) op y`.
+#[derive(Clone, Copy)]
+struct Chain {
+    onto: Operand,
+    x: Operand,
+    y: Operand,
+}
+
+fn find(w: &Walk, line: Line) -> Option<Chain>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { ChainOf w.now line result }
+{
+    let inner = defined(w, line.lhs)?;
+    if !lanes::same(inner.op, line.op) {
+        return None;
+    }
+    if inner.w != line.w {
+        return None;
+    }
+    Some(Chain {
+        onto: inner.lhs,
+        x: inner.rhs,
+        y: line.rhs,
+    })
+}
+
+/// The same from the other end: the line is `y op (x op onto)`.
+fn find_behind(w: &Walk, line: Line) -> Option<Chain>
+    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
+    ensures { ChainBehind w.now line result }
+{
+    let inner = defined(w, line.rhs)?;
+    if !lanes::same(inner.op, line.op) {
+        return None;
+    }
+    if inner.w != line.w {
+        return None;
+    }
+    Some(Chain {
+        onto: inner.rhs,
+        x: inner.lhs,
+        y: line.lhs,
+    })
+}
+
+/// Whether the walk is in the loop with this head, and in none inside it.
+fn is_in(w: &Walk, head: Label) -> bool {
+    let id = w.block.id % BLOCKS as u32;
+    w.analyses.loops.is_in(head, Label { id })
+}
+
+/// Whether the operand is what the turn before left for this block. Past the loop, the line that
+/// took it in stays for the next turn.
+pub fn is_carried(w: &Walk, a: Operand) -> bool
+    requires { WalkOk w.now × Live (out_of w.now) a }
+{
+    match def(w.out, &w.t.values, a) {
+        Inst::Move {
+            src: Operand::Reg { reg },
+            ..
+        } if (reg.id as usize) < REGS => match w.roles.of[reg.id as usize] {
+            Role::Phi { block, .. } => is_in(w, block),
+            Role::Value => false,
+        },
+        _ => false,
+    }
+}
+
+/// How many of the last rows are read for a line that needs the sum so far.
+const BEHIND: u64 = 64;
+
+/// Whether a recent line on lanes reads the word, which then has to be computed anyway.
+fn is_read(w: &Walk, word: Operand) -> bool
     requires { WalkOk w.now }
 {
-    let b = w.block.id as usize % BLOCKS;
-    let rows = w.f.blocks[b].insts;
-    if w.analyses.loops.depth[b] == 0 || rows.len > MAX_ROWS {
-        return false;
-    }
-    let end = rows.first as u64 + rows.len as u64;
-    for at in rows.first as u64..end {
-        if let Inst::Store {
-            w: Width::W64,
-            addr,
-            ..
-        } = row(w.f, at)
-            && stores_next(w.f, at, end, addr)
+    for back in 0..BEHIND {
+        let at = (w.out.ninsts as u64).wrapping_sub(back).wrapping_sub(1);
+        if let Inst::Lanes { lhs, rhs, .. } = beside::row(w.out, at)
+            && (same(lhs, word) || same(rhs, word))
         {
             return true;
         }
@@ -103,164 +123,101 @@ pub fn stores_two_words(w: &Walk) -> bool
     false
 }
 
-pub fn row(f: &Func, at: u64) -> Inst
-    requires { Sized f.now }
+/// The chain of the line paired with this one, if any, and else `own`.
+fn mate_of(w: &Walk, dst: Reg, own: Chain, behind: bool) -> Chain
+    requires { WalkOk w.now }
 {
-    if at < INSTS as u64 && (at as usize) < f.ninsts {
-        f.insts[at as usize]
+    let Some(other) = beside::mate(w, dst) else {
+        return own;
+    };
+    let found = if behind {
+        find_behind(w, other)
     } else {
-        Inst::Nop
-    }
-}
-
-/// The operand under the names of now. A register that the function lacks reads as 0: no function
-/// that passed its checks has one.
-pub fn renamed(w: &Walk, a: Operand) -> Operand
-    requires { WalkOk w.now }
-    ensures { InTable result × Live (out_of w.now) result }
-{
-    let Operand::Reg { reg: r } = a else {
-        return a;
+        find(w, other)
     };
-    if r.id as usize >= w.f.nregs {
-        return imm(0);
-    }
-    reg(w.t.values.names[r.id as usize])
-}
-
-fn line_of(walk: &Walk, inst: Inst) -> Option<Line>
-    requires { WalkOk walk.now }
-    ensures { Named walk.now result }
-{
-    let Inst::Lanes {
-        op,
-        w,
-        lhs,
-        rhs,
-        ..
-    } = inst
-    else {
-        return None;
-    };
-    let lhs = renamed(walk, lhs);
-    let rhs = renamed(walk, rhs);
-    Some(Line { op, w, lhs, rhs })
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Where {
-    Before,
-    Either,
-}
-
-/// The mate of the line that writes `dst`, or `Nop`. Like lines pair off in order.
-fn mate_row(w: &Walk, dst: Reg, at: Where) -> Inst
-    requires { WalkOk w.now }
-{
-    match w.t.places.mate_of(dst) {
-        Mate::Above { row: other } => row(w.f, other as u64),
-        Mate::Below { row: other } if at == Where::Either => row(w.f, other as u64),
-        _ => Inst::Nop,
+    match found {
+        Some(found) => found,
+        None => own,
     }
 }
 
-/// The mate of the line that writes `dst`, with its operands as the output names them.
-pub fn mate(w: &Walk, dst: Reg) -> Option<Line>
-    requires { WalkOk w.now }
-    ensures { Named w.now result }
+/// The value of a line that takes a second part into a carried vector.
+fn rejoined(w: &mut Walk, dst: Reg, line: Line) -> Option<Operand>
+    requires { WalkOk w.old × Live (out_of w.old) line.lhs × Live (out_of w.old) line.rhs }
+    ensures { Joined_ w.old w.new dst line result }
 {
-    line_of(w, mate_row(w, dst, Where::Either))
-}
-
-/// Whether the mate of the line that writes `dst` stands before it.
-pub fn comes_second(w: &Walk, dst: Reg) -> bool
-    requires { WalkOk w.now }
-{
-    match mate_row(w, dst, Where::Before) {
-        Inst::Nop => false,
-        _ => true,
-    }
-}
-
-/// How many lines of the same kind `later` reads.
-const AHEAD: u32 = 8;
-
-/// A line of the same kind among the next rows of the block whose second operand is `rhs`.
-pub fn later(w: &Walk, dst: Reg, rhs: Operand) -> Option<Line>
-    requires { WalkOk w.now }
-    ensures { Named w.now result }
-{
-    if w.block.id as usize >= BLOCKS {
+    if w.stage != Stage::Last || !associates(line.op) {
         return None;
     }
-    let insts = w.f.blocks[w.block.id as usize].insts;
-    if insts.len > MAX_ROWS {
+    let own = find(w, line)?;
+    if !is_carried(w, own.onto) || is_read(w, line.lhs) {
         return None;
     }
-    let mut own = Inst::Nop;
-    let mut left = AHEAD;
-    for k in 0..insts.len {
-        let inst = row(w.f, insts.first as u64 + k as u64);
-        if writes(inst, dst) {
-            own = inst;
-        } else if are_alike(own, inst) {
-            if left == 0 {
-                return None;
-            }
-            left -= 1;
-            if let Some(line) = line_of(w, inst) {
-                if same(line.rhs, rhs) {
-                    return Some(line);
-                }
-            }
-        }
-    }
-    None
+    let mate = mate_of(w, dst, own, false);
+    let onto = sides::with_mate(w, own.onto, mate.onto);
+    let xs = sides::with_mate(w, own.x, mate.x);
+    let ys = sides::with_mate(w, own.y, mate.y);
+    let parts = sides::step(w, line.op, line.w, xs, ys);
+    Some(sides::step(w, line.op, line.w, onto, parts).own)
 }
 
-/// Whether the line and its mate have one word of counts. A shift by a number has one count for
-/// both words of a register, so lines with two words of counts stay shifts by lane.
-pub fn counts_alike(w: &Walk, dst: Reg, line: Line) -> bool
-    requires { WalkOk w.now × InTable line.rhs }
+/// The same for parts that are taken away, which add up first.
+fn lessened(w: &mut Walk, dst: Reg, line: Line) -> Option<Operand>
+    requires { WalkOk w.old × Live (out_of w.old) line.lhs × Live (out_of w.old) line.rhs }
+    ensures { Joined_ w.old w.new dst line result }
 {
-    let Some(other) = mate(w, dst) else {
-        return true;
+    let add = LaneOp::Each { op: BinOp::Add };
+    let LaneOp::Each { op: BinOp::Sub } = line.op else {
+        return None;
     };
-    let here = w.t.values.known_of(line.rhs);
-    let there = w.t.values.known_of(other.rhs);
-    there.is_exact() && here.is_exact() && there.lo == here.lo
+    if w.stage != Stage::Last || !lanes::has(&w.t.lanes, add, line.w) {
+        return None;
+    }
+    let own = find(w, line)?;
+    if !is_carried(w, own.onto) || is_read(w, line.lhs) {
+        return None;
+    }
+    let mate = mate_of(w, dst, own, false);
+    let onto = sides::with_mate(w, own.onto, mate.onto);
+    let xs = sides::with_mate(w, own.x, mate.x);
+    let ys = sides::with_mate(w, own.y, mate.y);
+    let parts = sides::step(w, add, line.w, xs, ys);
+    Some(sides::step(w, line.op, line.w, onto, parts).own)
 }
 
-/// Whether the last row of the output stands for the line.
-fn was_just_written(w: &Walk, inst: Inst) -> bool
-    requires { WalkOk w.now }
+/// The same where the carried vector is on the right.
+fn rejoined_behind(w: &mut Walk, dst: Reg, line: Line) -> Option<Operand>
+    requires { WalkOk w.old × Live (out_of w.old) line.lhs × Live (out_of w.old) line.rhs }
+    ensures { Joined_ w.old w.new dst line result }
 {
-    let Inst::Lanes { dst, .. } = inst else {
-        return false;
-    };
-    let Operand::Reg { reg: name } = renamed(w, reg(dst)) else {
-        return false;
-    };
-    w.out.ninsts > 0 && writes(row(w.out, w.out.ninsts as u64 - 1), name)
+    if w.stage != Stage::Last || !associates(line.op) {
+        return None;
+    }
+    let own = find_behind(w, line)?;
+    if !is_carried(w, own.onto) || is_carried(w, own.x) || is_read(w, line.rhs) {
+        return None;
+    }
+    let mate = mate_of(w, dst, own, true);
+    let onto = sides::with_mate(w, own.onto, mate.onto);
+    let xs = sides::with_mate(w, own.x, mate.x);
+    let ys = sides::with_mate(w, own.y, mate.y);
+    let parts = sides::step(w, line.op, line.w, ys, xs);
+    Some(sides::step(w, line.op, line.w, parts, onto).own)
 }
 
-/// Whether to write the line although its result may be at hand: it and its mate fill a register
-/// from the same words, or its mate was just written, on other words. Selection joins four look-ups
-/// only where nothing else reads them, so none is shared.
-pub fn goes_with_mate(w: &Walk, dst: Reg, line: Line) -> bool
-    requires { WalkOk w.now }
+/// The value of a line whose two parts join before they are taken in.
+pub fn joined(w: &mut Walk, dst: Reg, line: Line) -> Option<Operand>
+    requires { WalkOk w.old × Live (out_of w.old) line.lhs × Live (out_of w.old) line.rhs }
+    ensures { Joined_ w.old w.new dst line result }
 {
-    if let LaneOp::Lookup { .. } = line.op {
-        return true;
+    if let Some(value) = summed::joined(w, dst, line) {
+        return Some(value);
     }
-    let fills = fills_both(line.op);
-    let at = if fills { Where::Either } else { Where::Before };
-    let inst = mate_row(w, dst, at);
-    let Some(other) = line_of(w, inst) else {
-        return false;
-    };
-    if same(other.lhs, line.lhs) && same(other.rhs, line.rhs) {
-        return fills;
+    if let Some(value) = rejoined(w, dst, line) {
+        return Some(value);
     }
-    was_just_written(w, inst)
+    if let Some(value) = lessened(w, dst, line) {
+        return Some(value);
+    }
+    rejoined_behind(w, dst, line)
 }

@@ -1,319 +1,222 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A generic type needs loose impls of its own, since its lawful ones ask laws of its contents.
+//! `LooseOrd`'s `min`, `max` and `clamp` have no contracts, so an integer has its own in the dialect.
 
-use super::{LooseEq, LooseHash, LooseOrd, LoosePartialEq, LoosePartialOrd, blocks};
-use crate::cell::{Cell, OnceCell, RefCell};
-use crate::cmp::{Ordering, Reverse};
-use crate::hash::Hasher;
+use crate::intrinsics;
 
-/// The five loose impls of a type that compares and hashes as a view of it does. Its contents' type is `T`,
-/// and the brackets have whatever follows `T`'s bound among the parameters.
-#[macro_export]
-macro_rules! loose_like {
-    ([$($more:tt)*] $ty:ty, |$it:ident| $view:expr) => {
-        $crate::lang::rust::loose_equality!([$($more)*] $ty, |$it| $view);
-        $crate::lang::rust::loose_beyond_equality!([$($more)*] $ty, |$it| $view);
-    };
-}
-
-/// The first of them. The mark is for its method.
-#[macro_export]
-macro_rules! loose_equality {
-    ($(#[$mark:meta])? [$($more:tt)*] $ty:ty, |$it:ident| $view:expr) => {
-        impl<T: $crate::lang::rust::LoosePartialEq $($more)*> $crate::lang::rust::LoosePartialEq for $ty {
-            $(#[$mark])?
-            #[inline]
-            fn eq(&self, other: &Self) -> bool {
-                let $it = self;
-                let ours = $view;
-                let $it = other;
-                let theirs = $view;
-                $crate::lang::rust::LoosePartialEq::eq(ours, theirs)
-            }
-        }
-    };
-}
-
-/// The other four, which serve alone where equality takes two types of contents.
-#[macro_export]
-macro_rules! loose_beyond_equality {
-    ($(#[$mark:meta])? [$($more:tt)*] $ty:ty, |$it:ident| $view:expr) => {
-        impl<T: $crate::lang::rust::LooseEq $($more)*> $crate::lang::rust::LooseEq for $ty {}
-
-        impl<T: $crate::lang::rust::LoosePartialOrd $($more)*> $crate::lang::rust::LoosePartialOrd for $ty {
-            $(#[$mark])?
-            #[inline]
-            fn partial_cmp(&self, other: &Self) -> Option<$crate::cmp::Ordering> {
-                let $it = self;
-                let ours = $view;
-                let $it = other;
-                let theirs = $view;
-                $crate::lang::rust::LoosePartialOrd::partial_cmp(ours, theirs)
-            }
-        }
-
-        impl<T: $crate::lang::rust::LooseOrd $($more)*> $crate::lang::rust::LooseOrd for $ty {
-            $(#[$mark])?
-            #[inline]
-            fn cmp(&self, other: &Self) -> $crate::cmp::Ordering {
-                let $it = self;
-                let ours = $view;
-                let $it = other;
-                let theirs = $view;
-                $crate::lang::rust::LooseOrd::cmp(ours, theirs)
-            }
-        }
-
-        impl<T: $crate::lang::rust::LooseHash $($more)*> $crate::lang::rust::LooseHash for $ty {
-            $(#[$mark])?
-            #[inline]
-            fn hash<H: $crate::hash::Hasher>(&self, state: &mut H) {
-                let $it = self;
-                let ours = $view;
-                $crate::lang::rust::LooseHash::hash(ours, state);
-            }
-        }
-    };
-}
-
-loose_like!([] &mut [T], |it| &&**it);
-loose_beyond_equality!([, const N: usize] [T; N], |it| &it.as_slice());
-loose_equality!(#[partial] [+ Copy] Cell<T>, |it| &it.get());
-loose_beyond_equality!(#[partial] [+ Copy] Cell<T>, |it| &it.get());
-loose_equality!(#[partial] [] RefCell<T>, |it| &*it.borrow());
-loose_beyond_equality!(#[partial] [] RefCell<T>, |it| &*it.borrow());
-loose_like!([] OnceCell<T>, |it| &it.get());
-
-// ---- References
-
-macro_rules! equal_by_target {
-    ($($left:ty, $right:ty);*) => {$(
-        impl<'b, T: LoosePartialEq<U>, U> LoosePartialEq<$right> for $left {
-            #[inline]
-            fn eq(&self, other: &$right) -> bool {
-                T::eq(&**self, &**other)
-            }
-        }
-    )*};
-}
-
-equal_by_target!(&T, &'b U; &T, &'b mut U; &mut T, &'b U; &mut T, &'b mut U);
-
-macro_rules! beyond_equality_by_target {
-    ($($left:ty, $right:ty);*) => {$(
-        impl<T: LooseEq> LooseEq for $left {}
-
-        impl<'b, T: LoosePartialOrd<U>, U> LoosePartialOrd<$right> for $left {
-            #[inline]
-            fn partial_cmp(&self, other: &$right) -> Option<Ordering> {
-                T::partial_cmp(&**self, &**other)
-            }
-        }
-
-        impl<T: LooseOrd> LooseOrd for $left {
-            #[inline]
-            fn cmp(&self, other: &Self) -> Ordering {
-                T::cmp(&**self, &**other)
-            }
-        }
-
-        impl<T: LooseHash> LooseHash for $left {
-            #[inline]
-            fn hash<H: Hasher>(&self, state: &mut H) {
-                T::hash(&**self, state);
-            }
-        }
-    )*};
-}
-
-beyond_equality_by_target!(&T, &'b U; &mut T, &'b mut U);
-
-// ---- `Reverse`
-
-impl<T: LoosePartialEq> LoosePartialEq for Reverse<T> {
-    fn eq(&self, other: &Self) -> bool {
-        T::eq(&self.0, &other.0)
-    }
-}
-
-impl<T: LooseEq> LooseEq for Reverse<T> {}
-
-impl<T: LoosePartialOrd> LoosePartialOrd for Reverse<T> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        T::partial_cmp(&other.0, &self.0)
-    }
-}
-
-impl<T: LooseOrd> LooseOrd for Reverse<T> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        T::cmp(&other.0, &self.0)
-    }
-}
-
-impl<T: LooseHash> LooseHash for Reverse<T> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        T::hash(&self.0, state);
-    }
-}
-
-// ---- Slices
-
-impl<'b, T: LoosePartialEq<U>, U> LoosePartialEq<&'b [U]> for &[T] {
-    fn eq(&self, other: &&'b [U]) -> bool {
-        are_equal(*self, *other)
-    }
-}
-
-impl<T: LoosePartialEq<U>, U, const N: usize> LoosePartialEq<[U; N]> for &[T] {
-    fn eq(&self, other: &[U; N]) -> bool {
-        are_equal(*self, other.as_slice())
-    }
-}
-
-impl<'b, T: LoosePartialEq<U>, U, const N: usize> LoosePartialEq<&'b [U; N]> for &[T] {
-    fn eq(&self, other: &&'b [U; N]) -> bool {
-        are_equal(*self, other.as_slice())
-    }
-}
-
-impl<T: LoosePartialEq<U>, U, const N: usize> LoosePartialEq<[U; N]> for [T; N] {
+impl u8 {
     #[inline]
-    fn eq(&self, other: &[U; N]) -> bool {
-        are_equal(self.as_slice(), other.as_slice())
+    pub fn min(self, other: u8) -> u8
+        ensures { result ≡ specs.cmp.least specs.cmp.nat_cmp self other }
+    {
+        intrinsics::min(self, other)
+    }
+
+    #[inline]
+    pub fn max(self, other: u8) -> u8
+        ensures { result ≡ specs.cmp.greatest specs.cmp.nat_cmp self other }
+    {
+        intrinsics::max(self, other)
     }
 }
 
-impl<'b, T: LoosePartialEq<U>, U, const N: usize> LoosePartialEq<&'b [U]> for [T; N] {
-    fn eq(&self, other: &&'b [U]) -> bool {
-        are_equal(self.as_slice(), *other)
+impl u16 {
+    #[inline]
+    pub fn min(self, other: u16) -> u16
+        ensures { result ≡ specs.cmp.least specs.cmp.nat_cmp self other }
+    {
+        intrinsics::min(self, other)
+    }
+
+    #[inline]
+    pub fn max(self, other: u16) -> u16
+        ensures { result ≡ specs.cmp.greatest specs.cmp.nat_cmp self other }
+    {
+        intrinsics::max(self, other)
     }
 }
 
-impl<T: LooseEq> LooseEq for &[T] {}
+impl u32 {
+    #[inline]
+    pub fn min(self, other: u32) -> u32
+        ensures { result ≡ specs.cmp.least specs.cmp.nat_cmp self other }
+    {
+        intrinsics::min(self, other)
+    }
 
-impl<T: LoosePartialOrd> LoosePartialOrd for &[T] {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        partial_order(*self, *other)
+    #[inline]
+    pub fn max(self, other: u32) -> u32
+        ensures { result ≡ specs.cmp.greatest specs.cmp.nat_cmp self other }
+    {
+        intrinsics::max(self, other)
     }
 }
 
-impl<T: LooseOrd> LooseOrd for &[T] {
-    fn cmp(&self, other: &Self) -> Ordering {
-        order(*self, *other)
+impl u64 {
+    #[inline]
+    pub fn min(self, other: u64) -> u64
+        ensures { result ≡ specs.cmp.least specs.cmp.nat_cmp self other }
+    {
+        intrinsics::min(self, other)
+    }
+
+    #[inline]
+    pub fn max(self, other: u64) -> u64
+        ensures { result ≡ specs.cmp.greatest specs.cmp.nat_cmp self other }
+    {
+        intrinsics::max(self, other)
     }
 }
 
-impl<T: LooseHash> LooseHash for &[T] {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        hash_all(*self, state);
+impl u128 {
+    #[inline]
+    pub fn min(self, other: u128) -> u128
+        ensures { result ≡ specs.cmp.least specs.cmp.nat_cmp self other }
+    {
+        Ord::min(self, other)
+    }
+
+    #[inline]
+    pub fn max(self, other: u128) -> u128
+        ensures { result ≡ specs.cmp.greatest specs.cmp.nat_cmp self other }
+    {
+        Ord::max(self, other)
     }
 }
 
-#[inline(always)]
-pub(super) fn are_equal<T: LoosePartialEq<U>, U>(left: &[T], right: &[U]) -> bool {
-    if let Ok(answer) = T::eq_in_bulk(left, right) {
-        return answer;
+impl usize {
+    #[inline]
+    pub fn min(self, other: usize) -> usize
+        ensures { result ≡ specs.cmp.least specs.cmp.nat_cmp self other }
+    {
+        intrinsics::min(self, other)
     }
 
-    let len = left.len();
-    if len != right.len() {
-        return false;
+    #[inline]
+    pub fn max(self, other: usize) -> usize
+        ensures { result ≡ specs.cmp.greatest specs.cmp.nat_cmp self other }
+    {
+        intrinsics::max(self, other)
     }
-
-    let mut index = 0;
-    while index < len {
-        if !T::eq(&left[index], &right[index]) {
-            return false;
-        }
-        index += 1;
-    }
-    true
 }
 
-fn partial_order<T: LoosePartialOrd>(left: &[T], right: &[T]) -> Option<Ordering> {
-    if let Ok(answer) = T::partial_cmp_in_bulk(left, right) {
-        return answer;
+impl i8 {
+    #[inline]
+    pub fn min(self, other: i8) -> i8
+        ensures { result ≡ specs.cmp.least specs.cmp.int_cmp self other }
+    {
+        intrinsics::min(self, other)
     }
 
-    let (len, other_len) = (left.len(), right.len());
-    let both = len.min(other_len);
-    let mut index = 0;
-    while index < both {
-        match T::partial_cmp(&left[index], &right[index])? {
-            Ordering::Equal => index += 1,
-            unequal => return Some(unequal),
-        }
+    #[inline]
+    pub fn max(self, other: i8) -> i8
+        ensures { result ≡ specs.cmp.greatest specs.cmp.int_cmp self other }
+    {
+        intrinsics::max(self, other)
     }
-    Some(Ord::cmp(&len, &other_len))
 }
 
-fn order<T: LooseOrd>(left: &[T], right: &[T]) -> Ordering {
-    if let Ok(answer) = T::cmp_in_bulk(left, right) {
-        return answer;
+impl i16 {
+    #[inline]
+    pub fn min(self, other: i16) -> i16
+        ensures { result ≡ specs.cmp.least specs.cmp.int_cmp self other }
+    {
+        intrinsics::min(self, other)
     }
 
-    let (len, other_len) = (left.len(), right.len());
-    let both = len.min(other_len);
-    let mut index = 0;
-    while index < both {
-        match T::cmp(&left[index], &right[index]) {
-            Ordering::Equal => index += 1,
-            unequal => return unequal,
-        }
+    #[inline]
+    pub fn max(self, other: i16) -> i16
+        ensures { result ≡ specs.cmp.greatest specs.cmp.int_cmp self other }
+    {
+        intrinsics::max(self, other)
     }
-    Ord::cmp(&len, &other_len)
 }
 
-fn hash_all<T: LooseHash, H: Hasher>(items: &[T], state: &mut H) {
-    state.write_usize(items.len());
-    T::hash_slice(items, state);
+impl i32 {
+    #[inline]
+    pub fn min(self, other: i32) -> i32
+        ensures { result ≡ specs.cmp.least specs.cmp.int_cmp self other }
+    {
+        intrinsics::min(self, other)
+    }
+
+    #[inline]
+    pub fn max(self, other: i32) -> i32
+        ensures { result ≡ specs.cmp.greatest specs.cmp.int_cmp self other }
+    {
+        intrinsics::max(self, other)
+    }
 }
 
-// ---- Tuples
+impl i64 {
+    #[inline]
+    pub fn min(self, other: i64) -> i64
+        ensures { result ≡ specs.cmp.least specs.cmp.int_cmp self other }
+    {
+        intrinsics::min(self, other)
+    }
 
-macro_rules! by_field {
-    ([$($mark:tt)*] $($field:tt $ty:ident)*) => {
-        $($mark)*
-        impl<$($ty: LoosePartialEq),*> LoosePartialEq for ($($ty,)*) {
-            fn eq(&self, other: &Self) -> bool {
-                $($ty::eq(&self.$field, &other.$field))&&*
+    #[inline]
+    pub fn max(self, other: i64) -> i64
+        ensures { result ≡ specs.cmp.greatest specs.cmp.int_cmp self other }
+    {
+        intrinsics::max(self, other)
+    }
+}
+
+impl i128 {
+    #[inline]
+    pub fn min(self, other: i128) -> i128
+        ensures { result ≡ specs.cmp.least specs.cmp.int_cmp self other }
+    {
+        Ord::min(self, other)
+    }
+
+    #[inline]
+    pub fn max(self, other: i128) -> i128
+        ensures { result ≡ specs.cmp.greatest specs.cmp.int_cmp self other }
+    {
+        Ord::max(self, other)
+    }
+}
+
+impl isize {
+    #[inline]
+    pub fn min(self, other: isize) -> isize
+        ensures { result ≡ specs.cmp.least specs.cmp.int_cmp self other }
+    {
+        intrinsics::min(self, other)
+    }
+
+    #[inline]
+    pub fn max(self, other: isize) -> isize
+        ensures { result ≡ specs.cmp.greatest specs.cmp.int_cmp self other }
+    {
+        intrinsics::max(self, other)
+    }
+}
+
+macro_rules! clamp {
+    ($cmp:path, $min:path, $max:path: $($T:ident)*) => {$(
+        impl $T {
+            #[inline]
+            pub fn clamp(self, least: $T, greatest: $T) -> $T
+                ensures value { result ≡ specs.cmp.clamped (λ x y. Some ($cmp x y)) self least greatest }
+                ensures ordered { ¬ ($cmp least greatest ≡ specs.cmp.Greater) }
+                panics_only_if { $cmp least greatest ≡ specs.cmp.Greater }
+            {
+                if least > greatest {
+                    // This panics.
+                    return Ord::clamp(self, least, greatest);
+                }
+                $min($max(self, least), greatest)
             }
         }
-
-        $($mark)*
-        impl<$($ty: LooseEq),*> LooseEq for ($($ty,)*) {}
-
-        $($mark)*
-        impl<$($ty: LoosePartialOrd),*> LoosePartialOrd for ($($ty,)*) {
-            fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-                $(match $ty::partial_cmp(&self.$field, &other.$field)? {
-                    Ordering::Equal => {}
-                    unequal => return Some(unequal),
-                })*
-                Some(Ordering::Equal)
-            }
-        }
-
-        $($mark)*
-        impl<$($ty: LooseOrd),*> LooseOrd for ($($ty,)*) {
-            fn cmp(&self, other: &Self) -> Ordering {
-                $(match $ty::cmp(&self.$field, &other.$field) {
-                    Ordering::Equal => {}
-                    unequal => return unequal,
-                })*
-                Ordering::Equal
-            }
-        }
-
-        $($mark)*
-        impl<$($ty: LooseHash),*> LooseHash for ($($ty,)*) {
-            fn hash<State: Hasher>(&self, state: &mut State) {
-                $($ty::hash(&self.$field, state);)*
-            }
-        }
-    };
+    )*};
 }
 
-crate::impl_for_each_tuple!(by_field);
+clamp!(specs::Traits::Cmp::nat_cmp, intrinsics::min, intrinsics::max: u8 u16 u32 u64 usize);
+clamp!(specs::Traits::Cmp::int_cmp, intrinsics::min, intrinsics::max: i8 i16 i32 i64 isize);
+clamp!(specs::Traits::Cmp::nat_cmp, Ord::min, Ord::max: u128);
+clamp!(specs::Traits::Cmp::int_cmp, Ord::min, Ord::max: i128);

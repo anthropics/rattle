@@ -1,15 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-module Base where
+-- 'go' and its where-helpers are one cycle that the converter keeps as holes, and 'typed's type
+-- names its sibling 'mid': see ../README.md.
+module CycleOrder where
 
-data ℕ : Set where
-  zero : ℕ
-  suc  : ℕ → ℕ
+open import Base
 
-data Bool : Set where
-  false : Bool
-  true  : Bool
+pick : (m : ℕ) → m ≡ m → ℕ
+pick m _ = m
 
-data _≡_ {A : Set} (x : A) : A → Set where
-  refl : x ≡ x
+go : ℕ → ℕ → ℕ
+go zero          n = n
+go (suc zero)    n = n
+go (suc (suc f)) n = step
+  where
+  mid : ℕ
+  mid = go f n
+
+  typed : mid ≡ mid
+  typed = refl
+
+  step : ℕ
+  step = pick mid typed

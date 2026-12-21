@@ -1,265 +1,239 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Storage that takes the spot of the local that fills it.
+-- The checks for open operands, and a statement that passes them.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.ids.types use Label
-from Rattle.mir.specs.Meaning use ty_of
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.mir.specs.Bodies use statement_of
+from Rattle.mir.specs.Meaning use operand_of, place_of, project
+from Rattle.mir.specs.Types.BodyStatement use Statement
+from Rattle.mir.specs.Types.Rvalues.Rvalue use Rvalue
 from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
-from Rattle.mir.types use rvalue-Operand as Operand, ty-Ty as Ty
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86
+from Rattle.mir.types use
+    body-Statement as Statement-variants, rvalue-Operand as Operand,
+    rvalue-Projection as Projection, rvalue-Rvalue as Rvalue-variants
+from Rattle.o3_rules.specs.Lemmas.Control use starting_fewer
 from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
-from Rattle.o3_rules.specs.Lemmas.Scopes.Ceding use ceding_rule
-from Rattle.o3_tracking.specs.Homes use Home, idle, is_overlaid, is_seen, seen, shared
-from Rattle.o3_tracking.specs.Known use Cedes, Run, base, is_spot_of, lending
-from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreHidden, Loan, buffer
-from Rattle.o3_tracking.specs.Statements use leaving
-from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
-from Rattle.to_mid.specs.Internal.Control.Ceding use MayCede, TakesSpot, part_of
-from Rattle.to_mid.specs.Internal.Control.Hiding use AreHideable, body_heads
-from Rattle.to_mid.specs.Internal.Control.Overlays use IsSpot, Overlays
+from Rattle.o3_tracking.specs.Admitting use
+    is_closed, place_is_closed, reads_are_closed, statement_is_closed
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong
+from Rattle.to_mid.specs.Internal.Control.Hiding use AreHideable, Test, statement_heads
+from Rattle.to_mid.specs.Internal.Control.Laying use HasRoot, PassesOn
 from Rattle.to_mid.specs.Internal.Control.Walking use
-    CoversBody, Nesting, Resumes, WalksBody, WalksStatement, is_ahead, is_here, is_past, left_by,
-    storage_of
-from Rattle.to_mid.specs.Internal.Shared.Storing use FreesStorage, HideExits, is_shadowed
-from Rattle.to_mid.specs.Internal.Slots use Course, Fixed, fixed, is_away_in, is_shared_in
-from Rattle.to_mid.specs.Internal.Statements use
-    Fits, MayWrite, exits_in, labels_of, loans_in, owned_in, point_in, resume_point, scope_of
-from Rattle.to_mid.specs.Lemmas.Building.Asking use same_slots
-from Rattle.to_mid.specs.Lemmas.Building.Sequencing use both_used
-from Rattle.to_mid.specs.Lemmas.Calls.Handing use conclude_within
-from Rattle.to_mid.specs.Lemmas.Control.Covering use covers_directly, covers_parts
-from Rattle.to_mid.specs.Lemmas.Control.Passing use ending_fewer, left_hidden
-from Rattle.to_mid.specs.Lemmas.Control.Scoping use owned_pushed
-from Rattle.to_mid.specs.Lemmas.Control.Sights use is_missed, shared_has_spot
-from Rattle.to_mid.specs.Lemmas.Control.Spares.Mirrors use is_unmirrored
-from Rattle.to_mid.specs.Lemmas.Control.Walking use achieving, arrive, fewer_loans, moves_to, ◌⊳◌
-from Rattle.to_mid.specs.Lemmas.Statements.Locating use finds_root, never_aborts
-from Rattle.to_mid.types use
-    function-Lowering as Lowering, shared-Shared as Shared, shared-spots-Spot as Spot
-from Rattle.x64_refinement.specs.Convention use padded
-from Rattle.x64_refinement.specs.Internal.Uses use body_uses
-from RattleDenotation.Context use concrete
-from RattleDenotation.Coroutine use from_label, inside
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Layout.Rules use Extent
-from RattleLanguage.Proofs.Sizes use AlignsByPowers, layout_is_sized, power_found
+    CoversNames, Hints, IsClosed, WalksLeaf, WalksLeaves
+from Rattle.to_mid.specs.Internal.Existing use named_by, named_by_leaf
+from Rattle.to_mid.specs.Internal.Shaped use is_direct
+from Rattle.to_mid.specs.Internal.Shared.Closing use Closes, ClosesWhole, step_is_closed
+from Rattle.to_mid.specs.Internal.Slots use is_away_in, is_unread
+from Rattle.to_mid.specs.Internal.Statements use IsQuiet, LowersStatement, fixed, loans_in
+from Rattle.to_mid.specs.Lemmas.Control.Naming use names_below
+from Rattle.to_mid.specs.Lemmas.Control.Structures use closed_leaf
+from Rattle.to_mid.specs.Lemmas.Control.Walking use arrive, fewer_loans, gives_up, relends, ◌⊳◌
+from Rattle.to_mid.specs.Lemmas.Moving.Freeing use unshared_spares
+from Rattle.to_mid.types use Declined, function-Lowering as Lowering, shared-Shared as Shared
+from RattleLanguage.Options use all
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Concrete
-from native.Bits use two-pow-le-two-pow
-from native.Bool use eqb
-from native.List use get_or
-from std.Bool use cond, false, true
-from std.List use [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none as None, some, some as Some
-from std.Path use ap, fun_ext, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from RattleLists.Cases use both_true, by_test
+from native.List use length
+from std.Bool use Bool, false, false≢true, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl
+from std.Option use some as Some
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-aligned_spot : (it : Run) (layout : Layout) (own : Concrete) (start : ℕ)
-    → layout_of it.context.declarations own ≡ some layout
-    → layout.align ≤ 8
-    → start % 8 ≡ 0
-    → 0 < it.call.scene.area
-    → (base it + start) % layout.align ≡ 0
-aligned_spot it layout own start has_layout small eight has_area =
-    let powers : AlignsByPowers it.context.declarations.target =
-      rw (is_for_x86 it)
-        (record { pointers = power_found 62 8 refl; integers = power_found 62 16 refl }) in
-    let (log, _, is_power) =
-      (layout_is_sized it.context.declarations powers own layout has_layout).align in
-    rw is_power (divides log (rw is_power at small))
-  where
-    sixteen : base it % 16 ≡ 0
-    sixteen = it.call.is_placed.is_aligned has_area
+mod _ {pass : Lowering} {shared : Shared} where
+  pub always : {passes : Bool} → Closes pass shared passes λ _. true
+  always = record { holds = λ _ _ _. refl; finds = λ _ _ _ _. refl }
 
-    divides : (log : ℕ) → 2 ^ log ≤ 8 → (base it + start) % 2 ^ log ≡ 0
-    divides zero _ = omega only
-    divides (suc zero) _ = omega only (sixteen, eight)
-    divides (suc (suc zero)) _ = omega only (sixteen, eight)
-    divides (suc (suc (suc zero))) _ = omega only (sixteen, eight)
-    divides (suc (suc (suc (suc more)))) few =
-        absurd (omega only (few, two-pow-le-two-pow 4 (suc (suc (suc (suc more)))) omega))
+  pub never : {test : Test} → Closes pass shared false test
+  never = record {
+    holds = λ impossible _ _. absurd (cc only impossible);
+    finds = λ impossible _ _ _. absurd (cc only impossible);
+  }
 
-mod _ {it : Run} (pass : Lowering) (over : Overlays it (fixed pass)) where
-  none_seen : (local : ℕ) → is_seen (it.plan.home local) ≡ false
-  none_seen local =
-      by_test (is_shared_in (fixed pass) local)
-        (λ is_it.
-          let (spot, same, is_spot) = shared_has_spot (fixed pass) local is_it in
-          rw (← same, (over.are_spots spot is_spot).0) refl)
-        λ other. plain _ (over.are_plain local other)
-    where
-      plain : (home : Home) → is_overlaid home ≡ false → is_seen home ≡ false
-      plain (seen _) never = absurd (cc only never)
-      plain _ _ = refl
+  pub both : {a b : Bool} {first second : Test}
+      → Closes pass shared a first
+      → Closes pass shared b second
+      → Closes pass shared (a && b) λ is_open. first is_open && second is_open
+  both first second = record {
+    holds = λ both it serves.
+        rw
+          (first.holds (grind_qf only both) it serves, second.holds (grind_qf only both) it serves);
+    finds = λ both direct is_gone gone. rw (first.finds (grind_qf only both) direct is_gone gone,
+        second.finds (grind_qf only both) direct is_gone gone);
+  }
 
-  in_shared : (local address : ℕ)
-      → is_spot_of it local address ≡ true
-      → is_shared_in (fixed pass) local ≡ true
-  in_shared local address is_in =
-      by_test (is_shared_in (fixed pass) local) (λ is_it. is_it)
-        λ other. absurd (plain _ refl (over.are_plain local other))
-    where
-      plain : (home : Home) → it.plan.home local ≡ home → ¬ (is_overlaid home ≡ false)
-      plain (shared _) _ never = cc only never
-      plain (seen _) _ never = cc only never
-      plain (idle _) _ never = cc only never
-      plain _ is_it _ = cc only (rw is_it at is_in)
+  pub second : (a : Bool) {b : Bool} {test : Test}
+      → Closes pass shared b test
+      → Closes pass shared (a && b) test
+  second _ closes = record {
+    holds = λ both. closes.holds (grind_qf only both);
+    finds = λ both. closes.finds (grind_qf only both);
+  }
 
-pub walks_in_spot :
-    (old taken pushed middle popped freed : Lowering) (frame after : Shared) (pointer : ℕ) (ty : Ty)
-    (spot wanted : Spot) (body : Mir.Body) (may : MayCede old pointer ty body spot)
-    (takes : TakesSpot old taken pointer spot)
-    → let entered = record takes.pointed { loans = taken.loans; owned = pushed.owned } in
-      pushed.owned ≡ takes.pointed.owned ++ [ (pointer, ty) ]
-      → WalksBody entered middle frame after may.rest
-      → (middle.owned ≡ pushed.owned → popped.owned ≡ takes.pointed.owned)
-      → get_or old.ceding pointer None ≡ Some wanted × part_of spot ≡ part_of wanted
-      → AreAmong (loans_in popped) (loans_in middle) × AreHidden (loans_in popped)
-      → FreesStorage (record middle { owned = popped.owned; loans = popped.loans }) freed None
-      → (frame.is_generic ≡ false) × (is_shadowed old frame pointer ≡ false)
-      → is_away_in (fixed old) pointer ≡ false
-      → HideExits old
-      → MayWrite old (Mir.with_storage pointer (ty_of ty) body)
-      → WalksStatement old freed frame after (Mir.with_storage pointer (ty_of ty) body)
-walks_in_spot old taken pushed middle popped freed frame after pointer ty spot wanted body may takes
-      is_pushed walks pops (is_wanted, is_part) (among, hidden) (is_freed, kept) (direct, is_read)
-      is_own exits_hide may_write walking covers =
-    let statement = Mir.with_storage pointer (ty_of ty) body in
-    let place : Place = record { pointer = Operand.Copy pointer; ty = ty; projections = [] } in
-    let fill = Mir.store (Mir.deref (Mir.copy pointer) (ty_of ty)) (Mir.copy spot.local) in
-    let is_free = may_write pointer refl in
-    let (is_spot, in_area) = may.is_spot in
-    let pointed = takes.pointed in
-    let sets = takes.points walking.is_ready in
-    let begun = achieving walking (same_slots old pointed takes.same) (
-      conclude_within (λ it graph from to. _) sets
-        λ _ _ _ _ _ later within points. (later, within, points)) in
-    let entered = record pointed { loans = taken.loans; owned = pushed.owned } in
-    let course = sets.keeps.same_course in
-    let entering =
-      moves_to begun.is_walking entered
-        (fewer_loans (loans_in taken) takes.are_fewer.0 walking.may_lend) in
-    let whole =
-      (covers_parts {it = storage_of old frame} [] []
-          [ Mir.with_storage pointer (ty_of ty) Mir.skip ] _
-          (covers_directly [] direct (covers.if_direct direct))).1.if_direct
-        direct in
-    let hides =
-      (covers_parts {it = storage_of old frame} [] [] [ fill ] _
-          (covers_directly [] direct (rw may.fills at whole))).1.if_direct
-        direct in
-    let (level, inner) = walks entering.is_walking (
-      covers_directly _ direct (
-        subst⁻¹ (λ (own : Fixed). AreHideable own.layouts own.unread (body_heads may.rest))
-          sets.keeps.same_fixed hides)) in
-    let left = record middle { owned = popped.owned; loans = popped.loans; given = freed.given } in
-    let leaving_it =
-      moves_to inner.is_walking left
-        (fewer_loans (loans_in popped) among inner.is_walking.may_lend) in
-    let same_owned = sets.keeps.same_owned in
-    let same_targets = sets.keeps.same_targets in
-    let labels : labels_of entered ≡ labels_of old =
-      ap (map λ (own : Label). own.id) same_targets in
-    let exits : exits_in entered ≡ exits_in old = ap (λ (own : Course). own.exits) course in
-    let given = ap (λ (own : Course). own.given) course in
-    let owned : owned_in pushed.owned
-        ≡ (λ local. cond (eqb pointer local) (some (ty_of ty)) (owned_in old.owned local)) =
-      fun_ext λ local.
-        ap (λ all. owned_in all local) (is_pushed ∙ ap (◌++ [ (pointer, ty) ]) same_owned)
-        ∙ owned_pushed old.owned pointer ty local is_free in
-    rw is_freed (
-      arrive _ (begun ⊳ entering ⊳ inner ⊳ leaving_it)
-        (λ i. record {
-          targets = (ap (λ (it : Nesting). it.targets) inner.nests ∙ same_targets) i;
-          exits = (ap (λ (it : Nesting). it.exits) inner.nests ∙ exits) i;
-          owned = (pops (ap (λ (it : Nesting). it.owned) inner.nests) ∙ same_owned) i;
-          given = (kept ∙ ap (λ (it : Nesting). it.given) inner.nests ∙ given) i;
-        })
-        λ it graph from to fits serves
-            (bottom, (_, (halfway, (later, within, points), (enters, _)), is_body), (stays, _))
-            used.
-          let over = serves.if_direct direct in
-          let parts =
-            both_used it [ Mir.with_storage pointer (ty_of ty) Mir.skip ] (body_uses body) used in
-          let (passes, resumes) =
-            is_body (both_used it [ fill ] (body_uses may.rest) (rw may.fills at parts.1)).1 in
-          let closed : it.plan.is_open pointer ≡ false =
-            rw (over.are_open pointer (grind_qf only is_own))
-              (grind_qf only (is_own, is_read, direct)) in
-          let (planned, (size, large), lies) = over.are_spots spot is_spot in
-          let (own, is_type, stands) = fits.is_sound.shape ty may.shape may.has_shape in
-          let (layout, has_layout, measured) = fits.is_sound.layout may.shape own stands in
-          let is_concrete : concrete it.context (ty_of ty) ≡ some own =
-            rw (is_for_x86 it) is_type in
-          let inside_area : spot.start + padded spot.size ≤ it.call.scene.area =
-            rw in_area at lies in
-          let cedes : Cedes it (scope_of old) (scope_of entered) pointer spot.local (ty_of ty)
-              (part_of spot) =
-            record {
-              was_free = is_free;
-              was_lent = may.is_lent;
-              is_spot = (rw in_area at planned, size, large);
-              is_in_area = may.is_below;
-              has_layout = (layout, rw is_concrete has_layout,
-                  ap (λ (found : Extent). found.size) measured ∙ may.fits.0,
-                  aligned_spot it layout own spot.start has_layout
-                    (rw (ap (λ (found : Extent). found.align) measured) may.fits.1) may.fits.2
-                    (omega only (inside_area, large)));
-              is_planned = (over.cedes pointer ∙ rw (is_wanted, is_own, is_part) refl,
-                  λ spare is_it.
-                    is_unmirrored (fixed old) pointer (grind_qf only is_own) spare
-                      (sym (over.is_lending.has_mirrors spare) ∙ is_it));
-              fewer_loans = takes.are_fewer;
-              none_seen = none_seen old over;
-              are_beside = λ loan lender address listed is_lent is_in.
-                  let is_lender : loan.local ≡ lender =
-                    elim (walking.may_lend direct loan (takes.are_fewer.0 loan listed)) [
-                      | inl same ↦ cc only (sym (ap (λ (it : Loan). it.source) same) ∙ is_lent)
-                      | inr never ↦ absurd (cc only (never, is_lent))
-                    ] in
-                  let (other, is_local, is_other) =
-                    shared_has_spot (fixed old) lender (in_shared old over lender address is_in) in
-                  let (there, (other_size, _), other_lies) = over.are_spots other is_other in
-                  let basis = sets.keeps.same_fixed in
-                  is_missed {it = it} pointed other spot address within
-                    (rw (ap (λ (own : Fixed). own.zone) basis) other_lies)
-                    (grind_qf only (rw (← is_local, there, ← other_size) at is_in))
-                    (takes.are_beside loan listed other
-                      (subst⁻¹ (λ own. IsSpot own other) basis is_other)
-                      (is_local ∙ sym is_lender));
-              owned = λ local. ap (λ all. all local) owned ∙ (grind_qf only);
-              same = (takes.level, given);
-            } in
-          let none_inside : (number : ℕ)
-              → Resumes entered middle (labels_of entered) (left_by entered middle)
-                  (λ own. from_label own may.rest) it graph bottom number
-              → Resumes old left (labels_of old) (left_by old left) (λ own. inside own statement) it
-                  graph to number =
-            λ number.
-              let first = ap (λ (own : Course). point_in own.resume_points number) course in
-              elim [
-                | is_past before later_ ↦ is_past (sym first ∙ before) later_
-                | is_ahead same _ ↦ is_ahead (same ∙ first) refl
-                | is_here _ _ _ _ _ _ _ free _ ↦
-                    let never = sym (ap (λ all. all pointer) owned) ∙ free pointer in
-                    absurd (grind_qf only never)
-              ] in
-          (rw may.fills (
-              ceding_rule cedes may.rest (taken_by pointed.out)
-                (λ lent.
-                  (never_aborts later _ halfway place may.shape
-                      (rw (ap (λ (own : Fixed). own.layouts) sets.keeps.same_fixed) may.has_shape),
-                    finds_root (lending (scope_of entered) lent) (taken_by pointed.out)
-                      (Mir.deref (Mir.copy pointer) (ty_of ty)) _ later (rw closed refl)
-                      (inl refl)))
-                (omega only, within)
-                (rw (← labels, ← exits, enters, ← stays)
-                  (ending_fewer (exits_in entered) (loans_in middle) (loans_in popped) among
-                    passes))
-                (left_hidden (loans_in popped) (exits_in old) hidden exits_hide)
-                λ lent. (points _ closed (omega only takes.level, omega only inside_area)).0),
-            λ number. none_inside number (resumes number)))
+  pub whole : {passes : Bool} (statement : Mir.Statement)
+      → ((is_open : ℕ → Bool)
+          → statement_is_closed is_open statement ≡ reads_are_closed is_open statement)
+      → Closes pass shared passes (λ is_open. reads_are_closed is_open statement)
+      → ClosesWhole pass shared passes statement
+  whole _ same closes = record {
+    holds = λ passes it serves. same it.plan.is_open ∙ closes.holds passes it serves;
+  }
+
+  pub closes_less : {passes : Bool} {test : Test} (wanted : Test)
+      → Closes pass shared passes test
+      → ((is_open : ℕ → Bool) → test is_open ≡ true → wanted is_open ≡ true)
+      → Closes pass shared passes wanted
+  closes_less _ closes implies = record {
+    holds = λ passes it serves. implies it.plan.is_open (closes.holds passes it serves);
+    finds = λ passes direct is_gone gone. implies is_gone (closes.finds passes direct is_gone gone);
+  }
+
+pub projected_is_closed : (is_open : ℕ → Bool) (place : Mir.Place) (steps : List Projection)
+    → place_is_closed is_open place && all (step_is_closed is_open) steps ≡ true
+    → place_is_closed is_open (project place steps) ≡ true
+projected_is_closed _ _ [] closed = grind_qf only closed
+projected_is_closed is_open _ (Projection.Further _ ∷ rest) closed =
+    projected_is_closed is_open _ rest (grind_qf only closed)
+projected_is_closed is_open _ (Projection.Element _ ∷ rest) closed =
+    projected_is_closed is_open _ rest (grind_qf only closed)
+projected_is_closed is_open _ (Projection.Field _ _ ∷ rest) closed =
+    projected_is_closed is_open _ rest (grind_qf only closed)
+projected_is_closed is_open _ (Projection.Unaligned ∷ rest) closed =
+    projected_is_closed is_open _ rest (grind_qf only closed)
+
+-- ## Functions of either kind
+
+mod _ (pass : Lowering) (shared : Shared) where
+  -- Where nothing is generic, an operand with a home of its own is left out only if unread.
+  closed_either_way : (source : Mir.Operand)
+      → (shared.is_generic ≡ true → IsClosed pass shared source)
+      → (shared.is_generic ≡ false → is_closed (is_away_in (fixed pass)) source ≡ true)
+      → (shared.is_generic ≡ false → is_closed (is_unread (fixed pass)) source ≡ true)
+      → IsClosed pass shared source
+  closed_either_way (Mir.constant _ _) _ _ _ _ _ = refl
+  closed_either_way (Mir.copy local) if_shared is_own is_read it serves =
+      by_test shared.is_generic (λ generic. if_shared generic it serves)
+        λ direct.
+          rw ((serves.if_direct direct).are_open local (grind_qf only (is_own direct)))
+            (grind_qf only (is_own direct, is_read direct))
+
+  abbrev count : ℕ
+  count = length pass.unread
+
+  mod _ (source : Operand) (within : named_by source ≤ count)
+      (if_shared : shared.is_generic ≡ true → IsClosed pass shared (operand_of source))
+      (is_own : shared.is_generic ≡ false
+        → is_closed (is_away_in (fixed pass)) (operand_of source) ≡ true) where
+    pub condition_is_closed :
+        CoversNames pass shared (Mir.cond (operand_of source) Mir.skip Mir.skip)
+        → IsClosed pass shared (operand_of source)
+    condition_is_closed covers = closed_either_way (operand_of source) if_shared is_own λ direct.
+        (covers.if_direct direct).each _ (inl refl)
+          (names_below count (Statement-variants.Return source) within)
+
+    pub key_is_closed :
+        CoversNames pass shared (Mir.switch (operand_of source) (Mir.otherwise Mir.skip))
+        → IsClosed pass shared (operand_of source)
+    key_is_closed covers = closed_either_way (operand_of source) if_shared is_own λ direct.
+        (covers.if_direct direct).each _ (inl refl)
+          (names_below count (Statement-variants.Return source) within)
+
+  pub tag_is_closed : (local : ℕ) (tag : Place)
+      → named_by_leaf (Statement-variants.Assign local (Rvalue-variants.Load tag)) ≤ count
+      → (shared.is_generic ≡ true → IsClosed pass shared (Mir.copy local))
+      → (shared.is_generic ≡ false → is_closed (is_away_in (fixed pass)) (Mir.copy local) ≡ true)
+      → CoversNames pass shared (Mir.assign local (Mir.load (place_of tag)))
+      → IsClosed pass shared (Mir.copy local)
+  tag_is_closed local tag within if_shared is_own covers =
+      closed_either_way (Mir.copy local) if_shared is_own λ direct.
+        (both_true _ _ (
+          (covers.if_direct direct).each _ (inl refl) (
+            names_below count (Statement-variants.Assign local (Rvalue-variants.Load tag))
+              within))).0
+
+  pub names_none_unread : (statement : Statement)
+      → is_direct statement ≡ true
+      → AreHideable pass.layouts.now pass.unread (statement_heads (statement_of statement))
+      → named_by_leaf statement ≤ count
+      → statement_is_closed (is_unread (fixed pass)) (statement_of statement) ≡ true
+  names_none_unread (Statement-variants.Assign a b) _ found within =
+      found.each _ (inl refl) (names_below count (Statement-variants.Assign a b) within)
+  names_none_unread (Statement-variants.Store a b) _ found within =
+      found.each _ (inl refl) (names_below count (Statement-variants.Store a b) within)
+  names_none_unread (Statement-variants.Bulk a b c) _ found within =
+      found.each _ (inl refl) (names_below count (Statement-variants.Bulk a b c) within)
+  names_none_unread (Statement-variants.Call a b c) _ found within =
+      found.each _ (inl refl) (names_below count (Statement-variants.Call a b c) within)
+  names_none_unread (Statement-variants.Return a) _ found within =
+      found.each _ (inl refl) (names_below count (Statement-variants.Return a) within)
+  names_none_unread (Statement-variants.Vector a b) _ found within =
+      found.each _ (inl refl) (names_below count (Statement-variants.Vector a b) within)
+  names_none_unread (Statement-variants.Abort _) _ _ _ = refl
+  names_none_unread Statement-variants.Unreachable _ _ _ = refl
+  names_none_unread _ never _ _ = absurd (false≢true never)
+
+-- ## Statements
+
+mod _ (old : Lowering) (statement : Mir.Statement) where
+  pub declines_leaf : (shared : Shared) (reason : Declined)
+      → WalksLeaf old (record old { out.declined = Some reason }) shared shared statement
+  declines_leaf _ reason _ walking = (refl, gives_up walking reason _)
+
+  pub passes_on : (new : Lowering) (shared : Shared) (pointer : ℕ)
+      → shared.is_generic ≡ false
+      → HasRoot statement pointer
+      → PassesOn old new pointer statement
+      → WalksLeaf old new shared shared statement
+  passes_on new _ _ direct has_root (is_new, passes) may_write walking =
+      let (are_own, does) = passes may_write has_root (walking.may_lend direct) in
+      rw is_new (refl,
+        arrive _ (relends walking (record old { loans = new.loans }) λ _. are_own) refl
+          λ it graph from _ fits serves (stays, _) _.
+            rw (← stays) (does it graph from fits (serves.if_direct direct)))
+
+  pub with_fewer_loans : (fewer new : Lowering) (before after : Shared)
+      → AreAmong (loans_in fewer) (loans_in old)
+      → WalksLeaf (record old { loans = fewer.loans }) new before after statement
+      → WalksLeaf old new before after statement
+  with_fewer_loans fewer _ _ _ among walks may_write walking =
+      let may = fewer_loans (loans_in fewer) among walking.may_lend in
+      let first = relends walking (record old { loans = fewer.loans }) may in
+      let (points, leaf) = walks may_write first.is_walking in
+      (points,
+        arrive _ (first ⊳ leaf) refl λ _ _ _ _ _ _ (_, (same, _), passes) used.
+          rw same (starting_fewer (loans_in fewer) among (passes used)))
+
+  pub after_hints : (new : Lowering) (before between after : Shared)
+      → Hints old before between
+      → WalksLeaf old new between after statement
+      → WalksLeaf old new before after statement
+  after_hints _ _ _ _ hints walks may_write walking =
+      let first = hints walking in
+      let (points, leaf) = walks may_write first.is_walking in
+      (points, arrive _ (first ⊳ leaf) refl λ _ _ _ _ _ _ (_, (same, _), passes). rw same passes)
+
+  pub leaves_after_hints : (new : Lowering) (before between after : Shared) (rest later : Mir.Body)
+      → Hints old before between
+      → WalksLeaves old new between after statement rest later
+      → WalksLeaves old new before after statement rest later
+  leaves_after_hints _ _ _ _ _ _ hints walks may_write walking =
+      let first = hints walking in
+      let (part, is_front, points, no_label, leaves) = walks may_write first.is_walking in
+      (part, is_front, points, no_label,
+        arrive _ (first ⊳ leaves) refl λ _ _ _ _ _ _ (_, (same, _), passes). rw same passes)
+
+  pub checked_leaf : (new : Lowering) (shared : Shared)
+      → shared.is_generic ≡ true
+      → ClosesWhole old shared true statement
+      → IsQuiet old statement
+      → LowersStatement old new statement
+      → WalksLeaf old new shared shared statement
+  checked_leaf new shared generic closed quiet =
+      closed_leaf old new shared statement λ it _ _ serves used _.
+        (record {
+          is_used = used;
+          is_closed = closed.holds refl it (serves, generic);
+          spares = unshared_spares it (serves.if_shared generic).is_unshared statement;
+        },
+          quiet)

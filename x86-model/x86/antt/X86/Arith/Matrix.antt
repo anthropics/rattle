@@ -1,133 +1,206 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Products of tiles, and conversions of their rows.
-use X86.Arith.Convert.{Format16-ofSingle, Format16-toSingle}
-use X86.Arith.Fp8.{Format8-toHalf}
-use X86.Arith.Ieee
-use X86.Arith.Ieee.{ExactResult, FloatValue}
-use X86.Arith.Ieee.ExactResult.{dividedByZero, infinite, invalid, ratio}
-use X86.Arith.Ieee.FloatValue.{finite, infinity, nan}
-use X86.Arith.Lanes.{setLanes}
-use X86.Arith.Packed.{dotProduct}
+-- Results of integer operations on lanes.
+use X86.Arith.Lanes.{
+  leadingZeros, mapLanes, reverseLanes, saturateSigned, saturateUnsigned, zipLanes,
+}
+use X86.Arith.Scalar.{PlainShift-op, ShiftOp-apply, Sign-product, Sign-toInt, negateIf}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+use X86.Base.Prelude.{compareInt, ◌<ᵇ◌}
+use X86.Base.Size.{Size, bits as Size-bits}
 use X86.Init.{
-  Bool, List, Nat, [], addBits, divNat, eqBits, eqNat, false, !◌, if◌then◌else◌, ◌#◌, ◌&&◌, ◌+++◌,
-  ◌+◌, ◌/◌, ◌==◌, ◌∷◌,
+  Bool, Int, Nat, [], addBits, addInt, addNat, divNat, eqBits, false, max, min, modNat, mulBits,
+  mulInt, mulNat, subBits, subInt, subNat, true, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌*◌,
+  ◌+++◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌^^^◌, ◌^◌, ◌|||◌, ◌∷◌,
 }
-use X86.State.Mxcsr
-use X86.State.Mxcsr.{Mxcsr}
-use X86.State.Mxcsr.RoundMode.{nearest}
-use X86.State.Tiles.{Tile, Tile-columns, Tile-element, Tile-usable}
 use X86.Std.List
-use X86.Syntax.Simd.{Format16, Format8, RowConversion, TileProduct}
-use X86.Syntax.Simd.RowConversion.{tcvtrowd2ps, tcvtrowps2, tilemovrow}
-use X86.Syntax.Simd.TileProduct.{fp8, int8, tcmmimfp16ps, tcmmrlfp16ps, tdpbf16ps, tdpfp16ps}
-use X86.Syntax.VecShape.{Half-index}
+use X86.Syntax.General.{PlainShift, Sign}
+use X86.Syntax.General.Sign.{signed, unsigned}
+use X86.Syntax.Simd.{
+  BitSum, IntPredicate, LogicOp, MaskOp, Narrowing, Overflow, PackedOp, PackedUnaryOp, PairwiseOp,
+  PmaddOp, SlidingSumOp,
+}
+use X86.Syntax.Simd.IntPredicate.{
+  above, aboveOrEqual, always, below, belowOrEqual, disjoint, equal, greater, greaterOrEqual, less,
+  lessOrEqual, never, notEqual, overlap,
+}
+use X86.Syntax.Simd.LogicOp.{and, andn, or, xor}
+use X86.Syntax.Simd.MaskOp.{kadd, kand, kandn, kor, kxnor, kxor}
+use X86.Syntax.Simd.Narrowing.{saturate, truncate}
+use X86.Syntax.Simd.PackedOp.{
+  padd, padds, pand, pandn, pavg, pmax, pmin, pmuldq, pmulh, pmulhrs, pmull, por, psign, psub,
+  psubs, pxor, shiftv,
+}
+use X86.Syntax.Simd.PackedUnaryOp.{pabs, vbitrev, vplzcnt, vpopcnt}
+use X86.Syntax.Simd.PairwiseOp.{phaddd, phaddsw, phaddw, phsubd, phsubsw, phsubw}
 
--- Exact on sums of FP8 products, which are whole numbers of units.
-unfoldable pub ExactResult-whole : ExactResult → FloatValue
-ExactResult-whole (ratio s a b) = finite s (a / b)
-ExactResult-whole (infinite s) = infinity s
-ExactResult-whole (dividedByZero s) = infinity s
-ExactResult-whole invalid = nan false
+unfoldable pub Sign-saturate : (n : Nat) (v : Int) → Sign → Bits n
+Sign-saturate n v unsigned = saturateUnsigned n v
+Sign-saturate n v signed = saturateSigned n v
 
-unfoldable pub tileAdd : (x y : Bits 32) → Bits 32
-tileAdd x y = (Ieee.binary Ieee.single Mxcsr.flushing (Ieee.add nearest) x y).value
+unfoldable pub Narrowing-apply : {n : Nat} (w : Nat) (x : Bits n) → Narrowing → Bits w
+Narrowing-apply w x truncate = Bits.zext w x
+Narrowing-apply w x (saturate signed) = saturateSigned w (Bits.toInt x)
+Narrowing-apply w x (saturate unsigned) = saturateUnsigned w (Int.ofNat (Bits.toNat x))
 
--- The sum of the products, rounded after each one.
-unfoldable pub sumProducts : (terms : List (Bits 32 × Bits 32)) → Bits 32
-sumProducts terms = List.foldl (λ sum p. Ieee.flushedMulAdd p.0 p.1 sum) (0 # 32) terms
+unfoldable pub PackedOp-apply : {n : Nat} (a b : Bits n) → PackedOp → Bits n
+PackedOp-apply a b padd = a + b
+PackedOp-apply a b psub = a - b
+PackedOp-apply a b pand = a &&& b
+PackedOp-apply a b pandn = ~~~ a &&& b
+PackedOp-apply a b por = a ||| b
+PackedOp-apply a b pxor = a ^^^ b
+PackedOp-apply {n} a b pavg = Bits.ofNat n ((Bits.toNat a + Bits.toNat b + 1) / 2)
+PackedOp-apply a b pmull = a * b
+PackedOp-apply {n} a b (padds sign) = Sign-saturate n (Sign-toInt a sign + Sign-toInt b sign) sign
+PackedOp-apply {n} a b (psubs sign) = Sign-saturate n (Sign-toInt a sign - Sign-toInt b sign) sign
+PackedOp-apply a b (pmin sign) = if Sign-toInt a sign <ᵇ Sign-toInt b sign then a else b
+PackedOp-apply a b (pmax sign) = if Sign-toInt a sign <ᵇ Sign-toInt b sign then b else a
+PackedOp-apply {n} a b (pmulh sign) = Bits.slice (Sign-product sign a b) n n
+PackedOp-apply {n} a b pmulhrs =
+    Bits.slice (Sign-product signed a b + Bits.ofNat (2 * n) (2 ^ (n - 2))) (n - 1) n
+PackedOp-apply {n} a b (pmuldq sign) =
+    Bits.zext n (Sign-product sign (Bits.zext (n / 2) a) (Bits.zext (n / 2) b))
+PackedOp-apply {n} a b psign = if b == 0 # n then 0 # n else negateIf (Bits.msb b) a
+PackedOp-apply a b (shiftv op) = ShiftOp-apply a (Bits.toNat b) op
 
--- The even and the odd halves of the elements are summed separately.
-unfoldable pub pairProducts :
-    (format : Format16) (old : Bits 32) (terms : List (Bits 32 × Bits 32)) → Bits 32
-pairProducts format old terms =
-    let sum : Nat → Bits 32 = λ i. sumProducts (
-      List.map
-        (λ p. (Format16-toSingle (Bits.lane p.0 16 i) format,
-          Format16-toSingle (Bits.lane p.1 16 i) format))
-        terms) in
-    tileAdd old (tileAdd (sum 0) (sum 1))
+unfoldable pub LogicOp-packedOp : LogicOp → PackedOp
+LogicOp-packedOp and = pand
+LogicOp-packedOp andn = pandn
+LogicOp-packedOp or = por
+LogicOp-packedOp xor = pxor
 
-unfoldable pub conjugate : (x : Bits 32) → Bits 32
-conjugate x = Bits.setBit x 31 (! Bits.msb x)
+unfoldable pub PackedUnaryOp-apply : {n : Nat} (a : Bits n) → PackedUnaryOp → Bits n
+PackedUnaryOp-apply a pabs = negateIf (Bits.msb a) a
+PackedUnaryOp-apply {n} a vplzcnt = Bits.ofNat n (leadingZeros a)
+PackedUnaryOp-apply {n} a vpopcnt = Bits.ofNat n (List.length (Bits.onePositions a))
+PackedUnaryOp-apply a vbitrev = reverseLanes 1 a
 
-unfoldable pub swapParts : (x : Bits 32) → Bits 32
-swapParts x = Bits.lane x 16 0 +++ Bits.lane x 16 1
+unfoldable pub PairwiseOp-op : PairwiseOp → PackedOp
+PairwiseOp-op phaddw = padd
+PairwiseOp-op phaddd = padd
+PairwiseOp-op phsubw = psub
+PairwiseOp-op phsubd = psub
+PairwiseOp-op phaddsw = padds signed
+PairwiseOp-op phsubsw = psubs signed
 
-unfoldable pub unpackSingle : Bits 32 → FloatValue
-unpackSingle = Ieee.unpack Ieee.single Mxcsr.flushing
+-- `f` on each pair of neighbouring lanes of `a`, then of `b`.
+unfoldable pub pairwise : {n : Nat} (w : Nat) (f : Bits w → Bits w → Bits w) (a b : Bits n) → Bits n
+pairwise {n} w f a b =
+    Bits.ofLanes n w λ i. f (Bits.lane (b +++ a) w (2 * i)) (Bits.lane (b +++ a) w (2 * i + 1))
 
-unfoldable pub roundSingle : (e : ExactResult) → Bits 32
-roundSingle e = (Ieee.finish Ieee.single Mxcsr.flushing [] e).value
+unfoldable pub sumLanes : {n : Nat} (w : Nat) (f : Bits w → Bits w → Int) (a b : Bits n) → Int
+sumLanes {n} w f a b =
+    List.foldl (λ total i. total + f (Bits.lane a w i) (Bits.lane b w i)) (Int.ofNat 0)
+      (List.range (n / w))
 
-unfoldable pub Format8-value : (format : Format8) (x : Bits 8) → FloatValue
-Format8-value format x = unpackSingle (Format16-toSingle (Format8-toHalf x format) Format16.half)
+unfoldable pub dotProduct : {n : Nat} (w : Nat) (left right : Sign) (a b : Bits n) → Int
+dotProduct w left right a b = sumLanes w (λ x y. Sign-toInt x left * Sign-toInt y right) a b
 
--- The exact sum of the products is rounded and then added. Any NaN gives the default NaN.
-unfoldable pub float8Products :
-    (left right : Format8) (old : FloatValue) (terms : List (Bits 32 × Bits 32)) → Bits 32
-float8Products left right old terms =
-    let products =
-      List.flatMap
-        (λ p.
-          List.map
-            (λ i.
-              Ieee.mul Ieee.single (Format8-value left (Bits.lane p.0 8 i))
-                (Format8-value right (Bits.lane p.1 8 i)))
-            (List.range 4))
-        terms in
-    let sum =
-      List.foldl (λ sum x. Ieee.add nearest (ExactResult-whole sum) (ExactResult-whole x))
-        (ratio false 0 1) products in
-    roundSingle (Ieee.add nearest old (unpackSingle (roundSingle sum)))
+-- The sum of the absolute differences of unsigned bytes.
+unfoldable pub byteDistance : {n : Nat} (w : Nat) (a b : Bits n) → Bits w
+byteDistance w a b = Bits.ofInt w (
+    sumLanes 8
+      (λ x y. Int.ofNat (max (Bits.toNat x) (Bits.toNat y) - min (Bits.toNat x) (Bits.toNat y))) a
+      b)
 
--- One element of the result, from a row of the left factor zipped with a column of the right.
-module _ (c : Mxcsr) (old : Bits 32) (terms : List (Bits 32 × Bits 32)) where
-  unfoldable pub TileProduct-accumulate : TileProduct → Bits 32
-  TileProduct-accumulate (int8 left right) =
-      List.foldl (λ sum p. sum + Bits.ofInt 32 (dotProduct 8 left right p.0 p.1)) old terms
-  TileProduct-accumulate tdpbf16ps = pairProducts Format16.bfloat16 old terms
-  TileProduct-accumulate tdpfp16ps = pairProducts Format16.half old terms
-  TileProduct-accumulate tcmmrlfp16ps =
-      pairProducts Format16.half old (List.map (λ p. (conjugate p.0, p.1)) terms)
-  TileProduct-accumulate tcmmimfp16ps =
-      pairProducts Format16.half old (List.map (λ p. (swapParts p.0, p.1)) terms)
-  TileProduct-accumulate (fp8 left right) =
-      float8Products left right (Ieee.unpack Ieee.single c old) terms
+unfoldable pub PmaddOp-apply : {n : Nat} (a b : Bits n) → PmaddOp → Bits n
+PmaddOp-apply {n} a b PmaddOp.pmaddwd = Bits.ofInt n (dotProduct 16 signed signed a b)
+PmaddOp-apply {n} a b PmaddOp.pmaddubsw = saturateSigned n (dotProduct 8 unsigned signed a b)
 
-unfoldable pub TileProduct-row :
-    (product : TileProduct) (c : Mxcsr) (old left right : Tile) (i : Nat) → Bits 512
-TileProduct-row product c old left right i = Bits.ofList 512 (
-    List.map
-      (λ j.
-        TileProduct-accumulate c (Tile-element old i j)
-          (List.map (λ k. (Tile-element left i k, Tile-element right k j))
-            (List.range (Tile-columns left)))
-          product)
-      (List.range (Tile-columns old)))
+-- The 128-bit block numbered `block`. MPSADBW has three control bits for even blocks and three
+-- for odd ones.
+unfoldable pub SlidingSumOp-apply :
+    (control : Bits 8) (block : Nat) (a b : Bits 128) → SlidingSumOp → Bits 128
+SlidingSumOp-apply control block a b SlidingSumOp.mpsadbw =
+    let select = Bits.slice control (3 * (block % 2)) 3 in
+    let fixed = Bits.lane b 32 (Bits.field select 0 2) in
+    Bits.ofLanes 128 16
+      λ i. byteDistance 16 (Bits.slice a (32 * Bits.field select 2 1 + 8 * i) 32) fixed
+SlidingSumOp-apply control block a b SlidingSumOp.vdbpsadbw =
+    let shuffled = Bits.ofLanes 128 32 λ i. Bits.lane b 32 (Bits.field control (2 * i) 2) in
+    Bits.ofLanes 128 16 λ i.
+      byteDistance 16 (Bits.lane a 32 (i / 2)) (Bits.slice shuffled (64 * (i / 4) + 8 * (i % 4)) 32)
 
-unfoldable pub multipliable : (old left right : Tile) → Bool
-multipliable old left right =
-    Tile-usable old
-    && Tile-usable left
-    && Tile-usable right
-    && old.rowBytes == right.rowBytes
-    && old.rowCount == left.rowCount
-    && Tile-columns left == Bits.toNat right.rowCount
+-- A product is unsigned only if both factors are.
+unfoldable pub Sign-times : Sign → Sign → Sign
+Sign-times unsigned right = right
+Sign-times signed _ = signed
 
-unfoldable pub RowConversion-apply : (x : Bits 32) → RowConversion → Bits 32
-RowConversion-apply x tilemovrow = x
-RowConversion-apply x tcvtrowd2ps = (Ieee.ofInt Ieee.single Mxcsr.initial (Bits.toInt x)).value
-RowConversion-apply x (tcvtrowps2 format half) =
-    setLanes (0 # 32) [ (Half-index half, Format16-ofSingle x format) ]
+unfoldable pub Overflow-add : {n : Nat} (sign : Sign) (a : Bits n) (v : Int) → Overflow → Bits n
+Overflow-add {n} sign a v Overflow.wrap = a + Bits.ofInt n v
+Overflow-add {n} sign a v Overflow.saturate = Sign-saturate n (Sign-toInt a sign + v) sign
 
--- Zero outside the configured shape.
-unfoldable pub RowConversion-row : (conversion : RowConversion) (t : Tile) (i : Nat) → Bits 512
-RowConversion-row conversion t i =
-    let columns = if i <ᵇ Bits.toNat t.rowCount then Tile-columns t else 0 in
-    Bits.ofList 512
-      (List.map (λ j. RowConversion-apply (Tile-element t i j) conversion) (List.range columns))
+unfoldable pub product52 : (a b : Bits 64) → Bits 104
+product52 a b = Sign-product unsigned (Bits.zext 52 a) (Bits.zext 52 b)
+
+unfoldable pub BitSum-apply : {n : Nat} (a b : Bits n) → BitSum → Bits n
+BitSum-apply a b BitSum.or = a ||| b
+BitSum-apply a b BitSum.xor = a ^^^ b
+
+-- Rows are 16-bit lanes. The set bits of a left row pick the right rows to add.
+unfoldable pub BitSum-multiplyAdd : (sum : BitSum) (old left right : Bits 256) → Bits 256
+BitSum-multiplyAdd sum old left right =
+    zipLanes 16
+      (λ row picks.
+        List.foldl (λ total k. BitSum-apply total (Bits.lane right 16 k) sum) row
+          (Bits.onePositions picks))
+      old left
+
+-- The smallest unsigned word, then the first position that holds it.
+unfoldable pub minimumWord : (x : Bits 128) → Bits 128
+minimumWord x =
+    let better : Nat → Nat → Nat =
+      λ best i. if Bits.ult (Bits.lane x 16 i) (Bits.lane x 16 best) then i else best in
+    let best = List.foldl better 0 (List.range 8) in
+    Bits.ofList 128 [ Bits.lane x 16 best, Bits.ofNat 16 best ]
+
+unfoldable pub shiftLanes : {n : Nat} (shift : PlainShift) (lane : Size) (x count : Bits n) → Bits n
+shiftLanes shift lane x count =
+    mapLanes (Size-bits lane) (λ a. ShiftOp-apply a (Bits.field count 0 64) (PlainShift-op shift)) x
+
+unfoldable pub MaskOp-apply : {n : Nat} (a b : Bits n) → MaskOp → Bits n
+MaskOp-apply a b kadd = a + b
+MaskOp-apply a b kand = a &&& b
+MaskOp-apply a b kandn = ~~~ a &&& b
+MaskOp-apply a b kor = a ||| b
+MaskOp-apply a b kxnor = ~~~ (a ^^^ b)
+MaskOp-apply a b kxor = a ^^^ b
+
+unfoldable pub IntPredicate-holds : {n : Nat} (a b : Bits n) → IntPredicate → Bool
+IntPredicate-holds a b equal = a == b
+IntPredicate-holds a b notEqual = a != b
+IntPredicate-holds a b less = Bits.slt a b
+IntPredicate-holds a b lessOrEqual = Bits.sle a b
+IntPredicate-holds a b greater = Bits.slt b a
+IntPredicate-holds a b greaterOrEqual = Bits.sle b a
+IntPredicate-holds a b below = Bits.ult a b
+IntPredicate-holds a b belowOrEqual = Bits.ule a b
+IntPredicate-holds a b above = Bits.ult b a
+IntPredicate-holds a b aboveOrEqual = Bits.ule b a
+IntPredicate-holds a b never = false
+IntPredicate-holds a b always = true
+IntPredicate-holds {n} a b overlap = a &&& b != 0 # n
+IntPredicate-holds {n} a b disjoint = a &&& b == 0 # n
+
+unfoldable pub filled : (w : Nat) (b : Bool) → Bits w
+filled w b = if b then Bits.allOnes w else 0 # w
+
+-- Bit `i` is `bit i` for `i` below `count`, and zero above.
+unfoldable pub gatherBits : (m count : Nat) (bit : Nat → Bool) → Bits m
+gatherBits m count bit = Bits.ofFlags m (List.map (λ i. (i, bit i)) (List.range count))
+
+-- The top bit of each lane.
+unfoldable pub signBits : {n : Nat} (w : Nat) (x : Bits n) → Bits 64
+signBits {n} w x = gatherBits 64 (n / w) λ i. Bits.msb (Bits.lane x w i)
+
+-- Each lane lists the lower lanes equal to it.
+unfoldable pub conflicts : {n : Nat} (w : Nat) (x : Bits n) → Bits n
+conflicts {n} w x = Bits.ofLanes n w λ i. gatherBits w i λ j. Bits.lane x w j == Bits.lane x w i
+
+-- The lanes of `x` that equal some lane of `y`.
+unfoldable pub occursIn : {n : Nat} (w : Nat) (x y : Bits n) → Bits 64
+occursIn {n} w x y =
+    gatherBits 64 (n / w) λ i. List.any (List.range (n / w)) λ j. Bits.lane x w i == Bits.lane y w j

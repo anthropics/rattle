@@ -2,114 +2,135 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# Run by hand, a step refuses a proof that was made with other options, and a verdict refuses one that
-# read an old interface.
-source "$(dirname "$0")/../steps.sh"
-library=lib
-failed=0
+# A crate with so many contracts that they are checked in pieces hides and passes on what a small one does.
+set -euo pipefail
+
+work=$1
+shift
+logic=(--logic-hashes "$LOGIC_HASHES")
+while (($#)); do
+  logic+=(--logic "$1=$2")
+  shift 2
+done
+mkdir -p "$work"/{first,second}
+
+# step BUILD STEP CRATE ARGUMENT...
+step() {
+  "$RATTLE" "$2" --crate-name "$3" --library-crates lib --threads 8 --output "$work/$1/$3.$2" "${@:4}"
+}
 
 proving_step() {
-  step "$@" "${logic[@]}" --checked-logic "$work/lib.logic"
+  step "$@" "${logic[@]}" --checked-logic "$work/first/lib.logic" --untracked
 }
 
-# Each of these takes more options.
-make_interfaces() {
-  step interface lib "$work/lib.rt" "$@"
-  step codegen-interface lib "$work/lib.rt" "$@"
-}
-
-prove_lib() {
-  proving_step contracts lib "$work/lib.rt" "$@"
-  proving_step theorem lib "$work/lib.rt" --contracts "$work/lib.contracts" "$@"
-}
-
-prove_app() {
-  proving_step theorem app "$work/app.rt" --interface "$work/lib.interface" \
-    --codegen-interface "$work/lib.codegen-interface" --contracts "$work/lib.contracts" "$@"
-}
-
-verdict() {
-  proving_step verdict app "$work"/{lib,app}.theorem "$@"
-}
-
-# refused CASE MESSAGE COMMAND...
+# refused MESSAGE COMMAND...
 refused() {
-  if ! fails "${@:3}"; then
-    echo "NOT REFUSED $1"
-    failed=1
-  elif ! grep -qE -- "$2" "$work/errors"; then
-    echo "OTHER ERROR $1: $(head -n 2 "$work/errors")"
-    failed=1
+  if "${@:2}" 2> "$work/errors" || ! grep -qF -- "$1" "$work/errors"; then
+    echo "expected the refusal: $1"
+    cat "$work/errors"
+    exit 1
   fi
 }
 
-library() {
-  echo "#[lang = \"prelude\"] pub mod prelude {} $1" > "$work/lib.rt"
+# Sets $source and $below, from BUILD CRATE DEPENDENCY...
+name_inputs() {
+  local name
+  source=("$work/$1/$2.rt") below=()
+  for name in "${@:3}"; do
+    source+=(--interface "$work/$1/$name.interface")
+    below+=(--contracts "$work/$1/$name.contracts")
+  done
 }
 
-# edit BEFORE AFTER APP, where the app exits with 2 over the edited library.
-edit() {
-  local status=0
-  echo "$3" > "$work/app.rt"
-  library "$1"
-  make_interfaces
-  library "$2"
-  prove_lib
-  prove_app
-  refused "an old interface of: $2" 'read an interface of .lib.' verdict
-  refused "the same, turned" 'read an interface of .lib.' proving_step verdict app "$work"/{app,lib}.theorem
-
-  make_interfaces
-  prove_app
-  verdict
-  "$work/app.verdict" || status=$?
-  [[ $status == 2 ]]
+# state BUILD CRATE SOURCE DEPENDENCY...
+state() {
+  echo "$3" > "$work/$1/$2.rt"
+  name_inputs "$1" "$2" "${@:4}"
+  step "$1" interface "$2" "${source[@]}"
+  proving_step "$1" contracts "$2" "${source[@]}" "${below[@]}"
 }
 
-step logic lib "${logic[@]}"
+# prove CRATE PROOFS DEPENDENCY...
+prove() {
+  echo "$2" > "$work/proofs.antt"
+  name_inputs first "$1" "${@:3}"
+  proving_step first theorem "$1" "${source[@]}" "${below[@]}" --contracts "$work/first/$1.contracts" \
+    --antt "Lib.antt=$work/proofs.antt"
+}
 
-item='#[macro_export] macro_rules! status { () => { 1 }; }'
-edit "$item" "${item/1/2}" 'fn main() -> u8 { lib::status!() }'
+# large BOUND, which the last function requires.
+large() {
+  echo 'pub struct Holder { count: u8 }
+    impl lib::Model for Holder { ghost Value = { ℕ }; ghost Holder = { λ count. count }; }
+    fn secret() -> u8 ensures { 3 ≤ 4 } { 7 }'
+  for ((i = 0; i < 260; i++)); do echo "pub fn used$i() -> u8 requires { 1 ≤ 9 } { 7 }"; done
+  echo "pub fn last() -> u8 requires { 1 ≤ $1 } { 7 }"
+}
 
-item='pub const STATUS: u8 = 1;'
-edit "$item" "${item/1/2}" 'fn main() -> u8 { lib::STATUS }'
+library='#[lang = "prelude"] pub mod prelude {}
+#[lang = "model"] pub trait Model {}'
+middle='pub fn keep(holder: low::Holder) -> low::Holder { holder }'
+tactic='from Prim.Native.Nat use ℕ, ◌≤◌
+pub small : 3 ≤ 4
+small = omega
+pub ruleset default_tactic = (small)'
 
-# Only the codegen interface has this body.
-item='pub const fn status() -> u8 { 1 }'
-edit "$item" "${item/1/2}" 'const STATUS: u8 = lib::status(); fn main() -> u8 { STATUS }'
+step first logic lib "${logic[@]}"
+for build in first second; do
+  state $build lib "$library"
+done
+state first low "$(large 9)" lib
+state first mid "$middle" lib low
+state first app 'fn main() -> u8 { 7 } pub fn again(it: u8) -> u8 { it }' lib mid
+grep -qaE "Rattle-low-contracts-?'[.]piece'" "$work/first/low.contracts"
 
-# A new method takes the call from the trait's.
-item='pub struct It;'
-edit "$item" "$item impl It { pub fn status() -> u8 { 2 } }" \
-  'trait Status { fn status() -> u8; } impl Status for lib::It { fn status() -> u8 { 1 } }
-  fn main() -> u8 { lib::It::status() }'
+prove lib ''
+prove low "from Rattle.low.crate.contracts use secret-ensures
+from Rattle.low.crate.private use Holder-variants
+$tactic" lib
+prove mid '' lib low
+prove app '' lib mid
+proving_step first verdict app --fuel 0 "$work"/first/{lib,low,mid,app}.theorem
 
-# An edit to an ordinary body leaves the interfaces and the app's theorem current.
-echo 'fn main() -> u8 { lib::status() }' > "$work/app.rt"
-library 'pub fn status() -> u8 { 1 }'
-make_interfaces
-prove_lib
-prove_app
-library 'pub fn status() -> u8 { let status = 2; status }'
-prove_lib
-verdict
+# Nothing private is in a piece, and an author can't name the pieces.
+if grep -qa -e 'secret-ensures' -e 'Holder-variants' "$work/first/low.contracts"; then
+  echo 'a piece has something private'
+  exit 1
+fi
+refused secret-ensures prove mid 'from Rattle.low.contracts use secret-ensures' lib low
+refused Holder-variants prove mid 'from Rattle.low.contracts use Holder-variants' lib low
+refused '⦃the-Holder-read : Holder-read-Hidden {𝓁}⦄' prove mid 'from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+use Rattle.mid.crate.goals as goals
+from RattleAssertions.Assertion use Resources
+from RattleOwnership.Setting use Setting
+same {𝓁} : ⦃R : Resources {𝓁}⦄ ⦃S : Setting {𝓁}⦄ → goals.keep {𝓁} → goals.keep {𝓁}
+same it = it' lib low
+refused "contracts'" prove mid "use Rattle-low-contracts' as pieces" lib low
+refused "contracts'" prove mid "use Rattle.low.contracts' as pieces" lib low
+refused "contracts-'" prove mid "use Rattle-low-contracts-' as pieces" lib low
 
-for option in '--feature CRATE/fast' '--env CRATE/MODE=fast' '--no-debug-assertions CRATE' '--edition CRATE/2021'; do
-  for_lib=${option/CRATE/lib} for_app=${option/CRATE/app}
-  prove_lib $for_lib
-  refused "a step above $for_lib" 'made with another .* for .lib.' prove_app
-  prove_app $for_lib
-  refused "a verdict with $for_app" 'made with another .* for .app.' verdict $for_lib $for_app
-  verdict $for_lib
+# An item takes its level in either place.
+line='from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where'
+prove mid "$line
+from Rattle.low.contracts use used1-Ghosts
+use Rattle.low.contracts {𝓁} as low
+same : used1-Ghosts {𝓁} → low.used1-Ghosts
+same it = it" lib low
+
+# An edit to a contract changes nothing that a crate passes on without citing it.
+state second low "$(large 8)" lib
+state second mid "$middle" lib low
+if cmp -s "$work"/{first,second}/low.contracts; then
+  echo 'the edit changed nothing'
+  exit 1
+fi
+for file in contracts{,.below,.layouts}; do
+  cmp "$work"/{first,second}/"mid.$file"
 done
 
-prove_lib --feature lib/a --feature lib/b --env lib/A=1 --env lib/B=2
-prove_app --env lib/B=2 --env lib/A=1 --feature lib/b --feature lib/a
-refused 'another value' 'made with another' prove_app --feature lib/a --feature lib/b --env lib/A=1 --env lib/B=3
-
-# A build that keeps the library current is trusted for both.
-prove_lib --feature lib/fast --untracked
-prove_app
-verdict
-
-exit $failed
+# A wrong clause is the only error of a step that states the crate as well.
+large 9 | sed 's/used7() -> u8 requires { 1 ≤ 9 }/used7() -> u8 requires { 1 ≤ Type }/' > "$work/second/low.rt"
+name_inputs second low lib
+refused 'found 1 error' proving_step second theorem low "${source[@]}" "${below[@]}"

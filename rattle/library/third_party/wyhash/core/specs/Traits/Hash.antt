@@ -1,160 +1,197 @@
--- Modified by Anthropic, 2026-12-14
+// Modified by Anthropic, 2026-12-14
 
--- What a hasher does with what is written to it. The collections need only that these are functions.
-from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from RattleIntegers.Integer use modulo, ℤ
-from native.Bool use leb, ltb
-from native.List use length
-pub from native.List use get_or
-from std.Bool use Bool, cond
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+//! A fast hasher that isn't cryptographic. Its seed is fixed, so whoever picks the keys can make them collide.
+//!
+//! It multiplies 16 bytes at a time to 128 bits, and joins the halves by xor.
+//! This is adapted from `FoldHasher` in the earlier Rattle's core, and gives the same hashes.
 
--- All that a hasher holds, as one number, and what a write makes of that.
-pub record State : Type 0 where
-  pub word : ℕ
-  pub step : (bytes : List ℕ) (word : ℕ) → ℕ
+use crate::hash::{Hash, Hasher};
+use crate::intrinsics::{carrying_mul_add, truncating_cast, wrapping_add};
+use crate::marker::Model;
+use crate::slice::are_bytes;
+use crate::slice::loading::load_u64;
 
-abbrev pub unchanging : State
-unchanging = record { word = 0; step = λ _ word. word }
+const SEED: u64 = 0x243f_6a88_85a3_08d3;
+const MULTIPLIER: u64 = 0x9e37_79b9_7f4a_7c15;
 
--- ---- Writes
+#[derive(Clone, Copy)]
+pub struct FoldHasher {
+    state: u64,
+}
 
-abbrev pub bytes : List ℕ → State → State
-bytes written it = record { word = it.step written it.word; step = it.step }
+impl Model for FoldHasher {
+    ghost Value = { ℕ };
+    ghost FoldHasher = { λ state. state };
+}
 
--- Some of a number's bytes, the lowest first.
-abbrev pub bytes_of : (number first count : ℕ) → List ℕ
-bytes_of _ _ zero = []
-bytes_of number first (suc n) = number / 2 ^ (8 * first) % 2 ^ 8 ∷ bytes_of number (suc first) n
+/// The hash of one value, from a new hasher.
+pub fn hash_one<T: Hash>(value: &T) -> u64
+    ensures { result ≡ (T-Hash.hash value.now specs.hash.seed).word }
+{
+    let mut hasher = FoldHasher { state: SEED };
+    T::hash(value, &mut hasher);
+    hasher.state
+}
 
-abbrev pub unsigned : (size number : ℕ) → State → State
-unsigned size number = bytes (bytes_of number 0 size)
+impl FoldHasher {
+    #[inline]
+    pub(crate) fn seeded() -> FoldHasher {
+        FoldHasher { state: SEED }
+    }
 
-abbrev pub signed : (size : ℕ) (number : ℤ) → State → State
-signed size number = unsigned size (modulo number (2 ^ (8 * size)))
+    /// Takes in `len` bytes, which `read_short` reads as `word`.
+    #[inline]
+    pub(crate) fn mix(&mut self, word: u64, len: u64)
+        ensures { self.new ≡ specs.hash.mix word len self.old }
+    {
+        self.state = folded_multiply(self.state ^ word, MULTIPLIER ^ len << 1);
+    }
 
-abbrev pub text : List ℕ → State → State
-text written state = unsigned 1 0xff (bytes written state)
+    /// Takes in 16 bytes.
+    #[inline]
+    pub(crate) fn mix_two(&mut self, first: u64, second: u64)
+        ensures { self.new ≡ specs.hash.mix_two first second self.old }
+    {
+        self.state = folded_multiply(first ^ wrapping_add(self.state, 16), second ^ MULTIPLIER);
+    }
 
-abbrev pub each : {A S : Type 0} → (A → S → S) → List A → S → S
-each _ [] state = state
-each hash (x ∷ rest) state = each hash rest (hash x state)
+    #[inline]
+    pub(crate) fn mix_bytes(&mut self, bytes: &[u8])
+        ensures { self.new ≡ specs.hash.write bytes.now self.old }
+    {
+        let len = bytes.len();
+        if len <= 8 {
+            self.mix(read_short(bytes), len as u64);
+            return;
+        }
 
-mod _ {A : Type 0} (hash : A → State → State) where
-  abbrev pub list : List A → State → State
-  list items state = each hash items (unsigned 8 (length items) state)
+        let mut state = wrapping_add(self.state, len as u64);
+        let mut at = 0;
+        while len - at > 16 {
+            at += 16;
+            state = folded_multiply(read_u64(bytes, at - 8) ^ state, read_u64(bytes, at) ^ MULTIPLIER);
+        }
+        let first = if len < 16 { 8 } else { len - 8 };
+        self.state = folded_multiply(read_u64(bytes, first) ^ state, read_u64(bytes, len) ^ MULTIPLIER);
+    }
+}
 
-  -- The byte that a value writes, if it writes just one.
-  abbrev pub byte_of : A → ℕ
-  byte_of x = (hash x (record { word = 0; step = λ written _. get_or written 0 0 })).word
+impl Default for FoldHasher {
+    ghost is_default = { specs.hash.IsSeed };
 
-  abbrev pub option : Option A → State → State
-  option none state = unsigned 8 0 state
-  option (some x) state = hash x (unsigned 8 1 state)
+    #[inline]
+    fn default() -> FoldHasher {
+        FoldHasher { state: SEED }
+    }
+}
 
--- ---- Hashing a key
+impl Hasher for FoldHasher {
+    ghost state = { specs.hash.folding };
+    ghost digest = { specs.hash.its_word };
 
--- What `finish` gives in each state, if the hasher says.
-abbrev pub Digest : Type 0
-Digest = State → Option ℕ
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.state
+    }
 
-abbrev pub Admits : Option ℕ → (result : ℕ) → Type 0
-Admits none _ = Unit {0}
-Admits (some number) result = result ≡ number
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        self.mix_bytes(bytes);
+    }
 
--- A hasher that `starts` holds of may give this number for the key.
-pub record Hashes {K : Type 0} (starts : Digest → State → Type 0) (hash : K → State → State) (key : K)
-    (number : ℕ) : Type 0 where
-  pub digest : Digest
-  pub start : State
-  pub is_start : starts digest start
-  pub is_number : Admits (digest (hash key start)) number
+    #[inline]
+    fn write_u8(&mut self, i: u8) {
+        self.mix(i as u64 * 0x1_0101, 1);
+    }
 
-abbrev pub IsFunction : {K : Type 0} → (K → ℕ → Type 0) → Type 0
-IsFunction {K} hashes = (key : K) (m n : ℕ) → hashes key m → hashes key n → m ≡ n
+    #[inline]
+    fn write_u16(&mut self, i: u16) {
+        self.mix(i as u64 | i as u64 >> 8 << 16, 2);
+    }
 
-abbrev pub IsFixed : (starts : Digest → State → Type 0) → Type 0
-IsFixed starts = IsFunction (Hashes {K = State → State} starts λ write. write)
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        self.mix(i as u64, 4);
+    }
 
-abbrev pub ByDefault : {H : Type 0} (is_default : H → Type 0) → (H → State) → Digest → Digest → State → Type 0
-ByDefault {H} is_default state own digest start =
-    (own ≡ digest) × (hasher : H) × is_default hasher × (state hasher ≡ start)
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        self.mix(i, 8);
+    }
 
--- Bytes are written all at once, and other elements in turn.
-abbrev pub elements : {A : Type 0} (is_byte : Bool) → (A → State → State) → List A → State → State
-elements is_byte hash items = cond is_byte (bytes (map (byte_of hash) items)) (each hash items)
+    #[inline]
+    fn write_u128(&mut self, i: u128) {
+        self.mix_two(truncating_cast(i), truncating_cast(i >> 64));
+    }
 
-abbrev pub slice : {A : Type 0} (is_byte : Bool) → (A → State → State) → List A → State → State
-slice is_byte hash items state = elements is_byte hash items (unsigned 8 (length items) state)
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.write_u64(i as u64);
+    }
+}
 
--- ---- `FoldHasher`
+#[inline]
+fn folded_multiply(a: u64, b: u64) -> u64
+    ensures { result ≡ specs.hash.folded a b }
+{
+    let (low, high): (u64, u64) = carrying_mul_add(a, b, 0, 0);
+    low ^ high
+}
 
-abbrev pub multiplier : ℕ
-multiplier = 0x9e37_79b9_7f4a_7c15
+#[inline]
+fn read_u32(bytes: &[u8], end: usize) -> u64
+    requires { (4 ≤ end) × (end ≤ length bytes.now) }
+    ensures { result ≡ specs.hash.read_u32 bytes.now end }
+{
+    bytes[end - 4] as u64
+        | (bytes[end - 3] as u64) << 8
+        | (bytes[end - 2] as u64) << 16
+        | (bytes[end - 1] as u64) << 24
+}
 
-abbrev pub shifted : (word bits : ℕ) → ℕ
-shifted word bits = word * 2 ^ bits % 2 ^ 64
+/// The eight bytes before `end`, the lowest first.
+#[inline(always)]
+pub(crate) fn read_u64(bytes: &[u8], end: usize) -> u64
+    requires { (8 ≤ end) × (end ≤ length bytes.now) }
+    ensures is { result ≡ specs.hash.read_u64 bytes.now end }
+    ensures are_bytes { (i : ℕ) → end - 8 ≤ i → i < end → specs.hash.get_or bytes.now i 0 < 256 }
+{
+    are_bytes(bytes);
+    let (word, order) = load_u64(bytes, end);
+    if order == 1 {
+        return word;
+    }
+    gather_u64(bytes, end)
+}
 
-unfoldable pub folded : (a b : ℕ) → ℕ
-folded a b = bit_xor (a * b % 2 ^ 64) (a * b / 2 ^ 64)
+/// For a machine that has the highest byte first.
+#[cold]
+#[inline(never)]
+fn gather_u64(bytes: &[u8], end: usize) -> u64
+    requires { (8 ≤ end) × (end ≤ length bytes.now) }
+    ensures { result ≡ specs.hash.read_u64 bytes.now end }
+{
+    bytes[end - 8] as u64
+        | (bytes[end - 7] as u64) << 8
+        | (bytes[end - 6] as u64) << 16
+        | (bytes[end - 5] as u64) << 24
+        | (bytes[end - 4] as u64) << 32
+        | (bytes[end - 3] as u64) << 40
+        | (bytes[end - 2] as u64) << 48
+        | (bytes[end - 1] as u64) << 56
+}
 
-abbrev pub mix : (word len state : ℕ) → ℕ
-mix word len state = folded (bit_xor state word) (bit_xor multiplier (shifted len 1))
-
-abbrev pub mix_two : (first second state : ℕ) → ℕ
-mix_two first second state =
-    folded (bit_xor first ((state + 16) % 2 ^ 64)) (bit_xor second multiplier)
-
-abbrev pub mix_wide : (number state : ℕ) → ℕ
-mix_wide number = mix_two (number % 2 ^ 64) (number / 2 ^ 64 % 2 ^ 64)
-
--- The `count` bytes before `end`, as far as the first `n + 1` of them.
-abbrev pub gathered : (bytes : List ℕ) (end count n : ℕ) → ℕ
-gathered bytes end count zero = get_or bytes (end - count) 0
-gathered bytes end count (suc n) =
-    bit_or (gathered bytes end count n)
-      (shifted (get_or bytes (end - (count - suc n)) 0) (8 * suc n))
-
-unfoldable pub read_u32 : (bytes : List ℕ) (end : ℕ) → ℕ
-read_u32 bytes end = gathered bytes end 4 3
-
-unfoldable pub read_u64 : (bytes : List ℕ) (end : ℕ) → ℕ
-read_u64 bytes end = gathered bytes end 8 7
-
-unfoldable pub read_short : (bytes : List ℕ) → ℕ
-read_short bytes =
-    let len = length bytes in
-    cond (leb 4 len) (bit_or (read_u32 bytes 4) (shifted (read_u32 bytes len) (8 * (len - 4)))) (
-      cond (ltb 0 len)
-        (bit_or (bit_or (get_or bytes 0 0) (shifted (get_or bytes (len / 2) 0) 8))
-          (shifted (get_or bytes (len - 1) 0) 16))
-        0)
-
-abbrev pub block : (bytes : List ℕ) (first second state : ℕ) → ℕ
-block bytes first second state =
-    folded (bit_xor (read_u64 bytes first) state) (bit_xor (read_u64 bytes second) multiplier)
-
-abbrev pub blocks : (bytes : List ℕ) (start count : ℕ) → ℕ
-blocks _ start zero = start
-blocks bytes start (suc n) = block bytes (16 * n + 8) (16 * n + 16) (blocks bytes start n)
-
-unfoldable pub write : (bytes : List ℕ) (state : ℕ) → ℕ
-write bytes state =
-    let len = length bytes in
-    cond (leb len 8) (mix (read_short bytes) len state) (
-      block bytes (cond (ltb len 16) 8 (len - 8)) len
-        (blocks bytes ((state + len) % 2 ^ 64) ((len - 1) / 16)))
-
-abbrev pub folding : (word : ℕ) → State
-folding word = record { word = word; step = write }
-
-abbrev pub seed : State
-seed = folding 0x243f_6a88_85a3_08d3
-
-abbrev pub IsSeed : (word : ℕ) → Type 0
-IsSeed word = word ≡ seed.word
-
-abbrev pub its_word : Digest
-its_word it = some it.word
+/// Up to 8 bytes as one number.
+fn read_short(bytes: &[u8]) -> u64
+    requires { length bytes.now ≤ 8 }
+    ensures { result ≡ specs.hash.read_short bytes.now }
+{
+    let len = bytes.len();
+    if len >= 4 {
+        read_u32(bytes, 4) | read_u32(bytes, len) << (8 * (len - 4))
+    } else if len > 0 {
+        bytes[0] as u64 | (bytes[len >> 1] as u64) << 8 | (bytes[len - 1] as u64) << 16
+    } else {
+        0
+    }
+}

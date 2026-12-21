@@ -1,247 +1,172 @@
--- Copyright (c) 2021 Andrew Yang. All rights reserved.
+-- Copyright (c) 2025 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pullback of sheaves
+-- # The category of type-valued sheaves is a regular epi category
 --
--- ## Main definitions
+-- ## Main results
 --
--- * `Functor.sheaf_pullback`: when `G : 𝒞 ⥤ 𝒟` is a continuous functor
---   between sites (for topologies `J` on `C` and `K` on `D`) such that the functor
---   `Functor.sheaf_pushforward_continuous G A J K : Sheaf K A ⥤ Sheaf J A` has a left adjoint,
---   this is the pullback functor defined as a chosen left adjoint.
+-- `IsRegularEpiCategory.sheaf`: Let `J` be a Grothendieck topology on `C`, and suppose that
+-- `D` is a regular epi category which has pushouts and pullbacks, and that sheafification of
+-- `D`-valued `J`-sheaves exists. Suppose further that the category `Sheaf J D` is balanced, and
+-- that the underlying morphism of presheaves of every epimorphism in `Sheaf J D` can be factored
+-- as an epimorphism followed by a monomorphism. Then `Sheaf J D` is a regular epi category.
 --
--- * `Functor.sheaf_adjunction_continuous`: the adjunction
---   `Functor.sheaf_pullback G A J K ⊣ Functor.sheaf_pushforward_continuous G A J K` when the
---   functor `G` is continuous. In case `G` is representably flat, the pullback functor on sheaves
---   commutes with finite limits: this is a morphism of sites in the sense of SGA 4 IV 4.9.
+-- Note: This requires a factorization hypothesis, which holds whenever `D` has equalizers and
+-- `𝒞 ᵒᵖᶜ ⥤ 𝒟` has images. This holds in particular when `D` is `Type ℓ` or any abelian category.
+-- When `D` is an abelian category, the fact that `Sheaf J D` is a regular epi category already
+-- follows from the sheaf category being abelian.
+--
+-- ## References
+--
+-- We follow the proof of Proposition 3.4.13 in [borceux-vol3]
+-- *Handbook of Categorical Algebra: Volume 3, Sheaf Theory*, by Borceux, 1994.
+-- The first part of that proof, the result for presheaf categories, is proved in the file
+-- `mathlib.CategoryTheory.Functor.RegularEpi`.
 
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_size
-from mathlib.CategoryTheory.Adjunction.Reflective use is_right_adjoint_of_reflective
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use CostructuredArrow-category
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
-from mathlib.CategoryTheory.Filtered.Basic use
-    is_cofiltered_of_directed_ge_nonempty, is_filtered_op_of_is_cofiltered
-from mathlib.CategoryTheory.Functor.Flat use RepresentablyFlat, lan_preserves_finite_limits_of_flat
-from mathlib.CategoryTheory.Functor.KanExtension.Pointwise use
-    Functor-HasPointwiseLeftKanExtension-encodes, Functor-has_left_kan_extension
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
+use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_colimits_of_shape
+use mathlib.CategoryTheory.Balanced.CategoryTheory
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.Functor.RegularEpi use Functor-is_regular_epi_category
+use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Preserves.Basic.ReflectsLimits
-from mathlib.CategoryTheory.Limits.Preserves.Filtered use
-    PreservesFilteredColimits, PreservesFilteredColimitsOfSize-preserves_filtered_colimits
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+    preserves_monomorphisms_of_preserves_limits_of_shape
+from mathlib.CategoryTheory.Limits.Creates use
+    CreatesLimitsOfShape-CreatesLimit, preserves_limit_of_creates_limit_and_has_limit
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use functor_category_has_limit
+from mathlib.CategoryTheory.Limits.FunctorCategory.Shapes.Images use
+    FunctorToTypes-has_images_functor_type
 from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteLimits, PreservesLimits-preserves_finite_limits, comp_preserves_finite_limits
-use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use has_finite_limits_of_has_limits
-from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    HasMultiequalizer-encodes, WalkingMulticospan-coded, WalkingMulticospan-small_category
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
-from mathlib.CategoryTheory.Sites.ConcreteSheafification use sheaf_to_presheaf_is_right_adjoint
-from mathlib.CategoryTheory.Sites.Grothendieck use
-    GrothendieckTopology, GrothendieckTopology-Cover-coded, GrothendieckTopology-Cover-inhabited,
-    GrothendieckTopology-Cover-preorder, GrothendieckTopology-Cover-semilattice_inf
-from mathlib.CategoryTheory.Sites.LeftExact use has_sheafify_of_preserves_limits_forget
-from mathlib.CategoryTheory.Sites.Sheaf use
-    Sheafᶜ, fully_faithful_sheaf_to_presheaf, sheaf_to_presheaf
-use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
+    PreservesFiniteLimits-preserves_finite_limits
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.Equalizers use
+    is_colimit_cofork_map_of_is_colimit
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.Pullbacks use
+    is_limit_pullback_cone_map_of_is_limit
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    fin_category_wide_pullback, fintype_walking_pair, has_colimits_of_shape_wide_pushout_shape,
+    has_finite_colimits_of_has_colimits, has_finite_limits_of_has_limits,
+    has_finite_wide_pullbacks_of_has_finite_limits, has_finite_wide_pushouts_of_has_finite_limits,
+    has_limits_of_shape_wide_pullback_shape
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+    HasImages-has_image, epi_factor_thru_image_of_has_limit, factor_thru_image, image-fac, image-ι,
+    mono_image_ι
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    HasPullback-of, HasPullbacks, HasPushouts, pullback-condition, pullback_is_pullback
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono.PullbackCone
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    IsRegularEpi-mere, IsRegularEpiCategory, RegularEpi, effective_epi_of_is_regular_epi,
+    is_colimit_cofork_of_effective_epi, regular_epi_category_of_split_epi_category
+use mathlib.CategoryTheory.Limits.Shapes.RegularMono.IsRegularEpi
+use mathlib.CategoryTheory.Limits.Shapes.RegularMono.RegularEpi
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimits_of_size
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit, Types-has_limits_of_size
+from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
+from mathlib.CategoryTheory.Sites.LeftExact use SheafOfTypes-balanced
+from mathlib.CategoryTheory.Sites.Limits use
+    Sheaf-creates_limits_of_shape, Sheaf-has_limits_of_shape
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
 from mathlib.CategoryTheory.Sites.Sheafification use
-    HasSheafify, HasWeakSheafify, has_weak_sheafify_of_has_sheafify,
-    preserves_finite_limits_presheaf_to_sheaf', presheaf_to_sheaf, reflective_sheaf_to_presheaf,
-    sheafification_adjunction
-from mathlib.Instances.Parts.Category use categories, encodings
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order
-from mathlib.Prelude.Base use Coded, U-coded, dec, enc, in_all, recode
-from mathlib.Prelude.Basic use FunLike, Opposite-small, PUnit-coded, nonempty_of_inhabited
+    HasSheafify, has_weak_sheafify_of_has_sheafify, is_iso_sheafification_adjunction_counit,
+    is_left_adjoint_presheaf_to_sheaf, preserves_finite_limits_presheaf_to_sheaf',
+    presheaf_to_sheaf, sheafification_adjunction
+from mathlib.Prelude.Base use
+    Coded, El-encodes, U, U-coded, in_eq, obtain₃, out_eq, sym, witness₃, Π_encodes, ⇓, ∃₃,
+    ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌
+from mathlib.Prelude.Basic use Finite-of_fintype, Opposite-coded, Option-coded
 from mathlib.Prelude.Category use
-    Category, ConcreteCategory, FullSubcategoryᶜ, HasColimit-encodes, HasColimits, HasLimit-encodes,
-    HasLimits, PreservesLimits, PreservesLimitsOfSize-preserves_limits_of_shape, SmallCategory,
-    has_colimit_of_has_colimits_of_shape, has_colimits_of_shape_of_has_colimits,
-    has_limit_of_has_limits_of_shape, has_limits_of_shape_of_has_limits_of_size, types, 𝟭, ◌ᵒᵖᶜ,
-    ◌≅ᶠ◌, ◌⋙◌, ◌⥤ᶜ◌, ◌⥤◌
-mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      comp, is_right_adjoint, of_is_right_adjoint
-  pub from mathlib.CategoryTheory.Adjunction.Restrict.Adjunction use restrict_fully_faithful
-  pub from mathlib.CategoryTheory.Adjunction.Unique.Adjunction use left_adjoint_uniq
+    Category, Category-opposite, Category-to_category_struct, Epi, Functor-category, Functor-coded,
+    HasLimit-encodes, IsColimit, IsIso, Mono, ObjectProperty-FullSubcategory-category,
+    ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    WalkingPair-coded, as_iso, as_iso-hom, epi_comp, has_limit_of_has_limits_of_shape,
+    split_epi_category_type, types, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
+mod Epi where
+  pub from mathlib.CategoryTheory.Category.Basic.Epi use of_Epi
+  pub from mathlib.CategoryTheory.EpiMono.Epi use comp_iff_of_IsIso
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_mono
+pub mod IsRegularEpiCategory where
+  pub from mathlib.CategoryTheory.Limits.Shapes.RegularMono.IsRegularEpiCategory use
+      mk, regular_epi_of_epi
+mod Limits where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Images.Limits use image
 
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsRightAdjoint, left_adjoint
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Adjunction.Functor use lan, lan_adjunction
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor use HasLeftKanExtension
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor use has_left_kan_extension
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use
-      IsContinuous, sheaf_pushforward_continuous
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whiskering_left
+pub mod IsRegularEpiCategory where
+  pub sheaf {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      ⦃𝒟 : Category {κ, ν} D⦄ (J : GrothendieckTopology 𝒞) ⦃pulD : HasPullbacks 𝒟⦄
+      ⦃pusD : HasPushouts 𝒟⦄ ⦃reD : IsRegularEpiCategory 𝒟⦄
+      (h : (F G : Sheaf J 𝒟) (f : F ⟶⟨ Sheafᶜ J 𝒟 ⟩ G)
+        → Epi f
+        → ∃₃
+            λ (I : 𝒞 ᵒᵖᶜ ⥤ 𝒟) (p : F.obj ⟹ I) (i : I ⟹ G.obj). Epi p × (Mono i × p ≫ i ≡ (⇓ f).hom))
+      ⦃sheJD : HasSheafify J 𝒟⦄ ⦃balJD : CategoryTheory.Balanced (Sheafᶜ J 𝒟)⦄
+      → IsRegularEpiCategory (Sheafᶜ J 𝒟)
+  sheaf ⦃𝒞⦄ ⦃𝒟⦄ J h = mk λ F G f ef. obtain₃ (h F G f ef) λ I p i (hp, (hi, hpi)).
+      let L = presheaf_to_sheaf J 𝒟 in
+      let ε = (⇓ (sheafification_adjunction J 𝒟).counit).app in
+      let iF = is_iso_sheafification_adjunction_counit F in
+      let iG = is_iso_sheafification_adjunction_counit G in
+      let nat : L $₁ (⇓ f).hom ≫ ε G ≡ ε F ≫ f =
+        Adjunction.counit_naturality (sheafification_adjunction J 𝒟) f in
+      let iso : IsIso (L $₁ i) =
+        CategoryTheory.Balanced.IsIso-of_Mono_of_Epi _ ⦃monof = Functor.map_mono L i ⦃monof = hi⦄⦄
+          ⦃epif = Epi.of_Epi (L $₁ p) _
+            ⦃epifg = rw (← Functor.map-comp L p i, hpi)
+              ((Epi.comp_iff_of_IsIso (L $₁ (⇓ f).hom) (ε G)).0 (
+                rw nat
+                  (epi_comp (ε F) ⦃epif = IsIso.epi_of_iso (ε F) ⦃isof = iF⦄⦄ f ⦃epig = ef⦄)))⦄⦄ in
+      let a = as_iso (ε F) ⦃isof = iF⦄ in
+      let e = as_iso (L $₁ i) ⦃isof = iso⦄ ≪≫ as_iso (ε G) ⦃isof = iG⦄ in
+      let w : a.hom ≫ f ≡ L $₁ p ≫ e.hom =
+        rw (as_iso-hom (ε F), Iso.trans_hom, as_iso-hom (L $₁ i) ⦃isof = iso⦄, as_iso-hom (ε G))
+          (sym nat ∙ rw (← hpi, Functor.map-comp L p i, Category.assoc)) in
+      IsRegularEpi.of_RegularEpi (
+        RegularEpi.of_arrow_iso (Arrow.iso_mk' (L $₁ p) f a e (in_eq w)) (
+          map_re (
+            is_colimit_cofork_of_effective_epi p
+              ⦃eef = effective_epi_of_is_regular_epi ⦃h = regular_epi_of_epi p ⦃epif = hp⦄⦄⦄ _
+              (PullbackCone.is_limit_of_factors (⇓ f).hom (⇓ f).hom i ⦃monoh = hi⦄ p p (in_eq hpi)
+                (in_eq hpi) _
+                (is_limit_pullback_cone_map_of_is_limit (sheaf_to_presheaf J 𝒟)
+                  (in_eq pullback-condition) (pullback_is_pullback f f))))))
+    where
+      map_re :
+          {X Y Z : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {a b : X ⟶⟨ 𝒞 ᵒᵖᶜ ⥤ᶜ 𝒟 ⟩ Y} {π : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⥤ᶜ 𝒟 ⟩ Z}
+          {w : a ≫ π ≐ b ≫ π}
+          → IsColimit (Cofork.of_π π w)
+          → RegularEpi (presheaf_to_sheaf J 𝒟 $₁ π)
+      map_re {X} {a} {b} {π} {w} c =
+          let P = presheaf_to_sheaf J 𝒟 in
+          record {
+            W = P.obj X;
+            left = P $₁ a;
+            right = P $₁ b;
+            w' = in_eq (rw (← Functor.map-comp P a π, out_eq w, Functor.map-comp P b π));
+            is_colimit =
+                is_colimit_cofork_map_of_is_colimit P w
+                  ⦃pcfg = mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape-preserves_colimit⦄
+                  c;
+          }
 
-  pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use id
+pub mod Sheaf where
+  instance pub is_regular_epi_category {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : GrothendieckTopology 𝒞)
+      ⦃sheJ : HasSheafify J ⌜ U {μ} ⌝⦄
+      → IsRegularEpiCategory (Sheafᶜ J ⌜ U {μ} ⌝)
+  is_regular_epi_category J =
+      let instance i = univ_le_of_max {0, μ} in
+      IsRegularEpiCategory.sheaf J λ _ _ f _.
+        witness₃ (Limits.image (⇓ f).hom) (factor_thru_image (⇓ f).hom) (image-ι (⇓ f).hom)
+          (epi_factor_thru_image_of_has_limit (⇓ f).hom, (mono_image_ι (⇓ f).hom, simp image-fac))
 
-mod GrothendieckTopology where
-  pub mod Cover where
-    pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology.Cover use index
-
-pub mod Functor where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
-    mod _ {ℓ₅ ℓ₆} (G : 𝒞 ⥤ 𝒟) {A : Type ℓ₅} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₅, ℓ₆} A)
-        (J : GrothendieckTopology 𝒞) (K : GrothendieckTopology 𝒟) where
-      -- The pullback functor `Sheaf J A ⥤ Sheaf K A` associated to a functor `G : 𝒞 ⥤ 𝒟` in the
-      -- same direction as `G`.
-      unfoldable pub sheaf_pullback :
-          ⦃conG : IsContinuous G J K⦄ ⦃raGA : IsRightAdjoint (sheaf_pushforward_continuous G 𝒜 J K)⦄
-          → Sheafᶜ J 𝒜 ⥤ Sheafᶜ K 𝒜
-      sheaf_pullback = left_adjoint (sheaf_pushforward_continuous G 𝒜 J K)
-
-      -- The pullback functor is left adjoint to the pushforward functor.
-      unfoldable pub sheaf_adjunction_continuous :
-          ⦃conG : IsContinuous G J K⦄ ⦃raGA : IsRightAdjoint (sheaf_pushforward_continuous G 𝒜 J K)⦄
-          → sheaf_pullback ⊣ sheaf_pushforward_continuous G 𝒜 J K
-      unfolding sheaf_pullback
-      sheaf_adjunction_continuous =
-          Adjunction.of_is_right_adjoint (sheaf_pushforward_continuous G 𝒜 J K)
-
-      -- Construction of the pullback of sheaves using a left Kan extension.
-      unfoldable pub sheaf_pullback_construction-sheaf_pullback :
-          ⦃lkeG : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → HasLeftKanExtension ⦃ℋ = 𝒜⦄ (op G) F⦄
-          ⦃wsKA : HasWeakSheafify K 𝒜⦄
-          → Sheafᶜ J 𝒜 ⥤ Sheafᶜ K 𝒜
-      sheaf_pullback_construction-sheaf_pullback =
-          sheaf_to_presheaf J 𝒜 ⋙ lan (op G) 𝒜 ⋙ presheaf_to_sheaf K 𝒜
-
-      -- The constructed `sheaf_pullback_construction-sheaf_pullback G A J K` is left adjoint
-      -- to `Functor.sheaf_pushforward_continuous G A J K`.
-      unfoldable pub sheaf_pullback_construction-sheaf_adjunction_continuous :
-          ⦃conG : IsContinuous G J K⦄
-          ⦃lkeG : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → HasLeftKanExtension ⦃ℋ = 𝒜⦄ (op G) F⦄
-          ⦃wsKA : HasWeakSheafify K 𝒜⦄
-          → sheaf_pullback_construction-sheaf_pullback ⊣ sheaf_pushforward_continuous G 𝒜 J K
-      unfolding sheaf_pullback_construction-sheaf_pullback
-      sheaf_pullback_construction-sheaf_adjunction_continuous =
-          let instance i𝒜 = 𝒜 in
-          Adjunction.restrict_fully_faithful
-            (Adjunction.comp (lan_adjunction (op G) 𝒜) (sheafification_adjunction K 𝒜))
-            (fully_faithful_sheaf_to_presheaf J 𝒜)
-            (FullyFaithful.id (FullSubcategoryᶜ (𝒟 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ K)))
-            (Iso.refl
-              (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J)
-                ⥤ᶜ FullSubcategoryᶜ (𝒟 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ K))
-              (sheaf_to_presheaf J 𝒜 ⋙ lan (op G) 𝒜 ⋙ presheaf_to_sheaf K 𝒜))
-            (Iso.refl (FullSubcategoryᶜ (𝒟 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ K) ⥤ᶜ 𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (
-              𝟭 (FullSubcategoryᶜ (𝒟 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ K))
-              ⋙ sheaf_to_presheaf K 𝒜
-              ⋙ (whiskering_left (𝒞 ᵒᵖᶜ) (𝒟 ᵒᵖᶜ) 𝒜).obj (op G)))
-
-    pub sheaf_pullback_construction-is_right_adjoint {ℓ₅ ℓ₆} :
-        (G : 𝒞 ⥤ 𝒟) (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
-        (J : GrothendieckTopology 𝒞) (K : GrothendieckTopology 𝒟) ⦃conG : IsContinuous G J K⦄
-        ⦃lkeG : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → HasLeftKanExtension (op G) F⦄ ⦃wsKA : HasWeakSheafify K 𝒜⦄
-        → IsRightAdjoint (sheaf_pushforward_continuous G 𝒜 J K)
-    sheaf_pullback_construction-is_right_adjoint G A ⦃𝒜⦄ J K =
-        Adjunction.is_right_adjoint
-          (sheaf_pullback_construction-sheaf_adjunction_continuous G 𝒜 J K)
-
-    -- The constructed pullback of sheaves is isomorphic to the abstract one.
-    unfoldable pub sheaf_pullback_construction-sheaf_pullback_iso {ℓ₅ ℓ₆} :
-        (G : 𝒞 ⥤ 𝒟) {A : Type ℓ₅} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₅, ℓ₆} A)
-        (J : GrothendieckTopology 𝒞) (K : GrothendieckTopology 𝒟) ⦃conG : IsContinuous G J K⦄
-        ⦃lkeG : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → HasLeftKanExtension ⦃ℋ = 𝒜⦄ (op G) F⦄ ⦃wsKA : HasWeakSheafify K 𝒜⦄
-        → sheaf_pullback G 𝒜 J K
-            ⦃raGA = sheaf_pullback_construction-is_right_adjoint G A ⦃𝒜 = 𝒜⦄ J K⦄
-          ≅ᶠ sheaf_pullback_construction-sheaf_pullback G 𝒜 J K
-    sheaf_pullback_construction-sheaf_pullback_iso G {A} 𝒜 J K =
-        let instance iwsKA = sheaf_pullback_construction-is_right_adjoint G A ⦃𝒜 = 𝒜⦄ J K in
-        Adjunction.left_adjoint_uniq (sheaf_adjunction_continuous G 𝒜 J K)
-          (sheaf_pullback_construction-sheaf_adjunction_continuous G 𝒜 J K)
-
-    instance pub sheaf_pullback_construction-preserves_finite_limits' {ℓ₅ ℓ₆} :
-        (G : 𝒞 ⥤ 𝒟) (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
-        (J : GrothendieckTopology 𝒞) (K : GrothendieckTopology 𝒟)
-        ⦃lkeG : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → HasLeftKanExtension (op G) F⦄ ⦃sheKA : HasSheafify K 𝒜⦄
-        ⦃sheJA : HasSheafify J 𝒜⦄ ⦃pflG : PreservesFiniteLimits (lan (op G) 𝒜)⦄
-        → PreservesFiniteLimits (sheaf_pullback_construction-sheaf_pullback G 𝒜 J K)
-    unfolding sheaf_pullback_construction-sheaf_pullback
-    sheaf_pullback_construction-preserves_finite_limits' G A ⦃𝒜⦄ J K =
-        comp_preserves_finite_limits (sheaf_to_presheaf J 𝒜) _
-          ⦃pflG = comp_preserves_finite_limits (lan (op G) 𝒜) (presheaf_to_sheaf K 𝒜)⦄
-
-    pub sheaf_pullback_construction-preserves_finite_limits-is_right_adjoint {ℓ₅ ℓ₆} :
-        (G : 𝒞 ⥤ 𝒟) (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
-        (J : GrothendieckTopology 𝒞) (K : GrothendieckTopology 𝒟) ⦃conG : IsContinuous G J K⦄
-        ⦃lkeG : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → HasLeftKanExtension (op G) F⦄ ⦃sheKA : HasSheafify K 𝒜⦄
-        → IsRightAdjoint (sheaf_pushforward_continuous G 𝒜 J K)
-    sheaf_pullback_construction-preserves_finite_limits-is_right_adjoint G A J K =
-        sheaf_pullback_construction-is_right_adjoint G A J K
-
-    instance pub sheaf_pullback_construction-preserves_finite_limits {ℓ₅ ℓ₆} :
-        (G : 𝒞 ⥤ 𝒟) (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
-        (J : GrothendieckTopology 𝒞) (K : GrothendieckTopology 𝒟) ⦃conG : IsContinuous G J K⦄
-        ⦃lkeG : (F : 𝒞 ᵒᵖᶜ ⥤ 𝒜) → HasLeftKanExtension (op G) F⦄ ⦃sheKA : HasSheafify K 𝒜⦄
-        ⦃sheJA : HasSheafify J 𝒜⦄ ⦃pflG : PreservesFiniteLimits (lan (op G) 𝒜)⦄
-        → PreservesFiniteLimits (
-            sheaf_pullback G 𝒜 J K
-              ⦃raGA = sheaf_pullback_construction-preserves_finite_limits-is_right_adjoint G A J K⦄)
-    sheaf_pullback_construction-preserves_finite_limits G A ⦃𝒜⦄ J K =
-        PreservesFiniteLimits.of_nat_iso (Iso.symm
-          (sheaf_pullback_construction-sheaf_pullback_iso G 𝒜 J K))
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : SmallCategory C⦄ {D : Type ℓ} ⦃cD : Coded D⦄
-      ⦃𝒟 : SmallCategory D⦄ (G : 𝒞 ⥤ 𝒟) where
-    pub SmallCategories-preserves_finite_limits-is_right_adjoint {κ μ} :
-        {A : Type κ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {κ, ℓ} A⦄ (J : GrothendieckTopology 𝒞)
-        (K : GrothendieckTopology 𝒟) (FA : A → A → Type μ) ⦃cFA : (a a' : A) → Coded (FA a a')⦄
-        (CA : A → Type ℓ) ⦃cCA : (a : A) → Coded (CA a)⦄
-        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
-        ⦃plA : PreservesLimits forget⟨ conAFA ⟩⦄ ⦃colA : HasColimits 𝒜⦄ ⦃limA : HasLimits 𝒜⦄
-        ⦃pfcA : PreservesFilteredColimits forget⟨ conAFA ⟩⦄
-        ⦃riA : ReflectsIsomorphisms forget⟨ conAFA ⟩⦄ ⦃conG : IsContinuous G J K⦄
-        → IsRightAdjoint (sheaf_pushforward_continuous G 𝒜 J K)
-    SmallCategories-preserves_finite_limits-is_right_adjoint {A} ⦃𝒜⦄ J K FA CA ⦃conAFA⦄ =
-        sheaf_pullback_construction-is_right_adjoint G A J K
-          ⦃lkeG = λ F.
-            has_left_kan_extension (op G) F
-              ⦃plkeLF = dec (
-                in_all λ Y. enc (has_colimit_of_has_colimits_of_shape
-                    (CostructuredArrow.proj (op G) Y ⋙ F)))⦄⦄
-          ⦃wsKA = is_right_adjoint_of_reflective (sheaf_to_presheaf K 𝒜)
-            ⦃refi = reflective_sheaf_to_presheaf K A
-              ⦃wsJA = sheaf_to_presheaf_is_right_adjoint K A ⦃conDFD = conAFA⦄
-                ⦃h = λ P _ S. recode (has_limit_of_has_limits_of_shape (
-                  MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P)))⦄⦄⦄⦄
-
-    pub SmallCategories-preserves_finite_limits {κ μ} :
-        (A : Type κ) ⦃cA : Coded A⦄ ⦃𝒜 : Category A⦄ (J : GrothendieckTopology 𝒞)
-        (K : GrothendieckTopology 𝒟) {FA : A → A → Type μ} ⦃cFA : (a a' : A) → Coded (FA a a')⦄
-        {CA : A → Type ℓ} ⦃cCA : (a : A) → Coded (CA a)⦄
-        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
-        ⦃plA : PreservesLimits forget⟨ conAFA ⟩⦄ ⦃colA : HasColimits 𝒜⦄ ⦃limA : HasLimits 𝒜⦄
-        ⦃pfcA : PreservesFilteredColimits forget⟨ conAFA ⟩⦄
-        ⦃riA : ReflectsIsomorphisms forget⟨ conAFA ⟩⦄ ⦃conG : IsContinuous G J K⦄
-        ⦃rfG : RepresentablyFlat G⦄
-        → PreservesFiniteLimits (
-            sheaf_pullback G 𝒜 J K
-              ⦃raGA = SmallCategories-preserves_finite_limits-is_right_adjoint J K FA CA⦄)
-    SmallCategories-preserves_finite_limits A J K ⦃conAFA⦄ =
-        sheaf_pullback_construction-preserves_finite_limits G A J K ⦃lkeG = _⦄
-          ⦃sheKA = has_sheafify_of_preserves_limits_forget K A ⦃conDFD = conAFA⦄
-            ⦃h = λ P _ S. recode (has_limit_of_has_limits_of_shape (MulticospanIndex.multicospan
-                (GrothendieckTopology.Cover.index S P)))⦄⦄
-          ⦃sheJA = has_sheafify_of_preserves_limits_forget J A ⦃conDFD = conAFA⦄
-            ⦃h = λ P _ S. recode (has_limit_of_has_limits_of_shape (MulticospanIndex.multicospan
-                (GrothendieckTopology.Cover.index S P)))⦄⦄
-          ⦃pflG = lan_preserves_finite_limits_of_flat A ⦃conEFE = conAFA⦄
-            ⦃rlE = ReflectsLimits.of_ReflectsIsomorphisms⦄ G⦄
-
-pub from Functor use
-    sheaf_pullback_construction-preserves_finite_limits' as Functor-sheaf_pullback_construction-preserves_finite_limits',
-    sheaf_pullback_construction-preserves_finite_limits as Functor-sheaf_pullback_construction-preserves_finite_limits
-
--- ── rulesets
-pub ruleset unmarked = (Functor.sheaf_pullback_construction-is_right_adjoint,
-    Functor.SmallCategories-preserves_finite_limits)
+pub from Sheaf use is_regular_epi_category as Sheaf-is_regular_epi_category

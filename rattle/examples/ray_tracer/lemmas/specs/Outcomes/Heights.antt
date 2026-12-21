@@ -1,164 +1,209 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A point's height over a shape is how far the shape has to grow to hold it.
+-- No program can tell whether a real height is above 0. But given two levels, it can tell that the
+-- height is above the lower or below the higher. The skin has room for both, so a ray can be
+-- marched.
 
-from Rattle.lemmas.specs.Lengths use
-    along_near, coordinates, detour, direction, projection, step_near, unit_of, unit_squared
-from Rattle.lemmas.specs.Linear use atom, follows, linear, multiple, of_≡, to_≡, ◌&◌, ◌✕◌
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.lemmas.specs.Lengths use same_vec
+from Rattle.lemmas.specs.Linear use atom, follows, linear, multiple, of_≡, ℝ_algebra, ◌&◌, ◌✕◌
+from Rattle.lemmas.specs.Outcomes.Heights use
+    height, height-≤, height_along, horizon, in_grown, strikes
 from Rattle.lemmas.specs.Outcomes.Merely use either, ◌>>=◌
+from Rattle.optics.specs.Light use Escapes, Reaches, things
 from Rattle.optics.specs.May use ◌∈◌
-from Rattle.optics.specs.Solids use IsNormal, Ray, Strikes, Touches, along, ball, grown
+from Rattle.optics.specs.Solids use Passes, Ray, StartsIn, Strikes, Touches, along, grown
 from Rattle.optics.specs.Space use
-    In, Vec, fixed, length, max, point, vec, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌·◌, ◌≤◌, ◌⊕◌,
-    ◌⊖◌, ◌⊛◌
-from Rattle.optics.types use Ball, Block, Shape
-from reals.Analysis.Sqrt use sqrt_nonneg
-from reals.Field.CompleteField use neg, ◌≤±◌
-from reals.Field.FieldLaws use max-le, not-≤_of_<, ≤_of_<, ≤_of_not-≤, ≤_refl
-from reals.Field.Strict use <-max, <_of_same_gap
-from std.Path use ap, ◌≡◌
+    In, Vec, length, max, whole, ℝ, ℝ_archimedean, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.optics.types use Scene, Shape, Thing
+from reals.Field.CompleteField use inv
+from reals.Field.FieldLaws use
+    <_cotrans, max-le, mul-inv, not-≤_of_<, ≤_antisymm, ≤_of_<, ≤_of_not-≤, ≤_prop, ≤_refl, ≤_trans
+from reals.Field.Size use below_whole, whole-suc, whole_nonneg
+from reals.Field.Strict use <_of_part_of_gap, <_of_same_gap, sub-pos
+from reals.Solver.Order use ≤_cases
+from std.List use
+    List, Mem, [], forall_mem-cons, mem-cons_of_mem, mem-cons_self, mem-singleton, not-mem-nil, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, ◌≡◌
 
-beyond : (low high x : ℝ) → ℝ
-beyond low high x = max (low - x) (x - high)
+pub data Fate (ε : ℝ) (scene : Scene) (ray : Ray) : Type 1 where
+  escapes : Escapes scene ray → Fate ε scene ray
+  buried : (it : Thing) → it ∈ things scene → StartsIn ε ray it.shape → Fate ε scene ray
+  struck : (it : Thing)
+      → it ∈ things scene
+      → (t : ℝ) (p n : Vec) → Reaches scene ray t × Strikes ε ray it.shape t p n
+      → Fate ε scene ray
 
-pub height : Shape → Vec → ℝ
-unfolding beyond
-height (Ball center radius) p = length (p ⊖ point center) - fixed radius
-height (Block low high) p =
-    max (beyond (fixed low.x) (fixed high.x) p.x)
-      (max (beyond (fixed low.y) (fixed high.y) p.y) (beyond (fixed low.z) (fixed high.z) p.z))
+abbrev Above : List Thing → (level : ℝ) → Vec → Type 0
+Above among level p = (it : Thing) → Mem it among → level ≤ height it.shape p
 
-both : {x y z : ℝ} → max x y ≤ z → (x ≤ z) × (y ≤ z)
-both = (max-le _ _ _).0
+abbrev Below : List Thing → (level : ℝ) → Vec → Type 0
+Below among level p = (it : Thing) × Mem it among × (height it.shape p < level)
 
-pub in_grown : (shape : Shape) (p : Vec) {d : ℝ} → height shape p ≤ d → p ∈ grown shape d
-unfolding height grown follows
-in_grown (Ball center radius) p near = linear near (reify atom)
-in_grown (Block low high) p near =
-    let (x, rest) = both near in
-    let (y, z) = both rest in linear (both x & both y & both z) (reify atom)
+locate : (among : List Thing) (p : Vec) {low high : ℝ}
+    → low < high
+    → ∥ (Above among low p ⊎ Below among high p) ∥₁
+locate [] p gap = ∣ inl (λ _ member. absurd (not-mem-nil member)) ∣₁
+locate (it ∷ rest) p {low} {high} gap =
+    either (<_cotrans low high (height it.shape p) gap)
+      (λ over.
+        either (locate rest p gap)
+          (λ above.
+            ∣ inl (
+              (forall_mem-cons {p = λ other. low ≤ height other.shape p} λ _. ≤_prop _ _).1
+                (≤_of_< _ _ over, above)) ∣₁)
+          λ (other, member, under). ∣ inr (other, mem-cons_of_mem it member, under) ∣₁)
+      λ under. ∣ inr (it, mem-cons_self, under) ∣₁
 
-pub height-≤ : (shape : Shape) (p : Vec) {d : ℝ} → p ∈ grown shape d → height shape p ≤ d
-unfolding height grown follows
-height-≤ (Ball center radius) p inside = linear inside (reify atom)
-height-≤ (Block low high) p {d} (x, y, z) =
-    (max-le _ _ _).1 (axis x, (max-le _ _ _).1 (axis y, axis z))
-  where
-    axis : {a b k : ℝ} → In (a - d) (b + d) k → beyond a b k ≤ d
-    axis between = (max-le _ _ _).1 (linear between (reify atom))
+pub archimedes : (far step : ℝ) → 𝟘 < step → ∥ ((n : ℕ) × (far ≤ whole n * step)) ∥₁
+unfolding follows
+archimedes far step forward = do
+  (n, enough) ← below_whole (far * inv step (inr forward))
+  let facts = enough ✕ ≤_of_< _ _ forward & multiple far (of_≡ (mul-inv step (inr forward)))
+  ∣ (n, linear facts (reify atom)) ∣₁
 
--- A step changes the height by no more than its length.
-pub height_near :
-    (shape : Shape) (p q : Vec) {gap : ℝ} → q ∈ ball p gap → height shape q ≤ height shape p + gap
-unfolding grown follows
-height_near shape p q {gap} close = height-≤ shape q (grows shape (in_grown shape p (≤_refl _)))
-  where
-    grows : (it : Shape) {d : ℝ} → p ∈ grown it d → q ∈ grown it (d + gap)
-    grows (Ball center radius) inside =
-        linear (inside & close & detour q p (point center)) (reify atom)
-    grows (Block low high) inside = linear (inside & close & coordinates (q ⊖ p)) (reify atom)
+mod _ (ε : ℝ) (thick : 𝟘 < ε) (ray : Ray) (unit : length ray.toward ≡ 𝟙) where
+  abbrev stride : ℝ
+  stride = ε / 8
 
-pub height_along : (shape : Shape) (ray : Ray) (s t gap : ℝ)
-    → length ray.toward ≡ 𝟙
-    → t - s ≤± gap
-    → height shape (along ray t) ≤ height shape (along ray s) + gap
-height_along shape ray s t gap unit close =
-    height_near shape _ _ (along_near ray s t gap unit close)
+  forward : ¬ (ε ≤ 𝟘)
+  forward = not-≤_of_< _ _ thick
 
--- Past some time, a ray has left the shape behind.
-pub horizon : (shape : Shape) (d : ℝ) (ray : Ray)
-    → length ray.toward ≡ 𝟙
-    → (far : ℝ) × ((t : ℝ) → along ray t ∈ grown shape d → t ≤ far)
-unfolding grown follows
-horizon (Ball center radius) d ray unit =
-    ((point center ⊖ ray.from) · ray.toward + fixed radius + d,
-      λ t inside.
-        let speed = multiple t (of_≡ (unit_squared ray.toward unit)) in
-        linear (inside & speed & projection (along ray t ⊖ point center) ray.toward unit)
-          (reify atom))
-horizon (Block low high) d ray unit =
-    let corner = point low ⊖ vec d d d in
-    let (x, y, z) = rw unit at (coordinates ray.toward) in
-    ((corner ⊖ ray.from) · ray.toward + (point high ⊕ vec d d d ⊖ corner) · vec 𝟙 𝟙 𝟙,
-      λ t (a, b, c).
-        let speed = multiple t (of_≡ (unit_squared ray.toward unit)) in
-        linear (speed & a & b & c & a.0 ✕ x.1 & b.0 ✕ y.1 & c.0 ✕ z.1) (reify atom))
+  apart : (x y : ℝ) → x + stride ≤ y → x < y
+  unfolding follows
+  apart x y gap = <_of_part_of_gap 8 _ _ x y thick (linear gap (reify atom))
 
--- ---- Faces
+  abbrev Clear : List Thing → (level t : ℝ) → Type 1
+  Clear among level t = (s : ℝ) → In 𝟘 t s → Above among level (along ray s)
 
-mod _ (ε : ℝ) where
-  -- q is at this level over a face whose normal is n. Going on along n, it comes to the skin's
-  -- outside.
-  abbrev IsOver : Shape → (q n : Vec) (level : ℝ) (p : Vec) (d : ℝ) → Type 0
-  IsOver shape q n level p d =
-      p ∈ grown shape d → (level + (p ⊖ q) · n ≤ d) × (q ⊕ n ⊛ (ε - level) ∈ grown shape ε)
+  -- The ray stays above a level until t, or it first comes to within two strides of it.
+  abbrev Marched : List Thing → (level t : ℝ) → Type 1
+  Marched among level t =
+      Clear among level t
+      ⊎ ((s : ℝ) × (𝟘 ≤ s)
+          × Clear among level s
+          × Below among (level + stride + stride) (along ray s))
 
-  abbrev Face : Shape → (q : Vec) (floor : ℝ) → Type 1
-  Face shape q floor =
-      (n : Vec) × (level : ℝ) × (floor < level)
-      × (𝟙 * 𝟙 ≡ n · n)
-      × ((p : Vec) (d : ℝ) → IsOver shape q n level p d)
+  mod _ (among : List Thing) (level : ℝ) (start : Above among level (along ray 𝟘)) where
+    advance : (t next : ℝ)
+        → (𝟘 ≤ t) × (next ≤ t + stride)
+        → Clear among level t
+        → ∥ Marched among level next ∥₁
+    unfolding follows
+    advance t next (ahead, short) clear =
+        either (locate among (along ray t) (apart (level + stride) _ (≤_refl _)))
+          (λ above.
+            ∣ inl (λ s within it member.
+              ≤_cases ℝ_algebra s t (λ before. clear s (within.0, before) it member)
+                λ later.
+                  let slowly =
+                    height_along it.shape ray s t stride unit
+                      (linear (later & within & short) (reify atom)) in
+                  linear (above it member & slowly) (reify atom)) ∣₁)
+          λ below. ∣ inr (t, ahead, clear, below) ∣₁
 
-  -- No program can tell which of a block's faces is the nearest. It can find one that's near
-  -- enough.
-  face_under : (shape : Shape) (q lower : Vec) (floor : ℝ)
-      → lower ∈ grown shape floor
-      → q ∈ grown shape ε
-      → floor < height shape q
-      → ∥ Face shape q floor ∥₁
-  unfolding height grown follows
-  face_under (Ball center radius) q lower floor inhabited near above =
-      let v = q ⊖ point center in
-      let level = length v - fixed radius in
-      let sign = inhabited & sqrt_nonneg ((lower ⊖ point center) · (lower ⊖ point center)) in
-      let (n, unit, scaled) =
-        direction v (<_of_same_gap _ _ 𝟘 (length v) above (linear sign (reify atom))) in
-      let outward = of_≡ (ap (◌· n) scaled) & multiple (length v) (of_≡ (unit_squared n unit)) in
-      let lifted =
-        height_near (Ball center radius) q (q ⊕ n ⊛ (ε - level))
-          (step_near q n (ε - level) unit (linear near (reify atom))) in
-      ∣ (n, level, above, unit_squared n unit,
-        λ p d inside.
-          linear (inside & outward & lifted & projection (p ⊖ point center) n unit) (reify atom)) ∣₁
-  face_under (Block low high) q _ floor _ near above =
-      either (<-max _ _ _ above)
-        (axis (vec 𝟙 𝟘 𝟘) (to_≡ (linear tt (reify atom))) λ p d. linear near (reify atom))
-        λ rest.
-          either (<-max _ _ _ rest)
-            (axis (vec 𝟘 𝟙 𝟘) (to_≡ (linear tt (reify atom))) λ p d. linear near (reify atom))
-            (axis (vec 𝟘 𝟘 𝟙) (to_≡ (linear tt (reify atom))) λ p d. linear near (reify atom))
+    strides : (n : ℕ) (far : ℝ) → far ≤ whole n * stride → ∥ Marched among level far ∥₁
+    unfolding follows
+    strides zero far enough =
+        ∣ inl (λ s within.
+          subst (λ s. Above among level (along ray s))
+            (≤_antisymm 𝟘 s within.0 (linear (within & enough) (reify atom))) start) ∣₁
+    strides (suc n) far enough =
+        let facts =
+          whole_nonneg ℝ n ✕ ≤_of_< _ _ thick & enough & multiple ε (of_≡ (whole-suc n)) in
+        either (strides n _ (≤_refl _)) (advance (whole n * stride) far (linear facts (reify atom)))
+          λ lands. ∣ inr lands ∣₁
+
+    march : (far : ℝ) → ∥ Marched among level far ∥₁
+    unfolding follows
+    march far = do
+      (n, enough) ← archimedes far stride (apart 𝟘 stride (linear forward (reify atom)))
+      strides n far enough
+
+  last_horizon : (among : List Thing)
+      → (far : ℝ) × ((it : Thing) → Mem it among → (horizon it.shape 𝟘 ray unit).0 ≤ far)
+  last_horizon [] = (𝟘, λ _ member. absurd (not-mem-nil member))
+  last_horizon (it ∷ rest) =
+      let (others, behind) = last_horizon rest in
+      let far = max (horizon it.shape 𝟘 ray unit).0 others in
+      let later = (max-le _ _ far).0 (≤_refl far) in
+      (far,
+        (forall_mem-cons {p = λ other. (horizon other.shape 𝟘 ray unit).0 ≤ far} λ _. ≤_prop _ _).1
+          (later.0, λ other member. ≤_trans _ _ _ (behind other member) later.1))
+
+  -- A ray that sinks from six strides up to three may strike on its way down, between six and four.
+  descends : (it : Thing) (t : ℝ)
+      → 𝟘 ≤ t
+      → whole 6 * stride ≤ height it.shape (along ray 𝟘)
+      → height it.shape (along ray t) ≤ whole 3 * stride
+      → ∥ ((s : ℝ) × (s ≤ t) × (p n : Vec) × Strikes ε ray it.shape s p n) ∥₁
+  unfolding follows
+  descends it t ahead start deep =
+      let is_it = λ (other : Thing). (mem-singleton hlevel {a = other} {b = it}).0 in
+      let sinks : (s : ℝ) → Clear [ it ] (whole 4 * stride) s → ¬ (t ≤ s) = λ s clear later.
+        linear (clear t (ahead, later) it mem-cons_self & deep & forward) (reify atom) in
+      either
+        (march [ it ] (whole 4 * stride)
+          (λ other member. rw (is_it other member) (linear (start & forward) (reify atom))) t)
+        (λ clear. absurd (sinks t clear (≤_refl t)))
+        λ (s, sign, clear, (other, member, low)). do
+          let low = rw (is_it other member) at low
+          let slowly = height_along it.shape ray s 𝟘 s unit (linear sign (reify atom))
+          let moved = <_of_same_gap _ _ 𝟘 s low (linear (start & slowly) (reify atom))
+          let sooner = ≤_of_not-≤ t s (sinks s clear)
+          let high =
+              apart (whole 3 * stride) (height it.shape (along ray s))
+                (linear (clear s (sign, ≤_refl s) it mem-cons_self) (reify atom))
+          (p, n, strike) ←
+              strikes ε it.shape ray s t (whole 3 * stride) (moved, sooner)
+                (linear forward (reify atom)) (high, linear (≤_of_< _ _ low & forward) (reify atom))
+                (in_grown _ _ deep)
+          ∣ (s, sooner, p, n, strike) ∣₁
+
+  starts_in : (shape : Shape) → height shape (along ray 𝟘) < ε → StartsIn ε ray shape
+  unfolding StartsIn Touches follows
+  starts_in shape low =
+      let t = ε - height shape (along ray 𝟘) in
+      let slowly = height_along shape ray 𝟘 t t unit (linear (≤_of_< _ _ low) (reify atom)) in
+      let here : along ray 𝟘 ≡ ray.from = same_vec (linear tt (reify atom)) in
+      (subst (grown shape ε) here (in_grown _ _ (≤_of_< _ _ low)), t, (sub-pos _ _ low,
+        in_grown shape (along ray t) {d = ε} (linear slowly (reify atom))))
+
+  pub fate : (scene : Scene) → ∥ Fate ε scene ray ∥₁
+  unfolding Passes follows
+  fate scene =
+      either
+        (locate scene.things (along ray 𝟘)
+          (apart (whole 6 * stride) ε (linear forward (reify atom))))
+        in_the_open λ (it, member, low). ∣ buried it member (starts_in it.shape low) ∣₁
     where
-      axis : {a b : ℝ} (n : Vec)
-          → 𝟙 * 𝟙 ≡ n · n
-          → ((p : Vec) (d : ℝ)
-              → IsOver (Block low high) q (n ⊛ neg 𝟙) a p d × IsOver (Block low high) q n b p d)
-          → floor < max a b
-          → ∥ Face (Block low high) q floor ∥₁
-      axis {a} {b} n unit over outside =
-          either (<-max _ _ _ outside)
-            (λ before. ∣ (n ⊛ neg 𝟙, a, before, to_≡ (linear (of_≡ unit) (reify atom)),
-              λ p d. (over p d).0) ∣₁)
-            λ behind. ∣ (n, b, behind, unit, λ p d. (over p d).1) ∣₁
+      -- It is enough to be clear at each time when the ray could be inside.
+      reaches : (far t : ℝ)
+          → Clear scene.things stride far
+          → ((it : Thing)
+              → it ∈ things scene
+              → (s : ℝ) → s ≤ t
+              → along ray s ∈ grown it.shape 𝟘
+              → s ≤ far)
+          → Reaches scene ray t
+      reaches far t clear covers it member s (ahead, before) inside =
+          let high =
+            clear s (≤_of_< _ _ ahead, covers it member s (≤_of_< _ _ before) inside) it member in
+          linear (high & height-≤ _ _ inside & forward) (reify atom)
 
-  -- A ray that is in the skin, and goes on to sink deeper, may strike here.
-  pub strikes : (shape : Shape) (ray : Ray) (s t floor : ℝ)
-      → (𝟘 < s) × (s ≤ t)
-      → 𝟘 ≤ floor
-      → (floor < height shape (along ray s)) × (height shape (along ray s) ≤ ε)
-      → along ray t ∈ grown shape floor
-      → ∥ ((p n : Vec) × Strikes ε ray shape s p n) ∥₁
-  unfolding Strikes Touches follows
-  strikes shape ray s t floor (ahead, sooner) sign (above, in_skin) deeper = do
-    let q = along ray s
-    let near = in_grown shape q in_skin
-    (n, level, higher, unit, over) ← face_under shape q _ floor deeper near above
-    let p = q ⊕ n ⊛ (ε - level)
-    let (low, on_skin) = over q ε near
-    let close = step_near q n (ε - level) (unit_of n unit) (linear low (reify atom))
-    let normal : IsNormal (grown shape ε) p n = (on_skin, unit_of n unit,
-        λ r inside. linear ((over r ε inside).0 & multiple (ε - level) (of_≡ unit)) (reify atom))
-    let faces = ≤_of_not-≤ 𝟘 (ray.toward · n) λ leaves.
-        not-≤_of_< _ _ higher (linear ((over _ _ deeper).0 & sooner ✕ leaves) (reify atom))
-    ∣ (p, n, ((ahead, near), linear (close & sign & ≤_of_< _ _ higher) (reify atom), normal,
-        faces)) ∣₁
+      in_the_open : Above scene.things (whole 6 * stride) (along ray 𝟘) → ∥ Fate ε scene ray ∥₁
+      in_the_open start =
+          let (far, last) = last_horizon scene.things in
+          either
+            (march scene.things stride
+              (λ it member. linear (start it member & forward) (reify atom)) far)
+            (λ clear.
+              ∣ escapes (λ t. reaches far t clear λ it member s _ inside.
+                ≤_trans _ _ _ ((horizon it.shape 𝟘 ray unit).1 s inside) (last it member)) ∣₁)
+            λ (t, ahead, clear, (it, member, deep)). do
+              (s, sooner, p, n, strike) ←
+                  descends it t ahead (start it member) (linear (≤_of_< _ _ deep) (reify atom))
+              ∣ struck it member s p n
+                  (reaches t s clear λ _ _ _ before _. ≤_trans _ _ _ before sooner, strike) ∣₁

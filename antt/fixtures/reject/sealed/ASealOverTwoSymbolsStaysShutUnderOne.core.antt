@@ -1,19 +1,22 @@
--- expect: reject [BoundaryMismatch] t
+-- expect: reject [InvalidSeal] c
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A seal over two symbols stays shut under one of them and a third, after it was opened under both.
+-- docs/kernel/sealed.md, the shape rule: ψ is a CONJUNCTION of symbols. The paper's P is a meet semilattice.
 
-data N : Type 0 where
-  z : N
-  s : N → N
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-symbol u0
+symbol υf
 
-symbol u1
+δf : ℕ → ℕ
+δf = λ n. suc (suc n)
 
-symbol u2
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-sealed a : Sub N [Υ u0 ∧ Υ u1 ↦ z]
+symbol υg
 
-t : N
-t = let l : [Υ u0] → [Υ u1] → Path N a z = λ [Υ u0]. λ [Υ u1]. ⟨i⟩ z in let r : [Υ u2] → [Υ u1] → Path N a z = λ [Υ u2]. λ [Υ u1]. ⟨i⟩ z in z
+δg : ℕ → ℕ
+δg = λ n. n
+
+sealed c : Sub ℕ [Υ υf ∨ Υ υg ↦ zero]

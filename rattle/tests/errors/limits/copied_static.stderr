@@ -1,7 +1,20 @@
-error: this value copies more of its variables than `--max-copied-static-bytes` allows; `[value; length]` stores the value once
- --> copied_static.rt:4:1
-  |
-4 | static COPIES: [[[[[[(u8, u8); 16]; 16]; 16]; 16]; 16]; 16] = {
-  | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+trait Family {
+    type Member;
+}
+
+struct Holder<T: Family>(T::Member);
+struct Grows<T>(Holder<Next<T>>);
+struct Next<T>(T);
+
+impl<T> Family for Next<T> {
+    type Member = Grows<Next<T>>;
+}
+
+struct Start(Grows<u8>);
+
+fn pass(start: Start) -> Start {
+    start
+}

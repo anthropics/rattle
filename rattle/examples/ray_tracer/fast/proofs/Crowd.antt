@@ -1,246 +1,180 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each live ray gets a walker, which stays right through any turns, and then gives the ray's end.
+-- The table is filled in place, and a roll reads it.
 
 from RattleGenerated.Prelude use ThisTarget
-mod Crowd ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+mod Dice ⦃this_target : ThisTarget⦄ where
+use Prim.Native.Nat as Nat
+from Rattle.core.specs.Lemmas.Numbers.Elementary.OfResults use of32
+from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use two_parts
 use Rattle.fast.crate.needs
-from Rattle.fast.crate.proofs.Search.Duties use either
-from Rattle.fast.crate.proofs.Walking use keeps_walking
-from Rattle.fast.specs.Beams use AllLive, IsTracked
-from Rattle.fast.specs.Casts use no_rays, packet
-from Rattle.fast.specs.Crowds use Follows
-from Rattle.fast.specs.Refines use Rays, far
-from Rattle.fast.specs.Walkers use IsWalking
-from Rattle.kernel.specs.Steps use Crowd, words
-from Rattle.lanes.specs.Lanes use lanes_of, lt, nought
-from Rattle.lanes.specs.Loops use Updating-ends, Updating-turns, rewritten
-from Rattle.lanes.specs.Sets use Set
-from RattleIeee.Float use canonicalize
-from native.List use get_elem?, get_or-replicate, get_or-set-ne
-from std.Bool use false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some
-from std.Path use ap, ap₂, refl, subst⁻¹, ◌∙◌, ◌≡◌
+from Rattle.fast.crate.proofs.Rolls use counted, girth, rolled, turned
+from Rattle.fast.crate.proofs.Steps use check_all, check_lane, steps
+from Rattle.fast.specs.Dice use Filled, IsDie, IsRow, IsSphere, Shifts, part, shift
+from Rattle.fast.specs.Net use faces, get_or-throw, mixed, thrown
+from Rattle.fast.specs.Refines use ε
+from Rattle.fast.types use dice-Turns as Turns, net-ROWS
+from Rattle.lanes.specs.Lanes use axes
+from Rattle.lemmas.specs.Integers use die
+from Rattle.lemmas.specs.Lists use found_at
+from Rattle.lemmas.specs.Near use Near
+from Rattle.lemmas.specs.Prelude use
+    List, [], ap, atom, binary32, follows, inl, inr, linear, refl, sqrt, suc, whole, whole_nonneg,
+    ℕ, ℝ, ℝ_archimedean, ℝ_complete, ℝ_field, 𝟙, ◌&◌, ◌*◌, ◌-◌, ◌/◌, ◌≡◌, ◌≤±◌
+from Rattle.lemmas.specs.Reals use bit
+from Rattle.lemmas.specs.Scalars use Near-step
+from Rattle.lemmas.specs.Sines use Near-cos, Near-sin
+from Rattle.optics.specs.Light use on_sphere
+from Rattle.optics.specs.Throws use Throw, shifted
+from native.List use elements, get_elem?-eq-get_or, lengths, set
+from reals.Analysis.Pi use cos_periodic, sin_periodic, π
+from reals.Analysis.Trig use cos, cos-add, cos_size, sin, sin-add, sin_size
 
--- ---- One packet
+-- ---- The table
 
-pub crowd-impl-Crowd-enter-loop-lane-preserved {𝓁} :
-    needs.crowd-impl-Crowd-enter-loop-lane-preserved-goal {𝓁}
-crowd-impl-Crowd-enter-loop-lane-preserved known =
-    let lane = known.in-Some.field-0 in
-    let (few, (follow, others)) = known.loop-lane.invariant in
-    let (has, fewer) = rw known.in-Some.is at known.next.ensures.value.lower in
-    let new = known.borrow-start.new in
-    let kept =
-      λ (n : ℕ). get_or-set-ne known.loop-lane.self-walkers (8 * known.args.k + lane) n new [] in
-    rw fewer (λ i h. few i (grind_qf only h),
-      (λ i h. elim (same_or_not i lane) [
-        | inl same ↦
-            rw (same, (rewritten [] _ _ new known.element-self-walkers.is).1)
-              known.start.ensures.value
-        | inr apart ↦
-            rw (kept (8 * known.args.k + i) (omega only apart))
-              (follow i (h.0, h.1, grind_qf only (h.2, apart)))
-      ],
-      λ n apart. ap words (kept n (omega only (apart, few lane has.1))) ∙ others n apart))
+pub net-thrown-loop-row-init {𝓁} : needs.net-thrown-loop-row-init-goal {𝓁}
+unfolding mixed
+net-thrown-loop-row-init _ = (omega, refl)
 
-pub crowd-impl-Crowd-leave-loop-lane-init {𝓁} : needs.crowd-impl-Crowd-leave-loop-lane-init-goal {𝓁}
-crowd-impl-Crowd-leave-loop-lane-init known =
-    rw (known.lanes.ensures.value, known.escaped.ensures.value) (λ _ h. grind_qf only h,
-        λ i small. record {
-          known = rw (get_or-replicate {A = ℕ} 0 0 8 small) omega;
-          idle = λ h. (refl, grind_qf only h);
-          ends = λ h.
-              let live : lt (known.args.rays.old.t i) far ≡ false = rw h.0 refl in
-              absurd (grind_qf only (small, live, h.1));
-        })
+pub net-thrown-loop-row-preserved {𝓁} : needs.net-thrown-loop-row-preserved-goal {𝓁}
+unfolding mixed
+net-thrown-loop-row-preserved known = (omega,
+    rw (known.bytes.is, known.loop-row.invariant.1,
+        ← found_at net-ROWS 0 known.loop-row.row known.element-value.is)
+      (ap (mixed known.args.throw) {x = suc known.loop-row.row} grind_qf))
 
-pub crowd-impl-Crowd-leave-loop-lane-preserved {𝓁} :
-    needs.crowd-impl-Crowd-leave-loop-lane-preserved-goal {𝓁}
-crowd-impl-Crowd-leave-loop-lane-preserved known =
-    let lane = known.in-Some.field-0 in
-    let (few, each) = known.loop-lane.invariant in
-    let (has, fewer) = rw known.in-Some.is at known.next.ensures.value.lower in
-    let thing = known.report-report.result.thing in
-    let (bounded, ends) = known.report-report.ensures.value in
-    rw fewer (λ i h. few i (grind_qf only h),
-      λ i small.
-        let t = ap (λ f. f i) known.set.ensures.value in
-        elim (same_or_not i lane) [
-          | inl same ↦
-              let is : known.borrow-set.new i ≡ canonicalize known.report-report.result.t =
-                grind_qf only (t, same, small) in
-              let number =
-                (rewritten {A = ℕ} 0 known.loop-lane.things lane thing known.element-things.is).1 in
-              record {
-                known = rw (same, number) bounded;
-                idle = λ h. absurd (grind_qf only (((each i small).idle h).1, same, has));
-                ends = λ h.
-                    rw (is, same, number)
-                      (ends _
-                        (rw (same, (rewritten [] _ _ [] known.element-self-walkers.is).0) at
-                          (known.requires.2 i (small, h.0, refl)))
-                        (grind_qf only (h.2, known.is_done.is)));
-              }
-          | inr apart ↦
-              let is : known.borrow-set.new i ≡ known.loop-lane.t i =
-                grind_qf only (t, apart, small) in
-              let number = get_or-set-ne known.loop-lane.things lane i thing 0 (omega only apart) in
-              record {
-                known = rw number (each i small).known;
-                idle = λ h. grind_qf only (is, (each i small).idle h);
-                ends = λ h.
-                    rw (is, number)
-                      ((each i small).ends (grind_qf only (h, apart, known.is_done.is)));
-              }
-        ])
+pub dice-part-returns {𝓁} : needs.dice-part-returns-goal {𝓁}
+dice-part-returns known _ =
+    rw (known.mul.ensures.value, known.all.ensures.value, known.all-2.ensures.value)
+      (counted _ known.requires)
 
-pub crowd-impl-Crowd-leave-returns {𝓁} : needs.crowd-impl-Crowd-leave-returns-goal {𝓁}
-unfolding lanes_of
-crowd-impl-Crowd-leave-returns known = rw known.end-rays (elim known.if-is_done.branch [
-  | inr way ↦
-      rw (way.rays-t-is, way.rays-thing-is)
-        record { done = λ h. absurd (grind_qf only (h, way.if-is_done.is)); stuck = λ _. refl }
-  | inl way ↦
-      rw (way.rays-t-is, way.rays-thing-is, way.from_array-thing.ensures.value)
-        record {
-          stuck = λ h. absurd (grind_qf only (h, way.if-is_done.is));
-          done = λ done i small.
-              let it = known.loop-lane.invariant.1 i small in
-              let lane : i % 8 ≡ i = omega only small in
-              let over = (rw known.in-None.is at known.next.ensures.value.lower) i in
-              record {
-                same = refl;
-                known = λ _. rw lane it.known;
-                idle = λ h. (it.idle (rw h refl)).0 ∙ h;
-                finds = λ live r tracks.
-                    let (time, clears, cause) = (it.ends (live, over, done)).finds r tracks in
-                    record { time = time; clears = clears; cause = rw lane cause };
-              };
-        }
-])
+pub dice-impl-Turns-all-returns {𝓁} : needs.dice-impl-Turns-all-returns-goal {𝓁}
+unfolding follows
+dice-impl-Turns-all-returns known lane =
+    let turn = known.part-part.ensures.value 0 in
+    let angle : Near (whole 7) (ε / 35) _ (whole 2 * π * part known.args.halves) =
+      Near-step known.get.result known.get.ensures.value
+        (check_lane known.mul.result 0 (search steps depth 9) (linear two_parts (reify atom))) in
+    let cosine = Near-cos binary32 _ angle (of32 _ _ known.sin_cos-sin.ensures.cosine) in
+    let sine = Near-sin binary32 _ angle (of32 _ _ known.sin_cos-sin.ensures.sine) in
+    (known.part-part.ensures.value lane,
+      check_lane known.all-2.result lane (search steps) (linear tt (reify atom)),
+      check_lane known.all-3.result lane (search steps) (linear tt (reify atom)))
 
--- ---- The turns
+mod _ {A : Type 0} {P : A → ℕ → Type 0} {list : List A} {n : ℕ} where
+  unfolding Filled
 
-pub crowd-impl-Crowd-walk-loop-i-preserved {𝓁} :
-    needs.crowd-impl-Crowd-walk-loop-i-preserved-goal {𝓁}
-crowd-impl-Crowd-walk-loop-i-preserved known = λ n it follows.
-    let walker = known.element-turns-queues-3.value in
-    let new = known.borrow-meet_ball.new in
-    let (was, is) =
-      rewritten [] known.loop-i.self-walkers walker new known.element-self-walkers.is in
-    let so_far = known.loop-i.invariant n it follows in
-    elim (same_or_not n walker) [
-      | inl same ↦ rw (same, is) (known.meet_ball.ensures.value it (rw (same, was) at so_far))
-      | inr apart ↦
-          rw (get_or-set-ne known.loop-i.self-walkers walker n new [] (omega only apart)) so_far
-    ]
+  Filled-starts : n ≡ 0 → Filled n list P
+  Filled-starts is _ _ early = absurd omega
 
-pub crowd-impl-Crowd-walk-loop-round-preserved {𝓁} :
-    needs.crowd-impl-Crowd-walk-loop-round-preserved-goal {𝓁}
-crowd-impl-Crowd-walk-loop-round-preserved known = λ n it follows. record {
-  walks = λ r tracks.
-      let guide = known.args.guide in
-      subst⁻¹ (λ (all : Crowd). IsWalking guide.things.now guide.tree.now it r (all.walkers n))
-        (rw (known.as_slice.ensures.value, known.as_slice-2.ensures.value,
-            known.as_slice-3.ensures.value)
-          at known.advance.ensures.value)
-        (keeps_walking (known.requires.0, known.requires.1, tracks) _ _ _ _ n
-          ((known.loop-i.invariant n it follows).walks r tracks));
+  Filled-grows :
+      {next : ℕ} {a : A} → Filled n list P → P a n → next ≡ suc n → Filled next (set list n a) P
+  Filled-grows {a} before here is k it early found = grind (before k it, elements, lengths,
+      get_elem?-eq-get_or list a, get_elem?-eq-get_or (set list n a) a)
+
+  Filled-ends : {count : ℕ} → Filled n list P → count Nat.≤ n → Filled count list P
+  Filled-ends all fewer k it early = all k it omega
+
+pub dice-impl-Turns-row-loop-packet-init {𝓁} : needs.dice-impl-Turns-row-loop-packet-init-goal {𝓁}
+dice-impl-Turns-row-loop-packet-init _ = Filled-starts refl
+
+pub dice-impl-Turns-row-loop-packet-preserved {𝓁} :
+    needs.dice-impl-Turns-row-loop-packet-preserved-goal {𝓁}
+dice-impl-Turns-row-loop-packet-preserved known =
+    Filled-grows known.loop-packet.invariant known.packet-row.ensures.value grind_qf
+
+pub dice-impl-Turns-row-returns {𝓁} : needs.dice-impl-Turns-row-returns-goal {𝓁}
+dice-impl-Turns-row-returns known = Filled-ends known.loop-packet.invariant omega
+
+pub dice-impl-Dice-new-loop-die-init {𝓁} : needs.dice-impl-Dice-new-loop-die-init-goal {𝓁}
+dice-impl-Dice-new-loop-die-init _ = Filled-starts refl
+
+pub dice-impl-Dice-new-loop-die-preserved {𝓁} : needs.dice-impl-Dice-new-loop-die-preserved-goal {𝓁}
+dice-impl-Dice-new-loop-die-preserved known =
+    Filled-grows known.loop-die.invariant known.row-table.ensures.value grind_qf
+
+pub dice-impl-Dice-new-invariant_of-result {𝓁} :
+    needs.dice-impl-Dice-new-invariant_of-result-goal {𝓁}
+dice-impl-Dice-new-invariant_of-result known = record {
+  is_right = Filled-ends known.loop-die.invariant omega;
 }
 
--- ---- All packets
+-- ---- A pixel's dice
 
-pub crowd-impl-Crowd-cast-loop-k-preserved {𝓁} :
-    needs.crowd-impl-Crowd-cast-loop-k-preserved-goal {𝓁}
-crowd-impl-Crowd-cast-loop-k-preserved known = λ k mine done i h.
-    let (_, fewer) = rw known.in-Some.is at known.next.ensures.value.lower in
-    let (follow, others) = known.enter.ensures.value in
-    elim (same_or_not k known.in-Some.field-0) [
-      | inl same ↦
-          let is =
-            (rewritten no_rays known.args.rays.old known.in-Some.field-0 no_rays
-              known.element-rays.is).0 in
-          rw (same, is) (follow i (rw (same, is) at h))
-      | inr apart ↦
-          subst⁻¹ (Follows _ _) (others (8 * k + i) (omega only (apart, h.0)))
-            (known.loop-k.invariant k mine (grind_qf only (rw fewer at done, apart)) i h)
-    ]
+pub dice-shift-returns {𝓁} : needs.dice-shift-returns-goal {𝓁}
+dice-shift-returns known = elim known.if-is_empty.branch [
+  | inl way ↦ grind elements
+  | inr way ↦ grind (found_at known.args.noise.now [], found_at way.element-noise.value 0)
+]
 
-pub crowd-impl-Crowd-cast-leave-is_done-requires {𝓁} :
-    needs.crowd-impl-Crowd-cast-leave-is_done-requires-goal {𝓁}
-crowd-impl-Crowd-cast-leave-is_done-requires known =
-    let k = known.in-Some-next.field-0 in
-    let (has, _) = rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    let (mine, same) = known.loop-j.invariant.waiting k has.1 in
-    let is : packet known.args.rays.old k ≡ known.element-rays.value =
-      grind_qf only (same, rewritten no_rays _ k no_rays known.element-rays.is) in
-    let entered =
-      rw is at (
-        known.loop-k.invariant k mine
-          ((rw known.in-None.is at known.next.ensures.value.lower) k)) in
-    ((known.requires, grind auto), has.0, λ i h. known.walk.ensures.value _ _ (entered i h))
+mod _ where
+  unfolding Filled IsDie IsSphere follows on_sphere shifted
 
-pub crowd-impl-Crowd-cast-loop-j-preserved {𝓁} :
-    needs.crowd-impl-Crowd-cast-loop-j-preserved-goal {𝓁}
-crowd-impl-Crowd-cast-loop-j-preserved known =
-    let k = known.in-Some-next.field-0 in
-    let new = known.borrow-leave.new in
-    let (was, is) = rewritten no_rays _ k new known.element-rays.is in
-    let it = known.leave-is_done.ensures.value in
-    rw known.insert_if.ensures.value (
-      Updating-turns known.loop-j.invariant known.next-2.ensures.value.lower known.in-Some-next.is
-        (λ j apart.
-          ap₂ (λ a b. (a, b)) (grind_qf only apart)
-            (get_or-set-ne known.loop-j.rays k j new no_rays (omega only apart)))
-        λ fresh.
-          rw (was, is)
-            record {
-              done = λ h. it.done (grind_qf only h);
-              stuck = λ h. it.stuck (grind_qf only (h, fresh));
-            })
+  shifts :
+      {row : List Turns} {Holds : ℕ → ℕ → Type 0} {halves : ℕ} (noise : List Throw) (pixel i : ℕ)
+      → i Nat.< 16
+      → IsRow row i
+      → (halves ≡ 2 Nat.* shift noise pixel i Nat.+ 1) × (halves Nat.< 131072)
+      → ((lane : ℕ) → Holds lane halves)
+      → Shifts row Holds (faces noise pixel i)
+  shifts noise pixel i few is_row count holds = record {
+    i = i;
+    by = shift noise pixel i;
+    small = omega;
+    is_row = is_row;
+    holds = rw (← count.0) holds;
+    wraps = λ n. rw (get_or-throw n i few);
+  }
 
--- Past the end of the list, all lanes are idle.
-listed : (rays : List Rays) (k i : ℕ)
-    → lt nought ((packet rays k).t i) ≡ true
-    → get_elem? rays k ≡ some (packet rays k)
-listed [] _ _ is = absurd grind_qf
-listed (_ ∷ _) zero _ _ = refl
-listed (_ ∷ rest) (suc k) i is = listed rest k i is
+  pub dice-impl-Dice-die-returns {𝓁} : needs.dice-impl-Dice-die-returns-goal {𝓁}
+  dice-impl-Dice-die-returns known =
+      let row =
+        known.ranges.self-invariant.is_right _ _ known.requires known.element-self-table.is in
+      shifts known.args.noise.now known.args.pixel _ known.requires row known.shift.ensures.value
+        known.part.ensures.value
 
-still_tracked : (old new : List Rays) {packets stuck : Set}
-    → ((k : ℕ) → stuck k ≡ true → (packets k ≡ true) × (packet new k ≡ packet old k))
-    → AllLive old packets IsTracked
-    → AllLive new stuck IsTracked
-still_tracked old new kept tracked k it i mine found small =
-    rw (← (rewritten no_rays new k it found).0, (kept k mine).1)
-      λ live. tracked k _ i (kept k mine).0 (listed old k i live) small live
+  pub dice-impl-Dice-sphere-returns {𝓁} : needs.dice-impl-Dice-sphere-returns-goal {𝓁}
+  dice-impl-Dice-sphere-returns known =
+      let row =
+        known.ranges.self-invariant.is_right (known.args.i Nat.+ 1) _ omega
+          known.element-self-table.is in
+      (known.die.ensures.value,
+        shifts known.args.noise.now known.args.pixel _ omega row known.shift.ensures.value
+          known.all-shift.ensures.value)
 
-pub crowd-impl-Crowd-cast-returns {𝓁} : needs.crowd-impl-Crowd-cast-returns-goal {𝓁}
-crowd-impl-Crowd-cast-returns known = λ tracked.
-    let old = known.args.rays.old in
-    let now = known.loop-j in
-    let first =
-      Updating-ends {rest = known.borrow-next-2.new} now.invariant known.next-2.ensures.value.lower
-        known.in-None-next.is in
-    let kept : (k : ℕ)
-        → now.stuck k ≡ true
-        → (known.args.packets k ≡ true) × (packet now.rays k ≡ packet old k) =
-      λ k h.
-        let mine : known.args.packets k ≡ true = grind_qf only (h, first.kept k) in
-        (mine, (first.changed k mine).stuck (rw h refl)) in
-    let second =
-      known.cast-2.ensures.value _ known.requires (still_tracked old now.rays kept tracked) in
-    record {
-      kept = λ k out. grind_qf only (first.kept k out, second.kept k);
-      changed = λ k mine. elim (either (now.stuck k)) [
-        | inl h ↦ rw (← (kept k h).1) (second.changed k h)
-        | inr h ↦ rw (second.kept k h) ((first.changed k mine).done (rw h refl))
-      ];
-    }
+  pub dice-impl-Die-roll-returns {𝓁} : needs.dice-impl-Die-roll-returns-goal {𝓁}
+  dice-impl-Die-roll-returns known a it lane few =
+      let throw = it.is_row _ _ known.requires known.element-self-throws.is lane few in
+      rw (it.wraps, known.sub.ensures.value, known.only.ensures.value, known.below.ensures.value,
+          known.all.ensures.value, known.add.ensures.value)
+        (rolled _ _ (omega, it.small) throw.0 (it.holds lane))
+
+  pub dice-impl-Sphere-roll-returns {𝓁} : needs.dice-impl-Sphere-roll-returns-goal {𝓁}
+  dice-impl-Sphere-roll-returns known a b (first, second) lane few =
+      let n = 32 Nat.* lane Nat.+ known.args.packet in
+      let throw = second.is_row _ _ known.requires known.element-self-throws.is lane few in
+      let turn = second.holds lane in
+      let depth = known.roll.ensures.value a first lane few in
+      let z = 𝟙 - whole 2 * die (a n) in
+      let radius : Near 𝟙 (bit 22) (known.sqrt-radius.result lane) (sqrt (𝟙 - z * z)) =
+        rw (known.sqrt-radius.ensures.value, known.mul-5.ensures.value, known.sub.ensures.value,
+            known.mul-depth.ensures.value, known.all.ensures.value, known.all-2.ensures.value)
+          (girth (a n) (omega (first.wraps n)) depth) in
+      let angle = whole 2 * π * die (b n) in
+      let small : (thrown n second.i Nat.< 65536) × (second.by Nat.< 65536) =
+        (omega, second.small) in
+      let cosine : cos angle ≤± 𝟙 → Near 𝟙 (ε / 7) (known.sub-cos.result lane) (cos angle) =
+        rw (second.wraps, turned cos cos_periodic _ _ small, cos-add)
+          λ size.
+            check_lane known.sub-cos.result lane (search steps depth 9)
+              (linear size (reify atom)) in
+      let sine : sin angle ≤± 𝟙 → Near 𝟙 (ε / 7) (known.add-sin.result lane) (sin angle) =
+        rw (second.wraps, turned sin sin_periodic _ _ small, sin-add)
+          λ size.
+            check_lane known.add-sin.result lane (search steps depth 9)
+              (linear size (reify atom)) in
+      let x = cosine (cos_size _) in
+      let y = sine (sin_size _) in
+      check_all (axes known.mul-6.result known.mul-7.result known.sub-2.result) lane
+        (search steps depth 9) (linear (depth.1 & whole_nonneg ℝ (a n)) (reify atom))

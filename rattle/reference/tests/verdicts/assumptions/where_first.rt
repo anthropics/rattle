@@ -5,10 +5,9 @@
 
 trait A<T> {}
 impl<S> A<u16> for S {}
-fn g<S: A<T>, T>() -> Option<T> { None }
+fn g<S: A<T>, T>() {}
 fn h<S: A<u8>>() {
-    let x = g::<S, _>();
-    let _ = x.is_some();
-    let _: Option<u16> = x;
+    g::<S, _>();
+    g::<S, u16>();
 }
 fn main() -> u8 { 0 }

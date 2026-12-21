@@ -3,20 +3,26 @@
 -- Author: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 
--- A private part of std.WellFounded, which passes its names on. It stands apart since a module below std.WellFounded needs it.
-from std.WellFounded.Defs.Acc use Acc
-from std.WellFounded.Defs.WellFounded use WellFounded
+-- std.WellFounded's `Acc`: the accessibility predicate and Lean's namespace of that name, written `Acc.intro`, `Acc.inv`.
 
-pub record WellFoundedRelation {ℓ κ} (α : Type ℓ) : Type (ℓ ⊔ (κ + 1)) where
-  pub rel : α → α → Type κ
-  pub wf : WellFounded rel
+-- Init/WF.lean:25  inductive Acc {α : Sort u} (r : α → α → Prop) : α → Prop | intro (x : α) (h : (y : α) → r y x → Acc r y) : Acc r x
+pub data Acc {ℓ κ} {α : Type ℓ} (r : α → α → Type κ) : α → Type (ℓ ⊔ κ) where
+  intro : (x : α) → ((y : α) → r y x → Acc r y) → Acc r x
 
 mod _ {ℓ κ} {α : Type ℓ} {r : α → α → Type κ} where
-  mod _ {μ} {C : α → Type μ} (F : (x : α) → ((y : α) → r y x → C y) → C x) where
-    unfoldable pub fix_f : (x : α) → Acc r x → C x
-    fix_f x (Acc.intro x' h) = F x' λ y p. fix_f y (h y p)
+  -- :33 Acc.ndrec, :38 Acc.ndrecOn — the recursor at a motive over the point only (Lean's `noncomputable abbrev`s of Acc.rec; here they compute)
+  unfoldable pub ndrec {μ} : {C : α → Type μ}
+      → ((x : α) → ((y : α) → r y x → Acc r y) → ((y : α) → r y x → C y) → C x)
+      → {a : α} → Acc r a
+      → C a
+  ndrec m (intro x h) = m x h λ y p. ndrec m (h y p)
 
-  mod _ {μ} {C : α → Type μ} (hwf : WellFounded r)
-      (F : (x : α) → ((y : α) → r y x → C y) → C x) where
-    unfoldable pub fix : (x : α) → C x
-    fix x = fix_f F x (hwf.apply x)
+  unfoldable pub ndrec_on {μ} : {C : α → Type μ} {a : α}
+      → Acc r a
+      → ((x : α) → ((y : α) → r y x → Acc r y) → ((y : α) → r y x → C y) → C x)
+      → C a
+  ndrec_on n m = ndrec m n
+
+  -- :47  Acc.inv {x y} (h₁ : Acc r x) (h₂ : r y x) : Acc r y
+  unfoldable pub inv : {x y : α} → Acc r x → r y x → Acc r y
+  inv {y = y} (intro x h) h₂ = h y h₂

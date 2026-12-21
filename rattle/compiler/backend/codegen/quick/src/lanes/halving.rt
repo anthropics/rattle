@@ -1,149 +1,66 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where a lane depends only on the lanes in its place, work on a vector is work on each half.
+//! The upper halves of products of 16 bits, which the processor has an instruction for.
 
-ghost {
-  from Rattle.flat.specs.Internal.Operating.Halving use
-    Fits, IsDouble, IsEven, IsShort, IsSplat, IsSplit, IsThirtyTwo, Splits, half_made, half_side,
-    split_side
-};
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from Rattle.flat.specs.Internal.Existing use IsIndexed, ValueExists };
+ghost { from Rattle.flat.specs.Internal.Operating.Tops use AreUppers, IsExtended, IsUpper };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::data::halves::FOUR_WORDS;
-use crate::data::{halves, several};
-use crate::lanes::sides::Side;
-use crate::lanes::tasks::{Each, Recipe};
-use flat_ir::NONE;
+use crate::builder::Builder;
+use crate::lanes::tops::{is_on, is_spread};
+use flat_ir::*;
 
-pub fn fits(each: Each, made: Side, a: Side, b: Side, c: Side) -> bool
-    ensures { IsTrue result → Fits each made a b c }
+/// The vectors whose lanes were widened, multiplied and moved down by their own width.
+pub fn factors(b: &Builder, low: Value, high: Value) -> Option<(Value, Value)>
+    requires { IsIndexed b.now × ValueExists b.now low × ValueExists b.now high }
+    ensures meaning { IfSome result λ it. AreUppers b.now low high it.0 it.1 }
+    ensures exists { IfSome result λ it. ValueExists b.now it.0 × ValueExists b.now it.1 }
 {
-    matches!(
-        each,
-        Each::Computes(_) | Each::Tests(_) | Each::Selects | Each::Fuses
-    ) && is_thirty_two(made)
-        && is_double(a, made)
-        && is_double(b, made)
-        && is_double(c, made)
-}
-
-/// Both halves are then the same.
-#[total]
-pub fn is_splat(each: Each, made: Side, a: Side) -> bool
-    ensures { IsTrue result → IsSplat each made a }
-{
-    matches!(each, Each::Computes(Recipe::Copies)) && a.count == 0 && a.lane.size == made.lane.size
-}
-
-#[total]
-pub fn is_thirty_two(side: Side) -> bool
-    ensures { IsTrue result → IsThirtyTwo side }
-{
-    matches!(
-        (side.lane.size, side.count),
-        (1, 32) | (2, 16) | (4, 8) | (8, 4)
-    )
-}
-
-pub fn is_double(side: Side, made: Side) -> bool
-    ensures { IsTrue result → IsDouble side made }
-{
-    side.count == 0
-        || side.count == made.count
-            && side.lane.size == made.lane.size
-            && side.value.ty == FOUR_WORDS
-}
-
-#[total]
-pub fn of_result(made: Side) -> Side
-    ensures { result ≡ half_made made }
-{
-    Side {
-        count: made.count / 2,
-        ..made
+    let (x, y) = upper(b, low, LANE_UNPACK_LOW)?;
+    let (other, last) = upper(b, high, LANE_UNPACK_HIGH)?;
+    if x == other && y == last {
+        Some((x, y))
+    } else {
+        None
     }
 }
 
-/// A scalar is in both.
-pub fn half(side: Side, index: u32) -> Side
-    requires { index < 2 }
-    ensures { result ≡ half_side side index }
+fn upper(b: &Builder, value: Value, code: u8) -> Option<(Value, Value)>
+    requires { IsIndexed b.now × ValueExists b.now value }
+    ensures meaning { IfSome result λ it. IsUpper b.now value code it.0 it.1 }
+    ensures exists { IfSome result λ it. ValueExists b.now it.0 × ValueExists b.now it.1 }
 {
-    let value = if side.count == 0 {
-        side.value
-    } else {
-        halves::half(side.value, index)
-    };
-    Side {
-        value,
-        count: side.count / 2,
-        ..side
+    let moved = b.at(value);
+    let product = b.at(moved.a);
+    if moved.kind != Kind::LanesBy
+        || moved.x != SHR && moved.x != SAR
+        || moved.width != 4
+        || moved.d != 16
+        || !is_on(product, LANE_MULTIPLY, 4)
+    {
+        return None;
     }
+    let x = extended(b, product.a, code)?;
+    let y = extended(b, product.b, code)?;
+    Some((x, y))
 }
 
-/// Whether it has more than `least` bytes on some side, and lanes of any sizes.
-pub fn splits(each: Each, least: u32, made: Side, a: Side, b: Side, c: Side) -> bool
-    requires { IsShort made × IsShort a × IsShort b × IsShort c }
-    ensures { IsTrue result → Splits each made a b c }
+fn extended(b: &Builder, value: Value, code: u8) -> Option<Value>
+    requires { IsIndexed b.now × ValueExists b.now value }
+    ensures meaning { IfSome result (IsExtended b.now value code) }
+    ensures exists { IfSome result (ValueExists b.now) }
 {
-    matches!(
-        each,
-        Each::Computes(_) | Each::Tests(_) | Each::Selects | Each::Fuses
-    ) && bytes(made).max(bytes(a)).max(bytes(b)).max(bytes(c)) > least
-        && is_even(made)
-        && is_split(a, made)
-        && is_split(b, made)
-        && is_split(c, made)
-}
-
-#[inline(always)]
-pub fn bytes(side: Side) -> u32
-    requires { IsShort side }
-    ensures { result ≡ side.count * side.lane.size }
-{
-    side.count * side.lane.size
-}
-
-fn is_even(side: Side) -> bool
-    requires { IsShort side }
-    ensures { IsTrue result → IsEven side }
-{
-    let size = bytes(side);
-    0 < side.count && side.count % 2 == 0 && 0 < side.lane.size && 0 < size && size % 16 == 0
-}
-
-fn is_split(side: Side, made: Side) -> bool
-    requires { IsShort side }
-    ensures { IsTrue result → IsSplit side made }
-{
-    side.count == 0
-        || side.count == made.count
-            && is_even(side)
-            && side.value.ty == several::words(bytes(side))
-            && side.value.at < NONE - 2
-}
-
-/// Whether it has so many bytes, and halves.
-pub fn is_halved(side: Side, size: u32) -> bool
-    requires { IsShort side }
-    ensures { IsTrue result → IsSplit side side × IsEven side }
-{
-    bytes(side) == size && is_even(side) && is_split(side, side)
-}
-
-pub fn part(side: Side, index: u32) -> Side
-    requires { index < 2 }
-    ensures { result ≡ split_side side index }
-{
-    let value = if side.count == 0 {
-        side.value
+    let wide = b.at(value);
+    let signs = b.at(wide.b);
+    if is_on(wide, code, 2)
+        && is_on(signs, LANE_GREATER, 2)
+        && signs.b == wide.a
+        && is_spread(b, signs.a, 8, 0)
+        && b.at(signs.a).a != ANY
+    {
+        Some(wide.a)
     } else {
-        several::part(side.value, index)
-    };
-    Side {
-        value,
-        count: side.count / 2,
-        ..side
+        None
     }
 }

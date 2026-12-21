@@ -1,48 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `Tracking` found, for `antt nf`. Nothing rests on it.
+-- Adapted from the earlier Rattle's library.
+-- Rounding a real number to a float: to the nearest, and at a tie to the even one.
+from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
+from RattleFloats.Ieee use Float, Format, round
+from RattleFloats.Support.Numbers use ltb
+from RattleFloats.Support.Sets use round_frac_same
+pub from RattleFloats.Support.Sets use Float-set
+from RattleFloats.Value use fl, least_normal, val
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+use reals.Field.CompleteField as Real
+from reals.Field.CompleteField use abs, rat, ◌*◌, ◌≤◌
+from reals.Rational.Frac use Frac
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ, ◌//◌
+from std.Bool use cond, false, true
+from std.Path use ◌≡◌
+from std.Quot use lift
 
-use Prim.Native.Nat as Nat
-from Prim.Native.Nat use suc, ℕ
-from RattleFloats.Ieee use size
-from RattleFloats.Tracking use Atom, Claim, Setting, State, Step, after, distance, start, tests
-from reals.Rational.Rat use nat, whole_part, ℚ, ◌*◌
-from reals.Solver.Poly use Expr, Poly, nil, term
-from std.List use List, [], ◌∷◌
-from std.Option use none, some
+-- the number that a finite float stands for
+abbrev pub real : Float → ℝ
+real x = rat (val x)
 
--- About how many binary places lie between the point and c's first digit, up to 200.
-abbrev pub places : ℚ → ℕ
-places c = Nat.◌-◌ 200 (size (whole_part (c * nat (Nat.◌^◌ 2 200))))
+-- 0 rounds to +0
+abbrev pub round_frac : Format → Frac → Float
+round_frac f a =
+    cond (ltb a.plus a.minus) (round f true (a.minus - a.plus) a.den)
+      (round f false (a.plus - a.minus) a.den)
 
--- The state after the last step that passed, and how many steps are left.
-abbrev pub reached : Setting → List Step → State → State × ℕ
-reached g [] st = (st, 0)
-reached g (s ∷ code) st = elim (after g st s) [
-  | some next ↦ reached g code next
-  | none ↦ (st, suc (reached g code st).1)
-]
+unfoldable pub round_rat : Format → ℚ → Float
+unfolding ℚ
+round_rat f = lift Float-set (round_frac f) (round_frac_same f)
 
-abbrev terms : Poly → ℕ
-terms nil = 0
-terms (term _ _ p) = suc (terms p)
+-- y lies between two rationals that both round to r
+unfoldable pub Rounds : Format → ℝ → Float → Type 0
+Rounds f y r = ¬ ¬ (
+    (lo : ℚ) × (hi : ℚ) × (rat lo ≤ y) × (y ≤ rat hi) × (round_rat f lo ≡ r) × (round_rat f hi ≡ r))
 
-abbrev lengths : List Poly → List ℕ
-lengths [] = []
-lengths (p ∷ ps) = terms p ∷ lengths ps
+-- 2 ^ -e
+abbrev pub bit : ℕ → ℚ
+bit e = 1 // (2 ^ e)
 
-abbrev errors : List Atom → List ℕ
-errors [] = []
-errors (a ∷ atoms) = places a.most ∷ errors atoms
+-- q is y to within a part in 2 ^ e
+unfoldable pub Within : ℕ → ℝ → ℚ → Type 0
+Within e y q = abs (Real.◌-◌ (rat q) y) ≤ rat (bit e) * abs y
 
-abbrev distances : Setting → State → List Claim → List ℕ
-distances g st [] = []
-distances g st (c ∷ cs) = whole_part (distance g st c * nat (Nat.◌^◌ 2 80)) ∷ distances g st cs
+-- r is the rounding of a rational that is y to within a part in 2 ^ e
+unfoldable pub RoundsWithin : Format → ℕ → ℝ → Float → Type 0
+RoundsWithin f e y r = ¬ ¬ ((q : ℚ) × Within e y q × (round_rat f q ≡ r))
 
--- How many steps failed, each atom's size, each register's terms, and each distance times 2 ^ 80.
-pub report : Setting → List Atom → List Expr → List Step → List Claim → ℕ × List ℕ × List ℕ × List ℕ
-unfolding tests
-report g atoms es code cs =
-    let it = reached g code (start g atoms es) in
-    (it.1, errors it.0.atoms, lengths it.0.registers, distances g it.0 cs)
+-- the same, but that q is first rounded to the format's digits at a scale 2 ^ t / 2 ^ s where it is normal
+unfoldable pub RoundsTwice : Format → ℕ → ℝ → Float → Type 0
+RoundsTwice f e y r = ¬ ¬ (
+    (q : ℚ) × (s : ℕ) × (t : ℕ) × Q.◌≤◌ (least_normal f) (Q.abs q)
+    × Within e y (Q.◌*◌ q ((2 ^ t) // (2 ^ s)))
+    × (round_rat f (Q.◌*◌ (fl f q) ((2 ^ t) // (2 ^ s))) ≡ r))
+
+-- all that is y to within a part in 2 ^ e rounds alike
+unfoldable pub Clear : Format → ℕ → ℝ → Type 0
+Clear f e y = (p q : ℚ) → Within e y p → Within e y q → round_rat f p ≡ round_rat f q

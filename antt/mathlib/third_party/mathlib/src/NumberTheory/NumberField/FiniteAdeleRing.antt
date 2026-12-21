@@ -1,613 +1,361 @@
--- Copyright (c) 2026 Salvatore Mercuri. All rights reserved.
+-- Copyright (c) 2024 Xavier Roblot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Salvatore Mercuri
+-- Authors: Xavier Roblot
 -- Modified by Anthropic, 2026-12-13
 --
--- # The finite adele ring of a number field
+-- # Fractional ideals of number fields
 --
--- This file concerns the finite adele ring of a Dedekind domain `R` and its field of
--- fractions under the assumption that `Ring.HasFiniteQuotients R` and `Infinite R`.
--- Later, these results are applied to the case where `K` is a number field and `R` is `𝓞 K`.
+-- Prove some results on the fractional ideals of number fields.
 --
--- ## Main definitions
+-- ## Main definitions and results
 --
--- - `NumberField.FiniteAdeleRing.has_norm` : the norm on the finite adele ring.
---
--- ## Tags
--- adele ring, number field
+-- * `NumberField.basis_of_fractional_ideal`: A `ℚ`-basis of `K` that spans `I` over `ℤ` where `I`
+--   is a fractional ideal of a number field `K`.
+-- * `NumberField.det-basis_of_fractional_ideal-eq-abs_norm`: for `I` a fractional ideal of a number
+--   field `K`, the absolute value of the determinant of the base change from
+--   `NumberField.integral_basis` to `NumberField.basis_of_fractional_ideal I` is equal to the norm
+--   of `I`.
 
-from mathlib.Algebra.Algebra.Rat use DivisionRing-to_rat_algebra
-from mathlib.Algebra.Arithmetic.Rat use has_inv, ℚ
-from mathlib.Algebra.BigOperators.Finprod use finprod-comp, finprod-eq-prod_of_Fintype, ∏ᶠ◌
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+use mathlib.Algebra.CharZero.Defs.Nat
 from mathlib.Algebra.CharZero.Infinite use CharZero-infinite
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-use mathlib.Algebra.FiniteSupport.Basic.HasFiniteMulSupport
-from mathlib.Algebra.FiniteSupport.Defs use HasFiniteMulSupport
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Multiplicative-coded, Multiplicative-comm_monoid, Multiplicative-group, Multiplicative-has_one,
-    Multiplicative-inhabited, Multiplicative-inv, Multiplicative-is_left_cancel_mul,
-    Multiplicative-mul
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.Group.WithOne.Defs use WithZero-coded, WithZero-nontrivial, ◌ᵐ⁰
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀
-from mathlib.Algebra.GroupWithZero.WithZero use
-    WithZero-group_with_zero, WithZero-inv, WithZero-mul_zero_class, WithZero-one
-use mathlib.Algebra.Order.AbsoluteValue.Basic.IsAbsoluteValue
-from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
-from mathlib.Algebra.Order.GroupWithZero.Canonical use WithZero-decidable_lt
-use mathlib.Algebra.Order.GroupWithZero.Defs.PosMulMono
-from mathlib.Algebra.Order.GroupWithZero.WithZero use
-    WithZero-pos_mul_mono, WithZero-pos_mul_strict_mono
-from mathlib.Algebra.Order.Monoid.TypeTags use
-    Multiplicative-is_ordered_cancel_monoid, Multiplicative-is_ordered_monoid
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use
-    Multiplicative-linear_order, Multiplicative-partial_order, Multiplicative-preorder
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
+from mathlib.Algebra.Field.Rat use Rat-division_ring
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
+    mem-non_zero_divisors_of_ne-zero, non_zero_divisors-coe-ne-zero, ◌⁰
+use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
+use mathlib.Algebra.GroupWithZero.Units.Basic.Units
+from mathlib.Algebra.Module.LocalizedModule.Basic use IsLocalizedModule
+use mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule
+from mathlib.Algebra.Module.Torsion.Free use Int-is_torsion_free
 from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-lattice
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Algebra.Ring.CharZero use HasUniqueDiv-of_is_cancel_mul_zero_char_zero
 from mathlib.Algebra.Ring.Rat use Rat-comm_ring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Data.Order.Classes use Std-IsLinearOrder-to_is_linear_preorder
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
-from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-from mathlib.Data.Rat.Defs use Rat-add_group
-from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Int.Cast.Lemmas use eq-int_cast, map-int_cast, zsmul-eq-mul
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.Rat.Defs use Rat-add_group, Rat-nontrivial
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, domains, fields, ideals, integers, lattices, linear_maps, number_algebras,
+    ordered_rings, submonoids
+from mathlib.LinearAlgebra.Alternating.Basic use AlternatingMap-fun_like-coe
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FreeModule.Basic use
+    Module-Free-ChooseBasisIndex-coded, Module-Free-ChooseBasisIndex-decidable_eq
+from mathlib.LinearAlgebra.FreeModule.Finite.Basic use Module-Free-ChooseBasisIndex-fintype
+from mathlib.LinearAlgebra.FreeModule.Pid use Subtype-free
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.NumberTheory.NumberField.Basic use
     NumberField, NumberField-to_char_zero, RingOfIntegers-algebra, RingOfIntegers-char_zero,
-    RingOfIntegers-coded, RingOfIntegers-comm_ring, RingOfIntegers-has_finite_quotients,
-    RingOfIntegers-is_dedekind_domain, RingOfIntegers-is_fraction_ring, 𝓞◌
-from mathlib.NumberTheory.NumberField.Completion.FinitePlace use
-    FinitePlace, FinitePlace-coded, FinitePlace-fun_like-coe,
-    NumberField-HeightOneSpectrum-normed_field_valued_adic_completion,
-    NumberField-HeightOneSpectrum-rank_one_adic_completion
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
-use mathlib.Order.Disjoint.Codisjoint
-use mathlib.Order.Disjoint.IsCompl
+    RingOfIntegers-coded, RingOfIntegers-comm_ring, RingOfIntegers-fg, RingOfIntegers-free_int,
+    RingOfIntegers-is_dedekind_domain, RingOfIntegers-is_domain, RingOfIntegers-is_fraction_ring,
+    RingOfIntegers-is_localization_algebra_map, RingOfIntegers-is_noetherian_int,
+    RingOfIntegers-is_torsion_free_field, RingOfIntegers-nontrivial, 𝓞◌
+use mathlib.NumberTheory.NumberField.Basic.RingOfIntegers
 from mathlib.Prelude.Algebra use
-    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroupWithOne-to_add_monoid_with_one, Algebra,
-    CommGroupWithZero-to_division_comm_monoid, CommMonoid, CommMonoidWithZero-to_comm_monoid,
-    CommRing, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_comm_monoid,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionMonoid-to_involutive_inv, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_division_ring, Field-to_semifield, GroupWithZero-to_division_monoid,
-    Int-add_comm_monoid, Int-add_group, Int-add_left_mono, Int-has_add, Int-has_nat_cast,
-    Int-has_neg, Int-inhabited, Int-semiring, InvOneClass-to_inv, InvOneClass-to_one,
-    IsLeftCancelMul-mul_left_strict_mono_of_mul_left_mono, IsOrderedMonoid-to_mul_left_mono,
-    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsUnit,
-    LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
-    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
-    LinearOrderedCommMonoidWithZero-to_linear_order, Monoid-to_npow, MonoidHom-fun_like-coe,
-    MulOneClass-to_mul_one, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-has_add, Nat-has_le,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Real-archimedean, Ring-to_add_group_with_one,
-    Ring-to_semiring, RingHom-fun_like-coe, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Units-coded, Units-mul_one_class,
-    WithZero-linear_order, WithZero-linear_ordered_comm_group_with_zero,
-    WithZero-linear_ordered_comm_monoid_with_zero, WithZero-partial_order, WithZero-preorder,
-    algebra_map, inv-inv, mul-zero, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
-    one-lt-inv₀, ordered_ring_of_is_strict_ordered_ring, ∏∈, #◌, ∣◌∣, ◌ˣ
-from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    Norm, Norm-norm, NormedAddCommGroup-to_normed_add_group,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedDivisionRing-to_norm, NormedField-to_norm,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, Real-add_group,
-    Real-comm_monoid, Real-comm_monoid_with_zero, Real-comm_ring, Real-field, Real-has_add,
-    Real-has_int_cast, Real-has_inv, Real-has_le, Real-has_lt, Real-has_nat_cast, Real-has_one,
-    Real-has_rat_cast, Real-has_zero, Real-is_ordered_ring, Real-is_strict_ordered_ring,
-    Real-linear_order, Real-monoid, Real-partial_order, Real-preorder, Real-semiring,
-    Real-zero_le_one_class, norm, norm-eq-zero, norm-inv, ℝ, ‖◌‖
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddMonoid-Fg-to_module_finite_int,
+    AddZero-to_zero, Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing-to_comm_semiring,
+    CommRing-to_ring, CommSemiring-to_comm_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring,
+    Int-comm_ring, Int-monoid, IsUnit, LinearMap-CompatibleSMul-int_module, Module-End-algebra,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHom-fun_like-coe,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, Submodule-add_comm_group,
+    algebra_map, map-mul, map-nat_cast, one-smul, ℕ↑, ℤ↑, ∣◌∣, ◌ˣ
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, U-coded, Unit-encodes,
-    Unit-mere, VAdd-coded, Zero-coded, by_em, dec, fun_ext, in_all, in_eq, obtain, or_elim, or_inl,
-    or_inr, out_eq, out_false, out_not, refl, subst, subst⁻¹, suppose_not, sym, ×_encodes, ×_mere,
-    Π_coded, Π_encodes, Π_mere, Σ_coded, Ω, Ω_coded, ℕ, ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃,
-    ∃_encodes, ∥∥₁_map, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, ↥◌, ◌*◌,
-    ◌<ᵖ◌, ◌<◌, ◌^◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, ap, dec, fun_ext, fun_ext⁻, obtain, refl, subst, sym, ℤ, ∃, 𝟘, 𝟙, ↥◌, ◌*◌, ◌•◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Codisjoint,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, DistribLattice-to_lattice, Finset,
-    Finset-coded, Finset-partial_order, Finset-set_like, Finset-set_like-coe,
-    HeytingAlgebra-to_order_bot, Infinite, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    Le-le-refl, LinearOrder-to_decidable_lt, LinearOrder-to_partial_order, Nat-preorder,
-    Order-Frame-to_heyting_algebra, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le,
-    Preorder-to_lt, SemilatticeInf-to_partial_order, SemilatticeSup-to_partial_order, Set,
-    Set-Elem-sort, Set-boolean_algebra, Set-bounded_order, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-decidable_set_of, Set-distrib_lattice, Set-has_le,
-    Set-has_membership, Set-has_sdiff, Set-has_union, SetLike-has_membership, Subtype-coded,
-    distrib_lattice_of_linear_order, is_linear_order', is_partial_order, is_preorder,
-    lawful_order_lt', nonempty_of_inhabited, set_of, ◌⊆◌, ♯◌
-from mathlib.Prelude.Topology use
-    EMetricSpace-metrizable_space, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_continuous_mul, MetricSpace-to_emetric_space,
-    PseudoMetricSpace-to_uniform_space, Real-is_topological_ring, Real-metric_space,
-    Real-order_topology, Real-pseudo_metric_space, Tendsto, TopologicalSpace,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, at_top
-from mathlib.RingTheory.DedekindDomain.AdicValuation use
-    HeightOneSpectrum-AdicCompletion-coded, HeightOneSpectrum-AdicCompletion-field,
-    HeightOneSpectrum-AdicCompletion-valued
-use mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum
-from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
-from mathlib.RingTheory.DedekindDomain.FiniteAdeleRing use
-    FiniteAdeleRing-algebra, FiniteAdeleRing-coded, FiniteAdeleRing-comm_ring,
-    FiniteAdeleRing-dfun_like, FiniteAdeleRing-dfun_like-coe, 𝔸ᶠ⟨◌，◌⟩
-use mathlib.RingTheory.DedekindDomain.FiniteAdeleRing.FiniteAdeleRing
-from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum, HeightOneSpectrum-coded
-use mathlib.RingTheory.Ideal.Quotient.HasFiniteQuotients.Basic.Ring
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.Localization.Defs use IsLocalization'-encodes
-from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
-use mathlib.RingTheory.Norm.Defs.Algebra
-from mathlib.RingTheory.Valuation.Basic use
-    Valuation-coded, Valuation-fun_like, Valuation-fun_like-coe, Valuation-valuation_class,
-    ValuationClass-to_monoid_with_zero_hom_class
-use mathlib.RingTheory.Valuation.Basic.Valuation
-from mathlib.SolverAdapter.Linarith use by_numbers
-from mathlib.SolverAdapter.Order use over_field
+    Equiv-equiv_like-coe, SemilatticeInf-to_partial_order, Set-has_membership
+from mathlib.RingTheory.FractionalIdeal.Basic use
+    FractionalIdeal, FractionalIdeal-coded, FractionalIdeal-comm_semiring, FractionalIdeal-set_like,
+    FractionalIdeal-set_like-coe
+from mathlib.RingTheory.FractionalIdeal.Operations use FractionalIdeal-nontrivial
+from mathlib.RingTheory.Ideal.Operations use Ideal-is_torsion_free_subtype_mem_submodule
+use mathlib.RingTheory.Localization.Defs.IsLocalization
+from mathlib.RingTheory.Localization.FractionRing use Rat-is_fraction_ring
+from mathlib.RingTheory.Noetherian.Basic use Module-finite_subtype_mem_ideal
+from mathlib.RingTheory.PrincipalIdealDomain use EuclideanDomain-is_principal_ideal_ring
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use terms
-from mathlib.Topology.Algebra.InfiniteSum.Basic use tprod-eq-finprod
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasProdᵖ, HasProdᵘ, ∏'◌
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
-    SummationFilter-le_at_top_unconditional, SummationFilter-ne_bot_unconditional
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.Algebra.RestrictedProduct.Basic use RestrictedProduct
-use mathlib.Topology.Algebra.Ring.Basic.AbsoluteValue
-use mathlib.Topology.Algebra.Valued.NormedValued.Valued
-from mathlib.Topology.Algebra.Valued.ValuationTopology use Valued-v, v⟨◌⟩
-from std.Logic use ◌≢◌
+from mathlib.SolverAdapter.Ring use by_ring
+from std.Equiv use ◌≃◌
 use std.Logic.Iff
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
-mod FinitePlace where
-  pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace use
-      two-le-norm_of_one-lt-norm
-  pub from mathlib.NumberTheory.NumberField.ProductFormula.FinitePlace use prod-eq-inv-abs-norm
-  unfoldable pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace use
-      embedding, equiv_height_one_spectrum, mk
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-const, prod_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-inv_distrib
-  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use prod-le-prod₀
-  pub from mathlib.Data.Finset.Card.Finset use card-filter-eq_iff, card-subtype, card_mono
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Image.Finset use subtype
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Bilinear.Algebra use lmul, lmul-IsUnit_iff
+  unfoldable pub from mathlib.Algebra.Algebra.Basic.Algebra use algebra_map_submonoid
+mod Basis where
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use coe-reindex, reindex
+  pub from mathlib.LinearAlgebra.Determinant.Basis use det
+  pub from mathlib.RingTheory.Localization.Module.Basis use
+      of_is_localized_module, of_is_localized_module-span, of_is_localized_module_apply
+mod FractionalIdeal where
+  pub from mathlib.RingTheory.FractionalIdeal.Basic.FractionalIdeal use
+      coe_ideal, coe_to_submodule, den, equiv_num, mem-coe, mem-coe_ideal, num
+  pub from mathlib.RingTheory.FractionalIdeal.Norm.FractionalIdeal use
+      abs-det-Basis_change, abs_norm
+  pub from mathlib.RingTheory.FractionalIdeal.Operations.FractionalIdeal use num-eq-zero_iff, num-le
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_right
+  pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ideal use
+      abs_norm-eq-zero_iff, abs_norm-mem, abs_norm·
+mod Int where
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-ne-zero
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use restrict_scalars
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use surjective, symm
+mod LinearMap where
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
 
-mod Grind where
-  pub mod Order where
-    pub from mathlib.Core.Grind.Order.Grind.Order use
-        eq_of_le_of_le, le_of_not-lt, lt-eq-false_of_lt, lt_unsat
-
-mod HasProd where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasProd use
-      mul-Disjoint, mul-IsCompl, one, zero_of_exists_eq-zero
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasProd use fintype, tprod-eq
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-pub mod NumberField where
-  unfoldable pub from mathlib.NumberTheory.NumberField.InfinitePlace.Embeddings.NumberField use
-      place
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, Infinite
-  pub from mathlib.Data.Set.Basic.Set use mem-union, subset_def
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-sdiff
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+mod Module where
+  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-eq-card-ChooseBasisIndex
+  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module use finrank-eq-card-Basis
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use fintype
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use of_Surjective
 
-  pub mod Infinite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Infinite use exists_subset-card-eq, mono, sdiff
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Tendsto where
-  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use pow-at_top-at_top_of_one-lt
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use at_top-at_top_of_Monotone, at_top_mono
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-at_top-zero
-
-mod UniformSpace where
-  pub mod Completion where
-    unfoldable pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use
-        coe_ring_hom
-
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use is_unit
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
-  unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use copy
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
-
-mod Root where
-  pub mod FiniteAdeleRing where
-    pub from mathlib.RingTheory.DedekindDomain.FiniteAdeleRing.FiniteAdeleRing use
-        Finite-valued_one-lt, HasFiniteMulSupport-valued, Infinite-valued_ne-one_of_not-IsUnit,
-        unit_embedding
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use
+        ChooseBasisIndex, choose_basis, of_equiv
 
 pub mod NumberField where
-  pub mod FiniteAdeleRing where
-    HasProd-zero-subset-lt-one-valued {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃rR : CommRing R⦄
-        ⦃ddR : IsDedekindDomain R⦄ ⦃fqR : Ring.HasFiniteQuotients R⦄ ⦃infR : Infinite R⦄
-        ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ {x : 𝔸ᶠ⟨ R ， K ⟩}
-        (hx : ¬ IsUnit x) (hx₀ : (v : HeightOneSpectrum R) → ⟦ x ⟧ v ≢ 𝟘)
-        → HasProdᵘ
-            (λ (v : ↥ (set_of λ (v : HeightOneSpectrum R). v⟨ ℤ ᵐ⁰ ⟩ (⟦ x ⟧ v) <ᵖ 𝟙)).
-              ‖ ⟦ x ⟧ v.0 ‖)
-            𝟘
-    unfolding Cut.one Cut.zero HasProdᵖ Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-        SummationFilter.unconditional
-    HasProd-zero-subset-lt-one-valued {R} {K} {x} hx hx₀ =
-        Tendsto.congr (λ s. inv-inv _) (Tendsto.comp Tendsto.inv-at_top-zero tend)
+  unfoldable pub from mathlib.NumberTheory.NumberField.Basic.NumberField use integral_basis
+
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use Injective-subtype
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+
+mod Submonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use mul-mem
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.Submonoid use map
+
+pub mod NumberField where
+  instance pub free_int_subtype_mem_submodule_ring {ℓ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+      (I : FractionalIdeal ((𝓞 K) ⁰) K)
+      → Module.Free ℤ (↥ (FractionalIdeal.coe_to_submodule I))
+  free_int_subtype_mem_submodule_ring K I = Module.Free.of_equiv (LinearEquiv.symm (
+        LinearEquiv.restrict_scalars ℤ
+          (FractionalIdeal.equiv_num (non_zero_divisors-coe-ne-zero (FractionalIdeal.den I)))))
+
+  instance pub finite_int_subtype_mem_submodule_ring {ℓ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄
+      (I : FractionalIdeal ((𝓞 K) ⁰) K)
+      → Module.Finite ℤ (↥ (FractionalIdeal.coe_to_submodule I))
+  unfolding DFunLike.coe
+  finite_int_subtype_mem_submodule_ring K I =
+      let e = LinearEquiv.symm (
+        LinearEquiv.restrict_scalars ℤ
+          (FractionalIdeal.equiv_num (non_zero_divisors-coe-ne-zero (FractionalIdeal.den I)))) in
+      Module.Finite.of_Surjective e.to_linear_map (LinearEquiv.surjective e)
+
+  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ where
+    pub is_localized_module_fractional_ideal : (I : (FractionalIdeal ((𝓞 K) ⁰) K) ˣ)
+        → IsLocalizedModule (ℤ ⁰) (
+            LinearMap.restrict_scalars ℤ
+              (Submodule.subtype (FractionalIdeal.coe_to_submodule I.val)))
+    unfolding Set.Unwrapᵖ
+    is_localized_module_fractional_ideal I = IsLocalizedModule.intro mu su ex
       where
-        out :
-            {p : HeightOneSpectrum R → Ω} {v : HeightOneSpectrum R} → El (v ∈ᵖ set_of p) → El (p v)
-        out h = subst El Set.mem-of_pred-eq h
+        mu : (x : ↥ (ℤ ⁰)) → IsUnit (⟦ algebra_map ℤ (Module.End ℤ K) ⟧ x.0)
+        mu x = subst IsUnit (AlgHom.commutes (Algebra.lmul ℤ K) x.0) (
+            Algebra.lmul-IsUnit_iff.1 (IsUnit.iff_ne-zero.1 (
+              subst (λ z. z ≢ 𝟘) (sym (eq-int_cast (algebra_map ℤ K) x.0))
+                (Int.cast-ne-zero.1 (non_zero_divisors-coe-ne-zero x)))))
 
-        inn :
-            {p : HeightOneSpectrum R → Ω} {v : HeightOneSpectrum R} → El (p v) → El (v ∈ᵖ set_of p)
-        inn h = subst El (sym Set.mem-of_pred-eq) h
+        co : {w : ↥ (FractionalIdeal.coe_to_submodule I.val)}
+            → ⟦ LinearMap.restrict_scalars ℤ
+                  (Submodule.subtype (FractionalIdeal.coe_to_submodule I.val)) ⟧
+                w
+              ≡ w.0
+        co = unfold DFunLike.coe LinearMap.restrict_scalars Submodule.subtype in refl
 
-        sub :
-            (set_of λ (v : HeightOneSpectrum R).
-                ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v) ≢ᵖ 𝟙)
-              ∖ (set_of λ (v : HeightOneSpectrum R).
-                  𝟙 <ᵖ ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧
-                    (⟦ x ⟧ v))
-            ⊆ set_of λ (v : HeightOneSpectrum R).
-              ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v) <ᵖ 𝟙
-        sub = subst El (sym Set.subset_def) (
-            in_all λ v. in_all λ h.
-              inn
-                let p = (Set.mem-sdiff v).0 h in
-                  suppose_not λ n. out_not (out p.0) (
-                    in_eq (
-                      Grind.Order.eq_of_le_of_le (Grind.Order.le_of_not-lt λ c. p.1 (inn c))
-                        (Grind.Order.le_of_not-lt n))))
+        co2 : (w : ↥ (FractionalIdeal.coe_to_submodule I.val))
+            → ⟦ LinearMap.restrict_scalars ℤ
+                  (Submodule.subtype (FractionalIdeal.coe_to_submodule I.val)) ⟧
+                w
+              ≡ ⟦ Submodule.subtype (FractionalIdeal.coe_to_submodule I.val) ⟧ w
+        co2 w = unfold DFunLike.coe LinearMap.restrict_scalars in refl
 
-        hinf : Set.Infinite (
-            set_of λ (v : HeightOneSpectrum R).
-              ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v) <ᵖ 𝟙)
-        hinf = Set.Infinite.mono sub (
-            Set.Infinite.sdiff (Root.FiniteAdeleRing.Infinite-valued_ne-one_of_not-IsUnit hx₀ hx)
-              (Root.FiniteAdeleRing.Finite-valued_one-lt x))
+        sm : (c : ↥ (ℤ ⁰)) (y : K)
+            → c • y ≡ ℤ↑ ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄ c.0 * y
+        sm c y = zsmul-eq-mul y c.0
 
-        two : ◌<◌ {α = ℝ} 𝟙 (# 2)
-        two = by_numbers (over_field ℝ) (reify terms) tt
+        rg : (u v w : K) → u * v * w ≡ v * (w * u)
+        rg u v w = by_ring (reify terms) tt
 
-        zero_two : ◌≤◌ {α = ℝ} 𝟘 (# 2)
-        zero_two = by_numbers (over_field ℝ) (reify terms) tt
+        fin : (y : K) (a : 𝓞 K) (d : ℤ)
+            → y * ℤ↑ ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄ d
+              ≡ ⟦ algebra_map (𝓞 K) K ⟧ a
+            → ℤ↑ ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄
+                  (d * ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)))
+                * y
+              ≡ ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)) * ⟦ algebra_map (𝓞 K) K ⟧ a
+        fin y a d h =
+            ap (◌* y) (
+              Int.cast-mul d (ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)))
+              ∙ ap (ℤ↑ ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄ d *◌)
+                  (Int.cast-nat_cast (Ideal.abs_norm· (FractionalIdeal.num I.val))))
+            ∙ rg (ℤ↑ ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄ d)
+                (ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val))) y
+            ∙ ap (ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)) *◌) h
 
-        two_le :
-            (v : ↥ (
-              set_of λ (v : HeightOneSpectrum R).
-                ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v) <ᵖ 𝟙))
-            → # 2 ≤ ‖ (⟦ x ⟧ v.0) ⁻¹ ‖
-        two_le v = FinitePlace.two-le-norm_of_one-lt-norm K _ (
-            Valued.to_normed_field-one-lt-norm_iff.1 (
-              subst (λ a. 𝟙 < a)
+        mc : (a : 𝓞 K)
+            → ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)) * ⟦ algebra_map (𝓞 K) K ⟧ a
+              ∈ FractionalIdeal.coe_ideal {P = K} {S = (𝓞 K) ⁰} (FractionalIdeal.num I.val)
+        mc a = (FractionalIdeal.mem-coe_ideal ((𝓞 K) ⁰)).1 (
+            ∣ (ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)) * a,
+              (Ideal.mul-mem_right a (FractionalIdeal.num I.val)
+                (Ideal.abs_norm-mem (FractionalIdeal.num I.val)),
+              map-mul (algebra_map (𝓞 K) K) (ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val))) a
+                ∙ ap (◌* ⟦ algebra_map (𝓞 K) K ⟧ a) (
+                    map-nat_cast (algebra_map (𝓞 K) K)
+                      (Ideal.abs_norm· (FractionalIdeal.num I.val))))) ∣₁)
+
+        mle : (x : K)
+            → x ∈ FractionalIdeal.coe_ideal {P = K} {S = (𝓞 K) ⁰} (FractionalIdeal.num I.val)
+            → x ∈ I.val
+        mle x hx = unfold ◌≤ᵖ◌ in FractionalIdeal.num-le I.val ⬝ x ⬝ hx
+
+        mI : (a : 𝓞 K)
+            → ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)) * ⟦ algebra_map (𝓞 K) K ⟧ a
+              ∈ FractionalIdeal.coe_to_submodule I.val
+        mI a = FractionalIdeal.mem-coe.1 (
+            mle (ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)) * ⟦ algebra_map (𝓞 K) K ⟧ a)
+              (mc a))
+
+        memd : (d : ℤ) → d ∈ ℤ ⁰ → d * ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)) ∈ ℤ ⁰
+        memd d hd = Submonoid.mul-mem (ℤ ⁰) hd (
+            mem-non_zero_divisors_of_ne-zero (
+              Nat.cast-ne-zero.1 λ e.
+                Units.ne-zero I
+                  (FractionalIdeal.num-eq-zero_iff.0 (Ideal.abs_norm-eq-zero_iff.0 e))))
+
+        gd : (z : ↥ (Algebra.algebra_map_submonoid (𝓞 K) (ℤ ⁰)))
+            → ∃ λ (d : ℤ). d ∈ ℤ ⁰ × ⟦ algebra_map ℤ (𝓞 K) ⟧ d ≡ z.0
+        gd z =
+            dec unfold Algebra.algebra_map_submonoid Set.image SetLike.coe Submonoid.map ◌∈ᵖ◌ in z.1
+
+        su : (y : K)
+            → ∃ λ (x : ↥ (FractionalIdeal.coe_to_submodule I.val) × ↥ (ℤ ⁰)).
+              x.1 • y
+              ≡ ⟦ LinearMap.restrict_scalars ℤ
+                    (Submodule.subtype (FractionalIdeal.coe_to_submodule I.val)) ⟧
+                  x.0
+        su y = obtain (IsLocalization.surj (Algebra.algebra_map_submonoid (𝓞 K) (ℤ ⁰)) y) λ p h.
+            obtain (gd p.1) λ d de.
+              ∣ (((ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)) * ⟦ algebra_map (𝓞 K) K ⟧ p.0,
+                    mI p.0),
+                  (d * ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)), memd d de.0)),
+                sm (d * ℕ↑ (Ideal.abs_norm· (FractionalIdeal.num I.val)), memd d de.0) y
+                  ∙ fin y p.0 d (
+                      ap (y *◌) (
+                        sym (map-int_cast (algebra_map (𝓞 K) K) d)
+                        ∙ ap (λ z. ⟦ algebra_map (𝓞 K) K ⟧ z)
+                            (sym (eq-int_cast (algebra_map ℤ (𝓞 K)) d) ∙ de.1))
+                      ∙ h)
+                  ∙ sym co) ∣₁
+
+        ex : (x₁ x₂ : ↥ (FractionalIdeal.coe_to_submodule I.val))
+            → ⟦ LinearMap.restrict_scalars ℤ
+                  (Submodule.subtype (FractionalIdeal.coe_to_submodule I.val)) ⟧
+                x₁
+              ≡ ⟦ LinearMap.restrict_scalars ℤ
+                    (Submodule.subtype (FractionalIdeal.coe_to_submodule I.val)) ⟧
+                  x₂
+            → ∃ λ (c : ↥ (ℤ ⁰)). c • x₁ ≡ c • x₂
+        ex x₁ x₂ h = ∣ (𝟙,
+            one-smul (↥ (ℤ ⁰)) x₁
+              ∙ (Injective.eq_iff (Submodule.Injective-subtype
+                      (FractionalIdeal.coe_to_submodule I.val))).0
+                  (sym (co2 x₁) ∙ h ∙ co2 x₂)
+              ∙ sym (one-smul (↥ (ℤ ⁰)) x₂)) ∣₁
+
+    -- A `ℤ`-basis of a fractional ideal.
+    unfoldable pub fractional_ideal_basis : (I : FractionalIdeal ((𝓞 K) ⁰) K)
+        → Basis
+            (Module.Free.ChooseBasisIndex ℤ (↥ (FractionalIdeal.coe_to_submodule I)))
+            ℤ
+            (↥ (FractionalIdeal.coe_to_submodule I))
+    fractional_ideal_basis I = Module.Free.choose_basis ℤ (↥ (FractionalIdeal.coe_to_submodule I))
+
+    -- A `ℚ`-basis of `K` that spans `I` over `ℤ`, see
+    -- `NumberField.mem-span-basis_of_fractional_ideal` below.
+    unfoldable pub basis_of_fractional_ideal : (I : (FractionalIdeal ((𝓞 K) ⁰) K) ˣ)
+        → Basis (Module.Free.ChooseBasisIndex ℤ (↥ (FractionalIdeal.coe_to_submodule I.val))) ℚ K
+    basis_of_fractional_ideal I =
+        Basis.of_is_localized_module ℚ (ℤ ⁰)
+          (LinearMap.restrict_scalars ℤ
+            (Submodule.subtype (FractionalIdeal.coe_to_submodule I.val)))
+          ⦃lmSf = is_localized_module_fractional_ideal I⦄ (fractional_ideal_basis I.val)
+
+    pub basis_of_fractional_ideal_apply :
+        (I : (FractionalIdeal ((𝓞 K) ⁰) K) ˣ)
+        (i : Module.Free.ChooseBasisIndex ℤ (↥ (FractionalIdeal.coe_to_submodule I.val)))
+        → ⟦ basis_of_fractional_ideal I ⟧ᵇ i ≡ (⟦ fractional_ideal_basis I.val ⟧ᵇ i).0
+    unfolding DFunLike.coe LinearMap.restrict_scalars basis_of_fractional_ideal Submodule.subtype
+    basis_of_fractional_ideal_apply I i =
+        Basis.of_is_localized_module_apply ℚ (ℤ ⁰) _ ⦃lmSf = is_localized_module_fractional_ideal I⦄
+          (fractional_ideal_basis I.val) i
+
+    pub mem-span-basis_of_fractional_ideal : {I : (FractionalIdeal ((𝓞 K) ⁰) K) ˣ} {x : K}
+        → x ∈ Submodule.span ℤ (Set.range ⟦ basis_of_fractional_ideal I ⟧ᵇ) ↔ x ∈ ⟦ I.val ⟧
+    unfolding DFunLike.coe LinearMap.restrict_scalars basis_of_fractional_ideal SetLike.coe
+        Submodule.subtype ◌∈ᵖ◌
+    mem-span-basis_of_fractional_ideal {I} {x} =
+        rw
+          (Basis.of_is_localized_module-span ℚ (ℤ ⁰) ⦃mM = _⦄ ⦃modRM = _⦄ _
+            ⦃lmSf = is_localized_module_fractional_ideal I⦄ (fractional_ideal_basis I.val))
+          (Iff.trans (LinearMap.mem-range ⦃mM = _⦄ ⦃modRM = _⦄)
+            (λ h. obtain h λ y e. rw (← e) y.1, λ h. ∣ ((x, h), refl) ∣₁))
+
+    pub FractionalIdeal-rank : (I : (FractionalIdeal ((𝓞 K) ⁰) K) ˣ)
+        → finrank ℤ (↥ (FractionalIdeal.coe_to_submodule I.val)) ≡ finrank ℤ (𝓞 K)
+    FractionalIdeal-rank I =
+        Module.finrank-eq-card-ChooseBasisIndex ℤ _ ⦃mM = _⦄
+        ∙ sym (Module.finrank-eq-card-Basis ⦃ftι = _⦄ (basis_of_fractional_ideal I))
+        ∙ sym (RingOfIntegers.rank K)
+
+    -- The absolute value of the determinant of the base change from `NumberField.integral_basis` to
+    -- `basis_of_fractional_ideal I` is equal to the norm of `I`.
+    pub det-basis_of_fractional_ideal-eq-abs_norm :
+        (I : (FractionalIdeal ((𝓞 K) ⁰) K) ˣ)
+        (e : Module.Free.ChooseBasisIndex ℤ (𝓞 K)
+          ≃ Module.Free.ChooseBasisIndex ℤ (↥ (FractionalIdeal.coe_to_submodule I.val)))
+        → ∣ ⟦ Basis.det (integral_basis K) ⟧
+            ⟦ Basis.reindex (basis_of_fractional_ideal I) (Equiv.symm e) ⟧ᵇ ∣
+          ≡ ⟦ FractionalIdeal.abs_norm {R = 𝓞 K} {K = K} ⟧ I.val
+    unfolding integral_basis
+    det-basis_of_fractional_ideal-eq-abs_norm I e =
+        ap (λ v. ∣ ⟦ Basis.det (integral_basis K) ⟧ v ∣)
+          (fun_ext λ i.
+            fun_ext⁻ (Basis.coe-reindex (basis_of_fractional_ideal I) (Equiv.symm e)) i
+            ∙ basis_of_fractional_ideal_apply I _
+            ∙ ap (λ v. v.0)
                 (sym
-                  (map-inv₀ (Valued-v {R = HeightOneSpectrum.AdicCompletion K v.0} {Γ₀ = ℤ ᵐ⁰}) _))
-                ((one-lt-inv₀ ⦃pmrlG₀ = PosMulMono.to_pos_mul_reflect_lt⦄ (
-                    (Valuation.pos_iff
-                        (Valued-v {R = HeightOneSpectrum.AdicCompletion K v.0} {Γ₀ = ℤ ᵐ⁰})).1
-                      (hx₀ v.0))).1
-                  (out v.1))))
+                  (fun_ext⁻ (Basis.coe-reindex (fractional_ideal_basis I.val) (Equiv.symm e)) i)))
+        ∙ FractionalIdeal.abs-det-Basis_change (RingOfIntegers.basis K) I.val
+            (Basis.reindex (fractional_ideal_basis I.val) (Equiv.symm e))
 
-        hle :
-            (S : Finset (
-              ↥ (
-                set_of λ (v : HeightOneSpectrum R).
-                  ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v)
-                  <ᵖ 𝟙)))
-            → # 2 ^ ♯ S ≤ (∏∈ S λ v. ‖ ⟦ x ⟧ v.0 ‖) ⁻¹
-        hle S =
-            subst (λ a. ◌≤◌ {α = ℝ} a ((∏∈ S λ v. ‖ ⟦ x ⟧ v.0 ‖) ⁻¹)) (Finset.prod-const (# 2))
-              (subst (◌≤◌ {α = ℝ} (∏∈ S λ _. # 2))
-                (Finset.prod_congr refl (λ v _. norm-inv (⟦ x ⟧ v.0))
-                  ∙ Finset.prod-inv_distrib λ v. ‖ ⟦ x ⟧ v.0 ‖)
-                (Finset.prod-le-prod₀ (λ i _. zero_two) λ v _. two_le v))
+pub from NumberField use
+    free_int_subtype_mem_submodule_ring as NumberField-free_int_subtype_mem_submodule_ring,
+    finite_int_subtype_mem_submodule_ring as NumberField-finite_int_subtype_mem_submodule_ring
 
-        card : (N : ℕ)
-            → ∃
-                λ (S : Finset (
-                    ↥ (
-                      set_of λ (v : HeightOneSpectrum R).
-                        ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧
-                          (⟦ x ⟧ v)
-                        <ᵖ 𝟙))).
-                  N ≤ ♯ S
-        card N = obtain (Set.Infinite.exists_subset-card-eq hinf N) λ t ht.
-            ∣ (Finset.subtype _ ⦃dp = λ v. Classical.prop_decidable _⦄ t,
-              subst (λ m. N ≤ m)
-                (sym (
-                  Finset.card-subtype _ ⦃dp = λ v. Classical.prop_decidable _⦄ t
-                  ∙ (Finset.card-filter-eq_iff ⦃dp = λ v. Classical.prop_decidable _⦄).1
-                      (λ v hv. (subst El Set.subset_def ht.0) ⬝ v ⬝ (Finset.mem-coe.1 hv))
-                  ∙ ht.1))
-                (Std.le_refl N)) ∣₁
-
-        tend :
-            Tendsto
-              (λ (S : Finset (
-                  ↥ (
-                    set_of λ (v : HeightOneSpectrum R).
-                      ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v)
-                      <ᵖ 𝟙))).
-                (∏∈ S λ v. ‖ ⟦ x ⟧ v.0 ‖) ⁻¹)
-              at_top at_top
-        tend = Tendsto.at_top_mono hle (
-            Tendsto.comp (Tendsto.pow-at_top-at_top_of_one-lt two)
-              (Tendsto.at_top-at_top_of_Monotone Finset.card_mono card))
-
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃rR : CommRing R⦄
-        ⦃ddR : IsDedekindDomain R⦄ ⦃fqR : Ring.HasFiniteQuotients R⦄ ⦃infR : Infinite R⦄
-        ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃frRK : IsFractionRing R K⦄ where
-      pub HasFiniteMulSupport-norm :
-          (x : 𝔸ᶠ⟨ R ， K ⟩ ˣ) → HasFiniteMulSupport λ (v : HeightOneSpectrum R). ‖ ⟦ x.val ⟧ v ‖
-      HasFiniteMulSupport-norm x =
-          HasFiniteMulSupport.of_eq-one_iff (Root.FiniteAdeleRing.HasFiniteMulSupport-valued x)
-            λ _. Iff.symm Valued.to_normed_field-norm-eq-one_iff
-
-      HasProd-subset-valued-one-lt : (x : 𝔸ᶠ⟨ R ， K ⟩)
-          → HasProdᵘ
-              (λ (v : ↥ (set_of λ (v : HeightOneSpectrum R). 𝟙 <ᵖ v⟨ ℤ ᵐ⁰ ⟩ (⟦ x ⟧ v))).
-                ‖ ⟦ x ⟧ v.0 ‖)
-              (∏ᶠ λ (v : ↥ (set_of λ (v : HeightOneSpectrum R). 𝟙 <ᵖ v⟨ ℤ ᵐ⁰ ⟩ (⟦ x ⟧ v))).
-                ‖ ⟦ x ⟧ v.0 ‖)
-      HasProd-subset-valued-one-lt x =
-          go _ (Root.FiniteAdeleRing.Finite-valued_one-lt x) λ v. ‖ ⟦ x ⟧ v.0 ‖
-        where
-          go :
-              {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type 0} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄
-              ⦃tα : TopologicalSpace α⦄ (s : Set β) (h : Set.Finite s) (g : ↥ s → α)
-              → HasProdᵘ g (∏ᶠ g)
-          go {α} s h g =
-              let instance ft = Set.Finite.fintype h in
-              subst⁻¹ (λ (y : α). HasProdᵘ g y) (finprod-eq-prod_of_Fintype g) (HasProd.fintype g _)
-
-      pub HasProd-zero_of_not-IsUnit : {x : 𝔸ᶠ⟨ R ， K ⟩} (hx : ¬ IsUnit x)
-          → HasProdᵘ (λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖) 𝟘
-      unfolding ◌≤ᵖ◌
-      HasProd-zero_of_not-IsUnit {x} hx =
-          by_em (∃ λ (v : HeightOneSpectrum R). ⟦ x ⟧ v ≡ 𝟘)
-            (λ h. HasProd.zero_of_exists_eq-zero (∥∥₁_map h λ (v, e). (v, norm-eq-zero.1 e)))
-            λ n. z (
-              HasProd.mul-IsCompl
-                (IsCompl.mk
-                  (Set.Disjoint.left.1 λ a ha hb.
-                    or_elim ((Set.mem-union a _ _).0 ha) (λ h1. gl a h1 hb) λ h2. lt12 a h2 hb)
-                  cd)
-                (HasProd.mul-Disjoint (Set.Disjoint.left.1 ds) (HasProd-subset-valued-one-lt x)
-                  hone)
-                (HasProd-zero-subset-lt-one-valued hx λ v e. n (∣ (v, e) ∣₁)))
-        where
-          z : {c : ℝ}
-              → HasProdᵘ (λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖) (c * 𝟘)
-              → HasProdᵘ (λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖) 𝟘
-          z {c} h =
-              subst (λ (d : ℝ). HasProdᵘ (λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖) d) (mul-zero c)
-                h
-
-          mo : {p : HeightOneSpectrum R → Ω} {y : HeightOneSpectrum R} → y ∈ set_of p → El (p y)
-          mo h = subst El Set.mem-of_pred-eq h
-
-          hone :
-              HasProdᵘ
-                (λ (v : ↥ (
-                    set_of λ (v : HeightOneSpectrum R).
-                      ◌≡ᵖ◌
-                        (⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧
-                          (⟦ x ⟧ v))
-                        𝟙)).
-                  ‖ ⟦ x ⟧ v.0 ‖)
-                𝟙
-          hone =
-              let e : (λ (v : ↥ (
-                  set_of λ (v : HeightOneSpectrum R).
-                    ◌≡ᵖ◌
-                      (⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧
-                        (⟦ x ⟧ v))
-                      𝟙)).
-                ‖ ⟦ x ⟧ v.0 ‖)
-                  ≡ (λ _. 𝟙) =
-                fun_ext λ v. Valued.to_normed_field-norm-eq-one_iff.1 (out_eq (mo v.1)) in
-              subst (λ g. HasProdᵘ g 𝟙) (sym e) HasProd.one
-
-          ds : (a : HeightOneSpectrum R)
-              → a ∈ set_of (λ (v : HeightOneSpectrum R).
-                𝟙 <ᵖ ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v))
-              → ¬ (
-                  a ∈ set_of λ (v : HeightOneSpectrum R).
-                    ◌≡ᵖ◌
-                      (⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧
-                        (⟦ x ⟧ v))
-                      𝟙)
-          ds a ha hb =
-              let l : 𝟙 < ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K a} {Γ₀ = ℤ ᵐ⁰} ⟧
-                    (⟦ x ⟧ a) =
-                mo ha in
-              Grind.Order.lt_unsat _ (subst (λ c. 𝟙 < c) (out_eq (mo hb)) l)
-
-          lt12 : (a : HeightOneSpectrum R)
-              → a ∈ set_of (λ (v : HeightOneSpectrum R).
-                ◌≡ᵖ◌
-                  (⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v))
-                  𝟙)
-              → ¬ (
-                  a ∈ set_of λ (v : HeightOneSpectrum R).
-                    ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v)
-                    <ᵖ 𝟙)
-          lt12 a hb ha =
-              let l : ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K a} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ a)
-                  < 𝟙 =
-                mo ha in
-              Grind.Order.lt_unsat _ (subst (λ c. c < 𝟙) (out_eq (mo hb)) l)
-
-          gl : (a : HeightOneSpectrum R)
-              → a ∈ set_of (λ (v : HeightOneSpectrum R).
-                𝟙 <ᵖ ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v))
-              → ¬ (
-                  a ∈ set_of λ (v : HeightOneSpectrum R).
-                    ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v)
-                    <ᵖ 𝟙)
-          gl a ha hb =
-              let l : 𝟙 < ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K a} {Γ₀ = ℤ ᵐ⁰} ⟧
-                    (⟦ x ⟧ a) =
-                mo ha in
-              out_false (subst El (Grind.Order.lt-eq-false_of_lt l) (mo hb))
-
-          m : {p : HeightOneSpectrum R → Ω} {y : HeightOneSpectrum R} → El (p y) → y ∈ set_of p
-          m h = subst El (sym Set.mem-of_pred-eq) h
-
-          cd :
-              Codisjoint
-                (set_of (λ (v : HeightOneSpectrum R).
-                    𝟙 <ᵖ ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧
-                      (⟦ x ⟧ v))
-                  ∪ set_of λ (v : HeightOneSpectrum R).
-                    ◌≡ᵖ◌
-                      (⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧
-                        (⟦ x ⟧ v))
-                      𝟙)
-                (set_of λ (v : HeightOneSpectrum R).
-                  ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K v} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ v)
-                  <ᵖ 𝟙)
-          cd = Codisjoint.fold λ X h1 h2. dec (
-              Set.Subset.fold λ y _.
-                by_em
-                  (⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K y} {Γ₀ = ℤ ᵐ⁰} ⟧ (⟦ x ⟧ y)
-                    < 𝟙)
-                  (λ l. Set.Subset.unfold h2 y (m l))
-                  λ nl. Set.Subset.unfold h1 y (
-                    (Set.mem-union y _ _).1 (
-                      by_em
-                        (𝟙 < ⟦ Valued-v {R = HeightOneSpectrum.AdicCompletion K y} {Γ₀ = ℤ ᵐ⁰} ⟧
-                            (⟦ x ⟧ y))
-                        (λ g. or_inl (m g))
-                        λ ng. or_inr (m (in_eq (
-                            Grind.Order.eq_of_le_of_le (Grind.Order.le_of_not-lt ng)
-                              (Grind.Order.le_of_not-lt nl)))))))
-
-      pub tprod-norm-eq-finprod_of_IsUnit : {x : 𝔸ᶠ⟨ R ， K ⟩} (hx : IsUnit x)
-          → ∏' (λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖)
-            ≡ ∏ᶠ λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖
-      unfolding IsUnit.unit Units.copy
-      tprod-norm-eq-finprod_of_IsUnit hx =
-          tprod-eq-finprod (HasFiniteMulSupport-norm (IsUnit.unit hx))
-
-      pub tprod-norm-eq-finprod_of_unit : (x : 𝔸ᶠ⟨ R ， K ⟩ ˣ)
-          → ∏' (λ (v : HeightOneSpectrum R). ‖ ⟦ x.val ⟧ v ‖)
-            ≡ ∏ᶠ λ (v : HeightOneSpectrum R). ‖ ⟦ x.val ⟧ v ‖
-      tprod-norm-eq-finprod_of_unit x = tprod-norm-eq-finprod_of_IsUnit (Units.is_unit x)
-
-      pub tprod-eq-zero_of_not-IsUnit :
-          {x : 𝔸ᶠ⟨ R ， K ⟩} (hx : ¬ IsUnit x) → ∏' (λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖) ≡ 𝟘
-      tprod-eq-zero_of_not-IsUnit hx = HasProd.tprod-eq (HasProd-zero_of_not-IsUnit hx)
-
-      -- The norm on the finite adele ring is the product of all the local norms. If a finite adele
-      -- is a unit, then this is a finite product in disguise. Otherwise, it is zero (and not the
-      -- junk `∏'` value of `𝟙`).
-      instance abbrev pub has_norm : Norm 𝔸ᶠ⟨ R ， K ⟩
-      has_norm = record { norm = λ x. ∏' λ (v : HeightOneSpectrum R). Norm-norm (⟦ x ⟧ v) }
-
-      pub norm_def : (x : 𝔸ᶠ⟨ R ， K ⟩) → ‖ x ‖ ≡ ∏' λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖
-      unfolding norm
-      norm_def x = refl
-
-      pub norm-eq-finprod_of_unit :
-          (x : 𝔸ᶠ⟨ R ， K ⟩ ˣ) → ‖ x.val ‖ ≡ ∏ᶠ λ (v : HeightOneSpectrum R). ‖ ⟦ x.val ⟧ v ‖
-      unfolding norm
-      norm-eq-finprod_of_unit x = tprod-norm-eq-finprod_of_unit x
-
-      pub norm-eq-finprod_of_IsUnit :
-          {x : 𝔸ᶠ⟨ R ， K ⟩} (hx : IsUnit x) → ‖ x ‖ ≡ ∏ᶠ λ (v : HeightOneSpectrum R). ‖ ⟦ x ⟧ v ‖
-      unfolding IsUnit.unit Units.copy
-      norm-eq-finprod_of_IsUnit hx = norm-eq-finprod_of_unit (IsUnit.unit hx)
-
-      pub norm-eq-zero_of_not-IsUnit : {x : 𝔸ᶠ⟨ R ， K ⟩} (hx : ¬ IsUnit x) → ‖ x ‖ ≡ 𝟘
-      unfolding norm
-      norm-eq-zero_of_not-IsUnit hx = tprod-eq-zero_of_not-IsUnit hx
-
-    mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ where
-      pub unit_embedding-norm_apply : (x : K ˣ)
-          → ‖ (⟦ Root.FiniteAdeleRing.unit_embedding (𝓞 K) K ⟧ x).val ‖
-            ≡ ∏ᶠ λ (v : HeightOneSpectrum (𝓞 K)). ⟦ FinitePlace.mk v ⟧ x.val
-      unfolding AbsoluteValue.comp
-          mathlib.RingTheory.DedekindDomain.FiniteAdeleRing.FiniteAdeleRing.algebra_map
-          mathlib.RingTheory.DedekindDomain.FiniteAdeleRing.FiniteAdeleRing.unit_embedding
-          FinitePlace.embedding FinitePlace.mk HeightOneSpectrum.AdicCompletion.equiv
-          HeightOneSpectrum.AdicCompletion.equiv_completion IsAbsoluteValue.to_absolute_value
-          MonoidHom.mk' MulEquiv.symm MulEquiv.to_monoid_hom place RestrictedProduct RingEquiv.symm
-          RingEquiv.to_ring_hom RingHomClass.to_ring_hom UniformSpace.Completion.coe_ring_hom
-          Units.map
-      unit_embedding-norm_apply x = norm-eq-finprod_of_unit (
-          ⟦ mathlib.RingTheory.DedekindDomain.FiniteAdeleRing.FiniteAdeleRing.unit_embedding (𝓞 K)
-              K ⟧
-            x)
-
-      pub unit_embedding-norm_apply_eq-finprod-FinitePlace : (x : K ˣ)
-          → ‖ (⟦ Root.FiniteAdeleRing.unit_embedding (𝓞 K) K ⟧ x).val ‖
-            ≡ ∏ᶠ λ (v : FinitePlace K). ⟦ v ⟧ x.val
-      unfolding DFunLike.coe FinitePlace.equiv_height_one_spectrum
-      unit_embedding-norm_apply_eq-finprod-FinitePlace x = rw (unit_embedding-norm_apply x,
-          ← finprod-comp {M = ℝ} {g = λ v. ⟦ v ⟧ x.val}
-            (Equiv.inv_fun (FinitePlace.equiv_height_one_spectrum {K = K}))
-            (Equiv.bijective (Equiv.symm FinitePlace.equiv_height_one_spectrum)))
-
-      pub unit_embedding-norm-eq-inv-abs-norm : (x : K ˣ)
-          → ‖ (⟦ Root.FiniteAdeleRing.unit_embedding (𝓞 K) K ⟧ x).val ‖
-            ≡ ℚ↑ ((∣ ⟦ Algebra.norm ℚ {S = K} ⟧ x.val ∣) ⁻¹)
-      unit_embedding-norm-eq-inv-abs-norm x =
-          unit_embedding-norm_apply_eq-finprod-FinitePlace x
-          ∙ FinitePlace.prod-eq-inv-abs-norm (Units.ne-zero x)
-
-      pub coe-norm-eq-inv-abs-norm : {x : K} (hx : x ≢ 𝟘)
-          → ‖ ⟦ algebra_map K 𝔸ᶠ⟨ 𝓞 K ， K ⟩ ⟧ x ‖ ≡ ℚ↑ ((∣ ⟦ Algebra.norm ℚ {S = K} ⟧ x ∣) ⁻¹)
-      unfolding DFunLike.coe
-          mathlib.RingTheory.DedekindDomain.FiniteAdeleRing.FiniteAdeleRing.unit_embedding
-          MonoidHom.mk' Units.map Units.mk0
-      coe-norm-eq-inv-abs-norm {x} hx = unit_embedding-norm-eq-inv-abs-norm (Units.mk0 x hx)
-
-  from FiniteAdeleRing use has_norm as FiniteAdeleRing-has_norm
-
-pub from NumberField.FiniteAdeleRing use has_norm as NumberField-FiniteAdeleRing-has_norm
+-- ── rulesets
+pub ruleset unmarked = (NumberField.is_localized_module_fractional_ideal)

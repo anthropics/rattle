@@ -1,51 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Multipliable`.
+-- What the library has under `Multiplicative`.
 
-pub from mathlib.Analysis.SpecialFunctions.Log.Summable.Multipliable use
-    eventually_bounded_finset_prod, norm-one-add_of_Summable-norm, one-add_of_Summable,
-    one-sub_of_Summable
-pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Cotangent.Multipliable use sine_term
-pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Multipliable use
-    compl-add, congr, empty, extend-one, map, map-tprod, map_iff_of_LeftInverse, map_iff_of_equiv,
-    mul, mul-compl, of_Finite, of_HasFiniteMulSupport, of_Subsingleton_cod, of_exists_eq-zero, one,
-    pow, subtype_iff_mul_indicator, tprod-Finset-b_union-Disjoint, tprod-eq-mul-tprod-ite',
-    tprod-finset_prod, tprod-mul, tprod-mul-tprod-compl, tprod-pow, tprod-union-Disjoint, zero
-pub from mathlib.Topology.Algebra.InfiniteSum.Constructions.Multipliable use
-    prod, prod_factor, prod_symm, sigma, sigma', sigma_factor, sum, tprod-prod, tprod-prod',
-    tprod-prod-uncurry, tprod-sigma, tprod-sigma', tprod-sum, tprod_comm, tprod_comm'
-pub from mathlib.Topology.Algebra.InfiniteSum.ContinuousEval.Multipliable use apply
-pub from mathlib.Topology.Algebra.InfiniteSum.Defs use Multipliable
-pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Multipliable use
-    HasProd-iff, bot, fold, has_prod, mono_filter, of_ne-Finset-one, «unfold»
-pub from mathlib.Topology.Algebra.InfiniteSum.Field.Multipliable use norm, norm-tprod
-pub from mathlib.Topology.Algebra.InfiniteSum.Group.Multipliable use
-    Countable-mul_support, HasFiniteMulSupport-of_DiscreteTopology, Multipliable-compl_iff,
-    Multipliable-of_eq-one-or_self, Tendsto-cofinite-one, comp-Injective, congr_at_top,
-    congr_cofinite, congr_cofinite₀, const_iff, div, div₀, iff_CauchySeq-Finset,
-    iff_of_Multipliable-div, iff_tprod_vanishing, iff_vanishing, inv, inv_iff, inv_iffᵖ, inv₀,
-    mul_indicator, of_inv, prod-mul-tprod-Subtype-compl, prod-mul-tprod-compl, subtype,
-    subtype-and-compl, subtype-and-complᵖ, tprod-div, tprod-div₀, tprod-eq-mul-tprod-ite,
-    tprod-inv₀, tprod-subtype-mul-tprod-subtype-compl, tprod_vanishing, trans_div,
-    tsum_congr_cofinite₀, update, vanishing
-pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.Multipliable use
-    HasProd-iff_Tendsto_nat, Int-rec, Int_iff_Multipliable-Nat-and-neg,
-    Int_iff_Multipliable-Nat-and-neg-add-one, Nat-add_iff, Nat-mul-neg, Nat-mul-neg-add-one,
-    Nat-tprod_vanishing, PNat_iff_Multipliable-Nat, PNat_iff_Multipliable-succ, Tendsto-at_top-one,
-    Tendsto-prod-tprod_nat, comp-Nat-add, even_mul_odd, iff_Nat-tprod_vanishing, of_Nat_of_neg,
-    of_Nat_of_neg-add-one, of_add-one_of_neg-add-one, prod-mul-tprod-Nat-add,
-    prod-mul-tprod-Nat-mul', tprod-eq-zero-mul, tprod_of_Nat_of_neg
-pub from mathlib.Topology.Algebra.InfiniteSum.Order.Multipliable use
-    abs, abs-tprod, le-tprod, le-tprod', mabs_iff, one-lt-tprod, prod-le-tprod,
-    prod-le-tprod_of_nonneg, tprod-StrictMono, tprod-eq-one_iff, tprod-le-tprod,
-    tprod-le-tprod_of_inj, tprod-le_of_prod-le, tprod-le_of_prod-range-le, tprod-lt-tprod,
-    tprod-ne-one_iff, tprod-subtype-le, tprod_mono
-pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Multipliable use one-add_of_Summable-prod
+pub from mathlib.Algebra.Group.Action.Pretransitive.Multiplicative use mul_action_is_pretransitive
+pub from mathlib.Algebra.Group.Action.TypeTags.Multiplicative use mul_action, smul, smul_comm_class
+pub from mathlib.Algebra.Group.Even.Multiplicative use decidable_pred_is_square
+pub from mathlib.Algebra.Group.Subgroup.Lattice.Multiplicative use mem-to_subgroup
+unfoldable pub from mathlib.Algebra.Group.TypeTags.Basic use Multiplicative
+pub from mathlib.Algebra.Group.TypeTags.Basic.Multiplicative use
+    cancel_comm_monoid, comm_group, comm_monoid, comm_semigroup, decidable_eq, div, div_inv_monoid,
+    division_comm_monoid, division_monoid, exists, ext, ext_iff, forall, group, has_one,
+    has_unique_roots, inhabited, inv, involutive_inv, is_cancel_mul, is_left_cancel_mul,
+    is_mul_commutative, is_mul_torsion_free, is_right_cancel_mul, left_cancel_monoid,
+    left_cancel_semigroup, monoid, mul, mul_one_class, nontrivial, of_add, of_add_symm_eq, of_add·,
+    right_cancel_monoid, right_cancel_semigroup, semigroup, subsingleton, to_add, to_add_symm_eq,
+    to_add·, unique
+unfoldable pub from mathlib.Algebra.Group.TypeTags.Basic.Multiplicative use
+    coded, inverse, npow, over, rec, times, unwrap, wrap, zpow
+pub from mathlib.Algebra.Group.TypeTags.Finite.Multiplicative use finite, fintype, infinite
+pub from mathlib.Algebra.Group.TypeTags.Hom.Multiplicative use MonoidHom-ext, MonoidHom-ext_iff
+pub from mathlib.Algebra.Group.TypeTags.Pointwise.Multiplicative use
+    of_add-image-nsmul, of_add-image-set_add, to_add-image-nsmul, to_add-image-set_mul
+pub from mathlib.Algebra.Group.UniqueProds.Basic.Multiplicative use two_unique_prods, unique_prods
+pub from mathlib.Algebra.Order.Archimedean.Basic.Multiplicative use mul_archimedean
+pub from mathlib.Algebra.Order.GroupWithZero.Canonical.Multiplicative use
+    linear_ordered_comm_group_with_zero, linear_ordered_comm_monoid_with_zero
+pub from mathlib.Algebra.Order.Monoid.TypeTags.Multiplicative use
+    canonically_ordered_mul, is_ordered_cancel_monoid, is_ordered_monoid
+pub from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative use
+    bounded_order, exists_mul_of_le, has_le, has_lt, linear_order, of_add-StrictMono, of_add-bot,
+    of_add-eq-bot, of_add-eq-top, of_add-le, of_add-lt, of_add-top, of_add_mono, order_bot,
+    order_top, partial_order, preorder, to_add-StrictMono, to_add-bot, to_add-eq-bot, to_add-eq-top,
+    to_add-le, to_add-lt, to_add-top, to_add_mono
+pub from mathlib.Algebra.Order.SuccPred.TypeTags.Multiplicative use
+    is_pred_archimedean, is_succ_archimedean, pred_order, succ_order
+pub from mathlib.Analysis.Normed.Group.Constructions.Multiplicative use
+    normed_comm_group, normed_group, seminormed_add_comm_group, seminormed_group, to_nnnorm, to_norm
+pub from mathlib.GroupTheory.ArchimedeanDensely.Multiplicative use
+    densely_ordered, locally_finite_order
+pub from mathlib.GroupTheory.Finiteness.Multiplicative use is_mul_fg
+pub from mathlib.GroupTheory.GroupAction.Basic.Multiplicative use mul_action-orbit
+pub from mathlib.GroupTheory.SpecificGroups.KleinFour.Multiplicative use is_klein_four
+pub from mathlib.Instances.Decidable.Listed.Multiplicative use listed
+pub from mathlib.Topology.Algebra.Group.Basic.Multiplicative use is_topological_group
+pub from mathlib.Topology.Algebra.Group.ContinuousInv.Multiplicative use continuous_inv
+pub from mathlib.Topology.Algebra.Monoid.Multiplicative use
+    continuous_mul, separately_continuous_mul
+pub from mathlib.Topology.Bornology.Constructions.Multiplicative use bornology, bounded_space
+pub from mathlib.Topology.Connected.TotallyDisconnected.Multiplicative use
+    totally_disconnected_space
+pub from mathlib.Topology.Constructions.Multiplicative use
+    compact_space, discrete_topology, locally_compact_space, noncompact_space, topological_space,
+    weakly_locally_compact_space
+pub from mathlib.Topology.EMetricSpace.Defs.Multiplicative use
+    emetric_space, has_edist, pseudo_emetric_space
+pub from mathlib.Topology.MetricSpace.Algebra.Multiplicative use lipschitz_mul
+pub from mathlib.Topology.MetricSpace.Defs.Multiplicative use has_dist, metric_space
+pub from mathlib.Topology.MetricSpace.IsometricSMul.Multiplicative use
+    is_is_isometric_vadd'', is_isometric_smul, is_isometric_smul'
+pub from mathlib.Topology.MetricSpace.ProperSpace.Multiplicative use proper_space
+pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Multiplicative use pseudo_metric_space
+pub from mathlib.Topology.UniformSpace.Basic.Multiplicative use uniform_space
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Topology.Algebra.InfiniteSum.Basic.Multipliable.empty,
-    mathlib.Topology.Algebra.InfiniteSum.Basic.Multipliable.extend-one,
-    mathlib.Topology.Algebra.InfiniteSum.Basic.Multipliable.one)
+pub ruleset simps = (mathlib.Algebra.Group.Subgroup.Lattice.Multiplicative.mem-to_subgroup,
+    mathlib.Algebra.Group.TypeTags.Basic.Multiplicative.exists,
+    mathlib.Algebra.Group.TypeTags.Basic.Multiplicative.forall,
+    mathlib.Algebra.Group.TypeTags.Pointwise.Multiplicative.of_add-image-nsmul,
+    mathlib.Algebra.Group.TypeTags.Pointwise.Multiplicative.of_add-image-set_add,
+    mathlib.Algebra.Group.TypeTags.Pointwise.Multiplicative.to_add-image-nsmul,
+    mathlib.Algebra.Group.TypeTags.Pointwise.Multiplicative.to_add-image-set_mul,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add-bot,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add-eq-bot,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add-eq-top,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add-le,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add-lt,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add-top,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add-bot,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add-eq-bot,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add-eq-top,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add-le,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add-lt,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add-top,
+    mathlib.GroupTheory.GroupAction.Basic.Multiplicative.mul_action-orbit)
 
-pub ruleset gcongr = (mathlib.Topology.Algebra.InfiniteSum.Order.Multipliable.tprod-le-tprod)
+pub ruleset gcongr =
+    (mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add-StrictMono,
+      mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add_mono,
+      mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add-StrictMono,
+      mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add_mono)
+
+pub ruleset grw_rules = (mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.of_add_mono,
+    mathlib.Algebra.Order.Monoid.Unbundled.TypeTags.Multiplicative.to_add_mono)

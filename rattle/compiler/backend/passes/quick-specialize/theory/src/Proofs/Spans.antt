@@ -1,167 +1,178 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Runs of indices, and the items that a table has at them.
+-- A specialized program refines its source.
+--
+-- This follows the MIR optimizer's `Proofs/Optimized.antt`.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from RattleSpecializer.Code use indices, slice
+from RattleBehavior.Budget use RuntimeConfig
+from RattleDenotation.Operations use Invocation, call, for_frame, for_tables
+from RattleDenotation.Program use Program, tree_for
+from RattleDenotation.Tables use builds_tables
+from RattleInstances.Declaring use declaring, plain, plain_source
+from RattleLanguage.Syntax use FunctionId
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Callee, Value
+from RattleMirOptimizer.BlockIds use CallsIgnoreIds, HasNoIds
+from RattleMirOptimizer.Inlined use Functions, origin, plain_callee, with_functions
+from RattleMirOptimizer.Proofs.Copying use setting_of
+from RattleMirOptimizer.Proofs.Declaring use MayStandIn
+from RattleMirOptimizer.Proofs.Hiding.Calls use any_tables, target_is
+from RattleMirOptimizer.Proofs.Hiding.Relation use CallHides, EntersHiding, ProgramHides
+from RattleMirOptimizer.Proofs.Needs use NeedsNoMore
+from RattleMirOptimizer.Proofs.Optimized use may_call
+from RattleMirOptimizer.Proofs.Optimized.Derived use Improves, faults_on_arguments, unchanged_call
+from RattleMirOptimizer.Proofs.Optimized.Latitude use leeway_for
+from RattleMirOptimizer.Proofs.Programs.Hidden use
+    hidden_is_explained, hidden_is_needed, hidden_is_safe
+from RattleMirOptimizer.Proofs.Programs.Theorem use source_of
+from RattleMirOptimizer.Proofs.Programs.Untouched use hiding_stands_in
+from RattleMirOptimizer.Proofs.Refinement use doomed_later, doomed_now
+from RattleMirOptimizer.Proofs.Refinement.Relation use
+    IsDoomed, Leeway, ProgramSetting, Setting, callee_of
+from RattleSpecializer.Proofs.Widening use improves_wider
+from RattleSpecializer.Specialized use AreSpecialized, DeclaresAmong, SpecializingComposes
 from RattleTables.Table use IsIn
-from native.List use get_elem?, get_or, get_or-append_right, length
-from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from RattleTrees.Tree use root
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ∥∥₁_map
+from std.Option use Option, none, none-ne-some, some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub length-indices : (start count : ℕ) → length (indices start count) ≡ count
-length-indices _ zero = refl
-length-indices start (suc count) = ap suc (length-indices (suc start) count)
+mod _ {source : Program} {functions : Functions} (it : AreSpecialized source functions) where
+  abbrev target : Program
+  target = with_functions source functions
 
-pub in_indices : (start count index : ℕ)
-    → start ≤ index
-    → index < start + count
-    → IsIn index (indices start count)
-in_indices _ zero _ low high = absurd (omega only (low, high))
-in_indices start (suc count) index low high =
-    let which : (index ≡ start) ⊎ (suc start ≤ index) = omega only low in
-    elim which [
-      | inl same ↦ inl same
-      | inr later ↦ inr (in_indices (suc start) count index later (omega only high))
-    ]
+  abbrev leeway : Leeway
+  leeway = leeway_for source functions it.instances it.changed []
 
-pub of_indices : (start count index : ℕ)
-    → IsIn index (indices start count)
-    → (start ≤ index) × (index < start + count)
-of_indices _ zero _ never = absurd never
-of_indices _ (suc _) _ (inl same) = omega only same
-of_indices start (suc count) index (inr later) =
-    omega only (of_indices (suc start) count index later)
+  abbrev whole : ProgramSetting
+  whole = record { source = source; leeway = leeway; begins = none }
 
-pub indices-add : (start count more : ℕ)
-    → indices start (count + more) ≡ indices start count ++ indices (start + count) more
-indices-add start zero more =
-    let none : 0 + more ≡ more = omega only in
-    let here : start + 0 ≡ start = omega only in rw (none, here) refl
-indices-add start (suc count) more =
-    let all : suc count + more ≡ suc (count + more) = omega only in
-    let later : start + suc count ≡ suc start + count = omega only in
-    rw (all, later) (ap (λ rest. start ∷ rest) (indices-add (suc start) count more))
+  abbrev setting : Setting
+  setting = setting_of source leeway
 
-pub indices_next :
-    (start count : ℕ) → indices start (count + 1) ≡ indices start count ++ [ start + count ]
-indices_next start count = indices-add start count 1
+  improves : (id : FunctionId) (listed : IsIn id it.changed)
+      → Improves source leeway (origin (it.instances id) id) (it.versions id listed).0
+  improves id listed = improves_wider (λ _ _ h. h) (it.versions id listed).2
 
-mod _ {A : Type 0} (f : ℕ → A) where
-  pub long_mapped : (start count : ℕ) → length (map f (indices start count)) ≡ count
-  long_mapped _ zero = refl
-  long_mapped start (suc count) = ap suc (long_mapped (suc start) count)
+  -- A changed function refines its origin.
+  changed_call : (id : FunctionId)
+      → IsIn id it.changed
+      → (values : List Value) (result : Concrete)
+      → CallHides setting target
+          (call (plain_callee id) values result)
+          (call (origin (it.instances id) id) values result)
+  changed_call id listed values result =
+      let (new, is_new, _) = it.versions id listed in
+      let callee = origin (it.instances id) id in
+      let better = improves id listed in
+      let own = call (plain_callee id) values result in
+      let old = call callee values result in
+      inr (inr (id, listed, refl, refl),
+        coe 1 0
+          (i.
+            EntersHiding setting own old (tree_for source (is_new i) own)
+              (tree_for source (better.is_old i) old))
+          (any_tables own old (builds_tables new) (builds_tables better.old) (λ _ knows. knows)
+            (better.refines values result)))
 
-  pub at_index : (start count index : ℕ)
-      → index < count
-      → get_elem? (map f (indices start count)) index ≡ some (f (start + index))
-  at_index _ zero _ never = absurd (omega only never)
-  at_index start (suc _) zero _ = let same : start + 0 ≡ start = omega only in rw same refl
-  at_index start (suc count) (suc index) inside =
-      let same : start + suc index ≡ suc start + index = omega only in
-      rw same (at_index (suc start) count index (omega only inside))
+  -- The source can't call an instance, or give generic arguments to a function that takes none.
+  same_call : (id : FunctionId)
+      → IsIn id it.changed
+      → (instance : Option Callee) → it.instances id ≡ instance
+      → (arguments : List Concrete) (values : List Value) (result : Concrete)
+      → let invocation = call (record { id = id; generic_args = arguments }) values result in
+        CallHides setting target invocation invocation
+  same_call id _ (some callee) p arguments values result = inl (
+      subst
+        (λ f. IsDoomed (root (
+            tree_for source f (call (record { id = id; generic_args = arguments }) values result))))
+        (sym (it.are_instances.are_new id callee p))
+        (doomed_later true for_frame (
+          doomed_now {code = source.foreign id values result}
+            λ i. it.are_instances.are_unused id callee p i values result)).out)
+  same_call id listed none p [] values result =
+      subst
+        (λ instance.
+          CallHides setting target (call (plain_callee id) values result)
+            (call (origin instance id) values result))
+        p (changed_call id listed values result)
+  same_call id listed none p (first ∷ rest) values result =
+      let better =
+        subst (λ instance. Improves source leeway (origin instance id) (it.versions id listed).0) p
+          (improves id listed) in
+      inl (
+        subst
+          (λ f. IsDoomed (root (
+              tree_for source f
+                (call (record { id = id; generic_args = first ∷ rest }) values result))))
+          (sym better.is_old)
+          (doomed_later true for_frame (
+            doomed_later (builds_tables better.old) for_tables
+              (doomed_now (faults_on_arguments better.old_starts first rest values result)))).out)
 
-  pub or_at_index : (other : A) (start count index : ℕ)
-      → index < count
-      → get_or (map f (indices start count)) index other ≡ f (start + index)
-  or_at_index _ _ zero _ never = absurd (omega only never)
-  or_at_index _ start (suc _) zero _ = ap f (omega only)
-  or_at_index other start (suc count) (suc index) inside =
-      or_at_index other (suc start) count index (omega only inside) ∙ ap f (omega only)
-
-  pub mapped_next : (start count : ℕ)
-      → map f (indices start (count + 1)) ≡ map f (indices start count) ++ [ f (start + count) ]
-  mapped_next start count =
-      ap (map f) (indices_next start count) ∙ map-append f (indices start count) [ start + count ]
-
-  pub in_mapped : (start count index : ℕ)
-      → start ≤ index
-      → index < start + count
-      → IsIn (f index) (map f (indices start count))
-  in_mapped _ zero _ low high = absurd (omega only (low, high))
-  in_mapped start (suc count) index low high =
-      let which : (index ≡ start) ⊎ (suc start ≤ index) = omega only low in
-      elim which [
-        | inl same ↦ inl (ap f same)
-        | inr later ↦ inr (in_mapped (suc start) count index later (omega only high))
+  specialized_refines : ProgramHides setting target
+  specialized_refines = record {
+    same_calls = elim [
+      | call callee values result ↦ elim (it.others callee.id) [
+        | inl listed ↦ same_call callee.id listed _ refl callee.generic_args values result
+        | inr (_, same) ↦ inr (inl (refl, inl same),
+            inl λ known knows.
+              (target_is (λ i. tree_for source (same i) (call callee values result))
+                  (unchanged_call source it.instances leeway (λ _ _ h. h) it.are_instances.is_tame
+                    callee values result)).from
+                known knows.0)
       ]
+    ];
+    replaced_calls = λ _ _ (id, callee, values, result, p, new, old). elim (it.others id) [
+      | inl listed ↦ coe 1 0 (i. CallHides setting target (new i) (old i)) (
+          subst
+            (λ instance.
+              CallHides setting target (call (plain_callee id) values result)
+                (call (origin instance id) values result))
+            p (changed_call id listed values result))
+      | inr never ↦ absurd (none-ne-some callee (sym never.0 ∙ p))
+    ];
+  }
 
-  pub of_mapped : (start count : ℕ) (a : A)
-      → IsIn a (map f (indices start count))
-      → (index : ℕ) × (start ≤ index) × (index < start + count) × (a ≡ f index)
-  of_mapped _ zero _ never = absurd never
-  of_mapped start (suc _) _ (inl same) = (start, omega only, omega only, same)
-  of_mapped start (suc count) a (inr later) =
-      let (index, low, high, same) = of_mapped (suc start) count a later in
-      (index, omega only low, omega only high, same)
+pub specializing_composes : SpecializingComposes
+specializing_composes config _ functions main it no_ids ignore_ids safe =
+    (hidden_is_safe (whole it) functions config it.are_instances.is_tame ignore_ids
+        (specialized_refines it) main no_ids safe,
+      λ _ _ allowed. ∥∥₁_map allowed (
+        hidden_is_explained (whole it) functions config it.are_instances.is_tame ignore_ids
+          (specialized_refines it) main no_ids safe))
 
-  -- The two runs may start at different places.
-  pub mapped_alike : (g : ℕ → A) (start other count : ℕ)
-      → ((index : ℕ) → index < count → f (start + index) ≡ g (other + index))
-      → map f (indices start count) ≡ map g (indices other count)
-  mapped_alike _ _ _ zero _ = refl
-  mapped_alike g start other (suc count) each =
-      let first : f start ≡ g other = ap f (omega only) ∙ each 0 (omega only) ∙ ap g (omega only) in
-      let rest = mapped_alike g (suc start) (suc other) count λ index inside.
-        ap f (omega only) ∙ each (suc index) (omega only inside) ∙ ap g (omega only) in
-      λ i. first i ∷ rest i
+pub specializing_needs_no_more :
+    (config : RuntimeConfig) (source : Program) (functions : Functions) (main : Invocation)
+    → AreSpecialized source functions
+    → HasNoIds main
+    → CallsIgnoreIds source.system_calls
+    → NeedsNoMore
+        (source_of (with_functions source functions) main config)
+        (source_of source main config)
+specializing_needs_no_more config _ functions main it no_ids ignore_ids =
+    hidden_is_needed (whole it) functions config it.are_instances.is_tame ignore_ids
+      (specialized_refines it) main no_ids
 
-  pub mapped_same : (g : ℕ → A) (start count : ℕ)
-      → ((index : ℕ) → start ≤ index → index < start + count → f index ≡ g index)
-      → map f (indices start count) ≡ map g (indices start count)
-  mapped_same g start count each =
-      mapped_alike g start start count
-        λ index inside. each (start + index) (omega only) (omega only inside)
-
-  pub mapped_is : (other : A) (items : List A) (start : ℕ)
-      → ((index : ℕ) → index < length items → f (start + index) ≡ get_or items index other)
-      → map f (indices start (length items)) ≡ items
-  mapped_is _ [] _ _ = refl
-  mapped_is other (first ∷ rest) start each =
-      let head : f start ≡ first = ap f (omega only) ∙ each 0 omega in
-      let tail =
-        mapped_is other rest (suc start)
-          λ index inside. ap f (omega only) ∙ each (suc index) (omega only inside) in
-      λ i. head i ∷ tail i
-
--- ## Slices
-
-mod _ (items : List ℕ) (start count : ℕ) where
-  pub length-slice : length (slice items start count) ≡ count
-  length-slice = long_mapped _ start count
-
-  pub slice_at : (index : ℕ)
-      → index < count
-      → get_elem? (slice items start count) index ≡ some (get_or items (start + index) 0)
-  slice_at = at_index _ start count
-
-  pub slice_next :
-      slice items start (count + 1) ≡ slice items start count ++ [ get_or items (start + count) 0 ]
-  slice_next = mapped_next _ start count
-
-  pub in_slice : (index : ℕ)
-      → start ≤ index
-      → index < start + count
-      → IsIn (get_or items index 0) (slice items start count)
-  in_slice = in_mapped _ start count
-
-  pub of_slice : (value : ℕ)
-      → IsIn value (slice items start count)
-      → (index : ℕ) × (start ≤ index) × (index < start + count) × (value ≡ get_or items index 0)
-  of_slice = of_mapped _ start count
-
-  pub same_slice : (others : List ℕ)
-      → ((index : ℕ)
-          → start ≤ index
-          → index < start + count
-          → get_or items index 0 ≡ get_or others index 0)
-      → slice items start count ≡ slice others start count
-  same_slice _ = mapped_same _ _ start count
-
-pub slice_added : (items more : List ℕ) → slice (items ++ more) (length items) (length more) ≡ more
-slice_added items more = mapped_is _ 0 more (length items) λ index _.
-    let back : length items + index - length items ≡ index = omega only in
-    get_or-append_right items more 0 _ (omega only) ∙ ap (λ at. get_or more at 0) back
+-- The same, where tables and pointers may lead to the instances.
+pub declaring_stands_in :
+    (config : RuntimeConfig) (source : Program) (functions : Functions)
+    (declared : Callee → List FunctionId) (main : Invocation) (it : AreSpecialized source functions)
+    → DeclaresAmong it.instances declared
+    → HasNoIds main
+    → CallsIgnoreIds source.system_calls
+    → MayStandIn
+        (declaring (source_of (with_functions source functions) main config) declared)
+        (plain_source (source_of source main config))
+declaring_stands_in config source functions declared main it among no_ids ignore_ids =
+    hiding_stands_in (record { source = plain source; leeway = leeway it; begins = none })
+      (record { functions = functions; instance = declared }) config main it.are_instances.is_tame
+      ignore_ids no_ids (specialized_refines it)
+      λ new old id how is_declared.
+        let stands = among (callee_of new) id is_declared in
+        inl (
+          may_call it.instances new old id how stands
+            (it.are_instances.of_the_source id (callee_of new) stands))

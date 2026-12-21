@@ -1,809 +1,955 @@
--- Copyright (c) 2024 Yongle Hu. All rights reserved.
+-- Copyright (c) 2026 Xavier Roblot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yongle Hu, Jiedong Jiang
+-- Authors: Xavier Roblot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ramification theory in Galois extensions of Dedekind domains
+-- # Decomposition and inertia rings
 --
--- In this file, we discuss the ramification theory in Galois extensions of Dedekind domains, which
--- is also called Hilbert's Ramification Theory.
+-- We develop Hilbert's theory of the splitting of a prime ideal in a Galois extension, working
+-- throughout at the level of rings.
 --
--- Assume B / A is a finite extension of Dedekind domains, `K` is the fraction ring of `A`,
---   `L` is the fraction ring of `K`, L / K is a Galois extension.
+-- Let `A ⊆ B` be commutative rings with `B` Galois over `A` with group `G`, let `p` be a prime of
+-- `A` and `P` a prime of `B` lying over `p`. The *decomposition ring* `R` and the *inertia ring*
+-- `R'` of `P` are the intermediate rings fixed by the decomposition and inertia subgroups of `P`;
+-- since the inertia group is contained in the decomposition group, they fit into a tower A ⊆ R ⊆ R'
+-- ⊆ B.
 --
--- ## Main definitions
+-- ## Ring predicates
 --
--- * `Ideal.ramification_idx_in`: It can be seen from the theorem
---   `Ideal.ramification_idx-eq_of_IsGaloisGroup` that all `Ideal.ramification_idx` over a fixed
---   maximal ideal `p` of `A` are the same, which we define as `Ideal.ramification_idx_in`.
+-- For an intermediate ring `R` of `B`, we introduce two characteristic predicates:
 --
--- * `Ideal.inertia_deg_in`: It can be seen from
---   the theorem `Ideal.inertia_deg-eq_of_IsGaloisGroup` that all `Ideal.inertia_deg` over a fixed
---   maximal ideal `p` of `A` are the same, which we define as `Ideal.inertia_deg_in`.
+-- * `Ideal.IsDecompositionRing G P R`: `B` is Galois over `R` with Galois group the *decomposition
+--   group* of `P`, that is the stabilizer of `P` in `G`;
+-- * `Ideal.IsInertiaRing G P R`: `B` is Galois over `R` with Galois group the *inertia group* of
+--   `P`, that is the subgroup of `G` acting trivially modulo `P`.
 --
--- ## Main results
+-- ## Relation to the classical field setting
 --
--- * `Ideal.ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in`: Let `p` be a prime of
---   `A`, `r` be the number of prime ideals lying over `p`, `e` be the ramification index of `p` in
---   `B`, and `f` be the inertia degree of `p` in `B`. Then r * (e * f) = [L : K].
---
--- * `Ideal.card-inertia-eq-ramification_idx_in`:
---   The cardinality of the inertia group is equal to the ramification index.
---
--- ## References
---
--- * [J Neukirch, *Algebraic Number Theory*][Neukirch1992]
+-- In the classical setting L/K is a Galois extension of fields with G = Gal(L/K), and `A`, `B` are
+-- subrings of `K`, `L` with `K` the fraction field of `A`, `L` that of `B`, and `B` the integral
+-- closure of `A` in `L`. The decomposition (resp. inertia) *field* is the subfield of `L` fixed by
+-- the decomposition (resp. inertia) group of `P`, and the associated ring is the integral closure
+-- of `A` in this field. Decomposition and inertia rings arising this way are provided by
+-- `Ideal.IsDecompositionRing.of_IsFractionRing` and `Ideal.IsInertiaRing.of_IsFractionRing`.
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Operations use
-    Submodule-add_comm_monoid_with_one, Submodule-idem_semiring
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra-algebra, Subalgebra-set_like-sort, Subalgebra-to_algebra, Subalgebra-to_comm_ring
-use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-from mathlib.Algebra.Algebra.Subalgebra.Tower use IsScalarTower-subalgebra'
-use mathlib.Algebra.Group.Action.Basic.MulDistribMulAction
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
-from mathlib.Algebra.Group.Subgroup.Actions use
-    Subgroup-mul_action_subtype_mem, Subgroup-mul_distrib_mul_action_subtype_mem
-use mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup
-use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
-use mathlib.Algebra.Module.Submodule.Defs.Submodule
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+from mathlib.Algebra.Algebra.Operations use Submodule-add_comm_monoid_with_one
+use mathlib.Algebra.Field.Defs.DivisionSemiring
+use mathlib.Algebra.Field.Defs.Field
+use mathlib.Algebra.Field.Defs.Semifield
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Subgroup.Actions use Subgroup-smul_comm_class_left
+use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
+from mathlib.Algebra.Group.Subgroup.Finite use Subgroup-finite_subtype_mem
+from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-smul_distrib_class
+use mathlib.Algebra.Group.Submonoid.MulAction.Submonoid
+use mathlib.Algebra.GroupWithZero.Defs.GroupWithZero
 from mathlib.Algebra.Ring.Action.Basic use
     MulSemiringAction, MulSemiringAction-to_distrib_mul_action,
     MulSemiringAction-to_mul_distrib_mul_action
 use mathlib.Algebra.Ring.Action.Basic.MulSemiringAction
+from mathlib.Algebra.Ring.Action.Subobjects use Subgroup-mul_semiring_action
 use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere, atoms, atomₛ, by_denial
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Exists
-from mathlib.FieldTheory.Galois.Basic use IsGalois, IsGalois-to_is_separable
-use mathlib.FieldTheory.Galois.Basic.IsGalois
-from mathlib.FieldTheory.Galois.IsGaloisGroup use IsGaloisGroup-of_is_galois
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Injective
+from mathlib.FieldTheory.Galois.Basic use IsGalois
+use mathlib.FieldTheory.Galois.Basic.FixedPoints
+from mathlib.FieldTheory.Galois.IsGaloisGroup use IsGaloisGroup-of_is_galois, IsGaloisGroup-subgroup
 from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use AlgHom-finite
-from mathlib.FieldTheory.Separable use Algebra-IsSeparable-is_algebraic
-from mathlib.GroupTheory.Coset.Defs use QuotientGroup-has_quotient_subgroup
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
-use mathlib.GroupTheory.OreLocalization.Basic.OreLocalization
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+from mathlib.FieldTheory.IntermediateField.Basic use
+    IntermediateField-algebra_subtype_mem, IntermediateField-set_like-sort,
+    IntermediateField-to_field
+use mathlib.FieldTheory.Tower.FiniteDimensional
+use mathlib.GroupTheory.GroupAction.Defs.MulAction
+from mathlib.Instances.Parts.Ring use basics, localizations, naturals, sets
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
 from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.Pid use Module-free_of_finite_type_torsion_free'
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
 use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.NumberTheory.RamificationInertia as Up
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_zero, AddZeroClass-to_add_zero, AlgEquiv-alg_equiv_class,
-    AlgEquiv-apply_mul_semiring_action, AlgEquiv-aut, AlgEquiv-coded, AlgEquiv-equiv_like,
-    AlgEquiv-fun_like, AlgEquiv-ring_equiv_class, AlgEquiv-ring_hom_class, Algebra, Algebra-id,
-    Algebra-to_module, Algebra-to_smul, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class,
-    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Finite-alg_equiv, Group, Group-to_div_inv_monoid,
-    Group-to_division_monoid, HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided, Int-has_mul,
-    Int-has_nat_cast, Int-has_neg, InvOneClass-to_one, IsCancelMulZero-to_is_left_cancel_mul_zero,
-    IsCancelMulZero-to_is_right_cancel_mul_zero, IsDomain, IsScalarTower, IsScalarTower-left,
-    IsScalarTower-right, Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidHom-fun_like-coe,
-    MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulAction, MulAction-to_semigroup_action, MulEquiv-coded,
-    MulEquiv-equiv_like, MulEquiv-equiv_like-coe, MulEquiv-mul_equiv_class, MulEquiv-to_equiv,
-    MulEquivClass-monoid_hom_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, Nat-add_comm_monoid, Nat-comm_semiring,
-    Nat-has_lt, Nat-has_mul, Nat-is_cancel_mul_zero, Nat-mul_zero_class, Nat-semigroup,
-    NegZeroClass-to_neg, NonAssocSemiring-to_add_comm_monoid_with_one,
+    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
+    AlgEquiv-apply_mul_semiring_action, AlgEquiv-apply_smul_comm_class', AlgEquiv-aut,
+    AlgEquiv-coded, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_add,
+    Distrib-to_mul, DistribMulAction-to_mul_action, DivInvMonoid-to_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, Finite-alg_equiv, Group, Group-to_div_inv_monoid, Ideal,
+    IsCancelMulZero-to_is_left_cancel_mul_zero, IsCancelMulZero-to_is_right_cancel_mul_zero,
+    IsDomain-to_is_cancel_mul_zero, IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial,
+    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono, IsScalarTower, IsScalarTower-left,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Module-IsTorsionFree-to_faithful_smul,
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action,
+    MulDistribMulAction-to_mul_action, MulEquiv-equiv_like-coe, MulOne-to_mul,
+    MulOneClass-to_mul_one, MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, Nat-comm_semiring,
+    Nat-is_cancel_mul_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
     NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, One-nonempty, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_semiring, RingHom-fun_like-coe, SMulCommClass,
-    SMulDistribClass, SMulDistribClass-encodes, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegZeroMonoid-to_neg_zero_class, Subgroup-coded, Subgroup-set_like, Subgroup-set_like-sort,
-    Subgroup-to_group, Submodule-coded, Submodule-set_like,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    algebra_map, is_domain_of_semifield, map-mul, map-one, mul-smul, mul_assoc, mul_comm,
-    mul_left_inj', mul_right_inj', one-smul, smul_zero_class, ◌→+*◌, ◌≃ₐ⟨◌⟩◌, ◌⧸◌
+    NonUnitalNonAssocCommSemiring-to_comm_magma, PosMulStrictMono-to_pos_mul_reflect_le,
+    Ring-to_add_comm_group, Ring-to_semiring, RingEquiv-equiv_like-coe, RingHom-fun_like-coe,
+    SMulDistribClass, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Subgroup-set_like,
+    Subgroup-set_like-sort, Subgroup-to_group, Submodule-coded, algebra_map, algebra_map-smul',
+    distrib_of_semiring, eq-and-eq_of_pos_of_le_of_mul-le-mul, is_domain_of_semifield, mul_assoc,
+    mul_comm, mul_left_Injective₀, mul_right_inj', one-mul, right_eq-mul₀, smul-div₀', ◌≃+*◌,
+    ◌≃ₐ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, Nonempty,
-    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, U-coded,
-    Unit-encodes, Unit-mere, VAdd-coded, Zero-coded, ap, ap₂, dec, enc, in_all, in_and, in_eq,
-    in_ex, in_exists, law, nonempty_elim, obtain, out_and, out_eq, refl, subst, sym, ×_encodes,
-    ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ_coded, →_encodes, ∃,
-    ∃_encodes, ∃ᵖ, ∥∥₁_map, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ↥◌, ◌*◌, ◌•◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    EquivLike-to_fun_like, Finite, Nat-preorder, Set, Set-Elem-sort, Set-has_membership,
-    SetLike-has_membership, Subtype-coded, dite-eq_left, diteᶜ, ne_of_gt
-from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-of_finite
+    Coded, Enc, Mere, ap, ap₂, by_prf, dec, enc, in_and, in_eq, nonempty_elim, obtain, obtain₂,
+    out_and, subst, sym, Ω, ℕ, ↔_mpr, ↥◌, ◌*◌, ◌/◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use Finite, Set, le_refl, ne_of_gt, smul_of_mul, ｛◌｝ˢ
+from mathlib.RingTheory.Algebraic.Integral use
+    Algebra-IsAlgebraic-is_integral, Algebra-IsAlgebraic-of_finite
 from mathlib.RingTheory.DedekindDomain.Basic use
     IsDedekindDomain, IsDedekindDomain-to_is_dedekind_ring, IsDedekindDomain-to_is_domain,
     IsDedekindRing-to_is_integral_closure, IsDedekindRing-to_is_noetherian
-from mathlib.RingTheory.HopkinsLevitzki use is_noetherian_ring_of_is_artinian_ring
+from mathlib.RingTheory.Flat.Basic use Module-Flat-of_free
+from mathlib.RingTheory.Flat.FaithfullyFlat.Algebra use Module-FaithfullyFlat-faithful_smul
+from mathlib.RingTheory.Flat.FaithfullyFlat.Basic use
+    Module-FaithfullyFlat-of_nontrivial_of_free, Module-FaithfullyFlat-to_flat
+from mathlib.RingTheory.Flat.TorsionFree use Module-Flat-of_is_dedekind_domain_of_is_torsion_free
 from mathlib.RingTheory.Ideal.GoingUp use Ideal-nonempty_primes_over
-from mathlib.RingTheory.Ideal.Maps use Ideal-map_is_prime_of_equiv
-from mathlib.RingTheory.Ideal.Over use
-    Ideal-LiesOver-encodes, Ideal-LiesOver-smul, Ideal-Quotient-algebra_of_lies_over,
-    Ideal-map_equiv_lies_over, Ideal-over_under
-from mathlib.RingTheory.Ideal.Pointwise use
-    Ideal-IsPrime-smul, Ideal-pointwise_distrib_mul_action, Ideal-pointwise_mul_semiring_action
+from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-is_prime'
+from mathlib.RingTheory.Ideal.Over use Ideal-LiesOver-encodes
+from mathlib.RingTheory.Ideal.Pointwise use Ideal-pointwise_distrib_mul_action
 from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes
-from mathlib.RingTheory.Ideal.Quotient.Defs use
-    Ideal-Quotient-comm_ring_to_ring, Ideal-Quotient-comm_semiring, Ideal-has_quotient
-from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-Quotient-algebra
-from mathlib.RingTheory.IntegralClosure.Algebra.Basic use
-    Algebra-IsIntegral-of_finite, integral_closure
-from mathlib.RingTheory.IntegralClosure.IntegralRestrict use gal_restrict
-from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic use
-    Subtype-is_domain, integral_closure-is_integral_closure
-from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs use IsIntegralClosure
-use mathlib.RingTheory.Invariant.Basic.IsFractionRing
-from mathlib.RingTheory.Invariant.Galois use smul_distrib_class_alg_equiv
-from mathlib.RingTheory.IsGaloisGroup.Defs use
-    IsGaloisGroup, IsGaloisGroup-commutes, IsGaloisGroup-is_invariant
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.LocalRing.ResidueField.Basic use
-    IsLocalRing-ResidueField-algebra, IsLocalRing-ResidueField-algebra_residue_field,
-    IsLocalRing-ResidueField-has_module, IsLocalRing-ResidueField-is_scalar_tower_base
-from mathlib.RingTheory.LocalRing.ResidueField.Defs use
-    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-comm_ring,
-    IsLocalRing-ResidueField-field
-from mathlib.RingTheory.LocalRing.ResidueField.Ideal use
-    HasQuotient-Quotient-is_fraction_ring, Ideal-ResidueField-algebra,
-    is_local_hom_at_prime_ring_hom_algebra_map, is_scalar_tower_quotient_ideal_residue_field
-from mathlib.RingTheory.LocalRing.ResidueField.Separable use
-    Algebra-HasSeparableResidueFieldsAt-is_separable
-from mathlib.RingTheory.Localization.AtPrime.Basic use
-    Localization-AtPrime-algebra_of_lies_over, Localization-AtPrime-is_local_ring,
-    Localization-AtPrime-is_scalar_tower, Localization-AtPrime-is_scalar_tower_base
-use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
-from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
-from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-algebra, OreLocalization-comm_ring
-from mathlib.RingTheory.QuasiFinite.Basic use
-    Algebra-QuasiFinite-is_artinian_ring_quotient_at, Algebra-QuasiFinite-of_finite
-use mathlib.SetTheory.Cardinal.Finite.Nat
-use mathlib.SetTheory.Cardinal.ToNat.Cardinal
-from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
+from mathlib.RingTheory.Ideal.Quotient.Noetherian use Ideal-Quotient-is_noetherian_ring
+from mathlib.RingTheory.IntegralClosure.Algebra.Basic use Algebra-IsIntegral-of_finite
+from mathlib.RingTheory.IntegralClosure.IntegrallyClosed use IsIntegrallyClosed
+from mathlib.RingTheory.IsGaloisGroup.Defs use IsGaloisGroup
+from mathlib.RingTheory.Localization.FractionRing use
+    IsFractionRing, IsFractionRing-faithful_smul_fraction_ring
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+from mathlib.RingTheory.Localization.Submodule use IsLocalization-is_noetherian_ring_localization
+from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
+from mathlib.RingTheory.QuasiFinite.Basic use Algebra-QuasiFinite-of_finite
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_simple_module
 
 mod Algebra where
-  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
+  pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra use IsIntegral
   pub from mathlib.RingTheory.LocalRing.ResidueField.Separable.Algebra use
       HasSeparableResidueFieldsAt
 
-  pub mod HasSeparableResidueFieldsAt where
-    pub from mathlib.RingTheory.LocalRing.ResidueField.Separable.Algebra.HasSeparableResidueFieldsAt use
-        is_separable
+  pub mod IsAlgebraic where
+    pub from mathlib.RingTheory.Algebraic.Basic.Algebra.IsAlgebraic use FaithfulSMul-tower_top
+    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use of_finite
 
   pub mod IsIntegral where
     pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.Algebra.IsIntegral use of_finite
-    pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.Algebra.IsIntegral use
-        tower_top
-
-  pub mod IsInvariant where
-    pub from mathlib.RingTheory.Invariant.Basic.Algebra.IsInvariant use
-        exists_smul_of_under-eq, is_integral, orbit-eq-primes_over
 
   pub mod QuasiFinite where
     pub from mathlib.RingTheory.QuasiFinite.Basic.Algebra.QuasiFinite use Finite-primes_over
 
-mod ENat where
-  unfoldable pub from mathlib.Data.ENat.Monoid.ENat use to_nat_hom
-  unfoldable pub from mathlib.SetTheory.Cardinal.Finite.ENat use card
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const, sum_congr
-  pub from mathlib.Data.Fintype.Card.Finset use card-univ
-
 pub mod Ideal where
+  pub from mathlib.NumberTheory.RamificationInertia.Galois.Ideal use
+      card-inertia-eq-ramification_idx_in, card-stabilizer-eq, exists_smul-eq_of_IsGaloisGroup,
+      inertia_deg_in, inertia_deg_in-eq-inertia_deg, inertia_deg_in-ne-zero,
+      ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in, ramification_idx_in,
+      ramification_idx_in-eq-ramification_idx, ramification_idx_in-ne-zero
   pub from mathlib.RingTheory.Ideal.Defs.Ideal use inertia
   pub from mathlib.RingTheory.Ideal.GoingUp.Ideal use nonempty_primes_over
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
-      comap, comap-map_of_Bijective, map-id, map-map, map_is_prime_of_equiv
-  pub from mathlib.RingTheory.Ideal.Over.Ideal use
-      LiesOver, LiesOverᵖ, map_equiv_lies_over, over_def, primes_over-is_prime,
-      primes_over-lies_over, primes_over-mk, under
-  pub from mathlib.RingTheory.Ideal.Pointwise.Ideal use inertia-le-stabilizer
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, IsPrimeᵖ
-  pub from mathlib.RingTheory.Invariant.Galois.Ideal use
-      IsFractionRing-Finite-of_IsInvariant, IsFractionRing-normal
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Ideal.Ideal use
-      ResidueField, algebra_map-quotient-ResidueField-mk
-  pub from mathlib.RingTheory.RamificationInertia.Basic.Ideal use sum_ramification_inertia-eq-card
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal
+  pub from mathlib.RingTheory.Ideal.Over.Ideal use LiesOver
+  pub from mathlib.RingTheory.Ideal.Pointwise.Ideal use
+      inertia_equiv, inertia_equiv_symm_apply_smul, stabilizer_equiv,
+      stabilizer_equiv_symm_apply_smul
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
   pub from mathlib.RingTheory.RamificationInertia.Inertia.Ideal use
-      inertia_deg, inertia_deg-eq, inertia_deg-pos, inertia_deg-smul, inertia_deg_tower
+      inertia_deg, inertia_deg_above_le, inertia_deg_tower
   pub from mathlib.RingTheory.RamificationInertia.Ramification.Ideal use
-      ramification_idx, ramification_idx-pos, ramification_idx-smul, ramification_idx_tower
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use map
+      ramification_idx, ramification_idx-pos, ramification_idx_above_le, ramification_idx_tower
   unfoldable pub from mathlib.RingTheory.Ideal.Over.Ideal use primes_over
 
-  pub mod IsPrime where
-    pub from mathlib.RingTheory.Ideal.Pointwise.Ideal.IsPrime use smul
-
-  pub mod LiesOver where
-    pub from mathlib.RingTheory.Ideal.Over.Ideal.LiesOver use iff, trans
-
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Over.Ideal.Quotient use algebra_map-mk_of_LiesOver
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use RingHom-ext, mk
-
 mod IsGaloisGroup where
-  pub from mathlib.FieldTheory.Galois.IsGaloisGroup.IsGaloisGroup use
-      restrict_hom, restrict_hom-Surjective, restrict_hom-smul-under
-  pub from mathlib.RingTheory.IsGaloisGroup.Basic.IsGaloisGroup use of_IsFractionRing
-
-mod IsIntegralClosure where
-  pub from mathlib.RingTheory.DedekindDomain.IntegralClosure.IsIntegralClosure use finite
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure use equiv
-  pub from mathlib.RingTheory.Invariant.Galois.IsIntegralClosure use mul_semiring_action
-  pub from mathlib.RingTheory.Localization.Integral.IsIntegralClosure use
-      IsFractionRing-of_finite_extension
-
-mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use residue
-  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use ResidueField
-
-  pub mod ResidueField where
-    pub from mathlib.RingTheory.LocalRing.ResidueField.Basic.IsLocalRing.ResidueField use
-        algebra_map-eq, algebra_map-residue, algebra_residue_field
-
-mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Defs.IsScalarTower use right
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply, of_algebra_map-eq'
+  pub from mathlib.FieldTheory.Galois.IsGaloisGroup.IsGaloisGroup use card-eq-finrank, subgroup
+  pub from mathlib.RingTheory.IsGaloisGroup.Basic.IsGaloisGroup use
+      mul_equiv_alg_equiv, mul_equiv_alg_equiv_apply_apply, of_IsFractionRing
+  pub from mathlib.RingTheory.IsGaloisGroup.Defs.IsGaloisGroup use
+      algebra_map-ring_equiv_fixed_points_symm_apply, of_MulEquiv, ring_equiv_fixed_points_apply_coe
+  unfoldable pub from mathlib.RingTheory.IsGaloisGroup.Defs.IsGaloisGroup use ring_equiv
 
 mod Module where
+  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-mul-finrank
+  pub from mathlib.LinearAlgebra.FreeModule.Pid.Module use free_of_finite_type_torsion_free'
   pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-  pub from mathlib.RingTheory.Flat.Basic.Module use Flat
+  pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module use FaithfullyFlat-to_flat
 
-mod MulAction where
-  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use IsPretransitive
-  pub from mathlib.GroupTheory.GroupAction.Basic.MulAction use stabilizer-subgroup_of
-  pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use
-      mem-orbit_iff, mem-stabilizer_iff, orbit, stabilizer
-  pub from mathlib.GroupTheory.GroupAction.Quotient.MulAction use orbit_prod_stabilizer_equiv_group
-  pub from mathlib.GroupTheory.Index.MulAction use index-stabilizer
-
-  pub mod IsPretransitive where
-    pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction.IsPretransitive use intro
-
-mod MulEquiv where
-  pub from mathlib.Algebra.Ring.Equiv.MulEquiv use is_domain
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use refl, to_monoid_hom, trans
-
-mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, ext
-
-mod Set where
-  pub from mathlib.Data.Set.Card.Set use fintype_card-eq-ncard
-  pub from mathlib.Data.Set.Defs.Set use ext
-  unfoldable pub from mathlib.Data.Set.Card.Set use encard, ncard
+  pub mod FaithfullyFlat where
+    pub from mathlib.RingTheory.Flat.FaithfullyFlat.Algebra.Module.FaithfullyFlat use
+        of_is_integral_of_is_domain
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use fintype
+    pub from mathlib.FieldTheory.Tower.Module.Finite use right
 
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Actions.Subgroup use smul_def
-  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use
-      comap, mem-comap, subgroup_of, subgroup_of_equiv_of_le
-  pub from mathlib.GroupTheory.Index.Subgroup use
-      card-mul-index, index-comap_of_Surjective, rel_index-mul-index
-  unfoldable pub from mathlib.GroupTheory.Index.Subgroup use index, rel_index
+  pub mod Flat where
+    pub from mathlib.RingTheory.Flat.TorsionFree.Module.Flat use
+        is_torsion_free, of_is_dedekind_domain_of_is_torsion_free
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use val_inj
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.Subtype use is_domain
+  pub mod IsTorsionFree where
+    pub from mathlib.Algebra.Algebra.Basic.Module.IsTorsionFree use
+        iff_FaithfulSMul, of_FaithfulSMul, to_faithful_smul
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+
+mod Set where
+  pub from mathlib.Data.Set.Card.Set use ncard, ncard-ne-zero_of_mem, ncard-singleton
+  pub from mathlib.Data.Set.Insert.Set use eq-singleton_iff_unique_mem
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
 pub mod Ideal where
-  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (p : Ideal A) (B : Type κ)
-      ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ where
-    -- If L / K is a Galois extension, it can be seen from the theorem
-    -- `Ideal.ramification_idx-eq_of_IsGaloisGroup` that all `Ideal.ramification_idx` over a fixed
-    -- maximal ideal `p` of `A` are the same, which we define as `ramification_idx_in`.
-    unfoldable pub ramification_idx_in : ℕ
-    ramification_idx_in =
-        diteᶜ (∃ᵖ λ (P : Ideal B). IsPrimeᵖ P ∧ᵖ LiesOverᵖ P p)
-          (λ h. ramification_idx (Exists.choose h) A) λ _. 0
+  -- `IsDecompositionRing G P R` states that the intermediate ring `R` of `B` is a
+  -- *decomposition ring* of the prime `P`: the ring `B` is Galois over `R` with Galois group the
+  -- *decomposition group* of `P`, that is the stabilizer of `P` under the action of `G`.
+  --
+  -- This is the ring-level characteristic predicate; the classical decomposition *field* is
+  -- recovered by passing to fraction fields.
+  pub record IsDecompositionRing {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ)
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ)
+      ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄ : Type (ℓ ⊔ κ ⊔ μ) where
+    pub to_is_galois_group : IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B
+    pub open to_is_galois_group use *
 
-    -- If L / K is a Galois extension, it can be seen from
-    -- the theorem `Ideal.inertia_deg-eq_of_IsGaloisGroup` that all `Ideal.inertia_deg` over a fixed
-    -- maximal ideal `p` of `A` are the same, which we define as `inertia_deg_in`.
-    unfoldable pub inertia_deg_in : ℕ
-    inertia_deg_in =
-        diteᶜ (∃ᵖ λ (P : Ideal B). IsPrimeᵖ P ∧ᵖ LiesOverᵖ P p)
-          (λ h. inertia_deg (Exists.choose h) A) λ _. 0
+  abbrev pub IsDecompositionRingᵖ {ℓ κ μ} :
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃rR : CommRing R⦄
+      ⦃algRB : Algebra R B⦄
+      → Ω
+  IsDecompositionRingᵖ G P R = ⟪ IsDecompositionRing G P R ⟫
 
-  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃rA : CommRing A⦄
-      ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ where
-    mod _ {μ} {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃scG : SMulCommClass G A B⦄ {p : Ideal A} where
-      instance abbrev pub mul_action_elem_primes_over : MulAction G (↥ (primes_over p B))
-      mul_action_elem_primes_over = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ σ Q.
-                let instance iQ = primes_over-is_prime p Q in
-                let instance iQ' = primes_over-lies_over p Q in primes_over-mk p (σ • Q.0);
-          };
-          mul_smul' = unfold law in λ σ τ Q. in_eq (Subtype.ext (mul-smul σ τ Q.0));
-        };
-        one_smul' = unfold law in λ Q. in_eq (Subtype.ext (one-smul G Q.0));
-      }
+  pub mod IsDecompositionRing where
+    mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ {G : Type κ} ⦃cG : Coded G⦄
+        ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄ where
+      instance abbrev pub encodes {μ} :
+          {P : Ideal B} {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
+          → Enc (IsDecompositionRing G P R)
+      encodes = by_prf λ x _ _. x
 
-      pub coe-smul-primes_over : (σ : G) (P : ↥ (primes_over p B)) → (σ • P).0 ≡ σ • P.0
-      coe-smul-primes_over σ P = refl
+      instance pub mere {μ} : {P : Ideal B} {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
+          → Mere (IsDecompositionRing G P R)
+      mere = Root.mere λ x _ _. x
 
-      pub coe-smul-primes_over-mk : (σ : G) (P : Ideal B) ⦃primeP : IsPrime P⦄ ⦃loPp : LiesOver P p⦄
-          → (σ • primes_over-mk p P).0 ≡ σ • P
-      coe-smul-primes_over-mk σ P = refl
+      pub mk {μ} :
+          {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄ {P : Ideal B}
+          ⦃to_is_galois_group : IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B⦄
+          → IsDecompositionRing G P R
+      mk ⦃to_is_galois_group⦄ = record { to_is_galois_group = to_is_galois_group }
 
-    instance abbrev pub mul_action_alg_equiv_elem_primes_over {μ ν} :
-        {p : Ideal A} (K : Type μ) ⦃cK : Coded K⦄ (L : Type ν) ⦃cL : Coded L⦄ ⦃fK : Field K⦄
-        ⦃fL : Field L⦄ ⦃algAK : Algebra A K⦄ ⦃algBL : Algebra B L⦄ ⦃algKL : Algebra K L⦄
-        ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A B L⦄ ⦃stA' : IsScalarTower A K L⦄
-        ⦃icB : IsIntegralClosure B A L⦄ ⦃fdKL : FiniteDimensional K L⦄ ⦃frAK : IsFractionRing A K⦄
-        → MulAction (L ≃ₐ⟨ K ⟩ L) (↥ (primes_over p B))
-    mul_action_alg_equiv_elem_primes_over {p} K L = record {
-      to_semigroup_action = record {
-        to_smul = record {
-          smul = λ σ Q.
-              primes_over-mk p (map (⟦ gal_restrict A K L B ⟧ σ) Q.0)
-                ⦃hPp = map_is_prime_of_equiv (⟦ gal_restrict A K L B ⟧ σ)
-                  ⦃primeI = primes_over-is_prime p Q⦄⦄
-                ⦃hp = map_equiv_lies_over Q.0 p ⦃loPp = primes_over-lies_over p Q⦄
-                  (⟦ gal_restrict A K L B ⟧ σ)⦄;
-        };
-        mul_smul' =
-            unfold AlgEquiv.trans DFunLike.coe Equiv.trans map MulEquiv.to_monoid_hom MulEquiv.trans
-              RingEquiv.to_ring_hom RingEquiv.trans in
-            λ σ τ Q.
-              let g = ⟦ gal_restrict A K L B ⟧ in
-              in_eq (Subtype.val_inj.0 (
-                ap {A = ◌≃ₐ⟨◌⟩◌ B A B} (λ f. map f Q.0) (map-mul (gal_restrict A K L B) σ τ)
-                ∙ sym (
-                    map-map (RingEquiv.to_ring_hom (AlgEquiv.to_ring_equiv (g τ)))
-                      (RingEquiv.to_ring_hom (AlgEquiv.to_ring_equiv (g σ))))));
-      };
-      one_smul' =
-          unfold AlgEquiv.refl DFunLike.coe Equiv.refl map MulEquiv.refl RingEquiv.refl in
-          λ Q. in_eq (Subtype.val_inj.0 (
-              rw (map-one {M = L ≃ₐ⟨ K ⟩ L} {N = B ≃ₐ⟨ A ⟩ B} (gal_restrict A K L B))
-                (map-id Q.0)));
-    }
+  from IsDecompositionRing use
+      encodes as IsDecompositionRing-encodes, mere as IsDecompositionRing-mere
 
-    mod _ {μ ν} {p : Ideal A} (K : Type μ) ⦃cK : Coded K⦄ (L : Type ν) ⦃cL : Coded L⦄ ⦃fK : Field K⦄
-        ⦃fL : Field L⦄ ⦃algAK : Algebra A K⦄ ⦃algBL : Algebra B L⦄ ⦃algKL : Algebra K L⦄
-        ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A B L⦄ ⦃stA' : IsScalarTower A K L⦄
-        ⦃icB : IsIntegralClosure B A L⦄ ⦃fdKL : FiniteDimensional K L⦄ ⦃frAK : IsFractionRing A K⦄
-        (σ : L ≃ₐ⟨ K ⟩ L) where
-      pub coe-smul-primes_over-eq-map-gal_restrict :
-          (P : ↥ (primes_over p B)) → (σ • P).0 ≡ map (⟦ gal_restrict A K L B ⟧ σ) P.0
-      coe-smul-primes_over-eq-map-gal_restrict P = refl
+  instance pub IsDecompositionRing-to_is_galois_group {ℓ κ μ} :
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃actGB : MulSemiringAction G B⦄ {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
+      {P : Ideal B} ⦃i : IsDecompositionRing G P R⦄
+      → IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B
+  IsDecompositionRing-to_is_galois_group ⦃i⦄ = i.to_is_galois_group
 
-      pub coe-smul-primes_over-mk-eq-map-gal_restrict :
-          (P : Ideal B) ⦃primeP : IsPrime P⦄ ⦃loPp : LiesOver P p⦄
-          → (σ • primes_over-mk p P).0 ≡ map (⟦ gal_restrict A K L B ⟧ σ) P
-      coe-smul-primes_over-mk-eq-map-gal_restrict P = refl
+  pub mod IsDecompositionRing where
+    pub iff {ℓ κ μ} :
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        ⦃algRB : Algebra R B⦄
+        → IsDecompositionRing G P R ↔ IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B
+    iff G P R = (λ i. i.to_is_galois_group, λ i. mk ⦃to_is_galois_group = i⦄)
 
-    -- If `p` is a maximal ideal of `A`, `P` and `Q` are prime ideals
-    -- lying over `p`, then there exists σ ∈ Aut (B / A) such that `σ P ≡ Q`. In other words,
-    -- the Galois group Gal(L / K) acts transitively on the set of all prime ideals lying over `p`.
-    pub exists_smul-eq_of_IsGaloisGroup {μ} :
-        (p : Ideal A) (P Q : Ideal B) ⦃hPp : IsPrime P⦄ ⦃hp : LiesOver P p⦄ ⦃hQp : IsPrime Q⦄
-        ⦃loQp : LiesOver Q p⦄ (G : Type μ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄
-        ⦃actGB : MulSemiringAction G B⦄ ⦃ggG : IsGaloisGroup G A B⦄
-        → ∃ λ (σ : G). σ • P ≡ Q
-    exists_smul-eq_of_IsGaloisGroup p P Q G =
-        obtain
-          (Algebra.IsInvariant.exists_smul_of_under-eq A B G P Q
-            (sym (over_def P p) ∙ over_def Q p))
-          λ σ hs. ∣ (σ, sym hs) ∣₁
+  instance pub is_decomposition_ring {ℓ κ μ} :
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃rR : CommRing R⦄
+      ⦃algRB : Algebra R B⦄ ⦃ggG : IsGaloisGroup (↥ (MulAction.stabilizer G P)) R B⦄
+      → IsDecompositionRing G P R
+  is_decomposition_ring G P R = IsDecompositionRing.mk
 
-    instance pub is_pretransitive_of_is_galois_group {μ} :
-        (p : Ideal A) (G : Type μ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄
-        ⦃actGB : MulSemiringAction G B⦄ ⦃ggG : IsGaloisGroup G A B⦄
-        → MulAction.IsPretransitive G (↥ (primes_over p B))
-    is_pretransitive_of_is_galois_group p G = MulAction.IsPretransitive.intro λ x y.
-        ∥∥₁_map
-          (exists_smul-eq_of_IsGaloisGroup p x.0 y.0 ⦃hPp = primes_over-is_prime p x⦄
-            ⦃hp = primes_over-lies_over p x⦄ ⦃hQp = primes_over-is_prime p y⦄
-            ⦃loQp = primes_over-lies_over p y⦄ G)
-          λ (σ, hs). (σ, Subtype.val_inj.0 hs)
+  -- `IsInertiaRing G P R` states that the intermediate ring `R` of `B` is an *inertia ring* of
+  -- the prime `P`: the ring `B` is Galois over `R` with Galois group the *inertia group* of `P`,
+  -- that is the elements of `G` acting trivially modulo `P` (a subgroup of the decomposition
+  -- group).
+  --
+  -- This is the ring-level characteristic predicate; the classical inertia *field* is recovered by
+  -- passing to fraction fields.
+  pub record IsInertiaRing {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ)
+      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ)
+      ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄ : Type (ℓ ⊔ κ ⊔ μ) where
+    pub to_is_galois_group : IsGaloisGroup (↥ (inertia G P)) R B
+    pub open to_is_galois_group use *
 
-    -- All the `Ideal.ramification_idx` over a fixed maximal ideal are the same.
-    pub ramification_idx-eq_of_IsGaloisGroup {μ} :
-        (p : Ideal A) (P Q : Ideal B) ⦃hPp : IsPrime P⦄ ⦃hp : LiesOver P p⦄ ⦃hQp : IsPrime Q⦄
-        ⦃loQp : LiesOver Q p⦄ (G : Type μ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄
-        ⦃actGB : MulSemiringAction G B⦄ ⦃ggG : IsGaloisGroup G A B⦄
-        → ramification_idx P A ≡ ramification_idx Q A
-    ramification_idx-eq_of_IsGaloisGroup p P Q G =
-        obtain (exists_smul-eq_of_IsGaloisGroup p P Q G)
-          λ σ e. rw (← e, ramification_idx-smul A P σ)
+  abbrev pub IsInertiaRingᵖ {ℓ κ μ} :
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃rR : CommRing R⦄
+      ⦃algRB : Algebra R B⦄
+      → Ω
+  IsInertiaRingᵖ G P R = ⟪ IsInertiaRing G P R ⟫
 
-    -- All the `Ideal.inertia_deg` over a fixed maximal ideal are the same.
-    pub inertia_deg-eq_of_IsGaloisGroup {μ} :
-        (p : Ideal A) (P Q : Ideal B) ⦃hPp : IsPrime P⦄ ⦃hp : LiesOver P p⦄ ⦃hQp : IsPrime Q⦄
-        ⦃loQp : LiesOver Q p⦄ (G : Type μ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄
-        ⦃actGB : MulSemiringAction G B⦄ ⦃ggG : IsGaloisGroup G A B⦄
-        → inertia_deg P A ≡ inertia_deg Q A
-    inertia_deg-eq_of_IsGaloisGroup p P Q G =
-        obtain (exists_smul-eq_of_IsGaloisGroup p P Q G) λ σ e. rw (← e, inertia_deg-smul A P σ)
+  pub mod IsInertiaRing where
+    mod _ {ℓ κ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ {G : Type κ} ⦃cG : Coded G⦄
+        ⦃gG : Group G⦄ ⦃actGB : MulSemiringAction G B⦄ where
+      instance abbrev pub encodes {μ} :
+          {P : Ideal B} {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
+          → Enc (IsInertiaRing G P R)
+      encodes = by_prf λ x _ _. x
 
-    -- The `ramification_idx_in` is equal to any ramification index over the same ideal.
-    pub ramification_idx_in-eq-ramification_idx {μ} :
-        (p : Ideal A) (P : Ideal B) ⦃hPp : IsPrime P⦄ ⦃hp : LiesOver P p⦄ (G : Type μ)
-        ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃ggG : IsGaloisGroup G A B⦄
-        → ramification_idx_in p B ≡ ramification_idx P A
-    unfolding ramification_idx_in
-    ramification_idx_in-eq-ramification_idx p P ⦃hPp⦄ ⦃hp⦄ G =
-        let h : El (∃ᵖ λ (Q : Ideal B). IsPrimeᵖ Q ∧ᵖ LiesOverᵖ Q p) =
-          in_ex P (in_and (enc hPp) (enc hp)) in
-        let s = out_and (
-          Exists.choose_spec {p = λ (Q : Ideal B). IsPrimeᵖ Q ∧ᵖ LiesOverᵖ Q p}
-            (in_exists (∣ (P, in_and (enc hPp) (enc hp)) ∣₁))) in
-        rw (dite-eq_left h) (
-          sym (
-            ramification_idx-eq_of_IsGaloisGroup p P (Exists.choose h) ⦃hQp = dec s.0⦄
-              ⦃loQp = dec s.1⦄ G))
+      instance pub mere {μ} : {P : Ideal B} {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
+          → Mere (IsInertiaRing G P R)
+      mere = Root.mere λ x _ _. x
 
-    pub ramification_idx_in-ne-zero {μ} :
-        (G : Type μ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃ggG : IsGaloisGroup G A B⦄ ⦃finAB : Module.Finite A B⦄ ⦃fsmAB : FaithfulSMul A B⦄
-        {p : Ideal A} ⦃primep : IsPrime p⦄
-        → ramification_idx_in p B ≢ 0
-    ramification_idx_in-ne-zero G {p} =
-        nonempty_elim (nonempty_primes_over p) λ (P : ↥ primes_over p B).
-          let instance iP = primes_over-is_prime p P in
-          rw (ramification_idx_in-eq-ramification_idx _ P.0 ⦃hp = primes_over-lies_over p P⦄ G)
-            (ne_of_gt (ramification_idx-pos A P.0))
+      pub mk {μ} :
+          {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄ {P : Ideal B}
+          ⦃to_is_galois_group : IsGaloisGroup (↥ (inertia G P)) R B⦄
+          → IsInertiaRing G P R
+      mk ⦃to_is_galois_group⦄ = record { to_is_galois_group = to_is_galois_group }
 
-    -- The `inertia_deg_in` is equal to any inertia degree over the same ideal.
-    pub inertia_deg_in-eq-inertia_deg {μ} :
-        (p : Ideal A) (P : Ideal B) ⦃hPp : IsPrime P⦄ ⦃hp : LiesOver P p⦄ (G : Type μ)
-        ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃ggG : IsGaloisGroup G A B⦄
-        → inertia_deg_in p B ≡ inertia_deg P A
-    unfolding inertia_deg_in
-    inertia_deg_in-eq-inertia_deg p P ⦃hPp⦄ ⦃hp⦄ G =
-        let h : El (∃ᵖ λ (Q : Ideal B). IsPrimeᵖ Q ∧ᵖ LiesOverᵖ Q p) =
-          in_ex P (in_and (enc hPp) (enc hp)) in
-        let s = out_and (
-          Exists.choose_spec {p = λ (Q : Ideal B). IsPrimeᵖ Q ∧ᵖ LiesOverᵖ Q p}
-            (in_exists (∣ (P, in_and (enc hPp) (enc hp)) ∣₁))) in
-        rw (dite-eq_left h) (
-          sym (
-            inertia_deg-eq_of_IsGaloisGroup p P (Exists.choose h) ⦃hQp = dec s.0⦄ ⦃loQp = dec s.1⦄
-              G))
+  from IsInertiaRing use encodes as IsInertiaRing-encodes, mere as IsInertiaRing-mere
 
-    pub inertia_deg_in-ne-zero {μ} :
-        (G : Type μ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃ggG : IsGaloisGroup G A B⦄ ⦃finAB : Module.Finite A B⦄ ⦃fsmAB : FaithfulSMul A B⦄
-        {p : Ideal A} ⦃primep : IsPrime p⦄
-        → inertia_deg_in p B ≢ 0
-    inertia_deg_in-ne-zero G {p} = nonempty_elim (nonempty_primes_over p) λ (P : ↥ primes_over p B).
-        let instance iP = primes_over-is_prime p P in
-        rw (inertia_deg_in-eq-inertia_deg _ P.0 ⦃hp = primes_over-lies_over p P⦄ G)
-          (ne_of_gt (inertia_deg-pos P.0 A))
+  pub IsInertiaRing-to_is_galois_group {ℓ κ μ} :
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃actGB : MulSemiringAction G B⦄ {R : Type μ} ⦃rR : CommRing R⦄ ⦃algRB : Algebra R B⦄
+      {P : Ideal B} ⦃i : IsInertiaRing G P R⦄
+      → IsGaloisGroup (↥ (inertia G P)) R B
+  IsInertiaRing-to_is_galois_group ⦃i⦄ = i.to_is_galois_group
 
-  mod _ {ℓ₁ ℓ₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ ⦃rA : CommRing A⦄
-      ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ where
-    pub inertia_deg_in-mul-inertia_deg_in {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        (p : Ideal A) (P : Ideal B) ⦃hPp : IsPrime P⦄ ⦃hp : LiesOver P p⦄ (G : Type ℓ₃)
-        ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃ggG : IsGaloisGroup G A B⦄ (C : Type ℓ₄) ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄
-        ⦃algAC : Algebra A C⦄ ⦃algBC : Algebra B C⦄ ⦃stA : IsScalarTower A B C⦄
-        ⦃nePC : Nonempty (↥ (primes_over P C))⦄ (GAC : Type ℓ₅) ⦃cGAC : Coded GAC⦄
-        ⦃inst : Group GAC⦄ ⦃h : Finite GAC⦄ ⦃actC : MulSemiringAction GAC C⦄
-        ⦃ggA : IsGaloisGroup GAC A C⦄ (GBC : Type ℓ₆) ⦃cGBC : Coded GBC⦄ ⦃inst' : Group GBC⦄
-        ⦃h' : Finite GBC⦄ ⦃actC' : MulSemiringAction GBC C⦄ ⦃ggB : IsGaloisGroup GBC B C⦄
-        → inertia_deg_in p B * inertia_deg_in P C ≡ inertia_deg_in p C
-    unfolding primes_over Set ◌∈ᵖ◌
-    inertia_deg_in-mul-inertia_deg_in p P G C ⦃nePC⦄ GAC ⦃h⦄ GBC = nonempty_elim nePC λ (Q, h).
-        let (l, r) = out_and h in
-        rw (inertia_deg_in-eq-inertia_deg p P G,
-            inertia_deg_in-eq-inertia_deg p Q ⦃hPp = dec l⦄
-              ⦃hp = LiesOver.trans Q P p ⦃lo𝔓P = dec r⦄⦄ GAC,
-            inertia_deg_in-eq-inertia_deg _ Q ⦃hPp = dec l⦄ ⦃hp = dec r⦄ GBC)
-          (sym (inertia_deg_tower P Q ⦃lorq = dec r⦄))
+  pub mod IsInertiaRing where
+    pub iff {ℓ κ μ} :
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        ⦃algRB : Algebra R B⦄
+        → IsInertiaRing G P R ↔ IsGaloisGroup (↥ (inertia G P)) R B
+    iff G P R = (λ i. i.to_is_galois_group, λ i. mk ⦃to_is_galois_group = i⦄)
 
-    pub ramification_idx_in-mul-ramification_idx_in {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {p : Ideal A} (P : Ideal B) ⦃hPp : IsPrime P⦄ ⦃hp : LiesOver P p⦄ (G : Type ℓ₃)
-        ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃ggG : IsGaloisGroup G A B⦄ (C : Type ℓ₄) ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄
-        ⦃algAC : Algebra A C⦄ ⦃algBC : Algebra B C⦄ ⦃stA : IsScalarTower A B C⦄
-        ⦃nePC : Nonempty (↥ (primes_over P C))⦄ (GAC : Type ℓ₅) ⦃cGAC : Coded GAC⦄
-        ⦃inst : Group GAC⦄ ⦃h : Finite GAC⦄ ⦃actC : MulSemiringAction GAC C⦄
-        ⦃ggA : IsGaloisGroup GAC A C⦄ (GBC : Type ℓ₆) ⦃cGBC : Coded GBC⦄ ⦃inst' : Group GBC⦄
-        ⦃h' : Finite GBC⦄ ⦃actC' : MulSemiringAction GBC C⦄ ⦃ggB : IsGaloisGroup GBC B C⦄
-        ⦃flatBC : Module.Flat B C⦄
-        → ramification_idx_in p B * ramification_idx_in P C ≡ ramification_idx_in p C
-    unfolding primes_over Set ◌∈ᵖ◌
-    ramification_idx_in-mul-ramification_idx_in {p} P G C ⦃nePC⦄ GAC GBC =
-        nonempty_elim nePC λ (Q, property).
-          let (left, hQ) = out_and property in
-          let this = LiesOver.trans Q P p ⦃lo𝔓P = dec hQ⦄ in
-          rw (ramification_idx_in-eq-ramification_idx p P G,
-              ramification_idx_in-eq-ramification_idx p Q ⦃hPp = dec left⦄ ⦃hp = this⦄ GAC,
-              ramification_idx_in-eq-ramification_idx _ Q ⦃hPp = dec left⦄ ⦃hp = dec hQ⦄ GBC)
-            (sym (ramification_idx_tower P Q ⦃lorq = dec hQ⦄))
+  instance pub is_inertia_ring {ℓ κ μ} :
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type μ) ⦃rR : CommRing R⦄
+      ⦃algRB : Algebra R B⦄ ⦃ggG : IsGaloisGroup (↥ (inertia G P)) R B⦄
+      → IsInertiaRing G P R
+  is_inertia_ring G P R = IsInertiaRing.mk
 
-  -- The form of the **fundamental identity** in the case of Galois extension.
-  pub ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in {ℓ κ μ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄ (p : Ideal A)
-      ⦃primep : IsPrime p⦄ (B : Type κ) ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃domB : IsDomain B⦄
-      ⦃algAB : Algebra A B⦄ ⦃finAB : Module.Finite A B⦄ ⦃flatAB : Module.Flat A B⦄ (G : Type μ)
-      ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃actGB : MulSemiringAction G B⦄
-      ⦃ggG : IsGaloisGroup G A B⦄
-      → Set.ncard (primes_over p B) * (ramification_idx_in p B * inertia_deg_in p B) ≡ Nat.card G
-  ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in p B G =
-      let instance ifinAB = Set.Finite.fintype (Algebra.QuasiFinite.Finite-primes_over {S = B} p) in
-      rw (← Set.fintype_card-eq-ncard, ← Finset.card-univ, ← Finset.sum-const _,
-          ← sum_ramification_inertia-eq-card p B)
-        (Finset.sum_congr refl λ P.
-          let instance iP = primes_over-is_prime p P in
-          let instance iP' = primes_over-lies_over p P in
-          λ _. rw (ramification_idx_in-eq-ramification_idx _ P.0 G,
-            inertia_deg_in-eq-inertia_deg _ P.0 G))
+  pub mod IsDecompositionRing where
+    -- If `L` is Galois over the field `D` with the decomposition group of `P` as a Galois group (so
+    -- `D` is the decomposition field of `P`), and `R` is an integrally closed subring of `D` with
+    -- fraction field `D` such that `B` is integral over `R`, then `R` is a decomposition ring of
+    -- `P`.
+    pub of_IsFractionRing {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {B : Type ℓ₁} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type ℓ₂) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type ℓ₃) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        ⦃algRB : Algebra R B⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄
+        ⦃actGL : MulSemiringAction G L⦄ ⦃smdG : SMulDistribClass G B L⦄ ⦃frBL : IsFractionRing B L⦄
+        (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algRD : Algebra R D⦄ ⦃algRL : Algebra R L⦄
+        ⦃algDL : Algebra D L⦄ ⦃stR : IsScalarTower R D L⦄ ⦃stR' : IsScalarTower R B L⦄
+        ⦃icR : IsIntegrallyClosed R⦄ ⦃intRB : Algebra.IsIntegral R B⦄ ⦃frRD : IsFractionRing R D⦄
+        ⦃ggG : IsGaloisGroup (↥ (MulAction.stabilizer G P)) D L⦄
+        → IsDecompositionRing G P R
+    of_IsFractionRing {B} G P R L D =
+        mk
+          ⦃to_is_galois_group = IsGaloisGroup.of_IsFractionRing (↥ (MulAction.stabilizer G P)) R B D
+            L⦄
 
-  pub ncard-primes_over-mul-ncard-primes_over {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄
-      ⦃algAB : Algebra A B⦄ {p : Ideal A} (P : Ideal B) ⦃primeP : IsPrime P⦄ ⦃loPp : LiesOver P p⦄
-      (G : Type ℓ₃) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ ⦃actGB : MulSemiringAction G B⦄
-      ⦃ggG : IsGaloisGroup G A B⦄ (C : Type ℓ₄) ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄ ⦃domC : IsDomain C⦄
-      ⦃algAC : Algebra A C⦄ ⦃algBC : Algebra B C⦄ ⦃fsmBC : FaithfulSMul B C⦄
-      ⦃stA : IsScalarTower A B C⦄ (GAC : Type ℓ₅) ⦃cGAC : Coded GAC⦄ ⦃inst : Group GAC⦄
-      ⦃h : Finite GAC⦄ ⦃actC : MulSemiringAction GAC C⦄ ⦃ggA : IsGaloisGroup GAC A C⦄
-      → Set.ncard (primes_over p B) * Set.ncard (primes_over P C) ≡ Set.ncard (primes_over p C)
-  unfolding Subgroup.rel_index
-  ncard-primes_over-mul-ncard-primes_over {A} {B} {p} P ⦃loPp⦄ G C GAC ⦃h⦄ =
-      nonempty_elim
-        (nonempty_primes_over
-          ⦃intRS = Algebra.IsIntegral.tower_top A ⦃h = Algebra.IsInvariant.is_integral A C GAC⦄⦄ P)
-        λ x.
-          let Q = x.0 in
-          let (pQ, lQ) = memo Q x.1 in
-          let r = IsGaloisGroup.restrict_hom GAC G A B C in
-          let su = IsGaloisGroup.restrict_hom-smul-under GAC G A B C in
-          let S = MulAction.stabilizer G P in
-          let K = Subgroup.comap r S in
-          let o = over_def Q P ⦃loPp = lQ⦄ in
-          let ky : (Q' : Ideal C) → LiesOver Q' P → (g : GAC) → g • Q ≡ Q' → ⟦ r ⟧ g ∈ S =
-            λ Q' l g e.
-              MulAction.mem-stabilizer_iff.1
-                (ap (⟦ r ⟧ g •◌) o ∙ su g Q ∙ ap (under B) e ∙ sym (over_def Q' P ⦃loPp = l⦄)) in
-          let mk : (g : GAC) → g ∈ MulAction.stabilizer GAC Q → g ∈ K =
-            λ g h. Subgroup.mem-comap.1 (ky Q lQ g (MulAction.mem-stabilizer_iff.0 h)) in
-          let lp = LiesOver.trans Q P p ⦃lo𝔓P = lQ⦄ in
-          let oe : MulAction.orbit (↥ K) Q ≡ primes_over P C = Set.ext λ Q'.
-            (λ h. obtain (MulAction.mem-orbit_iff.0 h) λ y e.
-                subst (λ Z. Z ∈ primes_over P C) (sym (Subgroup.smul_def y Q) ∙ e)
-                  unfold primes_over Set ◌∈ᵖ◌ in
-                    in_and (enc (IsPrime.smul ⦃H = pQ⦄ y.0)) (
-                      enc (
-                        (LiesOver.iff (y.0 • Q) P).1 (
-                          sym (MulAction.mem-stabilizer_iff.0 (Subgroup.mem-comap.0 y.1))
-                          ∙ ap (⟦ r ⟧ y.0 •◌) o
-                          ∙ su y.0 Q))),
-              λ h.
-                let (a, b) = memo Q' h in
-                obtain
-                  (Algebra.IsInvariant.exists_smul_of_under-eq A C GAC Q Q' ⦃hP = pQ⦄ ⦃hQ = a⦄ (
-                    sym (over_def Q p ⦃loPp = lp⦄)
-                    ∙ over_def Q' p ⦃loPp = LiesOver.trans Q' P p ⦃lo𝔓P = b⦄⦄))
-                  λ g hg.
-                    let k : ↥ K = (g, Subgroup.mem-comap.1 (ky Q' b g (sym hg))) in
-                    MulAction.mem-orbit_iff.1 (∣ (k, Subgroup.smul_def k Q ∙ sym hg) ∣₁)) in
-          ap₂ ◌*◌
-            (sym (
-              Subgroup.index-comap_of_Surjective S
-                (IsGaloisGroup.restrict_hom-Surjective GAC G A B C)
-              ∙ MulAction.index-stabilizer G P
-              ∙ ap Set.ncard (Algebra.IsInvariant.orbit-eq-primes_over A B G p P)))
-            (sym (
-              ap Subgroup.index (MulAction.stabilizer-subgroup_of K Q)
-              ∙ MulAction.index-stabilizer (↥ K) Q
-              ∙ ap Set.ncard oe))
-          ∙ mul_comm (Subgroup.index K) _
-          ∙ Subgroup.rel_index-mul-index (unfold ◌≤ᵖ◌ in in_all λ g. enc (mk g))
-          ∙ MulAction.index-stabilizer GAC Q
-          ∙ ap Set.ncard (Algebra.IsInvariant.orbit-eq-primes_over A C GAC p Q ⦃hP = lp⦄ ⦃hQ = pQ⦄)
-    where
-      memo : (Q : Ideal C) → Q ∈ primes_over P C → IsPrime Q × LiesOver Q P
-      memo Q m = dec unfold primes_over Set ◌∈ᵖ◌ in m
+  pub mod IsInertiaRing where
+    -- If `L` is Galois over the field `E` with the inertia group of `P` as a Galois group (so `E`
+    -- is the inertia field of `P`), and `R` is an integrally closed subring of `E` with fraction
+    -- field `E` such that `B` is integral over `R`, then `R` is an inertia ring of `P`.
+    pub of_IsFractionRing {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {B : Type ℓ₁} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ (G : Type ℓ₂) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        ⦃actGB : MulSemiringAction G B⦄ (P : Ideal B) (R : Type ℓ₃) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        ⦃algRB : Algebra R B⦄ (L : Type ℓ₄) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄
+        ⦃actGL : MulSemiringAction G L⦄ ⦃smdG : SMulDistribClass G B L⦄ ⦃frBL : IsFractionRing B L⦄
+        (E : Type ℓ₅) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algRE : Algebra R E⦄ ⦃algRL : Algebra R L⦄
+        ⦃algEL : Algebra E L⦄ ⦃stR : IsScalarTower R E L⦄ ⦃stR' : IsScalarTower R B L⦄
+        ⦃icR : IsIntegrallyClosed R⦄ ⦃intRB : Algebra.IsIntegral R B⦄ ⦃frRE : IsFractionRing R E⦄
+        ⦃ggG : IsGaloisGroup (↥ (inertia G P)) E L⦄
+        → IsInertiaRing G P R
+    of_IsFractionRing {B} G P R L E =
+        mk ⦃to_is_galois_group = IsGaloisGroup.of_IsFractionRing (↥ (inertia G P)) R B E L⦄
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃gG : Group G⦄
-      ⦃actGS : MulSemiringAction G S⦄ ⦃ggG : IsGaloisGroup G R S⦄ ⦃finG : Finite G⦄ where
-    mod _ (p : Ideal R) ⦃primep : IsPrime p⦄ (P : Ideal S) ⦃loPp : LiesOver P p⦄
-        ⦃primeP : IsPrime P⦄ ⦃srfaR : Algebra.HasSeparableResidueFieldsAt R S p⦄ where
-      pub card-stabilizer-eq-card-inertia-mul-finrank :
-          Nat.card (↥ (MulAction.stabilizer G P)) ≡ Nat.card (↥ (inertia G P)) * inertia_deg P R
-      unfolding Subgroup.index
-      card-stabilizer-eq-card-inertia-mul-finrank =
-          sym (Subgroup.card-mul-index
-            (Subgroup.subgroup_of (inertia G P) (MulAction.stabilizer G P)))
-          ∙ ap₂ ◌*◌
-              (Nat.card_congr (MulEquiv-to_equiv (Subgroup.subgroup_of_equiv_of_le
-                  (inertia-le-stabilizer P))))
-              (ap Subgroup.index (
-                  AddSubgroup.subgroup_of-inertia (Submodule.to_add_subgroup P)
-                    (MulAction.stabilizer G P))
-                ∙ step)
-        where
-          step :
-              Subgroup.index
-                (AddSubgroup.inertia (Submodule.to_add_subgroup P) (↥ (MulAction.stabilizer G P)))
-              ≡ inertia_deg P R
-          step =
-              let instance i₁ = Localization.AtPrime.algebra_of_lies_over p P in
-              let instance st : IsScalarTower R (Localization.AtPrime p) (Localization.AtPrime P) =
-                Localization.AtPrime.is_scalar_tower_base p P in
-              let instance lh = is_local_hom_at_prime_ring_hom_algebra_map p P in
-              let instance i₃ : Algebra (ResidueField p) (ResidueField P) =
-                IsLocalRing.ResidueField.algebra_residue_field in
-              let instance i₂ = RingHom.to_algebra (
-                RingHom.comp (algebra_map (S ⧸ P) (ResidueField P))
-                  (algebra_map (R ⧸ p) (S ⧸ P))) in
-              let heq : RingHom.comp (algebra_map (S ⧸ P) (ResidueField P))
-                    (algebra_map (R ⧸ p) (S ⧸ P))
-                  ≡ RingHom.comp (algebra_map (ResidueField p) (ResidueField P))
-                      (algebra_map (R ⧸ p) (ResidueField p)) =
-                Quotient.RingHom-ext (
-                  RingHom.ext λ x.
-                    let a : ⟦ algebra_map (S ⧸ P) (ResidueField P) ⟧
-                          (⟦ algebra_map (R ⧸ p) (S ⧸ P) ⟧ (⟦ Quotient.mk p ⟧ x))
-                        ≡ ⟦ algebra_map R (ResidueField P) ⟧ x =
-                      ap (λ (y : S ⧸ P). ⟦ algebra_map (S ⧸ P) (ResidueField P) ⟧ y)
-                        (Quotient.algebra_map-mk_of_LiesOver P p x)
-                      ∙ algebra_map-quotient-ResidueField-mk P _
-                      ∙ sym (
-                          IsScalarTower.algebra_map_apply R S (ResidueField P)
-                            ⦃stR = unfold IsLocalRing.ResidueField in
-                              mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient.is_scalar_tower
-                                R S ⦃stR₁ = OreLocalization.is_scalar_tower_base ⦃actMX = _⦄⦄
-                                (IsLocalRing.maximal_ideal (Localization.AtPrime P))⦄
-                            x) in
-                    let b : ⟦ algebra_map (ResidueField p) (ResidueField P) ⟧
-                          (⟦ algebra_map (R ⧸ p) (ResidueField p) ⟧ (⟦ Quotient.mk p ⟧ x))
-                        ≡ ⟦ algebra_map R (ResidueField P) ⟧ x =
-                      ap
-                        (λ (y : ResidueField p).
-                          ⟦ algebra_map (ResidueField p) (ResidueField P) ⟧ y)
-                        (algebra_map-quotient-ResidueField-mk p x
-                          ∙ IsScalarTower.algebra_map_apply R (Localization.AtPrime p)
-                              (ResidueField p)
-                              ⦃stR = unfold IsLocalRing.ResidueField in
-                                mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient.is_scalar_tower
-                                  R (Localization.AtPrime p) ⦃stR₁ = IsScalarTower.right⦄
-                                  (IsLocalRing.maximal_ideal (Localization.AtPrime p))⦄
-                              x
-                          ∙ ap
-                              (λ (g : Localization.AtPrime p →+* ResidueField p).
-                                ⟦ g ⟧ (⟦ algebra_map R (Localization.AtPrime p) ⟧ x))
-                              (IsLocalRing.ResidueField.algebra_map-eq (Localization.AtPrime p)))
-                      ∙ IsLocalRing.ResidueField.algebra_map-residue
-                          (⟦ algebra_map R (Localization.AtPrime p) ⟧ x)
-                      ∙ ap
-                          (λ (y : Localization.AtPrime P).
-                            ⟦ IsLocalRing.residue (Localization.AtPrime P) ⟧ y)
-                          (sym (
-                            IsScalarTower.algebra_map_apply R (Localization.AtPrime p)
-                              (Localization.AtPrime P) x))
-                      ∙ ap
-                          (λ (g : Localization.AtPrime P →+* ResidueField P).
-                            ⟦ g ⟧ (⟦ algebra_map R (Localization.AtPrime P) ⟧ x))
-                          (sym (IsLocalRing.ResidueField.algebra_map-eq (Localization.AtPrime P)))
-                      ∙ sym (
-                          IsScalarTower.algebra_map_apply R (Localization.AtPrime P)
-                            (ResidueField P)
-                            ⦃stR = unfold IsLocalRing.ResidueField in
-                              mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient.is_scalar_tower
-                                R (Localization.AtPrime P) ⦃stR₁ = IsScalarTower.right⦄
-                                (IsLocalRing.maximal_ideal (Localization.AtPrime P))⦄
-                            x) in
-                    unfold DFunLike.coe in a ∙ sym b) in
-              let instance t₁ : IsScalarTower (R ⧸ p) (S ⧸ P) (ResidueField P) =
-                IsScalarTower.of_algebra_map-eq' refl in
-              let instance t₂ : IsScalarTower (R ⧸ p) (ResidueField p) (ResidueField P) =
-                IsScalarTower.of_algebra_map-eq' heq in
-              let instance sep : Algebra.IsSeparable (ResidueField p) (ResidueField P) =
-                Algebra.HasSeparableResidueFieldsAt.is_separable P in
-              let instance g : IsGalois (ResidueField p) (ResidueField P) =
-                IsGalois.mk
-                  ⦃to_normal = IsFractionRing-normal G p P (ResidueField p) (ResidueField P)⦄ in
-              let instance f : Module.Finite (ResidueField p) (ResidueField P) =
-                IsFractionRing-Finite-of_IsInvariant G p P (ResidueField p) (ResidueField P) in
-              Nat.card_congr (
-                MulEquiv-to_equiv ⦃mulM = _⦄ (
-                  IsFractionRing.stabilizer_quotient_inertia_equiv G p P (ResidueField p)
-                    (ResidueField P)))
-              ∙ IsGalois.card-aut-eq-finrank (ResidueField p) (ResidueField P)
-              ∙ sym (inertia_deg-eq p P)
-
-      pub ncard-primes_over-mul-card-inertia-mul-finrank :
-          Set.ncard (primes_over p S) * Nat.card (↥ (inertia G P)) * inertia_deg P R ≡ Nat.card G
-      unfolding Cardinal.to_nat DFunLike.coe ENat.card ENat.to_nat_hom MonoidWithZeroHom.comp
-          Nat.card RingHomClass.to_ring_hom Set.encard Set.ncard
-      ncard-primes_over-mul-card-inertia-mul-finrank =
-          mul_assoc (Set.ncard (primes_over p S)) (Nat.card (↥ inertia G P)) (inertia_deg P R)
-          ∙ ap (Set.ncard (primes_over p S) *◌) (sym card-stabilizer-eq-card-inertia-mul-finrank)
-          ∙ ap (λ s. Set.ncard s * Nat.card (↥ MulAction.stabilizer G P))
-              (sym (Algebra.IsInvariant.orbit-eq-primes_over R S G p P))
-          ∙ sym (Nat.card-prod (↥ MulAction.orbit G P) (↥ MulAction.stabilizer G P))
-          ∙ Nat.card_congr (MulAction.orbit_prod_stabilizer_equiv_group G P)
-
-    mod _ ⦃domR : IsDomain R⦄ ⦃domS : IsDomain S⦄ ⦃finRS : Module.Finite R S⦄
-        ⦃flatRS : Module.Flat R S⦄ (p : Ideal R) (P : Ideal S) ⦃loPp : LiesOver P p⦄
-        ⦃primep : IsPrime p⦄ ⦃primeP : IsPrime P⦄
-        ⦃srfaR : Algebra.HasSeparableResidueFieldsAt R S p⦄ where
-      -- The cardinality of the inertia group is equal to the ramification index.
-      pub card-inertia-eq-ramification_idx_in : Nat.card (↥ (inertia G P)) ≡ ramification_idx_in p S
-      card-inertia-eq-ramification_idx_in =
-          let H =
-            rw (← inertia_deg_in-eq-inertia_deg p P G) at
-              (ncard-primes_over-mul-card-inertia-mul-finrank p P) in
-          let h1 : El (Set.ncard (primes_over p S) ≢ᵖ 0) =
-            by_denial (reify atomₛ)
-              (grind only (nat_arith, atoms, out_eq {A = ℕ}, H, Nat.card-pos {α = G})) in
-          let h2 : El (inertia_deg_in p S ≢ᵖ 0) =
-            by_denial (reify atomₛ)
-              (grind only (nat_arith, atoms, out_eq {A = ℕ}, H, Nat.card-pos {α = G})) in
-          simp (mul_left_inj' {M₀ = ℕ} {a = _} (dec ⦃d = →_encodes ⦃a = ≡_encodes⦄⦄ h2)) at (
-            simp (mul_right_inj' {M₀ = ℕ} {a = _} (dec ⦃d = →_encodes ⦃a = ≡_encodes⦄⦄ h1)) at (
-              rw (← ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in p S G,
-                  mul_assoc {G = ℕ} _)
-                at H))
-
-      -- The cardinality of the decomposition group is equal to the ramification index times the
-      -- inertia degree.
-      pub card-stabilizer-eq :
-          Nat.card (↥ (MulAction.stabilizer G P)) ≡ ramification_idx_in p S * inertia_deg_in p S
-      card-stabilizer-eq = rw (card-stabilizer-eq-card-inertia-mul-finrank p P,
-          card-inertia-eq-ramification_idx_in, inertia_deg_in-eq-inertia_deg p P G)
-
-  pub exists_comap-gal_restrict-eq {ℓ κ μ ν} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (K : Type κ) ⦃cK : Coded K⦄ (L : Type μ) ⦃cL : Coded L⦄
-      (S : Type ν) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algRK : Algebra R K⦄ ⦃algSL : Algebra S L⦄
-      ⦃algKL : Algebra K L⦄ ⦃algRL : Algebra R L⦄ ⦃stR : IsScalarTower R S L⦄
-      ⦃stR' : IsScalarTower R K L⦄ ⦃icS : IsIntegralClosure S R L⦄ ⦃fdKL : FiniteDimensional K L⦄
-      ⦃ddR : IsDedekindDomain R⦄ ⦃galKL : IsGalois K L⦄ ⦃frRK : IsFractionRing R K⦄ {p : Ideal R}
-      {P₁ P₂ : Ideal S} (hP₁ : P₁ ∈ primes_over p S) (hP₂ : P₂ ∈ primes_over p S)
-      → ∃ λ (σ : L ≃ₐ⟨ K ⟩ L). comap (⟦ gal_restrict R K L S ⟧ σ) P₁ ≡ P₂
-  unfolding DFunLike.coe map primes_over MulDistribMulAction.to_monoid_hom MulEquiv.to_monoid_hom
-      MulSemiringAction.to_ring_hom Set ◌∈ᵖ◌
-  exists_comap-gal_restrict-eq R K L S ⦃algRS⦄ ⦃algRL⦄ {p} {P₁} {P₂} hP₁ hP₂ =
-      let instance igKL = IsIntegralClosure.mul_semiring_action R K L S in
-      let I = integral_closure R L in
-      let instance d =
-        MulEquiv.is_domain (↥ I) ⦃sB = _⦄ ⦃domB = Subtype.is_domain ⦃algRS = algRL⦄⦄ (
-          AlgEquiv.to_mul_equiv ⦃sB = _⦄ (
-            IsIntegralClosure.equiv R S L (↥ I) ⦃rA' = Subalgebra.to_comm_ring I⦄
-              ⦃algA'B = Subalgebra.to_algebra I⦄)) in
-      let instance fr = IsIntegralClosure.IsFractionRing-of_finite_extension R K L S in
-      let instance sd : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) S L = smul_distrib_class_alg_equiv R K L S in
-      let instance ii =
-        Algebra.IsIntegral.of_finite R S ⦃finRB = IsIntegralClosure.finite R K L S⦄ in
-      obtain
-        (exists_smul-eq_of_IsGaloisGroup p P₂ P₁ ⦃hPp = dec (hP₂ ⬝₀)⦄ ⦃hp = dec (hP₂ ⬝₁)⦄
-          ⦃hQp = dec (hP₁ ⬝₀)⦄ ⦃loQp = dec (hP₁ ⬝₁)⦄ (L ≃ₐ⟨ K ⟩ L)
-          ⦃ggG = IsGaloisGroup.of_IsFractionRing _ R S K L⦄)
-        λ σ h.
-          let g = ⟦ gal_restrict R K L S ⟧ σ in
-          rw (← h) (∣ (σ, comap-map_of_Bijective g (AlgEquiv.bijective g)) ∣₁)
-
+pub from Ideal.IsDecompositionRing use
+    encodes as Ideal-IsDecompositionRing-encodes, mere as Ideal-IsDecompositionRing-mere
 pub from Ideal use
-    mul_action_elem_primes_over as Ideal-mul_action_elem_primes_over,
-    mul_action_alg_equiv_elem_primes_over as Ideal-mul_action_alg_equiv_elem_primes_over,
-    is_pretransitive_of_is_galois_group as Ideal-is_pretransitive_of_is_galois_group
+    IsDecompositionRing-to_is_galois_group as Ideal-IsDecompositionRing-to_is_galois_group,
+    is_decomposition_ring as Ideal-is_decomposition_ring, is_inertia_ring as Ideal-is_inertia_ring
+pub from Ideal.IsInertiaRing use
+    encodes as Ideal-IsInertiaRing-encodes, mere as Ideal-IsInertiaRing-mere
+
+-- Let L/K be a Galois extension of fields and let `P` be a prime ideal of `B`. The predicate that
+-- says that `D` is the decomposition field of `P` in L/K, that is the subfield fixed by the
+-- decomposition subgroup of `P`, that is the stabilizer of `P` in Gal(L/K).
+pub record IsDecompositionField {ℓ κ μ ν} (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄
+    {B : Type μ} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+    ⦃rB : CommRing B⦄ (P : Ideal B) (D : Type ν) ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+    ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ : Type (κ ⊔ ν) where
+  pub to_is_galois_group : IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L
+  pub open to_is_galois_group use *
+
+abbrev pub IsDecompositionFieldᵖ {ℓ κ μ ν} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B) (D : Type ν)
+    ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+    → Ω
+IsDecompositionFieldᵖ K L P D = ⟪ IsDecompositionField K L P D ⟫
+
+pub mod IsDecompositionField where
+  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ where
+    instance abbrev pub encodes {ν} :
+        {P : Ideal B} {D : Type ν} ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+        → Enc (IsDecompositionField K L P D)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ν} :
+        {P : Ideal B} {D : Type ν} ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+        → Mere (IsDecompositionField K L P D)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ν} :
+        {D : Type ν} ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ {P : Ideal B}
+        ⦃to_is_galois_group : IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L⦄
+        → IsDecompositionField K L P D
+    mk ⦃to_is_galois_group⦄ = record { to_is_galois_group = to_is_galois_group }
+
+pub from IsDecompositionField use
+    encodes as IsDecompositionField-encodes, mere as IsDecompositionField-mere
+
+instance pub IsDecompositionField-to_is_galois_group {ℓ κ μ ν} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ {D : Type ν}
+    ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ {P : Ideal B}
+    ⦃i : IsDecompositionField K L P D⦄
+    → IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L
+IsDecompositionField-to_is_galois_group ⦃i⦄ = i.to_is_galois_group
+
+pub mod IsDecompositionField where
+  pub iff {ℓ κ μ ν} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
+      (D : Type ν) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+      → IsDecompositionField K L P D ↔ IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L
+  iff K L P D = (λ h. h.to_is_galois_group, λ h. mk ⦃to_is_galois_group = h⦄)
+
+instance pub is_decomposition_field_of_is_galois_group {ℓ κ μ ν} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B) (D : Type ν)
+    ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+    ⦃h : IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L⦄
+    → IsDecompositionField K L P D
+is_decomposition_field_of_is_galois_group K L P D = IsDecompositionField.mk
+
+-- Let L/K be a Galois extension of fields and let `P` be a prime ideal of `B`. The predicate that
+-- says that `E` is the inertia field of `P` in L/K, that is the subfield fixed by the inertia
+-- subgroup of `P` in Gal(L/K).
+pub record IsInertiaField {ℓ κ μ ν} (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄
+    {B : Type μ} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄
+    ⦃rB : CommRing B⦄ (P : Ideal B) (E : Type ν) ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
+    ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ : Type (κ ⊔ ν) where
+  pub to_is_galois_group : IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L
+  pub open to_is_galois_group use *
+
+abbrev pub IsInertiaFieldᵖ {ℓ κ μ ν} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B) (E : Type ν)
+    ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+    → Ω
+IsInertiaFieldᵖ K L P E = ⟪ IsInertiaField K L P E ⟫
+
+pub mod IsInertiaField where
+  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ where
+    instance abbrev pub encodes {ν} :
+        {P : Ideal B} {E : Type ν} ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
+        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+        → Enc (IsInertiaField K L P E)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ν} :
+        {P : Ideal B} {E : Type ν} ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
+        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+        → Mere (IsInertiaField K L P E)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ν} :
+        {E : Type ν} ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
+        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ {P : Ideal B}
+        ⦃to_is_galois_group : IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L⦄
+        → IsInertiaField K L P E
+    mk ⦃to_is_galois_group⦄ = record { to_is_galois_group = to_is_galois_group }
+
+pub from IsInertiaField use encodes as IsInertiaField-encodes, mere as IsInertiaField-mere
+
+pub IsInertiaField-to_is_galois_group {ℓ κ μ ν} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ {E : Type ν}
+    ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ {P : Ideal B}
+    ⦃i : IsInertiaField K L P E⦄
+    → IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L
+IsInertiaField-to_is_galois_group ⦃i⦄ = i.to_is_galois_group
+
+pub mod IsInertiaField where
+  pub iff {ℓ κ μ ν} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
+      (E : Type ν) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
+      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+      → IsInertiaField K L P E ↔ IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L
+  iff K L P E = (λ h. h.to_is_galois_group, λ h. mk ⦃to_is_galois_group = h⦄)
+
+instance pub is_inertia_field_of_is_galois_group {ℓ κ μ ν} :
+    (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+    ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B) (E : Type ν)
+    ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+    ⦃h : IsGaloisGroup (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E L⦄
+    → IsInertiaField K L P E
+is_inertia_field_of_is_galois_group K L P E = IsInertiaField.mk
+
+pub mod Subtype where
+  instance pub is_decomposition_field {ℓ κ μ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
+      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ ⦃galKL : IsGalois K L⦄
+      → IsDecompositionField K L P (
+          ↥ (
+            FixedPoints.intermediate_field {F = K} {E = L}
+              (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P))))
+  is_decomposition_field K L P =
+      IsDecompositionField.mk
+        ⦃to_is_galois_group = IsGaloisGroup.subgroup (L ≃ₐ⟨ K ⟩ L) K L
+          (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)⦄
+
+  instance pub is_inertia_field {ℓ κ μ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ (L : Type κ) ⦃cL : Coded L⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
+      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ ⦃galKL : IsGalois K L⦄
+      → IsInertiaField K L P
+          (↥ (FixedPoints.intermediate_field {F = K} {E = L} (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P))))
+  is_inertia_field K L P = IsInertiaField.mk
+
+pub from Subtype use
+    is_decomposition_field as Subtype-is_decomposition_field,
+    is_inertia_field as Subtype-is_inertia_field
+
+pub mod IsDecompositionField where
+  -- If `G` is a Galois group for L/K and the stabilizer of `P` in `G` is a Galois group for
+  -- L/D, then `D` is a decomposition field for `P`.
+  pub of_IsGaloisGroup {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
+      (D : Type ℓ₄) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃finG : Finite G⦄ ⦃actGL : MulSemiringAction G L⦄ ⦃ggG : IsGaloisGroup G K L⦄
+      ⦃actGB : MulSemiringAction G B⦄ ⦃algBL : Algebra B L⦄
+      ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄ ⦃smdG : SMulDistribClass G B L⦄
+      ⦃frBL : IsFractionRing B L⦄ ⦃h : IsGaloisGroup (↥ (MulAction.stabilizer G P)) D L⦄
+      → IsDecompositionField K L P D
+  of_IsGaloisGroup K L {B} P D G =
+      let symm₁ = MulEquiv.symm (
+        Ideal.stabilizer_equiv P (IsGaloisGroup.mul_equiv_alg_equiv G K L) λ x x'. in_eq (
+          Injective.unfold (FaithfulSMul.algebra_map-Injective B L) _ _ (
+            simp (algebra_map-smul' (⟦ IsGaloisGroup.mul_equiv_alg_equiv G K L ⟧ x) x' L,
+              IsGaloisGroup.mul_equiv_alg_equiv_apply_apply, algebra_map-smul' x x' L)))) in
+      (iff _ _ _ _).1 (
+        IsGaloisGroup.of_MulEquiv {A = D} symm₁
+          λ (x : ↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) (x' : L).
+            let σ = (⟦ symm₁ ⟧ x).0 in
+            obtain₂ (IsFractionRing.div_surjective B x') λ y z (_, right).
+              subst (λ x''. ⟦ symm₁ ⟧ x • x'' ≡ x • x'') right
+                (simp (smul-div₀' {α = ↥ (MulAction.stabilizer G P)} {β = L} _,
+                    smul-div₀' {α = ↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)} {β = L} _)
+                  (simp (← algebra_map-smul' σ y L, ← algebra_map-smul' σ z L,
+                      ← algebra_map-smul' x.0 y L, ← algebra_map-smul' x.0 z L)
+                    (simp Ideal.stabilizer_equiv_symm_apply_smul))))
+
+pub mod IsInertiaField where
+  -- If `G` is a Galois group for L/K and the inertia group of `P` in `G` is a Galois group for
+  -- L/E, then `E` is an inertia field for `P`.
+  pub of_IsGaloisGroup {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
+      (E : Type ℓ₄) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
+      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ (G : Type ℓ₅) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃finG : Finite G⦄ ⦃actGL : MulSemiringAction G L⦄ ⦃ggG : IsGaloisGroup G K L⦄
+      ⦃actGB : MulSemiringAction G B⦄ ⦃algBL : Algebra B L⦄
+      ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄ ⦃smdG : SMulDistribClass G B L⦄
+      ⦃frBL : IsFractionRing B L⦄ ⦃h : IsGaloisGroup (↥ (Ideal.inertia G P)) E L⦄
+      → IsInertiaField K L P E
+  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+  of_IsGaloisGroup K L {B} ⦃fK⦄ ⦃fL⦄ P E G =
+      let t = MulEquiv.symm (
+        Ideal.inertia_equiv {M = G} P (IsGaloisGroup.mul_equiv_alg_equiv G K L)
+          λ x' b'. in_eq (hq x' b')) in
+      ↔_mpr (iff _ _ _ _) (
+        IsGaloisGroup.of_MulEquiv {A = E} t λ x y.
+          let k : (b : B) → ⟦ t ⟧ x • ⟦ algebra_map B L ⟧ b ≡ x • ⟦ algebra_map B L ⟧ b = λ b.
+            sym (algebra_map-smul' (⟦ t ⟧ x).0 b L)
+            ∙ ap ⟦ algebra_map B L ⟧ (
+                Ideal.inertia_equiv_symm_apply_smul {M = G} P
+                  (IsGaloisGroup.mul_equiv_alg_equiv G K L) (λ x' b'. in_eq (hq x' b')) x b)
+            ∙ algebra_map-smul' x.0 b L in
+          obtain₂ (IsFractionRing.div_surjective B y) λ a c (_, r).
+            subst (λ z. ⟦ t ⟧ x • z ≡ x • z) r
+              (smul-div₀' (⟦ t ⟧ x) _ _
+                ∙ ap₂
+                    (◌/◌
+                      ⦃i = (GroupWithZero.to_div_inv_monoid {G₀ = L}
+                        ⦃i = DivisionSemiring.to_group_with_zero {K = L}
+                          ⦃i = Semifield.to_division_semiring {K = L}
+                            ⦃i = Field.to_semifield {K = L} ⦃fK = fL⦄⦄⦄⦄).to_div⦄)
+                    (k a) (k c)
+                ∙ sym (smul-div₀' x _ _)))
+    where
+      hq : (x : G) (b : B) → ⟦ IsGaloisGroup.mul_equiv_alg_equiv G K L ⟧ x • b ≡ x • b
+      hq x b = Injective.unfold (FaithfulSMul.algebra_map-Injective B L) _ _ (
+          algebra_map-smul' (⟦ IsGaloisGroup.mul_equiv_alg_equiv G K L ⟧ x) b L
+          ∙ IsGaloisGroup.mul_equiv_alg_equiv_apply_apply G K L x _
+          ∙ sym (algebra_map-smul' x b L))
+
+pub mod IsDecompositionField where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃}
+      ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄
+      (P : Ideal B) (D : Type ℓ₄) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ (D' : Type ℓ₅) ⦃cD' : Coded D'⦄ ⦃fD' : Field D'⦄
+      ⦃algD'L : Algebra D' L⦄ ⦃dfK : IsDecompositionField K L P D⦄
+      ⦃dfK' : IsDecompositionField K L P D'⦄ where
+    -- Two decomposition fields are isomorphic.
+    unfoldable pub ring_equiv : D ≃+* D'
+    ring_equiv =
+        IsGaloisGroup.ring_equiv (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D D' L
+          ⦃hA = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄
+          ⦃hA' = IsDecompositionField-to_is_galois_group ⦃i = dfK'⦄⦄
+
+    pub algebra_map-ring_equiv_apply :
+        (x : D) → ⟦ algebra_map D' L ⟧ (⟦ ring_equiv ⟧ x) ≡ ⟦ algebra_map D L ⟧ x
+    unfolding DFunLike.coe Equiv.trans ring_equiv IsGaloisGroup.ring_equiv MulEquiv.trans
+        RingEquiv.trans
+    algebra_map-ring_equiv_apply x =
+        IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply
+          (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D' L ⦃hA = _⦄ _
+        ∙ IsGaloisGroup.ring_equiv_fixed_points_apply_coe (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P))
+            D L ⦃hA = _⦄ x
+
+    pub algebra_map-ring_equiv_symm_apply :
+        (x : D') → ⟦ algebra_map D L ⟧ (⟦ RingEquiv.symm ring_equiv ⟧ x) ≡ ⟦ algebra_map D' L ⟧ x
+    unfolding DFunLike.coe Equiv.trans ring_equiv IsGaloisGroup.ring_equiv MulEquiv.symm
+        MulEquiv.trans RingEquiv.symm RingEquiv.trans
+    algebra_map-ring_equiv_symm_apply x =
+        IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply
+          (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) D L ⦃hA = _⦄ _
+        ∙ IsGaloisGroup.ring_equiv_fixed_points_apply_coe (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P))
+            D' L ⦃hA = _⦄ x
+
+pub mod IsInertiaField where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃}
+      ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄
+      (P : Ideal B) (E : Type ℓ₄) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
+      ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ (E' : Type ℓ₅) ⦃cE' : Coded E'⦄ ⦃fE' : Field E'⦄
+      ⦃algE'L : Algebra E' L⦄ ⦃ifK : IsInertiaField K L P E⦄ ⦃ifK' : IsInertiaField K L P E'⦄ where
+    -- Two inertia fields are isomorphic.
+    unfoldable pub ring_equiv : E ≃+* E'
+    ring_equiv =
+        IsGaloisGroup.ring_equiv (↥ (Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P)) E E' L
+          ⦃hA = ifK.to_is_galois_group⦄ ⦃hA' = ifK'.to_is_galois_group⦄
+
+    pub algebra_map-ring_equiv_apply :
+        (x : E) → ⟦ algebra_map E' L ⟧ (⟦ ring_equiv ⟧ x) ≡ ⟦ algebra_map E L ⟧ x
+    unfolding DFunLike.coe Equiv.trans IsGaloisGroup.ring_equiv ring_equiv MulEquiv.trans
+        RingEquiv.trans
+    algebra_map-ring_equiv_apply x =
+        IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply
+          (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) E' L ⦃hA = IsInertiaField-to_is_galois_group {P = P}⦄ _
+        ∙ IsGaloisGroup.ring_equiv_fixed_points_apply_coe (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) E L
+            ⦃hA = IsInertiaField-to_is_galois_group {P = P}⦄ x
+
+    pub algebra_map-ring_equiv_symm_apply :
+        (x : E') → ⟦ algebra_map E L ⟧ (⟦ RingEquiv.symm ring_equiv ⟧ x) ≡ ⟦ algebra_map E' L ⟧ x
+    unfolding DFunLike.coe Equiv.trans IsGaloisGroup.ring_equiv ring_equiv MulEquiv.symm
+        MulEquiv.trans RingEquiv.symm RingEquiv.trans
+    algebra_map-ring_equiv_symm_apply x =
+        IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply
+          (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) E L ⦃hA = IsInertiaField-to_is_galois_group {P = P}⦄ _
+        ∙ IsGaloisGroup.ring_equiv_fixed_points_apply_coe (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) E' L
+            ⦃hA = IsInertiaField-to_is_galois_group {P = P}⦄ x
+
+pub mod IsDecompositionField where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (A : Type ℓ₁) ⦃cA : Coded A⦄ (K : Type ℓ₂) ⦃cK : Coded K⦄ (L : Type ℓ₃)
+      ⦃cL : Coded L⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+      ⦃algKL : Algebra K L⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ (p : Ideal A)
+      (P : Ideal B) ⦃fdKL : FiniteDimensional K L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+      ⦃ggK : IsGaloisGroup (L ≃ₐ⟨ K ⟩ L) A B⦄ ⦃ddA : IsDedekindDomain A⦄ ⦃ddB : IsDedekindDomain B⦄
+      ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃loPp : Ideal.LiesOver P p⦄
+      ⦃primep : Ideal.IsPrime p⦄ ⦃srfaA : Algebra.HasSeparableResidueFieldsAt A B p⦄
+      ⦃primeP : Ideal.IsPrime P⦄ (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃fD : Field D⦄
+      ⦃algDL : Algebra D L⦄ where
+    -- The degree [L : D] of `L` over the decomposition field `D` equals the product of the
+    -- ramification index and the inertia degree of `p` in `B`.
+    pub rank_left : ⦃dfK : IsDecompositionField K L P D⦄
+        → finrank D L ≡ Ideal.ramification_idx_in p B * Ideal.inertia_deg_in p B
+    rank_left ⦃dfK⦄ =
+        rw
+          (← IsGaloisGroup.card-eq-finrank (↥ MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P) _ _
+            ⦃ggG = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄)
+          (Ideal.card-stabilizer-eq p P)
+
+    -- The degree [D : K] of the decomposition field `D` over `K` equals the number of prime ideals
+    -- of `B` lying over `p`.
+    pub rank_right :
+        ⦃galKL : IsGalois K L⦄ ⦃algKD : Algebra K D⦄ ⦃stK : IsScalarTower K D L⦄
+        ⦃dfK : IsDecompositionField K L P D⦄
+        → finrank K D ≡ Set.ncard (Ideal.primes_over p B)
+    rank_right ⦃dfK⦄ =
+        let instance ialgDL = Module.Flat.is_torsion_free {R = D} {M = L} in
+        let this : FiniteDimensional D L = FiniteDimensional.right K D L in
+        let instance ithis' = Algebra.IsAlgebraic.of_finite D L ⦃finRA = this⦄ in
+        Injective.unfold (mul_left_Injective₀ (ne_of_gt (Module.finrank-pos ⦃finRM = this⦄))) _ _ (
+          rw (Module.finrank-mul-finrank _ _ _, rank_left ⦃dfK = dfK⦄,
+            Ideal.ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in _ _ (L ≃ₐ⟨ K ⟩ L),
+            IsGaloisGroup.card-eq-finrank _ K L))
+
+pub mod IsInertiaField where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} (A : Type ℓ₁) ⦃cA : Coded A⦄ (K : Type ℓ₂) ⦃cK : Coded K⦄ (L : Type ℓ₃)
+      ⦃cL : Coded L⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+      ⦃algKL : Algebra K L⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ (p : Ideal A)
+      (P : Ideal B) ⦃fdKL : FiniteDimensional K L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+      ⦃ggK : IsGaloisGroup (L ≃ₐ⟨ K ⟩ L) A B⦄ ⦃ddA : IsDedekindDomain A⦄ ⦃ddB : IsDedekindDomain B⦄
+      ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃loPp : Ideal.LiesOver P p⦄
+      ⦃primep : Ideal.IsPrime p⦄ ⦃srfaA : Algebra.HasSeparableResidueFieldsAt A B p⦄
+      ⦃primeP : Ideal.IsPrime P⦄ where
+    -- The degree [L : E] of `L` over the inertia field `E` equals the ramification index of `p` in
+    -- `B`.
+    pub rank_left {ℓ₅} :
+        (E : Type ℓ₅) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄
+        ⦃ifK : IsInertiaField K L P E⦄
+        → finrank E L ≡ Ideal.ramification_idx_in p B
+    rank_left E ⦃ifK⦄ =
+        rw
+          (← IsGaloisGroup.card-eq-finrank (↥ Ideal.inertia (L ≃ₐ⟨ K ⟩ L) P) _ _
+            ⦃ggG = IsInertiaField-to_is_galois_group ⦃i = ifK⦄⦄)
+          (Ideal.card-inertia-eq-ramification_idx_in p P)
+
+    -- The degree [E : K] of the inertia field `E` over `K` equals the product of the number of
+    -- prime ideals of `B` lying over `p` and the inertia degree of `p` in `B`.
+    pub rank_right {ℓ₅} :
+        (E : Type ℓ₅) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algEL : Algebra E L⦄ ⦃galKL : IsGalois K L⦄
+        ⦃algKE : Algebra K E⦄ ⦃stK : IsScalarTower K E L⦄ ⦃ifK : IsInertiaField K L P E⦄
+        → finrank K E ≡ Set.ncard (Ideal.primes_over p B) * Ideal.inertia_deg_in p B
+    rank_right E =
+        let instance ifE = is_principal_ideal_ring_of_semisimple {R = E} in
+        let instance ialgEL = Module.Flat.is_torsion_free {R = E} {M = L} in
+        let this : FiniteDimensional E L = FiniteDimensional.right K E L in
+        let instance ithis = Module.free_of_finite_type_torsion_free' ⦃finRM = this⦄ in
+        let instance ithis' = Algebra.IsAlgebraic.of_finite E L ⦃finRA = this⦄ in
+        Injective.unfold
+          (mul_left_Injective₀ (ne_of_gt (
+              Module.finrank-pos ⦃finRM = this⦄
+                ⦃tfRM = Module.Flat.is_torsion_free
+                  ⦃flatRM = Module.FaithfullyFlat-to_flat
+                    ⦃i = Module.FaithfullyFlat.of_is_integral_of_is_domain⦄⦄⦄)))
+          _ _
+          (rw
+            (Module.finrank-mul-finrank _ _ _
+                ⦃freeKA = Module.free_of_finite_type_torsion_free' ⦃finRM = this⦄
+                  ⦃tfRM = Module.Flat.is_torsion_free
+                    ⦃flatRM = Module.FaithfullyFlat-to_flat
+                      ⦃i = Module.FaithfullyFlat.of_is_integral_of_is_domain⦄⦄⦄⦄,
+              rank_left E, mul_assoc {G = ℕ} _,
+              mul_comm (Ideal.inertia_deg_in p B) (Ideal.ramification_idx_in p B),
+              Ideal.ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in _ _ (L ≃ₐ⟨ K ⟩ L),
+              IsGaloisGroup.card-eq-finrank _ K L))
+
+    -- The degree [E : D] of the inertia field `E` over the decomposition field `D` equals the
+    -- inertia degree of `p` in `B`.
+    pub rank-IsDecompositionField {ℓ₅ ℓ₆} :
+        (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+        ⦃dfK : IsDecompositionField K L P D⦄ (E : Type ℓ₆) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+        ⦃algEL : Algebra E L⦄ ⦃galKL : IsGalois K L⦄ ⦃algKD : Algebra K D⦄ ⦃algKE : Algebra K E⦄
+        ⦃algDE : Algebra D E⦄ ⦃stK : IsScalarTower K D E⦄ ⦃stK' : IsScalarTower K E L⦄
+        ⦃stK'' : IsScalarTower K D L⦄ ⦃ifK : IsInertiaField K L P E⦄
+        → finrank D E ≡ Ideal.inertia_deg_in p B
+    rank-IsDecompositionField D ⦃dfK⦄ E =
+        let this = Module.finrank-mul-finrank K D E in
+        simp
+          (mul_right_inj' (
+            nonempty_elim
+              (Ideal.nonempty_primes_over ⦃fsmRS = Module.IsTorsionFree.to_faithful_smul⦄ p)
+              λ (val : ↥ Ideal.primes_over p B).
+                Set.ncard-ne-zero_of_mem val.1 (Algebra.QuasiFinite.Finite-primes_over p)))
+          at (rw (rank_right E, IsDecompositionField.rank_right A K L p P D ⦃dfK = dfK⦄) at this)
+
+pub mod IsDecompositionField where
+  -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below `P`,
+  -- then `P` is the only prime of `L` above `𝓟D`.
+  pub primes_over-eq-singleton {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (K : Type ℓ₁) ⦃cK : Coded K⦄ (L : Type ℓ₂) ⦃cL : Coded L⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ ⦃rB : CommRing B⦄ (P : Ideal B)
+      ⦃algBL : Algebra B L⦄ ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄
+      ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄ ⦃frBL : IsFractionRing B L⦄ (D : Type ℓ₄)
+      ⦃cD : Coded D⦄ (𝓞D : Type ℓ₅) ⦃c𝓞D : Coded 𝓞D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄
+      ⦃r𝓞D : CommRing 𝓞D⦄ ⦃alg𝓞DD : Algebra 𝓞D D⦄ ⦃alg𝓞DB : Algebra 𝓞D B⦄ ⦃alg𝓞DL : Algebra 𝓞D L⦄
+      ⦃st𝓞D : IsScalarTower 𝓞D D L⦄ ⦃st𝓞D' : IsScalarTower 𝓞D B L⦄
+      ⦃dfK : IsDecompositionField K L P D⦄ ⦃fr𝓞DD : IsFractionRing 𝓞D D⦄ (𝓟D : Ideal 𝓞D)
+      ⦃ic𝓞D : IsIntegrallyClosed 𝓞D⦄ ⦃int𝓞DB : Algebra.IsIntegral 𝓞D B⦄ ⦃hD : Ideal.LiesOver P 𝓟D⦄
+      ⦃hP : Ideal.IsPrime P⦄ ⦃finKL : Finite (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P))⦄
+      → Ideal.primes_over 𝓟D B ≡ ｛ P ｝ˢ
+  unfolding Ideal.primes_over MulAction.stabilizer MulAction.stabilizer_submonoid
+      MulSemiringAction.to_ring_hom Set SetLike.coe ◌∈ᵖ◌
+  primes_over-eq-singleton K L {B} P D 𝓞D ⦃dfK⦄ 𝓟D ⦃hD⦄ ⦃hP⦄ =
+      let S = MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P in
+      let this =
+        IsGaloisGroup.of_IsFractionRing (↥ S) 𝓞D B D L ⦃gG = Subgroup.to_group S⦄
+          ⦃smdG = Submonoid.smul_distrib_class S⦄
+          ⦃hGKL = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄ in
+      Set.eq-singleton_iff_unique_mem.1 (in_and (enc hP) (enc hD),
+        λ Q a.
+          let (l, r) = out_and a in
+          obtain
+            (Ideal.exists_smul-eq_of_IsGaloisGroup 𝓟D P Q ⦃hQp = dec l⦄ ⦃loQp = dec r⦄ (↥ S)
+              ⦃gG = _⦄ ⦃ggG = this⦄)
+            λ σ h. subst (◌≡ P) h (dec σ.1))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} (A : Type ℓ₁) ⦃cA : Coded A⦄ (K : Type ℓ₂) ⦃cK : Coded K⦄ (L : Type ℓ₃)
+      ⦃cL : Coded L⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+      ⦃algKL : Algebra K L⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algAB : Algebra A B⦄ where
+    IsDecompositionField-instances {ℓ₅ ℓ₆} :
+        (P : Ideal B) ⦃algAK : Algebra A K⦄ ⦃algAL : Algebra A L⦄ ⦃stA : IsScalarTower A K L⦄
+        ⦃algBL : Algebra B L⦄ ⦃stA' : IsScalarTower A B L⦄
+        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄
+        ⦃frAK : IsFractionRing A K⦄ ⦃frBL : IsFractionRing B L⦄ (D : Type ℓ₅) ⦃cD : Coded D⦄
+        (𝓞D : Type ℓ₆) ⦃c𝓞D : Coded 𝓞D⦄ ⦃fD : Field D⦄ ⦃algDL : Algebra D L⦄ ⦃r𝓞D : CommRing 𝓞D⦄
+        ⦃alg𝓞DD : Algebra 𝓞D D⦄ ⦃alg𝓞DB : Algebra 𝓞D B⦄ ⦃alg𝓞DL : Algebra 𝓞D L⦄
+        ⦃st𝓞D : IsScalarTower 𝓞D D L⦄ ⦃st𝓞D' : IsScalarTower 𝓞D B L⦄ ⦃galKL : IsGalois K L⦄
+        ⦃ddA : IsDedekindDomain A⦄ ⦃ddB : IsDedekindDomain B⦄ ⦃finAB : Module.Finite A B⦄
+        ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃algA𝓞D : Algebra A 𝓞D⦄ ⦃finA𝓞D : Module.Finite A 𝓞D⦄
+        ⦃stA'' : IsScalarTower A 𝓞D B⦄ ⦃dd𝓞D : IsDedekindDomain 𝓞D⦄
+        ⦃dfK : IsDecompositionField K L P D⦄ ⦃fr𝓞DD : IsFractionRing 𝓞D D⦄
+        → Module.Finite 𝓞D B
+          × (Module.IsTorsionFree 𝓞D B
+              × (Module.IsTorsionFree A 𝓞D
+                  × (IsGaloisGroup (L ≃ₐ⟨ K ⟩ L) A B
+                      × IsGaloisGroup (↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P)) 𝓞D B)))
+    IsDecompositionField-instances P D 𝓞D ⦃dfK⦄ =
+        let i = Module.Finite.right A 𝓞D B in
+        let j : Module.IsTorsionFree 𝓞D B =
+          Module.IsTorsionFree.iff_FaithfulSMul.1
+            (Algebra.IsAlgebraic.FaithfulSMul-tower_top A 𝓞D B) in
+        let k =
+          Module.IsTorsionFree.of_FaithfulSMul 𝓞D A B
+            ⦃fsmRA = Module.IsTorsionFree.to_faithful_smul ⦃tfRA = j⦄⦄ in
+        let l = IsGaloisGroup.of_IsFractionRing (L ≃ₐ⟨ K ⟩ L) A B K L in
+        let i₄ =
+          IsGaloisGroup.of_IsFractionRing (↥ MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P) 𝓞D B D L
+            ⦃hGKL = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄
+            ⦃intAB = Algebra.IsIntegral.of_finite 𝓞D B ⦃finRB = i⦄⦄ in
+        (i, (j, (k, (l, i₄))))
+
+    mod _ {ℓ₅ ℓ₆} (p : Ideal A) (P : Ideal B) ⦃algAK : Algebra A K⦄ ⦃algAL : Algebra A L⦄
+        ⦃stA : IsScalarTower A K L⦄ ⦃algBL : Algebra B L⦄ ⦃stA' : IsScalarTower A B L⦄
+        ⦃actKL : MulSemiringAction (L ≃ₐ⟨ K ⟩ L) B⦄ ⦃smdK : SMulDistribClass (L ≃ₐ⟨ K ⟩ L) B L⦄
+        ⦃loPp : Ideal.LiesOver P p⦄ ⦃frAK : IsFractionRing A K⦄ ⦃frBL : IsFractionRing B L⦄
+        (D : Type ℓ₅) ⦃cD : Coded D⦄ (𝓞D : Type ℓ₆) ⦃c𝓞D : Coded 𝓞D⦄ ⦃fD : Field D⦄
+        ⦃algDL : Algebra D L⦄ ⦃r𝓞D : CommRing 𝓞D⦄ ⦃alg𝓞DD : Algebra 𝓞D D⦄ ⦃alg𝓞DB : Algebra 𝓞D B⦄
+        ⦃alg𝓞DL : Algebra 𝓞D L⦄ ⦃st𝓞D : IsScalarTower 𝓞D D L⦄ ⦃st𝓞D' : IsScalarTower 𝓞D B L⦄
+        ⦃dfK : IsDecompositionField K L P D⦄ ⦃fr𝓞DD : IsFractionRing 𝓞D D⦄ (𝓟D : Ideal 𝓞D)
+        ⦃galKL : IsGalois K L⦄ ⦃ddA : IsDedekindDomain A⦄ ⦃ddB : IsDedekindDomain B⦄
+        ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃algA𝓞D : Algebra A 𝓞D⦄
+        ⦃finA𝓞D : Module.Finite A 𝓞D⦄ ⦃stA'' : IsScalarTower A 𝓞D B⦄ ⦃dd𝓞D : IsDedekindDomain 𝓞D⦄
+        ⦃fdKL : FiniteDimensional K L⦄ ⦃hD : Ideal.LiesOver P 𝓟D⦄ ⦃primep : Ideal.IsPrime p⦄
+        ⦃srfaA : Algebra.HasSeparableResidueFieldsAt A B p⦄ ⦃max𝓟D : Ideal.IsMaximal 𝓟D⦄
+        ⦃maxP : Ideal.IsMaximal P⦄ where
+      ramification_idx_in-eq-and-inertia_deg_in-eq :
+          Ideal.ramification_idx_in 𝓟D B ≡ Ideal.ramification_idx_in p B
+          × Ideal.inertia_deg_in 𝓟D B ≡ Ideal.inertia_deg_in p B
+      ramification_idx_in-eq-and-inertia_deg_in-eq =
+          let (a, (t, r)) =
+            IsDecompositionField.IsDecompositionField-instances P D 𝓞D ⦃dfK = dfK⦄ in
+          let instance i = Module.Flat.of_is_dedekind_domain_of_is_torsion_free ⦃tfRM = t⦄ in
+          let instance j = Module.IsTorsionFree.to_faithful_smul ⦃tfRA = t⦄ in
+          let (g, s) = r.1 in
+          let G = ↥ MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P in
+          eq-and-eq_of_pos_of_le_of_mul-le-mul
+            (Nat.pos_of_ne-zero (Ideal.ramification_idx_in-ne-zero G ⦃ggG = s⦄ ⦃finAB = a⦄))
+            (Nat.pos_of_ne-zero (Ideal.inertia_deg_in-ne-zero G ⦃ggG = s⦄ ⦃finAB = a⦄))
+            (rw (Ideal.ramification_idx_in-eq-ramification_idx p P (L ≃ₐ⟨ K ⟩ L) ⦃ggG = g⦄,
+                Ideal.ramification_idx_in-eq-ramification_idx _ P G ⦃ggG = s⦄)
+              (Ideal.ramification_idx_above_le 𝓟D P))
+            (rw (Ideal.inertia_deg_in-eq-inertia_deg p P (L ≃ₐ⟨ K ⟩ L) ⦃ggG = g⦄,
+                Ideal.inertia_deg_in-eq-inertia_deg _ P G ⦃ggG = s⦄)
+              (Ideal.inertia_deg_above_le 𝓟D P))
+            (rw
+              (rw
+                  (primes_over-eq-singleton K L P D _ ⦃dfK = dfK⦄ _
+                      ⦃int𝓞DB = Algebra.IsIntegral.of_finite 𝓞D B ⦃finRB = a⦄⦄,
+                    Set.ncard-singleton, one-mul _)
+                  at
+                  (Ideal.ncard-primes_over-mul-ramification_idx_in-mul-inertia_deg_in 𝓟D B
+                    ⦃finAB = a⦄ G ⦃ggG = s⦄),
+                IsGaloisGroup.card-eq-finrank _ D L
+                  ⦃ggG = IsDecompositionField-to_is_galois_group ⦃i = dfK⦄⦄,
+                rank_left A K _ p P ⦃ggK = g⦄ _ ⦃dfK = dfK⦄)
+              (le_refl _))
+
+      -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below
+      -- `P`, then the ramification index of `𝓟D` in `L` is equal to the ramification index of `p`
+      -- in `L`.
+      pub ramification_idx_in-eq : Ideal.ramification_idx_in 𝓟D B ≡ Ideal.ramification_idx_in p B
+      ramification_idx_in-eq =
+          (Up.HilbertTheory.IsDecompositionField.ramification_idx_in-eq-and-inertia_deg_in-eq A K L
+            p P D 𝓞D ⦃dfK = dfK⦄ 𝓟D).0
+
+      -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below
+      -- `P`, then the inertia degree of `𝓟D` in `L` is equal to the inertia degree of `p` in `L`.
+      pub inertia_deg_in-eq : Ideal.inertia_deg_in 𝓟D B ≡ Ideal.inertia_deg_in p B
+      inertia_deg_in-eq =
+          (Up.HilbertTheory.IsDecompositionField.ramification_idx_in-eq-and-inertia_deg_in-eq A K L
+            p P D 𝓞D ⦃dfK = dfK⦄ 𝓟D).1
+
+      -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below
+      -- `P`, then `𝓟D` is unramified over `K`.
+      pub ramification_idx-eq : Ideal.ramification_idx 𝓟D A ≡ 1
+      ramification_idx-eq =
+          let (_, (a, (_, (b, c)))) =
+            IsDecompositionField.IsDecompositionField-instances P D 𝓞D ⦃dfK = dfK⦄ in
+          grind only (right_eq-mul₀ (ne_of_gt (Ideal.ramification_idx-pos A P)),
+            rw (← Ideal.ramification_idx_in-eq-ramification_idx 𝓟D P _ ⦃ggG = c⦄,
+                Up.HilbertTheory.IsDecompositionField.ramification_idx_in-eq A K L p P D _
+                  ⦃dfK = dfK⦄,
+                Ideal.ramification_idx_in-eq-ramification_idx _ P _ ⦃ggG = b⦄)
+              at
+              (Ideal.ramification_idx_tower {R = A} 𝓟D P
+                ⦃flatST = Module.Flat.of_is_dedekind_domain_of_is_torsion_free ⦃tfRM = a⦄⦄))
+
+      -- Let `D` be the decomposition field of `P` in L/K. Let `𝓟D` be a prime ideal of `D` below
+      -- `P`, then the inertia degree of `𝓟D` over `K` is equal to `1`.
+      pub inertia_deg-eq : Ideal.inertia_deg 𝓟D A ≡ 1
+      inertia_deg-eq =
+          let (f, (t, (_, (g, s)))) =
+            IsDecompositionField.IsDecompositionField-instances P D 𝓞D ⦃dfK = dfK⦄ in
+          let S = ↥ (MulAction.stabilizer (L ≃ₐ⟨ K ⟩ L) P) in
+          (right_eq-mul₀ (
+              Ideal.inertia_deg_in-ne-zero S ⦃ggG = s⦄ ⦃finAB = f⦄
+                ⦃fsmAB = Module.IsTorsionFree.to_faithful_smul ⦃tfRA = t⦄⦄)).0
+            (rw (← Ideal.inertia_deg_in-eq-inertia_deg p P _ ⦃ggG = g⦄,
+                ← Up.HilbertTheory.IsDecompositionField.inertia_deg_in-eq _ K L _ P D 𝓞D ⦃dfK = dfK⦄
+                  𝓟D,
+                ← Ideal.inertia_deg_in-eq-inertia_deg 𝓟D P S ⦃ggG = s⦄)
+              at (Ideal.inertia_deg_tower {R = A} 𝓟D P))
+
+-- ── rulesets
+pub ruleset unmarked = (Ideal.IsInertiaRing-to_is_galois_group, IsInertiaField-to_is_galois_group)
+
+pub ruleset simps = (IsDecompositionField.algebra_map-ring_equiv_apply,
+    IsDecompositionField.algebra_map-ring_equiv_symm_apply,
+    IsInertiaField.algebra_map-ring_equiv_apply, IsInertiaField.algebra_map-ring_equiv_symm_apply)

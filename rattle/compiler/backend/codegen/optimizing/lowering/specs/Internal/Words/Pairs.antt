@@ -1,44 +1,61 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the code for an aggregate in a pair of words computes. Offsets and sizes count bytes.
+-- Casts to twice or four times a width, or to half of it.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌
-from Rattle.layout.specs.Internal.Functions use answers_of
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.machine.types use Size
-from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.types use BinOp, Operand as Word, Reg-Type as Reg
-from Rattle.mir.types use ty-Ty as Ty
-from Rattle.to_mid.specs.Internal.Slots use shape_size
-use Rattle.to_mid.specs.Internal.Words
-from Rattle.to_mid.types use operator-long-Long as Long
-from Rattle.x64_refinement.specs.Convention use word_bytes
-use RattleLanguage.Syntax as Mir
-from native.Bool use ltb
-from std.Bool use cond
-from std.Logic use ◌≢◌
-from std.Option use none as None
-from std.Path use ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.mir.types use operator-Mode as Mode
+from Rattle.o3_tracking.specs.Operations use is_narrow
+from Rattle.o3_words.types use Int
+from Rattle.to_mid.types use vector-casts-Halving as Halving
+from RattleLemmas.Lanes use saturate_signed, saturate_unsigned
+from RattleLemmas.Words use sign_extend, truncate
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.Option use Option, none as None, some as Some
 
-abbrev pub on_words : BinOp → ℕ → ℕ → ℕ
-on_words operator = Words.binary operator Size.S64
+abbrev pub doubles : (narrow wide : Width) → Bool
+doubles Width.W8 Width.W16 = true
+doubles Width.W16 Width.W32 = true
+doubles Width.W32 Width.W64 = true
+doubles _ _ = false
 
-abbrev pub pair_byte : (low high i : ℕ) → ℕ
-pair_byte low high i = cond (ltb i 8) (word_bytes low i) (word_bytes high (i - 8))
+abbrev pub between : (narrow wide : Width) → Option Width
+between Width.W8 Width.W32 = Some Width.W16
+between Width.W16 Width.W64 = Some Width.W32
+between _ _ = None
 
-abbrev pub byte_in : Regs → Long → (i : ℕ) → ℕ
-byte_in regs pair = pair_byte (operand regs pair.low) (operand regs pair.high)
+abbrev pub widens : (narrow wide : Width) → Bool
+widens Width.W8 Width.W16 = true
+widens Width.W8 Width.W32 = true
+widens Width.W16 Width.W32 = true
+widens Width.W16 Width.W64 = true
+widens Width.W32 Width.W64 = true
+widens _ _ = false
 
-abbrev pub IsShort : Word → Type 0
-IsShort (Word.Imm bits) = bits < 2 ^ 64
-IsShort (Word.Reg _) = Unit
+abbrev pub widening : Mode → (from to : Int) → Option Bool
+widening Mode.Strict from to = Some (from.signed && to.signed)
+widening Mode.Wrapping from _ = Some from.signed
+widening Mode.Saturating from to = cond (from.signed && not to.signed) None (Some from.signed)
+widening Mode.AnyNan _ _ = None
 
--- The words that hold these many bytes have no bits above their own.
-abbrev pub AreWords : Regs → Long → (size : ℕ) → Type 0
-AreWords regs pair size =
-    (0 < size → operand regs pair.low < 2 ^ 64) × (8 < size → operand regs pair.high < 2 ^ 64)
+abbrev pub halving : Mode → (from to : Int) → Option Halving
+halving Mode.Strict _ _ = Some Halving.Cut
+halving Mode.Wrapping _ _ = Some Halving.Cut
+halving Mode.Saturating from to =
+    cond (from.signed && is_narrow to.width)
+      (Some (cond to.signed Halving.NearestSigned Halving.NearestUnsigned)) None
+halving Mode.AnyNan _ _ = None
 
-abbrev pub HasSize : Layouts → Ty → (size : ℕ) → Type 0
-HasSize layouts ty size =
-    let shape = (answers_of layouts).shape ty in (shape ≢ None) × (size ≡ shape_size layouts shape)
+abbrev pub widened : (signs : Bool) (narrow wide : Width) → ℕ → ℕ
+widened signs narrow wide x = cond signs (sign_extend (width narrow) (width wide) x) x
+
+abbrev pub halved : Halving → Width → ℕ → ℕ
+halved Halving.Cut w x = truncate (width w) x
+halved Halving.NearestSigned w x = truncate (width w) (saturate_signed (width w) x)
+halved Halving.NearestUnsigned w x = truncate (width w) (saturate_unsigned (width w) x)
+
+abbrev pub low_halves : Width → ℕ
+low_halves Width.W8 = 0x00FF_00FF_00FF_00FF
+low_halves _ = 0x0000_FFFF_0000_FFFF

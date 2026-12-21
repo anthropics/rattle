@@ -1,344 +1,264 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps that `spawn`, `pop`, `work` and `run` take on the queue's two types.
-mod Queue {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌+◌
-from Rattle.tasks.crate.proofs.Workers {𝓁} use
-    at_work, has_drained, leave, new_queue, owes_task, pop, push, start_work, task_returns
-from Rattle.tasks.specs.Jobs use
-    Drains, Holder, Jobs, a_task, a_worker, decode_queue, depth_of, entry_for, holder_of, job_of,
-    the_caller
-from Rattle.tasks.specs.Queue use
-    AllReady, AreNames, HasNoLevel, fpending, fshared_lock, fwaiting, holder_in, holder_number,
-    names_from, pending_definition, queue_definition, queue_model
-from Rattle.tasks.specs.Workers use
-    Names, WasEmptied, Worker, fduty, fholder, fover, only_atom, seen_by, spawns_at
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use step_to
-from RattleAssertions.Quantifiers use exists
+-- `run`
+from RattleGenerated.Prelude use ThisTarget
+mod Run {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.alloc.contracts {𝓁} as alloc_contracts
+use Rattle.core.contracts {𝓁} as core
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use rewriting_latest
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Tokens {𝓁} use for_ever
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
+use Rattle.core.specs.Lemmas.Written
+from Rattle.core.specs.Lemmas.Written use fact_of, from_clause, to_clause
+use Rattle.std.contracts {𝓁} as std_contracts
+use Rattle.tasks.contracts {𝓁} as contracts
+use Rattle.tasks.crate.contracts {𝓁} as helpers
+use Rattle.tasks.crate.goals {𝓁} as goals
+from Rattle.tasks.crate.proofs.Queue {𝓁} use
+    add_atom, is_drained, lend_lock, lock_twice, new_waiting, remove_atom
+from Rattle.tasks.crate.proofs.Steps {𝓁} use
+    and_clauses, asks, asks_limited, asks_unless, asks_within, in_each, partial_call,
+    partial_callee, passing
+from Rattle.tasks.crate.proofs.Types {𝓁} use
+    Scene, drop_witness, drops_tasks, its_jobs, its_list, its_task, lock_name, pending_lives,
+    pending_source, queue_name, task_drop, task_lives, the_pending, the_reference
+from Rattle.tasks.crate.proofs.Workers {𝓁} use end_life, is_over
+use Rattle.tasks.crate.src
+from Rattle.tasks.specs.Jobs use a_worker, the_caller
+from Rattle.tasks.specs.Queue use queue_model
+from Rattle.tasks.specs.Task use Tasks
+from RattleAssertions.Assertion {𝓁} use Resources, emp
 from RattleAssertions.Shares use whole
-from RattleDenotation.Expressions use read
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Alive {𝓁} use alive, dead
-from RattleOwnership.Atom {𝓁} use atom
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula {𝓁} use Definition
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use defining, mean, own, place, shared
-from RattleOwnership.Model use Model, nil, pair, right_of
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, args, concrete_of, fixed, item, nothing, region, sub_args, sub_fixed, sub_nothing
-from RattleOwnership.Observations.Observing use observed
+from RattleContracts.Forms.Facts use by_fact
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleDescriptions.Mode {𝓁} use IsBelow, same_measure
+from RattleLanguage.Syntax use Ty, known
+from RattleLanguage.Value use Value, aggregate, ptr, to_values
+from RattleOwnership.Lifetime use ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use place
+from RattleOwnership.Model use left_of, listed, nil
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
+from RattleOwnership.References use scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Source {𝓁} use SourceType
-from RattleOwnership.Stored.Setting {𝓁} use Defines, included
-from RattleOwnership.Stored.World {𝓁} use borrow_world, ◌⇛◌
-from RattleOwnership.Tokens use Token, halved
-from RattleOwnership.Values use IsPlace, field_pointer
+from RattleOwnership.Stored.World {𝓁} use pending
+from RattleOwnership.Values use field_pointer, first_value
 from RattleSep.Obtaining use learn
-from RattleSep.Script {𝓁} use both_twice, refute, resuming, ◌▸◌
+from RattleSep.Places.Fields {𝓁} use fields_points, points_fields
+from RattleSep.Places.Laws {𝓁} use points_place, points_room
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
+from RattleSep.Statements.Effects {𝓁} use addressing, known_variant
+from RattleSep.Statements.Steps {𝓁} use assigning, returning
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, assoc', at_mono, at_split, comm, first, forget, itself, mono, second, ◌⨾◌
+    add_emp, alone, assoc, assoc', first, itself, mono, same, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Alive {𝓁} use alive_join, alive_split, dead_twice
-from RattleTypes.Builtin.Shared {𝓁} use both_included, lend_shared, some_twice
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Observing use observed_always, observed_both, observed_mono, observed_twice
-from RattleTypes.Rules.Borrows {𝓁} use borrow_open, within
-from RattleTypes.Rules.Inclusion {𝓁} use extend, included_statically, included_trans, included_twice
-from RattleTypes.Rules.Invariants {𝓁} use invariant_twice
-from RattleTypes.Rules.Ownership {𝓁} use
-    Shares, look, pack, pack_shared, shared_included, shared_twice, unpack
-from RattleTypes.Setting {𝓁} use invariant, lender
-from RattleTypes.World {𝓁} use on_borrows
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, subst, sym, ◌≡◌
-
--- The arguments of a type with some ghosts and one lifetime that doesn't vary.
-abbrev pub with_ghosts : (ghosts : Name) → Lifetime → Name
-with_ghosts ghosts a = args (fixed ghosts) (args (fixed (region a)) nothing)
-
-no_other : (ghosts : Name) (a : Lifetime) (b : Name)
-    → Subtype b (with_ghosts ghosts a)
-    → with_ghosts ghosts a ≡ b
-no_other _ _ _ (sub_args sub_fixed (sub_args sub_fixed sub_nothing)) = refl
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use entailed, have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Mode {𝓁} use deepened
+from RattleStatements.Proofs.Calls {𝓁} use all_met_above, known_by
+from RattleStatements.Proofs.Floors {𝓁} use same_floor
+from RattleStatements.Proofs.Goals {𝓁} use only_partial, partial_budget
+from RattleStatements.Use {𝓁} use calls_partially
+from RattleTypes.Builtin.Owned {𝓁} use scalar_in
+from RattleTypes.Builtin.Shared {𝓁} use shared_back
+from RattleTypes.Lifetime use ⊑_child, ⊑_refl
+from RattleTypes.Observing use observed_both, observed_mono, observed_possible
+from RattleTypes.Rules.Borrows {𝓁} use within
+from RattleTypes.Rules.Inclusion {𝓁} use included_statically
+from RattleTyping.Givens {𝓁} use use_among
+from std.Bool use false
+from std.List use [], ◌∷◌
+from std.Logic use inr
+from std.Option use none
+from std.Path use refl, sym
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- ---- `Pending`
-
-  pub record IsPending (P : Name) (Tasks : SourceType) (read : Tasks.Value → List Model) (q : Names)
-      (jobs : Jobs {𝓁}) : Type (𝓁 + 1) where
-    pub opens :
-        (m : Model) (v : Value) → own P m v ⊢ mean (fpending (concrete_of P) Tasks read q jobs v)
-    pub closes : (v : Value) → mean (fpending (concrete_of P) Tasks read q jobs v) ⊢ own P nil v
-
-  mod _ {id : ℕ} {d : Name → Definition} (it : Defines id d) (c : Concrete) (ghosts : Name)
-      (a : Lifetime) where
-    pub open_unvarying : (m : Model) (v : Value)
-        → own (item c id (with_ghosts ghosts a)) m v ⊢ mean ((d (with_ghosts ghosts a)).owned m v)
-    open_unvarying m v =
-        unpack c m v it _
-          λ b below. along (λ n. mean ((d n).owned m v)) (sym (no_other ghosts a b below))
-
-    -- The equation is `refl`.
-    pub is_pending :
-        (Tasks : SourceType) (read : Tasks.Value → List Model) (q : Names) (jobs : Jobs {𝓁})
-        → pending_definition c Tasks read (AreNames {𝓁} q) jobs ≡ d (with_ghosts ghosts a)
-        → IsPending (item c id (with_ghosts ghosts a)) Tasks read q jobs
-    is_pending Tasks read q jobs e = record {
-      opens = λ m v.
-          open_unvarying m v
-          ⨾ along (λ (def : Definition). mean (def.owned m v)) (sym e)
-          ⨾ for_each λ z. along (λ n. mean (fpending c Tasks read (names_from n) jobs v)) z.1.lower;
-      closes = λ v.
-          choosing _ (q, record { lower = refl }) itself
-          ⨾ along (λ (def : Definition). defining (def.owned nil v)) e
-          ⨾ pack nil v it c (with_ghosts ghosts a);
-    }
-
-  -- ---- Under the lock
-
-  pub new_waiting : (jobs : Jobs {𝓁})
-      → emp ⇛ exists λ (q : Names).
-        mean (fwaiting q jobs nil) ∗ alive (only_atom q.life) ∗ alive (only_atom q.setup)
-  new_waiting jobs =
-      new_queue jobs
-      ▸ entailed (
-          for_each λ q.
-            choosing _ q (mono (alone ⨾ mono itself (observed_always λ _ _ no. absurd no)) itself))
-
-  mod _ (q : Names) (jobs : Jobs {𝓁}) where
-    abbrev Waiting : (entries : Model) → Assertion
-    Waiting entries = mean (fwaiting q jobs entries)
-
-    pub push_task : (who : Holder) (mark code task entries : Model) (β : Lifetime) (τ : Token)
-        → τ.lifetime ⊑ β
-        → Waiting entries
-            ∗ observed (λ π. jobs.IsReady π (pair mark task))
-            ∗ mean (fholder q who β)
-            ∗ alive τ
-          ⇛ Waiting (pair (entry_for (spawns_at who) mark code task) entries)
-            ∗ observed (λ π. Drains jobs (seen_by q who π) → jobs.IsKept π (pair mark task))
-            ∗ alive τ
-    push_task who mark code task entries β τ lasts = by do
-      let new = entry_for (spawns_at who) mark code task
-      begin [ "waiting", "is ready", "holder", "alive" ]
-      have [ "waiting" ] [ "queue", "are ready" ] itself
-      update [ "queue", "holder", "alive" ] [ "queue", "kept", "alive" ]
-          (push q jobs who mark code task entries β τ lasts)
-      have [ "queue", "is ready", "are ready" ] [ "waiting" ] (
-          mono itself (
-            observed_both (λ π. jobs.IsReady π (pair mark task)) (AllReady jobs entries)
-            ⨾ observed_mono {P = λ π. jobs.IsReady π (pair mark task) × AllReady jobs entries π}
-                {Q = AllReady jobs (pair new entries)}
-                λ π both one is_in. elim is_in [
-                  | inl e ↦ subst (λ n. jobs.IsReady π (job_of n)) e both.0
-                  | inr older ↦ both.1 one older
-                ]))
-      finish [ "waiting", "kept", "alive" ] itself
-
-    pub pop_task : (one entries : Model) (σ : Token)
-        → σ.lifetime ⊑ [ q.life ]
-        → Waiting (pair one entries) ∗ alive σ
-          ⇛ Waiting entries ∗ observed (λ π. jobs.IsReady π (job_of one)) ∗ owes_task q jobs one σ
-    pop_task one entries σ lasts = by do
-      begin [ "waiting", "alive" ]
-      have [ "waiting" ] [ "queue", "is ready", "are ready" ] (mono itself (observed_twice _))
-      update [ "queue", "alive" ] [ "queue", "owed" ] (pop q jobs one entries σ lasts)
-      have [ "queue", "are ready" ] [ "waiting" ]
-          (mono itself (observed_mono {Q = AllReady jobs entries} λ _ h n older. h n (inr older)))
-      finish [ "waiting", "is ready", "owed" ]
-          (mono itself (mono (observed_mono λ _ h. h one (inl refl)) itself))
-
-    pub pop_nothing : (w : Worker) (σ τ : Token)
-        → Waiting nil ∗ at_work q jobs w σ ∗ mean (fover q.setup) ∗ alive τ
-          ⇛ Waiting nil ∗ observed (WasEmptied q) ∗ alive σ ∗ alive τ
-    pop_nothing w σ τ =
-        entailed (mono (first _) itself)
-        ▸ leave q jobs w σ τ
-        ▸ entailed (mono (alone ⨾ mono itself (observed_always λ _ _ no. absurd no)) itself)
-
-    pub is_drained : (entries : Model)
-        → Waiting entries ∗ observed (WasEmptied q) ∗ dead [ q.life ]
-          ⇛ observed λ π. Drains jobs (decode_queue π (queue_model q the_caller))
-    is_drained entries = entailed (mono (first _) itself) ▸ has_drained q jobs entries
-
-    -- The observation is what the task's `call_once` ensures, of the reference that `for_task` made.
-    pub task_is_done : (one : Model) (σ : Token)
-        → owes_task q jobs one σ
-            ∗ observed (λ π.
-              Drains jobs (decode_queue π (queue_model q (a_task (suc (depth_of one)))))
-              → jobs.IsKept π (job_of one))
-          ⇛ alive σ
-    task_is_done = task_returns q jobs
-
-  -- ---- Tokens
-
-  pub add_atom : (atom : ℕ) (τ : Token) → alive (only_atom atom) ∗ alive τ ⊢ alive (within atom τ)
-  unfolding alive
-  add_atom _ _ = mono (first _) itself
-
-  pub remove_atom :
-      (atom : ℕ) (τ : Token) → alive (within atom τ) ⊢ alive (only_atom atom) ∗ alive τ
-  unfolding alive
-  remove_atom _ _ = mono alone itself
-
-  -- A worker pledges one half of what τ gives it, and leaves the other with each task that it takes.
-  pub begin_work : (q : Names) (jobs : Jobs {𝓁}) (κ : Lifetime) (τ : Token)
-      → τ.lifetime ⊑ κ
-      → included κ [ q.life ] ∗ alive τ
-        ⇛ exists λ (z : Worker × (σ : Token) × σ.lifetime ⊑ [ q.life ]).
-          at_work q jobs z.0 (halved z.1)
-          ∗ alive (halved z.1)
-          ∗ step_to borrow_world (alive z.1) (alive τ)
-  begin_work q jobs κ τ lasts = by do
-    begin [ "included", "alive" ]
-    update [ "included", "alive" ] [ "alive" ] (on_borrows _ (extend [ q.life ] τ lasts))
-    wider ← obtain "alive" itself
-    have [ "alive" ] [ "alive", "back" ] itself
-    have [ "alive" ] [ "pledge", "alive" ] (alive_split wider.0)
-    update [ "pledge" ] [ "worker" ] (start_work q jobs (halved wider.0) wider.1)
-    w ← obtain "worker" itself
-    finish [ "worker", "alive", "back" ] (choosing _ (w, wider.0, wider.1) itself)
-
-  pub end_work : (σ τ : Token)
-      → step_to borrow_world (alive σ) (alive τ) ∗ alive (halved σ) ∗ alive (halved σ) ⇛ alive τ
-  end_work σ τ = entailed (mono itself (alive_join σ)) ▸ on_borrows _ (resuming _)
-
-  -- ---- References
-
-  holder_twice :
-      (q : Names) (who : Holder) (β : Lifetime) → let P = mean (fholder q who β) in P ⊢ P ∗ P
-  holder_twice q a_worker _ = some_twice λ V. at_mono V (dead_twice [ q.setup ]) ⨾ at_split _ _ V
-  holder_twice q the_caller β = included_twice β [ q.setup ]
-  holder_twice q (a_task _) β =
-      some_twice λ z. both_twice (included_twice β [ z.0.life ]) (invariant_twice _)
-
-  holder_shorter : (q : Names) (who : Holder) (α β : Lifetime)
-      → included α β ∗ mean (fholder q who β) ⊢ mean (fholder q who α)
-  holder_shorter _ a_worker _ _ = second _
-  holder_shorter q the_caller α β = included_trans α β [ q.setup ]
-  holder_shorter _ (a_task _) α β =
-      comm _ _
-      ⨾ for_each_beside _ _ λ z.
-        comm _ _ ⨾ assoc' _ _ _ ⨾ choosing _ z (mono (included_trans α β [ z.0.life ]) itself)
-
-  mod _ (c : Concrete) (Lock : Names → Name) (q : Names) (p : Pointer) where
-    -- What every holder has.
-    abbrev pub has_lock : Lifetime → Assertion
-    has_lock β = mean (fshared_lock c Lock q β p) ∗ included β [ q.life ]
-
-    pub lock_twice : (β : Lifetime) → has_lock β ⊢ has_lock β ∗ has_lock β
-    lock_twice β =
-        both_twice (some_twice λ x. shared_twice (Lock q) β x.0 (field_pointer c 0 0 p))
-          (included_twice β [ q.life ])
-
-    lock_included : (α β : Lifetime) → included α β ∗ has_lock β ⊢ has_lock α
-    lock_included α β =
-        both_included α β _ _
-          (comm _ _
-            ⨾ for_each_beside _ _ λ x.
-              comm _ _ ⨾ choosing _ x (shared_included (Lock q) α β x.0 (field_pointer c 0 0 p)))
-          (included_trans α β [ q.life ])
-
-    -- `run` gets the mutex back with `shared_back`, once the queue's life has ended.
-    pub lend_lock : (x : Model)
-        → IsPlace c p
-        → HasNoLevel x
-        → place (Lock q) x (field_pointer c 0 0 p)
-          ⇛ has_lock [ q.life ]
-            ∗ lender 0 [ q.life ] (flent_place (Lock q) whole x (field_pointer c 0 0 p))
-    lend_lock x is_place no_level =
-        lend_shared emp x (field_pointer c 0 0 p) [ q.life ] (Lock q)
-        ▸ entailed (
-            mono
-              (alone
-                ⨾ mono (choosing _ (x, is_place, no_level) itself)
-                    (included_statically (⊑_refl {α = [ q.life ]})))
-              itself)
-
-  -- The equation is `refl`.
-  mod _ {id : ℕ} {d : Name → Definition} (it : Defines id d) (c : Concrete) (ghosts : Name)
-      (a : Lifetime) (Lock : Names → Name)
-      (is_queue : queue_definition c Lock ≡ d (with_ghosts ghosts a)) (p : Pointer) where
-    pub reference_for : (q : Names) (who : Holder) (α β : Lifetime)
-        → α ⊑ β
-        → has_lock c Lock q p β ∗ mean (fholder q who α)
-          ⇛ shared (item c id (with_ghosts ghosts a)) α (queue_model q who) p
-    reference_for q who α β shorter = by do
-        begin [ "lock", "holder" ]
-        is_place ← learn [ "lock" ] (first _ ⨾ for_each λ z. forget ⨾ give z.1)
-        update [ "lock", "holder" ] [ "queue" ] (
-            entailed (
-              mono (add_emp ⨾ mono (included_statically shorter) itself ⨾ lock_included c Lock q p α β)
-                (along (λ o. mean (fholder q o α)) (read_back who))
-              ⨾ along (λ (def : Definition). mean (def.lent α (queue_model q who) p)) is_queue)
-            ▸ pack_shared emp it c (with_ghosts ghosts a) α (queue_model q who) p is_place)
-        finish [ "queue" ] itself
-      where
-        read_back : (o : Holder) → o ≡ holder_of (holder_number o)
-        read_back a_worker = refl
-        read_back the_caller = refl
-        read_back (a_task _) = refl
-
-    -- A task's reference ends no later than its worker's stay.
-    pub for_task : (q : Names) (w : Worker) (σ : Token) (depth : ℕ) (α β : Lifetime)
-        → α ⊑ β
-        → α ⊑ [ w.life ]
-        → has_lock c Lock q p β ∗ invariant (fduty q w σ)
-          ⇛ shared (item c id (with_ghosts ghosts a)) α (queue_model q (a_task depth)) p
-    for_task q w σ depth α β shorter in_stay =
-        entailed
-          (mono itself (choosing _ (w, σ) (add_emp ⨾ mono (included_statically in_stay) itself)))
-        ▸ reference_for q (a_task depth) α β shorter
-
-    queue_shares : (ϝ κ β : Lifetime) (m : Model)
-        → Shares
-            (item c id (with_ghosts ghosts a))
-            (queue_definition c Lock)
-            ϝ κ β m p
-            (mean ((queue_definition c Lock).lent κ m p))
-    queue_shares ϝ κ β m =
-        let q = names_from (right_of m) in
-        record {
-          begins = λ r G σ live _. by do
-            begin [ "borrow", "alive" ]
-            update [ "borrow", "alive" ] [ "_", "place" ]
-                (borrow_open G σ (flent_place (item c id (with_ghosts ghosts a)) r m p) live)
-            v ← obtain "place" itself
-            refute [ "place" ] (
-                second _
-                ⨾ open_unvarying it c ghosts a m v
-                ⨾ along (λ (def : Definition). mean (def.owned m v)) (sym is_queue)
-                ⨾ for_each λ no. absurd no);
-          begins_pinned = tt;
-          twice = both_twice (lock_twice c Lock q p β) (holder_twice q (holder_in m) β);
-          shortens =
-              both_included κ β _ _ (lock_included c Lock q p κ β)
-                (holder_shorter q (holder_in m) κ β);
-        }
-
-    pub look_queue : (κ : Lifetime) (τ : Token) (m : Model)
-        → τ.lifetime ⊑ κ
-        → let q = names_from (right_of m) in
-          shared (item c id (with_ghosts ghosts a)) κ m p ∗ alive τ
-          ⇛ (has_lock c Lock q p κ ∗ mean (fholder q (holder_in m) κ)) ∗ alive τ
-    look_queue κ τ m live =
-        let Q = mean ((queue_definition c Lock).lent κ m p) in
-        look c τ m p Q it (with_ghosts ghosts a) live λ b β below.
-          subst (λ n. Shares (item c id n) (d n) τ.lifetime κ β m p Q) (no_other ghosts a b below)
-            (subst (λ def. Shares (item c id (with_ghosts ghosts a)) def τ.lifetime κ β m p Q)
-              is_queue (queue_shares τ.lifetime κ β m))
-
--- So a clause about a reference speaks of that reference's own names.
-is_what_a_clause_sees :
-    (π : Ends) (m : Model) → decode_queue π m ≡ seen_by (names_from (right_of m)) (holder_in m) π
-is_what_a_clause_sees _ _ = refl
+  pub run-by_hand : goals.run
+  run-by_hand =
+      let all = goals.run-uses in
+      only_partial all src.run contracts.run-contract (λ _ _ _ _ h. h.lower)
+        λ G limit callees wanted generics uses met _.
+          let floor = deepened wanted in
+          let it : Scene = record {
+            a = generics.lifetime-a;
+            ghosts = generics.Queue-ghosts;
+          } in
+          let has = use_among G callees all uses in
+          let callee = partial_callee G callees all uses limit floor in
+          let known = known_by G callees all uses in
+          let may = partial_call limit floor in
+          let Tasks = its_list it in
+          implementing_plain src.run
+            [ concrete_of generics.F.name, generics.F-FnOnce-witness, generics.F-Drop-witness ]
+            contracts.run-contract none (partial_budget limit callees wanted)
+              generics
+            known refl refl
+            λ no_limit g τ t lasts suits. do
+              let instance unlimited = no_limit
+              let instance calm = entered (partial_budget limit callees wanted) t suits
+              let in_a : τ.lifetime ⊑ it.a = ⊑_trans lasts (fact_of met.0.satisfied)
+              let jobs = its_jobs it
+              let c = concrete_of (queue_name it)
+              let glue = drop_witness all
+              asked ← learn [ "pre" ] (second _ ⨾ observed_possible _)
+              have [ "pre" ] [ "task", "clauses" ] itself
+              update [] [ "all" ] (new_waiting jobs)
+              q ← obtain "all" itself
+              have [ "all" ] [ "waiting", "life", "setup" ] itself
+              let P = pending_source it q
+              let is_pending = the_pending it G (has contracts.Pending-ownership refl) q
+              let Lock = lock_name it q
+              let has_mutex = known_variant {types = [ concrete_of Lock ]} known c 0 refl
+              p ← reserving "slot" "storage" refl
+              -- Queue(Mutex::with_level(Pending(no_items())))
+              list ←
+                  invoking τ t
+                    (callee helpers.no_items-contract
+                      (record { T = its_task it }) τ.lifetime refl
+                      (tt, (record { satisfied = by_fact (⊑_trans in_a (task_lives it G)) }, tt)))
+                    (passing [] tt [] []) [] "list" refl ⊑_refl suits may
+                    (and_clauses λ _. asks limit tt)
+              x ← obtain "list" itself
+              let pending = aggregate (concrete_of P.name) 0 (to_values [ list ])
+              have [ "list", "waiting" ] [ "pending" ]
+                  (mono (mono itself (from_clause λ _ h. h)) itself
+                    ⨾ assoc _ _ _
+                    ⨾ choosing _ (x, [], list, refl) itself
+                    ⨾ is_pending.closes pending)
+              assigning refl
+              mutex ←
+                  invoking τ t
+                    (callee std_contracts.sync-mutex-impl-Mutex-T-Leveled-with_level-contract
+                      (record { T = P }) τ.lifetime refl
+                      (tt, (record { satisfied = by_fact (⊑_trans in_a (pending_lives it G q)) }, tt)))
+                    (passing [] (record { lower = record { level = none } }) [ nil ] [ pending ]) [ "pending" ] "mutex"
+                    refl ⊑_refl suits may (alone ⨾ and_clauses λ _. asks_limited limit tt)
+              m ← obtain "mutex" itself
+              no_level ← learn [ "mutex" ] (second _ ⨾ Written.observed_possible _)
+              assigning refl
+              storing "slot" refl itself
+              is_place ← learn [ "slot" ] (points_place c whole p _)
+              have [ "slot" ] [ "field", "rest" ] (points_fields whole p has_mutex (mutex, tt))
+              have [ "field", "mutex" ] [ "mutex" ] (
+                  choosing _ mutex (mono itself (first _))
+                  ⨾ same (place Lock m (field_pointer c 0 0 p)))
+              update [ "mutex" ] [ "lock", "loan" ]
+                  (lend_lock c (lock_name it) q p m is_place no_level.1)
+              -- queue.spawn(first), before any worker starts
+              let ρ = within q.life τ
+              let early = within q.setup ρ
+              let in_life : ρ.lifetime ⊑ [ q.life ] = ⊑_child ⊑_static
+              let reference_to = the_reference it G (has contracts.Queue-ownership refl) (ptr p) q
+              have [ "setup", "life", "alive" ] [ "alive" ]
+                  (mono itself (add_atom q.life τ) ⨾ add_atom q.setup ρ)
+              have [ "lock" ] [ "lock", "self" ] (lock_twice c (lock_name it) q p [ q.life ])
+              have [] [ "holder" ]
+                  (included_statically {κ = early.lifetime} {β = [ q.setup ]} (⊑_child ⊑_static))
+              update [ "self", "holder" ] [ "self" ]
+                  (reference_to the_caller early.lifetime [ q.life ] (⊑_trans ⊑_parent in_life))
+              addressing refl is_place
+              let shorter : IsBelow floor (record floor { during = early.lifetime }) = record {
+                measure = same_measure;
+                generic = λ _. same_measure;
+                during = ⊑_trans ⊑_parent (⊑_trans ⊑_parent lasts);
+                alive = (same_floor floor).alive;
+                depth = (same_floor floor).depth;
+              }
+              let spawning : contracts.impl-Queue-a-spawn-contract.Generics = record {
+                lifetime-a = it.a;
+                F = generics.F;
+                F-lives = generics.F-lives;
+                F-FnOnce-witness = generics.F-FnOnce-witness;
+                F-FnOnce = generics.F-FnOnce;
+                F-Drop-witness = generics.F-Drop-witness;
+                F-Drop = generics.F-Drop;
+                Queue-ghosts = it.ghosts;
+              }
+              _ ←
+                  invoking early t
+                    (callee contracts.impl-Queue-a-spawn-contract spawning early.lifetime refl (tt,
+                      all_met_above G false
+                        (contracts.run-contract.at_generics S.declarations generics).constraints
+                        shorter met))
+                    (passing early.lifetime g.0.ghost.1
+                      [ queue_model q the_caller, left_of g.0.models ]
+                      [ ptr p, first_value g.0.values ])
+                    [ "self", "task", "clauses" ] "promise" refl (in_each 1 ⊑_refl) suits may
+                    (assoc' _ _ _
+                      ⨾ mono itself (
+                          observed_mono
+                            λ _ h. (h.0, h.1, h.2, (⊑_trans ⊑_parent (⊑_trans ⊑_parent in_a), h.3))))
+              _ ← obtain "promise" itself
+              have [ "alive" ] [ "setup", "alive" ] (remove_atom q.setup ρ)
+              update [ "setup" ] [ "holder" ] (end_life q.setup ▸ entailed (is_over q.setup))
+              -- queue.work_on_two_threads()
+              update [ "lock", "holder" ] [ "self" ]
+                  (reference_to a_worker ρ.lifetime [ q.life ] in_life)
+              addressing refl is_place
+              _ ←
+                  invoking ρ t
+                    (callee helpers.impl-Queue-a-work_on_two_threads-contract
+                      (record { lifetime-a = it.a; Queue-ghosts = it.ghosts })
+                      ρ.lifetime refl
+                      (tt, (record { satisfied = by_fact (⊑_trans ⊑_parent in_a) }, tt)))
+                    (passing ρ.lifetime tt [ queue_model q a_worker ] [ ptr p ]) [ "self" ]
+                    "emptied" refl (in_each 1 ⊑_refl) suits may
+                    (alone ⨾ and_clauses λ _. asks_within limit (⊑_trans ⊑_parent in_a) (record { lower = refl }))
+              _ ← obtain "emptied" itself
+              -- The queue's life ends, so every task has kept its job.
+              have [ "alive" ] [ "life", "alive" ] (remove_atom q.life τ)
+              update [ "life" ] [ "dead" ] (end_life q.life)
+              update [ "loan", "dead" ] [ "mutex", "dead" ]
+                  (shared_back emp [ q.life ] Lock m (field_pointer c 0 0 p))
+              again ← obtain "mutex" itself
+              have [ "mutex" ] [ "field", "mutex" ] itself
+              loading _ _ "field" refl itself
+              have [ "field", "rest" ] [ "slot" ]
+                  (fields_points whole p has_mutex (again, tt) ⨾ points_room _ _ _)
+              inner ←
+                  invoking τ t
+                    (callee std_contracts.sync-mutex-impl-Mutex-T-L-into_inner-contract
+                      (record { T = P; L = std_contracts.sync-mutex-Leveled-source S.declarations })
+                      τ.lifetime refl
+                      (tt, (record { satisfied = by_fact (⊑_trans in_a (pending_lives it G q)) },
+                        (for_ever, tt))))
+                    (passing [] tt [ m ] [ again ]) [ "mutex" ] "pending" refl ⊑_refl suits may
+                    (alone ⨾ and_clauses λ _. asks_limited limit tt)
+              n ← obtain "pending" itself
+              left ← obtain "pending" (first _ ⨾ is_pending.opens n inner)
+              have [ "pending" ] [ "list", "_", "waiting" ] itself
+              have [ "emptied" ] [ "emptied" ] (second _ ⨾ from_clause λ _ h. h)
+              update [ "waiting", "emptied", "dead" ] [ "drained" ]
+                  (is_drained q jobs (listed left.1))
+              rewriting_latest refl (sym left.3)
+              assigning refl
+              _ ←
+                  invoking τ t
+                    (callee helpers.discard-contract
+                      (record {
+                        T = its_task it;
+                        T-Drop-witness = glue;
+                        T-Drop = task_drop;
+                      })
+                      τ.lifetime refl (tt,
+                        drops_tasks it G known glue (record floor { during = τ.lifetime })
+                          (has (calls_partially (alloc_contracts.object-impl-Drop-for-BoxDyn-D-drop-contract {𝓁, 𝓁}))
+                            refl)
+                          (has (calls_partially (core.ops-Drop-drops_nothing-contract {𝓁, 𝓁})) refl)
+                          in_a refl))
+                    (passing τ.lifetime tt [ left.0 ] [ left.2 ]) [ "list" ] "_" refl ⊑_refl suits
+                    may (alone ⨾ and_clauses λ _. asks_unless limit (λ can. can.lower.2.lower.1.lower) tt)
+              releasing "slot" "storage" refl itself
+              returning refl
+              leaving [ "promise", "drained" ] refl (
+                  choosing _ (scalar_model Value.unit) (
+                    add_emp
+                    ⨾ mono (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit Value.unit) (
+                        mono (second _) itself ⨾ observed_both _ _ ⨾ to_clause λ _ h.
+                          h.0.lower h.1)))

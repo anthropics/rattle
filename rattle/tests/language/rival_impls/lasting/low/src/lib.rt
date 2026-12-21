@@ -1,12 +1,11 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Empty traits, of which only the first is given to every type.
+// Another crate may repeat only an impl that asks nothing.
 
-pub trait Noted {}
+struct Loan<'a>(&'a u8);
 
-impl<T> Noted for T {}
+impl low::Noted for Loan<'_> {}
+impl low::Lasting for Loan<'_> {}
 
-pub trait Lasting {}
-
-impl<T: 'static> Lasting for T {}
+fn main() {}

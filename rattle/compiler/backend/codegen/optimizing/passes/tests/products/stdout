@@ -1,7 +1,21 @@
-by 0: true, products 0, shifts 0, by the flag false
-by 1: true, products 0, shifts 0, by the flag false
-by 2: true, products 0, shifts 0, by the flag true
-by 8: true, products 1, shifts 0, by the flag true
-by 1024: true, products 1, shifts 1, by the flag true
-by -1: true, products 1, shifts 0, by the flag true
-extended: true, products 1, shifts 0, by the flag false
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+# Not proved, so run it only in a sandbox.
+printing_test(
+    name = "o3_range_tests",
+    const_eval = True,
+    in_source = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/codegen/common/graph:o3_graph",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/codegen/optimizing/passes:o3_passes",
+        "//compiler/backend/codegen/optimizing/worker:o3_worker",
+        "//compiler/backend/x86/machine",
+        "//library/std",
+    ],
+)

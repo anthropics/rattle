@@ -1,14 +1,12 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "OVERFLOWED", "program_test")
+//! C's 512 KiB of frames fit in `foreign_stack` even at the stack's limit, so it is the Rattle code that overflows.
 
-program_test(
-    name = "chosen_reserve",
-    cc_deps = [],
-    foreign_stack = 1 << 20,
-    interpret = False,
-    proved = False,
-    status = OVERFLOWED,
-    deps = ["//tests/ffi/probes"],
-)
+fn descend() -> u32 {
+    probes::use_stack(128) ^ descend()
+}
+
+fn main() -> u8 {
+    (descend() % 256) as u8
+}

@@ -1,201 +1,166 @@
--- Copyright (c) 2026 Janos Wolosz. All rights reserved.
+-- Copyright (c) 2024 Frédéric Marbach. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Janos Wolosz
+-- Authors: Frédéric Marbach
 -- Modified by Anthropic, 2026-12-13
 --
--- # Properties of the adjoint action
+-- # Adjoint action of a Lie algebra on itself
 --
--- Theorems about the adjoint action `LieAlgebra.ad` on associative algebras.
+-- This file defines the *adjoint action* of a Lie algebra on itself, and establishes basic
+-- properties.
 --
--- ## Main results
+-- ## Main definitions
 --
--- * `LieAlgebra.Commute-ad_of_Commute`: commuting elements have commuting adjoints.
--- * `LieAlgebra.ad-IsNilpotent_of_IsNilpotent`: the adjoint of a nilpotent element is nilpotent.
--- * `LieAlgebra.ad-IsSemisimple_of_IsSemisimple`: the adjoint of a semisimple element is
---   semisimple.
+-- - `LieDerivation.ad`: The adjoint action of a Lie algebra `L` on itself, seen as a morphism of
+--   Lie algebras from `L` to the Lie algebra of its derivations. The adjoint action is also defined
+--   in the `mathlib.Algebra.Lie.OfAssociative` file, under the name `LieAlgebra.ad`, as the
+--   morphism with values in the endomorphisms of `L`.
+--
+-- ## Main statements
+--
+-- - `LieDerivation.coe-ad_apply_eq-ad_apply`: when seen as endomorphisms, both definitions
+--   coincide,
+-- - `LieDerivation.ad-ker-eq-center`: the kernel of the adjoint action is the center of `L`,
+-- - `LieDerivation.lie-der-ad-eq-ad-der`: the commutator of a derivation `D` and `ad x` is
+--   `ad (D x)`,
+-- - `LieDerivation.ad-IsIdealMorphism`: the range of the adjoint action is an ideal of the
+--   derivations.
 
-from mathlib.Algebra.Algebra.Basic use
-    Algebra-to_smul_comm_class, IsScalarTower-to_smul_comm_class', Module-End-algebra
-use mathlib.Algebra.Algebra.Bilinear.NonUnitalAlgHom
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right
-from mathlib.Algebra.Algebra.Hom use
-    AlgHom-alg_hom_class, AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class
-from mathlib.Algebra.Algebra.Opposite use MulOpposite-algebra
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, smul_comm_class_self
-from mathlib.Algebra.Group.Action.Opposite use IsScalarTower-opposite_mid
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, sub-eq-zero
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-zero
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_npow, MulOne-to_one,
-    MulOneClass-to_mul_one, NPow-to_pow
-from mathlib.Algebra.Group.Semigroup use Commute, Commuteᵖ, SemiconjByᵖ
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent
-use mathlib.Algebra.GroupWithZero.Basic.IsNilpotent
-from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_zero_hom_class
+from mathlib.Algebra.Algebra.Basic use Module-End-algebra
+from mathlib.Algebra.Group.Basic use sub-sub_cancel
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, SubNegMonoid-to_sub, neg-zero
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, CommMonoid-to_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
 from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieAlgebra-to_module, LieHom-add_monoid_hom_class, LieHom-coded, LieHom-fun_like,
-    LieHom-fun_like-coe, LieRing, LieRing-to_add_comm_group
-use mathlib.Algebra.Lie.Basic.LieHom
+    LieAlgebra, LieRing, is_lie_tower, leibniz_lie, lie_skew, neg-lie, ◌→ₗ⁅⁆⟨◌⟩◌
+from mathlib.Algebra.Lie.Derivation.Basic use
+    LieDerivation, LieDerivation-add_comm_group, LieDerivation-coded, LieDerivation-fun_like,
+    LieDerivation-fun_like-coe, LieDerivation-has_module, LieDerivation-has_zero,
+    LieDerivation-lie_algebra, LieDerivation-lie_module, LieDerivation-lie_ring,
+    LieDerivation-lie_ring_module, LieDerivation-smul_base
+use mathlib.Algebra.Lie.Ideal.LieHom
 from mathlib.Algebra.Lie.OfAssociative use
     LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
-from mathlib.Algebra.Lie.Subalgebra use
-    LieSubalgebra, LieSubalgebra-lie_algebra, LieSubalgebra-lie_ring, LieSubalgebra-set_like-sort
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module
-from mathlib.Algebra.Module.LinearMap.End use
-    Module-End-monoid, Module-End-ring, Module-End-semiring
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-from mathlib.Algebra.Module.Opposite use Semiring-to_opposite_module
-from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-coded, MulOpposite-has_zero, ◌ᵐᵒᵖ
-use mathlib.Algebra.Opposites.MulOpposite
-use mathlib.Algebra.Polynomial.AlgebraMap.Polynomial
-use mathlib.Algebra.Ring.Basic.AddMonoidHom
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_semiring, Distrib-to_mul, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_mul_zero_one_class, NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-to_add_group_with_one,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, distrib_of_semiring,
-    mul_zero_class_of_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHomClass-to_monoid_with_zero_hom_class
-from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
+from mathlib.Algebra.Lie.Submodule use LieSubmodule-has_bot, LieSubmodule-set_like
+use mathlib.Algebra.Lie.Submodule.LieSubmodule
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded, LinearMap-has_neg, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.LinearMap.End use Module-End-ring
+from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
+from mathlib.Algebra.Ring.Defs use CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Prelude use smul_of_mul
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.FieldTheory.Minpoly.Basic use minpoly, minpoly-aeval
-from mathlib.FieldTheory.Perfect use PerfectField
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.Prelude.Base use
-    Coded, El-coded, ap, dec, decode, obtain, sym, Σ_coded, ∥∥₁_mere, ≡_encodes, 𝟘, ↥◌, ◌*◌, ◌-◌,
-    ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-use mathlib.RingTheory.Nilpotent.Basic.Commute
-mod Algebra where
-  unfoldable pub from mathlib.Algebra.Algebra.Bilinear.Algebra use lmul
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.Algebra use lsmul
-pub mod LieAlgebra where
-  pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad, ad-eq-lmul_left_sub-lmul_right
-pub mod LieSubalgebra where
-  pub from mathlib.Algebra.Lie.OfAssociative.LieSubalgebra use ad-comp-incl-eq
-  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use incl
+from mathlib.Instances.Parts.Ring use lie_algebras, modules, rings, set_like
+from mathlib.Prelude.Base use Coded, ap, in_eq, refl, sym, ∃, 𝟘, -◌, ◌-◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Injective, ⊥ₒ
+from mathlib.SolverAdapter.Abel use by_abel, vectors
+from mathlib.SolverAdapter.Plain use by_default
+use std.Logic.Iff
+mod LieAlgebra where
+  pub from mathlib.Algebra.Lie.Abelian.LieAlgebra use center, self_module-ker-eq-center
+  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad
+pub mod LieDerivation where
+  pub from mathlib.Algebra.Lie.Derivation.Basic.LieDerivation use
+      apply_lie-eq-sub, ext, inner_apply_apply, zero_apply
+  unfoldable pub from mathlib.Algebra.Lie.Derivation.Basic.LieDerivation use inner
+mod LieModule where
+  pub from mathlib.Algebra.Lie.Abelian.LieModule use
+      max_triv_submodule, mem-ker, mem-max_triv_submodule
+  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end
 mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use Commute-mul_left_right
   pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
-  pub from mathlib.RingTheory.Nilpotent.Lemmas.LinearMap use
-      IsNilpotent-mul_left_iff, IsNilpotent-mul_right_iff
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use mul_left, mul_right
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
 
-mod Module where
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+pub mod LieDerivation where
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
+    -- The adjoint action of a Lie algebra `L` on itself, seen as a morphism of Lie algebras from
+    -- `L` to its derivations. Note the minus sign: this is chosen so that
+    -- `ad ⁅ x ， y ⁆ ≡ ⁅ ad x ， ad y ⁆`.
+    unfoldable pub ad : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R L L
+    ad =
+        let x : L →ₗ⟨ R ⟩ LieDerivation R L L = - inner R L L in
+        record {
+          to_linear_map = x;
+          map_lie'' =
+              unfold DFunLike.coe in
+              λ x y. in_eq (
+                ext λ z. simp inner_apply_apply (
+                  rw (leibniz_lie {L₁ = L} {L₂ = L} {M = L}, neg-lie ⁅ z ， y ⁆ x,
+                      neg-lie {L = L} {M = L} _, ← lie_skew x ⁅ z ， y ⁆)
+                    (by_abel (reify vectors) tt)));
+        }
 
-  pub mod End where
-    pub from mathlib.Algebra.Module.Submodule.LinearMap.Module.End use
-        Submodule-pow-eq-zero_of_pow-eq-zero
-    pub from mathlib.LinearAlgebra.Semisimple.Module.End use IsSemisimple
+    pub ad_apply_apply : (a b : L) → ⟦ ⟦ ad ⟧ a ⟧ b ≡ ⁅ a ， b ⁆
+    unfolding DFunLike.coe ad inner LieModule.to_end LinearMap.flip LinearMap.mk₂'ₛₗ
+    ad_apply_apply a b = lie_skew a b
 
-    pub mod IsSemisimple where
-      pub from mathlib.LinearAlgebra.Semisimple.Module.End.IsSemisimple use
-          minpoly-Squarefree, of_Squarefree-aeval-eq-zero, sub_of_Commute
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (x : L) where
+    -- The definitions `ad` and `LieAlgebra.ad` agree.
+    pub coe-ad_apply_eq-ad_apply : (⟦ ad R L ⟧ x).to_linear_map ≡ ⟦ LieAlgebra.ad R L ⟧ x
+    unfolding DFunLike.coe LieAlgebra.ad LieModule.to_end
+    coe-ad_apply_eq-ad_apply = LinearMap.ext (ad_apply_apply R L x)
 
-  pub mod Finite where
-    pub from mathlib.LinearAlgebra.FreeModule.Finite.Matrix.Module.Finite use linear_map
+    pub ad_apply_LieDerivation : (D : LieDerivation R L L) → ⟦ ad R L ⟧ (⟦ D ⟧ x) ≡ - ⁅ x ， D ⁆
+    unfolding DFunLike.coe ad
+    ad_apply_LieDerivation D = refl
 
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.Basis.VectorSpace.Module.Free use of_division_ring
+    pub lie-ad : (D : LieDerivation R L L) → ⁅ ⟦ ad R L ⟧ x ， D ⁆ ≡ ⁅ x ， D ⁆
+    unfolding DFunLike.coe inner LieModule.to_end LinearMap.flip LinearMap.mk₂'ₛₗ
+    lie-ad D =
+        ext λ a.
+          rw (ad_apply_apply R L x, ad_apply_apply R L x, apply_lie-eq-sub D x a, sub-sub_cancel)
 
-pub mod LieAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-      ⦃rA : Ring A⦄ ⦃algRA : Algebra R A⦄ {a : A} where
-    -- Commuting elements have commuting adjoint actions.
-    pub Commute-ad_of_Commute : {b : A} (h : Commute a b) → Commute (⟦ ad R A ⟧ a) (⟦ ad R A ⟧ b)
-    unfolding Commuteᵖ SemiconjByᵖ
-    Commute-ad_of_Commute {b} h =
-        simp (← sub-eq-zero {a = ⟦ ad R A ⟧ a * ⟦ ad R A ⟧ b} {b = ⟦ ad R A ⟧ b * ⟦ ad R A ⟧ a},
-            decode)
-          (rw (← LieHom.map-lie (ad R A) a b,
-            let a' : a * b - b * a ≡ 𝟘 = sub-eq-zero.1 (dec h) in a',
-            map-zero {M = A} {N = Module.End R A} (ad R A)))
+  -- The kernel of the adjoint action on a Lie algebra is equal to its center.
+  pub ad-ker-eq-center {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄
+      → LieHom.ker (ad R L) ≡ LieAlgebra.center R L
+  ad-ker-eq-center R L = rw (← LieAlgebra.self_module-ker-eq-center R L) (
+      LieSubmodule.ext _ _ λ x. Iff.trans LieHom.mem-ker (
+        Iff.trans
+          (Iff.trans (DFunLike.ext_iff {α = L} {β = λ _. L})
+            (simp (ad_apply_apply R L x, zero_apply) Iff.rfl))
+          (Iff.symm (LieModule.mem-ker R L L x))))
 
-    -- The adjoint of a nilpotent element is nilpotent.
-    pub ad-IsNilpotent_of_IsNilpotent : (h : IsNilpotent a) → IsNilpotent (⟦ ad R A ⟧ a)
-    ad-IsNilpotent_of_IsNilpotent h = rw (ad-eq-lmul_left_sub-lmul_right {R = R} A) (
-        Commute.IsNilpotent-sub (LinearMap.Commute-mul_left_right a a)
-          ((LinearMap.IsNilpotent-mul_left_iff R a).1 h)
-          ((LinearMap.IsNilpotent-mul_right_iff R a).1 h))
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
+    -- If the center of a Lie algebra is trivial, then the adjoint action is injective.
+    pub Injective-ad_of_center-eq-bot : (h : LieAlgebra.center R L ≡ ⊥ₒ) → Injective ⟦ ad R L ⟧
+    Injective-ad_of_center-eq-bot h = (LieHom.ker-eq-bot _).0 (ad-ker-eq-center R L ∙ h)
 
-pub mod LieSubalgebra where
-  pub IsNilpotent-ad_of_IsNilpotent-ad {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (K : LieSubalgebra R L) {x : ↥ K}
-      (h : IsNilpotent (⟦ LieAlgebra.ad R L ⟧ x.0))
-      → IsNilpotent (⟦ LieAlgebra.ad R (↥ K) ⟧ x)
-  unfolding incl ◌∈ᵖ◌
-  IsNilpotent-ad_of_IsNilpotent-ad K {x} h = IsNilpotent.fold ⦃zeroR = _⦄ ⦃powR = _⦄ (
-      obtain (IsNilpotent.unfold h) λ n hn. ∣ (n,
-        Module.End.Submodule-pow-eq-zero_of_pow-eq-zero {N = K.to_submodule} (ad-comp-incl-eq K x)
-          hn) ∣₁)
+    -- The commutator of a derivation `D` and a derivation of the form `ad x` is `ad (D x)`.
+    pub lie-der-ad-eq-ad-der :
+        (D : LieDerivation R L L) (x : L) → ⁅ D ， ⟦ ad R L ⟧ x ⁆ ≡ ⟦ ad R L ⟧ (⟦ D ⟧ x)
+    lie-der-ad-eq-ad-der D x =
+        rw (ad_apply_LieDerivation x D, ← lie-ad x D, lie_skew D (⟦ ad R L ⟧ x))
 
-pub mod LieAlgebra where
-  pub IsNilpotent-ad_of_IsNilpotent {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
-      ⦃algRA : Algebra R A⦄ {L : LieSubalgebra R A} {x : ↥ L} (h : IsNilpotent x.0)
-      → IsNilpotent (⟦ ad R (↥ L) ⟧ x)
-  IsNilpotent-ad_of_IsNilpotent h =
-      search (LieSubalgebra.IsNilpotent-ad_of_IsNilpotent-ad, ad-IsNilpotent_of_IsNilpotent)
+  -- The range of the adjoint action homomorphism from a Lie algebra `L` to the Lie algebra of its
+  -- derivations is an ideal of the latter.
+  pub ad-IsIdealMorphism {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄
+      → LieHom.IsIdealMorphism (ad R L)
+  ad-IsIdealMorphism R L =
+      (LieHom.IsIdealMorphism.iff _).1 λ D x. ∣ (⟦ D ⟧ x, lie-der-ad-eq-ad-der D x) ∣₁
 
-  -- The adjoint of a semisimple element is semisimple.
-  pub ad-IsSemisimple_of_IsSemisimple {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃fK : Field K⦄ ⦃pfK : PerfectField K⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ ⦃fdKV : FiniteDimensional K V⦄ {a : Module.End K V}
-      (ha : Module.End.IsSemisimple a)
-      → Module.End.IsSemisimple (⟦ ad K (Module.End K V) ⟧ a)
-  unfolding AddMonoidHom.mul_right Algebra.lmul Algebra.lsmul DFunLike.coe LinearMap.mul_left
-      LinearMap.mul_right MulOpposite NonUnitalAlgHom.lmul
-  ad-IsSemisimple_of_IsSemisimple {K} {V} ⦃fdKV⦄ {a} ha =
-      let W = Module.End K V in
-      rw (ad-eq-lmul_left_sub-lmul_right {R = K} W) (
-        Module.End.IsSemisimple.sub_of_Commute
-          ⦃fdKM = Module.Finite.linear_map K K V V ⦃freeRM = Module.Free.of_division_ring K V⦄
-            ⦃finRM = fdKV⦄ ⦃finSN = fdKV⦄⦄
-          (LinearMap.Commute-mul_left_right a a)
-          (h (
-            Polynomial.aeval-AlgHom_apply (Algebra.lmul K W) a (minpoly K a)
-            ∙ ap (λ z. ⟦ Algebra.lmul K W ⟧ z) (minpoly-aeval K a)
-            ∙ map-zero {M = W} (Algebra.lmul K W)))
-          (h
-            let s = Algebra.lsmul K {A = W ᵐᵒᵖ} K W in
-              ap (λ f. Polynomial.aeval· f (minpoly K a))
-                (LinearMap.ext λ w. LinearMap.ext λ v.
-                  sym
-                    (ap (λ F. ⟦ F ⟧ v) (DistribSMul.to_linear_map_apply K W (MulOpposite.op a) w)))
-              ∙ Polynomial.aeval-AlgHom_apply s (MulOpposite.op a) (minpoly K a)
-              ∙ ap (λ z. ⟦ s ⟧ z)
-                  (Polynomial.aeval-op_apply a (minpoly K a)
-                    ∙ ap MulOpposite.op (minpoly-aeval K a)
-                    ∙ MulOpposite.op-zero)
-              ∙ map-zero {M = W ᵐᵒᵖ} s))
-    where
-      h : {f : Module.End K (Module.End K V)}
-          → Polynomial.aeval· f (minpoly K a) ≡ 𝟘
-          → Module.End.IsSemisimple f
-      h =
-          Module.End.IsSemisimple.of_Squarefree-aeval-eq-zero
-            (Module.End.IsSemisimple.minpoly-Squarefree ⦃fdKM = fdKV⦄ ha)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
+    -- A derivation `D` belongs to the ideal range of the adjoint action iff it is of the form
+    -- `ad x` for some `x` in the Lie algebra `L`.
+    pub mem-ad-ideal_range_iff :
+        {D : LieDerivation R L L} → D ∈ LieHom.ideal_range (ad R L) ↔ ∃ λ (x : L). ⟦ ad R L ⟧ x ≡ D
+    mem-ad-ideal_range_iff = search (ad-IsIdealMorphism, LieHom.mem-ideal_range_iff)
+
+    pub max_triv_submodule-eq-bot_of_center-eq-bot : (h : LieAlgebra.center R L ≡ ⊥ₒ)
+        → LieModule.max_triv_submodule R L (LieDerivation R L L) ≡ ⊥ₒ
+    max_triv_submodule-eq-bot_of_center-eq-bot h = (LieSubmodule.eq-bot_iff _).1 λ D hD. ext λ x.
+        let this : ⟦ ad R L ⟧ (⟦ D ⟧ x) ≡ 𝟘 =
+          ad_apply_LieDerivation x D
+          ∙ ap (λ z. - z) ((LieModule.mem-max_triv_submodule R L _ D).0 hD x)
+          ∙ neg-zero in
+        let e : ⟦ D ⟧ x ≡ 𝟘 ⦃i = _⦄ =
+          (LieSubmodule.mem-bot _).0 (rw (ad-ker-eq-center R L, h) at (LieHom.mem-ker.1 this)) in
+        e ∙ sym (zero_apply x)
+
+-- ── rulesets
+pub ruleset simps = (LieDerivation.ad_apply_apply, LieDerivation.coe-ad_apply_eq-ad_apply)

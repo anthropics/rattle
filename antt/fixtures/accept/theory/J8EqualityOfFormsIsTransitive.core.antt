@@ -1,14 +1,9 @@
 -- expect: accept
--- theory: J8.a3
+-- theory: J9.v1, J9.v2, J9.v3
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J8 (a): equality of forms is transitive. An instance, with the middle form
--- written: three forms of partial elements on cofibrations that are equal by C3. Each identity is
--- accepted only if its two forms are equal: the first with the second, the second with the third,
--- and the first with the third.
+-- docs/kernel/theory.md, J9: a variable has what the context gives it. x : A stands as an element
+-- of A, i : 𝕀 as a dimension and α : 𝔽 as a cofibration, each under its own binder.
 
-row : (φ ψ : 𝔽) (A B : Type 0) →
-  ((([φ ∧ ψ] → A) → [ψ ∧ φ] → A) →
-   (([ψ ∧ φ] → A) → [(φ ∧ ψ) ∧ ψ] → A) →
-   (([φ ∧ ψ] → A) → [(φ ∧ ψ) ∧ ψ] → A) → B) → B
-row = λ (φ ψ : 𝔽) A B k. k (λ u. u) (λ u. u) (λ u. u)
+row : (A : Type 0) (f : A → (i : 𝕀) → (α : 𝔽) → A) → A → (i : 𝕀) → (α : 𝔽) → A
+row = λ A f x (i : 𝕀) (α : 𝔽). f x i α

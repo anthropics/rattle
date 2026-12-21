@@ -1,46 +1,110 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ACircleThroughASharedSolutionsType, with two circles that cross: `f5` takes `{B1 B2 : ℕ} {n1 : K B1} {n2 : K B2}`, the type of `n1` reaches a solution that names `n2`,
--- and the type of `n2` one that names `n1`. A circle through a TYPE is legal (docs/elaborator/s5-metavariables.md §5.9). Each definition's body names only definitions that
--- are admitted before it, and a type writes out what is not. `f5w` is `f5` with a long type for `B1` and `B2`, so that their solutions are not
--- worth definitions and the types of `n1` and `n2` reach the others through them.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- The kernel's half of a known fault's chain, with no clause and no blank: `a(k+1) = a(k) → a(k)`, `b` likewise, and
+-- `refl : Id a16 b16`. Sixteen links: short enough for the reference checker, which remembers no comparison and so meets each link in 2ⁿ
+-- contexts, to give its own verdict on the shape. Thirty links, and what they cost: crates/antt/tests/chain_of_implicits_cost.rs.
+data Id (A : Type 1) (a : A) : A → Type 1 where
+  refl : Id A a a
 
-data One : Type 0 where
-  one : One
+data 𝟙 : Type 0 where
+  tt : 𝟙
 
-data Tag : ℕ → Type 0 where
-  tag : (n : ℕ) → Tag n
+abbrev a1 : Type 0
+a1 = 𝟙
 
-abbrev K : ℕ → Type 0
-K _ = ℕ
+abbrev b1 : Type 0
+b1 = 𝟙
 
-data Link : ℕ → ℕ → Type 0 where
-  link : (x : ℕ) → Link (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc x)))))))))))))))))))))))))))))))))))))))) x
+abbrev a2 : Type 0
+a2 = a1 → a1
 
-data L3 : ℕ → ℕ → Type 0 where
-  l3 : (b n : ℕ) → L3 b n
+abbrev b2 : Type 0
+b2 = b1 → b1
 
-pz : {q : ℕ} → Tag q → ℕ
-pz _ = zero
+abbrev a3 : Type 0
+a3 = a2 → a2
 
-tg : {n : ℕ} → Tag n
-tg = tag _
+abbrev b3 : Type 0
+b3 = b2 → b2
 
-lk2 : {c n : ℕ} → Tag c → Tag c → Link c n → L3 (suc c) n
-lk2 _ _ _ = l3 _ _
+abbrev a4 : Type 0
+a4 = a3 → a3
 
-f5 : {B1 B2 : ℕ} {n1 : K B1} {n2 : K B2} → L3 B1 n2 → L3 B2 n1 → Tag n1 → Tag n1 → Tag n2 → Tag n2 → One
-f5 _ _ _ _ _ _ = one
+abbrev b4 : Type 0
+b4 = b3 → b3
 
-f5w : {B1 B2 : K (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (zero)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))} {n1 : K B1} {n2 : K B2} → L3 B1 n2 → L3 B2 n1 → Tag n1 → Tag n1 → Tag n2 → Tag n2 → One
-f5w _ _ _ _ _ _ = one
+abbrev a5 : Type 0
+a5 = a4 → a4
 
-a : One
-a = f5 (lk2 tg tg (link _)) (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero)))))))))))))))))))))))))))))))))))))))))))) tg
+abbrev b5 : Type 0
+b5 = b4 → b4
 
-b : One
-b = f5w (lk2 tg tg (link _)) (lk2 tg tg (link _)) (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero))))))))))))))))))))))))))))))))))))))))))) tg (tag (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (pz (tag zero)))))))))))))))))))))))))))))))))))))))))))) tg
+abbrev a6 : Type 0
+a6 = a5 → a5
+
+abbrev b6 : Type 0
+b6 = b5 → b5
+
+abbrev a7 : Type 0
+a7 = a6 → a6
+
+abbrev b7 : Type 0
+b7 = b6 → b6
+
+abbrev a8 : Type 0
+a8 = a7 → a7
+
+abbrev b8 : Type 0
+b8 = b7 → b7
+
+abbrev a9 : Type 0
+a9 = a8 → a8
+
+abbrev b9 : Type 0
+b9 = b8 → b8
+
+abbrev a10 : Type 0
+a10 = a9 → a9
+
+abbrev b10 : Type 0
+b10 = b9 → b9
+
+abbrev a11 : Type 0
+a11 = a10 → a10
+
+abbrev b11 : Type 0
+b11 = b10 → b10
+
+abbrev a12 : Type 0
+a12 = a11 → a11
+
+abbrev b12 : Type 0
+b12 = b11 → b11
+
+abbrev a13 : Type 0
+a13 = a12 → a12
+
+abbrev b13 : Type 0
+b13 = b12 → b12
+
+abbrev a14 : Type 0
+a14 = a13 → a13
+
+abbrev b14 : Type 0
+b14 = b13 → b13
+
+abbrev a15 : Type 0
+a15 = a14 → a14
+
+abbrev b15 : Type 0
+b15 = b14 → b14
+
+abbrev a16 : Type 0
+a16 = a15 → a15
+
+abbrev b16 : Type 0
+b16 = b15 → b15
+
+same : Id (Type 0) a16 b16
+same = refl

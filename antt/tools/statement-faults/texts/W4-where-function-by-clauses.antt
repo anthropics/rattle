@@ -1,17 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- As W2, with a `where` function that is itself defined by clauses.
+-- As W2, and then a closed term of `Empty` from the proof that reads false.
 -- WATCH: first
+-- FALSE: boom
 
 abbrev first : Pair → ℕ
-first (mk a b) = go zero where
-  go : ℕ → ℕ
-  go zero = a
-  go (suc n) = a
+first (mk a b) = go where
+  go : ℕ
+  go = a
 
-right : (a b : ℕ) → Eq ℕ (first (mk a b)) a
-right a b = rfl
+reads-false : Eq ℕ (first (mk zero (suc zero))) (suc zero)
+reads-false = rfl
 
-wrong : (a b : ℕ) → Eq ℕ (first (mk a b)) b
-wrong a b = rfl
+boom : Empty
+boom = noconf (suc zero) reads-false

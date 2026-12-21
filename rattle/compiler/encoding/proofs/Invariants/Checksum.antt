@@ -2,29 +2,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Checksum {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+mod Decoder {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
 use Rattle.encoding.crate.given {𝓁} as goal
-from Rattle.encoding.specs.Checksum use lane_after
+from Rattle.encoding.specs.Format use Reads
+from Rattle.encoding.specs.Primitives use compact, repeat
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Lists use get_or_zero
-from std.Path use ◌≡◌
+from RattleLemmas.Widths use w32
+from std.Option use some as Some
 
-abbrev pub checksum-hash : goal.checksum-hash-given {0}
-checksum-hash = record {
-  loop-block = λ now. loops.Counted now.block-iterator-initial now.block-iterator λ block-index.
-      (now.lanes.field-0 ≡ lane_after now.bytes.now 0 block-index)
-      × (now.lanes.field-1 ≡ lane_after now.bytes.now 8 block-index)
-      × (now.lanes.field-2 ≡ lane_after now.bytes.now 16 block-index)
-      × (now.lanes.field-3 ≡ lane_after now.bytes.now 24 block-index);
-}
-
-abbrev pub checksum-padded : goal.checksum-padded-given {0}
-checksum-padded = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          ((at : ℕ) → at < index-at → get_or_zero now.block at ≡ get_or_zero now.bytes.now at)
-          × ((at : ℕ) → index-at ≤ at → get_or_zero now.block at ≡ 0);
+abbrev pub decoder-impl-Decoder-a-read_list :
+    (generics : _) → goal.decoder-impl-Decoder-a-read_list-given {0} generics
+decoder-impl-Decoder-a-read_list generics = record {
+  loop-_index = λ now.
+      loops.Ranged now._index-initial
+        (λ at. now._index-initial ≤ now._index-end → at ≤ now._index-end) now._index
+        λ _index-at.
+          Reads (repeat generics.T-Encode.format _index-at) (Some now.items) now.self-initial.old
+            now.self.old
+          × ((len : ℕ) × Reads (compact w32) (Some len) now.args.self.old now.self-initial.old
+              × (_index-at ≤ len));
 }

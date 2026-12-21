@@ -1,33 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
+from Rattle.codegen.specs.Formats.Unit use format as format_of_Unit
+from Rattle.codegen.specs.Formats.UnitNamed use format as format_of_Named
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.IdIdVec use format as format_of_IdVec
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
 from Rattle.encoding.specs.Formats.Name use format as format_of_Name
-from Rattle.encoding.specs.Formats.Option use format as format_of_Option
-from Rattle.encoding.specs.Formats.Pair use format as format_of_Pair
-from Rattle.encoding.specs.Formats.U32 use format as format_of_u32
+from Rattle.encoding.specs.Formats.U64 use format as format_of_u64
 from Rattle.encoding.specs.Primitives use list_of
-from Rattle.prover.types use instances-Scheme as Of-Scheme
-from Rattle.types.specs.Formats.Levels.Level use format as format_of_Level
+from Rattle.prover.types use layouts-Layouts as Of-Layouts
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-Scheme
+abbrev pub format : Format Of-Layouts
 format = do
-  id ← format_of_ItemId
-  name ← format_of_Name
-  level_count ← format_of_u32
-  proofs ← list_of format_of_Name
-  meaning ← format_of_Option format_of_Name
-  pick ← format_of_Option (format_of_Pair format_of_u32 format_of_Name)
-  asked ← list_of (format_of_Pair format_of_ItemId (format_of_IdVec {K = Unit {0}} format_of_Level))
+  krate ← format_of_Name
+  declarations ← format_of_Unit
+  headers ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_ItemId))
+  closures ← list_of (format_of_Named (format_of_IdVec {K = Unit {0}} format_of_u64))
   return (record {
-    id = id;
-    name = name;
-    level_count = level_count;
-    proofs = proofs;
-    meaning = meaning;
-    pick = pick;
-    asked = asked;
+    krate = krate;
+    declarations = declarations;
+    headers = headers;
+    closures = closures;
   })

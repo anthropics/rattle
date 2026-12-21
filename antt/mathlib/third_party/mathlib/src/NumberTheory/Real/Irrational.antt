@@ -1,768 +1,673 @@
--- Copyright (c) 2018 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2024 Arend Mellendijk. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Abhimanyu Pallavi Sudhir, Jean Lo, Calle Sönne, Yury Kudryashov
+-- Authors: Arend Mellendijk
 -- Modified by Anthropic, 2026-12-13
 --
--- # Irrational real numbers
+-- # The Selberg Sieve
 --
--- In this file we define a predicate `Irrational` on `ℝ`, prove that the `n`-th root of an integer
--- number is irrational if it is not integer, and that `√ q` is irrational if and only if
--- `¬ IsSquare q × 𝟘 ≤ q`.
+-- We set up the working assumptions of the Selberg sieve, define the notion of an upper bound sieve
+-- and show that every upper bound sieve yields an upper bound on the size of the sifted set. We
+-- also define the Λ² sieve and prove that Λ² sieves are upper bound sieves. We then diagonalize the
+-- main term of the Λ² sieve.
 --
--- We also provide constructors like `Irrational.add-rat_cast`, `Irrational.rat_cast-sub` etc.
+-- We mostly follow the treatment outlined by Heath-Brown in the notes to an old graduate course.
+-- One minor notational difference is that we write ν(n) in place of ω(n) / n.
+--
+-- ## Results
+-- * `BoundingSieve.sifted_sum-le-main_sum-err_sum_of_IsUpperMoebius` - Every upper bound sieve
+--   gives an upper bound on the size of the sifted set in terms of `BoundingSieve.main_sum` and
+--   `BoundingSieve.err_sum`
+-- * `BoundingSieve.IsUpperMoebius.lambda_squared` - Lambda squared weights produce upper bound
+--   sieves
+-- * `BoundingSieve.main_sum-lambda_squared-eq-sum-mul-sum-sq` - The main sum of a Λ² sieve has a
+--   nice diagonalization
+--
+-- ## References
+--
+-- * [Heath-Brown, *Lectures on sieves*][heathbrown2002lecturessieves]
+-- * [Koukoulopoulos, *The Distribution of Prime Numbers*][MR3971232]
 
-from mathlib.Algebra.Arithmetic.Rat use decidable_le, ℚ
-use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Arithmetic.NatCoprime use Coprime-decidable
+from mathlib.Algebra.Arithmetic.NatDvd use decidable_dvd
 use mathlib.Algebra.Divisibility.Basic.Dvd
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-from mathlib.Algebra.Group.Even use IsSquare, IsSquareᵖ
-use mathlib.Algebra.Group.Even.IsSquare
-from mathlib.Algebra.Group.Int.Even use Int-decidable_pred_is_square
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible-encodes
-use mathlib.Algebra.Group.Irreducible.Lemmas.Irreducible
-from mathlib.Algebra.Group.Nat.Even use Nat-decidable_pred_is_square
-from mathlib.Algebra.Order.Archimedean.Basic use exists_Rat_btwn
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Analysis.Real.Sqrt use √◌
-use mathlib.Analysis.Real.Sqrt.Real
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-field, Real-has_nat_cast, ℝ
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast
-from mathlib.Data.Int.Order.Basic use Int-preorder
-from mathlib.Data.Rat.Sqrt use Rat-decidable_pred_is_square
+from mathlib.Algebra.GroupWithZero.Divisibility use ne-zero_of_dvd-ne-zero
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+from mathlib.Algebra.Squarefree.Basic use Squarefree
+use mathlib.Algebra.Squarefree.Basic.Squarefree
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real use Real-coded
+from mathlib.Basic.Real.Basic use Real-comm_semiring, Real-field, ℝ, 𝟙ℝ
 from mathlib.Instances.Parts.Ring use
-    add_groups, algebra_homs, basics, cancel_orders, decidables, groups_with_zero, lattices,
-    naturals, number_algebras, ordered_rings, polynomials, rationals, real_field
+    add_monoids, basics, finsets, groups, lattices, monoids_with_zero, naturals, ordered_rings,
+    real_field
+from mathlib.NumberTheory.ArithmeticFunction.Defs use
+    ArithmeticFunction, ArithmeticFunction-coded, ArithmeticFunction-fun_like-coe
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, Algebra-id, CommRing-to_non_assoc_comm_ring,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_comm_monoid_with_zero,
-    CommSemiring-to_semiring, Distrib-to_mul, DivisionRing-to_rat_cast, DivisionRing-to_ring,
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
+    CommGroupWithZero-to_division_comm_monoid, CommRing-to_non_assoc_comm_ring,
+    CommRing-to_non_unital_comm_ring, Distrib-to_mul, DivInvMonoid-to_inv,
+    DivisionCommMonoid-to_comm_monoid, DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring,
     DivisionSemiring-to_group_with_zero, Field-to_division_ring, Field-to_semifield,
-    GroupWithZero-to_div_inv_monoid, HasDistribNeg-to_involutive_neg, Int-comm_ring,
-    Int-comm_semigroup, Int-comm_semiring, Int-dec_le, Int-has_dvd, Int-has_le, Int-has_lt,
-    Int-has_mul, Int-has_nat_cast, Int-is_cancel_mul_zero, Int-monoid, Int-ring,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_add_comm_group_with_one, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    IsStrictOrderedRing-to_char_zero, MulZeroClass-to_mul, Nat-monoid_with_zero, Nat-semigroup,
+    NonAssocCommRing-to_non_assoc_ring, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_group_with_one, Ring-to_semiring, Semifield-to_comm_group_with_zero,
-    Semifield-to_division_semiring, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-zero, add_comm, algebra_map,
-    div-eq-mul-inv, div-eq_iff_mul-eq, div-pow, eq-div_iff_mul-eq, eq-neg_iff_add-eq-zero,
-    inv-eq-zero, inv-inv, inv-ne-zero, is_right_cancel_add_of_add_right_reflect_le,
-    left_ne-zero_of_mul, lt-sub_iff_add-lt, map-add, map-mul, mul-inv_cancel₀, mul-one, mul_assoc,
-    mul_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-add_cancel_left,
-    neg-neg, pow-ne-zero, pow-succ, pow-zero, sub-eq-add-neg, sub-lt-sub_iff_right,
-    sub-lt_iff_lt-add, zero-add, zero-mul, zero-pow, zpow-nat_cast, zpow-neg_succ, ℕ↑, ℤ↑, 𝐗, #◌,
-    ↑ℤ◌, ∣◌∣, ◌[X], 𝐂◌
+    NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_semiring, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
+    Semigroup-to_mul, add-le-add, inv-inv, inv-pos, ite-mul, le-abs_self, mul-inv, mul-ite,
+    mul-le-mul_of_nonneg_left, mul-one, mul-pos, mul-zero, mul_assoc, mul_comm,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, sq, zero-mul, ℤ↑, ∏∈, ∑∈, ∣◌∣
 from mathlib.Prelude.Base use
-    #', El, ap, ap₂, by_em, code_of, dec, decode, enc, eq_comm, eqv, iff_by, in_eq, in_ex, in_not,
-    in_refl, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_ex, out_not, refl, subst, suc,
-    suppose_not, sym, zero, Π_reads, Ω, ℕ, ℤ, ∃, ∥∥₁_congr, ∥∥₁_map, ⊥_reads, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌%◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    Coded, El, El-reads, ap, by_em, code_of, codes, dec, eq_comm, in_all, in_eq, out_all, out_eq,
+    recode, refl, subst, sym, Π_reads, Ω, ℕ, ∃ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<≡⟨◌⟩◌, ◌<◌, ◌^ₙ◌, ◌⁻¹,
+    ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡<⟨◌⟩◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    AtLeastTwo, Decidable, Fact, LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set,
-    Set-has_membership, and_congr_left, and_congr_right, decidable_of_iff', le-or-gt, le_of_lt,
-    ne_of_gt, ne_of_lt, not-le, not-lt, not_exists, ◌∘◌
-from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
-from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, Transcendental
-from mathlib.RingTheory.Multiplicity use multiplicity, multiplicity-one_right
-use mathlib.RingTheory.Multiplicity.FiniteMultiplicity
+    Decidable, Finset, LinearOrder-to_partial_order, Nat-nontrivial,
+    SemilatticeInf-to_partial_order, Set, ite-eq_left, ite-eq_right, ite_self,
+    le_imp_le_of_le_of_le, le_of_eq, le_refl, ne_of_gt, subset_rfl, if◌then◌else◌
 from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use dvd-nat_abs, nat_cast-dvd-nat_cast
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use nat_cast-ne-zero
-  pub from mathlib.Algebra.Arithmetic.IntPow use nat_abs-pow, nat_cast-pow
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast_nonneg, cast_nonneg_iff
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, cast-pow
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one, cast-zero
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-eq-zero, cast-ne-zero, cast_inj
-  pub from mathlib.RingTheory.Multiplicity.Int use FiniteMultiplicity-iff
-  unfoldable pub from mathlib.Base.Int.Int use computes
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
 
-pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use gcd-eq-one as Coprime-gcd-eq-one
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-mod_right
-  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd-eq_right, pow-dvd-pow_iff
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
+mod ArithmeticFunction where
+  pub from mathlib.NumberTheory.ArithmeticFunction.Defs.ArithmeticFunction use
+      IsMultiplicative, coded, map-zero
+  pub from mathlib.NumberTheory.ArithmeticFunction.Misc.ArithmeticFunction use
+      prod_prime_factors, prod_prime_factors_apply
+  pub from mathlib.NumberTheory.ArithmeticFunction.Moebius.ArithmeticFunction use
+      moebius, sum-eq_iff_sum-mul-moebius-eq_on
+  pub from mathlib.NumberTheory.ArithmeticFunction.Zeta.ArithmeticFunction use pmul, pmul_apply
+
+  pub mod IsMultiplicative where
+    pub from mathlib.NumberTheory.ArithmeticFunction.Defs.ArithmeticFunction.IsMultiplicative use
+        map-div_of_Coprime, map-lcm, map-mul_of_coprime, map-prod_of_subset-prime_factors
+    pub from mathlib.NumberTheory.ArithmeticFunction.Misc.ArithmeticFunction.IsMultiplicative use
+        prod_prime_factors
+    pub from mathlib.NumberTheory.ArithmeticFunction.Moebius.ArithmeticFunction.IsMultiplicative use
+        prod_prime_factors-one-sub_of_Squarefree
+    pub from mathlib.NumberTheory.ArithmeticFunction.Zeta.ArithmeticFunction.IsMultiplicative use
+        pmul
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-add_distrib, sum-filter, sum-singleton, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
+      ite-sum-zero, prod-const-one, prod-inv_distrib
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq_of_mem'
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum_comm
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, sum-mul
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
+  pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.Finset use
+      prod-lt-prod_of_Nonempty₀, prod-pos
+  pub from mathlib.Data.Finset.Defs.Finset use coded
+  pub from mathlib.Data.Finset.Filter.Finset use filter, filter_congr
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime, Coprimeᵖ
+  pub from mathlib.Algebra.Arithmetic.NatDvd use div-mul_cancel, dvd_trans
+  pub from mathlib.Algebra.Arithmetic.NatGcd use dvd-gcd_iff, gcd, gcd-dvd_left
+  pub from mathlib.Algebra.Arithmetic.NatLcm use
+      dvd-lcm_left, dvd-lcm_right, lcm, lcm-dvd_iff, lcm-one_right
+  pub from mathlib.Core.Prelude.Nat use decidable_eq
   pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
-  unfoldable pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
+  pub from mathlib.Data.Nat.PrimeFin.Nat use
+      Nonempty-prime_factors, dvd_of_mem-prime_factors, mem-prime_factors, prime_factors
+  pub from mathlib.Data.Nat.Squarefree.Nat use prod-prime_factors_of_Squarefree
+  pub from mathlib.NumberTheory.Divisors.Nat use
+      divisors, divisors-filter-dvd_of_dvd, divisors-one, divisors_antidiagonal,
+      dvd_of_mem-divisors, mem-divisors, mem-divisors_antidiagonal, sum-div-divisors,
+      sum-divisors_antidiagonal
+
+  pub mod Coprime where
+    pub from mathlib.Data.Nat.Squarefree.Nat.Coprime use of_Squarefree-mul
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-one, two
-    pub from mathlib.Data.Nat.Prime.Int.Nat.Prime use iff_Prime_int
+    pub from mathlib.Data.Nat.PrimeFin.Nat.Prime use of_mem-prime_factors
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub mod Squarefree where
+    pub from mathlib.Data.Nat.Squarefree.Nat.Squarefree use mul_iff
 
-mod Or where
-  pub from mathlib.Core.Prelude.Or use resolve_left, resolve_right
-  pub from mathlib.Core.SimpLemmas.Or use imp
+mod Real where
+  pub from mathlib.Base.Real.Cut.Real use coded
 
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-C, aeval-X, aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C_0, X
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  pub from mathlib.Algebra.Polynomial.Degree.SmallDegree.Polynomial use
-      exists_eq-X-add-C_of_nat_degree-le-one
+mod Tactic where
+  pub mod Ring where
+    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use mul-zero, zero-mul
 
-pub mod Rat where
-  pub from mathlib.Algebra.Arithmetic.Rat use cases_on
-  pub from mathlib.Algebra.Arithmetic.RatLemmas use mk-eq-div_int
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use
-      cast-Injective, cast-add, cast-div, cast-div_int, cast-inv, cast-mul, cast-ne-zero
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use
-      cast-int_cast, cast-nat_cast, cast-neg, cast-one, cast-zero
-  pub from mathlib.Data.Rat.Cast.Lemmas.Rat use cast-pow
-  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-abs, cast_nonneg, cast_nonpos
-  pub from mathlib.Data.Rat.Defs.Rat use div_int-one
-  pub from mathlib.Data.Rat.Lemmas.Rat use IsSquare-int_cast_iff, IsSquare-nat_cast_iff, forall
-  unfoldable pub from mathlib.Base.Rat.Rat use computes
+-- We set up a sieve problem as follows. Take a finite set of natural numbers `A`, whose elements
+-- are weighted by a sequence `a n`. Also take a finite set of primes `P`, represented by a
+-- squarefree natural number. These are the primes that we will sift from our set `A`. Suppose we
+-- can approximate ∑_{n ∈ A, d ∣ n} a n = ν d * X + R d, where `X` is an approximation to the total
+-- size of `A` and `ν` is a multiplicative arithmetic function such that 0 < ν p < 1 for all primes
+-- p ∣ P.
+--
+-- Then a sieve-type theorem will give us an upper (or lower) bound on the size of the sifted sum
+-- ∑_{n ∈ support, n coprime to P} a n, obtained by removing any elements of `A` that are a multiple
+-- of a prime in `P`.
+pub record BoundingSieve : Type 0 where
+  -- The set of natural numbers that is to be sifted. The fundamental lemma yields an upper bound
+  -- on the size of this set after the multiples of small primes have been removed.
+  pub support : Finset ℕ
+  -- The finite set of prime numbers whose multiples are to be sifted from `support`. We work with
+  -- their product because it lets us treat `nu` as a multiplicative arithmetic function. It also
+  -- plays well with Moebius inversion.
+  pub prod_primes : ℕ
+  pub prod_primes_squarefree' : Squarefree prod_primes
+  -- A sequence representing how much each element of `support` should be weighted.
+  pub weights : ℕ → ℝ
+  pub weights_nonneg' : (n : ℕ) → 𝟘 ≤ weights n
+  -- An approximation to `∑∈ support λ i. weights i`, i.e. the size of the unsifted set. A bad
+  -- approximation will yield a weak statement in the final theorem.
+  pub total_mass : ℝ
+  -- `nu d` is an approximation to the proportion of elements of `support` that are a multiple of
+  -- `d`
+  pub nu : ArithmeticFunction ℝ
+  pub nu_mult' : ArithmeticFunction.IsMultiplicative nu
+  pub nu_pos_of_prime' : (p : ℕ) → Nat.Prime p → p ∣ prod_primes → 𝟘 < ⟦ nu ⟧ p
+  pub nu_lt_one_of_prime' : (p : ℕ) → Nat.Prime p → p ∣ prod_primes → ⟦ nu ⟧ p < 𝟙
 
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+pub mod BoundingSieve where
+  instance pub coded : Coded BoundingSieve
+  coded = hlevel (codes, Finset.coded, Real.coded, ArithmeticFunction.coded)
 
-pub mod Transcendental where
-  pub from mathlib.RingTheory.Algebraic.Defs.Transcendental use «unfold»
+  mod _ (s : BoundingSieve) where
+    pub prod_primes-Squarefree : Squarefree s.prod_primes
+    prod_primes-Squarefree = s.prod_primes_squarefree'
 
-unfoldable pub Irrationalᵖ : (x : ℝ) → Ω
-Irrationalᵖ x = code_of (x ∉ Set.range (ℚ↑ {R = ℝ}))
+    pub nu-pos_of_Prime : (p : ℕ) → Nat.Prime p → p ∣ s.prod_primes → 𝟘 < ⟦ s.nu ⟧ p
+    nu-pos_of_Prime = s.nu_pos_of_prime'
 
--- A real number is irrational if it is not equal to any rational number.
-abbrev pub Irrational : (x : ℝ) → Type 0
-Irrational x = El (Irrationalᵖ x)
+  pub weights_nonneg : (s : BoundingSieve) (n : ℕ) → 𝟘 ≤ s.weights n
+  weights_nonneg s = s.weights_nonneg'
 
-pub mod Irrational where
-  pub fold : {x : ℝ} (h : x ∉ Set.range (ℚ↑ {R = ℝ})) → Irrational x
-  unfolding Irrationalᵖ
-  fold h = in_not h
+  pub nu-mult : (s : BoundingSieve) → ArithmeticFunction.IsMultiplicative s.nu
+  nu-mult s = dec s.nu_mult'
 
-  pub «unfold» : {x : ℝ} (h : Irrational x) → x ∉ Set.range (ℚ↑ {R = ℝ})
-  unfolding Irrationalᵖ
-  «unfold» h = out_not h
+  pub nu-lt-one_of_Prime :
+      (s : BoundingSieve) (p : ℕ) → Nat.Prime p → p ∣ s.prod_primes → ⟦ s.nu ⟧ p < 𝟙
+  nu-lt-one_of_Prime s = s.nu_lt_one_of_prime'
 
-  pub iff_ne-rational : (x : ℝ) → Irrational x ↔ ((a b : ℤ) → b ≢ 𝟘 → x ≢ ℤ↑ a / ℤ↑ b)
-  unfolding Irrationalᵖ
-  iff_ne-rational x =
-      simp
-        (Set.mem-range, eq_comm, not_exists, Rat.forall, Rat.cast-div {α = ℝ} _, decode, ∥∥₁_congr)
-        Iff.rfl
+pub from BoundingSieve use coded as BoundingSieve-coded
 
-  pub ne-rational : {x : ℝ} (hx : Irrational x) (a b : ℤ) → x ≢ ℤ↑ a / ℤ↑ b
-  ne-rational hx a b e = «unfold» hx (
-      Set.mem-range.1 (
-        ∣ (ℤ↑ a / ℤ↑ b,
-          rw (Rat.cast-div {α = ℝ}, Rat.cast-int_cast {α = ℝ}, Rat.cast-int_cast {α = ℝ})
-            (sym e)) ∣₁))
+-- The Selberg upper bound sieve in particular introduces a parameter called the `level` which
+-- gives the user control over the size of the error term.
+pub record SelbergSieve : Type 0 where
+  pub to_bounding_sieve : BoundingSieve
+  pub open to_bounding_sieve use *
+  -- The `level` of the sieve controls how many terms we include in the inclusion-exclusion type
+  -- sum. A higher level will yield a tighter bound for the main term, but will also increase the
+  -- size of the error term.
+  pub level : ℝ
+  pub one_le_level' : 𝟙 ≤ level
 
-pub exists_Rat_of_not-Irrational : {x : ℝ} (hx : ¬ Irrational x) → ∃ λ (q : ℚ). x ≡ ℚ↑ q
-unfolding Irrationalᵖ
-exists_Rat_of_not-Irrational hx =
-    suppose_not λ n. hx (in_not λ m0. n (∥∥₁_map (Set.mem-range.0 m0) λ (q, e). (q, sym e)))
+pub mod SelbergSieve where
+  instance pub coded : Coded SelbergSieve
+  coded = hlevel (codes, BoundingSieve.coded, Real.coded)
 
-pub mod Transcendental where
-  -- A transcendental real number is irrational.
-  pub irrational : {r : ℝ} (tr : Transcendental ℚ r) → Irrational r
-  unfolding DFunLike.coe
-  irrational tr = Irrational.fold λ m.
-      obtain (Set.mem-range.0 m)
-        λ a e. Transcendental.unfold tr (subst (IsAlgebraic ℚ) e (is_algebraic-algebra_map a))
+pub from SelbergSieve use coded as SelbergSieve-coded
 
--- ### Irrationality of roots of integer and rational numbers
+pub mod SelbergSieve where
+  pub one-le_level : (s : SelbergSieve) → 𝟙 ≤ s.level
+  one-le_level s = s.one_le_level'
 
-pub mod Irrational where
-  -- If `x ^ n`, `n > 0`, is integer and is not the `n`-th power of an integer, then `x` is
-  -- irrational.
-  pub nrt_of_notint-nrt :
-      {x : ℝ} (n : ℕ) (m : ℤ) (hxr : x ^ n ≡ ℤ↑ m) (hv : ¬ ∃ λ (y : ℤ). x ≡ ℤ↑ y) (hnpos : 0 < n)
-      → Irrational x
-  unfolding Set Set.range ◌∈ᵖ◌
-  nrt_of_notint-nrt {x} n m hxr hv hnpos = fold λ a. obtain (out_ex a) λ w h.
-      Rat.cases_on {motive = λ x'. ℚ↑ x' ≡ x → ⊥} w
-        (λ N D P C h.
-          let q = Rat.mk-eq-div_int {num = N} {den = D} {nz = dec P} {c = dec C} in
-          let c2 : ℤ↑ {R = ℝ} (ℕ↑ D) ^ n ≢ 𝟘 =
-            pow-ne-zero n
-              ((Int.cast-ne-zero {n = ℕ↑ D}).1 ((Int.nat_cast-ne-zero {n = D}).1 (dec P))) in
-          let hd = Dvd.intro_left m (
-            (Int.cast_inj {α = ℝ}).0 (
-              rw (← Int.cast-pow {R = ℝ} (ℕ↑ D) n, ← Int.cast-pow {R = ℝ} N n,
-                  ← Int.cast-mul {α = ℝ} _)
-                at
-                ((div-eq_iff_mul-eq c2).0 (
-                  rw (← h, ← Rat.cast-pow {α = ℝ} _, q, Rat.cast-pow {α = ℝ} _,
-                      Rat.cast-div_int {α = ℝ} N (ℕ↑ D), div-pow {α = ℝ} _)
-                    at hxr)))) in
-          let e =
-            sym (Nat.gcd-eq_right (
-              (Nat.pow-dvd-pow_iff (ne_of_gt hnpos)).0 (
-                rw Int.nat_abs-pow at (
-                  Int.nat_cast-dvd-nat_cast.0
-                    (rw (← Int.nat_cast-pow) at (Int.dvd-nat_abs.1 hd))))))
-            ∙ Nat.Coprime-gcd-eq-one (dec C) in
-          (rw (← h) at hv) (∣ (N, rw (q, e, Rat.div_int-one, Rat.cast-int_cast) refl) ∣₁))
-        (dec h)
+pub mod BoundingSieve where
+  pub one-le-y : {s : SelbergSieve} → 𝟙 ≤ s.level
+  one-le-y {s} = s.one_le_level'
 
-  -- If `x ^ n ≡ m` is an integer and `n` does not divide the `multiplicity p m`, then `x`
-  -- is irrational.
-  pub nrt_of_n-not-dvd-multiplicity :
-      {x : ℝ} (n : ℕ) {m : ℤ} (hm : m ≢ 𝟘) (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (hxr : x ^ n ≡ ℤ↑ m)
-      (hv : multiplicity (↑ℤ p) m % n ≢ 0)
-      → Irrational x
-  nrt_of_n-not-dvd-multiplicity {x} n {m} hm p ⦃hp⦄ hxr hv =
-      or_elim (Nat.eq-zero-or-pos n)
-        (λ h. absurd (
-          (rw (h, Int.cast_inj.0 (sym (rw (pow-zero x, ← Int.cast-one) at (rw h at hxr))),
-                multiplicity-one_right)
-              at hv)
-            refl))
-        λ hnpos.
-          nrt_of_notint-nrt n m hxr
-            (λ a. obtain a λ y h.
-              let e = Int.cast_inj.0 (rw (← Int.cast-pow y n) at (rw h at hxr)) in
-              hv (
-                ap (λ z. multiplicity (↑ℤ p) z % n) (sym e)
-                ∙ ap (◌% n) (
-                    FiniteMultiplicity.multiplicity-pow (Nat.Prime.iff_Prime_int.0 hp.out') (
-                      Int.FiniteMultiplicity-iff.1 (unfold Int.computes in Nat.Prime.ne-one hp.out',
-                        λ z. (rw (z, zero-pow (ne_of_gt hnpos)) at (rw (← e) at hm)) refl)))
-                ∙ Nat.mul-mod_right n _))
-            hnpos
+  -- Lemmas about the product of primes.
 
-  pub sqrt_of_multiplicity_odd :
-      (m : ℤ) (hm : 𝟘 < m) (p : ℕ) ⦃hp : Fact (Nat.Primeᵖ p)⦄ (Hpv : multiplicity (↑ℤ p) m % 2 ≡ 1)
-      → Irrational (√ (ℤ↑ m))
-  sqrt_of_multiplicity_odd m hm p Hpv =
-      nrt_of_n-not-dvd-multiplicity 2 (Ne.symm (ne_of_lt hm)) p
-        (Real.sq-sqrt (Int.cast_nonneg (le_of_lt hm))) (rw Hpv λ e. omega nat_arith)
+  pub prod_primes-ne-zero : {s : BoundingSieve} → s.prod_primes ≢ 0
+  prod_primes-ne-zero {s} = Squarefree.ne-zero s.prod_primes_squarefree'
 
-pub not-Irrational-zero : ¬ Irrational 𝟘
-not-Irrational-zero h = Irrational.unfold h (Set.mem-range.1 (∣ (# 0, Rat.cast-zero) ∣₁))
+  mod _ {s : BoundingSieve} {d : ℕ} where
+    pub Squarefree-of_dvd-prod_primes : (hd : d ∣ s.prod_primes) → Squarefree d
+    Squarefree-of_dvd-prod_primes hd = Squarefree.Squarefree-of_dvd hd s.prod_primes_squarefree'
 
-pub not-Irrational-one : ¬ Irrational 𝟙
-not-Irrational-one h = Irrational.unfold h (Set.mem-range.1 (∣ (# 1, Rat.cast-one) ∣₁))
+    pub Squarefree-of_mem-divisors-prod_primes :
+        (hd : d ∈ Nat.divisors s.prod_primes) → Squarefree d
+    Squarefree-of_mem-divisors-prod_primes hd =
+        Squarefree.Squarefree-of_dvd (Nat.mem-divisors.0 hd).0 s.prod_primes_squarefree'
 
-pub mod Irrational where
-  pub sqrt-rat_cast_iff_of_nonneg : {q : ℚ} (hq : 𝟘 ≤ q) → Irrational (√ (ℚ↑ q)) ↔ ¬ IsSquare q
-  unfolding Set Set.range ◌∈ᵖ◌
-  sqrt-rat_cast_iff_of_nonneg {q} hq =
-      (λ i s. obtain (IsSquare.unfold s) λ r h. «unfold» i (
-          dec (
-            in_ex (∣ r ∣) (
-              in_eq (
-                rw (h, Rat.cast-abs {K = ℝ}, Rat.cast-mul {α = ℝ}, Real.sqrt-mul_self_eq-abs)
-                  refl)))),
-        λ n. fold λ a. n (IsSquare.fold (
-            obtain (out_ex a) λ y hy. ∣ (y,
-              Injective.unfold (Rat.cast-Injective {α = ℝ}) q (y * y)
-                (rw (Rat.cast-mul, out_eq hy, Real.mul_self_sqrt (Rat.cast_nonneg.1 hq)))) ∣₁)))
+    mod _ (hd : d ∣ s.prod_primes) where
+      -- Lemmas about `ν`.
 
-  pub sqrt-rat_cast_iff : {q : ℚ} → Irrational (√ (ℚ↑ q)) ↔ ¬ IsSquare q × 𝟘 ≤ q
-  sqrt-rat_cast_iff {q} =
-      or_elim (le-or-gt (# 0) q)
-        (λ hq. (λ h. ((sqrt-rat_cast_iff_of_nonneg hq).0 h, hq),
-          λ p. (sqrt-rat_cast_iff_of_nonneg hq).1 p.0))
-        λ hq.
-          let e : √ (ℚ↑ q) ≡ 𝟘 = Real.sqrt-eq-zero_of_nonpos (Rat.cast_nonpos.1 (le_of_lt hq)) in
-          (λ h. absurd (not-Irrational-zero (rw e at h)), λ h. absurd (not-le.1 hq h.1))
+      pub prod-prime_factors-nu : ∏∈ (Nat.prime_factors d) ⟦ s.nu ⟧ ≡ ⟦ s.nu ⟧ d
+      prod-prime_factors-nu =
+          sym (
+            ArithmeticFunction.IsMultiplicative.map-prod_of_subset-prime_factors s.nu_mult' d
+              (Nat.prime_factors d) subset_rfl)
+          ∙ ap ⟦ s.nu ⟧ (
+              Nat.prod-prime_factors_of_Squarefree
+                (Squarefree.Squarefree-of_dvd hd s.prod_primes_squarefree'))
 
-  pub sqrt-int_cast_iff_of_nonneg : {z : ℤ} (hz : 𝟘 ≤ z) → Irrational (√ (ℤ↑ z)) ↔ ¬ IsSquare z
-  sqrt-int_cast_iff_of_nonneg {z} hz =
-      let h0 : # 0 ≤ ℤ↑ z =
-        rw Nat.cast-zero ((Int.cast_nonneg_iff ⦃h = NeZero.char_zero_one⦄).1 hz) in
-      rw (← Rat.cast-int_cast z)
-        (Iff.trans (sqrt-rat_cast_iff_of_nonneg h0) (Iff.not Rat.IsSquare-int_cast_iff))
+      pub nu-pos_of_dvd-prod_primes : 𝟘 < ⟦ s.nu ⟧ d
+      nu-pos_of_dvd-prod_primes = rw (← prod-prime_factors-nu) (
+          Finset.prod-pos λ p hp.
+            s.nu_pos_of_prime' p (Nat.Prime.of_mem-prime_factors hp)
+              (Dvd.dvd-trans (Nat.dvd_of_mem-prime_factors hp) hd))
 
-  pub sqrt-int_cast_iff : {z : ℤ} → Irrational (√ (ℤ↑ z)) ↔ ¬ IsSquare z × 𝟘 ≤ z
-  sqrt-int_cast_iff {z} = rw (← Rat.cast-int_cast z) (
-      Iff.trans sqrt-rat_cast_iff (
-        Iff.and (Iff.not Rat.IsSquare-int_cast_iff)
-          (Int.cast_nonneg_iff ⦃h = NeZero.char_zero_one⦄)))
+      pub nu-ne-zero : ⟦ s.nu ⟧ d ≢ 𝟘
+      nu-ne-zero = ne_of_gt nu-pos_of_dvd-prod_primes
 
-  pub sqrt-nat_cast_iff : {n : ℕ} → Irrational (√ (ℕ↑ n)) ↔ ¬ IsSquare n
-  sqrt-nat_cast_iff {n} = rw (← Rat.cast-nat_cast n) (
-      Iff.trans (sqrt-rat_cast_iff_of_nonneg (Nat.cast_nonneg n))
-        (Iff.not Rat.IsSquare-nat_cast_iff))
+    pub nu-lt-one_of_dvd-prod_primes :
+        (hdP : d ∣ s.prod_primes) (hd_ne_one : d ≢ 1) → ⟦ s.nu ⟧ d < 𝟙
+    nu-lt-one_of_dvd-prod_primes hdP hd_ne_one =
+        let hd_sq = Squarefree.Squarefree-of_dvd hdP s.prod_primes_squarefree' in
+        let this = Squarefree.ne-zero hd_sq in
+        _
+        ≡<⟨ sym (prod-prime_factors-nu hdP) ⟩ ∏∈ (Nat.prime_factors d) ⟦ s.nu ⟧
+        <≡⟨ Finset.prod-lt-prod_of_Nonempty₀
+            (λ p hp.
+              s.nu_pos_of_prime' p (simp Nat.mem-prime_factors at hp).0
+                (Dvd.dvd-trans (simp Nat.mem-prime_factors at hp).1.0 hdP))
+            (λ p hpd.
+              s.nu_lt_one_of_prime' p (simp Nat.mem-prime_factors at hpd).0
+                (Dvd.dvd-trans (simp Nat.mem-prime_factors at hpd).1.0 hdP))
+            (simp Nat.Nonempty-prime_factors (omega only (nat_arith, hd_ne_one, this))) ⟩
+          ∏∈ (Nat.prime_factors d) (λ _. 𝟙)
+        ≡⟨ simp Finset.prod-const-one ⟩ 𝟙ℝ ∎
 
-  pub sqrt-of_nat_iff :
-      {n : ℕ} ⦃altn : AtLeastTwo n⦄ → Irrational (√ (ℕ↑ n)) ↔ ¬ IsSquare (#' {α = ℕ} n)
-  sqrt-of_nat_iff = sqrt-nat_cast_iff
+  mod _ (s : BoundingSieve) (d : ℕ) where
+    -- The weight of all the elements that are a multiple of `d`.
+    unfoldable pub mult_sum : ℝ
+    mult_sum = ∑∈ s.support λ n. if d ∣ᵖ n then s.weights n else 𝟘
 
-pub mod Nat where
-  pub mod Prime where
-    pub Irrational-sqrt : {p : ℕ} (hp : Prime p) → Irrational (√ (ℕ↑ p))
-    unfolding Primeᵖ
-    Irrational-sqrt hp = Irrational.sqrt-nat_cast_iff.1 (Irreducible.not-IsSquare (dec hp))
+    -- The remainder term in the approximation A_d = ν (d) X + R_d. This is the degree to which `nu`
+    -- fails to approximate the proportion of the weight that is a multiple of `d`.
+    unfoldable pub rem : ℝ
+    rem = mult_sum - ⟦ s.nu ⟧ d * s.total_mass
 
-pub mod Irrational where
-  -- **Irrationality of the Square Root of 2**
-  pub sqrt-two : Irrational (√ (# 2))
-  sqrt-two = Nat.Prime.Irrational-sqrt Nat.Prime.two
+  -- The weight of all the elements that are not a multiple of any of our finite set of primes.
+  unfoldable pub sifted_sum : (s : BoundingSieve) → ℝ
+  sifted_sum s = ∑∈ s.support λ d. if Nat.Coprimeᵖ s.prod_primes d then s.weights d else 𝟘
 
-  abbrev pub decidable_sqrt : {n : ℕ} ⦃altn : AtLeastTwo n⦄ → Decidable (Irrationalᵖ (√ (ℕ↑ n)))
-  decidable_sqrt {n} =
-      decidable_of_iff' (¬ᵖ IsSquareᵖ (#' {α = ℕ} n)) (iff_by (eqv (sqrt-of_nat_iff {n = n})))
+  mod _ (s : BoundingSieve) (mu_plus : ℕ → ℝ) where
+    -- `s.total_mass * main_sum s mu_plus` is the main term in the upper bound on
+    -- `sifted_sum`.
+    unfoldable pub main_sum : ℝ
+    main_sum = ∑∈ (Nat.divisors s.prod_primes) λ d. mu_plus d * ⟦ s.nu ⟧ d
 
-abbrev pub decidable_irrational_sqrt : (n : ℕ) → Decidable (Irrationalᵖ (√ (ℕ↑ n)))
-decidable_irrational_sqrt n =
-    decidable_of_iff' (¬ᵖ IsSquareᵖ n) (iff_by (eqv (Irrational.sqrt-nat_cast_iff {n = n})))
+    -- `err_sum s mu_plus` is the error term in the upper bound on
+    -- `sifted_sum`.
+    unfoldable pub err_sum : ℝ
+    err_sum = ∑∈ (Nat.divisors s.prod_primes) λ d. ∣ mu_plus d ∣ * ∣ rem s d ∣
 
-pub mod Irrational where
-  abbrev pub decidable_sqrt_cast_real : (z : ℤ) → Decidable (Irrationalᵖ (√ (ℤ↑ z)))
-  decidable_sqrt_cast_real z =
-      decidable_of_iff' (¬ᵖ IsSquareᵖ z ∧ᵖ # 0 ≤ᵖ z) (iff_by (eqv (sqrt-int_cast_iff {z = z})))
+  pub mult_sum-eq-main_err :
+      {s : BoundingSieve} (d : ℕ) → mult_sum s d ≡ ⟦ s.nu ⟧ d * s.total_mass + rem s d
+  unfolding rem
+  mult_sum-eq-main_err d = by_ring (reify terms) tt
 
-  instance abbrev pub decidable_sqrt_cast_rat : (q : ℚ) → Decidable (Irrationalᵖ (√ (ℚ↑ q)))
-  decidable_sqrt_cast_rat q =
-      decidable_of_iff' (¬ᵖ IsSquareᵖ q ∧ᵖ # 0 ≤ᵖ q) (iff_by (eqv (sqrt-rat_cast_iff {q = q})))
+  pub sifted_sum-eq-sum-support-mul-ite : {s : BoundingSieve}
+      → sifted_sum s
+        ≡ ∑∈ s.support λ d. s.weights d * (if Nat.gcd s.prod_primes d ≡ᵖ 1 then 𝟙 else 𝟘)
+  unfolding sifted_sum
+  sifted_sum-eq-sum-support-mul-ite {s} =
+      Finset.sum_congr refl
+        λ d _. rw (mul-ite {α = ℝ}, mul-one {M = ℝ}, mul-zero (s.weights d)) refl
 
-  -- ### Operations on `Irrational`
+  unfoldable pub IsUpperMoebiusᵖ : (mu_plus : ℕ → ℝ) → Ω
+  IsUpperMoebiusᵖ mu_plus =
+      code_of ((n : ℕ) → (if n ≡ᵖ 1 then 𝟙 else 𝟘) ≤ ∑∈ (Nat.divisors n) mu_plus)
+
+  -- A sequence of coefficients μ⁺ is upper Moebius if μ * ζ ≤ μ⁺ * ζ. These
+  -- coefficients then yield an upper bound on the sifted sum.
+  abbrev pub IsUpperMoebius : (mu_plus : ℕ → ℝ) → Type 0
+  IsUpperMoebius mu_plus = El (IsUpperMoebiusᵖ mu_plus)
+
+  pub mod IsUpperMoebius where
+    pub fold :
+        {mu_plus : ℕ → ℝ} (h : (n : ℕ) → (if n ≡ᵖ 1 then 𝟙 else 𝟘) ≤ ∑∈ (Nat.divisors n) mu_plus)
+        → IsUpperMoebius mu_plus
+    unfolding IsUpperMoebiusᵖ
+    fold h = in_all h
+
+    pub «unfold» : {mu_plus : ℕ → ℝ} (h : IsUpperMoebius mu_plus) (n : ℕ)
+        → (if n ≡ᵖ 1 then 𝟙 else 𝟘) ≤ ∑∈ (Nat.divisors n) mu_plus
+    unfolding IsUpperMoebiusᵖ
+    «unfold» h = out_all h
+
+  mod _ {s : BoundingSieve} (mu_plus : ℕ → ℝ) (h : IsUpperMoebius mu_plus) where
+    pub sifted_sum-le-sum_of_IsUpperMoebius :
+        sifted_sum s ≤ ∑∈ (Nat.divisors s.prod_primes) λ d. mu_plus d * mult_sum s d
+    unfolding mult_sum
+    sifted_sum-le-sum_of_IsUpperMoebius = rw sifted_sum-eq-sum-support-mul-ite (
+        le_imp_le_of_le_of_le (le_refl _) (le_of_eq E) (
+          Finset.sum-le-sum λ n _.
+            mul-le-mul_of_nonneg_left (IsUpperMoebius.unfold h (Nat.gcd s.prod_primes n))
+              (weights_nonneg s n)))
+      where
+        F : (n : ℕ)
+            → Finset.filter (◌∣ᵖ n) (Nat.divisors s.prod_primes)
+              ≡ Nat.divisors (Nat.gcd s.prod_primes n)
+        F n =
+            Finset.filter_congr {q = ◌∣ᵖ Nat.gcd s.prod_primes n} (λ x hx.
+              let I = Nat.dvd-gcd_iff {k = x} {m = s.prod_primes} {n = n} in
+              (λ a. I.1 (Nat.dvd_of_mem-divisors hx, a), λ a. (I.0 a).1))
+            ∙ Nat.divisors-filter-dvd_of_dvd (prod_primes-ne-zero {s = s})
+                (Nat.gcd-dvd_left s.prod_primes n)
+
+        L : (n : ℕ)
+            → s.weights n * ∑∈ (Nat.divisors (Nat.gcd s.prod_primes n)) mu_plus
+              ≡ ∑∈ (Nat.divisors s.prod_primes) λ d. if d ∣ᵖ n then mu_plus d * s.weights n else 𝟘
+        L n =
+            rw (Finset.mul-sum {ι = ℕ} {R = ℝ} _, ← F n, Finset.sum-filter)
+              (simp (mul_comm (s.weights n)) refl)
+
+        E :
+            ∑∈ s.support (λ n. s.weights n * ∑∈ (Nat.divisors (Nat.gcd s.prod_primes n)) mu_plus)
+            ≡ ∑∈ (Nat.divisors s.prod_primes) λ d. mu_plus d * mult_sum s d
+        E =
+            Finset.sum_congr refl (λ n _. L n)
+            ∙ Finset.sum_comm
+            ∙ Finset.sum_congr refl λ d _.
+              sym (Finset.sum-filter {s = s.support} (d ∣ᵖ◌) λ n. mu_plus d * s.weights n)
+              ∙ sym (Finset.mul-sum _ s.weights (mu_plus d))
+              ∙ ap (mu_plus d *◌) (Finset.sum-filter {s = s.support} (d ∣ᵖ◌) s.weights)
+
+    pub sifted_sum-le-main_sum-err_sum_of_IsUpperMoebius :
+        sifted_sum s ≤ s.total_mass * main_sum s mu_plus + err_sum s mu_plus
+    unfolding err_sum main_sum rem
+    sifted_sum-le-main_sum-err_sum_of_IsUpperMoebius =
+        let m = Finset.mul-sum _ _ _ in
+        let e = sym (
+          ap (λ z. z + ∑∈ (Nat.divisors s.prod_primes) λ d. mu_plus d * rem s d) m
+          ∙ sym Finset.sum-add_distrib
+          ∙ Finset.sum_congr refl λ d _. by_ring (reify terms) tt) in
+        le_imp_le_of_le_of_le sifted_sum-le-sum_of_IsUpperMoebius (le_refl _) (
+          subst (λ z. z ≤ s.total_mass * main_sum s mu_plus + err_sum s mu_plus) (sym e)
+            (add-le-add (le_refl _) (
+              Finset.sum-le-sum
+                λ d _. subst (λ z. mu_plus d * rem s d ≤ z) (abs-mul _ _) (le-abs_self _))))
+
+  -- We consider a special class of upper bound sieves called the Λ² sieve. This class is
+  -- parameterized by a sequence of real numbers. We will later choose a set of weights that
+  -- minimizes the main term, under a constraint that lets us control the error term.
+  unfoldable pub lambda_squared : (weights : ℕ → ℝ) → ℕ → ℝ
+  lambda_squared weights n =
+      ∑∈ (Nat.divisors n)
+        λ d1. ∑∈ (Nat.divisors n) λ d2. if n ≡ᵖ Nat.lcm d1 d2 then weights d1 * weights d2 else 𝟘
+
+  sum-divisors-lambda-sq_larger_sum : (f : ℕ → ℕ → ℕ → ℝ) (n : ℕ)
+      → ∑∈ (Nat.divisors n) (λ d.
+        ∑∈
+          (Nat.divisors d)
+          λ d1. ∑∈ (Nat.divisors d) λ d2. if d ≡ᵖ Nat.lcm d1 d2 then f d1 d2 d else 𝟘)
+        ≡ ∑∈ (Nat.divisors n) λ d.
+          ∑∈
+            (Nat.divisors n)
+            λ d1. ∑∈ (Nat.divisors n) λ d2. if d ≡ᵖ Nat.lcm d1 d2 then f d1 d2 d else 𝟘
+  sum-divisors-lambda-sq_larger_sum f n = Finset.sum_congr refl λ d hd.
+      let h = Nat.mem-divisors.0 hd in
+      simp (← Nat.divisors-filter-dvd_of_dvd h.1 h.0, Finset.sum-filter)
+        (Finset.sum_congr refl λ b _.
+          Finset.ite-sum-zero (b ∣ᵖ d) (Nat.divisors n)
+            (λ c. if c ∣ᵖ d then if d ≡ᵖ Nat.lcm b c then f b c d else 𝟘 else 𝟘)
+          ∙ Finset.sum_congr refl λ c _. k d b c)
+    where
+      z : (P Q : Ω) ⦃dP : Decidable P⦄ ⦃dQ : Decidable Q⦄ (v w : ℝ)
+          → v ≡ w
+          → (if P then if Q then v else w else w) ≡ v
+      z P Q v w e = rw (e, ite_self w, ite_self w)
+
+      k : (a b c : ℕ)
+          → (if b ∣ᵖ a then if c ∣ᵖ a then if a ≡ᵖ Nat.lcm b c then f b c a else 𝟘 else 𝟘 else 𝟘)
+            ≡ (if a ≡ᵖ Nat.lcm b c then f b c a else 𝟘)
+      k a b c =
+          by_em (El (a ≡ᵖ Nat.lcm b c))
+            (λ e. rw (ite-eq_left (rw (← out_eq e) at (Nat.dvd-lcm_left b c)),
+              ite-eq_left (rw (← out_eq e) at (Nat.dvd-lcm_right b c))))
+            λ ne. z (b ∣ᵖ a) (c ∣ᵖ a) _ 𝟘 (ite-eq_right ne {t = f b c a})
+
+  pub mod IsUpperMoebius where
+    pub lambda_squared : (weights : ℕ → ℝ) (hw : weights 1 ≡ 𝟙)
+        → IsUpperMoebius (BoundingSieve.lambda_squared weights)
+    unfolding BoundingSieve.lambda_squared
+    lambda_squared weights hw = fold λ n.
+        by_em (n ≡ 1)
+          (λ h. rw (ite-eq_left {c = n ≡ᵖ 1} {h = Nat.decidable_eq n 1} (in_eq h)) (
+            simp
+              (h, Nat.divisors-one, Finset.sum-singleton, Nat.lcm-one_right, hw, mul-one {M = ℝ} 𝟙)
+              (le_refl 𝟙)))
+          λ h. rw (ite-eq_right {c = n ≡ᵖ 1} {h = Nat.decidable_eq n 1} λ x. h (dec x)) (
+            le_imp_le_of_le_of_le (sq_nonneg (∑∈ (Nat.divisors n) weights)) (le_refl _) (
+              rw (sum-divisors-lambda-sq_larger_sum, Finset.sum_comm)
+                (le_of_eq (
+                  rw (sq _, Finset.mul-sum {R = ℝ} _)
+                    (simp (Finset.sum-mul {ι = ℕ} {R = ℝ} _) (
+                      Finset.sum_congr refl λ d1 hd1. rw Finset.sum_comm (
+                        Finset.sum_congr refl λ d2 hd2.
+                          rw
+                            (Finset.sum-ite-eq_of_mem' (Nat.divisors n) (Nat.lcm d1 d2) _ (
+                                Nat.mem-divisors.1
+                                  (Nat.lcm-dvd_iff.1
+                                      (Nat.dvd_of_mem-divisors hd1, Nat.dvd_of_mem-divisors hd2),
+                                    (Nat.mem-divisors.0 hd1).1)),
+                              mul_comm (weights d2) (weights d1)))))))))
+
+  -- These are the terms that appear in the sum `S` in the main term of the fundamental theorem.
   --
-  -- #### Casts of rational/integer/natural numbers are not irrational
-
-  -- #### Irrational number is not equal to a rational/integer/natural number
-
-  pub ne_rat : {x : ℝ} (h : Irrational x) (q : ℚ) → x ≢ ℚ↑ q
-  unfolding Set.Unwrapᵖ Set.range ◌∈ᵖ◌
-  ne_rat h q hq = «unfold» h (in_ex q (in_eq (sym hq)))
-
-  pub ne_int : {x : ℝ} (h : Irrational x) (m : ℤ) → x ≢ ℤ↑ m
-  ne_int h m = rw (← Rat.cast-int_cast m) (ne_rat h (ℤ↑ m))
-
-  pub ne_nat : {x : ℝ} (h : Irrational x) (m : ℕ) → x ≢ ℕ↑ m
-  ne_nat h m = ne_rat h (ℕ↑ m) ∘ λ e. e ∙ sym (Rat.cast-nat_cast m)
-
-  pub ne-zero : {x : ℝ} (h : Irrational x) → x ≢ 𝟘
-  ne-zero h e = ne_nat h 0 (e ∙ sym Nat.cast-zero)
-
-  pub ne-one : {x : ℝ} (h : Irrational x) → x ≢ 𝟙
-  ne-one h e = ne_nat h 1 (e ∙ sym Nat.cast-one)
-
-  pub ne-of_nat : {x : ℝ} (h : Irrational x) (n : ℕ) ⦃altn : AtLeastTwo n⦄ → x ≢ ℕ↑ n
-  ne-of_nat h n = ne_nat h n
-
-pub from Irrational use decidable_sqrt_cast_rat as Irrational-decidable_sqrt_cast_rat
-
-pub mod Rat where
-  pub not-Irrational : (q : ℚ) → ¬ Irrational (ℚ↑ q)
-  unfolding Set Set.range ◌∈ᵖ◌
-  not-Irrational q h = Irrational.unfold h (in_ex q in_refl)
-
-pub mod Int where
-  pub not-Irrational : (m : ℤ) → ¬ Irrational (ℤ↑ m)
-  not-Irrational m h = Irrational.ne_int h m refl
-
-pub mod Nat where
-  pub not-Irrational : (m : ℕ) → ¬ Irrational (ℕ↑ m)
-  not-Irrational m h = Irrational.ne_nat h m refl
-
-pub not-Irrational-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → ¬ Irrational (ℕ↑ n)
-not-Irrational-of_nat n = Nat.not-Irrational _
-
--- #### Addition of rational/integer/natural numbers
-
-pub mod Irrational where
-  -- If `x + y` is irrational, then at least one of `x` and `y` is irrational.
-  pub add_cases : {x y : ℝ} → Irrational (x + y) → Irrational x ∨₁ Irrational y
-  unfolding Set Set.range ◌∈ᵖ◌
-  add_cases {x} {y} h = by_em (Irrational x) or_inl λ nx. by_em (Irrational y) or_inr λ ny.
-      absurd
-        let mx : x ∈ Set.range (ℚ↑ {R = ℝ}) = suppose_not λ k. nx (fold k) in
-          let my : y ∈ Set.range (ℚ↑ {R = ℝ}) = suppose_not λ k. ny (fold k) in
-          obtain (out_ex mx) λ rx ex. obtain (out_ex my) λ ry ey.
-            «unfold» h
-              (in_ex (rx + ry) (in_eq (Rat.cast-add rx ry ∙ ap₂ ◌+◌ (out_eq ex) (out_eq ey))))
-
-  pub of_rat_cast-add : (q : ℚ) {x : ℝ} (h : Irrational (ℚ↑ q + x)) → Irrational x
-  of_rat_cast-add q h = Or.resolve_left (add_cases h) (Rat.not-Irrational q)
-
-  pub rat_cast-add : (q : ℚ) {x : ℝ} (h : Irrational x) → Irrational (ℚ↑ q + x)
-  rat_cast-add q h = of_rat_cast-add (- q) (rw (Rat.cast-neg q, neg-add_cancel_left) h)
-
-  pub of_add-rat_cast : (q : ℚ) {x : ℝ} → Irrational (x + ℚ↑ q) → Irrational x
-  of_add-rat_cast q {x} h = of_rat_cast-add q (rw (add_comm x) at h)
-
-  pub add-rat_cast : (q : ℚ) {x : ℝ} (h : Irrational x) → Irrational (x + ℚ↑ q)
-  add-rat_cast q {x} h = rw (add_comm x) (rat_cast-add q h)
-
-  pub of_int_cast-add : {x : ℝ} (m : ℤ) (h : Irrational (ℤ↑ m + x)) → Irrational x
-  of_int_cast-add m h = of_rat_cast-add (ℤ↑ m) (rw (← Rat.cast-int_cast m) at h)
-
-  pub of_add-int_cast : {x : ℝ} (m : ℤ) (h : Irrational (x + ℤ↑ m)) → Irrational x
-  of_add-int_cast {x} m h = of_int_cast-add m (rw (add_comm x) at h)
-
-  pub int_cast-add : {x : ℝ} (h : Irrational x) (m : ℤ) → Irrational (ℤ↑ m + x)
-  int_cast-add h m = rw (← Rat.cast-int_cast m) (rat_cast-add (ℤ↑ m) h)
-
-  pub add-int_cast : {x : ℝ} (h : Irrational x) (m : ℤ) → Irrational (x + ℤ↑ m)
-  add-int_cast {x} h m = rw (add_comm x) (int_cast-add h m)
-
-  pub of_nat_cast-add : {x : ℝ} (m : ℕ) (h : Irrational (ℕ↑ m + x)) → Irrational x
-  unfolding Rat.computes
-  of_nat_cast-add m h = of_int_cast-add (ℕ↑ m) h
-
-  pub of_add-nat_cast : {x : ℝ} (m : ℕ) (h : Irrational (x + ℕ↑ m)) → Irrational x
-  unfolding Rat.computes
-  of_add-nat_cast m h = of_add-int_cast (ℕ↑ m) h
-
-  pub nat_cast-add : {x : ℝ} (h : Irrational x) (m : ℕ) → Irrational (ℕ↑ m + x)
-  unfolding Rat.computes
-  nat_cast-add h m = int_cast-add h (ℕ↑ m)
-
-  pub add-nat_cast : {x : ℝ} (h : Irrational x) (m : ℕ) → Irrational (x + ℕ↑ m)
-  unfolding Rat.computes
-  add-nat_cast h m = add-int_cast h (ℕ↑ m)
-
-  -- #### Negation
-
-  pub of_neg : {x : ℝ} (h : Irrational (- x)) → Irrational x
-  unfolding Set Set.range ◌∈ᵖ◌
-  of_neg h = fold λ r.
-      «unfold» h
-        (obtain (out_ex r) λ q hq. in_ex (- q) (in_eq (Rat.cast-neg q ∙ ap (λ z. - z) (out_eq hq))))
-
-  pub neg : {x : ℝ} (h : Irrational x) → Irrational (- x)
-  neg {x} h = of_neg (rw (neg-neg x) h)
-
-  -- #### Subtraction of rational/integer/natural numbers
-
-  pub sub-rat_cast : (q : ℚ) {x : ℝ} (h : Irrational x) → Irrational (x - ℚ↑ q)
-  sub-rat_cast q {x} h = rw (sub-eq-add-neg x, ← Rat.cast-neg q) (add-rat_cast (- q) h)
-
-  pub rat_cast-sub : (q : ℚ) {x : ℝ} (h : Irrational x) → Irrational (ℚ↑ q - x)
-  rat_cast-sub q h = rw (sub-eq-add-neg (ℚ↑ q)) (rat_cast-add q (neg h))
-
-  pub of_sub-rat_cast : (q : ℚ) {x : ℝ} (h : Irrational (x - ℚ↑ q)) → Irrational x
-  of_sub-rat_cast q {x} h = of_add-rat_cast (- q) (rw (Rat.cast-neg q, ← sub-eq-add-neg x) h)
-
-  pub of_rat_cast-sub : (q : ℚ) {x : ℝ} (h : Irrational (ℚ↑ q - x)) → Irrational x
-  of_rat_cast-sub q h = of_neg (of_rat_cast-add q (rw (sub-eq-add-neg (ℚ↑ q)) at h))
-
-  pub sub-int_cast : {x : ℝ} (h : Irrational x) (m : ℤ) → Irrational (x - ℤ↑ m)
-  sub-int_cast h m = rw (Rat.cast-int_cast m) at (sub-rat_cast (ℤ↑ m) h)
-
-  pub int_cast-sub : {x : ℝ} (h : Irrational x) (m : ℤ) → Irrational (ℤ↑ m - x)
-  int_cast-sub h m = rw (Rat.cast-int_cast m) at (rat_cast-sub (ℤ↑ m) h)
-
-  pub of_sub-int_cast : {x : ℝ} (m : ℤ) (h : Irrational (x - ℤ↑ m)) → Irrational x
-  of_sub-int_cast m h = of_sub-rat_cast (ℤ↑ m) (rw (Rat.cast-int_cast m) h)
-
-  pub of_int_cast-sub : {x : ℝ} (m : ℤ) (h : Irrational (ℤ↑ m - x)) → Irrational x
-  of_int_cast-sub m h = of_rat_cast-sub (ℤ↑ m) (rw (Rat.cast-int_cast m) h)
-
-  pub sub-nat_cast : {x : ℝ} (h : Irrational x) (m : ℕ) → Irrational (x - ℕ↑ m)
-  unfolding Rat.computes
-  sub-nat_cast h m = sub-int_cast h (ℕ↑ m)
-
-  pub nat_cast-sub : {x : ℝ} (h : Irrational x) (m : ℕ) → Irrational (ℕ↑ m - x)
-  unfolding Rat.computes
-  nat_cast-sub h m = int_cast-sub h (ℕ↑ m)
-
-  pub of_sub-nat_cast : {x : ℝ} (m : ℕ) (h : Irrational (x - ℕ↑ m)) → Irrational x
-  unfolding Rat.computes
-  of_sub-nat_cast m h = of_sub-int_cast (ℕ↑ m) h
-
-  pub of_nat_cast-sub : {x : ℝ} (m : ℕ) (h : Irrational (ℕ↑ m - x)) → Irrational x
-  unfolding Rat.computes
-  of_nat_cast-sub m h = of_int_cast-sub (ℕ↑ m) h
-
-  -- #### Multiplication by rational numbers
-
-  pub mul_cases : {x y : ℝ} → Irrational (x * y) → Irrational x ∨₁ Irrational y
-  unfolding Set Set.range ◌∈ᵖ◌
-  mul_cases {x} {y} h = suppose_not λ n.
-      let hx : x ∈ Set.range (ℚ↑ {R = ℝ}) = suppose_not λ m. n (or_inl (fold m)) in
-      let hy : y ∈ Set.range (ℚ↑ {R = ℝ}) = suppose_not λ m. n (or_inr (fold m)) in
-      «unfold» h (
-        obtain (dec {P = ∃ λ (r : ℚ). ℚ↑ r ≡ x} hx) λ rx ex.
-          obtain (dec {P = ∃ λ (r : ℚ). ℚ↑ r ≡ y} hy)
-            λ ry ey. in_ex (rx * ry) (in_eq (Rat.cast-mul rx ry ∙ ap₂ ◌*◌ ex ey)))
-
-  pub of_mul-rat_cast : (q : ℚ) {x : ℝ} (h : Irrational (x * ℚ↑ q)) → Irrational x
-  of_mul-rat_cast q h = Or.resolve_right (mul_cases h) (Rat.not-Irrational q)
-
-  pub mul-rat_cast : {x : ℝ} (h : Irrational x) {q : ℚ} (hq : q ≢ 𝟘) → Irrational (x * ℚ↑ q)
-  mul-rat_cast {x} h {q} hq =
-      of_mul-rat_cast (q ⁻¹)
-        (rw (mul_assoc x, ← Rat.cast-mul q, mul-inv_cancel₀ hq, Rat.cast-one, mul-one) h)
-
-  pub of_rat_cast-mul : (q : ℚ) {x : ℝ} → Irrational (ℚ↑ q * x) → Irrational x
-  of_rat_cast-mul q {x} h = of_mul-rat_cast q (rw (mul_comm x) h)
-
-  pub rat_cast-mul : {x : ℝ} (h : Irrational x) {q : ℚ} (hq : q ≢ 𝟘) → Irrational (ℚ↑ q * x)
-  rat_cast-mul {x} h {q} hq = rw (mul_comm (ℚ↑ q) x) (mul-rat_cast h hq)
-
-  pub of_mul-int_cast : {x : ℝ} (m : ℤ) (h : Irrational (x * ℤ↑ m)) → Irrational x
-  of_mul-int_cast m h = of_mul-rat_cast (ℤ↑ m) (rw (Rat.cast-int_cast m) h)
-
-  pub of_int_cast-mul : {x : ℝ} (m : ℤ) (h : Irrational (ℤ↑ m * x)) → Irrational x
-  of_int_cast-mul m h = of_rat_cast-mul (ℤ↑ m) (rw (Rat.cast-int_cast m) h)
-
-  pub mul-int_cast : {x : ℝ} (h : Irrational x) {m : ℤ} (hm : m ≢ 𝟘) → Irrational (x * ℤ↑ m)
-  mul-int_cast h {m} hm = rw (← Rat.cast-int_cast m) (mul-rat_cast h (Int.cast-ne-zero.1 hm))
-
-  pub int_cast-mul : {x : ℝ} (h : Irrational x) {m : ℤ} (hm : m ≢ 𝟘) → Irrational (ℤ↑ m * x)
-  int_cast-mul {x} h {m} hm = rw (mul_comm (ℤ↑ m) x) (mul-int_cast h hm)
-
-  pub of_mul-nat_cast : {x : ℝ} (m : ℕ) (h : Irrational (x * ℕ↑ m)) → Irrational x
-  unfolding Rat.computes
-  of_mul-nat_cast m h = of_mul-int_cast (ℕ↑ m) h
-
-  pub of_nat_cast-mul : {x : ℝ} (m : ℕ) (h : Irrational (ℕ↑ m * x)) → Irrational x
-  unfolding Rat.computes
-  of_nat_cast-mul m h = of_int_cast-mul (ℕ↑ m) h
-
-  pub mul-nat_cast : {x : ℝ} (h : Irrational x) {m : ℕ} (hm : m ≢ 0) → Irrational (x * ℕ↑ m)
-  unfolding Rat.computes
-  mul-nat_cast h hm = mul-int_cast h (Int.nat_cast-ne-zero.1 hm)
-
-  pub nat_cast-mul : {x : ℝ} (h : Irrational x) {m : ℕ} (hm : m ≢ 0) → Irrational (ℕ↑ m * x)
-  unfolding Rat.computes
-  nat_cast-mul h hm = int_cast-mul h (Int.nat_cast-ne-zero.1 hm)
-
-  -- #### Inverse
-
-  pub of_inv : {x : ℝ} (h : Irrational (x ⁻¹)) → Irrational x
-  unfolding Set Set.range ◌∈ᵖ◌
-  of_inv h = fold λ hx.
-      obtain (dec hx) λ q hq. «unfold» h (in_ex (q ⁻¹) (in_eq (Rat.cast-inv q ∙ ap (λ y. y ⁻¹) hq)))
-
-  pub inv : {x : ℝ} (h : Irrational x) → Irrational (x ⁻¹)
-  inv {x} h = of_inv (rw (inv-inv x) h)
-
-  -- #### Division
-
-  pub div_cases : {x y : ℝ} (h : Irrational (x / y)) → Irrational x ∨₁ Irrational y
-  unfolding DivInvMonoid.div'
-  div_cases h = Or.imp (λ a. a) of_inv (mul_cases h)
-
-  pub of_rat_cast-div : (q : ℚ) {x : ℝ} (h : Irrational (ℚ↑ q / x)) → Irrational x
-  unfolding DivInvMonoid.div'
-  of_rat_cast-div q h = of_inv (of_rat_cast-mul q h)
-
-  pub of_div-rat_cast : (q : ℚ) {x : ℝ} (h : Irrational (x / ℚ↑ q)) → Irrational x
-  of_div-rat_cast q h = Or.resolve_right (div_cases h) (Rat.not-Irrational q)
-
-  pub rat_cast-div : {x : ℝ} (h : Irrational x) {q : ℚ} (hq : q ≢ 𝟘) → Irrational (ℚ↑ q / x)
-  rat_cast-div h hq = rw div-eq-mul-inv (rat_cast-mul (inv h) hq)
-
-  pub div-rat_cast : {x : ℝ} (h : Irrational x) {q : ℚ} (hq : q ≢ 𝟘) → Irrational (x / ℚ↑ q)
-  div-rat_cast h {q} hq =
-      rw (div-eq-mul-inv {G = ℝ}, ← Rat.cast-inv {α = ℝ} q) (mul-rat_cast h (inv-ne-zero hq))
-
-  pub of_int_cast-div : {x : ℝ} (m : ℤ) (h : Irrational (ℤ↑ m / x)) → Irrational x
-  of_int_cast-div m h = Or.resolve_left (div_cases h) (Int.not-Irrational m)
-
-  pub of_div-int_cast : {x : ℝ} (m : ℤ) (h : Irrational (x / ℤ↑ m)) → Irrational x
-  of_div-int_cast m h = Or.resolve_right (div_cases h) (Int.not-Irrational m)
-
-  pub int_cast-div : {x : ℝ} (h : Irrational x) {m : ℤ} (hm : m ≢ 𝟘) → Irrational (ℤ↑ m / x)
-  int_cast-div h hm = rw (div-eq-mul-inv {G = ℝ}) (int_cast-mul (inv h) hm)
-
-  pub div-int_cast : {x : ℝ} (h : Irrational x) {m : ℤ} (hm : m ≢ 𝟘) → Irrational (x / ℤ↑ m)
-  div-int_cast h {m} hm =
-      rw (← Rat.cast-int_cast {α = ℝ} m) (div-rat_cast h (Int.cast-ne-zero.1 hm))
-
-  pub of_nat_cast-div : {x : ℝ} (m : ℕ) (h : Irrational (ℕ↑ m / x)) → Irrational x
-  unfolding Rat.computes
-  of_nat_cast-div m h = of_int_cast-div (ℕ↑ m) h
-
-  pub of_div-nat_cast : {x : ℝ} (m : ℕ) (h : Irrational (x / ℕ↑ m)) → Irrational x
-  unfolding Rat.computes
-  of_div-nat_cast m h = of_div-int_cast (ℕ↑ m) h
-
-  pub nat_cast-div : {x : ℝ} (h : Irrational x) {m : ℕ} (hm : m ≢ 0) → Irrational (ℕ↑ m / x)
-  nat_cast-div h hm = rw (div-eq-mul-inv {G = ℝ}) (nat_cast-mul (inv h) hm)
-
-  pub div-nat_cast : {x : ℝ} (h : Irrational x) {m : ℕ} (hm : m ≢ 0) → Irrational (x / ℕ↑ m)
-  unfolding Rat.computes
-  div-nat_cast h hm = div-int_cast h (Int.nat_cast-ne-zero.1 hm)
-
-  pub of_one-div : {x : ℝ} (h : Irrational (𝟙 / x)) → Irrational x
-  of_one-div h = of_rat_cast-div (# 1) (rw (Rat.cast-one {α = ℝ}) h)
-
-  -- #### Natural and integer power
-
-  pub of_mul_self : {x : ℝ} (h : Irrational (x * x)) → Irrational x
-  of_mul_self h = or_elim (mul_cases h) (λ a. a) λ a. a
-
-  pub of_pow : {x : ℝ} (n : ℕ) → Irrational (x ^ n) → Irrational x
-  unfolding Set Set.range ◌∈ᵖ◌
-  of_pow {x} zero h = absurd (
-      «unfold» (rw (pow-zero x) at h)
-        (enc {P = ∃ λ (y : ℚ). ℚ↑ {R = ℝ} y ≡ 𝟙} (∣ (# 1, Rat.cast-one) ∣₁)))
-  of_pow {x} (suc n) h = or_elim (mul_cases (rw (pow-succ x n) at h)) (of_pow n) λ a. a
-
-  pub of_zpow : {x : ℝ} (m : ℤ) → Irrational (x ^ m) → Irrational x
-  of_zpow {x} m h =
-      Int.cases_on {motive = λ m. Irrational (x ^ m) → Irrational x} m
-        (λ n h. of_pow n (rw (zpow-nat_cast x n) at h))
-        (λ n h. of_pow (n + 1) (of_inv (rw (zpow-neg_succ x n) at h))) h
-
-pub one-lt-nat_degree_of_Irrational-root :
-    (x : ℝ) (p : ℤ [X]) (hx : Irrational x) (p_nonzero : p ≢ 𝟘)
-    (x_is_root : Polynomial.aeval· x p ≡ 𝟘)
-    → 1 < Polynomial.nat_degree p
-one-lt-nat_degree_of_Irrational-root x p hx p_nonzero x_is_root = suppose_not λ rid.
-    obtain₂ (Polynomial.exists_eq-X-add-C_of_nat_degree-le-one (not-lt.0 rid)) λ a b e.
-      go a b
-        (rw (e, map-add (Polynomial.aeval {R = ℤ} x), map-mul (Polynomial.aeval {R = ℤ} x),
-            Polynomial.aeval-X, Polynomial.aeval-C, Polynomial.aeval-C,
-            eq-int_cast (algebra_map ℤ ℝ) a, eq-int_cast (algebra_map ℤ ℝ) b)
-          at x_is_root)
-        e
-  where
-    go : (a b : ℤ) → ℤ↑ {R = ℝ} a * x + ℤ↑ b ≡ 𝟘 → p ≡ 𝐂 a * 𝐗 + 𝐂 b → ⊥
-    go a b h e =
-        by_em (a ≡ # 0)
-          (λ ha.
-            let hb : b ≡ # 0 =
-              (Int.cast-eq-zero {α = ℝ}).0
-                (rw (ha, Int.cast-zero {R = ℝ}, zero-mul, zero-add) at h) in
-            let z : ◌≡◌ {A = ℤ} (# 0) 𝟘 = Int.cast-zero {R = ℤ} in
-            let q : ◌≡◌ {A = ℤ [X]} (𝐂 𝟘 * 𝐗 + 𝐂 𝟘) 𝟘 =
-              ap₂ (λ u w. u * 𝐗 + w) (Polynomial.C_0 {R = ℤ}) (Polynomial.C_0 {R = ℤ})
-              ∙ ap (λ t. t + 𝟘) (zero-mul (Polynomial.X {R = ℤ}))
-              ∙ add-zero {M = ℤ [X]} 𝟘 in
-            p_nonzero (e ∙ ap₂ (λ u w. 𝐂 u * 𝐗 + 𝐂 w) (ha ∙ z) (hb ∙ z) ∙ q))
-          λ ha.
-            let ha' : ℤ↑ {R = ℝ} a ≢ 𝟘 = λ e0. ha ((Int.cast-eq-zero {α = ℝ}).0 e0) in
-            let h2 : x ≡ - ℤ↑ {R = ℝ} b / ℤ↑ a =
-              (eq-div_iff_mul-eq ha').1
-                (mul_comm x (ℤ↑ a) ∙ (eq-neg_iff_add-eq-zero {G = ℝ}).1 h) in
-            Irrational.unfold hx (
-              (Set.mem-range {f = ℚ↑ {R = ℝ}} {x = x}).1 (
-                ∣ (_,
-                  Rat.cast-div_int {α = ℝ} _ a
-                    ∙ ap (λ t. t / ℤ↑ {R = ℝ} a) (Int.cast-neg {R = ℝ} b)
-                    ∙ sym h2) ∣₁))
-
-pub mod Irrational where
-  pub rat_cast-add_iff : {q : ℚ} {x : ℝ} → Irrational (ℚ↑ q + x) ↔ Irrational x
-  rat_cast-add_iff {q} = (of_rat_cast-add q, rat_cast-add q)
-
-  pub int_cast-add_iff : {m : ℤ} {x : ℝ} → Irrational (ℤ↑ m + x) ↔ Irrational x
-  int_cast-add_iff {m} = (of_int_cast-add m, λ h. int_cast-add h m)
-
-  pub nat_cast-add_iff : {n : ℕ} {x : ℝ} → Irrational (ℕ↑ n + x) ↔ Irrational x
-  nat_cast-add_iff {n} = (of_nat_cast-add n, λ h. nat_cast-add h n)
-
-  pub add-rat_cast_iff : {q : ℚ} {x : ℝ} → Irrational (x + ℚ↑ q) ↔ Irrational x
-  add-rat_cast_iff {q} = (of_add-rat_cast q, add-rat_cast q)
-
-  pub add-int_cast_iff : {m : ℤ} {x : ℝ} → Irrational (x + ℤ↑ m) ↔ Irrational x
-  add-int_cast_iff {m} = (of_add-int_cast m, λ h. add-int_cast h m)
-
-  pub add-nat_cast_iff : {n : ℕ} {x : ℝ} → Irrational (x + ℕ↑ n) ↔ Irrational x
-  add-nat_cast_iff {n} = (of_add-nat_cast n, λ h. add-nat_cast h n)
-
-  pub rat_cast-sub_iff : {q : ℚ} {x : ℝ} → Irrational (ℚ↑ q - x) ↔ Irrational x
-  rat_cast-sub_iff {q} = (of_rat_cast-sub q, rat_cast-sub q)
-
-  pub int_cast-sub_iff : {m : ℤ} {x : ℝ} → Irrational (ℤ↑ m - x) ↔ Irrational x
-  int_cast-sub_iff {m} = (of_int_cast-sub m, λ h. int_cast-sub h m)
-
-  pub nat_cast-sub_iff : {n : ℕ} {x : ℝ} → Irrational (ℕ↑ n - x) ↔ Irrational x
-  nat_cast-sub_iff {n} = (of_nat_cast-sub n, λ h. nat_cast-sub h n)
-
-  pub sub-rat_cast_iff : {q : ℚ} {x : ℝ} → Irrational (x - ℚ↑ q) ↔ Irrational x
-  sub-rat_cast_iff {q} = (of_sub-rat_cast q, sub-rat_cast q)
-
-  pub sub-int_cast_iff : {m : ℤ} {x : ℝ} → Irrational (x - ℤ↑ m) ↔ Irrational x
-  sub-int_cast_iff {m} = (of_sub-int_cast m, λ h. sub-int_cast h m)
-
-  pub sub-nat_cast_iff : {n : ℕ} {x : ℝ} → Irrational (x - ℕ↑ n) ↔ Irrational x
-  sub-nat_cast_iff {n} = (of_sub-nat_cast n, λ h. sub-nat_cast h n)
-
-  pub neg_iff : {x : ℝ} → Irrational (- x) ↔ Irrational x
-  neg_iff = (of_neg, neg)
-
-  pub inv_iff : {x : ℝ} → Irrational (x ⁻¹) ↔ Irrational x
-  inv_iff = (of_inv, inv)
-
-  pub rat_cast-mul_iff : {q : ℚ} {x : ℝ} → Irrational (ℚ↑ q * x) ↔ q ≢ 𝟘 × Irrational x
-  rat_cast-mul_iff {q} =
-      (λ h. (Rat.cast-ne-zero.0 (left_ne-zero_of_mul (ne-zero h)), of_rat_cast-mul q h),
-        λ h. rat_cast-mul h.1 h.0)
-
-  pub mul-rat_cast_iff : {q : ℚ} {x : ℝ} → Irrational (x * ℚ↑ q) ↔ q ≢ 𝟘 × Irrational x
-  mul-rat_cast_iff {x} = rw (mul_comm x) rat_cast-mul_iff
-
-  pub int_cast-mul_iff : {m : ℤ} {x : ℝ} → Irrational (ℤ↑ m * x) ↔ m ≢ 𝟘 × Irrational x
-  int_cast-mul_iff {m} =
-      rw (← Rat.cast-int_cast m) (Iff.trans rat_cast-mul_iff (and_congr_left λ _. Int.cast-ne-zero))
-
-  pub mul-int_cast_iff : {m : ℤ} {x : ℝ} → Irrational (x * ℤ↑ m) ↔ m ≢ 𝟘 × Irrational x
-  mul-int_cast_iff {m} =
-      rw (← Rat.cast-int_cast m) (Iff.trans mul-rat_cast_iff (and_congr_left λ _. Int.cast-ne-zero))
-
-  pub nat_cast-mul_iff : {n : ℕ} {x : ℝ} → Irrational (ℕ↑ n * x) ↔ n ≢ 0 × Irrational x
-  nat_cast-mul_iff {n} =
-      rw (← Rat.cast-nat_cast n) (Iff.trans rat_cast-mul_iff (and_congr_left λ _. Nat.cast-ne-zero))
-
-  pub mul-nat_cast_iff : {n : ℕ} {x : ℝ} → Irrational (x * ℕ↑ n) ↔ n ≢ 0 × Irrational x
-  mul-nat_cast_iff {n} =
-      rw (← Rat.cast-nat_cast n) (Iff.trans mul-rat_cast_iff (and_congr_left λ _. Nat.cast-ne-zero))
-
-  pub rat_cast-div_iff : {q : ℚ} {x : ℝ} → Irrational (ℚ↑ q / x) ↔ q ≢ 𝟘 × Irrational x
-  rat_cast-div_iff {q} {x} =
-      rw (div-eq-mul-inv (ℚ↑ q) x) (Iff.trans rat_cast-mul_iff (and_congr_right λ _. inv_iff))
-
-  pub div-rat_cast_iff : {q : ℚ} {x : ℝ} → Irrational (x / ℚ↑ q) ↔ q ≢ 𝟘 × Irrational x
-  div-rat_cast_iff {q} {x} =
-      rw (div-eq-mul-inv x (ℚ↑ q), ← Rat.cast-inv {α = ℝ} q)
-        (Iff.trans mul-rat_cast_iff (and_congr_left λ _. Iff.not inv-eq-zero))
-
-  pub int_cast-div_iff : {m : ℤ} {x : ℝ} → Irrational (ℤ↑ m / x) ↔ m ≢ 𝟘 × Irrational x
-  int_cast-div_iff {m} {x} =
-      rw (div-eq-mul-inv (ℤ↑ m) x) (Iff.trans int_cast-mul_iff (and_congr_right λ _. inv_iff))
-
-  pub div-int_cast_iff : {m : ℤ} {x : ℝ} → Irrational (x / ℤ↑ m) ↔ m ≢ 𝟘 × Irrational x
-  div-int_cast_iff {m} =
-      rw (← Rat.cast-int_cast {α = ℝ} m)
-        (Iff.trans div-rat_cast_iff (and_congr_left λ _. Int.cast-ne-zero))
-
-  pub nat_cast-div_iff : {n : ℕ} {x : ℝ} → Irrational (ℕ↑ n / x) ↔ n ≢ 0 × Irrational x
-  nat_cast-div_iff {n} {x} =
-      rw (div-eq-mul-inv (ℕ↑ n) x) (Iff.trans nat_cast-mul_iff (and_congr_right λ _. inv_iff))
-
-  pub div-nat_cast_iff : {n : ℕ} {x : ℝ} → Irrational (x / ℕ↑ n) ↔ n ≢ 0 × Irrational x
-  div-nat_cast_iff {n} =
-      rw (← Rat.cast-nat_cast {α = ℝ} n)
-        (Iff.trans div-rat_cast_iff (and_congr_left λ _. Nat.cast-ne-zero))
-
--- There is an irrational number `r` between any two reals x < r < y.
-pub exists_Irrational_btwn : {x y : ℝ} (h : x < y) → ∃ λ (r : ℝ). Irrational r × (x < r × r < y)
-exists_Irrational_btwn h =
-    obtain (exists_Rat_btwn ((sub-lt-sub_iff_right _).1 h)) λ (q : ℚ) (hq1, hq2). ∣ (ℚ↑ q + √ (# 2),
-      (Irrational.rat_cast-add q Irrational.sqrt-two, (sub-lt_iff_lt-add.0 hq1,
-      lt-sub_iff_add-lt.0 hq2))) ∣₁
-
--- ── rulesets
-pub ruleset simps = (Rat.not-Irrational, Irrational.rat_cast-mul_iff, Irrational.mul-rat_cast_iff,
-    Irrational.div-rat_cast_iff, Irrational.div-int_cast_iff, Irrational.nat_cast-mul_iff,
-    Irrational.inv_iff, Irrational.nat_cast-div_iff, Nat.not-Irrational,
-    Irrational.div-nat_cast_iff, Int.not-Irrational, Irrational.int_cast-mul_iff,
-    Irrational.rat_cast-sub_iff, not-Irrational-zero, Irrational.sub-int_cast_iff,
-    Irrational.int_cast-div_iff, Irrational.add-int_cast_iff, Irrational.mul-nat_cast_iff,
-    Irrational.neg_iff, Irrational.ne-of_nat, not-Irrational-of_nat, Irrational.nat_cast-sub_iff,
-    Irrational.sub-nat_cast_iff, Irrational.add-rat_cast_iff, Irrational.rat_cast-div_iff,
-    Irrational.rat_cast-add_iff, Irrational.int_cast-sub_iff, Irrational.int_cast-add_iff,
-    Irrational.sub-rat_cast_iff, Irrational.add-nat_cast_iff, Irrational.mul-int_cast_iff,
-    not-Irrational-one, Irrational.nat_cast-add_iff)
-
-pub ruleset unmarked =
-    (Irrational.decidable_sqrt_cast_real, Irrational.decidable_sqrt, decidable_irrational_sqrt)
+  -- S = ∑_{l ∣ P, l ≤ √y} g(l)
+  unfoldable pub selberg_terms : (s : BoundingSieve) → ArithmeticFunction ℝ
+  selberg_terms s =
+      ArithmeticFunction.pmul s.nu (ArithmeticFunction.prod_prime_factors λ p. (𝟙 - ⟦ s.nu ⟧ p) ⁻¹)
+
+  pub selberg_terms_apply : {s : BoundingSieve} (d : ℕ)
+      → ⟦ selberg_terms s ⟧ d ≡ ⟦ s.nu ⟧ d * ∏∈ (Nat.prime_factors d) λ p. (𝟙 - ⟦ s.nu ⟧ p) ⁻¹
+  unfolding selberg_terms
+  selberg_terms_apply d =
+      by_em (d ≡ 0)
+        (λ h.
+          rw (h, ArithmeticFunction.map-zero, ArithmeticFunction.map-zero)
+            (sym (Tactic.Ring.zero-mul _)))
+        λ h. rw (ArithmeticFunction.pmul_apply, ArithmeticFunction.prod_prime_factors_apply h)
+
+  -- Now follow some important identities involving `selberg_terms`
+
+  pub selberg_terms-pos :
+      {s : BoundingSieve} {l : ℕ} (hl : l ∣ s.prod_primes) → 𝟘 < ⟦ selberg_terms s ⟧ l
+  selberg_terms-pos {s} {l} hl = rw (selberg_terms_apply l) (
+      mul-pos (nu-pos_of_dvd-prod_primes {s = s} hl) (
+        Finset.prod-pos λ p hp. inv-pos.1 (
+          linarith
+            (over_field ℝ
+              ⨾ nu-lt-one_of_Prime s p (Nat.Prime.of_mem-prime_factors hp)
+                  (Dvd.dvd-trans (Nat.dvd_of_mem-prime_factors hp) hl))
+            (reify terms) found tt)))
+
+  pub selberg_terms-IsMultiplicative :
+      {s : BoundingSieve} → ArithmeticFunction.IsMultiplicative (selberg_terms s)
+  unfolding selberg_terms
+  selberg_terms-IsMultiplicative {s} =
+      ArithmeticFunction.IsMultiplicative.pmul (dec s.nu_mult')
+        (ArithmeticFunction.IsMultiplicative.prod_prime_factors _)
+
+  pub inv-selberg_terms-eq-sum-divisors-moebius-nu :
+      {s : BoundingSieve} {l : ℕ} (hl : Squarefree l) (hnu_nonzero : ⟦ s.nu ⟧ l ≢ 𝟘)
+      → (⟦ selberg_terms s ⟧ l) ⁻¹
+        ≡ ∑∈
+            (Nat.divisors_antidiagonal l)
+            λ x. ℤ↑ (⟦ ArithmeticFunction.moebius ⟧ x.0) * (⟦ s.nu ⟧ x.1) ⁻¹
+  inv-selberg_terms-eq-sum-divisors-moebius-nu {s} {l} hl hnu_nonzero =
+      rw (selberg_terms_apply l, Finset.prod-inv_distrib λ p. 𝟙 - ⟦ s.nu ⟧ p, mul-inv {α = ℝ},
+          inv-inv {G = mathlib.Base.Real.Cut.Real},
+          ArithmeticFunction.IsMultiplicative.prod_prime_factors-one-sub_of_Squarefree {R = ℝ} s.nu
+            (nu-mult s) hl,
+          Finset.mul-sum {ι = ℕ} {R = ℝ})
+        (sym (
+            Nat.sum-divisors_antidiagonal
+              λ i _. ⟦ s.nu ⟧ l ⁻¹ * (ℤ↑ (⟦ ArithmeticFunction.moebius ⟧ i) * ⟦ s.nu ⟧ i))
+          ∙ Finset.sum_congr refl t)
+    where
+      t : (x : ℕ × ℕ)
+          → x ∈ Nat.divisors_antidiagonal l
+          → ⟦ s.nu ⟧ l ⁻¹ * (ℤ↑ (⟦ ArithmeticFunction.moebius ⟧ x.0) * ⟦ s.nu ⟧ x.0)
+            ≡ ℤ↑ (⟦ ArithmeticFunction.moebius ⟧ x.0) * ⟦ s.nu ⟧ x.1 ⁻¹
+      t x hx =
+          let he : x.0 * x.1 ≡ l = (Nat.mem-divisors_antidiagonal.0 hx).0 in
+          let hc0 : Nat.Coprime x.0 x.1 =
+            (Nat.Squarefree.mul_iff.0 (subst Squarefree (sym he) hl)).0 in
+          let hc : Nat.gcd x.0 x.1 ≡ 1 = recode hc0 in
+          let hm : ⟦ s.nu ⟧ l ≡ ⟦ s.nu ⟧ x.0 * ⟦ s.nu ⟧ x.1 =
+            ap (λ n. ⟦ s.nu ⟧ n) (sym he)
+            ∙ ArithmeticFunction.IsMultiplicative.map-mul_of_coprime (nu-mult s) hc in
+          let d0 : ⟦ s.nu ⟧ x.0 ≢ 𝟘 = λ h. hnu_nonzero (rw (hm, h, Tactic.Ring.zero-mul) refl) in
+          let e0 : ⟦ s.nu ⟧ x.1 ≢ 𝟘 = λ h. hnu_nonzero (rw (hm, h, Tactic.Ring.mul-zero) refl) in
+          rw hm (field_simp (in_field ℝ ⨾ d0 ⨾ e0) (reify terms) found tt)
+
+  mod _ {s : BoundingSieve} {d : ℕ} where
+    pub nu-inv-eq-sum-divisors-inv-selberg_terms : (hdP : d ∣ s.prod_primes)
+        → (⟦ s.nu ⟧ d) ⁻¹
+          ≡ ∑∈ (Nat.divisors s.prod_primes) λ l. if l ∣ᵖ d then (⟦ selberg_terms s ⟧ l) ⁻¹ else 𝟘
+    unfolding Set ◌∈ᵖ◌ ◌∣ᵖ◌
+    nu-inv-eq-sum-divisors-inv-selberg_terms hdP = eq_comm.1 (
+        rw (← Finset.sum-filter _ _,
+            Nat.divisors-filter-dvd_of_dvd (prod_primes-ne-zero {s = s}) hdP)
+          let hd_pos =
+              Nat.pos_of_ne-zero (ne-zero_of_dvd-ne-zero (prod_primes-ne-zero {s = s}) hdP) in
+            (ArithmeticFunction.sum-eq_iff_sum-mul-moebius-eq_on
+                (λ x. ∃ᵖ λ (c : ℕ). s.prod_primes ≡ᵖ x * c) λ x x'. Nat.dvd_trans).1
+              (λ _ _ hlP. sym (
+                inv-selberg_terms-eq-sum-divisors-moebius-nu
+                  (Squarefree.Squarefree-of_dvd hlP s.prod_primes_squarefree')
+                  (ne_of_gt (nu-pos_of_dvd-prod_primes {s = s} hlP))))
+              d hd_pos hdP)
+
+    pub sum-divisors-selberg_terms-eq-selberg_terms-mul-nu-inv : (hd : d ∣ s.prod_primes)
+        → ∑∈ (Nat.divisors s.prod_primes) (λ l. if l ∣ᵖ d then ⟦ selberg_terms s ⟧ l else 𝟘)
+          ≡ ⟦ selberg_terms s ⟧ d * (⟦ s.nu ⟧ d) ⁻¹
+    sum-divisors-selberg_terms-eq-selberg_terms-mul-nu-inv hd =
+        rw (nu-inv-eq-sum-divisors-inv-selberg_terms hd,
+            ← Finset.sum-filter {ι = ℕ} {M = ℝ} {s = Nat.divisors s.prod_primes} (◌∣ᵖ d)
+              ⟦ selberg_terms s ⟧,
+            ← Finset.sum-filter {ι = ℕ} {M = ℝ} {s = Nat.divisors s.prod_primes} (◌∣ᵖ d)
+              λ l. (⟦ selberg_terms s ⟧ l) ⁻¹,
+            Nat.divisors-filter-dvd_of_dvd (prod_primes-ne-zero {s = s}) hd,
+            ← Nat.sum-div-divisors d ⟦ selberg_terms s ⟧, Finset.mul-sum {ι = ℕ} {R = ℝ} _ _ _)
+          (Finset.sum_congr refl λ l hl.
+            let h = (Nat.mem-divisors.0 hl).0 in
+            rw
+              (ArithmeticFunction.IsMultiplicative.map-div_of_Coprime
+                (selberg_terms-IsMultiplicative {s = s}) h
+                (Nat.Coprime.of_Squarefree-mul
+                  (rw (Nat.div-mul_cancel h) (Squarefree-of_dvd-prod_primes {s = s} hd)))
+                (ne_of_gt (selberg_terms-pos (Dvd.dvd-trans h hd))))
+              (by_field (reify terms) tt))
+
+  mod _ {s : BoundingSieve} (w : ℕ → ℝ) where
+    -- The main sum we get from Λ² coefficients is a quadratic form. Used to prove the Selberg sieve
+    -- identity by choosing weights that maximize this sum.
+    pub main_sum-lambda_squared-eq-sum-sum-mul :
+        main_sum s (lambda_squared w)
+        ≡ ∑∈ (Nat.divisors s.prod_primes) λ d1.
+          ∑∈
+            (Nat.divisors s.prod_primes)
+            λ d2. ⟦ s.nu ⟧ d1 * w d1 * ⟦ s.nu ⟧ d2 * w d2 * (⟦ s.nu ⟧ (Nat.gcd d1 d2)) ⁻¹
+    unfolding lambda_squared main_sum
+    main_sum-lambda_squared-eq-sum-sum-mul =
+        simp (Finset.sum-mul {ι = ℕ} {R = ℝ} _,
+          λ (d x x' : ℕ). ite-mul (d ≡ᵖ Nat.lcm x x') (w x * w x') 𝟘 (⟦ s.nu ⟧ d),
+          zero-mul {M₀ = ℝ} _)
+        ∙ ◌∙◌
+            {c = ∑∈ (Nat.divisors s.prod_primes) λ d1.
+              ∑∈ (Nat.divisors s.prod_primes)
+                λ d2. ⟦ s.nu ⟧ d1 * w d1 * ⟦ s.nu ⟧ d2 * w d2 * ⟦ s.nu ⟧ (Nat.gcd d1 d2) ⁻¹}
+            (sum-divisors-lambda-sq_larger_sum (λ d1 d2 d. w d1 * w d2 * ⟦ s.nu ⟧ d) s.prod_primes)
+            (rw Finset.sum_comm (
+              Finset.sum_congr refl λ d1 hd1. rw Finset.sum_comm (
+                Finset.sum_congr refl λ d2 hd2.
+                  rw
+                    (Finset.sum-ite-eq_of_mem' {ι = ℕ} {M = ℝ} _ _ _ (
+                        Nat.mem-divisors.1
+                          (Nat.lcm-dvd_iff.1
+                              (Nat.dvd_of_mem-divisors hd1, Nat.dvd_of_mem-divisors hd2),
+                            prod_primes-ne-zero {s = s})),
+                      ArithmeticFunction.IsMultiplicative.map-lcm s.nu_mult' (
+                        ne_of_gt (
+                          nu-pos_of_dvd-prod_primes {s = s} (
+                            Dvd.dvd-trans (Nat.gcd-dvd_left d1 d2) (Nat.dvd_of_mem-divisors hd1)))))
+                    (by_field (reify terms) tt))))
+
+    -- The main sum we get from Λ² coefficients can be written as a diagonalized quadratic form with
+    -- eigenvalues given by the inverses of `selberg_terms s`
+    pub main_sum-lambda_squared-eq-sum-mul-sum-sq :
+        main_sum s (lambda_squared w)
+        ≡ ∑∈ (Nat.divisors s.prod_primes) λ l.
+          (⟦ selberg_terms s ⟧ l) ⁻¹
+          * ∑∈ (Nat.divisors s.prod_primes) (λ d. if l ∣ᵖ d then ⟦ s.nu ⟧ d * w d else 𝟘) ^ₙ 2
+    main_sum-lambda_squared-eq-sum-mul-sum-sq =
+        main_sum-lambda_squared-eq-sum-sum-mul
+        ∙ Finset.sum_congr refl (λ d1 hd1. Finset.sum_congr refl λ d2 _. A d1 d2 hd1)
+        ∙ Finset.sum_congr refl (λ d1 _. Finset.sum_comm)
+        ∙ Finset.sum_comm
+        ∙ Finset.sum_congr refl λ l _. C l
+      where
+        A : (d1 d2 : ℕ)
+            → d1 ∈ Nat.divisors s.prod_primes
+            → ⟦ s.nu ⟧ d1 * w d1 * ⟦ s.nu ⟧ d2 * w d2 * ⟦ s.nu ⟧ (Nat.gcd d1 d2) ⁻¹
+              ≡ ∑∈ (Nat.divisors s.prod_primes) λ l.
+                if l ∣ᵖ Nat.gcd d1 d2
+                then ⟦ selberg_terms s ⟧ l ⁻¹ * (⟦ s.nu ⟧ d1 * w d1) * (⟦ s.nu ⟧ d2 * w d2)
+                else 𝟘
+        A d1 d2 hd1 =
+            ap (λ x. ⟦ s.nu ⟧ d1 * w d1 * ⟦ s.nu ⟧ d2 * w d2 * x)
+              (nu-inv-eq-sum-divisors-inv-selberg_terms {s = s}
+                (Dvd.dvd-trans (Nat.gcd-dvd_left d1 d2) (Nat.dvd_of_mem-divisors hd1)))
+            ∙ Finset.mul-sum _ _ _
+            ∙ Finset.sum_congr refl λ l _.
+              by_em (El (l ∣ᵖ Nat.gcd d1 d2))
+                (λ h. rw (ite-eq_left h {α = ℝ}, ite-eq_left h {α = ℝ}) (by_ring (reify terms) tt))
+                λ n.
+                  rw (ite-eq_right n {α = ℝ}, ite-eq_right n {α = ℝ}, Tactic.Ring.mul-zero {R = ℝ})
+                    refl
+
+        D : (l d1 d2 : ℕ)
+            → (if l ∣ᵖ Nat.gcd d1 d2
+                then ⟦ selberg_terms s ⟧ l ⁻¹ * (⟦ s.nu ⟧ d1 * w d1) * (⟦ s.nu ⟧ d2 * w d2)
+                else 𝟘)
+              ≡ ⟦ selberg_terms s ⟧ l ⁻¹
+                * ((if l ∣ᵖ d1 then ⟦ s.nu ⟧ d1 * w d1 else 𝟘)
+                    * (if l ∣ᵖ d2 then ⟦ s.nu ⟧ d2 * w d2 else 𝟘))
+        D l d1 d2 =
+            by_em (El (l ∣ᵖ d1))
+              (λ h1.
+                by_em (El (l ∣ᵖ d2))
+                  (λ h2.
+                    rw
+                      (ite-eq_left ((Nat.dvd-gcd_iff {k = l} {m = d1} {n = d2}).1 (h1, h2)) {α = ℝ},
+                        ite-eq_left h1 {α = ℝ}, ite-eq_left h2)
+                      (mul_assoc _ _ _))
+                  λ n2.
+                    rw (ite-eq_right λ h. n2 ((Nat.dvd-gcd_iff {m = d1}).0 h).1, ite-eq_left h1,
+                        ite-eq_right n2, Tactic.Ring.mul-zero, Tactic.Ring.mul-zero)
+                      refl)
+              λ n1.
+                rw (ite-eq_right λ h. n1 ((Nat.dvd-gcd_iff {k = l} {m = d1} {n = d2}).0 h).0,
+                    ite-eq_right n1, Tactic.Ring.zero-mul {R = mathlib.Base.Real.Cut.Real},
+                    Tactic.Ring.mul-zero {R = ℝ})
+                  refl
+
+        C : (l : ℕ)
+            → ∑∈ (Nat.divisors s.prod_primes) (λ d1. ∑∈ (Nat.divisors s.prod_primes) λ d2.
+              if l ∣ᵖ Nat.gcd d1 d2
+              then ⟦ selberg_terms s ⟧ l ⁻¹ * (⟦ s.nu ⟧ d1 * w d1) * (⟦ s.nu ⟧ d2 * w d2)
+              else 𝟘)
+              ≡ ⟦ selberg_terms s ⟧ l ⁻¹
+                * ∑∈ (Nat.divisors s.prod_primes) (λ d. if l ∣ᵖ d then ⟦ s.nu ⟧ d * w d else 𝟘) ^ₙ 2
+        C l =
+            Finset.sum_congr refl (λ d1 _.
+              Finset.sum_congr refl (λ d2 _. D l d1 d2)
+              ∙ sym
+                  (ap (⟦ selberg_terms s ⟧ l ⁻¹ *◌) (Finset.mul-sum _ _ _) ∙ Finset.mul-sum _ _ _))
+            ∙ sym (
+                ap (⟦ selberg_terms s ⟧ l ⁻¹ *◌) (sq _ ∙ Finset.sum-mul _ _ _)
+                ∙ Finset.mul-sum _ _ _)

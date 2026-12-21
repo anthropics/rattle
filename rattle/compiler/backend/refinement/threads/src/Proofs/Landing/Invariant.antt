@@ -1,208 +1,510 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The invariant, with the buffers and the lists of messages as relations.
---
--- A store is named by when it is due to land.
+-- What each event does to the ledger.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
-from RattleFunction.Processor use Encoding
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
+from RattleDenotation.Operations use AtomicOp, atomic, wait
+from RattleFunction.Processor use Setting, atomic
 from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Value use BlockId, uninit
-from RattleMachine.History use Access, Location, Message, View, collide, conflict
-from RattleMemory.Memory use ThreadId
-from RattleThreads.Proofs.Landing.Facts use Has, covers_parts, share_a_byte
-from RattleThreads.Proofs.Landing.Ledger use atomic_at, covers
+from RattleLanguage.Options use any, is_some
+from RattleLanguage.Proofs.Options use index_in_bounds
+from RattleLanguage.Syntax use Ordering
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Value use BlockId, Pointer
+from RattleMachine.History use
+    Access, History, View, after_fence, after_wake, collide, empty_history, learn, record_access,
+    same_location
+from RattleMachine.World use World, perform
+from RattleMemory.Memory use ThreadId, load_bytes
+from RattleMemory.Result use done, undefined
+from RattleThreads.Buffers use
+    Action, Buffered, CanAct, IsWithin, Patch, Store, after_action, assigned, loads, locks,
+    no_patch, patched, seen_by, stores, written_by
+from RattleThreads.Proofs.Foresight use IsFirstDue, Retags, Tag, Tags
+from RattleThreads.Proofs.Landing.Atomic use does_atomic, does_wait
+from RattleThreads.Proofs.Landing.Facts use
+    collide_commutes, covers_parts, either_true, found_after, found_in_longer, is_false, learned,
+    never_both, not_both, one_true, recorded, remembered, share_a_byte, true_or_false
+from RattleThreads.Proofs.Landing.Ghost use MatchesAtomic, MatchesWait
+pub from RattleThreads.Proofs.Landing.Ghost use Lands
+from RattleThreads.Proofs.Landing.Invariant use final_is_unique, final_of_same
+from RattleThreads.Proofs.Landing.Ledger use
+    Appends, HoldsNothing, HoldsWrite, IsCalm, IsPlaced, Ledger, Misses, Reshapes, covers
+from RattleThreads.Proofs.Landing.Performing use MayKnow, plainly_recorded
+from RattleThreads.Proofs.Landing.Plain use
+    length_after_store, locked_plainly, loose_leaked, oldest_landed, one_more_tag, same_tags,
+    stored_plainly
+from RattleThreads.Proofs.Landing.Queue use
+    QueuePuts, buffered_puts, drained_puts_nothing, puts_is_buffered, queue_is_orderly,
+    seen_is_final
+from RattleThreads.Proofs.Landing.Reading use lands_accessed
+from RattleThreads.Proofs.Landing.Stores use coherent_poked
+from RattleThreads.Proofs.Landing.Views use coherent_learned, coherent_reshaped, write_is_alone
+from RattleThreads.Runs use is_buffered
+from native.Bool use eqb, eqb-eq-true_iff
 from native.List use get_elem?, length
-from std.Bool use false, true
-from std.List use List
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
-from std.Path use subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- A release store that is still buffered, and still among its location's messages.
-pub record Release : Type 0 where
-  pub due : ℕ
-  pub thread : ThreadId
-  pub message : Message
+pub lands_at_start : (real : Buffered) (ledger : Ledger)
+    → ((id : ThreadId) → real.buffers id ≡ [])
+    → ledger.history ≡ empty_history
+    → ((address : ℕ) → ledger.flat address ≡ real.ram address)
+    → ((address : ℕ) (a b : BlockId) → ledger.Place address a → ledger.Place address b → a ≡ b)
+    → ((id : ThreadId) → HoldsNothing ledger id)
+    → Lands real (λ _. []) ledger
+lands_at_start real ledger drained is_empty is_flat one_place none_held =
+    subst⁻¹ (λ (history : History). Lands real (λ _. []) (record ledger { history = history }))
+      is_empty
+      (record {
+        ghost = record {
+          queue = λ _. [];
+          landed = λ _. false;
+          released = λ _ _. false;
+          mail = record { pending = λ _. []; tail = λ _. [] };
+        };
+        queue = record {
+          has_stores = drained;
+          has_tags = λ _. refl;
+          sorted = λ _. tt;
+          apart = λ _ _ _ _ never. absurd never;
+        };
+        mail = record { splits = λ _. refl; sorted = λ _. tt };
+        fenced = λ _ it. it;
+        woken = λ _ _ _ _ it. it;
+        coherent = record {
+          bounded = record {
+            views = λ _ _ never. absurd (false≢true never);
+            landed = λ _ never. absurd (false≢true never);
+            released = λ _ _ never. absurd (false≢true never);
+          };
+          one_place = one_place;
+          flat = λ address. inr (λ _ _ puts. puts.1.1, sym (is_flat address));
+          guarded = λ _ _ _ _ _ puts. absurd puts.1;
+          loose_alone = λ _ _ _ _ _ _ _ puts. absurd puts.1;
+          held = λ id it held. absurd (none_held id it held);
+          held_apart = λ id _ it _ held. absurd (none_held id it held);
+          held_calm = λ id _ it _ _ _ held. absurd (none_held id it held);
+          settled = λ _ _ never. absurd (not_both refl never);
+          listed = λ _ _ never. absurd never;
+        };
+      })
 
--- Who knows of which accesses.
-pub record Knowledge : Type 0 where
-  pub accesses : List Access
-  pub views : ThreadId → View
-  pub landed : View  -- what any thread may come to see
-  pub released : (due : ℕ) → View  -- what is added to that when a store lands
+pub missed_write_races :
+    (id : ThreadId) (new : Access) (before after : History) (block : BlockId) (address : ℕ)
+    → record_access id new before ≡ done after
+    → new.is_atomic ≡ false
+    → covers new.location block address ≡ true
+    → ¬ (Misses before id block address)
+missed_write_races id new before after block address went is_plain covering
+      (number, old, found, is_write, also, unseen) =
+    let one = covers_parts old.location block address also in
+    let two = covers_parts new.location block address covering in
+    let collides = share_a_byte old.location new.location address (one.0 ∙ sym two.0) one.1 two.1 in
+    never_both
+      ((recorded id new before after went).sees number old found (
+        clashes (collide old.location new.location) old.writes new.writes old.is_atomic
+          new.is_atomic (same_location old.location new.location) collides is_write is_plain))
+      unseen
+  where
+    clashes : (a b c d e f : Bool)
+        → a ≡ true
+        → b ≡ true
+        → e ≡ false
+        → a && (b || c) && not (d && e && f) ≡ true
+    clashes a b c d e f one two three = grind_qf only (one, two, three)
 
-pub record Scene : Type 1 where
-  pub known : Knowledge
-  pub ram : ℕ → ℕ
-  pub Puts : ThreadId → (due address value : ℕ) → Type 0
-  pub Firm : ThreadId → (due stamp : ℕ) → Type 0  -- the stores that aren't loose
-  pub Listed : Location → Release → Type 0
-  pub Settled : Location → Message → Type 0  -- its latest message that isn't listed
-  pub flat : ℕ → ℕ
-  pub Place : ℕ → BlockId → Type 0
-  pub Held : ThreadId → Access → Type 0
-  pub Means : Encoding
+pub record_keeps_missed :
+    (id other : ThreadId) (new : Access) (before after : History) (block : BlockId) (address : ℕ)
+    → record_access id new before ≡ done after
+    → Misses before other block address
+    → Misses after other block address
+record_keeps_missed id other new before after block address went
+      (number, old, found, is_write, covering, unseen) =
+    subst⁻¹ (λ history. Misses history other block address)
+      (recorded id new before after went).result (number, old,
+        found_in_longer before.accesses [ new ] number found, is_write, covering,
+        is_false _ λ seen.
+          elim (learned id (eqb (length before.accesses)) before other number seen) [
+            | inl earlier ↦ never_both earlier unseen
+            | inr fresh ↦ omega ((eqb-eq-true_iff (length before.accesses) number).0 fresh.1,
+                index_in_bounds before.accesses number _ found)
+          ])
 
--- The value of the last of some stores, or the first value if there are none.
-abbrev pub Final : (Stores : (due value : ℕ) → Type 0) (first last : ℕ) → Type 0
-Final Stores first last =
-    ((due : ℕ) × Stores due last × ((other value : ℕ) → Stores other value → other ≤ due))
-    ⊎ (((due value : ℕ) → ¬ (Stores due value)) × (first ≡ last))
+pub others_still_miss :
+    (id other : ThreadId) (new : Access) (before after : History) (block : BlockId) (address : ℕ)
+    → Appends id new before after
+    → ¬ (other ≡ id)
+    → Misses before other block address
+    → Misses after other block address
+others_still_miss _ other new before _ _ _ appends differs
+      (number, old, found, is_write, covering, unseen) =
+    (number, old,
+      ap (λ list. get_elem? list number) appends.accesses
+        ∙ found_in_longer before.accesses [ new ] number found,
+      is_write, covering, appends.other_views other number differs ∙ unseen)
 
-mod _ {Stores : (due value : ℕ) → Type 0} {first last : ℕ} where
-  pub final_of_same : (Others : (due value : ℕ) → Type 0)
-      → Final Stores first last
-      → ((due value : ℕ) → Stores due value → Others due value)
-      → ((due value : ℕ) → Others due value → Stores due value)
-      → Final Others first last
-  final_of_same _ (inl (due, puts, is_last)) to from =
-      inl (due, to _ _ puts, λ other value it. is_last other value (from _ _ it))
-  final_of_same _ (inr (never, same)) _ from =
-      inr (λ due value it. never due value (from _ _ it), same)
+mod _ (real : Buffered) (tags : Tags) (ledger : Ledger) (holds : Lands real tags ledger) where
+  pub calm_sees_flat : (id : ThreadId) (address : ℕ)
+      → IsCalm real id address
+      → seen_by real id address ≡ ledger.flat address
+  calm_sees_flat id address calm =
+      final_is_unique (seen_is_final holds.queue id real.ram address)
+        (final_of_same (λ due n. QueuePuts holds.ghost.queue id due address n)
+          (holds.coherent.flat address)
+          (λ due n puts.
+            subst (λ owner. QueuePuts holds.ghost.queue owner due address n)
+              (calm puts.0 (puts_is_buffered holds.queue puts.0 due address n puts.1)) puts.1)
+          λ _ _ puts. (id, puts))
+        λ due a b one two.
+          (queue_is_orderly holds.queue id id due address address a b one two).1 refl
 
-  pub final_of_equal : {a b : ℕ} → a ≡ first → b ≡ last → Final Stores first last → Final Stores a b
-  final_of_equal {b} one two holds =
-      subst⁻¹ (λ it. Final Stores it b) one (subst⁻¹ (Final Stores first) two holds)
+  pub held_is_calm : (id : ThreadId) (it : Access) (block : BlockId) (address : ℕ)
+      → ledger.Held id it
+      → covers it.location block address ≡ true
+      → ledger.Place address block
+      → IsCalm real id address
+  held_is_calm id it block address held covering placed other is_there =
+      let parts = covers_parts it.location block address covering in
+      let puts = buffered_puts holds.queue other address is_there in
+      holds.coherent.held_calm id other it puts.0 address puts.1 held
+        (subst⁻¹ (ledger.Place address) parts.0 placed) parts.1 puts.2
 
-  pub final_is_unique : {other : ℕ}
-      → Final Stores first last
-      → Final Stores first other
-      → ((due a b : ℕ) → Stores due a → Stores due b → a ≡ b)
-      → last ≡ other
-  final_is_unique {other} (inl (a, puts_a, last_a)) (inl (b, puts_b, last_b)) unique =
-      let same : b ≡ a = omega (last_a _ _ puts_b, last_b _ _ puts_a) in
-      unique a _ _ puts_a (subst (λ it. Stores it other) same puts_b)
-  final_is_unique (inl (_, puts, _)) (inr (never, _)) _ = absurd (never _ _ puts)
-  final_is_unique (inr (never, _)) (inl (_, puts, _)) _ = absurd (never _ _ puts)
-  final_is_unique (inr (_, one)) (inr (_, two)) _ = sym one ∙ two
+  pub held_is_plain : (id : ThreadId) (it : Access) → ledger.Held id it → it.is_atomic ≡ false
+  held_is_plain id it held = (holds.coherent.held id it held).0
 
--- No other thread can see this access before the store that is due then has landed.
-pub record Unseen (known : Knowledge) (id : ThreadId) (number due : ℕ) : Type 0 where
-  pub not_landed : ¬ (known.landed number ≡ true)
-  pub by_others : (other : ThreadId) → known.views other number ≡ true → other ≡ id
-  pub till_due : (other : ℕ) → known.released other number ≡ true → due ≤ other
+  pub held_write_is_alone : (id other : ThreadId) (it : Access) (block : BlockId) (address : ℕ)
+      → HoldsWrite ledger id block address
+      → ledger.Held other it
+      → covers it.location block address ≡ true
+      → other ≡ id
+  held_write_is_alone id other it block address wrote held covering =
+      let parts = covers_parts it.location block address covering in
+      sym (
+        write_is_alone _ holds.coherent id other address it
+          (subst⁻¹ (λ own. HoldsWrite ledger id own address) parts.0 wrote) held parts.1)
 
-pub record IsBounded (known : Knowledge) : Type 0 where
-  pub views :
-      (id : ThreadId) (number : ℕ) → known.views id number ≡ true → number < length known.accesses
-  pub landed : (number : ℕ) → known.landed number ≡ true → number < length known.accesses
-  pub released :
-      (due number : ℕ) → known.released due number ≡ true → number < length known.accesses
+  pub held_write_is_missed : (id other : ThreadId) (block : BlockId) (address : ℕ)
+      → HoldsWrite ledger id block address
+      → ¬ (other ≡ id)
+      → Misses ledger.history other block address
+  held_write_is_missed id other _ _ (it, held, is_write, covering) differs =
+      let secret = (holds.coherent.held id it held).1 in
+      (secret.0, it, secret.1, is_write, covering,
+        is_false _ λ seen. differs ((secret.2 0).by_others other seen))
 
--- Until then, another thread that made this access would race.
-abbrev pub Bars : Knowledge → ThreadId → (due : ℕ) → Access → Type 0
-Bars known id due new =
-    (number : ℕ) × (old : Access) × (get_elem? known.accesses number ≡ some old)
-    × (conflict old new ≡ true)
-    × Unseen known id number due
+  pub new_write_is_missed :
+      (id other : ThreadId) (new : Access) (after : History) (block : BlockId) (address : ℕ)
+      → Appends id new ledger.history after
+      → new.writes ≡ true
+      → covers new.location block address ≡ true
+      → ¬ (other ≡ id)
+      → Misses after other block address
+  new_write_is_missed _ other new _ _ _ appends is_write covering differs =
+      let number = length ledger.history.accesses in
+      (number, new,
+        ap (λ list. get_elem? list number) appends.accesses
+          ∙ found_after ledger.history.accesses new [],
+        is_write, covering,
+        appends.other_views other number differs
+          ∙ is_false _ λ seen. omega (holds.coherent.bounded.views other number seen))
 
-abbrev pub IsSecret : Knowledge → ThreadId → Access → Type 0
-IsSecret known id it =
-    (number : ℕ) × (get_elem? known.accesses number ≡ some it)
-    × ((due : ℕ) → Unseen known id number due)
+  pub lands_reshaped : (new : Ledger) → Reshapes real ledger new → Lands real tags new
+  lands_reshaped new reshapes =
+      subst⁻¹ (λ (history : History). Lands real tags (record new { history = history }))
+        reshapes.history
+        (record {
+          ghost = holds.ghost;
+          queue = holds.queue;
+          mail = holds.mail;
+          fenced = holds.fenced;
+          woken = holds.woken;
+          coherent =
+              coherent_reshaped _ holds.coherent new.flat new.Place new.Held new.Means reshapes.flat
+                reshapes.held reshapes.means reshapes.one_place
+                (λ address block placed. elim (reshapes.gained address block placed) [
+                  | inl old ↦ inl old
+                  | inr wrote ↦
+                      inr λ id due n puts.
+                        wrote id (puts_is_buffered holds.queue id due address n puts)
+                ])
+                reshapes.lost;
+        })
 
-abbrev pub IsTrimmed : Location → Bytes → Type 0
-IsTrimmed location bytes = (i : ℕ) → location.addresses.size ≤ i → bytes i ≡ uninit
+  pub lands_recorded : (id : ThreadId) (new : Access) (after : History)
+      → record_access id new ledger.history ≡ done after
+      → new.is_atomic ≡ false
+      → Lands real tags (record ledger {
+        history = after;
+        Held = λ other it. ledger.Held other it ⊎ ((other ≡ id) × (it ≡ new));
+      })
+  lands_recorded id new after went is_plain =
+      let facts =
+        plainly_recorded holds.ghost.landed id ledger.history new after
+          (recorded id new ledger.history after went) in
+      lands_accessed holds id new after facts.0
+        (λ other.
+          facts.2 other
+          ∙ ap (λ b. cond b [] (ledger.history.messages other))
+              (ap (λ b. new.writes && b) (collide_commutes other new.location)
+                ∙ clears (collide new.location other) new.writes new.is_atomic
+                    (same_location new.location other) is_plain))
+        (λ number it. holds.fenced number (ap (λ (view : View). view number) (sym facts.1) ∙ it))
+        (λ other it. ledger.Held other it ⊎ ((other ≡ id) × (it ≡ new)))
+        λ _ _. elim [ inl old ↦ inl old | inr same ↦ inr (same.0, same.1, is_plain) ]
+    where
+      clears : (a b c d : Bool) → c ≡ false → b && a ≡ a && (b || false) && not (c && true && d)
+      clears a b c d it = grind_qf only it
 
-abbrev pub AnyPuts : (Puts : ThreadId → ℕ → ℕ → ℕ → Type 0) (address due value : ℕ) → Type 0
-AnyPuts Puts address due value = (id : ThreadId) × Puts id due address value
+  -- A plain load, store or locked update, or a locked update of bytes outside MIR.
+  pub lands_acted : (id : ThreadId) (action : Action) (stamp : ℕ) (new_tags : Tags)
+      → CanAct real id action
+      → Retags tags id stamp
+          (length (real.buffers id))
+          (length ((after_action real id action).buffers id))
+          new_tags
+      → ((address : ℕ)
+          → is_some (written_by action address) ≡ true
+          → IsCalm real id address
+            × ((block : BlockId) → ledger.Place address block → HoldsWrite ledger id block address))
+      → Lands
+          (after_action real id action)
+          new_tags
+          (record ledger { flat = patched (written_by action) ledger.flat })
+  lands_acted _ (loads _) _ _ _ retags _ =
+      subst (λ it. Lands real it ledger) (same_tags retags refl) holds
+  lands_acted id (stores it) stamp _ _ retags may =
+      let tag = one_more_tag retags (length_after_store real id it) in
+      subst
+        (λ all_tags.
+          Lands (after_action real id (stores it)) all_tags
+            (record ledger { flat = patched it.patch ledger.flat }))
+        tag.2
+        (stored_plainly holds id it.patch may it.is_unordered
+          (record { due = tag.0; stamp = stamp }) tag.1)
+  lands_acted id (locks old new) _ _ can retags may =
+      subst
+        (λ all_tags.
+          Lands (after_action real id (locks old new)) all_tags
+            (record ledger { flat = patched new ledger.flat }))
+        (same_tags retags refl) (locked_plainly holds id new may (can.is_drained tt))
 
-abbrev pub UnlistedPuts :
-    (Puts : ThreadId → ℕ → ℕ → ℕ → Type 0) (Listed : Release → Type 0) (address due value : ℕ)
-    → Type 0
-UnlistedPuts Puts Listed address due value =
-    AnyPuts Puts address due value × ((it : Release) → Listed it → ¬ (it.due ≡ due))
+  pub lands_zeroed : (area : ℕ → Bool)
+      → ((address : ℕ)
+          → area address ≡ true
+          → ((id : ThreadId) → ¬ (is_buffered real id address ≡ true))
+            × ((block : BlockId) → ¬ (ledger.Place address block)))
+      → Lands
+          (record real { ram = λ address. cond (area address) 0 (real.ram address) })
+          tags
+          (record ledger { flat = λ address. cond (area address) 0 (ledger.flat address) })
+  lands_zeroed area is_free = record {
+    ghost = holds.ghost;
+    queue = holds.queue;
+    mail = holds.mail;
+    fenced = holds.fenced;
+    woken = holds.woken;
+    coherent =
+        coherent_poked _ holds.coherent (λ address. cond (area address) 0 (real.ram address))
+          (λ address. cond (area address) 0 (ledger.flat address))
+          λ address.
+            let ram = λ (b : Bool). cond b 0 (real.ram address) in
+            let flat = λ (b : Bool). cond b 0 (ledger.flat address) in
+            elim (true_or_false (area address)) [
+              | inr outside ↦ inl (ap ram outside, ap flat outside)
+              | inl within ↦ inr (ap ram within ∙ sym (ap flat within),
+                  λ due n puts.
+                    (is_free address within).0 puts.0
+                      (puts_is_buffered holds.queue puts.0 due address n puts.1),
+                  λ block placed. absurd ((is_free address within).1 block placed))
+            ];
+  }
 
-mod _ (scene : Scene) where
-  abbrev pub IsListedAt : Location → ThreadId → (due : ℕ) → Type 0
-  IsListedAt location id due =
-      (it : Release) × scene.Listed location it × (it.thread ≡ id) × (it.due ≡ due)
+  pub lands_landed :
+      (id : ThreadId) (oldest : Store) (rest : List Store) (first : Tag) (others : List Tag)
+      → real.buffers id ≡ oldest ∷ rest
+      → tags id ≡ first ∷ others
+      → IsFirstDue tags first
+      → Lands
+          (record { ram = patched oldest.patch real.ram; buffers = assigned real.buffers id rest })
+          (assigned tags id others)
+          ledger
+  lands_landed = oldest_landed holds
 
-  abbrev pub HasWritten : ThreadId → BlockId → (address : ℕ) → Type 0
-  HasWritten id block address =
-      (it : Access) × scene.Held id it
-      × (it.writes ≡ true)
-      × (covers it.location block address ≡ true)
+  pub lands_leaked :
+      (id : ThreadId) (older : List Store) (patch : Patch) (newer : List Store) (stays : Bool)
+      → real.buffers id ≡ older ++ record { patch = patch; is_unordered = true } ∷ newer
+      → IsWithin patch (λ address. not (any (λ (it : Store). is_some (it.patch address)) older))
+      → Lands
+          (record {
+            ram = patched patch real.ram;
+            buffers = assigned real.buffers id (
+                older ++ record { patch = cond stays patch no_patch; is_unordered = true } ∷ newer);
+          })
+          tags ledger
+  lands_leaked = loose_leaked holds
 
-  pub record IsSettled (location : Location) (message : Message) : Type 0 where
-    pub placed : (address : ℕ) → Has location address → scene.Place address location.block
-    pub value : (address : ℕ)
-        → Has location address
-        → (n : ℕ) × Final
-            (UnlistedPuts scene.Puts (scene.Listed location) address)
-            (scene.ram address)
-            n
-          × scene.Means (message.bytes (address - location.addresses.start)) n
-    pub view : (number : ℕ) → message.view number ≡ true → scene.known.landed number ≡ true
-    pub trimmed : IsTrimmed location message.bytes
-    pub not_held : (id : ThreadId) (it : Access)
-        → scene.Held id it
-        → it.writes ≡ true
-        → ¬ (collide it.location location ≡ true)
+  mod _ (id : ThreadId) (let_go : HoldsNothing ledger id) where
+    -- All that a thread with nothing buffered knows has landed, so others may learn it.
+    published : (views : ThreadId → View) (fenced : View) (woken : ℕ → View)
+        → real.buffers id ≡ []
+        → let Known = MayKnow holds.ghost.landed id ledger.history in
+          ((other : ThreadId) (number : ℕ)
+            → views other number ≡ true
+            → (ledger.history.views other number ≡ true) ⊎ Known number)
+          → ((other : ThreadId) (number : ℕ)
+              → ledger.history.views other number ≡ true
+              → views other number ≡ true)
+          → ((number : ℕ) → fenced number ≡ true → Known number)
+          → ((address number : ℕ)
+              → woken address number ≡ true
+              → (ledger.history.woken address number ≡ true) ⊎ Known number)
+          → Lands real tags (record ledger {
+            history = record ledger.history { views = views; fenced = fenced; woken = woken };
+          })
+    published views _ _ is_drained from_views to_views from_fenced from_woken =
+        let landed : View = λ number. ledger.history.views id number || holds.ghost.landed number in
+        let has_landed =
+          λ (number : ℕ). one_true (ledger.history.views id number) (holds.ghost.landed number) in
+        record {
+          ghost = record holds.ghost { landed = landed };
+          queue = holds.queue;
+          mail = holds.mail;
+          fenced = λ number it. has_landed number (from_fenced number it);
+          woken = λ address number a b it. has_landed number (elim (from_woken address number it) [
+            | inl old ↦ inr (holds.woken address number a b old)
+            | inr known ↦ known
+          ]);
+          coherent =
+              coherent_learned _ holds.coherent views landed
+                (λ other number it. elim (from_views other number it) [
+                  | inl old ↦ inl old
+                  | inr known ↦ inr (has_landed number known)
+                ])
+                to_views
+                (λ _ it. elim (either_true _ _ it) [
+                  | inl own ↦ inr (id, own,
+                      elim [
+                        | inl puts ↦
+                            drained_puts_nothing holds.queue id is_drained puts.0 puts.1 puts.2
+                              puts.3
+                        | inr held ↦ let_go held.0 held.1
+                      ])
+                  | inr old ↦ inl old
+                ])
+                λ number it. has_landed number (inr it);
+        }
 
-  pub record IsListed (location : Location) (it : Release) : Type 0 where
-    pub settled : (message : Message) × scene.Settled location message
-    pub has_bytes : 0 < location.addresses.size
-    pub value : (address : ℕ)
-        → Has location address
-        → (n : ℕ) × scene.Puts it.thread it.due address n
-          × scene.Means (it.message.bytes (address - location.addresses.start)) n
-    -- The location's other stores land first.
-    pub is_late : (id : ThreadId) (due address n : ℕ)
-        → Has location address
-        → scene.Puts id due address n
-        → due < it.due ⊎ IsListedAt location id due
-    pub access : get_elem? scene.known.accesses it.message.access ≡ some (atomic_at location true)
-    pub unseen : Unseen scene.known it.thread it.message.access it.due
-    pub view : (number : ℕ)
-        → it.message.view number ≡ true
-        → (scene.known.views it.thread number ≡ true) × (scene.known.released it.due number ≡ true)
-    pub firm : (stamp : ℕ) × scene.Firm it.thread it.due stamp × stamp ≤ it.message.access
-    pub shape : IsTrimmed location it.message.bytes × (it.message.is_update ≡ false)
+    pub lands_fenced :
+        real.buffers id ≡ []
+        → Lands real tags (record ledger { history = after_fence id ledger.history })
+    lands_fenced is_drained =
+        let after = after_fence id ledger.history in
+        published after.views after.fenced after.woken is_drained
+          (λ other number it.
+            elim (learned id ledger.history.fenced ledger.history other number it) [
+              | inl old ↦ inl old
+              | inr new ↦ inr (inr (holds.fenced number new.1))
+            ])
+          (remembered id ledger.history.fenced ledger.history)
+          (λ number it. elim (either_true _ _ it) [
+            | inl own ↦ inl own
+            | inr old ↦ inr (holds.fenced number old)
+          ])
+          λ _ _ it. inl it
 
-  pub record IsCoherent : Type 0 where
-    pub bounded : IsBounded scene.known
-    pub one_place :
-        (address : ℕ) (a b : BlockId) → scene.Place address a → scene.Place address b → a ≡ b
-    pub flat :
-        (address : ℕ) → Final (AnyPuts scene.Puts address) (scene.ram address) (scene.flat address)
-    pub guarded : (id : ThreadId) (due address n : ℕ) (new : Access)
-        → scene.Puts id due address n
-        → scene.Place address new.location.block
-        → Has new.location address
-        → Bars scene.known id due new ⊎ ((new.is_atomic ≡ true) × IsListedAt new.location id due)
-    pub loose_alone : (id other : ThreadId) (due theirs address a b : ℕ)
-        → scene.Puts id due address a
-        → scene.Puts other theirs address b
-        → (other ≡ id) ⊎ ((stamp : ℕ) × scene.Firm id due stamp)
-    pub held : (id : ThreadId) (it : Access)
-        → scene.Held id it
-        → (it.is_atomic ≡ false) × IsSecret scene.known id it
-    pub held_apart : (id other : ThreadId) (a b : Access)
-        → scene.Held id a
-        → scene.Held other b
-        → conflict a b ≡ true
-        → id ≡ other
-    pub held_calm : (id other : ThreadId) (it : Access) (due address n : ℕ)
-        → scene.Held id it
-        → scene.Place address it.location.block
-        → Has it.location address
-        → scene.Puts other due address n
-        → other ≡ id
-    pub settled : (location : Location) (message : Message)
-        → scene.Settled location message
-        → IsSettled location message
-    pub listed :
-        (location : Location) (it : Release) → scene.Listed location it → IsListed location it
+    pub lands_woken : (address : ℕ)
+        → (address % 4 ≡ 0 → address + 4096 < 2 ^ 47 → real.buffers id ≡ [])
+        → Lands real tags (record ledger { history = after_wake id address ledger.history })
+    lands_woken address if_aligned =
+        let after = after_wake id address ledger.history in
+        let from_woken : (other number : ℕ)
+            → after.woken other number ≡ true
+            → (ledger.history.woken other number ≡ true)
+              ⊎ ((other ≡ address) × (ledger.history.views id number ≡ true)) =
+          λ other number it. elim (true_or_false (ledger.history.woken other number)) [
+            | inl old ↦ inl old
+            | inr new ↦ inr (grind_qf only (it, new), grind_qf only (it, new))
+          ] in
+        elim (empty_or_not (real.buffers id)) [
+          | inl is_drained ↦
+              published after.views after.fenced after.woken is_drained (λ _ _ it. inl it)
+                (λ _ _ it. it) (λ number it. inr (holds.fenced number it))
+                λ other number it. elim (from_woken other number it) [
+                  | inl old ↦ inl old
+                  | inr new ↦ inr (inl new.1)
+                ]
+          | inr is_busy ↦ record {
+            ghost = holds.ghost;
+            queue = holds.queue;
+            mail = holds.mail;
+            fenced = holds.fenced;
+            woken = λ other number a b it. elim (from_woken other number it) [
+              | inl old ↦ holds.woken other number a b old
+              | inr new ↦ absurd (is_busy (if_aligned (omega new.0) (omega new.0)))
+            ];
+            coherent = holds.coherent;
+          }
+        ]
+      where
+        empty_or_not : (list : List Store) → (list ≡ []) ⊎ ¬ (list ≡ [])
+        empty_or_not [] = inl refl
+        empty_or_not (_ ∷ _) = inr λ never. grind_qf only never
 
--- A byte that some thread holds a write to has no messages.
-pub written_is_unsettled : {scene : Scene} {location : Location} {message : Message}
-    → IsSettled scene location message
-    → (id : ThreadId) (address : ℕ) → Has location address
-    → ¬ (HasWritten scene id location.block address)
-written_is_unsettled {location} settled id address inside (it, held, writes, covering) =
-    let parts = covers_parts it.location location.block address covering in
-    settled.not_held id it held writes
-      (share_a_byte it.location location address parts.0 parts.1 inside)
+    pub lands_spawned : (child : ThreadId)
+        → real.buffers id ≡ []
+        → Lands real tags
+            (record ledger { history = learn child (ledger.history.views id) ledger.history })
+    lands_spawned child is_drained =
+        let after = learn child (ledger.history.views id) ledger.history in
+        published after.views after.fenced after.woken is_drained
+          (λ other number it.
+            elim (learned child (ledger.history.views id) ledger.history other number it) [
+              | inl old ↦ inl old
+              | inr new ↦ inr (inl new.1)
+            ])
+          (remembered child (ledger.history.views id) ledger.history)
+          (λ number it. inr (holds.fenced number it)) λ _ _ it. inl it
+
+    mod _ (world : World) (same_history : world.history ≡ ledger.history) (pointer : Pointer)
+        (block : BlockId) where
+      same_world : record world { history = ledger.history } ≡ world
+      same_world = ap (λ (history : History). record world { history = history }) (sym same_history)
+
+      pub lands_waited : (expected : ℕ) (has_timeout : Bool) (current : Bytes)
+          → IsPlaced ledger pointer 4 block
+          → pointer.address + 4096 < 2 ^ 47
+          → load_bytes world.memory pointer 4 4 ≡ done current
+          → ((age : ℕ)
+              → ¬ (perform x86_64 id (wait pointer expected has_timeout) age world ≡ undefined))
+          → MatchesWait real tags ledger id world pointer block expected has_timeout current
+      lands_waited expected has_timeout current placed is_low is_loaded =
+          subst
+            (λ (it : World).
+              ((age : ℕ)
+                → ¬ (perform x86_64 id (wait pointer expected has_timeout) age it ≡ undefined))
+              → MatchesWait real tags ledger id it pointer block expected has_timeout current)
+            same_world
+            (does_wait holds id let_go world pointer block expected has_timeout current placed
+              is_low is_loaded)
+
+      pub lands_atomically :
+          (setting : Setting) (order : Ordering) (o : AtomicOp) (size : ℕ) (is_locked : Bool)
+          (current : Bytes)
+          → IsPlaced ledger pointer size block
+          → load_bytes world.memory pointer size size ≡ done current
+          → ((age : ℕ) → ¬ (perform x86_64 id (atomic order o pointer size) age world ≡ undefined))
+          → MatchesAtomic real tags ledger id world pointer block setting order o size is_locked
+              current
+      lands_atomically setting order o size is_locked current placed is_loaded =
+          subst
+            (λ (it : World).
+              ((age : ℕ) → ¬ (perform x86_64 id (atomic order o pointer size) age it ≡ undefined))
+              → MatchesAtomic real tags ledger id it pointer block setting order o size is_locked
+                  current)
+            same_world
+            (does_atomic holds id let_go world pointer block size current placed is_loaded setting
+              order o is_locked)

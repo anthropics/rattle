@@ -1,3 +1,10 @@
-true 111
-false 0 release
-1 0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "released",
+    debug_assertions = False,
+    deps = ["//library/std"],
+)

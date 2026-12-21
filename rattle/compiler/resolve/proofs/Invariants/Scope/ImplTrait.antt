@@ -2,75 +2,144 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplTrait {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+mod Implicit {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    scope-impl_trait-copy_all-given, scope-impl_trait-enter_arguments-given,
-    scope-impl_trait-enter_bounds-given, scope-impl_trait-find_impl_types-given,
-    scope-impl_trait-first_trait-given, scope-impl_trait-impl-Scope-a-declare_impl_types-given,
-    scope-impl_trait-impl-Scope-a-impl_type-given, scope-impl_trait-impl-Scope-a-name_after-given,
-    scope-impl_trait-impl-Scope-a-type_parameter-given
+    scope-implicit-impl-Scope-assume_clones-given,
+    scope-implicit-impl-Scope-assume_drop_under-given, scope-implicit-impl-Scope-assume_drops-given,
+    scope-implicit-impl-Scope-assume_drops_in_parts-given,
+    scope-implicit-impl-Scope-assume_missing_drops-given,
+    scope-implicit-impl-Scope-assume_open_drops-given,
+    scope-implicit-impl-Scope-assume_pointers_unconditional-given,
+    scope-implicit-impl-Scope-assume_unconditional-given,
+    scope-implicit-impl-Scope-first_facts-given, scope-implicit-impl-Scope-is_bounded_by-given,
+    scope-implicit-impl-Scope-is_callable-given, scope-implicit-impl-Scope-may_leave_open-given,
+    scope-implicit-impl-Scope-push_open_types-given, scope-implicit-impl-Scope-push_types_at-given,
+    scope-implicit-pointers_in-given
 from Rattle.resolve.specs.Scopes use IsOver, items_of
-from Rattle.resolve.specs.Terms use HasSubjects
-from Rattle.types.specs.Ranges use Grows
-from RattleLemmas.Quantifiers use All
+from Rattle.resolve.specs.Terms use HasFirsts
+from Rattle.types.specs.Ranges use Grows, HasAll
 
-abbrev pub scope-impl_trait-copy_all : scope-impl_trait-copy_all-given {0}
-scope-impl_trait-copy_all = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
-      (types : ℕ)
-      → All (λ it. it.ty.index < types) now.all.now
-      → All (λ it. it.ty.index < types) now.copies;
+abbrev pub scope-implicit-impl-Scope-assume_clones :
+    scope-implicit-impl-Scope-assume_clones-given {0}
+scope-implicit-impl-Scope-assume_clones = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          Grows now.types-initial.old.table now.types.old.table
+          × IsOver (items_of now.self-initial.old) now.self.old now.types.old;
 }
 
-abbrev pub scope-impl_trait-enter_arguments : scope-impl_trait-enter_arguments-given {0}
-scope-impl_trait-enter_arguments = record {
-  loop-index = λ now. now.index-iterator.end ≤ now.index-iterator-initial.end;
+abbrev pub scope-implicit-impl-Scope-assume_drop_under :
+    scope-implicit-impl-Scope-assume_drop_under-given {0}
+scope-implicit-impl-Scope-assume_drop_under = record {
+  loop-fact = λ now.
+      loops.Counted now.fact-iterator-initial now.fact-iterator
+        λ fact-index. Grows now.types-initial.old.table now.types.old.table;
 }
 
-abbrev pub scope-impl_trait-enter_bounds : scope-impl_trait-enter_bounds-given {0}
-scope-impl_trait-enter_bounds = record {
-  loop-index = λ now. now.index-iterator.end ≤ now.index-iterator-initial.end;
+abbrev pub scope-implicit-impl-Scope-assume_drops : scope-implicit-impl-Scope-assume_drops-given {0}
+scope-implicit-impl-Scope-assume_drops = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          Grows now.types-initial.old.table now.types.old.table
+          × HasFirsts now.types.old.table now.open;
+  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index.
+      Grows now.types-initial.old.table now.types.old.table
+      × IsOver (items_of now.self-initial.old) now.self.old now.types.old;
 }
 
-abbrev pub scope-impl_trait-find_impl_types : scope-impl_trait-find_impl_types-given {0}
-scope-impl_trait-find_impl_types = record {
-  loop-walk = λ now. Unit;
-  loop-index = λ now. now.index-iterator.end ≤ now.index-iterator-initial.end;
+abbrev pub scope-implicit-impl-Scope-assume_drops_in_parts :
+    scope-implicit-impl-Scope-assume_drops_in_parts-given {0}
+scope-implicit-impl-Scope-assume_drops_in_parts = record {
+  loop-fact = λ now. loops.Counted now.fact-iterator-initial now.fact-iterator λ fact-index.
+      Grows now.types-initial.old.table now.types.old.table
+      × HasFirsts now.types.old.table now.open;
 }
 
-abbrev pub scope-impl_trait-first_trait : scope-impl_trait-first_trait-given {0}
-scope-impl_trait-first_trait = record {
+abbrev pub scope-implicit-impl-Scope-assume_missing_drops :
+    scope-implicit-impl-Scope-assume_missing_drops-given {0}
+scope-implicit-impl-Scope-assume_missing_drops = record {
+  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index.
+      Grows now.types-initial.old.table now.types.old.table
+      × IsOver (items_of now.self-initial.old) now.self.old now.types.old;
+}
+
+abbrev pub scope-implicit-impl-Scope-assume_open_drops :
+    scope-implicit-impl-Scope-assume_open_drops-given {0}
+scope-implicit-impl-Scope-assume_open_drops = record {
+  loop-fact = λ now. loops.Counted now.fact-iterator-initial now.fact-iterator λ fact-index.
+      Grows now.types-initial.old.table now.types.old.table
+      × HasFirsts now.types.old.table now.open;
+}
+
+abbrev pub scope-implicit-impl-Scope-assume_pointers_unconditional :
+    scope-implicit-impl-Scope-assume_pointers_unconditional-given {0}
+scope-implicit-impl-Scope-assume_pointers_unconditional = record {
+  loop-fact = λ now. loops.Counted now.fact-iterator-initial now.fact-iterator λ fact-index. Unit;
+  loop-pointer = λ now.
+      loops.Counted now.pointer-iterator-initial now.pointer-iterator λ pointer-index.
+        Grows now.types-initial.old.table now.types.old.table
+        × IsOver (items_of now.self-initial.old) now.self.old now.types.old;
+}
+
+abbrev pub scope-implicit-impl-Scope-assume_unconditional :
+    scope-implicit-impl-Scope-assume_unconditional-given {0}
+scope-implicit-impl-Scope-assume_unconditional = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          Grows now.types-initial.old.table now.types.old.table
+          × IsOver (items_of now.self-initial.old) now.self.old now.types.old;
+}
+
+abbrev pub scope-implicit-impl-Scope-first_facts : scope-implicit-impl-Scope-first_facts-given {0}
+scope-implicit-impl-Scope-first_facts = record {
+  loop-position = λ now. now.position-iterator.end ≤ now.position-iterator-initial.end;
+}
+
+abbrev pub scope-implicit-impl-Scope-is_bounded_by :
+    scope-implicit-impl-Scope-is_bounded_by-given {0}
+scope-implicit-impl-Scope-is_bounded_by = record {
+  loop-fact = λ now. loops.Counted now.fact-iterator-initial now.fact-iterator λ fact-index. Unit;
+}
+
+abbrev pub scope-implicit-impl-Scope-is_callable : scope-implicit-impl-Scope-is_callable-given {0}
+scope-implicit-impl-Scope-is_callable = record { loop-kind = λ now. Unit }
+
+abbrev pub scope-implicit-impl-Scope-may_leave_open :
+    scope-implicit-impl-Scope-may_leave_open-given {0}
+scope-implicit-impl-Scope-may_leave_open = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
 }
 
-abbrev pub scope-impl_trait-impl-Scope-a-declare_impl_types :
-    scope-impl_trait-impl-Scope-a-declare_impl_types-given {0}
-scope-impl_trait-impl-Scope-a-declare_impl_types = record {
-  loop-span = λ now.
+abbrev pub scope-implicit-impl-Scope-push_open_types :
+    scope-implicit-impl-Scope-push_open_types-given {0}
+scope-implicit-impl-Scope-push_open_types = record {
+  loop-fact = λ now. loops.Counted now.fact-iterator-initial now.fact-iterator λ fact-index.
       Grows now.types-initial.old.table now.types.old.table
-      × IsOver (items_of now.self-initial.old) now.self.old now.types.old
-      × HasSubjects now.types.old.table now.pending.old;
+      × HasFirsts now.types.old.table now.open.old;
 }
 
-abbrev pub scope-impl_trait-impl-Scope-a-impl_type :
-    scope-impl_trait-impl-Scope-a-impl_type-given {0}
-scope-impl_trait-impl-Scope-a-impl_type = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+abbrev pub scope-implicit-impl-Scope-push_types_at :
+    scope-implicit-impl-Scope-push_types_at-given {0}
+scope-implicit-impl-Scope-push_types_at = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          Grows now.types-initial.old.table now.types.old.table
+          × HasFirsts now.types.old.table now.open.old;
 }
 
-abbrev pub scope-impl_trait-impl-Scope-a-name_after :
-    scope-impl_trait-impl-Scope-a-name_after-given {0}
-scope-impl_trait-impl-Scope-a-name_after = record {
-  loop-earlier =
-      λ now. loops.Counted now.earlier-iterator-initial now.earlier-iterator λ earlier-index. Unit;
-}
-
-abbrev pub scope-impl_trait-impl-Scope-a-type_parameter :
-    scope-impl_trait-impl-Scope-a-type_parameter-given {0}
-scope-impl_trait-impl-Scope-a-type_parameter = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+abbrev pub scope-implicit-pointers_in : scope-implicit-pointers_in-given {0}
+scope-implicit-pointers_in = record {
+  loop-walk = λ now. HasAll now.types.now.table now.walk × HasAll now.types.now.table now.pointers;
 }

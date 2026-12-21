@@ -1,500 +1,346 @@
--- Copyright (c) 2021 Kim Morrison. All rights reserved.
+-- Copyright (c) 2020 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison, Joël Riou
+-- Authors: Markus Himmel, Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Projective resolutions
+-- # Schur's lemma
 --
--- A projective resolution `P : ProjectiveResolution Z` of an object `Z : C` consists of an
--- `ℕ`-indexed chain complex `P.complex` of projective objects, along with a quasi-isomorphism `P.π`
--- from `P.complex` to the chain complex consisting just of `Z` in degree zero.
+-- We first prove the part of Schur's Lemma that holds in any preadditive category with kernels,
+-- that any nonzero morphism between simple objects
+-- is an isomorphism.
+--
+-- Second, we prove Schur's lemma for `𝕜`-linear categories with finite-dimensional hom spaces,
+-- over an algebraically closed field `𝕜`:
+-- the hom space `X ⟶ Y` between simple objects `X` and `Y` is at most one dimensional,
+-- and is 1-dimensional iff `X` and `Y` are isomorphic.
 
-from mathlib.Algebra.Group.Monoid use AddCancelCommMonoid-to_add_cancel_monoid
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
-    AddSemigroup-to_add
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplex, ChainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded,
-    HomologicalComplexᶜ
-from mathlib.Algebra.Homology.QuasiIso use
-    QuasiIso, QuasiIso-quasi_iso_at, iso_of_quasi_iso_at, quasi_iso_comp, quasi_iso_of_is_iso
-use mathlib.Algebra.Homology.QuasiIso.QuasiIsoAt
-from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
-    HomologicalComplex-HasHomology-encodes, HomologicalComplex-HasHomology-of
-from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology, CategoryWithHomology-has_homology, ShortComplex-HasHomology-encodes,
-    ShortComplex-has_homology_of_zeros
-from mathlib.Algebra.NeZero use one-ne-zero
+use mathlib.Algebra.Algebra.Defs.Algebra
+from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum-mem_iff
+use mathlib.Algebra.Field.Defs.NnRat
+use mathlib.Algebra.Field.Defs.Rat
+use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Solve use atomₛ, by_cases_on
+from mathlib.Basic.IsEmpty.Basic use not-Nonempty_iff
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Endomorphism use End, End-coded
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
     WalkingParallelPair-coded, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Epi
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use CokernelCofork
-use mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, HasZeroObject-epi
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.HasZeroObject
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-from mathlib.CategoryTheory.Preadditive.Projective.Basic use Projective
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-from mathlib.Instances.Parts.Category use add_monoids, basics, categories, naturals
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasKernels, HasKernels-has_limit
+from mathlib.CategoryTheory.Linear.Basic use
+    Linear, Linear-algebra_end, Linear-hom_module, Linear-module_end
+use mathlib.CategoryTheory.Linear.Basic.Linear
+use mathlib.CategoryTheory.Preadditive as Up
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+from mathlib.CategoryTheory.Simple use Simple, id_nonzero, kernel-zero_of_nonzero_from_Simple
+from mathlib.Core.Data.Zero use npow_rec
+use mathlib.Data.Set.Defs.Set
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.FieldTheory.IsAlgClosed.Spectrum use
+    spectrum-Nonempty-of_IsAlgClosed_of_FiniteDimensional
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.LinearAlgebra.Dimension.Finite use finrank-eq-one, finrank-le-one
+use mathlib.LinearAlgebra.Dimension.Finite.Module
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition use finrank-eq-one_iff'
+from mathlib.LinearAlgebra.FiniteDimensional.Basic use finrank-eq-one_iff_of_nonzero'
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group, AddMonoid-to_add_zero_class,
+    AddMonoid-to_zero, AddZero-to_zero, AddZeroClass-to_add_zero, CommRing-to_non_unital_comm_ring,
+    CommSemiring-to_semiring, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivisionRing, DivisionRing-nnqsmul, DivisionRing-qsmul,
+    DivisionRing-to_nontrivial, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Int-has_nat_cast,
+    Module-to_distrib_mul_action, Monoid-to_mul, Monoid-to_one, Monoid-to_semigroup,
+    MulAction-to_semigroup_action, MulZeroClass-to_zero, Nat-has_le, Nat-has_lt, Nat-has_one,
+    Nat-mul_zero_class, Nat-zero_le_one_class, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_group_with_one, Ring-to_int_cast,
+    Ring-to_semiring, RingHom-fun_like-coe, RingHomInvPair-ids, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semigroup-to_mul,
+    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_nat_cast,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    ZPow-to_pow, algebra_map, is_domain_of_semifield, mul-smul, mul_comm, sub-eq-zero, zero-le-one,
+    zpow_rec
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, Nonempty, ap, by_prf, codes, dec, in_eq, in_refl, law, logic, out_eq, recode,
-    refl, subst, suc, sym, zero, Ω, ℕ, ↔-false, ⇓, 𝟘, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
+    Coded, El-coded, El-encodes, El-mere, Nonempty, Nonemptyᵖ, ap, ap_proof, by_em, dec, dec_iff,
+    decode, eqv, iff_by, in_eq, in_refl, law, nonempty_elim, obtain, or_elim, out_ex, Π_encodes,
+    →_encodes, ∃, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, 𝟘, 𝟙, ◌*◌, ◌-◌, ◌<◌, ◌•◌, ◌↔◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    IsEmpty, dite-eq_left, dite-eq_right, diteᶜ, ite-eq_left, ite-eq_right, not-not, not_congr,
+    ifᶜ◌then◌else◌
 from mathlib.Prelude.Category use
-    Category, Epi, HasZeroMorphisms, HasZeroMorphisms-zero, IsColimit, Preadditive,
-    Preadditive-preadditive_has_zero_morphisms, comp-zero, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌,
-    𝟙⟨◌⟩
+    Category, Category-to_category_struct, End-add_comm_group, HasLimit-encodes,
+    HasZeroMorphisms-zero, IsIso, IsIso-encodes, IsIso-id, Iso-coded, Mono, Preadditive,
+    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, Preadditive-ring_end,
+    Preadditive-semiring_end, Quiver-Hom-coded, as_iso, zero-comp, ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod ChainComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.ChainComplex use next-Nat-succ, prev
-  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.ChainComplex use
-      iso_homology_ι₀, iso_homology_ι₀-d_next-zero, iso_homology_ι₀-inv_naturality_assoc
-  pub from mathlib.Algebra.Homology.Single.ChainComplex use single₀, single₀_obj_x_self
-  pub from mathlib.Algebra.Homology.SingleHomology.ChainComplex use ExactAt-succ-single-obj
-pub mod Functor where
-  pub from mathlib.Algebra.Homology.Additive.Functor use map_homological_complex
-  pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor use PreservesHomology
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
-  pub from mathlib.CategoryTheory.Preadditive.Projective.Preserves.Functor use
-      PreservesProjectiveObjects
+from std.Logic use ◌≢◌
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+mod Div where
+  pub from mathlib.Base.Notation.Classes.Div use mk
+pub mod End where
+  pub from mathlib.CategoryTheory.Endomorphism.End use ext, hom_equiv, of
+  pub from mathlib.CategoryTheory.Linear.Basic.End use linear_equiv
+mod Int where
+  unfoldable pub from mathlib.Base.Int.Int use computes
+mod Inv where
+  pub from mathlib.Base.Notation.Classes.Inv use mk
+pub mod IsIso where
+  pub from mathlib.CategoryTheory.Iso.IsIso use hom-inv-id, id, inv-hom-id
+  pub from mathlib.CategoryTheory.Simple.IsIso use of_Mono_of_nonzero
+mod IsUnit where
+  pub from mathlib.Algebra.Ring.Units.IsUnit use sub_iffᵖ
+  pub from mathlib.CategoryTheory.Endomorphism.IsUnit use iff_IsIsoᵖ
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
+  pub from mathlib.LinearAlgebra.FiniteDimensional.Defs.LinearEquiv use finite_dimensional
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+mod Subsingleton where
+  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
+  pub from mathlib.Batteries.Logic.Subsingleton use of_forall_eq
 
-mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.Additive.HomologicalComplex use single_map_homological_complex
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      coded, comp-f, d-comp-d, shape
-  pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use
-      quasi_iso_map_of_preserves_homology
-  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      ExactAt, HasHomology, homology, homology_ι, iso_homology_ι-inv-hom-id, opcycles,
-      opcycles_is_cokernel, p-opcycles_map_assoc, p_opcycles, sc
-  pub from mathlib.Algebra.Homology.Single.HomologicalComplex use
-      IsZero-single-obj-X, single-obj-d, to_single-hom_ext
-  pub from mathlib.Algebra.Homology.SingleHomology.HomologicalComplex use
-      has_homology_obj_single, single_obj_homology_self_iso,
-      single_obj_homology_self_iso-inv-homology_ι, single_obj_opcycles_self_iso-hom
-  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      iso_homology_ι, p_opcycles_iso
-  unfoldable pub from mathlib.Algebra.Homology.SingleHomology.HomologicalComplex use
-      single_obj_opcycles_self_iso
+pub mod Mono where
+  pub of_nonzero_from_Simple {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃kerC : HasKernels 𝒞⦄ {X Y : C} ⦃simX : Simple 𝒞 X⦄ {f : X ⟶⟨ 𝒞 ⟩ Y} (w : f ≢ 𝟘)
+      → Mono f
+  of_nonzero_from_Simple {f} w =
+      Preadditive.Mono-of_kernel-zero ⦃limitf = dec (HasKernels-has_limit f).out⦄
+        (kernel-zero_of_nonzero_from_Simple w)
 
-  pub mod ExactAt where
-    pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.ExactAt use
-        iff'
+pub mod IsIso where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃kerC : HasKernels 𝒞⦄ {X Y : C} ⦃simX : Simple 𝒞 X⦄ ⦃simY : Simple 𝒞 Y⦄ where
+    -- The part of **Schur's lemma** that holds in any preadditive category with kernels:
+    -- that a nonzero morphism between simple objects is an isomorphism.
+    pub of_hom-Simple : {f : X ⟶⟨ 𝒞 ⟩ Y} (w : f ≢ 𝟘) → IsIso f
+    of_hom-Simple w = of_Mono_of_nonzero ⦃monof = Mono.of_nonzero_from_Simple w⦄ w
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm
+    -- As a corollary of Schur's lemma for preadditive categories,
+    -- any morphism between simple objects is (exclusively) either an isomorphism or zero.
+    pub iff_nonzero : (f : X ⟶⟨ 𝒞 ⟩ Y) → IsIso f ↔ f ≢ 𝟘
+    iff_nonzero f =
+        (λ I h. id_nonzero ⦃𝒞 = 𝒞⦄ X (
+            simp (← hom-inv-id f ⦃I = I⦄, h, ap_proof (λ x x'. CategoryTheory.inv x ⦃I = x'⦄) h I,
+              zero-comp)),
+          of_hom-Simple)
 
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_tgt
-  pub from mathlib.CategoryTheory.Preadditive.Projective.Basic.IsZero use projective
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use cases_aux_on
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq-zero_iff
-
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use mk
-  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
-
-  pub mod HasHomology where
-    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.HasHomology use enc
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A `ProjectiveResolution Z` consists of a bundled `ℕ`-indexed chain complex of projective objects,
--- along with a quasi-isomorphism to the complex consisting of just `Z` supported in degree `0`.
-pub record ProjectiveResolution {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (Z : C) : Type (ℓ ⊔ κ) where
-  -- the chain complex involved in the resolution
-  pub complex : ChainComplex 𝒞 ℕ
-  -- the chain complex must be degreewise projective
-  pub projective : (n : ℕ) → Projective 𝒞 (complex.X n)
-  -- the chain complex must have homology
-  pub has_homology : (i : ℕ) → HomologicalComplex.HasHomology ⦃𝒞 = 𝒞⦄ complex i
-  -- the morphism to the single chain complex with `Z` in degree `0`
-  pub π : complex ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ (ChainComplex.single₀ 𝒞).obj Z
-  -- the morphism to the single chain complex with `Z` in degree `0` is a quasi-isomorphism
-  pub quasi_iso :
-      QuasiIso ⦃𝒞 = 𝒞⦄ π ⦃homK = has_homology⦄
-        ⦃homL = HomologicalComplex.has_homology_obj_single ⦃𝒞 = 𝒞⦄ (ComplexShape.down ℕ) 0 Z⦄
-
-pub mod ProjectiveResolution where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    instance pub coded {κ} :
-        {𝒞 : Category {ℓ, κ} C} ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C}
-        → Coded (ProjectiveResolution 𝒞 Z)
-    coded = hlevel (codes, HomologicalComplex.coded, Quiver.Hom-coded)
-
-    pub mk-has_homology {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (Z : C) (i : ℕ)
-        → HomologicalComplex.HasHomology ((ChainComplex.single₀ 𝒞).obj Z) i
-    mk-has_homology Z = HomologicalComplex.has_homology_obj_single (ComplexShape.down ℕ) 0 Z
-
-pub from ProjectiveResolution use coded as ProjectiveResolution-coded
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-    ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C} (r : ProjectiveResolution 𝒞 Z) where
-  pub ProjectiveResolution-projective : (n : ℕ) → Projective 𝒞 (r.complex.X n)
-  ProjectiveResolution-projective = r.projective
-
-  pub ProjectiveResolution-has_homology : (i : ℕ) → HomologicalComplex.HasHomology r.complex i
-  ProjectiveResolution-has_homology = r.has_homology
-
-  pub ProjectiveResolution-quasi_iso :
-      QuasiIso r.π ⦃homK = r.has_homology⦄ ⦃homL = ProjectiveResolution.mk-has_homology Z⦄
-  ProjectiveResolution-quasi_iso = r.quasi_iso
-
--- An object admits a projective resolution.
-pub record HasProjectiveResolution {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (Z : C) : Type 0 where
-  pub out' : Nonempty (ProjectiveResolution 𝒞 Z)
-
-abbrev pub HasProjectiveResolutionᵖ {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zoC : HasZeroObject 𝒞⦄
-    ⦃zmC : HasZeroMorphisms 𝒞⦄ (Z : C)
-    → Ω
-HasProjectiveResolutionᵖ 𝒞 Z = ⟪ HasProjectiveResolution 𝒞 Z ⟫
-
-pub mod HasProjectiveResolution where
-  instance abbrev pub encodes {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C}
-      → Enc (HasProjectiveResolution 𝒞 Z)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C}
-      → Mere (HasProjectiveResolution 𝒞 Z)
-  mere = Root.mere λ x _ _. x
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C} where
-    pub mk : (out' : Nonempty (ProjectiveResolution 𝒞 Z)) → HasProjectiveResolution 𝒞 Z
-    mk out' = record { out' = out' }
-
-    pub out : ⦃i : HasProjectiveResolution 𝒞 Z⦄ → Nonempty (ProjectiveResolution 𝒞 Z)
-    out ⦃i⦄ = dec i.out'
-
-pub from HasProjectiveResolution use
-    encodes as HasProjectiveResolution-encodes, mere as HasProjectiveResolution-mere
-
--- It is implied by the combination of `EnoughProjectives 𝒞` and `C` being abelian. By itself it's
--- enough to set up the basic theory of derived functors.
-pub record HasProjectiveResolutions {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ : Type ℓ where
-  pub out : (Z : C) → HasProjectiveResolution 𝒞 Z
-
-abbrev pub HasProjectiveResolutionsᵖ {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zoC : HasZeroObject 𝒞⦄
-    ⦃zmC : HasZeroMorphisms 𝒞⦄
-    → Ω
-HasProjectiveResolutionsᵖ 𝒞 = ⟪ HasProjectiveResolutions 𝒞 ⟫
-
-pub mod HasProjectiveResolutions {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  instance abbrev pub encodes {κ} :
-      {𝒞 : Category {ℓ, κ} C} ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Enc (HasProjectiveResolutions 𝒞)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {κ} : {𝒞 : Category {ℓ, κ} C} ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Mere (HasProjectiveResolutions 𝒞)
-  mere = Root.mere λ x _ _. x
-
-  pub mk {κ} :
-      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
-      (out' : (Z : C) → HasProjectiveResolution 𝒞 Z)
-      → HasProjectiveResolutions 𝒞
-  mk out' = record { out = out' }
-
-pub from HasProjectiveResolutions use
-    encodes as HasProjectiveResolutions-encodes, mere as HasProjectiveResolutions-mere
-
-instance pub HasProjectiveResolutions-out {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-    ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃i : HasProjectiveResolutions 𝒞⦄ (Z : C)
-    → HasProjectiveResolution 𝒞 Z
-HasProjectiveResolutions-out ⦃i⦄ = i.out
-
-pub mod ProjectiveResolution where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-    pub complex-ExactAt-succ : {Z : C} (P : ProjectiveResolution 𝒞 Z) (n : ℕ)
-        → HomologicalComplex.ExactAt P.complex (n + 1)
-    complex-ExactAt-succ {Z} P n =
-        (QuasiIsoAt.iff_ExactAt' P.π (n + 1) ⦃homKi = ProjectiveResolution-has_homology P (n + 1)⦄
-            ⦃homLi = HomologicalComplex.has_homology_obj_single (ComplexShape.down ℕ) 0 Z (n + 1)⦄
-            (ChainComplex.ExactAt-succ-single-obj Z n)).0
-          ((ProjectiveResolution-quasi_iso P).quasi_iso_at (n + 1))
-
-    pub Exact-succ : {Z : C} (P : ProjectiveResolution 𝒞 Z) (n : ℕ)
-        → ShortComplex.Exact (
-            ShortComplex.mk
-              (P.complex.d (n + 2) (n + 1))
-              (P.complex.d (n + 1) n)
-              (in_eq (HomologicalComplex.d-comp-d P.complex (n + 2) (n + 1) n)))
-    Exact-succ P n =
-        (HomologicalComplex.ExactAt.iff' P.complex (n + 2) (n + 1) n (ChainComplex.prev ℕ (n + 1))
-            (ChainComplex.next-Nat-succ n)).0
-          (complex-ExactAt-succ P n)
-
-    pub π-f-succ : {Z : C} (P : ProjectiveResolution 𝒞 Z) (n : ℕ) → (⇓ P.π).f (n + 1) ≡ 𝟘
-    π-f-succ {Z} P n =
-        IsZero.eq_of_tgt
-          (HomologicalComplex.IsZero-single-obj-X (ComplexShape.down ℕ) 0 Z (n + 1)
-            λ e. subst (λ k. Nat.cases_aux_on k ⊥ λ _. Unit) e tt)
-          _ _
-
-    pub complex-d-comp-π-f-zero :
-        {Z : C} (P : ProjectiveResolution 𝒞 Z) → P.complex.d 1 0 ≫ (⇓ P.π).f 0 ≡ 𝟘
-    complex-d-comp-π-f-zero P =
-        rw (← HomologicalComplex.Hom.comm (⇓ P.π) 1 0, HomologicalComplex.single-obj-d, comp-zero)
-
-    pub complex-d-comp-π-f-zero_assoc :
-        {Z₁ : C} (P : ProjectiveResolution 𝒞 Z₁) {Z₂ : C}
-        (h : ((ChainComplex.single₀ 𝒞).obj Z₁).X 0 ⟶⟨ 𝒞 ⟩ Z₂)
-        → P.complex.d 1 0 ≫ (⇓ P.π).f 0 ≫ h ≡ 𝟘 ≫ h
-    complex-d-comp-π-f-zero_assoc P h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (complex-d-comp-π-f-zero P) h
-
-    pub complex-d-succ-comp : {Z : C} (P : ProjectiveResolution 𝒞 Z) (n : ℕ)
-        → P.complex.d n (n + 1) ≫ P.complex.d (n + 1) (n + 2) ≡ 𝟘
-    complex-d-succ-comp P n =
-        rw (HomologicalComplex.shape P.complex (n + 1) (n + 2) λ r. omega nat_arith, comp-zero)
-
-    -- The (limit) cokernel cofork given by the composition `P.complex.X 1 ⟶ P.complex.X 0 ⟶ Z` when
-    -- `P : ProjectiveResolution Z`.
-    abbrev pub cokernel_cofork :
-        {Z : C} (P : ProjectiveResolution 𝒞 Z) → CokernelCofork (P.complex.d 1 0)
-    cokernel_cofork P = CokernelCofork.of_π ((⇓ P.π).f 0) (in_eq (complex-d-comp-π-f-zero P))
-
-    -- `Z` is the cokernel of `P.complex.X 1 ⟶ P.complex.X 0` when `P : ProjectiveResolution Z`.
-    unfoldable pub is_colimit_cokernel_cofork :
-        {Z : C} (P : ProjectiveResolution 𝒞 Z) → IsColimit (cokernel_cofork P)
-    unfolding HomologicalComplex.iso_homology_ι HomologicalComplex.p_opcycles_iso
-        HomologicalComplex.single_obj_opcycles_self_iso iso_of_quasi_iso_at
-    is_colimit_cokernel_cofork {Z} P =
-        let instance iP = ProjectiveResolution-has_homology P 0 in
-        IsColimit.of_iso_colimit
-          (HomologicalComplex.opcycles_is_cokernel P.complex 1 0
-            ⦃homKi = ProjectiveResolution-has_homology P 1⦄ (in_eq (ChainComplex.prev ℕ 0)))
-          (Cofork.ext
-            (Iso.symm (ChainComplex.iso_homology_ι₀ P.complex)
-              ≪≫ iso_of_quasi_iso_at P.π 0
-                  ⦃qiafi = QuasiIso-quasi_iso_at ⦃h₁ = _⦄ ⦃qif = ProjectiveResolution-quasi_iso P⦄
-                    0⦄
-              ≪≫ HomologicalComplex.single_obj_homology_self_iso 𝒞 (ComplexShape.down ℕ) 0 Z)
-            let instance iP = ProjectiveResolution-has_homology P 0 in
-              let instance q = ProjectiveResolution-quasi_iso P in
-              let L : ChainComplex 𝒞 ℕ = (ChainComplex.single₀ 𝒞).obj Z in
-              let instance iZ : HomologicalComplex.HasHomology L 0 =
-                HomologicalComplex.has_homology_obj_single (ComplexShape.down ℕ) 0 Z 0 in
-              let t : HomologicalComplex.homology L 0 ≅⟨ 𝒞 ⟩ Z =
-                HomologicalComplex.single_obj_homology_self_iso 𝒞 (ComplexShape.down ℕ) 0 Z in
-              let s : HomologicalComplex.homology L 0 ≅⟨ 𝒞 ⟩ HomologicalComplex.opcycles L 0 =
-                ChainComplex.iso_homology_ι₀ L in
-              let p = HomologicalComplex.p_opcycles L 0 in
-              let e : p ≡ t.inv ≫ s.hom = sym (
-                ap (t.inv ≫◌) (
-                  sym (Category.comp-id s.hom)
-                  ∙ ap (s.hom ≫◌) (
-                      sym (
-                        HomologicalComplex.iso_homology_ι-inv-hom-id L 0 _ in_refl
-                          (ChainComplex.iso_homology_ι₀-d_next-zero L)))
-                  ∙ sym (Category.assoc _ _ _)
-                  ∙ ap (◌≫ HomologicalComplex.homology_ι L 0) (Iso.hom-inv-id s)
-                  ∙ Category.id-comp _)
-                ∙ HomologicalComplex.single_obj_homology_self_iso-inv-homology_ι {ι = ℕ} _ _ _
-                ∙ HomologicalComplex.single_obj_opcycles_self_iso-hom {ι = ℕ} _ _ _
-                ∙ ap (λ x. x.inv ≫ p) (ChainComplex.single₀_obj_x_self Z)
-                ∙ Category.id-comp p) in
-              in_eq (
-                ap (HomologicalComplex.p_opcycles P.complex 0 ≫◌)
-                  (ChainComplex.iso_homology_ι₀-inv_naturality_assoc P.π t.hom)
-                ∙ HomologicalComplex.p-opcycles_map_assoc P.π 0 (s.inv ≫ t.hom)
-                ∙ ap (P.π.out.f 0 ≫◌) (
-                    ap (λ x. x ≫ s.inv ≫ t.hom) e
-                    ∙ Category.assoc _ _ _
-                    ∙ ap (t.inv ≫◌) (
-                        sym (Category.assoc _ _ _)
-                        ∙ ap (◌≫ t.hom) (Iso.hom-inv-id s)
-                        ∙ Category.id-comp _)
-                    ∙ Iso.inv-hom-id t)
-                ∙ Category.comp-id _))
-
-    pub epi_f_nat_π : {Z : C} (P : ProjectiveResolution 𝒞 Z) (n : ℕ) → Epi ((⇓ P.π).f n)
-    epi_f_nat_π P zero = Epi.of_IsColimit-Cofork (is_colimit_cokernel_cofork P)
-    epi_f_nat_π P (suc _) = rw π-f-succ (HasZeroObject.epi 𝟘)
-
-  -- A projective object admits a trivial projective resolution: itself in degree 0.
-  abbrev pub self {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ (Z : C) ⦃proZ : Projective 𝒞 Z⦄
-      → ProjectiveResolution 𝒞 Z
-  self 𝒞 Z ⦃proZ⦄ =
-      let instance i𝒞 = 𝒞 in
+pub mod End where
+  -- In any preadditive category with kernels,
+  -- the endomorphisms of a simple object form a division ring.
+  instance abbrev pub division_ring {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      ⦃kerC : HasKernels 𝒞⦄ {X : C} ⦃simX : Simple 𝒞 X⦄
+      → DivisionRing (End (𝒞 ˢᵗ) X)
+  division_ring ⦃𝒞⦄ {X} =
+      let instance isimX = Inv.mk λ (f : End (𝒞 ˢᵗ) X).
+        diteᶜ (f.as_hom ≡ᵖ 𝟘) (λ _. 𝟘)
+          λ h. of (CategoryTheory.inv f.as_hom ⦃I = IsIso.of_hom-Simple (dec h)⦄) in
+      let instance isimX' = Div.mk (DivInvMonoid.div' {G = End (𝒞 ˢᵗ) X}) in
+      let r = Preadditive.ring_end ⦃𝒞 = 𝒞⦄ {X = X} in
       record {
-        complex = (ChainComplex.single₀ 𝒞).obj Z;
-        projective =
+        to_ring = Preadditive.ring_end;
+        to_inv = isimX;
+        to_div = isimX';
+        to_zpow = record { zpow = zpow_rec npow_rec };
+        div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
+        zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
+        zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
+        zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
+        to_nontrivial = Nontrivial.of_ne 𝟙 𝟘 λ e. id_nonzero X (ap (λ f. f.as_hom) e);
+        to_nn_rat_cast = record { nnrat_cast = NnRat.cast_rec };
+        to_rat_cast = record { rat_cast = Rat.cast_rec };
+        mul_inv_cancel' =
             unfold law in
-            elim [
-              | zero ↦ proZ
-              | suc n ↦ IsZero.projective (
-                  HomologicalComplex.IsZero-single-obj-X (ComplexShape.down ℕ) 0 Z (n + 1)
-                    (simp (Nat.add-eq-zero_iff, ↔-false one-ne-zero, logic) tt))
-            ];
-        has_homology = HomologicalComplex.has_homology_obj_single (ComplexShape.down ℕ) 0 Z;
-        π = 𝟙⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩ ((ChainComplex.single₀ 𝒞).obj Z);
-        quasi_iso =
-            quasi_iso_of_is_iso
-              (𝟙⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ) ⟩ ((ChainComplex.single₀ 𝒞).obj Z))
-              ⦃homK = HomologicalComplex.has_homology_obj_single (ComplexShape.down ℕ) 0 Z⦄
-              ⦃homL = HomologicalComplex.has_homology_obj_single (ComplexShape.down ℕ) 0 Z⦄;
+            λ f hf. in_eq (ext (rw (dite-eq_right λ h. hf (ext (dec h))) (simp IsIso.inv-hom-id)));
+        inv_zero' =
+            unfold law in
+            in_eq (
+              dite-eq_left in_refl {t = λ _. 𝟘}
+                {e = λ h. of (
+                  CategoryTheory.inv (𝟘 {α = End (𝒞 ˢᵗ) X}).as_hom
+                    ⦃I = IsIso.of_hom-Simple (dec h)⦄)});
+        nnrat_cast_def' = unfold NnRat.cast_rec in λ _. in_refl;
+        nnqsmul = λ q. NnRat.cast_rec q *◌;
+        nnqsmul_def' = unfold law in λ _ _. in_refl;
+        rat_cast_def' = unfold Rat.cast_rec in λ _. in_refl;
+        qsmul = λ a. Rat.cast_rec a *◌;
+        qsmul_def' = unfold law in λ _ _. in_refl;
       }
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ (Z : C) ⦃proZ : Projective 𝒞 Z⦄ where
-    pub self_π : (self 𝒞 Z).π ≡ 𝟙⟨ ChainComplexᶜ 𝒞 ℕ ⟩ ((ChainComplex.single₀ 𝒞).obj Z)
-    self_π = refl
+pub from End use division_ring as End-division_ring
 
-    pub self_complex : (self 𝒞 Z).complex ≡ (ChainComplex.single₀ 𝒞).obj Z
-    self_complex = refl
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ where
+    -- Part of **Schur's lemma** for `𝕜`-linear categories:
+    -- the hom space between two non-isomorphic simple objects is 0-dimensional.
+    pub finrank-hom-Simple-Simple-eq-zero_of_not-iso :
+        ⦃r𝕜 : DivisionRing 𝕜⦄ ⦃kerC : HasKernels 𝒞⦄ ⦃lin𝕜C : Linear 𝕜 𝒞⦄ {X Y : C}
+        ⦃simX : Simple 𝒞 X⦄ ⦃simY : Simple 𝒞 Y⦄ (h : (X ≅⟨ 𝒞 ⟩ Y) → ⊥)
+        → finrank 𝕜 (X ⟶⟨ 𝒞 ⟩ Y) ≡ 0
+    finrank-hom-Simple-Simple-eq-zero_of_not-iso h =
+        Module.finrank-zero_of_Subsingleton
+          ⦃ssM = Subsingleton.of_forall_eq 𝟘 λ f.
+            let p = not_congr (IsIso.iff_nonzero f) in
+            (simp not-not at p).0 λ x. h (as_iso f ⦃isof = x⦄)⦄
 
-  -- Given projective resolutions `P` and `P'` of two objects `Z` and `Z'`,
-  -- and a morphism `f : Z ⟶ Z'`, this structure contains the data of a morphism
-  -- `P.complex ⟶ P'.complex` which is compatible with `f`
-  pub record Hom {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {Z : C} (P : ProjectiveResolution 𝒞 Z) {Z' : C}
-      (P' : ProjectiveResolution 𝒞 Z') (f : Z ⟶⟨ 𝒞 ⟩ Z') : Type κ where
-    -- A morphism between the cocomplexes
-    pub hom : P.complex ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ P'.complex
-    pub hom_f_zero_comp_π_f_zero' :
-        (⇓ hom).f 0 ≫ (⇓ P'.π).f 0 ≐ (⇓ P.π).f 0 ≫ (⇓ (ChainComplex.single₀ 𝒞 $₁ f)).f 0
+    mod _ ⦃f𝕜 : Field 𝕜⦄ ⦃ac𝕜 : IsAlgClosed 𝕜⦄ ⦃lin𝕜C : Linear 𝕜 𝒞⦄ where
+      -- An auxiliary lemma for Schur's lemma.
+      --
+      -- If `X ⟶ X` is finite dimensional, and every nonzero endomorphism is invertible,
+      -- then `X ⟶ X` is 1-dimensional.
+      pub finrank_endomorphism_eq-one :
+          {X : C} (is_iso_iff_nonzero : (f : X ⟶⟨ 𝒞 ⟩ X) → IsIso f ↔ f ≢ 𝟘)
+          ⦃fd𝕜X : FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ X)⦄
+          → finrank 𝕜 (X ⟶⟨ 𝒞 ⟩ X) ≡ 1
+      unfolding Set.Nonemptyᵖ
+      finrank_endomorphism_eq-one {X} is_iso_iff_nonzero =
+          let id_nonzero = (is_iso_iff_nonzero (𝟙⟨ 𝒞 ⟩ X)).0 (IsIso.id X) in
+          finrank-eq-one (𝟙⟨ 𝒞 ⟩ X) id_nonzero λ f.
+            let this = Nontrivial.of_ne (𝟙⟨ 𝒞 ⟩ X) 𝟘 id_nonzero in
+            let this' = Equiv.nontrivial (End.hom_equiv (𝒞 ˢᵗ)) ⦃ntβ = this⦄ in
+            let this'' = LinearEquiv.finite_dimensional (LinearEquiv.symm (End.linear_equiv 𝒞)) in
+            obtain
+              (out_ex (
+                spectrum-Nonempty-of_IsAlgClosed_of_FiniteDimensional 𝕜 ⦃ntA = this'⦄ ⦃I = this''⦄
+                  (End.of f)))
+              λ c nu. ∣ (c,
+                rw
+                  (← simp sub-eq-zero at (
+                    rw (Algebra.algebra_map-eq-smul-one c) at (
+                      simp (not-not, decode) at
+                        (rw (IsUnit.sub_iffᵖ, IsUnit.iff_IsIsoᵖ,
+                            eqv (
+                              is_iso_iff_nonzero
+                                (End.of f - ⟦ algebra_map 𝕜 (End (𝒞 ˢᵗ) X) ⟧ c).as_hom))
+                          at (simp spectrum-mem_iff at nu)))))) ∣₁
 
-  pub mod Hom where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-      instance pub coded :
-          {Z : C} {P : ProjectiveResolution 𝒞 Z} {Z' : C} {P' : ProjectiveResolution 𝒞 Z'}
-          {f : Z ⟶⟨ 𝒞 ⟩ Z'}
-          → Coded (Hom P P' f)
-      coded = hlevel (codes, Quiver.Hom-coded)
+      -- **Schur's lemma** for endomorphisms in `𝕜`-linear categories.
+      pub finrank_endomorphism_Simple-eq-one :
+          ⦃kerC : HasKernels 𝒞⦄ (X : C) ⦃simX : Simple 𝒞 X⦄
+          ⦃fd𝕜X : FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ X)⦄
+          → finrank 𝕜 (X ⟶⟨ 𝒞 ⟩ X) ≡ 1
+      finrank_endomorphism_Simple-eq-one X = finrank_endomorphism_eq-one IsIso.iff_nonzero
 
-      pub hom-f-zero-comp-π-f-zero :
-          {Z : C} {P : ProjectiveResolution 𝒞 Z} {Z' : C} {P' : ProjectiveResolution 𝒞 Z'}
-          {f : Z ⟶⟨ 𝒞 ⟩ Z'} (s : Hom P P' f)
-          → (⇓ s.hom).f 0 ≫ (⇓ P'.π).f 0 ≡ (⇓ P.π).f 0 ≫ (⇓ (ChainComplex.single₀ 𝒞 $₁ f)).f 0
-      hom-f-zero-comp-π-f-zero s = out_eq s.hom_f_zero_comp_π_f_zero'
+      pub endomorphism_Simple-eq-smul-id :
+          ⦃kerC : HasKernels 𝒞⦄ {X : C} ⦃simX : Simple 𝒞 X⦄
+          ⦃fd𝕜X : FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ X)⦄ (f : X ⟶⟨ 𝒞 ⟩ X)
+          → ∃ λ (c : 𝕜). c • 𝟙⟨ 𝒞 ⟩ X ≡ f
+      endomorphism_Simple-eq-smul-id {X} f =
+          (finrank-eq-one_iff_of_nonzero' (𝟙⟨ 𝒞 ⟩ X) (id_nonzero X)).0
+            (finrank_endomorphism_Simple-eq-one X) f
 
-      pub hom-f-zero-comp-π-f-zero_assoc :
-          {Z₁ : C} {P : ProjectiveResolution 𝒞 Z₁} {Z' : C} {P' : ProjectiveResolution 𝒞 Z'}
-          {f : Z₁ ⟶⟨ 𝒞 ⟩ Z'} (s : Hom P P' f) {Z₂ : C}
-          (h : ((ChainComplex.single₀ 𝒞).obj Z').X 0 ⟶⟨ 𝒞 ⟩ Z₂)
-          → (⇓ s.hom).f 0 ≫ (⇓ P'.π).f 0 ≫ h
-            ≡ (⇓ P.π).f 0 ≫ (⇓ (ChainComplex.single₀ 𝒞 $₁ f)).f 0 ≫ h
-      hom-f-zero-comp-π-f-zero_assoc s h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (out_eq s.hom_f_zero_comp_π_f_zero') h
-          ∙ Category.assoc _ _ h
+  -- Endomorphisms of a simple object form a field if they are finite dimensional.
+  abbrev pub field_end_of_finite_dimensional {κ μ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄
+      ⦃ac𝕜 : IsAlgClosed 𝕜⦄ ⦃lin𝕜C : Linear 𝕜 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄ (X : C) ⦃simX : Simple 𝒞 X⦄
+      ⦃I : let instance i𝒞 = 𝒞 in FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ X)⦄
+      → Field (End (𝒞 ˢᵗ) X)
+  field_end_of_finite_dimensional 𝒞 𝕜 X ⦃simX⦄ =
+      let instance i𝒞 = 𝒞 in
+      let d = End.division_ring ⦃simX = simX⦄ in
+      record {
+        to_comm_ring = record {
+          to_ring = d.to_ring;
+          mul_comm' =
+              unfold law in
+              λ x x'. obtain (endomorphism_Simple-eq-smul-id 𝕜 x.as_hom) λ c h. rw (← h) (
+                obtain (endomorphism_Simple-eq-smul-id 𝕜 x'.as_hom) λ e k. rw (← k) (
+                  in_eq (End.ext (
+                    simp (Linear.comp-smul, Category.comp-id, ← mul-smul {α = 𝕜} {β = X ⟶⟨ 𝒞 ⟩ X} _,
+                      mul_comm c e)))));
+        };
+        to_inv = d.to_inv;
+        to_div = d.to_div;
+        to_zpow = d.to_zpow;
+        div_eq_mul_inv' = d.div_eq_mul_inv';
+        zpow_zero'' = d.zpow_zero'';
+        zpow_succ'' = d.zpow_succ'';
+        zpow_neg'' = d.zpow_neg'';
+        to_nontrivial' = d.to_nontrivial;
+        to_nn_rat_cast = d.to_nn_rat_cast;
+        to_rat_cast = d.to_rat_cast;
+        mul_inv_cancel' = d.mul_inv_cancel';
+        inv_zero' = d.inv_zero';
+        nnrat_cast_def' = d.nnrat_cast_def';
+        nnqsmul = DivisionRing-nnqsmul;
+        nnqsmul_def' = d.nnqsmul_def';
+        rat_cast_def' = d.rat_cast_def';
+        qsmul = DivisionRing-qsmul;
+        qsmul_def' = d.qsmul_def';
+      }
 
-      pub hom-comp-π :
-          {Z : C} (P : ProjectiveResolution 𝒞 Z) {Z' : C} (P' : ProjectiveResolution 𝒞 Z')
-          {f : Z ⟶⟨ 𝒞 ⟩ Z'} (φ : Hom P P' f)
-          → φ.hom ≫ P'.π ≡ P.π ≫ ChainComplex.single₀ 𝒞 $₁ f
-      hom-comp-π P P' {f} φ = HomologicalComplex.to_single-hom_ext (
-          HomologicalComplex.comp-f φ.hom P'.π 0
-          ∙ hom-f-zero-comp-π-f-zero φ
-          ∙ sym (HomologicalComplex.comp-f P.π (ChainComplex.single₀ 𝒞 $₁ f) 0))
+  mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄
+      ⦃f𝕜 : Field 𝕜⦄ ⦃ac𝕜 : IsAlgClosed 𝕜⦄ ⦃lin𝕜C : Linear 𝕜 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄
+      (X Y : C) where
+    -- **Schur's lemma** for `𝕜`-linear categories:
+    -- if hom spaces are finite dimensional, then the hom space between simples is at most
+    -- 1-dimensional.
+    --
+    -- See `finrank-hom-Simple-Simple-eq-one_iff` and `finrank-hom-Simple-Simple-eq-zero_iff` below
+    -- for the refinements when we know whether or not the simples are isomorphic.
+    pub finrank-hom-Simple-Simple-le-one :
+        ⦃fd𝕜X : FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ X)⦄ ⦃simX : Simple 𝒞 X⦄ ⦃simY : Simple 𝒞 Y⦄
+        → finrank 𝕜 (X ⟶⟨ 𝒞 ⟩ Y) ≤ 1
+    finrank-hom-Simple-Simple-le-one =
+        or_elim (Subsingleton.or-Nontrivial (X ⟶⟨ 𝒞 ⟩ Y))
+          (λ h. rw (Module.finrank-zero_of_Subsingleton ⦃ssM = h⦄) zero-le-one)
+          λ h. obtain ((Nontrivial.iff_exists_ne 𝟘).0 h) λ f nz.
+            let fi = (IsIso.iff_nonzero _).1 nz in
+            finrank-le-one f λ g.
+              obtain (endomorphism_Simple-eq-smul-id 𝕜 (g ≫ CategoryTheory.inv f ⦃I = fi⦄)) λ c w.
+                ∣ (c,
+                  rw (Linear.smul-comp, Category.id-comp, Category.assoc, IsIso.inv-hom-id,
+                      Category.comp-id)
+                    at (eq-whisker w f)) ∣₁
 
-      pub hom-comp-π_assoc :
-          {Z₁ : C} (P : ProjectiveResolution 𝒞 Z₁) {Z' : C} (P' : ProjectiveResolution 𝒞 Z')
-          {f : Z₁ ⟶⟨ 𝒞 ⟩ Z'} (φ : Hom P P' f) {Z₂ : ChainComplex 𝒞 ℕ}
-          (h : (ChainComplex.single₀ 𝒞).obj Z' ⟶⟨ ChainComplexᶜ 𝒞 ℕ ⟩ Z₂)
-          → φ.hom ≫ P'.π ≫ h ≡ P.π ≫ ChainComplex.single₀ 𝒞 $₁ f ≫ h
-      hom-comp-π_assoc P P' φ h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (hom-comp-π P P' φ) h
-          ∙ Category.assoc _ _ h
+    pub finrank-hom-Simple-Simple-eq-one_iff :
+        ⦃fd𝕜X : FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ X)⦄ ⦃fd𝕜X' : FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ Y)⦄
+        ⦃simX : Simple 𝒞 X⦄ ⦃simY : Simple 𝒞 Y⦄
+        → finrank 𝕜 (X ⟶⟨ 𝒞 ⟩ Y) ≡ 1 ↔ Nonempty (X ≅⟨ 𝒞 ⟩ Y)
+    finrank-hom-Simple-Simple-eq-one_iff =
+        (λ h.
+            obtain (finrank-eq-one_iff'.0 h)
+              λ f (nz, _). Nonempty.intro (as_iso f ⦃isof = (IsIso.iff_nonzero _).1 nz⦄),
+          λ a. nonempty_elim a λ f.
+            let le_one = finrank-hom-Simple-Simple-le-one in
+            let zero_lt : 0 < finrank 𝕜 (X ⟶⟨ 𝒞 ⟩ Y) =
+              Module.finrank-pos_iff_exists_ne-zero.1
+                (∣ (f.hom, (IsIso.iff_nonzero _).0 (Iso.is_iso_hom f)) ∣₁) in
+            omega only (nat_arith, le_one, zero_lt))
 
-  from Hom use coded as Hom-coded
+    pub finrank-hom-Simple-Simple-eq-zero_iff :
+        ⦃fd𝕜X : FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ X)⦄ ⦃fd𝕜X' : FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ Y)⦄
+        ⦃simX : Simple 𝒞 X⦄ ⦃simY : Simple 𝒞 Y⦄
+        → finrank 𝕜 (X ⟶⟨ 𝒞 ⟩ Y) ≡ 0 ↔ IsEmpty (X ≅⟨ 𝒞 ⟩ Y)
+    finrank-hom-Simple-Simple-eq-zero_iff =
+        simp (← not-Nonempty_iff,
+            ← not_congr
+              (iff_by ⦃a = El-encodes⦄ ⦃b = El-encodes⦄ (eqv finrank-hom-Simple-Simple-eq-one_iff)))
+          let this = finrank-hom-Simple-Simple-le-one in
+            dec_iff (by_cases_on this (reify atomₛ) (omega only nat_arith))
 
-pub from ProjectiveResolution.Hom use coded as ProjectiveResolution-Hom-coded
-
-pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zoC : HasZeroObject 𝒞⦄
-      ⦃paC : Preadditive 𝒞⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      ⦃zoD : HasZeroObject 𝒟⦄ ⦃paD : Preadditive 𝒟⦄ ⦃catD : CategoryWithHomology 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      ⦃addF : Additive F⦄ ⦃ppoF : PreservesProjectiveObjects F⦄ ⦃phF : PreservesHomology F⦄ {Z : C}
-      (P : ProjectiveResolution 𝒞 Z) where
-    -- An additive functor `F` which preserves homology and sends projective objects to projective
-    -- objects sends a projective resolution of `Z` to a projective resolution of `F.obj Z`.
-    abbrev pub map_projective_resolution : ProjectiveResolution 𝒟 (F.obj Z)
-    map_projective_resolution = record {
-      complex = (map_homological_complex F (ComplexShape.down ℕ)).obj P.complex;
-      projective = λ n. ppoF.projective_obj' (P.complex.X n) (ProjectiveResolution-projective P n);
-      has_homology = λ i. record {
-        out =
-            ShortComplex.HasHomology.enc
-              (HomologicalComplex.sc
-                ((map_homological_complex F (ComplexShape.down ℕ)).obj P.complex) i)
-              (CategoryWithHomology-has_homology (
-                HomologicalComplex.sc
-                  ((map_homological_complex F (ComplexShape.down ℕ)).obj P.complex) i));
-      };
-      π =
-          map_homological_complex F (ComplexShape.down ℕ) $₁ P.π
-          ≫ (⇓
-                (HomologicalComplex.single_map_homological_complex F (ComplexShape.down ℕ)
-                  0).hom).app
-              Z;
-      quasi_iso =
-          unfold law in
-          let instance iP : (i : ℕ) → HomologicalComplex.HasHomology P.complex i = P.has_homology in
-          let instance q : QuasiIso P.π = P.quasi_iso in
-          let instance iZ =
-            HomologicalComplex.has_homology_obj_single ⦃𝒞 = 𝒟⦄ (ComplexShape.down ℕ) 0 (F.obj Z) in
-          let M = map_homological_complex F (ComplexShape.down ℕ) in
-          let G = HomologicalComplex.single_map_homological_complex F (ComplexShape.down ℕ) 0 in
-          quasi_iso_comp (M $₁ P.π) ((⇓ G.hom).app Z)
-            ⦃hφ = HomologicalComplex.quasi_iso_map_of_preserves_homology P.π F
-              ⦃homFc = λ i. recode (catD.has_homology (HomologicalComplex.sc (M.obj P.complex) i))⦄
-              ⦃homFc' = λ i. recode (catD.has_homology
-                  (HomologicalComplex.sc (M.obj ((ChainComplex.single₀ 𝒞).obj Z)) i))⦄⦄
-            ⦃hφ' = quasi_iso_of_is_iso ((⇓ G.hom).app Z) ⦃isof = NatIso.hom_app_is_iso G Z⦄
-              ⦃homK = λ i. recode (catD.has_homology
-                  (HomologicalComplex.sc (M.obj ((ChainComplex.single₀ 𝒞).obj Z)) i))⦄⦄;
-    }
-
-    pub map_projective_resolution-π :
-        map_projective_resolution.π ≡ map_homological_complex F (ComplexShape.down ℕ) $₁ P.π
-          ≫ (⇓
-                (HomologicalComplex.single_map_homological_complex F
-                  (ComplexShape.down ℕ)
-                  0).hom).app
-              Z
-    map_projective_resolution-π = refl
-
-    pub map_projective_resolution-complex :
-        map_projective_resolution.complex ≡ (map_homological_complex F (ComplexShape.down ℕ)).obj
-          P.complex
-    map_projective_resolution-complex = refl
-
--- ── rulesets
-pub ruleset unmarked = (ProjectiveResolution-has_homology, ProjectiveResolution-quasi_iso,
-    ProjectiveResolution-projective, ProjectiveResolution.epi_f_nat_π)
-
-pub ruleset simps = (ProjectiveResolution.Hom.hom-f-zero-comp-π-f-zero,
-    ProjectiveResolution.Hom.hom-comp-π, ProjectiveResolution.Hom.hom-comp-π_assoc,
-    ProjectiveResolution.complex-d-comp-π-f-zero,
-    ProjectiveResolution.complex-d-comp-π-f-zero_assoc, ProjectiveResolution.π-f-succ,
-    ProjectiveResolution.Hom.hom-f-zero-comp-π-f-zero_assoc)
+    pub finrank-hom-Simple-Simple :
+        ⦃fd𝕜 : (X Y : C) → FiniteDimensional 𝕜 (X ⟶⟨ 𝒞 ⟩ Y)⦄ ⦃simX : Simple 𝒞 X⦄ ⦃simY : Simple 𝒞 Y⦄
+        → finrank 𝕜 (X ⟶⟨ 𝒞 ⟩ Y) ≡ (ifᶜ Nonemptyᵖ (X ≅⟨ 𝒞 ⟩ Y) then 1 else 0)
+    finrank-hom-Simple-Simple =
+        by_em (Nonempty (X ≅⟨ 𝒞 ⟩ Y))
+          (λ h. rw (ite-eq_left h) ((Up.Schur.finrank-hom-Simple-Simple-eq-one_iff _ _ _).1 h))
+          λ h.
+            rw (ite-eq_right h)
+              ((Up.Schur.finrank-hom-Simple-Simple-eq-zero_iff _ _ _).1 (not-Nonempty_iff.0 h))

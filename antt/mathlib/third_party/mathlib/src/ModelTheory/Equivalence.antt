@@ -1,528 +1,676 @@
--- Copyright (c) 2021 Aaron Anderson. All rights reserved.
+-- Copyright (c) 2022 Aaron Anderson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Aaron Anderson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Equivalence of Formulas
+-- # Finitely Generated First-Order Structures
+--
+-- This file defines what it means for a first-order (sub)structure to be finitely or countably
+-- generated, similarly to other finitely-generated objects in the algebra library.
 --
 -- ## Main Definitions
--- - `FirstOrder.Language.Theory.Imp`: indicates that `φ` implies `ψ` in models of `T`.
--- - `FirstOrder.Language.Theory.Iff`: `FirstOrder.Language.Theory.Iff T φ ψ` indicates that `φ` and
---   `ψ` are equivalent formulas or sentences in models of `T`.
+--
+-- - `FirstOrder.Language.Substructure.Fg` indicates that a substructure is finitely generated.
+-- - `FirstOrder.Language.Structure.Fg` indicates that a structure is finitely generated.
+-- - `FirstOrder.Language.Substructure.Cg` indicates that a substructure is countably generated.
+-- - `FirstOrder.Language.Structure.Cg` indicates that a structure is countably generated.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Core.Core.Std
-from mathlib.ModelTheory.Bundled use FirstOrder-Language-Theory-ModelType-coded
-from mathlib.ModelTheory.Syntax use
-    FirstOrder-Language-BoundedFormula-coded, FirstOrder-Language-BoundedFormula-has_bot,
-    FirstOrder-Language-BoundedFormula-has_max, FirstOrder-Language-BoundedFormula-has_min,
-    FirstOrder-Language-BoundedFormula-has_top
-use mathlib.Order.Defs.Unbundled.IsTrans
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Basic.Countable.Basic use Pi-countable
+use mathlib.Basic.Countable.Basic.Embedding
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subtype
+use mathlib.Data.Set.Countable.Countable
+use mathlib.Data.Set.Finite.Basic.Finite
+use mathlib.Data.Set.Operations.EqOn
+from mathlib.Logic.Equiv.List use Finset-countable
+from mathlib.ModelTheory.Basic use
+    FirstOrder-Language-Embedding-coded, FirstOrder-Language-Embedding-fun_like-coe,
+    FirstOrder-Language-Hom-coded, FirstOrder-Language-Hom-fun_like-coe, ◌→ᴸ⟨◌⟩◌, ◌↪ᴸ⟨◌⟩◌, ◌≃ᴸ⟨◌⟩◌
+from mathlib.ModelTheory.Substructures use
+    FirstOrder-Language-Substructure-coded, FirstOrder-Language-Substructure-complete_lattice,
+    FirstOrder-Language-Substructure-has_top, FirstOrder-Language-Substructure-induced_structure,
+    FirstOrder-Language-Substructure-partial_order, FirstOrder-Language-Substructure-set_like,
+    FirstOrder-Language-Substructure-set_like-coe, FirstOrder-Language-Substructure-set_like-sort
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, Fin, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, Nonempty,
-    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
-    Unit-mere, VAdd-coded, Zero-coded, by_em, in_all₃, law, or_elim, or_inl, or_inr, ×_encodes,
-    ×_mere, Π_coded, Π_congr, Π_encodes, Π_mere, Σ_coded, Ω, Ω_coded, ℕ, ℚ_coded, ℤ_coded,
-    →_encodes, ∃_congr, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ◌+◌,
-    ◌↔◌, ◌⊓◌, ◌⊔◌, ◌⬝◌
+    Coded, El, El-coded, El-encodes, El-mere, El-reads, Enc, Fin, Mere, Subtype, by_prf, code_of,
+    dec, enc, fun_ext⁻, in_eq, in_exists, mere, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq,
+    refl, subst, ×_encodes, ×_reads, Π_coded, Σ_coded, Ω, ℕ, ∃, ∃_encodes, ∃_reads, ∃₂, ∅, ∥∥₁_map,
+    ∥∥₁_mere, ≡_encodes, ≡_reads, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∨₁◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Empty-coded, IsTrans, Setoid, imp_congr, imp_iff_not-or, not-and, not-not, not_exists, refl', ⊤,
-    ⊥ₒ
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
+    Countable, Countable-mere, Embedding-fun_like-coe, Fin-coded, Fin-fintype, Finite,
+    Finite-encodes, Finite-mere, Finite-of_fintype, Finiteᵖ, Finset, Finset-coded,
+    Finset-has_empty_collection, Finset-set_like-coe, Inhabited, Lattice-to_semilattice_sup,
+    Nat-countable, OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup-to_max,
+    Set, Set-Elem-sort, Set-has_empty_collection, Set-has_union, SetLike-has_membership, Sigma,
+    Subtype-countable, Subtype-finite, Surjective, is_concrete_le, sup-eq_left, ⊤, ⊥ₒ, ◌''◌, ◌⁻¹'◌,
+    ｛◌｝ˢ
 use std.Logic.Iff
+mod Equiv where
+  pub from mathlib.Basic.Countable.Defs.Equiv use Countable-iff
+  pub from mathlib.Logic.Equiv.Defs.Equiv use surjective, symm
+mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use coe-empty
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
 
 pub mod FirstOrder where
   pub from mathlib.ModelTheory.Basic.FirstOrder use Language
-  pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use
-      BoundedFormula as Language-BoundedFormula, Formula as Language-Formula,
-      Sentence as Language-Sentence, Theory as Language-Theory
+  pub from mathlib.ModelTheory.Basic.FirstOrder.Language use
+      Equiv as Language-Equiv, Structure as Language-Structure
+  pub from mathlib.ModelTheory.Substructures.FirstOrder.Language use
+      Substructure as Language-Substructure
 
   pub mod Language where
-    pub from mathlib.ModelTheory.Basic.FirstOrder.Language use Structure
+    pub from mathlib.ModelTheory.Basic.FirstOrder.Language use IsRelational
 
-    pub mod BoundedFormula where
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula use Realize
-      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.BoundedFormula use
-          all-at, iff, lift_at, not
-      unfoldable pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.BoundedFormula use ex
+    pub mod Embedding where
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use
+          injective, to_hom-Injective
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use to_hom
 
-      pub mod Realize where
-        pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula.Realize use
-            all, all-lift_at-one_self, bot, ex, iff, imp, inf, not, sup, top
+    pub mod Equiv where
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Equiv use symm, to_hom
 
-    pub mod Formula where
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realize
-      pub from mathlib.ModelTheory.Syntax.FirstOrder.Language.Formula use imp, not
-      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realizeᵖ
+    pub mod Hom where
+      pub from mathlib.ModelTheory.Substructures.FirstOrder.Language.Hom use
+          eq_of_EqOn_dense, map-le-range, range-eq-map, range-eq-top
+      unfoldable pub from mathlib.ModelTheory.Substructures.FirstOrder.Language.Hom use range
 
-    pub mod Sentence where
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Sentence use Realize
-      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Sentence use Realizeᵖ
+    pub mod HomClass where
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.HomClass use to_hom
 
-    pub mod Theory where
-      pub from mathlib.ModelTheory.Bundled.FirstOrder.Language.Theory use
-          ModelType-is_model, ModelType-nonempty'
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Theory use Model
-      unfoldable pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory use
-          ModelsBoundedFormulaᵖ
-      pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory use
-          ModelsBoundedFormula
+    pub mod Substructure where
+      pub from mathlib.ModelTheory.Substructures.FirstOrder.Language.Substructure use
+          closure, closure-empty, closure-eq, closure-eq_of_IsRelational, closure-eq_of_le,
+          closure-image, closure-le, closure-union, map, map-Injective_of_Injective, map-closure,
+          range-subtype, subset-closure, subtype, top_equiv
+      unfoldable pub from mathlib.ModelTheory.Substructures.FirstOrder.Language.Substructure use
+          copy
 
-      pub mod ModelsBoundedFormula where
-        pub from mathlib.ModelTheory.Satisfiability.FirstOrder.Language.Theory.ModelsBoundedFormula use
-            Realize-BoundedFormula, fold, «unfold»
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Data.Set.Function.Injective use inj_on
 
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use empty-subset, eq-empty-or-Nonempty
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Image.Set use image-preimage-eq_of_subset
+  pub from mathlib.Data.Set.Insert.Set use singleton-Nonempty, singleton-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use
+        empty, exists_eq-range, image, preimage, range, singleton, union
+    pub from mathlib.ModelTheory.Substructures.Set.Countable use Substructure-closure
+
+  pub mod Finite where
+    pub from mathlib.Basic.Finite.Defs.Set.Finite use coe_iff
+    pub from mathlib.Data.Set.Countable.Set.Finite use countable
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
+        coe-to_finset, image, preimage, singleton, to_finset, union
+    pub from mathlib.Data.Set.Finite.Lemmas.Set.Finite use Fin-Embedding
+    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use inr, some, some-mem
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Root where
-  pub mod Iff where
-    pub from std.Logic.Iff use not, rfl, symm, trans
+  pub from mathlib.Prelude.Base use mere
+
+  pub mod Embedding where
+    pub from mathlib.Basic.Countable.Basic.Embedding use countable
+
+  pub mod Equiv where
+    pub from mathlib.Basic.Countable.Defs.Equiv use Countable-iff
+    pub from mathlib.Logic.Equiv.Defs.Equiv use surjective, symm
 
 pub mod FirstOrder where
   pub mod Language where
-    pub mod Theory where
-      mod _ {ℓ κ μ} {α : Type μ} {L : Language {ℓ, κ}} {n : ℕ} (T : Language-Theory L)
-          (φ ψ : Language-BoundedFormula L α n) where
-        unfoldable pub Impᵖ : Ω
-        Impᵖ = ModelsBoundedFormulaᵖ T (Language-BoundedFormula.imp φ ψ)
+    pub mod Substructure where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}}
+          ⦃strLM : Language-Structure L M⦄ (N : Language-Substructure L M) where
+        unfoldable pub Fgᵖ : Ω
+        Fgᵖ = code_of (∃ λ (S : Finset M). (closure L).to_fun ⟦ S ⟧ ≡ N)
 
-        -- `Imp T φ ψ` indicates that `φ` implies `ψ` in models of `T`.
-        abbrev pub Imp : Type 0
-        Imp = El Impᵖ
+        -- A substructure of `M` is finitely generated if it is the closure of a finite subset of
+        -- `M`.
+        abbrev pub Fg : Type 0
+        Fg = El Fgᵖ
 
-      pub mod Imp where
-        mod _ {ℓ κ μ} {α : Type μ} {L : Language {ℓ, κ}} {n : ℕ} {T : Language-Theory L}
-            {φ ψ : Language-BoundedFormula L α n} where
-          pub fold : (h : ModelsBoundedFormula T (Language-BoundedFormula.imp φ ψ)) → Imp T φ ψ
-          unfolding Impᵖ
-          fold h = h
+      pub mod Fg where
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}}
+            ⦃strLM : Language-Structure L M⦄ where
+          mod _ {N : Language-Substructure L M} where
+            pub fold :
+                (h : ∃
+                  λ (S : Finset M). (FirstOrder.Language.Substructure.closure L).to_fun ⟦ S ⟧ ≡ N)
+                → Fg N
+            unfolding Fgᵖ
+            fold h = enc h
 
-          pub «unfold» : (h : Imp T φ ψ) → ModelsBoundedFormula T (Language-BoundedFormula.imp φ ψ)
-          unfolding Impᵖ
-          «unfold» h = h
+            pub «unfold» : (h : Fg N)
+                → ∃ λ (S : Finset M). (FirstOrder.Language.Substructure.closure L).to_fun ⟦ S ⟧ ≡ N
+            unfolding Fgᵖ
+            «unfold» h = dec h
 
-        mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-            {n : ℕ} where
-          pub refl : (φ : Language-BoundedFormula L α n) → Imp T φ φ
-          unfolding Impᵖ ModelsBoundedFormulaᵖ
-          refl φ = in_all₃ λ M v' xs. (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1 λ h. h
+            pub def :
+                Fg N
+                ↔ ∃ λ (S : Set M).
+                  Set.Finite S × (FirstOrder.Language.Substructure.closure L).to_fun S ≡ N
+            def = (λ h. obtain («unfold» h) λ t ht. ∣ (⟦ t ⟧, (Finset.Finite-to_set t, ht)) ∣₁,
+                λ h. obtain h λ S p.
+                  fold (∣ (Set.Finite.to_finset p.0, rw (Set.Finite.coe-to_finset p.0) p.1) ∣₁))
 
-          instance pub has_refl : Std.Refl (Impᵖ {α = α} {n = n} T)
-          has_refl = Std.Refl.mk refl
+            pub iff_exists_Fin_generating_family :
+                Fg N
+                ↔ ∃₂ λ (n : ℕ) (s : Fin n → M).
+                  (FirstOrder.Language.Substructure.closure L).to_fun (Set.range s) ≡ N
+            iff_exists_Fin_generating_family =
+                (λ h. obtain (def.0 h) λ S p.
+                    obtain₂ (Set.Finite.Fin-Embedding p.0)
+                      λ n f e. ∣ (n, ∣ (⟦ f ⟧, rw e p.1) ∣₁) ∣₁,
+                  λ h. obtain₂ h λ n s hs. def.1 (∣ (Set.range s, (Set.Finite.range s, hs)) ∣₁))
 
-          pub trans :
-              {φ ψ θ : Language-BoundedFormula L α n} (h1 : Imp T φ ψ) (h2 : Imp T ψ θ) → Imp T φ θ
-          unfolding Impᵖ ModelsBoundedFormulaᵖ
-          trans h1 h2 = in_all₃ λ M v' xs. (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1 λ h.
-              (BoundedFormula.Realize.imp ⦃cM = M.Carrier.coded⦄ ⦃strLM = M.struc⦄).0
-                (h2 ⬝ M ⬝ v' ⬝ xs)
-                ((BoundedFormula.Realize.imp ⦃cM = M.Carrier.coded⦄ ⦃strLM = M.struc⦄).0
-                  (h1 ⬝ M ⬝ v' ⬝ xs) h)
+          pub bot : Fg ⦃strLM = strLM⦄ ⊥ₒ
+          bot = fold (∣ (∅, rw (Finset.coe-empty, closure-empty)) ∣₁)
 
-          instance pub is_trans_bounded_formula : IsTrans (Language-BoundedFormula L α n) (Impᵖ T)
-          is_trans_bounded_formula = IsTrans.mk λ _ _ _. trans
+      instance abbrev pub inhabited_fg {ℓ κ μ} :
+          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+          → Inhabited (Subtype λ (S : Language-Substructure L M). Fgᵖ S)
+      inhabited_fg = record { default = (⊥ₒ, Fg.bot) }
 
-      from Imp use
-          has_refl as Imp-has_refl, is_trans_bounded_formula as Imp-is_trans_bounded_formula
+      pub mod Fg where
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
+          mod _ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ where
+            pub closure : {s : Set M} (hs : Set.Finite s)
+                → Fg ((FirstOrder.Language.Substructure.closure L).to_fun s)
+            closure hs = fold (∣ (Set.Finite.to_finset hs, rw (Set.Finite.coe-to_finset hs)) ∣₁)
 
-      mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-          {n : ℕ} where
-        pub bot_imp : (φ : Language-BoundedFormula L α n) → Imp T ⊥ₒ φ
-        unfolding Impᵖ ModelsBoundedFormulaᵖ
-        bot_imp φ = in_all₃ λ M v' xs.
-            (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1
-              λ h. absurd ((BoundedFormula.Realize.bot ⦃cM = _⦄ ⦃strLM = _⦄).0 h)
+            pub closure-singleton :
+                (x : M) → Fg ((FirstOrder.Language.Substructure.closure L).to_fun ｛ x ｝ˢ)
+            closure-singleton x = closure (Set.Finite.singleton x)
 
-        pub imp_top : (φ : Language-BoundedFormula L α n) → Imp T φ ⊤
-        unfolding Impᵖ ModelsBoundedFormulaᵖ
-        imp_top φ = in_all₃ λ M v' xs.
-            (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1
-              λ _. (BoundedFormula.Realize.top ⦃cM = _⦄ ⦃strLM = _⦄).1 tt
+            pub sup : {N₁ N₂ : Language-Substructure L M} (hN₁ : Fg N₁) (hN₂ : Fg N₂) → Fg (N₁ ⊔ N₂)
+            sup hN₁ hN₂ = obtain (def.0 hN₁) λ t₁ h₁. obtain (def.0 hN₂) λ t₂ h₂.
+                def.1 (
+                  ∣ (t₁ ∪ t₂, (Set.Finite.union h₁.0 h₂.0,
+                    rw (closure-union t₁ t₂, h₁.1, h₂.1))) ∣₁)
 
-        pub imp_sup_left : (φ ψ : Language-BoundedFormula L α n) → Imp T φ (φ ⊔ ψ)
-        unfolding Impᵖ ModelsBoundedFormulaᵖ
-        imp_sup_left φ ψ = in_all₃ λ M v' xs.
-            (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1
-              λ h. (BoundedFormula.Realize.sup ⦃cM = _⦄ ⦃strLM = _⦄).1 (or_inl h)
+          mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+              ⦃strLM : Language-Structure L M⦄ ⦃strLN : Language-Structure L N⦄ where
+            pub map : (f : M →ᴸ⟨ L ⟩ N) {s : Language-Substructure L M} (hs : Fg s)
+                → Fg (FirstOrder.Language.Substructure.map f s)
+            map f hs = obtain (def.0 hs) λ t h.
+                def.1 (∣ (⟦ f ⟧ '' t, (Set.Finite.image ⟦ f ⟧ h.0, rw (closure-image f, h.1))) ∣₁)
 
-        pub imp_sup_right : (φ ψ : Language-BoundedFormula L α n) → Imp T ψ (φ ⊔ ψ)
-        unfolding Impᵖ ModelsBoundedFormulaᵖ
-        imp_sup_right φ ψ = in_all₃ λ M v' xs.
-            (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1
-              λ h. (BoundedFormula.Realize.sup ⦃cM = _⦄ ⦃strLM = _⦄).1 (or_inr h)
+            pub of_map-Embedding :
+                (f : M ↪ᴸ⟨ L ⟩ N) {s : Language-Substructure L M}
+                (hs : Fg (FirstOrder.Language.Substructure.map (Embedding.to_hom f) s))
+                → Fg s
+            unfolding DFunLike.coe Embedding.to_hom Hom.range HomClass.to_hom copy SetLike.coe ◌∈ᵖ◌
+                ◌≤ᵖ◌
+            of_map-Embedding f {s} hs = obtain («unfold» hs) λ t h.
+                let g = Embedding.to_hom f in
+                let e = Embedding.injective f in
+                def.1 (
+                  ∣ (⟦ f ⟧ ⁻¹' ⟦ t ⟧,
+                    (Set.Finite.preimage (Injective.inj_on e) (Finset.Finite-to_set t),
+                    Injective.unfold (map-Injective_of_Injective {f = g} e) _ s (
+                      rw (← h, map-closure,
+                        Set.image-preimage-eq_of_subset {f = ⟦ f ⟧} {s = ⟦ t ⟧} (
+                          dec (
+                            Set.Subset.fold λ x hx. dec (
+                              Hom.map-le-range ⦃strLN = strLN⦄ {f = g} {p = s}
+                              ⬝ x
+                              ⬝ (rw h at (
+                                  Set.Subset.unfold (subset-closure ⦃strLM = strLN⦄ {s = ⟦ t ⟧}) x
+                                    hx))))))))) ∣₁)
 
-        pub sup_imp : {φ ψ θ : Language-BoundedFormula L α n} (h₁ : Imp T φ θ) (h₂ : Imp T ψ θ)
-            → Imp T (φ ⊔ ψ) θ
-        unfolding Impᵖ
-        sup_imp h₁ h₂ = ModelsBoundedFormula.fold λ M v' xs.
-            (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1 λ h.
-              or_elim ((BoundedFormula.Realize.sup ⦃cM = _⦄ ⦃strLM = _⦄).0 h)
-                ((BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).0
-                  (ModelsBoundedFormula.unfold h₁ M v' xs))
-                ((BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).0
-                  (ModelsBoundedFormula.unfold h₂ M v' xs))
+          mod _ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ where
+            pub of_Finite : {s : Language-Substructure L M} ⦃h : Finite (↥ s)⦄ → Fg s
+            unfolding Finiteᵖ Set.Finiteᵖ ◌∈ᵖ◌
+            of_Finite {s} ⦃h⦄ = fold (
+                ∣ (Set.Finite.to_finset (enc h),
+                  rw (Set.Finite.coe-to_finset (enc h), closure-eq s)) ∣₁)
 
-        pub sup_imp_iff :
-            {φ ψ θ : Language-BoundedFormula L α n} → Imp T (φ ⊔ ψ) θ ↔ Imp T φ θ × Imp T ψ θ
-        sup_imp_iff {φ} {ψ} =
-            (λ h. (Imp.trans (imp_sup_left φ ψ) h, Imp.trans (imp_sup_right φ ψ) h),
-              λ h. sup_imp h.0 h.1)
+            pub finite :
+                ⦃relL : IsRelational L⦄ {S : Language-Substructure L M} (h : Fg S) → Finite (↥ S)
+            unfolding Finiteᵖ Set.Finiteᵖ ◌∈ᵖ◌
+            finite h = obtain («unfold» h) λ t e. dec (
+                subst (λ X. Set.Finite ⟦ X ⟧) e
+                  (rw (closure-eq_of_IsRelational L ⟦ t ⟧) (Finset.Finite-to_set t)))
 
-        pub inf_imp_left : (φ ψ : Language-BoundedFormula L α n) → Imp T (φ ⊓ ψ) φ
-        unfolding Impᵖ ModelsBoundedFormulaᵖ
-        inf_imp_left φ ψ = in_all₃ λ M v' xs.
-            (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1
-              λ h. ((BoundedFormula.Realize.inf ⦃cM = _⦄ ⦃strLM = _⦄).0 h).0
+            pub iff_Finite :
+                ⦃relL : IsRelational L⦄ {S : Language-Substructure L M} → Fg S ↔ Finite (↥ S)
+            iff_Finite = (finite, λ h. of_Finite ⦃h = h⦄)
 
-        pub inf_imp_right : (φ ψ : Language-BoundedFormula L α n) → Imp T (φ ⊓ ψ) ψ
-        unfolding Impᵖ ModelsBoundedFormulaᵖ
-        inf_imp_right φ ψ = in_all₃ λ M v' xs.
-            (BoundedFormula.Realize.imp ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).1
-              λ h. ((BoundedFormula.Realize.inf ⦃cM = _⦄ ⦃strLM = _⦄).0 h).1
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}}
+          ⦃strLM : Language-Structure L M⦄ (N : Language-Substructure L M) where
+        unfoldable pub Cgᵖ : Ω
+        Cgᵖ = code_of (∃ λ (S : Set M). Set.Countable S × (closure L).to_fun S ≡ N)
 
-        pub imp_inf : {φ ψ θ : Language-BoundedFormula L α n} (h₁ : Imp T φ ψ) (h₂ : Imp T φ θ)
-            → Imp T φ (ψ ⊓ θ)
-        unfolding Impᵖ ModelsBoundedFormulaᵖ
-        imp_inf h₁ h₂ = in_all₃ λ M v' xs. (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1 λ h.
-            (BoundedFormula.Realize.inf ⦃cM = _⦄ ⦃strLM = _⦄).1
-              ((BoundedFormula.Realize.imp ⦃cM = M.Carrier.coded⦄ ⦃strLM = M.struc⦄).0
-                  (h₁ ⬝ M ⬝ v' ⬝ xs) h,
-                (BoundedFormula.Realize.imp ⦃cM = M.Carrier.coded⦄ ⦃strLM = M.struc⦄).0
-                  (h₂ ⬝ M ⬝ v' ⬝ xs) h)
+        -- A substructure of `M` is countably generated if it is the closure of a countable subset
+        -- of `M`.
+        abbrev pub Cg : Type 0
+        Cg = El Cgᵖ
 
-        pub imp_inf_iff :
-            {φ ψ θ : Language-BoundedFormula L α n} → Imp T φ (ψ ⊓ θ) ↔ Imp T φ ψ × Imp T φ θ
-        imp_inf_iff {ψ} {θ} =
-            (λ h. (Imp.trans h (inf_imp_left ψ θ), Imp.trans h (inf_imp_right ψ θ)),
-              λ h. imp_inf h.0 h.1)
+      pub mod Cg where
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}}
+            ⦃strLM : Language-Structure L M⦄ {N : Language-Substructure L M} where
+          pub def :
+              Cg N
+              ↔ ∃ λ (S : Set M).
+                Set.Countable S × (FirstOrder.Language.Substructure.closure L).to_fun S ≡ N
+          unfolding Cgᵖ
+          def = (dec, enc)
 
-      unfoldable pub Iffᵖ {ℓ κ μ} :
-          {α : Type μ} {L : Language {ℓ, κ}} {n : ℕ} (T : Language-Theory L)
-          (φ ψ : Language-BoundedFormula L α n)
-          → Ω
-      Iffᵖ T φ ψ = ModelsBoundedFormulaᵖ T (BoundedFormula.iff φ ψ)
+          pub fold :
+              (h : ∃ λ (S : Set M).
+                Set.Countable S × (FirstOrder.Language.Substructure.closure L).to_fun S ≡ N)
+              → Cg N
+          unfolding Cgᵖ
+          fold h = enc h
 
-    from Theory.Imp use
-        has_refl as Theory-Imp-has_refl,
-        is_trans_bounded_formula as Theory-Imp-is_trans_bounded_formula
+      pub mod Fg where
+        pub cg {ℓ κ μ} :
+            {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+            {N : Language-Substructure L M} (h : Fg N)
+            → Cg N
+        cg h = Cg.fold (∥∥₁_map (def.0 h) λ (s, (hf, e)). (s, (Set.Finite.countable hf, e)))
 
-    pub mod Theory where
-      -- Two (bounded) formulas are semantically equivalent over a theory `T` when they have the
-      -- same interpretation in every model of `T`. (This is also known as logical equivalence,
-      -- which also has a proof-theoretic definition.)
-      abbrev pub Iff {ℓ κ μ} :
-          {α : Type μ} {L : Language {ℓ, κ}} {n : ℕ} (T : Language-Theory L)
-          (φ ψ : Language-BoundedFormula L α n)
-          → Type 0
-      Iff T φ ψ = El (Theory.Iffᵖ T φ ψ)
+      pub mod Cg where
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
+          mod _ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ where
+            pub iff_empty-or_exists_Nat_generating_family : {N : Language-Substructure L M}
+                → Cg N
+                  ↔ ⟦ N ⟧ ≡ ∅
+                    ∨₁ ∃ λ (s : ℕ → M).
+                      (FirstOrder.Language.Substructure.closure L).to_fun (Set.range s) ≡ N
+            iff_empty-or_exists_Nat_generating_family {N} =
+                Iff.trans def
+                  (λ a. obtain a λ S (Scount, hS).
+                      or_elim (Set.eq-empty-or-Nonempty ⟦ N ⟧) or_inl λ h.
+                        obtain
+                          (Set.Countable.exists_eq-range
+                            (Set.Countable.union Scount
+                              (Set.Countable.singleton (Set.Nonempty.some h)))
+                            (Set.Nonempty.inr (Set.singleton-Nonempty (Set.Nonempty.some h))))
+                          λ f h'. or_inr (
+                            ∣ (f,
+                              rw (← h', closure-union, hS)
+                                (sup-eq_left.1 (closure-le.1 (Set.singleton-subset_iff.1
+                                    (Set.Nonempty.some-mem h))))) ∣₁),
+                    λ h.
+                      or_elim h
+                        (λ h. ∣ (∅, (Set.Countable.empty,
+                          closure-eq_of_le (Set.empty-subset ⟦ N ⟧)
+                            ((SetLike.coe-subset-coe {B = M}).0 (rw h (Set.empty-subset _))))) ∣₁)
+                        λ h.
+                          obtain h
+                            λ f h. rw (← h) (∣ (Set.range f, (Set.Countable.range f, refl)) ∣₁))
 
-      pub mod Iff where
-        mod _ {ℓ κ μ} {α : Type μ} {L : Language {ℓ, κ}} {n : ℕ} {T : Language-Theory L}
-            {φ ψ : Language-BoundedFormula L α n} where
-          pub fold : (h : Theory.ModelsBoundedFormula T (BoundedFormula.iff φ ψ)) → Iff T φ ψ
-          unfolding Theory.Iffᵖ
-          fold h = h
+            pub bot : Cg ⦃strLM = strLM⦄ ⊥ₒ
+            bot = Fg.cg Fg.bot
 
-          pub «unfold» : (h : Iff T φ ψ) → Theory.ModelsBoundedFormula T (BoundedFormula.iff φ ψ)
-          unfolding Theory.Iffᵖ
-          «unfold» h = h
+            pub closure : {s : Set M} (hs : Set.Countable s)
+                → Cg ((FirstOrder.Language.Substructure.closure L).to_fun s)
+            closure {s} hs = fold (∣ (s, (hs, refl)) ∣₁)
 
-      mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-          {n : ℕ} {φ ψ : Language-BoundedFormula L α n} where
-        pub iff_iff_imp_and_imp : Iff T φ ψ ↔ Imp T φ ψ × Imp T ψ φ
-        unfolding Iffᵖ Impᵖ
-        iff_iff_imp_and_imp =
-            (λ h.
-                (ModelsBoundedFormula.fold λ M v xs.
-                    (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1
-                      ((BoundedFormula.Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).0
-                        (ModelsBoundedFormula.unfold h M v xs)).0,
-                  ModelsBoundedFormula.fold λ M v xs.
-                    (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).1
-                      ((BoundedFormula.Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).0
-                        (ModelsBoundedFormula.unfold h M v xs)).1),
-              λ h. ModelsBoundedFormula.fold λ M v xs.
-                (BoundedFormula.Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1
-                  ((BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).0
-                      (ModelsBoundedFormula.unfold h.0 M v xs),
-                    (BoundedFormula.Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄).0
-                      (ModelsBoundedFormula.unfold h.1 M v xs)))
+            pub closure-singleton :
+                (x : M) → Cg ((FirstOrder.Language.Substructure.closure L).to_fun ｛ x ｝ˢ)
+            closure-singleton x = Fg.cg (Fg.closure-singleton x)
 
-        pub imp_antisymm : (h₁ : Imp T φ ψ) (h₂ : Imp T ψ φ) → Iff T φ ψ
-        imp_antisymm h₁ h₂ = iff_iff_imp_and_imp.1 (h₁, h₂)
+            pub sup : {N₁ N₂ : Language-Substructure L M} (hN₁ : Cg N₁) (hN₂ : Cg N₂) → Cg (N₁ ⊔ N₂)
+            sup hN₁ hN₂ = obtain (def.0 hN₁) λ t₁ h₁. obtain (def.0 hN₂) λ t₂ h₂. def.1 (
+                ∣ (t₁ ∪ t₂, (Set.Countable.union h₁.0 h₂.0,
+                  rw (closure-union t₁ t₂, h₁.1, h₂.1))) ∣₁)
 
-      pub mod Iff where
-        mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-            {n : ℕ} {φ ψ : Language-BoundedFormula L α n} where
-          pub mp : (h : Iff T φ ψ) → Imp T φ ψ
-          mp h = (iff_iff_imp_and_imp.0 h).0
+          pub map {ν} :
+              {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+              ⦃strLN : Language-Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N) {s : Language-Substructure L M}
+              (hs : Cg s)
+              → Cg (FirstOrder.Language.Substructure.map f s)
+          map f hs = obtain (def.0 hs) λ t h.
+              def.1 (∣ (⟦ f ⟧ '' t, (Set.Countable.image h.0 _, rw (closure-image f, h.1))) ∣₁)
 
-          pub mpr : (h : Iff T φ ψ) → Imp T ψ φ
-          mpr h = (iff_iff_imp_and_imp.0 h).1
+          pub «unfold» :
+              {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ {N : Language-Substructure L M}
+              (h : Cg N)
+              → ∃ λ (S : Set M).
+                Set.Countable S × (FirstOrder.Language.Substructure.closure L).to_fun S ≡ N
+          unfolding Cgᵖ
+          «unfold» h = dec h
 
-        pub refl {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            (φ : Language-BoundedFormula L α n)
-            → Iff T φ φ
-        unfolding Iffᵖ ModelsBoundedFormulaᵖ
-        refl φ = in_all₃ λ M v' xs. (BoundedFormula.Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 Root.Iff.rfl
+        pub of_map-Embedding {ℓ κ μ ν} :
+            {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+            ⦃strLM : Language-Structure L M⦄ ⦃strLN : Language-Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N)
+            {s : Language-Substructure L M}
+            (hs : Cg (FirstOrder.Language.Substructure.map (Embedding.to_hom f) s))
+            → Cg s
+        unfolding DFunLike.coe Embedding.to_hom Hom.range HomClass.to_hom copy ◌∈ᵖ◌ ◌≤ᵖ◌
+        of_map-Embedding ⦃strLN⦄ f {s} hs = obtain («unfold» hs) λ t (h1, h2). fold (
+            ∣ (⟦ f ⟧ ⁻¹' t, (Set.Countable.preimage h1 (Embedding.injective f),
+              Injective.unfold
+                (map-Injective_of_Injective {f = Embedding.to_hom f} (Embedding.injective f)) _ s
+                (rw (← h2, map-closure,
+                  Set.image-preimage-eq_of_subset {f = ⟦ f ⟧} {s = t} (
+                    dec (
+                      Set.Subset.fold λ x hx. dec (
+                        Hom.map-le-range ⦃strLN = strLN⦄ {f = Embedding.to_hom f} {p = s}
+                        ⬝ x
+                        ⬝ (rw h2 at (
+                            Set.Subset.unfold (subset-closure ⦃strLM = strLN⦄ {s = t}) x
+                              hx))))))))) ∣₁)
 
-        instance pub has_refl {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            → Std.Refl (Iffᵖ {α = α} {n = n} T)
-        has_refl = Std.Refl.mk Iff.refl
-
-        pub symm {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            {φ ψ : Language-BoundedFormula L α n} (h : Iff T φ ψ)
-            → Iff T ψ φ
-        unfolding Iffᵖ ModelsBoundedFormulaᵖ
-        symm h = in_all₃ λ M v' xs.
-            (BoundedFormula.Realize.iff ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).1 (
-              Root.Iff.symm (
-                (BoundedFormula.Realize.iff ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).0
-                  (h ⬝ M ⬝ v' ⬝ xs)))
-
-        instance pub has_symm {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            → Std.Symm (Iffᵖ {α = α} {n = n} T)
-        has_symm = Std.Symm.mk λ _ _. symm
-
-        pub trans {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            {φ ψ θ : Language-BoundedFormula L α n} (h1 : Iff T φ ψ) (h2 : Iff T ψ θ)
-            → Iff T φ θ
-        unfolding Iffᵖ ModelsBoundedFormulaᵖ
-        trans h1 h2 = in_all₃ λ M v' xs.
-            (BoundedFormula.Realize.iff ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).1 (
-              Root.Iff.trans
-                ((BoundedFormula.Realize.iff ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).0
-                  (h1 ⬝ M ⬝ v' ⬝ xs))
-                ((BoundedFormula.Realize.iff ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄).0
-                  (h2 ⬝ M ⬝ v' ⬝ xs)))
-
-        instance pub is_trans_bounded_formula {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            → IsTrans (Language-BoundedFormula L α n) (Iffᵖ T)
-        is_trans_bounded_formula = IsTrans.mk λ _ _ _. trans
-
-        mod _ {ℓ κ μ ν} {α : Type μ} ⦃cα : Coded α⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃neM : Nonempty M⦄
-            {L : Language {ℓ, κ}} {T : Language-Theory L} where
-          pub Realize-bd_iff :
-              {n : ℕ} ⦃strLM : Structure L M⦄ ⦃modelMT : Model M T⦄
-              {φ ψ : Language-BoundedFormula L α n} (h : Iff T φ ψ) {v : α → M} {xs : Fin n → M}
-              → BoundedFormula.Realize φ v xs ↔ BoundedFormula.Realize ψ v xs
-          unfolding Iffᵖ
-          Realize-bd_iff h =
-              BoundedFormula.Realize.iff.0 (ModelsBoundedFormula.Realize-BoundedFormula h M)
-
-          pub Realize-iff :
-              {φ ψ : Language-Formula L α} ⦃strLM : Structure L M⦄ ⦃modelMT : Model M T⦄
-              (h : Iff T φ ψ) {v : α → M}
-              → Formula.Realize φ v ↔ Formula.Realize ψ v
-          unfolding Formula.Realizeᵖ
-          Realize-iff h = Realize-bd_iff h
-
-        pub models_Sentence_iff {ℓ κ μ} :
-            {M : Type μ} ⦃cM : Coded M⦄ ⦃neM : Nonempty M⦄ {L : Language {ℓ, κ}}
-            {T : Language-Theory L} {φ ψ : Language-Sentence L} ⦃strLM : Structure L M⦄
-            ⦃modelMT : Model M T⦄ (h : Iff T φ ψ)
-            → Sentence.Realize M φ ↔ Sentence.Realize M ψ
-        unfolding Sentence.Realizeᵖ
-        models_Sentence_iff h = Realize-iff h
-
-        pub all {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            {φ ψ : Language-BoundedFormula L α (n + 1)} (h : Iff T φ ψ)
-            → Iff T (BoundedFormula.all-at φ) (Language-BoundedFormula.all ψ)
-        unfolding Iffᵖ
-        all h = ModelsBoundedFormula.fold λ M v' xs.
-            (BoundedFormula.Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 (
-              Root.Iff.trans (BoundedFormula.Realize.all ⦃cM = _⦄ ⦃strLM = _⦄) (
-                Root.Iff.trans
-                  (Π_congr λ a.
-                    Realize-bd_iff ⦃cM = _⦄ ⦃neM = ModelType-nonempty' M⦄ ⦃strLM = _⦄
-                      ⦃modelMT = ModelType-is_model M⦄ h)
-                  (Root.Iff.symm (BoundedFormula.Realize.all ⦃cM = _⦄ ⦃strLM = _⦄))))
-
-        pub ex {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            {φ ψ : Language-BoundedFormula L α (n + 1)} (h : Iff T φ ψ)
-            → Iff T (BoundedFormula.ex φ) (BoundedFormula.ex ψ)
-        unfolding Iffᵖ
-        ex h = ModelsBoundedFormula.fold λ M v' xs.
-            (BoundedFormula.Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 (
-              Root.Iff.trans (BoundedFormula.Realize.ex ⦃cM = _⦄ ⦃strLM = _⦄) (
-                Root.Iff.trans
-                  (∃_congr λ a.
-                    Realize-bd_iff ⦃cM = _⦄ ⦃neM = ModelType-nonempty' M⦄ ⦃strLM = _⦄
-                      ⦃modelMT = ModelType-is_model M⦄ h)
-                  (Root.Iff.symm (BoundedFormula.Realize.ex ⦃cM = _⦄ ⦃strLM = _⦄))))
-
-        pub not {ℓ κ μ} :
-            {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L} {n : ℕ}
-            {φ ψ : Language-BoundedFormula L α n} (h : Iff T φ ψ)
-            → Iff T (BoundedFormula.not φ) (BoundedFormula.not ψ)
-        unfolding Iffᵖ
-        not h = ModelsBoundedFormula.fold λ M v' xs.
-            (BoundedFormula.Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 (
-              Root.Iff.trans (BoundedFormula.Realize.not ⦃cM = _⦄ ⦃strLM = _⦄) (
-                Root.Iff.trans
-                  (Root.Iff.not (
-                    Realize-bd_iff ⦃cM = _⦄ ⦃neM = ModelType-nonempty' M⦄ ⦃strLM = _⦄
-                      ⦃modelMT = ModelType-is_model M⦄ h))
-                  (Root.Iff.symm (BoundedFormula.Realize.not ⦃cM = _⦄ ⦃strLM = _⦄))))
-
-      from Iff use
-          has_refl as Iff-has_refl, has_symm as Iff-has_symm,
-          is_trans_bounded_formula as Iff-is_trans_bounded_formula
-
-      mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} where
-        -- Semantic equivalence forms an equivalence relation on formulas.
-        abbrev pub iff_setoid :
-            {n : ℕ} (T : Language-Theory L) → Setoid (Language-BoundedFormula L α n)
-        iff_setoid T = record {
-          r = Iffᵖ T;
-          iseqv' =
-              unfold law in
-              Lean.Equivalence.mk (refl' {r = Iffᵖ T}) (λ _ _. Iff.symm) λ _ _ _. Iff.trans;
-        }
-
-      pub mod Iff where
-        mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} where
-          pub imp :
-              {T : Language-Theory L} {n : ℕ} {φ ψ φ' ψ' : Language-BoundedFormula L α n}
-              (h : Iff T φ ψ) (h' : Iff T φ' ψ')
-              → Iff T (Language-BoundedFormula.imp φ φ') (Language-BoundedFormula.imp ψ ψ')
-          unfolding Iffᵖ
-          imp h h' = ModelsBoundedFormula.fold λ M.
-              let instance cM = M.Carrier.coded in
-              let instance iM = M.struc in
-              let instance iM' = M.nonempty' in
-              λ _ _.
-                simp (BoundedFormula.Realize.iff, BoundedFormula.Realize.imp)
-                  (imp_congr (Realize-bd_iff ⦃modelMT = M.is_model⦄ h)
-                    (Realize-bd_iff ⦃modelMT = M.is_model⦄ h'))
-
-    from Theory.Iff use
-        has_refl as Theory-Iff-has_refl, has_symm as Theory-Iff-has_symm,
-        is_trans_bounded_formula as Theory-Iff-is_trans_bounded_formula
-
-    pub mod BoundedFormula where
-      mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-          {n : ℕ} where
-        pub iff_not-not : (φ : Language-BoundedFormula L α n) → Theory.Iff T φ (not (not φ))
-        unfolding Theory.Iffᵖ Theory.ModelsBoundedFormulaᵖ
-        iff_not-not φ = in_all₃ λ M v' xs. (Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 (
-            Iff.symm (
-              Iff.trans (Realize.not ⦃cM = _⦄ ⦃strLM = _⦄)
-                (Iff.trans (Iff.not (Realize.not ⦃cM = _⦄ ⦃strLM = _⦄)) not-not)))
-
-        pub imp_iff_not-sup : (φ ψ : Language-BoundedFormula L α n)
-            → Theory.Iff T (Language-BoundedFormula.imp φ ψ) (not φ ⊔ ψ)
-        unfolding Theory.Iffᵖ Theory.ModelsBoundedFormulaᵖ
-        imp_iff_not-sup φ ψ = in_all₃ λ M v' xs. (Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 (
-            Iff.trans (Realize.imp ⦃cM = _⦄ ⦃strLM = _⦄) (
-              Iff.trans imp_iff_not-or (
-                Iff.symm (
-                  Iff.trans (Realize.sup ⦃cM = _⦄ ⦃strLM = _⦄)
-                    (Iff.or (Realize.not ⦃cM = _⦄ ⦃strLM = _⦄) Iff.rfl)))))
-
-        pub sup_iff_not-inf-not :
-            (φ ψ : Language-BoundedFormula L α n) → Theory.Iff T (φ ⊔ ψ) (not (not φ ⊓ not ψ))
-        unfolding Theory.Iffᵖ
-        sup_iff_not-inf-not φ ψ = Theory.ModelsBoundedFormula.fold λ M _ _.
-            simp (Realize.iff, Realize.sup, Realize.inf, Realize.not, not-and, not-not)
-              (Iff.trans (Iff.or (Iff.symm not-not) Iff.rfl) (Iff.symm imp_iff_not-or))
-
-        pub inf_iff_not-sup-not :
-            (φ ψ : Language-BoundedFormula L α n) → Theory.Iff T (φ ⊓ ψ) (not (not φ ⊔ not ψ))
-        unfolding Theory.Iffᵖ
-        inf_iff_not-sup-not φ ψ =
-            Theory.ModelsBoundedFormula.fold
-              λ M _ _. simp (Realize.iff, Realize.inf, Realize.not, not-not) Iff.rfl
-
-        pub all_iff_not-ex-not :
-            (φ : Language-BoundedFormula L α (n + 1)) → Theory.Iff T (all-at φ) (not (ex (not φ)))
-        unfolding Theory.Iffᵖ
-        all_iff_not-ex-not φ = Theory.ModelsBoundedFormula.fold λ M v' xs.
-            (Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 (
-              Iff.trans (Realize.all ⦃cM = _⦄ ⦃strLM = _⦄) (
-                Iff.symm (
-                  Iff.trans (Realize.not ⦃cM = _⦄ ⦃strLM = _⦄) (
-                    Iff.trans
-                      (Iff.not (
-                        Iff.trans (Realize.ex ⦃cM = _⦄ ⦃strLM = _⦄)
-                          (∃_congr λ a. Realize.not ⦃cM = _⦄ ⦃strLM = _⦄)))
-                      (Iff.trans (not_exists ⦃cα = M.Carrier.coded⦄) (Π_congr λ a. not-not))))))
-
-        pub ex_iff_not-all-not : (φ : Language-BoundedFormula L α (n + 1))
-            → Theory.Iff T (ex φ) (not (Language-BoundedFormula.all (not φ)))
-        unfolding Theory.Iffᵖ ex Theory.ModelsBoundedFormulaᵖ
-        ex_iff_not-all-not φ = in_all₃ λ M v' xs. (Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 Iff.rfl
-
-        pub iff_all-lift_at : (φ : Language-BoundedFormula L α n)
-            → Theory.Iff T φ (Language-BoundedFormula.all (lift_at 1 n φ))
-        unfolding Theory.Iffᵖ Theory.ModelsBoundedFormulaᵖ
-        iff_all-lift_at φ = in_all₃ λ M v' xs. (Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 (
-            Iff.symm (
-              Realize.all-lift_at-one_self ⦃cM = _⦄ ⦃neM = Theory.ModelType-nonempty' M⦄
-                ⦃strLM = _⦄))
-
-        pub inf-not_iff_bot : (φ : Language-BoundedFormula L α n) → Theory.Iff T (φ ⊓ not φ) ⊥ₒ
-        unfolding Theory.Iffᵖ Theory.ModelsBoundedFormulaᵖ
-        inf-not_iff_bot φ = in_all₃ λ M v' xs.
-            (Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}}
+            ⦃strLM : Language-Structure L M⦄ where
+          pub iff_Countable :
+              ⦃cntL : Countable (Sigma λ (l : ℕ). (L.Functions l).carrier)⦄
+              {s : Language-Substructure L M}
+              → Cg s ↔ Countable (↥ s)
+          unfolding ◌∈ᵖ◌
+          iff_Countable {s} =
               (λ h.
-                  let p = (Realize.inf ⦃cM = _⦄ ⦃strLM = _⦄).0 h in
-                  absurd ((Realize.not ⦃cM = _⦄ ⦃strLM = _⦄).0 p.1 p.0),
-                λ b. absurd ((Realize.bot ⦃cM = _⦄ ⦃strLM = _⦄).0 b))
+                  obtain («unfold» h)
+                    λ S hS. rw (← hS.1) (Set.Countable.Substructure-closure L hS.0),
+                λ h. fold (∣ (⟦ s ⟧, (Countable.to_Set h, closure-eq s)) ∣₁))
 
-        pub sup-not_iff_top : (φ : Language-BoundedFormula L α n) → Theory.Iff T (φ ⊔ not φ) ⊤
-        unfolding Theory.Iffᵖ
-        sup-not_iff_top φ = Theory.ModelsBoundedFormula.fold λ M v' xs.
-            (Realize.iff ⦃cM = _⦄ ⦃strLM = _⦄).1 (λ _. (Realize.top ⦃cM = _⦄ ⦃strLM = _⦄).1 tt,
-              λ _. (Realize.sup ⦃cM = _⦄ ⦃strLM = _⦄).1 (
-                by_em (Realize ⦃cM = M.Carrier.coded⦄ ⦃strLM = _⦄ φ v' xs) or_inl
-                  λ b. or_inr ((Realize.not ⦃cM = _⦄ ⦃strLM = _⦄).1 b)))
+          pub of_Countable : {s : Language-Substructure L M} ⦃h : Countable (↥ s)⦄ → Cg s
+          unfolding ◌∈ᵖ◌
+          of_Countable {s} ⦃h⦄ = fold (∣ (⟦ s ⟧, (Countable.to_Set h, closure-eq s)) ∣₁)
 
-    pub mod Formula where
-      mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} {T : Language-Theory L}
-          (φ : Language-Formula L α) where
-        pub iff_not-not : Theory.Iff T φ (not (not φ))
-        iff_not-not = BoundedFormula.iff_not-not _
+    from Substructure use inhabited_fg as Substructure-inhabited_fg
 
-        pub imp_iff_not-sup : (ψ : Language-Formula L α) → Theory.Iff T (imp φ ψ) (not φ ⊔ ψ)
-        imp_iff_not-sup ψ = BoundedFormula.imp_iff_not-sup _ _
+    pub mod Structure where
+      -- A structure is finitely generated if it is the closure of a finite subset.
+      pub record Fg {ℓ κ μ} (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄
+          ⦃strLM : Language-Structure L M⦄ : Type 0 where
+        pub out' : Substructure.Fg ⦃strLM = strLM⦄ ⊤
 
-        pub sup_iff_not-inf-not :
-            (ψ : Language-Formula L α) → Theory.Iff T (φ ⊔ ψ) (not (not φ ⊓ not ψ))
-        sup_iff_not-inf-not ψ = BoundedFormula.sup_iff_not-inf-not _ _
+      abbrev pub Fgᵖ {ℓ κ μ} :
+          (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃strLM : Language-Structure L M⦄ → Ω
+      Fgᵖ L M = ⟪ Fg L M ⟫
 
-        pub inf_iff_not-sup-not :
-            (ψ : Language-Formula L α) → Theory.Iff T (φ ⊓ ψ) (not (not φ ⊔ not ψ))
-        inf_iff_not-sup-not ψ = BoundedFormula.inf_iff_not-sup-not _ _
+      pub mod Fg where
+        mod _ {ℓ κ μ} {L : Language {ℓ, κ}} {M : Type μ} ⦃cM : Coded M⦄
+            ⦃strLM : Language-Structure L M⦄ where
+          instance abbrev pub encodes : Enc (Fg L M)
+          encodes = by_prf λ x _ _. x
 
-  from Language.Theory.Imp use
-      has_refl as Language-Theory-Imp-has_refl,
-      is_trans_bounded_formula as Language-Theory-Imp-is_trans_bounded_formula
-  from Language.Theory.Iff use
-      has_refl as Language-Theory-Iff-has_refl, has_symm as Language-Theory-Iff-has_symm,
-      is_trans_bounded_formula as Language-Theory-Iff-is_trans_bounded_formula
+          instance pub mere : Mere (Fg L M)
+          mere = Root.mere λ x _ _. x
 
-pub from FirstOrder.Language.Theory.Imp use
-    has_refl as FirstOrder-Language-Theory-Imp-has_refl,
-    is_trans_bounded_formula as FirstOrder-Language-Theory-Imp-is_trans_bounded_formula
-pub from FirstOrder.Language.Theory.Iff use
-    has_refl as FirstOrder-Language-Theory-Iff-has_refl,
-    has_symm as FirstOrder-Language-Theory-Iff-has_symm,
-    is_trans_bounded_formula as FirstOrder-Language-Theory-Iff-is_trans_bounded_formula
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}}
+            ⦃strLM : Language-Structure L M⦄ where
+          pub mk : (out' : Substructure.Fg ⦃strLM = strLM⦄ ⊤) → Fg L M
+          mk out' = record { out' = out' }
+
+          pub out : ⦃i : Fg L M⦄ → Substructure.Fg ⦃strLM = strLM⦄ ⊤
+          out ⦃i⦄ = dec i.out'
+
+      from Fg use encodes as Fg-encodes, mere as Fg-mere
+
+      -- A structure is countably generated if it is the closure of a countable subset.
+      pub record Cg {ℓ κ μ} (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄
+          ⦃strLM : Language-Structure L M⦄ : Type 0 where
+        pub out' : Substructure.Cg ⦃strLM = strLM⦄ ⊤
+
+      abbrev pub Cgᵖ {ℓ κ μ} :
+          (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃strLM : Language-Structure L M⦄ → Ω
+      Cgᵖ L M = ⟪ Cg L M ⟫
+
+      pub mod Cg where
+        instance abbrev pub encodes {ℓ κ μ} :
+            {L : Language {ℓ, κ}} {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Language-Structure L M⦄
+            → Enc (Cg L M)
+        encodes = by_prf λ x _ _. x
+
+        instance pub mere {ℓ κ μ} :
+            {L : Language {ℓ, κ}} {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Language-Structure L M⦄
+            → Mere (Cg L M)
+        mere = Root.mere λ x _ _. x
+
+        pub mk {ℓ κ μ} :
+            {L : Language {ℓ, κ}} {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Language-Structure L M⦄
+            (out : Substructure.Cg ⦃strLM = strLM⦄ ⊤)
+            → Cg L M
+        mk out = record { out' = out }
+
+        pub out {ℓ κ μ} :
+            {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+            ⦃i : Cg L M⦄
+            → Substructure.Cg ⦃strLM = strLM⦄ ⊤
+        out ⦃i⦄ = dec i.out'
+
+      from Cg use encodes as Cg-encodes, mere as Cg-mere
+
+      pub mod Fg where
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}}
+            ⦃strLM : Language-Structure L M⦄ where
+          pub def : Fg L M ↔ Substructure.Fg ⦃strLM = strLM⦄ ⊤
+          def = (λ h. out ⦃i = h⦄, mk)
+
+          -- An equivalent expression of `Fg` in terms of `Set.Finite` instead
+          -- of `Finset`.
+          pub iff : Fg L M ↔ ∃ λ (S : Set M). Set.Finite S × (Substructure.closure L).to_fun S ≡ ⊤
+          iff = Iff.trans def Substructure.Fg.def
+
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
+          mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+              ⦃strLM : Language-Structure L M⦄ ⦃strLN : Language-Structure L N⦄ (h : Fg L M)
+              (f : M →ᴸ⟨ L ⟩ N) where
+            pub range : Substructure.Fg (Hom.range f)
+            range = rw (Hom.range-eq-map f) (Substructure.Fg.map f (def.0 h))
+
+            pub map_of_Surjective : (hs : Surjective ⟦ f ⟧) → Fg L N
+            map_of_Surjective hs = def.1 (rw (← Hom.range-eq-top.1 hs) range)
+
+          mod _ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ where
+            pub Countable-hom {ν} :
+                (N : Type ν) ⦃cN : Coded N⦄ ⦃cntN : Countable N⦄ ⦃strLN : Language-Structure L N⦄
+                (h : Fg L M)
+                → Countable (M →ᴸ⟨ L ⟩ N)
+            Countable-hom N h = obtain (iff.0 h) λ S hS.
+                let instance fS = Set.Finite.coe_iff.1 hS.0 in
+                Root.Embedding.countable {β = ↥ S → N} (record {
+                  to_fun = λ f x. ⟦ f ⟧ x.0;
+                  inj'' =
+                      Injective.fold
+                        λ f g e. Hom.eq_of_EqOn_dense hS.1 (EqOn.fold λ x hx. fun_ext⁻ e (x, hx));
+                })
+
+            instance pub countable_hom {ν} :
+                (N : Type ν) ⦃cN : Coded N⦄ ⦃cntN : Countable N⦄ ⦃strLN : Language-Structure L N⦄
+                ⦃h : Fg L M⦄
+                → Countable (M →ᴸ⟨ L ⟩ N)
+            countable_hom N ⦃h⦄ = Countable-hom N h
+
+            pub Countable-Embedding {ν} :
+                (N : Type ν) ⦃cN : Coded N⦄ ⦃cntN : Countable N⦄ ⦃strLN : Language-Structure L N⦄
+                → Fg L M
+                → Countable (M ↪ᴸ⟨ L ⟩ N)
+            Countable-Embedding N h =
+                Root.Embedding.countable ⦃cntβ = countable_hom N ⦃h = h⦄⦄ (record {
+                  to_fun = FirstOrder.Language.Embedding.to_hom;
+                  inj'' = FirstOrder.Language.Embedding.to_hom-Injective;
+                })
+
+            instance pub countable_embedding {ν} :
+                (N : Type ν) ⦃cN : Coded N⦄ ⦃cntN : Countable N⦄ ⦃strLN : Language-Structure L N⦄
+                ⦃h : Fg L M⦄
+                → Countable (M ↪ᴸ⟨ L ⟩ N)
+            countable_embedding N ⦃h⦄ = Countable-Embedding N h
+
+          pub of_Finite :
+              ⦃finM : Finite M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ → Fg L M
+          of_Finite = def.1 Substructure.Fg.of_Finite
+
+          mod _ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ ⦃relL : IsRelational L⦄ where
+            pub finite : (h : Fg L M) → Finite M
+            unfolding Set.Finiteᵖ SetLike.coe ◌∈ᵖ◌
+            finite h = Finite.of_Finite-univ (enc (Substructure.Fg.finite h.out'))
+
+            pub iff_Finite : Fg L M ↔ Finite M
+            iff_Finite = (finite, λ x. of_Finite ⦃finM = x⦄)
+
+      from Fg use countable_hom as Fg-countable_hom, countable_embedding as Fg-countable_embedding
+
+      pub mod Cg where
+        mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
+          mod _ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ where
+            pub def : Cg L M ↔ Substructure.Cg ⦃strLM = strLM⦄ ⊤
+            def = (λ h. h.out', λ h. record { out' = h })
+
+            -- An equivalent expression of `Cg`.
+            pub iff :
+                Cg L M ↔ ∃ λ (S : Set M). Set.Countable S × (Substructure.closure L).to_fun S ≡ ⊤
+            iff = Iff.trans def Substructure.Cg.def
+
+          mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+              ⦃strLM : Language-Structure L M⦄ ⦃strLN : Language-Structure L N⦄ (h : Cg L M)
+              (f : M →ᴸ⟨ L ⟩ N) where
+            pub range : Substructure.Cg (Hom.range f)
+            range = rw (Hom.range-eq-map f) (Substructure.Cg.map f h.out')
+
+            pub map_of_Surjective : (hs : Surjective ⟦ f ⟧) → Cg L N
+            map_of_Surjective hs = record { out' = rw (Hom.range-eq-top.1 hs) at range }
+
+          pub iff_Countable :
+              {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+              ⦃cntL : Countable (Sigma λ (l : ℕ). (L.Functions l).carrier)⦄
+              → Cg L M ↔ Countable M
+          iff_Countable = Iff.trans def (
+              Iff.trans Substructure.Cg.iff_Countable
+                (Root.Equiv.Countable-iff (Language-Equiv.to_equiv Substructure.top_equiv)))
+
+          pub of_Countable :
+              ⦃cntM : Countable M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄ → Cg L M
+          of_Countable = simp def Substructure.Cg.of_Countable
+
+      pub mod Fg where
+        pub cg {ℓ κ μ} :
+            {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+            (h : Fg L M)
+            → Cg L M
+        cg h = record { out' = Substructure.Fg.cg h.out' }
+
+      instance pub cg_of_fg {ℓ κ μ} :
+          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+          ⦃h : Fg L M⦄
+          → Cg L M
+      cg_of_fg ⦃h⦄ = Fg.cg h
+
+    from Structure.Fg use
+        encodes as Structure-Fg-encodes, mere as Structure-Fg-mere,
+        countable_hom as Structure-Fg-countable_hom,
+        countable_embedding as Structure-Fg-countable_embedding
+    from Structure.Cg use encodes as Structure-Cg-encodes, mere as Structure-Cg-mere
+    from Structure use cg_of_fg as Structure-cg_of_fg
+
+    pub mod Equiv where
+      pub Fg-iff {ℓ κ μ ν} :
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          ⦃strLM : Language-Structure L M⦄ ⦃strLN : Language-Structure L N⦄ (f : M ≃ᴸ⟨ L ⟩ N)
+          → Structure.Fg L M ↔ Structure.Fg L N
+      unfolding DFunLike.coe symm to_hom HomClass.to_hom
+      Fg-iff f =
+          (λ h. Structure.Fg.map_of_Surjective h (to_hom f) (Root.Equiv.surjective f.to_equiv),
+            λ h.
+              Structure.Fg.map_of_Surjective h (to_hom (symm f))
+                (Root.Equiv.surjective (Root.Equiv.symm f.to_equiv)))
+
+    pub mod Substructure where
+      pub mod Fg where
+        pub iff_Structure-Fg {ℓ κ μ} :
+            {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+            (S : Language-Substructure L M)
+            → Fg S ↔ Structure.Fg L (↥ S)
+        iff_Structure-Fg S =
+            (λ h.
+                Structure.Fg.def.1
+                  (of_map-Embedding (subtype S) (rw (← Hom.range-eq-map, range-subtype) h)),
+              λ h.
+                rw (← Hom.range-eq-map, range-subtype) at
+                  (map (Embedding.to_hom (subtype S)) (Structure.Fg.def.0 h)))
+
+    pub mod Equiv where
+      pub Cg-iff {ℓ κ μ ν} :
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          ⦃strLM : Language-Structure L M⦄ ⦃strLN : Language-Structure L N⦄ (f : M ≃ᴸ⟨ L ⟩ N)
+          → Structure.Cg L M ↔ Structure.Cg L N
+      unfolding DFunLike.coe symm to_hom HomClass.to_hom
+      Cg-iff f =
+          (λ h. Structure.Cg.map_of_Surjective h (to_hom f) (Root.Equiv.surjective f.to_equiv),
+            λ h.
+              Structure.Cg.map_of_Surjective h (to_hom (symm f))
+                (Root.Equiv.surjective (Root.Equiv.symm f.to_equiv)))
+
+    pub mod Substructure where
+      pub mod Cg where
+        pub iff_Structure-Cg {ℓ κ μ} :
+            {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Language-Structure L M⦄
+            (S : Language-Substructure L M)
+            → Cg S ↔ Structure.Cg L (↥ S)
+        iff_Structure-Cg S =
+            (λ h.
+                Structure.Cg.def.1
+                  (of_map-Embedding (subtype S) (rw (← Hom.range-eq-map, range-subtype) h)),
+              λ h.
+                rw (← Hom.range-eq-map, range-subtype) at
+                  (map (Embedding.to_hom (subtype S)) (Structure.Cg.def.0 h)))
+
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃cntM : Countable M⦄ {L : Language {ℓ, κ}}
+          ⦃strLM : Language-Structure L M⦄ where
+        pub Countable-Fg_substructures_of_Countable :
+            Countable (Subtype λ (S : Language-Substructure L M). Fgᵖ S)
+        Countable-Fg_substructures_of_Countable = Root.Embedding.countable (record {
+          to_fun = g;
+          inj'' = Injective.fold λ a b e. Subtype.ext (rw (← sp a, ← sp b, e) refl);
+        })
+          where
+            w : (S : Subtype λ (S : Language-Substructure L M). Fgᵖ S)
+                → ∃ λ (T : Finset M). El ((closure L).to_fun ⟦ T ⟧ ≡ᵖ S.0)
+            w S = ∥∥₁_map (Fg.unfold S.1) λ (T, e). (T, in_eq e)
+
+            g : Subtype (λ (S : Language-Substructure L M). Fgᵖ S) → Finset M
+            g S = Classical.choose (in_exists (w S))
+
+            sp : (S : Subtype Fgᵖ) → (closure L).to_fun ⟦ g S ⟧ ≡ S.0
+            sp S = out_eq (Classical.choose_spec (in_exists (w S)))
+
+        instance pub countable_fg : Countable (Subtype λ (S : Language-Substructure L M). Fgᵖ S)
+        countable_fg = Countable-Fg_substructures_of_Countable
+
+    from Substructure use countable_fg as Substructure-countable_fg
+
+  from Language.Substructure use
+      inhabited_fg as Language-Substructure-inhabited_fg,
+      countable_fg as Language-Substructure-countable_fg
+  from Language.Structure.Fg use
+      encodes as Language-Structure-Fg-encodes, mere as Language-Structure-Fg-mere,
+      countable_hom as Language-Structure-Fg-countable_hom,
+      countable_embedding as Language-Structure-Fg-countable_embedding
+  from Language.Structure.Cg use
+      encodes as Language-Structure-Cg-encodes, mere as Language-Structure-Cg-mere
+  from Language.Structure use cg_of_fg as Language-Structure-cg_of_fg
+
+pub from FirstOrder.Language.Substructure use
+    inhabited_fg as FirstOrder-Language-Substructure-inhabited_fg,
+    countable_fg as FirstOrder-Language-Substructure-countable_fg
+pub from FirstOrder.Language.Structure.Fg use
+    encodes as FirstOrder-Language-Structure-Fg-encodes,
+    mere as FirstOrder-Language-Structure-Fg-mere,
+    countable_hom as FirstOrder-Language-Structure-Fg-countable_hom,
+    countable_embedding as FirstOrder-Language-Structure-Fg-countable_embedding
+pub from FirstOrder.Language.Structure.Cg use
+    encodes as FirstOrder-Language-Structure-Cg-encodes,
+    mere as FirstOrder-Language-Structure-Cg-mere
+pub from FirstOrder.Language.Structure use cg_of_fg as FirstOrder-Language-Structure-cg_of_fg

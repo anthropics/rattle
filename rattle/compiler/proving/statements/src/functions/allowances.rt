@@ -1,540 +1,341 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a function may do beyond its bounds' methods, by the table in its crate's `specs/Allows.antt`.
+//! A spec that names its function's other clauses, as in `λ run. total_if T L requires run ensures`.
+//! It says only when the function ends and what it may do.
 
-use super::specs::spec_of;
-use crate::callable::{has_traits_spec, parameter_count};
-use crate::names::{Library, list, logic};
-use crate::stating::{Located, Stated, Written};
+ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
+
+use crate::clauses::{has_attribute, is_marked, on_one_line, plain_clauses, spec_beside};
+use crate::entry::is_main;
+use crate::functions::{Function, Role};
+use crate::names::{Named, logic};
+use crate::stating::{Stated, Written};
 use crate::summary::Wording;
-use crate::terms::{Selection, Terms};
-use crate::traits::generic_methods::{counted_methods, is_generic_method};
-use crate::traits::{plain_methods, summary_name};
-use crate::{Error, Summaries, Summary, is_among, opaque_type_of, unassumed_methods};
-use antt::Term;
-use base::ItemId;
-use types::{FunctionRef, KindRef, OwnerRef, TraitRef};
+use crate::terms::Selection;
+use crate::traits::generic_methods::is_generic_method;
+use crate::{Error, Summary};
+use antt::{Form, Part, Term};
+use types::{FunctionRef, Implementation};
 
-const CALLING: &str = "calling ";
+/// The wording that a function has if no mark could say when it ends.
+const ENDING: &str = "total_if-by-spec";
 
-/// The logic's `Allowance`. Each includes those before it, but `FallibleAllocations` has no abort.
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[total]
-pub enum Allowance {
-    NoMore,
-    HeapAborts,
-    FallibleAllocations,
-    Allocations,
-    /// Its text names the system calls, each followed by a space.
-    Calling,
-    Unrestricted,
+/// The same, if it limits only panics.
+pub(super) const PANICS: &str = "panics_only_if-by-spec";
+
+#[derive(Clone, Copy)]
+enum Said {
+    /// It may run forever, or do anything.
+    Nothing,
+    /// What a mark says.
+    AsBounds,
+    OnlyOfPanics,
+    Other,
 }
 
-impl Allowance {
-    fn named(word: &str) -> Option<Allowance> {
-        match word {
-            "no_more" => Some(Allowance::NoMore),
-            "heap_aborts" => Some(Allowance::HeapAborts),
-            "fallible_allocations" => Some(Allowance::FallibleAllocations),
-            "allocations" => Some(Allowance::Allocations),
-            "unrestricted" => Some(Allowance::Unrestricted),
-            _ if word.starts_with(CALLING) => Some(Allowance::Calling),
-            _ => None,
-        }
-    }
-
-    /// `Calling` has none, as that would lose its calls.
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            Allowance::NoMore => "no_more",
-            Allowance::HeapAborts => "heap_aborts",
-            Allowance::FallibleAllocations => "fallible_allocations",
-            Allowance::Allocations => "allocations",
-            Allowance::Calling | Allowance::Unrestricted => "unrestricted",
-        }
-    }
-
-    fn rank(self) -> u8 {
-        match self {
-            Allowance::NoMore => 0,
-            Allowance::HeapAborts => 1,
-            Allowance::FallibleAllocations => 2,
-            Allowance::Allocations => 3,
-            Allowance::Calling => 4,
-            Allowance::Unrestricted => 5,
-        }
-    }
-
-    pub fn restricts(self) -> bool {
-        self != Allowance::Unrestricted
-    }
-
-    pub fn includes(self, other: Allowance) -> bool {
-        other.rank() <= self.rank()
-            && !(self == Allowance::FallibleAllocations && other == Allowance::HeapAborts)
-    }
-
-    pub(crate) fn or(self, other: Allowance) -> Allowance {
-        if self.includes(other) {
-            self
-        } else if other.includes(self) {
-            other
-        } else {
-            Allowance::Allocations
-        }
-    }
-}
-
-pub fn allowance_text(function: &Summary) -> &str {
-    for wording in &function.wordings {
-        if wording.part.as_str() == "allowance" {
-            return wording.text.as_str();
-        }
-    }
-    Allowance::Unrestricted.word()
-}
-
-pub fn allowance_of(function: &Summary) -> Allowance {
-    in_text(allowance_text(function))
-}
-
-fn in_text(text: &str) -> Allowance {
-    Allowance::named(text).unwrap_or(Allowance::Unrestricted)
-}
-
-fn calls_of(function: &Summary) -> Vec<&str> {
-    calls_in(allowance_text(function))
-}
-
-fn calls_in(text: &str) -> Vec<&str> {
-    let (mut rest, mut names) = (text.strip_prefix(CALLING).unwrap_or(""), Vec::new());
-    while let Some((name, later)) = rest.split_once(" ") {
-        names.push(name);
-        rest = later;
-    }
-    names
-}
-
-pub fn may_call(function: &Summary, name: &str) -> bool {
-    calls_of(function).iter().any(|it| *it == name)
-}
-
-pub fn is_allowed_more(caller: &Summary, callee: &Summary) -> bool {
-    allows_as_much(allowance_text(caller), allowance_text(callee))
-}
-
-pub fn allows_as_much(larger: &str, smaller: &str) -> bool {
-    if !in_text(larger).restricts() {
-        return true;
-    }
-    let listed = calls_in(larger);
-    for name in calls_in(smaller) {
-        if !listed.iter().any(|it| *it == name) {
-            return false;
-        }
-    }
-    in_text(larger).includes(in_text(smaller))
-}
-
-pub(crate) fn allowance_term(function: &Summary) -> Term {
-    quote_allowance(allowance_text(function))
-}
-
-pub fn quote_allowance(text: &str) -> Term {
-    let allowance = in_text(text);
-    if allowance != Allowance::Calling {
-        return logic(allowance.word());
-    }
-
-    let mut names = Vec::new();
-    for name in calls_in(text) {
-        let mut codes = Vec::new();
-        for byte in name.as_bytes() {
-            codes.push(Term::Number(*byte as u64));
-        }
-        names.push(list(codes));
-    }
-    logic("calling_rows").apply(list(names))
-}
-
-pub(crate) fn give_allowance(function: &mut Summary, text: &str) {
-    if in_text(text).restricts() && !allowance_of(function).restricts() {
-        function.wordings.push(Wording::unparsed("allowance", text));
-    }
-}
-
-/// The text of an inherited default's allowance. It may make each call that one of these may.
-pub(crate) fn inherited_text(
-    summaries: &Summaries,
-    allowance: Allowance,
-    all: &[ItemId],
-) -> String {
-    if allowance != Allowance::Calling {
-        return String::from(allowance.word());
-    }
-
-    let mut text = String::from(CALLING);
-    for id in all {
-        if let Some(summary) = summaries.find(*id) {
-            for name in calls_of(summary) {
-                if !text.as_str().contains(format!(" {name} ").as_str()) {
-                    text.push_str(name);
-                    text.push_str(" ");
-                }
-            }
-        }
-    }
-    text
-}
-
-/// From a word of the table, such as `calls_named [ "openat", "close" ]`.
-fn read_allowance(word: &str) -> Option<String> {
-    let Some(listed) = word.strip_prefix("calls_named") else {
-        let allowance = Allowance::named(word).filter(|it| *it != Allowance::Calling)?;
-        return Some(String::from(allowance.word()));
+/// What it says of ending, and then of effects.
+fn read(text: &str) -> Option<(Said, Said)>
+    panics_only_if { AnttMayPanic }
+{
+    let nodes = antt::parse(text);
+    let Form::Lambda(triple) = Part::whole(nodes.as_slice()).form() else {
+        return None;
+    };
+    let Form::Applied(head, arguments) = triple.form() else {
+        return None;
     };
 
-    let (mut rest, mut text) = (after_sign(listed, "[")?, String::from(CALLING));
-    loop {
-        let (name, later) = rest.strip_prefix("\"")?.split_once("\"")?;
-        if name.is_empty() || name.contains(" ") || name.contains("\n") || name.contains("\\") {
-            return None;
-        }
-        text.push_str(name);
-        text.push_str(" ");
-        rest = after_item(later);
-        if rest == "]" {
-            return Some(text);
-        }
-    }
-}
-
-/// The crate's own summary, with a wording for each entry like `("slice::iter", no_more)` in the list that
-/// `allowances = [` opens. It is `None` if the list has anything else or nothing, a string is anywhere else,
-/// a path is there twice, or a block comment could hide a line.
-pub fn read_allowances(text: &str) -> Option<Summary> {
-    let code = without_comments(text);
-    let (before, value) = code.as_str().split_once("\nallowances =")?;
-    let (mut table, mut rest) = (Summary::of_trait(Vec::new()), after_sign(value, "[")?);
-    while let Some(entry) = after_sign(rest, "(") {
-        let (path, after) = entry.strip_prefix("\"")?.split_once("\"")?;
-        let (word, later) = after_sign(after, ",")?.split_once(")")?;
-        if table.wordings.iter().any(|it| it.part.as_str() == path) {
-            return None;
-        }
-        let allowed = read_allowance(word.trim())?;
-        table
-            .wordings
-            .push(Wording::unparsed(path, allowed.as_str()));
-        rest = after_item(later);
-    }
-
-    let after = rest.strip_prefix("]")?;
-    if before.contains("\"")
-        || after.contains("\"")
-        || text.contains("{-")
-        || table.wordings.is_empty()
+    let (ending, limit, pre, run, post) = match arguments.as_slice() {
+        [limit, pre, run, post] if head == "partial" => (Said::Nothing, *limit, *pre, *run, *post),
+        [limit, pre, run, post] if head == "total" => (Said::Other, *limit, *pre, *run, *post),
+        [ends, limit, pre, run, post] if head == "total_if" => (
+            of_ending(*ends),
+            *limit,
+            *pre,
+            *run,
+            *post,
+        ),
+        _ => return None,
+    };
+    if !pre.is_name("requires")
+        || !matches!(run.form(), Form::Variable(0))
+        || !post.is_name("ensures")
     {
-        None
+        return None;
+    }
+    Some((ending, of_limit(limit)))
+}
+
+fn of_ending(ends: Part<'_>) -> Said {
+    if is_of_this_call(ends.body().0, "bounds-end") {
+        Said::AsBounds
     } else {
-        Some(table)
+        Said::Other
     }
 }
 
-fn after_sign<'t>(text: &'t str, sign: &str) -> Option<&'t str> {
-    Some(text.trim_start().strip_prefix(sign)?.trim_start())
-}
-
-fn after_item(text: &str) -> &str {
-    after_sign(text, ",").unwrap_or(text.trim_start())
-}
-
-/// Each line has a break before it.
-fn without_comments(text: &str) -> String {
-    let mut code = String::new();
-    for line in text.lines() {
-        code.push('\n');
-        code.push_str(line.split_once("--").map_or(line, |(before, _)| before));
+fn of_limit(limit: Part<'_>) -> Said {
+    let body = limit.body().0;
+    if body.is_name("any_effects") {
+        return Said::Nothing;
     }
-    code
+    match only_argument_of(body, "panics_only_if") {
+        Some(cause) if is_of_this_call(cause, "bounds-panic") => Said::AsBounds,
+        Some(_) => Said::OnlyOfPanics,
+        None => Said::Other,
+    }
 }
 
-/// A path in the table that doesn't limit what it seems to. No function is in it, it is a type's, which has
-/// only the derived methods, or it misses another impl of the same name.
-pub fn find_misleading<'t>(table: &'t Summary, all: &[Located<'_>]) -> Option<&'t str> {
-    // A line with no limit promises nothing, and may be for another build's code, such as the tests.
-    let mut unused: Vec<&Wording> = table.wordings.iter().collect();
-    unused.retain(|it| !it.part.as_str().is_empty() && in_text(it.text.as_str()).restricts());
-    let mut uncounted = Vec::new();
-    for line in &table.wordings {
-        uncounted.push((without_counts(line.part.as_str()), line));
+/// The call is bound just inside the run.
+fn is_of_this_call(part: Part<'_>, name: &str) -> bool {
+    match only_argument_of(part, name) {
+        Some(call) => matches!(call.form(), Form::Variable(1)),
+        None => false,
     }
-
-    for located in all {
-        let path = located.item.path().uncounted();
-        let Some((_, below)) = path.as_str().split_once("::") else {
-            continue;
-        };
-        match located.item.kind() {
-            KindRef::Function(function) if is_only_declared(function) => {}
-            KindRef::Function(_) if let Some(listed) = missed_by(table, &uncounted, below) => {
-                return Some(listed);
-            }
-            KindRef::Function(_) => unused.retain(|it| !is_within(below, it.part.as_str())),
-            KindRef::Type(_) if let Some(listed) = limit_on(table, below) => {
-                if !has_function_at(all, &path) {
-                    return Some(listed);
-                }
-            }
-            _ => {}
-        }
-    }
-    unused.first().map(|it| it.part.as_str())
 }
 
-fn has_function_at(all: &[Located<'_>], path: &str) -> bool {
-    for located in all {
-        if matches!(located.item.kind(), KindRef::Function(_))
-            && located.item.path().uncounted().as_str() == path
-        {
+/// An operator that is a word parses as more arguments.
+fn only_argument_of<'a>(part: Part<'a>, name: &str) -> Option<Part<'a>> {
+    match part.head() {
+        Some((_, 1)) => part.argument_of(name),
+        _ => None,
+    }
+}
+
+/// Such a spec replaces its crate's marks. One that says what a mark does gets that mark's summary.
+pub(super) fn summarize(item: Option<syntax::Item<'_>>, mut summary: Summary) -> Summary
+    panics_only_if { AnttMayPanic }
+{
+    let Some(text) = spec_beside(item) else {
+        return summary;
+    };
+    let Some((ending, limit)) = read(text.as_str()) else {
+        return summary;
+    };
+
+    summary.may_be_total = !matches!(ending, Said::Nothing);
+    summary.never_panics = matches!(limit, Said::AsBounds);
+    summary.is_marked_total = summary.never_panics && matches!(ending, Said::AsBounds);
+    summary.has_limit = matches!(limit, Said::Other);
+    summary.has_guarantees = summary.has_limit;
+
+    if summary.may_be_total && !summary.is_marked_total {
+        summary.has_guarantees = true;
+        summary.wordings.push(Wording::unparsed(ENDING, ""));
+
+        // It isn't lifted as a clause is, so no proof may go by its parse.
+        let ends = antt::arguments(text.as_str(), "total_if", 0)
+            .pop()
+            .unwrap_or(String::from("⊤"));
+        summary
+            .wordings
+            .push(Wording::unparsed("total_if", &on_one_line(&ends)));
+    }
+    if matches!(limit, Said::OnlyOfPanics) {
+        summary.has_guarantees = true;
+        summary.wordings.push(Wording::unparsed(PANICS, ""));
+
+        let cause = antt::arguments(text.as_str(), "panics_only_if", 0)
+            .pop()
+            .unwrap_or(String::new());
+        summary
+            .wordings
+            .push(Wording::unparsed("panics_only_if", &on_one_line(&cause)));
+    }
+    summary
+}
+
+pub(super) fn says(summary: &Summary, part: &str) -> bool {
+    for wording in &summary.wordings {
+        if wording.part.as_str() == part {
             return true;
         }
     }
     false
 }
 
-fn is_only_declared(function: FunctionRef<'_>) -> bool {
-    matches!(function.owner(), OwnerRef::Trait(..)) && !function.get().has_body()
-}
+pub(super) fn check(
+    written: &Written<'_>,
+    function: FunctionRef<'_>,
+    summary: &Summary,
+    role: &Role<'_>,
+    text: syntax::Term<'_>,
+) -> Result<(), Error>
+    panics_only_if { AnttMayPanic }
+{
+    if read(text.as_str()).is_none() || !is_spelled_plainly(text.as_str()) {
+        return Err(Error::NotOneTripleOfClauses);
+    }
+    if summary.reads_alive() {
+        return Err(Error::AliveInSpec);
+    }
 
-/// A line that allows less than the function has, and that names its impl but for the count. Each line comes with
-/// its path without counts.
-fn missed_by<'t>(
-    table: &'t Summary,
-    uncounted: &[(String, &'t Wording)],
-    path: &str,
-) -> Option<&'t str> {
-    let (own, allowed) = match deciding(table, path) {
-        Some(line) => (without_counts(line.part.as_str()), line.text.as_str()),
-        None => (String::new(), Allowance::Unrestricted.word()),
+    let (signature, item) = (function.get(), written.item.get());
+    let is_its_own = match role {
+        Role::Function => true,
+        Role::TraitMethod(..) => false,
+        Role::ImplMethod(..) => !crate::is_supplied(function)
+            && !matches!(signature.implementation(), Implementation::Derived),
     };
-    let plain = without_counts(path);
-    for (listed, line) in uncounted {
-        if is_within(plain.as_str(), listed.as_str())
-            && !is_within(own.as_str(), listed.as_str())
-            && !is_within(path, line.part.as_str())
-            && !allows_as_much(line.text.as_str(), allowed)
-        {
-            return Some(line.part.as_str());
-        }
-    }
-    None
-}
-
-/// Impls with one name get a count, as in `impl-Name-2`, which goes by their order.
-fn without_counts(path: &str) -> String {
-    let (mut plain, mut rest) = (String::new(), path);
-    while let Some((part, later)) = rest.split_once("::") {
-        plain.push_str(without_count(part));
-        plain.push_str("::");
-        rest = later;
-    }
-    plain.push_str(without_count(rest));
-    plain
-}
-
-fn without_count(part: &str) -> &str {
-    match part.rsplit_once("-") {
-        Some((name, count)) if part.starts_with("impl-") && count.parse::<u32>().is_ok() => name,
-        _ => part,
-    }
-}
-
-fn limit_on<'t>(table: &'t Summary, path: &str) -> Option<&'t str> {
-    for line in &table.wordings {
-        if line.part.as_str() == path && Allowance::named(line.text.as_str())?.restricts() {
-            return Some(line.part.as_str());
-        }
-    }
-    None
-}
-
-fn is_within(path: &str, listed: &str) -> bool {
-    match path.strip_prefix(listed) {
-        Some(rest) => listed.is_empty() || rest.is_empty() || rest.starts_with("::"),
-        None => false,
-    }
-}
-
-/// That of the longest path in the table that the function is in, or is.
-pub fn listed_text<'s>(summaries: &'s Summaries, function: FunctionRef<'_>) -> &'s str {
-    let path = function.item().path().uncounted();
-    if let Some((krate, below)) = path.as_str().split_once("::")
-        && let Some(table) = summaries.find(ItemId::root(krate))
-        && let Some(line) = deciding(table, below)
+    if !is_its_own
+        || !signature.has_body()
+        || signature.is_async()
+        || signature.is_asm()
+        || item.is_foreign_function()
+        || item.is_linked()
+        || is_main(item) && summary.is_unconfined
     {
-        line.text.as_str()
-    } else {
-        Allowance::Unrestricted.word()
+        return Err(Error::MisplacedSpecOfClauses);
     }
-}
 
-fn deciding<'t>(table: &'t Summary, path: &str) -> Option<&'t Wording> {
-    let (mut found, mut longest) = (None, 0);
-    for line in &table.wordings {
-        let listed = line.part.as_str();
-        if is_within(path, listed) && listed.len() >= longest {
-            (found, longest) = (Some(line), listed.len());
-        }
+    if is_marked(written.syntax)
+        || has_attribute(written.syntax, "never_panics")
+        || !plain_clauses(written.syntax, "total_if").is_empty()
+        || !plain_clauses(written.syntax, "panics_only_if").is_empty()
+        || summary.has_rows
+        || summary.keeps_defaults
+    {
+        return Err(Error::MarkBesideSpec);
     }
-    found
+    let takes_only_marks = is_main(item)
+        || matches!(role, Role::ImplMethod(..)) && is_generic_method(function);
+    if summary.has_guarantees && takes_only_marks {
+        return Err(Error::NotSpecOfMark);
+    }
+    if summary.has_limit && crate::allowance_of(summary).restricts() {
+        return Err(Error::SpecUnderAllowance);
+    }
+    super::specs::check_binders(written, function, summary, text)
 }
 
-pub(crate) fn listed_for(summaries: &Summaries, function: FunctionRef<'_>) -> Allowance {
-    in_text(listed_text(summaries, function))
+/// A description compares the text, so it takes no other spelling.
+fn is_spelled_plainly(text: &str) -> bool {
+    let packed = text.replace(" ", "").as_str().replace("\n", "");
+    let whole = packed.as_str();
+    let has_head = whole.starts_with("λrun.partial(")
+        || whole.starts_with("λrun.total(")
+        || whole.starts_with("λrun.total_if(");
+    has_head
+        && whole.ends_with(")requiresrunensures")
+        && !text.contains("--")
+        && !text.contains("{-")
+        && !text.contains("\t")
 }
 
-/// Gives each function its own, but for those that an impl inherits.
-pub(crate) fn give_listed(all: &[Located<'_>], summaries: &mut Summaries) {
-    for located in all {
-        if let KindRef::Function(function) = located.item.kind()
-            && listed_for(summaries, function).restricts()
-            && let Some(mut summary) = summaries.find(function.id()).cloned()
-            && (located.is_unwritten_method()
-                || spec_of(Some(located.syntax)).is_none()
-                || summary.is_releasing_drop())
-            && can_have_one(summaries, function, &summary)
+fn claim_of_call() -> Term {
+    Named::new()
+        .with("_", logic("ThisCall"))
+        .into_pis(Term::UniverseAboveLevel(0))
+}
+
+impl<'w, 'a> Function<'w, 'a> {
+    /// `f-spec-rule`. A spec that a mark could say needs none.
+    pub(super) fn define_spec_beside(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        if let Some(text) = spec_beside(self.written.syntax)
+            && self.summary.has_guarantees
         {
-            give_allowance(&mut summary, listed_text(summaries, function));
-            summaries.insert(function.id(), summary);
+            self.define_spec_text(stated, text)?;
+            self.define_spec_rule(stated)?;
         }
-    }
-}
-
-/// It has a plain contract that is proved, and whose limit is its own.
-fn can_have_one(summaries: &Summaries, function: FunctionRef<'_>, summary: &Summary) -> bool {
-    let (item, id) = (function.item(), function.id());
-    let items = item.items().get();
-    let is_special = function.get().is_async()
-        || item.get().is_foreign_function()
-        || crate::is_main(item.get())
-        || items.inherited_default(id).is_some()
-        || items.forwarded_method(id).is_some();
-
-    summary.is_plain
-        && !is_special
-        && match function.owner() {
-            OwnerRef::Trait(..) if is_generic_method(function) => {
-                !unassumed_methods(function, summary).is_empty()
-            }
-            OwnerRef::Trait(..) => function.get().has_body() && !summary.has_guarantees,
-            OwnerRef::Impl(owner) if owner.with_trait().is_some() => {
-                opaque_type_of(item).is_none()
-                    && matches!(has_traits_spec(summaries, function), Ok(false))
-            }
-            _ => true,
-        }
-}
-
-/// `Trait-MayDo`, which is what some method may do at some arguments. It lists them as `MayPanic` does.
-pub(crate) fn define_effects<'a>(
-    written: &Written<'a>,
-    declared: TraitRef<'a>,
-    stated: &mut Stated,
-    terms: &mut Terms<'a>,
-) -> Result<(), Error> {
-    let mut omissions = vec![Vec::new()];
-    for method in declared.methods() {
-        let left_out = unassumed_methods(method, written.summaries.required(method.id())?);
-        if !left_out.is_empty() {
-            omissions.push(left_out);
-        }
+        Ok(())
     }
 
-    for left_out in &omissions {
-        let binders = terms.bind(Selection::Plain, 0)?;
-        let each = effects_of_methods(written.summaries, declared, left_out, binders.len())?;
-        written.define(
-            stated,
-            Library::Contracts,
-            &summary_name("MayDo", left_out),
-            binders.with("this-call", logic("ThisCall")),
-            logic("Effects"),
-            logic("any_among").apply(list(each)),
+    /// The spec's `total_if`, `panics_only_if` or `allows`, as a function of any ghosts and the values.
+    pub(super) fn part_of_spec(&mut self, keyword: &str) -> Result<Term, Error> {
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (ghosts, _) = self.ghosts_of_guarantees(binders.len())?;
+        let rule = self.at_own_variables("spec-rule", &binders, &ghosts);
+        if keyword != "panics_only_if" {
+            return Ok(ghosts.lambdas(Term::project(rule, keyword)));
+        }
+
+        let this_call = binders.len().saturating_add(ghosts.len());
+        let values = self.value_binders(ghosts, false)?;
+        let mut limit = Term::project(rule, "allows");
+        for variable in this_call..binders.len().saturating_add(values.len()) {
+            limit = limit.apply(Term::Local(variable));
+        }
+        Ok(values.lambdas(limit.apply(logic("panic"))))
+    }
+
+    /// `f-spec-as-written` takes the four names and the run.
+    fn define_spec_text(
+        &mut self,
+        stated: &mut Stated,
+        text: syntax::Term<'_>,
+    ) -> Result<(), Error> {
+        let mut body = self.written.snippet(text);
+        for (head, ends) in [("partial", "Never"), ("total", "Trivial")] {
+            let as_rule = self
+                .at_spec_types("as_rule")?
+                .apply(self.for_any_arguments(ends)?);
+            body = Term::let_in(head, as_rule, body);
+        }
+        body = Term::let_in("total_if", self.at_spec_types("as_rule")?, body);
+
+        let four = Named::new()
+            .with("bounds-end", claim_of_call())
+            .with("bounds-panic", claim_of_call())
+            .with("requires", self.type_of_condition()?)
+            .with("ensures", self.type_of_condition()?);
+        let of_run = Named::new()
+            .with("_", logic("Trivial"))
+            .into_pis(self.at_spec_types("Rule")?);
+
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (ghosts, names) = self.ghosts_of_guarantees(binders.len())?;
+        body = ghosts.lambdas(
+            self.members_in_scope()?
+                .into_lets(names.into_lets(four.lambdas(body))),
         );
+        let ty = ghosts.into_pis(four.into_pis(of_run));
+        self.written
+            .define(stated, self.library, "spec-as-written", binders, ty, body);
+        Ok(())
     }
-    Ok(())
-}
 
-fn effects_of_methods<'a>(
-    summaries: &Summaries,
-    declared: TraitRef<'a>,
-    left_out: &[FunctionRef<'a>],
-    this_call: usize,
-) -> Result<Vec<Term>, Error> {
-    let member = |method: FunctionRef<'a>| {
-        let field = format!("{}-allows", method.item().name());
-        Term::project(Term::Local(this_call.saturating_sub(1)), &field).apply(Term::Local(
-            this_call,
-        ))
-    };
+    /// Its description shows that the guarantees don't use `requires` or `ensures`, so any condition will do.
+    fn define_spec_rule(&mut self, stated: &mut Stated) -> Result<(), Error> {
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let (ghosts, _) = self.ghosts_of_guarantees(binders.len())?;
+        let this_call = binders.len().saturating_add(ghosts.len());
 
-    let mut each = Vec::new();
-    for method in plain_methods(declared) {
-        if !is_among(left_out, method) {
-            let is_ignored = has_traits_spec(summaries, method)?;
-            let mut over = logic(if is_ignored {
-                "ignoring_effects"
-            } else {
-                "these_effects"
-            });
-            for _ in 0..parameter_count(method) {
-                over = logic("at_any_argument").apply(over);
-            }
-            each.push(over.apply(member(method)));
-        }
-    }
-    for method in &counted_methods(summaries, declared) {
-        if is_among(left_out, *method) {
-            continue;
-        }
-        let field = format!("{}-allows", method.item().name());
-        each.push(
-            logic("effects_with")
-                .apply(Term::project(Term::Local(this_call.saturating_sub(1)), &field))
-                .apply(Term::Local(this_call))
-                .apply(list(Vec::new()))
-                .apply(list(Vec::new())),
-        );
-    }
-    Ok(each)
-}
+        let rule = self
+            .at_own_variables("spec-as-written", &binders, &ghosts)
+            .apply(Term::lambda("this-call", self.guarantee_of_bounds(true, this_call)?))
+            .apply(Term::lambda("this-call", self.guarantee_of_bounds(false, this_call)?))
+            .apply(self.for_any_arguments("Trivial")?)
+            .apply(self.for_any_arguments("Trivial")?)
+            .apply(logic("no_ghosts"));
 
-/// Whether the limit beside its clauses is just `no_effects`.
-pub fn does_nothing(function: &Summary) -> bool {
-    for wording in &function.wordings {
-        if wording.part.as_str() == "limit"
-            && let Some(limit) = wording.term().body().0.argument_of("limited_to")
-        {
-            return limit.body().0.is_name("no_effects");
-        }
+        let body = ghosts.lambdas(rule);
+        let ty = ghosts.into_pis(self.at_spec_types("Rule")?);
+        self.written
+            .define(stated, self.library, "spec-rule", binders, ty, body);
+        Ok(())
     }
-    false
-}
 
-/// The call, if the limit beside its clauses is just `call_named` or `call_on`, and whether it is the second.
-pub fn only_call(function: &Summary) -> Option<(&str, bool)> {
-    for wording in &function.wordings {
-        if wording.part.as_str() == "limit"
-            && let Some(limit) = wording.term().body().0.argument_of("limited_to")
-        {
-            let is_on_a_number = limit.body().0.argument_of("call_on").is_some();
-            if is_on_a_number || limit.body().0.argument_of("call_named").is_some() {
-                let quoted = wording.text.as_str().split_once("\"")?.1;
-                return Some((quoted.split_once("\"")?.0, is_on_a_number));
-            }
-        }
+    fn at_spec_types(&mut self, name: &str) -> Result<Term, Error> {
+        Ok(
+            logic(name)
+                .apply(self.type_of_condition()?)
+                .apply(self.type_of_limit()?)
+                .apply(self.type_of_condition()?),
+        )
     }
-    None
+
+    fn type_of_condition(&mut self) -> Result<Term, Error> {
+        Ok(
+            self.value_binders(Named::new(), false)?
+                .into_pis(Term::UniverseAboveLevel(0)),
+        )
+    }
+
+    fn for_any_arguments(&mut self, answer: &str) -> Result<Term, Error> {
+        Ok(
+            self.value_binders(Named::new(), false)?
+                .lambdas(logic(answer)),
+        )
+    }
 }

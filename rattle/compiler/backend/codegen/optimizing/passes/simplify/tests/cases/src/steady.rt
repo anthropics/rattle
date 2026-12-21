@@ -1,21 +1,29 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A division of values that a long loop keeps, after more such lines than may leave it.
-
+// A place that takes a step short of the end, and meets another way before the test of the end.
 use crate::{report, simplified};
-use ids::Class;
+use ids::{Class, Label};
 use machine::{Size, Width};
-use mid::{Addr, Base, BinOp, Cond, DivOp, Func, Index, Inst, Operand, Reg, Term, Test};
+use mid::{Addr, Base, BinOp, Cond, Func, Index, Inst, Reg, Term, Test};
 use mid_func::build;
-use mid_func::operand::{imm, reg};
+use mid_func::operand::reg;
 use o3_passes::Tables;
 
-/// How many blocks the loop has, each with a line that could leave.
-const LONG: u32 = 1100;
+const PLACE: Reg = Reg { id: 0 };
 
-fn bin(f: &mut Func, op: BinOp, dst: Reg, lhs: Reg, rhs: Operand) {
-    let (s, lhs) = (Size::S64, reg(lhs));
+const END: Reg = Reg { id: 1 };
+
+const STEP: Reg = Reg { id: 2 };
+
+fn below(f: &mut Func, from: Label, lhs: Reg, rhs: Reg, yes: Label, no: Label) {
+    let (cond, w, lhs, rhs) = (Cond::Ult, Width::W64, reg(lhs), reg(rhs));
+    let test = Test::Int { cond, w, lhs, rhs };
+    build::end(f, from, Term::Branch { test, yes, no });
+}
+
+fn bin(f: &mut Func, op: BinOp, dst: Reg, lhs: Reg, rhs: Reg) {
+    let (s, lhs, rhs) = (Size::S64, reg(lhs), reg(rhs));
     let line = Inst::Bin {
         op,
         s,
@@ -26,69 +34,68 @@ fn bin(f: &mut Func, op: BinOp, dst: Reg, lhs: Reg, rhs: Operand) {
     build::push(f, line);
 }
 
-fn differs(lhs: Reg, rhs: Operand) -> Test {
-    let (cond, w, lhs) = (Cond::Ne, Width::W64, reg(lhs));
-    Test::Int { cond, w, lhs, rhs }
-}
-
-fn divides(f: &mut Func) {
+/// Steps where the rest is longer than the step. The rest means that only if `low` is the place.
+fn steps(f: &mut Func, low: Reg) {
     build::clear(f);
-    let [place, key, square, word, divisor, quotient] = [0; 6].map(|_| build::fresh(f, Class::Int));
-    build::push_result(f, place);
-    build::push_result(f, key);
-    f.params = support::run::from(0, 2);
-    let [entry, head, stuck, after] = [0; 4].map(|_| build::label(f));
-    build::start(f, entry);
-    build::end(f, entry, Term::Jump { to: head });
-
-    let mut at = head;
-    for k in 0..LONG {
-        let next = build::label(f);
-        build::start(f, at);
-        let from = if k == 0 { key } else { square };
-        bin(f, BinOp::Mul, square, from, reg(from));
-        let addr = Addr {
-            base: Base::Reg { reg: place },
-            index: Index::None,
-            disp: 8 * k as i32,
-        };
-        let (w, dst) = (Width::W64, word);
-        build::push(f, Inst::Load { w, dst, addr });
-        let (test, yes, no) = (differs(word, reg(square)), next, stuck);
-        build::end(f, at, Term::Branch { test, yes, no });
-        at = next;
+    for _ in 0..3 {
+        let param = build::fresh(f, Class::Int);
+        build::push_result(f, param);
     }
-    let last = build::label(f);
-    build::start(f, at);
-    bin(f, BinOp::Xor, divisor, key, imm(5));
-    let (test, yes, no) = (differs(divisor, imm(0)), last, stuck);
-    build::end(f, at, Term::Branch { test, yes, no });
-    build::start(f, last);
-    let division = Inst::Div {
-        op: DivOp::Div,
-        s: Size::S64,
-        dst: quotient,
-        lhs: reg(key),
-        rhs: reg(divisor),
-    };
-    build::push(f, division);
-    bin(f, BinOp::Add, place, place, reg(quotient));
-    let (test, yes, no) = (differs(word, imm(0)), head, after);
-    build::end(f, last, Term::Branch { test, yes, no });
-    build::start(f, stuck);
-    build::end(f, stuck, Term::Stuck);
+    f.params = support::run::from(0, 3);
+    let (entry, inside, fits) = (build::label(f), build::label(f), build::label(f));
+    let (other, join) = (build::label(f), build::label(f));
+    let (trap, after) = (build::label(f), build::label(f));
+    let (rest, next) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
 
+    build::start(f, entry);
+    below(f, entry, low, END, inside, other);
+    build::start(f, inside);
+    bin(f, BinOp::Sub, rest, END, PLACE);
+    below(f, inside, STEP, rest, fits, other);
+    build::start(f, fits);
+    bin(f, BinOp::Add, next, PLACE, STEP);
+    build::end(f, fits, Term::Jump { to: join });
+    build::start(f, other);
+    let (base, index, disp) = (Base::Reg { reg: PLACE }, Index::None, 0);
+    let (w, dst, addr) = (Width::W64, next, Addr { base, index, disp });
+    build::push(f, Inst::Load { w, dst, addr });
+    build::end(f, other, Term::Jump { to: join });
+    build::start(f, join);
+    below(f, join, END, next, trap, after);
+    build::start(f, trap);
+    build::end(f, trap, Term::Stuck);
     build::start(f, after);
-    let start = f.noperands;
-    build::push_operand(f, reg(place));
-    let values = support::run::from(start, start + 1);
+    let first = f.noperands;
+    build::push_operand(f, reg(next));
+    let values = support::run::from(first, first + 1);
     build::end(f, after, Term::Return { values });
 }
 
+/// Whether a test follows the sum.
+fn tests_sum(f: &Func) -> bool {
+    for b in 0..f.nblocks {
+        let insts = f.blocks[b].insts;
+        for row in insts.first..insts.first + insts.len {
+            if let Inst::Bin { op: BinOp::Add, .. } = f.insts[row as usize] {
+                let last = match f.blocks[b].term {
+                    Term::Jump { to } => to.id as usize,
+                    _ => b,
+                };
+                return matches!(f.blocks[last].term, Term::Branch { .. });
+            }
+        }
+    }
+    true
+}
+
 pub fn run(t: &mut Tables) {
-    divides(t.function);
-    let is_done = simplified(t, true);
-    let lines = &t.function.insts[..t.function.ninsts];
-    let stays = lines.iter().any(|line| matches!(line, Inst::Div { .. }));
-    report("a steady division leaves a long loop", is_done && !stays);
+    let cases = [
+        ("a step short of the end loses its test", PLACE, false),
+        ("it keeps it where the rest may wrap", STEP, true),
+    ];
+    for (name, low, stays) in cases {
+        steps(t.function, low);
+        let is_done = simplified(t, false);
+        report(name, is_done && tests_sum(t.function) == stays);
+    }
 }

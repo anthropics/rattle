@@ -1,102 +1,48 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2023 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Tautological action by relation automorphisms
+-- # Action on flags
+--
+-- Order isomorphisms act on flags.
 
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
-use mathlib.Algebra.Group.Action.Faithful.FaithfulSMul
-from mathlib.Algebra.Order.Group.End use RelEmbedding-monoid, RelHom-monoid, RelIso-group
+use mathlib.Algebra.Group.Action.Defs.Injective
+from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-mul_action_set
+from mathlib.Algebra.Order.Group.Action.End use RelIso-apply_mul_action
+from mathlib.Algebra.Order.Group.End use RelIso-group
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.RelIso.Basic use
-    RelEmbedding-coded, RelEmbedding-fun_like-coe, RelHom-coded, RelHom-fun_like-coe, RelIso-coded,
-    RelIso-fun_like-coe, ◌→r◌, ◌↪r◌, ◌≃r◌
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Algebra use actions, encodings
+from mathlib.Order.Preorder.Chain use Flag, Flag-coded, Flag-set_like, Flag-set_like-coe
 from mathlib.Prelude.Algebra use
-    DivInvMonoid-to_monoid, Group-to_div_inv_monoid, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulAction, MulAction-to_semigroup_action, MulOne-to_one, MulOneClass-to_mul_one,
-    Semigroup-to_mul, SemigroupAction-to_smul
-from mathlib.Prelude.Base use Coded, in_refl, refl, Ω, ◌•◌, ◌≡◌, ⟦◌⟧
-pub mod RelEmbedding where
-  pub from mathlib.Order.RelIso.Basic.RelEmbedding use ext
-  unfoldable pub from mathlib.Order.RelIso.Basic.RelEmbedding use trans
-pub mod RelHom where
-  pub from mathlib.Order.RelIso.Basic.RelHom use ext
-  unfoldable pub from mathlib.Order.RelIso.Basic.RelHom use comp, id
-pub mod RelIso where
-  pub from mathlib.Order.RelIso.Basic.RelIso use ext
-  unfoldable pub from mathlib.Order.RelIso.Basic.RelIso use trans
+    DivInvMonoid-to_monoid, Group-to_div_inv_monoid, Monoid-to_semigroup, MulAction,
+    SemigroupAction-to_smul
+from mathlib.Prelude.Base use Coded, SMul, recode, refl, ◌•◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Equiv-equiv_like-coe, Injective, Preorder, Preorder-to_le, RelIso-coded, Set-coded, ◌≃o◌
+pub mod Flag where
+  pub from mathlib.Order.Preorder.Chain.Flag use set_like
+  unfoldable pub from mathlib.Order.Preorder.Chain.Flag use map, of_is_max_chain
 
-pub mod RelHom where
-  -- The tautological action by `r →r r` on `α`.
-  instance abbrev pub apply_mul_action {ℓ} : {α : Type ℓ} {r : α → α → Ω} → MulAction (r →r r) α
-  apply_mul_action = record {
-    to_semigroup_action = record {
-      to_smul = record { smul = ⟦◌⟧ };
-      mul_smul' = unfold DFunLike.coe comp in λ _ _ _. in_refl;
-    };
-    one_smul' = unfold DFunLike.coe id in λ _. in_refl;
-  }
+pub mod Flag where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    instance abbrev pub has_smul : SMul (α ≃o α) (Flag α)
+    has_smul = record { smul = λ e. ⟦ map e ⟧ }
 
-  pub smul_def {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} (f : r →r r) (a : α) → f • a ≡ ⟦ f ⟧ a
-  smul_def f a = refl
+    pub coe-smul : (e : α ≃o α) (s : Flag α) → ⟦ e • s ⟧ ≡ e • ⟦ s ⟧
+    unfolding DFunLike.coe map of_is_max_chain Set.image SetLike.coe
+    coe-smul e s = refl
 
-  instance pub apply_faithful_smul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} → FaithfulSMul (r →r r) α
-  apply_faithful_smul = FaithfulSMul.intro λ m₁ m₂. ext
+    pub mul_action-coe-Injective : Injective (⟦◌⟧ {F = Flag α})
+    unfolding SetLike.coe
+    mul_action-coe-Injective = set_like.coe_injective'
 
-pub from RelHom use
-    apply_mul_action as RelHom-apply_mul_action, apply_faithful_smul as RelHom-apply_faithful_smul
+    instance abbrev pub mul_action : MulAction (α ≃o α) (Flag α)
+    mul_action = Injective.mul_action ⟦◌⟧ mul_action-coe-Injective (recode coe-smul)
 
-pub mod RelEmbedding where
-  -- The tautological action by `r ↪r r` on `α`.
-  instance abbrev pub apply_mul_action {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} → MulAction (r ↪r r) α
-  apply_mul_action = record {
-    to_semigroup_action = record {
-      to_smul = record { smul = ⟦◌⟧ };
-      mul_smul' = unfold DFunLike.coe Embedding.trans trans in λ _ _ _. in_refl;
-    };
-    one_smul' =
-        unfold mathlib.Order.RelIso.Basic.RelEmbedding.refl DFunLike.coe Embedding.refl in
-        λ _. in_refl;
-  }
+pub from Flag use has_smul as Flag-has_smul, mul_action as Flag-mul_action
 
-  pub smul_def {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} (f : r ↪r r) (a : α) → f • a ≡ ⟦ f ⟧ a
-  smul_def f a = refl
-
-  instance pub apply_faithful_smul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} → FaithfulSMul (r ↪r r) α
-  apply_faithful_smul = FaithfulSMul.intro λ m₁ m₂. ext
-
-pub from RelEmbedding use
-    apply_mul_action as RelEmbedding-apply_mul_action,
-    apply_faithful_smul as RelEmbedding-apply_faithful_smul
-
-pub mod RelIso where
-  -- The tautological action by `r ≃r r` on `α`.
-  instance abbrev pub apply_mul_action {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} → MulAction (r ≃r r) α
-  apply_mul_action = record {
-    to_semigroup_action = record {
-      to_smul = record { smul = ⟦◌⟧ };
-      mul_smul' = unfold DFunLike.coe Equiv.trans trans in λ _ _ _. in_refl;
-    };
-    one_smul' =
-        unfold mathlib.Order.RelIso.Basic.RelIso.refl DFunLike.coe Equiv.refl in λ _. in_refl;
-  }
-
-  pub smul_def {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} (f : r ≃r r) (a : α) → f • a ≡ ⟦ f ⟧ a
-  smul_def f a = refl
-
-  instance pub apply_faithful_smul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} → FaithfulSMul (r ≃r r) α
-  apply_faithful_smul = FaithfulSMul.intro λ m₁ m₂. ext
-
-pub from RelIso use
-    apply_mul_action as RelIso-apply_mul_action, apply_faithful_smul as RelIso-apply_faithful_smul
+-- ── rulesets
+pub ruleset simps = (Flag.coe-smul)

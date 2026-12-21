@@ -1,11 +1,15 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! A thread local whose type has parts that other crates hide.
 
-program_test(
-    name = "local_cell",
-    const_eval = True,
-    status = 42,
-    deps = ["//library/std"],
-)
+#![dialect(Rust)]
+
+use std::cell::Cell;
+
+thread_local!(static COUNT: Cell<u8> = Cell::new(41));
+
+fn main() -> u8 {
+    COUNT.set(COUNT.get() + 1);
+    COUNT.get()
+}

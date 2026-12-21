@@ -1,765 +1,477 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Rvalues that have rows of their own.
+-- The rows that were read spell a version of the function.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌^◌, ◌≤◌
-from Rattle.mir.specs.Meaning use binary_op_of
-from Rattle.mir.types use operator-BinaryOp as BinaryOp, ty-Ty as Ty
-from Rattle.specializer.specs.Internal.Building use
-    AddsNoLeaf, AddsRow, DoesIf, IsAccess, IsPlainRow, KeepsKnowledge, row_of, state_of
-from Rattle.specializer.specs.Internal.Decoding use
-    Advanced, AreFair, Claim, FindsRow, GivesIfAny, HasTypeAt, IsFairValue, IsFit, IsKnownRow,
-    IsListRead, IsOrderly, IsPointed, IsRead, IsThere, IsVariableType, NamesOwn, ReadsWholePlace,
-    Step
-from Rattle.specializer.specs.Internal.Scoping use AppendsRow
-from Rattle.specializer.specs.Internal.Tables use
-    HasFlags, flags_of, has_folds, instruction_of, op_of, tables_of
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Items use written_function_of
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.mir.types use ty-Ty as Ty
+from Rattle.specializer.specs.Internal.Beginning use Begun, CanKeep, HasOwn, ReadsAll
+from Rattle.specializer.specs.Internal.Building use Sees, state_of, variable_of
+from Rattle.specializer.specs.Internal.Codes use scope_for
+from Rattle.specializer.specs.Internal.Compacting use written_by
+from Rattle.specializer.specs.Internal.Decoding use Advanced, Serves, marked
+from Rattle.specializer.specs.Internal.Tables use instruction_of, tables_of
+from Rattle.specializer.specs.Internal.Terms.Meaning use Scope, meant
+from Rattle.specializer.specs.Internal.Terms.Steps use IsOwnType
 from Rattle.specializer.specs.Internal.Terms.Table use graph_of
-from Rattle.specializer.specs.Lemmas.Decoding.Operands use
-    first_is_read, may_read, plain_row, rest_is_read
-from Rattle.specializer.specs.Lemmas.Decoding.Places use gives_up
-from Rattle.specializer.specs.Lemmas.Decoding.Pushing use lists_last, own_type_fits
-from Rattle.specializer.specs.Lemmas.Decoding.Steps use
-    IsPassed, Setup, all_fair, did, knowing, noted, step_then, step_to, still_fair, still_fit
+from Rattle.specializer.specs.Internal.Walking use HasAlike
+from Rattle.specializer.specs.Lemmas.Builder.Storing use same_types, unit_is_first
+from Rattle.specializer.specs.Lemmas.Decoding.Owning use IsLaidIn, is_meant, own_value, type_value
+from Rattle.specializer.specs.Lemmas.Decoding.Readings use
+    Writes, is_finite, reading_at, reduced_writes
+from Rattle.specializer.specs.Lemmas.Decoding.Resuming use improves_alike
+from Rattle.specializer.specs.Lemmas.Terms.Recipes use same_lists
 from Rattle.specializer.specs.Types.Builder use Builder
 from Rattle.specializer.specs.Types.DecodeDecoder use Decoder
-from Rattle.specializer.types use code-Instruction as Instruction, code-Op as Op
-from Rattle.specializer_rules.specs.Alike use has_place, reads_term
-from Rattle.specializer_rules.specs.Building use
-    Expects, IsWorld, Lasts, Scene, State, World, has_list, is_lasting, is_target
-from Rattle.specializer_rules.specs.Decoded use
-    AreFor, AreRead, Finds, Given, IsAt, IsFound, IsRowFor, Point, ReadsList, ReadsOperand, Runs
-from Rattle.specializer_rules.specs.Decoding use
-    Assigned, Fact, IsSource, IsTypeTerm, place_reads as reads_of_place, rvalue_reads
-from Rattle.specializer_rules.specs.Finished use operands_in
+from Rattle.specializer_rules.specs.Building use IsUnderWay, ReadsEarlier, Scene, Variable, World
+use Rattle.specializer_rules.specs.Decoding
+from Rattle.specializer_rules.specs.Decoding use Ahead, Assigned, IsSource
 from Rattle.specializer_rules.specs.Following use Side
+from Rattle.specializer_rules.specs.Lemmas.Alike.Worlds use CanEnd, WorldFor, world_for
 from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use expected
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Giving use forwarded
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use
-    at_next, finds_as, finds_here, finds_then, moved, names_then
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Rvalues use emitted, in_step
-from Rattle.specializer_rules.specs.Lemmas.Scoping use CanPass, place_reads, reads_values
-from Rattle.specializer_rules.specs.Moves use Assigned as IsAssigned, Computed, Names
-from Rattle.specializer_rules.specs.Remembering use spares_store
-from Rattle.specializer_rules.specs.Scoping use
-    IfRow, IsBase, IsFree, IsStraight, ReadsValues, is_control
-from Rattle.specializer_rules.specs.Using use IsFairRow, IsOver
-from RattleDenotation.Denotation use Flow
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Whole use
+    HasParameters, Passed, accepts, all_passed, falls_anyway, falls_off, passes_next, source, whole,
+    whole_ends, whole_scene, whole_starts, whole_visit
+from Rattle.specializer_rules.specs.Lemmas.Functions use code_replaces
+from Rattle.specializer_rules.specs.Lemmas.Writable use AreWritable
+from RattleDenotation.Context use Context, concrete
+from RattleDenotation.Denotation use run_body
+from RattleDenotation.Program use Program
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use bind, is_some
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Types use Declarations
-from RattleLists.Cases use same_some
-from RattleLists.Elements use is_below, or_is
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code
+from RattleLanguage.Types use Concrete, Declarations, Environment
+from RattleLists.Cases use by_test, same_found
+from RattleLists.Elements use at_below, is_below, mapped_at, mapped_from, or_is, still_at
+from RattleLists.Members use at_in, in_at
+from RattleLists.Naming use with_value
+from RattleMirOptimizer.Copying use Instances, Starts
+from RattleMirOptimizer.Proofs.Copying use setting_of
+from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at
 use RattleSpecializer.Code as Theory
-from RattleSpecializer.Code use slice
-from RattleSpecializer.Meaning use Ready
-from RattleSpecializer.Proofs.Pairs use partner_at
-from RattleSpecializer.Proofs.Spans use in_slice, slice_at
+from RattleSpecializer.Code use Reading, blank
+from RattleSpecializer.Meaning use Frame, IsListingOf
+from RattleSpecializer.Proofs.Pairs use each_long, partner_at
+from RattleSpecializer.Specialized use IsVersion, calling
 from RattleTables.Table use IsIn
-from native.List use get_elem?, length
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none-ne-some, some, some as Some
+from native.Bool use eqb, eqb-eq-true_iff, ltb
+from native.List use get_elem?, length, length-map
+from std.Bool use false, false≢true, not, true
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, none-ne-some, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub CanEmit : Builder → Decoder → Instruction → Type 0
-CanEmit b d row = IsPlainRow b row × IsPassed b d (some (instruction_of row))
+scope_writes : (declarations : Declarations) (count : ℕ) (arguments : List Concrete)
+    → AreWritable declarations.target arguments
+    → Writes declarations (scope_for declarations count arguments)
+scope_writes declarations count arguments each =
+    by_test (eqb count 0)
+      (λ p. rw p (λ _ it never. absurd (none-ne-some it never),
+        λ _ _ it _ never. absurd (none-ne-some it never)))
+      λ p. rw p (λ index it found. each it (in_at arguments index found),
+        reduced_writes declarations declarations.limits.max_type_depth)
 
-abbrev pub FindsRowFor : Mir.Rvalue → (ty : ℕ) → Instruction → Claim
-FindsRowFor own ty row scene source _ old new =
-    (point : Point scene.Index)
-    → IsAt scene source old point
-    → AreRead scene source point (rvalue_reads own)
-    → Finds scene source old new point
-        λ ready facts. IsRowFor scene source ready facts (instruction_of row) ty own
+is_laid : (declarations : Declarations) (found : Option Concrete)
+    → is_some (bind found (layout_of declarations)) ≡ true
+    → (own : Concrete) × (found ≡ some own) × (is_some (layout_of declarations own) ≡ true)
+is_laid _ (some own) p = (own, refl, p)
+is_laid _ none never = absurd (false≢true never)
 
--- All that the row reads has been read.
-abbrev pub Prepared :
-    (old new : Builder) (earlier later : Decoder) → Mir.Rvalue → (ty : ℕ) → Instruction → Type 1
-Prepared old new earlier later own ty row =
-    Step (IsVariableType old ty) (CanEmit new later row) old new earlier later
-      (FindsRowFor own ty row)
-    × (new.is_reachable ≡ old.is_reachable)
+mod _ {old start last : Builder} {earlier ready later : Decoder} (f : Function) (count : ℕ)
+    {declarations : Declarations} {site : ℕ} (begun : Begun old start earlier ready f count)
+    (moved : Advanced declarations site start last ready later) where
+  abbrev types : List Ty
+  types = f.parameters ++ f.variables
 
-pub variable_in_world : {world : World} {state : State} (target ty : ℕ)
-    → Expects world state
-    → HasTypeAt state target ty
-    → get_elem? world.variables target ≡ some ty
-variable_in_world target _ expects (entry, found, is) =
-    expects.variables target entry found ∙ ap some is
+  pub same_own : last.terms.own ≡ old.terms.own
+  same_own = moved.advances.own ∙ begun.own
 
-pub variable_fits :
-    {declarations : Declarations} {site : ℕ} {old new : Builder} {earlier later : Decoder} (ty : ℕ)
-    → Advanced declarations site old new earlier later
-    → IsVariableType old ty
-    → IsOver (state_of new) ⊎ IsFit new later ty
-variable_fits {new = new} {later = later} _ moved (target, (entry, found, is)) =
-    elim moved.orderly.uses [
-      | inl over ↦ inl over
-      | inr uses ↦
-          let (now, there, same) = moved.advances.lasts.variables target entry found in
-          inr (subst (IsFit new later) (same ∙ is) (uses.variables target now there).0)
-    ]
+  pub variable_type : (number : ℕ) (entry : Variable)
+      → later.is_supported ≡ true
+      → get_elem? (state_of last).variables number ≡ some entry
+      → (ty : Ty) × (get_elem? types number ≡ some ty)
+        × IsOwnType last.terms.own ty entry.ty
+        × ((index : ℕ) → ty ≡ Ty.Term index → marked later.is_type index ≡ true)
+  variable_type number entry supported found =
+      let (first, there) = at_below start.variables number (
+        omega only (is_below (state_of last).variables number found, moved.count,
+          length-map last.variables variable_of)) in
+      let (ty, listed, (_, typed)) =
+        partner_at _ start.variables types number begun.variables there in
+      let (own, is_marked) = typed (moved.notes.is_supported supported) in
+      let (now, still, same) =
+        moved.advances.lasts.variables number _
+          (mapped_at variable_of start.variables number there) in
+      (ty, listed, rw (same_own, same_found found still, same) own,
+        λ index p. moved.notes.types index (is_marked index p))
 
-pub prepared :
-    {old new : Builder} {earlier later : Decoder} {R : Type 0} {P : Claim} (own : Mir.Rvalue)
-    (ty : ℕ) (row : Instruction)
-    → Step Unit R old new earlier later P × (new.is_reachable ≡ old.is_reachable)
-    → ((declarations : Declarations) (site : ℕ)
-        → IsOrderly old earlier declarations site × Advanced declarations site old new earlier later
-        → IsOver (state_of new) ⊎ IsFit new later ty
-        → R
-        → CanEmit new later row)
-    → ((scene : Scene) (source : Side) (watched : Assigned)
-        → Setup new later scene source watched
-        → P scene source watched (state_of old) (state_of new)
-        → FindsRowFor own ty row scene source watched (state_of old) (state_of new))
-    → Prepared old new earlier later own ty row
-prepared _ ty _ (step, alive) can finds =
-    (step_to step (λ _ _ _ _. tt)
-        (λ declarations site facts typed.
-          can declarations site facts (variable_fits ty facts.1 typed))
-        λ scene source watched setup _. finds scene source watched setup,
-      alive)
-
--- ## Writing the row
-
-mod _ {old middle new : Builder} {earlier later : Decoder} (own : Mir.Rvalue) (ty : ℕ)
-    (row : Instruction) (result : ℕ) (first : Prepared old middle earlier later own ty row) where
-  written : {Q : Type 0} {P : Scene → State → State → Type 1}
-      → DoesIf Q middle new (2 ^ 32) P
-      → AddsRow middle new row result × AddsNoLeaf middle new × AppendsRow middle new row result
-      → KeepsKnowledge middle new
-      → (IsPlainRow middle row → Q)
-      → ((scene : Scene) (is_world : IsWorld scene.world) (source : Side)
-            (is_source : IsSource scene.world source) (point : Point scene.Index)
-            (rest : scene.Index → Flow → Code Flow) (target : ℕ)
-          → get_elem? scene.world.variables target ≡ some ty
-          → IsAt scene source (state_of middle) point
-          → P scene (state_of middle) (state_of new)
-          → Runs scene source rest (Mir.assign target own) point
-            × AreRead scene source point (rvalue_reads own)
-          → IsRowFor scene source point.ready point.facts (instruction_of row) ty own
-          → Names scene
-              (state_of middle)
-              (state_of new)
-              point.ready
-              (Given scene source rest point.P target result)
-              result)
-      → Step
-          (IsVariableType old ty)
-          (IsFairValue new later result)
-          old new earlier later
-          (GivesIfAny own ty (Some result))
-  written does adds keeps needs gives =
-      step_then _
-        (knowing (Lasts (state_of old) (state_of middle)) first.0
-          λ _ _ (_, moved) _ _. moved.advances.lasts)
-        (knowing (Lasts (state_of middle) (state_of new))
-          (did later _ [] [ result ] does adds (inr keeps.variables)
-            (omega only (ap length keeps.trail), ap length keeps.variables))
-          λ _ _ (_, moved) _ _. moved.advances.lasts)
-        (λ _ _ _ _ (plain, passed).
-          ((needs plain, passed, λ _ never. absurd never), λ _ (fair, _). fair result (inl refl)))
-        λ scene source _ setup finds (does_it, lasts) value target is typed point rest here runs
-            are_read.
-          let world = setup.sees.is_world in
-          let serves = setup.serves.is_source in
-          let (reads, earlier_lasts) = finds here.under_way.marked in
-          let one = reads point here are_read in
-          let same : value ≡ result = cc only is in
-          rw same (
-            names_then scene world source serves one (
-              gives scene world source serves _ rest target
-                (variable_in_world target ty
-                  (expected earlier_lasts (expected lasts setup.sees.foresees.expects)) typed)
-                (at_next scene world source serves one (first.1 ∙ here.is_reachable)) does_it
-                (runs, are_read) one.found))
-
-  pub row_emitted :
-      DoesIf (IsPlainRow middle row) middle new (2 ^ 32) (λ scene before now.
-        Computed scene before now (instruction_of row) result
-        × IsAssigned scene before now (instruction_of row) result)
-      → AddsRow middle new row result × AddsNoLeaf middle new × AppendsRow middle new row result
-      → KeepsKnowledge middle new
-      → Step
-          (IsVariableType old ty)
-          (IsFairValue new later result)
-          old new earlier later
-          (GivesIfAny own ty (Some result))
-  row_emitted does adds keeps =
-      written does adds keeps (λ p. p)
-        λ scene world source serves point rest target found here.
-          emitted scene world source serves point rest target ty found _ _ here (instruction_of row)
-            result own
-
-  pub row_loaded : {S : Scene → State → State → Type 1}
-      → DoesIf (HasFlags row × IsAccess row) middle new (2 ^ 32) (λ scene before now.
-        S scene before now
-        × (¬ (row.op ≡ Op.Store) → IsAssigned scene before now (instruction_of row) result))
-      → AddsRow middle new row result × AddsNoLeaf middle new × AppendsRow middle new row result
-      → KeepsKnowledge middle new
-      → IsAccess row
-        × ¬ (row.op ≡ Op.Store)
-        × ¬ (op_of row.op ≡ Theory.construct)
-        × (row.ty ≡ ty)
-        × ((source : Side) → spares_store source.context own ≡ true)
-      → Step
-          (IsVariableType old ty)
-          (IsFairValue new later result)
-          old new earlier later
-          (GivesIfAny own ty (Some result))
-  row_loaded does adds keeps (access, loads, plain, typed, spares) =
-      written does adds keeps (λ p. (p.has_flags, access))
-        λ scene world source serves point rest target found here (_, step) facts is_for.
-          in_step scene world source serves point rest target ty found _ _ here (instruction_of row)
-            result own (step loads) facts (is_for, plain) (typed, spares source)
-
--- ## What may be written
-
-abbrev pub IsSimple : Theory.Op → Type 0
-IsSimple op =
-    (has_list op ≡ false)
-    × IsStraight op
-    × (is_lasting op ≡ true)
-    × (is_target op ≡ false)
-    × (has_folds (flags_of op) ≡ false)
-
-mod _ (b : Builder) (d : Decoder) (op : Op) (ty first second term : ℕ) where
-  abbrev row : Instruction
-  row = row_of op (flags_of (op_of op)) ty first second term
-
-  simple_row :
-      IsSimple (op_of op)
-      → IsOver (state_of b) ⊎ IsFit b d ty
-      → ((reads_term (op_of op) ≡ true) ⊎ (has_place (op_of op) ≡ true) → IsFit b d term)
-      → ((value : ℕ)
-          → IsIn value (operands_in (tables_of b.store) (instruction_of row))
-          → IsThere b d value)
-      → ReadsValues (IsFree (state_of b).out) (tables_of b.store) (instruction_of row)
-        × (has_place (op_of op) ≡ true → IfRow (IsBase (state_of b).out) first)
-      → CanEmit b d row
-  simple_row (no_list, straight, lasts, no_target, kept) typed fits there (values, base) =
-      (record {
-        has_flags = inl refl;
-        is_lasting = lasts;
-        is_no_target = no_target;
-        lists_last = λ never. absurd (false≢true (sym no_list ∙ never));
-      },
-        λ it is.
-          subst
-            (λ own.
-              (IsOver (state_of b) ⊎ IsFairRow (IsFit b d) (tables_of b.store) own)
-              × IsKnownRow b d own
-              × CanPass (state_of b) own)
-            (same_some is)
-            (elim typed [
-              | inl over ↦ inl over
-              | inr fit ↦
-                  plain_row b d row _ (no_list, refl) (λ _. fit,
-                      elim [
-                        | inl p ↦ fits (inl p)
-                        | inr (inl p) ↦ fits (inr p)
-                        | inr (inr never) ↦
-                            absurd (false≢true (sym straight.0 ∙ ap is_control never))
-                      ])
-                    there
-            ],
-              record {
-                call = λ never. absurd (false≢true (sym no_list ∙ ap has_list never));
-                other = λ never. absurd (false≢true (sym no_list ∙ ap has_list never));
-                address = λ (_, folds) _. absurd (false≢true (sym kept ∙ folds));
-                valued = λ (_, folds). absurd (false≢true (sym kept ∙ folds));
-              },
-              (straight, kept, values, base)))
-
-  pub can_compute : (values : List ℕ)
-      → IsSimple (op_of op)
-        × (has_place (op_of op) ≡ false)
-        × (operands_in (tables_of b.store) (instruction_of row) ≡ values)
-      → IsOver (state_of b) ⊎ IsFit b d ty
-      → (reads_term (op_of op) ≡ true → IsFit b d term)
-      → AreFair b d values
-      → CanEmit b d row
-  can_compute _ (simple, no_place, operands) typed fits fair =
-      let each =
-        λ (value : ℕ) (p : IsIn value (operands_in (tables_of b.store) (instruction_of row))).
-          fair value (subst (IsIn value) operands p) in
-      simple_row simple typed
-        (elim [ inl p ↦ fits p | inr never ↦ absurd (false≢true (sym no_place ∙ never)) ])
-        (λ value p. (each value p).0)
-        (reads_values _ (tables_of b.store) (instruction_of row) λ value p. (each value p).1,
-          λ never. absurd (false≢true (sym no_place ∙ never)))
-
-  pub can_access :
-      IsSimple (op_of op) × (has_place (op_of op) ≡ true)
-      → IsOver (state_of b) ⊎ IsFit b d ty
-      → IsPointed b d true (first, term)
-      → (Theory.reads_b (op_of op) ≡ true → IsFairValue b d second)
-      → CanEmit b d row
-  can_access (simple, place) typed record { fair = base; fits = fits; .. } stored =
-      simple_row simple typed (λ _. fits)
-        (λ value p. elim (place_reads (tables_of b.store) (instruction_of row) value place p) [
-          | inl is ↦ rw is base.0
-          | inr (reads, is) ↦ rw is (stored reads).0
+  pub parameter_row : (index : ℕ)
+      → index < count
+      → (entry : Variable) × (get_elem? (state_of last).variables index ≡ some entry)
+        × (it : Theory.Instruction) × (get_elem? (state_of last).out index ≡ some it)
+        × ((it.op ≡ Theory.parameter) × (it.folds ≡ false) × (it.ty ≡ entry.ty))
+  parameter_row index inside =
+      let (first, there, found) = begun.rows.1 index inside in
+      let (now, still, same) =
+        moved.advances.lasts.variables index _
+          (mapped_at variable_of start.variables index there) in
+      let (it, is, stays) =
+        moved.advances.lasts.rows index _ (mapped_at instruction_of start.out index found) refl in
+      (now, still, it, is,
+        elim stays [
+          | inl kept ↦ rw kept (refl, refl, sym same)
+          | inr (never, _) ↦ absurd (cc only never)
         ])
-        ((λ never. absurd (false≢true (sym never ∙ place)), λ p. (stored p).1), λ _. base.1)
 
-pub one_fair :
-    (b : Builder) (d : Decoder) (value : ℕ) → IsFairValue b d value → AreFair b d [ value ]
-one_fair _ _ _ fair _ (inl is) = rw is fair
-one_fair _ _ _ _ _ (inr never) = absurd never
+mod _ (program : Program) (id : ℕ) (f : Function) (count returned : ℕ) (arguments : List Concrete)
+    (instances : Instances) (last : Builder) (reading : Reading) where
+  pub record IsSpelling : Type 1 where
+    pub g : Mir.Function
+    pub listing :
+        IsListingOf
+          (tables_of last.store)
+          reading
+          (written_by last count returned)
+          program.declarations g
+    pub is_version : IsVersion program instances (record { id = id; generic_args = arguments }) g
+    pub frame : Frame
+    pub is_at : (frame.store ≡ tables_of last.store) × (frame.listing ≡ (state_of last).out)
+    pub earlier : (position : ℕ) → ReadsEarlier frame position
+    pub own_values : (term : ℕ)
+        → IsIn term last.terms.own
+        → (value : Concrete) × (reading.value term ≡ some value)
 
-pub both_fair : (b : Builder) (d : Decoder) (first second : ℕ)
-    → IsFairValue b d first
-    → IsFairValue b d second
-    → AreFair b d [ first, second ]
-both_fair _ _ _ _ fair _ _ (inl is) = rw is fair
-both_fair b d _ second _ fair value (inr later) = one_fair b d second fair value later
+mod _ {old start last : Builder} {earlier ready later : Decoder} (program : Program) (id : ℕ)
+    (f : Function) (count returned : ℕ) {site : ℕ} (begun : Begun old start earlier ready f count)
+    (moved : Advanced program.declarations site start last ready later)
+    (can : CanKeep last later count (body_of f.body))
+    (has : HasOwn program.declarations last.terms (written_function_of f).generics)
+    (is_returned : IsOwnType last.terms.own f.result returned) (arguments : List Concrete)
+    (environment : Environment)
+    (starts : Starts program.declarations (written_function_of f) arguments environment) where
+  abbrev declarations : Declarations
+  declarations = program.declarations
 
--- ## Each form
+  abbrev function : Mir.Function
+  function = written_function_of f
 
-abbrev pub HasRead :
-    (old new : Builder) (earlier later : Decoder) → Mir.Operand → (value : ℕ) → Type 1
-HasRead old new earlier later a value =
-    Step Unit (IsRead old new later value) old new earlier later
-      (λ scene source _ before now. ReadsOperand scene source before now a value)
-    × (new.is_reachable ≡ old.is_reachable)
+  abbrev scope : Scope
+  scope = scope_for program.declarations f.generics.parameter_count arguments
 
-abbrev pub HasTyped : Builder → (earlier later : Decoder) → Mir.Ty → (term : ℕ) → Type 1
-HasTyped b earlier later own term =
-    Step Unit (IsFit b later term) b b earlier later
-      λ scene source _ _ _. IsTypeTerm scene.world source own term × Unit {1}
+  abbrev reading : Reading
+  reading = reading_at scope (graph_of last.terms) (not later.is_closed)
 
-mod _ {old new : Builder} {earlier later : Decoder} (ty : ℕ) where
-  pub from_operand : (a : Mir.Operand) (value : ℕ)
-      → HasRead old new earlier later a value
-      → Step
-          (IsVariableType old ty)
-          (IsFairValue new later value)
-          old new earlier later
-          (GivesIfAny (Mir.operand a) ty (Some value))
-  from_operand a value (read, alive) =
-      step_to
-        (knowing (Lasts (state_of old) (state_of new)) read
-          λ _ _ (_, moved) _ _. moved.advances.lasts)
-        (λ _ _ _ _. tt) (λ _ _ _ _ (_, fair). fair)
-        λ scene source _ setup _ (reads, lasts) other target is typed point rest here runs are_read.
-          let world = setup.sees.is_world in
-          let serves = setup.serves.is_source in
-          let one = reads point here (may_read scene source point a value are_read) in
-          let same : other ≡ value = cc only is in
-          rw same (
-            names_then scene world source serves one (
-              forwarded scene world source serves _ rest target ty value a
-                (at_next scene world source serves one (alive ∙ here.is_reachable), runs, tt)
-                (variable_in_world target ty (expected lasts setup.sees.foresees.expects) typed)
-                (one.found, are_read)))
+  abbrev there : Context
+  there = record { declarations = program.declarations; environment = environment }
 
-  pub from_address : (place : Mir.Place) (to : ℕ × ℕ)
-      → Step Unit
-          (IsPointed new later false to)
-          old new earlier later
-          (ReadsWholePlace place false to (graph_of new.terms))
-      → Step
-          (IsVariableType old ty)
-          (IsFairValue new later to.0)
-          old new earlier later
-          (GivesIfAny (Mir.address_of place) ty (Some to.0))
-  from_address _ to read =
-      step_to read (λ _ _ _ _. tt) (λ _ _ _ _ pointed. pointed.value refl)
-        λ _ _ _ _ _ reads other target is (entry, found, _).
-          let same : other ≡ to.0 = cc only is in
-          rw same (reads.2 refl target (is_below (state_of old).variables target found))
+  locals : Mir.local_types function ≡ map ty_of (f.parameters ++ f.variables)
+  locals = sym (map-append ty_of f.parameters f.variables)
 
-  pub place_prepared : (op : Op) (own : Mir.Rvalue) (place : Mir.Place) (to : ℕ × ℕ)
-      → let row = row_of op (flags_of (op_of op)) ty to.0 0 to.1 in
-        IsSimple (op_of op) × (has_place (op_of op) ≡ true) × (Theory.reads_b (op_of op) ≡ false)
-        → (rvalue_reads own ≡ reads_of_place place)
-          × ((scene : Scene) (source : Side) (ready : Ready) (facts : List Fact)
-              → IsFound scene source place to.0 to.1 ready facts
-              → IsRowFor scene source ready facts (instruction_of row) ty own)
-        → Step Unit
-            (IsPointed new later true to)
-            old new earlier later
-            (ReadsWholePlace place true to (graph_of new.terms))
-          × (new.is_reachable ≡ old.is_reachable)
-        → Prepared old new earlier later own ty row
-  place_prepared op own _ to (simple, place, single) (operands, is_for) read =
-      prepared own ty _ read
-        (λ _ _ _ typed pointed.
-          can_access new later op ty to.0 0 to.1 (simple, place) typed pointed
-            λ never. absurd (false≢true (sym single ∙ never)))
-        λ scene source _ setup reads point here are_read.
-          let one = reads.1 refl point here (rw operands at are_read) in
-          finds_as scene setup.sees.is_world source setup.serves.is_source one
-            (is_for scene source _ _ one.found.0)
+  value_is : (ty : Ty) (term : ℕ)
+      → IsOwnType last.terms.own ty term
+      → reading.value term ≡ concrete there (ty_of ty)
+  value_is =
+      let table = moved.orderly.sound.table in
+      type_value last.terms table environment
+        (is_meant last.terms table function has arguments environment starts).in_scope
 
-  pub unary_prepared :
-      (op : Mir.UnaryOp) (kind : Op) (own : Mir.Ty) (a : Mir.Operand) (row : Instruction)
-      → (op_of kind ≡ Theory.unary op)
-        × (row ≡ row_of kind (flags_of (op_of kind)) ty row.a 0 row.c)
-      → Step Unit
-          (IsRead old new later row.a × IsFit new later row.c)
-          old new earlier later
-          (FindsRow a own row)
-        × (new.is_reachable ≡ old.is_reachable)
-      → Prepared old new earlier later (Mir.unary op own a) ty row
-  unary_prepared op kind own a row (is_unary, is) read =
-      prepared (Mir.unary op own a) ty row read
-        (λ _ _ _ typed ((_, fair), fits). rw is (
-          can_compute new later kind ty row.a 0 row.c [ row.a ]
-            (rw is_unary ((refl, (refl, refl), refl, refl, refl), refl, refl)) typed (λ _. fits)
-            (one_fair new later row.a fair)))
-        λ scene source _ setup reads point here are_read.
-          let one = reads point here are_read in
-          finds_as scene setup.sees.is_world source setup.serves.is_source one
-            (ap (λ (it : Instruction). op_of it.op) is ∙ is_unary,
-              ap (λ (it : Instruction). it.ty) is, one.found.1, one.found.0)
+  type_is_laid : (ty : Ty) (term : ℕ)
+      → IsOwnType last.terms.own ty term
+      → IsIn (ty_of ty) (function.result ∷ Mir.local_types function)
+      → IsLaidIn declarations scope (graph_of last.terms) term
+  type_is_laid ty term own listed =
+      let meant_so =
+        is_meant last.terms moved.orderly.sound.table function has arguments environment starts in
+      let (value, is, laid) = is_laid declarations _ (meant_so.have_layouts (ty_of ty) listed) in
+      (value, value_is ty term own ∙ is, laid)
 
-  pub cast_prepared :
-      {between : Decoder} (kind : Op) (own : Mir.Rvalue) (from to : Mir.Ty) (a : Mir.Operand)
-      (term : ℕ) (row : Instruction)
-      → let op = op_of kind in
-        let made = row_of kind (flags_of op) term row.a 0 row.c in
-        (IsSimple op
-            × (has_place op ≡ false)
-            × (operands_in (tables_of new.store) (instruction_of made) ≡ [ row.a ]))
-          × (row ≡ made)
-        → (rvalue_reads own ≡ [ a ])
-          × ((scene : Scene) (source : Side) (ready : Ready) (facts : List Fact)
-              → (op_of row.op ≡ op)
-                × IsTypeTerm scene.world source to row.ty
-                × IsTypeTerm scene.world source from row.c
-                × IsIn (row.a, a) facts
-              → IsRowFor scene source ready facts (instruction_of row) ty own)
-        → HasTyped old earlier between to term
-        → Step Unit
-            (IsRead old new later row.a × IsFit new later row.c)
-            old new between later
-            (FindsRow a from row)
-          × (new.is_reachable ≡ old.is_reachable)
-        → Prepared old new earlier later own ty row
-  cast_prepared kind own from to a term row (simple, is) (operands, is_for) typed (read, alive) =
-      prepared own ty row
-        (step_then
-            {Gives = IsFit new later term × IsFairValue new later row.a × IsFit new later row.c}
-            {S = λ scene source watched before now.
-              (scene.mark ≤ length before.trail → IsTypeTerm scene.world source to term)
-              × FindsRow a from row scene source watched before now}
-            Unit typed read
-            (λ _ _ _ _ fits. (tt,
-              λ moved ((_, fair), also_fits).
-                (still_fit old new moved.advances.own moved.notes term fits, fair, also_fits)))
-            λ _ _ _ _ is_term reads. (λ mark. (is_term mark).0, reads),
-          alive)
-        (λ _ _ _ _ (fits, fair, also_fits). rw is (
-          can_compute new later kind term row.a 0 row.c [ row.a ] simple (inr fits) (λ _. also_fits)
-            (one_fair new later row.a fair)))
-        λ scene source _ setup (is_term, reads) point here are_read.
-          let one = reads point here (rw operands at are_read) in
-          finds_as scene setup.sees.is_world source setup.serves.is_source one (
-            is_for scene source _ _ (ap (λ (it : Instruction). op_of it.op) is,
-              rw (ap (λ (it : Instruction). it.ty) is) (is_term here.under_way.marked), one.found.1,
-              one.found.0))
+  variable_is_laid : (number : ℕ) (entry : Variable)
+      → get_elem? (state_of last).variables number ≡ some entry
+      → IsLaidIn declarations scope (graph_of last.terms) entry.ty
+  variable_is_laid number entry found =
+      let (ty, listed, own, _) =
+        variable_type f count begun moved number entry can.is_supported found in
+      type_is_laid ty entry.ty own (
+        inr (
+          rw locals (in_at _ number (mapped_at ty_of (f.parameters ++ f.variables) number listed))))
 
-  pub binary_prepared :
-      {middle : Builder} {x y : Decoder} (op : BinaryOp) (own : Mir.Ty) (a b : Mir.Operand)
-      (left right term : ℕ)
-      → HasRead old middle earlier x a left
-      → HasRead middle new x y b right
-      → HasTyped new y later own term
-      → Prepared old new earlier later
-          (Mir.binary (binary_op_of op) own a b)
-          ty
-          (row_of (Op.Binary op) 11 ty left right term)
-  binary_prepared {middle} {y = y} op own a b left right term (first, alive) (second, still) typed =
-      let both =
-        step_then {Gives = AreFair new y [ left, right ]}
-          {S = λ scene source _ before now.
-            (point : Point scene.Index)
-            → IsAt scene source before point
-            → AreRead scene source point [ a, b ]
-            → Finds scene source before now point
-                λ _ facts. IsIn (left, a) facts × IsIn (right, b) facts}
-          Unit first second
-          (λ _ _ _ _ (_, fair). (tt,
-            λ moved (_, also_fair).
-              both_fair new y left right (still_fair moved left fair) also_fair))
-          λ scene source _ setup reads also_reads point here are_read.
-            let world = setup.sees.is_world in
-            let serves = setup.serves.is_source in
-            let one = reads here.under_way.marked point here (
-              may_read scene source point a left
-                λ m p. first_is_read source.context m a [ b ] (are_read m p)) in
-            let two =
-              also_reads _ (at_next scene world source serves one (alive ∙ here.is_reachable)) (
-                may_read scene source
-                  (moved scene world source serves point one.goes_on.more one.facts) b right
-                  λ m p. rest_is_read source.context m a [ b ] (are_read m p)) in
-            finds_then scene world source serves one two (two.keeps _ one.found, two.found) in
-      prepared (Mir.binary (binary_op_of op) own a b) ty _
-        (step_then {Gives = AreFair new later [ left, right ] × IsFit new later term}
-            {S = λ scene source _ before now.
-              (point : Point scene.Index)
-              → IsAt scene source before point
-              → AreRead scene source point [ a, b ]
-              → Finds scene source before now point λ _ facts.
-                (IsIn (left, a) facts × IsIn (right, b) facts)
-                × IsTypeTerm scene.world source own term}
-            Unit both typed
-            (λ _ _ _ _ fair.
-              (tt, λ now fits. (λ value p. still_fair now value (fair value p), fits)))
-            λ scene source _ setup reads (is_term, _) point here are_read.
-              let one = reads here.under_way.marked point here are_read in
-              finds_as scene setup.sees.is_world source setup.serves.is_source one
-                (one.found, is_term),
-          still ∙ alive)
-        (λ _ _ _ fit (fair, fits).
-          can_compute new later (Op.Binary op) ty left right term [ left, right ]
-            ((refl, (refl, refl), refl, refl, refl), refl, refl) fit (λ _. fits) fair)
-        λ scene source _ setup reads point here are_read.
-          let one = reads point here are_read in
-          finds_as scene setup.sees.is_world source setup.serves.is_source one
-            (refl, refl, one.found.1, one.found.0.0, one.found.0.1)
+  own_values :
+      (term : ℕ) → IsIn term last.terms.own → (value : Concrete) × (reading.value term ≡ some value)
+  own_values term listed =
+      let table = moved.orderly.sound.table in
+      let meant_so = is_meant last.terms table function has arguments environment starts in
+      let (index, found) = at_in last.terms.own listed in
+      let (value, is, _) =
+        own_value last.terms table environment meant_so.in_scope meant_so.have_values index term
+          found in
+      (value, is)
 
-  pub variant_prepared : (a : Mir.Operand) (value : ℕ)
-      → HasRead old new earlier later a value
-      → Prepared old new earlier later (Mir.variant_of a) ty (row_of Op.VariantOf 9 ty value 0 0)
-  variant_prepared a value read =
-      prepared (Mir.variant_of a) ty _ read
-        (λ _ _ _ fit (_, fair).
-          can_compute new later Op.VariantOf ty value 0 0 [ value ]
-            ((refl, (refl, refl), refl, refl, refl), refl, refl) fit
-            (λ never. absurd (false≢true never)) (one_fair new later value fair))
-        λ scene source _ setup reads point here are_read.
-          let one = reads point here (may_read scene source point a value are_read) in
-          finds_as scene setup.sees.is_world source setup.serves.is_source one
-            (refl, refl, one.found)
+  can_end : CanEnd (state_of last) reading declarations count returned
+  can_end =
+      let stocked = moved.orderly.sound.stocked in
+      record {
+        parameters = λ index inside.
+            let (entry, has_entry, it, is, (op, kept, typed)) =
+              parameter_row f count begun moved index inside in
+            rw (or_is (state_of last).out index blank is) (is_below (state_of last).out index is,
+              kept, op, rw typed (variable_is_laid index entry has_entry));
+        variables = variable_is_laid;
+        returns = type_is_laid f.result returned is_returned (inl refl);
+        unit_value = unit_is_first last.store stocked;
+        cond_keys = stocked.cond_keys;
+        cond_last = stocked.cond_last;
+        is_small = (omega only (can.is_small.0, length-map last.out instruction_of),
+            rw (length-map last.store.constants _) can.is_small.1);
+      }
 
-pub extract_prepared :
-    {old new : Builder} {earlier between : Decoder} (ty : ℕ) (a : Mir.Operand) (is_supported : Bool)
-    (value variant index key : ℕ)
-    → HasRead old new earlier between a value
-    → (is_supported ≡ true
-        → (between.is_supported ≡ true) × (key / 2 ^ 16 ≡ variant) × (key % 2 ^ 16 ≡ index))
-    → Prepared old new earlier
-        (record between { is_supported = is_supported })
-        (Mir.extract a variant index)
-        ty
-        (row_of Op.Extract 9 ty value key 0)
-extract_prepared {new = new} {between = between} ty a is_supported value variant index key
-      (read, alive) is_key =
-    let later = record between { is_supported = is_supported } in
-    prepared (Mir.extract a variant index) ty _
-      (step_then {Gives = IsFairValue new later value}
-          {S = λ scene source _ before now.
-            scene.mark ≤ length before.trail → ReadsOperand scene source before now a value}
-          Unit read
-          (noted new later (gives_up between is_supported λ p. (is_key p).0) (refl, refl) refl)
-          (λ _ _ _ _ (_, fair). (tt, λ now _. still_fair now value fair)) λ _ _ _ _ reads _. reads,
-        alive)
-      (λ _ _ _ fit fair.
-        can_compute new later Op.Extract ty value key 0 [ value ]
-          ((refl, (refl, refl), refl, refl, refl), refl, refl) fit
-          (λ never. absurd (false≢true never)) (one_fair new later value fair))
-      λ scene source _ setup reads point here are_read.
-        let one =
-          reads here.under_way.marked point here (may_read scene source point a value are_read) in
-        let (_, high, low) = is_key setup.serves.is_supported in
-        finds_as scene setup.sees.is_world source setup.serves.is_source one
-          (refl, refl, one.found, high, low)
+  mod _ (instances : Instances)
+      (it : WorldFor (state_of last) reading declarations count returned) where
+    abbrev world : World
+    world = it.world
 
-mod _ (b : Builder) (ty : ℕ) where
-  pub measure_prepared :
-      {earlier later : Decoder} (op : Op) (own : Mir.Rvalue) (measured : Mir.Ty) (term : ℕ)
-      → let row = row_of op (flags_of (op_of op)) ty 0 0 term in
-        (IsSimple (op_of op)
-          × (has_place (op_of op) ≡ false)
-          × (operands_in (tables_of b.store) (instruction_of row) ≡ []))
-        → ((scene : Scene) (source : Side) (ready : Ready) (facts : List Fact)
-            → IsTypeTerm scene.world source measured term
-            → IsRowFor scene source ready facts (instruction_of row) ty own)
-        → HasTyped b earlier later measured term
-        → Prepared b b earlier later own ty row
-  measure_prepared {later = later} op own _ term simple is_for typed =
-      prepared own ty _ (typed, refl)
-        (λ _ _ _ fit fits.
-          can_compute b later op ty 0 0 term [] simple fit (λ _. fits) λ _ never. absurd never)
-        λ scene source _ setup (is_term, _) point here _.
-          finds_here scene setup.sees.is_world source setup.serves.is_source here
-            (is_for scene source _ _ is_term)
+    abbrev scene : Scene
+    scene = whole_scene (setting_of program (calling instances)) it.world there function
 
-  pub number_prepared : (d : Decoder) (is_supported : Bool) (index term : ℕ)
-      → let later = record d { is_supported = is_supported } in
-        NamesOwn b.terms.own d later (Ty.Term index) term
-        → Prepared b b d later (Mir.const_value index) ty (row_of Op.ConstValue 8 ty 0 0 term)
-  number_prepared d is_supported index term found =
-      let later = record d { is_supported = is_supported } in
-      prepared (Mir.const_value index) ty _
-        (noted b later (gives_up d is_supported λ p. (found p).0) (refl, refl) refl, refl)
-        (λ _ _ _ fit _.
-          can_compute b later Op.ConstValue ty 0 0 term []
-            ((refl, (refl, refl), refl, refl, refl), refl, refl) fit
-            (λ _. own_type_fits b later (Ty.Term index) term λ p. (found p).1)
-            λ _ never. absurd never)
-        λ scene source _ setup _ point here _.
-          let (value, has, own) = setup.serves.own index term (found setup.serves.is_supported).1 in
-          finds_here scene setup.sees.is_world source setup.serves.is_source here
-            (refl, refl, value, has, own)
+    abbrev side : Side
+    side = source (setting_of program (calling instances)) it.world there function
 
-abbrev pub HasListed :
-    (old new : Builder) (earlier later : Decoder) → List Mir.Operand → (start count : ℕ) → Type 1
-HasListed old new earlier later operands start count =
-    Step Unit (IsListRead old new later start count) old new earlier later
-      (λ scene source _ before now. ReadsList scene source before now operands start count)
-    × (new.is_reachable ≡ old.is_reachable)
+    reads : world.frame.reading ≡ reading
+    reads = it.is_at.1
 
-mod _ (old new : Builder) (earlier later : Decoder) (ty start count : ℕ) where
-  pub construct_prepared : (own : Mir.Ty) (variant : ℕ) (fields : List Mir.Operand)
-      → HasListed old new earlier later fields start count
-      → (start ≡ length old.store.lists) × (start + count ≡ length new.store.lists)
-      → Prepared old new earlier later
-          (Mir.construct own variant fields)
-          ty
-          (row_of Op.Construct 12 ty start count variant)
-  construct_prepared own variant fields read (first, end) =
-      let row = instruction_of (row_of Op.Construct 12 ty start count variant) in
-      prepared (Mir.construct own variant fields) ty _ read
-        (λ _ _ facts fit (nothing, fair).
-          (record {
-            has_flags = inl refl;
-            is_lasting = refl;
-            is_no_target = refl;
-            lists_last =
-                lists_last row facts nothing
-                  (first, omega only end, λ never. absurd (cc only never));
-          },
-            λ it is.
+    same_program : world.frame.context.declarations ≡ declarations
+    same_program = let (_, _, _, _, is) = it.is_at in is
+
+    same_count : world.frame.parameter_count ≡ count
+    same_count = let (_, _, _, is, _) = it.is_at in is
+
+    is_source : IsSource world side
+    is_source = record {
+      same_program = same_program;
+      types = λ x term found.
+          let (entry, listed, is) =
+            mapped_from (λ (own : Variable). own.ty) (state_of last).variables x
+              (rw it.has_variables at found) in
+          let (ty, typed, own, _) =
+            variable_type f count begun moved x entry can.is_supported listed in
+          (ty_of ty, rw locals (mapped_at ty_of (f.parameters ++ f.variables) x typed),
+            rw (← is, reads, same_program)
+              (sym (value_is ty entry.ty own), variable_is_laid x entry listed));
+      counted = omega only (ap length it.has_variables, ap length locals, moved.count,
+          length-map (state_of last).variables λ (own : Variable). own.ty,
+          length-map last.variables variable_of, length-map (f.parameters ++ f.variables) ty_of,
+          each_long _ start.variables (f.parameters ++ f.variables) begun.variables);
+    }
+
+    sees : Sees declarations scope scene last
+    sees = record {
+      same_program = same_program;
+      is_world = it.is_world;
+      reads = record {
+        values = λ term _. ap (λ (own : Reading). own.value term) reads;
+        follows =
+            λ term head found. (moved.orderly.sound.table.is_graph.each term head found).follows;
+      };
+      foresees = record {
+        expects = it.expects;
+        untouched = λ _ entry never. absurd (none-ne-some entry never);
+      };
+    }
+
+    serves : (watched : Assigned)
+        → later.is_closed ≡ eqb f.generics.parameter_count 0
+        → ((index term : ℕ)
+            → get_elem? last.terms.own index ≡ some term
+            → marked later.is_type index ≡ true
+            → IsLaidIn declarations scope (graph_of last.terms) term)
+        → ((term : ℕ)
+            → IsIn term later.mentioned
+            → is_some (meant scope (graph_of last.terms) term) ≡ true)
+        → ((x : ℕ) → marked later.is_read_late x ≡ true → watched x ≡ true)
+        → Serves last later declarations scope world side watched
+    serves _ is_closed laid callees watches =
+        let table = moved.orderly.sound.table in
+        let meant_so = is_meant last.terms table function has arguments environment starts in
+        record {
+          is_source = is_source;
+          arguments = arguments;
+          means = meant_so.at_arguments;
+          in_scope = rw is_closed (
+              by_test (eqb f.generics.parameter_count 0)
+                (λ p. rw p (refl, meant_so.none_if_closed ((eqb-eq-true_iff _ _).0 p)))
+                λ p. rw p refl);
+          is_open = ap (λ (own : Reading). own.is_open) reads;
+          own = λ index term found. rw reads (
+              own_value last.terms table environment meant_so.in_scope meant_so.have_values index
+                term found);
+          types = λ index term found is. rw (reads, same_program) (laid index term found is);
+          callees = callees;
+          calls = λ term _ p. ap (λ (own : Reading). own.callee term) reads ∙ p;
+          watches = watches;
+          is_supported = can.is_supported;
+        }
+
+    spelling :
+        HasAlike program id function
+        → last.is_reachable ≡ false
+        → (watched : Assigned) × (after : Assigned) × Decoding.Assigns watched []
+            (λ x. ltb x count)
+            function.body after
+          × ReadsAll count function.body scene side watched (state_of start) (state_of last)
+        → IsSpelling program id f count returned arguments instances last reading
+    spelling is_function over (watched, after, assigns, claim) =
+        let setting = setting_of program (calling instances) in
+        let (same_store, _, same_rows, _, _) = it.is_at in
+        let counted : length function.parameters ≡ count =
+          length-map f.parameters ty_of ∙ sym begun.counted in
+        let has_parameters : HasParameters setting world there function = (counted ∙ sym same_count,
+          λ index p.
+            let (inside, kept, op, _) = can_end.parameters index (rw same_count at p) in
+            rw same_rows (op, kept, omega only (inside, can_end.is_small.0))) in
+        with_value
+          (claim (Passed setting world there function)
+            (λ _ _ now index term below.
+              passes_next setting world there function it.is_world is_source has_parameters now
+                index term (rw same_count below))
+            (whole_visit setting world there function watched) (λ x. ltb x count) after
+            ((refl, refl, accepts setting world there function watched is_source), assigns)
+            (λ state now.
               subst
-                (λ made.
-                  (IsOver (state_of new) ⊎ IsFairRow (IsFit new later) (tables_of new.store) made)
-                  × IsKnownRow new later made
-                  × CanPass (state_of new) made)
-                (same_some is)
-                (elim fit [
-                  | inl over ↦ inl over
-                  | inr fits ↦ elim (all_fair new later _ λ value p. (fair value p).0) [
-                    | inl over ↦ inl over
-                    | inr each ↦
-                        inr
-                          (record {
-                            ty = λ _. fits;
-                            term = λ never. absurd (grind_qf only never);
-                            leaf = λ _ _ never _ _. absurd (cc only never);
-                          },
-                            each)
-                  ]
-                ],
-                  record {
-                    call = λ never. absurd (cc only never);
-                    other = λ never. absurd (cc only never);
-                    address = λ (never, _) _. absurd (false≢true never);
-                    valued = λ (never, _). absurd (false≢true never);
-                  },
-                  ((refl, refl), refl,
-                  reads_values _ (tables_of new.store) row λ value p. (fair value p).1,
-                  λ never. absurd (false≢true never)))))
-        λ scene source _ setup reads point here are_read.
-          let one = reads point here are_read in
-          finds_as scene setup.sees.is_world source setup.serves.is_source one
-            (refl, refl, refl, one.found.0, one.found.1)
+                (λ n.
+                  IsUnderWay scene state now (Passed setting world there function n)
+                  → IsUnderWay scene state now (
+                      Ahead scene (whole_visit setting world there function watched) (λ x. ltb x n)
+                        function.body))
+                same_count
+                (all_passed setting world there function it.is_world is_source has_parameters
+                  watched))
+            (falls_off setting world there function watched after) _
+            (whole_starts setting world there function it.is_world is_source has_parameters
+                (state_of start) (expected moved.advances.lasts it.expects)
+                (length-map start.out instruction_of ∙ begun.rows.0 ∙ sym same_count,
+                  λ position p.
+                    let (_, _, found) = begun.rows.1 position (rw same_count at p) in
+                    rw
+                      (or_is (state_of start).out position blank
+                        (mapped_at instruction_of start.out position found))
+                      refl)
+                (λ number _ found.
+                  let (own, listed, is) = mapped_from variable_of start.variables number found in
+                  rw (← is) (partner_at _ start.variables _ number begun.variables listed).2.0)
+                (rw begun.fresh.0 refl, begun.fresh.1),
+              begun.fresh.1, tt))
+          λ (more, Here, way).
+            with_value
+              (whole_ends setting world there function (state_of last) more Here
+                (sym same_rows, over) way)
+              λ (body, spells, reads_earlier, hides).
+                with_value (it.function body spells)
+                  λ (g, listing, same_body, same_locals, same_terms).
+                    let here : Context = record {
+                      declarations = declarations;
+                      environment = listing.terms;
+                    } in
+                    let same_context : here ≡ world.frame.context = λ i. record {
+                      declarations = sym same_program i;
+                      environment = same_terms i;
+                    } in
+                    let (parameters, _, result, _) = listing.parts in
+                    record {
+                      g = g;
+                      listing =
+                          subst
+                            (λ those.
+                              IsListingOf (tables_of last.store) reading
+                                (record (written_by last count returned) { variables = those })
+                                declarations g)
+                            (same_types last.variables) listing;
+                      is_version =
+                          improves_alike (calling instances) is_function starts listing.starts
+                            λ values returns.
+                              code_replaces setting declarations g function arguments listing.terms
+                                environment listing.starts starts
+                                (same_lists _ _
+                                  (omega only (length-map g.parameters (concrete here),
+                                    listing.has_parameters,
+                                    length-map function.parameters (concrete there), counted))
+                                  λ index _ _ first second.
+                                    let (new, is_new, a) =
+                                      mapped_from (concrete here) g.parameters index first in
+                                    let (was, is_old, b) =
+                                      mapped_from (concrete there) function.parameters index
+                                        second in
+                                    let inside : index < count =
+                                      omega only
+                                        (is_below function.parameters index is_old, counted) in
+                                    let (written, found, (own, value, typed, _, _)) =
+                                      (parameters index inside).1 in
+                                    let (entry, has_entry, made, is, (_, _, same)) =
+                                      parameter_row f count begun moved index inside in
+                                    let (ty, listed, is_own, _) =
+                                      variable_type f count begun moved index entry can.is_supported
+                                        has_entry in
+                                    let declared : was ≡ ty_of ty =
+                                      same_found
+                                        (still_at function.parameters function.variables index
+                                          is_old)
+                                        (rw locals (
+                                          mapped_at ty_of (f.parameters ++ f.variables) index
+                                            listed)) in
+                                    sym a
+                                    ∙ ap (concrete here) (
+                                        same_found (still_at g.parameters g.variables index is_new)
+                                          found)
+                                    ∙ typed
+                                    ∙ sym value
+                                    ∙ ap reading.value (
+                                        ap (λ (own : Theory.Instruction). own.ty)
+                                          (or_is (state_of last).out index blank is)
+                                        ∙ same)
+                                    ∙ value_is ty entry.ty is_own
+                                    ∙ ap (concrete there) (sym declared)
+                                    ∙ b)
+                                (result.2 ∙ sym result.1 ∙ value_is f.result returned is_returned)
+                                values returns
+                                λ typed known knows.
+                                  (whole setting world there function (values, typed),
+                                    falls_anyway there function.result _,
+                                    hides_at
+                                      (λ i.
+                                        run_body (same_context i) (same_locals i) (same_body i)
+                                          (get_elem? values))
+                                      refl (hides (values, typed) known knows));
+                      frame = world.frame;
+                      is_at = (same_store, same_rows);
+                      earlier = reads_earlier;
+                      own_values = own_values;
+                    }
 
-  mod _ (end : start + count ≡ length new.store.lists) where
-    listed_fair : (index value : ℕ)
-        → get_elem? new.store.lists (start + index) ≡ some value
-        → AreFair new later (slice new.store.lists start count)
-        → IsFairValue new later value
-    listed_fair index value found fair = fair value (
-        rw (← or_is new.store.lists (start + index) 0 found) (
-          in_slice new.store.lists start count (start + index) (omega only)
-            (omega only (end, is_below new.store.lists (start + index) found))))
-
-    listed_fact :
-        {world : World} (facts : List Fact) (operands : List Mir.Operand) (index value : ℕ)
-        → Expects world (state_of new)
-        → get_elem? new.store.lists (start + index) ≡ some value
-        → AreFor facts (slice world.frame.store.lists start count) operands
-        → (a : Mir.Operand) × (get_elem? operands index ≡ some a) × IsIn (value, a) facts
-    listed_fact {world} _ operands index value expects found are_for =
-        let lists = world.frame.store.lists in
-        partner_at _ (slice lists start count) operands index are_for (
-          slice_at lists start count index
-            (omega only (end, is_below new.store.lists (start + index) found))
-          ∙ ap some (or_is lists (start + index) 0 (expects.store.lists _ value found)))
-
-    pub addr_prepared : (operands : List Mir.Operand) (value : ℕ)
-        → HasListed old new earlier later operands start count
-        → get_elem? new.store.lists (start + 0) ≡ some value
-        → Prepared old new earlier later
-            (Mir.intrinsic Mir.addr operands)
-            ty
-            (row_of Op.Addr 9 ty value 0 0)
-    addr_prepared operands value read found =
-        prepared (Mir.intrinsic Mir.addr operands) ty _ read
-          (λ _ _ _ fit (_, fair).
-            can_compute new later Op.Addr ty value 0 0 [ value ]
-              ((refl, (refl, refl), refl, refl, refl), refl, refl) fit
-              (λ never. absurd (false≢true never))
-              (one_fair new later value (listed_fair 0 value found fair)))
-          λ scene source _ setup reads point here are_read.
-            let one = reads point here are_read in
-            finds_as scene setup.sees.is_world source setup.serves.is_source one (
-              is_for scene source one.goes_on.more _ operands
-                (listed_fact _ operands 0 value setup.sees.foresees.expects found one.found.0))
-      where
-        is_for :
-            (scene : Scene) (source : Side) (ready : Ready) (facts : List Fact)
-            (all : List Mir.Operand)
-            → (a : Mir.Operand) × (get_elem? all 0 ≡ some a) × IsIn (value, a) facts
-            → IsRowFor scene source ready facts
-                (instruction_of (row_of Op.Addr 9 ty value 0 0))
-                ty
-                (Mir.intrinsic Mir.addr all)
-        is_for _ _ _ _ [] (a, never, _) = absurd (none-ne-some a never)
-        is_for _ _ _ _ (_ ∷ _) (_, is, listed) = (refl, refl, rw (same_some is) listed)
-
-    pub with_addr_prepared : (operands : List Mir.Operand) (first second : ℕ)
-        → HasListed old new earlier later operands start count
-        → (get_elem? new.store.lists (start + 0) ≡ some first)
-          × (get_elem? new.store.lists (start + 1) ≡ some second)
-        → Prepared old new earlier later
-            (Mir.intrinsic Mir.with_addr operands)
-            ty
-            (row_of Op.WithAddr 11 ty first second 0)
-    with_addr_prepared operands first second read (found, also_found) =
-        prepared (Mir.intrinsic Mir.with_addr operands) ty _ read
-          (λ _ _ _ fit (_, fair).
-            can_compute new later Op.WithAddr ty first second 0 [ first, second ]
-              ((refl, (refl, refl), refl, refl, refl), refl, refl) fit
-              (λ never. absurd (false≢true never))
-              (both_fair new later first second (listed_fair 0 first found fair)
-                (listed_fair 1 second also_found fair)))
-          λ scene source _ setup reads point here are_read.
-            let one = reads point here are_read in
-            let expects = setup.sees.foresees.expects in
-            finds_as scene setup.sees.is_world source setup.serves.is_source one (
-              is_for scene source one.goes_on.more _ operands
-                (listed_fact _ operands 0 first expects found one.found.0)
-                (listed_fact _ operands 1 second expects also_found one.found.0))
-      where
-        is_for :
-            (scene : Scene) (source : Side) (ready : Ready) (facts : List Fact)
-            (all : List Mir.Operand)
-            → (a : Mir.Operand) × (get_elem? all 0 ≡ some a) × IsIn (first, a) facts
-            → (a : Mir.Operand) × (get_elem? all 1 ≡ some a) × IsIn (second, a) facts
-            → IsRowFor scene source ready facts
-                (instruction_of (row_of Op.WithAddr 11 ty first second 0))
-                ty
-                (Mir.intrinsic Mir.with_addr all)
-        is_for _ _ _ _ [] (a, never, _) _ = absurd (none-ne-some a never)
-        is_for _ _ _ _ [ _ ] _ (a, never, _) = absurd (none-ne-some a never)
-        is_for _ _ _ _ (_ ∷ _ ∷ _) (_, is, listed) (_, also_is, also_listed) =
-            (refl, refl, rw (same_some is) listed, rw (same_some also_is) also_listed)
+  pub spelled : (instances : Instances)
+      → HasAlike program id function × AreWritable declarations.target arguments
+      → (later.is_closed ≡ eqb f.generics.parameter_count 0) × (last.is_reachable ≡ false)
+      → ((index term : ℕ)
+          → get_elem? last.terms.own index ≡ some term
+          → marked later.is_type index ≡ true
+          → IsLaidIn declarations scope (graph_of last.terms) term)
+      → ((term : ℕ)
+          → IsIn term later.mentioned
+          → is_some (meant scope (graph_of last.terms) term) ≡ true)
+      → ((view : Scope) (scene : Scene) (side : Side) (watched : Assigned)
+          → Sees declarations view scene last
+          → Serves last later declarations view scene.world side watched
+          → ReadsAll count function.body scene side watched (state_of start) (state_of last))
+      → IsSpelling program id f count returned arguments instances last reading
+  spelled instances (is_function, writable) (is_closed, over) laid callees claim =
+      let it =
+        world_for (state_of last) reading declarations count returned (length (graph_of last.terms))
+          (is_finite declarations last.terms moved.orderly.sound.table scope
+            (scope_writes declarations f.generics.parameter_count arguments writable) _)
+          can_end in
+      let (watched, after, watches, assigns) = can.is_safe in
+      spelling instances it is_function over (watched, after, assigns,
+        claim scope (scene instances it) (side instances it) watched (sees instances it)
+          (serves instances it watched is_closed laid callees watches))

@@ -1,74 +1,81 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The blocks that a heap keeps ahead of its pages.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Unsafe.Memory use bytes_at
-use Rattle.heap.mir
-from Rattle.heap.specs.Basics use below, has_pointer, has_size, word
-from Rattle.heap.specs.Layout use Page, block_at
-from Rattle.heap.specs.Pages use known, permit, whole_block
-from Rattle.heap.specs.Sizes use IsBlockSize, bin_size
-use Rattle.heap.types as types
+-- What the word `thread_free` carries.
+from Prim.Native.Nat use ℕ, ◌%◌
+from Rattle.heap.specs.Basics use cell, has_pointer, room_for, share
+from Rattle.heap.specs.Blocks use Guest, delayed_top, freed_block, maybe_pass, pass
+from Rattle.heap.specs.Layout use IsPage, Page, Segment, field, inside
+from Rattle.heap.specs.Link use awaited
+use Rattle.heap.specs.Stack as Stack
+from Rattle.heap.specs.Stack use Block, pile
+from Rattle.heap.specs.Word use Counts, IsOffset, offset
 from RattleAssertions.Shares use whole
-from RattleLanguage.Types use Concrete, Declarations, array_of, instance_of, no_args
+from RattleLanguage.Types use Declarations
 from RattleLanguage.Value use Pointer
-from RattleOwnership.Atom use has_remainder
-from RattleOwnership.Formula use Formula, fatom, ftrue, ◌⋆◌
+from RattleOwnership.Formula use Formula, ftrue, ◌⋆◌
 from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
-from RattleOwnership.Values use field_pointer, raw_pointer_type, usize_type
-from RattleTriples.Locations use offset_by
-from std.Bool use Bool, cond
+from RattleOwnership.Model use Model, listed, number
+from RattleOwnership.Values use number_of
+from RattleOwnership.Word use Cargo
+from native.Bool use eqb
+from std.Bool use cond
+from std.List use [], map, ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub recent_bins : ℕ
-recent_bins = 65
+pub data Mode : Type 0 where
+  -- The word's count started at this.
+  counting : ℕ → Mode
+  visited : Guest → Mode
 
-abbrev pub most_kept : ℕ
-most_kept = 8
+abbrev pub mode_model : Mode → Model
+mode_model (counting base) = number base
+mode_model (visited g) = listed (map number [ g.block, g.address, g.atom, g.passes, g.number ])
 
--- Any block that has room for the size is as large as the bin's.
-abbrev pub IsTightBin : (size bin : ℕ) → Type 0
-IsTightBin size bin =
-    bin < recent_bins × ((room : ℕ) → IsBlockSize room → size ≤ room → bin_size bin ≤ room)
-
-abbrev pub RecentType : Concrete
-RecentType = instance_of types.recent-Recent-head.id no_args
+abbrev pub first_in : Segment → (word : ℕ) → Pointer
+first_in s word = inside s (offset word)
 
 mod _ ⦃D : Declarations⦄ where
-  -- A list of whole blocks, of any pages, that each have room for the size.
-  abbrev pub kept {𝓁} : (size count : ℕ) → Pointer → Formula {𝓁}
-  kept size zero p = ftruth (p.address ≡ 0)
-  kept size (suc count) p =
-      fsome ((P : Page) × (i : ℕ) × (p ≡ block_at P i) × size ≤ P.block_size × Pointer) λ z.
-        known z.0
-        ⋆ permit z.0 z.1
-        ⋆ has_pointer whole (block_at z.0 z.1) z.4
-        ⋆ bytes_at (offset_by (block_at z.0 z.1) word) (z.0.block_size - word)
-        ⋆ kept size count z.4
+  -- The half of the mode that the page's holder has.
+  abbrev pub host {𝓁} : Page → Mode → Formula {𝓁}
+  host P mode = cell P.mode 0 (share 1) (mode_model mode)
 
-  abbrev pub some_kept {𝓁} : (size : ℕ) → Pointer → Formula {𝓁}
-  some_kept size p = fsome ℕ λ count. kept size count p
+  -- Blocks on their way to the list: this many that link on, and the last, whose link is free.
+  abbrev pub chain {𝓁} : Page → (more : ℕ) (first last : Pointer) → Formula {𝓁}
+  chain P more first last =
+      let Φ = freed_block P in
+      fsome
+        ((at : ℕ) × (first ≡ inside P.segment at) × IsOffset at × (last.address % 2 ≡ 0) × IsPage P)
+        λ _. Stack.chain Φ (λ p. ftruth (p ≡ last)) more first ⋆ room_for Block last ⋆ Φ last
 
-  abbrev pub unless_kept {𝓁} : (is_kept : Bool) → Page → ℕ → Formula {𝓁}
-  unless_kept is_kept P i = cond is_kept ftrue (known P ⋆ whole_block P i)
+  abbrev pub marked {𝓁} : Page → Guest → Formula {𝓁}
+  marked P g =
+      fsome ((old : Pointer) × (old.address ≡ 1)) λ z.
+        has_pointer whole (field P 5) z.0
+        ⋆ has_pointer whole (field P 6) (delayed_top g)
+        ⋆ pass g
 
-  abbrev pub first_kept : (recent : Pointer) → (bin : ℕ) → Pointer
-  first_kept r bin = field_pointer (array_of raw_pointer_type 65) 0 bin (field_pointer RecentType 0 0 r)
+  -- The thread that found the mark gives the pass back when it writes `delayed`.
+  abbrev pub unmarked {𝓁} : Page → Guest → (word : ℕ) → Formula {𝓁}
+  unmarked P g word = fsome (Pointer × (word % 2 ≡ 0)) λ z.
+      awaited (field P 5) z.0 (maybe_pass (some (g, field P 6)))
+      ⋆ pile (freed_block P) z.0.address (first_in P.segment word)
 
-  abbrev pub room_left : (recent : Pointer) → (bin : ℕ) → Pointer
-  room_left r bin = field_pointer (array_of usize_type 65) 0 bin (field_pointer RecentType 0 1 r)
+  abbrev pub counted {𝓁} : Page → (base word : ℕ) → Formula {𝓁}
+  counted P base word = fsome ((entries : ℕ) × Counts word base entries) λ z.
+      Stack.chain (freed_block P) (λ p. ftruth (p.address ≡ P.segment.address)) z.0
+          (first_in P.segment word)
 
-  abbrev pub kept_in {𝓁} : (recent : Pointer) → (bin : ℕ) → Formula {𝓁}
-  kept_in r bin = fsome (Pointer × (count room : ℕ) × count + room ≤ most_kept) λ z.
-      has_pointer whole (first_kept r bin) z.0
-      ⋆ has_size whole (room_left r bin) z.2
-      ⋆ kept (bin_size bin) z.1 z.0
+  abbrev pub in_mode {𝓁} : Page → (word : ℕ) → Mode → Formula {𝓁}
+  in_mode P word (counting base) = fgiven (word % 2 ≡ 0) (
+      cond (eqb (word % 4) 0) (counted P base word)
+        (pile (freed_block P) P.segment.address (first_in P.segment word)))
+  in_mode P word (visited g) = cond (eqb word 1) (marked P g) (unmarked P g word)
 
-  unfoldable pub recent {𝓁} : Pointer → Formula {𝓁}
-  recent r = fgiven (D.types types.recent-Recent-head.id ≡ some mir.recent-Recent) (
-      below recent_bins (kept_in r)
-      ⋆ fatom (has_remainder (array_of raw_pointer_type 65) whole (field_pointer RecentType 0 0 r) 0)
-      ⋆ fatom (has_remainder (array_of usize_type 65) whole (field_pointer RecentType 0 1 r) 0)
-      ⋆ fatom (has_remainder RecentType whole r 0))
+  abbrev pub thread_free {𝓁} : Page → (word : ℕ) → Formula {𝓁}
+  thread_free P word = fsome Mode λ mode. host P mode ⋆ in_mode P word mode
+
+  -- Whoever replaces the word gets the list.
+  abbrev pub frees {𝓁} : Page → Cargo {𝓁}
+  frees P = record { passed = λ v. thread_free P (number_of v); kept = λ _. ftrue }

@@ -1,11 +1,9 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= undecided: a dyn leaves out an associated type
+//= invalid: a bound doesn't hold
 
-trait A {
-    type X;
-}
-trait B: A<X = u8> {}
-fn f(_: &dyn B) {}
+trait T {}
+struct S<X: T>(X);
+struct W(S<u8>);
 fn main() -> u8 { 0 }

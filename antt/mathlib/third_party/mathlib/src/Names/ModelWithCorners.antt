@@ -1,139 +1,128 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ModelWithCorners`.
+-- What the library has under `ModularForm`.
 
-pub from mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners use
-    MfldCat, MfldCat-charted_space, MfldCat-is_manifold, MfldCat-topological_space
-unfoldable pub from mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners use
-    MfldCat-carrier
-pub from mathlib.Geometry.Manifold.ContMDiff.Atlas.ModelWithCorners use ContMDiffOn-symm, cont_mdiff
-pub from mathlib.Geometry.Manifold.Diffeomorph.ModelWithCorners use
-    coe-ext_chart_at-trans_continuous_linear_equiv,
-    coe-ext_chart_at-trans_continuous_linear_equiv_symm, coe-trans_continuous_linear_equiv,
-    coe-trans_continuous_linear_equiv_symm, ext_chart_at-trans_continuous_linear_equiv-target,
-    trans_continuous_linear_equiv-range
-unfoldable pub from mathlib.Geometry.Manifold.Diffeomorph.ModelWithCorners use
-    trans_continuous_linear_equiv
-pub from mathlib.Geometry.Manifold.Immersion.ModelWithCorners use
-    is_immersion, is_immersion_at, is_immersion_at_of_complement, is_immersion_of_complement
-pub from mathlib.Geometry.Manifold.IsManifold.Basic use ModelWithCorners
-pub from mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners use
-    Boundaryless, Boundarylessᵖ, Continuous-inv_fun, Continuous-symm, Continuous-to_fun,
-    ContinuousAt-symm, ContinuousOn-symm, ContinuousWithinAt-symm, Convex-range, Convex-range',
-    IsClosed-range, Nonempty-interior, Nonempty-interior', UniqueDiffOn-preimage,
-    UniqueDiffOn-preimage-source, UniqueDiffWithinAt-image, coded, continuous, continuous_at,
-    continuous_within_at, ext, ext_iff, image-eq, image-mem-nhds_within, injective,
-    is_closed_embedding, left_inv, left_inverse, locally_compact_space, map-nhds-eq,
-    map-nhds_within-eq, mk-coe, mk_symm, preimage-image, prod-coe, prod-coe_symm, prod-source,
-    prod-target, prod-to_partial_equiv, prod_apply, prod_symm_apply, range-eq-closure-interior,
-    range-eq-target, range-eq-univ, range-eq-univ_of_not-IsRcLikeNormedField, range-prod,
-    range-subset-closure-interior, range_eq_univ_prod, right_inv, right_inv_on,
-    second_countable_topology, source-eq, symm_ContinuousWithinAt-comp_right_iff, symm_comp_self,
-    symm_map-nhds_within-image, symm_map-nhds_within-range, t1_space, tangent, target-eq,
-    to_homeomorph_apply, to_homeomorph_symm_apply, to_partial_equiv-coe, to_partial_equiv-coe_symm,
-    unique_diff_on
-unfoldable pub from mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners use
-    of_convex_range, of_target_univ, pi, prod, symm, to_fun', to_homeomorph
-pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.ModelWithCorners use
-    ContDiffOn-extend_coord_change, ContDiffOn-extend_coord_change_symm,
-    ContDiffWithinAt-extend_coord_change, ContDiffWithinAt-extend_coord_change',
-    IsInvertible-fderiv_within-extend_coord_change, UniqueDiffOn-extend_coord_change-source,
-    UniqueDiffOn-extend_coord_change-target, extend_coord_change, extend_coord_change-source,
-    extend_coord_change-source-mem-nhds_within, extend_coord_change-source-mem-nhds_within',
-    extend_coord_change-target, extend_coord_change_symm
-pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners use
-    Disjoint-interior-boundary, IsBoundaryPoint, IsClosed-boundary, IsInteriorPoint,
-    IsOpen-interior, boundary-disjoint_union, boundary-prod, boundary_of_boundaryless_left,
-    boundary_of_boundaryless_right, boundary_open, boundaryless_disjoint_union,
-    boundaryless_manifold, compl-boundary, compl-interior, interior-disjoint_union,
-    interior-eq-univ, interior-prod, interior-union-boundary-eq-univ, interior_open,
-    is_empty_elem_boundary, mem-interior-range_iff_of_mem-atlas,
-    mem-interior-range_of_mem-interior-range_of_mem-atlas
-unfoldable pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners use
-    IsBoundaryPointᵖ, IsInteriorPointᵖ, boundary, interior
-pub from mathlib.Geometry.Manifold.MFDeriv.Atlas.ModelWithCorners use
-    HasMFDerivWithinAt-symm, MDifferentiableOn-symm, MDifferentiableWithinAt-symm, has_mfderiv_at,
-    has_mfderiv_within_at, mdifferentiable, mdifferentiable_at, mdifferentiable_on,
-    mdifferentiable_within_at
-pub from mathlib.Geometry.Manifold.MFDeriv.FDeriv.ModelWithCorners use unique_mdiff_on
-pub from mathlib.Geometry.Manifold.SmoothEmbedding.ModelWithCorners use is_smooth_embedding
-pub mod Boundaryless where
-  pub from mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.Boundaryless use
-      encodes, intro, mere, mk, range-eq-univ
-  pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners.Boundaryless use
-      boundary-eq-empty, iff_boundary-eq-empty, of_boundary-eq-empty
-pub mod BoundarylessManifold where
-  pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners.BoundarylessManifold use
-      has_open, of_empty, prod
-pub mod IsBoundaryPoint where
-  pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners.IsBoundaryPoint use
-      fold, iff, iff_IsBoundaryPoint-val, iff_not-IsInteriorPoint, iff_of_mem-atlas, inl, inr,
-      «unfold»
-pub mod IsInteriorPoint where
-  pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners.IsInteriorPoint use
-      disjoint_union_left, disjoint_union_right, fold, iff, iff_IsInteriorPoint-val,
-      iff_not-IsBoundaryPoint, iff_of_mem-atlas, inl, inr, or-IsBoundaryPoint, «unfold»
-
-pub mod MfldCat where
-  pub from mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat use
-      Hom, category, coded, coe_of, comp_apply, concrete_category, diffeomorph_of_iso-inv_fun,
-      diffeomorph_of_iso-to_fun, forget₂-TopCat-map, forget₂-TopCat-obj, has_forget_to_top_cat,
-      hom-comp, hom-id, hom-inv_apply, hom-of_hom, hom_ext, hom_ext_iff, id_apply, inhabited,
-      inv-hom_apply, iso_equiv_diffeomorph_apply, iso_equiv_diffeomorph_symm_apply,
-      iso_of_diffeomorph-hom, iso_of_diffeomorph-inv, of, of_hom, of_hom-comp, of_hom-hom,
-      of_hom-id, of_hom_apply
-  unfoldable pub from mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat use
-      carrier-coded, carrier-unwrap, carrier-wrap, diffeomorph_of_iso, iso_equiv_diffeomorph,
-      iso_of_diffeomorph
-
-  pub mod Hom where
-    pub from mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.Hom use
-        coded, ext, ext_iff, hom
+pub from mathlib.NumberTheory.ModularForms.Basic use ModularForm
+pub from mathlib.NumberTheory.ModularForms.Basic.ModularForm use
+    DirectSum-of_pow, GradedMonoid-eq_of_cast, add, add_comm_group, bdd_at_cusps', coded, coe-const,
+    coe-constℝ, coe-int_cast, coe-mcast, coe-mul, coe-nat_cast, coe-pow, coe-prod,
+    coe-prod_equal_weights, const_apply, constℝ_apply, eq-zero_of_neg-one-mem, ext, ext_iff,
+    fun_like, g_algebra, g_comm_ring, g_mul, g_one, gnpow-eq-pow, has_int_cast, has_module,
+    has_module_real, has_module_real-is_scalar_tower_real, has_nat_cast, has_neg, has_one,
+    has_smul_complex, has_smul_complex-bdd_at_cusps, has_smul_complex-holo', has_smul_real,
+    has_smul_real-bdd_at_cusps, has_smul_real-holo', has_sub, has_zero, holo', inhabited,
+    is_add_apply, is_neg_apply, is_scalar_tower_complex, is_smul_applyℂ, is_smul_applyℝ,
+    is_sub_apply, is_zero_apply, mcast-eq-zero_iff, mcast_apply, modular_form_class, one-coe-eq-one,
+    to_fun-eq-coe, to_slash_invariant_form-coe, to_slash_invariant_form-int_cast,
+    to_slash_invariant_form-nat_cast
+unfoldable pub from mathlib.NumberTheory.ModularForms.Basic.ModularForm use
+    const, constℝ, copy, mcast, mul, pow, prod, prod_equal_weights
+pub from mathlib.NumberTheory.ModularForms.CuspFormSubmodule.ModularForm use
+    CuspForm-IsCuspForm-to_modular_formₗ, IsCuspForm, IsZeroAt-of_coeff_zero-eq-zero,
+    IsZeroAtImInfty-of_value_at_infty-eq-zero, mem-cusp_form_submodule_iff, sub-smul-IsCuspForm,
+    to_cusp_form_apply
+unfoldable pub from mathlib.NumberTheory.ModularForms.CuspFormSubmodule.ModularForm use
+    CuspForm-equiv_cusp_form_submodule, IsCuspFormᵖ, cusp_form_submodule, to_cusp_form
+pub from mathlib.NumberTheory.ModularForms.DedekindEta.ModularForm use
+    DifferentiableAt-eta_of_mem-upper_half_plane_set, DifferentiableAt-eta_tprod,
+    DifferentiableOn-tprod-one-sub-pow, DifferentiableOn-tprod-one-sub-pow-pow,
+    Multipliable-one-sub-pow, MultipliableLocallyUniformlyOn-eta,
+    MultipliableLocallyUniformlyOn-one-sub-pow, Summable-eta_q, Summable-log_deriv-one-sub_eta_q,
+    eta_ne-zero, eta_q, eta_q-eq-cexp, eta_q-eq-pow, eta_tprod-ne-zero, log_deriv-one-sub-cexp,
+    log_deriv-one-sub-mul-cexp-comp, log_deriv-q_param, log_deriv_eta_eq-E2, one-sub_eta_q-ne-zero,
+    tsum-log_deriv_eta_q
+unfoldable pub from mathlib.NumberTheory.ModularForms.DedekindEta.ModularForm use eta
+pub from mathlib.NumberTheory.ModularForms.Discriminant.ModularForm use
+    Tendsto-at_im_infty-tprod-one-sub_eta_q-pow, discriminant-IsZeroAtImInfty,
+    discriminant-S_invariant, discriminant-T_invariant, discriminant-cusp_function-EqOn,
+    discriminant-eq-q-prod, discriminant-ne-zero, discriminant-q_expansion-coeff-one,
+    eta_comp-eq-csqrt-I-inv, exp-IsBigO-discriminant
+unfoldable pub from mathlib.NumberTheory.ModularForms.Discriminant.ModularForm use discriminant
+pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.Basic.ModularForm use E₄, E₆
+unfoldable pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.Basic.ModularForm use
+    E, eisenstein_series_mf
+pub from mathlib.NumberTheory.ModularForms.LFunction.ModularForm use
+    HasSum-L, HasSum-L_of_HasSum-Λ, HasSum-Λ, HasSum-Λ_of_q_expansion-IsBigO,
+    IsBigO-comp-of_complex-I-mul-sub-value_at_infty, weak_fe_pair-f, weak_fe_pair-f₀,
+    weak_fe_pair-g, weak_fe_pair-g₀, weak_fe_pair-k, weak_fe_pair-ε
+unfoldable pub from mathlib.NumberTheory.ModularForms.LFunction.ModularForm use L, weak_fe_pair, Λ
+pub from mathlib.NumberTheory.ModularForms.LevelOne.Basic.ModularForm use
+    level_one-neg-weight-rank-zero, level_one-weight-zero-rank-one
+pub from mathlib.NumberTheory.ModularForms.LevelOne.DimensionFormula.ModularForm use
+    E₄-q_expansion-coeff-one, E₆-q_expansion-coeff-one, dimension_level_one,
+    discriminant-mul-discriminant_equiv, discriminant-mul-discriminant_equiv_apply,
+    discriminant-q_expansion-order, finite_dimensional_complex_range, level_one-Odd-weight-eq-zero,
+    level_one-Odd-weight-rank-zero, level_one-weight-four-rank-one, level_one-weight-six-rank-one,
+    level_one-weight-two-rank-zero, q_expansion-eq-q_expansion-discriminant-mul,
+    rank-eq-one-add-rank-CuspForm, sturm_bound_level_one, sturm_bound_level_one_nat
+pub from mathlib.NumberTheory.ModularForms.LevelOne.GradedRing.ModularForm use
+    discriminant-eq-E₄_cube_sub-E₆-sq, discriminant-eq-E₄_cube_sub-E₆-sq_graded,
+    e₄_cube_sub_e₆_sq_form-weight-E₄_cube, e₄_cube_sub_e₆_sq_form-weight-E₆-sq
+unfoldable pub from mathlib.NumberTheory.ModularForms.LevelOne.GradedRing.ModularForm use
+    e₄_cube_sub_e₆_sq_form
+pub from mathlib.NumberTheory.ModularForms.NormTrace.ModularForm use
+    IsZero-of_neg-weight, coe-norm, coe-restrict, coe-trace, coe-translate, eq-const_of_weight-zero,
+    norm-eq-zero_iff, norm-ne-zero, restrict-Injective, restrict-eq-zero_iff, restrict-translate,
+    restrictₗ-Injective, restrictₗ_apply
+unfoldable pub from mathlib.NumberTheory.ModularForms.NormTrace.ModularForm use
+    norm, restrict, restrictₗ, trace, translate
+pub from mathlib.NumberTheory.ModularForms.QExpansion.ModularForm use
+    HasSum-q_expansion, cusp_function-add, cusp_function-mul, cusp_function-neg, cusp_function-smul,
+    cusp_function-sub, mul-ne-zero, q_expansion-Injective, q_expansion-add, q_expansion-eq-zero_iff,
+    q_expansion-mcast, q_expansion-mul, q_expansion-mul-coe, q_expansion-neg, q_expansion-one,
+    q_expansion-pow, q_expansion-smul, q_expansion-sub, q_expansion_add_hom_apply,
+    q_expansion_alg_hom-to_ring_hom, q_expansion_alg_hom_apply, q_expansion_inj, q_expansion_of_mul,
+    q_expansion_of_pow, q_expansion_ring_hom_apply
+unfoldable pub from mathlib.NumberTheory.ModularForms.QExpansion.ModularForm use
+    q_expansion_add_hom, q_expansion_alg_hom, q_expansion_ring_hom
+pub from mathlib.NumberTheory.ModularForms.SlashActions.ModularForm use
+    IsInvariant-const, IsInvariant-one, IsInvariant-one', Sl-slash, Sl-slash_apply, Sl-slash_def,
+    Sl-smul-slash, SlashAction-eq'_iff, add-slash, div-slash-Sl2, mul-slash, mul-slash-Sl2,
+    prod-slash, prod-slash-sum-weights, sl_action, slash-mul, slash-one,
+    slash_action_int_general_linear_group_fin, slash_apply, slash_def, smul-slash, zero-slash
+unfoldable pub from mathlib.NumberTheory.ModularForms.SlashActions.ModularForm use private_slash
+pub mod IsCuspForm where
+  pub from mathlib.NumberTheory.ModularForms.CuspFormSubmodule.ModularForm.IsCuspForm use
+      fold, iff, iff_coeff_zero-eq-zero, «unfold»
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.diffeomorph_of_iso-inv_fun,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.diffeomorph_of_iso-to_fun,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.hom-comp,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.hom-id,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.iso_equiv_diffeomorph_apply,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.iso_equiv_diffeomorph_symm_apply,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.iso_of_diffeomorph-hom,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.iso_of_diffeomorph-inv,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.of_hom-comp,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.of_hom-hom,
-      mathlib.Geometry.Manifold.Category.MfldCat.OfModel.ModelWithCorners.MfldCat.of_hom-id,
-      mathlib.Geometry.Manifold.Diffeomorph.ModelWithCorners.coe-trans_continuous_linear_equiv,
-      mathlib.Geometry.Manifold.Diffeomorph.ModelWithCorners.coe-trans_continuous_linear_equiv_symm,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.left_inv,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.mk-coe,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.mk_symm,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.prod-coe,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.prod-coe_symm,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.prod-to_partial_equiv,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.right_inv,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.symm_comp_self,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.target-eq,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.to_homeomorph_apply,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.to_homeomorph_symm_apply,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.to_partial_equiv-coe,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.to_partial_equiv-coe_symm)
-
-pub ruleset mfld_simps =
-    (mathlib.Geometry.Manifold.Diffeomorph.ModelWithCorners.coe-trans_continuous_linear_equiv,
-      mathlib.Geometry.Manifold.Diffeomorph.ModelWithCorners.coe-trans_continuous_linear_equiv_symm,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.left_inv,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.mk-coe,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.mk_symm,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.prod-coe,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.prod-coe_symm,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.prod-to_partial_equiv,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.right_inv,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.symm_comp_self,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.target-eq,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.to_partial_equiv-coe,
-      mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.to_partial_equiv-coe_symm)
-
-pub ruleset fun_prop = (mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.Continuous-symm,
-    mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners.continuous)
+pub ruleset simps = (mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-const,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-constℝ,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-int_cast,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-mcast,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-mul,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-nat_cast,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-pow,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-prod,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.coe-prod_equal_weights,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.const_apply,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.constℝ_apply,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.mcast-eq-zero_iff,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.one-coe-eq-one,
+    mathlib.NumberTheory.ModularForms.Basic.ModularForm.to_slash_invariant_form-coe,
+    mathlib.NumberTheory.ModularForms.CuspFormSubmodule.ModularForm.mem-cusp_form_submodule_iff,
+    mathlib.NumberTheory.ModularForms.CuspFormSubmodule.ModularForm.to_cusp_form_apply,
+    mathlib.NumberTheory.ModularForms.LFunction.ModularForm.weak_fe_pair-f,
+    mathlib.NumberTheory.ModularForms.LFunction.ModularForm.weak_fe_pair-f₀,
+    mathlib.NumberTheory.ModularForms.LFunction.ModularForm.weak_fe_pair-g,
+    mathlib.NumberTheory.ModularForms.LFunction.ModularForm.weak_fe_pair-g₀,
+    mathlib.NumberTheory.ModularForms.LFunction.ModularForm.weak_fe_pair-k,
+    mathlib.NumberTheory.ModularForms.LFunction.ModularForm.weak_fe_pair-ε,
+    mathlib.NumberTheory.ModularForms.LevelOne.DimensionFormula.ModularForm.discriminant-mul-discriminant_equiv,
+    mathlib.NumberTheory.ModularForms.LevelOne.DimensionFormula.ModularForm.discriminant-mul-discriminant_equiv_apply,
+    mathlib.NumberTheory.ModularForms.NormTrace.ModularForm.coe-norm,
+    mathlib.NumberTheory.ModularForms.NormTrace.ModularForm.coe-restrict,
+    mathlib.NumberTheory.ModularForms.NormTrace.ModularForm.coe-trace,
+    mathlib.NumberTheory.ModularForms.NormTrace.ModularForm.coe-translate,
+    mathlib.NumberTheory.ModularForms.NormTrace.ModularForm.restrict-eq-zero_iff,
+    mathlib.NumberTheory.ModularForms.NormTrace.ModularForm.restrict-translate,
+    mathlib.NumberTheory.ModularForms.NormTrace.ModularForm.restrictₗ_apply,
+    mathlib.NumberTheory.ModularForms.QExpansion.ModularForm.q_expansion-mcast,
+    mathlib.NumberTheory.ModularForms.QExpansion.ModularForm.q_expansion_add_hom_apply,
+    mathlib.NumberTheory.ModularForms.QExpansion.ModularForm.q_expansion_alg_hom-to_ring_hom,
+    mathlib.NumberTheory.ModularForms.QExpansion.ModularForm.q_expansion_alg_hom_apply,
+    mathlib.NumberTheory.ModularForms.QExpansion.ModularForm.q_expansion_inj,
+    mathlib.NumberTheory.ModularForms.QExpansion.ModularForm.q_expansion_ring_hom_apply,
+    mathlib.NumberTheory.ModularForms.SlashActions.ModularForm.IsInvariant-one',
+    mathlib.NumberTheory.ModularForms.SlashActions.ModularForm.Sl-smul-slash)

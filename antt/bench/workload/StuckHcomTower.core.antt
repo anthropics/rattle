@@ -1,35 +1,55 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- bench/workload: a 3,000-deep tower of STUCK compositions at a plain data sort,
--- `hcom 0 1 ℕ [] (hcom 0 1 ℕ [] (… y))` with y a variable, built by a let-bound Church numeral and
--- re-traversed when the body is checked. Before birth stamps (one of the evaluator's "Rust
--- specifics") each force of a stuck hcom re-ran the composition, whose data rule forced the cap
--- — the stuck hcom below — to the bottom: Θ(n²), 0.5 s at 3k and 6 s at 10k (release); with
--- them about 1 ms. Not a fixture.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Unit : Type 0 where
-  tt : Unit
-
-before : Unit
-before = tt
-
-deep : (y : ℕ) → let cN : Type 1 = (N : Type 0) → (N → N) → N → N in
- let cmul : cN → cN → cN = λ a b N s z. a N (b N s) z in
- let c2 : cN = λ N s z. s (s z) in
- let c3 : cN = λ N s z. s (s (s z)) in
- let c5 : cN = λ N s z. s (s (s (s (s z)))) in
- let c10 : cN = cmul c2 c5 in
- let c100 : cN = cmul c10 c10 in
- let c1k : cN = cmul c10 c100 in
- let c3k : cN = cmul c3 c1k in
- let s : ℕ → ℕ = λ x. hcom 0 1 ℕ [] x in
- let v : ℕ = c3k ℕ s y in
- ((px : elim ℕ {1} (λ _. Type 0) Unit (λ _ _. Unit) v) → elim ℕ {1} (λ _. Type 0) Unit (λ _ _. Unit) v)
-deep = λ y px. px
-
-after : Unit
-after = tt
+-- bench/workload: an n-deep chain of UNSTABLE eliminations — record towers whose `ty` is a
+-- formal composite of the previous one and whose `g` goes through `cap` — built by a Church
+-- numeral (2,000 levels) twice with differently spelled numerals and compared. Before birth
+-- stamps every force of every level re-descended
+-- the chain of `cap` principals below it, Θ(n²): 0.21 s at 2k, 5.4 s at 10k (release); with them
+-- 5 ms / 20 ms. Not a fixture.
+data X : Type 1 where
+  pt : X
+Nat : Type 3
+Nat = (N : Type 2) → (N → N) → N → N
+mul : Nat → Nat → Nat
+mul = λ a b N s z. a N (b N s) z
+n2 : Nat
+n2 = λ N s z. s (s z)
+n5 : Nat
+n5 = λ N s z. s (s (s (s (s z))))
+n10 : Nat
+n10 = mul n2 n5
+n10b : Nat
+n10b = mul n5 n2
+R : Type 2
+R = {ty : Type 1; g : ty → X}
+step : R → R
+step = λ p. record { ty = hcom 0 1 (Type 1) [] (p.ty) ; g = λ y. p.g (cap 0 1 (p.ty) [] y) }
+base : R
+base = record { ty = X; g = λ x. x }
+nA1 : Nat
+nA1 = mul n2 n10
+nB1 : Nat
+nB1 = mul n10b n2
+nA2 : Nat
+nA2 = mul nA1 n10
+nB2 : Nat
+nB2 = mul n10b nB1
+nA3 : Nat
+nA3 = mul nA2 n10
+nB3 : Nat
+nB3 = mul n10b nB2
+tA : R
+tA = nA3 R step base
+tB : R
+tB = nB3 R step base
+Eq2 : (A : Type 1) → A → A → Type 2
+Eq2 = λ A a b. (P : A → A → Type 1) → P a a → P b b
+refl2 : (A : Type 1) (a : A) → Eq2 A a a
+refl2 = λ A a P p. p
+Eq1 : (A : Type 1) → A → A → Type 2
+Eq1 = λ A a b. (P : A → Type 1) → P a → P b
+refl1 : (A : Type 1) (a : A) → Eq1 A a a
+refl1 = λ A a P p. p
+deep : (x : tA.ty) → Eq2 X (tA.g x) (tB.g x)
+deep = λ x. refl2 X (tA.g x)

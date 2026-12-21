@@ -1,132 +1,108 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A step from one element of an array to another doesn't wrap.
+-- An expression depends only on the locals that it reads.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
-from RattleDenotation.Context use Context, with_layout
-from RattleDenotation.Expressions use Locals, scalar_value, with_field, with_place
-from RattleDenotation.Intrinsics use as_word, moved_by
-from RattleIntegers.Integer use pos, ℤ, ◌*ℤ◌
-from RattleLanguage.Layout use if_small, layout_of, layout_within, shape_of
-from RattleLanguage.Layout.Scalars use Layout
-from RattleLanguage.Layout.Shapes use Shape, aggregate_layout, array_shape
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Syntax use IntTy, Place, field_of, u32, u64, usize
-from RattleLanguage.Target use PointerSize, address_space, bits32, bits64
-from RattleLanguage.Types use Concrete, Declarations, array_of
-from RattleLanguage.Value use Pointer, eqb_IntTy, from_bits, unsigned_of, width
-from RattleMemory.Memory use pointer_into
-from RattleMirOptimizer.Promote use Moves, at_element, moved
-use RattleMirOptimizer.Proofs.Locals.Elements
-from RattleMirOptimizer.Proofs.Locals.Numbers use int_constant, word_constant, word_of
-from RattleMirOptimizer.Proofs.Locals.Operands use Next
-from RattleMirOptimizer.Proofs.Promote.Fields use EndsInside, IsLaid, size_in, some_found
-from RattleMirOptimizer.Proofs.Promote.Layouts use layout_of_part
-from native.Nat use mod-eq_of_lt
-from std.Bool use true
-from std.Option use some, some-injective
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from RattleDenotation.Context use Action, Context
+from RattleDenotation.Expressions use
+    Locals, callee_too_deep, evaluate, part_too_deep, read, read_callee, read_generic, read_known,
+    read_pointee, with_field, with_place
+from RattleLanguage.Options use traverse
+from RattleLanguage.Proofs.Options use All
+from RattleLanguage.Syntax use
+    FunctionRef, GenericArg, Operand, Place, Rvalue, address_of, align_from, binary, bit_cast, cast,
+    choose_bits, construct, deref, element_of, extract, field_of, from_table, function,
+    function_pointer, further, indirect_c, intrinsic, is_same, known, load, method, mul_add,
+    operand, rounding_cast, saturating_cast, size_from, table_part, truncating_cast, unaligned,
+    unary, variant_at, variant_of
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer
+from RattleMirOptimizer.Promote.Reads use
+    callee_operands, operands_of, place_operands, table_operands
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option
+from std.Path use fun_ext, refl, ◌≡◌
 
-abbrev word_for : PointerSize → IntTy
-word_for size = elim size [ bits32 ↦ u32 | bits64 ↦ u64 ]
+mod _ (context : Context) (new old : Locals) where
+  abbrev pub ReadAlike : List Operand → Type 0
+  ReadAlike = All λ source. read context new source ≡ read context old source
 
-word_facts : (size : PointerSize) (n : ℕ)
-    → n < 2 ^ 32
-    → (n < 2 ^ width (word_for size))
-      × (eqb_IntTy (unsigned_of (word_for size)) (word_for size) ≡ true)
-word_facts bits32 _ small = (small, refl)
-word_facts bits64 _ small = (omega only small, refl)
+  pub both_alike : (a b : List Operand) → ReadAlike (a ++ b) → ReadAlike a × ReadAlike b
+  both_alike [] _ same = (tt, same)
+  both_alike (_ ∷ a) b same = let it = both_alike a b same.1 in ((same.0, it.0), it.1)
 
-pub small_count : (context : Context) (locals : Locals) (n : ℕ)
-    → n < 2 ^ 32
-    → bind (scalar_value context usize n) (as_word context) ≡ some (pos n)
-small_count context locals n small =
-    let (fits, is_word) = word_facts context.declarations.target.pointer_size n small in
-    let found = int_constant context usize (word_of context) refl n fits in
-    ap (λ it. bind it (as_word context)) found
-    ∙ ap₂ (only_if {A = ℤ}) is_word
-        (word_constant context locals n (from_bits (word_of context) n) found)
+  pub all_alike : (sources : List Operand)
+      → ReadAlike sources
+      → traverse (read context new) sources ≡ traverse (read context old) sources
+  all_alike [] _ = refl
+  all_alike (_ ∷ rest) same = rw (all_alike rest same.1, same.0)
 
-pub array_size : (declarations : Declarations) (element : Concrete) (count : ℕ) (whole : Layout)
-    → layout_of declarations (array_of element count) ≡ some whole
-    → (layout : Layout) × (layout_of declarations element ≡ some layout)
-      × (count * layout.size ≡ whole.size)
-array_size declarations element count whole found =
-    let ty : Concrete = array_of element count in
-    let (small, a, is_plain) =
-      bind_found (bind (shape_of declarations ty) (if_small declarations))
-        (λ shape. some (aggregate_layout declarations.target ty shape)) found in
-    let (shape, has_shape, is_small) =
-      bind_found (shape_of declarations ty) (if_small declarations) a in
-    let (layout, has_layout, is_shape) =
-      bind_found (layout_within declarations declarations.limits.max_type_depth element)
-        (λ it. some (array_shape it count)) has_shape in
-    (layout, layout_of_part declarations element layout has_layout,
-      ap (λ (it : Shape). it.size)
-          (some-injective (array_shape layout count) shape is_shape
-            ∙ (only_if_found _ shape is_small).1)
-        ∙ ap (λ (it : Layout). it.size)
-            (some-injective (aggregate_layout declarations.target ty small) whole is_plain))
+  pub place_alike : (place : Place) (next : Pointer → Concrete → Option Action)
+      → ReadAlike (place_operands place)
+      → with_place context new place next ≡ with_place context old place next
+  place_alike (deref _ _) _ same = rw same.0
+  place_alike (field_of place variant index) next same =
+      place_alike place (with_field context old variant index next) same
+  place_alike (unaligned place) next same = place_alike place next same
+  place_alike (element_of place _) _ same =
+      let inner = λ (next : Pointer → Concrete → Option Action). place_alike place next same.1 in
+      simp (same.0, inner)
+  place_alike (further place _) _ same =
+      let inner = λ (next : Pointer → Concrete → Option Action). place_alike place next same.1 in
+      simp (same.0, inner)
 
-no_wrap : (address first more count size space : ℕ)
-    → first + more < count
-    → address + count * size < space
-    → (address + first * size + more * size) % space ≡ address + (first + more) * size
-no_wrap address first more count size space inside ends =
-    ap (λ it. it % space) (Elements.sum_of_offsets address first more size)
-    ∙ mod-eq_of_lt (
-        omega only (ends,
-          native.Nat.mul-le-mul_right {m = first + more} {n = count} size (omega only inside)))
+  pub table_alike : (table : GenericArg)
+      → ReadAlike (table_operands table)
+      → (read_generic context new table ≡ read_generic context old table)
+        × (part_too_deep context new table ≡ part_too_deep context old table)
+  table_alike (known _) _ = (refl, refl)
+  table_alike (from_table _) same = (rw same.0, refl)
+  table_alike (table_part _ _) same = (rw same.0, rw same.0)
 
-pub stays_inside : {place p : Place} {count index : ℕ} → Moves place count index p → index < count
-stays_inside (at_element _ inside) = inside
-stays_inside (moved _ _ _ inside) = inside
+  known_alike : read_known context new ≡ read_known context old
+  known_alike = fun_ext (elim [ known _ ↦ refl | _ ↦ refl ])
 
-mod _ (context : Context) (locals : Locals) {place : Place} {element : Concrete} {count : ℕ}
-    (id address : ℕ) (laid : IsLaid context.declarations (array_of element count))
-    (ends : EndsInside context.declarations (array_of element count) address)
-    (finds : (next : Next)
-      → with_place context locals place next
-        ≡ next (pointer_into id address) (array_of element count)) where
-  element_at : (layout : Layout) (index : ℕ) (next : Next)
-      → layout_of context.declarations element ≡ some layout
-      → index < count
-      → with_place context locals (field_of place 0 index) next
-        ≡ next (pointer_into id (address + index * layout.size)) element
-  element_at layout index next has_layout inside =
-      let (whole, has_whole) =
-        some_found (layout_of context.declarations (array_of element count)) laid in
-      let (other, has_other, arrives) =
-        Elements.at_element context locals next (pointer_into id address) element count index whole
-          has_whole inside in
-      finds (with_field context locals 0 index next)
-      ∙ arrives
-      ∙ ap (λ (it : Layout). next (pointer_into id (address + index * it.size)) element)
-          (some-injective other layout (sym has_other ∙ has_layout))
+  pub callee_alike : (callee : FunctionRef)
+      → ReadAlike (callee_operands callee)
+      → (read_callee context new callee ≡ read_callee context old callee)
+        × (callee_too_deep context new callee ≡ callee_too_deep context old callee)
+  callee_alike (function _ _) _ = (rw known_alike, refl)
+  callee_alike (method table _ _ _) same =
+      let (reads, depth) = table_alike table same in (rw (known_alike, reads), rw (depth, reads))
+  callee_alike _ same = (rw same.0, refl)
 
-  pub same_element : {index : ℕ} {p : Place}
-      → Moves place count index p
-      → (next : Next)
-      → with_place context locals p next ≡ with_place context locals (field_of place 0 index) next
-  same_element (at_element _ _) _ = refl
-  same_element (moved {first} {p} more earlier small inside) next =
-      let declarations = context.declarations in
-      let (whole, has_whole) = some_found (layout_of declarations (array_of element count)) laid in
-      let (layout, has_layout, size) = array_size declarations element count whole has_whole in
-      let step = λ (n : ℤ) (pointer : Pointer) (ty : Concrete).
-        with_layout context ty λ it. next (moved_by context pointer (n *ℤ pos it.size)) ty in
-      let from = pointer_into id (address + first * layout.size) in
-      let steps : step (pos more) from element
-          ≡ next (moved_by context from (pos (more * layout.size))) element =
-        rw has_layout in
-      ap (λ found. bind found λ n. with_place context locals p (step n))
-        (small_count context locals more small)
-      ∙ same_element earlier (step (pos more))
-      ∙ element_at layout first (step (pos more)) has_layout (stays_inside earlier)
-      ∙ steps
-      ∙ ap (λ it. next (pointer_into id it) element)
-          (no_wrap address first more count layout.size (address_space declarations.target) inside
-            (omega only (ends, size, ap (size_in declarations) has_whole)))
-      ∙ sym (element_at layout (first + more) next has_layout inside)
+  pointee_alike : (callee : FunctionRef)
+      → ReadAlike (callee_operands callee)
+      → read_pointee context new callee ≡ read_pointee context old callee
+  pointee_alike (indirect_c _) _ = refl
+  pointee_alike callee same = (callee_alike callee same).0
+
+  pub rvalue_alike : (rvalue : Rvalue)
+      → ReadAlike (operands_of rvalue)
+      → evaluate context new rvalue ≡ evaluate context old rvalue
+  rvalue_alike (operand _) same = rw same.0
+  rvalue_alike (unary _ _ _) same = rw same.0
+  rvalue_alike (binary _ _ _ _) same = simp (same.0, same.1.0)
+  rvalue_alike (mul_add _ _ _ _ _) same = simp (same.0, same.1.0, same.1.1.0)
+  rvalue_alike (cast _ _ _) same = rw same.0
+  rvalue_alike (truncating_cast _ _ _) same = rw same.0
+  rvalue_alike (saturating_cast _ _ _) same = rw same.0
+  rvalue_alike (bit_cast _ _ _) same = rw same.0
+  rvalue_alike (rounding_cast _ _ _ _) same = rw same.0
+  rvalue_alike (choose_bits _ _) same = rw same.0
+  rvalue_alike (construct _ _ sources) same = rw (all_alike sources same)
+  rvalue_alike (extract _ _ _) same = rw same.0
+  rvalue_alike (variant_of _) same = rw same.0
+  rvalue_alike (load place) same = place_alike place _ same
+  rvalue_alike (address_of place) same = place_alike place _ same
+  rvalue_alike (variant_at place) same = place_alike place _ same
+  rvalue_alike (size_from table) same = rw ((table_alike table same).0, (table_alike table same).1)
+  rvalue_alike (align_from table) same = rw ((table_alike table same).0, (table_alike table same).1)
+  rvalue_alike (is_same a b) same =
+      let (left, right) = both_alike (table_operands a) (table_operands b) same in
+      simp ((table_alike a left).0, (table_alike a left).1, (table_alike b right).0,
+        (table_alike b right).1)
+  rvalue_alike (function_pointer callee) same =
+      rw ((callee_alike callee same).1, pointee_alike callee same)
+  rvalue_alike (intrinsic _ sources) same = rw (all_alike sources same)
+  rvalue_alike _ _ = refl

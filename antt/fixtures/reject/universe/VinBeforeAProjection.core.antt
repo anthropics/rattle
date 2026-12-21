@@ -1,9 +1,15 @@
--- expect: reject [CannotInfer] probe
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Introductions are checked and eliminations inferred (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not types"), and a `vin` is an
--- introduction, though it carries its type's data (docs/kernel/universe.md, "Unstable formers as input"). What is
--- projected from is inferred. Under `the` it is accepted: accept/universe/VinUnderAnAscriptionIsEliminated.
+-- vin's premise compares `e.0 u` with `v` under r = 0 at B, as B is there (docs/kernel/universe.md).
+-- Here B is `P @ i`, which is `Bool` where i = 0, and `e.0 x` and the variable c are different Bools. Compared at A, which is
+-- `One`, a type of one element, they would agree.
 
-probe : (X B : Type 0) (e : Equiv {0} {x : X} B) (r : {x : X}) → X
-probe = λ X B e r. (vin 0 {x : X} B e r (e.0 r)).x
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record One : Type 0 where
+
+bad : (P : Path (Type 0) Bool One) (e : Equiv {0} One Bool) (x : One) (i : 𝕀) (c : P @ i) → V i One (P @ i) e
+bad = λ P e x (i : 𝕀) c. vin i One (P @ i) e x c

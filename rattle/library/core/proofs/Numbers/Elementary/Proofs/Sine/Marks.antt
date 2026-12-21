@@ -1,251 +1,222 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An angle as a mark and a rest, and its sine from those.
+-- `sin`, `cos` and `tan` meet their clauses.
 
-use Prim.Native.Nat as N
-from Prim.Native.Nat use ℕ, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.TrigSeries use
-    sin-turns, turned, turned-mod
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use of_abs, sized, ◌≤±◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Polynomials use is_within
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use of_abs
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Code use
+    small_cos_code, small_cos_passes, small_cosine, small_ratio, small_sin_code, small_sin_passes,
+    small_slope, small_tan_code, small_tan_passes
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Kernels use
+    at_small, plainly, unweighed
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Pairs use
+    cosine_pair, pair_rounds, quotient_rounds, signed_pair
 from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Series use
-    at_square, cosine_series, ratio_series, taylor_cosine, taylor_sine
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Table use
-    Row, angle_near, angle_of, quarter, sum_of, widest
+    agree, at_square, cosine_series, ratio_series
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Small use
+    cosine_stands, sine_stands, tangent_close, tiny_cosine, tiny_sine, tiny_tangent
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Turns use
+    Splits, if_at_most, if_less, literal, size_is, splits
 from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Values use
-    Approx, nearby, no_smaller, of_angle, opposite, plus, product_size, same_real, times
-from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
-from RattleFloats.Proofs.Real use rat-add, rat-mul
-from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
-use RattleFloats.Solve.Real as S
-from RattleFloats.Solve.Real use of_≡, to_≡
+    fused_rounds, nonzero, with_least
+from Rattle.core.crate.proofs.Numbers.Elementary.Statements use CosMeets, SinMeets, TanMeets
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use size_pos
+use Rattle.core.specs.Numbers.Elementary.Angles as Angles
+use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
+from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use reduce, reduce_small
+from Rattle.core.specs.Numbers.Elementary.Models.SineTable use mark, row
+use Rattle.core.specs.Numbers.Elementary.Models.Trig as Trig
+use RattleFloats.Ieee as F
+from RattleFloats.Ieee use Float, binary64, fin, fits, inf, nan, with_sign
+from RattleFloats.Proofs.ErrorFree use Good, with_sign-fits
+from RattleFloats.Proofs.FloatOps use abs_val
+from RattleFloats.Proofs.Results use Close, RoundsWithin-of_Close
+from RattleFloats.Proofs.RoundRat use round_rat-neg, round_rat-val
+from RattleFloats.Proofs.Using use good_at
+from RattleFloats.Rounds use RoundsWithin, bit, round_rat
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Tracking use look, run, tests
 from RattleFloats.Value use val
-from reals.Analysis.Pi use π/2
-from reals.Analysis.Trig use cos_size, sin, sin-add, sin_size
+from RattleIntegers.Integer use pos, ℤ
+from RattleSep.Proofs.Ieee.Class use zero_exp
+from reals.Analysis.Trig use cos, sin
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use rat, whole, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌-◌ as ◌-ℝ◌
-from reals.Rational.Rat use abs, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
-from reals.Rational.RatLaws use nat-add, nat-mul, ℚ_algebra
-from reals.Solver.Order use abs-mul, abs_nonneg
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from reals.Field.CompleteField use rat
+from reals.Rational.Dec use T
+from reals.Rational.Rat use abs, 𝟘, 𝟙, ◌*◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use ℚ_algebra
+from reals.Solver.Order use ≤_refl
+from reals.Solver.Poly use var, ◌⊗◌
+from reals.Solver.Ring use eval
+from std.Bool use Bool, cond, false, true
+from std.List use [], ◌∷◌
+from std.Logic use inl
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- The angle is about d past this many steps, but for whole turns.
-pub record Past (θ : ℝ) (steps : ℕ) (d e : ℚ) : Type 0 where
-  pub on : ℕ
-  pub back : ℕ
-  pub counts : N.◌%◌ (N.◌+◌ steps back) 128 ≡ N.◌%◌ on 128
-  pub near : Approx d (θ -ℝ angle_of (nat on - nat back)) e
+abbrev Near : ℝ → Float → Type 0
+Near = RoundsWithin binary64 56
 
-angle-add : (a b c : ℚ) → a + b ≡ c → angle_of c ≡ angle_of a +ℝ angle_of b
-angle-add a b c is = to_≡ (
-    S.lin (S.multiple π/2 (of_≡ (ap rat (sym is) ∙ rat-add a b))) (reify atom) unfold follows in tt)
+abbrev IsSmall : Float → Type 0
+IsSmall x = 1 // (2 ^ 28) ≤ abs (val x) × abs (val x) ≤ 1 // 4
 
-pub at_start : (x : ℚ) → Past (rat x) 0 x 𝟘
-at_start x = record {
-  on = 0;
-  back = 0;
-  counts = omega;
-  near = record { is = S.lin tt (reify atom) unfold follows in tt };
-}
+by_size : (x : Float) (y : ℝ) (if_tiny : Float) (if_small : Float → Float) (otherwise : Float)
+    → Good x
+    → (abs (val x) ≤ 1 // (2 ^ 28) → Near y if_tiny)
+    → (IsSmall x → Near y (if_small x))
+    → (1 // 4 ≤ abs (val x) → Near y otherwise)
+    → Near y (Trig.by_size x if_tiny (if_small x) otherwise)
+by_size x y if_tiny if_small otherwise G tiny small large =
+    if_at_most
+      (λ b.
+        Near y (cond b otherwise (cond (F.lt (with_sign false x) Trig.tiny) if_tiny (if_small x))))
+      (literal Trig.small (1 // 4) unfold tests in tt) (size_is x G) large
+      λ below.
+        if_less (Near y) (size_is x G) (literal Trig.tiny (1 // (2 ^ 28)) unfold tests in tt) tiny
+          λ above. small (above, below)
 
-pub less_near : {θ : ℝ} {steps : ℕ} {d e f : ℚ} → Past θ steps d e → e ≤ f → Past θ steps d f
-less_near it more = record {
-  on = it.on;
-  back = it.back;
-  counts = it.counts;
-  near = nearby it.near (lin more (reify atom) unfold follows in tt);
-}
+size_splits : (s : Bool) (m : ℕ) (e : ℤ)
+    → T (fits binary64 (fin s m e))
+    → 1 // 4 ≤ abs (val (fin s m e))
+    → Splits (rat (val (fin false m e))) (Trig.split (fin false m e))
+size_splits s m e h large =
+    let (G, size) = size_is (fin s m e) (tt, h) in
+    splits (fin false m e) G (lin (size & large) (reify atom) unfold follows in tt)
 
-pub further : {θ : ℝ} {before after : ℕ} {d e r f : ℚ} (on back : ℕ)
-    → Past θ before d e
-    → N.◌%◌ (N.◌+◌ after back) 128 ≡ N.◌%◌ (N.◌+◌ before on) 128
-    → nat on - nat back ≤± nat (2 ^ 134)
-    → r - (d - (nat on - nat back) * (1 // 32 * quarter)) ≤± f - e - 1 // (2 ^ 126)
-    → Past θ after r f
-further {θ} on back it counts size near =
-    let sum =
-      angle-add (nat it.on - nat it.back) (nat on - nat back)
-        (nat (N.◌+◌ it.on on) - nat (N.◌+◌ it.back back))
-        (lin (nat-add it.on on & nat-add it.back back) (reify atom) unfold follows in tt) in
-    let earlier = it.counts in
-    record {
-      on = N.◌+◌ it.on on;
-      back = N.◌+◌ it.back back;
-      counts = omega only (counts, earlier);
-      near =
-          same_real
-            (nearby (plus it.near (opposite (angle_near _ _ size)))
-              (lin near (reify atom) unfold follows in tt))
-            (to_≡ (S.lin (of_≡ sum) (reify atom) unfold follows in tt));
-    }
+pub not_zero : (s : Bool) (m : ℕ) (e : ℤ) → 𝟘 < abs (val (fin s (suc m) e))
+not_zero s m e = subst (λ z. 𝟘 < z) (abs_val (fin s (suc m) e) tt).1 (size_pos m e)
 
-periodic : (turns : ℕ) (r : ℝ) → sin (r +ℝ angle_of (nat (N.◌*◌ 128 turns))) ≡ sin r
-periodic turns r =
-    let k = N.◌*◌ 4 turns in
-    let steps : rat {R = ℝ} (nat (N.◌*◌ 128 turns)) ≡ rat (nat 32) *ℝ whole k =
-      ap rat (ap nat {y = N.◌*◌ 32 k} omega ∙ nat-mul 32 k) ∙ rat-mul _ _ in
-    ap sin {y = r +ℝ whole k *ℝ π/2}
-      (to_≡ (S.lin (S.multiple π/2 (of_≡ steps)) (reify atom) unfold follows in tt))
-    ∙ sin-turns k r
-    ∙ turned-mod k r
-    ∙ ap (λ n. turned n r) {y = 0} omega
+itself : (s : Bool) (m : ℕ) (e : ℤ) (y : ℝ)
+    → T (fits binary64 (fin s (suc m) e))
+    → Close (bit 56) y (val (fin s (suc m) e))
+    → Near y (fin s (suc m) e)
+itself s m e y h close =
+    let size =
+      round_rat-val binary64 (fin false (suc m) e)
+        (with_sign-fits binary64 false (fin s (suc m) e) h) (size_pos m e) in
+    RoundsWithin-of_Close binary64 56 _ y _ _ (sym (signed s size)) close
+      (lin tt (reify atom) unfold follows in tt)
+  where
+    signed : (t : Bool)
+        → round_rat binary64 (val (fin false (suc m) e)) ≡ fin false (suc m) e
+        → round_rat binary64 (val (fin t (suc m) e)) ≡ fin t (suc m) e
+    signed false is = is
+    signed true is =
+        unfold val in
+        round_rat-neg binary64 (val (fin false (suc m) e))
+          (nonzero _ _ (not_zero false m e) (≤_refl ℚ_algebra _))
+        ∙ ap F.neg is
 
-pub from_mark : {θ : ℝ} {steps : ℕ} {d e : ℚ}
-    → Past θ steps d e
-    → (rest : ℝ) × Approx d rest e × (sin (angle_of (nat (N.◌%◌ steps 128)) +ℝ rest) ≡ sin θ)
-from_mark {θ} {steps} it =
-    let on = it.on in
-    let back = it.back in
-    let j = N.◌%◌ steps 128 in
-    let a = N.◌*◌ 128 (N.◌/◌ on 128) in
-    let b = N.◌*◌ 128 (N.◌/◌ (N.◌+◌ j back) 128) in
-    let counts = it.counts in
-    let same : nat (N.◌+◌ (N.◌+◌ j back) a) ≡ nat (N.◌+◌ on b) = ap nat (omega only counts) in
-    let first = angle-add (nat j) (nat a) _ refl in
-    let second = angle-add (nat on - nat back) (nat b) (nat j + nat a) (
-      lin (same & nat-add (N.◌+◌ j back) a & nat-add j back & nat-add on b) (reify atom)
-        unfold follows in tt) in
-    (_, it.near,
-      sym (periodic (N.◌/◌ on 128) _)
-        ∙ ap sin {y = θ +ℝ angle_of (nat b)}
-            (to_≡ (S.lin (of_≡ first & of_≡ second) (reify atom) unfold follows in tt))
-        ∙ periodic (N.◌/◌ (N.◌+◌ j back) 128) θ)
+near_one : (y : ℝ) → Close (bit 56) y 𝟙 → Near y (Ops.lit 0x3ff0000000000000)
+near_one y close =
+    let (G, one) = literal (Ops.lit 0x3ff0000000000000) 𝟙 unfold tests in tt in
+    let is =
+      sym (round_rat-val binary64 _ G.1 (lin one (reify atom) unfold follows in tt))
+      ∙ ap (round_rat binary64) one in
+    RoundsWithin-of_Close binary64 56 _ y _ _ is close (lin tt (reify atom) unfold follows in tt)
 
--- ---- Sizes
+-- To unfold this is to compute at an infinity.
+unfoldable pub computing : Unit {0}
+unfolding Trig.sin Trig.cos Trig.tan Trig.split Trig.split_further Trig.sine Trig.signed_sine
+    Trig.cosine Trig.quotient reduce reduce_small mark row
+computing = tt
 
--- The rest d is within δ of the scale μ, and r is nearly all of it.
-pub record Rest (θ : ℝ) (steps : ℕ) (d r μ δ : ℚ) : Type 0 where
-  pub past : Past θ steps d (δ * μ)
-  pub range : 1 // (2 ^ 63) ≤ μ × μ ≤ widest
-  pub size : abs r ≤ μ
-  pub main : d - r ≤± 1 // 1000 * μ
-  pub tight : N.◌%◌ steps 32 ≡ 0 → μ ≤ abs r
+small_sin : (x : Float) → Good x → IsSmall x → Near (sin (rat (val x))) (Trig.small_sin x)
+unfolding Trig.small_sin run look eval at_square
+small_sin x G range =
+    let (good, holds) =
+      at_small (1 // 4) (2 ^ 28) small_sin_code _ x small_sin_passes G
+        (lin range (reify atom) unfold follows in tt) tt in
+    let ys = run small_sin_code [ x ] in
+    let fit =
+      agree (small_ratio (var 0)) ratio_series (1 // 4) (1 // (2 ^ 63)) (val x)
+        (unfold is_within tests in tt) (of_abs _ _ range.1) in
+    let it =
+      sine_stands _ _ _ _ _ (lin range (reify atom) unfold follows in tt) fit
+        (unweighed _ _ _ holds.0) (lin tt (reify atom) unfold follows in tt) in
+    fused_rounds _ _ _ _ _ (good_at ys 11 good, good_at ys 12 good, G) it.positive
+      (with_least _ it (lin tt (reify atom) unfold follows in tt))
 
-abbrev pub quarter_past : ℝ → ℝ
-quarter_past θ = θ +ℝ whole 1 *ℝ π/2
+pub sin_meets : SinMeets
+unfolding Trig.sin
+sin_meets (nan _ _ _) _ = unfold Trig.small_sin in refl
+sin_meets (inf false) _ = unfold computing in refl
+sin_meets (inf true) _ = unfold computing in refl
+sin_meets (fin s zero e) h =
+    subst (λ d. Trig.sin (fin s 0 d) ≡ fin s 0 (pos 0)) (sym (zero_exp binary64 s e h)) refl
+sin_meets (fin s (suc m) e) h =
+    let x = fin s (suc m) e in
+    inl (
+      by_size x _ _ Trig.small_sin _ (tt, h)
+        (λ tiny.
+          itself s m e _ h
+            (tiny_sine _ _ tiny (lin tt (reify atom) unfold follows in tt) (not_zero s m e)))
+        (small_sin x (tt, h))
+        λ large. pair_rounds (signed_pair _ e _ (size_splits s _ e h large) s h))
 
-pub quarter_further : {θ : ℝ} {steps : ℕ} {d e : ℚ} (more : ℕ)
-    → Past θ steps d e
-    → N.◌%◌ more 128 ≡ N.◌%◌ (N.◌+◌ steps 32) 128
-    → Past (quarter_past θ) more d e
-quarter_further more it same =
-    let on = it.on in
-    let back = it.back in
-    let counts = it.counts in
-    let sum =
-      angle-add (nat on - nat back) (nat 32) (nat (N.◌+◌ on 32) - nat back)
-        (lin (nat-add on 32) (reify atom) unfold follows in tt) in
-    record {
-      on = N.◌+◌ on 32;
-      back = back;
-      counts = omega only (counts, same);
-      near = same_real it.near (to_≡ (S.lin (of_≡ sum) (reify atom) unfold follows in tt));
-    }
+small_cos : (x : Float) → Good x → IsSmall x → Near (cos (rat (val x))) (Trig.small_cos x)
+unfolding Trig.small_cos run look eval at_square
+small_cos x G range =
+    let (good, holds) =
+      at_small (1 // 4) (2 ^ 28) small_cos_code _ x small_cos_passes G
+        (lin range (reify atom) unfold follows in tt) tt in
+    let ys = run small_cos_code [ x ] in
+    let fit =
+      agree (small_cosine (var 0)) cosine_series (1 // 4) (1 // (2 ^ 61)) (val x)
+        (unfold is_within tests in tt) (of_abs _ _ range.1) in
+    let it =
+      cosine_stands _ _ _ _ _ range.1 fit (plainly _ _ holds.0)
+        (lin tt (reify atom) unfold follows in tt) in
+    fused_rounds _ _ _ _ _ (good_at ys 1 good, good_at ys 11 good, good_at ys 12 good) it.positive
+      (with_least _ it (lin tt (reify atom) unfold follows in tt))
 
-pub for_cosine : {θ : ℝ} {steps : ℕ} {d r μ δ : ℚ} (more : ℕ)
-    → Rest θ steps d r μ δ
-    → N.◌%◌ more 128 ≡ N.◌%◌ (N.◌+◌ steps 32) 128
-    → Rest (quarter_past θ) more d r μ δ
-for_cosine more it same = record {
-  past = quarter_further more it.past same;
-  range = it.range;
-  size = it.size;
-  main = it.main;
-  tight = λ none. it.tight (omega only (none, same));
-}
+pub cos_meets : CosMeets
+unfolding Trig.cos
+cos_meets (nan _ _ _) _ = unfold Trig.small_cos in refl
+cos_meets (inf false) _ = unfold computing in refl
+cos_meets (inf true) _ = unfold computing in refl
+cos_meets (fin s m e) h =
+    let x = fin s m e in
+    inl (
+      by_size x _ _ Trig.small_cos _ (tt, h)
+        (λ tiny. near_one _ (tiny_cosine _ _ tiny (lin tt (reify atom) unfold follows in tt)))
+        (small_cos x (tt, h))
+        λ large. pair_rounds (cosine_pair m e _ (size_splits s m e h large) s))
 
--- The result's scale t is the size of the mark's sine, or of the rest where that is 0.
-pub record Marked (j : ℕ) (s c : Double) (r t μ : ℚ) : Type 0 where
-  pub entries : Row j s c
-  pub range : 1 // (2 ^ 63) ≤ μ × μ ≤ t × t ≤ 𝟙
-  pub sizes : abs (val s.0) ≤ t × abs (val c.0) * μ ≤ t × abs r ≤ μ
-  pub line : t ≤ nat 2 * abs (val c.0 * r + val s.0)
-  pub leads : (val s.0 ≡ 𝟘) ⊎ (t ≤ abs (val s.0) × val c.0 * r ≤± 4998 // 10000 * t)
+small_tan : (x : Float) → Good x → IsSmall x → Near (Angles.tan (val x)) (Trig.small_tan x)
+unfolding Trig.small_tan run look eval at_square
+small_tan x G range =
+    let (good, holds) =
+      at_small (1 // 4) (2 ^ 28) small_tan_code _ x small_tan_passes G
+        (lin range (reify atom) unfold follows in tt) tt in
+    let ys = run small_tan_code [ x ] in
+    let fit =
+      agree (small_slope (var 0) ⊗ cosine_series) ratio_series (1 // 4) (1 // (2 ^ 62)) (val x)
+        (unfold is_within tests in tt) (of_abs _ _ range.1) in
+    let it =
+      tangent_close (small_slope (var 0)) _ _ _ _ (bit 56)
+        (lin range (reify atom) unfold follows in tt) fit (unweighed _ _ _ holds.0)
+        (lin tt (reify atom) unfold follows in tt) in
+    fused_rounds _ (988 // 1000 * abs (val x)) _ _ _ (good_at ys 18 good, good_at ys 19 good, G)
+      (lin range (reify atom) unfold follows in tt) it
 
-pub marked : {θ : ℝ} {steps : ℕ} {d r μ δ : ℚ} (s c : Double)
-    → Rest θ steps d r μ δ
-    → Row (N.◌%◌ steps 128) s c
-    → (t : ℚ) × Marked (N.◌%◌ steps 128) s c r t μ
-marked {θ} {steps} {d} {r} {μ} s c it entries = elim entries.shape [
-  | inl (at_root, none, one) ↦
-      let all_of_it = it.tight (omega only at_root) in
-      let line =
-        no_smaller (val c.0 * r + val s.0) (val c.0 * r) 𝟘
-          (lin (of_abs _ _ none) (reify atom) unfold follows in tt) in
-      let some : 𝟘 ≤ μ = lin it.range (reify atom) unfold follows in tt in
-      (μ,
-        record {
-          entries = entries;
-          range = lin it.range (reify atom) unfold follows in tt;
-          sizes =
-              lin (none & some & entries.cosine.most ✕ some & it.size) (reify atom)
-                unfold follows in tt;
-          line =
-              lin
-                (line
-                  & abs-mul ℚ_algebra (val c.0) r
-                  & one ✕ abs_nonneg ℚ_algebra r
-                  & all_of_it
-                  & some)
-                (reify atom) unfold follows in tt;
-          leads = inl (lin (of_abs _ _ none) (reify atom) unfold follows in tt);
-        })
-  | inr (large, ratio) ↦
-      let reach : abs (val c.0) * μ ≤ 4998 // 10000 * abs (val s.0) =
-        lin (ratio & it.range.1 ✕ abs_nonneg ℚ_algebra (val c.0)) (reify atom)
-          unfold follows in tt in
-      let product : val c.0 * r ≤± 4998 // 10000 * abs (val s.0) =
-        lin (reach & product_size (sized (val c.0)) (of_abs _ _ it.size)) (reify atom)
-          unfold follows in tt in
-      let line =
-        no_smaller (val c.0 * r + val s.0) (val s.0) (4998 // 10000 * abs (val s.0))
-          (lin product (reify atom) unfold follows in tt) in
-      (abs (val s.0),
-        record {
-          entries = entries;
-          range = lin (it.range & large & entries.sine.most) (reify atom) unfold follows in tt;
-          sizes = lin (reach & large & it.size) (reify atom) unfold follows in tt;
-          line = lin (line & large) (reify atom) unfold follows in tt;
-          leads = inr (lin tt (reify atom) unfold follows in tt, product);
-        })
-]
-
--- ---- The sine
-
--- E stands for cos d, and O for sin d / d.
-pub encloses : {θ : ℝ} {steps : ℕ} {d r t μ δ : ℚ} {s c : Double} (E O φ ψ : ℚ)
-    → Rest θ steps d r μ δ
-    → Marked (N.◌%◌ steps 128) s c r t μ
-    → 𝟘 ≤ δ
-    → E - at_square cosine_series d ≤± φ
-    → O - at_square ratio_series d ≤± ψ
-    → Approx
-        (sum_of s * E + sum_of c * (d * O))
-        (sin θ)
-        ((1 // (2 ^ 65) + 103 // 100 * (δ + φ + ψ)) * t)
-encloses {θ} {steps} {d} {r} {t} {μ} {δ} {s} {c} E O φ ψ it here some even odd =
-    let (rest, near, is) = from_mark it.past in
-    let sine = here.entries.sine in
-    let cosine = here.entries.cosine in
-    let size : d ≤± 1001 // 1000 * μ =
-      lin (it.main & of_abs _ _ it.size) (reify atom) unfold follows in tt in
-    let small : 1001 // 1000 * μ ≤ 79 // 100 = lin it.range (reify atom) unfold follows in tt in
-    let scale : 𝟘 ≤ t = lin here.range (reify atom) unfold follows in tt in
-    let first : sum_of s ≤± 1001 // 1000 * t =
-      lin (sized (val s.0) & of_abs _ _ sine.low_part & here.sizes.0 & scale) (reify atom)
-        unfold follows in tt in
-    let second : sum_of c ≤± 1001 // 1000 * abs (val c.0) =
-      lin (sized (val c.0) & of_abs _ _ cosine.low_part) (reify atom) unfold follows in tt in
-    let line : sum_of c * d ≤± 1003 // 1000 * t =
-      lin (product_size second size & here.sizes.1 & scale) (reify atom) unfold follows in tt in
-    let taylor =
-      plus (times sine.near first (of_angle 1 near (taylor_cosine d _ size small)) (cos_size rest))
-        (times cosine.near second (of_angle 0 near (taylor_sine d _ size small)) (sin_size rest)) in
-    let widths : 𝟘 ≤ φ × 𝟘 ≤ ψ = lin (even & odd) (reify atom) unfold follows in tt in
-    let fits_well = product_size first even & product_size line odd & widths ✕ scale in
-    let reduces_well = some ✕ here.sizes.1 & some ✕ scale ✕ it.range.1 & some ✕ scale in
-    nearby (same_real taylor (sym (sin-add _ rest) ∙ is)) (
-      lin (fits_well & reduces_well & here.sizes.0 & here.sizes.1 & here.range) (reify atom)
-        unfold follows in tt)
+pub tan_meets : TanMeets
+unfolding Trig.tan
+tan_meets (nan _ _ _) _ = unfold Trig.small_tan in refl
+tan_meets (inf false) _ = unfold computing in refl
+tan_meets (inf true) _ = unfold computing in refl
+tan_meets (fin s zero e) h =
+    subst (λ d. Trig.tan (fin s 0 d) ≡ fin s 0 (pos 0)) (sym (zero_exp binary64 s e h)) refl
+tan_meets (fin s (suc m) e) h =
+    let x = fin s (suc m) e in
+    inl (
+      by_size x _ _ Trig.small_tan _ (tt, h)
+        (λ tiny.
+          itself s m e _ h
+            (tiny_tangent _ _ tiny (lin tt (reify atom) unfold follows in tt) (not_zero s m e)))
+        (small_tan x (tt, h))
+        λ large.
+          let it = size_splits s _ e h large in
+          quotient_rounds _ _ _ (signed_pair _ e _ it s h) (cosine_pair _ e _ it s))

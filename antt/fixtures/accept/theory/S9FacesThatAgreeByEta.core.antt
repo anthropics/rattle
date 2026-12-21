@@ -1,16 +1,12 @@
 -- expect: accept
--- theory: S9, S11
+-- theory: T5.5, T5.3, Δ1.1, Δ1.2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row S9 (and S11): the faces agree up to EQUALITY where two equations
--- hold. Here only by η.
+-- docs/kernel/theory.md, "Levels": (u + n)[ℓ/u] = ℓ + n, and substitution goes through ⊔. An
+-- instance of a definition has its form and its body at the level put for the parameter (Δ1).
 
-data S : Type 0 where
-  pt : S
+U {u v} : Type ((u + 2) ⊔ (v + 1))
+U = Type ((u + 1) ⊔ v)
 
-data Q : Type 0 where
-  hub : (f : S → Q) → Q
-  sq : (f : S → Q) → (i j : 𝕀) → Q [i = 0 ↦ hub f | j = 0 ↦ hub (λ y. f y)]
-
-row : (f : S → Q) → Path Q (sq f 0 0) (hub f)
-row = λ f. ⟨_⟩ hub (λ y. f y)
+row {α β} : Path (Type ((α + 2) ⊔ (β + 2))) (U {α ⊔ β, β + 1}) (Type ((α + 1) ⊔ (β + 1)))
+row = ⟨_⟩ U {α ⊔ β, β + 1}

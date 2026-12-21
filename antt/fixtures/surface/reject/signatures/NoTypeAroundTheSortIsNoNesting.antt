@@ -1,8 +1,12 @@
--- expect: reject [NotASignature] T
--- message: `T` may occur in a constructor's type only at the end of a field's type, as `X …` or `B → X …` with `X` the type, and `(T, T)` is not of that form
+-- expect: reject [NotStrictlyPositive] Bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A tuple is no type, so `T` stands inside no other type here: the text is at fault, and is not told of nested recursion, which to a front end means a gap of antt's.
-data T : Type 0 where
-  leaf : T
-  node : (T , T) → T
+-- The sort being declared may occur in a constructor's type only as the target of a field;
+-- to the left of an arrow inside a field it is not strictly positive (docs/kernel/signatures.md
+-- R1; s4 §4.9). Rejected by the elaborator, by shape, before the kernel is asked.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Bad : Type 0 where
+  mk : (Bad → ℕ) → Bad

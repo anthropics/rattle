@@ -1,40 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `descriptions/src/Io/Models.antt`.
+-- What proofs need about `descriptions/src/Io/Owning.antt`.
 
-use Prim.Native.Char as Chars
-use Prim.Native.Nat as Nat
-from Prim.Native.Nat use ℕ
-use Prim.Native.String as Text
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Models use
-    events_model, log_model, step_in, step_model, strings_in, strings_model
-from RattleDescriptions.Io.Sessions use Log, Step
-from RattleDescriptions.Proofs.IoModels use
-    exchange_codec, list_codec, log_codec, step_codec, strings_codec
-from RattleOwnership.Model use Model
-from std.List use List
-from std.Path use ◌≡◌
+mod Owning {𝓁} where
+from RattleDescriptions.Callable {𝓁} use with_starred
+from RattleDescriptions.Function {𝓁} use FunctionContract
+from RattleDescriptions.Io.Owning {𝓁} use OwningFunction
+from RattleDescriptions.Spec {𝓁} use read_rules
+from RattleOwnership.Setting {𝓁} use the_base
 
-pub events_in : Model → List Exchange
-events_in = (list_codec exchange_codec).from_model
-
-pub events_are : (all : List Exchange) → events_in (events_model all) ≡ all
-unfolding events_in events_model
-events_are = (list_codec exchange_codec).round_trip
-
-pub step_is : (it : Step) → step_in (step_model it) ≡ it
-unfolding step_in step_model
-step_is = step_codec.round_trip
-
-pub log_in : Model → Log
-log_in = log_codec.from_model
-
-pub log_is : (log : Log) → log_in (log_model log) ≡ log
-unfolding log_in log_model
-log_is = log_codec.round_trip
-
-pub strings_are : (strings : List (List ℕ)) → strings_in (strings_model strings) ≡ strings
-unfolding strings_in strings_model
-strings_are = strings_codec.round_trip
+abbrev pub owning_contract : OwningFunction → FunctionContract
+owning_contract f = record {
+  id = f.plain.id;
+  is_confined = f.plain.is_confined;
+  Generics = f.plain.Generics;
+  at_generics = λ D g.
+      let it = f.plain.at_generics D g in
+      record {
+        generic_args = it.generic_args;
+        constraints = it.constraints;
+        callable = with_starred (read_rules it) (f.starred D g);
+      };
+}

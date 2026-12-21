@@ -1,393 +1,386 @@
--- Copyright (c) 2024 Damien Thomine. All rights reserved.
+-- Copyright (c) 2025 Damien Thomine. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damien Thomine, Pietro Monticone
+-- Authors: Damien Thomine
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topological entropy of the image of a set under a semiconjugacy
+-- # Topological entropy of subsets: monotonicity, closure, union
 --
--- Consider two dynamical systems `(X, S)` and `(Y, T)` together with a semiconjugacy `φ`:
---
--- ```
--- X ---S--> X
--- |         |
--- φ         φ
--- |         |
--- v         v
--- Y ---T--> Y
--- ```
---
--- We relate the topological entropy of a subset `F ⊆ X` with the topological entropy
--- of its image `φ '' F ⊆ Y`.
---
--- The best-known theorem is that, if all maps are uniformly continuous, then
--- `cover_entropy T (φ '' F) ≤ cover_entropy S F`. This is theorem
--- `cover_entropy-image-le_of_UniformContinuous` herein. We actually prove the much more general
--- statement that `cover_entropy T (φ '' F) ≡ cover_entropy S F` if `X` is endowed with the pullback
--- by `φ` of the uniform structure of `Y`.
---
--- This more general statement has another direct consequence: if `F` is `S`-invariant, then the
--- topological entropy of the restriction of `S` to `F` is exactly `cover_entropy S F`. This
--- corollary is essential: in most references, the entropy of an invariant subset (or subsystem) `F`
--- is defined as the entropy of the restriction to `F` of the system. We chose instead to give a
--- direct definition of the topological entropy of a subset, so as to avoid working with subtypes.
--- Theorem `cover_entropy-restrict` shows that this choice is coherent with the literature.
+-- This file contains general results about the topological entropy of various subsets of the same
+-- dynamical system `(X, T)`. We prove that:
+-- - the topological entropy `cover_entropy T F` of `F` is monotone in `F`: the larger the subset,
+--   the larger its entropy.
+-- - the topological entropy of a subset equals the entropy of its closure.
+-- - the entropy of the union of two sets is the maximum of their entropies. We generalize
+--   the latter property to finite unions.
 --
 -- ## Implementation notes
--- We use only the definition of the topological entropy using covers; the simplest version of
--- `IsDynCoverOf.image` for nets fails.
 --
--- ## Main results
--- - `cover_entropy-image_of_comap`/`cover_entropy_inf-image_of_comap`: the entropy of `φ '' F`
---   equals the entropy of `F` if `X` is endowed with the pullback by `φ` of the uniform structure
---   of `Y`.
--- - `cover_entropy-image-le_of_UniformContinuous`/`cover_entropy_inf-image-le_of_UniformContinuous`:
---   the entropy of `φ '' F` is lower than the entropy of `F` if `φ` is uniformly continuous.
--- - `cover_entropy-restrict`: the entropy of the restriction of `S` to an invariant set `F` is
---   `cover_entropy S F`.
+-- Most results are proved using only the definition of the topological entropy by covers. Some
+-- lemmas of general interest are also proved for nets.
 --
 -- ## Tags
--- entropy, semiconjugacy
+--
+-- closure, entropy, subset, union
 
+from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
 use mathlib.Analysis.Asymptotics.ExpGrowth.ExpGrowth
-from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-partial_order
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
+from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-has_add, EnnReal-partial_order
+use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.Rel use SetRel
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Prod
-from mathlib.Data.ENat.Basic use ENat-has_le, ENat-order_top, ENat-preorder
-from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast
+from mathlib.Data.ENat.Basic use ENat-has_add, ENat-has_le, ENat-order_top, ENat-preorder
+from mathlib.Data.ENat.Defs use ENat, ENat-coded, ENat-has_nat_cast, ℕ∞
 from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-from mathlib.Data.EReal.Basic use EReal-coded, EReal-complete_linear_order, EReal-partial_order
+from mathlib.Data.ENat.Monoid use ENat-linear_ordered_add_comm_monoid_with_top
+from mathlib.Data.EReal.Basic use
+    EReal, EReal-coded, EReal-complete_linear_order, EReal-has_bot, EReal-linear_order,
+    EReal-partial_order, EReal-sup_set
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.Data.Finset.Lattice.Fold use map-Finset-sup
 from mathlib.Data.Set.Defs use Set-has_subset_sign
 from mathlib.Dynamics.TopologicalEntropy.CoverEntropy use
-    IsDynCoverOf, IsDynCoverOfᵖ, cover_entropy, cover_entropy-Antitone, cover_entropy_entourage,
-    cover_entropy_entourage-Antitone, cover_entropy_entourage-le-cover_entropy, cover_entropy_inf,
-    cover_entropy_inf-Antitone, cover_entropy_inf_entourage, cover_entropy_inf_entourage-Antitone,
-    cover_entropy_inf_entourage-le-cover_entropy_inf, cover_mincard, cover_mincard_finite_iff
+    IsDynCoverOf, IsDynCoverOfᵖ, cover_entropy, cover_entropy-empty, cover_entropy_entourage,
+    cover_entropy_entourage-Antitone, cover_entropy_inf, cover_entropy_inf_entourage,
+    cover_entropy_inf_entourage-Antitone, cover_mincard, cover_mincard_finite_iff
 from mathlib.Dynamics.TopologicalEntropy.DynamicalEntourage use
-    dyn_entourage, dyn_entourage-comp-subset
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Logic.Function.Conjugate use Semiconj
-use mathlib.Order.Filter.Map.Filter
+    ball-dyn_entourage-mem-nhds, dyn_entourage-comp-subset
+from mathlib.Dynamics.TopologicalEntropy.NetEntropy use
+    IsDynNetIn, net_entropy_entourage, net_entropy_inf_entourage, net_maxcard
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_bot
+use mathlib.Order.Defs.Prop.Pi
+from mathlib.Order.Hom.BoundedLattice use
+    SupBotHom, SupBotHom-coded, SupBotHom-fun_like, SupBotHom-sup_bot_hom_class
 use mathlib.Order.Monotone.Defs.Antitone
 use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Algebra use
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, MulZeroClass-to_zero, Nat-has_le,
-    Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_zero_class, zero-le
+use mathlib.Order.WithBot.WithTop
+from mathlib.Prelude.Algebra use Nat-has_add, Pi-has_add, ℕ↑
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, ap, dec, enc, in_all, in_and, in_ex,
-    obtain, or_elim, out_ex, subst⁻¹, sym, ×_encodes, Π_coded, Π_encodes, Σ_coded, ℕ, →_encodes, ∃,
-    ∃_encodes, ∅, ∥∥₁_mere, ≡_encodes, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁,
-    ◌⬝◌, ⟦◌⟧
+    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
+    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
+    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
+    Zero-coded, ap, dec, fun_ext, in_all, in_and, in_eq, in_ex, le_of_le_of_eq, obtain, or_elim,
+    out_ex, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ_coded,
+    →_encodes, ∀ᵖ, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ◌+◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
     ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLinearOrder-to_completely_distrib_lattice,
-    CompletelyDistribLattice-to_complete_lattice, Finset, Finset-has_empty_collection,
-    Finset-set_like, Finset-set_like-coe, MapsTo, Nat-preorder, PartialOrder-to_preorder,
-    Pi-preorder, Preorder-to_le, Set, Set-Elem-sort, Set-coded, Set-complete_atomic_boolean_algebra,
-    Set-has_inter, Set-has_le, Set-has_membership, SetLike-has_membership, Subtype-is_empty,
-    classical_eq, eq-top-or-lt-top, exists_exists_and-eq-andᵖ, i_sup₂-le, le-top, le_antisymm,
-    le_trans, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ♯◌, （◌，◌）
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_conditionally_complete_lattice,
+    CompleteLattice-to_lattice, CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
+    CompletelyDistribLattice-to_complete_distrib_lattice,
+    CompletelyDistribLattice-to_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order, Finite, Finset,
+    Finset-coded, Finset-set_like, HeytingAlgebra-to_order_bot, Lattice-to_semilattice_sup,
+    Monotone, Nat-preorder, Order-Frame-to_heyting_algebra, PartialOrder-to_preorder, Pi-preorder,
+    Preorder-to_le, SemilatticeSup-to_max, Set, Set-boolean_algebra, Set-coded,
+    Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership, Set-has_union,
+    SetLike-has_membership, WithTop-coded, WithTop-preorder, bi_inf_mono, bi_sup_congr, bi_sup_mono,
+    classical_eq, eq-top-or-lt-top, i_sup-le, i_sup-sup-eq, i_sup₂-le, i_sup₂_mono, le-i_sup₂_of_le,
+    le-top, le_antisymm, le_trans, max-le, ⋃∈, ⨆∈, ⋃◌, ◌⊆◌, ♯◌, ⨆◌
 from mathlib.Prelude.Topology use
-    Filter-has_membership, UniformContinuous, UniformContinuousOn, UniformSpace, UniformSpace-coded,
-    comp_symm_mem-uniformity_sets, symmetrize-mem-uniformity
-from mathlib.Tactic.ToDual use le_of_le_of_eq''
-from mathlib.Topology.UniformSpace.Basic use
-    Subtype-uniform_space, UniformSpace-partial_order, uniformity-comap
-use mathlib.Topology.UniformSpace.Basic.UniformContinuous
-use mathlib.Topology.UniformSpace.Basic.UniformContinuousOn
+    Continuous, Filter-has_membership, UniformSpace, UniformSpace-to_topological_space, closure,
+    comp-mem-uniformity_sets, subset-closure, 𝓤◌
+from mathlib.Topology.ClusterPt use mem-closure_iff_nhds
+use mathlib.Topology.UniformSpace.Defs.UniformSpace
 mod ENat where
-  pub from mathlib.Basic.Real.ENatEnnReal.ENat use to_enn_real_mono
-  pub from mathlib.Data.ENat.Basic.ENat use nat_cast-le-nat_cast
+  pub from mathlib.Basic.Real.ENatEnnReal.ENat use to_enn_real, to_enn_real-add, to_enn_real_mono
+  pub from mathlib.Data.ENat.Basic.ENat use nat_cast-add
+
+mod Filter where
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff'
+
 mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use card-empty, card-image-le
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
+  pub from mathlib.Data.Finset.Card.Finset use card-union-le
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-union
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup-Set-eq-bi_union, sup-eq-i_sup
+
 pub mod IsDynCoverOf where
   pub from mathlib.Dynamics.TopologicalEntropy.CoverEntropy.IsDynCoverOf use
-      Nonempty-inter, cover_mincard-le-card, empty
-mod MapsTo where
-  pub from mathlib.Data.Set.Operations.MapsTo use restrict
-  pub from mathlib.Data.Set.Restrict.MapsTo use val-restrict_apply
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-mod Semiconj where
-  pub from mathlib.Dynamics.TopologicalEntropy.DynamicalEntourage.Semiconj use
-      preimage-dyn_entourage
-  pub from mathlib.Logic.Function.Conjugate.Semiconj use eq, fold
+      cover_mincard-le-card, of_entourage_subset
+
+pub mod IsDynNetIn where
+  pub from mathlib.Dynamics.TopologicalEntropy.NetEntropy.IsDynNetIn use fold, «unfold»
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-empty_of_IsEmpty, inter-eq_right
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Functor.Set use image-image-val-eq-dom_restrict-image
-  pub from mathlib.Data.Set.Image.Set use preimage_mono
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image, inter
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
+  pub from mathlib.Data.Set.Basic.Set use subset-union_left, subset-union_right
+  pub from mathlib.Data.Set.Finite.Lattice.Set use map-Finite-i_sup
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use subset-bi_union_of_mem
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use subset-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use def
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
     pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
 mod SetRel where
-  pub from mathlib.Basic.Rel.SetRel use IsSymm, symmetrize, symmetrize-subset_self
+  pub from mathlib.Basic.Rel.SetRel use comp-subset-comp_left
   unfoldable pub from mathlib.Basic.Rel.SetRel use comp
   unfoldable pub from mathlib.Basic.Rel.Cover.SetRel use IsCoverᵖ
 
   pub mod IsCover where
-    pub from mathlib.Basic.Rel.Cover.SetRel.IsCover use fold, «unfold»
+    pub from mathlib.Basic.Rel.Cover.SetRel.IsCover use union
 
-mod Subtype where
-  pub from mathlib.Basic.IsEmpty.Defs.Subtype use is_empty
-  pub from mathlib.Data.Set.Image.Subtype use coe-preimage_self, image-preimage-coe
+mod Root where
+  pub from mathlib.Prelude.Topology use closure
 
-mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Basic.UniformSpace use comap
-  unfoldable pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use ball
+-- ### Monotonicity of entropy as a function of the subset
 
 pub mod IsDynCoverOf where
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ where
-    pub image :
-        {s F : Set X} {V : SetRel Y Y} {S : X → X} {T : Y → Y} {φ : X → Y} {n : ℕ}
-        (h : Semiconj φ S T) (h' : IsDynCoverOf S F (Prod.map φ φ ⁻¹' V) n s)
-        → IsDynCoverOf T (φ '' F) V n (φ '' s)
-    unfolding IsDynCoverOfᵖ Set Set.image ◌∈ᵖ◌
-    image {F} {V} {φ} {n} h h' = SetRel.IsCover.fold λ x a.
-        obtain {P = λ x'. x' ∈ F × φ x' ≡ x} (dec a) λ (x : X) (hx, right). rw (← right) (
-          obtain (SetRel.IsCover.unfold h' x hx) λ y (hy, hxy). ∣ (φ y, (Set.mem-image_of_mem φ hy,
-            subst⁻¹ (（ x ， y ） ∈◌) (Semiconj.preimage-dyn_entourage h V n) hxy)) ∣₁)
+  pub monotone_subset {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {T : X → X} {F G s : Set X} {U : SetRel X X} {n : ℕ} (F_G : F ⊆ G)
+      (h : IsDynCoverOf T G U n s)
+      → IsDynCoverOf T F U n s
+  unfolding IsDynCoverOfᵖ Set Set.Subsetᵖ SetRel.IsCoverᵖ ◌≤ᵖ◌
+  monotone_subset F_G h = in_all₂ λ x hx. h ⬝ x ⬝ Set.Subset.unfold F_G x hx
 
-    pub preimage :
-        {F : Set X} {V : SetRel Y Y} {S : X → X} {T : Y → Y} {φ : X → Y} {n : ℕ}
-        (h : Semiconj φ S T) ⦃symmV : SetRel.IsSymm V⦄ {t : Finset Y}
-        (h' : IsDynCoverOf T (φ '' F) V n ⟦ t ⟧)
-        → ∃ λ (s : Finset X).
-          IsDynCoverOf S F (Prod.map φ φ ⁻¹' SetRel.comp V V) n ⟦ s ⟧ × ♯ s ≤ ♯ t
-    unfolding IsDynCoverOfᵖ Set Set.image Set.inter SetRel.IsCoverᵖ SetRel.comp UniformSpace.ball
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    preimage {F} {V} {T} {φ} {n} h h' =
-        let instance iX = classical_eq {α = X} in
-        or_elim (IsEmpty.or-Nonempty X)
-          (λ e. ∣ (∅,
-            rw (Set.eq-empty_of_IsEmpty F ⦃emps = Subtype.is_empty ⦃empα = e⦄ (◌∈ᵖ F)⦄)
-              (empty, rw Finset.card-empty (zero-le {α = ℕ}))) ∣₁)
-          λ ne. obtain (Nonempty-inter h') λ s (c, (d, i)).
-            let g = λ (x : Y).
-              let instance ix = Nonempty.intro x in
-              Function.sometimes
-                λ (e : El (x ∈ᵖ s)). Classical.choose (enc (Set.Nonempty.def.0 (i x (dec e)))) in
-            let G : (x : Y) → x ∈ s → g x ∈ UniformSpace.ball x (dyn_entourage T V n) ∩ φ '' F =
-              λ x e.
-                let instance ix = Nonempty.intro x in
-                dec (
-                  Function.sometimes_spec
-                    (λ z. El (z ∈ᵖ UniformSpace.ball x (dyn_entourage T V n) ∩ φ '' F))
-                    (λ e. Classical.choose (enc (Set.Nonempty.def.0 (i x (dec e))))) e
-                    (Classical.choose_spec (enc (Set.Nonempty.def.0 (i x e))))) in
-            let f = λ (y : Y).
-              Function.sometimes ⦃neβ = ne⦄ λ (e : El (y ∈ᵖ φ '' F)). Classical.choose e in
-            let P : (y : Y) → y ∈ φ '' F → f y ∈ F × φ (f y) ≡ y = λ y e. dec (
-              Function.sometimes_spec ⦃neα = ne⦄ (λ a. El (a ∈ᵖ F ∧ᵖ φ a ≡ᵖ y)) Classical.choose e
-                (Classical.choose_spec e)) in
-            ∣ (Finset.image (f ∘ g) s,
-              (in_all₂ λ x hx.
-                simp
-                  (Finset.coe-image, ← Semiconj.preimage-dyn_entourage h, exists_exists_and-eq-andᵖ)
-                  (obtain (out_ex (c ⬝ φ x ⬝ Set.mem-image_of_mem φ hx)) λ y hh.
-                    let hy = hh ⬝₀ in
-                    let hxy = hh ⬝₁ in
-                    let k = G y (dec hy) in
-                    in_ex y (
-                      in_and hy (
-                        Set.Subset.unfold (dyn_entourage-comp-subset T V V n) (φ x, φ (f (g y)))
-                          (dec (in_ex y (in_and hxy (rw (P (g y) (dec (k ⬝₁))).1 (k ⬝₀)))))))),
-              le_trans {α = ℕ} Finset.card-image-le d)) ∣₁
+pub mod IsDynNetIn where
+  pub monotone_subset {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {T : X → X} {F G s : Set X} {U : SetRel X X} {n : ℕ} (F_G : F ⊆ G)
+      (h : IsDynNetIn T F U n s)
+      → IsDynNetIn T G U n s
+  monotone_subset F_G h = fold (le_trans (IsDynNetIn.unfold h).0 F_G, (IsDynNetIn.unfold h).1)
 
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ where
-  pub le-cover_mincard-image :
-      {V : SetRel Y Y} {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) (F : Set X)
-      ⦃symmV : SetRel.IsSymm V⦄ (n : ℕ)
-      → cover_mincard S F (Prod.map φ φ ⁻¹' SetRel.comp V V) n ≤ cover_mincard T (φ '' F) V n
-  le-cover_mincard-image {V} {T} {φ} h F n =
-      or_elim (eq-top-or-lt-top (cover_mincard T (φ '' F) V n)) (λ e. rw e le-top)
-        λ lt. obtain ((cover_mincard_finite_iff T (φ '' F) V n).0 lt) λ t tp.
-          obtain (IsDynCoverOf.preimage h tp.0) λ s sp.
-            rw (← tp.1) (
-              le_trans (IsDynCoverOf.cover_mincard-le-card sp.0) (ENat.nat_cast-le-nat_cast.1 sp.1))
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ (T : X → X) (U : SetRel X X) where
+  pub cover_mincard-Monotone-subset : (n : ℕ) → Monotone λ (F : Set X). cover_mincard T F U n
+  unfolding cover_mincard
+  cover_mincard-Monotone-subset n =
+      Monotone.fold λ a b F_G. bi_inf_mono λ s. IsDynCoverOf.monotone_subset F_G
 
-  pub cover_mincard-image-le :
-      {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) (F : Set X) (V : SetRel Y Y) (n : ℕ)
-      → cover_mincard T (φ '' F) V n ≤ cover_mincard S F (Prod.map φ φ ⁻¹' V) n
-  cover_mincard-image-le {S} {φ} h F V n =
-      let instance d = classical_eq {α = Y} in
-      or_elim (eq-top-or-lt-top (cover_mincard S F (Prod.map φ φ ⁻¹' V) n)) (λ e. rw e le-top)
-        λ lt. obtain ((cover_mincard_finite_iff S F (Prod.map φ φ ⁻¹' V) n).0 lt) λ s sp.
-          rw (← sp.1) (
-            le_trans
-              (IsDynCoverOf.cover_mincard-le-card
-                (rw (← Finset.coe-image) at (IsDynCoverOf.image h sp.0)))
-              (ENat.nat_cast-le-nat_cast.1 Finset.card-image-le))
+  pub net_maxcard-Monotone-subset : (n : ℕ) → Monotone λ (F : Set X). net_maxcard T F U n
+  unfolding net_maxcard
+  net_maxcard-Monotone-subset n =
+      Monotone.fold λ a b F_G. bi_sup_mono λ s. IsDynNetIn.monotone_subset F_G
 
-  pub le-cover_entropy_entourage-image :
-      {V : SetRel Y Y} {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) (F : Set X)
-      ⦃symmV : SetRel.IsSymm V⦄
-      → cover_entropy_entourage S F (Prod.map φ φ ⁻¹' SetRel.comp V V)
-        ≤ cover_entropy_entourage T (φ '' F) V
-  unfolding cover_entropy_entourage ◌≤ᵖ◌
-  le-cover_entropy_entourage-image h F =
-      Monotone.unfold ExpGrowth.exp_growth_sup-Monotone _ _
-        (in_all λ n. Monotone.unfold ENat.to_enn_real_mono _ _ (le-cover_mincard-image h F n))
+  pub cover_entropy_inf_entourage-Monotone :
+      Monotone λ (F : Set X). cover_entropy_inf_entourage T F U
+  unfolding cover_entropy_inf_entourage
+  cover_entropy_inf_entourage-Monotone = Monotone.fold λ F G F_G.
+      Monotone.unfold ExpGrowth.exp_growth_inf-Monotone _ _ (
+        Pi.le_def.1 λ n.
+          Monotone.unfold ENat.to_enn_real_mono _ _
+            (Monotone.unfold (cover_mincard-Monotone-subset n) F G F_G))
 
-  pub le-cover_entropy_inf_entourage-image :
-      {V : SetRel Y Y} {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) (F : Set X)
-      ⦃symmV : SetRel.IsSymm V⦄
-      → cover_entropy_inf_entourage S F (Prod.map φ φ ⁻¹' SetRel.comp V V)
-        ≤ cover_entropy_inf_entourage T (φ '' F) V
-  unfolding cover_entropy_inf_entourage ◌≤ᵖ◌
-  le-cover_entropy_inf_entourage-image h F =
-      Monotone.unfold ExpGrowth.exp_growth_inf-Monotone _ _
-        (in_all λ n. Monotone.unfold ENat.to_enn_real_mono _ _ (le-cover_mincard-image h F n))
+  pub cover_entropy_entourage-Monotone : Monotone λ (F : Set X). cover_entropy_entourage T F U
+  unfolding cover_entropy_entourage
+  cover_entropy_entourage-Monotone = Monotone.fold λ F G F_G.
+      Monotone.unfold ExpGrowth.exp_growth_sup-Monotone _ _ (
+        Pi.le_def.1 λ n.
+          Monotone.unfold ENat.to_enn_real_mono _ _
+            (Monotone.unfold (cover_mincard-Monotone-subset n) F G F_G))
 
-  pub cover_entropy_entourage-image-le :
-      {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) (F : Set X) (V : SetRel Y Y)
-      → cover_entropy_entourage T (φ '' F) V ≤ cover_entropy_entourage S F (Prod.map φ φ ⁻¹' V)
-  unfolding cover_entropy_entourage ◌≤ᵖ◌
-  cover_entropy_entourage-image-le h F V =
-      Monotone.unfold ExpGrowth.exp_growth_sup-Monotone _ _
-        (in_all λ n. Monotone.unfold ENat.to_enn_real_mono _ _ (cover_mincard-image-le h F V n))
+  pub net_entropy_inf_entourage-Monotone : Monotone λ (F : Set X). net_entropy_inf_entourage T F U
+  unfolding net_entropy_inf_entourage
+  net_entropy_inf_entourage-Monotone = Monotone.fold λ F G F_G.
+      Monotone.unfold ExpGrowth.exp_growth_inf-Monotone _ _ (
+        Pi.le_def.1 λ n.
+          Monotone.unfold ENat.to_enn_real_mono _ _
+            (Monotone.unfold (net_maxcard-Monotone-subset n) F G F_G))
 
-  pub cover_entropy_inf_entourage-image-le :
-      {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) (F : Set X) (V : SetRel Y Y)
-      → cover_entropy_inf_entourage T (φ '' F) V
-        ≤ cover_entropy_inf_entourage S F (Prod.map φ φ ⁻¹' V)
-  unfolding cover_entropy_inf_entourage ◌≤ᵖ◌
-  cover_entropy_inf_entourage-image-le h F V =
-      Monotone.unfold ExpGrowth.exp_growth_inf-Monotone _ _
-        (in_all λ n. Monotone.unfold ENat.to_enn_real_mono _ _ (cover_mincard-image-le h F V n))
+  pub net_entropy_entourage-Monotone : Monotone λ (F : Set X). net_entropy_entourage T F U
+  unfolding net_entropy_entourage
+  net_entropy_entourage-Monotone = Monotone.fold λ F G F_G.
+      Monotone.unfold ExpGrowth.exp_growth_sup-Monotone _ _ (
+        Pi.le_def.1 λ n.
+          Monotone.unfold ENat.to_enn_real_mono _ _
+            (Monotone.unfold (net_maxcard-Monotone-subset n) F G F_G))
 
-  -- The entropy of `φ '' F` equals the entropy of `F` if `X` is endowed with the pullback by `φ`
-  -- of the uniform structure of `Y`.
-  pub cover_entropy-image_of_comap :
-      (u : UniformSpace Y) {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) (F : Set X)
-      → cover_entropy ⦃uX = u⦄ T (φ '' F) ≡ cover_entropy ⦃uX = UniformSpace.comap φ u⦄ S F
-  unfolding cover_entropy
-  cover_entropy-image_of_comap u {S} {T} {φ} h F =
-      let instance iu = u in
-      let instance iφ = UniformSpace.comap φ u in
-      le_antisymm
-        (i_sup₂-le λ V hV.
-          le_trans
-            (Antitone.unfold (cover_entropy_entourage-Antitone T _) _ _
-              SetRel.symmetrize-subset_self)
-            (le_trans (cover_entropy_entourage-image-le h F (SetRel.symmetrize V)) (
-              cover_entropy_entourage-le-cover_entropy S F (
-                rw uniformity-comap (
-                  Filter.mem-comap.1 (∣ (_, (symmetrize-mem-uniformity hV, Set.Subset.rfl)) ∣₁))))))
-        (i_sup₂-le λ U hU. obtain (simp (uniformity-comap _, Filter.mem-comap) at hU) λ _ (hV, hs).
-          obtain (comp_symm_mem-uniformity_sets hV) λ W (hW, (sW, WV)).
-            le_trans
-              (Antitone.unfold (cover_entropy_entourage-Antitone S F) _ U
-                (le_trans (Set.preimage_mono WV) hs))
-              (le_trans (le-cover_entropy_entourage-image h F ⦃symmV = sW⦄)
-                (cover_entropy_entourage-le-cover_entropy T _ hW)))
-
-  -- The entropy of `φ '' F` equals the entropy of `F` if `X` is endowed with the pullback by `φ`
-  -- of the uniform structure of `Y`. This version uses a `liminf`.
-  pub cover_entropy_inf-image_of_comap :
-      (u : UniformSpace Y) {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) (F : Set X)
-      → cover_entropy_inf ⦃uX = u⦄ T (φ '' F) ≡ cover_entropy_inf ⦃uX = UniformSpace.comap φ u⦄ S F
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃uX : UniformSpace X⦄ (T : X → X) where
+  pub cover_entropy_inf-Monotone : Monotone λ (F : Set X). cover_entropy_inf T F
   unfolding cover_entropy_inf
-  cover_entropy_inf-image_of_comap u {S} {T} {φ} h F =
-      let instance iu = u in
-      let instance iφ = UniformSpace.comap φ u in
+  cover_entropy_inf-Monotone = Monotone.fold λ F G F_G.
+      i_sup₂_mono λ U _. Monotone.unfold (cover_entropy_inf_entourage-Monotone T U) F G F_G
+
+  pub cover_entropy-Monotone : Monotone λ (F : Set X). cover_entropy T F
+  unfolding cover_entropy
+  cover_entropy-Monotone =
+      Monotone.fold
+        λ F G F_G. i_sup₂_mono λ U _. Monotone.unfold (cover_entropy_entourage-Monotone T U) F G F_G
+
+-- ### Closure
+
+pub mod IsDynCoverOf where
+  pub closure {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃uX : UniformSpace X⦄ {T : X → X} {F s : Set X} {U V : SetRel X X}
+      {n : ℕ} (h : Continuous T) (V_uni : V ∈ 𝓤 X) (s_cover : IsDynCoverOf T F U n s)
+      → IsDynCoverOf T (Root.closure F) (SetRel.comp V U) n s
+  unfolding IsDynCoverOfᵖ Set Set.inter SetRel.IsCoverᵖ SetRel.comp UniformSpace.ball ◌∈ᵖ◌ ◌≤ᵖ◌
+  closure {U} {n} h V_uni s_cover =
+      obtain ((Filter.HasBasis.mem_iff' UniformSpace.HasBasis-symmetric _).0 V_uni) λ W (l, e).
+        of_entourage_subset (SetRel.comp-subset-comp_left {S = U} e) (
+          in_all₂ λ x a.
+            obtain
+              (Set.Nonempty.unfold
+                (mem-closure_iff_nhds.0 a _ (ball-dyn_entourage-mem-nhds h (l ⬝₀) n x)))
+              λ y b. obtain (out_ex (s_cover ⬝ y ⬝ dec (b ⬝₁))) λ z cd. in_ex z (
+                in_and (cd ⬝₀) (
+                  Set.Subset.unfold (dyn_entourage-comp-subset _ W U n) (x, z)
+                    (dec (in_ex y (in_and (b ⬝₀) (cd ⬝₁)))))))
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃uX : UniformSpace X⦄ {T : X → X} where
+  mod _ {V : SetRel X X} (h : Continuous T) (F : Set X) (U : SetRel X X) (V_uni : V ∈ 𝓤 X) where
+    pub cover_mincard-closure-le :
+        (n : ℕ) → cover_mincard T (closure F) (SetRel.comp V U) n ≤ cover_mincard T F U n
+    cover_mincard-closure-le n =
+        or_elim (eq-top-or-lt-top (cover_mincard T F U n)) (λ e. rw e le-top)
+          λ lt. obtain ((cover_mincard_finite_iff T F U n).0 lt) λ s p.
+            rw (← p.1) (IsDynCoverOf.cover_mincard-le-card (IsDynCoverOf.closure h V_uni p.0))
+
+    pub cover_entropy_inf_entourage-closure :
+        cover_entropy_inf_entourage T (closure F) (SetRel.comp V U)
+        ≤ cover_entropy_inf_entourage T F U
+    unfolding ExpGrowth.exp_growth_inf cover_entropy_inf_entourage ∀ᵖ ◌≤ᵖ◌
+    cover_entropy_inf_entourage-closure =
+        Monotone.unfold ExpGrowth.exp_growth_inf-Monotone
+          (λ n. ENat.to_enn_real (cover_mincard T (closure F) (SetRel.comp V U) n))
+          (λ n. ENat.to_enn_real (cover_mincard T F U n))
+          (in_all λ n. Monotone.unfold ENat.to_enn_real_mono _ _ (cover_mincard-closure-le n))
+
+    pub cover_entropy_entourage-closure :
+        cover_entropy_entourage T (closure F) (SetRel.comp V U) ≤ cover_entropy_entourage T F U
+    unfolding ExpGrowth.exp_growth_sup cover_entropy_entourage ∀ᵖ ◌≤ᵖ◌
+    cover_entropy_entourage-closure =
+        Monotone.unfold ExpGrowth.exp_growth_sup-Monotone
+          (λ n. ENat.to_enn_real (cover_mincard T (closure F) (SetRel.comp V U) n))
+          (λ n. ENat.to_enn_real (cover_mincard T F U n))
+          (in_all λ n. Monotone.unfold ENat.to_enn_real_mono _ _ (cover_mincard-closure-le n))
+
+  mod _ {F : Set X} (h : Continuous T) where
+    pub cover_entropy_inf-closure : cover_entropy_inf T (closure F) ≡ cover_entropy_inf T F
+    unfolding cover_entropy_inf
+    cover_entropy_inf-closure =
+        le_antisymm
+          (i_sup₂-le λ U U_uni. obtain (comp-mem-uniformity_sets U_uni) λ V (V_uni, V_U).
+            le-i_sup₂_of_le V V_uni (
+              le_trans
+                (Antitone.unfold (cover_entropy_inf_entourage-Antitone T (closure F))
+                  (SetRel.comp V V) U V_U)
+                (cover_entropy_inf_entourage-closure h F V V_uni)))
+          (Monotone.unfold (cover_entropy_inf-Monotone T) F (closure F) subset-closure)
+
+    pub cover_entropy-closure : cover_entropy T (closure F) ≡ cover_entropy T F
+    unfolding cover_entropy
+    cover_entropy-closure =
+        le_antisymm
+          (i_sup₂-le λ U U_uni. obtain (comp-mem-uniformity_sets U_uni) λ V (V_uni, V_U).
+            le-i_sup₂_of_le V V_uni (
+              le_trans
+                (Antitone.unfold (cover_entropy_entourage-Antitone T (closure F)) (SetRel.comp V V)
+                  U V_U)
+                (cover_entropy_entourage-closure h F V V_uni)))
+          (Monotone.unfold (cover_entropy-Monotone T) F (closure F) subset-closure)
+
+-- ### Finite unions
+
+pub mod IsDynCoverOf where
+  pub union {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {T : X → X} {F G s t : Set X} {U : SetRel X X} {n : ℕ}
+      (hs : IsDynCoverOf T F U n s) (ht : IsDynCoverOf T G U n t)
+      → IsDynCoverOf T (F ∪ G) U n (s ∪ t)
+  unfolding IsDynCoverOfᵖ
+  union hs ht = SetRel.IsCover.union hs ht
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+  pub cover_mincard-union-le : (T : X → X) (F G : Set X) (U : SetRel X X) (n : ℕ)
+      → cover_mincard T (F ∪ G) U n ≤ cover_mincard T F U n + cover_mincard T G U n
+  cover_mincard-union-le T F G U n =
+      let instance iX = classical_eq {α = X} in
+      or_elim (eq-top-or-lt-top (cover_mincard T F U n)) (λ hF. rw (hF, top-add {α = ℕ∞} _) le-top)
+        λ hF.
+          or_elim (eq-top-or-lt-top (cover_mincard T G U n))
+            (λ hG. rw (hG, add-top {α = ℕ∞} _) le-top)
+            λ hG. obtain ((cover_mincard_finite_iff _ _ _ _).0 hF) λ s (s_cover, s_cover_mincard).
+              obtain ((cover_mincard_finite_iff _ _ _ _).0 hG) λ t (t_cover, t_cover_mincard).
+                rw (← s_cover_mincard, ← t_cover_mincard, ← ENat.nat_cast-add)
+                  (le_trans {b = ℕ↑ (♯ (s ∪ t))}
+                    (IsDynCoverOf.cover_mincard-le-card {s = s ∪ t}
+                      (rw (Finset.coe-union s t) (IsDynCoverOf.union s_cover t_cover)))
+                    unfold ENat ◌≤ᵖ◌ in
+                      Monotone.unfold ⦃oβ = _⦄ (WithTop.coe_mono {α = ℕ}) (♯ (s ∪ t)) (♯ s + ♯ t)
+                        (Finset.card-union-le s t))
+
+  pub cover_entropy_entourage-union : {T : X → X} {F G : Set X} {U : SetRel X X}
+      → cover_entropy_entourage T (F ∪ G) U
+        ≡ cover_entropy_entourage T F U ⊔ cover_entropy_entourage T G U
+  unfolding cover_entropy_entourage ◌≤ᵖ◌
+  cover_entropy_entourage-union {T} {F} {G} {U} =
       le_antisymm
-        (i_sup₂-le λ V v.
-          le_trans
-            (Antitone.unfold (cover_entropy_inf_entourage-Antitone T (φ '' F)) _ V
-              SetRel.symmetrize-subset_self)
-            (le_trans (cover_entropy_inf_entourage-image-le h F _) (
-              cover_entropy_inf_entourage-le-cover_entropy_inf S F (
-                rw uniformity-comap
-                  (Filter.mem-comap.1 (∣ (_, (symmetrize-mem-uniformity v, Set.Subset.rfl)) ∣₁))))))
-        (i_sup₂-le λ U w. obtain (simp (uniformity-comap _, Filter.mem-comap) at w) λ _ (v, s).
-          obtain (comp_symm_mem-uniformity_sets v) λ W (m, (y, c)).
-            le_trans
-              (Antitone.unfold (cover_entropy_inf_entourage-Antitone S F) _ U
-                (le_trans (Set.preimage_mono c) s))
-              (le_trans (le-cover_entropy_inf_entourage-image h F ⦃symmV = y⦄)
-                (cover_entropy_inf_entourage-le-cover_entropy_inf T _ m)))
+        (le_of_le_of_eq
+          (Monotone.unfold ExpGrowth.exp_growth_sup-Monotone _
+            ((λ n. ENat.to_enn_real (cover_mincard T F U n)) + λ n.
+              ENat.to_enn_real (cover_mincard T G U n))
+            (dec (
+              in_all λ n.
+                rw (← ENat.to_enn_real-add)
+                  (Monotone.unfold ENat.to_enn_real_mono _ _ (cover_mincard-union-le T F G U n)))))
+          ExpGrowth.exp_growth_sup-add)
+        (max-le {α = EReal}
+          (Monotone.unfold (cover_entropy_entourage-Monotone T U) _ _ Set.subset-union_left)
+          (Monotone.unfold (cover_entropy_entourage-Monotone T U) _ _ Set.subset-union_right))
 
-mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃uX : UniformSpace X⦄ {T : X → X} {F : Set X} where
-  pub cover_entropy-restrict-subset : {G : Set X} (hF : F ⊆ G) (hG : MapsTo T G G)
-      → cover_entropy (MapsTo.restrict T G G hG) ((λ s. s.0) ⁻¹' F) ≡ cover_entropy T F
-  cover_entropy-restrict-subset {G} hF hG =
-      sym (
-        cover_entropy-image_of_comap uX (Semiconj.fold (MapsTo.val-restrict_apply hG))
-          ((λ self. self.0) ⁻¹' F))
-      ∙ ap (cover_entropy T) (Subtype.image-preimage-coe G F ∙ Set.inter-eq_right.1 hF)
+  pub cover_entropy-union : ⦃uX : UniformSpace X⦄ {T : X → X} {F G : Set X}
+      → cover_entropy T (F ∪ G) ≡ cover_entropy T F ⊔ cover_entropy T G
+  unfolding cover_entropy
+  cover_entropy-union =
+      bi_sup_congr (λ i _. cover_entropy_entourage-union)
+      ∙ ap ⨆◌ (fun_ext λ _. i_sup-sup-eq)
+      ∙ i_sup-sup-eq
 
-  pub cover_entropy_inf-restrict-subset : {G : Set X} (hF : F ⊆ G) (hG : MapsTo T G G)
-      → cover_entropy_inf (MapsTo.restrict T G G hG) ((λ s. s.0) ⁻¹' F) ≡ cover_entropy_inf T F
-  cover_entropy_inf-restrict-subset {G} hF hG =
-      sym (
-        cover_entropy_inf-image_of_comap uX (Semiconj.fold (MapsTo.val-restrict_apply hG))
-          ((λ self. self.0) ⁻¹' F))
-      ∙ ap (cover_entropy_inf T) (Subtype.image-preimage-coe G F ∙ Set.inter-eq_right.1 hF)
+  mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ ⦃uX : UniformSpace X⦄ where
+    pub cover_entropy_inf-i_union-le : (T : X → X) (F : ι → Set X)
+        → ⨆ (λ (i : ι). cover_entropy_inf T (F i)) ≤ cover_entropy_inf T (⋃ F)
+    cover_entropy_inf-i_union-le T F =
+        i_sup-le λ i. Monotone.unfold (cover_entropy_inf-Monotone T) _ _ (Set.subset-i_union F i)
 
-  -- The entropy of the restriction of `T` to an invariant set `F` is `cover_entropy T F`. This
-  -- theorem justifies our definition of `cover_entropy T F`.
-  pub cover_entropy-restrict :
-      (h : MapsTo T F F) → cover_entropy (MapsTo.restrict T F F h) Set.univ ≡ cover_entropy T F
-  cover_entropy-restrict h =
-      rw (← Subtype.coe-preimage_self F) (cover_entropy-restrict-subset Set.Subset.rfl h)
+    pub cover_entropy-i_union-le :
+        (T : X → X) (F : ι → Set X) → ⨆ (λ (i : ι). cover_entropy T (F i)) ≤ cover_entropy T (⋃ F)
+    cover_entropy-i_union-le T F =
+        i_sup-le λ i. Monotone.unfold (cover_entropy-Monotone T) _ _ (Set.subset-i_union F i)
 
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃uX : UniformSpace X⦄
-    ⦃uY : UniformSpace Y⦄ {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T)
-    (h' : UniformContinuous φ) (F : Set X) where
-  -- The entropy of `φ '' F` is at most the entropy of `F` if `φ` is uniformly continuous.
-  pub cover_entropy-image-le_of_UniformContinuous : cover_entropy T (φ '' F) ≤ cover_entropy S F
-  cover_entropy-image-le_of_UniformContinuous =
-      rw (cover_entropy-image_of_comap uY h F)
-        (Antitone.unfold (cover_entropy-Antitone S F) _ _ (UniformContinuous.iff_le-comap.0 h'))
+    pub cover_entropy_inf-bi_union-le : (s : Set ι) (T : X → X) (F : ι → Set X)
+        → ⨆∈ s (λ (i : ι). cover_entropy_inf T (F i)) ≤ cover_entropy_inf T (⋃∈ s F)
+    cover_entropy_inf-bi_union-le s T F =
+        i_sup₂-le
+          λ i hi. Monotone.unfold (cover_entropy_inf-Monotone T) _ _ (Set.subset-bi_union_of_mem hi)
 
-  -- The entropy of `φ '' F` is at most the entropy of `F` if `φ` is uniformly continuous. This
-  -- version uses a `liminf`.
-  pub cover_entropy_inf-image-le_of_UniformContinuous :
-      cover_entropy_inf T (φ '' F) ≤ cover_entropy_inf S F
-  cover_entropy_inf-image-le_of_UniformContinuous =
-      rw (cover_entropy_inf-image_of_comap uY h F)
-        (Antitone.unfold (cover_entropy_inf-Antitone S F) _ _ (UniformContinuous.iff_le-comap.0 h'))
+    pub cover_entropy-bi_union-le : (s : Set ι) (T : X → X) (F : ι → Set X)
+        → ⨆∈ s (λ (i : ι). cover_entropy T (F i)) ≤ cover_entropy T (⋃∈ s F)
+    cover_entropy-bi_union-le s T F =
+        i_sup₂-le
+          λ i hi. Monotone.unfold (cover_entropy-Monotone T) _ _ (Set.subset-bi_union_of_mem hi)
 
-mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃uX : UniformSpace X⦄
-    ⦃uY : UniformSpace Y⦄ {S : X → X} {T : Y → Y} {φ : X → Y} (h : Semiconj φ S T) {F G : Set X}
-    (h' : UniformContinuousOn φ G) (hF : F ⊆ G) (hG : MapsTo S G G) where
-  pub cover_entropy-image-le_of_UniformContinuousOn_invariant :
-      cover_entropy T (φ '' F) ≤ cover_entropy S F
-  unfolding Set.dom_restrict
-  cover_entropy-image-le_of_UniformContinuousOn_invariant =
-      rw (← cover_entropy-restrict-subset hF hG) (
-        le_of_le_of_eq''
-          (cover_entropy-image-le_of_UniformContinuous
-            (Semiconj.fold λ x. ap φ (MapsTo.val-restrict_apply hG x) ∙ Semiconj.eq h x.0)
-            (UniformContinuousOn.iff_restrict.0 h') ((λ self. self.0) ⁻¹' F))
-          (ap (cover_entropy T) (
-            sym Set.image-image-val-eq-dom_restrict-image
-            ∙ ap (◌''◌ φ) (Subtype.image-preimage-coe G F ∙ Set.inter-eq_right.1 hF))))
+  -- Topological entropy `cover_entropy T` as a `SupBotHom` function of the subset.
+  unfoldable pub cover_entropy_sup_bot_hom :
+      ⦃uX : UniformSpace X⦄ (T : X → X) → SupBotHom (Set X) EReal
+  cover_entropy_sup_bot_hom T = record {
+    to_sup_hom = record { to_fun = cover_entropy T; map_sup'' = λ x x'. in_eq cover_entropy-union };
+    map_bot'' = in_eq cover_entropy-empty;
+  }
 
-  pub cover_entropy_inf-image-le_of_UniformContinuousOn_invariant :
-      cover_entropy_inf T (φ '' F) ≤ cover_entropy_inf S F
-  unfolding Set.dom_restrict
-  cover_entropy_inf-image-le_of_UniformContinuousOn_invariant =
-      rw (← cover_entropy_inf-restrict-subset hF hG) (
-        le_of_le_of_eq''
-          (cover_entropy_inf-image-le_of_UniformContinuous
-            (Semiconj.fold λ x. ap φ (MapsTo.val-restrict_apply hG x) ∙ Semiconj.eq h x.0)
-            (UniformContinuousOn.iff_restrict.0 h') ((λ self. self.0) ⁻¹' F))
-          (ap (cover_entropy_inf T) (
-            sym Set.image-image-val-eq-dom_restrict-image
-            ∙ ap (◌''◌ φ) (Subtype.image-preimage-coe G F ∙ Set.inter-eq_right.1 hF))))
+mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃uX : UniformSpace X⦄ where
+  pub cover_entropy-i_union_of_Finite : ⦃finι : Finite ι⦄ {T : X → X} {F : ι → Set X}
+      → cover_entropy T (⋃ F) ≡ ⨆ λ (i : ι). cover_entropy T (F i)
+  unfolding DFunLike.coe Set.i_union cover_entropy_sup_bot_hom
+  cover_entropy-i_union_of_Finite {T} {F} = Set.map-Finite-i_sup (cover_entropy_sup_bot_hom T) F
+
+  pub cover_entropy-bi_union-Finset : {T : X → X} {F : ι → Set X} {s : Finset ι}
+      → cover_entropy T (⋃∈ s F) ≡ ⨆∈ s λ (i : ι). cover_entropy T (F i)
+  unfolding DFunLike.coe cover_entropy_sup_bot_hom
+  cover_entropy-bi_union-Finset {T} {F} {s} =
+      rw (← Finset.sup-Set-eq-bi_union s F, ← Finset.sup-eq-i_sup)
+        (map-Finset-sup (cover_entropy_sup_bot_hom T) s F)

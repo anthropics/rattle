@@ -1,179 +1,275 @@
--- Copyright (c) 2023 Xavier Roblot. All rights reserved.
+-- Copyright (c) 2021 Lu-Ming Zhang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Xavier Roblot
+-- Authors: Lu-Ming Zhang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Gershgorin's circle theorem
+-- # Hadamard product of matrices
 --
--- This file gives the proof of Gershgorin's circle theorem `eigenvalue_mem-ball` on the eigenvalues
--- of matrices and some applications.
+-- This file defines the Hadamard product `Matrix.hadamard`
+-- and contains basic properties about them.
+--
+-- ## Main definition
+--
+-- - `Matrix.hadamard`: defines the Hadamard product,
+--   which is the pointwise product of two matrices of the same size.
+--
+-- ## Notation
+--
+-- * `⊙`: the Hadamard product `Matrix.hadamard`;
 --
 -- ## References
 --
--- * https://en.wikipedia.org/wiki/Gershgorin_circle_theorem
+-- * <https://en.wikipedia.org/wiki/hadamard_product_(matrices)>
+--
+-- ## Tags
+--
+-- hadamard product, hadamard
 
-use mathlib.Algebra.Group.DivInvMonoid as GroupDivInvMonoid
-use mathlib.Algebra.Group.DivInvMonoid.SubNegZeroMonoid
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Base.Notation use ⟦◌⟧
-from mathlib.Base.Real use Real-coded
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑◌
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower, SMulCommClass, mul-smul_comm, smul-mul_assoc
+from mathlib.Algebra.Group.Idempotent use IsIdempotentElem, IsIdempotentElemᵖ
+from mathlib.Algebra.Group.Monoid use MulOne-to_mul, MulOne-to_one, MulOneClass, mul-one, one-mul
+from mathlib.Algebra.Group.Semigroup use
+    CommMagma, CommMagma-to_mul, Semigroup, Semigroup-to_mul, mul_assoc, mul_comm
+from mathlib.Algebra.GroupWithZero.Defs use
+    MulZeroClass, MulZeroClass-to_mul, MulZeroOneClass, MulZeroOneClass-to_mul_zero_class,
+    SemigroupWithZero-to_semigroup, mul-zero, zero-mul
+from mathlib.Algebra.Notation.Defs use ite-mul, mul-ite
+from mathlib.Algebra.Ring.Defs use
+    Distrib, NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalSemiring, left_distrib, right_distrib
+from mathlib.Algebra.Star.Basic use
+    InvolutiveStar-to_star, StarMul, StarMul-to_involutive_star, star-mul
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-from mathlib.Data.ENat.Basic use ENat-has_one, ENat-preorder
-from mathlib.Data.Matrix.Mul use dot_product
-from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-self
+from mathlib.Data.Matrix.Diagonal use Matrix-one
+from mathlib.Data.Matrix.Mul use dot_product, ◌*ₘ◌, ◌ᵥ*◌, ◌⬝ᵥ◌
+from mathlib.Instances.Parts.Data use basics, class_codes, function_rings, semirings
+from mathlib.LinearAlgebra.Matrix.ConjTranspose use ◌ᴴ
 from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add_comm_monoid, Matrix-coded, Matrix-has_module, Matrix-unwrap-cast
-from mathlib.LinearAlgebra.StdBasis use Module-Free-function
+    Matrix, Matrix-add, Matrix-coded, Matrix-smul, Matrix-unwrap-cast, Matrix-zero, ◌ᵀ
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, Algebra-id, Algebra-to_smul_comm_class, CommRing-to_comm_semiring,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, DFinsupp-equiv_like_linear_equiv,
-    Distrib-to_mul, DistribMulAction-to_mul_action, DivisionRing-to_ring, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Function-smul_comm_class,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_pos_mul_mono,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, LinearMap-add_comm_monoid, LinearMap-coded,
-    LinearMap-has_module, Module-to_distrib_mul_action, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring-to_semigroup_with_zero, Pi-Function-has_module, Pi-add_comm_group,
-    Pi-add_comm_monoid, Ring-to_add_comm_group, Ring-to_semiring, RingHomInvPair-ids,
-    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, Submodule-coded,
-    Submodule-has_bot, Submodule-partial_order, Submodule-set_like,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    distrib_of_semiring, is_domain_of_semifield, le_of_mul-le-mul_right, mul-le-mul_of_nonneg_left,
-    mul_zero_class_of_semiring, neg-sub, sub-mul, sub-zero, ∑∈, ∑◌
-from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_normed_add_group,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedField, NormedField-to_field, NormedField-to_norm,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, Real-field, Real-has_le,
-    Real-has_lt, Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring,
-    Real-linear_order, Real-partial_order, Real-preorder, Real-semilattice_sup,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, mem-closed_ball_iff_norm',
-    norm-le-zero_iff, norm-mul, norm-neg, norm-pos_iff, norm-sum-le, norm_nonneg, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, ap, dec, fun_ext, fun_ext⁻, obtain, or_elim, subst, sym, Π_coded, ℚ_coded, →_encodes, ⇓,
-    ∃, ∥∥₁_mere, ≡_encodes, ⊥_encodes, ⊥_mere, 𝟘, -◌, ◌*◌, ◌-◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    Coded, El, Mul, SMul, ap, by_em, dec, funext_iff, in_eq, out_eq, refl, sym, ⇓, 𝟘, 𝟙, ◌*◌, ◌+◌,
+    ◌•◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    DecidableEq, EquivLike-to_fun_like, Finite-of_fintype, Fintype, OrderHom-fun_like-coe,
-    PartialOrder-to_preorder, Preorder-to_le, Set-has_membership, SetLike-has_membership, le_of_eq,
-    le_trans, ne_comm, ne_of_lt, not-lt, ⊥ₒ
-from mathlib.Topology.MetricSpace.Pseudo.Defs use closed_ball
-from std.Logic use ◌≢◌
+    And-decidable, DecidableEq, Fintype, apply_ite₂, ite-eq_right, ite_congr, smul_of_mul,
+    if◌then◌else◌
+use std.Logic.Iff
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-erase-eq-sub
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum_comm
   pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
-  pub from mathlib.Data.Finset.Erase.Finset use erase
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use exists_mem-eq-sup', le-sup'
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod LinearMap where
-  pub from mathlib.LinearAlgebra.Determinant.LinearMap use bot-lt-ker_of_det-eq-zero, det-to_lin'
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix'
-mod Matrix where
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det, det-transpose
-  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use mul_vec
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of, transpose
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use mul_vec_bilin, to_lin'
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+pub mod Matrix where
+  pub from mathlib.Data.Matrix.Diagonal.Matrix use
+      diag-diagonal, diagonal-eq-diagonal_iff, diagonal-zero'
+  pub from mathlib.Data.Matrix.Mul.Matrix use diagonal-mul, mul-diagonal
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, ext_iff, of·
+  unfoldable pub from mathlib.Data.Matrix.Basis.Matrix use single
+  unfoldable pub from mathlib.Data.Matrix.Diagonal.Matrix use diag, diagonal
+  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use vec_mul
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.ConjTranspose.Matrix use conj_transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of, submatrix, transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Trace.Matrix use trace
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr
 
-mod Module where
-  pub mod End where
-    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use
-        HasEigenvalue, eigenspace-zero, mem-eigenspace_iff
-    unfoldable pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use HasUnifEigenvectorᵖ
+pub mod Matrix where
+  -- `hadamard` (denoted `A ⊙ B`) defines the Hadamard product, which is the pointwise product
+  -- of two matrices of the same size.
+  unfoldable pub hadamard {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ} ⦃cn : Coded n⦄
+      ⦃mulα : Mul α⦄ (A B : Matrix m n α)
+      → Matrix m n α
+  unfolding Matrix
+  hadamard A B = of· λ i j. A i j * B i j
 
-    pub mod HasEigenvalue where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvalue use
-          exists_HasEigenvector, iff
+infixl 100 ◌⊙◌
+abbrev pub ◌⊙◌ {ℓ κ μ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ} ⦃cn : Coded n⦄
+    ⦃mulα : Mul α⦄ (A B : Matrix m n α)
+    → Matrix m n α
+◌⊙◌ A B = Matrix.hadamard A B
 
-mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃fK : NormedField K⦄
-    ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ where
-  -- **Gershgorin's circle theorem**: for any eigenvalue `μ` of a square matrix `A`, there exists an
-  -- index `k` such that `μ` lies in the closed ball of center the diagonal term `A k k` and of
-  -- radius the sum of the norms ∑_{j ≠ k} ‖A k j‖.
-  pub eigenvalue_mem-ball :
-      {A : Matrix n n K} {μ : K}
-      (hμ : Module.End.HasEigenvalue (⟦ Matrix.to_lin' {R = K} {m = n} {n = n} ⟧ A) μ)
-      → ∃ λ (k : n). μ ∈ closed_ball (⇓ A k k) (∑∈ (Finset.erase Finset.univ k) λ j. ‖ ⇓ A k j ‖)
-  unfolding Module.End.HasUnifEigenvectorᵖ
-  eigenvalue_mem-ball {A} {μ} hμ =
-      obtain (Module.End.HasEigenvalue.exists_HasEigenvector hμ) λ v hv.
-        let hnz : v ≢ 𝟘 {α = n → K}
-              ⦃i = GroupDivInvMonoid.NegZeroClass-to_zero
-                ⦃i = SubNegZeroMonoid.to_neg_zero_class⦄⦄ =
-          dec (hv ⬝₁) in
-        or_elim (IsEmpty.or-Nonempty n) (λ e. absurd (hnz (fun_ext λ j. absurd (e.false' j))))
-          λ ne.
-            let instance ine = ne in
-            obtain (Finset.exists_mem-eq-sup' Finset.univ-Nonempty λ i. ‖ v i ‖) λ i hi.
-              let hle : (j : n) → ‖ v j ‖ ≤ ‖ v i ‖ = λ j.
-                le_trans {α = ℝ} (Finset.le-sup' (λ i. ‖ v i ‖) (Finset.mem-univ j))
-                  (le_of_eq hi.1) in
-              let pos : 𝟘 < ‖ v i ‖ = (norm-pos_iff {E = K}).1 λ e. hnz (
-                fun_ext λ j.
-                  rw (Pi.zero_apply {M = λ _. K} j)
-                    (norm-le-zero_iff.0 (le_trans (hle j) (norm-le-zero_iff.1 e)))) in
-              let ev : ∑ (λ j. ⇓ A i j * v j) ≡ μ * v i =
-                unfold DFunLike.coe LinearMap.to_matrix' Matrix Matrix.mul_vec Matrix.mul_vec_bilin
-                  Matrix.to_lin' dot_product in
-                fun_ext⁻ (Module.End.mem-eigenspace_iff.0 (hv ⬝₀)) i in
-              let h2 =
-                rw (← Finset.sum-erase-eq-sub {G = K} {f = λ x. ⇓ A i x * v x} (Finset.mem-univ i))
-                  at (neg-sub (∑ λ j. ⇓ A i j * v j) (⇓ A i i * v i)) in
-              let e : (⇓ A i i - μ) * v i
-                  ≡ -◌
-                      ⦃i = GroupDivInvMonoid.NegZeroClass-to_neg
-                        ⦃i = SubNegZeroMonoid.to_neg_zero_class⦄⦄
-                      (∑∈ (Finset.erase Finset.univ i) λ j. ⇓ A i j * v j) =
-                sub-mul _ _ _ ∙ ap (λ t. ⇓ A i i * v i - t) (sym ev) ∙ sym h2 in
-              let bd : ‖ ⇓ A i i - μ ‖ * ‖ v i ‖
-                  ≤ (∑∈ (Finset.erase Finset.univ i) λ j. ‖ ⇓ A i j ‖) * ‖ v i ‖ =
-                le_trans {α = ℝ}
-                  (le_of_eq (sym (norm-mul {α = K} _ _) ∙ ap ‖◌‖ e ∙ norm-neg {E = K} _))
-                  (le_trans {α = ℝ} (norm-sum-le {ι = n} {E = K} _ _) (
-                    rw (Finset.sum-mul {ι = n} {R = ℝ}) (
-                      Finset.sum-le-sum λ j _.
-                        le_trans (le_of_eq (norm-mul (⇓ A i j) (v j)))
-                          (mul-le-mul_of_nonneg_left (hle j) (norm_nonneg (⇓ A i j)))))) in
-              ∣ (i, mem-closed_ball_iff_norm'.1 (le_of_mul-le-mul_right bd pos)) ∣₁
+pub mod Matrix where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ}
+      ⦃cn : Coded n⦄ where
+    pub hadamard_apply :
+        ⦃mulα : Mul α⦄ (A B : Matrix m n α) (i : m) (j : n) → ⇓ (A ⊙ B) i j ≡ ⇓ A i j * ⇓ B i j
+    unfolding DFunLike.coe Equiv.refl hadamard of
+    hadamard_apply A B i j = refl
 
-  -- If `A` is a row strictly dominant diagonal matrix, then its determinant is nonzero.
-  pub det-ne-zero_of_sum_row_lt-diag :
-      {A : Matrix n n K}
-      (h : (k : n) → ∑∈ (Finset.erase Finset.univ k) (λ j. ‖ ⇓ A k j ‖) < ‖ ⇓ A k k ‖)
-      → Matrix.det A ≢ 𝟘
-  det-ne-zero_of_sum_row_lt-diag {A} h hd =
-      obtain
-        (eigenvalue_mem-ball {A = A} (
-          Module.End.HasEigenvalue.iff.1 (
-            subst (λ S. S ≢ ⊥ₒ)
-              (sym (Module.End.eigenspace-zero
-                  (DFunLike.coe (Matrix.to_lin' {R = K} {m = n} {n = n}) A)))
-              (ne_comm.0 (ne_of_lt (LinearMap.bot-lt-ker_of_det-eq-zero
-                  (LinearMap.det-to_lin' A ∙ hd)))))))
-        λ k hk. not-lt.1 (rw (sub-zero (⇓ A k k)) at (mem-closed_ball_iff_norm'.0 hk)) (h k)
+    pub hadamard_comm : (A B : Matrix m n α) ⦃cmα : CommMagma α⦄ → A ⊙ B ≡ B ⊙ A
+    unfolding Matrix hadamard
+    hadamard_comm A B = search (ext, mul_comm {G = α})
 
-  -- If `A` is a column strictly dominant diagonal matrix, then its determinant is nonzero.
-  pub det-ne-zero_of_sum_col_lt-diag :
-      {A : Matrix n n K}
-      (h : (k : n) → ∑∈ (Finset.erase Finset.univ k) (λ i. ‖ ⇓ A i k ‖) < ‖ ⇓ A k k ‖)
-      → Matrix.det A ≢ 𝟘
-  unfolding DFunLike.coe Equiv.refl Matrix.of Matrix.transpose
-  det-ne-zero_of_sum_col_lt-diag {A} h =
-      rw (← Matrix.det-transpose A) (det-ne-zero_of_sum_row_lt-diag h)
+    pub hadamard_assoc : (A B C : Matrix m n α) ⦃sgα : Semigroup α⦄ → A ⊙ B ⊙ C ≡ A ⊙ (B ⊙ C)
+    unfolding DFunLike.coe Equiv.refl Matrix hadamard of
+    hadamard_assoc A B C = ext λ i j. mul_assoc (A i j) (B i j) (C i j)
+
+    pub hadamard-add : (A B C : Matrix m n α) ⦃disα : Distrib α⦄ → A ⊙ (B + C) ≡ A ⊙ B + A ⊙ C
+    unfolding DFunLike.coe Equiv.refl hadamard of
+    hadamard-add A B C = ext λ i j. left_distrib _ _ _
+
+    pub add-hadamard : (A B C : Matrix m n α) ⦃disα : Distrib α⦄ → (B + C) ⊙ A ≡ B ⊙ A + C ⊙ A
+    unfolding DFunLike.coe Equiv.refl hadamard of
+    add-hadamard A B C = ext λ i j. right_distrib _ _ _
+
+    pub smul-hadamard {ν} :
+        {R : Type ν} ⦃cR : Coded R⦄ (A B : Matrix m n α) ⦃mulα : Mul α⦄ ⦃smulRα : SMul R α⦄
+        ⦃stR : IsScalarTower R α α⦄ (k : R)
+        → (k • A) ⊙ B ≡ k • A ⊙ B
+    unfolding DFunLike.coe Equiv.refl Matrix hadamard of
+    smul-hadamard A B k = ext λ i j. smul-mul_assoc k (A i j) (B i j)
+
+    pub hadamard-smul {ν} :
+        {R : Type ν} ⦃cR : Coded R⦄ (A B : Matrix m n α) ⦃mulα : Mul α⦄ ⦃smulRα : SMul R α⦄
+        ⦃scR : SMulCommClass R α α⦄ (k : R)
+        → A ⊙ (k • B) ≡ k • A ⊙ B
+    unfolding DFunLike.coe Equiv.refl Matrix hadamard of
+    hadamard-smul A B k = ext λ i j. mul-smul_comm k (A i j) (B i j)
+
+    pub hadamard-zero : (A : Matrix m n α) ⦃mzα : MulZeroClass α⦄ → A ⊙ 𝟘 ≡ 𝟘
+    unfolding DFunLike.coe Equiv.refl hadamard of
+    hadamard-zero A = ext λ i j. mul-zero _
+
+    pub zero-hadamard : (A : Matrix m n α) ⦃mzα : MulZeroClass α⦄ → 𝟘 ⊙ A ≡ 𝟘
+    unfolding DFunLike.coe Equiv.refl Matrix hadamard of
+    zero-hadamard A = ext λ i j. zero-mul (A i j)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ where
+    mod _ ⦃mzα : MulZeroClass α⦄ where
+      pub hadamard-diagonal :
+          (M : Matrix n n α) (w : n → α) → M ⊙ diagonal w ≡ diagonal (diag M * w)
+      unfolding DFunLike.coe Equiv.refl Matrix hadamard diag diagonal of
+      hadamard-diagonal M w = ext λ i j.
+          mul-ite (i ≡ᵖ j) _ _ _
+          ∙ ite_congr refl (λ h. ap (λ k. M i k * w i) (sym (out_eq h))) λ _. mul-zero _
+
+      pub diagonal-hadamard :
+          (M : Matrix n n α) (w : n → α) → diagonal w ⊙ M ≡ diagonal (w * diag M)
+      unfolding DFunLike.coe Equiv.refl Matrix hadamard diag diagonal of
+      diagonal-hadamard M w = ext λ i j.
+          ite-mul (i ≡ᵖ j) _ _ _
+          ∙ ite_congr refl (λ h. ap (λ k. w i * M i k) (sym (out_eq h))) λ _. zero-mul _
+
+      pub diagonal-hadamard-diagonal : (v w : n → α) → diagonal v ⊙ diagonal w ≡ diagonal (v * w)
+      diagonal-hadamard-diagonal v w = simp (diagonal-hadamard, diag-diagonal)
+
+      pub diagonal-hadamard-eq-diagonal_iff :
+          {A : Matrix n n α} {d e : n → α} → diagonal d ⊙ A ≡ diagonal e ↔ d * diag A ≡ e
+      diagonal-hadamard-eq-diagonal_iff {A} {d} =
+          rw (diagonal-hadamard A d) (Iff.trans diagonal-eq-diagonal_iff (Iff.symm funext_iff))
+
+      pub hadamard-diagonal-eq-diagonal_iff :
+          {A : Matrix n n α} {d e : n → α} → A ⊙ diagonal d ≡ diagonal e ↔ diag A * d ≡ e
+      hadamard-diagonal-eq-diagonal_iff {A} {d} =
+          rw (hadamard-diagonal A d) (Iff.trans diagonal-eq-diagonal_iff (Iff.symm funext_iff))
+
+    mod _ ⦃mzoα : MulZeroOneClass α⦄ where
+      pub hadamard-one : (M : Matrix n n α) → M ⊙ 𝟙 ≡ diagonal (diag M)
+      hadamard-one M = simp (hadamard-diagonal, mul-one {M = n → α})
+
+      pub one-hadamard : (M : Matrix n n α) → 𝟙 ⊙ M ≡ diagonal (diag M)
+      one-hadamard M = simp (diagonal-hadamard, one-mul {M = n → α})
+
+      pub one-hadamard-eq-diagonal_iff :
+          {A : Matrix n n α} {d : n → α} → 𝟙 ⊙ A ≡ diagonal d ↔ diag A ≡ d
+      one-hadamard-eq-diagonal_iff {A} {d} =
+          rw (one-mul (diag A)) at (diagonal-hadamard-eq-diagonal_iff {A = A} {d = 𝟙} {e = d})
+
+      pub hadamard-one-eq-diagonal_iff :
+          {A : Matrix n n α} {d : n → α} → A ⊙ 𝟙 ≡ diagonal d ↔ diag A ≡ d
+      hadamard-one-eq-diagonal_iff {A} {d} =
+          rw (mul-one (diag A)) at (hadamard-diagonal-eq-diagonal_iff {A = A} {d = 𝟙} {e = d})
+
+      pub one-hadamard-eq-zero_iff : {A : Matrix n n α} → 𝟙 ⊙ A ≡ 𝟘 ↔ diag A ≡ 𝟘
+      one-hadamard-eq-zero_iff {A} =
+          rw diagonal-zero' at (one-hadamard-eq-diagonal_iff {A = A} {d = 𝟘})
+
+      pub hadamard-one-eq-zero_iff : {A : Matrix n n α} → A ⊙ 𝟙 ≡ 𝟘 ↔ diag A ≡ 𝟘
+      hadamard-one-eq-zero_iff = rw (← diagonal-zero') hadamard-one-eq-diagonal_iff
+
+      pub one-hadamard-eq-one_iff : {A : Matrix n n α} → 𝟙 ⊙ A ≡ 𝟙 ↔ diag A ≡ 𝟙
+      one-hadamard-eq-one_iff = one-hadamard-eq-diagonal_iff
+
+      pub hadamard-one-eq-one_iff : {A : Matrix n n α} → A ⊙ 𝟙 ≡ 𝟙 ↔ diag A ≡ 𝟙
+      hadamard-one-eq-one_iff = hadamard-one-eq-diagonal_iff
+
+  pub submatrix-hadamard {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {m : Type ℓ₂} ⦃cm : Coded m⦄ {n : Type ℓ₃} ⦃cn : Coded n⦄
+      {l : Type ℓ₄} ⦃cl : Coded l⦄ {o : Type ℓ₅} ⦃co : Coded o⦄ ⦃mulα : Mul α⦄ (A B : Matrix m n α)
+      (e : l → m) (f : o → n)
+      → submatrix (A ⊙ B) e f ≡ submatrix A e f ⊙ submatrix B e f
+  unfolding DFunLike.coe Equiv.refl hadamard of submatrix
+  submatrix-hadamard A B e f = refl
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ}
+      ⦃cn : Coded n⦄ where
+    pub hadamard_of_one : ⦃moα : MulOneClass α⦄ (A : Matrix m n α) → A ⊙ of· 𝟙 ≡ A
+    unfolding DFunLike.coe Equiv.refl Matrix hadamard of
+    hadamard_of_one A = ext λ i j. mul-one (A i j)
+
+    pub of_one-hadamard : ⦃moα : MulOneClass α⦄ (A : Matrix m n α) → of· 𝟙 ⊙ A ≡ A
+    unfolding DFunLike.coe Equiv.refl Matrix hadamard of
+    of_one-hadamard A = ext λ i j. one-mul (A i j)
+
+    pub hadamard_self_eq_self_iff : ⦃mulα : Mul α⦄ {A : Matrix m n α}
+        → A ⊙ A ≡ A ↔ ((i : m) (j : n) → IsIdempotentElem (⇓ A i j))
+    unfolding DFunLike.coe Equiv.refl IsIdempotentElemᵖ hadamard of
+    hadamard_self_eq_self_iff =
+        (λ e i j. in_eq (ext_iff.1 e i j), λ h. ext_iff.0 λ i j. out_eq (h i j))
+
+    pub transpose-hadamard : ⦃mulα : Mul α⦄ (A B : Matrix m n α) → (A ⊙ B) ᵀ ≡ A ᵀ ⊙ B ᵀ
+    unfolding DFunLike.coe Equiv.refl hadamard of transpose
+    transpose-hadamard A B = refl
+
+    pub conj_transpose-hadamard :
+        ⦃mulα : Mul α⦄ ⦃smα : StarMul α⦄ (A B : Matrix m n α) → (A ⊙ B) ᴴ ≡ B ᴴ ⊙ A ᴴ
+    unfolding DFunLike.coe Equiv.refl hadamard conj_transpose map of transpose
+    conj_transpose-hadamard A B = ext λ i j. star-mul _ _
+
+    pub single-hadamard-single-eq :
+        ⦃dm : DecidableEq m⦄ ⦃dn : DecidableEq n⦄ ⦃mzα : MulZeroClass α⦄ (i : m) (j : n) (a b : α)
+        → single i j a ⊙ single i j b ≡ single i j (a * b)
+    unfolding DFunLike.coe Equiv.refl hadamard of single
+    single-hadamard-single-eq i j a b = ext λ i' j'.
+        apply_ite₂ ◌*◌ (i ≡ᵖ i' ∧ᵖ j ≡ᵖ j') a 𝟘 b 𝟘
+        ∙ ap (λ z. if i ≡ᵖ i' ∧ᵖ j ≡ᵖ j' then a * b else z) (zero-mul 𝟘)
+
+    pub single-hadamard-single_of_ne :
+        ⦃dm : DecidableEq m⦄ ⦃dn : DecidableEq n⦄ ⦃mzα : MulZeroClass α⦄ {ia : m} {ja : n} {ib : m}
+        {jb : n} (h : ¬ (ia ≡ ib × ja ≡ jb)) (a b : α)
+        → single ia ja a ⊙ single ib jb b ≡ 𝟘
+    unfolding DFunLike.coe Equiv.refl hadamard of single
+    single-hadamard-single_of_ne {ia} {ja} {ib} {jb} h a b = ext λ i j.
+        by_em (El (ia ≡ᵖ i ∧ᵖ ja ≡ᵖ j))
+          (λ p.
+            let e1 : ia ≡ i = dec (p ⬝₀) in
+            let e2 : ja ≡ j = dec (p ⬝₁) in
+            let nq : ¬ El (ib ≡ᵖ i ∧ᵖ jb ≡ᵖ j) = λ q.
+              let f1 : ib ≡ i = dec (q ⬝₀) in
+              let f2 : jb ≡ j = dec (q ⬝₁) in h (e1 ∙ sym f1, e2 ∙ sym f2) in
+            rw (ite-eq_right nq, mul-zero {M₀ = α}) refl)
+          λ np. rw (ite-eq_right np, zero-mul {M₀ = α}) refl
+
+    pub sum-hadamard-eq :
+        (A B : Matrix m n α) ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃sα : NonUnitalSemiring α⦄
+        → ∑ (λ (i : m). ∑ λ (j : n). ⇓ (A ⊙ B) i j) ≡ trace (A *ₘ B ᵀ)
+    unfolding DFunLike.coe Equiv.refl Finset.sum hadamard diag of trace transpose Multiset.foldr
+        Multiset.sum dot_product
+    sum-hadamard-eq A B = refl
+
+    pub dot_product-vec_mul-hadamard :
+        (A B : Matrix m n α) ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃sα : NonUnitalSemiring α⦄
+        ⦃dm : DecidableEq m⦄ ⦃dn : DecidableEq n⦄ (v : m → α) (w : n → α)
+        → v ᵥ* A ⊙ B ⬝ᵥ w ≡ trace (diagonal v *ₘ A *ₘ (B *ₘ diagonal w) ᵀ)
+    unfolding DFunLike.coe Equiv.refl hadamard of vec_mul dot_product
+    dot_product-vec_mul-hadamard A B v w =
+        rw (← sum-hadamard-eq, Finset.sum_comm)
+          (simp (Finset.sum-mul, mul_assoc {G = α} _, diagonal-mul, mul-diagonal))
+
+-- ── rulesets
+pub ruleset simps = (Matrix.smul-hadamard, Matrix.zero-hadamard, Matrix.of_one-hadamard,
+    Matrix.hadamard-zero, Matrix.hadamard-smul, Matrix.hadamard_of_one, Matrix.hadamard_apply)

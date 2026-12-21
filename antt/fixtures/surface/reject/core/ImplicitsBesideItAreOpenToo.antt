@@ -1,19 +1,19 @@
--- expect: reject [ExpectedRecord] t
--- message: a tuple is checked against a type not yet determined here — it depends on ?0 (the implicit argument {A} of `tri`); give it as `tri {A = …}` ({B} beside it is not determined yet either, and may need the same), or put the tuple under a typed `let`
+-- expect: reject [ImplicitRequired] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A refusal that names one undetermined implicit also names those inserted beside it that are
--- unsolved too: here `{B}` would be asked for by the next check, at the λ (docs/elaborator/s5 §5.10). The tuple and the λ
--- have both waited for the rest of the application (s4 §4.5 "A check waits for its type"), which has decided {C} alone.
+-- Where `c` holds, `K (c ∨ a)` does not turn on `a`. So `const` may fit as well as `x`, and the look-up must not choose `x` (docs/elaborator/s5 §5.3).
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
 
-abbrev tri : {A B C : Type 0} → A → B → C → ℕ
-tri a b c = zero
+record C (A : Type 0) : Type 0 where
+  tag : ℕ
 
-abbrev ok : ℕ
-ok = tri {A = ℕ × ℕ} {B = ℕ → ℕ} (zero, zero) (λ y. y) zero
+get : (A : Type 0) ⦃c : C A⦄ → ℕ
+get A ⦃c⦄ = zero
 
-abbrev t : ℕ
-t = tri (zero, zero) (λ y. y) zero
+mod _ (T : (𝔽 → ℕ) → Type 0) (K : 𝔽 → ℕ) where
+  instance abbrev const : {n : ℕ} → C (T (λ a. n))
+  const = record { tag = zero }
+
+  t : (c : 𝔽) → [ c ] → ⦃x : C (T (λ a. K (c ∨ a)))⦄ → ℕ
+  t c ⦃x⦄ = get (T (λ a. K (c ∨ a)))

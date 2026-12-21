@@ -1,144 +1,119 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
--- Copyright (c) 2022 Mario Carneiro. All rights reserved.
+-- Authors: Leonardo de Moura, Jeremy Avigad, Haitao Zhang
+-- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Leonardo de Moura
+-- Authors: Leonardo de Moura
+-- Copyright (c) 2024 Lean FRO. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Kim Morrison
+-- Copyright (c) 2021 Gabriel Ebner. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Gabriel Ebner, Mario Carneiro
+-- Copyright (c) 2020 Microsoft Corporation. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Leonardo de Moura, Mario Carneiro
+-- Copyright (c) 2016 Johannes Hölzl. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Johannes Hölzl, Mario Carneiro
+-- Copyright (c) 2022 Microsoft Corporation. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Author: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-14
 
--- Finite types, each with the finite set of all its elements.
+-- Injective functions, inverses on one side, and the update of a function at a point.
 -- After mathlib 51e6992e; each part names its file.
-from collections.Embedding use Equiv-to_embedding
-from collections.Equiv use apply_symm_apply, symm
-use collections.Finset
-from collections.Finset use
-    Finset, Mem, Nonempty, Subset, disj_sum, eq_of_veq, inl-mem-disj_sum, inr-mem-disj_sum, insert,
-    map, mem-insert_of_mem, mem-insert_self, mem-map, mem-singleton_self, mk-mem-product, product,
-    singleton
-from collections.Multiset use of_list
-from std.Bool use Bool, Bool-discrete, false, true
-from std.Equiv use ◌≃◌
-from std.List use Nodup-fin_range, fin_range, mem-fin_range
-from std.Logic use inl, inr, ∥∥₁_map, ◌↔◌, ◌⊎◌
-from std.Nat use Fin, Fin-discrete, one, two, zero, ℕ
-use std.Nat.Fin as NatFin
-from std.Path use refl, ◌≡◌
+from std.HLevel use hedberg
+from std.Logic use dif_neg, dif_pos, dite, ◌↔◌, ◌≢◌
+from std.Path use ap, fun_ext, path_j', refl, subst, subst⁻¹, subst⁻¹_refl, sym, ◌∙◌, ◌≡◌
 
--- ──── Mathlib/Data/Fintype/Defs.lean
+-- ──── Mathlib/Logic/Function/Defs.lean
 
--- Defs.lean:57  class Fintype (α : Type*) where elems : Finset α; complete : ∀ x : α, x ∈ elems
-pub record Fintype {ℓ} (α : Type ℓ) : Type ℓ where
-  pub elems : Finset α
-  pub complete : (x : α) → Finset.Mem elems x
+-- Init/Prelude.lean:438  congrFun
+-- The converse, funext_iff (Init/Ext.lean:83), is std.Path's fun_ext.
+unfoldable pub congr_fun {ℓ ℓ'} :
+    {A : Type ℓ} {B : A → Type ℓ'} {f g : (x : A) → B x} → f ≡ g → (x : A) → f x ≡ g x
+congr_fun p x = λ i. p i x
 
-mod _ {ℓ} {α : Type ℓ} (fin : Fintype α) where
-  -- Defs.lean:92  def Finset.univ [Fintype α] : Finset α := @Fintype.elems α _
-  unfoldable pub Finset-univ : Finset α
-  Finset-univ = fin.elems
+-- Init/Data/Function.lean:73  Function.LeftInverse g f: g ∘ f = id pointwise
+abbrev pub LeftInverse {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (B → A) → (A → B) → Type ℓ
+LeftInverse {A = A} g f = (x : A) → g (f x) ≡ x
 
-  -- Defs.lean:96  mem_univ (x : α) : x ∈ (univ : Finset α)
-  pub Finset-mem-univ : (x : α) → Finset.Mem Finset-univ x
-  unfolding Finset-univ
-  Finset-mem-univ = fin.complete
+-- Init/Data/Function.lean:83  Function.RightInverse g f = LeftInverse f g
+abbrev pub RightInverse {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (B → A) → (A → B) → Type ℓ'
+RightInverse g f = LeftInverse f g
 
-  -- Defs.lean:101  eq_univ_iff_forall : s = univ ↔ ∀ x, x ∈ s  (s explicit)
-  pub Finset-eq-univ_iff_forall : (s : Finset α) → (s ≡ Finset-univ) ↔ ((x : α) → Finset.Mem s x)
-  unfolding Finset-univ
-  Finset-eq-univ_iff_forall s = (λ e x. coe 1 0 (i. Finset.Mem (e i) x) (fin.complete x),
-      λ h. Finset.ext s Finset-univ λ a. (λ _. fin.complete a, λ _. h a))
+-- Init/Data/Function.lean:53  Function.Injective
+abbrev pub Injective {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → Type (ℓ ⊔ ℓ')
+Injective {A = A} f = (a₁ a₂ : A) → f a₁ ≡ f a₂ → a₁ ≡ a₂
 
-  -- Defs.lean:113  subset_univ (s : Finset α) : s ⊆ univ
-  pub Finset-subset-univ : (s : Finset α) → Subset s Finset-univ
-  unfolding Finset-univ
-  Finset-subset-univ s a _ = fin.complete a
+pub mod Injective where
+  mod _ {ℓ ℓ'} where
+    -- Init/Data/Function.lean:118  Injective.eq_iff
+    pub eq_iff :
+        {A : Type ℓ} {B : Type ℓ'} {f : A → B} → Injective f → (a b : A) → (f a ≡ f b) ↔ (a ≡ b)
+    eq_iff {f = f} I a b = (I a b, ap f)
 
--- Defs.lean:278  instance Bool.fintype : Fintype Bool := ⟨⟨{true, false}, by simp⟩, fun x => by cases x <;> simp⟩
--- The literal {true, false} is insert true {false}, under Bool-discrete.
-unfoldable pub Bool-fintype : Fintype Bool
-Bool-fintype = record { elems = both; complete = complete' }
-  where
-    both : Finset Bool
-    both = insert Bool-discrete true (singleton false)
+pub mod Prod where
+  mod _ {ℓ ℓ'} where
+    -- Lean core's Prod.swap (Init/Data/Prod.lean)
+    abbrev pub swap : {A : Type ℓ} {B : Type ℓ'} → A × B → B × A
+    swap p = (p.1, p.0)
 
-    complete' : (x : Bool) → Finset.Mem both x
-    complete' true = mem-insert_self Bool-discrete true (singleton false)
-    complete' false =
-        mem-insert_of_mem Bool-discrete (singleton false) false true (mem-singleton_self false)
+-- ──── Mathlib/Logic/Function/Basic.lean
 
--- ──── Mathlib/Data/Fintype/Basic.lean
+-- Function.update: replacing the value of a dependent function at one point.
+-- mathlib's [DecidableEq α] is the explicit decision procedure dec (from outside: update dec f a' v a, update_self dec a v f).
+-- Eq.ndrec v h.symm is subst⁻¹ β h v, transport back along the found equation.
+-- A decidable carrier is a set (Hedberg), and update_self rests on it: the yes branch transports v along some e : a ≡ a,
+-- equal to refl because α is a set, and transport along refl is the identity up to a path (subst⁻¹_refl).
+mod _ {ℓ} {α : Type ℓ} (dec : (a b : α) → Dec (a ≡ b)) where
+  αsetᵘ : IsSet α
+  αsetᵘ = hedberg dec
 
-pub mod Fin where
-  -- Basic.lean:36  instance Fin.fintype (n : ℕ) : Fintype (Fin n) := ⟨⟨List.finRange n, List.nodup_finRange n⟩, List.mem_finRange⟩
-  unfoldable pub fintype : (n : ℕ) → Fintype (Fin n)
-  unfolding fin_range
-  fintype n = record {
-    elems = record { val = of_list (fin_range n); nodup = Nodup-fin_range n };
-    complete = λ (x : Fin n). mem-fin_range x;
-  }
+  mod _ {ℓ'} {β : α → Type ℓ'} where
+    -- Basic.lean:638  def update (f : ∀ a, β a) (a' : α) (v : β a') (a : α) : β a := if h : a = a' then Eq.ndrec v h.symm else f a
+    abbrev pub update : ((a : α) → β a) → (a' : α) → β a' → (a : α) → β a
+    update f a' v a = dite (dec a a') (λ h. subst⁻¹ β h v) λ _. f a
 
--- :42  Finset.univ_fin2 : (univ : Finset (Fin 2)) = {0, 1} := rfl
--- {0, 1} is insert 0 {1} under Fin-discrete. The nodup proofs differ, so the proof is eq_of_veq at refl: the two values
--- compute to the same two-element list.
-pub Finset-univ_fin2 :
-    Finset-univ (Fin.fintype two)
-    ≡ insert (Fin-discrete two) (NatFin.zero one) (singleton (NatFin.succ (NatFin.zero zero)))
-unfolding Fin-discrete Fin.fintype Finset-univ
-Finset-univ_fin2 =
-    eq_of_veq (Finset-univ (Fin.fintype two))
-      (insert (Fin-discrete two) (NatFin.zero one) (singleton (NatFin.succ (NatFin.zero zero))))
-      refl
+    -- Basic.lean:642  update_self (a : α) (v : β a) (f : ∀ a, β a) : update f a v a = v
+    pub update_self : (a : α) (v : β a) (f : (a : α) → β a) → update f a v a ≡ v
+    update_self a v f =
+        dif_pos (dec a a) (αsetᵘ a a) refl (λ h. subst⁻¹ β h v) (λ _. f a) ∙ subst⁻¹_refl β v
 
--- ──── Mathlib/Data/Fintype/Prod.lean
+    -- Basic.lean:646  update_of_ne {a a' : α} (h : a ≠ a') (v : β a') (f : ∀ a, β a) : update f a' v a = f a
+    pub update_of_ne : {a a' : α} → a ≢ a' → (v : β a') (f : (a : α) → β a) → update f a' v a ≡ f a
+    update_of_ne {a} {a'} h v f = dif_neg (dec a a') h (λ h. subst⁻¹ β h v) λ _. f a
 
-mod _ {ℓ μ} {α : Type ℓ} {β : Type μ} (finα : Fintype α) (finβ : Fintype β) where
-  -- Prod.lean:45  instance instFintypeProd (α β : Type*) [Fintype α] [Fintype β] : Fintype (α × β) := ⟨univ ×ˢ univ, fun ⟨a, b⟩ => by simp⟩
-  -- Completeness is mem_product at mem_univ twice.
-  unfoldable pub Prod-fintype : Fintype (α × β)
-  unfolding product Finset-univ
-  Prod-fintype = record {
-    elems = product (Finset-univ finα) (Finset-univ finβ);
-    complete = λ p.
-        mk-mem-product (Finset-univ finα) (Finset-univ finβ) p.0 p.1 (Finset-mem-univ finα p.0)
-          (Finset-mem-univ finβ p.1);
-  }
+    -- Basic.lean:680  forall_update_iff (f : ∀ a, β a) {a : α} {b : β a} (p : ∀ a, β a → Prop) :
+    --   (∀ x, p x (update f a b x)) ↔ p a b ∧ ∀ x, x ≠ a → p x (f x)
+    -- p is any type family. The converse by cases on the decision at each point, transporting p a b along the branch's equation.
+    pub forall_update_iff {κ} : (f : (a : α) → β a) {a : α} {b : β a} (p : (a : α) → β a → Type κ)
+        → ((x : α) → p x (update f a b x)) ↔ (p a b × ((x : α) → x ≢ a → p x (f x)))
+    forall_update_iff f {a} {b} p =
+        (λ h. (subst (p a) (update_self a b f) (h a),
+            λ x ne. subst (p x) (update_of_ne ne b f) (h x)),
+          λ k x. at k.0 k.1 x (dec x a))
+      where
+        at :
+            p a b
+            → ((x : α) → x ≢ a → p x (f x))
+            → (x : α) (d : Dec (x ≡ a)) → p x (dite d (λ h. subst⁻¹ β h b) λ _. f x)
+        at hab hne x (yes e) =
+            path_j' (λ y q. p y (subst⁻¹ β q b)) (subst (p a) (sym (subst⁻¹_refl β b)) hab) e
+        at hab hne x (no n) = hne x n
 
--- ──── Mathlib/Data/Fintype/Sum.lean
+    -- Basic.lean:690  update_eq_iff {a : α} {b : β a} {f g : ∀ a, β a} : update f a b = g ↔ b = g a ∧ ∀ x ≠ a, f x = g x
+    pub update-eq_iff : {a : α} {b : β a} {f g : (a : α) → β a}
+        → (update f a b ≡ g) ↔ ((b ≡ g a) × ((x : α) → x ≢ a → f x ≡ g x))
+    update-eq_iff {a} {b} {f} {g} = (λ e. fu.0 (congr_fun e), λ k. fun_ext (fu.1 k))
+      where
+        fu : ((x : α) → update f a b x ≡ g x) ↔ ((b ≡ g a) × ((x : α) → x ≢ a → f x ≡ g x))
+        fu = forall_update_iff f {a = a} {b = b} λ x y. y ≡ g x
 
-mod _ {ℓ μ} {α : Type ℓ} {β : Type μ} (finα : Fintype α) (finβ : Fintype β) where
-  -- Sum.lean:27  instance (α β) [Fintype α] [Fintype β] : Fintype (α ⊕ β) where elems := univ.disjSum univ; complete := by rintro (_ | _) <;> simp
-  unfoldable pub Sum-fintype : Fintype (α ⊎ β)
-  unfolding Finset-univ
-  Sum-fintype = record {
-    elems = disj_sum (Finset-univ finα) (Finset-univ finβ);
-    complete = complete';
-  }
-    where
-      complete' : (x : α ⊎ β) → Mem (disj_sum (Finset-univ finα) (Finset-univ finβ)) x
-      complete' (inl a) =
-          (inl-mem-disj_sum (Finset-univ finα) (Finset-univ finβ) a).1 (Finset-mem-univ finα a)
-      complete' (inr b) =
-          (inr-mem-disj_sum (Finset-univ finα) (Finset-univ finβ) b).1 (Finset-mem-univ finβ b)
-
--- ──── Mathlib/Data/Finset/BooleanAlgebra.lean
-
-mod _ {ℓ} where
-  mod _ {α : Type ℓ} (fin : Fintype α) where
-    -- :48  univ_nonempty_iff : (univ : Finset α).Nonempty ↔ Nonempty α
-    -- :52  univ_nonempty [Nonempty α]
-    pub univ-Nonempty_iff : Nonempty (Finset-univ fin) ↔ ∥ α ∥₁
-    univ-Nonempty_iff = (λ h. ∥∥₁_map h λ (w : (x : α) × Mem (Finset-univ fin) x). w.0,
-        λ n. ∥∥₁_map n λ (x : α). (x, Finset-mem-univ fin x))
-
-    pub univ-Nonempty : ∥ α ∥₁ → Nonempty (Finset-univ fin)
-    univ-Nonempty n = univ-Nonempty_iff.1 n
-
-  -- :241  univ_map_equiv_to_embedding {α β} [Fintype α] [Fintype β] (e : α ≃ β) : univ.map e.toEmbedding = univ
-  -- Proof: every b is the image of e.symm b (apply_symm_apply).
-  mod _ {μ} {α : Type ℓ} {β : Type μ} (finα : Fintype α) (finβ : Fintype β) where
-    pub univ-map_equiv-to_embedding :
-        (e : α ≃ β) → map (Equiv-to_embedding e) (Finset-univ finα) ≡ Finset-univ finβ
-    unfolding Equiv-to_embedding
-    univ-map_equiv-to_embedding e =
-        (Finset-eq-univ_iff_forall finβ (map (Equiv-to_embedding e) (Finset-univ finα))).1 λ b.
-          (mem-map (Equiv-to_embedding e) (Finset-univ finα) b).1
-            ∣ ((symm e).0 b, Finset-mem-univ finα ((symm e).0 b), apply_symm_apply e b) ∣₁
+    -- Basic.lean:707  update_eq_self (a : α) (f : ∀ a, β a) : update f a (f a) = f
+    pub update-eq_self : (a : α) (f : (a : α) → β a) → update f a (f a) ≡ f
+    update-eq_self a f = ui.1 (refl, λ x ne. refl)
+      where
+        ui : (update f a (f a) ≡ f) ↔ ((f a ≡ f a) × ((x : α) → x ≢ a → f x ≡ f x))
+        ui = update-eq_iff

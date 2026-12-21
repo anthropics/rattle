@@ -1,376 +1,547 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Funnel shifts.
+-- One instruction makes each atomic operation.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Placement, ◌▹◌
-from Rattle.assembler.specs.Machine use Core, set_flags, set_register
-from Rattle.x64_refinement.specs.Instructions use Rax, Rcx, Rdx, Rsi
-from Rattle.x64_refinement.specs.Internal.Codegen use Extend, LoadScalar, Write, operand_repr
-from Rattle.x64_refinement.specs.Internal.Frame use Repr, an_int, is_signed_long, plus, scalar_repr
-from Rattle.x64_refinement.specs.Internal.Long use
-    LongFunnel, WidenOperand, four_words, is_long_operand, widened
-from Rattle.x64_refinement.specs.Internal.Number.Integer use Funnel
-from Rattle.x64_refinement.specs.Internal.Wide use FunnelAs, FunnelShift, FunnelValue
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Is, Placement
+from Rattle.assembler.specs.Follows use Allows, Suits, range_of
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt, stored_writes
+from Rattle.assembler.specs.Lemmas.Running use From, same_address
+from Rattle.assembler.specs.Loaded use IsUserAddress, Linked
+from Rattle.assembler.specs.Machine use
+    CanExecute, Core, MayGive, access_of, byte_count, destination, effective, execute, load, stored
+from Rattle.x64_refinement.specs.Convention use word_bytes
+from Rattle.x64_refinement.specs.Instructions use
+    Bits8, Instruction, Load, Locked, LockedOp, Rax, Rdi, Rdx, Register, Rsi, Store, Width
+from Rattle.x64_refinement.specs.Internal.Frame use above
+from Rattle.x64_refinement.specs.Internal.Place use advanced
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, PublicIn, along, assuming, the_context
-from Rattle.x64_refinement.specs.Lemmas.Changes use Performs
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use giving, if_found
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Moving use AreRead, are_read
-from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
-from Rattle.x64_refinement.specs.Lemmas.Operands use
-    finishing, repr_of_operand, run_extend, run_load_scalar
-from Rattle.x64_refinement.specs.Lemmas.Prologue.Parameters use ◌&◌
-from Rattle.x64_refinement.specs.Lemmas.Reprs use HasRepr
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use
-    extend_int-low_bits, low_bits-to_word, to_word
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Operands use
-    long_operand, long_sign, run_load_long, run_low_word, run_store_long
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Rvalues use ComputesPair
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Slots use
-    deeper_bound, of_pairs, pair_at, part_of, room_of, spills_of, still_pair, then_stores
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Temporaries use
-    run_long_funnel, run_widen_in, start_of, window
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Writing use run_write_long
-from Rattle.x64_refinement.specs.Lemmas.Scalars.MovingBits use low_window
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Operators use word_width
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use
-    InPair, WithPair, long_in_pair, still_ready
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use fits-wrap, to_bits-wrap
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Shuffles use funneled, run_funnel
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use
-    EndsAt, halves, long, long_ends, word, wrapped_halves
-from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, Represents, scalar_of_int
-from RattleDenotation.Context use gives
-from RattleDenotation.Denotation use finish_with, run_action, run_statement
-use RattleDenotation.Expressions
+    Activation, Advances, Aim, At, DescribedIn, Heap, PublicIn, Shared, advances_reflexive,
+    advances_transitive, still_public
+from Rattle.x64_refinement.specs.Lemmas.Changes use with_others_changes
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Spelling use
+    Spells, same_low_bytes, some_found, spelled_number
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Synchronizing use
+    IsHidden, MatchesAtomic, afresh, go_atomic, is_hidden, world_on
+from Rattle.x64_refinement.specs.Lemmas.Invariant use IsFrame, Kept, Ready, Scope, kept
+from Rattle.x64_refinement.specs.Lemmas.Values use Represents, word_bytes-load, word_bytes-stored
 from RattleDenotation.Expressions use Locals
-from RattleIntegers.Integer use modulo, negsuc, pos, ℤ
-from RattleIntegers.Proofs.Modulo use modulo-lt
-from RattleLanguage.Operators use as_integer, funnel_value, wrap
-from RattleLanguage.Options use bind, traverse
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy
-from RattleLanguage.Syntax use
-    IntTy, Intrinsic, Local, Operand, Rvalue, assign, i128, intrinsic, local_types, u128
-from RattleLanguage.Value use Provenance, Value, eqb_IntTy, int, to_bits, width
-from RattleMachine.Thread use Computation
-from RattleTrees.Proofs.Tree use bind_assoc
-from RattleTrees.Tree use ◌>>=◌
-from native.Bits use two-pow-pos
-from native.Bool use ltb
-from native.Nat use mod-lt
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use Option, some
-from std.Path use ap, ap₂, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from RattleDenotation.Operations use
+    AtomicAnswer, AtomicOp, atomic, atomic_load, atomic_store, compare_exchange, on_world, swap,
+    update_if
+from RattleFunction.Agreement use Encodes, IsWellFormed, has_byte, is_outside_mir
+from RattleFunction.Cache use no_updates
+from RattleFunction.Operations use IsAtomic, IsShared, at_builtin, atomic_access
+from RattleFunction.Processor use Encoding, Rights, Setting
+from RattleFunction.Proofs.Blocks use any_at, by_test
+from RattleFunction.Proofs.Moves use
+    frame_after_store, from_done, loaded_from, public_is_shared, store_keeps_private
+from RattleLanguage.Bytes use Bytes, Range, end_of, in_range, range, read_digits, read_number
+from RattleLanguage.Layout.Scalars use is_byte
+from RattleLanguage.Layout.Shapes use is_number
+from RattleLanguage.Options use any, bind, is_some, only_if
+from RattleLanguage.Syntax use Ordering, acquire_release, seq_cst
+from RattleLanguage.Target use little_endian
+from RattleLanguage.Value use Byte, Pointer, Provenance, ptr, uninit
+from RattleMachine.Thread use Computation, Thread
+from RattleMachine.World use atomic_answer, may_write, needs_a_number, written
+from RattleMemory.Memory use Memory, load_bytes, store_bytes
+from RattleMemory.Result use Result, done, require, ◌>>=◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- ## What MIR means
+pub bind_done : {A B : Type 0} (first : Result A) (next : A → Result B) {b : B}
+    → (first >>= next) ≡ done b
+    → (a : A) × (first ≡ done a) × (next a ≡ done b)
+bind_done (done a) _ gives = (a, refl, gives)
+bind_done _ _ gives = absurd (cc only gives)
 
--- A number whose low bits are the result.
-abbrev funnel_of : (to_the_left : Bool) → IntTy → (high low : ℤ) (amount : ℕ) → ℤ
-funnel_of to_the_left ty high low amount = pos (
-    (to_bits ty high * 2 ^ width ty + to_bits ty low)
-    / 2 ^ cond to_the_left (width ty - amount) amount)
+was_required : (holds : Bool) {it : Unit {0}} → require holds ≡ done it → holds ≡ true
+was_required true _ = refl
+was_required false gives = absurd (cc only gives)
 
-record Funneled (to_the_left : Bool) (values : List Value) (result : Value) : Type 0 where
-  ty : IntTy
-  high : ℤ
-  low : ℤ
-  amount_type : IntTy
-  amount : ℕ
-  are_numbers : [ int ty high, int ty low, int amount_type (pos amount) ] ≡ values
-  is_short : amount < width ty
-  is_result : int ty (wrap ty (funnel_of to_the_left ty high low amount)) ≡ result
+abbrev pub atomic_instruction : Ordering → AtomicOp → Width → Instruction
+atomic_instruction _ atomic_load w = Load Rax w (above Rdi 0)
+atomic_instruction order (atomic_store _) w = elim order [
+  | acquire_release ↦ Store w (above Rdi 0) Rsi
+  | seq_cst ↦ Locked LockedOp.Swap w (above Rdi 0) Rax
+]
+atomic_instruction _ (AtomicOp.update _) w = Locked LockedOp.Add w (above Rdi 0) Rax
+atomic_instruction _ (compare_exchange _ _) w = Locked LockedOp.CompareSwap w (above Rdi 0) Rdx
+atomic_instruction _ (update_if _ _) w = Locked LockedOp.CompareSwap w (above Rdi 0) Rdx
+atomic_instruction _ _ w = Locked LockedOp.Swap w (above Rdi 0) Rax
 
-integer_found :
-    (ty : IntTy) (value : Value) (n : ℤ) → as_integer ty value ≡ some n → int ty n ≡ value
-integer_found ty (int own m) n found =
-    let (is_own, same) = only_if_found (eqb_IntTy own ty) m found in
-    sym (ap₂ int (eq_of_eqb_IntTy own ty is_own) same)
-integer_found _ _ _ found = absurd (cc only found)
+abbrev pub stored_from : Ordering → Register
+stored_from acquire_release = Rsi
+stored_from seq_cst = Rax
 
-funnel_found : (to_the_left : Bool) (values : List Value) (result : Value)
-    → funnel_value to_the_left values ≡ some result
-    → Funneled to_the_left values result
-funnel_found to_the_left [ int ty high, second, int other (pos amount) ] _ found =
-    let (low, is_low, shifts) = bind_found (as_integer ty second) _ found in
-    let (is_short, is_result) = only_if_found (ltb amount (width ty)) _ shifts in
-    record {
-      ty = ty;
-      high = high;
-      low = low;
-      amount_type = other;
-      amount = amount;
-      are_numbers =
-          ap (λ it. [ int ty high, it, int other (pos amount) ])
-            (integer_found ty second low is_low);
-      is_short = grind_qf only is_short;
-      is_result = is_result;
-    }
-funnel_found _ [ int ty _, second, int _ (negsuc _) ] _ found =
-    absurd (cc only (bind_found (as_integer ty second) _ found).2)
-funnel_found _ _ _ found = absurd (cc only found)
+abbrev pub HasOperands : Encoding → (size : ℕ) → (Register → ℕ) → Ordering → AtomicOp → Type 0
+HasOperands _ _ _ _ atomic_load = Unit
+HasOperands Stands size register order (atomic_store new) =
+    Spells Stands size new (register (stored_from order))
+HasOperands Stands size register _ (swap new) = Spells Stands size new (register Rax)
+HasOperands Stands size register _ (AtomicOp.update change) =
+    (old : Bytes) (word : ℕ)
+    → Spells Stands size old word
+    → read_digits size old ≡ some word
+    → Spells Stands size (change old) (word + register Rax)
+HasOperands Stands size register _ (compare_exchange expected new) =
+    (register Rax % 256 ^ size ≡ expected) × Spells Stands size new (register Rdx)
+HasOperands Stands size register _ (update_if expected change) =
+    (register Rax % 256 ^ size ≡ expected)
+    × ((old : Bytes)
+        → Spells Stands size old expected
+        → Spells Stands size (change old) (register Rdx))
 
--- ## What the words hold
+abbrev pub has_answer : AtomicOp → Bool
+has_answer (atomic_store _) = false
+has_answer _ = true
 
-funneled_bits : (to_the_left : Bool) (ty : IntTy) (high low : ℤ) (amount : ℕ)
-    → IsWordSized ty
-    → amount < width ty
-    → funneled to_the_left (width ty) (to_word high) (to_word low) amount
-      ≡ to_bits ty (wrap ty (funnel_of to_the_left ty high low amount))
-funneled_bits to_the_left ty high low amount is_sized is_short =
-    let places = cond to_the_left (width ty - amount) amount in
-    low_window (width ty) (to_word high) _ places (grind_qf only is_short)
-      (mod-lt _ (two-pow-pos (width ty)))
-    ∙ ap₂ (λ x y. (x * 2 ^ width ty + y) / 2 ^ places % 2 ^ width ty)
-        (low_bits-to_word ty high is_sized) (low_bits-to_word ty low is_sized)
-    ∙ sym (to_bits-wrap ty (funnel_of to_the_left ty high low amount))
+abbrev new_word : (size : ℕ) → (Register → ℕ) → Ordering → AtomicOp → (old : ℕ) → ℕ
+new_word _ _ _ atomic_load old = old
+new_word _ register order (atomic_store _) _ = register (stored_from order)
+new_word _ register _ (AtomicOp.update _) old = old + register Rax
+new_word size register _ (compare_exchange _ _) old =
+    cond (eqb old (register Rax % 256 ^ size)) (register Rdx) old
+new_word size register _ (update_if _ _) old =
+    cond (eqb old (register Rax % 256 ^ size)) (register Rdx) old
+new_word _ register _ _ _ = register Rax
 
-in_first_word : (Public : Provenance → Type 0) (low high : ℕ) (ty : IntTy) (n : ℤ)
-    → Represents Public low (int ty n)
-    → InPair Public low high (int ty n)
-in_first_word _ _ _ u128 _ never = absurd never.2
-in_first_word _ _ _ i128 _ never = absurd never.2
-in_first_word _ _ _ _ _ represents = represents
+abbrev or_old : (old : Bytes) → Option Bytes → Bytes
+or_old old new = elim new [ some bytes ↦ bytes | none ↦ old ]
 
-abbrev side_by_side : (high low : ℤ) → ℤ
-side_by_side high low = pos (modulo high (2 ^ 128) * 2 ^ 128 + modulo low (2 ^ 128))
+mod _ (setting : Setting) (order : Ordering) (o : AtomicOp) (w : Width) (to : ℕ) (s : Core) where
+  record Does (address : ℕ) : Type 0 where
+    pub can_execute : CanExecute (atomic_instruction order o w) to s
+    pub suits :
+        Suits
+          (Rights.atomic (atomic_access setting order o false (range address (byte_count w))))
+          (atomic_instruction order o w)
+    pub access :
+        access_of (atomic_instruction order o w) s
+        ≡ some (atomic_access setting order o false (range address (byte_count w)))
+    pub has_range :
+        range_of (atomic_access setting order o false (range address (byte_count w)))
+        ≡ range address (byte_count w)
+    pub goes_on : to ≡ destination (atomic_instruction order o w) to s
+    pub keeps : (result : ℕ) (bytes : ℕ → ℕ)
+        → kept (record (execute (atomic_instruction order o w) to result s) { bytes = bytes })
+          ≡ record (kept s) { bytes = bytes }
+    pub bytes : (result : ℕ)
+        → (execute (atomic_instruction order o w) to result s).bytes
+          ≡ cond
+              (may_write o)
+              (stored
+                (byte_count w)
+                address
+                (new_word (byte_count w) s.register order o (load (byte_count w) address s.bytes))
+                s.bytes)
+              s.bytes
+    pub answer :
+        has_answer o ≡ true
+        → (result : ℕ) → MayGive (atomic_instruction order o w) s result
+        → ((execute (atomic_instruction order o w) to result s).register Rax
+            ≡ load (byte_count w) address s.bytes)
+          ⊎ ((execute (atomic_instruction order o w) to result s).register Rax % 256 ^ byte_count w
+              ≡ load (byte_count w) address s.bytes)
 
-words_side_by_side : (high low : ℤ)
-    → let it = side_by_side high low in
-      (word low 0 ≡ word it 0)
-      × (word low 1 ≡ word it 1)
-      × (word high 0 ≡ word it 2)
-      × (word high 1 ≡ word it 3)
-words_side_by_side high low = omega only (halves high, halves low,
-    modulo-lt (2 ^ 128) (omega only) high, modulo-lt (2 ^ 128) (omega only) low)
+does : (setting : Setting) (order : Ordering) (o : AtomicOp) (w : Width) (to : ℕ) (s : Core)
+    → Does setting order o w to s (effective (above Rdi 0) s)
+does _ acquire_release atomic_load w to s = record {
+  can_execute = tt;
+  suits = tt;
+  access = refl;
+  has_range = refl;
+  goes_on = refl;
+  keeps = λ _ _. refl;
+  bytes = λ _. refl;
+  answer = λ _ _ _. inl refl;
+}
+does _ seq_cst atomic_load w to s = record {
+  can_execute = tt;
+  suits = tt;
+  access = refl;
+  has_range = refl;
+  goes_on = refl;
+  keeps = λ _ _. refl;
+  bytes = λ _. refl;
+  answer = λ _ _ _. inl refl;
+}
+does _ acquire_release (atomic_store _) w to s = record {
+  can_execute = tt;
+  suits = tt;
+  access = refl;
+  has_range = refl;
+  goes_on = refl;
+  keeps = λ _ _. refl;
+  bytes = λ _. refl;
+  answer = λ wrong. absurd (cc only wrong);
+}
+does _ _ _ w to s = record {
+  can_execute = tt;
+  suits = tt;
+  access = refl;
+  has_range = refl;
+  goes_on = refl;
+  keeps = λ _ _. refl;
+  bytes = λ _. refl;
+  answer = λ _ _ gives. inr gives;
+}
 
-long_funnel : (to_the_left signed : Bool) (high low : ℤ) (amount : ℕ)
-    → (width (long signed) ≡ 128)
-      × (window to_the_left (side_by_side high low) amount
-          ≡ funnel_of to_the_left (long signed) high low amount)
-long_funnel _ true _ _ _ = (refl, refl)
-long_funnel _ false _ _ _ = (refl, refl)
+mod _ (w : Width) where
+  pub fits_width : (n : ℕ) → n < 256 ^ byte_count w → n % 256 ^ byte_count w ≡ n
+  fits_width n = elim w as (λ it. n < 256 ^ byte_count it → n % 256 ^ byte_count it ≡ n) [
+    | Bits8 ↦ λ small. omega only small
+    | _ ↦ λ small. omega only small
+  ]
 
--- ## The code
+mod _ (Describes : Provenance → Type 0) (memory : Memory) (w : Width) (register : Register → ℕ)
+    (old : Bytes) (word : ℕ) (is_small : word < 256 ^ byte_count w)
+    (spells : Spells (Encodes Describes memory) (byte_count w) old word) where
+  is_old :
+      is_some (read_number little_endian (byte_count w) old) ≡ true
+      → read_number little_endian (byte_count w) old ≡ some word
+  is_old is_number =
+      let (n, found) = some_found (read_number little_endian (byte_count w) old) is_number in
+      found
+      ∙ ap some (
+          sym (spelled_number Describes memory (byte_count w) old word n spells found)
+          ∙ fits_width w word is_small)
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals}
-    (ready : Ready scope scope.bottom locals h.shared (kept s)) (to_the_left : Bool)
-    (high low : Operand) (a b : ℤ) (amount : ℕ) (has_amount : s.register Rcx ≡ amount) where
-  run_short_funnel : (ty : IntTy)
-      → (LoadScalar this.plan Rdx high
-            ▹ LoadScalar this.plan Rax low
-            ▹ Funnel to_the_left (an_int ty)
-            ▹ Extend (an_int ty))
-          at from to
-      → IsWordSized ty
-      → Expressions.read (the_context this) locals high ≡ some (int ty a)
-      → Expressions.read (the_context this) locals low ≡ some (int ty b)
-      → amount < width ty
-      → WithPair scope locals h aim tree to (int ty (wrap ty (funnel_of to_the_left ty a b amount)))
-      → At aim tree h from s
-  run_short_funnel ty code is_sized is_a is_b is_short rest =
-      let exact = funnel_of to_the_left ty a b amount in
-      let result = wrap ty exact in
-      let is_amount : s.register Rcx % 64 ≡ amount =
-        omega only (has_amount, is_short, word_width ty is_sized) in
-      run_load_scalar at _ ready Rdx high _ code.first is_a λ x has_a.
-        run_load_scalar at _ {s = set_register Rdx x s} ready Rax low _ code.rest.first is_b
-          λ y has_b.
-            run_funnel at _ to_the_left ty code.rest.rest.first is_sized
-              (omega only (is_amount, is_short))
-              λ t changes is_funneled. assuming λ _ words.
-                run_extend at to (an_int ty) code.rest.rest.rest (
-                  rest _ (subst⁻¹ (Ready scope scope.bottom locals h.shared) changes.keeps ready) (
-                    in_first_word (PublicIn this h.shared) _ _ ty result (fits-wrap ty exact,
-                      extend_int-low_bits ty result _ is_sized (fits-wrap ty exact)
-                        (words.register Rax)
-                        (is_funneled
-                          ∙ ap₂ (λ p q. funneled to_the_left (width ty) p q (s.register Rcx % 64))
-                              has_a.1 has_b.1
-                          ∙ ap (funneled to_the_left (width ty) (to_word a) (to_word b)) is_amount
-                          ∙ funneled_bits to_the_left ty a b amount is_sized is_short),
-                      is_sized)))
-
-  run_wide_funnel : (signed : Bool)
-      → (WidenOperand this.plan scope.depth low
-            ▹ Write this.plan (plus (four_words scope.depth) 16) high
-            ▹ LongFunnel this.plan (widened scope.depth) to_the_left (four_words scope.depth))
-          at from to
-      → is_long_operand this.plan high ≡ true
-      → Expressions.read (the_context this) locals high ≡ some (int (long signed) a)
-      → Expressions.read (the_context this) locals low ≡ some (int (long signed) b)
-      → amount < width (long signed)
-      → WithPair scope locals h aim tree to
-          (int (long signed) (wrap (long signed) (funnel_of to_the_left (long signed) a b amount)))
-      → At aim tree h from s
-  run_wide_funnel signed code is is_a is_b is_short rest = assuming λ well_formed _.
-      let depth = scope.depth in
-      let is_deep : scope.depth ≤ depth = omega only in
-      let room = room_of ready well_formed depth is_deep in
-      let start = start_of this depth in
-      let has_room = code.first.rest.first.fact in
-      let limits = room.is_inside & has_room & deeper_bound depth 32 in
-      let place = room.place (widened depth) 32 (deeper_bound depth 32, has_room) in
-      let (has_width, is_window) = long_funnel to_the_left signed a b amount in
-      let exact = funnel_of to_the_left (long signed) a b amount in
-      run_load_long at _ ready Rax Rdx low (long signed) b code.first.first (refl, refl) is_b
-        λ _ (does_fit, same_sign).
-          run_widen_in at _ depth room ready.has_rbp _ b code.first.rest (refl, refl)
-            (subst⁻¹ (λ it. EndsAt it 1 b) (same_sign ∙ long_sign signed)
-              (long_ends signed b does_fit))
-            λ t widens has.
-              let still =
-                still_ready well_formed is_deep (spills_of this depth widens (omega only limits))
-                  ready in
-              run_write_long at _ {s = t} still (part_of place 16 (start + 16) 16 (omega only))
-                (omega only limits) high signed a code.rest.first is is_a
-                λ u writes upper.
-                  let stores =
-                    then_stores start 32 [ Rax, Rsi ] widens writes (omega only)
-                      λ _ is_other. grind_qf only is_other in
-                  let spills = spills_of this depth stores (omega only limits) in
-                  let now = still_ready well_formed is_deep spills ready in
-                  let same_amount : u.register Rcx ≡ amount = stores.others Rcx refl ∙ has_amount in
-                  assuming λ now_formed _.
-                    run_long_funnel at to depth room now.has_rbp to_the_left (side_by_side a b)
-                      code.rest.rest
-                      (of_pairs _
-                        (still_pair writes.writes (omega only) (pair_at has 0 _ (omega only))) upper
-                        (words_side_by_side a b))
-                      (omega only (same_amount, is_short, has_width))
-                      λ last more (first, second).
-                        let same =
-                          ap (window to_the_left (side_by_side a b)) same_amount ∙ is_window in
-                        let wrapped = wrapped_halves signed exact in
-                        rest last (still_ready now_formed is_deep more now) (
-                          long_in_pair (PublicIn this h.shared) _ _ signed _
-                            (fits-wrap (long signed) exact)
-                            (first ∙ ap (λ it. word it 0) same ∙ sym wrapped.0,
-                              second ∙ ap (λ it. word it 1) same ∙ sym wrapped.1))
-
-  run_funnel_as : (repr : Repr) (ty : IntTy)
-      → operand_repr this.plan high ≡ repr
-      → FunnelAs this.plan repr scope.depth to_the_left high low at from to
-      → Expressions.read (the_context this) locals high ≡ some (int ty a)
-      → Expressions.read (the_context this) locals low ≡ some (int ty b)
-      → amount < width ty
-      → WithPair scope locals h aim tree to (int ty (wrap ty (funnel_of to_the_left ty a b amount)))
-      → At aim tree h from s
-  run_funnel_as (scalar_repr kind) ty is_repr code is_a is_b is_short rest =
-      let (is_sized, is_kind) = scalar_of_int ty a kind (
-        subst (λ it. HasRepr this it (int ty a)) is_repr
-          (repr_of_operand ready.frame high _ is_a)) in
-      run_short_funnel ty
+  spells_new : (order : Ordering) (o : AtomicOp)
+      → HasOperands (Encodes Describes memory) (byte_count w) register order o
+      → not (needs_a_number o) || is_some (read_number little_endian (byte_count w) old) ≡ true
+      → Spells
+          (Encodes Describes memory)
+          (byte_count w)
+          (or_old old (written little_endian o (byte_count w) old))
+          (new_word (byte_count w) register order o word)
+  spells_new _ (atomic_store _) operands _ = operands
+  spells_new _ atomic_load _ _ = spells
+  spells_new _ (swap _) operands _ = operands
+  spells_new _ (AtomicOp.update _) adds is_number = adds old word spells (is_old is_number)
+  spells_new _ (update_if expected change) (expects, is_right) is_number =
+      by_test (eqb word expected)
+        (λ matches.
+          let same : word ≡ expected = grind_qf only matches in
+          rw (is_old is_number, expects, matches)
+            (is_right old
+              (subst (Spells (Encodes Describes memory) (byte_count w) old) same spells)))
+        λ differs. rw (is_old is_number, expects, differs) spells
+  spells_new _ (compare_exchange expected new) operands is_number =
+      subst⁻¹
+        (λ found.
+          Spells (Encodes Describes memory) (byte_count w)
+            (or_old old (bind found λ n. only_if (eqb n expected) new))
+            (cond (eqb word (register Rax % 256 ^ byte_count w)) (register Rdx) word))
+        (is_old is_number)
         (subst⁻¹
-          (λ it. FunnelAs this.plan (scalar_repr it) scope.depth to_the_left high low at from to)
-          is_kind code)
-        is_sized is_a is_b is_short rest
-  run_funnel_as _ ty is_repr code is_a is_b is_short rest =
-      let is : is_long_operand this.plan high ≡ true = rw is_repr code.fact in
-      let signed = is_signed_long this.plan.shapes (operand_repr this.plan high) in
-      let is_ty : ty ≡ long signed = cc only (long_operand ready.frame high _ is_a is).1 in
-      run_wide_funnel signed code.code is (is_a ∙ ap (λ it. some (int it a)) is_ty)
-        (is_b ∙ ap (λ it. some (int it b)) is_ty) (subst (λ it. amount < width it) is_ty is_short)
-        (subst
-          (λ it.
-            WithPair scope locals h aim tree to
-              (int it (wrap it (funnel_of to_the_left it a b amount))))
-          is_ty rest)
+          (λ n.
+            Spells (Encodes Describes memory) (byte_count w)
+              (or_old old (only_if (eqb word expected) new))
+              (cond (eqb word n) (register Rdx) word))
+          operands.0
+          (elim (eqb word expected)
+            as (λ b.
+              Spells (Encodes Describes memory) (byte_count w) (or_old old (only_if b new))
+                (cond b (register Rdx) word)) [ true ↦ operands.1 | false ↦ spells ]))
 
-pub funnel_computes :
-    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (from to : ℕ) (to_the_left : Bool) (operands : List Operand)
-    → FunnelValue this.plan scope.depth to_the_left operands at from to
-    → ComputesPair at aim scope from to
-        (intrinsic (cond to_the_left Intrinsic.funnel_shl Intrinsic.funnel_shr) operands)
-funnel_computes at {this} aim scope from to to_the_left operands code locals h s next ready rest =
-    by_direction to_the_left shifts
-  where
-    reading : Operand → Option Value
-    reading = Expressions.read (the_context this) locals
+mod _ {linked : Linked} {this : Activation linked} where
+  pub still_stands : {old new : Shared}
+      → Advances this old new
+      → (it : Byte) (n : ℕ) → Encodes (DescribedIn this old.tables) old.memory it n
+      → Encodes (DescribedIn this new.tables) new.memory it n
+  still_stands _ uninit _ _ = tt
+  still_stands advances (Byte.byte _ it) _ stands = (stands.0, still_public advances it stands.1)
 
-    on_numbers : (sources : List Operand) {values : List Value} {result : Value}
-        → FunnelValue this.plan scope.depth to_the_left sources at from to
-        → AreRead reading sources values
-        → Funneled to_the_left values result
-        → At aim (next result) h from s
-    on_numbers (high ∷ low ∷ amount ∷ others) {result} own are it =
-        let reads = subst⁻¹ (AreRead reading (high ∷ low ∷ amount ∷ others)) it.are_numbers are in
-        run_low_word at _ ready amount _ own.first.code own.first.fact reads.1.1.0
-          λ count flags has_count.
-            run_funnel_as at _ {s = set_register Rcx count (set_flags flags s)} ready to_the_left
-              high low it.high it.low it.amount (grind_qf only (has_count.1, it.is_short)) _ it.ty
-              refl own.rest reads.0 reads.1.0 it.is_short
-              λ t still in_pair.
-                rest result h t still
-                  (subst (InPair _ (t.register Rax) (t.register Rdx)) it.is_result in_pair)
-    on_numbers _ never _ _ = absurd never
+mod _ {linked : Linked} {this : Activation linked} {scope : Scope this} {locals : Locals}
+    {shared : Shared} {bytes : ℕ → ℕ} (frame : IsFrame scope locals shared bytes)
+    (well_formed : IsWellFormed this.host.setting shared.memory bytes) (pointer : Pointer)
+    (is_shared : IsShared shared.memory pointer) (size : ℕ)
+    (is_word : (0 < size) × (size ≤ 8)) where
+  pub old_bytes : (old : Bytes)
+      → load_bytes shared.memory pointer size size ≡ done old
+      → (pointer.address % size ≡ 0)
+        × IsUserAddress (pointer.address + size)
+        × Spells
+            (Encodes (DescribedIn this shared.tables) shared.memory)
+            size old
+            (load size pointer.address bytes)
+  old_bytes old loaded =
+      let (_, is_aligned, _) = bind_done (require (eqb (pointer.address % size) 0)) _ loaded in
+      let found = loaded_from shared.memory pointer size size old is_shared loaded in
+      let (first_id, first, _, has_first, starts, _) = found 0 is_word.0 in
+      let is_mapped = well_formed.is_mapped (pointer.address + 0) (
+        ap
+          (λ b.
+            b
+            || in_range this.host.setting.stack (pointer.address + 0)
+            || is_outside_mir this.host.setting (pointer.address + 0))
+          (any_at (has_byte (pointer.address + 0)) shared.memory first_id first has_first
+            starts)) in
+      (grind_qf only (was_required _ is_aligned), omega only (is_mapped.1, is_word),
+        λ i inside.
+          let (id, part, _, has_part, covers, is_byte) = found i inside in
+          let is_small : bytes (pointer.address + i) % 256 ≡ bytes (pointer.address + i) =
+            omega only (well_formed.has_bytes (pointer.address + i)) in
+          subst
+            (λ it.
+              Encodes (DescribedIn this shared.tables) shared.memory it
+                (word_bytes (load size pointer.address bytes) i))
+            is_byte
+            (subst⁻¹
+              (Encodes (DescribedIn this shared.tables) shared.memory
+                (part.contents (pointer.address + i)))
+              (word_bytes-load size pointer.address i bytes inside ∙ is_small)
+              (frame.in_frame.agree id part (pointer.address + i) has_part covers)))
 
-    Shifts : Bool → Type 0
-    Shifts direction =
-        At aim
-          (run_action (
-              bind (traverse reading operands) λ values. bind (funnel_value direction values) gives)
-            >>= next)
-          h from s
+  pub after_update : (changes : Bool) (new : Bytes) (word : ℕ) (memory : Memory)
+      → cond changes (store_bytes shared.memory pointer size size new) (done shared.memory)
+        ≡ done memory
+      → Spells (Encodes (DescribedIn this shared.tables) shared.memory) size new word
+      → Advances this shared (record shared { memory = memory })
+        × IsHidden scope memory
+        × IsFrame scope locals
+            (record shared { memory = memory })
+            (cond changes (stored size pointer.address word bytes) bytes)
+  after_update false _ _ memory same _ =
+      subst
+        (λ it.
+          Advances this shared (record shared { memory = it })
+          × IsHidden scope it
+          × IsFrame scope locals (record shared { memory = it }) bytes)
+        (from_done _ _ same) (advances_reflexive, is_hidden frame well_formed, frame)
+  after_update true new word memory stores spells =
+      let changed = stored size pointer.address word bytes in
+      let elsewhere : (a : ℕ)
+          → in_range (range pointer.address size) a ≡ false
+          → changed a ≡ bytes a =
+        λ a outside.
+          (stored_writes size pointer.address word bytes).keeps a (grind_qf only outside) in
+      let (in_frame, grows, covers) =
+        frame_after_store frame.in_frame well_formed pointer size size new memory changed is_shared
+          is_word.0 stores
+          (λ a inside.
+            let place : (a - pointer.address < size)
+                × (a ≡ pointer.address + (a - pointer.address)) =
+              grind_qf only inside in
+            subst⁻¹
+              (Encodes (DescribedIn this shared.tables) shared.memory (new (a - pointer.address)))
+              (ap changed place.1 ∙ word_bytes-stored size pointer.address word _ bytes place.0)
+              (spells _ place.0))
+          elsewhere in
+      let same_private =
+        store_keeps_private this.host.setting shared.memory pointer size size new memory is_word.0
+          stores in
+      let before = is_hidden frame well_formed in
+      let hidden : IsHidden scope memory = record {
+        own = λ a is_own. same_private a ∙ before.own a is_own;
+        callers = λ a is_above is_theirs. same_private a ∙ before.callers a is_above is_theirs;
+      } in
+      let advances : Advances this shared (record shared { memory = memory }) = record {
+        memory = grows;
+        tables = (advances_reflexive {this = this} {shared = shared}).tables;
+      } in
+      (advances, hidden,
+        with_others_changes frame _ changed advances in_frame no_updates λ a is_own.
+          by_test (in_range (range pointer.address size) a)
+            (λ inside.
+              let place : (a - pointer.address < size)
+                  × (a ≡ pointer.address + (a - pointer.address)) =
+                grind_qf only inside in
+              let is_covered = ap (λ it. any (has_byte it) memory) place.1 ∙ covers _ place.0 in
+              absurd (grind_qf only (is_covered, hidden.own a is_own)))
+            (elsewhere a))
 
-    shifts : Shifts to_the_left
-    shifts = if_found next (traverse reading operands) _ λ values are.
-        if_found next (funnel_value to_the_left values) gives λ result found. giving next result (
-          on_numbers operands code (are_read reading operands values are)
-            (funnel_found to_the_left values result found))
+pub has_word_size : (w : Width) → (8 % byte_count w ≡ 0) × ((0 < byte_count w) × (byte_count w ≤ 8))
+has_word_size Bits8 = (refl, omega)
+has_word_size _ = (refl, omega)
 
-    by_direction : (direction : Bool)
-        → Shifts direction
-        → At aim
-            (run_action (
-                Expressions.evaluate
-                  (the_context this)
-                  locals
-                  (intrinsic (cond direction Intrinsic.funnel_shl Intrinsic.funnel_shr) operands))
-              >>= next)
-            h from s
-    by_direction true acts = acts
-    by_direction false acts = acts
+pub with_frame :
+    {linked : Linked} {this : Activation linked} {scope : Scope this} {rsp : ℕ}
+    {locals changed : Locals} {shared after : Shared} {k : Kept} {bytes : ℕ → ℕ}
+    → Ready scope rsp locals shared k
+    → IsFrame scope changed after bytes
+    → Ready scope rsp changed after (record k { bytes = bytes })
+with_frame ready frame = record {
+  frame = frame;
+  has_rsp = ready.has_rsp;
+  has_rbp = ready.has_rbp;
+  keeps_others = ready.keeps_others;
+}
 
-pub funnel_performs :
-    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (from to : ℕ) (target : Local) (to_the_left : Bool) (operands : List Operand)
-    → FunnelShift this.plan scope.depth target to_the_left operands at from to
-    → Performs aim scope from to (
-        assign target
-          (intrinsic (cond to_the_left Intrinsic.funnel_shl Intrinsic.funnel_shr) operands))
-funnel_performs at {this} aim scope from to target to_the_left operands code locals h s rest _ ready
-      continues =
-    by_direction to_the_left (
-      funnel_computes at aim scope from code.middle to_the_left operands code.first locals h s next
-        ready
-        λ value after t still in_pair. finishing locals target value rest λ can_hold.
-          run_store_long at to still target value code.rest can_hold in_pair
-            λ _. continues _ after _)
-  where
-    next : Value → Computation
-    next value =
-        finish_with (the_context this) (local_types this.plan.f) locals target value >>= rest
+mod _ {linked : Linked} (this : Activation linked) (to : ℕ) (s : Core) where
+  -- The instruction found `old` at the address, and left these flags.
+  abbrev pub Found : Instruction → (address count : ℕ) (old : Bytes) → Shared → Core → Type 0
+  Found i address count old shared t =
+      (bytes : ℕ → ℕ) × (result : ℕ) × (t.flags ≡ (execute i to result
+          (record s { bytes = bytes })).flags)
+      × Spells (Encodes (DescribedIn this shared.tables) shared.memory) count old
+          (load count address bytes)
 
-    shift : Bool → Rvalue
-    shift direction = intrinsic (cond direction Intrinsic.funnel_shl Intrinsic.funnel_shr) operands
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} (h : Heap) {from : ℕ} (to : ℕ)
+    {s : Core} {scope : Scope this} {locals : Locals}
+    (ready : Ready scope scope.bottom locals h.shared (kept s)) where
+  pub run_atomic_finding :
+      (order : Ordering) (o : AtomicOp) (pointer : Pointer) (size : ℕ) (w : Width)
+      (next : AtomicAnswer o → Computation)
+      → size ≡ byte_count w
+      → Is (atomic_instruction order o w) at from to
+      → Represents (PublicIn this h.shared) (s.register Rdi) (ptr pointer)
+      → ((later : Shared)
+          → Advances this h.shared later
+          → HasOperands
+              (Encodes (DescribedIn this later.tables) later.memory)
+              (byte_count w)
+              s.register order o)
+      → ((old : Bytes) (after : Heap) (t : Core)
+          → Ready scope scope.bottom locals after.shared (kept t)
+          → (has_answer o ≡ true
+              → Spells
+                  (Encodes (DescribedIn this after.shared.tables) after.shared.memory)
+                  (byte_count w)
+                  old
+                  (t.register Rax))
+          → Found this to s
+              (atomic_instruction order o w)
+              pointer.address
+              (byte_count w)
+              old after.shared t
+          → At aim (next (atomic_answer o old)) after to t)
+      → From aim.goal
+          (world_on aim
+            (at_builtin (on_world (atomic order o pointer size)) next this.site.callers)
+            h)
+          from s
+  run_atomic_finding order o pointer size w next has_size code has_pointer has_operands rest =
+      let count = byte_count w in
+      subst⁻¹
+        (λ n.
+          From aim.goal
+            (world_on aim (at_builtin (on_world (atomic order o pointer n)) next this.site.callers)
+              h)
+            from s)
+        has_size
+        (go_atomic h {s = s} ready.frame code _
+          (atomic_access this.host.setting order o false (range pointer.address count))
+          (subst (Does this.host.setting order o w to s)
+            (let same : effective (above Rdi 0) s ≡ pointer.address =
+                omega only (has_pointer.0, has_pointer.1) in
+              same)
+            (does this.host.setting order o w to s)).suits
+          (IsAtomic.is_atomic
+            (public_is_shared (DescribedIn this h.shared.tables) h.shared.memory pointer
+              has_pointer.2)
+            (has_word_size w).0 false)
+          refl
+          λ before bytes thread memory advances frame well_formed performed.
+            let (old, loaded, checks) =
+              bind_done (load_bytes before.memory pointer count count) _ performed in
+            let (_, is_number, stores) =
+              bind_done
+                (require (not (needs_a_number o) || is_some (read_number little_endian count old)))
+                _ checks in
+            let new = or_old old (written little_endian o count old) in
+            let (changed, is_stored, ends) =
+              bind_done
+                (cond (may_write o) (store_bytes before.memory pointer count count new)
+                  (done before.memory))
+                _ stores in
+            let is_shared =
+              public_is_shared (DescribedIn this before.tables) before.memory pointer
+                (still_public advances _ has_pointer.2) in
+            let (is_aligned, is_low, spells) =
+              old_bytes frame well_formed pointer is_shared count (has_word_size w).1 old loaded in
+            let word = load count pointer.address bytes in
+            let (advanced, hidden, new_frame) =
+              after_update frame well_formed pointer is_shared count (has_word_size w).1
+                (may_write o) new (new_word count s.register order o word) changed is_stored
+                (spells_new (DescribedIn this before.tables) before.memory w s.register old word
+                  (load-lt count pointer.address bytes) spells order o
+                  (has_operands before advances) (was_required _ is_number)) in
+            let t = record s { bytes = bytes } in
+            let is_address : effective (above Rdi 0) t ≡ pointer.address =
+              omega only (has_pointer.0, has_pointer.1) in
+            let it =
+              subst (Does this.host.setting order o w to t) is_address
+                (does this.host.setting order o w to t) in
+            subst
+              (λ (pair : Thread × Memory).
+                MatchesAtomic aim scope locals (atomic_instruction order o w) to
+                  (atomic_access this.host.setting order o false (range pointer.address count)) t
+                  pair.0 (record before { memory = pair.1 }))
+              (from_done _ _ ends)
+              (record {
+                can_execute = it.can_execute;
+                is_allowed =
+                    subst⁻¹
+                      (Allows (Rights.atomic (
+                          atomic_access this.host.setting order o false
+                            (range pointer.address count))))
+                      it.access (refl,
+                        subst⁻¹ (λ (part : Range). part.start % part.size ≡ 0) it.has_range
+                          is_aligned,
+                        subst⁻¹ (λ part. IsUserAddress (end_of part)) it.has_range is_low);
+                is_hidden = hidden;
+                frame = λ result.
+                    subst⁻¹ (IsFrame scope locals (record before { memory = changed }))
+                      (it.bytes result) new_frame;
+                goes_on = λ result after last may_give advances_again last_frame.
+                    let u = record (execute (atomic_instruction order o w) to result t) {
+                      bytes = last;
+                    } in
+                    same_address it.goes_on
+                      (rest old (afresh after) u
+                        (subst⁻¹ (Ready scope scope.bottom locals after) (it.keeps result last)
+                          (with_frame ready last_frame))
+                        (λ answers i inside.
+                          let same : u.register Rax % 256 ^ count ≡ word % 256 ^ count =
+                            elim (it.answer answers result may_give) [
+                              | inl whole ↦ ap (λ n. n % 256 ^ count) whole
+                              | inr low ↦
+                                  low
+                                  ∙ sym (fits_width w word (load-lt count pointer.address bytes))
+                            ] in
+                          subst⁻¹ (Encodes (DescribedIn this after.tables) after.memory (old i))
+                            (same_low_bytes count _ word same i inside)
+                            (still_stands (advances_transitive advanced advances_again) (old i) _
+                              (spells i inside)))
+                        (bytes, result, refl,
+                          λ i inside.
+                            still_stands (advances_transitive advanced advances_again) (old i) _
+                              (spells i inside))).from;
+              }))
 
-    by_direction : (direction : Bool)
-        → At aim
-            (run_action (Expressions.evaluate (the_context this) locals (shift direction)) >>= next)
-            h from s
-        → At aim
-            (run_statement
-                (the_context this)
-                (local_types this.plan.f)
-                (assign target (shift direction))
-                locals
-              >>= rest)
-            h from s
-    by_direction true acts = along (bind_assoc _ _ rest) acts
-    by_direction false acts = along (bind_assoc _ _ rest) acts
+  pub run_atomic :
+      (order : Ordering) (o : AtomicOp) (pointer : Pointer) (size : ℕ) (w : Width)
+      (next : AtomicAnswer o → Computation)
+      → size ≡ byte_count w
+      → Is (atomic_instruction order o w) at from to
+      → Represents (PublicIn this h.shared) (s.register Rdi) (ptr pointer)
+      → ((later : Shared)
+          → Advances this h.shared later
+          → HasOperands
+              (Encodes (DescribedIn this later.tables) later.memory)
+              (byte_count w)
+              s.register order o)
+      → ((old : Bytes) (after : Heap) (t : Core)
+          → Ready scope scope.bottom locals after.shared (kept t)
+          → (has_answer o ≡ true
+              → Spells
+                  (Encodes (DescribedIn this after.shared.tables) after.shared.memory)
+                  (byte_count w)
+                  old
+                  (t.register Rax))
+          → At aim (next (atomic_answer o old)) after to t)
+      → From aim.goal
+          (world_on aim
+            (at_builtin (on_world (atomic order o pointer size)) next this.site.callers)
+            h)
+          from s
+  run_atomic order o pointer size w next has_size code has_pointer has_operands rest =
+      run_atomic_finding order o pointer size w next has_size code has_pointer has_operands
+        λ old after t still spells _. rest old after t still spells

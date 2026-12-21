@@ -1,284 +1,48 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Yuyang Zhao. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Jeremy Avigad, Yury Kudryashov, Patrick Massot
+-- Authors: Yuyang Zhao
 -- Modified by Anthropic, 2026-12-13
 --
--- # `at_top` and `at_bot` filters and finite sets.
+-- # `a * c ^ n < (n - d) !` holds true for sufficiently large `n`.
 
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-pow
 from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.Finset.Basic use Finset-is_directed_subset
-from mathlib.Data.Finset.BooleanAlgebra use Finset-bounded_order
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
-use mathlib.Data.Fintype.Card.Fintype
-use mathlib.Data.Fintype.EquivFin.Infinite
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Set.Function.Injective
-use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Order.CompleteLattice.Basic.Surjective
-from mathlib.Order.Directed use IsCodirectedOrder, IsDirected-mere, IsDirectedOrder
-from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
-from mathlib.Order.Filter.Basic use Filter-complete_lattice
-from mathlib.Order.Filter.Defs use
-    Filter, Filter-coded, Filter-has_bot, Filter-has_membership, Filter-has_pure, Filter-inf_set,
-    Filter-partial_order, Tendsto, Tendstoᵖ, ∀ᶠ, 𝓟◌
-use mathlib.Order.Filter.Defs.NeBot
-from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrderBot, LocallyFiniteOrderTop
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, by_em, dec, enc, obtain, of_eq-true, or_elim, out_eq,
-    refl, subst, sym, ×_encodes, Π_encodes, Σ_coded, ℕ, ∃, ∃_encodes, ∅, ∥∥₁_mere, ≡_encodes, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⬝◌
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Prelude.Algebra use
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoidWithOne-to_nat_cast, Distrib-to_mul, FloorSemiring, FloorSemiring-char_zero,
+    FloorSemiring-zero_le_one_class, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_is_ordered_add_monoid,
+    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_is_ordered_ring, Monoid-to_npow, MulZeroClass-to_zero, NPow-to_pow,
+    Nat-has_mul, Nat-has_sub, Nat-monoid, Ring, Ring-to_add_group_with_one, Ring-to_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, abs_nonneg, distrib_of_semiring, le-abs_self, mul-le-mul,
+    mul_zero_class_of_semiring, pow-le-pow_left₀, pow_nonneg, ℕ↑, ∣◌∣, ⌈◌⌉₊
+from mathlib.Prelude.Base use Coded, El-encodes, dec, ℕ, -◌, ◌*◌, ◌-◌, ◌<ᵖ◌, ◌^◌, ◌∣◌
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, DecidableEq, Finset, Finset-coded, Finset-has_empty_collection,
-    Finset-inhabited_finset, Finset-order_bot, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe, Fintype, Infinite, Injective, Lattice-to_semilattice_sup, LeftInverse,
-    Monotone, Nat-preorder, PartialOrder-to_preorder, Preorder, Preorder-to_le, Set, Set-Elem-sort,
-    Set-has_le, Set-has_membership, SetLike-has_membership, Sum-coded, Surjectiveᵖ, classical_eq,
-    ge_trans, le-i_inf, le_antisymm, le_refl, le_trans, nonempty_of_inhabited, not-ne_iff, pure,
-    set_of, pure⟨◌⟩, ◌''◌, ◌⊆ᵖ◌, ◌⊆◌, ♯◌, ⨅◌, ｛◌｝ᶠ
-use std.Logic.Iff
-pub mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ge-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-pub mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use
-      at_bot-NeBot_iff, at_top-NeBot_iff, map-at_top-eq, mem-at_top_sets
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Filter use mem-at_top
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Filter use OrderTop-at_top-eq
-  pub from mathlib.Order.Filter.Basic.Filter use le-principal_iff, mem-principal_self
-  pub from mathlib.Order.Filter.Defs.Filter use has_pure
-  pub from mathlib.Order.Filter.Finite.Filter use mem-i_inf_of_i_inter
-  pub from mathlib.Order.Filter.Map.Filter use mem-map
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use copy, map
-mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use card-le-card
-  pub from mathlib.Data.Finset.Defs.Finset use subset_iff
-  pub from mathlib.Data.Finset.Image.Finset use image, image-singleton, image_mono, mem-map_of_mem
-  pub from mathlib.Data.Finset.Insert.Finset use
-      mem-singleton, mem-singleton_self, singleton-subset_iff
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup_of_le, sup
-  pub from mathlib.Data.Finset.Order.Finset use exists_ge, exists_le
-  pub from mathlib.Data.Finset.Powerset.Finset use mem-powerset, powerset
-  pub from mathlib.Data.Finset.Preimage.Finset use Monotone-preimage, mem-preimage, preimage
-  pub from mathlib.Data.Finset.Range.Finset use exists_Nat-subset-range, range, range_mono
-  pub from mathlib.Data.Finset.Sum.Finset use
-      disj_sum, disj_sum-empty, empty-disj_sum, mem-to_left, mem-to_right, to_left, to_right
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set, exists_card-eq
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ici, Iic, mem-Ici, mem-Iic
-pub mod Monotone where
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Monotone use Tendsto-at_top-at_top
-  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder, Nat-preorder,
+    PartialOrder-to_preorder, Preorder-to_lt, SemilatticeInf-to_partial_order,
+    distrib_lattice_of_linear_order, le_trans, lt_of_le_of_lt
+from mathlib.Prelude.Topology use at_top, ∀ᶠ
+mod Nat where
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt, cast_nonneg'
+  pub from mathlib.Order.Filter.AtTopBot.Finite.Nat use Eventually-mul-pow-lt-factorial-sub
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Tendsto use
-      at_bot-principal, at_top-at_top, at_top-principal
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use
-      bot, botᵖ, i_inf, map'_iff, of_IsEmpty, principal
-
-pub mod Tendsto where
-  pub Finset-range : Tendsto Finset.range at_top at_top
-  Finset-range =
-      search (Monotone.Tendsto-at_top-at_top, Finset.range_mono, Finset.exists_Nat-subset-range)
-
-pub mod Filter where
-  pub at_top-Finset-eq-i_inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ → at_top ≡ ⨅ λ (x : α). 𝓟 (Set.Ici ｛ x ｝ᶠ)
-  unfolding Set Set.Ici Set.Unwrapᵖ SetLike.coe at_top ◌∈ᵖ◌ ◌≤ᵖ◌
-  at_top-Finset-eq-i_inf {α} =
-      le_antisymm
-        (le-i_inf {α = Filter (Finset α)} {a = at_top}
-          λ i. (le-principal_iff {f = at_top}).1 (mem-at_top ｛ i ｝ᶠ))
-        (le-i_inf {α = Filter (Finset α)} {a = ⨅ λ x. 𝓟 Set.Ici ｛ x ｝ᶠ} λ s.
-          (le-principal_iff {f = ⨅ λ x. 𝓟 Set.Ici ｛ x ｝ᶠ}).1 (
-            mem-i_inf_of_i_inter (Finset.Finite-to_set s) (λ i. mem-principal_self _)
-              (dec (
-                Set.Subset.fold λ t ht.
-                  let f : (x : α) → x ∈ s → ｛ x ｝ᶠ ≤ t =
-                    λ x hx. (Set.mem-Ici {b = ｛ x ｝ᶠ} {x = t}).0 (Set.mem-i_inter.0 ht (x, hx)) in
-                  (Set.mem-Ici {b = s} {x = t}).1 (
-                    (Finset.subset_iff {s₁ = s} {s₂ = t}).1 λ x hx.
-                      (Finset.subset_iff {s₁ = ｛ x ｝ᶠ} {s₂ = t}).0 (f x hx) x
-                        (Finset.mem-singleton.1 refl))))))
-
-pub mod Tendsto where
-  -- If `f` is a monotone sequence of `Finset`s and each `x` belongs to one of `f n`, then
-  -- `Tendsto f at_top at_top`.
-  pub at_top-Finset_of_Monotone {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : β → Finset α}
-      (h : Monotone f) (h' : (x : α) → ∃ λ (n : β). x ∈ f n)
-      → Tendsto f at_top at_top
-  at_top-Finset_of_Monotone {α} h h' = rw Filter.at_top-Finset-eq-i_inf (
-      i_inf.1 λ a. principal.1 (
-        obtain (h' a) λ b hb. Eventually.mono (Eventually.ge-at_top b) λ b' hb'.
-          unfold Set Set.Ici ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          le_trans {α = Finset α} (Finset.singleton-subset_iff.1 hb) (Monotone.unfold h b b' hb')))
-
-pub mod Monotone where
-  pub Tendsto-at_top-Finset {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : β → Finset α}
-      (h : Monotone f) (h' : (x : α) → ∃ λ (n : β). x ∈ f n)
-      → Tendsto f at_top at_top
-  Tendsto-at_top-Finset h h' = search Tendsto.at_top-Finset_of_Monotone
-
-pub mod Tendsto where
-  pub Finset-image-at_top-at_top {ℓ κ} :
-      {β : Type ℓ} ⦃cβ : Coded β⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ ⦃dβ : DecidableEq β⦄ {i : β → γ}
-      {j : γ → β} (h : LeftInverse j i)
-      → Tendsto (Finset.image j) at_top at_top
-  Finset-image-at_top-at_top {i} {j} h = Monotone.Tendsto-at_top-Finset (Finset.image_mono j) λ a.
-      ∣ (｛ i a ｝ᶠ,
-        rw (Finset.image-singleton j (i a)) (Finset.mem-singleton.1 (sym (out_eq (h ⬝ a))))) ∣₁
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub Finset-preimage-at_top-at_top : {f : α → β} (hf : Injective f)
-          → Tendsto (λ (s : Finset β). Finset.preimage s f (Injective.inj_on hf)) at_top at_top
-      Finset-preimage-at_top-at_top {f} hf =
-          Monotone.Tendsto-at_top-Finset (Finset.Monotone-preimage hf)
-            λ x. ∣ (｛ f x ｝ᶠ, Finset.mem-preimage.1 (Finset.mem-singleton_self (f x))) ∣₁
-
-      pub to_left-at_top : Tendsto (Finset.to_left {α = α} {β = β}) at_top at_top
-      unfolding Set.Subsetᵖ Tendstoᵖ ◌≤ᵖ◌
-      to_left-at_top = in_all₂ λ s hs. enc (
-          (Filter.mem-map {f = at_top} {m = Finset.to_left {α = α} {β = β}} {t = s}).1 (
-            Filter.mem-at_top_sets.1 (
-              obtain (Filter.mem-at_top_sets.0 (dec hs)) λ t H. ∣ (Finset.disj_sum t ∅,
-                λ b hb. Set.mem-preimage.1 (
-                  H _ (
-                    (Finset.subset_iff {α = α} {s₁ = t}).1 λ x hx. Finset.mem-to_left.1 (
-                      (Finset.subset_iff {α = α ⊎ β} {s₁ = Finset.disj_sum t ∅} {s₂ = b}).0 hb _ (
-                        rw (← Finset.disj_sum-empty t, Embedding.inl_apply x) at
-                          (Finset.mem-map_of_mem (Embedding.inl {β = β}) hx)))))) ∣₁)))
-
-      pub to_right-at_top : Tendsto (Finset.to_right {α = α} {β = β}) at_top at_top
-      unfolding Set.Subsetᵖ Tendstoᵖ ◌≤ᵖ◌
-      to_right-at_top = in_all₂ λ s hs. enc (
-          (Filter.mem-map {t = s}).1 (
-            Filter.mem-at_top_sets.1 (
-              obtain (Filter.mem-at_top_sets.0 (dec hs)) λ t H. ∣ (Finset.disj_sum ∅ t,
-                λ b hb. Set.mem-preimage.1 (
-                  H _ (
-                    Finset.subset_iff.1 λ x hx. Finset.mem-to_right.1 (
-                      (Finset.subset_iff {s₂ = b}).0 hb _ (
-                        rw (← Finset.empty-disj_sum t, Embedding.inr_apply x) at
-                          (Finset.mem-map_of_mem (Embedding.inr {α = α}) hx)))))) ∣₁)))
-
-    pub Finset-powerset-at_top-at_top : Tendsto (Finset.powerset {α = α}) at_top at_top
-    Finset-powerset-at_top-at_top =
-        let instance d = classical_eq {α = α} in
-        at_top-at_top.1 λ t. ∣ (Finset.sup t λ x. x,
-          λ u hu. Finset.subset_iff.1 λ v hv.
-            Finset.mem-powerset.1
-              (le_trans {α = Finset α} (Finset.le-sup_of_le {f = λ x. x} hv (le_refl v)) hu)) ∣₁
-
-    pub Finset-Iic-at_top-at_top : ⦃oα : Preorder α⦄ ⦃oα' : LocallyFiniteOrderBot α⦄
-        → Tendsto (Finset.Iic {α = α}) at_top at_top
-    unfolding at_top
-    Finset-Iic-at_top-at_top =
-        or_elim (IsEmpty.or-Nonempty α) (λ e. of_IsEmpty ⦃empα = e⦄)
-          λ ne.
-            by_em (IsDirectedOrder α)
-              (λ d. i_inf.1 λ s. (at_top-principal ⦃neα = ne⦄ ⦃doα = d⦄).1 (
-                obtain (Finset.exists_le ⦃neα = ne⦄ ⦃doα = d⦄ s) λ a ha. ∣ (a,
-                  λ b hb.
-                    unfold Set Set.Ici ◌∈ᵖ◌ in
-                    Finset.subset_iff.1 λ c hc. Finset.mem-Iic.1 (le_trans (ha c hc) hb)) ∣₁))
-              λ nd.
-                rw
-                  (not-ne_iff.0 λ n'.
-                    (mathlib.Basic.Logic.Basic.Iff.not Filter.at_top-NeBot_iff).1 (λ h'. nd h'.1)
-                      (record { ne'' = n' }))
-                  bot
-
-    pub Finset-Ici-at_bot-at_top : ⦃oα : Preorder α⦄ ⦃oα' : LocallyFiniteOrderTop α⦄
-        → Tendsto (Finset.Ici {α = α}) at_bot at_top
-    unfolding Set Set.Ici at_top ◌∈ᵖ◌ ◌≤ᵖ◌
-    Finset-Ici-at_bot-at_top =
-        or_elim (IsEmpty.or-Nonempty α) (λ h. of_IsEmpty ⦃empα = h⦄)
-          λ h.
-            by_em (IsCodirectedOrder α)
-              (λ h'. i_inf.1 λ s. (at_bot-principal ⦃neα = h⦄ ⦃coα = h'⦄).1 (
-                obtain (Finset.exists_ge ⦃neα = h⦄ ⦃coα = h'⦄ s) λ a ha. ∣ (a,
-                  λ _ hb.
-                    dec
-                      (in_all₂ λ c hc. Finset.mem-Ici.1 (ge_trans {α = α} (ha c (dec hc)) hb))) ∣₁))
-              λ h. of_eq-true (
-                simp
-                  (not-ne_iff.0
-                      ((Iff.not NeBot.iff).0 ((Iff.not Filter.at_bot-NeBot_iff).1 λ h'. h h'.1)),
-                    botᵖ))
-
-pub mod Eventually where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- Every finset is eventually a subset of `s` along `at_top`.
-    pub Finset-at_top-subset : (i : Finset α) → ∀ᶠ at_top λ (s : Finset α). i ⊆ᵖ s
-    Finset-at_top-subset i = ge-at_top _
-
-    -- Every element of `α` is eventually a member of `s` along `at_top` on `Finset α`.
-    pub Finset-mem-at_top : (i : α) → ∀ᶠ at_top λ (s : Finset α). i ∈ᵖ s
-    Finset-mem-at_top i = mono (Finset-at_top-subset ｛ i ｝ᶠ) λ s. Finset.singleton-subset_iff.0
-
-pub mod Filter where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- The pushforward of `at_top` on `Finset α` along `Finset.card` is `at_top` on `ℕ`, when `α` is
-    -- infinite.
-    pub map-card-at_top : ⦃infα : Infinite α⦄ → map (♯◌ {α = α}) at_top ≡ at_top
-    unfolding Set Set.Ici Set.image Surjectiveᵖ at_top ◌∈ᵖ◌
-    map-card-at_top = rw map-at_top-eq (
-        Surjective.i_inf_congr ♯◌ (enc (Finset.exists_card-eq {α = α})) λ s. rw (
-          Set.ext {a = Set.Ici (♯ s)} {b = ♯◌ '' set_of (s ⊆ᵖ◌)} λ x.
-            (dec (enc (Infinite.exists_superset-card-eq s x)),
-              λ a.
-                obtain {P = λ w. s ⊆ w × ♯ w ≡ x} (dec a)
-                  λ _ (l, r). dec (subst (λ x. El (♯ s ≤ᵖ x)) r (Finset.card-le-card l)))))
-
-    -- The pushforward of `at_top` on `Finset α` along `Finset.card` is `pure (Fintype.card α)`,
-    -- when `α` is finite.
-    pub map-card-at_top_of_Fintype :
-        ⦃ftα : Fintype α⦄ → map (♯◌ {α = α}) at_top ≡ pure⟨ has_pure ⟩ (Fintype.card α)
-    unfolding copy map Fintype.card Set ◌∈ᵖ◌
-    map-card-at_top_of_Fintype = rw (OrderTop-at_top-eq (Finset α)) refl
-
-pub mod Tendsto where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- `Finset.card` tends to `at_top` along `at_top` on `Finset α`, when `α` is infinite.
-    pub card-at_top-at_top : ⦃infα : Infinite α⦄ → Tendsto (♯◌ {α = α}) at_top at_top
-    unfolding Tendstoᵖ
-    card-at_top-at_top = rw Filter.map-card-at_top (le_refl at_top)
-
-    -- `Finset.card` tends to `pure (Fintype.card α)`, when `α` is finite.
-    pub card-at_top-pure_of_Fintype :
-        ⦃ftα : Fintype α⦄ → Tendsto (♯◌ {α = α}) at_top (pure⟨ Filter.has_pure ⟩ (Fintype.card α))
-    unfolding Tendstoᵖ
-    card-at_top-pure_of_Fintype =
-        rw Filter.map-card-at_top_of_Fintype
-          (le_refl (pure {f = λ x. Filter x.carrier} (Fintype.card α)))
-
-    -- `Tendsto` along `at_top` for a function precomposed with `Finset.card` reduces to `Tendsto`
-    -- along `at_top` on `ℕ`, when `α` is infinite.
-    pub comp-card-at_top_iff {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃infα : Infinite α⦄ {f : ℕ → β} {l : Filter β}
-        → Tendsto (λ (s : Finset α). f (♯ s)) at_top l ↔ Tendsto f at_top l
-    comp-card-at_top_iff = rw (← Filter.map-card-at_top {α = α}) (Iff.symm map'_iff)
-
-    -- `Tendsto` along `at_top` for a function precomposed with `Finset.card` reduces to `Tendsto`
-    -- along `pure (Fintype.card α)`, when `α` is finite.
-    pub comp-card-at_top_iff_of_Fintype {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ {f : ℕ → β} {l : Filter β}
-        → Tendsto (λ (s : Finset α). f (♯ s)) at_top l
-          ↔ Tendsto f (pure⟨ Filter.has_pure ⟩ (Fintype.card α)) l
-    comp-card-at_top_iff_of_Fintype = rw (← Filter.map-card-at_top_of_Fintype) (Iff.symm map'_iff)
+pub mod FloorSemiring where
+  pub Eventually-mul-pow-lt-factorial-sub {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : Ring K⦄ ⦃oK : LinearOrder K⦄ ⦃sorK : IsStrictOrderedRing K⦄
+      ⦃sK : FloorSemiring K⦄ (a c : K) (d : ℕ)
+      → ∀ᶠ at_top λ (n : ℕ). a * c ^ n <ᵖ ℕ↑ ((n - d) !)
+  Eventually-mul-pow-lt-factorial-sub {K} a c d =
+      Eventually.mono {f = at_top} (Nat.Eventually-mul-pow-lt-factorial-sub ⌈ ∣ a ∣ ⌉₊ ⌈ ∣ c ∣ ⌉₊ d)
+        λ n h.
+          lt_of_le_of_lt {b = ℕ↑ {R = K} (⌈ ∣ a ∣ ⌉₊ * ⌈ ∣ c ∣ ⌉₊ ^ n)} {c = ℕ↑ ((n - d) !)}
+            (le_trans (le-abs_self (a * c ^ n)) (
+              rw (abs-mul, abs-pow, Nat.cast-mul {α = K} _, Nat.cast-pow {α = K})
+                (mul-le-mul (Nat.le-ceil _) (pow-le-pow_left₀ (abs_nonneg c) (Nat.le-ceil _) n)
+                  (pow_nonneg (abs_nonneg c) n) (Nat.cast_nonneg' _))))
+            (Nat.cast-lt.1 (dec h))

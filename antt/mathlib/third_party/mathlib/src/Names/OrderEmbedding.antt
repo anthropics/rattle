@@ -1,102 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `OrderEmbedding`.
+-- What the library has under `OrderHom`.
 
-pub from mathlib.Algebra.Order.Monoid.Basic.OrderEmbedding use
-    add_left_apply, add_right_apply, mul_left_apply, mul_right_apply
-unfoldable pub from mathlib.Algebra.Order.Monoid.Basic.OrderEmbedding use
-    add_left, add_right, mul_left, mul_right
-unfoldable pub from mathlib.Analysis.SpecialFunctions.Sigmoid.OrderEmbedding use sigmoid
-pub from mathlib.Data.List.Sort.OrderEmbedding use
-    SortedGe-list_map, SortedGt-list_map, SortedLe-list_map, SortedLt-list_map
-pub from mathlib.Order.Antisymmetrization.OrderEmbedding use of_antisymmetrization_apply
-unfoldable pub from mathlib.Order.Antisymmetrization.OrderEmbedding use of_antisymmetrization
-pub from mathlib.Order.Atoms.OrderEmbedding use
-    IsAtom-of_map-bot_of_image, IsCoatom-of_map-top_of_image
-pub from mathlib.Order.Birkhoff.OrderEmbedding use
-    birkhoff_finset-inf, birkhoff_finset-sup, birkhoff_set-inf, birkhoff_set-sup,
-    birkhoff_set_apply, coe-birkhoff_finset, inf_irred_upper_set-Surjective,
-    inf_irred_upper_set_apply, sup_irred_lower_set-Surjective, sup_irred_lower_set_apply
-unfoldable pub from mathlib.Order.Birkhoff.OrderEmbedding use
-    birkhoff_finset, birkhoff_set, inf_irred_upper_set, sup_irred_lower_set
-pub from mathlib.Order.Hom.Basic use OrderEmbedding
-pub from mathlib.Order.Hom.Basic.OrderEmbedding use
-    acc, coded, coe-comp, coe-id, coe-of_is_empty, coe-of_map_le_iff, coe-of_strict_mono,
-    coe-subtype, comp, comp-id, comp_assoc, eq_iff_eq, fun_like, gt_embedding_apply, id, id-comp,
-    id-to_embedding, is_well_order, le-map-sup, le_iff_le, le_iff_leᵖ, lt_embedding_apply,
-    lt_iff_lt, lt_iff_ltᵖ, map-inf-le, monotone, of_is_empty_apply, strict_mono, subtype-Injective,
-    subtype_apply, to_order_hom-coe, well_founded, well_founded_gt, well_founded_lt
-unfoldable pub from mathlib.Order.Hom.Basic.OrderEmbedding use
-    dual, gt_embedding, lt_embedding, of_is_empty, of_map_le_iff, of_strict_mono, subtype,
-    to_order_hom
-pub from mathlib.Order.Hom.Set.OrderEmbedding use
-    eq_of_range-eq, order_iso_apply, range_inj_of_WellFoundedGt, range_inj_of_WellFoundedLt
-unfoldable pub from mathlib.Order.Hom.Set.OrderEmbedding use order_iso
-pub from mathlib.Order.Hom.WithTopBot.OrderEmbedding use with_bot_map_apply, with_top_map_apply
-unfoldable pub from mathlib.Order.Hom.WithTopBot.OrderEmbedding use with_bot_map, with_top_map
-pub from mathlib.Order.Interval.Finset.Defs.OrderEmbedding use locally_finite_order
-pub from mathlib.Order.Interval.Set.OrdConnected.OrderEmbedding use
-    image-Icc, image-Ico, image-Ioc, image-Ioo
-pub from mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding use
-    preimage-Icc, preimage-Ici, preimage-Ico, preimage-Iic, preimage-Iio, preimage-Ioc,
-    preimage-Ioi, preimage-Ioo, preimage-u_icc, preimage-u_ioc
-pub from mathlib.Order.Minimal.OrderEmbedding use
-    Maximal-apply_mem-inter-range_iff, Maximal-apply_mem_iff, Maximal-mem-image,
-    Maximal-mem-image_iff, Minimal-apply_mem-inter-range_iff, Minimal-apply_mem_iff,
-    Minimal-mem-image, Minimal-mem-image_iff, image-set_of_pred-Minimal,
-    inter-preimage-set_of_pred-Maximal-eq_of_subset, inter-preimage-set_of_pred-Minimal-eq_of_subset
-pub from mathlib.Order.Preorder.Finite.OrderEmbedding use range-eq_iff
-pub from mathlib.Order.Types.Defs.OrderEmbedding use type-le-type
-pub from mathlib.Order.UpperLower.Basic.OrderEmbedding use
-    image-Ici, image-Iic, image-Iio, image-Ioi
-pub from mathlib.Topology.Order.Basic.OrderEmbedding use IsEmbedding-of_OrdConnected
+pub from mathlib.Algebra.Order.Group.End.OrderHom use
+    has_mul, has_one, is_mul_apply_eq_comp, is_one_apply_eq_self, monoid, mul-eq-comp, one-eq-id
+pub from mathlib.CategoryTheory.Category.Preorder.OrderHom use
+    equiv_functor_apply, equiv_functor_symm_apply, equivalence_functor-counit_iso-hom-app-app,
+    equivalence_functor-counit_iso-inv-app-app, equivalence_functor-functor-obj-obj,
+    equivalence_functor-inverse-obj, equivalence_functor-unit_iso-hom-app,
+    equivalence_functor-unit_iso-inv-app, to_functor
+unfoldable pub from mathlib.CategoryTheory.Category.Preorder.OrderHom use
+    equiv_functor, equivalence_functor
+pub from mathlib.Order.Antisymmetrization.OrderHom use
+    antisymmetrization_apply, antisymmetrization_apply_mk, coe-antisymmetrization
+unfoldable pub from mathlib.Order.Antisymmetrization.OrderHom use antisymmetrization
+pub from mathlib.Order.FixedPoints.OrderHom use
+    IsFixedPt-gfp, IsFixedPt-lfp, IsGreatest-gfp, IsGreatest-gfp-le, IsLeast-lfp, IsLeast-lfp-le,
+    gfp-const-inf-le, gfp-gfp, gfp-le, gfp-le-map, gfp_induction, le-gfp, le-lfp,
+    le-map-s_sup-subset-fixed_points, le-map-sup-fixed_points, le-next_fixed, le-prev_fixed,
+    le-prev_fixed_iff, lfp-le, lfp-le-gfp, lfp-le-map, lfp-le_fixed, lfp-lfp, lfp_induction,
+    map-gfp, map-gfp-comp, map-inf-fixed_points-le, map-le-gfp, map-le-lfp, map-lfp, map-lfp-comp,
+    map-s_inf-subset-fixed_points-le, next_fixed-le, next_fixed-le_iff, prev_fixed-le
+unfoldable pub from mathlib.Order.FixedPoints.OrderHom use gfp, lfp, next_fixed, prev_fixed
+pub from mathlib.Order.Hom.Basic use OrderHom
+pub from mathlib.Order.Hom.Basic.OrderHom use
+    OrderHom-eq-id, Subtype-val-coe, apply_coe, apply_mono, coded, coe-copy, coe-eq, coe-le-coe,
+    coe-mk, coe_fn_hom-coe, comp-coe, comp-const, comp-id, comp-prod-comp_same, comp_assoc,
+    comp_mono, compₘ-coe-coe-coe, const-coe-coe, const-comp, copy-eq, curry_apply, curry_symm_apply,
+    decidable_eq, diag-coe, dual-comp, dual-id, dual_apply_coe, dual_symm_apply_coe, ext, ext_iff,
+    fst-coe, fst-comp-prod, fst-prod-snd, fun_like, id-coe, id-comp, inhabited, le_def, mk,
+    mk-comp-mk, mk-le-mk, mono, monotone, monotone', on_diag-coe, order_hom_class, partial_order,
+    pi-coe, pi_iso_apply, pi_iso_symm_apply, preorder, prod-coe, prod_iso_apply,
+    prod_iso_symm_apply, prod_map-coe, prod_mono, prodₘ-coe-coe-coe, snd-coe, snd-comp-prod,
+    symm_dual-comp, symm_dual-id, to_fun-eq-coe, ulift_left_map-coe,
+    ulift_left_map-ulift_right_map-eq, ulift_map-coe-down, ulift_right_map-coe-down,
+    ulift_right_map-ulift_left_map-eq, unique
+unfoldable pub from mathlib.Order.Hom.Basic.OrderHom use
+    Subtype-val, apply, coe_fn_hom, comp, compₘ, const, copy, curry, diag, dual, dual_iso,
+    equiv_rel_hom, fst, id, of_class, on_diag, pi, pi_iso, prod, prod_iso, prod_map, prodₘ, snd,
+    ulift_left_map, ulift_map, ulift_right_map
+pub from mathlib.Order.Hom.Order.OrderHom use
+    bot_def, coe-i_inf, coe-i_sup, coe-inf, coe-sup, complete_lattice, has_bot, has_max, has_min,
+    has_top, i_inf_apply, i_sup_apply, inf_set, iterate-sup-le-sup_iff, lattice, order_bot,
+    order_top, s_inf_apply, s_sup_apply, semilattice_inf, semilattice_sup, sup_set, top_def
+pub from mathlib.Order.Hom.WithTopBot.OrderHom use with_bot_map-coe, with_top_map-coe
+unfoldable pub from mathlib.Order.Hom.WithTopBot.OrderHom use with_bot_map, with_top_map
+pub from mathlib.Order.Part.OrderHom use part_bind-coe
+unfoldable pub from mathlib.Order.Part.OrderHom use part_bind
+pub from mathlib.Order.Preorder.Finite.OrderHom use eq-id_of_Injective, range-eq_iff
+pub from mathlib.Order.WellQuasiOrder.OrderHom use
+    WellQuasiOrderedLe-of_WellQuasiOrderedLe_of_Surjective
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.Monoid.Basic.OrderEmbedding.add_left_apply,
-    mathlib.Algebra.Order.Monoid.Basic.OrderEmbedding.add_right_apply,
-    mathlib.Algebra.Order.Monoid.Basic.OrderEmbedding.mul_left_apply,
-    mathlib.Algebra.Order.Monoid.Basic.OrderEmbedding.mul_right_apply,
-    mathlib.Data.List.Sort.OrderEmbedding.SortedGe-list_map,
-    mathlib.Data.List.Sort.OrderEmbedding.SortedGt-list_map,
-    mathlib.Data.List.Sort.OrderEmbedding.SortedLe-list_map,
-    mathlib.Data.List.Sort.OrderEmbedding.SortedLt-list_map,
-    mathlib.Order.Antisymmetrization.OrderEmbedding.of_antisymmetrization_apply,
-    mathlib.Order.Birkhoff.OrderEmbedding.birkhoff_finset-inf,
-    mathlib.Order.Birkhoff.OrderEmbedding.birkhoff_finset-sup,
-    mathlib.Order.Birkhoff.OrderEmbedding.birkhoff_set-inf,
-    mathlib.Order.Birkhoff.OrderEmbedding.birkhoff_set-sup,
-    mathlib.Order.Birkhoff.OrderEmbedding.birkhoff_set_apply,
-    mathlib.Order.Birkhoff.OrderEmbedding.coe-birkhoff_finset,
-    mathlib.Order.Birkhoff.OrderEmbedding.inf_irred_upper_set_apply,
-    mathlib.Order.Birkhoff.OrderEmbedding.sup_irred_lower_set_apply,
-    mathlib.Order.Hom.Basic.OrderEmbedding.coe-comp, mathlib.Order.Hom.Basic.OrderEmbedding.coe-id,
-    mathlib.Order.Hom.Basic.OrderEmbedding.coe-of_is_empty,
-    mathlib.Order.Hom.Basic.OrderEmbedding.coe-of_map_le_iff,
-    mathlib.Order.Hom.Basic.OrderEmbedding.coe-of_strict_mono,
-    mathlib.Order.Hom.Basic.OrderEmbedding.coe-subtype,
-    mathlib.Order.Hom.Basic.OrderEmbedding.comp-id,
-    mathlib.Order.Hom.Basic.OrderEmbedding.gt_embedding_apply,
-    mathlib.Order.Hom.Basic.OrderEmbedding.id-comp,
-    mathlib.Order.Hom.Basic.OrderEmbedding.id-to_embedding,
-    mathlib.Order.Hom.Basic.OrderEmbedding.le_iff_le,
-    mathlib.Order.Hom.Basic.OrderEmbedding.le_iff_leᵖ,
-    mathlib.Order.Hom.Basic.OrderEmbedding.lt_embedding_apply,
-    mathlib.Order.Hom.Basic.OrderEmbedding.lt_iff_lt,
-    mathlib.Order.Hom.Basic.OrderEmbedding.lt_iff_ltᵖ,
-    mathlib.Order.Hom.Basic.OrderEmbedding.of_is_empty_apply,
-    mathlib.Order.Hom.Basic.OrderEmbedding.subtype_apply,
-    mathlib.Order.Hom.Basic.OrderEmbedding.to_order_hom-coe,
-    mathlib.Order.Hom.Set.OrderEmbedding.order_iso_apply,
-    mathlib.Order.Hom.WithTopBot.OrderEmbedding.with_bot_map_apply,
-    mathlib.Order.Hom.WithTopBot.OrderEmbedding.with_top_map_apply,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-Icc,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-Ici,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-Ico,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-Iic,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-Iio,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-Ioc,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-Ioi,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-Ioo,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-u_icc,
-    mathlib.Order.Interval.Set.OrderEmbedding.OrderEmbedding.preimage-u_ioc)
+pub ruleset simps = (mathlib.CategoryTheory.Category.Preorder.OrderHom.equiv_functor_apply,
+    mathlib.CategoryTheory.Category.Preorder.OrderHom.equiv_functor_symm_apply,
+    mathlib.CategoryTheory.Category.Preorder.OrderHom.equivalence_functor-counit_iso-hom-app-app,
+    mathlib.CategoryTheory.Category.Preorder.OrderHom.equivalence_functor-counit_iso-inv-app-app,
+    mathlib.CategoryTheory.Category.Preorder.OrderHom.equivalence_functor-functor-obj-obj,
+    mathlib.CategoryTheory.Category.Preorder.OrderHom.equivalence_functor-inverse-obj,
+    mathlib.CategoryTheory.Category.Preorder.OrderHom.equivalence_functor-unit_iso-hom-app,
+    mathlib.CategoryTheory.Category.Preorder.OrderHom.equivalence_functor-unit_iso-inv-app,
+    mathlib.Order.Antisymmetrization.OrderHom.antisymmetrization_apply_mk,
+    mathlib.Order.Antisymmetrization.OrderHom.coe-antisymmetrization,
+    mathlib.Order.FixedPoints.OrderHom.le-prev_fixed_iff,
+    mathlib.Order.FixedPoints.OrderHom.map-gfp, mathlib.Order.FixedPoints.OrderHom.map-lfp,
+    mathlib.Order.FixedPoints.OrderHom.next_fixed-le_iff,
+    mathlib.Order.Hom.Basic.OrderHom.Subtype-val-coe, mathlib.Order.Hom.Basic.OrderHom.apply_coe,
+    mathlib.Order.Hom.Basic.OrderHom.coe-copy, mathlib.Order.Hom.Basic.OrderHom.coe-eq,
+    mathlib.Order.Hom.Basic.OrderHom.coe-le-coe, mathlib.Order.Hom.Basic.OrderHom.coe-mk,
+    mathlib.Order.Hom.Basic.OrderHom.coe_fn_hom-coe, mathlib.Order.Hom.Basic.OrderHom.comp-coe,
+    mathlib.Order.Hom.Basic.OrderHom.comp-const, mathlib.Order.Hom.Basic.OrderHom.comp-id,
+    mathlib.Order.Hom.Basic.OrderHom.compₘ-coe-coe-coe,
+    mathlib.Order.Hom.Basic.OrderHom.const-coe-coe, mathlib.Order.Hom.Basic.OrderHom.const-comp,
+    mathlib.Order.Hom.Basic.OrderHom.curry_apply, mathlib.Order.Hom.Basic.OrderHom.curry_symm_apply,
+    mathlib.Order.Hom.Basic.OrderHom.diag-coe, mathlib.Order.Hom.Basic.OrderHom.dual-comp,
+    mathlib.Order.Hom.Basic.OrderHom.dual-id, mathlib.Order.Hom.Basic.OrderHom.dual_apply_coe,
+    mathlib.Order.Hom.Basic.OrderHom.dual_symm_apply_coe, mathlib.Order.Hom.Basic.OrderHom.fst-coe,
+    mathlib.Order.Hom.Basic.OrderHom.fst-comp-prod, mathlib.Order.Hom.Basic.OrderHom.fst-prod-snd,
+    mathlib.Order.Hom.Basic.OrderHom.id-coe, mathlib.Order.Hom.Basic.OrderHom.id-comp,
+    mathlib.Order.Hom.Basic.OrderHom.mk-comp-mk, mathlib.Order.Hom.Basic.OrderHom.mk-le-mk,
+    mathlib.Order.Hom.Basic.OrderHom.on_diag-coe, mathlib.Order.Hom.Basic.OrderHom.pi-coe,
+    mathlib.Order.Hom.Basic.OrderHom.pi_iso_apply,
+    mathlib.Order.Hom.Basic.OrderHom.pi_iso_symm_apply, mathlib.Order.Hom.Basic.OrderHom.prod-coe,
+    mathlib.Order.Hom.Basic.OrderHom.prod_iso_apply,
+    mathlib.Order.Hom.Basic.OrderHom.prod_iso_symm_apply,
+    mathlib.Order.Hom.Basic.OrderHom.prod_map-coe,
+    mathlib.Order.Hom.Basic.OrderHom.prodₘ-coe-coe-coe, mathlib.Order.Hom.Basic.OrderHom.snd-coe,
+    mathlib.Order.Hom.Basic.OrderHom.snd-comp-prod, mathlib.Order.Hom.Basic.OrderHom.symm_dual-comp,
+    mathlib.Order.Hom.Basic.OrderHom.symm_dual-id, mathlib.Order.Hom.Basic.OrderHom.to_fun-eq-coe,
+    mathlib.Order.Hom.Basic.OrderHom.ulift_left_map-coe,
+    mathlib.Order.Hom.Basic.OrderHom.ulift_left_map-ulift_right_map-eq,
+    mathlib.Order.Hom.Basic.OrderHom.ulift_map-coe-down,
+    mathlib.Order.Hom.Basic.OrderHom.ulift_right_map-coe-down,
+    mathlib.Order.Hom.Basic.OrderHom.ulift_right_map-ulift_left_map-eq,
+    mathlib.Order.Hom.Order.OrderHom.coe-i_inf, mathlib.Order.Hom.Order.OrderHom.coe-i_sup,
+    mathlib.Order.Hom.Order.OrderHom.coe-inf, mathlib.Order.Hom.Order.OrderHom.coe-sup,
+    mathlib.Order.Hom.Order.OrderHom.s_inf_apply, mathlib.Order.Hom.Order.OrderHom.s_sup_apply,
+    mathlib.Order.Hom.WithTopBot.OrderHom.with_bot_map-coe,
+    mathlib.Order.Hom.WithTopBot.OrderHom.with_top_map-coe,
+    mathlib.Order.Part.OrderHom.part_bind-coe)

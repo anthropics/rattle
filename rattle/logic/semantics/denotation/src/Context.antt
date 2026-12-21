@@ -1,78 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What expressions and statements are evaluated with, and what an expression does.
+-- A coroutine is a struct and an ordinary function that resumes it. The machine has no part in it.
+--
+-- The struct holds a tag, which names a label, and the locals that live or are borrowed across a
+-- yield. A variable that wasn't saved has no value after a resume, so reading it faults.
 
-from Prim.Native.Nat use ℕ
-from RattleDenotation.Operations use Builtin, BuiltinAnswer, Call, Op, abort
-from RattleIntegers.Integer use pos
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Options use bind, is_some, only_if
-from RattleLanguage.Syntax use IntTy, Ty, type_overflow
-from RattleLanguage.Target use unsigned_word
-from RattleLanguage.Types use Concrete, Declarations, Environment, concrete_type
-from RattleLanguage.Value use Pointer, Value, bool, eqb_IntTy, int, ptr, to_bits
-from RattleTrees.Node use Node, ret, ◌⊕◌
-from std.Bool use Bool, false, true, ◌&&◌
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleLanguage.Options use bind, only_if
+from RattleLanguage.Syntax use
+    Arms, Body, Function, Local, Operand, Place, Statement, abort, arm, assign, block, constant,
+    copy, int, label, load, loop, otherwise, return, skip, store, switch, u32, user_abort, ◌⨾◌
+from native.Bool use eqb
 from std.List use List, [], ◌∷◌
-from std.Logic use inl
 from std.Option use Option, none, some
 
-pub record Context : Type 0 where
-  pub declarations : Declarations
-  pub environment : Environment
+abbrev pub append : Body → Body → Body
+append skip second = second
+append (statement ⨾ rest) second = statement ⨾ append rest second
 
--- An expression gives a value after at most one operation or choice. Here as everywhere in
--- evaluation, `none` is undefined behavior.
-abbrev pub Action : Type 0
-Action = Node (Op ⊕ Call) Value (Option Value)
+abbrev pub first_of : Option Body → Option Body → Option Body
+first_of (some body) _ = some body
+first_of none other = other
 
-abbrev pub gives : Value → Option Action
-gives value = some (ret value)
+-- What is left to run from the first label with this number. One inside `with_storage` isn't found.
+mod _ (number : ℕ) where
+  abbrev mutual
+    pub from_label : Body → Option Body
+    from_label skip = none
+    from_label (first ⨾ rest) =
+        first_of (bind (inside first) λ part. some (append part rest)) (from_label rest)
 
-abbrev pub performs : (o : Builtin) (result : BuiltinAnswer o → Option Value) → Option Action
-performs o result = some (Node.op (inl o) result)
+    pub inside : Statement → Option Body
+    inside (label own) = only_if (eqb own number) skip
+    inside (block body) = bind (from_label body) λ part. some (block part ⨾ skip)
+    inside (loop body) = bind (from_label body) λ part. some (block part ⨾ loop body ⨾ skip)
+    inside (Statement.cond _ on_true on_false) = first_of (from_label on_true) (from_label on_false)
+    inside (switch _ arms) = inside_arms arms
+    inside _ = none
 
-abbrev pub as_bool : Value → Option Bool
-as_bool (bool b) = some b
-as_bool _ = none
+    pub inside_arms : Arms → Option Body
+    inside_arms (arm _ body rest) = first_of (from_label body) (inside_arms rest)
+    inside_arms (otherwise body) = from_label body
 
-abbrev pub as_pointer : Value → Option Pointer
-as_pointer (ptr pointer) = some pointer
-as_pointer _ = none
+pub record Coroutine : Type 0 where
+  pub function : Function
+  pub tag : Place  -- a `u32`
+  pub tag_local : Local
+  pub label_count : ℕ
 
-abbrev pub as_bits : Value → Option ℕ
-as_bits (int ty n) = some (to_bits ty n)
-as_bits _ = none
+-- Resuming at a tag with no label aborts.
+abbrev pub or_abort : Option Body → Body
+or_abort (some body) = body
+or_abort none = abort user_abort ⨾ skip
 
-abbrev pub as_number : IntTy → Value → Option ℕ
-as_number ty (int own (pos n)) = only_if (eqb_IntTy own ty) n
-as_number ty _ = none
+abbrev pub entries : Body → (label_count : ℕ) → Arms
+entries _ zero = otherwise (or_abort none)
+entries body (suc number) = arm [ number ] (or_abort (from_label number body)) (entries body number)
 
-mod _ (context : Context) where
-  abbrev pub usize_value : ℕ → Value
-  usize_value n = int (unsigned_word context.declarations.target) (pos n)
+-- This is what a coroutine means. A backend jumps to the labels instead.
+abbrev pub resumed : Coroutine → Function
+resumed c = record c.function {
+  body =
+      assign c.tag_local (load c.tag)
+      ⨾ switch (copy c.tag_local) (entries c.function.body c.label_count)
+      ⨾ skip;
+}
 
-  abbrev pub as_usize : Value → Option ℕ
-  as_usize = as_number (unsigned_word context.declarations.target)
+-- A local, and the field that keeps it while the coroutine is suspended.
+pub record Saved : Type 0 where
+  pub local : Local
+  pub home : Place
 
-  abbrev pub concrete : Ty → Option Concrete
-  concrete = concrete_type context.declarations.target context.environment
+abbrev pub save : List Saved → (rest : Body) → Body
+save [] rest = rest
+save (first ∷ others) rest = store first.home (copy first.local) ⨾ save others rest
 
-  abbrev pub type_layout : Ty → Option Layout
-  type_layout ty = bind (concrete ty) (layout_of context.declarations)
+abbrev pub restore : List Saved → (rest : Body) → Body
+restore [] rest = rest
+restore (first ∷ others) rest = assign first.local (load first.home) ⨾ restore others rest
 
-  abbrev pub has_type : Value → Ty → Bool
-  has_type value ty = is_some (bind (type_layout ty) λ layout. layout.encode 0 value)
-
-  abbrev pub have_types : List Value → List Ty → Bool
-  have_types [] [] = true
-  have_types (value ∷ values) (ty ∷ types) = has_type value ty && have_types values types
-  have_types _ _ = false
-
-  -- Generic code can't rule out a type with no layout, so using one isn't a fault.
-  abbrev pub with_layout : Concrete → (Layout → Option Action) → Option Action
-  with_layout ty next = elim (layout_of context.declarations ty) [
-    | some layout ↦ next layout
-    | none ↦ performs (abort type_overflow) absurd
-  ]
+-- Returns `value`, and goes on with `rest` at the next resume.
+abbrev pub yield : (tag : Place) (number : ℕ) → List Saved → (value : Operand) (rest : Body) → Body
+yield tag number saved value rest =
+    save saved
+      (store tag (constant (int u32) number) ⨾ return value ⨾ label number ⨾ restore saved rest)

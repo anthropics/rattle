@@ -1,19 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Sum, inl, inr
-from fx.src use le-total
-
--- the clauses, stated of the compiler's term
-abbrev cl-le-total-0 : (n₂ : ℕ) → Id (Sum (Le zero n₂) (Le n₂ zero)) (le-total zero n₂) (inl z≤)
-cl-le-total-0 n₂ = refl
-abbrev cl-le-total-1 : (m₂ : ℕ) → Id (Sum (Le (suc m₂) zero) (Le zero (suc m₂))) (le-total (suc m₂) zero) (inr z≤)
-cl-le-total-1 m₂ = refl
-abbrev cl-le-total-2 : (m₂ : ℕ) (n₅ : ℕ) → Id (Sum (Le (suc m₂) (suc n₅)) (Le (suc n₅) (suc m₂))) (le-total (suc m₂) (suc n₅)) (elim (le-total m₂ n₅) as (λ _. Sum (Le (suc m₂) (suc n₅)) (Le (suc n₅) (suc m₂))) [ inl p ↦ inl (s≤ p) | inr p ↦ inr (s≤ p) ])
-cl-le-total-2 m₂ n₅ = refl
-abbrev wl-le-total-0 : (m₃ : ℕ) (n₆ : ℕ) (n₇ : ℕ) → Id (Sum (Le zero n₇) (Le n₇ zero)) (le-total zero n₇) (inl z≤)
-wl-le-total-0 m₃ n₆ n₇ = refl
-abbrev wl-le-total-1 : (m₄ : ℕ) (n₈ : ℕ) (f1₁ : ℕ) (n₉ : ℕ) → Id (Sum (Le (suc f1₁) zero) (Le zero (suc f1₁))) (le-total (suc f1₁) zero) (inr z≤)
-wl-le-total-1 m₄ n₈ f1₁ n₉ = refl
-abbrev wl-le-total-2 : (m₅ : ℕ) (n₁₀ : ℕ) (f1₂ : ℕ) (n₁₁ : ℕ) (f1₃ : ℕ) → Id (Sum (Le (suc f1₂) (suc f1₃)) (Le (suc f1₃) (suc f1₂))) (le-total (suc f1₂) (suc f1₃)) (elim (le-total f1₂ f1₃) [ inl p ↦ inl (s≤ p) | inr p ↦ inr (s≤ p) ])
-wl-le-total-2 m₅ n₁₀ f1₂ n₁₁ f1₃ = refl
+=== trans'
+3.8 root: [a : ℕ , b : ℕ , c : ℕ , a₁ : Le' a b , a₂ : Le' b c ⊢ Le' a c]
+11.3: node ind on a₂ (Le' b c); serves calls (trans' p q); reach Σ = (c , a₁) named by: c (an index)
+split a₂ : Le' b c ; Δ₂ = () [ind, Σ = (c , a₁)]
+case lrefl: [a : ℕ , b : ℕ , c₂ : ℕ , a₅ : Le' a b , q₁ : b ≗ c₂ ⊢ Le' a c₂]
+  in hand q₁ : b ≗ c₂ at ℕ place [0]
+  Binder (scrutinee side): c₂ ≔ b by J; Ξ = (a₅) → [a : ℕ , b : ℕ , a₇ : Le' a b ⊢ Le' a b]
+  leaf of clause 0: [a : ℕ , b : ℕ , a₇ : Le' a b ⊢ Le' a b]
+case lstep: [a : ℕ , b : ℕ , n₁ : ℕ , q₃ : Le' b n₁ , h₁ : (c₁ : ℕ) → (a₄ : Le' a b) → (e₁ : Id ℕ n₁ c₁) → Le' a c₁ , c₄ : ℕ , a₈ : Le' a b , q₄ : suc n₁ ≗ c₄ ⊢ Le' a c₄]
+  in hand q₄ : suc n₁ ≗ c₄ at ℕ place [0]
+  Binder (scrutinee side): c₄ ≔ suc n₁ by J; Ξ = (a₈) → [a : ℕ , b : ℕ , n₁ : ℕ , q₃ : Le' b n₁ , h₁ : (c₁ : ℕ) → (a₄ : Le' a b) → (e₁ : Id ℕ n₁ c₁) → Le' a c₁ , a₁₀ : Le' a b ⊢ Le' a (suc n₁)]
+  leaf of clause 1: [a : ℕ , b : ℕ , n₁ : ℕ , q₃ : Le' b n₁ , h₁ : (c₁ : ℕ) → (a₄ : Le' a b) → (e₁ : Id ℕ n₁ c₁) → Le' a c₁ , a₁₀ : Le' a b ⊢ Le' a (suc n₁)]
+  11.8: trans' p q ↦ ind node on a₂; part q₃; Σ := (n₁ , a₁₀); Δ₂ := ()
+WALK clause 0: Λ has 7 binders: a₁₁ b₁ †c₆ †a₁₂ †a₁₃ a₁₄ †a₁₅
+WALK clause 1: Λ has 10 binders: a₁₆ b₂ †c₇ †a₁₇ †a₁₈ n₂ †f2₁ a₁₉ †a₂₀ f2₂

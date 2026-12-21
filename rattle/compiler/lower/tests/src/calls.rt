@@ -1,114 +1,72 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::fixture::{Fixture, Outcome, site};
-use base::ItemId;
-use body::{Callee, Home, Rvalue, Statement};
-use lower::Error;
-use types::Head;
+use crate::fixture::{Fixture, Outcome};
+use body::Home;
+use known::admit_item;
+use lower::{Context, Header, Kind};
+use mir::Term;
+use types::{FAMILY_TYPE, Head, Tested, Ty};
 
-fn has_intrinsic(name: &str, types: usize, operands: usize) -> bool {
+#[test]
+fn a_familys_header_names_its_own_parts_past_the_hidden_ones() {
     let mut it = Fixture::new();
-    let (send, word) = (it.add_trait("Send", None, true), it.word());
-    let id = it.add_intrinsic(name, &[send], types, operands);
+    let shown = it.add_trait("Shown", None, false);
+    let family = it.add_family(shown);
+    assert!(it.items.close().is_ok());
 
-    let mut terms = vec![it.ty(Head::BuiltIn(send), &[word])];
-    for _ in 0..types {
-        terms.push(word);
-    }
-    let arguments = it.builder.arguments(&[], &terms);
-    it.call(Callee::Function(id, arguments), operands);
+    let mut tested = Tested::new(&it.items);
+    let mut marks = tested.marks();
+    let declared = admit_item(&mut tested, &mut marks, family).expect("it is admitted");
+    let described = declared.described().expect("it names its bounds");
+    let Ok(Some(Header::Trait(signature, _))) = Context::typing_header(described) else {
+        panic!("a family has a trait's header")
+    };
+    let Some(Kind::Witness(_, fixed)) = signature.kinds().last() else {
+        panic!("its last part is a witness")
+    };
 
-    let outcome = it.lower(1);
-    assert!(outcome == Outcome::Lowered || outcome == Outcome::Failed(Error::UnknownIntrinsic(id)));
-    outcome == Outcome::Lowered
+    // The argument, the outer witness and `Self` come before the type.
+    let (_, subject) = fixed.first().expect("the bound has a subject");
+    let mut terms = signature.function().generics.terms;
+    let position = subject.checked_sub(1).expect("it is no parameter");
+    assert!(matches!(
+        terms.nth(position as usize),
+        Some(Term::Part(0, 3))
+    ));
 }
 
-#[test]
-fn an_intrinsic_takes_what_the_spec_says() {
-    assert!(has_intrinsic("size_of", 1, 0));
-    assert!(!has_intrinsic("size_of", 2, 0));
-    assert!(!has_intrinsic("size_of", 1, 1));
-    assert!(!has_intrinsic("swap", 2, 2));
-    assert!(has_intrinsic("retype", 3, 1));
-}
-
-#[test]
-fn an_operation_on_lanes_takes_a_lane_type_and_a_count() {
-    assert!(has_intrinsic("simd_and", 2, 2));
-    assert!(has_intrinsic("simd_select", 3, 3));
-    assert!(has_intrinsic("simd_mul_add", 2, 3));
-    assert!(!has_intrinsic("simd_and", 1, 2));
-    assert!(!has_intrinsic("simd_and", 2, 3));
-    assert!(!has_intrinsic("simd_offset", 2, 2));
-}
-
-#[test]
-fn select_and_unaligned_accesses_are_named() {
-    assert!(has_intrinsic("select", 1, 3));
-    assert!(!has_intrinsic("select", 1, 2));
-    assert!(has_intrinsic("load_unaligned", 1, 1));
-    assert!(has_intrinsic("store_unaligned", 1, 2));
-    assert!(!has_intrinsic("store_unaligned", 2, 2));
-    assert!(has_intrinsic("transmute", 2, 1));
-    assert!(!has_intrinsic("transmute", 1, 1));
-}
-
-#[test]
-fn black_box_is_named() {
-    assert!(has_intrinsic("black_box", 1, 1));
-    assert!(!has_intrinsic("black_box", 1, 2));
-}
-
-#[test]
-fn only_an_atomic_has_an_ordering() {
-    assert!(has_intrinsic("swap_seq_cst", 1, 2));
-    assert!(has_intrinsic("offset", 1, 2));
-    assert!(!has_intrinsic("offset_seq_cst", 1, 2));
-}
-
-#[test]
-fn a_pointer_to_an_intrinsic_is_refused() {
+fn in_family() -> (Fixture, Ty) {
     let mut it = Fixture::new();
-    let (id, pointer) = (it.add_intrinsic("fence", &[], 0, 0), it.pointer(0));
-    let (to, arguments) = (
-        it.declare(pointer, Home::InLocal),
-        it.builder.arguments(&[], &[]),
-    );
-
-    let callee = it.builder.callee(Callee::Function(id, arguments));
-    it.builder
-        .push(site(), Statement::Assign(to, Rvalue::ToPointer(callee)));
-    assert!(it.lower(1) == Outcome::Failed(Error::PointerToIntrinsic(id)));
+    let shown = it.add_trait("Shown", None, false);
+    let family = it.add_family(shown);
+    it.enter_family(family);
+    let marker = it.add_trait("Marker", None, true);
+    let witness = it.add_impl(marker);
+    (it, witness)
 }
 
-/// Calls the method of `Called`.
-fn call_through(shown: &str, is_marker: bool) -> Outcome {
-    let mut it = Fixture::new();
-    it.add_trait("Other", None, false);
-    let trait_id = it.add_trait("Called", None, is_marker);
-
-    let witness = it.add_impl(ItemId::root(shown));
-    let arguments = it.builder.arguments(&[], &[]);
-    it.call(
-        Callee::Method {
-            witness,
-            trait_id,
-            index: 0,
-            arguments,
-        },
-        1,
-    );
+fn lower_part_of(mut it: Fixture, whole: Ty) -> Outcome {
+    let part = it.ty(Head::Part(FAMILY_TYPE), &[whole]);
+    it.declare(part, Home::InLocal);
     it.lower(1)
 }
 
-#[test]
-fn a_witness_of_another_trait_is_refused() {
-    assert!(call_through("Called", false) == Outcome::Lowered);
-    assert!(call_through("Other", false) == Outcome::Refused);
+fn applied_to(is_marker: bool) -> Outcome {
+    let (mut it, marker) = in_family();
+    let argument = if is_marker { marker } else { Ty::from_index(2) };
+    let applied = it.ty(Head::Apply(1), &[Ty::from_index(1), argument]);
+    lower_part_of(it, applied)
 }
 
 #[test]
-fn a_call_through_a_marker_is_refused() {
-    assert!(call_through("Called", true) == Outcome::Refused);
+fn a_marker_for_a_familys_type_is_refused() {
+    assert!(applied_to(false) == Outcome::Lowered);
+    assert!(applied_to(true) == Outcome::Refused);
+}
+
+#[test]
+fn a_part_of_a_familys_own_witness_is_refused_in_a_body() {
+    let (it, _) = in_family();
+    assert!(lower_part_of(it, Ty::from_index(3)) == Outcome::Refused);
 }

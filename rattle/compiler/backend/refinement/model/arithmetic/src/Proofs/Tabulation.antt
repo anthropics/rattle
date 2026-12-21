@@ -1,175 +1,73 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- These rules follow how a list was built, to find what it has at each index.
+-- `vpternlog` looks up each bit of its result in a table.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from RattleLanguage.Options use pair_up
-from RattleLemmas.Digits use to_digits
-from RattleLemmas.Lanes use interleave, pair_sums
-from RattleLemmas.Proofs.Digits use length-to_digits
-from RattleLemmas.Proofs.Lists.Pairs use get_or-pair_up, length-pair_up
-from RattleLemmas.Proofs.Numbers use div-two-pow-div
-from RattleX86Arithmetic.Tabulation use Tabulates
-from X86.Std.List use range, range'
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleX86Arithmetic.Ternary use by_table, spelling
+from RattleX86Words.Proofs.Bits use
+    bit-eq-test_bit, bit-lane, bit-not, bit-slice, bit_as_number, bit_beyond, toNat_by_bits
+from RattleX86Words.Proofs.Lanes use lane-ofLanes
+from RattleX86Words.Proofs.Words use toNat-append, toNat-lane, toNat-not
+from X86.Arith.Lanes use zipLanes3
+from X86.Base.Bits use Bits, Byte, bit, lane, slice, toNat
+from X86.Std.BitVec use append
+from native.Bits use
+    test_bit, test_bit-bit_and, test_bit-bit_or, test_bit-cond, test_bit_def, zero-test_bit
 from native.Bool use eqb, ltb
-from native.List use
-    ext_get_or, get_or, get_or-append, get_or-append_right, get_or-map_of_lt, length, length-append,
-    length-map
-from std.Bool use cond
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from native.Nat use one-mul
+from std.Bool use cond, not, ◌&&◌
+from std.Path use ap, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} {values : List A} {count : ℕ} {a : ℕ → A} where
-  pub Tabulates_congr : {other : ℕ} {b : ℕ → A}
-      → Tabulates values count a
-      → count ≡ other
-      → ((i : ℕ) → i < other → a i ≡ b i)
-      → Tabulates values other b
-  Tabulates_congr table same_count same = record {
-    has_length = table.has_length ∙ same_count;
-    entry = λ i default inside. table.entry i default omega ∙ same i inside;
-  }
+mod _ {n : ℕ} (x : Bits n) (i : ℕ) where
+  test_bit_inverted : test_bit (2 ^ n - 1 - toNat x) i ≡ (ltb i n && not (bit x i))
+  test_bit_inverted = rw (← toNat-not x, ← bit-eq-test_bit) (bit-not x i)
 
-  pub Tabulates_unique :
-      {others : List A} → Tabulates values count a → Tabulates others count a → values ≡ others
-  Tabulates_unique {others} ours theirs =
-      let size = ours.has_length in
-      ext_get_or (a 0) values others (size ∙ sym theirs.has_length)
-        λ i inside. ours.entry i _ omega ∙ sym (theirs.entry i _ omega)
+  bit-single_lane : bit (lane x 1 i) 0 ≡ bit x i
+  bit-single_lane = bit-lane x 1 i 0 ∙ ap (bit x) omega
 
-  pub Tabulates-map : {B : Type 0} (f : A → B)
-      → Tabulates values count a
-      → Tabulates (map f values) count λ i. f (a i)
-  Tabulates-map f table =
-      let size = table.has_length in
-      record {
-        has_length = length-map values f ∙ size;
-        entry = λ i default inside.
-            get_or-map_of_lt values (a i) default i f omega ∙ ap f (table.entry i _ inside);
-      }
+  toNat-single_lane : toNat (lane x 1 i) ≡ cond (bit x i) 1 0
+  toNat-single_lane = rw (toNat-lane, one-mul i, bit_as_number x i)
 
-  pub Tabulates-pair_up : {B C : Type 0} {others : List B} {b : ℕ → B} (f : A → B → C)
-      → Tabulates values count a
-      → Tabulates others count b
-      → Tabulates (pair_up f values others) count λ i. f (a i) (b i)
-  Tabulates-pair_up {others} {b} f left right =
-      let left_size = left.has_length in
-      let right_size = right.has_length in
-      record {
-        has_length = omega (length-pair_up f values others);
-        entry = λ i default inside.
-            get_or-pair_up f values others i (a i) (b i) default omega omega
-            ∙ ap₂ f (left.entry i _ inside) (right.entry i _ inside);
-      }
+mod _ {n : ℕ} (table : Byte) (a b c : Bits n) where
+  abbrev row_at : (i : ℕ) → ℕ
+  row_at i = (cond (bit a i) 1 0 * 2 + cond (bit b i) 1 0) * 2 + cond (bit c i) 1 0
 
-  pub Tabulates-append : {others : List A} {more : ℕ} {b : ℕ → A}
-      → Tabulates values count a
-      → Tabulates others more b
-      → Tabulates (values ++ others) (count + more) λ i. cond (ltb i count) (a i) (b (i - count))
-  Tabulates-append {others} left right = record {
-    has_length = length-append values others ∙ ap₂ ◌+◌ left.has_length right.has_length;
-    entry = λ i default inside. grind_qf (left.has_length, get_or-append values others default i,
-        get_or-append_right values others default i, left.entry i default,
-        right.entry (i - count) default);
-  }
+  test_bit-spelling : (row i : ℕ)
+      → row < 8
+      → test_bit (spelling n row (toNat a) (toNat b) (toNat c)) i ≡ (ltb i n && eqb row (row_at i))
+  test_bit-spelling row i few =
+      simp (test_bit-bit_and, test_bit-cond, test_bit_inverted, ← bit-eq-test_bit)
+        (grind_qf only (few, bit_beyond a i))
 
--- ## Counting up
+  test_bit-by_table : (rows i : ℕ)
+      → rows ≤ 8
+      → test_bit (by_table n (toNat table) rows (toNat a) (toNat b) (toNat c)) i
+        ≡ (ltb i n && (ltb (row_at i) rows && test_bit (toNat table) (row_at i)))
+  test_bit-by_table zero i _ = zero-test_bit i ∙ grind_qf
+  test_bit-by_table (suc row) i few =
+      rw (test_bit-cond, test_bit-bit_or, test_bit-by_table row i omega,
+          test_bit-spelling row i omega, ← test_bit_def (toNat table) row)
+        grind_qf
 
-count-range' : (count start : ℕ) → length (range' start count) ≡ count
-count-range' zero _ = refl
-count-range' (suc count) start = omega (count-range' count (suc start))
+  abbrev looked_up : (x y z : Bits 1) → Bits 1
+  looked_up x y z = slice table (toNat (append (append x y) z)) 1
 
-get_or-range' :
-    (count start i default : ℕ) → i < count → get_or (range' start count) i default ≡ start + i
-get_or-range' zero _ _ _ inside = omega
-get_or-range' (suc _) _ zero _ _ = omega
-get_or-range' (suc count) start (suc i) default inside =
-    get_or-range' count (suc start) i default omega ∙ omega
+  row_of_lanes : (i : ℕ) → toNat (append (append (lane a 1 i) (lane b 1 i)) (lane c 1 i)) ≡ row_at i
+  row_of_lanes i = simp (toNat-append, toNat-single_lane) omega
 
-pub Tabulates-range : (count : ℕ) → Tabulates (range count) count λ i. i
-Tabulates-range count = record {
-  has_length = count-range' count 0;
-  entry = λ i default inside. get_or-range' count 0 i default inside ∙ omega;
-}
+  bit-vpternlog : (i : ℕ) → i < n → bit (zipLanes3 1 looked_up a b c) i ≡ bit table (row_at i)
+  unfolding zipLanes3
+  bit-vpternlog i inside =
+      let chosen =
+        lane-ofLanes n 1 (λ j. looked_up (lane a 1 j) (lane b 1 j) (lane c 1 j)) i omega in
+      rw (← bit-single_lane (zipLanes3 1 looked_up a b c) i, chosen, row_of_lanes i, bit-slice)
+        (ap (bit table) omega)
 
--- ## Digits
-
-mod _ (size : ℕ) where
-  get_or-to_digits : (count n i default : ℕ)
-      → i < count
-      → get_or (to_digits (2 ^ size) count n) i default ≡ n / 2 ^ (size * i) % 2 ^ size
-  get_or-to_digits zero _ _ _ inside = omega
-  get_or-to_digits (suc _) n zero _ _ =
-      let start : size * 0 ≡ 0 = omega in rw start (ap (◌% (2 ^ size)) omega)
-  get_or-to_digits (suc count) n (suc i) default inside =
-      let start : size * suc i ≡ size + size * i = omega in
-      get_or-to_digits count (n / 2 ^ size) i default omega ∙ rw (start, div-two-pow-div)
-
-  pub Tabulates-to_digits : (count n : ℕ)
-      → Tabulates (to_digits (2 ^ size) count n) count λ i. n / 2 ^ (size * i) % 2 ^ size
-  Tabulates-to_digits count n = record {
-    has_length = length-to_digits (2 ^ size) count n;
-    entry = get_or-to_digits count n;
-  }
-
--- ## Neighbors
-
-length-pair_sums : (values : List ℕ) → length (pair_sums values) ≡ length values / 2
-length-pair_sums (_ ∷ _ ∷ rest) = omega (length-pair_sums rest)
-length-pair_sums _ = refl
-
-get_or-pair_sums : (values : List ℕ) (i default : ℕ)
-    → i < length values / 2
-    → get_or (pair_sums values) i default ≡ get_or values (2 * i) 0 + get_or values (suc (2 * i)) 0
-get_or-pair_sums (_ ∷ _ ∷ _) zero _ _ = refl
-get_or-pair_sums (_ ∷ _ ∷ rest) (suc i) default inside =
-    let place : 2 * suc i ≡ suc (suc (2 * i)) = omega in
-    rw place (get_or-pair_sums rest i default omega)
-get_or-pair_sums _ _ _ inside = absurd omega
-
-pub Tabulates-pair_sums : {values : List ℕ} {count : ℕ} {a : ℕ → ℕ}
-    → Tabulates values count a
-    → Tabulates (pair_sums values) (count / 2) λ i. a (2 * i) + a (suc (2 * i))
-Tabulates-pair_sums {values} {count} table =
-    let size = table.has_length in
-    record {
-      has_length = omega (length-pair_sums values);
-      entry = λ i default inside.
-          get_or-pair_sums values i default omega
-          ∙ ap₂ ◌+◌ (table.entry (2 * i) 0 omega) (table.entry (suc (2 * i)) 0 omega);
-    }
-
-length-interleave : (left right : List ℕ)
-    → length left ≡ length right
-    → length (interleave left right) ≡ 2 * length left
-length-interleave (_ ∷ left) (_ ∷ right) same = omega (length-interleave left right omega)
-length-interleave _ _ same = omega
-
-get_or-interleave : (left right : List ℕ) (i default : ℕ)
-    → length left ≡ length right
-    → get_or (interleave left right) i default
-      ≡ cond (eqb (i % 2) 0) (get_or left (i / 2) default) (get_or right (i / 2) default)
-get_or-interleave [] [] _ _ _ = grind_qf
-get_or-interleave (_ ∷ left) (_ ∷ right) (suc (suc i)) default same =
-    let half : suc (suc i) / 2 ≡ suc (i / 2) = omega in
-    let parity : suc (suc i) % 2 ≡ i % 2 = omega in
-    rw (half, parity) (get_or-interleave left right i default omega)
-get_or-interleave (_ ∷ _) (_ ∷ _) _ _ _ = refl
-get_or-interleave _ _ _ _ same = absurd omega
-
-pub Tabulates-interleave : {evens odds : List ℕ} {count : ℕ} {a b : ℕ → ℕ}
-    → Tabulates evens count a
-    → Tabulates odds count b
-    → Tabulates
-        (interleave evens odds)
-        (2 * count)
-        λ i. cond (eqb (i % 2) 0) (a (i / 2)) (b (i / 2))
-Tabulates-interleave {evens} {odds} {count} left right =
-    let same = left.has_length ∙ sym right.has_length in
-    record {
-      has_length = omega (length-interleave evens odds same, left.has_length);
-      entry = λ i default inside.
-          get_or-interleave evens odds i default same
-          ∙ rw (left.entry (i / 2) default omega, right.entry (i / 2) default omega);
-    }
+  pub toNat-vpternlog :
+      toNat (zipLanes3 1 (λ x y z. slice table (toNat (append (append x y) z)) 1) a b c)
+      ≡ by_table n (toNat table) 8 (toNat a) (toNat b) (toNat c)
+  toNat-vpternlog = toNat_by_bits _ _ λ i.
+      let few : row_at i < 8 = grind_qf in
+      rw (test_bit-by_table 8 i omega, ← bit-eq-test_bit table)
+        (grind_qf only (few, bit-vpternlog i, bit_beyond (zipLanes3 1 looked_up a b c) i))

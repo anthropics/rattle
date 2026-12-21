@@ -1,13 +1,20 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-#define _GNU_SOURCE
-#include <stdbool.h>
-#include <stdlib.h>
+//! The environment is the one that C's constructors leave.
 
-__attribute__((constructor)) static void before_main(void) {
-    clearenv();
-    setenv("ADDED", "2", 1);
+use std::env;
+
+unsafe extern "C" {
+    safe fn adds() -> bool;
 }
 
-bool adds(void) { return true; }
+fn main() -> u8 {
+    if env::var_bytes(b"REMOVED").is_some() {
+        return 1;
+    }
+    if matches!(env::var("ADDED"), Ok(value) if value == "2") != adds() {
+        return 2;
+    }
+    if env::args().count() == 2 { 0 } else { 3 }
+}

@@ -1,294 +1,373 @@
--- Copyright (c) 2024 Peter Nelson. All rights reserved.
+-- Copyright (c) 2022 Praneeth Kolichala. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Peter Nelson
+-- Authors: Praneeth Kolichala
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bit Indices
+-- # Additional properties of binary recursion on `ℕ`
 --
--- Given `n : ℕ`, we define `Nat.bit_indices n`, which is the `List` of indices of `1`s in the
--- binary expansion of `n`. If `s : Finset ℕ` and `n ≡ ∑∈ s λ i. # 2 ^ i`, then
--- `Nat.bit_indices n` is the sorted list of elements of `s`.
+-- This file documents additional properties of binary recursion,
+-- which allows us to more easily work with operations which do depend
+-- on the number of leading zeros in the binary representation of `n`.
+-- For example, we can more easily work with `Nat.bits` and `Nat.size`.
 --
--- The lemma `Nat.sum-map-two-pow-bit_indices` proves that summing `2 ^ i` over this list gives `n`.
--- This is used to construct a bijection `Finset.equiv_bit_indices : ℕ ≃ Finset ℕ`.
+-- See also: `Nat.bitwise`, `Nat.pow` (for various lemmas about `Nat.size` and
+-- `Nat.shift_left`/`Nat.shift_right`), and `Nat.digits`.
 
-from mathlib.Algebra.Arithmetic.NatBitwise use has_and_op, has_shift_right
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Instances.Parts.Data use basics, naturals, semirings
-from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    CommSemiring-to_non_unital_comm_semiring, MulOne-to_mul, MulZeroClass-to_mul,
-    Nat-comm_monoid_with_zero, Nat-comm_semiring, Nat-mul_div_cancel_class, Nat-mul_one_class,
-    Nat-non_unital_non_assoc_semiring, Nat-semigroup,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class, add_comm,
-    mul-add, mul-div_cancel_left₀, mul-one, mul_assoc, mul_comm, one-mul, pow-add, pow-one,
-    pow-zero, zero-add
+from mathlib.Algebra.Arithmetic.NatBitwise use has_and_op, has_shift_left, has_shift_right
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
+    has_mul as Nat-has_mul, has_sub as Nat-has_sub
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero
+from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
+from mathlib.Core.Core use bne, decide-false, decide-true, ◌!=◌
+from mathlib.Core.Data.Bool use ◌^^◌
+from mathlib.Core.Data.Function use Injective
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Prelude use
+    Bool-decidable_eq, Bool-inhabited, Nat-decidable_eq, Nat-has_mod, Nat-nat_pow,
+    beq_of_decidable_eq, cond, has_pow_nat, ◌&&&◌, ◌<<<◌, ◌>>>◌
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Bool, List, U, U-coded, ap, ap₂, dec_iff, enc_iff, false, fun_ext, fun_ext⁻, in_all, in_eq,
-    in_refl, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, suc, sym, true, zero, ℕ, -◌, ◌*◌,
-    ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    List-has_membership, Preorder-to_lt, beq_of_decidable_eq, has_irrefl_lt, not-le_of_gt, ◌∘◌
+    Bool, Coded, El, List, ap, false, fun_ext, fun_ext⁻, in_eq, or_elim, or_inr, out_eq, refl, suc,
+    sym, true, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌
 from mathlib.Solve.Omega use nat_arith
+from std.Bool use ◌&&◌
 from std.List use [], ◌∷◌
-use std.Logic.Iff
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
-
+from std.Logic use ◌≢◌
+mod Bool where
+  pub from mathlib.Core.Data.Bool.Bool use bne-false, bne-not, to_nat
+  pub from mathlib.Core.Prelude.Bool use and, not
+  pub from mathlib.Core.SimpLemmas.Bool use and-false
 mod List where
-  pub from mathlib.Algebra.BigOperators.Ring.List.List use sum-map-mul_left
-  pub from mathlib.Core.Data.List.Basic.List use Nodup, Pairwise, map-cons, map-nil, pairwise_cons
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      map-id-fun', map-map, map_congr_left, mem-cons, mem-cons_self, mem-map, not-mem-nil
-  pub from mathlib.Core.Data.List.Pairwise.List use pairwise_map
-  pub from mathlib.Core.Prelude.List use map
-  pub from mathlib.Data.List.Sort.List use SortedLt
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, sum
-
-  pub mod Pairwise where
-    pub from mathlib.Core.Data.List.Basic.List.Pairwise use nil
-    pub from mathlib.Core.Data.List.Pairwise.List.Pairwise use imp
-    pub from mathlib.Data.List.Nodup.List.Pairwise use nodup
-
-  pub mod SortedLt where
-    pub from mathlib.Data.List.Sort.List.SortedLt use iff_Pairwise, pairwise
-
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use tail
+  unfoldable pub from mathlib.Data.List.Defs.List use head_i
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatBitwise use test_bit
-  pub from mathlib.Algebra.Arithmetic.NatBitwiseLemmas use
-      ge-two-pow_of_test_bit, test_bit-add-one, test_bit-zero, zero-test_bit
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add_comm, mul-succ, mul_assoc, mul_comm, pow-succ, zero-ne-one
+  pub from mathlib.Algebra.Arithmetic.NatBitwise use
+      shift_left-eq, shift_right-add, shift_right-eq-div-pow, shift_right-zero, test_bit
+  pub from mathlib.Algebra.Arithmetic.NatBitwiseLemmas use test_bit-zero
   pub from mathlib.Algebra.Arithmetic.NatDiv use mul-add-mod_self_left, mul-mod_right
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      add_right_cancel_iff, lt-two-pow_self, lt_iff_add-one-le, mul-add-div
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-lt-succ
-  pub from mathlib.Data.Nat.BinaryRec.Nat use binary_rec-eq, binary_rec-zero, bit-false, bit-true
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, sub
-  unfoldable pub from mathlib.Data.Nat.BinaryRec.Nat use binary_rec, binary_rec-eq-cast, bit
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-mod, mod-two-eq-zero-or-one
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ, succ-sub-succ-eq-sub
+  pub from mathlib.Data.Nat.BinaryRec.Nat use
+      binary_rec, binary_rec', binary_rec-eq, binary_rec-zero, bit-div-two, bit-val, bit_cases_on,
+      bit_cases_on-bit
+  unfoldable pub from mathlib.Algebra.Arithmetic.NatBitwise use bitwise, bitwise-unary, land
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, shift_right, sub
+  unfoldable pub from mathlib.Data.Nat.BinaryRec.Nat use bit
 
 pub mod Nat where
-  -- The function which maps each natural number `∑∈ s λ i. # 2 ^ i` to the list of
-  -- elements of `s` in increasing order.
-  unfoldable pub bit_indices : (n : ℕ) → List ℕ
-  bit_indices n =
-      binary_rec {motive = λ _. List ℕ} []
-        (λ b _ s. elim b as (λ _. List ℕ) [
-          | false ↦ List.map (◌+ 1) s
-          | true ↦ 0 ∷ List.map (◌+ 1) s
-        ])
-        n
+  -- `div2 n` = ⌊n/2⌋ the greatest integer smaller than n/2
+  unfoldable pub div2 : (n : ℕ) → ℕ
+  div2 n = n / 2
 
-  pub bit_indices-zero : bit_indices 0 ≡ []
-  unfolding bit_indices binary_rec
-  bit_indices-zero = Eq.rec_refl U U-coded ⟨ List ℕ ⟩ (λ x _. x.carrier) [] in_refl
+  pub div2-val : (n : ℕ) → div2 n ≡ n / 2
+  unfolding div2
+  div2-val n = refl
 
-  pub bit_indices-one : bit_indices 1 ≡ 0 ∷ []
-  unfolding bit_indices bit
-  bit_indices-one =
-      binary_rec-eq {motive = λ _. List ℕ} true 0 (or_inr λ _. refl)
-      ∙ rw (binary_rec-zero, List.map-nil)
+  -- `bodd n` returns `true` if `n` is odd
+  unfoldable pub bodd : (n : ℕ) → Bool
+  bodd n = test_bit n 0
 
-  pub bit_indices-bit-true :
-      (n : ℕ) → bit_indices (bit true n) ≡ 0 ∷ List.map (◌+ 1) (bit_indices n)
-  unfolding bit_indices
-  bit_indices-bit-true n = binary_rec-eq {motive = λ _. List ℕ} true n (or_inr λ _. refl)
+  pub bodd-zero : bodd 0 ≡ false
+  unfolding bodd bitwise bitwise-unary land shift_right
+  bodd-zero = refl
 
-  pub bit_indices-bit-false : (n : ℕ) → bit_indices (bit false n) ≡ List.map (◌+ 1) (bit_indices n)
-  unfolding bit_indices binary_rec-eq-cast
-  bit_indices-bit-false n = binary_rec-eq {motive = λ _. List ℕ} false n (or_inl refl)
+  pub bodd-one : bodd 1 ≡ true
+  unfolding bodd bitwise bitwise-unary land shift_right
+  bodd-one = refl
 
-  pub bit_indices-two-mul-add-one :
-      (n : ℕ) → bit_indices (2 * n + 1) ≡ 0 ∷ List.map (◌+ 1) (bit_indices n)
-  bit_indices-two-mul-add-one n =
-      sym (ap (λ f. bit_indices (f n)) bit-true) ∙ bit_indices-bit-true n
+  pub bodd-two : bodd 2 ≡ false
+  unfolding bodd bitwise bitwise-unary land shift_right
+  bodd-two = refl
 
-  pub bit_indices-two-mul : (n : ℕ) → bit_indices (2 * n) ≡ List.map (◌+ 1) (bit_indices n)
-  bit_indices-two-mul n = sym (ap (λ f. bit_indices (f n)) bit-false) ∙ bit_indices-bit-false n
+  pub bodd-succ : (n : ℕ) → bodd (suc n) ≡ Bool.not (bodd n)
+  unfolding bodd
+  bodd-succ n =
+      or_elim (mod-two-eq-zero-or-one n) (λ h. simp (test_bit-zero, add-mod n 1 2, h) refl)
+        λ h. simp (test_bit-zero, add-mod n 1 2, h) refl
 
-  pub bit_indices_sorted : {n : ℕ} → List.SortedLt (bit_indices n)
+  pub bodd-add : (m n : ℕ) → bodd (m + n) ≡ bodd m ^^ bodd n
+  unfolding bitwise-unary shift_right
+  bodd-add m zero =
+      let h0 : bodd 0 ≡ false = unfold bodd bitwise land in refl in rw h0 (sym (Bool.bne-false _))
+  bodd-add m (suc n) = rw (bodd-succ (m + n), bodd-add m n, bodd-succ n, Bool.bne-not) refl
+
+  pub bodd-mul : (m n : ℕ) → bodd (m * n) ≡ bodd m && bodd n
+  unfolding bodd bitwise bitwise-unary land shift_right
+  bodd-mul m zero = rw (mul-zero m) (sym (Bool.and-false (bodd m)))
+  bodd-mul m (suc n) =
+      rw (mul-succ m n, bodd-add (m * n) m, bodd-mul m n, bodd-succ n) (k (bodd m) (bodd n))
+    where
+      k : (a b : Bool) → bne (Bool.and a b) a ≡ Bool.and a (Bool.not b)
+      k true true = refl
+      k true false = refl
+      k false true = refl
+      k false false = refl
+
+  pub bodd-bit : (b : Bool) (n : ℕ) → bodd (bit b n) ≡ b
+  unfolding bodd bit
+  bodd-bit b n =
+      grind (test_bit-zero, mul-add-mod_self_left, mul-mod_right, zero-ne-one, decide-true,
+        decide-false)
+
+  pub mod-two_of_bodd : (n : ℕ) → n % 2 ≡ Bool.to_nat (bodd n)
+  unfolding bodd bitwise bitwise-unary land shift_right
+  mod-two_of_bodd zero = refl
+  mod-two_of_bodd (suc zero) = refl
+  mod-two_of_bodd (suc (suc n)) =
+      rw (bodd-succ (suc n), bodd-succ n, k (bodd n), ← mod-two_of_bodd n) (omega nat_arith)
+    where
+      k : (b : Bool) → Bool.not (Bool.not b) ≡ b
+      k false = refl
+      k true = refl
+
+  pub div2-zero : div2 0 ≡ 0
+  unfolding div2
+  div2-zero = refl
+
+  pub div2-one : div2 1 ≡ 0
+  unfolding div2
+  div2-one = refl
+
+  pub div2-two : div2 2 ≡ 1
+  unfolding div2
+  div2-two = refl
+
+  pub div2-succ : (n : ℕ) → div2 (n + 1) ≡ cond (bodd n) (suc (div2 n)) (div2 n)
+  unfolding div2 bitwise-unary shift_right
+  div2-succ n = g n (bodd n) refl (h n)
+    where
+      h0 : bodd 0 ≡ false
+      h0 = unfold bodd bitwise land in refl
+
+      s : (k : ℕ) (b : Bool)
+          → bodd k ≡ b
+          → Bool.to_nat b + 2 * (k / 2) ≡ k
+          → Bool.to_nat (bodd (suc k)) + 2 * (suc k / 2) ≡ suc k
+      s k false e ih = rw (bodd-succ k, e) (omega nat_arith)
+      s k true e ih = rw (bodd-succ k, e) (omega nat_arith)
+
+      h : (k : ℕ) → Bool.to_nat (bodd k) + 2 * (k / 2) ≡ k
+      h zero = rw h0 refl
+      h (suc k) = s k (bodd k) refl (h k)
+
+      g : (k : ℕ) (b : Bool)
+          → bodd k ≡ b
+          → Bool.to_nat b + 2 * (k / 2) ≡ k
+          → div2 (k + 1) ≡ cond (bodd k) (suc (div2 k)) (div2 k)
+      g k false e ih = rw e (omega nat_arith)
+      g k true e ih = rw e (omega nat_arith)
+
+  pub div2-bit : (b : Bool) (n : ℕ) → div2 (bit b n) ≡ n
+  div2-bit b n = simp (div2-val, bit-div-two)
+
+  pub bodd-add-div2 : (n : ℕ) → Bool.to_nat (bodd n) + 2 * div2 n ≡ n
+  bodd-add-div2 n = out_eq (
+      bit_cases_on {motive = λ k. El (Bool.to_nat (bodd k) + 2 * div2 k ≡ᵖ k)} n
+        λ b k. in_eq (rw (bodd-bit b k, div2-bit b k, bit-val b k, add_comm (Bool.to_nat b)) refl))
+
+  pub bit-bodd-div2 : (n : ℕ) → bit (bodd n) (div2 n) ≡ n
+  bit-bodd-div2 n = simp (bodd-add-div2, bit-val, add_comm)
+
+  pub bit-false-zero : bit false 0 ≡ 0
   unfolding bit
-  bit_indices_sorted {n} =
-      binary_rec (rw bit_indices-zero (List.SortedLt.iff_Pairwise.1 List.Pairwise.nil))
-        (λ b n hs.
-          let this = List.Pairwise.imp (λ a c h. omega nat_arith) (List.SortedLt.pairwise hs) in
-          elim b as (λ b. List.SortedLt (bit_indices (bit b n))) [
-            | false ↦
-                rw (bit_indices-two-mul n) (List.SortedLt.iff_Pairwise.1 (List.pairwise_map.1 this))
-            | true ↦ rw (bit_indices-two-mul-add-one n) (
-                List.SortedLt.iff_Pairwise.1 (
-                  List.pairwise_cons.1
-                    (λ a' m. obtain (List.mem-map.0 m) λ y (hy, e). rw (← e) (omega nat_arith),
-                      List.pairwise_map.1 this)))
-          ])
-        n
+  bit-false-zero = refl
 
-  pub bit_indices-Nodup : {n : ℕ} → List.Nodup (bit_indices n)
-  bit_indices-Nodup = List.Pairwise.nodup (List.SortedLt.pairwise bit_indices_sorted)
+  -- `shift_left' b m n` performs a left shift of `m` `n` times
+  -- and adds the bit `b` as the least significant bit each time.
+  -- Returns the corresponding natural number
+  unfoldable pub shift_left' : (b : Bool) (m : ℕ) → ℕ → ℕ
+  shift_left' b m zero = m
+  shift_left' b m (suc n') = bit b (shift_left' b m n')
 
-  pub bit_indices-two-pow-mul :
-      (k n : ℕ) → bit_indices (2 ^ k * n) ≡ List.map (◌+ k) (bit_indices n)
+  pub shift_left'-false : {m : ℕ} (n : ℕ) → shift_left' false m n ≡ m <<< n
+  unfolding shift_left' bit pow
+  shift_left'-false zero = rw shift_left-eq (omega nat_arith)
+  shift_left'-false (suc n) =
+      rw (shift_left'-false n, shift_left-eq, shift_left-eq, pow-succ, mul_comm 2, mul_assoc) refl
+
+  pub shift_right-eq : (m n : ℕ) → shift_right m n ≡ m >>> n
+  shift_right-eq m n = refl
+
+  pub binary_rec_decreasing : {n : ℕ} (h : n ≢ 0) → div2 n < n
+  unfolding div2
+  binary_rec_decreasing h = omega nat_arith
+
+  -- `size n` : Returns the size of a natural number in
+  -- bits i.e. the length of its binary representation
+  unfoldable pub size : ℕ → ℕ
+  size n = binary_rec {motive = λ _. ℕ} 0 (λ _ _. suc) n
+
+  -- `bits n` returns a list of Bools which correspond to the binary representation of n, where
+  -- the head of the list represents the least significant bit
+  unfoldable pub bits : ℕ → List Bool
+  bits n = binary_rec {motive = λ _. List Bool} [] (λ b _. b ∷◌) n
+
+  -- `ldiff a b` performs bitwise set difference. For each corresponding
+  -- pair of bits taken as Booleans, say `aᵢ` and `bᵢ`, it applies the
+  -- Boolean operation aᵢ ∧ ¬bᵢ to obtain the iᵗʰ bit of the result.
+  unfoldable pub ldiff : ℕ → ℕ → ℕ
+  ldiff n m = bitwise (λ a b. a && Bool.not b) n m
+
+  -- bitwise ops
+
+  pub shift_left'-add :
+      (b : Bool) (m n k : ℕ) → shift_left' b m (n + k) ≡ shift_left' b (shift_left' b m n) k
+  unfolding shift_left'
+  shift_left'-add b m n zero = refl
+  shift_left'-add b m n (suc k) = ap (bit b) (shift_left'-add b m n k)
+
+  pub shift_left'-sub :
+      (b : Bool) (m : ℕ) {n k : ℕ} → k ≤ n → shift_left' b m (n - k) ≡ shift_left' b m n >>> k
+  unfolding div2 shift_left' bit shift_right sub
+  shift_left'-sub b m {k = zero} h = sym shift_right-zero
+  shift_left'-sub b m {n = zero} {k = suc k} h = absurd (omega nat_arith)
+  shift_left'-sub b m {n = suc n} {k = suc k} h = rw (succ-sub-succ-eq-sub n k) (
+      shift_left'-sub b m (le_of_succ-le-succ h)
+      ∙ ap (λ x. x >>> k) (sym (div2-bit b (shift_left' b m n)))
+      ∙ sym (shift_right-add (bit b (shift_left' b m n)) 1 k)
+      ∙ ap (λ j. bit b (shift_left' b m n) >>> j) (add_comm 1 k))
+
+  pub shift_left-sub : (m : ℕ) {n k : ℕ} → k ≤ n → m <<< (n - k) ≡ m <<< n >>> k
+  shift_left-sub m h = grind (nat_arith, shift_left'-false, shift_left'-sub)
+
+  pub bodd-eq-one-and-ne-zero : (n : ℕ) → bodd n ≡ 1 &&& n != 0
+  unfolding bodd land shift_right
+  bodd-eq-one-and-ne-zero n = refl
+
+  pub test_bit-bit-succ : (m : ℕ) (b : Bool) (n : ℕ) → test_bit (bit b n) (suc m) ≡ test_bit n m
   unfolding pow
-  bit_indices-two-pow-mul zero n = simp (one-mul _, List.map-id-fun')
-  bit_indices-two-pow-mul (suc k) n =
-      ap bit_indices (
-        ap (λ j. 2 ^ j * n) (add_comm k 1)
-        ∙ ap (λ y. y * n) (pow-add 2 1 k)
-        ∙ mul_assoc 2 (2 ^ k) n)
-      ∙ bit_indices-two-mul (2 ^ k * n)
-      ∙ ap (List.map (◌+ 1)) (bit_indices-two-pow-mul k n)
-      ∙ List.map-map
+  test_bit-bit-succ m b n = rw p refl
+    where
+      k : (c : Bool) → bit c n / ◌^◌ {β = ℕ} 2 1 ≡ n
+      k true = unfold bit in omega nat_arith
+      k false = unfold bit in omega nat_arith
 
-  pub bit_indices-two-pow : (k : ℕ) → bit_indices (2 ^ k) ≡ k ∷ []
-  bit_indices-two-pow k = rw (← mul-one {M = ℕ} (2 ^ k), bit_indices-two-pow-mul, bit_indices-one,
-      List.map-cons, List.map-nil, zero-add)
+      p : bit b n >>> suc m ≡ n >>> m
+      p =
+          ap (λ x. bit b n >>> x) (add_comm m 1)
+          ∙ shift_right-add (bit b n) 1 m
+          ∙ ap (λ x. x >>> m) (shift_right-eq-div-pow (bit b n) 1 ∙ k b)
 
-  pub sum-map-two-pow-bit_indices : (n : ℕ) → List.sum (List.map (2 ^◌) (bit_indices n)) ≡ n
-  unfolding List.foldr List.sum bit
-  sum-map-two-pow-bit_indices n =
-      let hrw : ◌∘◌ {δ = ℕ} (λ (i : ℕ). 2 ^ i) (λ (x : ℕ). x + 1) ≡ (λ (i : ℕ). 2 * 2 ^ i) =
-        fun_ext λ i.
-          pow-add {M = ℕ} 2 i 1 ∙ ap (λ x. 2 ^ i * x) (pow-one {M = ℕ} 2) ∙ mul_comm (2 ^ i) 2 in
-      out_eq (
-        binary_rec {motive = λ n. List.sum (List.map (2 ^◌) (bit_indices n)) ≐ n}
-          (in_eq (
-            ap (λ l. List.sum (List.map (2 ^◌) l)) bit_indices-zero
-            ∙ ap List.sum (List.map-nil {α = ℕ} {β = ℕ} {f = 2 ^◌})))
-          (λ b n hs.
-            in_eq (elim b as (λ b. List.sum (List.map (2 ^◌) (bit_indices (bit b n))) ≡ bit b n) [
-              | false ↦
-                  ap (λ l. List.sum (List.map (2 ^◌) l)) (bit_indices-two-mul n)
-                  ∙ ap List.sum (
-                      List.map-map {β = ℕ} {γ = ℕ} {g = 2 ^◌} {f = ◌+ 1} {l = bit_indices n}
-                      ∙ ap (λ f. List.map f (bit_indices n)) hrw)
-                  ∙ List.sum-map-mul_left {R = ℕ} (bit_indices n) (2 ^◌) 2
-                  ∙ ap (λ x. 2 * x) (out_eq hs)
-              | true ↦
-                  ap (λ l. List.sum (List.map (2 ^◌) l)) (bit_indices-two-mul-add-one n)
-                  ∙ ap List.sum (
-                      List.map-cons {β = ℕ} {f = 2 ^◌} {a = 0}
-                        {l = List.map (◌+ 1) (bit_indices n)})
-                  ∙ ap (λ l. ◌^◌ {β = ℕ} 2 0 + List.sum l)
-                      (List.map-map {β = ℕ} {γ = ℕ} {g = 2 ^◌} {f = ◌+ 1} {l = bit_indices n}
-                        ∙ ap (λ f. List.map f (bit_indices n)) hrw)
-                  ∙ ap (λ x. ◌^◌ {β = ℕ} 2 0 + x)
-                      (List.sum-map-mul_left {R = ℕ} (bit_indices n) (2 ^◌) 2
-                        ∙ ap (λ x. 2 * x) (out_eq hs))
-                  ∙ ap (λ x. x + 2 * n) (pow-zero {M = ℕ} 2)
-                  ∙ add_comm 1 (2 * n)
-            ]))
-          n)
+  -- ### `bodd`
 
-  pub mem-bit_indices : {i n : ℕ} → i ∈ bit_indices n ↔ test_bit n i ≡ true
+  pub div2-bit0 : (n : ℕ) → div2 (2 * n) ≡ n
+  unfolding div2
+  div2-bit0 n = omega nat_arith
+
+  pub div2-bit1 : (n : ℕ) → div2 (2 * n + 1) ≡ n
+  unfolding div2
+  div2-bit1 n = omega nat_arith
+
+  -- ### `bit0` and `bit1`
+
+  pub bit-add : (b : Bool) (n m : ℕ) → bit b (n + m) ≡ bit false n + bit b m
   unfolding bit
-  mem-bit_indices {i} {n} = dec_iff (
-      binary_rec (in_all λ k. enc_iff (z k))
-        (λ b n ih. in_all λ j. enc_iff (c b n (λ k. dec_iff (ih ⬝ k)) j)) n
-      ⬝ i)
-    where
-      B : Bool → Type 0
-      B false = Unit
-      B true = ⊥
+  bit-add true n m = omega nat_arith
+  bit-add false n m = omega nat_arith
 
-      f : false ≡ true → ⊥
-      f e = subst B e tt
+  pub bit-add' : (b : Bool) (n m : ℕ) → bit b (n + m) ≡ bit b n + bit false m
+  unfolding bit
+  bit-add' true n m = omega nat_arith
+  bit-add' false n m = omega nat_arith
 
-      C : ℕ → Type 0
-      C zero = ⊥
-      C (suc _) = Unit
+  pub bit-ne-zero : (b : Bool) {n : ℕ} (h : n ≢ 0) → bit b n ≢ 0
+  unfolding bit
+  bit-ne-zero true h = λ e. h (omega nat_arith)
+  bit-ne-zero false h = λ e. h (omega nat_arith)
 
-      s : {k : ℕ} → suc k ≡ 0 → ⊥
-      s e = subst C e tt
+  unfoldable abbrev pub bit_cases_on-bit0-cast {ℓ} :
+      {α : ℕ → Type ℓ} {a : ℕ} (x : α (bit false a)) → α (2 * a)
+  unfolding bit
+  bit_cases_on-bit0-cast x = x
 
-      z : (k : ℕ) → k ∈ bit_indices 0 ↔ test_bit 0 k ≡ true
-      z k =
-          rw (bit_indices-zero, zero-test_bit k)
-            (λ h. absurd (List.not-mem-nil h), λ h. absurd (f h))
+  pub bit_cases_on-bit0 {ℓ} :
+      {motive : ℕ → Type ℓ} ⦃c_motive : (t : ℕ) → Coded (motive t)⦄
+      (H : (b : Bool) (n : ℕ) → motive (bit b n)) (n : ℕ)
+      → bit_cases_on {motive = motive} (2 * n) H ≡ bit_cases_on-bit0-cast {α = motive} (H false n)
+  unfolding bit
+  bit_cases_on-bit0 {motive} H n = bit_cases_on-bit {motive = motive} H false n
 
-      m : (j : ℕ) (L : List ℕ) → suc j ∈ List.map (◌+ 1) L ↔ j ∈ L
-      m j L =
-          (λ h.
-              obtain (List.mem-map.0 h)
-                λ a r. subst (λ x. x ∈ L) ((add_right_cancel_iff {n = 1}).0 r.1) r.0,
-            λ h. List.mem-map.1 (∣ (j, (h, refl)) ∣₁))
+  unfoldable abbrev pub bit_cases_on-bit1-cast {ℓ} :
+      {α : ℕ → Type ℓ} {a : ℕ} (x : α (bit true a)) → α (2 * a + 1)
+  unfolding bit
+  bit_cases_on-bit1-cast x = x
 
-      c : (b : Bool) (n : ℕ)
-          → ((i : ℕ) → i ∈ bit_indices n ↔ test_bit n i ≡ true)
-          → (i : ℕ) → i ∈ bit_indices (bit b n) ↔ test_bit (bit b n) i ≡ true
-      c false n _ zero =
-          rw (bit_indices-two-mul n, test_bit-zero, mul-mod_right 2 n)
-            (λ h. obtain (List.mem-map.0 h) λ a r. absurd (s r.1), λ h. absurd (f h))
-      c false n ih (suc j) =
-          rw (bit_indices-two-mul n, test_bit-add-one (2 * n) j,
-              mul-div_cancel_left₀ n (OfNat.of_nat-ne-zero 2))
-            (Iff.trans (m j _) (ih j))
-      c true n _ zero =
-          rw (bit_indices-two-mul-add-one n, test_bit-zero, mul-add-mod_self_left 2 n 1)
-            (λ _. refl, λ _. List.mem-cons.1 (or_inl refl))
-      c true n ih (suc j) =
-          rw (bit_indices-two-mul-add-one n, test_bit-add-one (2 * n + 1) j,
-              mul-add-div (zero-lt-succ 1) n 1)
-            (λ h. or_elim (List.mem-cons.0 h) (λ e. absurd (s e)) λ x. (ih j).0 ((m j _).0 x),
-              λ h. List.mem-cons.1 (or_inr ((m j _).1 ((ih j).1 h))))
+  pub bit_cases_on-bit1 {ℓ} :
+      {motive : ℕ → Type ℓ} ⦃c_motive : (t : ℕ) → Coded (motive t)⦄
+      (H : (b : Bool) (n : ℕ) → motive (bit b n)) (n : ℕ)
+      → bit_cases_on {motive = motive} (2 * n + 1) H
+        ≡ bit_cases_on-bit1-cast {α = motive} (H true n)
+  unfolding bit
+  bit_cases_on-bit1 {motive} H n = bit_cases_on-bit {motive = motive} H true n
 
-  -- Together with the fact that every natural number is the sum of 2^i over its bit indices i, this
-  -- implies a bijection between `ℕ` and `Finset ℕ`. See `Finset.equiv_bit_indices` for this
-  -- bijection.
-  pub bit_indices-sum-map-two-pow :
-      {L : List ℕ} (hL : List.SortedLt L) → bit_indices (List.sum (List.map (2 ^◌) L)) ≡ L
-  unfolding List.foldr List.sum sub
-  bit_indices-sum-map-two-pow {L} hL =
-      go L 0 (λ x _. omega nat_arith) (List.SortedLt.pairwise hL) ∙ fun_ext⁻ List.map-id-fun' L
-    where
-      go : (L : List ℕ) (m : ℕ)
-          → ((x : ℕ) → x ∈ L → m ≤ x)
-          → List.Pairwise ◌<ᵖ◌ L
-          → bit_indices (List.sum (List.map (λ i. 2 ^ (i - m)) L)) ≡ List.map (λ i. i - m) L
-      go [] m _ _ = bit_indices-zero
-      go (a ∷ l) m hm hp =
-          let (ha, hp') = List.pairwise_cons.0 hp in
-          let hma : m ≤ a = hm a List.mem-cons_self in
-          let e1 : List.map (λ i. 2 ^ (i - m)) l
-              ≡ List.map (λ i. 2 ^ (a - m) * (2 * 2 ^ (i - (a + 1)))) l =
-            List.map_congr_left λ x hx.
-              let h1 : a < x = ha x hx in
-              let q : x - m ≡ a - m + (1 + (x - (a + 1))) = omega (nat_arith, h1, hma) in
-              ap (2 ^◌) q
-              ∙ pow-add {M = ℕ} 2 (a - m) (1 + (x - (a + 1)))
-              ∙ ap (2 ^ (a - m) *◌) (
-                  pow-add {M = ℕ} 2 1 (x - (a + 1))
-                  ∙ ap (◌* 2 ^ (x - (a + 1))) (pow-one {M = ℕ} 2)) in
-          let main : List.sum (List.map (λ i. 2 ^ (i - m)) (a ∷ l))
-              ≡ 2 ^ (a - m) * (2 * List.sum (List.map (λ i. 2 ^ (i - (a + 1))) l) + 1) =
-            ap (2 ^ (a - m) +◌) (
-              ap List.sum e1
-              ∙ List.sum-map-mul_left l (λ i. 2 * 2 ^ (i - (a + 1))) (2 ^ (a - m))
-              ∙ ap (2 ^ (a - m) *◌) (List.sum-map-mul_left l (λ i. 2 ^ (i - (a + 1))) 2))
-            ∙ add_comm (2 ^ (a - m))
-                (2 ^ (a - m) * (2 * List.sum (List.map (λ i. 2 ^ (i - (a + 1))) l)))
-            ∙ sym (
-                mul-add (2 ^ (a - m)) (2 * List.sum (List.map (λ i. 2 ^ (i - (a + 1))) l)) 1
-                ∙ ap (2 ^ (a - m) * (2 * List.sum (List.map (λ i. 2 ^ (i - (a + 1))) l)) +◌)
-                    (mul-one (2 ^ (a - m)))) in
-          ap bit_indices main
-          ∙ bit_indices-two-pow-mul (a - m) (2 * List.sum (List.map (λ i. 2 ^ (i - (a + 1))) l) + 1)
-          ∙ ap (List.map (◌+ (a - m))) (
-              bit_indices-two-mul-add-one (List.sum (List.map (λ i. 2 ^ (i - (a + 1))) l))
-              ∙ ap (λ t. 0 ∷ List.map (◌+ 1) t)
-                  (go l (a + 1) (λ x hx. lt_iff_add-one-le.0 (ha x hx)) hp'))
-          ∙ ap₂ ◌∷◌ (zero-add (a - m)) (
-              List.map-map
-              ∙ List.map-map
-              ∙ List.map_congr_left λ x hx.
-                let h1 : a < x = ha x hx in
-                let r : x - (a + 1) + 1 + (a - m) ≡ x - m = omega (nat_arith, h1, hma) in r)
+  pub bit_cases_on_Injective {ℓ} : {motive : ℕ → Type ℓ} ⦃c_motive : (a : ℕ) → Coded (motive a)⦄
+      → Injective {β = (n : ℕ) → motive n}
+          λ (H : (b : Bool) (n : ℕ) → motive (bit b n)) n. bit_cases_on {motive = motive} n H
+  bit_cases_on_Injective {motive} = Injective.fold λ H₁ H₂ h. fun_ext λ b. fun_ext λ n.
+      sym (bit_cases_on-bit {motive = motive} H₁ b n)
+      ∙ fun_ext⁻ h (bit b n)
+      ∙ bit_cases_on-bit {motive = motive} H₂ b n
 
-  pub two-pow-le_of_mem-bit_indices : {a n : ℕ} (ha : a ∈ bit_indices n) → 2 ^ a ≤ n
-  two-pow-le_of_mem-bit_indices ha = ge-two-pow_of_test_bit (mem-bit_indices.0 ha)
+  pub bit_cases_on_inj {ℓ} :
+      {motive : ℕ → Type ℓ} ⦃c_motive : (a : ℕ) → Coded (motive a)⦄
+      (H₁ H₂ : (b : Bool) (n : ℕ) → motive (bit b n))
+      → Path
+          ((n : ℕ) → motive n)
+          (λ n. bit_cases_on {motive = motive} n H₁)
+          (λ n. bit_cases_on {motive = motive} n H₂)
+        ↔ H₁ ≡ H₂
+  bit_cases_on_inj H₁ H₂ = Injective.eq_iff bit_cases_on_Injective
 
-  pub not_mem-bit_indices_self : (n : ℕ) → n ∉ bit_indices n
-  not_mem-bit_indices_self n h = not-le_of_gt lt-two-pow_self (two-pow-le_of_mem-bit_indices h)
+  pub bit-le : (b : Bool) {m n : ℕ} → m ≤ n → bit b m ≤ bit b n
+  unfolding bit
+  bit-le true h = omega nat_arith
+  bit-le false h = omega nat_arith
+
+  pub bit-lt-bit : {m n : ℕ} (a b : Bool) (h : m < n) → bit a m < bit b n
+  unfolding bit
+  bit-lt-bit true true h = omega nat_arith
+  bit-lt-bit true false h = omega nat_arith
+  bit-lt-bit false true h = omega nat_arith
+  bit-lt-bit false false h = omega nat_arith
+
+  pub zero-bits : bits 0 ≡ []
+  unfolding bits
+  zero-bits = binary_rec-zero [] λ b _ IH. b ∷ IH
+
+  pub bits-append-bit : (n : ℕ) (b : Bool) (hn : n ≡ 0 → b ≡ true) → bits (bit b n) ≡ b ∷ bits n
+  unfolding bits
+  bits-append-bit n b hn = binary_rec-eq {motive = λ _. List Bool} b n (or_inr hn)
+
+  pub bit0-bits : (n : ℕ) (hn : n ≢ 0) → bits (2 * n) ≡ false ∷ bits n
+  unfolding bit
+  bit0-bits n hn = bits-append-bit n false λ h. absurd (hn h)
+
+  pub bit1-bits : (n : ℕ) → bits (2 * n + 1) ≡ true ∷ bits n
+  unfolding bit
+  bit1-bits n = bits-append-bit n true λ _. refl
+
+  pub one-bits : bits 1 ≡ true ∷ []
+  one-bits = rw zero-bits at (bit1-bits 0)
+
+  pub bodd-eq-bits-head : (n : ℕ) → bodd n ≡ List.head_i (bits n)
+  unfolding List.head_i bit
+  bodd-eq-bits-head n = out_eq (
+      binary_rec' {motive = λ a. El (bodd a ≡ᵖ List.head_i (bits a))}
+        (in_eq let e : bodd 0 ≡ false = bodd-bit false 0 in rw (e, zero-bits) refl)
+        (λ b m h _. in_eq (rw (bodd-bit, bits-append-bit m b λ e. out_eq (h ⬝ in_eq e)) refl)) n)
+
+  pub div2-bits-eq-tail : (n : ℕ) → bits (div2 n) ≡ List.tail (bits n)
+  unfolding List.tail bit
+  div2-bits-eq-tail n = out_eq (
+      binary_rec' {motive = λ a. El (bits (div2 a) ≡ᵖ List.tail (bits a))}
+        (in_eq let e : div2 0 ≡ 0 = div2-bit false 0 in rw (e, zero-bits) refl)
+        (λ b m h _. in_eq (rw (div2-bit, bits-append-bit m b λ e. out_eq (h ⬝ in_eq e)) refl)) n)
 
 -- ── rulesets
-pub ruleset simps = (Nat.bit_indices-zero, Nat.bit_indices-two-mul, Nat.bit_indices-two-mul-add-one,
-    Nat.mem-bit_indices, Nat.bit_indices-one, Nat.bit_indices_sorted, Nat.bit_indices-Nodup,
-    Nat.bit_indices-two-pow-mul, Nat.bit_indices-two-pow, Nat.sum-map-two-pow-bit_indices)
+pub ruleset simps = (Nat.bodd-succ, Nat.div2-bit, Nat.bodd-one, Nat.bodd-zero, Nat.bodd-bit,
+    Nat.zero-bits, Nat.shift_left'-false, Nat.bits-append-bit, Nat.div2-one, Nat.bit_cases_on_inj,
+    Nat.bit1-bits, Nat.one-bits, Nat.bit_cases_on-bit1, Nat.bodd-add, Nat.bodd-mul, Nat.div2-succ,
+    Nat.bit_cases_on-bit0, Nat.bit-bodd-div2, Nat.div2-zero, Nat.bit0-bits, Nat.div2-bit0)

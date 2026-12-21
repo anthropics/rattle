@@ -2,102 +2,69 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Arith.Packed
-public import X86.Syntax.LaneSize
-public import X86.Syntax.VecShape
+public import X86.Base.Bits
+public import X86.Base.Table
+public import X86.Base.Size
 
-/-! Results of shuffles, blends and packs. -/
+/-! Addresses, and values laid out in memory. -/
 
 @[expose] public section
-namespace X86.Insn
-variable {n m : Nat}
+namespace X86
 
-def packBlock (sign : Sign) (size : PackSize) (a b : Bits n) : Bits n :=
-  Bits.ofLanes n size.narrow.bits fun i =>
-    sign.saturate size.narrow.bits (Bits.toInt (Bits.lane (b ++ a) size.wide.bits i))
+abbrev PAddr := Nat
 
-def unpackBlock (half : Half) (w : Nat) (a b : Bits n) : Bits n :=
-  Bits.ofLanes n w fun i =>
-    Bits.lane (if i % 2 == 0 then a else b) w ((half.index * (n / w) + i) / 2)
+abbrev pageBytes : Nat := 4096
 
-/-- In each group of two or four lanes, the low half comes from `a` and the high half from `b`.
-Successive fields of `control` number the lanes taken. -/
-def shuffleGroups (w group : Nat) (control : Byte) (a b : Bits n) : Bits n :=
-  let half := group / 2
-  Bits.ofLanes n w fun i =>
-    Bits.lane (if i % group <ᵇ half then a else b) w
-      (i / group * group + control.field (half * i % 8) half)
+/-- The size of a cache line. -/
+abbrev lineBytes : Nat := 64
 
-def shuffleWords (half : Half) (control : Byte) (x : Bits n) : Bits n :=
-  let words := x.lane 64 half.index
-  setLanes x [(half.index, shuffleGroups 16 4 control words words)]
+/-- The address of each byte of an access. Data accesses list the lowest byte first. -/
+abbrev Loc := List PAddr
 
-def ShuffleOp.apply (control : Byte) (x : Bits n) : ShuffleOp → Bits n
-  | .pshuflw => mapLanes (blockBits n) (shuffleWords .low control) x
-  | .pshufhw => mapLanes (blockBits n) (shuffleWords .high control) x
-  | .pshufd | .vpermilps => shuffleGroups 32 4 control x x
-  | .vpermilpd => shuffleGroups 64 2 control x x
-  | .vpermq | .vpermpd => shuffleGroups 64 4 control x x
+/-- A value as wide as a location. -/
+abbrev Loc.Value (loc : Loc) := Bits (8 * loc.length)
 
-/-- Four bits of `control` per block: a block of either source, or zero. -/
-def chooseBlocks (control : Byte) (a b : Bits 256) : Bits 256 :=
-  Bits.ofLanes 256 128 fun i =>
-    if control.bit (4 * i + 3) then 0#128 else Bits.lane (b ++ a) 128 (control.field (4 * i) 2)
+/-- Bytes with their addresses. -/
+abbrev Bytes := List (PAddr × Byte)
 
-def blendLanes (w : Nat) (takeRight : Nat → Bool) (a b : Bits n) : Bits n :=
-  Bits.ofLanes n w fun i => Bits.lane (if takeRight i then b else a) w i
+/-- One byte of a read-modify-write. -/
+structure ByteUpdate where
+  addr : PAddr
+  (old new : Byte)
 
-def laneSign (w : Nat) (x : Bits n) (i : Nat) : Bool := Bits.msb (x.lane w i)
+abbrev Contents := Table PAddr Byte
 
-/-- Indices wrap at the size of the table. -/
-def pickLanes (w : Nat) (table : Bits m) (indices : Bits n) : Bits n :=
-  mapLanes w (fun k => table.lane w (k.toNat % (m / w))) indices
+variable {n : Nat}
 
-def VpermOp.apply (w : Nat) (old a b : Bits n) : VpermOp → Bits n
-  | .vperm => pickLanes w b a
-  | .vpermi2 => pickLanes w (b ++ a) old
-  | .vpermt2 => pickLanes w (b ++ old) a
+def overlap (l m : Loc) : Bool := l.any (m.contains ·)
 
-/-- A negative index gives zero. -/
-def shuffleBytes (table indices : Bits n) : Bits n :=
-  blendLanes 8 (laneSign 8 indices) (zipLanes (blockBits n) (pickLanes 8) table indices) 0#n
+def Loc.place (loc : Loc) (v : Bits n) : Bytes := loc.zipIdx.map fun x => (x.1, v.lane 8 x.2)
 
-/-- A 64-bit index starts at bit 1. -/
-def pickInBlocks (table indices : Bits n) : Size32Up → Bits n
-  | .b32 => zipLanes 128 (pickLanes 32) table indices
-  | .b64 => zipLanes 128 (pickLanes 64) table (indices >>> 1)
+def Loc.change (loc : Loc) (old new : Bits n) : List ByteUpdate :=
+  loc.zipIdx.map fun x => ⟨x.1, old.lane 8 x.2, new.lane 8 x.2⟩
 
-/-- The bytes of `x` that start at the given bit positions, wrapping at the top. -/
-def bytesAt (positions x : Bits 64) : Bits 64 :=
-  mapLanes 8 (fun k => Bits.slice (x ++ x) (k.toNat % 64) 8) positions
+def Bytes.loc (bytes : Bytes) : Loc := bytes.map (·.1)
 
-def alignRight (start : Nat) (high low : Bits n) : Bits n := Bits.slice (high ++ low) start n
+def oldBytes (changes : List ByteUpdate) : Bytes := changes.map fun c => (c.addr, c.old)
 
-def Direction.shift (x : Bits n) (k : Nat) : Direction → Bits n
-  | .left => x <<< k
-  | .right => x >>> k
+def newBytes (changes : List ByteUpdate) : Bytes := changes.map fun c => (c.addr, c.new)
 
-def replicate (n : Nat) (x : Bits m) : Bits n := Bits.ofLanes n m fun _ => x
+/-- The byte at `a` after writing `bytes` over `b`. -/
+def byteAfter (a : PAddr) (b : Byte) (bytes : Bytes) : Byte :=
+  bytes.foldl (fun b x => if a == x.1 then x.2 else b) b
 
-/-- The given lanes of `x`, written over the lowest lanes of `rest`. -/
-def compressLanes (w : Nat) (lanes : List Nat) (rest x : Bits n) : Bits n :=
-  setLanes rest (lanes.zipIdx.map fun l => (l.2, x.lane w l.1))
+def Contents.holds (t : Contents) (bytes : Bytes) : Bool := bytes.all fun x => t.get x.1 == x.2
 
-/-- The lowest lanes of `x`, moved to the given lanes. -/
-def expandLanes (w : Nat) (lanes : List Nat) (x : Bits n) : Bits n :=
-  setLanes 0#n (lanes.zipIdx.map fun l => (l.1, x.lane w l.2))
+def Contents.write (t : Contents) (bytes : Bytes) : Contents :=
+  bytes.foldl (fun t x => t.set x.1 x.2) t
 
-/-- One lane of each pair, copied to both. -/
-def duplicate (w : Nat) (half : Half) (x : Bits n) : Bits n :=
-  Bits.ofLanes n w fun i => x.lane w (i / 2 * 2 + half.index)
+def Contents.read (t : Contents) (n : Nat) (loc : Loc) : Bits n := Bits.ofBytes n (loc.map t.get)
 
-/-- In each 128 bits, the even or odd lanes of `x` followed by those of `y`. -/
-def alternateLanes (w parity : Nat) (x y : Bits n) : Bits n :=
-  Bits.ofLanes n 128 fun b =>
-    Bits.ofLanes 128 w fun i => Bits.lane (y.lane 128 b ++ x.lane 128 b) w (2 * i + parity)
+/-- Bits `width - 1` to 63 are all equal, as in a linear address of `width` bits. -/
+abbrev canonicalAt (width : Nat) (la : Bits 64) : Bool :=
+  la >>> (width - 1) == 0#64 || ~~~la >>> (width - 1) == 0#64
 
-/-- Zero the lanes of each 128 bits that are not selected. -/
-def keepLanes (w : Nat) (selected : Bits 4) (x : Bits n) : Bits n :=
-  Bits.ofLanes n w fun i => if Bits.bit selected (i % (128 / w)) then x.lane w i else 0#w
+def Size32Up.wrap (width : Size32Up) (x : Bits 64) : Bits 64 :=
+  Bits.zext 64 (Bits.zext width.size.bits x)
 
-end X86.Insn
+end X86

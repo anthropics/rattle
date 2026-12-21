@@ -1,35 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a type parameter can't be `str`, a slice or a `dyn`, even with `?Sized`, so write that type in its place, or make the pointer the parameter
+  --> refused.rs:22:19
+   |
+22 |     PartialEq::eq("a", &Mine)
+   |                   ^^^
 
-use std::any::{Any, TypeId};
-use std::fmt;
+error: expected `&&str`, found `&str`
+  --> refused.rs:26:26
+   |
+26 |     PartialEq::eq(&Mine, "a")
+   |                          ^^^
 
-struct Mine;
+error: a type parameter can't be `str`, a slice or a `dyn`, even with `?Sized`, so write that type in its place, or make the pointer the parameter
+  --> refused.rs:30:23
+   |
+30 |     fmt::Pointer::fmt(text, f)
+   |                       ^^^^
 
-impl PartialEq<Mine> for &str {
-    fn eq(&self, _: &Mine) -> bool {
-        true
-    }
-}
+error: a type parameter can't be `str`, a slice or a `dyn`, even with `?Sized`, so write that type in its place, or make the pointer the parameter
+  --> refused.rs:34:18
+   |
+34 |     Any::type_id("a")
+   |                  ^^^
 
-impl PartialEq<&str> for Mine {
-    fn eq(&self, _: &&str) -> bool {
-        true
-    }
-}
-
-fn for_reference() -> bool {
-    PartialEq::eq("a", &Mine)
-}
-
-fn at_reference() -> bool {
-    PartialEq::eq(&Mine, "a")
-}
-
-fn address(text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    fmt::Pointer::fmt(text, f)
-}
-
-fn identity() -> TypeId {
-    Any::type_id("a")
-}
+found 4 errors

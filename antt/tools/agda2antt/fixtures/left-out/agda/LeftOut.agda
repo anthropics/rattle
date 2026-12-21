@@ -1,114 +1,79 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What antt has no way to say: universe levels anywhere but in front of a declaration, and the
--- mark of irrelevance. Each declaration here that has such a thing must come out with a hole in
--- that declaration; the ones marked "whole" have none. Printed with the thing left out, antt
--- admits every type here, and 'allsame', 'f', 'second', 'hidden' and 'T': at another meaning, but
--- for the two types whose comments say otherwise.
-module LeftOut where
+{-# OPTIONS --erasure #-}
+-- The mark of erasure, which antt does not have either. Under --erasure Agda itself takes the
+-- parameters in a constructor's and a field's type for erased: that is no mark of the source's, and
+-- the declarations marked "whole" must come out whole.
+module LeftOutErased where
 open import Base
 
--- A level as an index. Left out: a type with no index, of which 'oz' is an element at every level.
-data OnlyZero : Level → Set where
-  oz : OnlyZero lzero
-
-data AfterAnIndex : ℕ → Level → Set where
-  two : AfterAnIndex zero lzero
-
--- A level as a constructor's argument. Left out: one value where Agda has one for each level.
-data E2 : Set where
-  e2 : (ℓ : Level) → E2
-
-data E5 : Set where
-  e5 : {ℓ : Level} → ℕ → E5
-
-allsame : E2 → ℕ
-allsame (e2 ℓ) = zero
-
--- A level parameter that is not the same wherever the type occurs. Left out: 'd : D → D'.
-data D (ℓ : Level) : Set (lsuc ℓ) where
-  c : Set ℓ → D ℓ
-  d : D lzero → D ℓ
-
-data Exchanged (a b : Level) : Set where
-  s0 : Exchanged a b
-  sw : Exchanged b a → Exchanged a b
-
--- Nothing else of the type depends on the level, so here the meaning would be Agda's. The converter
--- does not look for that: a hole all the same.
-data Phantom (ℓ : Level) (A : Set) : Set where
-  p70 : A → Phantom ℓ A
-  p7  : Phantom (lsuc ℓ) A → Phantom ℓ A
-
--- The same level, written otherwise: the meaning would be Agda's, and it is a hole all the same.
-data WrittenOtherwise (ℓ : Level) : Set where
-  p8 : WrittenOtherwise (ℓ ⊔ ℓ) → WrittenOtherwise ℓ
-
-data UnderAFunction (ℓ : Level) : Set (lsuc ℓ) where
-  f0 : Set ℓ → UnderAFunction ℓ
-  fn : (ℕ → UnderAFunction lzero) → UnderAFunction ℓ
-
--- whole: the levels are the same throughout, one of them hidden
-data SameLevels {a : Level} (b : Level) (A : Set a) : Set (a ⊔ b) where
-  m0 : A → SameLevels b A
-  m1 : SameLevels b A → SameLevels b A
-
--- whole: ANOTHER declaration's type at another level has its level printed
-data OfAnother (ℓ : Level) : Set (lsuc ℓ) where
-  r0 : SameLevels lzero ℕ → SameLevels ℓ ℕ → OfAnother ℓ
-
--- The dot. Left out: 'W' is ℕ, where in Agda all its elements are equal.
 data W : Set where
-  w0 : .ℕ → W
+  w0 : (@0 n : ℕ) → W
 
-same : w0 zero ≡ w0 (suc zero)
-same = refl
+-- Agda refuses 'x : E ; x = gone'
+data E : Set where
+  kept : E
+  @0 gone : E
 
-data DotParameter .(n : ℕ) : Set where
-  p0 : DotParameter n
+data ErasedParameter (@0 n : ℕ) : Set where
+  p0 : ErasedParameter n
 
-data DotIndex : .ℕ → Set where
-  ir : DotIndex zero
-
-data DotInside : Set₁ where
-  i0 : (.ℕ → Set) → DotInside
-
-record Sq : Set where
-  constructor sq
+record R : Set where
   field
-    val : ℕ
-    .prf : val ≡ val
+    @0 x : ℕ
+    y : ℕ
 
-record HiddenField : Set where
-  field
-    .{h} : ℕ
-    v : ℕ
+-- An erased record. The dump shows the mark on the record's constructor.
+record @0 ErasedRecord : Set where
+  constructor mk
+  field z : ℕ
 
-f : .ℕ → ℕ
+f : (@0 n : ℕ) → ℕ
 f _ = zero
 
--- a postulate is a hole in its body whatever its type; the mark is one in its signature
-postulate ax : .ℕ → ℕ
+-- hidden, and antt could infer it: it stays hidden in the text
+data Ix : ℕ → Set where
+  ix : (n : ℕ) → Ix n
 
-second : ℕ → .ℕ → ℕ
-second n _ = n
+hidden : {@0 n : ℕ} → Ix n → ℕ
+hidden _ = zero
 
-hidden : .{n : ℕ} → ℕ
-hidden = zero
-
--- as a hypothesis: with the dot gone this says more than Agda's
-hyp : (.ℕ → ℕ) → ℕ
+hyp : ((@0 n : ℕ) → ℕ) → ℕ
 hyp h = h zero
 
--- the argument is printed, whatever it is
-hypAtAVariable : (.ℕ → ℕ) → ℕ → ℕ
-hypAtAVariable h x = h x
-
--- in a definition's body
 T : Set
-T = .ℕ → ℕ
+T = (@0 n : ℕ) → ℕ
+
+-- a level has no binder in antt's text
+erasedLevel : {@0 ℓ : Level} → Set ℓ → Set ℓ
+erasedLevel A = A
 
 -- whole
-plain : ℕ → ℕ
-plain n = n
+data Box {ℓ : Level} (A : Set ℓ) : Set ℓ where
+  box : A → Box A
+
+-- whole
+unbox : {ℓ : Level} {A : Set ℓ} → Box A → A
+unbox (box a) = a
+
+-- whole
+record Pair (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+-- whole
+swap : {A B : Set} → Pair A B → Pair B A
+swap p = Pair.snd p , Pair.fst p
+
+-- whole
+e1 : unbox (box zero) ≡ zero
+e1 = refl
+
+-- whole: the parameter varies, so it is printed as an index (fixtures/slips, VariedParameter), and the
+-- binder that each constructor gets for it has no mark but Agda's own
+data Fm (n : ℕ) : Set where
+  atom : Fm n
+  all  : Fm (suc n) → Fm n

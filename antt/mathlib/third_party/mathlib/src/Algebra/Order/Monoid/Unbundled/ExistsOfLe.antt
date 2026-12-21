@@ -1,235 +1,249 @@
--- Copyright (c) 2021 Peter Nelson. All rights reserved.
+-- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Peter Nelson, Yaël Dillies
+-- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Unbundled and weaker forms of canonically ordered monoids
---
--- This file provides a mixin for monoids satisfying a one-sided cancellativity property, namely
--- that there is some `c` such that `b ≡ a + c` if `a ≤ b`. This is particularly useful for
--- generalizing statements from groups/rings/fields that don't mention negation or subtraction to
--- monoids/semirings/semifields.
+-- # Lemmas about `min` and `max` in an ordered monoid.
 
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, Group,
-    Group-to_div_inv_monoid, Group-to_division_monoid, add-neg_cancel_left, mul-inv_cancel_left
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, InvOneClass-to_inv,
-    NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass,
-    AddZeroClass-to_add_zero, Monoid, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one,
-    MulOneClass, MulOneClass-to_mul_one
+    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, MulOne-to_mul,
+    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add,
+    CommMagma-to_mul, CommSemigroup, CommSemigroup-to_comm_magma, add_comm, mul_comm
 from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    le-add_of_nonneg_right, le-mul_of_one-le_right', lt-add_of_le_of_pos, lt-add_of_pos_right,
-    lt-mul_of_le_of_one-lt, lt-mul_of_one-lt_right', nonneg_of_le-add_right, one-le_of_le-mul_right,
-    one-lt_of_lt-mul_right, pos_of_lt-add_right
+    add-le-add, add-lt-add_of_le_of_lt, add-lt-add_of_lt_of_le, add-lt-add_of_lt_of_lt,
+    le-add_of_nonneg_left, le-add_of_nonneg_right, le-mul_of_one-le_left', le-mul_of_one-le_right',
+    mul-le-mul', mul-lt-mul_of_le_of_lt, mul-lt-mul_of_lt_of_le, mul-lt-mul_of_lt_of_lt
 from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono, AddLeftReflectLe, AddLeftReflectLt, AddLeftStrictMono, MulLeftMono,
-    MulLeftReflectLe, MulLeftReflectLt, MulLeftStrictMono
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.Basic use DenselyOrdered, le_of_forall_gt_imp_ge_of_dense
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use LinearOrder
-from mathlib.Order.Defs.PartialOrder use Preorder, le_of_lt
+    AddLeftMono, AddLeftStrictMono, AddRightMono, AddRightStrictMono, MulLeftMono,
+    MulLeftStrictMono, MulRightMono, MulRightStrictMono
+from mathlib.Core.Prelude use id
+from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
+from mathlib.Instances.Parts.Order use lattices
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min, SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use
+    LinearOrder, LinearOrder-to_decidable_le, LinearOrder-to_partial_order, max-le_iff, max_def,
+    max_def', min-le_iff, min_def, min_def', not-le, not-lt
 from mathlib.Prelude.Base use
-    Add, Coded, El, Enc, Le, Mul, by_prf, dec, obtain, recode, sym, Ω, ∃, ∃ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
-    ◌-◌, ◌<◌, ◌⁻¹, ◌↔◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟪◌⟫
+    Add, Coded, El, El-mere, Mul, by_em, in_true, or_elim, or_inl, or_inr, out_false, propext,
+    suppose_not, sym, ⊤ᵖ, ⊥ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⊓◌, ◌⊔◌
+mod Monotone where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.Monotone use
+      add-const, const-add, const-mul', mul-const'
+  pub from mathlib.Order.MinMax.Monotone use map-max, map-min
+  pub from mathlib.Order.Monotone.Defs.Monotone use id
 
--- An ordered additive monoid with one-sided 'subtraction' in the sense that
--- if `a ≤ b`, then there is some `c` for which `a + c ≡ b`. This is a weaker version
--- of the condition on canonical orderings defined by `CanonicallyOrderedAdd`.
-pub record ExistsAddOfLe {ℓ} (α : Type ℓ) ⦃addα : Add α⦄ ⦃leα : Le α⦄ : Type ℓ where
-  -- For `a ≤ b`, there is a `c` so `b ≡ a + c`.
-  pub exists_add_of_le' : (a b : α) → a ≤ b → El (∃ᵖ λ (c : α). b ≡ᵖ a + c)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ where
+  -- Some lemmas about types that have an ordering and a binary operation, with no
+  --   rules relating them.
 
-abbrev pub ExistsAddOfLeᵖ {ℓ} : (α : Type ℓ) ⦃addα : Add α⦄ ⦃leα : Le α⦄ → Ω
-ExistsAddOfLeᵖ α = ⟪ ExistsAddOfLe α ⟫
+  pub fn-min-mul-fn-max :
+      ⦃sgβ : CommSemigroup β⦄ (f : α → β) (a b : α) → f (a ⊓ b) * f (a ⊔ b) ≡ f a * f b
+  fn-min-mul-fn-max f a b =
+      by_em (El (a ≥ᵖ b))
+        (λ h.
+          let pt : (a ≥ᵖ b) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
+          rw (min_def' a b, max_def' a b, ite-eq_left_of_eq-true b a pt,
+              ite-eq_left_of_eq-true a b pt)
+            (mul_comm (f b) (f a)))
+        λ n.
+          let pf : (a ≥ᵖ b) ≡ ⊥ᵖ = propext (λ x. absurd (n x), λ e. absurd (out_false e)) in
+          rw (min_def' a b, max_def' a b, ite-eq_right_of_eq-false b a pf,
+            ite-eq_right_of_eq-false a b pf)
 
-pub mod ExistsAddOfLe where
-  mod _ {ℓ} {α : Type ℓ} ⦃addα : Add α⦄ ⦃leα : Le α⦄ where
-    instance abbrev pub encodes : Enc (ExistsAddOfLe α)
-    encodes = by_prf λ x _ _. x
+  pub fn-min-add-fn-max :
+      ⦃sgβ : AddCommSemigroup β⦄ (f : α → β) (a b : α) → f (a ⊓ b) + f (a ⊔ b) ≡ f a + f b
+  fn-min-add-fn-max f a b =
+      by_em (El (a ≥ᵖ b))
+        (λ h.
+          let pt : (a ≥ᵖ b) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
+          rw (min_def' a b, max_def' a b, ite-eq_left_of_eq-true b a pt,
+              ite-eq_left_of_eq-true a b pt)
+            (add_comm (f b) (f a)))
+        λ n.
+          let pf : (a ≥ᵖ b) ≡ ⊥ᵖ = propext (λ x. absurd (n x), λ e. absurd (out_false e)) in
+          rw (min_def' a b, max_def' a b, ite-eq_right_of_eq-false b a pf,
+            ite-eq_right_of_eq-false a b pf)
 
-    pub mk :
-        (exists_add_of_le : (a b : α) → a ≤ b → El (∃ᵖ λ (c : α). b ≡ᵖ a + c)) → ExistsAddOfLe α
-    mk exists_add_of_le = record { exists_add_of_le' = exists_add_of_le }
+  pub fn-max-mul-fn-min :
+      ⦃sgβ : CommSemigroup β⦄ (f : α → β) (a b : α) → f (a ⊔ b) * f (a ⊓ b) ≡ f a * f b
+  fn-max-mul-fn-min f a b =
+      by_em (El (a ≤ᵖ b))
+        (λ h.
+          let pt : (a ≤ᵖ b) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
+          rw
+            (max_def a b, min_def a b, ite-eq_left_of_eq-true b a pt, ite-eq_left_of_eq-true a b pt)
+            (mul_comm (f b) (f a)))
+        λ n.
+          let pf : (a ≤ᵖ b) ≡ ⊥ᵖ = propext (λ x. absurd (n x), λ e. absurd (out_false e)) in
+          rw (max_def a b, min_def a b, ite-eq_right_of_eq-false b a pf,
+            ite-eq_right_of_eq-false a b pf)
 
-  pub intro {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ ⦃leα : Le α⦄
-      (exists_add_of_le : (a b : α) → a ≤ b → ∃ λ (c : α). b ≡ a + c)
-      → ExistsAddOfLe α
-  intro exists_add_of_le = mk (recode exists_add_of_le)
+  pub fn-max-add-fn-min :
+      ⦃sgβ : AddCommSemigroup β⦄ (f : α → β) (a b : α) → f (a ⊔ b) + f (a ⊓ b) ≡ f a + f b
+  fn-max-add-fn-min f a b =
+      by_em (El (a ≤ᵖ b))
+        (λ h.
+          let pt : (a ≤ᵖ b) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
+          rw
+            (max_def a b, min_def a b, ite-eq_left_of_eq-true b a pt, ite-eq_left_of_eq-true a b pt)
+            (add_comm (f b) (f a)))
+        λ n.
+          let pf : (a ≤ᵖ b) ≡ ⊥ᵖ = propext (λ x. absurd (n x), λ e. absurd (out_false e)) in
+          rw (max_def a b, min_def a b, ite-eq_right_of_eq-false b a pf,
+            ite-eq_right_of_eq-false a b pf)
 
-pub from ExistsAddOfLe use encodes as ExistsAddOfLe-encodes
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+  pub min-mul-max : ⦃sgα : CommSemigroup α⦄ (a b : α) → (a ⊓ b) * (a ⊔ b) ≡ a * b
+  min-mul-max a b = fn-min-mul-fn-max id a b
 
-pub exists_add_of_le {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃i : ExistsAddOfLe α⦄ {a b : α}
-    → a ≤ b
-    → ∃ λ (c : α). b ≡ a + c
-exists_add_of_le ⦃i⦄ {a} {b} h = dec (i.exists_add_of_le' a b h)
+  pub min-add-max : ⦃sgα : AddCommSemigroup α⦄ (a b : α) → a ⊓ b + a ⊔ b ≡ a + b
+  min-add-max a b = fn-min-add-fn-max id a b
 
--- An ordered monoid with one-sided 'division' in the sense that
--- if `a ≤ b`, there is some `c` for which `a * c ≡ b`. This is a weaker version
--- of the condition on canonical orderings defined by `CanonicallyOrderedMul`.
-pub record ExistsMulOfLe {ℓ} (α : Type ℓ) ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ : Type ℓ where
-  -- For `a ≤ b`, `a` left divides `b`
-  pub exists_mul_of_le' : (a b : α) → a ≤ b → El (∃ᵖ λ (c : α). b ≡ᵖ a * c)
+  pub max-mul-min : ⦃sgα : CommSemigroup α⦄ (a b : α) → (a ⊔ b) * (a ⊓ b) ≡ a * b
+  max-mul-min a b = fn-max-mul-fn-min id a b
 
-abbrev pub ExistsMulOfLeᵖ {ℓ} : (α : Type ℓ) ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ → Ω
-ExistsMulOfLeᵖ α = ⟪ ExistsMulOfLe α ⟫
+  pub max-add-min : ⦃sgα : AddCommSemigroup α⦄ (a b : α) → a ⊔ b + a ⊓ b ≡ a + b
+  max-add-min a b = fn-max-add-fn-min id a b
 
-pub mod ExistsMulOfLe where
-  mod _ {ℓ} {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ where
-    instance abbrev pub encodes : Enc (ExistsMulOfLe α)
-    encodes = by_prf λ x _ _. x
+  pub min-mul-mul_left :
+      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ (a b c : α) → a * b ⊓ a * c ≡ a * (b ⊓ c)
+  min-mul-mul_left a b c = sym (Monotone.map-min (Monotone.const-mul' Monotone.id a))
 
-    pub mk :
-        (exists_mul_of_le : (a b : α) → a ≤ b → El (∃ᵖ λ (c : α). b ≡ᵖ a * c)) → ExistsMulOfLe α
-    mk exists_mul_of_le = record { exists_mul_of_le' = exists_mul_of_le }
+  pub min-add-add_left :
+      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ (a b c : α) → (a + b) ⊓ (a + c) ≡ a + b ⊓ c
+  min-add-add_left a b c = sym (Monotone.map-min (Monotone.const-add Monotone.id a))
 
-  pub intro {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃leα : Le α⦄
-      (exists_mul_of_le : (a b : α) → a ≤ b → ∃ λ (c : α). b ≡ a * c)
-      → ExistsMulOfLe α
-  intro exists_mul_of_le = mk (recode exists_mul_of_le)
+  pub max-mul-mul_left :
+      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ (a b c : α) → a * b ⊔ a * c ≡ a * (b ⊔ c)
+  max-mul-mul_left a b c = sym (Monotone.map-max (Monotone.const-mul' Monotone.id a))
 
-pub from ExistsMulOfLe use encodes as ExistsMulOfLe-encodes
+  pub max-add-add_left :
+      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ (a b c : α) → (a + b) ⊔ (a + c) ≡ a + b ⊔ c
+  max-add-add_left a b c = sym (Monotone.map-max (Monotone.const-add Monotone.id a))
 
-pub exists_mul_of_le {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ ⦃i : ExistsMulOfLe α⦄ {a b : α}
-    → a ≤ b
-    → ∃ λ (c : α). b ≡ a * c
-exists_mul_of_le ⦃i⦄ {a} {b} h = dec (i.exists_mul_of_le' a b h)
+  pub min-add-add_right :
+      ⦃addα : Add α⦄ ⦃armα : AddRightMono α⦄ (a b c : α) → (a + c) ⊓ (b + c) ≡ a ⊓ b + c
+  min-add-add_right a b c = sym (Monotone.map-min (Monotone.add-const Monotone.id c))
 
-pub mod AddGroup where
-  instance pub exists_add_of_le {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ → ExistsAddOfLe α
-  exists_add_of_le α =
-      let f : (a b : α) → a ≤ b → ∥ ((c : α) × b ≡ a + c) ∥₁ =
-        λ a b _. ∣ (- a + b, sym (add-neg_cancel_left a b)) ∣₁ in
-      ExistsAddOfLe.mk (recode f)
+  pub min-mul-mul_right :
+      ⦃mulα : Mul α⦄ ⦃mrmα : MulRightMono α⦄ (a b c : α) → a * c ⊓ b * c ≡ (a ⊓ b) * c
+  min-mul-mul_right a b c = sym (Monotone.map-min (Monotone.mul-const' Monotone.id c))
 
-pub from AddGroup use exists_add_of_le as AddGroup-exists_add_of_le
+  pub max-mul-mul_right :
+      ⦃mulα : Mul α⦄ ⦃mrmα : MulRightMono α⦄ (a b c : α) → a * c ⊔ b * c ≡ (a ⊔ b) * c
+  max-mul-mul_right a b c = sym (Monotone.map-max (Monotone.mul-const' Monotone.id c))
 
-pub mod Group where
-  instance pub exists_mul_of_le {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃leα : Le α⦄ → ExistsMulOfLe α
-  exists_mul_of_le α = ExistsMulOfLe.intro λ a b _. ∣ (a ⁻¹ * b, sym (mul-inv_cancel_left a b)) ∣₁
+  pub max-add-add_right :
+      ⦃addα : Add α⦄ ⦃armα : AddRightMono α⦄ (a b c : α) → (a + c) ⊔ (b + c) ≡ a ⊔ b + c
+  max-add-add_right a b c = sym (Monotone.map-max (Monotone.add-const Monotone.id c))
 
-pub from Group use exists_mul_of_le as Group-exists_mul_of_le
+  pub lt-or-lt_of_add-lt-add :
+      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ {a₁ a₂ b₁ b₂ : α}
+      → a₁ + b₁ < a₂ + b₂
+      → a₁ < a₂ ∨₁ b₁ < b₂
+  lt-or-lt_of_add-lt-add {a₁} {a₂} h =
+      by_em (a₁ < a₂) or_inl
+        λ n. or_inr (suppose_not λ m. not-lt.1 (add-le-add (not-lt.0 n) (not-lt.0 m)) h)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub exists_nonneg_add_of_le :
-      ⦃azα : AddZeroClass α⦄ ⦃oα : Preorder α⦄ ⦃eaolα : ExistsAddOfLe α⦄
-      ⦃alrlα : AddLeftReflectLe α⦄ {a b : α} (h : a ≤ b)
-      → ∃ λ (c : α). 𝟘 ≤ c × a + c ≡ b
-  exists_nonneg_add_of_le h =
-      obtain (exists_add_of_le h) λ c hc. ∣ (c, (nonneg_of_le-add_right (rw hc at h), sym hc)) ∣₁
+  pub lt-or-lt_of_mul-lt-mul :
+      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ {a₁ a₂ b₁ b₂ : α}
+      → a₁ * b₁ < a₂ * b₂
+      → a₁ < a₂ ∨₁ b₁ < b₂
+  lt-or-lt_of_mul-lt-mul {a₁} {a₂} h =
+      by_em (a₁ < a₂) or_inl
+        λ n. or_inr (suppose_not λ m. not-lt.1 (mul-le-mul' (not-lt.0 n) (not-lt.0 m)) h)
 
-  pub exists_one-le-mul_of_le :
-      ⦃moα : MulOneClass α⦄ ⦃oα : Preorder α⦄ ⦃emolα : ExistsMulOfLe α⦄ ⦃mlrlα : MulLeftReflectLe α⦄
-      {a b : α} (h : a ≤ b)
-      → ∃ λ (c : α). 𝟙 ≤ c × a * c ≡ b
-  exists_one-le-mul_of_le h =
-      obtain (exists_mul_of_le h) λ c e. ∣ (c, (one-le_of_le-mul_right (rw e at h), sym e)) ∣₁
+  pub le-or-lt_of_add-le-add :
+      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃arsmα : AddRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α}
+      → a₁ + b₁ ≤ a₂ + b₂
+      → a₁ ≤ a₂ ∨₁ b₁ < b₂
+  le-or-lt_of_add-le-add {a₁} {a₂} {b₁} {b₂} h = by_em (a₁ ≤ a₂) or_inl λ n1.
+      by_em (b₁ < b₂) or_inr
+        λ n2. absurd (not-lt.1 h (add-lt-add_of_lt_of_le (not-le.0 n1) (not-lt.0 n2)))
 
-  pub exists_pos-add_of_lt' :
-      ⦃azα : AddZeroClass α⦄ ⦃oα : Preorder α⦄ ⦃eaolα : ExistsAddOfLe α⦄
-      ⦃alrlα : AddLeftReflectLt α⦄ {a b : α} (h : a < b)
-      → ∃ λ (c : α). 𝟘 < c × a + c ≡ b
-  exists_pos-add_of_lt' h =
-      obtain (exists_add_of_le (le_of_lt h))
-        λ c hc. ∣ (c, (pos_of_lt-add_right (rw hc at h), sym hc)) ∣₁
+  pub le-or-lt_of_mul-le-mul :
+      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrsmα : MulRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α}
+      → a₁ * b₁ ≤ a₂ * b₂
+      → a₁ ≤ a₂ ∨₁ b₁ < b₂
+  le-or-lt_of_mul-le-mul {a₁} {a₂} h =
+      by_em (a₁ ≤ a₂) or_inl
+        λ n. or_inr (suppose_not λ m. not-le.1 (mul-lt-mul_of_lt_of_le (not-le.0 n) (not-lt.0 m)) h)
 
-  pub exists_one-lt-mul_of_lt' :
-      ⦃moα : MulOneClass α⦄ ⦃oα : Preorder α⦄ ⦃emolα : ExistsMulOfLe α⦄ ⦃mlrlα : MulLeftReflectLt α⦄
-      {a b : α} (h : a < b)
-      → ∃ λ (c : α). 𝟙 < c × a * c ≡ b
-  exists_one-lt-mul_of_lt' h =
-      obtain (exists_mul_of_le (le_of_lt h))
-        λ c e. ∣ (c, (one-lt_of_lt-mul_right (rw e at h), sym e)) ∣₁
+  pub lt-or-le_of_add-le-add :
+      ⦃addα : Add α⦄ ⦃alsmα : AddLeftStrictMono α⦄ ⦃armα : AddRightMono α⦄ {a₁ a₂ b₁ b₂ : α}
+      → a₁ + b₁ ≤ a₂ + b₂
+      → a₁ < a₂ ∨₁ b₁ ≤ b₂
+  lt-or-le_of_add-le-add {a₁} {a₂} h =
+      by_em (a₁ < a₂) or_inl
+        λ n. or_inr (suppose_not λ m. not-le.1 (add-lt-add_of_le_of_lt (not-lt.0 n) (not-le.0 m)) h)
 
-  pub le_iff_exists_nonneg_add :
-      ⦃azα : AddZeroClass α⦄ ⦃oα : Preorder α⦄ ⦃eaolα : ExistsAddOfLe α⦄ ⦃almα : AddLeftMono α⦄
-      ⦃alrlα : AddLeftReflectLe α⦄ {a b : α}
-      → a ≤ b ↔ ∃ λ (c : α). 𝟘 ≤ c × a + c ≡ b
-  le_iff_exists_nonneg_add =
-      (exists_nonneg_add_of_le, λ e. obtain e λ c hch. rw (← hch.1) (le-add_of_nonneg_right hch.0))
+  pub lt-or-le_of_mul-le-mul :
+      ⦃mulα : Mul α⦄ ⦃mlsmα : MulLeftStrictMono α⦄ ⦃mrmα : MulRightMono α⦄ {a₁ a₂ b₁ b₂ : α}
+      → a₁ * b₁ ≤ a₂ * b₂
+      → a₁ < a₂ ∨₁ b₁ ≤ b₂
+  lt-or-le_of_mul-le-mul {a₁} {a₂} h =
+      by_em (a₁ < a₂) or_inl
+        λ n. or_inr (suppose_not λ m. not-le.1 (mul-lt-mul_of_le_of_lt (not-lt.0 n) (not-le.0 m)) h)
 
-  pub le_iff_exists_one-le-mul :
-      ⦃moα : MulOneClass α⦄ ⦃oα : Preorder α⦄ ⦃emolα : ExistsMulOfLe α⦄ ⦃mlmα : MulLeftMono α⦄
-      ⦃mlrlα : MulLeftReflectLe α⦄ {a b : α}
-      → a ≤ b ↔ ∃ λ (c : α). 𝟙 ≤ c × a * c ≡ b
-  le_iff_exists_one-le-mul =
-      (exists_one-le-mul_of_le, λ h. obtain h λ c hc. rw (← hc.1) (le-mul_of_one-le_right' hc.0))
+  pub le-or-le_of_mul-le-mul :
+      ⦃mulα : Mul α⦄ ⦃mlsmα : MulLeftStrictMono α⦄ ⦃mrsmα : MulRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α}
+      → a₁ * b₁ ≤ a₂ * b₂
+      → a₁ ≤ a₂ ∨₁ b₁ ≤ b₂
+  le-or-le_of_mul-le-mul {a₁} {a₂} h =
+      by_em (a₁ ≤ a₂) or_inl
+        λ n. or_inr (suppose_not λ m. not-le.1 (mul-lt-mul_of_lt_of_lt (not-le.0 n) (not-le.0 m)) h)
 
-  pub lt_iff_exists_one-lt-mul :
-      ⦃moα : MulOneClass α⦄ ⦃oα : Preorder α⦄ ⦃emolα : ExistsMulOfLe α⦄
-      ⦃mlsmα : MulLeftStrictMono α⦄ ⦃mlrlα : MulLeftReflectLt α⦄ {a b : α}
-      → a < b ↔ ∃ λ (c : α). 𝟙 < c × a * c ≡ b
-  lt_iff_exists_one-lt-mul {a} =
-      (exists_one-lt-mul_of_lt', λ h. obtain h λ c hc. rw (← hc.1) (lt-mul_of_one-lt_right' a hc.0))
+  pub le-or-le_of_add-le-add :
+      ⦃addα : Add α⦄ ⦃alsmα : AddLeftStrictMono α⦄ ⦃arsmα : AddRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α}
+      → a₁ + b₁ ≤ a₂ + b₂
+      → a₁ ≤ a₂ ∨₁ b₁ ≤ b₂
+  le-or-le_of_add-le-add {a₁} {a₂} h =
+      by_em (a₁ ≤ a₂) or_inl
+        λ n. or_inr (suppose_not λ m. not-le.1 (add-lt-add_of_lt_of_lt (not-le.0 n) (not-le.0 m)) h)
 
-  pub lt_iff_exists_pos-add :
-      ⦃azα : AddZeroClass α⦄ ⦃oα : Preorder α⦄ ⦃eaolα : ExistsAddOfLe α⦄
-      ⦃alsmα : AddLeftStrictMono α⦄ ⦃alrlα : AddLeftReflectLt α⦄ {a b : α}
-      → a < b ↔ ∃ λ (c : α). 𝟘 < c × a + c ≡ b
-  lt_iff_exists_pos-add {a} =
-      (exists_pos-add_of_lt', λ h. obtain h λ c hc. rw (← hc.1) (lt-add_of_pos_right a hc.0))
+  pub add-lt-add_iff_of_le_of_le :
+      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ ⦃alsmα : AddLeftStrictMono α⦄
+      ⦃arsmα : AddRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α} (ha : a₁ ≤ a₂) (hb : b₁ ≤ b₂)
+      → a₁ + b₁ < a₂ + b₂ ↔ a₁ < a₂ ∨₁ b₁ < b₂
+  add-lt-add_iff_of_le_of_le ha hb = (lt-or-lt_of_add-lt-add,
+      λ o. or_elim o (λ x. add-lt-add_of_lt_of_le x hb) (add-lt-add_of_le_of_lt ha))
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃doα : DenselyOrdered α⦄ where
-  pub le_of_forall_one-lt-le-mul :
-      ⦃mα : Monoid α⦄ ⦃emolα : ExistsMulOfLe α⦄ ⦃mlrlα : MulLeftReflectLt α⦄ {a b : α}
-      (h : (ε : α) → 𝟙 < ε → a ≤ b * ε)
-      → a ≤ b
-  le_of_forall_one-lt-le-mul h = le_of_forall_gt_imp_ge_of_dense λ x hxb.
-      obtain (exists_mul_of_le (le_of_lt hxb))
-        λ c e. rw e (h c (one-lt_of_lt-mul_right (rw e at hxb)))
+  pub mul-lt-mul_iff_of_le_of_le :
+      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ ⦃mlsmα : MulLeftStrictMono α⦄
+      ⦃mrsmα : MulRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α} (ha : a₁ ≤ a₂) (hb : b₁ ≤ b₂)
+      → a₁ * b₁ < a₂ * b₂ ↔ a₁ < a₂ ∨₁ b₁ < b₂
+  mul-lt-mul_iff_of_le_of_le ha hb = (lt-or-lt_of_mul-lt-mul,
+      λ o. or_elim o (λ x. mul-lt-mul_of_lt_of_le x hb) (mul-lt-mul_of_le_of_lt ha))
 
-  pub le_of_forall_pos-le-add :
-      ⦃mα : AddMonoid α⦄ ⦃eaolα : ExistsAddOfLe α⦄ ⦃alrlα : AddLeftReflectLt α⦄ {a b : α}
-      (h : (ε : α) → 𝟘 < ε → a ≤ b + ε)
-      → a ≤ b
-  le_of_forall_pos-le-add h = le_of_forall_gt_imp_ge_of_dense λ x hxb.
-      obtain (exists_add_of_le (le_of_lt hxb))
-        λ ε hε. rw hε (h ε (pos_of_lt-add_right (rw hε at hxb)))
+  pub min-le-add_of_nonneg_right :
+      ⦃azα : AddZeroClass α⦄ ⦃almα : AddLeftMono α⦄ {a b : α} (hb : 𝟘 ≤ b) → a ⊓ b ≤ a + b
+  min-le-add_of_nonneg_right hb = min-le_iff.1 (or_inl (le-add_of_nonneg_right hb))
 
-  pub le_of_forall_one-lt-lt-mul' :
-      ⦃mα : Monoid α⦄ ⦃emolα : ExistsMulOfLe α⦄ ⦃mlrlα : MulLeftReflectLt α⦄ {a b : α}
-      (h : (ε : α) → 𝟙 < ε → a < b * ε)
-      → a ≤ b
-  le_of_forall_one-lt-lt-mul' h = search (le_of_forall_one-lt-le-mul, le_of_lt)
+  pub min-le-mul_of_one-le_right :
+      ⦃moα : MulOneClass α⦄ ⦃mlmα : MulLeftMono α⦄ {a b : α} (hb : 𝟙 ≤ b) → a ⊓ b ≤ a * b
+  min-le-mul_of_one-le_right hb = min-le_iff.1 (or_inl (le-mul_of_one-le_right' hb))
 
-  pub le_of_forall_pos-lt-add' :
-      ⦃mα : AddMonoid α⦄ ⦃eaolα : ExistsAddOfLe α⦄ ⦃alrlα : AddLeftReflectLt α⦄ {a b : α}
-      (h : (ε : α) → 𝟘 < ε → a < b + ε)
-      → a ≤ b
-  le_of_forall_pos-lt-add' h = search (le_of_forall_pos-le-add, le_of_lt)
+  pub min-le-add_of_nonneg_left :
+      ⦃azα : AddZeroClass α⦄ ⦃armα : AddRightMono α⦄ {a b : α} (ha : 𝟘 ≤ a) → a ⊓ b ≤ a + b
+  min-le-add_of_nonneg_left ha = min-le_iff.1 (or_inr (le-add_of_nonneg_left ha))
 
-  pub le_iff_forall_pos-lt-add' :
-      ⦃mα : AddMonoid α⦄ ⦃eaolα : ExistsAddOfLe α⦄ ⦃alrlα : AddLeftReflectLt α⦄
-      ⦃alsmα : AddLeftStrictMono α⦄ {a b : α}
-      → a ≤ b ↔ ((ε : α) → 𝟘 < ε → a < b + ε)
-  le_iff_forall_pos-lt-add' = search (le_of_forall_pos-lt-add', lt-add_of_le_of_pos)
+  pub min-le-mul_of_one-le_left :
+      ⦃moα : MulOneClass α⦄ ⦃mrmα : MulRightMono α⦄ {a b : α} (ha : 𝟙 ≤ a) → a ⊓ b ≤ a * b
+  min-le-mul_of_one-le_left ha = min-le_iff.1 (or_inr (le-mul_of_one-le_left' ha))
 
-  pub le_iff_forall_one-lt-lt-mul' :
-      ⦃mα : Monoid α⦄ ⦃emolα : ExistsMulOfLe α⦄ ⦃mlrlα : MulLeftReflectLt α⦄
-      ⦃mlsmα : MulLeftStrictMono α⦄ {a b : α}
-      → a ≤ b ↔ ((ε : α) → 𝟙 < ε → a < b * ε)
-  le_iff_forall_one-lt-lt-mul' = search (le_of_forall_one-lt-lt-mul', lt-mul_of_le_of_one-lt)
+  pub max-le-mul_of_one-le :
+      ⦃moα : MulOneClass α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ {a b : α} (ha : 𝟙 ≤ a)
+      (hb : 𝟙 ≤ b)
+      → a ⊔ b ≤ a * b
+  max-le-mul_of_one-le ha hb = grind (le-mul_of_one-le_right', le-mul_of_one-le_left', max-le_iff)
 
-  pub le_iff_forall_pos-le-add :
-      ⦃mα : AddMonoid α⦄ ⦃eaolα : ExistsAddOfLe α⦄ ⦃alrlα : AddLeftReflectLt α⦄
-      ⦃alsmα : AddLeftStrictMono α⦄ {a b : α}
-      → a ≤ b ↔ ((ε : α) → 𝟘 < ε → a ≤ b + ε)
-  le_iff_forall_pos-le-add = search (le_of_forall_pos-le-add, lt-add_of_le_of_pos, le_of_lt)
+  pub max-le-add_of_nonneg :
+      ⦃azα : AddZeroClass α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ {a b : α} (ha : 𝟘 ≤ a)
+      (hb : 𝟘 ≤ b)
+      → a ⊔ b ≤ a + b
+  max-le-add_of_nonneg ha hb = grind (le-add_of_nonneg_right, le-add_of_nonneg_left, max-le_iff)
 
-  pub le_iff_forall_one-lt-le-mul :
-      ⦃mα : Monoid α⦄ ⦃emolα : ExistsMulOfLe α⦄ ⦃mlrlα : MulLeftReflectLt α⦄
-      ⦃mlsmα : MulLeftStrictMono α⦄ {a b : α}
-      → a ≤ b ↔ ((ε : α) → 𝟙 < ε → a ≤ b * ε)
-  le_iff_forall_one-lt-le-mul =
-      search (le_of_forall_one-lt-le-mul, lt-mul_of_le_of_one-lt, le_of_lt)
+-- ── rulesets
+pub ruleset simps = (min-mul-max, max-mul-min, max-add-min, min-add-max)

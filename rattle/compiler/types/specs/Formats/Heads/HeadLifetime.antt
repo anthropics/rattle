@@ -2,12 +2,14 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
-from Rattle.encoding.specs.Primitives use compact, one_of
-from Rattle.types.types use head-Lifetime as Lifetime, head-Lifetime as Of-Lifetime
-from RattleLemmas.Widths use w32
+from Rattle.encoding.specs.Primitives use one_of
+from Rattle.types.specs.Formats.Heads.HeadFloatTy use format as format_of_FloatTy
+from Rattle.types.specs.Formats.Heads.HeadIntTy use format as format_of_IntTy
+from Rattle.types.types use head-Scalar as Of-Scalar, head-Scalar as Scalar
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-Lifetime
-format = one_of [ return Lifetime.Static, do it ← compact w32; return (Lifetime.Declared it),
-  do depth ← compact w32; index ← compact w32; return (Lifetime.HigherRanked depth index),
-   return Lifetime.Inferred, do it ← compact w32; return (Lifetime.InferredTogether it) ]
+abbrev pub format : Format Of-Scalar
+format = one_of [ return Scalar.Unit, return Scalar.Bool,
+    do it ← format_of_IntTy; return (Scalar.Int it),
+    do it ← format_of_FloatTy; return (Scalar.Float it),
+    do it ← format_of_FloatTy; return (Scalar.MaybeNan it), return Scalar.Char ]

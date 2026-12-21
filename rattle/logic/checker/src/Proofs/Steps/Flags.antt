@@ -1,318 +1,431 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Setting and testing a drop flag.
-mod Flags {𝓁} where
-from Prim.Native.Nat use ℕ
+-- Type invariants, guards, and a `&mut` inside a variable that gives its last value.
+mod Invariants {𝓁} where
+from Prim.Native.Nat use suc, ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Goals {𝓁} use Models, StepGoals, with_model
+from RattleChecker.Goals {𝓁} use Exists, Models, model_of, with_value
 from RattleChecker.Invariant {𝓁} use
-    Around, FlagsIn, Holds, IsSound, Safe, Seat, SeatedIn, World, context_of, full_depth,
-    lifetime_in
-from RattleChecker.Lowering {𝓁} use step_code
-from RattleChecker.Meaning {𝓁} use Laws, Scene, lifetimes_of
-from RattleChecker.Places {𝓁} use binding_of, forgetting, is_bound
-from RattleChecker.Places.Outlines {𝓁} use in_value
-from RattleChecker.Proofs.Access {𝓁} use becomes_variable, pushing
-from RattleChecker.Proofs.Function.Exits {𝓁} use onward
-from RattleChecker.Proofs.Invariant {𝓁} use
-    described, holds_forgetting, holds_with_model, other_local, planted_for, rebinding, recased,
-    seat_moved, standing, still_bound, this_local, told_apart
-from RattleChecker.Proofs.Paths.Footprints {𝓁} use within_refl
-from RattleChecker.Proofs.Paths.Ties {𝓁} use describes_found, describes_set
-from RattleChecker.Proofs.Planting {𝓁} use Has, base_of
-from RattleChecker.Proofs.Regions {𝓁} use local_is
-from RattleChecker.Proofs.Steps.Moves {𝓁} use copying
-from RattleChecker.Proofs.Tests {𝓁} use
-    Listed, by_truth, for_listed, is_itself, listed_map, never_both, same_number
-from RattleChecker.Rules {𝓁} use argument_rule
-from RattleChecker.Rules.Flags {𝓁} use
-    cases_with, flag_set, flag_tested, found_as, has_a_value, has_flag, is_known_as, may_test_flag,
-    with_flag
+    Always, Around, Holds, IsSound, Safe, World, context_of, site_for
+from RattleChecker.Meaning {𝓁} use
+    Laws, Scene, atom_for, datatype_in, key_lifetime, lifetime_of, lifetimes_of, referent_in
+from RattleChecker.Places {𝓁} use Access, changing, is_memory, is_present, root_spot, spot_of
+from RattleChecker.Proofs.Access {𝓁} use after_path
+from RattleChecker.Proofs.Paths {𝓁} use Narrows, is_passable, leaving
+from RattleChecker.Proofs.Paths.Ghosts {𝓁} use Glimpse, glimpsing, pointed_at
+from RattleChecker.Proofs.Paths.Indices {𝓁} use as_a_slice
+from RattleChecker.Proofs.Paths.Ties {𝓁} use guard_is
+from RattleChecker.Proofs.Paths.Words {𝓁} use thin_skeleton, to_thin
+from RattleChecker.Proofs.Planting {𝓁} use Bare, Element, Follows, bare
+from RattleChecker.Proofs.Regions {𝓁} use
+    alive_means, append_parts, invariant_is, live_of, slice_law, within_means
+from RattleChecker.Proofs.Steps.Lifetimes {𝓁} use is_live_is
+from RattleChecker.Proofs.Tests {𝓁} use by_truth, is_itself, never_both, same_number
+from RattleChecker.Rules {𝓁} use
+    access_rule, breaking, guarding, has_fields_as, is_open_mut, showing_invariant, unguarding
+from RattleChecker.Rules.Elementwise {𝓁} use as_reference, is_sequence_at
 from RattleChecker.Steps {𝓁} use
-    Binding, Case, State, Step, Variable, a_case, binding, copy_of, set_flag, under_flag
-from RattleChecker.Tables {𝓁} use
-    LocalUse, Tables, a_flag, a_scratch, a_value, an_address, bool_id, is_flag_of, kind,
-    mir_of_local
-from RattleChecker.Tests use Passes, find, is, ◌&◌
-use RattleLanguage.Syntax as Mir
+    State, Where, break_invariant, guard_reference, guard_slice, recall_invariant, recall_shape,
+    release_part, restore_invariant, state, unguard_reference, unguard_slice
+from RattleChecker.Tables {𝓁} use entered_region
+from RattleChecker.Tests use Passes, for_every, is, nth
+from RattleLanguage.Types use same_type
 from RattleLanguage.Value use Value
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use number
-from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Lifetime use Among, ◌⊑◌
+from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_trans
+from RattleOwnership.References use mut_name, mut_now
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use bool_type, or_else, unit_type
-from RattleSep.Obtaining use learn
-from RattleSep.Statements.Control {𝓁} use
-    Position, Stack, about, advance_by, before_body, settled, to_go_on, to_run
-from RattleSep.Statements.Symbolic use Assigned, Typed, operand_in, type_in
+from RattleOwnership.Tokens use Token, entire, with_atom
+from RattleOwnership.Values use pointer_of
+from RattleSep.Statements.Control {𝓁} use Position
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use first, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Owned {𝓁} use scalar_out
-from RattleTypes.Observing use observed_from_both
-from RattleTyping.Context {𝓁} use Context, Derivation, all_but, going_on, held_by, with_operand
-from RattleTyping.Facts use with_fact
-from RattleTyping.Loans {𝓁} use clean
-from RattleTyping.Proofs.Loans {𝓁} use fits_refl
-from RattleTyping.Rules.Stated {𝓁} use by_known_flag
-from RattleTyping.Rules.Variables {𝓁} use by_assign, by_constant
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>◌
+from RattleTypes.Lifetime use ⊑_meet, ⊑_refl
+from RattleTypes.Slice {𝓁} use HasSlices
+from RattleTyping.Context {𝓁} use Derivation, Holding, Shows, held_by, with_atoms
+from RattleTyping.Context.Pieces {𝓁} use piece_of
+from RattleTyping.Cursor {𝓁} use Reached, Route, to_read
+from RattleTyping.Holder {𝓁} use Form
+from RattleTyping.Holders.Data {𝓁} use IsBuilt, IsOpened
+from RattleTyping.Loans {𝓁} use
+    Key, Live, Loans, a_break, has, has_key, in_variant, marks, moved_out, spare_of, with_variant
+from RattleTyping.Memory {𝓁} use in_memory
+from RattleTyping.Proofs.Loans {𝓁} use one_of
+from RattleTyping.Rules.Accesses {𝓁} use by_release
+from RattleTyping.Rules.Lending.Guards {𝓁} use are_live, by_guard, by_unguard
+from RattleTyping.Rules.Marks {𝓁} use by_break, guarded, open_in_local, open_stored, with_broken
+from RattleTyping.Rules.Places {𝓁} use leave
+from RattleTyping.Skeleton {𝓁} use Skeleton, by_payload, by_referent, by_variants
 from RattleTyping.Values {𝓁} use Later
 from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, ◌∷◌
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use some
+from std.Option use none, some
 from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
 
-still_listed : (flag : ℕ × Bool) (c : Case) (all : List Case)
-    → has_flag c.flags flag ≡ true
-    → Listed c all
-    → Listed c (cases_with flag all)
-still_listed flag c [] _ h = h
-still_listed flag c (d ∷ rest) has_it (inl e) =
-    subst (λ b. Listed c (cond b (d ∷ cases_with flag rest) (cases_with flag rest)))
-      (sym ((λ i. has_flag (e i).flags flag) ∙ has_it)) (inl e)
-still_listed flag c (d ∷ rest) has_it (inr h) =
-    let later = still_listed flag c rest has_it h in
-    elim (has_flag d.flags flag)
-      as (λ b. Listed c (cond b (d ∷ cases_with flag rest) (cases_with flag rest))) [
-        | true ↦ inr later
+spare_has : (most : ℕ) (atoms : Key → ℕ) (keys alive : List Key) (τ : Token) (key : Key)
+    → has_key keys key ≡ true
+    → has_key alive key ≡ true
+    → Among (atoms key) (spare_of most keys (live_of atoms alive) τ).lifetime
+spare_has most atoms keys [] τ key _ e = never_both refl e
+spare_has most atoms keys (k ∷ rest) τ key is_held e =
+    let σ = spare_of most keys (live_of atoms rest) τ in
+    let P = λ (b : Bool).
+      Among (atoms key) (cond b (with_atom (atoms k) (piece_of most entire) σ) σ).lifetime in
+    elim (one_of (eqb key k) (has_key rest key) e) [
+      | inl this ↦
+          let same_key = same_number key k this in
+          subst P (sym is_held ∙ ap (has_key keys) same_key) (inl (ap atoms same_key))
+      | inr later ↦
+          let found = spare_has most atoms keys rest τ key is_held later in
+          elim (has_key keys k) as P [ true ↦ inr found | false ↦ found ]
+    ]
+
+spare_within_token : (most : ℕ) (keys : List Key) (live : List Live) (τ : Token)
+    → (spare_of most keys live τ).lifetime ⊑ τ.lifetime
+spare_within_token most keys [] τ = ⊑_refl
+spare_within_token most keys (entry ∷ rest) τ =
+    let σ = spare_of most keys rest τ in
+    let later = spare_within_token most keys rest τ in
+    elim (has_key keys entry.0)
+      as (λ b. (cond b (with_atom entry.1 (piece_of most entire) σ) σ).lifetime ⊑ τ.lifetime) [
+        | true ↦ ⊑_trans ⊑_parent later
         | false ↦ later
       ]
 
-flag_use : (P : Tables) (owner flag : ℕ)
-    → is_flag_of P owner flag ≡ true
-    → find P.locals flag ≡ a_flag owner
-flag_use P owner flag = by_use (find P.locals flag)
-  where
-    by_use : (u : LocalUse)
-        → elim u as (λ _. Bool) [ a_flag its ↦ eqb its owner | _ ↦ false ] ≡ true
-        → u ≡ a_flag owner
-    by_use (a_flag its) e = ap a_flag (same_number its owner e)
-    by_use (a_value _) e = never_both refl e
-    by_use an_address e = never_both refl e
-    by_use (a_scratch _) e = never_both refl e
+spare_lasts :
+    (most : ℕ) (atoms : Key → ℕ) (keys alive : List Key) (τ : Token) (some_keys : List Key)
+    → ((key : Key) → has_key some_keys key ≡ true → has_key keys key ≡ true)
+    → Passes (for_every (λ key. is (has_key alive key)) some_keys)
+    → (spare_of most keys (live_of atoms alive) τ).lifetime
+        ⊑ (with_atoms (live_of atoms some_keys) τ).lifetime
+      × (are_live some_keys (live_of atoms alive) ≡ true)
+spare_lasts most atoms keys alive τ [] _ _ =
+    (spare_within_token most keys (live_of atoms alive) τ, refl)
+spare_lasts most atoms keys alive τ (key ∷ rest) are_held (is_there, others) =
+    let later =
+      spare_lasts most atoms keys alive τ rest
+        (λ k e.
+          are_held k (by_truth (eqb k key) (λ b. (b || has_key rest k) ≡ true) (λ _. refl) λ _. e))
+        others in
+    let this =
+      spare_has most atoms keys alive τ key
+        (are_held key (ap (λ b. b || has_key rest key) (is_itself key))) is_there in
+    (record {
+      atoms = λ a. elim [
+        | inl e ↦
+            subst (λ b. Among b (spare_of most keys (live_of atoms alive) τ).lifetime) (sym e) this
+        | inr h ↦ later.0.atoms a h
+      ];
+    },
+      λ i. (is_live_is key atoms alive ∙ is_there) i && later.1 i)
 
--- A flag has one owner.
-not_its_flag : (P : Tables) (owner other flag : ℕ)
-    → is_flag_of P owner flag ≡ true
-    → eqb other owner ≡ false
-    → is_flag_of P other flag ≡ false
-not_its_flag P owner other flag is_its differs =
-    let owner_of = λ (u : LocalUse). elim u as (λ _. ℕ) [ a_flag its ↦ its | _ ↦ 0 ] in
-    by_truth (is_flag_of P other flag) (λ b. b ≡ false)
-      (λ e.
-        sym (is_itself other)
-        ∙ ap (λ u. eqb other (owner_of u))
-            (sym (flag_use P other flag e) ∙ flag_use P owner flag is_its)
-        ∙ differs)
-      λ _. refl
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {Z : Scene} (laws : Laws Z) where
+  pub break_is_sound : (w : Where) → IsSound laws (break_invariant w)
+  break_is_sound w s around Next rest stack (test, _) next n W holds goal =
+      let v : Later = λ π. model_of w (W.models π) in
+      let Rest = λ (π : Ends). Next π (W.models π) in
+      glimpsing laws s W around (breaking Z.tables) w _ Rest holds test goal λ it. do
+        by_break {H = it.cursor.bare.skeleton}
+        leave it.leaves
+        next n (record W { variables = it.cursor.route.variables (with_broken true it.loans) v })
+            (it.holds v) λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {Z : Scene} (laws : Laws Z) (owner : Variable)
-    (flag : ℕ) where
-  flag_constant : (A : Assigned) (b : Bool)
-      → operand_in A (Mir.constant Mir.Ty.bool (cond b 1 0)) ≡ some (bool_type, Value.bool b)
-  flag_constant _ true = refl
-  flag_constant _ false = refl
+  showing :
+      (is_goal : Bool) (type : ℕ) (w : Where) (s : State) (around : Around) (W : World)
+      (Next : Ends → Models → Type 𝓁) (position : Position) (Rest : Ends → Type 𝓁)
+      → let it =
+          access_rule Z.tables
+            (showing_invariant Z.tables is_goal)
+            w
+            (has_fields_as Z.tables type)
+            s in
+        let Valid = λ (π : Ends). Z.claims.Invariant type (model_of w (W.models π)) π in
+        Passes it.test
+        → Holds laws s around W
+        → Always W (λ π all. Exists w all (Rest π))
+        → ((π : Ends)
+            → Rest π
+            → (is_goal ≡ true → Valid π)
+              × (Valid π → IsBuilt (model_of w (W.models π)) → Next π (W.models π)))
+        → Safe laws it.after around Next position
+        → Derivation Z.typing (context_of Z s around W []) (W.assigned, position)
+  showing is_goal type w s around W Next position Rest (test, (same_type, has_variants)) holds goal
+        splits next =
+      let t = spot_of Z.tables s w in
+      let d = datatype_in Z t.kind.type (lifetimes_of Z W.atoms t.kind.regions) in
+      let v : Later = λ π. model_of w (W.models π) in
+      let Γ = context_of Z s around W [] in
+      let same_fact = λ (π : Ends). invariant_is laws t.kind.type type same_type (v π) π in
+      let parts = λ (π : Ends) (facts : W.Facts π).
+        splits π (after_path (W.models π) w.path _ (Rest π) (goal π facts)) in
+      glimpsing laws s W around (showing_invariant Z.tables is_goal) w position Rest holds test goal
+        λ it.
+          let there = it.cursor in
+          let L = it.loans in
+          let P = λ (b : Bare it.lifetime).
+            Reached Z.typing Γ to_read there.route (held_by b.skeleton L v)
+              (W.assigned, position) in
+          let shown : Shows Γ (λ π. cond (has a_break (marks L)) (d.IsValid (v π) π) (Unit {𝓁})) =
+            λ π facts.
+              elim (has a_break (marks L))
+                  as (λ b.
+                    (is_goal || not b) ≡ true
+                    → cond {A = Type 𝓁} b (d.IsValid (v π) π) (Unit {𝓁})) [
+                      | true ↦ λ e. transport (sym (same_fact π)) (
+                          (parts π facts).0 (
+                            elim is_goal as (λ c. (c || false) ≡ true → c ≡ true) [
+                              | true ↦ λ h. h
+                              | false ↦ λ h. h
+                            ]
+                              e))
+                      | false ↦ λ _. tt
+                    ]
+                it.allowed.1 in
+          let going_further =
+            next
+              (record W {
+                variables = there.route.variables (with_broken false L) v;
+                Facts = λ π. W.Facts π × IsOpened d (v π) π;
+              })
+              (it.holds v)
+              λ π facts. (parts π facts.0).1 (transport (same_fact π) facts.1.0) facts.1.1 in
+          by_truth (is_memory t.location) (λ _. P there.bare)
+            (λ e.
+              let opened = (pointed_at there true e).1.as_data has_variants in
+              let h =
+                held_by (by_variants d there.pointer opened.forms opened.declared opened.each) L
+                  v in
+              subst P opened.is (
+                (open_stored {h = h} (is_passable h it.allowed.0) shown).run
+                  ((leave it.leaves).run going_further)))
+            λ e.
+              let opened = (pointed_at there false e).1.as_data has_variants in
+              let h =
+                held_by
+                  (by_payload d there.value opened.lends opened.forms opened.declared opened.each) L
+                  v in
+              subst P opened.is (
+                (open_in_local {h = h} (is_passable h it.allowed.0) shown).run
+                  ((leave it.leaves).run going_further))
 
-  pub set_flag_is_sound : (b : Bool) → IsSound laws (set_flag owner flag b)
-  set_flag_is_sound b earlier around Next rest stack ((is_there, (in_range, is_its)), has_mir) next
-        n W held_earlier goal =
-      let s = forgetting flag earlier in
-      let holds = holds_forgetting laws earlier around W flag held_earlier in
-      let P = Z.tables in
-      let source = Mir.constant Mir.Ty.bool (cond b 1 0) in
-      let typed : Typed = (bool_type, Value.bool b) in
-      let A : Assigned = (flag, typed) ∷ W.assigned in
-      let V : World = record W { assigned = A } in
-      let unflagged = λ (y : ℕ) (e : is_bound s.variables y ≡ true).
-        other_local W.assigned flag y typed (still_bound flag y earlier.variables e).0 in
-      let others : Holds laws (forgetting owner s) around V = λ y is_left.
-        let (differs, was_there, same_binding) = still_bound owner y s.variables is_left in
-        let it = holds y was_there in
-        let is_apart = λ (other : ℕ).
-          told_apart (is_flag_of P y) flag other (not_its_flag P owner y flag is_its differs) in
-        subst (SeatedIn laws around V y) same_binding (record {
-          seat =
-              seat_moved A (unflagged y was_there)
-                (λ other e. other_local W.assigned flag other typed (is_apart other e)) it.seat;
-          loans = it.loans;
-          fits = it.fits;
-          within = it.within;
-          is = it.is;
-        }) in
-      let old = binding_of s.variables owner in
-      let new : Binding = record old { cases = map (with_flag flag b) old.cases } in
-      let it = holds owner is_there in
-      let now =
-        describes_set (FlagsIn P W.assigned owner) (FlagsIn P A owner) flag
-          (λ other differs h e. other_local W.assigned flag other.0 typed differs ∙ h e) b
-          it.seat.case (λ _. this_local W.assigned flag typed) (described laws around W owner it) in
-      let seat : Seat Z (around.slots owner) A owner new = record {
-        value = it.seat.value;
-        case = with_flag flag b it.seat.case;
-        listed = listed_map (with_flag flag b) old.cases it.seat.case it.seat.listed;
-        local = λ e. unflagged owner is_there ∙ it.seat.local e;
-        flags = now.flags;
-        damage = it.loans;
-        ties = now.ties;
-      } in
-      standing (λ p. Derivation Z.typing (context_of Z s around W []) (W.assigned, p)) n
-        (about (to_run (Mir.assign flag (Mir.operand source))) (before_body rest stack)) refl
-        do
-          by_assign (
-              copying Z.typing.frame W.assigned flag source bool_type (Value.bool b)
-                (local_is laws flag in_range
-                  ∙ ap (λ u. type_in Z.typing.frame (mir_of_local P u))
-                      (flag_use P owner flag is_its))
-                (flag_constant W.assigned b))
-          let v : Later = λ _. number (cond b 1 0)
-          let κ = lifetimes_of Z W.atoms []
-          let site = in_value (Value.bool b)
-          let tree =
-              planted_for laws false (kind bool_id []) κ (around.slots flag) (Value.bool b) has_mir
-          let h = held_by tree.0.skeleton clean v
-          let as_variable = binding (kind bool_id []) false [ a_case [] clean ]
-          let its_seat : Seat Z (around.slots flag) A flag as_variable = record {
-            value = Value.bool b;
-            case = a_case [] clean;
-            listed = inl refl;
-            local = λ _. this_local W.assigned flag typed ∙ λ i.
-                some (concrete_of (sym (laws.is_bool λ _. []) i), Value.bool b);
-            flags = λ _ e. never_both refl e;
-            damage = clean;
-            ties = tt;
-          }
-          let rebound =
-              rebinding laws s around V owner new
-                (record {
-                  seat = seat;
-                  loans = it.loans;
-                  fits = it.fits;
-                  within = within_refl;
-                  is = it.is;
-                })
-                others
-          by_constant Mir.Ty.bool (Value.bool b)
-          becomes_variable {Γ = context_of Z s around V []} flag v
-              (subst (λ T. Has (lifetime_in Z (kind bool_id []) κ) T site tree.0) (laws.is_bool κ)
-                (base_of Z (lifetime_in Z (kind bool_id []) κ) (full_depth Z.tables) bool_id κ site
-                  tree.0 tree.1))
-              (next 31
-                (record V {
-                  variables = (flag, h) ∷ all_but flag W.variables;
-                  models = λ π. with_model flag (v π) (W.models π);
-                })
-                (holds_with_model laws (flag_set owner flag b s) around V flag as_variable h v
-                  (record {
-                    seat = its_seat;
-                    loans = clean;
-                    fits = λ _. fits_refl;
-                    within = within_refl;
-                    is = refl;
-                  })
-                  (holds_forgetting laws (flag_set owner flag b s) around V flag rebound))
-                goal)
+  pub recall_invariant_is_sound : (type : ℕ) (w : Where) → IsSound laws (recall_invariant type w)
+  recall_invariant_is_sound type w s around Next rest stack test next n W holds goal =
+      showing false type w s around W Next _
+        (λ π. Z.claims.Invariant type (model_of w (W.models π)) π → Next π (W.models π)) test holds
+        goal (λ _ h. (never_both refl, λ valid _. h valid)) (next n)
 
-  knowing_bool : (Γ : Context) (g : Assigned × Position) (b : Bool) (v : Later)
-      → Derivation Z.typing (with_fact (λ π. v π ≡ number (cond b 1 0)) Γ) g
-      → Derivation Z.typing (with_operand (Scalar Mir.Ty.bool) (Value.bool b) v Γ) g
-  knowing_bool Γ _ b v next = record {
-    it = λ ended. do
-      have [ "operands" ] [ "value", "operands" ] itself
-      m ← obtain "value" itself
-      is_model ← learn [ "value" ] (first _ ⨾ scalar_out Mir.Ty.bool m (Value.bool b))
-      have [ "facts", "value" ] [ "facts" ] (
-          mono itself (second _)
-          ⨾ observed_from_both {O = λ π. Γ.Facts π × (v π ≡ number (cond b 1 0))} Γ.Facts
-              (λ π. v π ≡ m) λ _ facts h. (facts, h ∙ sym is_model))
-      going_on next ended itself;
-  }
+  pub recall_shape_is_sound : (type : ℕ) (w : Where) → IsSound laws (recall_shape type w)
+  recall_shape_is_sound type w s around Next rest stack test next n W holds goal =
+      showing false type w s around W Next _
+        (λ π. IsBuilt (model_of w (W.models π)) → Next π (W.models π)) test holds goal
+        (λ _ h. (never_both refl, λ _. h)) (next n)
 
-  mod _ (s : State) (around : Around) (if_set if_clear : Mir.Body) (stack : Stack) where
-    abbrev pub at_flag : Position
-    at_flag = about (to_run (Mir.Statement.cond (Mir.copy flag) if_set if_clear)) stack
+  pub restore_is_sound : (type : ℕ) (w : Where) → IsSound laws (restore_invariant type w)
+  restore_is_sound type w s around Next rest stack test next n W holds goal =
+      showing true type w s around W Next _
+        (λ π. Z.claims.Invariant type (model_of w (W.models π)) π × Next π (W.models π)) test holds
+        goal (λ _ h. (λ _. h.0, λ _ _. h.1)) (next n)
 
-    pub testing_flag : (Goal : Bool → Ends → Models → Type 𝓁)
-        → let it = argument_rule Z.tables (copy_of flag) (kind bool_id []) s in
-          Passes (it.test & may_test_flag Z.tables owner flag it.after)
-          → ((b : Bool)
-              → Safe laws
-                  (flag_tested owner flag b it.after)
-                  around
-                  (Goal b)
-                  (settled to_go_on (before_body (cond b if_set if_clear) stack)))
-          → Safe laws s around
-              (λ π all.
-                (all flag ≡ number 1 → Goal true π all) × (all flag ≡ number 0 → Goal false π all))
-              at_flag
-    testing_flag Goal (test, ((is_there, (_, is_its)), each_case)) next W holds goal =
-        pushing laws s around W (copy_of flag) (kind bool_id []) [] at_flag holds test
-          λ r remaining found.
-            let now = (argument_rule Z.tables (copy_of flag) (kind bool_id []) s).after in
-            let V : World = record W { variables = remaining.variables } in
-            let Γ = context_of Z now around V [] in
-            let v : Later = λ π. W.models π flag in
-            let old = binding_of now.variables owner in
-            let it = remaining.holds owner is_there in
-            let With = λ (T : Name) (value : Value).
-              Derivation Z.typing (with_operand T value v Γ) (W.assigned, at_flag) in
-            let goals : (b : Bool) (π : Ends)
-                → W.Facts π
-                → v π ≡ number (cond b 1 0)
-                → Goal b π (W.models π) =
-              elim [ true ↦ λ π facts. (goal π facts).0 | false ↦ λ π facts. (goal π facts).1 ] in
-            let c = it.seat.case in
-            let (b, still, has_it) =
-              describes_found (FlagsIn Z.tables W.assigned owner) it.loans flag c
-                (described laws around V owner it) in
-            let e = has_it (
-              for_listed (λ (d : Case). is (has_a_value flag d)) old.cases c each_case
-                it.seat.listed) in
-            let all = map (found_as flag b) old.cases in
-            let new : Binding = record old { cases = cases_with (flag, b) all } in
-            let told : World = record V { Facts = λ π. W.Facts π × (v π ≡ number (cond b 1 0)) } in
-            let is_set = still.flags (flag, b) e is_its in
-            let listed =
-              still_listed (flag, b) (found_as flag b c) all e
-                (listed_map (found_as flag b) old.cases c it.seat.listed) in
-            transport
-              (λ i.
-                With (sym (laws.is_bool (lifetimes_of Z W.atoms [])) i)
-                  (or_else {A = Typed} (unit_type, r) ((sym is_set ∙ found) i)).1)
-              (knowing_bool Γ (W.assigned, at_flag) b v
-                ((by_known_flag b is_set).run (
-                  next b told
-                    (rebinding laws now around told owner new
-                      (recased laws around V owner it new.cases (found_as flag b c, listed, still))
-                      (holds_forgetting laws now around told owner remaining.holds))
-                    λ π facts. goals b π facts.0 facts.1)))
+  -- A rule for a `&mut`'s value goes inside this.
+  at_reference :
+      (s : State) (around : Around) (W : World) (access : Access) (w : Where) (position : Position)
+      (it : Glimpse laws s W around access w)
+      → let t = spot_of Z.tables s w in
+        let κ = lifetimes_of Z W.atoms t.kind.regions in
+        let T = referent_in Z t.kind.type κ in
+        let C = in_memory T (pointer_of it.cursor.value) in
+        let P = λ (b : Bare it.lifetime).
+          Reached Z.typing
+            (context_of Z s around W [])
+            access.purpose it.cursor.route
+            (held_by b.skeleton it.loans λ π. model_of w (W.models π))
+            (W.assigned, position) in
+        Passes (is_open_mut Z.tables s w t)
+        → ((form : Form C) (H : Skeleton it.lifetime C form) (outlives : it.lifetime ⊑ κ 0)
+            → P (bare (by_referent (κ 0) T it.cursor.value outlives H)))
+        → P it.cursor.bare
+  at_reference s around W access w position it (is_held, (is_mut, within)) next =
+      let outlives = ⊑_trans it.is_entered (
+        within_means laws W.atoms (entered_region Z.tables (root_spot Z.tables s w).kind)
+          (nth [] (spot_of Z.tables s w).kind.regions 0) within) in
+      let opened = (pointed_at it.cursor false is_held).1.as_mut is_mut outlives in
+      subst
+        (λ (b : Bare it.lifetime).
+          Reached Z.typing (context_of Z s around W []) access.purpose it.cursor.route
+            (held_by b.skeleton it.loans λ π. model_of w (W.models π)) (W.assigned, position))
+        opened.is (next opened.form opened.skeleton opened.outlives)
 
-    knowing_flag : (Goal : Ends → Models → Type 𝓁) (b : Bool) (n : ℕ)
-        → Passes (is_known_as Z.tables owner flag s b)
-        → Safe laws s around Goal (settled to_go_on (before_body (cond b if_set if_clear) stack))
-        → Safe laws s around Goal (advance_by n at_flag)
-    knowing_flag Goal b n ((is_there, (_, is_its)), each_case) next =
-        standing (Safe laws s around Goal) n at_flag refl λ W holds goal.
-          let seat = (holds owner is_there).seat in
-          let has_it =
-            for_listed (λ (c : Case). is (has_flag c.flags (flag, b)))
-              (binding_of s.variables owner).cases seat.case each_case seat.listed in
-          (by_known_flag b (seat.flags (flag, b) has_it is_its)).run (next W holds goal)
+  pub guard_is_sound : (keys : List Key) (w : Where) → IsSound laws (guard_reference keys w)
+  guard_is_sound keys w s around Next rest stack (test, (is_open, (are_alive, (few, lasts)))) next n
+        W holds goal =
+      let access = guarding Z.tables keys in
+      let t = spot_of Z.tables s w in
+      let κ = lifetimes_of Z W.atoms t.kind.regions in
+      let region = nth [] t.kind.regions 0 in
+      let v : Later = λ π. model_of w (W.models π) in
+      let Rest = λ (π : Ends). Next π (W.models π) in
+      let spare =
+        spare_lasts Z.tables.most_guards (atom_for Z W.atoms) keys s.alive Z.token keys (λ _ e. e)
+          are_alive in
+      let parts = append_parts (key_lifetime Z W.atoms) t.behind region in
+      glimpsing laws s W around access w _ Rest holds test goal λ it.
+        at_reference s around W access w _ it is_open λ _ H outlives. do
+          let h =
+              held_by (by_referent (κ 0) (referent_in Z t.kind.type κ) it.cursor.value outlives H)
+                it.loans v
+          by_guard {h = h} keys (is_passable h it.allowed.0) (⊑_trans it.in_use outlives)
+              (λ i. spare.1 i && few i)
+              (⊑_trans
+                (⊑_trans spare.0
+                  (alive_means laws W.atoms (state keys []) (t.behind ++ region) lasts))
+                (⊑_meet (⊑_trans parts.0 it.cursor.behind) parts.1))
+          leave it.leaves
+          next n (record W { variables = it.cursor.route.variables (access.change it.loans) v })
+              (it.holds v) λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts)
 
-  pub under_flag_is_sound :
-      (b : Bool) (step : Step) → IsSound laws step → IsSound laws (under_flag owner flag b step)
-  under_flag_is_sound true step sound s around Next rest stack test next n =
-      let outside = before_body rest stack in
-      knowing_flag s around (step_code Z.tables step Mir.skip) Mir.skip outside
-        (λ π all. StepGoals Z.claims step π all (Next π)) true n test.0
-        (sound s around Next Mir.skip outside test.1
-          (λ m W holds goal. onward to_go_on outside (λ k. next k W holds goal) m) 31)
-  under_flag_is_sound false step _ s around Next rest stack test next n =
-      let outside = before_body rest stack in
-      knowing_flag s around (step_code Z.tables step Mir.skip) Mir.skip outside Next false n test
-        λ W holds goal. onward to_go_on outside (λ k. next k W holds goal) 31
+  pub unguard_is_sound : (keys : List Key) (w : Where) → IsSound laws (unguard_reference keys w)
+  unguard_is_sound keys w s around Next rest stack (test, (is_open, is_out)) next n W holds goal =
+      let access = unguarding Z.tables keys in
+      let t = spot_of Z.tables s w in
+      let κ = lifetimes_of Z W.atoms t.kind.regions in
+      let v : Later = λ π. model_of w (W.models π) in
+      let Rest = λ (π : Ends). Next π (W.models π) in
+      glimpsing laws s W around access w _ Rest holds test goal λ it.
+        at_reference s around W access w _ it is_open λ _ H outlives. do
+          let h =
+              held_by (by_referent (κ 0) (referent_in Z t.kind.type κ) it.cursor.value outlives H)
+                it.loans v
+          by_unguard {h = h} keys (is_passable h it.allowed.0) (⊑_trans it.in_use outlives)
+              (guard_is (marks it.loans).exact.guard (some keys) it.allowed.1.0) is_out
+              it.allowed.1.1
+          leave it.leaves
+          next n (record W { variables = it.cursor.route.variables (access.change it.loans) v })
+              (it.holds v) λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts)
+
+  -- The same for the reference that a `&mut [T]`'s words stand for, which is left with these loans.
+  pub at_thin :
+      (s : State) (around : Around) (W : World) (access : Access) (w : Where) (position : Position)
+      (it : Glimpse laws s W around access w) (part : Loans)
+      → let t = spot_of Z.tables s w in
+        let κ = lifetimes_of Z W.atoms t.kind.regions in
+        let v : Later = λ π. model_of w (W.models π) in
+        let P = λ (route : Route) (h : Holding).
+          Reached Z.typing
+            (context_of Z s around W [])
+            access.purpose route h
+            (W.assigned, position) in
+        Passes (is_sequence_at Z.tables s true w t)
+        → Passes (is_present it.loans)
+        → it.cursor.route.may_leave (with_variant 0 part it.loans) ≡ true
+        → ((slices : HasSlices) (outlives : it.lifetime ⊑ κ 0)
+              (element : Element Z it.lifetime (Follows Z it.lifetime (suc it.depth)) t.kind.type κ)
+              (r : Value) (thin : Route)
+            → it.cursor.route.behind ⊑ thin.behind
+            → Narrows it.cursor.route thin (with_variant 0 part it.loans) part (λ new. new)
+            → P thin (
+                held_by
+                  (thin_skeleton slices (κ 0) outlives element.shape r)
+                  (in_variant 0 it.loans)
+                  v))
+        → P it.cursor.route (held_by it.cursor.bare.skeleton it.loans v)
+  at_thin s around W access w position it part is_slice present leaves next =
+      let t = spot_of Z.tables s w in
+      let Γ = context_of Z s around W [] in
+      let there = it.cursor in
+      let v : Later = λ π. model_of w (W.models π) in
+      let site = site_for (is_memory t.location) there.pointer there.value in
+      let (slices, outlives, element, is_planted) =
+        as_a_slice laws W it.lifetime (entered_region Z.tables (root_spot Z.tables s w).kind)
+          it.is_entered (suc it.depth) t site there.bare there.follows is_slice in
+      subst
+        (λ (b : Bare it.lifetime).
+          Reached Z.typing Γ access.purpose there.route (held_by b.skeleton it.loans v)
+            (W.assigned, position))
+        is_planted
+        (to_thin laws Γ access.purpose there.route _ it.lifetime t.kind.type
+          (lifetimes_of Z W.atoms t.kind.regions) slices outlives element.shape it.loans part v site
+          (slice_law laws true t.kind.type is_slice.1.0).has_words present leaves
+          (next slices outlives element))
+
+  pub guard_slice_is_sound : (keys : List Key) (w : Where) → IsSound laws (guard_slice keys w)
+  guard_slice_is_sound keys w s around Next rest stack (test, (is_slice, (are_alive, (few, lasts))))
+        next n W holds goal =
+      let access = as_reference (guarding Z.tables keys) in
+      let t = spot_of Z.tables s w in
+      let region = nth [] t.kind.regions 0 in
+      let v : Later = λ π. model_of w (W.models π) in
+      let Rest = λ (π : Ends). Next π (W.models π) in
+      let spare =
+        spare_lasts Z.tables.most_guards (atom_for Z W.atoms) keys s.alive Z.token keys (λ _ e. e)
+          are_alive in
+      let parts = append_parts (key_lifetime Z W.atoms) t.behind region in
+      glimpsing laws s W around access w _ Rest holds test goal λ it.
+        at_thin s around W access w _ it (guarded (some keys) (in_variant 0 it.loans)) is_slice
+          it.allowed.0 it.leaves
+          λ slices outlives element r _ within narrows. do
+            let h =
+                held_by
+                  (thin_skeleton slices (lifetime_of Z W.atoms region) outlives element.shape r)
+                  (in_variant 0 it.loans) v
+            by_guard {h = h} keys (is_passable h it.allowed.1.0) (⊑_trans it.in_use outlives)
+                (λ i. spare.1 i && few i)
+                (⊑_trans
+                  (⊑_trans spare.0
+                    (alive_means laws W.atoms (state keys []) (t.behind ++ region) lasts))
+                  (⊑_meet (⊑_trans (⊑_trans parts.0 it.cursor.behind) within) parts.1))
+            leaving narrows (
+                next n
+                  (record W { variables = it.cursor.route.variables (access.change it.loans) v })
+                  (it.holds v) λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts))
+
+  pub unguard_slice_is_sound : (keys : List Key) (w : Where) → IsSound laws (unguard_slice keys w)
+  unguard_slice_is_sound keys w s around Next rest stack (test, (is_slice, is_out)) next n W holds
+        goal =
+      let access = as_reference (unguarding Z.tables keys) in
+      let region = nth [] (spot_of Z.tables s w).kind.regions 0 in
+      let v : Later = λ π. model_of w (W.models π) in
+      let Rest = λ (π : Ends). Next π (W.models π) in
+      glimpsing laws s W around access w _ Rest holds test goal λ it.
+        let K = in_variant 0 it.loans in
+        let (present, (is_there, (same_keys, intact))) = it.allowed in
+        at_thin s around W access w _ it (guarded none K) is_slice present it.leaves
+          λ slices outlives element r _ _ narrows. do
+            let h =
+                held_by
+                  (thin_skeleton slices (lifetime_of Z W.atoms region) outlives element.shape r) K v
+            by_unguard {h = h} keys (is_passable h is_there) (⊑_trans it.in_use outlives)
+                (guard_is (marks K).exact.guard (some keys) same_keys) is_out intact
+            leaving narrows (
+                next n
+                  (record W { variables = it.cursor.route.variables (access.change it.loans) v })
+                  (it.holds v) λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts))
+
+  pub release_part_is_sound : (w : Where) → IsSound laws (release_part w)
+  release_part_is_sound w s around Next rest stack (test, is_open) next n W holds goal =
+      let access = changing is_present moved_out in
+      let t = spot_of Z.tables s w in
+      let κ = lifetimes_of Z W.atoms t.kind.regions in
+      let v : Later = λ π. model_of w (W.models π) in
+      let Ended = λ (π : Ends). π (mut_name (v π)) ≡ mut_now (v π) in
+      let Rest = λ (π : Ends). Ended π → Next π (with_value w (v π) (W.models π)) in
+      glimpsing laws s W around access w _ Rest holds test goal λ it.
+        at_reference s around W access w _ it is_open λ _ H outlives. do
+          let h =
+              held_by (by_referent (κ 0) (referent_in Z t.kind.type κ) it.cursor.value outlives H)
+                it.loans v
+          by_release {h = h} (is_passable h it.allowed)
+          leave it.leaves
+          next n
+              (record W {
+                variables = it.cursor.route.variables moved_out v;
+                models = λ π. with_value w (v π) (W.models π);
+                Facts = λ π. W.Facts π × Ended π;
+              })
+              (it.holds v)
+              λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts.0) facts.1

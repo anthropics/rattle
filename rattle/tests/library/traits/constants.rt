@@ -1,104 +1,107 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Generic code reads its traits' constants, however an impl holds them.
+use std::any::Any;
+use std::fmt::Debug;
+use std::future::Future;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 
-trait Facts {
-    const COUNT: usize;
-
-    const SMALL: u8;
-
-    const WIDE: u128;
-
-    const SIGNED: i16;
-
-    const RATIO: f64;
-
-    const FLAG: bool;
-
-    const LETTER: char;
-
-    const NAME: &'static str;
-
-    const PAIR: (u8, u32);
-
-    const TABLE: [u16; 3];
-
-    const FALLBACK: u32 = 77;
+trait Base {
+    fn add(self: Arc<Self>, more: u32) -> u32;
 }
 
-struct A;
+trait Both: Base + Debug {}
 
-impl Facts for A {
-    const COUNT: usize = 5;
+// The second field moves the value away from the counts.
+#[derive(Debug)]
+struct Loud(u32, u128);
 
-    const SMALL: u8 = 200;
-
-    const WIDE: u128 = 1 << 100;
-
-    const SIGNED: i16 = -3;
-
-    const RATIO: f64 = 1.5;
-
-    const FLAG: bool = true;
-
-    const LETTER: char = 'x';
-
-    const NAME: &'static str = "a";
-
-    const PAIR: (u8, u32) = (1, 2);
-
-    const TABLE: [u16; 3] = [4, 5, 6];
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("drop {}", self.0);
+    }
 }
 
-trait Zero {
-    const ZERO: Self;
+impl Base for Loud {
+    fn add(self: Arc<Self>, more: u32) -> u32 {
+        self.0 + more + 100 * Arc::strong_count(&self) as u32
+    }
 }
 
-impl Zero for u32 {
-    const ZERO: u32 = 11;
+impl Both for Loud {}
+
+trait Length {
+    fn length(self: Rc<Self>) -> usize;
 }
 
-impl Zero for f32 {
-    const ZERO: f32 = 0.25;
+impl Length for String {
+    fn length(self: Rc<Self>) -> usize {
+        self.len() + 100 * Rc::strong_count(&self)
+    }
 }
 
-trait Len {
-    const LEN: usize;
+trait Picks<T> {
+    type Other;
+
+    fn pick(self: Rc<Self>, first: T, second: Self::Other) -> (T, Self::Other);
 }
 
-struct Buffer<const N: usize>;
+impl Picks<u8> for String {
+    type Other = char;
 
-impl<const N: usize> Len for Buffer<N> {
-    const LEN: usize = N;
+    fn pick(self: Rc<Self>, first: u8, second: char) -> (u8, char) {
+        (first + self.len() as u8, second)
+    }
 }
 
-struct Wrap<T>(T);
+trait Shown: Length + Debug {}
 
-impl<T: Len> Len for Wrap<T> {
-    const LEN: usize = T::LEN;
+impl Shown for String {}
+
+fn leaves_early(object: Arc<dyn Base>, more: Option<u32>) -> Option<u32> {
+    Some(object.add(more?))
 }
 
-#[inline(never)]
-fn zero<T: Zero>() -> T {
-    T::ZERO
+async fn one() -> u32 {
+    1
 }
 
-#[inline(never)]
-fn len<T: Len>() -> usize {
-    T::LEN
+async fn in_a_future(object: Arc<dyn Base>) -> u32 {
+    object.clone().add(one().await) + one().await + object.add(2)
 }
 
-#[inline(never)]
-fn check<T: Facts>() {
-    assert!(T::COUNT == 5 && T::SMALL == 200 && T::WIDE == 1 << 100 && T::SIGNED == -3);
-    assert!(T::RATIO == 1.5 && T::FLAG && T::LETTER == 'x' && T::FALLBACK == 77);
-    let (pair, table) = (T::PAIR, T::TABLE);
-    assert!(T::NAME == "a" && pair.0 == 1 && pair.1 == 2 && table[2] == 6);
+fn downcasts() {
+    let number: Arc<dyn Any + Send + Sync> = Arc::new(5u32);
+    let Err(number) = number.downcast::<u8>() else { return };
+    let text: Rc<dyn Any> = Rc::new(String::from("text"));
+    println!("{:?} {:?}", number.downcast::<u32>().ok(), text.downcast::<String>().ok());
 }
 
 fn main() {
-    check::<A>();
-    assert!(zero::<u32>() == 11 && zero::<f32>() == 0.25);
-    assert!(len::<Buffer<9>>() == 9 && len::<Wrap<Wrap<Buffer<12>>>>() == 12);
+    downcasts();
+
+    let both: Arc<dyn Both + Send + Sync> = Arc::new(Loud(3, 0));
+    let base: Arc<dyn Base> = both.clone();
+    let shown: Arc<dyn Debug + Send> = both.clone();
+    println!("{} {} {:?}", base.clone().add(1), both.clone().add(2), shown);
+    drop(both.clone() as Arc<dyn Base + Send>);
+    drop((both, shown));
+    println!("{}", base.add(3));
+
+    println!("{:?}", leaves_early(Arc::new(Loud(4, 0)), None));
+    println!("{:?}", leaves_early(Arc::new(Loud(5, 0)), Some(1)));
+
+    let mut future = Box::pin(in_a_future(Arc::new(Loud(6, 0))));
+    if let Poll::Ready(sum) = future.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        println!("{sum}");
+    }
+
+    let text: Rc<dyn Shown> = Rc::new(String::from("abc"));
+    let length: Rc<dyn Length> = text.clone();
+    println!("{} {}", length.length(), text.length());
+
+    let picks: Rc<dyn Picks<u8, Other = char>> = Rc::new(String::from("ab"));
+    println!("{:?}", picks.pick(1, 'c'));
 }

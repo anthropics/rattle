@@ -1,154 +1,98 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A derive sees a type as a list of variants, each a list of fields.
-mod Shapes {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.core.specs.Traits.Cmp use
-    Equal, Greater, Less, Ordering, and_then, is_eq, list_cmp, list_eq, list_partial_cmp,
-    partial_then
-from std.Bool use Bool, false, true, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use refl, ◌≡◌
-
--- `Has` is what the impls for a field's type give.
-pub record Field (Has : Type 0 → Type 0) : Type 1 where
-  pub Value : Type 0
-  pub has : Has Value
-
-abbrev pub Shape : (Has : Type 0 → Type 0) → Type 1
-Shape Has = List (List (Field Has))
-
-mod _ {A B R : Type 0} where
-  abbrev pub either : (A → R) → (B → R) → A ⊎ B → R
-  either left _ (inl x) = left x
-  either _ right (inr x) = right x
-
-  abbrev pub by_side : (A → A → R) → (B → B → R) → (left_first right_first : R) → A ⊎ B → A ⊎ B → R
-  by_side lefts _ _ _ (inl x) (inl y) = lefts x y
-  by_side _ _ left_first _ (inl _) (inr _) = left_first
-  by_side _ _ _ right_first (inr _) (inl _) = right_first
-  by_side _ rights _ _ (inr x) (inr y) = rights x y
-
-mod _ {Has : Type 0 → Type 0} where
-  abbrev pub Fields : List (Field Has) → Type 0
-  Fields [] = Unit
-  Fields (first ∷ rest) = first.Value × Fields rest
-
-  abbrev pub Variants : Shape Has → Type 0
-  Variants [] = ⊥
-  Variants (first ∷ rest) = Fields first ⊎ Variants rest
-
-  abbrev pub rank : (shape : Shape Has) → Variants shape → ℕ
-  rank [] _ = 0
-  rank (_ ∷ rest) x = either (λ _. 0) (λ y. suc (rank rest y)) x
-
-  abbrev pub FieldsAt : Shape Has → (rank : ℕ) → Type 0
-  FieldsAt [] _ = ⊥
-  FieldsAt (first ∷ _) zero = Fields first
-  FieldsAt (_ ∷ rest) (suc n) = FieldsAt rest n
-
-  -- Nested `inr`s would each state all the later variants.
-  abbrev pub at_rank : (shape : Shape Has) (n : ℕ) → FieldsAt shape n → Variants shape
-  at_rank [] _ fields = fields
-  at_rank (_ ∷ _) zero fields = inl fields
-  at_rank (_ ∷ rest) (suc n) fields = inr (at_rank rest n fields)
-
-  abbrev pub has_fields : Shape Has → Bool
-  has_fields [] = false
-  has_fields ([] ∷ rest) = has_fields rest
-  has_fields ((_ ∷ _) ∷ _) = true
-
-  abbrev pub has_one_variant : Shape Has → Bool
-  has_one_variant [] = false
-  has_one_variant [ _ ] = true
-  has_one_variant (_ ∷ _ ∷ _) = false
-
--- What `eq`, `partial_cmp` or `cmp` returns.
-pub record Kind : Type 1 where
-  pub Answer : Type 0
-  pub of : Ordering → Answer
-  pub followed_by : Answer → Answer → Answer
-  pub on_lists : (A : Type 0) → (A → A → Answer) → List A → List A → Answer
-  pub passes : (next : Answer) → followed_by (of Equal) next ≡ next
-  pub less_stops : (next : Answer) → followed_by (of Less) next ≡ of Less
-  pub greater_stops : (next : Answer) → followed_by (of Greater) next ≡ of Greater
-  pub ends : (last : Answer) → followed_by last (of Equal) ≡ last
-  pub on_short_lists : (A : Type 0) (f : A → A → Answer)
-      → on_lists A f [] [] ≡ of Equal
-        × ((x : A)
-            → on_lists A f [] [ x ] ≡ of Less
-              × on_lists A f [ x ] [] ≡ of Greater
-              × ((y : A) → on_lists A f [ x ] [ y ] ≡ followed_by (f x y) (of Equal)))
-
-pub bool_ends : (last : Bool) → (last && true) ≡ last
-bool_ends true = refl
-bool_ends false = refl
-
-pub order_ends : (last : Ordering) → and_then last Equal ≡ last
-order_ends Less = refl
-order_ends Equal = refl
-order_ends Greater = refl
-
-pub partial_ends : (last : Option Ordering) → partial_then last (some Equal) ≡ last
-partial_ends none = refl
-partial_ends (some Less) = refl
-partial_ends (some Equal) = refl
-partial_ends (some Greater) = refl
-
-abbrev pub equalities : Kind
-equalities = record {
-  Answer = Bool;
-  of = is_eq;
-  followed_by = ◌&&◌;
-  on_lists = λ _. list_eq;
-  passes = λ _. refl;
-  less_stops = λ _. refl;
-  greater_stops = λ _. refl;
-  ends = bool_ends;
-  on_short_lists = λ _ _. (refl, λ _. (refl, refl, λ _. refl));
-}
-
-abbrev pub partial_orders : Kind
-partial_orders = record {
-  Answer = Option Ordering;
-  of = some;
-  followed_by = partial_then;
-  on_lists = λ _. list_partial_cmp;
-  passes = λ _. refl;
-  less_stops = λ _. refl;
-  greater_stops = λ _. refl;
-  ends = partial_ends;
-  on_short_lists = λ _ _. (refl, λ _. (refl, refl, λ _. refl));
-}
-
-abbrev pub orders : Kind
-orders = record {
-  Answer = Ordering;
-  of = λ r. r;
-  followed_by = and_then;
-  on_lists = λ _. list_cmp;
-  passes = λ _. refl;
-  less_stops = λ _. refl;
-  greater_stops = λ _. refl;
-  ends = order_ends;
-  on_short_lists = λ _ _. (refl, λ _. (refl, refl, λ _. refl));
-}
-
-abbrev pub first_unequal : (K : Kind) → List K.Answer → K.Answer
-first_unequal K [] = K.of Equal
-first_unequal K (answer ∷ rest) = K.followed_by answer (first_unequal K rest)
-
-mod _ {Has : Type 0 → Type 0} (K : Kind) (member : (A : Type 0) → Has A → A → A → K.Answer) where
-  abbrev pub of_fields : (all : List (Field Has)) → Fields all → Fields all → List K.Answer
-  of_fields [] _ _ = []
-  of_fields (first ∷ rest) x y = member first.Value first.has x.0 y.0 ∷ of_fields rest x.1 y.1
-
-  -- An earlier variant is less. Within one, the first fields that aren't equal decide.
-  abbrev pub compare : (shape : Shape Has) → Variants shape → Variants shape → K.Answer
-  compare [] _ _ = K.of Equal
-  compare (first ∷ rest) x y =
-      by_side (λ a b. first_unequal K (of_fields first a b)) (compare rest) (K.of Less)
-        (K.of Greater) x y
+-- The functions that impls leave out.
+mod impls {𝓁} where
+pub mod Containers
+pub mod Scalars
+pub from Rattle.core.crate.impls.Containers {𝓁} use
+    cmp-impl-PartialEq-for-Reverse-T-eq, cmp-impl-PartialOrd-for-Reverse-T-partial_cmp,
+    cmp-impl-Ord-for-Reverse-T-cmp, cmp-impl-PartialEq-for-eq, cmp-impl-PartialEq-for-A-eq,
+    cmp-impl-PartialOrd-for-A-partial_cmp, cmp-impl-Ord-for-A-cmp, cmp-impl-PartialEq-for-A-2-eq,
+    cmp-impl-PartialEq-for-A-N-eq, cmp-impl-PartialOrd-for-A-2-partial_cmp,
+    cmp-impl-Ord-for-A-2-cmp, cmp-impl-PartialOrd-for-A-N-partial_cmp, cmp-impl-Ord-for-A-N-cmp,
+    cmp-empty-impl-PartialOrd-for-partial_cmp, cmp-empty-impl-Ord-for-cmp,
+    cmp-empty-impl-PartialEq-for-PhantomData-T-eq,
+    cmp-empty-impl-PartialOrd-for-PhantomData-T-partial_cmp,
+    cmp-empty-impl-Ord-for-PhantomData-T-cmp, cmp-unique-impl-PartialEq-for-mut-A-eq,
+    cmp-unique-impl-PartialOrd-for-mut-A-partial_cmp, cmp-unique-impl-Ord-for-mut-A-cmp,
+    slice-traits-impl-PartialEq-for-mut-T-eq, slice-traits-impl-PartialOrd-for-mut-T-partial_cmp,
+    slice-traits-impl-Ord-for-mut-T-cmp, str-traits-impl-PartialEq-for-str-eq,
+    str-traits-impl-PartialOrd-for-str-partial_cmp, str-traits-impl-Ord-for-str-cmp
+pub from Rattle.core.crate.impls.Scalars {𝓁} use
+    cmp-scalars-impl-PartialEq-for-bool-eq, cmp-scalars-impl-PartialOrd-for-bool-partial_cmp,
+    cmp-scalars-impl-Ord-for-bool-cmp,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-char-eq,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-char-partial_cmp,
+    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-char-cmp,
+    cmp-scalars-impl-PartialEq-for-u8-eq, cmp-scalars-impl-PartialOrd-for-u8-partial_cmp,
+    cmp-scalars-impl-Ord-for-u8-cmp,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-u16-eq,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-u16-partial_cmp,
+    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-u16-cmp,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-u32-eq,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-u32-partial_cmp,
+    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-u32-cmp,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-u64-eq,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-u64-partial_cmp,
+    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-u64-cmp,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-u128-eq,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-u128-partial_cmp,
+    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-u128-cmp,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-usize-eq,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-usize-partial_cmp,
+    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-usize-cmp,
+    cmp-scalars-impl-PartialEq-for-i8-eq, cmp-scalars-impl-PartialOrd-for-i8-partial_cmp,
+    cmp-scalars-impl-Ord-for-i8-cmp,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-i16-eq,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-i16-partial_cmp,
+    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-i16-cmp,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-i32-eq,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-i32-partial_cmp,
+    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-i32-cmp,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-i64-eq,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-i64-partial_cmp,
+    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-i64-cmp,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-i128-eq,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-i128-partial_cmp,
+    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-i128-cmp,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-isize-eq,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-isize-partial_cmp,
+    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-isize-cmp,
+    cmp-scalars-impl-PartialEq-for-f32-eq, cmp-scalars-impl-PartialOrd-for-f32-partial_cmp,
+    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-PartialEq-for-f64-eq,
+    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-PartialOrd-for-f64-partial_cmp,
+    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-PartialEq-for-MaybeNan-f32-eq,
+    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-PartialOrd-for-MaybeNan-f32-partial_cmp,
+    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-PartialEq-for-MaybeNan-f64-eq,
+    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-PartialOrd-for-MaybeNan-f64-partial_cmp,
+    cmp-scalars-impl-PartialEq-for-bool-eq as cmp-scalars-impl-Scalar-for-bool-same,
+    cmp-scalars-impl-PartialOrd-for-bool-partial_cmp as cmp-scalars-impl-Scalar-for-bool-order,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-char-same,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-char-order,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-u8-same,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-u8-order,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-u16-same,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-u16-order,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-u32-same,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-u32-order,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-u64-same,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-u64-order,
+    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-usize-same,
+    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-usize-order,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-i8-same,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-i8-order,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-i16-same,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-i16-order,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-i32-same,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-i32-order,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-i64-same,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-i64-order,
+    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-isize-same,
+    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-isize-order,
+    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-Scalar-for-f32-same,
+    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-Scalar-for-f32-order,
+    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-Scalar-for-f64-same,
+    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-Scalar-for-f64-order,
+    cmp-scalars-impl-PartialEq-for-Ordering-eq,
+    cmp-scalars-impl-PartialOrd-for-Ordering-partial_cmp, cmp-scalars-impl-Ord-for-Ordering-cmp

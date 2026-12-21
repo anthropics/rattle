@@ -1,102 +1,137 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ValuationSubring`.
+-- What the library has under `ValuativeRel`.
 
-pub from mathlib.RingTheory.Valuation.AlgebraInstances.ValuationSubring use
-    IsIntegral-of_mem-ring_of_integers, IsIntegral-of_mem-ring_of_integers', algebra,
-    algebra_map-Injective, algebra_valuation_subring, integral_closure-algebra_map-Injective,
-    is_scalar_tower_subtype_mem
-unfoldable pub from mathlib.RingTheory.Valuation.AlgebraInstances.ValuationSubring use equiv
-pub from mathlib.RingTheory.Valuation.LocalSubring.ValuationSubring use
-    IsMax-to_local_subring, to_local_subring-Injective
-unfoldable pub from mathlib.RingTheory.Valuation.LocalSubring.ValuationSubring use to_local_subring
-pub from mathlib.RingTheory.Valuation.RamificationGroup.ValuationSubring use
-    decomposition_subgroup, decomposition_subgroup_mul_semiring_action
-unfoldable pub from mathlib.RingTheory.Valuation.RamificationGroup.ValuationSubring use
-    inertia_subgroup, sub_mul_action
-pub from mathlib.RingTheory.Valuation.ValuationSubring use ValuationSubring
-pub from mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring use
-    Monotone-map_of_le, Monotone-map_of_le-gcongr, Surjective-unit_group_to_residue_field_units,
-    add-mem, algebra_field, algebra_map_apply, coded, coe-comap, coe-mem-nonunits_iff,
-    coe-mem-principal_unit_group_iff, coe-prime_spectrum_order_equiv_symm_apply_as_ideal,
-    coe-subtype, coe-unit_group_mul_equiv_apply, coe-unit_group_mul_equiv_symm_apply,
-    coe-unit_group_to_residue_field_units_apply, coe_pointwise_smul, comap-comap,
-    comm_ring_subtype_mem, covariant_class, eq-top_iff, eq_iff_principal_unit_group,
-    eq_iff_unit_group, eq_of_le_of_ne-top, eq_of_le_of_ne_self, eq_of_lt, eq_self_or-eq-top_of_le,
-    ext, ext_iff, field_subtype_mem_top, has_top, ideal_of_le-le_of_le, ideal_of_le-of_prime,
-    ideal_of_le-top, ideal_of_le_self, image-maximal_ideal, inhabited, inhabited_value_group,
-    integer-valuation, inv-mem-nonunits_iff, is_domain_subtype_mem, is_fraction_ring_subtype_mem,
-    is_local_ring, ker-unit_group_to_residue_field_units, le-of_prime, le-top, le_total_ideal,
-    linear_order_overring, map_of_le-comp-valuation, map_of_le-valuation_apply, mem-carrier,
-    mem-comap, mem-inv_pointwise_smul_iff, mem-nonunits_iff,
-    mem-nonunits_iff_exists_mem-maximal_ideal, mem-nonunits_iff_or, mem-of_subring, mem-or-inv-mem,
-    mem-or-inv-mem', mem-principal_unit_group_iff, mem-smul_pointwise_iff_exists, mem-to_subring,
-    mem-to_subringᵖ, mem-top, mem-unit_group_iff, mem_of_valuation-le-one,
-    mem_pointwise_smul_iff_inv-smul-mem, mul-mem, neg-mem, nonunits-Injective, nonunits-le,
-    nonunits-le-nonunits, nonunits-subset, nonunits_inj, of_prime-bot, of_prime-ideal_of_le,
-    of_prime-le_of_le, of_prime-top, of_prime-valuation-eq-one_iff_mem-prime_compl,
-    of_prime_algebra, of_prime_localization, of_prime_scalar_tower, of_subring-to_subring, one-mem,
-    order_top, partial_order, pointwise_central_scalar, pointwise_has_smul, pointwise_mul_action,
-    pointwise_smul-le_pointwise_smul_iff, pointwise_smul-subset_iff, pointwise_smul-to_subring,
-    prime_ideal_of_le, prime_spectrum_equiv_apply, prime_spectrum_order_equiv_apply_coe-carrier,
-    principal-Units-le-Units, principal_unit_group-Injective,
-    principal_unit_group-le-principal_unit_group, principal_unit_group_equiv_apply,
-    principal_unit_group_symm_apply, semilattice_sup, set_like, smul-mem_pointwise_smul,
-    smul-mem_pointwise_smul_iff, subring_class, subset_pointwise_smul_iff, subtype-Injective,
-    subtype_apply, to_subring-Injective, to_subring-top, top-coe-div, top-coe-inv,
-    unit_group-Injective, unit_group-StrictMono, unit_group-le-unit_group,
-    units_mod_principal_units_equiv_residue_field_units-comp-quotient_group-mk,
-    units_mod_principal_units_equiv_residue_field_units-comp-quotient_group-mk_apply,
-    valuation-Surjective, valuation-eq-one_iff, valuation-eq_iff, valuation-le-one,
-    valuation-le-one_iff, valuation-le_iff, valuation-lt-one-or-eq-one, valuation-lt-one_iff,
-    valuation-unit, valuation_ring_subtype_mem, valuation_subring-valuation, zero-mem
-unfoldable pub from mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring use
-    ValueGroup, comap, ideal_of_le, inclusion, map_of_le, nonunits, nonunits_order_embedding, of_le,
-    of_prime, of_subring, prime_spectrum_equiv, prime_spectrum_order_equiv, principal_unit_group,
-    principal_unit_group_equiv, principal_unit_group_order_embedding, subtype, unit_group,
-    unit_group_mul_equiv, unit_group_order_embedding, unit_group_to_residue_field_units,
-    units_mod_principal_units_equiv_residue_field_units, valuation
-pub mod ValueGroup where
-  pub from mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.ValueGroup use
-      linear_ordered_comm_group_with_zero
-  unfoldable pub from mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.ValueGroup use
+pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic use ValuativeRel
+pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel use
+    IsDiscrete, IsDiscreteᵖ, IsNontrivial, IsNontrivialᵖ, IsRankLeOne, IsRankLeOneᵖ,
+    RankLeOneStruct, Veq, Vlt, coded, compatible_value_group_with_zero_valuation, div-vle-one_iff,
+    div-vle_iff, exists_valuation-div-valuation-eq,
+    exists_valuation-pos_submonoid-div-valuation-pos_submonoid-eq, ext, ext_iff, inv-Vlt-one,
+    inv-vle-one, is_equiv, is_nontrivial, is_prime_supp, is_two_sided_supp, le-uniformizer_iff,
+    left_cancel_pos_submonoid, mk, mul-Veq-mul, mul-Vlt-mul, mul-Vlt-mul_iff_left,
+    mul-Vlt-mul_iff_right, mul-Vlt-mul_left, mul-Vlt-mul_of_Vlt_of_vle, mul-Vlt-mul_of_vle_of_Vlt,
+    mul-Vlt-mul_right, mul-vle-mul, mul-vle-mul_iff_left, mul-vle-mul_iff_right, mul-vle-mul_left,
+    mul-vle-mul_right, not-Vlt, not-Vlt-zero, not-Vlt_of_Veq, not-vgt_of_Veq, not-vle,
+    not-vle-one-zero, not-vle-one-zeroᵖ, of_valuation, one-Vlt-inv, one-vle-div_iff, one-vle-inv,
+    one_apply_pos_submonoid, pos_submonoid_def, pow-Vlt-pow, pow-vle-pow, pow-vle-pow_of_one-vle,
+    pow-vle-pow_of_vle-one, restrict-lt-order_monoid_iso, restrict-lt-order_monoid_isoᵖ,
+    right_cancel_pos_submonoid, supp-eq-valuation-supp, supp_def, uniformizer-inv-le_iff,
+    uniformizer-lt-one, uniformizer-ne-zero, uniformizer-pos, val-pos_submonoid-ne-zero,
+    valuation-Surjective, valuation-eq-zero_iff, valuation-lt_symm_order_monoid_iso,
+    valuation-lt_symm_order_monoid_isoᵖ, valuation-pos_submonoid-ne-zero, value_setoid, veq_refl,
+    veq_rfl, vge_of_Veq, vle-add, vle-add_cases, vle-div_iff, vle-has_refl, vle-has_trans,
+    vle-mul_cancel, vle-mul_comm, vle-not-Vlt, vle-refl, vle-rfl, vle-trans, vle-trans',
+    vle-trans_Vlt, vle-zero_iff, vle_of_Veq, vle_of_Veq_of_vle, vle_of_vle_of_Veq, vle_refl,
+    vle_rfl, vle_total, vle_trans, vleᵖ, with_preorder, zero-Veq_iff, zero-Vlt-coe-pos_submonoid,
+    zero-Vlt-mul, zero-Vlt-one, zero-Vlt_iff, zero-vle
+unfoldable pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel use
+    ValueGroupWithZero, Veqᵖ, Vltᵖ, WithPreorder, pos_submonoid, supp, uniformizer, valuation
+pub from mathlib.RingTheory.Valuation.ValuativeRel.Trivial.ValuativeRel use
+    Subsingleton-Units-ValueGroupWithZero_of_trivial_rel, eq-trivial_rel_of_Compatible-one,
+    not-IsNontrivial_of_trivial_rel, trivial_rel, trivial_rel-eq-of_valuation-one
+pub from mathlib.Topology.Algebra.ValuativeRel.ValuativeTopology.ValuativeRel use
+    is_uniform_add_group, is_valuative_topology, nonarchimedean_ring, topological_space,
+    uniform_space
+pub mod IsDiscrete where
+  pub from mathlib.RingTheory.Valuation.DiscreteValuativeRel.ValuativeRel.IsDiscrete use
+      of_Compatible-with_zero_mul_int
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.IsDiscrete use
+      encodes, has_maximal_element, intro, mere, mk
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Trivial.ValuativeRel.IsDiscrete use trivial_rel
+pub mod IsNontrivial where
+  pub from mathlib.RingTheory.Valuation.RankOne.ValuativeRel.IsNontrivial use of_RankOne
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.IsNontrivial use
+      condition, encodes, exists_lt-one, iff_IsNontrivial, iff_Nontrivial-Units, intro, mere, mk
+pub mod IsRankLeOne where
+  pub from mathlib.RingTheory.Valuation.RankOne.ValuativeRel.IsRankLeOne use
+      iff_MulArchimedean, of_Compatible-MulArchimedean, of_RankOne
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.IsRankLeOne use
+      encodes, mere, mk, nonempty, of_ValuativeExtension
+pub mod RankLeOneStruct where
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.RankLeOneStruct use
+      coded, strict_mono
+pub mod ValueGroupWithZero where
+  pub from mathlib.RingTheory.Valuation.DiscreteValuativeRel.ValuativeRel.ValueGroupWithZero use
+      Nonempty-OrderMonoidIso-with_zero_mul_int_iff
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero use
+      LeftInverse-embedding-order_monoid_iso, bot-eq-zero, comm_monoid_with_zero, embed-StrictMono,
+      embed-mk, embed-valuation-eq-restrict₀, embedding-embed-valuation-eq,
+      embedding-order_monoid_iso-valuation-eq, exact, has_bot, has_inv, has_le, has_mul, has_one,
+      has_zero, ind, inv-mk, is_ordered_monoid, lift-mk, lift-mul, lift-one, lift-valuation,
+      lift-zero, lift₂-mk, linear_order, linear_ordered_comm_group_with_zero, mk-eq-div, mk-eq-mk,
+      mk-eq-one, mk-eq-valuation, mk-eq-zero, mk-le-mk, mk-lt-mk, mk-mul-mk, mk-one-one, mk-pos,
+      mk-zero, mk_self, mul_archimedean, order_bot, order_monoid_iso-StrictMono,
+      order_monoid_iso-embed, order_monoid_iso-mk, order_monoid_iso-valuation-eq-restrict₀, sound
+  unfoldable pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero use
+      coded, embed, lift, lift₂, mk, order_monoid_iso, unwrap, wrap
+pub mod Veq where
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.Veq use
+      comm, def, fold, has_refl, has_symm, mul-mul-mul_comm, mul_comm, mul_right_comm, not-Vlt,
+      not-vgt, refl, rfl, symm, trans, «unfold», vge, vle, zero_iff
+pub mod Vlt where
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.Vlt use
+      fold, imp_Vlt_of_vle_of_vle, ne-zero, not-vle, of_Veq_of_Vlt, of_Vlt_of_Veq, of_Vlt_of_vle,
+      of_vle_of_Vlt, trans, trans_vle, «unfold», vle
+pub mod WithPreorder where
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.WithPreorder use
+      preorder, semiring, valuative_preorder
+  unfoldable pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.WithPreorder use
       coded, unwrap, wrap
 
 -- ── rulesets
-pub ruleset gcongr =
-    (mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.Monotone-map_of_le-gcongr)
-
-pub ruleset grw_rules =
-    (mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.Monotone-map_of_le-gcongr)
-
 pub ruleset simps =
-    (mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.algebra_map_apply,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.coe-comap,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.coe-prime_spectrum_order_equiv_symm_apply_as_ideal,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.coe-subtype,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.coe-unit_group_mul_equiv_apply,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.coe-unit_group_mul_equiv_symm_apply,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.coe-unit_group_to_residue_field_units_apply,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.coe_pointwise_smul,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.ideal_of_le-of_prime,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.ideal_of_le-top,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.map_of_le-comp-valuation,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.map_of_le-valuation_apply,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.mem-comap,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.mem-of_subring,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.mem-to_subring,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.mem-to_subringᵖ,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.mem-top,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.mem-unit_group_iff,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.of_prime-bot,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.of_prime-ideal_of_le,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.of_prime-top,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.pointwise_smul-le_pointwise_smul_iff,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.prime_spectrum_equiv_apply,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.prime_spectrum_order_equiv_apply_coe-carrier,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.smul-mem_pointwise_smul_iff,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.subtype_apply,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.valuation-le-one_iff,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.valuation-unit,
-      mathlib.RingTheory.Valuation.ValuationSubring.ValuationSubring.valuation_subring-valuation)
+    (mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.embed-mk,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.embed-valuation-eq-restrict₀,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.embedding-embed-valuation-eq,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.embedding-order_monoid_iso-valuation-eq,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.inv-mk,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.lift-mk,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.lift-one,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.lift-valuation,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.lift₂-mk,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-eq-one,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-eq-zero,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-le-mk,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-lt-mk,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-mul-mk,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-pos,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-zero,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk_self,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.order_monoid_iso-embed,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.order_monoid_iso-mk,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.order_monoid_iso-valuation-eq-restrict₀,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.Veq.zero_iff,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul_iff_left,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul_iff_right,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-vle-mul_iff_left,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-vle-mul_iff_right,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.not-Vlt,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.not-Vlt-zero,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.not-vle,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.pos_submonoid_def,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.restrict-lt-order_monoid_iso,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.restrict-lt-order_monoid_isoᵖ,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.supp_def,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.uniformizer-ne-zero,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.val-pos_submonoid-ne-zero,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.valuation-lt_symm_order_monoid_iso,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.valuation-lt_symm_order_monoid_isoᵖ,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.veq_refl,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.vle-zero_iff,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.vle_refl,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Veq_iff,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Vlt-coe-pos_submonoid,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Vlt-mul,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Vlt-one,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Vlt_iff,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-vle)
+
+pub ruleset gcongr =
+    (mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.Vlt.imp_Vlt_of_vle_of_vle,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Veq-mul,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul_left,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul_right,
+      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-vle-mul)

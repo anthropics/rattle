@@ -1,138 +1,165 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The term arena keeps a node's many parts in a RUN: arguments (`Terms::args`), named fields
-//! (`Terms::fields`) and level arguments (`Terms::level_args`). The law of a run: what was put in
-//! comes out, as long as it was and in its order. It is held here on both sides of 2⁸ and 2¹⁶, just
-//! past 2¹⁷ and at 2²⁰, in each of the three places where a run can be written.
+//! A session has one arena that writes (`Terms::new`: the driver), and tasks that read it (`Terms::over`).
+//! The driver keeps each level, name and literal twice: as a value, which it reads itself, and as bytes
+//! in the shared tables, which tasks read. Both must read the same.
 
-use antt_terms::level::Level;
-use antt_terms::syntax::{Ix, Terms, Tm};
+use antt_terms::level::{Level, LevelParam};
+use antt_terms::native::{ExtensionRef, NativeExtension, NativeRegistry};
+use antt_terms::syntax::{LevelId, Lit, LitId, Name, Terms, Tm};
 
-const LENGTHS: [usize; 10] = [
-    0,
-    1,
-    255,
-    256,
-    257,
-    65_535,
-    65_536,
-    65_537,
-    131_074,
-    1 << 20,
-];
+/// An extension to own the literals. The arena asks it nothing.
+#[derive(Debug)]
+struct Opaque;
 
-/// The first place of a run of `n`, the last, and every 997th between.
-fn places(n: usize) -> impl Iterator<Item = usize> {
-    (0..n).step_by(997).chain(n.checked_sub(1))
-}
-
-/// The law, for runs that `ts` writes now. Entries repeat every 1,009 places (levels: every 61).
-/// Neither number divides a power of two, so an entry differs from the one 2⁸, 2¹⁶ or 2¹⁷ places
-/// before it, and a length or an index cut to fewer bits gives a wrong answer. `scratch`: whether the
-/// runs are to be scratch ones. `a_task` opens a second reader, where another arena can read them.
-fn law(ts: &Terms, place: &str, scratch: bool, a_task: Option<&dyn Fn() -> Terms>) {
-    let nodes: Vec<_> = (0..1_009).map(|i| ts.add(Tm::Var(Ix(i)))).collect();
-    let names: Vec<_> = (0..1_009).map(|i| ts.name(&format!("f{i}"))).collect();
-    let levels: Vec<_> = (0..61).map(|k| ts.level(Level::constant(k))).collect();
-    for n in LENGTHS {
-        let what = format!("{place}, {n} entries");
-        // (whether it is scratch, its length, whether it is empty)
-        let due = (scratch, n, n == 0);
-
-        let args: Vec<_> = (0..n).map(|i| nodes[i % nodes.len()]).collect();
-        let run = ts.args(&args);
-        let made = (run.is_scratch(), run.len(), run.is_empty());
-        assert_eq!(
-            made, due,
-            "{what}: (is_scratch, len, is_empty) of the run that args made"
-        );
-        let system = (n % 2 == 0).then(|| ts.add(Tm::Sys(run)));
-
-        let fields: Vec<_> = (0..n)
-            .map(|i| (names[i % names.len()], nodes[(i + 1) % nodes.len()]))
-            .collect();
-        let field_run = ts.fields(&fields);
-        let made = (
-            field_run.is_scratch(),
-            field_run.len(),
-            field_run.is_empty(),
-        );
-        assert_eq!(
-            made, due,
-            "{what}: (is_scratch, len, is_empty) of the run that fields made"
-        );
-
-        let level_args: Vec<_> = (0..n).map(|i| levels[i % levels.len()]).collect();
-        let level_run = ts.level_args(&level_args);
-        let made = (
-            level_run.is_scratch(),
-            level_run.len(),
-            level_run.is_empty(),
-        );
-        assert_eq!(
-            made, due,
-            "{what}: (is_scratch, len, is_empty) of the run that level_args made"
-        );
-
-        // (`settle` publishes every run, but of the nodes only those below the arena's open segment,
-        // and the system's node lies in it: a task does not see it)
-        let task = a_task.map(|open| open());
-        let readers = [
-            Some((ts, "its writer", system)),
-            task.as_ref().map(|t| (t, "a task", None)),
-        ];
-        for (ts, who, system) in readers.into_iter().flatten() {
-            let what = format!("{what}, read by {who}");
-            // (not assert_eq!, which would print both sides: up to two million handles)
-            assert!(
-                ts.arg_vec(run) == args,
-                "{what}: arg_vec is not what was put in"
-            );
-            for i in places(n) {
-                assert_eq!(ts.arg(run, i), args[i], "{what}: arg {i}");
-                assert_eq!(ts.field(field_run, i), fields[i], "{what}: field {i}");
-                let level = ts.level_arg_id(level_run, i);
-                assert_eq!(level, level_args[i], "{what}: level_arg_id {i}");
-            }
-            if let Some(system) = system {
-                // (a system's run is a cofibration and a term for each clause; nothing here is typed)
-                let clauses: Vec<_> = args.chunks(2).map(|c| (c[0], c[1])).collect();
-                assert!(
-                    ts.children(system) == args,
-                    "{what}: children is not what was put in"
-                );
-                assert!(
-                    ts.sys_parts(system) == clauses,
-                    "{what}: sys_parts is not what was put in"
-                );
-            }
-        }
+impl NativeExtension for Opaque {
+    fn name(&self) -> &'static str {
+        "opaque"
+    }
+    fn summary(&self) -> &'static str {
+        "byte strings"
     }
 }
 
-/// The driver writes final runs. A task opened after they are published reads them through its
-/// snapshot of the shared tables, as every parallel check does.
-#[test]
-fn in_the_final_tables() {
-    let ts = Terms::new();
-    let a_task_opened_now = || {
-        ts.settle();
-        Terms::over(ts.shared())
-    };
-    law(&ts, "the final tables", false, Some(&a_task_opened_now));
+static EXTENSIONS: [ExtensionRef; 1] = [&Opaque];
+
+/// `n` bytes that repeat every 251 places. 251 divides no power of two, so bytes read at an offset
+/// that has lost its high bits differ from the bytes written.
+fn bytes(n: usize) -> Vec<u8> {
+    (0..n).map(|i| (i % 251) as u8).collect()
+}
+
+/// `max(c, α₀ + c, α₁ + c + 1, …)` over `params` parameters, all of it raised by `more` × (2³² − 1).
+fn level(params: u32, c: u32, more: u32) -> Level {
+    let l = (0..params).fold(Level::constant(c), |l, k| {
+        l.max(&Level::param(LevelParam(k), c + k))
+    });
+    (0..more).fold(l, |l, _| l.plus(u32::MAX).expect("far below the limit"))
+}
+
+/// What `who` reads of each id is what was interned, and interning the same thing again finds the id.
+fn reads(
+    ts: &Terms,
+    who: &str,
+    levels: &[(Level, LevelId)],
+    names: &[(String, Name)],
+    literals: &[(Lit, LitId)],
+) {
+    for (l, id) in levels {
+        assert_eq!(
+            &ts.get_level(*id),
+            l,
+            "{who}: get_level (left) is not the level interned"
+        );
+        assert_eq!(
+            ts.level(l.clone()),
+            *id,
+            "{who}: level() does not find the driver's id"
+        );
+    }
+    // (not assert_eq!, which would print up to 210,000 bytes twice)
+    for (n, id) in names {
+        let bytes = n.len();
+        let read = ts.name_str(*id);
+        assert!(
+            &*read == n.as_str(),
+            "{who}: name_str of a name of {bytes} bytes is not what was interned"
+        );
+        assert_eq!(
+            ts.name(n),
+            *id,
+            "{who}: name() does not find the driver's id of a name of {bytes} bytes"
+        );
+    }
+    for (l, id) in literals {
+        let bytes = l.bytes.len();
+        assert!(
+            &ts.get_lit(*id) == l,
+            "{who}: get_lit of a literal of {bytes} bytes is not what was interned"
+        );
+        let found = ts.lit(l.clone());
+        assert_eq!(
+            found,
+            (*id, false),
+            "{who}: lit() does not find the driver's id of a literal of {bytes} bytes"
+        );
+    }
 }
 
 #[test]
-fn in_the_drivers_scratch_region() {
-    let ts = Terms::new();
-    let region = ts.scratch();
-    law(&ts, "the driver's scratch region", true, None);
-    drop(region);
+fn a_task_reads_what_the_driver_interned() {
+    let (opaque, _) = NativeRegistry::new(&EXTENSIONS)
+        .get("opaque")
+        .expect("the extension is registered");
+    let ts = &Terms::new();
+
+    // no parameter to six; offsets of one byte, of four, and past 32 bits; then the arithmetic limit,
+    // and a parameter past 16 bits
+    let mut levels: Vec<Level> = (0..=6)
+        .flat_map(|params| {
+            [(0, 0), (7, 0), (u32::MAX - 6, 0), (1, 3)].map(|(c, more)| level(params, c, more))
+        })
+        .collect();
+    let far = [(LevelParam(0), Level::LIMIT), (LevelParam(u32::MAX), 1)];
+    levels.push(Level::from_summands(Level::LIMIT, &far).expect("at the limit, not past it"));
+    let levels: Vec<_> = (levels.into_iter())
+        .map(|l| (l.clone(), ts.level(l)))
+        .collect();
+
+    // no letter, one, 300 and 70,000, in letters of one, two and three bytes
+    let names: Vec<_> = [0, 1, 300, 70_000]
+        .into_iter()
+        .flat_map(|n| ["a", "λ", "ℕ"].map(|letter| letter.repeat(n)))
+        .map(|n| (n.clone(), ts.name(&n)))
+        .collect();
+
+    // (the last lies past 2¹⁶ bytes of payload)
+    let literals: Vec<_> = [0, 1, 255, 256, 70_000, 257]
+        .into_iter()
+        .map(|n| Lit {
+            ext: opaque,
+            bytes: bytes(n).into(),
+        })
+        .map(|l| (l.clone(), ts.lit(l).0))
+        .collect();
+
+    reads(ts, "the driver", &levels, &names, &literals);
+    // A task's arena is `Terms::over` the shared tables. (`Globals::in_task` would not do: its
+    // evaluator reads the session's own arena, which is the driver's.)
+    ts.settle();
+    let task = Terms::over(ts.shared());
+    assert!(task.is_scratch());
+    reads(&task, "a task", &levels, &names, &literals);
 }
 
+/// A literal is a leaf to every walk.
 #[test]
-fn in_a_tasks_arena() {
-    let driver = Terms::new();
-    law(&Terms::over(driver.shared()), "a task's arena", true, None);
+fn a_literal_has_no_parts() {
+    let (opaque, _) = NativeRegistry::new(&EXTENSIONS)
+        .get("opaque")
+        .expect("the extension is registered");
+    let ts = &Terms::new();
+    let (id, _) = ts.lit(Lit {
+        ext: opaque,
+        bytes: bytes(3).into(),
+    });
+    let t = ts.add(Tm::Lit(id));
+    assert!(
+        ts.children(t).is_empty(),
+        "children lists a part of a literal"
+    );
+    assert!(
+        ts.children_under(t).is_empty(),
+        "children_under lists a part of a literal"
+    );
+    assert!(
+        ts.shape(t).is_some_and(|(_, parts)| parts.is_empty()),
+        "shape has no arm for a literal, or gives it a part"
+    );
+    let again = ts.map_shape(t, &mut |_, _| {
+        panic!("map_shape hands over a part of a literal")
+    });
+    assert_eq!(again, Some(t), "map_shape made another node of a literal");
+    assert_eq!(ts.shift(t, 0, 5), t, "shift made another node of a literal");
 }

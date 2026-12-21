@@ -1,280 +1,399 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Guitart exact squares and quotient categories
+-- # Vertical composition of Guitart exact squares
 --
--- Consider a commutative square of categories given by a natural isomorphism
--- `e : T ⋙ R ≅ L ⋙ B`:
--- ```
---       T
---  C₀ ----> H₀
---  |        |
--- L|        |R
---  v        v
---  C  ----> H
---       B
--- ```
---
--- If both `T` and `B` are full and `T` is essentially surjective, we show that the `2`-square above
--- is Guitart exact if, whenever two morphisms `f₀` and `f₁` in `L.obj X₀ ⟶ Y` (for `X₀ : C₀` and
--- `Y : C`) become equal after applying `B`, there exists a precylinder object `P` of `X₀` such that
--- `T $₁ P.i₀ ≡ T $₁ i₁` and there exists a left homotopy between `f₀` and `f₁` for the image of `P`
--- under `L`. The dual result is also obtained.
---
--- This result shall be applied in the situation where `C₀` is a suitable full subcategory of a
--- category `C` of homological complexes, and `H₀` and `H` are the corresponding homotopy
--- categories.
+-- In this file, we show that the vertical composition of Guitart exact squares
+-- is Guitart exact.
 
-from mathlib.AlgebraicTopology.ModelCategory.Cylinder use Precylinder
-from mathlib.AlgebraicTopology.ModelCategory.PathObject use PrepathObject
+from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_left_adjoint_of_is_equivalence
+from mathlib.CategoryTheory.CatCommSq use CatCommSq
+use mathlib.CategoryTheory.CatCommSq.CatCommSq
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow-category
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
+use mathlib.CategoryTheory.Comma.Basic.Comma
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use StructuredArrow-category
 use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
-use mathlib.CategoryTheory.IsConnected.Zigzag
-use mathlib.CategoryTheory.NatTrans.NatTrans
-use mathlib.CategoryTheory.Opposites.Quiver
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.Functor.TwoSquare use TwoSquare
+use mathlib.CategoryTheory.GuitartExact as Up
+from mathlib.CategoryTheory.GuitartExact.Basic use
+    TwoSquare-guitart_exact_of_is_equivalence_of_is_iso
+from mathlib.CategoryTheory.Limits.Final use Functor-initial_of_is_left_adjoint
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.Core.Prelude use PUnit-coded
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, Nonempty, ap, in_eq, in_refl, nonempty_elim, obtain, refl, sym,
-    Π_encodes, ⇓, ∃, ∥∥₁_mere, ≡_encodes, ◌∙◌, ◌≡◌
-from mathlib.Prelude.Basic use Opposite-coded, PUnit-coded
+    Coded, El-encodes, ap, fun_ext, in_eq, refl, subst, sym, Π_encodes, ⇓, ≡_encodes, ◌↔◌, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-to_quiver, Comma-coded, Discrete-coded, Functor-category, Functor-coded,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, discrete_category, ◌$₁◌, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌,
-    ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, Category-to_category_struct, CategoryStruct-comp, Comma-coded, Discrete-coded,
+    Functor-category, Functor-coded, IsIso, Quiver-Hom-unwrap-cast, as_iso, discrete_category, ◌$₁◌,
+    ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟹◌, ◌⥤◌
+use std.Logic.Iff
+
 mod Functor where
   pub from mathlib.CategoryTheory.EssentialImage.Functor use
       EssSurj, obj_obj_preimage_iso, obj_preimage
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Full, map-Surjective
-  pub from mathlib.CategoryTheory.Opposites.Functor use ess_surj_opposite_op, full_opposite_op
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, right_unitor
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use initial_comp
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left
+
+  pub mod Initial where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use
+        nat_iso_iff, of_Initial-comp, of_nat_iso
+
 mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use inv-hom-id-map_assoc, inv-hom-id_assoc, symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use hom-inv-id-app_assoc
-mod NatIso where
-  pub from mathlib.CategoryTheory.NatIso.NatIso use naturality_1
-  unfoldable pub from mathlib.CategoryTheory.Opposites.NatIso use op
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Iso.Iso use is_iso_hom, is_iso_inv, refl, symm, trans
+  pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app, hom-inv-id-app_assoc
 
-mod Precylinder where
-  pub from mathlib.AlgebraicTopology.ModelCategory.Cylinder.Precylinder use map
-  pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Precylinder use LeftHomotopy
-
-  pub mod LeftHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.LeftHomotopy.Precylinder.LeftHomotopy use
-        h₀, h₁
-
-mod PrepathObject where
-  pub from mathlib.AlgebraicTopology.ModelCategory.PathObject.PrepathObject use map, op
-  pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.PrepathObject use RightHomotopy
-
-  pub mod RightHomotopy where
-    pub from mathlib.AlgebraicTopology.ModelCategory.RightHomotopy.PrepathObject.RightHomotopy use
-        op
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
 
 pub mod TwoSquare where
+  pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use v_comp, v_comp-app
   pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use
-      CostructuredArrowDownward, GuitartExact, structured_arrow_downward
-
-  pub mod CostructuredArrowDownward where
-    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.CostructuredArrowDownward use mk
+      GuitartExact, guitart_exact_of_is_equivalence_of_is_iso, initial_structured_arrow,
+      structured_arrow_downward, structured_arrow_downward-Initial_iff_of_iso
+  unfoldable pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use
+      whisker_left, whisker_right
 
   pub mod GuitartExact where
-    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.GuitartExact use
-        iff_IsConnected-downward
-    pub from mathlib.CategoryTheory.GuitartExact.Opposite.TwoSquare.GuitartExact use op_iff
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.GuitartExact use iff_Initial
 
 pub mod TwoSquare where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+      {D₁ : Type ℓ₃} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄
+      {T : 𝒞₁ ⥤ 𝒟₁} {L : 𝒞₁ ⥤ 𝒞₂} {R : 𝒟₁ ⥤ 𝒟₂} {B : 𝒞₂ ⥤ 𝒟₂} (w : TwoSquare T L R B) {L' : 𝒞₁ ⥤ 𝒞₂}
+      {R' : 𝒟₁ ⥤ 𝒟₂} (α : L ⟹ L') (β : R' ⟹ R) where
+    -- Given `w : TwoSquare T L R B`, one may obtain a 2-square `TwoSquare T L' R' B` if we
+    -- provide natural transformations `α : L ⟶ L'` and `β : R' ⟶ R`.
+    abbrev pub whisker_vertical : TwoSquare T L' R' B
+    whisker_vertical = whisker_right {B = B} (whisker_left {R = R} {B = B} w α) β
+
+    pub whisker_vertical-app :
+        (X : C₁) → (⇓ whisker_vertical).app X ≡ (⇓ β).app (T.obj X) ≫ (⇓ w).app X ≫ B $₁ (⇓ α).app X
+    unfolding CategoryStruct-comp whisker_left whisker_right
+    whisker_vertical-app X = refl
+
   pub mod GuitartExact where
-    pub quotient_of_Nonempty-LeftHomotopy {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₀ : Type ℓ₁} ⦃cC₀ : Coded C₀⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {H₀ : Type ℓ₃} ⦃cH₀ : Coded H₀⦄
-        {H : Type ℓ₄} ⦃cH : Coded H⦄ ⦃𝒞₀ : Category {ℓ₁, ℓ₅} C₀⦄ ⦃𝒞 : Category {ℓ₂, ℓ₆} C⦄
-        ⦃ℋ₀ : Category {ℓ₃, ℓ₇} H₀⦄ ⦃ℋ : Category {ℓ₄, ℓ₈} H⦄ {T : 𝒞₀ ⥤ ℋ₀} {L : 𝒞₀ ⥤ 𝒞}
-        {R : ℋ₀ ⥤ ℋ} {B : 𝒞 ⥤ ℋ} ⦃esT : Functor.EssSurj T⦄ ⦃fullT : Functor.Full T⦄
-        ⦃fullB : Functor.Full B⦄ (e : T ⋙ R ≅ᶠ L ⋙ B)
-        (he : (X₀ : C₀) (Y : C) (f₀ f₁ : L.obj X₀ ⟶⟨ 𝒞 ⟩ Y)
-          → B $₁ f₀ ≡ B $₁ f₁
-          → ∃ λ (P : Precylinder 𝒞₀ X₀).
-            T $₁ P.i₀ ≡ T $₁ P.i₁ × Nonempty (Precylinder.LeftHomotopy (Precylinder.map P L) f₀ f₁))
-        → GuitartExact {R = R} {B = B} e.hom
-    quotient_of_Nonempty-LeftHomotopy {C₀} {C} {H₀} ⦃𝒞₀⦄ ⦃𝒞⦄ ⦃ℋ₀⦄ ⦃ℋ⦄ {T} {L} {R} {B} e he =
-        (iff_IsConnected-downward e.hom).1 λ Y₀ X g. Zigzag.is_connected ⦃neJ = ne g⦄ λ A₀ A₁.
-          obtain (HA g A₀) λ s₀ f₀. obtain (HA g A₁) λ s₁ f₁.
-            obtain (he (X₀ Y₀) X s₀.0 s₁.0 (s₀.1 ∙ sym s₁.1)) λ P hP. nonempty_elim hP.1 λ h.
-              Zigzag.trans (Zigzag.of_inv f₀) (
-                Zigzag.trans (Zigzag.of_hom (k₀ g s₀.0 s₁.0 s₀.1 P h)) (
-                  Zigzag.trans (Zigzag.of_inv (k₁ g s₀.0 s₁.0 s₀.1 s₁.1 P hP.0 h))
-                    (Zigzag.of_hom f₁)))
-      where
-        X₀ : H₀ → C₀
-        X₀ Y₀ = Functor.obj_preimage T Y₀
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+        {D₁ : Type ℓ₃} ⦃cD₁ : Coded D₁⦄ {D₂ : Type ℓ₄} ⦃cD₂ : Coded D₂⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒟₁ : Category {ℓ₃, ℓ₇} D₁⦄ ⦃𝒟₂ : Category {ℓ₄, ℓ₈} D₂⦄ where
+      -- A 2-square stays Guitart exact if we replace the left and right functors
+      -- by isomorphic functors. See also `TwoSquare.GuitartExact.whisker_vertical_iff`.
+      pub whisker_vertical :
+          {T : 𝒞₁ ⥤ 𝒟₁} {L : 𝒞₁ ⥤ 𝒞₂} {R : 𝒟₁ ⥤ 𝒟₂} {B : 𝒞₂ ⥤ 𝒟₂} (w : TwoSquare T L R B)
+          {L' : 𝒞₁ ⥤ 𝒞₂} {R' : 𝒟₁ ⥤ 𝒟₂} ⦃gew : GuitartExact {R = R} {B = B} w⦄ (α : L ≅ᶠ L')
+          (β : R ≅ᶠ R')
+          → GuitartExact {R = R'} {B = B} (TwoSquare.whisker_vertical {B = B} w α.hom β.inv)
+      unfolding CategoryStruct-comp Comma.iso_mk StructuredArrow.iso_mk
+      whisker_vertical {T} {L} {R} {B} w {R'} ⦃gew⦄ α β = (iff_Initial _).1 λ X₂.
+          let instance iF = initial_structured_arrow w ⦃hw = gew⦄ X₂ in
+          let instance iG =
+            Equivalence.is_equivalence_functor
+              (StructuredArrow.map_iso 𝒞₂ {T = B} (Iso.app β X₂)) in
+          (Functor.Initial.nat_iso_iff
+              {F' = structured_arrow_downward {T = T} {L = L} {R = R} w X₂
+                ⋙ (StructuredArrow.map_iso 𝒞₂ {T = B} (Iso.app β X₂)).functor}
+              (NatIso.of_components
+                (λ f. StructuredArrow.iso_mk (Iso.app (Iso.symm α) f.right) (
+                  in_eq (
+                    rw (whisker_vertical-app, Category.assoc (R' $₁ _),
+                      Category.assoc ((⇓ β.inv).app _), Category.assoc ((⇓ w).app _),
+                      ← Functor.map-comp B, Iso.hom-inv-id-app α, Functor.map-id, Category.comp-id,
+                      NatTrans.naturality_assoc (⇓ β.inv)))))
+                λ X Y f. in_eq (
+                  (StructuredArrow.hom-eq_iff _ _).1
+                    (NatTrans.naturality (⇓ α.inv) (⇓ f).right)))).1
+            (Functor.initial_comp (structured_arrow_downward {L = L} {R = R} w X₂)
+              (StructuredArrow.map_iso 𝒞₂ (Iso.app β X₂)).functor)
 
-        e₀ : (Y₀ : H₀) → T.obj (X₀ Y₀) ≅⟨ ℋ₀ ⟩ Y₀
-        e₀ Y₀ = Functor.obj_obj_preimage_iso T Y₀
+      -- A 2-square is Guitart exact iff it is so after replacing the left and right functors by
+      -- isomorphic functors.
+      pub whisker_vertical_iff :
+          {T : 𝒞₁ ⥤ 𝒟₁} {L : 𝒞₁ ⥤ 𝒞₂} {R : 𝒟₁ ⥤ 𝒟₂} {B : 𝒞₂ ⥤ 𝒟₂} (w : TwoSquare T L R B)
+          {L' : 𝒞₁ ⥤ 𝒞₂} {R' : 𝒟₁ ⥤ 𝒟₂} (α : L ≅ᶠ L') (β : R ≅ᶠ R')
+          → GuitartExact {R = R'} {B = B} (TwoSquare.whisker_vertical {B = B} w α.hom β.inv)
+            ↔ GuitartExact {R = R} {B = B} w
+      whisker_vertical_iff {B} w α β =
+          (λ h.
+              rw
+                (NatTrans.ext' {α = w}
+                  {β = TwoSquare.whisker_vertical {B = B}
+                    (TwoSquare.whisker_vertical {B = B} w α.hom β.inv) α.inv β.hom}
+                  (fun_ext λ _.
+                    simp (whisker_vertical-app, Category.assoc, ← Functor.map-comp,
+                        Iso.hom-inv-id-app, Functor.map-id, Category.comp-id,
+                        Iso.hom-inv-id-app_assoc)
+                      refl))
+                (whisker_vertical _ ⦃gew = h⦄ (Iso.symm α) (Iso.symm β)),
+            λ h. whisker_vertical w ⦃gew = h⦄ α β)
 
-        Z : {Y₀ : H₀} {X : C} (g : R.obj Y₀ ⟶⟨ ℋ ⟩ B.obj X) (f : L.obj (X₀ Y₀) ⟶⟨ 𝒞 ⟩ X)
-            → B $₁ f ≡ (⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (e₀ Y₀).hom ≫ g
-            → CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} e.hom g
-        Z {Y₀} g f hf = CostructuredArrowDownward.mk {L = L} {R = R} e.hom g (X₀ Y₀) (e₀ Y₀).inv f (
+      instance pub whisker_vertical_of_is_iso_functor :
+          {T : 𝒞₁ ⥤ 𝒟₁} {L : 𝒞₁ ⥤ 𝒞₂} {R : 𝒟₁ ⥤ 𝒟₂} {B : 𝒞₂ ⥤ 𝒟₂} (w : TwoSquare T L R B)
+          {L' : 𝒞₁ ⥤ 𝒞₂} {R' : 𝒟₁ ⥤ 𝒟₂} ⦃gew : GuitartExact {R = R} {B = B} w⦄ (α : L ⟹ L')
+          (β : R' ⟹ R) ⦃isoα : IsIso α⦄ ⦃isoβ : IsIso β⦄
+          → GuitartExact {R = R'} {B = B} (TwoSquare.whisker_vertical {B = B} w α β)
+      whisker_vertical_of_is_iso_functor w α β = whisker_vertical w (as_iso α) (Iso.symm (as_iso β))
+
+  from GuitartExact use
+      whisker_vertical_of_is_iso_functor as GuitartExact-whisker_vertical_of_is_iso_functor
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
+      ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {D₁ : Type ℓ₄} ⦃cD₁ : Coded D₁⦄
+      {D₂ : Type ℓ₅} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₆} ⦃cD₃ : Coded D₃⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₇} C₁⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₈} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₉} C₃⦄ ⦃𝒟₁ : Category {ℓ₄, ℓ₁₀} D₁⦄
+      ⦃𝒟₂ : Category {ℓ₅, ℓ₁₁} D₂⦄ ⦃𝒟₃ : Category {ℓ₆, ℓ₁₂} D₃⦄ {H₁ : 𝒞₁ ⥤ 𝒟₁} {L₁ : 𝒞₁ ⥤ 𝒞₂}
+      {R₁ : 𝒟₁ ⥤ 𝒟₂} {H₂ : 𝒞₂ ⥤ 𝒟₂} (w : TwoSquare H₁ L₁ R₁ H₂) {L₂ : 𝒞₂ ⥤ 𝒞₃} {R₂ : 𝒟₂ ⥤ 𝒟₃}
+      {H₃ : 𝒞₃ ⥤ 𝒟₃} (w' : TwoSquare H₂ L₂ R₂ H₃) where
+    -- The canonical isomorphism between `TwoSquare.structured_arrow_downward w Y₁ ⋙
+    -- structured_arrow_downward w' (R₁.obj Y₁)` and
+    -- `TwoSquare.structured_arrow_downward (v_comp w w') Y₁`.
+    unfoldable pub structured_arrow_downward_comp : (Y₁ : D₁)
+        → structured_arrow_downward {R = R₁} w Y₁
+            ⋙ structured_arrow_downward {R = R₂} {B = H₃} w' (R₁.obj Y₁)
+          ≅ᶠ structured_arrow_downward {R = R₁ ⋙ R₂} (v_comp {R = R₁} {R'' = R₂} {B'' = H₃} w w') Y₁
+    unfolding CategoryStruct-comp Comma.iso_mk StructuredArrow.iso_mk
+    structured_arrow_downward_comp Y₁ =
+        NatIso.of_components
+          (λ x. StructuredArrow.iso_mk (Iso.refl _ _) (
             in_eq (
-              ap (λ q. R $₁ (e₀ Y₀).inv ≫ (⇓ e.hom).app (X₀ Y₀) ≫ q) hf
-              ∙ ap (λ q. R $₁ (e₀ Y₀).inv ≫ q)
-                  (Iso.hom-inv-id-app_assoc e (X₀ Y₀) (R $₁ (e₀ Y₀).hom ≫ g))
-              ∙ Iso.inv-hom-id-map_assoc (e₀ Y₀) R g))
+              rw (Functor.map-id H₃, Category.comp-id,
+                  Functor.map-comp R₂ (((StructuredArrow.post Y₁ H₁ R₁).obj x).hom)
+                    ((⇓ w).app ((StructuredArrow.post Y₁ H₁ R₁).obj x).right),
+                  Category.assoc (R₂ $₁ ((StructuredArrow.post Y₁ H₁ R₁).obj x).hom)
+                    (R₂ $₁ (⇓ w).app ((StructuredArrow.post Y₁ H₁ R₁).obj x).right),
+                  v_comp-app w w')
+                refl)))
+          λ X Y f. in_eq (
+            simp StructuredArrow.hom-eq_iff (
+              Category.comp-id (L₂ $₁ L₁ $₁ (⇓ f).right)
+              ∙ sym (Category.id-comp (L₂ $₁ L₁ $₁ (⇓ f).right))))
 
-        ne : {Y₀ : H₀} {X : C} (g : R.obj Y₀ ⟶⟨ ℋ ⟩ B.obj X)
-            → Nonempty (CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} e.hom g)
-        ne {Y₀} g =
-            obtain
-              (Surjective.unfold (Functor.map-Surjective B)
-                ((⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (e₀ Y₀).hom ≫ g))
-              λ f hf. Nonempty.intro (Z g f hf)
+    -- The vertical composition of 2-squares. (Variant where we allow the replacement of
+    -- the vertical compositions by isomorphic functors.)
+    abbrev pub v_comp' : {L₁₂ : 𝒞₁ ⥤ 𝒞₃} {R₁₂ : 𝒟₁ ⥤ 𝒟₃} (eL : L₁ ⋙ L₂ ≅ᶠ L₁₂) (eR : R₁ ⋙ R₂ ≅ᶠ R₁₂)
+        → TwoSquare H₁ L₁₂ R₁₂ H₃
+    v_comp' eL eR =
+        whisker_vertical {B = H₃} (v_comp {R = R₁} {R'' = R₂} {B'' = H₃} w w') eL.hom eR.inv
 
-        hs_a :
-            {Y₀ : H₀} {X : C} (g : R.obj Y₀ ⟶⟨ ℋ ⟩ B.obj X)
-            (A : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} e.hom g)
-            (a : X₀ Y₀ ⟶⟨ 𝒞₀ ⟩ A.left.right) (ha : T $₁ a ≡ (e₀ Y₀).hom ≫ A.left.hom)
-            → B $₁ (L $₁ a ≫ StructuredArrow.Hom.right A.hom)
-              ≡ (⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (e₀ Y₀).hom ≫ g
-        hs_a {Y₀} g A a ha =
-            let n : B $₁ (L $₁ a)
-                ≡ (⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (T $₁ a) ≫ (⇓ e.hom).app A.left.right =
-              sym (NatIso.naturality_1 e a) in
-            let w : R $₁ A.left.hom
-                  ≫ (⇓ e.hom).app A.left.right
-                  ≫ B $₁ StructuredArrow.Hom.right A.hom
-                ≡ g =
-              sym (
-                Category.assoc (R $₁ A.left.hom) ((⇓ e.hom).app A.left.right)
-                  (B $₁ StructuredArrow.Hom.right A.hom))
-              ∙ StructuredArrow.w A.hom in
-            Functor.map-comp B (L $₁ a) (StructuredArrow.Hom.right A.hom)
-            ∙ ap (λ q. q ≫ B $₁ StructuredArrow.Hom.right A.hom) n
-            ∙ Category.assoc _ _ _
-            ∙ ap (λ q. (⇓ e.inv).app (X₀ Y₀) ≫ q) (Category.assoc _ _ _)
-            ∙ ap
-                (λ q.
-                  (⇓ e.inv).app (X₀ Y₀)
-                  ≫ R $₁ q
-                  ≫ (⇓ e.hom).app A.left.right
-                  ≫ B $₁ StructuredArrow.Hom.right A.hom)
-                ha
-            ∙ ap
-                (λ q.
-                  (⇓ e.inv).app (X₀ Y₀)
-                  ≫ q
-                  ≫ (⇓ e.hom).app A.left.right
-                  ≫ B $₁ StructuredArrow.Hom.right A.hom)
-                (Functor.map-comp R (e₀ Y₀).hom A.left.hom)
-            ∙ ap (λ q. (⇓ e.inv).app (X₀ Y₀) ≫ q)
-                (Category.assoc _ _ _ ∙ ap (λ q. R $₁ (e₀ Y₀).hom ≫ q) w)
+    pub v_comp'-app :
+        {L₁₂ : 𝒞₁ ⥤ 𝒞₃} {R₁₂ : 𝒟₁ ⥤ 𝒟₃} (eL : L₁ ⋙ L₂ ≅ᶠ L₁₂) (eR : R₁ ⋙ R₂ ≅ᶠ R₁₂) (X : C₁)
+        → (⇓ (v_comp' eL eR)).app X
+          ≡ (⇓ eR.inv).app (H₁.obj X)
+            ≫ R₂ $₁ (⇓ w).app X
+            ≫ (⇓ w').app (L₁.obj X)
+            ≫ H₃ $₁ (⇓ eL.hom).app X
+    v_comp'-app eL eR X = rw (whisker_vertical-app, v_comp-app, Category.assoc)
 
-        HA :
-            {Y₀ : H₀} {X : C} (g : R.obj Y₀ ⟶⟨ ℋ ⟩ B.obj X)
-            (A : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} e.hom g)
-            → ∃
-                λ (s : (f : L.obj (X₀ Y₀) ⟶⟨ 𝒞 ⟩ X) × (B $₁ f
-                      ≡ (⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (e₀ Y₀).hom ≫ g)).
-                  Z g s.0 s.1
-                  ⟶⟨ CostructuredArrowᶜ
-                      (structured_arrow_downward {R = R} {B = B} e.hom Y₀)
-                      (StructuredArrow.mk g) ⟩
-                    A
-        HA {Y₀} g A =
-            obtain (Surjective.unfold (Functor.map-Surjective T) ((e₀ Y₀).hom ≫ A.left.hom)) λ a ha.
-              ∣ ((L $₁ a ≫ StructuredArrow.Hom.right A.hom, hs_a g A a ha),
-                CostructuredArrow.hom_mk
-                  (StructuredArrow.hom_mk a (
-                    in_eq (ap (λ q. (e₀ Y₀).inv ≫ q) ha ∙ Iso.inv-hom-id_assoc (e₀ Y₀) A.left.hom)))
-                  (in_eq
-                    ((StructuredArrow.hom-eq_iff _ _).1 unfold CategoryStruct-comp in refl))) ∣₁
+  pub mod GuitartExact where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
+        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {D₁ : Type ℓ₄} ⦃cD₁ : Coded D₁⦄
+        {D₂ : Type ℓ₅} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₆} ⦃cD₃ : Coded D₃⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₇} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₈} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₉} C₃⦄ ⦃𝒟₁ : Category {ℓ₄, ℓ₁₀} D₁⦄
+        ⦃𝒟₂ : Category {ℓ₅, ℓ₁₁} D₂⦄ ⦃𝒟₃ : Category {ℓ₆, ℓ₁₂} D₃⦄ {H₁ : 𝒞₁ ⥤ 𝒟₁} {L₁ : 𝒞₁ ⥤ 𝒞₂}
+        {R₁ : 𝒟₁ ⥤ 𝒟₂} {H₂ : 𝒞₂ ⥤ 𝒟₂} where
+      instance pub v_comp :
+          (w : TwoSquare H₁ L₁ R₁ H₂) {L₂ : 𝒞₂ ⥤ 𝒞₃} {R₂ : 𝒟₂ ⥤ 𝒟₃} {H₃ : 𝒞₃ ⥤ 𝒟₃}
+          (w' : TwoSquare H₂ L₂ R₂ H₃) ⦃hw : GuitartExact {R = R₁} {B = H₂} w⦄
+          ⦃hw' : GuitartExact {R = R₂} {B = H₃} w'⦄
+          → GuitartExact {R = R₁ ⋙ R₂} {B = H₃}
+              (TwoSquare.v_comp {R = R₁} {B = H₂} {R'' = R₂} {B'' = H₃} w w')
+      v_comp w {L₂} {R₂} {H₃} w' = (iff_Initial _).1 λ Y.
+          (Functor.Initial.nat_iso_iff (
+              structured_arrow_downward_comp {R₁ = R₁} {H₂ = H₂} w {L₂ = L₂} {R₂ = R₂} {H₃ = H₃} w'
+                Y)).0
+            (Functor.initial_comp _ _
+              ⦃iniF = initial_structured_arrow {T = H₁} {L = L₁} {R = R₁} {B = H₂} w Y⦄
+              ⦃iniG = initial_structured_arrow {L = L₂} {R = R₂} w' (R₁.obj Y)⦄)
 
-        Z' :
-            {Y₀ : H₀} {X : C} (g : R.obj Y₀ ⟶⟨ ℋ ⟩ B.obj X) (f₀ f₁ : L.obj (X₀ Y₀) ⟶⟨ 𝒞 ⟩ X)
-            (hf₀ : B $₁ f₀ ≡ (⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (e₀ Y₀).hom ≫ g)
-            (P : Precylinder 𝒞₀ (X₀ Y₀)) (h : Precylinder.LeftHomotopy (Precylinder.map P L) f₀ f₁)
-            → CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} e.hom g
-        Z' {Y₀} g f₀ f₁ hf₀ P h =
-            CostructuredArrowDownward.mk {L = L} {R = R} e.hom g P.I ((e₀ Y₀).inv ≫ T $₁ P.i₀) h.h (
-              in_eq
-                let n : R $₁ (T $₁ P.i₀) ≫ (⇓ e.hom).app P.I ≫ B $₁ h.h
-                      ≡ (⇓ e.hom).app (X₀ Y₀) ≫ B $₁ (L $₁ P.i₀) ≫ B $₁ h.h =
-                    NatTrans.naturality_assoc (⇓ e.hom) P.i₀ (B $₁ h.h) in
-                  let m : B $₁ (L $₁ P.i₀) ≫ B $₁ h.h ≡ B $₁ f₀ =
-                    sym (Functor.map-comp B (L $₁ P.i₀) h.h)
-                    ∙ ap (λ q. B $₁ q) (Precylinder.LeftHomotopy.h₀ h) in
-                  ap (λ q. q ≫ (⇓ e.hom).app P.I ≫ B $₁ h.h)
-                    (Functor.map-comp R (e₀ Y₀).inv (T $₁ P.i₀))
-                  ∙ Category.assoc _ _ _
-                  ∙ ap (λ q. R $₁ (e₀ Y₀).inv ≫ q)
-                      (n ∙ ap (λ q. (⇓ e.hom).app (X₀ Y₀) ≫ q) (m ∙ hf₀))
-                  ∙ ap (λ q. R $₁ (e₀ Y₀).inv ≫ q)
-                      (Iso.hom-inv-id-app_assoc e (X₀ Y₀) (R $₁ (e₀ Y₀).hom ≫ g))
-                  ∙ Iso.inv-hom-id-map_assoc (e₀ Y₀) R g)
+      pub v_comp' :
+          (w : TwoSquare H₁ L₁ R₁ H₂) {L₂ : 𝒞₂ ⥤ 𝒞₃} {R₂ : 𝒟₂ ⥤ 𝒟₃} {H₃ : 𝒞₃ ⥤ 𝒟₃}
+          (w' : TwoSquare H₂ L₂ R₂ H₃) ⦃gew : GuitartExact {R = R₁} {B = H₂} w⦄
+          ⦃gew' : GuitartExact {R = R₂} {B = H₃} w'⦄ {L₁₂ : 𝒞₁ ⥤ 𝒞₃} {R₁₂ : 𝒟₁ ⥤ 𝒟₃}
+          (eL : L₁ ⋙ L₂ ≅ᶠ L₁₂) (eR : R₁ ⋙ R₂ ≅ᶠ R₁₂)
+          → GuitartExact {R = R₁₂} {B = H₃} (TwoSquare.v_comp' w {R₂ = R₂} {H₃ = H₃} w' eL eR)
+      v_comp' w {R₂} {H₃} w' ⦃gew⦄ ⦃gew'⦄ eL eR =
+          whisker_vertical_of_is_iso_functor (TwoSquare.v_comp {R = R₁} {R'' = R₂} {B'' = H₃} w w')
+            ⦃gew = v_comp w w' ⦃hw = gew⦄ ⦃hw' = gew'⦄⦄ eL.hom eR.inv ⦃isoα = Iso.is_iso_hom eL⦄
+            ⦃isoβ = Iso.is_iso_inv eR⦄
 
-        k₀ :
-            {Y₀ : H₀} {X : C} (g : R.obj Y₀ ⟶⟨ ℋ ⟩ B.obj X) (f₀ f₁ : L.obj (X₀ Y₀) ⟶⟨ 𝒞 ⟩ X)
-            (hf₀ : B $₁ f₀ ≡ (⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (e₀ Y₀).hom ≫ g)
-            (P : Precylinder 𝒞₀ (X₀ Y₀)) (h : Precylinder.LeftHomotopy (Precylinder.map P L) f₀ f₁)
-            → Z g f₀ hf₀
-              ⟶⟨ CostructuredArrowᶜ
-                  (structured_arrow_downward {R = R} {B = B} e.hom Y₀)
-                  (StructuredArrow.mk g) ⟩
-                Z' g f₀ f₁ hf₀ P h
-        k₀ g f₀ f₁ hf₀ P h = CostructuredArrow.hom_mk (StructuredArrow.hom_mk P.i₀ in_refl) (
-            in_eq (
-              (StructuredArrow.hom-eq_iff _ _).1
-                let p : L $₁ P.i₀ ≫ h.h ≡ f₀ = Precylinder.LeftHomotopy.h₀ h in
-                  unfold CategoryStruct-comp in p))
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀ ℓ₁₁ ℓ₁₂} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂}
+        ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {D₁ : Type ℓ₄} ⦃cD₁ : Coded D₁⦄
+        {D₂ : Type ℓ₅} ⦃cD₂ : Coded D₂⦄ {D₃ : Type ℓ₆} ⦃cD₃ : Coded D₃⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₇} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₈} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₉} C₃⦄ ⦃𝒟₁ : Category {ℓ₄, ℓ₁₀} D₁⦄
+        ⦃𝒟₂ : Category {ℓ₅, ℓ₁₁} D₂⦄ ⦃𝒟₃ : Category {ℓ₆, ℓ₁₂} D₃⦄ {H₁ : 𝒞₁ ⥤ 𝒟₁} {L₁ : 𝒞₁ ⥤ 𝒞₂}
+        {R₁ : 𝒟₁ ⥤ 𝒟₂} {H₂ : 𝒞₂ ⥤ 𝒟₂} (w : TwoSquare H₁ L₁ R₁ H₂) where
+      pub of_v_comp :
+          {L₂ : 𝒞₂ ⥤ 𝒞₃} {R₂ : 𝒟₂ ⥤ 𝒟₃} {H₃ : 𝒞₃ ⥤ 𝒟₃} (w' : TwoSquare H₂ L₂ R₂ H₃)
+          ⦃esR₁ : Functor.EssSurj R₁⦄ ⦃gew : GuitartExact {R = R₁} {B = H₂} w⦄
+          ⦃geww' : GuitartExact {R = R₁ ⋙ R₂} {B = H₃}
+            (TwoSquare.v_comp {R = R₁} {B = H₂} {R'' = R₂} {B'' = H₃} w w')⦄
+          → GuitartExact {R = R₂} {B = H₃} w'
+      of_v_comp {R₂} {H₃} w' ⦃gew⦄ ⦃geww'⦄ = (iff_Initial w').1 λ Y₂.
+          let X = Functor.obj_preimage R₁ Y₂ in
+          (structured_arrow_downward-Initial_iff_of_iso {R = R₂} w'
+              (Iso.symm (Functor.obj_obj_preimage_iso R₁ Y₂))).1
+            (Functor.Initial.of_Initial-comp (structured_arrow_downward {R = R₁} w X) _
+              ⦃iniF = initial_structured_arrow w ⦃hw = gew⦄ X⦄
+              ⦃iniFG = Functor.Initial.of_nat_iso
+                ⦃iniF = initial_structured_arrow
+                  (TwoSquare.v_comp {R = R₁} {R'' = R₂} {B'' = H₃} w w') ⦃hw = geww'⦄ X⦄
+                (Iso.symm (structured_arrow_downward_comp {R₁ = R₁} w {R₂ = R₂} w' X))⦄)
 
-        k₁ :
-            {Y₀ : H₀} {X : C} (g : R.obj Y₀ ⟶⟨ ℋ ⟩ B.obj X) (f₀ f₁ : L.obj (X₀ Y₀) ⟶⟨ 𝒞 ⟩ X)
-            (hf₀ : B $₁ f₀ ≡ (⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (e₀ Y₀).hom ≫ g)
-            (hf₁ : B $₁ f₁ ≡ (⇓ e.inv).app (X₀ Y₀) ≫ R $₁ (e₀ Y₀).hom ≫ g)
-            (P : Precylinder 𝒞₀ (X₀ Y₀)) (hP : T $₁ P.i₀ ≡ T $₁ P.i₁)
-            (h : Precylinder.LeftHomotopy (Precylinder.map P L) f₀ f₁)
-            → Z g f₁ hf₁
-              ⟶⟨ CostructuredArrowᶜ
-                  (structured_arrow_downward {R = R} {B = B} e.hom Y₀)
-                  (StructuredArrow.mk g) ⟩
-                Z' g f₀ f₁ hf₀ P h
-        k₁ {Y₀} g f₀ f₁ hf₀ hf₁ P hP h =
-            CostructuredArrow.hom_mk
-              (StructuredArrow.hom_mk P.i₁ (in_eq (ap (λ q. (e₀ Y₀).inv ≫ q) (sym hP))))
-              (in_eq (
-                (StructuredArrow.hom-eq_iff _ _).1
-                  let p : L $₁ P.i₁ ≫ h.h ≡ f₁ = Precylinder.LeftHomotopy.h₁ h in
-                    unfold CategoryStruct-comp in p))
+      pub of_v_comp' :
+          {L₂ : 𝒞₂ ⥤ 𝒞₃} {R₂ : 𝒟₂ ⥤ 𝒟₃} {H₃ : 𝒞₃ ⥤ 𝒟₃} (w' : TwoSquare H₂ L₂ R₂ H₃) {L₁₂ : 𝒞₁ ⥤ 𝒞₃}
+          {R₁₂ : 𝒟₁ ⥤ 𝒟₃} (eL : L₁ ⋙ L₂ ≅ᶠ L₁₂) (eR : R₁ ⋙ R₂ ≅ᶠ R₁₂) ⦃esR₁ : Functor.EssSurj R₁⦄
+          ⦃gew : GuitartExact {R = R₁} {B = H₂} w⦄
+          ⦃h : GuitartExact {R = R₁₂} {B = H₃} (TwoSquare.v_comp' w {R₂ = R₂} {H₃ = H₃} w' eL eR)⦄
+          → GuitartExact {R = R₂} {B = H₃} w'
+      of_v_comp' {R₂} {H₃} w' eL eR ⦃gew⦄ ⦃h⦄ =
+          of_v_comp w' ⦃gew = gew⦄
+            ⦃geww' = (whisker_vertical_iff (TwoSquare.v_comp {R = R₁} {R'' = R₂} {B'' = H₃} w w') eL
+                eR).0
+              h⦄
 
-    pub quotient_of_Nonempty-RightHomotopy {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₀ : Type ℓ₁} ⦃cC₀ : Coded C₀⦄ {C : Type ℓ₂} ⦃cC : Coded C⦄ {H₀ : Type ℓ₃} ⦃cH₀ : Coded H₀⦄
-        {H : Type ℓ₄} ⦃cH : Coded H⦄ ⦃𝒞₀ : Category {ℓ₁, ℓ₅} C₀⦄ ⦃𝒞 : Category {ℓ₂, ℓ₆} C⦄
-        ⦃ℋ₀ : Category {ℓ₃, ℓ₇} H₀⦄ ⦃ℋ : Category {ℓ₄, ℓ₈} H⦄ {T : 𝒞₀ ⥤ ℋ₀} {L : 𝒞₀ ⥤ 𝒞}
-        {R : ℋ₀ ⥤ ℋ} {B : 𝒞 ⥤ ℋ} ⦃esT : Functor.EssSurj T⦄ ⦃fullT : Functor.Full T⦄
-        ⦃fullB : Functor.Full B⦄ (e : T ⋙ R ≅ᶠ L ⋙ B)
-        (he : (X : C) (Y₀ : C₀) (f₀ f₁ : X ⟶⟨ 𝒞 ⟩ L.obj Y₀)
-          → B $₁ f₀ ≡ B $₁ f₁
-          → ∃ λ (P : PrepathObject 𝒞₀ Y₀).
-            T $₁ P.p₀ ≡ T $₁ P.p₁
-            × Nonempty (PrepathObject.RightHomotopy (PrepathObject.map P L) f₀ f₁))
-        → GuitartExact {R = B} {B = R} e.inv
-    unfolding NatIso.op
-    quotient_of_Nonempty-RightHomotopy {C₀} {H₀} ⦃𝒞⦄ ⦃ℋ₀⦄ ⦃ℋ⦄ {T} {B} ⦃esT⦄ ⦃fullT⦄ ⦃fullB⦄ e he =
-        simp (← op_iff ⦃𝒞₂ = 𝒞⦄ ⦃𝒞₃ = ℋ₀⦄ ⦃𝒞₄ = ℋ⦄ {T = _}) (
-          quotient_of_Nonempty-LeftHomotopy ⦃esT = Functor.ess_surj_opposite_op C₀ H₀ {F = T}⦄
-            ⦃fullT = Functor.full_opposite_op {F = T}⦄ ⦃fullB = Functor.full_opposite_op {F = B}⦄
-            (NatIso.op (Iso.symm e))
-            λ X₀ Y f₀ f₁ h.
-              obtain
-                (he Y.unop X₀.unop (◌ᵘⁿᵒᵖ₁ f₀) (◌ᵘⁿᵒᵖ₁ f₁)
-                  (Injective.unfold Quiver.Hom-op_inj _ _ h))
-                λ P (hP, right). nonempty_elim right λ h. ∣ (PrepathObject.op P,
-                  (Injective.unfold Quiver.Hom-unop_inj _ _ hP,
-                  Nonempty.intro (PrepathObject.RightHomotopy.op h))) ∣₁)
+      pub v_comp_iff_of_EssSurj :
+          {L₂ : 𝒞₂ ⥤ 𝒞₃} {R₂ : 𝒟₂ ⥤ 𝒟₃} {H₃ : 𝒞₃ ⥤ 𝒟₃} (w' : TwoSquare H₂ L₂ R₂ H₃)
+          ⦃esR₁ : Functor.EssSurj R₁⦄ ⦃gew : GuitartExact {R = R₁} {B = H₂} w⦄
+          → GuitartExact {R = R₁ ⋙ R₂} {B = H₃}
+              (TwoSquare.v_comp {R = R₁} {B = H₂} {R'' = R₂} {B'' = H₃} w w')
+            ↔ GuitartExact {R = R₂} {B = H₃} w'
+      v_comp_iff_of_EssSurj w' ⦃gew⦄ =
+          (λ x. of_v_comp w' ⦃gew = gew⦄ ⦃geww' = x⦄, λ x. v_comp w w' ⦃hw = gew⦄ ⦃hw' = x⦄)
+
+      pub v_comp'_iff_of_EssSurj :
+          {L₂ : 𝒞₂ ⥤ 𝒞₃} {R₂ : 𝒟₂ ⥤ 𝒟₃} {H₃ : 𝒞₃ ⥤ 𝒟₃} (w' : TwoSquare H₂ L₂ R₂ H₃) {L₁₂ : 𝒞₁ ⥤ 𝒞₃}
+          {R₁₂ : 𝒟₁ ⥤ 𝒟₃} (eL : L₁ ⋙ L₂ ≅ᶠ L₁₂) (eR : R₁ ⋙ R₂ ≅ᶠ R₁₂) ⦃esR₁ : Functor.EssSurj R₁⦄
+          ⦃gew : GuitartExact {R = R₁} {B = H₂} w⦄
+          → GuitartExact {R = R₁₂} {B = H₃} (TwoSquare.v_comp' w {R₂ = R₂} {H₃ = H₃} w' eL eR)
+            ↔ GuitartExact {R = R₂} {B = H₃} w'
+      v_comp'_iff_of_EssSurj w' eL eR =
+          search (Up.VerticalComposition.TwoSquare.GuitartExact.of_v_comp', v_comp')
+
+      pub v_comp_iff_of_equivalences :
+          {H₃ : 𝒞₃ ⥤ 𝒟₃} (eL : 𝒞₂ ≌ 𝒞₃) (eR : 𝒟₂ ≌ 𝒟₃) (w' : H₂ ⋙ eR.functor ≅ᶠ eL.functor ⋙ H₃)
+          → GuitartExact {R = R₁ ⋙ eR.functor} {B = H₃}
+              (TwoSquare.v_comp {R = R₁} {B = H₂} {R'' = eR.functor} {B'' = H₃} w w'.hom)
+            ↔ GuitartExact {R = R₁} {B = H₂} w
+      v_comp_iff_of_equivalences {H₃} eL eR w' =
+          (λ h. subst GuitartExact (sym e) (
+              v_comp' v o.hom ⦃gew = h⦄
+                ⦃gew' = guitart_exact_of_is_equivalence_of_is_iso o.hom
+                  ⦃equL = Equivalence.is_equivalence_inverse eL⦄
+                  ⦃equR = Equivalence.is_equivalence_inverse eR⦄ ⦃isow = Iso.is_iso_hom o⦄⦄
+                α β),
+            λ h.
+              v_comp {H₁ = H₁} {L₁ = L₁} {R₁ = R₁} {H₂ = H₂} w {H₃ = H₃} w'.hom ⦃hw = h⦄
+                ⦃hw' = guitart_exact_of_is_equivalence_of_is_iso {T = H₂} {L = eL.functor}
+                  {R = eR.functor} {B = H₃} w'.hom ⦃equL = Equivalence.is_equivalence_functor eL⦄
+                  ⦃equR = Equivalence.is_equivalence_functor eR⦄ ⦃isow = Iso.is_iso_hom w'⦄⦄)
+        where
+          v : TwoSquare H₁ (L₁ ⋙ eL.functor) (R₁ ⋙ eR.functor) H₃
+          v =
+              TwoSquare.v_comp {T = H₁} {L = L₁} {R = R₁} {B = H₂} {R'' = eR.functor} {B'' = H₃} w
+                w'.hom
+
+          c : CatCommSq H₂ eL.functor eR.functor H₃
+          c = record { iso = w' }
+
+          o : H₃ ⋙ eR.inverse ≅ᶠ eL.inverse ⋙ H₂
+          o = (CatCommSq.v_inv H₂ eL eR H₃ c).iso
+
+          α : (L₁ ⋙ eL.functor) ⋙ eL.inverse ≅ᶠ L₁
+          α = Iso.trans (Functor.associator L₁ eL.functor eL.inverse) (
+              Iso.trans (Functor.iso_whisker_left L₁ (Iso.symm eL.unit_iso))
+                (Functor.right_unitor L₁))
+
+          β : (R₁ ⋙ eR.functor) ⋙ eR.inverse ≅ᶠ R₁
+          β = Iso.trans (Functor.associator R₁ eR.functor eR.inverse) (
+              Iso.trans (Functor.iso_whisker_left R₁ (Iso.symm eR.unit_iso))
+                (Functor.right_unitor R₁))
+
+          ha : (x : C₁) → (⇓ α.hom).app x ≡ (⇓ eL.unit_iso.inv).app (L₁.obj x)
+          ha x = unfold CategoryStruct-comp in Category.id-comp _ ∙ Category.comp-id _
+
+          hb : (x : C₁) → (⇓ β.inv).app (H₁.obj x) ≡ (⇓ eR.unit_iso.hom).app (R₁.obj (H₁.obj x))
+          hb x = unfold CategoryStruct-comp in Category.comp-id _ ∙ Category.id-comp _
+
+          k : (x : C₁)
+              → (⇓ β.inv).app (H₁.obj x)
+                  ≫ eR.inverse $₁ (⇓ v).app x
+                  ≫ (⇓ o.hom).app (eL.functor.obj (L₁.obj x))
+                  ≫ H₂ $₁ (⇓ α.hom).app x
+                ≡ (⇓ w).app x
+          k x =
+              let Y = L₁.obj x in
+              let f = eL.functor.obj Y in
+              let r = R₁.obj (H₁.obj x) in
+              let a = (⇓ w).app x in
+              let b = (⇓ w'.hom).app Y in
+              let u = (⇓ eL.unit_iso.hom).app Y in
+              let p = (⇓ eL.unit_iso.inv).app Y in
+              let m = H₂ $₁ p in
+              let n = ⇓ eR.unit_iso.inv in
+              let q = (⇓ eL.counit_iso.inv).app f in
+              let wi = (⇓ w'.inv).app (eL.inverse.obj f) in
+              let i = n.app (H₂.obj (eL.inverse.obj f)) in
+              let z = (⇓ eR.unit_iso.hom).app r in
+              let G = eR.inverse in
+              let F = eR.functor in
+              let s = G $₁ (H₃ $₁ q) in
+              rw (hb x, ha x,
+                  v_comp-app {T = H₁} {L = L₁} {R = R₁} {B = H₂} {R'' = eR.functor} {B'' = H₃} w
+                    w'.hom x,
+                  CatCommSq.v_inv-iso-hom-app H₂ eL eR H₃ c f)
+                (ap (λ t. z ≫ G $₁ (F $₁ a ≫ b) ≫ t)
+                    (Category.assoc s (G $₁ wi ≫ i) m ∙ ap (s ≫◌) (Category.assoc (G $₁ wi) i m))
+                  ∙ ap (z ≫◌) (Functor.map-comp_assoc G (F $₁ a) b (s ≫ G $₁ wi ≫ i ≫ m))
+                  ∙ ap (λ t. z ≫ G $₁ F $₁ a ≫ t)
+                      ((ap (G $₁ b ≫◌) (sym (Functor.map-comp_assoc G (H₃ $₁ q) wi (i ≫ m)))
+                          ∙ sym (Functor.map-comp_assoc G b (H₃ $₁ q ≫ wi) (i ≫ m))
+                          ∙ ap (λ t. G $₁ t ≫ i ≫ m)
+                              (ap (λ t. b ≫ H₃ $₁ t ≫ wi) (Equivalence.counit_inv-app-functor eL Y)
+                                ∙ ap (b ≫◌) (NatTrans.naturality (⇓ w'.inv) u)
+                                ∙ Iso.hom-inv-id-app_assoc w' Y (F $₁ H₂ $₁ u)))
+                        ∙ NatTrans.naturality_assoc n (H₂ $₁ u) m)
+                  ∙ ap (z ≫◌) (NatTrans.naturality_assoc n a (H₂ $₁ u ≫ m))
+                  ∙ Iso.hom-inv-id-app_assoc eR.unit_iso r (a ≫ H₂ $₁ u ≫ m)
+                  ∙ ap (a ≫◌) (
+                      sym (Functor.map-comp H₂ u p)
+                      ∙ ap (H₂ $₁◌) (Iso.hom-inv-id-app eL.unit_iso Y)
+                      ∙ Functor.map-id H₂ Y)
+                  ∙ Category.comp-id a)
+
+          e :
+              w ≡ TwoSquare.v_comp' {H₁ = H₁} {H₂ = H₃} v {L₂ = eL.inverse} {R₂ = eR.inverse}
+                {H₃ = H₂} o.hom {L₁₂ = L₁} {R₁₂ = R₁} α β
+          e = NatTrans.ext' (
+              fun_ext λ x. sym (
+                v_comp'-app {H₁ = H₁} {R₁ = R₁ ⋙ eR.functor} {H₂ = H₃} v {L₂ = eL.inverse}
+                  {R₂ = eR.inverse} {H₃ = H₂} o.hom {L₁₂ = L₁} {R₁₂ = R₁} α β x
+                ∙ k x))
+
+      pub v_comp'_iff_of_equivalences :
+          {H₃ : 𝒞₃ ⥤ 𝒟₃} (E : 𝒞₂ ≌ 𝒞₃) (E' : 𝒟₂ ≌ 𝒟₃) (w' : H₂ ⋙ E'.functor ≅ᶠ E.functor ⋙ H₃)
+          {L₁₂ : 𝒞₁ ⥤ 𝒞₃} {R₁₂ : 𝒟₁ ⥤ 𝒟₃} (eL : L₁ ⋙ E.functor ≅ᶠ L₁₂) (eR : R₁ ⋙ E'.functor ≅ᶠ R₁₂)
+          → GuitartExact {R = R₁₂} {B = H₃}
+              (TwoSquare.v_comp' w {R₂ = E'.functor} {H₃ = H₃} w'.hom eL eR)
+            ↔ GuitartExact {R = R₁} {B = H₂} w
+      v_comp'_iff_of_equivalences {H₃} E E' w' eL eR =
+          Iff.trans
+            (whisker_vertical_iff (TwoSquare.v_comp {R = R₁} {R'' = E'.functor} {B'' = H₃} w w'.hom)
+              eL eR)
+            (v_comp_iff_of_equivalences E E' w')
+
+  from GuitartExact use v_comp as GuitartExact-v_comp
+
+pub from TwoSquare.GuitartExact use
+    whisker_vertical_of_is_iso_functor as TwoSquare-GuitartExact-whisker_vertical_of_is_iso_functor,
+    v_comp as TwoSquare-GuitartExact-v_comp
+
+-- ── rulesets
+pub ruleset simps = (TwoSquare.whisker_vertical-app, TwoSquare.GuitartExact.whisker_vertical_iff,
+    TwoSquare.v_comp'-app)
+
+pub ruleset unmarked = (TwoSquare.GuitartExact.v_comp')

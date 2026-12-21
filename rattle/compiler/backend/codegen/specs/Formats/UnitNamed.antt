@@ -1,14 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.codegen.types use unit-Named as Of-Named
-from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
-from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
-from Rattle.encoding.specs.Formats.Name use format as format_of_Name
+-- For the crate's own contracts.
 
-abbrev pub format : {T : Type 0} → Format T → Format (Of-Named T)
-format {T} T-format = do
-  id ← format_of_ItemId
-  name ← format_of_Name
-  item ← T-format
-  return (record { id = id; name = name; item = item })
+pub mod Backend
+pub mod Code
+pub mod Copies
+pub mod Definitions
+pub mod Descriptions
+pub mod Index
+pub mod Maps
+pub mod Names
+pub mod Parts
+pub mod Pieces
+pub mod Pointed
+pub mod Reading
+pub mod Reprs
+pub mod Scopes
+pub mod Sides
+pub mod Spelling
+pub mod SystemCalls
+pub mod Fills

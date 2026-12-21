@@ -1,86 +1,157 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What antt infers in or beneath an axiom's statement may differ from one check to the next. So a check that
-//! accepts a folder's axiom takes each module that the check of the whole folders had from that check's files.
+//! Holds antt to the bytes of a folder that the caller has hashed.
 
-use std::collections::BTreeSet;
-use std::path::Path;
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::ops::Range;
+use std::sync::Arc;
+use std::sync::OnceLock;
 
-use antt_elab::session::Cache;
-use antt_elab::session::ModuleReport;
+use antt_elab::message::WhyNot;
+use antt_elab::plugin::Plugins;
+use antt_elab::project as antt;
+use antt_elab::session::Child;
+use antt_elab::session::Kept;
+use antt_elab::session::ModuleText;
+use antt_elab::session::Modules;
+use antt_elab::session::ProjectModules;
+use antt_text::show::Mounts;
 
-use crate::check::BUILT_IN;
-use crate::project::Project;
-
-/// Where a check of whole folders lists its modules, in its cache. The last line shows that it is whole.
-const LIST: &str = "filed-modules";
-const END: &str = ".";
-
-#[derive(Default)]
-pub(super) struct Filed {
-    modules: BTreeSet<String>,
-    caches: Vec<Cache>,
+/// A library's files, one after another.
+pub(crate) struct Texts {
+    all: String,
+    modules: BTreeMap<String, Range<usize>>,
 }
 
-impl Filed {
-    /// This comes before the check, which writes to `own`. antt prefers a file there, and may not report it.
-    pub(super) fn needed_by(project: &Project, own: &Path) -> Result<Filed, String> {
-        let axioms = || project.axioms.keys().filter(|it| !is_built_in(&it.module));
-        if !project.whole.is_empty() || axioms().next().is_none() {
-            return Ok(Filed::default());
-        }
-
-        let modules = BTreeSet::from_iter(project.caches.iter().flat_map(|it| listed_in(it)));
-        if let Some(axiom) = axioms().find(|it| !modules.contains(&it.module)) {
-            return Err(refusal(&axiom.module));
-        }
-        let own = cache(own);
-        if let Some(name) = modules.iter().find(|it| own.path_of(it).exists()) {
-            return Err(refusal(name));
-        }
-        let caches = project.caches.iter().map(|it| cache(it)).collect();
-        Ok(Filed { modules, caches })
-    }
-
-    pub(super) fn were_taken(&self, reports: &[ModuleReport]) -> Result<(), String> {
-        for report in reports.iter().filter(|it| self.modules.contains(&it.name)) {
-            let is_there = |at: &PathBuf| self.caches.iter().any(|it| *at == it.path_of(&report.name));
-            let is_taken = report.origin.taken_from_its_file().is_some();
-            if !is_taken || !report.checked_file_at.as_ref().is_some_and(is_there) {
-                return Err(refusal(&report.name));
+impl Texts {
+    /// `paths` has blanks between them, and `bytes` a zero after each file.
+    pub(crate) fn new(library: &str, paths: &str, bytes: &[u8]) -> Option<Texts> {
+        let (mut modules, mut start) = (BTreeMap::new(), 0);
+        for path in paths.split_ascii_whitespace() {
+            let end = start + bytes[start..].iter().position(|it| *it == 0)?;
+            let name = format!("{library}.{}", path.strip_suffix(".antt")?.replace('/', "."));
+            let name = name.strip_suffix(".Lib").unwrap_or(&name);
+            if modules.insert(name.to_string(), start..end).is_some() {
+                return None;
             }
+            start = end + 1;
         }
-        Ok(())
+        let all = std::str::from_utf8(bytes).ok()?.to_string();
+        (start == all.len()).then_some(Texts { all, modules })
+    }
+
+    pub(crate) fn modules(&self) -> impl Iterator<Item = &String> {
+        self.modules.keys()
+    }
+
+    fn of(&self, module: &str) -> Option<&str> {
+        Some(&self.all[self.modules.get(module)?.clone()])
     }
 }
 
-/// It keeps those of an earlier check, which may not be reported again.
-pub(super) fn add(folder: &Path, names: Vec<String>) -> std::io::Result<()> {
-    let own = names.into_iter().filter(|it| !is_built_in(it));
-    let all = BTreeSet::from_iter(listed_in(folder).into_iter().chain(own));
-    let lines = all.iter().map(String::as_str).chain([END]);
-    std::fs::write(folder.join(LIST), String::from_iter(lines.flat_map(|it| [it, "\n"])))
+#[derive(Clone, Default)]
+pub(crate) struct Hashed {
+    pub(crate) libraries: BTreeMap<String, Arc<Texts>>,
+    /// The first module whose file has changed. antt may go on without one, so this fails the check.
+    changed: Arc<OnceLock<String>>,
 }
 
-fn listed_in(folder: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(folder.join(LIST)).unwrap_or_default();
-    let whole = text.strip_suffix(&format!("\n{END}\n")).unwrap_or_default();
-    whole.lines().map(String::from).collect()
+impl Hashed {
+    pub(crate) fn intact(&self) -> Result<(), String> {
+        self.changed.get().map_or(Ok(()), |name| Err(has_changed(name)))
+    }
+
+    pub(crate) fn over(&self, inner: ProjectModules) -> Over {
+        let hashed = self.clone();
+        Over { inner, hashed }
+    }
+
+    /// The module's text, if it is a hashed file's. It fails unless the folder still has a file for just those.
+    fn text(&self, name: &str, has_file: bool) -> Result<Option<&str>, String> {
+        let Some(texts) = name.split('.').next().and_then(|it| self.libraries.get(it)) else {
+            return Ok(None);
+        };
+        let text = texts.of(name);
+        if text.is_some() != has_file {
+            return Err(self.note_change(name));
+        }
+        Ok(text)
+    }
+
+    fn note_change(&self, name: &str) -> String {
+        _ = self.changed.set(name.to_string());
+        has_changed(name)
+    }
 }
 
-fn cache(folder: &Path) -> Cache {
-    let dir = folder.to_path_buf();
-    Cache { dir, threads: 0 }
+fn has_changed(module: &str) -> String {
+    format!("the file of `{module}` has changed since this step began")
 }
 
-fn is_built_in(module: &str) -> bool {
-    module.split('.').next() == Some(BUILT_IN)
+pub(crate) struct Over {
+    inner: ProjectModules,
+    hashed: Hashed,
 }
 
-fn refusal(module: &str) -> String {
-    format!(
-        "an axiom needs `{module}` as the logic step checked it, but `--checked-logic` lacks that, or none was given; remove each step's output and cache, and rebuild every step"
-    )
+/// `mark` keeps its default, so that antt asks for each text. Every other method has to be passed on.
+impl Modules for Over {
+    fn read(&mut self, name: &str) -> Result<ModuleText, String> {
+        let read = self.inner.read(name);
+        let hashed = self.hashed.text(name, read.is_ok())?;
+        let text = read?;
+        if hashed.is_some_and(|it| *it != *text.src) {
+            return Err(self.hashed.note_change(name));
+        }
+        Ok(text)
+    }
+
+    fn no_module(&mut self, name: &str) -> Option<String> {
+        let why = self.inner.no_module(name);
+        self.hashed.text(name, why.is_none()).err().or(why)
+    }
+
+    fn resolve(&mut self, from: Option<&str>, import: &str) -> Result<String, String> {
+        self.inner.resolve(from, import)
+    }
+
+    fn resolve_or_why(&mut self, from: Option<&str>, import: &str) -> Result<String, WhyNot> {
+        self.inner.resolve_or_why(from, import)
+    }
+
+    fn may_begin_with(&mut self, from: &str) -> Option<Arc<[String]>> {
+        self.inner.may_begin_with(from)
+    }
+
+    fn mounts(&mut self, from: &str) -> Mounts {
+        self.inner.mounts(from)
+    }
+
+    fn children_given(&mut self, name: &str) -> Option<Vec<Child>> {
+        self.inner.children_given(name)
+    }
+
+    fn named_whole(&mut self, name: &str) -> Result<String, String> {
+        self.inner.named_whole(name)
+    }
+
+    fn wants_its_text(&mut self, name: &str) -> bool {
+        self.inner.wants_its_text(name)
+    }
+
+    fn kept(&mut self) -> Option<&mut Kept> {
+        self.inner.kept()
+    }
+
+    fn project(&self) -> Option<(&antt::Project, Option<usize>)> {
+        self.inner.project()
+    }
+
+    fn names_are_fixed(&self) -> bool {
+        self.inner.names_are_fixed()
+    }
+
+    fn plugins(&self) -> Plugins {
+        self.inner.plugins()
+    }
 }

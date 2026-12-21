@@ -1,100 +1,73 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The everyday consequences of a ring's laws.
-use Prim.Native.Nat
+-- The everyday consequences of a semifield's laws.
 from Prim.Native.Nat use suc, zero, ℕ
-from solver.Algebra use Ring
+from solver.Algebra use Semifield
 from std.Logic use ◌≢◌
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
-mod RingLaws {ℓ} {R : Type ℓ} (A : Ring R) where
-from solver.Laws A.semiring use add-add-add_comm, add_right_comm, nat-add, one-mul, zero-add
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+mod SemifieldLaws {ℓ} {R : Type ℓ} (F : Semifield R) where
+from solver.Laws F.semiring use mul_right_comm, one-mul, one-ne-zero_of_ne-zero
 
-infixl 65 ◌+◌ ◌-◌
-infixl 70 ◌*◌
-open A use
-    neg, ◌-◌, add-neg, sub-eq,
-    semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, nat, add_assoc, add_comm, add-zero, mul_comm, mul-zero, mul-add}
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+open F use
+    ◌/◌, div-eq, mul-recip, recip-zero, recip-mul, recip-recip,
+    semiring.{𝟘, 𝟙, ◌*◌, ◌^◌, recip, mul_assoc, mul_comm, mul-one, mul-zero, pow-zero, pow-suc}
 
-pub neg-add_cancel : (x : R) → neg x + x ≡ 𝟘
-neg-add_cancel x = add_comm (neg x) x ∙ add-neg x
+pub recip-one : recip 𝟙 ≡ 𝟙
+recip-one =
+    sym (mul-one (recip 𝟙))
+    ∙ ap (recip 𝟙 *◌) (sym (recip-recip 𝟙))
+    ∙ sym (recip-mul 𝟙 (recip 𝟙))
+    ∙ ap recip (one-mul (recip 𝟙))
+    ∙ recip-recip 𝟙
 
-pub add-neg_cancel_right : (x y : R) → x + y + neg y ≡ x
-add-neg_cancel_right x y = add_assoc x y (neg y) ∙ ap (x +◌) (add-neg y) ∙ add-zero x
+pub recip-pow : (x : R) (n : ℕ) → recip (x ^ n) ≡ recip x ^ n
+recip-pow x zero = ap recip (pow-zero x) ∙ recip-one ∙ sym (pow-zero (recip x))
+recip-pow x (suc n) =
+    ap recip (pow-suc x n)
+    ∙ recip-mul (x ^ n) x
+    ∙ ap (◌* recip x) (recip-pow x n)
+    ∙ sym (pow-suc (recip x) n)
 
-pub neg-add_cancel_right : (x y : R) → x + neg y + y ≡ x
-neg-add_cancel_right x y = add_right_comm x (neg y) y ∙ add-neg_cancel_right x y
+pub recip-mul_cancel : (x : R) → x ≢ 𝟘 → recip x * x ≡ 𝟙
+recip-mul_cancel x h = mul_comm (recip x) x ∙ mul-recip x h
 
-pub add_right_cancel : (z : R) {x y : R} → x + z ≡ y + z → x ≡ y
-add_right_cancel z {x} {y} e =
-    sym (add-neg_cancel_right x z) ∙ ap (◌+ neg z) e ∙ add-neg_cancel_right y z
+pub mul-recip_cancel_right : (x y : R) → y ≢ 𝟘 → x * y * recip y ≡ x
+mul-recip_cancel_right x y h = mul_assoc x y (recip y) ∙ ap (x *◌) (mul-recip y h) ∙ mul-one x
 
-pub add_left_cancel : (x : R) {y z : R} → x + y ≡ x + z → y ≡ z
-add_left_cancel x {y} {z} e = add_right_cancel x (add_comm y x ∙ e ∙ add_comm x z)
+pub recip-mul_cancel_right : (x y : R) → y ≢ 𝟘 → x * recip y * y ≡ x
+recip-mul_cancel_right x y h = mul_right_comm x (recip y) y ∙ mul-recip_cancel_right x y h
 
-pub neg-eq_of_add-eq-zero : {x y : R} → x + y ≡ 𝟘 → neg x ≡ y
-neg-eq_of_add-eq-zero {x} e = add_left_cancel x (add-neg x ∙ sym e)
+pub mul-recip-mul_right : (x y z : R) → z ≢ 𝟘 → x * z * recip (y * z) ≡ x * recip y
+mul-recip-mul_right x y z h =
+    ap (x * z *◌) (recip-mul y z ∙ mul_comm (recip y) (recip z))
+    ∙ sym (mul_assoc (x * z) (recip z) (recip y))
+    ∙ ap (◌* recip y) (mul-recip_cancel_right x z h)
 
-pub neg-zero : neg 𝟘 ≡ 𝟘
-neg-zero = neg-eq_of_add-eq-zero (add-zero 𝟘)
+pub mul_right_cancel : (z : R) → z ≢ 𝟘 → {x y : R} → x * z ≡ y * z → x ≡ y
+mul_right_cancel z h {x} {y} e =
+    sym (mul-recip_cancel_right x z h) ∙ ap (◌* recip z) e ∙ mul-recip_cancel_right y z h
 
-pub neg-neg : (x : R) → neg (neg x) ≡ x
-neg-neg x = neg-eq_of_add-eq-zero (neg-add_cancel x)
+pub mul_left_cancel : (x : R) → x ≢ 𝟘 → {y z : R} → x * y ≡ x * z → y ≡ z
+mul_left_cancel x h {y} {z} e = mul_right_cancel x h (mul_comm y x ∙ e ∙ mul_comm x z)
 
-pub neg-add : (x y : R) → neg (x + y) ≡ neg x + neg y
-neg-add x y =
-    neg-eq_of_add-eq-zero
-      (add-add-add_comm x y (neg x) (neg y) ∙ ap₂ ◌+◌ (add-neg x) (add-neg y) ∙ add-zero 𝟘)
+pub recip-eq_of_mul-eq-one : {x y : R} → x ≢ 𝟘 → x * y ≡ 𝟙 → recip x ≡ y
+recip-eq_of_mul-eq-one {x} h e = mul_left_cancel x h (mul-recip x h ∙ sym e)
 
-pub mul-neg : (x y : R) → x * neg y ≡ neg (x * y)
-mul-neg x y =
-    sym (neg-eq_of_add-eq-zero (sym (mul-add x y (neg y)) ∙ ap (x *◌) (add-neg y) ∙ mul-zero x))
+pub mul-ne-zero : {x y : R} → x ≢ 𝟘 → y ≢ 𝟘 → x * y ≢ 𝟘
+mul-ne-zero {x} h k e = k (mul_left_cancel x h (e ∙ sym (mul-zero x)))
 
-pub neg-mul : (x y : R) → neg x * y ≡ neg (x * y)
-neg-mul x y = mul_comm (neg x) y ∙ mul-neg y x ∙ ap neg (mul_comm y x)
+pub pow-ne-zero : {x : R} → x ≢ 𝟘 → (n : ℕ) → x ^ n ≢ 𝟘
+pow-ne-zero {x} h zero = λ e. one-ne-zero_of_ne-zero h (sym (pow-zero x) ∙ e)
+pow-ne-zero {x} h (suc n) = λ e. mul-ne-zero (pow-ne-zero h n) h (sym (pow-suc x n) ∙ e)
 
-pub neg-mul-neg : (x y : R) → neg x * neg y ≡ x * y
-neg-mul-neg x y = neg-mul x (neg y) ∙ ap neg (mul-neg x y) ∙ neg-neg (x * y)
+pub recip-ne-zero : {x : R} → x ≢ 𝟘 → recip x ≢ 𝟘
+recip-ne-zero {x} h e = h (sym (recip-recip x) ∙ ap recip e ∙ recip-zero)
 
-pub neg-one-mul : (x : R) → neg 𝟙 * x ≡ neg x
-neg-one-mul x = neg-mul 𝟙 x ∙ ap neg (one-mul x)
+pub div-one : (x : R) → x / 𝟙 ≡ x
+div-one x = div-eq x 𝟙 ∙ ap (x *◌) recip-one ∙ mul-one x
 
-pub neg-ne-zero : {x : R} → x ≢ 𝟘 → neg x ≢ 𝟘
-neg-ne-zero {x} h e = h (sym (neg-neg x) ∙ ap neg e ∙ neg-zero)
-
-pub sub_self : (x : R) → x - x ≡ 𝟘
-sub_self x = sub-eq x x ∙ add-neg x
-
-pub sub-zero : (x : R) → x - 𝟘 ≡ x
-sub-zero x = sub-eq x 𝟘 ∙ ap (x +◌) neg-zero ∙ add-zero x
-
-pub zero-sub : (x : R) → 𝟘 - x ≡ neg x
-zero-sub x = sub-eq 𝟘 x ∙ zero-add (neg x)
-
-pub sub-add_cancel : (x y : R) → x - y + y ≡ x
-sub-add_cancel x y = ap (◌+ y) (sub-eq x y) ∙ neg-add_cancel_right x y
-
-pub add-sub_cancel : (x y : R) → x + y - y ≡ x
-add-sub_cancel x y = sub-eq (x + y) y ∙ add-neg_cancel_right x y
-
-pub eq_of_add-neg-eq-zero : {x y : R} → x + neg y ≡ 𝟘 → x ≡ y
-eq_of_add-neg-eq-zero {y} e = add_right_cancel (neg y) (e ∙ sym (add-neg y))
-
-pub eq_of_sub-eq-zero : {x y : R} → x - y ≡ 𝟘 → x ≡ y
-eq_of_sub-eq-zero {x} {y} e = eq_of_add-neg-eq-zero (sym (sub-eq x y) ∙ e)
-
--- the difference of two natural numbers, where k is what the first has more
-pub nat-add-neg : (m n k : ℕ) → m ≡ k Nat.+ n → nat m + neg (nat n) ≡ nat k
-nat-add-neg m n k e =
-    ap (◌+ neg (nat n)) (ap nat e ∙ nat-add k n) ∙ add-neg_cancel_right (nat k) (nat n)
-
-pub nat_injective : ((n : ℕ) → nat (suc n) ≢ 𝟘) → (m n : ℕ) → nat m ≡ nat n → m ≡ n
-nat_injective h m n e = go (m Nat.- n) (n Nat.- m) refl refl
-  where
-    go : (j k : ℕ) → m Nat.- n ≡ j → n Nat.- m ≡ k → m ≡ n
-    go zero zero p q = omega
-    go (suc j) k p q =
-        absurd (h j (sym (nat-add-neg m n (suc j) omega) ∙ ap (◌+ neg (nat n)) e ∙ add-neg (nat n)))
-    go zero (suc k) p q =
-        absurd (
-          h k (sym (nat-add-neg n m (suc k) omega) ∙ ap (◌+ neg (nat m)) (sym e) ∙ add-neg (nat m)))
+pub div-mul_cancel : (x y : R) → y ≢ 𝟘 → x / y * y ≡ x
+div-mul_cancel x y h = ap (◌* y) (div-eq x y) ∙ recip-mul_cancel_right x y h

@@ -1,310 +1,188 @@
--- Copyright (c) 2023 Antoine Labelle. All rights reserved.
+-- Copyright (c) 2021 David Wärn. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Antoine Labelle
+-- Authors: David Wärn
 -- Modified by Anthropic, 2026-12-13
 --
--- # Single-object quiver
+-- ## Wide subquivers
 --
--- Single object quiver with a given arrows type.
---
--- ## Main definitions
---
--- Given a type `α`, `Quiver.SingleObj α` is `Unit` in a record, whose single object is called
--- `star α`, with `Quiver` structure such that `star α ⟶ star α` is the type `α`. An element `x : α`
--- can be reinterpreted as an element of `star α ⟶ star α` using `Quiver.SingleObj.to_hom`. More
--- generally, a list of elements of `a` can be reinterpreted as a path from `star α` to itself using
--- `Quiver.SingleObj.path_equiv_list`.
+-- A wide subquiver `H` of a quiver `H` consists of a subset of the edge set `a ⟶ b` for
+-- every pair of vertices `a b : V`. We include 'wide' in the name to emphasize that these
+-- subquivers by definition contain all vertices.
 
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Unique.PUnit
-from mathlib.Combinatorics.Quiver.Basic use
-    Quiver, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌⟶q⟨◌⟩◌
-from mathlib.Combinatorics.Quiver.Path use Quiver-Path-coded
-from mathlib.Combinatorics.Quiver.Prefunctor use Prefunctor-coded, ◌$q◌, ◌⋙q◌, ◌⥤q◌
-use mathlib.Combinatorics.Quiver.Prefunctor.Prefunctor
-use mathlib.Core.Prelude.List
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Function.Basic.Involutive
+from mathlib.Combinatorics.Quiver.Basic use Quiver, Quiver-Hom-coded, ◌⟶q⟨◌⟩◌
+use mathlib.Data.Set.Defs.Set
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, H, HEqᵖ-intro, L-back, List, P-line, U, Unwrap, Wrap, ap, dec, enc, eq_of_heq, in_all,
-    in_eq, in_refl, refl, sym, ⇑, ⇓, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El-coded, Subtype, Unwrap, Wrap, by_fields, in_all, in_refl, refl, Π_coded, Σ_coded,
+    Ω_coded, ∅, ◌↔◌, ◌∈ᵖ◌, ◌≡◌, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Involutive, LeftInverse, PUnit-unique, RightInverse, Unique, cast-heq,
-    default, id, ◌∘◌
+    Bot, Inhabited, Set, Set-coded, Set-has_empty_collection, Set-has_membership, Top, default,
+    set_of, ⊤, ◌≍◌
 from std.Equiv use ◌≃◌
-from std.List use [], ◌∷◌
-mod Box where
-  pub from mathlib.Base.Exact.Paths.Box use H, path
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun, mk, symm
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
 mod HEq where
   pub from mathlib.Base.Plain.HEq use over
-  pub from mathlib.Core.Core.HEq use trans
-mod Id where
-  pub from mathlib.Base.Codes.Inductive.Id use cong
-mod Unit' where
-  pub from mathlib.Core.Prelude.Unit' use coded
+  pub from mathlib.Core.Prelude.HEq use rfl
+
+-- A wide subquiver `H` of `G` picks out a set `H a b` of arrows from `a` to `b`
+-- for every pair of vertices `a b`.
+unfoldable pub WideSubquiver {ℓ κ} : {V : Type ℓ} (quiV : Quiver {ℓ, κ} V) → Type (ℓ ⊔ κ)
+WideSubquiver {V} quiV = (a b : V) → Set (a ⟶q⟨ quiV ⟩ b)
+
+pub mod WideSubquiver where
+  instance unfoldable abbrev pub coded {ℓ κ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ {quiV : Quiver {ℓ, κ} V} → Coded (WideSubquiver quiV)
+  unfolding WideSubquiver
+  coded = Π_coded
+
+  -- A type synonym for `V`, when thought of as a quiver having only the arrows from
+  -- some `WideSubquiver`.
+  unfoldable pub ToType {ℓ κ} :
+      (V : Type ℓ) ⦃quiV : Quiver {ℓ, κ} V⦄ (x : WideSubquiver quiV) → Type ℓ
+  ToType V x = V
+
+  pub mod ToType where
+    instance unfoldable abbrev pub coded {ℓ κ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {quiV : Quiver {ℓ, κ} V} {x : WideSubquiver quiV}
+        → Coded (ToType V ⦃quiV = quiV⦄ x)
+    unfolding ToType
+    coded ⦃cV⦄ = cV
+
+  from ToType use coded as ToType-coded
+
+  mod _ {ℓ κ} {V : Type ℓ} {quiV : Quiver {ℓ, κ} V} where
+    unfoldable abbrev pub unwrap : (x : WideSubquiver quiV) (a b : V) → Set (a ⟶q⟨ quiV ⟩ b)
+    unfolding WideSubquiver
+    unwrap x a b = x a b
+
+  pub mod ToType where
+    mod _ {ℓ κ} {V : Type ℓ} {quiV : Quiver {ℓ, κ} V} where
+      unfoldable abbrev pub unwrap : {x : WideSubquiver quiV} (y : ToType V ⦃quiV = quiV⦄ x) → V
+      unfolding ToType
+      unwrap y = y
+
+  -- A wide subquiver viewed as a quiver on its own.
+  instance abbrev pub quiver {ℓ κ} :
+      {V : Type ℓ} ⦃quiV : Quiver {ℓ, κ} V⦄ (H : WideSubquiver quiV) → Quiver {ℓ, κ} (ToType V H)
+  quiver ⦃quiV⦄ H = record {
+    Hom = λ a b.
+        ⟨ Subtype (λ (f : ToType.unwrap a ⟶q⟨ quiV ⟩ ToType.unwrap b).
+          f ∈ᵖ unwrap H (ToType.unwrap a) (ToType.unwrap b)) ⟩;
+  }
+
+  unfoldable abbrev pub wrap {ℓ κ} :
+      {V : Type ℓ} {quiV : Quiver {ℓ, κ} V} (x : (a b : V) → Set (a ⟶q⟨ quiV ⟩ b))
+      → WideSubquiver quiV
+  unfolding WideSubquiver
+  wrap x = x
+
+unfoldable pub from WideSubquiver use coded as WideSubquiver-coded
+unfoldable pub from WideSubquiver.ToType use coded as WideSubquiver-ToType-coded
+pub from WideSubquiver use quiver as WideSubquiver-quiver
 
 pub mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-path, Hom-unwrap
-  pub from mathlib.Combinatorics.Quiver.Path.Quiver use Path
-  pub from mathlib.Combinatorics.Quiver.Symmetric.Quiver use HasInvolutiveReverse, HasReverse
-  unfoldable pub from mathlib.Combinatorics.Quiver.Symmetric.Quiver use reverse
+  mod _ {ℓ κ} {V : Type ℓ} ⦃quiV : Quiver {ℓ, κ} V⦄ where
+    instance abbrev pub has_bot_wide_subquiver : Bot (WideSubquiver quiV)
+    has_bot_wide_subquiver = record { bot = WideSubquiver.wrap λ _ _. ∅ }
 
-  pub mod Path where
-    pub from mathlib.Combinatorics.Quiver.Path.Quiver.Path use cons-at, nil-at
-    unfoldable pub from mathlib.Combinatorics.Quiver.Cast.Quiver.Path use cast
+    instance abbrev pub has_top_wide_subquiver : Top (WideSubquiver quiV)
+    has_top_wide_subquiver = record { top = WideSubquiver.wrap λ _ _. Set.univ }
 
-pub mod Quiver where
-  -- `Unit` in a box that carries the type `x`, used to define single-object quivers.
-  pub record SingleObj {ℓ} (x : Type ℓ) : Type 0 where
-    pub out : Unit {0}
+    instance abbrev pub inhabited_wide_subquiver : Inhabited (WideSubquiver quiV)
+    inhabited_wide_subquiver = record { default = ⊤ }
 
-  pub mod SingleObj where
-    mod _ {ℓ} {x : Type ℓ} where
-      instance abbrev pub coded : Coded (SingleObj x)
-      coded = record {
-        code = λ a. Unit'.coded.code a.out;
-        inj = λ a b p.
-            Id.cong {B = SingleObj x} (λ (z : Unit {0}). record { out = z })
-              (Unit'.coded.inj a.out b.out p);
-      }
+  -- `Total V` is the type of _all_ arrows of `V`.
+  pub record Total {ℓ κ} {V : Type ℓ} (quiV : Quiver {ℓ, κ} V) : Type (ℓ ⊔ κ) where
+    -- the source vertex of an arrow
+    pub left : V
+    -- the target vertex of an arrow
+    pub right : V
+    -- an arrow
+    pub hom : left ⟶q⟨ quiV ⟩ right
 
-      abbrev pub wrap : (a : Unit {0}) → SingleObj x
-      wrap a = record { out = a }
+  pub mod Total where
+    instance abbrev pub coded {ℓ κ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {quiV : Quiver {ℓ, κ} V} → Coded (Total quiV)
+    coded =
+        by_fields (_ × (_ × _)) (λ s. (s.left, (s.right, s.hom)))
+          (λ t. record { left = t.0; right = t.1.0; hom = t.1.1 }) λ _. Id.refl
 
-      abbrev pub unwrap : (a : SingleObj x) → Unit {0}
-      unwrap a = a.out
+    abbrev pub mk {ℓ κ} :
+        {V : Type ℓ} ⦃quiV : Quiver {ℓ, κ} V⦄ (left right : V) (hom : left ⟶q⟨ quiV ⟩ right)
+        → Total quiV
+    mk left right hom = record { left = left; right = right; hom = hom }
 
-      instance abbrev pub wrap-cast : Wrap (SingleObj x)
-      wrap-cast = record { Inner = Unit; fn = wrap }
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃quiV : Quiver {ℓ, κ} V⦄ {x y : Total quiV} where
+      pub ext : (left : x.left ≡ y.left) (right : x.right ≡ y.right) (hom : x.hom ≍ y.hom) → x ≡ y
+      ext left right hom =
+          let e = HEq.over (λ j. ⟨ left j ⟶q⟨ quiV ⟩ right j ⟩) hom in
+          λ i. record { left = left i; right = right i; hom = e i }
 
-      instance abbrev pub unwrap-cast : Unwrap (SingleObj x)
-      unwrap-cast = record { Inner = Unit; fn = unwrap }
+      pub ext_iff : x ≡ y ↔ x.left ≡ y.left × (x.right ≡ y.right × x.hom ≍ y.hom)
+      ext_iff =
+          (λ h. rw (← h) (refl, (refl, HEq.rfl)), λ (left, (left', right')). ext left left' right')
 
-      pub point : (a : SingleObj x) → H ⟨ SingleObj x ⟩ a (⟨◌⟩ Unit ⦃c = Unit'.coded⦄) a.out
-      point a =
-          Box.H (SingleObj x) Unit Unit'.coded (λ a. a.out) (λ z. record { out = z }) (λ a _. a)
-            (λ z _. z) coded.inj a
+  from Total use coded as Total-coded
 
-      pub path : ⟨ SingleObj x ⟩ ≡ ⟨ Unit {0} ⟩ ⦃c = Unit'.coded⦄
-      path =
-          Box.path (SingleObj x) Unit Unit'.coded (λ a. a.out) (λ z. record { out = z }) (λ a _. a)
-            (λ z _. z) coded.inj
+  -- A wide subquiver of `G` can equivalently be viewed as a total set of arrows.
+  unfoldable pub wide_subquiver_equiv_set_total {ℓ κ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ (quiV : Quiver {ℓ, κ} V) → WideSubquiver quiV ≃ Set (Total quiV)
+  unfolding Set WideSubquiver ◌∈ᵖ◌
+  wide_subquiver_equiv_set_total quiV =
+      let instance iquiV = quiV in
+      Equiv.mk (λ H. set_of λ e. e.hom ∈ᵖ WideSubquiver.unwrap H e.left e.right)
+        (λ S. WideSubquiver.wrap λ a b. set_of λ e. Total.mk a b e ∈ᵖ S) (in_all λ _. in_refl)
+        (in_all λ _. in_refl)
 
-    instance abbrev pub unique {ℓ} : (x : Type ℓ) → Unique (SingleObj x)
-    unique x = record {
-      to_inhabited = record { default = wrap (default ⦃i = PUnit.unique.to_inhabited⦄) };
-      uniq' = λ _. in_refl;
-    }
+  -- An `L`-labeling of a quiver assigns to every arrow an element of `L`.
+  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+  abbrev pub Labeling {ℓ κ μ} :
+      {V : Type ℓ} (quiV : Quiver {ℓ, κ} V) (L : Type μ) → Type (ℓ ⊔ μ ⊔ κ)
+  Labeling {V} quiV L = (a b : V) → (a ⟶q⟨ quiV ⟩ b) → L
 
-    instance abbrev pub quiver {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → Quiver {0, ℓ} (SingleObj α)
-    quiver α = record { Hom = λ _ _. ⟨ α ⟩ }
+  pub mod Labeling where
+    abbrev pub coded {ℓ κ μ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {quiV : Quiver {ℓ, κ} V} {L : Type μ} ⦃cL : Coded L⦄
+        → Coded (Labeling quiV L)
+    coded = Π_coded
 
-    -- The single object in `SingleObj α`.
-    unfoldable pub star {ℓ} : (α : Type ℓ) → SingleObj α
-    star α = default ⦃i = (unique α).to_inhabited⦄
+    instance abbrev pub inhabited {ℓ κ μ} :
+        {V : Type ℓ} ⦃quiV : Quiver {ℓ, κ} V⦄ (L : Type μ) ⦃inhL : Inhabited L⦄
+        → Inhabited (Labeling quiV L)
+    inhabited L = record { default = λ _ _ _. default }
 
-pub from Quiver.SingleObj use
-    coded as Quiver-SingleObj-coded, quiver as Quiver-SingleObj-quiver,
-    unique as Quiver-SingleObj-unique, unwrap-cast as Quiver-SingleObj-unwrap-cast,
-    wrap-cast as Quiver-SingleObj-wrap-cast
+  from Labeling use inhabited as Labeling-inhabited
 
-pub mod Equiv where
-  abbrev pub via_single_obj {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x : α ≃ α)
-      → α ≃ Quiver.SingleObj.star α ⟶q⟨ Quiver.SingleObj.quiver α ⟩ Quiver.SingleObj.star α
-  via_single_obj {α} x =
-      mk (λ a. ⇑ (x.0 a)) (λ a. inv_fun x (⇓ a)) (equiv_left x)
-        (in_all λ x'. in_eq (ap (λ (x : α). ⇑ x) {y = ⇓ x'} (dec (equiv_right x ⬝ ⇓ x'))))
+pub from Quiver use
+    has_bot_wide_subquiver as Quiver-has_bot_wide_subquiver,
+    has_top_wide_subquiver as Quiver-has_top_wide_subquiver,
+    inhabited_wide_subquiver as Quiver-inhabited_wide_subquiver
+pub from Quiver.Total use coded as Quiver-Total-coded
+pub from Quiver.Labeling use inhabited as Quiver-Labeling-inhabited
 
-pub mod Quiver where
-  pub mod SingleObj where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub ext : {x y : SingleObj α} → x ≡ y
-      ext = refl
+pub mod WideSubquiver where
+  mod _ {ℓ κ} {V : Type ℓ} {quiV : Quiver {ℓ, κ} V} where
+    instance abbrev pub wrap-cast : Wrap (WideSubquiver quiV)
+    wrap-cast = record { Inner = (a b : V) → Set (a ⟶q⟨ quiV ⟩ b); fn = wrap }
 
-      -- Equip `SingleObj α` with a reverse operation.
-      abbrev pub has_reverse : (rev : α → α) → HasReverse (quiver α)
-      has_reverse rev = record { reverse' = λ _ _ a. ⇑ (rev (⇓ a)) }
+    instance abbrev pub unwrap-cast : Unwrap (WideSubquiver quiV)
+    unwrap-cast = record { Inner = (a b : V) → Set (a ⟶q⟨ quiV ⟩ b); fn = unwrap }
 
-      -- Equip `SingleObj α` with an involutive reverse operation.
-      abbrev pub has_involutive_reverse :
-          (rev : α → α) (h : Involutive rev) → HasInvolutiveReverse (quiver α)
-      has_involutive_reverse rev h = record {
-        to_has_reverse = has_reverse rev;
-        inv'' = unfold reverse in λ a b x. in_eq (ap (λ (x : α). ⇑ x) (Involutive.unfold h _));
-      }
+  pub mod ToType where
+    mod _ {ℓ κ} {V : Type ℓ} {quiV : Quiver {ℓ, κ} V} where
+      mod _ {x : WideSubquiver quiV} where
+        instance abbrev pub unwrap-cast : Unwrap (ToType V ⦃quiV = quiV⦄ x)
+        unwrap-cast = record { Inner = V; fn = unwrap }
 
-      -- The type of arrows from `star α` to itself is equivalent to the original type `α`.
-      unfoldable pub to_hom : α ≃ star α ⟶q⟨ quiver α ⟩ star α
-      to_hom = Equiv.via_single_obj (Equiv.refl α)
+        unfoldable abbrev pub wrap : (y : V) → ToType V ⦃quiV = quiV⦄ x
+        unfolding ToType
+        wrap y = y
 
-      pub to_hom_apply : (a : α) → ⇓ (⟦ to_hom ⟧ a) ≡ a
-      unfolding DFunLike.coe Equiv.refl to_hom
-      to_hom_apply a = refl
+        instance abbrev pub wrap-cast : Wrap (ToType V ⦃quiV = quiV⦄ x)
+        wrap-cast = record { Inner = V; fn = wrap }
 
-      pub to_hom_symm_apply : (a : α) → ⟦ Equiv.symm to_hom ⟧ (⇑ a) ≡ a
-      unfolding DFunLike.coe Equiv.refl to_hom
-      to_hom_symm_apply a = refl
+  from ToType use unwrap-cast as ToType-unwrap-cast, wrap-cast as ToType-wrap-cast
 
-      mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ where
-        pub to_prefunctor-left_inv :
-            LeftInverse
-              (λ (f : quiver α ⥤q quiver β) a. ⇓ (f $q ⟦ to_hom ⟧ a))
-              λ (f : α → β). record { obj = λ a. wrap a.out; map = λ _ _ a. ⇑ (f (⇓ a)) }
-        unfolding DFunLike.coe Equiv.refl to_hom
-        to_prefunctor-left_inv = in_all λ _. in_refl
-
-        pub to_prefunctor-right_inv :
-            RightInverse
-              (λ (f : quiver α ⥤q quiver β) a. ⇓ (f $q ⟦ to_hom ⟧ a))
-              λ (f : α → β). record { obj = λ a. wrap a.out; map = λ _ _ a. ⇑ (f (⇓ a)) }
-        unfolding DFunLike.coe Equiv.refl to_hom
-        to_prefunctor-right_inv = in_all λ _. in_refl
-
-        -- Prefunctors between two `SingleObj` quivers correspond to functions between the
-        -- corresponding arrows types.
-        unfoldable pub to_prefunctor : (α → β) ≃ quiver α ⥤q quiver β
-        to_prefunctor =
-            Equiv.mk (λ f. record { obj = λ a. wrap a.out; map = λ _ _ a. ⇑ (f (⇓ a)) })
-              (λ f a. ⇓ (f $q ⟦ to_hom ⟧ a)) to_prefunctor-left_inv to_prefunctor-right_inv
-
-        pub to_prefunctor_symm_apply : (f : quiver α ⥤q quiver β) (a : α)
-            → ⇑ (⟦ Equiv.symm to_prefunctor ⟧ f a) ≡ f $q ⟦ to_hom ⟧ a
-        unfolding DFunLike.coe to_prefunctor
-        to_prefunctor_symm_apply f a = refl
-
-        pub to_prefunctor_apply_map :
-            (f : α → β) {X Y : SingleObj α} (a : α) → ⇓ (⟦ to_prefunctor ⟧ f $q ⇑ a) ≡ f a
-        unfolding DFunLike.coe to_prefunctor
-        to_prefunctor_apply_map f a = refl
-
-        pub to_prefunctor_apply_obj :
-            (f : α → β) (a : SingleObj α) → (⟦ to_prefunctor ⟧ f).obj a ≡ wrap {x = β} a.out
-        to_prefunctor_apply_obj f a = refl
-
-      pub to_prefunctor-id : ⟦ to_prefunctor {β = α} ⟧ id ≡ Prefunctor.id (quiver α)
-      unfolding DFunLike.coe to_prefunctor
-      to_prefunctor-id = refl
-
-      pub to_prefunctor_symm_id :
-          ⟦ Equiv.symm (to_prefunctor {β = α}) ⟧ (Prefunctor.id (quiver α)) ≡ id
-      unfolding DFunLike.coe Equiv.refl to_hom to_prefunctor
-      to_prefunctor_symm_id = refl
-
-    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-        ⦃cγ : Coded γ⦄ where
-      pub to_prefunctor-comp : (f : α → β) (g : β → γ)
-          → ⟦ to_prefunctor {α = α} {β = γ} ⟧ (g ∘ f)
-            ≡ ⟦ to_prefunctor {α = α} {β = β} ⟧ f ⋙q ⟦ to_prefunctor {α = β} {β = γ} ⟧ g
-      unfolding DFunLike.coe to_prefunctor
-      to_prefunctor-comp f g = refl
-
-      pub to_prefunctor_symm_comp : (f : quiver α ⥤q quiver β) (g : quiver β ⥤q quiver γ)
-          → ⟦ Equiv.symm (to_prefunctor {α = α} {β = γ}) ⟧ (f ⋙q g)
-            ≡ ⟦ Equiv.symm (to_prefunctor {α = β} {β = γ}) ⟧ g
-              ∘ ⟦ Equiv.symm (to_prefunctor {α = α} {β = β}) ⟧ f
-      unfolding DFunLike.coe Equiv.refl to_hom to_prefunctor
-      to_prefunctor_symm_comp f g = refl
-
-    -- Auxiliary definition for `Quiver.SingleObj.path_equiv_list`. Converts a path in the quiver
-    -- `SingleObj α` into a list of elements of type `α`.
-    unfoldable pub path_to_list {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {x : SingleObj α} → Path (quiver α) (star α) x → List α
-    path_to_list {α} Path.nil = List.nil-at {ℓ} {α = α}
-    path_to_list {α} ⦃cα⦄ (Path.cons {b} {c = x'} p a') =
-        List.cons-at {ℓ} {α = α}
-          (Hom-unwrap {0, ℓ} {V = SingleObj {ℓ} α} ⦃cV = coded {ℓ} {x = α}⦄
-            {i = quiver {ℓ} α ⦃cα = cα⦄} {a = b} {b = x'} a')
-          (path_to_list {ℓ} {α = α} ⦃cα = cα⦄ {x = b} p)
-
-    -- Auxiliary definition for `Quiver.SingleObj.path_equiv_list`.
-    -- Converts a list of elements of type `α` into a path in the quiver `SingleObj α`.
-    unfoldable pub list_to_path {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ → List α → Path (quiver α) (star α) (star α)
-    list_to_path {α} [] = Path.nil-at ⦃quiV = quiver α⦄
-    list_to_path (a ∷ l') = Path.cons-at ⦃quiV = _⦄ (list_to_path l') (⇑ a)
-
-    pub list_to_path-path_to_list {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {x : SingleObj α} (p : Path (quiver α) (star α) x)
-        → list_to_path (path_to_list p) ≡ Path.cast ⦃quiU = _⦄ in_refl (in_eq (ext {α = α})) p
-    unfolding list_to_path path_to_list Path.cast
-    list_to_path-path_to_list Path.nil = refl
-    list_to_path-path_to_list (Path.cons {b} a _) = rw (list_to_path-path_to_list a)
-
-    pub path_to_list-list_to_path {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) → path_to_list (list_to_path l) ≡ l
-    unfolding list_to_path path_to_list
-    path_to_list-list_to_path [] = refl
-    path_to_list-list_to_path (a ∷ l) = ap (λ t. a ∷ t) (path_to_list-list_to_path l)
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      -- Paths in `SingleObj α` quiver correspond to lists of elements of type `α`.
-      unfoldable pub path_equiv_list : Path (quiver α) (star α) (star α) ≃ List α
-      unfolding Path.cast
-      path_equiv_list =
-          Equiv.mk path_to_list list_to_path (in_all λ p. in_eq (list_to_path-path_to_list p))
-            (enc (path_to_list-list_to_path {α = α}))
-
-      pub path_equiv_list-nil : ⟦ path_equiv_list ⟧ (Path.nil-at ⦃quiV = quiver α⦄) ≡ []
-      unfolding DFunLike.coe path_equiv_list path_to_list
-      path_equiv_list-nil = refl
-
-      abbrev pub path_equiv_list-cons-cast : (x : List (star α ⟶q⟨ quiver α ⟩ star α)) → List α
-      path_equiv_list-cons-cast x = Eq.rec {motive = λ x _. x.carrier} x (
-          in_eq (
-            P-line U λ i.
-              let x' : U = Hom-path {i = quiver α} {a = star α} {b = star α} i in
-              let instance cx = x'.coded in ⟨ List x'.carrier ⟩))
-
-      abbrev pub path_equiv_list-cons-cast_path : (x : Path (quiver α) (star α) (star α))
-          → Path
-              (quiver (star α ⟶q⟨ quiver α ⟩ star α))
-              (star (star α ⟶q⟨ quiver α ⟩ star α))
-              (star (star α ⟶q⟨ quiver α ⟩ star α))
-      path_equiv_list-cons-cast_path x = Eq.rec {motive = λ x _. x.carrier} x (
-          in_eq (
-            P-line U λ i.
-              let x' : U = L-back U (λ i. Hom-path {i = quiver α} {a = star α} {b = star α} i) i in
-              let instance cx = x'.coded in
-              ⟨ Path (quiver x'.carrier) (star x'.carrier) (star x'.carrier) ⟩))
-
-      pub path_equiv_list-cons :
-          (p : Path (quiver α) (star α) (star α)) (a : star α ⟶q⟨ quiver α ⟩ star α)
-          → ⟦ path_equiv_list ⟧ (Path.cons-at ⦃quiV = _⦄ p a)
-            ≡ ⇓ a ∷ path_equiv_list-cons-cast (path_to_list (path_equiv_list-cons-cast_path p))
-      unfolding DFunLike.coe path_equiv_list path_to_list
-      path_equiv_list-cons p a =
-          let L = Hom-path {i = quiver α} {a = star α} {b = star α} in
-          let M : 𝕀 → U = λ j.
-            let instance c = (L j).coded in ⟨ Path (quiver (L j).carrier) (star _) (star _) ⟩ in
-          let N : 𝕀 → U = λ i. let instance c = (L i).coded in ⟨ List (L i).carrier ⟩ in
-          ap (a.out ∷◌) (
-            sym (eq_of_heq (
-              HEq.trans (cast-heq (in_eq λ i. N i) _) (
-                HEqᵖ-intro _ _ _ _ _ _ λ i. (N i,
-                  path_to_list ⦃cα = (L i).coded⦄
-                    (HEq.over M (cast-heq (in_eq (sym λ j. M j)) p) i))))))
-
-      pub path_equiv_list_symm_nil :
-          ⟦ Equiv.symm path_equiv_list ⟧ [] ≡ Path.nil-at ⦃quiV = quiver α⦄
-      unfolding DFunLike.coe list_to_path path_equiv_list
-      path_equiv_list_symm_nil = refl
-
-      pub path_equiv_list_symm_cons : (l : List α) (a : α)
-          → ⟦ Equiv.symm path_equiv_list ⟧ (a ∷ l)
-            ≡ Path.cons-at ⦃quiV = _⦄ (⟦ Equiv.symm path_equiv_list ⟧ l) (⇑ a)
-      unfolding DFunLike.coe list_to_path path_equiv_list
-      path_equiv_list_symm_cons l a = refl
-
--- ── rulesets
-pub ruleset simps = (Quiver.SingleObj.path_equiv_list-cons,
-    Quiver.SingleObj.to_prefunctor_symm_apply, Quiver.SingleObj.to_prefunctor_symm_id,
-    Quiver.SingleObj.to_hom_apply, Quiver.SingleObj.to_prefunctor_symm_comp,
-    Quiver.SingleObj.path_equiv_list_symm_cons, Quiver.SingleObj.to_prefunctor_apply_map,
-    Quiver.SingleObj.path_equiv_list_symm_nil, Quiver.SingleObj.to_hom_symm_apply,
-    Quiver.SingleObj.path_equiv_list-nil)
+pub from WideSubquiver use
+    wrap-cast as WideSubquiver-wrap-cast, unwrap-cast as WideSubquiver-unwrap-cast
+pub from WideSubquiver.ToType use
+    unwrap-cast as WideSubquiver-ToType-unwrap-cast, wrap-cast as WideSubquiver-ToType-wrap-cast

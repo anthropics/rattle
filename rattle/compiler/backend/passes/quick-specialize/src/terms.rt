@@ -1,276 +1,114 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Types, witnesses and instances, each stored once. Equal closed terms have the same id.
+//! Finds closed terms that no function mentions, such as a witness's methods.
 
-ghost { from Rattle.mir.specs.Meaning use ty_of };
-ghost {
-  from Rattle.specializer.specs.Internal.Terms.Ids use
-    AreBelow, AreBelowIfSome, ArePlaced, AreStored, HasScalarsFirst, IsLoaded, ListVariants, free
-};
-ghost {
-  from Rattle.specializer.specs.Internal.Terms.Meaning use
-    is_reduced, is_type, is_value, is_wrapper, names_item, scalars
-};
-ghost { from Rattle.std_lemmas.specs.Maps use get };
-ghost { from RattleLemmas.Options use MatchOption };
-ghost { from native.Bool use eqb as nat_eq };
-ghost { from native.List use get_elem? as get_elem__ };
-ghost { from std.Option use some };
+ghost { from Rattle.specializer.specs.Internal.Ids use HoldsTerms, IsQuestion, SameRecords };
+ghost { from Rattle.specializer.specs.Internal.Results use IsInstance };
+ghost { from Rattle.specializer.specs.Internal.Terms.Ids use AreBelow, CanHead };
+ghost { from Rattle.specializer.specs.Internal.Terms.Steps use HasTable, Steps };
+ghost { from RattleLemmas.Options use IfSome };
 
-pub(crate) mod closed;
-pub(crate) mod constants;
-mod effort;
-pub(crate) mod evaluate;
-pub(crate) mod fields;
-mod intern;
-mod make;
-pub(crate) mod output;
-pub(crate) mod own;
-mod recipes;
-mod slots;
+use crate::policy::exposed::{Head, Members, Question, Shopper};
+use crate::table::NONE;
+use crate::terms::{Kind, NOTHING, TermId, Terms, evaluate, fields, intern, make, recipes};
 
-use crate::table::{EMPTY, NONE, Span, Table};
-use base::ItemId;
-pub use effort::Effort;
-use effort::{Meter, NO_EFFORT};
-pub use fields::Bound;
-pub(crate) use intern::find_plain;
-pub use intern::mix;
-use layout::{Concrete, Layouts};
-use mir::{Format, IntTy, Ty};
-use slots::Slots;
-use std::collections::HashMap;
-
-pub type TermId = u32;
-
-/// An index into `items`.
-pub type Item = u32;
-
-/// These are the first terms.
-const SCALARS: [Ty; 20] = [
-    Ty::Unit,
-    Ty::Bool,
-    Ty::Usize,
-    Ty::Isize,
-    Ty::RawPointer,
-    Ty::NonNull,
-    Ty::Int(IntTy::U8),
-    Ty::Int(IntTy::I8),
-    Ty::Int(IntTy::U16),
-    Ty::Int(IntTy::I16),
-    Ty::Int(IntTy::U32),
-    Ty::Int(IntTy::I32),
-    Ty::Int(IntTy::U64),
-    Ty::Int(IntTy::I64),
-    Ty::Int(IntTy::U128),
-    Ty::Int(IntTy::I128),
-    Ty::Float(Format::Binary32),
-    Ty::Float(Format::Binary64),
-    Ty::MaybeNan(Format::Binary32),
-    Ty::MaybeNan(Format::Binary64),
-];
-
-pub const UNIT: TermId = 0;
-
-pub const BOOL: TermId = 1;
-
-pub const USIZE: TermId = 2;
-
-pub const POINTER: TermId = 4;
-
-pub const NON_NULL: TermId = 5;
-
-pub const BYTE: TermId = 6;
-
-pub const TAG: TermId = 10;
-
-pub const SCALAR_COUNT: u32 = 20;
-
-/// An array of nothing. It has no value, and stands for a term that an item names and lacks.
-pub const NOTHING: TermId = SCALAR_COUNT;
-
-/// How many terms there is room for at first.
-const ROOM: usize = 1024;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Scalar,
-    /// Its payload and its one argument are the number's halves.
-    Const,
-    MaybeUninit,
-    Array,
-    Simd,
-    Named,
-    Impl,
-    /// With its generic arguments, this is an *instance*.
-    Function,
-    /// A copy of an instance, whose other arguments are the targets of its calls.
-    Partial,
-    /// Likewise where those are in a cycle. Its second argument is the purchase.
-    Private,
-    /// The shared code for an instance.
-    Shared,
-
-    // Evaluating removes these.
-    Parameter,
-    Part,
-    Method,
-    Apply,
-}
-
-#[derive(Clone, Copy)]
-pub struct Node {
-    /// It is the same on every thread and in every crate.
-    pub hash: u64,
-    pub arguments: Span,
-    /// An item, or an index.
-    pub payload: u32,
-    /// A part's or a method's value, or an instance's number.
-    pub memo: u32,
-    /// Its value in the environment that is made of the arguments of `stamp`.
-    value: TermId,
-    stamp: TermId,
-    value_effort: Effort,
-    memo_effort: Effort,
-    pub kind: Kind,
-    /// Whether evaluating may change it.
-    pub is_open: bool,
-    pub depth: u16,
-}
-
-/// A declaration's terms, with its parameters left open.
-#[derive(Clone, Copy)]
-pub(crate) struct Recipe {
-    parameter_count: u32,
-    /// An impl's parts, or the spans of a type's variants.
-    first: Span,
-    /// An impl's methods, or all of a type's fields.
-    second: Span,
-    is_type: bool,
-    /// A type that asks nothing of its layout.
-    is_plain: bool,
-}
-
-#[derive(Drop)]
-pub struct Terms<'a> {
-    pub(crate) nodes: Table<Node>,
-    pub(crate) arguments: Table<TermId>,
-    /// A hash table of the nodes, with open addressing.
-    slots: Slots,
-    /// The arguments of the terms that are being built.
-    pending: Table<TermId>,
-    meter: Meter,
-
-    pub(crate) items: Table<ItemId>,
-    item_numbers: HashMap<ItemId, Item>,
-    recipes: Table<Option<Recipe>>,
-    variants: Table<Span>,
-    /// The terms of the item that is being read.
-    own: Table<TermId>,
-    aside: Table<TermId>,
-
-    shapes: fields::Shapes,
-    layouts: Layouts<'a>,
-    /// What each term is called in `layouts`, if it is there.
-    handles: Table<Option<Concrete>>,
-    /// Those of one term's arguments.
-    gathered: Table<Concrete>,
-    pub(crate) noted: fields::Noted<'a>,
-
-    output: output::Output,
-    laid: fields::Found,
-
-    ghost counted: { (20 < length nodes) × (length nodes < 2 ^ 32 - 1) },
-    ghost placed: { ArePlaced arguments items nodes },
-    ghost scalars_first: { HasScalarsFirst nodes },
-    ghost are_terms: { AreBelow arguments (length nodes) },
-    ghost has_slots: { 0 < free slots },
-    ghost slotted: { IsLoaded slots (length nodes) },
-    ghost numbered: {
-        (id item : ℕ) → get nat_eq item_numbers id ≡ Some item → item < length items
-    },
-    ghost has_recipes: { length recipes ≡ length items },
-    ghost stored: { AreStored arguments variants recipes },
-    ghost owns_terms: { AreBelow own (length nodes) },
-    ghost keeps_terms: { AreBelow aside (length nodes) },
-    ghost shaped: { ListVariants variants shapes.all },
-    ghost has_shapes: { AreBelowIfSome shapes.numbers (length shapes.all) },
-    ghost noted_written: { AreBelow output.written (length output.indices) },
-}
-
-/// The parameters stand for the arguments of this term.
-#[derive(Clone, Copy)]
-pub struct Environment {
-    stamp: TermId,
-}
-
-pub const CLOSED: Environment = Environment { stamp: UNIT };
-
-#[inline]
-#[total]
-pub fn scalar(term: TermId) -> Option<Ty>
-    ensures { MatchOption result (20 ≤ term) λ ty. get_elem__ scalars term ≡ some (ty_of ty) }
+/// Gives the answer if it is a callee. A witness leads to more questions.
+#[never_panics]
+pub(crate) fn answer(
+    terms: &mut Terms<'_>,
+    question: &Question,
+    shopper: &mut Shopper,
+) -> Option<TermId>
+    requires table { HasTable terms.old }
+    requires question { IsQuestion (length terms.old.nodes) question.now }
+    requires held { HoldsTerms shopper.old (length terms.old.nodes) }
+    ensures steps { Steps terms.old terms.new λ _. IfSome result (IsInstance terms.new) }
+    ensures held { HoldsTerms shopper.new (length terms.new.nodes) }
+    ensures same { SameRecords shopper.old shopper.new }
 {
-    if term < SCALAR_COUNT {
-        Some(SCALARS[term as usize])
-    } else {
-        None
+    let open = term_for(terms, question);
+    let environment = evaluate::environment(question.origin.instance);
+    let value = evaluate::value(terms, open, environment);
+    if value == NONE {
+        return None;
     }
+    let counts = member_counts(terms, value);
+    shopper.add_members(value, counts, question.origin);
+    as_instance(terms, value)
 }
 
-#[total]
-pub(crate) fn scalar_at(term: TermId) -> Ty
-    requires { term < 20 }
-    ensures { get_elem__ scalars term ≡ some (ty_of result) }
+#[never_panics]
+fn term_for(terms: &mut Terms<'_>, question: &Question) -> TermId
+    requires { IsQuestion (length terms.old.nodes) question.now }
+    ensures is_term { result < length terms.new.nodes }
+    ensures steps { Steps terms.old terms.new λ _. ⊤ }
+    ensures more { length terms.old.nodes ≤ length terms.new.nodes }
 {
-    SCALARS[term as usize]
-}
-
-impl Kind {
-    #[inline]
-    #[total]
-    pub fn is_type(self) -> bool
-        ensures { result ≡ is_type self }
-    {
-        matches!(
-            self,
-            Kind::Scalar | Kind::MaybeUninit | Kind::Array | Kind::Simd | Kind::Named
-        )
-    }
-
-    #[inline]
-    #[total]
-    fn is_value(self) -> bool
-        ensures { result ≡ is_value self }
-    {
-        match self {
-            Kind::Const | Kind::Impl => true,
-            _ => self.is_type(),
+    let arguments = question.arguments.as_slice();
+    match question.head {
+        Head::Witness(term) => term,
+        Head::Function(id) => {
+            let item = terms.item(id);
+            applied(terms, Kind::Function, item, arguments)
         }
+        Head::Method(index) => applied(terms, Kind::Method, index, arguments),
+        Head::Part(index) => applied(terms, Kind::Part, index, arguments),
+        Head::Static(_) => NOTHING,
     }
+}
 
-    #[inline]
-    #[total]
-    fn is_reduced(self) -> bool
-        ensures { result ≡ is_reduced self }
-    {
-        matches!(self, Kind::Part | Kind::Method | Kind::Apply)
+#[never_panics]
+fn applied(terms: &mut Terms<'_>, kind: Kind, payload: u32, arguments: &[TermId]) -> TermId
+    requires head { CanHead kind payload terms.old.items }
+    requires terms { AreBelow arguments.now (length terms.old.nodes) }
+    ensures is_term { result < length terms.new.nodes }
+    ensures steps { Steps terms.old terms.new λ _. ⊤ }
+    ensures more { length terms.old.nodes ≤ length terms.new.nodes }
+{
+    let start = terms.pending.len();
+    make::push_all(&mut terms.pending, arguments);
+    intern::intern(terms, kind, payload, start)
+}
+
+/// How many parts and methods a witness has. Any other term has none.
+#[never_panics]
+fn member_counts(terms: &mut Terms<'_>, term: TermId) -> Members
+    requires { term < length terms.old.nodes }
+    ensures steps { Steps terms.old terms.new λ _. ⊤ }
+    ensures more { length terms.old.nodes ≤ length terms.new.nodes }
+{
+    let node = terms.known(term);
+    let none = Members {
+        parts: 0,
+        methods: 0,
+        depth: node.depth,
+    };
+    let Kind::Impl = node.kind else {
+        return none;
+    };
+    match recipes::recipe(terms, term) {
+        Some(recipe) => Members {
+            parts: recipe.first.len,
+            methods: recipe.second.len,
+            ..none
+        },
+        None => none,
     }
+}
 
-    #[inline]
-    #[total]
-    pub(crate) fn is_wrapper(self) -> bool
-        ensures { result ≡ is_wrapper self }
-    {
-        matches!(self, Kind::Partial | Kind::Private | Kind::Shared)
+#[never_panics]
+fn as_instance(terms: &mut Terms<'_>, term: TermId) -> Option<TermId>
+    requires term { term < length terms.old.nodes }
+    requires table { HasTable terms.old }
+    ensures steps { Steps terms.old terms.new λ _. IfSome result (IsInstance terms.new) }
+    ensures more { length terms.old.nodes ≤ length terms.new.nodes }
+{
+    if !fields::is_usable(terms, term) {
+        return None;
     }
-
-    #[inline]
-    #[total]
-    fn names_item(self) -> bool
-        ensures { result ≡ names_item self }
-    {
-        matches!(self, Kind::Named | Kind::Impl | Kind::Function)
+    match terms.known(term).kind {
+        Kind::Function => Some(term),
+        _ => None,
     }
 }

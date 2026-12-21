@@ -1,36 +1,21 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/2-clauses.md, a form that antt cures itself: in a clause that matches, a chain of n applications of idf, each with its implicit argument left out.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- Toy of docs/slow-checks/2-clauses.md: a recursion on a value of an indexed type, with the indices left as variables and written as patterns.
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : A → List A → List A
 
-idf {ℓ} : {X : Type ℓ} → X → X
-idf x = x
+data F2 {A B : Type 0} (R : A → B → Type 0) : List A → List B → Type 0 where
+  fnil : F2 R nil nil
+  fcons : {a : A} {b : B} {l₁ : List A} {l₂ : List B} → R a b → F2 R l₁ l₂ → F2 R (cons a l₁) (cons b l₂)
 
-data One : Type 0 where
-  one : One
+flip_value : {A B : Type 0} {R : A → B → Type 0} (l₁ : List A) (l₂ : List B) → F2 R l₁ l₂ → F2 (λ b a. R a b) l₂ l₁
+flip_value l₁ l₂ fnil = fnil
+flip_value l₁ l₂ (fcons {l₁ = xs} {l₂ = ys} h t) = fcons h (flip_value xs ys t)
 
-k : One → ℕ
-k u = zero
-
-f4 : ℕ → ℕ
-f4 zero = k (idf idf idf idf one)
-f4 (suc m) = zero
-
-f8 : ℕ → ℕ
-f8 zero = k (idf idf idf idf idf idf idf idf one)
-f8 (suc m) = zero
-
-f12 : ℕ → ℕ
-f12 zero = k (idf idf idf idf idf idf idf idf idf idf idf idf one)
-f12 (suc m) = zero
-
-f16 : ℕ → ℕ
-f16 zero = k (idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf one)
-f16 (suc m) = zero
-
-f20 : ℕ → ℕ
-f20 zero = k (idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf idf one)
-f20 (suc m) = zero
+flip_patterns : {A B : Type 0} {R : A → B → Type 0} (l₁ : List A) (l₂ : List B) → F2 R l₁ l₂ → F2 (λ b a. R a b) l₂ l₁
+flip_patterns nil nil fnil = fnil
+flip_patterns (cons x xs) (cons y ys) (fcons h t) = fcons h (flip_patterns xs ys t)
+flip_patterns nil (cons y ys) e = elim e [ ]
+flip_patterns (cons x xs) nil e = elim e [ ]

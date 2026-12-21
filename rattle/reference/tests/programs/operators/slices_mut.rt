@@ -1,9 +1,12 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= returns 35
+//= returns 28
 
-fn test() -> u8 {
-let mut a = [4u8, 5, 6, 7]; let s: &mut [u8] = &mut a; if let [first, middle @ .., last] = s { *first = 1; middle[1] = 20; *last += middle.len() as u8; } a[0] + a[1] + a[2] + a[3]
-}
+trait T { const N: u8; const M: u8 = 7; fn twice() -> u8 { Self::N * 2 } }
+#[derive(Drop)] struct A; #[derive(Drop)] struct B<X>(X);
+impl T for A { const N: u8 = 3; }
+impl<X: T> T for B<X> { const N: u8 = X::N + 1; const M: u8 = 1; }
+fn f<X: T>() -> u8 { X::N + X::M }
+fn test() -> u8 { f::<A>() + f::<B<A>>() + <B<B<A>> as T>::twice() + A::N }
 fn main() -> u8 { test() }

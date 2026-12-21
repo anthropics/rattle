@@ -1,35 +1,110 @@
-# The AnTT version
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Mirrors the Lean file of the same name.
+-- Results of conversions between number formats.
+use X86.Arith.FloatArith.{Precision-control, Precision-rounding}
+use X86.Arith.FloatCompare.{Precision-format}
+use X86.Arith.Ieee
+use X86.Arith.Ieee.{FloatFormat, FloatFormat-width, FloatResult, FloatResult-resize, FloatValue}
+use X86.Arith.Ieee.FloatValue.{finite, infinity, nan}
+use X86.Arith.Packed.{Sign-saturate}
+use X86.Arith.Scalar.{Sign-toInt}
+use X86.Base.Bits
+use X86.Base.Bits.{Bits}
+use X86.Base.Size
+use X86.Init.{Int, Nat, divNat, false, max, true, if◌then◌else◌, ◌#◌, ◌+++◌, ◌/◌, ◌^◌, ◌∷◌}
+use X86.State.Mxcsr
+use X86.State.Mxcsr.{Mxcsr, RoundMode, eqFloatException}
+use X86.State.Mxcsr.FloatException.{inexact, invalid, overflow}
+use X86.Std.Int
+use X86.Std.List
+use X86.Syntax.General.{Sign}
+use X86.Syntax.LaneSize.{
+  Conversion-source, Conversion-target, IeeePrecision-precision, SsePrecision-precision,
+}
+use X86.Syntax.Operand.{Rounding}
+use X86.Syntax.Simd.{Conversion, Format16, Fraction, Precision}
+use X86.Syntax.Simd.Conversion.{float, fromInt, toByte, toInt, toSaturated}
+use X86.Syntax.Simd.Format16.{bfloat16, half}
+use X86.Syntax.Simd.Fraction.{rounded, truncated}
 
-AnTT is Anthropic's proof assistant for cubical type theory. This version needs two of its libraries, `lib` and `lib/native`. `../../env.sh` finds them and the program in `ANTT_HOME`, as `../../README.md` says.
+unfoldable pub Conversion-reporting : (encoded : Rounding) → Conversion → Rounding
+Conversion-reporting encoded (toByte _ src _) = Precision-rounding encoded src
+Conversion-reporting encoded (float _ _) = encoded
+Conversion-reporting encoded (fromInt _ _ _) = encoded
+Conversion-reporting encoded (toInt _ _ _ _) = encoded
+Conversion-reporting encoded (toSaturated _ _ _) = encoded
 
-Run `../../env.sh antt check X86` here; `--no-cache` checks everything again. The exit status and the line that counts declarations give the verdict. AnTT refuses holes, and axioms that `antt-project.json` does not list; it lists none. AnTT trusts its native arithmetic on numerals. `Proofs/Proved` pairs each statement with its proof, and shows the module of each.
+-- The wider of source and result fills the vector length.
+unfoldable pub Conversion-count : (k : Conversion) (bits : Nat) → Nat
+Conversion-count k bits =
+    bits / max (Size.bits (Conversion-source k)) (Size.bits (Conversion-target k))
 
-To use the model, run `../../env.sh true` once with `ANTT_HOME` set, mount this folder as `X86` and turn on the native extension `nat`, as `../example/antt-project.json` does. A project that also uses AnTT's two libraries must mount the same folders, not copies. `unfolding X86.Proofs.Unfold.all` lets `refl` run the model. About 1 KB of stores reaches AnTT's step limit.
+unfoldable pub Fraction-control : (c : Mxcsr) → Fraction → Mxcsr
+Fraction-control c rounded = c
+Fraction-control c truncated = record c { mode = RoundMode.towardZero }
 
-## Logic
+-- The source format decides how denormals are read, and the target how they are written.
+unfoldable pub convertFloat : {n : Nat} (src dst : Precision) (c : Mxcsr) (x : Bits n)
+    → FloatResult (FloatFormat-width (Precision-format dst))
+convertFloat src dst c x =
+    Ieee.convert (Precision-format src) (Precision-format dst)
+      (record (Precision-control c src) { flushToZero = (Precision-control c dst).flushToZero })
+      (Bits.zext (FloatFormat-width (Precision-format src)) x)
 
-- A Lean `Prop` is a type, `∃` is `×` with a named first part, `∨` is `⊎`, `True` and `False` are `Unit` and `⊥`, a `Bool` in place of a `Prop` is `b ≡ true`, and nothing is truncated. So a step is data, and a proof of an existence statement builds its witness. This makes `Fair` harder to establish for a given run than in Lean, since it must name each time and choose each side.
-- A `Run` needs each step as data, so keep relations and simulations untruncated.
-- States and predicates are in `Type 0`, so they cannot quantify over types or predicates: use runs, step indices or functions to `Bool`. A field of type `Bool` needs a program, where Lean may decide classically.
-- The claims about real systems, here and in `../../x86-user`, are read classically, as in Lean.
+unfoldable pub floatToInt :
+    {n : Nat} (t : FloatFormat) (c : Mxcsr) (m : Nat) (x : Bits n) → Sign → FloatResult m
+floatToInt t c m x Sign.signed = Ieee.toSigned t c m (Bits.zext (FloatFormat-width t) x)
+floatToInt t c m x Sign.unsigned = Ieee.toUnsigned t c m (Bits.zext (FloatFormat-width t) x)
 
-## Names
+-- The result for a number out of range.
+unfoldable pub Sign-limit : (sign : Sign) (m : Nat) → FloatValue → Bits m
+Sign-limit sign m (finite false _) = Sign-saturate m (Int.ofNat (2 ^ m)) sign
+Sign-limit sign m (infinity false) = Sign-saturate m (Int.ofNat (2 ^ m)) sign
+Sign-limit sign m (finite true _) = Sign-saturate m (Int.neg (Int.ofNat (2 ^ m))) sign
+Sign-limit sign m (infinity true) = Sign-saturate m (Int.neg (Int.ofNat (2 ^ m))) sign
+Sign-limit sign m (nan _) = 0 # m
 
-- The namespaces `Sem`, `Insn`, `Decode`, `Encode` and `Theorems` are left out, except in `Sem.run`, `Sem.forM` and `Sem.mapM`.
-- In file `F`, Lean's `F.f` is `f`, and `T.f` for another type `T` is `T-f`.
-- Other files write `F.f`. Where they also use the type `F`, and a member of it shares a name with something else in file `F`, they write `F-f` after `use M.F.{f as F-f}`, where `M` is the path.
-- A constructor `.c` of `T` is `T.c`, or `c` after `use M.T.{c}`.
-- Parts of a tuple count from 0, so Lean's `p.1` is `p.0`. Its `p.2.1` is `p.1` of `A × B × C`, and `p.1.0` of `A × (B × C)`.
-- Lean's `f (x := true)` is `f true`.
-- On bit vectors `++` is `+++` and `-x` is `BitVec.neg x`. `xs[i]?` is `List.get? xs i`, and `Option.toList` is `List.ofOption`.
-- Instances have names, such as `addNat`, or `eqT` for `deriving DecidableEq` on `T`. A file lists those it needs on `use` lines. `[DecidableEq π]` is `⦃eqπ : DecidableEq π⦄`, or a plain argument inside a statement.
-- Lean's `variable` lines are `module _` blocks, or plain parameters. Comments quote Lean's syntax.
+unfoldable pub floatToSaturated :
+    {n : Nat} (t : FloatFormat) (c : Mxcsr) (m : Nat) (x : Bits n) (sign : Sign) → FloatResult m
+floatToSaturated t c m x sign =
+    let r = floatToInt t c m x sign in
+    let limit = Sign-limit sign m (Ieee.unpack t c (Bits.zext (FloatFormat-width t) x)) in
+    record { value = if List.contains r.raised invalid then limit else r.value; raised = r.raised }
 
-## Files
+-- From a lane of `n` bits to one of `m` bits. An integer that overflows is also inexact.
+-- SDM 2 VCVTSI2SH.
+module _ {n : Nat} (c : Mxcsr) (m : Nat) (x : Bits n) where
+  unfoldable pub Conversion-apply : Conversion → FloatResult m
+  Conversion-apply (float src dst) =
+      FloatResult-resize m
+        (convertFloat (IeeePrecision-precision src) (IeeePrecision-precision dst) c x)
+  Conversion-apply (fromInt sign _ dst) =
+      let r =
+        FloatResult-resize m
+          (Ieee.ofInt (Precision-format (IeeePrecision-precision dst)) c (Sign-toInt x sign)) in
+      if List.contains r.raised overflow then record r { raised = inexact ∷ r.raised } else r
+  Conversion-apply (toInt fraction src sign _) =
+      floatToInt (Precision-format (IeeePrecision-precision src))
+        (Fraction-control (Precision-control c (IeeePrecision-precision src)) fraction) m x sign
+  Conversion-apply (toSaturated src sign _) =
+      floatToSaturated (Precision-format (SsePrecision-precision src))
+        (Fraction-control c truncated) m x sign
+  Conversion-apply (toByte fraction src sign) = FloatResult-resize m (
+      floatToSaturated (Precision-format src) (Fraction-control (Precision-control c src) fraction)
+        8 x sign)
 
-Each file mirrors the Lean file of the same name. Those that say so at the top, such as most of `Insn`, `Decode`, `Syntax` and `Virt`, follow it mechanically. They are ordinary source, which AnTT checks like the rest. To change one, change the Lean file and make the same change here. No check here shows that a definition means the same as its Lean twin, and the runner uses the Lean.
+unfoldable pub toBfloat16 : (x : Bits 32) → Bits 16
+toBfloat16 x = (Ieee.convert Ieee.single Ieee.bfloat16 Mxcsr.flushing x).value
 
-- Lemmas under `Proofs` may differ in name and number; `Proofs/Basics` differs throughout.
-- Only in AnTT: `Lib` indexes a directory, `Init` and `Std` define the parts of Lean's core library that the model uses, over AnTT's native numbers, and `Proofs/Unfold` lists the definitions that proofs evaluate.
-- Only in Lean: `Proofs/Instances`, and what speeds up compiled code (`Trie`, the second field of `Table`, `Hashable`).
-- The Lean files under `Proofs/Encode/Forms` and `Proofs/Encode/Lines` become the proof terms in `Proofs/Encode/Terms`, so a new line or form needs a new term and an entry in `Terms/Tables`; copy a neighbour. A new definition that proofs evaluate goes into `Proofs/Unfold`.
+unfoldable pub toBfloat16Lanes : {n : Nat} (m : Nat) (x : Bits n) → Bits m
+toBfloat16Lanes m x = Bits.ofLanes m 16 λ i. toBfloat16 (Bits.lane x 32 i)
+
+-- Widening a bfloat16 only appends zeros, so even a signaling NaN is kept.
+unfoldable pub Format16-toSingle : (x : Bits 16) → Format16 → Bits 32
+Format16-toSingle x half = (Ieee.convert Ieee.half Ieee.single Mxcsr.initial x).value
+Format16-toSingle x bfloat16 = x +++ 0 # 16
+
+unfoldable pub Format16-ofSingle : (x : Bits 32) → Format16 → Bits 16
+Format16-ofSingle x half = (convertFloat Precision.single Precision.half Mxcsr.flushing x).value
+Format16-ofSingle x bfloat16 = toBfloat16 x

@@ -1,233 +1,299 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- 64-bit patterns and the values of the floats that they spell.
-from Prim.Native.Nat use bit_and, bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleFloats.Ieee use
-    Float, binary64, down, fin, fits, inf, is_sign_negative, nan, odd, of_bits, to_bits, up,
-    with_sign
-from RattleFloats.Proofs.ErrorFree use Good, Good-neg, Held-val
-from RattleFloats.Proofs.Exact use Multiple, fl-fl, step_pos
-from RattleFloats.Proofs.FloatOps use HasVal-of_HasValue, InRange, val-zero
-from RattleFloats.Proofs.Fractions use //_le_iff, //_pos, //_same, nat-mul-//, sub-//
-from RattleFloats.Proofs.Held use Multiple_above, Multiple_of_larger, binade
-from RattleFloats.Proofs.RoundRat use same_val
-from RattleFloats.Proofs.Rounding use fl_error_in_binade, fl_mono, fl_of_steps, step_mono
-from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌
-from RattleFloats.Support.Numbers use T, eqb, leb, pow_pos
-from RattleFloats.Value use fl, largest, least_normal, step, val
-from RattleSep.Proofs.Ieee.Bits use of_bits-fits, to_bits-lt, to_bits-of_bits
-from RattleSep.Proofs.Ieee.Class use fits→Proper
-from RattleSep.Proofs.Ieee.Exact use odd_sign
-from RattleSep.Proofs.Ieee.Fits use down_pos, with_sign-fits
-use native.Bits
-use native.Nat as Nat
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ℚ, 𝟘, ◌//◌
-from reals.Rational.RatLaws use
-    //_nonneg, mul-pos, nat_mono, nat_reflects, stable, ℚ_algebra, ≤_trans
-from reals.Solver.Order use abs-≤, abs_of_nonneg, mul_cancel, mul_mono, ≤-abs, ≤_refl
-from std.Bool use cond, false, true
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, subst⁻¹, subst₂, sym, ◌∙◌, ◌≡◌
+-- The values of the polynomials that `Tracking` computes. The first lemmas follow those of `reals.Solver.Ring`.
 
--- The value of n steps, each 2 ^ k times the least value above 0.
-abbrev pub steps : ℕ → ℕ → ℚ
-steps n k = Q.◌*◌ (nat n) (step binary64 k)
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use Ordering, suc, zero, ℕ
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, ◌&◌
+from RattleFloats.Tracked use RulesHold
+use RattleFloats.Tracking as Tracking
+from RattleFloats.Tracking use
+    Rule, all_below, by_rules, by_term, filled, look, merge, pass, passes, plus, remove,
+    remove_both, rules_scoped, scoped
+use reals.Rational.Dec as Dec
+from reals.Rational.Dec use T, and_left, and_right
+from reals.Rational.Rat use is_zero, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌
+from reals.Rational.RatLaws use is_zero→≡, ℚ_algebra
+use reals.Solver.Poly as Poly
+from reals.Solver.Poly use
+    Expr, Monomial, Poly, by_order, computed, con, insert, lit, nil, product, term, var, ⊖, ◌⊕◌, ◌⊗◌
+use reals.Solver.Ring as Ring
+from reals.Solver.Ring use computed_lem, cond_ind, eval
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-steps_mono : (k m n : ℕ) → m ≤ n → Q.◌≤◌ (steps m k) (steps n k)
-steps_mono k m n order = mul_mono ℚ_algebra _ _ _ (//_nonneg _ _) (nat_mono m n order)
+abbrev pub at : List ℚ → ℕ → ℚ
+at = Ring.at ℚ_algebra
 
-steps_reflect : (k m n : ℕ) → Q.◌≤◌ (steps m k) (steps n k) → m ≤ n
-steps_reflect k m n order =
-    nat_reflects m n (mul_cancel ℚ_algebra _ _ _ (step_pos binary64 k) order)
+abbrev pub monomial : List ℚ → Monomial → ℚ
+monomial = Ring.monomial ℚ_algebra
 
--- ---- From a pattern to its value
+abbrev pub value : List ℚ → Poly → ℚ
+value = Ring.value ℚ_algebra
 
-mod _ (k n : ℕ) (low : 2 ^ 52 ≤ n) (high : n < 2 ^ 53) (finite : k ≤ 2045) where
-  -- The leading digit of n carries into the exponent's field, which is k + 1.
-  of_bits-odd : of_bits binary64 (k * 2 ^ 52 + n) ≡ odd 53 false n k 1074
-  of_bits-odd =
-      let b = k * 2 ^ 52 + n in
-      let sign : leb (2 ^ 63) b ≡ false = grind_qf in
-      let exponent : b % 2 ^ 63 / 2 ^ 52 ≡ suc k = omega in
-      let ordinary : eqb (suc k) 2047 ≡ false = grind_qf in
-      let digits : 2 ^ 52 + b % 2 ^ 52 ≡ n = omega in rw (sign, exponent, ordinary, digits) refl
+swap : (a b c : ℚ) → a * (b * c) ≡ b * (a * c)
+swap a b c = ring (reify atom) unfold alike in tt
 
-  pub of_bits_normal :
-      Good (of_bits binary64 (k * 2 ^ 52 + n))
-      × (val (of_bits binary64 (k * 2 ^ 52 + n)) ≡ steps n k)
-  of_bits_normal =
-      let (number, value) =
-        HasVal-of_HasValue _ _ _ _ (pow_pos 1074) (odd_sign 53 false n k 1074) in
-      ((rw of_bits-odd number, of_bits-fits binary64 (k * 2 ^ 52 + n)),
-        ap val of_bits-odd ∙ value ∙ sym (nat-mul-// n _ _))
+monomial-insert :
+    (ρ : List ℚ) (i : ℕ) (n : Monomial) → monomial ρ (insert i n) ≡ at ρ i * monomial ρ n
+unfolding insert
+monomial-insert ρ i [] = refl
+monomial-insert ρ i (j ∷ n) =
+    cond_ind (λ r. monomial ρ r ≡ at ρ i * monomial ρ (j ∷ n)) (Dec.leb j i) (i ∷ j ∷ n)
+      (j ∷ insert i n) (λ _. refl) λ _. ap (λ w. at ρ j * w) (monomial-insert ρ i n) ∙ swap _ _ _
 
-pub of_bits_power : (e : ℕ)
-    → 1 ≤ e
-    → e ≤ 2046
-    → Good (of_bits binary64 (e * 2 ^ 52))
-      × (val (of_bits binary64 (e * 2 ^ 52)) ≡ (2 ^ e) // (2 ^ 1023))
-of_bits_power zero never _ = absurd (omega only never)
-of_bits_power (suc k) _ finite =
-    let carried : suc k * 2 ^ 52 ≡ k * 2 ^ 52 + 2 ^ 52 = omega in
-    let (good, value) = of_bits_normal k (2 ^ 52) omega omega omega in
-    let power : steps (2 ^ 52) k ≡ (2 ^ suc k) // (2 ^ 1023) =
-      nat-mul-// _ _ _
-      ∙ //_same _ _ _ _ (pow_pos 1074) (pow_pos 1023) (omega only (Nat.pow-suc 2 k)) in
-    rw carried (good, value ∙ power)
+monomial-product :
+    (ρ : List ℚ) (m n : Monomial) → monomial ρ (product m n) ≡ monomial ρ m * monomial ρ n
+unfolding product
+monomial-product ρ [] n = sym (Ring.one-mul ℚ_algebra _)
+monomial-product ρ (i ∷ m) n =
+    monomial-insert ρ i (product m n)
+    ∙ ap (λ w. at ρ i * w) (monomial-product ρ m n)
+    ∙ sym (ℚ_algebra.mul_assoc _ _ _)
 
--- ---- From a value to its pattern
+by_order_ind : (P : Poly → Type 0) (o : Ordering) (l e g : Poly)
+    → P l
+    → (T (Dec.is_eq o) → P e)
+    → P g
+    → P (by_order o l e g)
+by_order_ind P Ordering.lt l e g x y z = x
+by_order_ind P Ordering.eq l e g x y z = y tt
+by_order_ind P Ordering.gt l e g x y z = z
 
-pub to_bits_normal : (x : Float) (k n : ℕ)
-    → T (fits binary64 x)
-    → val x ≡ steps n k
-    → 2 ^ 52 ≤ n
-    → n < 2 ^ 53
-    → k ≤ 2045
-    → to_bits binary64 x ≡ k * 2 ^ 52 + n
-to_bits_normal x k n fit value low high finite =
-    let (good, spelled) = of_bits_normal k n low high finite in
-    let positive : Q.◌<◌ 𝟘 (val x) =
-      rw value (mul-pos _ _ (//_pos n 1 omega omega) (step_pos binary64 k)) in
-    rw (same_val binary64 x _ fit good.1 positive (value ∙ sym spelled))
-      (to_bits-of_bits binary64 _ omega)
+in_order : (o p : Ordering)
+    → T (Dec.is_eq (by_order o Ordering.lt p Ordering.gt))
+    → T (Dec.is_eq o) × T (Dec.is_eq p)
+in_order Ordering.lt p t = absurd t
+in_order Ordering.eq p t = (tt, t)
+in_order Ordering.gt p t = absurd t
 
-pub count_of_Multiple :
-    (k : ℕ) (q : ℚ) → Multiple binary64 k q → Q.◌≤◌ 𝟘 q → (n : ℕ) × (q ≡ steps n k)
-count_of_Multiple k q (plus, minus, value) nonneg =
-    let order =
-      steps_reflect k minus plus (lin (value & nonneg) (reify atom) unfold follows in tt) in
-    (plus - minus,
-      lin (value & multiple (step binary64 k) (sub-// plus minus 1 order)) (reify atom)
-        unfold follows in tt)
+order-eq : (m n : Monomial) → T (Dec.is_eq (Poly.order m n)) → m ≡ n
+unfolding Poly.order
+order-eq [] [] t = refl
+order-eq [] (j ∷ n) t = absurd t
+order-eq (i ∷ m) [] t = absurd t
+order-eq (i ∷ m) (j ∷ n) t =
+    let (a, b) = in_order (Nat.compare i j) (Poly.order m n) t in
+    ap₂ ◌∷◌ (Dec.eqb→eq i j a) (order-eq m n b)
 
--- The float x is positive and normal, with the exponent's field k + 1 and the 53 digits n.
-abbrev pub HasFields : Float → ℕ → ℕ → Type 0
-HasFields x k n =
-    (2 ^ 52 ≤ n)
-    × (n < 2 ^ 53)
-    × (k ≤ 2045)
-    × ((val x ≡ steps n k) × (to_bits binary64 x ≡ k * 2 ^ 52 + n))
+value-merge : (ρ : List ℚ) (c : ℚ) (m : Monomial) (f : Poly → Poly) (v : ℚ)
+    → ((q : Poly) → value ρ (f q) ≡ v + value ρ q)
+    → (q : Poly) → value ρ (merge c m f q) ≡ c * monomial ρ m + v + value ρ q
+unfolding merge
+value-merge ρ c m f v h nil =
+    ap (λ w. c * monomial ρ m + w) (h nil) ∙ sym (ℚ_algebra.add_assoc _ _ _)
+value-merge ρ c m f v h (term d n q) =
+    let P : Poly → Type 0 = λ r. value ρ r ≡ c * monomial ρ m + v + value ρ (term d n q) in
+    by_order_ind P (Poly.order m n) _ _ _
+      (ap (λ w. d * monomial ρ n + w) (value-merge ρ c m f v h q)
+        ∙ Ring.add_left_comm ℚ_algebra _ _ _)
+      (λ t.
+        let same = ap (monomial ρ) (order-eq m n t) in
+        cond_ind P (is_zero (c + d)) _ _ (λ z. gone c d _ _ v _ _ same (h q) (is_zero→≡ _ z))
+          λ _. joined c d _ _ v _ _ same (h q))
+      (ap (λ w. c * monomial ρ m + w) (h (term d n q)) ∙ sym (ℚ_algebra.add_assoc _ _ _))
+  where
+    gone : (c d x y v r w : ℚ) → x ≡ y → r ≡ v + w → c + d ≡ 𝟘 → r ≡ c * x + v + (d * y + w)
+    gone c d x y v r w e k z =
+        lin (multiple c e & k & multiple y z) (reify atom) unfold follows in tt
 
-fields_at : (x : Float) (k : ℕ)
-    → T (fits binary64 x)
-    → k ≤ 2045
-    → Multiple binary64 k (val x)
-    → Q.◌≤◌ (steps (2 ^ 52) k) (val x)
-    → Q.◌<◌ (val x) (steps (2 ^ 53) k)
-    → (n : ℕ) × HasFields x k n
-fields_at x k fit finite whole above below =
-    let (n, value) =
-      count_of_Multiple k _ whole
-        (lin (above & step_pos binary64 k) (reify atom) unfold follows in tt) in
-    let low = steps_reflect k _ n (subst (Q.◌≤◌ _) value above) in
-    let high = Nat.lt_of_not-le λ more. below (subst⁻¹ (Q.◌≤◌ _) value (steps_mono k _ n more)) in
-    (n, (low, high, finite, (value, to_bits_normal x k n fit value low high finite)))
+    joined : (c d x y v r w : ℚ) → x ≡ y → r ≡ v + w → (c + d) * x + r ≡ c * x + v + (d * y + w)
+    joined c d x y v r w e k = lin (multiple d e & k) (reify atom) unfold follows in tt
 
-below_overflow : (x : Float) → Good x → Q.◌<◌ (val x) (nat (2 ^ 1024))
-unfolding val
-below_overflow (fin false zero e) _ = lin (val-zero false e) (reify atom) unfold follows in tt
-below_overflow (fin false (suc m) e) (_, fit) = λ reached.
-    omega only ((fits→Proper binary64 false m e fit).3,
-      (//_le_iff _ 1 _ (down e) omega (down_pos e)).0 reached)
-below_overflow (fin true m e) _ =
-    lin (//_nonneg (m * up e) (down e)) (reify atom) unfold follows in tt
-below_overflow _ (never, _) = absurd never
+pub value-plus : (ρ : List ℚ) (p q : Poly) → value ρ (plus p q) ≡ value ρ p + value ρ q
+unfolding plus
+value-plus ρ nil = λ q. sym (Ring.zero-add ℚ_algebra _)
+value-plus ρ (term c m p) = value-merge ρ c m (plus p) (value ρ p) (value-plus ρ p)
 
-pub fields_of : (x : Float)
-    → Good x
-    → Q.◌≤◌ (least_normal binary64) (val x)
-    → (k : ℕ) × (n : ℕ) × HasFields x k n
-fields_of x good normal =
-    let (k, (short, long)) = binade binary64 (val x) in
-    let size = abs_of_nonneg ℚ_algebra (val x) (lin normal (reify atom) unfold follows in tt) in
-    let above : Q.◌≤◌ (steps (2 ^ 52) k) (val x) = elim long [
-      | inl first ↦ rw first (lin normal (reify atom) unfold follows in tt)
-      | inr reached ↦ subst (Q.◌≤◌ _) size reached
-    ] in
-    let finite : k < 2046 = Nat.lt_of_not-le λ more.
-      lin (above & step_mono binary64 _ k more & below_overflow x good) (reify atom)
-        unfold follows in tt in
-    let (n, fields) =
-      fields_at x k good.1 (omega only finite)
-        (Multiple_of_larger binary64 k _ _ (short, long) (Held-val x good) (≤_refl ℚ_algebra _))
-        above (lin (short & size) (reify atom) unfold follows in tt) in
-    (k, n, fields)
+value-times : (ρ : List ℚ) (c : ℚ) (m : Monomial) (p : Poly)
+    → value ρ (by_term c m p) ≡ c * monomial ρ m * value ρ p
+unfolding by_term
+value-times ρ c m nil = sym (Ring.mul-zero ℚ_algebra _)
+value-times ρ c m (term d n p) = go _ _ _ _ _ _ _ (monomial-product ρ m n) (value-times ρ c m p)
+  where
+    go : (c d x y z r v : ℚ) → z ≡ x * y → r ≡ c * x * v → c * d * z + r ≡ c * x * (d * y + v)
+    go c d x y z r v e k = lin (multiple (c * d) e & k) (reify atom) unfold follows in tt
 
--- A value above `largest` would lie in the last binade, strictly between two of its steps.
-below_largest : (x : Float) → Good x → Q.◌≤◌ (val x) (largest binary64)
-below_largest x good = stable _ _ λ beyond.
-    let above : Q.◌≤◌ (steps (2 ^ 52) 2045) (val x) =
-      lin beyond (reify atom) unfold follows in tt in
-    let (n, (_, high, _, (value, _))) =
-      fields_at x 2045 good.1 omega
-        (Multiple_above binary64 2045 _ (Held-val x good) (≤_trans _ _ _ above (≤-abs ℚ_algebra _)))
-        above (lin (below_overflow x good) (reify atom) unfold follows in tt) in
-    lin (beyond & value & nat_mono n (2 ^ 53 - 1) (omega only high)) (reify atom)
-      unfold follows in tt
+pub value-scale : (ρ : List ℚ) (c : ℚ) (p : Poly) → value ρ (by_term c [] p) ≡ c * value ρ p
+value-scale ρ c p = value-times ρ c [] p ∙ ap (λ w. w * value ρ p) (ℚ_algebra.mul-one _)
 
-pub Good_in_range : (x : Float) → Good x → InRange binary64 (val x)
-Good_in_range x good =
-    let (opposite, value) = Good-neg x good in
-    (lin (below_largest _ opposite & value) (reify atom) unfold follows in tt, below_largest x good)
+value-mul : (ρ : List ℚ) (p q : Poly) → value ρ (Tracking.product p q) ≡ value ρ p * value ρ q
+unfolding Tracking.product
+value-mul ρ nil q = sym (Ring.zero-mul ℚ_algebra _)
+value-mul ρ (term c m p) q =
+    ap (value ρ) (computed_lem (by_term c m q) λ r. plus r (Tracking.product p q))
+    ∙ value-plus ρ (by_term c m q) (Tracking.product p q)
+    ∙ ap₂ ◌+◌ (value-times ρ c m q) (value-mul ρ p q)
+    ∙ sym (Ring.add-mul ℚ_algebra _ _ _)
 
--- A q between 2 ^ 52 and 2 ^ 53 - 1 steps rounds to a whole number of them, which x's pattern holds.
-pub shifted : (x : Float) (k : ℕ) (q : ℚ)
-    → T (fits binary64 x)
-    → val x ≡ fl binary64 q
-    → k ≤ 2045
-    → Q.◌≤◌ (steps (2 ^ 52) k) q
-    → Q.◌≤◌ q (steps (2 ^ 53 - 1) k)
-    → (n : ℕ) × HasFields x k n × Q.◌≤◌ (Q.abs (Q.◌-◌ (val x) q)) (Q.◌*◌ (1 // 2) (step binary64 k))
-shifted x k q fit rounded finite low high =
-    let positive = step_pos binary64 k in
-    let above : Q.◌≤◌ (steps (2 ^ 52) k) (val x) =
-      subst₂ Q.◌≤◌ (fl_of_steps binary64 _ k omega) (sym rounded) (fl_mono binary64 _ _ low) in
-    let below : Q.◌≤◌ (val x) (steps (2 ^ 53 - 1) k) =
-      subst₂ Q.◌≤◌ (sym rounded) (fl_of_steps binary64 _ k omega) (fl_mono binary64 _ _ high) in
-    let held : fl binary64 (val x) ≡ val x = rw rounded (fl-fl binary64 q) in
-    let (n, fields) =
-      fields_at x k fit finite
-        (Multiple_above binary64 k _ held (≤_trans _ _ _ above (≤-abs ℚ_algebra _))) above
-        (lin (below & positive) (reify atom) unfold follows in tt) in
-    let size = abs_of_nonneg ℚ_algebra q (lin (low & positive) (reify atom) unfold follows in tt) in
-    let near =
-      fl_error_in_binade binary64 k q
-        (lin (size & high & positive) (reify atom) unfold follows in tt) in
-    (n, fields,
-      abs-≤ ℚ_algebra _ _ (lin (rounded & near) (reify atom) unfold follows in tt)
-        (lin (rounded & near) (reify atom) unfold follows in tt))
+pub value-product :
+    (ρ : List ℚ) (p q : Poly) → value ρ (computed q (Tracking.product p)) ≡ value ρ p * value ρ q
+value-product ρ p q = ap (value ρ) (computed_lem q (Tracking.product p)) ∙ value-mul ρ p q
 
--- ---- The sign
+-- ---- Rules
 
--- A pattern is the sign's bit plus the pattern of the size.
-sign_apart : (x : Float)
-    → (to_bits binary64 x
-        ≡ cond (is_sign_negative x) (2 ^ 63) 0 + to_bits binary64 (with_sign false x))
-      × (to_bits binary64 (with_sign true x) ≡ 2 ^ 63 + to_bits binary64 (with_sign false x))
-sign_apart (nan _ _ _) = omega
-sign_apart (inf _) = omega
-sign_apart (fin _ _ _) = omega
+abbrev Removed : List ℚ → ℚ → Monomial → Option Monomial → Type 0
+Removed ρ x m (some n) = monomial ρ m ≡ x * monomial ρ n
+Removed ρ x m none = Unit
 
-pub sign_bit :
-    (x : Float) → T (fits binary64 x) → eqb (to_bits binary64 x / 2 ^ 63) 1 ≡ is_sign_negative x
-sign_bit x fit =
-    grind_qf only (sign_apart x, to_bits-lt binary64 _ (with_sign-fits binary64 true x fit))
+abbrev behind : ℕ → Option Monomial → Option Monomial
+behind j o = elim o [ some n ↦ some (j ∷ n) | none ↦ none ]
 
--- ---- Masks for the exponent's field
+later : (ρ : List ℚ) (x : ℚ) (j : ℕ) (m : Monomial) (o : Option Monomial)
+    → Removed ρ x m o
+    → Removed ρ x (j ∷ m) (behind j o)
+later ρ x j m (some n) h = ap (λ w. at ρ j * w) h ∙ swap _ _ _
+later ρ x j m none h = tt
 
-pub without_exponent :
-    (e t : ℕ) → e < 2048 → t < 2 ^ 52 → bit_and (e * 2 ^ 52 + t) 0x800fffffffffffff ≡ t
-without_exponent e t unsigned short =
-    let b = e * 2 ^ 52 + t in
-    let upper : bit_and b 0x800fffffffffffff / 2 ^ 52 ≡ 0 =
-      Bits.bit_and-div-two-pow 52 b _
-      ∙ Bits.bit_and_comm _ _
-      ∙ Bits.mul-two-pow-bit_and 11 1 _ omega in
-    let lower : bit_and b 0x800fffffffffffff % 2 ^ 52 ≡ b % 2 ^ 52 % 2 ^ 52 =
-      Bits.bit_and-mod-two-pow 52 b _ ∙ Bits.bit_and-two-pow-sub-one 52 _ in
-    omega only (upper, lower, short)
+removes : (ρ : List ℚ) (i : ℕ) (m : Monomial) → Removed ρ (at ρ i) m (remove i m)
+unfolding remove
+removes ρ i [] = tt
+removes ρ i (j ∷ m) =
+    cond_ind (Removed ρ (at ρ i) (j ∷ m)) (Dec.eqb i j) (some m) (behind j (remove i m))
+      (λ t. ap (λ (k : ℕ). at ρ k * monomial ρ m) (sym (Dec.eqb→eq i j t)))
+      λ _. later ρ _ j m _ (removes ρ i m)
 
-pub with_exponent : (e t : ℕ) → t < 2 ^ 52 → bit_or t (e * 2 ^ 52) ≡ e * 2 ^ 52 + t
-with_exponent e t short = rw Bits.bit_or_comm (Bits.mul-two-pow-bit_or 52 e t short)
+then_again : (ρ : List ℚ) (x y : ℚ) (m n : Monomial) (o : Option Monomial)
+    → monomial ρ m ≡ x * monomial ρ n
+    → Removed ρ y n o
+    → Removed ρ (x * y) m o
+then_again ρ x y m n (some k) h g = h ∙ ap (λ w. x * w) g ∙ sym (ℚ_algebra.mul_assoc _ _ _)
+then_again ρ x y m n none h g = tt
+
+removes_next : (ρ : List ℚ) (x : ℚ) (j : ℕ) (m : Monomial) (o : Option Monomial)
+    → Removed ρ x m o
+    → Removed ρ (x * at ρ j) m (elim o [ some n ↦ remove j n | none ↦ none ])
+removes_next ρ x j m (some n) h = then_again ρ x _ m n _ h (removes ρ j n)
+removes_next ρ x j m none h = tt
+
+by_rule : (ρ : List ℚ) (x c : ℚ) (m : Monomial) (r other : Poly) (o : Option Monomial)
+    → Removed ρ x m o
+    → x ≡ value ρ r
+    → value ρ other ≡ c * monomial ρ m
+    → value ρ (elim o [ some n ↦ by_term c n r | none ↦ other ]) ≡ c * monomial ρ m
+by_rule ρ x c m r other (some n) h e k = value-times ρ c n r ∙ go _ _ _ _ _ h e
+  where
+    go : (c y v z x : ℚ) → z ≡ x * y → x ≡ v → c * y * v ≡ c * z
+    go c y v z x h e = lin (multiple c h & multiple (c * y) e) (reify atom) unfold follows in tt
+by_rule ρ x c m r other none h e k = k
+
+value-by_rules : (ρ : List ℚ) (rules : List Rule) (c : ℚ) (m : Monomial)
+    → RulesHold ρ rules
+    → value ρ (by_rules rules c m) ≡ c * monomial ρ m
+unfolding by_rules
+value-by_rules ρ [] c m h = ℚ_algebra.add-zero _
+value-by_rules ρ (r ∷ rules) c m h =
+    by_rule ρ _ c m r.2 _ (remove_both r.0 r.1 m) (removes_next ρ _ r.1 m _ (removes ρ r.0 m)) h.0
+      (value-by_rules ρ rules c m h.1)
+
+value-pass : (ρ : List ℚ) (rules : List Rule) (p : Poly)
+    → RulesHold ρ rules
+    → value ρ (pass rules p) ≡ value ρ p
+unfolding pass
+value-pass ρ rules nil h = refl
+value-pass ρ rules (term c m p) h =
+    ap (value ρ) (computed_lem (pass rules p) (plus (by_rules rules c m)))
+    ∙ value-plus ρ (by_rules rules c m) (pass rules p)
+    ∙ ap₂ ◌+◌ (value-by_rules ρ rules c m h) (value-pass ρ rules p h)
+
+pub value-passes : (ρ : List ℚ) (k : ℕ) (rules : List Rule) (p : Poly)
+    → RulesHold ρ rules
+    → value ρ (passes k rules p) ≡ value ρ p
+unfolding passes
+value-passes ρ zero rules p h = refl
+value-passes ρ (suc k) rules p h = value-passes ρ k rules (pass rules p) h ∙ value-pass ρ rules p h
+
+-- ---- One more atom
+
+abbrev pub count : {A : Type 0} → List A → ℕ
+count [] = 0
+count (_ ∷ xs) = suc (count xs)
+
+at-snoc : (ρ : List ℚ) (x : ℚ) (i : ℕ) → Nat.◌<◌ i (count ρ) → at (ρ ++ [ x ]) i ≡ at ρ i
+at-snoc [] x i h = absurd omega
+at-snoc (y ∷ ρ) x zero h = refl
+at-snoc (y ∷ ρ) x (suc i) h = at-snoc ρ x i omega
+
+pub at-last : (ρ : List ℚ) (x : ℚ) → at (ρ ++ [ x ]) (count ρ) ≡ x
+at-last [] x = refl
+at-last (y ∷ ρ) x = at-last ρ x
+
+pub count-snoc : {A : Type 0} (xs : List A) (x : A) → count (xs ++ [ x ]) ≡ suc (count xs)
+count-snoc [] x = refl
+count-snoc (y ∷ xs) x = ap suc (count-snoc xs x)
+
+mod _ (ρ : List ℚ) (x : ℚ) (n : ℕ) (short : Nat.◌≤◌ n (count ρ)) where
+  at_below : (i : ℕ) → T (Dec.ltb i n) → at (ρ ++ [ x ]) i ≡ at ρ i
+  at_below i t = let h = Dec.ltb→lt i n t in at-snoc ρ x i omega
+
+  monomial-snoc : (m : Monomial) → T (all_below n m) → monomial (ρ ++ [ x ]) m ≡ monomial ρ m
+  unfolding all_below
+  monomial-snoc [] t = refl
+  monomial-snoc (i ∷ m) t =
+      ap₂ ◌*◌ (at_below i (and_left _ _ t)) (monomial-snoc m (and_right _ _ t))
+
+  pub value-snoc : (p : Poly) → T (scoped n p) → value (ρ ++ [ x ]) p ≡ value ρ p
+  unfolding scoped
+  value-snoc nil t = refl
+  value-snoc (term c m p) t =
+      ap₂ (λ u v. c * u + v) (monomial-snoc m (and_left _ _ t)) (value-snoc p (and_right _ _ t))
+
+  pub rules-snoc : (rules : List Rule)
+      → T (rules_scoped n rules)
+      → RulesHold ρ rules
+      → RulesHold (ρ ++ [ x ]) rules
+  unfolding rules_scoped
+  rules-snoc [] t h = tt
+  rules-snoc (r ∷ rules) t h =
+      let t₁ = and_left (Dec.ltb r.0 n && Dec.ltb r.1 n && scoped n r.2) _ t in
+      let t₂ = and_left (Dec.ltb r.0 n && Dec.ltb r.1 n) _ t₁ in
+      (ap₂ ◌*◌ (at_below r.0 (and_left _ _ t₂)) (at_below r.1 (and_right _ _ t₂))
+          ∙ h.0
+          ∙ sym (value-snoc r.2 (and_right _ _ t₁)),
+        rules-snoc rules (and_right _ _ t) h.1)
+
+pub and_both : (a b : Bool) → T a → T b → T (a && b)
+and_both true b _ t = t
+and_both false b t _ = absurd t
+
+all_below-suc : (n : ℕ) (m : Monomial) → T (all_below n m) → T (all_below (suc n) m)
+unfolding all_below
+all_below-suc n [] t = tt
+all_below-suc n (i ∷ m) t =
+    let h = Dec.ltb→lt i n (and_left _ _ t) in
+    and_both _ _ (Dec.le→leb (suc i) (suc n) omega) (all_below-suc n m (and_right _ _ t))
+
+pub scoped-suc : (n : ℕ) (p : Poly) → T (scoped n p) → T (scoped (suc n) p)
+unfolding scoped
+scoped-suc n nil t = tt
+scoped-suc n (term c m p) t =
+    and_both _ _ (all_below-suc n m (and_left _ _ t)) (scoped-suc n p (and_right _ _ t))
+
+pub scoped-new : (n : ℕ) (p : Poly) → T (scoped n p) → T (scoped (suc n) (term 𝟙 [ n ] p))
+unfolding scoped all_below
+scoped-new n p t =
+    and_both _ _ (and_both _ _ (Dec.le→leb (suc n) (suc n) omega) tt) (scoped-suc n p t)
+
+-- ---- Expressions in registers
+
+pub value-filled : (ρ vs : List ℚ) (ps : List Poly)
+    → ((i : ℕ) → value ρ (look nil ps i) ≡ at vs i)
+    → (e : Expr) → value ρ (filled ps e) ≡ eval ℚ_algebra vs e
+unfolding filled eval
+value-filled ρ vs ps h (var i) = h i
+value-filled ρ vs ps h (con c) = Ring.value-norm ℚ_algebra ρ (con c)
+value-filled ρ vs ps h (lit a b) = Ring.value-norm ℚ_algebra ρ (lit a b)
+value-filled ρ vs ps h (a ⊕ b) =
+    value-plus ρ (filled ps a) (filled ps b)
+    ∙ ap₂ ◌+◌ (value-filled ρ vs ps h a) (value-filled ρ vs ps h b)
+value-filled ρ vs ps h (a ⊗ b) =
+    value-product ρ (filled ps a) (filled ps b)
+    ∙ ap₂ ◌*◌ (value-filled ρ vs ps h a) (value-filled ρ vs ps h b)
+value-filled ρ vs ps h (⊖ a) =
+    value-scale ρ _ (filled ps a) ∙ go _ ∙ ap neg (value-filled ρ vs ps h a)
+  where
+    go : (a : ℚ) → neg 𝟙 * a ≡ neg a
+    go a = ring (reify atom) unfold alike in tt

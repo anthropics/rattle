@@ -1,45 +1,52 @@
-error: comparisons can't be chained
- --> bodies.rt:7:11
-  |
-7 |     a < b < 3
-  |           ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: expected `u8`, found `bool`
-  --> bodies.rt:11:5
-   |
-11 |     true
-   |     ^^^^
+//! A `const` block can't keep a pointer to its own temporary, even if its value isn't `Copy`.
 
-error: this `match` doesn't cover `Option::None`
-  --> bodies.rt:15:11
-   |
-15 |     match value {
-   |           ^^^^^
+use std::cell::Cell;
 
-error: a borrowed value doesn't live long enough
-  --> bodies.rt:23:1
-   |
-23 | }
-   | ^
-note: the borrow is at bodies.rt:22:5
-   |
-22 |     &local
-   |     ^^^^^^
+#[derive(Drop)]
+struct Holder(*const u8);
 
-error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
-  --> bodies.rt:25:25
-   |
-25 | fn linear<T>(_value: T) {}
-   |                         ^^
-note: the value is at bodies.rt:25:14
-   |
-25 | fn linear<T>(_value: T) {}
-   |              ^^^^^^
+static BYTE: u8 = 1;
 
-error: only a `const fn` can be called here, and no thread local can be used
-  --> bodies.rt:27:23
-   |
-27 | static LOWERING: u8 = types();
-   |                       ^^^^^^^
+const fn next(number: u8) -> u8 {
+    number.wrapping_add(1)
+}
 
-found 6 errors
+const fn aim(holder: &mut Holder) {
+    holder.0 = &BYTE;
+}
+
+fn of_a_static() -> Holder {
+    const { Holder(&BYTE) }
+}
+
+fn of_a_literal() -> Holder {
+    const { Holder(&7) }
+}
+
+fn borrows_and_keeps_nothing() -> Holder {
+    const {
+        let mut holder = Holder(&next(1));
+        aim(&mut holder);
+        holder
+    }
+}
+
+static EMPTY: [u8; 0] = {
+    let number = next(1);
+    let _none = [&number; 0];
+    []
+};
+
+fn bad_temporary() -> Holder {
+    const { Holder(&next(1)) }
+}
+
+fn bad_hidden_field() -> Cell<*const u8> {
+    const {
+        let number = next(1);
+        Cell::new(&raw const number)
+    }
+}

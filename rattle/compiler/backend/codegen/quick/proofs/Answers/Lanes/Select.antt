@@ -2,89 +2,81 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Select {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Shifts {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod SignedBytesRight
+pub mod IfSet
+pub mod BytesRight
+pub mod BytesLeft
+pub mod ByLanes
+pub mod ByConstant
+pub mod ByBits
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Long use after_constant, made_of_other
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Tested use
-    IsMask, by_least, by_mask, by_most
-from Rattle.flat_ir.types use Kind
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Long use adds_moved
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Shifting use by_known
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from RattleLemmas.Proofs.Rules use bounds
+from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ◌≡◌
+from std.Path use refl
 
-pub lanes-select-filled-zero-requires : goal.lanes-select-filled-zero-requires-goal
-lanes-select-filled-zero-requires known = grind_qf
+pub lanes-shifts-at_once-lanes_by-requires : goal.lanes-shifts-at_once-lanes_by-requires-goal
+lanes-shifts-at_once-lanes_by-requires known = grind_qf
 
-pub lanes-select-on_lanes-picks-requires : goal.lanes-select-on_lanes-picks-requires-goal
-lanes-select-on_lanes-picks-requires known = grind_qf
+pub lanes-shifts-at_once-returns-clause-meaning :
+    goal.lanes-shifts-at_once-returns-clause-meaning-goal
+lanes-shifts-at_once-returns-clause-meaning known = bridge.but known.args.l.new (
+    simp known.end-l
+      (record {
+        was_supported = λ is_so. is_so;
+        claim = λ _ fit value.
+            adds_moved known.args.l.old _ _
+              (((simp known.end-l at
+                  (bridge.beside known.args.l.new known.lanes_by.ensures.fine)).0)
+                fit.1 (value, grind (usual, known.requires.known)))
+              _ _ _ _
+              ((simp known.end-l at
+                (bridge.beside known.args.l.new known.lanes_by.ensures.meaning)).0);
+      },
+        refl))
 
-pub lanes-select-blend-requires : goal.lanes-select-blend-requires-goal
-lanes-select-blend-requires known = grind_qf
+pub lanes-shifts-at_once-returns-clause-exists :
+    goal.lanes-shifts-at_once-returns-clause-exists-goal
+lanes-shifts-at_once-returns-clause-exists known =
+    rw known.end-l
+      (grind_qf only (known.requires.exist, known.requires.known, known.lanes_by.ensures.exists))
 
-pub lanes-select-returns-clause-meaning : goal.lanes-select-returns-clause-meaning-goal
-lanes-select-returns-clause-meaning known =
-    made_of_other
-      (after_constant known.filled-zero.ensures.meaning known.on_lanes-picks.ensures.meaning)
-      known.blend-2.ensures.meaning
+pub lanes-shifts-shift-spread_number-requires : goal.lanes-shifts-shift-spread_number-requires-goal
+lanes-shifts-shift-spread_number-requires known = grind_qf
 
-pub lanes-select-returns-clause-exists : goal.lanes-select-returns-clause-exists-goal
-lanes-select-returns-clause-exists known = grind_qf only (known.filled-zero.ensures.exists,
-    known.on_lanes-picks.ensures.exists, known.blend-2.ensures.exists)
+pub lanes-shifts-shift-by_constant-requires-clause-exist :
+    goal.lanes-shifts-shift-by_constant-requires-clause-exist-goal
+lanes-shifts-shift-by_constant-requires-clause-exist known = grind_qf
 
-pub lanes-select-at-test-requires :
-    goal.lanes-select-at-test-requires-goal
-lanes-select-at-test-requires known = grind_qf only known.requires
+pub lanes-shifts-shift-by_lanes-requires-clause-exist :
+    goal.lanes-shifts-shift-by_lanes-requires-clause-exist-goal
+lanes-shifts-shift-by_lanes-requires-clause-exist known = grind_qf
 
-pub lanes-select-on_lanes-requires :
-    goal.lanes-select-on_lanes-requires-goal
-lanes-select-on_lanes-requires known = grind_qf only known.requires
+pub lanes-shifts-shift-by_bits-requires-clause-exist :
+    goal.lanes-shifts-shift-by_bits-requires-clause-exist-goal
+lanes-shifts-shift-by_bits-requires-clause-exist known = grind_qf
 
-pub lanes-select-on_lanes-then-b-on_true-requires :
-    goal.lanes-select-on_lanes-then-b-on_true-requires-goal
-lanes-select-on_lanes-then-b-on_true-requires known = grind_qf only known.requires
+pub lanes-shifts-shift-returns-clause-meaning : goal.lanes-shifts-shift-returns-clause-meaning-goal
+lanes-shifts-shift-returns-clause-meaning known = elim known.after-match-spread_number.branch [
+  | inl way ↦
+      let (shift, sized, _) = known.requires.known in
+      bridge.but (way.value-is 0) (
+        simp way.value-is
+          (by_known known.args.operator known.args.width way.in-Some.field-0
+              (shift, grind_qf only sized) (rw way.in-Some.is at known.spread_number.ensures.value)
+              way.by_constant.ensures.meaning,
+            refl))
+  | inr way ↦ elim way.if-width-ge4.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+]
 
-pub lanes-select-blend-2-requires :
-    goal.lanes-select-blend-2-requires-goal
-lanes-select-blend-2-requires known = grind_qf
-
-pub lanes-select-returns-then-is_test-clause-meaning :
-    goal.lanes-select-returns-then-is_test-clause-meaning-goal
-lanes-select-returns-then-is_test-clause-meaning known =
-    let mask = known.args.mask in
-    let width = known.args.width in
-    let is_op = known.at-test.ensures.op in
-    let kind : known.at-test.result.kind ≡ Kind.Lanes =
-      grind_qf only (known.eq.ensures.value, known.if-eq.is) in
-    let is_mask : IsMask {old = known.args.l.old} {new = known.args.l.new} {result = 0} mask width =
-      rw (← is_op) (kind, known.if-width-width.is,
-        known.is_test.ensures.value known.if-is_test.is) in
-    elim known.after-if-is_less.branch [
-      | inl way ↦
-          let less : known.at-test.result.x ≡ 44 =
-            grind_qf only (known.is_less.is, way.if-is_less.is) in
-          rw way.value-is (
-            by_least mask width _ _ is_mask
-              (rw (← is_op) (less, way.if-a-on_true.is, way.if-b-on_false.is))
-              way.on_lanes.ensures.meaning)
-      | inr other ↦ elim other.after-if-is_less-else-is_less.branch [
-          | inl way ↦
-              let less : known.at-test.result.x ≡ 44 =
-                grind_qf only (known.is_less.is, way.if-is_less-else-is_less.is) in
-              rw (other.value-is, way.value-is) (
-                by_most mask width _ _ is_mask
-                  (rw (← is_op) (less, way.if-a-on_false.is, way.if-b-on_true.is))
-                  way.on_lanes-then-b-on_true.ensures.meaning)
-          | inr way ↦ rw (other.value-is, way.value-is)
-              (by_mask mask width _ _ is_mask way.blend.ensures.meaning)
-        ]
-    ]
-
-pub lanes-select-returns-then-is_test-clause-exists :
-    goal.lanes-select-returns-then-is_test-clause-exists-goal
-lanes-select-returns-then-is_test-clause-exists known = elim known.after-if-is_less.branch [
-  | inl way ↦ rw way.value-is way.on_lanes.ensures.exists
-  | inr other ↦ elim other.after-if-is_less-else-is_less.branch [
-      | inl way ↦ rw (other.value-is, way.value-is) way.on_lanes-then-b-on_true.ensures.exists
-      | inr way ↦ rw (other.value-is, way.value-is) way.blend.ensures.exists
-    ]
+pub lanes-shifts-shift-returns-clause-exists : goal.lanes-shifts-shift-returns-clause-exists-goal
+lanes-shifts-shift-returns-clause-exists known = elim known.after-match-spread_number.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (simp way.value-is (way.by_constant.ensures.exists, refl))
+  | inr way ↦ elim way.if-width-ge4.branch [ inl way_2 ↦ search bounds | inr way_2 ↦ search bounds ]
 ]

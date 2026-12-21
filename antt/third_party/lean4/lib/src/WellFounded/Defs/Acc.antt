@@ -3,26 +3,38 @@
 -- Author: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 
--- std.WellFounded's `Acc`: the accessibility predicate and Lean's namespace of that name, written `Acc.intro`, `Acc.inv`.
+-- std.WellFounded's `InvImage`: Lean's namespace of that name in Init/WF.lean, written `InvImage.wf`.
+from std.Path use refl, subst, ◌≡◌
+from std.WellFounded.Defs.Acc use Acc
+from std.WellFounded.Defs.WellFounded use WellFounded
 
--- Init/WF.lean:25  inductive Acc {α : Sort u} (r : α → α → Prop) : α → Prop | intro (x : α) (h : (y : α) → r y x → Acc r y) : Acc r x
-pub data Acc {ℓ κ} {α : Type ℓ} (r : α → α → Type κ) : α → Type (ℓ ⊔ κ) where
-  intro : (x : α) → ((y : α) → r y x → Acc r y) → Acc r x
+-- :176 InvImage.accAux (f) {b} (ac : Acc r b) : (x : α) → f x = b → Acc (InvImage r f) x; :179 accessible; :182 wf; :189 invImage (f) (h : WellFoundedRelation β) :
+-- WellFoundedRelation α — `InvImage r f` spelled `λ x y. r (f x) (f y)` (Logic.Function.Defs' `r on f`)
+mod _ {ℓ ℓ' κ} {α : Type ℓ} {β : Type ℓ'} {r : β → β → Type κ} where
+  unfoldable pub acc_aux :
+      (f : α → β) {b : β} → Acc r b → (x : α) → f x ≡ b → Acc (λ (x y : α). r (f x) (f y)) x
+  acc_aux f (Acc.intro z h) x e =
+      Acc.intro x λ y lt. acc_aux f (h (f y) (subst (λ w. r (f y) w) e lt)) y refl
 
-mod _ {ℓ κ} {α : Type ℓ} {r : α → α → Type κ} where
-  -- :33 Acc.ndrec, :38 Acc.ndrecOn — the recursor at a motive over the point only (Lean's `noncomputable abbrev`s of Acc.rec; here they compute)
-  unfoldable pub ndrec {μ} : {C : α → Type μ}
-      → ((x : α) → ((y : α) → r y x → Acc r y) → ((y : α) → r y x → C y) → C x)
-      → {a : α} → Acc r a
-      → C a
-  ndrec m (intro x h) = m x h λ y p. ndrec m (h y p)
+  -- Lean's recursion once more, with its equation in Prim.Id, the inductive identity family, and matched by `refl`, as Lean's `Eq` is. (The `≡` of acc_aux above is a path.)
+  -- Extensionally it is InvImage.acc_aux's (Acc is a proposition), but it EVALUATES. acc_aux's `subst (λ w. r (f y) w) e lt` is a coercion along the type line i. r (f y) (e i), and
+  -- in antt a coercion along a constant line is not the identity, so it stays even at e = refl. WellFounded.fix over an inverse image must then evaluate through coerced
+  -- derivations at every level. Over Prod.lex, whose accessibility proof eliminates them, a well-founded recursion on a two-element list exceeded 10⁷ steps (Data.List.Defs'
+  -- permutations). Here `move` carries `lt` along the equation by a match on `refl`, which makes b the term f x; every call hands on `refl`, where Prim.Id's J computes
+  -- and `move` gives back `lt` as it is. InvImage.accessible goes through InvImage.acc_auxᴵ.
+  acc_auxᴵ : (f : α → β) {b : β}
+      → Acc r b
+      → (x : α) → Prim.Id β (f x) b
+      → Acc (λ (x y : α). r (f x) (f y)) x
+  acc_auxᴵ f (Acc.intro z h) x e =
+      Acc.intro x λ y lt. acc_auxᴵ f (h (f y) (move y e lt)) y Prim.refl
+    where
+      move : (y : α) {b : β} → Prim.Id β (f x) b → r (f y) (f x) → r (f y) b
+      move y Prim.refl lt = lt
 
-  unfoldable pub ndrec_on {μ} : {C : α → Type μ} {a : α}
-      → Acc r a
-      → ((x : α) → ((y : α) → r y x → Acc r y) → ((y : α) → r y x → C y) → C x)
-      → C a
-  ndrec_on n m = ndrec m n
+  unfoldable pub accessible : {a : α} (f : α → β) → Acc r (f a) → Acc (λ (x y : α). r (f x) (f y)) a
+  unfolding acc_auxᴵ
+  accessible {a} f ac = acc_auxᴵ f ac a Prim.refl
 
-  -- :47  Acc.inv {x y} (h₁ : Acc r x) (h₂ : r y x) : Acc r y
-  unfoldable pub inv : {x y : α} → Acc r x → r y x → Acc r y
-  inv {y = y} (intro x h) h₂ = h y h₂
+  unfoldable pub wf : (f : α → β) → WellFounded r → WellFounded λ (x y : α). r (f x) (f y)
+  wf f h = record { apply = λ a. accessible f (h.apply (f a)) }

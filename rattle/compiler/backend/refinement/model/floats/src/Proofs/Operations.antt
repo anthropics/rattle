@@ -1,175 +1,183 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each arithmetic instruction leaves in a lane.
+-- The model lays out a float's bits as `RattleIeee` does.
 
-from Prim.Native.Nat use ℕ
-from RattleIeee.Arithmetic use mul_add, sqrt, to_whole
-from RattleIeee.Bits use nan_bits, of_bits
-from RattleIeee.Float use Float, Format
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIeee.Bits use hid, nan_bits, of_bits, of_fields, ones, top
+from RattleIeee.Float use Float, Format, binary32, binary64, fin, is_nan, low, prec
+from RattleIeee.Round use odd
+from RattleLemmas.Floats use quieted
 from RattleLists.Cases use by_test
-from RattleX86Floats.Formats use
-    Pattern, controls_for, default_controls, layout_of, precision_of, rounding_of
-from RattleX86Floats.Proofs.Comparisons use IsOutcome-compared
-from RattleX86Floats.Proofs.Exact use
-    IsRepresentable-roundDiv, nearest-add, nearest-div, nearest-mul, nearest-mulAdd,
-    nearest-roundToMultiple, nearest-sub
-from RattleX86Floats.Proofs.Patterns use Denotes-unpack, isNan-unpack, one-layout_of, toNat-quiet
-from RattleX86Floats.Proofs.Roots use nearest-sqrt
-from RattleX86Floats.Proofs.Rounding use finish_representable, toNat-finish
-from RattleX86Floats.Results use
-    operation_result, result_bits, ternary_result, unary_result, unless_nan
-from RattleX86Floats.Values use Denotes, finites, nearest_float, one
-from X86.Arith.FloatArith use FloatOp-apply, FmaOp-apply, FmaOp-exact
-from X86.Arith.FloatCompare use pickFloat
-from X86.Arith.FloatLane use FloatUnaryOp-apply, RoundGrid-control, RoundGrid-step, roundToGrid
+from RattleSep.Proofs.Ieee.Bits use nan_bits_is
+from RattleSep.Proofs.Ieee.Exact use HasValue, odd_sign
+from RattleX86Floats.Formats use Pattern, controls_for, infinity_bits, layout_of, sign_bits
+from RattleX86Floats.Results use default_nan
+from RattleX86Floats.Values use Denotes, finites, infinities, nans, one
+from RattleX86Words.Proofs.Bits use msb-eq-leb, toNat-setBit
+from RattleX86Words.Proofs.Words use field_value, toNat-ofNat_of_lt
 use X86.Arith.Ieee as Model
-from X86.Arith.Ieee use
-    ExactResult, FloatFormat, FloatOrder, FloatResult-without, FloatValue, eqFloatOrder, exactly,
-    finish, operate, roundToMultiple, unpack
-from X86.Base.Bits use toNat
-from X86.Init use ◌==◌
-from X86.State.Mxcsr use FloatException, Mxcsr, RoundMode
-from X86.Std.List use find?
-from X86.Syntax.Simd use FloatOp, FloatUnaryOp, FmaOp, RoundGrid
-from std.Bool use Bool, cond
-from std.List use List, [], foldr, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from X86.Arith.Ieee use FloatValue, finite, infinity, infinityCode, pack, smallestNormal, unpack
+from X86.Base.Bits use bit, field, msb, ofNat, toNat
+from X86.State.Mxcsr use Mxcsr, RoundMode
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, not, true
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (format : Format) (mxcsr : Mxcsr) where
-  abbrev layout : FloatFormat
-  layout = layout_of format
+-- ## Constants
 
-  abbrev controls : Mxcsr
-  controls = default_controls mxcsr
+pub one-layout_of : (format : Format) → Model.one (layout_of format) ≡ one format
+unfolding Model.one
+one-layout_of binary32 = refl
+one-layout_of binary64 = refl
 
-  -- ## NaNs among the operands
+pub smallestNormal-layout_of : (format : Format) → smallestNormal (layout_of format) ≡ hid format
+unfolding smallestNormal
+smallestNormal-layout_of binary32 = refl
+smallestNormal-layout_of binary64 = refl
 
-  abbrev pub unless_any_nan : List (Pattern format) → (result : ℕ) → ℕ
-  unless_any_nan operands result = foldr (λ it. unless_nan format (toNat it)) result operands
+pub infinityCode-layout_of :
+    (format : Format) → infinityCode (layout_of format) ≡ infinity_bits format
+unfolding infinityCode
+infinityCode-layout_of binary32 = refl
+infinityCode-layout_of binary64 = refl
 
-  abbrev quieted_or : (result : ℕ) → Option (Pattern format) → ℕ
-  quieted_or _ (some found) = toNat (Model.quiet layout found)
-  quieted_or result none = result
+-- What the proofs need to know of both formats.
+pub format_sizes : (format : Format)
+    → (1 < hid format)
+      × (2 ^ prec format ≡ 2 * hid format)
+      × (0 < prec format)
+      × low format + 2 ≤ ones format
+format_sizes binary32 = omega
+format_sizes binary64 = omega
 
-  abbrev first_nan : RoundMode → List (Pattern format) → Option (Pattern format)
-  first_nan mode = find? λ it. Model.isNan (unpack layout (controls_for mode mxcsr) it)
+-- ## Writing
 
-  quieted_or-first_nan : (mode : RoundMode) (result : ℕ) (operands : List (Pattern format))
-      → quieted_or result (first_nan mode operands) ≡ unless_any_nan operands result
-  quieted_or-first_nan _ _ [] = refl
-  quieted_or-first_nan mode result (first ∷ rest) =
-      let same_test = isNan-unpack format mode mxcsr first in
-      by_test (nan_bits format (toNat first))
-        (λ is_nan. rw (same_test ∙ is_nan, is_nan) (toNat-quiet format first))
-        λ is_number. rw (same_test ∙ is_number, is_number) (quieted_or-first_nan mode result rest)
+pub toNat-pack : (format : Format) (sign : Bool) (magnitude : ℕ)
+    → magnitude < top format
+    → toNat (pack (layout_of format) sign magnitude) ≡ sign_bits format sign + magnitude
+unfolding pack
+toNat-pack binary32 sign magnitude fits =
+    omega (toNat-setBit (ofNat 32 magnitude) 31 sign omega, toNat-ofNat_of_lt 32 magnitude omega)
+toNat-pack binary64 sign magnitude fits =
+    omega (toNat-setBit (ofNat 64 magnitude) 63 sign omega, toNat-ofNat_of_lt 64 magnitude omega)
 
-  toNat-operate :
-      (mode : RoundMode) (operands : List (Pattern format)) (exact : ExactResult) (result : ℕ)
-      → ((raised : List FloatException)
-          → toNat (finish layout (controls_for mode mxcsr) raised exact).value ≡ result)
-      → toNat (operate layout (controls_for mode mxcsr) operands exact).value
-        ≡ unless_any_nan operands result
-  unfolding operate
-  toNat-operate mode operands exact result finishes =
-      by_search (first_nan mode operands) refl ∙ quieted_or-first_nan mode result operands
+pub toNat-quiet : (format : Format) (x : Pattern format)
+    → toNat (Model.quiet (layout_of format) x) ≡ quieted format (toNat x)
+unfolding Model.quiet
+toNat-quiet binary32 x = grind_qf (toNat-setBit x 22 true omega)
+toNat-quiet binary64 x = grind_qf (toNat-setBit x 51 true omega)
+
+pub toNat-quiet-pack : (format : Format) (sign : Bool) (magnitude : ℕ)
+    → magnitude < top format
+    → toNat (Model.quiet (layout_of format) (pack (layout_of format) sign magnitude))
+      ≡ quieted format (sign_bits format sign + magnitude)
+toNat-quiet-pack format sign magnitude fits =
+    toNat-quiet format _ ∙ ap (quieted format) (toNat-pack format sign magnitude fits)
+
+pub toNat-defaultNan :
+    (format : Format) → toNat (Model.defaultNan (layout_of format)) ≡ default_nan format
+unfolding Model.defaultNan infinityCode
+toNat-defaultNan binary32 = toNat-quiet-pack binary32 true _ omega
+toNat-defaultNan binary64 = toNat-quiet-pack binary64 true _ omega
+
+-- ## Reading
+
+pub sign_field : (format : Format) (x : Pattern format) → msb x ≡ leb (top format) (toNat x)
+sign_field binary32 = msb-eq-leb
+sign_field binary64 = msb-eq-leb
+
+exponent_field : (format : Format) (x : Pattern format)
+    → field x (layout_of format).fraction (layout_of format).exponent
+      ≡ toNat x % top format / hid format
+exponent_field binary32 x = omega (field_value x 23 8)
+exponent_field binary64 x = omega (field_value x 52 11)
+
+pub fraction_field : (format : Format) (x : Pattern format)
+    → field x 0 (layout_of format).fraction ≡ toNat x % hid format
+fraction_field binary32 x = omega (field_value x 0 23)
+fraction_field binary64 x = omega (field_value x 0 52)
+
+fields_fit : (format : Format) (n : ℕ)
+    → (n % top format / hid format ≤ ones format) × n % hid format < hid format
+fields_fit binary32 _ = omega
+fields_fit binary64 _ = omega
+
+is_all_ones : (format : Format) (exponent : ℕ)
+    → eqb (exponent + 1) (2 ^ (layout_of format).exponent) ≡ eqb exponent (ones format)
+is_all_ones binary32 _ = grind_qf
+is_all_ones binary64 _ = grind_qf
+
+mod _ (format : Format) (sign : Bool) where
+  Denotes-odd : (significand shift count : ℕ)
+      → count ≡ significand * 2 ^ shift
+      → significand < 2 ^ prec format
+      → shift + 2 ≤ ones format
+      → Denotes format (finite sign count) (odd (prec format) sign significand shift (low format))
+  Denotes-odd significand shift count is_product is_short is_finite =
+      of_value _ (odd_sign (prec format) sign significand shift (low format))
     where
-      by_search : (found : Option (Pattern format))
-          → first_nan mode operands ≡ found
-          → toNat (operate layout (controls_for mode mxcsr) operands exact).value
-            ≡ quieted_or result found
-      by_search (some _) finds = rw finds
-      by_search none finds = rw finds (finishes _)
+      of_value : (x : Float)
+          → HasValue x sign (significand * 2 ^ shift) (one format)
+          → Denotes format (finite sign count) x
+      of_value (fin _ digits exponent) (same_sign, same_size) = rw same_sign (
+          finites sign count digits exponent (rw is_product same_size) (record {
+            significand = significand;
+            shift = shift;
+            is_product = is_product;
+            is_short = is_short;
+            is_finite = is_finite;
+          }))
+      of_value _ never = absurd never
 
-  -- ## Operations that round to nearest
+  -- The body of `unpack`, over the fields.
+  abbrev unpacked : (signaling : Bool) (exponent fraction : ℕ) → FloatValue
+  unpacked signaling exponent fraction =
+      let normal = finite sign ((hid format + fraction) * 2 ^ (exponent - 1)) in
+      let special = cond (eqb fraction 0) (infinity sign) (FloatValue.nan signaling) in
+      cond (eqb exponent 0) (finite sign fraction)
+        (cond (not (eqb exponent (ones format))) normal special)
 
-  pub rounds_once : (operands : List (Pattern format)) {exact : ExactResult} {result : Float}
-      → nearest_float format exact ≡ result
-      → toNat (operate layout controls operands exact).value
-        ≡ unless_any_nan operands (result_bits format result)
-  rounds_once operands {exact} is_nearest =
-      toNat-operate RoundMode.nearest operands exact _
-        λ raised. toNat-finish format mxcsr raised exact ∙ ap (result_bits format) is_nearest
+  Denotes-of_fields : (signaling : Bool) (exponent fraction : ℕ)
+      → (exponent ≤ ones format) × fraction < hid format
+      → Denotes format
+          (unpacked signaling exponent fraction)
+          (of_fields format sign exponent fraction)
+  Denotes-of_fields _ zero fraction fit =
+      let sizes = format_sizes format in Denotes-odd fraction 0 fraction omega omega omega
+  Denotes-of_fields _ (suc shift) fraction fit =
+      let sizes = format_sizes format in
+      let is_nonzero : eqb (suc shift) 0 ≡ false = grind_qf in
+      let same_shift : suc shift - 1 ≡ shift = omega in
+      by_test (eqb (suc shift) (ones format))
+        (λ is_special.
+          by_test (eqb fraction 0)
+            (λ is_infinite. rw (is_nonzero, is_special, is_infinite) (infinities sign))
+            λ has_payload. rw (is_nonzero, is_special, has_payload) (nans _ _ _ _))
+        λ is_normal.
+          rw (is_nonzero, is_normal, same_shift)
+            (Denotes-odd (hid format + fraction) shift _ refl omega
+              (grind_qf only (is_normal, fit.0)))
 
-  operand :
-      (a : Pattern format) → Denotes format (unpack layout controls a) (of_bits format (toNat a))
-  operand = Denotes-unpack format RoundMode.nearest mxcsr
+mod _ (format : Format) (mode : RoundMode) (mxcsr : Mxcsr) (x : Pattern format) where
+  pub Denotes-unpack :
+      Denotes format
+        (unpack (layout_of format) (controls_for mode mxcsr) x)
+        (of_bits format (toNat x))
+  unfolding unpack
+  Denotes-unpack =
+      rw (is_all_ones format, sign_field format x, exponent_field format x, fraction_field format x,
+          smallestNormal-layout_of format)
+        (Denotes-of_fields format (leb (top format) (toNat x))
+          (not (bit x ((layout_of format).fraction - 1))) _ _ (fields_fit format (toNat x)))
 
-  pub toNat-unary : (exact : FloatValue → ExactResult) (op : Float → Float)
-      → ((value : FloatValue) (x : Float)
-          → Denotes format value x
-          → nearest_float format (exact value) ≡ op x)
-      → (a : Pattern format)
-      → toNat (Model.unary layout controls exact a).value ≡ unary_result format op (toNat a)
-  unfolding Model.unary
-  toNat-unary _ _ agree a = rounds_once [ a ] (agree _ _ (operand a))
-
-  pub toNat-sqrt : (a : Pattern format)
-      → toNat (Model.unary layout controls (Model.sqrt layout) a).value
-        ≡ unary_result format (sqrt format) (toNat a)
-  toNat-sqrt = toNat-unary (Model.sqrt layout) (sqrt format) λ _ _. nearest-sqrt
-
-  toNat-pickFloat : (wanted : FloatOrder) (a b : Pattern format) {is_wanted : Bool}
-      → (Model.compare (unpack layout controls a) (unpack layout controls b) == wanted) ≡ is_wanted
-      → toNat (pickFloat wanted layout controls a b).value ≡ cond is_wanted (toNat a) (toNat b)
-  unfolding pickFloat Model.asRead
-  toNat-pickFloat _ _ _ {is_wanted} compares =
-      by_test is_wanted (λ yes. rw (compares, yes)) λ no. rw (compares, no)
-
-  pub toNat-FloatOp-apply : (op : FloatOp) (old a b : Pattern format)
-      → toNat (FloatOp-apply (precision_of format) op controls old a b).value
-        ≡ operation_result op format (toNat a) (toNat b)
-  unfolding FloatOp-apply Model.binary
-  toNat-FloatOp-apply FloatOp.add _ a b = rounds_once [ a, b ] (nearest-add (operand a) (operand b))
-  toNat-FloatOp-apply FloatOp.sub _ a b = rounds_once [ a, b ] (nearest-sub (operand a) (operand b))
-  toNat-FloatOp-apply FloatOp.mul _ a b = rounds_once [ a, b ] (nearest-mul (operand a) (operand b))
-  toNat-FloatOp-apply FloatOp.div _ a b = rounds_once [ a, b ] (nearest-div (operand a) (operand b))
-  toNat-FloatOp-apply FloatOp.min _ a b =
-      toNat-pickFloat FloatOrder.less a b (IsOutcome-compared format mxcsr a b).less
-  toNat-FloatOp-apply FloatOp.max _ a b =
-      toNat-pickFloat FloatOrder.greater a b (IsOutcome-compared format mxcsr a b).greater
-
-  pub toNat-fmadd : (a b c : Pattern format)
-      → toNat (FmaOp-apply FmaOp.fmadd layout controls a b c).value
-        ≡ ternary_result format (mul_add format) (toNat a) (toNat b) (toNat c)
-  unfolding FmaOp-apply FmaOp-exact Model.ternary
-  toNat-fmadd a b c = rounds_once [ a, b, c ] (nearest-mulAdd (operand a) (operand b) (operand c))
-
-  -- ## Rounding to a whole number
-
-  -- The model goes on to round the whole number in the instruction's mode, which leaves it alone.
-  finish_whole : (mode : RoundMode) (raised : List FloatException) {value : FloatValue} {x : Float}
-      → Denotes format value x
-      → let whole = exactly (roundToMultiple mode (one format) value) in
-        (finish layout (controls_for mode mxcsr) raised whole).value
-        ≡ (finish layout controls raised whole).value
-  unfolding exactly roundToMultiple finish
-  finish_whole mode raised (finites sign _ _ _ _ fits) =
-      finish_representable format mxcsr mode raised sign _ (IsRepresentable-roundDiv mode sign fits)
-  finish_whole _ _ _ = refl
-
-  toNat-roundToGrid : (mode : RoundMode) (a : Pattern format)
-      → toNat (roundToGrid layout (controls_for mode mxcsr) (one format) a).value
-        ≡ unary_result format (to_whole (rounding_of mode) format) (toNat a)
-  unfolding roundToGrid
-  toNat-roundToGrid mode a =
-      let denotes = Denotes-unpack format mode mxcsr a in
-      toNat-operate mode [ a ] _
-        (result_bits format (to_whole (rounding_of mode) format (of_bits format (toNat a))))
-        λ raised.
-          ap toNat (finish_whole mode raised denotes)
-          ∙ toNat-finish format mxcsr raised _
-          ∙ ap (result_bits format) (nearest-roundToMultiple mode denotes)
-
-  pub toNat-round_whole : (mode : RoundMode) (grid : RoundGrid)
-      → toNat grid.places ≡ 0
-      → grid.mode ≡ some mode
-      → (a : Pattern format)
-      → toNat (FloatUnaryOp-apply layout controls a (FloatUnaryOp.round grid)).value
-        ≡ unary_result format (to_whole (rounding_of mode) format) (toNat a)
-  unfolding FloatUnaryOp-apply FloatResult-without RoundGrid-control
-  toNat-round_whole mode grid no_places has_mode a =
-      let step : RoundGrid-step grid layout ≡ one format =
-        unfold RoundGrid-step in rw (no_places, one-layout_of format) omega in
-      rw (step, has_mode) (toNat-roundToGrid mode a)
+  pub isNan-unpack :
+      Model.isNan (unpack (layout_of format) (controls_for mode mxcsr) x)
+      ≡ nan_bits format (toNat x)
+  unfolding Model.isNan
+  isNan-unpack = agree Denotes-unpack ∙ sym (nan_bits_is format (toNat x))
+    where
+      agree :
+          {value : FloatValue} {y : Float} → Denotes format value y → Model.isNan value ≡ is_nan y
+      agree (nans _ _ _ _) = refl
+      agree _ = refl

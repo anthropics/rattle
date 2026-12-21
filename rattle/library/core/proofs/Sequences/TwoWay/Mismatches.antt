@@ -1,141 +1,224 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which positions of the text a mismatch rules out, and how stretches that are ruled out join.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.crate.proofs.Sequences.TwoWay.Cases use cases_lt
-from Rattle.core.specs.Text.Str.TwoWay use
-    Agree, Finds, IsCritical, IsPeriod, IsRepeat, NoPeriodBelow, Nowhere, Occurs, OccursIn, Skips,
-    item
+-- What the tactic leaves of the searches for a text or a character.
+from RattleGenerated.Prelude use ThisTarget
+mod Searches {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+use Rattle.core.crate.needs {𝓁} as needs
+from Rattle.core.crate.proofs.Sequences.TwoWay.Texts use
+    from_back, is_first, is_last, no_first, no_last, splits
+from Rattle.core.specs.Lemmas.Text.Str use test_in
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length, utf8_encode
+from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.core.specs.Text.Str.Pattern use EndsWith, Implies, NoneEnds, NoneStarts, StartsWith
+from Rattle.core.specs.Text.Str.TwoWay use Finds
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode
 from native.List use length
-from native.Nat use add-zero, le_dest
-from std.Bool use Bool
-from std.List use List
-from std.Logic use inl, inr
+from std.Bool use false, true
+from std.List use List, ◌++◌
 from std.Option use Option, none, some
-from std.Path use sym, ◌≡◌
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
--- At a critical index every repeat is a period. The empty shift is a period of anything.
-period_of_repeat : {x : ℕ → ℕ} {m cut : ℕ}
-    → IsCritical x m cut
-    → (shift : ℕ) → IsRepeat x m cut shift
-    → IsPeriod x m shift
-period_of_repeat _ zero _ = λ _ _. grind_qf only
-period_of_repeat critical (suc less) repeats = critical (suc less) (omega only) repeats
+pub str-search-impl-RefStr-a-first_occurrence-returns-else-find-clause-finds :
+    needs.str-search-impl-RefStr-a-first_occurrence-returns-else-find-clause-finds-goal
+str-search-impl-RefStr-a-first_occurrence-returns-else-find-clause-finds it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.fields_of-needle.bytes.now in
+    let found : Finds false text needle it.args.skipped none =
+      subst (Finds false text needle it.args.skipped) it.in-None.is it.find-position.ensures.value in
+    grind (no_first text needle grind found)
 
-mod _ (x : ℕ → ℕ) (m : ℕ) (h : ℕ → ℕ) (n : ℕ) where
-  -- The needle occurs at `pos + shift`, and matches the text at `pos` from `cut` to `end`. Both
-  -- read the same text there, so the needle repeats after `shift`.
-  overlap : {pos shift cut end : ℕ}
-      → OccursIn x m h n (pos + shift)
-      → Agree x h pos cut end
-      → (end < m → cut + shift ≤ end)
-      → IsRepeat x m cut shift
-  overlap {shift = shift} {end = end} occurs matched reach k left right inside =
-      let within : k + shift < end = grind_qf only (reach, left, inside) in
-      grind_qf only (occurs.reads k (omega only inside), matched (k + shift) right within)
+pub str-search-impl-RefStr-a-first_occurrence-split-requires :
+    needs.str-search-impl-RefStr-a-first_occurrence-split-requires-goal
+str-search-impl-RefStr-a-first_occurrence-split-requires it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.fields_of-needle.bytes.now in
+    let found : Finds false text needle it.args.skipped (some it.in-Some.field-0) =
+      subst (Finds false text needle it.args.skipped) it.in-Some.is it.find-position.ensures.value in
+    grind (splits text needle grind found.1 grind grind)
 
-  -- The scan right of the cut `c` first fails at `i`. An occurrence up to `i - c` further on would
-  -- have its shift as a period, and the period would carry a match to `i`.
-  pub Nowhere_right : (c : ℕ)
-      → IsCritical x m c
-      → (pos i : ℕ) → c ≤ i
-      → i < m
-      → Agree x h pos c i
-      → (x i ≡ h (pos + i) → ⊥)
-      → Nowhere (OccursIn x m h n) pos (pos + (i - c + 1))
-  Nowhere_right c critical pos i right inside matched fails place later near occurs =
-      let (shift, moved) = le_dest later in
-      let short : c + shift ≤ i = omega only (right, near, moved) in
-      let (back, reaches) = le_dest {n = shift} {m = i} (omega only short) in
-      let shifted : OccursIn x m h n (pos + shift) = rw moved occurs in
-      let period = period_of_repeat critical shift (overlap shifted matched λ _. short) in
-      fails (
-        grind_qf only (reaches, period back (omega only (reaches, inside)),
-          shifted.reads back (omega only (reaches, inside))))
+pub str-search-impl-RefStr-a-first_occurrence-returns-clause-finds :
+    needs.str-search-impl-RefStr-a-first_occurrence-returns-clause-finds-goal
+str-search-impl-RefStr-a-first_occurrence-returns-clause-finds it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.fields_of-needle.bytes.now in
+    let found : Finds false text needle it.args.skipped (some it.in-Some.field-0) =
+      subst (Finds false text needle it.args.skipped) it.in-Some.is it.find-position.ensures.value in
+    grind (is_first text needle grind _ found)
 
-  -- All right of the cut matches, yet the needle is not at `pos`. The next occurrence is a period
-  -- away, and no period is below `s`.
-  pub Nowhere_left : (c s : ℕ)
-      → IsCritical x m c
-      → NoPeriodBelow x m s
-      → (pos : ℕ) → Agree x h pos c m
-      → (OccursIn x m h n pos → ⊥)
-      → Nowhere (OccursIn x m h n) pos (pos + s)
-  Nowhere_left c s critical no_period pos matched not_here place later near occurs =
-      elim (cases_lt pos place) [
-        | inl further ↦
-            let (shift, moved) = le_dest later in
-            let shifted : OccursIn x m h n (pos + shift) = rw moved occurs in
-            no_period shift (omega only (moved, further)) (omega only (moved, near))
-              (period_of_repeat critical shift (overlap shifted matched (omega only)))
-        | inr back ↦ let here : pos ≡ place = omega only (later, back) in not_here (rw here occurs)
-      ]
+pub str-search-impl-RefStr-a-last_occurrence-returns-else-find :
+    needs.str-search-impl-RefStr-a-last_occurrence-returns-else-find-goal
+str-search-impl-RefStr-a-last_occurrence-returns-else-find it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.fields_of-needle.bytes.now in
+    let found : Finds true text needle 0 none =
+      subst (Finds true text needle 0) it.in-None.is it.find-after.ensures.value in
+    grind (no_last text needle grind found)
 
-mod _ (x h : ℕ → ℕ) (position : ℕ) where
-  -- A stretch matches if two stretches that match cover it.
-  pub agree_more : {a b c d : ℕ}
-      → Agree x h position a b
-      → Agree x h position c d
-      → (low high : ℕ) → a ≤ low
-      → (b < c → c ≤ low)
-      → (b < high → high ≤ d)
-      → Agree x h position low high
-  agree_more first second _ _ starts no_gap ends k above below =
-      grind_qf only (first k, second k, starts, no_gap, ends, above, below)
+pub str-search-impl-RefStr-a-last_occurrence-split-requires :
+    needs.str-search-impl-RefStr-a-last_occurrence-split-requires-goal
+str-search-impl-RefStr-a-last_occurrence-split-requires it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.fields_of-needle.bytes.now in
+    let found : Finds true text needle 0 (some it.in-Some.field-0) =
+      subst (Finds true text needle 0) it.in-Some.is it.find-after.ensures.value in
+    grind (splits text needle grind (from_back text needle grind found.1) grind grind)
 
-  pub occurs_of : {m n : ℕ} → Agree x h position 0 m → position + m ≤ n → OccursIn x m h n position
-  occurs_of matched fits = record {
-    fits = fits;
-    reads = λ j inside. sym (matched j (omega only) inside);
-  }
+pub str-search-impl-RefStr-a-last_occurrence-returns :
+    needs.str-search-impl-RefStr-a-last_occurrence-returns-goal
+str-search-impl-RefStr-a-last_occurrence-returns it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.fields_of-needle.bytes.now in
+    let found : Finds true text needle 0 (some it.in-Some.field-0) =
+      subst (Finds true text needle 0) it.in-Some.is it.find-after.ensures.value in
+    grind (is_last text needle grind _ it.position.result found grind)
 
-mod _ {is_back : Bool} {text needle : List ℕ} {start : ℕ} where
-  pub skips_more : {middle end : ℕ}
-      → Skips is_back text needle start middle
-      → Nowhere (Occurs is_back text needle) middle end
-      → middle ≤ end
-      → end ≤ length text
-      → Skips is_back text needle start end
-  skips_more skipped absent onward within = record {
-    low = omega only (skipped.low, onward);
-    high = within;
-    absent =
-        λ k above below occurs. grind_qf only (skipped.absent k, absent k, above, below, occurs);
-  }
+by_cases {a b} : {A : Type a} {Goal : Type b} (found : Option A)
+    → (found ≡ none → Goal)
+    → ((it : A) → found ≡ some it → Goal)
+    → Goal
+by_cases none if_none _ = if_none refl
+by_cases (some it) _ if_some = if_some it refl
 
-  -- The needle no longer fits, so the rest of the text is ruled out.
-  pub skips_all : {middle : ℕ}
-      → Skips is_back text needle start middle
-      → length text < middle + length needle
-      → Skips is_back text needle start (length text)
-  skips_all skipped too_long =
-      skips_more skipped (λ _ late _ occurs. omega only (too_long, late, occurs.fits)) skipped.high
-        (omega only)
+pub str-search-impl-RefStr-a-first_match-returns-then-len-gt0-clause-finds :
+    needs.str-search-impl-RefStr-a-first_match-returns-then-len-gt0-clause-finds-goal
+str-search-impl-RefStr-a-first_match-returns-then-len-gt0-clause-finds g it =
+    let text = it.args.self.now in
+    let starts = StartsWith it.as_text-needle.result.now in
+    let gives = g.P-Pattern.prefix_gives it.args.pattern.old in
+    let implies : Implies starts gives = (it.as_text-needle.ensures.value grind).0 in
+    let lacks : (high : ℕ)
+        → NoneStarts starts text it.args.skipped high
+        → NoneStarts gives text it.args.skipped high =
+      λ _ absent i low high is_boundary. implies _ none (absent i low high is_boundary) in
+    by_cases it.first_occurrence.result (λ is_none. grind (is_none, lacks (length text + 1)))
+      λ found is_some.
+        let rest = found.text.now ++ found.after.now in
+        grind
+          (is_some, lacks (length found.before.now), implies rest (some (length found.text.now)))
 
-  pub then_skips : {middle end : ℕ}
-      → Skips is_back text needle start middle
-      → Skips is_back text needle middle end
-      → Skips is_back text needle start end
-  then_skips skipped rest = skips_more skipped rest.absent rest.low rest.high
+pub str-search-impl-RefStr-a-last_match-returns-then-len-gt0-clause-finds :
+    needs.str-search-impl-RefStr-a-last_match-returns-then-len-gt0-clause-finds-goal
+str-search-impl-RefStr-a-last_match-returns-then-len-gt0-clause-finds g it =
+    let text = it.args.self.now in
+    let ends = EndsWith it.as_text-needle.result.now in
+    let gives = g.P-Pattern.suffix_gives it.args.pattern.old in
+    let implies : Implies ends gives = (it.as_text-needle.ensures.value grind).1 in
+    let lacks : (low : ℕ) → NoneEnds ends text low → NoneEnds gives text low =
+      λ _ absent i low is_boundary. implies _ none (absent i low is_boundary) in
+    by_cases it.last_occurrence.result (λ is_none. grind (is_none, lacks 0))
+      λ found is_some.
+        let front = found.before.now ++ found.text.now in
+        grind (is_some, lacks (length front + 1), implies front (some (length found.text.now)))
 
-  -- A search that goes on from `middle` answers for the search from `start`.
-  pub then_finds : {middle : ℕ} (found : Option ℕ)
-      → Skips is_back text needle start middle
-      → Finds is_back text needle middle found
-      → Finds is_back text needle start found
-  then_finds none skipped rest = then_skips skipped rest
-  then_finds (some _) skipped (rest, occurs) = (then_skips skipped rest, occurs)
+-- ---- The same, for a character's bytes
 
-  -- The needle cannot occur where the text lacks its first byte.
-  pub skips_to_byte : {middle end : ℕ} (byte : ℕ)
-      → Skips is_back text needle start middle
-      → 0 < length needle
-      → byte ≡ item is_back needle 0
-      → Nowhere (λ i. item is_back text i ≡ byte) middle end
-      → middle ≤ end × end ≤ length text
-      → Skips is_back text needle start end
-  skips_to_byte {middle} {end} _ skipped nonempty is_first lacks (onward, within) =
-      let absent : Nowhere (Occurs is_back text needle) middle end = λ k above below occurs.
-        lacks k above below (rw is_first (rw (add-zero k) at (occurs.reads 0 nonempty))) in
-      skips_more skipped absent onward within
+is_long : (c : ℕ) (needle : List ℕ) → needle ≡ encode c → 0 < length needle
+is_long c _ is = omega only (ap length is, (encode_length c).0)
+
+is_text : (c : ℕ) (needle : List ℕ) → IsScalar c → needle ≡ encode c → is_utf8 needle ≡ true
+is_text c _ is_scalar is = ap is_utf8 is ∙ test_in (utf8_encode c is_scalar)
+
+pub str-search-impl-RefStr-a-first_of_char-returns-in_err-position-clause-finds :
+    needs.str-search-impl-RefStr-a-first_of_char-returns-in_err-position-clause-finds-goal
+str-search-impl-RefStr-a-first_of_char-returns-in_err-position-clause-finds it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.split_at-wanted.result.0.now in
+    let c = it.args.character in
+    let is_encoded : needle ≡ encode c = grind in
+    let positive = is_long c needle is_encoded in
+    let found : Finds false text needle it.args.skipped none =
+      subst (Finds false text needle it.args.skipped) it.in_err-position.is it.find-position.ensures.value in
+    grind (no_first text needle positive found)
+
+pub str-search-impl-RefStr-a-first_of_char-split-requires :
+    needs.str-search-impl-RefStr-a-first_of_char-split-requires-goal
+str-search-impl-RefStr-a-first_of_char-split-requires it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.split_at-wanted.result.0.now in
+    let c = it.args.character in
+    let is_encoded : needle ≡ encode c = grind in
+    let positive = is_long c needle is_encoded in
+    let found : Finds false text needle it.args.skipped (some it.in_ok-position.field-0) =
+      subst (Finds false text needle it.args.skipped) it.in_ok-position.is it.find-position.ensures.value in
+    grind (splits text needle positive found.1 grind (is_text c needle grind is_encoded))
+
+pub str-search-impl-RefStr-a-first_of_char-returns-clause-finds :
+    needs.str-search-impl-RefStr-a-first_of_char-returns-clause-finds-goal
+str-search-impl-RefStr-a-first_of_char-returns-clause-finds it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.split_at-wanted.result.0.now in
+    let c = it.args.character in
+    let is_encoded : needle ≡ encode c = grind in
+    let positive = is_long c needle is_encoded in
+    let found : Finds false text needle it.args.skipped (some it.in_ok-position.field-0) =
+      subst (Finds false text needle it.args.skipped) it.in_ok-position.is it.find-position.ensures.value in
+    grind (is_first text needle positive _ found)
+
+pub str-search-impl-RefStr-a-last_of_char-returns-in_err-after :
+    needs.str-search-impl-RefStr-a-last_of_char-returns-in_err-after-goal
+str-search-impl-RefStr-a-last_of_char-returns-in_err-after it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.split_at-wanted.result.0.now in
+    let c = it.args.character in
+    let is_encoded : needle ≡ encode c = grind in
+    let positive = is_long c needle is_encoded in
+    let found : Finds true text needle 0 none =
+      subst (Finds true text needle 0) it.in_err-after.is it.find_back-after.ensures.value in
+    grind (no_last text needle positive found)
+
+pub str-search-impl-RefStr-a-last_of_char-split-requires :
+    needs.str-search-impl-RefStr-a-last_of_char-split-requires-goal
+str-search-impl-RefStr-a-last_of_char-split-requires it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.split_at-wanted.result.0.now in
+    let c = it.args.character in
+    let is_encoded : needle ≡ encode c = grind in
+    let positive = is_long c needle is_encoded in
+    let found : Finds true text needle 0 (some it.in_ok-after.field-0) =
+      subst (Finds true text needle 0) it.in_ok-after.is it.find_back-after.ensures.value in
+    grind (splits text needle positive (from_back text needle positive found.1) grind (is_text c needle grind is_encoded))
+
+pub str-search-impl-RefStr-a-last_of_char-returns :
+    needs.str-search-impl-RefStr-a-last_of_char-returns-goal
+str-search-impl-RefStr-a-last_of_char-returns it =
+    let text = it.fields_of-self.bytes.now in
+    let needle = it.split_at-wanted.result.0.now in
+    let c = it.args.character in
+    let is_encoded : needle ≡ encode c = grind in
+    let positive = is_long c needle is_encoded in
+    let found : Finds true text needle 0 (some it.in_ok-after.field-0) =
+      subst (Finds true text needle 0) it.in_ok-after.is it.find_back-after.ensures.value in
+    grind (is_last text needle positive _ it.position.result found grind)
+
+pub str-search-impl-RefStr-a-first_match-returns-in-Some-clause-finds :
+    needs.str-search-impl-RefStr-a-first_match-returns-in-Some-clause-finds-goal
+str-search-impl-RefStr-a-first_match-returns-in-Some-clause-finds g it =
+    let text = it.args.self.now in
+    let starts = StartsWith (encode it.in-Some.field-0) in
+    let gives = g.P-Pattern.prefix_gives it.args.pattern.old in
+    let implies : Implies starts gives = (it.as_char.ensures.value _ it.in-Some.is).0 in
+    let lacks : (high : ℕ)
+        → NoneStarts starts text it.args.skipped high
+        → NoneStarts gives text it.args.skipped high =
+      λ _ absent i low high is_boundary. implies _ none (absent i low high is_boundary) in
+    by_cases it.first_of_char.result (λ is_none. grind (is_none, lacks (length text + 1)))
+      λ found is_some.
+        let rest = found.text.now ++ found.after.now in
+        grind
+          (is_some, lacks (length found.before.now), implies rest (some (length found.text.now)))
+
+pub str-search-impl-RefStr-a-last_match-returns-in-Some-clause-finds :
+    needs.str-search-impl-RefStr-a-last_match-returns-in-Some-clause-finds-goal
+str-search-impl-RefStr-a-last_match-returns-in-Some-clause-finds g it =
+    let text = it.args.self.now in
+    let ends = EndsWith (encode it.in-Some.field-0) in
+    let gives = g.P-Pattern.suffix_gives it.args.pattern.old in
+    let implies : Implies ends gives = (it.as_char.ensures.value _ it.in-Some.is).1 in
+    let lacks : (low : ℕ) → NoneEnds ends text low → NoneEnds gives text low =
+      λ _ absent i low is_boundary. implies _ none (absent i low is_boundary) in
+    by_cases it.last_of_char.result (λ is_none. grind (is_none, lacks 0))
+      λ found is_some.
+        let front = found.before.now ++ found.text.now in
+        grind (is_some, lacks (length front + 1), implies front (some (length found.text.now)))

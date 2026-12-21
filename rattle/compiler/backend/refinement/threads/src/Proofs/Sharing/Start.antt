@@ -1,416 +1,426 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The invariant holds as the process starts.
+-- Making and freeing stack blocks, and with that, every operation that a thread does by itself.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleBehavior.Behavior use as_loaded
-from RattleDenotation.Context use Context, type_layout
-from RattleDenotation.Program use Program
-from RattleFunction.Agreement use has_byte, is_real, own_part
-from RattleFunction.Cache use no_updates
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌≤◌
+from RattleDenotation.Operations use plain
+from RattleFunction.Agreement use has_byte, is_own, is_private, is_real, lies_on
+from RattleFunction.Operations use IsLocal, MayFollow, perform_local
 from RattleFunction.Processor use Processor
-from RattleFunction.Proofs.Blocks use by_test, unknown_block, when_done
-from RattleFunction.Simulation use HoldsTables
-from RattleLanguage.Bytes use Bytes, overwrite, range
-from RattleLanguage.Layout use Layout
-from RattleLanguage.Options use all, any, bind, is_some
-from RattleLanguage.Syntax use Static, StaticId
-from RattleLanguage.Target use Target
-from RattleLanguage.Types use Environment, instantiate
+from RattleFunction.Proofs.Blocks use by_test, unknown_block
+from RattleLanguage.Bytes use Range, end_of, in_range, overlap, range
+from RattleLanguage.MemoryOp use
+    MemoryOp, allocate_stack, expose, find_static, free_stack, load, store
+from RattleLanguage.Options use all, any, repeat
+from RattleLanguage.Target use address_space, x86_64
 from RattleLanguage.Value use BlockId, Pointer, uninit
-from RattleMachine.History use empty_history
-from RattleMachine.Statics use Placement, add_static, add_statics, initial_memory, value_of_constant
+from RattleMachine.History use History, record_access
+from RattleMachine.World use perform_plain
 from RattleMemory.Memory use
-    Block, BlockKind, Memory, ThreadId, allocate, holds_static, is_clear_of, is_thread_local,
-    new_block, static
-from RattleMemory.Proofs.Memory use IfDone, if_done-bind, is_clear
-from RattleMemory.Result use Result, done, require, required, ◌>>=◌
-from RattleThreads.Buffers use Buffered, Store, assigned
-from RattleThreads.Build use Build, Region, in_region, in_slots, setting_of
-from RattleThreads.Loaded use IsLaidOut, IsLoaded
-from RattleThreads.Proofs.Landing.Laws use lands_at_start
-from RattleThreads.Proofs.Sharing.Aside use same_value
+    Block, Memory, MemoryChoice, ThreadId, has_address, is_clear_of, is_stack, new_block,
+    perform_memory, pointer_into, stack
+from RattleMemory.Result use Result, assume, done, impossible, require, undefined, ◌>>=◌
+from RattleThreads.Build use Build, setting_of
 from RattleThreads.Proofs.Sharing.Births use
-    replaced_each, replaced_has, unknown_has_nothing, unowned
+    Birth, Death, core_born, core_freed, others_after_birth, others_after_death, unknown_has_nothing
 from RattleThreads.Proofs.Sharing.Blocks use
-    agree_at, append_replaces, becomes_itself, block_at, block_cases, block_past, is_unbroken,
-    own_part_at, own_view, some_has
-from RattleThreads.Proofs.Sharing.Invariant use Shared, shared_with
-from RattleThreads.Proofs.Sharing.Space use
-    IsRegionOf, LiesAs, Map, Space, both_true, executable, is_empty_mapping, is_outside, is_sane,
-    nobody, region_of, slots, space_is_well_formed
-from RattleThreads.Proofs.SharingLaws use Local, Whole, cache_of
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, ap₂, refl, subst, sym, transport, ◌∙◌, ◌≡◌
+    Replaces, append_length, append_replaces, becomes_place, becomes_view, block_at, block_cases,
+    block_found_at, block_padded, block_past, set_length, set_replaces, view_shape, which_has
+from RattleThreads.Proofs.Sharing.Effect use may_manage
+from RattleThreads.Proofs.Sharing.Invariant use Global, Shared, global_of, shared_with
+from RattleThreads.Proofs.Sharing.Lookup use Spans, access_cases, access_is, spans_has
+from RattleThreads.Proofs.Sharing.Pictured use Twins, plain_at, present_accessed
+from RattleThreads.Proofs.Sharing.Recorded use memory_is_defined, or_second
+from RattleThreads.Proofs.Sharing.Rewrites use
+    LocalOutcome, SharedAfter, access_made, followed, local_outcome, no_other_block, noted_range,
+    on_expose, on_find_static, on_load, on_store, seen_is_current, spans_in_picture
+from RattleThreads.Proofs.Sharing.Space use both_true, locals_are_off_stack, overlapping_is_own
+from RattleThreads.Proofs.SharingLaws use IsDefined, Local, Whole
+from native.Bool use all_below_of_forall, eqb, ltb, of_all_below
+from native.List use get_elem?, length, set
+from std.Bool use Bool, false, false≢true, not, true, ◌&&◌
+from std.List use [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## MIR's first memory
-
-abbrev is_static : BlockKind → Bool
-is_static (static _) = true
-is_static _ = false
-
-abbrev is_whole_static : Block → Bool
-is_whole_static block = is_static block.kind && (block.live && is_unbroken block.holes)
-
-record OnlyStatics (memory : Memory) : Type 0 where
-  each : (block : BlockId)
-      → (block_at memory block ≡ unknown_block) ⊎ (is_whole_static (block_at memory block) ≡ true)
-  disjoint : (a b : BlockId) (address : ℕ)
-      → has_byte address (block_at memory a) ≡ true
-      → has_byte address (block_at memory b) ≡ true
-      → a ≡ b
-
-pub all_blocks : (test : Block → Bool) (memory : Memory)
-    → test unknown_block ≡ true
+all_blocks : (test : Block → Bool) (memory : Memory)
+    → ((id : BlockId) (block : Block) → get_elem? memory id ≡ some block → test block ≡ true)
     → all test memory ≡ true
-    → (block : BlockId) → test (block_at memory block) ≡ true
-all_blocks test memory if_unknown passes block = elim (block_cases memory block) [
-  | inl (found, _) ↦ go memory block _ found passes
-  | inr (_, unknown, _) ↦ ap test unknown ∙ if_unknown
-]
-  where
-    go : (list : Memory) (index : ℕ) (it : Block)
-        → get_elem? list index ≡ some it
-        → all test list ≡ true
-        → test it ≡ true
-    go [] _ it found _ = absurd (none-ne-some it found)
-    go (first ∷ rest) zero it found each = grind_qf only (found, each)
-    go (first ∷ rest) (suc index) it found each =
-        go rest index it found (both_true (test first) _ each).1
+all_blocks _ [] _ = refl
+all_blocks test (first ∷ rest) each =
+    ap₂ ◌&&◌ (each 0 first refl) (all_blocks test rest λ id. each (suc id))
 
-allocate_keeps :
-    (target : Target) (new : Block) (align : ℕ) (memory : Memory) (it : Pointer × Memory)
-    → allocate target new align memory ≡ done it
-    → OnlyStatics memory
-    → is_whole_static new ≡ true
-    → OnlyStatics it.1
-allocate_keeps _ new _ memory it went before is_new =
-    let replaces = append_replaces memory new in
-    let test = is_clear_of new.addresses in
-    let parts : (all test memory ≡ true) × (memory ++ [ new ] ≡ it.1) = grind_qf only went in
-    let clear : (other : BlockId) (address : ℕ)
-        → has_byte address new ≡ true
-        → ¬ (has_byte address (block_at memory other) ≡ true) =
-      λ other address has had. grind_qf only (had,
-        is_clear new.addresses (block_at memory other) address
-          (all_blocks test memory refl parts.0 other) (grind_qf only has)) in
-    subst OnlyStatics parts.1 (record {
-      each =
-          replaced_each replaces
-            (λ _ (it : Block). (it ≡ unknown_block) ⊎ (is_whole_static it ≡ true)) (inr is_new)
-            λ other _. before.each other;
-      disjoint = λ a b address one two. elim (replaced_has replaces a address one) [
-        | inl (same, has) ↦ elim (replaced_has replaces b address two) [
-          | inl (also, _) ↦ same ∙ sym also
-          | inr (_, had) ↦ absurd (clear b address has had)
-        ]
-        | inr (_, had) ↦ elim (replaced_has replaces b address two) [
-          | inl (_, has) ↦ absurd (clear a address has had)
-          | inr (_, also) ↦ before.disjoint a b address had also
-        ]
-      ];
-    })
+each_block : (test : Block → Bool) (memory : Memory)
+    → all test memory ≡ true
+    → (id : BlockId) (block : Block) → get_elem? memory id ≡ some block
+    → test block ≡ true
+each_block _ [] _ _ block found = absurd (none-ne-some block found)
+each_block test (first ∷ _) passes zero block found =
+    ap test (sym (some-injective first block found)) ∙ (both_true (test first) _ passes).0
+each_block test (first ∷ rest) passes (suc id) block found =
+    each_block test rest (both_true (test first) _ passes).1 id block found
 
-placing_keeps : (target : Target) (memory : Memory)
-    → OnlyStatics memory
-    → (check : Result (Unit {0})) (terms : Result Environment)
-      (layouts : Environment → Result Layout) (values : Environment → Layout → Result Bytes)
-      (new : Layout → Bytes → Block)
-    → ((layout : Layout) (bytes : Bytes) → is_whole_static (new layout bytes) ≡ true)
-    → IfDone
-        (check >>= λ _. terms >>= λ environment. layouts environment >>= λ layout.
-          values environment layout >>= λ bytes.
-          allocate target (new layout bytes) layout.align memory >>= λ it. done it.1)
-        OnlyStatics
-placing_keeps target memory before check terms layouts values new is_new =
-    let placing : Layout → Bytes → Result Memory =
-      λ layout bytes. allocate target (new layout bytes) layout.align memory >>= λ it. done it.1 in
-    let filling : Environment → Layout → Result Memory =
-      λ environment layout. values environment layout >>= placing layout in
-    let laying : Environment → Result Memory =
-      λ environment. layouts environment >>= filling environment in
-    if_done-bind OnlyStatics check (λ _. terms >>= laying)
-      λ _ _. if_done-bind OnlyStatics terms laying λ environment _.
-        if_done-bind OnlyStatics (layouts environment) (filling environment) λ layout _.
-          if_done-bind OnlyStatics (values environment layout) (placing layout) λ bytes _.
-            if_done-bind OnlyStatics (allocate target (new layout bytes) layout.align memory)
-              (λ it. done it.1)
-              λ it went.
-                allocate_keeps target (new layout bytes) layout.align memory it went before
-                  (is_new layout bytes)
+repeat_length : (count : ℕ) (block : Block) → length (repeat count block) ≡ count
+repeat_length zero _ = refl
+repeat_length (suc count) block = ap suc (repeat_length count block)
 
-mod _ (program : Program) (placement : Placement program.declarations.target) where
-  add_one_keeps :
-      (contents : Static → Context → Layout → Option Bytes) (item : Static) (memory : Memory)
-      → OnlyStatics memory
-      → IfDone (add_static program placement contents item memory) OnlyStatics
-  add_one_keeps contents item memory before =
-      let context_of : Environment → Context =
-        λ environment. record { declarations = program.declarations; environment = environment } in
-      placing_keeps program.declarations.target memory before
-        (require (all (λ old. not (holds_static item.id old)) memory))
-        (required (
-          instantiate program.declarations (record { parameter_count = 0; terms = item.terms }) []))
-        (λ environment. required (type_layout (context_of environment) item.type))
-        (λ environment layout. required (contents item (context_of environment) layout))
-        (λ layout bytes.
-          let addresses = range (placement.of_static item.id) layout.size in
-          record (new_block (static item.id) addresses (overwrite addresses bytes λ _. uninit)) {
-            writable = item.writable;
-          })
-        λ _ _. refl
+abbrev if_assumed : (a b c : Bool) → Pointer × Memory → Result (Pointer × Memory)
+if_assumed a b c result = assume a >>= λ _. assume b >>= λ _. assume c >>= λ _. done result
 
-  add_keeps :
-      (contents : Static → Context → Layout → Option Bytes) (items : List Static) (memory : Memory)
-      → OnlyStatics memory
-      → IfDone (add_statics program placement contents items memory) OnlyStatics
-  add_keeps _ [] _ before = before
-  add_keeps contents (item ∷ rest) memory before =
-      if_done-bind OnlyStatics (add_static program placement contents item memory) _ λ larger went.
-        add_keeps contents rest larger
-          (when_done OnlyStatics _ went (add_one_keeps contents item memory before))
+all_assumed : (a b c : Bool) (result : Pointer × Memory)
+    → ¬ (if_assumed a b c result ≡ impossible)
+    → (a ≡ true) × (b ≡ true) × (c ≡ true)
+all_assumed true true true _ _ = (refl, refl, refl)
+all_assumed true true false _ possible = absurd (possible refl)
+all_assumed true false _ _ possible = absurd (possible refl)
+all_assumed false _ _ _ possible = absurd (possible refl)
 
-  initially : IfDone (initial_memory program placement) OnlyStatics
-  initially =
-      if_done-bind OnlyStatics
-        (add_statics program placement (λ _ _ _. some λ _. uninit) program.statics []) _
-        λ _ _.
-          add_keeps
-            (λ item context layout.
-              bind (value_of_constant program placement item.id context item.initial)
-                (layout.encode (placement.of_nans item.id)))
-            program.statics []
-            (record {
-              each = λ block. inl (block_past [] block omega);
-              disjoint = λ a _ address has _.
-                  absurd (unknown_has_nothing _ address (block_past [] a omega) has);
-            })
+abbrev IsClearOf : Range → Block → Type 0
+IsClearOf part old =
+    (address : ℕ) → in_range part address ≡ true → ¬ (has_address old address ≡ true)
 
--- ## The first state
+found_clear : (part : Range) (old : Block) → is_clear_of part old ≡ true → IsClearOf part old
+found_clear part old passes address is_in has =
+    let overlaps : old.live && overlap old.addresses part ≡ true = grind_qf only (is_in, has) in
+    let same : part.start + (address - part.start) ≡ address = grind_qf only is_in in
+    false≢true (
+      sym (ap not (ap (has_address old) same ∙ has))
+      ∙ of_all_below part.size (λ i. not (has_address old (part.start + i)))
+          (rw (overlaps, is_clear_of) at passes) (address - part.start) (grind_qf only is_in))
 
-mod _ {processor : Processor} (build : Build processor) (main_region : Region) (statics : Memory)
-    (tables : processor.Tables) (real : Buffered) where
-  abbrev pub first_local : Local processor
-  first_local = record {
-    region = main_region;
-    spare = none;
-    memory = statics;
-    touched = [];
-    bytes = real.ram;
-    tables = tables;
-  }
+tests_clear : (part : Range) (old : Block) → IsClearOf part old → is_clear_of part old ≡ true
+tests_clear part old clear =
+    by_test (old.live && overlap old.addresses part)
+      (λ overlaps. rw overlaps (
+        all_below_of_forall part.size (λ i. not (has_address old (part.start + i)))
+          λ i less.
+            by_test (has_address old (part.start + i))
+              (λ has. absurd (clear (part.start + i) (grind_qf only less) has)) (ap not)))
+      λ apart. rw apart
 
-  abbrev pub first_whole : (mapped : ℕ → Bool) → Whole processor
-  first_whole mapped = record {
-    world = record { memory = statics; history = empty_history; sleepers = []; trace = [] };
-    count = 1;
-    locals = assigned (λ _. none) 0 (some first_local);
-    real = real;
-    tags = λ _. [];
-    mapped = mapped;
-    tables = tables;
-    kept = λ _. false;
-  }
+mod _ {processor : Processor} (build : Build processor) (whole : Whole processor) (id : ThreadId)
+    (own : Local processor) (shared : Shared build whole)
+    (is_own_local : whole.locals id ≡ some own) where
+  mod _ (part : Range) (lies : lies_on own.region.stack part ≡ true)
+      (clear : (block : BlockId) → IsClearOf part (block_at own.memory block)) where
+    -- The picture has every block on the thread's stack.
+    really_clear : (block : BlockId) → IsClearOf part (block_at whole.world.memory block)
+    really_clear block address is_in has =
+        let setting = setting_of build own.region in
+        let present = shared.present id own is_own_local in
+        let actual = block_at whole.world.memory block in
+        let is_mine =
+          overlapping_is_own shared.core.space id own.region present.settled.has_region block
+            address has (grind_qf only (is_in, lies)) in
+        let live : actual.live ≡ true = grind_qf only has in
+        let same =
+          (view_shape setting actual _ (sym (becomes_view setting present.becomes block))
+            (ap₂ ◌&&◌ live is_mine)).0 in
+        clear block address is_in (
+          (λ i.
+            has_address
+              (record actual {
+                addresses = same.addresses i;
+                live = same.live i;
+                holes = same.holes i;
+              })
+              address)
+          ∙ has)
 
-  abbrev first_chart : Map
-  first_chart = record {
-    owner = λ address. cond (in_region build main_region address) (region_of 0) (
-        cond (in_slots build address) slots
-          (cond (build.host.is_loaded address) executable nobody));
-    regions = assigned (λ _. none) 0 (some main_region);
-    spares = λ _. none;
-    kept = λ _. none;
-  }
+    shared_allocated : (history : History) (picture : Memory)
+        → let block = length whole.world.memory in
+          let new = new_block stack part λ _. uninit in
+          record_access id (plain_at block part true) whole.world.history ≡ done history
+          → Replaces own.memory block new picture
+          → length picture ≤ suc block
+          → SharedAfter build whole id own
+              (whole.world.memory ++ [ new ])
+              history picture
+              (plain_at block part true ∷ own.touched)
+    shared_allocated history picture went in_picture short =
+        let setting = setting_of build own.region in
+        let present = shared.present id own is_own_local in
+        let block = length whole.world.memory in
+        let new = new_block stack part λ _. uninit in
+        let memory = whole.world.memory ++ [ new ] in
+        let was_unknown = block_past whole.world.memory block omega in
+        let noted =
+          noted_range build whole id own shared is_own_local block part true history went
+            λ _ _ _ i. (was_unknown i).writable in
+        let middle : Global processor = record (global_of whole shared.ghost) {
+          history = history;
+          held = noted.held;
+        } in
+        let unused : (other : BlockId) (address : ℕ)
+            → in_range part address ≡ true
+            → ¬ (has_byte address (block_at own.memory other) ≡ true) =
+          λ other address is_in has.
+            clear other address is_in (both_true (is_real (block_at own.memory other)) _ has).1 in
+        let private : (address : ℕ)
+            → has_byte address new ≡ true
+            → is_private setting own.memory address ≡ true =
+          λ address has.
+            let on_stack : in_range own.region.stack address ≡ true = grind_qf only (has, lies) in
+            ap₂ ◌&&◌ on_stack (
+              by_test (any (has_byte address) own.memory)
+                (λ used.
+                  let found = which_has own.memory address used in
+                  absurd (unused found.0 address (grind_qf only has) found.1))
+                (ap not)) in
+        let birth : Birth build middle id own.region block memory new = record {
+          replaces = append_replaces whole.world.memory new;
+          is_fresh = omega;
+          has_region = present.settled.has_region;
+          is_mine = lies;
+          is_live = refl;
+          sane = ap (λ it. it && true) (or_second (is_real new) true refl);
+          lies = (id, own.region, present.settled.has_region, lies);
+          keeps_page = λ _ never. absurd (false≢true never);
+          is_clear = λ other address has also.
+              really_clear other address (grind_qf only has)
+                (both_true (is_real (block_at whole.world.memory other)) _ also).1;
+          bytes = λ address has. inl (noted.wrote address refl (grind_qf only has));
+        } in
+        let twins : Twins build (global_of whole shared.ghost) id own block (in_range part) true new
+            new =
+          record {
+            kind = refl;
+            addresses = refl;
+            writable = refl;
+            live = λ it. it;
+            holes = λ _ it. it;
+            view = refl;
+            visible = or_second (is_real new) _ lies;
+            place = inr (lies, private,
+                λ address has. absurd (unknown_has_nothing _ address was_unknown has));
+            freed = λ address has.
+                absurd
+                  (unknown_has_nothing _ address (block_past own.memory block present.shorter) has);
+            alone = λ other address is_in has. absurd (unused other address is_in has);
+            within = λ address _ has. (has, refl,
+                sym (present.becomes.same_private_bytes address refl (private address has)),
+                inl refl);
+            beyond = λ _ is_out has. absurd (grind_qf only (is_out, has));
+          } in
+        shared_with build (record whole { world.memory = memory; world.history = history })
+          (record shared.ghost { held = noted.held }) id _
+          (core_born build middle noted.core id own.region block memory new birth)
+          (others_after_birth build middle noted.core id own.region block memory new birth
+            whole.locals noted.others)
+          (present_accessed build (global_of whole shared.ghost) id own present twins noted.accessed
+            in_picture birth.replaces noted.held noted.has_held
+            (omega (short, append_length whole.world.memory [ new ])))
 
-  mod _ (placement : Placement build.source.program.declarations.target)
-      (is_initial : initial_memory (as_loaded build.source.config build.source.program) placement
-        ≡ done statics)
-      (loaded : IsLoaded build main_region statics tables real.ram) where
-    only_statics : OnlyStatics statics
-    only_statics =
-        when_done OnlyStatics _ is_initial
-          (initially (as_loaded build.source.config build.source.program) placement)
-
-    pub main_owns_nothing :
-        (block : BlockId) → own_part (setting_of build main_region) statics block ≡ none
-    main_owns_nothing block =
-        own_part_at (setting_of build main_region) statics block ∙ elim (only_statics.each block) [
-          | inl unknown ↦ ap (own_view (setting_of build main_region)) unknown
-          | inr is_one ↦ unowned (setting_of build main_region) _ (grind_qf only is_one)
-        ]
-
-    static_at : (block : BlockId)
-        → (block_at statics block ≡ unknown_block)
-          ⊎ ((item : StaticId) × ((block_at statics block).kind ≡ static item)
-              × (is_real (block_at statics block)
-                    && ((block_at statics block).live && is_unbroken (block_at statics block).holes)
-                  ≡ true)
-              × ((block_at statics block).addresses.start ≡ build.host.image.static_address item)
-              × (get_elem? statics block ≡ some (block_at statics block)))
-    static_at block = elim (block_cases statics block) [
-      | inr (_, unknown, _) ↦ inl unknown
-      | inl (found, _) ↦ elim (only_statics.each block) [
-        | inl unknown ↦ inl unknown
-        | inr is_one ↦
-            let parts = both_true (is_static (block_at statics block).kind) _ is_one in
-            let item = which (block_at statics block).kind parts.0 in
-            let placed = loaded.has_statics block _ item.0 found (grind_qf only item.1) in
-            inr (item.0, item.1, ap₂ ◌&&◌ placed.0 parts.1, placed.1, found)
-      ]
-    ]
-      where
-        which :
-            (kind : BlockKind) → is_static kind ≡ true → (item : StaticId) × (kind ≡ static item)
-        which (static item) _ = (item, refl)
-        which _ never = absurd (false≢true never)
-
-    mod _ (laid_out : IsLaidOut build) (mapped : ℕ → Bool)
-        (none_mapped : (address : ℕ) → mapped address ≡ false) where
-      executable_owns : (address : ℕ)
-          → build.host.is_loaded address ≡ true
-          → is_outside build address || any (has_byte address) statics ≡ true
-          → first_chart.owner address ≡ executable
-      executable_owns address is_loaded used =
-          by_test (in_region build main_region address)
-            (λ inside. absurd (false≢true (sym (loaded.main_has_region address inside).1 ∙ used)))
-            λ outside.
-              by_test (in_slots build address)
-                (λ inside. absurd (
-                  grind_qf only (used, laid_out.slots_are_loaded address inside,
-                    (loaded.slots_are_empty address inside).1)))
-                λ apart. rw (outside, apart, is_loaded)
-
-      first_space : Space build statics first_chart mapped 1
-      first_space = record {
-        laid_out = laid_out;
-        regions = record {
-          has_region = λ id region found.
-              let same : (0 ≡ id) × (main_region ≡ region) = grind_qf only found in
-              transport
-                (λ i.
-                  IsRegionOf build (same.0 i) (same.1 i)
-                  × same.0 i < 1
-                  × ((address : ℕ)
-                      → in_region build (same.1 i) address ≡ true
-                      → first_chart.owner address ≡ region_of (same.0 i)))
-                ((loaded.is_region, λ never. absurd (never refl)), omega,
-                  λ address inside. rw inside);
-          has_spare = λ _ region never. absurd (none-ne-some region never);
-          backed = λ address.
-              by_test (in_region build main_region address)
-                (λ inside. rw inside (loaded.main_has_region address inside).0)
-                λ outside.
-                  by_test (in_slots build address)
-                    (λ inside. rw (outside, inside) (laid_out.slots_are_loaded address inside).0)
-                    λ apart. rw (outside, apart) (grind_qf only tt);
-          in_user_space =
-              λ address is_mapped. absurd (false≢true (sym (none_mapped address) ∙ is_mapped));
-          has_image = λ address outside.
-              executable_owns address
-                (grind_qf only (outside, laid_out.image_is_loaded address,
-                  laid_out.cache_is_loaded address, laid_out.writable_is_loaded address))
-                (rw outside);
-          has_slots = λ address inside.
-              let apart : in_region build main_region address ≡ false =
-                grind_qf only (loaded.slots_are_empty address inside).1 in
-              rw (apart, inside);
-        };
-        sane = λ block. elim (static_at block) [
-          | inl unknown ↦ ap (is_sane build 1) unknown
-          | inr (_, is_kind, is_live, _, _) ↦
-              (λ i. is_sane build 1 (record (block_at statics block) { kind = is_kind i }))
-              ∙ grind_qf only is_live
-        ];
-        lies = λ block live. elim (static_at block) [
-          | inl unknown ↦ absurd (false≢true (sym (λ i. (unknown i).live) ∙ live))
-          | inr (_, is_kind, is_live, starts, found) ↦
-              subst
-                (LiesAs build first_chart block (block_at statics block).addresses
-                  (block_at statics block).holes (block_at statics block).writable)
-                (sym is_kind) (starts,
-                  λ address inside.
-                    let has : has_byte address (block_at statics block) ≡ true =
-                      grind_qf only (is_live, inside) in
-                    let placed = loaded.statics_are_loaded block _ address found has in
-                    (executable_owns address
-                        (grind_qf only (placed.1, laid_out.writable_is_loaded address))
-                        (grind_qf only (some_has statics block address has)),
-                      placed.0, λ writable. grind_qf only (writable, placed.0, placed.1)))
-        ];
-        keeps_page = λ block _ never _. absurd (elim (static_at block) [
-          | inl unknown ↦ false≢true (sym (ap is_empty_mapping unknown) ∙ never)
-          | inr (_, is_kind, _, _, _) ↦ grind_qf only (is_kind, never)
-        ]);
-        disjoint = only_statics.disjoint;
-      }
-
-      pub shared_at_start :
-          ((id : ThreadId) → real.buffers id ≡ []) → Shared build (first_whole mapped)
-      shared_at_start drained =
-          let has_cache : HoldsTables processor (setting_of build main_region) tables real.ram =
-            λ address inside. loaded.has_cache address inside in
-          shared_with build (record (first_whole mapped) { locals = λ _. none })
-            (record { flat = real.ram; chart = first_chart; held = λ _. [] }) 0 first_local
-            (record {
-              space = first_space;
-              landing =
-                  lands_at_start real _ drained refl (λ _. refl)
-                    (λ address a b. only_statics.disjoint a b address)
-                    λ _ it found. none-ne-some it found.1;
-              encodes = λ block address has. inr (
-                  agree_at ((cache_of build).Describes tables) statics real.ram loaded.statics_agree
-                    block address has);
-              has_bytes = loaded.has_bytes;
-              has_image = loaded.has_image;
-              has_cache = has_cache;
-              aside = record {
-                zeros = λ _ it _ never _ _. absurd (none-ne-some it never);
-                empty = λ index below _.
-                    (same_value build index real.ram (λ _. 0)
-                        λ address inside.
-                          (loaded.slots_are_empty address (grind_qf only (below, inside))).0,
-                      refl);
-                full = λ _ giver never. absurd (none-ne-some giver never);
-                once = λ _ _ giver never _. absurd (none-ne-some giver never);
-              };
-              buffered = λ id address waiting. absurd (false≢true (
-                    sym (ap (any λ (it : Store). is_some (it.patch address)) (drained id))
-                    ∙ waiting));
-              real_bytes = record {
-                in_ram = loaded.has_bytes;
-                in_buffers = λ id _. rw (drained id);
-              };
-              held_writable = λ _ _ _ never. absurd (false≢true never);
-              unborn = λ _ _. refl;
-            })
-            (λ _ theirs _ never. absurd (none-ne-some theirs never))
-            (record {
-              settled = record {
-                has_region = refl;
-                has_spare = refl;
-                locals_live = λ block _ is_kind. elim (static_at block) [
-                  | inl unknown ↦ absurd (false≢true
-                        (ap is_thread_local (sym (λ i. (unknown i).kind) ∙ is_kind)))
-                  | inr (_, _, is_live, _, _) ↦ grind_qf only is_live
+  on_allocate : (size align start : ℕ)
+      → lies_on own.region.stack (range start size) ≡ true
+      → ((skipped : ℕ)
+          → ¬ (perform_local own.memory (allocate_stack size align) start skipped ≡ impossible))
+      → ¬ (perform_plain x86_64 id (allocate_stack size align) start whole.world ≡ undefined)
+      → LocalOutcome build whole id own (allocate_stack size align) start
+  on_allocate size align start lies possible defined =
+      let o : MemoryOp = allocate_stack size align in
+      let part = range start size in
+      let new = new_block stack part λ _. uninit in
+      let skipped = length whole.world.memory - length own.memory in
+      let padded = own.memory ++ repeat skipped unknown_block in
+      let same_length : length padded ≡ length whole.world.memory =
+        omega (append_length own.memory (repeat skipped unknown_block),
+          repeat_length skipped unknown_block, (shared.present id own is_own_local).shorter) in
+      let tests =
+        all_assumed (ltb 0 start && eqb (start % align) 0)
+          (ltb (end_of part) (address_space x86_64)) (all (is_clear_of part) padded)
+          (pointer_into (length padded) start, padded ++ [ new ]) (possible skipped) in
+      let allocates : (memory : Memory)
+          → all (is_clear_of part) memory ≡ true
+          → perform_memory x86_64 o start memory
+            ≡ done (pointer_into (length memory) start, memory ++ [ new ]) =
+        λ memory is_clear i.
+          if_assumed (tests.0 i) (tests.1 i) (is_clear i)
+            (pointer_into (length memory) start, memory ++ [ new ]) in
+      let clear : (block : BlockId) → IsClearOf part (block_at own.memory block) = λ block.
+        found_clear part (block_at own.memory block) (
+          sym (ap (is_clear_of part) (block_padded own.memory skipped block))
+          ∙ elim (block_cases padded block) [
+            | inl (found, _) ↦ each_block (is_clear_of part) padded tests.2 block _ found
+            | inr (_, unknown, _) ↦ ap (is_clear_of part) unknown
+          ]) in
+      local_outcome build whole id own o start defined skipped
+        (pointer_into (length whole.world.memory) start) (whole.world.memory ++ [ new ])
+        (padded ++ [ new ])
+        (allocates whole.world.memory (
+          all_blocks (is_clear_of part) whole.world.memory λ block _ found.
+            sym (ap (is_clear_of part) (block_found_at whole.world.memory block found))
+            ∙ tests_clear part (block_at whole.world.memory block)
+                (really_clear part lies clear block)))
+        (allocates padded tests.2 ∙ λ i.
+          done (pointer_into (same_length i) start, padded ++ [ new ]))
+        (some (plain_at (length whole.world.memory) part true)) refl
+        λ history went.
+          shared_allocated part lies clear history (padded ++ [ new ]) went
+            (subst (λ block. Replaces own.memory block new (padded ++ [ new ])) same_length
+              (record {
+                at = λ other. elim ((append_replaces padded new).at other) [
+                  | inl here ↦ inl here
+                  | inr (differs, is_old) ↦
+                      inr (differs, is_old ∙ block_padded own.memory skipped other)
                 ];
-                locals_zero = λ address among. inr (loaded.main_locals_are_zero address among);
-              };
-              has_held = refl;
-              well_formed =
-                  space_is_well_formed first_space 0 main_region refl real.ram loaded.has_bytes
-                    loaded.has_image;
-              holds_tables = has_cache;
-              others_update = no_updates;
-              becomes = becomes_itself _ statics real.ram real.ram λ _ _. refl;
-              shorter = omega;
-              flags = λ _ _. (refl, λ live. live, λ _ it. it);
-              statics = λ _ _. refl;
-              contents = λ _ _ _ _. inr (refl, refl);
-              claimed = λ _ _ _ never. absurd (false≢true never);
-              touched_visible = λ _ _ never. absurd (false≢true never);
-            })
+                grows = omega (append_length padded [ new ],
+                    append_length own.memory (repeat skipped unknown_block));
+              }))
+            (omega (same_length, append_length padded [ new ]))
+
+  on_free : (pointer : Pointer) (size : ℕ)
+      → MayFollow (setting_of build own.region) own.memory pointer
+      → lies_on own.region.stack (range pointer.address size) ≡ true
+      → ¬ (perform_plain x86_64 id (free_stack pointer size) tt whole.world ≡ undefined)
+      → LocalOutcome build whole id own (free_stack pointer size) tt
+  on_free pointer size follows lies defined =
+      let o : MemoryOp = free_stack pointer size in
+      let not_undefined = memory_is_defined id o tt whole.world defined in
+      elim (access_cases whole.world.memory pointer size) [
+        | inr never ↦ absurd (not_undefined (rw never))
+        | inl (block, has_block, spans) ↦
+            let setting = setting_of build own.region in
+            let present = shared.present id own is_own_local in
+            let part = range pointer.address size in
+            let seen = block_at own.memory block in
+            let actual = block_at whole.world.memory block in
+            let is_whole : Block → Bool = λ it. eqb size it.addresses.size && is_stack it.kind in
+            let freed : Memory → Memory =
+              λ memory. set memory block (record (block_at memory block) { live = false }) in
+            let frees : (memory : Memory)
+                → Spans memory pointer size block
+                → (test : Bool) → is_whole (block_at memory block) ≡ test
+                → perform_memory x86_64 o tt memory
+                  ≡ (require test >>= (λ _. done (freed memory)) >>= λ after. done (tt, after)) =
+              λ memory inside _ known.
+                let checked : perform_memory x86_64 o tt memory ≡ (
+                    require (is_whole (block_at memory block))
+                    >>= (λ _. done (freed memory))
+                    >>= λ after. done (tt, after)) =
+                  rw (access_is memory pointer size block has_block inside).0 in
+                checked ∙ λ i.
+                require (known i) >>= (λ _. done (freed memory)) >>= λ after. done (tt, after) in
+            by_test (is_whole actual)
+              (λ whole_block.
+                let visible =
+                  followed build whole id own shared is_own_local pointer size follows block
+                    has_block in
+                let same = becomes_place setting present.becomes block visible in
+                let in_picture =
+                  spans_in_picture build whole id own shared is_own_local block visible pointer size
+                    spans in
+                let is_kind : actual.kind ≡ stack = grind_qf only whole_block in
+                let on_stack : lies_on own.region.stack actual.addresses ≡ true =
+                  grind_qf only (spans.0, lies,
+                    (both_true (eqb size actual.addresses.size) (is_stack actual.kind)
+                      whole_block).0) in
+                let is_there = spans_has whole.world.memory pointer size block spans in
+                let covered : (address : ℕ)
+                    → in_range actual.addresses address ≡ true
+                    → in_range part address ≡ true =
+                  λ _ is_in. grind_qf only (is_in, spans.0,
+                    (both_true (eqb size actual.addresses.size) (is_stack actual.kind)
+                      whole_block).0) in
+                local_outcome build whole id own o tt defined 0 tt (freed whole.world.memory)
+                  (freed own.memory) (frees _ spans true whole_block)
+                  (frees _ in_picture true (
+                    sym (λ i. is_whole (record seen { kind = same.0 i; addresses = same.1 i }))
+                    ∙ whole_block))
+                  _
+                  (access_made build whole id own shared is_own_local pointer size follows true
+                    block has_block)
+                  λ history went.
+                    let noted =
+                      noted_range build whole id own shared is_own_local block part true history
+                        went λ _ _ _. grind_qf only (is_kind, shared.core.space.sane block) in
+                    let middle : Global processor = record (global_of whole shared.ghost) {
+                      history = history;
+                      held = noted.held;
+                    } in
+                    let death : Death build middle id own.region block (freed whole.world.memory) =
+                      record {
+                        replaces =
+                            set_replaces whole.world.memory block _
+                              (access_is whole.world.memory pointer size block has_block spans).1;
+                        has_region = present.settled.has_region;
+                        is_mine =
+                            (λ i.
+                              may_manage build id own.region (record actual { kind = is_kind i }))
+                            ∙ on_stack;
+                        is_held = λ address has.
+                            noted.wrote address refl (covered address (grind_qf only has));
+                        is_drained = inl (ap is_stack is_kind);
+                      } in
+                    let twins : Twins build (global_of whole shared.ghost) id own block
+                        (in_range part) true (record seen { live = false })
+                        (record actual { live = false }) =
+                      record {
+                        kind = same.0;
+                        addresses = same.1;
+                        writable = (present.flags block visible).0;
+                        holes = (present.flags block visible).2;
+                        live = λ it. it;
+                        view = refl;
+                        visible = visible;
+                        place =
+                            inr
+                              (sym (λ i.
+                                    is_own setting
+                                      (record seen { kind = same.0 i; addresses = same.1 i }))
+                                  ∙ ap₂ ◌&&◌ (ap is_stack is_kind) on_stack,
+                                λ _ never. absurd (grind_qf only never),
+                                λ address has. grind_qf only (has, on_stack,
+                                  locals_are_off_stack shared.core.space id own.region address
+                                    present.settled.has_region));
+                        freed = λ address has.
+                            let is_in = covered address (grind_qf only (has, same.1)) in
+                            inr
+                              (seen_is_current build whole id own shared is_own_local block visible
+                                address (is_there address is_in) has
+                                (noted.accessed.has_seen address is_in)).1.1;
+                        alone = λ other address is_in.
+                            no_other_block build whole id own shared is_own_local block visible
+                              other address (is_there address is_in);
+                        within = λ _ _ never. absurd (grind_qf only never);
+                        beyond = λ _ _ never. absurd (grind_qf only never);
+                      } in
+                    shared_with build
+                      (record whole {
+                        world.memory = freed whole.world.memory;
+                        world.history = history;
+                      })
+                      (record shared.ghost { held = noted.held }) id _
+                      (core_freed build middle noted.core id own.region block _ death)
+                      (others_after_death build middle noted.core id own.region block _ death
+                        whole.locals noted.others)
+                      (present_accessed build (global_of whole shared.ghost) id own present twins
+                        noted.accessed
+                        (set_replaces own.memory block _
+                          (access_is own.memory pointer size block has_block in_picture).1)
+                        death.replaces noted.held noted.has_held
+                        (omega (set_length own.memory block (record seen { live = false }),
+                          present.shorter, death.replaces.grows))))
+              λ partial. absurd (not_undefined (frees _ spans false partial))
+      ]
+
+  pub on_local : (o : MemoryOp) (choice : MemoryChoice o)
+      → IsLocal (setting_of build own.region) own.memory o choice
+      → ((skipped : ℕ) → ¬ (perform_local own.memory o choice skipped ≡ impossible))
+      → IsDefined build whole id (plain o)
+      → LocalOutcome build whole id own o choice
+  on_local (load pointer size align) _ follows _ defined =
+      on_load build whole id own shared is_own_local pointer size follows align (defined tt)
+  on_local (store pointer size align bytes) _ follows _ defined =
+      on_store build whole id own shared is_own_local pointer size follows align bytes (defined tt)
+  on_local (allocate_stack size align) start lies possible defined =
+      on_allocate size align start lies possible (defined start)
+  on_local (free_stack pointer size) _ is_local _ defined =
+      on_free pointer size is_local.0 is_local.1 (defined tt)
+  on_local (expose pointer) _ is_shared _ _ =
+      on_expose build whole id own shared is_own_local pointer is_shared
+  on_local (find_static item) _ _ _ defined =
+      on_find_static build whole id own shared is_own_local item (defined tt)
+  on_local _ _ never _ _ = absurd never

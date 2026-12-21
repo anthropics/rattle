@@ -1,159 +1,183 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each step of measuring is given, and what it owes.
+-- What the ids of points and scopes stand for.
+--
+-- Each fact is about every reading of the ids that fits the table. So it lasts as the table grows.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir_optimizer.specs.Control.Leaving use has_shape
-from Rattle.mir_optimizer.specs.Control.Shapes use
-    AddsArms, AddsCompound, AddsRest, AreNeeded, CanMeasure, CanMeasureArms, CanMeasureStatement,
-    IsNested, Rises, local_count
-from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped
-from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
-from Rattle.mir_optimizer.specs.Traversal.Writing use arm_bodies
-from Rattle.mir_optimizer.specs.Types.Control.PassesControlShapesMeasurer use Measurer
+from Rattle.mir_optimizer.specs.Traversal.Walking use IsBranch
 from Rattle.mir_optimizer.types use
-    passes-control-shapes-Arms as Arms, passes-control-shapes-Candidate as Candidate,
-    passes-control-shapes-Frame as Frame, passes-control-shapes-Nest as Nest,
-    passes-control-shapes-Open as Open, passes-control-shapes-Outer as Outer,
-    passes-control-shapes-Rest as Rest, passes-control-shapes-Shape as Shape,
-    passes-control-shapes-Target as Target
-from Rattle.stack.specs.Pieces use Ends, Pieces
-from Rattle.stack.types use step-Step as Step
-from RattleLanguage.Syntax use Statement, ◌⨾◌
-from native.List use length, set
-from std.Bool use Bool, cond, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option
+    passes-control-points-Around as Around, passes-control-points-Code as Code,
+    passes-control-points-Node as Node, passes-control-points-Points as Points,
+    passes-control-points-Route as Route, passes-control-points-Test as Test
+from RattleLanguage.Syntax use Body, Statement, assign, loop, skip, switch, ◌⨾◌
+from RattleMirOptimizer.Control use IsAt, Point, again, bodies_of, nowhere, push, start_of
+from native.List use get_elem?, get_or, length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub IsReady : Measurer → Rest → Type 0
-IsReady it rest = IsNested it rest.nest × CanMeasure it (body_of rest.body)
+-- A scope has a point for each depth. A point's id has the same one at every depth.
+abbrev pub Reading : Type 0
+Reading = (id depth : ℕ) → Point
 
-abbrev pub IsDone : (old : Measurer) → Rest → (new : Measurer) → Type 0
-IsDone old rest new = AddsRest old new rest.nest rest.candidate (body_of rest.body)
+abbrev pub at_id : (id : ℕ) → Reading → Point
+at_id id reading = reading id 0
 
-abbrev pub CanBegin : Measurer → Statement → Rest → Type 0
-CanBegin it first rest = (has_shape first ≡ true) × CanMeasureStatement it first × IsReady it rest
+abbrev pub at_start : Around → Body → Reading → Point
+at_start around body reading =
+    start_of around.storages body (at_id around.next reading) (reading around.scope)
 
-abbrev pub IsDoneAfter : (old : Measurer) → Statement → Rest → (new : Measurer) → Type 0
-IsDoneAfter old first rest new =
-    AddsRest old new rest.nest rest.candidate (first ⨾ body_of rest.body)
+abbrev pub only : Around → Statement → Reading → Point
+only around it = at_start around (it ⨾ skip)
 
--- The rest of the outer body can be measured, with this many locals and targets.
-abbrev pub CanFollow : (locals targets : ℕ) → Outer → Type 0
-CanFollow locals targets outer =
-    ((outer.nest.ending ≤ targets) × (outer.nest.near ≤ targets))
-    × (IsScoped locals (body_of outer.body) × IsTame targets (body_of outer.body))
+abbrev pub at_top : Around → Body → Reading → Point
+at_top around body reading = again (only around (loop body) reading)
 
--- `P` came to hold, and then the rest of the outer body was measured.
-pub record Then (P : Measurer → Type 0) (outer : Outer) (new : Measurer) : Type 0 where
-  pub middle : Measurer
-  pub first : P middle
-  pub candidate : Option Candidate
-  pub later : AddsRest middle new outer.nest candidate (body_of outer.body)
+abbrev pub IsStart : (id : ℕ) → Around → Body → Reading → Type 0
+IsStart id around body reading = at_id id reading ≡ at_start around body reading
 
-pub record Opens (old new : Measurer) (opened : Open) : Type 0 where
-  pub plain : Shape
-  pub shapes : new.shapes ≡ old.shapes ++ [ plain ]
-  pub number : opened.number ≡ length old.shapes
-  pub targets : new.targets ≡ old.targets
-  pub locals : local_count new ≡ local_count old
+abbrev pub IsTop : (id : ℕ) → Around → Body → Reading → Type 0
+IsTop id around body reading = at_id id reading ≡ at_top around body reading
 
-pub record Begins (old new : Measurer) (first : Statement) (rest : Rest) (outer : Outer)
-    (nest : Nest) : Type 0 where
-  pub opens : Opens old new outer.opened
-  pub nested : IsNested old nest
-  pub follows : CanFollow (local_count old) (length old.targets) outer
-  pub leads : (last : Measurer)
-      → Then (λ middle. AddsCompound old middle nest outer.opened.is_copied first) outer last
-      → IsDoneAfter old first rest last
+abbrev pub IsScope : (id target outer : ℕ) → Reading → Type 0
+IsScope id target outer reading = reading id ≡ push (at_id target reading) (reading outer)
 
-pub record OpensScope (old new : Measurer) (nest : Nest) (is_block : Bool) (deeper : Nest)
+abbrev pub IsTarget : (id scope depth : ℕ) → Reading → Type 0
+IsTarget id scope depth reading = at_id id reading ≡ reading scope depth
+
+abbrev pub IsShortcut : (id : ℕ) → Around → Body → Reading → Type 0
+IsShortcut id around body reading =
+    IsAt around.storages (at_id around.next reading) (reading around.scope) body (at_id id reading)
+
+abbrev pub StartsNowhere : Reading → Type 0
+StartsNowhere reading = reading 0 ≡ λ _. nowhere
+
+abbrev pub arms_of : Statement → List Body
+arms_of (Statement.cond _ on_true on_false) = [ on_true, on_false ]
+arms_of (switch _ arms) = bodies_of arms
+arms_of _ = []
+
+abbrev pub ArmsFrom : (first : ℕ) → Around → List Body → Reading → Type 0
+ArmsFrom first around arms reading =
+    (i : ℕ) → i < length arms → IsStart (first + i) around (get_or arms i skip) reading
+
+abbrev pub HasArms : (first : Option ℕ) → Around → Statement → Reading → Type 0
+HasArms None _ _ _ = Unit
+HasArms (Some first) around it reading = ArmsFrom first around (arms_of it) reading
+
+abbrev pub is_assign : Statement → Bool
+is_assign (assign _ _) = true
+is_assign _ = false
+
+abbrev pub IsAssignment : Bool → Statement → Type 0
+IsAssignment answer it = answer ≡ is_assign it
+
+-- The test is the body's first statement that is no assignment.
+abbrev pub HasTest : Around → Test → Body → Reading → Type 0
+HasTest _ _ skip _ = ⊥
+HasTest around test (first ⨾ rest) reading =
+    (is_assign first ≡ true → HasTest around test rest reading)
+    × (is_assign first ≡ false
+        → IsStart test.join around rest reading
+          × ArmsFrom test.first_arm (record around { next = test.join }) (arms_of first) reading)
+
+abbrev pub IsPlain : Route → Type 0
+IsPlain (Route.Test _) = ⊥
+IsPlain _ = Unit
+
+abbrev pub IsRoute : Route → Around → Body → Reading → Type 0
+IsRoute (Route.Test test) around body reading = HasTest around test body reading
+IsRoute _ _ _ _ = Unit
+
+abbrev pub Routes : Node → Reading → Type 0
+Routes (Node.Start code) reading = IsRoute code.route code.around (body_of code.at.body) reading
+Routes _ _ = Unit
+
+abbrev pub value_of : Node → Reading → ℕ → Point
+value_of Node.Nowhere _ = λ _. nowhere
+value_of (Node.Start code) reading = λ _. at_start code.around (body_of code.at.body) reading
+value_of (Node.Top body around) reading = λ _. at_top around (body_of body) reading
+value_of (Node.Scope target outer) reading = push (at_id target reading) (reading outer)
+
+abbrev pub IsNode : (id : ℕ) → Node → Reading → Type 0
+IsNode id node reading = (reading id ≡ value_of node reading) × Routes node reading
+
+abbrev pub IsCode : (id : ℕ) → Code → Reading → Type 0
+IsCode id code = IsNode id (Node.Start code)
+
+-- Each storage has a point for its end, so there are fewer of them too.
+pub record IsBefore (id : ℕ) (around : Around) : Type 0 where
+  pub next : around.next < id
+  pub scope : around.scope < id
+  pub storages : around.storages < id
+
+abbrev pub HaveIds : (first : ℕ) → Statement → Type 0
+HaveIds first it = first + length (arms_of it) < 2 ^ 32
+
+-- A branch follows the assignments, and its arms have ids.
+abbrev pub IsTested : (first : ℕ) → Body → Type 0
+IsTested _ skip = ⊥
+IsTested first (it ⨾ rest) =
+    (is_assign it ≡ true → IsTested first rest)
+    × (is_assign it ≡ false → IsBranch it × HaveIds first it)
+
+abbrev pub IsRouted : (id : ℕ) → Route → Body → Type 0
+IsRouted id (Route.Test test) body = (test.join < id) × IsTested test.first_arm body
+IsRouted _ _ _ = Unit
+
+abbrev pub IsEarlier : (id : ℕ) → Node → Type 0
+IsEarlier _ Node.Nowhere = Unit
+IsEarlier id (Node.Start code) =
+    IsBefore id code.around × IsRouted id code.route (body_of code.at.body)
+IsEarlier id (Node.Top _ around) = IsBefore id around
+IsEarlier id (Node.Scope target outer) = target < id × outer < id
+
+abbrev pub count_of : Points → ℕ
+count_of points = length points.nodes
+
+pub record IsOrdered (points : Points) : Type 0 where
+  pub each : (id : ℕ) (node : Node) → get_elem? points.nodes id ≡ Some node → IsEarlier id node
+
+abbrev pub IsInside : Points → Around → Type 0
+IsInside points around = IsOrdered points × IsBefore (count_of points) around
+
+pub record Fits (points : Points) (reading : Reading) : Type 0 where
+  pub each : (id : ℕ) (node : Node) → get_elem? points.nodes id ≡ Some node → IsNode id node reading
+
+pub record Knows (points : Points) (P : Reading → Type 0) : Type 0 where
+  pub of : (reading : Reading) → Fits points reading → P reading
+
+-- Some reading fits, whatever it says of later ids.
+pub record IsSatisfiable (points : Points) : Type 0 where
+  pub reading : Reading
+  pub fits : (other : Reading)
+      → ((id : ℕ) → id < count_of points → other id ≡ reading id)
+      → Fits points other
+
+pub record Grows (old new : Points) : Type 0 where
+  pub satisfiable : IsSatisfiable old → IsSatisfiable new
+  pub keeps : (reading : Reading) → Fits new reading → Fits old reading
+  pub ordered : IsOrdered old → IsOrdered new
+  pub longer : count_of old ≤ count_of new
+  pub lasts : (id : ℕ) → id < count_of old → get_elem? new.nodes id ≡ get_elem? old.nodes id
+
+pub record Adds (old new : Points) (P : Reading → Type 0) : Type 0 where
+  pub grows : Grows old new
+  pub knows : Knows new P
+
+pub record AddsNext (old new : Points) (id : ℕ) (P : Reading → Type 0) : Type 0 where
+  pub adds : Adds old new P
+  pub is_next : id ≡ count_of old
+  pub count : count_of new ≡ id + 1
+
+pub record AddsArms (old new : Points) (around : Around) (before after : Body) (test : Test)
     : Type 0 where
-  pub target : Target
-  pub targets : new.targets ≡ old.targets ++ [ target ]
-  pub shapes : new.shapes ≡ old.shapes
-  pub locals : local_count new ≡ local_count old
-  pub ending : deeper.ending ≡ cond is_block (nest.ending + 1) 0
-  pub near : deeper.near ≡ nest.near + 1
-
-abbrev pub closed : Measurer → Open → Shape → Shape
-closed it opened shape = record shape {
-  inside = length it.shapes - opened.number - 1;
-  is_copied = opened.is_copied;
-}
-
--- The shape ends, with these targets left around it.
-pub record Closes (old : Measurer) (around : List Target) (opened : Open) (shape : Shape)
-    (new : Measurer) : Type 0 where
-  pub shapes : new.shapes ≡ set old.shapes opened.number (closed old opened shape)
-  pub targets : Rises around new.targets
-  pub locals : local_count new ≡ local_count old
-
--- The innermost target, and those around it.
-pub record Scope (it : Measurer) : Type 0 where
-  pub around : List Target
-  pub last : Target
-  pub parts : it.targets ≡ around ++ [ last ]
-
-abbrev pub IsOpen : Measurer → Open → Type 0
-IsOpen it opened = opened.number < length it.shapes
-
-abbrev pub CanEnd : Measurer → Outer → Type 0
-CanEnd it outer = IsOpen it outer.opened × CanFollow (local_count it) (length it.targets) outer
-
-abbrev pub CanEndScope : Measurer → Outer → (ending : ℕ) → Type 0
-CanEndScope it outer ending =
-    (around : ℕ) × (length it.targets ≡ suc around)
-    × (ending ≤ around)
-    × IsOpen it outer.opened
-    × CanFollow (local_count it) around outer
-
-abbrev pub CanBranch : Measurer → Arms → Type 0
-CanBranch it arms =
-    (IsNested it arms.nest × CanMeasureArms it (arm_bodies arms.branch)) × CanEnd it arms.outer
-
-abbrev pub Resumes : Measurer → Frame → Type 0
-Resumes it (Frame.Block outer ending) = CanEndScope it outer ending
-Resumes it (Frame.Loop outer _) = CanEndScope it outer 0
-Resumes it (Frame.Storage outer) = CanEnd it outer
-Resumes it (Frame.Arm opened arms) = IsOpen it opened × CanBranch it arms
-
-mod _ (old : Measurer) (opened : Open) where
-  abbrev pub EndsBlock : (ending : ℕ) (new : Measurer) → Type 0
-  EndsBlock ending new =
-      (scope : Scope old) × (edges : ℕ) × Closes old scope.around opened
-        (record scope.last.shape { edges = edges }) new
-      × (scope.last.shape.is_pinned ≡ true → AreNeeded new.targets ending)
-
-  abbrev pub EndsLoop : (new : Measurer) → Type 0
-  EndsLoop new = (scope : Scope old) × (shape : Shape) × Closes old scope.around opened shape new
-
-  abbrev pub EndsPlain : (new : Measurer) → Type 0
-  EndsPlain new = (shape : Shape) × Closes old old.targets opened shape new
-
-abbrev pub EndsArms : (old : Measurer) → Arms → (new : Measurer) → Type 0
-EndsArms old arms new =
-    (inside : Measurer) × AddsArms old inside arms.nest (arm_bodies arms.branch)
-    × Then (EndsPlain inside arms.outer.opened) arms.outer new
-
-abbrev pub After : (old : Measurer) → Frame → (new : Measurer) → Type 0
-After old (Frame.Block outer ending) = Then (EndsBlock old outer.opened ending) outer
-After old (Frame.Loop outer _) = Then (EndsLoop old outer.opened) outer
-After old (Frame.Storage outer) = Then (EndsPlain old outer.opened) outer
-After old (Frame.Arm opened arms) =
-    λ new. (middle : Measurer) × EndsPlain old opened middle × EndsArms middle arms new
-
--- These ignore the counts of edges, since no contract depends on one.
-abbrev pub measuring : Pieces Measurer Rest Frame ℕ
-measuring = record {
-  Pre = IsReady;
-  Post = λ old task new _. IsDone old task new;
-  Resumes = λ it frame _. Resumes it frame;
-  After = λ old frame _ new _. After old frame new;
-}
-
-abbrev pub Leads : (Goal : Measurer → Type 0) (now : Measurer) → Step Rest Frame ℕ → Type 0
-Leads Goal = Ends measuring λ new _. Goal new
+  pub adds : Adds old new (HasTest around test before)
+  pub joins : Knows new (IsStart test.join around after)
+  pub join : test.join < count_of new
+  pub is_tested : IsTested test.first_arm before
+  pub have_ids : test.first_arm + test.arm_count < 2 ^ 32

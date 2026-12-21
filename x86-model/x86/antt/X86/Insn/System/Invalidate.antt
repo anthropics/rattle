@@ -1,175 +1,286 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Instructions that drop cached translations. SDM 3A 5.10.4.1, APM 2 5.5.3.
-use X86.Base.Address.{pageBytes}
+-- Instructions that enter and leave the kernel.
+use X86.Base.Address.{Size32Up-wrap}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
-use X86.Base.Size.{Size, bits as Size-bits}
+use X86.Base.Size.{Size, Size32Up, bytes as Size-bytes, eqSize32Up}
 use X86.Base.Table
-use X86.Config.Choice.{Choice}
-use X86.Config.Config.{CpuModel, CpuModel-addressLeaf, CpuModel-canonical, CpuModel-has}
-use X86.Config.Feature
+use X86.Config.Choice.Choice.{
+  deliveryKeepsBuffer, frameFaultsReorder, loadsReorder, narrowTargetCanonical, syscallUnchecked,
+  sysenterCopiesTracker, upperRspFree, v86IretClearsRf, vifIretKeepsTf,
+}
+use X86.Config.Quirk.Quirk.{
+  faultingIretUnblocksNmi, iretReadsStackFirst, refusedIretReads, syscallChecksTarget,
+  sysenterLegacyOnly, sysretKeepsStackSegment,
+}
+use X86.Delivery.Delivery
+use X86.Delivery.EventKind.{Interrupt-syscall, Interrupt-sysenter}
+use X86.Delivery.FredDelivery.{Fred-enter}
+use X86.Delivery.TaskSwitch
+use X86.Delivery.TaskSwitch.{TaskSwitch}
+use X86.Delivery.Tss
 use X86.Init.{
-  Bool, List, Nat, [], addNat, eqBits, eqNat, false, modNat, mulNat, none, some, true, !◌,
-  if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌&&◌, ◌*◌, ◌+◌, ◌==◌, ◌>>>◌, ◌^◌, ◌||◌, ◌∷◌,
+  Option, [], eqBits, eqNat, false, mulNat, none, some, true, !◌, if◌then◌else◌, ~~~◌, ◌#◌, ◌&&&◌,
+  ◌&&◌, ◌*◌, ◌==◌, ◌||◌, ◌∷◌,
 }
-use X86.Insn.ReadWrite.{linearStart}
-use X86.Machine.Guest.NestedEntry.{Paging-asid}
-use X86.Machine.Guest.TlbFlush
-use X86.Machine.Request.{PlatformReq}
-use X86.Machine.Walk
-use X86.Sem.Access.{serialize}
-use X86.Sem.Fault.{checkHiddenSvm, gpIf, mayGpIf}
-use X86.Sem.PageRoot.{changeTlbAfter}
+use X86.Insn.General.SegmentInstr.{FarAddress, stackSelector}
+use X86.Insn.System.FarTransfer.{
+  callerStack, farOnStack, farReturnFrame, farUnder, readingFrames, returnOnStack, returnReal,
+  returnRealTo, returnSegment, returnWithStack,
+}
+use X86.Insn.System.FlagInstr.{popFlags, restoreFlags}
+use X86.Insn.System.Virtual8086.{Vme-deliver, Vme-entry, Vme-takes, checkFlagAccess, iretToV86}
+use X86.Machine.Memory.{Fence}
+use X86.Sem.Access.{fence, serialize}
+use X86.Sem.Breakpoint.{dropHeldCauses, dropHeldHits, reportDebug}
+use X86.Sem.BusLock.{inTurnLocking, parLocking}
+use X86.Sem.ControlFlow.{narrowSsp, setSsp, setTracker}
+use X86.Sem.Fault.{gpIf, stuckIf, ud, udIf}
+use X86.Sem.Order.{faultsInOrder, inTurn, readingAhead}
+use X86.Sem.Progress.{clearResumeFlag}
+use X86.Sem.Registers.{gpr, setGpr, setRflags, setSystemFlags}
+use X86.Sem.SegmentLoad.{setCode, setSegment}
 use X86.Sem.Segmentation
-use X86.Sem.Sem.{Sem, askPlatform, cpu, regs, shows, showsIf, when, ◌>>=◌, ◌>>◌}
-use X86.State.Mode.{Regs-paging}
-use X86.State.Paging
-use X86.State.Regs.{Gpr, Regs, Seg, eqSeg}
-use X86.State.Translation.{Asids, TlbFlush, TlbOp}
-use X86.State.Translation.NestedReach.{bothTables, guestTables, nothing}
-use X86.State.Translation.TlbOp.{
-  dropAll, dropAllButGlobal, flush, invlpg, invpcidAddress, invpcidContext,
+use X86.Sem.Sem.{
+  Sem, anyBool, beforeFault, maybe, modifyRegs, onFault, par, persist, pure, quirk, raiseIf, regs,
+  scratch, shows, showsIf, unlessShown, void, when, whenQuirkIf, whenShown, whenShownIf, ◌>>=◌,
+  ◌>>◌,
 }
-use X86.State.Virt
+use X86.Sem.ShadowFrame.{enterShadowFast}
+use X86.Sem.ShadowFrame.FarReturn.{iret}
+use X86.Sem.Stack.{checkTarget, clearUpperRsp, jump, stackBits, stackWord}
+use X86.State.Cet.{Tracker}
+use X86.State.Control.{SystemFlags-ofBits}
+use X86.State.Interrupt.{Exception-isNestedPageFault, Interrupt, vector as Interrupt-vector}
+use X86.State.Mode.{
+  Regs-addressWidth, Regs-in64BitMode, Regs-in8086Mode, Regs-inRealMode, Regs-inV86Mode,
+  Regs-ioplSensitive, Regs-shadowActive, Regs-withTracker,
+}
+use X86.State.Regs
+use X86.State.Regs.Gpr.{r11, rcx, rdx, rsp}
+use X86.State.Regs.Seg.{ss}
+use X86.State.Segment
+use X86.State.Segment.{Segment, Selector, Selector-isNull, Selector-plus, ring0, ring3}
 use X86.Std.List
-use X86.Syntax.Operand.{Address}
 
-unfoldable pub CpuModel-asidCount : (c : CpuModel) → Bits 32
-CpuModel-asidCount c = (c.cpuid 0x8000000A 0).ebx
+-- A fault on the way to the handler is a fault of the instruction itself.
+unfoldable pub softwareInterrupt : (e : Interrupt) → Sem Unit
+softwareInterrupt e = do
+  unlessShown deliveryKeepsBuffer (fence Fence.drain)
+  reportDebug e
+  dropHeldCauses
+  Delivery.enter e
 
-unfoldable pub invalidate : (v : TlbOp) → Sem Unit
-invalidate v = changeTlbAfter (λ r. r) v
-
--- A non-canonical address does nothing, so it may not serialize. With EFER.UAIE, an address in DS
--- or ES first loses its tag. SDM 2 and APM 3 INVLPG, APM 2 5.10.2.
-unfoldable pub execInvlpg : (a : Address) → Sem Unit
-execInvlpg a = do
+unfoldable pub execInt : (e : Interrupt) → Sem Unit
+execInt e = do
   r ← regs
-  whole ← linearStart a
-  let drops = r.efer.uaie && (a.seg == Seg.ds || a.seg == Seg.es)
-  let la = if drops then Segmentation.untag r whole else whole
-  when (Segmentation.canonical r la) (invalidate (invlpg la))
+  readingAhead
+      (if Regs-inV86Mode r && r.cr4.vme then [ void (Vme-entry (Interrupt-vector e)) ] else [])
+      do
+        if (← Vme-takes (Interrupt-vector e))
+            then do dropHeldCauses; Vme-deliver (Interrupt-vector e)
+            else do gpIf (Regs-ioplSensitive r); softwareInterrupt e
 
--- Nothing is cached for an address that paging cannot use. SDM 3A 4.5.4.
-unfoldable pub invalidatePageIn : (pcid : Bits 12) (la : Bits 64) → Sem Unit
-invalidatePageIn pcid la = do
-  if Walk.translatable (Regs-paging (← regs)) la
-      then invalidate (invpcidAddress pcid la)
-      else serialize
+unfoldable pub checkFastTarget : (rip : Bits 64) → Sem Unit
+checkFastTarget rip = do when (← quirk syscallChecksTarget) (checkTarget rip)
 
--- Kinds 0 to 3 drop one address, one context, everything, and all but global pages.
-unfoldable pub execInvpcid : (kind context la : Bits 64) → Sem Unit
-execInvpcid kind context la = do
-  let pcid = Bits.slice context 0 12
-  gpIf (context >>> 12 != 0 # 64)
-  gpIf (! Bits.bit kind 1 && ! (← regs).cr4.pcide && pcid != 0 # 12)
-  match pcid (Bits.bit kind 1) (Bits.bit kind 0)
-  where
-    match : (pcid : Bits 12) → Bool → Bool → Sem Unit
-    match pcid false false = do gpIf (! CpuModel-canonical (← cpu) la); invalidatePageIn pcid la
-    match pcid false true = invalidate (invpcidContext pcid)
-    match pcid true false = invalidate dropAll
-    match pcid true true = invalidate dropAllButGlobal
-
--- Guest 0 is the host. In the running space, other contexts may keep the page.
--- APM 2 5.5.3, 15.16.2 and 15.25.1.
-unfoldable pub execInvlpga : (guest : Bits 32) (la : Bits 64) → Sem Unit
-execInvlpga guest la = do
-  let r = Regs-paging (← regs)
-  if guest == Paging-asid r
-      then invalidate (flush
-          (record (TlbFlush.invlpga guest la guestTables) { pcid = some (Paging.pcid r) }))
-      else do
-        spares ← shows Choice.invlpgaSparesNested
-        invalidate (flush (TlbFlush.invlpga guest la (if spares then nothing else guestTables)))
-
--- The operands of INVLPGB. APM 3 INVLPGB.
-pub record Invlpgb : Type 0 where
-  pub rax : Bits 64
-  pub ecx : Bits 32
-  pub edx : Bits 32
-
-unfoldable pub Invlpgb-validVa : (x : Invlpgb) → Bool
-Invlpgb-validVa x = Bits.bit x.rax 0
-
-unfoldable pub Invlpgb-validPcid : (x : Invlpgb) → Bool
-Invlpgb-validPcid x = Bits.bit x.rax 1
-
-unfoldable pub Invlpgb-validAsid : (x : Invlpgb) → Bool
-Invlpgb-validAsid x = Bits.bit x.rax 2
-
-unfoldable pub Invlpgb-includeGlobal : (x : Invlpgb) → Bool
-Invlpgb-includeGlobal x = Bits.bit x.rax 3
-
-unfoldable pub Invlpgb-finalOnly : (x : Invlpgb) → Bool
-Invlpgb-finalOnly x = Bits.bit x.rax 4
-
--- Nested translations, an option that needs EFER bit 24, then reserved bits.
-unfoldable pub Invlpgb-options : (x : Invlpgb) → Bits 7
-Invlpgb-options x = Bits.slice x.rax 5 7
-
-unfoldable pub Invlpgb-extraPages : (x : Invlpgb) → Nat
-Invlpgb-extraPages x = Bits.field x.ecx 0 16
-
-unfoldable pub Invlpgb-largeStride : (x : Invlpgb) → Bool
-Invlpgb-largeStride x = Bits.bit x.ecx 31
-
-unfoldable pub Invlpgb-asid : (x : Invlpgb) → Nat
-Invlpgb-asid x = Bits.field x.edx 0 16
-
-unfoldable pub Invlpgb-pcid : (x : Invlpgb) → Bits 12
-Invlpgb-pcid x = Bits.slice x.edx 16 12
-
--- The addresses named, until they wrap; only the first if it is not aligned to the stride.
-unfoldable pub Invlpgb-addresses : (x : Invlpgb) (size : Size) → List (Bits 64)
-Invlpgb-addresses x size =
-    let stride = if Invlpgb-largeStride x then 512 * pageBytes else pageBytes in
-    let more = if Bits.toNat x.rax % stride <ᵇ pageBytes then Invlpgb-extraPages x else 0 in
-    let all = List.map (λ k. Bits.toNat x.rax + k * stride) (List.range (more + 1)) in
-    List.map (Bits.ofNat 64) (List.filter (λ y. y <ᵇ 2 ^ Size-bits size) all)
-
--- Global pages may stay if a context is named (AMD erratum 1455), and 4 MiB pages if an address
--- is. A guest reaches only itself.
-unfoldable pub Invlpgb-flush : (x : Invlpgb) (r : Regs) (size : Size) → TlbFlush
-Invlpgb-flush x r size =
-    let pages = if Invlpgb-validVa x then some (Invlpgb-addresses x size) else none in
-    record {
-      pages = pages;
-      tables = if Invlpgb-finalOnly x then some [] else if r.efer.tce then pages else none;
-      pcid = if Invlpgb-validPcid x then some (Invlpgb-pcid x) else none;
-      globals = Invlpgb-includeGlobal x && ! Invlpgb-validPcid x;
-      widePages = ! Invlpgb-validVa x;
-      asids =
-          if Virt.inGuest r.virt then Asids.only (Paging-asid (Regs-paging r))
-          else if Invlpgb-validAsid x then Asids.only (Bits.ofNat 32 (Invlpgb-asid x))
-          else Asids.all;
-      nested = if Bits.bit (Invlpgb-options x) 0 then bothTables else guestTables;
-    }
-
--- Every processor drops the translations by the end of the issuer's next TLBSYNC. Nothing is
--- cached for a non-canonical address.
-unfoldable pub Invlpgb-run : (x : Invlpgb) (size : Size) → Sem Unit
-Invlpgb-run x size = do
-  c ← cpu
+unfoldable pub syscallLongMode : Sem Unit
+syscallLongMode = do
   r ← regs
-  let known = Bits.ofFlags 7 [ (0, CpuModel-has c Feature.invlpgbNested), (1, r.efer.enhancedTlbi) ]
-  let asids = if r.efer.svme then Bits.toNat (CpuModel-asidCount c) else 0
-  gpIf (
-      Invlpgb-options x &&& ~~~ known != 0 # 7
-      || Bits.field (CpuModel-addressLeaf c).edx 0 16 <ᵇ Invlpgb-extraPages x)
-  when (Invlpgb-asid x != 0) checkHiddenSvm
-  gpIf (x.edx >>> (if r.cr4.pcide then 28 else 16) != 0 # 32 || asids <ᵇ Invlpgb-asid x)
-  gpIf (r.cr0.pg && r.cr4.pse && ! r.cr4.pae)
-  mayGpIf (
-      Bits.bit (Invlpgb-options x) 1
-      || ! Segmentation.canonical r x.rax
-      || Bits.field x.ecx 16 15 != 0)
-  mayGpIf (! r.cr4.pae || (Invlpgb-asid x != 0 && Invlpgb-asid x == asids))
-  stray ←
-      showsIf Choice.invlpgbSeesHighBits
-        (Bits.field (Table.get r.gpr Gpr.rax) 52 5 != Bits.field x.rax 52 5)
-  when (! Invlpgb-validVa x || (Segmentation.canonical r x.rax && ! stray))
-      (askPlatform (PlatformReq.invlpgb (Invlpgb-flush x r size)))
+  let entry = if Regs-in64BitMode r then r.lstar else r.cstar
+  let bad = ! Segmentation.canonical r entry
+  checkFastTarget entry
+  gpIf (bad && ! (← showsIf syscallUnchecked bad))
+  when (stackBits r == 32) (unlessShown upperRspFree clearUpperRsp)
+  setCode (Segment.flatCode64 r.star.kernel ring0) ring0
+  enterShadowFast r
+  setGpr rcx r.rip
+  setGpr r11 (Regs.rflags r)
+  setSegment ss (Segment.flatData (Selector-plus r.star.kernel (1 # 13)) ring0)
+  setRflags (Regs.rflags r &&& ~~~ r.fmask)
+  modifyRegs λ s. record s { rip = entry }
+  setTracker Tracker.waiting
+
+-- Outside long mode APM 3 SYSCALL leaves the shadow stack alone; APM 2 18.7 does not.
+unfoldable pub syscall32 : Sem Unit
+syscall32 = do
+  r ← regs
+  setCode (Segment.flatCode32 r.star.kernel ring0) ring0
+  setGpr rcx r.rip
+  setSegment ss (Segment.flatData (Selector-plus r.star.kernel (1 # 13)) ring0)
+  setSystemFlags λ f. record f { vm = false; ie = false }
+  when r.cr4.cet (maybe (enterShadowFast r))
+  jump (Bits.zext 64 r.star.legacyEntry)
+
+-- SDM 2 SYSCALL contradicts itself on whether FRED needs EFER.SCE.
+unfoldable pub execSyscall : Sem Unit
+execSyscall = do
+  r ← regs
+  when (! r.efer.sce) (if r.cr4.fred then maybe ud else ud)
+  dropHeldHits
+  if r.cr4.fred then Fred-enter Interrupt-syscall
+      else if r.efer.lma then syscallLongMode
+      else syscall32
+
+unfoldable pub sysenterWithoutFred : Sem Unit
+sysenterWithoutFred = do
+  r ← regs
+  let cs = record r.sysenter.cs { rpl = ring0 }
+  udIf (r.efer.lma && (← quirk sysenterLegacyOnly))
+  gpIf (Selector-isNull cs || Regs-inRealMode r)
+  dropHeldHits
+  setSystemFlags λ f. record f { vm = false; ie = false }
+  setCode (if r.efer.lma then Segment.flatCode64 cs ring0 else Segment.flatCode32 cs ring0) ring0
+  enterShadowFast r
+  let width = Regs-addressWidth (← regs)
+  jump (Size32Up-wrap width r.sysenter.rip)
+  whenShownIf sysenterCopiesTracker (Regs-inV86Mode r)
+      (modifyRegs λ x. Regs-withTracker x r.cet.user.tracker)
+  setTracker Tracker.waiting
+  setSegment ss (Segment.flatData (Selector-plus cs (1 # 13)) ring0)
+  setGpr rsp (Size32Up-wrap width r.sysenter.rsp)
+
+unfoldable pub execSysenter : Sem Unit
+execSysenter = do if (← regs).cr4.fred then Fred-enter Interrupt-sysenter else sysenterWithoutFred
+
+unfoldable pub returnTarget : (size : Size32Up) → Sem (Bits 64)
+returnTarget size = do let rip = Size32Up-wrap size (← gpr rcx); checkFastTarget rip; pure rip
+
+-- User code of either width; the 64-bit selector is two entries after `first`.
+unfoldable pub setUserCode : (first : Selector) (size : Size32Up) → Sem Unit
+setUserCode first size = do
+  dropHeldHits
+  setCode
+      (if size == Size32Up.b64
+        then Segment.flatCode64 (Selector-plus first (2 # 13)) ring3
+        else Segment.flatCode32 first ring3)
+      ring3
+  r ← regs
+  when (Regs-shadowActive r) (setSsp (Table.get r.cet.plSsp ring3))
+  narrowSsp
+
+unfoldable pub execSysret : (size : Size32Up) → Sem Unit
+execSysret size = do
+  r ← regs
+  let stack = Selector-plus r.star.user (1 # 13)
+  gpIf (Regs-inRealMode r)
+  rip ← returnTarget size
+  setUserCode r.star.user size
+  setSegment ss (
+      if (← quirk sysretKeepsStackSegment)
+      then record r.ss { selector = stack }
+      else Segment.flatData (record stack { rpl = ring3 }) ring3)
+  if Regs-in64BitMode r
+      then setRflags (Table.get r.gpr r11)
+      else setSystemFlags λ f. record f { ie = true }
+  setSystemFlags λ f. record f { rf = false; vm = false }
+  modifyRegs λ s. record s { rip = rip }
+
+-- A return to 32-bit code may check the whole of both registers.
+unfoldable pub execSysexit : (size : Size32Up) → Sem Unit
+execSysexit size = do
+  r ← regs
+  let canonical = List.all [ rcx, rdx ] λ g. Segmentation.canonical r (Table.get r.gpr g)
+  gpIf (Selector-isNull r.sysenter.cs || Regs-inRealMode r)
+  gpIf (size == Size32Up.b64 && ! canonical)
+  gpIf (← showsIf narrowTargetCanonical (! canonical && r.efer.lma))
+  setUserCode (Selector-plus r.sysenter.cs (2 # 13)) size
+  setSegment ss (Segment.flatData (Selector-plus (← regs).cs.selector (1 # 13)) ring3)
+  setGpr rsp (Size32Up-wrap size (Table.get r.gpr rcx))
+  jump (Size32Up-wrap size (Table.get r.gpr rdx))
+
+-- An IRET that then faults may leave NMIs blocked, except with `faultingIretUnblocksNmi`.
+unfoldable pub unblockNmi : Sem Unit
+unblockNmi = do
+  evenIfFaulting ←
+      if (← regs).nmiBlocked && ! (← quirk faultingIretUnblocksNmi) then anyBool else pure true
+  if evenIfFaulting
+      then persist (λ r. record r { nmiBlocked = false })
+      else modifyRegs λ r. record r { nmiBlocked = false }
+
+-- The code segment and stack to return to. 64-bit code always restores a stack.
+unfoldable pub iretFrame : (size : Size) → Sem (Segment × Option FarAddress)
+iretFrame size = do
+  if Regs-in64BitMode (← regs)
+      then parLocking (do returnSegment (← stackSelector size (Size-bytes size)))
+          (do pure (some (← farOnStack frameFaultsReorder size (3 * Size-bytes size))))
+      else farReturnFrame iret size (3 * Size-bytes size)
+
+unfoldable pub interruptedStack : (size : Size) (cs : Selector) → Sem (Option FarAddress)
+interruptedStack size cs = do
+  if Regs-in64BitMode (← regs)
+      then do pure (some (← farOnStack frameFaultsReorder size (3 * Size-bytes size)))
+      else callerStack iret size (3 * Size-bytes size) cs
+
+unfoldable pub iretProtected : (size : Size) → Sem Unit
+iretProtected size = do
+  let flagsAndRip = par (stackWord size (2 * Size-bytes size)) (stackWord size 0)
+  let free = parLocking flagsAndRip (iretFrame size)
+  let ordered = do
+    (popped, target) ←
+        inTurn frameFaultsReorder (stackWord size (2 * Size-bytes size))
+          (farUnder loadsReorder frameFaultsReorder size 0)
+    let stack = interruptedStack size target.selector
+    let code = returnSegment target.selector
+    rest ←
+        if (← quirk iretReadsStackFirst)
+        then do (outer, cs) ← inTurnLocking frameFaultsReorder stack code; pure (cs, outer)
+        else inTurnLocking frameFaultsReorder code stack
+    pure ((popped, target.offset), rest)
+  ((rflags, rip), (cs, outer)) ←
+      if (← shows frameFaultsReorder) then free else faultsInOrder free ordered
+  restoreFlags size rflags
+  elim outer [
+    | some stack ↦ returnWithStack iret cs rip stack
+    | none ↦ returnOnStack iret cs rip (3 * Size-bytes size)
+  ]
+
+-- The frame may fault first. In virtual-8086 mode APM 3 IRET clears RF and the SDM loads it. In
+-- that mode a CS limit below FFFFH, which only VMRUN loads, is not modelled under CR4.VME.
+unfoldable pub iret8086 : (size : Size) → Sem Unit
+iret8086 size = do
+  let flags = stackWord size (2 * Size-bytes size)
+  let frame = inTurn frameFaultsReorder flags (farOnStack frameFaultsReorder size 0)
+  r ← regs
+  whenShown frameFaultsReorder (void (par flags (scratch (returnReal size 0))))
+  beforeFault (checkFlagAccess size) (whenQuirkIf refusedIretReads r.cr4.vme (void frame))
+  whenShown frameFaultsReorder (scratch do popFlags vifIretKeepsTf size (← flags))
+  (popped, target) ← frame
+  popFlags vifIretKeepsTf size popped
+  stuckIf (Regs-inV86Mode r && r.cr4.vme && Bits.ult r.cs.limit (0xFFFF # 32))
+  whenShownIf v86IretClearsRf (Regs-inV86Mode r) clearResumeFlag
+  if (← shows frameFaultsReorder)
+      then returnReal size (3 * Size-bytes size)
+      else returnRealTo (3 * Size-bytes size) target
+
+unfoldable pub iretTask : Sem Unit
+iretTask = do
+  gpIf (← regs).efer.lma
+  setSystemFlags λ f. record f { nt = false }
+  TaskSwitch.run TaskSwitch.resume (← Tss.readSelector (← Tss.current) 0)
+
+-- The popped flags may select virtual-8086 mode. After a fault it is a protected-mode frame.
+unfoldable pub iretFromCpl0 : (size : Size) → Sem Unit
+iretFromCpl0 size = do
+  flags ←
+      onFault (stackWord size (2 * Size-bytes size))
+        λ e. do raiseIf (Exception-isNestedPageFault e) e; pure (0 # 64)
+  if ! (SystemFlags-ofBits flags).vm
+      then iretProtected size
+      else do iretToV86 (SystemFlags-ofBits flags); setRflags flags
+
+unfoldable pub execIret : (size : Size) → Sem Unit
+execIret size = do
+  unblockNmi
+  r ← regs
+  -- A 64-bit frame is read in any order already.
+  let early =
+      readingFrames size
+        (if Regs-in64BitMode r then [] else List.map (◌* Size-bytes size) [ 1, 3, 4 ])
+  if Regs-in8086Mode r then iret8086 size
+      else if r.systemFlags.nt then iretTask
+      else if r.cpl == ring0 && ! r.efer.lma then early (iretFromCpl0 size)
+      else early (iretProtected size)
+  serialize

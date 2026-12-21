@@ -1,103 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Orders, digits and powers of two.
+-- Tests on numbers, and what their answers say.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from native.Bits use mul-two-pow-lt-two-pow, two-pow-le-two-pow, two-pow-pos
-from native.Decide use dec_le
-from native.Nat use
-    add-mul-div_right, add_comm, div-add-mod', div-div-eq-div-mul, div-eq_of_lt, div-le_self,
-    div-lt_iff_lt-mul, mod-eq_of_lt, mod-lt, mul-add-mod_self_right, mul-div_cancel,
-    mul-le-mul_right, pow-add, suc-mul
-from std.Logic use ◌≢◌, ◌⊎◌
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, false, not, true
+from std.Logic use ◌≢◌
+from std.Path use refl, subst, sym, ◌≡◌
 
--- ---- orders
+-- ---- a test as an equation
 
-pub split {ℓ} : {X : Type ℓ} (a b : ℕ) → (a ≤ b → X) → (b < a → X) → X
-split a b f g = elim (dec_le a b) [ yes h ↦ f h | no h ↦ g omega ]
+pub ltb-true : (a b : ℕ) → ltb a b ≡ true → a < b
+ltb-true a b e = grind_qf
 
-pub cases_lt : (m n : ℕ) → (m < n) ⊎ (n ≤ m)
-cases_lt m n = omega
+pub ltb-false : (a b : ℕ) → ltb a b ≡ false → b ≤ a
+ltb-false a b e = grind_qf
 
-pub cases_eq : (a b : ℕ) → (a ≡ b) ⊎ (a ≢ b)
-cases_eq a b = grind_qf
+pub leb-true : (a b : ℕ) → leb a b ≡ true → a ≤ b
+leb-true a b e = grind_qf
 
--- ---- a number by its digits: q * m + r, with r < m
+pub eqb-true : (a b : ℕ) → eqb a b ≡ true → a ≡ b
+eqb-true a b e = grind_qf
 
-pub digits_lt : {q m r c : ℕ} → q < m → r < c → q * c + r < m * c
-digits_lt {q} {c} h k = omega (mul-le-mul_right c h, suc-mul q c)
+pub eqb-false : (a b : ℕ) → eqb a b ≡ false → a ≢ b
+eqb-false a b e = grind_qf
 
-pub digits_div : (q : ℕ) {m r : ℕ} → r < m → (q * m + r) / m ≡ q
-digits_div q {m} {r} h =
-    ap (λ (x : ℕ). x / m) (add_comm (q * m) r)
-    ∙ add-mul-div_right r q {z = m} omega
-    ∙ omega (div-eq_of_lt h)
+pub lt-ltb : (a b : ℕ) → a < b → ltb a b ≡ true
+lt-ltb a b h = grind_qf
 
-pub digits_mod : (q : ℕ) {m r : ℕ} → r < m → (q * m + r) % m ≡ r
-digits_mod q {m} {r} h = mul-add-mod_self_right q m r ∙ mod-eq_of_lt h
+pub le-ltb : (a b : ℕ) → b ≤ a → ltb a b ≡ false
+le-ltb a b h = grind_qf
 
--- the two low digits, to the bases c and then m
-pub mod-mul : (n : ℕ) {m c : ℕ} → zero < m → zero < c → n % (m * c) ≡ (n / c % m) * c + n % c
-mod-mul n {m} {c} hm hc =
-    let parts : n ≡ n / c / m * (m * c) + (n / c % m * c + n % c) =
-      omega (div-add-mod' n c, ap (λ (x : ℕ). x * c) (div-add-mod' (n / c) m)) in
-    ap (λ (x : ℕ). x % (m * c)) parts
-    ∙ digits_mod (n / c / m) (digits_lt (mod-lt (n / c) hm) (mod-lt n hc))
+pub le-leb : (a b : ℕ) → a ≤ b → leb a b ≡ true
+le-leb a b h = grind_qf
 
--- ---- powers of two
+pub lt-leb : (a b : ℕ) → b < a → leb a b ≡ false
+lt-leb a b h = grind_qf
 
-pub pow_mono : {i j : ℕ} → i ≤ j → 2 ^ i ≤ 2 ^ j
-pow_mono {i} {j} = two-pow-le-two-pow i j
+pub eq-eqb : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+eq-eqb a b h = grind_qf
 
-pub div-pow-suc : (v n : ℕ) → v / 2 ^ suc n ≡ v / 2 / 2 ^ n
-div-pow-suc v n =
-    let e : 2 ^ suc n ≡ 2 * 2 ^ n = omega in
-    ap (λ (x : ℕ). v / x) e ∙ sym (div-div-eq-div-mul v 2 (2 ^ n))
+pub ne_eqb : (a b : ℕ) → a ≢ b → eqb a b ≡ false
+ne_eqb a b h = grind_qf
 
-pub shr_lt : {n : ℕ} (j k : ℕ) → n < 2 ^ (j + k) → n / 2 ^ k < 2 ^ j
-shr_lt {n} j k h =
-    (div-lt_iff_lt-mul (two-pow-pos k)).1 (subst (λ (x : ℕ). n < x) (pow-add 2 j k) h)
+-- ---- a test as a type, which `tt` proves where the test computes
 
-pub shl_whole : (a j k w : ℕ) → a < 2 ^ j → j + k ≤ w → (a * 2 ^ k) % 2 ^ w ≡ a * 2 ^ k
-shl_whole a j k w h l = mod-eq_of_lt (mul-two-pow-lt-two-pow j k w a h l)
+abbrev pub T : Bool → Type 0
+T true = Unit {0}
+T false = ⊥
 
-pub shl-shr : (a k : ℕ) → a * 2 ^ k / 2 ^ k ≡ a
-shl-shr a k = mul-div_cancel a (two-pow-pos k)
+pub passes : (b : Bool) → b ≡ true → T b
+passes b e = subst T (sym e) tt
 
-pub shr-shr : (n j k : ℕ) → n / 2 ^ j / 2 ^ k ≡ n / 2 ^ (j + k)
-shr-shr n j k = div-div-eq-div-mul n (2 ^ j) (2 ^ k) ∙ ap (λ (x : ℕ). n / x) (sym (pow-add 2 j k))
+pub fails : (b : Bool) → b ≡ false → T (not b)
+fails b e = subst (λ (c : Bool). T (not c)) (sym e) tt
 
-pub shr_le : (a k : ℕ) → a / 2 ^ k ≤ a
-shr_le a k = div-le_self a (2 ^ k)
+pub is_true : (b : Bool) → T b → b ≡ true
+is_true true t = refl
+is_true false t = absurd t
 
-pub shr_high : (hi k lo : ℕ) → lo < 2 ^ k → (hi * 2 ^ k + lo) / 2 ^ k ≡ hi
-shr_high hi k lo = digits_div hi
+pub is_false : (b : Bool) → T (not b) → b ≡ false
+is_false true t = absurd t
+is_false false t = refl
 
-pub mod_low : (hi k lo : ℕ) → lo < 2 ^ k → (hi * 2 ^ k + lo) % 2 ^ k ≡ lo
-mod_low hi k lo = digits_mod hi
+pub by_bool {ℓ} : {X : Type ℓ} (c : Bool) → (T c → X) → (T (not c) → X) → X
+by_bool true f g = f tt
+by_bool false f g = g tt
 
-pub mod-pow-add : (n j k : ℕ) → n % 2 ^ (j + k) ≡ (n / 2 ^ k % 2 ^ j) * 2 ^ k + n % 2 ^ k
-mod-pow-add n j k =
-    ap (λ (x : ℕ). n % x) (pow-add 2 j k) ∙ mod-mul n (two-pow-pos j) (two-pow-pos k)
+mod _ {a b : ℕ} where
+  pub ltb_yes : T (ltb a b) → a < b
+  ltb_yes t = ltb-true a b (is_true _ t)
 
--- the j bits from k on, taken either way
-pub field_of : (n j k : ℕ) → n % 2 ^ (j + k) / 2 ^ k ≡ n / 2 ^ k % 2 ^ j
-field_of n j k =
-    ap (λ (x : ℕ). x / 2 ^ k) (mod-pow-add n j k)
-    ∙ digits_div (n / 2 ^ k % 2 ^ j) (mod-lt n (two-pow-pos k))
+  pub ltb_no : T (not (ltb a b)) → b ≤ a
+  ltb_no t = ltb-false a b (is_false _ t)
 
-pub mod-mod-pow : (n k w : ℕ) → k ≤ w → n % 2 ^ w % 2 ^ k ≡ n % 2 ^ k
-mod-mod-pow n k w h =
-    let e : w ≡ w - k + k = omega in
-    ap (λ (x : ℕ). n % 2 ^ x % 2 ^ k) e
-    ∙ ap (λ (x : ℕ). x % 2 ^ k) (mod-pow-add n (w - k) k)
-    ∙ digits_mod (n / 2 ^ k % 2 ^ (w - k)) (mod-lt n (two-pow-pos k))
+  pub leb_yes : T (leb a b) → a ≤ b
+  leb_yes t = leb-true a b (is_true _ t)
 
-pub mod-div : (n k w : ℕ) → k ≤ w → n % 2 ^ w / 2 ^ k ≡ n / 2 ^ k % 2 ^ (w - k)
-mod-div n k w h =
-    let e : w ≡ w - k + k = omega in ap (λ (x : ℕ). n % 2 ^ x / 2 ^ k) e ∙ field_of n (w - k) k
+  pub eqb_yes : T (eqb a b) → a ≡ b
+  eqb_yes t = eqb-true a b (is_true _ t)
 
-pub joined_lt : (low high n k : ℕ) → low < 2 ^ n → high < 2 ^ k → high * 2 ^ n + low < 2 ^ (k + n)
-joined_lt low high n k small fits = omega (digits_lt fits small, pow-add 2 k n)
+  pub eqb_no : T (not (eqb a b)) → a ≢ b
+  eqb_no t = eqb-false a b (is_false _ t)
+
+  pub yes_ltb : a < b → T (ltb a b)
+  yes_ltb h = passes _ (lt-ltb a b h)
+
+  pub no_ltb : b ≤ a → T (not (ltb a b))
+  no_ltb h = fails _ (le-ltb a b h)
+
+  pub yes_leb : a ≤ b → T (leb a b)
+  yes_leb h = passes _ (le-leb a b h)
+
+  pub no_leb : b < a → T (not (leb a b))
+  no_leb h = fails _ (lt-leb a b h)
+
+  pub yes_eqb : a ≡ b → T (eqb a b)
+  yes_eqb h = passes _ (eq-eqb a b h)
+
+  pub no_eqb : a ≢ b → T (not (eqb a b))
+  no_eqb h = fails _ (ne_eqb a b h)
+
+pub eqb_refl : (n : ℕ) → T (eqb n n)
+eqb_refl n = yes_eqb {a = n} refl
+
+-- an order between numerals: `lit< tt`
+pub lit< : {m n : ℕ} → T (ltb m n) → m < n
+lit< = ltb_yes

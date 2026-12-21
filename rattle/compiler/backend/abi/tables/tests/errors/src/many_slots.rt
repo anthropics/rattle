@@ -1,78 +1,130 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A function with many slots finds each request again.
+//! Where each request goes, and that the untrusted parts of a recipe's writer pass its checks.
 
 use base::ItemId;
-use mir::{GenericArg, Generics, List};
-use recipes::Slots;
+use mir::{GenericArg, Generics, List, Operand, Term, Ty};
+use recipes::{Error, Slots, copy_recipe, function_recipe, scope_id, scope_recipe};
 
-const COUNT: u32 = 100;
-
-fn start(slots: &mut Slots) {
-    let generics = Generics {
-        parameter_count: 1,
-        terms: List::new(&[]),
-    };
-    assert!(slots.start(&generics).is_ok());
-}
-
-/// One request of each kind, which differ only in their kind, arguments or path.
-fn ask_all(slots: &mut Slots, term: u32) -> Vec<Option<i32>> {
-    let id = ItemId::root("f");
-    vec![
-        slots.term(term).ok(),
-        slots.layout(term).ok(),
-        slots.vtable(term).ok(),
-        slots.offset(0, &[(0, term)]).ok(),
-        slots.offset(0, &[(term, 0)]).ok(),
-        slots.field_type(0, &[(0, term)]).ok(),
-        slots.callee(id, List::new(&[GenericArg::Known(term)])).ok(),
-        slots.method(0, term, List::new(&[])).ok(),
-        slots.constant(0, term).ok(),
-    ]
-}
-
-#[test]
-fn each_request_keeps_its_slot() {
-    let mut slots = Slots::new();
-    // What the first function asked for is nothing to the second.
-    for first in [1, 50u8] {
-        let first = first as u32;
-        start(&mut slots);
-        let mut next = -16i32;
-        let mut given = Vec::new();
-        for term in first..first + COUNT {
-            assert_eq!(slots.find_term(term), None);
-            let offsets = ask_all(&mut slots, term);
-            for offset in &offsets {
-                assert_eq!(*offset, Some(next));
-                next = next.wrapping_sub(8);
-            }
-            given.push((term, offsets));
-        }
-        for (term, offsets) in given {
-            assert!(ask_all(&mut slots, term) == offsets);
-            assert_eq!(slots.find_term(term), slots.term(term).ok());
-        }
+fn generics<'a>(parameter_count: u32, terms: &'a [Term<'a>]) -> Generics<'a> {
+    Generics {
+        parameter_count,
+        terms: List::new(terms),
     }
 }
 
-#[test]
-fn a_term_is_required_once() {
+fn started(generics: &Generics<'_>) -> Slots {
     let mut slots = Slots::new();
-    for first in [1, 50u8] {
-        let first = first as u32;
-        start(&mut slots);
-        for term in first..first + COUNT {
-            assert!(!slots.is_required(term));
-            assert!(slots.require(term).is_ok());
-            assert!(slots.require(first).is_ok());
-        }
-        for term in first..first + COUNT {
-            assert!(slots.is_required(term));
-            assert!(slots.require(term).is_ok());
-        }
-        assert_eq!(slots.required().len(), COUNT as usize);
+    assert!(slots.start(generics).is_ok());
+    slots
+}
+
+#[test]
+fn a_refused_call_takes_no_slot() {
+    let (id, known) = (ItemId::root("f"), GenericArg::Known(0));
+    let mut slots = started(&generics(1, &[]));
+
+    let refused = slots.callee(id, List::new(&[GenericArg::FromTable(Operand::Copy(0))]));
+    assert!(matches!(refused, Err(Error::TableArgument)));
+    assert_eq!(slots.callee(id, List::new(&[known])).ok(), Some(-16));
+    assert_eq!(slots.vtable(0).ok(), Some(-24));
+    assert_eq!(slots.callee(id, List::new(&[known])).ok(), Some(-16));
+}
+
+#[test]
+fn an_offset_is_never_in_the_first_slot() {
+    let own = generics(1, &[]);
+    let mut slots = started(&own);
+
+    assert_eq!(slots.offset(0, &[(0, 0)]).ok(), Some(-24));
+    assert!(
+        function_recipe(
+            ItemId::root("f"),
+            &own,
+            &slots,
+            true,
+            &[],
+            &mut recipes::Scratch::new()
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn terms_with_no_step_of_their_own_get_slots() {
+    let terms = [
+        Term::Type(Ty::Term(0)),
+        Term::Type(Ty::Bool),
+        Term::MaybeUninit(Ty::Term(0)),
+        Term::Type(Ty::Term(3)),
+    ];
+    let own = generics(1, &terms);
+    let mut slots = started(&own);
+
+    for term in 0..5u32 {
+        assert!(slots.term(term).is_ok());
     }
+    assert!(
+        function_recipe(
+            ItemId::root("f"),
+            &own,
+            &slots,
+            true,
+            &[],
+            &mut recipes::Scratch::new()
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn a_slot_names_a_term_that_the_function_lacks() {
+    let own = generics(1, &[]);
+    let mut slots = started(&own);
+    assert!(slots.local(1).is_ok());
+
+    let found = function_recipe(
+        ItemId::root("f"),
+        &own,
+        &slots,
+        true,
+        &[],
+        &mut recipes::Scratch::new(),
+    );
+    assert!(matches!(found, Err(Error::TermOutOfScope)));
+}
+
+#[test]
+fn a_scope_reads_the_terms_of_all_that_is_around_it() {
+    let (id, own) = (ItemId::root("f"), generics(1, &[]));
+    let (mut slots, mut outer, mut inner) = (started(&own), Slots::new(), Slots::new());
+
+    assert!(
+        outer
+            .start_scope(&slots, scope_id(id, 0), List::new(&[Term::Part(1, 0)]))
+            .is_ok()
+    );
+    assert!(
+        inner
+            .start_scope(&outer, scope_id(id, 1), List::new(&[Term::Part(3, 0)]))
+            .is_ok()
+    );
+    for term in 0..5u32 {
+        assert!(inner.term(term).is_ok());
+    }
+
+    slots.add_scope(inner);
+    slots.add_scope(outer);
+    assert!(scope_recipe(&own, &slots, 0).is_ok());
+    assert!(scope_recipe(&own, &slots, 1).is_ok());
+}
+
+#[test]
+fn a_copy_needs_one_global() {
+    let (callee, copy) = (ItemId::root("f"), ItemId::root("copy"));
+    let (terms, arguments) = ([Term::MaybeUninit(Ty::Bool)], [GenericArg::Known(0)]);
+
+    let found = copy_recipe(&generics(0, &terms), callee, List::new(&arguments), copy);
+    assert!(matches!(&found, Ok(written) if written.globals == 1));
 }

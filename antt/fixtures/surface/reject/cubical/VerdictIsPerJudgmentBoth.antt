@@ -1,42 +1,31 @@
--- expect: reject [TypeMismatch] both
+-- expect: reject [BoundaryMismatch] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The verdict of a conversion is a property of the JUDGMENT `Γ; θ ⊢ a ≡ b : T`, not of the pair
--- (a, b): `λ x y. mk x y ≡ λ x y. mk y x` HOLDS at `S → S → P S` (under x y : S the fields are
--- compared at S, an extension type whose face holds outright, where nothing is compared) and
--- FAILS at `Bool → Bool → P Bool` (two distinct variables). antt's λ carries no domain and its
--- constructor cells no parameters, so the two value shapes are the same; this is why the record
--- of decided judgments names the type.
--- The three fixtures of this name pin both verdicts, apart and in one
--- declaration; they do not reach the record today (the two judgments share no rows, and each
--- costs less than its threshold) — the direct check that the type is part of the key is the
--- store test `a_decided_judgment_is_found_only_as_the_whole_judgment`.
-data Bool : Type 0 where
-  true false : Bool
+-- As accept/cubical/AnImplicitThatOnlyTheOuterBoundaryOfABarePathConstructorDecides.antt, but the type's outer faces name `suc k`. On them the inner cube has its type already and is compared in its
+-- metavariable's place, which decides `k` as `1`. The inner cube's own boundary, which waited for that, is then `ln (dbl 2) i ≡ ln (dbl 1) i`, and fails: what the outer boundary decides is still held to the inner one.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data P (X : Type 0) : Type 0 where
-  mk : X → X → P X
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
--- a definitional singleton: conversion at S reads neither side (the extension type's face holds)
-abbrev S : Type 0
-S = (i : 𝕀) → Bool [ 0 = 0 ↦ true ]
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev fS : S → S → P S
-fS = λ x y. mk x y
+-- a square whose i-faces name its field as it is, and whose j-faces name it through dbl
+data T : Type 0 where
+  base : T
+  ln : (k : ℕ) (j : 𝕀) → T [ j = 0 ↦ base | j = 1 ↦ base ]
+  sq : (k : ℕ) (i j : 𝕀) → T [ i = 0 ↦ ln k j | i = 1 ↦ ln k j | j = 0 ↦ ln (dbl k) i | j = 1 ↦ ln (dbl k) i ]
 
-abbrev gS : S → S → P S
-gS = λ x y. mk y x
+-- the square's type: a path (over i) of paths (over j)
+abbrev SqAt : ℕ → Type 0
+SqAt k = (i : 𝕀) → Path T (ln (dbl k) i) (ln (dbl k) i) [ i = 0 ↦ λ j. ln (suc k) j | i = 1 ↦ λ j. ln (suc k) j ]
 
-abbrev fB : Bool → Bool → P Bool
-fB = λ x y. mk x y
+abbrev «use» : {k : ℕ} → SqAt k → ℕ
+«use» s = zero
 
-abbrev gB : Bool → Bool → P Bool
-gB = λ x y. mk y x
-
-abbrev okS : Id (S → S → P S) fS gS
-okS = refl
-
--- ONE declaration asks both judgments, in one task with one record: the first holds; the second
--- must still fail
-abbrev both : (Id (S → S → P S) fS gS) × Id (Bool → Bool → P Bool) fB gB
-both = (refl , refl)
+abbrev f : ℕ
+f = «use» (sq (suc (suc zero)))

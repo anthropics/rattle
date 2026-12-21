@@ -1,216 +1,151 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Dropping an array's elements where they are.
+-- Which slots of an array's `IntoIter` are full.
 from RattleGenerated.Prelude use ThisTarget
-mod Dropping {ℓ (𝓁 ≥ ℓ)} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌+◌, ◌-◌
-use Rattle.core.contracts {𝓁} as contracts
-use Rattle.core.crate.goals {𝓁} as goals
-from Rattle.core.crate.proofs.Unsafe.Memory.Ptr {𝓁} use first_and_rest, no_models
-use Rattle.core.crate.src
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_bound
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    passing_in, rewriting_latest, scalar_owned, scalars, with_plain
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking_method
-from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use rooms, values
-from Rattle.core.specs.Lemmas.Unsafe.Memory.Moving {𝓁} use values_rooms
-from Rattle.core.specs.Lemmas.Unsafe.Rooms {𝓁} use rooms_array
-from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use slices_used
-use Rattle.core.specs.Lemmas.Written
-from Rattle.core.specs.Lemmas.Written use fact_of, from_clause, impossible, to_clause
-from Rattle.core.specs.Unsafe.Memory use size_of
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Shares use whole
-from RattleContracts.Steps use implementing
-from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Calls use panic
-from RattleGenerated.Logic.Shown use Each
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use a_const
-from RattleLanguage.Value use Pointer, Value, ptr
-from RattleOwnership.Model use Model, left_of, nil, number_of, unlisted
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Place {𝓁} use room
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use scalar_model
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use Array
-from RattleOwnership.Values use a_usize, first_value, pointer_of
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place
-from RattleSep.Statements.Copies {𝓁} use converting, past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Scalars use
-    as_non_null, bool_of, typed_usize, usize_difference, usize_result
-from RattleSep.Statements.Steps {𝓁} use
-    Invariant, assigning, branching, computing, looping, repeating, returning, sizing, typing
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assuming, comm, drop_emp, first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, ◌>>=◌, ◌>>◌
-from RattleStatements.Proofs.Calls {𝓁} use goal_contract, met_above, method_found
-from RattleStatements.Proofs.Floors {𝓁} use may_call_at, to_height
-from RattleTriples.Locations use offset_by
-from RattleTypes.Builtin.Owned {𝓁} use scalar_out
-from RattleTypes.Lifetime use meet_right, ⊑_refl
-from RattleTypes.Observing use observed_always, observed_both, observed_mono, observed_twice
-from RattleTypes.Pin {𝓁} use never_pinned
-from RattleTypes.Slice.Arrays {𝓁} use array_facts, array_places
-from native.Bool use eqb
-from native.List use length
-from std.Bool use true
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl
-from std.Option use none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+mod Iter {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.core.crate.needs {𝓁} as needs
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_take
+from Rattle.core.specs.Unsafe.Slot use AreFull, AreFullIn, filled
+from RattleIeee.Float use low
+from native.List use drop, get_elem?, length, length-drop, length-take_of_le, take, take-append-drop
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
-said_so : (v : Value) → bool_of v ≡ true → eqb (number_of (scalar_model v)) 1 ≡ true
-said_so (Value.bool true) _ = refl
-said_so _ never = absurd (cc only never)
+mod _ {A : Type 0} where
+  pub all_filled : (values : List A) → AreFull (filled values)
+  all_filled [] _ e = none-ne-some none e
+  all_filled (x ∷ _) zero e = none-ne-some x (sym (some-injective (some x) none e))
+  all_filled (_ ∷ rest) (suc i) e = all_filled rest i e
 
-each : {A : Type 0} (Holds : A → Type ℓ) → ((it : A) → Holds it) → (all : List A) → Each Holds all
-each _ _ [] = tt
-each Holds holds (first ∷ rest) = (holds first, each Holds holds rest)
+  pub range_is_full : (slots : List (Option A)) (start end : ℕ)
+      → start ≤ end × end ≤ length slots
+      → AreFullIn slots start end
+      → AreFull (drop start (take end slots))
+  range_is_full slots start end inside full i e =
+      let front = take end slots in
+      let len = length-take_of_le end slots inside.1 in
+      let skipped = length-take_of_le start front (omega only (inside.0, len)) in
+      let is_inside : start + i < end =
+        omega only (at_bound (drop start front) i e, length-drop start front, len) in
+      full (start + i) omega is_inside (
+        sym (at_take slots end (start + i) is_inside)
+        ∙ ap (λ list. get_elem? list (start + i)) (sym (take-append-drop start front))
+        ∙ at_back (take start front) (drop start front) (start + i) i (omega only skipped)
+        ∙ e)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  mod _ (g : contracts.ops-impl-Drop-for-T-N-drop-Generics {ℓ, 𝓁}) where
-    abbrev dropped : Pointer → List Model → Assertion
-    dropped p models =
-        rooms g.T.name p (length models)
-        ∗ observed λ π. Each g.T-Drop.dropped (map (g.T.decode π) models)
+  pub middle_is_full : (front rear : List (Option A)) (values : List A) (start end : ℕ)
+      → (length front ≡ start) × (length (front ++ filled values) ≡ end)
+      → AreFullIn ((front ++ filled values) ++ rear) start end
+  middle_is_full front rear values start end sizes i low high e =
+      all_filled values (i - start) (
+        sym (at_back front (filled values) i (i - start) (omega only (sizes.0, low)))
+        ∙ sym (at_front (front ++ filled values) rear i (omega only (sizes.1, high)))
+        ∙ e)
 
-    -- These values are still to be dropped, and then Q holds.
-    abbrev dropping : Assertion → Pointer → List Model → Assertion
-    dropping Q p models = values g.T.name p models ∗ (dropped p models -∗ Q)
+  pub is_all_full : (values : List A) (start end : ℕ) → AreFullIn (filled values) start end
+  is_all_full values _ _ i _ _ = all_filled values i
 
-    one_dropped : (Q : Assertion) (p : Pointer) (m : Model) (rest : List Model)
-        → room (concrete_of g.T.name) p
-            ∗ observed (λ π. g.T-Drop.dropped (g.T.decode π m))
-            ∗ (dropped p (m ∷ rest) -∗ Q)
-          ⊢ dropped (offset_by p (size_of g.T.name)) rest -∗ Q
-    one_dropped Q p m rest = assuming _ _ _ (
-        by do
-          from [ "first", "rooms", "others" ]
-          have [ "first" ] [ "room", "one", "then" ] itself
-          have [ "room", "rooms" ] [ "rooms" ] itself
-          have [ "one", "others" ] [ "all" ] (observed_both _ _)
-          exact [ "then", "rooms", "all" ] (applied _))
+pub array-iter-impl-IntoIterator-for-T-N-into_iter-invariant_of-result :
+    needs.array-iter-impl-IntoIterator-for-T-N-into_iter-invariant_of-result-goal
+array-iter-impl-IntoIterator-for-T-N-into_iter-invariant_of-result _ it = record {
+  inside = (omega, omega);
+  full = subst (λ list. AreFullIn list 0 _) (sym it.from_array.ensures.value) (is_all_full _ 0 _);
+}
 
-    all_dropped : (Q : Assertion) (p : Pointer) (models : List Model)
-        → length models ≡ 0
-        → dropping Q p models ⊢ Q
-    all_dropped Q p models h =
-        along (dropping Q p) (no_models models h)
-        ⨾ comm _ _
-        ⨾ mono itself (alone ⨾ mono itself (observed_always λ _. tt))
-        ⨾ applied (dropped p [])
+pub array-iter-impl-IntoIter-T-N-as_slice-values-requires :
+    needs.array-iter-impl-IntoIter-T-N-as_slice-values-requires-goal
+array-iter-impl-IntoIter-T-N-as_slice-values-requires _ it =
+    let left = it.fields_of-self.left in
+    let known = it.ranges-fields_of-self.self-left-invariant in
+    subst AreFull
+      (sym (it.split_at-2.ensures.rest ∙ ap (drop left.start) it.split_at.ensures.front))
+      (range_is_full left.items left.start left.end
+        (known.inside.0, omega only (known.inside.1, it.ranges-fields_of-self.self-left-items-length))
+        known.full)
 
-  pub ops-impl-Drop-for-T-N-drop-by_hand :
-      goals.ops-impl-Drop-for-T-N-drop {ℓ, 𝓁}
-  ops-impl-Drop-for-T-N-drop-by_hand G B g uses met _ =
-      implementing src.ops-impl-Drop-for-T-N-drop
-        [ concrete_of g.T.name, a_const g.N, g.T-Drop-witness ]
-        (goal_contract contracts.ops-impl-Drop-for-T-N-drop-contract none B g) nothing_known refl
-        refl
-        λ (a, _) τ t lasts suits. do
-          let instance calm = entered B t suits
-          let instance builtins = G.runtime.builtins
-          let instance slices =
-              slices_used G B.callees (goals.ops-impl-Drop-for-T-N-drop-uses {ℓ, 𝓁}) uses refl
-          let T = g.T.name
-          let self = left_of a.models
-          let p = pointer_of (first_value a.values)
-          let Q = dropped g p (unlisted self)
-          let I : Invariant = record {
-            Ghost = Pointer × List Model;
-            locals = λ z. [ (2, ptr z.0), (4, a_usize (length z.1)) ];
-            holds = λ z. dropping g Q z.0 z.1;
-            size = λ z. length z.1;
-          }
-          let its_drop =
-              method_found B.wanted (
-                met_above G B.wanted.is_total _ (to_height B B.witnesses.during 0 ⊑_refl) met.1.1.0)
-          have [ "pre" ] [ "self", "requires" ]
-              (mono (first _ ⨾ (never_pinned slices.arrays (λ _. refl) _ _).unpin self p) itself)
-          facts ← learn [ "self" ] (array_facts T g.N self p)
-          addressing refl facts.1
-          addressing refl facts.1
-          have [ "self" ] [ "self" ] (array_places T g.N self p)
-          past_copies refl
-          _ ← sizing refl
-          computing refl (usize_result g.N (fact_of met.0.satisfied))
-          rewriting_latest refl (ap (λ n. a_usize n) (sym facts.0.1))
-          let its_answer =
-              method_found B.wanted (
-                met_above G B.wanted.is_total _ (to_height B B.witnesses.during 0 ⊑_refl) met.1.1.1.0)
-          said ←
-              invoking_method τ t its_answer (scalars []) [] "post" refl
-                (⊑_trans lasts (meet_right _ _)) (passed_on B t _ suits)
-                (may_call_at B B.witnesses.during B.witnesses.level 0)
-                (with_plain λ _. (tt, λ _. tt, λ _. impossible, tt))
-          answer ← obtain "post" itself
-          have [ "post" ] [ "said", "law" ] itself
-          is_model ← learn [ "said" ] (scalar_out Ty.bool answer said)
-          _ ← branching refl λ is_plain. do
-            let is_yes = subst (λ m. eqb (number_of m) 1 ≡ true) is_model (said_so said is_plain)
-            have [ "self" ] [ "room" ] (
-                values_rooms T p (unlisted self)
-                ⨾ along (rooms T p) facts.0.1
-                ⨾ rooms_array T facts.1)
-            returning refl
-            leaving [ "room", "law" ] refl (
-                choosing _ nil
-                  (mono (alone ⨾ mono itself (scalar_owned G Ty.unit Value.unit))
-                    (Written.observed_mono λ _ h. each _ (h is_yes) _)))
-          z ←
-              looping I (p, unlisted self) [ "self" ] "dropping" refl
-                (alone ⨾ mono itself (assuming _ _ _ drop_emp))
-          assigning refl
-          none_left ← branching refl λ some_left. do
-            let (m, rest, e) = first_and_rest z.1 grind
-            let count : length z.1 ≡ suc (length rest) = ap length e
-            let one_less : length z.1 - 1 ≡ length rest = omega
-            have [ "dropping" ] [ "values", "then" ] (along (dropping g Q z.0) e)
-            have [ "values" ] [ "element", "values" ] itself
-            is_place ←
-                learn [ "element" ]
-                  (for_each λ w. first _ ⨾ points_place (concrete_of T) whole z.0 w)
-            converting refl (as_non_null {v = ptr z.0} is_place.not_null) refl
-            have [ "requires" ] [ "requires", "wanted" ] (observed_twice _)
-            _ ←
-                invoking_method τ t its_drop (passing_in (a.ghost.0 0) [ m ] [ ptr z.0 ])
-                  [ "element", "wanted" ] "post" refl lasts (passed_on B t _ suits)
-                  (may_call_at B B.witnesses.during B.witnesses.level 0)
-                  (mono (on_left _ ⨾ alone) (
-                    observed_mono λ π h.
-                      let x = g.T.decode π m in
-                      (tt, λ total. ((h.1 total).0).0 x, by_bound B.wanted.may h.2 (λ cause. inl (inl (x, cause))) (λ _ does. inl (inl (x, does))), tt)))
-            _ ← obtain "post" itself
-            have [ "post" ] [ "room", "one" ] (mono (first _) (from_clause λ _ h. h))
-            have [ "room", "one", "then" ] [ "then" ] (one_dropped g Q z.0 m rest)
-            past_copies refl
-            assigning refl
-            computing refl (usize_result (z.0.address + size_of T) is_place.in_space)
-            assigning refl
-            past_copies refl
-            typed ← typing 4 refl
-            computing {v = a_usize (length rest)} refl (
-                usize_difference (length z.1) 1 omega (typed_usize typed).1 ∙ λ i.
-                some (a_usize (one_less i)))
-            repeating (offset_by z.0 (size_of T), rest) [ "values", "then" ] refl itself itself
-                omega
-          have [ "dropping" ] [ "rooms", "dropped" ] (all_dropped g Q z.0 z.1 grind)
-          have [ "rooms" ] [ "room" ] (along (rooms T p) facts.0.1 ⨾ rooms_array T facts.1)
-          returning refl
-          leaving [ "room", "dropped" ] refl (
-              choosing _ nil
-                (mono (alone ⨾ mono itself (scalar_owned G Ty.unit Value.unit))
-                  (to_clause λ _ h. h)))
+pub array-iter-impl-IntoIter-T-N-as_mut_slice-values_mut-requires :
+    needs.array-iter-impl-IntoIter-T-N-as_mut_slice-values_mut-requires-goal
+array-iter-impl-IntoIter-T-N-as_mut_slice-values_mut-requires _ it =
+    let left = it.fields_of-self.left in
+    let known = it.ranges-fields_of-self.self-left-invariant in
+    subst AreFull
+      (sym (it.split_at_mut-2.ensures.rest ∙ ap (drop left.start) it.split_at_mut.ensures.front))
+      (range_is_full left.items left.start left.end
+        (known.inside.0, omega only (known.inside.1, it.ranges-fields_of-self.self-left-items-length))
+        known.full)
+
+pub array-iter-impl-IntoIter-T-N-as_mut_slice-invariant_of-left :
+    needs.array-iter-impl-IntoIter-T-N-as_mut_slice-invariant_of-left-goal
+array-iter-impl-IntoIter-T-N-as_mut_slice-invariant_of-left _ it =
+    let left = it.fields_of-self.left in
+    let known = it.ranges-fields_of-self.self-left-invariant in
+    let front = it.split_at_mut-2.result.0.new in
+    let rear = it.split_at_mut.result.1.new in
+    let new = it.values_mut.result.new in
+    let is_lent : it.borrow-split_at_mut-2.new ≡ front ++ filled new =
+      it.split_at_mut-2.ensures.writes_back
+      ∙ ap (λ list. front ++ list) (it.end-value-field-1-2 ∙ it.values_mut.ensures.after) in
+    let is_all : it.borrow-items.new ≡ (front ++ filled new) ++ rear =
+      it.end-items
+      ∙ it.split_at_mut.ensures.writes_back
+      ∙ ap (λ list. list ++ rear) (it.end-value-field-0 ∙ is_lent) in
+    let to_end : length it.split_at_mut.result.0.old ≡ left.end =
+      ap length it.split_at_mut.ensures.front
+      ∙ length-take_of_le left.end left.items
+          (omega only (known.inside.1, it.ranges-fields_of-self.self-left-items-length)) in
+    let to_start : length front ≡ left.start =
+      ap length (it.end-value-field-0-2 ∙ it.split_at_mut-2.ensures.front)
+      ∙ length-take_of_le left.start it.split_at_mut.result.0.old
+          (omega only (known.inside.0, to_end)) in
+    record {
+      inside = known.inside;
+      full =
+          subst (λ list. AreFullIn list left.start left.end) (sym is_all)
+            (middle_is_full front rear new left.start left.end
+              (to_start, ap length (sym is_lent) ∙ it.borrow-split_at_mut-2.length ∙ to_end));
+    }
+
+pub array-iter-impl-Iterator-for-IntoIter-T-N-next-invariant_of-left :
+    needs.array-iter-impl-Iterator-for-IntoIter-T-N-next-invariant_of-left-goal
+array-iter-impl-Iterator-for-IntoIter-T-N-next-invariant_of-left _ it =
+    let left = it.fields_of-self.left in
+    record {
+      inside = grind;
+      full = λ i low high e.
+          it.ranges-fields_of-self.self-left-invariant.full i grind grind
+            (sym (at_set_other left.items left.start i _ grind) ∙ e);
+    }
+
+pub array-iter-impl-DoubleEndedIterator-for-IntoIter-T-N-next_back-invariant_of-left :
+    needs.array-iter-impl-DoubleEndedIterator-for-IntoIter-T-N-next_back-invariant_of-left-goal
+array-iter-impl-DoubleEndedIterator-for-IntoIter-T-N-next_back-invariant_of-left _ it =
+    let left = it.fields_of-self.left in
+    record {
+      inside = grind;
+      full = λ i low high e.
+          it.ranges-fields_of-self.self-left-invariant.full i grind grind
+            (sym (at_set_other left.items it.index.result i _ grind) ∙ e);
+    }
+
+pub array-iter-clear-loop-index-preserved :
+    needs.array-iter-clear-loop-index-preserved-goal
+array-iter-clear-loop-index-preserved _ it =
+    let now = it.loop-index in
+    (grind, grind auto,
+      λ i low high e.
+        now.invariant.2 i grind high (sym (at_set_other now.slots now.index i _ grind) ∙ e))
+
+pub array-iter-impl-Clone-for-Window-T-N-clone-loop-index-preserved :
+    needs.array-iter-impl-Clone-for-Window-T-N-clone-loop-index-preserved-goal
+array-iter-impl-Clone-for-Window-T-N-clone-loop-index-preserved _ it =
+    let now = it.loop-index in
+    (grind, grind, λ i low high e. elim (at_set now.items now.index i it.borrow-put.new e) [
+      | inl new ↦ none-ne-some _ (new.1 ∙ it.put.ensures.value)
+      | inr other ↦ now.invariant.2 i low (grind only (other.0, high, it.index.is)) other.1
+    ])

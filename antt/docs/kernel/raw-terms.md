@@ -1,121 +1,135 @@
-# Raw terms
+# Proposition symbols and sealed constants
 
-*The grammar that every term handed to a door is held to before it is typed, and the rule for text under a cofibration that cannot hold. It is App. B's rule, so that plugins and other things that generate core terms need not take care when they substitute under possibly false faces. The notation is `core.md`'s, "Raw syntax".*
+*The source is Gratzer, Sterling, Angiuli, Coquand and Birkedal, "Controlling unfolding in type theory" ([arXiv 2210.05420](https://arxiv.org/abs/2210.05420); the copy read was built 2025-10-13), here "the paper". This file is the kernel's part: the paper's core calculus TT_P (its §3.1, §4.1, §4.2). The surface syntax that elaborates to it: `docs/elaborator/s4-bidirectional-rules.md` §4.14. `theory.md` has the same rules on annotated terms (C9, C10, Δ6, Δ7, D25; a reference: R5).*
 
+**What the paper asks for, and what AnTT already has.** TT_P is Martin-Löf type theory with a bounded meet semilattice P of *proposition symbols*, contexts `Γ, p`, the product `{p} A` and the extension type `{A ∣ p ↪ a}`. A signature over it has two kinds of declaration: `prop`, which adds a symbol, and `const x : A`, which adds a constant. An opaque definition ϑ with body M is `prop Υϑ` and `const ϑ : {A ∣ Υϑ ↪ M}`. AnTT has the contexts (`Γ, [φ]`), `∧` and `⊤`, the product (`[φ] → A`, `λ[φ]. t`, `t *`) and the extension type (`A [φ ↦ u]`, `in_s`, `out_s`: `cubical.md`, "The judgmental layer"). This file adds the two declarations and nothing else: no type former, no term former but the symbol, no rule of equality. It also says how a reference to a constant of the second kind is READ: as an abbreviation. (One part, "A sealed native operation", adds an equation OUTSIDE the theory, under a native extension's flag. All else in this file is said of a table in which no operation is bound to a sealed constant.)
 
-## 1. The rule
+**The symbol.** One more kind of entry in the table of definitions, the paper's `prop p ≤ q`, and one more atom of the cofibration language (`cubical.md`, "The interval and the cofibration language"), `φ ::= … | Υ p`:
 
-1. **Every door that types an item walks each term of the item once, whole, against the grammar below, before it types or evaluates that term.** Text that is no raw term of the class that its place asks for is refused. The walk does not ask whether a face can hold.
-2. **A premise under `[φ]` runs once for each disjunct of φ that the context allows, and with none it holds.**
+```
+p is a new name     ψ is written with symbols, ⊤ and ∧ alone, each symbol declared already
+──────────────────────────────────────────────────────────────────────────────────────────
+the table gains   symbol p ≤ ψ
 
-(A *door* is a call of the kernel that admits an item or answers a closed question: `interface.md`. An *item* is a definition, a proposition symbol, a data or record declaration, or such a question's statement. A *visit* is one run of a premise under one disjunct: `theory.md`, R3.) That the walk comes before typing, and the form in which a face's arities are counted, are our choices.
+symbol p ≤ ψ is in the table                    symbol p ≤ ψ is in the table
+────────────────────────────                    ────────────────────────────
+Γ ⊢ Υ p : 𝔽                                     Υ p ≤ ψ        whatever entails Υ p entails ψ
+```
 
-So text under a false face must be a raw term of the grammar, and it is not typed. `hcom 0 1 A [0 = 1 ↦ z. Type 0] a` is accepted wherever `hcom 0 1 A [] a` is, and the two are equal. `hcom 0 1 A [0 = 1 ↦ z. 𝕀] a` is refused: `𝕀` is no term.
+*(With a symbol `Υ c` for every admitted definition `c` and no order, "p ≤ q" would be written as the conjunction `Υ c ∧ q`, so that a face would grow with the depth of opaque on opaque.)*
 
-This is the rule of Angiuli's thesis, App. B (p. 159): `Ψ ∣ 0 = 1 : 𝕀  /  Ψ ∣ Γ ⊢ J`, where J "abbreviates any typehood, membership, or equality judgment" over raw terms of the appendix's grammar. In Sterling's thesis every sort is a singleton under ⊥ ((6.2∗11), (6.2∗14)), so all such text denotes the one element, which `[]` also names (`theory.md`, R3).
+- **The declaration.** `ψ` is the symbol's *bound*. `symbol p` is `symbol p ≤ ⊤`. The entry has no level parameters, no type and no body. Its name is a name of the table like a definition's, so a second entry of that name, of whatever kind, is refused (`DuplicateDefinition`): a symbol has one declaration and one bound, for good.
+- **What is checked at its admission,** in this order, on trust too, and nothing else: the scope pass on `ψ` (each name after `Υ` is a symbol that is declared already: the next bullet); then the shape rule's grammar, on the text, `ψ ::= Υ q | ⊤ | ψ ∧ ψ` (`InvalidSeal`). A `ψ` that passes both is a cofibration.
+- **After `Υ` stands a declared symbol's name and nothing else.** A definition has no symbol, nor has a sealed constant, a data type or a record (`ExpectedCofibration` for an entry of the table of definitions that is no symbol; `UnknownDefinition` for what is not admitted; the core format says `UnboundName` for a name that it does not find among the definitions). And a symbol's bare name is no term, not even where a cofibration is wanted (`ExpectedCofibration`).
+- It is *a cofibration variable that no binder binds*. Everything that `cubical.md` says of `α` as an atom holds of it, but for the order: it is an atom of a clause; a conjunction `θ` entails it exactly when some atom that `θ` assumes is it or entails it; the disjunction property and its generic-point argument read as they stand, a point now giving each symbol a truth value too, in a way that respects the order.
+- **The order** is the reflexive and transitive closure of the declarations' steps, `Υ p ≤ Υ q` for each `q` in `p`'s bound. It is well founded, since a bound names only symbols declared before it. So it is a partial order, and `Υ p` and `Υ q` are equal cofibrations exactly when `p` and `q` are one entry. As cofibrations `Υ p ∧ ψ` is `Υ p`, and `Υ p ∨ ψ` is `ψ`.
+- **It holds wherever a symbol is assumed:** under a hypothesis `[φ]`, in a system's face, in a tube's face, under `∨` in each disjunct. "Under `ψ`" means, throughout this file, under `ψ` with what it entails.
+- It has no proof constant and no equation. So `Υ p` is true only under a hypothesis that entails it, and it is never false: no set of symbols is inconsistent, and no position is dead on account of symbols. The order changes none of that: it gives no symbol a proof, and refutes none.
+- No substitution touches it, of a term, a dimension, a cofibration or a level. It takes no level arguments.
+- It is only a name with a bound. What gives it a meaning is the sealed constants in whose types it stands.
+- It stands wherever a cofibration may: in `[φ]`, `λ[φ].`, a system's face, a tube's face, a subtype's face, as the argument of a function over 𝔽, under `∧` and `∨`. The exceptions are those that `α` has. A face of an extension type is built from its own dimensions alone (`ExtBoundaryScope`; an application carries no boundary), a face of a constructor is one equation over the constructor's own dimensions, and the face of a tube inside a constructor's face is built from `⊤`, `⊥`, `∧`, `∨` and equations of dimensions (`theory-data.md`, B5; both `InvalidSignature`). As a term it is refused like any cofibration (`IllSorted`; as an argument where a term is wanted, `ExpectedCofibration`).
+- *The walk* (`interface.md`; `raw-terms.md`) holds the second rule's premise, also in dead positions and on trust.
+- *What is read.* An item that mentions `Υ p` reads `p`'s interface, which covers its bound. One that ASSUMES `Υ p` reads the interface of every symbol that `Υ p` entails. So an item that leaned on the order is checked again when a declaration that gave it moves.
+- Terms and faces do not grow with the depth of one abstract definition that unfolds another.
 
-## 2. Classes
+**The sealed constant.** One more kind of entry in the table of definitions, with a type and no body:
 
-**A variable has one of four classes, which its binder writes.**
+```
+f is a new name     · ⊢ A [ψ ↦ u] sort     ψ is written with symbols, ⊤ and ∧ alone
+────────────────────────────────────────────────────────────────────────────────────   (under level parameters ᾱ, rigid)
+the table gains   sealed f {ᾱ} : A [ψ ↦ u]
+```
 
-| class | bound by |
-|---|---|
-| dimension | `λ𝕀 i.`, `⟨i⟩`, each binder of `Ext (ī).`, a bare binder `z.` (a line, a tube), a Π whose domain is written `𝕀`, a constructor's dimension |
-| cofibration | `λ𝔽 α.`, a Π whose domain is written `𝔽` |
-| proof | `λ[φ].`, a Π whose domain is written `[φ]` |
-| term | every other binder: `λx.`, `let`, an earlier field in a record type, a Π over anything else, a parameter, an index, a field |
+- The second premise is the subtype's formation rule in the empty context: `· ⊢ A type or pretype`, `· ⊢ ψ : 𝔽`, `[ψ] ⊢ u ⇐ A`. So **`A` is well formed with no symbol assumed**, and only `u` is checked under `ψ`. (A pretype, with the subtype's own rule, `cubical.md`. So a definition at `(i : 𝕀) → A` or `[φ] → A` can be sealed, and a constant can be closed over dimensions and proofs.) (The paper: the unfoldings hold "within the definition of ϑ, but still not within its type", §2.4.)
+- The third premise is *the shape rule*. It is a condition on the text of the declared type, which must be a `Sub` as written, not only convertible to one: `ψ ::= Υ p | ⊤ | ψ ∧ ψ`. An equation, `⊥`, `∨` and anything else in `ψ` are refused, and so is a declared type of another form (`InvalidSeal`). It is asked on trust too.
+- **Nothing unfolds the constant.** Write `𝐟` for the constant that the table has gained, of type `A [ψ ↦ u]`. It is a neutral term with no variable in it, and it has no equation of its own. As neutrals, `𝐟 {ℓ̄}` and `𝐟 {ℓ̄′}` are equal when the level arguments are (the variable rule).
+- A native extension's operation may be bound to it: "A sealed native operation", below.
+- *An open native operation's body should go through no seal* (argued; for a sealed operation's term the like is run: "A term that does not compute under its own face", below). The trust is that the checked body computes to the extension's answer. A body that goes through a sealed constant is stuck where that constant's face does not hold, and computes to no value. There `o 2 3` is the answer and `o`'s unfolded body at `2 3` is not, so equality is no congruence. A checker that trusts the extension does not see it.
 
-Levels are a class of their own. They stand only where the grammar writes ℓ, and no term variable ranges over them.
+**A reference to a sealed constant**. No text writes `𝐟`. The reference `f {ℓ̄}` abbreviates `out_s` of it. *(A reference is not `out_s 𝐟{ℓ̄} ⟨ψ ↦ u[ℓ̄/ᾱ]⟩` with a face and a term read from the table. No `out_s` carries them: they are those of its operand's type, here the declared type of `𝐟`, which the table holds.)*
 
-**A place asks for one of seven classes of text.**
+```
+sealed f {ᾱ} : A [ψ ↦ u] is in the table     |ℓ̄| = |ᾱ|, each ℓᵢ well scoped
+──────────────────────────────────────────────────────────────────────────────      f {ℓ̄}  is  out_s 𝐟{ℓ̄}
+Γ ⊢ f {ℓ̄} ⇒ A[ℓ̄/ᾱ]
+```
 
-| place | what may stand there |
-|---|---|
-| r, a dimension | `0`, `1`, a dimension variable |
-| φ, a cofibration | `r = s`, `φ ∧ ψ`, `φ ∨ ψ`, `⊤`, `⊥`, `Υ c`, a cofibration variable |
-| t, a term | a term variable, and every former of section 3 that is marked t |
-| K, a type or pretype | a term, and the four formers marked K |
-| D, a domain | a type or pretype, and `𝕀`, `𝔽`, `[φ]` |
-| N, an argument | a term, a dimension, a cofibration, or `*` |
-| S, the line of a `tcoe` | `X{ℓ̄} p̄`, the name of a data sort and terms. No variable has this class |
+- **There is no rule for it but the subtype's own.** The conclusion above is `out_s`'s rule at `𝐟`. Where the context entails `ψ`, `f {ℓ̄} ≡ u[ℓ̄/ᾱ]`. Elsewhere it is neutral: a stuck `out_s` of a neutral. Two references are equal as neutrals when they name one constant at equal level arguments. Conversion does not compare `u`: the name and the level arguments fix it, and to compare it under `ψ` could open what the seal hides. Two sealed constants with convertible `u` are equal where their faces hold, and nowhere else.
+- **Nothing is checked at a mention but the level arguments.** The one premise of `out_s` is that its operand is in a subtype, and `𝐟`'s type is the table's entry. That `u` has the type `A` under `ψ` was checked when `f` was admitted, in the empty context, and it stays so in every context and at all level arguments (weakening; substitution for `ᾱ`).
+- **Nothing of `u` is read at a mention**, not even the interfaces of the definitions that it names. Only where `ψ` holds is `u` looked at.
+- **Where `ψ` holds, a folded reference that was made there is looked through together with `u`**, when `u` is a folded call: the layer beneath `f ā` is what the body of the definition that `u` calls gives at `ā`. (A reference that was made where it is stuck, and is forced where `ψ` holds, becomes `u ā`, folded.) This is a matter of evaluation order alone. Otherwise a reference would be two folded layers over one spine, and conversion, which tries the arguments of two folded calls of one head a bounded number of times on a path, would spend two attempts on each reference.
+- **A stuck reference is read back, and printed, as the reference**: `f {ℓ̄}`, applied to whatever it was applied to.
+- **The constant is still there for whoever wants it**: `in_s (f {ℓ̄}) : (A [ψ ↦ u])[ℓ̄/ᾱ]`, and by η at the subtype that IS `𝐟 {ℓ̄}`. So under `ψ`, `in_s f ≡ in_s u`.
+- **What can no longer be written.** `out_s f` is refused: `f` has the type `A`, not the subtype `A [ψ ↦ u]` (`TypeMismatch`; unless `A` is itself a subtype). A bare `f` where an element of `A [ψ ↦ u]` is wanted is refused for the same reason.
+- **It is how AnTT already reads its own constants that land in a subtype.** `coe`, `hcom`, `@` and the rest are written plainly and read as `out_s` of the constant's result (`theory.md`, R5; `cubical.md`: `hcom`'s inferred type is `A` itself, "rather than a subtype"). cooltt's `SubOut` carries nothing either, and takes the face and the partial element from the type of the neutral (`src/core/SyntaxData.ml:36`, `src/core/Semantics.ml:1252-1253`, read). *(A written `out_s`, and `@`, go as cooltt's do: the term carries neither, and the evaluator takes the face and the partial element from the type of the neutral: `extension-types.md` §12.)* Here the principal is a name, and the table has its type. *The precedent is weaker than it looks:* in every case of R5 but `@` the face and the term of the `out_s` are computed from what the raw term itself writes (`hcom`'s tubes). Here they come from the table.
+- **Where it stands to the rule** that a term is fundamentally only an object that can be understood in the presence of its type. The rule is stated of introductions that carry their type's data. A reference to a sealed constant is an elimination whose data is not in the term, as `@` and `out_s` are (`extension-types.md` §12). It is kept for now.
 
-A proof variable may stand nowhere: a proof is written `*` and nothing else. A Kan type is a term (but for one corner: the last bullet of section 3).
+**A sealed native operation** *(Outside the theory, as every native operation is: `theory.md`, Δ5.)* Native `+` and `*` should not recurse, even if `x + 1 = suc x` by `refl` then fails and needs a different proof. That a seal is the way to it, and the rule below, are ours. A native extension's operation may be bound to a sealed constant. What is asked of a bound definition's type is asked of `A`, the type of a reference, as it is written: `k ≥ 1` arrows from types that carry literals. (An entry of a listed name that has not that shape cannot be bound, and a session with the extension on refuses to start: the fault is the extension's module's. So is it if the entry has the shape with another `k` or `R` than the operation's own: only the answer's sort is checked.) *Bound* goes by name: the extension lists the names of its operations, and a session that has the extension on binds each to the table's entry of that name (the `nat` extension's list is `OPS` in `crates/antt-native/src/nat.rs`). In such a session there is then one more equation:
 
-## 3. The formers
+```
+sealed f : (S₁ → … → Sₖ → R) [ψ ↦ u] is bound to the operation o     Γ ⊢ tᵢ ≡ lᵢ : Sᵢ, each lᵢ a literal
+──────────────────────────────────────────────────────────────────────────────────────────────────────
+Γ ⊢ f t₁ … tₖ ≡ o(l₁, …, lₖ) : R          in every Γ, whether or not it entails ψ
+```
 
-Each row gives the places at which the former may stand and the class of each of its own places. "t under i" is a term in the scope of one more variable, the dimension i.
+- **In one sentence: outside `ψ`, `f` computes at literals and nowhere else, and there it is the value that it has under `ψ`.** At anything but literals it is what every sealed constant is: `u` where `ψ` holds, stuck elsewhere. So outside `ψ` both `x + 1` and `1 + x` are stuck, neither unrolls, and `x + 1 ≡ suc x` takes a lemma. (A constant sealed under `⊤` is `u` everywhere. Bound, it is an open operation in all but name.)
+- **It is ONE step, and in the theory it stands for no derivation.** The right-hand side is a closed canonical value of `R`, a literal or a constructor without fields, so it is typed in every context. `u l₁ … lₖ` need not be: `u` is checked only under `ψ`. So outside `ψ` "`f l̄ ≡ u l̄`" need be no judgment, and the rule cannot be cut into "open the seal, then compute". For a definition the answer stands for a computation that the theory has, unfolding the body. Here the theory gives `f 2 3` no equation at all outside `ψ`. The paper has no such rule.
+- **What the extension is trusted for** is the trust for an open operation, read under the face: `[ψ] ⊢ u l₁ … lₖ ≡ o(l₁, …, lₖ)`, that is, UNDER `ψ` ALONE the checked term computes to the answer. The answer is not compared with it. So under `ψ` the rule says nothing new: there `f l̄ ≡ u l̄` by the seal, and `u l̄ ≡ o(l̄)` by that trust. What the rule adds is that this equation between `f l̄` and a closed value, which holds under `ψ`, holds in every context.
+- **A term that does not compute under its own face breaks that trust**, and with it congruence. Unlike a lying operation, such a term costs no consistency if it computes to the answer with every seal open: that is all that step 6 of "Unsealing", below, asks *(argued)*. If it does not, because it goes through an assumed definition, say, it is a lying operation's case. Let `u` be `λ m n. g (a m n)`, with `a` an honest sum and `g` the identity, sealed under a symbol that `ψ` does not entail. Unsealed, `u` is truthful. But under `ψ` alone `u 2 3` is the stuck `g 5` and no numeral, so `f ≡ u` holds there and `f 2 3 ≡ u 2 3` does not: equality is no congruence. Nothing in a checker that trusts the extension sees that. (It is so of an OPEN operation too, whose body goes through a seal: the trust for an open operation is that the body computes to the answer, and there it computes to no value.) So that is what an extension's module owes: under `ψ` alone, `u l̄` computes to `o(l̄)`. (All that an extension owes stands in one place, `../native-extensions.md`: this is its duties 6 and 7. A session also warns, when it binds an operation, of what could leave `u` stuck.) It is enough that the computation goes through no assumed definition, and through no seal whose face `ψ` does not entail (the surface's `unfolding` of the helpers, or helpers with no seal), unless that seal is itself a bound operation and is met at literals: `[ψ] ⊢` is a judgment, and the rule holds in every context. *(Tested for the modules that ship: a test asks `[ψ] ⊢ u l̄ ≡ o(l̄)` of the kernel and of the reference checker, for every operation, at sampled literals.)*
+- **What justifies the step out of `ψ` is unsealing** *(argued, by us)*. In T° `f` is the definition `f : A° = u°`, bound to the same operation, and the equation is the one that is taken on trust for a definition. So "Unsealing", below, goes through with this one more case, a derivation over T with this rule gives one over T° with that one, and *a sealed native operation proves nothing that the open one does not*.
+- **For a checker that does not trust the extension** the rule reads: from `[ψ] ⊢ f l₁ … lₖ ≡ v`, with `v` a literal or a constructor without fields, `Γ ⊢ f l₁ … lₖ ≡ v`. (A constructor over something stuck, `suc (g 2)`, is no such `v`.) It computes `u l̄` under `ψ`, and nothing more, assumed. Both sides of the conclusion are typed in Γ. Where that computation gives no canonical value it has no equation, and refuses what rests on one: so a module at fault by the last bullet but one shows there as a refusal.
+- **The lemmas are proved, not assumed.** The operation's own module proves them where `ψ` holds (the surface's `unfolding`), from `u`.
+- **"Equals a literal" is judgmental equality in Γ.** `p @ i` equals a literal on `i = 0`, and so does `suc (suc (p @ i))`, however deep the constructors stand. So a call that is stuck because an argument is no literal is the answer wherever the argument has become one: after a substitution, on a face, under a symbol. At an open operation a checker may miss such a literal and lose nothing, since the body computes the same (the rule there looks one constructor deep). Here a miss loses an equation: nothing else computes.
+- **The three laws** *(argued; the kernel's own tests try the second on faces and at a solved metavariable)*. *Equivalence:* outside `ψ` the rule adds a reduct to terms that had none. Where `ψ` holds a call at literals has two, the answer and `u l̄`, and what joins them is the trust above, no less: where it fails, congruence does, and all three laws with it: transitivity, subject reduction, and the stability of typing under conversion of the type (run; `../native-extensions.md`, Appendix A). *Stability under substitution and restriction:* the premise is an equality, which both keep, so the conclusion's instance is again an instance of the rule. *Subject reduction:* the answer is of the sort `R`, which is checked, as for an open operation; that is enough only where the trust above holds.
+- *Canonicity comes back at literals:* `f 2 3` is a numeral with nothing unsealed.
+- **An edit of `u`'s body does not reach a check that took an answer.** The answer is the extension's, and `f`'s interface does not move with the body behind `u`. For an open operation such a check is made again. An extension's module is part of the program, so its text moves only with the program.
+- **What a module that seals an operation needs beside this rule.** The reference checker's rule, which AnTT has. And the elaborator's unifier must not take a stuck `f ?m 4` for rigid: a solution makes that head compute, so the call waits for `?m` (`elaborator/s5-metavariables.md`, 5.9).
 
-| former | stands at | its places |
-|---|---|---|
-| `(x : A) → B` | t | A and B are t; x is a term |
-| `(x : D) → K` | K | x has the class that D's text shows (section 2) |
-| `K [φ ↦ u]` | K | K, φ, t |
-| `[φ₁ ↦ u₁ ∣ …]` | t, with each u at t; K, with each u at K | each φₖ is φ |
-| `let x : K = u in v` | t, with v at t; K, with v at K | K, t; x is a term |
-| `c{ℓ̄}` (a definition; a constructor that has dimensions), `Type ℓ`, `X{ℓ̄}`, `elim_X{ℓ̄, κ}`, `R{ℓ̄}`, a native literal | t | levels |
-| `the K u` | t | K, t |
-| `λx. u`; `λ𝕀 i. u`, `⟨i⟩ u`; `λ𝔽 α. u` | t | t under x; under i; under α |
-| `λ[φ]. u` | t | φ; t under a proof variable |
-| `u N` | t | t, N |
-| `X{ℓ̄} p̄`, a form of its own that is written like an application | S | levels; each of p̄ is t |
-| `{f₁ : A₁; …}` | t | each Aₖ is t under the earlier fields |
-| `record {f₁ = u₁; …}`, `u.f`, `in_s u`, `out_s u` | t | t |
-| `c ū`, c a constructor that has no dimension | t | as many t as c has fields |
-| `Ext (ī). A [φ₁ ↦ u₁ ∣ …]`, one binder or more | t | all of it under ī: A is t, each φₖ is φ, each uₖ is t |
-| `e @ r̄`, one r or more | t | t; each of r̄ is r |
-| `coe r s (z. A) u`, `fcoe r s (z. A) u` | t | r, r, t under z, t |
-| `tcoe r s (z. A) ⟨ē⟩ u` | t | r, r, S under z, each of ē is t, t |
-| `hcom r s A [φₖ ↦ z. uₖ] a` | t | r, r, t; each φₖ is φ, each uₖ is t under z; t |
-| `V r A B e`, `vin r A B e u v`, `vproj r A B e u` | t | r, and every other place is t |
-| `box r s A [ψₖ ↦ (z. Bₖ) uₖ] a` | t | r, r, t; each ψₖ is φ, Bₖ is t under z, uₖ is t; t |
-| `cap r s A [ψₖ ↦ z. Bₖ] u` | t | r, r, t; each ψₖ is φ, Bₖ is t under z; t |
+**How a front end uses the two** (the paper's §3.2, with its names; AnTT's own front end names `υf` as `@{f}`, after the definitions that unfold under it, and `δf` as `f.@unfolding`). Nothing here is the kernel's; the fixtures are written so.
 
-A list of components, tubes or sides may be empty wherever a row writes one. Nothing else is a raw term. A metavariable is none. (`@` and `out_s` do not carry the boundary of their principal's type, as `e @ r̄ ⟨ī. φ₁ ↦ u₁ ∣ …⟩` and `out_s u ⟨φ ↦ v⟩` would: `extension-types.md`, section 12.) A bare binder `z. u` stands only where a row writes one, and where a row writes one, nothing else may stand.
+```
+symbol υf                                 δh : [Υ υf] → Path ℕ (f 2) 4
+δf : ℕ → ℕ                                δh = λ [Υ υf]. ⟨i⟩ 4
+δf = λ n. M                               sealed h : Sub (Path ℕ (f 2) 4) [Υ υf ↦ δh *]
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+```
 
-- **One application for all classes.** `u N` takes an argument of any class, as cooltt's core does: `𝕀 → A` is a Π. So `f x` with `f : 𝕀 → A` and x a term is a raw term that is ill typed, and only typing sees that. An application for each class would refuse no more, since an argument's class shows in its own text. It would also make applications look different syntactically at each sort.
-- **A pretype is told by its shape.** The first two rows are one raw Π. At a place for a term both of its sides must be terms, so `𝕀 → A`, `[φ] → A` and `(A [φ ↦ u]) → B` stand only at K. A system or a `let` passes its own place's class down. So a system at a place for a term has no component that is a pretype by its shape, whether or not that component's face can hold. That leaves one corner where typing and the grammar part: `(x : [⊤ ↦ ℕ ∣ 0 = 1 ↦ 𝕀 → ℕ]) → ℕ` stands at K, and is typed there as a Kan type, since nothing types the second component; at t it is refused. (On "a system in a Kan position with a dead pretype component": `cubical.md`, "Dead positions".) So whoever moves a type from a place for K to a place for t may meet a refusal, if the type holds a pretype in a dead position.
+- `f` is abstract (the paper's and the first form's word: opaque): `δf` holds its body, an ordinary definition, and `Υ υf` means "f unfolds", by `f`'s type. A mention of `f` is written `f`.
+- `h` *unfolds f*: its body is checked under `Υ υf`, and its statement is not. It has no symbol of its own, and unfolds where `f` does: the paper's `abbrev`, `prop p = q`, is `q` itself.
+- **Unfolding is transitive, and the kernel enforces it.** `h`'s face has to entail `Υ υf`, because `δh *` is well typed only where `Υ υf` holds. With the face `⊤` the declaration of `h` is refused (`CofibrationNotEntailed`). The paper: "one can think of the transitivity of unfolding as necessary for subject reduction" (§2.2).
+- **An abstract definition that unfolds another** declares its symbol with the other's for a bound, and has its own symbol alone for a face: `symbol υk ≤ Υ υf`, `δk : [Υ υf] → ℕ`, `sealed k : Sub ℕ [Υ υk ↦ δk *]`. With no bound declared, that seal is refused, for the same reason as `h`'s above.
+- *A bound can also be written out.* With `symbol υk` alone, the face `Υ υk ∧ Υ υf` gives the same entailments, and is as long as the chain that it stands on. (*Argued.* The paper's `P[p ≤ q]` is the least semilattice that contains P and a new `p` with `p ≤ q`. Sending `p` to `υ ∧ q` embeds it in `P[υ]`, P with a free new element: `p ∧ x = p ∧ y` exactly when `q ∧ x = q ∧ y`, and that is when `υ ∧ q ∧ x = υ ∧ q ∧ y`. In cooltt a symbol is a dimension `i`, read as `i = 1`, and its solver was extended with `i ≤ j`, §5.)
 
-## 4. What else the walk asks
+**Nothing is assumed: unsealing.** *(Argued, by us. The paper's Remark 5 is the half of it about symbols. Tested: `crates/antt/tests/sealed_constants.rs` unseals every accept fixture of the area, and so does a test of the reference checker.)* Write `t°` for `t` with `⊤` in place of every symbol. For a table T, let T° be T with every `symbol` entry left out, `°` applied to every term of every other entry, and every `sealed f {ᾱ} : A [ψ ↦ u]` replaced by the ordinary definition `f {ᾱ} : A° = u°`. No other text is touched: a reference to `f` stays the reference that it was. Then T° is admitted, and `Γ ⊢ 𝒥` over T gives `Γ° ⊢ 𝒥°` over T°. The proof goes through the table entry by entry, definitions, data and record declarations alike, and for each entry through the derivations that its admission asks for.
+1. *A rule knows a constant only by what the table says of it.* Of a symbol it says that it is a cofibration, and `⊤` is one. Of a sealed `f` it says two things: a reference to it has the type `A`, and equals `u` where `ψ` holds. In T° a reference to `f` has the type `A°`, and unfolds to `u°` everywhere.
+2. *Each instance of a rule stays one under `°`.* `°` puts a closed cofibration for an atom, so it commutes with every substitution, and it keeps truth: what entails `φ` entails `φ°` after it. The order is kept too: `Υ p ≤ ψ` becomes `⊤ ≤ ⊤`, since a bound is a conjunction of symbols. This is `theory.md`'s J9, substitution for `α : 𝔽`, read at a constant.
+3. *The conditions on text are kept.* Where the grammar is closed (a face of an extension type or of a constructor, a tube's face inside a constructor's face) no symbol stands, so `°` changes nothing. Which positions are dead is not changed either: a symbol makes no set of hypotheses inconsistent, and neither does `⊤`. And outside those closed grammars no rule has a NEGATIVE premise on a cofibration ("this face never holds", "this equation does not hold"), which is why it is enough that `°` keeps truth.
+4. *The new entry is admitted.* By the shape rule `ψ°` is true. So `u°` is a total element of `A°`, and `f {ᾱ} : A° = u°` is an ordinary definition.
+5. *No equation is lost.* T has one equation for `f`, under `ψ`. T° has it everywhere.
+6. *Under a native extension's flag, an `f` that is bound to an operation has a second equation, at literals, in every context* ("A sealed native operation"). Its two sides hold no symbol, and `A° = A`, since the binding asks that `A` be a chain of data types. In T° it is the equation that is taken on trust for the definition `f = u°`, bound to the same operation. So this step rests on that trust, and on nothing more.
 
-As before this rule (`interface.md`, "The walk"; the kinds are listed there): every variable is bound; every definition, proposition symbol, data declaration, sort, constructor and record that is named is admitted; a name after `Υ` is a symbol's and a reference's is not (`ExpectedCofibration`); every reference has its number of level arguments; every level is in scope and small enough to write; every native literal is canonical, of an extension that is enabled and bound.
+(`theory.md` says this of annotated terms, where `in_s(a°(*))` is put for the constant `𝐟`. A reference is `out_s` of the constant, which is then `a°(*)` by the subtype's β. It is the same replacement.)
 
-## 5. The roots
+So seals prove nothing new. A closed proof of an empty type over T would be one over T°, which has no seal in it. That is why `trust_report` does not list sealed constants, where an assumed definition, which shows no element of its type, is listed and counts against a clean session. What step 2 leans on is that every rule of AnTT is stable under putting `⊤` for a cofibration variable. A rule that was not would already be a fault in AnTT without symbols. What step 3 leans on is that each closed grammar really shuts symbols out. For a tube's face inside a constructor's face that takes a test of its own, since the argument that spares the kernel a test of shape there is that "no variable of 𝔽 stands in a face's context", and a symbol is in every context (`theory-data.md`, difference 11).
 
-| term | class |
-|---|---|
-| a definition's type, also an assumed, sealed, withheld or owed one's; its body, also one that comes later (`give_body`, `keep`) | K; t |
-| a proposition symbol's bound | φ. (The entry has no type of its own to walk: its sort 𝔽 is the door's) |
-| the statement of a question (`Globals::judge`) | each type K, each element t |
-| in a data declaration: a parameter's type, an index's type, an external field's type, an infinitary domain; an index term | t |
-| a constructor's face `ξ ↦ m` | ξ is φ, m is t; the constructor's dimensions are dimension variables, and all its other variables are terms. m is also held to the grammar of boundary terms, with its arities (`theory-data.md`, 17.3), and that test and S6's on ξ are made first. At a door that types, S6's test, which takes less, is all that ξ gets, and the walk goes over the kernel's own copy of m; on trust it goes over both as written |
-| in a record declaration: a parameter's type, a field's type | t |
+**The three laws** (equality an equivalence, subject reduction, stability under substitution and conversion). *(Argued.)* Three rules are added: that `Υ p` is a cofibration, that it entails its declared bound, and that the constant `𝐟` has its declared type. No equation between terms is added, and no rule that stood is changed. A reference is an abbreviation: whatever is said of `f {ℓ̄}` is said of `out_s 𝐟{ℓ̄}` by the subtype's own rules, in a calculus where that term is written out. (That calculus was built and run first.) To every rule but the order a symbol is a cofibration variable (and the order can be written out as conjunctions of independent atoms: "A bound can also be written out", above), and `𝐟` is an assumed definition (`interface.md`): a constant with a type and no equation. So the laws hold over T exactly as far as they hold in AnTT over a table with assumed definitions, under cofibration variables. In particular:
+- *Subject reduction at `h`.* Without `Υ υf`, `h` is neutral: it has no reduct, so none that is ill typed. Under `Υ υf` it is `δh *`, then `⟨i⟩ 4`, and there `f 2` is `4`.
+- *Stability.* To assume more symbols only adds equations. It is the weakening `Γ, [Υ p] → Γ`. The order is a fact about the table and mentions no variable, so no substitution touches it, and a symbol's bound never changes once it is declared.
+- *Canonicity fails, by design.* `f 2 : ℕ` is closed, and is no numeral until `f` is unsealed.
+- *A term means what the table says.* `f 2` is one text whether `f` is sealed or defined, and which it is decides what it equals. That is so of every reference. What is new is that it also decides how the declared type is read: a reference to `f : Sub A […] = in_s u` has the subtype, one to `sealed f : Sub A […]` has `A`. So the two entries have different interfaces, though they state one type (`interface.md`).
 
-On trust nothing is typed, and the same walk is made, at the same classes. So it is of a body that is given later (`Globals::give_body`: t). A declared universe is walked there as `Type ℓ`.
+**What is proved, and of what.** The paper proves normalization for TT_P (Theorem 46) and decidability of its equality (Corollary 49). TT_P is Martin-Löf type theory. **No theorem that we have read covers a cubical theory with symbols.** In this encoding the open question is the one that AnTT already owes for cofibration variables (`soundness-ledger.md`, "Outside every published theorem": they are "outside published syntax though inside the semantics"), and no new one. cooltt, a Cartesian cubical checker, has had the mechanism since the paper, with no proof for the cubical case either.
 
-## 6. Which kind is reported
+**Where AnTT departs from the paper.**
 
-| fault | kind |
-|---|---|
-| text of another class than its place asks for; a bare binder out of place; no binder where a row writes one; an `Ext` with no binder or no body; an `@` with no r (the kernel meets none: its arena makes no such node, `Terms::add`) | `IllSorted` |
-| `c ū` at another number of arguments than c has fields; `c ū` with c a constructor that has dimensions; `c{ℓ̄}` with c a constructor that has none | `ConstructorArity` |
-| a symbol's bare name, wherever it stands; `Υ` before a name that is no symbol's | `ExpectedCofibration` |
-| a metavariable, wherever a row has a place for text (in place of a whole line or tube `z. u` it is no binder: `IllSorted`) | `MetaInKernel` |
-| section 4's other faults | as `interface.md` lists them |
+| | the paper | AnTT | why |
+|---|---|---|---|
+| 1 | `prop p ≤ q`, `prop p = q` declare symbols | `symbol p ≤ ψ` is the first. There is no second: write `q` | `=` is definable, and an abbreviation needs no name for its face |
+| 2 | P is a parameter of the theory, apart from its types and terms | a symbol is an atom of 𝔽, beside equations and `α` | AnTT has one logic of hypotheses. So a symbol may stand under `∨`, in a system and in a tube's face, which TT_P cannot write. A sealed constant's own face may not (the shape rule). cooltt does the like: its symbol is a global dimension `i`, read as `i = 1`, a cofibration like any other (`src/frontend/Driver.ml` 157-200). |
+| 3 | `const x : A` at any type | only at `A [ψ ↦ u]` with `ψ` a conjunction of symbols | at any other type a constant is an axiom. The paper's elaboration makes constants at extension types, and for `unfold … in` at a telescope that ends in one (§4.3): that second form is not built, and AnTT's `unfold … in` makes its constant at the first, an extension type of a Π, as cooltt does (`docs/elaborator/s4-bidirectional-rules.md` §4.15) |
+| 4 | the formal rule writes the body M in the constant's type (§4.3) | the fixtures name it first, as `δf`, as the paper's own §3.2 does | the kernel allows either. Named, the body is shared, and `f`'s interface does not move when M does |
+| 5 | `Υϑ` is named after ϑ | the symbol is an entry with a name of its own, and AnTT's front end calls it `@{ϑ}` | one table, one space of names: ϑ is the sealed constant's |
+| 5a | a symbol belongs to one definition | AnTT's front end seals every member of a `mutual` block of functions under ONE symbol, whose name in the table is `@{even,odd}` (a goal shows `Υ {even, odd}`) | a block's members are compiled together; neither the paper nor cooltt has such blocks. Nothing of it is the kernel's: several constants may name one symbol in their faces |
+| 6 | a mention of ϑ elaborates to `out` of the constant, a term of the core | the core text writes `f`, and it is READ as `out_s` of the constant | the face and the term are a function of the constant's name, as a definition's type is, so the term need not repeat them (*argued*). Written out, a mention also cost five times a transparent one; that counts only if this is no departure from the theory |
 
-Since the walk comes first, ill-sorted text is refused under these kinds where its face can hold too. The kinds that typing has for the same faults (`ExpectedDimension`, `ExpectedCofibration`, `NotKan`, `CannotInfer` and others) are still met by a caller that asks the checker directly, with no door.
-
-**In a constructor's face the grammar of boundary terms speaks first,** under its own kinds (`theory-data.md`, 17.3): `InvalidSignature` for whatever is no boundary term, the counts that this file adds among them; `ConstructorArity` for B2's and B3's counts and forms; `LevelArity` for level arguments. So `hcom u 1 W [] leaf` in a face, with u a term, is `InvalidSignature`. The walk's kinds are met there only inside external terms and in a tube's ψ: that ψ is a cofibration, and each side of its equations a dimension, is the walk's test (`hcom 0 1 W [u = 1 ↦ y. leaf] leaf`, with u a term, is `IllSorted`), and that it mentions nothing that an external term may not, and holds no proposition symbol, is 17.3's (`hcom 0 1 D [b ↦ _. b] b`, with b a constructor of D, is `InvalidSignature`).
-
-## 7. What the rule rests on
-
-- **The walk refuses no text that some visit types** [argued, rule by rule, and read against the kernel's rules]. (Text that no visit types it does refuse: that is the rule.) A scratch build had sections 2 and 3 but guessed each root's class from its shape, and had neither the constructor's count, nor the lengths of 17.3, nor a walk on trust: with it, of 3,655 fixtures, the libraries and the three ports none went from accepted to refused [run]. Each typing rule asks of each place what the row above asks: a dimension is checked as `0`, `1` or a variable of 𝕀; a cofibration by its formers; an argument by the head's domain, and at `[φ]` it must be `*` itself; 𝕀, 𝔽 and `[φ]` are accepted as a Π's domain alone; a λ must write the sort of its type's domain; a pretype is an element of nothing.
-- **Raw terms are closed under substitution** of a raw term for a variable of its class, and under copying a term to another place of the same class, under a face or not [argued]. A term variable may stand at t, K, D and N, and so may any term. A dimension variable may stand at r and N, and so may `0`, `1` and any dimension variable. Likewise for cofibrations. No row asks about a face, an arity is a count of written arguments, and no count is computed. So typing of raw text is stable under plain substitution: what was typed stays typed by the instance of its derivation, and what has come to stand under a false face is still a raw term. Nobody who builds core text has to prune it.
-- **Evaluation never enters text under a face that does not hold** (`cubical.md`, "Dead positions": the nine binders, and what the evaluator does at each). Everything rests on this. It is no new premise: in `λ[i = 0 ∨ i = 1]. [i = 0 ↦ a ∣ i = 1 ↦ b]` the text b is typed only on the visit under `i = 1`, so evaluation under `i = 0` must not enter it under the older rule either.
-- **Whatever else reads raw text reads it as text**: substitution, hashing, printing, serialization, tests of occurrence, and the derivation of a data declaration's eliminators, which reads a face's tubes whether or not they can hold and writes what it derives from a tube under that tube's own face (`theory-data.md`, 17.3, "A tube that cannot hold"). None of them may lean on more than this grammar.
-
-## 8. What it does not give
-
-- A tripwire goes: `[]` panics if it is ever evaluated, and other text under a false face would compute silently.
-- In a declaration such text is not inert. A field composes by `hcom` or by `com` according to what its type's text mentions (`theory-data.md`, R13, "Marks"), and a mention under a false face counts. That is no wrong yes: a live idle mention does the same, and `com` is always allowed.
-- A definition that is named only under a false face is recorded as a dependency.
-- Three kinds of raw term are spelled in the core TEXT as follows. A label or a declared field `_` that a later field means is written `_`: a label binds whatever its spelling (`docs/listing.md`, "What a name means in core text"). A point constructor at its fields that is applied further is written `(suc a) a`, and a projection from a sort's name `(ℕ).zero`: parentheses count at those two places (`docs/listing.md`, "What a name means in core text"). Those two kinds are ill typed, so they stand only under a false face.
+Fixtures: `fixtures/accept/sealed/`, `fixtures/reject/sealed/`.

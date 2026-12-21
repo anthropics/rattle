@@ -1,150 +1,111 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the encoder is given, and what the processor does at each line's address.
+-- What is still needed at each position.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Loaded use IsLoaded, Linked
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.o3_bytes.specs.Behaves use From, HasConstant, Syncs, branching, calling, jumping
-from Rattle.o3_interface.specs.Compiled use X86 as Processor
-from Rattle.object.specs.Code use Code
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.x64.specs.Exec use exec, goto, pop, push
-from Rattle.x64.specs.Flags use holds
-from Rattle.x64.specs.Shuffles use broadcast_val
-from Rattle.x64.specs.State use Core, State
-from Rattle.x64.types use Cond, Inst
-from Rattle.x86_processor.specs.Instruction use Host
-from RattleFunction.Processor use Image
-from RattleLanguage.Options use only_if, ◌>>=◌
-from RattleLemmas.Processor use at, load, set_gpr, set_vec
-from RattleLemmas.Widths use bytes
-from X86.Syntax.Operand use Length
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from Rattle.flat_ir.specs.Program use
+    Program, gives_value, is_static, op_at, symbol_at, target, third
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.o3_interface.specs.Names use is_trap, may_overflow, to_symbol
 from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use Bool, cond, false
-from std.List use List
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
+from std.Option use some
 from std.Path use ◌≡◌
 
-pub data Line : Type 0 where
-  plain : Inst → Line
-  -- `x86`'s `Inst` lacks these four.
-  pushes pops : (register : ℕ) → Line
-  exchanges : (first second : ℕ) → Line
-  calls_through : (register : ℕ) → Line  -- the word below what the register points at
-  -- A constant goes in `rax`, and from that instruction's bytes in each lane of a vector.
-  spreads : Width → (register bits : ℕ) → Line
-  here jump : (label : ℕ) → Line
-  entry : (label : ℕ) → Line  -- a jump of five bytes
-  measured : Inst → (size : ℕ) → Line
-  branch : Cond → (label : ℕ) → Line
-  call_to jump_to : Symbol → Line
-  branch_to : Cond → Symbol → Line
-  address_of : (register : ℕ) → Symbol → Line
-  trap : Line
+pub data Item : Type 0 where
+  value variable : ℕ → Item
 
-abbrev pub word_below : (address : ℕ) → ℕ
-word_below address = (address + (2 ^ 64 - 8)) % 2 ^ 64
+abbrev pub goes_on : Op → Bool
+goes_on op = elim op.kind [
+  | Kind.Jump ↦ false
+  | Kind.Return ↦ false
+  | Kind.Unreachable ↦ false
+  | Kind.Call ↦ not (eqb op.x 3)
+  | _ ↦ true
+]
 
-mod _ (lane : Width) (register bits : ℕ) where
-  abbrev pub spread : Core → Core
-  spread core =
-      set_vec (set_gpr core 0 (bits % 2 ^ 64)) register
-        (broadcast_val Length.v128 (width lane) bits)
+abbrev pub jumps : Op → Bool
+jumps op = elim op.kind [ Kind.Jump ↦ true | Kind.Branch ↦ true | _ ↦ false ]
 
-  abbrev pub spread_if_at : (kept next : ℕ) → Core → Option State
-  spread_if_at kept next core = load core (bytes (width lane)) kept >>= λ found.
-      only_if (eqb found bits) (at next (spread core))
+abbrev pub returns_here : Op → Bool
+returns_here op = elim op.kind [ Kind.Call ↦ not (eqb op.x 3) | _ ↦ false ]
 
-  abbrev pub SpreadsFromCode : Host → Image → (start next : ℕ) → Type 0
-  SpreadsFromCode host image start next =
-      (kept : ℕ) × (bits < 256 ^ bytes (width lane))
-      × ((i : ℕ)
-          → i < bytes (width lane)
-          → HasConstant host image (kept + i) (bits / 256 ^ i % 256))
-      × From host image start (spread_if_at kept next)
+abbrev pub is_unreachable : Op → Bool
+is_unreachable op = elim op.kind [ Kind.Unreachable ↦ true | _ ↦ false ]
 
-mod _ (label : ℕ → ℕ) (place : Symbol → ℕ) where
-  -- Where no stub is on the way.
-  abbrev pub effect : Line → (next : ℕ) → Core → Option State
-  effect (plain it) next core = exec it next core
-  effect (pushes r) next core = push core (core.gpr r) >>= λ after. some (at next after)
-  effect (pops r) next core = pop core >>= λ it. some (at next (set_gpr it.1 r it.0))
-  effect (exchanges a b) next core =
-      some (at next (set_gpr (set_gpr core a (core.gpr b)) b (core.gpr a)))
-  effect (calls_through r) next core =
-      load core 8 (word_below (core.gpr r)) >>= λ code. push core next >>= goto code
-  effect (spreads lane r bits) next core = some (at next (spread lane r bits core))
-  effect (here _) next core = some (at next core)
-  effect (jump to) _ core = some (at (label to) core)
-  effect (entry to) _ core = some (at (label to) core)
-  effect (measured it _) next core = exec it next core
-  effect (branch condition to) next core =
-      holds condition core.flags >>= λ taken. some (at (cond taken (label to) next) core)
-  effect (call_to it) next core = calling false (place it) next core
-  effect (jump_to it) _ core = jumping false (place it) core
-  effect (branch_to condition it) next core = branching false (place it) condition next core
-  effect (address_of r it) next core = some (at next (set_gpr core r (place it)))
-  effect trap _ _ = none
+mod _ (program : Program) where
+  -- No run goes on from the next operation.
+  abbrev pub is_last : (position : ℕ) → Bool
+  is_last position = is_unreachable (op_at program (suc position))
 
-  mod _ (IsAhead : (label : ℕ) → Type 0) (host : Host) (image : Image) (start next : ℕ) where
-    -- A jump forward is left out if its label has its address.
-    abbrev pub RunsOrIsEmpty : Line → (to : ℕ) → Type 0
-    RunsOrIsEmpty line to =
-        From host image start (effect line next)
-        ⊎ ((next ≡ start) × (label to ≡ start) × IsAhead to)
+  -- A call here is direct, and needs no way back.
+  abbrev pub may_jump : (position : ℕ) → Bool
+  may_jump position = is_last position && eqb (op_at program position).x 0
 
-  mod _ (IsAhead : (label : ℕ) → Type 0) (host : Host) (image : Image) (start next : ℕ) where
-    abbrev pub LineBehaves : Line → Type 0
-    LineBehaves (plain it) = From host image start (exec it next) × Syncs host image start it next
-    LineBehaves (here it) = (label it ≡ start) × (next ≡ start)
-    LineBehaves (jump to) = RunsOrIsEmpty IsAhead host image start start (jump to) to
-    LineBehaves (branch condition to) =
-        RunsOrIsEmpty IsAhead host image start next (branch condition to) to
-    LineBehaves (entry to) = From host image start (effect (entry to) next) × (next ≡ start + 5)
-    LineBehaves (measured it size) = From host image start (exec it next) × (next ≡ start + size)
-    LineBehaves (call_to it) =
-        (by_stub : Bool) × From host image start (calling by_stub (place it) next)
-    LineBehaves (jump_to it) = (by_stub : Bool) × From host image start (jumping by_stub (place it))
-    LineBehaves (branch_to condition it) =
-        (by_stub : Bool) × From host image start (branching by_stub (place it) condition next)
-    LineBehaves (spreads lane r bits) = SpreadsFromCode lane r bits host image start next
-    LineBehaves trap = Unit
-    LineBehaves line = From host image start (effect line next)
+  -- A call here is the run's last, and the process may end at it for want of stack.
+  abbrev pub may_wait : (position : ℕ) → Bool
+  may_wait position =
+      let op = op_at program position in
+      let action = to_symbol (symbol_at program op.c) in
+      elim op.kind [
+        | Kind.Call ↦ (eqb op.x 3 || may_jump position) && (may_overflow action || is_trap action)
+        | _ ↦ true
+      ]
 
-abbrev pub Binds : List Line → (label : ℕ) → Type 0
-Binds lines label = (i : ℕ) × (get_elem? lines i ≡ some (here label))
+  -- Constants and places in the frame need no home.
+  abbrev pub uses : (position : ℕ) → Item → Bool
+  uses position (value index) =
+      let op = op_at program position in
+      (eqb op.a index || eqb op.b index || eqb (third op) index)
+      && not (is_static (op_at program index).kind)
+  uses position (variable index) =
+      let op = op_at program position in elim op.kind [ Kind.Get ↦ eqb op.c index | _ ↦ false ]
 
--- A jump to a label that no line binds may go anywhere.
-abbrev pub HasTarget : List Line → Line → Type 0
-HasTarget lines (jump to) = Binds lines to
-HasTarget lines (branch _ to) = Binds lines to
-HasTarget lines (entry to) = Binds lines to
-HasTarget _ _ = Unit
+  abbrev pub defines : (position : ℕ) → Item → Bool
+  defines position (value index) = gives_value (op_at program position).kind && eqb position index
+  defines position (variable index) =
+      let op = op_at program position in elim op.kind [ Kind.Set ↦ eqb op.c index | _ ↦ false ]
 
-pub record Behaves {linked : Linked} (x86 : Processor linked) (entry : ℕ) (lines : List Line)
-    : Type 0 where
-  pub address : ℕ → ℕ  -- of each line
-  pub label : ℕ → ℕ
-  pub starts : address 0 ≡ entry
-  pub are_low : (i : ℕ) → address i < 2 ^ 47
-  pub each : (i : ℕ) (line : Line)
-      → get_elem? lines i ≡ some line
-      → HasTarget lines line
-      → LineBehaves label linked.address
-          (λ to. (later : ℕ) × (i < later) × (get_elem? lines later ≡ some (here to)))
-          x86.machine x86.setting.image
-          (address i)
-          (address (suc i))
-          line
+  abbrev pub is_float : Item → Bool
+  is_float (value index) = eqb (op_at program index).class 16
+  is_float (variable index) = program.is_float index
 
--- What `Encoder::finish` ensures.
-abbrev pub IsEncoded : List Line → Code → Type 1
-IsEncoded lines code =
-    (linked : Linked) (x86 : Processor linked) (entry : ℕ)
-    → IsLoaded linked entry code
-    → Behaves x86 entry lines
+  -- No run has set the variable before it gets to the position.
+  pub record AreUnset (is_unset : (position index : ℕ) → Bool) : Type 0 where
+    pub falls : (position index : ℕ)
+        → goes_on (op_at program position) ≡ true
+        → is_unset (suc position) index ≡ true
+        → (is_unset position index ≡ true) × (defines position (variable index) ≡ false)
+    pub follows : (position to index : ℕ)
+        → jumps (op_at program position) ≡ true
+        → target program position (op_at program position).c ≡ some to
+        → is_unset to index ≡ true
+        → is_unset position index ≡ true
+
+  -- No run has it yet.
+  abbrev pub IsLaterBy : (is_unset : ℕ → ℕ → Bool) (position : ℕ) → Item → Type 0
+  IsLaterBy _ position (value index) = position ≤ index
+  IsLaterBy is_unset position (variable index) = is_unset position index ≡ true
+
+  -- `is_live position` is what may be needed from just before that operation on.
+  pub record IsLiveness (is_live : (position : ℕ) → Item → Bool) : Type 0 where
+    pub is_unset : (position index : ℕ) → Bool
+    pub are_unset : AreUnset is_unset
+    pub has_uses : (position : ℕ) (it : Item)
+        → uses position it ≡ true
+        → (is_live position it ≡ true) ⊎ IsLaterBy is_unset position it
+    pub are_earlier :
+        (position index : ℕ) → is_live position (value index) ≡ true → index < position
+    pub falls : (position : ℕ) (it : Item)
+        → goes_on (op_at program position) ≡ true
+        → is_live (suc position) it ≡ true
+        → (defines position it ≡ true)
+          ⊎ (is_live position it ≡ true)
+          ⊎ IsLaterBy is_unset position it
+    pub follows : (position to : ℕ) (it : Item)
+        → jumps (op_at program position) ≡ true
+        → target program position (op_at program position).c ≡ some to
+        → is_live to it ≡ true
+        → (is_live position it ≡ true) ⊎ IsLaterBy is_unset position it

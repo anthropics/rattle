@@ -1,313 +1,197 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps that combine rules: sequences, choices, marked nodes, recovery and calls.
+-- The steps that repeat until a test stops them.
 from Prim.Native.Nat use ℕ
+from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES
+from Rattle.syntax.specs.Ast use Ast, Sort
 from Rattle.syntax.specs.Input use Input
-from Rattle.syntax.specs.Internal.Meaning use make_tree, parent
+from Rattle.syntax.specs.Internal.Meaning use read, read_all
 from Rattle.syntax.specs.Internal.State use good
 use Rattle.syntax.specs.Internal.Steps as S
-from Rattle.syntax.specs.Internal.Tree use Tree
+from Rattle.syntax.specs.Internal.Tree use Of, Role, Shape, Tree, ast_in
 from Rattle.syntax.specs.Lemmas.Grammar.Building use
-    Built, EndIsNoToken, Kept, Makes, Promise, built, either, end_is_no_token, reframe, the_one
+    IsOne, Makes, all_fit-push, built, reframe, repeat_builds, role_of, the_one
 from Rattle.syntax.specs.Lemmas.Grammar.Conditions use
-    Agrees, Condition, FitCondition, IsFit, IsSound, Mark, Rule, only_second, split_stack
+    Agrees, AllKept, Condition, Extends, FitCondition, Grows, IsFit, IsOneExpr, IsSound, Rule,
+    element_of, extend_ends, given, repeat_ends, repeat_sticks
 from Rattle.syntax.specs.Lemmas.Grammar.Endings use
-    Context, Ends, Reads, and_then, from_empty, unframe
-from Rattle.syntax.specs.Lookahead use Test, next_token
+    Context, Ends, and_then, as_an_expr, only_as, unframe
+from Rattle.syntax.specs.Lemmas.Spelling use past_spelled
+from Rattle.syntax.specs.Lookahead use Test
 use Rattle.syntax.specs.Notation as N
-from Rattle.syntax.types use End, form-Form as Form, token-TokenKind as TokenKind
-from RattleLemmas.Tests use if◌then◌else◌
-from native.List use drop, length, take
-from std.Bool use false, not, true, ◌&&◌
+from native.List use length
+from std.Bool use Bool, false, not, true
 from std.List use List, [], append-nil, ◌++◌, ◌∷◌
 from std.Option use none as None, some as Some
-from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌≡◌
 
-abbrev pub sequence_needs : (first later : Rule) → Condition
-sequence_needs first later cx acc text ok bad =
-    first.Needs cx acc text (λ pushed rest. later.Needs cx pushed rest ok bad) bad
-
-pub sequence_sound : (first later : Rule)
-    → IsSound
-        (λ mark deeper state. later.steps mark deeper (first.steps mark deeper state))
-        (sequence_needs first later)
-sequence_sound first later =
-    (λ cx mark state errors. later.is_sound.0 cx mark _ (first.is_sound.0 cx mark state errors),
-      λ cx base acc text ok bad needs.
-        and_then (later.steps (length base) cx.deeper) (later.is_sound.0 cx (length base))
-          (first.is_sound.1 cx base acc text (λ pushed rest. later.Needs cx pushed rest ok bad) bad
-            needs)
-          (λ reason. reason) λ pushed rest. later.is_sound.1 cx base pushed rest ok bad)
-
-abbrev pub sequence_fits : (first later : Rule) → FitCondition
-sequence_fits first later acc text ok = first.Fits acc text λ pushed rest. later.Fits pushed rest ok
-
-pub sequence_builds : (first later : Rule)
-    → IsFit
-        (λ mark deeper state. later.steps mark deeper (first.steps mark deeper state))
-        (sequence_fits first later)
-sequence_builds first later cx base ok state it =
-    later.is_fit cx base ok (first.steps (length base) cx.deeper state)
-      (first.is_fit cx base (λ pushed rest. later.Fits pushed rest ok) state it)
-
-abbrev pub sequence : (first later : Rule) → Rule
-sequence first later = record {
-  steps = λ mark deeper state. later.steps mark deeper (first.steps mark deeper state);
-  Needs = sequence_needs first later;
-  is_sound = sequence_sound first later;
-  Fits = sequence_fits first later;
-  is_fit = sequence_builds first later;
-}
-
-abbrev pub choice_needs : (test : Test) (left right : Rule) → Condition
-choice_needs test left right cx acc text ok bad =
-    (test text ≡ true → left.Needs cx acc text ok bad)
-    × (test text ≡ false → right.Needs cx acc text ok bad)
-
-pub choice_sound : (test : Test) (left right : Rule)
-    → IsSound
-        (λ mark deeper state.
-          if test state.rest then left.steps mark deeper state else right.steps mark deeper state)
-        (choice_needs test left right)
-choice_sound test left right =
-    (λ cx mark state errors.
-        either (λ (end : S.State). end.has_errors ≡ true) (test state.rest)
-          (λ _. left.is_sound.0 cx mark state errors) λ _. right.is_sound.0 cx mark state errors,
-      λ cx base acc text ok bad needs.
-        either (Ends base ok bad) (test text)
-          (λ found. left.is_sound.1 cx base acc text ok bad (needs.0 found))
-          λ found. right.is_sound.1 cx base acc text ok bad (needs.1 found))
-
-abbrev pub choice_fits : (test : Test) (left right : Rule) → FitCondition
-choice_fits test left right acc text ok =
-    (test text ≡ true → left.Fits acc text ok) × (test text ≡ false → right.Fits acc text ok)
-
-pub choice_builds : (test : Test) (left right : Rule)
-    → IsFit
-        (λ mark deeper state.
-          if test state.rest then left.steps mark deeper state else right.steps mark deeper state)
-        (choice_fits test left right)
-choice_builds test left right cx base ok state it =
-    either (Built base ok) (test state.rest)
-      (λ found.
-        left.is_fit cx base ok state
-          (built it.spelled it.pushed it.above λ runs. (it.unless_failed runs).0 found))
-      λ found.
-        right.is_fit cx base ok state
-          (built it.spelled it.pushed it.above λ runs. (it.unless_failed runs).1 found)
-
-abbrev pub choice : (test : Test) (left right : Rule) → Rule
-choice test left right = record {
-  steps = λ mark deeper state.
-      if test state.rest then left.steps mark deeper state else right.steps mark deeper state;
-  Needs = choice_needs test left right;
-  is_sound = choice_sound test left right;
-  Fits = choice_fits test left right;
-  is_fit = choice_builds test left right;
-}
-
-abbrev pub with_next_needs : (rule : TokenKind → Rule) → Condition
-with_next_needs rule cx acc text ok bad = (rule (next_token text)).Needs cx acc text ok bad
-
-pub with_next_sound : (rule : TokenKind → Rule)
-    → IsSound (λ mark. S.with_next λ kind. (rule kind).steps mark) (with_next_needs rule)
-with_next_sound rule = (λ cx mark state. (rule (next_token state.rest)).is_sound.0 cx mark state,
-    λ cx base acc text. (rule (next_token text)).is_sound.1 cx base acc text)
-
-abbrev pub with_next_fits : (rule : TokenKind → Rule) → FitCondition
-with_next_fits rule acc text ok = (rule (next_token text)).Fits acc text ok
-
-pub with_next_builds : (rule : TokenKind → Rule)
-    → IsFit (λ mark. S.with_next λ kind. (rule kind).steps mark) (with_next_fits rule)
-with_next_builds rule cx base ok state it =
-    (rule (next_token state.rest)).is_fit cx base ok state
-      (built it.spelled it.pushed it.above it.unless_failed)
-
-abbrev pub with_next : (rule : TokenKind → Rule) → Rule
-with_next rule = record {
-  steps = λ mark. S.with_next λ kind. (rule kind).steps mark;
-  Needs = with_next_needs rule;
-  is_sound = with_next_sound rule;
-  Fits = with_next_fits rule;
-  is_fit = with_next_builds rule;
-}
-
-abbrev pub marked_needs : (rule : Mark → Rule) → Condition
-marked_needs rule cx acc text ok bad = (rule tt).Needs cx [] text (λ pushed. ok (acc ++ pushed)) bad
-
-pub marked_sound :
-    (rule : Mark → Rule) → IsSound (λ mark. S.marked (rule tt).steps) (marked_needs rule)
-marked_sound rule = (λ cx mark state. (rule tt).is_sound.0 cx (length state.stack) state,
-    λ cx base acc text ok bad needs.
-      unframe base acc
-        (from_empty ((rule tt).steps (length (base ++ acc)) cx.deeper) text
-          ((rule tt).is_sound.1 cx (base ++ acc) [] text (λ pushed. ok (acc ++ pushed)) bad needs))
-        (λ reason. reason) λ _ _ fine. fine)
-
-abbrev pub marked_fits : (rule : Mark → Rule) → FitCondition
-marked_fits rule acc text ok = (rule tt).Fits [] text λ pushed. ok (acc ++ pushed)
-
-pub marked_builds :
-    (rule : Mark → Rule) → IsFit (λ mark. S.marked (rule tt).steps) (marked_fits rule)
-marked_builds rule cx base ok state it =
-    reframe base it.pushed it.above
-      ((rule tt).is_fit cx state.stack (λ pushed. ok (it.pushed ++ pushed)) state
-        (built it.spelled [] (sym (append-nil state.stack)) it.unless_failed))
-      λ _ _ fine. fine
-
-abbrev pub marked : (rule : Mark → Rule) → Rule
-marked rule = record {
-  steps = λ mark. S.marked (rule tt).steps;
-  Needs = marked_needs rule;
-  is_sound = marked_sound rule;
-  Fits = marked_fits rule;
-  is_fit = marked_builds rule;
-}
-
-abbrev pub close_needs : (start : Mark) (form : Form) → Condition
-close_needs start form cx acc text ok bad = ok [ make_tree form End [] acc ] text
-
-pub close_sound :
-    (start : Mark) (form : Form) → IsSound (λ mark. S.close mark form) (close_needs start form)
-unfolding S.close parent
-close_sound start form = (λ _ _ _ errors. errors,
-    λ cx base acc text ok bad.
-      let parts = split_stack base acc in
-      Ends.well [ parent form acc ] text (
-        ap₂ (λ (below above : List Tree). good text (below ++ [ parent form above ])) (sym parts.0)
-          (sym parts.1)))
-
-abbrev pub close_fits : (start : Mark) (form : Form) → FitCondition
-close_fits start form acc text ok = EndIsNoToken → ok [ make_tree form End [] acc ] text
-
-pub close_builds :
-    (start : Mark) (form : Form) → IsFit (λ mark. S.close mark form) (close_fits start form)
-unfolding S.close parent
-close_builds start form cx base ok state it =
-    let parts = split_stack base it.pushed in
-    built it.spelled [ parent form it.pushed ]
-      (ap₂ (λ (below above : List Tree). below ++ [ parent form above ])
-        (ap (take (length base)) it.above ∙ parts.0) (ap (drop (length base)) it.above ∙ parts.1))
-      λ runs. it.unless_failed runs end_is_no_token
-
-abbrev pub close : (start : Mark) (form : Form) → Rule
-close start form = record {
-  steps = λ mark. S.close mark form;
-  Needs = close_needs start form;
-  is_sound = close_sound start form;
-  Fits = close_fits start form;
-  is_fit = close_builds start form;
-}
-
-abbrev pub recover_needs : (rule : Rule) (other : ℕ → Rule) → Condition
-recover_needs rule other = marked_needs λ _. rule
-
-pub recover_sound : (rule : Rule) (other : ℕ → Rule)
-    → IsSound
-        (λ mark. S.recover (S.marked rule.steps) λ unread. (other unread).steps mark)
-        (recover_needs rule other)
-recover_sound rule other =
-    let tried = marked_sound λ _. rule in
-    (λ cx mark state errors.
-        let end = S.marked rule.steps cx.deeper state in
-        either (λ (last : S.State). last.has_errors ≡ true) (end.has_failed && not state.has_failed)
-          (λ _.
-            (other end.unread).is_sound.0 cx mark (S.back_to state end)
-              (tried.0 cx mark state errors))
-          λ _. tried.0 cx mark state errors,
-      λ cx base acc text ok bad needs.
-        let state = good text (base ++ acc) in
-        let end = S.marked rule.steps cx.deeper state in
-        let ends = tried.1 cx base acc text ok bad needs in
-        either (Ends base ok bad) (end.has_failed && not state.has_failed)
-          (λ fails. elim ends [
-            | Ends.badly errors reason ↦
-                Ends.badly
-                  ((other end.unread).is_sound.0 cx (length base) (S.back_to state end) errors)
-                  reason
-            | Ends.well _ _ same _ ↦
-                let clash : false ≡ true =
-                  ap (λ (last : S.State). last.has_failed && true) same ∙ fails in
-                absurd (cc clash)
-          ])
-          λ _. ends)
-
-abbrev pub recover_fits : (rule : Rule) (other : ℕ → Rule) → FitCondition
-recover_fits rule other acc text ok =
-    rule.Fits [] text (λ pushed. ok (acc ++ pushed))
-    × ((unread : ℕ) → (other unread).Fits acc text ok)
-
-pub recover_builds : (rule : Rule) (other : ℕ → Rule)
-    → IsFit
-        (λ mark. S.recover (S.marked rule.steps) λ unread. (other unread).steps mark)
-        (recover_fits rule other)
-recover_builds rule other cx base ok state it =
-    let end = rule.steps (length state.stack) cx.deeper state in
-    let tried =
-      rule.is_fit cx state.stack (λ pushed. ok (it.pushed ++ pushed)) state
-        (built it.spelled [] (sym (append-nil state.stack)) λ runs. (it.unless_failed runs).0) in
-    either (Built base ok) (end.has_failed && not state.has_failed)
-      (λ fails. (other end.unread).is_fit cx base ok (S.back_to state end) (
-        built it.spelled it.pushed
-          (ap (take (length state.stack)) tried.above
-            ∙ (split_stack state.stack tried.pushed).0
-            ∙ it.above)
-          λ _. (it.unless_failed (only_second end.has_failed state.has_failed fails)).1 end.unread))
-      λ _. reframe base it.pushed it.above tried λ _ _ fine. fine
-
-abbrev pub recover : (rule : Rule) (other : ℕ → Rule) → Rule
-recover rule other = record {
-  steps = λ mark. S.recover (S.marked rule.steps) λ unread. (other unread).steps mark;
-  Needs = recover_needs rule other;
-  is_sound = recover_sound rule other;
-  Fits = recover_fits rule other;
-  is_fit = recover_builds rule other;
-}
-
-abbrev pub called_needs :
-    {A : Type 0} (steps : S.Rule) (how : Reads A) (rule : N.Rule A) (agrees : Agrees steps how rule)
+abbrev pub repeated_needs :
+    (stop : Test) (steps : S.Rule) (shape : Shape) (rule : N.Rule (Of shape))
+    (agrees : Agrees steps (only_as λ tree. read tree shape) rule)
     → Condition
-called_needs steps how rule agrees cx acc text ok bad =
-    (rule cx.inner text ≡ None → bad)
-    × ((tree : Tree) (rest : Input)
-        → rule cx.inner text ≡ Some (how.value tree, rest)
-        → how.Also tree
-        → ok (acc ++ [ tree ]) rest)
+repeated_needs stop steps shape rule agrees cx acc text ok bad =
+    let result = N.repeat MAX_FILE_BYTES stop rule cx.inner text in
+    (result ≡ None → bad)
+    × ((pushed : List Tree) (rest : Input)
+        → result ≡ Some (read_all pushed shape, rest)
+        → ok (acc ++ pushed) rest)
 
-pub called_sound :
-    {A : Type 0} (steps : S.Rule) (how : Reads A) (rule : N.Rule A) (agrees : Agrees steps how rule)
-    → IsSound (λ mark. steps) (called_needs steps how rule agrees)
-called_sound steps how rule agrees = (λ cx mark. (agrees cx).0,
-    λ cx base acc text ok bad needs.
-      unframe base acc ((agrees cx).1 (base ++ acc) text) needs.0 λ pushed rest one.
-        the_one (λ all. ok (acc ++ all) rest) pushed one
-          λ tree found. needs.1 tree rest found.0 found.1)
+pub repeated_sound :
+    (stop : Test) (steps : S.Rule) (shape : Shape) (rule : N.Rule (Of shape))
+    (agrees : Agrees steps (only_as λ tree. read tree shape) rule)
+    → IsSound (λ mark. S.until stop steps) (repeated_needs stop steps shape rule agrees)
+repeated_sound stop steps shape rule agrees =
+    (λ cx mark. repeat_sticks cx stop steps (agrees cx).0 MAX_FILE_BYTES,
+      λ cx base acc text ok bad needs.
+        unframe base acc
+          (repeat_ends cx stop steps shape rule (agrees cx) MAX_FILE_BYTES (base ++ acc) text)
+          needs.0 needs.1)
 
-abbrev pub called_fits :
-    (steps : S.Rule) (promise : Promise) (makes : (cx : Context) → Makes (steps cx.deeper) promise)
+abbrev pub repeated_fits :
+    (stop : Test) (steps : S.Rule) (shape : Shape)
+    (makes : (cx : Context) → Makes (steps cx.deeper) (element_of stop shape))
     → FitCondition
-called_fits steps promise makes acc text ok =
-    (promise.before text ≡ true)
-    × ((tree : Tree) (rest : Input) → Kept promise text [ tree ] rest → ok (acc ++ [ tree ]) rest)
+repeated_fits stop steps shape makes acc text ok =
+    (pushed : List Tree) (rest : Input) → AllKept pushed shape → ok (acc ++ pushed) rest
 
-pub called_builds :
-    (steps : S.Rule) (promise : Promise) (makes : (cx : Context) → Makes (steps cx.deeper) promise)
-    → IsFit (λ mark. steps) (called_fits steps promise makes)
-called_builds steps promise makes cx base ok state it =
-    reframe base it.pushed it.above (makes cx state it.spelled λ runs. (it.unless_failed runs).0)
-      λ pushed rest kept.
-        the_one (λ all. ok (it.pushed ++ all) rest) pushed kept.1
-          λ tree. (it.unless_failed kept.0).1 tree rest
+pub repeated_builds :
+    (stop : Test) (steps : S.Rule) (shape : Shape)
+    (makes : (cx : Context) → Makes (steps cx.deeper) (element_of stop shape))
+    → IsFit (λ mark. S.until stop steps) (repeated_fits stop steps shape makes)
+repeated_builds stop steps shape makes cx base ok state it =
+    let Holds = λ (pushed : List Tree). (state.has_failed ≡ false) × AllKept pushed shape in
+    reframe base it.pushed it.above
+      (repeat_builds cx.deeper stop steps state.stack Holds
+        (λ now so_far.
+          reframe state.stack so_far.pushed so_far.above
+            (makes cx now so_far.spelled λ runs. ap not (so_far.unless_failed runs).0)
+            λ pushed rest kept.
+              let earlier = (so_far.unless_failed kept.0).1 in
+              the_one (λ all. Holds (so_far.pushed ++ all)) pushed kept.1
+                λ tree fit. (earlier.0,
+                  (all_fit-push so_far.pushed tree (role_of shape) earlier.1.0 fit.0,
+                  all_fit-push so_far.pushed tree Role.whole earlier.1.1 fit.3)))
+        MAX_FILE_BYTES state
+        (built it.spelled [] (sym (append-nil state.stack)) λ runs. (runs, (refl, refl))))
+      λ pushed rest all. it.unless_failed all.0 pushed rest all.1
 
-abbrev pub called :
-    {A : Type 0} (steps : S.Rule) (how : Reads A) (rule : N.Rule A) (agrees : Agrees steps how rule)
-    (promise : Promise) (makes : (cx : Context) → Makes (steps cx.deeper) promise)
+abbrev pub repeated :
+    (stop : Test) (steps : S.Rule) (shape : Shape) (rule : N.Rule (Of shape))
+    (agrees : Agrees steps (only_as λ tree. read tree shape) rule)
+    (makes : (cx : Context) → Makes (steps cx.deeper) (element_of stop shape))
     → Rule
-called steps how rule agrees promise makes = record {
-  steps = λ mark. steps;
-  Needs = called_needs steps how rule agrees;
-  is_sound = called_sound steps how rule agrees;
-  Fits = called_fits steps promise makes;
-  is_fit = called_builds steps promise makes;
+repeated stop steps shape rule agrees makes = record {
+  steps = λ mark. S.until stop steps;
+  Needs = repeated_needs stop steps shape rule agrees;
+  is_sound = repeated_sound stop steps shape rule agrees;
+  Fits = repeated_fits stop steps shape makes;
+  is_fit = repeated_builds stop steps shape makes;
+}
+
+abbrev pub chained_needs :
+    (stop : Test) (rule : Rule) (step : Ast Sort.expr → N.Rule (Ast Sort.expr))
+    (extends : Extends rule step)
+    → Condition
+chained_needs stop rule step extends cx acc text ok bad = IsOne acc λ left.
+    let result = N.extend MAX_FILE_BYTES stop step (ast_in left Sort.expr) cx.inner text in
+    as_an_expr.Also left
+    × (result ≡ None → bad)
+    × ((tree : Tree) (rest : Input)
+        → result ≡ Some (ast_in tree Sort.expr, rest)
+        → as_an_expr.Also tree
+        → ok [ tree ] rest)
+
+pub chained_sound :
+    (stop : Test) (rule : Rule) (step : Ast Sort.expr → N.Rule (Ast Sort.expr))
+    (extends : Extends rule step)
+    → IsSound (λ mark. S.until stop (rule.steps mark)) (chained_needs stop rule step extends)
+chained_sound stop rule step extends =
+    (λ cx mark. repeat_sticks cx stop (rule.steps mark) (rule.is_sound.0 cx mark) MAX_FILE_BYTES,
+      λ cx base acc text ok bad needs.
+        the_one
+          (λ all.
+            Ends base ok bad
+              (S.until stop (rule.steps (length base)) cx.deeper (good text (base ++ all))))
+          acc needs
+          λ left known.
+            and_then (λ state. state) (λ _ errors. errors)
+              (extend_ends cx stop rule step extends MAX_FILE_BYTES base left text known.0) known.1
+              λ pushed rest one. Ends.well pushed rest refl (
+                the_one (λ all. ok all rest) pushed one
+                  λ tree found. known.2 tree rest found.0 found.1))
+
+abbrev pub chained_fits :
+    (stop : Test) (rule : Rule) (guard : Bool) (grows : Grows stop rule guard) → FitCondition
+chained_fits stop rule guard grows acc text ok =
+    (guard ≡ true)
+    × IsOneExpr acc
+    × ((tree : Tree) (rest : Input) → IsOneExpr [ tree ] → ok [ tree ] rest)
+
+pub chained_builds : (stop : Test) (rule : Rule) (guard : Bool) (grows : Grows stop rule guard)
+    → IsFit (λ mark. S.until stop (rule.steps mark)) (chained_fits stop rule guard grows)
+chained_builds stop rule guard grows cx base ok state it =
+    let Holds = λ (pushed : List Tree). (state.has_failed ≡ false) × IsOneExpr pushed in
+    let last =
+      repeat_builds cx.deeper stop (rule.steps (length base)) base Holds
+        (λ now so_far.
+          given rule cx base (state.has_failed ≡ false) (λ pushed _. IsOneExpr pushed) now
+            (built so_far.spelled so_far.pushed so_far.above λ runs.
+              let known = so_far.unless_failed runs in
+              (known.1.0,
+                the_one (λ all. rule.Fits all now.rest λ pushed _. IsOneExpr pushed) so_far.pushed
+                  known.1.1 λ left. grows left now.rest (it.unless_failed known.1.0).0 known.0)))
+        MAX_FILE_BYTES state
+        (built it.spelled it.pushed it.above λ runs. (runs, (it.unless_failed runs).1)) in
+    built last.spelled last.pushed last.above λ runs.
+      let known = last.unless_failed runs in
+      let rest = (S.until stop (rule.steps (length base)) cx.deeper state).rest in
+      the_one (λ all. ok all rest) last.pushed known.1
+        λ tree. (it.unless_failed known.0).2 tree rest
+
+abbrev pub chained :
+    (stop : Test) (rule : Rule) (step : Ast Sort.expr → N.Rule (Ast Sort.expr))
+    (extends : Extends rule step) (guard : Bool) (grows : Grows stop rule guard)
+    → Rule
+chained stop rule step extends guard grows = record {
+  steps = λ mark. S.until stop (rule.steps mark);
+  Needs = chained_needs stop rule step extends;
+  is_sound = chained_sound stop rule step extends;
+  Fits = chained_fits stop rule guard grows;
+  is_fit = chained_builds stop rule guard grows;
+}
+
+-- Recovery skips text. It has no rule in the grammar.
+
+abbrev pub skipping_steps : (stop : Test) (len : Input → ℕ) → S.Rule
+skipping_steps stop len = S.until stop λ deeper state. S.advance (len state.rest) state
+
+pub skipping_sound : (stop : Test) (len : Input → ℕ)
+    → IsSound (λ _. skipping_steps stop len) λ _ _ _ _ _. true ≡ false
+skipping_sound stop len =
+    (λ cx _.
+        repeat_sticks cx stop (λ deeper state. S.advance (len state.rest) state)
+          (λ _ errors. errors) MAX_FILE_BYTES,
+      λ _ _ _ _ _ _ never. absurd (cc never))
+
+pub skipping_builds : (stop : Test) (len : Input → ℕ)
+    → IsFit (λ _. skipping_steps stop len) λ acc _ ok. (rest : Input) → ok acc rest
+skipping_builds stop len cx base ok state it =
+    let last =
+      repeat_builds cx.deeper stop (λ deeper now. S.advance (len now.rest) now) base
+        (λ acc. (rest : Input) → ok acc rest)
+        (λ now so_far.
+          built (past_spelled (len now.rest) now.rest so_far.spelled) so_far.pushed so_far.above
+            λ runs. (so_far.unless_failed runs).1)
+        MAX_FILE_BYTES state it in
+    built last.spelled last.pushed last.above
+      λ runs. last.unless_failed runs (skipping_steps stop len cx.deeper state).rest
+
+abbrev pub skipping : (stop : Test) (len : Input → ℕ) → Rule
+skipping stop len = record {
+  steps = λ _. skipping_steps stop len;
+  Needs = λ _ _ _ _ _. true ≡ false;
+  is_sound = skipping_sound stop len;
+  Fits = λ acc _ ok. (rest : Input) → ok acc rest;
+  is_fit = skipping_builds stop len;
 }

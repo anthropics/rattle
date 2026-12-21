@@ -1,28 +1,58 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-mod Guarantee
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-use Rattle.decompress.crate.needs {𝓁} as needs
-from Rattle.format.specs.Zlib use decode
-from Rattle.lemmas.specs.Base use List, Option, none, refl, some, ℕ, ◌≡◌
-from Rattle.lemmas.specs.Ratio use most_ratio
-from Rattle.std.specs.Lemmas.Claims use only_own
+//! `decompress`, from standard input to standard output.
+//! It exits with 0, with 1 if a read or a write fails, or with 2 if the stream is invalid.
+//! It may abort when memory runs out.
 
-pub main-returns-else-read_input : needs.main-returns-else-read_input-goal
-main-returns-else-read_input known _ ends = record { plain = tt; io = rw (only_own ends) grind }
+#![never_panics]
 
-pub main-returns-else-decode : needs.main-returns-else-decode-goal
-main-returns-else-decode known _ ends = record { plain = tt; io = rw (only_own ends) grind }
+use zip::{Error, decompress};
 
-pub main-returns : needs.main-returns-goal
-main-returns known _ ends = record { plain = tt; io = rw (only_own ends) grind }
+ghost { from Rattle.cli.specs.Filter use Exits, OnCourse };
+ghost { use Rattle.format.specs.Zlib as twin };
+ghost { from Rattle.std.specs.System.Io use Own, all_calls };
 
-pub decode-returns : needs.decode-returns-goal
-decode-returns known = by (decode known.args.stream.now) refl
-  where
-    by : (d : Option (List ℕ)) → decode known.args.stream.now ≡ d → none ≡ d
-    by none _ = refl
-    by (some all) is = absurd (grind (most_ratio _ all is))
+fn main() -> u8
+    always io { Own (OnCourse λ stream output. twin.decode stream ≡ Some output) io.log }
+    ensures io {
+        Exits
+          (λ stream output. elim (twin.decode stream) [
+            | Some decoded ↦ (result ≡ 0) × (output ≡ decoded)
+            | None ↦ (result ≡ 2) × (output ≡ [])
+          ])
+          (all_calls io.log)
+          result
+    }
+{
+    let Some(stream) = cli::read_input() else {
+        return cli::CALL_FAILED
+    };
+    let Some(output) = decode(&stream) else {
+        return cli::INVALID
+    };
+    cli::write_output(&output)
+}
+
+/// No stream gives more bytes than this for each of its own.
+const MOST_RATIO: usize = 1032;
+
+/// The stream doesn't record the data's size, so this starts again with twice the room until it has enough.
+#[total]
+fn decode(stream: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ twin.decode stream.now }
+{
+    let most = stream.len().saturating_mul(MOST_RATIO);
+    let mut room = stream.len().saturating_mul(4).saturating_add(1 << 16);
+    'tries: loop {
+        let mut data = Vec::zeroed(room.min(most));
+        match decompress(stream, &mut data) {
+            Ok(len) => {
+                data.truncate(len);
+                return Some(data);
+            }
+            Err(Error::TooSmall) if room < most => room = room.saturating_mul(2),
+            Err(_) => return None,
+        }
+    }
+}

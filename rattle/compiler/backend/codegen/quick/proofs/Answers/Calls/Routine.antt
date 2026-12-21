@@ -2,146 +2,81 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Routine {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌+◌, ◌-◌, ◌<◌
+mod Send {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Existing.Holding use has_any
-from Rattle.flat.specs.Lemmas.Readers.Calls.Routines use calls_routine
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Pushing use
-    in_order-append, length-in_order, pushed_count, pushed_nothing, pushed_op, pushed_symbol,
-    symbol_count
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use bounds as rules, common_steps
-from RattleLists.Elements use take_next
-from RattleLists.Greatest use found_is_within
-from native.List use
-    get_elem?-eq-get_or, length, length-append, length-take, take, take_of_length-le
-from std.List use [], append_assoc, ◌∷◌
-from std.Path use refl, sym, ◌≡◌
+from Rattle.flat.specs.Internal.Invoking use answer_for, front_for, kind_of, symbol_of, symbols_for
+from Rattle.flat.specs.Internal.Lines use Pushed
+from Rattle.flat.specs.Lemmas.Readers.Calls.Sending use is_sent
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Pushing use pushed_count, pushed_op, pushed_then
+from Rattle.flat.specs.Open use count
+from Rattle.flat.types use data-Lowerer as Lowerer
+from native.Bool use eqb
+from native.List use length, length-append
+from std.Bool use false, ◌||◌
+from std.List use [], ◌++◌, ◌∷◌
+from std.Path use ap, subst, ◌∙◌, ◌≡◌
 
-pub calls-routine-loop-index-init : goal.calls-routine-loop-index-init-goal
-calls-routine-loop-index-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = bridge.but known.len.result (
-      simp known.len.ensures.value
-        (record {
-          meaning = (λ _. pushed_nothing known.args.l.old, (refl, refl));
-          flows = search rules;
-          exists = grind_qf;
-        },
-          refl));
-}
+names_its_symbol : (l : Lowerer) (callee : _) (symbols : ℕ)
+    → length l.b.symbols + length (symbols_for callee) ≤ symbols
+    → (eqb (kind_of callee) 1 || eqb (kind_of callee) 2) ≡ false
+    → symbol_of l callee < symbols
+names_its_symbol l callee symbols more direct = grind_qf only (more, direct)
 
-pub calls-routine-push-requires : goal.calls-routine-push-requires-goal
-calls-routine-push-requires known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let same_1 = sym (
-      bridge.element_is known.args.arguments.now known.loop-index.index
-        known.element-arguments.value 0 known.element-arguments.is) in
-    let stays =
-      ((simp (known.len.ensures.value, same_1) at (bridge.beside known.len.result index-holds)).0
-      ).exists in
-    let arguments = known.args.arguments.now in
-    let has = found_is_within suc arguments _ _ (
-      get_elem?-eq-get_or arguments 0 (
-        (simp (known.len.ensures.value, same_1) at
-          (bridge.beside known.len.result known.loop-index-test.is)).0)) in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, same_1)
-        (rw
-            ((simp (known.len.ensures.value, same_1) at
-              (bridge.beside known.len.result known.op.ensures.value)).0)
-            (stays.0.0.0,
-              omega only
-                (has, known.requires.1, stays.0.1.1, has_any known.loop-index.l-b stays.0.0.0)),
-          refl))
+pub calls-send-target-x-requires : goal.calls-send-target-x-requires-goal
+calls-send-target-x-requires known = grind_qf
 
-pub calls-routine-loop-index-preserved : goal.calls-routine-loop-index-preserved-goal
-calls-routine-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = record {
-        meaning =
-            (λ few.
-                let index = known.loop-index.index in
-                let arguments = known.args.arguments.now in
-                let inside : index < length arguments =
-                  grind (usual, rw known.len.ensures.value at known.loop-index-test.is) in
-                let same : known.byte.result ≡ index =
-                  grind (usual, known.byte.ensures.value, known.low.ensures.value, inside, few) in
-                let counted : 0 + length (take index arguments) ≡ index =
-                  grind (usual, length-take index arguments, inside) in
-                rw (take_next arguments index (get_elem?-eq-get_or arguments 0 inside),
-                    in_order-append 0 (take index arguments) _, counted)
-                  (rw
-                    (rw
-                        (← bridge.element_is known.args.arguments.now known.loop-index.index
-                          known.element-arguments.value 0 known.element-arguments.is)
-                        at known.op.ensures.value,
-                      known.word_register.ensures.value (grind (usual, same, inside, few)), same)
-                    at
-                    (pushed_op (index-holds.meaning.0 few) _ _ known.push.ensures.keeps
-                      known.push.ensures.pushes)),
-              index-holds.meaning.1);
-        flows = search rules;
-        exists = grind usual;
-      };
-    })
+pub calls-send-send_front-requires : goal.calls-send-send_front-requires-goal
+calls-send-send_front-requires known = grind_qf
 
-pub calls-routine-name-index-requires : goal.calls-routine-name-index-requires-goal
-calls-routine-name-index-requires known = grind_qf
+pub calls-send-send_staged-requires : goal.calls-send-send_staged-requires-goal
+calls-send-send_staged-requires known =
+    grind_qf only (known.requires, known.target-x.ensures.exists, known.send_front.ensures.exists)
 
-pub calls-routine-push-2-requires : goal.calls-routine-push-2-requires-goal
-calls-routine-push-2-requires known = grind_qf only (known.requires, known.len.ensures.value,
-    known.loop-index-test.is, known.name-index.ensures.exists, known.marker.ensures.value)
+pub calls-send-push-requires : goal.calls-send-push-requires-goal
+calls-send-push-requires known =
+    let pushed = known.target-x.ensures.pushes in
+    let listed : length known.borrow-target.new.b.symbols
+        ≡ length known.args.l.old.b.symbols + length (symbols_for known.args.callee) =
+      rw pushed.is (length-append known.args.l.old.b.symbols _) in
+    let named =
+      names_its_symbol known.args.l.old known.args.callee
+        (length known.borrow-send_staged.new.b.symbols)
+        (grind_qf only
+          (listed, known.send_front.ensures.exists, known.send_staged.ensures.exists)) in
+    (known.send_staged.ensures.exists.0.0.0,
+      rw (known.marker.ensures.value, known.target-x.ensures.parts)
+        (grind_qf only (named, known.send_staged.ensures.exists.0.0.0.0.reads_are_few)))
 
-pub calls-routine-push-3-requires : goal.calls-routine-push-3-requires-goal
-calls-routine-push-3-requires known = grind_qf only (known.requires, known.len.ensures.value,
-    known.loop-index-test.is, known.name-index.ensures.exists, known.marker.ensures.value,
-    known.push-2.ensures.exists, known.op-2.ensures.value)
+pub calls-send-take_results-requires : goal.calls-send-take_results-requires-goal
+calls-send-take_results-requires known = grind_qf
 
-pub calls-routine-returns-clause-writes : goal.calls-routine-returns-clause-writes-goal
-calls-routine-returns-clause-writes known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, known.end-l)
-        (λ (few, are_words).
-            let sent =
-              rw
-                (take_of_length-le _ (
-                  (simp (known.len.ensures.value, known.end-l) at
-                    (bridge.beside known.len.result known.loop-index-test.is)).0))
-                at
-                (((simp (known.len.ensures.value, known.end-l) at
-                      (bridge.beside known.len.result index-holds)).0
-                    ).meaning.0
-                  few) in
-            let named = pushed_symbol sent _ _ _ known.name-index.ensures.meaning in
-            let called =
-              pushed_op named _ _ known.push-2.ensures.keeps known.push-2.ensures.pushes in
-            let all = pushed_op called _ _ known.push-3.ensures.keeps known.push-3.ensures.pushes in
-            let index : known.name-index.result ≡ length known.args.l.old.b.symbols =
-              omega only (known.name-index.ensures.meaning.is_next, symbol_count sent) in
-            calls_routine _ _ _ _ (few, are_words)
-              (rw (← index) known.name-index.range, (known).ranges.rarity)
-              (rw (known.marker.ensures.value, known.op-2.ensures.value, index,
-                    append_assoc _ [ _ ] [ _ ])
-                  at all,
-                omega only (known.push-3.ensures.value, pushed_count called,
-                  length-append _ [ known.marker.result ],
-                  length-in_order 0 known.args.arguments.now)),
-          refl))
+pub calls-send-returns-clause-sends : goal.calls-send-returns-clause-sends-goal
+calls-send-returns-clause-sends known =
+    let front = pushed_then known.target-x.ensures.pushes known.send_front.ensures.meaning in
+    let same = ap (λ (it : Lowerer). it.outgoing) front.is in
+    let listed =
+      subst (λ ops. Pushed known.borrow-send_front.new known.borrow-send_staged.new ops []) same
+        known.send_staged.ensures.meaning in
+    let called =
+      pushed_op (pushed_then front listed) _ _ known.push.ensures.keeps known.push.ensures.pushes in
+    let sent =
+      front_for known.args.way known.args.place known.target-x.result.2
+      ++ known.args.l.old.outgoing in
+    let call = record known.marker.result { x = known.target-x.result.0 } in
+    let counted : count known.borrow-push.new ≡ count known.args.l.old.b + length sent + 1 =
+      omega only (pushed_count called, length-append sent [ call ]) in
+    let all = pushed_then called known.take_results.ensures.pushes in
+    let short = rw known.target-x.ensures.parts at known.target-x.range-field-1 in
+    λ (_, fine) words staged.
+      is_sent known.args.l.old _ known.args.callee known.args.way known.args.place _
+        (rw (known.marker.ensures.value, known.target-x.ensures.parts) at all)
+        (known.take_results.ensures.answer
+          ∙ ap (λ at. answer_for known.args.way at known.args.place)
+              (rw known.target-x.ensures.parts at counted))
+        short (known.take_results.range, known.take_results.ensures.next) fine words staged
 
-pub calls-routine-returns-clause-last : goal.calls-routine-returns-clause-last-goal
-calls-routine-returns-clause-last known = grind (usual, common_steps)
-
-pub calls-routine-returns-clause-exists : goal.calls-routine-returns-clause-exists-goal
-calls-routine-returns-clause-exists known = rw known.end-l (search rules)
+pub calls-send-returns-clause-exists : goal.calls-send-returns-clause-exists-goal
+calls-send-returns-clause-exists known = grind_qf only (known.target-x.ensures.exists,
+    known.send_front.ensures.exists, known.send_staged.ensures.exists, known.push.ensures.exists,
+    known.take_results.ensures.exists)

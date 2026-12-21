@@ -1,301 +1,557 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
-//! Translates an item (level.rs) into AnTT declarations (out.rs's slots), and tells what each needs unfolded.
-//! A type-valued definition gives the type and its code, a predicate its code in Ω and a record. Inductive types are ind.rs's.
-use crate::base;
-use crate::env::*;
-use crate::fail;
-use crate::kernel::T;
-pub use crate::kernel::open_by_mark;
-use crate::level::{self, ItemId};
-use crate::out::*;
-use crate::sig::*;
-use crate::term::{N::*, *};
-use crate::tr::*;
+//! Lean's declarations, read from the dump that lean/Dump.lean writes. This is the first step: it also puts in the overrides of
+//! base/TrOv.lean and declares the twins (twin.rs). After that the declarations don't change, and all threads share them.
+//! Terms stay in the dump's format until a thread imports one into its own arena (term.rs).
+use crate::term::*;
 use crate::util::*;
-#[path = "sigs.rs"]
-pub mod sigs;
+use std::sync::OnceLock;
 
-#[derive(Default)]
-pub struct Done {
-    pub slots: Vec<Slot>,
-    /// What must unfold in the signatures, and in the body outside proofs.
-    pub sig_needs: Vec<ItemId>, pub data_needs: Vec<ItemId>,
-    /// The part of sig_needs that comes from the statements of hoisted proofs.
-    pub extra_needs: Vec<ItemId>,
-    pub fail: Option<Fail>,
+/// An interned name. Names compare by number.
+pub type Name = u32;
+/// A term of the dump. Cx::import makes it a term of a thread.
+pub type Raw = u32;
+
+/// The kind of a binder: (x), {x}, ⦃x⦄ or [x].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Bi { Explicit, Implicit, Strict, Inst }
+/// The hint that tells Lean's kernel which side of a comparison to unfold first. Regular has the definition's height.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hint { Opaque, Abbrev, Regular(u32) }
+/// Lean's reducibility attribute.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Red { Reducible, InstanceReducible, ImplicitReducible, Semireducible, Irreducible }
+
+/// Most fields of Ind, Rule and Rec are those of Lean's InductiveVal, RecursorRule and RecursorVal.
+pub struct Ind {
+    pub params: usize, pub indices: usize, pub all: Vec<Name>, pub ctors: Vec<Name>,
+    nested: usize, recursive: bool, pub reflexive: bool,
+    /// Declared by 'structure' or 'class': the fields' names, in the constructor's order.
+    pub fields: Option<Vec<Name>>,
+}
+impl Ind {
+    /// One constructor, no index, not recursive: Lean has η for it.
+    pub fn structure_like(&self) -> bool { self.ctors.len() == 1 && self.indices == 0 && !self.recursive }
+}
+pub struct Rule { pub ctor: Name, pub fields: usize, pub rhs: Raw }
+pub struct Rec {
+    pub all: Vec<Name>, pub params: usize, pub indices: usize, pub motives: usize, pub minors: usize,
+    pub k: bool, pub rules: Vec<Rule>,
+    /// The type of the major premise.
+    pub ind: Name,
+}
+impl Rec {
+    /// The position of the major premise.
+    pub fn major(&self) -> usize { self.params + self.motives + self.minors + self.indices }
+}
+pub enum Kind {
+    Axiom, Quot,
+    Thm(Raw), Opaque(Raw), Def(Raw, Hint),
+    Ind(Ind),
+    Ctor { ind: Name, params: usize, fields: usize },
+    Rec(Rec),
+}
+/// A projection function of a structure.
+#[derive(Clone, Copy)]
+pub struct ProjFn { pub ctor: Name, pub params: usize, pub index: usize, pub class: bool }
+pub struct Decl {
+    pub name: Name, pub module: u32, pub levels: Vec<Name>, pub ty: Raw, pub kind: Kind,
+    pub red: Red, pub instance: bool, pub class: bool, pub matcher: bool, pub aux_rec: bool, pub no_confusion: bool,
+    pub proj: Option<ProjFn>,
+    /// First and last line of the command, if Lean records one.
+    pub range: Option<(u32, u32)>,
+}
+impl Decl {
+    /// A definition that unfolds everywhere because of how Lean marks it.
+    pub fn open_by_mark(&self) -> bool {
+        matches!(self.kind, Kind::Def(..)) && (matches!(self.red, Red::Reducible | Red::InstanceReducible | Red::ImplicitReducible) || matches!(self.kind, Kind::Def(_, Hint::Abbrev))
+            || self.instance || self.matcher || self.aux_rec || self.no_confusion || self.proj.is_some())
+    }
+}
+pub struct Module {
+    pub name: String,
+    /// Each comes after those that it uses. An inductive block stands together: types, constructors, recursors.
+    pub decls: Vec<Name>,
 }
 
-impl Tr {
-    /// The item's constant and its levels.
-    pub fn own(&mut self, item: ItemId) -> (Name, Ls) {
-        let own = level::own_levels(&mut self.cx, item);
-        (level::item_const(item).0, self.cx.levels(&own))
+#[derive(Default)]
+pub struct Env {
+    pub names: Vec<String>,
+    ids: Map<String, Name>,
+    /// By name; None for a name that is no constant of the dump.
+    pub decls: Vec<Option<Decl>>,
+    /// In import order.
+    pub modules: Vec<Module>,
+    cells: &'static [Cell],
+    /// The terms of overrides and twins, numbered after cells.
+    more: Vec<Cell>,
+    /// By name: the definition leads to twin::OPS, through definitions that get twins or are unfolded in place.
+    pub reach: Vec<bool>,
+    /// From a definition to its twin and the theorem that the two are equal.
+    pub twin: Map<Name, (Name, Name)>,
+    /// From a twin or its theorem back to the definition.
+    pub twinned: Map<Name, Name>,
+}
+/// The one instance that gets a twin, for proofs by decide over all its elements.
+pub const TWINNED_INSTANCE: &str = "ZMod.commRing";
+pub static ENV: OnceLock<Env> = OnceLock::new();
+pub fn env() -> &'static Env { ENV.get().unwrap() }
+pub fn decl(c: Name) -> &'static Decl { env().decls[c as usize].as_ref().unwrap_or_else(|| crate::fail!("missing", "{} isn't in the dump", show(c))) }
+pub fn ind(c: Name) -> &'static Ind { if let Kind::Ind(i) = &decl(c).kind { i } else { crate::fail!("ind", "{} isn't an inductive type", show(c)) } }
+pub fn find(s: &str) -> Option<Name> { env().ids.get(s).copied().filter(|&c| env().decls[c as usize].is_some()) }
+pub fn named(s: &str) -> Name { find(s).unwrap_or_else(|| crate::fail!("missing", "{s} isn't in the dump")) }
+pub fn show(c: Name) -> &'static str { &env().names[c as usize] }
+
+// The dump (lean/dump.c) is a list of cells, each of two u32 words. The header has four u64: a magic number, and the cells where the
+// declarations, their order and the names start. Each term has a segment of its own, and a Raw is the segment's first cell, which has
+// the root and the number of cells. The nodes and levels follow, each after its parts, which it refers to by their cell in the segment.
+// A node's first word has its tag in the top four bits.
+type Cell = [u32; 2];
+const MAGIC: usize = 0x31504d55444e4c;
+const APP: u32 = 0; const VAR: u32 = 1; const CONST: u32 = 2; const SORT: u32 = 3; const LAM: u32 = 4; const PI: u32 = 5; const LET: u32 = 6;
+const PROJ: u32 = 7; const NAT: u32 = 8; const STR: u32 = 9; const LZERO: u32 = 10; const LSUCC: u32 = 11; const LMAX: u32 = 12;
+const LIMAX: u32 = 13; const LPARAM: u32 = 14; const LIST: u32 = 15;
+#[inline] fn split(c: Cell) -> (u32, u32) { (c[0] >> 28, c[0] & 0xfff_ffff) }
+/// The number of cells of a node.
+#[inline] fn width(tag: u32, a: u32) -> usize {
+    match tag { LAM | PI | LET | PROJ => 2, NAT | LIST => a as usize / 2 + 1, STR => (a as usize + 3) / 4 / 2 + 1, _ => 1 }
+}
+fn bi(k: u32) -> Bi { [Bi::Explicit, Bi::Implicit, Bi::Strict, Bi::Inst][k as usize] }
+fn flat(cells: &[Cell]) -> &[u32] { unsafe { std::slice::from_raw_parts(cells.as_ptr() as *const u32, cells.len() * 2) } }
+fn bytes(words: &[u32]) -> &[u8] { unsafe { std::slice::from_raw_parts(words.as_ptr() as *const u8, words.len() * 4) } }
+extern "C" { fn mmap(addr: *mut u8, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut u8; }
+const PROT_READ: i32 = 1; const MAP_SHARED: i32 = 1;
+
+struct Words(&'static [u32]);
+impl Words {
+    fn w(&mut self) -> u32 { let x = self.0[0]; self.0 = &self.0[1..]; x }
+    fn n(&mut self) -> usize { self.w() as usize }
+    fn list(&mut self) -> Vec<u32> { let n = self.n(); let (a, b) = self.0.split_at(n); self.0 = b; a.to_vec() }
+}
+
+impl Env {
+    /// The dump, with the overrides of the dumps that TR_OV lists (paths, with : between).
+    pub fn load(path: &str) -> Env {
+        let mut env = Env::read(path);
+        let overrides: Vec<Env> = std::env::var("TR_OV").unwrap_or_default().split(':').filter(|p| !p.is_empty()).map(Env::read).collect();
+        if !overrides.is_empty() { env.add_overrides(&overrides) }
+        env.declare_twins();
+        env
     }
-    /// The item's own constant, as a use names it.
-    pub fn own_global(&mut self, item: ItemId, part: &'static str) -> A {
-        let (n, l) = (self.name(item, part), level::level_params(item).join(", "));
-        self.l.o.global(&n, &l)
-    }
-    /// Opens the telescope of the type t, from level 1.
-    pub fn open_sig(&mut self, mut t: E, sig: &Sig) -> (Vec<E>, E) {
-        let mut xs = vec![];
-        for p in &sig.params {
-            let Pi(a, b) = self.cx.n(t) else { unreachable!() };
-            let a = self.cx.inst(a, &xs);
-            let tag = match p.kind { PK::Data => DATA, PK::Type { .. } => UNBUNDLED, PK::Proof(s) => proof_tag(s) };
-            let x = self.cx.local(xs.len() as u32 + 1, a, tag);
-            for code in [false, true] {
-                if (code && tag != UNBUNDLED) || self.l.vars.contains_key(&(x, code)) { continue }
-                let v = self.l.o.new_var(if code { &p.code } else { &p.name }, (xs.len() as u32 + 1) * 2 + code as u32);
-                self.l.vars.insert((x, code), v);
+    /// Sets reach, and declares the twin c.nat and c.nat_eq : c = c.nat for the definitions c that have it and aren't unfolded in place.
+    /// The terms stored here only tell which constants these use. Cx::const_type and Cx::value make the real ones.
+    fn declare_twins(&mut self) {
+        let ops: Set<Name> = crate::twin::OPS.iter().filter_map(|s| self.ids.get(*s).copied()).collect();
+        // The base replaces the bodies of these two, so what Lean's bodies use doesn't count.
+        let replaced: Set<Name> = ["Nat.div", "Nat.modCore"].iter().filter_map(|s| self.ids.get(*s).copied()).collect();
+        let (Some(&eq), Some(&refl)) = (self.ids.get("Eq"), self.ids.get("Eq.refl")) else { return };
+        let mut reach = vec![false; self.names.len()];
+        for m in 0..self.modules.len() {
+            let mut out = vec![];
+            for c in std::mem::take(&mut self.modules[m].decls) {
+                out.push(c);
+                let d = self.decls[c as usize].as_ref().unwrap();
+                let Kind::Def(v, hint) = d.kind else { continue };
+                if d.matcher || d.aux_rec || d.no_confusion || replaced.contains(&c) || self.ends_in_sort(d.ty) { continue }
+                if !ops.contains(&c) && !self.names_any(v, |k| reach.get(k as usize) == Some(&true)) { continue }
+                let s = self.segment(d.ty).to_vec();
+                let (mut i, mut poly) = (s[0][0] as usize, !d.levels.is_empty());
+                while split(s[i]).0 == PI {
+                    let mut a = split(s[i]).1 as usize;
+                    while split(s[a]).0 == PI { a = s[a][1] as usize }
+                    poly |= split(s[a]).0 == SORT && split(s[split(s[a]).1 as usize]).0 != LZERO;
+                    i = s[i][1] as usize
+                }
+                // A definition over types or levels gets no twin. It is unfolded in place if it is open, and else left as it is.
+                if poly { reach[c as usize] = d.open_by_mark(); continue }
+                reach[c as usize] = true;
+                while split(s[i]).0 == APP { i = split(s[i]).1 as usize }
+                let decides = split(s[i]).0 == CONST && self.names[split(s[i]).1 as usize].starts_with("Decidable");
+                // These are unfolded in place too, but a decision procedure gets a twin.
+                if (d.instance || hint == Hint::Abbrev || d.proj.is_some()) && !decides && self.names[c as usize] != TWINNED_INSTANCE { continue }
+                let (module, ty, red) = (d.module, d.ty, d.red);
+                if [".nat", ".nat_eq"].iter().any(|s| self.ids.get(&format!("{}{s}", self.names[c as usize])).is_some_and(|&n| self.decls[n as usize].is_some())) {
+                    assert!(!ops.contains(&c), "the dump declares a name that the base has for the twin of {}", self.names[c as usize]);
+                    continue;
+                }
+                let (t, e) = (self.intern(&format!("{}.nat", self.names[c as usize])), self.intern(&format!("{}.nat_eq", self.names[c as usize])));
+                let mut raw = |head: Name, args: &[Name]| {
+                    let (mut s, root) = (s.clone(), s[0][0]);
+                    let mut push = |cell: Cell| { s.push(cell); s.len() as u32 - 1 };
+                    let no_levels = push([LIST << 28, 0]);
+                    let zero = push([LZERO << 28, 0]);
+                    let one = push([LSUCC << 28 | zero, 0]);
+                    let one = push([LIST << 28 | 1, one]);
+                    let f = push([CONST << 28 | head, one]);
+                    let mut f = push([APP << 28 | f, root]);
+                    for &a in args { let a = push([CONST << 28 | a, no_levels]); f = push([APP << 28 | f, a]) }
+                    s[0] = [f, s.len() as u32];
+                    self.more.extend(s);
+                    (self.cells.len() + self.more.len() - f as usize - 1) as Raw
+                };
+                let (ety, ev) = (raw(eq, &[c, t]), raw(refl, &[c]));
+                let blank = |name, ty, kind, red| Decl { name, module, levels: vec![], ty, kind, red, instance: false, class: false,
+                    matcher: false, aux_rec: false, no_confusion: false, proj: None, range: None };
+                self.decls[t as usize] = Some(blank(t, ty, Kind::Def(v, if hint == Hint::Abbrev { Hint::Regular(1) } else { hint }), red));
+                self.decls[e as usize] = Some(blank(e, ety, Kind::Thm(ev), Red::Semireducible));
+                self.twin.insert(c, (t, e)); self.twinned.insert(t, c); self.twinned.insert(e, c);
+                out.extend([t, e]);
             }
-            xs.push(x);
-            t = b;
+            self.modules[m].decls = out;
         }
-        let r = self.cx.inst(t, &xs);
-        (xs, r)
+        reach.resize(self.names.len(), false);
+        self.reach = reach;
     }
-    /// The AnTT type of a local; for an unbundled type, of its carrier or of its code.
-    pub fn local_ty(&mut self, x: E, code: bool) -> A {
-        let (a, tag) = (self.cx.local_type(x), self.cx.tag(x));
-        if tag == DATA { return self.ty(a) }
-        if tag > 1 { return self.form_ty(tag - 2, a) }
-        let (mut t, mut ys) = (a, vec![]);
-        while let Pi(d, b) = self.cx.n(t) {
-            let g = self.first_tag(d);
-            let y = self.fresh(t, d, g, &[x, *ys.last().unwrap_or(&x)]);
-            ys.push(y);
-            t = self.cx.inst(b, &[y]);
+    /// Whether the type, as written, ends in a Sort.
+    fn ends_in_sort(&self, e: Raw) -> bool {
+        let s = self.segment(e);
+        let mut i = s[0][0] as usize;
+        while split(s[i]).0 == PI { i = s[i][1] as usize }
+        split(s[i]).0 == SORT
+    }
+    fn intern(&mut self, s: &str) -> Name {
+        if let Some(&n) = self.ids.get(s) { return n }
+        self.names.push(s.into());
+        self.decls.push(None);
+        self.ids.insert(s.into(), self.names.len() as Name - 1);
+        self.names.len() as Name - 1
+    }
+    /// Copies a term of another dump. map gives this dump's number for each name of the other, and levels renames level parameters.
+    fn copy(&mut self, from: &Env, e: Raw, map: &[Name], levels: &[(Name, Name)]) -> Raw {
+        let (s, at, mut i) = (from.segment(e), self.more.len(), 1);
+        self.more.extend_from_slice(s);
+        let t = &mut self.more[at..];
+        while i < s.len() {
+            let (tag, a) = split(s[i]);
+            match tag {
+                CONST => t[i][0] = tag << 28 | map[a as usize],
+                LPARAM => t[i][0] = tag << 28 | levels.iter().find(|p| p.0 == a).map_or(map[a as usize], |p| p.1),
+                PROJ => t[i][1] = map[s[i][1] as usize],
+                LAM | PI => t[i + 1][0] = map[s[i + 1][0] as usize],
+                LET => t[i + 1][1] = map[(s[i + 1][1] & 0x7fff_ffff) as usize] | s[i + 1][1] & 1 << 31,
+                _ => {}
+            }
+            i += width(tag, a);
         }
-        let Sort(l) = self.cx.n(t) else { unreachable!() };
-        let l = level::alevel(&mut self.cx, l);
-        let mut r = if code {
-            let (f, vs) = (self.var(x, false), ys.iter().map(|&y| self.var(y, false)).collect::<Vec<_>>());
-            let f = self.l.o.apps(f, &vs);
-            self.l.o.call("Coded", &l, &[f])
-        } else { self.l.o.univ(&l) };
-        for &y in ys.iter().rev() {
-            let (u, v) = (self.local_ty(y, false), self.v(y, false));
-            r = self.l.o.mk(AN::Pi(v, u, r));
+        (self.cells.len() + at) as Raw
+    }
+    /// X, and each private X, gets the value of TrOv.X (with « » dropped), and a use of TrOv.X becomes a use of X.
+    /// What an override uses comes before X, so a constant of a later module moves to X's module.
+    fn add_overrides(&mut self, files: &[Env]) {
+        let mut maps: Vec<Vec<Name>> = files.iter().map(|f| f.names.iter().map(|s| self.intern(s)).collect()).collect();
+        let mut known: Vec<bool> = self.decls.iter().map(|d| d.is_some()).collect();
+        for (f, map) in files.iter().zip(&maps) { for d in f.decls.iter().flatten() { known[map[d.name as usize] as usize] = true } }
+        let mut private: Map<&str, Vec<Name>> = Map::default();
+        for (c, s) in self.names.iter().enumerate() {
+            if let (true, true, Some(k)) = (known[c], s.starts_with("_private."), s.find(".0.")) { private.entry(&s[k + 3..]).or_default().push(c as Name) }
         }
-        r
-    }
-    /// The binders of a signature. takes: which codes it takes. coded: it is the code of a type.
-    pub fn binders(&mut self, xs: &[E], sig: &Sig, takes: &[bool], coded: bool) -> Vec<Binder> {
-        let mut r = vec![];
-        for (i, p) in sig.params.iter().enumerate().take(xs.len()) {
-            let mode = sig.mode(p, coded);
-            r.push(Binder { mode, name: p.name.clone(), var: self.v(xs[i], false), ty: self.local_ty(xs[i], false) });
-            if takes[i] { r.push(Binder { mode: Mode::Inst, name: p.code.clone(), var: self.v(xs[i], true), ty: self.local_ty(xs[i], true) }) }
-        }
-        r
-    }
-    /// For each x: does its code stand in the terms?
-    pub fn codes_in(&mut self, xs: &[E], terms: &[A]) -> Vec<bool> {
-        let free = self.l.o.variables(terms);
-        xs.iter().map(|&x| self.cx.tag(x) == UNBUNDLED && free.contains(&self.v(x, true))).collect()
-    }
-    /// The head at the variables of its telescope.
-    pub fn at_vars(&mut self, mut f: A, bs: &[Binder]) -> A {
-        for b in bs { let x = self.l.o.var(b.var); f = self.l.o.named(f, b.mode, &b.name, x) }
-        f
-    }
-    /// The definitions that a trace unfolds. Projection functions are left out, since their uses are translated as projections.
-    pub fn items_of(&mut self, t: T) -> Vec<ItemId> {
-        let mut r = vec![];
-        self.l.dear |= self.cx.is_dear(t);
-        for e in self.cx.needs(t).unfold {
-            let Const(c, ls) = self.cx.n(e) else { unreachable!() };
-            if decl(c).proj.is_some() { continue }
-            let u = level::resolve(&mut self.cx, c, ls);
-            if !r.contains(&u.item) { r.push(u.item) }
-        }
-        r
-    }
-    /// The names for an unfolding line.
-    pub fn line(&mut self, items: &[ItemId]) -> Vec<String> {
-        let mut r = vec![];
-        for &i in items {
-            if let Some(row) = base::row(i, "main") { if row.open == "unfoldable" { r.push(row.antt.clone()) } continue }
-            if self.open.is_some_and(|o| o.contains(&i)) { continue }
-            let part = if self.sig(i).res == Res::Pred { "code" } else { "main" };
-            r.push(self.name(i, part));
-        }
-        r.sort();
-        r
-    }
-    /// A proof r of p that stands in data, and whose check needs t. If t has a shut definition, the proof becomes a lemma with an unfolding line of its own.
-    pub fn hoist(&mut self, r: A, a: E, p: E, s: Sh, t: T) -> A {
-        let mut items = self.items_of(t);
-        items.retain(|&i| !open_by_mark(level::item_const(i).0));
-        let line = self.line(&items);
-        if line.is_empty() { return r }
-        if let Some(&h) = self.l.hoisted.get(&(r, p)) { return h }
-        if self.l.types.1 { fail!("internal", "the type of a let can't have a lemma of its own") }
-        let (mut xs, mut todo, mut seen) = (vec![], vec![a, p], Set::default());
-        while let Some(e) = todo.pop() {
-            if self.cx.level(e) == 0 || !seen.insert(e) { continue }
-            if let LetLocal(..) = self.cx.n(e) { fail!("let", "a proof under a let can't become a lemma") }
-            if let Local(_, t, _) = self.cx.n(e) { xs.push(e); todo.push(t) } else { self.cx.n(e).map(|x, _| { todo.push(x); x }); }
-        }
-        xs.sort_by_key(|&x| self.cx.level(x));
-        let m = self.cx.mark();
-        let result = self.form_ty(s, p);
-        let tys: Vec<A> = xs.iter().map(|&x| self.local_ty(x, false)).collect();
-        let codes = self.codes_in(&xs, &[&tys[..], &[result, r]].concat());
-        let mut bs = vec![];
-        for (i, &x) in xs.iter().enumerate() {
-            for code in [false, true] {
-                if code && !codes[i] { continue }
-                let var = self.v(x, code);
-                let hint = self.l.o.text(self.l.o.vars[var as usize].hint).to_string();
-                let mut name = crate::names::names().param(&hint);
-                while bs.iter().any(|b: &Binder| b.name == name) { name = crate::names::names().param(&format!("{name}'")) }
-                bs.push(Binder { mode: Mode::Explicit, name, var, ty: if code { self.local_ty(x, true) } else { tys[i] } });
+        // (file, override, target). Only a declaration with a range is an override; one without is auxiliary.
+        let mut over = vec![];
+        for (k, f) in files.iter().enumerate() {
+            for d in f.decls.iter().flatten() {
+                let (Some(x), Some(_)) = (f.names[d.name as usize].strip_prefix("TrOv."), d.range) else { continue };
+                let x = x.replace(['«', '»'], "");
+                let public = self.ids.get(&x).copied().filter(|&c| known[c as usize]);
+                for c in public.into_iter().chain(private.get(&*x).into_iter().flatten().copied()) { if !over.iter().any(|o: &(usize, Name, Name)| o.2 == c) { over.push((k, d.name, c)) } }
             }
         }
-        let extra = self.cx.take(m);
-        self.l.sig_extra.push(extra);
-        let h = if self.open.is_none() { self.l.o.mk(AN::Ann(result, r)) } else {
-            let item = self.l.item;
-            let name = base::item_name(item, &format!("aux{}", self.l.aux.len() + 1));
-            let levels = level::level_params(item);
-            let f = self.l.o.global(&name, &levels.join(", "));
-            let h = self.at_vars(f, &bs);
-            self.l.aux.push(Slot { name, lean: String::new(), kind: "aux", levels, binders: bs, result, body: Body::Term(r), abbrev: false, unfolding: line, mutual: 0 });
-            h
+        let gone: Map<Name, Name> = over.iter().rev().map(|&(k, o, c)| (maps[k][o as usize], c)).collect();
+        for map in &mut maps { for n in map { if let Some(&c) = gone.get(n) { *n = c } } }
+        // An auxiliary declaration of TrOv.X takes a free name under X.
+        let mut renamed = Set::default();
+        for (f, map) in files.iter().zip(&mut maps) {
+            for d in f.decls.iter().flatten() {
+                let (Some(x), None) = (f.names[d.name as usize].strip_prefix("TrOv."), d.range) else { continue };
+                let mut x = x.replace(['«', '»'], "");
+                while self.ids.contains_key(&x) { x += "_1" }
+                map[d.name as usize] = self.intern(&x);
+                renamed.insert(map[d.name as usize]);
+            }
+        }
+        let mut index: Map<String, u32> = self.modules.iter().enumerate().map(|(i, m)| (m.name.clone(), i as u32)).collect();
+        for (f, map) in files.iter().zip(&maps) {
+            let mut mods: Vec<u32> = vec![];
+            for m in &f.modules {
+                let n = self.modules.len() as u32;
+                let i = *index.entry(m.name.clone()).or_insert(n);
+                if i == n { self.modules.push(Module { name: m.name.clone(), decls: vec![] }) }
+                mods.push(i);
+            }
+            let at = |n: Name| map[n as usize];
+            let all = |ns: &[Name]| ns.iter().map(|&n| at(n)).collect::<Vec<_>>();
+            for d in f.decls.iter().flatten() {
+                if self.decls[at(d.name) as usize].is_some() || self.names[at(d.name) as usize] != f.names[d.name as usize] && !renamed.contains(&at(d.name)) { continue }
+                let mut cp = |e: Raw| self.copy(f, e, map, &[]);
+                let kind = match &d.kind {
+                    Kind::Axiom => Kind::Axiom,
+                    Kind::Quot => Kind::Quot,
+                    Kind::Thm(v) => Kind::Thm(cp(*v)),
+                    Kind::Opaque(v) => Kind::Opaque(cp(*v)),
+                    Kind::Def(v, h) => Kind::Def(cp(*v), *h),
+                    Kind::Ind(i) => Kind::Ind(Ind { all: all(&i.all), ctors: all(&i.ctors), fields: i.fields.as_ref().map(|x| all(x)), ..*i }),
+                    Kind::Ctor { ind, params, fields } => Kind::Ctor { ind: at(*ind), params: *params, fields: *fields },
+                    Kind::Rec(r) => Kind::Rec(Rec {
+                        all: all(&r.all), ind: at(r.ind),
+                        rules: r.rules.iter().map(|u| Rule { ctor: at(u.ctor), fields: u.fields, rhs: cp(u.rhs) }).collect(), ..*r
+                    }),
+                };
+                let ty = cp(d.ty);
+                self.decls[at(d.name) as usize] = Some(Decl {
+                    name: at(d.name), module: mods[d.module as usize], levels: all(&d.levels), ty, kind,
+                    proj: d.proj.map(|p| ProjFn { ctor: at(p.ctor), ..p }), ..*d
+                });
+            }
+        }
+        for &(k, o, c) in &over {
+            let (d, x) = (files[k].decls[o as usize].as_ref().unwrap(), self.decls[c as usize].as_ref().unwrap());
+            let (Kind::Thm(v) | Kind::Def(v, _) | Kind::Opaque(v)) = d.kind else { panic!("the override {} doesn't have a value", files[k].names[o as usize]) };
+            assert!(d.levels.len() == x.levels.len(), "the override {} has another number of universe levels than its target", files[k].names[o as usize]);
+            let levels: Vec<_> = d.levels.iter().copied().zip(x.levels.iter().copied()).collect();
+            let v = self.copy(&files[k], v, &maps[k], &levels);
+            let x = self.decls[c as usize].as_mut().unwrap();
+            match &mut x.kind { Kind::Thm(w) | Kind::Def(w, _) | Kind::Opaque(w) => *w = v, _ => panic!("{} can't be overridden because it doesn't have a value", self.names[c as usize]) }
+        }
+        let changed: Set<Name> = over.iter().map(|o| o.2).collect();
+        let mut state = vec![0u8; self.names.len()];
+        for m in 0..self.modules.len() {
+            let mut out = vec![];
+            for c in std::mem::take(&mut self.modules[m].decls) {
+                if changed.contains(&c) { self.place(c, m as u32, m as u32, &mut state, &mut out) }
+                else if state[c as usize] == 0 { state[c as usize] = 2; out.push(c) }
+            }
+            self.modules[m].decls.extend(out);
+        }
+    }
+    /// Puts c's block after what it uses, in module or an earlier one. out collects the constants of the module current.
+    /// state is 1 for a constant whose uses are being placed, and 2 for one that is placed.
+    fn place(&mut self, c: Name, module: u32, current: u32, state: &mut [u8], out: &mut Vec<Name>) {
+        if state[c as usize] == 2 { return }
+        assert!(state[c as usize] == 0, "an override makes {} use itself", self.names[c as usize]);
+        let block = self.block(c);
+        let mut uses = vec![];
+        for &x in &block {
+            state[x as usize] = 1;
+            let d = self.decls[x as usize].as_ref().unwrap();
+            uses.extend(self.constants(d.ty));
+            if let Kind::Thm(v) | Kind::Def(v, _) | Kind::Opaque(v) = d.kind { uses.extend(self.constants(v)) }
+        }
+        let module = module.min(self.decls[c as usize].as_ref().unwrap().module);
+        for u in uses { if block.len() == 1 || !block.contains(&u) { self.place(u, module, current, state, out) } }
+        for x in block {
+            state[x as usize] = 2;
+            self.decls[x as usize].as_mut().unwrap().module = module;
+            if module < current { self.modules[module as usize].decls.push(x) } else { out.push(x) }
+        }
+    }
+    /// The types, constructors and recursors that are declared with c; c alone if it is none of these.
+    fn block(&self, c: Name) -> Vec<Name> {
+        let ind = |n: Name| match &self.decls[n as usize].as_ref().unwrap().kind { Kind::Ind(i) => i, _ => unreachable!() };
+        let all = match &self.decls[c as usize].as_ref().unwrap().kind {
+            Kind::Ind(i) => &i.all,
+            Kind::Ctor { ind: i, .. } => &ind(*i).all,
+            Kind::Rec(r) => &r.all,
+            _ => return vec![c],
         };
-        self.l.hoisted.insert((r, p), h);
-        h
+        let recs = all.iter().map(|&i| format!("{}.rec", self.names[i as usize]))
+            .chain((1..=ind(all[0]).nested).map(|k| format!("{}.rec_{k}", self.names[all[0] as usize])));
+        all.iter().copied().chain(all.iter().flat_map(|&i| ind(i).ctors.clone())).chain(recs.map(|s| self.ids[&s])).collect()
     }
-    fn value_at(&mut self, c: Name, ls: Ls, xs: &[E]) -> E {
-        let Some(v) = self.cx.const_value(c, ls) else { fail!("axiom", "{}", show(c)) };
-        self.cx.beta(v, xs)
+    fn read(path: &str) -> Env {
+        use std::os::fd::AsRawFd;
+        let file = std::fs::File::open(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let len = file.metadata().unwrap().len() as usize;
+        let all: &'static [u8] = unsafe {
+            let p = mmap(std::ptr::null_mut(), len, PROT_READ, MAP_SHARED, file.as_raw_fd(), 0);
+            assert!(p as isize != -1, "{path}: can't map the file into memory");
+            std::slice::from_raw_parts(p, len)
+        };
+        let cells: &'static [Cell] = unsafe { std::slice::from_raw_parts(all.as_ptr() as *const Cell, len / 8) };
+        let at = |i: usize| cells[i][0] as usize | (cells[i][1] as usize) << 32;
+        assert!(len > 32 && at(0) == MAGIC, "{path} isn't a complete dump");
+        let count = cells[at(3)][0] as usize;
+        let ends = &flat(&cells[at(3)..])[1..=count];
+        let text = &all[at(3) * 8 + 4 + 4 * count..];
+        let mut env = Env { cells, ..Env::default() };
+        env.names.reserve(count);
+        env.ids.reserve(count);
+        let mut from = 0;
+        for (i, &to) in ends.iter().enumerate() {
+            let s = String::from_utf8_lossy(&text[from..to as usize]).into_owned();
+            env.ids.insert(s.clone(), i as Name);
+            env.names.push(s);
+            from = to as usize;
+        }
+        let mut r = Words(flat(&cells[at(1)..at(2)]));
+        for _ in 0..r.n() {
+            let name = env.names[r.n()].clone();
+            r.list(); // its imports, not used
+            env.modules.push(Module { name, decls: vec![] });
+        }
+        env.decls.resize_with(count, || None);
+        loop {
+            let name = r.w();
+            if name == 0 { break }
+            let (module, levels, ty, f) = (r.w(), r.list(), r.w(), r.w());
+            let on = |k: u32| f >> k & 1 == 1;
+            let proj = on(10).then(|| ProjFn { ctor: r.w(), params: r.n(), index: r.n(), class: r.w() == 1 });
+            let range = on(11).then(|| (r.w(), r.w()));
+            if on(12) { r.w(); } // the argument of a structural recursion, not used
+            let kind = match r.w() {
+                0 => Kind::Axiom,
+                1 => Kind::Quot,
+                2 => Kind::Thm(r.w()),
+                3 => Kind::Opaque(r.w()),
+                4 => Kind::Def(r.w(), match r.w() { 0 => Hint::Opaque, 1 => Hint::Abbrev, h => Hint::Regular(h - 2) }),
+                5 => {
+                    let (params, indices, all, ctors, nested, g) = (r.n(), r.n(), r.list(), r.list(), r.n(), r.w());
+                    Kind::Ind(Ind { params, indices, all, ctors, nested, recursive: g & 1 != 0, reflexive: g & 2 != 0, fields: (g & 4 != 0).then(|| r.list()) })
+                }
+                6 => { let (ind, _index) = (r.w(), r.w()); Kind::Ctor { ind, params: r.n(), fields: r.n() } }
+                _ => Kind::Rec(Rec {
+                    all: r.list(), params: r.n(), indices: r.n(), motives: r.n(), minors: r.n(), k: r.w() == 1, ind: r.w(),
+                    rules: (0..r.n()).map(|_| Rule { ctor: r.w(), fields: r.n(), rhs: r.w() }).collect(),
+                }),
+            };
+            let red = [Red::Reducible, Red::InstanceReducible, Red::ImplicitReducible, Red::Semireducible, Red::Irreducible][(f & 15) as usize];
+            env.decls[name as usize] = Some(Decl {
+                name, module, levels, ty, kind, red, instance: on(4), class: on(5), matcher: on(6), aux_rec: on(7), no_confusion: on(8),
+                proj, range,
+            });
+        }
+        for c in Words(flat(&cells[at(2)..at(3)])).list() {
+            let m = env.decls[c as usize].as_ref().unwrap().module;
+            env.modules[m as usize].decls.push(c);
+        }
+        env
     }
-    /// The body as terms: the main one, and the code of a type.
-    fn body(&mut self, c: Name, ls: Ls, xs: &[E], r: E, res: Res) -> (A, Option<A>) {
-        let b = self.value_at(c, ls, xs);
-        match res {
-            Res::Proof(s) => { (self.l.in_proof, self.l.split.whole) = (true, Some(b)); let t = self.check_repaired(b, r, s); let t = self.wrap(t); self.l.in_proof = false; (t, None) }
-            Res::Former => (self.ty(b), Some(self.code(b))),
-            _ => { self.l.in_body = !self.cx.names_large(b); let t = self.data_arg(b, r); self.l.in_body = false; (t, None) }
-        }
+    #[inline] fn segment(&self, e: Raw) -> &[Cell] {
+        let s = if (e as usize) < self.cells.len() { &self.cells[e as usize..] } else { &self.more[e as usize - self.cells.len()..] };
+        &s[..s[0][1] as usize]
     }
-    /// The type at the end of a signature.
-    pub fn result(&mut self, r: E, res: Res) -> A {
-        match (res, self.cx.n(r)) {
-            (Res::Proof(s), _) => self.form_ty(s, r),
-            (Res::Former, Sort(l)) => { let l = level::alevel(&mut self.cx, l); self.l.o.univ(&l) }
-            _ => self.ty(r),
+    /// About the number of nodes of a raw term.
+    pub fn size(&self, e: Raw) -> usize { self.segment(e).len() }
+    /// Whether a raw term names a constant that passes the test.
+    pub fn names_any(&self, e: Raw, test: impl Fn(Name) -> bool) -> bool {
+        let (s, mut i) = (self.segment(e), 1);
+        while i < s.len() {
+            let (tag, a) = split(s[i]);
+            if tag == CONST && test(a) { return true }
+            i += width(tag, a);
         }
+        false
     }
-    /// Which codes the translation mentions: in the main part, and in the code of a type.
-    pub fn body_takes(&mut self, item: ItemId, sig: &Sig) -> (Vec<bool>, Vec<bool>) {
-        let was = self.open.take();
-        self.l.item = item;
-        let r = attempt(|| {
-            let (c, ls) = self.own(item);
-            let t = self.cx.const_type(c, ls);
-            let (xs, r) = self.open_sig(t, sig);
-            let mut terms: Vec<A> = xs.iter().map(|&x| self.local_ty(x, false)).collect();
-            terms.push(self.result(r, sig.res));
-            let (b, code) = self.body(c, ls, &xs, r, sig.res);
-            terms.push(b);
-            let main = self.codes_in(&xs, &terms);
-            terms.extend(code);
-            (main, self.codes_in(&xs, &terms))
-        });
-        self.open = was;
-        r.unwrap_or_else(|f| std::panic::panic_any(f))
+    /// The constants that a raw term names, each once, with the structures of its projections.
+    fn constants(&self, e: Raw) -> Vec<Name> {
+        let s = self.segment(e);
+        let (mut r, mut i) = (vec![], 1);
+        while i < s.len() {
+            let (tag, a) = split(s[i]);
+            if tag == CONST { r.push(a) } else if tag == PROJ { r.push(s[i][1]) }
+            i += width(tag, a);
+        }
+        r.sort_unstable();
+        r.dedup();
+        r
     }
-    /// The slots of an item. proofs: theorems' bodies too.
-    pub fn translate(&mut self, item: ItemId, proofs: bool) -> Done {
-        self.l = State::default();
-        self.l.item = item;
-        self.cx.begin(200_000_000);
-        self.cx.k.minimize = true;
-        let mut done = Done::default();
-        if base::is_base(item) {
-            if sigs::on() { if let Err(f) = attempt(|| self.held(item, &mut done)) { done.fail = Some(f) } }
-            return done;
+    /// The names and kinds of the written Π (or λ) prefix of a raw term.
+    pub fn binders(&self, e: Raw) -> Vec<(Name, Bi)> {
+        let s = self.segment(e);
+        let (mut r, mut i) = (vec![], s[0][0] as usize);
+        let first = split(s[i]).0;
+        while matches!(first, LAM | PI) && split(s[i]).0 == first {
+            r.push((s[i + 1][0], bi(s[i + 1][1])));
+            i = s[i][1] as usize;
         }
-        if let Err(f) = attempt(|| self.slots(item, proofs, &mut done)) { done.fail = Some(f) }
-        for t in std::mem::take(&mut self.l.sig_extra) { let r = self.items_of(t); done.extra_needs.extend(&r); done.sig_needs.extend(r) }
-        let aux = std::mem::take(&mut self.l.aux);
-        done.slots.splice(0..0, aux);
-        done
+        r
     }
-    fn slots(&mut self, item: ItemId, proofs: bool, done: &mut Done) {
-        let (c, ls) = self.own(item);
-        let d = decl(c);
-        if matches!(d.kind, Kind::Ind(_) | Kind::Ctor { .. } | Kind::Rec(_)) {
-            let m = self.cx.mark();
-            done.slots = crate::ind::slots(self, item);
-            let t = self.cx.take(m);
-            done.sig_needs = self.items_of(t);
-            return;
+}
+impl Cx {
+    /// A raw term as a term of this arena, with levels for params; a parameter that params lacks stays. The dump has no mdata, and gives
+    /// `optParam a b` and its kin as `a`. A binder's name goes to self.binder unless one is there, and a `have` is a Let of kind Implicit.
+    pub fn import(&mut self, e: Raw, params: &[Name], levels: &[L]) -> E {
+        let s = env().segment(e);
+        let mut memo = vec![0u32; s.len()];
+        let mut i = 1;
+        while i < s.len() {
+            let (tag, a) = split(s[i]);
+            let b = s[i][1];
+            let m = |k: u32| memo[k as usize];
+            let r = match tag {
+                APP => self.mk(N::App(m(a), m(b))),
+                VAR => self.mk(N::Var(a)),
+                CONST => self.mk(N::Const(a, m(b))),
+                SORT => self.mk(N::Sort(m(a))),
+                LAM | PI => {
+                    let r = self.mk(if tag == LAM { N::Lam(m(a), m(b)) } else { N::Pi(m(a), m(b)) });
+                    self.binder.entry(r).or_insert((s[i + 1][0], bi(s[i + 1][1])));
+                    r
+                }
+                LET => {
+                    let r = self.mk(N::Let(m(a), m(b), m(s[i + 1][0])));
+                    self.binder.entry(r).or_insert((s[i + 1][1] & 0x7fff_ffff, bi(s[i + 1][1] >> 31)));
+                    r
+                }
+                PROJ => self.mk(N::Proj(b, s[i + 1][0], m(a))),
+                NAT => self.nat(crate::big::Big::of_words(&flat(&s[i..])[1..=a as usize])),
+                STR => self.string(std::str::from_utf8(&bytes(&flat(&s[i..])[1..])[..a as usize]).unwrap()),
+                LZERO => self.lzero(),
+                LSUCC => self.lsucc(m(a)),
+                LMAX => self.join(m(a), m(b)),
+                LIMAX => self.ijoin(m(a), m(b)),
+                LPARAM => match params.iter().position(|&p| p == a) { Some(k) => levels[k], None => self.lmk(LN::Param(a)) },
+                _ => { let ls: Vec<L> = flat(&s[i..])[1..=a as usize].iter().map(|&k| m(k)).collect(); self.levels(&ls) }
+            };
+            memo[i] = r;
+            i += width(tag, a);
         }
-        let sig = self.sig(item);
-        if d.proj.is_some() && sig.res != Res::Pred { return }
-        let t = self.cx.const_type(c, ls);
-        let (xs, r) = self.open_sig(t, &sig);
-        let m = self.cx.mark();
-        let mut binders = self.binders(&xs, &sig, &sig.takes, false);
-        let result = self.result(r, sig.res);
-        let plain = (binders.clone(), result);
-        for b in &mut binders { b.ty = self.state_types(b.ty, Some(&[])) }
-        let result = self.state_types(result, Some(&[]));
-        let t = self.cx.take(m);
-        done.sig_needs = self.items_of(t);
-        let (proof, levels) = (matches!(sig.res, Res::Proof(_)), level::level_params(item));
-        let part = if sig.res == Res::Pred { "code" } else { "main" };
-        let abbrev = !proof && self.open.is_some_and(|o| o.contains(&item));
-        let slot = |name: String, kind, binders, result, body, abbrev, unfolding| Slot { name, lean: show(c).into(), kind, levels: levels.clone(), binders, result, body, abbrev, unfolding, mutual: 0 };
-        let name = self.name(item, part);
-        done.slots.push(slot(name.clone(), if proof { "thm" } else { "def" }, binders.clone(), result, Body::Hole, false, vec![]));
-        if sig.res == Res::Pred && sig.form {
-            let f = self.own_global(item, "code");
-            let f = self.at_vars(f, &binders);
-            let (e, v, u) = (self.l.o.call("El", "", &[f]), self.l.o.new_var("out", 0), self.l.o.univ("0"));
-            let n = self.name(item, "form");
-            done.slots.push(slot(n, "data", binders.clone(), u, Body::Record(vec![("out".into(), v, e)]), false, vec![]));
+        memo[s[0][0] as usize]
+    }
+    /// The constants at their levels, and the levels of Sorts, in a raw term, each once. This is cheaper than to import the term.
+    pub fn uses(&mut self, e: Raw, params: &[Name], levels: &[L]) -> (Vec<(Name, Ls)>, Vec<L>) {
+        let s = env().segment(e);
+        let mut memo: Map<u32, u32> = Map::default();
+        let (mut cs, mut sorts, mut i) = (vec![], vec![], 1);
+        while i < s.len() {
+            let (tag, a) = split(s[i]);
+            if tag == APP { i += 1; continue }
+            let b = s[i][1];
+            let m = |k: u32| memo[&k];
+            let r = match tag {
+                CONST => { cs.push((a, m(b))); None }
+                SORT => { sorts.push(m(a)); None }
+                LZERO => Some(self.lzero()),
+                LSUCC => Some(self.lsucc(m(a))),
+                LMAX => Some(self.join(m(a), m(b))),
+                LIMAX => Some(self.ijoin(m(a), m(b))),
+                LPARAM => Some(match params.iter().position(|&p| p == a) { Some(k) => levels[k], None => self.lmk(LN::Param(a)) }),
+                LIST => { let ls: Vec<L> = flat(&s[i..])[1..=a as usize].iter().map(|&k| m(k)).collect(); Some(self.levels(&ls)) }
+                _ => None,
+            };
+            if let Some(r) = r { memo.insert(i as u32, r); }
+            i += width(tag, a);
         }
-        if sig.res == Res::Former {
-            let f = self.own_global(item, "main");
-            let f = self.at_vars(f, &binders);
-            let Sort(l) = self.cx.n(r) else { unreachable!() };
-            let l = level::alevel(&mut self.cx, l);
-            let (result, bs, n) = (self.l.o.call("Coded", &l, &[f]), self.binders(&xs, &sig, &sig.coded_takes, true), self.name(item, "coded"));
-            done.slots.push(slot(n, "def", bs, result, Body::Hole, false, vec![]));
-        }
-        if proof && !proofs { return }
-        let m = self.cx.mark();
-        let (mut b, mut code) = self.body(c, ls, &xs, r, sig.res);
-        let t = self.cx.take(m);
-        let mut needs = self.items_of(t);
-        if proof {
-            self.l.in_proof = true;
-            if !crate::sig::shown(c) && self.line(&needs).is_empty() {
-                let mut rs: Vec<A> = plain.0.iter().map(|b| b.ty).chain([plain.1, b]).collect();
-                self.state_all(&mut rs, Some(&[]));
-                let s = &mut done.slots[0];
-                (b, s.result) = (rs.pop().unwrap(), rs.pop().unwrap());
-                for (x, t) in s.binders.iter_mut().zip(rs) { x.ty = t }
-            } else { b = self.state_types(b, None) }
-            self.l.in_proof = false;
-            let t = self.cx.take(m);
-            for i in self.items_of(t) { if !needs.contains(&i) { needs.push(i) } }
-        }
-        if !proof { b = self.state_types(b, Some(&needs)); code = code.map(|x| self.state_types(x, Some(&needs))); self.cx.drop_to(m) }
-        let line = if abbrev { vec![] } else { self.line(&needs) };
-        if !proof { done.data_needs = needs }
-        if let Some(code) = code {
-            let s = done.slots.last_mut().unwrap();
-            (s.body, s.abbrev, s.unfolding) = (Body::Term(code), true, if abbrev { line.clone() } else { vec![name] });
-        }
-        let s = &mut done.slots[0];
-        (s.body, s.abbrev, s.unfolding) = (Body::Term(b), abbrev, line);
+        cs.sort_unstable(); cs.dedup();
+        sorts.sort_unstable(); sorts.dedup();
+        (cs, sorts)
+    }
+    fn offset(&self, mut l: L) -> (L, u32) { let mut k = 0; while let LN::Succ(a) = self.ln(l) { l = a; k += 1 } (l, k) }
+    /// max, simplified as by mk_max in Lean's kernel.
+    fn join(&mut self, a: L, b: L) -> L {
+        if a == b || self.ln(b) == LN::Zero { return a }
+        if self.ln(a) == LN::Zero { return b }
+        if let LN::Max(x, y) = self.ln(b) { if x == a || y == a { return b } }
+        if let LN::Max(x, y) = self.ln(a) { if x == b || y == b { return a } }
+        let ((x, i), (y, j)) = (self.offset(a), self.offset(b));
+        if x == y { return if i > j { a } else { b } }
+        self.lmk(LN::Max(a, b))
+    }
+    /// imax, simplified as by mk_imax in Lean's kernel.
+    pub fn ijoin(&mut self, a: L, b: L) -> L {
+        if self.never_zero(b) { return self.join(a, b) }
+        if a == b || self.ln(b) == LN::Zero || self.ln(a) == LN::Zero { return b }
+        if let LN::Succ(z) = self.ln(a) { if self.ln(z) == LN::Zero { return b } }
+        self.lmk(LN::IMax(a, b))
     }
 }

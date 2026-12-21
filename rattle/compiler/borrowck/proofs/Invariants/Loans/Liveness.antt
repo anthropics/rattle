@@ -2,37 +2,55 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Liveness {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Paths {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.borrowck.crate.given {𝓁} as goal
-from Rattle.borrowck.specs.Ids.Rows use IsBelow
+from Rattle.borrowck.specs.Ids.Rows use StartBelow
+use Rattle.goal_lemmas.specs.Loops as loops
+from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub loans-liveness-impl-Liveness-add_all :
-    goal.loans-liveness-impl-Liveness-add_all-given {0}
-loans-liveness-impl-Liveness-add_all = record { loop-offset = λ now. Unit }
-
-abbrev pub loans-liveness-impl-StepSets-2-compute :
-    goal.loans-liveness-impl-StepSets-2-compute-given {0}
-loans-liveness-impl-StepSets-2-compute = record {
-  loop-next = λ now. IsBelow now.next now.facts.now.accesses;
+abbrev pub loans-paths-alive_by_path : goal.loans-paths-alive_by_path-given {0}
+loans-paths-alive_by_path = record {
+  loop-origin =
+      λ now. loops.Counted now.origin-iterator-initial now.origin-iterator λ origin-index. Unit;
 }
 
-abbrev pub loans-liveness-impl-StepSets-2-compute_with_drops :
-    goal.loans-liveness-impl-StepSets-2-compute_with_drops-given {0}
-loans-liveness-impl-StepSets-2-compute_with_drops = record {
-  loop-next = λ now. IsBelow now.next now.facts.now.accesses;
+abbrev pub loans-paths-follow_paths : goal.loans-paths-follow_paths-given {0}
+loans-paths-follow_paths = record {
+  loop-next = λ now. StartBelow now.search.found now.tables.now.origins;
 }
 
-abbrev pub loans-liveness-impl-StepSets-2-may_be_full :
-    goal.loans-liveness-impl-StepSets-2-may_be_full-given {0}
-loans-liveness-impl-StepSets-2-may_be_full = record {
-  loop-next = λ now. IsBelow now.next now.facts.now.accesses;
-  loop-self = λ now. Unit;
+abbrev pub loans-paths-holders_by_path : goal.loans-paths-holders_by_path-given {0}
+loans-paths-holders_by_path = record {
+  loop-origin = λ now.
+      loops.Counted now.origin-iterator-initial now.origin-iterator
+        λ origin-index. length now.holders ≡ now.tables.now.origins;
 }
 
-abbrev pub loans-liveness-impl-StepSets-2-spread_backward :
-    goal.loans-liveness-impl-StepSets-2-spread_backward-given {0}
-loans-liveness-impl-StepSets-2-spread_backward = record { loop-next = λ now. Unit }
+abbrev pub loans-paths-impl-Flows-new : goal.loans-paths-impl-Flows-new-given {0}
+loans-paths-impl-Flows-new = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
 
-abbrev pub loans-liveness-impl-StepSets-insert : goal.loans-liveness-impl-StepSets-insert-given {0}
-loans-liveness-impl-StepSets-insert = record { loop-self = λ now. Unit }
+abbrev pub loans-paths-impl-Flows-push_targets : goal.loans-paths-impl-Flows-push_targets-given {0}
+loans-paths-impl-Flows-push_targets = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub loans-paths-impl-Search-follow_control :
+    goal.loans-paths-impl-Search-follow_control-given {0}
+loans-paths-impl-Search-follow_control = record {
+  loop-self = λ now. StartBelow now.self.old.found now.tables.now.origins;
+  loop-self-then-is_live = λ now. StartBelow now.self.old.found now.tables.now.origins;
+}
+
+abbrev pub loans-paths-impl-Search-follow_flows :
+    goal.loans-paths-impl-Search-follow_flows-given {0}
+loans-paths-impl-Search-follow_flows = record {
+  loop-self = λ now. StartBelow now.self.old.found now.tables.now.origins;
+}

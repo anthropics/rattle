@@ -1,204 +1,130 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The methods of floats that have no precondition. Each takes a NaN, and may give one.
+//! The least and greatest numbers.
 
-use crate::intrinsics::{self, bit_cast, choose_bits, rounding_cast};
-use crate::num::MaybeNan;
+impl u8 {
+    pub const MIN: u8 = 0;
+    pub const MAX: u8 = 0xff;
+}
 
-macro_rules! floats {
-    ($($T:ident $format:path),*) => {$(
+impl u16 {
+    pub const MIN: u16 = 0;
+    pub const MAX: u16 = 0xffff;
+}
+
+impl u32 {
+    pub const MIN: u32 = 0;
+    pub const MAX: u32 = 0xffff_ffff;
+}
+
+impl u64 {
+    pub const MIN: u64 = 0;
+    pub const MAX: u64 = 0xffff_ffff_ffff_ffff;
+}
+
+impl u128 {
+    pub const MIN: u128 = 0;
+    pub const MAX: u128 = 0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff;
+}
+
+impl i8 {
+    pub const MIN: i8 = -0x80;
+    pub const MAX: i8 = 0x7f;
+}
+
+impl i16 {
+    pub const MIN: i16 = -0x8000;
+    pub const MAX: i16 = 0x7fff;
+}
+
+impl i32 {
+    pub const MIN: i32 = -0x8000_0000;
+    pub const MAX: i32 = 0x7fff_ffff;
+}
+
+impl i64 {
+    pub const MIN: i64 = -0x8000_0000_0000_0000;
+    pub const MAX: i64 = 0x7fff_ffff_ffff_ffff;
+}
+
+impl i128 {
+    pub const MIN: i128 = -0x8000_0000_0000_0000_0000_0000_0000_0000;
+    pub const MAX: i128 = 0x7fff_ffff_ffff_ffff_ffff_ffff_ffff_ffff;
+}
+
+impl usize {
+    pub const MIN: usize = 0;
+    pub const MAX: usize = !0;
+}
+
+impl isize {
+    pub const MIN: isize = !isize::MAX;
+    pub const MAX: isize = (usize::MAX / 2) as isize;
+}
+
+macro_rules! functions {
+    ($($T:ident)*) => {$(
         impl $T {
             #[inline]
-            pub(super) const fn or_nan(self) -> MaybeNan<$T>
-                ensures { result ≡ specs.f64.forget_nan_bits self }
-            {
-                rounding_cast(self)
+            pub const fn min_value() -> $T {
+                $T::MIN
             }
 
             #[inline]
-            pub const fn is_finite(self) -> bool
-                ensures { result ≡ specs.plain_floats.is_finite self }
-            {
-                self.abs() < $T::INFINITY
-            }
-
-            #[inline]
-            pub const fn is_infinite(self) -> bool
-                ensures { result ≡ specs.plain_floats.is_infinite self }
-            {
-                self.abs() == $T::INFINITY
-            }
-
-            // ---- Signs, which zeros and NaNs have too
-
-            #[inline]
-            pub const fn is_sign_negative(self) -> bool
-                ensures { result ≡ specs.plain_floats.is_sign_negative self }
-            {
-                self.to_bits().cast_signed() < 0
-            }
-
-            #[inline]
-            pub const fn is_sign_positive(self) -> bool
-                ensures { result ≡ not (specs.plain_floats.is_sign_negative self) }
-            {
-                !self.is_sign_negative()
-            }
-
-            #[inline]
-            pub const fn copysign(self, sign: $T) -> $T
-                ensures { result ≡ specs.plain_floats.with_sign (specs.plain_floats.is_sign_negative sign) self }
-            {
-                intrinsics::copy_sign(self, sign)
-            }
-
-            // ---- Order
-
-            /// It ignores a NaN. With one condition, it needs no branch.
-            #[inline]
-            pub const fn min(self, other: $T) -> $T
-                ensures { result ≡ specs.plain_floats.least self other }
-            {
-                if (self < other) | (other != other) { self } else { other }
-            }
-
-            #[inline]
-            pub const fn max(self, other: $T) -> $T
-                ensures { result ≡ specs.plain_floats.greatest self other }
-            {
-                if (self > other) | (other != other) { self } else { other }
-            }
-
-            // ---- Rounding
-
-            #[inline]
-            pub const fn floor(self) -> $T
-                ensures {
-                    specs.f64.forget_nan_bits result
-                      ≡ specs.plain_floats.to_whole specs.plain_floats.toward_negative ( $format ) self
-                }
-            {
-                choose_bits(intrinsics::floor(self.or_nan()))
-            }
-
-            #[inline]
-            pub const fn ceil(self) -> $T
-                ensures {
-                    specs.f64.forget_nan_bits result
-                      ≡ specs.plain_floats.to_whole specs.plain_floats.toward_positive ( $format ) self
-                }
-            {
-                choose_bits(intrinsics::ceil(self.or_nan()))
-            }
-
-            #[inline]
-            pub const fn round(self) -> $T
-                ensures {
-                    specs.f64.forget_nan_bits result
-                      ≡ specs.plain_floats.to_whole specs.plain_floats.ties_away ( $format ) self
-                }
-            {
-                choose_bits(intrinsics::round(self.or_nan()))
-            }
-
-            #[inline]
-            pub const fn round_ties_even(self) -> $T
-                ensures {
-                    specs.f64.forget_nan_bits result
-                      ≡ specs.plain_floats.to_whole specs.plain_floats.ties_even ( $format ) self
-                }
-            {
-                choose_bits(intrinsics::round_ties_even(self.or_nan()))
-            }
-
-            #[inline]
-            pub const fn trunc(self) -> $T
-                ensures {
-                    specs.f64.forget_nan_bits result
-                      ≡ specs.plain_floats.to_whole specs.plain_floats.toward_zero ( $format ) self
-                }
-            {
-                choose_bits(intrinsics::trunc(self.or_nan()))
-            }
-
-            #[inline]
-            pub const fn fract(self) -> $T
-                ensures { specs.f64.forget_nan_bits result ≡ specs.plain_floats.fraction ( $format ) self }
-            {
-                choose_bits(self.or_nan() - intrinsics::trunc(self.or_nan()))
-            }
-
-            // ---- Arithmetic
-
-            #[inline]
-            pub const fn recip(self) -> $T
-                ensures { specs.f64.forget_nan_bits result ≡ specs.plain_floats.reciprocal ( $format ) self }
-            {
-                choose_bits($T::or_nan(1.0) / self.or_nan())
-            }
-
-            #[inline]
-            pub const fn to_degrees(self) -> $T {
-                choose_bits(self.or_nan() * $T::or_nan(57.295779513082320877))
-            }
-
-            #[inline]
-            pub const fn to_radians(self) -> $T {
-                choose_bits(self.or_nan() * $T::or_nan(0.017453292519943295769))
-            }
-
-            /// `self * factor + term`, rounded once.
-            #[inline]
-            pub const fn mul_add(self, factor: $T, term: $T) -> $T
-                ensures { specs.f64.forget_nan_bits result ≡ specs.plain_floats.mul_add ( $format ) self factor term }
-                ensures number {
-                    specs.f64.NotNan (specs.plain_floats.mul_add ( $format ) self factor term)
-                    → result ≡ specs.plain_floats.mul_add ( $format ) self factor term
-                }
-            {
-                choose_bits(self.or_nan().mul_add(factor.or_nan(), term.or_nan()))
+            pub const fn max_value() -> $T {
+                $T::MAX
             }
         }
     )*};
 }
 
-floats!(f32 specs::Numbers::F64::Methods::binary32, f64 specs::Numbers::F64::Methods::binary64);
+functions!(u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize);
 
-// Those of `f64` are in `num`.
+/// As in `core::u8::MAX`.
+pub(crate) mod modules {
+    macro_rules! modules {
+        ($($T:ident)*) => {$(
+            pub mod $T {
+                pub const MIN: $T = $T::MIN;
+                pub const MAX: $T = $T::MAX;
+            }
+        )*};
+    }
+
+    modules!(u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize);
+}
+
 impl f32 {
-    #[inline]
-    pub const fn abs(self) -> f32
-        ensures { result ≡ specs.f64.abs self }
-    {
-        intrinsics::abs(self)
-    }
+    pub const RADIX: u32 = 2;
+    pub const MANTISSA_DIGITS: u32 = 24;
+    pub const DIGITS: u32 = 6;
+    pub const MIN_EXP: i32 = -125;
+    pub const MAX_EXP: i32 = 128;
+    pub const MIN_10_EXP: i32 = -37;
+    pub const MAX_10_EXP: i32 = 38;
+    pub const MIN: f32 = -3.4028235e38;
+    pub const MAX: f32 = 3.4028235e38;
+    pub const MIN_POSITIVE: f32 = 1.1754944e-38;
+    pub const EPSILON: f32 = 1.1920929e-7;
+    pub const NAN: f32 = f32::from_bits(0x7fc0_0000);
+    pub const INFINITY: f32 = 1.0 / 0.0;
+    pub const NEG_INFINITY: f32 = -1.0 / 0.0;
+}
 
-    #[inline]
-    pub fn sqrt(self) -> f32
-        ensures { specs.f64.forget_nan_bits result ≡ specs.plain_floats.sqrt specs.floats.binary32 self }
-    {
-        choose_bits(intrinsics::sqrt(self.or_nan()))
-    }
-
-    #[inline]
-    pub const fn is_nan(self) -> bool
-        ensures { result ≡ specs.f64.is_nan self }
-    {
-        self != self
-    }
-
-    #[inline]
-    pub const fn to_bits(self) -> u32
-        ensures { result ≡ specs.bits.of_f32 self }
-    {
-        bit_cast(self)
-    }
-
-    #[inline]
-    pub const fn from_bits(bits: u32) -> f32
-        ensures { result ≡ specs.bits.to_f32 bits }
-    {
-        bit_cast(bits)
-    }
+impl f64 {
+    pub const RADIX: u32 = 2;
+    pub const MANTISSA_DIGITS: u32 = 53;
+    pub const DIGITS: u32 = 15;
+    pub const MIN_EXP: i32 = -1021;
+    pub const MAX_EXP: i32 = 1024;
+    pub const MIN_10_EXP: i32 = -307;
+    pub const MAX_10_EXP: i32 = 308;
+    pub const MIN: f64 = -1.7976931348623157e308;
+    pub const MAX: f64 = 1.7976931348623157e308;
+    pub const MIN_POSITIVE: f64 = 2.2250738585072014e-308;
+    pub const EPSILON: f64 = 2.220446049250313e-16;
+    pub const NAN: f64 = f64::from_bits(0x7ff8_0000_0000_0000);
+    pub const INFINITY: f64 = 1.0 / 0.0;
+    pub const NEG_INFINITY: f64 = -1.0 / 0.0;
 }

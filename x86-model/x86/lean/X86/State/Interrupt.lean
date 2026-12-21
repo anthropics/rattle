@@ -3,202 +3,163 @@
 module
 
 public import X86.State.Regs
-public import X86.State.Translation
 
-/-! An interrupt transfers control to a handler chosen by its vector. Exceptions are raised by the
-running instruction; the others come from INT n, INT3, INTO, a system call under FRED, or outside.
-SDM 3A 7.15, APM 2 8.2. -/
+/-! The mode of a processor, and other facts read from its registers. -/
 
 @[expose] public section
 namespace X86
 
-/-! ## What an exception reports -/
+/-! ## Modes -/
 
-inductive ErrorIndex
-  | none
-  | segment (s : Selector)
-  | gate (vector : Bits 8)
-
-/-- What a protection fault reports. SDM 3A 7.13, APM 2 8.4.1. -/
-structure ErrorCode where
-  index : ErrorIndex
-  /-- Raised while delivering anything but a `software` interrupt. -/
-  external : Bool
-
-def ErrorCode.zero : ErrorCode := ⟨.none, false⟩
-
-def ErrorCode.toBits (c : ErrorCode) : Bits 64 :=
-  Bits.ofBool 64 c.external |||
-    match c.index with
-    | .none => 0#64
-    | .segment s => Bits.zext 64 { s with rpl := 0#2 }.toBits
-    | .gate vector => Bits.zext 64 (vector ++ 2#3)
-
-/-- What a control-protection fault reports. -/
-inductive ControlFault | nearReturn | farReturn | endbranch | rstorssp | setssbsy
-
-def ControlFault.toBits : ControlFault → Bits 64
-  | .nearReturn => 1#64
-  | .farReturn => 2#64
-  | .endbranch => 3#64
-  | .rstorssp => 4#64
-  | .setssbsy => 5#64
-
-/-- `memory` is a data or port breakpoint, or a bus lock. -/
-inductive DebugCause
-  | singleStep | memory | registerAccess | taskSwitch | int1
-  | code (hits : Bits 4)
-
-def DebugCause.isTrap : DebugCause → Bool
-  | .singleStep | .memory | .taskSwitch => true
-  | _ => false
-
-def DebugCause.record (dr6 : Dr6) (others : Bits 4) : DebugCause → Dr6
-  | .singleStep => { dr6 with hits := others, bs := true }
-  | .registerAccess => { dr6 with hits := others, bd := true }
-  | .taskSwitch => { dr6 with hits := others, bt := true }
-  | .code hits => { dr6 with hits := others ||| hits }
-  | .memory | .int1 => { dr6 with hits := others }
-
-/-! ## Exceptions -/
-
-inductive Exception
-  | divideError
-  | debug (cause : DebugCause)
-  | boundRange
-  | invalidOpcode
-  | deviceNotAvailable
-  /-- The kernel has disabled these register components; delivered as #NM. -/
-  | xfd (components : Bits 64)
-  | doubleFault
-  | invalidTss (code : ErrorCode)
-  | segmentNotPresent (code : ErrorCode)
-  | stackFault (code : ErrorCode)
-  | generalProtection (code : ErrorCode)
-  | pageFault (address : Bits 64) (access : Access) (cause : PageFaultCause)
-  | x87Error
-  | alignmentCheck (external : Bool)
-  | simdError
-  /-- A refusal by the host's page tables that the guest handles. SDM 3C 28.5.8. -/
-  | virtualization
-  | controlProtection (cause : ControlFault)
-
-def Exception.vector : Exception → Bits 8
-  | .divideError => 0#8
-  | .debug _ => 1#8
-  | .boundRange => 5#8
-  | .invalidOpcode => 6#8
-  | .deviceNotAvailable | .xfd _ => 7#8
-  | .doubleFault => 8#8
-  | .invalidTss _ => 10#8
-  | .segmentNotPresent _ => 11#8
-  | .stackFault _ => 12#8
-  | .generalProtection _ => 13#8
-  | .pageFault _ _ _ => 14#8
-  | .x87Error => 16#8
-  | .alignmentCheck _ => 17#8
-  | .simdError => 19#8
-  | .virtualization => 20#8
-  | .controlProtection _ => 21#8
-
-def Exception.withExternal (external : Bool) : Exception → Exception
-  | .invalidTss c => .invalidTss { c with external := external }
-  | .segmentNotPresent c => .segmentNotPresent { c with external := external }
-  | .stackFault c => .stackFault { c with external := external }
-  | .generalProtection c => .generalProtection { c with external := external }
-  | .alignmentCheck _ => .alignmentCheck external
-  | e => e
-
-/-- An invalid-task or protection fault, as a protection fault that has no index. -/
-def Exception.withoutIndex : Exception → Exception
-  | .invalidTss c | .generalProtection c => .generalProtection { c with index := .none }
-  | e => e
-
-/-- The fault for a segment that a task-state segment names. -/
-def Exception.inTask : Exception → Exception
-  | .generalProtection c => .invalidTss c
-  | e => e
-
-def Exception.protectionIndex : Exception → Option ErrorIndex
-  | .generalProtection c => some c.index
-  | _ => none
-
-def Exception.isNestedPageFault : Exception → Bool
-  | .pageFault _ _ (.nested _) => true
-  | _ => false
-
-/-- Two faults leave their cause in a register. -/
-def Exception.report (r : Regs) : Exception → Regs
-  | .pageFault address _ _ => { r with cr2 := address }
-  | .xfd components => { r with xfdErr := components }
-  | _ => r
-
-/-- SDM 3A Table 7-4, APM 2 Table 8-2. -/
-def ExceptionClass.ofVector (vector : Nat) : ExceptionClass :=
-  if [0, 10, 11, 12, 13, 21, 29, 30].contains vector then .contributory
-  else if [14, 20].contains vector then .pageFault
-  else if vector == 8 then .doubleFault else .benign
-
-def Exception.exceptionClass (e : Exception) : ExceptionClass := .ofVector e.vector.toNat
-
-/-- What to deliver when `e` is raised during a delivery of the given class; `none` shuts the
-processor down. SDM 3A 7.15 (vector 8), APM 2 8.2.9. -/
-def Exception.escalate (e : Exception) (during : ExceptionClass) : Option Exception :=
-  match during, e.exceptionClass with
-  | .benign, _ | _, .benign | .contributory, .pageFault => some e
-  | .doubleFault, _ => none
-  | _, _ => some .doubleFault
-
-/-! ## Interrupts -/
-
-inductive SoftwareKind
-  /-- INT n. -/
-  | interrupt
-  /-- INT3 and INTO. -/
-  | trap
-  /-- SYSCALL and SYSENTER, with FRED. -/
-  | systemCall
-
-/-- `int1` is what Intel calls a privileged software exception. -/
-inductive InjectedKind | exception | int1 | nmi | software
+/-- `compat16` and `compat32` are in long mode. `wideV86` is 32-bit code in virtual-8086 mode. -/
+inductive Mode
+  | real16 | real32 | v86 | wideV86 | protected16 | protected32 | compat16 | compat32 | long64
   deriving DecidableEq
 
-/-- An event that a host gives its guest. It changes no other register. -/
-structure Injected where
-  kind : InjectedKind
-  vector : Bits 8
-  errorCode : Option (Bits 32)
-  exceptionClass : ExceptionClass
+def Mode.is64Bit (m : Mode) : Bool := m == .long64
 
-inductive Interrupt
-  | exception (e : Exception)
-  | software (kind : SoftwareKind) (vector : Bits 8)
-  | external (vector : Bits 8)
-  | nmi (sources : Bits 16)
-  | injected (x : Injected)
+def Mode.codeSize : Mode → Size16Up
+  | .long64 => .b64
+  | .real32 | .wideV86 | .protected32 | .compat32 => .b32
+  | .real16 | .v86 | .protected16 | .compat16 => .b16
 
-def Interrupt.vector : Interrupt → Bits 8
-  | .exception e => e.vector
-  | .software _ vector | .external vector => vector
-  | .injected x => x.vector
-  | .nmi _ => 2#8
+/-- How many of the first 16 vector registers the mode can name. -/
+def Mode.lowVectors (m : Mode) : Nat := if m.is64Bit then 16 else 8
 
-def Interrupt.isSoftware : Interrupt → Bool
-  | .software _ _ => true
-  | .injected x => x.kind == .software
-  | _ => false
+def Mode.hasVex : Mode → Bool
+  | .real16 | .real32 | .v86 | .wideV86 => false
+  | _ => true
 
-def Interrupt.isNmi : Interrupt → Bool
-  | .nmi _ => true
-  | _ => false
+/-- Outside long mode the 64-bit flag is ignored, so the 32-bit flag alone gives the size. -/
+def CodeSize.mode (longModeActive : Bool) : CodeSize → Mode
+  | .code16 => if longModeActive then .compat16 else .protected16
+  | .code32 => if longModeActive then .compat32 else .protected32
+  | .code64 => if longModeActive then .long64 else .protected16
+  | .reserved => if longModeActive then .long64 else .protected32
 
-def Interrupt.exceptionClass : Interrupt → ExceptionClass
-  | .exception e => e.exceptionClass
-  | .injected x => x.exceptionClass
-  | .software _ _ | .external _ | .nmi _ => .benign
+/-- Real mode ignores the 64-bit flag. -/
+def CodeSize.realMode : CodeSize → Mode
+  | .code16 | .code64 => .real16
+  | .code32 | .reserved => .real32
 
-def Regs.notifiedBy (r : Regs) : Interrupt → Bool
-  | .external vector => r.cr4.uintr && r.efer.lma && vector == r.uintr.uinv
-  | _ => false
+/-- Only VMRUN starts 32-bit code in virtual-8086 mode. APM 2 15.5.1. -/
+def CodeSize.v86Mode : CodeSize → Mode
+  | .code16 | .code64 => .v86
+  | .code32 | .reserved => .wideV86
+
+def Regs.mode (r : Regs) : Mode :=
+  if !r.cr0.pe then r.cs.codeSize.realMode
+  else if r.systemFlags.vm && !r.efer.lma then r.cs.codeSize.v86Mode
+  else r.cs.codeSize.mode r.efer.lma
+
+/-- The bits that select the mode agree, as they do when a processor starts an instruction. An
+SVM guest may page in real mode (APM 2 15.19). -/
+def Regs.consistent (r : Regs) : Bool :=
+  r.efer.lma == (r.efer.lme && r.cr0.pg) &&
+    (if r.efer.lma then r.cr4.pae else !r.cr4.pcide) &&
+    (r.cr0.pe || ((!r.cr0.pg || r.virt.inSvmGuest) && r.cpl == ring0)) &&
+    (!r.systemFlags.vm || (!r.efer.lma && r.cpl == ring3))
+
+def Regs.in64BitMode (r : Regs) : Bool := r.mode.is64Bit
+
+def Regs.inRealMode (r : Regs) : Bool := !r.cr0.pe
+
+def Regs.inV86Mode (r : Regs) : Bool := r.mode == .v86 || r.mode == .wideV86
+
+/-- The two modes in which selectors are addresses. -/
+def Regs.in8086Mode (r : Regs) : Bool := r.inRealMode || r.inV86Mode
+
+/-! ## Privilege -/
+
+def Regs.inUserMode (r : Regs) : Bool := r.cpl == ring3
+
+def Regs.ioPrivileged (r : Regs) : Bool := Bits.ule r.cpl r.systemFlags.iopl
+
+/-- Whether the program is kept from the real interrupt flag. -/
+def Regs.ioplSensitive (r : Regs) : Bool := r.inV86Mode && !r.ioPrivileged
+
+/-- Whether VIF can stand in for IF. SDM 3B 23.3.2 and 23.4, APM 2 8.10. -/
+def Regs.virtualInterrupts (r : Regs) : Bool :=
+  if r.inV86Mode then r.cr4.vme else r.cr4.pvi && r.inUserMode
+
+/-- The flags as PUSHF shows them. -/
+def Regs.pushfImage (r : Regs) : Bits 64 :=
+  let f := { r.systemFlags with vm := false, rf := false }
+  r.flags.toBits ||| (if r.ioplSensitive then { f with ie := f.vif, iopl := ring3 } else f).toBits
+
+/-- A code segment of a size that can run: not `reserved` in long mode, and 64-bit for the kernel
+with FRED. SDM 3A 8.5.2. -/
+def Segment.runnable (d : Segment) (r : Regs) : Bool :=
+  d.isCode && !(r.efer.lma && d.codeSize == .reserved) &&
+    (!r.cr4.fred || r.inUserMode || d.codeSize == .code64)
+
+/-! ## Addresses -/
+
+/-- The width of linear addresses and of the registers that hold them. -/
+def Regs.addressWidth (r : Regs) : Size32Up := if r.in64BitMode then .b64 else .b32
+
+/-- The width of the addresses of system tables. -/
+def Regs.systemWidth (r : Regs) : Size32Up := if r.efer.lma then .b64 else .b32
+
+abbrev Regs.paging (r : Regs) : Paging :=
+  { cr0 := r.cr0, cr3 := r.cr3, cr4 := r.cr4, efer := r.efer
+    pat := r.pat, pkru := r.pkru, pkrs := r.pkrs
+    inGuest := r.virt.inGuest, guest := r.virt.space }
+
+/-- The lowest bit of the tag in a data address. A tag ends at bit 62, so 63 means there is none.
+SDM 3A 4.4. -/
+def Regs.tagStart (r : Regs) (la : Bits 64) : Nat :=
+  if la.msb then (if r.cr4.lamSup then r.cr4.linearBits else 63)
+  else if r.cr3.lamU57 then 57 else if r.cr3.lamU48 then 48 else 63
+
+def Regs.ignoresTags (r : Regs) : Bool :=
+  r.cr4.lamSup || r.cr3.lamU57 || r.cr3.lamU48 || r.efer.uaie
+
+/-! ## Control-flow enforcement -/
+
+def Regs.cetControl (r : Regs) : CetControl := if r.inUserMode then r.cet.user else r.cet.kernel
+
+def Regs.shadowEnabled (r : Regs) : Bool := r.cr4.cet && r.cetControl.shStkEn
+
+def Regs.shadowActive (r : Regs) : Bool := r.shadowEnabled && !r.in8086Mode
+
+/-- Outside 64-bit mode the shadow stack must lie below 4 GB. -/
+def Regs.sspTooHigh (r : Regs) : Bool := r.shadowActive && r.addressWidth.wrap r.ssp != r.ssp
+
+def Regs.tracking (r : Regs) : Bool := r.cr4.cet && r.cetControl.endbrEn && !r.in8086Mode
+
+def Regs.awaitsEndbranch (r : Regs) : Bool := r.tracking && r.cetControl.tracker == .waiting
+
+def Regs.withTracker (r : Regs) (t : Tracker) : Regs :=
+  let e := { r.cetControl with tracker := t }
+  { r with cet := if r.inUserMode then { r.cet with user := e } else { r.cet with kernel := e } }
+
+/-- Virtual-8086 mode cannot be entered while this holds. -/
+def Regs.userCetEnabled (r : Regs) : Bool :=
+  r.cr4.cet && (r.cet.user.shStkEn || r.cet.user.endbrEn)
+
+/-! ## Debug traps -/
+
+/-- TF asks for a trap after every instruction, not only after branches. -/
+def Regs.stepsInstructions (r : Regs) : Bool := r.systemFlags.tf && !r.debug.debugCtl.btf
+
+/-- A debug trap is due, or perhaps due. -/
+def Regs.trapPending (r : Regs) : Bool := r.breakpointDue != .no || r.busLockDue
+
+/-- A debug trap is surely due, so interrupts wait. -/
+def Regs.trapDue (r : Regs) : Bool :=
+  r.breakpointDue.hits &&& r.debug.dr7.enabled != 0#4 || r.breakpointDue == .unnamed
+    || r.busLockDue
+
+/-- Breakpoints are enabled, but GIF turns them off. APM 2 15.17. -/
+def Regs.mutesBreakpoints (r : Regs) : Bool := !r.virt.gif && r.debug.dr7.enables != 0#8
+
+/-! ## Hosts and guests -/
+
+/-- Not a guest, nor kernel code that has turned on virtual machines, and breakpoints act as
+usual. -/
+def Regs.runsPlainly (r : Regs) : Bool :=
+  let off := r.virt.isBare && r.virt.gif && !r.cr4.vmxe && !r.efer.svme
+  (off || (!r.virt.inGuest && r.cpl != ring0)) && !r.mutesBreakpoints
 
 end X86

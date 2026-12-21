@@ -1,161 +1,230 @@
--- Copyright (c) 2022 Andrew Yang. All rights reserved.
+-- Copyright (c) 2025 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Quasi-compact morphisms
+-- # Quasi-finite morphisms
 --
--- A morphism of schemes is quasi-compact if the preimages of quasi-compact open sets are
--- quasi-compact.
+-- We say that a morphism `f : X ⟶ Y` is locally quasi finite if `Γˢ Y U ⟶ Γˢ X V` is quasi-finite
+-- (in the sense of this library) for every pair of affine opens that `f` maps one into the other.
 --
--- It suffices to check that preimages of affine open sets are compact
--- (`QuasiCompact.iff_forall_IsAffineOpen`).
+-- This is equivalent to all the fibers f⁻¹(x) having an open cover of κ(x)-finite schemes. Note
+-- that this does not require `f` to be quasi-compact nor locally of finite type.
+--
+-- We prove that this is stable under composition and base change, and is right cancellative.
+--
+-- ## Main results
+-- - `LocallyQuasiFinite` : The class of locally quasi-finite morphisms.
+-- - `Scheme.Hom.IsDiscrete-preimage-singleton`:
+--   Locally quasi-finite morphisms have discrete fibers.
+-- - `Scheme.Hom.Finite-preimage-singleton`:
+--   Quasi-finite, quasi-compact morphisms have finite fibers.
+-- - `LocallyQuasiFinite.iff_IsFinite-fiber`: If `f` is quasi-compact, then `f` is locally
+--   quasi-finite iff all the fibers f⁻¹(x) are κ(x)-finite.
+-- - `LocallyQuasiFinite.iff_IsDiscrete-preimage-singleton`:
+--   If `f` is locally of finite type, then `f` is locally quasi-finite iff `f` has discrete fibers.
+-- - `LocallyQuasiFinite.iff_Finite-preimage-singleton`:
+--   If `f` is of finite type, then `f` is locally quasi-finite iff `f` has finite fibers.
 
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHom
 from mathlib.Algebra.Category.Ring.Basic use
-    CommRingCat, CommRingCat-carrier-coded, CommRingCat-comm_ring
+    CommRingCat, CommRingCat-carrier, CommRingCat-carrier-coded, CommRingCat-comm_ring
 use mathlib.Algebra.Category.Ring.Basic.CommRingCat
-use mathlib.Algebra.GroupWithZero.Basic.IsNilpotent
-use mathlib.Algebra.Notation.Defs.Subsingleton
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.AlgebraicGeometry.AffineScheme use
-    IsAffine, IsAffineOpen, IsBasis-basic_open, is_affine_spec
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.AlgebraicGeometry.AffineScheme use IsAffineOpen, is_affine_spec
 use mathlib.AlgebraicGeometry.AffineScheme.IsAffineOpen
+from mathlib.AlgebraicGeometry.Artinian use
+    IsArtinianScheme, IsArtinianScheme-to_is_locally_artinian, IsLocallyArtinian,
+    IsLocallyArtinian-mere, is_artinian_scheme_spec, is_locally_artinian_x_scheme
+use mathlib.AlgebraicGeometry.Artinian.IsArtinianScheme
 from mathlib.AlgebraicGeometry.Cover.MorphismProperty use Scheme-jointly_surjective
-from mathlib.AlgebraicGeometry.GammaSpecAdjunction use Spec-hom_equiv
-from mathlib.AlgebraicGeometry.Gluing use Scheme-IsLocallyDirected-has_colimit
-from mathlib.AlgebraicGeometry.Limits use
-    Scheme-has_terminal, is_affine_sigma_obj_scheme, is_affine_terminal_scheme
-from mathlib.AlgebraicGeometry.Morphisms.Basic use HasAffineProperty, target_affine_locally
-use mathlib.AlgebraicGeometry.Morphisms.Basic.AffineTargetMorphismProperty
+from mathlib.AlgebraicGeometry.Fiber use
+    Spec-fiber_to_spec_residue_field_iso, is_preimmersion_fiber_ι
+from mathlib.AlgebraicGeometry.GammaSpecAdjunction use Spec-map-Surjective
+from mathlib.AlgebraicGeometry.Limits use is_affine_of_finite_discrete
+from mathlib.AlgebraicGeometry.Morphisms.Affine use
+    is_affine_hom_of_is_affine, quasi_compact_of_is_affine_hom
+from mathlib.AlgebraicGeometry.Morphisms.AffineAnd use
+    affine_and, target_affine_locally-affine_and-eq-affine_locally,
+    target_affine_locally-affine_and-le
 use mathlib.AlgebraicGeometry.Morphisms.Basic.HasAffineProperty
+use mathlib.AlgebraicGeometry.Morphisms.Basic.IsZariskiLocalAtSource
 use mathlib.AlgebraicGeometry.Morphisms.Basic.IsZariskiLocalAtTarget
-from mathlib.AlgebraicGeometry.Morphisms.Constructors use topologically
-from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap use
-    is_closed_map_is_zariski_local_at_target, specializing_map_is_zariski_local_at_target,
-    surjective_comp_scheme, surjective_desc_i₀_scheme_f, surjective_of_is_iso_scheme
-from mathlib.AlgebraicGeometry.OpenImmersion use is_open_immersion_stable_under_base_change
+from mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion use
+    IsClosedImmersion, IsClosedImmersion-of_is_iso_scheme
+use mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion.IsClosedImmersion
+from mathlib.AlgebraicGeometry.Morphisms.Finite use
+    IsFinite, IsFinite-encodes, IsFinite-has_affine_property, IsFinite-mere,
+    IsFinite-of_is_closed_immersion, IsFiniteᵖ
+from mathlib.AlgebraicGeometry.Morphisms.FiniteType use
+    LocallyOfFiniteType, LocallyOfFiniteType-encodes, LocallyOfFiniteType-has_ring_hom_property,
+    locally_of_finite_type_comp, locally_of_finite_type_snd_scheme
+use mathlib.AlgebraicGeometry.Morphisms.FiniteType.LocallyOfFiniteType
+from mathlib.AlgebraicGeometry.Morphisms.Immersion use
+    IsImmersion, IsImmersion-of_is_closed_immersion, IsImmersion-of_is_open_immersion,
+    is_closed_immersion_lift_coborder
+use mathlib.AlgebraicGeometry.Morphisms.Immersion.IsImmersion
+from mathlib.AlgebraicGeometry.Morphisms.Preimmersion use IsPreimmersion, IsPreimmersion-snd_scheme
+from mathlib.AlgebraicGeometry.Morphisms.QuasiCompact use QuasiCompact, quasi_compact_snd_scheme
+use mathlib.AlgebraicGeometry.Morphisms.QuasiCompact.QuasiCompact
+from mathlib.AlgebraicGeometry.Morphisms.RingHomProperties use
+    HasRingHomProperty, affine_locally_iff_affine_opens-le
+use mathlib.AlgebraicGeometry.Morphisms.RingHomProperties.HasRingHomProperty
+from mathlib.AlgebraicGeometry.Morphisms.UniversallyInjective use
+    UniversallyInjective, universally_injective_of_mono_scheme
+from mathlib.AlgebraicGeometry.OpenImmersion use
+    IsOpenImmersion, IsOpenImmersion-is_iso_comm_ring_cat_stalk_map, IsOpenImmersion-mono,
+    is_open_immersion_stable_under_base_change
 use mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion
 from mathlib.AlgebraicGeometry.Pullbacks use Scheme-Pullback-has_pullback
-from mathlib.AlgebraicGeometry.Restrict use ◌∣_◌
+from mathlib.AlgebraicGeometry.ResidueField use Scheme-is_iso_comm_ring_cat_residue_field_map
+from mathlib.AlgebraicGeometry.Restrict use is_open_immersion_hom_of_le, ◌∣_◌
 from mathlib.AlgebraicGeometry.Scheme use
-    Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, Γˢ, ↥ˢ◌, ◌⁻¹ᵁ◌
+    Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, is_iso_scheme_map_of_comm_ring_cat, Γˢ,
+    ↥ˢ◌, ◌⁻¹ᵁ◌
 from mathlib.AlgebraicGeometry.Sites.MorphismProperty use
     Scheme-is_jointly_surjective_preserving_open_immersion,
     Scheme-is_stable_under_base_change_precoverage
 from mathlib.AlgebraicGeometry.Spec use Spec-locally_ringed_space_map, Spec-top_map
-from mathlib.Base.Encode use the
+from mathlib.AlgebraicGeometry.Stalk use is_preimmersion_from_spec_stalk
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Elementwise.IsIso
-use mathlib.CategoryTheory.Iso.CategoryTheory
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Preorder use hom_of_le
+use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct-encodes, ∐⟨◌⟩
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    pullback, pullback-fst, pullback-snd
+    pullback, pullback-condition, pullback-fst, pullback-lift-snd, pullback-map, pullback-map-w,
+    pullback-snd
 use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use terminal-from
-from mathlib.CategoryTheory.LocallyDirected use is_locally_directed_discrete
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
 from mathlib.CategoryTheory.MorphismProperty.Limits use
     MorphismProperty-is_stable_under_base_change_along
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Fintype.Basic.Nonempty
-use mathlib.Data.Fintype.EquivFin.Finite
-use mathlib.Data.Set.Image.Subtype
-use mathlib.Geometry.RingedSpace.Basic.RingedSpace
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Set.Operations.MapsTo
 use mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace
 use mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace
-from mathlib.Instances.Parts.Commutative use categories, ring_categories
+use mathlib.GroupTheory.OreLocalization.Basic.OreLocalization
+from mathlib.Instances.Parts.Commutative use categories, commutative_algebra, ring_categories
 from mathlib.Instances.Parts.TopCat use opens
 from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, finiteness, finsets, naturals, ordered_monoids, ring_homs, rings,
-    sets
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Bounds.Basic use i_sup-bot, i_sup_of_empty', s_sup-empty
+    algebras, basics, complete_lattices, fields, localizations, sets
+from mathlib.Order.Filter.Cofinite use cofinite
+use mathlib.Order.Filter.Cofinite.Tendsto
 use mathlib.Order.Hom.Basic.OrderHom
-from mathlib.Order.Lattice.Nat use Nat-lattice
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, CommRing-to_comm_semiring, CommRing-to_ring, IsNilpotent,
-    Monoid-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
-    NonAssocSemiring-to_mul_zero_one_class, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Submodule-coded, Submodule-set_like,
-    Submodule-set_like-coe, map-zero, mul-one, mul-zero, mul_assoc, pow-add, ◌→+*◌
+    Algebra-id, Algebra-to_module, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, DivisionRing-to_ring, Monoid-to_mul_action, Ring-to_add_comm_group,
+    RingHom-coded, RingHom-ring_hom_class, Semiring-to_add_comm_monoid, TensorProduct-coded,
+    algebra_map, ◌→+*◌
 from mathlib.Prelude.Base use
-    El, Enc, Mere, ap, by_prf, dec, enc, fun_ext⁻, iff_by, in_all, in_eq, in_exists, law,
-    le_of_le_of_eq, nonempty_elim, obtain, obtain₂, out_eq, recode, refl, subst, subst⁻¹, sym, via,
-    witness₂, Ω, ℕ, ⇓, ∃, ∃_congr, ∃₂, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥₁◌, ↥◌, ◌*◌, ◌-◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, Enc, Mere, ap, ap₂, by_prf, dec, enc, fun_ext, in_all, in_eq, in_refl, mere, obtain,
+    obtain₂, out_eq, prf, refl, subst, subst⁻¹, sym, unbox, Ω, ⇑, ⇓, ↥₁◌, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order,
-    CompleteSemilatticeSup-to_sup_set, Injective, OrderBot-to_bot, OrderTop-to_top,
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Surjective, bot-le, i_sup-Subtype,
-    i_sup-inf-eq, i_sup-insert, i_sup-range, inf-eq_right, inf-le_right, le-i_sup, le-i_sup₂,
-    le_refl, le_trans, sup_comm, ⊤, ⊥ₒ, ⋃∈, ⨆∈, ⋃◌, ◌''◌, ◌⁻¹'◌, ◌⊆◌, ⟮◌，◌⟯, ⨆◌
+    BoundedOrder-to_order_top, ChainCompletePartialOrder-to_partial_order,
+    CompleteLattice-to_lattice, Finite-encodes, Injective, OrderTop-to_top, SemilatticeInf-to_min,
+    Set, le_of_eq, le_rfl, ◌''◌, ◌⁻¹'◌, ｛◌｝ˢ
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, Discrete-is_iso, Discrete-subsingleton_discrete_hom, HasColimit-encodes,
-    IsIso, Quiver-IsThin-encodes, as_iso, 𝟙ᶜ, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖ₁, ◌≫◌, ◌⟶◌
+    CategoryStruct-comp, HasLimit-encodes, as_iso, 𝟙ᶜ, ◌$₁◌, ◌ᵒᵖ₁, ◌≫◌, ◌⟶◌, 𝟙⟨◌⟩
 from mathlib.Prelude.Topology use
-    CompactSpace, CompactSpace-encodes, CompactSpace-mere, CompactSpaceᵖ, IsClosed, IsClosed-mere,
-    IsClosedMap, IsClosedMapᵖ, IsCompact, IsOpen, IsOpenᵖ, Subtype-topological_space
-from mathlib.RingTheory.Nilpotent.Lemmas use mem-nilradical, nilradical
-use mathlib.RingTheory.Spectrum.Prime.Topology.PrimeSpectrum
+    IsClopen, IsDiscrete, IsOpen, IsOpenEmbedding, Subtype-topological_space, Tendsto,
+    TopologicalSpace
+use mathlib.RingTheory.Artinian.Module.IsArtinianRing
+from mathlib.RingTheory.FiniteLength use is_artinian_of_is_semisimple_module
+from mathlib.RingTheory.FiniteType use Algebra-FiniteType-encodes
+from mathlib.RingTheory.Localization.AtPrime.Basic use
+    Localization-AtPrime-algebra_of_lies_over, Localization-AtPrime-is_local_ring,
+    Localization-AtPrime-is_scalar_tower_base
+use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
+use mathlib.RingTheory.Localization.Basic.IsLocalization
+from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
+from mathlib.RingTheory.QuasiFinite.Basic use
+    Algebra-QuasiFinite-encodes, Algebra-QuasiFinite-has_localization, Algebra-QuasiFinite-of_finite
+from mathlib.RingTheory.SimpleModule.Basic use
+    is_semisimple_module_of_is_simple_module, is_simple_module
+from mathlib.RingTheory.Spectrum.Prime.Defs use
+    PrimeSpectrum, PrimeSpectrum-coded, PrimeSpectrum-is_prime
+use mathlib.RingTheory.Spectrum.Prime.RingHom.PrimeSpectrum
+from mathlib.RingTheory.Spectrum.Prime.Topology use PrimeSpectrum-zariski_topology
+use mathlib.Topology.Basic.IsOpen
 from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
-use mathlib.Topology.Homeomorph.Lemmas.Homeomorph
-from mathlib.Topology.Inseparable use SpecializingMap, SpecializingMapᵖ, StableUnderSpecialization
-use mathlib.Topology.Inseparable.StableUnderSpecialization
-from mathlib.Topology.Sets.Opens use Opens
-use mathlib.Topology.Sets.Opens.Opens
-from mathlib.Topology.Spectral.Hom use IsSpectralMap
-use mathlib.Topology.Spectral.Hom.IsSpectralMap
+use mathlib.Topology.Category.TopCat.Basic.ContinuousMap
+use mathlib.Topology.Compactness.Compact.IsCompact
+use mathlib.Topology.ContinuousOn.Continuous
+use mathlib.Topology.Defs.Basic.IsClopen
+use mathlib.Topology.Defs.Induced.IsEmbedding
+use mathlib.Topology.DiscreteSubset.IsDiscrete
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
 use std.Logic.Iff
-pub mod CompactSpace where
-  pub from mathlib.Topology.Defs.Filter.CompactSpace use mk
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use Continuous-to_fun
-  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.ContinuousMap use cast_to_top_cat_of
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
+  pub from mathlib.RingTheory.FiniteType.Algebra use FiniteType
+  pub from mathlib.RingTheory.QuasiFinite.Basic.Algebra use QuasiFinite, QuasiFiniteAt
+
+  pub mod QuasiFinite where
+    pub from mathlib.RingTheory.QuasiFinite.Basic.Algebra.QuasiFinite use
+        has_localization, iff_Finite-comap-preimage-singleton, mk, of_IsLocalization, of_finite,
+        of_restrict_scalars, trans
+
+  pub mod QuasiFiniteAt where
+    pub from mathlib.RingTheory.ZariskisMainTheorem.Algebra.QuasiFiniteAt use
+        iff_IsOpen-singleton_fiber
+
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap·
+  pub from mathlib.RingTheory.Ideal.Over.Ideal use LiesOver
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, prime_compl
+  pub from mathlib.RingTheory.LocalRing.ResidueField.Fiber.Ideal use Fiber
+  pub from mathlib.RingTheory.LocalRing.ResidueField.Ideal.Ideal use ResidueField
+
+  pub mod LiesOver where
+    pub from mathlib.RingTheory.Ideal.Over.Ideal.LiesOver use intro
+
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use eq_iff
+  pub from mathlib.Data.Set.Function.Injective use inj_on
+
 mod IsClosed where
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Inseparable.IsClosed use stable_under_specialization
-pub mod IsClosedMap where
-  pub from mathlib.Topology.Defs.Basic.IsClosedMap use fold
-  pub from mathlib.Topology.Inseparable.IsClosedMap use specializing_map
-pub mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use
-      i_union, iff_CompactSpace, image, range, univ, univ_iff
+  pub from mathlib.Topology.JacobsonSpace.IsClosed use singleton_of_IsLocallyClosed-singleton
+  pub from mathlib.Topology.Order.Defs.IsClosed use discrete
 
-mod IsLocalization where
-  pub mod Away where
-    pub from mathlib.RingTheory.Localization.Away.Basic.IsLocalization.Away use exists_of_eq
+pub mod IsFinite where
+  pub from mathlib.AlgebraicGeometry.Morphisms.Finite.IsFinite use has_affine_property, spec_map_iff
 
-mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use i_union
-  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
+pub mod IsLocallyArtinian where
+  pub from mathlib.AlgebraicGeometry.Artinian.IsLocallyArtinian use discrete_topology, iff_OpenCover
 
-mod Limits where
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc
+mod IsOpenEmbedding where
+  pub from mathlib.Topology.Defs.Induced.IsOpenEmbedding use to_is_embedding
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use IsOpen-iff_image-IsOpen
 
-mod Mere where
-  pub from mathlib.Base.Plain.Mere use encodes
+mod IsScalarTower where
+  pub from mathlib.Algebra.Algebra.Defs.IsScalarTower use right
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-eq
+  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use left
+
+mod Module where
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use self
+    pub from mathlib.RingTheory.QuasiFinite.Basic.Module.Finite use of_QuasiFinite
 
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use ext
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      Respects, cancel_left_of_RespectsIso, ext
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      IsMultiplicative, IsStableUnderComposition
+      IsMultiplicative, IsStableUnderComposition, comp-mem
   pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
       IsStableUnderBaseChange, pullback-fst, pullback-snd
+  pub from mathlib.CategoryTheory.MorphismProperty.Local.MorphismProperty use
+      IsLocalAtSource-to_respects, IsLocalAtTarget-to_respects
+
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
   pub mod ContainsIdentities where
     pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
@@ -165,777 +234,1278 @@ mod MorphismProperty where
     pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
         mk
 
-  pub mod IsStableUnderComposition where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
-        mk
+mod Precoverage where
+  pub mod ZeroHypercover where
+    pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.Precoverage.ZeroHypercover use pullback₁
+
+mod RingEquiv where
+  pub from mathlib.RingTheory.Finiteness.Basic.RingEquiv use finite
+  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use to_ring_hom
+
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use algebra_map-to_algebra, to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, comp_assoc, ext
+  pub from mathlib.RingTheory.FiniteType.RingHom use FiniteType
+  pub from mathlib.RingTheory.RingHom.QuasiFinite.RingHom use QuasiFinite, QuasiFiniteAt
+  unfoldable pub from mathlib.Algebra.Category.Ring.Basic.RingHom use cast_to_comm_ring_cat_of
+  unfoldable pub from mathlib.RingTheory.FiniteType.RingHom use FiniteTypeᵖ
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.RingHom use Finiteᵖ
+  unfoldable pub from mathlib.RingTheory.LocalProperties.Basic.RingHom use
+      StableUnderCompositionWithLocalizationAwayᵖ
+  unfoldable pub from mathlib.RingTheory.RingHom.QuasiFinite.RingHom use QuasiFiniteᵖ
+
+  pub mod HoldsForLocalizationAway where
+    pub from mathlib.RingTheory.LocalProperties.Basic.RingHom.HoldsForLocalizationAway use
+        contains_identities
+
+  pub mod QuasiFinite where
+    pub from mathlib.RingTheory.RingHom.QuasiFinite.RingHom.QuasiFinite use
+        algebra_map, comp, comp_iff, holds_for_localization_away, is_stable_under_base_change,
+        of_Finite, of_comp, property_is_local, respects_iso, stable_under_composition, to_algebra
+
+  pub mod RespectsIso where
+    pub from mathlib.RingTheory.RingHomProperties.RingHom.RespectsIso use
+        Arrow-mk-iso_iff, cancel_right_IsIso
+
+  pub mod StableUnderComposition where
+    pub from mathlib.RingTheory.LocalProperties.Basic.RingHom.StableUnderComposition use
+        stable_under_composition_with_localization_away
 
 pub mod Scheme where
   pub from mathlib.AlgebraicGeometry.AffineScheme.Scheme use
-      IsBasis-affine_opens, compact_space_of_is_affine, iso_spec
-  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use
-      affine_cover, fintype_i₀_finite_subcover, is_open_immersion_f
-  pub from mathlib.AlgebraicGeometry.GammaSpecAdjunction.Scheme use to_spec_Γ
-  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use
-      Opens, base, basic_open-le, basic_open-res, category, preimage-basic_open, presheaf, sheaf,
-      subsingleton_carrier_obj
+      arrow_stalk_map_spec_iso, compact_space_of_is_affine, iso_spec
+  pub from mathlib.AlgebraicGeometry.Artinian.Scheme use is_locally_artinian_scheme-Spec
+  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use affine_cover, is_open_immersion_f
+  pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme use stalk_map_iso_of_is_pullback
+  pub from mathlib.AlgebraicGeometry.Pullbacks.Scheme use pullback_map_is_open_immersion
+  pub from mathlib.AlgebraicGeometry.ResidueField.Scheme use
+      field_carrier_residue_field, from_spec_residue_field, is_iso_comm_ring_cat_residue_field_map,
+      residue_field
+  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use Opens, base, category, presheaf, top
+  pub from mathlib.AlgebraicGeometry.Sites.MorphismProperty.Scheme use zariski_precoverage
+  pub from mathlib.AlgebraicGeometry.Stalk.Scheme use
+      from_spec_stalk, spec_map-stalk_map-from_spec_stalk
   unfoldable pub from mathlib.AlgebraicGeometry.AffineScheme.Scheme use affine_opens
-  unfoldable pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme use of_restrict
-  unfoldable pub from mathlib.AlgebraicGeometry.Scheme.Scheme use basic_open, zero_locus
 
   pub mod Cover where
-    pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme.Cover use idx, pullback_hom
+    pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme.Cover use
+        exists_eq, pullback_hom
 
   pub mod Hom where
+    pub from mathlib.AlgebraicGeometry.Fiber.Scheme.Hom use
+        IsCompact-preimage-singleton, fiber, fiber_homeo, fiber_ι, range-fiber_ι
+    pub from mathlib.AlgebraicGeometry.Morphisms.Immersion.Scheme.Hom use lift_coborder-ι
+    pub from mathlib.AlgebraicGeometry.Morphisms.Preimmersion.Scheme.Hom use is_embedding
+    pub from mathlib.AlgebraicGeometry.Morphisms.UniversallyInjective.Scheme.Hom use injective
+    pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme.Hom use is_open_embedding
+    pub from mathlib.AlgebraicGeometry.ResidueField.Scheme.Hom use
+        residue_field_map, spec_map-residue_field_map-from_spec_residue_field
     pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use
-        app, comp-base, continuous, is_iso_base, preimage-i_sup, preimage-top
-
-  pub mod IsLocallyDirected where
-    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.IsLocallyDirected use has_colimit
-
-  pub mod OpenCover where
-    pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme.OpenCover use
-        compact_space, finite_subcover
+        app, app-eq-app_le, app_le, app_le-map_assoc, comp_apply, continuous, germ-stalk_map,
+        stalk_map, stalk_map-comp
+    unfoldable pub from mathlib.AlgebraicGeometry.Fiber.Scheme.Hom use
+        as_fiber, fiber_to_spec_residue_field
+    unfoldable pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Hom use res_le
+    unfoldable pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use stalk_map-comp-cast
 
   pub mod Opens where
-    pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Opens use
-        is_open_immersion_ι, range-ι, to_scheme
-    unfoldable pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Opens use ι
+    pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Opens use is_open_immersion_ι
 
   pub mod Pullback where
-    pub from mathlib.AlgebraicGeometry.Pullbacks.Scheme.Pullback use
-        is_affine_of_is_affine_is_affine_is_affine, open_cover_of_right
+    pub from mathlib.AlgebraicGeometry.PullbackCarrier.Scheme.Pullback use exists_preimage-pullback
 
 mod Set where
   pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use not_mem-emptyᵖ
+  pub from mathlib.Data.Set.Defs.Set use ext
   pub from mathlib.Data.Set.Image.Set use
-      image-eq-preimage_of_inverse, image-image, image-preimage-eq, image-univ, image_congr,
-      preimage-comp, preimage-univ, range-comp, range-eq-univ
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union-coe-Set
-  pub from mathlib.Data.Set.Lattice.Image.Set use preimage-i_union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter-eq-univ
-  pub from mathlib.Data.Set.Operations.Set use range
-  pub from mathlib.Data.Set.Subset.Set use image-val-Injective
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-univ_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, univ
+      image-singleton, image-univ, preimage-comp, preimage-image-eq
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, range
+  pub from mathlib.Topology.LocalAtTarget.Set use restrict_preimage-IsOpenEmbedding
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use restrict_preimage
 
   pub mod Finite where
-    pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use induction_on
-    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
-    pub from mathlib.Topology.Compactness.Compact.Set.Finite use IsCompact-bi_union
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image, preimage, univ
+    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use preimage'
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Subsingleton use finite
+    pub from mathlib.Data.Set.Image.Set.Subsingleton use preimage
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use singleton
 
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use «unfold»
-  pub from mathlib.Data.Set.Image.Surjective use range-comp, range-eq
+mod Subtype where
+  pub from mathlib.Core.Prelude.Subtype use mk
+  unfoldable pub from mathlib.Data.Subtype.Subtype use map
 
-pub mod TopCat where
-  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use
-      coe-comp, comp-app, concrete_category, hom_coded, hom_fun_like, homeo_of_iso
-  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.TopCat use carrier-coded
+mod TopCat where
+  pub from mathlib.AlgebraicGeometry.Fiber.TopCat use
+      carrier-compact_space_fiber, carrier-jacobson_space_fiber
+  pub from mathlib.AlgebraicGeometry.Scheme.TopCat use carrier-cast_residue_field_spec
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use carrier-unwrap-cast, carrier-wrap-cast
 
   pub mod Hom where
-    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
     unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
 
   pub mod Presheaf where
-    pub from mathlib.Topology.Sheaves.Presheaf.TopCat.Presheaf use restrict-restrict, restrict_open
-    unfoldable pub from mathlib.Topology.Sheaves.Presheaf.TopCat.Presheaf use restrict
-
-  pub mod Sheaf where
-    pub from mathlib.Topology.Sheaves.SheafCondition.UniqueGluing.TopCat.Sheaf use eq_of_locally_eq
+    pub from mathlib.Topology.Sheaves.CommRingCat.TopCat.Presheaf use algebra_section_stalk
+    pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use germ, germ-res, stalk
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
-  pub mod Opens where
-    pub from mathlib.Topology.Sets.Opens.Opens use coe-eq-empty
+-- We say that a morphism `f : X ⟶ Y` is locally quasi finite if `Γˢ Y U ⟶ Γˢ X V` is quasi-finite
+-- (in the sense of this library) for every pair of affine opens that `f` maps one into the other.
+--
+-- Note that this does not require `f` to be quasi-compact nor locally of finite type.
+--
+-- Being locally quasi-finite implies that `f` has discrete fibers
+-- (via `Scheme.Hom.IsDiscrete-preimage-singleton`).
+-- The converse holds under various scenarios:
+--
+-- - `LocallyQuasiFinite.iff_IsDiscrete-preimage-singleton`: If `f` is quasi-compact, this is
+--   equivalent to f⁻¹{x} being κ(x)-finite for all `x`.
+-- - `LocallyQuasiFinite.iff_IsDiscrete-preimage-singleton`:
+--   If `f` is locally of finite type, this is equivalent to `f` having discrete fibers.
+-- - `LocallyQuasiFinite.iff_Finite-preimage-singleton`:
+--   If `f` is of finite type, this is equivalent to `f` having finite fibers.
+pub record LocallyQuasiFinite {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) : Type ℓ where
+  pub quasi_finite_app_le' : (U : Scheme.Opens Y)
+      → IsAffineOpen {X = Y} U
+      → (V : Scheme.Opens X) → IsAffineOpen {X = X} V
+      → (e : V ≤ ⇓ f ⁻¹ᵁ U)
+      → RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_le f U V e)))
 
--- A morphism is "quasi-compact" if the underlying map of topological spaces is, i.e. if the
--- preimages of quasi-compact open sets are quasi-compact.
-pub record QuasiCompact {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) : Type ℓ where
-  -- The preimage of a compact open set under a quasi-compact morphism between schemes is
-  -- compact.
-  pub is_compact_preimage' :
-      (U : Set (↥ˢ Y)) → IsOpen U → IsCompact U → IsCompact (⟦ Scheme.base (⇓ f) ⟧ ⁻¹' U)
+abbrev pub LocallyQuasiFiniteᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) → Ω
+LocallyQuasiFiniteᵖ f = ⟪ LocallyQuasiFinite f ⟫
 
-abbrev pub QuasiCompactᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) → Ω
-QuasiCompactᵖ f = ⟪ QuasiCompact f ⟫
+pub mod LocallyQuasiFinite where
+  mod _ {ℓ} {X Y : Scheme {ℓ}} {f : X ⟶ Y} where
+    instance abbrev pub encodes : Enc (LocallyQuasiFinite f)
+    encodes = by_prf λ x _ _. x
 
-pub mod QuasiCompact where
-  instance abbrev pub encodes {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Enc (QuasiCompact f)
-  encodes = by_prf λ x _ _. x
+    instance pub mere : Mere (LocallyQuasiFinite f)
+    mere = Root.mere λ x _ _. x
 
-  instance pub mere {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Mere (QuasiCompact f)
-  mere = Root.mere λ x _ _. x
+    pub mk :
+        (quasi_finite_app_le : (U : Scheme.Opens Y)
+          → IsAffineOpen {X = Y} U
+          → (V : Scheme.Opens X) → IsAffineOpen {X = X} V
+          → (e : V ≤ ⇓ f ⁻¹ᵁ U)
+          → RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_le f U V e))))
+        → LocallyQuasiFinite f
+    mk quasi_finite_app_le = record { quasi_finite_app_le' = quasi_finite_app_le }
 
-  pub mk {ℓ} :
-      {X Y : Scheme {ℓ}} {f : X ⟶ Y}
-      (is_compact_preimage : (U : Set (↥ˢ Y))
-        → IsOpen U
-        → IsCompact U
-        → IsCompact (⟦ Scheme.base (⇓ f) ⟧ ⁻¹' U))
-      → QuasiCompact f
-  mk is_compact_preimage = record { is_compact_preimage' = is_compact_preimage }
-
-  pub IsCompact-preimage {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃i : QuasiCompact f⦄ (U : Set (↥ˢ Y))
-      → IsOpen U
-      → IsCompact U
-      → IsCompact (⟦ Scheme.base (⇓ f) ⟧ ⁻¹' U)
-  IsCompact-preimage ⦃i⦄ U h₁ h₂ = i.is_compact_preimage' U h₁ h₂
+    pub QuasiFinite-app_le : ⦃i : LocallyQuasiFinite f⦄ {U : Scheme.Opens Y}
+        → IsAffineOpen {X = Y} U
+        → {V : Scheme.Opens X} → IsAffineOpen {X = X} V
+        → (e : V ≤ ⇓ f ⁻¹ᵁ U)
+        → RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_le f U V e)))
+    QuasiFinite-app_le ⦃i⦄ {U} h₁ {V} h₂ e = i.quasi_finite_app_le' U h₁ V h₂ e
 
   pub iff {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y)
-      → QuasiCompact f
-        ↔ ((U : Set (↥ˢ Y)) → IsOpen U → IsCompact U → IsCompact (⟦ Scheme.base (⇓ f) ⟧ ⁻¹' U))
-  iff f = (λ i. IsCompact-preimage ⦃i = i⦄, λ H. mk H)
+      → LocallyQuasiFinite f ↔ (
+          (U : Scheme.Opens Y)
+          → IsAffineOpen {X = Y} U
+          → (V : Scheme.Opens X) → IsAffineOpen {X = X} V
+          → (e : V ≤ ⇓ f ⁻¹ᵁ U)
+          → RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_le f U V e))))
+  iff f = (λ i U h₁ V. QuasiFinite-app_le ⦃i = i⦄ h₁, λ H. mk H)
 
-  pub iff_IsSpectralMap {ℓ} :
-      {X Y : Scheme {ℓ}} {f : X ⟶ Y} → QuasiCompact f ↔ IsSpectralMap ⟦ Scheme.base (⇓ f) ⟧
-  iff_IsSpectralMap {f} = (λ h. IsSpectralMap.mk (Scheme.Hom.continuous f) h.is_compact_preimage',
-      λ h. mk λ U. IsSpectralMap.IsCompact-preimage_of_IsOpen h)
-
-pub from QuasiCompact use encodes as QuasiCompact-encodes, mere as QuasiCompact-mere
-
-pub mod Scheme where
-  pub mod Hom where
-    pub is_spectral_map {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃qcf : QuasiCompact f⦄ → IsSpectralMap ⟦ base (⇓ f) ⟧
-    is_spectral_map f ⦃qcf⦄ = QuasiCompact.iff_IsSpectralMap.0 qcf
-
-    pub IsCompact-preimage {ℓ} :
-        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃qcf : QuasiCompact f⦄ {U : Opens Y} (hU : IsCompact ⟦ U ⟧)
-        → IsCompact ⟦ ⇓ f ⁻¹ᵁ U ⟧
-    unfolding DFunLike.coe OrderHom.of_class SetLike.coe TopCat.Hom.frame_hom
-    IsCompact-preimage f {U} hU =
-        (is_spectral_map f).is_compact_preimage_of_is_open' U.carrier U.is_open'' hU
-
-instance pub quasi_compact_of_is_iso {ℓ} :
-    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃isof : IsIso f⦄ → QuasiCompact f
-unfolding DFunLike.coe
-quasi_compact_of_is_iso f =
-    let instance c = TopCat.hom_coded {ℓ} in
-    let instance i = TopCat.hom_fun_like {ℓ} in
-    let instance I = Scheme.Hom.is_iso_base f in
-    let g = TopCat.Hom.hom (⇓ (CategoryTheory.inv (Scheme.base (⇓ f)))) in
-    QuasiCompact.mk λ U _ hU'.
-      rw
-        (fun_ext⁻
-          (Set.image-eq-preimage_of_inverse
-            (enc (IsIso.inv-hom-id_apply (Scheme.base (⇓ f)) ⦃conCF = TopCat.concrete_category⦄))
-            (enc (IsIso.hom-inv-id_apply (Scheme.base (⇓ f)) ⦃conCF = TopCat.concrete_category⦄)))
-          U)
-        at (IsCompact.image hU' (ContinuousMap.Continuous-to_fun g))
-
-instance pub quasi_compact_comp {ℓ} :
-    {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) ⦃qcf : QuasiCompact f⦄ ⦃qcg : QuasiCompact g⦄
-    → QuasiCompact (f ≫ g)
-quasi_compact_comp f g ⦃qcf⦄ ⦃qcg⦄ = QuasiCompact.mk λ U hU hU'.
-    rw (Scheme.Hom.comp-base, TopCat.coe-comp (Scheme.base (⇓ f)) (Scheme.base (⇓ g)),
-        Set.preimage-comp)
-      (QuasiCompact.IsCompact-preimage ⦃i = qcf⦄ (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' U)
-        ((Scheme.Hom.continuous g).is_open_preimage' U hU)
-        (QuasiCompact.IsCompact-preimage ⦃i = qcg⦄ U hU hU'))
-
-pub mod IsCompact where
-  pub and-IsOpen_iff_Finite-and-eq-bi_union-affine_opens {ℓ} : {X : Scheme {ℓ}} {U : Set (↥ˢ X)}
-      → IsCompact U × IsOpen U
-        ↔ ∃ λ (s : Set (↥ (Scheme.affine_opens X))).
-          Set.Finite s × U ≡ ⋃∈ s λ (i : ↥ (Scheme.affine_opens X)). ⟦ i.0 ⟧
+  instance pub has_ring_hom_property {ℓ} :
+      HasRingHomProperty {ℓ}
+        (λ _ _. LocallyQuasiFiniteᵖ)
+        λ R S i j. RingHom.QuasiFiniteᵖ ⦃cR = R.coded⦄ ⦃cS = S.coded⦄ ⦃rR = i⦄ ⦃rS = j⦄
   unfolding Scheme.affine_opens Set ◌∈ᵖ◌
-  and-IsOpen_iff_Finite-and-eq-bi_union-affine_opens {X} {U} =
-      Opens.IsBasis.IsCompact-IsOpen_iff_eq-Finite-i_union (λ U. U.0)
-        (rw Subtype.range-coe (Scheme.IsBasis-affine_opens X)) (λ i. IsAffineOpen.is_compact i.1) U
+  has_ring_hom_property = HasRingHomProperty.intro RingHom.QuasiFinite.property_is_local (
+      MorphismProperty.ext _ _ λ X Y f.
+        Iff.trans (dec, enc)
+          (Iff.trans (iff f) (
+            Iff.symm (
+              Iff.trans (affine_locally_iff_affine_opens-le _ f)
+                (λ H U hU V hV. H (Subtype.mk U hU) (Subtype.mk V hV),
+                  λ H U' V. H U'.0 U'.1 V.0 V.1)))))
 
-  pub iff_Finite-and-eq-bi_union-affine_opens {ℓ} : {X : Scheme {ℓ}} {U : Scheme.Opens X}
-      → IsCompact ⟦ U ⟧
-        ↔ ∃ λ (s : Set (↥ (Scheme.affine_opens X))).
-          Set.Finite s × U ≡ ⨆∈ s λ (i : ↥ (Scheme.affine_opens X)). i.0
-  unfolding SetLike.coe
-  iff_Finite-and-eq-bi_union-affine_opens {X} {U} =
-      Iff.trans (λ h. (h, Opens.is_open U), λ p. p.0)
-        (Iff.trans and-IsOpen_iff_Finite-and-eq-bi_union-affine_opens (
-          ∃_congr λ s.
-            Iff.and Iff.rfl
-              (Iff.trans (rw (E s) Iff.rfl) (Injective.eq_iff (SetLike.coe-Injective {B = ↥ˢ X})))))
-    where
-      E : (s : Set (↥ Scheme.affine_opens X))
-          → ⟦ ⨆∈ s (λ (i : ↥ Scheme.affine_opens X). i.0) ⟧
-            ≡ ⋃∈ s λ (i : ↥ Scheme.affine_opens X). ⟦ i.0 ⟧
-      E s =
-          simp
-            (λ (i : ↥ Scheme.affine_opens X).
-                Opens.i_sup-mk (λ (_ : i ∈ s). i.0.carrier) λ _. i.0.is_open'',
-              Opens.i_sup-mk (λ (i : ↥ Scheme.affine_opens X). ⋃ λ (_ : i ∈ s). i.0.carrier)
-                λ i. IsOpen.i_union λ _. i.0.is_open'')
-            refl
+  instance pub is_stable_under_composition {ℓ} :
+      MorphismProperty.IsStableUnderComposition ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. LocallyQuasiFiniteᵖ
+  is_stable_under_composition =
+      HasRingHomProperty.stable_under_composition RingHom.QuasiFinite.stable_under_composition
 
-  pub and-IsOpen_iff_Finite-and-eq-bi_union-basic_open {ℓ} :
-      {X : Scheme {ℓ}} ⦃affX : IsAffine X⦄ {U : Set (↥ˢ X)}
-      → IsCompact U × IsOpen U
-        ↔ ∃ λ (s : Set (↥₁ (Γˢ X ⊤))).
-          Set.Finite s × U ≡ ⋃∈ s λ (i : ↥₁ (Γˢ X ⊤)). ⟦ Scheme.basic_open X i ⟧
-  and-IsOpen_iff_Finite-and-eq-bi_union-basic_open {X} {U} =
-      Opens.IsBasis.IsCompact-IsOpen_iff_eq-Finite-i_union (Scheme.basic_open X)
-        (IsBasis-basic_open X)
-        (λ x. IsAffineOpen.is_compact (IsAffineOpen.basic_open (IsAffineOpen.top X) x)) U
+pub from LocallyQuasiFinite use
+    encodes as LocallyQuasiFinite-encodes, mere as LocallyQuasiFinite-mere,
+    has_ring_hom_property as LocallyQuasiFinite-has_ring_hom_property,
+    is_stable_under_composition as LocallyQuasiFinite-is_stable_under_composition
 
-pub mod QuasiCompact where
-  pub iff_forall_IsAffineOpen {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y}
-      → QuasiCompact f ↔ ((U : Scheme.Opens Y) → IsAffineOpen {X = Y} U → IsCompact ⟦ ⇓ f ⁻¹ᵁ U ⟧)
-  unfolding DFunLike.coe OrderHom.of_class Scheme.affine_opens Set SetLike.coe TopCat.Hom.frame_hom
-      ◌∈ᵖ◌
-  iff_forall_IsAffineOpen {Y} =
-      Iff.trans (iff _) (λ H U hU. H ⟦ U ⟧ (Opens.is_open U) (IsAffineOpen.is_compact hU),
-        λ H U hU hU'.
-          obtain
-            ((IsCompact.and-IsOpen_iff_Finite-and-eq-bi_union-affine_opens {X = Y}).0 (hU', hU))
-            λ _ (hS, right).
-              rw right
-                (simp Set.preimage-i_union (Set.Finite.IsCompact-bi_union hS λ i _. H i.0 i.1)))
+instance pub locally_quasi_finite_comp_scheme {ℓ} :
+    {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) ⦃lqff : LocallyQuasiFinite f⦄
+    ⦃lqfg : LocallyQuasiFinite g⦄
+    → LocallyQuasiFinite (f ≫ g)
+locally_quasi_finite_comp_scheme f g ⦃lqff⦄ ⦃lqfg⦄ =
+    dec (MorphismProperty.comp-mem (λ _ _. LocallyQuasiFiniteᵖ) f g (enc lqff) (enc lqfg))
 
-pub mod IsCompact where
-  pub basic_open {ℓ} :
-      (X : Scheme {ℓ}) {U : Scheme.Opens X} (hU : IsCompact ⟦ U ⟧) (f : ↥₁ (Γˢ X U))
-      → IsCompact ⟦ Scheme.basic_open X f ⟧
-  unfolding Scheme.affine_opens Set ◌∈ᵖ◌
-  basic_open X {U} hU f =
-      let b = Scheme.basic_open X f in
-      obtain ((IsCompact.iff_Finite-and-eq-bi_union-affine_opens {X = X}).0 hU) λ s h.
-        let (hs, e) = h in
-        let instance fs = Set.Finite.to_subtype hs in
-        let j = λ (V : ↥ s). hom_of_le (le_of_le_of_eq (le-i_sup₂ V.0 V.1) (sym e)) ᵒᵖ₁ in
-        let g : ↥ s → ↥ Scheme.affine_opens X = λ V. (V.0.0 ⊓ b,
-          rw (← Scheme.basic_open-res X f (j V))
-            (IsAffineOpen.basic_open V.0.1 (⟦ Scheme.presheaf X $₁ j V ⟧ f))) in
-        IsCompact.iff_Finite-and-eq-bi_union-affine_opens.1 (
-          ∣ (Set.range g, (Set.Finite.range g,
-            sym (
-              i_sup-range
-              ∙ sym (i_sup-inf-eq (λ (V : ↥ s). V.0.0) b)
-              ∙ ap (λ x. x ⊓ b) (i_sup-Subtype ∙ sym e)
-              ∙ inf-eq_right.1 (Scheme.basic_open-le X f)))) ∣₁)
+instance pub locally_quasi_finite_of_is_finite {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃finf : IsFinite f⦄ → LocallyQuasiFinite f
+unfolding affine_and ◌≤ᵖ◌
+locally_quasi_finite_of_is_finite {X} {Y} f ⦃finf⦄ =
+    dec
+      let holds_at = λ (x : MorphismProperty Scheme.category.to_category_struct). El (x X Y f) in
+        subst⁻¹ holds_at (HasRingHomProperty.eq-affine_locally λ X Y. LocallyQuasiFiniteᵖ) (
+          le_of_eq (target_affine_locally-affine_and-eq-affine_locally
+            (RingHom.QuasiFinite.property_is_local {ℓ}))
+          ⬝ X
+          ⬝ Y
+          ⬝ f
+          ⬝ ((target_affine_locally-affine_and-le
+                {Q = λ R S i j. RingHom.Finiteᵖ ⦃cA = R.coded⦄ ⦃cB = S.coded⦄ ⦃rA = i⦄ ⦃rB = j⦄}
+                λ R S i j _.
+                  RingHom.QuasiFinite.of_Finite ⦃cT = S.coded⦄ ⦃rT = j⦄ ⦃cS = R.coded⦄ ⦃rS = i⦄)
+              ⬝ X
+              ⬝ Y
+              ⬝ f
+              ⬝ subst holds_at (HasAffineProperty.eq-target_affine_locally λ X Y. IsFiniteᵖ)
+                  (enc finf)) ⬝₁)
 
-pub mod QuasiCompact where
-  instance pub has_affine_property {ℓ} :
-      HasAffineProperty {ℓ} (λ _ _. QuasiCompactᵖ) λ X _ _ _. CompactSpaceᵖ (↥ˢ X)
-  unfolding target_affine_locally
-  has_affine_property =
-      HasAffineProperty.intro
-        (AffineTargetMorphismProperty.IsLocal.mk
-          (AffineTargetMorphismProperty.RespectsIso-mk
-            (λ X Y Z e f i H. enc (
-              Homeomorph.compact_space ⦃cptX = dec H⦄ (
-                TopCat.homeo_of_iso (
-                  as_iso (Scheme.base (⇓ e.inv))
-                    ⦃isof = Scheme.Hom.is_iso_base e.inv ⦃isof = Iso.is_iso_inv e⦄⦄))))
-            λ X Y Z e f i H. H)
-          (λ X Y i f r H.
-            let hU : IsCompact ⟦ ⇓ f ⁻¹ᵁ ⊤ ⟧ =
-              subst IsCompact
-                (sym (ap (λ (W : Opens (↥ˢ X)). ⟦ W ⟧) (Scheme.Hom.preimage-top f) ∙ Opens.coe-top))
-                (IsCompact.univ ⦃h = dec H⦄) in
-            subst
-              (λ (W : Scheme.Opens X). El (CompactSpaceᵖ (↥ˢ (Scheme.Opens.to_scheme {X = X} W))))
-              (sym (Scheme.preimage-basic_open f r))
-              let h = enc (IsCompact.iff_CompactSpace.0
-                    (IsCompact.basic_open X hU (⟦ Scheme.Hom.app f ⊤ ⟧ r))) in
-                unfold Set TopCat-carrier TopCat.carrier-coded ◌∈ᵖ◌ in h)
-          λ X Y i f s hS hS'.
-            let e =
-              (IsAffineOpen.i_sup-basic_open-eq_self_iff (IsAffineOpen.top Y ⦃affX = i⦄)).1 hS in
-            let k : ⟦ ⨆ (λ (g : ↥ (SetLike.coe {B = ↥₁ Γˢ Y ⊤} s)).
-              ⇓ f ⁻¹ᵁ Scheme.basic_open Y g.0) ⟧
-                ≡ ⋃ (λ (g : ↥ (SetLike.coe {B = ↥₁ Γˢ Y ⊤} s)).
-                  (⇓ f ⁻¹ᵁ Scheme.basic_open Y g.0).carrier) =
-              ap (λ (W : Opens (↥ˢ X)). ⟦ W ⟧)
-                (Opens.i_sup-mk
-                  (λ (g : ↥ (SetLike.coe {B = ↥₁ Γˢ Y ⊤} s)).
-                    (⇓ f ⁻¹ᵁ Scheme.basic_open Y g.0).carrier)
-                  λ g. Opens.is_open' (⇓ f ⁻¹ᵁ Scheme.basic_open Y g.0))
-              ∙ Opens.coe-mk in
-            let hc : IsCompact
-                ⟦ ⇓ f ⁻¹ᵁ ⨆ (λ (g : ↥ (SetLike.coe {B = ↥₁ Γˢ Y ⊤} s)). Scheme.basic_open Y g.0) ⟧ =
-              subst IsCompact
-                (sym (ap (λ (W : Opens (↥ˢ X)). ⟦ W ⟧) (Scheme.Hom.preimage-i_sup f _) ∙ k))
-                (IsCompact.i_union λ (g : ↥ (SetLike.coe {B = ↥₁ Γˢ Y ⊤} s)).
-                  let c = hS' ⟮ g.0 ， Finset.mem-coe.0 g.1 ⟯ in
-                  IsCompact.iff_CompactSpace.1 (
-                    dec
-                      unfold DFunLike.coe OrderHom.of_class Set Set.univ SetLike.coe TopCat-carrier
-                          TopCat.Hom.frame_hom TopCat.carrier-coded ◌∈ᵖ◌ in
-                        c)) in
-            let hc2 : IsCompact ⟦ ⇓ f ⁻¹ᵁ ⊤ ⟧ =
-              subst (λ (W : Scheme.Opens Y). IsCompact ⟦ ⇓ f ⁻¹ᵁ W ⟧) e hc in
-            enc (IsCompact.univ_iff.0 (
-              subst IsCompact
-                (ap (λ (W : Opens (↥ˢ X)). ⟦ W ⟧) (Scheme.Hom.preimage-top f) ∙ Opens.coe-top)
-                hc2)))
-        (MorphismProperty.ext _ _ λ X Y f.
-          (λ h. in_all λ U.
-              let h2 = enc (IsCompact.iff_CompactSpace.0 (
-                  (iff_forall_IsAffineOpen {f = f}).0 (dec h) U.0
-                    unfold Scheme.affine_opens Set Set.Unwrapᵖ ◌∈ᵖ◌ in U.1)) in
-              unfold DFunLike.coe OrderHom.of_class Set Set.univ SetLike.coe TopCat-carrier
-                TopCat.Hom.frame_hom TopCat.carrier-coded ◌∈ᵖ◌ in
-              h2,
-            λ h. enc (
-              (iff_forall_IsAffineOpen {f = f}).1 λ U hU.
-                let c = h ⬝ ⟮ U ， (unfold Scheme.affine_opens Set Set.Unwrapᵖ ◌∈ᵖ◌ in hU) ⟯ in
-                IsCompact.iff_CompactSpace.1 (
-                  dec
-                    unfold DFunLike.coe OrderHom.of_class Set Set.univ SetLike.coe TopCat-carrier
-                        TopCat.Hom.frame_hom TopCat.carrier-coded ◌∈ᵖ◌ in
-                      c))))
+instance pub locally_quasi_finite_of_is_immersion {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃immf : IsImmersion f⦄ → LocallyQuasiFinite f
+locally_quasi_finite_of_is_immersion f = rw (← Scheme.Hom.lift_coborder-ι f) (
+    locally_quasi_finite_comp_scheme _ _
+      ⦃lqfg = dec (
+        HasRingHomProperty.of_IsOpenImmersion {P = λ _ _. LocallyQuasiFiniteᵖ}
+          (RingHom.HoldsForLocalizationAway.contains_identities
+            RingHom.QuasiFinite.holds_for_localization_away)
+          ⦃oiXY = Scheme.Opens.is_open_immersion_ι _⦄)⦄)
 
-pub from QuasiCompact use has_affine_property as QuasiCompact-has_affine_property
+pub mod LocallyQuasiFinite where
+  mod _ {ℓ} {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) where
+    pub of_comp : ⦃lqffg : LocallyQuasiFinite (f ≫ g)⦄ → LocallyQuasiFinite f
+    of_comp ⦃lqffg⦄ = dec (
+        HasRingHomProperty.of_comp ⦃rhpPQ = has_ring_hom_property⦄
+          (λ R S T i j k f g.
+            RingHom.QuasiFinite.of_comp ⦃cT = T.coded⦄ ⦃rT = k⦄ ⦃cR = R.coded⦄ ⦃cS = S.coded⦄
+              ⦃rR = i⦄ ⦃rS = j⦄)
+          (enc lqffg))
 
-pub mod CompactSpace where
-  pub iff_QuasiCompact {ℓ} :
-      (X : Scheme {ℓ}) → CompactSpace (↥ˢ X) ↔ QuasiCompact (terminal-from ⌜ Scheme ⌝ X)
-  iff_QuasiCompact X = Iff.symm (iff_by
-        (HasAffineProperty.iff_of_IsAffineᵖ ⦃apPQ = QuasiCompact.has_affine_property⦄))
+    pub comp_iff : ⦃lqfg : LocallyQuasiFinite g⦄ → LocallyQuasiFinite (f ≫ g) ↔ LocallyQuasiFinite f
+    comp_iff = (λ x. of_comp ⦃lqffg = x⦄, λ x. locally_quasi_finite_comp_scheme f g ⦃lqff = x⦄)
 
-instance pub quasi_compact_to_spec_Γ {ℓ} :
-    {X : Scheme {ℓ}} ⦃cptX : CompactSpace (↥ˢ X)⦄ → QuasiCompact (Scheme.to_spec_Γ X)
-quasi_compact_to_spec_Γ ⦃cptX⦄ =
-    dec ((HasAffineProperty.iff_of_IsAffine ⦃apPQ = QuasiCompact.has_affine_property⦄).1 (enc cptX))
-
-pub mod QuasiCompact where
-  pub CompactSpace-of_CompactSpace {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃qcf : QuasiCompact f⦄ ⦃cptY : CompactSpace (↥ˢ Y)⦄
-      → CompactSpace (↥ˢ X)
-  CompactSpace-of_CompactSpace f ⦃qcf⦄ ⦃cptY⦄ = CompactSpace.mk (
-      rw (← Set.preimage-univ {f = ⟦ Scheme.base (⇓ f) ⟧})
-        (IsCompact-preimage ⦃i = qcf⦄ Set.univ IsOpen.univ cptY.is_compact_univ'))
-
-instance pub quasi_compact_is_stable_under_composition {ℓ} :
-    MorphismProperty.IsStableUnderComposition ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. QuasiCompactᵖ
-quasi_compact_is_stable_under_composition =
-    MorphismProperty.IsStableUnderComposition.mk
-      λ X Y Z f g hf hg. enc (quasi_compact_comp f g ⦃qcf = dec hf⦄ ⦃qcg = dec hg⦄)
-
-pub mod QuasiCompact where
   instance pub is_multiplicative {ℓ} :
-      MorphismProperty.IsMultiplicative ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. QuasiCompactᵖ
+      MorphismProperty.IsMultiplicative ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. LocallyQuasiFiniteᵖ
   is_multiplicative =
       MorphismProperty.IsMultiplicative.mk
         ⦃to_contains_identities = MorphismProperty.ContainsIdentities.mk
-          λ X. enc (quasi_compact_of_is_iso (𝟙ᶜ X))⦄
+          λ X. enc (locally_quasi_finite_of_is_immersion (𝟙ᶜ X))⦄
 
-pub from QuasiCompact use is_multiplicative as QuasiCompact-is_multiplicative
+  instance pub is_stable_under_base_change {ℓ} :
+      MorphismProperty.IsStableUnderBaseChange ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. LocallyQuasiFiniteᵖ
+  is_stable_under_base_change =
+      HasRingHomProperty.is_stable_under_base_change RingHom.QuasiFinite.is_stable_under_base_change
 
-instance pub quasi_compact_is_stable_under_base_change {ℓ} :
-    MorphismProperty.IsStableUnderBaseChange ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. QuasiCompactᵖ
-quasi_compact_is_stable_under_base_change = HasAffineProperty.is_stable_under_base_change (
-    AffineTargetMorphismProperty.IsStableUnderBaseChange.mk (λ X _ _ _. CompactSpaceᵖ (↥ˢ X))
-      ⦃riP = (HasAffineProperty.IsLocal-affine_property (λ _ _. QuasiCompactᵖ)
-        ⦃i = QuasiCompact.has_affine_property {ℓ}⦄).respects_iso⦄
-      λ _ Y _ i j f g h.
-        let A = Scheme.affine_cover Y in
-        let V = Scheme.OpenCover.finite_subcover A ⦃H = dec h⦄ in
-        enc (
-          Scheme.OpenCover.compact_space (Scheme.Pullback.open_cover_of_right V f g)
-            ⦃fin𝒰 = Finite.of_fintype V.I₀.carrier
-              ⦃ftα = Scheme.fintype_i₀_finite_subcover A ⦃H = dec h⦄⦄⦄
-            ⦃H = λ k.
-              Scheme.compact_space_of_is_affine _
-                ⦃affX = Scheme.Pullback.is_affine_of_is_affine_is_affine_is_affine f
-                  (A.f (Scheme.Cover.idx A k.0) ≫ g) ⦃affX = j⦄ ⦃affZ = i⦄⦄⦄))
+pub from LocallyQuasiFinite use
+    is_multiplicative as LocallyQuasiFinite-is_multiplicative,
+    is_stable_under_base_change as LocallyQuasiFinite-is_stable_under_base_change
 
-instance pub quasi_compact_fst_scheme {ℓ} :
-    {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃qcg : QuasiCompact g⦄
-    → QuasiCompact (pullback-fst f g)
-quasi_compact_fst_scheme f g ⦃qcg⦄ =
-    dec (MorphismProperty.pullback-fst {P = λ _ _. QuasiCompactᵖ} f g (enc qcg))
+mod _ {ℓ} {X Y : Scheme {ℓ}} where
+  pub locally_quasi_finite_fst_scheme :
+      {S : Scheme {ℓ}} (f : X ⟶ S) (g : Y ⟶ S) ⦃lqfg : LocallyQuasiFinite g⦄
+      → LocallyQuasiFinite (pullback-fst f g)
+  locally_quasi_finite_fst_scheme f g ⦃lqfg⦄ =
+      unbox (MorphismProperty.pullback-fst {P = λ _ _. LocallyQuasiFiniteᵖ} f g (prf lqfg))
 
-instance pub quasi_compact_snd_scheme {ℓ} :
-    {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃qcf : QuasiCompact f⦄
-    → QuasiCompact (pullback-snd f g)
-quasi_compact_snd_scheme f g ⦃qcf⦄ =
-    dec (MorphismProperty.pullback-snd {P = λ _ _. QuasiCompactᵖ} f g (enc qcf))
+  pub locally_quasi_finite_snd_scheme :
+      {S : Scheme {ℓ}} (f : X ⟶ S) (g : Y ⟶ S) ⦃lqff : LocallyQuasiFinite f⦄
+      → LocallyQuasiFinite (pullback-snd f g)
+  locally_quasi_finite_snd_scheme f g ⦃lqff⦄ =
+      dec (MorphismProperty.pullback-snd {P = λ _ _. LocallyQuasiFiniteᵖ} f g (enc lqff))
 
-instance pub quasi_compact_morphism_restrict {ℓ} :
-    {X Y : Scheme {ℓ}} (f : X ⟶ Y) (V : Scheme.Opens Y) ⦃qcf : QuasiCompact f⦄
-    → QuasiCompact (f ∣_ V)
-quasi_compact_morphism_restrict f V ⦃qcf⦄ = dec (
-    IsZariskiLocalAtTarget.restrict
-      ⦃zlatP = HasAffineProperty.is_zariski_local_at_target
-        ⦃apPQ = QuasiCompact.has_affine_property⦄⦄
-      (enc qcf) V)
+  instance pub locally_quasi_finite_morphism_restrict :
+      (f : X ⟶ Y) (V : Scheme.Opens Y) ⦃lqff : LocallyQuasiFinite f⦄ → LocallyQuasiFinite (f ∣_ V)
+  locally_quasi_finite_morphism_restrict f V ⦃lqff⦄ = dec (
+      IsZariskiLocalAtTarget.restrict
+        ⦃zlatP = HasRingHomProperty.is_zariski_local_at_target _
+          ⦃rhpPQ = LocallyQuasiFinite.has_ring_hom_property⦄⦄
+        (enc lqff) V)
 
-pub mod TopCat where
-  instance pub carrier-compact_space_pullback_left {ℓ} :
-      {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃qcf : QuasiCompact f⦄
-      ⦃cptY : CompactSpace (↥ˢ Y)⦄
-      → CompactSpace (↥ˢ (pullback f g))
-  carrier-compact_space_pullback_left f g =
-      QuasiCompact.CompactSpace-of_CompactSpace (pullback-snd f g)
-        ⦃qcf = quasi_compact_snd_scheme f g⦄
+  instance pub locally_quasi_finite_res_le :
+      (f : X ⟶ Y) (U : Scheme.Opens X) (V : Scheme.Opens Y) (e : U ≤ ⇓ f ⁻¹ᵁ V)
+      ⦃lqff : LocallyQuasiFinite f⦄
+      → LocallyQuasiFinite (Scheme.Hom.res_le (⇓ f) V U e)
+  unfolding Scheme.Hom.res_le
+  locally_quasi_finite_res_le f U V e =
+      let instance h = is_open_immersion_hom_of_le X e in
+      locally_quasi_finite_comp_scheme _ _ ⦃lqfg = locally_quasi_finite_morphism_restrict _ V⦄
 
-  instance pub carrier-compact_space_pullback_right {ℓ} :
-      {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃qcg : QuasiCompact g⦄
-      ⦃cptX : CompactSpace (↥ˢ X)⦄
-      → CompactSpace (↥ˢ (pullback f g))
-  carrier-compact_space_pullback_right f g =
-      QuasiCompact.CompactSpace-of_CompactSpace (pullback-fst f g)
+pub mod LocallyQuasiFinite where
+  instance pub respects {ℓ} :
+      MorphismProperty.Respects (λ _ _. LocallyQuasiFiniteᵖ) (IsOpenImmersion {ℓ})
+  unfolding RingHom.StableUnderCompositionWithLocalizationAwayᵖ
+  respects = HasRingHomProperty.Respects-IsOpenImmersion (
+      RingHom.StableUnderComposition.stable_under_composition_with_localization_away
+        RingHom.QuasiFinite.stable_under_composition
+        RingHom.QuasiFinite.holds_for_localization_away ⬝₀)
 
-pub from TopCat use
-    carrier-compact_space_pullback_left as TopCat-carrier-compact_space_pullback_left,
-    carrier-compact_space_pullback_right as TopCat-carrier-compact_space_pullback_right
+pub from LocallyQuasiFinite use respects as LocallyQuasiFinite-respects
 
-pub mod CompactSpace where
-  pub iff_exists {ℓ} : {X : Scheme {ℓ}}
-      → CompactSpace (↥ˢ X)
-        ↔ ∃₂ λ (R : CommRingCat {ℓ}) (f : Spec R ⟶ X). Surjective ⟦ Scheme.base (⇓ f) ⟧
-  iff_exists {X} =
-      (λ x.
-          let 𝒰 = Scheme.OpenCover.finite_subcover (Scheme.affine_cover X) ⦃H = x⦄ in
-          let instance cx = 𝒰.I₀.coded in
-          let instance ix = Scheme.fintype_i₀_finite_subcover (Scheme.affine_cover X) ⦃H = x⦄ in
-          let F = Discrete.functor ⌜ Scheme {ℓ} ⌝ 𝒰.X in
-          let has_colim =
-            Scheme.IsLocallyDirected.has_colimit F
-              ⦃thinJ = recode (Discrete.subsingleton_discrete_hom {α = 𝒰.I₀.carrier})⦄
-              ⦃oiF = λ _ _ f.
-                let instance if' = Functor.map_is_iso F f in IsOpenImmersion.of_is_iso (F $₁ f)⦄ in
-          let e =
-            Scheme.iso_spec (∐⟨◌⟩ ⌜ Scheme {ℓ} ⌝ 𝒰.X ⦃copf = recode has_colim⦄)
-              ⦃affX = is_affine_sigma_obj_scheme 𝒰.X⦄ in
-          let d = Limits.Sigma.desc ⦃copf = recode has_colim⦄ 𝒰.f in
-          witness₂ _ (e.inv ≫ d)
-            (surjective_comp_scheme e.inv d
-              ⦃surf = surjective_of_is_iso_scheme e.inv ⦃isof = Iso.is_iso_inv e⦄⦄
-              ⦃surg = surjective_desc_i₀_scheme_f 𝒰⦄).surj',
-        λ x. obtain₂ x λ w f hf. mk (
-          rw (← Surjective.range-eq hf) (
-            IsCompact.range ⦃cptX = Scheme.compact_space_of_is_affine (Spec w)⦄
-              (Scheme.Hom.continuous f))))
-
-pub mod IsCompact where
-  pub iff_exists {ℓ} : {X : Scheme {ℓ}} {U : Scheme.Opens X}
-      → IsCompact ⟦ U ⟧
-        ↔ ∃₂ λ (R : CommRingCat {ℓ}) (f : Spec R ⟶ X). Set.range ⟦ Scheme.base (⇓ f) ⟧ ≡ ⟦ U ⟧
-  unfolding IsOpenᵖ Set.Subsetᵖ law ◌∈ᵖ◌ ◌≤ᵖ◌
-  iff_exists {X} {U} = Iff.trans iff_CompactSpace (
-      Iff.trans (unfold Set TopCat-carrier TopCat.carrier-coded in CompactSpace.iff_exists)
-        (λ h. obtain₂ h λ R f hf. witness₂ R (f ≫ Scheme.Opens.ι U) (
-            ap (λ k. Set.range ⟦ k ⟧) (Scheme.Hom.comp-base {Z = X} f (Scheme.Opens.ι U))
-            ∙ ap Set.range
-                (TopCat.coe-comp (Scheme.base (⇓ f)) (Scheme.base (⇓ (Scheme.Opens.ι {X = X} U))))
-            ∙ Surjective.range-comp hf ⟦ Scheme.base (⇓ (Scheme.Opens.ι {X = X} U)) ⟧
-            ∙ Scheme.Opens.range-ι U),
-          λ h. obtain₂ h λ R f hf.
-            let H' : Set.range ⟦ Scheme.base (⇓ f) ⟧
-                ⊆ Set.range ⟦ Scheme.base (⇓ (Scheme.Opens.ι {X = X} U)) ⟧ =
-              rw (hf, Scheme.Opens.range-ι U) (Set.Subset.fold λ x hx. hx) in
-            let g =
-              IsOpenImmersion.lift (Scheme.Opens.ι U) f ⦃H = Scheme.Opens.is_open_immersion_ι U⦄
-                H' in
-            let inj : Injective (⟦ Scheme.base (⇓ (Scheme.Opens.ι {X = X} U)) ⟧ ''◌) =
-              let inj0 = Set.image-val-Injective {A = ⟦ U ⟧} in
-              unfold CategoryStruct-comp DFunLike.coe LocallyRingedSpace.comp PresheafedSpace.comp
-                Scheme.Opens.ι Scheme.of_restrict Set TopCat-carrier in
-              inj0 in
-            let e : ⟦ Scheme.base (⇓ (Scheme.Opens.ι {X = X} U)) ⟧
-                  '' Set.range ⟦ Scheme.base (⇓ g) ⟧
-                ≡ ⟦ Scheme.base (⇓ (Scheme.Opens.ι {X = X} U)) ⟧ '' Set.univ =
-              sym (
-                Set.range-comp ⟦ Scheme.base (⇓ (Scheme.Opens.ι {X = X} U)) ⟧ ⟦ Scheme.base (⇓ g) ⟧)
-              ∙ ap Set.range (
-                  sym (
-                    TopCat.coe-comp (Scheme.base (⇓ g))
-                      (Scheme.base (⇓ (Scheme.Opens.ι {X = X} U)))))
-              ∙ ap (λ k. Set.range ⟦ k ⟧) (sym (Scheme.Hom.comp-base {Z = X} g (Scheme.Opens.ι U)))
-              ∙ ap (λ k. Set.range ⟦ Scheme.base (⇓ k) ⟧)
-                  (IsOpenImmersion.lift_fac (Scheme.Opens.ι U) f
-                    ⦃H = Scheme.Opens.is_open_immersion_ι U⦄ H')
-              ∙ hf
-              ∙ sym (Scheme.Opens.range-ι U)
-              ∙ sym Set.image-univ in
-            witness₂ R g (Set.range-eq-univ.0 (Injective.unfold inj _ _ e))))
-
-pub mod IsClosedMap where
-  pub iff_SpecializingMap {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃qcf : QuasiCompact f⦄
-      → IsClosedMap ⟦ Scheme.base (⇓ f) ⟧ ↔ SpecializingMap ⟦ Scheme.base (⇓ f) ⟧
-  unfolding topologically
-  iff_SpecializingMap f = (specializing_map, gen f)
+pub mod IsLocallyArtinian where
+  pub of_LocallyQuasiFinite {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃lqff : LocallyQuasiFinite f⦄ ⦃laY : IsLocallyArtinian Y⦄
+      → IsLocallyArtinian X
+  of_LocallyQuasiFinite {Y} f =
+      (iff_OpenCover (Precoverage.ZeroHypercover.pullback₁ f (Scheme.affine_cover Y))).1 λ i.
+        mid (pullback-snd f ((Scheme.affine_cover Y).f i))
+          ⦃lq = locally_quasi_finite_snd_scheme _ _⦄
+          ⦃la = is_locally_artinian_x_scheme {U = Scheme.affine_cover Y} i⦄
     where
-      aff2 : {R S : CommRingCat {ℓ}} (φ : S ⟶ R) (Z : Set (↥ˢ (Spec R)))
-          → IsClosed Z
-          → StableUnderSpecialization (
-              ⟦ Scheme.base (⇓ (
-                  ⟦◌⟧ ⦃d = Equiv.equiv_like-coe⦄ (Equiv.symm (Spec-hom_equiv {R = S} {S = R})) φ)) ⟧
-              '' Z)
-          → IsClosed (
-              ⟦ Scheme.base (⇓ (
-                  ⟦◌⟧ ⦃d = Equiv.equiv_like-coe⦄ (Equiv.symm (Spec-hom_equiv {R = S} {S = R})) φ)) ⟧
-              '' Z)
-      aff2 {R} {S} φ Z hZ H =
-          let φ' : CommRingCat.Hom S R = ⇓ φ in
-          unfold CategoryStruct-comp ContinuousMap.cast_to_top_cat_of DFunLike.coe
-            LocallyRingedSpace.comp PresheafedSpace.comp Spec-hom_equiv
-            Spec-locally_ringed_space_map Spec-map Spec-top_map TopCat-carrier in
-          PrimeSpectrum.IsClosed-image_of_StableUnderSpecialization ⦃cR = _⦄ ⦃cS = _⦄
-            (CommRingCat.Hom.hom φ') Z hZ H
+      aff :
+          {R S : CommRingCat {ℓ}} (g : Spec S ⟶ Spec R) ⦃lq : LocallyQuasiFinite g⦄
+          ⦃la : IsLocallyArtinian (Spec R)⦄
+          → IsLocallyArtinian (Spec S)
+      aff {R} {S} g ⦃lq⦄ ⦃la⦄ = obtain (Surjective.unfold Spec-map-Surjective g) λ φ e.
+          let lq' : LocallyQuasiFinite (Spec-map φ) = subst LocallyQuasiFinite (sym e) lq in
+          let hq : RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ φ)) =
+            (HasRingHomProperty.Spec_iff ⦃rhpPQ = LocallyQuasiFinite.has_ring_hom_property⦄).0
+              (enc lq') in
+          let instance a = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+          let instance q = RingHom.QuasiFinite.to_algebra hq in
+          let instance r = Scheme.is_locally_artinian_scheme-Spec.0 la in
+          let instance m = Module.Finite.of_QuasiFinite {R = ↥₁ R} {S = ↥₁ S} in
+          Scheme.is_locally_artinian_scheme-Spec.1 (IsArtinianRing.of_Finite (↥₁ R) (↥₁ S))
 
-      aff : {R S : CommRingCat {ℓ}} (g : Spec R ⟶ Spec S) (Z : Set (↥ˢ (Spec R)))
-          → IsClosed Z
-          → StableUnderSpecialization (⟦ Scheme.base (⇓ g) ⟧ '' Z)
-          → IsClosed (⟦ Scheme.base (⇓ g) ⟧ '' Z)
-      aff {R} {S} g Z hZ H =
-          obtain
-            (Surjective.unfold (Equiv.surjective (Equiv.symm (Spec-hom_equiv {R = S} {S = R}))) g)
-            λ φ p.
-              subst
-                (λ k.
-                  StableUnderSpecialization (⟦ Scheme.base (⇓ k) ⟧ '' Z)
-                  → IsClosed (⟦ Scheme.base (⇓ k) ⟧ '' Z))
-                p (aff2 φ Z hZ) H
+      mid :
+          {Z : Scheme} {R : CommRingCat {ℓ}} (g : Z ⟶ Spec R) ⦃lq : LocallyQuasiFinite g⦄
+          ⦃la : IsLocallyArtinian (Spec R)⦄
+          → IsLocallyArtinian Z
+      mid {Z} g ⦃lq⦄ = (iff_OpenCover (Scheme.affine_cover Z)).1 λ i.
+          let lqo : LocallyQuasiFinite ((Scheme.affine_cover Z).f i) = dec (
+            HasRingHomProperty.of_IsOpenImmersion {P = λ _ _. LocallyQuasiFiniteᵖ}
+              (RingHom.HoldsForLocalizationAway.contains_identities
+                RingHom.QuasiFinite.holds_for_localization_away)
+              ⦃oiXY = Scheme.is_open_immersion_f (Scheme.affine_cover Z) i⦄) in
+          aff ((Scheme.affine_cover Z).f i ≫ g)
+            ⦃lq = locally_quasi_finite_comp_scheme _ _ ⦃lqff = lqo⦄⦄
 
-      tgt : {W : Scheme {ℓ}} {S : CommRingCat {ℓ}} (g : W ⟶ Spec S) ⦃qcg : QuasiCompact g⦄
-          → SpecializingMap ⟦ Scheme.base (⇓ g) ⟧
-          → IsClosedMap ⟦ Scheme.base (⇓ g) ⟧
-      tgt {S} g H = fold λ Z hZ.
-          obtain₂
-            (CompactSpace.iff_exists.0 (
-              QuasiCompact.CompactSpace-of_CompactSpace g
-                ⦃cptY = Scheme.compact_space_of_is_affine (Spec S)⦄))
-            λ R g' hg.
-              let H2 : StableUnderSpecialization (⟦ Scheme.base (⇓ g) ⟧ '' Z) =
-                StableUnderSpecialization.image H (IsClosed.stable_under_specialization hZ) in
-              let e : ⟦ Scheme.base (⇓ (g' ≫ g)) ⟧ '' (⟦ Scheme.base (⇓ g') ⟧ ⁻¹' Z)
-                  ≡ ⟦ Scheme.base (⇓ g) ⟧ '' Z =
-                Set.image_congr
-                  (λ a _. ap (λ h. ⟦ h ⟧ a) (Scheme.Hom.comp-base g' g) ∙ TopCat.comp-app _ _ a)
-                ∙ sym (Set.image-image ⟦ Scheme.base (⇓ g) ⟧ ⟦ Scheme.base (⇓ g') ⟧ _)
-                ∙ ap (λ s. ⟦ Scheme.base (⇓ g) ⟧ '' s) (Set.image-preimage-eq Z hg) in
-              subst (λ s. IsClosed s) e
-                (aff (g' ≫ g) _ (IsClosed.preimage (Scheme.Hom.continuous g') hZ)
-                  (subst (λ s. StableUnderSpecialization s) (sym e) H2))
-
-      gen : {W V : Scheme {ℓ}} (g : W ⟶ V) ⦃qcg : QuasiCompact g⦄
-          → SpecializingMap ⟦ Scheme.base (⇓ g) ⟧
-          → IsClosedMap ⟦ Scheme.base (⇓ g) ⟧
-      gen {V} g ⦃qcg⦄ H =
-          (IsZariskiLocalAtTarget.iff_of_OpenCover
-              {P = topologically λ _ _ i j. IsClosedMapᵖ ⦃tX = i⦄ ⦃tY = j⦄}
-              (Scheme.affine_cover V)).1
-            λ i.
-              tgt (Scheme.Cover.pullback_hom (Scheme.affine_cover V) g i)
-                ⦃qcg = dec (MorphismProperty.pullback-snd {P = λ _ _. QuasiCompactᵖ} g _ (enc qcg))⦄
-                (IsZariskiLocalAtTarget.of_IsPullback
-                  {P = topologically λ α β i j. SpecializingMapᵖ ⦃tX = i⦄ ⦃tY = j⦄}
-                  ⦃oiUYY = Scheme.is_open_immersion_f (Scheme.affine_cover V) i⦄
-                  (IsPullback.of_HasPullback _ _) H)
-
-pub mod IsCompact where
-  pub open_induction_on {ℓ κ} :
-      {X : Scheme {ℓ}} {P : Scheme.Opens X → Type κ} ⦃mP : (a : Scheme.Opens X) → Mere (P a)⦄
-      (S : Scheme.Opens X) (hS : IsCompact ⟦ S ⟧) (h₁ : P ⊥ₒ)
-      (h₂ : (S : Scheme.Opens X)
-        → IsCompact S.carrier
-        → (U : ↥ (Scheme.affine_opens X)) → P S
-        → P (S ⊔ U.0))
-      → P S
-  unfolding SetLike.coe
-  open_induction_on {X} {P} S hS h₁ h₂ =
-      obtain (iff_Finite-and-eq-bi_union-affine_opens.0 hS) λ s (hs, r). subst⁻¹ P r (
-        Set.Finite.induction_on {motive = λ x _. P (⨆∈ x λ (i : ↥ Scheme.affine_opens X). i.0)} s hs
-          (via ⦃a = Mere.encodes⦄ ⦃b = Mere.encodes⦄ h₁ (
-            simp (Set.not_mem-emptyᵖ, i_sup_of_empty', the (s_sup-empty {α = Scheme.Opens X}),
-              the (i_sup-bot {α = Scheme.Opens X}))))
-          λ x s _ hs h₄.
-            rw (i_sup-insert, sup_comm x.0 (⨆∈ s λ (i : ↥ Scheme.affine_opens X). i.0))
-              (h₂ (⨆∈ s λ (i : ↥ Scheme.affine_opens X). i.0)
-                (iff_Finite-and-eq-bi_union-affine_opens.1 (∣ (s, (hs, refl)) ∣₁)) x h₄))
-
-pub exists_pow-mul-eq-zero_of_res-basic_open-eq-zero_of_IsAffineOpen {ℓ} :
-    (X : Scheme {ℓ}) {U : Scheme.Opens X} (hU : IsAffineOpen {X = X} U) (x f : ↥₁ (Γˢ X U))
-    (H : TopCat.Presheaf.restrict_open ⦃conCFC = CommRingCat.concrete_category⦄
-        {F = Scheme.presheaf X} x
-        (Scheme.basic_open X f)
-        (Scheme.basic_open-le X f)
-      ≡ 𝟘)
-    → ∃ λ (n : ℕ). f ^ n * x ≡ 𝟘
-unfolding TopCat.Presheaf.restrict
-exists_pow-mul-eq-zero_of_res-basic_open-eq-zero_of_IsAffineOpen X {U} hU x f H =
-    obtain
-      (IsLocalization.Away.exists_of_eq ⦃algRS = _⦄ f
-        ⦃awayxS = IsAffineOpen.IsLocalization-basic_open hU f⦄
-        (rw
-          (← map-zero {M = ↥₁ Γˢ X U} {N = ↥₁ Γˢ X (Scheme.basic_open X f)} (
-            CommRingCat.Hom.hom (⇓
-              (Scheme.presheaf X $₁ hom_of_le (Scheme.basic_open-le X f) ᵒᵖ₁))))
-          at H))
-      λ n e. ∣ (n, simp (mul-zero _) at e) ∣₁
-
--- If `x : Γˢ X U` is zero on D(f) for some `f : Γˢ X U`, and `U` is quasi-compact, then
--- `f ^ n * x ≡ 𝟘` for some `n`.
-pub exists_pow-mul-eq-zero_of_res-basic_open-eq-zero_of_IsCompact {ℓ} :
-    (X : Scheme {ℓ}) {U : Scheme.Opens X} (hU : IsCompact U.carrier) (x f : ↥₁ (Γˢ X U))
-    (H : TopCat.Presheaf.restrict_open ⦃conCFC = CommRingCat.concrete_category⦄
-        {F = Scheme.presheaf X} x
-        (Scheme.basic_open X f)
-        (Scheme.basic_open-le X f)
-      ≡ 𝟘)
-    → ∃ λ (n : ℕ). f ^ n * x ≡ 𝟘
-unfolding TopCat.Presheaf.restrict
-exists_pow-mul-eq-zero_of_res-basic_open-eq-zero_of_IsCompact X {U} hU x f H =
-    obtain (IsCompact.and-IsOpen_iff_Finite-and-eq-bi_union-affine_opens.0 (hU, Opens.is_open' U))
-      λ s (hs, e₀).
-        let e = e' s e₀ in
-        nonempty_elim (Nonempty.fintype (↥ s) ⦃finα = Set.Finite.to_subtype hs⦄) λ ft.
-          let n : ↥ s → ℕ = λ i. (ch (h₁ s e i) (aff i.0)).0 in
-          let N = Finset.sup (Finset.univ ⦃ftα = ft⦄) n in
-          ∣ (N,
-            loc s e (f ^ N * x) λ i.
-              kill (h₁ s e i) (n i) N (Finset.le-sup {f = n} (Finset.mem-univ ⦃ftα = ft⦄ i))
-                (ch (h₁ s e i) (aff i.0)).1) ∣₁
-  where
-    -- the restriction map of the structure sheaf
-    ρ : {V W : Scheme.Opens X} (h : W ≤ V) → ↥₁ Γˢ X V →+* ↥₁ Γˢ X W
-    ρ h = hom⟨ CommRingCat.concrete_category ⟩ (Scheme.presheaf X $₁ hom_of_le h ᵒᵖ₁)
-
-    e' : (s : Set (↥ Scheme.affine_opens X))
-        → U.carrier ≡ ⋃∈ s (λ (i : ↥ Scheme.affine_opens X). ⟦ i.0 ⟧)
-        → U ≡ ⨆ λ (i : ↥ s). i.0.0
-    e' s e =
-        unfold SetLike.coe in
-        Opens.ext (
-          e
-          ∙ sym (Set.i_union-coe-Set s λ i. i.0.0.carrier)
-          ∙ sym (
-              ap (λ (o : Scheme.Opens X). o.carrier)
-                (Opens.i_sup-mk (λ (i : ↥ s). i.0.0.carrier) λ i. Opens.is_open' i.0.0)))
-
-    h₁ : (s : Set (↥ Scheme.affine_opens X)) (e : U ≡ ⨆ λ (i : ↥ s). i.0.0) (i : ↥ s) → i.0.0 ≤ U
-    h₁ s e i = rw e (le-i_sup (λ (j : ↥ s). j.0.0) i)
-
-    aff : (i : ↥ Scheme.affine_opens X) → IsAffineOpen {X = X} i.0
-    aff i = unfold Scheme.affine_opens Set ◌∈ᵖ◌ in i.1
-
-    tr : {A B C : Scheme.Opens X} (h1 : B ≤ A) (h2 : C ≤ B) (h3 : C ≤ A) (y : ↥₁ Γˢ X A)
-        → ⟦ ρ h2 ⟧ (⟦ ρ h1 ⟧ y) ≡ ⟦ ρ h3 ⟧ y
-    tr h1 h2 h3 y =
-        sym (
-          ConcreteCategory.comp_apply ⦃i = CommRingCat.concrete_category⦄
-            (Scheme.presheaf X $₁ hom_of_le h1 ᵒᵖ₁) (Scheme.presheaf X $₁ hom_of_le h2 ᵒᵖ₁) y)
-        ∙ ap (λ m. ⟦ hom⟨ CommRingCat.concrete_category ⟩ m ⟧ y)
-            (sym (
-              Functor.map-comp ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ (Scheme.presheaf X) (hom_of_le h1 ᵒᵖ₁)
-                (hom_of_le h2 ᵒᵖ₁)))
-
-    hb :
-        {V : Scheme.Opens X} (hV : V ≤ U) → Scheme.basic_open X (⟦ ρ hV ⟧ f) ≤ Scheme.basic_open X f
-    hb {V} hV =
-        subst (λ (W : Scheme.Opens X). W ≤ Scheme.basic_open X f)
-          (sym (Scheme.basic_open-res X f (hom_of_le hV ᵒᵖ₁)))
-          (inf-le_right {a = V} {b = Scheme.basic_open X f})
-
-    hres : {V : Scheme.Opens X} (hV : V ≤ U)
-        → ⟦ ρ (Scheme.basic_open-le X (⟦ ρ hV ⟧ f)) ⟧ (⟦ ρ hV ⟧ x) ≡ 𝟘
-    hres hV =
-        let h3 = le_trans (hb hV) (Scheme.basic_open-le X f) in
-        tr hV (Scheme.basic_open-le X (⟦ ρ hV ⟧ f)) h3 x
-        ∙ sym (tr (Scheme.basic_open-le X f) (hb hV) h3 x)
-        ∙ ap (λ (z : ↥₁ Γˢ X (Scheme.basic_open X f)). ⟦ ρ (hb hV) ⟧ z) H
-        ∙ RingHom.map-zero (ρ (hb hV))
-
-    ch : {V : Scheme.Opens X} (hV : V ≤ U)
-        → IsAffineOpen {X = X} V
-        → (n : ℕ) × (⟦ ρ hV ⟧ f ^ n * ⟦ ρ hV ⟧ x ≡ 𝟘)
-    ch hV hA =
-        let p : ℕ → Ω = λ n. ⟦ ρ hV ⟧ f ^ n * ⟦ ρ hV ⟧ x ≡ᵖ 𝟘 in
-        let h : ∃ λ (n : ℕ). El (p n) =
-          ∥∥₁_map
-            (exists_pow-mul-eq-zero_of_res-basic_open-eq-zero_of_IsAffineOpen X hA (⟦ ρ hV ⟧ x)
-              (⟦ ρ hV ⟧ f) (hres hV))
-            λ (n, e). (n, in_eq e) in
-        (Classical.choose {p = p} (in_exists h),
-          out_eq (Classical.choose_spec {p = p} (in_exists h)))
-
-    kill :
-        {V : Scheme.Opens X} (hV : V ≤ U) (n N : ℕ) (hn : n ≤ N)
-        (h : ⟦ ρ hV ⟧ f ^ n * ⟦ ρ hV ⟧ x ≡ 𝟘)
-        → ⟦ ρ hV ⟧ (f ^ N * x) ≡ 𝟘
-    kill {V} hV n N hn h = rw (RingHom.map-mul (ρ hV), RingHom.map-pow (ρ hV),
-        ← tsub-add_cancel_of_le hn, pow-add (⟦ ρ hV ⟧ f) (N - n) n,
-        mul_assoc (⟦ ρ hV ⟧ f ^ (N - n)) (⟦ ρ hV ⟧ f ^ n) (⟦ ρ hV ⟧ x), h,
-        mul-zero (⟦ ρ hV ⟧ f ^ (N - n)))
-
-    loc : (s : Set (↥ Scheme.affine_opens X)) (e : U ≡ ⨆ λ (i : ↥ s). i.0.0) (y : ↥₁ Γˢ X U)
-        → ((i : ↥ s) → ⟦ ρ (h₁ s e i) ⟧ y ≡ 𝟘)
-        → y ≡ 𝟘
-    loc s e y =
-        subst
-          (λ (W : Scheme.Opens X).
-            (y : ↥₁ Γˢ X W) (hle : (i : ↥ s) → i.0.0 ≤ W)
-            → ((i : ↥ s) → ⟦ ρ (hle i) ⟧ y ≡ 𝟘)
-            → y ≡ 𝟘)
-          (sym e)
-          (λ y hle hy.
-            TopCat.Sheaf.eq_of_locally_eq {FC = λ R S. ↥₁ R →+* ↥₁ S} {CC = λ R. ↥₁ R}
-              (Scheme.sheaf X) (λ (i : ↥ s). i.0.0) y 𝟘
-              λ i. hy i ∙ sym (RingHom.map-zero (ρ (hle i))))
-          y (h₁ s e)
+pub is_locally_artinian_fiber {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃lqff : LocallyQuasiFinite f⦄ (y : ↥ˢ Y)
+    → IsLocallyArtinian (Scheme.Hom.fiber f y)
+is_locally_artinian_fiber {Y} f y =
+    let instance iy = Scheme.field_carrier_residue_field Y y in
+    IsLocallyArtinian.of_LocallyQuasiFinite (pullback-snd f (Scheme.from_spec_residue_field Y y))
+      ⦃lqff = locally_quasi_finite_snd_scheme f (Scheme.from_spec_residue_field Y y)⦄
 
 pub mod Scheme where
-  -- A section over a compact open of a scheme is nilpotent if and only if its associated
-  -- basic open is empty.
-  pub IsNilpotent-iff_basic_open-eq-bot_of_IsCompact {ℓ} :
-      {X : Scheme {ℓ}} {U : Opens X} (hU : IsCompact ⟦ U ⟧) (f : ↥₁ (Γˢ X U))
-      → IsNilpotent f ↔ basic_open X f ≡ ⊥ₒ
-  unfolding basic_open SetLike.coe TopCat.Presheaf.restrict
-  IsNilpotent-iff_basic_open-eq-bot_of_IsCompact {X} {U} hU f =
-      let C = CommRingCat.concrete_category in
-      (LocallyRingedSpace.basic_open-eq-bot_of_IsNilpotent X.to_locally_ringed_space U f,
-        λ hf.
-          let e : basic_open X f ≤ ⊥ₒ = rw hf (le_refl ⊥ₒ) in
-          obtain
-            (exists_pow-mul-eq-zero_of_res-basic_open-eq-zero_of_IsCompact X hU 𝟙 f (
-              sym (TopCat.Presheaf.restrict-restrict ⦃conCFC = C⦄ {F = presheaf X} e bot-le 𝟙)
-              ∙ ap
-                  (λ z.
-                    TopCat.Presheaf.restrict_open ⦃conCFC = C⦄ {F = presheaf X} z (basic_open X f)
-                      e)
-                  (Subsingleton.eq-zero ⦃ssα = subsingleton_carrier_obj {X = X}⦄
-                    (TopCat.Presheaf.restrict_open ⦃conCFC = C⦄ {F = presheaf X} 𝟙 ⊥ₒ bot-le))
-              ∙ map-zero _))
-            λ n hn. IsNilpotent.fold (∣ (n, rw (mul-one (f ^ n)) at hn) ∣₁))
+  pub mod Hom where
+    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃lqff : LocallyQuasiFinite f⦄ where
+      pub IsDiscrete-preimage-singleton : (y : ↥ˢ Y) → IsDiscrete (⟦ base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ)
+      IsDiscrete-preimage-singleton y =
+          rw (Set.image-univ, range-fiber_ι f y) at
+            (IsDiscrete.image
+              (IsDiscrete.univ_iff.1
+                (IsLocallyArtinian.discrete_topology ⦃laX = is_locally_artinian_fiber f y⦄))
+              (IsEmbedding.to_is_inducing (is_embedding (fiber_ι f y))))
 
-  -- A global section of a quasi-compact scheme is nilpotent if and only if its associated
-  -- basic open is empty.
-  pub IsNilpotent-iff_basic_open-eq-bot {ℓ} :
-      {X : Scheme {ℓ}} ⦃cptX : CompactSpace (↥ˢ X)⦄ (f : ↥₁ (Γˢ X ⊤))
-      → IsNilpotent f ↔ basic_open X f ≡ ⊥ₒ
-  unfolding SetLike.coe
-  IsNilpotent-iff_basic_open-eq-bot ⦃cptX⦄ f =
-      IsNilpotent-iff_basic_open-eq-bot_of_IsCompact cptX.is_compact_univ' f
+      pub IsDiscrete-preimage :
+          {s : Set (↥ˢ Y)} (hs : IsDiscrete s) → IsDiscrete (⟦ base (⇓ f) ⟧ ⁻¹' s)
+      IsDiscrete-preimage hs =
+          IsDiscrete.preimage' hs (Continuous.continuous_on (continuous f))
+            IsDiscrete-preimage-singleton
 
-  -- The zero locus of a set of sections over a compact open of a scheme is `X` if and only if
-  -- `s` is contained in the nilradical of `Γˢ X U`.
-  pub zero_locus-eq-univ_iff_subset-nilradical_of_IsCompact {ℓ} :
-      {X : Scheme {ℓ}} {U : Opens X} (hU : IsCompact ⟦ U ⟧) (s : Set (↥₁ (Γˢ X U)))
-      → zero_locus X s ≡ Set.univ ↔ s ⊆ ⟦ nilradical (↥₁ (Γˢ X U)) ⟧
-  unfolding RingedSpace.zero_locus basic_open zero_locus
-  zero_locus-eq-univ_iff_subset-nilradical_of_IsCompact {X} hU s =
-      simp (Set.i_inter-eq-univ, Set.compl-univ_iff, Root.Opens.coe-eq-empty)
-        (λ h.
-            unfold ◌≤ᵖ◌ in
-            Set.Subset.fold λ i hi. SetLike.mem-coe.1 (mem-nilradical.1
-                ((IsNilpotent-iff_basic_open-eq-bot_of_IsCompact {X = X} hU i).1 (h i hi))),
-          λ h i hi.
-            (IsNilpotent-iff_basic_open-eq-bot_of_IsCompact {X = X} hU i).0
-              (mem-nilradical.0 (SetLike.mem-coe.0 unfold ◌≤ᵖ◌ in Set.Subset.unfold h i hi)))
+pub is_artinian_scheme_fiber {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃lqff : LocallyQuasiFinite f⦄ ⦃qcf : QuasiCompact f⦄ (y : ↥ˢ Y)
+    → IsArtinianScheme (Scheme.Hom.fiber f y)
+is_artinian_scheme_fiber f y =
+    IsArtinianScheme.mk ⦃to_is_locally_artinian = is_locally_artinian_fiber f y⦄
+      ⦃to_compact_space = TopCat.carrier-compact_space_fiber f y⦄
 
-  -- The zero locus of a set of global sections of a quasi-compact scheme is `X` if and only if `s`
-  -- is contained in the nilradical of `Γˢ X ⊤`.
-  pub zero_locus-eq-univ_iff_subset-nilradical {ℓ} :
-      {X : Scheme {ℓ}} ⦃cptX : CompactSpace (↥ˢ X)⦄ (s : Set (↥₁ (Γˢ X ⊤)))
-      → zero_locus X s ≡ Set.univ ↔ s ⊆ ⟦ nilradical (↥₁ (Γˢ X ⊤)) ⟧
-  unfolding SetLike.coe
-  zero_locus-eq-univ_iff_subset-nilradical ⦃cptX⦄ s =
-      zero_locus-eq-univ_iff_subset-nilradical_of_IsCompact cptX.is_compact_univ' s
+pub mod Scheme where
+  pub mod Hom where
+    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃lqff : LocallyQuasiFinite f⦄
+        ⦃qcf : QuasiCompact f⦄ where
+      pub Finite-preimage-singleton : (y : ↥ˢ Y) → Set.Finite (⟦ base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ)
+      Finite-preimage-singleton y = subst Set.Finite (Set.image-univ ∙ range-fiber_ι f y) (
+          Set.Finite.image _
+            (Set.Finite.univ ⦃finα = IsArtinianScheme.finite ⦃asX = is_artinian_scheme_fiber f y⦄⦄))
+
+      pub Finite-preimage : {s : Set (↥ˢ Y)} (hs : Set.Finite s) → Set.Finite (⟦ base (⇓ f) ⟧ ⁻¹' s)
+      unfolding TopCat-carrier
+      Finite-preimage hs =
+          Set.Finite.preimage' ⦃cα = (top X).carrier.coded⦄ ⦃cβ = (top Y).carrier.coded⦄ hs
+            λ y _. Finite-preimage-singleton y
+
+      pub Tendsto-cofinite-cofinite : Tendsto ⟦ base (⇓ f) ⟧ cofinite cofinite
+      unfolding Set.Finiteᵖ
+      Tendsto-cofinite-cofinite =
+          Tendsto.cofinite_of_Finite-preimage-singleton (dec (in_all Finite-preimage-singleton))
+
+pub mod IsFinite where
+  pub of_LocallyQuasiFinite {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃lqff : LocallyQuasiFinite f⦄ ⦃qcf : QuasiCompact f⦄
+      ⦃laY : IsLocallyArtinian Y⦄
+      → IsFinite f
+  of_LocallyQuasiFinite {X} {Y} f = dec (
+      (IsZariskiLocalAtTarget.iff_of_OpenCover
+          ⦃zlatP = HasAffineProperty.is_zariski_local_at_target ⦃apPQ = has_affine_property⦄⦄
+          (Scheme.affine_cover Y)).1
+        λ i. enc (
+          ta (Scheme.Cover.pullback_hom (Scheme.affine_cover Y) f i)
+            ⦃l = locally_quasi_finite_snd_scheme f _⦄
+            ⦃a = is_locally_artinian_x_scheme {U = Scheme.affine_cover Y} i⦄))
+    where
+      sc :
+          {R S : CommRingCat {ℓ}} (h : Spec S ⟶ Spec R) ⦃l : LocallyQuasiFinite h⦄
+          ⦃a : IsLocallyArtinian (Spec R)⦄
+          → IsFinite h
+      sc h ⦃l⦄ ⦃a⦄ = obtain (Surjective.unfold Spec-map-Surjective h) λ φ e. subst IsFinite e (
+          (spec_map_iff φ).1
+            unfold RingHom.Finiteᵖ in
+              enc (
+                Module.Finite.of_QuasiFinite
+                  ⦃algRS = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ))⦄
+                  ⦃arR = Scheme.is_locally_artinian_scheme-Spec.0 a⦄
+                  ⦃qfRS = RingHom.QuasiFinite.to_algebra (
+                    (HasRingHomProperty.Spec_iff
+                        ⦃rhpPQ = LocallyQuasiFinite.has_ring_hom_property⦄).0
+                      (enc (subst LocallyQuasiFinite (sym e) l)))⦄))
+
+      ta :
+          {Z : Scheme} {R : CommRingCat {ℓ}} (g : Z ⟶ Spec R) ⦃l : LocallyQuasiFinite g⦄
+          ⦃q : QuasiCompact g⦄ ⦃a : IsLocallyArtinian (Spec R)⦄
+          → IsFinite g
+      ta {Z} {R} g ⦃l⦄ =
+          let instance la = IsLocallyArtinian.of_LocallyQuasiFinite g in
+          let e =
+            Scheme.iso_spec Z
+              ⦃affX = is_affine_of_finite_discrete
+                ⦃finX = IsArtinianScheme.finite {X = Z}
+                  ⦃asX = IsArtinianScheme.mk
+                    ⦃to_compact_space = QuasiCompact.CompactSpace-of_CompactSpace g
+                      ⦃cptY = Scheme.compact_space_of_is_affine (Spec R)⦄⦄⦄⦄
+                ⦃dtX = IsLocallyArtinian.discrete_topology {X = Z}⦄⦄ in
+          let instance ι = Iso.is_iso_inv e in
+          dec (
+            (MorphismProperty.cancel_left_of_RespectsIso (λ _ _. IsFiniteᵖ)
+                ⦃hP = MorphismProperty.IsLocalAtTarget-to_respects Scheme.zariski_precoverage
+                  ⦃i = HasAffineProperty.is_zariski_local_at_target ⦃apPQ = has_affine_property⦄⦄⦄
+                e.inv g).0
+              (enc (sc (e.inv ≫ g))))
+
+instance pub is_finite_fiber_to_spec_residue_field {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃lqff : LocallyQuasiFinite f⦄ ⦃qcf : QuasiCompact f⦄ (x : ↥ˢ Y)
+    → IsFinite (Scheme.Hom.fiber_to_spec_residue_field f x)
+unfolding Scheme.Hom.fiber_to_spec_residue_field
+is_finite_fiber_to_spec_residue_field {Y} f x =
+    let instance ix = Scheme.field_carrier_residue_field Y x in
+    IsFinite.of_LocallyQuasiFinite (pullback-snd f (Scheme.from_spec_residue_field Y x))
+      ⦃lqff = locally_quasi_finite_snd_scheme f (Scheme.from_spec_residue_field Y x)⦄
+
+pub mod LocallyQuasiFinite where
+  pub of_fiber_to_spec_residue_field {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y)
+      (hf : (x : ↥ˢ Y) → LocallyQuasiFinite (Scheme.Hom.fiber_to_spec_residue_field f x))
+      → LocallyQuasiFinite f
+  unfolding RingHom.QuasiFiniteᵖ Scheme.Hom.fiber_to_spec_residue_field
+  of_fiber_to_spec_residue_field {Y} f hf =
+      let U = Scheme.affine_cover Y in
+      dec (
+        (IsZariskiLocalAtTarget.iff_of_OpenCover
+            ⦃zlatP = HasRingHomProperty.is_zariski_local_at_target _
+              ⦃rhpPQ = has_ring_hom_property⦄⦄
+            U).1
+          λ i. enc (
+            tgt (Scheme.Cover.pullback_hom U f i)
+              (fib_t f (U.f i) ⦃oj = Scheme.is_open_immersion_f U i⦄ hf)))
+    where
+      lqo : {A B : Scheme {ℓ}} (k : A ⟶ B) → El (IsOpenImmersion A B k) → LocallyQuasiFinite k
+      lqo k o = dec (
+          HasRingHomProperty.of_IsOpenImmersion {P = λ _ _. LocallyQuasiFiniteᵖ}
+            (RingHom.HoldsForLocalizationAway.contains_identities
+              RingHom.QuasiFinite.holds_for_localization_away)
+            ⦃oiXY = o⦄)
+
+      core : {R S : CommRingCat {ℓ}} (φ : R ⟶ S)
+          → ((x : ↥ˢ Spec R)
+              → LocallyQuasiFinite (Scheme.Hom.fiber_to_spec_residue_field (Spec-map φ) x))
+          → LocallyQuasiFinite (Spec-map φ)
+      core {R} {S} φ h =
+          let instance a = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+          let q : Algebra.QuasiFinite (↥₁ R) (↥₁ S) = Algebra.QuasiFinite.mk λ P hP.
+            let instance i' = hP in
+            let p : PrimeSpectrum (↥₁ R) = record { as_ideal = P; is_prime = hP } in
+            let hx : LocallyQuasiFinite (
+                Scheme.Hom.fiber_to_spec_residue_field
+                  (Spec-map (CommRingCat.of_hom (algebra_map (↥₁ R) (↥₁ S))))
+                  (TopCat.carrier-cast_residue_field_spec p)) =
+              unfold CommRingCat.of_hom-hom-cast in
+              h (
+                TopCat.carrier-cast_residue_field_spec ⦃cα = CommRingCat.carrier-coded {s = R}⦄
+                  ⦃rα = CommRingCat-comm_ring R⦄ p) in
+            let lq : LocallyQuasiFinite (Spec-map (CommRingCat.of_hom
+                  (algebra_map (Ideal.ResidueField P) (Ideal.Fiber P (↥₁ S))))) =
+              dec (
+                (MorphismProperty.Arrow.mk-iso_iff (λ _ _. LocallyQuasiFiniteᵖ)
+                    ⦃riP = MorphismProperty.IsLocalAtSource-to_respects Scheme.zariski_precoverage
+                      ⦃i = HasRingHomProperty.is_zariski_local_at_source
+                        ⦃rhpPQ = has_ring_hom_property⦄⦄⦄
+                    (Spec-fiber_to_spec_residue_field_iso (↥₁ R) (↥₁ S) p)).0
+                  (enc hx)) in
+            Module.Finite.of_QuasiFinite
+              ⦃qfRS = RingHom.QuasiFinite.algebra_map.0
+                unfold CommRingCat-carrier in
+                  (HasRingHomProperty.Spec_iff ⦃rhpPQ = has_ring_hom_property⦄).0 (enc lq)⦄ in
+          dec ((HasRingHomProperty.Spec_iff ⦃rhpPQ = has_ring_hom_property⦄).1 (prf q))
+
+      aff : {R S : CommRingCat {ℓ}} (k : Spec S ⟶ Spec R)
+          → ((x : ↥ˢ Spec R) → LocallyQuasiFinite (Scheme.Hom.fiber_to_spec_residue_field k x))
+          → LocallyQuasiFinite k
+      aff {R} k h = obtain (Surjective.unfold Spec-map-Surjective k) λ φ e.
+          subst
+            (λ k.
+              ((x : ↥ˢ Spec R) → LocallyQuasiFinite (Scheme.Hom.fiber_to_spec_residue_field k x))
+              → LocallyQuasiFinite k)
+            e (core φ) h
+
+      fib_t : {A B C : Scheme {ℓ}} (g : A ⟶ B) (j : C ⟶ B) ⦃oj : El (IsOpenImmersion C B j)⦄
+          → ((y : ↥ˢ B) → LocallyQuasiFinite (Scheme.Hom.fiber_to_spec_residue_field g y))
+          → (x : ↥ˢ C)
+          → LocallyQuasiFinite (Scheme.Hom.fiber_to_spec_residue_field (pullback-snd g j) x)
+      fib_t {B} {C} g j ⦃oj⦄ h x =
+          let sC = Scheme.from_spec_residue_field C x in
+          let sB = Scheme.from_spec_residue_field B (⟦ Scheme.base (⇓ j) ⟧ x) in
+          let s = pullback-snd g j in
+          let t = pullback-fst g j in
+          let u = pullback-snd s sC in
+          let r = Spec-map (Scheme.Hom.residue_field_map j x) in
+          let ir =
+            is_iso_scheme_map_of_comm_ring_cat _
+              ⦃isof = Scheme.is_iso_comm_ring_cat_residue_field_map j x⦄ in
+          let I = as_iso r ⦃isof = ir⦄ in
+          let e1 = sym pullback-condition in
+          let e2 = sym (Scheme.Hom.spec_map-residue_field_map-from_spec_residue_field j x) in
+          let m = pullback-map s sC g sB t r j (in_eq e1) (in_eq e2) in
+          subst LocallyQuasiFinite
+            (ap (◌≫ I.inv) (
+                pullback-lift-snd (pullback-fst s sC ≫ t) (u ≫ r)
+                  (pullback-map-w s sC g sB t r j (in_eq e1) (in_eq e2)))
+              ∙ Category.assoc _ _ _
+              ∙ ap (u ≫◌) (out_eq I.hom_inv_id')
+              ∙ Category.comp-id _)
+            (locally_quasi_finite_comp_scheme (m ≫ pullback-snd g sB) I.inv
+              ⦃lqff = locally_quasi_finite_comp_scheme m (pullback-snd g sB)
+                ⦃lqff = lqo m (
+                  Scheme.pullback_map_is_open_immersion s sC g sB t r j (in_eq e1) (in_eq e2)
+                    ⦃oiXX' = IsOpenImmersion.fst_scheme j g⦄
+                    ⦃oiYY' = IsOpenImmersion.of_is_iso r ⦃isog = ir⦄⦄)⦄
+                ⦃lqfg = h _⦄⦄
+              ⦃lqfg = lqo I.inv (IsOpenImmersion.of_is_iso I.inv ⦃isog = Iso.is_iso_inv I⦄)⦄)
+
+      tgt : {Z : Scheme {ℓ}} {R : CommRingCat {ℓ}} (g : Z ⟶ Spec R)
+          → ((x : ↥ˢ Spec R) → LocallyQuasiFinite (Scheme.Hom.fiber_to_spec_residue_field g x))
+          → LocallyQuasiFinite g
+      tgt {Z} {R} g h =
+          let U = Scheme.affine_cover Z in
+          dec (
+            (IsZariskiLocalAtSource.iff_of_OpenCover
+                ⦃zlasP = HasRingHomProperty.is_zariski_local_at_source
+                  ⦃rhpPQ = has_ring_hom_property⦄⦄
+                U).1
+              λ i. enc (
+                aff (U.f i ≫ g) λ y.
+                  let j = U.f i in
+                  let s = Scheme.from_spec_residue_field (Spec R) y in
+                  let i2 = 𝟙⟨ Scheme.category ⟩ (Spec (Scheme.residue_field (Spec R) y)) in
+                  let i3 = 𝟙⟨ Scheme.category ⟩ (Spec R) in
+                  let e1 = Category.comp-id (j ≫ g) in
+                  let e2 = Category.comp-id s ∙ sym (Category.id-comp s) in
+                  let m = pullback-map (j ≫ g) s g s j i2 i3 (in_eq e1) (in_eq e2) in
+                  subst LocallyQuasiFinite
+                    (pullback-lift-snd (pullback-fst (j ≫ g) s ≫ j) (pullback-snd (j ≫ g) s ≫ i2)
+                        (pullback-map-w (j ≫ g) s g s j i2 i3 (in_eq e1) (in_eq e2))
+                      ∙ Category.comp-id _)
+                    (locally_quasi_finite_comp_scheme m (pullback-snd g s)
+                      ⦃lqff = lqo m (
+                        Scheme.pullback_map_is_open_immersion (j ≫ g) s g s j i2 i3 (in_eq e1)
+                          (in_eq e2) ⦃oiXX' = Scheme.is_open_immersion_f U i⦄
+                          ⦃oiYY' = IsOpenImmersion.of_is_iso i2 ⦃isog = IsIso.id _⦄⦄
+                          ⦃monoi₃ = mathlib.CategoryTheory.Category.Basic.mono_id _⦄)⦄
+                      ⦃lqfg = h y⦄)))
+
+  pub iff_IsFinite-fiber {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃qcf : QuasiCompact f⦄
+      → LocallyQuasiFinite f ↔ ((x : ↥ˢ Y) → IsFinite (Scheme.Hom.fiber_to_spec_residue_field f x))
+  iff_IsFinite-fiber {f} = (λ h. is_finite_fiber_to_spec_residue_field f ⦃lqff = h⦄,
+      λ h. of_fiber_to_spec_residue_field f λ x.
+        locally_quasi_finite_of_is_finite (Scheme.Hom.fiber_to_spec_residue_field f x) ⦃finf = h x⦄)
+
+instance pub locally_quasi_finite_of_is_preimmersion {ℓ} :
+    {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃pref : IsPreimmersion f⦄ → LocallyQuasiFinite f
+unfolding Scheme.Hom.fiber_to_spec_residue_field
+locally_quasi_finite_of_is_preimmersion {Y} f =
+    LocallyQuasiFinite.of_fiber_to_spec_residue_field f λ x.
+      let instance ix = Scheme.field_carrier_residue_field Y x in
+      let this : IsClosedImmersion (Scheme.Hom.fiber_to_spec_residue_field f x) =
+        IsClosedImmersion.of_IsPreimmersion (pullback-snd f (Scheme.from_spec_residue_field Y x)) (
+          IsClosed.discrete
+            ⦃dtα = IsLocallyArtinian.discrete_topology {X = Spec (Scheme.residue_field Y x)}⦄
+            (Set.range
+              ⟦ Scheme.base (⇓ (pullback-snd f (Scheme.from_spec_residue_field Y x))) ⟧)) in
+      locally_quasi_finite_of_is_immersion (Scheme.Hom.fiber_to_spec_residue_field f x)
+        ⦃immf = IsImmersion.of_is_closed_immersion (Scheme.Hom.fiber_to_spec_residue_field f x)
+          ⦃cif = this⦄⦄
+
+pub mod LocallyQuasiFinite where
+  mod _ {ℓ} {X Y : Scheme {ℓ}} where
+    pub iff_IsDiscrete-preimage-singleton : {f : X ⟶ Y} ⦃loftf : LocallyOfFiniteType f⦄
+        → LocallyQuasiFinite f ↔ ((y : ↥ˢ Y) → IsDiscrete (⟦ Scheme.base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ))
+    unfolding DFunLike.coe RingHom.FiniteTypeᵖ RingHom.QuasiFiniteᵖ Spec-locally_ringed_space_map
+        Spec-map Spec-top_map
+    iff_IsDiscrete-preimage-singleton {f} ⦃loftf⦄ =
+        (λ h. Scheme.Hom.IsDiscrete-preimage-singleton f ⦃lqff = h⦄,
+          λ H.
+            let 𝒰 = Scheme.affine_cover Y in
+            dec (
+              (IsZariskiLocalAtTarget.iff_of_OpenCover
+                  ⦃zlatP = HasRingHomProperty.is_zariski_local_at_target _
+                    ⦃rhpPQ = has_ring_hom_property⦄⦄
+                  𝒰).1
+                λ i.
+                  let oi = Scheme.is_open_immersion_f 𝒰 i in
+                  let pf =
+                    pullback-fst f (𝒰.f i)
+                      ⦃pulfg = IsOpenImmersion.has_pullback_of_right (𝒰.f i) f ⦃H = oi⦄⦄ in
+                  enc (
+                    src _ _ (Scheme.Cover.pullback_hom 𝒰 f i)
+                      ⦃l = dec (
+                        (IsZariskiLocalAtTarget.iff_of_OpenCover
+                            ⦃zlatP = HasRingHomProperty.is_zariski_local_at_target _
+                              ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄⦄
+                            𝒰).0
+                          (enc loftf) i)⦄
+                      λ y.
+                        subst (λ s. IsDiscrete s) (tgt_set Y X f i y)
+                          (IsDiscrete.preimage (H _)
+                            (Continuous.continuous_on (Scheme.Hom.continuous pf))
+                            (IsEmbedding.injective (IsOpenEmbedding.to_is_embedding (
+                                Scheme.Hom.is_open_embedding pf
+                                  ⦃H = IsOpenImmersion.fst_scheme (𝒰.f i) f ⦃H = oi⦄⦄)))))))
+      where
+        aff' : (R S : CommRingCat {ℓ}) (g : Spec S ⟶ Spec R) ⦃l : LocallyOfFiniteType g⦄
+            → ((y : ↥ˢ (Spec R)) → IsDiscrete (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' ｛ y ｝ˢ))
+            → LocallyQuasiFinite g
+        aff' R S g ⦃l⦄ H = obtain (Surjective.unfold Spec-map-Surjective g) λ φ e.
+            subst
+              (λ g'.
+                LocallyOfFiniteType g'
+                → ((y : ↥ˢ (Spec R)) → IsDiscrete (⟦ Scheme.base (⇓ g') ⟧ ⁻¹' ｛ y ｝ˢ))
+                → LocallyQuasiFinite g')
+              e
+              (λ l' H'.
+                let instance a = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+                let ft : Algebra.FiniteType (↥₁ R) (↥₁ S) = dec (
+                  (HasRingHomProperty.Spec_iff ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄
+                      {φ = φ}).0
+                    (enc l')) in
+                let fin : (x : ↥ˢ (Spec R))
+                    → Set.Finite (⟦ Scheme.base (⇓ (Spec-map φ)) ⟧ ⁻¹' ｛ x ｝ˢ) =
+                  λ x.
+                    IsCompact.finite (Scheme.Hom.IsCompact-preimage-singleton (Spec-map φ) x)
+                      (H' x) in
+                let q : Algebra.QuasiFinite (↥₁ R) (↥₁ S) =
+                  (Algebra.QuasiFinite.iff_Finite-comap-preimage-singleton ⦃ftRS = ft⦄).1
+                    unfold ContinuousMap.cast_to_top_cat_of TopCat-carrier in fin in
+                dec
+                  ((HasRingHomProperty.Spec_iff ⦃rhpPQ = has_ring_hom_property⦄ {φ = φ}).1 (enc q)))
+              l H
+
+        comp_pre : {A B C : Scheme {ℓ}} (p : A ⟶ B) (q : B ⟶ C) (y : ↥ˢ C)
+            → ⟦ Scheme.base (⇓ (p ≫ q)) ⟧ ⁻¹' ｛ y ｝ˢ
+              ≡ ⟦ Scheme.base (⇓ p) ⟧ ⁻¹' (⟦ Scheme.base (⇓ q) ⟧ ⁻¹' ｛ y ｝ˢ)
+        comp_pre p q y =
+            Set.ext λ x.
+              simp (Set.mem-preimage, Set.mem-singleton_iff, Scheme.Hom.comp_apply p q x) Iff.rfl
+
+        inj_pre : {A B : Scheme {ℓ}} (p : A ⟶ B) (inj : Injective ⟦ Scheme.base (⇓ p) ⟧) (y : ↥ˢ A)
+            → ⟦ Scheme.base (⇓ p) ⟧ ⁻¹' ｛ ⟦ Scheme.base (⇓ p) ⟧ y ｝ˢ ≡ ｛ y ｝ˢ
+        inj_pre p inj y =
+            Set.ext
+              λ x. simp (Set.mem-preimage, Set.mem-singleton_iff, Injective.eq_iff inj) Iff.rfl
+
+        tgt_set :
+            (W Z : Scheme {ℓ}) (g : Z ⟶ W) (i : (Scheme.affine_cover W).I₀.carrier)
+            (y : ↥ˢ ((Scheme.affine_cover W).X i))
+            → ⟦ Scheme.base (⇓ (pullback-fst g ((Scheme.affine_cover W).f i))) ⟧
+                ⁻¹' (⟦ Scheme.base (⇓ g) ⟧
+                    ⁻¹' ｛ ⟦ Scheme.base (⇓ ((Scheme.affine_cover W).f i)) ⟧ y ｝ˢ)
+              ≡ ⟦ Scheme.base (⇓ (pullback-snd g ((Scheme.affine_cover W).f i))) ⟧ ⁻¹' ｛ y ｝ˢ
+        tgt_set W Z g i y =
+            let u = (Scheme.affine_cover W).f i in
+            sym (comp_pre (pullback-fst g u) g _)
+            ∙ ap (λ (m : pullback g u ⟶ W). ⟦ Scheme.base (⇓ m) ⟧ ⁻¹' ｛ ⟦ Scheme.base (⇓ u) ⟧ y ｝ˢ)
+                pullback-condition
+            ∙ comp_pre (pullback-snd g u) u _
+            ∙ ap (λ s. ⟦ Scheme.base (⇓ (pullback-snd g u)) ⟧ ⁻¹' s)
+                (inj_pre u
+                  (IsEmbedding.injective (IsOpenEmbedding.to_is_embedding (
+                      Scheme.Hom.is_open_embedding u
+                        ⦃H = Scheme.is_open_immersion_f (Scheme.affine_cover W) i⦄)))
+                  y)
+
+        src : (R : CommRingCat {ℓ}) (Z : Scheme {ℓ}) (g : Z ⟶ Spec R) ⦃l : LocallyOfFiniteType g⦄
+            → ((y : ↥ˢ (Spec R)) → IsDiscrete (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' ｛ y ｝ˢ))
+            → LocallyQuasiFinite g
+        src R Z g ⦃l⦄ H =
+            let 𝒰 = Scheme.affine_cover Z in
+            dec (
+              (IsZariskiLocalAtSource.iff_of_OpenCover
+                  ⦃zlasP = HasRingHomProperty.is_zariski_local_at_source
+                    ⦃rhpPQ = has_ring_hom_property⦄⦄
+                  𝒰).1
+                λ i. enc (
+                  aff' R _ (𝒰.f i ≫ g)
+                    ⦃l = dec (
+                      (IsZariskiLocalAtSource.iff_of_OpenCover
+                          ⦃zlasP = HasRingHomProperty.is_zariski_local_at_source
+                            ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄⦄
+                          𝒰).0
+                        (enc l) i)⦄
+                    λ y.
+                      subst (λ s. IsDiscrete s) (sym (comp_pre (𝒰.f i) g y))
+                        (IsDiscrete.preimage (H y)
+                          (Continuous.continuous_on (Scheme.Hom.continuous (𝒰.f i)))
+                          (IsEmbedding.injective (IsOpenEmbedding.to_is_embedding (
+                              Scheme.Hom.is_open_embedding (𝒰.f i)
+                                ⦃H = Scheme.is_open_immersion_f 𝒰 i⦄))))))
+
+    pub of_Finite-preimage-singleton :
+        (f : X ⟶ Y) ⦃loftf : LocallyOfFiniteType f⦄
+        (hf : (y : ↥ˢ Y) → Set.Finite (⟦ Scheme.base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ))
+        → LocallyQuasiFinite f
+    of_Finite-preimage-singleton f hf = dec (
+        (IsZariskiLocalAtTarget.iff_of_OpenCover
+            ⦃zlatP = HasRingHomProperty.is_zariski_local_at_target _
+              ⦃rhpPQ = has_ring_hom_property⦄⦄
+            (Scheme.affine_cover Y)).1
+          λ i. enc (
+            src (Scheme.Cover.pullback_hom (Scheme.affine_cover Y) f i) (
+              fin f ((Scheme.affine_cover Y).f i)
+                ⦃o = Scheme.is_open_immersion_f (Scheme.affine_cover Y) i⦄ hf)))
+      where
+        fin :
+            {Z W V : Scheme {ℓ}} (g : Z ⟶ W) (u : V ⟶ W) ⦃o : El (IsOpenImmersion V W u)⦄
+            (hg : (y : ↥ˢ W) → Set.Finite (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' ｛ y ｝ˢ)) (x : ↥ˢ V)
+            → Set.Finite (⟦ Scheme.base (⇓ (pullback-snd g u)) ⟧ ⁻¹' ｛ x ｝ˢ)
+        fin g u ⦃o⦄ hg x =
+            let e : ⟦ Scheme.base (⇓ (pullback-fst g u)) ⟧
+                  ⁻¹' (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' ｛ ⟦ Scheme.base (⇓ u) ⟧ x ｝ˢ)
+                ≡ ⟦ Scheme.base (⇓ (pullback-snd g u)) ⟧ ⁻¹' ｛ x ｝ˢ =
+              Set.ext λ z.
+                simp (Set.mem-preimage, Set.mem-singleton_iff,
+                    sym (Scheme.Hom.comp_apply (pullback-fst g u) g z), pullback-condition,
+                    Scheme.Hom.comp_apply (pullback-snd g u) u z,
+                    Injective.eq_iff (IsEmbedding.injective (IsOpenEmbedding.to_is_embedding
+                        (Scheme.Hom.is_open_embedding u ⦃H = o⦄))))
+                  Iff.rfl in
+            subst Set.Finite e (
+              Set.Finite.preimage
+                (Injective.inj_on (IsEmbedding.injective (IsOpenEmbedding.to_is_embedding (
+                    Scheme.Hom.is_open_embedding (pullback-fst g u)
+                      ⦃H = IsOpenImmersion.fst_scheme u g⦄))))
+                (hg (⟦ Scheme.base (⇓ u) ⟧ x)))
+
+        fin2 :
+            {Z V W : Scheme {ℓ}} (a : V ⟶ Z) ⦃o : El (IsOpenImmersion V Z a)⦄ (g : Z ⟶ W)
+            (hg : (y : ↥ˢ W) → Set.Finite (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' ｛ y ｝ˢ)) (y : ↥ˢ W)
+            → Set.Finite (⟦ Scheme.base (⇓ (a ≫ g)) ⟧ ⁻¹' ｛ y ｝ˢ)
+        fin2 a ⦃o⦄ g hg y =
+            let e : ⟦ Scheme.base (⇓ a) ⟧ ⁻¹' (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' ｛ y ｝ˢ)
+                ≡ ⟦ Scheme.base (⇓ (a ≫ g)) ⟧ ⁻¹' ｛ y ｝ˢ =
+              Set.ext λ z.
+                simp (Set.mem-preimage, Set.mem-singleton_iff, Scheme.Hom.comp_apply a g z)
+                  Iff.rfl in
+            subst Set.Finite e (
+              Set.Finite.preimage
+                (Injective.inj_on (IsEmbedding.injective (IsOpenEmbedding.to_is_embedding
+                    (Scheme.Hom.is_open_embedding a ⦃H = o⦄))))
+                (hg y))
+
+        spec :
+            {R S : CommRingCat {ℓ}} (φ : R ⟶ S) ⦃l : LocallyOfFiniteType (Spec-map φ)⦄
+            (h : (y : ↥ˢ (Spec R)) → Set.Finite (⟦ Scheme.base (⇓ (Spec-map φ)) ⟧ ⁻¹' ｛ y ｝ˢ))
+            → LocallyQuasiFinite (Spec-map φ)
+        spec {R} {S} φ ⦃l⦄ h =
+            let ψ : ↥₁ R →+* ↥₁ S = CommRingCat.Hom.hom (⇓ φ) in
+            let ft : RingHom.FiniteType ψ = dec (
+              (HasRingHomProperty.Spec_iff ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄).0
+                (enc l)) in
+            let t : RingHom.QuasiFinite ψ =
+              unfold ContinuousMap.cast_to_top_cat_of DFunLike.coe RingHom.FiniteTypeᵖ
+                RingHom.QuasiFiniteᵖ Spec-locally_ringed_space_map Spec-map Spec-top_map in
+              enc (
+                (Algebra.QuasiFinite.iff_Finite-comap-preimage-singleton ⦃cR = _⦄ ⦃cS = _⦄
+                    ⦃algRS = RingHom.to_algebra ⦃cS = CommRingCat.carrier_coded S⦄ ψ⦄
+                    ⦃ftRS = dec ft⦄).1
+                  h) in
+            dec ((HasRingHomProperty.Spec_iff ⦃rhpPQ = has_ring_hom_property⦄).1 t)
+
+        aff :
+            {S R : CommRingCat {ℓ}} (g : Spec S ⟶ Spec R) ⦃l : LocallyOfFiniteType g⦄
+            (h : (y : ↥ˢ (Spec R)) → Set.Finite (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' ｛ y ｝ˢ))
+            → LocallyQuasiFinite g
+        aff {R} g ⦃l⦄ h = dec (
+            obtain (Surjective.unfold Spec-map-Surjective g) λ φ e. enc (
+              subst
+                (λ k.
+                  (l' : LocallyOfFiniteType k)
+                  → ((y : ↥ˢ (Spec R)) → Set.Finite (⟦ Scheme.base (⇓ k) ⟧ ⁻¹' ｛ y ｝ˢ))
+                  → LocallyQuasiFinite k)
+                e (λ l'. spec φ ⦃l = l'⦄) l h))
+
+        src :
+            {Z : Scheme} {R : CommRingCat {ℓ}} (g : Z ⟶ Spec R) ⦃l : LocallyOfFiniteType g⦄
+            (h : (y : ↥ˢ (Spec R)) → Set.Finite (⟦ Scheme.base (⇓ g) ⟧ ⁻¹' ｛ y ｝ˢ))
+            → LocallyQuasiFinite g
+        src {Z} g ⦃l⦄ h = dec (
+            (IsZariskiLocalAtSource.iff_of_OpenCover
+                ⦃zlasP = HasRingHomProperty.is_zariski_local_at_source
+                  ⦃rhpPQ = has_ring_hom_property⦄⦄
+                (Scheme.affine_cover Z)).1
+              λ i. enc (
+                aff ((Scheme.affine_cover Z).f i ≫ g)
+                  ⦃l = dec (
+                    (IsZariskiLocalAtSource.iff_of_OpenCover
+                        ⦃zlasP = HasRingHomProperty.is_zariski_local_at_source
+                          ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄⦄
+                        (Scheme.affine_cover Z)).0
+                      (enc l) i)⦄
+                  (fin2 ((Scheme.affine_cover Z).f i)
+                    ⦃o = Scheme.is_open_immersion_f (Scheme.affine_cover Z) i⦄ g h)))
+
+    mod _ {f : X ⟶ Y} ⦃loftf : LocallyOfFiniteType f⦄ where
+      pub iff_Finite-preimage-singleton : ⦃qcf : QuasiCompact f⦄
+          → LocallyQuasiFinite f ↔ ((y : ↥ˢ Y) → Set.Finite (⟦ Scheme.base (⇓ f) ⟧ ⁻¹' ｛ y ｝ˢ))
+      iff_Finite-preimage-singleton =
+          (λ h. Scheme.Hom.Finite-preimage-singleton f ⦃lqff = h⦄, of_Finite-preimage-singleton f)
+
+      pub of_Injective : (hf : Injective ⟦ Scheme.base (⇓ f) ⟧) → LocallyQuasiFinite f
+      of_Injective hf =
+          of_Finite-preimage-singleton f
+            λ x. Set.Subsingleton.finite (Set.Subsingleton.preimage Set.Subsingleton.singleton hf)
+
+instance pub locally_quasi_finite_of_universally_injective {ℓ} :
+    {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃loftf : LocallyOfFiniteType f⦄ ⦃uif : UniversallyInjective f⦄
+    → LocallyQuasiFinite f
+locally_quasi_finite_of_universally_injective {f} =
+    LocallyQuasiFinite.of_Injective (Scheme.Hom.injective f)
+
+pub mod Scheme where
+  pub mod Hom where
+    mod _ {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) (x : ↥ˢ X) where
+      unfoldable pub QuasiFiniteAtᵖ : Ω
+      QuasiFiniteAtᵖ = RingHom.QuasiFiniteᵖ (CommRingCat.Hom.hom (⇓ (stalk_map f x)))
+
+      -- A morphism `f : X ⟶ Y` is quasi-finite at `x : X`
+      -- if the stalk map 𝒪_{X, x} ⟶ 𝒪_{Y, f x} is quasi-finite.
+      abbrev pub QuasiFiniteAt : Type 0
+      QuasiFiniteAt = El QuasiFiniteAtᵖ
+
+    pub mod QuasiFiniteAt where
+      mod _ {ℓ} {X Y : Scheme {ℓ}} {f : X ⟶ Y} {x : ↥ˢ X} where
+        pub fold :
+            (h : RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ (stalk_map f x)))) → QuasiFiniteAt f x
+        unfolding QuasiFiniteAtᵖ
+        fold h = h
+
+        pub «unfold» :
+            (h : QuasiFiniteAt f x) → RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ (stalk_map f x)))
+        unfolding QuasiFiniteAtᵖ
+        «unfold» h = h
+
+      pub quasi_finite_at {ℓ} :
+          {X Y : Scheme {ℓ}} {f : X ⟶ Y} {x : ↥ˢ X} (hx : QuasiFiniteAt f x) {V : Opens X}
+          (hV : IsAffineOpen {X = X} V) {U : Opens Y} (hU : IsAffineOpen {X = Y} U)
+          (hVU : V ≤ ⇓ f ⁻¹ᵁ U) (hxV : x ∈ V.carrier)
+          → RingHom.QuasiFiniteAt
+              (CommRingCat.Hom.hom (⇓ (app_le f U V hVU)))
+              (IsAffineOpen.prime_ideal_of hV (x, unfold SetLike.coe ◌∈ᵖ◌ in hxV)).as_ideal
+              ⦃primep = unfold SetLike.coe ◌∈ᵖ◌ in
+                (IsAffineOpen.prime_ideal_of hV (x, hxV)).is_prime⦄
+      unfolding RingHom.QuasiFiniteᵖ QuasiFiniteAtᵖ
+      quasi_finite_at {X} {Y} {f} {x} hx {V} hV {U} hU hVU hxV =
+          let instance aRS = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ (app_le f U V hVU))) in
+          let instance aX = TopCat.Presheaf.algebra_section_stalk (presheaf X) {U = V} (x, hx_v') in
+          let P = IsAffineOpen.prime_ideal_of hV (x, hx_v') in
+          let instance pP = PrimeSpectrum-is_prime P in
+          let instance stRV = IsScalarTower.right {R = ↥₁ Γˢ Y U} {A = ↥₁ Γˢ X V} in
+          let L = Localization.AtPrime P.as_ideal in
+          let e =
+            IsLocalization.alg_equiv (Ideal.prime_compl P.as_ideal)
+              (↥₁ TopCat.Presheaf.stalk (presheaf X) x)
+              ⦃locMS = IsAffineOpen.IsLocalization-stalk hV (x, hx_v')⦄ L in
+          let re = RingEquiv.to_ring_hom (AlgEquiv.to_ring_equiv e) in
+          let hx' : RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ (stalk_map f x))) = hx in
+          let k : RingHomClass.to_ring_hom ⦃flF = _⦄ ⦃rhF = _⦄ (AlgEquiv.to_alg_hom e) ≡ re =
+            unfold AlgEquiv.to_alg_hom DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+              RingHomClass.to_ring_hom in
+            refl in
+          let eqn : algebra_map (↥₁ Γˢ Y U) L
+              ≡ RingHom.comp re (
+                  RingHom.comp (CommRingCat.Hom.hom (⇓ (stalk_map f x)))
+                    (CommRingCat.Hom.hom (⇓ gY))) =
+            IsScalarTower.algebra_map-eq (↥₁ Γˢ Y U) (↥₁ Γˢ X V) L
+              ⦃stR = OreLocalization.is_scalar_tower_base ⦃smulRX = _⦄ ⦃smulRM = _⦄ ⦃stR = stRV⦄
+                ⦃stR' = stRV⦄ ⦃smulR'X = _⦄ ⦃smulR'M = _⦄ ⦃stR'' = IsScalarTower.right⦄
+                ⦃stR''' = IsScalarTower.right⦄ ⦃smulRR' = _⦄ ⦃stR'''' = stRV⦄⦄
+            ∙ ap₂ RingHom.comp
+                (sym (AlgHom.comp-algebra_map (AlgEquiv.to_alg_hom e))
+                  ∙ ap
+                      (λ h.
+                        RingHom.comp h
+                          (algebra_map (↥₁ Γˢ X V) (↥₁ TopCat.Presheaf.stalk (presheaf X) x)))
+                      k)
+                (RingHom.algebra_map-to_algebra _)
+            ∙ RingHom.comp_assoc _ _ _
+            ∙ ap (RingHom.comp re) (
+                sym (CommRingCat.hom-comp (app_le f U V hVU) gX)
+                ∙ ap (λ g. CommRingCat.Hom.hom (⇓ g)) (sym cat_eq)
+                ∙ CommRingCat.hom-comp _ _) in
+          RingHom.QuasiFinite.algebra_map.0 (
+            subst RingHom.QuasiFinite (sym eqn) (
+              RingHom.QuasiFinite.comp
+                (RingHom.QuasiFinite.of_Finite (RingEquiv.finite (AlgEquiv.to_ring_equiv e)))
+                (RingHom.QuasiFinite.comp hx' H)))
+        where
+          hx_v' : x ∈ V
+          hx_v' = unfold SetLike.coe ◌∈ᵖ◌ in hxV
+
+          hfx : ⟦ base (⇓ f) ⟧ x ∈ U
+          hfx =
+              unfold DFunLike.coe OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌
+                ◌≤ᵖ◌ in
+              hVU ⬝ x ⬝ hx_v'
+
+          gY : Γˢ Y U ⟶ TopCat.Presheaf.stalk (presheaf Y) (⟦ base (⇓ f) ⟧ x)
+          gY = TopCat.Presheaf.germ (presheaf Y) U (⟦ base (⇓ f) ⟧ x) hfx
+
+          gX : Γˢ X V ⟶ TopCat.Presheaf.stalk (presheaf X) x
+          gX = TopCat.Presheaf.germ (presheaf X) V x hx_v'
+
+          cat_eq : gY ≫ stalk_map f x ≡ app_le f U V hVU ≫ gX
+          cat_eq =
+              germ-stalk_map f U x hfx
+              ∙ ap (app f U ≫◌)
+                  (sym (TopCat.Presheaf.germ-res (presheaf X) (hom_of_le hVU) x hx_v'))
+              ∙ ap (◌≫ (presheaf X $₁ hom_of_le hVU ᵒᵖ₁ ≫ gX)) (app-eq-app_le f)
+              ∙ app_le-map_assoc f le_rfl (hom_of_le hVU ᵒᵖ₁) gX
+
+          H : RingHom.QuasiFinite (CommRingCat.Hom.hom (⇓ gY))
+          H =
+              let ρ = CommRingCat.Hom.hom (⇓ gY) in
+              let instance aY = RingHom.to_algebra ρ in
+              let Q = IsAffineOpen.prime_ideal_of hU (⟦ base (⇓ f) ⟧ x, hfx) in
+              let instance pY = PrimeSpectrum-is_prime Q in
+              subst RingHom.QuasiFinite (RingHom.algebra_map-to_algebra ρ) (
+                RingHom.QuasiFinite.algebra_map.1 (
+                  Algebra.QuasiFinite.of_IsLocalization {R = ↥₁ Γˢ Y U} {S = ↥₁ Γˢ Y U}
+                    {T = ↥₁ TopCat.Presheaf.stalk (presheaf Y) (⟦ base (⇓ f) ⟧ x)}
+                    ⦃stR = IsScalarTower.left (↥₁ Γˢ Y U)
+                      ⦃actMα = mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction-to_mul_action
+                        ⦃mA = _⦄
+                        ⦃i = mathlib.Algebra.Module.Defs.Module-to_distrib_mul_action
+                          ⦃i = Algebra.to_module ⦃algRA = aY⦄⦄⦄⦄⦄
+                    (Ideal.prime_compl Q.as_ideal)
+                    ⦃qfRS = Algebra.QuasiFinite.of_finite ⦃finRS = Module.Finite.self (↥₁ Γˢ Y U)⦄⦄
+                    ⦃locMT = IsAffineOpen.IsLocalization-stalk hU (⟦ base (⇓ f) ⟧ x, hfx)⦄))
+
+    pub quasi_finite_at {ℓ} :
+        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃lqff : LocallyQuasiFinite f⦄ (x : ↥ˢ X) → QuasiFiniteAt f x
+    unfolding DFunLike.coe QuasiFiniteAtᵖ
+    quasi_finite_at f ⦃lqff⦄ x =
+        HasRingHomProperty.stalk_map ⦃rhpPQ = LocallyQuasiFinite.has_ring_hom_property⦄ {f = f}
+          (λ R S i j g hg J hJ.
+            let instance cR = R.coded in
+            let instance cS = S.coded in
+            let instance ii = i in
+            let instance jj = j in
+            let instance hJ' = hJ in
+            let instance a = RingHom.to_algebra g in
+            let e : RingHom.comp (Localization.local_ring_hom (Ideal.comap· g J) J g in_refl)
+                  (algebra_map R.carrier (Localization.AtPrime (Ideal.comap· g J)))
+                ≡ algebra_map R.carrier (Localization.AtPrime J) =
+              RingHom.ext (Localization.local_ring_hom_to_map (Ideal.comap· g J) J g in_refl) in
+            RingHom.QuasiFinite.of_comp
+              {g = algebra_map R.carrier (Localization.AtPrime (Ideal.comap· g J))}
+              (rw e (
+                (RingHom.QuasiFinite.algebra_map {R = R.carrier} {S = Localization.AtPrime J}).1 (
+                  Algebra.QuasiFinite.has_localization (Ideal.prime_compl J)
+                    ⦃qfRS = RingHom.QuasiFinite.to_algebra hg⦄))))
+          (prf lqff) x
+
+    pub mod QuasiFiniteAt where
+      mod _ {ℓ} {X Y Z : Scheme {ℓ}} {f : X ⟶ Y} {g : Y ⟶ Z} {x : ↥ˢ X} where
+        pub comp_iff_of_IsOpenImmersion : ⦃oiXY : El (IsOpenImmersion X Y f)⦄
+            → QuasiFiniteAt (f ≫ g) x ↔ QuasiFiniteAt g (⟦ base (⇓ f) ⟧ x)
+        unfolding QuasiFiniteAtᵖ stalk_map-comp-cast
+        comp_iff_of_IsOpenImmersion = rw (stalk_map-comp f g x) (
+            RingHom.RespectsIso.cancel_right_IsIso RingHom.QuasiFinite.respects_iso (stalk_map g _)
+              (stalk_map f x) ⦃isog = IsOpenImmersion.is_iso_comm_ring_cat_stalk_map f x⦄)
+
+        pub comp_iff : ⦃lqfg : LocallyQuasiFinite g⦄ → QuasiFiniteAt (f ≫ g) x ↔ QuasiFiniteAt f x
+        unfolding CategoryStruct-comp DFunLike.coe LocallyRingedSpace.comp PresheafedSpace.comp
+            QuasiFiniteAtᵖ
+        comp_iff ⦃lqfg⦄ =
+            simp stalk_map-comp
+              (RingHom.QuasiFinite.comp_iff (Scheme.Hom.quasi_finite_at g ⦃lqff = lqfg⦄ _))
+
+      mod _ {ℓ} {X Y : Scheme {ℓ}} where
+        pub iff : {f : X ⟶ Y} {x : ↥ˢ X}
+            → QuasiFiniteAt f x ↔ LocallyQuasiFinite (from_spec_stalk X x ≫ f)
+        unfolding QuasiFiniteAtᵖ
+        iff {f} {x} =
+            let H =
+              HasRingHomProperty.Spec_iff ⦃rhpPQ = LocallyQuasiFinite.has_ring_hom_property⦄ in
+            let h : LocallyQuasiFinite (Spec-map (stalk_map f x)) ↔ QuasiFiniteAt f x =
+              (λ a. H.0 (enc a), λ b. dec (H.1 b)) in
+            Iff.symm (
+              subst (λ g. LocallyQuasiFinite g ↔ QuasiFiniteAt f x)
+                (spec_map-stalk_map-from_spec_stalk f)
+                (Iff.trans
+                  (LocallyQuasiFinite.comp_iff (Spec-map (stalk_map f x))
+                    (from_spec_stalk Y (⟦ base (⇓ f) ⟧ x)))
+                  h))
+
+        pub iff_IsOpen-singleton-as_fiber : {f : X ⟶ Y} ⦃loftf : LocallyOfFiniteType f⦄ {x : ↥ˢ X}
+            → QuasiFiniteAt f x ↔ IsOpen ｛ as_fiber f x ｝ˢ
+        iff_IsOpen-singleton-as_fiber {f} ⦃loftf⦄ {x} =
+            let H = fiber_homeo f (⟦ base (⇓ f) ⟧ x) in
+            let h1 : QuasiFiniteAt f x ↔ IsOpen (⟦ H ⟧ '' ｛ as_fiber f x ｝ˢ) =
+              subst (λ s. QuasiFiniteAt f x ↔ IsOpen s)
+                (sym (
+                  Set.image-singleton
+                  ∙ ap (λ y. ｛ ⟦ H ⟧ y ｝ˢ) asf
+                  ∙ ap (λ y. ｛ y ｝ˢ) (Homeomorph.apply_symm_apply H _)))
+                (key f x) in
+            Iff.trans h1 (Homeomorph.IsOpen-image H)
+          where
+            pm : {A B : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ (k : A → B) (a : A)
+                → a ∈ (k ⁻¹' ｛ k a ｝ˢ)
+            pm k a = unfold Set Set.singleton ◌∈ᵖ◌ in in_refl
+
+            pm2 :
+                {P A B : Type ℓ} ⦃cP : Coded P⦄ ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ (u : P → A)
+                (v : A → B) (p : P)
+                → p ∈ (u ⁻¹' (v ⁻¹' ｛ v (u p) ｝ˢ))
+            pm2 u v p = unfold Set Set.singleton ◌∈ᵖ◌ in in_refl
+
+            -- the point is open in its fiber
+            Fib :
+                {A B : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃tA : TopologicalSpace A⦄ (k : A → B)
+                (a : A)
+                → Type 0
+            Fib k a = IsOpen {X = ↥ (k ⁻¹' ｛ k a ｝ˢ)} ｛ (a, pm k a) ｝ˢ
+
+            Stmt : {X' Y' : Scheme {ℓ}} (g : X' ⟶ Y') (a : ↥ˢ X') → Type 0
+            Stmt g a = QuasiFiniteAt g a ↔ Fib ⟦ base (⇓ g) ⟧ a
+
+            transp :
+                {A : Type ℓ} ⦃cA : Coded A⦄ ⦃tA : TopologicalSpace A⦄ {s t : Set A} (e : s ≡ t)
+                (a : A) (h1 : a ∈ s) (h2 : a ∈ t)
+                → IsOpen {X = ↥ s} ｛ (a, h1) ｝ˢ ↔ IsOpen {X = ↥ t} ｛ (a, h2) ｝ˢ
+            transp {A} {s} e a h1 h2 =
+                subst
+                  (λ (t' : Set A).
+                    (h : a ∈ t') → IsOpen {X = ↥ s} ｛ (a, h1) ｝ˢ ↔ IsOpen {X = ↥ t'} ｛ (a, h) ｝ˢ)
+                  e (λ h. Iff.rfl) h2
+
+            oe :
+                {A B : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃tA : TopologicalSpace A⦄
+                ⦃tB : TopologicalSpace B⦄ {k : A → B} (hk : IsOpenEmbedding k) (a : A)
+                → IsOpen ｛ a ｝ˢ ↔ IsOpen ｛ k a ｝ˢ
+            oe hk a =
+                rw Set.image-singleton at (IsOpenEmbedding.IsOpen-iff_image-IsOpen hk {s = ｛ a ｝ˢ})
+
+            fibo :
+                {P A B C : Type ℓ} ⦃cP : Coded P⦄ ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cC : Coded C⦄
+                ⦃tP : TopologicalSpace P⦄ ⦃tA : TopologicalSpace A⦄ (k : P → C) {u : P → A}
+                (v : A → B) (hu : IsOpenEmbedding u) (p : P)
+                (e : k ⁻¹' ｛ k p ｝ˢ ≡ u ⁻¹' (v ⁻¹' ｛ v (u p) ｝ˢ))
+                → Fib k p ↔ Fib v (u p)
+            fibo k {u} v hu p e =
+                Iff.trans (transp e p (pm k p) (pm2 u v p))
+                  unfold MapsTo.restrict Set.restrict_preimage Subtype.map in
+                    oe (Set.restrict_preimage-IsOpenEmbedding (v ⁻¹' ｛ v (u p) ｝ˢ) hu)
+                      (p, pm2 u v p)
+
+            pre :
+                {P B : Type ℓ} ⦃cP : Coded P⦄ ⦃cB : Coded B⦄ {k k' : P → B}
+                (he : (w : P) → k w ≡ k' w) (p : P)
+                → k ⁻¹' ｛ k p ｝ˢ ≡ k' ⁻¹' ｛ k' p ｝ˢ
+            pre {P} {B} he p = ap (λ (h : P → B). h ⁻¹' ｛ h p ｝ˢ) (fun_ext he)
+
+            pre2 :
+                {P A B C : Type ℓ} ⦃cP : Coded P⦄ ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cC : Coded C⦄
+                (u : P → A) (v : A → B) (u' : P → C) (v' : C → B)
+                (he : (w : P) → v (u w) ≡ v' (u' w)) (p : P)
+                → u ⁻¹' (v ⁻¹' ｛ v (u p) ｝ˢ) ≡ u' ⁻¹' (v' ⁻¹' ｛ v' (u' p) ｝ˢ)
+            pre2 u v u' v' he p =
+                sym (Set.preimage-comp {f = u} {g = v})
+                ∙ pre he p
+                ∙ Set.preimage-comp {f = u'} {g = v'}
+
+            inj : {Y' Z' : Scheme {ℓ}} (ι : Y' ⟶ Z') ⦃oi : El (IsOpenImmersion Y' Z' ι)⦄ (y : ↥ˢ Y')
+                → ⟦ base (⇓ ι) ⟧ ⁻¹' ｛ ⟦ base (⇓ ι) ⟧ y ｝ˢ ≡ ｛ y ｝ˢ
+            inj ι y = rw Set.image-singleton at (Set.preimage-image-eq ｛ y ｝ˢ (injective ι))
+
+            cond :
+                {X' Y' Z' : Scheme {ℓ}} (g : X' ⟶ Z') (ι : Y' ⟶ Z')
+                ⦃oi : El (IsOpenImmersion Y' Z' ι)⦄ (w : ↥ˢ pullback g ι)
+                → ⟦ base (⇓ ι) ⟧ (⟦ base (⇓ (pullback-snd g ι)) ⟧ w)
+                  ≡ ⟦ base (⇓ g) ⟧ (⟦ base (⇓ (pullback-fst g ι)) ⟧ w)
+            cond g ι w = rw (← comp_apply, ← comp_apply, pullback-condition)
+
+            pbq :
+                {X' Y' Z' : Scheme {ℓ}} (g : X' ⟶ Z') (ι : Y' ⟶ Z')
+                ⦃oi : El (IsOpenImmersion Y' Z' ι)⦄ (z : ↥ˢ pullback g ι)
+                → QuasiFiniteAt g (⟦ base (⇓ (pullback-fst g ι)) ⟧ z)
+                  ↔ QuasiFiniteAt (pullback-snd g ι) z
+            pbq g ι z =
+                unfold QuasiFiniteAtᵖ in
+                RingHom.RespectsIso.Arrow-mk-iso_iff RingHom.QuasiFinite.respects_iso (
+                  stalk_map_iso_of_is_pullback (IsPullback.of_HasPullback g ι) z
+                    (⟦ base (⇓ (pullback-fst g ι)) ⟧ z) (in_eq refl))
+
+            ftl : {R S : CommRingCat {ℓ}} (φ : R ⟶ S) ⦃lo : LocallyOfFiniteType (Spec-map φ)⦄
+                → let instance alg = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+                  Algebra.FiniteType (↥₁ R) (↥₁ S)
+            ftl φ ⦃lo⦄ =
+                let instance alg = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+                unfold RingHom.FiniteTypeᵖ in
+                dec (
+                  (HasRingHomProperty.Spec_iff ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄
+                      {φ = φ}).0
+                    (enc lo))
+
+            key_alg : {R S : CommRingCat {ℓ}} (φ : R ⟶ S) (p : PrimeSpectrum (↥₁ S))
+                → let instance alg = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+                  QuasiFiniteAt (Spec-map φ) (⇑ ⦃d = TopCat.carrier-wrap-cast⦄ p)
+                  ↔ Algebra.QuasiFiniteAt (↥₁ R) p.as_ideal ⦃primep = PrimeSpectrum-is_prime p⦄
+            key_alg {R} {S} φ p =
+                let instance alg = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+                let instance ip = PrimeSpectrum-is_prime p in
+                let instance ip' =
+                  PrimeSpectrum-is_prime (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ φ)) p) in
+                let I = (PrimeSpectrum.comap (CommRingCat.Hom.hom (⇓ φ)) p).as_ideal in
+                let instance lo : Ideal.LiesOver p.as_ideal I = Ideal.LiesOver.intro (
+                  rw (RingHom.algebra_map-to_algebra (CommRingCat.Hom.hom (⇓ φ)))
+                    unfold PrimeSpectrum.comap in refl) in
+                let instance alo = Localization.AtPrime.algebra_of_lies_over I p.as_ideal in
+                let instance qfl : Algebra.QuasiFinite (↥₁ R) (Localization.AtPrime I) =
+                  Algebra.QuasiFinite.has_localization (Ideal.prime_compl I)
+                    ⦃qfRS = Algebra.QuasiFinite.of_finite⦄ in
+                let t : Algebra.QuasiFinite (Localization.AtPrime I)
+                      (Localization.AtPrime p.as_ideal)
+                    ↔ Algebra.QuasiFiniteAt (↥₁ R) p.as_ideal =
+                  (λ h.
+                      Algebra.QuasiFinite.trans (↥₁ R) (Localization.AtPrime I)
+                        (Localization.AtPrime p.as_ideal) ⦃qfST = h⦄,
+                    λ h.
+                      Algebra.QuasiFinite.of_restrict_scalars (↥₁ R) (Localization.AtPrime I)
+                        (Localization.AtPrime p.as_ideal) ⦃qfRT = h⦄) in
+                let s =
+                  Iff.trans
+                    (RingHom.QuasiFinite.algebra_map {R = Localization.AtPrime I}
+                      {S = Localization.AtPrime p.as_ideal})
+                    t in
+                let r =
+                  RingHom.RespectsIso.Arrow-mk-iso_iff RingHom.QuasiFinite.respects_iso
+                    (arrow_stalk_map_spec_iso φ p) in
+                unfold CommRingCat-carrier QuasiFiniteAtᵖ in (λ h. s.0 (r.0 h), λ h. r.1 (s.1 h))
+
+            topo : {R S : CommRingCat {ℓ}} (φ : R ⟶ S) (p : PrimeSpectrum (↥₁ S))
+                → let instance alg = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+                  Fib (PrimeSpectrum.comap (algebra_map (↥₁ R) (↥₁ S))) p
+                  ↔ Fib ⟦ base (⇓ (Spec-map φ)) ⟧ (⇑ ⦃d = TopCat.carrier-wrap-cast⦄ p)
+            topo φ p =
+                unfold ContinuousMap.cast_to_top_cat_of DFunLike.coe PrimeSpectrum.comap
+                  RingHom.cast_to_comm_ring_cat_of Spec-locally_ringed_space_map Spec-map
+                  Spec-top_map TopCat-carrier in
+                Iff.rfl
+
+            key_a :
+                {R S : CommRingCat {ℓ}} (φ : R ⟶ S) ⦃lo : LocallyOfFiniteType (Spec-map φ)⦄
+                (p : PrimeSpectrum (↥₁ S))
+                → Stmt (Spec-map φ) (⇑ ⦃d = TopCat.carrier-wrap-cast⦄ p)
+            key_a {R} {S} φ p =
+                let instance alg = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+                let instance ft : Algebra.FiniteType (↥₁ R) (↥₁ S) = ftl φ in
+                Iff.trans (key_alg φ p)
+                  (Iff.trans (Algebra.QuasiFiniteAt.iff_IsOpen-singleton_fiber p) (topo φ p))
+
+            key_x :
+                {S R : CommRingCat {ℓ}} (g : Spec S ⟶ Spec R) ⦃lo : LocallyOfFiniteType g⦄
+                (x' : ↥ˢ Spec S)
+                → Stmt g x'
+            key_x {S} {R} g ⦃lo⦄ x' =
+                obtain (Surjective.unfold (Spec-map-Surjective {R = R} {S = S}) g) λ φ hφ.
+                  let e : ⇑ {F = ↥ˢ Spec S} ⦃d = TopCat.carrier-wrap-cast⦄
+                        (⇓ ⦃d = TopCat.carrier-unwrap-cast⦄ x')
+                      ≡ x' =
+                    unfold TopCat-carrier in refl in
+                  subst (λ (g' : Spec S ⟶ Spec R). Stmt g' x') hφ
+                    (subst (Stmt (Spec-map φ)) e (
+                      key_a φ ⦃lo = subst LocallyOfFiniteType (sym hφ) lo⦄
+                        (⇓ ⦃d = TopCat.carrier-unwrap-cast⦄ x')))
+
+            key_y :
+                {X' : Scheme {ℓ}} {R : CommRingCat {ℓ}} (g : X' ⟶ Spec R)
+                ⦃lo : LocallyOfFiniteType g⦄ (x' : ↥ˢ X')
+                → Stmt g x'
+            key_y {X'} g ⦃lo⦄ x' = obtain₂ (Cover.exists_eq (affine_cover X') x') λ i w hw.
+                let ι = (affine_cover X').f i in
+                let instance oi = is_open_immersion_f (affine_cover X') i in
+                subst (Stmt g) hw (
+                  Iff.trans (Iff.symm (comp_iff_of_IsOpenImmersion {f = ι} {g = g} {x = w})) (
+                    Iff.trans
+                      (key_x (ι ≫ g)
+                        ⦃lo = locally_of_finite_type_comp ι g
+                          ⦃hf = mathlib.AlgebraicGeometry.Morphisms.FiniteType.locally_of_finite_type_of_is_open_immersion
+                            ι⦄⦄
+                        w)
+                      (fibo ⟦ base (⇓ (ι ≫ g)) ⟧ ⟦ base (⇓ g) ⟧ (is_open_embedding ι) w
+                        (pre (comp_apply ι g) w ∙ Set.preimage-comp))))
+
+            key : {X' Y' : Scheme {ℓ}} (g : X' ⟶ Y') ⦃lo : LocallyOfFiniteType g⦄ (x' : ↥ˢ X')
+                → Stmt g x'
+            key {X'} {Y'} g ⦃lo⦄ x' =
+                obtain₂ (Cover.exists_eq (affine_cover Y') (⟦ base (⇓ g) ⟧ x')) λ i y hy.
+                  let ι = (affine_cover Y').f i in
+                  let instance oi = is_open_immersion_f (affine_cover Y') i in
+                  obtain (Pullback.exists_preimage-pullback {f = g} {g = ι} x' y (sym hy)) λ z hz.
+                    let s = ⟦ base (⇓ (pullback-snd g ι)) ⟧ in
+                    subst (Stmt g) hz.0 (
+                      Iff.trans (pbq g ι z) (
+                        Iff.trans
+                          (key_y (pullback-snd g ι) ⦃lo = locally_of_finite_type_snd_scheme g ι⦄ z)
+                          (fibo s ⟦ base (⇓ g) ⟧
+                            (is_open_embedding (pullback-fst g ι)
+                              ⦃H = IsOpenImmersion.fst_scheme ι g⦄)
+                            z
+                            (ap (◌⁻¹'◌ s) (sym (inj ι (s z)))
+                              ∙ pre2 s ⟦ base (⇓ ι) ⟧ ⟦ base (⇓ (pullback-fst g ι)) ⟧ ⟦ base (⇓ g) ⟧
+                                  (cond g ι) z))))
+
+            asf :
+                as_fiber f x
+                ≡ ⟦ Homeomorph.symm (fiber_homeo f (⟦ base (⇓ f) ⟧ x)) ⟧ (x, pm ⟦ base (⇓ f) ⟧ x)
+            asf = unfold as_fiber in refl
+
+        pub IsClopen-singleton-as_fiber :
+            (f : X ⟶ Y) ⦃loftf : LocallyOfFiniteType f⦄ {x : ↥ˢ X} (hx : QuasiFiniteAt f x)
+            → IsClopen ｛ as_fiber f x ｝ˢ
+        IsClopen-singleton-as_fiber f {x} hx =
+            let h = iff_IsOpen-singleton-as_fiber.0 hx in
+            IsClopen.fold
+              (IsClosed.singleton_of_IsLocallyClosed-singleton
+                  ⦃jacX = TopCat.carrier-jacobson_space_fiber f (⟦ base (⇓ f) ⟧ x)⦄
+                  (IsOpen.is_locally_closed h),
+                h)
+
+-- ── rulesets
+pub ruleset unmarked = (locally_quasi_finite_snd_scheme, is_locally_artinian_fiber,
+    is_artinian_scheme_fiber, locally_quasi_finite_fst_scheme)

@@ -1,12 +1,8 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "derivation": "Case b: q (k ≗ n): Field case 2, k ≔ n. Case p: Field meets the case's cube as a wall, so the cube goes behind q (14.2), and Field binds it again.",
- "term_by": "none",
- "remedy": {
-  "what": "none named",
-  "argument_to_move": null
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, F, b, p
+
+abbrev pub f : (n : ℕ) → F n → ℕ
+f n (b k) = zero
+f n (p k i) = zero

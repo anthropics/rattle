@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As reject/core/TwoFieldsOfTwoTypes.core.antt, but with one type, where the claim is true.
+-- As reject/core/TwoFieldsThatNameADimension.core.antt, but read at i, where the claim is true.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -32,8 +32,17 @@ a0 = zero
 a1 : ℕ
 a1 = suc zero
 
-r : ℕ → {D : Type 0; code : ℕ → D → ℕ}
-r = λ a. record { D = Ext (i. ℕ) [0 = 0 ↦ a]; code = λ n p. elim ℕ {0} (λ _. ℕ) zero (λ m h. p @ 0) n }
+L : Type 0
+L = Ext (i. ℕ) []
 
-claim : (Q : G → Type 0) → Q (apart ((r a0).code a0 (⟨_⟩ a0)) ((r a0).code a1 (⟨_⟩ a0))) → Q (apart' ((r zero).code a0 (⟨_⟩ zero)) ((r zero).code a1 (⟨_⟩ zero)))
-claim = λ Q x. x
+d : ℕ → L → {at : ℕ → L}
+d = λ t l. record { at = λ n. ⟨j⟩ elim ℕ {0} (λ _. ℕ) zero (λ m h. l @ j) n }
+
+id_l : L → L
+id_l = λ l. l
+
+two : ℕ → (ℕ → ℕ → G) → L → 𝕀 → G
+two = λ t w l (k : 𝕀). w ((d t l).at a0 @ k) ((d t l).at a1 @ k)
+
+claim : (q : L) (Q : (𝕀 → G) → Type 0) → let l : L = id_l q in Q (λ (i : 𝕀). two a0 apart (id_l (⟨_⟩ q @ i)) i) → Q (λ (i : 𝕀). two a1 apart' l i)
+claim = λ q Q x. x

@@ -1,697 +1,663 @@
--- Copyright (c) 2026 Moritz Doll. All rights reserved.
+-- Copyright (c) 2024 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Moritz Doll
+-- Authors: Yaël Dillies, David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Group structures on `FunLike` types
--- In this file we define various instances related to groups for `FunLike` types.
+-- # Vertical line test for group homs
 --
--- For example given a `FunLike F α β` with `IsMulApply F α β` and `Semigroup β`, then `F` is
--- naturally a semigroup. Note that these are not registered as instances, but only `abbrev`s.
+-- This file proves the vertical line test for monoid homomorphisms/isomorphisms.
 --
--- Moreover, we define the homomorphism `FunLike.coe_mul_hom : F →* α → β` that sends each element
--- of `F` to its underlying function. This definition is mainly needed to define a module instance
--- on `F`.
+-- Let `f : G → H × I` be a homomorphism to a product of monoids. Assume that `f` is surjective on
+-- the first factor and that the image of `f` intersects every "vertical line" {(h, i) | i ∈ I} at
+-- most once. Then the image of `f` is the graph of some monoid homomorphism `f' : H → I`.
+--
+-- Furthermore, if `f` is also surjective on the second factor and its image intersects every
+-- "horizontal line" {(h, i) | h ∈ H} at most once, then `f'` is actually an isomorphism
+-- `f' : H ≃ I`.
+--
+-- We also prove specialized versions when `f` is the inclusion of a subgroup of the direct product.
+-- (The version for general homomorphisms can easily be reduced to this special case, but the
+-- homomorphism version is more flexible in applications.)
 
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_group, AddGroup, AddGroup-to_subtraction_monoid, CommGroup,
-    CommGroup-to_group, Group, Group-to_division_monoid
+    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_division_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvOneMonoid,
-    DivInvOneMonoid-to_div_inv_monoid, DivisionCommMonoid, DivisionMonoid,
-    DivisionMonoid-to_div_inv_monoid, InvOneClass, InvOneClass-to_inv, InvOneClass-to_one,
-    InvolutiveInv, InvolutiveInv-to_inv, InvolutiveNeg, InvolutiveNeg-to_neg, NegZeroClass,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid, SubNegZeroMonoid-to_sub_neg_monoid,
-    SubtractionCommMonoid, SubtractionMonoid, ZSMul-to_smul
+    DivInvMonoid-to_monoid, InvOneClass-to_inv, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Equiv.Defs use ◌≃*◌, ◌≃+◌
 from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass-to_add_hom_class, MonoidHomClass-to_mul_hom_class, ◌→*◌, ◌→+◌, ◌→ₙ*◌, ◌→ₙ+◌
-use mathlib.Algebra.Group.Hom.Defs.AddHomClass
-use mathlib.Algebra.Group.Hom.Defs.MulHomClass
-from mathlib.Algebra.Group.IsApply use
-    IsAddApply, IsDivApply, IsInvApply, IsMulApply, IsNegApply, IsOneApply, IsPowApply, IsSMulApply,
-    IsSubApply, IsZeroApply
+    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class,
+    MonoidHomClass-to_mul_hom_class, map-add, map-inv, map-mul, map-neg, map-one, map-zero, ◌→*◌,
+    ◌→+◌
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid, AddCancelCommMonoid-to_add_comm_monoid, AddCancelMonoid,
-    AddCancelMonoid-to_add_left_cancel_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_monoid, AddMonoid, AddRightCancelMonoid,
-    AddRightCancelMonoid-to_add_monoid, AddZero, AddZero-to_add, AddZero-to_zero, AddZeroClass,
-    CancelCommMonoid, CancelCommMonoid-to_comm_monoid, CancelCommMonoid-to_left_cancel_monoid,
-    CancelMonoid, CancelMonoid-to_left_cancel_monoid, CancelMonoid-to_right_cancel_monoid,
-    CommMonoid, CommMonoid-to_monoid, IsAddTorsionFree, IsMulTorsionFree, LeftCancelMonoid,
-    LeftCancelMonoid-to_left_cancel_semigroup, LeftCancelMonoid-to_monoid, Monoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne, MulOne-to_mul, MulOne-to_one, MulOneClass,
-    NSMul-to_smul, RightCancelMonoid, RightCancelMonoid-to_monoid,
-    RightCancelMonoid-to_right_cancel_semigroup
-from mathlib.Algebra.Group.Pi.Basic use
-    Pi-add_cancel_comm_monoid, Pi-add_cancel_monoid, Pi-add_comm_group, Pi-add_comm_monoid,
-    Pi-add_comm_semigroup, Pi-add_group, Pi-add_left_cancel_monoid, Pi-add_left_cancel_semigroup,
-    Pi-add_monoid, Pi-add_right_cancel_monoid, Pi-add_right_cancel_semigroup, Pi-add_semigroup,
-    Pi-add_zero_class, Pi-cancel_comm_monoid, Pi-cancel_monoid, Pi-comm_group, Pi-comm_monoid,
-    Pi-comm_semigroup, Pi-div_inv_monoid, Pi-div_inv_one_monoid, Pi-division_comm_monoid,
-    Pi-division_monoid, Pi-group, Pi-inv_one_class, Pi-involutive_inv, Pi-involutive_neg,
-    Pi-is_cancel_add, Pi-is_cancel_mul, Pi-is_left_cancel_add, Pi-is_left_cancel_mul,
-    Pi-is_right_cancel_add, Pi-is_right_cancel_mul, Pi-left_cancel_monoid, Pi-left_cancel_semigroup,
-    Pi-monoid, Pi-mul_one_class, Pi-neg_zero_class, Pi-right_cancel_monoid,
-    Pi-right_cancel_semigroup, Pi-semigroup, Pi-sub_neg_monoid, Pi-sub_neg_zero_monoid,
-    Pi-subtraction_comm_monoid, Pi-subtraction_monoid
-from mathlib.Algebra.Group.Pi.Torsion use Pi-is_add_torsion_free, Pi-is_mul_torsion_free
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup, AddLeftCancelSemigroup,
-    AddLeftCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup,
-    AddRightCancelSemigroup-to_add_semigroup, AddSemigroup, AddSemigroup-to_add, CommMagma-to_mul,
-    CommSemigroup, CommSemigroup-to_comm_magma, IsCancelAdd, IsCancelMul, IsLeftCancelAdd,
-    IsLeftCancelMul, IsRightCancelAdd, IsRightCancelMul, LeftCancelSemigroup,
-    LeftCancelSemigroup-to_semigroup, RightCancelSemigroup, RightCancelSemigroup-to_semigroup,
-    Semigroup, Semigroup-to_mul
-from mathlib.Algebra.Notation.Pi.Defs use
-    Pi-has_add, Pi-has_div, Pi-has_inv, Pi-has_mul, Pi-has_neg, Pi-has_one, Pi-has_pow, Pi-has_smul,
-    Pi-has_sub, Pi-has_zero
+    AddMonoid, AddZero-to_add, AddZero-to_zero, Monoid, Monoid-to_mul_one_class, MulOne-to_mul,
+    MulOne-to_one
+from mathlib.Algebra.Group.Prod use
+    Prod-add_group, Prod-add_monoid, Prod-add_zero_class, Prod-group, Prod-monoid,
+    Prod-mul_one_class
+from mathlib.Algebra.Group.Subgroup.Defs use
+    AddSubgroup, AddSubgroup-add_subgroup_class, AddSubgroup-coded, AddSubgroup-set_like,
+    AddSubgroup-set_like-coe, Subgroup, Subgroup-coded, Subgroup-set_like, Subgroup-set_like-coe,
+    Subgroup-subgroup_class
+from mathlib.Algebra.Group.Submonoid.Defs use
+    AddSubmonoid, AddSubmonoid-coded, AddSubmonoid-set_like, AddSubmonoid-set_like-coe,
+    AddSubmonoid-to_add_monoid, AddSubmonoid-to_add_zero_class, AddSubmonoidClass-to_add_zero_class,
+    Submonoid, Submonoid-coded, Submonoid-set_like, Submonoid-set_like-coe, Submonoid-to_monoid,
+    Submonoid-to_mul_one_class, SubmonoidClass-to_mul_one_class
+use mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup
+use mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup
 use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Core.Data.Function use Injectiveᵖ, Surjective
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Prelude use ◌∘◌
+from mathlib.Core.SimpLemmas use implies_congr_ctx, implies_true
+from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
 from mathlib.Instances.Parts.Algebra use basics, fields, monoid_homs
+use mathlib.Logic.Function.Basic.Bijective
+from mathlib.Logic.Function.Defs use Bijective
+use mathlib.Logic.Function.Defs.Function
 from mathlib.Prelude.Base use
-    Add, Coded, Div, Inv, Mul, Neg, One, Pow, SMul, Sub, Zero, enc, in_eq, recode, refl, ℕ, ℤ, 𝟘,
-    ◌+◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use FunLike, Injective, ⟦◌⟧⟨◌⟩
-pub mod FunLike where
-  pub from mathlib.Algebra.Group.IsApply.FunLike use
-      coe-add, coe-div, coe-inv, coe-mul, coe-neg, coe-one, coe-pow, coe-smul, coe-sub, coe-zero
-mod Injective where
-  pub from mathlib.Algebra.Group.Hom.Defs.Injective use is_add_torsion_free, is_mul_torsion_free
-  pub from mathlib.Algebra.Group.InjSurj.Injective use
-      add_cancel_comm_monoid, add_cancel_monoid, add_comm_group, add_comm_monoid,
-      add_comm_semigroup, add_group, add_left_cancel_monoid, add_left_cancel_semigroup, add_monoid,
-      add_right_cancel_monoid, add_right_cancel_semigroup, add_semigroup, add_zero_class,
-      cancel_comm_monoid, cancel_monoid, comm_group, comm_monoid, comm_semigroup, div_inv_monoid,
-      div_inv_one_monoid, division_comm_monoid, division_monoid, group, inv_one_class,
-      involutive_inv, involutive_neg, is_cancel_add, is_cancel_mul, is_left_cancel_add,
-      is_left_cancel_mul, is_right_cancel_add, is_right_cancel_mul, left_cancel_monoid,
-      left_cancel_semigroup, monoid, mul_one_class, neg_zero_class, right_cancel_monoid,
-      right_cancel_semigroup, semigroup, sub_neg_monoid, sub_neg_zero_monoid,
-      subtraction_comm_monoid, subtraction_monoid
+    Coded, ap, ap₂, eq_self, in_all, in_eq, obtain, of_true, out_eq, refl, subst, sym, via, ∃, ⊤ᵖ,
+    𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+use std.Logic.Iff
+mod AddEquiv where
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Group.Prod.AddEquiv use prod_comm
+pub mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp, id
+  pub from mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom use mem-range, range
+  pub from mathlib.Algebra.Group.Submonoid.Operations.AddMonoidHom use mem-mrange, mrange
+  unfoldable pub from mathlib.Algebra.Group.Prod.AddMonoidHom use prod
+pub mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use ext, mem-to_add_submonoid
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use subtype
+pub mod AddSubmonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use ext, mem-to_subsemigroup
+  pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use mrange-subtype
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use subtype
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
+pub mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, id
+  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use mem-range, mem-rangeᵖ, range
+  pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use mem-mrange, mem-mrangeᵖ, mrange
+  unfoldable pub from mathlib.Algebra.Group.Prod.MonoidHom use prod
+mod MulEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use to_monoid_hom-eq-coe
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use to_monoid_hom
+  unfoldable pub from mathlib.Algebra.Group.Prod.MulEquiv use prod_comm
+mod Prod where
+  pub from mathlib.Core.Data.Prod.Prod use forallᵖ
+  pub from mathlib.Core.Ext.Prod use ext, ext_iff
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-range
+  pub from mathlib.Data.Set.Prod.Set use exists_range-eq-graph_on-univ, mem-graph_on
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+pub mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use ext, mem-to_submonoid
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use subtype
+pub mod Submonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use ext, mem-to_subsemigroup
+  pub from mathlib.Algebra.Group.Submonoid.Operations.Submonoid use mrange-subtype
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use subtype
 
-pub mod FunLike where
-  mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (α : Type κ) ⦃cα : Coded α⦄ (β : Type μ) ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ where
-    -- The map sending an element of `F` to its underlying function, as a multiplicative
-    -- homomorphism.
-    unfoldable pub coe_mul_hom :
-        ⦃mulF : Mul F⦄ ⦃mulβ : Mul β⦄ ⦃maF : IsMulApply F α β⦄ → F →ₙ* (α → β)
-    coe_mul_hom ⦃maF⦄ = record {
-      to_fun = λ f. ⟦ f ⟧⟨ flF ⟩;
-      map_mul'' = recode (coe-mul ⦃maF = maF⦄);
-    }
+pub mod MonoidHom where
+  -- The graph of a monoid homomorphism as a submonoid.
+  --
+  -- See also `MonoidHom.graph` for the graph as a subgroup.
+  unfoldable pub mgraph {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mG : Monoid G⦄ ⦃mH : Monoid H⦄
+      (f : G →* H)
+      → Submonoid (G × H)
+  mgraph f = record {
+    to_subsemigroup = record {
+      carrier = set_of λ x. ⟦ f ⟧ x.0 ≡ᵖ x.1;
+      mul_mem'' =
+          unfold Set ◌∈ᵖ◌ in
+          λ x y. of_true (
+            simp
+              (implies_congr_ctx {q₁ = ⟦ f ⟧ y.0 ≡ᵖ y.1 →ᵖ ⟦ f ⟧ (x * y).0 ≡ᵖ x.1 * y.1} {q₂ = ⊤ᵖ}
+                  (refl {a = ⟦ f ⟧ x.0 ≡ᵖ x.1})
+                  λ a.
+                    rw
+                      (implies_congr_ctx {q₂ = ⊤ᵖ} refl
+                          λ a'. simp (map-mul, out_eq a, out_eq a', eq_self),
+                        implies_true),
+                implies_true));
+    };
+    one_mem'' = unfold Set ◌∈ᵖ◌ in in_eq (map-one f);
+  }
 
-    -- The map sending an element of `F` to its underlying function, as an additive homomorphism.
-    unfoldable pub coe_add_hom :
-        ⦃addF : Add F⦄ ⦃addβ : Add β⦄ ⦃aaF : IsAddApply F α β⦄ → F →ₙ+ (α → β)
-    coe_add_hom ⦃aaF⦄ = record {
-      to_fun = λ f. ⟦ f ⟧⟨ flF ⟩;
-      map_add'' = recode (coe-add ⦃aaF = aaF⦄);
-    }
+pub mod AddMonoidHom where
+  -- The graph of a monoid homomorphism as a submonoid.
+  --
+  -- See also `AddMonoidHom.graph` for the graph as a subgroup.
+  unfoldable pub mgraph {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mG : AddMonoid G⦄ ⦃mH : AddMonoid H⦄
+      (f : G →+ H)
+      → AddSubmonoid (G × H)
+  mgraph f = record {
+    to_add_subsemigroup = record {
+      carrier = set_of λ x. ⟦ f ⟧ x.0 ≡ᵖ x.1;
+      add_mem'' =
+          unfold Set.Unwrapᵖ ◌∈ᵖ◌ ◌≡ᵖ◌ in
+          λ x y hx hy. in_eq (map-add f x.0 y.0 ∙ ap₂ (λ a c. a + c) (out_eq hx) (out_eq hy));
+    };
+    zero_mem'' = unfold Set ◌∈ᵖ◌ in in_eq (map-zero f);
+  }
 
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ where
-    pub coe_add_hom_apply : ⦃addF : Add F⦄ ⦃addβ : Add β⦄ ⦃aaF : IsAddApply F α β⦄ (f : F)
-        → ⟦ coe_add_hom F α β ⟧ f ≡ ⟦ f ⟧⟨ flF ⟩
-    unfolding DFunLike.coe coe_add_hom
-    coe_add_hom_apply f = refl
+pub mod MonoidHom where
+  pub coe-mgraph {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mG : Monoid G⦄ ⦃mH : Monoid H⦄
+      (f : G →* H)
+      → ⟦ mgraph f ⟧ ≡ set_of λ x. ⟦ f ⟧ x.0 ≡ᵖ x.1
+  unfolding mgraph SetLike.coe
+  coe-mgraph f = refl
 
-    pub coe_mul_hom_apply : ⦃mulF : Mul F⦄ ⦃mulβ : Mul β⦄ ⦃maF : IsMulApply F α β⦄ (f : F)
-        → ⟦ coe_mul_hom F α β ⟧ f ≡ ⟦ f ⟧⟨ flF ⟩
-    unfolding DFunLike.coe coe_mul_hom
-    coe_mul_hom_apply f = refl
+pub mod AddMonoidHom where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mG : AddMonoid G⦄
+      ⦃mH : AddMonoid H⦄ where
+    pub coe-mgraph : (f : G →+ H) → ⟦ mgraph f ⟧ ≡ set_of λ x. ⟦ f ⟧ x.0 ≡ᵖ x.1
+    unfolding mgraph SetLike.coe
+    coe-mgraph f = refl
 
-    pub coe-coe_add_hom : ⦃addF : Add F⦄ ⦃addβ : Add β⦄ ⦃aaF : IsAddApply F α β⦄
-        → ⟦ coe_add_hom F α β ⟧ ≡ DFunLike.coe
-    unfolding DFunLike.coe coe_add_hom
-    coe-coe_add_hom = refl
+    pub mem-mgraph : {f : G →+ H} {x : G × H} → x ∈ mgraph f ↔ ⟦ f ⟧ x.0 ≡ x.1
+    unfolding mgraph Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≡ᵖ◌
+    mem-mgraph = (out_eq, in_eq)
 
-    pub coe-coe_mul_hom : ⦃mulF : Mul F⦄ ⦃mulβ : Mul β⦄ ⦃maF : IsMulApply F α β⦄
-        → ⟦ coe_mul_hom F α β ⟧ ≡ DFunLike.coe
-    unfolding DFunLike.coe coe_mul_hom
-    coe-coe_mul_hom = refl
+pub mod MonoidHom where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mG : Monoid G⦄
+      ⦃mH : Monoid H⦄ where
+    pub mem-mgraph : {f : G →* H} {x : G × H} → x ∈ mgraph f ↔ ⟦ f ⟧ x.0 ≡ x.1
+    unfolding mgraph Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≡ᵖ◌
+    mem-mgraph = (out_eq, in_eq)
 
-    pub coe_add_hom-Injective :
-        ⦃addF : Add F⦄ ⦃addβ : Add β⦄ ⦃aaF : IsAddApply F α β⦄ → Injective ⟦ coe_add_hom F α β ⟧
-    coe_add_hom-Injective = rw coe-coe_add_hom DFunLike.coe-Injective
+    pub mgraph-eq-mrange-prod : (f : G →* H) → mgraph f ≡ mrange G (prod (id G) f)
+    unfolding DFunLike.coe
+    mgraph-eq-mrange-prod f = Submonoid.ext λ x.
+        (λ h.
+            mem-mrange.1 (∣ (x.0, unfold Function.prod prod in Prod.ext refl (mem-mgraph.0 h)) ∣₁),
+          λ h.
+            obtain (mem-mrange.0 h)
+              λ y hy. mem-mgraph.1 (rw (← hy) unfold Function.prod prod in refl))
 
-    pub coe_mul_hom-Injective :
-        ⦃mulF : Mul F⦄ ⦃mulβ : Mul β⦄ ⦃maF : IsMulApply F α β⦄ → Injective ⟦ coe_mul_hom F α β ⟧
-    coe_mul_hom-Injective = rw coe-coe_mul_hom DFunLike.coe-Injective
-
-  mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ (α : Type κ) ⦃cα : Coded α⦄ (β : Type μ) ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ where
-    -- The map sending an element of `F` to its underlying function, as a monoid homomorphism.
-    unfoldable pub coe_monoid_hom :
-        ⦃moF : MulOne F⦄ ⦃moβ : MulOneClass β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        → F →* (α → β)
-    coe_monoid_hom ⦃maF⦄ = record {
-      to_one_hom = record { to_fun = λ f. ⟦ f ⟧⟨ flF ⟩; map_one'' = in_eq coe-one };
-      map_mul'' = recode (coe-mul ⦃maF = maF⦄);
-    }
-
-    pub coe_add_monoid_hom-map-zero' :
-        ⦃azF : AddZero F⦄ ⦃azβ : AddZeroClass β⦄ ⦃zaF : IsZeroApply F α β⦄ → ⟦ 𝟘 ⟧⟨ flF ⟩ ≐ 𝟘
-    coe_add_monoid_hom-map-zero' = enc (coe-zero {F = F} {α = α} {β = β})
-
-    pub coe_add_monoid_hom-map-add' :
-        ⦃azF : AddZero F⦄ ⦃azβ : AddZeroClass β⦄ ⦃aaF : IsAddApply F α β⦄ (f g : F)
-        → ⟦ f + g ⟧⟨ flF ⟩ ≐ ⟦ f ⟧⟨ flF ⟩ + ⟦ g ⟧⟨ flF ⟩
-    coe_add_monoid_hom-map-add' = λ f g. enc (coe-add {α = α} {β = β} f g)
-
-    -- The map sending an element of `F` to its underlying function, as an additive monoid
-    -- homomorphism.
-    unfoldable pub coe_add_monoid_hom :
-        ⦃azF : AddZero F⦄ ⦃azβ : AddZeroClass β⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        → F →+ (α → β)
-    coe_add_monoid_hom ⦃aaF⦄ = record {
-      to_zero_hom = record { to_fun = λ f. ⟦ f ⟧⟨ flF ⟩; map_zero'' = in_eq coe-zero };
-      map_add'' = recode (coe-add ⦃aaF = aaF⦄);
-    }
-
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ where
-    pub coe_monoid_hom_apply :
-        ⦃moF : MulOne F⦄ ⦃moβ : MulOneClass β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        (f : F)
-        → ⟦ coe_monoid_hom F α β ⟧ f ≡ ⟦ f ⟧⟨ flF ⟩
-    unfolding DFunLike.coe coe_monoid_hom
-    coe_monoid_hom_apply f = refl
-
-    pub coe_add_monoid_hom_apply :
-        ⦃azF : AddZero F⦄ ⦃azβ : AddZeroClass β⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        (f : F)
-        → ⟦ coe_add_monoid_hom F α β ⟧ f ≡ ⟦ f ⟧⟨ flF ⟩
-    unfolding DFunLike.coe coe_add_monoid_hom
-    coe_add_monoid_hom_apply f = refl
-
-    pub coe-coe_monoid_hom :
-        ⦃moF : MulOne F⦄ ⦃moβ : MulOneClass β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        → ⟦ coe_monoid_hom F α β ⟧ ≡ DFunLike.coe
-    unfolding DFunLike.coe coe_monoid_hom
-    coe-coe_monoid_hom = refl
-
-    pub coe-coe_add_monoid_hom :
-        ⦃azF : AddZero F⦄ ⦃azβ : AddZeroClass β⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        → ⟦ coe_add_monoid_hom F α β ⟧ ≡ DFunLike.coe
-    unfolding DFunLike.coe coe_add_monoid_hom
-    coe-coe_add_monoid_hom = refl
-
-    pub coe-coe_add_monoid_hom' :
-        ⦃azF : AddZero F⦄ ⦃azβ : AddZeroClass β⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        → AddHomClass.to_add_hom (coe_add_monoid_hom F α β) ≡ coe_add_hom F α β
-    unfolding DFunLike.coe coe_add_hom coe_add_monoid_hom
-    coe-coe_add_monoid_hom' = refl
-
-    pub coe-coe_monoid_hom' :
-        ⦃moF : MulOne F⦄ ⦃moβ : MulOneClass β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        → MulHomClass.to_mul_hom (coe_monoid_hom F α β) ≡ coe_mul_hom F α β
-    unfolding DFunLike.coe coe_monoid_hom coe_mul_hom
-    coe-coe_monoid_hom' = refl
-
-    pub coe_monoid_hom-Injective :
-        ⦃moF : MulOne F⦄ ⦃moβ : MulOneClass β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        → Injective ⟦ coe_monoid_hom F α β ⟧
-    coe_monoid_hom-Injective = rw coe-coe_monoid_hom DFunLike.coe-Injective
-
-    pub coe_add_monoid_hom-Injective :
-        ⦃azF : AddZero F⦄ ⦃azβ : AddZeroClass β⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        → Injective ⟦ coe_add_monoid_hom F α β ⟧
-    coe_add_monoid_hom-Injective = rw coe-coe_add_monoid_hom DFunLike.coe-Injective
-
-  pub semigroup-coe-Injective {ℓ κ μ} : {F : Type ℓ} {α : Type κ} {β : Type μ} ⦃flF : FunLike F α β⦄
-      → Injective (DFunLike.coe ⦃i = flF⦄)
+pub mod AddMonoidHom where
+  pub mgraph-eq-mrange-prod {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mG : AddMonoid G⦄ ⦃mH : AddMonoid H⦄
+      (f : G →+ H)
+      → mgraph f ≡ mrange G (prod (id G) f)
   unfolding DFunLike.coe
-  semigroup-coe-Injective ⦃flF⦄ = flF.coe_injective'
+  mgraph-eq-mrange-prod f = AddSubmonoid.ext λ x.
+      (λ h. mem-mrange.1 (∣ (x.0, unfold prod Function.prod in Prod.ext refl (mem-mgraph.0 h)) ∣₁),
+        λ h.
+          obtain (mem-mrange.0 h)
+            λ y hy. mem-mgraph.1 (rw (← hy) unfold prod Function.prod in refl))
 
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ (α : Type κ) ⦃cα : Coded α⦄ (β : Type μ) ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ where
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x` is a semigroup if `β` is a semigroup.
-    abbrev pub semigroup : ⦃mulF : Mul F⦄ ⦃sgβ : Semigroup β⦄ ⦃maF : IsMulApply F α β⦄ → Semigroup F
-    semigroup ⦃maF⦄ =
-        Injective.semigroup (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-mul ⦃maF = maF⦄))
+pub mod MonoidHom where
+  -- **Vertical line test** for monoid homomorphisms.
+  --
+  -- Let `f : G → H × I` be a homomorphism to a product of monoids. Assume that `f` is surjective on
+  -- the first factor and that the image of `f` intersects every "vertical line" {(h, i) | i ∈ I} at
+  -- most once. Then the image of `f` is the graph of some monoid homomorphism `f' : H → I`.
+  pub exists_mrange-eq-mgraph {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {I : Type μ} ⦃cI : Coded I⦄
+      ⦃mG : Monoid G⦄ ⦃mH : Monoid H⦄ ⦃mI : Monoid I⦄ {f : G →* (H × I)}
+      (hf₁ : Surjective ((λ a. a.0) ∘ ⟦ f ⟧))
+      (hf : (g₁ g₂ : G) → (⟦ f ⟧ g₁).0 ≡ (⟦ f ⟧ g₂).0 → (⟦ f ⟧ g₁).1 ≡ (⟦ f ⟧ g₂).1)
+      → ∃ λ (f' : H →* I). mrange G f ≡ mgraph f'
+  unfolding DFunLike.coe
+  exists_mrange-eq-mgraph {G} {H} {I} {f} hf₁ hf =
+      obtain (Set.exists_range-eq-graph_on-univ hf₁ hf) λ f' hf'.
+        let key : (g : G) → f' (⟦ f ⟧ g).0 ≡ (⟦ f ⟧ g).1 = λ g.
+          (Set.mem-graph_on.0
+            (subst (λ S. ⟦ f ⟧ g ∈ S) hf' (Set.mem-range.1 (∣ (g, refl) ∣₁)))).1 in
+        let o : f' 𝟙 ≡ 𝟙 =
+          sym (ap (λ q. f' q.0) (map-one {M = G} {N = H × I} f))
+          ∙ key 𝟙
+          ∙ ap (λ q. q.1) (map-one {M = G} {N = H × I} f) in
+        let m : (a b : H) → f' (a * b) ≡ f' a * f' b = λ a b.
+          obtain (Surjective.unfold hf₁ a) λ g₁ e₁. obtain (Surjective.unfold hf₁ b) λ g₂ e₂.
+            rw (← e₁, ← e₂)
+              (ap (λ q. f' q.0) (sym (map-mul {N = H × I} f g₁ g₂))
+                ∙ key (g₁ * g₂)
+                ∙ ap (λ q. q.1) (map-mul {N = H × I} f g₁ g₂)
+                ∙ sym (ap₂ ◌*◌ (key g₁) (key g₂))) in
+        let F : H →* I = record {
+          to_one_hom = record { to_fun = f'; map_one'' = in_eq o };
+          map_mul'' = λ a b. in_eq (m a b);
+        } in
+        ∣ (F,
+          SetLike.ext λ p. (λ h. mem-mgraph.1 (obtain (mem-mrange.0 h) λ g e. rw (← e) (key g)),
+            λ h. mem-mrange.1 (
+              obtain (Surjective.unfold hf₁ p.0)
+                λ g e. ∣ (g, Prod.ext_iff.1 (e, sym (key g) ∙ ap f' e ∙ mem-mgraph.0 h)) ∣₁))) ∣₁
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x` is an additive semigroup
-    -- if `β` is an additive semigroup.
-    abbrev pub add_semigroup :
-        ⦃addF : Add F⦄ ⦃sgβ : AddSemigroup β⦄ ⦃aaF : IsAddApply F α β⦄ → AddSemigroup F
-    add_semigroup ⦃aaF⦄ =
-        Injective.add_semigroup (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-add ⦃aaF = aaF⦄))
+pub mod AddMonoidHom where
+  -- **Vertical line test** for monoid homomorphisms.
+  --
+  -- Let `f : G → H × I` be a homomorphism to a product of monoids. Assume that `f` is surjective on
+  -- the first factor and that the image of `f` intersects every "vertical line" {(h, i) | i ∈ I} at
+  -- most once. Then the image of `f` is the graph of some monoid homomorphism `f' : H → I`.
+  pub exists_mrange-eq-mgraph {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {I : Type μ} ⦃cI : Coded I⦄
+      ⦃mG : AddMonoid G⦄ ⦃mH : AddMonoid H⦄ ⦃mI : AddMonoid I⦄ {f : G →+ (H × I)}
+      (hf₁ : Surjective ((λ a. a.0) ∘ ⟦ f ⟧))
+      (hf : (g₁ g₂ : G) → (⟦ f ⟧ g₁).0 ≡ (⟦ f ⟧ g₂).0 → (⟦ f ⟧ g₁).1 ≡ (⟦ f ⟧ g₂).1)
+      → ∃ λ (f' : H →+ I). mrange G f ≡ mgraph f'
+  unfolding DFunLike.coe
+  exists_mrange-eq-mgraph {G} {H} {I} {f} hf₁ hf =
+      obtain (Set.exists_range-eq-graph_on-univ hf₁ hf) λ f' hf'.
+        let key : (g : G) → f' (⟦ f ⟧ g).0 ≡ (⟦ f ⟧ g).1 = λ g.
+          (Set.mem-graph_on.0
+            (subst (λ S. ⟦ f ⟧ g ∈ S) hf' (Set.mem-range.1 (∣ (g, refl) ∣₁)))).1 in
+        let o : f' 𝟘 ≡ 𝟘 =
+          sym (ap (λ q. f' q.0) (map-zero {M = G} {N = H × I} f))
+          ∙ key 𝟘
+          ∙ ap (λ q. q.1) (map-zero {M = G} {N = H × I} f) in
+        let m : (a b : H) → f' (a + b) ≡ f' a + f' b = λ a b.
+          obtain (Surjective.unfold hf₁ a) λ g₁ e₁. obtain (Surjective.unfold hf₁ b) λ g₂ e₂.
+            rw (← e₁, ← e₂)
+              (ap (λ q. f' q.0) (sym (map-add {N = H × I} f g₁ g₂))
+                ∙ key (g₁ + g₂)
+                ∙ ap (λ q. q.1) (map-add {N = H × I} f g₁ g₂)
+                ∙ sym (ap₂ ◌+◌ (key g₁) (key g₂))) in
+        let F : H →+ I = record {
+          to_zero_hom = record { to_fun = f'; map_zero'' = in_eq o };
+          map_add'' = λ a b. in_eq (m a b);
+        } in
+        ∣ (F,
+          SetLike.ext λ p. (λ h. mem-mgraph.1 (obtain (mem-mrange.0 h) λ g e. rw (← e) (key g)),
+            λ h. mem-mrange.1 (
+              obtain (Surjective.unfold hf₁ p.0)
+                λ g e. ∣ (g, Prod.ext_iff.1 (e, sym (key g) ∙ ap f' e ∙ mem-mgraph.0 h)) ∣₁))) ∣₁
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x` is a commutative semigroup if `β` is
-    -- a commutative semigroup.
-    abbrev pub comm_semigroup :
-        ⦃mulF : Mul F⦄ ⦃sgβ : CommSemigroup β⦄ ⦃maF : IsMulApply F α β⦄ → CommSemigroup F
-    comm_semigroup ⦃maF⦄ =
-        Injective.comm_semigroup (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-mul ⦃maF = maF⦄))
+pub mod MonoidHom where
+  -- **Line test** for monoid isomorphisms.
+  --
+  -- Let `f : G → H × I` be a homomorphism to a product of monoids. Assume that `f` is surjective on
+  -- both factors and that the image of `f` intersects every "vertical line" {(h, i) | i ∈ I} and
+  -- every "horizontal line" {(h, i) | h ∈ H} at most once. Then the image of `f` is the graph of
+  -- some monoid isomorphism `f' : H ≃ I`.
+  pub exists_MulEquiv-mrange-eq-mgraph {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {I : Type μ} ⦃cI : Coded I⦄
+      ⦃mG : Monoid G⦄ ⦃mH : Monoid H⦄ ⦃mI : Monoid I⦄ {f : G →* (H × I)}
+      (hf₁ : Surjective ((λ a. a.0) ∘ ⟦ f ⟧)) (hf₂ : Surjective ((λ a. a.1) ∘ ⟦ f ⟧))
+      (hf : (g₁ g₂ : G) → (⟦ f ⟧ g₁).0 ≡ (⟦ f ⟧ g₂).0 ↔ (⟦ f ⟧ g₁).1 ≡ (⟦ f ⟧ g₂).1)
+      → ∃ λ (e : H ≃* I). mrange G f ≡ mgraph (MulEquiv.to_monoid_hom e)
+  unfolding DFunLike.coe Equiv.prod_comm MulEquiv.prod_comm MulEquiv.to_monoid_hom
+  exists_MulEquiv-mrange-eq-mgraph {G} {H} {I} {f} hf₁ hf₂ hf =
+      obtain (exists_mrange-eq-mgraph hf₁ λ a b. (hf a b).0) λ e₁ he₁.
+        obtain
+          (exists_mrange-eq-mgraph {f = comp (MulEquiv.to_monoid_hom MulEquiv.prod_comm) f} hf₂
+            λ a b. (hf a b).1)
+          λ e₂ he₂.
+            let k₁ : (g : G) → ⟦ e₁ ⟧ (⟦ f ⟧ g).0 ≡ (⟦ f ⟧ g).1 =
+              λ g. mem-mgraph.0 (subst (λ S. ⟦ f ⟧ g ∈ S) he₁ (mem-mrange.1 (∣ (g, refl) ∣₁))) in
+            let k₂ : (g : G) → ⟦ e₂ ⟧ (⟦ f ⟧ g).1 ≡ (⟦ f ⟧ g).0 = λ g. mem-mgraph.0 (
+              subst (λ S. ⟦ comp (MulEquiv.to_monoid_hom MulEquiv.prod_comm) f ⟧ g ∈ S) he₂
+                (mem-mrange.1 (∣ (g, refl) ∣₁))) in
+            let E : H ≃* I = record {
+              to_equiv =
+                  Equiv.mk ⟦ e₁ ⟧ ⟦ e₂ ⟧
+                    (in_all λ h.
+                      in_eq (
+                        obtain (Surjective.unfold hf₁ h) λ g e. rw (← e) (ap ⟦ e₂ ⟧ (k₁ g) ∙ k₂ g)))
+                    (in_all λ i.
+                      in_eq (
+                        obtain (Surjective.unfold hf₂ i)
+                          λ g e. rw (← e) (ap ⟦ e₁ ⟧ (k₂ g) ∙ k₁ g)));
+              map_mul'' = λ x y. in_eq (map-mul e₁ x y);
+            } in
+            ∣ (E, he₁) ∣₁
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x` is a commatative additive
-    -- semigroup if `β` is a commatative additive semigroup.
-    abbrev pub add_comm_semigroup :
-        ⦃addF : Add F⦄ ⦃sgβ : AddCommSemigroup β⦄ ⦃aaF : IsAddApply F α β⦄ → AddCommSemigroup F
-    add_comm_semigroup ⦃aaF⦄ =
-        Injective.add_comm_semigroup (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-add ⦃aaF = aaF⦄))
+pub mod AddMonoidHom where
+  -- **Line test** for monoid isomorphisms.
+  --
+  -- Let `f : G → H × I` be a homomorphism to a product of monoids. Assume that `f` is surjective on
+  -- both factors and that the image of `f` intersects every "vertical line" {(h, i) | i ∈ I} and
+  -- every "horizontal line" {(h, i) | h ∈ H} at most once. Then the image of `f` is the graph of
+  -- some monoid isomorphism `f' : H ≃ I`.
+  pub exists_AddEquiv-mrange-eq-mgraph {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {I : Type μ} ⦃cI : Coded I⦄
+      ⦃mG : AddMonoid G⦄ ⦃mH : AddMonoid H⦄ ⦃mI : AddMonoid I⦄ {f : G →+ (H × I)}
+      (hf₁ : Surjective ((λ a. a.0) ∘ ⟦ f ⟧)) (hf₂ : Surjective ((λ a. a.1) ∘ ⟦ f ⟧))
+      (hf : (g₁ g₂ : G) → (⟦ f ⟧ g₁).0 ≡ (⟦ f ⟧ g₂).0 ↔ (⟦ f ⟧ g₁).1 ≡ (⟦ f ⟧ g₂).1)
+      → ∃ λ (e : H ≃+ I). mrange G f ≡ mgraph (AddEquiv.to_add_monoid_hom e)
+  unfolding AddEquiv.prod_comm AddEquiv.to_add_monoid_hom DFunLike.coe Equiv.prod_comm
+  exists_AddEquiv-mrange-eq-mgraph {G} {H} {I} {f} hf₁ hf₂ hf =
+      obtain (exists_mrange-eq-mgraph hf₁ λ a b. (hf a b).0) λ e₁ he₁.
+        obtain
+          (exists_mrange-eq-mgraph {f = comp (AddEquiv.to_add_monoid_hom AddEquiv.prod_comm) f} hf₂
+            λ a b. (hf a b).1)
+          λ e₂ he₂.
+            let k₁ : (g : G) → ⟦ e₁ ⟧ (⟦ f ⟧ g).0 ≡ (⟦ f ⟧ g).1 =
+              λ g. mem-mgraph.0 (subst (λ S. ⟦ f ⟧ g ∈ S) he₁ (mem-mrange.1 (∣ (g, refl) ∣₁))) in
+            let k₂ : (g : G) → ⟦ e₂ ⟧ (⟦ f ⟧ g).1 ≡ (⟦ f ⟧ g).0 = λ g. mem-mgraph.0 (
+              subst (λ S. ⟦ comp (AddEquiv.to_add_monoid_hom AddEquiv.prod_comm) f ⟧ g ∈ S) he₂
+                (mem-mrange.1 (∣ (g, refl) ∣₁))) in
+            let E : H ≃+ I = record {
+              to_equiv =
+                  Equiv.mk ⟦ e₁ ⟧ ⟦ e₂ ⟧
+                    (in_all λ h.
+                      in_eq (
+                        obtain (Surjective.unfold hf₁ h) λ g e. rw (← e) (ap ⟦ e₂ ⟧ (k₁ g) ∙ k₂ g)))
+                    (in_all λ i.
+                      in_eq (
+                        obtain (Surjective.unfold hf₂ i)
+                          λ g e. rw (← e) (ap ⟦ e₁ ⟧ (k₂ g) ∙ k₁ g)));
+              map_add'' = λ x y. in_eq (map-add e₁ x y);
+            } in
+            ∣ (E, he₁) ∣₁
 
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ where
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x` has left cancellative multiplication
-    -- if `β` has left cancellative multiplication.
-    pub is_left_cancel_mul :
-        ⦃mulF : Mul F⦄ ⦃mulβ : Mul β⦄ ⦃lcmβ : IsLeftCancelMul β⦄ ⦃maF : IsMulApply F α β⦄
-        → IsLeftCancelMul F
-    is_left_cancel_mul =
-        Injective.is_left_cancel_mul (DFunLike.coe ⦃i = flF⦄) DFunLike.coe-Injective coe-mul
+pub mod Submonoid where
+  -- **Vertical line test** for monoid homomorphisms.
+  --
+  -- Let `G ≤ H × I` be a submonoid of a product of monoids. Assume that `G` maps bijectively to the
+  -- first factor. Then `G` is the graph of some monoid homomorphism `f : H → I`.
+  pub exists_eq-mgraph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃mH : Monoid H⦄ ⦃mI : Monoid I⦄
+      {G : Submonoid (H × I)} (hG₁ : Bijective ((λ a. a.0) ∘ ⟦ subtype G ⟧))
+      → ∃ λ (f : H →* I). G ≡ MonoidHom.mgraph f
+  unfolding Injectiveᵖ
+  exists_eq-mgraph {G} hG₁ =
+      obtain
+        (MonoidHom.exists_mrange-eq-mgraph (Bijective.surjective hG₁) λ a b h.
+          ap (λ x. (⟦ subtype G ⟧ x).1) (out_eq (Bijective.injective hG₁ ⬝ a ⬝ b ⬝ in_eq h)))
+        λ f' e. ∣ (f', sym (mrange-subtype G) ∙ e) ∣₁
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x` has left cancellative
-    -- addition if `β` has left cancellative addition.
-    pub is_left_cancel_add :
-        ⦃addF : Add F⦄ ⦃addβ : Add β⦄ ⦃lcaβ : IsLeftCancelAdd β⦄ ⦃aaF : IsAddApply F α β⦄
-        → IsLeftCancelAdd F
-    is_left_cancel_add =
-        Injective.is_left_cancel_add (DFunLike.coe ⦃i = flF⦄) DFunLike.coe-Injective coe-add
+pub mod AddSubmonoid where
+  -- **Vertical line test** for additive monoid homomorphisms.
+  --
+  -- Let `G ≤ H × I` be a submonoid of a product of monoids. Assume that `G` surjects onto the first
+  -- factor and `G` intersects every "vertical line" {(h, i) | i ∈ I} at most once. Then `G` is the
+  -- graph of some monoid homomorphism `f : H → I`.
+  pub exists_eq-mgraph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃mH : AddMonoid H⦄ ⦃mI : AddMonoid I⦄
+      {G : AddSubmonoid (H × I)} (hG₁ : Bijective ((λ a. a.0) ∘ ⟦ subtype G ⟧))
+      → ∃ λ (f : H →+ I). G ≡ AddMonoidHom.mgraph f
+  unfolding Injectiveᵖ
+  exists_eq-mgraph {G} hG₁ =
+      obtain
+        (AddMonoidHom.exists_mrange-eq-mgraph (Bijective.surjective hG₁) λ a b h.
+          ap (λ x. (⟦ subtype G ⟧ x).1) (out_eq (Bijective.injective hG₁ ⬝ a ⬝ b ⬝ in_eq h)))
+        λ f' e. ∣ (f', sym (mrange-subtype G) ∙ e) ∣₁
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x` has right cancellative multiplication
-    -- if `β` has right cancellative multiplication.
-    pub is_right_cancel_mul :
-        ⦃mulF : Mul F⦄ ⦃mulβ : Mul β⦄ ⦃rcmβ : IsRightCancelMul β⦄ ⦃maF : IsMulApply F α β⦄
-        → IsRightCancelMul F
-    is_right_cancel_mul =
-        Injective.is_right_cancel_mul {M₂ = α → β} DFunLike.coe DFunLike.coe-Injective coe-mul
+pub mod Submonoid where
+  -- **Goursat's lemma** for monoid isomorphisms.
+  --
+  -- Let `G ≤ H × I` be a submonoid of a product of monoids. Assume that the natural maps from `G`
+  -- to both factors are bijective. Then `G` is the graph of some isomorphism `f : H ≃* I`.
+  pub exists_MulEquiv-eq-mgraph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃mH : Monoid H⦄ ⦃mI : Monoid I⦄
+      {G : Submonoid (H × I)} (hG₁ : Bijective ((λ a. a.0) ∘ ⟦ subtype G ⟧))
+      (hG₂ : Bijective ((λ a. a.1) ∘ ⟦ subtype G ⟧))
+      → ∃ λ (e : H ≃* I). G ≡ MonoidHom.mgraph (MulEquiv.to_monoid_hom e)
+  exists_MulEquiv-eq-mgraph {G} hG₁ hG₂ =
+      obtain
+        (MonoidHom.exists_MulEquiv-mrange-eq-mgraph (Bijective.surjective hG₁)
+          (Bijective.surjective hG₂)
+          λ a b.
+            Iff.trans (Injective.eq_iff (Bijective.injective hG₁))
+              (Iff.symm (Injective.eq_iff (Bijective.injective hG₂))))
+        λ e he. ∣ (e, sym (mrange-subtype G) ∙ he) ∣₁
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x` has right cancellative
-    -- addition if `β` has right cancellative addition.
-    pub is_right_cancel_add :
-        ⦃addF : Add F⦄ ⦃addβ : Add β⦄ ⦃rcaβ : IsRightCancelAdd β⦄ ⦃aaF : IsAddApply F α β⦄
-        → IsRightCancelAdd F
-    is_right_cancel_add =
-        Injective.is_right_cancel_add {M₂ = α → β} DFunLike.coe DFunLike.coe-Injective coe-add
+pub mod AddSubmonoid where
+  -- **Goursat's lemma** for additive monoid isomorphisms.
+  --
+  -- Let `G ≤ H × I` be a submonoid of a product of additive monoids. Assume that the natural maps
+  -- from `G` to both factors are bijective. Then `G` is the graph of some isomorphism `f : H ≃+ I`.
+  pub exists_AddEquiv-eq-mgraph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃mH : AddMonoid H⦄ ⦃mI : AddMonoid I⦄
+      {G : AddSubmonoid (H × I)} (hG₁ : Bijective ((λ a. a.0) ∘ ⟦ subtype G ⟧))
+      (hG₂ : Bijective ((λ a. a.1) ∘ ⟦ subtype G ⟧))
+      → ∃ λ (e : H ≃+ I). G ≡ AddMonoidHom.mgraph (AddEquiv.to_add_monoid_hom e)
+  exists_AddEquiv-eq-mgraph {G} hG₁ hG₂ =
+      obtain
+        (AddMonoidHom.exists_AddEquiv-mrange-eq-mgraph (Bijective.surjective hG₁)
+          (Bijective.surjective hG₂)
+          λ a b.
+            Iff.trans (Injective.eq_iff (Bijective.injective hG₁))
+              (Iff.symm (Injective.eq_iff (Bijective.injective hG₂))))
+        λ e he. ∣ (e, sym (mrange-subtype G) ∙ he) ∣₁
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x` has right multiplication if
-    -- `β` has right multiplication.
-    pub is_cancel_mul :
-        ⦃mulF : Mul F⦄ ⦃mulβ : Mul β⦄ ⦃cmβ : IsCancelMul β⦄ ⦃maF : IsMulApply F α β⦄ → IsCancelMul F
-    is_cancel_mul = Injective.is_cancel_mul {M₂ = α → β} DFunLike.coe DFunLike.coe-Injective coe-mul
+pub mod MonoidHom where
+  -- The graph of a group homomorphism as a subgroup.
+  --
+  -- See also `mgraph` for the graph as a submonoid.
+  unfoldable pub graph {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      (f : G →* H)
+      → Subgroup (G × H)
+  graph {G} {H} f =
+      let x : Submonoid (G × H) = mgraph f in
+      record {
+        to_submonoid = x;
+        inv_mem'' = λ x h. Subsemigroup.mem-carrier.1 (Submonoid.mem-to_subsemigroup.1 (
+            mem-mgraph.1 (
+              map-inv f x.0
+              ∙ ap ◌⁻¹ (
+                  mem-mgraph.0 (Submonoid.mem-to_subsemigroup.0 (Subsemigroup.mem-carrier.0 h))))));
+      }
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x` has right
-    -- addition if `β` has cancellative addition.
-    pub is_cancel_add :
-        ⦃addF : Add F⦄ ⦃addβ : Add β⦄ ⦃caβ : IsCancelAdd β⦄ ⦃aaF : IsAddApply F α β⦄ → IsCancelAdd F
-    is_cancel_add = Injective.is_cancel_add {M₂ = α → β} DFunLike.coe DFunLike.coe-Injective coe-add
+pub mod AddMonoidHom where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄
+      ⦃gH : AddGroup H⦄ (f : G →+ H) where
+    pub graph-neg-mem' : (x : G × H) → x ∈ (mgraph f).carrier → - x ∈ (mgraph f).carrier
+    graph-neg-mem' x h = AddSubsemigroup.mem-carrier.1 (AddSubmonoid.mem-to_subsemigroup.1 (
+        mem-mgraph.1 (
+          map-neg f x.0
+          ∙ ap -◌ (
+              mem-mgraph.0 (AddSubmonoid.mem-to_subsemigroup.0
+                (AddSubsemigroup.mem-carrier.0 h))))))
 
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ (α : Type κ) ⦃cα : Coded α⦄ (β : Type μ) ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ where
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x` is a left cancel semigroup if `β` is
-    -- a left cancel semigroup.
-    abbrev pub left_cancel_semigroup :
-        ⦃mulF : Mul F⦄ ⦃sgβ : LeftCancelSemigroup β⦄ ⦃maF : IsMulApply F α β⦄
-        → LeftCancelSemigroup F
-    left_cancel_semigroup ⦃maF⦄ =
-        Injective.left_cancel_semigroup (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-mul ⦃maF = maF⦄))
+    -- The graph of a group homomorphism as a subgroup.
+    --
+    -- See also `mgraph` for the graph as a submonoid.
+    unfoldable pub graph : AddSubgroup (G × H)
+    graph =
+        let x : AddSubmonoid (G × H) = mgraph f in
+        record { to_add_submonoid = x; neg_mem'' = graph-neg-mem' }
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x` is a left cancel additive
-    -- semigroup if `β` is a left cancel additive semigroup.
-    abbrev pub add_left_cancel_semigroup :
-        ⦃addF : Add F⦄ ⦃sgβ : AddLeftCancelSemigroup β⦄ ⦃aaF : IsAddApply F α β⦄
-        → AddLeftCancelSemigroup F
-    add_left_cancel_semigroup ⦃aaF⦄ =
-        Injective.add_left_cancel_semigroup (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-add ⦃aaF = aaF⦄))
+pub mod MonoidHom where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      (f : G →* H) where
+    pub coe-graph : ⟦ graph f ⟧ ≡ set_of λ x. ⟦ f ⟧ x.0 ≡ᵖ x.1
+    unfolding graph mgraph SetLike.coe
+    coe-graph = refl
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x` is a right cancel semigroup if `β` is
-    -- a right cancel semigroup.
-    abbrev pub right_cancel_semigroup :
-        ⦃mulF : Mul F⦄ ⦃sgβ : RightCancelSemigroup β⦄ ⦃maF : IsMulApply F α β⦄
-        → RightCancelSemigroup F
-    right_cancel_semigroup ⦃maF⦄ =
-        Injective.right_cancel_semigroup (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-mul ⦃maF = maF⦄))
+    pub graph-to_submonoid : (graph f).to_submonoid ≡ mgraph f
+    unfolding graph mgraph
+    graph-to_submonoid = search
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x` is a right cancel additive
-    -- semigroup if `β` is a right cancel additive semigroup.
-    abbrev pub add_right_cancel_semigroup :
-        ⦃addF : Add F⦄ ⦃sgβ : AddRightCancelSemigroup β⦄ ⦃aaF : IsAddApply F α β⦄
-        → AddRightCancelSemigroup F
-    add_right_cancel_semigroup ⦃aaF⦄ =
-        Injective.add_right_cancel_semigroup (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-add ⦃aaF = aaF⦄))
+pub mod AddMonoidHom where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄
+      ⦃gH : AddGroup H⦄ where
+    pub coe-graph : (f : G →+ H) → ⟦ graph f ⟧ ≡ set_of λ x. ⟦ f ⟧ x.0 ≡ᵖ x.1
+    unfolding graph mgraph SetLike.coe
+    coe-graph f = refl
 
-    -- A `FunLike` type with `𝟙` and `*` is `MulOneClass` if `β` is a `MulOneClass`.
-    abbrev pub mul_one_class :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃moβ : MulOneClass β⦄ ⦃oaF : IsOneApply F α β⦄
-        ⦃maF : IsMulApply F α β⦄
-        → MulOneClass F
-    mul_one_class ⦃maF⦄ =
-        Injective.mul_one_class (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄))
+    pub graph-to_add_submonoid : (f : G →+ H) → (graph f).to_add_submonoid ≡ mgraph f
+    unfolding graph mgraph
+    graph-to_add_submonoid f = search
 
-    -- A `FunLike` type with `𝟘` and `+` is `AddZeroClass` if `β` is a
-    -- `AddZeroClass`.
-    abbrev pub add_zero_class :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃azβ : AddZeroClass β⦄ ⦃zaF : IsZeroApply F α β⦄
-        ⦃aaF : IsAddApply F α β⦄
-        → AddZeroClass F
-    add_zero_class ⦃aaF⦄ =
-        Injective.add_zero_class (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄))
+    pub mem-graph : {f : G →+ H} {x : G × H} → x ∈ graph f ↔ ⟦ f ⟧ x.0 ≡ x.1
+    unfolding graph mgraph Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≡ᵖ◌
+    mem-graph = (out_eq, in_eq)
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x`, 1 x = 1, and `(f ^ n) x ≡ f x ^ n`
-    -- is a monoid if `β` is a monoid.
-    abbrev pub monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃mβ : Monoid β⦄ ⦃oaF : IsOneApply F α β⦄
-        ⦃maF : IsMulApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        → Monoid F
-    monoid ⦃maF⦄ ⦃paF⦄ =
-        Injective.monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-pow ⦃paM = paF⦄))
+pub mod MonoidHom where
+  pub mem-graph {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
+      {f : G →* H} {x : G × H}
+      → x ∈ graph f ↔ ⟦ f ⟧ x.0 ≡ x.1
+  unfolding graph mgraph Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≡ᵖ◌
+  mem-graph = (out_eq, in_eq)
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x`, 0 x = 0, and
-    -- `(n • f) x ≡ n • f x` is an additive monoid if `β` is an additive monoid.
-    abbrev pub add_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃mβ : AddMonoid β⦄
-        ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        → AddMonoid F
-    add_monoid ⦃aaF⦄ =
-        Injective.add_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄)) λ f n. in_eq (coe-smul n f)
+pub mod AddMonoidHom where
+  pub graph-eq-range-prod {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
+      (f : G →+ H)
+      → graph f ≡ range (prod (id G) f)
+  unfolding prod DFunLike.coe Function.prod
+  graph-eq-range-prod f = AddSubgroup.ext λ x.
+      (λ h. mem-range.1 (∣ (x.0, ap (λ b. (x.0, b)) (mem-graph.0 h)) ∣₁),
+        λ h. obtain (mem-range.0 h) λ y hy. mem-graph.1 (rw (← hy) refl))
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x`, 1 x = 1, and `(f ^ n) x ≡ f x ^ n`
-    -- is a left cancel monoid if `β` is a left cancel monoid.
-    abbrev pub left_cancel_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃mβ : LeftCancelMonoid β⦄
-        ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        → LeftCancelMonoid F
-    left_cancel_monoid ⦃maF⦄ ⦃paF⦄ =
-        Injective.left_cancel_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-pow ⦃paM = paF⦄))
+pub mod MonoidHom where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ where
+    pub graph-eq-range-prod :
+        ⦃gG : Group G⦄ ⦃gH : Group H⦄ (f : G →* H) → graph f ≡ range (prod (id G) f)
+    unfolding DFunLike.coe Function.prod prod
+    graph-eq-range-prod f = Subgroup.ext λ x.
+        (λ h. mem-range.1 (∣ (x.0, ap (λ b. (x.0, b)) (mem-graph.0 h)) ∣₁),
+          λ h. obtain (mem-range.0 h) λ y hy. mem-graph.1 (rw (← hy) refl))
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x`, 0 x = 0, and
-    -- `(n • f) x ≡ n • f x` is a left cancel additive monoid if `β` is a left cancel additive
-    -- monoid.
-    abbrev pub add_left_cancel_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃mβ : AddLeftCancelMonoid β⦄
-        ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        → AddLeftCancelMonoid F
-    add_left_cancel_monoid ⦃aaF⦄ =
-        Injective.add_left_cancel_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (in_eq coe-zero) (recode (coe-add ⦃aaF = aaF⦄)) λ f n. in_eq (coe-smul n f)
+    -- **Vertical line test** for group homomorphisms.
+    --
+    -- Let `f : G → H × I` be a homomorphism to a product of groups. Assume that `f` is surjective
+    -- on the first factor and that the image of `f` intersects every "vertical line" {(h, i) |
+    -- i ∈ I} at most once. Then the image of `f` is the graph of some group homomorphism
+    -- `f' : H → I`.
+    pub exists_range-eq-graph {μ} :
+        {I : Type μ} ⦃cI : Coded I⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄ ⦃gI : Group I⦄ {f : G →* (H × I)}
+        (hf₁ : Surjective ((λ a. a.0) ∘ ⟦ f ⟧))
+        (hf : (g₁ g₂ : G) → (⟦ f ⟧ g₁).0 ≡ (⟦ f ⟧ g₂).0 → (⟦ f ⟧ g₁).1 ≡ (⟦ f ⟧ g₂).1)
+        → ∃ λ (f' : H →* I). range f ≡ graph f'
+    unfolding graph mgraph SetLike.coe ◌∈ᵖ◌
+    exists_range-eq-graph {I} hf₁ hf =
+        via (exists_mrange-eq-mgraph hf₁ hf)
+          (simp (SetLike.ext_iffᵖ {B = H × I}, mem-rangeᵖ, Prod.forallᵖ, mem-mrangeᵖ))
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x`, 1 x = 1, and `(f ^ n) x ≡ f x ^ n`
-    -- is a right cancel monoid if `β` is a right cancel monoid.
-    abbrev pub right_cancel_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃mβ : RightCancelMonoid β⦄
-        ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        → RightCancelMonoid F
-    right_cancel_monoid ⦃maF⦄ ⦃paF⦄ =
-        Injective.right_cancel_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-pow ⦃paM = paF⦄))
+pub mod AddMonoidHom where
+  -- **Vertical line test** for group homomorphisms.
+  --
+  -- Let `f : G → H × I` be a homomorphism to a product of groups. Assume that `f` is surjective on
+  -- the first factor and that the image of `f` intersects every "vertical line" {(h, i) | i ∈ I} at
+  -- most once. Then the image of `f` is the graph of some group homomorphism `f' : H → I`.
+  pub exists_range-eq-graph {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {I : Type μ} ⦃cI : Coded I⦄
+      ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄ ⦃gI : AddGroup I⦄ {f : G →+ (H × I)}
+      (hf₁ : Surjective ((λ a. a.0) ∘ ⟦ f ⟧))
+      (hf : (g₁ g₂ : G) → (⟦ f ⟧ g₁).0 ≡ (⟦ f ⟧ g₂).0 → (⟦ f ⟧ g₁).1 ≡ (⟦ f ⟧ g₂).1)
+      → ∃ λ (f' : H →+ I). range f ≡ graph f'
+  unfolding graph
+  exists_range-eq-graph {G} {H} {I} {f} hf₁ hf = obtain (exists_mrange-eq-mgraph hf₁ hf) λ f' h.
+      ∣ (f',
+        SetLike.ext_iff.1 λ x. Iff.trans mem-range (
+          Iff.trans (Iff.symm mem-mrange) (
+            Iff.trans (subst (λ S. x ∈ mrange G {N = H × I} f ↔ x ∈ S) h Iff.rfl)
+              (AddSubgroup.mem-to_add_submonoid (graph f') x)))) ∣₁
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x`, 0 x = 0, and
-    -- `(n • f) x ≡ n • f x` is a right cancel additive monoid if `β` is a right cancel
-    -- additive monoid.
-    abbrev pub add_right_cancel_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃mβ : AddRightCancelMonoid β⦄
-        ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        → AddRightCancelMonoid F
-    add_right_cancel_monoid ⦃aaF⦄ =
-        Injective.add_right_cancel_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (in_eq coe-zero) (recode (coe-add ⦃aaF = aaF⦄)) λ f n. in_eq (coe-smul n f)
+pub mod MonoidHom where
+  -- **Line test** for group isomorphisms.
+  --
+  -- Let `f : G → H × I` be a homomorphism to a product of groups. Assume that `f` is surjective on
+  -- both factors and that the image of `f` intersects every "vertical line" {(h, i) | i ∈ I} and
+  -- every "horizontal line" {(h, i) | h ∈ H} at most once. Then the image of `f` is the graph of
+  -- some group isomorphism `f' : H ≃ I`.
+  pub exists_MulEquiv-range-eq-graph {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {I : Type μ} ⦃cI : Coded I⦄
+      ⦃gG : Group G⦄ ⦃gH : Group H⦄ ⦃gI : Group I⦄ {f : G →* (H × I)}
+      (hf₁ : Surjective ((λ a. a.0) ∘ ⟦ f ⟧)) (hf₂ : Surjective ((λ a. a.1) ∘ ⟦ f ⟧))
+      (hf : (g₁ g₂ : G) → (⟦ f ⟧ g₁).0 ≡ (⟦ f ⟧ g₂).0 ↔ (⟦ f ⟧ g₁).1 ≡ (⟦ f ⟧ g₂).1)
+      → ∃ λ (e : H ≃* I). range f ≡ graph (MulEquiv.to_monoid_hom e)
+  unfolding DFunLike.coe graph mgraph SetLike.coe ◌∈ᵖ◌
+  exists_MulEquiv-range-eq-graph {H} {I} {f} hf₁ hf₂ hf =
+      via (exists_MulEquiv-mrange-eq-mgraph {f = f} hf₁ hf₂ hf) (
+        simp (MulEquiv.to_monoid_hom-eq-coe, SetLike.ext_iffᵖ {B = H × I}, mem-rangeᵖ, Prod.forallᵖ,
+          mem-mrangeᵖ))
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x`, 1 x = 1, and `(f ^ n) x ≡ f x ^ n`
-    -- is a cancel monoid if `β` is a cancel monoid.
-    abbrev pub cancel_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃mβ : CancelMonoid β⦄
-        ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        → CancelMonoid F
-    cancel_monoid ⦃maF⦄ ⦃paF⦄ =
-        Injective.cancel_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-pow ⦃paM = paF⦄))
+pub mod AddMonoidHom where
+  -- **Line test** for monoid isomorphisms.
+  --
+  -- Let `f : G → H × I` be a homomorphism to a product of groups. Assume that `f` is surjective on
+  -- both factors and that the image of `f` intersects every "vertical line" {(h, i) | i ∈ I} and
+  -- every "horizontal line" {(h, i) | h ∈ H} at most once. Then the image of `f` is the graph of
+  -- some group isomorphism `f' : H ≃ I`.
+  pub exists_AddEquiv-range-eq-graph {ℓ κ μ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ {I : Type μ} ⦃cI : Coded I⦄
+      ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄ ⦃gI : AddGroup I⦄ {f : G →+ (H × I)}
+      (hf₁ : Surjective ((λ a. a.0) ∘ ⟦ f ⟧)) (hf₂ : Surjective ((λ a. a.1) ∘ ⟦ f ⟧))
+      (hf : (g₁ g₂ : G) → (⟦ f ⟧ g₁).0 ≡ (⟦ f ⟧ g₂).0 ↔ (⟦ f ⟧ g₁).1 ≡ (⟦ f ⟧ g₂).1)
+      → ∃ λ (e : H ≃+ I). range f ≡ graph (AddEquiv.to_add_monoid_hom e)
+  unfolding graph
+  exists_AddEquiv-range-eq-graph {G} {H} {I} {f} hf₁ hf₂ hf =
+      obtain (exists_AddEquiv-mrange-eq-mgraph hf₁ hf₂ hf) λ e h. ∣ (e,
+        SetLike.ext_iff.1 λ x. Iff.trans mem-range (
+          Iff.trans (Iff.symm mem-mrange) (
+            Iff.trans (subst (λ S. x ∈ mrange G {N = H × I} f ↔ x ∈ S) h Iff.rfl)
+              (AddSubgroup.mem-to_add_submonoid (graph (AddEquiv.to_add_monoid_hom e)) x)))) ∣₁
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x`, 0 x = 0, and
-    -- `(n • f) x ≡ n • f x` is a cancel additive monoid if `β` is a cancel additive monoid.
-    abbrev pub add_cancel_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃mβ : AddCancelMonoid β⦄
-        ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        → AddCancelMonoid F
-    add_cancel_monoid ⦃aaF⦄ =
-        Injective.add_cancel_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄)) λ f n. in_eq (coe-smul n f)
+pub mod Subgroup where
+  -- **Vertical line test** for group homomorphisms.
+  --
+  -- Let `G ≤ H × I` be a subgroup of a product of monoids. Assume that `G` maps bijectively to the
+  -- first factor. Then `G` is the graph of some monoid homomorphism `f : H → I`.
+  pub exists_eq-graph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃gH : Group H⦄ ⦃gI : Group I⦄
+      {G : Subgroup (H × I)} (hG₁ : Bijective ((λ a. a.0) ∘ ⟦ subtype G ⟧))
+      → ∃ λ (f : H →* I). G ≡ MonoidHom.graph f
+  unfolding MonoidHom.graph MonoidHom.mgraph SetLike.coe subtype Submonoid.subtype ◌∈ᵖ◌
+  exists_eq-graph {G} hG₁ = obtain (Submonoid.exists_eq-mgraph {G = G.to_submonoid} hG₁) λ f h.
+      ∣ (f,
+        SetLike.ext_iff.1 λ x. Iff.trans (Iff.symm (mem-to_submonoid G x)) (
+          Iff.trans (subst (λ S. x ∈ G.to_submonoid ↔ x ∈ S) h Iff.rfl)
+            (mem-to_submonoid (MonoidHom.graph f) x))) ∣₁
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x`, 1 x = 1, and `(f ^ n) x ≡ f x ^ n`
-    -- is a commutative monoid if `β` is a commutative monoid.
-    abbrev pub comm_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃mβ : CommMonoid β⦄ ⦃oaF : IsOneApply F α β⦄
-        ⦃maF : IsMulApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        → CommMonoid F
-    comm_monoid ⦃maF⦄ ⦃paF⦄ =
-        Injective.comm_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-pow ⦃paM = paF⦄))
+pub mod AddSubgroup where
+  -- **Vertical line test** for additive monoid homomorphisms.
+  --
+  -- Let `G ≤ H × I` be a submonoid of a product of monoids. Assume that `G` surjects onto the first
+  -- factor and `G` intersects every "vertical line" {(h, i) | i ∈ I} at most once. Then `G` is the
+  -- graph of some monoid homomorphism `f : H → I`.
+  pub exists_eq-graph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃gH : AddGroup H⦄ ⦃gI : AddGroup I⦄
+      {G : AddSubgroup (H × I)} (hG₁ : Bijective ((λ a. a.0) ∘ ⟦ subtype G ⟧))
+      → ∃ λ (f : H →+ I). G ≡ AddMonoidHom.graph f
+  unfolding AddMonoidHom.graph AddMonoidHom.mgraph subtype AddSubmonoid.subtype SetLike.coe ◌∈ᵖ◌
+  exists_eq-graph {G} hG₁ =
+      obtain (AddSubmonoid.exists_eq-mgraph {G = G.to_add_submonoid} hG₁) λ f h. ∣ (f,
+        SetLike.ext_iff.1 λ x. Iff.trans (Iff.symm (mem-to_add_submonoid G x)) (
+          Iff.trans (subst (λ S. x ∈ G.to_add_submonoid ↔ x ∈ S) h Iff.rfl)
+            (mem-to_add_submonoid (AddMonoidHom.graph f) x))) ∣₁
 
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x`, 0 x = 0, and
-    -- `(n • f) x ≡ n • f x` is a commutative additive monoid if `β` is a commutative additive
-    -- monoid.
-    abbrev pub add_comm_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃mβ : AddCommMonoid β⦄
-        ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        → AddCommMonoid F
-    add_comm_monoid ⦃aaF⦄ =
-        Injective.add_comm_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄)) λ f n. in_eq (coe-smul n f)
+pub mod Subgroup where
+  -- **Goursat's lemma** for monoid isomorphisms.
+  --
+  -- Let `G ≤ H × I` be a submonoid of a product of monoids. Assume that the natural maps from `G`
+  -- to both factors are bijective. Then `G` is the graph of some isomorphism `f : H ≃* I`.
+  pub exists_MulEquiv-eq-graph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃gH : Group H⦄ ⦃gI : Group I⦄
+      {G : Subgroup (H × I)} (hG₁ : Bijective ((λ a. a.0) ∘ ⟦ subtype G ⟧))
+      (hG₂ : Bijective ((λ a. a.1) ∘ ⟦ subtype G ⟧))
+      → ∃ λ (e : H ≃* I). G ≡ MonoidHom.graph (MulEquiv.to_monoid_hom e)
+  unfolding MonoidHom.graph MonoidHom.mgraph SetLike.coe subtype Submonoid.subtype ◌∈ᵖ◌
+  exists_MulEquiv-eq-graph {G} hG₁ hG₂ =
+      obtain (Submonoid.exists_MulEquiv-eq-mgraph {G = G.to_submonoid} hG₁ hG₂) λ e h. ∣ (e,
+        SetLike.ext_iff.1 λ x. Iff.trans (Iff.symm (mem-to_submonoid G x)) (
+          Iff.trans (subst (λ S. x ∈ G.to_submonoid ↔ x ∈ S) h Iff.rfl)
+            (mem-to_submonoid (MonoidHom.graph (MulEquiv.to_monoid_hom e)) x))) ∣₁
 
-    -- A `FunLike` type that satisfies `(f * g) x ≡ f x * g x`, 1 x = 1, and `(f ^ n) x ≡ f x ^ n`
-    -- is a cancel commutative monoid if `β` is a cancel commutative monoid.
-    abbrev pub cancel_comm_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃mβ : CancelCommMonoid β⦄
-        ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        → CancelCommMonoid F
-    cancel_comm_monoid ⦃maF⦄ ⦃paF⦄ =
-        Injective.cancel_comm_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-pow ⦃paM = paF⦄))
-
-    -- A `FunLike` type that satisfies `(f + g) x ≡ f x + g x`, 0 x = 0, and
-    -- `(n • f) x ≡ n • f x` is a cancel commutative additive monoid if `β` is a cancel commutative
-    -- additive monoid.
-    abbrev pub add_cancel_comm_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃mβ : AddCancelCommMonoid β⦄
-        ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        → AddCancelCommMonoid F
-    add_cancel_comm_monoid ⦃aaF⦄ =
-        Injective.add_cancel_comm_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (in_eq coe-zero) (recode (coe-add ⦃aaF = aaF⦄)) λ f n. in_eq (coe-smul n f)
-
-    -- A `FunLike` type with inverse that satisfies `(f ⁻¹) x ≡ (f x) ⁻¹` is an involutive inversion
-    -- if `β` is an involutive inversion.
-    abbrev pub involutive_inv :
-        ⦃invF : Inv F⦄ ⦃iiβ : InvolutiveInv β⦄ ⦃iaF : IsInvApply F α β⦄ → InvolutiveInv F
-    involutive_inv ⦃iaF⦄ =
-        Injective.involutive_inv (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-inv ⦃iaF = iaF⦄))
-
-    -- A `FunLike` type with negation that satisfies `(- f) x ≡ - (f x)` is an involutive
-    -- negation if `β` is an involutive negation.
-    abbrev pub involutive_neg :
-        ⦃negF : Neg F⦄ ⦃inβ : InvolutiveNeg β⦄ ⦃naF : IsNegApply F α β⦄ → InvolutiveNeg F
-    involutive_neg ⦃naF⦄ =
-        Injective.involutive_neg (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (recode (coe-neg ⦃naF = naF⦄))
-
-    -- A `FunLike` type with `𝟙` and inverse is an `InvOneClass` if `β` is an `InvOneClass`.
-    abbrev pub inv_one_class :
-        ⦃oneF : One F⦄ ⦃invF : Inv F⦄ ⦃ioβ : InvOneClass β⦄ ⦃oaF : IsOneApply F α β⦄
-        ⦃iaF : IsInvApply F α β⦄
-        → InvOneClass F
-    inv_one_class ⦃iaF⦄ =
-        Injective.inv_one_class (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-inv ⦃iaF = iaF⦄))
-
-    -- A `FunLike` type with `𝟘` and negation is a `NegZeroClass` if `β` is a
-    -- `NegZeroClass`.
-    abbrev pub neg_zero_class :
-        ⦃zeroF : Zero F⦄ ⦃negF : Neg F⦄ ⦃nzβ : NegZeroClass β⦄ ⦃zaF : IsZeroApply F α β⦄
-        ⦃naF : IsNegApply F α β⦄
-        → NegZeroClass F
-    neg_zero_class ⦃naF⦄ =
-        Injective.neg_zero_class (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-neg ⦃naF = naF⦄))
-
-    -- A `FunLike` type is a `DivInvMonoid` if `β` is a `DivInvMonoid`.
-    abbrev pub div_inv_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃invF : Inv F⦄ ⦃divF : Div F⦄
-        ⦃powF' : Pow F ℤ⦄ ⦃mβ : DivInvMonoid β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        ⦃iaF : IsInvApply F α β⦄ ⦃daF : IsDivApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        ⦃paF' : IsPowApply ℤ F α β⦄
-        → DivInvMonoid F
-    div_inv_monoid ⦃maF⦄ ⦃iaF⦄ ⦃daF⦄ ⦃paF⦄ ⦃paF'⦄ =
-        Injective.div_inv_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-inv ⦃iaF = iaF⦄))
-          (recode (coe-div ⦃daF = daF⦄)) (recode (coe-pow ⦃paM = paF⦄))
-          (recode (coe-pow ⦃paM = paF'⦄))
-
-    -- A `FunLike` type is a `SubNegMonoid` if `β` is a `SubNegMonoid`.
-    abbrev pub sub_neg_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃negF : Neg F⦄ ⦃subF : Sub F⦄
-        ⦃smulF' : SMul ℤ F⦄ ⦃mβ : SubNegMonoid β⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        ⦃naF : IsNegApply F α β⦄ ⦃saF : IsSubApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        ⦃smaF' : IsSMulApply ℤ F α β⦄
-        → SubNegMonoid F
-    sub_neg_monoid ⦃aaF⦄ ⦃naF⦄ ⦃saF⦄ =
-        Injective.sub_neg_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄)) (recode (coe-neg ⦃naF = naF⦄))
-          (recode (coe-sub ⦃saF = saF⦄)) (λ f n. in_eq (coe-smul n f)) λ f n. in_eq (coe-smul n f)
-
-    -- A `FunLike` type is a `DivInvOneMonoid` if `β` is a `DivInvOneMonoid`.
-    abbrev pub div_inv_one_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃invF : Inv F⦄ ⦃divF : Div F⦄
-        ⦃powF' : Pow F ℤ⦄ ⦃mβ : DivInvOneMonoid β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        ⦃iaF : IsInvApply F α β⦄ ⦃daF : IsDivApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        ⦃paF' : IsPowApply ℤ F α β⦄
-        → DivInvOneMonoid F
-    div_inv_one_monoid ⦃maF⦄ ⦃iaF⦄ ⦃daF⦄ ⦃paF⦄ ⦃paF'⦄ =
-        Injective.div_inv_one_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-inv ⦃iaF = iaF⦄))
-          (recode (coe-div ⦃daF = daF⦄)) (recode (coe-pow ⦃paM = paF⦄))
-          (recode (coe-pow ⦃paM = paF'⦄))
-
-    -- A `FunLike` type is a `SubNegZeroMonoid` if `β` is a `SubNegZeroMonoid`.
-    abbrev pub sub_neg_zero_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃negF : Neg F⦄ ⦃subF : Sub F⦄
-        ⦃smulF' : SMul ℤ F⦄ ⦃mβ : SubNegZeroMonoid β⦄ ⦃zaF : IsZeroApply F α β⦄
-        ⦃aaF : IsAddApply F α β⦄ ⦃naF : IsNegApply F α β⦄ ⦃saF : IsSubApply F α β⦄
-        ⦃smaF : IsSMulApply ℕ F α β⦄ ⦃smaF' : IsSMulApply ℤ F α β⦄
-        → SubNegZeroMonoid F
-    sub_neg_zero_monoid ⦃aaF⦄ ⦃naF⦄ ⦃saF⦄ =
-        Injective.sub_neg_zero_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄)) (recode (coe-neg ⦃naF = naF⦄))
-          (recode (coe-sub ⦃saF = saF⦄)) (λ f n. in_eq (coe-smul n f)) λ f n. in_eq (coe-smul n f)
-
-    -- A `FunLike` type is a division monoid if `β` is a division monoid.
-    abbrev pub division_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃invF : Inv F⦄ ⦃divF : Div F⦄
-        ⦃powF' : Pow F ℤ⦄ ⦃mβ : DivisionMonoid β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        ⦃iaF : IsInvApply F α β⦄ ⦃daF : IsDivApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        ⦃paF' : IsPowApply ℤ F α β⦄
-        → DivisionMonoid F
-    division_monoid ⦃maF⦄ ⦃iaF⦄ ⦃daF⦄ ⦃paF⦄ ⦃paF'⦄ =
-        Injective.division_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-inv ⦃iaF = iaF⦄))
-          (recode (coe-div ⦃daF = daF⦄)) (recode (coe-pow ⦃paM = paF⦄))
-          (recode (coe-pow ⦃paM = paF'⦄))
-
-    -- A `FunLike` type is a subtraction monoid if `β` is a subtraction monoid.
-    abbrev pub subtraction_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃negF : Neg F⦄ ⦃subF : Sub F⦄
-        ⦃smulF' : SMul ℤ F⦄ ⦃mβ : SubtractionMonoid β⦄ ⦃zaF : IsZeroApply F α β⦄
-        ⦃aaF : IsAddApply F α β⦄ ⦃naF : IsNegApply F α β⦄ ⦃saF : IsSubApply F α β⦄
-        ⦃smaF : IsSMulApply ℕ F α β⦄ ⦃smaF' : IsSMulApply ℤ F α β⦄
-        → SubtractionMonoid F
-    subtraction_monoid ⦃aaF⦄ ⦃naF⦄ ⦃saF⦄ =
-        Injective.subtraction_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄)) (recode (coe-neg ⦃naF = naF⦄))
-          (recode (coe-sub ⦃saF = saF⦄)) (λ f n. in_eq (coe-smul n f)) λ f n. in_eq (coe-smul n f)
-
-    -- A `FunLike` type is a division commutative monoid if `β` is a division commutative monoid.
-    abbrev pub division_comm_monoid :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃invF : Inv F⦄ ⦃divF : Div F⦄
-        ⦃powF' : Pow F ℤ⦄ ⦃mβ : DivisionCommMonoid β⦄ ⦃oaF : IsOneApply F α β⦄
-        ⦃maF : IsMulApply F α β⦄ ⦃iaF : IsInvApply F α β⦄ ⦃daF : IsDivApply F α β⦄
-        ⦃paF : IsPowApply ℕ F α β⦄ ⦃paF' : IsPowApply ℤ F α β⦄
-        → DivisionCommMonoid F
-    division_comm_monoid ⦃maF⦄ ⦃iaF⦄ ⦃daF⦄ ⦃paF⦄ ⦃paF'⦄ =
-        Injective.division_comm_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-inv ⦃iaF = iaF⦄))
-          (recode (coe-div ⦃daF = daF⦄)) (recode (coe-pow ⦃paM = paF⦄))
-          (recode (coe-pow ⦃paM = paF'⦄))
-
-    -- A `FunLike` type is a subtraction commutative monoid if `β`
-    -- is a subtraction commutative monoid.
-    abbrev pub subtraction_comm_monoid :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃negF : Neg F⦄ ⦃subF : Sub F⦄
-        ⦃smulF' : SMul ℤ F⦄ ⦃mβ : SubtractionCommMonoid β⦄ ⦃zaF : IsZeroApply F α β⦄
-        ⦃aaF : IsAddApply F α β⦄ ⦃naF : IsNegApply F α β⦄ ⦃saF : IsSubApply F α β⦄
-        ⦃smaF : IsSMulApply ℕ F α β⦄ ⦃smaF' : IsSMulApply ℤ F α β⦄
-        → SubtractionCommMonoid F
-    subtraction_comm_monoid ⦃aaF⦄ ⦃naF⦄ ⦃saF⦄ =
-        Injective.subtraction_comm_monoid (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective
-          (in_eq coe-zero) (recode (coe-add ⦃aaF = aaF⦄)) (recode (coe-neg ⦃naF = naF⦄))
-          (recode (coe-sub ⦃saF = saF⦄)) (λ f n. in_eq (coe-smul n f)) λ f n. in_eq (coe-smul n f)
-
-    -- A `FunLike` type is a group if `β` is a group.
-    abbrev pub group :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃invF : Inv F⦄ ⦃divF : Div F⦄
-        ⦃powF' : Pow F ℤ⦄ ⦃gβ : Group β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        ⦃iaF : IsInvApply F α β⦄ ⦃daF : IsDivApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        ⦃paF' : IsPowApply ℤ F α β⦄
-        → Group F
-    group ⦃maF⦄ ⦃iaF⦄ ⦃daF⦄ ⦃paF⦄ ⦃paF'⦄ =
-        Injective.group (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-inv ⦃iaF = iaF⦄))
-          (recode (coe-div ⦃daF = daF⦄)) (recode (coe-pow ⦃paM = paF⦄))
-          (recode (coe-pow ⦃paM = paF'⦄))
-
-    -- A `FunLike` type is an additive group if `β` is an additive group.
-    abbrev pub add_group :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃negF : Neg F⦄ ⦃subF : Sub F⦄
-        ⦃smulF' : SMul ℤ F⦄ ⦃gβ : AddGroup β⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        ⦃naF : IsNegApply F α β⦄ ⦃saF : IsSubApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        ⦃smaF' : IsSMulApply ℤ F α β⦄
-        → AddGroup F
-    add_group ⦃aaF⦄ ⦃naF⦄ ⦃saF⦄ =
-        Injective.add_group (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄)) (recode (coe-neg ⦃naF = naF⦄))
-          (recode (coe-sub ⦃saF = saF⦄)) (λ f n. in_eq (coe-smul n f)) λ f n. in_eq (coe-smul n f)
-
-    -- A `FunLike` type is a commutative group if `β` is a commutative group.
-    abbrev pub comm_group :
-        ⦃mulF : Mul F⦄ ⦃oneF : One F⦄ ⦃powF : Pow F ℕ⦄ ⦃invF : Inv F⦄ ⦃divF : Div F⦄
-        ⦃powF' : Pow F ℤ⦄ ⦃gβ : CommGroup β⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        ⦃iaF : IsInvApply F α β⦄ ⦃daF : IsDivApply F α β⦄ ⦃paF : IsPowApply ℕ F α β⦄
-        ⦃paF' : IsPowApply ℤ F α β⦄
-        → CommGroup F
-    comm_group ⦃maF⦄ ⦃iaF⦄ ⦃daF⦄ ⦃paF⦄ ⦃paF'⦄ =
-        Injective.comm_group (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-one)
-          (recode (coe-mul ⦃maF = maF⦄)) (recode (coe-inv ⦃iaF = iaF⦄))
-          (recode (coe-div ⦃daF = daF⦄)) (recode (coe-pow ⦃paM = paF⦄))
-          (recode (coe-pow ⦃paM = paF'⦄))
-
-    -- A `FunLike` type is an additive commutative group if `β` is an additive
-    -- commutative group.
-    abbrev pub add_comm_group :
-        ⦃addF : Add F⦄ ⦃zeroF : Zero F⦄ ⦃smulF : SMul ℕ F⦄ ⦃negF : Neg F⦄ ⦃subF : Sub F⦄
-        ⦃smulF' : SMul ℤ F⦄ ⦃gβ : AddCommGroup β⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        ⦃naF : IsNegApply F α β⦄ ⦃saF : IsSubApply F α β⦄ ⦃smaF : IsSMulApply ℕ F α β⦄
-        ⦃smaF' : IsSMulApply ℤ F α β⦄
-        → AddCommGroup F
-    add_comm_group ⦃aaF⦄ ⦃naF⦄ ⦃saF⦄ =
-        Injective.add_comm_group (λ f. ⟦ f ⟧⟨ flF ⟩) semigroup-coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃aaF = aaF⦄)) (recode (coe-neg ⦃naF = naF⦄))
-          (recode (coe-sub ⦃saF = saF⦄)) (λ f n. in_eq (coe-smul n f)) λ f n. in_eq (coe-smul n f)
-
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃flF : FunLike F α β⦄ where
-    -- A type `F` that satisfies `FunLike F α β` is torsion-free if `β` is torsion-free.
-    pub is_mul_torsion_free :
-        ⦃mβ : Monoid β⦄ ⦃mF : Monoid F⦄ ⦃oaF : IsOneApply F α β⦄ ⦃maF : IsMulApply F α β⦄
-        ⦃mtfβ : IsMulTorsionFree β⦄
-        → IsMulTorsionFree F
-    unfolding DFunLike.coe coe_monoid_hom
-    is_mul_torsion_free =
-        Injective.is_mul_torsion_free (coe_monoid_hom F α β) DFunLike.coe-Injective
-
-    -- A type `F` that satisfies `FunLike F α β` is torsion-free if `β` is
-    -- torsion-free.
-    pub is_add_torsion_free :
-        ⦃mβ : AddMonoid β⦄ ⦃mF : AddMonoid F⦄ ⦃zaF : IsZeroApply F α β⦄ ⦃aaF : IsAddApply F α β⦄
-        ⦃atfβ : IsAddTorsionFree β⦄
-        → IsAddTorsionFree F
-    unfolding DFunLike.coe coe_add_monoid_hom
-    is_add_torsion_free =
-        Injective.is_add_torsion_free (coe_add_monoid_hom F α β) DFunLike.coe-Injective
+pub mod AddSubgroup where
+  -- **Goursat's lemma** for additive monoid isomorphisms.
+  --
+  -- Let `G ≤ H × I` be a submonoid of a product of additive monoids. Assume that the natural maps
+  -- from `G` to both factors are bijective. Then `G` is the graph of some isomorphism `f : H ≃+ I`.
+  pub exists_AddEquiv-eq-graph {ℓ κ} :
+      {H : Type ℓ} ⦃cH : Coded H⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃gH : AddGroup H⦄ ⦃gI : AddGroup I⦄
+      {G : AddSubgroup (H × I)} (hG₁ : Bijective ((λ a. a.0) ∘ ⟦ subtype G ⟧))
+      (hG₂ : Bijective ((λ a. a.1) ∘ ⟦ subtype G ⟧))
+      → ∃ λ (e : H ≃+ I). G ≡ AddMonoidHom.graph (AddEquiv.to_add_monoid_hom e)
+  unfolding AddMonoidHom.graph AddMonoidHom.mgraph subtype AddSubmonoid.subtype SetLike.coe ◌∈ᵖ◌
+  exists_AddEquiv-eq-graph {G} hG₁ hG₂ =
+      obtain (AddSubmonoid.exists_AddEquiv-eq-mgraph {G = G.to_add_submonoid} hG₁ hG₂) λ e h. ∣ (e,
+        SetLike.ext_iff.1 λ x. Iff.trans (Iff.symm (mem-to_add_submonoid G x)) (
+          Iff.trans (subst (λ S. x ∈ G.to_add_submonoid ↔ x ∈ S) h Iff.rfl)
+            (mem-to_add_submonoid (AddMonoidHom.graph (AddEquiv.to_add_monoid_hom e)) x))) ∣₁
 
 -- ── rulesets
-pub ruleset simps = (FunLike.coe_monoid_hom_apply, FunLike.coe_add_hom_apply,
-    FunLike.coe_mul_hom_apply, FunLike.coe_add_monoid_hom_apply)
+pub ruleset simps = (AddMonoidHom.mem-mgraph, MonoidHom.mem-mgraph, MonoidHom.coe-graph,
+    MonoidHom.graph-to_submonoid, AddMonoidHom.coe-graph, MonoidHom.coe-mgraph,
+    AddMonoidHom.graph-to_add_submonoid, AddMonoidHom.coe-mgraph)

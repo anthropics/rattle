@@ -1,105 +1,220 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Straight code, one piece after another.
+-- A loop within a statement.
 
-from Prim.Native.Nat use ℕ
-from Rattle.flat.specs.Internal.Data use Goes, NoVariable, Runs, made_of
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
-    Lasts, fact_lasts, goes_keeping, goes_less, goes_then, is_further
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Data use IsNumber, WritesAiming
+from Rattle.flat.specs.Internal.Fine use Refines
+from Rattle.flat.specs.Lemmas.Fine.Adding use marker_may_follow
+from Rattle.flat.specs.Lemmas.Fine.Entries use label_refines
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Flow use extends_by_loop, last_op, reaches_top
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use read_is
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use Lasts
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
-    runs_as, runs_less, runs_nowhere, runs_on, runs_then
-from Rattle.flat.types use data-Lowerer as Lowerer
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use Covers, covers_itself, moves_nothing
+    appends_by, has_op, idles_in_place, runs_adding, writes_by
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Variables use InValue, InVariable
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use
+    builds_both, ends_before, extends_then, same_op, starts_then, writes_aiming_then
+from Rattle.flat.specs.Lemmas.Readers.Values.Learning use Learns
+from Rattle.flat.specs.Lemmas.Tables.Building use as_promised
+from Rattle.flat.specs.Lemmas.Tables.Entries use builds_label
+from Rattle.flat.specs.Open use AddsLabel, EndsLoop, IsStart, Reaches, StartsLoop, count, marker
+from Rattle.flat.specs.View use program_of
+from Rattle.flat.types use
+    builder-Builder as Builder, builder-Knowledge as Knowledge, data-Lowerer as Lowerer
+from Rattle.flat_ir.specs.Lemmas.Positions use is_inside, op_found
+from Rattle.flat_ir.specs.Program use is_jump_to, op_at
+from Rattle.flat_ir.specs.Words use Word, number_in
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_rules.specs.Holding use Hiding
+from Rattle.flat_rules.specs.Lemmas.Reading.Jumping use travels_over
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
+    covers_itself, moves_less, moves_nothing, moves_to
 from Rattle.flat_rules.specs.Reading.Data use Regs
 from Rattle.flat_rules.specs.Reading.Known use Run
-from Rattle.flat_rules.specs.Reading.Moving use Allowed, Facts, nothing
+from Rattle.flat_rules.specs.Reading.Moving use Made, Travels, nothing
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.wide_run.specs.Run use Bytes
-from std.Logic use inl
+from Rattle.o3_tracking.specs.Known use Known
+use Rattle.wide_run.specs.Run as Machine
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLists.Cases use by_test
+from RattleLists.Elements use at_below, is_below, still_at
+from native.Bool use ltb
+from native.List use get_elem?, length, length-append
+from std.Bool use false, true
+from std.List use [], append-nil, ◌++◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Family : (Asked : Type 0) → Type 1
-Family Asked = (it : Run) → MirState → Asked → Facts
+-- ## A variable that has a number
 
-abbrev pub Implies : {Asked : Type 0} (First Second : Family Asked) → Type 1
-Implies {Asked} First Second =
-    (it : Run) (now : MirState) (asked : Asked) (regs : Regs) (bytes : Bytes)
-    → First it now asked regs bytes
-    → Second it now asked regs bytes
+abbrev pub IsCount : (it : Run) → MirState → (n : ℕ) → Hiding → Word → Type 0
+IsCount _ _ n _ own = number_in 8 own ≡ some n
 
-abbrev pub Both : {Asked : Type 0} (First Second : Family Asked) → Family Asked
-Both First Second it now asked regs bytes =
-    First it now asked regs bytes × Second it now asked regs bytes
+mod _ (it : Run) (now : MirState) (value n : ℕ) (regs : Regs) (bytes : Machine.Bytes) where
+  pub number_of_value :
+      InValue IsCount false value it now n regs bytes → IsNumber it now value n regs bytes
+  number_of_value (_, has, is_it) = rw (sym (read_is it now regs bytes false value) ∙ has) is_it
 
-abbrev pub Learns : (old new : Lowerer) (Asked : Type 0) (Needs Gives : Family Asked) → Type 1
-Learns old new Asked Needs Gives = Runs old new NoVariable λ it known now.
-    (asked : Asked) → Goes old new it known now nothing (Needs it now asked) (Gives it now asked)
+  pub value_of_number :
+      IsNumber it now value n regs bytes → InValue IsCount false value it now n regs bytes
+  value_of_number has =
+      let (own, found, is_it) = bind_found _ (number_in 8) has in
+      (own, read_is it now regs bytes false value ∙ found, is_it)
 
-abbrev pub Outlasts : Lowerer → {Asked : Type 0} → Family Asked → Type 1
-Outlasts l {Asked} Kept =
-    (it : Run) (now : MirState) (asked : Asked) → Lasts it (made_of l) nothing (Kept it now asked)
+abbrev pub IsCounter : Builder → (variable : ℕ) → Type 0
+IsCounter b variable = (variable < length b.variables) × ((program_of b).is_float variable ≡ false)
 
-mod _ {Asked : Type 0} {Needs Gives : Family Asked} where
-  pub learns_nothing : (l : Lowerer) → Implies Needs Gives → Learns l l Asked Needs Gives
-  learns_nothing l implies = runs_nowhere l λ it _ now _ asked.
-      moves_nothing it λ regs bytes _ (_, needed). implies it now asked regs bytes needed
+pub still_counter : {old new : Builder} (variable : ℕ)
+    → Refines old new
+    → IsCounter old variable
+    → IsCounter new variable
+still_counter variable refines (exists, kind) =
+    let (still, same) = refines.variables variable exists in (still, same ∙ kind)
 
-  -- The code is asked something else, and leaves the rest alone.
-  pub learns_as :
-      {old new : Lowerer} {Other : Type 0} {Asks Offers : Family Other} (pick : Asked → Other)
-      (Kept : Family Asked)
-      → Learns old new Other Asks Offers
-      → Outlasts old Kept
-      → Implies Needs (Both (λ it now asked. Asks it now (pick asked)) Kept)
-      → Implies (Both (λ it now asked. Offers it now (pick asked)) Kept) Gives
-      → Learns old new Asked Needs Gives
-  learns_as pick _ learns lasts asks gives = runs_as learns λ it _ now _ moving asked.
-      goes_less it (covers_itself it _ _) (λ regs bytes _. asks it now asked regs bytes)
-        (goes_keeping it (lasts it now asked) (moving (pick asked)))
-        λ regs bytes _. gives it now asked regs bytes
+pub entry_of : (b : Builder) (variable : ℕ)
+    → IsCounter b variable
+    → (known : Knowledge) × (get_elem? b.variables variable ≡ some known) × (known.is_float ≡ false)
+entry_of b variable (exists, kind) =
+    let (known, found) = at_below b.variables variable exists in (known, found, rw found at kind)
 
-  pub learns_both : {first second third : Lowerer} {Between : Family Asked}
-      → Learns first second Asked Needs Between
-      → Learns second third Asked Between Gives
-      → Learns first third Asked Needs Gives
-  learns_both {second} early late = runs_on early late λ it _ _ _ one other asked.
-      goes_then it (made_of second) (λ _ _. Unit) (is_further it early.writes.extends)
-        (covers_itself it _ _, covers_itself it _ _) (fact_lasts it Unit)
-        (λ _ _ _ needed. (needed, tt)) (one asked) (λ _ _ _ (between, _). between) (other asked)
+pub counts_last : (it : Run) (now : MirState) (made : Made) (variable n : ℕ)
+    → variable < made.variables
+    → Lasts it made nothing (InVariable IsCount false variable it now n)
+counts_last it _ _ variable _ early = record {
+  lasts = λ _ _ _ _ changes (own, has, is_it). elim (changes.variables variable early) [
+    | inl same ↦ (own,
+        by_test (it.program.is_float variable) (λ float. absurd (cc only (rw float at has)))
+          λ other. rw (other, same) (rw other at has),
+        is_it)
+    | inr never ↦ absurd never
+  ];
+}
 
--- ## Code that also writes
+-- ## The loop
 
-mod _ (MaySet : (variable : ℕ) → Type 0) (Asked : Type 0) (allowed : Run → Asked → Allowed) where
-  abbrev pub Acts : (old new : Lowerer) (Needs Gives : Family Asked) → Type 1
-  Acts old new Needs Gives = Runs old new MaySet λ it known now.
-      (asked : Asked)
-      → Goes old new it known now (allowed it asked) (Needs it now asked) (Gives it now asked)
+pub learns_label : (l : Lowerer) (b : Builder) (label : ℕ)
+    → AddsLabel l.b b label
+    → Learns l (record l { b = b }) Unit (λ _ _ _ _ _. Unit) λ _ _ _ _ _. Unit
+learns_label l b label added =
+    let no_ops : b.ops ≡ l.b.ops ++ [] = rw added.keeps (sym (append-nil l.b.ops)) in
+    let built = builds_label l.b b label added in
+    let same : count b ≡ count l.b = rw added.keeps refl in
+    record {
+      writes =
+          writes_by l b built
+            (λ fine. label_refines l.b b fine label added, idles_in_place built.follows no_ops)
+            (appends_by l.b b [] no_ops λ _ _ never. absurd (cc only never))
+            ((rw added.keeps (omega only),
+                omega only (ap length added.adds, length-append l.b.targets _),
+                rw added.keeps (omega only)),
+              rw added.keeps refl, rw added.keeps refl)
+            λ it _ _ _ _ _. moves_to it (ap some same) (moves_nothing it λ _ _ _ _. tt);
+      same_reach = rw added.keeps refl;
+    }
 
-mod _ {MaySet : ℕ → Type 0} {Asked : Type 0} {allowed : Run → Asked → Allowed}
-    {Needs Gives : Family Asked} where
-  pub acts_as :
-      {old new : Lowerer} {Fewer : ℕ → Type 0} {Other : Type 0} {fewer : Run → Other → Allowed}
-      {Asks Offers : Family Other} (pick : Asked → Other) (Kept : Family Asked)
-      → Acts Fewer Other fewer old new Asks Offers
-      → ((variable : ℕ) → Fewer variable → MaySet variable)
-      → ((it : Run) (now : MirState) (asked : Asked)
-          → Covers it (made_of old) (fewer it (pick asked)) (allowed it asked)
-            × Lasts it (made_of old) (fewer it (pick asked)) (Kept it now asked))
-      → Implies Needs (Both (λ it now asked. Asks it now (pick asked)) Kept)
-      → Implies (Both (λ it now asked. Offers it now (pick asked)) Kept) Gives
-      → Acts MaySet Asked allowed old new Needs Gives
-  acts_as pick _ acts among spares asks gives = runs_less acts among λ it _ now _ moving asked.
-      goes_less it (spares it now asked).0 (λ regs bytes _. asks it now asked regs bytes)
-        (goes_keeping it (spares it now asked).1 (moving (pick asked)))
-        λ regs bytes _. gives it now asked regs bytes
+abbrev pub StepsOver : (it : Run) (bound from to : ℕ) → Type 1
+StepsOver it bound from to =
+    (made : Made) (known : Known) (now : MirState)
+    → made.position ≤ bound
+    → Travels it made (some from) (some to) known now nothing (λ _ _. Unit) λ _ _ _ _. Unit
 
-  pub acts_both : {first second third : Lowerer} {Between : Family Asked}
-      → Acts MaySet Asked allowed first second Needs Between
-      → Acts MaySet Asked allowed second third Between Gives
-      → Acts MaySet Asked allowed first third Needs Gives
-  acts_both {second} early late =
-      runs_then early late (λ _ may. inl may)
-        λ it _ _ _ one other asked.
-          goes_then it (made_of second) (λ _ _. Unit) (is_further it early.writes.extends)
-            (covers_itself it _ _, covers_itself it _ _) (fact_lasts it Unit)
-            (λ _ _ _ needed. (needed, tt)) (one asked) (λ _ _ _ (between, _). between) (other asked)
+mod _ (l : Lowerer) (top : Builder) (inner : Lowerer) (last : Builder) (label : ℕ) where
+  -- How a run enters the loop, goes round and leaves it.
+  pub record Circles (it : Run) : Type 1 where
+    pub enters : StepsOver it (count l.b) (count l.b) (count top)
+    pub returns : (from : ℕ)
+        → is_jump_to label (op_at (program_of inner.b) from) ≡ true
+        → Reaches it.program label from (count top)
+    pub leaves : StepsOver it (count l.b) (count inner.b) (count last)
+
+  pub writes_loop : {MaySet : ℕ → Type 0} {Inside Deed : Run → Type 1}
+      → (label < 2 ^ 32) × (label < length l.b.targets)
+      → StartsLoop l.b top label × EndsLoop inner.b last label
+      → WritesAiming (record l { b = top }) inner MaySet Inside (length top.targets) label
+      → ((it : Run) → Circles it → Inside it → Deed it)
+      → WritesAiming l (record inner { b = last }) MaySet Deed (length l.b.targets) label
+  writes_loop {MaySet} {Inside} (small, exists) ((starts, _), ends) inside does =
+      let new = record inner { b = last } in
+      let (is_top, longer) = last_op starts in
+      let (is_end, ended) = last_op ends.0 in
+      let closing =
+        runs_adding inner last (marker Kind.EndLoop label) {MaySet = MaySet}
+          {Does = λ it _ _. StepsOver it (count l.b) (count inner.b) (count last)} ends (λ _. tt)
+          (λ fine.
+            ends.0.fine fine (marker_may_follow inner.b label fine Kind.EndLoop (refl, refl) small))
+          (λ never. cc only never, (λ never. cc only never, λ never. cc only never),
+            (λ never. cc only never, λ never. cc only never))
+          (λ _ never. absurd (cc only never))
+          λ it _ _ _ (found, next) _ _ _ _.
+            let kind = op_found it.program _ _ found in
+            rw next (
+              moves_less it (covers_itself it _ _) (λ _ _ _ _. tt) (λ _ _ _ _ _ _ _. tt)
+                (travels_over it (count inner.b) (λ never. absurd (cc only (rw kind at never)))
+                  (is_below it.program.ops _ found) (rw kind (inr (inr (inl refl)))))) in
+      let rest =
+        writes_aiming_then {MaySet = MaySet}
+          {Deed = λ it.
+            Inside it × (Known → MirState → StepsOver it (count l.b) (count inner.b) (count last))}
+          (inside.extends.targets,
+            omega only (inside.extends.targets, exists, starts.header.counts.1))
+          inside closing.writes (λ _ may. inl may) λ _ _ _ one other. (one, other) in
+      let first : IsStart l.b.ops top.ops =
+        λ index _ found. rw starts.pushes (still_at l.b.ops _ index found) in
+      let head : (position : ℕ)
+          → (count l.b ≤ position) × (position < count top)
+          → op_at (program_of last) position ≡ marker Kind.Loop label =
+        λ position within.
+          let here : position ≡ count l.b = omega only (within, longer) in
+          rw here (op_found (program_of last) _ _ (rest.appends.ops _ _ is_top)) in
+      record {
+        extends = extends_then (extends_by_loop l top label small starts) rest.extends;
+        appends = record {
+          ops = starts_then _ top.ops _ first rest.appends.ops;
+          sets = λ variable position is_new is_set.
+              by_test (ltb position (count top))
+                (λ early.
+                  absurd (cc only (rw (head position (is_new, grind_qf only early)) at is_set)))
+                λ late.
+                  rw starts.header.counts.0 at
+                    (rest.appends.sets variable position (grind_qf only late) is_set);
+          loops_close = λ other start is_new is_loop.
+              by_test (ltb start (count top))
+                (λ early.
+                  let below : start < count top = grind_qf only early in
+                  let same : other ≡ label =
+                    grind_qf only (rw (head start (is_new, below)) at is_loop) in
+                  (count inner.b, rw (same, op_found (program_of last) _ _ is_end) (grind_qf only),
+                    omega only (below, inside.extends.ops)))
+                λ late. rest.appends.loops_close other start (grind_qf only late) is_loop;
+        };
+        aims = λ other from is_new is_jump.
+            by_test (ltb from (count top))
+              (λ early. absurd (cc only (rw (head from (is_new, grind_qf only early)) at is_jump)))
+              λ late. rest.aims other from (grind_qf only late) is_jump;
+        builds = builds_both (as_promised starts λ _. exists).builds rest.builds;
+        does = λ it is_last was.
+            let begun = (ends_before rest it.program is_last).is_end in
+            let (did, leaves) =
+              rest.does it is_last (starts.builds.on it.program begun was exists).0 in
+            let found = has_op (count l.b) _ begun is_top λ never. cc only never in
+            let kind = op_found it.program _ _ found in
+            does it
+              (record {
+                enters = λ _ _ _ early. rw longer (
+                    moves_less it (covers_itself it _ _) (λ _ _ _ _. tt) (λ _ _ _ _ _ _ _. tt)
+                      (travels_over it (count l.b) (λ _. early) (is_below it.program.ops _ found)
+                        (rw kind (inr (inr (inr refl))))));
+                returns = λ from jumps.
+                    let below =
+                      is_inside (program_of inner.b) from λ idle. grind_qf only (jumps, idle) in
+                    rw longer (
+                      reaches_top last it.program label (count l.b) from is_last.is_end found
+                        (rw (same_op inner.b last from closing.writes.appends.ops below) jumps)
+                        (omega only (below, ended)));
+                leaves = λ made known now. leaves known now made known now;
+              })
+              did;
+      }

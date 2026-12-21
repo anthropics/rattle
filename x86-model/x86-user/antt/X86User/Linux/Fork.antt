@@ -1,550 +1,758 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `fork`, `vfork` and `clone`.
-use X86.Base.Address.{pageBytes}
+-- Waiting on an address, and waking those who wait.
 use X86.Base.Bits
+use X86.Base.Bits.{Bits}
 use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
-use X86.Base.Table
-use X86.Base.Table.{Table}
 use X86.Init.{
-  Bool, List, Nat, Option, [], addBits, addNat, eqBits, eqBool, eqNat, false, mulNat, none, some,
-  subNat, true, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌==◌, ◌^◌, ◌|||◌, ◌||◌, ◌∷◌,
+  Bool, List, Nat, Option, [], addBits, addNat, eqBits, eqBool, eqNat, eqOption, false, max, modNat,
+  mulNat, none, some, subNat, suc, true, zero, !◌, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌&&◌,
+  ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<<<◌, ◌==◌, ◌^^^◌, ◌^◌, ◌|||◌, ◌||◌, ◌∷◌,
 }
-use X86.State.Regs.{UserRegs, eqGpr}
-use X86.State.Regs.Gpr.{rax, rsp}
-use X86.State.Tiles
+use X86.State.Translation.AccessKind.{read, write}
 use X86.Std.List
 use X86.Std.Option
-use X86User.Abi.Commands.{FileKind, O_RDWR}
-use X86User.Abi.Errno.{E2BIG, EAGAIN, EINVAL, ERESTARTNOINTR, ERESTARTSYS}
+use X86User.Abi.Errno.{
+  EAGAIN, EDEADLK, EFAULT, EINVAL, ENOSYS, EPERM, ERESTARTNOINTR, ERESTARTSYS,
+  ERESTART_RESTARTBLOCK, ETIMEDOUT, Errno,
+}
 use X86User.Abi.Flags.{
-  CLONE_ARGS_SIZE_VER0, CLONE_ARGS_SIZE_VER2, CLONE_CHILD_CLEARTID, CLONE_CHILD_SETTID,
-  CLONE_CLEAR_SIGHAND, CLONE_DETACHED, CLONE_FILES, CLONE_FS, CLONE_INTO_CGROUP, CLONE_IO,
-  CLONE_NEWCGROUP, CLONE_NEWIPC, CLONE_NEWNET, CLONE_NEWNS, CLONE_NEWPID, CLONE_NEWTIME,
-  CLONE_NEWUSER, CLONE_NEWUTS, CLONE_PARENT, CLONE_PARENT_SETTID, CLONE_PIDFD, CLONE_PTRACE,
-  CLONE_SETTLS, CLONE_SIGHAND, CLONE_SYSVSEM, CLONE_THREAD, CLONE_UNTRACED, CLONE_VFORK, CLONE_VM,
-  CSIGNAL, has, hasFlags, isTaskId,
+  CLOCK_MONOTONIC, CLOCK_REALTIME, FUTEX2_MPOL, FUTEX2_NUMA, FUTEX2_SIZE_U32,
+  FUTEX_BITSET_MATCH_ANY, FUTEX_CLOCK_REALTIME, FUTEX_CMP_REQUEUE, FUTEX_CMP_REQUEUE_PI,
+  FUTEX_LOCK_PI, FUTEX_LOCK_PI2, FUTEX_OP_ADD, FUTEX_OP_ANDN, FUTEX_OP_CMP_EQ, FUTEX_OP_CMP_GE,
+  FUTEX_OP_CMP_GT, FUTEX_OP_CMP_LE, FUTEX_OP_CMP_LT, FUTEX_OP_CMP_NE, FUTEX_OP_OR, FUTEX_OP_SET,
+  FUTEX_OP_XOR, FUTEX_PRIVATE_FLAG, FUTEX_REQUEUE, FUTEX_TRYLOCK_PI, FUTEX_UNLOCK_PI, FUTEX_WAIT,
+  FUTEX_WAITV_MAX, FUTEX_WAIT_BITSET, FUTEX_WAIT_REQUEUE_PI, FUTEX_WAKE, FUTEX_WAKE_BITSET,
+  FUTEX_WAKE_OP, has, hasFlags,
 }
-use X86User.Abi.Signal.{SIGRTMAX, SIG_IGN, Signo}
 use X86User.Abi.Sysno.{Sysno}
-use X86User.Linux.Attr
-use X86User.Linux.Attr.{Attrs-without}
-use X86User.Linux.Children.{State-childrenSince, addChild, countBirth}
-use X86User.Linux.Descriptors.{
-  FdTable-call, FdTable-copy, FdTable-finish, FdTable-forChild, FdTable-note, FdTable-touch,
-  State-fdInfo, State-fdTop, State-since, fdsIn, giveFds, loseFiles, onFds, onTable, ownFds,
-  tryOnFds,
-}
-use X86User.Linux.Exit.{unpinAndDrain}
+use X86User.Linux.Choose.{choose}
 use X86User.Linux.External.Marshal.{
-  Marshalled, Marshalled-value, askUninterruptibly, expose, marshalArg, outputs, pinBuffer,
+  TimeLimit, TimeLimit-request, askWhile, pinTimespec, readTimeLimit, waitWithTimeout,
 }
-use X86User.Linux.External.Signature.{Param}
-use X86User.Linux.Interface.{Request, SyscallReply, TimerState, interface}
-use X86User.Linux.Interface.Notice.{childVisible, forked, refused, started}
-use X86User.Linux.Mm.Allocator.{Allocator, mayStart}
-use X86User.Linux.Mm.FileMap.{MmState-stillMaps}
+use X86User.Linux.External.Signature.{Param, Param-truncate, Result}
+use X86User.Linux.Interface.{Arg}
+use X86User.Linux.Interface.Arg.{fileOffset, input, value}
+use X86User.Linux.Interface.Chance.{countsAsMapped, futexRetry, spuriousWake, wakeFindsFile}
+use X86User.Linux.Interface.KernelChoice.{retries, upTo}
+use X86User.Linux.Mm.FileMap.{Frames-fileOffsetAt, demandCopiesStay}
 use X86User.Linux.Mm.PageRange
-use X86User.Linux.Mm.PageRange.{nowhere, pageOf}
+use X86User.Linux.Mm.PageRange.{pageOf}
 use X86User.Linux.Mm.Pages.{
-  MmState-mayGrowTo, MmState-relocate, PageState-settled, State-spacePages, State-userEnd,
-  demandUserAddress, noteChange,
+  MmState-anonymousAt, MmState-isImmovable, MmState-mapsAny, MmState-mustFault, State-isUserAddress,
 }
-use X86User.Linux.Mm.Stack.{liftStack, setAsideFrames}
-use X86User.Linux.Mm.UserCopy.{copyFromUser}
+use X86User.Linux.Mm.Stack.{growToRefused}
 use X86User.Linux.Monad.{
-  M, awaitReply, block, copyOut, demand, drain, failAny, failIf, forM, isErrno, modifyState, notify,
-  ofWord, onFail, orFail, pinRead, store32, u64At, unpinReads, void, when,
+  M, awaitReply, block, chance, change32, demand, drain, fail, failAmong, failIf, forM, getMm,
+  load32, mapM, mayFail, modifyState, orUnmodelled, peek, pinRead, returnZero, u64At, unmodelled,
+  unpinReads, update32, void, when,
 }
-use X86User.Linux.Return.{clobberOnReturn, deliverSignal}
-use X86User.Linux.Signal.Pending.{
-  KernelTask-accepts, State-signalPending, failInterrupted, mayBeInterrupted, unpick,
-}
+use X86User.Linux.Signal.Pending.{State-signalPending, failInterrupted, mayBeInterrupted}
 use X86User.Linux.State
-use X86User.Linux.State.{
-  FdFiles-of, FdInfo, FdInfo-unknown, FdTable, FdTable-of, FdWork, FileMap, KernelTask,
-  KernelTask-new, MmState, NewFds, OpenFiles-empty, PageState, ProcessState, Scope, Sigaction,
-  Sigaction-initial, Signals, State, SyscallArgs, ThreadGroup, ThreadGroup-dying, UserPage,
-  eqPageState, onPid,
-}
-use X86User.Linux.State.PageState.{guard, guarding, lazyFree, lost, normal, unguarding}
+use X86User.Linux.State.{FutexKey, KernelTask, PiLock, State, ThreadGroup-dying}
+use X86User.Machine.AddressSpace
+use X86User.Machine.AddressSpace.{Buffer-word32}
 use X86User.Machine.Interface.{OrError, U64}
-use X86User.Machine.KernelOps.{get, getModifyState, request}
-use X86User.Machine.KernelProg.{ForkChild, pure, ◌>>=◌, ◌>>◌}
-use X86User.Machine.KernelProg.KernelReq.{fork, spawn}
+use X86User.Machine.KernelOps.{get, getModifyState}
+use X86User.Machine.KernelProg
+use X86User.Machine.KernelProg.{pure, ◌>>=◌, ◌>>◌}
 
-pub record CloneArgs : Type 0 where
-  pub flags : U64
-  pub stack : U64
-  pub parentTid : U64
-  pub childTid : U64
-  pub tls : U64
-  pub pidfd : U64
-  pub cgroup : U64
+abbrev pub FutexKey-malformed : (key : FutexKey) → Bool
+FutexKey-malformed key = key.mask == 0 # 32 || Bits.field key.address 0 2 != 0
 
-abbrev pub CloneArgs-has : (c : CloneArgs) (flag : U64) → Bool
-CloneArgs-has c flag = has c.flags flag
+-- A key that is not private to the process and matches any bitset.
+abbrev pub FutexKey-shared : (a : U64) → FutexKey
+FutexKey-shared a = record { address = a; isPrivate = false; mask = FUTEX_BITSET_MATCH_ANY }
 
--- The word to clear when the child ends, or zero.
-abbrev pub CloneArgs-clearTid : (c : CloneArgs) → U64
-CloneArgs-clearTid c = if CloneArgs-has c CLONE_CHILD_CLEARTID then c.childTid else 0 # 64
+unfoldable pub State-queued : (x : State) (i : Nat) → Bool
+State-queued x i = List.any x.futexQueue λ y. y.0 == i
 
--- ## Threads
+unfoldable pub unqueue : (threads : List Nat) (x : State) → State
+unqueue threads x = record x {
+  futexQueue = List.filter (λ y. ! List.contains threads y.0) x.futexQueue;
+}
 
-unfoldable pub isThreadClone : (flags : U64) → Bool
-isThreadClone flags =
-    hasFlags flags (CLONE_VM ||| CLONE_FS ||| CLONE_FILES ||| CLONE_SIGHAND ||| CLONE_THREAD) (
-      CLONE_SYSVSEM ||| CLONE_SETTLS ||| CLONE_PARENT_SETTID ||| CLONE_CHILD_SETTID
-      ||| CLONE_CHILD_CLEARTID ||| CLONE_DETACHED ||| CLONE_PARENT ||| CLONE_UNTRACED ||| CLONE_IO
-      ||| CLONE_PTRACE ||| CSIGNAL)
+-- A wait that was not woken fails if it is `late`, or for a signal that may be gone.
+unfoldable pub finishWait : (i : Nat) (code : Errno) (late : Bool) → M Unit
+finishWait i code late = do
+  x ← getModifyState (unqueue [ i ])
+  failIf (State-queued x i && late) ETIMEDOUT
+  when (State-queued x i && (State-signalPending x i || List.contains x.spuriouslyWoken i))
+      (failInterrupted i code)
 
-unfoldable pub State-pidInUse : (x : State) (id : U64) → Bool
-State-pidInUse x id =
-    List.any (State.processes x) λ y. y.pid == id || List.any y.tasks λ t. t.tid == id
+unfoldable pub wakesSpuriously : (i : Nat) → M Bool
+wakesSpuriously i = do
+  if List.contains (← get).spuriouslyWoken i then chance spuriousWake else pure false
 
--- Linux may still find a thread that is ending.
-unfoldable pub State-pidKnown : (x : State) (id : U64) → Bool
-State-pidKnown x id =
-    State-pidInUse x id || List.any (State.processes x) λ y. List.any y.ending λ t. t.tid == id
+-- Wait for `ready`, a signal or the limit, unless woken for nothing. True if the time is up.
+unfoldable pub sleepUntil : (i : Nat) (time : Option TimeLimit) (ready : State → Bool) → M Bool
+sleepUntil i time ready = do
+  let over : State → Bool = λ x. ready x || State-signalPending x i
+  if (← wakesSpuriously i)
+      then pure false
+      else elim time [ none ↦ do block over; pure false | some d ↦ waitWithTimeout d over ]
 
--- Fails if the number `id` is in use or the process is dying. The new thread is woken for a
--- signal only if its creator is.
-unfoldable pub addTask : (i : Nat) (id clearTid : U64) (j : Nat) (x : State) → Option State
-addTask i id clearTid j x =
-    let t = State.task x i in
-    let task = record (KernelTask-new j id clearTid t.blocked) {
-      seccomp = t.seccomp;
-      filterAdders = t.filterAdders;
-      attrs = t.attrs;
-    } in
-    if State-pidInUse x id || List.any x.ending (λ y. y.tid == id) || ThreadGroup-dying x.group
+-- The file and offset, for a shared key in a shared mapping.
+unfoldable pub State-futexFile : (x : State) (key : FutexKey) → Option (U64 × Nat)
+State-futexFile x key =
+    if key.isPrivate
     then none
-    else some (record x {
-      threads = j ∷ x.threads;
-      tasks = task ∷ x.tasks;
-      spuriouslyWoken =
-          if State-signalPending x i || List.contains x.spuriouslyWoken i
-          then j ∷ x.spuriouslyWoken
-          else List.filter (◌!= j) x.spuriouslyWoken;
-    })
+    else Option.bind (AddressSpace.lookup (State.space x) read (Bits.toNat key.address))
+        (Frames-fileOffsetAt x.frames)
 
-unfoldable pub isThreadReply : OrError U64 → Bool
-isThreadReply (OrError.error error) = 0 <ᵇ error && error <ᵇ ERESTARTSYS
-isThreadReply (OrError.ok id) = isTaskId id
+-- A private key is only an aligned user address. A shared one also names a shared mapping, or
+-- writable memory.
+unfoldable pub State-validKey : (x : State) (key : FutexKey) → Bool
+State-validKey x key =
+    let a = Bits.toNat key.address in
+    a % 4 == 0
+    && (if key.isPrivate
+        then State-isUserAddress x key.address
+        else Option.isSome (AddressSpace.lookup (State.space x) write a)
+          || Option.isSome (State-futexFile x key))
 
--- The world gives the number or refuses. In a dying process it need not reply.
-unfoldable pub askThreadId : M U64
-askThreadId = do
-  elim (← awaitReply Request.threadId isThreadReply λ x. ThreadGroup-dying x.group) [
-    | none ↦ failAny
-    | some a ↦ orFail a
+-- Only this address space can use it.
+unfoldable pub State-isInternalFutex : (x : State) (key : FutexKey) → Bool
+State-isInternalFutex x key = State-validKey x key && Option.isNone (State-futexFile x key)
+
+-- Other processes may use it, so the world keeps the queue.
+unfoldable pub State-isExternalFutex : (x : State) (key : FutexKey) → Bool
+State-isExternalFutex x key = State-validKey x key && Option.isSome (State-futexFile x key)
+
+-- A key that is not internal is undefined.
+unfoldable pub checkFutexKey : (key : FutexKey) → M Unit
+checkFutexKey key = do
+  failIf (FutexKey-malformed key) EINVAL
+  demand (State-isInternalFutex (← get) key)
+
+-- For a call that reads the word. A key that is not internal must be in read-only memory with no
+-- file, which has no shared keys, and the call fails.
+unfoldable pub checkWaitKey : (key : FutexKey) → M Unit
+checkWaitKey key = do
+  failIf (FutexKey-malformed key) EINVAL
+  x ← get
+  when (MmState-mustFault x.mm read key.address)
+      do growToRefused x.mm [ Buffer-word32 key.address read ]; fail EFAULT
+  when (! State-isInternalFutex x key) do
+    demand
+        (MmState-mustFault x.mm write key.address && MmState-anonymousAt x.mm (pageOf key.address))
+    fail EFAULT
+
+unfoldable pub enqueueIfEqual : (i : Nat) (key : FutexKey) (expected : Bits 32) → M Unit
+enqueueIfEqual i key expected = do
+  drain
+  found ←
+      load32 key.address
+        λ v x. if v == expected then record x { futexQueue = x.futexQueue ++ [ (i, key) ] } else x
+  failIf (found != expected) EAGAIN
+
+-- A thread that has not been woken may leave its queue. Unless `mayEnd` then ends the wait, it
+-- looks the first key up again and joins its queue.
+unfoldable pub retryWait :
+    (i : Nat) (key : FutexKey) (expected : Bits 32) (mayEnd : M Unit) (times : Nat) → M Unit
+retryWait i key expected mayEnd zero = pure tt
+retryWait i key expected mayEnd (suc times) = do
+  when (← chance futexRetry) do
+    x ← getModifyState (unqueue [ i ])
+    when (State-queued x i) do
+      demand (State-isInternalFutex x key)
+      mayEnd
+      checkWaitKey key
+      enqueueIfEqual i key expected
+      retryWait i key expected mayEnd times
+
+unfoldable pub joinQueue :
+    (i : Nat) (key : FutexKey) (expected : Bits 32) (mayEnd : M Unit) → M Unit
+joinQueue i key expected mayEnd = do
+  checkWaitKey key
+  times ← choose retries
+  enqueueIfEqual i key expected
+  retryWait i key expected mayEnd times
+
+-- The time may be up, which shows as a reply alone.
+unfoldable pub mayTimeOut : (d : TimeLimit) → M Unit
+mayTimeOut d = do
+  late ← awaitReply (TimeLimit-request d) (λ _. true) λ _. true
+  failIf (Option.isSome late) ETIMEDOUT
+
+-- Between two attempts the time may be up, or a signal may give `code`.
+unfoldable pub mayEndWait : (i : Nat) (time : Option TimeLimit) (code : Errno) → M Unit
+mayEndWait i time code = do forM mayTimeOut (List.ofOption time); mayBeInterrupted i (λ x. x) code
+
+unfoldable pub futexWait :
+    (i : Nat) (key : FutexKey) (expected : Bits 32) (time : Option TimeLimit) → M Unit
+futexWait i key expected time = do
+  let code = if Option.isSome time then ERESTART_RESTARTBLOCK else ERESTARTSYS
+  joinQueue i key expected (mayEndWait i time code)
+  finishWait i code (← sleepUntil i time λ y. ! State-queued y i)
+
+unfoldable pub FutexKey-overlaps : (a b : FutexKey) → Bool
+FutexKey-overlaps a b =
+    a.address == b.address && a.isPrivate == b.isPrivate && a.mask &&& b.mask != 0 # 32
+
+unfoldable pub State-piLock : (x : State) (key : FutexKey) → Option PiLock
+State-piLock x key = List.find? (λ l. FutexKey-overlaps l.key key) x.piLocks
+
+-- The first `count` waiters: those in `wakeFirst`, then the oldest.
+unfoldable pub State-selectWaiters : (x : State) (key : FutexKey) (count : Nat) → List Nat
+State-selectWaiters x key count =
+    let waiting = List.map (λ y. y.0) (List.filter (λ y. FutexKey-overlaps y.1 key) x.futexQueue) in
+    let order =
+      List.filter (List.contains waiting) x.wakeFirst
+      ++ List.filter (λ j. ! List.contains x.wakeFirst j) waiting in
+    if State-isInternalFutex x key then List.take count order else []
+
+abbrev pub State-hasWaiters : (x : State) (key : FutexKey) → Bool
+State-hasWaiters x key = List.any x.futexQueue λ y. FutexKey-overlaps y.1 key
+
+unfoldable pub State-queuedAt : (x : State) (i : Nat) (key : FutexKey) → Bool
+State-queuedAt x i key = List.any x.futexQueue λ y. y.0 == i && FutexKey-overlaps y.1 key
+
+unfoldable pub unqueueAt : (key : FutexKey) (threads : List Nat) (x : State) → State
+unqueueAt key threads x = record x {
+  futexQueue =
+      List.filter (λ y. ! (List.contains threads y.0 && FutexKey-overlaps y.1 key)) x.futexQueue;
+}
+
+unfoldable pub waiterCount : (x : State) (key : FutexKey) (most : Nat) → U64
+waiterCount x key most = Bits.ofNat 64 (List.length (State-selectWaiters x key most))
+
+-- Those who are queued for a lock that inherits priorities cannot be woken.
+unfoldable pub wakeWaiters : (key : FutexKey) (count : Nat) → M U64
+wakeWaiters key count = do
+  drain
+  x ← getModifyState λ y. unqueueAt key (State-selectWaiters y key count) y
+  when (Option.isSome (State-piLock x key))
+      do demand (List.isEmpty (State-selectWaiters x key count)); fail EINVAL
+  pure (waiterCount x key count)
+
+-- Linux looks for a word that is not promised, and may not find it.
+unfoldable pub lookUpLate : (a : U64) → M Unit
+lookUpLate a = do
+  demandCopiesStay (PageRange.around a 4)
+  failIf (! (← chance countsAsMapped)) EFAULT
+
+-- A wake may come after the word was freed, and may then fail. If the page may come from a file
+-- when Linux looks it up again, or a call is removing it, the wake may go to the queue of a file.
+unfoldable pub wakeLate : (key : FutexKey) (count : Nat) → M U64
+wakeLate key count = do
+  lookUpLate key.address
+  x ← getMm
+  let p = PageRange.around key.address 4
+  let fromFile =
+      MmState-mapsAny x p (MmState-isImmovable x)
+      || ! List.all x.remapping λ y. PageRange.disjoint y.1 p
+  if (← chance wakeFindsFile) && ! key.isPrivate && fromFile
+      then do drain; mayFail (fail EINVAL); pure (Bits.ofNat 64 (← choose (upTo count)))
+      else wakeWaiters key count
+
+-- No thread may wait on a word that was freed.
+unfoldable pub futexWake : (key : FutexKey) (count : Nat) → M U64
+futexWake key count = do
+  let most = if 0 <ᵇ count && count <ᵇ 2 ^ 31 then count else 1
+  failIf (FutexKey-malformed key) EINVAL
+  x ← get
+  if State-isInternalFutex x key
+      then wakeWaiters key most
+      else do demand (! State-hasWaiters x key); wakeLate key most
+
+unfoldable pub futexChanges : (v : Bits 32) → List (Nat × (Bits 32 → Bits 32))
+futexChanges v = [
+  (FUTEX_OP_SET, λ _. v),
+  (FUTEX_OP_ADD, λ x. x + v),
+  (FUTEX_OP_OR, λ x. x ||| v),
+  (FUTEX_OP_ANDN, λ x. x &&& ~~~ v),
+  (FUTEX_OP_XOR, λ x. x ^^^ v),
+]
+
+unfoldable pub futexTests : (v : Bits 32) → List (Nat × (Bits 32 → Bool))
+futexTests v = [
+  (FUTEX_OP_CMP_EQ, λ x. x == v),
+  (FUTEX_OP_CMP_NE, λ x. x != v),
+  (FUTEX_OP_CMP_LT, λ x. Bits.slt x v),
+  (FUTEX_OP_CMP_LE, λ x. Bits.sle x v),
+  (FUTEX_OP_CMP_GT, Bits.slt v),
+  (FUTEX_OP_CMP_GE, Bits.sle v),
+]
+
+-- Change the word at `to`, wake, and wake there too if the old word passes the test. The stack
+-- does not grow to that word, so it is checked as a shared key. A change that keeps every value
+-- only reads. It may come after the word was freed, if no thread waits on either word, and may
+-- then fail.
+unfoldable pub futexWakeOp : (key : FutexKey) (to : U64) (count more : Nat) (code : Bits 32) → M U64
+futexWakeOp key to count more code = do
+  let given = Bits.sext 32 (Bits.slice code 12 12)
+  let v = if Bits.msb code then 1 # 32 <<< Bits.field given 0 5 else given
+  change ← orUnmodelled (List.lookup (Bits.field code 28 3) (futexChanges v))
+  test ←
+      orUnmodelled
+        (List.lookup (Bits.field code 24 4) (futexTests (Bits.sext 32 (Bits.slice code 0 12))))
+  let other = record key { address = to }
+  let keeps = key.isPrivate && v == 0 # 32 && Bits.field code 28 3 != FUTEX_OP_SET
+  checkFutexKey key
+  checkFutexKey (record other { isPrivate = keeps })
+  drain
+  found ← peek (Buffer-word32 to read)
+  let writable = State-isInternalFutex found.1 (record other { isPrivate = false })
+  let idle : FutexKey → Bool =
+      λ word. ! State-hasWaiters found.1 word && Option.isNone (State-piLock found.1 word)
+  if keeps && idle other && (writable || idle key)
+      then do when (! writable) (lookUpLate to); futexWake key count
+      else do
+        demand writable
+        old ←
+            if keeps
+            then orUnmodelled (Option.map (Bits.ofBytes 32) found.0)
+            else change32 to change
+        woken ← futexWake key count
+        if test old
+            then do pure (woken + (← futexWake other more))
+            else pure woken
+
+-- `ahead` says how many of the new waiters go just before a thread at `to`. The rest go last.
+unfoldable pub mergeWaiters :
+    (to : FutexKey) (ahead : List (Nat × Nat)) (new : List (Nat × FutexKey))
+    → List (Nat × FutexKey)
+    → List (Nat × FutexKey)
+mergeWaiters to ahead new [] = new
+mergeWaiters to ahead new (y ∷ rest) =
+    let count = if FutexKey-overlaps y.1 to then Option.getD (List.lookup y.0 ahead) 0 else 0 in
+    List.take count new ++ y ∷ mergeWaiters to ahead (List.drop count new) rest
+
+-- Wake the first waiters, and move the next ones to `to`.
+unfoldable pub wakeAndMove :
+    (key : FutexKey) (to : U64) (woken moved : Nat) (ahead : List (Nat × Nat)) (x : State) → State
+wakeAndMove key to woken moved ahead x =
+    let left = unqueue (State-selectWaiters x key woken) x in
+    let threads = State-selectWaiters left key moved in
+    let new : List (Nat × FutexKey) =
+      List.map (λ (y : Nat × FutexKey). (y.0, record y.1 { address = to }))
+        (List.filter (λ y. List.contains threads y.0) left.futexQueue) in
+    let rest = (unqueue threads left).futexQueue in
+    record x { futexQueue = mergeWaiters (record key { address = to }) ahead new rest }
+
+-- No waiter at `key` may wait on several words, or for a `PiLock`. If both words share a queue in
+-- Linux, those moved may stand anywhere among those at `to`.
+unfoldable pub prepareRequeue :
+    (key : FutexKey) (to : U64) (woken moved : Nat) → M (List (Nat × Nat))
+prepareRequeue key to woken moved = do
+  failIf (2 ^ 31 ≤ᵇ max woken moved) EINVAL
+  checkFutexKey key
+  checkFutexKey (record key { address = to })
+  drain
+  x ← get
+  demand
+      (Option.isNone (State-piLock x key) && ! List.any x.waitingOnMany λ j. State-queuedAt x j key)
+  let taken = State-selectWaiters x key (woken + moved)
+  mapM (λ (y : Nat × FutexKey). do pure (y.0, (← choose (upTo (List.length taken)))))
+      (List.filter (λ y. y.1.address == to) (unqueue taken x).futexQueue)
+
+unfoldable pub futexRequeue : (key : FutexKey) (to : U64) (woken moved : Nat) → M U64
+futexRequeue key to woken moved = do
+  ahead ← prepareRequeue key to woken moved
+  pure (waiterCount (← getModifyState (wakeAndMove key to woken moved ahead)) key (woken + moved))
+
+-- Only if the word is as expected. The number reported is left open.
+unfoldable pub futexCmpRequeue :
+    (expected : Bits 32) (key : FutexKey) (to : U64) (woken moved : Nat) → M U64
+futexCmpRequeue expected key to woken moved = do
+  ahead ← prepareRequeue key to woken moved
+  checkWaitKey key
+  found ←
+      load32 key.address λ v x. if v == expected then wakeAndMove key to woken moved ahead x else x
+  reported ← choose (upTo (woken + moved))
+  failIf (found != expected) EAGAIN
+  pure (Bits.ofNat 64 reported)
+
+-- ## Repeated attempts
+
+-- All attempts but the last may end early. One that joined all its queues may end the call.
+unfoldable pub retryEarly :
+    {α : Type 0} (attempt : Bool → (Bool → M α) → M α) (mayEnd : M Unit) (times : Nat) → M α
+retryEarly attempt mayEnd zero = attempt false λ _. unmodelled
+retryEarly attempt mayEnd (suc times) = do
+  attempt (← chance futexRetry) λ waited. do when waited mayEnd; retryEarly attempt mayEnd times
+
+-- `attempt` gets the way to wait, which tells whether the time is up. A signal gives `code`.
+unfoldable pub retryWaiting :
+    {α : Type 0} (i : Nat) (code : Errno)
+    (attempt : ((State → Bool) → M Bool) → Bool → (Bool → M α) → M α) (time : Option TimeLimit)
+    → M α
+retryWaiting i code attempt time = do
+  retryEarly (attempt (sleepUntil i time)) (mayEndWait i time code) (← choose retries)
+
+-- ## Locks that inherit priorities
+
+-- The low 30 bits of a lock name its owner, or are zero. Bit 30 marks a dead owner, bit 31 waiters.
+unfoldable pub heldBy : (id : U64) (v : Bits 32) → Bool
+heldBy id v = Bits.field v 0 30 == Bits.toNat id
+
+unfoldable pub lockWord : (id : U64) (died waiters : Bool) → Bits 32
+lockWord id died waiters = Bits.slice id 0 32 ||| Bits.ofFlags 32 [ (30, died), (31, waiters) ]
+
+-- A lock is forgotten once no thread is queued.
+unfoldable pub setPiLock : (key : FutexKey) (new : Option PiLock) (x : State) → State
+setPiLock key new x =
+    let kept = Option.filter (λ l. ! List.isEmpty (l.waiting ++ l.leaving)) new in
+    record x {
+      piLocks = List.ofOption kept ++ List.filter (λ l. ! FutexKey-overlaps l.key key) x.piLocks;
+    }
+
+unfoldable pub onPiLock : (key : FutexKey) (f : PiLock → PiLock) (x : State) → State
+onPiLock key f x = setPiLock key (Option.map f (State-piLock x key)) x
+
+-- The word is checked as in `futexWakeOp`. A child of `vfork` and plain waits are left out.
+unfoldable pub updateLock :
+    (key : FutexKey) (f : Bits 32 × State → Bits 32 × State) → M (Bits 32 × State)
+updateLock key f = do
+  checkFutexKey (record key { isPrivate = false })
+  y ← update32 key.address f
+  demand (! y.1.inVfork && ! State-hasWaiters y.1 key)
+  pure y
+
+-- Thread `j` is `i`, or waits for it through a chain of locks.
+unfoldable pub State-waitsFor : (x : State) (i j left : Nat) → Bool
+State-waitsFor x i j zero = j == i
+State-waitsFor x i j (suc left) =
+    j == i
+    || List.any x.piLocks
+        λ l. List.contains l.waiting j && Option.any (λ k. State-waitsFor x i k left) l.owner
+
+unfoldable pub State-namedBy : (x : State) (v : Bits 32) → Option Nat
+State-namedBy x v =
+    Option.map (λ (t : KernelTask). t.thread)
+      (List.find? (λ t. heldBy t.tid v) (x.tasks ++ x.ending))
+
+-- What thread `i` waits for, if `v` names the owner or marks it as dead.
+unfoldable pub State-lockToJoin :
+    (x : State) (i : Nat) (key : FutexKey) (v : Bits 32) → Option PiLock
+State-lockToJoin x i key v =
+    let named = State-namedBy x v in
+    let new : Nat → PiLock =
+      λ j. record { key = key; owner = some j; waiting = []; leaving = [] } in
+    Option.filter
+      (λ l.
+        l.owner != some i
+        && (if heldBy (0 # 64) v then Bits.bit v 30 else Option.isSome named && named == l.owner))
+      (Option.or (State-piLock x key) (Option.map new named))
+
+unfoldable pub State-lockIsFree : (x : State) (key : FutexKey) (v : Bits 32) → Bool
+State-lockIsFree x key v = Option.isNone (State-piLock x key) && heldBy (0 # 64) v
+
+-- Take a free lock, or join the queue. The first to join marks the word.
+unfoldable pub enterLock : (i : Nat) (key : FutexKey) (y : Bits 32 × State) → Bits 32 × State
+enterLock i key y =
+    let taken = lockWord (State.task y.1 i).tid (Bits.bit y.0 30) false in
+    elim (State-lockToJoin y.1 i key y.0) [
+      | none ↦ (if State-lockIsFree y.1 key y.0 then taken else y.0, y.1)
+      | some l ↦ (Bits.setBit y.0 31 (Bits.msb y.0 || Option.isNone (State-piLock y.1 key)),
+          setPiLock key (some (record l { waiting = l.waiting ++ [ i ] })) y.1)
+    ]
+
+-- False if the lock was free. Unless it is free or names the caller, there must be a `lockToJoin`
+-- or a dying process, and its owner must not wait for the caller.
+unfoldable pub joinLock : (i : Nat) (key : FutexKey) → M Bool
+joinLock i key = do
+  y ← updateLock key (enterLock i key)
+  let lock = State-lockToJoin y.1 i key y.0
+  failIf (heldBy (State.task y.1 i).tid y.0) EDEADLK
+  demand (Option.isSome lock || State-lockIsFree y.1 key y.0 || ThreadGroup-dying y.1.group)
+  demand (
+      ! Option.any (λ l. Option.any (λ j. State-waitsFor y.1 i j (List.length y.1.piLocks)) l.owner)
+        lock)
+  pure (Option.isSome lock)
+
+-- The first in `wakeFirst`, or else the oldest.
+unfoldable pub State-firstOf : (x : State) (threads : List Nat) → Option Nat
+State-firstOf x threads =
+    Option.or (List.find? (List.contains threads) x.wakeFirst) (List.head? threads)
+
+-- Until an owner has taken the lock, the first waiter may take it.
+unfoldable pub State-lockIsFor : (x : State) (i : Nat) (key : FutexKey) → Bool
+State-lockIsFor x i key =
+    Option.any
+      (λ l.
+        l.owner == some i
+        || (Option.all (List.contains l.waiting) l.owner && State-firstOf x l.waiting == some i))
+      (State-piLock x key)
+
+unfoldable pub stopWaiting : (i : Nat) (key : FutexKey) (y : Bits 32 × State) → Bits 32 × State
+stopWaiting i key y =
+    let overtakes =
+      State-lockIsFor y.1 i key && Option.any (λ l. l.owner != some i) (State-piLock y.1 key) in
+    let died = Bits.bit y.0 30 || Option.any (λ l. Option.isNone l.owner) (State-piLock y.1 key) in
+    let left = λ (l : PiLock). record l {
+      owner = if overtakes then some i else l.owner;
+      waiting = List.filter (λ j. j != i) l.waiting;
+      leaving = i ∷ l.leaving;
+    } in
+    (if overtakes then lockWord (State.task y.1 i).tid died true else y.0, onPiLock key left y.1)
+
+-- True if the thread has the lock.
+unfoldable pub leaveLock : (i : Nat) (key : FutexKey) → M Bool
+leaveLock i key = do
+  y ← update32 key.address (stopWaiting i key)
+  modifyState (onPiLock key λ l. record l { leaving = List.filter (λ j. j != i) l.leaving })
+  pure (State-lockIsFor y.1 i key)
+
+-- A waiter that leaves `early` and without the lock tries `again`. One that leaves later without it
+-- fails with EAGAIN, unless it `waits`.
+unfoldable pub tryLock :
+    (i : Nat) (key : FutexKey) (waits : Bool) (sleep : (State → Bool) → M Bool) (early : Bool)
+    (again : Bool → M Unit)
+    → M Unit
+tryLock i key waits sleep early again = do
+  when (← joinLock i key) do
+    late ← if early then pure false else sleep λ y. State-lockIsFor y i key
+    when (! (← leaveLock i key)) do
+      failIf (! early && ! waits) EAGAIN
+      failIf late ETIMEDOUT
+      if early then again true else failInterrupted i ERESTARTNOINTR
+
+unfoldable pub futexLockPi : (i : Nat) (key : FutexKey) (realtime : Bool) (limit : U64) → M Unit
+futexLockPi i key realtime limit = do
+  retryWaiting i ERESTARTNOINTR (tryLock i key true) (← readTimeLimit realtime true limit)
+
+unfoldable pub futexTrylockPi : (i : Nat) (key : FutexKey) → M Unit
+futexTrylockPi i key = do
+  retryEarly (tryLock i key false λ _. pure false) (pure tt) (← choose retries)
+
+-- Name the next owner, or free the lock.
+unfoldable pub passLock : (key : FutexKey) (y : Bits 32 × State) → Bits 32 × State
+passLock key y = elim (Option.bind (State-piLock y.1 key) λ l. State-firstOf y.1 l.waiting) [
+  | none ↦ (0 # 32, setPiLock key none y.1)
+  | some j ↦ (lockWord (State.task y.1 j).tid false true,
+      onPiLock key (λ l. record l { owner = some j }) y.1)
+]
+
+unfoldable pub loadHeld : (i : Nat) (key : FutexKey) → M (Bits 32)
+loadHeld i key = do
+  demand (! FutexKey-malformed key)
+  seen ← load32 key.address λ _ x. x
+  failIf (! heldBy (State.task (← get) i).tid seen) EPERM
+  pure seen
+
+-- The word must stay as it is, and the caller must be the owner.
+unfoldable pub futexUnlockPi : (i : Nat) (key : FutexKey) → M Unit
+futexUnlockPi i key = do
+  seen ← loadHeld i key
+  y ← updateLock key (passLock key)
+  demand (y.0 == seen && Option.all (λ l. l.owner == some i) (State-piLock y.1 key))
+
+-- ## The call
+
+pub data FutexOp : Type 0 where
+  wait : (realtime absolute : Bool) → FutexOp
+  lockPi : (realtime : Bool) → FutexOp
+  wake wakeOp requeue cmpRequeue trylockPi unlockPi : FutexOp
+
+unfoldable pub FutexOp-decode : (command : Nat) → Option FutexOp
+FutexOp-decode command = List.lookup command [
+  (FUTEX_WAIT, wait false false),
+  (FUTEX_WAIT_BITSET, wait false true),
+  (FUTEX_WAIT_BITSET + FUTEX_CLOCK_REALTIME, wait true true),
+  (FUTEX_WAKE, wake),
+  (FUTEX_WAKE_BITSET, wake),
+  (FUTEX_REQUEUE, requeue),
+  (FUTEX_CMP_REQUEUE, cmpRequeue),
+  (FUTEX_WAKE_OP, wakeOp),
+  (FUTEX_LOCK_PI, lockPi true),
+  (FUTEX_LOCK_PI2, lockPi false),
+  (FUTEX_LOCK_PI2 + FUTEX_CLOCK_REALTIME, lockPi true),
+  (FUTEX_TRYLOCK_PI, trylockPi),
+  (FUTEX_UNLOCK_PI, unlockPi),
+]
+
+-- Linux's other commands move waiters to a lock, and are undefined. Unknown ones fail, some after
+-- the time is read.
+unfoldable pub decodeOrFail : (command : Nat) (limit : U64) → M FutexOp
+decodeOrFail command limit = elim (FutexOp-decode command) [
+  | some op ↦ pure op
+  | none ↦ do
+    let clocked : List Nat → Bool = λ l. List.any l λ x. x + FUTEX_CLOCK_REALTIME == command
+    demand (
+        ! List.contains [ FUTEX_WAIT_REQUEUE_PI, FUTEX_CMP_REQUEUE_PI ] command
+        && ! clocked [ FUTEX_WAIT_REQUEUE_PI ])
+    when (clocked [ FUTEX_WAIT, FUTEX_LOCK_PI ] && limit != 0 # 64) (void (pinTimespec limit))
+    fail ENOSYS
+]
+
+unfoldable pub internalFutex : (i : Nat) (key : FutexKey) (v limit to last : U64) → FutexOp → M U64
+internalFutex i key v limit to last (wait realtime absolute) = do
+  returnZero (futexWait i key (Bits.slice v 0 32) (← readTimeLimit realtime absolute limit))
+internalFutex i key v limit to last wake = futexWake key (Bits.field v 0 32)
+internalFutex i key v limit to last wakeOp =
+    futexWakeOp key to (Bits.field v 0 32) (Bits.field limit 0 32) (Bits.slice last 0 32)
+internalFutex i key v limit to last requeue =
+    futexRequeue key to (Bits.field v 0 32) (Bits.field limit 0 32)
+internalFutex i key v limit to last cmpRequeue =
+    futexCmpRequeue (Bits.slice last 0 32) key to (Bits.field v 0 32) (Bits.field limit 0 32)
+internalFutex i key v limit to last (lockPi realtime) =
+    returnZero (futexLockPi i key realtime limit)
+internalFutex i key v limit to last trylockPi = returnZero (futexTrylockPi i key)
+internalFutex i key v limit to last unlockPi = returnZero (futexUnlockPi i key)
+
+-- ## Queues of the world
+
+-- The key as the world sees it. Only keys with a file are sent.
+unfoldable pub State-futexFileArg : (x : State) (key : FutexKey) → Arg
+State-futexFileArg x key =
+    let place = Option.getD (State-futexFile x key) (0 # 64, 0) in
+    fileOffset place.0 (Bits.ofNat 64 place.1)
+
+-- Linux can change the word.
+unfoldable pub State-isWritableExternal : (x : State) (key : FutexKey) → Bool
+State-isWritableExternal x key =
+    State-isExternalFutex x key
+    && Option.isSome (AddressSpace.lookup (State.space x) write (Bits.toNat key.address))
+
+-- An unused time or second address is zero. An unused last argument is the full mask, or zero for a
+-- requeue. An unlock sends the word that it saw as the time. Looking up the first word may fail
+-- before the second address is checked.
+unfoldable pub externalFutex :
+    (i : Nat) (x : State) (key : FutexKey) (command : Nat) (v limit to last : U64) (op : FutexOp)
+    → M U64
+externalFutex i x key command v limit to last op =
+    let int : U64 → Arg = λ w. value (Param-truncate w Param.int) in
+    let args : Arg → Arg → U64 → List Arg =
+      λ a b c. [ State-futexFileArg x key, int (Bits.ofNat 64 command), int v, a, b, int c ] in
+    let ask = askWhile i Sysno.futex Result.small in
+    let plain : (State → Bool) → Arg → M U64 =
+      λ kept time. ask kept (args time (int (0 # 64)) (Bits.zext 64 key.mask)) in
+    let timed : (State → Bool) → M U64 = (λ kept. do
+      if limit == 0 # 64
+          then plain kept (int (0 # 64))
+          else do plain kept (input (← pinTimespec limit))) in
+    let other = record key { address = to } in
+    let both : (State → Bool) → U64 → M U64 =
+      λ kept c. ask kept (args (int limit) (State-futexFileArg x other) c) in
+    let move : U64 → M U64 = (λ expected. do
+      failIf (Bits.bit v 31 || Bits.bit limit 31) EINVAL
+      when (Bits.field to 0 2 != 0) (failAmong EINVAL [ EFAULT ])
+      demand (State-isExternalFutex x other)
+      both (λ y. List.all [ key, other ] (State-isExternalFutex y)) expected) in
+    elim op [
+      | wait _ _ ↦ timed λ y. State-isExternalFutex y key
+      | wake ↦ plain (λ _. true) (int (0 # 64))
+      | wakeOp ↦ do
+        demand (State-isExternalFutex x other)
+        both (λ y. State-isExternalFutex y key && State-isWritableExternal y other) last
+      | requeue ↦ move (0 # 64)
+      | cmpRequeue ↦ move last
+      | lockPi _ ↦ timed λ y. State-isWritableExternal y key
+      | trylockPi ↦ plain (λ y. State-isWritableExternal y key) (int (0 # 64))
+      | unlockPi ↦ do
+        seen ← loadHeld i key
+        plain (λ y. State-isWritableExternal y key) (int (Bits.zext 64 seen))
+    ]
+
+unfoldable pub futex : (i : Nat) (a futexOp v limit to last : U64) → M U64
+futex i a futexOp v limit to last = do
+  let command = Bits.field (futexOp &&& ~~~ FUTEX_PRIVATE_FLAG) 0 32
+  let masked =
+      List.contains [ FUTEX_WAIT_BITSET, FUTEX_WAKE_BITSET ] (command % FUTEX_CLOCK_REALTIME)
+  let mask = if masked then Bits.slice last 0 32 else FUTEX_BITSET_MATCH_ANY
+  let key : FutexKey = record {
+    address = a;
+    isPrivate = has futexOp FUTEX_PRIVATE_FLAG;
+    mask = mask;
+  }
+  x ← get
+  op ← decodeOrFail command limit
+  if State-isExternalFutex x key && mask != 0 # 32
+      then externalFutex i x key command v limit to last op
+      else internalFutex i key v limit to last op
+
+-- ## Waiting on several words
+
+-- A key and the value expected.
+abbrev pub FutexWait : Type 0
+FutexWait = FutexKey × Bits 32
+
+-- The queues that the thread joins before it finds a word changed.
+unfoldable pub joinWhileEqual : (i : Nat) → List FutexWait → M (List FutexKey)
+joinWhileEqual i [] = pure []
+joinWhileEqual i (w ∷ rest) = do
+  elim (← KernelProg.attempt (enqueueIfEqual i w.0 w.1)) [
+    | OrError.error _ ↦ pure []
+    | OrError.ok _ ↦ do pure (w.0 ∷ (← joinWhileEqual i rest))
   ]
 
-unfoldable pub spawnThread :
-    (id : U64) (admit : Nat → State → Option State) (child : UserRegs)
-    (hold : Option (State → Bool))
-    → M Unit
-spawnThread id admit child hold = do
-  drain
-  failIf
-      (! (← request {I = interface}
-        (spawn (λ j. started j id) admit (← clobberOnReturn child) hold)))
-      EAGAIN
+-- The last place at which the thread was woken.
+unfoldable pub leaveQueues : (i : Nat) (keys : List FutexKey) → M (Option Nat)
+leaveQueues i keys = do
+  kept ← mapM (λ key. do pure (State-queuedAt (← getModifyState (unqueueAt key [ i ])) i key)) keys
+  modifyState λ x. record x { waitingOnMany = List.filter (λ j. j != i) x.waitingOnMany }
+  pure (List.getLast? (List.map (λ y. y.1) (List.filter (λ y. ! y.0) (List.zipIdx kept))))
 
--- As `addTask`, for a thread that waits for `setBorn`.
-abbrev pub addUnborn : (i : Nat) (id clearTid : U64) (j : Nat) (x : State) → Option State
-addUnborn i id clearTid j x = addTask i id clearTid j (record x { unborn = id ∷ x.unborn })
-
-unfoldable pub setBorn : (id : U64) (x : State) → State
-setBorn id x = record x { unborn = List.filter (◌!= id) x.unborn }
-
--- The thread can get signals before its number is stored at `a`, and runs after.
-unfoldable pub spawnParentSettid :
-    (i : Nat) (id : U64) (child : UserRegs) (clearTid a : U64) → M Unit
-spawnParentSettid i id child clearTid a = do
-  spawnThread id (addUnborn i id clearTid) child (some λ x. ! List.contains x.unborn id)
-  store32 a (Bits.slice id 0 32)
-  drain
-  modifyState (setBorn id)
-
--- The thread starts in `retFromFork`, where it stores its number at `childTid`. Its creator may
--- store it at `parentTid`.
-unfoldable pub spawnChildSettid : (i : Nat) (id : U64) (child : UserRegs) (c : CloneArgs) → M Unit
-spawnChildSettid i id child c = do
-  let storing : KernelTask → KernelTask =
-      λ t. if t.tid == id then record t { setChildTid = some c.childTid } else t
-  drain
-  failIf
-      (! (← request {I = interface} (
-        fork (record {
-          regs = child;
-          inModel = true;
-          copied = λ _. 0;
-          admit = λ j _ x. addUnborn i id (CloneArgs-clearTid c) j x;
-          notice = λ j _. started (Option.getD j 0) id;
-        }))))
-      EAGAIN
-  when (CloneArgs-has c CLONE_PARENT_SETTID) (store32 c.parentTid (Bits.slice id 0 32))
-  drain
-  modifyState λ x. setBorn id (record x { tasks = List.map storing x.tasks })
-
--- The number of the new thread may be stored by the thread itself, by its creator, by both or by
--- neither. No thread starts if a signal was due.
-unfoldable pub cloneThread : (i : Nat) (child : UserRegs) (c : CloneArgs) → M U64
-cloneThread i child c = do
-  x ← get
-  demand (isThreadClone c.flags && c.stack != 0 # 64 && ! x.inVfork)
-  id ← askThreadId
-  when (List.any x.pending (KernelTask-accepts (State.task x i))) (failInterrupted i ERESTARTNOINTR)
-  if CloneArgs-has c CLONE_CHILD_SETTID then spawnChildSettid i id child c
-      else if CloneArgs-has c CLONE_PARENT_SETTID
-      then spawnParentSettid i id child (CloneArgs-clearTid c) c.parentTid
-      else spawnThread id (addTask i id (CloneArgs-clearTid c)) child none
-  pure id
-
--- ## Processes
-
--- Optional for `isForkClone` and `isVforkClone`.
-unfoldable pub forkOptionFlags : U64
-forkOptionFlags =
-    CSIGNAL ||| CLONE_PIDFD ||| CLONE_SETTLS ||| CLONE_CHILD_CLEARTID ||| CLONE_CLEAR_SIGHAND
-    ||| CLONE_FS ||| CLONE_PARENT ||| CLONE_SYSVSEM ||| CLONE_UNTRACED ||| CLONE_IO ||| CLONE_NEWNS
-    ||| CLONE_NEWCGROUP ||| CLONE_NEWUTS ||| CLONE_NEWIPC ||| CLONE_NEWUSER ||| CLONE_NEWPID
-    ||| CLONE_NEWNET ||| CLONE_PTRACE ||| CLONE_DETACHED ||| CLONE_INTO_CGROUP ||| CLONE_FILES
-
-unfoldable pub isForkClone : (flags : U64) → Bool
-isForkClone flags =
-    hasFlags flags (0 # 64) (forkOptionFlags ||| CLONE_PARENT_SETTID ||| CLONE_CHILD_SETTID)
-
-unfoldable pub isVforkClone : (flags : U64) → Bool
-isVforkClone flags = hasFlags flags (CLONE_VM ||| CLONE_VFORK) forkOptionFlags
-
-unfoldable pub flushSignalHandlers : (actions : Table Signo Sigaction) → Table Signo Sigaction
-flushSignalHandlers actions =
-    Table.ofFn λ signo. Sigaction-initial ((Table.get actions signo).handler == SIG_IGN)
-
--- For a child that runs as thread `j`. Its `actions` are copied before its memory. It may be woken
--- for a signal of its parent.
-unfoldable pub childSignals :
-    (flags : U64) (actions : Table Signo Sigaction) (j : Nat) (x : Signals) → Signals
-childSignals flags actions j x = record x {
-  actions = if has flags CLONE_CLEAR_SIGHAND then flushSignalHandlers actions else actions;
-  pending = [];
-  timers = Table.const TimerState.once;
-  spuriouslyWoken = [ j ];
-  picked = none;
-  halting = [];
-  stopped = false;
-  unkillable = false;
-}
-
--- The child of thread `i`, as thread `j`.
-unfoldable pub childGroup : (i : Nat) (id : U64) (c : CloneArgs) (j : Nat) (x : State) → ThreadGroup
-childGroup i id c j x =
-    let t = State.task x i in
-    let sharesVm = CloneArgs-has c CLONE_VM in
-    let task = record (KernelTask-new j id (CloneArgs-clearTid c) t.blocked) {
-      setChildTid = if CloneArgs-has c CLONE_CHILD_SETTID then some c.childTid else none;
-      altStack = t.altStack;
-      rseq = if sharesVm then 0 # 64 else t.rseq;
-      rseqLen = t.rseqLen;
-      rseqSig = t.rseqSig;
-      rseqBytes = t.rseqBytes;
-      seccomp = t.seccomp;
-      attrs = Attrs-without (if CloneArgs-has c CLONE_NEWUSER then Attr.creds else []) t.attrs;
-    } in
-    record x.group {
-      pid = id;
-      isRoot = false;
-      threads = [ j ];
-      tasks = [ task ];
-      unborn = [ id ];
-      lastMasks = [];
-      lastStacks = [];
-      ending = [];
-      groupExit = none;
-      inVfork = sharesVm;
-      madeBy = t.tid;
-      wakeFirst = [];
-      endsLate = false;
-      readings = [];
-      firstThread = j;
-      openFiles = OpenFiles-empty;
-      addingFilter = [];
-      parent = if CloneArgs-has c CLONE_PARENT then x.parent else some x.firstThread;
-    }
-
--- ## Copying the address space
-
--- In the child no call is changing a page, so a guard that was changing is `lost`. Wiping removes a
--- guard.
-unfoldable pub copyPageState : (wipe : Bool) (state : PageState) → PageState
-copyPageState wipe state =
-    if List.contains [ guarding, unguarding ] state then lost
-    else if wipe && List.contains [ lazyFree, guard ] state then normal
-    else PageState-settled state
-
--- The child lacks the page, gets an unused frame for it, or has it as it is. No page lies past
--- `stop`.
-unfoldable pub copyPage : (stop : Nat) (x : MmState) (page : Nat) (m : UserPage) → Option UserPage
-copyPage stop x page m =
-    let mark = Table.get x.forkAdvice page in
-    let state =
-      copyPageState mark.wipeOnFork (if Table.get x.borrowed page then lazyFree else m.state) in
-    if mark.dontFork || stop ≤ᵇ page
-    then none
-    else some (record m {
-      frame = if mark.wipeOnFork then x.nextFrame + page else m.frame;
-      state = state;
-    })
-
--- The mappings of files that a child gets.
-unfoldable pub MmState-inheritedFiles : (x : MmState) → List FileMap
-MmState-inheritedFiles x =
-    List.filter
-      (λ v.
-        List.any (PageRange.toList v.pages)
-          λ page. MmState-stillMaps x v page && ! (Table.get x.forkAdvice page).dontFork)
-      x.files
-
--- The stack of the child starts higher if it lacks the lowest page. It grows into frames above
--- those for wiped pages.
-unfoldable pub dupMm : (barriers : List Nat) (stop : Nat) (x : MmState) → MmState
-dupMm barriers stop x =
-    liftStack (λ page. Option.isSome (Table.get x.pages page))
-      (setAsideFrames (record (noteChange Sysno.fork nowhere x) {
-        nextFrame = x.nextFrame + stop;
-        pages = Table.ofFn λ page. Option.bind (Table.get x.pages page) (copyPage stop x page);
-        sealed = Table.ofFn λ page.
-            Table.get x.sealed page
-            && Option.isSome (Option.bind (Table.get x.pages page) (copyPage stop x page));
-        files = MmState-inheritedFiles x;
-        barriers = barriers;
-        locked = Table.const false;
-        locksNew = false;
-        remapping = [];
-        expectedFaults = [];
-        borrowed = Table.const false;
-        futexQueue = [];
-        waitingOnMany = [];
-        piLocks = [];
-      }))
-
--- A new space for the child, whose private frames are `shift` above those of its parent. In
--- another time namespace it cannot go on with a function of the vDSO.
-unfoldable pub addCopy :
-    (child : ProcessState) (barriers : List Nat) (shift : Nat) (x : State) → State
-addCopy child barriers shift x =
-    let stopped = if has x.unshared CLONE_NEWTIME then [] else x.interruptedVdso in
-    let copy = dupMm barriers (State-spacePages x) x.mm in
-    record x {
-      nextFrame = copy.nextFrame + shift;
-      touched =
-          Table.ofFn λ frame. Table.get x.touched (if frame <ᵇ shift then frame else frame - shift);
-      otherSpaces =
-          record {
-            vm = MmState-relocate copy shift;
-            vdsoMap = record x.vdsoMap { interruptedVdso = stopped; seeds = [] };
-            users = [ child ];
-          }
-          ∷ x.otherSpaces;
-    }
-
--- ## The calls
-
--- A child in the model needs a free number and a parent that is not dying. It runs once it is
--- visible, and the parent gets any descriptor for it.
-unfoldable pub startChild :
-    (i : Nat) (flags id : U64) (pidfd : NewFds) (child : ForkChild interface State) → M Unit
-startChild i flags id pidfd child = do
-  let admit : Nat → Nat → State → Option State = λ j shift x.
-      Option.filter (λ _. ! State-pidInUse x id && ! ThreadGroup-dying x.group)
-        (child.admit j shift x)
-  when (! (← request (fork (record child { admit = admit }))))
-      do modifyState (onFds (FdTable-finish i)); failAny
-  modifyState (addChild flags id child.inModel)
-  notify (childVisible id)
-  when child.inModel (modifyState (onPid id (setBorn id)))
-  modifyState λ x. countBirth id (
-      loseFiles (
-        Option.getD (giveFds i 0 pidfd x) (
-          onFds
-            (λ t.
-              FdTable-finish i (List.foldr (λ y u. FdTable-touch y.0 (FdTable-note y u)) t pidfd))
-            x)))
-
--- The barriers are copied before the pages. The words that the call fills stay pinned, so the
--- child may find anything in them.
-unfoldable pub forkCopy :
-    (i : Nat) (flags id : U64) (pidfd : NewFds) (child : (thread : Nat) → State → ProcessState)
-    (regs : UserRegs) (inModel : Bool)
-    → M Unit
-forkCopy i flags id pidfd child regs inModel = do
-  let barriers = (← get).barriers
-  drain
-  startChild i flags id pidfd (record {
-    regs = regs;
-    inModel = inModel;
-    copied = λ x. x.nextFrame;
-    admit = λ j shift x. some (addCopy (child j x) barriers shift x);
-    notice = λ j x. forked id j (some (List.map (λ v. v.number) (MmState-inheritedFiles x.mm)));
-  })
-
--- The caller waits until the child gives the address space back.
-unfoldable pub forkShare :
-    (i : Nat) (flags id : U64) (pidfd : NewFds) (child : (thread : Nat) → State → ProcessState)
-    (regs : UserRegs)
-    → M Unit
-forkShare i flags id pidfd child regs = do
-  unpinAndDrain
-  startChild i flags id pidfd (record {
-    regs = regs;
-    inModel = true;
-    copied = λ _. 0;
-    admit = λ j _ x. some (record x { sharers = child j x ∷ x.sharers });
-    notice = λ j _. forked id j none;
-  })
-  block
-      λ x. ! List.any x.sharers (λ y. y.madeBy == (State.task x i).tid) || ThreadGroup-dying x.group
-
--- The first steps of a child.
-unfoldable pub retFromFork : (i : Nat) (u : UserRegs) → M UserRegs
-retFromFork i u = do
-  block λ x. ! List.contains x.unborn (State.task x i).tid
-  let t = State.task (← get) i
-  forM (λ a. store32 a (Bits.slice t.tid 0 32)) (List.ofOption t.setChildTid)
-  deliverSignal i u
-
--- Linux stores to the word later than the model does, so the stack must have grown to it.
-unfoldable pub demandReached : (used : Bool) (a : U64) → M Unit
-demandReached used a = when used do demand (! MmState-mayGrowTo (← get).mm (pageOf a))
-
--- Linux takes the number of the child and the descriptor for it after the reply, so other threads
--- may free them first.
-unfoldable pub askClone : (i holds : Nat) (args : List Marshalled) → M SyscallReply
-askClone i holds args =
-    let ends : SyscallReply → State → Option State = λ a x.
-      let pidfd = fdsIn (List.headD a.outputs []) in
-      let fits =
-        List.all pidfd (λ n. n <ᵇ 2 ^ 31)
-        && (List.length x.tasks != 1
-            || Option.isSome (giveFds i 0 (List.map (λ n. (n, FdInfo-unknown)) pidfd) x))
-        && ! List.contains [ 1 # 64, x.pid, (State.task x i).tid ] a.result
-        && (List.length x.tasks != 1
-            || ! List.any (State-childrenSince x i x) λ c. c.pid == a.result) in
-      if isErrno a.result then some (onFds (FdTable-finish i) x)
-      else if fits then tryOnFds (λ t. Option.map (FdTable-copy i t) (FdTable-call i t)) x
-      else none in
-    onTable i FdWork.copies holds ends
-      (askUninterruptibly Sysno.clone (λ id. isErrno id || isTaskId id) args)
-
--- The world copies or shares the descriptors and gives the number of the child. A child in the
--- model must stay in the PID namespace. No one else may write the word for its descriptor.
-unfoldable pub cloneProcess : (scope : Scope) (i : Nat) (regs : UserRegs) (c : CloneArgs) → M U64
-cloneProcess scope i regs c = do
-  failIf
-      (CloneArgs-has c CLONE_PIDFD
-        && (CloneArgs-has c CLONE_DETACHED
-            || (CloneArgs-has c CLONE_PARENT_SETTID && c.pidfd == c.parentTid)))
-      EINVAL
-  demand (isForkClone c.flags || (isVforkClone c.flags && ! (← get).inVfork))
-  demandReached (CloneArgs-has c CLONE_PIDFD) c.pidfd
-  room ←
-      marshalArg []
-        (Param.outEvenOnError 4, if CloneArgs-has c CLONE_PIDFD then c.pidfd else 0 # 64)
-  forM pinBuffer (outputs [ room ])
-  old ← getModifyState (expose i)
-  let table = old.fds
-  let alone = List.length old.tasks == 1
-  drain
-  let group = if CloneArgs-has c CLONE_INTO_CGROUP then [ Marshalled-value c.cgroup ] else []
-  a ←
-      askClone i (if CloneArgs-has c CLONE_PIDFD then 1 else 0)
-        (Marshalled-value c.flags ∷ room ∷ group)
-  id ← ofWord a.result
-  modifyState
-      λ x. record (loseFiles x) { fds = Option.filter (λ _. ! CloneArgs-has c CLONE_FILES) x.fds }
-  let apart = has (c.flags ||| (← get).unshared) CLONE_NEWPID
-  demand (! (apart && (CloneArgs-has c CLONE_VM || scope.children regs)))
-  demandReached (CloneArgs-has c CLONE_PARENT_SETTID) c.parentTid
-  when (CloneArgs-has c CLONE_PARENT_SETTID)
-      (copyOut c.parentTid (Bits.toBytes (Bits.slice id 0 32)))
-  let signals = childSignals c.flags (← get).actions
-  let fds : State → Option FdTable = λ x.
-      let files = FdFiles-of (Table.ofFn (State-fdInfo (State-since x i table))) (State-fdTop x) in
-      if CloneArgs-has c CLONE_FILES
-      then none
-      else (ownFds (onFds (λ t. FdTable-of (FdTable-forChild i t) files) x)).fds
-  let child : Nat → State → ProcessState = λ j x. record {
-    signals = signals j x.signals;
-    group = record (childGroup i id c j x) { fds = fds x };
-  }
-  let file : FdInfo =
-      if alone
-      then record { kind = some FileKind.pidfd; access = some O_RDWR; cloexec = some true }
-      else FdInfo-unknown
-  let pidfd : NewFds = List.map (λ n. (n, file)) (fdsIn (List.headD a.outputs []))
-  if CloneArgs-has c CLONE_VM
-      then forkShare i c.flags id pidfd child regs
-      else forkCopy i c.flags id pidfd child regs (scope.children regs)
-  pure id
-
--- The child gets the shapes of the tiles without their data.
-unfoldable pub clone : (scope : Scope) (i : Nat) (u : UserRegs) (c : CloneArgs) → M U64
-clone scope i u c = do
-  let fs = if CloneArgs-has c CLONE_SETTLS then record u.fs { base = c.tls } else u.fs
-  let sp = if c.stack == 0 # 64 then Table.get u.gpr rsp else c.stack
-  let child = record u {
-    gpr = Table.set (Table.set u.gpr rax (0 # 64)) rsp sp;
-    fs = fs;
-    tiles = Tiles.withConfig Tiles.initial (Tiles.config u.tiles);
-  }
-  demandUserAddress fs.base
-  if ! CloneArgs-has c CLONE_THREAD then cloneProcess scope i child c else cloneThread i child c
-
--- A failure to start a thread or process shows in the trace, as does a late restart.
-unfoldable pub cloneLike :
-    (A : Allocator) (cause : SyscallArgs) (i : Nat) (flags : U64) (c : M U64) → M U64
-cloneLike A cause i flags c = do
-  let start = do mayStart A cause flags; c
-  mayBeInterrupted i unpick ERESTARTNOINTR
-  onFail start λ _. notify (refused cause.call)
-
--- The arguments are up to eleven words in memory, and those for chosen numbers must be zero. Linux
--- first tests that any later bytes are zero, so a longer buffer must not fault.
-unfoldable pub clone3 :
-    (A : Allocator) (scope : Scope) (cause : SyscallArgs) (i : Nat) (u : UserRegs) (a size : U64)
+-- A thread that leaves `early` and unwoken tries `again`. It may have met a fault, and reads that
+-- word again.
+unfoldable pub tryWaitv :
+    (i : Nat) (waits : List FutexWait) (sleep : (State → Bool) → M Bool) (early : Bool)
+    (again : Bool → M U64)
     → M U64
-clone3 A scope cause i u a size = do
-  failIf (Bits.toNat size <ᵇ CLONE_ARGS_SIZE_VER0) EINVAL
-  failIf (pageBytes <ᵇ Bits.toNat size) E2BIG
-  when (CLONE_ARGS_SIZE_VER2 <ᵇ Bits.toNat size) (void (pinRead a (Bits.toNat size)))
-  bytes ← copyFromUser a (Bits.toNat size)
-  let word : Nat → U64 = λ n. u64At bytes (8 * n)
-  let flags = word 0
-  let exitSignal = word 4
-  let stack = word 5
-  let stackSize = word 6
-  let cgroup = word 10
-  failIf (List.any (List.drop CLONE_ARGS_SIZE_VER2 bytes) (◌!= 0 # 8)) E2BIG
-  demand (word 8 ||| word 9 == 0 # 64 && ! has flags CLONE_NEWTIME)
-  failIf
-      (has flags (CLONE_DETACHED ||| CSIGNAL)
-        || SIGRTMAX <ᵇ Bits.toNat exitSignal
-        || (has flags (CLONE_THREAD ||| CLONE_PARENT) && exitSignal != 0 # 64)
-        || (has flags CLONE_INTO_CGROUP
-            && (2 ^ 31 ≤ᵇ Bits.toNat cgroup || Bits.toNat size <ᵇ CLONE_ARGS_SIZE_VER2))
-        || (stack == 0 # 64) != (stackSize == 0 # 64))
-      EINVAL
-  demand (Bits.toNat stack + Bits.toNat stackSize ≤ᵇ State-userEnd (← get))
+tryWaitv i waits sleep early again = do
+  forM (λ w. checkFutexKey w.0) waits
+  skipped ← choose (upTo (if early then List.length waits else 0))
+  modifyState λ x. record x { waitingOnMany = i ∷ x.waitingOnMany }
+  keys ← joinWhileEqual i (List.take (List.length waits - skipped) waits)
+  let changed = List.length keys + skipped != List.length waits
+  late ← if early || changed then pure false else sleep λ x. ! List.all keys (State-queuedAt x i)
+  elim (← leaveQueues i keys) [
+    | some place ↦ pure (Bits.ofNat 64 place)
+    | none ↦ do
+      failIf changed EAGAIN
+      failIf late ETIMEDOUT
+      forM (λ w. void (load32 w.0.address λ _ x. x))
+          (List.take 1 (List.drop (List.length keys) waits))
+      if early then again (skipped == 0) else failInterrupted i ERESTARTSYS
+  ]
+
+-- An entry is three words: the value, the address and the flags.
+unfoldable pub readWaits : (a : U64) (count : Nat) → M (List FutexWait)
+readWaits a count = do
+  bytes ← pinRead a (24 * count)
   unpinReads
-  cloneLike A cause i flags (
-      clone scope i u (record {
-        flags = flags ||| exitSignal;
-        stack = stack + stackSize;
-        parentTid = word 3;
-        childTid = word 2;
-        tls = word 7;
-        pidfd = word 1;
-        cgroup = cgroup;
-      }))
+  let word : Nat → Nat → U64 = λ k offset. u64At (List.take 8 (List.drop (24 * k + offset) bytes)) 0
+  demand (List.all (List.range count) λ k. word k 16 &&& (FUTEX2_NUMA ||| FUTEX2_MPOL) == 0 # 64)
+  failIf
+      (List.any (List.range count) λ k.
+        ! hasFlags (word k 16) FUTEX2_SIZE_U32 FUTEX_PRIVATE_FLAG
+        || Bits.field (word k 0) 32 32 != 0)
+      EINVAL
+  pure (
+      List.map
+        (λ k.
+          (record {
+            address = word k 8;
+            isPrivate = has (word k 16) FUTEX_PRIVATE_FLAG;
+            mask = FUTEX_BITSET_MATCH_ANY;
+          },
+            Bits.slice (word k 0) 0 32))
+        (List.range count))
+
+-- The world gets the time, the clock and the words with their values, if it has all the queues.
+-- Otherwise it must have none, and the keys must differ.
+unfoldable pub futexWaitv :
+    (i : Nat) (a : U64) (count flags : Nat) (limit : U64) (clock : Nat) → M U64
+futexWaitv i a count flags limit clock = do
+  failIf
+      (flags != 0
+        || count == 0
+        || FUTEX_WAITV_MAX <ᵇ count
+        || a == 0 # 64
+        || (limit != 0 # 64 && CLOCK_MONOTONIC <ᵇ clock))
+      EINVAL
+  time ← readTimeLimit (clock == CLOCK_REALTIME) true limit
+  waits ← readWaits a count
+  x ← get
+  let outside : State → Bool = λ y. List.all waits λ w. State-isExternalFutex y w.0
+  let words = List.flatMap (λ w. [ State-futexFileArg x w.0, value (Bits.zext 64 w.1) ]) waits
+  if outside x
+      then askWhile i Sysno.futex_waitv Result.small outside (
+          input (List.flatMap (λ d. d.timespec) (List.ofOption time))
+          ∷ value (Bits.ofNat 64 clock)
+          ∷ words)
+      else do
+        demand (List.all waits λ w. List.countP (λ y. FutexKey-overlaps y.0 w.0) waits == 1)
+        retryWaiting i ERESTARTSYS (tryWaitv i waits) time

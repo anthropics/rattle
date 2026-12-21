@@ -1,58 +1,51 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A numeral makes a term 65,536 constructors deep from five characters, so no probed descent
-//! has gone down that far before the elaborator's own walks over the finished term meet it
-//! (`crates/antt-terms/src/stack.rs`; docs/elaborator/s4 §4.5 "numerals"). On a stack too small
-//! for a frame per constructor, each program here must end in an answer, the item's `ResourceLimit`
-//! refusal, and not in "has overflowed its stack", which aborts the test process.
+//! Cost guard: matches §7.9's occurs check on a solved index reads it back FOLDED first and unfolds
+//! only to confirm an occurrence the folded form reports (clauses/lower/unify.rs `occurs`;
+//! matches §7.9, the solution step's as-built note). `hdHeavy` matches `rcons` at indices
+//! that compute to `ucons (heavy x) …`, where `heavy x`'s normal form is a tree of 2¹² leaves in
+//! each of sixteen branches: read back fully unfolded, its
+//! four solutions cost 4.8 M elaboration steps (linear in that normal form); folded, `hdHeavy`
+//! costs what `hdLight` — the same program over a constant index function — does. The counts
+//! are deterministic; the bounds are the measured figures with about a fifth of headroom, so a
+//! change that reads solutions back unfolded again trips `hdHeavy`'s and one that shifts a few
+//! thousand steps does not. Re-measure and restate when the clause compiler's terms change on
+//! purpose.
 
-use antt_elab::session::{CheckOptions, check_file_with};
+use std::path::Path;
 
-const NAT: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfixl 6 ◌+◌\nabbrev ◌+◌ : ℕ → ℕ → ℕ\nzero + n = n\nsuc m + n = suc (m + n)\n\n";
-
-/// The kind of `name`'s first error when `NAT` and `decls` are checked on a 4 MiB thread.
-fn first_error_on_a_small_stack(decls: &str, name: &'static str) -> Option<String> {
-    let src = format!("{NAT}{decls}");
-    let bytes = 4 << 20;
-    std::thread::Builder::new()
-        .stack_size(bytes)
-        .spawn(move || {
-            let stack = antt_terms::StackBudget::at_thread_entry(bytes);
-            let checked = check_file_with(&src, CheckOptions::on(stack));
-            assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-            let d = (checked.decls.iter().find(|d| d.name == name)).expect("the declaration");
-            d.errors.first().map(|e| e.kind.name())
-        })
-        .expect("a thread")
-        .join()
-        .expect("the check answers")
-}
-
-/// Synthesizing a section shifts the application so far (`termmap`), before anything probed has
-/// walked the numeral.
 #[test]
-fn a_term_pass_over_a_numeral_probes_the_stack() {
-    let kind =
-        first_error_on_a_small_stack("abbrev t : ℕ\nt = let g = (65536 +◌) in g zero\n", "t");
-    assert_eq!(kind.as_deref(), Some("ResourceLimit"));
-}
-
-/// A recursive call's argument and a `where` function's body are scanned for what they mention by a
-/// recursion that holds no store and so cannot probe (`Scan::go`): it walks the chain in a loop.
-#[test]
-fn the_unifiers_scan_takes_no_stack_for_a_numeral() {
-    for (decls, name) in [
-        (
-            "abbrev f : ℕ → ℕ → ℕ\nf zero k = k\nf (suc n) k = f n 65536\n",
-            "f",
-        ),
-        (
-            "abbrev g : ℕ → ℕ\ng n = go n\n  where\n    go : ℕ → ℕ\n    go m = 65536\n",
-            "g",
-        ),
-    ] {
-        let kind = first_error_on_a_small_stack(decls, name);
-        assert_eq!(kind.as_deref(), Some("ResourceLimit"), "{name}");
-    }
+fn the_occurs_check_reads_a_solved_index_back_unfolded_only_to_confirm_an_occurrence() {
+    antt_terms::with_large_stack(|stack| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/surface/accept/clauses/OccursCheckFoldedFirst.antt")
+            .canonicalize()
+            .expect("the fixture beside crates/");
+        let src = std::fs::read_to_string(&path).expect("readable");
+        let opts = antt_elab::session::CheckOptions::on(stack);
+        let checked = antt_elab::session::check_path(&path, &src, opts);
+        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+        let steps = |name: &str| {
+            let d = checked
+                .decls
+                .iter()
+                .find(|d| d.name == name)
+                .unwrap_or_else(|| panic!("no declaration {name}: {:?}", checked.decls));
+            assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
+            d.steps.elaboration
+        };
+        // measured when set: hdLight 82,563, hdHeavy 87,100 (4,806,910 reading back unfolded)
+        let (light, heavy) = (steps("hdLight"), steps("hdHeavy"));
+        assert!(
+            heavy <= 105_000,
+            "`hdHeavy` took {heavy} elaboration steps (bound 105,000; 87,100 when set; `hdLight` takes \
+             {light}): matches §7.9's occurs check is probably reading the solved index back fully unfolded \
+             again (matches §7.9's solution step)"
+        );
+        assert!(
+            light <= 100_000,
+            "`hdLight` took {light} elaboration steps (bound 100,000; 82,563 when set)"
+        );
+    });
 }

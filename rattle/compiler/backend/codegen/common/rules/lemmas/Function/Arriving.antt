@@ -1,332 +1,265 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The arguments wait in registers and in the caller's memory.
+-- The run in which a function's table is pinned.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.mid.specs.Meaning use Regs, assign
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.o3_interface.specs.Instance use IsInstance
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Images.Typing use image_size
-from Rattle.o3_rules.specs.Lemmas.Values.Numbers use image_of_holds
-from Rattle.o3_rules.specs.Lemmas.Within use AllOf, assign_other
-from Rattle.o3_tracking.specs.Activation use Activation, setting, the_start
-from Rattle.o3_tracking.specs.Arguments use ArePassedAt, IsPassedAt, places_for
-from Rattle.o3_tracking.specs.Arriving use
-    Arrival, HasArrived, IsInCallers, Waits, arrived_bytes, received, received_but
-from Rattle.o3_tracking.specs.Homes use IsImage
-from Rattle.o3_tracking.specs.Known use Known
-from Rattle.o3_tracking.specs.Words use Has
-from Rattle.wide_run.specs.Run use AreWords, Bytes
-from Rattle.x64_refinement.specs.Convention use
-    Passing, by_address, in_float, in_many_words, in_two_words, in_word, none_taken, not_passed
-from RattleFunction.Proofs.Blocks use by_test
+from Rattle.o3_rules.specs.Lemmas.Machine.Spares use spare_in
+from Rattle.o3_tracking.specs.Activation use Stands
+from Rattle.o3_tracking.specs.Homes use
+    Home, IsAtHome, IsHome, IsPlan, Piece, Plan, address_of, at_register, in_pieces, lent_from,
+    pointed, shared, uses
+from Rattle.o3_tracking.specs.Known use
+    IsSettled, Known, LiesIn, Run, Scope, Shows, base, covers, is_home_of, room_of, this
+from Rattle.o3_tracking.specs.Shared.Loans use Source, buffer
+from Rattle.o3_tracking.specs.Within use IsTemporary
+from Rattle.wide_run.specs.Run use Bytes
+from RattleFunction.Proofs.Blocks use any_at, by_test
 use RattleLanguage.Bytes as Mir
-from RattleLanguage.Value use Value, uninit
-from RattleLemmas.Memory use update
-from RattleLemmas.Proofs.Memory use update_same
-from native.Bool use eqb, ltb
-from native.List use get_elem?, get_elem?-eq-none, length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
-from std.Option use none, some
-from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Syntax use Local
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.Option use Option, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## Registers at the entry
+mod _ (it : Run) (table n : ℕ) (is_free : IsTemporary it table) where
+  abbrev pub is_pinned : (register : ℕ) → Bool
+  is_pinned register = eqb register table || it.plan.is_pinned register
 
-abbrev pub AreDifferent : List ℕ → Type 0
-AreDifferent [] = Unit
-AreDifferent (first ∷ rest) = AllOf (λ other. ¬ (first ≡ other)) rest × AreDifferent rest
+  abbrev pub pin : (register : ℕ) → ℕ
+  pin register = cond (eqb register table) n (it.pin register)
 
-pub assigned : (regs : Regs) (registers words : List ℕ)
-    → AreDifferent registers
-    → length registers ≡ length words
-    → map (assign regs registers words) registers ≡ words
-assigned _ [] [] _ _ = refl
-assigned _ [] (_ ∷ _) _ never = absurd (omega only never)
-assigned _ (_ ∷ _) [] _ never = absurd (omega only never)
-assigned regs (first ∷ rest) (word ∷ words) (differs, others) same =
-    let next = update regs first word in
-    ap (λ it. it ∷ map (assign next rest words) rest)
-      (assign_other next rest words first differs ∙ update_same regs first word)
-    ∙ ap (λ it. word ∷ it) (assigned next rest words others (omega only same))
+  pub same_pin : (register : ℕ) → it.plan.is_pinned register ≡ true → pin register ≡ it.pin register
+  same_pin register pinned =
+      by_test (eqb register table)
+        (λ same.
+          let equal : register ≡ table = grind_qf only same in
+          absurd (cc only (is_free.0, pinned, equal)))
+        λ differs. rw differs refl
 
--- ## One argument
+  still_home : (local : Local) (home : Home)
+      → it.plan.home local ≡ home
+      → IsHome it.plan.is_pinned home
+      → IsHome is_pinned home
+  still_home local (in_pieces pieces) is_it old = (old.0,
+      λ i piece found.
+        let unused : uses (in_pieces pieces) table ≡ false =
+          ap (λ it. uses it table) (sym is_it) ∙ is_free.1 local in
+        ((old.1 i piece found).0,
+          by_test (eqb piece.register table)
+            (λ same. absurd (
+              cc only (unused,
+                any_at (λ (other : Piece). eqb other.register table) pieces i piece found same)))
+            λ differs. rw differs (old.1 i piece found).1))
+  still_home _ (at_register register _) _ old = rw old (grind_qf only)
+  still_home local (pointed register own) is_it old =
+      let unused : uses (pointed register own) table ≡ false =
+        ap (λ it. uses it table) (sym is_it) ∙ is_free.1 local in
+      rw (unused, old) refl
+  still_home _ _ _ _ = tt
 
-mod _ (this : Activation) (now : MirState) (bytes : Bytes) where
-  abbrev arrival : Passing → (registers words : List ℕ) → Value → Mir.Bytes → Arrival
-  arrival passing registers words value image = record {
-    passing = passing;
-    registers = registers;
-    words = words;
-    value = value;
-    image = image;
-  }
+  pub same_address : (home : Home)
+      → IsHome it.plan.is_pinned home
+      → address_of (base it) pin home ≡ address_of (base it) it.pin home
+  same_address (at_register register offset) pinned =
+      ap (λ start. some (start + offset)) (same_pin register pinned)
+  same_address _ _ = refl
 
-  mod _ (registers : List ℕ) (value : Value) where
-    abbrev Arrives : Passing → (words : List ℕ) → Type 0
-    Arrives passing words =
-        (image : Mir.Bytes) × HasArrived this now (arrival passing registers words value image)
-          bytes
+  same_lender : (home : Home)
+      → IsHome it.plan.is_pinned home
+      → lent_from (base it) pin home ≡ lent_from (base it) it.pin home
+  same_lender (shared _) _ = refl
+  same_lender home pinned = same_address home pinned
 
-    in_registers : (passing : Passing) (words : List ℕ)
-        → ¬ (passing ≡ by_address)
-        → AreWords words × (length words ≡ length (places_for passing none_taken))
-        → Has this now bytes value (arrived_bytes passing words bytes)
-        → Arrives passing words
-    in_registers _ _ differs (are_words, has_count) held = (held.bytes,
-        record {
-          is_image = image_of_holds held;
-          are_words = are_words;
-          has_count = has_count;
-          lies = λ same. absurd (differs same);
-          spells =
-              λ i _ inside. held.each i (subst (i <◌) (image_size _ (image_of_holds held)) inside);
-        })
+  -- The function's own table is then in `own`.
+  mod _ (own : Option ℕ)
+      (pins_own : (register : ℕ) → own ≡ some register → is_pinned register ≡ true) where
+    abbrev pub plan : Plan
+    plan = record it.plan { is_pinned = is_pinned; table = own }
 
-    pub arrives : (passing : Passing) (words : List ℕ) (other : Mir.Bytes)
-        → IsImage (setting this).program.declarations value other
-        → AreWords words
-        → IsPassedAt this now bytes (IsInCallers this now) passing value words
-        → Arrives passing words
-    arrives not_passed words other is_image are_words same = (other,
-        record {
-          is_image = is_image;
-          are_words = are_words;
-          has_count = ap length same;
-          lies = λ never. absurd (cc only never);
-          spells = λ _ never _. absurd (never refl);
-        })
-    arrives by_address [ address ] _ _ are_words (lies, held) = (held.bytes,
-        record {
-          is_image = image_of_holds held;
-          are_words = are_words;
-          has_count = refl;
-          lies = λ _. lies;
-          spells =
-              λ i _ inside. held.each i (subst (i <◌) (image_size _ (image_of_holds held)) inside);
-        })
-    arrives in_word [ word ] _ _ are_words held =
-        in_registers in_word [ word ] (λ never. cc only never) (are_words, refl) held
-    arrives in_float [ word ] _ _ are_words held =
-        in_registers in_float [ word ] (λ never. cc only never) (are_words, refl) held
-    arrives in_two_words [ low, high ] _ _ are_words held =
-        in_registers in_two_words [ low, high ] (λ never. cc only never) (are_words, refl) held
-    arrives (in_many_words count) [ word ] _ _ are_words held =
-        in_registers (in_many_words count) [ word ] (λ never. cc only never) (are_words, refl) held
-    arrives _ _ _ _ _ never = absurd never
+    pub pin_is_plan : IsPlan plan
+    pin_is_plan = record {
+      homes = λ local. still_home local _ refl (it.is_plan.homes local);
+      knows_open = it.is_plan.knows_open;
+      registers_differ = it.is_plan.registers_differ;
+      pins_table = pins_own;
+      pins_result = λ register same. rw (it.is_plan.pins_result register same) (grind_qf only);
+    }
 
--- It waits while its registers and the caller's memory stay as they are.
-pub still_waits :
-    (this : Activation) (now : MirState) (it : Arrival) (regs new_regs : Regs) (bytes new : Bytes)
-    → AllOf (λ register. new_regs register ≡ regs register) it.registers
-    → ((address : ℕ) → (the_start this).top ≤ address → new address ≡ bytes address)
-    → Waits this now it regs bytes
-    → Waits this now it new_regs new
-still_waits this now it regs new_regs bytes new registers above (has_words, arrived) =
-    (same_words it.registers registers ∙ has_words,
-      record {
-        is_image = arrived.is_image;
-        are_words = arrived.are_words;
-        has_count = arrived.has_count;
-        lies = arrived.lies;
-        spells = λ i is_passed inside.
-            rw (same_byte it.passing refl i) (arrived.spells i is_passed inside);
-      })
-  where
-    same_words : (list : List ℕ)
-        → AllOf (λ register. new_regs register ≡ regs register) list
-        → map new_regs list ≡ map regs list
-    same_words [] _ = refl
-    same_words (first ∷ rest) (same, others) = rw (same, same_words rest others) refl
+    abbrev pub with_pin : Run
+    with_pin = record it {
+      plan = plan;
+      is_plan = pin_is_plan;
+      pin = pin;
+      has_result = λ register same.
+          same_pin register (it.is_plan.pins_result register same) ∙ it.has_result register same;
+    }
 
-    same_byte : (passing : Passing)
-        → it.passing ≡ passing
-        → (i : ℕ)
-        → arrived_bytes it.passing it.words new i ≡ arrived_bytes it.passing it.words bytes i
-    same_byte by_address same i =
-        let lies = arrived.lies same in rw same (above _ (omega only lies.is_above.0))
-    same_byte _ same _ = rw same refl
+    pub same_places : (local : Local) → is_home_of with_pin local ≡ is_home_of it local
+    same_places local =
+        ap (λ start. covers start (room_of it local))
+          (same_address (it.plan.home local) (it.is_plan.homes local))
 
--- ## All of them
+    mod _ (known : Known) (now : MirState) where
+      lies : (start size : ℕ) (is_whole : Bool) (source : Source)
+          → LiesIn it now start size is_whole source
+          → LiesIn with_pin now start size is_whole source
+      lies _ _ _ (buffer lender) (first, found, is_open, low, high, hidden) =
+          (first, same_lender _ (it.is_plan.homes lender) ∙ found, is_open, low, high, hidden)
+      lies _ _ _ _ old = old
 
-abbrev pub joined : List (List ℕ) → List ℕ
-joined [] = []
-joined (first ∷ rest) = first ++ joined rest
+      pub settled_with_pin : {scope : Scope}
+          → ((register : ℕ)
+              → own ≡ some register
+              → IsInstance it.call.scene.host.linking.executable now.tables.view
+                  (pin register)
+                  it.call.site.callee.id it.call.function it.context)
+          → IsSettled it scope known now
+          → IsSettled with_pin scope known now
+      settled_with_pin is_instance settled =
+          let placed = settled.is_placed in
+          record {
+            is_placed = record {
+              homes_differ = λ a b address first second.
+                  placed.homes_differ a b address (rw (← same_places a) first)
+                    (rw (← same_places b) second);
+              homes_are_ours = λ local address is_home.
+                  placed.homes_are_ours local address (rw (← same_places local) is_home);
+              homes_are_inside = λ local start found.
+                  placed.homes_are_inside local start
+                    (sym (same_address (it.plan.home local) (it.is_plan.homes local)) ∙ found);
+              shared_are_apart = λ a b address is_open is_spot is_home.
+                  placed.shared_are_apart a b address is_open is_spot
+                    (rw (← same_places b) is_home);
+              results_are_lent = λ local start address is_it is_home.
+                  placed.results_are_lent local start address is_it
+                    (rw (← same_places local) is_home);
+              given_is_above = λ local register offset address is_given is_home.
+                  placed.given_is_above local register offset address is_given
+                    (rw (← same_places local) is_home);
+              buffers_are_above = λ local address is_open is_home.
+                  placed.buffers_are_above local address is_open (rw (← same_places local) is_home);
+              result_is_above = placed.result_is_above;
+              result_is_inside = placed.result_is_inside;
+              kept_is_above = placed.kept_is_above;
+            };
+            is_laid_out = settled.is_laid_out;
+            are_in_frame = settled.are_in_frame;
+            has_frames = settled.has_frames;
+            has_call = settled.has_call;
+            has_depth = settled.has_depth;
+            homes_are_taken = settled.homes_are_taken;
+            spots_are_taken = settled.spots_are_taken;
+            spots_are_hidden = settled.spots_are_hidden;
+            slots_are_taken = settled.slots_are_taken;
+            slots_are_apart = λ id part address found has.
+                let old = settled.slots_are_apart id part address found has in
+                (λ local. rw (same_places local) (old.0 local), old.1, old.2);
+            result_is_own = settled.result_is_own;
+            values = λ local value found.
+                let old = settled.values local value found in
+                record {
+                  ty = old.ty;
+                  exists = old.exists;
+                  is_typed = old.is_typed;
+                  has_image = old.has_image;
+                };
+            spares =
+                λ local pointer is_it. spare_in (settled.spares local pointer is_it) _ refl refl;
+            has_table = is_instance;
+            given_is_laid_out = settled.given_is_laid_out;
+            has_loans = settled.has_loans;
+            lent = λ loan listed.
+                let old = settled.lent loan listed in
+                record {
+                  is_open = old.is_open;
+                  is_word = old.is_word;
+                  lies = lies _ _ _ _ old.lies;
+                };
+          }
 
--- Each group has as many registers as its argument has words.
-abbrev pub AreGroups : List Passing → List (List ℕ) → Type 0
-AreGroups [] [] = Unit
-AreGroups (passing ∷ others) (first ∷ rest) =
-    (length first ≡ length (places_for passing none_taken)) × AreGroups others rest
-AreGroups _ _ = ⊥
+      mod _ (regs : Regs) (bytes : Bytes) where
+        still_at_home : (home : Home) (size : ℕ) (image : Mir.Bytes)
+            → IsHome it.plan.is_pinned home
+            → IsAtHome (Stands (this it) now) (base it) it.pin regs bytes home size image
+            → IsAtHome (Stands (this it) now) (base it) pin regs bytes home size image
+        still_at_home (at_register register _) _ _ pinned old = rw (same_pin register pinned) old
+        still_at_home _ _ _ _ old = old
 
-pub record IsFor (passings : List Passing) (groups : List (List ℕ)) (values : List Value)
-    (index : ℕ) (it : Arrival) : Type 0 where
-  pub passing : get_elem? passings index ≡ some it.passing
-  pub registers : get_elem? groups index ≡ some it.registers
-  pub value : get_elem? values index ≡ some it.value
+        pub shows_with_pin :
+            (regs table ≡ n) × (n < 2 ^ 64)
+            → Shows it known now regs bytes
+            → Shows with_pin known now regs bytes
+        shows_with_pin has shows = (shows.0,
+            record {
+              values = λ local value found.
+                  still_at_home _ _ _ (it.is_plan.homes local) (shows.1.values local value found);
+              pins = λ register pinned.
+                  by_test (eqb register table)
+                    (λ same.
+                      let equal : register ≡ table = grind_qf only same in
+                      rw same (ap regs equal ∙ has.0, has.1))
+                    λ differs. rw differs (shows.1.pins register (rw differs at pinned));
+              keeps = shows.1.keeps;
+              lent = λ loan listed.
+                  let old = shows.1.lent loan listed in
+                  record { points = old.points; has_image = old.has_image };
+            })
 
-pub same_parts : (a b c d : List ℕ) → length a ≡ length c → a ++ b ≡ c ++ d → (a ≡ c) × (b ≡ d)
-same_parts [] _ [] _ _ same = (refl, same)
-same_parts [] _ (_ ∷ _) _ never _ = absurd (omega only never)
-same_parts (_ ∷ _) _ [] _ never _ = absurd (omega only never)
-same_parts (x ∷ a) b (y ∷ c) d count same =
-    let first : x ≡ y = cc only same in
-    let (early, late) = same_parts a b c d (omega only count) (cc only same) in
-    (rw (first, early) refl, late)
+  -- ## The table's register
 
-both_are_words : (a b : List ℕ) → AreWords (a ++ b) → AreWords a × AreWords b
-both_are_words [] _ all = (λ _. grind_qf, all)
-both_are_words (_ ∷ a) b all =
-    let (early, late) = both_are_words a b λ i. all (suc i) in
-    (elim [ zero ↦ all 0 | suc i ↦ early i ], late)
+  pub pins_it : (register : ℕ) → some table ≡ some register → is_pinned register ≡ true
+  pins_it register same = rw (← some-injective table register same) (grind_qf only)
 
-mod _ (this : Activation) (now : MirState) (bytes : Bytes) where
-  -- The arrivals don't depend on the registers.
-  pub arrivals :
-      (passings : List Passing) (groups : List (List ℕ)) (values : List Value) (words : List ℕ)
-      → AreGroups passings groups
-      → AreWords words
-      → ((index : ℕ) (value : Value)
-          → get_elem? values index ≡ some value
-          → (image : Mir.Bytes) × IsImage (setting this).program.declarations value image)
-      → ArePassedAt this now bytes (IsInCallers this now) passings values words
-      → (arrival : ℕ → Arrival) × ((index : ℕ)
-          → index < length passings
-          → IsFor passings groups values index (arrival index)
-            × HasArrived this now (arrival index) bytes
-            × ((regs : Regs)
-                → map regs (joined groups) ≡ words
-                → Waits this now (arrival index) regs bytes))
-  arrivals [] _ _ _ _ _ _ _ =
-      (λ _. record {
-        passing = not_passed;
-        registers = [];
-        words = [];
-        value = Value.unit;
-        image = λ _. uninit;
-      },
-        λ _ never. absurd (omega only never))
-  arrivals (_ ∷ _) [] _ _ never _ _ _ = absurd never
-  arrivals (_ ∷ _) (_ ∷ _) [] _ _ _ _ never = absurd never
-  arrivals (passing ∷ others) (group ∷ groups) (value ∷ values) words (count, are_groups) are_words
-        images (own, later, is_split, is_passed, are_passed) =
-      let (first_words, later_words) =
-        both_are_words own later (subst AreWords is_split are_words) in
-      let (other, is_image) = images 0 value refl in
-      let (image, arrived) =
-        arrives this now bytes group value passing own other is_image first_words is_passed in
-      let (rest, each) =
-        arrivals others groups values later are_groups later_words (λ index. images (suc index))
-          are_passed in
-      let parts : (regs : Regs)
-          → map regs (group ++ joined groups) ≡ words
-          → (map regs group ≡ own) × (map regs (joined groups) ≡ later) =
-        λ regs same.
-          same_parts _ _ own later
-            (native.List.length-map group regs ∙ count ∙ sym arrived.has_count)
-            (sym (map-append regs group (joined groups)) ∙ same ∙ is_split) in
-      (elim [
-        | zero ↦ arrival this now bytes passing group own value image
-        | suc index ↦ rest index
-      ],
-        elim [
-          | zero ↦ λ _. (record { passing = refl; registers = refl; value = refl }, arrived,
-              λ regs same. ((parts regs same).0, arrived))
-          | suc index ↦ λ inside.
-              let (is_for, is_here, waits) = each index (omega only inside) in
-              (record {
-                passing = is_for.passing;
-                registers = is_for.registers;
-                value = is_for.value;
-              },
-                is_here, λ regs same. waits regs (parts regs same).1)
-        ])
+  abbrev pub with_table : Run
+  with_table = with_pin (some table) pins_it
 
--- ## The locals at the start
+  pub same_homes : (local : Local) → is_home_of with_table local ≡ is_home_of it local
+  same_homes = same_places (some table) pins_it
 
-received_local : (known : Known) (arrival : ℕ → Arrival) (count local : ℕ)
-    → (received known arrival count).locals local
-      ≡ cond (ltb local count) (some (arrival local).value) (known.locals local)
-received_local _ _ zero local = let test : ltb local 0 ≡ false = grind_qf in rw test refl
-received_local known arrival (suc count) local =
-    by_test (eqb local count)
-      (λ here.
-        let same : local ≡ count = grind_qf only here in
-        let test : ltb local (suc count) ≡ true = grind_qf only same in rw (here, test, same) refl)
-      λ elsewhere.
-        let test : ltb local (suc count) ≡ ltb local count = grind_qf only elsewhere in
-        rw (elsewhere, test) (received_local known arrival count local)
+  pub settled_with_table : (known : Known) (now : MirState) {scope : Scope}
+      → IsInstance it.call.scene.host.linking.executable now.tables.view n it.call.site.callee.id
+          it.call.function it.context
+      → IsSettled it scope known now
+      → IsSettled with_table scope known now
+  settled_with_table known now is_instance =
+      settled_with_pin (some table) pins_it known now λ register same.
+        let is_table : pin register ≡ n =
+          rw (← some-injective table register same) (grind_qf only) in
+        rw is_table is_instance
 
-pub received_all : (known : Known) (arrival : ℕ → Arrival) (values : List Value)
-    → ((local : ℕ) → known.locals local ≡ none)
-    → ((index : ℕ) → index < length values → get_elem? values index ≡ some (arrival index).value)
-    → (received known arrival (length values)).locals ≡ get_elem? values
-received_all known arrival values has_none each = fun_ext λ local.
-    received_local known arrival (length values) local
-    ∙ by_test (ltb local (length values))
-        (λ inside. rw inside (sym (each local (grind_qf only inside))))
-        λ outside.
-          rw outside (has_none local ∙ sym (get_elem?-eq-none values (grind_qf only outside)))
+  pub shows_with_table : (known : Known) (now : MirState) (regs : Regs) (bytes : Bytes)
+      → (regs table ≡ n) × (n < 2 ^ 64)
+      → Shows it known now regs bytes
+      → Shows with_table known now regs bytes
+  shows_with_table = shows_with_pin (some table) pins_it
 
-pub received_keeps : (known : Known) (arrival : ℕ → Arrival) (count : ℕ)
-    → let last = received known arrival count in
-      (last.slots ≡ known.slots) × (last.frames ≡ known.frames)
-received_keeps _ _ zero = (refl, refl)
-received_keeps known arrival (suc count) = received_keeps known arrival count
+  -- ## Another register
 
--- ## With parameters that borrow
+  pub pins_still : (register : ℕ) → it.plan.table ≡ some register → is_pinned register ≡ true
+  pins_still register same = rw (it.is_plan.pins_table register same) (grind_qf only)
 
-mod _ (is_lent : ℕ → Bool) (known : Known) (arrival : ℕ → Arrival) where
-  pub keeps_loans : (count : ℕ)
-      → let last = received_but is_lent known arrival count in
-        (last.loans ≡ known.loans) × (last.lent_at ≡ known.lent_at)
-  keeps_loans zero = (refl, refl)
-  keeps_loans (suc count) =
-      by_test (is_lent count) (λ lent. rw lent (keeps_loans count))
-        λ closed. rw closed (keeps_loans count)
+  abbrev pub with_word : Run
+  with_word = with_pin it.plan.table pins_still
 
-  pub keeps_slots : (count : ℕ)
-      → let last = received_but is_lent known arrival count in
-        (last.slots ≡ known.slots) × (last.frames ≡ known.frames)
-  keeps_slots zero = (refl, refl)
-  keeps_slots (suc count) =
-      by_test (is_lent count) (λ lent. rw lent (keeps_slots count))
-        λ closed. rw closed (keeps_slots count)
+  pub still_homes : (local : Local) → is_home_of with_word local ≡ is_home_of it local
+  still_homes = same_places it.plan.table pins_still
 
-  pub closed_are_received : (count local : ℕ)
-      → (received_but is_lent known arrival count).locals local
-        ≡ cond
-            (ltb local count && not (is_lent local))
-            (some (arrival local).value)
-            (known.locals local)
-  closed_are_received zero local = let test : ltb local 0 ≡ false = grind_qf in rw test refl
-  closed_are_received (suc count) local =
-      let earlier = closed_are_received count local in
-      by_test (eqb local count)
-        (λ here.
-          let same : local ≡ count = grind_qf only here in
-          let tests : (ltb local (suc count) ≡ true) × (ltb local count ≡ false) =
-            grind_qf only same in
-          by_test (is_lent count)
-            (λ lent. rw (lent, tests.0) (earlier ∙ rw (tests.1, same, lent) refl))
-            λ closed. rw (closed, here, tests.0, same, closed) refl)
-        λ elsewhere.
-          let test : ltb local (suc count) ≡ ltb local count = grind_qf only elsewhere in
-          by_test (is_lent count) (λ lent. rw (lent, test) earlier)
-            λ closed. rw (closed, elsewhere, test) earlier
+  pub settled_with_word : (known : Known) (now : MirState) {scope : Scope}
+      → IsSettled it scope known now
+      → IsSettled with_word scope known now
+  settled_with_word known now settled =
+      settled_with_pin it.plan.table pins_still known now
+        (λ register same.
+          rw (same_pin register (it.is_plan.pins_table register same))
+            (settled.has_table register same))
+        settled
 
-  pub lent_keep_images : (count local : ℕ)
-      → is_lent local ≡ true
-      → (received_but is_lent known arrival count).images local ≡ known.images local
-  lent_keep_images zero _ _ = refl
-  lent_keep_images (suc count) local lent =
-      by_test (is_lent count) (λ too. rw too (lent_keep_images count local lent))
-        λ closed.
-          let differs : eqb local count ≡ false =
-            by_test (eqb local count)
-              (λ here.
-                let same : local ≡ count = grind_qf only here in
-                absurd (cc only (same, lent, closed)))
-              λ it. it in
-          rw (closed, differs) (lent_keep_images count local lent)
+  pub shows_with_word : (known : Known) (now : MirState) (regs : Regs) (bytes : Bytes)
+      → (regs table ≡ n) × (n < 2 ^ 64)
+      → Shows it known now regs bytes
+      → Shows with_word known now regs bytes
+  shows_with_word = shows_with_pin it.plan.table pins_still

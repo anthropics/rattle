@@ -1,15 +1,17 @@
--- expect: reject [MetaInKernel] W
+-- expect: reject [InvalidSignature] Q
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A hole `?` inside a BOUNDARY, under the λ of an infinitary face (a recursive field's function argument). The boundary's shape and grammar are checked before
--- the declaration's sorts exist (docs/kernel/hits.md "This stage"); a hole is a leaf there —
--- as it is to the derivation of the eliminators, which a whole-file preparation
--- (docs/parallelism.md, stage two) runs before anything is typed — and is refused when the face
--- is TYPED at the sort instance after the provisional installation, like a hole anywhere else a
--- term is checked (fixtures/reject/core/Metavariable.core.antt). One of four positions pinned
--- (HoleInFace, HoleInTubeCofibration, HoleInCompositionIndex, HoleUnderInfinitaryLambda): each
--- must report this, not an internal error.
+-- An infinitary recursive field used UNDER-applied as a face: `spoke`'s second face is `f`, of type `S¹ → Q A`, not
+-- `f s`. A face's term is read at length 0, and f alone, with its one infinitary domain, is a boundary term at
+-- length 1 only, so the grammar of boundary terms refuses it (docs/kernel/theory-data.md, 17.3, "Each boundary term
+-- is read at a length").
+-- The applied form `f s` is the set truncation's `spoke` of
+-- docs/kernel/hits.md and fixtures/accept/hits/SetQuotient.core.antt.
 
-data W (A : Type 0) (σ : A → A) : Type 0 where
-  sup : (f : A → W A σ) → W A σ
-  wl  : (f : A → W A σ) → (x : 𝕀) → W A σ [x = 0 ↦ sup f | x = 1 ↦ sup (λ y. f ?)]
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
+
+data Q (A : Type 0) : Type 0 where
+  hub   : (S¹ → Q A) → Q A
+  spoke : (s : S¹) → (f : S¹ → Q A) → (i : 𝕀) → Q A [i = 0 ↦ hub f | i = 1 ↦ f]

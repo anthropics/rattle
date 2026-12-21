@@ -2,26 +2,36 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Bindings {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Boxes {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.elaborate.crate.given {𝓁} use
-    walk-bindings-impl-Walk-declare_bindings-given,
-    walk-bindings-impl-Walk-release_bindings_later-given
-from Rattle.elaborate.specs.Internal.Walking use Keeps
-use Rattle.goal_lemmas.specs.Loops as loops
+    walk-boxes-impl-Walk-a-box_place-given, walk-boxes-impl-Walk-a-content_of-given,
+    walk-boxes-impl-Walk-a-plain_steps_to-given, walk-boxes-impl-Walk-a-steps_to-given
+from Rattle.elaborate.specs.Internal.Walking use Has, HasExpr, Keeps
+from RattleLemmas.Quantifiers use All
 
-abbrev pub walk-bindings-impl-Walk-declare_bindings :
-    walk-bindings-impl-Walk-declare_bindings-given {0}
-walk-bindings-impl-Walk-declare_bindings = record {
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator
-        λ variable-index. Keeps now.self-initial.old now.self.old;
+abbrev pub walk-boxes-impl-Walk-a-box_place : walk-boxes-impl-Walk-a-box_place-given {0}
+walk-boxes-impl-Walk-a-box_place = record {
+  loop-step = λ now.
+      Keeps now.self-initial.old now.self.old
+      × Has now.self.old now.place
+      × All (HasExpr now.args.self.old) now.step-iterator;
 }
 
-abbrev pub walk-bindings-impl-Walk-release_bindings_later :
-    walk-bindings-impl-Walk-release_bindings_later-given {0}
-walk-bindings-impl-Walk-release_bindings_later = record {
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator
-        λ variable-index. Keeps now.self-initial.old now.self.old;
+abbrev pub walk-boxes-impl-Walk-a-content_of : walk-boxes-impl-Walk-a-content_of-given {0}
+walk-boxes-impl-Walk-a-content_of = record {
+  loop-step = λ now.
+      Keeps now.self-initial.old now.self.old
+      × Has now.self.old now.place
+      × All (HasExpr now.args.self.old) now.step-iterator;
+}
+
+abbrev pub walk-boxes-impl-Walk-a-plain_steps_to : walk-boxes-impl-Walk-a-plain_steps_to-given {0}
+walk-boxes-impl-Walk-a-plain_steps_to = record {
+  loop-self = λ now. HasExpr now.self.now now.current × All (HasExpr now.self.now) now.steps;
+}
+
+abbrev pub walk-boxes-impl-Walk-a-steps_to : walk-boxes-impl-Walk-a-steps_to-given {0}
+walk-boxes-impl-Walk-a-steps_to = record {
+  loop-self = λ now. HasExpr now.self.now now.current × All (HasExpr now.self.now) now.steps;
 }

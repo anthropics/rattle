@@ -3,69 +3,49 @@
 
 #![dialect(Rust)]
 
-use core::simd::Simd;
+use core::cmp::Ordering;
 
-pub fn chosen_load(word: &u64, other: u64) -> u64 {
-    let loaded = *word;
-    if loaded > other { loaded } else { other }
+pub enum Kind {
+    A,
+    B,
+    C,
+    D,
+    E,
 }
 
-pub fn squared_load(word: &u64) -> u64 {
-    let loaded = *word;
-    loaded.wrapping_mul(loaded)
+pub fn stays_long(a: u64, b: u64) -> u64 {
+    a / (b | 1)
 }
 
-pub fn above_number(x: u64) -> bool {
-    x > 9
+pub fn filled(call: fn(&mut [u32; 24])) {
+    call(&mut [0; 24]);
+    call(&mut [0; 24]);
 }
 
-pub fn at_most(x: u64, y: u64, yes: u64, no: u64) -> u64 {
-    if x <= y { yes } else { no }
-}
-
-pub fn swapped_difference(a: u64, b: u64, difference: &mut u64) -> bool {
-    *difference = a.wrapping_sub(b);
-    b < a
-}
-
-pub fn extended_byte(x: u8, call: fn() -> u64) -> u64 {
-    if (x as u64) < 9 { call() } else { 3 }
-}
-
-pub fn three_ways(a: u64, b: u64, below: fn() -> u64, above: fn() -> u64) -> u64 {
-    if a < b {
-        below()
-    } else if a > b {
-        above()
-    } else {
-        0
+pub unsafe fn is_remainder(from: *const u32, to: *mut u32) {
+    for at in 0..24 {
+        unsafe { *to.add(at) = *from.add(at) };
     }
 }
 
-pub fn carry_of_sum(a: u64, b: u64, call: fn(u64, u64) -> u64) -> u64 {
-    let sum = a.wrapping_add(b);
-    if sum < a { call(a, sum) } else { call(sum, a) }
-}
-
-pub fn one_more(x: u64) -> u64 {
-    x.wrapping_add(1)
-}
-
-pub fn zero() -> u64 {
-    0
-}
-
-pub fn carried_choice(count: u64, call: fn() -> u64) -> u64 {
-    let mut most = 0;
-    for _ in 0..count {
-        let next = call();
-        most = if most > next { most } else { next };
+pub fn is_selected(a: (u64, u64), b: (u64, u64), to: &mut u64) {
+    match a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)) {
+        Ordering::Less => *to = 1,
+        Ordering::Equal => *to = 5,
+        Ordering::Greater => *to ^= 9,
     }
-    most
 }
 
-pub fn lookup(table: &[u8; 16], places: &[u8; 16]) -> [u8; 16] {
-    Simd::from_array(*table)
-        .swizzle_dyn(Simd::from_array(*places))
-        .to_array()
+pub fn takes_address(kind: &Kind) -> &'static str {
+    match kind {
+        Kind::A => "a",
+        Kind::B => "bb",
+        Kind::C => "ccc",
+        Kind::D => "dddd",
+        Kind::E => "eeeee",
+    }
+}
+
+pub fn divided_number(by: u64) -> u64 {
+    1_000_000 / (by | 1)
 }

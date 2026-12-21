@@ -1,25 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ApproximatesLinearOn`.
+-- What the library has under `Archimedean`.
 
-pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.ApproximatesLinearOn use
-    ApproximatesLinearOn
-pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.ApproximatesLinearOn.ApproximatesLinearOn use
-    ApproximatesLinearOn-iff_LipschitzOnWith, IsOpen-image, LipschitzWith-sub,
-    SurjOn-closed_ball_of_NonlinearRightInverse, antilipschitz_with, closed_ball-subset-target,
-    continuous, continuous_on, empty, fold, image-mem-nhds, inj_on, injective, inverse-ContinuousOn,
-    lipschitz_on_with, lipschitz_with, map-nhds-eq, mono_Set, mono_num, surjective, to_inv,
-    to_open_partial_homeomorph-coe, to_open_partial_homeomorph-source,
-    to_open_partial_homeomorph-target, «unfold»
-unfoldable pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.ApproximatesLinearOn.ApproximatesLinearOn use
-    to_homeomorph, to_open_partial_homeomorph, to_partial_equiv
-pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.FiniteDimensional.ApproximatesLinearOn use
-    exists_Homeomorph_extension
-pub from mathlib.MeasureTheory.Function.Jacobian.ApproximatesLinearOn use norm-fderiv-sub-le
+pub from mathlib.Algebra.Order.Archimedean.Basic.Archimedean use
+    comap, floor_ring, iff_Int-le, iff_Int-lt, iff_Nat-le, iff_Nat-lt, iff_Rat-le, iff_Rat-lt
+pub from mathlib.Algebra.Order.Archimedean.Defs use Archimedean
+pub from mathlib.Algebra.Order.Archimedean.Defs.Archimedean use arch, encodes, intro, mk
+pub from mathlib.Basic.Real.Embedding.Archimedean use
+    embed_real-Injective, embed_real-one, embed_real_apply, embed_real_fun,
+    embed_real_fun-StrictMono, embed_real_fun-add, embed_real_fun-zero,
+    exists_OrderAddMonoidHom-Real-Injective, mk_rat-mem-rat_lt, rat_lt, rat_lt', rat_lt'-BddAbove,
+    rat_lt'-Nonempty, rat_lt'-add, rat_lt-BddAbove, rat_lt-Nonempty, rat_lt-add
+unfoldable pub from mathlib.Basic.Real.Embedding.Archimedean use embed_real
+pub from mathlib.GroupTheory.ArchimedeanDensely.Archimedean use of_LocallyFiniteOrder
+pub from mathlib.Instances.Mere.Data.Archimedean use mere
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.Calculus.InverseFunctionTheorem.ApproximatesLinearOn.ApproximatesLinearOn.empty,
-      mathlib.Analysis.Calculus.InverseFunctionTheorem.ApproximatesLinearOn.ApproximatesLinearOn.to_open_partial_homeomorph-coe,
-      mathlib.Analysis.Calculus.InverseFunctionTheorem.ApproximatesLinearOn.ApproximatesLinearOn.to_open_partial_homeomorph-target)
+pub ruleset simps = (mathlib.Basic.Real.Embedding.Archimedean.embed_real-one)

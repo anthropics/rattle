@@ -1,147 +1,192 @@
--- Copyright (c) 2025 Nailin Guan. All rights reserved.
+-- Copyright (c) 2018 Kenny Lau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Nailin Guan
+-- Authors: Kenny Lau, Chris Hughes, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Associated primes of localized module
+-- # Ideals over a ring
 --
--- This file mainly proves the relation between Ass(S⁻¹M) and Ass(M)
+-- This file contains an assortment of definitions and results for `Ideal R`,
+-- the type of (left) ideals over a ring `R`.
+-- Note that over commutative rings, left ideals and two-sided ideals are equivalent.
 --
--- ## Main Results
+-- ## Implementation notes
 --
--- * `Module.associated_primes-mem-associated_primes_of_comap-mem-associated_primes_of_IsLocalizedModule`
---   : for an `R` module `M`, if `p` is a prime ideal of S⁻¹R and p ∩ R ∈ Ass(M) then p ∈ Ass(S⁻¹M).
+-- `Ideal R` is implemented using `Submodule R R`, where `•` is interpreted as `*`.
 
-from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-mul_action
-from mathlib.Algebra.Module.LocalizedModule.Basic use
-    IsLocalizedModule, LocalizedModule, localized_module_is_localized_module
-use mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule
-from mathlib.Base.Codes use ℕ_coded
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_mul as Nat-has_mul, has_sub as Nat-has_sub
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
+from mathlib.Algebra.Field.Defs use DivisionSemiring, DivisionSemiring-to_semiring
+use mathlib.Algebra.Field.Defs.Semifield
+from mathlib.Algebra.Field.IsField use IsField, IsField-mere, not-IsField_of_Subsingleton
+use mathlib.Algebra.Field.IsField.IsField
+from mathlib.Algebra.Group.Basic use mul-pow
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, add-zero, is_dedekind_finite_monoid,
+    mul-one, one-mul, one-pow, pow-add, pow-one, pow-zero, zero-add
+from mathlib.Algebra.Group.Nat.Defs use
+    Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-add_semigroup, Nat-mul_one_class
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, CommMagma-to_mul, Commute, Commuteᵖ, SemiconjByᵖ, Semigroup-to_mul,
+    add_assoc, add_comm, mul_assoc, mul_comm
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_zero_mem_class, zero-mem
+from mathlib.Algebra.Group.Units.Defs use IsUnit
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+from mathlib.Algebra.GroupWithZero.Defs use
+    GroupWithZero-to_nontrivial, MulZeroClass-to_mul, SemigroupWithZero-to_semigroup, zero-mul
+use mathlib.Algebra.Module.LinearMap.End.LinearMap
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule-add_submonoid_class, Submodule-coded, Submodule-decidable_eq, Submodule-partial_order,
+    Submodule-set_like
+from mathlib.Algebra.Module.Submodule.Lattice use
+    Submodule-complete_lattice, Submodule-has_bot, Submodule-has_top, Submodule-order_bot,
+    Submodule-order_top, Submodule-unique'
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_zero
+from mathlib.Algebra.Order.Group.Nat use
+    Nat-canonically_ordered_add, Nat-is_ordered_add_monoid, Nat-ordered_sub
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Semiring,
+    Semiring-to_add_comm_monoid, add-mul
+from mathlib.Algebra.Ring.Nat use Nat-distrib
+from mathlib.Algebra.Ring.Pi use Pi-semiring
+from mathlib.Basic.Finite.Defs use Finite
+use mathlib.Basic.Finite.Defs.Finite
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Logic.Basic use eq-or-ne, not_iff_not
+from mathlib.Basic.Nontrivial.Defs use
+    Nontrivial, exists_pair-ne, false_of_Nontrivial_of_Subsingleton
+use mathlib.Basic.Nontrivial.Defs.Subsingleton
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Function
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.GroupTheory.OreLocalization.Basic use
-    OreLocalization-coded, OreLocalization-is_scalar_tower
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
-use mathlib.Order.Minimal.Minimal
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
-    AddZero-to_zero, AddZeroClass-to_add_zero, Algebra, Algebra-id, Algebra-to_module,
-    Algebra-to_smul, CommMagma-to_mul, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, Ideal, Ideal-is_two_sided, IsScalarTower, IsScalarTower-left,
-    IsScalarTower-right, LinearMap-fun_like-coe, Module, Module-to_distrib_mul_action,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MulAction-to_semigroup_action,
-    MulOneClass-to_mul_one, MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-has_add,
-    NonAssocSemiring-to_mul_zero_one_class, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_group_with_one, RingHom-coded,
-    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, Semigroup-to_mul, SemigroupAction-to_smul,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, Submodule, Submodule-coded,
-    Submodule-has_bot, Submodule-has_top, Submodule-partial_order, Submodule-set_like,
-    Submodule-set_like-coe, Submonoid, Submonoid-coded, Submonoid-one, Submonoid-set_like,
-    Submonoid-set_like-coe, Submonoid-set_like-sort, Submonoid-submonoid_class,
-    Submonoid-to_comm_monoid, Submonoid-to_monoid, SubmonoidClass-to_mul_mem_class, algebra_map,
-    algebra_map_smul, distrib_of_semiring, map-pow, mul-one, mul-smul,
-    mul_zero_one_class_of_semiring, one-mul, one-smul, pow-one, smul-eq-zero_of_right, smul-smul,
-    smul-zero, sub-eq-zero, sub_self, ◌→+*◌, ◌→ₗ⟨◌⟩◌
+from mathlib.Basic.Unique use Unique-subsingleton
+use mathlib.Basic.Unique.Unique
+from mathlib.Core.Classical use classical_eq
+from mathlib.Core.Core use ite-eq_left, ite-eq_right
+use mathlib.Core.Data.List.Basic.List
+from mathlib.Core.Prelude use DecidableEq, if◌then◌else◌
+from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
+from mathlib.Data.Fin.VecNotation use
+    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fin.VecNotation.Matrix
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset
+from mathlib.Data.Finsupp.Defs use Finsupp-fun_like-coe
+from mathlib.Data.Multiset.Defs use Multiset
+from mathlib.Data.Multiset.ZeroCons use Multiset-has_zero
+from mathlib.Data.Nat.Basic use Nat-partial_order, Nat-preorder
+from mathlib.Data.Nat.Choose.Sum use add-pow
+from mathlib.Data.Set.Defs use Set, set_of, ◌''◌, ｛◌｝ˢ
+from mathlib.Instances.Parts.Data use
+    basics, fields, fins, finsets, lattices, modules, ordered_monoids, sets
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Atoms use IsCoatomᵖ, IsSimpleOrder, IsSimpleOrder-mere, eq-bot-or-eq-top
+use mathlib.Order.Atoms.IsSimpleOrder
+from mathlib.Order.BoundedOrder.Basic use
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot-to_bot, OrderTop-to_top, bot-le,
+    bot-lt_iff_ne-bot, bot-ne-top, lt-top_iff_ne-top, not-bot-lt_iff, not-lt-top_iff, top-ne-bot,
+    top_unique
+use mathlib.Order.BoundedOrder.Basic.Ne
+from mathlib.Order.CompleteLattice.Defs use CompleteLattice-to_bounded_order
+from mathlib.Order.Defs.PartialOrder use ge_of_eq, le_refl, le_trans, ne_of_gt, ne_of_lt
+from mathlib.Order.Defs.Prop use Pi-has_le
+from mathlib.Order.Lattice.Nat use Nat-lattice
+from mathlib.Order.Nat use Nat-order_bot
+from mathlib.Order.Notation use ⊤, ⊥ₒ
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, absurd', ap, ap₂, by_em, dec, enc, in_and, in_eq,
-    in_ex, in_exists, in_not, le_of_eq_of_le, obtain, obtain₂, or_elim, out_eq, out_ex, refl, subst,
-    sym, via, zero, ×_mere, Π_encodes, Π_mere, Σ_coded, ℕ, ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, 𝟘, 𝟙,
-    ↥◌, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Disjointᵖ, Finset, Finset-set_like, Finset-set_like-coe, Minimalᵖ, Nontrivial,
-    Nontrivial-encodes, PartialOrder-to_preorder, Preorder-to_le, Set, Set-coded, Set-has_le,
-    Set-has_membership, SetLike-has_membership, le_antisymm, smul_of_mul, ⊥ₒ, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
-from mathlib.RingTheory.Ideal.AssociatedPrime.Basic use
-    IsAssociatedPrimeᵖ, Submodule-IsAssociatedPrime-encodes, associated_primes,
-    associated_primes-nonempty
-use mathlib.RingTheory.Ideal.AssociatedPrime.Basic.IsAssociatedPrime
-from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes
-use mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing
-from mathlib.RingTheory.Localization.AtPrime.Basic use Localization-AtPrime-is_local_ring
-use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
-from mathlib.RingTheory.Localization.Defs use IsLocalization, Localization-is_localization
-from mathlib.RingTheory.Localization.Submodule use IsLocalization-is_noetherian_ring_localization
-from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
-use mathlib.RingTheory.Noetherian.Defs.IsNoetherianRing
-from mathlib.RingTheory.OreLocalization.Basic use OreLocalization-add_comm_group
-from mathlib.RingTheory.OreLocalization.Ring use
-    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-comm_semiring,
-    OreLocalization-has_module, OreLocalization-module_of_is_scalar_tower
-use mathlib.RingTheory.Spectrum.Prime.Basic.PrimeSpectrum
-from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+    #', Coded, El, Fin, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_all, in_all₃, in_all₄, in_and,
+    in_eq, in_ex, in_refl, in_true, insert, obtain, or_elim, or_inl, or_inr, out_eq, out_false,
+    propext, refl, subst, suc, suppose_not, sym, witness₂, zero, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∥∥₁_map, 𝟘, 𝟙,
+    -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌≭◌, ◌⬝◌, ⟦◌⟧
+from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.Ideal.Maximal use Ideal-nontrivial
+from mathlib.Solve.Omega use nat_arith
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
+  pub from mathlib.Core.Classical.Classical use prop_decidable, skolem
+mod Commute where
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all, pow-pow
+  pub from mathlib.Data.Nat.Choose.Sum.Commute use add-pow
+mod Fin where
+  pub from mathlib.Core.Prelude.Fin use law, mk
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use dvd-prod_of_mem
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
+      prod-eq-prod-sdiff-singleton-mul
+  pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attach
+  pub from mathlib.Data.Finset.Dedup.Finset use val-to_finset
+  pub from mathlib.Data.Finset.Image.Finset use coe-image
+  pub from mathlib.Data.Finset.Insert.Finset use coe-insert
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+mod Finsupp where
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
+      mem-span_iff_linear_combination
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use lsum
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination
 
-mod Ideal where
-  pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fg
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, comap-top, comap·, mem-comap
-  pub from mathlib.RingTheory.Ideal.MinimalPrime.Basic.Ideal use minimal_primes
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use mem-radical_iff, radical
+pub mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use
+      IsTwoSided, add-mem, ext, mul-mem_left, mul-mem_right, pow-mem_of_pow-mem, zero-mem
+  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use eq-bot-or-top, eq-top_iff_one
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal, bot-IsMaximal, nontrivial
   pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-le, subset-span
-  unfoldable pub from mathlib.RingTheory.Ideal.MinimalPrime.Basic.Ideal use IsMinimalPrimeᵖ
-  unfoldable pub from mathlib.RingTheory.Ideal.Prime.Ideal use prime_compl
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use
+      mem-span-insert, mem-span-singleton', span, span-le, span-singleton-eq-bot,
+      span-singleton-ne-top, subset-span
 
-  pub mod Fg where
-    pub from mathlib.RingTheory.Finiteness.Defs.Ideal.Fg use «unfold»
-
-  pub mod IsMinimalPrime where
-    pub from mathlib.RingTheory.Ideal.MinimalPrime.Basic.Ideal.IsMinimalPrime use is_prime
+  pub mod IsMaximal where
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use
+        eq_of_le, is_prime, mk, ne-top, of_no_IsMaximal
 
   pub mod IsPrime where
-    pub from mathlib.RingTheory.Ideal.Maps.Ideal.IsPrime use comap
-    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use
-        mem_of_pow-mem, mul-mem_iff_mem-or-mem, ne-top
+    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use ne-top
 
   pub mod IsTwoSided where
-    pub from mathlib.RingTheory.Ideal.Defs.Ideal.IsTwoSided use mul-mem_of_left
+    pub from mathlib.RingTheory.Ideal.Defs.Ideal.IsTwoSided use mk
 
-mod IsLocalization where
-  pub from mathlib.RingTheory.Localization.Defs.IsLocalization use
-      exists_mk'-eq, mk', mk'-mul, mk'-one, mk'-pow, mk'-sub, mk'-zero
-  pub from mathlib.RingTheory.Localization.Ideal.IsLocalization use
-      Disjoint-under_iff, IsPrime-iff_IsPrime-Disjoint, mk'-mem_iff
+mod Multiset where
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum-cons
+  pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
+  pub from mathlib.Data.Finset.Image.Multiset use to_finset-map
+  pub from mathlib.Data.Finset.Insert.Multiset use to_finset-cons
+  pub from mathlib.Data.Multiset.Defs.Multiset use card
+  pub from mathlib.Data.Multiset.MapFold.Multiset use card-map, map, map-cons, map-map
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use card-cons, induction_on
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
-mod LocalizedModule where
-  pub from mathlib.Algebra.Module.LocalizedModule.AtPrime.LocalizedModule use AtPrime
-  pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule use mk_linear_map
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use sub-add_cancel
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-le_iff_le-add
+  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast_comm
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
 
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-  pub from mathlib.Data.Set.Operations.Membership use mem-out
-
-pub mod Module where
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-  pub from mathlib.RingTheory.Ideal.Maps.Module use annihilator
-  pub from mathlib.RingTheory.Support.Module use mem-support_iffᵖ, support-eq-zero_locus
+mod Pi where
+  pub from mathlib.Algebra.BigOperators.Pi.Pi use single_induction
+  pub from mathlib.Algebra.GroupWithZero.Pi.Pi use single-mul_left
+  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single-eq_of_ne', single-eq_same
+  unfoldable pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-    pub from mathlib.Order.BooleanAlgebra.Set.Set.Disjoint use compl_left_iff_subset
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty
+  pub from mathlib.Data.Set.Image.Set use image-empty
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
   pub mod Nonempty where
     pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
@@ -150,367 +195,398 @@ mod Set where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-bot
-  pub from mathlib.RingTheory.Ideal.AssociatedPrime.Basic.Submodule use IsAssociatedPrime
-  pub from mathlib.RingTheory.Ideal.Colon.Submodule use colon, mem-colon-singleton
-  pub from mathlib.RingTheory.Ideal.Maps.Submodule use annihilator-top
+  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use sum-mem
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use zero-mem
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use unique'
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span_finite_of_mem-span
 
-  pub mod IsAssociatedPrime where
-    pub from mathlib.RingTheory.Ideal.AssociatedPrime.Basic.Submodule.IsAssociatedPrime use
-        intro, mk
+mod Root where
+  pub from mathlib.Algebra.Group.Submonoid.Defs use zero-mem
 
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use coe-mul
-  pub from mathlib.Algebra.Group.Submonoid.MulAction.Submonoid use smul_def
+pub mod Ideal where
+  -- Πᵢ Iᵢ as an ideal of Πᵢ Rᵢ.
+  unfoldable pub pi {ℓ κ} :
+      {ι : Type ℓ} {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ ⦃sR : (i : ι) → Semiring (R i)⦄
+      (I : (i : ι) → Ideal (R i))
+      → Ideal ((i : ι) → R i)
+  pi {ι} I = record {
+    to_add_submonoid = record {
+      to_add_subsemigroup = record {
+        carrier = set_of λ r. ∀ᵖ λ (i : ι). r i ∈ᵖ I i;
+        add_mem'' =
+            unfold Set ◌∈ᵖ◌ in
+            λ a b ha hb. in_all λ i. add-mem (I i) {a = a i} {b = b i} (ha ⬝ i) (hb ⬝ i);
+      };
+      zero_mem'' = unfold Set ◌∈ᵖ◌ in in_all λ i. zero-mem (I i);
+    };
+    smul_mem'' = unfold Set ◌∈ᵖ◌ in in_all₄ λ a x hb i. mul-mem_left (I i) (a i) {b = x i} (hb ⬝ i);
+  }
 
-pub mod Module where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    pub associated_primes-mem-associated_primes_of_comap-mem-associated_primes_of_IsLocalizedModule
-          {κ μ ν} :
-        (S : Submonoid R) {R' : Type κ} ⦃cR' : Coded R'⦄ ⦃rR' : CommRing R'⦄ ⦃algRR' : Algebra R R'⦄
-        {M : Type μ} ⦃cM : Coded M⦄ {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄
-        ⦃hSR' : IsLocalization S R'⦄ (f : M →ₗ⟨ R ⟩ M') ⦃modR'M' : Module R' M'⦄
-        ⦃stR : IsScalarTower R R' M'⦄ ⦃lmSf : IsLocalizedModule S f⦄ (p : Ideal R')
-        (ass : Ideal.comap· (algebra_map R R') p ∈ associated_primes R M)
-        → p ∈ associated_primes R' M'
-    associated_primes-mem-associated_primes_of_comap-mem-associated_primes_of_IsLocalizedModule S
-          {R'} {M} {M'} f p ass =
-        unfold IsAssociatedPrimeᵖ Set associated_primes ◌∈ᵖ◌ in enc res
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    pub mem-pi {κ} :
+        {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ ⦃sR : (i : ι) → Semiring (R i)⦄
+        (I : (i : ι) → Ideal (R i)) (r : (i : ι) → R i)
+        → r ∈ pi I ↔ ((i : ι) → r i ∈ I i)
+    unfolding pi Set.Unwrapᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌
+    mem-pi I r = (λ h i. h ⬝ i, λ h. in_all h)
+
+    pub pi-span {κ} :
+        {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ ⦃sR : (i : ι) → Semiring (R i)⦄
+        {r : (i : ι) → R i}
+        → pi (λ x. span ｛ r x ｝ˢ) ≡ span ｛ r ｝ˢ
+    pi-span = ext λ x.
+        simp (mem-pi, mem-span-singleton')
+          (λ h.
+              ∥∥₁_map (Classical.skolem.0 λ i. ∥∥₁_map (h i) λ (a, e). (a, e))
+                λ (f, hf). (f, fun_ext hf),
+            λ h i. ∥∥₁_map h λ (f, e). (f i, fun_ext⁻ e i))
+
+  instance pub is_two_sided_forall_pi {ℓ κ} :
+      {ι : Type ℓ} {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ ⦃sR : (i : ι) → Semiring (R i)⦄
+      (I : (i : ι) → Ideal (R i)) ⦃tsI : (i : ι) → IsTwoSided (I i)⦄
+      → IsTwoSided (pi I)
+  unfolding pi Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+  is_two_sided_forall_pi I = IsTwoSided.mk λ a b ha. in_all λ i. mul-mem_right (b i) (I i) (ha ⬝ i)
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    pub single-mem-pi {κ} :
+        {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ ⦃sR : (i : ι) → Semiring (R i)⦄
+        ⦃dι : DecidableEq ι⦄ {I : (i : ι) → Ideal (R i)} {i : ι} {r : R i} (hr : r ∈ I i)
+        → Pi.single {M = R} i r ∈ pi I
+    unfolding pi Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    single-mem-pi {R} {I} {i} {r} hr = in_all λ j. go j (eq-or-ne i j)
       where
-        hass :
-            Submodule.IsAssociatedPrime (⊥ₒ {α = Submodule R M}) (Ideal.comap (algebra_map R R') p)
-        hass = unfold IsAssociatedPrimeᵖ Set associated_primes ◌∈ᵖ◌ in dec ass
+        go : (j : ι) → i ≡ j ∨₁ i ≢ j → Pi.single {M = R} i r j ∈ I j
+        go j h =
+            or_elim h
+              (λ e. subst (λ k. Pi.single {M = R} i r k ∈ I k) e (rw (Pi.single-eq_same i r) hr))
+              λ ne. rw (Pi.single-eq_of_ne' ne r) (Submodule.zero-mem (I j))
 
-        prime : Ideal.IsPrime p
-        prime = (IsLocalization.IsPrime-iff_IsPrime-Disjoint S R' p).1 (hass.to_is_prime',
-            (IsLocalization.Disjoint-under_iff S R' p).1 λ e.
-              hass.to_is_prime'.ne_top'' (ap (Ideal.comap (algebra_map R R')) e ∙ Ideal.comap-top))
+    pub pi-le-pi_iff {κ} :
+        {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄ ⦃sR : (i : ι) → Semiring (R i)⦄
+        {I J : (i : ι) → Ideal (R i)}
+        → pi I ≤ pi J ↔ I ≤ J
+    unfolding pi Set.Unwrapᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    pi-le-pi_iff {I} =
+        let instance d = classical_eq {α = ι} in
+        (λ l. dec (
+            in_all₃ λ i r hr.
+              rw Pi.single-eq_same at (l ⬝ Pi.single i r ⬝ single-mem-pi {I = I} (dec hr) ⬝ i)),
+          λ l. dec (in_all₃ λ r hr i. l ⬝ i ⬝ r i ⬝ (hr ⬝ i)))
 
-        ex : ∃ λ (x : M).
-            Ideal.comap (algebra_map R R') p
-            ≡ Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R M}) ｛ x ｝ˢ)
-        ex = dec hass.eq_radical_colon'
-
-        ch : (x : M) (r : R) (s : ↥ S) (n : ℕ)
-            → IsLocalization.mk' R' r s ^ n • ⟦ f ⟧ x
-              ≡ IsLocalizedModule.mk' f (r ^ n • x) (s ^ n * 𝟙)
-        ch x r s n =
-            ap₂ (λ (a : R') (b : M'). a • b) (sym (IsLocalization.mk'-pow r s n))
-              (sym (IsLocalizedModule.mk'-one S f x))
-            ∙ IsLocalizedModule.mk'-smul-mk' R' f (r ^ n) x (s ^ n) 𝟙
-
-        e1 : (x : M) (r : R) (s : ↥ S) (n : ℕ)
-            → r ^ n • x ≡ 𝟘
-            → IsLocalization.mk' R' r s ^ n • ⟦ f ⟧ x ≡ 𝟘
-        e1 x r s n z =
-            ch x r s n
-            ∙ (IsLocalizedModule.mk'-eq-zero' f (s ^ n * 𝟙)).1
-                (∣ (𝟙, one-smul (↥ S) (r ^ n • x) ∙ z) ∣₁)
-
-        e2 : (x : M) (r : R) (s : ↥ S) (n : ℕ)
-            → IsLocalization.mk' R' r s ^ n • ⟦ f ⟧ x ≡ 𝟘
-            → ∃ λ (t : ↥ S). t • r ^ n • x ≡ 𝟘
-        e2 x r s n z = (IsLocalizedModule.mk'-eq-zero' f (s ^ n * 𝟙)).0 (sym (ch x r s n) ∙ z)
-
-        zz : (r : R) (s t : ↥ S) → r * (t.0 * s.0) ≡ t.0 * r * s.0
-        zz r s t = by_ring (reify terms) tt
-
-        eqmk : (r : R) (s t : ↥ S)
-            → IsLocalization.mk' R' r s
-              ≡ IsLocalization.mk' {M = S} R' (t.0 * r) 𝟙 * IsLocalization.mk' R' 𝟙 (t * s)
-        eqmk r s t =
-            let e : IsLocalization.mk' R' r s ≡ IsLocalization.mk' R' (t.0 * r) (t * s) =
-              sub-eq-zero.0 (
-                rw (← IsLocalization.mk'-sub R' r (t.0 * r) s (t * s), Submonoid.coe-mul S t s,
-                    zz r s t, sub_self (t.0 * r * s.0))
-                  (IsLocalization.mk'-zero (s * (t * s)))) in
-            e
-            ∙ ap₂ (IsLocalization.mk' R') (sym (mul-one (t.0 * r))) (sym (one-mul (t * s)))
-            ∙ IsLocalization.mk'-mul R' (t.0 * r) 𝟙 𝟙 (t * s)
-
-        sm : (x : M) (r : R) (t : ↥ S) (n : ℕ) → t • r ^ n • x ≡ t.0 • r ^ n • x
-        sm x r t n = Submonoid.smul_def t (r ^ n • x)
-
-        ring_id : (r : R) (t : ↥ S) (n : ℕ) → (t.0 * r) ^ (n + 1) ≡ t.0 ^ n * r * (t.0 * r ^ n)
-        ring_id r t n = by_ring (reify terms) tt
-
-        m3 : (x : M) (r : R) (t : ↥ S) (n : ℕ)
-            → t • r ^ n • x ≡ 𝟘
-            → t.0 * r ∈ Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R M}) ｛ x ｝ˢ)
-        m3 x r t n ht =
-            let z : (t.0 * r) ^ (n + 1) • x ≡ 𝟘 =
-              rw (ring_id r t n, mul-smul (t.0 ^ n * r) (t.0 * r ^ n) x, mul-smul t.0 (r ^ n) x,
-                  ← sm x r t n, ht, smul-zero (t.0 ^ n * r))
-                refl in
-            Ideal.mem-radical_iff.1
-              (∣ (n + 1, Submodule.mem-colon-singleton.1 ((Submodule.mem-bot R).1 z)) ∣₁)
-
-        m1 : (x : M)
-            → Ideal.comap (algebra_map R R') p
-              ≡ Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R M}) ｛ x ｝ˢ)
-            → (r : R) (t : ↥ S) (n : ℕ) → t • r ^ n • x ≡ 𝟘
-            → IsLocalization.mk' {M = S} R' (t.0 * r) 𝟙 ∈ p
-        m1 x hx r t n ht =
-            let m2 : t.0 * r ∈ Ideal.comap (algebra_map R R') p = rw hx (m3 x r t n ht) in
-            subst (λ (y : R'). y ∈ p) (sym (IsLocalization.mk'-one R' (t.0 * r)))
-              (Ideal.mem-comap.0 m2)
-
-        dir1 : (x : M)
-            → Ideal.comap (algebra_map R R') p
-              ≡ Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R M}) ｛ x ｝ˢ)
-            → (r : R) (s : ↥ S) → IsLocalization.mk' R' r s ∈ p
-            → IsLocalization.mk' R' r s
-              ∈ Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R' M'}) ｛ ⟦ f ⟧ x ｝ˢ)
-        dir1 x hx r s h =
-            let hr : r ∈ Ideal.radical (Submodule.colon ⊥ₒ ｛ x ｝ˢ) =
-              rw (← hx) (Ideal.mem-comap.1 (IsLocalization.mk'-mem_iff.0 h)) in
-            obtain (Ideal.mem-radical_iff.0 hr) λ n hn. Ideal.mem-radical_iff.1 (
-              ∣ (n,
-                Submodule.mem-colon-singleton.1 (
-                  (Submodule.mem-bot R').1 (
-                    e1 x r s n ((Submodule.mem-bot R).0 (Submodule.mem-colon-singleton.0 hn))))) ∣₁)
-
-        dir2 : (x : M)
-            → Ideal.comap (algebra_map R R') p
-              ≡ Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R M}) ｛ x ｝ˢ)
-            → (r : R) (s : ↥ S)
-            → IsLocalization.mk' R' r s
-              ∈ Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R' M'}) ｛ ⟦ f ⟧ x ｝ˢ)
-            → IsLocalization.mk' R' r s ∈ p
-        dir2 x hx r s h = obtain (Ideal.mem-radical_iff.0 h) λ n hn.
-            obtain (e2 x r s n ((Submodule.mem-bot R').0 (Submodule.mem-colon-singleton.0 hn)))
-              λ t ht. rw (eqmk r s t) (Ideal.IsTwoSided.mul-mem_of_left _ (m1 x hx r t n ht))
-
-        key : (x : M)
-            → Ideal.comap (algebra_map R R') p
-              ≡ Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R M}) ｛ x ｝ˢ)
-            → p ≡ Ideal.radical (Submodule.colon ⊥ₒ ｛ ⟦ f ⟧ x ｝ˢ)
-        key x hx = Ideal.ext λ z.
-            obtain₂ (IsLocalization.exists_mk'-eq S z)
-              λ r s hrs. rw (← hrs) (dir1 x hx r s, dir2 x hx r s)
-
-        res : Submodule.IsAssociatedPrime (⊥ₒ {α = Submodule R' M'}) p
-        res =
-            Submodule.IsAssociatedPrime.mk prime
-              (obtain ex λ x hx. in_ex (⟦ f ⟧ x) (in_eq (key x hx)))
-
-    pub associated_primes-mem-associated_primes-AtPrime_of_mem-associated_primes {κ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {p : Ideal R}
-        ⦃primep : Ideal.IsPrime p⦄ (ass : p ∈ associated_primes R M)
-        → IsLocalRing.maximal_ideal (Localization.AtPrime p)
-          ∈ associated_primes (Localization.AtPrime p) (LocalizedModule.AtPrime p M)
-    associated_primes-mem-associated_primes-AtPrime_of_mem-associated_primes {M} {p} ass =
-        associated_primes-mem-associated_primes_of_comap-mem-associated_primes_of_IsLocalizedModule
-          (Ideal.prime_compl p) (LocalizedModule.mk_linear_map (Ideal.prime_compl p) M) _
-          (Eq.mpr⁰ (ap (Membership.memᵖ _) Localization.AtPrime.under-maximal_ideal) ass)
-
-    pub associated_primes-comap-mem-associated_primes_of_mem-associated_primes_of_IsLocalizedModule_of_Fg
-          {κ μ ν} :
-        (S : Submonoid R) {R' : Type κ} ⦃cR' : Coded R'⦄ ⦃rR' : CommRing R'⦄ ⦃algRR' : Algebra R R'⦄
-        {M : Type μ} ⦃cM : Coded M⦄ {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄
-        ⦃hSR' : IsLocalization S R'⦄ (f : M →ₗ⟨ R ⟩ M') ⦃modR'M' : Module R' M'⦄
-        ⦃stR : IsScalarTower R R' M'⦄ ⦃lmSf : IsLocalizedModule S f⦄ (p : Ideal R')
-        (ass : p ∈ associated_primes R' M') (fg : Ideal.Fg (Ideal.comap· (algebra_map R R') p))
-        → Ideal.comap· (algebra_map R R') p ∈ associated_primes R M
-    unfolding Function.uncurry
-    associated_primes-comap-mem-associated_primes_of_mem-associated_primes_of_IsLocalizedModule_of_Fg
-          S {R'} {M} {M'} f p ass fg =
-        obtain (out_ex hA.eq_radical_colon') λ x hx0. obtain (Ideal.Fg.unfold fg) λ T hT.
-          obtain (Surjective.unfold (IsLocalizedModule.mk'-Surjective S f) x) λ (m, s) hms.
-            let hx : p ≡ rad' (IsLocalizedModule.mk' f m s) =
-              subst (λ y. p ≡ rad' y) (sym hms) (out_eq hx0) in
-            let eg : R → ℕ × ↥ S = λ r. Classical.choose (in_exists (exall T hT m s hx r)) in
-            let pr : ↥ S = Finset.prod T λ r. (eg r).1 in
-            fin (pr.0 • m) T hT
-              (s1 T m eg
-                λ r h. out_eq (Classical.choose_spec (in_exists (exall T hT m s hx r)) ⬝ h))
-              (h2h pr m s hx)
-      where
-        P : Ideal R
-        P = Ideal.comap {R = R} (algebra_map R R') p
-
-        rad : M → Ideal R
-        rad y = Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R M}) ｛ y ｝ˢ)
-
-        rad' : M' → Ideal R'
-        rad' y = Ideal.radical (Submodule.colon (⊥ₒ {α = Submodule R' M'}) ｛ y ｝ˢ)
-
-        hA : Submodule.IsAssociatedPrime (⊥ₒ {α = Submodule R' M'}) p
-        hA = unfold IsAssociatedPrimeᵖ Set associated_primes ◌∈ᵖ◌ in dec ass
-
-        hpc : Ideal.IsPrime P
-        hpc = Ideal.IsPrime.comap (algebra_map R R') ⦃hK = hA.to_is_prime'⦄
-
-        key : (r : R) (m : M) (s : ↥ S)
-            → ⟦ algebra_map R R' ⟧ r • IsLocalizedModule.mk' f m s
-              ≡ IsLocalizedModule.mk' f (r • m) s
-        key r m s = algebra_map_smul R' r _ ∙ sym (IsLocalizedModule.mk'-smul f r m s)
-
-        c1 : (c u a : R) (m : M) (h : c • (a • m) ≡ 𝟘) → a • ((c * u) • m) ≡ 𝟘
-        c1 c u a m h =
-            let e : a * (c * u) ≡ u * (c * a) = by_ring (reify terms) tt in
-            rw (smul-smul a (c * u) m, e, ← smul-smul u (c * a) m, ← smul-smul c a m)
-              (smul-eq-zero_of_right u h)
-
-        exall :
-            (T : Finset R) (hT : Ideal.span ⟦ T ⟧ ≡ P) (m : M) (s : ↥ S)
-            (hx : p ≡ rad' (IsLocalizedModule.mk' f m s)) (r : R)
-            → ∃ λ (eg : ℕ × ↥ S). El (r ∈ᵖ T →ᵖ (eg.1.0 • (r ^ eg.0 • m) ≡ᵖ 𝟘))
-        exall T hT m s hx r =
-            by_em (r ∈ T)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ (I : Ideal α) {a b : α} {m n : ℕ} where
+    pub add-pow-mem_of_pow-mem_of_le_of_Commute :
+        {k : ℕ} (ha : a ^ m ∈ I) (hb : b ^ n ∈ I) (hk : m + n ≤ k + 1) (hab : Commute a b)
+        → (a + b) ^ k ∈ I
+    unfolding Commuteᵖ SemiconjByᵖ
+    add-pow-mem_of_pow-mem_of_le_of_Commute {k} ha hb hk hab = rw (Commute.add-pow hab k) (
+        Submodule.sum-mem I λ c _. rw (← Nat.cast_comm (Nat.choose k c) (a ^ c * b ^ (k - c))) (
+          mul-mem_left I _ (
+            by_em (m ≤ c)
               (λ h.
-                let hr : ⟦ algebra_map R R' ⟧ r ∈ p = (Ideal.mem-comap {F = R →+* R'}).0 (
-                  subst (λ I. r ∈ I) hT
-                    ((SetLike.mem-coe {A = Ideal R} {B = R}).0
-                      unfold ◌≤ᵖ◌ in
-                        Set.Subset.unfold (Ideal.subset-span {s = ⟦ T ⟧}) r
-                          ((Finset.mem-coe {α = R}).1 h))) in
-                obtain
-                  ((Ideal.mem-radical_iff {R = R'}).0
-                    (subst (λ I. ⟦ algebra_map R R' ⟧ r ∈ I) hx hr))
-                  λ e he.
-                    let h0 : ((⟦ algebra_map R R' ⟧ r) ^ e) • IsLocalizedModule.mk' f m s ≡ 𝟘 =
-                      (Submodule.mem-bot R' {M = M'}).0
-                        ((Submodule.mem-colon-singleton {R = R'} {M = M'}).0 he) in
-                    obtain
-                      ((IsLocalizedModule.mk'-eq-zero' f s).0 (
-                        sym (key (r ^ e) m s)
-                        ∙ ap {A = R'} (λ z. z • IsLocalizedModule.mk' f m s)
-                            (map-pow (algebra_map R R') r e)
-                        ∙ h0))
-                      λ g hg.
-                        let q : r ∈ T → g.0 • (r ^ e • m) ≡ 𝟘 =
-                          λ _. sym (Submonoid.smul_def g _) ∙ hg in
-                        ∣ ((e, g), enc q) ∣₁)
-              λ n.
-                let q : r ∈ T → (𝟙 {α = ↥ S}).0 • (r ^ zero • m) ≡ 𝟘 = λ h. absurd' h (in_not n) in
-                ∣ ((zero, 𝟙), enc q) ∣₁
+                rw (out_eq (Commute.pow-pow hab c (k - c)))
+                  (mul-mem_left I _ (pow-mem_of_pow-mem I ha h)))
+              λ h. mul-mem_left I _ (pow-mem_of_pow-mem I hb (omega nat_arith)))))
 
-        s1 :
-            (T : Finset R) (m : M) (g : R → ℕ × ↥ S)
-            (sp : (r : R) → r ∈ T → (g r).1.0 • (r ^ (g r).0 • m) ≡ 𝟘)
-            → ⟦ T ⟧ ⊆ ⟦ rad ((Finset.prod T λ r. (g r).1).0 • m) ⟧
-        s1 T m g sp =
-            let g1 : (a : R) → a ∈ ⟦ T ⟧ → a ∈ ⟦ rad ((Finset.prod T λ r. (g r).1).0 • m) ⟧ =
-              λ a ha.
-                let ha_t : a ∈ T = (Finset.mem-coe {α = R}).0 ha in
-                let dv : ∃ λ (c : ↥ S). Finset.prod T (λ r. (g r).1) ≡ (g a).1 * c =
-                  unfold ◌∣ᵖ◌ in dec (Finset.dvd-prod_of_mem (λ r. (g r).1) ha_t) in
-                obtain dv λ u hu. (SetLike.mem-coe {A = Ideal R} {B = R}).1 (
-                  (Ideal.mem-radical_iff {R = R}).1 (
-                    ∣ ((g a).0,
-                      (Submodule.mem-colon-singleton {R = R} {M = M}).1 (
-                        (Submodule.mem-bot R {M = M}).1 (
-                          ap {A = ↥ S} (λ z. a ^ (g a).0 • (z.0 • m)) hu
-                          ∙ ap {A = R} (λ z. a ^ (g a).0 • (z • m)) (Submonoid.coe-mul S (g a).1 u)
-                          ∙ c1 (g a).1.0 u.0 (a ^ (g a).0) m (sp a ha_t)))) ∣₁)) in
-            unfold ◌≤ᵖ◌ in dec (Set.Subset.fold g1)
+    pub add-pow-add-pred-mem_of_pow-mem_of_Commute :
+        (ha : a ^ m ∈ I) (hb : b ^ n ∈ I) (hab : Commute a b) → (a + b) ^ (m + n - 1) ∈ I
+    add-pow-add-pred-mem_of_pow-mem_of_Commute ha hb hab =
+        add-pow-mem_of_pow-mem_of_le_of_Commute ha hb
+          (Nat.sub-le_iff_le-add.0 (le_refl (m + n - 1))) hab
 
-        h2h :
-            (t : ↥ S) (m : M) (s : ↥ S) (hx : p ≡ rad' (IsLocalizedModule.mk' f m s)) (r : R)
-            (hr : r ∈ rad (t.0 • m))
-            → r ∈ P
-        h2h t m s hx r hr = obtain ((Ideal.mem-radical_iff {R = R}).0 hr) λ k hk.
-            let hk' : r ^ k • t.0 • m ≡ 𝟘 =
-              (Submodule.mem-bot R {M = M}).0
-                ((Submodule.mem-colon-singleton {R = R} {M = M}).0 hk) in
-            let mem : r ^ k * t.0 ∈ P = (Ideal.mem-comap {F = R →+* R'}).1 (
-              subst (λ I. ⟦ algebra_map R R' ⟧ (r ^ k * t.0) ∈ I) (sym hx)
-                ((Ideal.mem-radical_iff {R = R'}).1 (
-                  ∣ (1,
-                    (Submodule.mem-colon-singleton {R = R'} {M = M'}).1 (
-                      (Submodule.mem-bot R' {M = M'}).1 (
-                        ap {A = R'} (λ z. z • IsLocalizedModule.mk' f m s)
-                          (pow-one (⟦ algebra_map R R' ⟧ (r ^ k * t.0)))
-                        ∙ key (r ^ k * t.0) m s
-                        ∙ ap {A = M} (λ z. IsLocalizedModule.mk' f z s)
-                            (sym (smul-smul (r ^ k) t.0 m) ∙ hk')
-                        ∙ IsLocalizedModule.mk'-zero f s))) ∣₁))) in
-            let hrk : r ^ k ∈ P =
-              or_elim ((Ideal.IsPrime.mul-mem_iff_mem-or-mem hpc).0 mem) (λ h. h)
-                λ h. absurd' ((SetLike.mem-coe {A = Ideal R} {B = R}).1 h) (
-                  in_not (
-                    (Set.Disjoint.left {α = R}).0
-                      ((IsLocalization.Disjoint-under_iff S R' p).1 hA.ne_top'') t.0
-                      ((SetLike.mem-coe {A = Submonoid R} {B = R}).1 t.1))) in
-            (Ideal.mem-comap {F = R →+* R'}).1 (
-              Ideal.IsPrime.mem_of_pow-mem hA.to_is_prime' k (
-                subst (λ z. z ∈ p) (map-pow (algebra_map R R') r k)
-                  ((Ideal.mem-comap {F = R →+* R'}).0 hrk)))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : CommSemiring α⦄ where
+    pub add-pow-mem_of_pow-mem_of_le :
+        {a b : α} (I : Ideal α) {m n k : ℕ} (ha : a ^ m ∈ I) (hb : b ^ n ∈ I) (hk : m + n ≤ k + 1)
+        → (a + b) ^ k ∈ I
+    add-pow-mem_of_pow-mem_of_le I ha hb hk =
+        search (add-pow-mem_of_pow-mem_of_le_of_Commute, Commute.all)
 
-        fin :
-            (y : M) (T : Finset R) (hT : Ideal.span ⟦ T ⟧ ≡ P) (h1 : ⟦ T ⟧ ⊆ ⟦ rad y ⟧)
-            (h2 : (r : R) → r ∈ rad y → r ∈ P)
-            → Ideal.comap· (algebra_map R R') p ∈ associated_primes R M
-        fin y T hT h1 h2 =
-            let le2 : rad y ≤ P = unfold ◌≤ᵖ◌ in enc h2 in
-            let res : Submodule.IsAssociatedPrime (⊥ₒ {α = Submodule R M}) P =
-              Submodule.IsAssociatedPrime.intro hpc (
-                ∣ (y,
-                  le_antisymm {α = Ideal R}
-                    (subst (λ I. I ≤ rad y) hT
-                      ((Ideal.span-le {α = R} {s = ⟦ T ⟧} {I = rad y}).1 h1))
-                    le2) ∣₁) in
-            unfold IsAssociatedPrimeᵖ Set associated_primes ◌∈ᵖ◌ in enc res
+    pub add-pow-add-pred-mem_of_pow-mem :
+        {a b : α} (I : Ideal α) {m n : ℕ} (ha : a ^ m ∈ I) (hb : b ^ n ∈ I)
+        → (a + b) ^ (m + n - 1) ∈ I
+    add-pow-add-pred-mem_of_pow-mem I ha hb =
+        search (add-pow-add-pred-mem_of_pow-mem_of_Commute, Commute.all)
 
-    pub associated_primes-preimage-comap-associated_primes-eq-associated_primes_of_IsLocalizedModule
-          {κ μ ν} :
-        (S : Submonoid R) (R' : Type κ) ⦃cR' : Coded R'⦄ ⦃rR' : CommRing R'⦄ ⦃algRR' : Algebra R R'⦄
-        {M : Type μ} ⦃cM : Coded M⦄ {M' : Type ν} ⦃cM' : Coded M'⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄
-        ⦃hSR' : IsLocalization S R'⦄ (f : M →ₗ⟨ R ⟩ M') ⦃modR'M' : Module R' M'⦄
-        ⦃stR : IsScalarTower R R' M'⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃lmSf : IsLocalizedModule S f⦄
-        → Ideal.comap· (algebra_map R R') ⁻¹' associated_primes R M ≡ associated_primes R' M'
-    unfolding Set ◌∈ᵖ◌
-    associated_primes-preimage-comap-associated_primes-eq-associated_primes_of_IsLocalizedModule S
-          R' f ⦃nrR⦄ =
-        Set.ext λ p.
-          (associated_primes-mem-associated_primes_of_comap-mem-associated_primes_of_IsLocalizedModule
-              S f p,
+    pub pow-Multiset-sum-mem-span-pow : ⦃dα : DecidableEq α⦄ (s : Multiset α) (n : ℕ)
+        → Multiset.sum s ^ (Multiset.card s * n + 1)
+          ∈ span ⟦ Multiset.to_finset (Multiset.map (◌^ (n + 1)) s) ⟧
+    pow-Multiset-sum-mem-span-pow s n = dec (
+        Multiset.induction_on
+          {p = λ t. El (
+            Multiset.sum t ^ (Multiset.card t * n + 1)
+            ∈ᵖ span ⟦ Multiset.to_finset (Multiset.map (◌^ (n + 1)) t) ⟧)}
+          s
+          (let z : Multiset.sum {M = α} 𝟘 ≡ 𝟘 =
+              unfold List.foldr Multiset.foldr Multiset.of_list Multiset.sum Multiset.zero in
+              refl in
+            rw (z, pow-add {M = α} 𝟘 _ 1, pow-one {M = α})
+              (mul-mem_left _ _ (Submodule.zero-mem _)))
+          λ a t ih.
+            rw (Multiset.sum-cons, Multiset.card-cons, Multiset.map-cons,
+                Multiset.to_finset-cons {α = α}, add-pow {R = α})
+              (Submodule.sum-mem _ λ c _.
+                g a (Multiset.sum t) (Multiset.card t)
+                  (Multiset.to_finset (Multiset.map (◌^ (n + 1)) t)) (dec ih) c))
+      where
+        g : (a S : α) (C : ℕ) (T : Finset α)
+            → S ^ (C * n + 1) ∈ span ⟦ T ⟧
+            → (c : ℕ)
+            → a ^ c * S ^ ((C + 1) * n + 1 - c) * ℕ↑ (Nat.choose ((C + 1) * n + 1) c)
+              ∈ span ⟦ insert (a ^ (n + 1)) T ⟧
+        g a S C T ih c = rw Finset.coe-insert (
+            mem-span-insert.1 (
+              by_em (n + 1 ≤ c)
+                (λ h.
+                  witness₂
+                    (a ^ (c - (n + 1))
+                      * S ^ ((C + 1) * n + 1 - c)
+                      * ℕ↑ (Nat.choose ((C + 1) * n + 1) c))
+                    𝟘 (Submodule.zero-mem _,
+                      let e : a ^ (c - (n + 1))
+                              * S ^ ((C + 1) * n + 1 - c)
+                              * ℕ↑ (Nat.choose ((C + 1) * n + 1) c)
+                              * a ^ (n + 1)
+                            ≡ a ^ c
+                              * S ^ ((C + 1) * n + 1 - c)
+                              * ℕ↑ (Nat.choose ((C + 1) * n + 1) c) =
+                          rw (mul_comm _ (a ^ (n + 1)), ← mul_assoc (a ^ (n + 1)),
+                              ← mul_assoc (a ^ (n + 1)), ← pow-add, add-tsub_cancel_of_le h)
+                            refl in
+                        sym (add-zero _ ∙ e)))
+                λ h.
+                  let e₂ : C * n + 1 + n - c ≡ C * n + 1 + (n - c) = omega nat_arith in
+                  let e : (C + 1) * n + 1 - c ≡ C * n + 1 + (n - c) =
+                    ap (λ x. x - c)
+                      (ap (λ x. x + 1) (add-mul C 1 n ∙ ap (λ x. C * n + x) (one-mul n))
+                        ∙ add_assoc (C * n) n 1
+                        ∙ ap (λ x. C * n + x) (add_comm n 1)
+                        ∙ sym (add_assoc (C * n) 1 n))
+                    ∙ e₂ in
+                  witness₂ 𝟘
+                    (a ^ c * S ^ ((C + 1) * n + 1 - c) * ℕ↑ (Nat.choose ((C + 1) * n + 1) c))
+                    (rw (e, pow-add {M = α})
+                        (simp (mul_assoc {G = α}) (
+                          simp (mul_comm (S ^ (C * n + 1)))
+                            (simp (← mul_assoc {G = α}) (mul-mem_left _ _ ih)))),
+                      rw (zero-mul {M₀ = α}, zero-add {M = α}) refl)))
+
+    pub sum-pow-mem-span-pow {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ (s : Finset ι) (f : ι → α) (n : ℕ)
+        → ∑∈ s f ^ (♯ s * n + 1) ∈ span ((λ i. f i ^ (n + 1)) '' ⟦ s ⟧)
+    unfolding Finset.card Finset.sum
+    sum-pow-mem-span-pow s f n =
+        rw (Multiset.card-map, Multiset.map-map,
+            Multiset.to_finset-map ⦃dα = λ a b. Classical.prop_decidable _⦄
+              ⦃dβ = λ a b. Classical.prop_decidable _⦄ _ _,
+            Finset.val-to_finset ⦃dα = λ a b. Classical.prop_decidable _⦄ _,
+            Finset.coe-image ⦃dβ = λ a b. Classical.prop_decidable _⦄)
+          at
+          (pow-Multiset-sum-mem-span-pow ⦃dα = λ a b. Classical.prop_decidable _⦄
+            (Multiset.map f s.val) n)
+
+    pub span-pow-eq-top : (s : Set α) (hs : span s ≡ ⊤) (n : ℕ) → span ((◌^ n) '' s) ≡ ⊤
+    unfolding DFunLike.coe Finsupp.linear_combination Finsupp.lsum Finsupp.sum LinearMap.smul_right
+        Set Set.image Set.univ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    span-pow-eq-top s hs n = (eq-top_iff_one _).1 (elim n as (λ m. 𝟙 {α = α} ∈ span ((◌^ m) '' s)) [
+      | zero ↦
+          or_elim (Set.eq-empty-or-Nonempty s)
+            (λ h. rw (h, Set.image-empty λ (x : α). x ^ₙ 0, rw h at hs) (dec in_true))
+            λ h. obtain (Set.Nonempty.unfold h) λ x hx. dec (
+              Set.Subset.unfold (subset-span {s = (◌^ₙ 0) '' s}) 𝟙
+                (dec (in_ex x (in_and hx (in_eq (pow-zero x))))))
+      | suc n ↦
+          obtain (simp Finsupp.mem-span_iff_linear_combination at (simp eq-top_iff_one at hs))
+            λ f hf.
+              let pow_set = (◌^ (n + 1)) '' s in
+              let L : span ((λ i. (⟦ f ⟧ i * i.0) ^ (n + 1)) '' ⟦ f.support ⟧) ≤ span pow_set =
+                (span-le {s = (λ i. (⟦ f ⟧ i * i.0) ^ (n + 1)) '' ⟦ f.support ⟧}
+                    {I = span pow_set}).1
+                  (dec (
+                    Set.Subset.fold λ a hx. obtain ((Set.mem-image _ _ _).0 hx) λ x (_, r).
+                      rw (← r, mul-pow {M = α} _)
+                        (dec (
+                          mul-mem_left
+                            (span ⦃sα = CommSemiring-to_semiring {R = α}⦄
+                              ((λ x''. x'' ^ (n + 1)) '' s))
+                            (⟦ f ⟧ x ^ (n + 1)) {b = x.0 ^ (n + 1)}
+                            (dec {P = x.0 ^ (n + 1) ∈ span pow_set} (
+                              Set.Subset.unfold (subset-span {s = pow_set}) _
+                                (dec (in_ex x.0 (in_and x.1 in_refl))))))))) in
+              dec (
+                L
+                ⬝ 𝟙
+                ⬝ (rw (hf, one-pow {M = α}) at
+                    (sum-pow-mem-span-pow f.support (λ i. ⟦ f ⟧ i * i.0) n)))
+    ])
+
+    pub span-range-pow-eq-top :
+        (s : Set α) (hs : span s ≡ ⊤) (n : ↥ s → ℕ) → span (Set.range λ (x : ↥ s). x.0 ^ n x) ≡ ⊤
+    unfolding Set Set.image Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+    span-range-pow-eq-top s hs n =
+        obtain (Submodule.mem-span_finite_of_mem-span ((eq-top_iff_one _).0 hs)) λ t (hts, mem).
+          let h = λ (x : α) (hx : El (x ∈ᵖ t)). Set.Subset.unfold hts x (dec hx) in
+          let g : ↥ t → ℕ = λ x. n (x.0, h x.0 x.1) in
+          let m = Finset.sup (Finset.attach t) g in
+          let r = Set.range λ (y : ↥ s). y.0 ^ n y in
+          top_unique (
+            le_trans {α = Ideal α} (ge_of_eq (span-pow-eq-top ⟦ t ⟧ ((eq-top_iff_one _).1 mem) m)) (
+              span-le.1 (dec (
+                Set.Subset.fold λ a a'.
+                  obtain {P = λ x. x ∈ ⟦ t ⟧ × x ^ m ≡ a} (dec a') λ x (hxt, e).
+                    let p = h x hxt in
+                    let k = n (x, p) in
+                    rw (← e,
+                        ← Nat.sub-add_cancel
+                          (Finset.le-sup {α = ℕ} {f = g} (Finset.mem-attach t (x, hxt))),
+                        pow-add {M = α})
+                      (dec (
+                        mul-mem_left (span r) (x ^ (m - k)) (
+                          dec (
+                            Set.Subset.unfold subset-span (x ^ k)
+                              (dec (in_ex (x, p) in_refl))))))))))
+
+    pub prod-mem {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α} {s : Finset ι} (I : Ideal α) {i : ι} (hi : i ∈ s)
+        (hfi : f i ∈ I)
+        → ∏∈ s f ∈ I
+    prod-mem {ι} {f} I hi hfi =
+        rw (Finset.prod-eq-prod-sdiff-singleton-mul ⦃dι = Classical.dec_eq ι⦄ hi f)
+          (mul-mem_left I _ hfi)
+
+  pub span-single-eq-top {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ ⦃finι : Finite ι⦄ (R : ι → Type κ)
+      ⦃cR : (a : ι) → Coded (R a)⦄ ⦃sR : (i : ι) → Semiring (R i)⦄
+      → span (Set.range λ (i : ι). Pi.single {M = R} i 𝟙) ≡ ⊤
+  unfolding Pi.single Set.Subsetᵖ Set.Unwrapᵖ Set.range ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  span-single-eq-top {ι} R = (eq-top_iff_one _).1 (
+      Pi.single_induction (λ f. El (f ∈ᵖ span (Set.range λ (i : ι). Pi.single {M = R} i 𝟙))) 𝟙
+        (Root.zero-mem _) (λ f g. add-mem _)
+        λ i r.
+          let E : Pi.single i r ≡ Pi.single i r * Pi.single i 𝟙 =
+            rw (Pi.single-eq_same, mul-one) at (Pi.single-mul_left {f = Pi.single {M = R} i 𝟙} r) in
+          rw (← E) at (
+            mul-mem_left _ (Pi.single i r)
+              (subset-span {s = Set.range λ (j : ι). Pi.single {M = R} j 𝟙} ⬝ _ ⬝ in_ex i in_refl)))
+
+  -- A bijection between (left) ideals of a division ring and {0, 1}, sending `⊥ₒ` to 0 and `⊤`
+  -- to 1.
+  unfoldable pub equiv_fin_two {ℓ} :
+      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ → Ideal K ≃ Fin 2
+  unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons ◌<ᵖ◌
+  equiv_fin_two K =
+      Equiv.mk (λ I. if I ≡ᵖ ⊥ₒ then #' 0 else #' 1) !⟨ ⊥ₒ ， ⊤ ⟩
+        (in_all λ I.
+          or_elim (eq-bot-or-top I)
+            (λ h. rw (h, ite-eq_left (in_refl {a = ⊥ₒ {α = Ideal K}})) in_refl)
             λ h.
-              associated_primes-comap-mem-associated_primes_of_mem-associated_primes_of_IsLocalizedModule_of_Fg
-                S f p h
-                ((IsNoetherianRing.iff_Ideal-Fg R).0 nrR (Ideal.comap· (algebra_map R R') p)))
+              rw (h, ite-eq_right {c = ⊤ ≡ᵖ ⊥ₒ} λ x. top-ne-bot {α = Ideal K} (dec x))
+                (in_eq (Matrix.cons-val-Fin-one ⊤ []ᵥ (#' 0))))
+        (in_all λ i. go i.val (Fin.law i))
+    where
+      go : (n : ℕ) (h : n < 2)
+          → (if (⊥ₒ {α = Ideal K} ::ᵥ ⊤ ::ᵥ []ᵥ) (Fin.mk n h) ≡ᵖ ⊥ₒ then #' 0 else #' 1)
+            ≐ Fin.mk n h
+      go zero h = in_eq (
+          ite-eq_left_of_eq-true (#' 0) (#' 1)
+            (propext (λ _. in_true, λ _. in_refl {A = Ideal K} {a = ⊥ₒ})))
+      go (suc zero) h = in_eq (
+          ite-eq_right_of_eq-false (#' 0) (#' 1)
+            (propext (λ x. absurd (top-ne-bot {α = Ideal K} (dec x)), λ e. absurd (out_false e))))
+      go (suc (suc n)) h = absurd (omega (nat_arith, h))
 
-  pub associated_primes-minimal_primes-annihilator-subset-associated_primes {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (M : Type κ) ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃finRM : Finite R M⦄
-      → Ideal.minimal_primes (annihilator R M) ⊆ associated_primes R M
-  unfolding Disjointᵖ Ideal.IsMinimalPrimeᵖ Ideal.prime_compl Minimalᵖ Set Set.Subsetᵖ SetLike.coe
-      associated_primes ◌∈ᵖ◌ ◌≤ᵖ◌
-  associated_primes-minimal_primes-annihilator-subset-associated_primes R M ⦃modRM⦄ = dec (
-      Set.Subset.fold λ p hp.
-        let N = annihilator R M in
-        let r = Ideal.IsMinimalPrime.is_prime {I = N} hp in
-        let P : PrimeSpectrum R = record { as_ideal = p; is_prime = r } in
-        let S = Ideal.prime_compl p ⦃hp = r⦄ in
-        let A = Localization.AtPrime p ⦃hp = r⦄ in
-        let n : Nontrivial (LocalizedModule S M) =
-          via (Membership.mem-out {p = Ideal.IsMinimalPrimeᵖ N} hp ⬝₀ ⬝₁) (
-            simp (← mem-support_iffᵖ {p = P}, support-eq-zero_locus,
-              PrimeSpectrum.mem-zero_locusᵖ P ⟦ N ⟧)) in
-        obtain (Set.Nonempty.unfold (associated_primes-nonempty A (LocalizedModule S M) ⦃ntM = n⦄))
-          λ q hq.
-            let s =
-              coe 1 0
-                (i.
-                  q
-                  ∈ associated_primes-preimage-comap-associated_primes-eq-associated_primes_of_IsLocalizedModule
-                      S A (LocalizedModule.mk_linear_map S M) i)
-                hq in
-            let h = s in
-            let t =
-              (IsLocalization.Disjoint-under_iff S _ _).1
-                (Ideal.IsPrime.ne-top (IsAssociatedPrime.is_prime hq)) in
-            let le : Ideal.comap (algebra_map R A) q ≤ p =
-              dec (simp Set.Disjoint.compl_left_iff_subset at t) in
-            let e =
-              Minimal.eq_of_le (Membership.mem-out {p = Ideal.IsMinimalPrimeᵖ N} hp)
-                (in_and (enc (IsAssociatedPrime.is_prime h)) (
-                  le_of_eq_of_le {c = Ideal.comap (algebra_map R A) q}
-                    (sym (Submodule.annihilator-top ⦃modRM = modRM⦄))
-                    (IsAssociatedPrime.annihilator-le h)))
-                le in
-            subst (λ I. I ∈ associated_primes R M) e s)
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ where
+    instance pub finite : Finite (Ideal K)
+    finite = Finite.intro (equiv_fin_two K)
+
+    -- Ideals of a `DivisionSemiring` are a simple order.
+    instance pub is_simple_order : IsSimpleOrder (Ideal K)
+    is_simple_order = IsSimpleOrder.intro eq-bot-or-top
+
+pub from Ideal use
+    is_two_sided_forall_pi as Ideal-is_two_sided_forall_pi, finite as Ideal-finite,
+    is_simple_order as Ideal-is_simple_order
+
+pub mod Ring {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+  mod _ ⦃ntR : Nontrivial R⦄ where
+    pub exists_not-IsUnit_of_not-IsField : (hf : ¬ IsField R) → ∃₂ λ (x : R) (_ : x ≭ 𝟘). ¬ IsUnit x
+    exists_not-IsUnit_of_not-IsField hf = suppose_not λ n. hf (
+        IsField.intro (exists_pair-ne R) mul_comm λ a ha.
+          suppose_not λ m. n (∣ (a, ∣ (enc ha, λ u'. m (IsUnit.iff_exists_inv.0 u')) ∣₁) ∣₁))
+
+    pub IsField-iff_IsMaximal-bot : IsField R ↔ Ideal.IsMaximal {α = R} ⊥ₒ
+    IsField-iff_IsMaximal-bot =
+        (λ h.
+            Ideal.bot-IsMaximal ⦃sK = Semifield.to_division_semiring ⦃i = IsField.to_semifield h⦄⦄,
+          λ hmax. suppose_not λ hf. obtain (exists_not-IsUnit_of_not-IsField hf) λ x hx.
+            obtain hx λ p0 p1.
+              let ne : x ≢ 𝟘 = dec p0 in
+              ne (Ideal.span-singleton-eq-bot.0 (sym
+                (Ideal.IsMaximal.eq_of_le hmax (Ideal.span-singleton-ne-top p1) bot-le))))
+
+    pub exists_IsMaximal_of_not-IsField :
+        (h : ¬ IsField R) → ∃ λ (p : Ideal R). p ≢ ⊥ₒ × Ideal.IsMaximal p
+    unfolding IsCoatomᵖ
+    exists_IsMaximal_of_not-IsField h =
+        suppose_not λ n. h (IsField-iff_IsMaximal-bot.1 (Ideal.IsMaximal.mk (enc (hc n))))
+      where
+        hc : (n : ¬ ∥ ((p : Ideal R) × (p ≢ ⊥ₒ × Ideal.IsMaximal p)) ∥₁)
+            → (⊥ₒ {α = Ideal R} ≢ ⊤) × ((b : Ideal R) → ⊥ₒ < b → b ≡ ⊤)
+        hc n = (bot-ne-top,
+            Ideal.IsMaximal.of_no_IsMaximal λ m hm hmx. n (∣ (m, (bot-lt_iff_ne-bot.0 hm, hmx)) ∣₁))
+
+    pub not-IsField_of_ne_of_ne : {I : Ideal R} (h_bot : I ≢ ⊥ₒ) (h_top : I ≢ ⊤) → ¬ IsField R
+    not-IsField_of_ne_of_ne h_bot h_top hf =
+        h_bot (sym (Ideal.IsMaximal.eq_of_le (IsField-iff_IsMaximal-bot.0 hf) h_top bot-le))
+
+    pub not-IsField_iff_exists_Ideal-bot-lt-and-lt-top :
+        ¬ IsField R ↔ ∃ λ (I : Ideal R). ⊥ₒ < I × I < ⊤
+    not-IsField_iff_exists_Ideal-bot-lt-and-lt-top =
+        (λ h. obtain (exists_IsMaximal_of_not-IsField h) λ p hp.
+            ∣ (p, (bot-lt_iff_ne-bot.1 hp.0, lt-top_iff_ne-top.1 (Ideal.IsMaximal.ne-top hp.1))) ∣₁,
+          λ e. obtain e λ p hp. not-IsField_of_ne_of_ne (ne_of_gt hp.0) (ne_of_lt hp.1))
+
+    pub not-IsField_iff_exists_IsPrime : ¬ IsField R ↔ ∃ λ (p : Ideal R). p ≢ ⊥ₒ × Ideal.IsPrime p
+    not-IsField_iff_exists_IsPrime =
+        (λ h.
+            obtain (exists_IsMaximal_of_not-IsField h)
+              λ p hp. ∣ (p, (hp.0, Ideal.IsMaximal.is_prime hp.1)) ∣₁,
+          λ e. obtain e λ p hp. not-IsField_of_ne_of_ne hp.0 (Ideal.IsPrime.ne-top hp.1))
+
+  -- Also see `Ideal.is_simple_order` for the forward direction as an instance when `R` is a
+  -- division (semi)ring.
+  --
+  -- This result actually holds for all division semirings.
+  pub IsField-iff_IsSimpleOrder-Ideal : IsField R ↔ IsSimpleOrder (Ideal R)
+  IsField-iff_IsSimpleOrder-Ideal =
+      or_elim (Subsingleton.or-Nontrivial R)
+        (λ h. (λ f. absurd (not-IsField_of_Subsingleton R ⦃ssR = h⦄ f),
+          λ o. absurd (
+            false_of_Nontrivial_of_Subsingleton (Ideal R) ⦃ntα = o.to_nontrivial⦄
+              ⦃ssα = Unique.subsingleton ⦃uqα = Submodule.unique' ⦃ssR = h⦄⦄⦄)))
+        λ h. not_iff_not.0 (
+          Iff.trans (not-IsField_iff_exists_Ideal-bot-lt-and-lt-top ⦃ntR = h⦄)
+            (λ e s. obtain e λ I (a, b).
+                or_elim (eq-bot-or-eq-top ⦃i = s⦄ I) (λ q. not-bot-lt_iff.1 q a)
+                  λ q. not-lt-top_iff.1 q b,
+              λ s. suppose_not λ e. s (
+                IsSimpleOrder.intro ⦃to_nontrivial = Ideal.nontrivial ⦃ntα = h⦄⦄ λ I.
+                  by_em (⊥ₒ < I) (λ a. or_inr (not-lt-top_iff.0 λ b. e (∣ (I, (a, b)) ∣₁)))
+                    λ a. or_inl (not-bot-lt_iff.0 a))))
+
+  -- When a ring is not a field, the maximal ideals are nontrivial.
+  pub ne-bot_of_IsMaximal_of_not-IsField :
+      ⦃ntR : Nontrivial R⦄ {M : Ideal R} (max : Ideal.IsMaximal M) (not_field : ¬ IsField R)
+      → M ≢ ⊥ₒ
+  ne-bot_of_IsMaximal_of_not-IsField max not_field e =
+      obtain (not-IsField_iff_exists_Ideal-bot-lt-and-lt-top.0 not_field) λ p hp.
+        ne_of_lt hp.0
+          (Ideal.IsMaximal.eq_of_le (subst Ideal.IsMaximal e max) (ne_of_lt hp.1) bot-le)
+
+pub mod Ideal where
+  pub bot-lt_of_IsMaximal {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃ntR : Nontrivial R⦄ (M : Ideal R)
+      ⦃hm : IsMaximal M⦄ (non_field : ¬ IsField R)
+      → ⊥ₒ < M
+  bot-lt_of_IsMaximal M non_field = search (Ring.ne-bot_of_IsMaximal_of_not-IsField, Ne.bot-lt)
+
+-- ── rulesets
+pub ruleset simps = (Ideal.pi-le-pi_iff, Ideal.pi-span)

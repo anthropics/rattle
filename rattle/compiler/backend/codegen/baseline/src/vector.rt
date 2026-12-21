@@ -1,98 +1,112 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Operations on vectors, a lane at a time or, for bytes, eight.
+//! Room for a whole vector, apart from every local.
 
-ghost { from Rattle.mir.specs.Meaning use operand_of, vector_op_of };
-ghost { from Rattle.x64_backend.specs.Emits use Emits, EmitsUsing };
+ghost { from Rattle.assembler.specs.Assembler use Is, ◌▹◌ };
+ghost {
+  from Rattle.assembler.types use
+    instruction-Instruction as Instruction, instruction-Register as Register,
+    instruction-Source as Source
+};
+ghost { from Rattle.x64_backend.specs.Emits use Agrees, Emits, EmitsUsing };
+ghost { from Rattle.x64_backend.specs.Meaning use repr_from };
+ghost { from Rattle.x64_refinement.specs.Instructions use Rbp };
+ghost { from Rattle.x64_refinement.specs.Internal.Codegen use Read };
+ghost {
+  from Rattle.x64_refinement.specs.Internal.Frame use Plan, above, below, deeper, local_repr
+};
+ghost { from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use lanes_depth };
 ghost { use Rattle.x64_refinement.specs.Internal.Intrinsic.Vector as spec };
-ghost { use RattleLanguage.Syntax as Mir };
-ghost { from RattleLemmas.Results use OnOk };
-
-mod buffer;
-mod eights;
-mod lanes;
-mod making;
-mod masked;
-mod picking;
-mod scalars;
-mod sha256;
-pub mod spares;
-mod totals;
+ghost { from RattleLemmas.Results use IfOk, OnOk };
 
 use crate::codegen::Codegen;
-use crate::frame::at;
+use crate::frame::{Repr, at, padded};
 use crate::refusal::Refusal;
-use crate::vector::eights::by_eights;
-use crate::vector::lanes::{find_lane, load_index, vector_in};
-use crate::vector::making::{build, shuffle};
-use crate::vector::masked::store_vector;
-use crate::vector::sha256::{sha256_rounds, sha256_schedule};
-use crate::vector::totals::{fold, to_bitmask};
+use crate::vector::lanes::{Lanes, log_size, store_bytes};
+use assembler::Instruction::*;
 use assembler::Register::*;
-use mir::{Local, Operand, VectorOp};
+use assembler::Source::{Mem, Reg};
+use assembler::{Address, AluOp, Instruction, Register, ShiftOp, Source};
+use mir::Local;
 
-pub fn vector_statement(
-    pass: &mut Codegen<'_>,
-    local: Local,
-    op: VectorOp<'_>,
-) -> Result<(), Refusal>
-    ensures {
-        OnOk result (
-          EmitsUsing pass.old pass.new
-            (λ plan. spec.VectorCode plan pass.old.depth local (vector_op_of op)))
-    }
-{
-    if !by_eights(pass, local, &op)? {
-        by_lanes(pass, local, op)?;
-    }
-    Ok(())
+#[derive(Clone, Copy)]
+pub struct Buffer {
+    pub lanes: Lanes,
+    /// The word that has its address.
+    pub word: Address,
+    pub ghost has_word: { word ≡ below Rbp (deeper (lanes_depth lanes.depth) 8 8) },
 }
 
-fn by_lanes(pass: &mut Codegen<'_>, local: Local, op: VectorOp<'_>) -> Result<(), Refusal>
-    ensures {
+/// Finds room for a value of this vector's type.
+pub fn find_buffer(pass: &mut Codegen<'_>, lanes: Lanes, local: Local) -> Result<Buffer, Refusal>
+    requires { pass.old.depth ≡ lanes_depth lanes.depth }
+    ensures emits {
         OnOk result (
           EmitsUsing pass.old pass.new
-            (λ plan. spec.ByLanes plan pass.old.depth local (vector_op_of op)))
+            (λ plan. spec.FindBuffer plan lanes.depth local (local_repr plan local)))
+    }
+    ensures lanes { IfOk result λ it. it.lanes ≡ lanes }
+    ensures depth {
+        OnOk result (
+          (plan : Plan)
+          → Agrees plan pass.old
+          → pass.new.depth ≡ spec.buffer_depth plan lanes.depth (local_repr plan local))
     }
 {
-    match op {
-        VectorOp::GetLane(source, position) => get_lane(pass, local, source, position)?,
-        VectorOp::Shuffle(first, second, indices) => shuffle(pass, local, first, second, indices)?,
-        VectorOp::Fold(operator, start, source) => fold(pass, local, operator, start, source)?,
-        VectorOp::ToBitmask(source) => to_bitmask(pass, local, source)?,
-        VectorOp::MaskedStore(mask, pointer, source) => {
-            store_vector(pass, false, mask, pointer, source)?
+    let home = pass.local_home(local)?;
+    let word = pass.temporary(8, 8)?;
+
+    match home.repr {
+        Repr::Fixed(size, _) => {
+            let bytes = pass.temporary(padded(size), 8)?;
+            pass.emit(Lea(Rax, bytes));
+            pass.store(word, Rax);
         }
-        VectorOp::Scatter(mask, pointers, source) => {
-            store_vector(pass, true, mask, pointers, source)?
+        // The prologue left room that ends where the vector's own bytes start.
+        Repr::Open(_) => {
+            pass.load_size(Rcx, home.repr)?;
+            pass.emit(Mov(Rax, Mem(home.address)));
+            pass.emit(Alu(AluOp::Sub, Rax, Reg(Rcx)));
+            pass.store(word, Rax);
         }
-        VectorOp::FromArray(source) | VectorOp::ToArray(source) | VectorOp::Reinterpret(source) => {
-            pass.transmute(local, source)?
-        }
-        VectorOp::Sha256Rounds(state, words) => sha256_rounds(pass, local, state, words)?,
-        VectorOp::Sha256Schedule(words) => sha256_schedule(pass, local, words)?,
-        other => build(pass, local, other)?,
+        Repr::Unit | Repr::Scalar(_) => return Err(Refusal::IllTyped),
     }
-    Ok(())
+    Ok(Buffer { lanes, word })
 }
 
-fn get_lane(
-    pass: &mut Codegen<'_>,
-    local: Local,
-    source: Operand,
-    position: Operand,
-) -> Result<(), Refusal>
+/// Leaves the address of the current lane there in a register.
+pub fn in_buffer(pass: &mut Codegen<'_>, to: Register, buffer: Buffer, lane: Repr)
     ensures {
-        OnOk result (
-          Emits pass.old pass.new (λ plan.
-            spec.ByLanes plan 0 local (Mir.get_lane (operand_of source) (operand_of position))))
+        Emits pass.old pass.new (λ plan. spec.InBuffer plan to buffer.lanes.depth (repr_from lane))
     }
 {
-    let from = vector_in(pass, source)?;
+    pass.emit(Mov(to, Mem(buffer.word)));
+    pass.emit(Mov(Rcx, Mem(buffer.lanes.index)));
+    pass.emit(ShiftImm(ShiftOp::Shl, Rcx, log_size(lane)));
+    pass.emit(Alu(AluOp::Add, to, Reg(Rcx)));
+}
 
-    load_index(pass, position)?;
-    find_lane(pass, from)?;
+/// Stores `rdx:rax` as the current lane.
+pub fn keep_lane(pass: &mut Codegen<'_>, buffer: Buffer, lane: Repr)
+    ensures {
+        Emits pass.old pass.new (λ plan. spec.KeepLane plan buffer.lanes.depth (repr_from lane))
+    }
+{
+    in_buffer(pass, Rdi, buffer, lane);
+    store_bytes(pass, lane, at(Rdi, 0));
+}
+
+/// Assigns what it holds to a local.
+pub fn read_buffer(pass: &mut Codegen<'_>, buffer: Buffer, local: Local) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          Emits pass.old pass.new λ plan.
+            Is (Instruction.Mov Register.Rsi (Source.Mem buffer.word))
+            ▹ Read plan local (above Register.Rsi 0))
+    }
+{
+    pass.emit(Mov(Rsi, Mem(buffer.word)));
     pass.read(local, at(Rsi, 0))?;
     Ok(())
 }

@@ -1,19 +1,8 @@
-error: this depends on itself, or on an item that has an error
- --> type_cycle.rt:6:8
-  |
-6 | #[uses(Itself)]
-  |        ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this depends on itself, or on an item that has an error
- --> type_cycle.rt:9:8
-  |
-9 | #[uses(LOCAL)]
-  |        ^^^^^
+#[uses = "COUNT"]
+struct Named;
 
-error: this depends on itself, or on an item that has an error
-  --> type_cycle.rt:12:21
-   |
-12 | #[thread_local(uses(User))]
-   |                     ^^^^
-
-found 3 errors
+#[uses]
+struct Bare;

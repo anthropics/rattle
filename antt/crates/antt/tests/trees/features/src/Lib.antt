@@ -1,27 +1,27 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Later features of the language, module beside module, so that an edit of one reaches a reader over the cache.
-pub mod Base
-pub mod Inst
-pub mod Pass
-pub mod Set
-pub mod Look
-pub mod Field
-pub mod Holds
-pub mod Block
-pub mod Pat
-pub mod Opened
-pub mod Numbered
-pub mod Hl
-pub mod Tact
-pub mod Blocks
-pub mod Blocked
-pub mod Unit
-pub mod Units
-pub mod Lists
-pub mod Forms
-pub mod Above
-pub mod Kids
-pub mod Pair
-pub mod Paired
+from feat.Base use N, z, s, D, get, ◌≡◌, rfl
+from feat.Inst use n_d
+
+pub data Lst (A : Type 0) : Type 0 where
+  nil : Lst A
+  cons : A → Lst A → Lst A
+
+instance abbrev pub l_d : {A : Type 0} ⦃a : D A⦄ → D (Lst A)
+l_d ⦃a⦄ = record { value = cons a.value nil }
+
+abbrev pub x : Lst (Lst N)
+x = get (Lst (Lst N))
+
+pub e : x ≡ cons (cons z nil) nil
+e = rfl
+
+pub hl : ⦃s : IsSet N⦄ → IsSet (Lst N) → IsSet (N × Lst N)
+hl ⦃s⦄ l = hlevel (s, l)
+
+abbrev pub bytes : N
+bytes = 0x3
+
+pub by_search : (n : N) → n ≡ n → n ≡ n
+by_search n h = assumption

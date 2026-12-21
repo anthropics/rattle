@@ -1,74 +1,49 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A clause that matches a declared record's pattern binds one name, 'r', and reads the pattern's
--- variables '(r .fst)', '(r .snd)'. A where-helper or with-function that calls the parent back is
--- put back under that clause: no binder of the helper (its own record pattern, a variable the
--- source calls r, a binder of its signature) may be called 'r' again, or it captures the parent's.
-module Capture where
+-- Clauses that match mk or hold, whose hidden field Agda names the variable for after the
+-- field's binder (item), where the constructor item is in scope: the variable must not be
+-- printed under the constructor's name.
+module Clash where
+
 open import Base
+open import Tagged
+open import Shelf
 
-infixr 4 _,_
-record Σ′ (A : Set) (B : A → Set) : Set where
-  constructor _,_
-  field
-    fst : A
-    snd : B fst
-open Σ′
+weigh : Tagged → Shelf → ℕ
+weigh (mk b) (item n) = n
+weigh (mk b) empty    = zero
 
-_×′_ : Set → Set → Set
-A ×′ B = Σ′ A (λ _ → B)
+hidden : Tagged → Shelf → ℕ
+hidden (mk {k} b) (item n) = k
+hidden (mk {k} b) empty    = k
 
-infixr 5 _∷_
-data List (A : Set) : Set where
-  []  : List A
-  _∷_ : A → List A → List A
+-- the field stays hidden: the variable is printed beside its label
+held : Holder → Shelf → ℕ
+held (hold s) (item n) = n
+held (hold s) empty    = zero
 
-plus : ℕ → ℕ → ℕ
-plus zero    n = n
-plus (suc m) n = suc (plus m n)
+-- no clause names item: the converter prints the catch-all clause once for each constructor
+catch : Tagged → Shelf → ℕ
+catch (mk b) empty = zero
+catch (mk b) s     = suc zero
 
-cape : ℕ ×′ ℕ → List (ℕ ×′ ℕ) → List ℕ
-cape (a , b) [] = []
-cape (a , b) (x ∷ xs) = go x
-  where
-  go : ℕ ×′ ℕ → List ℕ
-  go (c , d) = plus a (plus c d) ∷ cape (a , b) xs
+-- variables called like constructors of antt's built-in module
+pick : ℕ → ℕ → Bool → ℕ
+pick yes no true  = yes
+pick yes no false = no
 
--- (with the binder captured, 'a' would read the helper's own first component: zero, not one)
-cape-it : cape (suc zero , zero) ((zero , zero) ∷ []) ≡ (suc zero ∷ [])
-cape-it = refl
+weigh-it : weigh (mk {suc zero} true) (item zero) ≡ zero
+weigh-it = refl
 
--- an ordinary variable that the source calls r
-capv : ℕ ×′ ℕ → List (ℕ ×′ ℕ) → List ℕ
-capv (a , b) [] = []
-capv (a , b) (x ∷ xs) = go x
-  where
-  go : ℕ ×′ ℕ → List ℕ
-  go r = plus a (fst r) ∷ capv (a , b) xs
+hidden-it : hidden (mk {suc zero} true) (item zero) ≡ suc zero
+hidden-it = refl
 
-capv-it : capv (suc zero , zero) ((zero , zero) ∷ []) ≡ (suc zero ∷ [])
-capv-it = refl
+held-it : held (hold (same (suc zero))) (item zero) ≡ zero
+held-it = refl
 
--- a binder named r in the helper's signature, whose type also mentions the parent's 'a'
-caps : ℕ ×′ ℕ → List (ℕ ×′ ℕ) → List ℕ
-caps (a , b) [] = []
-caps (a , b) (x ∷ xs) = go x refl
-  where
-  go : (r : ℕ ×′ ℕ) → (plus a (fst r) ≡ plus a (fst r)) → List ℕ
-  go (c , d) e = plus a (plus c d) ∷ caps (a , b) xs
+catch-it : catch (mk {zero} true) (item zero) ≡ suc zero
+catch-it = refl
 
-caps-it : caps (suc zero , zero) ((zero , zero) ∷ []) ≡ (suc zero ∷ [])
-caps-it = refl
-
--- a with-function
-dup : ℕ → ℕ ×′ ℕ
-dup n = n , n
-
-capw : ℕ ×′ ℕ → List ℕ → List ℕ
-capw (a , b) [] = []
-capw (a , b) (x ∷ xs) with dup x
-... | (c , d) = plus a (plus c d) ∷ capw (a , b) xs
-
-capw-it : capw (suc zero , zero) (zero ∷ []) ≡ (suc zero ∷ [])
-capw-it = refl
+pick-it : pick zero (suc zero) false ≡ suc zero
+pick-it = refl

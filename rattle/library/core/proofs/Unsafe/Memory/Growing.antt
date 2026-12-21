@@ -1,257 +1,272 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An allocator's default way to resize a block.
-from RattleGenerated.Prelude use ThisTarget
-mod Growing {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌≤◌
+-- The functions of `alloc/layout.rt`.
+from RattleGenerated.Prelude use Err, Ok, Result, ThisTarget, usize_bits, ⊤
+mod Layouts {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.contracts {𝓁} as private
 use Rattle.core.crate.goals {𝓁} as goals
+use Rattle.core.crate.needs {𝓁} as needs
 use Rattle.core.crate.src
 use Rattle.core.mir as mir
-from Rattle.core.specs use IsSpan, fact
-from Rattle.core.specs.Unsafe.Allocator.Trait use heap_from
-from Rattle.core.specs.Unsafe.Allocator.Words use if_ok, lent_bytes, may_free, outlives
-from Rattle.core.specs.Lemmas.Unsafe.Allocator.Kept {𝓁} use open_within
-from Rattle.core.specs.Lemmas.Unsafe.Allocator.Prefix {𝓁} use
-    copying_part, lent_in, lent_out, starting_fits
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_bound
-from Rattle.core.specs.Lemmas.Steps.Answer {𝓁} use ok_or_err
+from Rattle.core.specs.Lemmas.Objects.Tails.Rounding use round_up_masked
+from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use asking_no_more
 from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    and_scalar, naming_pointer, naming_size, nth_number, nth_pointer, only_starred, passing_in,
-    rewriting_latest, typing_latest
+    and_scalar, calls_down, naming_size, nth_number, scalars, the_callee
 from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking_method
-from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use from_fields
-from Rattle.core.specs.Lemmas.Written use asked_possible, fact_among, fact_of, ghost_of, to_asked
-use Rattle.core.specs.Unsafe.Memory as memory
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use arguments_of, from_fields
+from Rattle.core.specs.Lemmas.Written use fact_among
+from Rattle.core.specs.Numbers.Int use TrueIf
+from Rattle.core.specs.Numbers.Unsigned use IsPowerOfTwo
+from Rattle.core.specs.Unsafe.Layout use IsValid, OkIf, Shape, padded, shape
 use Rattle.core.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources, emp
-from RattleAssertions.Shares use whole
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists, given, truth
 from RattleContracts.Steps use implementing
 from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDescriptions.Calls use panic
-from RattleDescriptions.DataType {𝓁} use fields_use
-from RattleDescriptions.Derived {𝓁} use arguments_of
-from RattleLanguage.Syntax use BulkOp, Ty
-from RattleLanguage.Types use to_args
-from RattleLanguage.Value use Value, aggregate, ptr, to_values
-from RattleOwnership.Builtin {𝓁} use Scalar
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use left_of, number
+from RattleDescriptions.Linking.HostFacts {𝓁} use on_this_target
+from RattleDescriptions.Use {𝓁} use Basics, Use, UseHolds, UsesHold
+from RattleLanguage.Layout.Rules use round_up
+from RattleLanguage.Proofs.Usable.Numbers use round_up-lt
+from RattleLanguage.Target use address_space
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value, aggregate, to_values
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Meaning {𝓁} use own
+from RattleOwnership.Model use Model, number
 from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use pointer_model, variant
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Place.Alignments use IsAlignment
+from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleOwnership.References use variant
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Tokens use halved
-from RattleOwnership.Values use a_usize, first_value, raw_pointer_type
+from RattleOwnership.Values use HasLayout, a_usize, type_align, type_size
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Typing use declared_variants
+from RattleSep.Places.Alignments use
+    alignment_bounds, as_alignment, less_aligned, rounded_is_aligned
+from RattleSep.Places.Typing use align_fits, alignment_of, regular_for, size_fits
 from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Pointers {𝓁} use copying_bytes, runs_are_apart
-from RattleSep.Statements.Steps {𝓁} use
-    Invariant, arriving, assigning, branching, joining, returning, switching
+from RattleSep.Statements.Steps {𝓁} use aligning, assigning, returning, sizing
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, applied, comm, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
-from RattleStatements.DataType {𝓁} use layout_use
-from RattleStatements.Proofs.Calls {𝓁} use
-    goal_contract, known_by, met_above, method_found, while_it_lasts
-from RattleStatements.Proofs.Floors {𝓁} use may_call_at, to_height
-from RattleTriples.Memory {𝓁} use bytes_at
-from RattleTypes.Alive {𝓁} use alive_join, alive_split
-from RattleTypes.Builtin.Shared {𝓁} use ref_in, ref_out
-from RattleTypes.Lifetime use meet_right, ⊑_refl
-from RattleTypes.Observing use observed_mono, observed_twice
-from RattleTypes.Rules.Borrows {𝓁} use borrow_close
-from RattleTypes.Rules.Inclusion {𝓁} use included_twice
-from RattleTypes.Rules.Ownership {𝓁} use shared_twice
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from RattleStatements.Goal {𝓁} use Budget
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleStatements.ThisTarget use usize_bits_cases, usize_range
+from RattleStatements.Use {𝓁} use calls_function
+from RattleTypes.Observing use observed_always, observed_possible
+from RattleTyping.Givens use find_use, key_of_use
 from RattleTyping.Givens {𝓁} use use_among
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none
-from std.Path use refl, sym
+from native.Bits use bit_not, bit_not-lt-two-pow, bit_not_of_lt, two-pow-le-two-pow
+from native.Decide use dec_le
+from native.Nat use dvd-sub, dvd_of_mod-eq-zero, le_of_dvd, mod-eq_of_lt, mod_self
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use Lift, inl, inr
+from std.Option use none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev Error : Name
-Error = types.alloc-allocator-AllocError-name
+abbrev half : ℕ
+half = 2 ^ (usize_bits - 1)
 
-abbrev Answer : Name
-Answer = types.result-Result-name (Scalar Ty.raw_pointer) Error
+halves : 2 * half ≡ 2 ^ usize_bits
+halves = grind only usize_bits_cases
 
-abbrev answer : (variant : ℕ) → Value → Value
-answer k v = aggregate (concrete_of Answer) k (to_values [ v ])
+-- An alignment that fits a word is at most half of the address space, and divides it.
+pub below_half : {align : ℕ} → IsAlignment align → align < 2 ^ usize_bits → align ≤ half × (half % align ≡ 0)
+below_half {align} it fits =
+    let small : align ≤ half = elim (dec_le usize_bits it.exponent) [
+      | yes wide ↦ absurd (omega only (fits, it.is, two-pow-le-two-pow usize_bits it.exponent wide))
+      | no narrow ↦ omega only (it.is, two-pow-le-two-pow it.exponent (usize_bits - 1) (omega only narrow))
+    ] in
+    (small, less_aligned half it (as_alignment (usize_bits - 1, refl)) small (mod_self half))
+
+-- A multiple of the alignment that is below the limit is a whole alignment below it.
+pub room_for_align : (size : ℕ) {align : ℕ}
+    → IsAlignment align
+    → align < 2 ^ usize_bits
+    → size % align ≡ 0
+    → size < half
+    → IsValid usize_bits (shape size align)
+room_for_align size {align} it fits aligned small =
+    let apart =
+      dvd-sub align (dvd_of_mod-eq-zero align {n = half} (below_half it fits).1)
+        (dvd_of_mod-eq-zero align {n = size} aligned) in
+    let gap : align ≤ half - size = le_of_dvd (omega only small) apart in
+    (it, omega only (gap, small, halves))
+
+pub alloc-layout-impl-Layout-from_size_align-returns :
+    needs.alloc-layout-impl-Layout-from_size_align-returns-goal
+alloc-layout-impl-Layout-from_size_align-returns it =
+    let align = it.args.align in
+    let limit : it.limit.result ≡ half = omega only (it.limit.is, it.target-width, halves, it.ranges.size) in
+    let small = λ (aligned : IsAlignment align).
+      (below_half aligned (omega only (it.ranges.align, it.target-width))).0 in
+    let tested = λ (b : Bool) (e : it.is_power_of_two.result ≡ b).
+      subst (λ c. TrueIf c (IsPowerOfTwo align)) e it.is_power_of_two.ensures.value in
+    elim it.after-if-is_power_of_two.branch [
+      | inl fits ↦
+          let power = tested true fits.if-is_power_of_two.is in
+          let aligned = as_alignment (power.0, sym power.1) in
+          let room = fits.wrapping_sub.ensures.exact (omega only (limit, small aligned)) in
+          rw fits.value-is
+            ((aligned, omega only (room, limit, halves, small aligned, fits.if-size-wrapping_sub.is)), refl)
+      | inr refused ↦ rw refused.value-is λ valid. elim refused.not-then-is_power_of_two.branch [
+        | inl other ↦ tested false other.if-is_power_of_two.is (valid.0.exponent, sym valid.0.is)
+        | inr large ↦
+            let room = large.wrapping_sub.ensures.exact (omega only (limit, small valid.0)) in
+            omega only (room, limit, halves, valid.1, large.if-size-wrapping_sub.is)
+      ]
+    ]
+
+pub alloc-layout-round_up-returns : needs.alloc-layout-round_up-returns-goal
+alloc-layout-round_up-returns it aligned fits =
+    let size = it.args.size in
+    let align = it.args.align in
+    let positive = (alignment_bounds aligned).0 in
+    let mask = it.wrapping_sub-mask.ensures.exact positive in
+    let short : align - 1 < 2 ^ usize_bits = omega only (fits, positive) in
+    let flipped : address_space it.target - 1 - it.wrapping_sub-mask.result ≡ bit_not usize_bits (align - 1) % 2 ^ usize_bits =
+      omega only (it.target-width, mask, bit_not_of_lt usize_bits (align - 1) short,
+        mod-eq_of_lt (bit_not-lt-two-pow usize_bits (align - 1))) in
+    let sum : it.wrapping_add.result ≡ (size + (align - 1)) % 2 ^ usize_bits =
+      it.wrapping_add.ensures.value ∙ ap (λ m. (size + m) % 2 ^ usize_bits) mask in
+    (λ i. bit_and (sum i) (flipped i)) ∙ round_up_masked usize_bits size align aligned (omega only (fits, positive))
+
+pub alloc-layout-impl-Layout-pad_to_align-returns : needs.alloc-layout-impl-Layout-pad_to_align-returns-goal
+alloc-layout-impl-Layout-pad_to_align-returns it asked =
+    let size = it.fields_of-self.size in
+    let align = it.fields_of-self.align in
+    let valid = subst (IsValid usize_bits) it.fields_of-self.is asked in
+    let positive = (alignment_bounds valid.0).0 in
+    let rounded = it.round_up.ensures.value valid.0 (omega only valid.1) in
+    ((λ i. shape (rounded i) align) ∙ ap padded (sym it.fields_of-self.is),
+      subst (λ n. IsValid usize_bits (shape n align)) (sym rounded) (
+        room_for_align (round_up size align) valid.0 (omega only (valid.1, positive))
+          (rounded_is_aligned size valid.0) (omega only (round_up-lt align positive size, valid.1, halves))))
+
+valid_if_ok : {E : Type 0} (result : Result Shape E) (all : Shape)
+    → OkIf result (IsValid usize_bits all) all
+    → elim result [ Ok it ↦ IsValid usize_bits it | Err _ ↦ ⊤ ]
+valid_if_ok (Ok _) _ (valid, is) = subst (IsValid usize_bits) (sym is) valid
+valid_if_ok (Err _) _ _ = tt
+
+abbrev Layout : Name
+Layout = types.alloc-layout-Layout-name
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub alloc-allocator-Allocator-reallocate-by_hand : goals.alloc-allocator-Allocator-reallocate
-  alloc-allocator-Allocator-reallocate-by_hand G B x uses met _ =
-      let used = goals.alloc-allocator-Allocator-reallocate-uses in
-      let has = use_among G B.callees used uses in
-      let used_fact = fact_among G B.callees used uses in
-      let instance builtins = G.runtime.builtins in
-      let result_type = contracts.result-Result-type mir.result-Result in
-      let results = has (fields_use result_type) refl in
-      let (lasting, (outlived, (_, (allocates, (frees, _))))) = met in
-      implementing src.alloc-allocator-Allocator-reallocate
-        [ concrete_of x.Self.name, x.Self-Allocator-witness ]
-        (goal_contract contracts.alloc-allocator-Allocator-reallocate-contract none B x) (known_by G B.callees used uses)
+  type_is_valid : (G : Basics) (B : Budget) (used : List Use)
+      → UsesHold G B.callees used
+      → find_use (key_of_use on_this_target) used ≡ some on_this_target
+      → {c : Concrete} → HasLayout c → IsValid usize_bits (shape (type_size c) (type_align c))
+  type_is_valid G B used uses found {c} laid =
+      let range = ap address_space (fact_among G B.callees used uses on_this_target found).it ∙ usize_range in
+      room_for_align (type_size c) (alignment_of S.valid_target laid)
+        (omega only (align_fits S.valid_target laid, range))
+        ((regular_for laid).size_aligned S.valid_target) (omega only (size_fits laid, range, halves))
+
+  gives_layout : (G : Basics) (callees : ℕ)
+      → UseHolds G callees contracts.alloc-layout-Layout-ownership
+      → (c : Concrete)
+      → let it = shape (type_size c) (type_align c) in
+        let read = λ (π : Ends) (m : Model). (contracts.alloc-layout-Layout-source S.declarations).decode π m in
+        let v = aggregate (concrete_of Layout) 0 (to_values [ a_usize it.size, a_usize it.align ]) in
+        IsValid usize_bits it
+        → emp ⊢ exists λ (o : Model × Value).
+          given (v ≡ o.1) (own Layout o.0 v)
+          ∗ observed (λ π. Lift {0, 𝓁} (IsValid usize_bits (read π o.0)))
+          ∗ truth ((π : Ends) → read π o.0 ≡ it)
+  gives_layout G _ owns c valid =
+      let size = type_size c in
+      let align = type_align c in
+      choosing _ (variant 0 [ number size, number align ], _) (
+        add_emp
+        ⨾ mono
+            (and_scalar G _ (a_usize size) (and_scalar G _ (a_usize align) itself)
+              ⨾ from_fields ⦃builtins = G.runtime.builtins⦄
+                  (contracts.alloc-layout-Layout-type mir.alloc-layout-Layout) owns (arguments_of Layout) 0
+                  [ number size, number align ] [ a_usize size, a_usize align ] refl (λ _. tt)
+              ⨾ give refl)
+            (add_emp ⨾ mono (observed_always λ _. record { lower = valid }) (give λ _. refl)))
+
+  pub alloc-layout-impl-Layout-new-by_hand : goals.alloc-layout-impl-Layout-new
+  alloc-layout-impl-Layout-new-by_hand G B x uses _ _ =
+      let used = goals.alloc-layout-impl-Layout-new-uses in
+      implementing src.alloc-layout-impl-Layout-new [ concrete_of x.T.name ]
+        (goal_contract contracts.alloc-layout-impl-Layout-new-contract none B x) (known_by G B.callees used uses)
         refl refl
-        λ g τ t lasts suits. do
+        λ _ _ _ _ _. do
+          laid ← sizing refl
+          _ ← aligning refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [] refl (
+              gives_layout G B.callees
+                (use_among G B.callees used uses contracts.alloc-layout-Layout-ownership refl)
+                (concrete_of x.T.name) (type_is_valid G B used uses refl laid))
+
+  pub alloc-layout-impl-Layout-for_value-by_hand : goals.alloc-layout-impl-Layout-for_value
+  alloc-layout-impl-Layout-for_value-by_hand G B x uses _ _ =
+      let used = goals.alloc-layout-impl-Layout-for_value-uses in
+      implementing src.alloc-layout-impl-Layout-for_value [ concrete_of x.T.name ]
+        (goal_contract contracts.alloc-layout-impl-Layout-for_value-contract none B x) (known_by G B.callees used uses)
+        refl refl
+        λ _ _ _ _ _. do
+          laid ← sizing refl
+          _ ← aligning refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [] refl (
+              gives_layout G B.callees
+                (use_among G B.callees used uses contracts.alloc-layout-Layout-ownership refl)
+                (concrete_of x.T.name) (type_is_valid G B used uses refl laid))
+
+  pub alloc-layout-impl-Layout-array-by_hand : goals.alloc-layout-impl-Layout-array
+  alloc-layout-impl-Layout-array-by_hand G B x uses _ _ =
+      let used = goals.alloc-layout-impl-Layout-array-uses in
+      let f = private.alloc-layout-repeated-contract in
+      implementing src.alloc-layout-impl-Layout-array [ concrete_of x.T.name ]
+        (goal_contract contracts.alloc-layout-impl-Layout-array-contract none B x) (known_by G B.callees used uses)
+        refl refl
+        λ g τ t _ suits. do
           let instance calm = entered B t suits
-          let κ = g.0.ghost.0 0
-          let a = left_of g.0.models
-          let self = first_value g.0.values
-          let old = nth_pointer g.0.values 1
-          let size = nth_number g.0.models 2
-          let new_size = nth_number g.0.models 3
-          let align = nth_number g.0.models 4
-          let prefix = (ghost_of g.0).prefix
-          let heap = x.Self-Allocator.heap a
-          let life = (heap_from heap).life
-          let during = B.witnesses.during
-          let inside = ⊑_trans lasts (
-              ⊑_trans (meet_right κ during)
-                (⊑_trans (fact_of lasting.satisfied) (fact_of outlived.satisfied)))
-          have [ "pre" ] [ "arguments", "asked", "old", "old right" ] itself
-          have [ "arguments" ] [ "self", "_", "numbers" ] itself
-          naming_pointer 1 refl λ h. h
-          _ ← naming_size _ _ G 2 "numbers" refl
-          _ ← naming_size _ _ G 3 "numbers" refl
-          _ ← naming_size _ _ G 4 "numbers" refl
-          required ← learn [ "asked" ] (asked_possible _)
-          let (aligned, larger) = required.1.0
-          have [ "asked" ] [ "asked", "again" ] (observed_twice _)
-          have [ "self" ] [ "self", "copy" ] (
-              ref_out _ _ _ _
-              ⨾ shared_twice _ _ _ _
-              ⨾ mono (ref_in _ _ _ self) (ref_in _ _ _ self))
+          let count = nth_number g.0.models 0
+          let size = type_size (concrete_of x.T.name)
+          let align = type_align (concrete_of x.T.name)
+          have [ "pre" ] [ "arguments", "_" ] itself
+          _ ← naming_size _ _ G 0 "arguments" refl
+          _ ← sizing refl
+          _ ← aligning refl
           past_copies refl
           v ←
-              invoking_method τ t
-                (method_found B.wanted (
-                  met_above G _ _ (to_height B during 0 ⊑_refl) (while_it_lasts lasting allocates)))
-                (passing_in κ [ a, number new_size, number align ]
-                  [ self, a_usize new_size, a_usize align ])
-                [ "self", "asked" ] "new" refl lasts (passed_on B t _ suits)
-                (may_call_at B during B.witnesses.level 0)
-                (mono
-                  (alone
-                    ⨾ mono itself
-                        (and_scalar G _ (a_usize new_size) (and_scalar G _ (a_usize align) itself)))
-                  (to_asked (λ _ h. (aligned, λ e. (h.1 e).0.0 _ _ _,
-                      by_bound B.wanted.may h.2 (λ cause. inl (inl (_, (_, (_, cause)))))
-                            (λ _ cause. inl (inl (_, (_, (_, cause))))), tt))
-                    ⨾ alone))
-          typed ← typing_latest refl
-          let allocated = λ (u : Value). mean (
-              if_ok u λ p. [ fact (IsSpan p new_size align), outlives heap x.Self.name,
-                lent_bytes heap p new_size, may_free x.Self-Allocator.Extra heap p new_size align ])
-          have [ "new" ] [ "new" ]
-              (for_each λ o. for_each_beside _ _ λ e. second _ ⨾ second _ ⨾ along allocated (sym e))
-          let variants =
-              declared_variants (used_fact (layout_use result_type) refl)
-                (to_args [ raw_pointer_type, concrete_of Error ]) refl
-          elim (ok_or_err _ _ variants typed) [
-            | inl (new, is_ok) ↦ do
-              have [ "new" ] [ "span", "included", "new", "right" ] (along allocated is_ok)
-              have [ "included" ] [ "included", "also" ] (included_twice _ _)
-              rewriting_latest refl is_ok
-              assigning refl
-              switching refl
-              assigning refl
-              have [ "alive" ] [ "first", "second" ] (alive_split τ)
-              update [ "included", "old", "first" ] [ "first", "old" ]
-                  (lent_out old size prefix heap (halved τ) inside)
-              update [ "also", "new", "second" ] [ "second", "new" ]
-                  (open_within emp life (memory.bytes_at new new_size) (halved τ) inside)
-              within ← learn [ "old" ] (starting_fits old size prefix)
-              let smaller : Invariant = record {
-                Ghost = (n : ℕ) × prefix.size ≤ n × n ≤ size × n ≤ new_size;
-                locals = λ z. [ (8, a_usize z.0) ];
-                holds = λ _. emp;
-                size = λ _. 0;
-              }
-              assigning refl
-              (count, enough, in_old, in_new) ← joining smaller [] "_" do
-                not_less ← branching refl λ is_less. do
-                  past_copies refl
-                  arriving (size, within, omega, grind only is_less) [] refl itself itself tt
-                past_copies refl
-                arriving (new_size, larger, grind only not_less, omega) [] refl itself itself tt
-              have [ "old", "new" ] [ "both" ] (copying_part old new size new_size count prefix (enough, in_old, in_new))
-              z ← obtain "both" itself
-              have [ "both" ] [ "target", "source", "then" ] itself
-              apart ←
-                  learn [ "target", "source" ]
-                    (runs_are_apart BulkOp.copy_nonoverlapping whole new old count z.0 z.1 tt)
-              past_copies refl
-              copying_bytes whole z.0 z.1 (bytes_at whole new count z.0)
-                  (bytes_at whole old count z.1) [ "source", "target" ] "both" refl apart itself
-                  (comm _ _)
-              have [ "then", "both" ] [ "new", "old" ] (applied _)
-              update [ "first", "old" ] [ "old", "first" ]
-                  (borrow_close emp life (halved τ) (memory.bytes_at old size))
-              update [ "second", "new" ] [ "new", "second" ]
-                  (lent_in new new_size prefix heap (halved τ))
-              have [ "first", "second" ] [ "alive" ] (alive_join τ)
-              past_copies refl
-              _ ←
-                  invoking_method τ t
-                    (method_found B.wanted (
-                      met_above G _ _ (to_height B during 0 ⊑_refl) (while_it_lasts lasting frees)))
-                    (passing_in κ [ a, pointer_model old, number size, number align ]
-                      [ self, ptr old, a_usize size, a_usize align ])
-                    [ "copy", "again", "old", "old right" ] "_" refl lasts (passed_on B t _ suits)
-                    (may_call_at B during B.witnesses.level 0)
-                    (mono
-                      (alone
-                        ⨾ mono itself (
-                            and_scalar G _ (ptr old) (
-                              and_scalar G _ (a_usize size)
-                                (and_scalar G _ (a_usize align) itself))))
-                      (mono
-                        (observed_mono λ _ h. (tt, λ e. (h.1 e).0.1.0 _ _ _ _,
-                          by_bound B.wanted.may h.2 (λ cause. inl (inr (inl (_, (_, (_, (_, cause)))))))
-                            (λ _ cause. inl (inr (inl (_, (_, (_, (_, cause))))))),
-                          tt))
-                        itself))
-              assigning refl
-              past_copies refl
-              returning refl
-              have [ "span", "new", "right" ] [ "block" ] itself
-              leaving [ "block" ] refl (
-                  alone
-                  ⨾ choosing _ (_, answer 0 (ptr new))
-                      (only_starred
-                        (and_scalar G _ (ptr new) itself
-                          ⨾ from_fields result_type results (arguments_of Answer) 0 [ _ ] [ _ ] refl
-                              (λ _. tt)
-                          ⨾ give refl)
-                        λ _. tt))
-            | inr (_, _, is_err) ↦ do
-              rewriting_latest refl is_err
-              assigning refl
-              switching refl
-              assigning refl
-              assigning refl
-              past_copies refl
-              returning refl
-              have [ "old", "old right" ] [ "block" ] itself
-              leaving [ "block" ] refl (
-                  add_emp
-                  ⨾ choosing _ (_, answer 1 (aggregate (concrete_of Error) 0 (to_values [])))
-                      (only_starred
-                        (from_fields
-                            (contracts.alloc-allocator-AllocError-type
-                              mir.alloc-allocator-AllocError)
-                            (has contracts.alloc-allocator-AllocError-ownership refl)
-                            (arguments_of Error) 0 [] [] refl (λ _. tt)
-                          ⨾ alone
-                          ⨾ from_fields result_type results (arguments_of Answer) 1 [ _ ] [ _ ] refl
-                              (λ _. tt)
-                          ⨾ give refl)
-                        λ _. tt))
-          ]
+              invoking τ t
+                (the_callee G B f (record {}) (use_among G B.callees used uses (calls_function f) refl) (tt, tt))
+                (scalars [ a_usize size, a_usize align, a_usize count ]) [] "result" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1)
+                (add_emp
+                  ⨾ mono
+                      (and_scalar G _ (a_usize size)
+                        (and_scalar G _ (a_usize align) (and_scalar G _ (a_usize count) itself)))
+                      (observed_always λ _. asking_no_more B.wanted tt))
+          m ← obtain "result" itself
+          says ← learn [ "result" ] (second _ ⨾ observed_possible _)
+          have [ "result" ] [ "result", "_" ] itself
+          past_copies refl
+          returning refl
+          leaving [ "result" ] refl (
+              choosing _ (m, v) (
+                alone
+                ⨾ mono (give refl)
+                    (add_emp
+                      ⨾ mono (observed_always λ _. record { lower = valid_if_ok _ _ says.1.lower })
+                          (give λ _. says.1.lower))))

@@ -1,9 +1,11 @@
 -- expect: reject [TypeMismatch] a
--- message: expected type `Forest → Type 0`, but this has type `Tree → Type 0`
+-- message: expected type `Bool`, but this has type `ℕ`
 -- code: type-of-a-term a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A motive that is no λ has a type of its own. In the second place stands the motive for `Forest`, and this one is over `Tree` (matches §12.1).
+-- `λ _. …` fits either place, so only the result and the cases tell which motive is which sort's. The motives of
+-- accept/clauses/ElimWithAMotiveForEachSortOfAMutualSignature's `childless` are exchanged, and the first case that does not fit its sort's motive is
+-- told: `leaf n ↦ n` at `Bool` (matches §12.1).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -30,6 +32,9 @@ n3 = suc n2
 abbrev n10 : ℕ
 n10 = (n2 + n3) + (n2 + n3)
 
+data Bool : Type 0 where
+  false true : Bool
+
 mutual
   data Tree : Type 0 where
     leaf : ℕ → Tree
@@ -39,8 +44,5 @@ mutual
     nil : Forest
     cons : Tree → Forest → Forest
 
-abbrev P : Tree → Type 0
-P t = ℕ
-
 a : Tree → ℕ
-a t = elim t as P P [ leaf n ↦ n | node (f → h) ↦ h | nil ↦ zero | cons (u → h) (f → k) ↦ k ]
+a t = elim t as (λ _. Bool) (λ _. ℕ) [ leaf n ↦ n | node (f → e) ↦ zero | nil ↦ true | cons (u → h) (f → e) ↦ false ]

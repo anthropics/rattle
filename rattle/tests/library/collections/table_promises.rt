@@ -1,52 +1,63 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-// What a hash map's clauses can't say, so a proof would miss it.
+#![dialect(Rust)]
 
-use core::hash::{Hash, Hasher};
-use std::collections::HashMap;
-use std::rc::Rc;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Every key has the same hash, and only its number is compared.
-#[derive(Drop)]
-struct Clash(u32, Rc<u8>);
+struct Random(u64);
 
-impl PartialEq for Clash {
-    fn eq(&self, other: &Clash) -> bool {
-        self.0 == other.0
+impl Random {
+    fn below(&mut self, limit: u64) -> u64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (self.0 >> 33) % limit
     }
 }
 
-impl Eq for Clash {}
+/// A tree takes the same random steps, and has to give the same answers.
+fn steps(keys: u64, count: u64) {
+    let mut random = Random(keys);
+    let mut map: HashMap<u64, u64> = HashMap::new();
+    let mut tree: BTreeMap<u64, u64> = BTreeMap::new();
+    for step in 0..count {
+        let key = random.below(keys);
+        match random.below(100) {
+            0..=39 => assert_eq!(map.insert(key, step), tree.insert(key, step)),
+            40..=74 => assert_eq!(map.remove(&key), tree.remove(&key)),
+            75..=84 => match map.entry(key) {
+                Entry::Occupied(entry) => assert_eq!(Some(entry.remove()), tree.remove(&key)),
+                Entry::Vacant(entry) => assert_eq!(tree.insert(key, *entry.insert(step)), None),
+            },
+            85 => map.shrink_to_fit(),
+            86 => map.reserve(key as usize),
+            _ => assert_eq!(map.get(&key).copied(), tree.get(&key).copied()),
+        }
+        assert!(map.len() == tree.len() && map.len() <= map.capacity());
+    }
 
-impl Hash for Clash {
-    fn hash<H: Hasher>(&self, _state: &mut H) {}
+    map.retain(|key, _| *key % 3 != 0);
+    let lent: Vec<u64> = map.values().copied().collect();
+    let changed: Vec<u64> = map.values_mut().map(|value| *value).collect();
+    let owned: Vec<u64> = map.into_values().collect();
+    println!("{} {} {}", lent == changed && lent == owned, lent.len(), lent.iter().sum::<u64>());
 }
 
 fn main() {
-    let owner = Rc::new(0);
-    let key = |number: u32| Clash(number, Rc::clone(&owner));
-    let alive = || Rc::strong_count(&owner) - 1;
+    steps(9, 100);
+    steps(60, 300);
 
-    let mut map = HashMap::new();
-    for number in 0..3000 {
-        map.insert(key(number % 2000), ());
+    // Removed slots are reused, so this doesn't grow.
+    let mut window: HashSet<u64> = HashSet::new();
+    for key in 0..300 {
+        window.insert(key + 13);
+        window.remove(&key);
     }
-    assert_eq!(alive(), 2000);
-    map.remove(&key(7));
-    assert_eq!(alive(), 1999);
-    map.retain(|it: &Clash, _value: &mut ()| it.0 < 100);
-    assert_eq!(alive(), 99);
-    assert_eq!(map.into_iter().count(), 99);
-    assert_eq!(alive(), 0);
+    println!("{} {}", window.len(), window.capacity() <= 56);
 
-    let first = HashMap::from([(key(1), 1), (Clash(1, Rc::new(0)), 2)]);
-    assert_eq!(alive(), 1);
-    drop(first);
-
-    let mut map: HashMap<u8, u8> = HashMap::from_iter([(1, 1), (2, 2), (1, 3)]);
-    assert_eq!((map.len(), map[&1]), (2, 3));
-    assert!(map.try_reserve(100).is_ok() && map.capacity() >= 102);
-    map.reserve(1000);
-    assert!(map.capacity() >= 1002);
+    let mut roomy: HashSet<u64> = HashSet::with_capacity(28);
+    let capacity = roomy.capacity();
+    roomy.extend(0..28);
+    roomy.clear();
+    println!("{} {}", roomy.capacity() == capacity, roomy.contains(&3));
 }

@@ -1,22 +1,16 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [CofibrationNotEntailed] total
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row E1; docs/kernel/theory.md, row H5.3.
--- The composite stands in a hypothesis's type, read while k = 0 is open; its tube is the eliminator on lim, which by
--- E1 is the method, a variable, on the hypothesis of the infinitary field. Then k = 0 is assumed, and by H5.3 the
--- composite is its tube at i := 1. The method depends on i. The claim has it, in the hypothesis,
--- at j: a dimension that was bound later and has nothing to do with the composite.
+-- refl : Id A a (p @ i) checks on the face i = 0 and on the face i = 1 of a loop p (fixtures/
+-- accept/indexed-families/IndexUnderCofibrationTwin.core.antt), but the two partial refls do not make
+-- a TOTAL element of Id A a (p @ i) at a generic i: a term-level split is checkable only "under a
+-- context that entails φ₁ ∨ … ∨ φₙ" (docs/kernel/cubical.md, the judgmental layer), and nothing
+-- entails i = 0 ∨ i = 1 for a fresh i. (Rightly so: a total element for an arbitrary loop p, read
+-- back through J as in fixtures/accept/indexed-families/IdToPath.core.antt, is a homotopy from p to the
+-- constant path — UIP for every A.) Unlike reject/cubical/UncoveredSplit.core.antt, no
+-- cofibration is assumed here at all: the split claims totality over the bare interval.
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  refl : Id A a a
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data X : ℕ → Type 0 where
-  lim : (f : ℕ → ℕ) → ((k : ℕ) → X (f k)) → X (f zero)
-
-claim : (C : Type 0) (m : (i : 𝕀) (f : ℕ → ℕ) (g : (k : ℕ) → X (f k)) → ((k : ℕ) → C) → C)
-  (f : ℕ → ℕ) (g : (k : ℕ) → X (f k)) (P : C → Type 0) (k : 𝕀) →
-  P (hcom 0 1 C [k = 0 ↦ i. elim X {0} (λ _ _. C) (m i) (f zero) (lim f g)]
-    (elim X {0} (λ _ _. C) (m 0) (f zero) (lim f g))) →
-  (j : 𝕀) → [k = 0] → P (m 1 f g (λ n. elim X {0} (λ _ _. C) (m j) (f n) (g n)))
-claim = λ C m f g P (k : 𝕀) x (j : 𝕀). λ [k = 0]. x
+total : (A : Type 0) (a : A) (p : Path A a a) (i : 𝕀) → Id A a (p @ i)
+total = λ A a p (i : 𝕀). [ i = 0 ↦ refl | i = 1 ↦ refl ]

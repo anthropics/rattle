@@ -2,92 +2,45 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Base.Prelude
+/-! Labelled transition systems and their runs. -/
 
 @[expose] public section
 namespace X86
 
-/-- An `n`-bit word. The model uses the functions below, negation, literals such as `5#64`, and
-`+ - * / % &&& ||| ^^^ ~~~ <<< >>> ++ == !=`. -/
-abbrev Bits (n : Nat) := BitVec n
+/-- A step relation. -/
+abbrev Lts (Label State : Type) := State → Label → State → Prop
 
-abbrev Byte := Bits 8
+namespace Lts
+variable {L σ A E : Type}
 
-namespace Bits
-variable {n m : Nat}
+inductive Steps (S : Lts L σ) : σ → List L → σ → Prop
+  | nil {s : σ} : Steps S s [] s
+  | cons {s t u : σ} {l : L} {ls : List L} (step : S s l t) (rest : Steps S t ls u) :
+      Steps S s (l :: ls) u
 
-abbrev toNat (x : Bits n) : Nat := BitVec.toNat x
+inductive Reachable (S : Lts L σ) (s : σ) : σ → Prop
+  | start : Reachable S s s
+  | step {t u : σ} {l : L} (before : Reachable S s t) (step : S t l u) : Reachable S s u
 
-abbrev ofNat (n v : Nat) : Bits n := BitVec.ofNat n v
+/-- Every state reached from `s` satisfies `P`. -/
+def Always (S : Lts L σ) (s : σ) (P : σ → Prop) : Prop := ∀ t, S.Reachable s t → P t
 
-def ofBool (n : Nat) (b : Bool) : Bits n := ofNat n (if b then 1 else 0)
+/-- The events of a finite run, where each step has an agent and shows an event or is silent. -/
+inductive Trace (S : Lts (A × Option E) σ) : σ → List (A × E) → σ → Prop
+  | nil {s : σ} : Trace S s [] s
+  | event {s t u : σ} {i : A} {e : E} {h : List (A × E)}
+      (step : S s (i, some e) t) (rest : Trace S t h u) : Trace S s ((i, e) :: h) u
+  | silent {s t u : σ} {i : A} {h : List (A × E)}
+      (step : S s (i, none) t) (rest : Trace S t h u) : Trace S s h u
 
-def allOnes (n : Nat) : Bits n := BitVec.allOnes n
+/-- An infinite run. -/
+structure Run (S : Lts L σ) where
+  state : Nat → σ
+  label : Nat → L
+  step : ∀ t, S (state t) (label t) (state (t + 1))
 
-def bit (x : Bits n) (i : Nat) : Bool := BitVec.getLsbD x i
+/-- Every step of `S` is a step of `T`. -/
+def Le (S T : Lts L σ) : Prop := ∀ s l t, S s l t → T s l t
 
-def msb (x : Bits n) : Bool := bit x (n - 1)
-
-/-- The two's-complement value. -/
-def toInt (x : Bits n) : Int := BitVec.toInt x
-
-def ofInt (n : Nat) (v : Int) : Bits n := BitVec.ofInt n v
-
-def ult (x y : Bits n) : Bool := toNat x <ᵇ toNat y
-
-def ule (x y : Bits n) : Bool := toNat x ≤ᵇ toNat y
-
-def slt (x y : Bits n) : Bool := toInt x <ᵇ toInt y
-
-def sle (x y : Bits n) : Bool := toInt x ≤ᵇ toInt y
-
-/-- Shift right, filling with the sign bit. -/
-def sshiftRight (x : Bits n) (k : Nat) : Bits n := BitVec.sshiftRight x k
-
-/-- Zero-extend or truncate. -/
-def zext (m : Nat) (x : Bits n) : Bits m := BitVec.setWidth m x
-
-/-- Sign-extend or truncate. -/
-def sext (m : Nat) (x : Bits n) : Bits m := BitVec.signExtend m x
-
-/-- The `len` bits of `x` starting at bit `lo`. -/
-def slice (x : Bits n) (lo len : Nat) : Bits len := zext len (x >>> lo)
-
-def field (x : Bits n) (lo len : Nat) : Nat := toNat (slice x lo len)
-
-/-- `x` with `y` written at bit `lo`. -/
-def splice (x : Bits n) (lo : Nat) (y : Bits m) : Bits n :=
-  x ^^^ (zext n (slice x lo m ^^^ y) <<< lo)
-
-def setBit (x : Bits n) (i : Nat) (b : Bool) : Bits n := splice x i (ofBool 1 b)
-
-/-- The word with the listed bits, and zero elsewhere. -/
-def ofFlags (n : Nat) (bits : List (Nat × Bool)) : Bits n :=
-  List.foldl (fun x p => setBit x p.1 p.2) (0#n) bits
-
-/-- Element `i` of `x`, seen as a vector of `w`-bit elements. -/
-def lane (x : Bits n) (w i : Nat) : Bits w := slice x (w * i) w
-
-/-- The word whose `w`-bit elements are `xs`, lowest first. -/
-def ofList (n : Nat) {w : Nat} (xs : List (Bits w)) : Bits n :=
-  ofNat n (List.foldr (fun x v => toNat x + 2 ^ w * v) 0 xs)
-
-def ofLanes (n w : Nat) (f : Nat → Bits w) : Bits n := ofList n (List.map f (List.range (n / w)))
-
-/-- Little-endian bytes. -/
-def toBytes (x : Bits n) : List Byte := List.map (lane x 8) (List.range (n / 8))
-
-def ofBytes (n : Nat) (bs : List Byte) : Bits n := ofList n bs
-
-def subsetOf (x y : Bits 64) : Bool := x &&& ~~~y == 0#64
-
-def onePositions (x : Bits n) : List Nat := (List.range n).filter (bit x)
-
-/-- Move the low bits of `x` to the positions set in `mask`. -/
-def pdep (x mask : Bits n) : Bits n :=
-  ofFlags n ((onePositions mask).zipIdx.map fun p => (p.1, x.bit p.2))
-
-def pext (x mask : Bits n) : Bits n := ofList n ((onePositions mask).map (x.lane 1))
-
-end Bits
+end Lts
 end X86

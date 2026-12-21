@@ -1,309 +1,142 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `concat!` and the macros that format need literals, so they expand a call that stands for one.
+//! Finding the contracts and marks that a macro may not take or write.
 
-ghost { from Rattle.expansion.specs.Arguments use AreRead };
+use crate::token::Tokens;
+use crate::{Error, Macro, docs};
+use syntax::{Input, Nonterminal, Piece, TokenBuf, TokenKind};
 
-use super::{Expander, Question, Scope, called_path, copy_of};
-use crate::arguments::Arguments;
-use crate::built_in::push_string;
-use crate::contracts::Written;
-use crate::token::{Tokens, push_one, read};
-use crate::{Error, Macro};
-use base::Span;
-use syntax::{
-    Call, ExprKind, Input, Kind, Literal, Nonterminal, Origin, Piece, Scratch, StatementKind,
-    TokenBuf, TokenKind, Trace, escapes,
-};
+/// A macro could lose or move a contract in its arguments. Those needn't parse. In a `.rs` file a
+/// function's header has no clauses, so a word such as `spec` is only a name.
+pub(super) fn has_contract(arguments: &Tokens, is_rs: bool) -> bool {
+    let mut is_in_header = false;
 
-/// The text so far, and the expressions that give the rest, from the last to the first.
-#[derive(Drop)]
-struct Joining {
-    text: String,
-    pending: Vec<TokenBuf>,
-    /// Only there can a literal be anything but a string.
-    is_in_concat: bool,
+    // A header may go on after braces, as after an array's length or another clause.
+    let mut resumes: Vec<usize> = Vec::new();
+    for index in 0..arguments.len() {
+        if resumes.last().copied() == Some(index) {
+            resumes.pop();
+            is_in_header = true;
+        }
+
+        match arguments.spelling(index) {
+            "ensures" | "ghost" | "requires" if arguments.is(index, TokenKind::Identifier) => {}
+            "ensures" | "ghost" | "panics_only_if" | "requires" | "total_if" => return true,
+            "always" | "canceled" | "spec"
+                if is_in_header
+                    && !takes_name(arguments.spelling(index.saturating_sub(1)))
+                    && starts_clause(arguments, docs::next_token(arguments, index)) => {
+                return true;
+            }
+            "for" if is_in_header && next_word(arguments, index).starts_with("\"") => return true,
+            "prove" if next_word(arguments, index) == "!" => return true,
+            "#" if starts_mark(arguments, docs::next_token(arguments, index)) => return true,
+            "fn" => is_in_header = !is_rs,
+            "{" if is_in_header => {
+                resumes.push(arguments.at(index).after);
+                is_in_header = false;
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
-impl Expander {
-    /// What a call writes. It is `None` if that needs a macro which this item may be about to define.
-    pub(super) fn call_or_wait<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        called: &Macro,
-        input: Arguments<'_>,
-        trace: Trace,
-    ) -> Result<Option<Written>, Error>
-        requires { AreRead input }
-    {
-        match self.call(scope, called, input, trace) {
-            Ok(written) => Ok(Some(written)),
-            Err(Error::UnknownMacro) if !self.defined.is_empty() => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
-
-    fn call<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        called: &Macro,
-        input: Arguments<'_>,
-        trace: Trace,
-    ) -> Result<Written, Error>
-        requires { AreRead input }
-    {
-        let arguments = input.input;
-        match called.built_in() {
-            "concat" => {
-                let (text, mut out) = (
-                    self.join(scope, parts_of(&input.tokens), true)?,
-                    TokenBuf::new(),
-                );
-                push_string(&text, &mut out)?;
-                Ok(Written::new(out, false))
-            }
-            "check_format"
-            | "env"
-            | "format_args"
-            | "format_args_nl"
-            | "format_value"
-            | "option_env"
-            | "print"
-            | "print_nl"
-                if !starts_with_string(arguments) => {
-                let with_literal = self.with_template(scope, &input.tokens)?;
-                self.apply_to(
-                    scope.conditions(),
-                    called,
-                    false,
-                    with_literal.input(),
-                    trace,
-                )
-            }
-            name if is_question(name) => self.ask(scope, name, arguments, trace),
-            _ => self.apply(scope.conditions(), called, false, input, trace),
-        }
-    }
-
-    fn ask<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        built_in: &str,
-        arguments: Input<'_>,
-        trace: Trace,
-    ) -> Result<Written, Error> {
-        // Only an enormous expansion runs out of traces.
-        let cause = self
-            .traces
-            .find_token(trace)
-            .ok_or(Error::TooLarge)?
-            .in_item;
-        let question = question_of(built_in, arguments, cause)?;
-
-        let (answer, mut out) = (scope.answer(&question)?, TokenBuf::new());
-        if matches!(&question, Question::Line(_) | Question::Column(_)) {
-            push_one(&format!("{answer}u32"), Origin::Source, &mut out)?;
-        } else {
-            push_string(&answer, &mut out)?;
-        }
-        self.fuel.spend(out.weight())?;
-        Ok(Written::new(out, false))
-    }
-
-    /// Replaces the first argument by its text. That has a new mark, so its holes can't name a variable.
-    fn with_template<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        tokens: &Tokens,
-    ) -> Result<TokenBuf, Error> {
-        let (end, mut out) = (next_comma(tokens, 0), TokenBuf::new());
-        tokens.copy(0, end, &mut out);
-
-        if is_call(out.input()) {
-            let first = std::mem::replace(&mut out, TokenBuf::new());
-            let text = self.join(scope, vec![first], false)?;
-            self.last_mark = self.last_mark.checked_add(1).ok_or(Error::TooLarge)?;
-            push_one(&format!("{text:?}"), Origin::Mark(self.last_mark), &mut out)?;
-        }
-        tokens.copy(end, tokens.len(), &mut out);
-        Ok(out)
-    }
-
-    fn join<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        pending: Vec<TokenBuf>,
-        is_in_concat: bool,
-    ) -> Result<String, Error> {
-        let mut joining = Joining {
-            text: String::new(),
-            pending,
-            is_in_concat,
-        };
-        while let Some(part) = joining.pending.pop() {
-            self.fuel.spend(part.weight())?;
-            self.add_part(scope, part.input(), &mut joining)?;
-        }
-        let Joining { text, .. } = joining;
-        Ok(text)
-    }
-
-    fn add_part<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        part: Input<'_>,
-        joining: &mut Joining,
-    ) -> Result<(), Error> {
-        let piece = syntax::parse_piece(Nonterminal::Expression, part).map_err(|(
-            _,
-            error,
-        )| Error::Syntax(error))?;
-        let Some(call) = whole_call(&piece) else {
-            return joining.add_literal(part);
-        };
-
-        let Some(called) = self.find(scope, called_path(call.path)) else {
-            self.latest = call.written.trace_at(0);
-            return Err(Error::UnknownMacro);
-        };
-        if called.built_in() == "concat" {
-            joining.is_in_concat = true;
-            joining
-                .pending
-                .append(&mut parts_of(&Tokens::of(call.arguments)?));
-            return Ok(());
-        }
-
-        let trace = self.traces.for_call(call.written);
-        let written = match called.built_in() {
-            name if is_question(name) => self.ask(scope, name, call.arguments, trace)?,
-            _ => self.apply_to(scope.conditions(), called, false, call.arguments, trace)?,
-        };
-        joining.pending.push(copy_of(written.input()));
-        Ok(())
-    }
+fn next_word(arguments: &Tokens, index: usize) -> &str {
+    arguments.spelling(docs::next_token(arguments, index))
 }
 
-impl Joining {
-    fn add_literal(&mut self, part: Input<'_>) -> Result<(), Error> {
-        let error = if self.is_in_concat {
-            Error::CannotConcatenate
-        } else {
-            Error::FormatIsNoLiteral
-        };
-        let mut list = read(part)?;
-        list.retain(|it| matches!(it.1.kind(), Kind::Plain(_)));
-
-        let (_, last) = list.pop().ok_or(error)?;
-        match list.as_slice() {
-            [] => {}
-            [sign] if sign.1.spelling() == "-" && last.kind() == Kind::Plain(TokenKind::Number) => {
-                self.text.push('-')
-            }
-            _ => return Err(error),
-        }
-        self.text
-            .push_str(&text_of(last.spelling(), self.is_in_concat).ok_or(error)?);
-        Ok(())
-    }
+/// Whether a clause's label or text starts here.
+fn starts_clause(arguments: &Tokens, index: usize) -> bool {
+    arguments.spelling(index) == "{" || arguments.is(index, TokenKind::Identifier)
 }
 
-fn is_question(built_in: &str) -> bool {
+/// The index follows a `#`.
+fn starts_mark(arguments: &Tokens, mut index: usize) -> bool {
+    if arguments.spelling(index) == "!" {
+        index = docs::next_token(arguments, index);
+    }
+    arguments.spelling(index) == "[" && is_mark(next_word(arguments, index))
+}
+
+/// No clause can follow one of these words.
+fn takes_name(word: &str) -> bool {
     matches!(
-        built_in,
-        "column" | "file" | "include_str" | "line" | "module_path"
+        word,
+        "enum" | "for" | "if" | "impl" | "in" | "match" | "mod" | "struct" | "trait" | "while"
     )
 }
 
-fn question_of(built_in: &str, arguments: Input<'_>, cause: Span) -> Result<Question, Error> {
+fn is_mark(attribute: &str) -> bool {
+    matches!(attribute, "never_panics" | "total")
+}
+
+/// Whether the macro may pass on a `#[partial]` that starts its arguments. They can't have a function,
+/// since the mark could then move to one that reads as total. A macro that a macro wrote could hold one.
+pub(super) fn is_partial_call(
+    called: &Macro,
+    position: Nonterminal,
+    arguments: Input<'_>,
+) -> Result<bool, Error> {
+    if position != Nonterminal::Items {
+        return Ok(false);
+    }
+    for index in 0..called.tokens.len() {
+        if called.tokens.origin(index).mark() != 0 {
+            return Ok(false);
+        }
+    }
+
     let tokens = Tokens::of(arguments)?;
-    let count = tokens
-        .len()
-        .saturating_sub(tokens.is(1, TokenKind::Comma) as usize);
-    Ok(match (built_in, count) {
-        ("column", 0) => Question::Column(cause),
-        ("file", 0) => Question::File,
-        ("line", 0) => Question::Line(cause),
-        ("module_path", 0) => Question::Module,
-        ("include_str", 1) => Question::Text(text_of(tokens.spelling(0), false).ok_or(
-            Error::NotIncluded,
-        )?),
-        ("include_str", _) => return Err(Error::NotIncluded),
-        _ => return Err(Error::NoRuleMatches),
-    })
-}
-
-pub(crate) fn text_of(spelling: &str, is_in_concat: bool) -> Option<String> {
-    let block = format!("{{ {spelling} }}");
-    let body = syntax::parse_body_input(Input::source(&block), &mut Scratch::new()).ok()?;
-    let StatementKind::Expr { value, .. } = body.block().statements().get(0)?.kind() else {
-        return None;
-    };
-    let ExprKind::Literal(token) = value.kind() else {
-        return None;
-    };
-    shown(token.value().ok()?, is_in_concat)
-}
-
-fn shown(literal: Literal<'_>, is_in_concat: bool) -> Option<String> {
-    match literal {
-        Literal::String(escaped) => unescaped(escaped),
-        Literal::RawString(text) => unescaped(&text.replace("\\", "\\\\")),
-        _ if !is_in_concat => None,
-        Literal::Char(escaped) => unescaped(escaped).filter(|it| it.chars().count() == 1),
-        Literal::Bool(value) => Some(format!("{value}")),
-        Literal::Integer { value, suffix } if is_suffix(suffix) => Some(format!("{value}")),
-        Literal::Float { digits, suffix } if matches!(suffix, "" | "f32" | "f64") => Some(
-            digits.replace("_", ""),
-        ),
-        _ => None,
+    for index in 0..tokens.len() {
+        if tokens.spelling(index) == "fn" {
+            return Ok(false);
+        }
     }
+    Ok(is_partial_at(&tokens, 0))
 }
 
-/// An integer with a float's suffix would keep its leading zeros.
-fn is_suffix(suffix: &str) -> bool {
-    match suffix.strip_prefix("i").or(suffix.strip_prefix("u")) {
-        Some(width) => matches!(width, "8" | "16" | "32" | "64" | "128" | "size"),
-        None => suffix.is_empty(),
+/// This looks into calls too, since one in a module that a macro wrote would pass for the source's.
+pub(super) fn has_partial(written: Input<'_>) -> Result<bool, Error> {
+    if !written.as_str().contains('#') || !written.as_str().contains("partial") {
+        return Ok(false);
     }
-}
 
-fn unescaped(escaped: &str) -> Option<String> {
-    String::from_utf8(escapes::unescape(escaped.as_bytes(), escapes::Escapes::Characters)?).ok()
-}
-
-/// A fragment's brackets are spelled as spaces.
-fn starts_with_string(arguments: Input<'_>) -> bool {
-    arguments.as_str().trim_start().starts_with("\"")
-}
-
-fn is_call(part: Input<'_>) -> bool {
-    matches!(&syntax::parse_piece(Nonterminal::Expression, part), Ok(piece) if whole_call(piece).is_some())
-}
-
-fn whole_call<'a>(piece: &'a Piece<'_>) -> Option<Call<'a>> {
-    let call = piece.calls().pop()?;
-    let is_whole = call.before.as_str().trim().is_empty() && call.after.as_str().trim().is_empty();
-    is_whole.then_some(call)
-}
-
-/// What lies between the commas, from the last to the first.
-fn parts_of(tokens: &Tokens) -> Vec<TokenBuf> {
-    let (mut parts, mut start) = (Vec::new(), 0);
-    while start < tokens.len() {
-        let (end, mut part) = (next_comma(tokens, start), TokenBuf::new());
-        tokens.copy(start, end, &mut part);
-        parts.push(part);
-        start = end.saturating_add(1);
+    let tokens = Tokens::of(written)?;
+    for index in 0..tokens.len() {
+        if is_partial_at(&tokens, index) {
+            return Ok(true);
+        }
     }
-    parts.reverse();
-    parts
+    Ok(false)
 }
 
-fn next_comma(tokens: &Tokens, mut index: usize) -> usize {
-    while index < tokens.len() && !tokens.is(index, TokenKind::Comma) {
-        index = tokens.at(index).after;
+fn is_partial_at(tokens: &Tokens, index: usize) -> bool {
+    tokens.spelling(index) == "#"
+        && tokens.spelling(index.saturating_add(1)) == "["
+        && tokens.spelling(index.saturating_add(2)) == "partial"
+}
+
+/// Those are the items in functions' bodies.
+pub(super) fn has_contract_in_inner_item(piece: &Piece<'_>) -> bool {
+    let mut pending = Vec::new();
+    copy_items(piece, &mut pending);
+    while let Some(tokens) = pending.pop() {
+        if let Ok(item) = &syntax::parse_piece(Nonterminal::Items, tokens.input()) {
+            if item.has_contract(false) {
+                return true;
+            }
+            copy_items(item, &mut pending);
+        }
     }
-    index
+    false
+}
+
+fn copy_items(piece: &Piece<'_>, items: &mut Vec<TokenBuf>) {
+    for input in piece.items_in_bodies() {
+        let mut copy = TokenBuf::new();
+        copy.append(input);
+        items.push(copy);
+    }
 }

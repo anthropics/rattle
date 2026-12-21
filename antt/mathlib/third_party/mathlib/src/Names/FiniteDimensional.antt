@@ -1,58 +1,70 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `FiniteDimensional`.
+-- What the library has under `FiniteField`.
 
-pub from mathlib.Analysis.InnerProductSpace.PiL2.FiniteDimensional use
-    orthonormal_basis_singleton-repr_apply, orthonormal_basis_singleton_apply,
-    range-orthonormal_basis_singleton, to_basis-orthonormal_basis_singleton
-unfoldable pub from mathlib.Analysis.InnerProductSpace.PiL2.FiniteDimensional use
-    orthonormal_basis_singleton
-pub from mathlib.Analysis.Normed.Module.FiniteDimension.FiniteDimensional use
-    of_IsCompact-closed_ball, of_IsCompact-closed_ball₀, proper, proper_real
-pub from mathlib.Analysis.Normed.Operator.Compact.FiniteDimension.FiniteDimensional use
-    of_IsCompactOperator-id
-pub from mathlib.Analysis.RcLike.Lemmas.FiniteDimensional use
-    RcLike-proper_space_submodule, proper_RcLike, rclike_to_real
-pub from mathlib.FieldTheory.Tower.FiniteDimensional use left, right
-pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.FiniteDimensional use
-    of_locally_compact_manifold
-pub from mathlib.Instances.SpecialCases.Ring.FiniteDimensional use
-    is_reflexive, is_separable_of_perfect_field
-pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.FiniteDimensional use
-    direction-affine_span_of_Finite, iff_Finite, iff_set_finite, vector_span_of_Finite
-pub from mathlib.LinearAlgebra.Complex.FiniteDimensional.FiniteDimensional use complex_to_real
-pub from mathlib.LinearAlgebra.Dimension.Free.FiniteDimensional use
-    Nonempty-LinearEquiv_iff_finrank-eq, Nonempty-LinearEquiv_of_finrank-eq
-pub from mathlib.LinearAlgebra.Dual.Lemmas.FiniteDimensional use mem-span_of_i_inf-ker-le-ker
-pub from mathlib.LinearAlgebra.FiniteDimensional.Basic.FiniteDimensional use
-    Subalgebra-to_submodule, basis_singleton-repr_apply, basis_singleton_apply, exists_mul-eq-one,
-    exists_relation_sum-zero-pos-coefficient_of_finrank-succ-lt-card, finite_dimensional_subalgebra,
-    finrank-le_iff_rank-le, finrank-lt_iff_rank-lt, is_unit, of_Subalgebra-to_submodule,
-    of_rank-eq-one, of_rank-eq-zero, of_rank-eq_nat, range-basis_singleton
-unfoldable pub from mathlib.LinearAlgebra.FiniteDimensional.Basic.FiniteDimensional use
-    basis_singleton
-pub from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-pub from mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional use
-    finite_dimensional_pi, finite_dimensional_pi', finite_dimensional_quotient,
-    finite_dimensional_self, finite_dimensional_submodule, fintype_basis_index, fintype_elem,
-    of_Fact-finrank-eq-succ, of_Fact-finrank-eq-two, of_Finite-Basis, of_Injective, of_Surjective,
-    of_finrank-eq-succ, of_finrank-pos, span_finset, span_of_Finite, span_singleton,
-    subtype_mem_submodule_map, trans
-unfoldable pub from mathlib.LinearAlgebra.FiniteDimensional.Lemmas.FiniteDimensional use
-    LinearEquiv-quot_equiv_of_equiv, LinearEquiv-quot_equiv_of_quot_equiv
-pub from mathlib.RingTheory.DedekindDomain.IntegralClosure.FiniteDimensional use
-    exists_IsBasis-integral
-pub from mathlib.Topology.Algebra.Module.FiniteDimension.FiniteDimensional use
-    Nonempty-ContinuousLinearEquiv_iff_finrank-eq, Nonempty-ContinuousLinearEquiv_of_finrank-eq,
-    complete, of_LocallyCompactSpace, of_TotallyBounded-nhds, of_TotallyBounded-nhds-zero,
-    of_exists_TotallyBounded-nhds
+pub from mathlib.FieldTheory.Finite.Basic.FiniteField use
+    Bijective-frobenius_alg_equiv_of_algebraic-pow, Bijective-frobenius_alg_hom-pow,
+    IsPrimePow-card, IsSquare-iff, IsSquare-of_char-two, Polynomial-expand-card,
+    X-pow-card-pow-sub-X-nat_degree-eq, X-pow-card-pow-sub-X-ne-zero,
+    X-pow-card-sub-X-nat_degree-eq, X-pow-card-sub-X-ne-zero, card, card',
+    card-cast-Subgroup-card-ne-zero, card-image-Polynomial-eval, cast-card-eq-zero,
+    coe-frobenius_alg_equiv_of_algebraic, coe-frobenius_alg_equiv_of_algebraic-iterate,
+    coe-frobenius_alg_hom, even_card_iff_char-two, even_card_of_char-two, exists_nonsquare,
+    exists_root-sum_quadratic, forall_pow-eq-one_iff, frobenius-pow, frobenius_alg_equiv_apply,
+    frobenius_alg_equiv_of_algebraic_apply, frobenius_alg_equiv_of_algebraic_symm_apply,
+    frobenius_alg_equiv_symm_apply, frobenius_alg_hom_apply, grind_pow_identity,
+    is_cyclic_alg_equiv, minpoly-frobenius_alg_hom, odd_card_of_char-ne-two,
+    order_of-frobenius_alg_equiv_of_algebraic, order_of-frobenius_alg_hom, pow-card, pow-card-pow,
+    pow-card-sub-one-eq-one, pow_dichotomy, prod-univ-Units-id-eq-neg-one, roots-X-pow-card-sub-X,
+    sum-Subgroup-Units, sum-Subgroup-Units-eq-zero, sum-Subgroup-pow-eq-zero, sum-pow-Units,
+    sum-pow-lt-card-sub-one, unit-IsSquare_iff
+unfoldable pub from mathlib.FieldTheory.Finite.Basic.FiniteField use
+    frobenius_alg_equiv, frobenius_alg_equiv_of_algebraic, frobenius_alg_hom
+pub from mathlib.FieldTheory.Finite.Extension.FiniteField use
+    Nonempty-AlgHom-Extension, algebra_extension, card-AlgEquiv-Extension,
+    exists_forall_apply_eq-pow, finite_dimensional_zmod_extension, finite_extension,
+    finrank-Extension, finrank-ZMod-Extension, is_scalar_tower_zmod_extension,
+    nat_card-AlgEquiv-Extension, nat_card-Extension
+unfoldable pub from mathlib.FieldTheory.Finite.Extension.FiniteField use
+    Extension, alg_equiv_extension
+pub from mathlib.FieldTheory.Finite.GaloisField.FiniteField use
+    IsSplittingField-of_Nat-card-eq, IsSplittingField-of_card-eq, Nonempty-AlgHom_iff_finrank-dvd,
+    Nonempty-AlgHom_of_finrank-dvd, Splits-X-pow-Nat-card-sub-X, Splits-X-pow-card-sub-X,
+    algebra_map-norm-eq-pow, card-AlgHom_of_finrank-dvd, is_splitting_field_sub,
+    nat_card-AlgHom_of_finrank-dvd, norm-Surjective, pow-finrank-eq-card, pow-finrank-eq-nat_card,
+    units_map-norm-Surjective
+unfoldable pub from mathlib.FieldTheory.Finite.GaloisField.FiniteField use
+    alg_equiv_of_card_eq, ring_equiv_of_card_eq
+pub from mathlib.FieldTheory.Finite.Trace.FiniteField use
+    algebra_map-norm-eq-pow-sum, algebra_map-norm-eq-prod-pow, algebra_map-trace-eq-sum-pow,
+    trace_to_ZMod_nondegenerate
+pub from mathlib.FieldTheory.Finite.Valuation.FiniteField use
+    Valuation-algebra_map-eq-one, Valuation-algebra_map-le-one, is_trivial_on
+pub from mathlib.LinearAlgebra.Matrix.Charpoly.FiniteField.FiniteField use
+    Matrix-charpoly-pow-card, trace-pow-card
+pub from mathlib.NumberTheory.GaussSum.FiniteField use two-pow-card
+pub from mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic.FiniteField use
+    IsSquare-neg-one_iff
+pub from mathlib.NumberTheory.LegendreSymbol.QuadraticChar.GaussSum.FiniteField use
+    IsSquare-neg-two_iff, IsSquare-odd_Prime_iff, IsSquare-two_iff
+pub from mathlib.RingTheory.MvPolynomial.Expand.FiniteField use MvPolynomial-expand-card
+pub from mathlib.RingTheory.MvPowerSeries.Expand.FiniteField use MvPowerSeries-expand-card
+pub from mathlib.RingTheory.PowerSeries.Expand.FiniteField use PowerSeries-expand-card
+pub mod Extension where
+  pub from mathlib.FieldTheory.Finite.Extension.FiniteField.Extension use
+      algebra_zmod, exists_frob-pow-eq, finite, frob-iterate_apply, frob_apply, is_splitting_field
+  unfoldable pub from mathlib.FieldTheory.Finite.Extension.FiniteField.Extension use
+      coded, field, frob, unwrap, wrap
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.InnerProductSpace.PiL2.FiniteDimensional.orthonormal_basis_singleton-repr_apply,
-      mathlib.Analysis.InnerProductSpace.PiL2.FiniteDimensional.orthonormal_basis_singleton_apply,
-      mathlib.Analysis.InnerProductSpace.PiL2.FiniteDimensional.to_basis-orthonormal_basis_singleton,
-      mathlib.LinearAlgebra.FiniteDimensional.Basic.FiniteDimensional.basis_singleton-repr_apply,
-      mathlib.LinearAlgebra.FiniteDimensional.Basic.FiniteDimensional.basis_singleton_apply,
-      mathlib.LinearAlgebra.FiniteDimensional.Basic.FiniteDimensional.range-basis_singleton)
+pub ruleset simps = (mathlib.FieldTheory.Finite.Basic.FiniteField.frobenius_alg_equiv_apply,
+    mathlib.FieldTheory.Finite.Basic.FiniteField.frobenius_alg_equiv_of_algebraic_apply,
+    mathlib.FieldTheory.Finite.Basic.FiniteField.frobenius_alg_equiv_of_algebraic_symm_apply,
+    mathlib.FieldTheory.Finite.Basic.FiniteField.frobenius_alg_equiv_symm_apply,
+    mathlib.FieldTheory.Finite.Basic.FiniteField.frobenius_alg_hom_apply,
+    mathlib.FieldTheory.Finite.Basic.FiniteField.sum-Subgroup-Units,
+    mathlib.FieldTheory.Finite.Basic.FiniteField.sum-Subgroup-pow-eq-zero,
+    mathlib.FieldTheory.Finite.Extension.FiniteField.Extension.frob-iterate_apply,
+    mathlib.FieldTheory.Finite.Extension.FiniteField.Extension.frob_apply,
+    mathlib.LinearAlgebra.Matrix.Charpoly.FiniteField.FiniteField.Matrix-charpoly-pow-card)

@@ -1,20 +1,16 @@
--- expect: reject [NotYetSupported] odd
+-- expect: reject [NotStructural] round
 -- flags: --allow-holes
--- code: match-mutual-function-has-no-argument-to-recurse-on odd
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- However the hole is split, `even n` is a call on no part of a pattern (matches §16.6 (d)).
+-- A member's call of itself is judged as outside a block (matches §16.6 (d)).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-both : ℕ → ℕ → ℕ
-both a b = a
-
 mutual
-  even : ℕ → ℕ
-  even zero = zero
-  even (suc n) = odd n
+  other : ℕ → ℕ
+  other zero = zero
+  other (suc n) = round n
 
-  odd : ℕ → ℕ
-  odd n = both (even n) ?
+  round : ℕ → ℕ
+  round n = round ?

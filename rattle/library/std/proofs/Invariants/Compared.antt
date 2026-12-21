@@ -1,90 +1,62 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The entries that each loop has passed don't change its answer.
+-- The loops over a path's components.
 from RattleGenerated.Prelude use ThisTarget
-mod Compared {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌^◌
-from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, list_partial_cmp
-from Rattle.core.specs.Traits.Hash use each
-from Rattle.core.specs.Traits.Iterator.Counted use IsExact
+mod Components {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.std.crate.given {𝓁} as asked_for
-from Rattle.std.specs.Collections.BTree use entry_cmp, entry_eq, entry_hash, entry_partial_cmp
-from Rattle.std.specs.Collections.Sides use Equates, entries_after, paired
-from native.List use drop, length
-from std.List use ◌++◌
+from Rattle.std.specs.System.Path.Parts use Text, components, has_lead, has_root, left, names
+from Rattle.std.specs.System.Path.Pieces use IsBare, left_in
+from native.List use length
+from std.Bool use false, true
+from std.List use List, [], ◌++◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-abbrev pub collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq :
-    (g : _) → asked_for.collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq-given g
-collections-btree_map-impl-PartialEq-for-BTreeMap-K-V-eq g = record {
-  loop-index = λ it.
-      let compare = list_eq (entry_eq g.K-PartialEq.eq g.V-PartialEq.eq) in
-      compare it.left.now it.right.now ≡ compare (drop it.index it.left.now) (drop it.index it.right.now);
-  loop-index-measure = λ it. it.len - it.index;
+abbrev pub path-components-impl-Components-a-as_path : asked_for.path-components-impl-Components-a-as_path-given
+path-components-impl-Components-a-as_path = record {
+  loop-is_at_start = λ it.
+      (left_in it.rest.now it.is_at_start ≡ left it.args.self.now)
+      × (before : Text) × (it.args.self.now.rest ≡ before ++ it.rest.now) × (it.is_at_start ≡ true → before ≡ []);
+  loop-is_at_start-measure = λ it. length it.rest;
+  loop-rest = λ it.
+      (left_in it.rest.now it.is_at_start ≡ left it.args.self.now)
+      × (it.is_at_start ≡ false → has_lead it.rest.now ≡ false)
+      × (after : Text) × (it.rest-initial.now ≡ it.rest.now ++ after) × (names after ≡ [])
+      × ((after ≡ []) ⊎ (has_root after ≡ true) ⊎ IsBare it.rest.now it.is_at_start);
+  loop-rest-measure = λ it. length it.rest;
 }
 
-abbrev pub collections-btree_map-impl-PartialOrd-for-BTreeMap-K-V-partial_cmp :
-    (g : _) → asked_for.collections-btree_map-impl-PartialOrd-for-BTreeMap-K-V-partial_cmp-given g
-collections-btree_map-impl-PartialOrd-for-BTreeMap-K-V-partial_cmp g = record {
-  loop-ours = λ it.
-      let compare = list_partial_cmp (entry_partial_cmp g.K-PartialOrd.partial_cmp g.V-PartialOrd.partial_cmp) in
-      IsExact it.ours × IsExact it.theirs
-      × (compare it.ours-initial.left it.theirs-initial.left ≡ compare it.ours.left it.theirs.left);
-  loop-ours-measure = λ it. it.ours.len;
+abbrev pub path-components-impl-Iterator-for-Components-a-next :
+    asked_for.path-components-impl-Iterator-for-Components-a-next-given
+path-components-impl-Iterator-for-Components-a-next = record {
+  loop-rest = λ it.
+      (names it.rest.now ≡ left it.args.self.old) × (passed : Text) × (it.args.self.old.rest ≡ passed ++ it.rest.now);
+  loop-rest-measure = λ it. length it.rest;
 }
 
-abbrev pub collections-btree_map-impl-Ord-for-BTreeMap-K-V-cmp :
-    (g : _) → asked_for.collections-btree_map-impl-Ord-for-BTreeMap-K-V-cmp-given g
-collections-btree_map-impl-Ord-for-BTreeMap-K-V-cmp g = record {
-  loop-ours = λ it.
-      let compare = list_cmp (entry_cmp g.K-Ord.cmp g.V-Ord.cmp) in
-      IsExact it.ours × IsExact it.theirs
-      × (compare it.ours-initial.left it.theirs-initial.left ≡ compare it.ours.left it.theirs.left);
-  loop-ours-measure = λ it. it.ours.len;
+abbrev pub path-components-impl-DoubleEndedIterator-for-Components-a-next_back :
+    asked_for.path-components-impl-DoubleEndedIterator-for-Components-a-next_back-given
+path-components-impl-DoubleEndedIterator-for-Components-a-next_back = record {
+  loop-rest = λ it.
+      (left_in it.rest.now it.is_at_start ≡ left it.args.self.old)
+      × (passed : Text) × (it.args.self.old.rest ≡ it.rest.now ++ passed);
+  loop-rest-measure = λ it. length it.rest;
 }
 
-abbrev pub collections-btree_map-impl-Hash-for-BTreeMap-K-V-hash :
-    (g : _) → asked_for.collections-btree_map-impl-Hash-for-BTreeMap-K-V-hash-given g
-collections-btree_map-impl-Hash-for-BTreeMap-K-V-hash g = record {
-  loop-ours = λ it.
-      let hash = each (entry_hash g.K-Hash.hash g.V-Hash.hash) in
-      IsExact it.ours
-      × (it.state.new ≡ it.args.state.new)
-      × (hash it.ours-initial.left (g.H-Hasher.state it.state-initial.old)
-          ≡ hash it.ours.left (g.H-Hasher.state it.state.old));
-  loop-ours-measure = λ it. it.ours.len;
+abbrev pub path-impl-RefPath-a-2-strip_prefix : (g : _) → asked_for.path-impl-RefPath-a-2-strip_prefix-given g
+path-impl-RefPath-a-2-strip_prefix g = record {
+  loop-wanted = λ it.
+      (matched : List Text)
+      × (components it.args.self.bytes.now ≡ matched ++ left it.rest)
+      × (components (g.P-AsPath.text it.args.base) ≡ matched ++ left it.wanted)
+      × (passed : Text) × (it.args.self.bytes.now ≡ passed ++ it.rest.rest);
 }
 
-abbrev pub collections-btree_map-ranges-impl-RawMap-K-V-refilled :
-    (g : _) → asked_for.collections-btree_map-ranges-impl-RawMap-K-V-refilled-given g
-collections-btree_map-ranges-impl-RawMap-K-V-refilled _ = record {
-  loop-run = λ it.
-      let map = it.args.self.now in
-      it.args.run ++ entries_after map it.args.gap.field-0 ≡ it.run ++ entries_after map it.gap.field-0;
-  loop-run-measure = λ it. 2 ^ 64 - it.gap.field-0;
-}
-
-abbrev pub collections-btree_map-equality-impl-RawMap-K-V-equals_by :
-    (g : _) → asked_for.collections-btree_map-equality-impl-RawMap-K-V-equals_by-given g
-collections-btree_map-equality-impl-RawMap-K-V-equals_by g = record {
-  loop-left = λ it.
-      let (one, other) : _ × _ = (it.args.self.now, it.args.other.now) in
-      let ours = it.ours ++ entries_after one it.our_gap.field-0 in
-      let theirs = it.theirs ++ entries_after other it.their_gap.field-0 in
-      (length ours ≡ it.left) × (length theirs ≡ it.left)
-      × ((eq : _) → Equates (g.F-Fn.post it.args.are_equal.now) eq
-          → list_eq eq one.entries other.entries ≡ list_eq eq ours theirs);
-  loop-left-measure = λ it. it.left;
-}
-
-abbrev pub collections-btree_map-equality-all_equal :
-    (g : _) → asked_for.collections-btree_map-equality-all_equal-given g
-collections-btree_map-equality-all_equal g = record {
-  loop-index = λ it.
-      let ours = paired {K = g.K.Value} {V = g.V.Value} it.args.ours in
-      let theirs = paired {K = g.K.Value} {V = g.V.Value} it.args.theirs in
-      (eq : _) → Equates (g.F-Fn.post it.args.are_equal.now) eq
-      → list_eq eq ours theirs ≡ list_eq eq (drop it.index ours) (drop it.index theirs);
-  loop-index-measure = λ it. it.count - it.index;
+abbrev pub path-impl-RefPath-a-2-ends_with : (g : _) → asked_for.path-impl-RefPath-a-2-ends_with-given g
+path-impl-RefPath-a-2-ends_with g = record {
+  loop-wanted = λ it.
+      (matched : List Text)
+      × (components it.args.self.bytes.now ≡ left it.rest ++ matched)
+      × (components (g.P-AsPath.text it.args.child) ≡ left it.wanted ++ matched);
 }

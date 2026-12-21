@@ -1,559 +1,338 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From a function written once, along a tree of blocks: what stands at a block is not written below
--- it.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.mid.specs.Graph use Code, End, Graph, Line, call, plain
-from Rattle.mid.types use Inst, Operand
-from Rattle.simplify_theory.specs.Uses use All, inputs, lhs, rhs
-from Rattle.walk_theory.specs.Defined use
-    Before, DefWalk, Defined, Fine, JoinFact, Once, Standing, WritesSource, WritesTarget, dadds,
-    dcalls, dends, dforgets, dgone, dline, dstores, dtakes, dunreached, dwalk, has, regs_of,
-    regs_of_all, source_names, target_names, tree_of
-from Rattle.walk_theory.specs.Facts use Fact, current, is, loaded, never, same, tested, within
-from Rattle.walk_theory.specs.Formed use LineAt, WrittenAt, line, skeleton
-from Rattle.walk_theory.specs.Lemmas.Walks use All-split, all_join, member
-from Rattle.walk_theory.specs.Walked use
-    Above, NotIn, SourceClear, SourceFree, Strict, TargetClear, TargetFree, Tree, Walk, Walked,
-    adds, calls, ends, forgets, here, line as walk-line, stores, takes, unreached, up, writes, ◌∈◌
-from RattleLemmas.Proofs.Tests use
-    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
-from native.Bool use eqb
-from native.Decide use ℕ_discrete
-from native.List use get_elem?, length, length-append
-from std.Bool use Bool, cond, false, true, true≢false
-from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
-use std.List.Memᴰ
-from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
+-- A havoc that takes what memory holds. Where that can't be read, the store that follows is stuck.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use
+    Code, End, Graph, Line, branch, call, jump, plain, return, stuck, switch
+from Rattle.mid.specs.Meaning use
+    Effect, Regs, address, assign, effect, havoc, meaning, nothing, set, to, write
+from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Blocks use Assert, From, Leaves as Goes, mem_after, regs_after
+from Rattle.simplify_theory.specs.Dropped use Leaves
+from Rattle.simplify_theory.specs.Lemmas.Blocks use
+    Simulates-refines, end_returns, go_both, source_does, source_goes, step_both, step_call,
+    step_doomed, step_left, step_right
+from Rattle.simplify_theory.specs.Lemmas.Dropped use address_stays
+from Rattle.simplify_theory.specs.Lemmas.Fused use Quiet-keeps
+from Rattle.simplify_theory.specs.Lemmas.Uses use effect_writes
+from Rattle.simplify_theory.specs.Match use now
+from Rattle.simplify_theory.specs.Uses use All, output
+from Rattle.walk_theory.specs.Filled use Filled, FilledLines, Holds, Spares, done, filled, same
+from Rattle.walk_theory.specs.Lemmas.Bytes use load_of, loaded_bytes
+from Rattle.walk_theory.specs.Lemmas.Frames use write_bytes
+from Rattle.walk_theory.specs.Lemmas.Memory use load-effect, load_past, loaded_effect, stored_effect
+from Rattle.walk_theory.specs.Lemmas.Octets use load_byte
+from Rattle.wide_run.specs.Lemmas.Lending use writes_reads
+from Rattle.wide_run.specs.Run use AreBytes, Bytes, Mem, load, perm_of, refill, ◌⊑◌
+from RattleLanguage.Options use only_if, ◌>>=◌
+from RattleLemmas.Memory use can_write, load_bytes, store_bytes, update
+from RattleLemmas.Proofs.Memory use
+    load_bytes-lt, store_bytes_inside, store_bytes_outside, update_other, update_same
+from RattleLemmas.Proofs.Tests use true_of_Passes
+from RattleLemmas.Widths use bytes
+from RattleLists.Cases use below_or_beyond
+from native.Bool use ltb
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
 from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub mem_index : {A : Type 0} (xs : List A) (x : A) → x ∈ xs → (i : ℕ) × (get_elem? xs i ≡ some x)
-mem_index [] x m = absurd (Memᴰ.not-nil m)
-mem_index (y ∷ ys) x m = elim (Memᴰ.cases_cons m) [
-  | inl e ↦ (0, rw e refl)
-  | inr k ↦ let (i, at) = mem_index ys x k in (suc i, at)
-]
+bytes_after : (area : ℕ) (ρ : Regs) (m : Mem) (i : Inst) (e : Effect)
+    → AreBytes m.at
+    → effect area ρ m i ≡ some e
+    → AreBytes (mem_after m e).at
+bytes_after area ρ m i nothing h p = h
+bytes_after area ρ m i (set d v) h p = h
+bytes_after area ρ m i (havoc d) h p = h
+bytes_after area ρ m i (write m') h p = write_bytes area ρ m m' i h p
 
-pub Above-then : (T : Tree) {a b c : ℕ} → Above T a b → Above T b c → Above T a c
-Above-then T h here = h
-Above-then T h (up e k) = up e (Above-then T h k)
+register_stays : (area : ℕ) (ρ : Regs) (m : Mem) (i : Inst) (e : Effect) (n d : ℕ)
+    → ¬ (output i ≡ some d)
+    → effect area ρ m i ≡ some e
+    → regs_after ρ n e d ≡ ρ d
+register_stays area ρ m i nothing n d other p = refl
+register_stays area ρ m i (write m') n d other p = refl
+register_stays area ρ m i (set r v) n d other p =
+    update_other ρ r v d λ is. other (sym (effect_writes area ρ m i (set r v) p) ∙ ap some (sym is))
+register_stays area ρ m i (havoc r) n d other p =
+    update_other ρ r _ d λ is. other (sym (effect_writes area ρ m i (havoc r) p) ∙ ap some (sym is))
 
-mod _ (parent : ℕ → Option ℕ) (order : List ℕ)
-    (earlier : (i b p : ℕ)
-      → get_elem? order i ≡ some b
-      → parent b ≡ some p
-      → (j : ℕ) × (j < i) × (get_elem? order j ≡ some p)) where
-  -- a block above one of the walk comes earlier in the walk
-  Above-earlier : {a b : ℕ} (i : ℕ)
-      → get_elem? order i ≡ some b
-      → Above (skeleton parent) a b
-      → (j : ℕ) × (j ≤ i) × (get_elem? order j ≡ some a)
-  Above-earlier i e here = (i, omega, e)
-  Above-earlier i e (up {b} {p} of h) =
-      let (j, less, at) = earlier i b p e of in
-      let (k, less₂, at₂) = Above-earlier j at h in (k, omega, at₂)
+load_keeps : (area : ℕ) (ρ : Regs) (m : Mem) (x : Width) (d : Reg) (b : Addr) (e : Effect)
+    → effect area ρ m (Inst.Load x d b) ≡ some e
+    → mem_after m e ≡ m
+load_keeps area ρ m x d b nothing p = refl
+load_keeps area ρ m x d b (set r v) p = refl
+load_keeps area ρ m x d b (havoc r) p = refl
+load_keeps area ρ m x d b (write m') p =
+    absurd (none-ne-some _ (effect_writes area ρ m (Inst.Load x d b) (write m') p))
 
-  pub Strict-earlier : {a b : ℕ} (i : ℕ)
-      → get_elem? order i ≡ some b
-      → Strict (skeleton parent) a b
-      → (j : ℕ) × (j < i) × (get_elem? order j ≡ some a)
-  Strict-earlier {a} {b} i e s =
-      let (j, less, at) = earlier i b s.parent e s.of in
-      let (k, less₂, at₂) = Above-earlier j at s.above in (k, omega, at₂)
+abbrev IsSet : Effect → Type 0
+IsSet (set r v) = Unit {0}
+IsSet _ = ⊥
 
-  no_loop : (n i b : ℕ) → i < n → get_elem? order i ≡ some b → Strict (skeleton parent) b b → ⊥
-  no_loop zero i b l e s = absurd omega
-  no_loop (suc n) i b l e s = let (j, less, at) = Strict-earlier i e s in no_loop n j b omega at s
-
-  -- a block is not strictly above itself
-  pub Strict-apart : {a b : ℕ} → b ∈ order → Strict (skeleton parent) a b → a ≡ b → ⊥
-  Strict-apart {a} {b} m s e =
-      let (i, at) = mem_index order b m in no_loop (suc i) i b omega at (rw e at s)
-
-  -- What stands at a block is not written below it.
-  pub Standing-apart : (G : Graph) (join : ℕ → Option (ℕ × ℕ))
-      → Once G join order
-      → (a b k r r' : ℕ) (x : Line) → b ∈ order
-      → Strict (skeleton parent) a b
-      → Standing G join order parent a r
-      → LineAt G b k x
-      → r' ∈ writes x
-      → r' ≡ r
-      → ⊥
-  Standing-apart G join once a b k r r' x m s st at w is_r =
-      let free = st.0 in
-      let (a₀, j, written, above) = st.1 in
-      let here_too : WrittenAt G join order r b (some k) = line m at (rw (← is_r) w) in
-      let e = (once r a₀ b j (some k) free written here_too).0 in
-      Strict-apart m
-        (record {
-          parent = s.parent;
-          of = s.of;
-          above = Above-then (skeleton parent) (rw e at above) s.above;
-        })
-        refl
-
--- ---- a register that a fact does not name is free of it
-none_named : (r : ℕ) (xs ys : List ℕ)
-    → All (λ q. ¬ (q ≡ r)) (xs ++ ys)
-    → All (λ q. ¬ (q ≡ r)) xs × All (λ q. ¬ (q ≡ r)) ys
-none_named r xs ys h = All-split (λ q. ¬ (q ≡ r)) xs ys h
-
-not_in : (r : ℕ) (o : Operand) → All (λ q. ¬ (q ≡ r)) (regs_of o) → NotIn r o
-not_in r (Operand.Reg x) h = h.0
-not_in r (Operand.Imm n) h = tt
-
-pub All-not_in :
-    (r : ℕ) (os : List Operand) → All (λ q. ¬ (q ≡ r)) (regs_of_all os) → All (NotIn r) os
-All-not_in r [] h = tt
-All-not_in r (o ∷ os) h =
-    let (x, y) = none_named r (regs_of o) (regs_of_all os) h in (not_in r o x, All-not_in r os y)
-
-pub source_free : (r : ℕ) (f : Fact) → All (λ q. ¬ (q ≡ r)) (source_names f) → SourceFree r f
-source_free r (same s o) h = h.0
-source_free r (is d i) h = tt
-source_free r (within o k) h = tt
-source_free r (tested t b) h = tt
-source_free r never h = tt
-source_free r (current e) h = tt
-source_free r (loaded e o w a) h = tt
-
-pub target_free : (r : ℕ) (f : Fact) → All (λ q. ¬ (q ≡ r)) (target_names f) → TargetFree r f
-target_free r (same s o) h = not_in r o h
-target_free r (is d i) h = (h.0, All-not_in r (inputs i) h.1)
-target_free r (within o k) h = not_in r o h
-target_free r (tested t b) h =
-    let (x, y) = none_named r (regs_of (lhs t)) (regs_of (rhs t)) h in
-    (not_in r (lhs t) x, not_in r (rhs t) y)
-target_free r never h = tt
-target_free r (current e) h = tt
-target_free r (loaded e o w a) h =
-    let (x, y) = none_named r (regs_of o) (regs_of_all (inputs (Inst.Lea record { id = 0 } a))) h in
-    (not_in r o x, All-not_in r (inputs (Inst.Lea record { id = 0 } a)) y)
-
--- a property of what the lines write, from each row
-pub lines_write : (P : ℕ → Type 0) (ls : List Line)
-    → ((k : ℕ) (x : Line) (r : ℕ) → get_elem? ls k ≡ some x → r ∈ writes x → P r)
-    → All (λ l. All P (writes l)) ls
-lines_write P [] h = tt
-lines_write P (l ∷ ls) h =
-    (each_of (writes l) λ r m. h 0 l r refl m, lines_write P ls λ k x r e m. h (suc k) x r e m)
+only_sets : (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (d : Reg) (a : Addr) (e : Effect)
+    → effect area ρ m (Inst.Load w d a) ≡ some e
+    → IsSet e
+unfolding effect
+only_sets area ρ m w d a e p = checked (ltb (address area ρ a + bytes (width w)) (2 ^ 64)) p
   where
-    each_of : (xs : List ℕ) → ((r : ℕ) → r ∈ xs → P r) → All P xs
-    each_of [] g = tt
-    each_of (x ∷ xs) g = (g x (Memᴰ.head refl), each_of xs λ r m. g r (Memᴰ.tail m))
+    by : (o : Option ℕ) → (o >>= to area ρ d) ≡ some e → IsSet e
+    by none q = absurd (none-ne-some e q)
+    by (some u) q = subst IsSet (some-injective _ e q) tt
 
--- Below a block, no line of G writes what stands there. For any tree whose parents are these, and
--- any fact that names only what stands: clear.
-mod _ (parent : ℕ → Option ℕ) (order : List ℕ)
-    (earlier : (i b p : ℕ)
-      → get_elem? order i ≡ some b
-      → parent b ≡ some p
-      → (j : ℕ) × (j < i) × (get_elem? order j ≡ some p))
-    (G : Graph) (join : ℕ → Option (ℕ × ℕ)) (once : Once G join order) (a b : ℕ) (c : Code)
-    (in_walk : b ∈ order) (s : Strict (skeleton parent) a b)
-    (at : get_elem? G.blocks b ≡ some c) where
-  names_apart : (ns : List ℕ) (r k : ℕ) (x : Line)
-      → All (Standing G join order parent a) ns
-      → get_elem? c.0 k ≡ some x
-      → r ∈ writes x
-      → All (λ q. ¬ (q ≡ r)) ns
-  names_apart [] r k x h e m = tt
-  names_apart (q ∷ ns) r k x h e m =
-      (λ is_r.
-          Standing-apart parent order earlier G join once a b k q r x in_walk s h.0 (c, at, e) m
-            (sym is_r),
-        names_apart ns r k x h.1 e m)
+    checked : (t : Bool)
+        → (only_if t (address area ρ a) >>= λ x. load m (bytes (width w)) x >>= to area ρ d)
+          ≡ some e
+        → IsSet e
+    checked false q = absurd (none-ne-some e q)
+    checked true q = by (load m (bytes (width w)) (address area ρ a)) q
 
-  pub source_clear :
-      (f : Fact) → All (Standing G join order parent a) (source_names f) → SourceClear c.0 f
-  source_clear f h =
-      lines_write (λ r. SourceFree r f) c.0
-        λ k x r e m. source_free r f (names_apart (source_names f) r k x h e m)
-
-  pub target_clear :
-      (f : Fact) → All (Standing G join order parent a) (target_names f) → TargetClear c.0 f
-  target_clear f h =
-      lines_write (λ r. TargetFree r f) c.0
-        λ k x r e m. target_free r f (names_apart (target_names f) r k x h e m)
-
--- ---- in a block, row by row
-pub all_of : {A : Type 0} (P : A → Type 0) (xs : List A) → ((x : A) → x ∈ xs → P x) → All P xs
-all_of P [] h = tt
-all_of P (x ∷ xs) h = (h x (Memᴰ.head refl), all_of P xs λ y m. h y (Memᴰ.tail m))
-
-at_after :
-    {A : Type 0} (xs ys : List A) (i : ℕ) → get_elem? (xs ++ ys) (length xs + i) ≡ get_elem? ys i
-at_after [] ys i = let e : 0 + i ≡ i = omega in rw e refl
-at_after (x ∷ xs) ys i =
-    let e : length (x ∷ xs) + i ≡ suc (length xs + i) = omega in rw e (at_after xs ys i)
-
-at_before : {A : Type 0} (xs ys : List A) (i : ℕ) (x : A)
-    → get_elem? xs i ≡ some x
-    → get_elem? (xs ++ ys) i ≡ some x
-at_before [] ys i x e = absurd (none-ne-some x e)
-at_before (z ∷ zs) ys zero x e = e
-at_before (z ∷ zs) ys (suc i) x e = at_before zs ys i x e
-
-pub before_more :
-    (G : Graph) (join : ℕ → Option (ℕ × ℕ)) (order : List ℕ) (parent : ℕ → Option ℕ) (b k k₂ r : ℕ)
-    → k ≤ k₂
-    → Before G join order parent b k r
-    → Before G join order parent b k₂ r
-before_more G join order parent b k k₂ r low h =
-    let (a, j, w, place) = h.1 in
-    (h.0, (a, j, w, ⊎_elim (λ s. inl s) (λ p. inr (p.0, λ i e. let l = p.1 i e in omega)) place))
-
-mod _ (parent : ℕ → Option ℕ) (order : List ℕ)
-    (earlier : (i b p : ℕ)
-      → get_elem? order i ≡ some b
-      → parent b ≡ some p
-      → (j : ℕ) × (j < i) × (get_elem? order j ≡ some p))
-    (G : Graph) (join : ℕ → Option (ℕ × ℕ)) (once : Once G join order) (b : ℕ) (c : Code)
-    (in_walk : b ∈ order) (at : get_elem? G.blocks b ≡ some c) where
-  -- what a line writes was not written before it
-  pub Row-Apart : (k r r' k₂ : ℕ) (x : Line)
-      → k ≤ k₂
-      → get_elem? c.0 k₂ ≡ some x
-      → r' ∈ writes x
-      → Before G join order parent b k r
-      → ¬ (r ≡ r')
-  Row-Apart k r r' k₂ x low e m h same_r =
-      let (a, j, w, place) = h.1 in
-      let here_too : WrittenAt G join order r b (some k₂) = line in_walk (c, at, e) (rw same_r m) in
-      let (e₁, e₂) = once r a b j (some k₂) h.0 w here_too in
-      ⊎_elim (λ s. Strict-apart parent order earlier in_walk s e₁)
-        (λ p. let l = p.1 k₂ e₂ in absurd omega) place
-
-pub All-with : {A : Type 0} (P Q : A → Type 0) (xs : List A)
-    → ((x : A) → x ∈ xs → P x → Q x)
-    → All P xs
-    → All Q xs
-All-with P Q [] h a = tt
-All-with P Q (x ∷ xs) h a =
-    (h x (Memᴰ.head refl) a.0, All-with P Q xs (λ y m. h y (Memᴰ.tail m)) a.1)
-
-mod _ (parent : ℕ → Option ℕ) (order : List ℕ)
-    (earlier : (i b p : ℕ)
-      → get_elem? order i ≡ some b
-      → parent b ≡ some p
-      → (j : ℕ) × (j < i) × (get_elem? order j ≡ some p))
-    (G G' : Graph) (join : ℕ → Option (ℕ × ℕ)) (once : Once G join order)
-    (once' : Once G' join order) (T : Tree) (b : ℕ) (c c' : Code) (in_walk : b ∈ order)
-    (at : get_elem? G.blocks b ≡ some c) (at' : get_elem? G'.blocks b ≡ some c') where
-  abbrev Fine₀ : ℕ → ℕ → Fact → Type 0
-  Fine₀ = Fine G G' join order parent T b
-
-  fine_more : (k k₂ k' k₂' : ℕ) → k ≤ k₂ → k' ≤ k₂' → (f : Fact) → Fine₀ k k' f → Fine₀ k₂ k₂' f
-  fine_more k k₂ k' k₂' u v f h =
-      ⊎_elim
-        (λ p.
-          inl
-            (All-with _ _ (source_names f) (λ r m. before_more G join order parent b k k₂ r u) p.0,
-              All-with _ _ (target_names f) (λ r m. before_more G' join order parent b k' k₂' r v)
-                p.1))
-        (λ j. inr j) h
-
-  pub fines_more : (k k₂ k' k₂' : ℕ)
-      → k ≤ k₂
-      → k' ≤ k₂'
-      → (fs : List Fact) → All (Fine₀ k k') fs
-      → All (Fine₀ k₂ k₂') fs
-  fines_more k k₂ k' k₂' u v fs h = All-with _ _ fs (λ f m. fine_more k k₂ k' k₂' u v f) h
-
-  -- a join register is none of the others
-  source_join : (r : ℕ) (f : Fact) → join r ≡ none → JoinFact join f → SourceFree r f
-  source_join r (same s o) free j = λ e. none-ne-some j.1.0 (sym free ∙ rw e at j.1.1)
-  source_join r (is d i) free j = absurd j
-  source_join r (within o k) free j = absurd j
-  source_join r (tested t b) free j = absurd j
-  source_join r never free j = absurd j
-  source_join r (current e) free j = absurd j
-  source_join r (loaded e o w a) free j = absurd j
-
-  target_join : (r : ℕ) (f : Fact) → join r ≡ none → JoinFact join f → TargetFree r f
-  target_join r (same s o) free j = rw j.0 λ e. none-ne-some j.1.0 (sym free ∙ rw e at j.1.1)
-  target_join r (is d i) free j = absurd j
-  target_join r (within o k) free j = absurd j
-  target_join r (tested t b) free j = absurd j
-  target_join r never free j = absurd j
-  target_join r (current e) free j = absurd j
-  target_join r (loaded e o w a) free j = absurd j
-
-  source_ok : (k k' row r : ℕ) (x : Line) (f : Fact)
-      → k ≤ row
-      → get_elem? c.0 row ≡ some x
-      → r ∈ writes x
-      → join r ≡ none
-      → Fine₀ k k' f
-      → SourceFree r f
-  source_ok k k' row r x f u e m free h =
-      ⊎_elim
-        (λ p. source_free r f (
-          All-with _ _ (source_names f)
-            (λ q n. Row-Apart parent order earlier G join once b c in_walk at k q r row x u e m)
-            p.0))
-        (λ j. source_join r f free j) h
-
-  target_ok : (k k' row r : ℕ) (x : Line) (f : Fact)
-      → k' ≤ row
-      → get_elem? c'.0 row ≡ some x
-      → r ∈ writes x
-      → join r ≡ none
-      → Fine₀ k k' f
-      → TargetFree r f
-  target_ok k k' row r x f u e m free h =
-      ⊎_elim
-        (λ p. target_free r f (
-          All-with _ _ (target_names f)
-            (λ q n.
-              Row-Apart parent order earlier G' join once' b c' in_walk at' k' q r row x u e m)
-            p.1))
-        (λ j. target_join r f free j) h
-
-  -- what a line at row k writes leaves the facts at k
-  pub Line-clear : (k k' : ℕ) (x : Line) (local : List Fact)
-      → get_elem? c.0 k ≡ some x
-      → All (Fine₀ k k') local
-      → WritesSource G G' join order parent T b local x
-      → All (SourceClear [ x ]) local
-  Line-clear k k' x local e fine ws = all_of _ local λ f m.
-      (All-with _ _ (writes x)
-          (λ r n w.
-            ⊎_elim (λ free. source_ok k k' k r x f omega e n free (member _ local f m fine))
-              (λ all. member _ local f m all) w)
-          ws,
-        tt)
-
-  -- so do the target's lines from row k' on
-  lines_clear : (k k' off : ℕ) (ys : List Line) (local : List Fact) (f : Fact)
-      → f ∈ local
-      → k' ≤ off
-      → ((i : ℕ) (y : Line) → get_elem? ys i ≡ some y → get_elem? c'.0 (off + i) ≡ some y)
-      → All (Fine₀ k k') local
-      → WritesTarget G G' join order parent T b local ys
-      → TargetClear ys f
-  lines_clear k k' off [] local f m u rows fine wt = tt
-  lines_clear k k' off (y ∷ ys) local f m u rows fine wt =
-      let e : off + 0 ≡ off = omega in
-      (All-with _ _ (writes y)
-          (λ r n w.
-            ⊎_elim
-              (λ free.
-                target_ok k k' off r y f u (rw e at (rows 0 y refl)) n free
-                  (member _ local f m fine))
-              (λ all. member _ local f m all) w)
-          wt.0,
-        lines_clear k k' (off + 1) ys local f m omega
-          (λ i z at_i. let e₂ : off + 1 + i ≡ off + suc i = omega in rw e₂ (rows (suc i) z at_i))
-          fine wt.1)
-
-  pub target_clear_at : (k k' : ℕ) (done ys rest : List Line) (local : List Fact)
-      → c'.0 ≡ done ++ (ys ++ rest)
-      → length done ≡ k'
-      → All (Fine₀ k k') local
-      → WritesTarget G G' join order parent T b local ys
-      → All (TargetClear ys) local
-  target_clear_at k k' done ys rest local whole long fine wt = all_of _ local λ f m.
-      lines_clear k k' k' ys local f m omega
-        (λ i y at_i. rw (whole, ← long) (at_after done (ys ++ rest) i ∙ at_before ys rest i y at_i))
-        fine wt
-
-  results_fine : (k k' : ℕ) (rs : List ℕ)
-      → All (Before G join order parent b k) rs
-      → All (Before G' join order parent b k') rs
-      → All (Fine₀ k k') (map (λ r. same r (Operand.Reg record { id = r })) rs)
-  results_fine k k' [] a a' = tt
-  results_fine k k' (r ∷ rs) a a' = (inl ((a.0, tt), (a'.0, tt)), results_fine k k' rs a.1 a'.1)
-
-  row_at : (k : ℕ) (done xs : List Line) (x : Line)
-      → c.0 ≡ done ++ (x ∷ xs)
-      → length done ≡ k
-      → get_elem? c.0 k ≡ some x
-  row_at k done xs x whole long =
-      let e : length done + 0 ≡ k = omega in rw whole (rw (← e) (at_after done (x ∷ xs) 0))
-
-  then_one : (done xs : List Line) (x : Line) (l : List Line)
-      → l ≡ done ++ (x ∷ xs)
-      → l ≡ (done ++ x ∷ []) ++ xs
-  then_one done xs x l whole = whole ∙ sym (append_assoc done [ x ] xs)
-
-  then_many : (done ys ls l : List Line) → l ≡ done ++ (ys ++ ls) → l ≡ (done ++ ys) ++ ls
-  then_many done ys ls l whole = whole ∙ sym (append_assoc done ys ls)
-
-  one_more :
-      (done : List Line) (x : Line) (k : ℕ) → length done ≡ k → length (done ++ x ∷ []) ≡ k + 1
-  one_more done x k long = rw (length-append done [ x ]) omega
-
-  many_more : (done ys : List Line) (k : ℕ) → length done ≡ k → length (done ++ ys) ≡ k + length ys
-  many_more done ys k long = rw (length-append done ys) omega
-
-  -- A walk in which the facts are told is a walk.
-  pub walk_of : (e' : End) {e : End} {k k' : ℕ} {local : List Fact} {xs ls : List Line}
-      → DefWalk G G' join order parent T b e' e k k' local xs ls
-      → (done done' : List Line) → c.0 ≡ done ++ xs
-      → c'.0 ≡ done' ++ ls
-      → length done ≡ k
-      → length done' ≡ k'
-      → All (Fine₀ k k') local
-      → Walk T b G e' e local xs ls
-  walk_of e' (dforgets {e} {k} {k'} {local} {kept} {xs} {ys} m d) done done' w w' l l' fine =
-      forgets m
-        (walk_of e' d done done' w w' l l' (All-with _ _ kept (λ f u i. member _ local f i fine) m))
-  walk_of e' (dline {e} {k} {k'} {local} {x} {xs} {ls} fs gs ys v r ok ws wt d) done done' w w' l l'
-        fine =
-      walk-line fs gs ys v r
-        (Line-clear k k' (plain x) local (row_at k done xs (plain x) w l) fine ws)
-        (target_clear_at k k' done' ys ls local w' l' fine wt)
-        (walk_of e' d (done ++ plain x ∷ []) (done' ++ ys) (then_one done xs (plain x) c.0 w)
-          (then_many done' ys ls c'.0 w') (one_more done (plain x) k l) (many_more done' ys k' l')
-          (all_join _ gs local ok
-            (fines_more k (k + 1) k' (k' + length ys) omega omega local fine)))
-  walk_of e' (dgone {e} {k} {k'} {local} {x} {xs} {ls} fs gs v r ok ws d) done done' w w' l l'
-        fine =
-      walk-line fs gs [] v r
-        (Line-clear k k' (plain x) local (row_at k done xs (plain x) w l) fine ws)
-        (all_of _ local λ f m. tt)
-        (walk_of e' d (done ++ plain x ∷ []) done' (then_one done xs (plain x) c.0 w) w'
-          (one_more done (plain x) k l) l'
-          (all_join _ gs local ok (fines_more k (k + 1) k' k' omega omega local fine)))
-  walk_of e' (dadds {e} {k} {k'} {local} {xs} {ls} fs gs ys v a ok wt d) done done' w w' l l' fine =
-      adds fs gs ys v a (target_clear_at k k' done' ys ls local w' l' fine wt) (
-        walk_of e' d done (done' ++ ys) w (then_many done' ys ls c'.0 w') l
-          (many_more done' ys k' l')
-          (all_join _ gs local ok (fines_more k k k' (k' + length ys) omega omega local fine)))
-  walk_of e'
-        (dstores {e} {k} {k'} {local} {x} {y} {xs} {ls} fs gs kept n name v a inside stable free ok
-          d)
-        done done' w w' l l' fine =
-      stores fs gs kept n name v a inside stable free (
-        walk_of e' d (done ++ plain x ∷ []) (done' ++ plain y ∷ [])
-          (then_one done xs (plain x) c.0 w) (then_one done' ls (plain y) c'.0 w')
-          (one_more done (plain x) k l) (one_more done' (plain y) k' l') (inl (tt, tt),
-            all_join _ gs kept ok (
-              fines_more k (k + 1) k' (k' + 1) omega omega kept
-                (All-with _ _ kept (λ f u i. member _ local f i fine) inside))))
-  walk_of e' (dtakes {e} {k} {k'} {local} {xs} {ys} n name free d) done done' w w' l l' fine =
-      takes n name free (walk_of e' d done done' w w' l l' (inl (tt, tt), fine))
-  walk_of e'
-        (dcalls {e} {k} {k'} {local} {xs} {ls} g args args' rs fs v p stable ws wt told told' d)
-        done done' w w' l l' fine =
-      calls g args args' rs fs v p stable
-        (Line-clear k k' (call g args rs) local (row_at k done xs (call g args rs) w l) fine ws)
-        (target_clear_at k k' done' [ call g args' rs ] ls local w' l' fine wt)
-        (walk_of e' d (done ++ call g args rs ∷ []) (done' ++ call g args' rs ∷ [])
-          (then_one done xs (call g args rs) c.0 w) (then_one done' ls (call g args' rs) c'.0 w')
-          (one_more done (call g args rs) k l) (one_more done' (call g args' rs) k' l')
-          (all_join _ (map (λ r. same r (Operand.Reg record { id = r })) rs) local
-            (results_fine (k + 1) (k' + 1) rs told told')
-            (fines_more k (k + 1) k' (k' + 1) omega omega local fine)))
-  walk_of e' (dends inside ends_here) done done' w w' l l' fine = ends inside ends_here
-  walk_of e' (dunreached m) done done' w w' l l' fine = unreached m
-  walk_of e' (dwalk v) done done' w w' l l' fine = v
-
--- ---- the tree
-option_cases : (o : Option ℕ) → (o ≡ none) ⊎ ((p : ℕ) × (o ≡ some p))
-option_cases none = inl refl
-option_cases (some p) = inr (p, refl)
-
-pub Bool-cases : (v : Bool) → (v ≡ true) ⊎ (v ≡ false)
-Bool-cases true = inl refl
-Bool-cases false = inr refl
-
-pub has-mem : (xs : List ℕ) (b : ℕ) → has xs b ≡ true → b ∈ xs
-has-mem [] b e = absurd (true≢false (sym e))
-has-mem (x ∷ xs) b e = elim (ℕ_discrete x b) [
-  | yes same_b ↦ Memᴰ.head (sym same_b)
-  | no other ↦
-      Memᴰ.tail
-        (has-mem xs b (rw (false_unless_Passes (eqb x b) λ t. other (eq_of_Passes-eqb x b t)) at e))
+stores_what_is_there :
+    (at : Bytes) (n a : ℕ) → AreBytes at → store_bytes at n a (load_bytes at n a) ≡ at
+stores_what_is_there at n a h = fun_ext λ x. elim (below_or_beyond x a) [
+  | inl below ↦ store_bytes_outside at n a _ x (inl below)
+  | inr from ↦ elim (below_or_beyond x (a + n)) [
+    | inl inside ↦
+        let is : a + (x - a) ≡ x = omega in
+        subst (λ y. store_bytes at n a (load_bytes at n a) y ≡ at y) is
+          (store_bytes_inside at n a _ (x - a) omega ∙ load_byte at h n a (x - a) omega)
+    | inr past ↦ store_bytes_outside at n a _ x (inr past)
+  ]
 ]
 
-pub mem-has : (xs : List ℕ) (b : ℕ) → b ∈ xs → has xs b ≡ true
-mem-has [] b m = absurd (Memᴰ.not-nil m)
-mem-has (x ∷ xs) b m = elim (Memᴰ.cases_cons m) [
-  | inl e ↦ rw (e, true_of_Passes (eqb x x) (Passes-eqb_self x)) refl
-  | inr k ↦ elim (Bool-cases (eqb x b)) [ inl t ↦ rw t refl | inr f ↦ rw (f, mem-has xs b k) refl ]
-]
+is_word : (w : Width) (at : Bytes) (a : ℕ)
+    → AreBytes at
+    → load_bytes at (bytes (width w)) a % 2 ^ 64 ≡ load_bytes at (bytes (width w)) a
+is_word Width.W8 at a h = omega (load_bytes-lt at h 1 a)
+is_word Width.W16 at a h = omega (load_bytes-lt at h 2 a)
+is_word Width.W32 at a h = omega (load_bytes-lt at h 4 a)
+is_word Width.W64 at a h = omega (load_bytes-lt at h 8 a)
 
-pub at_has : (xs : List ℕ) (i b : ℕ) → get_elem? xs i ≡ some b → has xs b ≡ true
-at_has [] i b e = absurd (none-ne-some b e)
-at_has (x ∷ xs) zero b e =
-    let same_b : x ≡ b = some-injective x b e in
-    rw (same_b, true_of_Passes (eqb b b) (Passes-eqb_self b)) refl
-at_has (x ∷ xs) (suc i) b e = elim (Bool-cases (eqb x b)) [
-  | inl t ↦ rw t refl
-  | inr f ↦ rw (f, at_has xs i b e) refl
-]
+mod _ (area : ℕ) (w : Width) (a : Addr) where
+  abbrev size : ℕ
+  size = bytes (width w)
 
-cond-some : (v : Bool) (x : Option ℕ) (p : ℕ) → cond v x none ≡ some p → (v ≡ true) × (x ≡ some p)
-cond-some true x p e = (refl, e)
-cond-some false x p e = absurd (none-ne-some p e)
+  -- what a line that spares the bytes does to memory
+  spared : (ρ : Regs) (m : Mem) (i : Inst) (e : Effect)
+      → Spares w a i
+      → effect area ρ m i ≡ some e
+      → (perm_of (mem_after m e) ≡ perm_of m)
+        × ((u : ℕ)
+            → address area ρ a + size < 2 ^ 64
+            → load m size (address area ρ a) ≡ some u
+            → load (mem_after m e) size (address area ρ a) ≡ some u)
+  spared ρ m i e (inl quiet) p =
+      rw (Quiet-keeps area ρ m i e m quiet p) (refl, λ u fits found. found)
+  spared ρ m i e (inr (inl (x, d, b, is))) p =
+      rw (load_keeps area ρ m x d b e (rw is at p)) (refl, λ u fits found. found)
+  spared ρ m i e (inr (inr (x, b, v, is, clear))) p =
+      let wrote = stored_effect area ρ m x b v e (rw is at p) in
+      rw wrote.is (ap perm_of wrote.made.made,
+        λ u fits found.
+          load_past m wrote.after _ _ _ size _ u wrote.made (clear area ρ fits wrote.fits) found)
 
-mod _ (order : List ℕ) (parent : ℕ → Option ℕ) (facts entry : ℕ → List Fact)
-    (names : ℕ → List ℕ) where
-  abbrev Tr : Tree
-  Tr = tree_of order parent facts entry names
+  abbrev Has : Reg → Regs → Mem → Type 0
+  Has d ρ m = (address area ρ a + size < 2 ^ 64) × (load m size (address area ρ a) ≡ some (ρ d.id))
 
-  Above-map : {a b : ℕ} → Above Tr a b → Above (skeleton parent) a b
-  Above-map here = here
-  Above-map (up {b} {p} e h) = up (cond-some (has order b) (parent b) p e).1 (Above-map h)
+  still_has : (d : Reg) (ρ : Regs) (m : Mem) (i : Inst) (e : Effect) (n : ℕ)
+      → Holds w a d (plain i)
+      → effect area ρ m i ≡ some e
+      → Has d ρ m
+      → Has d (regs_after ρ n e) (mem_after m e)
+  still_has d ρ m i e n holds p has =
+      rw (address_stays area ρ m a i e n holds.1 p, register_stays area ρ m i e n d.id holds.2 p)
+        (has.0, (spared ρ m i e holds.0 p).1 _ has.0 has.1)
 
-  pub Strict-map : {a b : ℕ} → Strict Tr a b → (has order b ≡ true) × Strict (skeleton parent) a b
-  Strict-map {a} {b} s =
-      let u = cond-some (has order b) (parent b) s.parent s.of in
-      (u.0, record { parent = s.parent; of = u.1; above = Above-map s.above })
+  abbrev IsOpen : Regs → Mem → Type 0
+  IsOpen ρ m =
+      (address area ρ a + size < 2 ^ 64)
+      × ((k : ℕ) → k < size → can_write (perm_of m (address area ρ a + k)) ≡ true)
 
--- A rewrite along a tree is a walk.
-pub Defined-Walked :
-    {G G' : Graph} {join : ℕ → Option (ℕ × ℕ)} {order : List ℕ} {parent : ℕ → Option ℕ}
-    → Defined G G' join order parent
-    → Walked G G'
-Defined-Walked {G} {G'} {join} {order} {parent} D =
-    let F = D.formed in
-    let T = tree_of order parent D.facts D.entry D.names in
-    let at_zero : has order 0 ≡ true = at_has order 0 0 F.first in
-    record {
-      area = D.area;
-      params = D.params;
-      tree = T;
-      root = elim (Bool-cases (has order 0)) [
-        | inl t ↦ rw t (elim (option_cases (parent 0)) [
-          | inl e ↦ e
-          | inr p ↦ let (j, less, at) = F.parents 0 0 p.0 F.first p.1 in absurd omega
-        ])
-        | inr f ↦ rw f refl
-      ];
-      first = λ area ρ m sound. rw at_zero (D.first area ρ m sound);
-      stable = λ b. elim (Bool-cases (has order b)) [ inl t ↦ rw t (D.stable b) | inr f ↦ rw f tt ];
-      clear = λ a b c c' s at at'.
-          let u = Strict-map order parent D.facts D.entry D.names s in
-          let inside = has-mem order b u.0 in
-          elim (Bool-cases (has order a)) [
-            | inl t ↦ rw t (
-                all_of _ (D.facts a) λ f m.
-                  (source_clear parent order F.parents G join F.once a b c inside u.1 at f
-                      (D.told a f (has-mem order a t) m).0,
-                    target_clear parent order F.parents G' join D.target_once a b c' inside u.1 at'
-                      f (D.told a f (has-mem order a t) m).1))
-            | inr n ↦ rw n tt
-          ];
-      unnamed = λ a b s. elim (Bool-cases (has order a)) [
-        | inl t ↦ rw t (D.nameless a b)
-        | inr n ↦ rw n tt
-      ];
-      blocks = λ b c at. elim (Bool-cases (has order b)) [
-        | inl t ↦
-            let inside = has-mem order b t in
-            let (c', at', d) = D.blocks b c inside at in
-            (c', at',
-              rw t (
-                walk_of parent order F.parents G G' join F.once D.target_once T b c c' inside at at'
-                  c'.1 d [] [] refl refl refl refl (D.starts b c inside at)))
-        | inr n ↦
-            let (c', at') = D.others b c n at in (c', at', rw n (Walk.unreached (Memᴰ.head refl)))
-      ];
-      wordy = D.wordy;
-    }
+  opens : (ρ : Regs) (m : Mem) (v : Operand) (e : Effect)
+      → effect area ρ m (Inst.Store w a v) ≡ some e
+      → IsOpen ρ m
+  opens ρ m v e p =
+      let wrote = stored_effect area ρ m w a v e p in
+      (wrote.fits, λ k l. true_of_Passes _ (wrote.made.can k l))
+
+  was_open : (d : Reg) (ρ : Regs) (m : Mem) (i : Inst) (e : Effect) (n : ℕ)
+      → Holds w a d (plain i)
+      → effect area ρ m i ≡ some e
+      → IsOpen (regs_after ρ n e) (mem_after m e)
+      → IsOpen ρ m
+  was_open d ρ m i e n holds p later =
+      let (fits, can) = rw (address_stays area ρ m a i e n holds.1 p) at later in
+      let alike = (spared ρ m i e holds.0 p).0 in
+      (fits, λ k l. ap (λ perm. can_write (perm (address area ρ a + k))) (sym alike) ∙ can k l)
+
+  loads : (d : Reg) (ρ : Regs) (m : Mem) → IsOpen ρ m → ¬ (effect area ρ m (Inst.Load w d a) ≡ none)
+  loads d ρ m may fails = none-ne-some _ (
+      sym fails
+      ∙ load-effect area ρ m w d a _ may.0
+          (load_of m size _ λ k l. writes_reads _ (rw (may.1 k l) tt)))
+
+  store_keeps : (d : Reg) (ρ : Regs) (m : Mem) (e : Effect)
+      → AreBytes m.at
+      → Has d ρ m
+      → effect area ρ m (Inst.Store w a (Operand.Reg d)) ≡ some e
+      → (mem_after m e ≡ m) × ((n : ℕ) → regs_after ρ n e ≡ ρ)
+  store_keeps d ρ m e h has p =
+      let wrote = stored_effect area ρ m w a (Operand.Reg d) e p in
+      let at = address area ρ a in
+      let word : load_bytes m.at size at ≡ ρ d.id = (loaded_bytes m size at _ has.1).1 in
+      let alike : store_bytes m.at size at (ρ d.id) ≡ m.at =
+        rw (← word) (stores_what_is_there m.at size at h) in
+      rw wrote.is (wrote.made.made ∙ ap (λ own. refill m own m.world) alike, λ n. refl)
+
+mod _ (G G' : Graph) (H : Filled G G') where
+  abbrev At : ℕ → ℕ → Assert
+  At b b' area ρ ρ' m = (b' ≡ b) × (ρ' ≡ ρ) × AreBytes m.at
+
+  mod _ (area : ℕ) (e : End) where
+    jumps : (ρ : Regs) (m : Mem) → Goes e → AreBytes m.at → From G G' At ([], e) ([], e) area ρ ρ m
+    jumps ρ m goes h = source_goes G G' At area ρ ρ m e _ goes λ b c p q.
+        let (c', q', _, _) = H.blocks b c q in
+        go_both G G' At area ρ ρ m e e b b c c' p q p q' (refl, refl, h)
+
+    -- The source goes on to the store, which is stuck.
+    is_doomed : (w : Width) (a : Addr) (d : Reg) (xs between : List Line)
+        → All (Holds w a d) between
+        → (ρ ρ' : Regs) (m : Mem) → ¬ IsOpen area w a ρ m
+        → From G G' At
+            (between ++ (plain (Inst.Store w a (Operand.Reg d)) ∷ xs), e)
+            ([], stuck)
+            area ρ ρ' m
+    is_doomed w a d xs [] _ ρ ρ' m shut =
+        source_does G G' At area ρ ρ' m _ (xs, e) _ λ x p. absurd (shut (opens area w a ρ m _ x p))
+    is_doomed w a d xs (call g args results ∷ rest) all ρ ρ' m shut = absurd all.0
+    is_doomed w a d xs (plain i ∷ rest) all ρ ρ' m shut =
+        let next : Code = (rest ++ (plain (Inst.Store w a (Operand.Reg d)) ∷ xs), e) in
+        source_does G G' At area ρ ρ' m i next _ λ x p.
+          step_doomed G G' At area ρ ρ' m i next _ x 0 p (
+            is_doomed w a d xs rest all.1 _ ρ' _
+              λ later. shut (was_open area w a d ρ m i x 0 all.0 p later))
+
+    mod _ (w : Width) (a : Addr) (d : Reg) (xs ys : List Line)
+        (after : (ρ : Regs) (m : Mem)
+          → AreBytes m.at
+          → From G G' At (xs, e) (ys, e) area ρ ρ m) where
+      holding : (between : List Line)
+          → All (Holds w a d) between
+          → (ρ : Regs) (m : Mem) → AreBytes m.at
+          → Has area w a d ρ m
+          → From G G' At
+              (between ++ (plain (Inst.Store w a (Operand.Reg d)) ∷ xs), e)
+              (between ++ (plain Inst.Nop ∷ ys), e)
+              area ρ ρ m
+      unfolding effect
+      holding [] _ ρ m h has =
+          source_does G G' At area ρ ρ m _ (xs, e) _
+            λ x p.
+              let (quiet, regs) = store_keeps area w a d ρ m x h has p in
+              step_left G G' At area ρ ρ m _ (xs, e) _ x 0 p quiet
+                (rw (regs 0) (
+                  step_right G G' At area ρ ρ m Inst.Nop (xs, e) (ys, e) nothing refl refl
+                    λ n. after ρ m h))
+      holding (call g args results ∷ rest) all ρ m h has = absurd all.0
+      holding (plain i ∷ rest) all ρ m h has =
+          let next : Code = (rest ++ (plain (Inst.Store w a (Operand.Reg d)) ∷ xs), e) in
+          let next' : Code = (rest ++ (plain Inst.Nop ∷ ys), e) in
+          source_does G G' At area ρ ρ m i next _ λ x p.
+            step_both G G' At area ρ ρ m i i next next' x x p p refl λ n. (n,
+              holding rest all.1 _ _ (bytes_after area ρ m i x h p)
+                (still_has area w a d ρ m i x n all.0 p has))
+
+      mod _ (between : List Line) (all : All (Holds w a d) between) (ρ : Regs) (m : Mem)
+          (leaves : Leaves a (Inst.Havoc d)) (h : AreBytes m.at) where
+        abbrev next : Code
+        next = (between ++ (plain (Inst.Store w a (Operand.Reg d)) ∷ xs), e)
+
+        abbrev next' : Code
+        next' = (between ++ (plain Inst.Nop ∷ ys), e)
+
+        abbrev Starts : Type 0
+        Starts =
+            From G G' At (plain (Inst.Havoc d) ∷ next.0, e) (plain (Inst.Load w d a) ∷ next'.0, e)
+              area ρ ρ m
+
+        havocs : effect area ρ m (Inst.Havoc d) ≡ some (havoc d.id)
+        unfolding effect
+        havocs = refl
+
+        stays : (n : ℕ) → address area (regs_after ρ n (havoc d.id)) a ≡ address area ρ a
+        stays n = address_stays area ρ m a (Inst.Havoc d) (havoc d.id) n leaves havocs
+
+        takes : (v : ℕ) → effect area ρ m (Inst.Load w d a) ≡ some (set d.id v) → Starts
+        takes v p =
+            let (fits, found) = loaded_effect area ρ m w d a d.id v p in
+            let at = address area ρ a in
+            let word : load_bytes m.at (bytes (width w)) at ≡ v = (loaded_bytes m _ at v found).1 in
+            let small : v % 2 ^ 64 ≡ v = rw (← word) (is_word w m.at at h) in
+            let has : Has area w a d (regs_after ρ v (havoc d.id)) m =
+              rw (stays v) (fits, found ∙ ap some (sym (update_same ρ d.id _ ∙ small))) in
+            step_both G G' At area ρ ρ m (Inst.Havoc d) (Inst.Load w d a) next next' (havoc d.id)
+              (set d.id v) havocs p refl
+              λ n. (v,
+                subst
+                  (λ u.
+                    From G G' At next next' area (regs_after ρ v (havoc d.id)) (update ρ d.id u) m)
+                  small (holding between all _ m h has))
+
+        pub starts : (found : Option Effect) → effect area ρ m (Inst.Load w d a) ≡ found → Starts
+        starts none p = step_doomed G G' At area ρ ρ m (Inst.Havoc d) next _ (havoc d.id) 0 havocs (
+            is_doomed w a d xs between all _ ρ m
+              λ later. loads area w a d ρ m (rw (stays 0) at later) p)
+        starts (some (set r v)) p =
+            let is : r ≡ d.id = some-injective _ _ (effect_writes area ρ m _ (set r v) p) in
+            takes v (rw is at p)
+        starts (some nothing) p = absurd (only_sets area ρ m w d a nothing p)
+        starts (some (havoc r)) p = absurd (only_sets area ρ m w d a (havoc r) p)
+        starts (some (write m')) p = absurd (only_sets area ρ m w d a (write m') p)
+
+  ends : (area : ℕ) (e : End) (ρ : Regs) (m : Mem)
+      → AreBytes m.at
+      → From G G' At ([], e) ([], e) area ρ ρ m
+  ends area (jump l) ρ m = jumps area (jump l) ρ m tt
+  ends area (branch t a b) ρ m = jumps area (branch t a b) ρ m tt
+  ends area (switch r cases o) ρ m = jumps area (switch r cases o) ρ m tt
+  ends area (return vs) ρ m = λ h. end_returns G G' At area ρ ρ m vs vs refl
+  ends area stuck ρ m = jumps area stuck ρ m tt
+
+  lines : (area : ℕ) (e : End) {xs ys : List Line}
+      → FilledLines xs ys
+      → (ρ : Regs) (m : Mem) → AreBytes m.at
+      → From G G' At (xs, e) (ys, e) area ρ ρ m
+  lines area e done ρ m h = ends area e ρ m h
+  lines area e (same {xs} {ys} (plain i) rest) ρ m h =
+      source_does G G' At area ρ ρ m i (xs, e) _
+        λ x p.
+          step_both G G' At area ρ ρ m i i (xs, e) (ys, e) x x p p refl
+            λ n. (n, lines area e rest _ _ (bytes_after area ρ m i x h p))
+  lines area e (same {xs} {ys} (call g args results) rest) ρ m h =
+      step_call G G' At area ρ ρ m g args args results results (xs, e) (ys, e) refl
+        λ ws at w words are_bytes. lines area e rest _ _ are_bytes
+  lines area e (filled {xs} {ys} w a d between leaves all rest) ρ m h =
+      starts area e w a d xs ys (lines area e rest) between all ρ m leaves h _ refl
+
+  pub filled_refines : meaning G ⊑ meaning G'
+  filled_refines = Simulates-refines G G' At record {
+    area = H.area;
+    entry = λ base ws m z words are_bytes. now z (
+        subst
+          (λ ps.
+            From G G' At ([], jump 0) ([], jump 0) base (assign (λ q. z q % 2 ^ 64) G.params ws)
+              (assign (λ q. z q % 2 ^ 64) ps ws) m)
+          (sym H.params) (ends base (jump 0) _ m are_bytes));
+    blocks = λ b b' c c' p p'. record {
+      run = λ area ρ ρ' m at.
+          let (c₁, p₁, changed, same_end) = H.blocks b c p in
+          let is : c₁ ≡ c' = some-injective c₁ c' (sym p₁ ∙ rw (← at.0) p') in
+          subst (λ own. From G G' At c own area ρ ρ' m) is
+            (subst (λ end. From G G' At c (c₁.0, end) area ρ ρ' m) (sym same_end)
+              (rw at.1 (lines area c.1 changed ρ m at.2)));
+    };
+  }

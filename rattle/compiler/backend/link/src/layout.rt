@@ -1,186 +1,163 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Gives every symbol its address, counted from where the executable is loaded.
-//!
-//! Within a section, each item has a slot, in the order of the objects. A slot's size depends only
-//! on its item, and leaves room to align it wherever the section turns out to start. Only
-//! the thread local that `section::Widest` describes is out of order.
+//! Gives each item its slot, and each section its size.
 
-ghost { from RattleLemmas.Options use IsSome };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Results use IfOk, IsOk, OnErr };
+ghost { from Rattle.link.specs.Internal.Measure use IsMeasured, definitions_in };
+ghost {
+  from Rattle.link.specs.Link use CanLayOut, IsPlaceable, IsWellFormed, definitions_of, suits
+};
+ghost { from RattleLemmas.Lists use flat_map };
+ghost { from RattleLemmas.Results use IsOk, OnErr, OnOk };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from std.List use map };
 
-mod measure;
-mod table;
+use crate::section::{Section, Sizes};
+use crate::{Error, contents};
+use base::ItemId;
+use object::{Contents, Definition, Object, Runtime, Symbol};
 
-use crate::Error;
-use crate::section::{Section, Site, Sizes};
-use measure::Measure;
-pub use measure::Placed;
-use object::{Declaration, Marker, Object, Symbol};
-use pool::Pool;
-use table::{Entry, Table};
+/// An item, and how far into its section its slot is.
+#[derive(Clone, Copy)]
+pub struct Placed<'a> {
+    pub(crate) definition: &'a Definition,
+    pub(crate) slot: u64,
+}
 
 #[derive(Drop)]
-pub struct Layout<'a> {
-    table: Table<'a>,
-    sizes: Sizes,
-    items: Vec<Placed<'a>>,
+pub struct Measure<'a> {
+    pub(crate) sizes: Sizes,
+    pub(crate) items: Vec<Placed<'a>>,
 }
 
-/// An object and its items, the first of which has this index.
-#[derive(Clone, Copy)]
-pub struct Owner<'a> {
-    pub(crate) object: &'a Object,
-    pub(crate) first: usize,
-    pub(crate) items: &'a [Placed<'a>],
-}
-
-impl<'a> Layout<'a> {
-    ghost {
-      from Rattle.link.specs.Internal.Layout use
-        HasAddress, IsAt, IsLayoutOf, IsSiteOf, Owns, Provides, address_in, find
-    };
-    ghost { from Rattle.link.specs.Internal.Measure use IsMeasured, definitions_in };
-    ghost { from Rattle.link.specs.Link use CanLayOut, definitions_of };
-
-    #[partial]
-    pub fn new_in(objects: &'a [Object], pool: &Pool) -> Result<Self, Error>
-        ensures ok { IfOk result (λ it. IsLayoutOf it (definitions_of objects.now)) }
-        ensures err { OnErr result (¬ CanLayOut (definitions_of objects.now)) }
-    {
-        let Measure { sizes, items } = Self::measure(objects)?;
-        let table = Table::new(items.as_slice(), &sizes, pool)?;
-        Ok(Layout {
-            table,
-            sizes,
-            items,
-        })
-    }
-
-    /// A symbol that is defined twice before the item that is refused is the first error.
-    fn measure(objects: &'a [Object]) -> Result<Measure<'a>, Error>
+impl<'a> Measure<'a> {
+    /// It stops at the first item that is refused.
+    pub fn of(objects: &'a [Object]) -> (Self, Result<(), Error>)
+        ensures measured { IsMeasured result.0 }
         ensures ok {
-            IfOk result
-              λ it. IsMeasured it × (definitions_in it.items ≡ definitions_of objects.now)
+            OnOk result.1 (definitions_in result.0.items ≡ definitions_of objects.now)
         }
-        ensures err { OnErr result (¬ CanLayOut (definitions_of objects.now)) }
+        ensures err { OnErr result.1 (¬ CanLayOut (definitions_of objects.now)) }
     {
-        let (measure, outcome) = Measure::of(objects);
-        if let Err(refused) = outcome {
-            Table::alone(measure.items.as_slice(), &measure.sizes)?;
-            return Err(refused);
-        }
-        Ok(measure)
-    }
-
-    pub fn sizes(&self) -> &Sizes
-        ensures { result.now ≡ self.now.sizes }
-    {
-        &self.sizes
-    }
-
-    /// Every item in order, so that a walk over them needn't look them up.
-    pub fn items(&self) -> &[Placed<'a>]
-        ensures { result.now ≡ self.now.items }
-    {
-        self.items.as_slice()
-    }
-
-    /// `objects` are those that were laid out.
-    pub fn owners<'b>(&'b self, objects: &'b [Object]) -> Vec<Owner<'b>>
-        requires { IsLayoutOf self.now (definitions_of objects.now) }
-        ensures objects { map (λ it. it.object.now) result ≡ objects.now }
-        ensures own { All (Owns self.now) result }
-    {
-        let mut owners = Vec::with_capacity(objects.len());
-        let (mut first, mut rest) = (0, self.items.as_slice());
-        for object in objects {
-            let (items, after) = rest.split_at(definition_count(object));
-            owners.push(Owner {
-                object,
-                first,
-                items,
-            });
-            first += items.len();
-            rest = after;
-        }
-        owners
-    }
-
-    pub fn item_count(&self) -> usize {
-        self.items.len()
-    }
-
-    pub fn defines(&self, symbol: Symbol) -> bool
-        ensures { IsTrue result ↔ IsSome (find self.now symbol) }
-    {
-        self.table.find(symbol).is_some()
-    }
-
-    #[inline(always)]
-    pub fn find(&self, symbol: Symbol) -> Option<Entry<'a>>
-        ensures { result ≡ find self.now symbol }
-    {
-        self.table.find(symbol)
-    }
-
-    /// Checks that some item has exactly this declaration.
-    pub fn check_import(&self, import: &Declaration) -> Result<(), Error>
-        ensures { IsOk result ↔ Provides self.now import.now }
-    {
-        let name = import.name();
-        let Some(entry) = self.table.find(import.symbol()) else {
-            return Err(Error::Undefined(name.clone()));
+        let batches = contents::batches(objects);
+        let mut measure = Measure {
+            sizes: Sizes::new(),
+            items: Vec::with_capacity(definition_count(batches.as_slice())),
         };
-
-        if entry.declaration.matches(import) {
-            Ok(())
-        } else if entry.declaration.name() == name {
-            Err(Error::Stale(name.clone()))
-        } else {
-            // Another item has the same hash.
-            Err(Error::Undefined(name.clone()))
-        }
+        let outcome = measure.add_batches(batches.as_slice());
+        (measure, outcome)
     }
 
-    pub fn address(&self, symbol: Symbol) -> u64
-        requires { HasAddress self.now symbol }
-        ensures { result ≡ address_in self.now symbol }
-    {
-        if let Symbol::Marker(marker) = symbol {
-            return match marker {
-                Marker::LoadAddress => 0,
-                Marker::PointersStart => self.sizes.start(Section::Pointers),
-                Marker::PointersEnd => self.sizes.end(Section::Pointers),
-                Marker::LocalsStart => self.sizes.start(Section::ThreadLocals),
-                Marker::LocalsEnd => self.sizes.locals_end(),
-                Marker::FirstLocal => self.sizes.first_local(),
-                Marker::LocalsAlign => self.sizes.locals_align(),
-            };
+    fn add_batches(&mut self, batches: &[&'a [Definition]]) -> Result<(), Error>
+        requires { IsMeasured self.old }
+        ensures measured { IsMeasured self.new }
+        ensures ok {
+            OnOk result (
+              definitions_in self.new.items
+              ≡ definitions_in self.old.items ++ flat_map (λ batch. batch.now) batches.now)
         }
-        self.table.find(symbol).unwrap().site.address
+        ensures err {
+            OnErr result (
+              ¬ CanLayOut
+                (definitions_in self.old.items ++ flat_map (λ batch. batch.now) batches.now))
+        }
+    {
+        for batch in batches {
+            self.add_all(*batch)?;
+        }
+        Ok(())
+    }
+
+    fn add_all(&mut self, definitions: &'a [Definition]) -> Result<(), Error>
+        requires { IsMeasured self.old }
+        ensures measured { IsMeasured self.new }
+        ensures ok {
+            OnOk result (
+              definitions_in self.new.items
+              ≡ definitions_in self.old.items ++ definitions.now)
+        }
+        ensures err {
+            OnErr result (¬ CanLayOut (definitions_in self.old.items ++ definitions.now))
+        }
+    {
+        for definition in definitions {
+            self.add(definition)?;
+        }
+        Ok(())
     }
 
     #[inline]
-    pub fn site(&self, item: Placed<'_>) -> Site
-        requires { IsAt self.now item }
-        ensures { IsSiteOf self.now item.definition.now result }
+    fn add(&mut self, definition: &'a Definition) -> Result<(), Error>
+        requires { IsMeasured self.old }
+        ensures measured { IsMeasured self.new }
+        ensures ok {
+            OnOk result (
+              definitions_in self.new.items
+              ≡ definitions_in self.old.items ++ definition.now ∷ [])
+        }
+        ensures err {
+            OnErr result (¬ CanLayOut (definitions_in self.old.items ++ definition.now ∷ []))
+        }
     {
-        self.sizes.site(item.definition.contents(), item.slot)
+        check_placeable(definition)?;
+
+        let contents = definition.contents();
+        let Some(sizes) = self.sizes.with(contents) else {
+            return Err(Error::TooLarge);
+        };
+        let slot = self.sizes.size(Section::of(contents));
+        self.items.push(Placed { definition, slot });
+        self.sizes = sizes;
+        Ok(())
     }
 }
 
-fn definition_count(object: &Object) -> usize
-    requires { length object.now.definitions < 2 ^ 64 }
-    ensures { result ≡ length object.now.definitions }
-{
-    let mut count = 0;
-    for batch in object.batches() {
-        count += batch.definitions().len();
+fn definition_count(batches: &[&[Definition]]) -> usize {
+    let mut count = 0usize;
+    for batch in batches {
+        count = count.saturating_add(batch.len());
     }
     count
+}
+
+fn check_placeable(definition: &Definition) -> Result<(), Error>
+    ensures { IsOk result ↔ IsPlaceable definition.now }
+{
+    let name = definition.declaration().name();
+    let align = definition.contents().align();
+
+    if !is_well_formed(definition) {
+        Err(Error::Malformed(name.clone()))
+    } else if align == 0 || (1 << 63) % align != 0 {
+        Err(Error::BadAlignment(name.clone()))
+    } else {
+        Ok(())
+    }
+}
+
+fn is_well_formed(definition: &Definition) -> bool
+    ensures { IsTrue result ↔ IsWellFormed definition.now }
+{
+    let contents = definition.contents();
+    if !suits(definition.symbol(), contents) {
+        return false;
+    }
+
+    let size = contents.size() as u128;
+    contents.pointers().iter().all(|it| it.offset() as u128 + 8 <= size
+        && it.addend() <= limits::MAX_IMAGE_BYTES)
+}
+
+fn suits(symbol: Symbol, contents: &Contents) -> bool
+    ensures { result ≡ suits symbol contents.now }
+{
+    match symbol {
+        Symbol::Marker(_) => false,
+        Symbol::Static(id) if id.to_bits() == ItemId::input_bytes().to_bits() => false,
+        Symbol::Static(id) if id.to_bits() == ItemId::input_pointers().to_bits() => false,
+        Symbol::Function(_) | Symbol::Runtime(Runtime::Start) =>
+            matches!(contents, Contents::Code(_)),
+        Symbol::Shortcut(_) => matches!(contents, Contents::Cache(_, _)),
+        Symbol::ThreadLocal(_) => matches!(contents, Contents::ThreadLocal(_, _)),
+        _ => !matches!(contents, Contents::ThreadLocal(_, _)),
+    }
 }

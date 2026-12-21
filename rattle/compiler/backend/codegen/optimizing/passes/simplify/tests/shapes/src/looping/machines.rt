@@ -1,87 +1,84 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Loops whose state goes from number to number.
+//! A loop with an arm too long for the early rounds, after a loop that walks a list.
 
-use crate::lines::{at, bin, branch, give, is_reducible, jump, load, local, open, set, words};
-use crate::{Run, zeroed};
+use crate::Run;
+use crate::lines::{at, bin, branch, give, jump, load, local, open, selects, set, words};
+use ids::Label;
 use machine::Width;
-use mid::{BinOp, Cond, Func, Operand, Reg, Term, Test};
-use mid_flow::dom::Dom;
-use mid_flow::graph::Graph;
-use mid_func::build;
+use mid::{BinOp, Cond, Func, LaneOp, Reg};
 use mid_func::operand::{imm, reg};
+use mid_func::{build, lanes};
 
-const PLACE: Reg = Reg { id: 0 };
+const NODE: Reg = Reg { id: 0 };
 
-/// The numbers of the three states.
-const STATES: [u64; 3] = [1000, 1001, 1002];
+const LEFT: Reg = Reg { id: 1 };
 
-/// Reads bytes up to a 0. In state `k` a byte below 100 leads to `low[k]`, and another to
-/// `high[k]`. Each state adds a byte of its own to a sum.
-fn machine(f: &mut Func, low: [usize; 3], high: [usize; 3]) {
-    let entry = open(f, 1);
-    let (state, place, sum, byte) = (local(f), local(f), local(f), local(f));
-    let (head, exit) = (build::label(f), build::label(f));
-    set(f, state, imm(STATES[0]));
-    set(f, place, reg(PLACE));
-    set(f, sum, imm(0));
-    jump(f, entry, head);
-    build::start(f, head);
-    load(f, Width::W8, byte, at(place, 0));
-    bin(f, BinOp::Add, place, reg(place), imm(1));
-    let mut from = build::label(f);
-    branch(f, head, words(Cond::Eq, byte, imm(0)), exit, from);
-    build::start(f, from);
-    for k in 0..3 {
-        let (own, rest) = (build::label(f), build::label(f));
-        let cond = if k < 2 { Cond::Eq } else { Cond::Uge };
-        branch(f, from, words(cond, state, imm(STATES[k])), own, rest);
-        build::start(f, own);
-        let word = local(f);
-        load(f, Width::W8, word, at(place, 8 + k as i32));
-        bin(f, BinOp::Add, sum, reg(sum), reg(word));
-        let (below, above) = (build::label(f), build::label(f));
-        branch(f, own, words(Cond::Ult, byte, imm(100)), below, above);
-        for (block, next) in [(below, low[k]), (above, high[k])] {
-            build::start(f, block);
-            set(f, state, imm(STATES[next]));
-            jump(f, block, head);
-        }
-        build::start(f, rest);
-        from = rest;
+fn next(f: &mut Func, from: Label) -> Label {
+    let to = build::label(f);
+    jump(f, from, to);
+    build::start(f, to);
+    to
+}
+
+/// Walks to the last node, if `walks`, and adds up twelve lines' work on each odd number.
+fn odd_numbers(f: &mut Func, walks: bool) {
+    let entry = open(f, 2);
+    let mut ready = entry;
+    if walks {
+        let walk = next(f, entry);
+        let later = local(f);
+        load(f, Width::W64, later, at(NODE, -8));
+        let (again, out) = (build::label(f), build::label(f));
+        branch(f, walk, words(Cond::Ne, later, imm(0)), again, out);
+        build::start(f, again);
+        set(f, NODE, reg(later));
+        jump(f, again, walk);
+        build::start(f, out);
+        ready = out;
     }
-    jump(f, from, exit);
+    let total = local(f);
+    set(f, total, imm(0));
+    let head = next(f, ready);
+    let (body, arm, skip, exit) = (
+        build::label(f),
+        build::label(f),
+        build::label(f),
+        build::label(f),
+    );
+    branch(f, head, words(Cond::Eq, LEFT, imm(0)), exit, body);
+    build::start(f, body);
+    bin(f, BinOp::Sub, LEFT, reg(LEFT), imm(1));
+    let (x, odd) = (local(f), local(f));
+    load(f, Width::W32, x, at(NODE, 0));
+    bin(f, BinOp::Add, NODE, reg(NODE), imm(4));
+    bin(f, BinOp::And, odd, reg(x), imm(1));
+    branch(f, body, words(Cond::Ne, odd, imm(0)), arm, skip);
+    build::start(f, arm);
+    let y = local(f);
+    set(f, y, reg(x));
+    for k in 0..4 {
+        bin(f, BinOp::Xor, y, reg(y), imm(3 + k));
+        bin(f, BinOp::Shl, y, reg(y), imm(1));
+        bin(f, BinOp::Add, y, reg(y), imm(5 + k));
+    }
+    bin(f, BinOp::Add, total, reg(total), reg(y));
+    jump(f, arm, head);
+    build::start(f, skip);
+    jump(f, skip, head);
     build::start(f, exit);
-    give(f, exit, reg(sum));
+    give(f, exit, reg(total));
 }
 
-fn tests_state(f: &Func) -> bool {
-    for b in 0..f.nblocks {
-        match f.blocks[b].term {
-            Term::Branch {
-                test:
-                    Test::Int {
-                        rhs: Operand::Imm { bits },
-                        ..
-                    },
-                ..
-            } if bits >= STATES[0] => return true,
-            Term::Switch { .. } => return true,
-            _ => {}
-        }
+/// The arms of a loop that `vector` may take lose their branches, if it is to run.
+pub fn arms_for_lanes(r: &mut Run) {
+    lanes::add(&mut r.lanes, LaneOp::Each { op: BinOp::Or }, Width::W8);
+    for walks in [false, true] {
+        odd_numbers(&mut r.f, walks);
+        assert!(selects(r.run(true, true)) > 0);
+        odd_numbers(&mut r.f, walks);
+        assert!(selects(r.run(true, false)) == 0);
     }
-    false
-}
-
-/// Where the first state leads to both others and they lead to each other, the copies would make a
-/// cycle with two entries.
-pub fn split(r: &mut Run) {
-    let (mut g, mut d) = (zeroed::<Graph>(), zeroed::<Dom>());
-    machine(&mut r.f, [0, 1, 2], [1, 2, 0]);
-    assert!(!tests_state(r.simplified(true)));
-    assert!(is_reducible(&r.f, &mut g, &mut d));
-    machine(&mut r.f, [1, 1, 2], [2, 2, 1]);
-    assert!(tests_state(r.simplified(true)));
-    assert!(is_reducible(&r.f, &mut g, &mut d));
+    r.lanes = lanes::NONE;
 }

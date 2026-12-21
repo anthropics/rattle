@@ -1,511 +1,818 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Signals on their way: which are kept, who may take them, and in what order.
+-- What Linux keeps: frames, address spaces, and the processes that use each.
+use X86.Base.Address.{pageBytes}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits, Byte}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
+use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
 use X86.Base.Table
+use X86.Base.Table.{Table}
 use X86.Init.{
-  Bool, DecidableEq, List, Nat, Option, [], addNat, eqBits, eqBool, eqNat, eqOption, eqPair, false,
-  none, ofDiscrete, some, subNat, true, !◌, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌&&&◌, ◌&&◌, ◌+++◌,
-  ◌++◌, ◌+◌, ◌-◌, ◌==◌, ◌|||◌, ◌||◌, ◌∷◌,
+  Bool, DecidableEq, List, Nat, Option, [], addNat, divNat, eqBits, eqNat, false, none, ofDiscrete,
+  some, !◌, if◌then◌else◌, ◌#◌, ◌&&◌, ◌++◌, ◌+◌, ◌/◌, ◌==◌, ◌∷◌,
 }
+use X86.State.Regs.{UserRegs}
+use X86.Std.BitVec
 use X86.Std.List
+use X86.Std.Nat
 use X86.Std.Option
+use X86.Std.Option.{pure, ◌>>=◌}
+use X86User.Abi.Commands.{FileKind}
+use X86User.Abi.Elf.{File}
 use X86User.Abi.Errno.{Errno}
-use X86User.Abi.Flags.{has}
-use X86User.Abi.Signal.{
-  SA_NOCLDSTOP, SIGABRT, SIGBUS, SIGCHLD, SIGCONT, SIGFPE, SIGILL, SIGKILL, SIGQUIT, SIGRTMIN,
-  SIGSEGV, SIGSTOP, SIGSYS, SIGTRAP, SIGTSTP, SIGTTIN, SIGTTOU, SIGURG, SIGWINCH, SIGXCPU, SIGXFSZ,
-  SIG_DFL, SIG_IGN, SI_TIMER, SI_USER, Signo, validSigno,
-}
-use X86User.Abi.Wait.{CLD_CONTINUED, CLD_STOPPED, CLD_TRAPPED}
-use X86User.Linux.Choose.{choose}
+use X86User.Abi.Signal.{SIG_DFL, SIG_IGN, SS_DISABLE, Signo}
+use X86User.Abi.Sysno.{Sysno}
+use X86User.Linux.Attr.{Attrs}
 use X86User.Linux.Interface.{
-  Chance, ExitStatus, ExitStatus-nextProgram, KernelChoice, SigInfo, TimerState, eqSigInfo,
+  Auxv, ExitStatus, ExitStatus-nextProgram, NextProgram, SigInfo, TimerState,
 }
-use X86User.Linux.Monad.{M, chance, fail, modifyState, void, when}
-use X86User.Linux.State
-use X86User.Linux.State.{KernelTask, State, ThreadGroup-dying, setGroupExit, updateTask}
+use X86User.Linux.Settings.{Settings}
+use X86User.Machine.AddressSpace.{AddressSpace, Buffer, Mapping}
 use X86User.Machine.Interface.{U64}
-use X86User.Machine.KernelOps.{get, getModifyState}
-use X86User.Machine.KernelProg.{pure, ◌>>=◌, ◌>>◌}
 
--- Signal `n` is bit `n - 1` of a set.
-unfoldable pub sigset : (signos : List Signo) → U64
-sigset signos = Bits.ofFlags 64 (List.map (λ x. (x - 1, true)) signos)
+-- What a futex wait or wake names.
+pub record FutexKey : Type 0 where
+  pub address : U64
+  pub isPrivate : Bool
+  pub mask : Bits 32
 
-unfoldable pub sigismember : (set : U64) (signo : Signo) → Bool
-sigismember set signo = Bits.bit set (signo - 1)
+-- A lock that inherits priorities, while threads are queued for it.
+pub record PiLock : Type 0 where
+  pub key : FutexKey
+  -- As Linux counts it. It has not taken the lock while it is still waiting. None once it has
+  -- ended.
+  pub owner : Option Nat
+  -- Those that wait, oldest first, and those that are queued but no longer wait.
+  pub waiting : List Nat
+  pub leaving : List Nat
 
-abbrev pub unblockable : List Signo
-unblockable = [ SIGKILL, SIGSTOP ]
+pub record Sigaction : Type 0 where
+  pub handler : U64
+  pub flags : U64
+  pub restorer : U64
+  pub mask : U64
 
-unfoldable pub blockable : (set : U64) → U64
-blockable set = set &&& ~~~ sigset unblockable
-
-unfoldable pub KernelTask-setBlocked : (t : KernelTask) (set : U64) → KernelTask
-KernelTask-setBlocked t set = record t {
-  blocked = blockable set;
-  sigpending = t.sigpending || blockable set != t.blocked;
+-- What a new program starts with.
+abbrev pub Sigaction-initial : (ignored : Bool) → Sigaction
+Sigaction-initial ignored = record {
+  handler = if ignored then SIG_IGN else SIG_DFL;
+  flags = 0 # 64;
+  restorer = 0 # 64;
+  mask = 0 # 64;
 }
 
-unfoldable pub stopSignals : List Signo
-stopSignals = [ SIGSTOP, SIGTSTP, SIGTTIN, SIGTTOU ]
+-- A stack for handlers (`sigaltstack`).
+pub record AltStack : Type 0 where
+  pub base : U64
+  pub flags : Bits 32
+  pub size : U64
 
-pub data Disposition : Type 0 where
-  ignore stop kill handle : Disposition
+unfoldable pub AltStack-disabled : AltStack
+AltStack-disabled = record { base = 0 # 64; flags = SS_DISABLE; size = 0 # 64 }
 
-instance abbrev pub eqDisposition : DecidableEq Disposition
-eqDisposition = ofDiscrete hlevel
+-- What `restart_syscall` does.
+pub data Restart : Type 0 where
+  -- Nothing is claimed.
+  unknown : Restart
+  -- It fails with EINTR, as after `rt_sigreturn`.
+  interrupted : Restart
+  -- It repeats this call, once. The registers must still hold `args`.
+  again : (number : U64) (args : List U64) → Restart
 
-unfoldable pub State-disposition : (x : State) (signo : Signo) → Disposition
-State-disposition x signo =
-    let handler = (Table.get x.actions signo).handler in
-    if handler == SIG_IGN then ignore
-    else if handler != SIG_DFL then handle
-    else if List.contains [ SIGCHLD, SIGCONT, SIGURG, SIGWINCH ] signo then ignore
-    else if List.contains stopSignals signo then stop
-    else kill
+pub data SeccompAction : Type 0 where
+  errno : (code : Errno) → SeccompAction
+  -- SIGSYS, with this error number in its details.
+  trap : (code : Bits 16) → SeccompAction
+  -- The thread ends with the signal as its status.
+  killThread : (signo : Signo) → SeccompAction
+  killProcess : SeccompAction
+  -- Nothing is claimed.
+  other : SeccompAction
 
--- The effect when the signal is sent or taken. Process 1 ignores default actions, but for KILL and
--- STOP.
-unfoldable pub State-effectiveDisposition : (x : State) (signo : Signo) → Disposition
-State-effectiveDisposition x signo =
-    let spared =
-      x.unkillable && State-disposition x signo != handle && ! List.contains unblockable signo in
-    if spared then ignore else State-disposition x signo
+instance abbrev pub eqSeccompAction : DecidableEq SeccompAction
+eqSeccompAction = ofDiscrete (hlevel (BitVec.discreteBits, Nat.discreteNat))
 
-unfoldable pub setHandler : (signo : Signo) (handler : U64) (x : State) → State
-setHandler signo handler x = record x {
-  actions = Table.set x.actions signo (record (Table.get x.actions signo) { handler = handler });
+-- What happens in place of a call that is turned down before it starts, as by `seccomp`.
+abbrev pub SeccompFilter : Type 0
+SeccompFilter = (number : Nat) (args : List U64) → Option SeccompAction
+
+unfoldable pub SeccompFilter-allowAll : SeccompFilter
+SeccompFilter-allowAll = λ _ _. none
+
+-- What Linux keeps for a thread, starting with its index in the model and its number in the
+-- kernel.
+pub record KernelTask : Type 0 where
+  pub thread : Nat
+  pub tid : U64
+  -- The word that gets its number before it first runs.
+  pub setChildTid : Option U64
+  -- The word to clear when the thread ends, or zero.
+  pub clearChildTid : U64
+  -- The head of the list of robust locks, or zero.
+  pub robustList : U64
+  -- The area for restartable sequences, or zero.
+  pub rseq : U64
+  -- The length and signature given with `rseq`.
+  pub rseqLen : Bits 32
+  pub rseqSig : Bits 32
+  -- What a long area held when Linux last updated it.
+  pub rseqBytes : List Byte
+  -- Sets of signals: those held back, and those that `sigtimedwait` is waiting for.
+  pub blocked : U64
+  pub sigwaitSet : U64
+  -- The set to block again after a call that waits under another.
+  pub savedMask : Option U64
+  pub altStack : AltStack
+  -- It has tried to use AMX tile data, with permission.
+  pub hasTiles : Bool
+  -- It was woken or its mask changed, so it acts as if a signal were due until it has looked.
+  pub sigpending : Bool
+  -- A call that waits under another mask let a signal in or changed the mask back, so
+  -- `deliverOrLeave` delivers.
+  pub recounted : Bool
+  -- It has looked for signals since it started.
+  pub settled : Bool
+  -- With other threads about, it has made a call that the end of the process may cut or wait for.
+  -- Only `execve` clears this.
+  pub exposed : Bool
+  pub restartBlock : Restart
+  -- How often in a row a `boundedChance` may still come, by call.
+  pub retries : List (Sysno × Nat)
+  pub attrs : Attrs
+  pub seccomp : SeccompFilter
+  -- The threads that added to it since the program or process started, oldest first.
+  pub filterAdders : List Nat
+
+unfoldable pub KernelTask-new : (thread : Nat) (tid clearChildTid blocked : U64) → KernelTask
+KernelTask-new thread tid clearChildTid blocked = record {
+  thread = thread;
+  tid = tid;
+  setChildTid = none;
+  clearChildTid = clearChildTid;
+  robustList = 0 # 64;
+  rseq = 0 # 64;
+  rseqLen = 0 # 32;
+  rseqSig = 0 # 32;
+  rseqBytes = [];
+  blocked = blocked;
+  sigwaitSet = 0 # 64;
+  savedMask = none;
+  altStack = AltStack-disabled;
+  hasTiles = false;
+  sigpending = false;
+  recounted = false;
+  settled = false;
+  exposed = false;
+  restartBlock = unknown;
+  retries = [];
+  attrs = [];
+  seccomp = SeccompFilter-allowAll;
+  filterAdders = [];
 }
 
--- The number of the timer that sent it.
-unfoldable pub timerOf : (g : SigInfo) → Option (Bits 32)
-timerOf g =
-    if g.code == some SI_TIMER && Option.isNone g.queued
-    then some (Bits.slice g.fields 0 32)
-    else none
+-- Bytes at an address that stand for registers.
+pub record SavedRegs : Type 0 where
+  pub address : U64
+  pub bytes : List Byte
+  pub regs : UserRegs
 
--- The 128 bytes that describe it (`siginfo_t`).
-unfoldable pub siginfoBytes : (g : SigInfo) → List Byte
-siginfoBytes g =
-    let words = Option.getD g.queued (0 # 32, 0 # 32) in
-    Bits.toBytes (
-      Bits.zext 1024
-        (g.fields +++ words.1 +++ Option.getD g.code SI_USER +++ words.0 +++ Bits.ofNat 32 g.signo))
+-- ## Descriptors
 
-unfoldable pub State-hasTid : (x : State) (id : U64) → Bool
-State-hasTid x id = List.any x.tasks λ t. t.tid == id
+-- What is known of an open descriptor. `access` is as `accessOf` gives it.
+pub record FdInfo : Type 0 where
+  pub kind : Option FileKind
+  pub access : Option Nat
+  pub cloexec : Option Bool
 
--- One of its threads has made a process that is not yet born.
-unfoldable pub State-forking : (x : State) → Bool
-State-forking x =
-    List.any (State.processes x) λ y. State-hasTid x y.madeBy && List.contains y.unborn y.pid
+unfoldable pub FdInfo-unknown : FdInfo
+FdInfo-unknown = record { kind = none; access = none; cloexec = none }
 
-abbrev pub State-hasTarget : (x : State) (g : SigInfo) → Bool
-State-hasTarget x g = g.processDirected || State-hasTid x g.target
+abbrev pub NewFds : Type 0
+NewFds = List (Nat × FdInfo)
 
-unfoldable pub isFor : (id : U64) (g : SigInfo) → Bool
-isFor id g = g.processDirected || g.target == id
+-- What is known of the file and mark at each number.
+pub record FdFiles : Type 0 where
+  -- It holds while the number is live and `steady`.
+  pub info : Table Nat FdInfo
+  -- How many calls have given or marked the number.
+  pub gives : Table Nat Nat
+  pub marks : Table Nat Nat
+  -- No number from here on is live.
+  pub top : Nat
 
--- Both are for the process, or for the same thread.
-unfoldable pub sameQueue : (g other : SigInfo) → Bool
-sameQueue g other = g.processDirected == other.processDirected && isFor g.target other
-
-abbrev pub KernelTask-accepts : (t : KernelTask) (g : SigInfo) → Bool
-KernelTask-accepts t g = isFor t.tid g && ! sigismember t.blocked g.signo
-
--- Real-time signals with details, and those of timers. Others are kept once.
-unfoldable pub isQueueable : (g : SigInfo) → Bool
-isQueueable g = (SIGRTMIN ≤ᵇ g.signo && Option.isSome g.code) || Option.isSome (timerOf g)
-
--- An ignored signal is kept only if the thread it names blocks it or is not there.
-unfoldable pub State-keepsSignal : (x : State) (g : SigInfo) → Bool
-State-keepsSignal x g =
-    let named = List.find? (λ t. t.tid == g.target) x.tasks in
-    let repeats = List.any x.pending λ other. sameQueue g other && other.signo == g.signo in
-    validSigno g.signo
-    && (g.processDirected || Option.isSome named)
-    && (State-effectiveDisposition x g.signo != ignore
-        || Option.all (λ t. sigismember t.blocked g.signo) named)
-    && (isQueueable g || ! repeats)
-
-unfoldable pub State-unblocked : (x : State) (i : Nat) → U64
-State-unblocked x i = ~~~ (State.task x i).blocked
-
--- ## Who is woken
---
--- A signal for the process may be `picked` for the thread that it names. Others then need not see
--- it.
-
--- The signal was picked for another thread, and this one has no cause to look for it.
-unfoldable pub State-hides : (x : State) (t : KernelTask) (g : SigInfo) → Bool
-State-hides x t g =
-    x.picked == some g
-    && t.tid != g.target
-    && t.settled
-    && ! List.contains x.spuriouslyWoken t.thread
-
-unfoldable pub State-recipients : (x : State) (g : SigInfo) → List Nat
-State-recipients x g =
-    List.map (λ t. t.thread)
-      (List.filter (λ t. KernelTask-accepts t g && ! State-hides x t g) x.tasks)
-
--- The thread has cause to look: it is to end or stop, was marked, or sees a signal that it does not
--- block.
-unfoldable pub State-signalPending : (x : State) (i : Nat) → Bool
-State-signalPending x i =
-    let t = State.task x i in
-    ThreadGroup-dying x.group
-    || x.stopped
-    || t.sigpending
-    || List.any x.pending
-        λ g. isFor t.tid g && sigismember (State-unblocked x i) g.signo && ! State-hides x t g
-
--- It does not block the signal, or waits for it.
-unfoldable pub KernelTask-canTake : (t : KernelTask) (g : SigInfo) → Bool
-KernelTask-canTake t g = sigismember (~~~ t.blocked ||| t.sigwaitSet) g.signo
-
--- A stop is due, or a signal that woke the thread or that no other can take.
-unfoldable pub State-mustDeliver : (x : State) (i : Nat) → Bool
-State-mustDeliver x i =
-    let others = List.filter (λ t. t.thread != i) x.tasks in
-    x.stopped
-    || List.any x.pending λ g.
-      isFor (State.task x i).tid g
-      && sigismember (State-unblocked x i) g.signo
-      && ((x.picked == some g && g.target == (State.task x i).tid)
-          || List.contains x.wokenFor (g.signo, i)
-          || ! (g.processDirected && List.any others λ t. KernelTask-canTake t g))
-
--- Keep the wakes for signals that are pending in `old`.
-unfoldable pub forgetWoken : (old x : State) → State
-forgetWoken old x = record x {
-  wokenFor =
-      List.filter (λ y. List.any old.pending λ g. g.processDirected && g.signo == y.0) x.wokenFor;
+unfoldable pub FdFiles-of : (info : Table Nat FdInfo) (top : Nat) → FdFiles
+FdFiles-of info top = record {
+  info = info;
+  gives = Table.const 0;
+  marks = Table.const 0;
+  top = top;
 }
 
--- If no thread of `old` was woken or waits for it, a new signal wakes only the thread that it
--- names, if that one neither blocks it nor waits for others. Otherwise a pick with that number
--- ends.
-unfoldable pub pick : (g : SigInfo) (old x : State) → State
-pick g old x =
-    let quiet = List.all old.tasks λ t.
-      ! State-signalPending old t.thread
-      && ! List.contains old.spuriouslyWoken t.thread
-      && ! sigismember t.sigwaitSet g.signo in
-    let wanted =
-      List.any old.tasks
-        λ t. t.tid == g.target && ! sigismember t.blocked g.signo && t.sigwaitSet == 0 # 64 in
-    let y = forgetWoken old x in
-    if ! g.processDirected || (! State-keepsSignal old g && g.signo <ᵇ SIGRTMIN) then x
-    else if quiet && wanted then record y { picked = some g }
-    else record y { picked = Option.filter (λ y. y.signo != g.signo) x.picked }
+-- `live` is open unless a call under way closes it, `free` unused unless one holds it.
+pub data FdState : Type 0 where
+  live : FdState
+  free : FdState
+  unknown : FdState
 
--- Any thread may now be woken.
-unfoldable pub unpick : (x : State) → State
-unpick x = record x { picked = none }
+instance abbrev pub eqFdState : DecidableEq FdState
+eqFdState = ofDiscrete hlevel
 
--- A change of mask ends the pick.
-unfoldable pub changeMask : (i : Nat) (f : KernelTask → KernelTask) (x : State) → State
-changeMask i f x = unpick (updateTask i f x)
+abbrev pub FdSlots : Type 0
+FdSlots = Table Nat FdState
 
--- Some thread that can take the signal, such as `i`, was woken for it. Choice zero is the usual
--- one.
-unfoldable pub nameWoken : (i : Nat) (x : State) (g : SigInfo) → M Unit
-nameWoken i x g = do
-  let able = List.filter (λ t. KernelTask-canTake t g && ! State-hides x t g) x.tasks
-  let takers =
-      List.map (λ (t : KernelTask). t.thread)
-        (List.filter (λ (t : KernelTask). t.tid == g.target) able ++ List.reverse able)
-  let woken : Signo × Nat =
-      (g.signo, List.getD takers (← choose (KernelChoice.upTo (List.length takers - 1))) i)
-  modifyState λ y. record y { wokenFor = woken ∷ List.filter (◌!= woken) y.wokenFor }
+-- What a call does. New numbers come as the result (`returns`) or in a buffer (`fills`). `clone`
+-- `copies` until its reply, and then has the slots of the child.
+pub data FdWork : Type 0 where
+  returns : FdWork
+  fills : FdWork
+  copies : FdWork
+  replaces : (number : Nat) → FdWork
+  closes : (first count : Nat) → FdWork
+  -- It changes what `execve` closes.
+  marks : (first count : Nat) → FdWork
+  copied : (child : FdSlots) → FdWork
 
--- ## Sending
+-- A call between its request and its reply.
+pub record FdCall : Type 0 where
+  pub thread : Nat
+  pub work : FdWork
+  -- How many numbers it may have taken that do not show yet.
+  pub holds : Nat
+  -- The most that other calls may have held at one time since the request.
+  pub othersHeld : Nat
+  -- The slots at the request, but free ones used since are unknown, and a copy loses more
+  -- (`doubt`). A call that closes starts from all free.
+  pub seen : FdSlots
+  -- How often others may have closed or replaced what it installed there.
+  pub overtaken : Table Nat Nat
 
-unfoldable pub flushSignals : (signos : List Signo) (x : State) → State
-flushSignals signos x =
-    let gone = List.flatMap (λ signo. List.filter (λ g. g.signo == signo) x.pending) signos in
-    record x {
-      pending = List.filter (λ g. ! List.contains signos g.signo) x.pending;
-      spuriouslyWoken = List.flatMap (State-recipients x) gone ++ x.spuriouslyWoken;
+pub record FdTable : Type 0 where
+  pub slots : FdSlots
+  pub calls : List FdCall
+  -- Live numbers given again beside a close, oldest first, each with the threads that were closing
+  -- it.
+  pub reused : List (Nat × List Nat)
+  pub files : FdFiles
+
+unfoldable pub FdTable-of : (slots : FdSlots) (files : FdFiles) → FdTable
+FdTable-of slots files = record { slots = slots; calls = []; reused = []; files = files }
+
+-- A read under way, perhaps of a `signalfd`, with the table at its start and the signals taken.
+pub record Reading : Type 0 where
+  pub thread : Nat
+  pub fd : Nat
+  pub table : Option FdTable
+  -- How many records fit, if the reply shows them.
+  pub room : Option Nat
+  pub taken : List SigInfo
+
+-- Calls that change something: how many began, and got a reply.
+pub record CallCount : Type 0 where
+  pub begun : Nat
+  pub done : Nat
+
+unfoldable pub CallCount-none : CallCount
+CallCount-none = record { begun = 0; done = 0 }
+
+unfoldable pub CallCount-begin : (c : CallCount) (n : Nat) → CallCount
+CallCount-begin c n = record c { begun = c.begun + n }
+
+unfoldable pub CallCount-finish : (c : CallCount) (n : Nat) → CallCount
+CallCount-finish c n = record c { done = c.done + n }
+
+-- None was under way, and only `own` calls have begun since.
+unfoldable pub CallCount-calmUntil : (c later : CallCount) (own : Nat) → Bool
+CallCount-calmUntil c later own = c.begun == c.done && later.begun == c.begun + own
+
+-- An entry of an `epoll` list. If known, `turn` is the `gives` of the number when it was added, and
+-- `file` an index in `OpenFiles.files`. A wait under way may still report one that is `gone`.
+pub record Watch : Type 0 where
+  pub number : Nat
+  pub turn : Option Nat
+  pub file : Option Nat
+  pub events : Nat
+  pub «data» : Nat
+  -- The thread whose call is adding it.
+  pub adder : Option Nat
+  pub gone : Bool
+
+instance abbrev pub eqWatch : DecidableEq Watch
+eqWatch = ofDiscrete (hlevel Nat.discreteNat)
+
+-- What is followed by kind: nothing, the offset of a `memfd`, the count of an `eventfd`, or an
+-- `epoll` list.
+pub data FileBody : Type 0 where
+  stream : FileBody
+  offset : (position : Option Nat) → FileBody
+  count : (value : Option Nat) (semaphore : Bool) → FileBody
+  -- With the calls that change the entries for a number, and those that wait.
+  watches : (list : List Watch) (changes : Table Nat CallCount) (waits : CallCount) → FileBody
+
+-- What descriptors share after `dup`.
+pub record OpenFile : Type 0 where
+  -- The flags that `F_SETFL` sets.
+  pub flags : Option Nat
+  pub body : FileBody
+  -- Calls that set the flags, and those that may change the offset or count.
+  pub flagSets : CallCount
+  pub moves : CallCount
+  -- It may outlive its first number.
+  pub copied : Bool
+  -- Others may hold it, so nothing of it is sure.
+  pub shared : Bool
+
+pub record OpenFiles : Type 0 where
+  -- The index of the file last put at a number, if the process made or opened it.
+  pub names : Table Nat (Option Nat)
+  -- By index. None once it is surely closed, or lost.
+  pub files : Table Nat (Option OpenFile)
+  -- The next index.
+  pub made : Nat
+  -- How often all files were lost: others may have got them, or calls raced on a number.
+  pub losses : Nat
+  -- Threads with the numbers that their calls look up.
+  pub users : List (Nat × Nat)
+
+unfoldable pub OpenFiles-empty : OpenFiles
+OpenFiles-empty = record {
+  names = Table.const none;
+  files = Table.const none;
+  made = 0;
+  losses = 0;
+  users = [];
+}
+
+unfoldable pub OpenFiles-lose : (o : OpenFiles) → OpenFiles
+OpenFiles-lose o = record o { files = Table.const none; losses = o.losses + 1 }
+
+-- ## Pages
+
+-- Consecutive page numbers.
+pub record PageRange : Type 0 where
+  pub first : Nat
+  pub count : Nat
+
+-- Consecutive frame numbers.
+abbrev pub FrameRange : Type 0
+FrameRange = PageRange
+
+-- Pages that were mapped to a file from its page `offset` on, which was read into the frames from
+-- `frame` on.
+pub record FileMap : Type 0 where
+  pub number : Nat
+  pub file : U64
+  pub pages : PageRange
+  pub offset : Nat
+  pub frame : Nat
+  pub shared : Bool
+  -- It was made by `shmat`.
+  pub segment : Bool
+  -- No page was ever writable, nor, if it is private, covered by a writable shared mapping.
+  pub neverWritable : Bool
+
+-- A page that is not `normal` is not promised, whatever its rights. The states say for how long.
+-- `unpromised`, `lingers` and `pageFault` say what an access finds.
+pub data PageState : Type 0 where
+  normal : PageState
+  -- While a call maps it, or reads it again.
+  inTransition : PageState
+  -- While a call discards it. The old frame lingers.
+  discarding : (old : Nat) → PageState
+  -- While a call installs a guard. If the call starts again, it is `lost`.
+  guarding : PageState
+  -- While a call removes a guard.
+  unguarding : PageState
+  -- Until it is written or dropped. Loads may find its bytes.
+  lazyFree : PageState
+  -- Until the guard is removed.
+  guard : PageState
+  -- Until a call or an act gives it another state.
+  lost : PageState
+  -- Until its file grows. A copy is then `lost`.
+  pastEnd : PageState
+  -- For all but the vDSO, since Linux may clear it at any time.
+  droppable : PageState
+
+instance abbrev pub eqPageState : DecidableEq PageState
+eqPageState = ofDiscrete (hlevel Nat.discreteNat)
+
+pub record UserPage : Type 0 where
+  pub frame : Nat
+  pub readable : Bool
+  pub writable : Bool
+  pub executable : Bool
+  pub state : PageState
+
+unfoldable pub UserPage-lingers : (m : UserPage) → Option Nat
+UserPage-lingers m = elim m.state [
+  | lazyFree ↦ if m.readable && ! m.executable then some m.frame else none
+  | discarding old ↦ if m.readable then some old else none
+  | _ ↦ none
+]
+
+unfoldable pub UserPage-promised : (m : UserPage) → Mapping
+UserPage-promised m =
+    let usable = m.state == normal in
+    record {
+      frame = m.frame;
+      readable = usable && m.readable;
+      writable = usable && m.writable;
+      executable = usable && m.executable;
+      lingers = UserPage-lingers m;
     }
 
-unfoldable pub queueSignal : (g : SigInfo) (x : State) → State
-queueSignal g x =
-    let same : SigInfo → Bool = λ other.
-      isQueueable g
-      && State-keepsSignal x g
-      && Option.isNone other.code
-      && sameQueue g other
-      && other.signo == g.signo in
-    if List.any x.pending same
-    then record x { pending = List.map (λ other. if same other then g else other) x.pending }
-    else if State-keepsSignal x g then record x { pending = x.pending ++ [ g ] }
-    else x
+-- By page number.
+abbrev pub PageMap : Type 0
+PageMap = Table Nat (Option UserPage)
 
-unfoldable pub setTimer : (timer : Bits 32) (state : TimerState) (x : State) → State
-setTimer timer state x = record x { timers = Table.set x.timers timer state }
+abbrev pub PageMap-space : (pages : PageMap) → AddressSpace
+PageMap-space pages =
+    Table.ofFn λ page. Option.map (λ x. UserPage-promised x) (Table.get pages page)
 
--- What a thread gets of a signal that it has taken. The count of overruns follows the number of the
--- timer.
-unfoldable pub State-checked : (x : State) (g : SigInfo) → Option SigInfo
-State-checked x g =
-    elim (Option.getD (Option.map (Table.get x.timers) (timerOf g)) TimerState.once) [
-      | TimerState.stale ↦ none
-      | TimerState.once ↦ some g
-      | TimerState.repeats overrun ↦ some (record g { fields = Bits.splice g.fields 32 overrun })
-    ]
+-- ## Address spaces
 
--- Linux checks the timer after it has taken the signal.
-unfoldable pub checkTimer : (g : SigInfo) → M (Option SigInfo)
-checkTimer g =
-    if Option.isSome (timerOf g)
-    then do pure (State-checked (← get) g)
-    else pure (some g)
+pub record SyscallArgs : Type 0 where
+  pub call : Sysno
+  pub args : List U64
 
--- A signal without details is judged as if `kill` had sent it.
-unfoldable pub State-isFatal : (x : State) (g : SigInfo) → Bool
-State-isFatal x g =
-    State-keepsSignal x (record g { code = Option.or g.code (some SI_USER) })
-    && State-disposition x g.signo == kill
-    && List.any x.tasks λ t. KernelTask-accepts t g
+-- What the allocator is asked.
+pub data AllocRequest : Type 0 where
+  -- Map `new`, or as many pages elsewhere in `room` if there is one. The pages `moved` are
+  -- carried over, and those `removed` are unmapped.
+  map :
+      (cause : SyscallArgs) (moved removed new : PageRange) (room : Option PageRange) → AllocRequest
+  unmap : (cause : SyscallArgs) (pages : PageRange) → AllocRequest
+  -- Change or inspect mapped pages.
+  modify : (cause : SyscallArgs) (pages : PageRange) → AllocRequest
+  -- Extend the main stack.
+  growStack : (gained : PageRange) → AllocRequest
+  -- Back the pages that were never used.
+  faultIn : (used : PageRange) → AllocRequest
+  -- Start a thread or process, as the flags of `clone` say.
+  thread : (cause : SyscallArgs) (flags : U64) → AllocRequest
 
-unfoldable pub endStop : (x : State) → State
-endStop x = record x {
-  halting = [];
-  stopped = false;
-  spuriouslyWoken = if x.stopped then List.map (λ t. t.thread) x.tasks else x.spuriouslyWoken;
+-- A child lacks the page, or finds zeros in it.
+pub record ForkAdvice : Type 0 where
+  pub dontFork : Bool
+  pub wipeOnFork : Bool
+
+-- The stack of the main thread, which grows on demand (`Linux/Mm/Stack`).
+pub record MainStack : Type 0 where
+  -- Its lowest page, unless a call removed that. It has none below.
+  pub low : Nat
+  -- The first page above it.
+  pub top : Nat
+  -- The lowest page at which a call may have split it.
+  pub seam : Nat
+  -- Frames set aside for pages that it gains, the newest first, or given to discarded pages.
+  pub frames : List FrameRange
+  -- Linux looks for room down from the first of these pages, then up from the second.
+  pub mmapBase : Nat
+  pub legacyBase : Nat
+  -- The soft limit (`RLIMIT_STACK`), in bytes.
+  pub limit : U64
+
+-- It is surely one mapping.
+unfoldable pub MainStack-whole : (s : MainStack) → Bool
+MainStack-whole s = s.top ≤ᵇ s.seam
+
+unfoldable pub MainStack-limitPages : (s : MainStack) → Nat
+MainStack-limitPages s = Bits.toNat s.limit / pageBytes
+
+-- The library that Linux maps into a process.
+pub record Vdso : Type 0 where
+  -- Less than `KERNEL_IMAGE_SIZE`.
+  pub size : Bits 30
+  pub byte : Nat → Byte
+  -- The offsets of the functions that may be called, with the calls they stand for.
+  pub entries : List (Nat × Sysno)
+  -- It may lie above the stack, as before Linux 6.9.
+  pub aboveStack : Bool
+
+unfoldable pub Vdso-image : (v : Vdso) → File
+Vdso-image v = record { size = Bits.toNat v.size; byte = v.byte }
+
+-- What Linux keeps of its `Host`.
+pub record Boot : Type 0 where
+  pub settings : Settings
+  pub open settings use *
+  pub la57 : Bool
+  pub vdsoFile : Option Vdso
+  -- The components that XSAVE stores, or zero if it is off.
+  pub xfeatures : U64
+  pub fsgsbase : Bool
+
+-- What all address spaces share.
+pub record Frames : Type 0 where
+  -- Frames from here on are unused and hold zeros.
+  pub nextFrame : Nat
+  -- The frames shared with files.
+  pub shared : Table Nat Bool
+  -- The shared mappings that added a page of a file that is still mapped, newest first.
+  pub pageCache : List FileMap
+  -- Frames used since the start, if the allocator is `demandPaged`.
+  pub touched : Table Nat Bool
+
+-- The mappings of one address space, on its host.
+pub record Vm : Type 0 where
+  pub pages : PageMap
+  -- Where `mremap` may have left pages that `pages` does not show. No range is ever dropped.
+  pub maybeMapped : List PageRange
+  -- Among these is each page below the main stack that `endsRun`.
+  pub runEnds : List Nat
+  -- Threads in calls that map or unmap pages, and where free pages may be in use meanwhile.
+  pub remapping : List (U64 × PageRange)
+  -- Parts of buffers that calls under way expect to fault.
+  pub expectedFaults : List (U64 × Buffer)
+  -- Freed pages that calls under way may fill.
+  pub borrowed : Table Nat Bool
+  -- `MADV_FREE` was used.
+  pub hasFreed : Bool
+  -- Pages on which processors allow no more than their rights.
+  pub rightsExact : Table Nat Bool
+  pub forkAdvice : Table Nat ForkAdvice
+  -- The frames that were loaded.
+  pub initialFrames : FrameRange
+  -- For each loaded segment, its last pages with no file behind them, if any.
+  pub bss : List PageRange
+  -- Frames that may have come from a file, are loaded, stack, droppable or sealed, or were gained
+  -- when such pages grew.
+  pub immovable : List FrameRange
+  -- The pages that `mseal` has sealed.
+  pub sealed : Table Nat Bool
+  -- Pages that may be locked, as by `mlock`.
+  pub locked : Table Nat Bool
+  -- New mappings are locked (`MCL_FUTURE`).
+  pub locksNew : Bool
+  -- The mappings of files that the world has not let go of, newest first.
+  pub files : List FileMap
+  -- The number of the next mapping of a file.
+  pub nextMapping : Nat
+  -- At each page, the number of the last file mapping put there.
+  pub lastMapping : Table Nat Nat
+  pub startBrk : Nat
+  pub brk : Nat
+  pub stack : MainStack
+  pub savedAuxv : Auxv
+  -- Threads that wait on futexes, oldest first.
+  pub futexQueue : List (Nat × FutexKey)
+  -- Those among them that wait on several words.
+  pub waitingOnMany : List Nat
+  pub piLocks : List PiLock
+  -- The kinds of `membarrier` that are registered.
+  pub barriers : List Nat
+  -- How many pages are `mappedSinceExec` or were ever gained by the stack, and how many are
+  -- `isResident`.
+  pub mapped : Nat
+  pub resident : Nat
+  -- Requests to the allocator with the pages they got, and `noteChange`, newest first.
+  pub allocHistory : List (AllocRequest × Option PageRange)
+  pub boot : Boot
+
+-- Memory, as one address space sees it.
+pub record MmState : Type 0 where
+  pub frames : Frames
+  pub open frames use *
+  pub vm : Vm
+  pub open vm use *
+
+-- ## Processes
+
+-- What the threads share about signals.
+pub record Signals : Type 0 where
+  pub actions : Table Signo Sigaction
+  -- Oldest first.
+  pub pending : List SigInfo
+  -- POSIX timers, by number.
+  pub timers : Table (Bits 32) TimerState
+  -- Threads that may have been woken for a signal that is gone, so a wait may end for nothing and
+  -- they may leave signals to other threads.
+  pub spuriouslyWoken : List Nat
+  -- A signal for the process for which only the thread that it names was woken.
+  pub picked : Option SigInfo
+  -- Signals for the process, with threads that were woken for them.
+  pub wokenFor : List (Signo × Nat)
+  -- Threads that have joined a stop, or taken a signal to start one. CONT empties the list.
+  pub halting : List Nat
+  pub stopped : Bool
+  -- Default actions spare process 1 of a PID namespace, until it faults without a handler.
+  pub unkillable : Bool
+  -- The size of the XSAVE area in the frame of a handler.
+  pub xsaveSize : Nat
+  -- The XSAVE areas stored in frames of handlers.
+  pub savedXsave : List SavedRegs
+
+-- The process and its threads.
+pub record ThreadGroup : Type 0 where
+  pub pid : U64
+  -- It is the first process.
+  pub isRoot : Bool
+  -- All its threads. Those that are letting go of memory have left `tasks`.
+  pub threads : List Nat
+  pub tasks : List KernelTask
+  -- Those that have left and may still own locks.
+  pub ending : List KernelTask
+  -- The numbers of new threads that may not run yet.
+  pub unborn : List U64
+  -- The numbers of threads that have ended, with their last masks if these are known.
+  pub lastMasks : List (U64 × Option U64)
+  -- The sizes of their alternate signal stacks.
+  pub lastStacks : List U64
+  -- How the process ends, once it is `dying`.
+  pub groupExit : Option ExitStatus
+  -- Threads that are adding a filter, and whether it is for all.
+  pub addingFilter : List (Nat × Bool)
+  -- With permission to use AMX tile data, the size that a new alternate stack must exceed.
+  pub tileGrant : Option U64
+  -- It got the address space by `vfork`.
+  pub inVfork : Bool
+  -- The number of the thread that made it, which waits for it after `vfork`.
+  pub madeBy : U64
+  -- The thread with which it began. This names it, as numbers are given again.
+  pub firstThread : Nat
+  -- The `firstThread` of the parent that it got, if that was in the model.
+  pub parent : Option Nat
+  -- The flags of each `unshare` and `setns` so far, even in its ancestors and earlier programs.
+  pub unshared : U64
+  -- The waiters that its futex calls serve first, in this order.
+  pub wakeFirst : List Nat
+  -- A private word at `clearChildTid` is cleared even in a `dying` process.
+  pub endsLate : Bool
+  -- None while another process may share the table.
+  pub fds : Option FdTable
+  pub openFiles : OpenFiles
+  -- As in `Launch`, until `forgetFds`.
+  pub lowestFds : Bool
+  -- The soft limit on new descriptors (`RLIMIT_NOFILE`), if it is known.
+  pub fdLimit : Option Nat
+  -- As in `Launch`.
+  pub refusals : List Errno
+  -- The attributes of threads are followed.
+  pub keepsIds : Bool
+  pub readings : List Reading
+
+-- Every thread has been told to end, except one whose `execve` is replacing the program.
+abbrev pub ThreadGroup-dying : (g : ThreadGroup) → Bool
+ThreadGroup-dying g = Option.isSome g.groupExit
+
+-- Where the vDSO is, and the calls to it.
+pub record VdsoMap : Type 0 where
+  -- The pages of the vDSO and its data.
+  pub vdso : PageRange
+  -- The addresses of its functions, with the calls they stand for.
+  pub vdsoEntries : List (U64 × Sysno)
+  -- Calls that a signal stopped.
+  pub interruptedVdso : List SavedRegs
+  -- The places in frames of the seeds of `getrandom`, with the addresses of those in use.
+  pub seeds : List (Nat × Option Nat)
+
+pub record ProcessState : Type 0 where
+  pub signals : Signals
+  pub open signals use *
+  pub group : ThreadGroup
+  pub open group use *
+
+-- An address space, and the processes that use it. `vfork` adds a user.
+pub record Space : Type 0 where
+  pub vm : Vm
+  pub vdsoMap : VdsoMap
+  pub users : List ProcessState
+
+-- A child that a process in the model made, and whose end sends SIGCHLD.
+pub record KnownChild : Type 0 where
+  pub parent : U64
+  pub pid : U64
+  -- The value of `births` when it had become visible.
+  pub born : Option Nat
+  pub inModel : Bool
+  -- How it left the model, if it has.
+  pub status : Option ExitStatus
+
+-- Children that Linux keeps for their parents, unless a wait under way has collected them.
+pub record Family : Type 0 where
+  pub children : List KnownChild
+  -- How many children have become visible.
+  pub births : Nat
+  -- Threads whose last wait has no reply, or only a refusal.
+  pub waiters : List Nat
+
+unfoldable pub Family-empty : Family
+Family-empty = record { children = []; births = 0; waiters = [] }
+
+-- The whole state, arranged around the current process and its address space.
+pub record State : Type 0 where
+  pub mm : MmState
+  pub open mm use *
+  pub vdsoMap : VdsoMap
+  pub open vdsoMap use *
+  pub current : ProcessState
+  pub open current use *
+  -- The other users of the address space.
+  pub sharers : List ProcessState
+  pub otherSpaces : List Space
+  -- How the first process ended, once it has.
+  pub rootStatus : Option ExitStatus
+  pub family : Family
+
+-- What stays in the model. The rest is part of the world. A child of `vfork` stays at least until
+-- it gives the address space back.
+pub record Scope : Type 0 where
+  -- Children of `fork`, by the registers with which they start.
+  pub children : UserRegs → Bool
+  -- Programs that `execve` starts.
+  pub programs : NextProgram → Bool
+
+unfoldable pub Scope-alone : Scope
+Scope-alone = record { children = λ _. false; programs = λ _. false }
+
+-- ## The current process
+
+abbrev pub space : (x : State) → AddressSpace
+space x = PageMap-space x.pages
+
+unfoldable pub onMm : (f : MmState → MmState) (x : State) → State
+onMm f x = record x { mm = f x.mm }
+
+unfoldable pub task : (x : State) (i : Nat) → KernelTask
+task x i =
+    Option.getD (List.find? (λ t. t.thread == i) x.tasks)
+      (KernelTask-new i (0 # 64) (0 # 64) (0 # 64))
+
+unfoldable pub updateTask : (i : Nat) (f : KernelTask → KernelTask) (x : State) → State
+updateTask i f x = record x { tasks = List.map (λ t. if t.thread == i then f t else t) x.tasks }
+
+-- The users of the space: its threads, and those of the sharers that are not dying.
+unfoldable pub mmUsers : (x : State) → List Nat
+mmUsers x =
+    List.map (λ t. t.thread)
+      (x.tasks
+        ++ List.flatMap (λ y. y.tasks) (List.filter (λ y. ! ThreadGroup-dying y.group) x.sharers))
+
+-- All threads of the processes in the space, with those that are ending.
+unfoldable pub spaceThreads : (x : State) → List Nat
+spaceThreads x = List.flatMap (λ y. y.threads) (x.current ∷ x.sharers)
+
+unfoldable pub singleThreaded : (x : State) → Bool
+singleThreaded x = List.length x.tasks == 1 && List.isEmpty x.sharers
+
+-- The first status stays, but a process can still be killed on its way to another program.
+unfoldable pub setGroupExit : (status : ExitStatus) (x : State) → State
+setGroupExit status x = record x {
+  groupExit =
+      Option.or (Option.filter (λ y. Option.isNone (ExitStatus-nextProgram y)) x.groupExit)
+        (some status);
 }
 
--- Stopping and continuing cancel each other, perhaps even if sent to a thread that has ended. A
--- signal that kills stays pending. One for the process may name such a thread, whose last mask then
--- counts if it is known.
-unfoldable pub postSignal : (g : SigInfo) (atOnce : Bool) (x : State) → State
-postSignal g atOnce x =
-    let resumes = if List.contains stopSignals g.signo then [ SIGCONT ] else [] in
-    let cancelled = if g.signo == SIGCONT then stopSignals else resumes in
-    let found = State-hasTarget x g || (atOnce && List.any x.lastMasks λ y. y.0 == g.target) in
-    let cleared =
-      flushSignals (List.filter (λ _. found) cancelled)
-        (if g.signo == SIGCONT && found then endStop x else x) in
-    let mask = Option.getD (List.lookup g.target x.lastMasks) none in
-    let unblocked = Option.getD (Option.map (λ y. ! sigismember y g.signo) mask) atOnce in
-    if State-isFatal x g && (atOnce || g.signo == SIGKILL)
-    then setGroupExit (ExitStatus.killed g.signo) (queueSignal g x)
-    else if g.processDirected
-        && ! State-hasTid x g.target
-        && State-effectiveDisposition x g.signo == ignore
-        && unblocked
-    then cleared
-    else queueSignal g cleared
+-- ## All processes
 
--- These dump core, so they wait for a thread to take them.
-unfoldable pub dumpsCore : (signo : Signo) → Bool
-dumpsCore signo =
-    List.contains
-      [ SIGQUIT, SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGSEGV, SIGXCPU, SIGXFSZ, SIGSYS ] signo
+unfoldable pub alone : (x : State) → Bool
+alone x = List.isEmpty x.sharers && List.isEmpty x.otherSpaces
 
-unfoldable pub State-dumping : (x : State) → Bool
-State-dumping x = elim x.groupExit [ some (ExitStatus.killed signo) ↦ dumpsCore signo | _ ↦ false ]
+unfoldable pub spaces : (x : State) → List Space
+spaces x = record { vm = x.vm; vdsoMap = x.vdsoMap; users = x.current ∷ x.sharers } ∷ x.otherSpaces
 
--- KILL may replace the status while the process dumps core, so the old one is dropped.
-unfoldable pub killDuringDump : (g : SigInfo) (atOnce : Bool) (x : State) → State
-killDuringDump g atOnce x =
-    if g.signo == SIGKILL && atOnce && State-dumping x && State-isFatal x g
-    then record x { groupExit = none }
-    else x
+unfoldable pub processes : (x : State) → List ProcessState
+processes x = List.flatMap (λ y. y.users) (spaces x)
 
--- A fault that is blocked or ignored gets the default action.
-unfoldable pub forceInfo :
-    (i : Nat) (signo : Signo) (code : Bits 32) (detail : Bits 256)
-    (more : Option (Bits 32 × Bits 32)) (x : State)
-    → State
-forceInfo i signo code detail more x =
-    let t = State.task x i in
-    let g : SigInfo = record {
-      target = t.tid;
-      processDirected = false;
-      signo = signo;
-      code = some code;
-      fields = detail;
-      queued = more;
-    } in
-    let bared = record x { unkillable = false } in
-    if sigismember t.blocked signo || State-disposition x signo == ignore
-    then queueSignal g (
-        updateTask i (λ task. KernelTask-setBlocked task (t.blocked &&& ~~~ sigset [ signo ]))
-          (setHandler signo SIG_DFL bared))
-    else queueSignal g (if State-disposition x signo == handle then x else bared)
+-- What is left without the current process.
+unfoldable pub spacesLeft : (x : State) → List Space
+spacesLeft x =
+    if List.isEmpty x.sharers
+    then x.otherSpaces
+    else record { vm = x.vm; vdsoMap = x.vdsoMap; users = x.sharers } ∷ x.otherSpaces
 
-unfoldable pub forceSignal :
-    (i : Nat) (signo : Signo) (code : Bits 32) (detail : Bits 256) → State → State
-forceSignal i signo code detail = forceInfo i signo code detail none
-
--- If the signal kills, it does so as it arrives: a thread that has nothing else to take is ready
--- for it, and none waits for it.
-unfoldable pub State-fatalOnArrival : (x : State) (g : SigInfo) → Bool
-State-fatalOnArrival x g =
-    let waits : KernelTask → Bool =
-      λ t. isFor t.tid g && sigismember (t.blocked &&& t.sigwaitSet) g.signo in
-    let ready : Nat → Bool = λ j.
-      ! State-signalPending x j
-      && ! List.contains x.spuriouslyWoken j
-      && (State.task x j).sigwaitSet == 0 # 64 in
-    State-disposition x g.signo == kill
-    && ! x.unkillable
-    && ! List.any x.tasks waits
-    && List.any (State-recipients (unpick x) g) ready
-
--- KILL or STOP that process 1 ignores. STOP still cancels a pending CONT.
-unfoldable pub ignoreForInit : (g : SigInfo) → State → State
-ignoreForInit g = flushSignals (if g.signo == SIGSTOP then [ SIGCONT ] else [])
-
--- It is dying, other than for `execve`.
-unfoldable pub State-exiting : (x : State) → Bool
-State-exiting x = Option.any (λ y. Option.isNone (ExitStatus-nextProgram y)) x.groupExit
-
--- The signal reaches the process. `now` says that it takes effect as it is sent, and `atOnce` that
--- KILL ends a core dump, and that a process that is still exiting drops the signal.
-abbrev pub arrive : (g : SigInfo) (atOnce now : Bool) (x : State) → State
-arrive g atOnce now x =
-    let y = killDuringDump g atOnce x in
-    if atOnce && State-exiting y then x else pick g x (postSignal g now y)
-
--- The process has asked not to be told when a child stops or continues.
-unfoldable pub State-declines : (x : State) (g : SigInfo) → Bool
-State-declines x g =
-    g.signo == SIGCHLD
-    && Option.any (List.contains [ CLD_TRAPPED, CLD_STOPPED, CLD_CONTINUED ]) g.code
-    && has (Table.get x.actions SIGCHLD).flags SA_NOCLDSTOP
-
--- The world sends a signal. Nothing comes if the process `declines` it or its timer's signal is
--- still pending. Process 1 may ignore STOP.
-unfoldable pub postExternal : (g : SigInfo) (atOnce : Bool) (x : State) → State
-postExternal g atOnce x =
-    if State-declines x g
-      || (Option.isSome (timerOf g) && (List.any x.pending λ y. timerOf y == timerOf g))
-    then x
-    else if x.unkillable && g.signo == SIGSTOP && State-hasTarget x g && ! atOnce
-    then ignoreForInit g x
-    else arrive g atOnce
-        ((atOnce || State-fatalOnArrival x g) && ! (dumpsCore g.signo && State-isFatal x g)) x
-
--- From this process, with any user number.
-unfoldable pub selfSigInfo :
-    (target : U64) (shared : Bool) (signo : Signo) (code : Bits 32) → M SigInfo
-selfSigInfo target shared signo code = do
-  let sender = Bits.splice (← get).pid 32 (← choose KernelChoice.uid)
-  pure (record {
-    target = target;
-    processDirected = shared;
-    signo = signo;
-    code = some code;
-    fields = Bits.zext 256 sender;
-    queued = none;
+-- The state with these spaces, in which the first process that passes the test is current.
+unfoldable pub focus : (x : State) (spaces : List Space) (test : ProcessState → Bool) → Option State
+focus x spaces test = do
+  space ← List.find? (λ y. List.any y.users test) spaces
+  user ← List.find? test space.users
+  pure (record x {
+    vm = space.vm;
+    vdsoMap = space.vdsoMap;
+    current = user;
+    sharers = List.eraseP test space.users;
+    otherSpaces = List.eraseP (λ y. List.any y.users test) spaces;
   })
 
--- If signal `g` from thread `i` kills and dumps no core, it does so as it is sent: the sender can
--- take it and, if it is for the process, no thread waits for it.
-unfoldable pub State-fatalAtOnce : (x : State) (i : Nat) (g : SigInfo) → Bool
-State-fatalAtOnce x i g =
-    KernelTask-accepts (State.task x i) g
-    && (! g.processDirected
-        || (State-disposition x g.signo == kill
-            && ! x.unkillable
-            && ! List.any x.tasks λ t. sigismember t.sigwaitSet g.signo))
+-- Change the process that passes the test, if there is one. It becomes current.
+unfoldable pub onProcess : (test : ProcessState → Bool) (f : State → State) (x : State) → State
+onProcess test f x = Option.getD (Option.map f (focus x (spaces x) test)) x
 
--- Thread `i` sends a signal. The result is the old state.
-unfoldable pub postInternal : (i : Nat) (g : SigInfo) → M State
-postInternal i g = do
-  atOnce ← chance (Chance.immediate g)
-  getModifyState λ x.
-      if List.contains unblockable g.signo
-        && x.unkillable
-        && State-hasTarget x g
-        && ! State-exiting x
-      then ignoreForInit g x
-      else arrive g atOnce
-          ((atOnce || State-fatalAtOnce x i g || State-fatalOnArrival x g) && ! dumpsCore g.signo) x
+unfoldable pub onProcessOf : (i : Nat) → (State → State) → State → State
+onProcessOf i = onProcess λ y. List.contains y.threads i
 
--- A thread brings a signal on itself, or on its process by `pidfd_send_signal` or by `kill` of a
--- group or ended thread.
-unfoldable pub raiseOnSelf : (i : Nat) (killed : Option U64) (signo : Signo) → M Unit
-raiseOnSelf i killed signo = do
-  x ← get
-  let named = Option.map (λ a. if a == 0 # 64 || Bits.bit a 31 then x.pid else a) killed
-  void (
-      postInternal i
-        (← selfSigInfo (Option.getD named (State.task x i).tid) (Option.isSome killed) signo
-          SI_USER))
+abbrev pub onPid : (id : U64) → (State → State) → State → State
+onPid id = onProcess λ y. y.pid == id
 
--- ## Taking
+-- The process of thread `i` becomes the current one.
+unfoldable pub switchTo : (i : Nat) → State → State
+switchTo i = onProcessOf i λ x. x
 
--- A thread's own signals come first. Among them faults with a positive code come first, then
--- signals with the number of a fault, then the rest by number.
-unfoldable pub dequeueRank : (g : SigInfo) → Nat
-dequeueRank g =
-    let fault : Bool = List.contains [ SIGILL, SIGTRAP, SIGBUS, SIGFPE, SIGSEGV, SIGSYS ] g.signo in
-    (if g.processDirected then 200 else 0)
-    + (if ! fault then 100 + g.signo
-        else if ! g.processDirected && Option.any (Bits.slt (0 # 32)) g.code then 0
-        else g.signo)
-
-unfoldable pub State-nextSignal : (x : State) (i : Nat) (set : U64) → Option SigInfo
-State-nextSignal x i set =
-    let offered =
-      List.filter (λ g. isFor (State.task x i).tid g && sigismember set g.signo) x.pending in
-    List.find? (λ g. List.all offered λ other. dequeueRank g ≤ᵇ dequeueRank other) offered
-
--- The thread counts as woken for all that is pending for the process.
-unfoldable pub dequeueSignal : (i : Nat) (set : U64) (x : State) → State
-dequeueSignal i set x =
-    let next = State-nextSignal x i set in
-    let woken = List.flatMap (State-recipients x) (List.ofOption next) in
-    let seen : List (Signo × Nat) =
-      List.map (λ (g : SigInfo). (g.signo, i)) (List.filter (λ g. g.processDirected) x.pending) in
-    record x {
-      pending = List.eraseP (λ y. next == some y) x.pending;
-      picked = none;
-      spuriouslyWoken = woken ++ List.filter (λ y. ! List.contains woken y) x.spuriouslyWoken;
-      wokenFor = seen ++ List.filter (λ y. ! List.contains seen y) x.wokenFor;
-    }
-
--- Take stale signals until the next one is not.
-unfoldable pub dropStale : (i : Nat) (set : State → U64) (x : State) → State
-dropStale i set x =
-    let step : State → SigInfo → State = λ y _.
-      if Option.any (λ g. State-checked y g == none) (State-nextSignal y i (set y))
-      then dequeueSignal i (set y) y
-      else y in
-    List.foldl step x x.pending
-
--- Drop and `take` in one step. The result is the state before `take`.
-unfoldable pub takeAtOnce : (i : Nat) (set : State → U64) (take : State → State) → M State
-takeAtOnce i set take = do pure (dropStale i set (← getModifyState λ x. take (dropStale i set x)))
-
--- The signal that a wait takes, as a set. Unlike in delivery, codes do not affect the order.
-unfoldable pub State-nextWaited : (x : State) (i : Nat) (set : U64) → U64
-State-nextWaited x i set =
-    let bare = record x {
-      pending = List.map (λ (g : SigInfo). record g { code = none }) x.pending;
-    } in
-    sigset (List.map (λ (g : SigInfo). g.signo) (List.ofOption (State-nextSignal bare i set)))
-
--- ## Calls that are cut short
-
-unfoldable pub setSigpending : (i : Nat) → State → State
-setSigpending i = updateTask i λ t. record t { sigpending = true }
-
-unfoldable pub failInterrupted : {α : Type 0} (i : Nat) (code : Errno) → M α
-failInterrupted i code = do modifyState (setSigpending i); fail code
-
--- A call may be cut short when a signal is due in the state that it `sees`. `clone` sees none as
--- picked for another thread.
-unfoldable pub mayBeInterrupted : (i : Nat) (sees : State → State) (code : Errno) → M Unit
-mayBeInterrupted i sees code = do
-  when (State-signalPending (sees (← get)) i)
-      do when (! (← chance Chance.signalUnnoticed)) (failInterrupted i code)
+-- Change the mappings of every space, but not the frames.
+unfoldable pub onEachVm : (f : MmState → MmState) (x : State) → State
+onEachVm f x = record x {
+  vm = (f x.mm).vm;
+  otherSpaces =
+      List.map (λ (y : Space). record y { vm = (f (record { frames = x.frames; vm = y.vm })).vm })
+        x.otherSpaces;
+}

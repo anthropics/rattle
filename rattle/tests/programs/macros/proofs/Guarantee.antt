@@ -1,22 +1,25 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Guarantee
 
-from Rattle.macros.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
+from Rattle.macros.crate.needs use double_of_next-needs, main-needs
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 20;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
+pub double_of_next {𝓁} : double_of_next-needs {𝓁}
+double_of_next = record {
+  check!abort-then-not-value-lt120-ends = λ known. omega;
+  check!abort-then-not-value-lt120-allowed = λ known. omega;
+  let_double!overflow_add-twice = λ known. omega;
+  let_double!overflow_add-twice-2 = λ known. omega;
+  prove = λ known. omega;
+  returns = λ known. omega;
 }
-its_claim = refl
+
+pub main {𝓁} : main-needs {𝓁}
+main = record {
+  overflow_sub-result = λ known. omega;
+  double_of_next-requires = λ known. omega;
+  returns = λ known. omega;
+}

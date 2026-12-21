@@ -1,18 +1,15 @@
 -- expect: reject [BoundaryMismatch] claim
--- theory: G1, D14, 19.3
--- twin: accept/theory/G1WhereTheSecondTubeIsNoConstructor.core.antt; broken: with k open, the predecessor of the composite is read as the composite of the predecessors
+-- theory: G1, R13, S10
+-- twin: accept/theory/G1TheMarkFollowsTheText.core.antt; broken: the same field is composed by hcom
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G1, asks EVERY tube to be the cap's constructor, and there is no equation about an
--- eliminator on hcom at a plain declaration (section 19.3; theory.md, D14). So the predecessor of this composite is not
--- the composite of the predecessors.
+-- docs/kernel/theory-data.md, row R13, "Marks": the field's type IS a type over the parameters
+-- alone, yet its text mentions an earlier field, so it does not go by hcom.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data D (A : Type 0) (B : Type 0) : Type 0 where
+  mk : (a : A) → (b : (the (A → Type 0) (λ _. B)) a) → D A B
 
-claim : (n y : ℕ) (q : Path ℕ (suc n) y) (s k : 𝕀) → Path ℕ
-  (elim ℕ {0} (λ _. ℕ) zero (λ m _. m) (hcom 0 s ℕ [k = 0 ↦ _. suc n | k = 1 ↦ j. q @ j] (suc n)))
-  (hcom 0 s ℕ [k = 0 ↦ _. n | k = 1 ↦ j. elim ℕ {0} (λ _. ℕ) zero (λ m _. m) (q @ j)] n)
-claim = λ n y q (s k : 𝕀). ⟨_⟩ elim ℕ {0} (λ _. ℕ) zero (λ m _. m)
-  (hcom 0 s ℕ [k = 0 ↦ _. suc n | k = 1 ↦ j. q @ j] (suc n))
+claim : (A B : Type 0) (r s : 𝕀) (φ : 𝔽) (a : 𝕀 → A) (b : 𝕀 → B) → Path (D A B)
+  (hcom r s (D A B) [φ ↦ y. mk (a y) (b y)] (mk (a r) (b r)))
+  (mk (hcom r s A [φ ↦ y. a y] (a r)) (hcom r s B [φ ↦ y. b y] (b r)))
+claim = λ A B (r s : 𝕀) (φ : 𝔽) a b. ⟨_⟩ hcom r s (D A B) [φ ↦ y. mk (a y) (b y)] (mk (a r) (b r))

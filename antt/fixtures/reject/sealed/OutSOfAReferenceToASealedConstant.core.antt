@@ -1,8 +1,8 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [BoundaryMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant", "What can no longer be written": f already is out_s of the constant. It has the type ℕ → ℕ, which is no subtype.
--- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: out_s around the reference
+-- docs/kernel/sealed.md: with no symbol assumed f is neutral, so f zero is not suc (suc zero).
+-- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: the hypothesis Υ υf
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -15,5 +15,5 @@ symbol υf
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-claim : ℕ
-claim = out_s f zero
+claim : Path ℕ (f zero) (suc (suc zero))
+claim = ⟨_⟩ suc (suc zero)

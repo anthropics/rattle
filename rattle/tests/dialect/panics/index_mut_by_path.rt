@@ -3,13 +3,13 @@
 
 #![dialect(Rust)]
 
-use core::ops::IndexMut;
-
-fn clear(bytes: &mut [u8], position: usize) {
-    *<[u8]>::index_mut(bytes, position) = 0;
-}
+use core::future::{Future, ready};
+use core::task::{Context, Waker};
 
 fn main() -> u8 {
-    clear(&mut [1, 2], 2);
+    let mut future = ready(());
+    let mut context = Context::from_waker(Waker::noop());
+    let _ = future.poll(&mut context);
+    let _ = future.poll(&mut context);
     0
 }

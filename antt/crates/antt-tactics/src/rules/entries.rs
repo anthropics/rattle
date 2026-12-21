@@ -1,377 +1,365 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What each entry of a list is: an equation, a given, a fact, a definition to open, or several of these.
+//! Lemmas as equations and facts, and the index by which a place finds the equations that may fit it.
 
-use super::copies::Laid;
-use super::{Entries, Given, Listed, NoEquation, Role, Taken, Unfit, Unopened, equations};
+use super::copies::{Laid, at_records, copies};
+use super::{Copied, Fact, Given, NoEquation, Opened, Rules, Taken, Unfit, Unopened};
 use crate::added::*;
-use crate::iff::End;
-use crate::lemma::Lemma;
-use crate::list::{Entry, Function, Head, Is, Read};
-use crate::no::{Class, No, Part, Res};
+use crate::lemma::{Arg, Lemma, those_in_brackets};
+use crate::matcher::{Heads, Key, Last, lasts_may_fit};
 use crate::tc::Tc;
-use crate::written::{How, Written};
-use antt_tree::finding::Kind;
-use antt_tree::{Item, Place};
-use antt_values::data::any_node;
-use antt_values::{DefId, Map, Node, Set, Tm, Val};
+use antt_tree::looks::ForATest;
+use antt_values::{DefId, Map, Name, Subst, Val, View};
+use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
 
-/// The share for a second look at the type of an entry that names a `where` function.
-const TO_WRITE_A_TYPE: u64 = 10_000;
-
-const A_FACT_ALONE: Taken = Taken::Fact {
-    given: None,
-    proves: false,
-};
-
-struct Reading<'k> {
-    out: Entries,
-    lemmas: Vec<(Unopened, Laid)>,
-    /// none for `simp`
-    kept: Option<&'k mut Vec<Unopened>>,
-    /// the names met: each head with its mark, its entry, and its number among the givens
-    names: Map<Item, Vec<(Head, bool, usize, Option<usize>)>>,
-    /// the first entry of each term and mark
-    terms: Map<(Tm, bool), usize>,
-    at: Place,
+/// What a step by an equation gives.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Gives {
+    Path,
+    /// a pair of converse functions
+    Iff,
+    /// a proof of the side that is found, for which `Unit` is put
+    Proof,
 }
 
-/// A lemma with its type looked at.
-struct Seen {
-    lemma: Lemma,
-    f: Function,
-    laid: Laid,
-    end: End,
+#[derive(Clone)]
+pub struct Equation {
+    pub of: Copied,
+    /// marked `←`
+    pub back: bool,
+    pub gives: Gives,
+    /// The side that is found and the other, over `of.open`. A proof has `NONE` for the other.
+    pub from: Val,
+    pub to: Val,
+    /// the type of both; `NONE` unless it gives a path
+    pub ty: Val,
+    /// the open arguments in `⦃ ⦄`
+    pub in_brackets: Vec<Key>,
+    /// of `from`
+    pub heads: Heads,
+    pub known: Rc<Known>,
 }
 
-impl Seen {
-    fn of(tc: &mut Tc, lemma: Lemma, f: Function, reads_iff: bool) -> Seen {
-        let laid = tc.open_some(f.ty, &[], usize::MAX);
-        let end = End::of(tc, tc.cx, laid.1, reads_iff);
-        Seen {
-            lemma,
-            f,
-            laid,
-            end,
-        }
-    }
-
-    /// Of a term. The type of a `where` function is handed over as it was elaborated, which may hide a pair of functions behind a redex.
-    fn of_a_term(tc: &mut Tc, f: Function, reads_iff: bool) -> Seen {
-        let it = Seen::of(tc, Lemma::Term(f.term), f, reads_iff);
-        let local = |node: Node| matches!(node, Node::Def(d, _) if tc.locals.contains(&d));
-        if !reads_iff
-            || it.end != End::Neither
-            || !any_node(tc.m.terms, it.f.term, &mut Set::default(), local)
-        {
-            return it;
-        }
-        let anew = tc.a_look(TO_WRITE_A_TYPE, |tc| {
-            let ty = Written::default().of(tc, tc.cx, (it.f.ty, Val::NONE), How::Folded);
-            let ty = tc.m.eval_in(tc.cx.env, ty);
-            Seen::of(tc, it.lemma.clone(), Function { ty, ..it.f.clone() }, true)
-        });
-        anew.filter(|it| it.end == End::Iff).unwrap_or(it)
-    }
-
-    fn is_a_function(&self) -> bool {
-        !self.laid.0.is_empty()
-    }
-
-    fn has_a_level(&self) -> bool {
-        !self.f.levels.is_empty()
-    }
+/// What is worked out of an equation when it is first asked.
+#[derive(Default)]
+pub struct Known {
+    pub permutes: OnceCell<bool>,
+    /// without and with function parts
+    pub nests: [OnceCell<bool>; 2],
+    pub congruence: OnceCell<Option<crate::iff::Congruence>>,
 }
 
-impl Reading<'_> {
-    fn given(&mut self, tc: &mut Tc, it: &Seen, entry: usize) -> Option<usize> {
-        (!it.has_a_level()).then_some(())?;
-        let val = tc.m.eval_in(tc.cx.env, it.f.term);
-        let mut given = Given::new(val, it.f.ty, Some(entry));
-        given.variable = (tc.m.terms.var(it.f.term)).map(|x| tc.cx.depth - 1 - x);
-        self.out.givens.push(given);
-        Some(self.out.givens.len() - 1)
-    }
-
-    fn take(&mut self, it: &Seen, entry: usize, back: bool, taken: Taken) {
-        let lemma = Unopened::new(it.lemma.clone(), &it.f, entry, back, taken);
-        self.lemmas.push((lemma, it.laid.clone()));
-    }
-
-    fn keep(&mut self, it: &Seen, entry: usize, back: bool) {
-        if let Some(kept) = &mut self.kept {
-            let lemma = it.lemma.clone();
-            kept.push(Unopened::new(lemma, &it.f, entry, back, A_FACT_ALONE));
+impl Equation {
+    fn new(tc: &mut Tc, of: Copied, back: bool, gives: Gives, [from, to, ty]: [Val; 3]) -> Self {
+        Equation {
+            in_brackets: those_in_brackets(&of.args, &of.in_brackets),
+            heads: tc.heads(Some(&of.open), from),
+            known: Rc::default(),
+            of,
+            back,
+            gives,
+            from,
+            to,
+            ty,
         }
     }
 
-    /// Refuses `←` on what cannot be turned around.
-    fn may_be_marked(&self, tc: &Tc, it: &Seen, (k, entry): (usize, &Entry)) -> Res {
-        if !entry.back || it.end != End::Neither {
-            return Ok(());
+    /// The round that tries it.
+    fn round(&self) -> Round {
+        match (self.gives, self.back) {
+            (Gives::Path, false) => Round::Unmarked,
+            (Gives::Path, true) => Round::Marked,
+            _ => Round::Iff,
         }
-        let code = match self.kept {
-            Some(_) => "search-mark-on-what-ends-in-no-path",
-            None => "simp-mark-on-no-equation",
+    }
+
+    pub(super) fn under(&self, tc: &mut Tc, face: Subst) -> Equation {
+        let of = self.of.under(tc, face);
+        let [from, to, ty] = [self.from, self.to, self.ty].map(|it| tc.m.subst(it, face));
+        let heads = match from == self.from {
+            true => self.heads.clone(),
+            false => tc.heads(Some(&of.open), from),
         };
-        let no = No::new(Kind::RewriteNeedsPath, Class::EntryUnusable, code, entry.at)
-            .with("entry", self.out.listed[k].part());
-        let its = (!it.has_a_level()).then(|| Part::says(tc.cx, it.f.ty));
-        Err(match self.kept {
-            Some(_) => no,
-            None => no.with("its_type", its.unwrap_or(Part::Absent)),
-        })
-    }
-
-    /// Takes a constructor or a term, and gives its number among the givens. `a_rule`: it may be a fact.
-    fn at_hand(
-        &mut self,
-        tc: &mut Tc,
-        it: &Seen,
-        (k, back): (usize, bool),
-        a_rule: bool,
-        given: Option<usize>,
-    ) -> Option<usize> {
-        let given = given.or_else(|| self.given(tc, it, k));
-        let rewrites = self.kept.is_none();
-        if rewrites && it.end != End::Neither {
-            self.take(it, k, back, Taken::Equation { given });
+        // (whether it permutes goes by the equation as the call has it)
+        let known = match [from, to] == [self.from, self.to] || self.gives == Gives::Proof {
+            true => self.known.clone(),
+            false => Rc::new(Known {
+                permutes: crate::simp::apply::permutes(tc, self).into(),
+                ..Known::default()
+            }),
+        };
+        Equation {
+            of,
+            from,
+            to,
+            ty,
+            heads,
+            known,
+            ..self.clone()
         }
-        let a_fact = !rewrites || !back && it.end != End::Path;
-        if a_fact && a_rule && (it.is_a_function() || it.has_a_level()) {
-            let proves = it.end == End::Neither;
-            self.take(it, k, false, Taken::Fact { given, proves });
-        }
-        given
     }
+}
 
-    fn opens(&mut self, tc: &mut Tc, d: DefId, k: usize) -> bool {
-        match tc.to_open(d, tc.at) {
-            Ok(holder) => {
-                self.out.opened.push(d);
-                self.out.opened.extend((holder != d).then_some(holder));
-                self.out.roles[k].opens = Some(d);
-                true
+/// Whether the line of a path type, in head form, is one type all along.
+fn is_constant(tc: &mut Tc, path: Val, at_0: Val) -> bool {
+    let View::Ext(_, family, _) = tc.m.view(path) else {
+        return false;
+    };
+    !tc.m.terms.mentions(family, 0, 1) || {
+        let (under, i) = tc.m.assume(tc.cx, Val::INTERVAL);
+        let at = tc.m.run_of(&[i]);
+        let at_i = tc.m.family(path, at);
+        tc.m.conv_ty(under.depth as usize, at_i, at_0)
+    }
+}
+
+/// The copy, whose type ends in `end`, as an equation.
+fn equation(tc: &mut Tc, (of, end): (Copied, Val), back: bool) -> Result<Equation, Unfit> {
+    let head = tc.m.force(end);
+    let (gives, (a, b, ty)) = match tc.m.view(head) {
+        View::Ext(..) => (Gives::Path, tc.ends(head).ok_or(Unfit::NoEnds)?),
+        _ => {
+            let (a, b) = tc.converse(tc.cx, head).ok_or(Unfit::NoEnds)?;
+            (Gives::Iff, (a, b, Val::NONE))
+        }
+    };
+    if gives == Gives::Path && !is_constant(tc, head, ty) {
+        return Err(Unfit::LineVaries);
+    }
+    let [from, to] = if back { [b, a] } else { [a, b] };
+    let it = Equation::new(tc, of, back, gives, [from, to, ty]);
+    if it.heads.last == Last::Any && it.heads.defs.is_empty() {
+        return Err(Unfit::Bare(match (gives, &it.of.lemma) {
+            (Gives::Iff, _) => CONVERSE,
+            (_, Lemma::Con(_)) => "AConstructor",
+            _ => "ADefinitionOrATerm",
+        }));
+    }
+    Ok(it)
+}
+
+/// Whether a fact's conclusion shows some argument, and is no universe, variable or empty type.
+fn may_become_unit(tc: &mut Tc, of: &Copied, proves: Val) -> bool {
+    let head = tc.m.force(proves);
+    !matches!(tc.m.view(head), View::Type(_) | View::Var(_))
+        && !matches!(tc.m.view(head), View::Data(d, ..) if tc.m.data(d).cons.is_empty())
+        && !of.shown_in(tc, proves).terms.is_empty()
+}
+
+const CONVERSE: &str = "ConverseFunctions";
+
+pub fn opened(
+    tc: &mut Tc,
+    heads: Vec<(Unopened, Laid)>,
+    givens: &[Given],
+    at_need: bool,
+) -> Result<Opened, NoEquation> {
+    let records = at_records(tc, givens);
+    let (mut equations, mut facts, mut passed) = (Vec::new(), Vec::new(), None);
+    // the facts that may turn their statements into `Unit`, each with the number of equations before it
+    let mut proving = Vec::new();
+    for (it, laid) in heads {
+        for (mut of, end) in copies(tc, (&it, laid), (givens, &records), at_need) {
+            let given = match it.taken {
+                Taken::Equation { given } => given,
+                Taken::Fact { given, proves } => {
+                    of.settled_by.extend(given);
+                    proving.extend(proves.then_some((equations.len(), facts.len())));
+                    facts.push(Fact {
+                        of,
+                        proves: end,
+                        fitted: Rc::default(),
+                        heads: Rc::default(),
+                    });
+                    continue;
+                }
+            };
+            let entry = it.entry;
+            match equation(tc, (of, end), it.back) {
+                Ok(it) => equations.push(it),
+                Err(why @ Unfit::Bare(is)) if is == CONVERSE || !it.back && given.is_some() => {
+                    passed.get_or_insert(NoEquation { entry, why });
+                }
+                Err(why) => return Err(NoEquation { entry, why }),
             }
-            Err(no) => {
-                self.out.roles[k].shut = Some(no);
-                false
+        }
+    }
+    if equations.iter().any(|it| it.gives == Gives::Iff) {
+        let (mut others, mut placed) = (std::mem::take(&mut equations).into_iter(), 0);
+        for (at, n) in proving {
+            let Fact { of, proves, .. } = &facts[n];
+            if may_become_unit(tc, of, *proves) {
+                equations.extend(others.by_ref().take(at - placed));
+                placed = at;
+                let sides = [*proves, Val::NONE, Val::NONE];
+                equations.push(Equation::new(tc, of.clone(), false, Gives::Proof, sides));
             }
         }
+        equations.extend(others);
     }
+    Ok((equations, facts, passed))
+}
 
-    /// The same for a definition's name in a list of `simp`'s.
-    fn definition(
-        &mut self,
-        tc: &mut Tc,
-        (it, d): (&Seen, DefId),
-        (k, entry): (usize, &Entry),
-        given: Option<usize>,
-    ) -> Option<usize> {
-        let is_given = it.end == End::Path || !it.is_a_function();
-        let given = given.or_else(|| is_given.then(|| self.given(tc, it, k))?);
-        if it.end != End::Neither {
-            self.take(it, k, entry.back, Taken::Equation { given });
+/// The name by which the lemma binds argument `k`.
+fn binder(tc: &mut Tc, of: &Copied, k: usize) -> Name {
+    let rest = tc.open_some(of.whole, &of.settled, k).1;
+    let pi = tc.term_pi(rest);
+    pi.map_or(Name(0), |it| tc.m.terms.binder(tc.m.text_in(it.1)))
+}
+
+/// An argument that no place tells, and that is no premise.
+fn unshown(tc: &mut Tc, it: &Equation, rules: &Rules) -> Option<Unfit> {
+    let (cx, end) = tc.under_its_arguments(tc.cx, it.of.whole, &it.of.settled);
+    let (a, b, ty) = tc.ends(end)?;
+    let (side, vars) = (if it.back { b } else { a }, it.of.vars(false));
+    let shown = tc.candidate(cx, vars, (it.from, it.ty), (side, Some(ty)));
+    let shown = shown.unwrap_or_default();
+    let mut beneath = None;
+    for (k, arg) in it.of.args.iter().enumerate() {
+        let Arg::Open(var) = arg else { continue };
+        let told = shown.of(var.key).or(it.of.proposed[k]).is_some();
+        if told || it.of.premise(tc).get(k) == Some(&true) {
+            continue;
         }
-        if it.end == End::Path {
-            return given;
+        let read = || tc.beneath(cx, vars, (it.from, side), &shown).0;
+        let late =
+            shown.unread && (beneath.get_or_insert_with(read).iter()).any(|it| it.0 == var.key);
+        if !(late && rules.reads_late()) {
+            return Some(Unfit::Unshown(binder(tc, &it.of, k), late));
         }
-        let opens = self.opens(tc, d, k);
-        // (an `↔`, or an axiom that is no function, is not listed for its calls)
-        if it.end == End::Iff || given.is_some() && !tc.is_sealed(d) {
-            self.out.roles[k].shut = None;
-        }
-        if !entry.back && (it.is_a_function() || it.has_a_level()) {
-            let proves = !opens && it.end == End::Neither;
-            self.take(it, k, false, Taken::Fact { given, proves });
-        }
-        given
     }
+    None
+}
 
-    fn name(&mut self, tc: &mut Tc, head: &Head, (k, entry): (usize, &Entry)) -> Res {
-        let met = self.names.entry(head.item).or_default();
-        let same = met.iter().filter(|it| it.0 == *head);
-        let mut same = same.map(|it| (it.1, it.2, it.3));
-        let (other, again) = (same.clone().next(), same.find(|it| it.0 == entry.back));
-        if let Some((_, first, given)) = again {
-            let roles = &mut self.out.roles;
-            roles[k].first = first;
-            if entry.by.is_none() && !std::mem::replace(&mut roles[first].written, true) {
-                // (what it fills is owed to the name that the list writes)
-                given.inspect(|&n| self.out.givens[n].entry = Some(k));
-                if self.kept.is_some() {
-                    self.out.listed[first].by = None;
+pub fn for_a_search(
+    tc: &mut Tc,
+    kept: Vec<Unopened>,
+    rules: &Rules,
+) -> (Vec<Equation>, Vec<(NoEquation, bool)>) {
+    let givens = &rules.has.givens;
+    let records = at_records(tc, givens);
+    let (mut all, mut unfit) = (Vec::new(), Vec::new());
+    for it in kept {
+        let laid = tc.open_some(it.ty, &[], usize::MAX);
+        let end = tc.m.force(laid.1);
+        if !matches!(tc.m.view(end), View::Ext(1, ..)) {
+            continue;
+        }
+        for (mut of, end) in copies(tc, (&it, laid), (givens, &records), false) {
+            // (so that the premises are worked out once)
+            let same = |fact: &&Fact| fact.of.lemma == of.lemma && fact.of.is_plain();
+            if let Some(fact) = rules.has.facts.iter().find(same).filter(|_| of.is_plain()) {
+                of.premise = fact.of.premise.clone();
+            }
+            let one = equation(tc, (of, end), it.back);
+            match one.and_then(|one| unshown(tc, &one, rules).map_or(Ok(one), Err)) {
+                Ok(one) => all.push(one),
+                Err(_) if rules.listed[it.entry].by.is_some() => {}
+                Err(why) => {
+                    let entry = it.entry;
+                    unfit.push((NoEquation { entry, why }, it.back));
                 }
             }
-            return Ok(());
         }
-        let definition = tc.definition(head).map(|it| it.0);
-        let (lemma, f) = match definition {
-            Some(d) => (Lemma::Def(head.clone(), d), tc.named_function(head)),
-            None => (Lemma::Con(head.clone()), tc.con_function(head)),
-        };
-        let Some(f) = f else {
-            return a_cube(tc, head, entry.at);
-        };
-        let it = Seen::of(tc, lemma, f, self.kept.is_none());
-        self.may_be_marked(tc, &it, (k, entry))?;
-        let first = other.filter(|_| !entry.back).map_or(k, |it| it.1);
-        self.keep(&it, first, entry.back);
-        let had = other.and_then(|it| it.2);
-        let given = match (definition, self.kept.is_some()) {
-            (_, true) if other.is_some() => had,
-            (Some(_), true) => {
-                self.take(&it, k, false, A_FACT_ALONE);
-                None
+    }
+    (all, unfit)
+}
+
+/// Which equations a round tries.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Round {
+    Unmarked,
+    Marked,
+    /// those that give no path
+    Iff,
+}
+
+/// The equations in the list's order, with an index by heads.
+#[derive(Default)]
+pub struct Equations {
+    all: Vec<Equation>,
+    /// of each round
+    index: [Index; 3],
+    /// for a test, the index is set aside
+    every: bool,
+}
+
+/// All lists are ascending.
+#[derive(Default)]
+struct Index {
+    all: Vec<usize>,
+    by_def: Map<DefId, Vec<usize>>,
+    /// for each last form that a place has had, those that may fit by it alone
+    by_last: RefCell<Map<Last, Rc<[usize]>>>,
+    /// those whose side eliminates a variable
+    eliminated: Vec<usize>,
+}
+
+impl std::ops::Deref for Equations {
+    type Target = [Equation];
+    fn deref(&self) -> &[Equation] {
+        &self.all
+    }
+}
+
+impl Equations {
+    pub fn new(tc: &mut Tc, all: Vec<Equation>) -> Equations {
+        let mut index = <[Index; 3]>::default();
+        for (n, it) in all.iter().enumerate() {
+            let of = &mut index[it.round() as usize];
+            of.all.push(n);
+            for &d in &it.heads.defs {
+                of.by_def.entry(d).or_default().push(n);
             }
-            (Some(d), false) => self.definition(tc, (&it, d), (k, entry), had),
-            (None, _) => self.at_hand(tc, &it, (k, entry.back), true, had),
+            (of.eliminated).extend((it.heads.last == Last::Eliminated).then_some(n));
+        }
+        let every = tc.looks.for_a_test(ForATest::EveryEquation).is_some();
+        Equations { all, index, every }
+    }
+
+    /// Whether the round has an equation.
+    pub fn has(&self, round: Round) -> bool {
+        !self.index[round as usize].all.is_empty()
+    }
+
+    /// The numbers, ascending, of the equations of the round that may fit a place with these heads. `stuck_call`: as `walk::Here` has it.
+    /// `late`, for `search`: whether late fits count, which is asked only if an equation could fit no other way.
+    pub fn may_fit(
+        &self,
+        tc: &mut Tc,
+        round: Round,
+        (place, stuck_call): (&Heads, bool),
+        late: Option<&dyn Fn() -> bool>,
+    ) -> Vec<usize> {
+        let index = &self.index[round as usize];
+        let by_last = || {
+            tc.m.meter.tick(index.all.len() as u64 / 64);
+            // (an instance that is looked up may unfold to anything)
+            let may = |it: &Equation| {
+                lasts_may_fit(it.heads.last, place.last)
+                    || it.heads.last == Last::UnderAProjection && !it.in_brackets.is_empty()
+            };
+            Rc::from_iter(index.all.iter().copied().filter(|&n| may(&self.all[n])))
         };
-        let met = self.names.entry(head.item).or_default();
-        met.push((head.clone(), entry.back, k, given));
-        Ok(())
-    }
-
-    fn term(&mut self, tc: &mut Tc, read: &Read, (k, entry): (usize, &Entry)) -> Res {
-        let f = tc.function(read);
-        tc.goes_to_the_kernel(entry.text, &f);
-        let first = *self.terms.entry((f.term, entry.back)).or_insert(k);
-        self.out.roles[k].first = first;
-        if self.kept.is_some() {
-            tc.tells_of_an_open_entry(self.at, entry.text, f.ty);
+        let mut known = index.by_last.borrow_mut();
+        let mut all = known.entry(place.last).or_insert_with(by_last).to_vec();
+        let by_def = place.defs.iter().filter_map(|d| index.by_def.get(d));
+        all.extend(by_def.flatten());
+        if self.every {
+            all.extend((index.all.iter()).filter(|n| !index.eliminated.contains(n)));
         }
-        let it = Seen::of_a_term(tc, f, self.kept.is_none());
-        self.may_be_marked(tc, &it, (k, entry))?;
-        self.keep(&it, first, entry.back);
-        let a_rule = !matches!(entry.is, Is::Term(_)) || tc.is_a_rule(read, &it.f);
-        self.at_hand(tc, &it, (first, entry.back), a_rule, None);
-        Ok(())
-    }
-
-    /// The bare name of a `where` function, read as the function itself and as a term.
-    fn local(&mut self, tc: &mut Tc, [bare, term]: [&Read; 2], at: (usize, &Entry)) -> Res {
-        if self.kept.is_some() {
-            return self.term(tc, term, at);
+        for &n in index.eliminated.iter().filter(|_| !stuck_call) {
+            let its = &self.all[n].heads;
+            let may = match late {
+                None => self.every || its.under == place.under,
+                Some(late) => !all.contains(&n) && its.may_fit_late(tc, place) && late(),
+            };
+            all.extend(may.then_some(n));
         }
-        let f = tc.function(bare);
-        let it = Seen::of_a_term(tc, f, true);
-        // (one whose body has a hole comes as a blank, and has no calls to open)
-        let d = tc.m.terms.def(tc.m.terms.head_of(bare.term)).map(|it| it.0);
-        if it.end == End::Path || d.is_none() {
-            return self.term(tc, term, at);
-        }
-        self.may_be_marked(tc, &it, at)?;
-        self.out.opened.extend(d);
-        self.out.roles[at.0].opens = d;
-        if !it.is_a_function() {
-            return self.term(tc, term, at);
-        }
-        self.out.roles[at.0].a_where_pair = it.end == End::Iff;
-        if !at.1.back {
-            self.take(&it, at.0, false, A_FACT_ALONE);
-        }
-        Ok(())
+        all.sort_unstable();
+        all.dedup();
+        all
     }
-}
-
-/// The refusal of a constructor with two dimensions or more, which states no single path.
-fn a_cube(tc: &mut Tc, head: &Head, at: Place) -> Res {
-    let Some(c) = tc.constructor(head) else {
-        return Ok(());
-    };
-    let explicit = tc.row(head).telescope.iter().filter(|it| it.is_none());
-    let code = "path-constructor-short-of-its-dimensions";
-    let mut no = No::new(Kind::CannotInfer, Class::EntryUnusable, code, at)
-        .with("constructor", Part::Item(head.item))
-        .with("dimensions", Part::Number(tc.m.con_of(c).2.dims.into()))
-        .with("explicit_fields", Part::Number(explicit.count() as i128))
-        .with("written", Part::Number(0));
-    no.says_little = Some(antt_tree::call::No::STANDS);
-    Err(no)
-}
-
-/// The refusal of `simp`'s list for this entry.
-fn refused(it: NoEquation, listed: &[Listed], at: Place) -> Box<No> {
-    let (kind, code) = match it.why {
-        Unfit::NoEnds => (Kind::RewriteNeedsPath, "simp-entry-shows-not-both-ends"),
-        Unfit::LineVaries => (
-            Kind::RewriteNeedsPath,
-            "simp-entry-lies-over-a-line-that-varies",
-        ),
-        Unfit::Bare(_) | Unfit::Unshown(..) => (
-            Kind::RewriteUndetermined,
-            "simp-side-to-find-is-a-bare-variable",
-        ),
-    };
-    let no = No::new(kind, Class::EntryUnusable, code, at).with("entry", listed[it.entry].part());
-    match it.why {
-        Unfit::Bare(is) => no.with("entry_is", Part::Word(is)),
-        _ => no,
-    }
-}
-
-fn no_equation(tc: &mut Tc, items: &[&Entry], roles: &[Role], at: Place) -> Box<No> {
-    let mut written = items.iter().zip(roles).filter(|it| it.0.by.is_none());
-    let pair = written.clone().find(|it| it.1.a_where_pair).map(|it| {
-        let name = vec![("name", Part::Text(it.0.text))];
-        ("@more", Part::Form("a-where-function-is-no-pair", name))
-    });
-    let named =
-        written.find_map(|(entry, role)| Some((entry.text, tc.definition(role.heads.first()?)?.0)));
-    let code = "simp-list-has-no-equation";
-    let mut no = No::new(Kind::RewriteNeedsPath, Class::CallIllFormed, code, at)
-        .with("@more", crate::rw::to_compute_with(named));
-    no.fields.extend(pair);
-    no
-}
-
-pub fn read(
-    tc: &mut Tc,
-    items: &[&Entry],
-    at: Place,
-    at_need: bool,
-    kept: Option<&mut Vec<Unopened>>,
-) -> Res<Entries> {
-    let mut it = Reading {
-        out: Entries::default(),
-        lemmas: Vec::new(),
-        kept,
-        names: Map::default(),
-        terms: Map::default(),
-        at,
-    };
-    for (k, &entry) in items.iter().enumerate() {
-        let heads = match &entry.is {
-            Is::Name(heads) => &heads[..],
-            _ => &[],
-        };
-        it.out.listed.push(Listed {
-            whole: entry.whole,
-            by: entry.by,
-            item: heads.first().map(|it| it.item),
-        });
-        it.out.roles.push(Role {
-            first: k,
-            written: entry.by.is_none(),
-            heads: heads.to_vec(),
-            ..Role::default()
-        });
-        match &entry.is {
-            Is::Name(heads) => (heads.iter()).try_for_each(|head| it.name(tc, head, (k, entry)))?,
-            Is::Where(bare, term) => {
-                it.local(tc, [bare, term.as_ref().unwrap_or(bare)], (k, entry))?
-            }
-            Is::Term(read) => it.term(tc, read, (k, entry))?,
-        }
-    }
-    let mut out = it.out;
-    let all = equations::opened(tc, it.lemmas, &out.givens, at_need);
-    let passed;
-    (out.equations, out.facts, passed) = all.map_err(|no| refused(no, &out.listed, at))?;
-    if it.kept.is_none() && out.equations.is_empty() {
-        let none = || no_equation(tc, items, &out.roles, at);
-        return Err(passed.map_or_else(none, |no| refused(no, &out.listed, at)));
-    }
-    Ok(out)
 }

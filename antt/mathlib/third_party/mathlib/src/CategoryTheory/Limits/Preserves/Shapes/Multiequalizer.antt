@@ -1,333 +1,173 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Yaël Dillies, Moisés Herradón Cueto. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Yaël Dillies, Moisés Herradón Cueto
 -- Modified by Anthropic, 2026-12-13
 --
--- # Preservation of multicoequalizers
+-- # If a functor preserves limits, so does the induced functor in the `Over` or `Under` category
 --
--- Let `J : MultispanShape` and `d : MultispanIndex J C`.
--- If `F : 𝒞 ⥤ 𝒟`, we define `MultispanIndex.map d F : MultispanIndex J D` and an isomorphism of
--- functors `MultispanIndex.multispan (MultispanIndex.map d F) ≅ MultispanIndex.multispan d ⋙ F`
--- (see `MultispanIndex.multispan_map_iso`).
--- If `c : Multicofork d`, we define `Multicofork.map c F : Multicofork (MultispanIndex.map d F)`
--- and obtain a bijection `IsColimit (Functor.map_cocone F c) ≃ IsColimit (Multicofork.map c F)`
--- (see `Multicofork.is_colimit_map_equiv`). As a result, if `F` preserves the colimit of
--- `MultispanIndex.multispan d`, we deduce that if `c` is a colimit, then `Multicofork.map c F` also
--- is (see `Multicofork.is_colimit_map_of_preserves`).
+-- Suppose we are given categories `C` and `D`, and object `X : C`, and a functor `F : 𝒞 ⥤ 𝒟`. `F`
+-- induces a functor `Over.post F : Over X ⥤ Over (F.obj X)`. If `F` preserves limits of a certain
+-- shape `WithTerminal J`, then `Over.post F` preserves limits of shape `J`. As a corollary, if `F`
+-- preserves finite limits, or limits of a certain size, so does `Over.post F`.
+--
+-- Dually, if `F` preserves certain colimits, `Under.post F` will preserve certain colimits as well.
 
 use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Under-category
+use mathlib.CategoryTheory.Comma.Over.Basic.Over
+use mathlib.CategoryTheory.Comma.Over.Basic.Under
 use mathlib.CategoryTheory.Iso.Iso
 use mathlib.CategoryTheory.Limits.Cones.Cocone
 use mathlib.CategoryTheory.Limits.Cones.Cone
 use mathlib.CategoryTheory.Limits.Cones.Functor
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    Multicofork, MulticospanIndex, MulticospanShape, Multifork, MultispanIndex, MultispanShape,
-    WalkingMulticospan, WalkingMulticospan-coded, WalkingMulticospan-small_category,
-    WalkingMultispan, WalkingMultispan-coded, WalkingMultispan-small_category
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesFiniteColimits, PreservesFiniteColimits-preserves_finite_colimits,
+    PreservesFiniteLimits, PreservesFiniteLimits-preserves_finite_limits
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
+    WidePullbackShape, WidePullbackShape-category
+from mathlib.CategoryTheory.WithTerminal.Basic use
+    WithInitial, WithInitial-category, WithInitial-coded, WithInitialᶜ, WithTerminal,
+    WithTerminal-category, WithTerminal-coded, WithTerminalᶜ
+from mathlib.CategoryTheory.WithTerminal.FinCategory use
+    WithInitial-fin_category, WithTerminal-fin_category
+from mathlib.Instances.Parts.Base use basics
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El-encodes, in_eq, in_refl, out_eq, refl, sym, Π_encodes, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌,
-    ⟦◌⟧
+from mathlib.Prelude.Base use Coded, in_eq, ⇓, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Functor-category, Functor-coded,
-    IsColimit, IsColimit-coded, IsLimit, IsLimit-coded, PreservesColimit, PreservesLimit,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, is_colimit_of_preserves, is_limit_of_preserves, ◌$₁◌,
-    ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-from std.Equiv use ◌≃◌
-mod WalkingMulticospan where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMulticospan use Hom
-mod WalkingMultispan where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMultispan use Hom
-pub mod Multicofork where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use condition, ext, of_π
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use π
-pub mod MulticospanIndex where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex use multicospan
-pub mod Multifork where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multifork use condition, ext, of_ι
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multifork use ι
-pub mod MultispanIndex where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex use multispan
+    Category, Category-to_category_struct, CategoryStruct-comp, Comma-coded, Discrete,
+    Discrete-coded, Functor-category, Functor-coded, IsColimit-coded, IsLimit-coded,
+    PreservesColimitsOfShape, PreservesColimitsOfShape-preserves_colimit, PreservesColimitsOfSize,
+    PreservesColimitsOfSize-preserves_colimits_of_shape, PreservesLimitsOfShape,
+    PreservesLimitsOfShape-preserves_limit, PreservesLimitsOfSize,
+    PreservesLimitsOfSize-preserves_limits_of_shape, Quiver-Hom-unwrap-cast, discrete_category,
+    is_colimit_of_preserves, is_limit_of_preserves, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌, ◌⥤◌
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+pub mod PreservesColimitsOfShape where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape use mk
+pub mod PreservesColimitsOfSize where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfSize use mk
+pub mod PreservesFiniteColimits where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteColimits use mk
+pub mod PreservesFiniteLimits where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits use mk
+pub mod PreservesLimitsOfShape where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape use mk, of_equiv
+pub mod PreservesLimitsOfSize where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfSize use mk
+mod WithInitial where
+  pub from mathlib.CategoryTheory.WithTerminal.Cone.WithInitial use cocone_equiv, is_colimit_equiv
+  pub from mathlib.CategoryTheory.WithTerminal.FinCategory.WithInitial use fin_category
+  unfoldable pub from mathlib.CategoryTheory.WithTerminal.Cone.WithInitial use lift_from_under_comp
+mod WithTerminal where
+  pub from mathlib.CategoryTheory.WithTerminal.Basic.WithTerminal use wide_pullback_shape_equiv
+  pub from mathlib.CategoryTheory.WithTerminal.Cone.WithTerminal use cone_equiv, is_limit_equiv
+  pub from mathlib.CategoryTheory.WithTerminal.FinCategory.WithTerminal use fin_category
+  unfoldable pub from mathlib.CategoryTheory.WithTerminal.Cone.WithTerminal use lift_from_over_comp
 
-pub mod MulticospanIndex where
-  -- The multicospan index obtained by applying a functor.
-  abbrev pub map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} {D : Type ℓ₂} ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄
-      {J : MulticospanShape {ℓ₅, ℓ₆}} (d : MulticospanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟)
-      → MulticospanIndex J 𝒟
-  map d F = record {
-    left = λ i. F.obj (d.left i);
-    right = λ i. F.obj (d.right i);
-    fst = λ i. F $₁ d.fst i;
-    snd = λ i. F $₁ d.snd i;
-  }
+pub mod PreservesLimitsOfShape where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ where
+    instance pub of_wide_pullbacks :
+        {F : 𝒞 ⥤ 𝒟} ⦃plosJF : PreservesLimitsOfShape ⌜ WidePullbackShape J ⌝ₛ F⦄
+        → PreservesLimitsOfShape (WithTerminalᶜ ⌜ Discrete J ⌝ₛ) F
+    of_wide_pullbacks {F} = of_equiv WithTerminal.wide_pullback_shape_equiv F
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {J : MulticospanShape {ℓ₅, ℓ₆}}
-      (d : MulticospanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟) where
-    pub map-fst : (i : J.R.carrier) → (map d F).fst i ≡ F $₁ d.fst i
-    map-fst i = refl
+    pub over_post {ℓ₆} :
+        ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ {X : C} {F : 𝒞 ⥤ 𝒟}
+        ⦃plosJF : PreservesLimitsOfShape (WithTerminalᶜ 𝒥) F⦄
+        → PreservesLimitsOfShape 𝒥 (Over.post {X = X} F)
+    unfolding CategoryStruct-comp WithTerminal.lift_from_over_comp
+    over_post ⦃𝒥⦄ {F} = mk λ K. PreservesLimit.mk λ c hc.
+        let A = Iso.symm (WithTerminal.lift_from_over_comp 𝒞 𝒟 𝒥 {K = K} {F = F}) in
+        let M = Functor.map_cone F ((WithTerminal.cone_equiv 𝒞 𝒥).functor.obj c) in
+        let r = (Cone.postcompose A.hom).obj M in
+        let t = (WithTerminal.cone_equiv 𝒟 𝒥).functor.obj (Functor.map_cone (Over.post F) c) in
+        Nonempty.intro (
+          ⟦ WithTerminal.is_limit_equiv 𝒟 𝒥 {t = Functor.map_cone (Over.post F) c} ⟧ (
+            IsLimit.of_iso_limit
+              (⟦ Equiv.symm (IsLimit.postcompose_hom_equiv A M) ⟧ (
+                is_limit_of_preserves F
+                  (⟦ Equiv.symm (WithTerminal.is_limit_equiv 𝒞 𝒥 {t = c}) ⟧ hc)))
+              (Cone.ext (Iso.refl 𝒟 r.pt) λ x.
+                in_eq (elim x as (λ x. (⇓ r.π).app x ≡ (Iso.refl 𝒟 r.pt).hom ≫ (⇓ t.π).app x) [
+                  | WithTerminal.of a ↦ simp (Category.comp-id (F $₁ Over.Hom.left ((⇓ c.π).app a)),
+                      Category.id-comp (F $₁ Over.Hom.left ((⇓ c.π).app a)))
+                  | WithTerminal.star ↦ simp (Category.comp-id, Category.id-comp)
+                ]))))
 
-    pub map-snd : (i : J.R.carrier) → (map d F).snd i ≡ F $₁ d.snd i
-    map-snd i = refl
+pub from PreservesLimitsOfShape use of_wide_pullbacks as PreservesLimitsOfShape-of_wide_pullbacks
 
-    pub map_right : (i : J.R.carrier) → (map d F).right i ≡ F.obj (d.right i)
-    map_right i = refl
+pub mod PreservesFiniteLimits where
+  pub over_post {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {X : C} {F : 𝒞 ⥤ 𝒟} ⦃pflF : PreservesFiniteLimits F⦄
+      → PreservesFiniteLimits (Over.post {X = X} F)
+  over_post {X} {F} = mk λ x i k.
+      let instance cx = x.coded in
+      let instance l = WithTerminal.fin_category x.carrier ⦃𝒞 = i⦄ ⦃finC = k⦄ in
+      PreservesLimitsOfShape.over_post ⦃𝒥 = i⦄ {F = F}
 
-    pub map_left : (i : J.L.carrier) → (map d F).left i ≡ F.obj (d.left i)
-    map_left i = refl
+pub mod PreservesLimitsOfSize where
+  pub over_post {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {X : C} {F : 𝒞 ⥤ 𝒟}
+      ⦃plosF : PreservesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      → PreservesLimitsOfSize {ℓ₁ ⊔ ℓ₂, ℓ₂, ℓ₃ ⊔ ℓ₄, ℓ₄, ℓ₅, ℓ₆} (Over.post {X = X} F)
+  over_post {X} {F} = mk λ J.
+      let instance cJ = J.coded in λ i. PreservesLimitsOfShape.over_post ⦃𝒥 = i⦄ {X = X} {F = F}
 
-  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} {D : Type ℓ₂} where
-    pub multicospan_map_iso-naturality {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {J : MulticospanShape {ℓ₅, ℓ₆}}
-        (d : MulticospanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟) (X Y : WalkingMulticospan J) (f : X ⟶ₛ Y)
-        → multicospan (map d F) $₁ f
-            ≫ (elim Y as (λ i. (multicospan (map d F)).obj i ≅⟨ 𝒟 ⟩ (multicospan d ⋙ F).obj i) [
-              | WalkingMulticospan.left a ↦
-                  Iso.refl 𝒟 ((multicospan (map d F)).obj (WalkingMulticospan.left a))
-              | WalkingMulticospan.right a ↦
-                  Iso.refl 𝒟 ((multicospan (map d F)).obj (WalkingMulticospan.right a))
-            ]).hom
-          ≐ (elim X as (λ i. (multicospan (map d F)).obj i ≅⟨ 𝒟 ⟩ (multicospan d ⋙ F).obj i) [
-            | WalkingMulticospan.left a ↦
-                Iso.refl 𝒟 ((multicospan (map d F)).obj (WalkingMulticospan.left a))
-            | WalkingMulticospan.right a ↦
-                Iso.refl 𝒟 ((multicospan (map d F)).obj (WalkingMulticospan.right a))
-          ]).hom
-            ≫ (multicospan d ⋙ F) $₁ f
-    multicospan_map_iso-naturality ⦃𝒟⦄ d F _ _ (record { out = WalkingMulticospan.Hom.id _ }) =
-        in_eq (simp (out_eq (𝒟.id_comp' _ _ _), out_eq (F.map_id' _), out_eq (𝒟.comp_id' _ _ _)))
-    multicospan_map_iso-naturality ⦃𝒟⦄ d F _ _ (record { out = WalkingMulticospan.Hom.fst b }) =
-        in_eq (out_eq (𝒟.comp_id' _ _ _) ∙ sym (out_eq (𝒟.id_comp' _ _ _)))
-    multicospan_map_iso-naturality ⦃𝒟⦄ d F _ _ (record { out = WalkingMulticospan.Hom.snd b }) =
-        in_eq (out_eq (𝒟.comp_id' _ _ _) ∙ sym (out_eq (𝒟.id_comp' _ _ _)))
+pub mod PreservesColimitsOfShape where
+  pub under_post {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ {X : C}
+      {F : 𝒞 ⥤ 𝒟} ⦃pcosJF : PreservesColimitsOfShape (WithInitialᶜ 𝒥) F⦄
+      → PreservesColimitsOfShape 𝒥 (Under.post {X = X} F)
+  unfolding CategoryStruct-comp WithInitial.lift_from_under_comp
+  under_post ⦃𝒞⦄ ⦃𝒟⦄ ⦃𝒥⦄ {F} = mk λ K. PreservesColimit.mk λ c hc.
+      let A = WithInitial.lift_from_under_comp 𝒞 𝒟 𝒥 {K = K} {F = F} in
+      let M = Functor.map_cocone F ((WithInitial.cocone_equiv 𝒞 𝒥).functor.obj c) in
+      let r = (Cocone.precompose A.hom).obj M in
+      let t = (WithInitial.cocone_equiv 𝒟 𝒥).functor.obj (Functor.map_cocone (Under.post F) c) in
+      Nonempty.intro (
+        ⟦ WithInitial.is_colimit_equiv 𝒟 𝒥 {t = Functor.map_cocone (Under.post F) c} ⟧ (
+          IsColimit.of_iso_colimit
+            (⟦ Equiv.symm (IsColimit.precompose_hom_equiv A M) ⟧ (
+              is_colimit_of_preserves F
+                (⟦ Equiv.symm (WithInitial.is_colimit_equiv 𝒞 𝒥 {t = c}) ⟧ hc)))
+            (Cocone.ext (Iso.refl 𝒟 r.pt) λ x.
+              in_eq (elim x as (λ x. (⇓ r.ι).app x ≫ (Iso.refl 𝒟 r.pt).hom ≡ (⇓ t.ι).app x) [
+                | WithInitial.of a ↦ simp (Category.id-comp (F $₁ Under.Hom.right ((⇓ c.ι).app a)),
+                    Category.comp-id (F $₁ Under.Hom.right ((⇓ c.ι).app a)))
+                | WithInitial.star ↦ simp (Category.id-comp, Category.comp-id)
+              ]))))
 
-    -- If `d : MulticospanIndex J C` and `F : 𝒞 ⥤ 𝒟`, this is the obvious isomorphism
-    -- `MulticospanIndex.multicospan (map d F) ≅ multicospan d ⋙ F`.
-    unfoldable pub multicospan_map_iso {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄
-        {J : MulticospanShape {ℓ₅, ℓ₆}} (d : MulticospanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟)
-        → multicospan (map d F) ≅ᶠ multicospan d ⋙ F
-    multicospan_map_iso ⦃𝒟⦄ d F =
-        NatIso.of_components
-          (λ i. elim i as (λ i. (multicospan (map d F)).obj i ≅⟨ 𝒟 ⟩ (multicospan d ⋙ F).obj i) [
-            | WalkingMulticospan.left a ↦
-                Iso.refl 𝒟 ((multicospan (map d F)).obj (WalkingMulticospan.left a))
-            | WalkingMulticospan.right a ↦
-                Iso.refl 𝒟 ((multicospan (map d F)).obj (WalkingMulticospan.right a))
-          ])
-          (multicospan_map_iso-naturality d F)
+pub mod PreservesFiniteColimits where
+  pub under_post {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {X : C} {F : 𝒞 ⥤ 𝒟} ⦃pfcF : PreservesFiniteColimits F⦄
+      → PreservesFiniteColimits (Under.post {X = X} F)
+  under_post {X} {F} = mk λ x.
+      let instance cx = x.coded in
+      λ i k.
+        let instance l = WithInitial.fin_category x.carrier ⦃𝒞 = i⦄ ⦃finC = k⦄ in
+        PreservesColimitsOfShape.under_post ⦃𝒥 = i⦄ {F = F}
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {J : MulticospanShape {ℓ₅, ℓ₆}}
-      (d : MulticospanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟) (X : WalkingMulticospan J) where
-    pub multicospan_map_iso-hom-app :
-        (⇓ (multicospan_map_iso d F).hom).app X
-        ≡ (elim X as (λ i. (multicospan (map d F)).obj i ≅⟨ 𝒟 ⟩ F.obj ((multicospan d).obj i)) [
-          | WalkingMulticospan.left a ↦ Iso.refl 𝒟 (F.obj (d.left a))
-          | WalkingMulticospan.right a ↦ Iso.refl 𝒟 (F.obj (d.right a))
-        ]).hom
-    unfolding multicospan_map_iso
-    multicospan_map_iso-hom-app = refl
-
-    pub multicospan_map_iso-inv-app :
-        (⇓ (multicospan_map_iso d F).inv).app X
-        ≡ (elim X as (λ i. (multicospan (map d F)).obj i ≅⟨ 𝒟 ⟩ F.obj ((multicospan d).obj i)) [
-          | WalkingMulticospan.left a ↦ Iso.refl 𝒟 (F.obj (d.left a))
-          | WalkingMulticospan.right a ↦ Iso.refl 𝒟 (F.obj (d.right a))
-        ]).inv
-    unfolding multicospan_map_iso
-    multicospan_map_iso-inv-app = refl
-
-pub mod Multifork where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {J : MulticospanShape {ℓ₅, ℓ₆}}
-      {d : MulticospanIndex J 𝒞} (c : Multifork d) (F : 𝒞 ⥤ 𝒟) where
-    -- If `d : MulticospanIndex J C`, `c : Multifork d` and `F : 𝒞 ⥤ 𝒟`,
-    -- this is the induced multifork of `MulticospanIndex.map d F`.
-    abbrev pub map : Multifork (MulticospanIndex.map d F)
-    map =
-        of_ι (MulticospanIndex.map d F) (F.obj c.pt) (λ i. F $₁ ι c i)
-          λ j.
-            rw
-              (← out_eq (F.map_comp' c.pt (d.left (J.fst j)) (d.right j) (ι c (J.fst j)) (d.fst j)),
-                ← out_eq
-                  (F.map_comp' c.pt (d.left (J.snd j)) (d.right j) (ι c (J.snd j)) (d.snd j)),
-                condition)
-              in_refl
-
-    pub map-π-app : (x : WalkingMulticospan J)
-        → (⇓ map.π).app x
-          ≡ (elim x
-              as (λ x.
-                F.obj c.pt ⟶⟨ 𝒟 ⟩ (MulticospanIndex.multicospan (MulticospanIndex.map d F)).obj x) [
-                  | WalkingMulticospan.left a ↦ F $₁ ι c a
-                  | WalkingMulticospan.right b ↦ F $₁ ι c (J.fst b) ≫ F $₁ d.fst b
-                ])
-    map-π-app x = refl
-
-    pub map-pt : map.pt ≡ F.obj c.pt
-    map-pt = refl
-
-    -- If `d : MulticospanIndex J C`, `c : Multifork d` and `F : 𝒞 ⥤ 𝒟`,
-    -- the cone `Functor.map_cone F c` is limiting iff the multifork `map c F` is.
-    unfoldable pub is_limit_map_equiv : IsLimit (Functor.map_cone F c) ≃ IsLimit map
-    unfolding CategoryStruct-comp MulticospanIndex.multicospan_map_iso ι
-    is_limit_map_equiv =
-        Equiv.trans
-          (Equiv.symm (
-            IsLimit.postcompose_inv_equiv (MulticospanIndex.multicospan_map_iso d F)
-              (Functor.map_cone F c)))
-          (IsLimit.equiv_iso_limit (
-            ext
-              (Iso.refl 𝒟
-                ((Cone.postcompose (MulticospanIndex.multicospan_map_iso d F).inv).obj
-                  (Functor.map_cone F c)).pt)
-              λ _. in_eq (simp (Category.id-comp, Category.comp-id))))
-
-    -- If `d : MulticospanIndex J C`, `c : Multifork d` is a limit multifork,
-    -- and `F : 𝒞 ⥤ 𝒟` is a functor which preserves the limit of `MulticospanIndex.multicospan d`,
-    -- then the multifork `map c F` is limiting.
-    unfoldable pub is_limit_map_of_preserves :
-        ⦃pldF : PreservesLimit (MulticospanIndex.multicospan d) F⦄ (hc : IsLimit c) → IsLimit map
-    is_limit_map_of_preserves hc = ⟦ is_limit_map_equiv ⟧ (is_limit_of_preserves F hc)
-
-pub mod MultispanIndex where
-  -- The multispan index obtained by applying a functor.
-  abbrev pub map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} {D : Type ℓ₂} ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄
-      {J : MultispanShape {ℓ₅, ℓ₆}} (d : MultispanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟)
-      → MultispanIndex J 𝒟
-  map d F = record {
-    left = λ i. F.obj (d.left i);
-    right = λ i. F.obj (d.right i);
-    fst = λ i. F $₁ d.fst i;
-    snd = λ i. F $₁ d.snd i;
-  }
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {J : MultispanShape {ℓ₅, ℓ₆}}
-      (d : MultispanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟) where
-    pub map-fst : (i : J.L.carrier) → (map d F).fst i ≡ F $₁ d.fst i
-    map-fst i = refl
-
-    pub map-snd : (i : J.L.carrier) → (map d F).snd i ≡ F $₁ d.snd i
-    map-snd i = refl
-
-    pub map_right : (i : J.R.carrier) → (map d F).right i ≡ F.obj (d.right i)
-    map_right i = refl
-
-    pub map_left : (i : J.L.carrier) → (map d F).left i ≡ F.obj (d.left i)
-    map_left i = refl
-
-  -- If `d : MultispanIndex J C` and `F : 𝒞 ⥤ 𝒟`, this is the obvious isomorphism
-  -- `MultispanIndex.multispan (map d F) ≅ multispan d ⋙ F`.
-  unfoldable pub multispan_map_iso {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄
-      {J : MultispanShape {ℓ₅, ℓ₆}} (d : MultispanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟)
-      → multispan (map d F) ≅ᶠ multispan d ⋙ F
-  multispan_map_iso ⦃𝒟⦄ {J} d F = NatIso.of_components c nat
-    where
-      c : (i : WalkingMultispan J) → (multispan (map d F)).obj i ≅⟨ 𝒟 ⟩ (multispan d ⋙ F).obj i
-      c i = elim i as (λ i. (multispan (map d F)).obj i ≅⟨ 𝒟 ⟩ (multispan d ⋙ F).obj i) [
-        | WalkingMultispan.left a ↦ Iso.refl 𝒟 _
-        | WalkingMultispan.right a ↦ Iso.refl 𝒟 _
-      ]
-
-      nat : (X Y : WalkingMultispan J) (f : X ⟶ₛ Y)
-          → multispan (map d F) $₁ f ≫ (c Y).hom ≐ (c X).hom ≫ (multispan d ⋙ F) $₁ f
-      nat _ _ record { out = WalkingMultispan.Hom.id (WalkingMultispan.left a) } =
-          in_eq (rw (Category.comp-id, Category.id-comp) (sym (out_eq (F.map_id' _))))
-      nat _ _ record { out = WalkingMultispan.Hom.id (WalkingMultispan.right b) } =
-          in_eq (rw (Category.comp-id, Category.id-comp) (sym (out_eq (F.map_id' _))))
-      nat _ _ record { out = WalkingMultispan.Hom.fst a } =
-          in_eq (rw (Category.comp-id, Category.id-comp))
-      nat _ _ record { out = WalkingMultispan.Hom.snd a } =
-          in_eq (rw (Category.comp-id, Category.id-comp))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {J : MultispanShape {ℓ₅, ℓ₆}}
-      (d : MultispanIndex J 𝒞) (F : 𝒞 ⥤ 𝒟) (X : WalkingMultispan J) where
-    pub multispan_map_iso-hom-app :
-        (⇓ (multispan_map_iso d F).hom).app X
-        ≡ (elim X as (λ i. (multispan (map d F)).obj i ≅⟨ 𝒟 ⟩ F.obj ((multispan d).obj i)) [
-          | WalkingMultispan.left a ↦ Iso.refl 𝒟 (F.obj (d.left a))
-          | WalkingMultispan.right a ↦ Iso.refl 𝒟 (F.obj (d.right a))
-        ]).hom
-    unfolding multispan_map_iso
-    multispan_map_iso-hom-app = refl
-
-    pub multispan_map_iso-inv-app :
-        (⇓ (multispan_map_iso d F).inv).app X
-        ≡ (elim X as (λ i. (multispan (map d F)).obj i ≅⟨ 𝒟 ⟩ F.obj ((multispan d).obj i)) [
-          | WalkingMultispan.left a ↦ Iso.refl 𝒟 (F.obj (d.left a))
-          | WalkingMultispan.right a ↦ Iso.refl 𝒟 (F.obj (d.right a))
-        ]).inv
-    unfolding multispan_map_iso
-    multispan_map_iso-inv-app = refl
-
-pub mod Multicofork where
-  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} where
-    pub map-condition {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {J : MultispanShape {ℓ₅, ℓ₆}}
-        {d : MultispanIndex J 𝒞} (c : Multicofork d) (F : 𝒞 ⥤ 𝒟) (j : J.L.carrier)
-        → (MultispanIndex.map d F).fst j ≫ F $₁ π c (J.fst j)
-          ≐ (MultispanIndex.map d F).snd j ≫ F $₁ π c (J.snd j)
-    map-condition {J} {d} c F j =
-        rw (← out_eq (F.map_comp' (d.left j) (d.right (J.fst j)) c.pt (d.fst j) (π c (J.fst j))),
-            ← out_eq (F.map_comp' (d.left j) (d.right (J.snd j)) c.pt (d.snd j) (π c (J.snd j))),
-            condition)
-          in_refl
-
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄ ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄
-        {J : MultispanShape {ℓ₅, ℓ₆}} {d : MultispanIndex J 𝒞} (c : Multicofork d) (F : 𝒞 ⥤ 𝒟) where
-      -- If `d : MultispanIndex J C`, `c : Multicofork d` and `F : 𝒞 ⥤ 𝒟`,
-      -- this is the induced multicofork of `MultispanIndex.map d F`.
-      abbrev pub map : Multicofork (MultispanIndex.map d F)
-      map = of_π (MultispanIndex.map d F) (F.obj c.pt) (λ i. F $₁ π c i) (map-condition c F)
-
-      pub map-ι-app : (x : WalkingMultispan J)
-          → (⇓ map.ι).app x
-            ≡ (elim x
-                as (λ x.
-                  (MultispanIndex.multispan (MultispanIndex.map d F)).obj x ⟶⟨ 𝒟 ⟩ F.obj c.pt) [
-                    | WalkingMultispan.left a ↦ F $₁ d.fst a ≫ F $₁ π c (J.fst a)
-                    | WalkingMultispan.right a ↦ F $₁ π c a
-                  ])
-      map-ι-app x = refl
-
-      pub map-pt : map.pt ≡ F.obj c.pt
-      map-pt = refl
-
-      -- If `d : MultispanIndex J C`, `c : Multicofork d` and `F : 𝒞 ⥤ 𝒟`,
-      -- the cocone `Functor.map_cocone F c` is colimit iff the multicofork `map c F` is.
-      unfoldable pub is_colimit_map_equiv : IsColimit (Functor.map_cocone F c) ≃ IsColimit map
-      unfolding CategoryStruct-comp π MultispanIndex.multispan_map_iso
-      is_colimit_map_equiv =
-          Equiv.trans
-            (Equiv.symm (
-              IsColimit.precompose_inv_equiv (Iso.symm (MultispanIndex.multispan_map_iso d F))
-                (Functor.map_cocone F c)))
-            (IsColimit.Equiv-Iso-colimit (
-              ext
-                (Iso.refl 𝒟
-                  ((Cocone.precompose (Iso.symm (MultispanIndex.multispan_map_iso d F)).inv).obj
-                    (Functor.map_cocone F c)).pt)
-                λ _. in_eq (simp (Category.id-comp, Category.comp-id))))
-
-      -- If `d : MultispanIndex J C`, `c : Multicofork d` is a colimit multicofork,
-      -- and `F : 𝒞 ⥤ 𝒟` is a functor which preserves the colimit of `MultispanIndex.multispan d`,
-      -- then the multicofork `map c F` is colimit.
-      unfoldable pub is_colimit_map_of_preserves :
-          ⦃pcdF : PreservesColimit (MultispanIndex.multispan d) F⦄ (hc : IsColimit c)
-          → IsColimit map
-      is_colimit_map_of_preserves hc = ⟦ is_colimit_map_equiv ⟧ (is_colimit_of_preserves F hc)
+pub mod PreservesColimitsOfSize where
+  pub under_post {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {X : C} {F : 𝒞 ⥤ 𝒟}
+      ⦃pcosF : PreservesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F⦄
+      → PreservesColimitsOfSize {ℓ₁ ⊔ ℓ₂, ℓ₂, ℓ₃ ⊔ ℓ₄, ℓ₄, ℓ₅, ℓ₆} (Under.post {X = X} F)
+  under_post {X} {F} = mk λ J.
+      let instance cJ = J.coded in λ i. PreservesColimitsOfShape.under_post ⦃𝒥 = i⦄ {X = X} {F = F}
 
 -- ── rulesets
-pub ruleset simps = (MultispanIndex.multispan_map_iso-hom-app,
-    MulticospanIndex.multicospan_map_iso-hom-app, MulticospanIndex.multicospan_map_iso-inv-app,
-    MultispanIndex.multispan_map_iso-inv-app)
+pub ruleset unmarked = (PreservesColimitsOfShape.under_post, PreservesFiniteColimits.under_post,
+    PreservesLimitsOfShape.over_post, PreservesFiniteLimits.over_post,
+    PreservesLimitsOfSize.over_post, PreservesColimitsOfSize.under_post)

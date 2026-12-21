@@ -1,93 +1,44 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Its 80,000 functions take over 2 GiB even at O3, so many reach `mix` and `STEP` through stubs.
+//! Its statics take over 8 GB, so its code reaches them through stubs.
 
-static STEP: u64 = 1;
-static TO_STEP: &'static u64 = &STEP;
+use std::cell::UnsafeCell;
+use std::thread;
 
-pub struct Words(u128, u128, u128, u128);
+const ROOM_BYTES: usize = 2_200_000_000;
 
-/// Each call takes a lot of code to pass these.
-#[inline(never)]
-fn mix(
-    sum: u64,
-    step: &u64,
-    a: u128,
-    b: u128,
-    c: u128,
-    d: u128,
-    e: u128,
-    f: u128,
-    g: u128,
-    h: u128,
-    i: u128,
-    j: u128,
-    k: u128,
-    l: u128,
-) -> u64 {
-    let all = a ^ b ^ c ^ d ^ e ^ f ^ g ^ h ^ i ^ j ^ k ^ l;
-    sum + *step + (all % 256) as u64
+#[derive(Drop)]
+enum Constant {
+    Small(u8),
+    Large([u8; ROOM_BYTES]),
 }
 
-macro_rules! ten_times {
-    ($($it:tt)*) => {
-        $($it)* $($it)* $($it)* $($it)* $($it)* $($it)* $($it)* $($it)* $($it)* $($it)*
-    };
+#[derive(Drop)]
+enum Variable {
+    Empty,
+    Full(UnsafeCell<[u8; ROOM_BYTES]>),
 }
 
-macro_rules! one {
-    () => {
-        #[inline(never)]
-        pub fn run(mut sum: u64, w: &crate::Words) -> u64 {
-            ten_times! { ten_times! {
-                sum = crate::mix(
-                    sum, &crate::STEP, w.0, w.1, w.2, w.3, w.0, w.1, w.2, w.3, w.0, w.1, w.2, w.3,
-                );
-            } }
-            sum
-        }
-    };
+unsafe impl Sync for Variable {}
+
+static THIRTY: Constant = Constant::Small(30);
+static TO_TEN: &'static Constant = &Constant::Small(10);
+static FIRST: Variable = Variable::Empty;
+static SECOND: Variable = Variable::Empty;
+static TO_SECOND: &'static Variable = &SECOND;
+
+fn last_byte(variable: &Variable) -> *mut u8 {
+    unsafe { (variable as *const Variable as *mut u8).add(ROOM_BYTES) }
 }
-
-macro_rules! modules {
-    ($inner:ident: $($name:ident)*) => {
-        $(mod $name { $inner!(); })*
-
-        #[inline(never)]
-        pub fn run(mut sum: u64, w: &crate::Words) -> u64 {
-            $(sum = $name::run(sum, w);)*
-            sum
-        }
-    };
-}
-
-macro_rules! ten {
-    () => { modules!(one: a b c d e f g h i j); };
-}
-
-macro_rules! hundred {
-    () => { modules!(ten: a b c d e f g h i j); };
-}
-
-macro_rules! thousand {
-    () => { modules!(hundred: a b c d e f g h i j); };
-}
-
-macro_rules! ten_thousand {
-    () => { modules!(thousand: a b c d e f g h i j); };
-}
-
-modules!(ten_thousand: a b c d e f g h);
 
 fn main() -> u8 {
-    // The code lies between the read-only statics and those that hold a pointer.
-    let code_size = &TO_STEP as *const &u64 as usize - &STEP as *const u64 as usize;
-    if code_size < 1 << 31 {
+    let (Constant::Small(thirty), Constant::Small(ten)) = (&THIRTY, TO_TEN) else {
         return 1;
-    }
-    if run(0, &Words(1, 2, 4, 8)) != 16 * 100 * 80_000 {
-        return 2;
-    }
-    42
+    };
+    thread::join(
+        || unsafe { *last_byte(&FIRST) = 2 },
+        || unsafe { *last_byte(&SECOND) = *thirty + *ten },
+    );
+    unsafe { *last_byte(&FIRST) + *last_byte(TO_SECOND) }
 }

@@ -1,152 +1,100 @@
--- Copyright (c) 2021 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2024 Lean FRO, LLC. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Gabriel Ebner, Robin Arnez
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
+--
+-- # Further results about `mod`.
+--
+-- This file proves some results about `mod` that are useful for bitblasting,
+-- in particular
+-- `Nat.mod-mul : x % (a * b) ≡ x % a + a * (x / a % b)`
+-- and its corollary
+-- `Nat.mod-pow-succ : x % b ^ (k + 1) ≡ x % b ^ k + b ^ k * ((x / b ^ k) % b)`.
+--
+-- It contains the necessary preliminary results relating order and `*` and `/`.
 
 from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt
+    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
+    has_mul as Nat-has_mul
 from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.Core use ite-eq_left, ite-eq_right, mt
-use mathlib.Core.Core.Bool
-from mathlib.Core.Prelude use
-    Nat-dec_le, Nat-dec_lt, of_decide-eq-false, of_decide-eq-true, if◌then◌else◌
+from mathlib.Core.Prelude use Nat-has_mod, Nat-nat_pow, has_pow_nat
 from mathlib.Prelude.Base use
-    Bool, El-encodes, El-mere, ap, by_em, dec, false, in_and, refl, suc, true, zero, ℕ, ◌+◌, ◌/◌,
-    ◌<ᵖ◌, ◌<◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌
+    ap, or_elim, refl, suc, sym, zero, ℕ, ℕ#, ≡_mere, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌∙◌, ◌≡◌
+from mathlib.Solve.Omega use nat_arith
+use std.Logic.Iff
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le-add_left, le_of_lt-add-one, succ-lt-succ
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-eq-ite
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      ble-eq-true_of_le, le_of_ble-eq-true, le_refl, lt-succ_self, lt_of_le_of_lt, lt_of_lt_of_le,
-      lt_trans, not-succ-le-zero, zero-le
-  pub from mathlib.Base.Nat.Nat use ble, div
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-mod WellFounded where
-  pub mod Nat where
-    pub from mathlib.Core.Wf.WellFounded.Nat use fix
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add_comm, eq-zero-or-pos, mul_assoc, mul_comm, one-mul, pow-succ, right_distrib, zero-mul,
+      zero-ne-one
+  pub from mathlib.Algebra.Arithmetic.NatDiv use
+      add-mul-div_left, add-mul-mod_self_left, div-add-mod, div-zero, mod-add-div, mod-eq_of_lt,
+      mod-zero, mul-mod_left
+  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd-mul_left, dvd-mul_right, mod-mod_of_dvd
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_irrefl, mul-pos, zero-lt-succ
+  pub from mathlib.Core.Prelude.Nat use mod-lt
+  unfoldable pub from mathlib.Base.Nat.Nat use pow
 
 pub mod Nat where
-  pub log2_terminates : (n : ℕ) → n ≥ 2 → n / 2 < n
-  unfolding sub
-  log2_terminates (suc (suc (suc (suc n)))) _ =
-      rw (div-eq-ite, ite-eq_left, in_and (of_decide-eq-true refl) (le-add_left 2 (suc (suc n))))
-        (succ-lt-succ (lt_trans (log2_terminates (suc (suc n)) (le-add_left 2 n)) (lt-succ_self _)))
-  log2_terminates (suc (suc _)) _ = of_decide-eq-true refl
-  log2_terminates _ h = absurd (of_decide-eq-false refl h)
+  pub mul-lt-mul_left : {a b c : ℕ} (a0 : 0 < a) → a * b < a * c ↔ b < c
+  mul-lt-mul_left {a = zero} a0 = absurd (lt_irrefl 0 a0)
+  mul-lt-mul_left {a = suc zero} _ = simp one-mul Iff.rfl
+  mul-lt-mul_left {a = suc (suc a)} {b} {c} _ =
+      simp (right_distrib (a + 1) 1 b, right_distrib (a + 1) 1 c, one-mul)
+        (grind (nat_arith, mul-lt-mul_left {a = suc a} {b = b} {c = c} (zero-lt-succ a)))
 
-  -- Base-two logarithm of natural numbers. Returns ⌊max 0 (log₂ n)⌋.
-  --
-  -- Examples:
-  --  * `log2 0 ≡ 0`
-  --  * `log2 1 ≡ 0`
-  --  * `log2 2 ≡ 1`
-  --  * `log2 4 ≡ 2`
-  --  * `log2 7 ≡ 2`
-  --  * `log2 8 ≡ 3`
-  unfoldable pub log2 : (n : ℕ) → ℕ
-  log2 n =
-      (elim n as (λ _. ℕ → ℕ) [
-        | zero ↦ λ _. 0
-        | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (div n 2)) ]
-      ])
-        n
+  pub mul-lt-mul_right : {a b c : ℕ} (a0 : 0 < a) → b * a < c * a ↔ b < c
+  mul-lt-mul_right {a} {b} {c} a0 = rw (mul_comm b a, mul_comm c a) (mul-lt-mul_left a0)
 
-  log2_rec_irrel : {n k k' : ℕ} (hk : n ≤ k) (hk' : n ≤ k')
-      → (elim k as (λ _. ℕ → ℕ) [
-        | zero ↦ λ _. 0
-        | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (n / 2)) ]
-      ])
-          n
-        ≡ (elim k' as (λ _. ℕ → ℕ) [
-          | zero ↦ λ _. 0
-          | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (n / 2)) ]
-        ])
-            n
-  log2_rec_irrel {n} {k} {k'} hk hk' = go k k' n hk hk'
-    where
-      st : (i j m : ℕ)
-          → (m ≥ 2
-              → (elim i as (λ _. ℕ → ℕ) [
-                | zero ↦ λ _. 0
-                | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (n / 2)) ]
-              ])
-                  (m / 2)
-                ≡ (elim j as (λ _. ℕ → ℕ) [
-                  | zero ↦ λ _. 0
-                  | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (n / 2)) ]
-                ])
-                    (m / 2))
-          → (c : Bool) → ble 2 m ≡ c
-          → elim c [
-            | false ↦ 0
-            | true ↦ suc (
-                (elim i as (λ _. ℕ → ℕ) [
-                  | zero ↦ λ _. 0
-                  | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (n / 2)) ]
-                ])
-                  (m / 2))
-          ]
-            ≡ elim c [
-              | false ↦ 0
-              | true ↦ suc (
-                  (elim j as (λ _. ℕ → ℕ) [
-                    | zero ↦ λ _. 0
-                    | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (n / 2)) ]
-                  ])
-                    (m / 2))
-            ]
-      st i j m ih false _ = refl
-      st i j m ih true e = ap suc (ih (le_of_ble-eq-true e))
+  pub lt_of_mul-lt-mul_left : {a b c : ℕ} (h : a * b < a * c) → b < c
+  lt_of_mul-lt-mul_left {a = zero} {b} {c} h =
+      absurd (lt_irrefl 0 (rw (zero-mul b, zero-mul c) at h))
+  lt_of_mul-lt-mul_left {a = suc a} h = (mul-lt-mul_left (zero-lt-succ a)).0 h
 
-      go : (i j m : ℕ)
-          → m ≤ i
-          → m ≤ j
-          → (elim i as (λ _. ℕ → ℕ) [
-            | zero ↦ λ _. 0
-            | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (n / 2)) ]
-          ])
-              m
-            ≡ (elim j as (λ _. ℕ → ℕ) [
-              | zero ↦ λ _. 0
-              | suc (_ → ih) ↦ λ n. elim (ble 2 n) [ false ↦ 0 | true ↦ suc (ih (n / 2)) ]
-            ])
-                m
-      go zero zero m _ _ = refl
-      go zero (suc j) zero _ _ = refl
-      go zero (suc j) (suc m) h _ = absurd (not-succ-le-zero m h)
-      go (suc i) zero zero _ _ = refl
-      go (suc i) zero (suc m) _ h = absurd (not-succ-le-zero m h)
-      go (suc i) (suc j) m h h' =
-          st i j m
-            (λ t.
-              go i j (m / 2) (le_of_lt-add-one (lt_of_lt_of_le (log2_terminates m t) h))
-                (le_of_lt-add-one (lt_of_lt_of_le (log2_terminates m t) h')))
-            (ble 2 m) refl
+  pub lt_of_mul-lt-mul_right : {a b c : ℕ} (h : b * a < c * a) → b < c
+  lt_of_mul-lt-mul_right {a} {b} {c} h =
+      lt_of_mul-lt-mul_left (rw (mul_comm b a, mul_comm c a) at h)
 
-  pub log2_def : (n : ℕ) → log2 n ≡ (if 2 ≤ᵖ n then log2 (n / 2) + 1 else 0)
-  unfolding log2
-  log2_def zero = refl
-  log2_def (suc n) =
-      by_em (2 ≤ n + 1)
-        (λ h. simp (ite-eq_left h) (
-          simp (ble-eq-true_of_le h) (
-            ap suc (
-              log2_rec_irrel (le_of_lt-add-one (log2_terminates (n + 1) h))
-                (le_refl (suc n / 2))))))
-        λ h.
-          simp (ite-eq_right λ x. h (dec x))
-            (simp (Bool.of_not-eq-true (mt le_of_ble-eq-true h)) refl)
+  pub div-lt_of_lt-mul : {m n k : ℕ} (h : m < n * k) → m / n < k
+  div-lt_of_lt-mul {n} h = lt_of_mul-lt-mul_left {a = n} (omega nat_arith)
 
-  pub log2-le_self : (n : ℕ) → log2 n ≤ n
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  log2-le_self n =
-      WellFounded.Nat.fix {motive = λ n. log2 n ≤ n} (λ x. x)
-        (λ n a. rw log2_def (
-          by_em (2 ≤ n)
-            (λ h.
-              rw (ite-eq_left h)
-                let this = a (n / 2) (log2_terminates n h) in
-                  lt_of_le_of_lt this (log2_terminates n h))
-            λ h. rw (ite-eq_right h) (zero-le n)))
-        n
+  pub mod-mul_right_div_self : (m n k : ℕ) → m % (n * k) / n ≡ m / n % k
+  mod-mul_right_div_self m n k =
+      or_elim (eq-zero-or-pos n) (λ h. simp (h, zero-mul, mod-zero, div-zero))
+        λ hn.
+          or_elim (eq-zero-or-pos k) (λ h. grind only (h, mod-zero))
+            λ hk.
+              rw (mul_assoc, add-mul-div_left _ _ hn, add-mul-mod_self_left,
+                  mod-eq_of_lt (div-lt_of_lt-mul (mod-lt m (mul-pos hn hk))))
+                at (ap (λ x. x / n % k) (mod-add-div m (n * k)))
+
+  pub mod-mul_left_div_self : (m n k : ℕ) → m % (k * n) / n ≡ m / n % k
+  mod-mul_left_div_self m n k = rw (mul_comm k n, mod-mul_right_div_self)
+
+  pub mod-mul_right_mod : (a b c : ℕ) → a % (b * c) % b ≡ a % b
+  mod-mul_right_mod a b c = search (dvd-mul_right, mod-mod_of_dvd)
+
+  pub mod-mul_left_mod : (a b c : ℕ) → a % (b * c) % c ≡ a % c
+  mod-mul_left_mod a b c = search (mod-mod_of_dvd, dvd-mul_left)
+
+  pub mod-mul : {a b x : ℕ} → x % (a * b) ≡ x % a + a * (x / a % b)
+  mod-mul {a} {b} {x} =
+      rw (add_comm, ← div-add-mod (x % (a * b)) a, mod-mul_right_mod, mod-mul_right_div_self)
+
+  pub mod-pow-succ : {x b k : ℕ} → x % b ^ (k + 1) ≡ x % b ^ k + b ^ k * (x / b ^ k % b)
+  mod-pow-succ = rw (pow-succ, mod-mul)
+
+  pub two-pow-mod-two-eq-zero : {n : ℕ} → ℕ# 2 ^ n % 2 ≡ 0 ↔ 0 < n
+  unfolding pow
+  two-pow-mod-two-eq-zero {n = zero} =
+      (λ e. absurd (zero-ne-one (sym e)), λ h. absurd (lt_irrefl 0 h))
+  two-pow-mod-two-eq-zero {n = suc n} = (λ _. zero-lt-succ n, λ _. mul-mod_left (2 ^ n) 2)
+
+  pub two-pow-mod-two-eq-one : {n : ℕ} → ℕ# 2 ^ n % 2 ≡ 1 ↔ n ≡ 0
+  unfolding pow
+  two-pow-mod-two-eq-one {n = zero} = (λ _. refl, λ _. refl)
+  two-pow-mod-two-eq-one {n = suc n} =
+      (λ e. absurd (zero-ne-one (sym (mul-mod_left (2 ^ n) 2) ∙ e)), λ e. absurd (omega nat_arith))
+
+-- ── rulesets
+pub ruleset simps = (Nat.mul-lt-mul_left, Nat.mul-lt-mul_right, Nat.two-pow-mod-two-eq-one,
+    Nat.mod-mul_right_mod, Nat.mod-mul_left_mod, Nat.two-pow-mod-two-eq-zero)

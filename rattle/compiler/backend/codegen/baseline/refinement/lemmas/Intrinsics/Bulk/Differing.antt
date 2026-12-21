@@ -1,98 +1,160 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The lowest bit of a difference is in the lowest byte that differs.
+-- The first byte that differs decides how two runs of bytes compare as numbers.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Values use word_bytes-suc, word_bytes-zero
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Bulk.Comparing use Decide, order_word
+from Rattle.x64_refinement.specs.Lemmas.Values use Represents
+from RattleFunction.Agreement use Encodes
 from RattleFunction.Proofs.Blocks use by_test
-from RattleLemmas.Bits use count_trailing_zeros
-from RattleLemmas.Proofs.Bits.Counting use count_trailing_zeros_even, count_trailing_zeros_odd
-from RattleLemmas.Proofs.Numbers use odd_or_even
-from native.Bool use eqb
-from native.Nat use pow-suc
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleIntegers.Integer use negsuc, pos
+from RattleLanguage.Bytes use Bytes, byte_number, read_digits, read_number
+from RattleLanguage.Operators use ordering
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use i8
+from RattleLanguage.Target use big_endian
+from RattleLanguage.Value use Byte, Provenance, byte, int, uninit
+from RattleMemory.Memory use Memory
+from native.Bool use ltb
+from std.Logic use inl, inr
+from std.Option use some, some-injective
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-abbrev eight_more : ℕ → ℕ
-eight_more width = suc (suc (suc (suc (suc (suc (suc (suc width)))))))
+pub record AreDigits (count : ℕ) (bytes : Bytes) (digit : ℕ → ℕ) : Type 0 where
+  pub each : (i n : ℕ) → i < count → byte_number (bytes i) ≡ some n → (n ≡ digit i) × n < 256
 
-skips_byte : (width n : ℕ)
-    → n % 256 ≡ 0
-    → count_trailing_zeros (eight_more width) n ≡ 8 + count_trailing_zeros width (n / 256)
-skips_byte width n is_clear =
-    let even = λ (left m : ℕ). count_trailing_zeros_even left m in
-    let whole : n / 2 / 2 / 2 / 2 / 2 / 2 / 2 / 2 ≡ n / 256 = omega only in
-    omega only (even _ n (omega only is_clear), even _ (n / 2) (omega only is_clear),
-      even _ (n / 2 / 2) (omega only is_clear), even _ (n / 2 / 2 / 2) (omega only is_clear),
-      even _ (n / 2 / 2 / 2 / 2) (omega only is_clear),
-      even _ (n / 2 / 2 / 2 / 2 / 2) (omega only is_clear),
-      even _ (n / 2 / 2 / 2 / 2 / 2 / 2) (omega only is_clear),
-      even width (n / 2 / 2 / 2 / 2 / 2 / 2 / 2) (omega only is_clear),
-      ap (count_trailing_zeros width) whole)
+record Split (count : ℕ) (bytes : Bytes) (digit : ℕ → ℕ) (n : ℕ) : Type 0 where
+  high : ℕ
+  has_high : read_digits count (λ i. bytes (suc i)) ≡ some high
+  is_sum : (n ≡ digit 0 + 256 * high) × digit 0 < 256
 
-stops_by : (width n bound : ℕ)
-    → (n % 2 ≡ 0 → count_trailing_zeros width (n / 2) < bound)
-    → count_trailing_zeros (suc width) n < suc bound
-stops_by width n _ later = elim (odd_or_even n) [
-  | inl odd ↦ omega only (count_trailing_zeros_odd width n odd)
-  | inr even ↦ omega only (count_trailing_zeros_even width n even, later even)
-]
+split : (count : ℕ) (bytes : Bytes) (digit : ℕ → ℕ) (n : ℕ)
+    → AreDigits (suc count) bytes digit
+    → read_digits (suc count) bytes ≡ some n
+    → Split count bytes digit n
+split count bytes _ n digits found =
+    let (low, has_low, rest) = bind_found (byte_number (bytes 0)) _ found in
+    let (high, has_high, sum) = bind_found (read_digits count λ i. bytes (suc i)) _ rest in
+    record {
+      high = high;
+      has_high = has_high;
+      is_sum =
+          omega only (digits.each 0 low omega has_low, some-injective (low + 256 * high) n sum);
+    }
 
-stops_in_byte : (width n : ℕ) → ¬ (n % 256 ≡ 0) → count_trailing_zeros (eight_more width) n < 8
-stops_in_byte _ _ is_set = stops_by _ _ 7 λ a. stops_by _ _ 6 λ b. stops_by _ _ 5 λ c.
-    stops_by _ _ 4 λ d. stops_by _ _ 3 λ e. stops_by _ _ 2 λ f.
-      stops_by _ _ 1 λ g. stops_by _ _ 0 λ h. absurd (omega only (is_set, a, b, c, d, e, f, g, h))
+higher : {count : ℕ} {bytes : Bytes} {digit : ℕ → ℕ}
+    → AreDigits (suc count) bytes digit
+    → AreDigits count (λ i. bytes (suc i)) λ i. digit (suc i)
+higher digits = record { each = λ i n inside. digits.each (suc i) n omega }
 
-abbrev pub DifferFirstAt : (a b count index : ℕ) → Type 0
-DifferFirstAt a b count index =
-    (index < count)
-    × ((i : ℕ) → i < index → word_bytes a i ≡ word_bytes b i)
-    × ¬ (word_bytes a index ≡ word_bytes b index)
+same_digits : (count : ℕ) (a b : Bytes) (x y : ℕ → ℕ) (m n : ℕ)
+    → AreDigits count a x
+    → AreDigits count b y
+    → read_digits count a ≡ some m
+    → read_digits count b ≡ some n
+    → ((i : ℕ) → i < count → x i ≡ y i)
+    → m ≡ n
+same_digits zero _ _ _ _ m n _ _ first second _ = some-injective m n (sym first ∙ second)
+same_digits (suc count) a b x y m n has_x has_y first second agree =
+    let one = split count a x m has_x first in
+    let other = split count b y n has_y second in
+    omega only (one.is_sum, other.is_sum, agree 0 omega,
+      same_digits count _ _ _ _ one.high other.high (higher has_x) (higher has_y) one.has_high
+        other.has_high λ i inside. agree (suc i) omega)
 
--- The numbers have `count` bytes, and the difference wraps in `more` further ones.
-pub first_to_differ : (count more a b difference : ℕ)
-    → (a < 256 ^ count) × (b < 256 ^ count) × ¬ (a ≡ b)
-    → (difference + a ≡ b) ⊎ (difference + a ≡ b + 256 ^ (count + more))
-    → DifferFirstAt a b count (count_trailing_zeros (8 * (count + more)) difference / 8)
-first_to_differ zero _ _ _ _ small _ = absurd (omega only small)
-first_to_differ (suc count) more a b difference small wraps =
-    let rest = 8 * (count + more) in
-    let width : 8 * (suc count + more) ≡ eight_more rest = omega only in
-    let fewer = pow-suc 256 count in
-    let all = pow-suc 256 (count + more) in
-    by_test (eqb (difference % 256) 0)
-      (λ is_clear.
-        let clear : difference % 256 ≡ 0 = grind_qf only is_clear in
-        let (inside, same, differs) =
-          first_to_differ count more (a / 256) (b / 256) (difference / 256)
-            (omega only (small, wraps, fewer, all, clear)) (omega only (wraps, all, clear)) in
-        let later = count_trailing_zeros rest (difference / 256) / 8 in
-        let is_later : count_trailing_zeros (eight_more rest) difference / 8 ≡ suc later =
-          omega only (skips_byte rest difference clear) in
-        let below : (i : ℕ) → i < suc later → word_bytes a i ≡ word_bytes b i = elim [
-          | zero ↦ λ _. omega only (word_bytes-zero a, word_bytes-zero b, wraps, all, clear)
-          | suc i ↦
-              λ early. word_bytes-suc a i ∙ same i (omega only early) ∙ sym (word_bytes-suc b i)
-        ] in
-        rw (width, is_later) (omega only inside, below,
-            λ equal. differs (sym (word_bytes-suc a later) ∙ equal ∙ word_bytes-suc b later)))
-      λ is_set.
-        let set : ¬ (difference % 256 ≡ 0) = grind_qf only is_set in
-        let is_first : count_trailing_zeros (eight_more rest) difference / 8 ≡ 0 =
-          omega only (stops_in_byte rest difference set) in
-        rw (width, is_first) (omega only, λ _ never. absurd (omega only never),
-            λ equal. omega only (word_bytes-zero a, word_bytes-zero b, equal, wraps, all, set))
+-- The highest digit that differs decides.
+smaller_digit : (count : ℕ) (a b : Bytes) (x y : ℕ → ℕ) (m n place : ℕ)
+    → AreDigits count a x
+    → AreDigits count b y
+    → read_digits count a ≡ some m
+    → read_digits count b ≡ some n
+    → place < count
+    → ((i : ℕ) → place < i → i < count → x i ≡ y i)
+    → x place < y place
+    → m < n
+smaller_digit zero _ _ _ _ _ _ _ _ _ _ _ inside _ _ = absurd omega
+smaller_digit (suc count) a b x y m n zero has_x has_y first second _ agree is_less =
+    let one = split count a x m has_x first in
+    let other = split count b y n has_y second in
+    omega only (one.is_sum, other.is_sum, is_less,
+      same_digits count _ _ _ _ one.high other.high (higher has_x) (higher has_y) one.has_high
+        other.has_high λ i inside. agree (suc i) omega omega)
+smaller_digit (suc count) a b x y m n (suc place) has_x has_y first second inside agree is_less =
+    let one = split count a x m has_x first in
+    let other = split count b y n has_y second in
+    omega only (one.is_sum, other.is_sum,
+      smaller_digit count _ _ _ _ one.high other.high place (higher has_x) (higher has_y)
+        one.has_high other.has_high omega (λ i above below. agree (suc i) omega omega) is_less)
 
-pub shifted_byte :
-    (word index : ℕ) → index < 8 → word / 2 ^ (8 * index % 64) % 2 ^ 8 ≡ word_bytes word index
-shifted_byte _ zero _ = refl
-shifted_byte _ (suc zero) _ = refl
-shifted_byte _ (suc (suc zero)) _ = refl
-shifted_byte _ (suc (suc (suc zero))) _ = refl
-shifted_byte _ (suc (suc (suc (suc zero)))) _ = refl
-shifted_byte _ (suc (suc (suc (suc (suc zero))))) _ = refl
-shifted_byte _ (suc (suc (suc (suc (suc (suc zero)))))) _ = refl
-shifted_byte _ (suc (suc (suc (suc (suc (suc (suc zero))))))) _ = refl
-shifted_byte _ (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) never = absurd (omega only never)
+backwards : {count : ℕ} {bytes : Bytes} {digit : ℕ → ℕ}
+    → AreDigits count bytes digit
+    → AreDigits count (λ i. bytes (count - 1 - i)) λ i. digit (count - 1 - i)
+backwards {count} digits = record { each = λ i n inside. digits.each (count - 1 - i) n omega }
+
+smaller_byte : (count : ℕ) (a b : Bytes) (x y : ℕ → ℕ) (m n first : ℕ)
+    → AreDigits count a x
+    → AreDigits count b y
+    → read_number big_endian count a ≡ some m
+    → read_number big_endian count b ≡ some n
+    → first < count
+    → ((i : ℕ) → i < first → x i ≡ y i)
+    → x first < y first
+    → m < n
+smaller_byte count _ _ x y m n first has_x has_y is_m is_n inside agree is_less =
+    let back : count - 1 - (count - 1 - first) ≡ first = omega in
+    smaller_digit count _ _ _ _ m n (count - 1 - first) (backwards has_x) (backwards has_y) is_m
+      is_n omega (λ i above below. agree (count - 1 - i) omega) (rw back is_less)
+
+same_bytes : (count : ℕ) (a b : Bytes) (x y : ℕ → ℕ) (m n : ℕ)
+    → AreDigits count a x
+    → AreDigits count b y
+    → read_number big_endian count a ≡ some m
+    → read_number big_endian count b ≡ some n
+    → ((i : ℕ) → i < count → x i ≡ y i)
+    → m ≡ n
+same_bytes count _ _ _ _ m n has_x has_y is_m is_n agree =
+    same_digits count _ _ _ _ m n (backwards has_x) (backwards has_y) is_m is_n
+      λ i inside. agree (count - 1 - i) omega
+
+is_digit : (Describes : Provenance → Type 0) (memory : Memory) (own : Byte) (actual n : ℕ)
+    → Encodes Describes memory own actual
+    → byte_number own ≡ some n
+    → n ≡ actual
+is_digit _ _ uninit _ _ _ never = absurd (cc only never)
+is_digit _ _ (byte _ _) _ _ stands found = grind_qf only (stands.0, found)
+
+pub are_digits :
+    (Describes : Provenance → Type 0) (memory : Memory) (size : ℕ) (loaded : Bytes) (actual : ℕ → ℕ)
+    → ((i : ℕ) → i < size → Encodes Describes memory (loaded i) (actual i) × actual i < 256)
+    → AreDigits size loaded actual
+are_digits Describes memory _ loaded actual stands = record {
+  each = λ i n inside is_number.
+      let same = is_digit Describes memory (loaded i) (actual i) n (stands i inside).0 is_number in
+      (same, omega only (same, (stands i inside).1));
+}
+
+pub gives_order :
+    (Public : Provenance → Type 0) (size left right : ℕ) (bytes : ℕ → ℕ) (x y : Bytes) (m n a b : ℕ)
+    → AreDigits size x (λ i. bytes (left + i)) × AreDigits size y (λ i. bytes (right + i))
+    → (read_number big_endian size x ≡ some m) × (read_number big_endian size y ≡ some n)
+    → Decide left right bytes size a b
+    → Represents Public (order_word a b) (int i8 (ordering (pos m) (pos n)))
+gives_order _ size _ _ _ x y m n a b digits numbers (inl (same, equal)) =
+    let is_same = same_bytes size x y _ _ m n digits.0 digits.1 numbers.0 numbers.1 same in
+    let is_zero : ordering (pos m) (pos n) ≡ pos 0 = grind_qf only is_same in
+    rw is_zero (refl, grind_qf only equal, tt)
+gives_order _ size _ _ _ x y m n a b digits numbers (inr (i, inside, same, is_a, is_b, differ)) =
+    by_test (ltb a b)
+      (λ is_less.
+        let below =
+          smaller_byte size x y _ _ m n i digits.0 digits.1 numbers.0 numbers.1 inside same
+            (grind_qf only (is_less, is_a, is_b)) in
+        let is_minus : ordering (pos m) (pos n) ≡ negsuc 0 = grind_qf only below in
+        rw (is_minus, is_less) (refl, refl, tt))
+      λ is_more.
+        let above =
+          smaller_byte size y x _ _ n m i digits.1 digits.0 numbers.1 numbers.0 inside
+            (λ k before. sym (same k before)) (grind_qf only (is_more, differ, is_a, is_b)) in
+        let is_plus : ordering (pos m) (pos n) ≡ pos 1 = grind_qf only above in
+        rw is_plus (refl, grind_qf only (is_more, differ), tt)

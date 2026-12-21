@@ -1,22 +1,26 @@
--- expect: reject [NotStructural] cnt
--- message: descends 2 constructors deep, which `C` does not support, because the type has a path constructor
--- code: match-call-too-deep-for-its-type cnt
+-- expect: reject [NotStructural] cntE
+-- message: descends 2 constructors deep, which `E` does not support, because the type is declared in a `mutual` block that has a path constructor
+-- code: match-call-too-deep-for-its-type cntE
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A higher inductive type has no `Below` (it is derived for plain data types alone), so a call two constructors deep through its point constructors
--- is refused at the call, the reason named (matches §11.4, §11.10).
+-- A sort of a mutual data signature with a path constructor has no `Below`, so a call two constructors deep is refused at the call, the reason named (matches §11.4).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data C : Type 0 where
-  pt : C
-  nx : C → C
-  lp : (i : 𝕀) → C [ i = 0 ↦ pt | i = 1 ↦ pt ]
+mutual
+  data E : Type 0 where
+    ez : E
+    es : O → E
+  data O : Type 0 where
+    os : E → O
+  data S : Type 0 where
+    base : S
+    loop : (i : 𝕀) → S [ i = 0 ↦ base | i = 1 ↦ base ]
 
-abbrev cnt : C → ℕ
-cnt pt = zero
-cnt (nx pt) = zero
-cnt (nx (nx c)) = suc (cnt c)
-cnt (nx (lp i)) = zero
-cnt (lp i) = zero
+abbrev mutual
+  cntE : E → ℕ
+  cntE ez = zero
+  cntE (es (os e)) = suc (cntE e)
+  cntO : O → ℕ
+  cntO (os e) = cntE e

@@ -1,18 +1,21 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-#include <stdint.h>
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//tests:defs.bzl", "program_test")
 
-typedef struct { uint8_t bytes[2200000000]; } Large;
+cc_library(
+    name = "callers",
+    srcs = ["callers.c"],
+)
 
-// `after` lies above `it` on the stack.
-uint64_t ends(int a, int b, int c, int d, int e, int f, Large it, uint64_t after) {
-  return it.bytes[0] + it.bytes[sizeof it - 1] + after;
-}
-
-Large with_ends(uint8_t first, uint8_t last) {
-  static Large it;
-  it.bytes[0] = first;
-  it.bytes[sizeof it - 1] = last;
-  return it;
-}
+program_test(
+    name = "late_return",
+    cc_deps = [":callers"],
+    interpret = False,
+    proved = False,
+    deps = [
+        "//library/access",
+        "//library/std",
+    ],
+)

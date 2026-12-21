@@ -1,8 +1,15 @@
--- expect: reject [IllSorted] t
+-- expect: reject [BoundaryMismatch] p
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What 𝔽 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
--- types"). Here the second part of a disjunction is `the 𝔽 ⊥`. It would evaluate to one, so nothing but that grammar refuses it.
+-- At [i = 0] → A two values are compared under i = 0, applied to the proof: two distinct
+-- VARIABLES f, g of that type are still distinct there (f * ≢ g *). (The negative side of
+-- accept/cubical/PartialElementsEqualUnderTheirFace: being compared under the face identifies
+-- g i with g 0, not f with g.)
+n1 : (A B : Type 0) (i : 𝕀) (f g : [i = 0] → A) (h : ([i = 0] → A) → B) → B
+n1 = λ A B (i : 𝕀) f g h. h f
 
-t : (A : Type 0) (a : A) (i : 𝕀) → [i = 0 ∨ the 𝔽 ⊥] → A
-t = λ A a (i : 𝕀). λ [i = 0 ∨ the 𝔽 ⊥]. a
+n2 : (A B : Type 0) (i : 𝕀) (f g : [i = 0] → A) (h : ([i = 0] → A) → B) → B
+n2 = λ A B (i : 𝕀) f g h. h g
+
+p : (A B : Type 0) (i : 𝕀) (f g : [i = 0] → A) (h : ([i = 0] → A) → B) → Path B (n1 A B i f g h) (n2 A B i f g h)
+p = λ A B (i : 𝕀) f g h. ⟨_⟩ n1 A B i f g h

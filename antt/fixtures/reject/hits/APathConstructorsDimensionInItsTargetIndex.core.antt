@@ -1,16 +1,8 @@
--- expect: reject [NotStrictlyPositive] D
+-- expect: reject [InvalidSignature] D
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A constructor's target indices are typed over the parameters and the external fields
--- (docs/kernel/theory-data.md, row S5), and "No field's type, no index term and no infinitary
--- domain can mention" a dimension (17.2). Here every field and face is in order, and the index
--- `loop i` alone names the dimension.
--- Twin: accept/hits/APathConstructorsDimensionInItsTargetIndexTwin.core.antt.
+-- In a boundary term a tube's face is made of ⊤, ⊥, equations of dimensions, ∧ and ∨ (docs/kernel/signatures.md, R2). `b` is a constructor.
 
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
-
-data D : S¹ → Type 0 where
-  d : D base
-  c : (i : 𝕀) → D (loop i) [i = 0 ↦ d | i = 1 ↦ d]
+data D : Type 0 where
+  b : D
+  p : (i : 𝕀) → D [i = 0 ↦ hcom 0 1 D [b ↦ _. b] b | i = 1 ↦ b]

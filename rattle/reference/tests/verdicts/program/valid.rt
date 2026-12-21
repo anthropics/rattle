@@ -1,6 +1,12 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= valid
+//= invalid: a bound doesn't hold
 
-fn main() -> u8 { *Box::new(1) }
+trait B {}
+trait A {
+    type X: B;
+}
+fn g<T: B>() {}
+fn h<U, T: A<X = U>>() { g::<U>(); }
+fn main() -> u8 { 0 }

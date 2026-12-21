@@ -1,8 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: nothing visible has this name
+//= invalid: a constant calls a function
 
-struct V<X = Missing>(X);
-
+fn f() -> u32 { 1 } const A: u32 = f();
 fn main() -> u8 { 0 }

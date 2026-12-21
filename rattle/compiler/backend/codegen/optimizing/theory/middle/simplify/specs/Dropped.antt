@@ -1,85 +1,98 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A store drops out where later stores of the block write each of its bytes again, and nothing up
--- to the last of them reads those bytes or moves the address.
+-- A write into the area drops out where, on every way on, its bytes are written again before
+-- anything can read them. Each point of the function has a set of such bytes.
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use Code, Graph, Line, call, plain
+from Rattle.mid.specs.Graph use Code, End, Graph, Line, plain, return
 from Rattle.mid.specs.Meaning use Regs, address
 from Rattle.mid.types use Addr, Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Blocks use next
 from Rattle.simplify_theory.specs.Fused use Quiet
-from Rattle.simplify_theory.specs.Uses use All, OfReg, base, index, output
 from RattleLemmas.Widths use bytes
 from native.List use get_elem?
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Option use some
 from std.Path use ◌≡◌
 
--- the two ranges of bytes share none, wherever both fit in the address space
-abbrev pub Clear : Width → Addr → Width → Addr → Type 0
-Clear w a x b =
-    (area : ℕ) (ρ : Regs)
-    → address area ρ a + bytes (width w) < 2 ^ 64
-    → address area ρ b + bytes (width x) < 2 ^ 64
-    → (address area ρ a + bytes (width w) ≤ address area ρ b)
-      ⊎ (address area ρ b + bytes (width x) ≤ address area ρ a)
+-- bytes of the area, by their distance from its start
+abbrev pub Dead : Type 0
+Dead = ℕ → Bool
 
--- what an instruction between the stores does to memory: nothing, a load of other bytes, or a store
--- of any
-abbrev pub Ways : Width → Addr → Inst → Type 0
-Ways w a i =
-    Quiet (plain i)
-    ⊎ ((x : Width) × (d : Reg) × (b : Addr) × (i ≡ Inst.Load x d b) × Clear w a x b)
-    ⊎ ((x : Width) × (b : Addr) × (v : Operand) × (i ≡ Inst.Store x b v))
+abbrev pub Less : Dead → Dead → Type 0
+Less D E = (p : ℕ) → D p ≡ true → E p ≡ true
 
--- the register that the instruction writes is no part of the address
-abbrev pub Leaves : Addr → Inst → Type 0
-Leaves a i =
-    (d : ℕ)
-    → output i ≡ some d
-    → OfReg (λ r. ¬ (r ≡ d)) (base a.base) × OfReg (λ r. ¬ (r ≡ d)) (index a.index)
+abbrev pub Empty : Dead → Type 0
+Empty D = (p : ℕ) → ¬ (D p ≡ true)
 
-abbrev pub Passes : Width → Addr → Line → Type 0
-Passes w a (call g args results) = ⊥
-Passes w a (plain i) = Ways w a i × Leaves a i
+abbrev pub In : (p start n : ℕ) → Type 0
+In p start n = (start ≤ p) × (p < start + n)
 
--- byte i of the range from a is one of the x bytes from b, wherever both fit in the address space
-abbrev pub Hits : Width → Addr → ℕ → Width → Addr → Type 0
-Hits w a i x b =
-    (area : ℕ) (ρ : Regs)
-    → address area ρ a + bytes (width w) < 2 ^ 64
-    → address area ρ b + bytes (width x) < 2 ^ 64
-    → (address area ρ b ≤ address area ρ a + i)
-      × (address area ρ a + i < address area ρ b + bytes (width x))
+-- the address is this far into the area
+abbrev pub At : Addr → ℕ → Type 0
+At a start = (area : ℕ) (ρ : Regs) → area < 2 ^ 63 → address area ρ a ≡ area + start
 
--- the line stores to byte i of the range
-abbrev pub Covers : Width → Addr → ℕ → Line → Type 0
-Covers w a i (call g args results) = ⊥
-Covers w a i (plain j) =
-    (x : Width) × (b : Addr) × (v : Operand) × (j ≡ Inst.Store x b v) × Hits w a i x b
+-- Of the n bytes at the address, with D the set before a line and E the set after it.
+mod _ (a : Addr) (n : ℕ) where
+  abbrev pub Misses : Dead → Type 0
+  Misses D = (start : ℕ) × At a start × ((p : ℕ) → D p ≡ true → ¬ In p start n)
 
-abbrev pub Any : (Line → Type 0) → List Line → Type 0
-Any P [] = ⊥
-Any P (x ∷ xs) = P x ⊎ Any P xs
+  abbrev pub Holds : Dead → Type 0
+  Holds D = (start : ℕ) × At a start × ((p : ℕ) → D p ≡ true → In p start n)
 
-pub data DropLines : List Line → List Line → Type 0 where
-  done : DropLines [] []
-  same : {xs ys : List Line} (x : Line) → DropLines xs ys → DropLines (x ∷ xs) (x ∷ ys)
-  dropped : {xs ys : List Line} (w : Width) (a : Addr) (s : Operand) (between : List Line)
-      → All (Passes w a) between
-      → ((i : ℕ) → i < bytes (width w) → Any (Covers w a i) between)
-      → DropLines xs ys
-      → DropLines (plain (Inst.Store w a s) ∷ (between ++ xs)) (plain Inst.Nop ∷ (between ++ ys))
+  abbrev pub Writes : Dead → Dead → Type 0
+  Writes D E =
+      Less D E ⊎ ((start : ℕ) × At a start × ((p : ℕ) → D p ≡ true → In p start n ⊎ (E p ≡ true)))
 
-abbrev pub DropCode : Code → Code → Type 0
-DropCode c c' = DropLines c.0 c'.0 × (c'.1 ≡ c.1)
+  abbrev pub Unread : Dead → Dead → Type 0
+  Unread D E = Less D E × (start : ℕ) × At a start × ((p : ℕ) → In p start n → E p ≡ true)
 
-pub record Dropped (G G' : Graph) : Type 0 where
+pub data Step (D E : Dead) : Line → Line → Type 0 where
+  whole : (x : Line) → Empty D → Step D E x x
+  quiet : (i : Inst) → Quiet (plain i) → Less D E → Step D E (plain i) (plain i)
+  loads : (w : Width) (d : Reg) (a : Addr)
+      → Misses a (bytes (width w)) D
+      → Less D E
+      → Step D E (plain (Inst.Load w d a)) (plain (Inst.Load w d a))
+  stores : (w : Width) (a : Addr) (v : Operand)
+      → Writes a (bytes (width w)) D E
+      → Step D E (plain (Inst.Store w a v)) (plain (Inst.Store w a v))
+  -- a copy between places that are apart reads none of what it writes
+  copies : (d a : Addr) (n : ℕ) (apart : Bool)
+      → Misses a n D ⊎ ((apart ≡ true) × Holds d n D)
+      → Writes d n D E
+      → Step D E (plain (Inst.Copy d a n apart)) (plain (Inst.Copy d a n apart))
+  no_store : (w : Width) (a : Addr) (v : Operand)
+      → Unread a (bytes (width w)) D E
+      → Step D E (plain (Inst.Store w a v)) (plain Inst.Nop)
+  no_copy : (d a : Addr) (n : ℕ) (apart : Bool)
+      → Unread d n D E
+      → Step D E (plain (Inst.Copy d a n apart)) (plain Inst.Nop)
+
+pub data Steps : Dead → List Line → List Line → Dead → Type 0 where
+  done : {D : Dead} → Steps D [] [] D
+  more : {D E F : Dead} {x y : Line} {xs ys : List Line}
+      → Step D E x y
+      → Steps E xs ys F
+      → Steps D (x ∷ xs) (y ∷ ys) F
+
+-- nothing is dead at a return, and what is dead at another end is so where it goes
+abbrev pub Ends : (ℕ → Dead) → Dead → End → Type 0
+Ends entry F e =
+    ((vs : List Operand) → e ≡ return vs → Empty F)
+    × ((ρ : Regs) (l : ℕ) → next e ρ ≡ some l → Less F (entry l))
+
+abbrev pub Forgets : (ℕ → Dead) → ℕ → Code → Code → Type 0
+Forgets entry l c c' = (F : Dead) × Steps (entry l) c.0 c'.0 F × Ends entry F c.1 × (c'.1 ≡ c.1)
+
+pub record Forgotten (G G' : Graph) : Type 0 where
   pub params : G'.params ≡ G.params
   pub area : G'.area ≡ G.area
+  pub entry : ℕ → Dead
   pub blocks : (l : ℕ) (c : Code)
       → get_elem? G.blocks l ≡ some c
-      → (c' : Code) × (get_elem? G'.blocks l ≡ some c') × DropCode c c'
+      → (c' : Code) × (get_elem? G'.blocks l ≡ some c') × Forgets entry l c c'

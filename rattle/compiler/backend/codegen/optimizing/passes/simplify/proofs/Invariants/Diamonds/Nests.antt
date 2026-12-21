@@ -2,38 +2,49 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Nests {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Picking {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Copying use OnlyListed
 
-abbrev pub diamonds-nests-counts_few : goal.diamonds-nests-counts_few-given {0}
-diamonds-nests-counts_few = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
-}
-
-abbrev pub diamonds-nests-join : goal.diamonds-nests-join-given {0}
-diamonds-nests-join = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. OnlyListed now.copies-initial.old now.copies.old;
-}
-
-abbrev pub diamonds-nests-propose_each : goal.diamonds-nests-propose_each-given {0}
-diamonds-nests-propose_each = record {
+abbrev pub diamonds-picking-is_among : goal.diamonds-picking-is_among-given {0}
+diamonds-picking-is_among = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. OnlyListed now.copies-initial.old now.copies.old;
+        λ k-at. Unit;
 }
 
-abbrev pub diamonds-nests-start_of : goal.diamonds-nests-start_of-given {0}
-diamonds-nests-start_of = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
+abbrev pub diamonds-picking-keeps_place : goal.diamonds-picking-keeps_place-given {0}
+diamonds-picking-keeps_place = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. k-at ≤ now.d.now.yes.inputs.len;
+}
+
+abbrev pub diamonds-picking-picks_by_order : goal.diamonds-picking-picks_by_order-given {0}
+diamonds-picking-picks_by_order = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. k-at ≤ now.d.now.yes.inputs.len;
+}
+
+abbrev pub diamonds-picking-picks_numbers : goal.diamonds-picking-picks_numbers-given {0}
+diamonds-picking-picks_numbers = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. k-at ≤ now.d.now.yes.inputs.len;
+}
+
+abbrev pub diamonds-picking-products_from : goal.diamonds-picking-products_from-given {0}
+diamonds-picking-products_from = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub diamonds-picking-waits_for_products : goal.diamonds-picking-waits_for_products-given {0}
+diamonds-picking-waits_for_products = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. k-at ≤ now.d.now.yes.inputs.len;
 }

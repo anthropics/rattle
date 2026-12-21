@@ -2,161 +2,126 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.System.Invalidate
-public import X86.Insn.System.VirtualMachine
-public import X86.Virt.Vmx.CheckHost
-public import X86.Virt.Vmx.Entry
+public import X86.Virt.Vmx.ControlReg
 
-/-! The VMX instructions outside a guest. SDM 3C 27.11, 29.1, 33 and 35.5. -/
+/-! MSRs and the time-stamp counter in a guest. SDM 3C 27.6.9, 28.1.3 and 28.3, APX 6.49 and
+6.69. -/
 
 @[expose] public section
 namespace X86
-open Insn Sem Virt Vmcs VmxError
+open Insn Sem Virt Vmcs VirtualApic
 
-namespace VmxRoot
-variable (x : VmxRoot)
+namespace VmxGuest
+variable (g : VmxGuest)
 
-def update (a : PAddr) (v : Vmcs) : Sem Unit := setMode (.vmxRoot (x.hold a v))
+def tsc (host : Bits 64) : Bits 64 :=
+  let scaled := (Bits.zext 128 host * Bits.zext 128 (g.vmcs.get tscMultiplier)).slice 48 64
+  if !g.vmcs.has .tscOffsetting then host
+  else (if g.vmcs.has .tscScaling then scaled else host) + g.vmcs.get tscOffset
 
-def withCurrent (m : PAddr → Vmcs → Sem Unit) : Sem Unit :=
-  match x.active.find? (some ·.1 == x.current) with
-  | some c => m c.1 c.2
-  | none => vmFailInvalid
+def tscMsr : Sem (Bits 64) := do
+  let tsc ← TscMsr.tsc.read
+  if ← showsIf .tscMsrUnscaled (g.vmcs.has .rdtscExiting && g.vmcs.has .tscOffsetting) then
+    anyOf tsc [tsc + g.vmcs.get tscOffset]
+  else pure (g.tsc tsc)
 
-def vmFail (error : Nat) : Sem Unit :=
-  x.withCurrent fun a v => do
-    x.update a (v.set instructionError (Bits.ofNat 64 error))
-    setOnlyFlag .zf true
+/-- The register of the virtual APIC behind an MSR. SDM 3C 32.5. -/
+def apicOffset (index : Bits 32) : Option Nat :=
+  if g.vmcs.has .x2apicMode && ApicMsr.inRange index then some (ofMsr index) else none
 
-def withPage (pointer : Address) (badAddress ownRegion : Nat) (m : PAddr → Sem Unit) :
-    Sem Unit := do
-  let page ← readMem .b64 pointer
-  if !(← cpu).aligned 12 page then x.vmFail badAddress
-  else if page.toNat == x.region then x.vmFail ownRegion else m page.toNat
+/-- The bits that a write may set, and its effect. -/
+def apicWrites (v : Bits 64) : List (Nat × Bits 64 × Sem VmxGuest) :=
+  let toSelf := if v.field 4 4 == 0 then pure (g.owing VmxExit.apicWrite selfIpi)
+    else g.virtualizeSelfIpi (v.slice 0 8)
+  let toOther := g.sendToOther false (v.slice 0 32) (v.field 32 32)
+  (tpr, 0xFF#64, g.virtualizeTpr) ::
+    (if g.delivers then [(eoi, 0#64, g.virtualizeEoi), (selfIpi, 0xFF#64, toSelf)] else []) ++
+    if g.vmcs.has .ipiVirtualization then [(icrLow, ApicMsr.icrBits, toOther)] else []
 
-def execVmclear (a : PAddr) : Sem Unit := do
-  let s := (← cpu).vmx
-  let old ← image a
-  let new := s.write ((x.active.lookup a).getD (s.read old)) old
-  storePhysical (a + 8) (new.slice 0 (8 * (s.regionBytes - 8)))
-  release [a]
-  setMode (.vmxRoot
-    { x with current := x.current.filter (· != a), active := x.active.filter (·.1 != a)
-             left := x.left.filter (·.1 != a) })
-  vmSucceed
+def readOwnMsr (index : Bits 32) : Sem (Bits 64) :=
+  if index == TscMsr.tsc.index then g.tscMsr
+  else if g.vmcs.shadowsMsr index then pure (g.vmcs.get specCtrlShadow)
+  else (Msr.ofIndex index).read
 
-def execVmptrld (a : PAddr) : Sem Unit := do
-  let s := (← cpu).vmx
-  let header ← loadPhysical 32 a
-  if header.slice 0 31 != s.revision || (header.msb && !s.allows .shadowing)
-  then x.vmFail wrongRevision else do
-    update { x with current := some a } a (← x.activated a)
-    vmSucceed
+/-- Under interrupt delivery, a read of the virtual PPR gives `priority`, usually without the four
+bytes above it. -/
+def readMsr (index : Bits 32) : Sem (Bits 64) :=
+  match (g.apicOffset index).filter fun x => x == tpr || g.vmcs.has .apicRegisters with
+  | some offset => do
+    checkLeases
+    let x ← loadPhysical 64 (g.apic + offset)
+    let level := Bits.zext 64 g.priority
+    if offset != ppr || !g.delivers then pure x
+    else do return if ← shows .virtualPprInPage then x &&& high32 ||| level else level
+  | none => g.readOwnMsr index
 
-/-- The checks that VMRESUME skips are not known if the last exit came before the run. -/
-def vmEntry (launched : Bool) (wrongState : Nat) : Sem Unit :=
-  x.withCurrent fun a v => do
-    if (← loadPhysical 8 (a + 3)).msb then vmFailInvalid
-    else if (← startRegs).interruptShadow == .movSs then x.vmFail afterMovSs
-    else if v.launched != launched then x.vmFail wrongState else do
-      let left := x.left.lookup a
-      stuckIf (((← regs).virt.pastUnknown && v.has .ept) || (launched && left.isNone))
-      match ← v.entryError left with
-      | some error => x.vmFail error
-      | none => (VmxGuest.ofRoot x a v).enter
+def writeOwnMsr (index : Bits 32) (v : Bits 64) : Sem Unit := do
+  let msr := Msr.ofIndex index
+  checkTracing index
+  if g.vmcs.shadowsMsr index then do
+    msr.write (selectBits (g.vmcs.get specCtrlMask) (← msr.read) v)
+    g.setField specCtrlShadow v
+  else when (index.toNat != IntelMsr.biosUpdateTrigger) (keepingTimer (msr.write v))
 
-def dropsAllEpt : TlbOp → Bool
-  | .invept root => root.isNone
-  | _ => false
+def writeMsr (index : Bits 32) (v : Bits 64) : Sem Unit :=
+  match (g.apicWrites v).find? (some ·.1 == g.apicOffset index) with
+  | some x => do
+    gpIf (!Bits.subsetOf v x.2.1)
+    g.updateApic do
+      storePhysical (g.apic + x.1) v
+      x.2.2
+  | none => g.writeOwnMsr index v
 
-/-- Bit `first + kind` of the capabilities offers a kind of invalidation. Kind 0, by address, is not
-modelled for a host without PAE. -/
-def invalidation (kind : Gpr) (descriptor : Address) (first : Nat) (kinds : List Nat)
-    (change : CpuModel → Nat → Bits 128 → Option TlbOp) : Sem Unit := do
-  let k := (← readNative kind).toNat
-  if !(kinds.contains k && (← cpu).vmx.eptVpid.bit (first + k))
-  then x.vmFail badInvalidation else do
-    match change (← cpu) k (← load 128 (← locateRun descriptor 0 16 .read)) with
-    | some v => do
-      stuckIf (k == 0 && !(← regs).cr4.pae)
-      invalidate v
-      when (dropsAllEpt v) forgetPast
-      vmSucceed
-    | none => x.vmFail badInvalidation
+/-- The bits for reads come first, then those for writes. -/
+def msrExits (first : Nat) (index : Bits 32) : Sem Bool :=
+  match (msrPlace [0, 0xC0000000] index).filter fun _ => g.vmcs.has .useMsrBitmaps with
+  | some k => mapBit (g.vmcs.get msrBitmaps) (first + k)
+  | none => pure true
 
-def inveptOp (c : CpuModel) (kind : Nat) (descriptor : Bits 128) : Option TlbOp :=
-  let pointer := descriptor.lane 64 0
-  if kind == 2 then some (.invept none)
-  else if c.acceptsEptPointer pointer then some (.invept (some (PageEntry.frame pointer 12)))
-  else none
+def readOrExit (code : Nat) (x : ExitReport) (index : Bits 32) : Sem (Bits 64) := do
+  if ← g.msrExits 0 index then exitWith code x else g.readMsr index
 
-def invvpidOp (c : CpuModel) (kind : Nat) (descriptor : Bits 128) : Option TlbOp :=
-  let vpid := descriptor.slice 0 32
-  let la := descriptor.lane 64 1
-  if descriptor.field 16 48 != 0 || (kind != 2 && vpid == 0#32) || (kind == 0 && !c.canonical la)
-  then none
-  else [TlbFlush.invvpidAddress vpid la, .invvpidContext vpid, .invvpidAll,
-        .invvpidKeepGlobals vpid][kind]?.map .flush
+def exitOnWrite (code : Nat) (x : ExitReport) (index : Bits 32) : Sem Unit := do
+  when (← g.msrExits 0x4000 index) (exitWith code x)
 
-/-- A monitor for system management mode is not modelled. -/
-def execVmcall : Sem Unit := do
-  when (← cpu).vmx.dualMonitor do
-    stuckUnless ((← PlatformMsr.held (Bits.ofNat 32 IntelMsr.smmMonitorCtl)).any (!·.bit 0))
-  x.vmFail callInRoot
+def writeOrExit (code : Nat) (x : ExitReport) (index : Bits 32) (v : Bits 64) : Sem Unit := do
+  g.exitOnWrite code x index
+  g.writeMsr index v
 
-/-- What was not cleared may be lost. -/
-def execVmxoff : Sem Unit := do
-  misusedIf (← showsIf .unclearedVmcsLingers !x.active.isEmpty)
-  Sem.forM renew (← regs).virt.leases
-  setLeases fun _ => []
-  setMode .bare
-  writeApic fun a => { a with sipiVector := none }
-  setMonitored []
-  vmSucceed
+def namedMsr (index : Bits 32) (data : Gpr) : ExitReport :=
+  (ExitReport.value (Bits.zext 64 index)).adding (OperandInfo.register .reg1 data)
 
-def run : VmxOp → Sem Unit
-  | .vmxon _ => x.vmFail alreadyOn
-  | .vmxoff => x.execVmxoff
-  | .vmclear pointer => x.withPage pointer clearBadAddress clearOwnRegion x.execVmclear
-  | .vmptrld pointer => x.withPage pointer loadBadAddress loadOwnRegion x.execVmptrld
-  | .vmptrst dst => do
-    store (← locateMem dst 8 .write) ((x.current.map (Bits.ofNat 64)).getD everyBit)
-    vmSucceed
-  | .vmread size dst number => x.withCurrent fun _ v => readField x.vmFail v size dst number
-  | .vmwrite size number src =>
-    x.withCurrent fun a v => writeField x.vmFail (x.update a) v size number src
-  | .vmlaunch => x.vmEntry false notClear
-  | .vmresume => x.vmEntry true notLaunched
-  | .invept kind descriptor =>
-    x.invalidation kind descriptor EptCapability.inveptKinds [1, 2] inveptOp
-  | .invvpid kind descriptor =>
-    x.invalidation kind descriptor EptCapability.invvpidKinds [0, 1, 2, 3] invvpidOp
-  | .vmcall => x.execVmcall
-  | .vmfunc | .enclv | .seamcall | .seamops | .seamret => stuck .system
+/-- The length of these instructions is not promised. -/
+def listReport (index : Bits 32) (details : VmcsFields) : Sem ExitReport := do
+  pure ⟨Bits.zext 64 index, none, [], (instructionLength, ← anyWithin (bitsBelow 32)) :: details⟩
 
-/-- No modelled state is in SMX operation or masks address bit 20. -/
-def execVmxon (pointer : Address) : Sem Unit := do
-  let r ← regs
-  let s := (← cpu).vmx
-  gpIf (!s.cr0.admits everyBit r.cr0.toBits || !s.cr4.admits everyBit r.cr4.toBits)
-  gpIf (!(← PlatformMsr.setting IntelMsr.featureControl).any (Bits.subsetOf (bitsAt [0, 2])))
-  let page ← readMem .b64 pointer
-  if !(← cpu).aligned 12 page then vmFailInvalid
-  else if (← loadPhysical 32 page.toNat) != Bits.zext 32 s.revision then vmFailInvalid else do
-    lease page.toNat 4
-    occupyFrom page.toNat 4
-    setMode (.vmxRoot ⟨page.toNat, none, [], []⟩)
-    setMonitored []
-    vmSucceed
+def readListed (index : Bits 32) : Sem (Bits 64) := do
+  g.readOrExit VmxExit.rdmsrlist (← listReport index []) index
 
-end VmxRoot
+/-- The guest as the earlier items of an MSR list left it. -/
+def latest : Sem VmxGuest := do
+  match (← regs).virt.mode with
+  | .vmxGuest x => pure x
+  | _ => pure g
 
-def Insn.VmxOp.exec (op : VmxOp) : Sem Unit := do
-  op.require
-  checkLeases
-  match (← regs).virt.mode, op with
-  | .vmxRoot x, _ => x.run op
-  | _, .vmxon pointer => VmxRoot.execVmxon pointer
-  | _, _ => stuck .system
+/-- A write to the virtual APIC that exits afterwards is not modelled. -/
+def writeListed (index : Bits 32) (v : Bits 64) : Sem Unit := do
+  g.exitOnWrite VmxExit.wrmsrlist (← listReport index [(msrData, v)]) index
+  (← g.latest).writeMsr index v
+  stuckUnless (← g.latest).trapExit.isNone
 
+def requireBitmaps (code : Nat) : Sem Unit :=
+  when (!g.vmcs.has .useMsrBitmaps) do exitWith code (← listReport 0#32 [])
+
+def readUserMsr (dst : Gpr) (operand : RegImm .b64) : Sem Unit := do
+  let index ← userMsr operand false
+  setGpr dst (← g.readOrExit VmxExit.urdmsr (namedMsr index dst) index)
+
+def writeUserMsr (operand : RegImm .b64) (src : Gpr) : Sem Unit := do
+  let index ← userMsr operand true
+  g.exitOnWrite VmxExit.uwrmsr (namedMsr index src) index
+  requireUserWritable index
+  g.writeMsr index (← gpr src)
+
+end VmxGuest
 end X86

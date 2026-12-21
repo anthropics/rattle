@@ -2,77 +2,43 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Scopes {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Separate {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+from Rattle.assembler.contracts {𝓁} use assembler-Assembler-read-Hidden
+from Rattle.base.contracts {𝓁} use id-IdVec-read-Hidden, name-Name-read-Hidden
 use Rattle.codegen.crate.given {𝓁} as goal
-from Rattle.codegen.specs.Internal.Definitions use Adds, HasScopes
-from Rattle.codegen.specs.Internal.Scopes use
-    AreAmong, IsFirst, ScopesDiffer, head_mentions, mentions_by, mentions_in
-from Rattle.codegen.specs.Internal.Sides use CoversScopes
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir.specs.Left use tagged_left
-from Rattle.mir.specs.Meaning use term_of
-from RattleTables.Table use gather
-from std.Bool use false
-from std.List use map, ◌++◌
-from std.Path use ◌≡◌
+from Rattle.layout.contracts {𝓁} use environment-Environment-read-Hidden
+from Rattle.mir.contracts {𝓁} use
+    buffers-TermBuf-read-Hidden, packed-PackedDeclaration-read-Hidden,
+    packed-PackedFunction-read-Hidden
+from Rattle.object.contracts {𝓁} use item-Definition-read-Hidden
+from Rattle.recipes.contracts {𝓁} use
+    chains-Chains-read-Hidden, data-Data-read-Hidden, few-Few-read-Hidden, graph-Graph-read-Hidden,
+    plan-Plan-read-Hidden, sections-Sections-read-Hidden
+from Rattle.std.contracts {𝓁} use collections-hash_map-map-HashMap-read-Hidden
+from Rattle.x64_backend.contracts {𝓁} use scopes-Scopes-read-Hidden
+from RattleLemmas.Quantifiers use All
+from native.List use length
 
-abbrev pub scopes-add_body : goal.scopes-add_body-given {0}
-scopes-add_body = record {
-  loop-walk = λ now.
-      now.out.old ++ mentions_by (tagged_left now.walk)
-      ≡ now.args.out.old ++ mentions_in false (body_of now.args.body);
-}
-
-abbrev pub scopes-add_heads : goal.scopes-add_heads-given {0}
-scopes-add_heads = record {
-  loop-terms = λ now.
-      now.out.old ++ gather head_mentions (map term_of now.terms)
-      ≡ now.args.out.old ++ gather head_mentions (map term_of now.args.terms);
-}
-
-abbrev pub scopes-check : goal.scopes-check-given {0}
-scopes-check = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. CoversScopes now.sides.now now.id now.all index-at;
-}
-
-abbrev pub scopes-check_among : goal.scopes-check_among-given {0}
-scopes-check_among = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. AreAmong now.all.now now.named.now index-at;
-}
-
-abbrev pub scopes-check_distinct : goal.scopes-check_distinct-given {0}
-scopes-check_distinct = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. ScopesDiffer now.slots.now index-at;
-}
-
-abbrev pub scopes-check_first : goal.scopes-check_first-given {0}
-scopes-check_first = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. IsFirst now.slots.now now.id index-at;
-}
-
-abbrev pub scopes-define : goal.scopes-define-given {0}
-scopes-define = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          Adds now.args.out.old now.out.old
-            (HasScopes now.id now.function.now now.slots.now index-at);
-}
-
-abbrev pub scopes-is_among : goal.scopes-is_among-given {0}
-scopes-is_among = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub separate-compile_in :
+    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄ ⦃hidden-1 : id-IdVec-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄ ⦃hidden-3 : item-Definition-read-Hidden⦄
+    ⦃hidden-4 : buffers-TermBuf-read-Hidden⦄ ⦃hidden-5 : packed-PackedFunction-read-Hidden⦄
+    ⦃hidden-6 : packed-PackedDeclaration-read-Hidden⦄
+    ⦃hidden-7 : environment-Environment-read-Hidden⦄ ⦃hidden-8 : assembler-Assembler-read-Hidden⦄
+    ⦃hidden-9 : chains-Chains-read-Hidden⦄ ⦃hidden-10 : data-Data-read-Hidden⦄
+    ⦃hidden-11 : few-Few-read-Hidden⦄ ⦃hidden-12 : graph-Graph-read-Hidden⦄
+    ⦃hidden-13 : plan-Plan-read-Hidden⦄ ⦃hidden-14 : sections-Sections-read-Hidden⦄
+    ⦃hidden-15 : scopes-Scopes-read-Hidden⦄ (generics : _)
+    → goal.separate-compile_in-given {0} generics
+separate-compile_in generics = record {
+  items = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.items-end → at ≤ now.items-end)
+        now.index λ items-at. All (λ it. it.0 < length now.items.now) now.refused;
+  loop-function = λ now.
+      loops.Counted now.function-iterator-initial now.function-iterator λ function-index. Unit;
+  loop-declaration = λ now.
+      loops.Counted now.declaration-iterator-initial now.declaration-iterator
+        λ declaration-index. Unit;
 }

@@ -2,31 +2,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Symbols {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.common.specs.Reading use Reads, position
-from Rattle.inflate.crate.given {𝓁} use symbols-fast-given, symbols-symbols-given
-from Rattle.inflate.specs.Symbols use Looked, Went, rest
-from native.List use length, take
-from std.Option use some
-from std.Path use ◌≡◌
+mod Table {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from Rattle.common.specs.Codes use lengths_of
+from Rattle.inflate.crate.given {𝓁} use table-impl-Table-fill-given
+from Rattle.inflate.specs.Entries use HasNumbers, Numbered, SameCode, Sound
+from native.List use get_or
 
-abbrev pub symbols-fast : symbols-fast-given
-symbols-fast = record {
-  steps = λ now.
-      Went now.tables.now now.input.now 0 12 now.args.bits (take now.args.end now.args.window.old)
-        now.window.old (some (now.p.bits, now.p.end))
-      × Looked now.tables.now.main now.input.now now.p
-      × 128 < now.p.end;
-  steps-measure = λ now. length now.window - now.p.end;
-}
-
-abbrev pub symbols-symbols : symbols-symbols-given
-symbols-symbols = record {
-  turns = λ now.
-      Reads now.input.now now.bits 0
-      × (rest now.tables.now now.input.now now.args.bits (take now.args.end now.args.window.old)
-          ≡ rest now.tables.now now.input.now now.bits (take now.end now.window.old))
-      × now.end ≤ length now.window.old;
-  turns-measure = λ now. length now.input * 8 - position now.bits;
+abbrev pub table-impl-Table-fill : table-impl-Table-fill-given
+table-impl-Table-fill = record {
+  levels = λ now.
+      HasNumbers now.self.old now.numbers.bases.now now.numbers.extras.now
+      × SameCode now.args.self.old now.self.old;
+  levels-measure = λ now. now.bits - now.self.bits;
+  symbols = λ now.
+      let t = now.self.old in
+      Sound (Numbered now.numbers.bases.now now.numbers.extras.now (lengths_of t.code) 0) t.bits
+        t.steps t.totals
+      × SameCode now.args.self.old t
+      × get_or t.code.first t.bits 0 ≤ now.k;
+  symbols-measure = λ now. get_or now.self.code.first (now.self.bits + 1) 0 - now.k;
 }

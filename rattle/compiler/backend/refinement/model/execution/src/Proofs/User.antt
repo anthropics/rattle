@@ -1,50 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Whether a state is a user's depends only on its fixed part.
+-- The rules for actions that return at once.
 
-from RattleX86Execution.User use IsUserState, fixed_part
-use X86.Base.Bits
-from X86.Base.Size use Size32Up
-from X86.Init use [], true, ◌#◌, ◌≡◌, ◌≢◌
-use X86.State.Debug
-from X86.State.Debug use BreakpointKind, Debug
-from X86.State.Mode use
-    Regs-addressWidth, Regs-cetControl, Regs-in64BitMode, Regs-in8086Mode, Regs-inRealMode,
-    Regs-inUserMode, Regs-inV86Mode, Regs-mode, Regs-shadowActive, Regs-shadowEnabled,
-    Regs-tracking, Regs-trapPending, is64Bit
+from RattleX86Execution.User use Yields
+from X86.Config.Choice use Choice
+from X86.Init use Bool, false, inr, refl, true, ◌≡◌
+use X86.Machine.Prog
+from X86.Machine.Prog use Prog
+use X86.Sem.Sem
+from X86.Sem.Sem use Sem, ◌>>=◌
+from X86.State.Interrupt use Exception
 from X86.State.Regs use Regs
-use X86.Std.BitVec
-from std.Path use ap, refl, subst⁻¹, ◌∙◌
 
-pub IsUserState_of_fixed :
-    {old : Regs} (new : Regs) → fixed_part new ≡ fixed_part old → IsUserState old → IsUserState new
-unfolding fixed_part Regs-mode Regs-inUserMode Regs-in8086Mode Regs-inRealMode Regs-inV86Mode
-    Regs-trapPending Regs-cetControl Regs-shadowEnabled Regs-shadowActive Regs-tracking
-IsUserState_of_fixed {old} _ same is_user =
-    let fixed : IsUserState (fixed_part old) = assumption in
-    assumption (subst⁻¹ IsUserState same fixed)
+mod _ {context : Sem.Env} {regs : Regs} where
+  unfolding ◌>>=◌ Sem.pure Sem.regs Sem.cpu Sem.lift Sem.when Sem.modifyRegs Sem.detach Sem.attempt
+      Sem.onFault Sem.showsIf Prog.bind Prog.attempt
 
-none_enabled : (debug : Debug) (kind : BreakpointKind)
-    → kind ≢ BreakpointKind.off
-    → Debug.watching (record debug { dr7.enables = 0 # 8 }) kind ≡ []
-unfolding Debug.watching Debug.Dr7-kind Bits.bit BitVec.getLsbD Bits.lane Bits.slice Bits.zext
-    BitVec.setWidth BitVec.◌>>>◌ BitVec.toNat BitVec.ofNat
-none_enabled _ BreakpointKind.off is_on = absurd (is_on refl)
-none_enabled _ _ _ = refl
+  pub Yields-regs : Yields context regs Sem.regs regs
+  Yields-regs = record { out = refl }
 
-mod _ {regs : Regs} (is_user : IsUserState regs) where
-  pub IsUserState-in64BitMode : Regs-in64BitMode regs ≡ true
-  unfolding Regs-in64BitMode is64Bit
-  IsUserState-in64BitMode = rw is_user.is_long_mode
+  pub Yields-cpu : Yields context regs Sem.cpu context.cpu
+  Yields-cpu = record { out = refl }
 
-  pub IsUserState-addressWidth : Regs-addressWidth regs ≡ Size32Up.b64
-  unfolding Regs-addressWidth
-  IsUserState-addressWidth = rw IsUserState-in64BitMode
+  mod _ {A : Type 0} {result : A} where
+    pub Yields-pure : {value : A} → value ≡ result → Yields context regs (Sem.pure value) result
+    Yields-pure same = record { out = rw same }
 
-  pub IsUserState-watching :
-      (kind : BreakpointKind) → kind ≢ BreakpointKind.off → Debug.watching regs.debug kind ≡ []
-  IsUserState-watching kind is_on =
-      ap (λ bits. Debug.watching (record regs.debug { dr7.enables = bits }) kind)
-        is_user.no_breakpoints
-      ∙ none_enabled regs.debug kind is_on
+    pub Yields-lift :
+        {tree : Prog A} → tree ≡ Prog.ret result → Yields context regs (Sem.lift tree) result
+    Yields-lift returns = record { out = rw returns }
+
+    mod _ {first : Sem A} (yields : Yields context regs first result) where
+      -- Such an action can be skipped.
+      pub bind_of_Yields : {B : Type 0} (second : A → Sem B)
+          → ◌>>=◌ first second context regs ≡ second result context regs
+      bind_of_Yields _ = rw yields.out
+
+      pub Yields-bind : {B : Type 0} {last : B} {second : A → Sem B}
+          → Yields context regs (second result) last
+          → Yields context regs (◌>>=◌ first second) last
+      Yields-bind rest = record { out = rw yields.out rest.out }
+
+      pub Yields-attempt : Yields context regs (Sem.attempt first) (inr result)
+      Yields-attempt = record { out = rw yields.out }
+
+      pub Yields-onFault :
+          (handler : Exception → Sem A) → Yields context regs (Sem.onFault first handler) result
+      Yields-onFault _ = record { out = rw yields.out }
+
+  pub Yields-when : (test : Bool) {action : Sem Unit}
+      → Yields context regs action tt
+      → Yields context regs (Sem.when test action) tt
+  Yields-when true yields = yields
+  Yields-when false _ = record { out = refl }
+
+  mod _ {test : Bool} (fails : test ≡ false) where
+    pub Yields-when_false : (action : Sem Unit) → Yields context regs (Sem.when test action) tt
+    Yields-when_false _ = record { out = rw fails }
+
+    pub Yields-showsIf : (choice : Choice) → Yields context regs (Sem.showsIf choice test) false
+    Yields-showsIf _ = record { out = rw fails }

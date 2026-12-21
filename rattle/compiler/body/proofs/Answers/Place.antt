@@ -2,100 +2,121 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Place {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Ranged {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Typing
+pub mod Test
+pub mod Structure
+pub mod Scopes
+pub mod Coroutine
 from Prim.Native.Nat use ◌-◌
+from Rattle.base.contracts {𝓁} use
+    boxed-Boxed-read-Hidden, id-IdVec-read-Hidden, name-Name-read-Hidden
 use Rattle.body.crate.needs {𝓁} as goal
-from Rattle.body.specs.Lemmas.Growing use child_is_added, none_lists_none, one_more_lists_none
-from Rattle.body.specs.Lemmas.Writing.Links use links_at
-from Rattle.body.specs.Lemmas.Writing.Ranks use lists_none_above
-from Rattle.body.specs.Lemmas.Writing.Seen use more_paths, paths_on, set_keeps_paths
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.body.specs.Lemmas.Built use is_some_and
+from Rattle.body.specs.Lemmas.Extents use each_ends, parent_is_earlier
+from Rattle.body.specs.Lemmas.Growing use none_lists_none, one_more_lists_none
+from Rattle.body.specs.Lemmas.Ranges use by_cases, goes_on_at
+from Rattle.body.types use place-Entry as Entry
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from RattleLemmas.Proofs.Lists.Hints use get_elem?_cases
-from RattleLemmas.Proofs.Rules use common_steps, elements
-from RattleLists.Cases use same_some
-from RattleLists.Elements use still_at
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from Rattle.std.contracts {𝓁} use string-String-read-Hidden
+from Rattle.types.contracts {𝓁} use table-Table-read-Hidden
+from RattleLemmas.Proofs.Rules use common_steps
+from std.Path use ◌≡◌
 
-pub place-impl-Places-child-loop-candidate-preserved :
-    goal.place-impl-Places-child-loop-candidate-preserved-goal
-place-impl-Places-child-loop-candidate-preserved known =
-    let entry = known.entry-entry.result.now in
-    let found = known.entry-entry.ensures.value in
+pub ranged-impl-RangedPlaces-a-find-loop-candidate-preserved :
+    goal.ranged-impl-RangedPlaces-a-find-loop-candidate-preserved-goal
+ranged-impl-RangedPlaces-a-find-loop-candidate-preserved known =
+    let (entry, found, from) =
+      is_some_and _ (λ (it : Entry). known.split.result ≡ it.from) known.split.ensures.value in
+    let earlier : known.earlier_sibling-candidate.result ≡ entry.earlier_sibling =
+      rw found at known.earlier_sibling-candidate.ensures.value in
     record {
+      has = known.earlier_sibling-candidate.ensures.has;
       none = λ none. known.loop-candidate.invariant.none (
           rw known.in-Some.is (
             one_more_lists_none _ _ _ known.in-Some.field-0 entry found
-              (λ same. grind_qf only (same, known.eq.ensures.value, known.if-eq.is)) none));
-      some = (links_at _ _ known.requires.linked _ entry found).earlier_sibling;
+              (λ same. grind_qf only (same, from, known.eq.ensures.value, known.if-eq.is))
+              (rw earlier at none)));
     }
 
-pub place-impl-Places-child-returns-clause-none :
-    goal.place-impl-Places-child-returns-clause-none-goal
-place-impl-Places-child-returns-clause-none known = (known.entry-candidate.result.now,
-    known.entry-candidate.ensures.value,
-    known.loop-candidate.invariant.none (rw known.in-None.is (none_lists_none _ _ _)))
+pub ranged-impl-RangedPlaces-a-find-returns-clause-none :
+    goal.ranged-impl-RangedPlaces-a-find-returns-clause-none-goal
+ranged-impl-RangedPlaces-a-find-returns-clause-none known =
+    let (entry, found, first) =
+      is_some_and _ (λ (it : Entry). known.last_child-candidate.result ≡ it.last_child)
+        known.last_child-candidate.ensures.value in
+    (entry, found,
+      rw first at
+        (known.loop-candidate.invariant.none (rw known.in-None.is (none_lists_none _ _ _))))
 
-pub place-impl-Places-intern-returns-clause-linked :
-    goal.place-impl-Places-intern-returns-clause-linked-goal
-place-impl-Places-intern-returns-clause-linked known = grind (usual, elements)
+pub ranged-impl-RangedPlaces-a-split-returns-clause-earlier :
+    goal.ranged-impl-RangedPlaces-a-split-returns-clause-earlier-goal
+ranged-impl-RangedPlaces-a-split-returns-clause-earlier known =
+    parent_is_earlier known.args.self.of.function.now known.args.place _ known.entry.ensures.value
 
-pub place-impl-Places-intern-returns-clause-ranked :
-    goal.place-impl-Places-intern-returns-clause-ranked-goal
-place-impl-Places-intern-returns-clause-ranked known = grind (usual, elements)
+pub ranged-impl-Ranged-a-advance-returns-clause-leads :
+    ⦃hidden-0 : string-String-read-Hidden⦄ ⦃hidden-1 : boxed-Boxed-read-Hidden⦄
+    ⦃hidden-2 : id-IdVec-read-Hidden⦄ ⦃hidden-3 : name-Name-read-Hidden⦄
+    ⦃hidden-4 : table-Table-read-Hidden⦄
+    → goal.ranged-impl-Ranged-a-advance-returns-clause-leads-goal
+ranged-impl-Ranged-a-advance-returns-clause-leads generics known = λ targets leads.
+    let it = known.args.self.function.now in
+    let node = known.node-node.result.now in
+    let (is_first, is_left) = (rw known.in_ok-point.is at known.next_point-point.ensures).point in
+    let (allows, inner, rest) =
+      goes_on_at it _ _ node (rw is_first at known.node-node.ensures.value) leads
+        (omega only is_left) in
+    (by_cases it targets node.statement allows inner,
+      rw (known.go_to.ensures.value,
+          (rw known.in_ok-point.is at known.next_point-point.ensures).moves)
+        rest)
 
-pub place-impl-Places-intern-returns-clause-entries :
-    goal.place-impl-Places-intern-returns-clause-entries-goal
-place-impl-Places-intern-returns-clause-entries known =
-    let (above, there, none) = rw known.in-None.is at known.ranked_child.ensures.none in
-    let same = same_some (sym known.entry-above.ensures.value ∙ there) in
-    let lent : known.element-value.value ≡ known.entry-above.result.now =
-      grind (usual, elements, still_at) in
-    let now : known.args.self.new.entries ≡ known.deref_mut.result.new = grind_qf in
-    let old : known.deref_mut.result.old ≡ known.borrow-push.new = grind_qf in
-    λ _ _ has.
-      rw (now, known.end-value, old, lent, known.push.ensures.value, same, known.len.ensures.value)
-        (child_is_added _ has known.args.parent above known.args.step known.args.ty there none)
+pub ranged-impl-Ranged-a-arms-returns-clause-each :
+    goal.ranged-impl-Ranged-a-arms-returns-clause-each-goal
+ranged-impl-Ranged-a-arms-returns-clause-each known = grind (usual, common_steps)
 
-pub place-impl-Places-intern-returns-clause-found :
-    goal.place-impl-Places-intern-returns-clause-found-goal
-place-impl-Places-intern-returns-clause-found known = grind (usual, elements)
+pub ranged-impl-Ranged-a-end_of-returns-clause-later :
+    goal.ranged-impl-Ranged-a-end_of-returns-clause-later-goal
+ranged-impl-Ranged-a-end_of-returns-clause-later known =
+    (each_ends known.args.self.function.now known.args.point _ known.node.ensures.value).later
 
-pub place-impl-Places-intern-returns-clause-paths :
-    goal.place-impl-Places-intern-returns-clause-paths-goal
-place-impl-Places-intern-returns-clause-paths known =
-    let lent : known.element-value.value ≡ known.entry-above.result.now =
-      grind (usual, elements, still_at) in
-    let now : known.args.self.new.entries ≡ known.deref_mut.result.new = grind_qf in
-    let old : known.deref_mut.result.old ≡ known.borrow-push.new = grind_qf in
-    rw (now, known.end-value, old, lent, known.push.ensures.value)
-      (paths_on _ _ _ (more_paths _ _)
-        (set_keeps_paths _ _ known.entry-above.result.now _ (search still_at) (refl, refl)))
+pub ranged-impl-Ranged-a-end_of-returns-clause-has :
+    goal.ranged-impl-Ranged-a-end_of-returns-clause-has-goal
+ranged-impl-Ranged-a-end_of-returns-clause-has known =
+    (each_ends known.args.self.function.now known.args.point _ known.node.ensures.value).has
 
-pub place-impl-Places-intern-returns-clause-parts :
-    goal.place-impl-Places-intern-returns-clause-parts-goal
-place-impl-Places-intern-returns-clause-parts known = grind (usual, elements)
+pub ranged-impl-Ranged-a-name-returns : goal.ranged-impl-Ranged-a-name-returns-goal
+ranged-impl-Ranged-a-name-returns known = grind (usual, common_steps)
 
-pub place-impl-Places-ranked_child-returns-then-highest-rank-clause-none :
-    goal.place-impl-Places-ranked_child-returns-then-highest-rank-clause-none-goal
-place-impl-Places-ranked_child-returns-then-highest-rank-clause-none known =
-    let same_0 = sym (
-      bridge.element_is known.args.highest.now known.args.parent.field-0 known.element-highest.value
-        0 known.element-highest.is) in
-    bridge.but known.element-highest.value (
-      simp same_0
-        (elim (get_elem?_cases known.args.self.now.entries known.args.parent.field-0).1 [
-          | inl (above, _, found, _) ↦ (above, found,
-              lists_none_above _ _ known.requires.ranked above.last_child known.args.parent
-                known.args.step grind)
-          | inr (past, _) ↦ absurd (omega only (past, known.requires.parent))
-        ],
-          refl))
+pub ranged-impl-Ranged-a-operands-returns-clause-each :
+    goal.ranged-impl-Ranged-a-operands-returns-clause-each-goal
+ranged-impl-Ranged-a-operands-returns-clause-each known = grind (usual, common_steps)
 
-pub place-raise-returns-clause-step : goal.place-raise-returns-clause-step-goal
-place-raise-returns-clause-step known = grind (usual, common_steps)
+pub ranged-impl-Ranged-a-statement-returns-clause-inner :
+    goal.ranged-impl-Ranged-a-statement-returns-clause-inner-goal
+ranged-impl-Ranged-a-statement-returns-clause-inner known =
+    (each_ends known.args.self.function.now known.args.point _ known.node.ensures.value).inner
 
-pub place-raise-returns-clause-others : goal.place-raise-returns-clause-others-goal
-place-raise-returns-clause-others known = grind (usual, common_steps)
+pub ranged-impl-Ranged-a-step-returns-clause-leads :
+    goal.ranged-impl-Ranged-a-step-returns-clause-leads-goal
+ranged-impl-Ranged-a-step-returns-clause-leads known = λ targets leads.
+    let it = known.args.self.function.now in
+    let node = known.node-node.result.now in
+    let (allows, inner, rest) =
+      goes_on_at it _ _ node known.node-node.ensures.value leads known.requires.left in
+    (by_cases it targets node.statement allows inner, rest)
+
+pub ranged-impl-Ranged-a-terms-returns-clause-each :
+    goal.ranged-impl-Ranged-a-terms-returns-clause-each-goal
+ranged-impl-Ranged-a-terms-returns-clause-each known = grind (usual, common_steps)
+
+pub ranged-impl-Ranged-a-types-returns-clause-each :
+    goal.ranged-impl-Ranged-a-types-returns-clause-each-goal
+ranged-impl-Ranged-a-types-returns-clause-each known = grind (usual, common_steps)
+
+pub ranged-impl-Ranged-a-variables-returns-clause-each :
+    goal.ranged-impl-Ranged-a-variables-returns-clause-each-goal
+ranged-impl-Ranged-a-variables-returns-clause-each known = grind (usual, common_steps)
+
+pub ranged-inside-returns : goal.ranged-inside-returns-goal
+ranged-inside-returns generics known = grind common_steps

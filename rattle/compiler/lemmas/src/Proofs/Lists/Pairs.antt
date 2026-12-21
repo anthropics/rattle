@@ -1,56 +1,56 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two lists side by side.
+-- Prefixes, suffixes and slices.
 
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌<◌
-from RattleLanguage.Options use pair_up
-from RattleLemmas.Lists use zip
-from native.List use get_or, length, replicate
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleLemmas.Lists use chunk, slice
+from native.List use
+    drop, drop-eq-get_or-cons, drop-take, get_or, get_or-drop, get_or-take, length, length-drop,
+    lengths, take, take-length, take-suc, take-take
+from native.Numerals use add-one
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, ◌≡◌
+from std.Path use ◌≡◌
 
-mod _ {A B C : Type 0} (f : A → B → C) where
-  pub length-pair_up :
-      (xs : List A) (ys : List B) → length (pair_up f xs ys) ≡ min (length xs) (length ys)
-  length-pair_up [] _ = omega
-  length-pair_up (_ ∷ _) [] = omega
-  length-pair_up (_ ∷ left) (_ ∷ right) = omega (length-pair_up left right)
-
-  pub length-pair_up_of_eq :
-      (xs : List A) (ys : List B) → length xs ≡ length ys → length (pair_up f xs ys) ≡ length xs
-  length-pair_up_of_eq xs ys long = omega (length-pair_up xs ys)
-
-  pub get_or-pair_up : (xs : List A) (ys : List B) (i : ℕ) (a : A) (b : B) (c : C)
+mod _ {ℓ} {A : Type ℓ} where
+  pub take_next-get_or : (xs : List A) (i : ℕ) (default : A)
       → i < length xs
-      → i < length ys
-      → get_or (pair_up f xs ys) i c ≡ f (get_or xs i a) (get_or ys i b)
-  get_or-pair_up [] _ _ _ _ _ never _ = absurd (omega only never)
-  get_or-pair_up (_ ∷ _) [] _ _ _ _ _ never = absurd (omega only never)
-  get_or-pair_up (_ ∷ _) (_ ∷ _) zero _ _ _ _ _ = refl
-  get_or-pair_up (_ ∷ left) (_ ∷ right) (suc i) a b c in_left in_right =
-      get_or-pair_up left right i a b c omega omega
+      → take (i + 1) xs ≡ take i xs ++ [ get_or xs i default ]
+  take_next-get_or xs i default inside = rw (add-one i) (take-suc xs i default inside)
 
-  pub pair_up-replicate : (count : ℕ) (a : A) (b : B)
-      → pair_up f (replicate count a) (replicate count b) ≡ replicate count (f a b)
-  unfolding replicate
-  pair_up-replicate zero _ _ = refl
-  pair_up-replicate (suc count) a b = rw (pair_up-replicate count a b)
-
-mod _ {A B : Type 0} where
-  pub length-zip : (xs : List A) (ys : List B) → length (zip xs ys) ≡ min (length xs) (length ys)
-  length-zip xs ys = length-pair_up _ xs ys
-
-  pub get_or-zip : (xs : List A) (ys : List B) (i : ℕ) (default : A × B)
+  pub drop_next : (xs : List A) (i : ℕ) (default : A)
       → i < length xs
-      → i < length ys
-      → get_or (zip xs ys) i default ≡ (get_or xs i default.0, get_or ys i default.1)
-  get_or-zip xs ys i default = get_or-pair_up _ xs ys i default.0 default.1 default
+      → drop i xs ≡ get_or xs i default ∷ drop (i + 1) xs
+  drop_next xs i default inside = rw (add-one i) (drop-eq-get_or-cons xs i default inside)
 
-pub pair_up-append : {A B C : Type 0} (f : A → B → C) (a more : List A) (b rest : List B)
-    → length a ≡ length b
-    → pair_up f (a ++ more) (b ++ rest) ≡ pair_up f a b ++ pair_up f more rest
-pair_up-append _ [] _ [] _ _ = refl
-pair_up-append f (x ∷ a) more (y ∷ b) rest long =
-    ap (λ it. f x y ∷ it) (pair_up-append f a more b rest (omega only long))
-pair_up-append _ _ _ _ _ never = absurd (omega only never)
+  pub take-take_of_le : (m n : ℕ) (xs : List A) → m ≤ n → take m (take n xs) ≡ take m xs
+  take-take_of_le m n xs shorter = let same : min m n ≡ m = omega in rw (take-take m n xs, same)
+
+  pub drop-take-add :
+      (start count : ℕ) (xs : List A) → drop start (take (start + count) xs) ≡ chunk start count xs
+  drop-take-add start count xs =
+      let same : start + count - start ≡ count = omega in
+      rw (drop-take start (start + count) xs, same)
+
+  pub length-chunk : (start count : ℕ) (xs : List A)
+      → start + count ≤ length xs
+      → length (chunk start count xs) ≡ count
+  length-chunk start count xs inside = grind lengths
+
+  pub length-slice :
+      (xs : List A) (start end : ℕ) → end ≤ length xs → length (slice xs start end) ≡ end - start
+  length-slice xs start end inside = grind lengths
+
+  pub get_or-slice : (xs : List A) (start end i : ℕ) (default : A)
+      → start + i < end
+      → get_or (slice xs start end) i default ≡ get_or xs (start + i) default
+  get_or-slice xs start end i default inside = grind (get_or-take, get_or-drop)
+
+  pub slice_empty : (xs : List A) (i : ℕ) → slice xs i i ≡ []
+  slice_empty _ i = let same : i - i ≡ 0 = omega in rw same
+
+  pub slice_from_zero : (xs : List A) (end : ℕ) → slice xs 0 end ≡ take end xs
+  slice_from_zero _ end = let same : end - 0 ≡ end = omega in rw same
+
+  pub slice_to_end : (xs : List A) (start : ℕ) → slice xs start (length xs) ≡ drop start xs
+  slice_to_end xs start = rw (← length-drop start xs) (take-length (drop start xs))

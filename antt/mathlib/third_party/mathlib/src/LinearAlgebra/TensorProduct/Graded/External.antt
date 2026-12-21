@@ -10,131 +10,178 @@
 --
 -- (a ⊗ b) · (a' ⊗ b') = (-1)^(deg a' · deg b) (a · a') ⊗ (b · b')
 --
--- where `A` and `B` are algebras graded by `ℕ`, `ℤ`, or `ZMod 2` (or more generally, any index
+-- where `A` and `B` are algebras graded by `ℕ`, `ℤ`, or `ι` (or more generally, any index
 -- that satisfies `Module ι (Additive (ℤ ˣ))`).
---
--- The results for internally-graded algebras (via `GradedAlgebra`) are elsewhere, as is the type
--- `GradedTensorProduct`.
 --
 -- ## Main results
 --
--- * `TensorProduct.graded_comm`: the symmetric braiding operator on the tensor product of
---   externally-graded rings.
--- * `TensorProduct.graded_mul`: the previously-described multiplication on externally-graded rings,
---   as a bilinear map.
---
--- ## Implementation notes
---
--- Rather than implementing the multiplication directly as above, we first implement the canonical
--- non-trivial braiding sending a ⊗ b to (-1)^(deg a' deg b) (b ⊗ a), as the multiplication follows
--- trivially from this after some point-free nonsense.
+-- * `GradedTensorProduct R 𝒜 ℬ`: for families of submodules of `A` and `B` that form a graded
+--   algebra, this is a type alias for `A ⊗⟨ R ⟩ B` with the appropriate multiplication.
+-- * `GradedTensorProduct.algebra`: the ring structure induced by this multiplication.
+-- * `GradedTensorProduct.lift_equiv`: a universal property for graded tensor products
 --
 -- ## References
 --
 -- * https://math.stackexchange.com/q/202718/1896
 -- * [*Algebra I*, Bourbaki : Chapter III, §4.7, example (2)][bourbaki1989]
+--
+-- ## Implementation notes
+--
+-- We cannot put the multiplication on `A ⊗⟨ R ⟩ B` directly as it would conflict with the existing
+-- multiplication defined without the (-1)^(deg a' deg b) term. Furthermore, the ring `A` may not
+-- have a unique graduation, and so we need the chosen graduation `𝒜` to appear explicitly in the
+-- type.
 
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-mul_hom_class
+use mathlib.Algebra.BigOperators.Ring.Finset.Finset
 from mathlib.Algebra.DirectSum.Algebra use DirectSum-algebra
 from mathlib.Algebra.DirectSum.Basic use DirectSum-add_comm_group, DirectSum-add_comm_monoid, ⨁◌
+from mathlib.Algebra.DirectSum.Internal use Submodule-galgebra
 from mathlib.Algebra.DirectSum.Module use
     DirectSum-has_module, DirectSum-is_scalar_tower, DirectSum-smul_comm_class
 from mathlib.Algebra.DirectSum.Ring use
-    DirectSum-GNonUnitalNonAssocSemiring-to_g_mul, DirectSum-GRing-to_g_semiring,
-    DirectSum-GSemiring-to_g_monoid, DirectSum-GSemiring-to_g_non_unital_non_assoc_semiring,
-    DirectSum-has_mul, DirectSum-has_one, DirectSum-non_unital_non_assoc_semiring, DirectSum-ring,
-    DirectSum-semiring
+    DirectSum-GRing-to_g_semiring, DirectSum-GSemiring-to_g_non_unital_non_assoc_semiring,
+    DirectSum-has_mul, DirectSum-semiring
 use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.GradedMonoid use GradedMonoid-GMonoid-to_g_one
+from mathlib.Algebra.GradedMonoid use SetLike-GradedMonoid-to_graded_one, SetLike-g_one
 use mathlib.Algebra.GradedMonoid.GradedMonoid
-from mathlib.Algebra.Group.TypeTags.Basic use Additive
+from mathlib.Algebra.Group.Action.Units use Units-is_scalar_tower
+use mathlib.Algebra.Group.Action.Units.Units
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Group.DivInvMonoid.ZSMul
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Hom.Defs.AddHom
+use mathlib.Algebra.Group.Monoid.Monoid
+use mathlib.Algebra.Group.Monoid.MulOneClass
+from mathlib.Algebra.Group.TypeTags.Basic use Additive, Additive-add_comm_monoid
 from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
+use mathlib.Algebra.Ring.Defs.NonAssocSemiring
+use mathlib.Algebra.Ring.Defs.Semiring
+use mathlib.Algebra.Ring.Equiv.RingEquiv
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Codes use Bool-coded, ℕ_coded
-from mathlib.Base.Real.Cut use Real-coded
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Core.Subtype
 use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Ext.Prod
 use mathlib.Core.Prelude.List
-from mathlib.Data.DFinsupp.Defs use DFinsupp-coded
-from mathlib.Data.ZMod.IntUnitsPower use Int-units_pow, uzpow-add, uzpow-zero
-from mathlib.Instances.Parts.Ring use
-    algebras, class_codes, encodings, mere_types, monoids_with_zero, type_tags, units
+from mathlib.Data.DFinsupp.Defs use DFinsupp-coded, DFinsupp-dfun_like-coe
+use mathlib.Data.DFinsupp.Defs.DFinsupp
+from mathlib.Data.Int.Cast.Defs use AddCommGroupWithOne-to_nat_cast
+from mathlib.Data.ZMod.IntUnitsPower use Int-units_pow, uzpow-zero
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Data use basics, class_codes, monoids, set_like, units
 from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
-from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct-distrib_mul_action
+use mathlib.LinearAlgebra.TensorProduct.Graded as Up
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommGroupWithOne,
+    AddCommGroupWithOne-to_add_comm_group, AddCommGroupWithOne-to_add_comm_monoid_with_one,
+    AddCommGroupWithOne-to_add_group_with_one, AddCommGroupWithOne-to_int_cast,
+    AddCommGroupWithOne-to_one, AddCommMagma-to_add, AddCommMonoid,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
-    AddMonoid-to_add_zero_class, AddMonoidHom-fun_like-coe, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
-    Algebra-to_module, Algebra-to_smul, CommGroup-to_comm_monoid, CommMagma-to_mul,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring,
-    DFinsupp-equiv_like_linear_equiv, Distrib-left_distrib_class, Distrib-right_distrib_class,
-    Distrib-to_add, Distrib-to_mul, Int-comm_monoid, Int-comm_ring, Int-monoid,
-    IsScalarTower-to_smul_comm_class, LinearEquiv-equiv_like, LinearMap-CompatibleSMul-int_module,
-    LinearMap-CompatibleSMul-units, LinearMap-add_comm_group, LinearMap-add_comm_monoid,
-    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_module,
-    LinearMap-has_smul, LinearMap-is_scalar_tower, LinearMap-semilinear_map_class,
-    LinearMap-smul_comm_class, Module, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    AddCommMonoidWithOne-to_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast, AddGroupWithOne-to_neg,
+    AddMonoid-to_add, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
+    AddMonoid-to_zero, AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_zero_hom_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddSemigroup-to_add, AddSubmonoidClass-to_add_comm_monoid, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, AlgEquiv-fun_like-coe, AlgHom-coded, AlgHom-fun_like,
+    AlgHom-fun_like-coe, AlgHom-ring_hom_class, Algebra, Algebra-id, Algebra-to_module,
+    Algebra-to_smul, Algebra-to_smul_comm_class, CommGroup-to_comm_monoid, CommMonoid-to_monoid,
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
+    DFinsupp-equiv_like_linear_equiv, Distrib-to_add, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, Int-comm_monoid, Int-comm_ring, Int-comm_semiring,
+    Int-has_nat_cast, Int-monoid, IsScalarTower-left, IsScalarTower-right,
+    IsScalarTower-to_smul_comm_class, LinearEquiv-add_hom_class, LinearEquiv-add_monoid_hom_class,
+    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-semilinear_equiv_class,
+    LinearEquiv-semilinear_map_class, LinearMap-CompatibleSMul-int_module,
+    LinearMap-CompatibleSMul-units, LinearMap-add_comm_monoid, LinearMap-add_hom_class,
+    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
+    LinearMap-has_module, LinearMap-is_scalar_tower, LinearMap-semilinear_map_class, Module,
+    Module-to_distrib_mul_action, Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one,
+    Monoid-to_semigroup, MonoidHomClass-to_one_hom_class,
+    MonoidWithZeroHomClass-to_monoid_hom_class, MulAction-to_semigroup_action, MulOne-to_mul,
+    MulOne-to_one, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, Nat-has_add,
+    NegZeroClass-to_zero, NonAssocRing-to_add_comm_group_with_one,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalSemiring-to_semigroup_with_zero,
-    Ring-to_add_group_with_one, Ring-to_semiring, RingHom-fun_like-coe, RingHomCompTriple-ids,
-    RingHomInvPair-ids, SMulZeroClass-to_smul, SemigroupAction-to_smul,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_non_unital_non_assoc_semiring, NonUnitalSemiring-to_semigroup_with_zero,
+    Ring, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_int_algebra,
+    Ring-to_non_assoc_ring, Ring-to_semiring, RingHom-fun_like-coe,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomCompTriple-ids, RingHomInvPair-ids,
+    SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupAction-to_smul,
     SemigroupWithZero-to_semigroup, SemilinearMapClass-to_mul_action_semi_hom_class,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    Semiring-to_non_unital_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_zsmul,
-    SubtractionCommMonoid-to_subtraction_monoid, TensorProduct-CompatibleSMul-is_scalar_tower,
-    TensorProduct-add_comm_monoid, TensorProduct-add_monoid, TensorProduct-coded,
-    TensorProduct-has_module, TensorProduct-has_smul, TensorProduct-is_scalar_tower,
-    TensorProduct-left_has_smul, TensorProduct-left_module, TensorProduct-smul_comm_class_left,
-    Units-monoid, ZSMul-to_smul, algebra_map, distrib_of_semiring, mul-one, mul-zero,
-    mul_action_int_of_subtraction_monoid, mul_assoc, mul_comm, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring, one-mul, one-smul, smul-smul, zero-mul, ℤ↑, ◌ˣ, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
+    SubNegZeroMonoid-to_neg_zero_class, Submodule, Submodule-add_comm_group,
+    Submodule-add_comm_monoid, Submodule-add_subgroup_class, Submodule-add_submonoid_class,
+    Submodule-coded, Submodule-has_module, Submodule-is_scalar_tower', Submodule-set_like,
+    Submodule-set_like-sort, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, TensorProduct-CompatibleSMul-is_scalar_tower,
+    TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_add,
+    TensorProduct-has_module, TensorProduct-has_smul, TensorProduct-has_zero,
+    TensorProduct-is_scalar_tower, TensorProduct-left_has_smul, TensorProduct-left_module,
+    TensorProduct-smul_comm_class_left, Units-monoid, ZSMul-to_smul, algebra_map,
+    distrib_of_semiring, map-add, map-mul, map-one, map-sum, map-zero, map-zsmul, mul-one,
+    mul-smul_comm, mul-zero, mul_action_int_of_subtraction_monoid, mul_assoc,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-mul, one-smul, smul-mul_assoc,
+    smul-smul, smul_comm_class_self, zero-mul, ℤ↑, ∑∈, ◌ˣ, ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₐ⟨◌⟩◌,
     ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ⟦◌⟧₂
 from mathlib.Prelude.Base use
-    Coded, El-coded, Quot-coded, U-coded, ap, ap₂, in_eq, refl, subst, sym, Π_coded, Σ_coded,
-    Ω_coded, ℚ_coded, ℤ, ℤ_coded, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use DecidableEq, EquivLike-to_fun_like, Prod-decidable_eq, （◌，◌）
+    Coded, Mul, Subtype, Unwrap, Wrap, ap, ap_left, ap₂, dec, enc, fun_ext⁻, in_all, in_all₃, in_eq,
+    in_refl, law, out_eq, recode, refl, sym, via, ℤ, ↔_mpr, ⇑, ⇓, ∀₄ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌^◌, ◌•◌, ◌•⟬◌⟭◌, ◌↔◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Equiv-equiv_like-coe, EquivLike-to_embedding_like, EquivLike-to_fun_like,
+    Not-decidable, Quotient, Subtype-decidable_eq, classical_eq, smul_of_mul, （◌，◌）
+from mathlib.RingTheory.GradedAlgebra.Basic use
+    GradedAlgebra, GradedRing-to_decomposition, GradedRing-to_graded_monoid
 from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-has_one, Algebra-TensorProduct-ring,
-    Algebra-TensorProduct-semiring
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_semiring
+    Algebra-TensorProduct-add_comm_group_with_one, Algebra-TensorProduct-has_one
+from std.Equiv use ◌≃◌
+mod AddCommGroupWithOne where
+  pub from mathlib.Algebra.Ring.InjSurj.AddCommGroupWithOne use along
+  pub from mathlib.Data.Int.Cast.Defs.AddCommGroupWithOne use
+      to_add_comm_monoid_with_one, to_add_group_with_one
 mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
 
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use commutes, smul_def
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
 
   pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use algebra_map_apply'
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        include_left_ring_hom
-
-mod DFinsupp where
-  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single_add_hom
-  unfoldable pub from mathlib.LinearAlgebra.DFinsupp.DFinsupp use lsingle
+    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use has_one, one_def
 
 mod DirectSum where
-  pub from mathlib.Algebra.DirectSum.Algebra.DirectSum use GAlgebra
-  pub from mathlib.Algebra.DirectSum.Basic.DirectSum use induction_on
-  pub from mathlib.Algebra.DirectSum.Module.DirectSum use
-      LinearMap-ext, has_module, lof-eq_of, to_module, to_module-lof
-  pub from mathlib.Algebra.DirectSum.Ring.DirectSum use GRing, GSemiring, of_mul_of
-  unfoldable pub from mathlib.Algebra.DirectSum.Basic.DirectSum use of
-  unfoldable pub from mathlib.Algebra.DirectSum.Module.DirectSum use lof
+  pub from mathlib.Algebra.DirectSum.Algebra.DirectSum use GAlgebra-to_fun
+  pub from mathlib.Algebra.DirectSum.Decomposition.DirectSum use
+      decompose, decompose-coe, decompose-lhom_ext, decompose_symm_of, sum-support-decompose
+  pub from mathlib.Algebra.DirectSum.Module.DirectSum use lof, lof-eq_of
+  pub from mathlib.Algebra.DirectSum.Ring.DirectSum use semiring
+  pub from mathlib.RingTheory.GradedAlgebra.Basic.DirectSum use
+      decompose-algebra_map, decompose-one, decompose_symm_mul
+  unfoldable pub from mathlib.Algebra.DirectSum.Decomposition.DirectSum use decompose_add_equiv
+  unfoldable pub from mathlib.RingTheory.GradedAlgebra.Basic.DirectSum use decompose_alg_equiv
+
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
 
 mod Int where
   pub from mathlib.Algebra.Arithmetic.Int use cast
@@ -142,707 +189,1536 @@ mod Int where
   pub from mathlib.Data.Int.Order.Units.Int use Units-mul_self
 
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use map-add, map-smul, map-zero, symm
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      apply_symm_apply, eq_symm_apply, injective, map-smul, symm, symm_apply_apply, symm_apply_eq
+  pub from mathlib.LinearAlgebra.DFinsupp.LinearEquiv use add_hom_class
   unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
 
 mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul', mul'_apply
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      comp_apply, congr_fun, ext, id, map-add, map-smul, map-smul_of_tower, map-zero
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compr₂ₛₗ_apply, flip_apply, map-add₂, map-smul₂, map-zero₂
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use
-      l_tensor, l_tensor-tmul, r_tensor, r_tensor-tmul
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use map-mul_iff, mul'_apply
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use add_hom_class, ext, fun_like, mk
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use map-add₂, map-zero₂
+  unfoldable pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul'
   unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
       restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
   unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compr₂ₛₗ, flip, lcompₛₗ, llcomp, mk₂, mk₂', mk₂'ₛₗ
+      compl₁₂, compl₂, compr₂, compr₂ₛₗ, flip, lcompₛₗ, llcomp, mk₂, mk₂', mk₂'ₛₗ
+
+  pub mod CompatibleSMul where
+    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.CompatibleSMul use units
 
 mod Quotient where
   unfoldable pub from mathlib.Core.Core.Quotient use mk
   unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-pub mod TensorProduct where
-  pub from mathlib.LinearAlgebra.DirectSum.TensorProduct.TensorProduct use
-      direct_sum, direct_sum-lof-tmul-lof, direct_sum_symm_lof-tmul
-  pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use
-      assoc, assoc_symm_tmul, assoc_tmul
-  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      curry-Injective, curry_apply, ext
+mod SetLike where
+  pub from mathlib.Algebra.DirectSum.Internal.SetLike use gring, gsemiring
+  pub from mathlib.Algebra.GradedMonoid.SetLike use g_one
+
+mod Submodule where
+  pub from mathlib.Algebra.DirectSum.Internal.Submodule use galgebra
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add_comm_group, add_submonoid_class
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+
+mod TensorProduct where
   pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
-      add-tmul, induction_on, left_module, mk_apply, smul-tmul', tmul-add, tmul-smul, tmul-zero,
-      zero-tmul
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map, map-tmul
+      add-tmul, add_comm_monoid, coded, has_module, sum-tmul, tmul-add, tmul-smul, zero-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Graded.External.TensorProduct use
+      algebra_map-graded_mul, graded_comm, graded_comm-graded_mul, graded_comm-one,
+      graded_comm_of_tmul_of, graded_mul, graded_mul-algebra_map, graded_mul-one, graded_mul_assoc,
+      one-graded_mul, tmul_of_graded_mul_of_tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map-tmul
   unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      comm, curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux
+      curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux
   unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use congr, map
 
   pub mod AlgebraTensorModule where
     pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
         curry-Injective
     unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        curry, mk
+        curry
 
-mod Units where
-  pub from mathlib.Algebra.Group.Action.Units.Units use smul_def
+-- A type synonym for `A ⊗⟨ R ⟩ B`, but with multiplication as `TensorProduct.graded_mul`.
+unfoldable pub GradedTensorProduct {ℓ κ μ ν} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν}
+    ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄
+    ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A)
+    (ℬ : ι → Submodule R B) ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+    → Type (μ ⊔ ν)
+GradedTensorProduct R {A} {B} 𝒜 ℬ = A ⊗⟨ R ⟩ B
 
-pub mod TensorProduct where
-  abbrev pub has_module_fst_snd {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} (𝒜 : ι → Type μ) ⦃c𝒜 : (a : ι) → Coded (𝒜 a)⦄
-      (ℬ : ι → Type ν) ⦃cℬ : (a : ι) → Coded (ℬ a)⦄ ⦃rR : CommRing R⦄
-      ⦃g𝒜 : (i : ι) → AddCommGroup (𝒜 i)⦄ ⦃gℬ : (i : ι) → AddCommGroup (ℬ i)⦄
-      ⦃modR𝒜 : (i : ι) → Module R (𝒜 i)⦄ ⦃modRℬ : (i : ι) → Module R (ℬ i)⦄ (i : ι × ι)
-      → Module R (𝒜 i.0 ⊗⟨ R ⟩ ℬ i.1)
-  has_module_fst_snd 𝒜 ℬ i = left_module
+pub mod GradedTensorProduct where
+  instance unfoldable abbrev pub coded {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ {sι : CommSemiring ι} {dι : DecidableEq ι} {rR : CommRing R}
+      {rA : Ring A} {rB : Ring B}
+      {algRA : let instance irR = rR in let instance irA = rA in Algebra R A}
+      {algRB : let instance irR = rR in let instance irB = rB in Algebra R B}
+      {𝒜 : let instance irR = rR in
+        let instance irA = rA in let instance ialgRA = algRA in ι → Submodule R A}
+      {ℬ : let instance irR = rR in
+        let instance irB = rB in let instance ialgRB = algRB in ι → Submodule R B}
+      {alg𝒜 : let instance irR = rR in
+        let instance irA = rA in
+        let instance ialgRA = algRA in
+        let instance idι = dι in let instance isι = sι in GradedAlgebra 𝒜}
+      {algℬ : let instance irR = rR in
+        let instance irB = rB in
+        let instance ialgRB = algRB in
+        let instance idι = dι in let instance isι = sι in GradedAlgebra ℬ}
+      → Coded (
+          GradedTensorProduct R ⦃sι = sι⦄ ⦃dι = dι⦄ ⦃rR = rR⦄ ⦃rA = rA⦄ ⦃rB = rB⦄ ⦃algRA = algRA⦄
+            ⦃algRB = algRB⦄ 𝒜 ℬ ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄)
+  unfolding GradedTensorProduct
+  coded = TensorProduct.coded
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃sι : CommSemiring ι⦄
-      ⦃modι : Module ι (Additive (ℤ ˣ))⦄ ⦃dι : DecidableEq ι⦄ where
-    mod _ {μ ν} (𝒜 : ι → Type μ) ⦃c𝒜 : (a : ι) → Coded (𝒜 a)⦄ (ℬ : ι → Type ν)
-        ⦃cℬ : (a : ι) → Coded (ℬ a)⦄ ⦃rR : CommRing R⦄ ⦃g𝒜 : (i : ι) → AddCommGroup (𝒜 i)⦄
-        ⦃gℬ : (i : ι) → AddCommGroup (ℬ i)⦄ ⦃modR𝒜 : (i : ι) → Module R (𝒜 i)⦄
-        ⦃modRℬ : (i : ι) → Module R (ℬ i)⦄ where
-      -- Auxiliary construction used to build `TensorProduct.graded_comm`.
-      --
-      -- This operates on direct sums of tensors instead of tensors of direct sums.
-      unfoldable pub graded_comm_aux :
-          ⨁ (λ (i : ι × ι). 𝒜 i.0 ⊗⟨ R ⟩ ℬ i.1) →ₗ⟨ R ⟩ ⨁ λ (i : ι × ι). ℬ i.0 ⊗⟨ R ⟩ 𝒜 i.1
-      graded_comm_aux = DirectSum.to_module R (ι × ι) (⨁ λ (i : ι × ι). ℬ i.0 ⊗⟨ R ⟩ 𝒜 i.1) λ i.
-          let o : ℬ (（ i.1 ， i.0 ）).0 ⊗⟨ R ⟩ 𝒜 (（ i.1 ， i.0 ）).1
-              →ₗ⟨ R ⟩ ⨁ λ (i : ι × ι). ℬ i.0 ⊗⟨ R ⟩ 𝒜 i.1 =
-            DirectSum.lof R (ι × ι) (λ i. ℬ i.0 ⊗⟨ R ⟩ 𝒜 i.1) (i.1, i.0) in
-          let s : ℤ ˣ = (- 𝟙) ^ (i.0 * i.1) in (s • o) ∘ₗ (comm R (𝒜 i.0) (ℬ i.1)).to_linear_map
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ {sι : CommSemiring ι} {a : DecidableEq ι}
+      {rR : CommRing R} {rA : Ring A} {rB : Ring B}
+      {algRA : let instance irR = rR in let instance irA = rA in Algebra R A}
+      {algRB : let instance irR = rR in let instance irB = rB in Algebra R B}
+      {𝒜 : let instance irR = rR in
+        let instance irA = rA in let instance ialgRA = algRA in ι → Submodule R A}
+      {ℬ : let instance irR = rR in
+        let instance irB = rB in let instance ialgRB = algRB in ι → Submodule R B}
+      {b : let instance irR = rR in
+        let instance irA = rA in
+        let instance ialgRA = algRA in
+        let instance ia = a in let instance isι = sι in GradedAlgebra 𝒜}
+      {c : let instance irR = rR in
+        let instance irB = rB in
+        let instance ialgRB = algRB in
+        let instance ia = a in let instance isι = sι in GradedAlgebra ℬ} where
+    unfoldable abbrev pub wrap :
+        (x : let instance irR = rR in
+          let instance irA = rA in
+          let instance irB = rB in
+          let instance ialgRA = algRA in let instance ialgRB = algRB in A ⊗⟨ R ⟩ B)
+        → GradedTensorProduct R ⦃sι = sι⦄ ⦃dι = a⦄ ⦃rR = rR⦄ ⦃rA = rA⦄ ⦃rB = rB⦄ ⦃algRA = algRA⦄
+            ⦃algRB = algRB⦄ 𝒜 ℬ ⦃alg𝒜 = b⦄ ⦃algℬ = c⦄
+    unfolding GradedTensorProduct
+    wrap x = x
 
-      pub graded_comm_aux-lof-tmul : (i j : ι) (a : 𝒜 i) (b : ℬ j)
-          → ⟦ graded_comm_aux ⟧
-              (⟦ DirectSum.lof R (ι × ι) (λ i. 𝒜 i.0 ⊗⟨ R ⟩ ℬ i.1) (i, j) ⟧ (a ⊗ₜ⟨ R ⟩ b))
-            ≡ (- 𝟙 {α = ℤ ˣ}) ^ (j * i)
-              • ⟦ DirectSum.lof R (ι × ι) (λ i. ℬ i.0 ⊗⟨ R ⟩ 𝒜 i.1) (j, i) ⟧ (b ⊗ₜ⟨ R ⟩ a)
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
-          FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-          LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-          LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
-          Quotient.mk graded_comm_aux comm lift lift_add_hom lift_aux mk tmul
-      graded_comm_aux-lof-tmul i j a b =
-          DirectSum.to_module-lof R (i, j) (a ⊗ₜ⟨ R ⟩ b)
-          ∙ ap
-              (λ k.
-                (- 𝟙 {α = ℤ ˣ}) ^ k
-                • ⟦ DirectSum.lof R (ι × ι) (λ i. ℬ i.0 ⊗⟨ R ⟩ 𝒜 i.1) (j, i) ⟧ (b ⊗ₜ⟨ R ⟩ a))
-              (mul_comm i j)
+    unfoldable abbrev pub unwrap :
+        (x : GradedTensorProduct R ⦃sι = sι⦄ ⦃dι = a⦄ ⦃rR = rR⦄ ⦃rA = rA⦄ ⦃rB = rB⦄ ⦃algRA = algRA⦄
+          ⦃algRB = algRB⦄ 𝒜 ℬ ⦃alg𝒜 = b⦄ ⦃algℬ = c⦄)
+        → let instance irR = rR in
+          let instance irA = rA in
+          let instance irB = rB in
+          let instance ialgRA = algRA in let instance ialgRB = algRB in A ⊗⟨ R ⟩ B
+    unfolding GradedTensorProduct
+    unwrap x = x
 
-    pub graded_comm_aux-comp-graded_comm_aux {μ ν} :
-        (𝒜 : ι → Type μ) ⦃c𝒜 : (a : ι) → Coded (𝒜 a)⦄ (ℬ : ι → Type ν) ⦃cℬ : (a : ι) → Coded (ℬ a)⦄
-        ⦃rR : CommRing R⦄ ⦃g𝒜 : (i : ι) → AddCommGroup (𝒜 i)⦄ ⦃gℬ : (i : ι) → AddCommGroup (ℬ i)⦄
-        ⦃modR𝒜 : (i : ι) → Module R (𝒜 i)⦄ ⦃modRℬ : (i : ι) → Module R (ℬ i)⦄
-        → graded_comm_aux 𝒜 ℬ ∘ₗ graded_comm_aux ℬ 𝒜 ≡ LinearMap.id
-    graded_comm_aux-comp-graded_comm_aux 𝒜 ℬ =
-        let N = λ (i : ι × ι). ℬ i.0 ⊗⟨ R ⟩ 𝒜 i.1 in
-        let N' = λ (i : ι × ι). 𝒜 i.0 ⊗⟨ R ⟩ ℬ i.1 in
-        let l = DirectSum.has_module {R = R} {M = N} ⦃modRM = λ _. left_module⦄ in
-        let m = DirectSum.has_module {R = R} {M = N'} ⦃modRM = λ _. left_module⦄ in
-        let G = graded_comm_aux 𝒜 ℬ in
-        let G' = graded_comm_aux ℬ 𝒜 in
-        DirectSum.LinearMap-ext R ⦃modRM = λ _. left_module⦄ ⦃modRN = _⦄ λ i.
-          let lof_ba = DirectSum.lof R (ι × ι) N ⦃modRM = λ _. left_module⦄ i in
-          let u₁ : ℤ ˣ = (- 𝟙) ^ (i.1 * i.0) in
-          let u₂ : ℤ ˣ = (- 𝟙) ^ (i.0 * i.1) in
-          let e : Path (ℤ ˣ) (u₁ * u₂) 𝟙 = rw (mul_comm i.1 i.0) (Int.Units-mul_self u₂) in
-          let H : (a : ℬ i.0) (b : 𝒜 i.1)
-              → ⟦ G ⟧ (⟦ G' ⟧ (⟦ lof_ba ⟧ (a ⊗ₜ⟨ R ⟩ b))) ≡ ⟦ lof_ba ⟧ (a ⊗ₜ⟨ R ⟩ b) =
-            λ a b.
-              ap (λ (y : ⨁ N'). ⟦ G ⟧ y) (graded_comm_aux-lof-tmul ℬ 𝒜 i.0 i.1 a b)
-              ∙ LinearMap.map-smul_of_tower ⦃modSM = m⦄ ⦃modSM₂ = l⦄ G u₁ _
-              ∙ ap (λ (y : ⨁ N). u₁ • y) (graded_comm_aux-lof-tmul 𝒜 ℬ i.1 i.0 b a)
-              ∙ smul-smul {α = ⨁ N} u₁ u₂ _
-              ∙ ap (λ (u : ℤ ˣ). u • ⟦ lof_ba ⟧ (a ⊗ₜ⟨ R ⟩ b)) e
-              ∙ one-smul (ℤ ˣ) {α = ⨁ N} _ in
-          Injective.unfold
-            (AlgebraTensorModule.curry-Injective {A = R} {M = ℬ i.0} {N = 𝒜 i.1} {P = ⨁ N}
-              ⦃modRP = l⦄ ⦃modAP = l⦄)
-            ((G ∘ₗ G') ∘ₗ lof_ba) (LinearMap.id ⦃modRM = _⦄ ∘ₗ lof_ba)
-            (LinearMap.ext ⦃modSM₃ = _⦄ λ a. LinearMap.ext ⦃modSM₃ = _⦄ λ b.
-              unfold DFunLike.coe LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ
-                LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-                LinearMap.restrict_scalars AlgebraTensorModule.curry curry lcurry lift-equiv mk in
-              H a b)
+  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ {dι : DecidableEq ι}
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) {alg𝒜 : GradedAlgebra ⦃dι = dι⦄ 𝒜}
+      {algℬ : GradedAlgebra ⦃dι = dι⦄ ℬ} where
+    pub add_comm_group_with_one-wrap_unwrap :
+        (a : GradedTensorProduct R ⦃dι = dι⦄ 𝒜 ℬ ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄) → wrap (unwrap a) ≐ a
+    unfolding GradedTensorProduct
+    add_comm_group_with_one-wrap_unwrap _ = in_refl
 
-    -- The braiding operation for tensor products of externally `ι`-graded algebras.
-    --
-    -- This sends a ⊗ b to (-1)^(deg a · deg b) (b ⊗ a).
-    unfoldable pub graded_comm {μ ν} :
-        (𝒜 : ι → Type μ) ⦃c𝒜 : (a : ι) → Coded (𝒜 a)⦄ (ℬ : ι → Type ν) ⦃cℬ : (a : ι) → Coded (ℬ a)⦄
-        ⦃rR : CommRing R⦄ ⦃g𝒜 : (i : ι) → AddCommGroup (𝒜 i)⦄ ⦃gℬ : (i : ι) → AddCommGroup (ℬ i)⦄
-        ⦃modR𝒜 : (i : ι) → Module R (𝒜 i)⦄ ⦃modRℬ : (i : ι) → Module R (ℬ i)⦄
-        → ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ ≃ₗ⟨ R ⟩ ⨁ ℬ ⊗⟨ R ⟩ ⨁ 𝒜
-    graded_comm 𝒜 ℬ =
-        direct_sum R R 𝒜 ℬ
-        ≪≫ₗ LinearEquiv.of_linear_map (graded_comm_aux 𝒜 ℬ) (graded_comm_aux ℬ 𝒜)
-            (in_eq (graded_comm_aux-comp-graded_comm_aux 𝒜 ℬ))
-            (in_eq (graded_comm_aux-comp-graded_comm_aux ℬ 𝒜))
-        ≪≫ₗ LinearEquiv.symm (direct_sum R R ℬ 𝒜)
+    pub add_comm_group_with_one-unwrap_wrap : (b : A ⊗⟨ R ⟩ B)
+        → unwrap (
+            wrap {sι = sι} {rR = rR} {rA = rA} {rB = rB} {algRA = algRA} {algRB = algRB} {b = alg𝒜}
+              {c = algℬ} b)
+          ≐ b
+    unfolding GradedTensorProduct
+    add_comm_group_with_one-unwrap_wrap _ = in_refl
 
-    mod _ {μ ν} (𝒜 : ι → Type μ) ⦃c𝒜 : (a : ι) → Coded (𝒜 a)⦄ (ℬ : ι → Type ν)
-        ⦃cℬ : (a : ι) → Coded (ℬ a)⦄ ⦃rR : CommRing R⦄ ⦃g𝒜 : (i : ι) → AddCommGroup (𝒜 i)⦄
-        ⦃gℬ : (i : ι) → AddCommGroup (ℬ i)⦄ ⦃modR𝒜 : (i : ι) → Module R (𝒜 i)⦄
-        ⦃modRℬ : (i : ι) → Module R (ℬ i)⦄ where
-      -- The braiding is symmetric.
-      pub graded_comm_symm : LinearEquiv.symm (graded_comm 𝒜 ℬ) ≡ graded_comm ℬ 𝒜
-      unfolding DFunLike.coe Equiv.trans LinearEquiv.of_linear_map LinearEquiv.trans graded_comm
-      graded_comm_symm = refl
+  instance abbrev pub add_comm_group_with_one {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ {dι : DecidableEq ι} ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) {alg𝒜 : GradedAlgebra ⦃dι = dι⦄ 𝒜}
+      {algℬ : GradedAlgebra ⦃dι = dι⦄ ℬ}
+      → AddCommGroupWithOne (GradedTensorProduct R ⦃dι = dι⦄ 𝒜 ℬ ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄)
+  add_comm_group_with_one R 𝒜 ℬ {alg𝒜} {algℬ} =
+      AddCommGroupWithOne.along wrap unwrap (add_comm_group_with_one-wrap_unwrap R 𝒜 ℬ)
+        (add_comm_group_with_one-unwrap_wrap R 𝒜 ℬ {alg𝒜 = alg𝒜} {algℬ = algℬ})
 
-      pub graded_comm_of_tmul_of : (i j : ι) (a : 𝒜 i) (b : ℬ j)
-          → ⟦ graded_comm 𝒜 ℬ ⟧ (⟦ DirectSum.lof R ι 𝒜 i ⟧ a ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι ℬ j ⟧ b)
-            ≡ (- 𝟙 {α = ℤ ˣ}) ^ (j * i)
-              • ⟦ DirectSum.lof R ι ℬ j ⟧ b ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι 𝒜 i ⟧ a
-      unfolding DFunLike.coe LinearEquiv.of_linear_map LinearEquiv.trans graded_comm
-      graded_comm_of_tmul_of i j a b =
-          let u = (- 𝟙) ^ (j * i) in
-          let n = u.val in
-          let r : R = ℤ↑ n in
-          let D2 = direct_sum R R ℬ 𝒜 in
-          let X = ⟦ DirectSum.lof R (ι × ι) (λ k. ℬ k.0 ⊗⟨ R ⟩ 𝒜 k.1) (j, i) ⟧ (b ⊗ₜ⟨ R ⟩ a) in
-          let Y = ⟦ DirectSum.lof R ι ℬ j ⟧ b ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι 𝒜 i ⟧ a in
-          ap (λ z. ⟦ LinearEquiv.symm D2 ⟧ (⟦ graded_comm_aux 𝒜 ℬ ⟧ z))
-            (direct_sum-lof-tmul-lof R R i a j b)
-          ∙ ap (DFunLike.coe (LinearEquiv.symm D2)) (
-              graded_comm_aux-lof-tmul 𝒜 ℬ i j a b
-              ∙ Units.smul_def u X
-              ∙ sym (Int.cast-smul-eq-zsmul R n X))
-          ∙ LinearEquiv.map-smul (LinearEquiv.symm D2) r X
-          ∙ ap (r •◌) (direct_sum_symm_lof-tmul R R {M₂ = 𝒜} j b i a)
-          ∙ Int.cast-smul-eq-zsmul R n Y
-          ∙ sym (Units.smul_def u Y)
+  instance abbrev pub wrap-cast {ℓ κ μ ν} :
+      {R : Type ℓ} {cR : Coded R} {ι : Type κ} {cι : Coded ι} {A : Type μ} {cA : Coded A}
+      {B : Type ν} {cB : Coded B} {sι : CommSemiring ι} {a : DecidableEq ι} {rR : CommRing R}
+      {rA : Ring A} {rB : Ring B}
+      {algRA : let instance irR = rR in let instance irA = rA in Algebra R A}
+      {algRB : let instance irR = rR in let instance irB = rB in Algebra R B}
+      {𝒜 : let instance irR = rR in
+        let instance irA = rA in
+        let instance ccR = cR in
+        let instance ccA = cA in let instance ialgRA = algRA in ι → Submodule R A}
+      {ℬ : let instance irR = rR in
+        let instance irB = rB in
+        let instance ccR = cR in
+        let instance ccB = cB in let instance ialgRB = algRB in ι → Submodule R B}
+      {b : let instance irR = rR in
+        let instance irA = rA in
+        let instance ccR = cR in
+        let instance ccA = cA in
+        let instance ialgRA = algRA in
+        let instance ccι = cι in let instance ia = a in let instance isι = sι in GradedAlgebra 𝒜}
+      {c : let instance irR = rR in
+        let instance irB = rB in
+        let instance ccR = cR in
+        let instance ccB = cB in
+        let instance ialgRB = algRB in
+        let instance ccι = cι in let instance ia = a in let instance isι = sι in GradedAlgebra ℬ}
+      → Wrap (
+          GradedTensorProduct R ⦃cR = cR⦄ ⦃cι = cι⦄ ⦃cA = cA⦄ ⦃cB = cB⦄ ⦃sι = sι⦄ ⦃dι = a⦄ ⦃rR = rR⦄
+            ⦃rA = rA⦄ ⦃rB = rB⦄ ⦃algRA = algRA⦄ ⦃algRB = algRB⦄ 𝒜 ℬ ⦃alg𝒜 = b⦄ ⦃algℬ = c⦄)
+  wrap-cast {R} {cR} {cι} {A} {cA} {B} {cB} {rR} {rA} {rB} {algRA} {algRB} =
+      let instance irR = rR in
+      let instance irA = rA in
+      let instance irB = rB in
+      let instance ccR = cR in
+      let instance ccA = cA in
+      let instance ialgRA = algRA in
+      let instance ccB = cB in
+      let instance ialgRB = algRB in
+      let instance ccι = cι in record { Inner = A ⊗⟨ R ⟩ B; fn = wrap }
 
-      pub graded_comm-tmul_of_zero : (a : ⨁ 𝒜) (b : ℬ 𝟘)
-          → ⟦ graded_comm 𝒜 ℬ ⟧ (a ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι ℬ 𝟘 ⟧ b)
-            ≡ ⟦ DirectSum.lof R ι ℬ 𝟘 ⟧ b ⊗ₜ⟨ R ⟩ a
-      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ mk
-      graded_comm-tmul_of_zero a b =
-          let l = ⟦ DirectSum.lof R ι ℬ 𝟘 ⟧ b in
-          let h : (graded_comm 𝒜 ℬ).to_linear_map ∘ₗ ⟦ LinearMap.flip (mk R (⨁ 𝒜) (⨁ ℬ)) ⟧ l
-              ≡ ⟦ mk R (⨁ ℬ) (⨁ 𝒜) ⟧ l =
-            DirectSum.LinearMap-ext R λ i. LinearMap.ext λ a.
-              graded_comm_of_tmul_of i 𝟘 a b
-              ∙ ap (λ k. (- 𝟙 {α = ℤ ˣ}) ^ k • (l ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι 𝒜 i ⟧ a)) (zero-mul i)
-              ∙ ap (λ s. s • (l ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι 𝒜 i ⟧ a)) (uzpow-zero {R = ι} _)
-              ∙ one-smul (ℤ ˣ) _ in
-          λ i. ⟦ h i ⟧ a
+  instance abbrev pub unwrap-cast {ℓ κ μ ν} :
+      {R : Type ℓ} {cR : Coded R} {ι : Type κ} {cι : Coded ι} {A : Type μ} {cA : Coded A}
+      {B : Type ν} {cB : Coded B} {sι : CommSemiring ι} {a : DecidableEq ι} {rR : CommRing R}
+      {rA : Ring A} {rB : Ring B}
+      {algRA : let instance irR = rR in let instance irA = rA in Algebra R A}
+      {algRB : let instance irR = rR in let instance irB = rB in Algebra R B}
+      {𝒜 : let instance irR = rR in
+        let instance irA = rA in
+        let instance ccR = cR in
+        let instance ccA = cA in let instance ialgRA = algRA in ι → Submodule R A}
+      {ℬ : let instance irR = rR in
+        let instance irB = rB in
+        let instance ccR = cR in
+        let instance ccB = cB in let instance ialgRB = algRB in ι → Submodule R B}
+      {b : let instance irR = rR in
+        let instance irA = rA in
+        let instance ccR = cR in
+        let instance ccA = cA in
+        let instance ialgRA = algRA in
+        let instance ccι = cι in let instance ia = a in let instance isι = sι in GradedAlgebra 𝒜}
+      {c : let instance irR = rR in
+        let instance irB = rB in
+        let instance ccR = cR in
+        let instance ccB = cB in
+        let instance ialgRB = algRB in
+        let instance ccι = cι in let instance ia = a in let instance isι = sι in GradedAlgebra ℬ}
+      → Unwrap (
+          GradedTensorProduct R ⦃cR = cR⦄ ⦃cι = cι⦄ ⦃cA = cA⦄ ⦃cB = cB⦄ ⦃sι = sι⦄ ⦃dι = a⦄ ⦃rR = rR⦄
+            ⦃rA = rA⦄ ⦃rB = rB⦄ ⦃algRA = algRA⦄ ⦃algRB = algRB⦄ 𝒜 ℬ ⦃alg𝒜 = b⦄ ⦃algℬ = c⦄)
+  unwrap-cast {R} {cR} {cι} {A} {cA} {B} {cB} {rR} {rA} {rB} {algRA} {algRB} =
+      let instance irR = rR in
+      let instance irA = rA in
+      let instance irB = rB in
+      let instance ccR = cR in
+      let instance ccA = cA in
+      let instance ialgRA = algRA in
+      let instance ccB = cB in
+      let instance ialgRB = algRB in
+      let instance ccι = cι in record { Inner = A ⊗⟨ R ⟩ B; fn = unwrap }
 
-      pub graded_comm_of_zero-tmul : (a : 𝒜 𝟘) (b : ⨁ ℬ)
-          → ⟦ graded_comm 𝒜 ℬ ⟧ (⟦ DirectSum.lof R ι 𝒜 𝟘 ⟧ a ⊗ₜ⟨ R ⟩ b)
-            ≡ b ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι 𝒜 𝟘 ⟧ a
-      unfolding DFunLike.coe LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ mk
-      graded_comm_of_zero-tmul a b =
-          let l = ⟦ DirectSum.lof R ι 𝒜 𝟘 ⟧ a in
-          let h : (graded_comm 𝒜 ℬ).to_linear_map ∘ₗ ⟦ mk R (⨁ 𝒜) (⨁ ℬ) ⟧ l
-              ≡ ⟦ LinearMap.flip (mk R (⨁ ℬ) (⨁ 𝒜)) ⟧ l =
-            DirectSum.LinearMap-ext R λ i. LinearMap.ext λ b.
-              graded_comm_of_tmul_of 𝟘 i a b
-              ∙ ap (λ k. (- 𝟙 {α = ℤ ˣ}) ^ k • (⟦ DirectSum.lof R ι ℬ i ⟧ b ⊗ₜ⟨ R ⟩ l)) (mul-zero i)
-              ∙ ap (λ s. s • (⟦ DirectSum.lof R ι ℬ i ⟧ b ⊗ₜ⟨ R ⟩ l)) (uzpow-zero {R = ι} _)
-              ∙ one-smul (ℤ ˣ) _ in
-          λ i. ⟦ h i ⟧ b
+  instance abbrev pub has_module {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ {dι : DecidableEq ι} ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) {alg𝒜 : GradedAlgebra ⦃dι = dι⦄ 𝒜}
+      {algℬ : GradedAlgebra ⦃dι = dι⦄ ℬ}
+      → let instance idι = dι in
+        let instance ialg𝒜 = alg𝒜 in
+        let instance ialgℬ = algℬ in Module R (GradedTensorProduct R 𝒜 ℬ)
+  has_module R {A} {B} {dι} 𝒜 ℬ {alg𝒜} {algℬ} =
+      let instance ialg𝒜 = alg𝒜 in
+      let instance ialgℬ = algℬ in
+      record {
+        to_distrib_mul_action = record {
+          to_mul_action = record {
+            to_semigroup_action = record {
+              to_smul = record { smul = λ a a'. ⇑ (a •⟬ SemigroupAction-to_smul ⟭ ⇓ a') };
+              mul_smul' =
+                  unfold GradedTensorProduct in
+                  (Module-to_distrib_mul_action ⦃mM = _⦄ ⦃i = TensorProduct.has_module⦄).mul_smul';
+            };
+            one_smul' =
+                unfold GradedTensorProduct in
+                (Module-to_distrib_mul_action ⦃mM = _⦄ ⦃i = TensorProduct.has_module⦄).one_smul';
+          };
+          smul_zero' =
+              unfold GradedTensorProduct in
+              (Module-to_distrib_mul_action ⦃mM = _⦄ ⦃i = TensorProduct.has_module⦄).smul_zero';
+          smul_add' =
+              unfold GradedTensorProduct in
+              (Module-to_distrib_mul_action ⦃mM = _⦄ ⦃i = TensorProduct.has_module⦄).smul_add';
+        };
+        add_smul' = unfold GradedTensorProduct in (TensorProduct.has_module).add_smul';
+        zero_smul' = unfold GradedTensorProduct in (TensorProduct.has_module).zero_smul';
+      }
 
-      pub graded_comm-tmul-one :
-          ⦃goℬ : GradedMonoid.GOne ℬ⦄ (a : ⨁ 𝒜) → ⟦ graded_comm 𝒜 ℬ ⟧ (a ⊗ₜ⟨ R ⟩ 𝟙) ≡ 𝟙 ⊗ₜ⟨ R ⟩ a
-      unfolding DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe DirectSum.lof DirectSum.of
-      graded_comm-tmul-one a = graded_comm-tmul_of_zero a _
+  -- The casting equivalence to move between regular and graded tensor products.
+  unfoldable pub of {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃alg𝒜 : GradedAlgebra 𝒜⦄
+      ⦃algℬ : GradedAlgebra ℬ⦄
+      → (A ⊗⟨ R ⟩ B) ≃ₗ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ
+  unfolding GradedTensorProduct unwrap wrap
+  of R {A} {B} 𝒜 ℬ =
+      LinearEquiv.refl R (A ⊗⟨ R ⟩ B) ⦃cM = TensorProduct.coded⦄
+        ⦃mM = TensorProduct.add_comm_monoid⦄ ⦃modRM = TensorProduct.has_module⦄
 
-      pub graded_comm-one-tmul :
-          ⦃go𝒜 : GradedMonoid.GOne 𝒜⦄ (b : ⨁ ℬ) → ⟦ graded_comm 𝒜 ℬ ⟧ (𝟙 ⊗ₜ⟨ R ⟩ b) ≡ b ⊗ₜ⟨ R ⟩ 𝟙
-      unfolding DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe DirectSum.lof DirectSum.of
-      graded_comm-one-tmul b = graded_comm_of_zero-tmul _ b
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃alg𝒜 : GradedAlgebra 𝒜⦄
+      ⦃algℬ : GradedAlgebra ℬ⦄ where
+    pub of_one : ⟦ of R 𝒜 ℬ ⟧ 𝟙 ≡ 𝟙
+    unfolding DFunLike.coe GradedTensorProduct of LinearEquiv.refl
+    of_one = refl
 
-      pub graded_comm-one :
-          ⦃s𝒜 : DirectSum.GSemiring 𝒜⦄ ⦃sℬ : DirectSum.GSemiring ℬ⦄ → ⟦ graded_comm 𝒜 ℬ ⟧ 𝟙 ≡ 𝟙
-      graded_comm-one = graded_comm-one-tmul 𝟙
+    pub of_symm_one : ⟦ LinearEquiv.symm (of R 𝒜 ℬ) ⟧ 𝟙 ≡ 𝟙
+    unfolding DFunLike.coe Equiv.refl GradedTensorProduct of LinearEquiv.refl
+    of_symm_one = refl
 
-      pub graded_comm-tmul-algebra_map :
-          ⦃sℬ : DirectSum.GSemiring ℬ⦄ ⦃algRℬ : DirectSum.GAlgebra R ℬ⦄ (a : ⨁ 𝒜) (r : R)
-          → ⟦ graded_comm 𝒜 ℬ ⟧ (a ⊗ₜ⟨ R ⟩ ⟦ algebra_map R (⨁ ℬ) ⟧ r)
-            ≡ ⟦ algebra_map R (⨁ ℬ) ⟧ r ⊗ₜ⟨ R ⟩ a
-      unfolding DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe DirectSum.lof DirectSum.of
-      graded_comm-tmul-algebra_map a r = graded_comm-tmul_of_zero a _
+    pub of_symm_of : (x : A ⊗⟨ R ⟩ B) → ⟦ LinearEquiv.symm (of R 𝒜 ℬ) ⟧ (⟦ of R 𝒜 ℬ ⟧ x) ≡ x
+    unfolding DFunLike.coe Equiv.refl of LinearEquiv.refl
+    of_symm_of x = refl
 
-      pub graded_comm-algebra_map-tmul :
-          ⦃s𝒜 : DirectSum.GSemiring 𝒜⦄ ⦃algR𝒜 : DirectSum.GAlgebra R 𝒜⦄ (r : R) (b : ⨁ ℬ)
-          → ⟦ graded_comm 𝒜 ℬ ⟧ (⟦ algebra_map R (⨁ 𝒜) ⟧ r ⊗ₜ⟨ R ⟩ b)
-            ≡ b ⊗ₜ⟨ R ⟩ ⟦ algebra_map R (⨁ 𝒜) ⟧ r
-      unfolding DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe DirectSum.lof DirectSum.of
-      graded_comm-algebra_map-tmul r b = graded_comm_of_zero-tmul _ b
+    pub symm_of_of :
+        (x : GradedTensorProduct R 𝒜 ℬ) → ⟦ of R 𝒜 ℬ ⟧ (⟦ LinearEquiv.symm (of R 𝒜 ℬ) ⟧ x) ≡ x
+    unfolding DFunLike.coe Equiv.refl of LinearEquiv.refl
+    symm_of_of x = refl
 
-      pub graded_comm-algebra_map :
-          ⦃s𝒜 : DirectSum.GSemiring 𝒜⦄ ⦃sℬ : DirectSum.GSemiring ℬ⦄ ⦃algR𝒜 : DirectSum.GAlgebra R 𝒜⦄
-          ⦃algRℬ : DirectSum.GAlgebra R ℬ⦄ (r : R)
-          → ⟦ graded_comm 𝒜 ℬ ⟧ (⟦ algebra_map R (⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ) ⟧ r)
-            ≡ ⟦ algebra_map R (⨁ ℬ ⊗⟨ R ⟩ ⨁ 𝒜) ⟧ r
-      unfolding Algebra.TensorProduct.include_left_ring_hom DFunLike.coe LinearMap.flip
-          LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom
-          AlgebraTensorModule.mk mk
-      graded_comm-algebra_map r =
-          graded_comm-algebra_map-tmul r 𝟙 ∙ sym (Algebra.TensorProduct.algebra_map_apply' r)
+  -- Two linear maps from the graded tensor product agree if they agree on the underlying tensor
+  -- product.
+  pub hom_ext {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄
+      {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) {M : Type ℓ₅} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+      {f g : GradedTensorProduct R 𝒜 ℬ →ₗ⟨ R ⟩ M}
+      (h : f ∘ₗ (of R 𝒜 ℬ).to_linear_map ≡ g ∘ₗ (of R 𝒜 ℬ).to_linear_map)
+      → f ≡ g
+  unfolding DFunLike.coe of LinearEquiv.refl
+  hom_ext 𝒜 ℬ h = h
 
-    mod _ {μ ν} (𝒜 : ι → Type μ) ⦃c𝒜 : (a : ι) → Coded (𝒜 a)⦄ (ℬ : ι → Type ν)
-        ⦃cℬ : (a : ι) → Coded (ℬ a)⦄ ⦃rR : CommRing R⦄ ⦃g𝒜 : (i : ι) → AddCommGroup (𝒜 i)⦄
-        ⦃gℬ : (i : ι) → AddCommGroup (ℬ i)⦄ ⦃modR𝒜 : (i : ι) → Module R (𝒜 i)⦄
-        ⦃modRℬ : (i : ι) → Module R (ℬ i)⦄ ⦃r𝒜 : DirectSum.GRing 𝒜⦄ ⦃rℬ : DirectSum.GRing ℬ⦄
-        ⦃algR𝒜 : DirectSum.GAlgebra R 𝒜⦄ ⦃algRℬ : DirectSum.GAlgebra R ℬ⦄ where
-      -- The multiplication operation for tensor products of externally `ι`-graded algebras.
-      unfoldable pub graded_mul : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ →ₗ⟨ R ⟩ ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ →ₗ⟨ R ⟩ ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ
-      graded_mul = curry (
-          map (LinearMap.mul' R (⨁ 𝒜)) (LinearMap.mul' R (⨁ ℬ))
-          ∘ₗ (LinearEquiv.symm (assoc R _ _ _)).to_linear_map
-          ∘ₗ LinearMap.l_tensor _ (
-              (assoc R _ _ _).to_linear_map
-              ∘ₗ LinearMap.r_tensor _ (graded_comm ℬ 𝒜).to_linear_map
-              ∘ₗ (LinearEquiv.symm (assoc R _ _ _)).to_linear_map)
-          ∘ₗ (assoc R _ _ _).to_linear_map)
+  pub hom_ext_iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {A : Type ℓ₃} ⦃cA : Coded A⦄
+      {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄ {M : Type ℓ₅}
+      ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {𝒜 : ι → Submodule R A}
+      {ℬ : ι → Submodule R B} ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+      {f g : GradedTensorProduct R 𝒜 ℬ →ₗ⟨ R ⟩ M}
+      → f ≡ g ↔ f ∘ₗ (of R 𝒜 ℬ).to_linear_map ≡ g ∘ₗ (of R 𝒜 ℬ).to_linear_map
+  hom_ext_iff {𝒜} {ℬ} = (λ e. rw e refl, hom_ext 𝒜 ℬ)
 
-      pub graded_mul_def :
-          graded_mul ≡ curry (
-            map (LinearMap.mul' R (⨁ 𝒜)) (LinearMap.mul' R (⨁ ℬ))
-            ∘ₗ (LinearEquiv.symm (assoc R (⨁ 𝒜) (⨁ 𝒜) (⨁ ℬ ⊗⟨ R ⟩ ⨁ ℬ))).to_linear_map
-            ∘ₗ LinearMap.l_tensor (⨁ 𝒜) (
-                (assoc R (⨁ 𝒜) (⨁ ℬ) (⨁ ℬ)).to_linear_map
-                ∘ₗ LinearMap.r_tensor (⨁ ℬ) (graded_comm ℬ 𝒜).to_linear_map
-                ∘ₗ (LinearEquiv.symm (assoc R (⨁ ℬ) (⨁ 𝒜) (⨁ ℬ))).to_linear_map)
-            ∘ₗ (assoc R (⨁ 𝒜) (⨁ ℬ) (⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ)).to_linear_map)
-      unfolding graded_mul
-      graded_mul_def = refl
+  mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+      ⦃algRB : Algebra R B⦄ where
+    -- The graded tensor product of two elements of graded rings.
+    abbrev pub tmul :
+        {𝒜 : ι → Submodule R A} {ℬ : ι → Submodule R B} ⦃alg𝒜 : GradedAlgebra 𝒜⦄
+        ⦃algℬ : GradedAlgebra ℬ⦄
+        → A
+        → (b : B) → GradedTensorProduct R 𝒜 ℬ
+    tmul {𝒜} {ℬ} a b = ⟦ of R 𝒜 ℬ ⟧ (a ⊗ₜ⟨ R ⟩ b)
 
-      pub tmul_of_graded_mul_of_tmul : (j₁ i₂ : ι) (a₁ : ⨁ 𝒜) (b₁ : ℬ j₁) (a₂ : 𝒜 i₂) (b₂ : ⨁ ℬ)
-          → ⟦ graded_mul ⟧₂
-              (a₁ ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι ℬ j₁ ⟧ b₁)
-              (⟦ DirectSum.lof R ι 𝒜 i₂ ⟧ a₂ ⊗ₜ⟨ R ⟩ b₂)
-            ≡ (- 𝟙 {α = ℤ ˣ}) ^ (j₁ * i₂)
-              • (a₁ * ⟦ DirectSum.lof R ι 𝒜 i₂ ⟧ a₂) ⊗ₜ⟨ R ⟩ (⟦ DirectSum.lof R ι ℬ j₁ ⟧ b₁ * b₂)
-      tmul_of_graded_mul_of_tmul j₁ i₂ a₁ b₁ a₂ b₂ =
-          let la = ⟦ DirectSum.lof R ι 𝒜 i₂ ⟧ a₂ in
-          let lb = ⟦ DirectSum.lof R ι ℬ j₁ ⟧ b₁ in
-          let u = (- 𝟙 {α = ℤ ˣ}) ^ (i₂ * j₁) in
-          let r : R = ℤ↑ u.val in
-          let T = (a₁ * la) ⊗ₜ⟨ R ⟩ (lb * b₂) in
-          ap (λ g. ⟦ g ⟧₂ (a₁ ⊗ₜ⟨ R ⟩ lb) (la ⊗ₜ⟨ R ⟩ b₂)) graded_mul_def
-          ∙ H {A = ⨁ 𝒜} {B = ⨁ ℬ} (LinearMap.mul' R (⨁ 𝒜)) (LinearMap.mul' R (⨁ ℬ))
-              (graded_comm ℬ 𝒜) a₁ la lb b₂ r (a₁ * la) (lb * b₂)
-              (graded_comm_of_tmul_of ℬ 𝒜 j₁ i₂ b₁ a₂
-                ∙ Units.smul_def u (la ⊗ₜ⟨ R ⟩ lb)
-                ∙ sym (Int.cast-smul-eq-zsmul R u.val (la ⊗ₜ⟨ R ⟩ lb)))
-              LinearMap.mul'_apply LinearMap.mul'_apply
-          ∙ sym (
-              ap (λ (k : ι). (- 𝟙 {α = ℤ ˣ}) ^ k • T) (mul_comm j₁ i₂)
-              ∙ Units.smul_def u T
-              ∙ sym (Int.cast-smul-eq-zsmul R u.val T))
+    -- An auxiliary construction to move between the graded tensor product of internally-graded
+    -- objects and the tensor product of direct sums.
+    unfoldable pub aux_equiv :
+        (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃alg𝒜 : GradedAlgebra 𝒜⦄
+        ⦃algℬ : GradedAlgebra ℬ⦄
+        → GradedTensorProduct R 𝒜 ℬ ≃ₗ⟨ R ⟩ ⨁ (λ (i : ι). ↥ (𝒜 i)) ⊗⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℬ i)
+    aux_equiv 𝒜 ℬ =
+        LinearEquiv.symm (of R 𝒜 ℬ)
+        ≪≫ₗ TensorProduct.congr
+            (AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄ (DirectSum.decompose_alg_equiv 𝒜))
+            (AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄ (DirectSum.decompose_alg_equiv ℬ))
+
+  pub aux_equiv-tmul {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃alg𝒜 : GradedAlgebra 𝒜⦄
+      ⦃algℬ : GradedAlgebra ℬ⦄ (a : A) (b : B)
+      → ⟦ aux_equiv R 𝒜 ℬ ⟧ (tmul R a b)
+        ≡ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a ⊗ₜ⟨ R ⟩ ⟦ DirectSum.decompose {M = B} ℬ ⟧ b
+  unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient AddEquiv.symm
+      AlgEquiv.symm AlgEquiv.to_linear_equiv DFunLike.coe DirectSum.decompose_add_equiv
+      DirectSum.decompose_alg_equiv Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
+      FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list aux_equiv of
+      LinearEquiv.of_linear_map LinearEquiv.refl LinearEquiv.trans LinearMap.compl₂ LinearMap.flip
+      LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom
+      LinearMap.to_add_monoid_hom' List.foldl MulEquiv.symm Quotient Quotient.lift_on' Quotient.mk
+      RingEquiv.symm TensorProduct.congr TensorProduct.lift TensorProduct.lift_add_hom
+      TensorProduct.lift_aux TensorProduct.map TensorProduct.mk TensorProduct.tmul
+  aux_equiv-tmul 𝒜 ℬ a b = refl
+
+  pub aux_equiv-one {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃alg𝒜 : GradedAlgebra 𝒜⦄
+      ⦃algℬ : GradedAlgebra ℬ⦄
+      → ⟦ aux_equiv R 𝒜 ℬ ⟧ 𝟙
+        ≡ 𝟙
+            ⦃i = Algebra.TensorProduct.has_one
+              ⦃mA = NonAssocSemiring.to_add_comm_monoid_with_one
+                ⦃i = Semiring.to_non_assoc_semiring
+                  ⦃i = DirectSum.semiring (λ i. ↥ (𝒜 i)) ⦃sA = SetLike.gsemiring 𝒜⦄⦄⦄⦄
+              ⦃mB = NonAssocSemiring.to_add_comm_monoid_with_one
+                ⦃i = Semiring.to_non_assoc_semiring
+                  ⦃i = DirectSum.semiring (λ i. ↥ (ℬ i)) ⦃sA = SetLike.gsemiring ℬ⦄⦄⦄⦄⦄
+  aux_equiv-one {R} 𝒜 ℬ =
+      ap (DFunLike.coe (aux_equiv R 𝒜 ℬ))
+        (sym (of_one 𝒜 ℬ) ∙ ap (DFunLike.coe (of R 𝒜 ℬ)) Algebra.TensorProduct.one_def)
+      ∙ aux_equiv-tmul 𝒜 ℬ 𝟙 𝟙
+      ∙ ap₂ (λ a b. a ⊗ₜ⟨ R ⟩ b) (DirectSum.decompose-one 𝒜) (DirectSum.decompose-one ℬ)
+      ∙ sym (
+          Algebra.TensorProduct.one_def
+            ⦃mA = NonAssocSemiring.to_add_comm_monoid_with_one
+              ⦃i = Semiring.to_non_assoc_semiring
+                ⦃i = DirectSum.semiring (λ i. ↥ (𝒜 i)) ⦃sA = SetLike.gsemiring 𝒜⦄⦄⦄⦄
+            ⦃mB = NonAssocSemiring.to_add_comm_monoid_with_one
+              ⦃i = Semiring.to_non_assoc_semiring
+                ⦃i = DirectSum.semiring (λ i. ↥ (ℬ i)) ⦃sA = SetLike.gsemiring ℬ⦄⦄⦄⦄)
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) where
+    pub aux_equiv_symm_one : ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+        → ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (
+            𝟙
+              ⦃i = Algebra.TensorProduct.has_one
+                ⦃mA = NonAssocSemiring.to_add_comm_monoid_with_one
+                  ⦃i = Semiring.to_non_assoc_semiring
+                    ⦃i = DirectSum.semiring (λ i. ↥ (𝒜 i)) ⦃sA = SetLike.gsemiring 𝒜⦄⦄⦄⦄
+                ⦃mB = NonAssocSemiring.to_add_comm_monoid_with_one
+                  ⦃i = Semiring.to_non_assoc_semiring
+                    ⦃i = DirectSum.semiring (λ i. ↥ (ℬ i)) ⦃sA = SetLike.gsemiring ℬ⦄⦄⦄⦄⦄)
+          ≡ 𝟙
+    aux_equiv_symm_one =
+        (LinearEquiv.symm_apply_eq
+            ⦃mM₂ = TensorProduct.add_comm_monoid ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = _⦄ ⦃modRN = _⦄⦄
+            ⦃module_S_M₂ = _⦄ (aux_equiv R 𝒜 ℬ)).1
+          (sym (aux_equiv-one 𝒜 ℬ))
+
+    -- Auxiliary construction used to build the multiplication and get distributivity of `+` and
+    -- scalar multiplication.
+    unfoldable pub mul_hom :
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+        → GradedTensorProduct R 𝒜 ℬ
+          →ₗ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ
+          →ₗ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ
+    mul_hom =
+        let instance irA = rA.to_semiring in
+        let instance irB = rB.to_semiring in
+        let instance ialgRA = Submodule.add_submonoid_class {R = R} {M = A} in
+        let instance ialgRB = Submodule.add_submonoid_class {R = R} {M = B} in
+        LinearMap.compr₂
+          (LinearMap.compl₁₂
+            (TensorProduct.graded_mul R (λ x. ↥ (𝒜 x)) (λ x. ↥ (ℬ x)) ⦃r𝒜 = SetLike.gring 𝒜⦄
+              ⦃rℬ = SetLike.gring ℬ⦄)
+            (aux_equiv R 𝒜 ℬ).to_linear_map (aux_equiv R 𝒜 ℬ).to_linear_map)
+          (LinearEquiv.symm (aux_equiv R 𝒜 ℬ)).to_linear_map
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ where
+    pub mul_hom_apply :
+        ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+        (x y : GradedTensorProduct R 𝒜 ℬ)
+        → ⟦ mul_hom 𝒜 ℬ ⟧₂ x y
+          ≡ ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (
+              ⟦ TensorProduct.graded_mul R
+                  (λ (i : ι). ↥ (𝒜 i))
+                  (λ i. ↥ (ℬ i))
+                  ⦃r𝒜 = SetLike.gring 𝒜⦄
+                  ⦃rℬ = SetLike.gring ℬ⦄ ⟧₂
+                (⟦ aux_equiv R 𝒜 ℬ ⟧ x)
+                (⟦ aux_equiv R 𝒜 ℬ ⟧ y))
+    unfolding DFunLike.coe mul_hom LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.compr₂
+        LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
+    mul_hom_apply 𝒜 ℬ x y = refl
+
+    -- The multiplication on the graded tensor product.
+    instance abbrev pub has_mul :
+        {dι : DecidableEq ι} ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ {alg𝒜 : GradedAlgebra ⦃dι = dι⦄ 𝒜}
+        {algℬ : GradedAlgebra ⦃dι = dι⦄ ℬ}
+        → Mul (GradedTensorProduct R ⦃dι = dι⦄ 𝒜 ℬ ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄)
+    has_mul {dι} 𝒜 ℬ {alg𝒜} {algℬ} =
+        let instance idι = dι in
+        let instance ialg𝒜 = alg𝒜 in
+        let instance ialgℬ = algℬ in record { mul = λ x y. ⟦ mul_hom 𝒜 ℬ ⟧₂ x y }
+
+    mod _ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+        (x y : GradedTensorProduct R 𝒜 ℬ) where
+      pub mul_def : x * y ≡ ⟦ mul_hom 𝒜 ℬ ⟧₂ x y
+      mul_def = refl
+
+      pub aux_equiv-mul :
+          ⟦ aux_equiv R 𝒜 ℬ ⟧ (x * y)
+          ≡ ⟦ TensorProduct.graded_mul R
+                (λ (i : ι). ↥ (𝒜 i))
+                (λ i. ↥ (ℬ i))
+                ⦃r𝒜 = SetLike.gring 𝒜⦄
+                ⦃rℬ = SetLike.gring ℬ⦄ ⟧₂
+              (⟦ aux_equiv R 𝒜 ℬ ⟧ x)
+              (⟦ aux_equiv R 𝒜 ℬ ⟧ y)
+      unfolding DFunLike.coe mul_hom LinearMap.compl₁₂ LinearMap.compl₂ LinearMap.compr₂
+          LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
+      aux_equiv-mul = (LinearEquiv.eq_symm_apply (aux_equiv R 𝒜 ℬ)).0 refl
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ where
+    mod _ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄ where
+      pub monoid-mul_assoc : (x y z : GradedTensorProduct R 𝒜 ℬ) → x * y * z ≐ x * (y * z)
+      monoid-mul_assoc = λ x y z.
+          let G =
+            TensorProduct.graded_mul R (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i)) ⦃r𝒜 = SetLike.gring 𝒜⦄
+              ⦃rℬ = SetLike.gring ℬ⦄ ⦃algR𝒜 = Submodule.galgebra 𝒜⦄
+              ⦃algRℬ = Submodule.galgebra ℬ⦄ in
+          in_eq (
+            Injective.unfold (LinearEquiv.injective (aux_equiv R 𝒜 ℬ)) _ _ (
+              asc (λ w. DFunLike.coe (aux_equiv R 𝒜 ℬ) w) (λ a b. ⟦ G ⟧₂ a b)
+                (TensorProduct.graded_mul_assoc (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i)) ⦃r𝒜 = SetLike.gring 𝒜⦄
+                  ⦃rℬ = SetLike.gring ℬ⦄ ⦃algR𝒜 = Submodule.galgebra 𝒜⦄
+                  ⦃algRℬ = Submodule.galgebra ℬ⦄)
+                (aux_equiv-mul 𝒜 ℬ) x y z))
         where
-          H :
-              {A : Type (κ ⊔ μ)} ⦃cA : Coded A⦄ {B : Type (κ ⊔ ν)} ⦃cB : Coded B⦄
-              ⦃mA : AddCommMonoid A⦄ ⦃mB : AddCommMonoid B⦄ ⦃oA : Module R A⦄ ⦃oB : Module R B⦄
-              (fA : A ⊗⟨ R ⟩ A →ₗ⟨ R ⟩ A) (fB : B ⊗⟨ R ⟩ B →ₗ⟨ R ⟩ B)
-              (G : B ⊗⟨ R ⟩ A ≃ₗ⟨ R ⟩ A ⊗⟨ R ⟩ B) (a x : A) (y b : B) (r : R) (p : A) (q : B)
-              → ⟦ G ⟧ (y ⊗ₜ⟨ R ⟩ x) ≡ r • (x ⊗ₜ⟨ R ⟩ y)
-              → ⟦ fA ⟧ (a ⊗ₜ⟨ R ⟩ x) ≡ p
-              → ⟦ fB ⟧ (y ⊗ₜ⟨ R ⟩ b) ≡ q
-              → ⟦ curry (
-                    map fA fB
-                    ∘ₗ (LinearEquiv.symm (assoc R A A (B ⊗⟨ R ⟩ B))).to_linear_map
-                    ∘ₗ LinearMap.l_tensor A (
-                        (assoc R A B B).to_linear_map
-                        ∘ₗ LinearMap.r_tensor B G.to_linear_map
-                        ∘ₗ (LinearEquiv.symm (assoc R B A B)).to_linear_map)
-                    ∘ₗ (assoc R A B (A ⊗⟨ R ⟩ B)).to_linear_map) ⟧₂
-                  (a ⊗ₜ⟨ R ⟩ y)
-                  (x ⊗ₜ⟨ R ⟩ b)
-                ≡ r • (p ⊗ₜ⟨ R ⟩ q)
-          H {A} {B} fA fB G a x y b r p q hG hA hB =
-              let M = map fA fB in
-              let E1 = LinearEquiv.symm (assoc R A A (B ⊗⟨ R ⟩ B)) in
-              let P = assoc R A B B in
-              let S = LinearEquiv.symm (assoc R B A B) in
-              let Q = LinearMap.r_tensor B G.to_linear_map in
-              let inner = P.to_linear_map ∘ₗ Q ∘ₗ S.to_linear_map in
-              let L = LinearMap.l_tensor A inner in
-              let E0 = assoc R A B (A ⊗⟨ R ⟩ B) in
-              let fE1 = ⟦ E1 ⟧ in
-              let fE0 = ⟦ E0 ⟧ in
-              let fP = ⟦ P ⟧ in
-              let fS = ⟦ S ⟧ in
-              let fG = ⟦ G ⟧ in
-              let X = (a ⊗ₜ⟨ R ⟩ y) ⊗ₜ⟨ R ⟩ (x ⊗ₜ⟨ R ⟩ b) in
-              let Y = y ⊗ₜ⟨ R ⟩ (x ⊗ₜ⟨ R ⟩ b) in
-              let c1 : ⟦ M ∘ₗ E1.to_linear_map ∘ₗ L ∘ₗ E0.to_linear_map ⟧ X
-                  ≡ ⟦ M ⟧ (fE1 (⟦ L ⟧ (fE0 X))) =
-                unfold DFunLike.coe in refl in
-              let c2 : ⟦ inner ⟧ Y ≡ fP (⟦ Q ⟧ (fS Y)) = unfold DFunLike.coe in refl in
-              let c3 : ⟦ G.to_linear_map ⟧ (y ⊗ₜ⟨ R ⟩ x) ≡ fG (y ⊗ₜ⟨ R ⟩ x) =
-                unfold DFunLike.coe in refl in
-              let IN =
-                ap (λ (z : (B ⊗⟨ R ⟩ A) ⊗⟨ R ⟩ B). fP (⟦ Q ⟧ z)) (assoc_symm_tmul y x b)
-                ∙ ap (λ (z : (A ⊗⟨ R ⟩ B) ⊗⟨ R ⟩ B). fP z)
-                    (LinearMap.r_tensor-tmul B G.to_linear_map b (y ⊗ₜ⟨ R ⟩ x)
-                      ∙ ap (λ (w : A ⊗⟨ R ⟩ B). w ⊗ₜ⟨ R ⟩ b) (c3 ∙ hG)
-                      ∙ sym (smul-tmul' r (x ⊗ₜ⟨ R ⟩ y) b))
-                ∙ LinearEquiv.map-smul P r ((x ⊗ₜ⟨ R ⟩ y) ⊗ₜ⟨ R ⟩ b)
-                ∙ ap (r •◌) (assoc_tmul x y b) in
-              curry_apply (M ∘ₗ E1.to_linear_map ∘ₗ L ∘ₗ E0.to_linear_map) (a ⊗ₜ⟨ R ⟩ y)
-                (x ⊗ₜ⟨ R ⟩ b)
-              ∙ c1
-              ∙ ap (λ (z : (A ⊗⟨ R ⟩ A) ⊗⟨ R ⟩ (B ⊗⟨ R ⟩ B)). ⟦ M ⟧ z)
-                  (ap (λ (z : A ⊗⟨ R ⟩ (A ⊗⟨ R ⟩ (B ⊗⟨ R ⟩ B))). fE1 z)
-                      (ap (λ (z : A ⊗⟨ R ⟩ (B ⊗⟨ R ⟩ (A ⊗⟨ R ⟩ B))). ⟦ L ⟧ z)
-                          (assoc_tmul a y (x ⊗ₜ⟨ R ⟩ b))
-                        ∙ LinearMap.l_tensor-tmul A inner a Y
-                        ∙ ap (λ (z : A ⊗⟨ R ⟩ (B ⊗⟨ R ⟩ B)). a ⊗ₜ⟨ R ⟩ z) (c2 ∙ IN)
-                        ∙ tmul-smul r a (x ⊗ₜ⟨ R ⟩ (y ⊗ₜ⟨ R ⟩ b)))
-                    ∙ LinearEquiv.map-smul E1 r (a ⊗ₜ⟨ R ⟩ (x ⊗ₜ⟨ R ⟩ (y ⊗ₜ⟨ R ⟩ b)))
-                    ∙ ap (r •◌) (assoc_symm_tmul a x (y ⊗ₜ⟨ R ⟩ b)))
-              ∙ LinearMap.map-smul M r ((a ⊗ₜ⟨ R ⟩ x) ⊗ₜ⟨ R ⟩ (y ⊗ₜ⟨ R ⟩ b))
-              ∙ ap (r •◌) (
-                  map-tmul fA fB (a ⊗ₜ⟨ R ⟩ x) (y ⊗ₜ⟨ R ⟩ b)
-                  ∙ ap₂ (λ (p' : A) (q' : B). p' ⊗ₜ⟨ R ⟩ q') hA hB)
+          asc :
+              {X : Type (μ ⊔ ν)} {Y : Type (κ ⊔ μ ⊔ ν)} (f : X → Y) (g : Y → Y → Y) {m : X → X → X}
+              → ((a b c : Y) → g (g a b) c ≡ g a (g b c))
+              → ((a b : X) → f (m a b) ≡ g (f a) (f b))
+              → (a b c : X) → f (m (m a b) c) ≡ f (m a (m b c))
+          asc f g {m} ha hm a b c =
+              hm (m a b) c
+              ∙ ap (λ w. g w (f c)) (hm a b)
+              ∙ ha (f a) (f b) (f c)
+              ∙ sym (hm a (m b c) ∙ ap (g (f a)) (hm b c))
 
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃sι : CommSemiring ι⦄
-      ⦃modι : Module ι (Additive (ℤ ˣ))⦄ ⦃dι : DecidableEq ι⦄ (𝒜 : ι → Type μ)
-      ⦃c𝒜 : (a : ι) → Coded (𝒜 a)⦄ (ℬ : ι → Type ν) ⦃cℬ : (a : ι) → Coded (ℬ a)⦄ ⦃rR : CommRing R⦄
-      ⦃g𝒜 : (i : ι) → AddCommGroup (𝒜 i)⦄ ⦃gℬ : (i : ι) → AddCommGroup (ℬ i)⦄
-      ⦃modR𝒜 : (i : ι) → Module R (𝒜 i)⦄ ⦃modRℬ : (i : ι) → Module R (ℬ i)⦄ ⦃r𝒜 : DirectSum.GRing 𝒜⦄
-      ⦃rℬ : DirectSum.GRing ℬ⦄ ⦃algR𝒜 : DirectSum.GAlgebra R 𝒜⦄
-      ⦃algRℬ : DirectSum.GAlgebra R ℬ⦄ where
-    pub algebra_map-graded_mul : (r : R) (x : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ)
-        → ⟦ graded_mul R 𝒜 ℬ ⟧₂ (⟦ algebra_map R (⨁ 𝒜) ⟧ r ⊗ₜ⟨ R ⟩ 𝟙) x ≡ r • x
-    algebra_map-graded_mul r x = LinearMap.congr_fun key x ∙ DistribSMul.to_linear_map_apply R _ r x
+      pub monoid-one-mul : (x : GradedTensorProduct R 𝒜 ℬ) → 𝟙 * x ≐ x
+      monoid-one-mul x = in_eq (
+          mul_def 𝒜 ℬ _ x
+          ∙ mul_hom_apply 𝒜 ℬ _ x
+          ∙ ap ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (
+              fun_ext⁻
+                (ap
+                  (λ y.
+                    ⟦ ⟦ TensorProduct.graded_mul R (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+                        ⦃r𝒜 = SetLike.gring 𝒜⦄ ⦃rℬ = SetLike.gring ℬ⦄ ⦃algR𝒜 = Submodule.galgebra 𝒜⦄
+                        ⦃algRℬ = Submodule.galgebra ℬ⦄ ⟧
+                      y ⟧)
+                  (aux_equiv-one 𝒜 ℬ))
+                (⟦ aux_equiv R 𝒜 ℬ ⟧ x)
+              ∙ TensorProduct.one-graded_mul (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i)) ⦃r𝒜 = SetLike.gring 𝒜⦄
+                  ⦃rℬ = SetLike.gring ℬ⦄ ⦃algR𝒜 = Submodule.galgebra 𝒜⦄
+                  ⦃algRℬ = Submodule.galgebra ℬ⦄ _)
+          ∙ LinearEquiv.symm_apply_apply (aux_equiv R 𝒜 ℬ) x)
+
+      pub monoid-mul-one : (x : GradedTensorProduct R 𝒜 ℬ) → x * 𝟙 ≐ x
+      monoid-mul-one = λ x. in_eq (
+          mul_def 𝒜 ℬ x _
+          ∙ mul_hom_apply 𝒜 ℬ x _
+          ∙ ap ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (
+              ap
+                (λ y.
+                  ⟦ ⟦ TensorProduct.graded_mul R (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+                        ⦃r𝒜 = SetLike.gring 𝒜⦄ ⦃rℬ = SetLike.gring ℬ⦄ ⦃algR𝒜 = Submodule.galgebra 𝒜⦄
+                        ⦃algRℬ = Submodule.galgebra ℬ⦄ ⟧
+                      (⟦ aux_equiv R 𝒜 ℬ ⟧ x) ⟧
+                    y)
+                (aux_equiv-one 𝒜 ℬ)
+              ∙ TensorProduct.graded_mul-one (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i)) ⦃r𝒜 = SetLike.gring 𝒜⦄
+                  ⦃rℬ = SetLike.gring ℬ⦄ ⦃algR𝒜 = Submodule.galgebra 𝒜⦄
+                  ⦃algRℬ = Submodule.galgebra ℬ⦄ _)
+          ∙ LinearEquiv.symm_apply_apply (aux_equiv R 𝒜 ℬ) x)
+
+    instance abbrev pub monoid :
+        {dι : DecidableEq ι} ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ {alg𝒜 : GradedAlgebra ⦃dι = dι⦄ 𝒜}
+        {algℬ : GradedAlgebra ⦃dι = dι⦄ ℬ}
+        → Monoid (GradedTensorProduct R ⦃dι = dι⦄ 𝒜 ℬ ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄)
+    monoid {dι} 𝒜 ℬ {alg𝒜} {algℬ} =
+        let instance idι = dι in
+        let instance ialg𝒜 = alg𝒜 in
+        let instance ialgℬ = algℬ in
+        Monoid.of_defaults (monoid-mul_assoc 𝒜 ℬ) (monoid-one-mul 𝒜 ℬ) (monoid-mul-one 𝒜 ℬ)
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ where
+    instance abbrev pub ring :
+        {dι : DecidableEq ι} ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ {alg𝒜 : GradedAlgebra ⦃dι = dι⦄ 𝒜}
+        {algℬ : GradedAlgebra ⦃dι = dι⦄ ℬ}
+        → Ring (GradedTensorProduct R ⦃dι = dι⦄ 𝒜 ℬ ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄)
+    ring {dι} 𝒜 ℬ {alg𝒜} {algℬ} =
+        let instance idι = dι in
+        let instance ialg𝒜 = alg𝒜 in
+        let instance ialgℬ = algℬ in
+        let base_group = add_comm_group_with_one R 𝒜 ℬ in
+        let with_one = AddCommGroupWithOne.to_add_group_with_one in
+        record {
+          to_semiring = record {
+            to_add_comm_monoid = record {
+              to_add_monoid = base_group.to_add_monoid;
+              add_comm' = base_group.add_comm';
+            };
+            to_monoid = let m = monoid 𝒜 ℬ in Monoid.of_defaults m.mul_assoc' m.one_mul' m.mul_one';
+            zero_mul' =
+                unfold law in
+                λ _. in_eq (simp (
+                    LinearMap.map-zero₂ {R = R} {R₂ = R} {S = R} {S₂ = R}
+                      {M = GradedTensorProduct R 𝒜 ℬ} {N = GradedTensorProduct R 𝒜 ℬ}
+                      {P = GradedTensorProduct R 𝒜 ℬ} {ρ₁₂ = _}));
+            mul_zero' =
+                unfold law in
+                λ _. in_eq (simp (
+                    map-zero
+                      ⦃flF = LinearMap.fun_like {M = GradedTensorProduct R 𝒜 ℬ}
+                        {M₃ = GradedTensorProduct R 𝒜 ℬ} {σ = RingHom.id R}⦄
+                      _));
+            left_distrib' =
+                unfold law in
+                λ _ _ _. in_eq (simp (
+                    map-add
+                      ⦃ahF = LinearMap.add_hom_class {M = GradedTensorProduct R 𝒜 ℬ}
+                        {M₃ = GradedTensorProduct R 𝒜 ℬ} {σ = RingHom.id R}⦄
+                      _));
+            right_distrib' =
+                unfold law in
+                λ _ _ _. in_eq (simp (
+                    LinearMap.map-add₂ {R = R} {R₂ = R} {S = R} {S₂ = R}
+                      {M = GradedTensorProduct R 𝒜 ℬ} {N = GradedTensorProduct R 𝒜 ℬ}
+                      {P = GradedTensorProduct R 𝒜 ℬ} {ρ₁₂ = _}));
+            to_nat_cast = with_one.to_nat_cast;
+            nat_cast_zero' = with_one.nat_cast_zero';
+            nat_cast_succ' = with_one.nat_cast_succ';
+          };
+          to_neg = base_group.to_neg;
+          to_sub = base_group.to_sub;
+          to_zsmul = base_group.to_zsmul;
+          sub_eq_add_neg' = base_group.sub_eq_add_neg';
+          zsmul_zero'' = base_group.zsmul_zero'';
+          zsmul_succ'' = base_group.zsmul_succ'';
+          zsmul_neg'' = base_group.zsmul_neg'';
+          neg_add_cancel' = base_group.neg_add_cancel';
+          to_int_cast = with_one.to_int_cast;
+          int_cast_of_nat' = with_one.int_cast_of_nat';
+          int_cast_neg_succ' = with_one.int_cast_neg_succ';
+        }
+
+    -- The characterization of this multiplication on partially homogeneous elements.
+    pub tmul-coe-mul-coe-tmul :
+        ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+        {j₁ i₂ : ι} (a₁ : A) (b₁ : ↥ (ℬ j₁)) (a₂ : ↥ (𝒜 i₂)) (b₂ : B)
+        → tmul R {𝒜 = 𝒜} {ℬ = ℬ} a₁ b₁.0 * tmul R a₂.0 b₂
+          ≡ (- 𝟙 {α = ℤ ˣ}) ^ (j₁ * i₂) • tmul R (a₁ * a₂.0) (b₁.0 * b₂)
+    tmul-coe-mul-coe-tmul 𝒜 ℬ {j₁} {i₂} a₁ b₁ a₂ b₂ =
+        mul_def 𝒜 ℬ _ _
+        ∙ mul_hom_apply 𝒜 ℬ _ _
+        ∙ ap₂
+            (λ x y. ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (
+              ⟦ TensorProduct.graded_mul R (λ i. ↥ 𝒜 i) (λ i. ↥ ℬ i) ⦃r𝒜 = SetLike.gring 𝒜⦄
+                  ⦃rℬ = SetLike.gring ℬ⦄ ⟧₂
+                x y))
+            h2 h3
+        ∙ ap ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (
+            TensorProduct.tmul_of_graded_mul_of_tmul R (λ i. ↥ 𝒜 i) (λ i. ↥ ℬ i)
+              ⦃r𝒜 = SetLike.gring 𝒜⦄ ⦃rℬ = SetLike.gring ℬ⦄ j₁ i₂
+              (⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₁) b₁ a₂ (⟦ DirectSum.decompose {M = B} ℬ ⟧ b₂))
+        ∙ h5 ((- 𝟙 {α = ℤ ˣ}) ^ (j₁ * i₂)) _
+        ∙ ap (λ x. (- 𝟙 {α = ℤ ˣ}) ^ (j₁ * i₂) • x)
+            (hs _ _
+              ∙ ap₂ (tmul R {ℬ = ℬ})
+                  (DirectSum.decompose_symm_mul 𝒜 _ _
+                    ∙ ap₂ (λ p q. p * q) (Equiv.symm_apply_apply (DirectSum.decompose {M = A} 𝒜) a₁)
+                        (ap (λ z. ⟦ Equiv.symm (DirectSum.decompose {M = A} 𝒜) ⟧ z)
+                            (DirectSum.lof-eq_of R ι (λ i. ↥ 𝒜 i) i₂ a₂)
+                          ∙ DirectSum.decompose_symm_of 𝒜 a₂))
+                  (DirectSum.decompose_symm_mul ℬ _ _
+                    ∙ ap₂ (λ p q. p * q)
+                        (ap (λ z. ⟦ Equiv.symm (DirectSum.decompose {M = B} ℬ) ⟧ z)
+                            (DirectSum.lof-eq_of R ι (λ i. ↥ ℬ i) j₁ b₁)
+                          ∙ DirectSum.decompose_symm_of ℬ b₁)
+                        (Equiv.symm_apply_apply (DirectSum.decompose {M = B} ℬ) b₂)))
       where
-        key :
-            ⟦ graded_mul R 𝒜 ℬ ⟧ (⟦ algebra_map R (⨁ 𝒜) ⟧ r ⊗ₜ⟨ R ⟩ 𝟙)
-            ≡ DistribSMul.to_linear_map R (⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ) r
-        key = Injective.unfold curry-Injective _ _ (
-            DirectSum.LinearMap-ext R λ i. LinearMap.ext λ a. LinearMap.ext λ u.
-              -- the curried, composed maps compute to graded_mul applied
-              unfold DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe DirectSum.lof
-                DirectSum.of LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp
-                LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ curry lcurry lift-equiv mk in
-              tmul_of_graded_mul_of_tmul R 𝒜 ℬ _ i _ (GradedMonoid.GOne-one {A = ℬ}) a u
-              ∙ ap₂ ◌•◌ (ap ((- 𝟙) ^◌) (zero-mul i) ∙ uzpow-zero {R = ι} _) refl
-              ∙ one-smul (ℤ ˣ) _
-              ∙ ap₂ (tmul R) (sym (Algebra.smul_def r _)) (one-mul u)
-              ∙ sym (smul-tmul' r _ _)
-              ∙ sym (DistribSMul.to_linear_map_apply R _ r _))
+        h2 :
+            ⟦ aux_equiv R 𝒜 ℬ ⟧ (tmul R {𝒜 = 𝒜} {ℬ = ℬ} a₁ b₁.0)
+            ≡ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₁ ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι (λ i. ↥ ℬ i) j₁ ⟧ b₁
+        h2 =
+            aux_equiv-tmul 𝒜 ℬ a₁ b₁.0
+            ∙ ap (λ y. ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₁ ⊗ₜ⟨ R ⟩ y)
+                (DirectSum.decompose-coe ℬ b₁ ∙ sym (DirectSum.lof-eq_of R ι (λ i. ↥ ℬ i) j₁ b₁))
 
-    pub one-graded_mul : (x : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ) → ⟦ graded_mul R 𝒜 ℬ ⟧₂ 𝟙 x ≡ x
-    one-graded_mul x =
-        grind only (RingHom.map-one (algebra_map R (⨁ 𝒜)), one-smul R x, algebra_map-graded_mul 𝟙 x)
+        h3 :
+            ⟦ aux_equiv R 𝒜 ℬ ⟧ (tmul R {𝒜 = 𝒜} {ℬ = ℬ} a₂.0 b₂)
+            ≡ ⟦ DirectSum.lof R ι (λ i. ↥ 𝒜 i) i₂ ⟧ a₂ ⊗ₜ⟨ R ⟩ ⟦ DirectSum.decompose {M = B} ℬ ⟧ b₂
+        h3 =
+            aux_equiv-tmul 𝒜 ℬ a₂.0 b₂
+            ∙ ap (λ x. x ⊗ₜ⟨ R ⟩ ⟦ DirectSum.decompose {M = B} ℬ ⟧ b₂)
+                (DirectSum.decompose-coe 𝒜 a₂ ∙ sym (DirectSum.lof-eq_of R ι (λ i. ↥ 𝒜 i) i₂ a₂))
 
-    pub graded_mul-algebra_map : (x : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ) (r : R)
-        → ⟦ graded_mul R 𝒜 ℬ ⟧₂ x (⟦ algebra_map R (⨁ 𝒜) ⟧ r ⊗ₜ⟨ R ⟩ 𝟙) ≡ r • x
-    unfolding DFinsupp.lsingle DFinsupp.single_add_hom DFunLike.coe DirectSum.lof DirectSum.of
-        DistribSMul.to_linear_map LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ
-        LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ mk
-    graded_mul-algebra_map x r = ap (λ f. ⟦ f ⟧ x) flipped
-      where
-        flipped :
-            ⟦ LinearMap.flip (graded_mul R 𝒜 ℬ) ⟧ (⟦ algebra_map R (⨁ 𝒜) ⟧ r ⊗ₜ⟨ R ⟩ 𝟙 {α = ⨁ ℬ})
-            ≡ DistribSMul.to_linear_map R _ r
-        flipped = ext (
-            LinearMap.ext λ m. DirectSum.LinearMap-ext R λ j. LinearMap.ext λ b.
-              tmul_of_graded_mul_of_tmul R 𝒜 ℬ j 𝟘 m b _ 𝟙
-              ∙ ap₂ ◌•◌ (ap ((- 𝟙 {α = ℤ ˣ}) ^◌) (mul-zero j) ∙ uzpow-zero {R = ι} _) refl
-              ∙ one-smul (ℤ ˣ) {α = ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ} _
-              ∙ ap₂ (tmul R) (sym (Algebra.commutes r m) ∙ sym (Algebra.smul_def r m))
-                  (mul-one {M = ⨁ ℬ} _)
-              ∙ sym (smul-tmul' {R = R} {N = ⨁ ℬ} r m _))
+        h5 : (u : ℤ ˣ) (t : (⨁ λ (i : ι). ↥ 𝒜 i) ⊗⟨ R ⟩ (⨁ λ (i : ι). ↥ ℬ i))
+            → ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (u • t)
+              ≡ u • ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ t
+        h5 u t =
+            ap ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧
+              (Units.smul_def u t ∙ sym (Int.cast-smul-eq-zsmul R u.val t))
+            ∙ LinearEquiv.map-smul (LinearEquiv.symm (aux_equiv R 𝒜 ℬ)) (ℤ↑ u.val) t
+            ∙ Int.cast-smul-eq-zsmul R u.val _
+            ∙ sym (Units.smul_def u _)
 
-    pub graded_mul-one : (x : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ) → ⟦ graded_mul R 𝒜 ℬ ⟧₂ x 𝟙 ≡ x
-    graded_mul-one x =
-        grind only (RingHom.map-one (algebra_map R (⨁ 𝒜)), one-smul R x, graded_mul-algebra_map x 𝟙)
+        hs : (x : ⨁ λ (i : ι). ↥ 𝒜 i) (y : ⨁ λ (i : ι). ↥ ℬ i)
+            → ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (x ⊗ₜ⟨ R ⟩ y)
+              ≡ tmul R {ℬ = ℬ}
+                  (⟦ Equiv.symm (DirectSum.decompose {M = A} 𝒜) ⟧ x)
+                  (⟦ Equiv.symm (DirectSum.decompose {M = B} ℬ) ⟧ y)
+        hs x y =
+            ap ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (
+              sym (
+                ap₂ (λ p q. p ⊗ₜ⟨ R ⟩ q) (Equiv.apply_symm_apply (DirectSum.decompose {M = A} 𝒜) x)
+                  (Equiv.apply_symm_apply (DirectSum.decompose {M = B} ℬ) y))
+              ∙ sym (aux_equiv-tmul 𝒜 ℬ _ _))
+            ∙ LinearEquiv.symm_apply_apply (aux_equiv R 𝒜 ℬ) _
 
-    graded_mul_assoc-sign : (s : ℤ ˣ) (j₁ i₂ j₂ i₃ : ι)
-        → s ^ (j₁ * i₂) * s ^ ((j₁ + j₂) * i₃) ≡ s ^ (j₂ * i₃) * s ^ (j₁ * (i₂ + i₃))
-    graded_mul_assoc-sign s j₁ i₂ j₂ i₃ =
-        let e : j₁ * i₂ + (j₁ + j₂) * i₃ ≡ j₂ * i₃ + j₁ * (i₂ + i₃) =
-          by_semiring (reify terms) tt in
-        sym (uzpow-add s (j₁ * i₂) _) ∙ ap (λ (n : ι). s ^ n) e ∙ uzpow-add s (j₂ * i₃) _
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+      ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄ where
+    -- A special case for when `b₁` has grade 0.
+    pub tmul-zero-coe-mul-coe-tmul : {i₂ : ι} (a₁ : A) (b₁ : ↥ (ℬ 𝟘)) (a₂ : ↥ (𝒜 i₂)) (b₂ : B)
+        → tmul R {𝒜 = 𝒜} {ℬ = ℬ} a₁ b₁.0 * tmul R a₂.0 b₂ ≡ tmul R (a₁ * a₂.0) (b₁.0 * b₂)
+    tmul-zero-coe-mul-coe-tmul {i₂} a₁ b₁ a₂ b₂ = rw (tmul-coe-mul-coe-tmul 𝒜 ℬ a₁ b₁ a₂ b₂,
+        zero-mul i₂, uzpow-zero,
+        one-smul (ℤ ˣ) {α = GradedTensorProduct R 𝒜 ℬ} (tmul R (a₁ * a₂.0) (b₁.0 * b₂)))
 
-    graded_mul_assoc-smul_left :
-        (f : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ →ₗ⟨ R ⟩ ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ →ₗ⟨ R ⟩ ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ) (s : ℤ ˣ)
-        (u w : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ)
-        → ⟦ f ⟧₂ (s • u) w ≡ s • ⟦ f ⟧₂ u w
-    graded_mul_assoc-smul_left f s u w =
-        let c : (v : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ) → s • v ≡ ℤ↑ {R = R} s.val • v =
-          λ v. Units.smul_def s v ∙ sym (Int.cast-smul-eq-zsmul R s.val v) in
-        ap (λ (v : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ). ⟦ f ⟧₂ v w) (c u) ∙ LinearMap.map-smul₂ f _ u w ∙ sym (c _)
+    -- A special case for when `a₂` has grade 0.
+    pub tmul-coe-mul-zero-coe-tmul : {j₁ : ι} (a₁ : A) (b₁ : ↥ (ℬ j₁)) (a₂ : ↥ (𝒜 𝟘)) (b₂ : B)
+        → tmul R {𝒜 = 𝒜} {ℬ = ℬ} a₁ b₁.0 * tmul R a₂.0 b₂ ≡ tmul R (a₁ * a₂.0) (b₁.0 * b₂)
+    tmul-coe-mul-zero-coe-tmul {j₁} a₁ b₁ a₂ b₂ = rw (tmul-coe-mul-coe-tmul 𝒜 ℬ a₁ b₁ a₂ b₂,
+        mul-zero j₁, uzpow-zero,
+        one-smul (ℤ ˣ) {α = GradedTensorProduct R 𝒜 ℬ} (tmul R (a₁ * a₂.0) (b₁.0 * b₂)))
 
-    graded_mul_assoc-basis :
-        {T : Type (κ ⊔ μ ⊔ ν)} (m : T → T → T) (tp : ⨁ 𝒜 → ⨁ ℬ → T) (sm : ℤ ˣ → T → T)
-        (mA : ⨁ 𝒜 → ⨁ 𝒜 → ⨁ 𝒜) (mB : ⨁ ℬ → ⨁ ℬ → ⨁ ℬ) (lA : (i : ι) → 𝒜 i → ⨁ 𝒜)
-        (lB : (i : ι) → ℬ i → ⨁ ℬ) (gA : (i k : ι) → 𝒜 i → 𝒜 k → 𝒜 (i + k))
-        (gB : (i k : ι) → ℬ i → ℬ k → ℬ (i + k)) (e : ι → ℤ ˣ)
-        → ((s r : ℤ ˣ) (u : T) → sm s (sm r u) ≡ sm (s * r) u)
-        → ((s : ℤ ˣ) (u w : T) → m (sm s u) w ≡ sm s (m u w))
-        → ((s : ℤ ˣ) (u w : T) → m u (sm s w) ≡ sm s (m u w))
-        → ((j i : ι) (A : ⨁ 𝒜) (b : ℬ j) (a : 𝒜 i) (B : ⨁ ℬ)
-            → m (tp A (lB j b)) (tp (lA i a) B)
-              ≡ sm (e (j * i)) (tp (mA A (lA i a)) (mB (lB j b) B)))
-        → ((p q r : ⨁ 𝒜) → mA (mA p q) r ≡ mA p (mA q r))
-        → ((p q r : ⨁ ℬ) → mB (mB p q) r ≡ mB p (mB q r))
-        → ((i k : ι) (a : 𝒜 i) (c : 𝒜 k) → mA (lA i a) (lA k c) ≡ lA (i + k) (gA i k a c))
-        → ((i k : ι) (a : ℬ i) (c : ℬ k) → mB (lB i a) (lB k c) ≡ lB (i + k) (gB i k a c))
-        → ((j₁ i₂ j₂ i₃ : ι) → e (j₁ * i₂) * e ((j₁ + j₂) * i₃) ≡ e (j₂ * i₃) * e (j₁ * (i₂ + i₃)))
-        → (A₁ : ⨁ 𝒜) (j₁ : ι) (b₁ : ℬ j₁) (i₂ j₂ : ι) (a₂ : 𝒜 i₂) (b₂ : ℬ j₂) (i₃ : ι) (a₃ : 𝒜 i₃)
-          (B₃ : ⨁ ℬ)
-        → m (m (tp A₁ (lB j₁ b₁)) (tp (lA i₂ a₂) (lB j₂ b₂))) (tp (lA i₃ a₃) B₃)
-          ≡ m (tp A₁ (lB j₁ b₁)) (m (tp (lA i₂ a₂) (lB j₂ b₂)) (tp (lA i₃ a₃) B₃))
-    graded_mul_assoc-basis m tp sm mA mB lA lB gA gB e hσ hl hr ht aA aB hA hB hs A₁ j₁ b₁ i₂ j₂ a₂
-          b₂ i₃ a₃ B₃ =
-        ap₂ m (ht j₁ i₂ A₁ b₁ a₂ (lB j₂ b₂)) refl
-        ∙ hl _ _ _
-        ∙ ap (sm (e (j₁ * i₂))) (
-            ap₂ m (ap (tp (mA A₁ (lA i₂ a₂))) (hB j₁ j₂ b₁ b₂)) refl
-            ∙ ht (j₁ + j₂) i₃ (mA A₁ (lA i₂ a₂)) (gB j₁ j₂ b₁ b₂) a₃ B₃)
-        ∙ hσ _ _ _
-        ∙ ap₂ sm (hs j₁ i₂ j₂ i₃) (
-            ap₂ tp (aA A₁ (lA i₂ a₂) (lA i₃ a₃) ∙ ap (mA A₁) (hA i₂ i₃ a₂ a₃))
-              (ap₂ mB (sym (hB j₁ j₂ b₁ b₂)) refl ∙ aB (lB j₁ b₁) (lB j₂ b₂) B₃))
-        ∙ sym (hσ _ _ _)
-        ∙ sym (
-            ap₂ m refl (ht j₂ i₃ (lA i₂ a₂) b₂ a₃ B₃)
-            ∙ hr _ _ _
-            ∙ ap (sm (e (j₂ * i₃))) (
-                ap₂ m refl (ap₂ tp (hA i₂ i₃ a₂ a₃) refl)
-                ∙ ht j₁ (i₂ + i₃) A₁ b₁ (gA i₂ i₃ a₂ a₃) (mB (lB j₂ b₂) B₃)))
+    pub tmul-one-mul-coe-tmul : {i₂ : ι} (a₁ : A) (a₂ : ↥ (𝒜 i₂)) (b₂ : B)
+        → tmul R {𝒜 = 𝒜} ⦃algℬ = algℬ⦄ a₁ 𝟙 * tmul R a₂.0 b₂ ≡ tmul R (a₁ * a₂.0) b₂
+    tmul-one-mul-coe-tmul a₁ a₂ b₂ = dec (
+        Eq.mpr⁰
+          (λ i.
+            tmul R a₁ 𝟙 * tmul R a₂.0 b₂
+            ≡ᵖ ap (tmul R {𝒜 = 𝒜} ⦃algℬ = algℬ⦄ (a₁ * a₂.0)) {x = b₂}
+                {y = (GradedMonoid.GOne-one ⦃i = SetLike.g_one ℬ⦄).0 * b₂} (rw (one-mul b₂)) i)
+          (in_eq
+            (tmul-zero-coe-mul-coe-tmul a₁ (GradedMonoid.GOne-one ⦃i = SetLike.g_one ℬ⦄) a₂ b₂)))
 
-    graded_mul_assoc-unwind :
-        (F : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ →ₗ⟨ R ⟩ ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ) (i j : ι) (a : 𝒜 i) (b : ℬ j)
-        → ⟦ ◌∘ₗ◌ {M₃ = ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ}
-              (⟦ ◌∘ₗ◌ {M₃ = ⨁ ℬ →ₗ⟨ R ⟩ ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ}
-                  (LinearMap.compr₂ₛₗ (mk R (⨁ 𝒜) (⨁ ℬ) ⦃modRM = _⦄ ⦃modRN = _⦄) F)
-                  (DirectSum.lof R ι 𝒜 i) ⟧
-                a)
-              (DirectSum.lof R ι ℬ j) ⟧
-            b
-          ≡ ⟦ F ⟧ (⟦ DirectSum.lof R ι 𝒜 i ⟧ a ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι ℬ j ⟧ b)
-    graded_mul_assoc-unwind F i j a b =
-        LinearMap.comp_apply _ _ b
-        ∙ ap (λ (g : ⨁ ℬ →ₗ⟨ R ⟩ ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ). ⟦ g ⟧ (⟦ DirectSum.lof R ι ℬ j ⟧ b))
-            (LinearMap.comp_apply _ _ a)
-        ∙ LinearMap.compr₂ₛₗ_apply _ F _ _
-        ∙ ap (λ (v : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ). ⟦ F ⟧ v) (mk_apply {R = R} _ _)
+    pub tmul-coe-mul-one-tmul : {j₁ : ι} (a₁ : A) (b₁ : ↥ (ℬ j₁)) (b₂ : B)
+        → tmul R {𝒜 = 𝒜} {ℬ = ℬ} a₁ b₁.0 * tmul R 𝟙 b₂ ≡ tmul R a₁ (b₁.0 * b₂)
+    tmul-coe-mul-one-tmul a₁ b₁ b₂ = dec (
+        Eq.mpr⁰
+          (λ i.
+            tmul R a₁ b₁.0 * tmul R 𝟙 b₂
+            ≡ᵖ ap {B = GradedTensorProduct R 𝒜 ℬ} (λ (x : A). tmul R x (b₁.0 * b₂)) {x = a₁}
+                {y = a₁ * (GradedMonoid.GOne-one ⦃i = SetLike.g_one 𝒜⦄).0} (rw (mul-one a₁)) i)
+          (in_eq
+            (tmul-coe-mul-zero-coe-tmul a₁ b₁ (GradedMonoid.GOne-one ⦃i = SetLike.g_one 𝒜⦄) b₂)))
 
-    graded_mul_assoc-reduce :
-        {T L B : Type (κ ⊔ μ ⊔ ν)} (M Fl : T → L) (ev : L → T → T) (comp : L → L → L) (bt : B → T)
-        → ((F G : L) (w : T) → ev (comp F G) w ≡ ev F (ev G w))
-        → ((u v : T) → ev (Fl u) v ≡ ev (M v) u)
-        → ((F G : L) → ((b : B) → ev F (bt b) ≡ ev G (bt b)) → F ≡ G)
-        → ((b₁ b₂ b₃ : B)
-            → ev (M (ev (M (bt b₁)) (bt b₂))) (bt b₃) ≡ ev (M (bt b₁)) (ev (M (bt b₂)) (bt b₃)))
-        → (x y z : T) → ev (M (ev (M x) y)) z ≡ ev (M x) (ev (M y) z)
-    graded_mul_assoc-reduce {T} {L} {B} M Fl ev comp bt hc hfl hext hb x y z =
-        X (m (m x y)) (λ w. m x (m y w)) (M (m x y)) (comp (M x) (M y)) (λ w. refl) (hc _ _)
-          (λ t₃.
-            X (λ v. m (m x v) (bt t₃)) (λ v. m x (m v (bt t₃))) (comp (Fl (bt t₃)) (M x))
-              (comp (M x) (Fl (bt t₃))) (λ v. hc _ _ v ∙ hfl (bt t₃) (m x v))
-              (λ v. hc _ _ v ∙ ap (ev (M x)) (hfl (bt t₃) v))
-              (λ t₂.
-                X (λ u. m (m u (bt t₂)) (bt t₃)) (λ u. m u (m (bt t₂) (bt t₃)))
-                  (comp (Fl (bt t₃)) (Fl (bt t₂))) (Fl (m (bt t₂) (bt t₃)))
-                  (λ u. hc _ _ u ∙ ap (ev (Fl (bt t₃))) (hfl (bt t₂) u) ∙ hfl (bt t₃) (m u (bt t₂)))
-                  (hfl _) (λ t₁. hb t₁ t₂ t₃) x)
-              y)
-          z
-      where
-        m : T → T → T
-        m u v = ev (M u) v
+    pub tmul-one-mul-one-tmul :
+        (a₁ : A) (b₂ : B) → tmul R {𝒜 = 𝒜} ⦃algℬ = algℬ⦄ a₁ 𝟙 * tmul R 𝟙 b₂ ≡ tmul R a₁ b₂
+    tmul-one-mul-one-tmul a₁ b₂ =
+        via
+          (tmul-coe-mul-zero-coe-tmul a₁ (GradedMonoid.GOne-one ⦃i = SetLike.g_one ℬ⦄)
+            (GradedMonoid.GOne-one ⦃i = SetLike.g_one 𝒜⦄) b₂)
+          (simp
+            let a : tmul R {𝒜 = 𝒜} ⦃algℬ = algℬ⦄ a₁ b₂
+                  ≡ tmul R (a₁ * (GradedMonoid.GOne-one ⦃i = SetLike.g_one 𝒜⦄).0)
+                      ((GradedMonoid.GOne-one ⦃i = SetLike.g_one ℬ⦄).0 * b₂) =
+                rw (← let a' : a₁ ≡ a₁ * 𝟙 = rw (mul-one a₁) in a')
+                  (ap (tmul R a₁) (rw (one-mul b₂))) in
+              a)
 
-        X : (P Q : T → T) (F G : L)
-            → ((w : T) → ev F w ≡ P w)
-            → ((w : T) → ev G w ≡ Q w)
-            → ((b : B) → P (bt b) ≡ Q (bt b))
-            → (w : T) → P w ≡ Q w
-        X P Q F G hF hG h w =
-            sym (hF w) ∙ ap (λ (q : L). ev q w) (hext F G λ b. hF _ ∙ h b ∙ sym (hG _)) ∙ hG w
+    -- The ring morphism `A →+* GradedTensorProduct R 𝒜 ℬ` sending `a` to
+    -- `tmul R a 𝟙`.
+    unfoldable pub include_left_ring_hom : A →+* GradedTensorProduct R 𝒜 ℬ
+    include_left_ring_hom = record {
+      to_monoid_hom = record {
+        to_one_hom = record {
+          to_fun = λ a. tmul R a 𝟙;
+          map_one'' = unfold DFunLike.coe of LinearEquiv.refl in in_refl;
+        };
+        map_mul'' =
+            let instance iA = classical_eq {α = A} in
+            λ a₁ a₂. rw (← DirectSum.sum-support-decompose 𝒜 a₂) (
+              in_eq (
+                tmul R
+                  (a₁
+                    * ∑∈ (DFinsupp.support (⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂))
+                        λ i. (⟦ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂ ⟧ i).0)
+                  𝟙
+                ≡⟨ ap_left (tmul R ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄) (Finset.mul-sum _ _ a₁) ⟩
+                  tmul R
+                    (∑∈ (DFinsupp.support (⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂))
+                      λ i. a₁ * (⟦ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂ ⟧ i).0)
+                    𝟙
+                ≡⟨ ap (DFunLike.coe _) (TensorProduct.sum-tmul _ _ 𝟙)
+                  ∙ (map-sum _ _ _
+                      ∙ ((λ i. ∑∈ (DFinsupp.support (⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂)) λ j.
+                            (let a : ⟦ of R 𝒜 ℬ ⟧ (
+                                      (a₁ * (⟦ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂ ⟧ j).0)
+                                      ⊗ₜ⟨ R ⟩
+                                        (GradedMonoid.GOne-one ⦃i = SetLike.g_one {R = B} ℬ⦄).0)
+                                    ≡ ⟦ of R 𝒜 ℬ ⟧ (
+                                        a₁
+                                        ⊗ₜ⟨ R ⟩
+                                          (GradedMonoid.GOne-one ⦃i = SetLike.g_one {R = B} ℬ⦄).0)
+                                      * ⟦ of R 𝒜 ℬ ⟧ (
+                                          (⟦ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂ ⟧ j).0
+                                          ⊗ₜ⟨ R ⟩
+                                            (GradedMonoid.GOne-one
+                                              ⦃i = SetLike.g_one {R = B} ℬ⦄).0) =
+                                  (((sym (ap (tmul R ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄ _) (one-mul 𝟙))
+                                        ∙ sym (one-smul (ℤ ˣ) _))
+                                      ∙ sym (
+                                          ap_left
+                                            (◌•◌ ⦃i = Units.has_smul ⦃smulMα = ZSMul.to_smul⦄⦄)
+                                            (uzpow-zero {R = ι} _)))
+                                    ∙ sym (
+                                        ap_left (◌•◌ ⦃i = Units.has_smul ⦃smulMα = ZSMul.to_smul⦄⦄)
+                                          (ap (◌^◌ _) (zero-mul j))))
+                                  ∙ sym (
+                                      tmul-coe-mul-coe-tmul 𝒜 ℬ {j₁ = 𝟘} {i₂ = j} a₁
+                                        (GradedMonoid.GOne-one ⦃i = SetLike.g_one {R = B} ℬ⦄)
+                                        (⟦ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂ ⟧ j)
+                                        (GradedMonoid.GOne-one ⦃i = SetLike.g_one {R = B} ℬ⦄).0) in
+                                a)
+                              i)
+                          ∙ sym (
+                              Finset.mul-sum
+                                (DFinsupp.support (⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂))
+                                (λ x. ⟦ of R 𝒜 ℬ ⟧ (
+                                  (⟦ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂ ⟧ x).0 ⊗ₜ⟨ R ⟩ 𝟙 {α = B}))
+                                (⟦ of R 𝒜 ℬ ⟧ (a₁ ⊗ₜ⟨ R ⟩ 𝟙 {α = B}))))
+                      ∙ sym (ap (◌*◌ ⦃i = (MulOneClass.to_mul_one).to_mul⦄ _) (map-sum _ _ _)))
+                  ∙ sym (
+                      ap (◌*◌ ⦃i = (MulOneClass.to_mul_one).to_mul⦄ _)
+                        (ap (DFunLike.coe _) (TensorProduct.sum-tmul _ _ 𝟙))) ⟩
+                  tmul R {𝒜 = 𝒜} ⦃algℬ = algℬ⦄ a₁ 𝟙
+                  * tmul R
+                      (∑∈ (DFinsupp.support (⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂))
+                        λ i. (⟦ ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a₂ ⟧ i).0)
+                      𝟙 ∎));
+      };
+      map_zero'' = in_eq (
+          simp
+            (EmbeddingLike.map-eq-zero_iff {F = A ⊗⟨ R ⟩ B ≃ₗ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ}
+                {M = A ⊗⟨ R ⟩ B} {N = GradedTensorProduct R 𝒜 ℬ} {f = _},
+              TensorProduct.zero-tmul _));
+      map_add'' = λ _ _. in_eq (
+          simp (TensorProduct.add-tmul,
+            map-add
+              ⦃ahF = LinearEquiv.add_hom_class (RingHom.id R) {σ' = RingHom.id R} (A ⊗⟨ R ⟩ B)
+                (GradedTensorProduct R 𝒜 ℬ)⦄
+              _));
+    }
 
-    pub graded_mul_assoc : (x y z : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ)
-        → ⟦ graded_mul R 𝒜 ℬ ⟧₂ (⟦ graded_mul R 𝒜 ℬ ⟧₂ x y) z
-          ≡ ⟦ graded_mul R 𝒜 ℬ ⟧₂ x (⟦ graded_mul R 𝒜 ℬ ⟧₂ y z)
-    graded_mul_assoc x y z =
-        graded_mul_assoc-reduce (λ u. ⟦ graded_mul R 𝒜 ℬ ⟧ u)
-          (λ u. ⟦ LinearMap.flip (graded_mul R 𝒜 ℬ) ⟧ u) (λ F w. ⟦ F ⟧ w) (λ F G. F ∘ₗ G)
-          (λ (p : (i : ι) × (j : ι) × 𝒜 i × ℬ j).
-            ⟦ DirectSum.lof R ι 𝒜 p.0 ⟧ p.2 ⊗ₜ⟨ R ⟩ ⟦ DirectSum.lof R ι ℬ p.1 ⟧ p.3)
-          (λ F G w. LinearMap.comp_apply F G w) (λ u v. LinearMap.flip_apply (graded_mul R 𝒜 ℬ) v u)
-          (λ F G h. ext (
-            DirectSum.LinearMap-ext R {M = 𝒜} λ i. LinearMap.ext λ a.
-              DirectSum.LinearMap-ext R {M = ℬ} ⦃modRM = _⦄ λ j. LinearMap.ext λ b.
-                graded_mul_assoc-unwind F i j a b
-                ∙ h (i, j, a, b)
-                ∙ sym (graded_mul_assoc-unwind G i j a b)))
-          (λ p₁ p₂ p₃.
-            graded_mul_assoc-basis (λ u v. ⟦ graded_mul R 𝒜 ℬ ⟧₂ u v) (λ p q. p ⊗ₜ⟨ R ⟩ q)
-              (λ s u. s • u) ◌*◌ ◌*◌ (λ i a. ⟦ DirectSum.lof R ι 𝒜 i ⟧ a)
-              (λ i b. ⟦ DirectSum.lof R ι ℬ i ⟧ b) (λ i k a c. GradedMonoid.GMul-mul {A = 𝒜} a c)
-              (λ i k a c. GradedMonoid.GMul-mul {A = ℬ} a c) (λ n. (- 𝟙 {α = ℤ ˣ}) ^ n) smul-smul
-              (graded_mul_assoc-smul_left (graded_mul R 𝒜 ℬ))
-              (λ s u w. LinearMap.map-smul_of_tower (⟦ graded_mul R 𝒜 ℬ ⟧ u) s w)
-              (tmul_of_graded_mul_of_tmul R 𝒜 ℬ) mul_assoc mul_assoc
-              (λ i k a c.
-                ap₂ ◌*◌ (DirectSum.lof-eq_of R ι 𝒜 i a) (DirectSum.lof-eq_of R ι 𝒜 k c)
-                ∙ DirectSum.of_mul_of a c
-                ∙ sym (DirectSum.lof-eq_of R ι 𝒜 (i + k) _))
-              (λ i k a c.
-                ap₂ ◌*◌ (DirectSum.lof-eq_of R ι ℬ i a) (DirectSum.lof-eq_of R ι ℬ k c)
-                ∙ DirectSum.of_mul_of a c
-                ∙ sym (DirectSum.lof-eq_of R ι ℬ (i + k) _))
-              (graded_mul_assoc-sign _) (⟦ DirectSum.lof R ι 𝒜 p₁.0 ⟧ p₁.2) p₁.1 p₁.3 p₂.0 p₂.1 p₂.2
-              p₂.3 p₃.0 p₃.2 (⟦ DirectSum.lof R ι ℬ p₃.1 ⟧ p₃.3))
-          x y z
+  pub include_left_ring_hom_apply {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+      ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄ (a : A)
+      → ⟦ include_left_ring_hom 𝒜 ℬ ⟧ a ≡ tmul R a 𝟙
+  unfolding DFunLike.coe include_left_ring_hom
+  include_left_ring_hom_apply 𝒜 ℬ a = refl
 
-    pub graded_comm-graded_mul : (x y : ⨁ 𝒜 ⊗⟨ R ⟩ ⨁ ℬ)
-        → ⟦ graded_comm R 𝒜 ℬ ⟧ (⟦ graded_mul R 𝒜 ℬ ⟧₂ x y)
-          ≡ ⟦ graded_mul R ℬ 𝒜 ⟧₂ (⟦ graded_comm R 𝒜 ℬ ⟧ x) (⟦ graded_comm R 𝒜 ℬ ⟧ y)
-    graded_comm-graded_mul x y =
-        H ⦃cM = _⦄ ⦃cN = _⦄ ⦃mM = _⦄ ⦃mN = _⦄ (graded_comm R 𝒜 ℬ) (graded_mul R 𝒜 ℬ)
-          (graded_mul R ℬ 𝒜) _ _
-          (λ F G t h0 hof.
-            DirectSum.induction_on t h0
-              λ i a. subst (λ v. F v ≡ G v) (DirectSum.lof-eq_of R ι 𝒜 i a) (hof i a))
-          (λ F G t h0 hof.
-            DirectSum.induction_on t h0
-              λ i b. subst (λ v. F v ≡ G v) (DirectSum.lof-eq_of R ι ℬ i b) (hof i b))
-          ◌*◌ ◌*◌ _ _
-          (λ i a i' a'.
-            ap₂ ◌*◌ (DirectSum.lof-eq_of R ι 𝒜 i a) (DirectSum.lof-eq_of R ι 𝒜 i' a')
-            ∙ DirectSum.of_mul_of a a'
-            ∙ sym (DirectSum.lof-eq_of R ι 𝒜 _ _))
-          (λ j b j' b'.
-            ap₂ ◌*◌ (DirectSum.lof-eq_of R ι ℬ j b) (DirectSum.lof-eq_of R ι ℬ j' b')
-            ∙ DirectSum.of_mul_of b b'
-            ∙ sym (DirectSum.lof-eq_of R ι ℬ _ _))
-          (λ k. (- 𝟙 {α = ℤ ˣ}) ^ k) (uzpow-add _) (graded_comm_of_tmul_of R 𝒜 ℬ)
-          (tmul_of_graded_mul_of_tmul R 𝒜 ℬ) (tmul_of_graded_mul_of_tmul R ℬ 𝒜) x y
-      where
-        gen :
-            {X Y S : Type (κ ⊔ μ ⊔ ν)} ⦃cX : Coded X⦄ ⦃cY : Coded Y⦄ ⦃cS : Coded S⦄
-            ⦃aX : AddCommMonoid X⦄ ⦃aY : AddCommMonoid Y⦄ ⦃mX : Module R X⦄ ⦃mY : Module R Y⦄
-            (e : X ≃ₗ⟨ R ⟩ Y) (m : X →ₗ⟨ R ⟩ X →ₗ⟨ R ⟩ X) (m' : Y →ₗ⟨ R ⟩ Y →ₗ⟨ R ⟩ Y) (s : S → X)
-            (ind : (F G : X → Y)
-              → F 𝟘 ≡ G 𝟘
-              → ((u v : X) → F u ≡ G u → F v ≡ G v → F (u + v) ≡ G (u + v))
-              → ((q : S) → F (s q) ≡ G (s q))
-              → (t : X) → F t ≡ G t)
-            → ((q q' : S) → ⟦ e ⟧ (⟦ m ⟧₂ (s q) (s q')) ≡ ⟦ m' ⟧₂ (⟦ e ⟧ (s q)) (⟦ e ⟧ (s q')))
-            → (x y : X) → ⟦ e ⟧ (⟦ m ⟧₂ x y) ≡ ⟦ m' ⟧₂ (⟦ e ⟧ x) (⟦ e ⟧ y)
-        gen e m m' s ind k x y =
-            ind (λ w. ⟦ e ⟧ (⟦ m ⟧₂ w y)) (λ w. ⟦ m' ⟧₂ (⟦ e ⟧ w) (⟦ e ⟧ y))
-              (rw (LinearMap.map-zero₂ m y, LinearEquiv.map-zero e, LinearMap.map-zero₂ m'))
-              (λ u v h₁ h₂.
-                rw (LinearMap.map-add₂ m u v y, LinearEquiv.map-add e u v, LinearEquiv.map-add e,
-                    LinearMap.map-add₂ m')
-                  (ap₂ ◌+◌ h₁ h₂))
-              (λ q.
-                ind (λ w. ⟦ e ⟧ (⟦ m ⟧₂ (s q) w)) (λ w. ⟦ m' ⟧₂ (⟦ e ⟧ (s q)) (⟦ e ⟧ w))
-                  (rw (LinearMap.map-zero (⟦ m ⟧ (s q)), LinearEquiv.map-zero e,
-                    LinearMap.map-zero (⟦ m' ⟧ (⟦ e ⟧ (s q)))))
-                  (λ u v h₁ h₂.
-                    rw (LinearMap.map-add (⟦ m ⟧ (s q)) u v, LinearEquiv.map-add e u v,
-                        LinearEquiv.map-add e, LinearMap.map-add (⟦ m' ⟧ (⟦ e ⟧ (s q))))
-                      (ap₂ ◌+◌ h₁ h₂))
-                  (k q) y)
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ where
+    mod _ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄ where
+      pub algebra-commutes' : (r : R) (x : GradedTensorProduct R 𝒜 ℬ)
+          → ⟦ RingHom.comp (include_left_ring_hom 𝒜 ℬ) (algebra_map R A) ⟧ r * x
+            ≐ x * ⟦ RingHom.comp (include_left_ring_hom 𝒜 ℬ) (algebra_map R A) ⟧ r
+      algebra-commutes' r x =
+          let G =
+            TensorProduct.graded_mul R (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+              ⦃g𝒜 = λ i. Submodule.add_comm_group (𝒜 i)⦄ ⦃gℬ = λ i. Submodule.add_comm_group (ℬ i)⦄
+              ⦃r𝒜 = SetLike.gring 𝒜 ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+              ⦃rℬ = SetLike.gring ℬ ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+              ⦃algR𝒜 = Submodule.galgebra 𝒜 ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+              ⦃algRℬ = Submodule.galgebra ℬ ⦃gmA = GradedRing-to_graded_monoid⦄⦄ in
+          let x' = DFunLike.coe (aux_equiv R 𝒜 ℬ) x in
+          let h =
+            aux_equiv-tmul 𝒜 ℬ (⟦ algebra_map R A ⟧ r) 𝟙
+            ∙ ap₂ (TensorProduct.tmul R) (DirectSum.decompose-algebra_map 𝒜 r)
+                (DirectSum.decompose-one ℬ) in
+          let E =
+            TensorProduct.algebra_map-graded_mul (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+              ⦃g𝒜 = λ i. Submodule.add_comm_group (𝒜 i)⦄ ⦃gℬ = λ i. Submodule.add_comm_group (ℬ i)⦄
+              ⦃r𝒜 = SetLike.gring 𝒜 ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+              ⦃rℬ = SetLike.gring ℬ ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+              ⦃algR𝒜 = Submodule.galgebra 𝒜 ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+              ⦃algRℬ = Submodule.galgebra ℬ ⦃gmA = GradedRing-to_graded_monoid⦄⦄ r x'
+            ∙ sym (
+                TensorProduct.graded_mul-algebra_map (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+                  ⦃g𝒜 = λ i. Submodule.add_comm_group (𝒜 i)⦄
+                  ⦃gℬ = λ i. Submodule.add_comm_group (ℬ i)⦄
+                  ⦃r𝒜 = SetLike.gring 𝒜 ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+                  ⦃rℬ = SetLike.gring ℬ ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+                  ⦃algR𝒜 = Submodule.galgebra 𝒜 ⦃gmA = GradedRing-to_graded_monoid⦄⦄
+                  ⦃algRℬ = Submodule.galgebra ℬ ⦃gmA = GradedRing-to_graded_monoid⦄⦄ x' r) in
+          in_eq (
+            mul_def 𝒜 ℬ _ x
+            ∙ ap (λ y. ⟦ mul_hom 𝒜 ℬ ⟧₂ y x)
+                (RingHom.comp_apply ⦃sγ = _⦄ (include_left_ring_hom 𝒜 ℬ) (algebra_map R A) r
+                  ∙ include_left_ring_hom_apply 𝒜 ℬ (⟦ algebra_map R A ⟧ r))
+            ∙ mul_hom_apply 𝒜 ℬ _ x
+            ∙ ap
+                (λ w.
+                  DFunLike.coe
+                    (LinearEquiv.symm ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃module_M = _⦄ ⦃module_S_M₂ = _⦄
+                      (aux_equiv R 𝒜 ℬ))
+                    w)
+                (ap (λ z. ⟦ G ⟧₂ z x') h ∙ E ∙ sym (ap (λ z. ⟦ G ⟧₂ x' z) h))
+            ∙ sym (mul_hom_apply 𝒜 ℬ x _)
+            ∙ sym (
+                ap (λ y. ⟦ mul_hom 𝒜 ℬ ⟧₂ x y)
+                  (RingHom.comp_apply ⦃sγ = _⦄ (include_left_ring_hom 𝒜 ℬ) (algebra_map R A) r
+                    ∙ include_left_ring_hom_apply 𝒜 ℬ (⟦ algebra_map R A ⟧ r)))
+            ∙ sym (mul_def 𝒜 ℬ x _))
+
+      pub algebra-smul_def' : (r : R) (x : GradedTensorProduct R 𝒜 ℬ)
+          → r • x ≐ ⟦ RingHom.comp (include_left_ring_hom 𝒜 ℬ) (algebra_map R A) ⟧ r * x
+      algebra-smul_def' r x = in_eq (sym (
+            ap (◌* x) h1
+            ∙ mul_def 𝒜 ℬ _ x
+            ∙ mul_hom_apply 𝒜 ℬ _ x
+            ∙ ap ⟦ LinearEquiv.symm (aux_equiv R 𝒜 ℬ) ⟧ (h2 (⟦ aux_equiv R 𝒜 ℬ ⟧ x))
+            ∙ LinearEquiv.map-smul (LinearEquiv.symm (aux_equiv R 𝒜 ℬ)) r _
+            ∙ ap (r •◌) (LinearEquiv.symm_apply_apply (aux_equiv R 𝒜 ℬ) x)))
+        where
+          h1 :
+              ⟦ RingHom.comp (include_left_ring_hom 𝒜 ℬ) (algebra_map R A) ⟧ r
+              ≡ tmul R (⟦ algebra_map R A ⟧ r) 𝟙
+          h1 = unfold DFunLike.coe include_left_ring_hom in refl
+
+          h2 : (y : ⨁ (λ (i : ι). ↥ (𝒜 i)) ⊗⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℬ i))
+              → ⟦ ⟦ TensorProduct.graded_mul R
+                      (λ (i : ι). ↥ (𝒜 i))
+                      (λ i. ↥ (ℬ i))
+                      ⦃r𝒜 = SetLike.gring 𝒜⦄
+                      ⦃rℬ = SetLike.gring ℬ⦄ ⟧
+                    (⟦ aux_equiv R 𝒜 ℬ ⟧ (tmul R {𝒜 = 𝒜} {ℬ = ℬ} (⟦ algebra_map R A ⟧ r) 𝟙)) ⟧
+                  y
+                ≡ r • y
+          h2 y =
+              ap
+                (λ (t : ⨁ (λ (i : ι). ↥ (𝒜 i)) ⊗⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℬ i)).
+                  ⟦ ⟦ TensorProduct.graded_mul R (λ (i : ι). ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+                        ⦃r𝒜 = SetLike.gring 𝒜⦄ ⦃rℬ = SetLike.gring ℬ⦄ ⟧
+                      t ⟧
+                    y)
+                (aux_equiv-tmul 𝒜 ℬ _ _
+                  ∙ ap₂ (TensorProduct.tmul R ⦃sR = _⦄ ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = _⦄ ⦃modRN = _⦄)
+                      (DirectSum.decompose-algebra_map 𝒜 r) (DirectSum.decompose-one ℬ))
+              ∙ TensorProduct.algebra_map-graded_mul (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+                  ⦃r𝒜 = SetLike.gring 𝒜⦄ ⦃rℬ = SetLike.gring ℬ⦄ r y
+
+    instance abbrev pub algebra :
+        {dι : DecidableEq ι} ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+        ⦃algRB : Algebra R B⦄ (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B)
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ {alg𝒜 : GradedAlgebra ⦃dι = dι⦄ 𝒜}
+        {algℬ : GradedAlgebra ⦃dι = dι⦄ ℬ}
+        → Algebra R (GradedTensorProduct R ⦃dι = dι⦄ 𝒜 ℬ ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄)
+    algebra {dι} 𝒜 ℬ {alg𝒜} {algℬ} =
+        let instance idι = dι in
+        let instance ialg𝒜 = alg𝒜 in
+        let instance ialgℬ = algℬ in
+        record {
+          to_smul = SMulZeroClass-to_smul;
+          algebra_map = RingHom.comp (include_left_ring_hom 𝒜 ℬ) (algebra_map R A);
+          laws =
+              AlgebraLaws.of_module (has_module R 𝒜 ℬ) (algebra-commutes' 𝒜 ℬ)
+                (algebra-smul_def' 𝒜 ℬ);
+        }
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+      ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄ where
+    pub algebra_map_def :
+        (r : R) → ⟦ algebra_map R (GradedTensorProduct R 𝒜 ℬ) ⟧ r ≡ tmul R (⟦ algebra_map R A ⟧ r) 𝟙
+    unfolding DFunLike.coe include_left_ring_hom
+    algebra_map_def r = refl
+
+    pub tmul-algebra_map-mul-coe-tmul : {i₂ : ι} (a₁ : A) (r : R) (a₂ : ↥ (𝒜 i₂)) (b₂ : B)
+        → tmul R {𝒜 = 𝒜} {ℬ = ℬ} a₁ (⟦ algebra_map R B ⟧ r) * tmul R a₂.0 b₂
+          ≡ tmul R (a₁ * a₂.0) (⟦ algebra_map R B ⟧ r * b₂)
+    unfolding Algebra.linear_map DFunLike.coe LinearMap.cod_restrict LinearMap.to_add_monoid_hom
+    tmul-algebra_map-mul-coe-tmul a₁ r a₂ b₂ =
+        tmul-zero-coe-mul-coe-tmul 𝒜 ℬ a₁
+          (⟦ DirectSum.GAlgebra-to_fun ⦃sA = _⦄ ⦃i = Submodule.galgebra ℬ⦄ ⟧ r) a₂ b₂
+
+    pub tmul-coe-mul-algebra_map-tmul : {j₁ : ι} (a₁ : A) (b₁ : ↥ (ℬ j₁)) (r : R) (b₂ : B)
+        → tmul R {𝒜 = 𝒜} {ℬ = ℬ} a₁ b₁.0 * tmul R (⟦ algebra_map R A ⟧ r) b₂
+          ≡ tmul R (a₁ * ⟦ algebra_map R A ⟧ r) (b₁.0 * b₂)
+    unfolding Algebra.linear_map DFunLike.coe LinearMap.cod_restrict LinearMap.to_add_monoid_hom
+    tmul-coe-mul-algebra_map-tmul a₁ b₁ r b₂ =
+        tmul-coe-mul-zero-coe-tmul 𝒜 ℬ a₁ b₁
+          (⟦ DirectSum.GAlgebra-to_fun ⦃sA = _⦄ ⦃i = Submodule.galgebra 𝒜⦄ ⟧ r) b₂
+
+    -- The algebra morphism `A →ₐ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ` sending `a` to
+    -- `tmul R a 𝟙`.
+    unfoldable pub include_left : A →ₐ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ
+    include_left = record {
+      to_ring_hom = include_left_ring_hom 𝒜 ℬ;
+      commutes'' = unfold DFunLike.coe in in_all λ _. in_refl;
+    }
+
+    pub include_left_apply :
+        (a : A) → ⟦ Up.Internal.GradedTensorProduct.include_left 𝒜 ℬ ⟧ a ≡ tmul R a 𝟙
+    unfolding DFunLike.coe include_left include_left_ring_hom
+    include_left_apply a = refl
+
+    pub include_right-map-add' :
+        (x y : B) → tmul R {ℬ = ℬ} ⦃alg𝒜 = alg𝒜⦄ 𝟙 (x + y) ≐ tmul R 𝟙 x + tmul R 𝟙 y
+    include_right-map-add' =
+        let l = add_comm_group_with_one R 𝒜 ℬ {alg𝒜 = alg𝒜} {algℬ = algℬ} in
+        let l' =
+          AddCommGroupWithOne.to_add_comm_monoid_with_one {R = GradedTensorProduct R 𝒜 ℬ} ⦃i = l⦄ in
+        λ x y. in_eq (
+          simp (TensorProduct.tmul-add {R = R} {M = A} 𝟙 x y,
+            map-add {N = GradedTensorProduct R 𝒜 ℬ} (of R 𝒜 ℬ) (𝟙 {α = A} ⊗ₜ⟨ R ⟩ x) (𝟙 ⊗ₜ⟨ R ⟩ y)))
+
+    pub include_right-map-smul' :
+        (m : R) (x : B) → tmul R {ℬ = ℬ} ⦃alg𝒜 = alg𝒜⦄ 𝟙 (m • x) ≐ ⟦ RingHom.id R ⟧ m • tmul R 𝟙 x
+    unfolding DFunLike.coe
+    include_right-map-smul' =
+        let l = TensorProduct.add_comm_monoid {R = R} {M = A} {N = B} in
+        λ m x. in_eq (
+          (rw (TensorProduct.tmul-smul {R = R} {M = A} m 𝟙 x) refl)
+          ∙ map-smul
+              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class ⦃mM = l⦄ {σ = RingHom.id R}⦄
+              (of R 𝒜 ℬ) m (𝟙 {α = A} ⊗ₜ⟨ R ⟩ x))
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ}
+      ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+      ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄ where
+    pub include_right-map-mul : (x y : B)
+        → ⟦ LinearMap.mk {σ = RingHom.id R}
+              (AddHom.mk (tmul R 𝟙) (include_right-map-add' 𝒜 ℬ))
+              (enc (include_right-map-smul' 𝒜 ℬ)) ⟧
+            (x * y)
+          ≐ ⟦ LinearMap.mk {σ = RingHom.id R}
+                (AddHom.mk (tmul R 𝟙) (include_right-map-add' 𝒜 ℬ))
+                (enc (include_right-map-smul' 𝒜 ℬ)) ⟧
               x
+            * ⟦ LinearMap.mk {σ = RingHom.id R}
+                  (AddHom.mk (tmul R 𝟙) (include_right-map-add' 𝒜 ℬ))
+                  (enc (include_right-map-smul' 𝒜 ℬ)) ⟧
+                y
+    include_right-map-mul =
+        let F : B →ₗ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ = record {
+          to_add_hom = record { to_fun = tmul R 𝟙; map_add'' = include_right-map-add' 𝒜 ℬ };
+          map_smul'' = enc (include_right-map-smul' 𝒜 ℬ);
+        } in
+        recode (
+          ↔_mpr (LinearMap.map-mul_iff F) (
+            DirectSum.decompose-lhom_ext ℬ λ _. LinearMap.ext λ b₁. LinearMap.ext λ b₂.
+              unfold DFunLike.coe LinearMap.compl₂ LinearMap.compr₂ LinearMap.flip LinearMap.lcompₛₗ
+                LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
+                Submodule.subtype in
+              sym (tmul-coe-mul-one-tmul 𝒜 ℬ 𝟙 b₁ b₂)))
 
-        us :
-            {Y : Type (κ ⊔ μ ⊔ ν)} ⦃cY : Coded Y⦄ ⦃aY : AddCommGroup Y⦄ ⦃mY : Module R Y⦄ (u : ℤ ˣ)
-            (p : Y)
-            → u • p ≡ Int.cast {R = R} u.val • p
-        us u p = Units.smul_def u p ∙ sym (Int.cast-smul-eq-zsmul R u.val p)
+    pub include_right-map-one :
+        ⟦ LinearMap.mk {σ = RingHom.id R}
+            (AddHom.mk (tmul R {𝒜 = 𝒜} ⦃algℬ = algℬ⦄ 𝟙) (include_right-map-add' 𝒜 ℬ))
+            (enc (include_right-map-smul' 𝒜 ℬ)) ⟧
+          𝟙
+        ≐ 𝟙
+    unfolding DFunLike.coe of LinearEquiv.refl
+    include_right-map-one = in_refl
 
-        cz :
-            {X Y : Type (κ ⊔ μ ⊔ ν)} ⦃cX : Coded X⦄ ⦃cY : Coded Y⦄ ⦃aX : AddCommGroup X⦄
-            ⦃aY : AddCommGroup Y⦄ ⦃mX : Module R X⦄ ⦃mY : Module R Y⦄ {e : X ≃ₗ⟨ R ⟩ Y}
-            {m : X →ₗ⟨ R ⟩ X →ₗ⟨ R ⟩ X} {m' : Y →ₗ⟨ R ⟩ Y →ₗ⟨ R ⟩ Y} {q s p t r : ℤ ˣ}
-            {x₁ x₂ Z Z' : X} {y₁ y₂ W W' : Y}
-            → ⟦ m ⟧₂ x₁ x₂ ≡ q • Z'
-            → Z' ≡ Z
-            → ⟦ e ⟧ Z ≡ s • W
-            → ⟦ e ⟧ x₁ ≡ p • y₁
-            → ⟦ e ⟧ x₂ ≡ t • y₂
-            → ⟦ m' ⟧₂ y₁ y₂ ≡ r • W'
-            → W' ≡ W
-            → q * s ≡ p * (t * r)
-            → ⟦ e ⟧ (⟦ m ⟧₂ x₁ x₂) ≡ ⟦ m' ⟧₂ (⟦ e ⟧ x₁) (⟦ e ⟧ x₂)
-        cz {e} {m'} {q} {s} {p} {t} {r} {Z} {y₁} {y₂} {W} h1 h1' h2 h3 h4 h5 h5' h6 =
-            rw (h1, h1', us q Z, LinearEquiv.map-smul e, ← us q, h2, h3, h4, us p y₁,
-                LinearMap.map-smul₂ m', ← us p, us t y₂, LinearMap.map-smul (⟦ m' ⟧ y₁), ← us t, h5,
-                h5', smul-smul q s, smul-smul t r, smul-smul p)
-              (ap (◌• W) h6)
+    -- The algebra morphism `B →ₐ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ` sending `b` to
+    -- `tmul R 𝟙 b`.
+    unfoldable pub include_right : B →ₐ⟨ R ⟩ GradedTensorProduct R 𝒜 ℬ
+    include_right =
+        AlgHom.of_linear_map
+          (record {
+            to_add_hom = record {
+              to_fun = tmul R 𝟙;
+              map_add'' =
+                  let l = add_comm_group_with_one R 𝒜 ℬ {alg𝒜 = alg𝒜} {algℬ = algℬ} in
+                  let l' = AddCommGroupWithOne.to_add_comm_monoid_with_one ⦃i = l⦄ in
+                  λ x y. in_eq (
+                    simp (TensorProduct.tmul-add {R = R} {M = A} 𝟙 x y,
+                      map-add {N = GradedTensorProduct R 𝒜 ℬ} (of R 𝒜 ℬ) (𝟙 {α = A} ⊗ₜ⟨ R ⟩ x)
+                        (𝟙 ⊗ₜ⟨ R ⟩ y)));
+            };
+            map_smul'' = enc (include_right-map-smul' 𝒜 ℬ);
+          })
+          include_right-map-one include_right-map-mul
 
-        un : (f : ι → ℤ ˣ)
-            → ((a b : ι) → f (a + b) ≡ f a * f b)
-            → (i₁ j₁ i₂ j₂ : ι)
-            → f (j₁ * i₂) * f ((j₁ + j₂) * (i₁ + i₂)) ≡ f (j₁ * i₁) * (f (j₂ * i₂) * f (i₁ * j₂))
-        un f fa i₁ j₁ i₂ j₂ =
-            let e : (j₁ + j₂) * (i₁ + i₂) ≡ j₁ * i₂ + (j₁ * i₁ + (j₂ * i₂ + i₁ * j₂)) =
-              by_semiring (reify terms) tt in
-            let a = f (j₁ * i₂) in
-            let b = f (j₁ * i₁) * (f (j₂ * i₂) * f (i₁ * j₂)) in
-            ap (λ z. a * f z) e
-            ∙ ap (a *◌) (fa _ _ ∙ ap (a *◌) (fa _ _ ∙ ap (f (j₁ * i₁) *◌) (fa _ _)))
-            ∙ sym (mul_assoc a a b)
-            ∙ ap (◌* b) (Int.Units-mul_self a)
-            ∙ one-mul b
+    pub include_right_apply :
+        (a : B) → ⟦ Up.Internal.GradedTensorProduct.include_right 𝒜 ℬ ⟧ a ≡ tmul R 𝟙 a
+    unfolding AlgHom.of_linear_map DFunLike.coe include_right
+    include_right_apply a = refl
 
-        H :
-            {M : Type (κ ⊔ μ)} {N : Type (κ ⊔ ν)} ⦃cM : Coded M⦄ ⦃cN : Coded N⦄
-            ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃mM : Module R M⦄ ⦃mN : Module R N⦄
-            (e : M ⊗⟨ R ⟩ N ≃ₗ⟨ R ⟩ N ⊗⟨ R ⟩ M)
-            (m : M ⊗⟨ R ⟩ N →ₗ⟨ R ⟩ M ⊗⟨ R ⟩ N →ₗ⟨ R ⟩ M ⊗⟨ R ⟩ N)
-            (m' : N ⊗⟨ R ⟩ M →ₗ⟨ R ⟩ N ⊗⟨ R ⟩ M →ₗ⟨ R ⟩ N ⊗⟨ R ⟩ M) (oA : (i : ι) → 𝒜 i → M)
-            (oB : (j : ι) → ℬ j → N)
-            → ((F G : M → N ⊗⟨ R ⟩ M) (t : M)
-                → F 𝟘 ≡ G 𝟘
-                → ((i : ι) (a : 𝒜 i) → F (oA i a) ≡ G (oA i a))
-                → ((u v : M) → F u ≡ G u → F v ≡ G v → F (u + v) ≡ G (u + v))
-                → F t ≡ G t)
-            → ((F G : N → N ⊗⟨ R ⟩ M) (t : N)
-                → F 𝟘 ≡ G 𝟘
-                → ((j : ι) (b : ℬ j) → F (oB j b) ≡ G (oB j b))
-                → ((u v : N) → F u ≡ G u → F v ≡ G v → F (u + v) ≡ G (u + v))
-                → F t ≡ G t)
-            → (pA : M → M → M) (pB : N → N → N) (gA : (i i' : ι) → 𝒜 i → 𝒜 i' → 𝒜 (i + i'))
-              (gB : (j j' : ι) → ℬ j → ℬ j' → ℬ (j + j'))
-            → ((i : ι) (a : 𝒜 i) (i' : ι) (a' : 𝒜 i')
-                → pA (oA i a) (oA i' a') ≡ oA (i + i') (gA i i' a a'))
-            → ((j : ι) (b : ℬ j) (j' : ι) (b' : ℬ j')
-                → pB (oB j b) (oB j' b') ≡ oB (j + j') (gB j j' b b'))
-            → (f : ι → ℤ ˣ) → ((a b : ι) → f (a + b) ≡ f a * f b)
-            → ((i j : ι) (a : 𝒜 i) (b : ℬ j)
-                → ⟦ e ⟧ (oA i a ⊗ₜ⟨ R ⟩ oB j b) ≡ f (j * i) • (oB j b ⊗ₜ⟨ R ⟩ oA i a))
-            → ((j₁ i₂ : ι) (a₁ : M) (b₁ : ℬ j₁) (a₂ : 𝒜 i₂) (b₂ : N)
-                → ⟦ m ⟧₂ (a₁ ⊗ₜ⟨ R ⟩ oB j₁ b₁) (oA i₂ a₂ ⊗ₜ⟨ R ⟩ b₂)
-                  ≡ f (j₁ * i₂) • (pA a₁ (oA i₂ a₂) ⊗ₜ⟨ R ⟩ pB (oB j₁ b₁) b₂))
-            → ((i₁ j₂ : ι) (b₁ : N) (a₁ : 𝒜 i₁) (b₂ : ℬ j₂) (a₂ : M)
-                → ⟦ m' ⟧₂ (b₁ ⊗ₜ⟨ R ⟩ oA i₁ a₁) (oB j₂ b₂ ⊗ₜ⟨ R ⟩ a₂)
-                  ≡ f (i₁ * j₂) • (pB b₁ (oB j₂ b₂) ⊗ₜ⟨ R ⟩ pA (oA i₁ a₁) a₂))
-            → (x y : M ⊗⟨ R ⟩ N) → ⟦ e ⟧ (⟦ m ⟧₂ x y) ≡ ⟦ m' ⟧₂ (⟦ e ⟧ x) (⟦ e ⟧ y)
-        H {M} {N} e m m' oA oB iA iB pA pB gA gB hoA hoB f fa hc hm hm' =
-            gen ⦃aX = _⦄ ⦃aY = _⦄ ⦃mX = _⦄ ⦃mY = _⦄ e m m'
-              (λ (q : ((i : ι) × 𝒜 i) × ((j : ι) × ℬ j)). oA q.0.0 q.0.1 ⊗ₜ⟨ R ⟩ oB q.1.0 q.1.1)
-              (λ F G h0 hp hb t.
-                induction_on t
-                  (λ a b.
-                    iA (λ a. F (a ⊗ₜ⟨ R ⟩ b)) (λ a. G (a ⊗ₜ⟨ R ⟩ b)) a (rw (zero-tmul M b) h0)
-                      (λ i a₁.
-                        iB (λ b. F (oA i a₁ ⊗ₜ⟨ R ⟩ b)) (λ b. G (oA i a₁ ⊗ₜ⟨ R ⟩ b)) b
-                          (rw (tmul-zero N (oA i a₁)) h0) (λ j b₁. hb ((i, a₁), (j, b₁)))
-                          λ b₁ b₂ h₁ h₂. rw (tmul-add (oA i a₁) b₁ b₂) (hp _ _ h₁ h₂))
-                      λ a₁ a₂ h₁ h₂. rw (add-tmul a₁ a₂ b) (hp _ _ h₁ h₂))
-                  hp)
-              λ ((i, a), (j, b)) ((i', a'), (j', b')).
-                cz (hm j i' _ b a' _) (ap₂ (tmul R) (hoA i a i' a') (hoB j b j' b')) (hc _ _ _ _)
-                  (hc i j a b) (hc i' j' a' b') (hm' i j' _ a b' _)
-                  (ap₂ (tmul R) (hoB j b j' b') (hoA i a i' a')) (un f fa i j i' j')
+    pub algebra_map_def' :
+        (r : R) → ⟦ algebra_map R (GradedTensorProduct R 𝒜 ℬ) ⟧ r ≡ tmul R 𝟙 (⟦ algebra_map R B ⟧ r)
+    unfolding AlgHom.of_linear_map DFunLike.coe include_right
+    algebra_map_def' r = sym (AlgHom.commutes include_right r)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {A : Type ℓ₃}
+      ⦃cA : Coded A⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+      {C : Type ℓ₅} ⦃cC : Coded C⦄ ⦃rC : Ring C⦄ ⦃algRC : Algebra R C⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄
+      ⦃algℬ : GradedAlgebra ℬ⦄ (f : A →ₐ⟨ R ⟩ C) (g : B →ₐ⟨ R ⟩ C) where
+    pub lift-map-mul :
+        (h_anti_commutes : (i j : ι) (a : ↥ (𝒜 i)) (b : ↥ (ℬ j))
+          → ⟦ f ⟧ a.0 * ⟦ g ⟧ b.0 ≐ (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • (⟦ g ⟧ b.0 * ⟦ f ⟧ a.0))
+        (x y : GradedTensorProduct R 𝒜 ℬ)
+        → ⟦ LinearMap.mul' R C
+              ∘ₗ TensorProduct.map (AlgHom.to_linear_map f) (AlgHom.to_linear_map g)
+              ∘ₗ (LinearEquiv.symm (of R 𝒜 ℬ)).to_linear_map ⟧
+            (x * y)
+          ≐ ⟦ LinearMap.mul' R C
+                ∘ₗ TensorProduct.map (AlgHom.to_linear_map f) (AlgHom.to_linear_map g)
+                ∘ₗ (LinearEquiv.symm (of R 𝒜 ℬ)).to_linear_map ⟧
+              x
+            * ⟦ LinearMap.mul' R C
+                  ∘ₗ TensorProduct.map (AlgHom.to_linear_map f) (AlgHom.to_linear_map g)
+                  ∘ₗ (LinearEquiv.symm (of R 𝒜 ℬ)).to_linear_map ⟧
+                y
+    lift-map-mul h_anti_commutes x y = in_eq (mulext _ (leaf _ hLc) x y)
+      where
+        alg : (i j : ι) (a₁ : A) (b₁ : ↥ (ℬ j)) (a₂ : ↥ (𝒜 i)) (b₂ : B)
+            → (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • (⟦ f ⟧ (a₁ * a₂.0) * ⟦ g ⟧ (b₁.0 * b₂))
+              ≡ ⟦ f ⟧ a₁ * ⟦ g ⟧ b₁.0 * (⟦ f ⟧ a₂.0 * ⟦ g ⟧ b₂)
+        alg i j a₁ b₁ a₂ b₂ =
+            ap (λ v. (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • v)
+              (ap₂ (λ u w. u * w) (map-mul {M = A} {N = C} f a₁ a₂.0)
+                  (map-mul {M = B} {N = C} g b₁.0 b₂)
+                ∙ mul_assoc (⟦ f ⟧ a₁) (⟦ f ⟧ a₂.0) (⟦ g ⟧ b₁.0 * ⟦ g ⟧ b₂)
+                ∙ ap (λ v. ⟦ f ⟧ a₁ * v)
+                    (sym (mul_assoc (⟦ f ⟧ a₂.0) (⟦ g ⟧ b₁.0) (⟦ g ⟧ b₂))
+                      ∙ ap (λ v. v * ⟦ g ⟧ b₂) (out_eq (h_anti_commutes i j a₂ b₁))
+                      ∙ smul-mul_assoc ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)) (⟦ g ⟧ b₁.0 * ⟦ f ⟧ a₂.0)
+                          (⟦ g ⟧ b₂))
+                ∙ mul-smul_comm ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)) (⟦ f ⟧ a₁)
+                    (⟦ g ⟧ b₁.0 * ⟦ f ⟧ a₂.0 * ⟦ g ⟧ b₂))
+            ∙ (smul-smul ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)) ((- 𝟙 {α = ℤ ˣ}) ^ (j * i))
+                  (⟦ f ⟧ a₁ * (⟦ g ⟧ b₁.0 * ⟦ f ⟧ a₂.0 * ⟦ g ⟧ b₂))
+                ∙ ap (λ v. v • (⟦ f ⟧ a₁ * (⟦ g ⟧ b₁.0 * ⟦ f ⟧ a₂.0 * ⟦ g ⟧ b₂)))
+                    (Int.Units-mul_self ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)))
+                ∙ one-smul (ℤ ˣ) (⟦ f ⟧ a₁ * (⟦ g ⟧ b₁.0 * ⟦ f ⟧ a₂.0 * ⟦ g ⟧ b₂)))
+            ∙ ap (λ v. ⟦ f ⟧ a₁ * v) (mul_assoc (⟦ g ⟧ b₁.0) (⟦ f ⟧ a₂.0) (⟦ g ⟧ b₂))
+            ∙ sym (mul_assoc (⟦ f ⟧ a₁) (⟦ g ⟧ b₁.0) (⟦ f ⟧ a₂.0 * ⟦ g ⟧ b₂))
+
+        mulext : (L : GradedTensorProduct R 𝒜 ℬ →ₗ⟨ R ⟩ C)
+            → ((i j : ι) (a₁ : A) (b₁ : ↥ (ℬ j)) (a₂ : ↥ (𝒜 i)) (b₂ : B)
+                → ⟦ L ⟧ (tmul R a₁ b₁.0 * tmul R a₂.0 b₂)
+                  ≡ ⟦ L ⟧ (tmul R a₁ b₁.0) * ⟦ L ⟧ (tmul R a₂.0 b₂))
+            → (x y : GradedTensorProduct R 𝒜 ℬ) → ⟦ L ⟧ (x * y) ≡ ⟦ L ⟧ x * ⟦ L ⟧ y
+        mulext L hL = (LinearMap.map-mul_iff L).1 (
+            hom_ext 𝒜 ℬ (
+              Injective.unfold TensorProduct.AlgebraTensorModule.curry-Injective _ _ (
+                LinearMap.ext λ a₁. DirectSum.decompose-lhom_ext ℬ λ j₁. LinearMap.ext λ b₁.
+                  hom_ext 𝒜 ℬ (
+                    Injective.unfold TensorProduct.AlgebraTensorModule.curry-Injective _ _ (
+                      DirectSum.decompose-lhom_ext 𝒜 λ i₂. LinearMap.ext λ a₂. LinearMap.ext λ b₂.
+                        unfold DFunLike.coe Equiv.refl of LinearEquiv.refl LinearMap.compl₂
+                          LinearMap.compr₂ LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ
+                          LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+                          LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
+                          LinearMap.to_add_monoid_hom' Submodule.subtype
+                          TensorProduct.AlgebraTensorModule.curry TensorProduct.curry
+                          TensorProduct.lcurry TensorProduct.lift-equiv TensorProduct.mk in
+                        hL i₂ j₁ a₁ b₁ a₂ b₂)))))
+
+        leaf : (L : GradedTensorProduct R 𝒜 ℬ →ₗ⟨ R ⟩ C)
+            → ((a : A) (b : B) → ⟦ L ⟧ (tmul R a b) ≡ ⟦ f ⟧ a * ⟦ g ⟧ b)
+            → (i j : ι) (a₁ : A) (b₁ : ↥ (ℬ j)) (a₂ : ↥ (𝒜 i)) (b₂ : B)
+            → ⟦ L ⟧ (tmul R a₁ b₁.0 * tmul R a₂.0 b₂)
+              ≡ ⟦ L ⟧ (tmul R a₁ b₁.0) * ⟦ L ⟧ (tmul R a₂.0 b₂)
+        leaf L hL i j a₁ b₁ a₂ b₂ =
+            ap (λ z. ⟦ L ⟧ z)
+              (tmul-coe-mul-coe-tmul 𝒜 ℬ a₁ b₁ a₂ b₂
+                ∙ Units.smul_def ⦃mM = _⦄ ((- 𝟙 {α = ℤ ˣ}) ^ (j * i))
+                    (tmul R (a₁ * a₂.0) (b₁.0 * b₂)))
+            ∙ map-zsmul L ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)).val (tmul R (a₁ * a₂.0) (b₁.0 * b₂))
+            ∙ sym (
+                Units.smul_def ⦃mM = _⦄ ((- 𝟙 {α = ℤ ˣ}) ^ (j * i))
+                  (⟦ L ⟧ (tmul R (a₁ * a₂.0) (b₁.0 * b₂))))
+            ∙ ap (λ v. (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • v) (hL (a₁ * a₂.0) (b₁.0 * b₂))
+            ∙ alg i j a₁ b₁ a₂ b₂
+            ∙ sym (ap₂ (λ p q. p * q) (hL a₁ b₁.0) (hL a₂.0 b₂))
+
+        hLc : (a : A) (b : B)
+            → ⟦ LinearMap.mul' R C
+                  ∘ₗ TensorProduct.map (AlgHom.to_linear_map f) (AlgHom.to_linear_map g)
+                  ∘ₗ (LinearEquiv.symm (of R 𝒜 ℬ)).to_linear_map ⟧
+                (tmul R a b)
+              ≡ ⟦ f ⟧ a * ⟦ g ⟧ b
+        hLc a b =
+            let e : ⟦ LinearMap.mul' R C ⟧ (
+                  ⟦ TensorProduct.map (AlgHom.to_linear_map f) (AlgHom.to_linear_map g) ⟧
+                    (a ⊗ₜ⟨ R ⟩ b))
+                ≡ ⟦ AlgHom.to_linear_map f ⟧ a * ⟦ AlgHom.to_linear_map g ⟧ b =
+              ap (λ z. ⟦ LinearMap.mul' R C ⟧ z)
+                (TensorProduct.map-tmul (AlgHom.to_linear_map f) (AlgHom.to_linear_map g) a b)
+              ∙ LinearMap.mul'_apply in
+            unfold AlgHom.to_linear_map DFunLike.coe Equiv.refl of LinearEquiv.refl in e
+
+    pub lift-map-one :
+        ⟦ LinearMap.mul' R C
+            ∘ₗ TensorProduct.map (AlgHom.to_linear_map f) (AlgHom.to_linear_map g)
+            ∘ₗ (LinearEquiv.symm (of R 𝒜 ℬ)).to_linear_map ⟧
+          𝟙
+        ≐ 𝟙
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.to_linear_map DFunLike.coe
+        FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+        FreeAddMonoid.to_list of LinearEquiv.refl LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ
+        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.mul' LinearMap.to_add_monoid_hom
+        LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk TensorProduct.lift
+        TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map TensorProduct.mk
+        TensorProduct.tmul
+    lift-map-one =
+        in_eq ((ap_left ◌*◌ (map-one {M = A} f) ∙ ap (𝟙 *◌) (map-one {M = B} g)) ∙ mul-one 𝟙)
+
+    -- The forward direction of the universal property; an algebra morphism out of the graded tensor
+    -- product can be assembled from maps on each component that (anti)commute on pure elements of
+    -- the corresponding graded algebras.
+    unfoldable pub lift :
+        (h_anti_commutes : (i j : ι) (a : ↥ (𝒜 i)) (b : ↥ (ℬ j))
+          → ⟦ f ⟧ a.0 * ⟦ g ⟧ b.0 ≐ (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • (⟦ g ⟧ b.0 * ⟦ f ⟧ a.0))
+        → GradedTensorProduct R 𝒜 ℬ →ₐ⟨ R ⟩ C
+    lift h_anti_commutes =
+        AlgHom.of_linear_map
+          (LinearMap.mul' R C
+            ∘ₗ TensorProduct.map (AlgHom.to_linear_map f) (AlgHom.to_linear_map g)
+            ∘ₗ (LinearEquiv.symm (of R 𝒜 ℬ)).to_linear_map)
+          lift-map-one (lift-map-mul h_anti_commutes)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {A : Type ℓ₃}
+      ⦃cA : Coded A⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄
+      ⦃algRB : Algebra R B⦄ where
+    mod _ {ℓ₅} (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+        {C : Type ℓ₅} ⦃cC : Coded C⦄ ⦃rC : Ring C⦄ ⦃algRC : Algebra R C⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄
+        ⦃algℬ : GradedAlgebra ℬ⦄ where
+      pub lift-tmul :
+          (f : A →ₐ⟨ R ⟩ C) (g : B →ₐ⟨ R ⟩ C)
+          (h_anti_commutes : (i j : ι) (a : ↥ (𝒜 i)) (b : ↥ (ℬ j))
+            → ⟦ f ⟧ a.0 * ⟦ g ⟧ b.0 ≐ (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • (⟦ g ⟧ b.0 * ⟦ f ⟧ a.0))
+          (a : A) (b : B)
+          → ⟦ lift 𝒜 ℬ f g h_anti_commutes ⟧ (tmul R a b) ≡ ⟦ f ⟧ a * ⟦ g ⟧ b
+      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.of_linear_map AlgHom.to_linear_map
+          DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+          FreeAddMonoid.sum_aux FreeAddMonoid.to_list lift of LinearEquiv.refl LinearMap.compl₂
+          LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+          LinearMap.mul' LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
+          Quotient Quotient.lift_on' Quotient.mk TensorProduct.lift TensorProduct.lift_add_hom
+          TensorProduct.lift_aux TensorProduct.map TensorProduct.mk TensorProduct.tmul
+      lift-tmul f g h_anti_commutes a b = refl
+
+      pub lift_equiv-anti_commutes :
+          (F : GradedTensorProduct R 𝒜 ℬ →ₐ⟨ R ⟩ C) (i j : ι) (a : ↥ (𝒜 i)) (b : ↥ (ℬ j))
+          → ⟦ (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F (include_right 𝒜 ℬ) ）).0 ⟧ a.0
+              * ⟦ (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F (include_right 𝒜 ℬ) ）).1 ⟧ b.0
+            ≐ (- 𝟙 {α = ℤ ˣ}) ^ (j * i)
+              • (⟦ (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F (include_right 𝒜 ℬ) ）).1 ⟧
+                    b.0
+                  * ⟦ (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F (include_right 𝒜 ℬ) ）).0 ⟧
+                      a.0)
+      unfolding AlgHom.comp AlgHom.of_linear_map DFunLike.coe include_left include_left_ring_hom
+          include_right RingHomClass.to_ring_hom
+      lift_equiv-anti_commutes F =
+          let l = coded {sι = sι} {rR = rR} {rA = rA} {rB = rB} in
+          λ i j a b. in_eq (
+            ⟦ F ⟧ (tmul R a.0 𝟙) * ⟦ F ⟧ (tmul R 𝟙 b.0)
+            ≡⟨ sym (map-mul ⦃cM = l⦄ F (tmul R {𝒜 = 𝒜} a.0 𝟙) (tmul R 𝟙 b.0)) ⟩
+              ⟦ F ⟧ (tmul R a.0 𝟙 * tmul R 𝟙 b.0)
+            ≡⟨ (let e : _ ≡ ⟦ F ⟧ (tmul R 𝟙 b.0) * ⟦ F ⟧ (tmul R a.0 𝟙) =
+                  map-mul ⦃cM = l⦄ F (tmul R 𝟙 b.0) (tmul R a.0 𝟙) in
+                rw (← e, tmul-coe-mul-coe-tmul 𝒜 ℬ 𝟙 b a 𝟙, one-mul a.0, mul-one b.0,
+                    AlgHom.map-smul_of_tower {A = GradedTensorProduct R 𝒜 ℬ} ⦃cA = l⦄
+                      ⦃algRB = algRC⦄ F {R' = ℤ ˣ} _)
+                  (ap ⟦ F ⟧ (tmul-one-mul-one-tmul 𝒜 ℬ a.0 b.0)
+                    ∙ (rw (smul-smul {M = ℤ ˣ} {α = C} _) (
+                        (rw (one-smul (ℤ ˣ) {α = C} _))
+                        ∙ sym λ k.
+                          Int.Units-mul_self ((- 𝟙) ^ (j * i)) k • ⟦ F ⟧ (tmul R a.0 b.0))))) ⟩
+              (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • (⟦ F ⟧ (tmul R 𝟙 b.0) * ⟦ F ⟧ (tmul R a.0 𝟙)) ∎)
+
+      pub lift_equiv-left_inv :
+          (fg : Subtype λ (fg : (A →ₐ⟨ R ⟩ C) × (B →ₐ⟨ R ⟩ C)).
+            ∀₄ᵖ λ (i j : ι) (a : ↥ (𝒜 i)) (b : ↥ (ℬ j)).
+              ⟦ fg.0 ⟧ a.0 * ⟦ fg.1 ⟧ b.0
+              ≡ᵖ (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • (⟦ fg.1 ⟧ b.0 * ⟦ fg.0 ⟧ a.0))
+          → ((AlgHom.comp (lift 𝒜 ℬ fg.0.0 fg.0.1 (dec fg.1)) (include_left 𝒜 ℬ),
+                AlgHom.comp (lift 𝒜 ℬ fg.0.0 fg.0.1 (dec fg.1)) (include_right 𝒜 ℬ)),
+              enc (lift_equiv-anti_commutes (lift 𝒜 ℬ fg.0.0 fg.0.1 (dec fg.1))))
+            ≐ fg
+      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.comp AlgHom.of_linear_map
+          AlgHom.to_linear_map DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
+          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list include_left
+          include_left_ring_hom include_right lift of LinearEquiv.refl LinearMap.compl₂
+          LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+          LinearMap.mul' LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
+          Quotient.lift_on' Quotient.mk RingHomClass.to_ring_hom TensorProduct.lift
+          TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map TensorProduct.mk
+          TensorProduct.tmul
+      lift_equiv-left_inv fg = in_eq (Subtype.ext (
+            Prod.ext (AlgHom.ext λ x. simp (map-one {M = B} {N = C} fg.0.1, mul-one (⟦ fg.0.0 ⟧ x)))
+              (AlgHom.ext λ x. simp (map-one {M = A} {N = C} fg.0.0, one-mul (⟦ fg.0.1 ⟧ x)))))
+
+      pub lift_equiv-right_inv : (F : GradedTensorProduct R 𝒜 ℬ →ₐ⟨ R ⟩ C)
+          → lift 𝒜 ℬ
+              (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F (include_right 𝒜 ℬ) ）).0
+              (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F (include_right 𝒜 ℬ) ）).1
+              (dec (in_all₃ λ i j a. in_all (lift_equiv-anti_commutes F i j a)))
+            ≐ F
+      lift_equiv-right_inv F =
+          let key : (a : A) (b : B) → ⟦ F ⟧ (tmul R a 𝟙) * ⟦ F ⟧ (tmul R 𝟙 b) ≡ ⟦ F ⟧ (tmul R a b) =
+            λ a b. sym (map-mul F _ _) ∙ ap (λ x. ⟦ F ⟧ x) (tmul-one-mul-one-tmul 𝒜 ℬ a b) in
+          in_eq (
+            Injective.unfold AlgHom.to_linear_map-Injective _ _ (
+              hom_ext 𝒜 ℬ (
+                Injective.unfold TensorProduct.AlgebraTensorModule.curry-Injective _ _ (
+                  LinearMap.ext λ a. LinearMap.ext λ b.
+                    unfold AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom
+                      AddCon.to_quotient AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
+                      DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
+                      FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list include_left
+                      include_left_ring_hom include_right lift of LinearEquiv.refl LinearMap.compl₂
+                      LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp
+                      LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.mul'
+                      LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
+                      LinearMap.to_add_monoid_hom' List.foldl Quotient Quotient.lift_on' Quotient.mk
+                      RingHomClass.to_ring_hom TensorProduct.AlgebraTensorModule.curry
+                      TensorProduct.curry TensorProduct.lcurry TensorProduct.lift
+                      TensorProduct.lift-equiv TensorProduct.lift_add_hom TensorProduct.lift_aux
+                      TensorProduct.map TensorProduct.mk TensorProduct.tmul in
+                    key a b))))
+
+      -- The universal property of the graded tensor product; every algebra morphism uniquely
+      -- factors as a pair of algebra morphisms that anticommute with respect to the grading.
+      unfoldable pub lift_equiv :
+          Subtype (λ (fg : (A →ₐ⟨ R ⟩ C) × (B →ₐ⟨ R ⟩ C)).
+            ∀₄ᵖ λ (i j : ι) (a : ↥ (𝒜 i)) (b : ↥ (ℬ j)).
+              ⟦ fg.0 ⟧ a.0 * ⟦ fg.1 ⟧ b.0
+              ≡ᵖ (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • (⟦ fg.1 ⟧ b.0 * ⟦ fg.0 ⟧ a.0))
+          ≃ (GradedTensorProduct R 𝒜 ℬ →ₐ⟨ R ⟩ C)
+      unfolding AlgHom.comp AlgHom.of_linear_map DFunLike.coe include_left include_left_ring_hom
+          include_right RingHomClass.to_ring_hom
+      lift_equiv =
+          Equiv.mk (λ fg. lift 𝒜 ℬ fg.0.0 fg.0.1 λ i j. dec (fg.1 ⬝ i ⬝ j))
+            (λ F. ((AlgHom.comp F (include_left 𝒜 ℬ), AlgHom.comp F (include_right 𝒜 ℬ)),
+              enc
+                {P = (i j : ι) (a : ↥ (𝒜 i)) (b : ↥ (ℬ j))
+                  → ⟦ (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F (include_right 𝒜 ℬ) ）).0 ⟧
+                        a.0
+                      * ⟦ (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F
+                            (include_right 𝒜 ℬ) ）).1 ⟧
+                          b.0
+                    ≐ (- 𝟙 {α = ℤ ˣ}) ^ (j * i)
+                      • (⟦ (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F
+                              (include_right 𝒜 ℬ) ）).1 ⟧
+                            b.0
+                          * ⟦ (（ AlgHom.comp F (include_left 𝒜 ℬ) ， AlgHom.comp F
+                                (include_right 𝒜 ℬ) ）).0 ⟧
+                              a.0)}
+                let l =
+                    coded {sι = sι} {rR = rR} {rA = rA} {rB = rB} {algRA = algRA} {algRB = algRB}
+                      {alg𝒜 = alg𝒜} {algℬ = algℬ} in
+                  λ i j a b. in_eq (
+                    ⟦ F ⟧ (tmul R a.0 𝟙) * ⟦ F ⟧ (tmul R 𝟙 b.0)
+                    ≡⟨ sym
+                        (map-mul ⦃cM = l⦄ F (tmul R {𝒜 = 𝒜} ⦃algℬ = algℬ⦄ a.0 𝟙) (tmul R 𝟙 b.0)) ⟩
+                      ⟦ F ⟧ (tmul R a.0 𝟙 * tmul R 𝟙 b.0)
+                    ≡⟨ (let e : _ ≡ ⟦ F ⟧ (tmul R 𝟙 b.0) * ⟦ F ⟧ (tmul R a.0 𝟙) =
+                          map-mul ⦃cM = l⦄ F (tmul R ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄ 𝟙 b.0)
+                            (tmul R a.0 𝟙) in
+                        rw (← e, tmul-coe-mul-coe-tmul 𝒜 ℬ 𝟙 b a 𝟙, one-mul a.0, mul-one b.0,
+                            AlgHom.map-smul_of_tower {A = GradedTensorProduct R 𝒜 ℬ} ⦃cA = l⦄
+                              ⦃algRB = algRC⦄ F {R' = ℤ ˣ}
+                              ⦃csmA = LinearMap.CompatibleSMul.units
+                                ⦃actRM = mul_action_int_of_subtraction_monoid ⦃cM = l⦄
+                                  ⦃mM = (AddCommGroup.to_division_add_comm_monoid
+                                    {G = GradedTensorProduct R 𝒜 ℬ}).to_subtraction_monoid⦄⦄
+                                ⦃modSM = _⦄⦄
+                              _)
+                          (ap ⟦ F ⟧ (tmul-one-mul-one-tmul 𝒜 ℬ a.0 b.0)
+                            ∙ (rw (smul-smul {M = ℤ ˣ} {α = C} _) (
+                                (rw (one-smul (ℤ ˣ) {α = C} _))
+                                ∙ sym λ k.
+                                  Int.Units-mul_self ((- 𝟙) ^ (j * i)) k
+                                  • ⟦ F ⟧ (tmul R a.0 b.0))))) ⟩
+                      (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • (⟦ F ⟧ (tmul R 𝟙 b.0) * ⟦ F ⟧ (tmul R a.0 𝟙)) ∎)))
+            (in_all lift_equiv-left_inv) (in_all lift_equiv-right_inv)
+
+      -- Two algebra morphisms from the graded tensor product agree if their compositions with the
+      -- left and right inclusions agree.
+      pub AlgHom-ext :
+          {f g : GradedTensorProduct R 𝒜 ℬ →ₐ⟨ R ⟩ C}
+          (ha : AlgHom.comp f (include_left 𝒜 ℬ) ≡ AlgHom.comp g (include_left 𝒜 ℬ))
+          (hb : AlgHom.comp f (include_right 𝒜 ℬ) ≡ AlgHom.comp g (include_right 𝒜 ℬ))
+          → f ≡ g
+      unfolding DFunLike.coe lift_equiv
+      AlgHom-ext {f} {g} ha hb =
+          Injective.unfold (Equiv.injective (Equiv.symm lift_equiv)) f g
+            (Subtype.ext (Prod.ext ha hb))
+
+    pub AlgHom-ext_iff {ℓ₅} :
+        ⦃modι : Module ι (Additive (ℤ ˣ))⦄ {C : Type ℓ₅} ⦃cC : Coded C⦄ ⦃rC : Ring C⦄
+        ⦃algRC : Algebra R C⦄ {𝒜 : ι → Submodule R A} {ℬ : ι → Submodule R B}
+        ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+        {f g : GradedTensorProduct R 𝒜 ℬ →ₐ⟨ R ⟩ C}
+        → f ≡ g
+          ↔ AlgHom.comp f (include_left 𝒜 ℬ) ≡ AlgHom.comp g (include_left 𝒜 ℬ)
+            × AlgHom.comp f (include_right 𝒜 ℬ) ≡ AlgHom.comp g (include_right 𝒜 ℬ)
+    AlgHom-ext_iff {𝒜} {ℬ} =
+        (λ h. rw (← h) (refl, refl), λ (left, right). AlgHom-ext 𝒜 ℬ left right)
+
+  -- The non-trivial symmetric braiding, sending a ⊗ b to (-1)^(deg a · deg b) (b ⊗ a).
+  unfoldable pub comm {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+      ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
+      → GradedTensorProduct R 𝒜 ℬ ≃ₐ⟨ R ⟩ GradedTensorProduct R ℬ 𝒜
+  unfolding DFunLike.coe LinearEquiv.trans
+  comm {R} {ι} 𝒜 ℬ =
+      AlgEquiv.of_linear_equiv
+        (aux_equiv R 𝒜 ℬ
+          ≪≫ₗ TensorProduct.graded_comm R (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+          ≪≫ₗ LinearEquiv.symm (aux_equiv R ℬ 𝒜))
+        (coe 1 0
+          (i.
+            ⟦ LinearEquiv.symm (aux_equiv R ℬ 𝒜) ⟧ (
+              DFunLike.coe {β = λ _. ⨁ (λ (i : ι). ↥ (ℬ i)) ⊗⟨ R ⟩ ⨁ λ (i : ι). ↥ (𝒜 i)}
+                (TensorProduct.graded_comm R (λ (i : ι). ↥ (𝒜 i)) λ i. ↥ (ℬ i))
+                (aux_equiv-one 𝒜 ℬ i))
+            ≐ 𝟙)
+          (in_eq (
+            ap ⟦ LinearEquiv.symm (aux_equiv R ℬ 𝒜) ⟧ (
+              TensorProduct.graded_comm-one R (λ (i : ι). ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+                ⦃s𝒜 = SetLike.gsemiring 𝒜⦄ ⦃sℬ = SetLike.gsemiring ℬ⦄)
+            ∙ aux_equiv_symm_one ℬ 𝒜)))
+        let aux_equiv₁ = aux_equiv R ℬ 𝒜 in
+          let symm₁ = LinearEquiv.symm aux_equiv₁ in
+          let Tens = ⨁ (λ (i : ι). ↥ (ℬ i)) ⊗⟨ R ⟩ ⨁ λ (i : ι). ↥ (𝒜 i) in
+          let graded_comm₁ = TensorProduct.graded_comm R (λ (i : ι). ↥ (𝒜 i)) λ i. ↥ (ℬ i) in
+          let AB = ⨁ (λ (i : ι). ↥ (𝒜 i)) ⊗⟨ R ⟩ ⨁ λ (i : ι). ↥ (ℬ i) in
+          let aux_equiv₂ = aux_equiv R 𝒜 ℬ in
+          λ x y.
+            let coe₁ = ⟦ graded_comm₁ ⟧ (⟦ aux_equiv₂ ⟧ x) in
+            let coe₂ = ⟦ symm₁ ⟧ coe₁ in
+            let coe₃ = ⟦ graded_comm₁ ⟧ (⟦ aux_equiv₂ ⟧ y) in
+            let coe₄ = ⟦ symm₁ ⟧ coe₃ in
+            coe 1 0 (i. ⟦ symm₁ ⟧ (⟦ graded_comm₁ ⟧ (aux_equiv-mul 𝒜 ℬ x y i)) ≐ coe₂ * coe₄) (
+              in_eq
+                let coe₅ = ⟦ aux_equiv₂ ⟧ x in
+                  let coe₆ = ⟦ aux_equiv₂ ⟧ y in
+                  let h₁ =
+                    TensorProduct.graded_comm-graded_mul (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+                      ⦃r𝒜 = SetLike.gring 𝒜⦄ ⦃rℬ = SetLike.gring ℬ⦄ coe₅ coe₆ in
+                  ap {B = GradedTensorProduct R ℬ 𝒜} ⟦ symm₁ ⟧ h₁
+                  ∙ (↔_mpr (LinearEquiv.symm_apply_eq aux_equiv₁) (
+                      sym h₁
+                      ∙ (_
+                          ≡⟨ TensorProduct.graded_comm-graded_mul (λ i. ↥ (𝒜 i)) (λ i. ↥ (ℬ i))
+                              ⦃r𝒜 = SetLike.gring 𝒜⦄ ⦃rℬ = SetLike.gring ℬ⦄ coe₅ coe₆ ⟩
+                            let graded_mul₁ =
+                              TensorProduct.graded_mul R (λ (i : ι). ↥ (ℬ i)) (λ i. ↥ (𝒜 i))
+                                ⦃r𝒜 = SetLike.gring ℬ⦄ ⦃rℬ = SetLike.gring 𝒜⦄ in
+                            ⟦ graded_mul₁ ⟧₂ coe₁ coe₃
+                            ≡⟨ sym (λ i.
+                              ⟦ graded_mul₁ ⟧₂ (LinearEquiv.apply_symm_apply aux_equiv₁ coe₁ i)
+                                (LinearEquiv.apply_symm_apply aux_equiv₁ coe₃ i)) ⟩
+                              _ ∎)
+                      ∙ sym (aux_equiv-mul ℬ 𝒜 coe₂ coe₄))))
+
+  pub aux_equiv_comm {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+      ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄ (x : GradedTensorProduct R 𝒜 ℬ)
+      → ⟦ aux_equiv R ℬ 𝒜 ⟧ (⟦ comm 𝒜 ℬ ⟧ x)
+        ≡ DFunLike.coe {β = λ _. ⨁ (λ (i : ι). ↥ (ℬ i)) ⊗⟨ R ⟩ ⨁ λ (i : ι). ↥ (𝒜 i)}
+            (TensorProduct.graded_comm R (λ (i : ι). ↥ (𝒜 i)) λ i. ↥ (ℬ i))
+            (⟦ aux_equiv R 𝒜 ℬ ⟧ x)
+  unfolding AlgEquiv.of_linear_equiv DFunLike.coe comm LinearEquiv.trans
+  aux_equiv_comm {R} 𝒜 ℬ x =
+      (LinearEquiv.eq_symm_apply ⦃mM = _⦄
+          ⦃mM₂ = TensorProduct.add_comm_monoid ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = _⦄ ⦃modRN = _⦄⦄
+          ⦃module_M = has_module R ℬ 𝒜⦄ ⦃module_S_M₂ = _⦄ (aux_equiv R ℬ 𝒜)).0
+        refl
+
+  pub comm_coe-tmul-coe {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {A : Type μ} ⦃cA : Coded A⦄
+      {B : Type ν} ⦃cB : Coded B⦄ ⦃sι : CommSemiring ι⦄ ⦃dι : DecidableEq ι⦄ ⦃rR : CommRing R⦄
+      ⦃rA : Ring A⦄ ⦃rB : Ring B⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
+      (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule R B) ⦃modι : Module ι (Additive (ℤ ˣ))⦄
+      ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄ {i j : ι} (a : ↥ (𝒜 i)) (b : ↥ (ℬ j))
+      → ⟦ comm 𝒜 ℬ ⟧ (tmul R a.0 b.0) ≡ (- 𝟙 {α = ℤ ˣ}) ^ (j * i) • tmul R b.0 a.0
+  comm_coe-tmul-coe {R} {ι} {A} {B} 𝒜 ℬ {i} {j} a b =
+      Injective.unfold (LinearEquiv.injective (aux_equiv R ℬ 𝒜)) _ _ (
+        aux_equiv_comm 𝒜 ℬ (tmul R a.0 b.0)
+        ∙ ap (DFunLike.coe (TensorProduct.graded_comm R (λ k. ↥ (𝒜 k)) λ k. ↥ (ℬ k)))
+            (aux_equiv-tmul 𝒜 ℬ a.0 b.0 ∙ ap₂ (λ x z. x ⊗ₜ⟨ R ⟩ z) ea eb)
+        ∙ TensorProduct.graded_comm_of_tmul_of R (λ k. ↥ (𝒜 k)) (λ k. ↥ (ℬ k)) i j a b
+        ∙ Units.smul_def ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)) _
+        ∙ sym (Int.cast-smul-eq-zsmul R ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)).val _)
+        ∙ sym (
+            LinearEquiv.map-smul (aux_equiv R ℬ 𝒜) _ _
+            ∙ ap (λ z. Int.cast {R = R} ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)).val • z)
+                (aux_equiv-tmul ℬ 𝒜 b.0 a.0 ∙ ap₂ (λ x z. x ⊗ₜ⟨ R ⟩ z) eb ea)))
+      ∙ sym (
+          Units.smul_def ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)) (tmul R b.0 a.0)
+          ∙ sym (Int.cast-smul-eq-zsmul R ((- 𝟙 {α = ℤ ˣ}) ^ (j * i)).val (tmul R b.0 a.0)))
+    where
+      ea : ⟦ DirectSum.decompose {M = A} 𝒜 ⟧ a.0 ≡ ⟦ DirectSum.lof R ι (λ k. ↥ (𝒜 k)) i ⟧ a
+      ea = DirectSum.decompose-coe 𝒜 a ∙ sym (DirectSum.lof-eq_of R ι (λ k. ↥ (𝒜 k)) i a)
+
+      eb : ⟦ DirectSum.decompose {M = B} ℬ ⟧ b.0 ≡ ⟦ DirectSum.lof R ι (λ k. ↥ (ℬ k)) j ⟧ b
+      eb = DirectSum.decompose-coe ℬ b ∙ sym (DirectSum.lof-eq_of R ι (λ k. ↥ (ℬ k)) j b)
+
+unfoldable pub from GradedTensorProduct use coded as GradedTensorProduct-coded
+pub from GradedTensorProduct use
+    add_comm_group_with_one as GradedTensorProduct-add_comm_group_with_one,
+    wrap-cast as GradedTensorProduct-wrap-cast, unwrap-cast as GradedTensorProduct-unwrap-cast,
+    has_module as GradedTensorProduct-has_module, has_mul as GradedTensorProduct-has_mul,
+    monoid as GradedTensorProduct-monoid, ring as GradedTensorProduct-ring,
+    algebra as GradedTensorProduct-algebra
 
 -- ── rulesets
-pub ruleset unmarked = (TensorProduct.has_module_fst_snd)
-
-pub ruleset simps = (TensorProduct.graded_comm_aux-lof-tmul,
-    TensorProduct.graded_comm_aux-comp-graded_comm_aux, TensorProduct.graded_comm_symm,
-    TensorProduct.graded_comm-one)
+pub ruleset simps = (GradedTensorProduct.of_one, GradedTensorProduct.include_right_apply,
+    GradedTensorProduct.comm_coe-tmul-coe, GradedTensorProduct.of_symm_of,
+    GradedTensorProduct.lift-tmul, GradedTensorProduct.symm_of_of,
+    GradedTensorProduct.include_left_apply, GradedTensorProduct.of_symm_one,
+    GradedTensorProduct.include_left_ring_hom_apply)

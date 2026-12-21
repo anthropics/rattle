@@ -1,321 +1,505 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rules of the uniform derivative (sums, products, composites), and products of uniformly continuous functions.
-from reals.Analysis.Continuous use HasDeriv, Uniform
-from reals.Analysis.Nets use some_bound_of_Uniform, supremum
+-- The series of the terms c k · x ^ k / k!, each c k rational and at most 1 in size: the sum, its remainder and its derivative.
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use suc, zero, ℕ, ◌≤◌ as ◌≤ℕ◌
+from native.Decide use le_ind
+from reals.Analysis.Deriv use
+    Deriv, DerivEverywhere, constant, identity, plus, power, rest_by_second, same, scaled
 from reals.Field.CompleteField use
-    Archimedean, Complete, In, OrderedField, abs, neg, rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+    Archimedean, Complete, OrderedField, neg, rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 from reals.Field.FieldLaws use
-    add-mul, algebra, fold-rat, rat-mul, rat-pos, rat_mono, reify, ≤_antisymm, ≤_of_<, ≤_refl,
-    ≤_stable, ≤_trans
+    algebra, fold-rat, mul_nonneg, rat-mul, rat_mono, reify, ≤_prop, ≤_refl, ≤_stable as stable,
+    ≤_trans
+from reals.Field.Sequence use Cauchy, lim, lim_between
 from reals.Field.Size use
-    abs-≤, part, ≤_cases, ≤±-abs, ≤±-add, ≤±-mul, ≤±-sub_comm, ≤±-sub_self, ≤±_more, ≤±_stable
-from reals.Field.Stable use by_cases
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use ℚ, ◌//◌, ◌<◌ as ◌<ℚ◌
-from reals.Rational.RatFacts use half-pos, smaller, zero-lt-one
-from reals.Solver.Linear use lin, multiple, of_<, of_≡, over, refute, ◌&◌, ◌✕◌
-use reals.Solver.Order as Ord
-from reals.Solver.Poly use alike, follows, var
-from reals.Solver.Ring use ring
+    In, ^_nonneg, below_halves, below_whole, halves_pass, mul_cancel, whole, whole-mul, whole-pos,
+    whole_mono, whole_nonneg, ½, ½_nonneg, ≤±-^, ≤±-add, ≤±-mul, ≤±-one_plus_square, ≤±_more,
+    ≤±_nonneg, ≤±_self, ◌^◌, ◌≤±◌
+from reals.Field.Sum use sum
+use reals.Rational.Rat
+from reals.Rational.Rat use nat, ℚ, ◌≤◌ as ◌≤ℚ◌
+use reals.Rational.RatLaws
+from reals.Solver.Atoms use with, ◌▸◌
+from reals.Solver.Linear use decide, lin, multiple, of_<, of_≡, over, refute, square, to_≡, ◌&◌, ◌✕◌
+from reals.Solver.Poly use alike, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from reals.Solver.Ring use rat-neg, ring
+from std.List use [], ◌∷◌
 from std.Logic use ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop
-from std.Path use subst, subst⁻¹, subst₂, ◌≡◌
-mod Rules {ℓ} where
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-mod _ {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
-  -- P holds of the points from a to b that are near enough to each other
-  abbrev Close : R → R → (R → R → Type 0) → Type ℓ
-  Close a b P =
-      ∥ ((δ : ℚ) × (Q.𝟘 <ℚ δ) × ((x y : R) → In a b x → In a b y → y - x ≤± rat δ → P x y)) ∥₁
+unfoldable pub factorial : ℕ → ℕ
+factorial zero = 1
+factorial (suc n) = Nat.◌*◌ (suc n) (factorial n)
 
-  Close-map : (a b : R) (P S : R → R → Type 0)
-      → ((x y : R) → In a b x → In a b y → P x y → S x y)
-      → Close a b P
-      → Close a b S
-  Close-map a b P S f c = ∥∥₁_map c λ (δ, p, h). (δ, p, λ x y i j s. f x y i j (h x y i j s))
+pub factorial-pos : (k : ℕ) → Nat.◌<◌ 0 (factorial k)
+unfolding factorial
+factorial-pos zero = omega
+factorial-pos (suc k) = omega (factorial-pos k)
 
-  Close-and :
-      (a b : R) (P S : R → R → Type 0) → Close a b P → Close a b S → Close a b λ x y. P x y × S x y
-  Close-and a b P S c d = ∥∥₁_elim c ∥∥₁_prop λ (δ, p, h). ∥∥₁_map d λ (η, q, l).
-      let (θ, t, i, j) = smaller δ η p q in
-      (θ, t,
-        λ x y u v s. (h x y u v (≤±_more _ _ _ s (rat_mono R _ _ i)),
-          l x y u v (≤±_more _ _ _ s (rat_mono R _ _ j))))
+-- coefficients that are at most 1 in size
+abbrev pub Unitary : (ℕ → ℚ) → Type 0
+Unitary c = (k : ℕ) → Rat.◌≤◌ (Rat.neg Rat.𝟙) (c k) × Rat.◌≤◌ (c k) Rat.𝟙
 
-  within : (a b : R) (δ : ℚ) → Q.𝟘 <ℚ δ → Close a b λ x y. abs (y - x) ≤ rat δ
-  within a b δ p = ∣ (δ, p, λ x y i j s. abs-≤ _ _ s) ∣₁
+abbrev pub next : (ℕ → ℚ) → ℕ → ℚ
+next c k = c (suc k)
 
-  pub HasDeriv-same : (a b : R) (f f' g g' : R → R)
-      → ((x : R) → In a b x → f x ≡ g x)
-      → ((x : R) → In a b x → f' x ≡ g' x)
-      → HasDeriv a b f f'
-      → HasDeriv a b g g'
-  HasDeriv-same a b f f' g g' p q d ε e =
-      Close-map a b _ _
-        (λ x y i j w.
-          subst (λ s. g y - g x - (y - x) * s ≤± rat ε * abs (y - x)) (q x i)
-            (subst₂ (λ u v. u - v - (y - x) * f' x ≤± rat ε * abs (y - x)) (p y j) (p x i) w))
-        (d ε e)
+pub one_unitary : Rat.◌≤◌ (Rat.neg Rat.𝟙) Rat.𝟙 × (Rat.𝟙 ≤ℚ Rat.𝟙)
+unfolding Rat.computes
+one_unitary = (tt, tt)
 
-  pub HasDeriv-neg :
-      (a b : R) (f f' : R → R) → HasDeriv a b f f' → HasDeriv a b (λ x. neg (f x)) λ x. neg (f' x)
-  HasDeriv-neg a b f f' d ε e = Close-map a b _ _ (λ x y i j. go _ _ _ _ _) (d ε e)
+abbrev pub ones : Unitary λ k. Rat.𝟙
+ones k = one_unitary
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- 1 / k!
+  abbrev pub over_factorial : ℕ → R
+  over_factorial k = rat (Rat.inv (nat (factorial k)))
+
+  pub factorial-inv : (k : ℕ) → whole {R = R} (factorial k) * over_factorial k ≡ 𝟙
+  factorial-inv k =
+      sym (rat-mul _ _)
+      ∙ ap rat (
+          RatLaws.mul-inv (nat (factorial k)) λ e. omega (factorial-pos k,
+            RatLaws.nat_reflects (factorial k) 0
+              (subst⁻¹ (λ w. Rat.◌≤◌ w Rat.𝟘) e (RatLaws.nat_mono 0 0 omega))))
+
+  whole-factorial :
+      (k : ℕ) → whole {R = R} (factorial (suc k)) ≡ whole (suc k) * whole (factorial k)
+  unfolding factorial
+  whole-factorial k = whole-mul (suc k) (factorial k)
+
+  pub over_factorial-suc :
+      (k : ℕ) → whole {R = R} (suc k) * over_factorial (suc k) ≡ over_factorial k
+  over_factorial-suc k =
+      with {R = R} [ over_factorial (suc k), over_factorial k, whole (factorial (suc k)),
+          whole (factorial k), whole (suc k) ]
+        λ ρ e₀ e₁ e₂ e₃ e₄.
+          whole-factorial k
+          ▸ factorial-inv (suc k)
+          ▸ factorial-inv k
+          ▸ rw (e₀, e₁, e₂, e₃, e₄)
+              (simp (reify, fold-rat ρ)
+                λ h₀ h₁ h₂. to_≡ (
+                  lin
+                    (multiple ((var 4) ⊗ (var 0)) (of_≡ h₀)
+                      & multiple (var 1) (of_≡ h₁)
+                      & multiple ((var 0) ⊗ (var 1)) (of_≡ h₂))
+                    unfold follows in tt))
+
+mod _ {ℓ} (R : Type ℓ) ⦃𝓕 : OrderedField R⦄ where
+  pub over_factorial_nonneg : (k : ℕ) → 𝟘 {R = R} ≤ over_factorial k
+  over_factorial_nonneg k = stable _ _ λ n.
+      with {R = R} [ over_factorial k, whole (factorial k) ] λ ρ e₀ e₁.
+        (whole_nonneg R) (factorial k)
+        ▸ factorial-inv {R = R} k
+        ▸ n
+        ▸ rw (e₀, e₁)
+            (simp (reify, fold-rat ρ)
+              λ h₀ h₁ h₂. refute (of_< h₀ & of_≡ h₁ & h₂ & (of_< h₀) ✕ h₂) unfold follows in tt)
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  pub over_factorial-zero : over_factorial {R = R} 0 ≡ 𝟙
+  unfolding factorial Rat.computes
+  over_factorial-zero = refl
+
+  -- x ^ k / k!
+  unfoldable pub divided : ℕ → R → R
+  divided k x = over_factorial k * x ^ k
+
+  pub divided-zero : (x : R) → divided 0 x ≡ 𝟙
+  unfolding divided
+  divided-zero x = with {R = R} [ over_factorial 0 ] λ ρ e₀.
+      over_factorial-zero
+      ▸ rw e₀ (simp (reify, fold-rat ρ) λ h₀. to_≡ (lin (of_≡ h₀) unfold follows in tt))
+
+  pub divided-suc : (k : ℕ) (x : R) → whole (suc k) * divided (suc k) x ≡ x * divided k x
+  unfolding divided
+  divided-suc k x =
+      with {R = R} [ over_factorial (suc k), over_factorial k, whole (suc k), x ^ k, x ]
+        λ ρ e₀ e₁ e₂ e₃ e₄.
+          over_factorial-suc {R = R} k
+          ▸ rw (e₀, e₁, e₂, e₃, e₄)
+              (simp reify
+                λ h₀. to_≡ (lin (multiple ((var 3) ⊗ (var 4)) (of_≡ h₀)) unfold follows in tt))
+
+  pub divided_nonneg : (k : ℕ) (m : R) → 𝟘 ≤ m → 𝟘 ≤ divided k m
+  unfolding divided
+  divided_nonneg k m h = mul_nonneg _ _ ((over_factorial_nonneg R) k) (^_nonneg m k h)
+
+  pub ≤±-divided : (k : ℕ) (x m : R) → x ≤± m → divided k x ≤± divided k m
+  unfolding divided
+  ≤±-divided k x m h = ≤±-mul _ _ _ _ (≤±_self _ ((over_factorial_nonneg R) k)) (≤±-^ x m k h)
+
+  -- from n on, each term is at most half of the one before
+  abbrev pub Past : R → ℕ → Type 0
+  Past m n = whole 2 * m ≤ whole (suc n)
+
+  pub Past-more : (m : R) (N n : ℕ) → N ≤ℕ n → Past m N → Past m n
+  Past-more m N n h p = ≤_trans _ _ _ p ((whole_mono R) (suc N) (suc n) omega)
+
+  pub divided_halves :
+      (n : ℕ) (m : R) → 𝟘 ≤ m → Past m n → whole 2 * divided (suc n) m ≤ divided n m
+  divided_halves n m h p = mul_cancel (whole (suc n)) _ _ ((whole-pos R) (suc n) omega) (
+      with {R = R} [ divided (suc n) m, divided n m, whole (suc n), m ] λ ρ e₀ e₁ e₂ e₃.
+        divided_nonneg n m h
+        ▸ p
+        ▸ divided-suc n m
+        ▸ rw (e₀, e₁, e₂, e₃)
+            (simp (reify, fold-rat ρ)
+              λ h₀ h₁ h₂. lin (of_≡ h₀ & h₁ & h₂ & h₁ ✕ h₂) unfold follows in tt))
+
+  pub divided_falls : (n : ℕ) (m : R) → 𝟘 ≤ m → Past m n → divided (suc n) m ≤ divided n m
+  divided_falls n m h p = with {R = R} [ divided (suc n) m, divided n m ] λ ρ e₀ e₁.
+      divided_nonneg (suc n) m h
+      ▸ divided_halves n m h p
+      ▸ rw (e₀, e₁) (simp (reify, fold-rat ρ) λ h₀ h₁. lin (h₀ & h₁) unfold follows in tt)
+
+  pub divided_late : (m : R)
+      → 𝟘 ≤ m
+      → (N : ℕ) → Past m N
+      → (j : ℕ) → (n : ℕ) × Past m n × (divided n m ≤ divided N m * ½ ^ j)
+  divided_late m hm N p zero = (N, p,
+      with {R = R} [ divided N m ]
+        λ ρ e₀. rw e₀ (simp (reify, fold-rat ρ) (decide unfold follows in tt)))
+  divided_late m hm N p (suc j) =
+      let (n, q, small) = divided_late m hm N p j in
+      (suc n, Past-more m n (suc n) omega q,
+        with {R = R} [ divided N m, divided (suc n) m, divided n m, ½ ^ j ] λ ρ e₀ e₁ e₂ e₃.
+          divided_halves n m hm q
+          ▸ small
+          ▸ rw (e₀, e₁, e₂, e₃)
+              (simp (reify, fold-rat ρ) λ h₀ h₁. lin (h₀ & h₁) unfold follows in tt))
+
+  pub divided_deriv : {a b : R} (k : ℕ) → Deriv a b (divided (suc k)) (divided k)
+  unfolding divided
+  divided_deriv k =
+      same _ _ (λ x h. refl)
+        (λ x h.
+          with {R = R} [ over_factorial (suc k), over_factorial k, whole (suc k), x ^ k ]
+            λ ρ e₀ e₁ e₂ e₃.
+              over_factorial-suc {R = R} k
+              ▸ rw (e₀, e₁, e₂, e₃)
+                  (simp reify λ h₀. to_≡ (lin (multiple (var 3) (of_≡ h₀)) unfold follows in tt)))
+        (scaled (over_factorial (suc k)) (power k))
+
+  -- the sum of the first n terms
+  unfoldable pub partial : (ℕ → ℚ) → ℕ → R → R
+  partial c n x = sum (λ k. rat (Rat.◌/◌ (c k) (nat (factorial k))) * x ^ k) n
+
+  pub partial-zero : (c : ℕ → ℚ) (x : R) → partial c 0 x ≡ 𝟘
+  unfolding partial sum
+  partial-zero c x = refl
+
+  pub partial-suc :
+      (c : ℕ → ℚ) (n : ℕ) (x : R) → partial c (suc n) x ≡ partial c n x + rat (c n) * divided n x
+  unfolding partial sum divided
+  partial-suc c n x =
+      ap (λ w. partial c n x + w)
+        (ap (λ w. w * x ^ n) (rat-mul _ _)
+          ∙ (with {R = R} [ rat (c n), over_factorial n, x ^ n ]
+              λ ρ e₀ e₁ e₂. rw (e₀, e₁, e₂) (simp reify (ring _ _ _ _ unfold alike in tt))))
+
+  pub partial_deriv :
+      {a b : R} (c : ℕ → ℚ) (n : ℕ) → Deriv a b (partial c (suc n)) (partial (next c) n)
+  partial_deriv c zero =
+      same _ _
+        (λ x h.
+          with {R = R} [ partial c 1 x, partial c 0 x, divided 0 x, rat (c 0) ] λ ρ e₀ e₁ e₂ e₃.
+            divided-zero x
+            ▸ partial-zero c x
+            ▸ partial-suc c 0 x
+            ▸ rw (e₀, e₁, e₂, e₃)
+                (simp (reify, fold-rat ρ)
+                  λ h₀ h₁ h₂. to_≡ (
+                    lin (of_≡ h₀ & of_≡ h₁ & of_≡ h₂ & multiple (var 3) (of_≡ h₂))
+                      unfold follows in tt)))
+        (λ x h. sym (partial-zero (next c) x)) (constant (rat (c 0)))
+  partial_deriv c (suc n) =
+      same _ _ (λ x h. sym (partial-suc c (suc n) x)) (λ x h. sym (partial-suc (next c) n x))
+        (plus (partial_deriv c n) (scaled (rat (c (suc n))) (divided_deriv n)))
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ ⦃𝓐 : Archimedean R⦄ where
+  -- what is below a multiple of every late term is at most 0
+  pub below_terms : (m u c : R) → 𝟘 ≤ m → 𝟘 ≤ c → ((n : ℕ) → Past m n → u ≤ c * divided n m) → u ≤ 𝟘
+  below_terms m u c hm hc h = ∥∥₁_elim (below_whole (whole 2 * m)) (≤_prop _ _) λ (N, big).
+      let past : Past m N = ≤_trans _ _ _ big ((whole_mono R) N (suc N) omega) in
+      below_halves u (c * divided N m) λ j.
+        let (n, p, small) = divided_late m hm N past j in
+        with {R = R} [ divided N m, divided n m, ½ ^ j, u, c ] λ ρ e₀ e₁ e₂ e₃ e₄.
+          hc
+          ▸ small
+          ▸ h n p
+          ▸ rw (e₀, e₁, e₂, e₃, e₄)
+              (simp (reify, fold-rat ρ)
+                λ h₀ h₁ h₂. lin (h₀ & h₁ & h₂ & h₁ ✕ h₂) unfold follows in tt)
+
+  unit_size : (c : ℕ → ℚ) → Unitary c → (n : ℕ) (x : R) → rat {R = R} (c n) ≤± 𝟙
+  unit_size c u n x =
+      (subst (λ w. w ≤ rat (c n)) (rat-neg (algebra R) Rat.𝟙) ((rat_mono R) _ _ (u n).0),
+        (rat_mono R) _ _ (u n).1)
+
+  term_size : (c : ℕ → ℚ)
+      → Unitary c
+      → (n : ℕ) (x m : R) → x ≤± m
+      → rat (c n) * divided n x ≤± 𝟙 * divided n m
+  term_size c u n x m h = ≤±-mul _ _ _ _ (unit_size c u n x) (≤±-divided n x m h)
+
+  tail : (c : ℕ → ℚ)
+      → Unitary c
+      → (N : ℕ) (x m : R) → x ≤± m
+      → Past m N
+      → (n : ℕ) → N ≤ℕ n
+      → partial c n x - partial c N x ≤± whole 2 * divided N m - whole 2 * divided n m
+  tail c u N x m h p =
+      le_ind (λ n. partial c n x - partial c N x ≤± whole 2 * divided N m - whole 2 * divided n m)
+        (with {R = R} [ partial c N x, divided N m ] λ ρ e₀ e₁.
+          rw (e₀, e₁)
+            (simp (reify, fold-rat ρ) ((decide unfold follows in tt, decide unfold follows in tt))))
+        λ n k ih.
+          with {R = R} [ partial c (suc n) x, partial c n x, partial c N x, rat (c n) * divided n x,
+              divided (suc n) m, divided n m, divided N m ]
+            λ ρ e₀ e₁ e₂ e₃ e₄ e₅ e₆.
+              divided_halves n m (≤±_nonneg _ _ h) (Past-more m N n k p)
+              ▸ term_size c u n x m h
+              ▸ partial-suc c n x
+              ▸ ih
+              ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅, e₆)
+                  (simp (reify, fold-rat ρ)
+                    λ h₀ h₁ h₂ h₃.
+                      let all = h₀.0 & h₀.1 & of_≡ h₁ & h₂.0 & h₂.1 & h₃ in
+                      (lin all unfold follows in tt, lin all unfold follows in tt))
+
+  -- past twice the size of x each term is at most half of the one before
+  pub partial-Cauchy : (c : ℕ → ℚ) → Unitary c → (x : R) → Cauchy λ n. partial c n x
+  partial-Cauchy c u x ε h =
+      let m = 𝟙 + x * x in
+      let size = ≤±-one_plus_square x in
+      let M = ≤±_nonneg _ _ size in
+      ∥∥₁_elim (below_whole (whole 2 * m)) ∥∥₁_prop λ (N, big).
+        let past : Past m N = ≤_trans _ _ _ big ((whole_mono R) N (suc N) omega) in
+        ∥∥₁_map (below_whole (whole 4 * divided N m)) λ (C, bound).
+          let (j, small) = halves_pass R C ε h in
+          let (n, p, falls) = divided_late m M N past j in
+          (n,
+            λ a b ha hb.
+              close _ _ _ _ _ _ _ _ _ _ (tail c u n x m size p a ha) (tail c u n x m size p b hb)
+                (divided_nonneg a m M) (divided_nonneg b m M) falls bound small
+                (^_nonneg ½ j (½_nonneg R)))
     where
-      go : (u v z s c : R) → u - v - z * s ≤± c → neg u - neg v - z * neg s ≤± c
-      go = over (algebra R) 5 _ λ ρ.
-          simp reify
-            λ w. let all = w.0 & w.1 in (lin all unfold follows in tt, lin all unfold follows in tt)
-
-  pub HasDeriv-add : (a b : R) (f f' g g' : R → R)
-      → HasDeriv a b f f'
-      → HasDeriv a b g g'
-      → HasDeriv a b (λ x. f x + g x) λ x. f' x + g' x
-  HasDeriv-add a b f f' g g' d e ε p =
-      Close-map a b _ _ (λ x y i j w. go _ _ _ _ _ _ _ _ _ _ w.0 w.1 (rat-mul (1 // 2) ε))
-        (Close-and a b _ _ (d _ (half-pos ε p)) (e _ (half-pos ε p)))
-    where
-      go : (u v s w z d e t η ε : R)
-          → u - v - z * d ≤± η * t
-          → s - w - z * e ≤± η * t
-          → η ≡ ½ * ε
-          → u + s - (v + w) - z * (d + e) ≤± ε * t
-      go = over (algebra R) 10 _ λ ρ.
+      close : (a b s d da db D p C e : R)
+          → a - s ≤± whole 2 * d - whole 2 * da
+          → b - s ≤± whole 2 * d - whole 2 * db
+          → 𝟘 ≤ da
+          → 𝟘 ≤ db
+          → d ≤ D * p
+          → whole 4 * D ≤ C
+          → C * p ≤ e
+          → 𝟘 ≤ p
+          → a - b ≤± e
+      close = over (algebra R) 10 _ λ ρ.
           simp (reify, fold-rat ρ)
-            λ a b c.
-              let all = a.0 & a.1 & b.0 & b.1 & multiple (var 7) (of_≡ c) in
+            λ h k s t f g l o.
+              let all = h.0 & h.1 & k.0 & k.1 & s & t & f & g ✕ o & l in
               (lin all unfold follows in tt, lin all unfold follows in tt)
 
-  -- a derivative with one δ for all points is uniformly continuous
-  pub Uniform-deriv : (a b : R) (f f' : R → R) → HasDeriv a b f f' → Uniform a b f'
-  Uniform-deriv a b f f' d ε p = ∥∥₁_map (d _ (half-pos ε p)) λ (δ, q, near).
-      let ordered : (x y : R)
-          → In a b x
-          → In a b y
-          → x ≤ y
-          → x - y ≤± rat δ
-          → f' x - f' y ≤± rat ε =
-        λ x y i j l s.
-          by_cases (y ≤ x) (≤±_stable _ _)
-            (λ k.
-              subst (λ w. f' x - f' w ≤± rat ε) (≤_antisymm _ _ l k)
-                (≤±-sub_self _ _ (≤_of_< _ _ (rat-pos R ε p))))
-            λ k.
-              let up =
-                subst (λ w. f y - f x - (y - x) * f' x ≤± rat (Q.◌*◌ (1 // 2) ε) * w)
-                  (Ord.abs_of_nonneg (algebra R) _ (rise x y l))
-                  (near x y i j (≤±-sub_comm _ _ _ s)) in
-              let down =
-                subst (λ w. f x - f y - (x - y) * f' y ≤± rat (Q.◌*◌ (1 // 2) ε) * w)
-                  (Ord.abs_of_nonpos (algebra R) _ (fall x y l)) (near y x j i s) in
-              (≤_stable _ _ (below _ _ x y _ _ _ _ k up down (rat-mul (1 // 2) ε)),
-                ≤_stable _ _ (above _ _ x y _ _ _ _ k up down (rat-mul (1 // 2) ε))) in
-      (δ, q,
-        λ x y i j s.
-          ≤_cases x y (≤±_stable _ _) (λ l. ordered x y i j l s)
-            λ l. ≤±-sub_comm _ _ _ (ordered y x j i l (≤±-sub_comm _ _ _ s)))
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ ⦃𝓐 : Archimedean R⦄ ⦃𝓒 : Complete R⦄ where
+  -- the sum over all k of c k · x ^ k / k!
+  unfoldable pub series : (c : ℕ → ℚ) → Unitary c → R → R
+  series c u x = lim (λ n. partial c n x) (partial-Cauchy c u x)
+
+  series_between : (c : ℕ → ℚ) (u : Unitary c) (N : ℕ) (x a b : R)
+      → ((n : ℕ) → N ≤ℕ n → In a b (partial c n x))
+      → In a b (series c u x)
+  unfolding series
+  series_between c u N x a b h = lim_between _ _ N a b h
+
+  pub remainder : (c : ℕ → ℚ) (u : Unitary c) (N : ℕ) (x m : R)
+      → x ≤± m
+      → Past m N
+      → series c u x - partial c N x ≤± whole 2 * divided N m
+  remainder c u N x m h p = with {R = R} [ series c u x, partial c N x, divided N m ] λ ρ e₀ e₁ e₂.
+      between
+      ▸ rw (e₀, e₁, e₂)
+          (simp (reify, fold-rat ρ)
+            λ h₀.
+              let all = h₀.0 & h₀.1 in (lin all unfold follows in tt, lin all unfold follows in tt))
     where
-      rise : (x y : R) → x ≤ y → 𝟘 ≤ y - x
-      rise = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ u. lin u unfold follows in tt
+      between :
+          In
+            (partial c N x - whole 2 * divided N m)
+            (partial c N x + whole 2 * divided N m)
+            (series c u x)
+      between = series_between c u N x _ _ λ n k.
+          with {R = R} [ partial c n x, partial c N x, divided N m, divided n m ] λ ρ e₀ e₁ e₂ e₃.
+            divided_nonneg n m (≤±_nonneg _ _ h)
+            ▸ tail c u N x m h p n k
+            ▸ rw (e₀, e₁, e₂, e₃)
+                (simp (reify, fold-rat ρ)
+                  λ h₀ h₁.
+                    let all = h₀.0 & h₀.1 & h₁ in
+                    (lin all unfold follows in tt, lin all unfold follows in tt))
 
-      fall : (x y : R) → x ≤ y → x - y ≤ 𝟘
-      fall = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ u. lin u unfold follows in tt
+  partial_size : (c : ℕ → ℚ) (u : Unitary c) (x m : R)
+      → x ≤± m
+      → (n : ℕ) → partial c n x ≤± partial (λ k. Rat.𝟙) n m
+  partial_size c u x m h zero =
+      rw (partial-zero c x, partial-zero (λ k. Rat.𝟙) m) (≤±_self _ (≤_refl _))
+  partial_size c u x m h (suc n) =
+      rw (partial-suc c n x, partial-suc (λ k. Rat.𝟙) n m)
+        (≤±-add _ _ _ _ (partial_size c u x m h n) (term_size c u n x m h))
 
-      below : (X Y x y s t η ε : R)
-          → ¬ (y ≤ x)
-          → Y - X - (y - x) * s ≤± η * (y - x)
-          → X - Y - (x - y) * t ≤± η * neg (x - y)
-          → η ≡ ½ * ε
-          → ¬ ¬ (neg ε ≤ s - t)
-      below = over (algebra R) 8 _ λ ρ.
-          simp (reify, fold-rat ρ)
-            λ k u v e n.
-              refute
-                (of_< k ✕ of_< n
-                  & u.0
-                  & u.1
-                  & v.0
-                  & v.1
-                  & multiple (var 2) (of_≡ e)
-                  & multiple (var 3) (of_≡ e))
-                unfold follows in tt
+  partial_late : (c : ℕ → ℚ) (u : Unitary c) (x m : R)
+      → x ≤± m
+      → (n : ℕ) → Past m n
+      → partial c n x ≤± series (λ k. Rat.𝟙) ones m + whole 2 * divided n m
+  partial_late c u x m h n p = ≤±_more _ _ _ (partial_size c u x m h n) (
+      with {R = R} [ series (λ k. Rat.𝟙) ones m, partial (λ k. Rat.𝟙) n m, divided n m ]
+        λ ρ e₀ e₁ e₂.
+          remainder (λ k. Rat.𝟙) ones n m m (≤±_self m (≤±_nonneg _ _ h)) p
+          ▸ rw (e₀, e₁, e₂) (simp (reify, fold-rat ρ) λ h₀. lin (h₀.0 & h₀.1) unfold follows in tt))
 
-      above : (X Y x y s t η ε : R)
-          → ¬ (y ≤ x)
-          → Y - X - (y - x) * s ≤± η * (y - x)
-          → X - Y - (x - y) * t ≤± η * neg (x - y)
-          → η ≡ ½ * ε
-          → ¬ ¬ (s - t ≤ ε)
-      above = over (algebra R) 8 _ λ ρ.
-          simp (reify, fold-rat ρ)
-            λ k u v e n.
-              refute
-                (of_< k ✕ of_< n
-                  & u.0
-                  & u.1
-                  & v.0
-                  & v.1
-                  & multiple (var 2) (of_≡ e)
-                  & multiple (var 3) (of_≡ e))
-                unfold follows in tt
+  -- u is at most v in size, if it is so up to a multiple of every late term
+  ≤±_of_terms :
+      (m u v c : R) → 𝟘 ≤ m → 𝟘 ≤ c → ((n : ℕ) → Past m n → u ≤± v + c * divided n m) → u ≤± v
+  ≤±_of_terms m u v c hm hc h = with {R = R} [ u, v ] λ ρ e₀ e₁.
+      below_terms m (neg u - v) c hm hc (λ n p. with {R = R} [ c * divided n m, u, v ] λ ρ e₀ e₁ e₂.
+        h n p ▸ rw (e₀, e₁, e₂) (simp reify λ h₀. lin (h₀.0 & h₀.1) unfold follows in tt))
+      ▸ below_terms m (u - v) c hm hc (λ n p. with {R = R} [ c * divided n m, u, v ] λ ρ e₀ e₁ e₂.
+        h n p ▸ rw (e₀, e₁, e₂) (simp reify λ h₀. lin (h₀.0 & h₀.1) unfold follows in tt))
+      ▸ rw (e₀, e₁)
+          (simp (reify, fold-rat ρ)
+            λ h₀ h₁.
+              let all = h₀ & h₁ in (lin all unfold follows in tt, lin all unfold follows in tt))
 
-mod _ {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ ⦃𝓐 : Archimedean R⦄ where
-  steady : (a b : R) (f f' : R → R)
-      → a ≤ b
-      → HasDeriv a b f f'
-      → ∥ ((L : R) × (𝟘 ≤ L) × Close a b λ x y. f y - f x ≤± L * abs (y - x)) ∥₁
-  steady a b f f' h d =
-      ∥∥₁_map (some_bound_of_Uniform a b f' h (Uniform-deriv a b f f' d)) λ (L, L₀, bound). (L + 𝟙,
-        more L L L₀,
-        Close-map a b _ _
-          (λ x y i j w. go _ _ _ _ _ w (≤±-mul _ _ _ _ (≤±-abs (y - x)) (bound x i)))
-          (d Q.𝟙 zero-lt-one))
-    where
-      more : (a b : R) → 𝟘 ≤ a → 𝟘 ≤ a + 𝟙
-      more = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ u. lin u unfold follows in tt
+  pub series_size :
+      (c : ℕ → ℚ) (u : Unitary c) (x m : R) → x ≤± m → series c u x ≤± series (λ k. Rat.𝟙) ones m
+  series_size c u x m h = ≤±_of_terms m _ _ (whole 4) (≤±_nonneg _ _ h) ((whole_nonneg R) 4) λ n p.
+      with {R = R} [ series c u x, series (λ k. Rat.𝟙) ones m, partial c n x, divided n m ]
+        λ ρ e₀ e₁ e₂ e₃.
+          partial_late c u x m h n p
+          ▸ remainder c u n x m h p
+          ▸ rw (e₀, e₁, e₂, e₃)
+              (simp (reify, fold-rat ρ)
+                λ h₀ h₁.
+                  let all = h₀.0 & h₀.1 & h₁.0 & h₁.1 in
+                  (lin all unfold follows in tt, lin all unfold follows in tt))
 
-      go : (u v m t a : R) → u - v - m ≤± 𝟙 * t → m ≤± t * a → u - v ≤± (a + 𝟙) * t
-      go = over (algebra R) 5 _ λ ρ.
-          simp (reify, fold-rat ρ)
-            λ u v.
-              let all = u.0 & u.1 & v.0 & v.1 in
-              (lin all unfold follows in tt, lin all unfold follows in tt)
+  series_rest : (c : ℕ → ℚ) (u : Unitary c) (a b m : R)
+      → ((x : R) → In a b x → x ≤± m)
+      → (x y : R) → In a b x
+      → In a b y
+      → series c u y - series c u x - (y - x) * series (next c) (λ k. u (suc k)) x
+        ≤± series (λ k. Rat.𝟙) ones m * ((y - x) * (y - x))
+  series_rest c u a b m small x y hx hy =
+      let M = ≤±_nonneg _ _ (small x hx) in
+      ≤±_of_terms m _ _ (whole 6 + whole 4 * ((y - x) * (y - x))) M
+        (with {R = R} [ x, y ] λ ρ e₀ e₁.
+          rw (e₀, e₁)
+            (simp (reify, fold-rat ρ) (lin (square ((var 1) ⊕ ⊖ (var 0))) unfold follows in tt)))
+        λ n p.
+          let p₁ = Past-more m n (suc n) omega p in
+          let p₂ = Past-more m n (suc (suc n)) omega p in
+          let late : (c : ℕ → ℚ) (u : Unitary c) (t : R)
+              → In a b t
+              → series c u t - partial c (suc (suc n)) t ≤± whole 2 * divided n m =
+            λ c u t ht. ≤±_more _ _ _ (remainder c u (suc (suc n)) t m (small t ht) p₂) (
+              with {R = R} [ divided (suc (suc n)) m, divided (suc n) m, divided n m ] λ ρ e₀ e₁ e₂.
+                divided_falls (suc n) m M p₁
+                ▸ divided_falls n m M p
+                ▸ rw (e₀, e₁, e₂)
+                    (simp (reify, fold-rat ρ) λ h₀ h₁. lin (h₀ & h₁) unfold follows in tt)) in
+          let slope : series (next c) (λ k. u (suc k)) x - partial (next c) (suc n) x
+              ≤± whole 2 * divided n m =
+            ≤±_more _ _ _ (remainder (next c) (λ k. u (suc k)) (suc n) x m (small x hx) p₁) (
+              with {R = R} [ divided (suc n) m, divided n m ] λ ρ e₀ e₁.
+                divided_falls n m M p
+                ▸ rw (e₀, e₁) (simp (reify, fold-rat ρ) λ h₀. lin h₀ unfold follows in tt)) in
+          let polynomial =
+            rest_by_second (partial_deriv c (suc n)) (partial_deriv (next c) n) _
+              (λ t ht. partial_late (next (next c)) (λ k. u (suc (suc k))) t m (small t ht) n p) x y
+              hx hy in
+          with {R = R} [ series c u y, series c u x, series (next c) (λ k. u (suc k)) x,
+              series (λ k. Rat.𝟙) ones m, partial c (suc (suc n)) y, partial c (suc (suc n)) x,
+              partial (next c) (suc n) x, divided n m, y - x ]
+            λ ρ e₀ e₁ e₂ e₃ e₄ e₅ e₆ e₇ e₈.
+              polynomial
+              ▸ ≤±-mul _ _ _ _ (≤±-one_plus_square (y - x)) slope
+              ▸ late c u y hy
+              ▸ late c u x hx
+              ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅, e₆, e₇, e₈)
+                  (simp (reify, fold-rat ρ)
+                    λ h₀ h₁ h₂ h₃.
+                      let all = h₀.0 & h₀.1 & h₁.0 & h₁.1 & h₂.0 & h₂.1 & h₃.0 & h₃.1 in
+                      (lin all unfold follows in tt, lin all unfold follows in tt))
 
-  scaled_within : (L t θ δ : R) → 𝟘 ≤ L → t ≤ θ → L * θ ≤ δ → L * t ≤ δ
-  scaled_within =
-      over (algebra R) 4 _
-        λ ρ. simp (reify, fold-rat ρ) λ a b c. lin (a ✕ b & c) unfold follows in tt
+  pub series_deriv : (c : ℕ → ℚ) (u : Unitary c)
+      → DerivEverywhere {R = R} (series c u) (series (next c) λ k. u (suc k))
+  series_deriv c u a b =
+      let small = (identity {a = a} {b = b}).value in
+      record {
+        bound = series (λ k. Rat.𝟙) ones (identity {a = a} {b = b}).bound;
+        value = λ x h. series_size c u x _ (small x h);
+        slope = λ x h. series_size (next c) (λ k. u (suc k)) x _ (small x h);
+        rest = series_rest c u a b _ small;
+      }
 
-  pub Uniform-mul :
-      (a b : R) (f g : R → R) → a ≤ b → Uniform a b f → Uniform a b g → Uniform a b λ x. f x * g x
-  Uniform-mul a b f g h u v ε e =
-      ∥∥₁_elim (some_bound_of_Uniform a b f h u) ∥∥₁_prop λ (L, _, below_L).
-        ∥∥₁_elim (some_bound_of_Uniform a b g h v) ∥∥₁_prop λ (M, _, below_M).
-          ∥∥₁_elim (part (L + M) ε e) ∥∥₁_prop λ (η, p, small).
-            ∥∥₁_elim (u η p) ∥∥₁_prop λ (δ, q, near). ∥∥₁_map (v η p) λ (δ', q', near').
-              let (θ, t, i, j) = smaller δ δ' q q' in
-              (θ, t,
-                λ x y X Y n. rw (split (f x) (g x) (f y) (g y)) (
-                  ≤±_more _ _ _
-                    (≤±-add _ _ _ _
-                      (≤±-mul _ _ _ _ (below_L x X)
-                        (near' x y X Y (≤±_more _ _ _ n (rat_mono R _ _ j))))
-                      (≤±-mul _ _ _ _ (below_M y Y)
-                        (near x y X Y (≤±_more _ _ _ n (rat_mono R _ _ i)))))
-                    (rw (← add-mul) small)))
-    where
-      split : (p q r s : R) → p * q - r * s ≡ p * (q - s) + s * (p - r)
-      split = over (algebra R) 4 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
+  pub series-zero : (c : ℕ → ℚ) (u : Unitary c) → series c u (𝟘 {R = R}) ≡ rat (c 0)
+  series-zero c u =
+      let past : Past 𝟘 1 =
+        with {R = R} [ 𝟘 {R = R} ] λ ρ e₀. simp (reify, fold-rat ρ) (decide unfold follows in tt) in
+      with {R = R}
+        [ series c u 𝟘, partial c 1 𝟘, partial c 0 𝟘, divided 1 𝟘, divided 0 𝟘, rat (c 0) ]
+        λ ρ e₀ e₁ e₂ e₃ e₄ e₅.
+          divided-suc {R = R} 0 𝟘
+          ▸ divided-zero {R = R} 𝟘
+          ▸ partial-zero {R = R} c 𝟘
+          ▸ partial-suc {R = R} c 0 𝟘
+          ▸ remainder c u 1 𝟘 𝟘 (≤±_self _ (≤_refl _)) past
+          ▸ rw (e₀, e₁, e₂, e₃, e₄, e₅)
+              (simp (reify, fold-rat ρ)
+                λ h₀ h₁ h₂ h₃ h₄. to_≡ (
+                  lin
+                    (h₀.0
+                      & h₀.1
+                      & of_≡ h₁
+                      & of_≡ h₂
+                      & of_≡ h₃
+                      & of_≡ h₄
+                      & multiple (var 5) (of_≡ h₃))
+                    unfold follows in tt))
 
-  pub Uniform-of_HasDeriv : (a b : R) (f f' : R → R) → a ≤ b → HasDeriv a b f f' → Uniform a b f
-  Uniform-of_HasDeriv a b f f' h d ε p = ∥∥₁_elim (steady a b f f' h d) ∥∥₁_prop λ (L, L₀, near).
-      ∥∥₁_elim (part L ε p) ∥∥₁_prop λ (θ, s, small).
-        ∥∥₁_map (Close-and a b _ _ near (within a b θ s)) λ (δ, q, both). (δ, q,
-          λ x y i j n.
-            let w = both y x j i n in ≤±_more _ _ _ w.0 (scaled_within L _ _ _ L₀ w.1 small))
+  partial-neg : (c e : ℕ → ℚ)
+      → ((k : ℕ) → rat {R = R} (e k) ≡ neg (rat (c k)))
+      → (x : R) (n : ℕ) → partial e n x ≡ neg (partial c n x)
+  partial-neg c e h x zero =
+      rw (partial-zero c x, partial-zero e x)
+        (with {R = R} [ 𝟘 {R = R} ]
+          λ ρ e₀. simp (reify, fold-rat ρ) (ring _ _ _ _ unfold alike in tt))
+  partial-neg c e h x (suc n) =
+      rw (partial-suc c n x, partial-suc e n x, partial-neg c e h x n, h n)
+        (with {R = R} [ partial c n x, rat (c n), divided n x ]
+          λ ρ e₀ e₁ e₂. rw (e₀, e₁, e₂) (simp reify (ring _ _ _ _ unfold alike in tt)))
 
-  pub HasDeriv-mul : (a b : R) (f f' g g' : R → R)
-      → a ≤ b
-      → HasDeriv a b f f'
-      → HasDeriv a b g g'
-      → HasDeriv a b (λ x. f x * g x) λ x. f' x * g x + f x * g' x
-  HasDeriv-mul a b f f' g g' h d e ε p = ∥∥₁_elim (steady a b f f' h d) ∥∥₁_prop λ (L, L₀, lf).
-      ∥∥₁_elim (steady a b g g' h e) ∥∥₁_prop λ (M, M₀, lg).
-        ∥∥₁_elim (some_bound_of_Uniform a b f h (Uniform-of_HasDeriv a b f f' h d)) ∥∥₁_prop
-          λ (A, _, bf).
-            ∥∥₁_elim (some_bound_of_Uniform a b g h (Uniform-of_HasDeriv a b g g' h e)) ∥∥₁_prop
-              λ (B, _, bg). ∥∥₁_elim (part (B + A + L * M) ε p) ∥∥₁_prop λ (η, q, fits).
-                Close-map a b _ _
-                  (λ x y i j w.
-                    subst⁻¹ (λ r. r ≤± rat ε * abs (y - x)) (split _ _ _ _ _ _ _)
-                      (≤±_more _ _ _
-                        (≤±-add _ _ _ _
-                          (≤±-add _ _ _ _ (≤±-mul _ _ _ _ w.0.0 (bg x i))
-                            (≤±-mul _ _ _ _ (bf x i) w.0.1))
-                          (≤±-mul _ _ _ _ w.1.0.0 w.1.0.1))
-                        (go _ _ L M _ _ _ L₀ M₀ (Ord.abs_nonneg (algebra R) _) w.1.1 fits)))
-                  (Close-and a b _ _ (Close-and a b _ _ (d η q) (e η q))
-                    (Close-and a b _ _ (Close-and a b _ _ lf lg) (within a b η q)))
-    where
-      split : (u v s w z d e : R)
-          → u * s - v * w - z * (d * w + v * e)
-            ≡ (u - v - z * d) * w + v * (s - w - z * e) + (u - v) * (s - w)
-      split = over (algebra R) 7 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
-
-      go : (A B L M t η ε : R)
-          → 𝟘 ≤ L
-          → 𝟘 ≤ M
-          → 𝟘 ≤ t
-          → t ≤ η
-          → (A + B + L * M) * η ≤ ε
-          → η * t * A + B * (η * t) + L * t * (M * t) ≤ ε * t
-      go = over (algebra R) 7 _ λ ρ.
-          simp (reify, fold-rat ρ) λ a b c d e. lin (c ✕ e & a ✕ b ✕ c ✕ d) unfold follows in tt
-
-  -- the chain rule: g takes the points from a to b among those from c to d
-  pub HasDeriv-after : (a b c d : R) (f f' g g' : R → R)
-      → a ≤ b
-      → ((x : R) → In a b x → In c d (g x))
-      → HasDeriv c d f f'
-      → HasDeriv a b g g'
-      → HasDeriv a b (λ x. f (g x)) λ x. f' (g x) * g' x
-  HasDeriv-after a b c d f f' g g' h into m n ε p =
-      let inside = into a (≤_refl a, h) in
-      let bounded =
-        some_bound_of_Uniform c d f' (≤_trans _ _ _ inside.0 inside.1) (Uniform-deriv c d f f' m) in
-      ∥∥₁_elim (steady a b g g' h n) ∥∥₁_prop λ (L, L₀, lg).
-        ∥∥₁_elim bounded ∥∥₁_prop λ (A, _, bound).
-          ∥∥₁_elim (part (L + A) ε p) ∥∥₁_prop λ (η, q, fits).
-            ∥∥₁_elim (m η q) ∥∥₁_prop λ (δ, r, lf). ∥∥₁_elim (part L δ r) ∥∥₁_prop λ (θ, s, small).
-              Close-map a b _ _
-                (λ x y i j w.
-                  subst⁻¹ (λ z. z ≤± rat ε * abs (y - x)) (split _ _ (g y) (g x) _ _ _)
-                    (≤±_more _ _ _
-                      (≤±-add _ _ _ _
-                        (lf _ _ (into x i) (into y j)
-                          (≤±_more _ _ _ w.1.0 (scaled_within L _ _ _ L₀ w.1.1 small)))
-                        (≤±-mul _ _ _ _ (bound _ (into x i)) w.0))
-                      (go L _ _ _ _ _ (≤_of_< _ _ (rat-pos R η q)) (Ord.abs_nonneg (algebra R) _)
-                        (abs-≤ _ _ w.1.0) fits)))
-                (Close-and a b _ _ (n η q) (Close-and a b _ _ lg (within a b θ s)))
-    where
-      split : (U V u v z d e : R) → U - V - z * (e * d) ≡ U - V - (u - v) * e + e * (u - v - z * d)
-      split = over (algebra R) 7 _ λ ρ. simp reify (ring _ _ _ _ unfold alike in tt)
-
-      go : (L A a t η ε : R)
-          → 𝟘 ≤ η
-          → 𝟘 ≤ t
-          → a ≤ L * t
-          → (L + A) * η ≤ ε
-          → η * a + A * (η * t) ≤ ε * t
-      go =
-          over (algebra R) 6 _
-            λ ρ. simp (reify, fold-rat ρ) λ a b c d. lin (a ✕ c & b ✕ d) unfold follows in tt
-
-mod _ {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ ⦃𝓐 : Archimedean R⦄ ⦃𝓒 : Complete R⦄ where
-  -- a bound of a uniformly continuous function, named; `some_bound_of_Uniform` needs no completeness
-  pub bound_of_Uniform : (a b : R) (f : R → R)
-      → a ≤ b
-      → Uniform a b f
-      → (L : R) × (𝟘 ≤ L) × ((x : R) → In a b x → f x ≤± L)
-  bound_of_Uniform a b f h u =
-      let (m, (above, _)) = supremum a b f h u in
-      let (n, (below, _)) =
-        supremum a b (λ x. neg (f x)) h
-          λ ε p. ∥∥₁_map (u ε p) λ (δ, q, near). (δ, q, λ x y i j s. turn _ _ _ (near x y i j s)) in
-      (abs m + abs n, both _ _ (Ord.abs_nonneg (algebra R) m) (Ord.abs_nonneg (algebra R) n),
-        λ x i. go _ m n _ _ (above x i) (below x i) (≤±-abs m) (≤±-abs n))
-    where
-      turn : (u v e : R) → u - v ≤± e → neg u - neg v ≤± e
-      turn = over (algebra R) 3 _ λ ρ.
-          simp reify
-            λ w. let all = w.0 & w.1 in (lin all unfold follows in tt, lin all unfold follows in tt)
-
-      both : (u v : R) → 𝟘 ≤ u → 𝟘 ≤ v → 𝟘 ≤ u + v
-      both =
-          over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ u v. lin (u & v) unfold follows in tt
-
-      go : (y m n M N : R) → y ≤ m → neg y ≤ n → m ≤± M → n ≤± N → y ≤± M + N
-      go = over (algebra R) 5 _ λ ρ. simp reify λ u v w z.
-          let all = u & v & w.0 & w.1 & z.0 & z.1 in
-          (lin all unfold follows in tt, lin all unfold follows in tt)
+  pub series-neg : (c e : ℕ → ℚ) (u : Unitary c) (v : Unitary e)
+      → ((k : ℕ) → rat {R = R} (e k) ≡ neg (rat (c k)))
+      → (x : R) → series e v x ≡ neg (series c u x)
+  series-neg c e u v h x =
+      let small = ≤±-one_plus_square x in
+      let none : series e v x + series c u x ≤± 𝟘 =
+        ≤±_of_terms (𝟙 + x * x) _ _ (whole 4) (≤±_nonneg _ _ small) ((whole_nonneg R) 4) λ n p.
+          with {R = R}
+            [ series e v x, series c u x, partial e n x, partial c n x, divided n (𝟙 + x * x) ]
+            λ ρ e₀ e₁ e₂ e₃ e₄.
+              partial-neg c e h x n
+              ▸ remainder e v n x _ small p
+              ▸ remainder c u n x _ small p
+              ▸ rw (e₀, e₁, e₂, e₃, e₄)
+                  (simp (reify, fold-rat ρ)
+                    λ h₀ h₁ h₂.
+                      let all = h₀.0 & h₀.1 & h₁.0 & h₁.1 & of_≡ h₂ in
+                      (lin all unfold follows in tt, lin all unfold follows in tt)) in
+      with {R = R} [ series e v x, series c u x ] λ ρ e₀ e₁.
+        none
+        ▸ rw (e₀, e₁) (simp (reify, fold-rat ρ) λ h₀. to_≡ (lin (h₀.0 & h₀.1) unfold follows in tt))

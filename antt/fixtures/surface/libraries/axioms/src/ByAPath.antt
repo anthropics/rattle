@@ -1,9 +1,11 @@
 -- expect: accept-with-axioms
--- message: c -> axioms.Given.given
+-- message: b -> axioms.Given.given
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module ByAPath of the library fixture `axioms`: it has no `use` line, and names module Given's items by whole paths alone.
--- It reads only `Two` and `given`. If `proved` is refused, nothing that it read changes, but Given has no checked
--- file, so this module must have none either, over any cache (crates/antt/tests/incremental_oracle.rs).
-abbrev c : axioms.Given.Two
-c = axioms.Given.given
+-- Module ByAUse of the library fixture `axioms`: it brings `given` in by a `use` line. `b` is admitted, abstract, and its
+-- depends_on_axioms names the axiom with its module. All that this module declares is admitted, and the file's verdict is
+-- accepted:with-axioms, because a module that it imports declares an axiom.
+from axioms.Given use Two, given
+
+pub b : Two
+b = given

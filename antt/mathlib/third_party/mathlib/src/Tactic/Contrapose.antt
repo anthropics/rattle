@@ -1,35 +1,26 @@
--- Copyright (c) 2022 Jireh Loreaux. All rights reserved.
+-- Copyright (c) 2025 Aaron Liu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jireh Loreaux
+-- Authors: Aaron Liu, Wojciech Nawrocki
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas that translated proofs rest on: Contrapose
+-- # Lemmas that translated proofs rest on: DepRewrite
 
-from mathlib.Basic.Logic.Basic use Mathlib-by_contra, iff_not_comm, not_iff_not
-use mathlib.Basic.Logic.Basic.Imp
-from mathlib.Core.Core use mt
-from mathlib.Prelude.Base use Mere, ◌↔◌
-mod Iff where
-  pub from mathlib.Core.Core.Iff use comm
+from mathlib.Core.Prelude use ◌≍◌
+use mathlib.Core.Prelude.HEq
+from mathlib.Prelude.Base use
+    Coded, El, HEqᵖ, eq_of_heq, in_eq, in_refl, refl, subst, ≡ᵖ_intro, ◌≐◌, ◌≡◌
+mod Root where
+  pub from mathlib.Prelude.Base use eq_of_heq
 
-pub mod Contrapose where
-  pub contrapose₁ {ℓ κ} : {p : Type ℓ} {q : Type κ} ⦃mq : Mere q⦄ → (¬ q → ¬ p) → p → q
-  contrapose₁ h₁ h₂ = Mathlib-by_contra λ h'. h₁ h' h₂
+pub mod DepRewrite where
+  pub hdcongr_arg {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {a a' : α} {β : (a' : α) → a ≐ a' → Type κ}
+      ⦃cβ : (a' : α) (a : a ≐ a') → Coded (β a' a)⦄ (h : a ≡ a')
+      (f : (a' : α) (h : a ≐ a') → β a' h)
+      → f a in_refl ≍ f a' (in_eq h)
+  hdcongr_arg {α} {a} h f =
+      subst (λ x. (k : a ≡ x) → El (HEqᵖ (f a (≡ᵖ_intro α a a refl)) (f x (≡ᵖ_intro α a x k)))) h
+        (λ k. HEq.rfl) h
 
-  pub contrapose₂ {ℓ κ} : {p : Type ℓ} {q : Type κ} ⦃mq : Mere q⦄ → (¬ q → p) → ¬ p → q
-  contrapose₂ h₁ h₂ = Mathlib-by_contra λ h'. h₂ (h₁ h')
-
-  pub contrapose₃ {ℓ κ} :
-      {p : Type ℓ} ⦃mp : Mere p⦄ {q : Type κ} ⦃mq : Mere q⦄ → (q → ¬ p) → p → ¬ q
-  contrapose₃ h₁ h₂ = search Imp.swap
-
-  pub contrapose₄ {ℓ κ} : {p : Type ℓ} {q : Type κ} → (q → p) → ¬ p → ¬ q
-  contrapose₄ h₁ h₂ = search mt
-
-  pub contrapose_iff₁ {ℓ κ} :
-      {p : Type ℓ} ⦃mp : Mere p⦄ {q : Type κ} ⦃mq : Mere q⦄ (h : ¬ p ↔ ¬ q) → p ↔ q
-  contrapose_iff₁ h = not_iff_not.0 h
-
-  pub contrapose_iff₂ {ℓ κ} :
-      {p : Type ℓ} ⦃mp : Mere p⦄ {q : Type κ} ⦃mq : Mere q⦄ (h : p ↔ ¬ q) → ¬ p ↔ q
-  contrapose_iff₂ h = Iff.comm.0 (iff_not_comm.0 h)
+  pub eq_of_heq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a a' : α} (h : a ≍ a') → a ≡ a'
+  eq_of_heq h = Root.eq_of_heq h

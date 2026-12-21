@@ -1,752 +1,483 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What walk/deciding/gaps.rt takes from the tables, and how its answers compose.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.ids.types use Label
+-- The rows that a store adds to the new version of memory: what they tell, and what they leave of a
+-- step.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.ids.types use Class, Label
 from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Meaning use Regs, operand
-from Rattle.mid.specs.Ops use compare
-from Rattle.mid.types use BinOp, Cond, Func, Inst, Operand, Reg-Type as Reg, Test-Type as Test
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use Line
+from Rattle.mid.specs.Meaning use Regs, address, operand
+from Rattle.mid.types use Addr, Func, Index, Inst, Operand
 from Rattle.mid_flow.types use dom-Dom as Dom
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Defining use Noted-of
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Reading use
-    Known-Tells, def_Live, def_Shown, is_Makes
+from Rattle.simplify.specs.Lemmas.Walking.Blocks.Fitting use Fixed₁-then
+from Rattle.simplify.specs.Lemmas.Walking.Relating.Spliced use load_spliced
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Making use dom_same, told_at
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Reading use Known-Tells
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Stepping use Told-with
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling use Fixed-self, Has-speaks, Tells-more
 from Rattle.simplify.specs.Lemmas.Walking.Steps.Telling.Composing use Fixed-then
-from Rattle.simplify.specs.Lemmas.Walking.Tests.Conditioning use Says-map, Says-truth
-from Rattle.simplify.specs.Rules.Gaps use
-    Above, AtLeast, Below, BelowBy, BelowFits, Big, Exact, FailsIf, GapFrom, Gapped, Hinted,
-    HoldsIf, Reached, Room, SaysOf, Small, StaysExact, Strict, SumOf, Summed, SumsHold, ToldBy,
-    UpperOf, Wanted
-from Rattle.simplify.specs.Walk.Conditions use LiveTest
-from Rattle.simplify.specs.Walk.Known use k_of, other_of, truth_of
-from Rattle.simplify.specs.Walk.Table use Finds, KeysFit, Recorded, row
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Valuing use fixed₁
+from Rattle.simplify.specs.Rules.Addressing use AddrHas
+from Rattle.simplify.specs.Walk.Between use Framed, Moved
+from Rattle.simplify.specs.Walk.Known use k_of
+from Rattle.simplify.specs.Walk.Storing use
+    Apart, Copies, CopiesRow, CopiesSome, InOrder, IndexMeets, Lasted, Lasts, Reaches, StayApart,
+    row_facts, spliced
+from Rattle.simplify.specs.Walk.Table use DomAbove, Tells, fact_of, row
 from Rattle.simplify.specs.Walk.Told use
-    Fixed, Has, KeyFits, Knows, Live, Noted, Readable, Speaks, Told, WalkOk, looked, out_of,
-    roles_of, tables_of
-from Rattle.simplify.specs.Walk.Values use DefIs, KnownIs, known_at
+    Has, Knows, Noted, RowFits, Speaks, Told, ToldAt, dom_of, out_of, table_of, values_of
+from Rattle.simplify.specs.Walk.Values use KnownIs
 from Rattle.simplify.types use
-    values-known-Known as Known, values-known-Truth as Truth, walk-deciding-gaps-Sum as Sum,
-    walk-state-Tables as Tables, walk-state-Walk as Walk, walk-tables-value_table-Expr as Expr,
-    walk-tables-value_table-Key as Key, walk-tables-value_table-Table as Table,
-    walk-tables-values-Values as Values
-from Rattle.walk_rules.specs.Lemmas.Arith use add_is
-from Rattle.walk_rules.specs.Lemmas.Gaps use
-    above_ult, add_w, add_w_parts, below_ult, down, gap_parts, le_parts, parts-one, rest_plain,
-    rest_tie, small_word, sum_below, ult_above, ult_below, up, word_sum, wrapped_exact
-from Rattle.walk_rules.specs.Lemmas.Gives use Equal, Makes-Bin
-from Rattle.walk_rules.specs.Lemmas.Tests use compare-negated, compare-swapped, negated, swapped
-from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Fits, mask_of
-from Rattle.walk_rules.specs.Words use at
-from Rattle.walk_theory.specs.Facts use Fact, Holds, Names, is, tested
-from Rattle.walk_theory.specs.Leaves use Decides, Under
-from Rattle.wide_run.specs.Run use Mem
-from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
-from RattleLemmas.Integers use leb_by_signs
+    values-known-Known as Known, walk-memory-reach-Reach as Reach, walk-state-Walk as Walk,
+    walk-tables-value_table-Entry as Entry, walk-tables-value_table-Key as Key,
+    walk-tables-value_table-Table as Table, walk-tables-values-Values as Values
+from Rattle.simplify_theory.specs.Lemmas.Uses use All-map
+from Rattle.simplify_theory.specs.Uses use All, index, inputs
+from Rattle.walk_rules.specs.Lemmas.Apart use addresses_apart, reaches_apart
+from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Fits, between, fitted, known, mask_of
+from Rattle.walk_theory.specs.Facts use
+    Fact, Holds, Known as Fact_known, Meets, Names, Stable, current, loaded, within
+from Rattle.walk_theory.specs.Leaves use Under
+from Rattle.walk_theory.specs.Lemmas.Bytes use Stored
+from Rattle.walk_theory.specs.Lemmas.Memory use Wrote-at, load-Stored, load_past, named_here
+from Rattle.walk_theory.specs.Lemmas.Walks use All-split
+from Rattle.walk_theory.specs.Walked use NotIn
+from Rattle.wide_run.specs.Run use Mem, load
 from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use of_ℤ, to_ℤ, w32, w64
-from RattleLemmas.Words use sign_extend, truncate
-from std.Bool use Bool, false, not, true
-from std.List use List, [], ◌∷◌
+from RattleLemmas.Widths use bits, bytes, w64
+from RattleLemmas.Words use truncate
+from native.Bits use two-pow-pos
+from native.Decide use dec_lt, ℕ_discrete as dec_eq
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from std.Option use Option, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- a register that no add wrote is itself
-pub Sum-self : (out : Func) (v : Values) (r : Reg) (s : Sum)
-    → s.base ≡ r
-    → s.by ≡ pos 0
-    → r.id < out.nregs
-    → SumOf out v r s
-Sum-self out v r s base by live = record {
-  live = rw base live;
-  small = rw by (omega, omega);
-  reads = λ fs sc k has. (rw base has,
-      λ area ρ ρ' ε m under.
-        let word : ρ' r.id < 2 ^ 64 = under.0.0 r.id in
-        let same : ρ' r.id ≡ (ρ' r.id + 0 + 2 ^ 64 - 0) % 2 ^ 64 = omega in rw (base, by) same);
+-- ---- a step that adds rows
+pub Lasted-self : (w : Walk) (good : Entry → Type 0) → Lasted w w good
+Lasted-self w good = record {
+  fixed = Fixed-self w;
+  out = refl;
+  values = refl;
+  roles = refl;
+  more = omega;
+  kept = λ i l. refl;
+  added = λ i a b. absurd omega;
 }
 
--- a 64 bit add of a small number
-pub Sum-added :
-    (out : Func) (v : Values) (r : Reg) (s : Sum) (i : Inst) (o : BinOp) (z : Size) (d : Reg)
-    (l n : Operand) (bits : ℕ)
-    → Readable out v
-    → r.id < out.nregs
-    → DefIs i out v (Operand.Reg r)
-    → i ≡ Inst.Bin o z d l n
-    → o ≡ BinOp.Add
-    → z ≡ Size.S64
-    → l ≡ Operand.Reg s.base
-    → n ≡ Operand.Imm bits
-    → sign_extend w32 w64 (bits % 2 ^ 32) ≡ bits
-    → s.by ≡ to_ℤ w64 bits
-    → SumOf out v r s
-Sum-added out v r s i o z d l n bits ok live def is_bin op size lhs rhs fits by =
-    let is_it : i ≡ Inst.Bin BinOp.Add Size.S64 d (Operand.Reg s.base) (Operand.Imm bits) =
-      rw (op, size, lhs, rhs) at is_bin in
-    let def' : DefIs (Inst.Bin BinOp.Add Size.S64 d (Operand.Reg s.base) (Operand.Imm bits)) out v
-        (Operand.Reg r) =
-      subst (λ (j : Inst). DefIs j out v (Operand.Reg r)) is_it def in
-    let sum = word_sum 0 bits fits in
+pub Lasted-Noted : (w w' : Walk) (key : Key) (value : Operand) (good : Entry → Type 0)
+    → Noted w w' key value
+    → ((e : Entry) → e.key ≡ key → e.value ≡ value → good e)
+    → Lasted w w' good
+Lasted-Noted w w' key value good n sound = record {
+  fixed = n.0;
+  out = n.1;
+  values = n.2;
+  roles = n.3;
+  more = n.5.more;
+  kept = n.5.kept;
+  added = λ i a b. let q = n.5.added i a b in (q.2, sound _ q.0 q.1);
+}
+
+pub Lasted-then : (w w₁ w₂ : Walk) (g₁ g₂ g : Entry → Type 0)
+    → Lasted w w₁ g₁
+    → Lasted w₁ w₂ g₂
+    → ((e : Entry) → g₁ e → g e)
+    → ((e : Entry) → g₂ e → g e)
+    → Lasted w w₂ g
+Lasted-then w w₁ w₂ g₁ g₂ g p q up₁ up₂ = record {
+  fixed = Fixed-then w w₁ w₂ p.fixed q.fixed;
+  out = q.out ∙ p.out;
+  values = q.values ∙ p.values;
+  roles = q.roles ∙ p.roles;
+  more = omega (p.more, q.more);
+  kept = λ i l. q.kept i (omega p.more) ∙ p.kept i l;
+  added = λ i a b. elim (dec_lt i (table_of w₁).nentries) [
+    | yes low ↦
+        let r = p.added i a low in
+        let e = q.kept i low in (ap (λ (x : Entry). x.block) e ∙ r.0, subst g (sym e) (up₁ _ r.1))
+    | no high ↦ let r = q.added i omega b in (r.0 ∙ p.fixed.block, up₂ _ r.1)
+  ];
+}
+
+pub Moved-Lasted :
+    (keep : ℕ → Type 0) (sc : ℕ → Bool) (w w₁ w₂ : Walk) (ys : List Line) (good : Entry → Type 0)
+    → Moved keep sc w w₁ ys
+    → Lasted w₁ w₂ good
+    → Moved keep sc w w₂ ys
+Moved-Lasted keep sc w w₁ w₂ ys good M L =
+    let fx = L.fixed in
+    let ev = L.values in
+    let eo = L.out in
+    let er = L.roles in
     record {
-      live = (def_Live out v _ (Operand.Reg r) ok live def').0;
-      small = rw by (sum.1, sum.2);
-      reads = λ fs sc k has.
-          let shown = def_Shown fs sc out v r _ k has def' tt in
-          (shown.1.0,
-            λ area ρ ρ' ε m under.
-              let is_IsWord =
-                is_Makes area ρ ρ' ε m r.id d.id _ _
-                  (Makes-Bin BinOp.Add Size.S64 d (Operand.Reg s.base) (Operand.Imm bits))
-                  (shown.0 area ρ ρ' ε m under) in
-              rw by (
-                is_IsWord
-                ∙ add_is Size.S64 (ρ' s.base.id) bits
-                ∙ (word_sum (ρ' s.base.id) bits fits).0));
+      fixed = Fixed₁-then M.fixed (fixed₁ w₁ w₂ fx);
+      versions_up = omega (M.versions_up, fx.versions);
+      version_up = rw (fx.version, fx.versions) M.version_up;
+      nlog = rw ev M.nlog;
+      log = λ i l. rw ev (M.log i l);
+      entries = omega (M.entries, L.more);
+      kept = λ i l. L.kept i (omega M.entries) ∙ M.kept i l;
+      added = λ i a b. elim (dec_lt i (table_of w₁).nentries) [
+        | yes low ↦ ap (λ (x : Entry). x.block) (L.kept i low) ∙ M.added i a low
+        | no high ↦ (L.added i omega b).0 ∙ M.fixed.block
+      ];
+      regs = rw eo M.regs;
+      area = rw eo M.area;
+      names = λ r u l. rw ev (M.names r u l);
+      roles = λ r l. rw er (M.roles r l);
+      grown = rw eo M.grown;
+      history = rw ev M.history;
+      stays = λ x t. rw ev (M.stays x t);
+      clean = λ x o. rw ev (M.clean x o);
+      homes = λ x t. rw ev (M.homes x t);
     }
 
--- a sum that does not wrap, read
-Exact-read : (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (r : ℕ) (s : Sum)
-    → Knows fs sc out v
-    → Passes (sc s.base.id)
-    → Exact (known_at v s.base.id) s.by
-    → Summed fs r s
-    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
-    → ρ' r + down s.by ≡ ρ' s.base.id + up s.by
-Exact-read fs sc out v r s k has exact sum area ρ ρ' ε m under =
-    let word : ρ' s.base.id < 2 ^ 64 = under.0.0 s.base.id in
-    let bounds = exact (ρ' s.base.id) word (k.known s.base.id has area ρ ρ' ε m under) in
-    rw (sum area ρ ρ' ε m under) (wrapped_exact (ρ' s.base.id) s.by bounds.0 bounds.1)
+pub Lasted-Framed : (w w' : Walk) (good : Entry → Type 0) → Lasted w w' good → Framed w w'
+Lasted-Framed w w' good L = record {
+  source = L.fixed.source;
+  analyses = L.fixed.analyses;
+  stage = L.fixed.stage;
+  out_name = L.fixed.out_name;
+  roles_name = L.fixed.roles_name;
+  t_name = L.fixed.t_name;
+  whole = λ h. rw (← L.out) h;
+}
 
--- the higher of two sums in order
-high_read :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (r : ℕ) (low s : Sum) (strict : ℤ)
-    → Knows fs sc out v
-    → Passes (sc s.base.id)
-    → Exact (known_at v s.base.id) s.by ⊎ Reached low s
-    → Summed fs r s
-    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
-    → ρ' low.base.id + up low.by + up strict + down s.by ≤ ρ' s.base.id + up s.by + down low.by
-    → ρ' r + down s.by ≡ ρ' s.base.id + up s.by
-high_read fs sc out v r low s strict k has (inl exact) sum area ρ ρ' ε m under order =
-    Exact-read fs sc out v r s k has exact sum area ρ ρ' ε m under
-high_read fs sc out v r low s strict k has (inr reached) sum area ρ ρ' ε m under order =
-    let word : ρ' s.base.id < 2 ^ 64 = under.0.0 s.base.id in
-    let adds = reached.0 in
-    let takes = reached.1 in
-    rw (sum area ρ ρ' ε m under) (wrapped_exact (ρ' s.base.id) s.by omega omega)
+-- a row that copies a row of the table as it stood at w₀
+pub copies_kept :
+    (w₀ w : Walk) (good : Entry → Type 0) (before : ℕ) (wd : Width) (at : Addr) (i : ℕ) (e : Entry)
+    → Lasted w₀ w good
+    → i < (table_of w₀).nentries
+    → CopiesRow w before wd at i e
+    → CopiesSome w₀ before wd at e
+copies_kept w₀ w good before wd at i e L low c = (i, low,
+    rw (L.kept i low, dom_same w₀ w L.fixed, L.fixed.block, L.fixed.version, L.values) at c)
 
--- the gap that two sums and a fact between them give
-pub gap_from : (out : Func) (v : Values) (p q low high : Reg) (strict : ℤ) (a b : Sum)
-    → SumOf out v p a
-    → SumOf out v q b
-    → a.base.id ≡ low.id
-    → b.base.id ≡ high.id
-    → Exact (known_at v a.base.id) a.by
-    → Exact (known_at v b.base.id) b.by
-    → Strict strict
-    → GapFrom out v p q strict low high (
-        Option.some (
-          to_ℤ w64 (
-            of_ℤ w64 (
-              to_ℤ w64 (of_ℤ w64 (to_ℤ w64 (of_ℤ w64 a.by) +ℤ to_ℤ w64 (of_ℤ w64 strict)))
-              -ℤ to_ℤ w64 (of_ℤ w64 b.by)))))
-gap_from out v p q low high strict a b sa sb is_low is_high ea eb st fs sc k hp hq below area ρ ρ' ε
-      m under =
-    let ra = sa.reads fs sc k hp in
-    let rb = sb.reads fs sc k hq in
-    let xa = Exact-read fs sc out v p.id a k ra.0 ea ra.1 area ρ ρ' ε m under in
-    let xb = Exact-read fs sc out v q.id b k rb.0 eb rb.1 area ρ ρ' ε m under in
-    let order = below area ρ ρ' ε m under in
-    let parts =
-      gap_parts a.by strict b.by (let s = sa.small.0 in omega) (let s = sa.small.1 in omega)
-        (let s = st.0 in omega) st.1 (let s = sb.small.0 in omega) let s = sb.small.1 in omega in
-    let ds = st.1 in
-    let ya : ρ' p.id + down a.by ≡ ρ' low.id + up a.by = rw is_low at xa in
-    let yb : ρ' q.id + down b.by ≡ ρ' high.id + up b.by = rw is_high at xb in omega
+-- ---- the facts of a run of rows
+pub rows_all : (P : Fact → Type 0) (t : Table) (i k : ℕ)
+    → ((j : ℕ) → i ≤ j → j < i + k → P (fact_of (row t j).key (row t j).value))
+    → All P (row_facts t i k)
+rows_all P t i zero h = tt
+rows_all P t i (suc k) h = (h i omega omega, rows_all P t (suc i) k λ j a b. h j omega omega)
 
--- a register that no fact outside the scope may name
-pub in_scope : (sc : ℕ → Bool) (r : ℕ) → (¬ Passes (sc r) → ¬ (r ≡ r)) → Passes (sc r)
-in_scope sc r h = on (sc r) refl
-  where
-    on : (b : Bool) → sc r ≡ b → Passes (sc r)
-    on true e = rw e tt
-    on false e = absurd (h (λ t. rw e at t) refl)
+pub rows_at : (P : Fact → Type 0) (t : Table) (i k j : ℕ)
+    → All P (row_facts t i k)
+    → i ≤ j
+    → j < i + k
+    → P (fact_of (row t j).key (row t j).value)
+rows_at P t i zero j a l u = absurd omega
+rows_at P t i (suc k) j a l u = elim (dec_eq j i) [
+  | yes e ↦ rw e a.0
+  | no e ↦ rows_at P t (suc i) k j a.1 omega omega
+]
 
--- the registers of a row's test are in the scope
-row_has :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (tb : Table) (d : Dom) (at : Label)
-    (c : Cond) (w : Width) (a b : Reg) (x : Bool)
-    → Told fs sc out v tb d at
-    → KeysFit tb
-    → Recorded d tb at (Test.Int c w (Operand.Reg a) (Operand.Reg b)) x
-    → Passes (sc a.id) × Passes (sc b.id)
-row_has fs sc out v tb d at c w a b x told outcomes found =
-    let i = found.0 in
-    let low = found.1 in
-    let key = found.2 in
-    let spoken = (told.spoken i low found.3).0 in
-    let said : (y : Bool)
-        → Speaks sc (tested (Test.Int c w (Operand.Reg a) (Operand.Reg b)) y)
-        → Passes (sc a.id) × Passes (sc b.id) =
-      λ y s. (in_scope sc a.id λ out. (s a.id out).0, in_scope sc b.id λ out. (s b.id out).1) in
-    let fits : KeyFits (Key.Outcome (Test.Int c w (Operand.Reg a) (Operand.Reg b)))
-        (row tb i).value =
-      rw key at (outcomes i low) in
-    elim fits [
-      | inl e ↦ said false (rw (key, e) at spoken)
-      | inr e ↦ said true (rw (key, e) at spoken)
+-- rows that say what they say, added to what is told
+pub Told-rows :
+    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (t t' : Table) (d : Dom) (b : Label)
+    → Told fs sc out v t d b
+    → t.nentries ≤ t'.nentries
+    → ((i : ℕ) → i < t.nentries → row t' i ≡ row t i)
+    → ((i : ℕ)
+        → t.nentries ≤ i
+        → i < t'.nentries
+        → Tells fs (fact_of (row t' i).key (row t' i).value)
+          × Speaks sc (fact_of (row t' i).key (row t' i).value)
+          × Has sc (row t' i).value
+          × RowFits fs (row t' i).key (row t' i).value)
+    → Told fs sc out v t' d b
+Told-rows fs sc out v t t' d b h more kept new = record {
+  knows = h.knows;
+  rows = λ i l a. elim (dec_lt i t.nentries) [
+    | yes low ↦
+        let e = kept i low in
+        subst (λ (r : Entry). Tells fs (fact_of r.key r.value)) (sym e)
+          (h.rows i low (subst (λ (r : Entry). DomAbove d r.block b) e a))
+    | no high ↦ (new i omega l).0
+  ];
+  spoken = λ i l a. elim (dec_lt i t.nentries) [
+    | yes low ↦
+        let e = kept i low in
+        subst (λ (r : Entry). Speaks sc (fact_of r.key r.value) × Has sc r.value) (sym e)
+          (h.spoken i low (subst (λ (r : Entry). DomAbove d r.block b) e a))
+    | no high ↦ let q = new i omega l in (q.1, q.2)
+  ];
+  logged = h.logged;
+  loads = λ i l a. elim (dec_lt i t.nentries) [
+    | yes low ↦
+        let e = kept i low in
+        subst (λ (r : Entry). RowFits fs r.key r.value) (sym e)
+          (h.loads i low (subst (λ (r : Entry). DomAbove d r.block b) e a))
+    | no high ↦ (new i omega l).3
+  ];
+}
+
+-- what is told after the rows of the new version
+pub told_Lasted :
+    (fs : List Fact) (sc : ℕ → Bool) (w w' : Walk) (good : Entry → Type 0) (old n : ℕ) (y : Inst)
+    → ToldAt fs sc w
+    → Lasted w w' good
+    → ((i : ℕ)
+        → (table_of w).nentries ≤ i
+        → i < (table_of w').nentries
+        → Lasts fs sc old n y (row (table_of w') i))
+    → ToldAt
+        (row_facts
+            (table_of w')
+            (table_of w).nentries
+            ((table_of w').nentries - (table_of w).nentries)
+          ++ fs)
+        sc w'
+told_Lasted fs sc w w' good old n y h L rows =
+    let t' = table_of w' in
+    let n₀ = (table_of w).nentries in
+    let k = t'.nentries - n₀ in
+    let more = L.more in
+    let gs = row_facts t' n₀ k in
+    let speaks : All (Speaks sc) gs =
+      rows_all (Speaks sc) t' n₀ k λ j a b. let q = rows j a omega in rw q.key q.speaks in
+    let stable : All Stable gs =
+      rows_all Stable t' n₀ k λ j a b. let q = rows j a omega in rw q.key tt in
+    let told₁ : Told (gs ++ fs) sc (out_of w) (values_of w) (table_of w) (dom_of w) w.block =
+      Told-with fs gs sc (out_of w) (values_of w) (table_of w) (dom_of w) w.block h speaks stable in
+    let told₂ =
+      Told-rows (gs ++ fs) sc (out_of w) (values_of w) (table_of w) t' (dom_of w) w.block told₁ more
+        L.kept
+        λ i a b.
+          let q = rows i a b in
+          (λ area ρ ρ' ε m under.
+              rows_at (Holds area ρ ρ' ε m) t' n₀ k i
+                (All-split (Holds area ρ ρ' ε m) gs fs under.1).0 a omega,
+            rw q.key q.speaks, q.has,
+            rw q.key (
+              Tells-more fs gs (within (row t' i).value (known 0 (mask_of (width q.read)) 0))
+                q.fits)) in
+    told_at (gs ++ fs) sc w' (out_of w) (values_of w) t' (dom_of w) w.block told₂ L.out L.values
+      refl (dom_same w w' L.fixed) L.fixed.block
+
+-- ---- the two kinds of row
+-- what a Known that fits says of a word
+pub fit_low : (w₁ : Width) (k : Fact_known)
+    → Fits (width w₁) k
+    → (x : ℕ) → Meets k x
+    → Meets (known 0 (mask_of (width w₁)) 0) x
+fit_low w₁ k f x m = between omega (omega (fitted (width w₁) k f m, two-pow-pos (bits (width w₁))))
+
+pub Speaks-loaded : (sc : ℕ → Bool) (n : ℕ) (o : Operand) (w₁ : Width) (a : Addr)
+    → Has sc o
+    → AddrHas sc a
+    → Speaks sc (loaded n o w₁ a)
+Speaks-loaded sc n o w₁ a here has r out = (Has-speaks sc o here r out,
+    All-map (Has sc) (NotIn r) (inputs (Inst.Lea (record { id = 0 }) a))
+      (λ p h. Has-speaks sc p h r out) has)
+
+pub bytes_most : (w : Width) → bytes (width w) ≤ 8
+bytes_most Width.W8 = omega
+bytes_most Width.W16 = omega
+bytes_most Width.W32 = omega
+bytes_most Width.W64 = omega
+
+-- two ranges that are apart share no byte
+pub ranges_Apart : (area : ℕ) (ρ : Regs) (w : Width) (a : Addr) (x : Width) (b : Addr)
+    → address area ρ a + bytes (width w) < 2 ^ 64
+    → address area ρ b + bytes (width x) < 2 ^ 64
+    → Apart w a x b
+    → (address area ρ b + bytes (width x) ≤ address area ρ a)
+      ⊎ (address area ρ a + bytes (width w) ≤ address area ρ b)
+ranges_Apart area ρ w a x b f₁ f₂ h =
+    addresses_apart area ρ a b (bytes (width w)) (bytes (width x)) h.0 h.1 h.2 h.3
+      (omega only (bytes_most w)) (omega only (bytes_most x)) h.4 f₁ f₂
+
+pub Apart-stays :
+    (v : Values) (w : Width) (a : Addr) (x : Width) (b : Addr) → Apart w a x b → StayApart v w a x b
+Apart-stays v w a x b h area ρ p q f₁ f₂ = ranges_Apart area ρ w a x b f₁ f₂ h
+
+pub Reaches-stay : (v : Values) (w : Width) (a : Addr) (x : Width) (b : Addr) (one other : Reach)
+    → a.base ≡ b.base
+    → Reaches v w a.index (Option.some one)
+    → Reaches v x b.index (Option.some other)
+    → InOrder a.disp one.to b.disp other.from ⊎ InOrder b.disp other.to a.disp one.from
+    → StayApart v w a x b
+Reaches-stay v w a x b one other base R S order area ρ p q f₁ f₂ =
+    let i = R.2 area ρ p in
+    let j = S.2 area ρ q in
+    elim order [
+      | inl up ↦
+          reaches_apart area ρ a b _ _ one.to other.from base up.0 up.1 (bytes_most x) R.1 S.0 i.1
+            j.0 (omega (j.1, S.1)) up.2 f₁ f₂
+      | inr down ↦
+          elim (reaches_apart area ρ b a _ _ other.to one.from (sym base) down.0 down.1
+            (bytes_most w) S.1 R.0 j.1 i.0 (omega (i.1, R.1)) down.2 f₂ f₁) [
+              | inl c ↦ inr c
+              | inr c ↦ inl c
+            ]
     ]
 
--- a register that fits a width, read
-pub Fits-read : (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (w : Width) (a : Reg)
+-- a register that is not outside the scope is in it
+in_scope : (sc : ℕ → Bool) (r : ℕ) → (¬ Passes (sc r) → ⊥) → Passes (sc r)
+in_scope sc r h = by (sc r) h
+  where
+    by : (b : Bool) → (¬ Passes b → ⊥) → Passes b
+    by true k = tt
+    by false k = absurd (k λ t. t)
+
+index_meets : (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (i : Index)
     → Knows fs sc out v
-    → Passes (sc a.id)
-    → Fits (width w) (k_of (known_at v a.id))
+    → ((r : ℕ) → ¬ Passes (sc r) → NotIn r (index i))
     → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
-    → ρ' a.id ≤ mask_of (width w)
-Fits-read fs sc out v w a k has fit area ρ ρ' ε m under =
-    let meets = k.known a.id has area ρ ρ' ε m under in let top = meets.1 in omega
+    → IndexMeets v ρ' i
+index_meets fs sc out v Index.None knows h area ρ ρ' ε m under = tt
+index_meets fs sc out v (Index.Scaled r k) knows h area ρ ρ' ε m under =
+    knows.known r.id (in_scope sc r.id λ o. h r.id o refl) area ρ ρ' ε m under
 
--- a recorded test of two registers that fit its width
-pub hint_holds :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (tb : Table) (d : Dom) (at : Label)
-    (w : Width) (a b low high : Reg) (g : Option ℤ)
-    → Told fs sc out v tb d at
-    → KeysFit tb
-    → Decides fs (Test.Int Cond.Ult w (Operand.Reg a) (Operand.Reg b)) true
-    → Recorded d tb at (Test.Int Cond.Ult w (Operand.Reg a) (Operand.Reg b)) true
-    → Fits (width w) (k_of (known_at v a.id))
-    → Fits (width w) (k_of (known_at v b.id))
-    → GapFrom out v a b (pos 1) low high g
-    → Gapped fs low.id high.id g
-hint_holds fs sc out v tb d at w a b low high g told outcomes decides found fa fb from =
-    let has = row_has fs sc out v tb d at Cond.Ult w a b true told outcomes found in
-    from fs sc told.knows has.0 has.1 λ area ρ ρ' ε m under.
-      ult_below (width w) (ρ' a.id) (ρ' b.id)
-        (Fits-read fs sc out v w a told.knows has.0 fa area ρ ρ' ε m under)
-        (Fits-read fs sc out v w b told.knows has.1 fb area ρ ρ' ε m under)
-        (decides area ρ ρ' ε m under)
+-- a row of the old version, of a range that the store did not touch
+pub Lasts-copied :
+    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (t : Table) (d : Dom) (b : Label)
+    (old n : ℕ) (wd : Width) (a : Addr) (r : Operand) (j : ℕ) (e : Entry)
+    → Told fs sc out v t d b
+    → AddrHas sc a
+    → j < t.nentries
+    → Copies v d b old n wd a (row t j) e
+    → Lasts fs sc old n (Inst.Store wd a r) e
+Lasts-copied fs sc out v t d b old n wd a r j e told has_a low c =
+    let from = c.from in
+    let says : Tells fs (loaded old (row t j).value c.read c.addr) =
+      rw from at (told.rows j low c.above) in
+    let spoken = told.spoken j low c.above in
+    let speaks₀ : Speaks sc (loaded old (row t j).value c.read c.addr) = rw from at spoken.0 in
+    let speaks₁ : Speaks sc (loaded n (row t j).value c.read c.addr) = λ q o. speaks₀ q o in
+    let fits₀ : Tells fs (within (row t j).value (known 0 (mask_of (width c.read)) 0)) =
+      rw from at (told.loads j low c.above) in
+    record {
+      read = c.read;
+      addr = c.addr;
+      class = c.class;
+      key = c.to;
+      speaks = rw c.value speaks₁;
+      has = rw c.value spoken.1;
+      fits = rw c.value fits₀;
+      holds = λ area ρ ρ' ε m m' under eff.
+          let h₀ = says area ρ ρ' ε m (under.0, under.1.1) in
+          let W = Wrote-at area ρ' m m' wd a r eff in
+          let stored =
+            index_meets fs sc out v a.index told.knows (Has-speaks sc (index a.index) has_a.1.0)
+              area ρ ρ' ε m (under.0, under.1.1) in
+          let read =
+            index_meets fs sc out v c.addr.index told.knows (λ q o. (speaks₀ q o).1.1.0) area ρ ρ' ε
+              m (under.0, under.1.1) in
+          let apart = c.apart area ρ' stored read W.0 h₀.0 in
+          let before : load m (bytes (width c.read)) (address area ρ' c.addr)
+              ≡ some (truncate (width c.read) (operand ρ' (row t j).value)) =
+            rw under.1.0 h₀.1 in
+          let after =
+            load_past m m' (bytes (width wd)) _ _ (bytes (width c.read)) _ _ W.1 apart before in
+          (h₀.0, rw (named_here ε n m', c.value) after);
+    }
 
-pub hint_fails :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (tb : Table) (d : Dom) (at : Label)
-    (w : Width) (a b low high : Reg) (g : Option ℤ)
-    → Told fs sc out v tb d at
-    → KeysFit tb
-    → Decides fs (Test.Int Cond.Ult w (Operand.Reg a) (Operand.Reg b)) false
-    → Recorded d tb at (Test.Int Cond.Ult w (Operand.Reg a) (Operand.Reg b)) false
-    → Fits (width w) (k_of (known_at v a.id))
-    → Fits (width w) (k_of (known_at v b.id))
-    → GapFrom out v b a (pos 0) low high g
-    → Gapped fs low.id high.id g
-hint_fails fs sc out v tb d at w a b low high g told outcomes decides found fa fb from =
-    let has = row_has fs sc out v tb d at Cond.Ult w a b false told outcomes found in
-    from fs sc told.knows has.1 has.0 λ area ρ ρ' ε m under.
-      ult_above (width w) (ρ' a.id) (ρ' b.id)
-        (Fits-read fs sc out v w a told.knows has.0 fa area ρ ρ' ε m under)
-        (Fits-read fs sc out v w b told.knows has.1 fb area ρ ρ' ε m under)
-        (decides area ρ ρ' ε m under)
+-- the row of the word that was stored
+pub Lasts-word :
+    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (old n : ℕ) (wd : Width) (a : Addr)
+    (r o : Operand) (k : Known) (c : Class) (e : Entry)
+    → Knows fs sc out v
+    → AddrHas sc a
+    → Has sc o
+    → KnownIs k v o
+    → Fits (width wd) (k_of k)
+    → e.key ≡ Key.Load wd a c n
+    → e.value ≡ o
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+        → Under (current old ∷ fs) area ρ ρ' ε m
+        → truncate (width wd) (operand ρ' o) ≡ truncate (width wd) (operand ρ' r))
+    → Lasts fs sc old n (Inst.Store wd a r) e
+Lasts-word fs sc out v old n wd a r o k c e knows has_a has_o is fits key val same = record {
+  read = wd;
+  addr = a;
+  class = c;
+  key = key;
+  speaks = rw val (Speaks-loaded sc n o wd a has_o has_a);
+  has = rw val has_o;
+  fits = rw val λ area ρ ρ' ε m under.
+      fit_low wd (k_of k) fits _ (Known-Tells fs sc out v o k knows has_o is area ρ ρ' ε m under);
+  holds = λ area ρ ρ' ε m m' under eff.
+      let W = Wrote-at area ρ' m m' wd a r eff in
+      (W.0, rw (named_here ε n m', val, same area ρ ρ' ε m under) (load-Stored m m' wd _ _ W.1));
+}
 
-abbrev pub WantedOf : Sum → ℤ → Sum → ℤ
-WantedOf a strict b = to_ℤ w64 (
-    of_ℤ w64 (
-      to_ℤ w64 (of_ℤ w64 (to_ℤ w64 (of_ℤ w64 a.by) +ℤ to_ℤ w64 (of_ℤ w64 strict)))
-      -ℤ to_ℤ w64 (of_ℤ w64 b.by)))
-
--- a gap at least what two sums ask
-pub sums_by : (fs : List Fact) (sc : ℕ → Bool) (v : Values) (strict z : ℤ) (la ha : Sum)
-    → Big la.by
-    → Big ha.by
-    → (up strict ≤ 2 ^ 38) × (down strict ≡ 0)
-    → Exact (known_at v ha.base.id) ha.by ⊎ Reached la ha
-    → StaysExact (known_at v la.base.id) la.by
+-- the row of the word round a store inside it
+pub Lasts-own :
+    (fs : List Fact) (sc : ℕ → Bool) (old n : ℕ) (wd : Width) (a start : Addr)
+    (r value before : Operand) (by : ℕ) (e : Entry)
+    → by + bytes (width wd) ≤ 8
+    → e.key ≡ Key.Load Width.W64 start Class.Float n
+    → e.value ≡ value
+    → Has sc value
+    → AddrHas sc start
     → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
         → Under fs area ρ ρ' ε m
-        → ρ' la.base.id + up z ≤ ρ' ha.base.id + down z)
-    → up (WantedOf la strict ha) + down z ≤ up z + down (WantedOf la strict ha)
-    → SumsHold fs sc v la ha strict
-sums_by fs sc v strict z la ha bl bh st high low gap reach = record {
-  exact = high;
-  stays = low;
-  order = λ area ρ ρ' ε m under.
-      let far = gap area ρ ρ' ε m under in
-      let parts = gap_parts la.by strict ha.by bl.0 bl.1 st.0 st.1 bh.0 bh.1 in
-      let ds = st.1 in omega;
+        → operand ρ' value < 2 ^ 64)
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+        → Under (current old ∷ fs) area ρ ρ' ε m
+        → (address area ρ' start + 8 < 2 ^ 64)
+          × (load m 8 (address area ρ' start) ≡ some (truncate w64 (operand ρ' before)))
+          × (address area ρ' a ≡ address area ρ' start + by)
+          × (operand ρ' value
+              ≡ spliced by wd
+                  (truncate w64 (operand ρ' before))
+                  (truncate (width wd) (operand ρ' r))))
+    → Lasts fs sc old n (Inst.Store wd a r) e
+Lasts-own fs sc old n wd a start r value before by e room key val has_v has_s small row = record {
+  read = Width.W64;
+  addr = start;
+  class = Class.Float;
+  key = key;
+  speaks = rw val (Speaks-loaded sc n value Width.W64 start has_v has_s);
+  has = rw val has_v;
+  fits = rw val λ area ρ ρ' ε m under. let q = small area ρ ρ' ε m under in between omega omega;
+  holds = λ area ρ ρ' ε m m' under eff.
+      let W = Wrote-at area ρ' m m' wd a r eff in
+      let L = row area ρ ρ' ε m under in
+      let s = address area ρ' start in
+      let St : Stored m (bytes (width wd)) (s + by) (operand ρ' r) m' = rw L.2 at W.1 in
+      let after = load_spliced m m' wd by s (operand ρ' r) _ under.0.1.0 room St L.1 in
+      let whole : truncate w64 (operand ρ' value) ≡ operand ρ' value =
+        mod-eq_of_lt (small area ρ ρ' ε m (under.0, under.1.1)) in
+      (L.0, rw (named_here ε n m', val, whole, L.3) after);
 }
 
--- two sums of one register
-pub sums_same : (fs : List Fact) (sc : ℕ → Bool) (v : Values) (strict : ℤ) (la ha : Sum)
-    → Big la.by
-    → Big ha.by
-    → (up strict ≤ 2 ^ 38) × (down strict ≡ 0)
-    → Exact (known_at v ha.base.id) ha.by ⊎ Reached la ha
-    → StaysExact (known_at v la.base.id) la.by
-    → la.base.id ≡ ha.base.id
-    → Passes (leb_by_signs (WantedOf la strict ha) (pos 0))
-    → SumsHold fs sc v la ha strict
-sums_same fs sc v strict la ha bl bh st high low same t =
-    sums_by fs sc v strict (pos 0) la ha bl bh st high low (λ area ρ ρ' ε m under. rw same omega)
-      (le_parts (WantedOf la strict ha) (pos 0) t)
-
--- a distance that a search found
-pub sums_far : (fs : List Fact) (sc : ℕ → Bool) (v : Values) (strict : ℤ) (la ha : Sum)
-    → Big la.by
-    → Big ha.by
-    → (up strict ≤ 2 ^ 38) × (down strict ≡ 0)
-    → Exact (known_at v ha.base.id) ha.by ⊎ Reached la ha
-    → StaysExact (known_at v la.base.id) la.by
-    → Below fs la.base.id ha.base.id (WantedOf la strict ha)
-    → down (WantedOf la strict ha) ≡ 0
-    → SumsHold fs sc v la ha strict
-sums_far fs sc v strict la ha bl bh st high low far d =
-    sums_by fs sc v strict (WantedOf la strict ha) la ha bl bh st high low
-      (λ area ρ ρ' ε m under. let g = far area ρ ρ' ε m under in omega) omega
-
--- two sums with an order between them order the registers
-pub Below-of_sums :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (a b : Reg) (strict : ℤ)
-    (la ha : Sum)
-    → SumOf out v a la
-    → SumOf out v b ha
-    → Knows fs sc out v
-    → Passes (sc a.id)
-    → Passes (sc b.id)
-    → SumsHold fs sc v la ha strict
-    → Below fs a.id b.id strict
-Below-of_sums fs sc out v a b strict la ha sa sb k in_a in_b h area ρ ρ' ε m under =
-    let ra = sa.reads fs sc k in_a in
-    let rb = sb.reads fs sc k in_b in
-    let x = ρ' la.base.id in
-    let word : x < 2 ^ 64 = under.0.0 la.base.id in
-    let top : ρ' b.id < 2 ^ 64 = under.0.0 b.id in
-    let order = h.order area ρ ρ' ε m under in
-    let eb =
-      high_read fs sc out v b.id la ha strict k rb.0 h.exact rb.1 area ρ ρ' ε m under order in
-    let room : x + up la.by + up strict ≤ ρ' b.id + down la.by = omega in
-    let which : (down la.by ≡ 0)
-        ⊎ ((down la.by ≤ x + up la.by) × (x + up la.by < 2 ^ 64 + down la.by)) =
-      elim h.stays [
-        | inl d ↦ inl d
-        | inr e ↦ inr (e x word (k.known la.base.id ra.0 area ρ ρ' ε m under))
-      ] in
-    rw (ra.1 area ρ ρ' ε m under) (sum_below x (ρ' b.id) (up strict) la.by top which room)
-
--- the order of a sum above is the order of the sum below it
-pub sums_raised :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (strict : ℤ) (la ha top : Sum)
-    → Above out v la top
-    → Knows fs sc out v
-    → Passes (sc la.base.id)
-    → Passes (sc ha.base.id)
-    → SumsHold fs sc v top ha strict
-    → SumsHold fs sc v la ha strict
-sums_raised fs sc out v strict la ha top above k in_l in_h h = record {
-  exact = elim h.exact [ inl e ↦ inl e | inr r ↦ inr (above.low_adds, r.1) ];
-  stays = inl above.low_adds;
-  order = λ area ρ ρ' ε m under.
-      let word : ρ' ha.base.id < 2 ^ 64 = under.0.0 ha.base.id in
-      let high : ρ' ha.base.id + up ha.by < 2 ^ 64 + down ha.by = elim h.exact [
-        | inl e ↦ (e _ word (k.known ha.base.id in_h area ρ ρ' ε m under)).1
-        | inr r ↦ omega r.1
-      ] in
-      let order = h.order area ρ ρ' ε m under in
-      let dl = above.low_adds in
-      let dt = above.top_adds in
-      let raised = (above.reads fs sc k in_l).1 area ρ ρ' ε m under omega in omega;
+-- the row of the word beside it, which the store left alone
+pub Lasts-beside :
+    (fs : List Fact) (sc : ℕ → Bool) (old n : ℕ) (wd : Width) (a at : Addr)
+    (r value before : Operand) (e : Entry)
+    → e.key ≡ Key.Load Width.W64 at Class.Float n
+    → e.value ≡ value
+    → Has sc value
+    → AddrHas sc at
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+        → Under fs area ρ ρ' ε m
+        → (operand ρ' value ≡ operand ρ' before) × (operand ρ' before < 2 ^ 64))
+    → ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+        → Under (current old ∷ fs) area ρ ρ' ε m
+        → (address area ρ' at + 8 < 2 ^ 64)
+          × (load m 8 (address area ρ' at) ≡ some (truncate w64 (operand ρ' before)))
+          × ((address area ρ' at + 8 ≤ address area ρ' a)
+              ⊎ (address area ρ' a + bytes (width wd) ≤ address area ρ' at)))
+    → Lasts fs sc old n (Inst.Store wd a r) e
+Lasts-beside fs sc old n wd a at r value before e key val has_v has_at is row = record {
+  read = Width.W64;
+  addr = at;
+  class = Class.Float;
+  key = key;
+  speaks = rw val (Speaks-loaded sc n value Width.W64 at has_v has_at);
+  has = rw val has_v;
+  fits = rw val λ area ρ ρ' ε m under. let q = is area ρ ρ' ε m under in between omega omega;
+  holds = λ area ρ ρ' ε m m' under eff.
+      let W = Wrote-at area ρ' m m' wd a r eff in
+      let L = row area ρ ρ' ε m under in
+      let after = load_past m m' (bytes (width wd)) _ _ 8 _ _ W.1 L.2 L.1 in
+      let same = (is area ρ ρ' ε m (under.0, under.1.1)).0 in
+      (L.0, rw (named_here ε n m', val, same) after);
 }
-
--- what is below a word that fits reads as below
-pub holds_of : (fs : List Fact) (w : Width) (a b : Reg)
-    → BelowFits fs w a b (pos 1)
-    → Decides fs (Test.Int Cond.Ult w (Operand.Reg a) (Operand.Reg b)) true
-holds_of fs w a b h area ρ ρ' ε m under =
-    let x = h area ρ ρ' ε m under in below_ult (width w) (ρ' a.id) (ρ' b.id) x.0 x.1
-
-pub fails_of : (fs : List Fact) (w : Width) (a b : Reg)
-    → BelowFits fs w b a (pos 0)
-    → Decides fs (Test.Int Cond.Ult w (Operand.Reg a) (Operand.Reg b)) false
-fails_of fs w a b h area ρ ρ' ε m under =
-    let x = h area ρ ρ' ε m under in above_ult (width w) (ρ' a.id) (ρ' b.id) x.0 x.1
-
--- a test read the other way round
-pub asks_turned :
-    (out : Func) (t : Tables) (d : Dom) (at : Label) (r : Truth) (c : Cond) (w : Width)
-    (a b : Operand)
-    → SaysOf out t d at (Test.Int c w b a) r
-    → SaysOf out t d at (Test.Int (swapped c) w a b) r
-asks_turned out t d at r c w a b h fs sc told has =
-    Says-map r (Decides fs (Test.Int c w b a)) (Decides fs (Test.Int (swapped c) w a b))
-      (λ x e area ρ ρ' ε m under. compare-swapped c _ _ _ ∙ e area ρ ρ' ε m under)
-      (h fs sc told (has.1.0, (has.0, tt)))
-
--- the opposite test
-pub asks_negated :
-    (out : Func) (t : Tables) (d : Dom) (at : Label) (r : Truth) (c : Cond) (w : Width)
-    (a b : Operand)
-    → SaysOf out t d at (Test.Int c w a b) r
-    → SaysOf out t d at (Test.Int (negated c) w a b) (other_of r)
-asks_negated out t d at Truth.Holds c w a b h fs sc told has =
-    λ area ρ ρ' ε m under. compare-negated c _ _ _ ∙ ap not (h fs sc told has area ρ ρ' ε m under)
-asks_negated out t d at Truth.Fails c w a b h fs sc told has =
-    λ area ρ ρ' ε m under. compare-negated c _ _ _ ∙ ap not (h fs sc told has area ρ ρ' ε m under)
-asks_negated out t d at Truth.Unknown c w a b h fs sc told has = tt
-
--- the operands of a test of two registers
-pub Live-Regs : (out : Func) (t : Test) (c : Cond) (w : Width) (l r : Operand) (a b : Reg)
-    → LiveTest out t
-    → t ≡ Test.Int c w l r
-    → l ≡ Operand.Reg a
-    → r ≡ Operand.Reg b
-    → (a.id < out.nregs) × (b.id < out.nregs)
-Live-Regs out t c w l r a b live is_int left right =
-    let h : LiveTest out (Test.Int c w (Operand.Reg a) (Operand.Reg b)) =
-      rw (is_int, left, right) at live in
-    (h.0, h.1.0)
-
--- a row, and then the hints: what remember told stands
-pub Noted-Hinted : (w w₁ w₂ : Walk) (key : Key) (value : Operand)
-    → WalkOk w
-    → Noted w w₁ key value
-    → Fixed w₁ w₂
-    → out_of w₂ ≡ out_of w₁
-    → roles_of w₂ ≡ roles_of w₁
-    → Hinted (tables_of w₁) (tables_of w₂)
-    → Live (out_of w) value
-    → KeyFits key value
-    → WalkOk w₂ × Noted w w₂ key value
-Noted-Hinted w w₁ w₂ key value ok noted fx eo er hinted live fits =
-    Noted-of w w₂ key value ok (Fixed-then w w₁ w₂ noted.0 fx) (eo ∙ noted.1)
-      (hinted.values ∙ noted.2) (er ∙ noted.3) (rw hinted.table noted.4) (rw hinted.table noted.5)
-      live fits
-
-pub def_moved : (i : Inst) (out : Func) (v : Values) (o o' : Operand)
-    → DefIs i out v o
-    → o ≡ o'
-    → DefIs i out v o'
-def_moved i out v o o' h e = subst (DefIs i out v) e h
-
-sub-not_nop : (d end from : Reg)
-    → ¬ (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg end) (Operand.Reg from) ≡ Inst.Nop)
-sub-not_nop d end from e = subst (λ (j : Inst). Passes (looked j)) e tt
-
--- the registers of a subtraction
-pub rest_Live : (out : Func) (v : Values) (l : Operand) (d end from : Reg)
-    → Readable out v
-    → Live out l
-    → DefIs (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg end) (Operand.Reg from)) out v l
-    → (from.id < out.nregs) × (end.id < out.nregs)
-rest_Live out v l d end from ok live def =
-    let inputs = def_Live out v _ l ok live def in (inputs.1.0, inputs.0)
-
-rest_read :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (l : Operand) (d end from : Reg)
-    → Knows fs sc out v
-    → Has sc l
-    → DefIs (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg end) (Operand.Reg from)) out v l
-    → Passes (sc end.id)
-      × Passes (sc from.id)
-      × Equal fs (λ ρ. operand ρ l) λ ρ. at Size.S64 BinOp.Sub (ρ end.id) (ρ from.id)
-rest_read fs sc out v (Operand.Imm n) d end from k has def = absurd (sub-not_nop d end from def)
-rest_read fs sc out v (Operand.Reg r) d end from k has def =
-    let shown = def_Shown fs sc out v r _ k has def tt in
-    (shown.1.0, shown.1.1.0,
-      λ area ρ ρ' ε m under.
-        is_Makes area ρ ρ' ε m r.id d.id _ _
-          (Makes-Bin BinOp.Sub Size.S64 d (Operand.Reg end) (Operand.Reg from))
-          (shown.0 area ρ ρ' ε m under))
-
--- a test of a difference that a gap settles
-pub asks_rest :
-    (out : Func) (t : Tables) (dm : Dom) (at₀ : Label) (c : Cond) (l : Operand) (d end from : Reg)
-    (n : ℕ) (strict : ℤ) (x : Bool)
-    → DefIs (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg end) (Operand.Reg from)) out t.values l
-    → ((p q : ℕ)
-        → p + up strict ≤ q
-        → q < 2 ^ 64
-        → compare c w64 (truncate w64 (at Size.S64 BinOp.Sub q p)) (truncate w64 n) ≡ x)
-    → BelowBy out t dm at₀ from end strict
-    → SaysOf out t dm at₀ (Test.Int c Width.W64 l (Operand.Imm n)) (truth_of x)
-asks_rest out t dm at₀ c l d end from n strict x def word below fs sc told has =
-    let rd = rest_read fs sc out t.values l d end from told.knows has.0 def in
-    Says-truth fs (Test.Int c Width.W64 l (Operand.Imm n)) x λ area ρ ρ' ε m under.
-      rw (rd.2 area ρ ρ' ε m under)
-        (word _ _ (below fs sc told rd.1 rd.0 area ρ ρ' ε m under) (under.0.0 end.id))
-
--- a difference less a number, where the gap between its operands covers that and more
-pub leaves_least :
-    (out : Func) (t : Tables) (dm : Dom) (at₀ : Label) (a d end from : Reg) (s : Sum) (least : ℕ)
-    (strict : ℤ)
-    → SumOf out t.values a s
-    → up s.by ≡ 0
-    → up strict ≡ least + down s.by
-    → DefIs
-        (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg end) (Operand.Reg from))
-        out t.values
-        (Operand.Reg s.base)
-    → BelowBy out t dm at₀ from end strict
-    → AtLeast out t dm at₀ a least
-leaves_least out t dm at₀ a d end from s least strict sum none more def below fs sc told has area ρ
-      ρ' ε m under =
-    let read = sum.reads fs sc told.knows has in
-    let rd = rest_read fs sc out t.values (Operand.Reg s.base) d end from told.knows read.0 def in
-    let gap = below fs sc told rd.1 rd.0 area ρ ρ' ε m under in
-    let top : ρ' end.id < 2 ^ 64 = under.0.0 end.id in
-    let rest : ρ' s.base.id ≡ ρ' end.id - ρ' from.id =
-      rd.2 area ρ ρ' ε m under ∙ rest_plain (ρ' from.id) (ρ' end.id) omega top in
-    let word = read.1 area ρ ρ' ε m under in
-    let whole = wrapped_exact (ρ' s.base.id) s.by omega omega in omega
-
--- a difference is 0 where its operands are equal
-pub asks_tie :
-    (out : Func) (t : Tables) (dm : Dom) (at₀ : Label) (l : Operand) (d end from : Reg) (r : Truth)
-    → DefIs (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg end) (Operand.Reg from)) out t.values l
-    → SaysOf out t dm at₀ (Test.Int Cond.Eq Width.W64 (Operand.Reg end) (Operand.Reg from)) r
-    → SaysOf out t dm at₀ (Test.Int Cond.Eq Width.W64 l (Operand.Imm 0)) r
-asks_tie out t dm at₀ l d end from r def tie fs sc told has =
-    let rd = rest_read fs sc out t.values l d end from told.knows has.0 def in
-    Says-map r (Decides fs (Test.Int Cond.Eq Width.W64 (Operand.Reg end) (Operand.Reg from)))
-      (Decides fs (Test.Int Cond.Eq Width.W64 l (Operand.Imm 0)))
-      (λ b same area ρ ρ' ε m under.
-        rw (rd.2 area ρ ρ' ε m under)
-          (rest_tie _ _ (under.0.0 from.id) (under.0.0 end.id) ∙ same area ρ ρ' ε m under))
-      (tie fs sc told (rd.0, (rd.1, tt)))
-
-pub asks_if_Holds :
-    (out : Func) (t : Tables) (dm : Dom) (at₀ : Label) (test : Test) (known : Bool) (r : Truth)
-    → HoldsIf known r
-    → (Passes known → SaysOf out t dm at₀ test Truth.Holds)
-    → SaysOf out t dm at₀ test r
-asks_if_Holds out t dm at₀ test true r e h = rw e (h tt)
-asks_if_Holds out t dm at₀ test false r e h = rw e λ fs sc told has. tt
-
-pub asks_if_fails :
-    (out : Func) (t : Tables) (dm : Dom) (at₀ : Label) (test : Test) (known : Bool) (r : Truth)
-    → FailsIf known r
-    → (Passes known → SaysOf out t dm at₀ test Truth.Fails)
-    → SaysOf out t dm at₀ test r
-asks_if_fails out t dm at₀ test true r e h = rw e (h tt)
-asks_if_fails out t dm at₀ test false r e h = rw e λ fs sc told has. tt
-
--- a difference in the table, and what is known of it
-pub difference_Below :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (t : Tables) (dm : Dom) (at₀ : Label)
-    (low high : Reg) (wanted : ℤ) (o : Operand) (k : Known)
-    → ToldBy fs sc out t dm at₀
-    → Finds dm t.table
-        (Key.Pure (Expr.Bin BinOp.Sub Size.S64 (Operand.Reg high) (Operand.Reg low)))
-        at₀
-        (Option.some o)
-    → KnownIs k t.values o
-    → up wanted ≤ k.lo
-    → Below fs low.id high.id (pos 0)
-    → Below fs low.id high.id wanted
-difference_Below fs sc out t dm at₀ low high wanted (Operand.Imm n) k told f known least order area
-      ρ ρ' ε m under =
-    absurd (rw (f.2, f.3) at (told.rows f.0 f.1 f.4 area ρ ρ' ε m under))
-difference_Below fs sc out t dm at₀ low high wanted (Operand.Reg d) k told f known least order area
-      ρ ρ' ε m under =
-    let holds : Holds area ρ ρ' ε m
-        (is d.id (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg high) (Operand.Reg low))) =
-      rw (f.2, f.3) at (told.rows f.0 f.1 f.4 area ρ ρ' ε m under) in
-    let sp : Speaks sc
-        (is d.id (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg high) (Operand.Reg low))) =
-      rw (f.2, f.3) at (told.spoken f.0 f.1 f.4).0 in
-    let in_d = in_scope sc d.id λ gone. (sp d.id gone).0 in
-    let meets = Known-Tells fs sc _ _ (Operand.Reg d) k told.knows in_d known area ρ ρ' ε m under in
-    let base = order area ρ ρ' ε m under in
-    let top : ρ' high.id < 2 ^ 64 = under.0.0 high.id in
-    let is_it =
-      is_Makes area ρ ρ' ε m d.id d.id _ _
-        (Makes-Bin BinOp.Sub Size.S64 d (Operand.Reg high) (Operand.Reg low)) holds in
-    let value : ρ' d.id ≡ ρ' high.id - ρ' low.id =
-      is_it ∙ rest_plain (ρ' low.id) (ρ' high.id) omega top in
-    let lo : k.lo ≤ ρ' d.id = meets.0 in omega
-
--- a difference that does not wrap is at most what it is taken from
-pub minuend_Below :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (low high d from taken : Reg)
-    (wanted : ℤ)
-    → Knows fs sc out v
-    → Passes (sc low.id)
-    → Passes (sc high.id)
-    → DefIs
-        (Inst.Bin BinOp.Sub Size.S64 d (Operand.Reg from) (Operand.Reg taken))
-        out v
-        (Operand.Reg low)
-    → (Passes (sc taken.id) → Passes (sc from.id) → Below fs taken.id from.id (pos 0))
-    → (Passes (sc from.id) → Passes (sc high.id) → Below fs from.id high.id wanted)
-    → Below fs low.id high.id wanted
-minuend_Below fs sc out v low high d from taken wanted k in_l in_h def first second area ρ ρ' ε m
-      under =
-    let rd = rest_read fs sc out v (Operand.Reg low) d from taken k in_l def in
-    let one = first rd.1 rd.0 area ρ ρ' ε m under in
-    let two = second rd.0 in_h area ρ ρ' ε m under in
-    let top : ρ' from.id < 2 ^ 64 = under.0.0 from.id in
-    let value : ρ' low.id ≡ ρ' from.id - ρ' taken.id =
-      rd.2 area ρ ρ' ε m under ∙ rest_plain (ρ' taken.id) (ρ' from.id) omega top in
-    omega
-
--- what is asked at the next depth
-pub Wanted-Room : (la ha : Sum) (strict : ℤ) (d : ℕ)
-    → Big la.by
-    → Big ha.by
-    → Room strict d
-    → Wanted (WantedOf la strict ha) d
-Wanted-Room la ha strict d bl bh st =
-    let r₀ = st.0 in
-    let r₁ = st.1 in
-    let b₀ = bl.0 in
-    let b₁ = bl.1 in
-    let b₂ = bh.0 in
-    let b₃ = bh.1 in
-    let parts = gap_parts la.by strict ha.by b₀ b₁ omega r₁ b₂ b₃ in
-    elim (parts-one (WantedOf la strict ha)) [ inl p ↦ (omega, omega) | inr p ↦ (omega, omega) ]
-
-pub Big-both : (a b : ℤ)
-    → Small a
-    → Small b
-    → down a ≡ 0
-    → down b ≡ 0
-    → Big (add_w a b) × (up (add_w a b) ≡ up a + up b) × (down (add_w a b) ≡ 0)
-Big-both a b sa sb da db =
-    let s₀ = sa.0 in
-    let s₁ = sa.1 in
-    let s₂ = sb.0 in
-    let s₃ = sb.1 in
-    let parts = add_w_parts a b omega omega omega omega in
-    let e₀ = parts.0 in
-    elim parts.1 [ inl p ↦ ((omega, omega), omega, omega) | inr p ↦ ((omega, omega), omega, omega) ]
-
-pub Big-all : (a b c : ℤ)
-    → Small a
-    → Small b
-    → Small c
-    → down a ≡ 0
-    → down b ≡ 0
-    → down c ≡ 0
-    → Big (add_w (add_w a b) c)
-      × (up (add_w (add_w a b) c) ≡ up a + up b + up c)
-      × (down (add_w (add_w a b) c) ≡ 0)
-Big-all a b c sa sb sc₀ da db dc =
-    let both = Big-both a b sa sb da db in
-    let s₀ = sa.0 in
-    let s₂ = sb.0 in
-    let s₄ = sc₀.0 in
-    let s₅ = sc₀.1 in
-    let u₀ = both.1 in
-    let u₁ = both.2 in
-    let parts = add_w_parts (add_w a b) c omega omega omega omega in
-    let e₀ = parts.0 in
-    elim parts.1 [ inl p ↦ ((omega, omega), omega, omega) | inr p ↦ ((omega, omega), omega, omega) ]
-
--- the sum above, with the number of the sum below it
-pub raised_both :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (r : Reg) (most : Sum) (lo : ℤ)
-    (top : Sum)
-    → UpperOf out v r most
-    → Knows fs sc out v
-    → Passes (sc r.id)
-    → top.base ≡ most.base
-    → up top.by ≡ up most.by + up lo
-    → down most.by ≡ 0
-    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
-    → ρ' top.base.id + up top.by < 2 ^ 64
-    → ρ' r.id + up lo ≤ ρ' top.base.id + up top.by
-raised_both fs sc out v r most lo top upper k has base by dm area ρ ρ' ε m under fits =
-    let x₀ : ρ' top.base.id ≡ ρ' most.base.id = ap (λ (b : Reg). ρ' b.id) base in
-    let h = (upper.reads fs sc k has).1 area ρ ρ' ε m under omega omega in omega
-
-pub raised_all :
-    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (r : Reg) (most under₀ : Sum)
-    (lo : ℤ) (top : Sum)
-    → UpperOf out v r most
-    → SumOf out v most.base under₀
-    → Knows fs sc out v
-    → Passes (sc r.id)
-    → top.base ≡ under₀.base
-    → up top.by ≡ up most.by + up lo + up under₀.by
-    → down most.by ≡ 0
-    → down under₀.by ≡ 0
-    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
-    → ρ' top.base.id + up top.by < 2 ^ 64
-    → ρ' r.id + up lo ≤ ρ' top.base.id + up top.by
-raised_all fs sc out v r most under₀ lo top upper sum k has base by dm du area ρ ρ' ε m under fits =
-    let rd = upper.reads fs sc k has in
-    let rs = sum.reads fs sc k rd.0 in
-    let x₀ : ρ' top.base.id ≡ ρ' under₀.base.id = ap (λ (b : Reg). ρ' b.id) base in
-    let e = wrapped_exact (ρ' under₀.base.id) under₀.by omega omega in
-    let value = rs.1 area ρ ρ' ε m under in let h = rd.1 area ρ ρ' ε m under omega omega in omega
-
--- a sum of which the register is one word
-pub upper_self : (out : Func) (v : Values) (r : Reg) (s : Sum) → SumOf out v r s → UpperOf out v r s
-upper_self out v r s h = record {
-  live = h.live;
-  small = h.small;
-  reads = λ fs sc k has.
-      let rd = h.reads fs sc k has in
-      (rd.0,
-        λ area ρ ρ' ε m under lo hi.
-          let e = wrapped_exact (ρ' s.base.id) s.by lo hi in rw (rd.1 area ρ ρ' ε m under) omega);
-}
-
--- a sum of two registers, one of a small range
-pub upper_added : (out : Func) (v : Values) (r d x y : Reg) (s : Sum) (k : Known)
-    → Readable out v
-    → r.id < out.nregs
-    → DefIs (Inst.Bin BinOp.Add Size.S64 d (Operand.Reg x) (Operand.Reg y)) out v (Operand.Reg r)
-    → s.base ≡ x
-    → up s.by ≡ k.hi
-    → down s.by ≡ 0
-    → k.hi ≤ 65535
-    → KnownIs k v (Operand.Reg y)
-    → UpperOf out v r s
-upper_added out v r d x y s k ok live def base by dn small known = record {
-  live = rw base (def_Live out v _ (Operand.Reg r) ok live def).0;
-  small = rw (by, dn) (omega, omega);
-  reads = λ fs sc kn has.
-      let shown = def_Shown fs sc out v r _ kn has def tt in
-      (rw base shown.1.0,
-        λ area ρ ρ' ε m under lo hi.
-          let meets =
-            Known-Tells fs sc _ _ (Operand.Reg y) k kn shown.1.1.0 known area ρ ρ' ε m under in
-          let top : ρ' y.id ≤ k.hi = meets.1 in
-          let is_it =
-            is_Makes area ρ ρ' ε m r.id d.id _ _
-              (Makes-Bin BinOp.Add Size.S64 d (Operand.Reg x) (Operand.Reg y))
-              (shown.0 area ρ ρ' ε m under) in
-          let sum = is_it ∙ add_is Size.S64 (ρ' x.id) (ρ' y.id) in
-          let x₀ : ρ' s.base.id ≡ ρ' x.id = ap (λ (b : Reg). ρ' b.id) base in omega);
-}
-
-pub upper_added_r : (out : Func) (v : Values) (r d x y : Reg) (s : Sum) (k : Known)
-    → Readable out v
-    → r.id < out.nregs
-    → DefIs (Inst.Bin BinOp.Add Size.S64 d (Operand.Reg x) (Operand.Reg y)) out v (Operand.Reg r)
-    → s.base ≡ y
-    → up s.by ≡ k.hi
-    → down s.by ≡ 0
-    → k.hi ≤ 65535
-    → KnownIs k v (Operand.Reg x)
-    → UpperOf out v r s
-upper_added_r out v r d x y s k ok live def base by dn small known = record {
-  live = rw base (def_Live out v _ (Operand.Reg r) ok live def).1.0;
-  small = rw (by, dn) (omega, omega);
-  reads = λ fs sc kn has.
-      let shown = def_Shown fs sc out v r _ kn has def tt in
-      (rw base shown.1.1.0,
-        λ area ρ ρ' ε m under lo hi.
-          let meets =
-            Known-Tells fs sc _ _ (Operand.Reg x) k kn shown.1.0 known area ρ ρ' ε m under in
-          let top : ρ' x.id ≤ k.hi = meets.1 in
-          let is_it =
-            is_Makes area ρ ρ' ε m r.id d.id _ _
-              (Makes-Bin BinOp.Add Size.S64 d (Operand.Reg x) (Operand.Reg y))
-              (shown.0 area ρ ρ' ε m under) in
-          let sum = is_it ∙ add_is Size.S64 (ρ' x.id) (ρ' y.id) in
-          let y₀ : ρ' s.base.id ≡ ρ' y.id = ap (λ (b : Reg). ρ' b.id) base in omega);
-}
-
-pub Room-word : (z : ℤ) (d : ℕ) → Room z d → to_ℤ w64 (of_ℤ w64 z) ≡ z
-Room-word z d r = let r₀ = r.0 in let r₁ = r.1 in small_word z omega omega

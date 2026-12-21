@@ -1,70 +1,52 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
--- Two pieces of code, one after the other.
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
 
-from Prim.Native.Nat use ◌<◌, ◌^◌
-from Rattle.assembler.specs.Assembler use Draft, IsPlaced, IsValid, Placement, draft
-from Rattle.assembler.specs.Lemmas.Joins use appends_code, valid_with_code, with_code
-from Rattle.o3_interface.specs.Compiled use IsJoinOf
-from Rattle.object.specs.Code use AreInside, Code
-from Rattle.object.specs.Lemmas.Stubs use sizes
-from native.List use length
-from native.Nat use add-zero
-from std.List use [], ◌∷◌
-from std.Path use ◌≡◌
+rattle_library(
+    name = "to_mid",
+    proves_on_build = False,
+    const_eval = True,
+    large = True,
+    logic = "//compiler:backend_logic",
+    threads = 8,
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/backend/abi/tables",
+        "//compiler/backend/abi/tables/recipes",
+        "//compiler/backend/codegen/baseline/refinement:x64_refinement",
+        "//compiler/backend/codegen/baseline:x64_backend",
+        "//compiler/backend/codegen/common/graph:o3_graph",
+        "//compiler/backend/codegen/common/interface:o3_interface",
+        "//compiler/backend/codegen/common/lanes:o3_lanes",
+        "//compiler/backend/codegen/common/rules:o3_rules",
+        "//compiler/backend/codegen/common/tracking:o3_tracking",
+        "//compiler/backend/codegen/common/words:o3_words",
+        "//compiler/backend/codegen/optimizing/homes:o3_homes",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/codegen/optimizing/run:wide_run",
+        "//compiler/backend/codegen/optimizing/theory/lanes:lanes_theory",
+        "//compiler/backend/hooks",
+        "//compiler/backend/object",
+        "//compiler/backend/x86/assembler",
+        "//compiler/backend/x86/assembler/theory:assembler_theory",
+        "//compiler/backend/x86/machine",
+        "//compiler/base",
+        "//compiler/base/stack",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/lemmas/std:std_lemmas",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//library/access",
+        "//library/std",
+    ],
+)
 
-abbrev pub IsWhole : Code → Type 0
-IsWhole code = AreInside code.relocations (length code.bytes)
-
--- Finished code is a draft with no label.
-abbrev as_draft : Code → Draft
-as_draft code = draft code.bytes code.relocations [] []
-
-is_valid : (code : Code) → IsWhole code → IsValid (as_draft code)
-is_valid _ whole = record {
-  relocations = whole;
-  jumps = λ _ _ is_index. absurd omega;
-  labels = λ _ _ found. absurd cc;
-}
-
-abbrev pub joined : (first second : Code) → Code
-joined first second = (with_code (draft first.bytes first.relocations [] []) second).code
-
-mod _ (first second : Code) (first_whole : IsWhole first) (second_whole : IsWhole second) where
-  pub joined_is_whole : IsWhole (joined first second)
-  joined_is_whole = (valid_with_code second (is_valid first first_whole) second_whole).relocations
-
-  pub joined_is_join :
-      length (joined first second).bytes < 2 ^ 31 → IsJoinOf first second (joined first second)
-  joined_is_join is_short linked address loaded =
-      let at : Placement = record {
-        image = linked;
-        base = address;
-        offset = λ _. 0;
-        has_label = λ _. omega only loaded.is_inside;
-      } in
-      let placed : IsPlaced at (with_code (as_draft first) second) = record {
-        is_loaded = loaded;
-        labels_agree = λ _ _ found. absurd cc;
-        is_short = is_short;
-      } in
-      let appends = appends_code second (is_valid first first_whole) second_whole in
-      ((appends.keeps at placed).is_loaded, appends.adds at placed)
-
-pub nothing_first :
-    (first second : Code) → IsWhole first → length first.bytes ≡ 0 → IsJoinOf first second second
-nothing_first record { bytes = []; relocations = [] } second _ _ = λ linked address loaded.
-    (record {
-      detours = loaded.detours;
-      is_inside = omega only loaded.is_inside;
-      has_text = record {
-        in_user_space = omega only (loaded.is_inside, linked.in_user_space);
-        byte = λ _ is_index. absurd omega;
-      };
-      reaches = λ _ _ is_index. absurd omega;
-    },
-      rw add-zero loaded)
-nothing_first record { bytes = []; relocations = it ∷ _ } _ whole _ =
-    absurd (omega only (whole 0 it omega, sizes it.field))
-nothing_first record { bytes = _ ∷ _; .. } _ _ is_empty = absurd omega
+theorem_test(
+    name = "to_mid_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":to_mid",
+)

@@ -1,19 +1,19 @@
-error: an associated type has a lifetime that neither the trait nor the type decides
-  --> unconstrained.rt:12:1
-   |
-12 | impl<'a> Family for u8 {
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: neither the trait nor the type decides one of this impl's parameters
-  --> unconstrained.rt:22:1
-   |
-22 | impl<'a, T: Lends<'a>, U> Family for AtOne<T>
-   | ^
+fn directly() {
+    let mut slot = None;
+    slot = Some(move || {
+        let _held = slot;
+    });
+}
 
-error: neither the trait nor the type decides one of this impl's parameters
-  --> unconstrained.rt:31:1
-   |
-31 | impl<'a, T: for<'b> Lends<'b>, U> Family for AtAny<T>
-   | ^
-
-found 3 errors
+fn through_another() {
+    let mut first = None;
+    let second = move || {
+        let _held = first;
+    };
+    first = Some(move || {
+        let _held = second;
+    });
+}

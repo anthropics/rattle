@@ -1,10 +1,24 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- crates/antt-text/src/lib.rs: the name after `symbol` and after Υ is ONE name, looked up by its whole spelling. A name that holds a dot is
--- written in quotes.
+-- The twin of reject/sealed/AnEquationHeldUnderASymbolAskedOutsideIt.core.antt. Here the second question is asked under Υ υf
+-- too, where the tower over f a and the tower over a are equal.
 
-symbol "x.where.unfolds"
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-row : [Υ "x.where.unfolds"] → Type 1
-row = λ [Υ "x.where.unfolds"]. Type 0
+symbol υf
+
+δf : ℕ → ℕ
+δf = λ n. n
+
+sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+
+claim : (g : ℕ → ℕ) (P : ℕ → Type 0) (a : ℕ)
+  (x : P (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (f a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  → [Υ υf] → P (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+claim = λ g P a x.
+  let y : ℕ = g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g (g a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in
+  let h : [Υ υf] → P y = λ [Υ υf]. x in
+  λ [Υ υf]. (the (P y → P y) (λ w. w)) x

@@ -1,92 +1,74 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+#!/usr/bin/env bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A theorem that one proof calls often at the same types and instances is bound once, as a function of its other implicit arguments.
-use crate::env::*;
-use crate::out::*;
-use crate::sig::*;
-use crate::term::{N::*, *};
-use crate::tr::*;
-use crate::util::*;
-use std::sync::Arc;
-
-/// By the term of the head at its first arguments: the constant, these arguments, and how many follow up to the last implicit one.
-#[derive(Default)]
-pub struct Calls(Map<A, (Name, Ls, Arc<Sig>, Vec<E>, usize)>);
-
-impl Tr {
-    /// f is the theorem c at the arguments xs of its telescope.
-    pub fn called(&mut self, mut f: A, c: Name, ls: Ls, sig: &Arc<Sig>, xs: &[E]) {
-        if self.l.dec.on { return }
-        let n = xs.len().min(sig.params.len());
-        let k = sig.params[..n].iter().rposition(|p| p.mode == Mode::Inst || matches!(p.kind, PK::Type { .. })).map_or(0, |k| k + 1);
-        let Some(j) = sig.params[k..n].iter().rposition(|p| p.mode != Mode::Explicit) else { return };
-        for _ in k..n { let (AN::App(g, _) | AN::Named(g, ..)) = self.l.o.n(f) else { return }; f = g }
-        self.l.calls.0.entry(f).or_insert_with(|| (c, ls, sig.clone(), xs[..k].to_vec(), j + 1));
-    }
-    /// The head and the arguments, if a is such a call up to its last implicit argument.
-    fn call_at(&self, a: A) -> Option<(A, Vec<A>)> {
-        if !matches!(self.l.o.n(a), AN::Named(..)) { return None }
-        let (mut f, mut xs) = (a, vec![]);
-        while let AN::App(g, x) | AN::Named(g, _, _, x) = self.l.o.n(f) {
-            xs.push(x);
-            f = g;
-            if let Some(e) = self.l.calls.0.get(&f) { xs.reverse(); return (e.4 == xs.len()).then_some((f, xs)) }
-        }
-        None
-    }
-    fn wrapper(&mut self, head: A) -> Option<A> {
-        let (c, ls, sig, mut xs, n) = self.l.calls.0[&head].clone();
-        let (k, m) = (xs.len(), self.cx.mark());
-        let mut t = self.cx.const_type(c, ls);
-        for _ in 0..k { let Pi(_, b) = self.cx.n(t) else { unreachable!() }; t = b }
-        let (mut f, mut bs) = (head, vec![]);
-        for p in &sig.params[k..k + n] {
-            let Pi(d, b) = self.cx.n(t) else { unreachable!() };
-            let d = self.cx.inst(d, &xs);
-            let x = self.fresh(t, d, if let PK::Proof(s) = p.kind { proof_tag(s) } else { DATA }, &xs);
-            let (v, xv) = (self.v(x, false), self.var(x, false));
-            bs.push((v, attempt(|| self.local_ty(x, false)).ok()));
-            f = self.l.o.named(f, p.mode, &p.name, xv);
-            xs.push(x);
-            t = b;
-        }
-        let mut known = self.l.o.variables(&[f]);
-        let tys: Option<Vec<A>> = bs.iter().map(|b| b.1).collect();
-        let good = tys.is_some_and(|tys| {
-            let mut todo = tys.clone();
-            let mut seen = Set::default();
-            while let Some(a) = todo.pop() { if a != NONE && seen.insert(a) { let n = self.l.o.n(a); if let (Some(v), false) = (self.l.o.parts(n, |x| todo.push(x)), matches!(n, AN::Var(_))) { known.insert(v); } } }
-            self.l.o.variables(&tys).is_subset(&known)
-        });
-        if !good { self.cx.drop_to(m); return None }
-        Some(bs.iter().rev().fold(f, |r, b| self.l.o.mk(AN::TLam(b.0, b.1.unwrap(), r))))
-    }
-    /// The proof r, with its frequent calls through functions.
-    pub fn wrap(&mut self, r: A) -> A {
-        if self.l.calls.0.is_empty() || self.l.dec.on { return r }
-        let (mut count, mut order, mut seen, mut todo): (Map<A, u32>, _, _, _) = (Map::default(), vec![], Set::default(), vec![r]);
-        while let Some(a) = todo.pop() {
-            if a == NONE || !seen.insert(a) { continue }
-            if let Some((h, _)) = self.call_at(a) { let n = count.entry(h).or_default(); *n += 1; if *n == 3 { order.push(h) } }
-            self.l.o.parts(self.l.o.n(a), |x| todo.push(x));
-        }
-        let was = std::mem::replace(&mut self.l.in_proof, true);
-        let ws: Map<A, A> = order.into_iter().filter_map(|h| Some((h, self.wrapper(h)?))).collect();
-        self.l.in_proof = was;
-        if ws.is_empty() { return r }
-        let calls: Map<A, (A, Vec<A>)> = seen.iter().filter_map(|&a| { let (h, xs) = self.call_at(a)?; Some((a, (*ws.get(&h)?, xs))) }).collect();
-        fn go(o: &mut Out, a: A, calls: &Map<A, (A, Vec<A>)>, done: &mut Map<A, A>) -> A {
-            if let Some(&r) = done.get(&a) { return r }
-            deep();
-            let r = if let Some((w, xs)) = calls.get(&a) { xs.iter().fold(*w, |f, &x| { let x = go(o, x, calls, done); o.app(f, x) }) }
-                else { let n = o.map(o.n(a), &mut |o, x| go(o, x, calls, done)); o.mk(n) };
-            done.insert(a, r);
-            r
-        }
-        let mut done = Map::default();
-        let r = go(&mut self.l.o, r, &calls, &mut done);
-        for (a, b) in done { self.has_as(a, b) }
-        r
-    }
+# tables.sh TOP: rebuilds, in the folder tables, the dumps, the casts and the interface that client and held need.
+# over.sh calls it in WORK, with the programs built. tables/env then has the translator's settings for a run over the library.
+set -euo pipefail
+[ -e .mathlib-antt ] || { echo "over.sh calls this, in WORK" >&2; exit 2; }
+top=$1; here=$top/tools/port; tr=target-port/release/tr; dump=lean/dump; t=tables; b=$t/base; lean=$LEAN_SYSROOT/bin/lean
+# The names that the library was made from: another version of Mathlib has others.
+roots=0aad476f7afdd4c40228f70df024d6aec56537d0b2483629ac6f1c574545a684
+failed() { echo "tables.sh: $1 failed; see $PWD/$2" >&2; exit 1; }
+# A step is left out if an earlier run made it with the same programs, from the same files and compiled Lean.
+key() {
+  { cat $tr $dump; find -L "$here" "$@" -type f -not -path '*/src/*.rs' -print0 | sort -z | xargs -0 cat
+    tr : '\n' <<< "$LEAN_PATH" | tail -n +2 | while read -r d; do [ ! -d "$d" ] || find -L "$d" -name '*.olean' -printf '%P %s %T@\n' | sort; done
+  } | sha256sum
 }
+compile() { (cd "$(dirname "$1")" && LEAN_PATH=$OLDPWD/$t/lean:$LEAN_PATH "$lean" -o "$OLDPWD/$t/lean/$(basename "$1" .lean).olean" "$(basename "$1")"); }
+dumped() { LEAN_PATH=$PWD/$t/lean:$LEAN_PATH $dump "$@"; }
+
+# Mathlib, and the files of Lean's core and Batteries that hold plain mathematics.
+library() {
+  local from=(Mathlib Init.{Prelude,Core,SimpLemmas,PropLemmas,Classical,ByCases,WF,Ext}
+    Init.Data.{Nat,Int,List,Fin,Option,Function,Ord,Order,Prod,Sum,Bool,Subtype,Rat,Zero,NeZero,Cast,ULift,PLift,BEq}
+    Batteries.{Logic,Data.List,Data.Nat,Data.Fin,Data.Int,Data.Rat,Classes})
+  local but=(Linear Internal Simproc Control ControlImpl Impl ToString Repr Monadic ToArray ToArrayImpl UInt SInt BitVec String Array Vector Package Cooper OfNat)
+  dumped /dev/null -i Mathlib -i Batteries $(printf -- '-p %s ' "${from[@]}") $(printf -- '-x %s ' "${but[@]}") -k Mathlib -k Init -k Batteries -t 1 -l $t/roots.txt
+  # Nothing uses these, and the recursor of Acc.below has no translation.
+  sed -i '/^Acc\.\(below\|brecOn\)/d' $t/roots.txt
+  dumped $t/library.dump -i Mathlib -i Batteries -f $t/roots.txt
+}
+solvers() { local m; for m in $(cat $b/solve/ORDER); do compile $b/solve/$m.lean; done; dumped $t/solvers.dump $(printf -- '-m %s ' $(cat $b/solve/ORDER)); }
+defaults() { cp "$here/lean/TrDefaults.lean" $t; compile $t/TrDefaults.lean; dumped $t/defaults.dump -m TrDefaults; }
+# A file with all that it uses, and a file alone.
+whole() { compile $1; dumped $t/$(basename $1 .lean).dump -a $(basename $1 .lean); }
+alone() { compile $1 > $3; dumped $2/$(basename $1 .lean).dump -a $(basename $1 .lean) -o 1; }
+# Runs a step beside the others, JOBS at a time.
+set -m; trap 'for p in $(jobs -p); do kill -- -$p 2> /dev/null || true; done' EXIT
+running=0
+await() { wait -n || failed "a dump" $t/dumps.log; running=$((running - 1)); }
+start() { [ $running -lt "$TR_THREADS" ] || await; "$@" >> $t/dumps.log 2>&1 & running=$((running + 1)); }
+
+if [ "$(cat $t/dumped 2> /dev/null)" != "$(key)" ]; then
+  rm -rf $t; mkdir -p $t/lean; cp -rL "$here/base" $b
+  start library; start alone $b/refold/TrAux.lean $t $t/TrAux.log; start defaults; start solvers
+  start alone $b/notation/TrNote.lean $b/notation $t/TrNote.log
+  start alone $b/inst/TrVia.lean $b/inst $b/inst/TrVia.tsv
+  for f in $b/TrOv.lean $b/ov/*.lean; do start whole $f; done
+  while [ $running -gt 0 ]; do await; done
+  [ "$(sha256sum < $t/roots.txt)" = "$roots  -" ] || { echo "this isn't the Mathlib that the library follows (NOTICE.md has its commit)" >&2; exit 2; }
+  key > $t/dumped
+fi
+by_hand=("$top"/src/{Base,SolverAdapter,Link}{,.antt} "$top/coded/src")
+names=("$top"/names/[A-Z]*.tsv "$top"/names/{labels,casts,noinst}.tsv)
+[ "$(cat $t/made 2> /dev/null)" != "$(key "${names[@]}" "${by_hand[@]}")" ] || exit 0
+rm -f $t/made; cp "$top/names/casts.tsv" "$top/names/noinst.tsv" $t
+# The translator reads what the library has by hand, under its own name for the library, and Base in its own spelling.
+rm -rf $b/src; mkdir $b/src; cp -rL "${by_hand[@]}" $b/src
+# It expects the files of coded/src in Base, so they move there, and Eps and eps go back into Base/Choice.antt.
+sed -i 's/\bcoded\./mathlib.Base./g' $b/src/src/*.antt $b/src/src/*/*.antt; sed -i '/^pub from coded\./d' $b/src/Base/Choice.antt
+sed '1,/^$/d' $b/src/src/Choice.antt >> $b/src/Base/Choice.antt; mv $b/src/src/{Prop.antt,Sets.antt,Sets} $b/src/Base; rm $b/src/src/{Lib,Choice}.antt; rmdir $b/src/src
+python3 "$here/link.py" flat "$top" $b/src
+find $b/src -name '*.antt' -exec sed -i 's/\bmathlib\./ml./g' {} +
+python3 "$here/link.py" names "$top" > $t/names.tsv
+python3 "$here/link.py" has "$top" > $t/has.txt
+overrides=$t/TrOv.dump; for f in $(LC_ALL=C ls $b/ov); do overrides+=:$t/${f%.lean}.dump; done
+printf '%s\n' TR_OV=$overrides TR_EXT=$t/solvers.dump TR_MADE=$t/defaults.dump TR_REFOLD=$t/TrAux.dump \
+  TR_NAMES=$t/names.tsv TR_CASTS=$t/casts.tsv TR_NOINST=$t/noinst.tsv > $t/env
+set -a; source $t/env; set +a
+bash "$here/seal.sh" $tr $t/library.dump $b $t/seal > $t/seal.log 2>&1 || failed "finding the casts" $t/seal.log
+TR_EXACT=1 TR_NOPROOF=1 TR_SEAL=$(cat $t/seal/list) $tr run $t/library.dump $t/out $b > $t/tr.log 2>&1 || failed "the translator" $t/tr.log
+mv $t/out/interface.tsv $t/out/repaired.txt $t; rm -rf $t/out
+printf '%s\n' TR_LIB=$t/interface.tsv TR_LIB_NAMES=$t/has.txt TR_REPAIR=$t/repaired.txt >> $t/env; key "${names[@]}" "${by_hand[@]}" > $t/made

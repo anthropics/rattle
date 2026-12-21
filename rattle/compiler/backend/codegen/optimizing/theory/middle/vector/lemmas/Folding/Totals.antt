@@ -1,205 +1,172 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps that bring a sum's lanes together: lanes that do not overflow, shifts within a word,
--- and pairs of lanes of 16 bits.
-from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lane use lane, per, result, units
-from Rattle.lanes_theory.specs.Lemmas.Each use lane-Each, lane-shr
-from Rattle.lanes_theory.specs.Lemmas.Words use
-    cut-cut, lane-cut, lane-lt, lane_field, lane_splat, lane_whole
-from Rattle.machine.specs.Sizes use size, width
-from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Meaning use Regs
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use BinOp, LaneOp, VectorOp
-from Rattle.vector_theory.specs.Carries use Group, word_of
-from Rattle.vector_theory.specs.Lemmas.Folding.Sums use
-    gather-lt, gather_append, gather_cong, gather_ext, gather_pairs, lane-Owes, lane-or-Owes,
-    lane-xor-Owes, products_word
-from Rattle.vector_theory.specs.Picks use Lanewise
-from Rattle.vector_theory.specs.Sums use Gathers, Owes, gather, held
-from Rattle.wide_run.specs.Run use Floats
-from RattleLemmas.Proofs.Bits.Masks use bit_and-lt-two-pow
-from RattleLemmas.Proofs.Numbers use div-two-pow-div
-from RattleLemmas.Widths use bits, w16, w64
-from RattleLemmas.Words use shift_right, truncate
-from native.Nat use
-    add-mod, add-mul, div-le_self, div-one, lt_of_le_of_lt, mod-eq_of_lt, mod-lt, mod-mod, mul-one,
-    pow-zero, zero-mul
-from std.Logic use inl, inr, ◌⊎◌
+-- What lines leave of a sum: each row, and rows one after another, read back from the last.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.expand_theory.specs.Lemmas.Effects use bound
+from Rattle.lower_theory.specs.Rules use after, straight
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use Line, call, plain
+from Rattle.mid.specs.Meaning use Effect, Regs, effect, havoc, nothing, operand, set, write
+from Rattle.mid.specs.Shape use Below, EachLine, line_writes
+from Rattle.mid.types use Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Lemmas.Uses use effect_writes
+from Rattle.simplify_theory.specs.Uses use output
+from Rattle.vector_theory.specs.Chains use Misses, Traces
+from Rattle.vector_theory.specs.Lemmas.Across use one_set
+from Rattle.wide_run.specs.Run use Mem
+from RattleLanguage.Options use ◌>>=◌
+from RattleLemmas.Memory use update
+from RattleLemmas.Proofs.Memory use update_other
+from RattleLemmas.Widths use bits
+from native.Bool use ltb
+from native.List use get_or, length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none-ne-some, some, some-injective
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- a lane loses nothing of a sum if it is as wide as the sum or if this lane's sum does not
--- overflow, and nothing of bits
-abbrev pub Room : BinOp → Size → Width → ℕ → ℕ → Type 0
-Room op s w x y =
-    (op ≡ BinOp.Add → (bits (size s) ≤ bits (width w)) ⊎ (x + y < 2 ^ bits (width w)))
-    × (op ≡ BinOp.Mul → bits (size s) ≤ bits (width w))
+-- lines that run to their end ran through each part
+pub straight_split : (area : ℕ) (xs ys : List Line) (ρ ρ₂ : Regs) (m m₂ : Mem)
+    → straight area (xs ++ ys) ρ m ≡ some (ρ₂, m₂)
+    → (ρ₁ : Regs) × (m₁ : Mem) × (straight area xs ρ m ≡ some (ρ₁, m₁))
+      × (straight area ys ρ₁ m₁ ≡ some (ρ₂, m₂))
+unfolding straight
+straight_split area [] ys ρ ρ₂ m m₂ p = (ρ, m, refl, p)
+straight_split area (plain i ∷ xs) ys ρ ρ₂ m m₂ p =
+    let (r, first, others) = bound (effect area ρ m i >>= after ρ m) _ _ p in
+    let (ρ₁, m₁, a, b) = straight_split area xs ys r.0 ρ₂ r.1 m₂ others in
+    (ρ₁, m₁,
+      ap (λ (o : Option (Regs × Mem)). o >>= λ (y : Regs × Mem). straight area xs y.0 y.1) first
+        ∙ a,
+      b)
+straight_split area (call g args results ∷ xs) ys ρ ρ₂ m m₂ p = absurd (none-ne-some _ p)
 
-pub lane-Room : (op : BinOp) (s : Size) (φ : Floats) (w : Width) (a b i : ℕ)
-    → Gathers op
-    → Room op s w (lane w a i) (lane w b i)
-    → i < per w
-    → Owes op (size s) (lane w (result φ (LaneOp.Each op) w a b) i) (lane w a i) (lane w b i)
-unfolding bin
-lane-Room op s φ w a b i Gathers.adds room h = elim (room.0 refl) [
-  | inl fit ↦ lane-Owes BinOp.Add s φ w a b i Gathers.adds (inl fit) h
-  | inr small ↦
-      let x = lane w a i in
-      let y = lane w b i in
-      let B = 2 ^ bits (width w) in
-      ap (truncate (size s))
-        (lane-Each φ BinOp.Add w a b i h ∙ mod-mod (x + y) B ∙ mod-eq_of_lt small)
-      ∙ add-mod x y (2 ^ bits (size s))
-]
-lane-Room op s φ w a b i Gathers.ors room h = lane-or-Owes s φ w a b i h
-lane-Room op s φ w a b i Gathers.xors room h = lane-xor-Owes s φ w a b i h
-lane-Room op s φ w a b i Gathers.muls room h =
-    lane-Owes BinOp.Mul s φ w a b i Gathers.muls (inl (room.1 refl)) h
+pub Traces-none : (a : Operand) (by : ℕ) → Traces [] a by a by
+unfolding straight
+Traces-none a by area ρ ρ' m m' p =
+    let regs : ρ ≡ ρ' = ap (λ (r : Regs × Mem). r.0) (some-injective _ _ p) in rw regs refl
 
-pub word_room : (op : BinOp) (s : Size) (φ : Floats) (w : Width) (a b : ℕ)
-    → Gathers op
-    → ((i : ℕ) → i < per w → Room op s w (lane w a i) (lane w b i))
-    → Owes op
-        (size s)
-        (gather op (per w) (lane w (result φ (LaneOp.Each op) w a b)))
-        (gather op (per w) (lane w a))
-        (gather op (per w) (lane w b))
-word_room op s φ w a b g room =
-    gather_pairs op s (per w) (lane w a) (lane w b) (lane w (result φ (LaneOp.Each op) w a b)) g
-      λ i h. lane-Room op s φ w a b i g (room i h) h
+pub Traces-then :
+    (xs ys : List Line) (a₂ : Operand) (x₂ : ℕ) (a₁ : Operand) (x₁ : ℕ) (a₀ : Operand) (x₀ : ℕ)
+    → Traces xs a₁ x₁ a₀ x₀
+    → Traces ys a₂ x₂ a₁ x₁
+    → Traces (xs ++ ys) a₂ x₂ a₀ x₀
+Traces-then xs ys a₂ x₂ a₁ x₁ a₀ x₀ p q area ρ ρ₂ m m₂ ran =
+    let (ρ₁, m₁, first, second) = straight_split area xs ys ρ ρ₂ m m₂ ran in
+    q area ρ₁ ρ₂ m₁ m₂ second ∙ p area ρ ρ₁ m m₁ first
 
-pub held_halved_Room : (op : BinOp) (s : Size) (φ : Floats) (ρ ρ' : Regs) (g h : Group) (words : ℕ)
-    → Gathers op
-    → h.w ≡ g.w
-    → ((q i : ℕ)
-        → q < words
-        → i < per g.w
-        → Room op s g.w (lane g.w (ρ (word_of g q)) i) (lane g.w (ρ (word_of g (words + q))) i))
-    → ((q : ℕ)
-        → q < words
-        → ρ' (word_of h q)
-          ≡ result φ (LaneOp.Each op) g.w (ρ (word_of g q)) (ρ (word_of g (words + q))))
-    → truncate (size s) (held op ρ' h words) ≡ truncate (size s) (held op ρ g (2 * words))
-held_halved_Room op s φ ρ ρ' g h words gathers same_width_lem room same =
-    let w = g.w in
-    let inner = λ (q : ℕ). gather op (per w) (lane w (ρ (word_of g q))) in
-    let upper = λ (q : ℕ). inner (words + q) in
-    let outer = λ (q : ℕ). gather op (per w) (lane w (ρ' (word_of h q))) in
-    let twice : words + words ≡ 2 * words = omega in
-    rw same_width_lem (
-      gather_pairs op s words inner upper outer gathers (λ q l. rw (same q l) (
-        word_room op s φ w (ρ (word_of g q)) (ρ (word_of g (words + q))) gathers
-          λ i k. room q i l k))
-      ∙ sym (gather_append op s words words inner gathers)
-      ∙ ap (λ (m : ℕ). truncate (size s) (gather op m inner)) twice)
+-- a line that sets d, and what it leaves
+pub set_line : (area : ℕ) (i : Inst) (ρ ρ' : Regs) (m m' : Mem) (d v : ℕ)
+    → effect area ρ m i ≡ some (set d v)
+    → straight area [ plain i ] ρ m ≡ some (ρ', m')
+    → ρ' ≡ update ρ d v
+set_line area i ρ ρ' m m' d v e p =
+    let same : (update ρ d v, m) ≡ (ρ', m') =
+      some-injective _ _ (sym (one_set area i ρ m d v e) ∙ p) in
+    sym (ap (λ (r : Regs × Mem). r.0) same)
 
-shift_small : (w : Width) (n : ℕ) → n < per w → n * bits (width w) < 2 ^ 64
-shift_small Width.W8 n h = omega
-shift_small Width.W16 n h = omega
-shift_small Width.W32 n h = omega
-shift_small Width.W64 n h = omega
+-- an assumption that passed is a move
+pub ran_fits : (area : ℕ) (w : Width) (d a : Reg) (ρ ρ' : Regs) (m m' : Mem)
+    → straight area [ plain (Inst.AssumeFits w d a) ] ρ m ≡ some (ρ', m')
+    → ρ' ≡ update ρ d.id (ρ a.id)
+unfolding effect straight
+ran_fits area w d a ρ ρ' m m' p = by (ltb (ρ a.id) (2 ^ bits (width w))) refl
+  where
+    by : (t : Bool) → ltb (ρ a.id) (2 ^ bits (width w)) ≡ t → ρ' ≡ update ρ d.id (ρ a.id)
+    by true e = set_line area (Inst.AssumeFits w d a) ρ ρ' m m' d.id (ρ a.id) (rw e refl) p
+    by false e = absurd (none-ne-some _ (rw e at p))
 
--- a shift of the whole word by n lanes
-pub Shr-lane : (φ : Floats) (w : Width) (v n i : ℕ)
-    → n + i < per w
-    → lane w (result φ (LaneOp.Vector VectorOp.Shr) Width.W64 v (n * bits (width w))) i
-      ≡ lane w v (n + i)
-Shr-lane φ w v n i h =
-    let B = bits (width w) in
-    let c = n * B in
-    let x = truncate w64 v in
-    let r = result φ (LaneOp.Vector VectorOp.Shr) Width.W64 v c in
-    let small : c < 2 ^ 64 = shift_small w n omega in
-    let count : truncate w64 c ≡ c = mod-eq_of_lt small in
-    let under : x / 2 ^ c < 2 ^ 64 = lt_of_le_of_lt (div-le_self x (2 ^ c)) (mod-lt v omega) in
-    let is_r : r ≡ x / 2 ^ c =
-      sym (mod-mod _ (2 ^ 64))
-      ∙ sym (lane_whole r)
-      ∙ lane-shr φ Width.W64 v c 0 omega
-      ∙ ap (λ (a : ℕ). truncate w64 (shift_right w64 a (truncate w64 c))) (lane_whole v)
-      ∙ ap (λ (k : ℕ). truncate w64 (x / 2 ^ k)) count
-      ∙ mod-eq_of_lt under in
-    let moved : (n + i) * B ≡ c + i * B = add-mul n i B in
-    rw (is_r, lane_field w (x / 2 ^ c) i, div-two-pow-div x c (i * B), sym moved)
-      (sym (lane_field w x (n + i)) ∙ lane-cut w v (n + i) h)
+abbrev read_of : Operand → ℕ
+read_of (Operand.Reg r) = r.id
+read_of (Operand.Imm v) = 0
 
--- within a word: lanes n up brought into the n below them, by a shift and a lane operation
-pub word_total : (op : BinOp) (s : Size) (φ : Floats) (w : Width) (v n : ℕ)
-    → Gathers op
-    → 2 * n ≤ per w
-    → ((i : ℕ) → i < n → Room op s w (lane w v i) (lane w v (n + i)))
-    → truncate (size s) (
-        gather op n (
-          lane w (
-            result φ
-              (LaneOp.Each op)
-              w v
-              (result φ (LaneOp.Vector VectorOp.Shr) Width.W64 v (n * bits (width w))))))
-      ≡ truncate (size s) (gather op (2 * n) (lane w v))
-word_total op s φ w v n gathers few room =
-    let u = result φ (LaneOp.Vector VectorOp.Shr) Width.W64 v (n * bits (width w)) in
-    let twice : n + n ≡ 2 * n = omega in
-    gather_pairs op s n (lane w v) (λ i. lane w v (n + i))
-      (lane w (result φ (LaneOp.Each op) w v u)) gathers
-      (λ i l.
-        let upper = Shr-lane φ w v n i omega in
-        rw (sym upper) (lane-Room op s φ w v u i gathers (rw upper (room i l)) omega))
-    ∙ sym (gather_append op s n n (lane w v) gathers)
-    ∙ ap (λ (m : ℕ). truncate (size s) (gather op m (lane w v))) twice
+written : (i : Inst) (r : ℕ) → output i ≡ some r → line_writes (plain i) ≡ r ∷ []
+written (Inst.Move d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Bin o s d a b) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Div o s d a b) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Un o s d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Zext w d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Sext w s d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.AssumeFits w d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.AssumeIs d a w) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Set t d) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Select t d a b) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Lea d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Load w d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.FloatBin o f d a b) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Lanes o f d a b) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Address d g) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.FloatNeg f d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.IntToFloat f s d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.FloatToInt f s d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Three f d a s c₃) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Block f hi d a s c₃) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.FloatToFloat f d a) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written (Inst.Havoc d) r e = ap (λ (y : ℕ). [ y ]) (some-injective _ _ e)
+written Inst.Nop r e = absurd (none-ne-some r e)
+written (Inst.Store w a v) r e = absurd (none-ne-some r e)
+written (Inst.Copy d a n apart) r e = absurd (none-ne-some r e)
+written (Inst.Bulk d a n most) r e = absurd (none-ne-some r e)
+written (Inst.Call g args results) r e = absurd (none-ne-some r e)
 
--- what the low bits of the word are: those of its first lane
-pub first_lane : (w s : Width) (v : ℕ)
-    → bits (width s) ≤ bits (width w)
-    → truncate (width s) v ≡ truncate (width s) (lane w v 0)
-first_lane w s v fit =
-    let B = bits (width w) in
-    let at : lane w v 0 ≡ v % 2 ^ B = rw (lane_field w v 0, zero-mul B, pow-zero 2, div-one v) in
-    sym (cut-cut v B (bits (width s)) fit) ∙ ap (truncate (width s)) (sym at)
+set_other : (a : Operand) (d v : ℕ) (ρ : Regs)
+    → ((x : Reg) → a ≡ Operand.Reg x → x.id ≡ d → ⊥)
+    → operand (update ρ d v) a ≡ operand ρ a
+set_other (Operand.Reg x) d v ρ other = update_other ρ d v x.id (other x refl)
+set_other (Operand.Imm n) d v ρ other = refl
 
--- `and` of two words, lane by lane
-pub Lanewise-and : (φ : Floats) (w : Width) (a b : ℕ)
-    → Lanewise bit_and w a b (result φ (LaneOp.Each BinOp.And) w a b)
-unfolding bin
-Lanewise-and φ w a b i h =
-    lane-Each φ BinOp.And w a b i h
-    ∙ mod-eq_of_lt (
-        bit_and-lt-two-pow (bits (width w)) (lane w a i) (lane w b i) (lane-lt w a i)
-          (lane-lt w b i))
+on_effect : (i : Inst) (a : Operand)
+    → Misses a (line_writes (plain i))
+    → (area : ℕ) (ρ ρ' : Regs) (m m' : Mem) (r : Regs × Mem) (e : Effect)
+    → effect area ρ m i ≡ some e
+    → after ρ m e ≡ some r
+    → straight area [] r.0 r.1 ≡ some (ρ', m')
+    → operand ρ' a ≡ operand ρ a
+unfolding straight
+on_effect i a miss area ρ ρ' m m' r nothing e q rest =
+    let same : (ρ, m) ≡ (ρ', m') = some-injective _ _ q ∙ some-injective _ _ rest in
+    rw (ap (λ (x : Regs × Mem). x.0) same) refl
+on_effect i a miss area ρ ρ' m m' r (set d v) e q rest =
+    let same : (update ρ d v, m) ≡ (ρ', m') = some-injective _ _ q ∙ some-injective _ _ rest in
+    let ws : line_writes (plain i) ≡ d ∷ [] = written i d (sym (effect_writes area ρ m i _ e)) in
+    rw (← ap (λ (x : Regs × Mem). x.0) same)
+      (set_other a d v ρ λ x is k. miss x is 0 (rw ws omega) (rw (ws, k) refl))
+on_effect i a miss area ρ ρ' m m' r (havoc d) e q rest = absurd (none-ne-some r q)
+on_effect i a miss area ρ ρ' m m' r (write w) e q rest =
+    let same : (ρ, w) ≡ (ρ', m') = some-injective _ _ q ∙ some-injective _ _ rest in
+    rw (ap (λ (x : Regs × Mem). x.0) same) refl
 
-gather_ones : (x : ℕ)
-    → gather BinOp.Add 4 (λ i. lane Width.W16 x i * 1) ≡ gather BinOp.Add 4 (lane Width.W16 x)
-gather_ones x =
-    gather_ext BinOp.Add 4 (λ i. lane Width.W16 x i * 1) (lane Width.W16 x)
-      λ i l. mul-one (lane Width.W16 x i)
+-- a line leaves an operand that it does not write
+pub Operand-other : (x : Line) (a : Operand)
+    → Misses a (line_writes x)
+    → (area : ℕ) (ρ ρ' : Regs) (m m' : Mem) → straight area [ x ] ρ m ≡ some (ρ', m')
+    → operand ρ' a ≡ operand ρ a
+unfolding straight
+Operand-other (plain i) a miss area ρ ρ' m m' p =
+    let (r, first, others) = bound (effect area ρ m i >>= after ρ m) _ _ p in
+    let (e, effected, applied) = bound (effect area ρ m i) _ r first in
+    on_effect i a miss area ρ ρ' m m' r e effected applied others
+Operand-other (call g args results) a miss area ρ ρ' m m' p = absurd (none-ne-some _ p)
 
--- the word with 1 in each lane of 16 bits
-abbrev pub ones : ℕ
-ones = truncate w64 (truncate w16 1 * units Width.W16)
+Traces-other : (x : Line) (a : Operand) (by : ℕ) → Misses a (line_writes x) → Traces [ x ] a by a by
+Traces-other x a by miss area ρ ρ' m m' p = rw (Operand-other x a miss area ρ ρ' m m' p) refl
 
--- Lanes of 16 bits added two by two, by MulAdd with ones.
-pub held-ones : (φ : Floats) (ρ ρ' : Regs) (a h : Group) (words : ℕ)
-    → a.w ≡ Width.W16
-    → h.w ≡ Width.W32
-    → ((q i : ℕ) → q < words → i < 4 → lane Width.W16 (ρ (word_of a q)) i < 2 ^ 15)
-    → ((q : ℕ)
-        → q < words
-        → ρ' (word_of h q)
-          ≡ result φ (LaneOp.Vector VectorOp.MulAdd) Width.W16 (ρ (word_of a q)) ones)
-    → held BinOp.Add ρ' h words ≡ held BinOp.Add ρ a words
-held-ones φ ρ ρ' a h words is_a is_h small same =
-    let inner = λ (q : ℕ). gather BinOp.Add 2 (lane Width.W32 (ρ' (word_of h q))) in
-    let each = λ (q : ℕ). gather BinOp.Add 4 (lane Width.W16 (ρ (word_of a q))) in
-    let ones_lane : (i : ℕ) → i < 4 → lane Width.W16 ones i ≡ 1 =
-      λ i l. lane_splat Width.W16 1 i l in
-    let per_word : (q : ℕ) → q < words → truncate w64 (inner q) ≡ truncate w64 (each q) = λ q l.
-      let x = ρ (word_of a q) in
-      rw (same q l) (
-        products_word φ x ones (lane Width.W16 x) (λ i. 1) (λ i h. refl) ones_lane
-          (λ i k. (small q i l k, omega))
-        ∙ ap (truncate w64) (gather_ones x)) in
-    rw (is_a, is_h)
-      (sym (mod-eq_of_lt (gather-lt BinOp.Add words inner Gathers.adds))
-        ∙ gather_cong BinOp.Add Size.S64 words inner each Gathers.adds per_word
-        ∙ mod-eq_of_lt (gather-lt BinOp.Add words each Gathers.adds))
+-- lines of registers below n leave what stands above
+Below-get : (n : ℕ) (ws : List ℕ) (k : ℕ) → Below n ws → k < length ws → get_or ws k 0 < n
+Below-get n [] k h l = absurd omega
+Below-get n (w ∷ ws) zero h l = h.0
+Below-get n (w ∷ ws) (suc k) h l = Below-get n ws k h.1 omega
+
+pub Traces-above : (n : ℕ) (ls : List Line) (r : Reg) (x : ℕ)
+    → EachLine n ls
+    → n ≤ r.id
+    → Traces ls (Operand.Reg r) x (Operand.Reg r) x
+Traces-above n [] r x h le = Traces-none (Operand.Reg r) x
+Traces-above n (l ∷ ls) r x h le =
+    Traces-then [ l ] ls (Operand.Reg r) x (Operand.Reg r) x (Operand.Reg r) x
+      (Traces-other l (Operand.Reg r) x λ d is k near at.
+        let low = Below-get n (line_writes l) k h.1 near in
+        let same : r.id ≡ d.id = ap (λ (y : Operand). read_of y) is in omega)
+      (Traces-above n ls r x h.2 le)

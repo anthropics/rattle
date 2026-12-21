@@ -1,9 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleAssembly.Body use Body
-from RattleAssembly.Notation use mov, rax, rdi, reg, ret
-from std.List use [], ◌∷◌
+//! The smallest `asm fn`. `../variants.sh` gives its reference effects, which have to be refused.
 
-abbrev pub copy : Body
-copy = record { code = [ mov rax (reg rdi), ret ]; Claims = Unit }
+#[total]
+asm fn same(x: u8) -> u8
+    ensures { result ≡ x }
+    for "x86-64-v3" { specs.copy }
+{
+    x
+}
+
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    same(0)
+}

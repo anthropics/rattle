@@ -1,493 +1,607 @@
--- Copyright (c) 2022 Eric Wieser. All rights reserved.
+-- Copyright (c) 2018 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
+-- Authors: Chris Hughes
 -- Modified by Anthropic, 2026-12-13
 --
--- # Integer logarithms in a field with respect to a natural base
+-- # Congruences modulo an integer
 --
--- This file defines two `ℤ`-valued analogs of the logarithm of `r : R` with base `b : ℕ`:
+-- This file defines the equivalence relation `a ≡zmod⟨ n ⟩ b` on the integers, similarly to how
+-- `mathlib.Data.Nat.ModEq` defines them for the natural numbers. The notation is short for
+-- `Int.ModEq n a b`, which is defined to be `a % n ≡ b % n` for integers `a b n`.
 --
--- * `Int.log b r`: Lower logarithm, or floor **log**. Greatest `k` such that `ℕ↑ b ^ k ≤ r`.
--- * `Int.clog b r`: Upper logarithm, or **c**eil **log**. Least `k` such that `r ≤ ℕ↑ b ^ k`.
+-- ## Tags
 --
--- Note that `Int.log` gives the position of the left-most non-zero digit.
---
--- ## Main results
---
--- * For `Int.log`:
---   * `Int.zpow-log-le_self`, `Int.lt-zpow-succ-log_self`: the bounds formed by `Int.log`, b ^ (log
---     b r) ≤ r < b ^ (log b r + 1) in R.
---   * `Int.zpow_log_gi`: the Galois coinsertion between `zpow` and `Int.log`.
--- * For `Int.clog`:
---   * `Int.zpow-pred-clog-lt_self`, `Int.self_le-zpow-clog`: the bounds formed by `Int.clog`, b ^
---     (clog b r - 1) < r ≤ b ^ (clog b r) in R.
---   * `Int.clog_zpow_gi`:  the Galois insertion between `Int.clog` and `zpow`.
--- * `Int.neg-log-inv-eq-clog`, `Int.neg-clog-inv-eq-log`: the link between the two definitions.
+-- modeq, congruence, mod, MOD, modulo, integers
 
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Algebra.Order.Floor.Defs.FloorSemiring
-from mathlib.Base.Encode use the
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Instances.Parts.Data use
-    add_monoids, basics, groups_with_zero, integers, lattices, ordered_rings, sets, subtypes
-use mathlib.Order.Basic.Subtype
-from mathlib.Order.GaloisConnection.Defs use GaloisCoinsertion, GaloisInsertion
-use mathlib.Order.GaloisConnection.Defs.GaloisCoinsertion
-use mathlib.Order.GaloisConnection.Defs.GaloisConnection
-use mathlib.Order.GaloisConnection.Defs.GaloisInsertion
-use mathlib.Order.Interval.Set.Defs.Set
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.StrictMono
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddZero-to_add, AddZero-to_zero,
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    DivInvMonoid-to_monoid, DivisionSemiring-to_group_with_zero, FloorSemiring,
-    FloorSemiring-zero_le_one_class, GroupWithZero-to_div_inv_monoid,
-    HasDistribNeg-to_involutive_neg, Int-add_comm_group, Int-comm_ring, Int-has_add,
-    InvOneClass-to_inv, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
-    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-add_monoid, Nat-has_le, Nat-has_lt,
-    Nat-has_of_nat, Nat-has_one, Nat-has_sub, Nat-ne_zero_succ, Nat-zero_le_one_class,
-    NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_group_with_one, Semifield, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, inv-inv, inv-le-inv₀, inv-le-one_of_one-le₀,
-    inv-le_of_inv-le₀, inv-lt_comm₀, inv-one, inv-pos, inv-pos_of_pos, inv-zero, inv_nonpos,
-    le-inv_comm₀, lt-inv_comm₀, neg-add', neg-add-eq-sub, neg-eq-zero, neg-le-neg_iff, neg-neg,
-    neg-sub, neg-zero, neg_nonpos, one-le-inv₀, one-le-zpow₀, one-lt-inv₀, pow-pos, zero-add,
-    zero-le-one, zero-lt-one, zpow-le-one_of_nonpos₀, zpow-nat_cast, zpow-neg, zpow-one, zpow-pos,
-    zpow-zero, zpow_right_StrictMono₀, ℕ↑, ℤ#, #◌, ↑ℤ◌, ⌈◌⌉₊, ⌊◌⌋₊
+from mathlib.Algebra.Arithmetic.Int use
+    decidable_eq as Int-decidable_eq, has_add as Int-has_add, has_dvd as Int-has_dvd,
+    has_le as Int-has_le, has_lt as Int-has_lt, has_mul as Int-has_mul,
+    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, has_sub as Int-has_sub, ℤ↑, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.IntDivMod use has_div, has_mod
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Divisibility.Basic use
+    dvd-mul_left, dvd-mul_right, dvd-mul_rightᵖ, dvd_iff_exists_eq-mul_left, dvd_refl, dvd_reflᵖ,
+    dvd_rfl, one-dvd
+from mathlib.Algebra.Group.Basic use
+    neg-sub, neg-sub-neg, sub-add-sub_comm, sub-add_cancel_left, sub-eq_iff_eq-add'
+use mathlib.Algebra.Group.Defs as AlgebraGroup
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, sub-add_cancel, sub_self
+use mathlib.Algebra.Group.Defs.AddGroup
+from mathlib.Algebra.Group.DivInvMonoid use
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, ZSMul-to_smul,
+    sub-eq-add-neg
+from mathlib.Algebra.Group.Int.Defs use
+    Int-add_comm_group, Int-add_comm_semigroup, Int-add_group, Int-comm_semigroup, Int-monoid,
+    Int-semigroup
+from mathlib.Algebra.Group.Monoid use
+    AddZero-to_add, Monoid-to_mul_one_class, MulOne-to_one, add-zero, pow-succ, pow-zero
+from mathlib.Algebra.Group.Semigroup use
+    CommMagma-to_mul, CommSemigroup-to_comm_magma, CommSemigroup-to_semigroup, add_comm, mul_comm
+from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-choice, abs_of_pos, ∣◌∣
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use Int-add_left_mono
+from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Prelude use Decidable, dec_eq, decide
+use mathlib.Data.Int as Up
+from mathlib.Data.Int.Cast.Defs use
+    AddCommGroupWithOne, AddCommGroupWithOne-to_add_comm_monoid_with_one
+from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-preorder
+from mathlib.Data.Nat.Cast.Defs use AddCommMonoidWithOne-to_add_comm_monoid
+from mathlib.Data.Nat.ModEq use ◌≡mod⟨◌⟩◌
+from mathlib.Instances.Parts.Algebra use basics, monoid_homs, orders, rings
+from mathlib.Order.Defs.LinearOrder use LinearOrder-to_partial_order, lt_trichotomy
+from mathlib.Order.Defs.PartialOrder use ne_of_gt
+from mathlib.Order.Defs.Unbundled use IsEquiv
+use mathlib.Order.Defs.Unbundled.IsEquiv
+use mathlib.Order.Defs.Unbundled.IsPreorder
+use mathlib.Order.Defs.Unbundled.IsTrans
+from mathlib.Order.Lattice use Int-lattice
 from mathlib.Prelude.Base use
-    #', Coded, El, Subtype, enc, in_eq, le_of_eq_of_le, obtain, or_elim, or_inl, or_inr, refl,
-    subst, suc, sym, zero, ℕ, ℤ, ↔_mp, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌
-from mathlib.Prelude.Basic use
-    AtLeastTwo, LinearOrder, LinearOrder-to_decidable_le, Monotone, Monotoneᵖ, Nat-linear_order,
-    Nat-partial_order, Nat-preorder, SemilatticeInf-to_partial_order, Set, eq-or-lt_of_le,
-    ite-eq_left, ite-eq_right, ite_self, le-or-gt, le_antisymm, le_of_lt, le_refl, le_rfl, le_total,
-    le_trans, lt-or-ge, lt_of_le_of_lt, lt_of_lt_of_le, lt_trans, ne_of_gt, not-le_of_gt,
-    if◌then◌else◌
+    Coded, El, ap, dec, iff_by, in_all, in_all₃, in_all₅, in_eq, in_ex, in_refl, obtain, of_true,
+    or_elim, or_inr, out_eq, out_ex, propext, refl, suc, sym, zero, Ω, ℕ, ℤ, ∃, 𝟙, -◌, ◌%◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+
+pub mod AddCommGroup where
+  pub from mathlib.Algebra.Group.ModEq.AddCommGroup use ModEq, map-ModEq_iff
+
+  pub mod ModEq where
+    pub from mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq use comm, iff_zsmul'
+
+pub mod Dvd where
+  pub from mathlib.Algebra.Divisibility.Basic.Dvd use dvd-trans
+
 pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use of_nat-zero
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use of_nat-sub
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use of_nat-add-one-out
-  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-Nat-or-neg, nat_cast_nonneg
+  pub from mathlib.Algebra.Arithmetic.IntDivMod use emod-eq_rec
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use
+      add-emod_left, add-emod_right, dvd-add, dvd-sub, dvd_of_mul-dvd-mul_left,
+      dvd_of_mul-dvd-mul_right, ediv-dvd-ediv, emod-eq-emod_iff_emod-sub-eq-zero, ext_ediv-emod,
+      ext_ediv-emod_iff, mul-emod-mul_of_pos, neg-emod-two
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use mul-sub, of_nat_inj, sub-mul
+  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-nat_cast, nat_abs_of_nonneg
+  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use emod-abs, emod-lt-abs, nat_cast-nat_abs
+  pub from mathlib.Base.Int.Int use nat_abs
+  pub from mathlib.Base.Int.Facts.Int use nat_abs-mul
+  pub from mathlib.Base.Int.Laws.Int use
+      add-mul-emod_self_left, emod-zero, neg-mul, zero-emod, zero-mul
+  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use
+      add-mul-emod_self_right, dvd-neg, dvd_iff_emod-eq-zero, emod-emod, emod-emod_of_dvd,
+      emod_nonneg, emod_self, mul-ediv_assoc, mul-ediv_cancel', neg-dvd
+  pub from mathlib.Core.Data.Int.Gcd.Int use
+      coe-lcm-dvd_iff, gcd-dvd_left, gcd-dvd_right, gcd-pos_of_ne-zero_left, lcm, lcm-eq-mul_iff
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-Injective
+  pub from mathlib.Data.Int.Gcd.Int use dvd_of_dvd-mul_right_of_gcd-one, gcd-div
+  pub from mathlib.Data.Int.Init.Int use nat_cast-mod
+  unfoldable pub from mathlib.Base.Int.Int use computes
+  unfoldable pub from mathlib.Core.Data.Int.Gcd.Int use gcd
+  unfoldable pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_add_hom
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-le_of_lt
-  pub from mathlib.Algebra.Order.Floor.Defs.Nat use ceil-le, le-floor_iff, lt-ceil
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use
-      ceil-eq-zero, ceil-nat_cast, ceil-one, ceil-zero, ceil_mono, floor-le-one_of_le-one,
-      floor-nat_cast, floor-one, floor-pos, floor-zero, floor_mono, le-ceil, lt_of_floor-lt
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt, cast-ltᵖ, one-lt-cast
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos
-  pub from mathlib.Data.Nat.Log.Nat use
-      clog, clog-one_left, clog-one_right, clog-pos, clog-pow, clog-zero_left, clog-zero_right,
-      clog_mono_right, clog_of_left_le-one, clog_of_right_le-one, le-pow-clog, log, log-eq-zero_iff,
-      log-one_left, log-one_right, log-pow, log-zero_left, log-zero_right, log_mono_right,
-      log_of_left_le-one, lt-pow-succ-log_self, pow-log-le_self, pow-pred-clog-lt_self
-  unfoldable pub from mathlib.Base.Nat.Nat use pred, sub
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
+  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use gcd-eq-one as Coprime-gcd-eq-one
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div_self
+  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd
+  pub from mathlib.Data.Int.Gcd.Nat use gcd-eq-gcd_ab, gcd_a, gcd_b
+
+  pub mod ModEq where
+    pub from mathlib.Data.Nat.ModEq.Nat.ModEq use fold, «unfold»
+
+mod Std where
+  pub mod Refl where
+    pub from mathlib.Core.Core.Std.Refl use mk
+
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
 
 pub mod Int where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sR : FloorSemiring R⦄ where
-    -- The greatest power of `b` such that `b ^ log b r ≤ r`.
-    unfoldable pub log : (b : ℕ) (r : R) → ℤ
-    log b r = if 𝟙 ≤ᵖ r then ↑ℤ (Nat.log b ⌊ r ⌋₊) else - ↑ℤ (Nat.clog b ⌈ r ⁻¹ ⌉₊)
+  unfoldable pub ModEqᵖ : (n : ℤ) → ℤ → (b : ℤ) → Ω
+  ModEqᵖ n m b = m % n ≡ᵖ b % n
 
-    pub log_of_one-le_right : (b : ℕ) {r : R} (hr : 𝟙 ≤ r) → log b r ≡ ↑ℤ (Nat.log b ⌊ r ⌋₊)
-    unfolding log
-    log_of_one-le_right b hr = search ite-eq_left
+  -- `a ≡zmod⟨ n ⟩ b` when `a % n ≡ b % n`.
+  abbrev pub ModEq : (n : ℤ) → ℤ → (b : ℤ) → Type 0
+  ModEq n m b = El (ModEqᵖ n m b)
 
-    pub log_of_right_le-one : (b : ℕ) {r : R} (hr : r ≤ 𝟙) → log b r ≡ - ↑ℤ (Nat.clog b ⌈ r ⁻¹ ⌉₊)
-    unfolding log
-    log_of_right_le-one b {r} hr =
-        or_elim (eq-or-lt_of_le hr)
-          (λ h. rw (h, ite-eq_left (rw h at hr), inv-one, Nat.ceil-one, Nat.floor-one,
-            Nat.log-one_right, Nat.clog-one_right, neg-zero))
-          λ hr. ite-eq_right (not-le_of_gt hr) {t = ↑ℤ Nat.log b ⌊ r ⌋₊}
+  pub mod ModEq where
+    pub fold : {n m b : ℤ} (h : m % n ≡ b % n) → ModEq n m b
+    unfolding ModEqᵖ
+    fold h = in_eq h
 
-    pub log-nat_cast : (b n : ℕ) → log b (ℕ↑ {R = R} n) ≡ ↑ℤ (Nat.log b n)
-    log-nat_cast b zero =
-        rw (log_of_right_le-one b (subst (λ x. x ≤ 𝟙) (sym (Nat.cast-zero {R = R})) zero-le-one),
-            Nat.cast-zero {R = R}, inv-zero {G₀ = R}, Nat.ceil-zero {R = R}, Nat.clog-zero_right,
-            Nat.log-zero_right)
-          (simp neg-zero refl)
-    log-nat_cast b (suc n) = rw (log_of_one-le_right b h, Nat.floor-nat_cast)
-      where
-        h1 : 1 ≤ suc n
-        h1 = omega nat_arith
+    pub «unfold» : {n m b : ℤ} (h : ModEq n m b) → m % n ≡ b % n
+    unfolding ModEqᵖ
+    «unfold» h = dec h
 
-        h : 𝟙 ≤ ℕ↑ {R = R} (suc n)
-        h = subst (λ x. x ≤ ℕ↑ {R = R} (suc n)) Nat.cast-one (FloorSemiring.nat_cast-le_iff.1 h1)
+infix 50 ◌≡zmod⟨◌⟩◌
+abbrev pub ◌≡zmod⟨◌⟩◌ : ℤ → (n b : ℤ) → Type 0
+◌≡zmod⟨◌⟩◌ m n b = Int.ModEq n m b
 
-    pub log-of_nat : (b n : ℕ) ⦃altn : AtLeastTwo n⦄ → log b (ℕ↑ n) ≡ ↑ℤ (Nat.log b (#' n))
-    log-of_nat b n = log-nat_cast _ _
+pub mod AddCommGroup where
+  pub mod ModEq where
+    pub iff_int_mod_eq : {a b z : ℤ} → ModEq z a b ↔ a ≡zmod⟨ z ⟩ b
+    unfolding Int.ModEqᵖ
+    iff_int_mod_eq = Iff.trans comm (
+        Iff.trans iff_zsmul' (
+          Iff.trans (Iff.symm dvd_iff_exists_eq-mul_left) (
+            Iff.trans Int.dvd_iff_emod-eq-zero
+              (Iff.trans (Iff.symm Int.emod-eq-emod_iff_emod-sub-eq-zero) (in_eq, out_eq)))))
 
-    pub log_of_left_le-one : {b : ℕ} (hb : b ≤ 1) (r : R) → log b r ≡ 𝟘
-    log_of_left_le-one {b} hb r =
-        or_elim (le_total 𝟙 r)
-          (λ h. rw (log_of_one-le_right b h, Nat.log_of_left_le-one hb, of_nat-zero) refl)
-          λ h. rw (log_of_right_le-one b h, Nat.clog_of_left_le-one hb, of_nat-zero, neg-zero) refl
+  pub int_cast-ModEq-int_cast {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroupWithOne G⦄ ⦃czG : CharZero G⦄ {a b z : ℤ}
+      → ModEq (ℤ↑ {R = G} z) (ℤ↑ a) (ℤ↑ b) ↔ ModEq z a b
+  unfolding DFunLike.coe Int.cast_add_hom
+  int_cast-ModEq-int_cast {G} = map-ModEq_iff (Int.cast_add_hom G) Int.cast-Injective
 
-    pub log-one_right : (b : ℕ) → log b 𝟙 ≡ 𝟘
-    log-one_right b =
-        rw (log_of_one-le_right b le_rfl, Nat.floor-one, Nat.log-one_right, of_nat-zero) refl
+infix 50 ◌≡zmodᵖ⟨◌⟩◌
+abbrev pub ◌≡zmodᵖ⟨◌⟩◌ : ℤ → (n b : ℤ) → Ω
+◌≡zmodᵖ⟨◌⟩◌ m n b = Int.ModEqᵖ n m b
 
-    pub log-zero_left : (r : R) → log 0 r ≡ 𝟘
-    unfolding log
-    log-zero_left r = simp (Nat.log-zero_left, Nat.clog-zero_left, neg-zero {G = ℤ}, ite_self) refl
+pub mod AddCommGroup where
+  pub int_cast-ModEq-int_cast' {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroupWithOne G⦄ ⦃czG : CharZero G⦄ {a b : ℤ} {n : ℕ}
+      → ModEq (ℕ↑ {R = G} n) (ℤ↑ a) (ℤ↑ b) ↔ ModEq (↑ℤ n) a b
+  int_cast-ModEq-int_cast' {G} {a} {b} {n} =
+      simp Int.cast-nat_cast at (int_cast-ModEq-int_cast {G = G} {a = a} {b = b} {z = ℕ↑ n})
 
-    pub log-one_left : (r : R) → log 1 r ≡ 𝟘
-    unfolding log
-    log-one_left r = simp (Nat.log-one_left, Nat.clog-one_left, neg-zero {G = ℤ}, ite_self) refl
+  pub mod ModEq where
+    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroupWithOne G⦄ ⦃czG : CharZero G⦄
+        {a b z : ℤ} where
+      pub of_int_cast : ModEq (ℤ↑ {R = G} z) (ℤ↑ a) (ℤ↑ b) → ModEq z a b
+      of_int_cast h = grind (nat_arith, int_arith, int_cast-ModEq-int_cast)
 
-    mod _ ⦃sorR : IsStrictOrderedRing R⦄ where
-      pub log_of_right_le-zero : (b : ℕ) {r : R} (hr : r ≤ 𝟘) → log b r ≡ 𝟘
-      log_of_right_le-zero b hr =
-          simp (log_of_right_le-one b (le_trans hr zero-le-one),
-              Nat.clog_of_right_le-one
-                (le_of_eq_of_le (Nat.ceil-eq-zero.1 (inv_nonpos.1 hr)) zero-le-one) b,
-              neg-zero)
-            refl
+      pub int_cast : ModEq z a b → ModEq (ℤ↑ {R = G} z) (ℤ↑ a) (ℤ↑ b)
+      int_cast h = grind (nat_arith, int_arith, int_cast-ModEq-int_cast)
 
-      pub zpow-log-le_self : {b : ℕ} {r : R} (hb : 1 < b) (hr : 𝟘 < r) → ℕ↑ b ^ log b r ≤ r
-      zpow-log-le_self {b} {r} hb hr =
-          or_elim (le_total 𝟙 r)
-            (λ hr1.
-              rw (log_of_one-le_right b hr1, zpow-nat_cast {G = R}, ← Nat.cast-pow {α = R})
-                ((Nat.le-floor_iff (le_of_lt hr)).0
-                  (Nat.pow-log-le_self b (ne_of_gt (Nat.floor-pos.1 hr1)))))
-            λ hr1.
-              rw (log_of_right_le-one b hr1, zpow-neg {α = R}, zpow-nat_cast {G = R},
-                  ← Nat.cast-pow {α = R})
-                (inv-le_of_inv-le₀ hr (Nat.ceil-le.0 (Nat.le-pow-clog hb _)))
+pub mod Int where
+  pub mod ModEq where
+    instance abbrev pub decidable : {n a b : ℤ} → Decidable (a ≡zmodᵖ⟨ n ⟩ b)
+    decidable {n} {a} {b} = record {
+      decide = decide (a % n ≡ᵖ b % n) ⦃i = dec_eq (a % n) (b % n)⦄;
+      reflects_decide' = unfold ModEqᵖ in (dec_eq (a % n) (b % n)).reflects_decide';
+    }
 
-      pub lt-zpow-succ-log_self : {b : ℕ} (hb : 1 < b) (r : R) → r < ℕ↑ b ^ (log b r + 𝟙)
-      unfolding Nat.pred Nat.sub
-      lt-zpow-succ-log_self {b} hb r =
-          or_elim (le-or-gt r 𝟘)
-            (λ hr.
-              rw (log_of_right_le-zero _ hr, zero-add (ℤ# 1), zpow-one (ℕ↑ {R = R} b))
-                (lt_of_le_of_lt hr (
-                  lt_of_lt_of_le (zero-lt-one {α = R} ⦃h = NeZero.one⦄)
-                    (simp (← Nat.cast-one {R = R}, Nat.cast-le {α = R} {m = _}) (le_of_lt hb)))))
-            λ hr.
-              or_elim (le-or-gt 𝟙 r)
-                (λ hr1.
-                  rw (log_of_one-le_right _ hr1, of_nat-add-one-out)
-                    (simp (zpow-nat_cast {G = R} _, ← Nat.cast-pow)
-                      (Nat.lt_of_floor-lt (Nat.lt-pow-succ-log_self hb _))))
-                λ hr1.
-                  rw (log_of_right_le-one _ (le_of_lt hr1))
-                    let c : 1 < ⌈ r ⁻¹ ⌉₊ =
-                        Nat.one-lt-cast.0
-                          (lt_of_lt_of_le ((one-lt-inv₀ hr).1 hr1) (Nat.le-ceil _)) in
-                      rw (neg-add-eq-sub {α = ℤ} _, ← neg-sub {α = ℤ} _,
-                          ← of_nat-sub (Nat.succ-le_of_lt (Nat.clog-pos hb c)), zpow-neg {α = R} _,
-                          zpow-nat_cast {G = R} _)
-                        ((lt-inv_comm₀ hr (
-                            pow-pos {a = ℕ↑ b} (Nat.cast-pos.1 (lt_trans (zero-lt-one {α = ℕ}) hb))
-                              _)).1
-                          (rw (← Nat.cast-pow)
-                            (enc (Nat.lt-ceil.0 (Nat.pow-pred-clog-lt_self hb c)))))
+    pub refl : {n : ℤ} (a : ℤ) → a ≡zmod⟨ n ⟩ a
+    unfolding ModEqᵖ
+    refl a = in_refl
 
-      pub log-zero_right : (b : ℕ) → log b 𝟘 ≡ 𝟘
-      log-zero_right b = search (log_of_right_le-zero, le_rfl)
+    pub rfl : {n a : ℤ} → a ≡zmod⟨ n ⟩ a
+    rfl = refl _
 
-      pub log-zpow : {b : ℕ} (hb : 1 < b) (z : ℤ) → log b (ℕ↑ {R = R} b ^ z) ≡ z
-      log-zpow {b} hb z = obtain (eq-Nat-or-neg z) λ n h.
-          or_elim h
-            (λ e.
-              rw (e,
-                  log_of_one-le_right b (
-                    one-le-zpow₀ {a = ℕ↑ {R = R} b}
-                      (rw (← Nat.cast-one) (Nat.cast-le.1 (le_of_lt hb))) (nat_cast_nonneg n)),
-                  zpow-nat_cast, ← Nat.cast-pow, Nat.floor-nat_cast, Nat.log-pow hb)
-                refl)
-            λ e.
-              rw (e,
-                  log_of_right_le-one b (
-                    zpow-le-one_of_nonpos₀ {a = ℕ↑ {R = R} b}
-                      (rw (← Nat.cast-one {R = R}) (Nat.cast-le.1 (le_of_lt hb)))
-                      (neg_nonpos.1 (nat_cast_nonneg n))),
-                  zpow-neg {α = R}, inv-inv {G = R}, zpow-nat_cast {G = R}, ← Nat.cast-pow {α = R},
-                  Nat.ceil-nat_cast {R = R}, Nat.clog-pow b n hb)
-                refl
+    pub symm : {n a b : ℤ} → a ≡zmod⟨ n ⟩ b → b ≡zmod⟨ n ⟩ a
+    unfolding ModEqᵖ
+    symm h = in_eq (sym (out_eq h))
 
-      pub log_mono_right : {b : ℕ} {r₁ r₂ : R} (h₀ : 𝟘 < r₁) (h : r₁ ≤ r₂) → log b r₁ ≤ log b r₂
-      log_mono_right {b} {r₁} {r₂} h₀ h =
-          or_elim (le_total r₁ 𝟙)
-            (λ h₁.
-              or_elim (le_total r₂ 𝟙)
-                (λ h₂.
-                  let h₀' = lt_of_lt_of_le h₀ h in
-                  rw (log_of_right_le-one b h₁, log_of_right_le-one _ h₂)
-                    (neg-le-neg_iff.1 (Nat.cast-le.1 (
-                        Nat.clog_mono_right b (
-                          Monotone.unfold Nat.ceil_mono (r₂ ⁻¹) (r₁ ⁻¹)
-                            ((inv-le-inv₀ h₀' h₀).1 h))))))
-                λ h₂.
-                  rw (log_of_right_le-one b h₁, log_of_one-le_right _ h₂)
-                    (le_trans (neg_nonpos.1 (nat_cast_nonneg (Nat.clog b ⌈ r₁ ⁻¹ ⌉₊)))
-                      (nat_cast_nonneg (Nat.log b ⌊ r₂ ⌋₊))))
-            λ h₁.
-              or_elim (le_total r₂ 𝟙)
-                (λ h₂. rw (← le_antisymm h (le_trans h₂ h₁)) (le_refl (log b r₁)))
-                λ h₂.
-                  rw (log_of_one-le_right b h₁, log_of_one-le_right _ h₂)
-                    (Nat.cast-le.1 (Nat.log_mono_right (Monotone.unfold Nat.floor_mono r₁ r₂ h)))
+    pub trans : {n a b c : ℤ} → a ≡zmod⟨ n ⟩ b → b ≡zmod⟨ n ⟩ c → a ≡zmod⟨ n ⟩ c
+    unfolding ModEqᵖ
+    trans h₁ h₂ = in_eq (out_eq h₁ ∙ out_eq h₂)
 
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sR : FloorSemiring R⦄ ⦃sorR : IsStrictOrderedRing R⦄ {b : ℕ} (hb : 1 < b) where
-    pub zpow_log_gi-zpow-pos : (z : ℤ) → 𝟘 {α = R} < ℕ↑ b ^ z
-    zpow_log_gi-zpow-pos z =
-        zpow-pos {a = ℕ↑ b}
-          (simp (← the (Nat.cast-zero {R = R}), Nat.cast-lt {α = R} {m = _})
-            (lt_trans zero-lt-one hb))
-          z
+    instance pub is_equiv : {n : ℤ} → IsEquiv ℤ (ModEqᵖ n)
+    is_equiv =
+        IsEquiv.mk
+          ⦃to_is_preorder = IsPreorder.mk ⦃to_refl = Std.Refl.mk (dec (in_all refl))⦄
+            ⦃to_is_trans = IsTrans.mk (dec (in_all₅ λ a b c. trans))⦄⦄
+          ⦃to_symm = Std.Symm.mk (dec (in_all₃ λ a b. symm))⦄
 
-    pub zpow_log_gi-zpow-Monotone :
-        Monotone {β = Subtype (𝟘 <ᵖ◌)} λ (z : ℤ). (ℕ↑ b ^ z, zpow_log_gi-zpow-pos z)
-    zpow_log_gi-zpow-Monotone = Monotone.fold λ x x' hz. Subtype.coe-le-coe.0 (
-        Monotone.unfold
-          (StrictMono.monotone (
-            zpow_right_StrictMono₀ {G₀ = R} {a = ℕ↑ b}
-              (simp (← the (Nat.cast-one {R = R}), Nat.cast-lt {α = R} {m = _}) hb)))
-          x x' hz)
+    pub eq : {n a b : ℤ} → a ≡zmod⟨ n ⟩ b → a % n ≡ b % n
+    unfolding ModEqᵖ
+    eq h = out_eq h
 
-    -- Over suitable subtypes, `zpow` and `log` form a Galois coinsertion
-    unfoldable pub zpow_log_gi :
-        GaloisCoinsertion
-          (λ (z : ℤ). (ℕ↑ b ^ z,
-            zpow-pos
-              (coe 0 1 (i. Nat.cast-zero {R = R} i < ℕ↑ b) (
-                coe 1 0 (i. El (Nat.cast-ltᵖ {α = R} {m = 0} {n = b} i)) (lt_trans zero-lt-one hb)))
-              z))
-          λ (r : Subtype (𝟘 {α = R} <ᵖ◌)). log b r.0
-    unfolding Monotoneᵖ Set Set.Ioi ◌∈ᵖ◌ ◌≤ᵖ◌
-    zpow_log_gi =
-        GaloisCoinsertion.monotone_intro
-          (Monotone.fold {f = λ r. log b r.0} λ (r₁ x : Subtype (𝟘 <ᵖ◌)). log_mono_right r₁.1)
-          zpow_log_gi-zpow-Monotone
-          (λ r.
-            ↔_mp
-              (Subtype.coe-le-coe {p = 𝟘 <ᵖ◌}
-                {x = (ℕ↑ b ^ log b r.0,
-                  zpow-pos
-                    (simp (← the (Nat.cast-zero {R = R}), Nat.cast-lt {α = R} {m = _})
-                      (lt_trans zero-lt-one hb))
-                    (log b r.0))}
-                {y = r})
-              (zpow-log-le_self hb r.1))
-          λ x. in_eq (log-zpow hb x)
+    pub comm : {n a b : ℤ} → a ≡zmod⟨ n ⟩ b ↔ b ≡zmod⟨ n ⟩ a
+    comm = search symm
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sR : FloorSemiring R⦄ where
-    -- `zpow b` and `log b` (almost) form a Galois connection.
-    pub lt-zpow_iff_log-lt :
-        ⦃sorR : IsStrictOrderedRing R⦄ {b : ℕ} (hb : 1 < b) {x : ℤ} {r : R} (hr : 𝟘 < r)
-        → r < ℕ↑ b ^ x ↔ log b r < x
-    unfolding Set.Ioi ◌<ᵖ◌
-    lt-zpow_iff_log-lt {b} hb {r} hr =
-        GaloisConnection.lt_iff_lt (zpow_log_gi R hb).gc' {b = (r, hr)}
+  from ModEq use decidable as ModEq-decidable, is_equiv as ModEq-is_equiv
 
-    -- `zpow b` and `log b` (almost) form a Galois connection.
-    pub zpow-le_iff_le-log :
-        ⦃sorR : IsStrictOrderedRing R⦄ {b : ℕ} (hb : 1 < b) {x : ℤ} {r : R} (hr : 𝟘 < r)
-        → ℕ↑ b ^ x ≤ r ↔ x ≤ log b r
-    unfolding Set.Ioi ◌≤ᵖ◌
-    zpow-le_iff_le-log hb {r} hr = GaloisConnection.le_iff_le (zpow_log_gi R hb).gc' {b = (r, hr)}
+  pub nat_cast-ModEq_iff : {a b n : ℕ} → ↑ℤ a ≡zmod⟨ ↑ℤ n ⟩ ↑ℤ b ↔ a ≡mod⟨ n ⟩ b
+  unfolding computes
+  nat_cast-ModEq_iff {a} {b} {n} =
+      (λ h. Nat.ModEq.fold (of_nat_inj.0
+            (rw (← nat_cast-mod a n, ← nat_cast-mod b n) at (ModEq.unfold h))),
+        λ h. ModEq.fold (rw (← nat_cast-mod a n, ← nat_cast-mod b n) (ap ℕ↑ (Nat.ModEq.unfold h))))
 
-    -- The least power of `b` such that `r ≤ b ^ clog b r`.
-    unfoldable pub clog : (b : ℕ) (r : R) → ℤ
-    clog b r = if 𝟙 ≤ᵖ r then ↑ℤ (Nat.clog b ⌈ r ⌉₊) else - ↑ℤ (Nat.log b ⌊ r ⁻¹ ⌋₊)
+  pub mod ModEq where
+    pub zero_iff_dvd : {n a : ℤ} → a ≡zmod⟨ n ⟩ # 0 ↔ n ∣ a
+    unfolding ModEqᵖ
+    zero_iff_dvd {n} = (λ h. dvd_iff_emod-eq-zero.1 (out_eq h ∙ zero-emod n),
+        λ d. in_eq (dvd_iff_emod-eq-zero.0 d ∙ sym (zero-emod n)))
 
-    pub clog_of_one-le_right : (b : ℕ) {r : R} (hr : 𝟙 ≤ r) → clog b r ≡ ↑ℤ (Nat.clog b ⌈ r ⌉₊)
-    unfolding clog
-    clog_of_one-le_right b hr = search ite-eq_left
+pub from Int.ModEq use decidable as Int-ModEq-decidable, is_equiv as Int-ModEq-is_equiv
 
-    pub clog_of_right_le-one : (b : ℕ) {r : R} (hr : r ≤ 𝟙) → clog b r ≡ - ↑ℤ (Nat.log b ⌊ r ⁻¹ ⌋₊)
-    unfolding clog
-    clog_of_right_le-one b {r} hr =
-        or_elim (eq-or-lt_of_le hr)
-          (λ e. rw (e, ite-eq_left {h = _} (rw e at hr), Nat.ceil-one {R = R}, inv-one {G = R},
-            Nat.floor-one {R = R}, Nat.log-one_right, Nat.clog-one_right, of_nat-zero,
-            neg-zero {G = ℤ}))
-          λ h.
-            ite-eq_right {h = oR.to_decidable_le 𝟙 r} (not-le_of_gt h) {t = ℕ↑ (Nat.clog b ⌈ r ⌉₊)}
+pub mod Dvd where
+  pub dvd-ModEq-zero_int : {n a : ℤ} (h : n ∣ a) → a ≡zmod⟨ n ⟩ # 0
+  dvd-ModEq-zero_int h = grind (nat_arith, int_arith, Int.ModEq.zero_iff_dvd)
 
-  pub clog-nat_cast {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄ ⦃sR : FloorSemiring R⦄
-      (b n : ℕ)
-      → clog b (ℕ↑ {R = R} n) ≡ ↑ℤ (Nat.clog b n)
-  clog-nat_cast {R} ⦃fR = fsR⦄ b zero =
-      rw (Nat.clog-zero_right b, clog_of_right_le-one b (rw Nat.cast-zero zero-le-one),
-          Nat.cast-zero {R = R}, inv-zero {G₀ = R}, Nat.floor-zero {R = R}, Nat.log-zero_right,
-          of_nat-zero, neg-zero {G = ℤ})
-        refl
-  clog-nat_cast b (suc n) =
-      let h : 1 ≤ suc n = omega nat_arith in
-      rw (clog_of_one-le_right b (rw (← Nat.cast-one) (FloorSemiring.nat_cast-le_iff.1 h)),
-          Nat.ceil-nat_cast)
-        refl
+  pub dvd-zero-ModEq_int : {n a : ℤ} (h : n ∣ a) → # 0 ≡zmod⟨ n ⟩ a
+  dvd-zero-ModEq_int h = search (dvd-ModEq-zero_int, Int.ModEq.symm)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sR : FloorSemiring R⦄ where
-    pub clog-of_nat :
-        (b n : ℕ) ⦃altn : AtLeastTwo n⦄ → clog b (ℕ↑ {R = R} n) ≡ ↑ℤ (Nat.clog b (#' n))
-    clog-of_nat b n = clog-nat_cast _ _
+pub mod Int where
+  pub mod ModEq where
+    pub iff_dvd : {n a b : ℤ} → a ≡zmod⟨ n ⟩ b ↔ n ∣ b - a
+    unfolding ModEqᵖ
+    iff_dvd = (λ h. dvd_iff_emod-eq-zero.1 (emod-eq-emod_iff_emod-sub-eq-zero.0 (sym (out_eq h))),
+        λ h. in_eq (sym (emod-eq-emod_iff_emod-sub-eq-zero.1 (dvd_iff_emod-eq-zero.0 h))))
 
-    pub clog-one_right : (b : ℕ) → clog {R = R} b 𝟙 ≡ 𝟘
-    clog-one_right b =
-        rw (clog_of_one-le_right b le_rfl, Nat.ceil-one, Nat.clog-one_right, of_nat-zero) refl
+    pub iff_add_fac : {a b n : ℤ} → a ≡zmod⟨ n ⟩ b ↔ ∃ λ (t : ℤ). b ≡ a + n * t
+    unfolding ◌∣ᵖ◌
+    iff_add_fac =
+        (λ h. obtain (out_ex (iff_dvd.0 h)) λ t ht. ∣ (t, sub-eq_iff_eq-add'.0 (out_eq ht)) ∣₁,
+          λ h. obtain h λ t ht. iff_dvd.1 (in_ex t (in_eq (sub-eq_iff_eq-add'.1 ht))))
 
-    pub clog-zero_left : (r : R) → clog 0 r ≡ 𝟘
-    unfolding clog
-    clog-zero_left r =
-        rw (Nat.clog-zero_left, Nat.log-zero_left, Nat.cast-zero, neg-zero) (ite_self 𝟘)
+    pub dvd : {n a b : ℤ} → a ≡zmod⟨ n ⟩ b → n ∣ b - a
+    dvd h = grind (nat_arith, int_arith, iff_dvd)
 
-    pub clog-one_left : (r : R) → clog 1 r ≡ 𝟘
-    unfolding clog
-    clog-one_left r = rw (Nat.clog-one_left, Nat.log-one_left, Nat.cast-zero, neg-zero) (ite_self 𝟘)
+  pub mod_eq_of_dvd : {n a b : ℤ} → n ∣ b - a → a ≡zmod⟨ n ⟩ b
+  mod_eq_of_dvd h = grind (nat_arith, int_arith, ModEq.iff_dvd)
 
-    mod _ ⦃sorR : IsStrictOrderedRing R⦄ where
-      pub clog_of_right_le-zero : (b : ℕ) {r : R} (hr : r ≤ 𝟘) → clog b r ≡ 𝟘
-      unfolding clog
-      clog_of_right_le-zero b hr =
-          rw (ite-eq_right (not-le_of_gt (lt_of_le_of_lt hr (zero-lt-one ⦃h = NeZero.one⦄)))) (
-            neg-eq-zero.1 (nat_cast-eq-zero.1 (Nat.log-eq-zero_iff.1 (
-              or_elim (le-or-gt b 1) or_inr λ hb. or_inl (
-                lt_of_le_of_lt (Nat.floor-le-one_of_le-one (le_trans (inv_nonpos.1 hr) zero-le-one))
-                  hb)))))
+  pub mod-ModEq : (a n : ℤ) → a % n ≡zmod⟨ n ⟩ a
+  unfolding ModEqᵖ
+  mod-ModEq a n = in_eq (emod-emod a n)
 
-      pub clog-inv : (b : ℕ) (r : R) → clog b (r ⁻¹) ≡ - log b r
-      clog-inv b r =
-          or_elim (lt-or-ge 𝟘 r)
-            (λ hrp.
-              or_elim (le_total 𝟙 r)
-                (λ hr. rw (clog_of_right_le-one b (inv-le-one_of_one-le₀ hr),
-                  log_of_one-le_right b hr, inv-inv r))
-                λ hr. rw (clog_of_one-le_right b ((one-le-inv₀ hrp).1 hr), log_of_right_le-one b hr,
-                  neg-neg))
-            λ hrp.
-              rw (clog_of_right_le-zero b (inv_nonpos.1 hrp), log_of_right_le-zero b hrp, neg-zero)
+  pub neg-ModEq-neg : {n a b : ℤ} → - a ≡zmod⟨ n ⟩ - b ↔ a ≡zmod⟨ n ⟩ b
+  neg-ModEq-neg {a} {b} =
+      let e : - b - - a ≡ - (b - a) =
+        neg-sub-neg ⦃mα = AlgebraGroup.AddCommGroup.to_division_add_comm_monoid⦄ b a
+        ∙ sym (neg-sub ⦃mα = AddGroup.to_subtraction_monoid⦄ b a) in
+      (λ h. ModEq.iff_dvd.1 (dvd-neg.0 (rw e at (ModEq.iff_dvd.0 h))),
+        λ h. ModEq.iff_dvd.1 (rw e (dvd-neg.1 (ModEq.iff_dvd.0 h))))
 
-      pub log-inv : (b : ℕ) (r : R) → log b (r ⁻¹) ≡ - clog b r
-      log-inv b r = rw (rw (inv-inv r) at (clog-inv b (r ⁻¹)), neg-neg)
+  pub mod_eq-neg : {n a b : ℤ} → a ≡zmod⟨ - n ⟩ b ↔ a ≡zmod⟨ n ⟩ b
+  mod_eq-neg = simp (ModEq.iff_dvd, neg-dvd) Iff.rfl
 
-      pub neg-log-inv-eq-clog : (b : ℕ) (r : R) → - log b (r ⁻¹) ≡ clog b r
-      neg-log-inv-eq-clog b r = simp (log-inv, neg-neg)
+  pub mod ModEq where
+    pub of_dvd : {m n a b : ℤ} (d : m ∣ n) (h : a ≡zmod⟨ n ⟩ b) → a ≡zmod⟨ m ⟩ b
+    of_dvd d h = iff_dvd.1 (Dvd.dvd-trans d (dvd h))
 
-      pub neg-clog-inv-eq-log : (b : ℕ) (r : R) → - clog b (r ⁻¹) ≡ log b r
-      neg-clog-inv-eq-log b r = rw (clog-inv, neg-neg)
+    mod _ {n a b c : ℤ} (h : a ≡zmod⟨ n ⟩ b) where
+      pub mul_left' : c * a ≡zmod⟨ c * n ⟩ c * b
+      unfolding ModEqᵖ
+      mul_left' =
+          or_elim (lt_trichotomy c (# 0))
+            (λ hc.
+              let hc' : # 0 < - c = grind int_arith in
+              neg-ModEq-neg.0 (mod_eq-neg.0
+                (rw (neg-mul c a, neg-mul c b, neg-mul c n) at (pos (- c) hc'))))
+            λ r. or_elim r (λ e. rw (e, zero-mul a, zero-mul b, zero-mul n) (refl (# 0))) (pos c)
+        where
+          pos : (d : ℤ) → # 0 < d → d * a ≡zmod⟨ d * n ⟩ d * b
+          pos d hd =
+              in_eq
+                (mul-emod-mul_of_pos a n hd ∙ ap (d *◌) (eq h) ∙ sym (mul-emod-mul_of_pos b n hd))
 
-      pub clog_of_left_le-one : {b : ℕ} (hb : b ≤ 1) (r : R) → clog b r ≡ 𝟘
-      clog_of_left_le-one hb r = rw (← neg-log-inv-eq-clog, log_of_left_le-one hb, neg-zero)
+      pub mul_right' : a * c ≡zmod⟨ n * c ⟩ b * c
+      mul_right' = rw (mul_comm a c, mul_comm b c, mul_comm n c) mul_left'
 
-      pub self_le-zpow-clog : {b : ℕ} (hb : 1 < b) (r : R) → r ≤ ℕ↑ b ^ clog b r
-      self_le-zpow-clog {b} hb r =
-          or_elim (le-or-gt r 𝟘)
-            (λ hr. rw (clog_of_right_le-zero b hr, zpow-zero) (le_trans hr zero-le-one))
-            λ hr.
-              rw (← neg-log-inv-eq-clog b r, zpow-neg)
-                ((le-inv_comm₀ (zpow-pos (Nat.cast-pos.1 (lt_of_le_of_lt zero-le-one hb)) _) hr).0
-                  (zpow-log-le_self hb (inv-pos.1 hr)))
+    pub add : {n a b c d : ℤ} (h₁ : a ≡zmod⟨ n ⟩ b) (h₂ : c ≡zmod⟨ n ⟩ d) → a + c ≡zmod⟨ n ⟩ b + d
+    add {a} {b} {c} {d} h₁ h₂ = iff_dvd.1 (
+        rw (sub-add-sub_comm ⦃mα = AlgebraGroup.AddCommGroup.to_division_add_comm_monoid⦄ b a d c)
+          at (dvd-add (dvd h₁) (dvd h₂)))
 
-      pub zpow-pred-clog-lt_self :
-          {b : ℕ} {r : R} (hb : 1 < b) (hr : 𝟘 < r) → ℕ↑ b ^ (clog b r - 𝟙) < r
-      zpow-pred-clog-lt_self {b} {r} hb hr =
-          rw (← neg-log-inv-eq-clog b r, ← neg-add' (log b (r ⁻¹)) (# 1), zpow-neg)
-            ((inv-lt_comm₀ (zpow-pos (Nat.cast-pos.1 (lt_of_le_of_lt zero-le-one hb)) _) hr).1
-              (lt-zpow-succ-log_self hb (r ⁻¹)))
+    mod _ {n a b : ℤ} (c : ℤ) (h : a ≡zmod⟨ n ⟩ b) where
+      pub add_left : c + a ≡zmod⟨ n ⟩ c + b
+      add_left = search (rfl, add)
 
-      pub clog-zero_right : (b : ℕ) → clog {R = R} b 𝟘 ≡ 𝟘
-      clog-zero_right b = clog_of_right_le-zero b le_rfl
+      pub add_right : a + c ≡zmod⟨ n ⟩ b + c
+      add_right = search (rfl, add)
 
-      pub clog-zpow : {b : ℕ} (hb : 1 < b) (z : ℤ) → clog b (ℕ↑ {R = R} b ^ z) ≡ z
-      clog-zpow hb z = rw (← neg-log-inv-eq-clog, ← zpow-neg, log-zpow hb, neg-neg)
+    pub add_left_cancel :
+        {n a b c d : ℤ} (h₁ : a ≡zmod⟨ n ⟩ b) (h₂ : a + c ≡zmod⟨ n ⟩ b + d) → c ≡zmod⟨ n ⟩ d
+    add_left_cancel {a} {b} {c} {d} h₁ h₂ =
+        let e : b + d - (a + c) - (b - a) ≡ d - c = omega int_arith in
+        iff_dvd.1 (rw e at (dvd-sub (dvd h₂) (dvd h₁)))
 
-      pub clog_mono_right : {b : ℕ} {r₁ r₂ : R} (h₀ : 𝟘 < r₁) (h : r₁ ≤ r₂) → clog b r₁ ≤ clog b r₂
-      clog_mono_right {b} {r₁} {r₂} h₀ h =
-          let h₀' : 𝟘 < r₂ = lt_of_lt_of_le h₀ h in
-          rw (← neg-log-inv-eq-clog b r₁, ← neg-log-inv-eq-clog b r₂)
-            (neg-le-neg_iff.1 (log_mono_right (inv-pos_of_pos h₀') ((inv-le-inv₀ h₀' h₀).1 h)))
+    mod _ {n a b : ℤ} where
+      pub add_left_cancel' : (c : ℤ) (h : c + a ≡zmod⟨ n ⟩ c + b) → a ≡zmod⟨ n ⟩ b
+      add_left_cancel' c h = search (rfl, add_left_cancel)
 
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sR : FloorSemiring R⦄ ⦃sorR : IsStrictOrderedRing R⦄ {b : ℕ} (hb : 1 < b) where
-    pub clog_zpow_gi-zpow-mem-Ioi : (z : ℤ) → ℕ↑ {R = R} b ^ z ∈ Set.Ioi (𝟘 {α = R})
-    unfolding Set Set.Ioi ◌∈ᵖ◌
-    clog_zpow_gi-zpow-mem-Ioi z =
-        zpow-pos {a = ℕ↑ b}
-          (simp (← the (Nat.cast-zero {R = R}), Nat.cast-lt {α = R} {m = _})
-            (lt_trans zero-lt-one hb))
-          z
+      pub add_right_cancel :
+          {c d : ℤ} (h₁ : c ≡zmod⟨ n ⟩ d) (h₂ : a + c ≡zmod⟨ n ⟩ b + d) → a ≡zmod⟨ n ⟩ b
+      add_right_cancel h₁ h₂ = add_left_cancel h₁ (rw (add_comm a, add_comm b) at h₂)
 
-    -- Over suitable subtypes, `clog` and `zpow` form a Galois insertion
-    unfoldable pub clog_zpow_gi :
-        GaloisInsertion
-          (λ (r : ↥ (Set.Ioi (𝟘 {α = R}))). clog b r.0)
-          λ z. (ℕ↑ b ^ z, clog_zpow_gi-zpow-mem-Ioi z)
-    unfolding Set Set.Ioi ◌∈ᵖ◌ ◌≤ᵖ◌
-    clog_zpow_gi =
-        GaloisInsertion.monotone_intro
-          (Monotone.fold λ x x' hz.
-            ↔_mp
-              (Subtype.coe-le-coe {α = R} {p = λ y. y ∈ᵖ Set.Ioi (𝟘 {α = R})}
-                {x = (ℕ↑ b ^ x, pos x)} {y = (ℕ↑ b ^ x', pos x')})
-              (Monotone.unfold
-                (StrictMono.monotone (
-                  zpow_right_StrictMono₀ {G₀ = R}
-                    (simp (← the (Nat.cast-one {R = R}), Nat.cast-lt {α = R} {m = _}) hb)))
-                x x' hz))
-          (Monotone.fold λ r₁ x. clog_mono_right r₁.1)
-          (λ x.
-            ↔_mp
-              (Subtype.coe-le-coe {p = λ y. y ∈ᵖ Set.Ioi (𝟘 {α = R})} {x = x}
-                {y = (ℕ↑ b ^ clog b x.0, pos _)})
-              (self_le-zpow-clog hb x.0))
-          λ x. in_eq (clog-zpow hb x)
-      where
-        pos : (z : ℤ) → 𝟘 {α = R} < ℕ↑ b ^ z
-        pos z =
-            zpow-pos
-              (simp (← the (Nat.cast-zero {R = R}), Nat.cast-lt {α = R} {m = _})
-                (lt_trans zero-lt-one hb))
-              z
+      pub add_right_cancel' : (c : ℤ) (h : a + c ≡zmod⟨ n ⟩ b + c) → a ≡zmod⟨ n ⟩ b
+      add_right_cancel' c h = search (rfl, add_right_cancel)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Semifield R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sR : FloorSemiring R⦄ ⦃sorR : IsStrictOrderedRing R⦄ {b : ℕ} (hb : 1 < b) {x : ℤ} {r : R}
-      (hr : 𝟘 < r) where
-    -- `clog b` and `zpow b` (almost) form a Galois connection.
-    pub zpow-lt_iff_lt-clog : ℕ↑ b ^ x < r ↔ x < clog b r
-    unfolding Set Set.Ioi ◌<ᵖ◌ ◌∈ᵖ◌
-    zpow-lt_iff_lt-clog =
-        let e = GaloisConnection.lt_iff_lt (GaloisInsertion.gc (clog_zpow_gi R hb)) {a = (r, hr)} in
-        (e.1, e.0)
+      pub neg : (h : a ≡zmod⟨ n ⟩ b) → - a ≡zmod⟨ n ⟩ - b
+      unfolding ModEqᵖ
+      neg h = add_left_cancel h (in_eq (ap (◌% n) e))
+        where
+          e : a + - a ≡ b + - b
+          e =
+              rw (← sub-eq-add-neg a, ← sub-eq-add-neg b, sub_self a, sub_self b)
+                mathlib.Prelude.Base.refl
 
-    -- `clog b` and `zpow b` (almost) form a Galois connection.
-    pub le-zpow_iff_clog-le : r ≤ ℕ↑ b ^ x ↔ clog b r ≤ x
-    unfolding Set Set.Ioi ◌∈ᵖ◌ ◌≤ᵖ◌
-    le-zpow_iff_clog-le =
-        let e = GaloisConnection.le_iff_le (GaloisInsertion.gc (clog_zpow_gi R hb)) {a = (r, hr)} in
-        (e.1, e.0)
+    pub sub : {n a b c d : ℤ} (h₁ : a ≡zmod⟨ n ⟩ b) (h₂ : c ≡zmod⟨ n ⟩ d) → a - c ≡zmod⟨ n ⟩ b - d
+    sub {a} {b} {c} {d} h₁ h₂ = rw (sub-eq-add-neg a c, sub-eq-add-neg b d) (add h₁ (neg h₂))
+
+    mod _ {n a b : ℤ} (c : ℤ) (h : a ≡zmod⟨ n ⟩ b) where
+      pub sub_left : c - a ≡zmod⟨ n ⟩ c - b
+      sub_left = search (sub, rfl)
+
+      pub sub_right : a - c ≡zmod⟨ n ⟩ b - c
+      sub_right = search (sub, rfl)
+
+      pub mul_left : c * a ≡zmod⟨ n ⟩ c * b
+      mul_left = of_dvd (dvd-mul_left n c) (mul_left' h)
+
+      pub mul_right : a * c ≡zmod⟨ n ⟩ b * c
+      mul_right = of_dvd (dvd-mul_right n c) (mul_right' h)
+
+    pub mul : {n a b c d : ℤ} (h₁ : a ≡zmod⟨ n ⟩ b) (h₂ : c ≡zmod⟨ n ⟩ d) → a * c ≡zmod⟨ n ⟩ b * d
+    mul {a} {d} h₁ h₂ = trans (mul_left a h₂) (mul_right d h₁)
+
+    pub pow : {n a b : ℤ} (m : ℕ) (h : a ≡zmod⟨ n ⟩ b) → a ^ m ≡zmod⟨ n ⟩ b ^ m
+    pow {a} {b} zero h = rw (pow-zero a, pow-zero b) (refl _)
+    pow {a} {b} (suc d) h = rw (pow-succ a d, pow-succ b d) (mul (pow d h) h)
+
+    pub of_mul_left : {n a b : ℤ} (m : ℤ) (h : a ≡zmod⟨ m * n ⟩ b) → a ≡zmod⟨ n ⟩ b
+    of_mul_left {n} m h = iff_dvd.1 (Dvd.dvd-trans (dvd-mul_left n m) (iff_dvd.0 h))
+
+    pub of_mul_right : {n a b : ℤ} (m : ℤ) → a ≡zmod⟨ n * m ⟩ b → a ≡zmod⟨ n ⟩ b
+    of_mul_right m h = grind (nat_arith, int_arith, of_mul_left, mul_comm)
+
+    mod _ {m a b c : ℤ} (hm : # 0 < m) where
+      -- To cancel a common factor `c` from a `ModEq` we must divide the modulus `m` by `gcd m c`.
+      pub cancel_right_div-gcd : (h : a * c ≡zmod⟨ m ⟩ b * c) → a ≡zmod⟨ m / ↑ℤ (gcd m c) ⟩ b
+      cancel_right_div-gcd h = iff_dvd.1 (
+          dvd_of_dvd-mul_right_of_gcd-one {b = c / ℕ↑ (gcd m c)}
+            (rw (mul_comm (c / ℕ↑ (gcd m c)) (b - a), ← mul-ediv_assoc (b - a) (gcd-dvd_right m c),
+                sub-mul)
+              (ediv-dvd-ediv (gcd-dvd_left m c) (iff_dvd.0 h)))
+            (rw (gcd-div (gcd-dvd_left m c) (gcd-dvd_right m c), nat_abs-nat_cast,
+              Nat.div_self (gcd-pos_of_ne-zero_left c (ne_of_gt hm)))))
+
+      -- To cancel a common factor `c` from a `ModEq` we must divide the modulus `m` by `gcd m c`.
+      pub cancel_left_div-gcd : (h : c * a ≡zmod⟨ m ⟩ c * b) → a ≡zmod⟨ m / ↑ℤ (gcd m c) ⟩ b
+      cancel_left_div-gcd h = grind (Up.ModEq.Int.ModEq.cancel_right_div-gcd, mul_comm)
+
+    pub of_div :
+        {m a b c : ℤ} (h : a / c ≡zmod⟨ m / c ⟩ b / c) (ha₁ : c ∣ a) (ha₂ : c ∣ b) (ha₃ : c ∣ m)
+        → a ≡zmod⟨ m ⟩ b
+    of_div h ha₁ ha₂ ha₃ = grind (nat_arith, int_arith, mul-ediv_cancel', mul_left')
+
+    mod _ {m a b c : ℤ} (hc : c ≢ # 0) where
+      -- Cancel left multiplication on both sides of the `≡` and in the modulus.
+      --
+      -- For canceling left multiplication in the modulus, see `of_mul_left`.
+      pub mul_left_cancel' : c * a ≡zmod⟨ c * m ⟩ c * b → a ≡zmod⟨ m ⟩ b
+      mul_left_cancel' h = iff_dvd.1 (dvd_of_mul-dvd-mul_left hc (rw (mul-sub c b a) (iff_dvd.0 h)))
+
+      pub mul_left_cancel_iff' : c * a ≡zmod⟨ c * m ⟩ c * b ↔ a ≡zmod⟨ m ⟩ b
+      mul_left_cancel_iff' = search (Up.ModEq.Int.ModEq.mul_left_cancel', mul_left')
+
+      -- Cancel right multiplication on both sides of the `≡` and in the modulus.
+      --
+      -- For canceling right multiplication in the modulus, see `of_mul_right`.
+      pub mul_right_cancel' : a * c ≡zmod⟨ m * c ⟩ b * c → a ≡zmod⟨ m ⟩ b
+      mul_right_cancel' h =
+          iff_dvd.1 (dvd_of_mul-dvd-mul_right hc (rw (sub-mul b a c) (iff_dvd.0 h)))
+
+      pub mul_right_cancel_iff' : a * c ≡zmod⟨ m * c ⟩ b * c ↔ a ≡zmod⟨ m ⟩ b
+      mul_right_cancel_iff' = search (Up.ModEq.Int.ModEq.mul_right_cancel', mul_right')
+
+    pub zero_iff_dvdᵖ : {n a : ℤ} → a ≡zmodᵖ⟨ n ⟩ # 0 ≡ n ∣ᵖ a
+    zero_iff_dvdᵖ = propext zero_iff_dvd
+
+    pub dvd_iff : {n a b : ℤ} (h : a ≡zmod⟨ n ⟩ b) → n ∣ a ↔ n ∣ b
+    dvd_iff h = (λ ha. zero_iff_dvd.0 (trans (symm h) (zero_iff_dvd.1 ha)),
+        λ hb. zero_iff_dvd.0 (trans h (zero_iff_dvd.1 hb)))
+
+  pub abs-ModEq-two : {a : ℤ} → ∣ a ∣ ≡zmod⟨ # 2 ⟩ a
+  abs-ModEq-two {a} = ModEq.fold (or_elim (abs-choice a) (λ h. rw h) λ h. rw (h, neg-emod-two))
+
+  pub modulus_ModEq-zero : {n : ℤ} → n ≡zmod⟨ n ⟩ # 0
+  modulus_ModEq-zero {n} =
+      let h : # 0 % n ≡ # 0 = simp (emod-eq_rec (# 0) n) unfold computes in refl in
+      ModEq.fold (emod_self ∙ sym h)
+
+  pub mod ModEq where
+    pub abs : {n a b : ℤ} → a ≡zmod⟨ ∣ n ∣ ⟩ b ↔ a ≡zmod⟨ n ⟩ b
+    unfolding ModEqᵖ
+    abs = iff_by (simp emod-abs)
+
+    pub nat_abs : {n a b : ℤ} → a ≡zmod⟨ ↑ℤ (Int.nat_abs n) ⟩ b ↔ a ≡zmod⟨ n ⟩ b
+    nat_abs = simp (abs, nat_cast-nat_abs) Iff.rfl
+
+  pub add-ModEq_left_iff : {n a b : ℤ} → a + b ≡zmod⟨ n ⟩ a ↔ n ∣ b
+  add-ModEq_left_iff {a} {b} = Iff.trans ModEq.iff_dvd (rw (sub-add_cancel_left a b) dvd-neg)
+
+  mod _ {n a b : ℤ} where
+    pub add-ModEq_right_iff : a + b ≡zmod⟨ n ⟩ b ↔ n ∣ a
+    add-ModEq_right_iff = rw (add_comm a b) add-ModEq_left_iff
+
+    pub left_ModEq-add_iff : a ≡zmod⟨ n ⟩ a + b ↔ n ∣ b
+    left_ModEq-add_iff = Iff.trans ModEq.comm add-ModEq_left_iff
+
+    pub right_ModEq-add_iff : b ≡zmod⟨ n ⟩ a + b ↔ n ∣ a
+    right_ModEq-add_iff = Iff.trans ModEq.comm add-ModEq_right_iff
+
+    pub add_modulus_ModEq_iff : a + n ≡zmod⟨ n ⟩ b ↔ a ≡zmod⟨ n ⟩ b
+    unfolding ModEqᵖ
+    add_modulus_ModEq_iff = (λ h. in_eq (sym (add-emod_right a n) ∙ out_eq h),
+        λ h. in_eq (add-emod_right a n ∙ out_eq h))
+
+    pub modulus_add-ModEq_iff : n + a ≡zmod⟨ n ⟩ b ↔ a ≡zmod⟨ n ⟩ b
+    modulus_add-ModEq_iff = rw (add_comm n a) add_modulus_ModEq_iff
+
+  pub mod ModEq where
+    pub add_modulus_iff : {n a b : ℤ} → a ≡zmod⟨ n ⟩ b + n ↔ a ≡zmod⟨ n ⟩ b
+    unfolding ModEqᵖ
+    add_modulus_iff {n} {b} = (λ h. in_eq (out_eq h ∙ add-emod_right b n),
+        λ h. in_eq (out_eq h ∙ sym (add-emod_right b n)))
+
+    pub modulus_add_iff : {n a b : ℤ} → a ≡zmod⟨ n ⟩ n + b ↔ a ≡zmod⟨ n ⟩ b
+    unfolding ModEqᵖ
+    modulus_add_iff {n} {b} =
+        (λ h. in_eq (out_eq h ∙ add-emod_left n b), λ h. in_eq (out_eq h ∙ sym (add-emod_left n b)))
+
+  pub add-mul_modulus_ModEq_iff : {n a b c : ℤ} → a + b * n ≡zmod⟨ n ⟩ c ↔ a ≡zmod⟨ n ⟩ c
+  unfolding ModEqᵖ
+  add-mul_modulus_ModEq_iff {n} {a} {b} =
+      (λ h. in_eq (sym (add-mul-emod_self_right a b n) ∙ out_eq h),
+        λ h. in_eq (add-mul-emod_self_right a b n ∙ out_eq h))
+
+  pub mul_modulus_add-ModEq_iff : {n a b c : ℤ} → b * n + a ≡zmod⟨ n ⟩ c ↔ a ≡zmod⟨ n ⟩ c
+  mul_modulus_add-ModEq_iff {n} {a} {b} = rw (add_comm (b * n) a) add-mul_modulus_ModEq_iff
+
+  pub mod ModEq where
+    pub add-mul_modulus_iff : {n a b c : ℤ} → a ≡zmod⟨ n ⟩ b + c * n ↔ a ≡zmod⟨ n ⟩ b
+    unfolding ModEqᵖ
+    add-mul_modulus_iff {n} {b} {c} = (λ h. in_eq (out_eq h ∙ add-mul-emod_self_right b c n),
+        λ h. in_eq (out_eq h ∙ sym (add-mul-emod_self_right b c n)))
+
+    pub mul_modulus_add_iff : {n a b c : ℤ} → a ≡zmod⟨ n ⟩ b * n + c ↔ a ≡zmod⟨ n ⟩ c
+    mul_modulus_add_iff {n} {b} {c} = rw (add_comm (b * n) c) add-mul_modulus_iff
+
+  pub add_modulus_mul-ModEq_iff : {n a b c : ℤ} → a + n * b ≡zmod⟨ n ⟩ c ↔ a ≡zmod⟨ n ⟩ c
+  unfolding ModEqᵖ
+  add_modulus_mul-ModEq_iff {n} {a} {b} =
+      (λ h. in_eq (sym (add-mul-emod_self_left a n b) ∙ out_eq h),
+        λ h. in_eq (add-mul-emod_self_left a n b ∙ out_eq h))
+
+  pub modulus_mul-add-ModEq_iff : {n a b c : ℤ} → n * b + a ≡zmod⟨ n ⟩ c ↔ a ≡zmod⟨ n ⟩ c
+  modulus_mul-add-ModEq_iff {n} {a} {b} = rw (add_comm (n * b) a) add_modulus_mul-ModEq_iff
+
+  pub mod ModEq where
+    pub add_modulus_mul_iff : {n a b c : ℤ} → a ≡zmod⟨ n ⟩ b + n * c ↔ a ≡zmod⟨ n ⟩ b
+    unfolding ModEqᵖ
+    add_modulus_mul_iff {n} {b} {c} =
+        (λ h. rw (add-mul-emod_self_left b n c) at h, λ h. rw (add-mul-emod_self_left b n c) h)
+
+    pub modulus_mul-add_iff : {n a b c : ℤ} → a ≡zmod⟨ n ⟩ n * b + c ↔ a ≡zmod⟨ n ⟩ c
+    modulus_mul-add_iff {n} {b} {c} = rw (add_comm (n * b) c) add_modulus_mul_iff
+
+  pub sub_modulus_ModEq_iff : {n a b : ℤ} → a - n ≡zmod⟨ n ⟩ b ↔ a ≡zmod⟨ n ⟩ b
+  sub_modulus_ModEq_iff {n} {a} =
+      Iff.trans (Iff.symm add_modulus_ModEq_iff) (rw (sub-add_cancel a n) Iff.rfl)
+
+  pub sub_modulus_mul-ModEq_iff : {n a b c : ℤ} → a - n * b ≡zmod⟨ n ⟩ c ↔ a ≡zmod⟨ n ⟩ c
+  sub_modulus_mul-ModEq_iff {n} {a} {b} =
+      Iff.trans (Iff.symm (add_modulus_mul-ModEq_iff {b = b}))
+        (rw (sub-add_cancel a (n * b)) Iff.rfl)
+
+  pub mod ModEq where
+    pub sub_modulus_iff : {n a b : ℤ} → a ≡zmod⟨ n ⟩ b - n ↔ a ≡zmod⟨ n ⟩ b
+    sub_modulus_iff {n} {b} = Iff.trans (Iff.symm add_modulus_iff) (rw (sub-add_cancel b n) Iff.rfl)
+
+    pub sub_modulus_mul_iff : {n a b c : ℤ} → a ≡zmod⟨ n ⟩ b - n * c ↔ a ≡zmod⟨ n ⟩ b
+    sub_modulus_mul_iff {n} {a} {b} {c} = Iff.symm (
+        rw (sub-add_cancel b (n * c)) at
+          (add_modulus_mul_iff {n = n} {a = a} {b = b - n * c} {c = c}))
+
+    pub one : {a b : ℤ} → a ≡zmod⟨ 𝟙 ⟩ b
+    one = search (mod_eq_of_dvd, one-dvd)
+
+  pub mod_eq-sub : (a b : ℤ) → a ≡zmod⟨ a - b ⟩ b
+  mod_eq-sub a b = ModEq.symm (mod_eq_of_dvd dvd_rfl)
+
+  pub mod ModEq where
+    pub zero_iff : {a b : ℤ} → a ≡zmod⟨ # 0 ⟩ b ↔ a ≡ b
+    unfolding ModEqᵖ
+    zero_iff = iff_by (simp emod-zero)
+
+  add-ModEq_right_iffᵖ : {n a b : ℤ} → a + b ≡zmodᵖ⟨ n ⟩ b ≡ n ∣ᵖ a
+  add-ModEq_right_iffᵖ = propext add-ModEq_right_iff
+
+  pub add-ModEq_left : {n a : ℤ} → n + a ≡zmod⟨ n ⟩ a
+  add-ModEq_left = of_true (simp (add-ModEq_right_iffᵖ, dvd_reflᵖ))
+
+  add-ModEq_left_iffᵖ : {n a b : ℤ} → a + b ≡zmodᵖ⟨ n ⟩ a ≡ n ∣ᵖ b
+  add-ModEq_left_iffᵖ = propext add-ModEq_left_iff
+
+  pub add-ModEq_right : {n a : ℤ} → a + n ≡zmod⟨ n ⟩ a
+  add-ModEq_right = of_true (simp (add-ModEq_left_iffᵖ, dvd_reflᵖ))
+
+  pub mod ModEq where
+    pub and-ModEq_iff_ModEq-lcm :
+        {a b m n : ℤ} → a ≡zmod⟨ m ⟩ b × a ≡zmod⟨ n ⟩ b ↔ a ≡zmod⟨ ↑ℤ (lcm m n) ⟩ b
+    and-ModEq_iff_ModEq-lcm = simp (iff_dvd, coe-lcm-dvd_iff) Iff.rfl
+
+    pub and-ModEq_iff_ModEq-mul : {a b m n : ℤ} (hmn : Nat.Coprime (Int.nat_abs m) (Int.nat_abs n))
+        → a ≡zmod⟨ m ⟩ b × a ≡zmod⟨ n ⟩ b ↔ a ≡zmod⟨ m * n ⟩ b
+    unfolding gcd
+    and-ModEq_iff_ModEq-mul {m} {n} hmn =
+        Iff.trans and-ModEq_iff_ModEq-lcm
+          (rw (lcm-eq-mul_iff.1 (or_inr (or_inr (out_eq hmn))), ← nat_abs-mul m n) nat_abs)
+
+  pub gcd-a-ModEq : (a b : ℕ) → ↑ℤ a * Nat.gcd_a a b ≡zmod⟨ ↑ℤ b ⟩ ↑ℤ (Nat.gcd a b)
+  gcd-a-ModEq a b =
+      rw (← add-zero (ℕ↑ a * Nat.gcd_a a b), Nat.gcd-eq-gcd_ab)
+        (ModEq.add_left _ (Dvd.dvd-zero-ModEq_int (dvd-mul_right (ℕ↑ b) (Nat.gcd_b a b))))
+
+  pub mod ModEq where
+    pub add_fac_self : {a t n : ℤ} → a + n * t ≡zmod⟨ n ⟩ a
+    add_fac_self = of_true (simp (add-ModEq_left_iffᵖ, dvd-mul_rightᵖ))
+
+  pub mod-Coprime : {a b : ℕ} (hab : Nat.Coprime a b) → ∃ λ (y : ℤ). ↑ℤ a * y ≡zmod⟨ ↑ℤ b ⟩ 𝟙
+  mod-Coprime {a} {b} hab =
+      let h1 : ℕ↑ a * Nat.gcd_a a b ≡zmod⟨ ℕ↑ b ⟩ ℕ↑ a * Nat.gcd_a a b + ℕ↑ b * Nat.gcd_b a b =
+        left_ModEq-add_iff.1 (dvd-mul_right _ _) in
+      ∣ (Nat.gcd_a a b, rw (← Nat.gcd-eq-gcd_ab a b, Nat.Coprime-gcd-eq-one hab) at h1) ∣₁
+
+  mod _ (a : ℤ) {b : ℤ} (hb : # 0 < b) where
+    pub ExistsUnique-equiv : ∃ λ (z : ℤ). # 0 ≤ z × (z < b × z ≡zmod⟨ b ⟩ a)
+    unfolding ModEqᵖ
+    ExistsUnique-equiv = ∣ (a % b, (emod_nonneg a (ne_of_gt hb),
+        (rw (abs_of_pos hb) at (emod-lt-abs a (ne_of_gt hb)),
+        in_eq (emod-emod_of_dvd a (dvd_refl b))))) ∣₁
+
+    pub ExistsUnique-equiv_nat : ∃ λ (z : ℕ). ↑ℤ z < b × ↑ℤ z ≡zmod⟨ b ⟩ a
+    ExistsUnique-equiv_nat =
+        obtain ExistsUnique-equiv λ z h. ∣ (nat_abs z, rw (nat_abs_of_nonneg h.0) (h.1.0, h.1.1)) ∣₁
+
+  pub mod-mul_right_mod : (a b c : ℤ) → a % (b * c) % b ≡ a % b
+  unfolding ModEqᵖ
+  mod-mul_right_mod a b c = out_eq (ModEq.of_mul_right c (mod-ModEq a (b * c)))
+
+  pub mod-mul_left_mod : (a b c : ℤ) → a % (b * c) % c ≡ a % c
+  unfolding ModEqᵖ
+  mod-mul_left_mod a b c = out_eq (ModEq.of_mul_left b (mod-ModEq a (b * c)))
+
+  pub ext_ediv-ModEq : {n a b : ℤ} (h0 : a / n ≡ b / n) (h1 : a ≡zmod⟨ n ⟩ b) → a ≡ b
+  unfolding ModEqᵖ
+  ext_ediv-ModEq h0 h1 = ext_ediv-emod h0 (out_eq h1)
+
+  pub ext_ediv-ModEq_iff : (n a b : ℤ) → a ≡ b ↔ a / n ≡ b / n × a ≡zmod⟨ n ⟩ b
+  unfolding ModEqᵖ
+  ext_ediv-ModEq_iff n a b = (λ h. let p = (ext_ediv-emod_iff n a b).0 h in (p.0, in_eq p.1),
+      λ (h0, h1). ext_ediv-ModEq h0 h1)
+
+  pub mod ModEq where
+    pub iff_eq_of_div-eq : {n a b : ℤ} (h : a / n ≡ b / n) → a ≡zmod⟨ n ⟩ b ↔ a ≡ b
+    iff_eq_of_div-eq h = grind ext_ediv-ModEq_iff
 
 -- ── rulesets
-pub ruleset simps = (Int.log-zero_right, Int.clog-one_left, Int.clog-inv, Int.log-inv,
-    Int.clog-zero_right, Int.log-one_right, Int.log-nat_cast, Int.log-zero_left, Int.clog-nat_cast,
-    Int.clog-of_nat, Int.clog-zero_left, Int.clog-one_right, Int.log-one_left, Int.log-of_nat)
+pub ruleset simps = (Int.add_modulus_ModEq_iff, Int.ModEq.add_modulus_mul_iff, Int.neg-ModEq-neg,
+    Int.ModEq.refl, Int.add-ModEq_left_iff, Int.nat_cast-ModEq_iff, Int.add_modulus_mul-ModEq_iff,
+    Int.modulus_mul-add-ModEq_iff, Int.mod_eq-neg, Int.left_ModEq-add_iff, Int.add-ModEq_right_iff,
+    Int.right_ModEq-add_iff, Int.ModEq.modulus_add_iff, Int.sub_modulus_mul-ModEq_iff,
+    AddCommGroup.int_cast-ModEq-int_cast, Int.ModEq.add-mul_modulus_iff,
+    Int.ModEq.sub_modulus_mul_iff, Int.ModEq.abs, Int.ModEq.add_modulus_iff,
+    Int.ModEq.sub_modulus_iff, AddCommGroup.ModEq.iff_int_mod_eq, Int.add-mul_modulus_ModEq_iff,
+    Int.mul_modulus_add-ModEq_iff, AddCommGroup.int_cast-ModEq-int_cast', Int.sub_modulus_ModEq_iff,
+    Int.modulus_ModEq-zero, Int.modulus_add-ModEq_iff, Int.abs-ModEq-two,
+    Int.ModEq.mul_modulus_add_iff, Int.ModEq.zero_iff, Int.ModEq.modulus_mul-add_iff)
 
-pub ruleset gcongr = (Int.log_mono_right, Int.clog_mono_right)
-
-pub ruleset grw_rules = (Int.log_mono_right, Int.clog_mono_right)
+pub ruleset gcongr = (Int.ModEq.neg, Int.ModEq.add, Int.ModEq.sub, Int.ModEq.mul, Int.ModEq.pow)

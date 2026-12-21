@@ -1,29 +1,69 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- antt has no nested data types, so a node's children are a list of their own kind.
+//! `Node::clone` and `Vec::clone` call each other, though `Vec` was compiled and proved first.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from std.List use List, [], ◌∷◌
+use core::marker::Model;
+use vec::Vec;
 
-pub data Forest : Type 0 where
-  empty : Forest
-  first : (value : ℕ) (children rest : Forest) → Forest
+#[derive(Drop)]
+#[total]
+struct Node {
+    value: u8,
+    children: Vec<Node>,
+}
 
-pub record Node : Type 0 where
-  pub value : ℕ
-  pub children : Forest
+impl Model for Node {
+    ghost Value = { specs.Node };
+    ghost Node = { λ value children. specs.node value children };
+    ghost any = { specs.node 0 [] };
+}
 
-abbrev pub forest : List Node → Forest
-forest [] = empty
-forest (node ∷ rest) = first node.value node.children (forest rest)
+impl Clone for Node {
+    ghost is_clone = { λ original clone. clone ≡ original };
 
-abbrev pub node : (value : ℕ) (children : List Node) → Node
-node value children = record { value = value; children = forest children }
+    #[total]
+    fn clone(&self) -> Node {
+        Node { value: self.value, children: self.children.clone() }
+    }
+}
 
-abbrev pub total : Forest → ℕ
-total empty = 0
-total (first value children rest) = value + total children + total rest
+impl Node {
+    #[total]
+    fn new(value: u8) -> Node
+        ensures { result ≡ specs.node value [] }
+    {
+        Node { value, children: Vec::new() }
+    }
 
-abbrev pub sum : Node → ℕ
-sum it = it.value + total it.children
+    #[total]
+    fn sum(&self) -> u8
+        requires { specs.sum self.now < 256 }
+        ensures { result ≡ specs.sum self.now }
+    {
+        let mut total = self.value;
+        let mut index = 0;
+        while index < self.children.len() {
+            total += self.children.at(index).sum();
+            index += 1;
+        }
+        total
+    }
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 33 }
+{
+    let mut tree = Node::new(1);
+    tree.children.push(Node::new(2));
+    tree.children.push(Node::new(3));
+
+    let subtree = tree.clone();
+    tree.children.at_mut(0).children.push(subtree);
+
+    // Writing to the copy leaves the original as it was.
+    let mut copy = tree.clone();
+    copy.children.at_mut(0).children.at_mut(0).value = 10;
+    tree.sum() + copy.sum()
+}

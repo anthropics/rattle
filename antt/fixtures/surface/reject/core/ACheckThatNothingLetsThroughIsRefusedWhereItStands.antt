@@ -1,20 +1,24 @@
--- expect: reject [ExpectedRecord] t
--- message: a tuple is checked against a type not yet determined here — it depends on ?0 (the implicit argument {A} of `k`)
--- message: give it as `k {A = …}`, or put the tuple under a typed `let`
+-- expect: reject [TypeMismatch] differs
+-- message: `(0, 0)` ≟ `(1, 0)`: does not hold
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.5 "A check waits for its type": no later argument and no expected type decides {A}. What is left when
--- the outermost application ends is refused at its own place, with its refusal as last made: nothing is inferred for
--- it and nothing is chosen. By then the second argument has decided {B}, so the advice no longer names it.
+-- Beside accept/core/ACheckThatWaitsStandsInALaterType.antt: `w` says that the first argument is `(1, 0)`. The comparison waits
+-- for the tuple's check, which `w` itself lets through, and fails then.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev k : {A B : Type 0} → A → B → ℕ
-k a b = zero
+data Is (A : Type 0) (x : A) : Type 0 where
+  is : Is A x
 
-abbrev ok : ℕ
-ok = k {A = ℕ × ℕ} (zero, zero) zero
+abbrev w : Is (ℕ × ℕ) (suc zero, zero)
+w = is
 
-abbrev t : ℕ
-t = k (zero, zero) zero
+abbrev d : {A : Type 0} (x : A) → Is A x → ℕ
+d x p = zero
+
+abbrev agrees : ℕ
+agrees = d (suc zero, zero) w
+
+abbrev differs : ℕ
+differs = d (zero, zero) w

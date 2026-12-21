@@ -1,276 +1,163 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The terms of the list as arguments of an equation.
+//! The head of an entry's term, and which of its arguments the text writes.
 
-use super::list::Given;
-use super::open::{Open, is_own, marked, settle};
-use super::settle::Settling;
+use super::open::{as_a_blank, is_in_part};
+use crate::Tc;
 use crate::added::*;
 use crate::list::Opened;
-use crate::matcher::{Binds, Vars};
-use crate::motive::Pattern;
-use crate::no::{Class, Part};
-use crate::{No, Res, Tc};
-use antt_tree::call::For;
-use antt_tree::finding::Kind;
-use antt_values::{BlankId, Val, View};
+use antt_tree::rows::{Implicit, Kind};
+use antt_tree::syntax::{self, ArgKind, BinderKind, DeclKind, TmId};
+use antt_values::{Node, Set, Tm, View};
 
-/// What a type that fits shows of the arguments that are open.
-#[derive(Clone, Default)]
-struct Fit {
-    /// each note has been held to its type
-    noted: Binds,
-    /// it rests on a reading under binders
-    beneath: bool,
-}
-
-/// Whether a term of type `its` may stand where `wanted` is, a type over the pattern's unknowns. `read` has the notes so far and the
-/// switches, and tells afterward whether a late reading may fit. Nothing is solved. While a type is open conversion cannot tell, and the
-/// match decides.
-fn fit(tc: &mut Tc, over: &Pattern, (wanted, its): (Val, Val), read: &mut Binds) -> Option<Fit> {
-    let (cx, depth, firm) = (tc.cx, tc.cx.depth as usize, read.clone());
-    let wanted = tc.noted_in(cx, wanted, over, &firm.terms, &firm.levels);
-    let [a, b] = [wanted, its].map(|ty| tc.m.force(ty));
-    if tc.shape(a) != tc.shape(b) && !(tc.undetermined(a) || tc.undetermined(b)) {
-        return None;
-    }
-    let (vars, is_open) = (
-        Vars::new(&over.terms, &over.levels, true),
-        tc.is_open(cx, its),
-    );
-    let closed = !(is_open || tc.is_open(cx, wanted));
-    if closed || !tc.instance(cx, vars, (wanted, its), read) {
-        let converts = tc.one_former(wanted, its) && tc.m.conv_ty(depth, wanted, its);
-        let (noted, beneath) = (firm, false);
-        return converts.then_some(Fit { noted, beneath });
-    }
-    let mut noted = read.clone();
-    (noted.in_a_type, noted.noted_in) = (true, true);
-    let beneath = noted.unread && tc.read_on(cx, vars, (wanted, its), &mut noted) == Some(true);
-    (noted.in_a_type, noted.unread) = (false, false);
-    tc.noted_well(cx, over, &mut noted, false).then_some(())?;
-    let wanted = tc.noted_in(cx, wanted, over, &noted.terms, &noted.levels);
-    (is_open || tc.is_open(cx, wanted) || tc.m.conv_ty(depth, wanted, its))
-        .then_some(Fit { noted, beneath })
-}
-
-/// Givens for some of the arguments at record types.
-#[derive(Clone, Default)]
-struct Choice {
-    /// each argument with the number of its given
-    taken: Vec<(Open, usize)>,
-    fit: Fit,
-}
-
-/// The choices so far: the first, and once there are two the best, with its rank.
-type Best = Option<(Choice, Option<u8>)>;
-
-impl Settling<'_> {
-    /// The givens that may fill an argument of this equation.
-    fn givens(&self) -> impl Iterator<Item = usize> + use<> {
-        let own = self.call.list.equations[self.k].given;
-        (0..self.call.list.givens.len()).filter(move |&g| Some(g) != own)
-    }
-
-    /// One pass over the open arguments, or over `among` alone: each takes the first given that fits. Whether one has.
-    /// The pass over all is skipped if nothing has been solved since the last one.
-    pub fn fills(&mut self, tc: &mut Tc, among: Option<&[Open]>) -> Res<bool> {
-        let again = among.is_none() && self.in_vain.replace(tc.m.moves()) == Some(tc.m.moves());
-        Ok(!again && self.fills_each(tc, among, false)?)
-    }
-
-    /// One more pass, with the late reading on for the givens that it may fit.
-    pub fn fills_late(&mut self, tc: &mut Tc) -> Res<bool> {
-        Ok(!self.may_fit_late.is_empty() && self.fills_each(tc, None, true)?)
-    }
-
-    fn fills_each(&mut self, tc: &mut Tc, among: Option<&[Open]>, late: bool) -> Res<bool> {
-        let all = among.map_or_else(|| self.unfilled(tc), Vec::from);
-        if all.is_empty() || self.givens().next().is_none() {
-            return Ok(false);
-        }
-        let (over, mut any) = (tc.pattern_of(&all, self.entry.term), false);
-        for arg in all {
-            any |= tc.m.solution(arg.blank).is_none() && self.fills_one(tc, &over, arg, late)?;
-        }
-        Ok(any)
-    }
-
-    fn fills_one(&mut self, tc: &mut Tc, over: &Pattern, arg: Open, late: bool) -> Res<bool> {
-        if tc.takes_no_given(arg.var.ty) {
-            return Ok(false);
-        }
-        for g in self.givens() {
-            let mut read = Binds::default();
-            (read.opens_wheres.0, read.late) = (true, late && self.may_fit_late.contains(&g));
-            let both = (arg.var.ty, self.call.list.givens[g].entry.ty);
-            if let Some(fit) = fit(tc, over, both, &mut read) {
-                self.takes_givens(tc, &fit.noted, &[(arg, g)], true)?;
-                self.compares(tc)?;
-                return Ok(true);
-            }
-            self.may_fit_late.extend(read.may_fit_late.then_some(g));
-        }
-        Ok(false)
-    }
-
-    /// `spares`: as in [`goes_in`].
-    fn takes_givens(
-        &mut self,
-        tc: &mut Tc,
-        noted: &Binds,
-        taken: &[(Open, usize)],
-        spares: bool,
-    ) -> Res {
-        let mut others = self.open(tc);
-        others.retain(|it| taken.iter().all(|t| t.0.blank != it.blank));
-        let done = self.commits(tc, &others, noted)?.is_ok();
-        for &(arg, g) in taken {
-            self.call.list.givens[g].filled = true;
-            let (it, wanted) = (&self.call.list.givens[g], arg.var.ty);
-            let typed = done && types_meet(tc, wanted, &it.entry);
-            if typed {
-                settle(tc, &it.entry, false)?;
-            }
-            if !(typed && it.goes_in(tc, arg, spares)) {
-                if let Some(no) = self.waits_for_more(tc, Some(g), &[it.entry.ty, wanted]) {
-                    return Err(no);
-                }
-                let (kind, code) = (Kind::RewriteUndetermined, "rw-given-does-not-fit");
-                return Err((No::new(kind, Class::EntryUnusable, code, self.at))
-                    .with("given", Part::Tm(tc.cx, it.entry.term))
-                    .with("wanted", Part::Val(tc.cx, wanted)));
-            }
-        }
-        Ok(())
-    }
-
-    /// Fills the arguments at declared record types. `may_leave`: one that a given fits may stay open all the same.
-    pub fn records(&mut self, tc: &mut Tc, may_leave: bool) -> Res {
-        let all = self.unfilled(tc);
-        if all.is_empty() || self.givens().next().is_none() {
-            return Ok(());
-        }
-        let (over, mut best) = (self.pattern(tc), None);
-        self.chooses(tc, (&over, may_leave), &all, Choice::default(), &mut best);
-        match best {
-            Some((it, _)) if !it.taken.is_empty() => {
-                self.takes_givens(tc, &it.fit.noted, &it.taken, false)
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Goes through the choices for `rest` in the list's order. Whether one has been met that none can better.
-    fn chooses(
-        &mut self,
-        tc: &mut Tc,
-        how: (&Pattern, bool),
-        rest: &[Open],
-        so_far: Choice,
-        best: &mut Best,
-    ) -> bool {
-        tc.m.meter.probe();
-        let (cx, over, noted) = (tc.cx, how.0, &so_far.fit.noted);
-        let mut rest = rest.iter();
-        let next = rest.find(|it| {
-            noted.of(it.var.key).is_none() && {
-                let ty = tc.noted_in(cx, it.var.ty, over, &noted.terms, &noted.levels);
-                let ty = tc.m.force(ty);
-                matches!(tc.m.view(ty), View::Record(..))
-            }
-        });
-        let Some(&arg) = next else {
-            return self.ranks(tc, over, so_far, best);
-        };
-        let mut plainly = false;
-        for g in self.givens() {
-            let given = &self.call.list.givens[g];
-            let (both, val) = ((arg.var.ty, given.entry.ty), given.val);
-            let Some(mut fit) = fit(tc, over, both, &mut noted.clone()) else {
-                continue;
+/// For each place of the head's telescope, the name of its binder if that is implicit; and how many places the text cannot write, since
+/// blocks or clauses pass them. Only declared types have implicit binders: those of a definition, a `where` function and a field.
+/// `written`: how many explicit arguments the text has, and how many arguments the term.
+fn places(
+    tc: &mut Tc,
+    (text, head): (TmId, Tm),
+    written: [usize; 2],
+) -> Option<(Vec<Option<String>>, usize)> {
+    let names = |all: &[Option<Implicit>]| {
+        Vec::from_iter(all.iter().map(|it| Some(it.as_ref()?.name.clone())))
+    };
+    let tree = tc.tree;
+    match (tree[text], tc.m.node(head)) {
+        (syntax::Tm::Where(decl), _) => {
+            let (DeclKind::Function { mut ty, .. }, mut own) = (tree[decl].kind, Vec::new()) else {
+                return None;
             };
-            // (before the place is known a match is not enough: the value is held to a closed type)
-            let wanted = tc.noted_in(cx, both.0, over, &fit.noted.terms, &fit.noted.levels);
-            if tc.is_open(cx, wanted) || !tc.held(cx, val, wanted) {
-                continue;
+            while let syntax::Tm::Pi(binders, rest) = tree[ty] {
+                for it in &tree[binders] {
+                    let implicit = matches!(it.kind, BinderKind::Implicit | BinderKind::Instance);
+                    let name =
+                        |&x: &syntax::Var| implicit.then(|| tree.name(tree[x].name).to_string());
+                    own.extend(tree[it.vars].iter().map(name));
+                    own.extend(it.vars.is_empty().then_some(None));
+                }
+                ty = rest;
             }
-            plainly |= !fit.beneath;
-            fit.beneath |= so_far.fit.beneath;
-            fit.noted.terms.push((arg.var.key, val));
-            let taken = [&so_far.taken[..], &[(arg, g)]].concat();
-            if self.chooses(tc, how, rest.as_slice(), Choice { taken, fit }, best) {
-                return true;
+            let mut explicit = (own.iter().enumerate()).filter(|it| it.1.is_none());
+            let taken = explicit.nth(written[0]).map_or(own.len(), |it| it.0);
+            let lifted = written[1].checked_sub(taken)?;
+            Some(([vec![None; lifted], own].concat(), lifted))
+        }
+        (_, Node::Def(d, _)) => {
+            let row = tc.row_of_def(d)?;
+            let passed = row.shared_with(&tc.looks.around().blocks);
+            let passed = passed.filter(|_| matches!(tree[text], syntax::Tm::Global(..)));
+            Some((names(&row.telescope), passed.map_or(0, |it| it.1 as usize)))
+        }
+        (_, Node::Proj(of, label)) => {
+            let ty = tc.type_of_lemma(tc.cx, of)?;
+            let ty = tc.m.force(ty);
+            let View::Record(r, _, params) = tc.m.view(ty) else {
+                return None;
+            };
+            let labels = tc.m.labels(ty);
+            let k = (tc.m.terms.labels(labels).iter()).position(|&it| it == label)?;
+            let row = tc
+                .looks
+                .row(tc.looks.field(tc.m.outer_id(r.0).1, k as u32)?);
+            matches!(row.kind, Kind::Field { .. }).then_some(())?;
+            Some((names(row.telescope.get(params.len() + 1..)?), 0))
+        }
+        _ => None,
+    }
+}
+
+/// The name of the implicit binder whose argument is number `j` of a definition's.
+pub fn implicit_name<'a>(tc: &Tc<'a, '_>, head: Tm, j: usize) -> Option<&'a str> {
+    let row = tc.row_of_def(tc.m.terms.def(head)?.0)?;
+    Some(&row.telescope.get(j)?.as_ref()?.name)
+}
+
+/// Whether the side shows its blanks only in arguments of the head that the text leaves out or writes as `_`, and for which a comparison
+/// has found a term, as in `sym (l _)`. `entry` is applied to `off` blanks that its text leaves off; `right`: the side is the right one.
+pub fn shows_what_was_compared(tc: &mut Tc, entry: &Opened, off: usize, right: bool) -> bool {
+    let tree = tc.tree;
+    let syntax::Tm::App(text, written) = tree[entry.text] else {
+        return false;
+    };
+    let (head, args) = tc.m.terms.applied(entry.term);
+    let in_part = Vec::from_iter(args.iter().map(|&t| is_in_part(tc, t)));
+    let own = args.len() - off;
+    if !in_part[..own].contains(&true) {
+        return false;
+    }
+    let is_explicit = |it: &&syntax::Arg| matches!(it.kind, ArgKind::Explicit(_));
+    let explicit = tree[written].iter().filter(is_explicit).count();
+    let (places, passed) = places(tc, (text, head), [explicit, own]).unwrap_or_default();
+    let name = |j: usize| places.get(j).and_then(Option::as_deref);
+    let open_places = Vec::from_iter((0..own).filter(|&j| name(j).is_none()));
+    let mut paired = open_places[open_places.len().saturating_sub(explicit)..].iter();
+    let (mut omitted, mut from) = (Vec::from_iter((0..own).map(|j| name(j).is_some())), passed);
+    for it in &tree[written] {
+        let (place, t) = match it.kind {
+            ArgKind::Explicit(t) => (paired.next().inspect(|&&j| from = j + 1).copied(), t),
+            ArgKind::Named(label, t) => {
+                let so = |&j: &usize| name(j) == Some(tree.name(label.label.name));
+                ((from..own).find(so), t)
             }
-        }
-        (how.1 || !plainly) && self.chooses(tc, how, rest.as_slice(), so_far, best)
-    }
-
-    /// Keeps the better of `it` and the best so far; whether none can better it. A single choice is not ranked, so it costs no search.
-    fn ranks(&mut self, tc: &mut Tc, over: &Pattern, it: Choice, best: &mut Best) -> bool {
-        let mut rank = |it: &Choice| match self.applies(tc, over, &it.fit.noted) {
-            Some(plainly) => u8::from(!plainly),
-            None => 2 + u8::from(it.fit.beneath),
+            ArgKind::Levels(_) => continue,
         };
-        let Some((held, known)) = best else {
-            *best = Some((it, None));
-            return false;
-        };
-        let old = *known.get_or_insert_with(|| rank(held));
-        let new = if old == 0 { 0 } else { rank(&it) };
-        if new < old {
-            (*held, *known) = (it, Some(new));
+        place.inspect(|&j| omitted[j] = matches!(tree[t], syntax::Tm::Blank));
+    }
+    let stays = |(j, &t): (usize, &Tm)| {
+        (!(j < own && omitted[j] && in_part[j])).then(|| tc.m.later_in(tc.cx.env, t))
+    };
+    let settled = Vec::from_iter(args.iter().enumerate().map(stays));
+    let ty = tc
+        .type_of_lemma(tc.cx, head)
+        .filter(|_| settled.contains(&None));
+    let ends = ty.and_then(|ty| {
+        let ty = tc.open_some(ty, &settled, args.len()).1;
+        tc.ends(ty)
+    });
+    ends.is_some_and(|it| {
+        !matches!(
+            tc.m.first_open(if right { it.1 } else { it.0 }),
+            Some(Ok(_))
+        )
+    })
+}
+
+/// The open levels at which the definition at the head of the term stands and which an explicit argument writes again. Where a comparison
+/// of that argument's type waits, it settles them, so the place must not. What a comparison has found for an implicit argument does not count as written.
+pub fn levels_written_again(tc: &mut Tc, mut term: Tm) -> Vec<u32> {
+    while let Node::Let(.., body) = tc.m.node(term) {
+        term = body;
+    }
+    let (terms, (head, args)) = (tc.m.terms, tc.m.terms.applied(term));
+    let Some((_, own)) = terms.def(head) else {
+        return Vec::new();
+    };
+    let explicit = |&(j, _): &(usize, &Tm)| implicit_name(tc, head, j).is_none();
+    let mut todo = Vec::from_iter(args.iter().enumerate().filter(explicit).map(|it| *it.1));
+    let (mut seen, mut written) = (Set::default(), Vec::new());
+    while let Some(t) = todo.pop() {
+        if !(terms.hole(t) && seen.insert(t)) {
+            continue;
         }
-        new == 0
-    }
-}
-
-/// Unifies the types. What unification is not forced to, such as a level at its bound, is read off the type that is wanted.
-fn types_meet(tc: &mut Tc, wanted: Val, it: &Opened) -> bool {
-    tc.unify(None, wanted, it.ty) || {
-        let (cx, own, mut told) = (tc.cx, tc.left_open(it.term, it, &[it.ty]), Binds::default());
-        let over = tc.pattern_of(&own, it.term);
-        let vars = Vars::new(&over.terms, &over.levels, true);
-        tc.instance(cx, vars, (it.ty, wanted), &mut told)
-            && tc.noted_well(cx, &over, &mut told, false)
-            && tc.commit(&own, &told).is_ok()
-            && tc.unify(None, wanted, it.ty)
-    }
-}
-
-impl Given {
-    /// Unification takes no recursive call that waits, so such a term is put in as it stands.
-    fn goes_in(&self, tc: &mut Tc, arg: Open, spares: bool) -> bool {
-        let recurs = !marked(tc, &self.entry, For::Recursion).is_empty();
-        let val = tc.fold(self.val);
-        let val = tc.eta_short(val).unwrap_or(val);
-        recurs && puts(tc, arg, val) || goes_in(tc, arg, val, spares)
-    }
-}
-
-/// Solves the argument by the value. `spares`: if unification fails and the value shows a hole from outside, that is no refusal; the value is
-/// put in with no comparison where [`puts`] allows it, else the argument stays open.
-pub fn goes_in(tc: &mut Tc, arg: Open, val: Val, spares: bool) -> bool {
-    tc.unify(Some(arg.var.ty), arg.val, val) || {
-        let open = tc.open_blanks(val);
-        let outside = |b: &BlankId| tc.open.get(b.0 as usize);
-        let a_hole = (open.iter().filter_map(outside)).any(|it| it.stands.is_a_hole());
-        let spared = spares && a_hole;
-        if spared {
-            puts(tc, arg, val);
+        let (f, args) = terms.applied(t);
+        if args.is_empty() && terms.children(t).is_empty() || as_a_blank(tc, f).is_some() {
+            written.extend(tc.pattern_of(&[], t).levels);
+        } else if args.is_empty() {
+            todo.extend(terms.children(t));
+        } else {
+            let found = |j, x| implicit_name(tc, f, j).is_some() && as_a_blank(tc, x).is_none();
+            let kept = args.iter().enumerate().filter(|&(j, &x)| !found(j, x));
+            todo.extend(kept.map(|it| *it.1).chain([f]));
         }
-        spared
     }
-}
-
-/// Solves an open blank of the task that is no guard, with no comparison, unless the value shows that blank. Whether it has.
-fn puts(tc: &mut Tc, arg: Open, val: Val) -> bool {
-    let own = is_own(tc, arg.blank) && arg.stands != For::Guard;
-    let puts =
-        own && tc.m.solution(arg.blank).is_none() && !tc.open_blanks(val).contains(&arg.blank);
-    if puts {
-        tc.m.solve(arg.blank, val, None);
-    }
-    puts
+    let own = terms.levels(own).iter().map(|&l| tc.m.solved_level(l));
+    let alone = Vec::from_iter(own)
+        .into_iter()
+        .filter_map(|l| terms.atom(l));
+    Vec::from_iter(
+        alone
+            .filter(|it| it.1 == 0 && written.contains(&it.0))
+            .map(|it| it.0),
+    )
 }

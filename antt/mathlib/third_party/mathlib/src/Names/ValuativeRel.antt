@@ -1,137 +1,97 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ValuativeRel`.
+-- What the library has under `ValueDistribution`.
 
-pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic use ValuativeRel
-pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel use
-    IsDiscrete, IsDiscreteᵖ, IsNontrivial, IsNontrivialᵖ, IsRankLeOne, IsRankLeOneᵖ,
-    RankLeOneStruct, Veq, Vlt, coded, compatible_value_group_with_zero_valuation, div-vle-one_iff,
-    div-vle_iff, exists_valuation-div-valuation-eq,
-    exists_valuation-pos_submonoid-div-valuation-pos_submonoid-eq, ext, ext_iff, inv-Vlt-one,
-    inv-vle-one, is_equiv, is_nontrivial, is_prime_supp, is_two_sided_supp, le-uniformizer_iff,
-    left_cancel_pos_submonoid, mk, mul-Veq-mul, mul-Vlt-mul, mul-Vlt-mul_iff_left,
-    mul-Vlt-mul_iff_right, mul-Vlt-mul_left, mul-Vlt-mul_of_Vlt_of_vle, mul-Vlt-mul_of_vle_of_Vlt,
-    mul-Vlt-mul_right, mul-vle-mul, mul-vle-mul_iff_left, mul-vle-mul_iff_right, mul-vle-mul_left,
-    mul-vle-mul_right, not-Vlt, not-Vlt-zero, not-Vlt_of_Veq, not-vgt_of_Veq, not-vle,
-    not-vle-one-zero, not-vle-one-zeroᵖ, of_valuation, one-Vlt-inv, one-vle-div_iff, one-vle-inv,
-    one_apply_pos_submonoid, pos_submonoid_def, pow-Vlt-pow, pow-vle-pow, pow-vle-pow_of_one-vle,
-    pow-vle-pow_of_vle-one, restrict-lt-order_monoid_iso, restrict-lt-order_monoid_isoᵖ,
-    right_cancel_pos_submonoid, supp-eq-valuation-supp, supp_def, uniformizer-inv-le_iff,
-    uniformizer-lt-one, uniformizer-ne-zero, uniformizer-pos, val-pos_submonoid-ne-zero,
-    valuation-Surjective, valuation-eq-zero_iff, valuation-lt_symm_order_monoid_iso,
-    valuation-lt_symm_order_monoid_isoᵖ, valuation-pos_submonoid-ne-zero, value_setoid, veq_refl,
-    veq_rfl, vge_of_Veq, vle-add, vle-add_cases, vle-div_iff, vle-has_refl, vle-has_trans,
-    vle-mul_cancel, vle-mul_comm, vle-not-Vlt, vle-refl, vle-rfl, vle-trans, vle-trans',
-    vle-trans_Vlt, vle-zero_iff, vle_of_Veq, vle_of_Veq_of_vle, vle_of_vle_of_Veq, vle_refl,
-    vle_rfl, vle_total, vle_trans, vleᵖ, with_preorder, zero-Veq_iff, zero-Vlt-coe-pos_submonoid,
-    zero-Vlt-mul, zero-Vlt-one, zero-Vlt_iff, zero-vle
-unfoldable pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel use
-    ValueGroupWithZero, Veqᵖ, Vltᵖ, WithPreorder, pos_submonoid, supp, uniformizer, valuation
-pub from mathlib.RingTheory.Valuation.ValuativeRel.Trivial.ValuativeRel use
-    Subsingleton-Units-ValueGroupWithZero_of_trivial_rel, eq-trivial_rel_of_Compatible-one,
-    not-IsNontrivial_of_trivial_rel, trivial_rel, trivial_rel-eq-of_valuation-one
-pub from mathlib.Topology.Algebra.ValuativeRel.ValuativeTopology.ValuativeRel use
-    is_uniform_add_group, is_valuative_topology, nonarchimedean_ring, topological_space,
-    uniform_space
-pub mod IsDiscrete where
-  pub from mathlib.RingTheory.Valuation.DiscreteValuativeRel.ValuativeRel.IsDiscrete use
-      of_Compatible-with_zero_mul_int
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.IsDiscrete use
-      encodes, has_maximal_element, intro, mere, mk
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Trivial.ValuativeRel.IsDiscrete use trivial_rel
-pub mod IsNontrivial where
-  pub from mathlib.RingTheory.Valuation.RankOne.ValuativeRel.IsNontrivial use of_RankOne
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.IsNontrivial use
-      condition, encodes, exists_lt-one, iff_IsNontrivial, iff_Nontrivial-Units, intro, mere, mk
-pub mod IsRankLeOne where
-  pub from mathlib.RingTheory.Valuation.RankOne.ValuativeRel.IsRankLeOne use
-      iff_MulArchimedean, of_Compatible-MulArchimedean, of_RankOne
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.IsRankLeOne use
-      encodes, mere, mk, nonempty, of_ValuativeExtension
-pub mod RankLeOneStruct where
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.RankLeOneStruct use
-      coded, strict_mono
-pub mod ValueGroupWithZero where
-  pub from mathlib.RingTheory.Valuation.DiscreteValuativeRel.ValuativeRel.ValueGroupWithZero use
-      Nonempty-OrderMonoidIso-with_zero_mul_int_iff
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero use
-      LeftInverse-embedding-order_monoid_iso, bot-eq-zero, comm_monoid_with_zero, embed-StrictMono,
-      embed-mk, embed-valuation-eq-restrict₀, embedding-embed-valuation-eq,
-      embedding-order_monoid_iso-valuation-eq, exact, has_bot, has_inv, has_le, has_mul, has_one,
-      has_zero, ind, inv-mk, is_ordered_monoid, lift-mk, lift-mul, lift-one, lift-valuation,
-      lift-zero, lift₂-mk, linear_order, linear_ordered_comm_group_with_zero, mk-eq-div, mk-eq-mk,
-      mk-eq-one, mk-eq-valuation, mk-eq-zero, mk-le-mk, mk-lt-mk, mk-mul-mk, mk-one-one, mk-pos,
-      mk-zero, mk_self, mul_archimedean, order_bot, order_monoid_iso-StrictMono,
-      order_monoid_iso-embed, order_monoid_iso-mk, order_monoid_iso-valuation-eq-restrict₀, sound
-  unfoldable pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero use
-      coded, embed, lift, lift₂, mk, order_monoid_iso, unwrap, wrap
-pub mod Veq where
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.Veq use
-      comm, def, fold, has_refl, has_symm, mul-mul-mul_comm, mul_comm, mul_right_comm, not-Vlt,
-      not-vgt, refl, rfl, symm, trans, «unfold», vge, vle, zero_iff
-pub mod Vlt where
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.Vlt use
-      fold, imp_Vlt_of_vle_of_vle, ne-zero, not-vle, of_Veq_of_Vlt, of_Vlt_of_Veq, of_Vlt_of_vle,
-      of_vle_of_Vlt, trans, trans_vle, «unfold», vle
-pub mod WithPreorder where
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.WithPreorder use
-      preorder, semiring, valuative_preorder
-  unfoldable pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.WithPreorder use
-      coded, unwrap, wrap
+pub from mathlib.Analysis.Complex.ValueDistribution.Cartan.ValueDistribution use
+    CircleIntegrable-log-meromorphic_trailing_coeff_at, CircleIntegrable-log_counting,
+    characteristic-MonotoneOn, characteristic-top-eq-circle_average-add-circle_average,
+    characteristic-top-eq-circle_average-add-const,
+    characteristic-top-eq-circle_average_of_meromorphic_order_at-pos,
+    circle_average-log-norm-meromorphic_trailing_coeff_at_of_meromorphic_order_at-eq-zero,
+    circle_average-log-norm-meromorphic_trailing_coeff_at_of_meromorphic_order_at-lt-zero,
+    circle_average-log-norm-meromorphic_trailing_coeff_at_of_meromorphic_order_at-pos
+pub from mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution use
+    IsBigO-characteristic-sub-characteristic-const-mul, characteristic-Even,
+    characteristic-add-top-EventuallyLe, characteristic-add-top-le, characteristic-const,
+    characteristic-mul-top-EventuallyLe, characteristic-mul-top-le,
+    characteristic-mul-zero-EventuallyLe, characteristic-mul-zero-le, characteristic-pow-top,
+    characteristic-pow-zero, characteristic-sub-characteristic-eq-proximity-sub-proximity,
+    characteristic-sum-top-EventuallyLe, characteristic-sum-top-le, characteristic-zero,
+    characteristic_congr_codiscrete, characteristic_eventually_nonneg, characteristic_nonneg
+unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution use
+    characteristic
+pub from mathlib.Analysis.Complex.ValueDistribution.FirstMainTheorem.ValueDistribution use
+    IsBigO-characteristic-sub-characteristic-inv, IsBigO-characteristic-sub-characteristic-moebius,
+    IsBigO-characteristic-sub-characteristic-shift, abs-characteristic-sub-characteristic-shift-le,
+    characteristic-sub-characteristic-inv, characteristic-sub-characteristic-inv-le,
+    characteristic-sub-characteristic-inv_at_zero, characteristic-sub-characteristic-inv_of_ne-zero
+pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Asymptotic.ValueDistribution use
+    log_counting-IsBigO-log_iff_Finite-support, log_counting-IsBigO-one_iff_AnalyticOnNhd
+pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution use
+    log_counting-Even, log_counting-MonotoneOn, log_counting-add-AnalyticOn, log_counting-add-const,
+    log_counting-add-top-EventuallyLe, log_counting-add-top-le, log_counting-coe,
+    log_counting-coe-eq-log_counting-sub-const-zero, log_counting-const,
+    log_counting-const-smul-top, log_counting-const-zero, log_counting-eval-zero,
+    log_counting-fun-const-smul-top, log_counting-inv, log_counting-mul-top-EventuallyLe,
+    log_counting-mul-top-le, log_counting-mul-zero-EventuallyLe, log_counting-mul-zero-le,
+    log_counting-pow-top, log_counting-pow-zero, log_counting-sub-const,
+    log_counting-sum-top-EventuallyLe, log_counting-sum-top-le, log_counting-top, log_counting-zero,
+    log_counting-zero-sub-log_counting-top,
+    log_counting-zero-sub-log_counting-top-eq-circle_average-sub-const,
+    log_counting_congr_codiscrete, log_counting_eventually_nonneg, log_counting_nonneg
+unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution use
+    log_counting
+pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Truncated.ValueDistribution use
+    truncated_log_counting-MonotoneOn, truncated_log_counting-coe, truncated_log_counting-eval-zero,
+    truncated_log_counting-inv, truncated_log_counting-le, truncated_log_counting-top,
+    truncated_log_counting-zero, truncated_log_counting_congr_codiscrete,
+    truncated_log_counting_nonneg
+unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Truncated.ValueDistribution use
+    truncated_log_counting
+pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution use
+    Continuous-proximity-top, IsBigO-proximity-top-sub-proximity-const-smul-top, proximity-Even,
+    proximity-add-top-le, proximity-coe, proximity-coe-eq-proximity-sub-const-zero, proximity-const,
+    proximity-inv, proximity-mul-top-le, proximity-mul-zero-le, proximity-pow-top,
+    proximity-pow-zero, proximity-smul-top-le, proximity-sub-proximity-inv-eq-circle_average,
+    proximity-sum-top-le, proximity-top, proximity-top-sub-proximity-const-smul-top-le,
+    proximity-zero, proximity-zero_of_complex_valued, proximity_congr_codiscrete,
+    proximity_congr_codiscrete_within, proximity_nonneg
+unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution use
+    proximity
+pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.IntegralPresentation.ValueDistribution use
+    CircleIntegrable-circle_average-log-norm-sub, circle_average-circle_average-eq-proximity-top
+pub mod Cartan where
+  pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.IntegralPresentation.ValueDistribution.Cartan use
+      Integrable-integral-norm-cartan_kernel, IntegrableOn-cartan_kernel,
+      IntegrableOn-cartan_kernel_left, IntegrableOn-interval_integral-cartan_kernel_left,
+      IntegrableOn-interval_integral-cartan_kernel_right, Measurable-cartan_kernel
+  unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.IntegralPresentation.ValueDistribution.Cartan use
+      cartan_kernel
 
 -- ── rulesets
 pub ruleset simps =
-    (mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.embed-mk,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.embed-valuation-eq-restrict₀,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.embedding-embed-valuation-eq,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.embedding-order_monoid_iso-valuation-eq,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.inv-mk,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.lift-mk,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.lift-one,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.lift-valuation,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.lift₂-mk,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-eq-one,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-eq-zero,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-le-mk,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-lt-mk,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-mul-mk,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-pos,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk-zero,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.mk_self,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.order_monoid_iso-embed,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.order_monoid_iso-mk,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.ValueGroupWithZero.order_monoid_iso-valuation-eq-restrict₀,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.Veq.zero_iff,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul_iff_left,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul_iff_right,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-vle-mul_iff_left,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-vle-mul_iff_right,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.not-Vlt,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.not-Vlt-zero,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.not-vle,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.pos_submonoid_def,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.restrict-lt-order_monoid_iso,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.restrict-lt-order_monoid_isoᵖ,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.supp_def,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.uniformizer-ne-zero,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.val-pos_submonoid-ne-zero,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.valuation-lt_symm_order_monoid_iso,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.valuation-lt_symm_order_monoid_isoᵖ,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.veq_refl,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.vle-zero_iff,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.vle_refl,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Veq_iff,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Vlt-coe-pos_submonoid,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Vlt-mul,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Vlt-one,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-Vlt_iff,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.zero-vle)
+    (mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-const,
+      mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-pow-top,
+      mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-pow-zero,
+      mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-sub-characteristic-eq-proximity-sub-proximity,
+      mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-zero,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-add-const,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-const,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-const-smul-top,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-const-zero,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-eval-zero,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-fun-const-smul-top,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-inv,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-pow-top,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-pow-zero,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-sub-const,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Truncated.ValueDistribution.truncated_log_counting-eval-zero,
+      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Truncated.ValueDistribution.truncated_log_counting-inv,
+      mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution.proximity-const,
+      mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution.proximity-pow-top,
+      mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution.proximity-pow-zero)
 
-pub ruleset gcongr =
-    (mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.Vlt.imp_Vlt_of_vle_of_vle,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Veq-mul,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul_left,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-Vlt-mul_right,
-      mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.mul-vle-mul)
+pub ruleset fun_prop =
+    (mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution.Continuous-proximity-top,
+      mathlib.Analysis.Complex.ValueDistribution.Proximity.IntegralPresentation.ValueDistribution.Cartan.Measurable-cartan_kernel)

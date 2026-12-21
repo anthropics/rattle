@@ -1,423 +1,317 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The proof of `Code.antt`'s program. `main` allocates while it holds a lock, and a joined thread frees
--- the box through a thread local. No contract mentions a static or a thread local.
-mod App {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, given
-from RattleAssertions.Shares use Share, half
-from RattleContracts.Bounds {𝓁} use impl_method, satisfying
+-- `Box`, proved over any allocator whose callers may map pages.
+mod Box {𝓁} where
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Shares use Share, whole
+from RattleContracts.Bounds {𝓁} use the_method
 from RattleContracts.Crate {𝓁} use
-    Crate, Exports, Implements, Proved, Sees, crate, declares, known_from, no_exports, ◌and◌
-from RattleContracts.Proofs.Marking {𝓁} use alike_by, known_by_rules
-from RattleContracts.Steps {0, 𝓁} use by_spec, implementing, invoking, leaving
-from RattleContracts.Threads.Locals {𝓁} use
-    HasLocal, begin_with, end_with, finding_local, from_zeros, inside_with
-from RattleContracts.Threads.Start {𝓁} use HasStatic
-from RattleContracts.Threads.Statics {𝓁} use finding_static
-from RattleContracts.Witness {𝓁} use fn_once_contract
-from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use
-    Cell, cell_exports, cell_in, cell_replace_declared, cell_value
-from RattleContractsTests.Memory.Heap.Box {𝓁} use box_cost
+    Crate, Exports, Implements, Proved, Sees, crate, declares, known_from, no_exports
+from RattleContracts.Opaque {𝓁} use
+    Supports, covers_directly, covers_lowered, covers_trans, lowered, lowered_covers,
+    lowered_further, measure_of, public_part, supports_less, with_private
+from RattleContracts.Steps {0, 𝓁} use implementing, invoking, invoking_method, leaving
+from RattleContracts.Witness {𝓁} use
+    Covers, clone_contract, clones, drop_contract, drops, unpinned_elastic, offers_enter
 from RattleContractsTests.Memory.Heap.BoxLemmas {𝓁} use
-    box_in, box_meaning, box_out, box_value, fboxed
-use RattleContractsTests.Memory.Heap.Code {𝓁} as Mir
-from RattleContractsTests.Memory.Heap.FreeList {𝓁} use null
+    box_in, box_meaning, box_out, box_value, look_box
 from RattleContractsTests.Memory.Heap.Interface {𝓁} use
-    box_exports, box_new_declared, into_inner_declared, plain_callee
-from RattleContractsTests.Memory.Heap.Pages {𝓁} use above_zero
-from RattleContractsTests.Memory.Heap.Sleeping {𝓁} use
-    calls_down, calls_returning, ending_at, locking, sleeping_heap
-from RattleContractsTests.Queue.Mir.Ids use drop_for_u8_id, fn_once_trait
-from RattleContractsTests.Support.Impls {𝓁} use Earned, earned
-from RattleContractsTests.Threads.Levels.Contracts {𝓁} use
-    LeveledGuard, LeveledMutex, Rank, Ticket, fmay_lock, holding_lock, leveled_lock_declared,
-    leveled_unlock_declared
-from RattleContractsTests.Threads.Levels.Interface {𝓁} use leveled_exports
-from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use NoInvariant, guarding, lock_exports
-from RattleContractsTests.Together.Join {𝓁} use
-    Joins, Side, join_bounds, side_contract, sleeping_join_contract, sleeping_join_declared,
-    sleeping_join_exports, waiting_below
-from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use Ty, u8
-from RattleLanguage.Types use Concrete, Declarations, instance_of, no_args, witness_of
-from RattleLanguage.Value use Callee, Pointer, Value, aggregate, next_value, no_values, ptr
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Atom {𝓁} use has_variant
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar, represented_by
-from RattleOwnership.Formula {𝓁} use Definition, Formula, Row, fatom, feither, ftrue, ◌⋆◌
-from RattleOwnership.Formula.Binders use fsome, ftruth
-from RattleOwnership.Formula.Forms {𝓁} use fplace
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Marking {𝓁} use IsSend
-from RattleOwnership.Meaning {𝓁} use mean, own, place, shared
-from RattleOwnership.Model use Model, nil
-from RattleOwnership.Name {𝓁} use Name, concrete_of, item, nothing
-from RattleOwnership.Needs use Mark
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use scalar_model, variant
+    Box, HasAllocator, block_aligned, box_clone_declared, box_drop_declared, box_exports,
+    box_get_contract, box_get_declared, box_get_mut_contract, box_get_mut_declared,
+    box_new_contract, box_new_declared, box_of, into_inner_contract, into_inner_declared
+use RattleContractsTests.Queue.Mir.Core
+from RattleContractsTests.Queue.Mir.Ids use
+    box_clone_id, box_drop_id, box_get_id, box_into_inner_id, box_new_id
+from RattleContractsTests.Support.Effects use MayMap, maps_within
+from RattleDenotation.Denotation use denotation
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Callee, Pointer, ptr
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Formula {𝓁} use Row, fpoints
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning {𝓁} use place
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Needs use Dropping, Needs
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.References use reference
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Shift {𝓁} use Alike
-from RattleOwnership.Stored.Meaning {𝓁} use no_type
 from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token, halved, with_atom
-from RattleOwnership.Values use
-    HasThreadLocals, IsPlace, field_pointer, non_null_type, pointer_of, raw_pointer_type, unit_type
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place, points_room, tag_join, tag_place, tag_split
-from RattleSep.Places.Typing use declared_variants
-from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Known use Known
+from RattleOwnership.Values use IsPlace, field_pointer, pointer_of, type_size
+from RattleSep.Places.Fields {𝓁} use points_field
+from RattleSep.Places.Laws {𝓁} use points_join, points_room, points_split, raw_room, room_raw
+from RattleSep.Statements.Accesses {𝓁} use loading, loading_from, storing
+from RattleSep.Statements.Effects {𝓁} use known_variant
+from RattleSep.Statements.Features use HasMapping
 from RattleSep.Statements.Scalars use as_non_null, as_raw, typed_raw
 from RattleSep.Statements.Steps {𝓁} use
-    assigning, calling, comparing, returning, retyping, rewriting, typing
-from RattleSep.Statements.Symbolic use directly
-from RattleSpecs.Ambient {𝓁} use HasGlobals, LocalItem
+    aligning, assigning, branching, giving_up, returning, retyping, rewriting, sizing, typing
+from RattleSpecs.Bounds {𝓁} use Satisfied
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Needs use AllFrom
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
-from RattleSpecs.Marking {𝓁} use always
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, first, give₁, itself, mono, same, second, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Proofs.Bounds {𝓁} use meets_provided
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, rotate, same, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give, there_is
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Threads {𝓁} use ZerosAre
-from RattleSpecs.Witness {𝓁} use froom
-from RattleTriples.Measure use above, first_below
-from RattleTypes.Builtin {𝓁} use Data
-from RattleTypes.Builtin.Owned {𝓁} use
-    Represented, data_in, represented_in, scalar_in, variants_named
-from RattleTypes.Builtin.Shared {𝓁} use look_data, look_represented
-from RattleTypes.Lifetime use ⊑_child
-from RattleTypes.Name {𝓁} use sub_refl
+from RattleSpecs.Proofs.SepQuantifiers use choosing, picking
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Measure use Cost, above, above_both, first_below, second_below
+from RattleTypes.Builtin.Mutable {𝓁} use mut_open, mut_part
+from RattleTypes.Lifetime use meet_left, ⊑_refl
 from RattleTypes.Rules.Borrows {𝓁} use borrow_close, fractured_open
-from RattleTypes.Rules.Ownership {𝓁} use pack, unpack
-from RattleTypes.Rules.Threadless {𝓁} use by_shape
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌≡◌
+from std.List use [], ◌∷◌
+from std.Logic use Lift, inl, inr
+from std.Path use refl, sym
 
-abbrev Byte : Name
-Byte = Scalar (Ty.int u8)
+-- `clone` calls T's `clone`, and then `new`, which calls the allocator.
+abbrev pub box_cost : (floor : Needs) → Cost
+box_cost floor m = above_both m (above (measure_of floor))
 
-abbrev byte_glue : Concrete
-byte_glue = witness_of drop_for_u8_id no_args
+abbrev pub NoHelpers : Callee → Row → Type (𝓁 + 1)
+NoHelpers _ _ = Lift {0, 𝓁 + 1} ⊥
 
--- A pointer that is null or a `Box<u8>`.
-abbrev Slot : Name
-Slot = item raw_pointer_type 904 nothing
-
-abbrev pub local_concrete : Concrete
-local_concrete = instance_of Mir.local_struct no_args
-
-abbrev Fields : Name
-Fields = Data local_concrete [ [ Cell Slot ] ]
-
-abbrev IsLocal : (m fields : Model) → Type 0
-IsLocal _ fields = fields ≡ variant 0 [ nil ]
-
-abbrev pub Local : Name
-Local = item local_concrete 905 nothing
-
-abbrev pub empty_local : Value
-empty_local =
-    aggregate local_concrete 0 (next_value (cell_value raw_pointer_type (ptr null)) no_values)
-
-abbrev pub the_local : LocalItem
-the_local = record { type = Local; model = nil }
-
--- The outer lock's level is 1, and `main`'s one credit pays for taking it.
-abbrev pub outer_rank : Rank
-outer_rank = (1, 1)
-
-abbrev pub OuterLock : Name
-OuterLock = LeveledMutex outer_rank NoInvariant (Scalar Ty.unit)
-
-abbrev keeper : Side
-keeper = record {
-  type = Slot;
-  model = nil;
-  witness = witness_of Mir.child_id no_args;
-  post = ftrue;
+abbrev pub box_private : Exports
+box_private = record no_exports {
+  definitions = [ (900, box_meaning) ];
+  specs = one_triple_each NoHelpers;
 }
 
-abbrev child_contract : Contract
-child_contract = fn_once_contract Slot nil (side_contract [] (ending_at 5) ftrue)
+abbrev pub box_crate : (heap : Needs) → Crate
+box_crate heap = crate (with_private (box_exports heap (box_cost heap)) box_private) [
+  (box_new_id, Core.box_new),
+  (box_get_id, Core.box_get),
+  (box_into_inner_id, Core.box_into_inner),
+  (box_clone_id, Core.box_clone),
+  (box_drop_id, Core.box_drop),
+]
 
-abbrev pub main_contract : Contract
-main_contract =
-    record (contract [] unit_type (Unit {0}) (λ _. []) (λ _. ending_at 8) (λ _. [])
-      (λ _. fmay_lock outer_rank) λ _ _. ftrue) { Suits = λ _ t. [] ≡ t.owes }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ {heap floor : Needs} {cost : Cost}
+    (B : Sees (box_exports floor cost)) (it : Defines 900 box_meaning)
+    (allocator : HasAllocator heap) where
+  inner_pointer : (c : Concrete) (q : Share) (l p : Pointer)
+      → let field = points reference q (field_pointer (box_of c) 0 0 l) (ptr p) in
+        points (box_of c) q l (box_value c p)
+        ⊢ field ∗ (field -∗ points (box_of c) q l (box_value c p))
+  inner_pointer c q l p =
+      points_field _ _ (known_variant {types = [ reference ]} (known_from B) (box_of c) 0 refl)
+        (ptr p, tt) 0 refl
+      ⨾ mono itself (picking _ (ptr p))
 
-abbrev free_slot_contract : Contract
-free_slot_contract =
-    contract [] unit_type (Unit {0}) (λ _. []) (λ _. ending_at 4) (λ _. []) (λ _. ftrue)
-      λ _ _. ftrue
+  pub new_meets :
+      ⦃has_mapping : HasMapping⦄ ⦃heap_maps : MayMap heap.fold⦄ (T : Name) (glue : Concrete)
+      (needs : Needs)
+      → Covers needs heap
+      → Implements Core.box_new [ concrete_of T, glue ] (row_of (box_new_contract T needs))
+  new_meets ⦃heap_maps⦄ T glue needs may =
+      implementing Core.box_new [ concrete_of T, glue ] (box_new_contract T needs) (known_from B)
+        refl refl
+        λ g τ t _ suits. do
+          let c = concrete_of T
+          let instance calm = offers_enter heap t (may.offers t suits)
+          let maps = maps_within needs.fold heap.fold may.fold.0 heap_maps
+          laid ← aligning refl
+          assigning refl
+          modest ← branching refl λ _. giving_up ⦃allowed = maps.1⦄
+          _ ← sizing refl
+          v ←
+              invoking _ _ allocator.allocate (type_size c) [] "block" refl ⊑_static
+                (may.offers t suits) may.fold itself
+          block ← obtain "block" itself
+          typed ← typing 3 refl
+          let p = pointer_of v
+          let is_place : IsPlace c p = record {
+            valid_target = S.valid_target;
+            has_layout = laid;
+            aligned = block_aligned S.valid_target p.address laid (grind only modest) block.0;
+            not_null = block.1;
+            in_space = block.2;
+          }
+          have [ "block" ] [ "place", "block" ] itself
+          rewriting 3 refl (typed_raw typed).0
+          storing "place" refl (raw_room is_place)
+          retyping 3 refl (as_non_null {v = ptr p} block.1)
+          assigning refl
+          returning refl
+          have [ "place", "pre" ] [ "place" ] (choosing _ g.1 itself ⨾ same (place T g.0 p))
+          leaving [ "place", "block" ] refl
+              (choosing _ (p, refl) itself ⨾ box_in it T g.0 (box_value c p))
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev fslot : Pointer → Formula
-  fslot p = feither (ftruth (p.address ≡ 0)) (fsome Model λ m. fboxed Byte m p)
+  pub into_inner_meets : (T : Name) (glue : Concrete) (needs : Needs)
+      → Covers needs heap
+      → Implements Core.box_into_inner
+          [ concrete_of T, glue ]
+          (row_of (into_inner_contract T needs))
+  into_inner_meets T glue needs may =
+      implementing Core.box_into_inner [ concrete_of T, glue ] (into_inner_contract T needs)
+        (known_from B) refl refl
+        λ g τ t _ suits. do
+          let instance calm = offers_enter heap t (may.offers t suits)
+          z ← obtain "pre" (box_out it T g.0 g.1)
+          have [ "pre" ] [ "place", "block" ] itself
+          v ← obtain "place" itself
+          have [ "place" ] [ "place", "value" ] itself
+          rewriting 0 refl (sym z.1)
+          assigning refl
+          loading _ _ "place" refl itself
+          _ ← sizing refl
+          retyping 1 refl as_raw
+          _ ←
+              invoking _ _ allocator.free (z.0, type_size (concrete_of T)) [ "place", "block" ] "_"
+                refl ⊑_static (may.offers t suits) may.fold
+                (mono (points_room _ _ _ ⨾ room_raw _ _) itself)
+          returning refl
+          leaving [ "value" ] refl itself
 
-abbrev slot_meaning : ⦃D : Declarations⦄ → Name → Definition
-slot_meaning _ = record no_type { owned = λ _ v. fslot (pointer_of v) }
+  pub get_meets : (T : Name) (glue : Concrete) (κ : Lifetime) (needs : Needs)
+      → Implements Core.box_get [ concrete_of T, glue ] (row_of (box_get_contract T κ needs))
+  get_meets T glue κ needs =
+      implementing Core.box_get [ concrete_of T, glue ] (box_get_contract T κ needs) (known_from B)
+        refl refl
+        λ g τ t live _. do
+          let c = concrete_of T
+          update [ "pre", "alive" ] [ "box", "alive" ] (look_box it T τ g.0 g.1 live)
+          p ← obtain "box" itself
+          have [ "box" ] [ "box", "content" ] itself
+          update [ "box", "alive" ] [ "box" ] (
+              fractured_open {Φ = λ q. fpoints (box_of c) q g.1 (box_value c p)} emp τ
+                (record { split = λ q. points_split _ _ _ _; join = λ q. points_join _ _ _ _ _ })
+                live)
+          q ← obtain "box" itself
+          have [ "box" ] [ "opened", "box" ] itself
+          loading_from _ _ _ "box" refl (inner_pointer c q g.1 p)
+          update [ "opened", "box" ] [ "_", "alive" ]
+              (borrow_close emp κ τ (fpoints (box_of c) q g.1 (box_value c p)))
+          returning refl
+          leaving [ "content" ] refl itself
 
-abbrev pub slot_impls : List Earned
-slot_impls =
-    [ earned 904 (λ D. slot_meaning ⦃D = D⦄) always [ (0, always) ]
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
+  pub get_mut_meets : (T : Name) (glue : Concrete) (κ : Lifetime) (needs : Needs)
+      → Implements Core.box_get [ concrete_of T, glue ] (row_of (box_get_mut_contract T κ needs))
+  get_mut_meets T glue κ needs =
+      implementing Core.box_get [ concrete_of T, glue ] (box_get_mut_contract T κ needs)
+        (known_from B) refl refl
+        λ g τ t live _. do
+          let c = concrete_of T
+          update [ "pre", "alive" ] [ "opened", "box" ] (mut_open _ _ _ _ _ _ live)
+          v ← obtain "box" itself
+          have [ "box" ] [ "box", "content" ] itself
+          z ← obtain "content" (box_out it T g.1 v)
+          have [ "content" ] [ "content", "block" ] itself
+          loading_from _ _ _ "box" refl
+              (along (points (box_of c) whole g.2) (sym z.1) ⨾ inner_pointer c whole g.2 z.0)
+          update [ "opened", "content", "box", "block" ] [ "all" ] (
+              mut_part _ _ _ _ _ _ _ _ T (λ w. w) (⊑_refl {α = κ})
+                λ w.
+                  rotate _ _ _
+                  ⨾ choosing _ (box_value c z.0) (
+                      mono itself
+                        (choosing _ (z.0, refl) itself ⨾ box_in it T w (box_value c z.0))))
+          ε ← obtain "all" itself
+          have [ "all" ] [ "result", "link", "_", "alive" ] itself
+          returning refl
+          leaving [ "result", "link" ] refl (choosing _ ε itself)
 
-pub data AppDeclares : Callee → Row → Type (𝓁 + 1) where
-  main_declared : AppDeclares (plain_callee 0) (row_of main_contract)
-  child_declared : AppDeclares (plain_callee Mir.child_id) (row_of child_contract)
-  free_slot_declared : AppDeclares (plain_callee Mir.free_slot_id) (row_of free_slot_contract)
+  pub drop_meets :
+      (T : Name) (glue : Concrete) (β : Lifetime) (d : Dropping) (needs : Model → Needs)
+      → ((m : Model) → Covers (needs m) (d.needs m) × Covers (needs m) heap)
+      → Satisfied (drops glue T β d)
+      → Implements Core.box_drop
+          [ concrete_of T, glue ]
+          (row_of (drop_contract (Box T) β (record d { needs = needs })))
+  drop_meets T glue β d needs may given_bound =
+      implementing Core.box_drop [ concrete_of T, glue ]
+        (drop_contract (Box T) β (record d { needs = needs })) (known_from B) refl refl
+        λ g τ t live suits. do
+          let c = concrete_of T
+          let content = (may g.0).0
+          let freeing = (may g.0).1
+          v ← obtain "pre" (unpinned_elastic _ _ _ _ it λ _. refl)
+          have [ "pre" ] [ "box", "content" ] itself
+          z ← obtain "content" (box_out it T g.0 v)
+          have [ "content" ] [ "content", "block" ] itself
+          loading_from _ _ _ "box" refl
+              (along (points (box_of c) whole g.1) (sym z.1) ⨾ inner_pointer c whole g.1 z.0)
+          _ ←
+              invoking_method _ _ (the_method _ _ _ (drop_contract T β d) given_bound) (g.0, z.0)
+                ⦃calm = offers_enter (d.needs g.0) t (content.offers t suits)⦄ [ "content" ]
+                "content" refl live (content.offers t suits) content.fold (on_left _)
+          have [ "content" ] [ "room", "ended" ] itself
+          _ ← sizing refl
+          retyping 1 refl as_raw
+          _ ←
+              invoking _ _ allocator.free (z.0, type_size c)
+                ⦃calm = offers_enter heap t (freeing.offers t suits)⦄ [ "room", "block" ] "_" refl
+                ⊑_static (freeing.offers t suits) freeing.fold (mono (room_raw _ _) itself)
+          returning refl
+          leaving [ "box", "ended" ] refl (mono (points_room _ _ _) itself)
 
-abbrev pub app_exports : Exports
-app_exports = record no_exports {
-  types = [ (Mir.local_struct, Mir.local_definition) ];
-  impls = [ (Mir.child_id, Mir.child_impl) ];
-  thread_locals = [ (0, record { terms = []; type = Ty.named Mir.local_struct }) ];
-  definitions = [ (904, slot_meaning), (905, λ _. represented_by Fields IsLocal) ];
-  specs = one_triple_each AppDeclares;
-}
+  pub clone_meets : (T : Name) (glue w : Concrete) (β : Lifetime) (inner needs : Model → Needs)
+      → ((m : Model) → Supports (box_cost floor) (needs m) (inner m) × Covers (needs m) floor)
+      → Satisfied (clones w T β inner)
+      → Implements Core.box_clone
+          [ concrete_of T, glue, w ]
+          (row_of (clone_contract (Box T) β needs))
+  clone_meets T glue w β inner needs may given_bound =
+      implementing Core.box_clone [ concrete_of T, glue, w ] (clone_contract (Box T) β needs)
+        (known_from B) refl refl
+        λ g τ t live suits. do
+          let own_needs = needs g.0
+          let content = covers_directly (supports_less (λ m. m) (λ _. first_below) (may g.0).0)
+          let new = lowered (above (measure_of floor)) own_needs
+          let makes : Covers new floor = lowered_covers (may g.0).1 first_below
+          let boxing : Covers own_needs new =
+              covers_trans (covers_lowered (may g.0).0) (lowered_further own_needs second_below)
+          let instance calm = offers_enter new t (boxing.offers t suits)
+          v ←
+              invoking _ _ (declares B (box_get_declared T glue g.1 new makes)) (g.0, g.2) [ "pre" ]
+                "content" refl (⊑_trans live (meet_left g.1 β)) (boxing.offers t suits) boxing.fold
+                (first _)
+          typed ← typing 1 refl
+          rewriting 1 refl (typed_raw (as_raw typed)).0
+          copy ←
+              invoking_method _ _ (the_method _ _ _ (clone_contract T β inner) given_bound)
+                (g.0, g.1, pointer_of v)
+                ⦃calm = offers_enter (inner g.0) t (content.offers t suits)⦄ [ "content" ] "copy"
+                refl live (content.offers t suits) content.fold alone
+          result ←
+              invoking _ _ (declares B (box_new_declared T glue new makes)) (g.0, copy) [ "copy" ]
+                "result" refl ⊑_static (boxing.offers t suits) boxing.fold itself
+          returning refl
+          leaving [ "result" ] refl itself
 
-abbrev pub app : Crate
-app =
-    record (crate app_exports
-      [ (0, Mir.main), (Mir.child_id, Mir.child), (Mir.free_slot_id, Mir.free_slot) ]) {
-        statics = [ Mir.outer_lock ];
-      }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (heap : Needs) (this : Sees (box_crate heap).exports) where
+  pub public_boxes : Sees (box_exports heap (box_cost heap))
+  public_boxes = public_part (box_exports heap (box_cost heap)) box_private this
 
--- What the joined thread takes is `Send`.
-abbrev pub MaySend : (Name → Mark) → Type 0
-MaySend mark = (mark Slot).is_send ≡ true
+  pub box_defined : Defines 900 box_meaning
+  box_defined = this.defines refl
 
-pub record AppSees ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ : Type (𝓁 + 1) where
-  pub me : Sees app_exports
-  pub sends : MaySend S.mark
-  pub cells : Sees cell_exports
-  pub boxes : Sees (box_exports sleeping_heap (box_cost sleeping_heap))
-  -- It takes a box apart, in place of `into_raw` and `from_raw`.
-  pub in_core : Defines 900 box_meaning
-  pub locks : Sees lock_exports
-  pub levels : Sees leveled_exports
-  pub outer : HasStatic 1 OuterLock nil
-  pub local : G.globals.locals 0 ≡ some the_local
-  pub zeros : ZerosAre local_concrete empty_local
-  pub joins : Sees (sleeping_join_exports above)
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃G : HasGlobals⦄ (it : AppSees) where
-  abbrev in_view : Known
-  in_view = ◌and◌ (known_from it.me) (known_from it.boxes)
-
-  slot_in : (p : Pointer) → mean (fslot p) ⊢ own Slot nil (ptr p)
-  slot_in p = pack nil (ptr p) (it.me.defines {id = 904} refl) raw_pointer_type nothing
-
-  slot_out : (m : Model) (v : Value) → own Slot m v ⊢ mean (fslot (pointer_of v))
-  slot_out m v = unpack _ _ _ (it.me.defines {id = 904} refl) nothing λ _ _. itself
-
-  is_represented : Represented 905 (λ _. Fields) (λ _. IsLocal) nothing
-  is_represented = record {
-    defines = it.me.defines refl;
-    varies = λ _ _ _ _. sub_refl Fields;
-    still_stands = λ _ _ _ _ _ _ h. h;
-  }
-
-  empty_owned : emp ⊢ own Local nil empty_local
-  empty_owned =
-      give refl
-      ⨾ on_left _
-      ⨾ slot_in null
-      ⨾ there_is (λ m. own Slot m (ptr null)) nil
-      ⨾ cell_in ⦃C = it.cells⦄ Slot nil (ptr null)
-      ⨾ alone
-      ⨾ data_in Fields (variant 0 [ nil ]) empty_local refl
-      ⨾ represented_in {m = nil} {r = variant 0 [ nil ]} empty_local is_represented refl
-
-  has_local : HasLocal 0 the_local
-  has_local = record {
-    item = record { terms = []; type = Ty.named Mir.local_struct };
-    listed = it.local;
-    declared = it.me.has_thread_locals 0 _ refl;
-    concrete = refl;
-    zeroed = λ p is_place.
-        choosing _ empty_local (alone ⨾ mono (from_zeros it.zeros p is_place) empty_owned);
-  }
-
-  abbrev cell_at : Lifetime → Pointer → Assertion
-  cell_at κ p =
-      given (IsPlace local_concrete p)
-        (shared (Cell Slot) κ nil (field_pointer local_concrete 0 0 p))
-
-  look_local : {κ : Lifetime} (τ : Token) (p : Pointer)
-      → τ.lifetime ⊑ κ
-      → shared Local κ nil p ∗ alive τ ⇛ cell_at κ p ∗ alive τ
-  look_local {κ} τ p live = by do
-    begin [ "local", "alive" ]
-    update [ "local", "alive" ] [ "local", "alive" ] (look_represented τ nil p is_represented live)
-    z ← obtain "local" itself
-    have [ "local" ] [ "local" ] (along (λ m. shared Fields κ m p) z.1)
-    update [ "local", "alive" ] [ "fields", "alive" ] (
-        look_data (variants_named Fields) τ (variant 0 [ nil ]) p
-          (declared_variants (it.me.has_types Mir.local_struct _ refl) no_args refl) live)
-    have [ "fields" ] [ "tag", "cell", "_" ] itself
-    let tag = λ (q : Share). fatom (has_variant local_concrete q p 0)
-    update [ "tag", "alive" ] [ "tag" ] (
-        fractured_open {Φ = tag} emp τ
-          (record { split = λ q. tag_split _ _ _ _; join = λ q. tag_join _ _ _ _ _ }) live)
-    q ← obtain "tag" itself
-    is_place ← learn [ "tag" ] (second _ ⨾ tag_place _ _ _ _)
-    update [ "tag" ] [ "_", "alive" ] (borrow_close emp κ τ (tag q))
-    finish [ "cell", "alive" ] (mono (give is_place) itself)
-
-  child_meets : ⦃has_locals : HasThreadLocals⦄ → Implements Mir.child [] (row_of child_contract)
-  child_meets = implementing Mir.child [] child_contract in_view refl refl λ _ τ t _ suits. do
-    boxed ← obtain "pre" (first _)
-    have [ "pre" ] [ "closure", "pre" ] itself
-    loading _ _ "closure" refl itself
-    p ← finding_local t has_local it.zeros.laid "local" refl
-    ν ← obtain "local" itself
-    let σ = with_atom ν (λ _. half t.share) τ
-    let live : σ.lifetime ⊑ [ ν ] = ⊑_child ⊑_static
-    have [ "local" ] [ "name", "local" ] itself
-    have [ "alive", "thread", "name" ] [ "alive", "thread", "name" ] (begin_with t τ ν)
-    update [ "local", "alive" ] [ "cell", "alive" ] (look_local σ p live)
-    is_place ← obtain "cell" itself
-    addressing refl is_place
-    _ ←
-        invoking σ (inside_with t)
-          (declares it.cells (cell_replace_declared Slot [ ν ] (locking 3)))
-          (field_pointer local_concrete 0 0 p, boxed) [ "cell", "pre" ] "_" refl live (tt, tt)
-          (calls_down 3 1).fold (mono itself (choosing _ nil itself))
-    have [ "alive", "thread", "name" ] [ "alive", "thread" ] (end_with t τ ν)
-    _ ←
-        invoking τ t (declares it.me free_slot_declared) tt [] "_" refl ⊑_static suits
-          (calls_down 4 0).fold itself
-    returning refl
-    leaving [ "closure" ] refl (points_room _ _ _ ⨾ alone)
-
-  free_slot_meets :
-      ⦃has_locals : HasThreadLocals⦄ → Implements Mir.free_slot [] (row_of free_slot_contract)
-  free_slot_meets =
-      implementing Mir.free_slot [] free_slot_contract in_view refl refl λ _ τ t _ suits. do
-        let may = (calls_down 3 0).fold
-        p ← finding_local t has_local it.zeros.laid "local" refl
-        ν ← obtain "local" itself
-        let σ = with_atom ν (λ _. half t.share) τ
-        let live : σ.lifetime ⊑ [ ν ] = ⊑_child ⊑_static
-        have [ "local" ] [ "name", "local" ] itself
-        have [ "alive", "thread", "name" ] [ "alive", "thread", "name" ] (begin_with t τ ν)
-        update [ "local", "alive" ] [ "cell", "alive" ] (look_local σ p live)
-        is_place ← obtain "cell" itself
-        addressing refl is_place
-        v ←
-            invoking σ (inside_with t)
-              (declares it.cells (cell_replace_declared Slot [ ν ] (locking 3)))
-              (field_pointer local_concrete 0 0 p, ptr null) [ "cell" ] "old" refl live (tt, tt) may
-              (alone ⨾ mono itself (choosing _ nil (give refl ⨾ on_left _ ⨾ slot_in null)))
-        have [ "alive", "thread", "name" ] [ "alive", "thread" ] (end_with t τ ν)
-        let old = pointer_of v
-        typed ← typing 2 refl
-        rewriting 2 refl (typed_raw typed).0
-        assigning refl
-        not_null ← comparing refl λ _. do returning refl; leaving [] refl itself
-        m ← obtain "old" (
-            for_each λ x.
-              slot_out x v
-              ⨾ either (for_each λ e. absurd (not_null (ap pos e)))
-                  (same (exists λ m. mean (fboxed Byte m old))))
-        retyping 2 refl (as_non_null {v = ptr old} (above_zero old.address not_null))
-        assigning refl
-        _ ←
-            invoking _ _
-              (declares it.boxes
-                (into_inner_declared Byte byte_glue (ending_at 3) (calls_returning 2 0)))
-              (m, box_value (concrete_of Byte) old) [ "old" ] "_" refl ⊑_static suits may
-              (choosing _ (old, refl) itself ⨾ box_in it.in_core Byte m _)
-        returning refl
-        leaving [] refl itself
-
-  main_meets : Implements Mir.main [] (row_of main_contract)
-  main_meets = implementing Mir.main [] main_contract in_view refl refl λ _ τ t _ no_locks. do
-    let may = (calls_down 3 4).fold
-    let Nothing = Scalar Ty.unit
-    guard ← reserving "guard" "storage" refl
-    outer ← finding_static t it.outer "outer" refl
-    locked ← calling _ [ "alive", "thread", "outer", "pre" ] "locked" refl directly (
-        by_spec [ (non_null_type, ptr outer) ]
-          (declares it.levels
-            (leveled_lock_declared outer_rank NoInvariant Nothing byte_glue [] (locking 3)))
-          (record { lower = (outer, τ, t, ⊑_static, subst (AllFrom 2) no_locks tt) }) ⦃calm = tt⦄
-          refl may (give refl))
-    y ← obtain "locked" itself
-    let ticket : Ticket = (y.0, y.1, τ)
-    have [ "locked" ] [ "alive", "thread", "locked", "invariant" ] itself
-    storing "guard" refl itself
-    have [ "guard", "locked" ] [ "guard" ] (
-        choosing _ locked itself
-        ⨾ same (place (LeveledGuard [] outer_rank ticket NoInvariant Nothing) (guarding y.2) guard))
-    let seven = Value.int u8 (pos 7)
-    boxed ←
-        invoking (halved τ) (holding_lock outer_rank ticket t)
-          (declares it.boxes (box_new_declared Byte byte_glue (ending_at 3) (calls_returning 2 0)))
-          (scalar_model seven, seven) [] "box" refl ⊑_static
-          ((omega, subst (AllFrom 1) no_locks tt), tt) may (scalar_in _ seven)
-    _ ← calling _ [ "alive", "thread", "guard", "invariant" ] "guard" refl directly (
-        by_spec [ (non_null_type, ptr guard) ]
-          (declares it.levels (
-            leveled_unlock_declared outer_rank ticket NoInvariant Nothing byte_glue [] (locking 3)))
-          (record { lower = (guard, y.2, t, ⊑_static) }) ⦃calm = tt⦄ refl may (give refl))
-    have [ "guard" ] [ "alive", "thread", "guard" ] itself
-    releasing "guard" "storage" refl itself
-    z ← obtain "box" (box_out it.in_core Byte (scalar_model seven) boxed)
-    is_place ← learn [ "box" ] (first _ ⨾ for_each λ v. first _ ⨾ points_place _ _ _ _)
-    have [ "box" ] [ "box" ] (choosing _ (scalar_model seven) itself ⨾ on_right _ ⨾ slot_in z.0)
-    rewriting 3 refl (sym z.1)
-    assigning refl
-    retyping 5 refl as_raw
-    theirs ← reserving "theirs" "their block" refl
-    mine ← reserving "mine" "my block" refl
-    storing "theirs" refl itself
-    storing "mine" refl itself
-    have [ "theirs", "box" ] [ "theirs" ]
-        (choosing _ (ptr z.0) itself ⨾ same (place Slot nil theirs))
-    have [ "mine" ] [ "mine" ] (
-        choosing _ (ptr null) (alone ⨾ mono itself (give refl ⨾ on_left _ ⨾ slot_in null))
-        ⨾ same (place Slot nil mine))
-    let ok : Joins above (locking 7) (locking 5) = record {
-      affords = record { includes = tt; decreases = first_below };
-      total = tt;
-    }
-    let is_closure =
-        impl_method keeper.witness fn_once_trait 0 in_view (declares it.me child_declared) refl
-    let join =
-        satisfying (join_bounds [] 1 (locking 5) keeper keeper)
-          (row_of (sleeping_join_contract [] (waiting_below 2 (locking 7)) keeper keeper))
-          (declares it.joins (sleeping_join_declared [] 1 (locking 7) (locking 5) keeper keeper ok))
-          (is_closure, (is_closure, tt))
-    let is_send : IsSend (known_by_rules [] tt) Slot = record { is = it.sends }
-    let takes =
-        alike_by [] tt (fplace Slot keeper.model theirs ⋆ ftrue) (hlevel (by_shape, is_send))
-    let gives : Alike S.mark (froom Slot theirs ⋆ ftrue) = λ _. refl
-    _ ←
-        invoking τ t join (theirs, mine) [ "theirs", "mine" ] "joined" refl ⊑_static
-          (subst (AllFrom 2) no_locks tt, tt) (calls_down 7 0).fold
-          (add_emp ⨾ mono (add_emp ⨾ mono (give₁ takes) (give₁ gives)) itself)
-    have [ "joined" ] [ "theirs", "mine" ] (mono (first _) (first _))
-    releasing "mine" "my block" refl itself
-    releasing "theirs" "their block" refl itself
-    returning refl
-    leaving [] refl itself
-
-  pub app_proved : ⦃has_locals : HasThreadLocals⦄ → Proved app
-  app_proved _ _ main_declared = main_meets
-  app_proved _ _ child_declared = child_meets
-  app_proved _ _ free_slot_declared = free_slot_meets
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ {heap : Needs}
+    (this : Sees (box_crate heap).exports) (allocator : HasAllocator heap) where
+  pub box_proved : ⦃has_mapping : HasMapping⦄ ⦃maps : MayMap heap.fold⦄ → Proved (box_crate heap)
+  box_proved _ _ (inl (box_new_declared T glue needs may)) =
+      new_meets (public_boxes heap this) (box_defined heap this) allocator T glue needs may
+  box_proved _ _ (inl (into_inner_declared T glue needs may)) =
+      into_inner_meets (public_boxes heap this) (box_defined heap this) allocator T glue needs may
+  box_proved _ _ (inl (box_get_declared T glue κ needs _)) =
+      get_meets (public_boxes heap this) (box_defined heap this) allocator T glue κ needs
+  box_proved _ _ (inl (box_get_mut_declared T glue κ needs _)) =
+      get_mut_meets (public_boxes heap this) (box_defined heap this) allocator T glue κ needs
+  box_proved _ _ (inl (box_drop_declared T glue β d needs may)) =
+      meets_provided (denotation S.declarations Core.box_drop [ concrete_of T, glue ])
+        [ drops glue T β d ] (row_of (drop_contract (Box T) β (record d { needs = needs })))
+        λ bounds.
+          drop_meets (public_boxes heap this) (box_defined heap this) allocator T glue β d needs
+            (λ m.
+              (covers_directly (supports_less (λ n. n) (λ _. first_below) (may m).0), (may m).1))
+            bounds.0
+  box_proved _ _ (inl (box_clone_declared T glue w β inner needs may)) =
+      meets_provided (denotation S.declarations Core.box_clone [ concrete_of T, glue, w ])
+        [ clones w T β inner ] (row_of (clone_contract (Box T) β needs))
+        λ bounds.
+          clone_meets (public_boxes heap this) (box_defined heap this) allocator T glue w β inner
+            needs may bounds.0
+  box_proved _ _ (inr none_declared) = absurd none_declared.lower

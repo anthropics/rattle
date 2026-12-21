@@ -1,137 +1,60 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ as Of-u64, ◌+◌, ◌-◌, ◌≤◌
+from Prim.Native.Nat use ℕ as Of-u64, ◌+◌, ◌≤◌
 from Rattle.link.specs.Link use IsAlignment, max_footprint
-from Rattle.link.specs.Types.SectionWidest use Widest as Of-Widest
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use refl, ◌≡◌
 
-pub record Sizes : Type 0 where
-  pub pointers : Of-u64
-  pub rodata : Of-u64
-  pub text : Of-u64
-  pub variables : Of-u64
-  pub bss : Of-u64
-  pub tables : Of-u64
-  pub thread_locals : Of-u64
+pub record Widest : Type 0 where
   pub align : Of-u64
-  pub widest : Of-Widest
-  pub aligns :
-      IsAlignment align × (widest.align ≤ align) × (widest.slot + widest.room ≤ thread_locals)
+  pub slot : Of-u64
+  pub room : Of-u64
   pub fits :
-      pointers + rodata + text + variables + bss + tables + thread_locals + (align - 4096)
-      ≤ max_footprint
+      IsAlignment align
+      × (4096 ≤ align)
+      × (align ≤ room + 4096)
+      × (slot + room ≤ max_footprint)
+      × (room ≡ 0 → slot ≡ 0)
 
-abbrev pub fallback : Sizes
+abbrev pub fallback : Widest
 fallback = record {
-  pointers = 0;
-  rodata = 0;
-  text = 0;
-  variables = 0;
-  bss = 0;
-  tables = 0;
-  thread_locals = 0;
   align = 4096;
-  widest = record {
-    align = 4096;
-    slot = 0;
-    room = 0;
-    fits = ((omega, refl), omega, omega, omega, λ _. refl);
-  };
-  aligns = ((omega, refl), omega, omega);
-  fits = omega;
+  slot = 0;
+  room = 0;
+  fits = ((omega, refl), omega, omega, omega, λ _. refl);
 }
 
-abbrev pub Holds :
-    (pointers rodata text variables bss tables thread_locals align : Of-u64) (widest : Of-Widest)
-    → Type 0
-Holds pointers rodata text variables bss tables thread_locals align widest =
-    (IsAlignment align × (widest.align ≤ align) × (widest.slot + widest.room ≤ thread_locals))
-    × (pointers + rodata + text + variables + bss + tables + thread_locals + (align - 4096)
-        ≤ max_footprint)
+abbrev pub Holds : (align slot room : Of-u64) → Type 0
+Holds align slot room =
+    IsAlignment align
+    × (4096 ≤ align)
+    × (align ≤ room + 4096)
+    × (slot + room ≤ max_footprint)
+    × (room ≡ 0 → slot ≡ 0)
 
-decided :
-    (pointers rodata text variables bss tables thread_locals align : Of-u64) (widest : Of-Widest)
-    → Holds pointers rodata text variables bss tables thread_locals align widest
-      ⊎ ¬ Holds pointers rodata text variables bss tables thread_locals align widest
-decided pointers rodata text variables bss tables thread_locals align widest = grind_qf
+decided : (align slot room : Of-u64) → Holds align slot room ⊎ ¬ Holds align slot room
+decided align slot room = grind_qf
 
-abbrev built :
-    (pointers rodata text variables bss tables thread_locals align : Of-u64) (widest : Of-Widest)
-    → Holds pointers rodata text variables bss tables thread_locals align widest
-      ⊎ ¬ Holds pointers rodata text variables bss tables thread_locals align widest
-    → Sizes
-built pointers rodata text variables bss tables thread_locals align widest (inl holds) = record {
-  pointers = pointers;
-  rodata = rodata;
-  text = text;
-  variables = variables;
-  bss = bss;
-  tables = tables;
-  thread_locals = thread_locals;
-  align = align;
-  widest = widest;
-  aligns = holds.0;
-  fits = holds.1;
-}
-built pointers rodata text variables bss tables thread_locals align widest (inr _) = fallback
+abbrev built : (align slot room : Of-u64) → Holds align slot room ⊎ ¬ Holds align slot room → Widest
+built align slot room (inl holds) = record { align = align; slot = slot; room = room; fits = holds }
+built align slot room (inr _) = fallback
 
-pub view :
-    (pointers rodata text variables bss tables thread_locals align : Of-u64) (widest : Of-Widest)
-    → Sizes
-view pointers rodata text variables bss tables thread_locals align widest =
-    built pointers rodata text variables bss tables thread_locals align widest
-      (decided pointers rodata text variables bss tables thread_locals align widest)
+pub view : (align slot room : Of-u64) → Widest
+view align slot room = built align slot room (decided align slot room)
 
-built_fields :
-    (pointers rodata text variables bss tables thread_locals align : Of-u64) (widest : Of-Widest)
-    (it : Holds pointers rodata text variables bss tables thread_locals align widest
-      ⊎ ¬ Holds pointers rodata text variables bss tables thread_locals align widest)
-    → Holds pointers rodata text variables bss tables thread_locals align widest
-    → ((built pointers rodata text variables bss tables thread_locals align widest it).pointers
-        ≡ pointers)
-      × ((built pointers rodata text variables bss tables thread_locals align widest it).rodata
-          ≡ rodata)
-      × ((built pointers rodata text variables bss tables thread_locals align widest it).text
-          ≡ text)
-      × ((built pointers rodata text variables bss tables thread_locals align widest it).variables
-          ≡ variables)
-      × ((built pointers rodata text variables bss tables thread_locals align widest it).bss ≡ bss)
-      × ((built pointers rodata text variables bss tables thread_locals align widest it).tables
-          ≡ tables)
-      × ((built pointers rodata text variables bss tables thread_locals align widest
-            it).thread_locals
-          ≡ thread_locals)
-      × ((built pointers rodata text variables bss tables thread_locals align widest it).align
-          ≡ align)
-      × ((built pointers rodata text variables bss tables thread_locals align widest it).widest
-          ≡ widest)
-built_fields pointers rodata text variables bss tables thread_locals align widest (inl _) _ =
-    (refl, refl, refl, refl, refl, refl, refl, refl, refl)
-built_fields pointers rodata text variables bss tables thread_locals align widest (inr never)
-      holds =
-    absurd (never holds)
+built_fields : (align slot room : Of-u64) (it : Holds align slot room ⊎ ¬ Holds align slot room)
+    → Holds align slot room
+    → ((built align slot room it).align ≡ align)
+      × ((built align slot room it).slot ≡ slot)
+      × ((built align slot room it).room ≡ room)
+built_fields align slot room (inl _) _ = (refl, refl, refl)
+built_fields align slot room (inr never) holds = absurd (never holds)
 
-pub view_fields :
-    (pointers rodata text variables bss tables thread_locals align : Of-u64) (widest : Of-Widest)
-    → Holds pointers rodata text variables bss tables thread_locals align widest
-    → ((view pointers rodata text variables bss tables thread_locals align widest).pointers
-        ≡ pointers)
-      × ((view pointers rodata text variables bss tables thread_locals align widest).rodata
-          ≡ rodata)
-      × ((view pointers rodata text variables bss tables thread_locals align widest).text ≡ text)
-      × ((view pointers rodata text variables bss tables thread_locals align widest).variables
-          ≡ variables)
-      × ((view pointers rodata text variables bss tables thread_locals align widest).bss ≡ bss)
-      × ((view pointers rodata text variables bss tables thread_locals align widest).tables
-          ≡ tables)
-      × ((view pointers rodata text variables bss tables thread_locals align widest).thread_locals
-          ≡ thread_locals)
-      × ((view pointers rodata text variables bss tables thread_locals align widest).align ≡ align)
-      × ((view pointers rodata text variables bss tables thread_locals align widest).widest
-          ≡ widest)
+pub view_fields : (align slot room : Of-u64)
+    → Holds align slot room
+    → ((view align slot room).align ≡ align)
+      × ((view align slot room).slot ≡ slot)
+      × ((view align slot room).room ≡ room)
 unfolding view
-view_fields pointers rodata text variables bss tables thread_locals align widest =
-    built_fields pointers rodata text variables bss tables thread_locals align widest
-      (decided pointers rodata text variables bss tables thread_locals align widest)
+view_fields align slot room = built_fields align slot room (decided align slot room)

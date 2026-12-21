@@ -1,151 +1,185 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checking nested patterns without recursion, in the same way as expressions.
+//! `&pin const T` and pinned slices, which are each a `PinRef` around a plain reference.
+//!
+//! No program can name the field. Elaboration treats what it points to as a pinned place.
 
-ghost { from Rattle.typeck.specs.Ids use Grows, HasPattern, HasTy };
-ghost { from Rattle.typeck.specs.Patterns use HasStep, HasWaitingPattern };
+ghost { from Rattle.typeck.specs.Ids use Builds, Grows, HasAnyTy, HasExpr, HasTy, Makes };
+ghost { from RattleLemmas.Options use IfSome };
 
-use super::fields::{Named, Positional};
-use super::slices::Elements;
-use super::{Alternatives, Source, Subject, Test};
-use crate::checker::Checker;
-use crate::{Pattern, PatternKind};
+use super::Checker;
+use super::coercions::lent_as;
+use crate::{Callee, Error, Expr, ExprKind};
 use base::Span;
-use syntax::List;
-use types::Ty;
+use types::{Access, Head, LangItem, Ty};
 
-#[derive(Clone, Copy)]
-pub(super) enum Step<'src> {
-    /// A pattern to check, which isn't plain.
-    Compound(Source<'src>, Subject),
-    /// The innermost pattern that waits can go on.
-    Done(Pattern),
-}
-
-/// What a pattern waits for. A `u32` is the position of that subpattern.
-#[derive(Clone, Copy)]
-pub(crate) enum Waiting<'src> {
-    /// What comes after this binding's `@`.
-    Bound(Span, Source<'src>, Subject),
-    /// What is behind a reference of this type.
-    Pointee(Span, Ty),
-    /// It has the end, and whether that is included.
-    RangeStart(Test<'src>, Option<Source<'src>>, bool),
-    /// It has the checked start.
-    RangeEnd(Test<'src>, Option<Pattern>, bool),
-    FirstAlternative {
-        span: Span,
-        written: List<'src, Source<'src>>,
-        subject: Subject,
-        first_name: usize,
-    },
-    LaterAlternative(Alternatives<'src>, u32),
-    PositionalField(Positional<'src>, u32),
-    NamedField(Named<'src>, u32),
-    Element(Elements<'src>, u32),
-}
-
-impl<'src> Checker<'src> {
-    pub(super) fn whole_pattern(&mut self, source: Source<'src>, subject: Subject) -> Pattern
-        requires { HasTy self.old.cx subject.ty }
-        ensures { Grows self.old.cx self.new.cx × HasPattern self.new.cx result }
+impl Checker<'_> {
+    /// The type of the reference in a `PinRef`.
+    #[inline(always)]
+    pub(super) fn as_pin_ref(&self, ty: Ty) -> Option<Ty>
+        requires { HasTy self.now.cx ty }
+        ensures { HasAnyTy self.now.cx result }
     {
-        if let Some(plain) = self.plain_pattern(source, subject) {
-            return plain;
-        }
-        let mut step = Step::Compound(source, subject);
-        'steps: loop {
-            step = match step {
-                Step::Compound(inner, part) => self.compound_pattern(inner, part),
-                Step::Done(pattern) => match self.cx.pop_waiting_pattern() {
-                    Some(waiting) => self.resume_pattern(&waiting, pattern),
-                    None => return pattern,
-                },
-            };
+        match self.cx.head(ty) {
+            Head::Named(id) if self.cx.lang(LangItem::PinRef) == Some(id) => Some(
+                *self.cx.children(ty).first()?,
+            ),
+            _ => None,
         }
     }
 
-    #[inline(always)]
-    pub(super) fn inner_pattern(
-        &mut self,
-        source: Source<'src>,
-        subject: Subject,
-        outer: Waiting<'src>,
-    ) -> Step<'src>
-        requires { HasTy self.old.cx subject.ty × HasWaitingPattern self.old.cx outer }
-        ensures { Grows self.old.cx self.new.cx × HasStep self.new.cx result }
+    /// What a `&pin const` points to.
+    pub(super) fn as_shared_pin(&self, ty: Ty) -> Option<Ty>
+        requires { HasTy self.now.cx ty }
+        ensures { HasAnyTy self.now.cx result }
     {
-        self.cx.push_waiting_pattern(outer);
-        self.pattern(source, subject)
+        match self.cx.as_reference(self.as_pin_ref(ty)?)? {
+            (Access::Shared, target) => Some(target),
+            _ => None,
+        }
     }
 
-    #[inline(always)]
-    pub(super) fn inner_compound(
-        &mut self,
-        source: Source<'src>,
-        subject: Subject,
-        outer: Waiting<'src>,
-    ) -> Step<'src>
-        requires { HasTy self.old.cx subject.ty × HasWaitingPattern self.old.cx outer }
-        ensures { Grows self.old.cx self.new.cx × HasStep self.new.cx result }
+    pub(super) fn pin_ref(&mut self, span: Span, reference: Ty) -> Ty
+        requires { HasTy self.old.cx reference }
+        ensures { Makes self.old.cx self.new.cx result }
     {
-        self.cx.push_waiting_pattern(outer);
-        Step::Compound(source, subject)
+        let Some(id) = self.cx.lang(LangItem::PinRef) else {
+            self.report(span, Error::MissingLangItem);
+            return self.error_type();
+        };
+        self.cx.make(Head::Named(id), &[], &[reference])
     }
 
+    /// The shared reference that a `PinRef` lends. Anything else is left as it is.
     #[inline]
-    fn resume_pattern(&mut self, waiting: &Waiting<'src>, inner: Pattern) -> Step<'src>
-        requires { HasWaitingPattern self.old.cx waiting.now × HasPattern self.old.cx inner }
-        ensures { Grows self.old.cx self.new.cx × HasStep self.new.cx result }
+    pub(super) fn without_pin(&mut self, expr: Expr) -> Expr
+        requires { HasExpr self.old.cx expr }
+        ensures { Builds self.old.cx self.new.cx result }
     {
-        match *waiting {
-            Waiting::Bound(span, binding, subject) => Step::Done(self.after_bound(
-                span, binding, subject, inner,
-            )),
-            Waiting::Pointee(span, ty) => Step::Done(
-                self.cx.add_pattern(PatternKind::Deref(inner), ty, span),
-            ),
-            Waiting::RangeStart(test, Some(end), is_inclusive) => self.inner_pattern(
-                end,
-                test.subject,
-                Waiting::RangeEnd(test, Some(inner), is_inclusive),
-            ),
-            Waiting::RangeStart(test, None, _) => Step::Done(self.after_range(
-                test,
-                Some(inner),
-                None,
-                false,
-            )),
-            Waiting::RangeEnd(test, start, is_inclusive) => Step::Done(self.after_range(
-                test,
-                start,
-                Some(inner),
-                is_inclusive,
-            )),
-            Waiting::FirstAlternative {
-                span,
-                written,
-                subject,
-                first_name,
-            } => self.after_first_alternative(span, written, subject, first_name, inner),
-            Waiting::LaterAlternative(alternatives, index) => self.after_later_alternative(
-                alternatives,
-                index,
-                inner,
-            ),
-            Waiting::PositionalField(mut fields, field) => {
-                fields.filled = self.cx.fill_subpattern(fields.filled, (field, inner));
-                self.next_positional_pattern(fields)
-            }
-            Waiting::NamedField(mut fields, field) => {
-                fields.filled = self.cx.fill_subpattern(fields.filled, (field, inner));
-                self.next_named_pattern(fields)
-            }
-            Waiting::Element(mut elements, position) => {
-                elements.filled = self.cx.fill_subpattern(elements.filled, (position, inner));
-                self.next_element_pattern(elements)
-            }
+        let Some(ty) = self.as_pin_ref(self.cx.ty(expr)) else {
+            return expr;
+        };
+        let span = self.cx.span(expr);
+        let reference = self.cx.add(ExprKind::Field(expr, 0), ty, span);
+        if self.cx.head(ty) == Head::Reference(Access::Shared) {
+            return reference;
         }
+        if self.cx.as_slice(ty).is_some()
+            && let Some(lent) = self.lend(span, reference, Access::Shared)
+        {
+            return lent;
+        }
+        expr
     }
+
+    /// `*slice`, for a pinned one.
+    pub(super) fn pinned_elements(&mut self, slice: Expr) -> Option<Expr>
+        requires { HasExpr self.old.cx slice }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    {
+        let (ty, span) = (self.as_pin_ref(self.cx.ty(slice))?, self.cx.span(slice));
+        self.cx.as_slice(ty)?;
+        Some(self.cx.add(ExprKind::Field(slice, 0), ty, span))
+    }
+
+    /// `&pin mut place` or `&pin const place`, for an unsized one. `access` is the plain reference's.
+    pub(super) fn pin_elements(&mut self, span: Span, access: Access, place: Expr) -> Option<Expr>
+        requires { HasExpr self.old.cx place }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    {
+        if let ExprKind::Field(slice, _) = self.cx.kind(place)
+            && self.as_pin_ref(self.cx.ty(slice)).is_some()
+        {
+            return self.pin_again(span, access, slice);
+        }
+        if access == Access::Shared {
+            return None;
+        }
+
+        let lent = self.lend(span, place, access)?;
+        let (_, element) = self.cx.as_slice(self.cx.ty(lent))?;
+        let (function, unpin) = (
+            self.cx.lang(LangItem::PinSlice)?,
+            self.cx.lang(LangItem::Unpin)?,
+        );
+        let witness = self.require_trait(span, unpin, &[element]);
+        let callee = Callee::Item(function, self.cx.add_types(&[element, witness]));
+        let operands = self.cx.add_exprs(&[lent]);
+        let ty = self.pin_ref(span, self.cx.ty(lent));
+        Some(self.cx.add(ExprKind::Call(callee, operands), ty, span))
+    }
+
+    /// A pinned slice of what a pinned reference to a slice or an array points to.
+    fn pin_again(&mut self, span: Span, access: Access, pinned: Expr) -> Option<Expr>
+        requires { HasExpr self.old.cx pinned }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    {
+        let slice = if let Some(reference) = self.as_pin_ref(self.cx.ty(pinned))
+            && let Some((owner, element)) = self.cx.as_wide(reference)
+        {
+            let ty = self.wide_type(lent_as(owner, access)?, element)?;
+            self.cx.add(ExprKind::Reborrow(pinned), ty, span)
+        } else {
+            self.slice_of_pinned_array(span, access, pinned)?
+        };
+        let ty = self.pin_ref(span, self.cx.ty(slice));
+        let fields = self.cx.add_fields(&[(0, slice)]);
+        Some(self.cx.add(ExprKind::Construct(0, fields), ty, span))
+    }
+
+    fn slice_of_pinned_array(&mut self, span: Span, access: Access, pinned: Expr) -> Option<Expr>
+        requires { HasExpr self.old.cx pinned }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    {
+        let from = self.cx.ty(pinned);
+        let through = match (self.cx.head(from), access) {
+            (Head::Reference(Access::Pinned), Access::Unique) => Access::Pinned,
+            (Head::Reference(Access::Pinned), _) => Access::Shared,
+            (_, Access::Shared) if self.as_shared_pin(from).is_some() => Access::Shared,
+            _ => return None,
+        };
+        let array = self.autoderef(pinned)?;
+        self.head(self.cx.ty(array));
+        let (element, length) = self.cx.as_array(self.cx.ty(array))?;
+        let ty = self.wide_type(lent_as(LangItem::MutSlice, access)?, element)?;
+        let thin = self.borrow(through, array);
+        Some(self.cx.add(ExprKind::ToSlice(thin, length), ty, span))
+    }
+
+    /// `&pin const place`. Only its type tells it from `&place`.
+    pub(super) fn pin_shared(&mut self, span: Span, place: Expr) -> Expr
+        requires { HasExpr self.old.cx place }
+        ensures { Builds self.old.cx self.new.cx result }
+    {
+        let reference = self.cx.reference(Access::Shared, self.cx.ty(place));
+        let ty = self.pin_ref(span, reference);
+        self.cx
+            .add(ExprKind::Borrow(Access::Shared, place), ty, span)
+    }
+
+    /// The coercions from a pinned reference to a `&pin const` or to a pinned slice.
+    pub(super) fn to_pin_ref(&mut self, expr: Expr, to: Ty) -> Option<Expr>
+        requires { HasExpr self.old.cx expr × HasTy self.old.cx to }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    {
+        let span = self.cx.span(expr);
+        if let Some((access, _)) = self.cx.as_slice(self.as_pin_ref(to)?) {
+            let slice = self.pin_again(span, access, expr)?;
+            self.expect(span, self.cx.ty(slice), to);
+            return Some(slice);
+        }
+
+        let target = self.as_shared_pin(to)?;
+        let (Access::Pinned, pointee) = self.cx.as_reference(self.cx.ty(expr))? else {
+            return None;
+        };
+        self.expect(span, pointee, target);
+        let place = self.pointee(expr, pointee);
+        Some(self.pin_shared(span, place))
+    }
+}
+
+pub(super) fn is_shared_pin(written: syntax::Access) -> bool {
+    written.is_pinned() && !written.is_mutable()
 }

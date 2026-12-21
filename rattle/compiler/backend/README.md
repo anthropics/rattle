@@ -1,74 +1,176 @@
-# The backend
+# Calling C and Rust
 
-The backend takes MIR to an executable. A preset chooses its passes and its code generator.
+An `extern` block declares functions that the program calls in its own process, and foreign code can call an `extern "C" fn`. The link writes [an adapter](adapters/src/plan.rt) between the two calling conventions for each.
 
-| Preset | MIR to MIR | MIR to x86-64 |
-|---|---|---|
-| dev | `passes/quick-specialize/`, in one walk | `codegen/quick/`, which gives values registers |
-| O3 | `passes/optimize/`, in rounds, and the smaller passes beside it | `codegen/optimizing/`, through two more IRs |
+## C
 
-Either generator may leave a function to a third, `codegen/baseline/`, which compiles it in one pass. All three have one ABI, one linker and [one theorem](codegen/specs/Program.antt), so their code can be mixed.
+```rattle
+unsafe extern "C" {
+    fn strlen(text: *const c_char) -> usize;
 
-Each preset has its own specializer, since one for both is slower. A dev build's specializes, inlines and folds in one walk, on a budget for each function. O3's is a step of `passes/optimize/` that only copies, by a plan for the crate or the program.
-
-| Folder | What it has |
-|---|---|
-| `build/` | Runs those stages. Start here. |
-| `passes/` | The passes over MIR, with the theory that they share. |
-| `codegen/` | The three code generators, what they share, and the crate that calls them. |
-| `x86/` | x86-64's instructions, their bytes and the assembler. |
-| `abi/` | Layouts, the tables that generic code reads, and foreign calls. |
-| `object/`, `link/`, `runtime/` | Object files, the linker, and the code that every executable has. |
-| `refinement/` | What it means for machine code to do what its MIR does. |
-| `bodies/` | Holds a crate's MIR, and picks the bodies that other crates may see. |
-| `fallback/` | Names a function that a pass gave up on, with the pass and its reason. |
-| `hooks/` | Empty functions, by which O3 shows each version of a function to [a profiling tool](../../tools/frames/README.md). |
-
-## Choosing a preset
-
-The baseline generator shares one copy of each generic function, so its code is slow. A dev build, which is the default, specializes that code and gives it registers, for little more build time. Its *fuel* bounds how much it copies. `--baseline` uses that generator alone, for bootstrapping and testing the compiler.
-
-```python
-rattle_binary(name = "app")
+    #[link_name = "htons"]
+    safe fn swap_bytes(value: u16) -> u16;
+}
 ```
 
-- **A proved program is compiled whole, by its verdict,** and has the backend's theorem, unless it calls foreign code. [The specializer's README](passes/quick-specialize/README.md) says how that is proved.
-- **With `proved = False` it is compiled a crate at a time,** by the steps below. No theorem covers those.
+A function is `unsafe` unless it is marked `safe`. It takes and returns:
 
-## Steps
+- numbers, `bool` and `char`;
+- raw pointers, references, `NonNull` and `extern "C" fn`, and an `Option` of the last three;
+- `#[repr(C)]` structs with no `align`, and enums with an integer `repr`, whose fields are any of these, arrays or slices. Another crate's private fields aren't checked.
+- Only as such a field: a `#[repr(transparent)]` struct around one of these. If its field is another crate's private one, it has to be a `MaybeUninit`.
 
-1. `rattle bodies` checks a crate and writes its MIR.
-2. `rattle export`, or `--export-output` in the first step, keeps the generic and the inline bodies that another crate can reach. Editing any other body doesn't change that file.
-3. `rattle object` writes an object, from a crate's bodies and the exports below it.
+The check of this list is tested, and no spec states it.
 
-There is one ABI, so `rattle link` takes baseline objects above specialized ones. A specialized object lists a version of each file of bodies that it read, so the crates below it have to be specialized too, and `link` refuses one that copied an old body. It also refuses one that was compiled against an old signature, but not one that followed an old `pub use`.
+Rattle masks a `bool` that comes from foreign code, but not an enum. If the other side leaves stray high bits in one, the import's or callback's result is invalid, and an import's axiom is false. For two values, use a `bool`, or `repr(u32)`, on both sides.
 
-## In one process
+A slice parameter is two of C's: its address and its length. The other side has to declare two as well, since a struct of both can be passed differently. C may pass null for an empty one, but not for a slice in a field. To call a variadic function, declare it once for each list of arguments, with a `link_name` and with the types that C promotes them to.
+
+## Callbacks and exports
+
+```rattle
+extern "C" fn compare(a: &i32, b: &i32) -> c_int { .. }
+
+unsafe extern "C" {
+    fn qsort(all: &mut [i32], size: usize, by: extern "C" fn(&i32, &i32) -> c_int);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn area(size: Size) -> f64 { .. }
+```
+
+An `extern "C" fn` has the same kinds of signature, and can't be generic except in lifetimes. Its name, like an import's, is a pointer of an `extern "C" fn` type, which either language can call. That is another type than `fn`, and implements no `Fn` trait. The pointer isn't equal to the one that C has for the same import or export, so neither side can recognize a function by its address. What a call passes by value can name a generic parameter only behind a pointer. To pass a closure, give C the address of a `&mut dyn FnMut`.
+
+`#[unsafe(no_mangle)]` exports a function under its own name, and `#[unsafe(export_name = "..")]` under another. An export with the name of one of libc's functions, like `close`, replaces it with no warning. A panic ends the process, and foreign code mustn't unwind or jump past a Rattle frame, as `pthread_exit` and cancellation do.
+
+An import can't return twice, as `setjmp` and `vfork` do. After a `fork`, only the calling thread goes on in the child. It mustn't return to Rattle code if another thread may have held a lock or been in the allocator. A child process inherits the runtime's ignored `SIGPIPE` and any signals that `Signals::new` blocked, even across an `exec`, so reset those in the child.
+
+## Rust
+
+```rattle
+#[rust_path = "std::string"]
+extern "Rust" {
+    type String: Drop + Send + Sync;
+
+    #[rust_name = "String::new"]
+    fn new_text() -> String;
+
+    #[rust_name = "String::push_str"]
+    fn push(to: &mut String, more: &str);
+}
+```
+
+`rust_path` names a crate or a module, and `rust_name` gives an item's path below it.
+
+- A `type` is opaque, and Rattle holds a `Box` of it. It is `Drop`, `Send` or `Sync` only if it says so. Only its own crate's imports can take or return it.
+- A parameter is a scalar or an opaque type, a `&` or `&mut` to one, a slice of scalars, or a `&str`. It can also be a raw pointer to a scalar, or an `extern "C" fn` of such pointers and scalars. For a struct by value, use `extern "C"` on both sides.
+- A result is any of those but a `&mut` or a reference to an opaque type. It can also be `()` or `!`.
+- A panic that leaves a function aborts the process.
+- Rust's exit code doesn't run, so flush Rust's standard output before a call returns.
+
+`rattle shims` writes a Rust function for each import, so rustc refuses a wrong name, type, marker or lifetime.
+
+## Building
+
+Under Bazel, a crate that has an `extern` block or calls through a C pointer names its libraries in `cc_deps` or `rust_deps`, and so does a binary above one. An empty list is enough for libc and Rust's std. The image is linked with Rust's toolchain and std even if there are only `cc_deps`, which can add a few megabytes of trusted code.
+
+The system's tools link all the foreign code into an *image*, which is an executable. It may be static or dynamic, and position independent or not. Our linker then adds the Rattle program to it:
 
 ```sh
-rattle build --unproved --crate-name app --output app core=core.rti lib=lib/lib.rt,core app=main.rt,core,lib
+rattle imports --crate-name app --output imports.o OBJECTS..
+cc imports.o helpers.c -o image
+rattle link --unproved --crate-name app --output app --image image OBJECTS..
 ```
 
-This is the fastest clean build. It checks no proof, so no theorem covers it. The crates that it has the source of are specialized together. With `--baseline` it gives the executable that `object` and `link` would. At O3 it compiles every crate, as a verdict does.
+The objects may be [specialized or at O3](../../README.md#o3). For Rust, link the image with rustc, from a `#![no_main]` root that has each crate's shims. To strip a program, strip its image, since `strip` breaks the joined file. That file keeps the image's build id, so programs that share an image share an id.
 
-In a dev build and at O3, a `dyn` or a function pointer may also lead to a specialized copy, which is put behind its descriptor before `main`. That holds for one that a static holds, too. A generic method that is called through a `dyn` stays shared.
+libc starts the process, and each Rattle thread is a pthread. A program ends by libc's `exit`, which runs C's handlers and destructors while other threads go on and may still call foreign code. Nothing keeps two threads from calling it at once.
 
-A crate that is already built is named by its `.rti`. Its `.rtc` lies beside that, with its `.rtg` and `.rts`, or its `.rtb` for O3, or its `.rto` for `--baseline`. Bazel builds the standard library's `.rto` and `.rts` at O3, so its code is fast whatever the level of an unproved program's own. A verdict reads no object, and compiles the library at the program's level.
+Foreign code runs on its caller's stack, which has a guard below it. It can count on `--foreign-stack` bytes there (`foreign_stack` in Bazel), 100 KiB by default. The room is never under 4,112 bytes, which the runtime needs. libc's `pthread_create` and `exit` and C's signal handlers run in it too, and code that needs more may fault at the guard. A verdict doesn't print the size. For `main` the room comes out of `ulimit -s`, so a program traps as it starts if it doesn't fit. In a spawned thread, that isn't the stack that libc reports. libc maps that one too, so a spawn fails if `ulimit -s` is more than Linux gives. Foreign code mustn't raise that limit before `main`. Rattle starts with its `main`, so a call from one of C's constructors panics.
 
-## Stack
+The program gets a copy of the arguments and the environment that libc passes to `main`. It doesn't see later changes.
 
-A specialized function's frame has room for all its branches, so deep recursion may need more stack than with the baseline generator. That goes for each copy of a coroutine's code too, and each loop around an `await` adds a copy.
+### With a verdict
 
-Two builds of one program can need very different amounts of stack. In a test that dropped nested `Vec`s, a proved dev build took three times as much as an unproved dev build, and a proved baseline build over ten times as much.
+A proved binary says whose foreign contracts it takes as axioms. Each path is a crate, a function, or a module with `::*` for all that is below it, as in [this example](../../../../tests/programs/assuming).
 
-## O3
+```starlark
+rattle_binary(name = "app", axioms = ["app::strlen", "app::ffi::*", "zlib"], cc_deps = [])
+```
 
-`o3 = True` optimizes each of a binary's crates with what it imports, and `whole_program = True` optimizes them as one. A proved binary keeps its theorem, as [the build's README](build/README.md) explains. A build prints a note for each try that is set aside. At O3, or with `--notes`, it also names each function that a pass gives up on, with that pass and its reason, and each `#[inline(always)]` function outside the standard library that a loop still calls. The library's own crates do so only with `--notes`.
+Each dependency with `cc_deps` or `rust_deps` needs a path even if it has no import, since a constructor runs without one. Only Bazel checks that.
 
-`--profile FILE`, or a binary's `profile`, names [what ran](profile/src/lib.rt) when the program was last measured. O3 then inlines the hot calls, places spills, and orders blocks and functions by the counts. The file reaches only those choices, so a stale or wrong one costs only speed, and stack where it has a call inlined. There is no tool yet that makes a profile of your own program, only [one for the compiler's](../../tools/profile/README.md).
+By hand, that is `rattle verdict --image image --axiom PATH..`, with core's theorem made by `--sliced`. It refuses any other import, even a dependency's private one. It prints each axiom, with its type and the definitions that it relies on as the compiler resolved them, and writes that list beside the executable, with `.axioms` after its name. It compiles the program as any verdict does, but never makes its atomic operations plain, since foreign code may start threads.
 
-`rattle object -O3` writes one crate's object at O3, which no theorem covers. Given a crate's bodies in place of its export, it may inline any of them, so rebuild the object whenever any of its inputs changes. With `--whole-program` it takes every crate's bodies, and writes one object for them all. An unproved program with foreign code is built from either kind.
+### Writing an axiom
 
-## Unproved tests
+An import's contract has to hold of every call, in every run and on any thread. So a clause about state that foreign code keeps in its own statics is easily false. Keep such state in a struct that the caller owns.
 
-The test programs with `proved = False` and no `NAME.proved` rule have no verdict, so run them only in a sandbox. They are in the `tests/` folders here, with their generators in `codegen/baseline/tests/programs` and `../driver/tests/programs`. The command depends on none of them.
+No proof checks an import's contract, so [read it as the logic does](../../../../docs/THREAT_MODEL_DETAILS.md#with-foreign-code). For example, `p.new` is the value when the borrow ends, and a result that borrows from `p` puts that off. So this is false of `memset`, since its caller can still write through the result:
+
+```rattle
+safe fn memset(p: &mut u8, c: u32, n: usize) -> &mut u8
+    requires { (n ≡ 1) × (c < 256) }
+    ensures { p.new ≡ c };
+```
+
+The true clause says what the result starts as, and that `p` ends with the result's last value:
+
+```rattle
+    ensures { (result.old ≡ c) × (p.new ≡ result.new) };
+```
+
+An import that takes a raw pointer and has no starred clause says that it touches nothing there. That is false of a function that fills a buffer, and after `memset` on a `MaybeUninit`'s `as_mut_ptr()`, a caller proves that it is as it was. Take a `&mut`, or ask for the bytes by `requires*`.
+
+### A library
+
+A crate that has exports and no `main` is a library, and its image is any executable, or any shared object that stays loaded. The steps are the same. Under Bazel:
+
+```starlark
+rattle_exports(name = "exports", crate = ":parser")
+cc_binary(name = "image", srcs = ["main.c"], deps = [":exports"])
+rattle_join(name = "app", crate = ":parser", image = ":image")
+```
+
+- Run or load the joined file, and not the image. An executable that isn't joined dies before its `main`.
+- An image holds one library, which exports the functions of all its crates.
+- Only a crate with `main` gets the default allocator, so a library that uses `std` marks a `#[global_allocator]`.
+- Each shared object has its own heap, so free memory through the one that allocated it. Nothing catches a free through another.
+- A shared object has to stay loaded, so link it with `-z nodelete`.
+- A library starts first among the constructors in its image's `.init_array`. A call panics if it comes earlier, as from `.preinit_array`, `.init` or a constructor of a shared object that the image needs. A library has no arguments or environment, takes its sizes only from the link, and leaves `SIGPIPE` alone.
+
+### Calls from foreign code
+
+Foreign code may call Rattle on any thread. A thread that it started gets its thread locals at its first call, and they are dropped when it ends. They aren't dropped if the process exits first, as it does when the thread itself calls `exit` or returns from `main`.
+
+A call that doesn't come on one of Rattle's stacks borrows one of the default size, so C's own may be small or belong to a coroutine. But a coroutine's stack mustn't lie within one of Rattle's, as a local array would, since a call would then stay on it and could overrun it. Each call has to return, on the thread that made it. Nothing may unwind or `longjmp` past it, and it can't come from a signal handler.
+
+A coroutine may still hold a call as its thread ends, and one of C's destructors may resume it. On a thread that foreign code started, the thread locals are dropped after that call returns, if libc still has a round of destructors to run. On one that Rattle spawned they are dropped already. So the call can't use or hold a borrow of one that has a destructor, the default heap's included, and the thread's memory is never freed.
+
+On a thread that foreign code started, those drops don't wait for a call that one of them opens. If a thread local's destructor calls C, which calls back and then suspends that call, another local may be dropped under it. Only an unproved build can do this.
+
+## Rattle
+
+An `extern "Rattle"` block declares functions and types that a later crate defines, as [`global`](../../../../library/global/src/lib.rt) does for the allocator. This syntax is provisional. A crate that calls such a function takes its contract as a hypothesis, and only a verdict discharges it. So the block has to be `unsafe`, and as in C's, a function is `unsafe` unless it is marked `safe`.
+
+- **`#[unsafe(defines(path))]` on a function makes it the body.** It has no name, has the declared signature and bounds, and is proved to meet each clause of the declared contract. Its closures have that contract's marks and ghost parameters. Proofs call the body of `low::f` `low-extern-f`. A crate marked `total` or `never_panics` can define only a function that is too, though the declaration's `total_if` or `panics_only_if` overrides its crate's mark.
+- **On an alias, it says what the type owns.** The declaring crate's specs give the meaning, as `owned_as`, and prove that it is `Send`, as `owned_anywhere`.
+- **The type is an empty struct in every crate,** which no code can make. It is `Send` but not `Sync`, and a proved crate can't implement `Copy`, `Drop`, `Model` or `Owns` for it. A proved program has to define it if any code names it.
+- **The type has a place in the drop order,** above every thread local that doesn't use it. The functions of its module need it alive.
+- **A body can't reach a crate that calls it,** or the program gets no verdict.
+
+## What is proved
+
+A foreign function has a contract like any other, and its crate's theorem takes that as a hypothesis. Only an `unsafe` block can have clauses, `#[total]` or `#[never_panics]`, and the crate's own marks don't apply. Without a `requires`, a safe function is assumed to be safe at any arguments, and proved code can't call an `unsafe` one. A function is also assumed not to exit the process, unless it is `#[unconfined]`. An `io` clause says nothing of the system calls that foreign code makes.
+
+For a contract on a `type`'s drop, leave `Drop` out of its declaration, and write an `unsafe impl Drop` whose `drop` has no body. It can say when the drop ends and panics, but has no `requires` or `ensures`, and `specs/Impls.antt` can't give it a member. The type can't have a `Model` or an `Owns`, and no proof knows what it owns. Proofs give it just the `Send` and `Sync` that it lists, so no `unsafe impl` can add one, even to a type that holds it. It can't list `Sync` alone.
+
+A proved crate can't declare a foreign or `extern "Rattle"` function inside a body, where it would add a hypothesis out of a reader's sight. A proved library can make a pointer to an `extern "C" fn` that has no clause, but not to one with a `requires`. A call through such a pointer has no generated proof yet, and a program that uses one gets no verdict.
+
+An `extern "C" fn` is proved like any function. Nothing checks that foreign code meets its `requires`, passes valid values that meet their types' invariants, or keeps the default float mode: round to nearest, with subnormals and no traps. A value that isn't `Send`, such as an `Rc` or a `&Cell`, is valid only on the thread that it came from.
+
+[A verdict with axioms](../../../../docs/THREAT_MODEL_DETAILS.md#with-foreign-code) is about the program's MIR. It refuses an `extern "C" fn`, any use of a pointer to one, and an `asm fn`. It also refuses an import that a macro wrote, that a sliced crate calls, whose contract is about IO or locks, or whose header has a function pointer, a `dyn` or a type with ghost parameters, whose meaning a proof would pick. Outside raw pointers, `NonNull` and `PhantomData`, the header can't reach an invariant, a `Model`, an `Owns`, a field that is a `dyn`, a function pointer or an associated type, an enum with no variant, another crate's private field, or an `UnsafeCell`. Nor can it reach a tuple, a type outside core with no `repr`, or an enum of core's with none, even through a reference. An `Option` of a reference or a `NonNull` is fine. Most of core's structs are allowed, and only their arguments are checked. So one like `option::IntoIter<bool>` passes, though C doesn't know its layout or that of the enum in it.
+
+It also refuses a clause with an escaped name, a constant's name in a pattern, or a name that only looks like a parameter's. That is a check of the text, which misses some, such as a constant that a `use` renames.
+
+It refuses a parameter's name or `result` in a pattern too, where it would match any value. And it refuses `≡` or `≢` whose right side is a path like `b.now` that holds a cell or an atomic, or `Some` of such a path, since a clause sees nothing inside those. That misses some too, such as a pattern's variable.

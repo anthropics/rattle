@@ -1,62 +1,30 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": two references are equal as neutrals when they name one constant at equal level arguments, and then their
--- arguments are compared at A's domain. The calls of g12 … g0 differ in their arguments, so each has to be unfolded, down to two stuck references whose arguments
--- are equal only by computing k.
+-- docs/kernel/extension-types.md §12, "The type of a stuck term": "brought to head form, definitions unfolded, under the restrictions in
+-- force". The variable's type is a reference to a sealed constant, which is a path type where the symbol holds. And the row of a
+-- reference: the type of a reference to `sealed q : Sub A [ψ ↦ u]` is `A`.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-symbol υf
+symbol υT
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
+δT : Type 0
+δT = Path ℕ zero (suc zero)
 
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+sealed T : Sub (Type 0) [Υ υT ↦ δT]
 
-k : ℕ → ℕ
-k = λ n. zero
+a-variable : (x : T) → [Υ υT] → Path ℕ (x @ 1) (suc zero)
+a-variable = λ x. λ [Υ υT]. ⟨_⟩ suc zero
 
-g0 : ℕ → ℕ
-g0 = λ n. f (k n)
+symbol υq
 
-g1 : ℕ → ℕ
-g1 = λ n. g0 n
+δq : Path ℕ zero zero
+δq = ⟨_⟩ zero
 
-g2 : ℕ → ℕ
-g2 = λ n. g1 n
+sealed q : Sub (Path ℕ zero zero) [Υ υq ↦ δq]
 
-g3 : ℕ → ℕ
-g3 = λ n. g2 n
-
-g4 : ℕ → ℕ
-g4 = λ n. g3 n
-
-g5 : ℕ → ℕ
-g5 = λ n. g4 n
-
-g6 : ℕ → ℕ
-g6 = λ n. g5 n
-
-g7 : ℕ → ℕ
-g7 = λ n. g6 n
-
-g8 : ℕ → ℕ
-g8 = λ n. g7 n
-
-g9 : ℕ → ℕ
-g9 = λ n. g8 n
-
-g10 : ℕ → ℕ
-g10 = λ n. g9 n
-
-g11 : ℕ → ℕ
-g11 = λ n. g10 n
-
-g12 : ℕ → ℕ
-g12 = λ n. g11 n
-
-row : (P : ℕ → Type 0) → P (g12 zero) → P (g12 (suc zero))
-row = λ P x. x
+a-reference-outside-its-face : Path ℕ (q @ 0) zero
+a-reference-outside-its-face = ⟨_⟩ zero

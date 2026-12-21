@@ -2,101 +2,65 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Config.Vmx
+public import X86.Base.Address
+public import X86.State.VmxExit
 
-/-! What a VMX exit reports, and the numbers of exit reasons. SDM 3C 27, 3D Appendix C. -/
+/-! What a processor holds in VMX operation. SDM 3C 27. -/
 
 @[expose] public section
 namespace X86
 
-/-- What an exit reports. `none` is a value the manual leaves open. -/
-structure VmxExit where
-  code : Nat
-  (qualification linear : Option (Bits 64))
-  /-- The event that exits, with its error code in the upper half. -/
-  event : Option (Bits 64)
-  nextRip : Option (Bits 64)
-  /-- Fields that get another value than the usual one. -/
-  details : VmcsFields
+structure VmxRoot where
+  region : PAddr
+  current : Option PAddr
+  /-- The structures held on the chip until VMCLEAR. -/
+  active : List (PAddr × Vmcs)
+  /-- Each of them as its last exit left it. VMRESUME may skip checks of fields unchanged since. -/
+  left : List (PAddr × Vmcs)
 
-def VmxExit.plain (code : Nat) : VmxExit := ⟨code, none, none, none, none, []⟩
+/-- When a loop of PAUSE instructions began, and when it last paused. -/
+structure PauseLoop where
+  (first last : Nat)
 
-def VmxExit.qualified (code : Nat) (info : Bits 64) : VmxExit :=
-  { plain code with qualification := some info }
+/-- When a deep wait began, and when the preemption timer was then due. -/
+structure DeepWait where
+  (since due : Nat)
 
-namespace VmxExit
-def exception : Nat := 0
-def interrupt : Nat := 1
-def tripleFault : Nat := 2
-def init : Nat := 3
-def sipi : Nat := 4
-def interruptWindow : Nat := 7
-def nmiWindow : Nat := 8
-def taskSwitch : Nat := 9
-def cpuid : Nat := 10
-def getsec : Nat := 11
-def hlt : Nat := 12
-def invd : Nat := 13
-def invlpg : Nat := 14
-def rdpmc : Nat := 15
-def rdtsc : Nat := 16
-def vmcall : Nat := 18
-def vmclear : Nat := 19
-def vmlaunch : Nat := 20
-def vmptrld : Nat := 21
-def vmptrst : Nat := 22
-def vmread : Nat := 23
-def vmresume : Nat := 24
-def vmwrite : Nat := 25
-def vmxoff : Nat := 26
-def vmxon : Nat := 27
-def controlReg : Nat := 28
-def debugReg : Nat := 29
-def io : Nat := 30
-def rdmsr : Nat := 31
-def wrmsr : Nat := 32
-def invalidGuest : Nat := 33
-def msrLoading : Nat := 34
-def mwait : Nat := 36
-def monitorTrap : Nat := 37
-def monitor : Nat := 39
-def pause : Nat := 40
-def tprThreshold : Nat := 43
-def apicAccess : Nat := 44
-def virtualizedEoi : Nat := 45
-def tableRegister : Nat := 46
-def systemSegment : Nat := 47
-def eptViolation : Nat := 48
-def eptMisconfigured : Nat := 49
-def invept : Nat := 50
-def rdtscp : Nat := 51
-def preemption : Nat := 52
-def invvpid : Nat := 53
-def wbinvd : Nat := 54
-def xsetbv : Nat := 55
-def apicWrite : Nat := 56
-def rdrand : Nat := 57
-def invpcid : Nat := 58
-def vmfunc : Nat := 59
-def encls : Nat := 60
-def rdseed : Nat := 61
-def logFull : Nat := 62
-def xsaves : Nat := 63
-def xrstors : Nat := 64
-def pconfig : Nat := 65
-def umwait : Nat := 67
-def tpause : Nat := 68
-def loadiwkey : Nat := 69
-def busLock : Nat := 74
-def instructionTimeout : Nat := 75
-def seamcall : Nat := 76
-def tdcall : Nat := 77
-def rdmsrlist : Nat := 78
-def wrmsrlist : Nat := 79
-def urdmsr : Nat := 80
-def uwrmsr : Nat := 81
-def rdmsrImm : Nat := 84
-def wrmsrnsImm : Nat := 85
-end VmxExit
+/-- When the present instruction may time out, when a chain of exceptions is sure to, how long
+the chain is, and how many exceptions and restarts there have been since the time started. -/
+structure Timeout where
+  (earliest latest chained retries : Nat)
+
+def Timeout.retried (t : Timeout) : Timeout :=
+  { t with chained := t.chained + 1, retries := t.retries + 1 }
+
+structure VmxGuest where
+  root : VmxRoot
+  address : PAddr
+  vmcs : Vmcs
+  /-- STI and MOV SS also delay the events that exit. -/
+  delaysExits : Bool
+  /-- A hypervisor lets interrupts and NMIs pass open windows, and NMIs exit even if blocked. -/
+  exitsEarly : Bool
+  /-- The breakpoint and bus-lock bits that the entry loaded, for the next debug exception. -/
+  noted : Bits 64
+  /-- The event that the entry injects is still to come. -/
+  injecting : Bool
+  /-- An exit that follows the last instruction. -/
+  trapExit : Option VmxExit
+  /-- Also owed: exits for a bus lock and for the monitor trap flag, and traps for a step and for
+  a breakpoint. -/
+  (lockExit mtfExit stepTrap breakTrap : Bool)
+  /-- A virtual interrupt is recognized. -/
+  recognized : Bool
+  /-- The virtual PPR. The page need not show it before the exit. -/
+  priority : Bits 8
+  /-- The register of the virtual APIC that was written, until the write takes effect. -/
+  apicWrite : Option Nat
+  /-- A string instruction reached the APIC-access page, and does one element next. -/
+  oneElement : Bool
+  pauses : Option PauseLoop
+  deepWait : Option DeepWait
+  timeout : Option Timeout
 
 end X86

@@ -1,8 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A diagonal of two bound dimensions is a face of an extension type (docs/kernel/theory.md, row P4), also where an
--- ambient dimension is in scope.
+-- What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): the type's ends mention an ambient dimension k; the second application is at another dimension that a hypothesis makes equal.
+-- Twin of reject/cubical/ExtBoundaryMentionsTheContext.core.antt.
 
-good : (A : Type 0) (u : A) (k : 𝕀) → Type 0
-good = λ A u (k : 𝕀). Ext (i j. A) [i = j ↦ u]
+row : (A : Type 0) (f g : 𝕀 → A) (p : (k : 𝕀) → Path A (f k) (g k)) (i k l : 𝕀) → [k = l] →
+  Path A (p k @ i) (p l @ i)
+row = λ A f g p (i k l : 𝕀). λ [k = l]. ⟨_⟩ p k @ i

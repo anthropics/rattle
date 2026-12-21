@@ -1,52 +1,57 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Keeps a callee's storage out of the frames of a recursion.
+//! Prices a callee by what its arguments leave of it.
 
-use super::{Advisor, LEAN_COST};
+use super::{Advisor, MOST_TOLD};
 use crate::finished::Finished;
 use crate::heuristics::sites::Site;
 
-/// Storage that counts in the frame of a function that recurses.
-const BULKY_BYTES: u64 = 48;
-
-/// Storage that counts in the frame of one that may recurse by calls that aren't known.
-const BUFFER_BYTES: u64 = 1024;
-
-/// Storage that a recursion leaves to a callee that returns before the next level.
-const ARRAY_BYTES: u64 = 128;
+/// What a function that a loop leads to pays more for a callee that calls nothing.
+const LEAF_SAVES: u32 = 20;
 
 impl<'p, 'l> Advisor<'p, 'l> {
-    /// Each level would hold a buffer that only the call needs.
-    pub(super) fn widens_levels(&self, site: &Site, source: &Finished) -> bool {
-        let summary = source.summary;
-        let is_wide = summary.buffer_bytes.min(summary.storage_bytes) >= ARRAY_BYTES;
-        if site.loops > 0 || !is_wide || summary.hint.is_always() {
-            return false;
-        }
-        let Some(callee) = self.plan.find(site.callee) else {
-            return false;
-        };
-        self.plan.recurses_past(self.node, callee)
+    pub(super) fn is_short_leaf(&mut self, site: &Site, source: &Finished, price: u32) -> bool {
+        let anywhere = site.dearest_anywhere(source.summary.hint);
+        self.stays
+            && !(site.runs_once || site.is_cold)
+            && price <= anywhere.saturating_add(LEAF_SAVES)
+            && !self.calls_on(site, source)
     }
 
-    /// A slow way, such as one that formats a message, would add its storage to each level's frame.
-    pub(super) fn deepens_recursion(&mut self, site: &Site, source: &Finished, price: u32) -> bool {
-        let summary = source.summary;
-        let is_aside = site.loops == 0 && (site.is_late || site.is_parting || site.is_cold);
-        let is_bulky = summary.storage_bytes >= BULKY_BYTES && price > LEAN_COST;
-        if is_aside
-            && summary.storage_bytes >= BUFFER_BYTES
-            && !summary.hint.is_always()
-            && self.plan.may_recurse(self.node)
-        {
-            return true;
+    /// What the arguments leave of a callee counts if that is cheap enough to be inlined anywhere, or
+    /// cheap enough for this call and at most half of the whole.
+    pub(super) fn price_at(&mut self, site: &Site, source: &Finished, whole: u32) -> u32 {
+        let anywhere = site.dearest_anywhere(source.summary.hint);
+        let has_loop = source.summary.loop_depth > 0;
+        if (whole <= anywhere && !has_loop) || whole > MOST_TOLD || site.told.is_empty() {
+            return whole;
         }
-        is_aside
-            && is_bulky
-            && summary.loop_depth == 0
-            && !summary.hint.is_always()
-            && self.plan.shares_recursion(self.node)
-            && self.calls_on(site, source)
+        let most = anywhere.max(site.dearest(source.summary.hint, false).min(whole / 2));
+        let runs_often = site.loops > 0 || self.plan.is_in_loop(self.node);
+        let Some(scaled) = self.left_at(site, source, whole, most, runs_often) else {
+            return whole;
+        };
+        if scaled <= most { scaled } else { whole }
+    }
+
+    /// The code that the arguments leave, with nothing off for the time that they save.
+    pub(super) fn kept_at(&mut self, site: &Site, source: &Finished, whole: u32) -> u32 {
+        let left = self.left_at(site, source, whole, whole, false);
+        whole.min(left.unwrap_or(whole))
+    }
+
+    /// The whole also weighs the frame and the number of statements, so this is in proportion to it.
+    fn left_at(
+        &mut self,
+        site: &Site,
+        source: &Finished,
+        whole: u32,
+        most: u32,
+        runs_often: bool,
+    ) -> Option<u32> {
+        let readings = &mut self.readings;
+        let left = readings.cost_given(site.callee, source, &site.told, most, runs_often)?;
+        Some(left.saturating_mul(whole) / source.summary.cost.max(1))
     }
 }

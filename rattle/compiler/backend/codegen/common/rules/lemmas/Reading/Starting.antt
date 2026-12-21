@@ -1,137 +1,175 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is settled as a function that has no wrapper starts.
+-- The rules for `Updates` and `Settles`.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.assembler.specs.Follows use core_of
-from Rattle.o3_interface.specs.Frame use top
-from Rattle.o3_interface.specs.Lowered use mir_of
-from Rattle.o3_rules.specs.Lemmas.Function.Entry use HasBegun
-from Rattle.o3_rules.specs.Lemmas.Machine.Entering use IsTyped
-from Rattle.o3_tracking.specs.Activation use Activation, IsOwn, setting, the_start
-from Rattle.o3_tracking.specs.Known use Known, Scope, size_in
-from Rattle.o3_tracking.specs.Reading.Reader use IsSteady
+from Prim.Native.Nat use ◌≤◌
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_rules.specs.Lemmas.Reading.Control use Running
+from Rattle.o3_rules.specs.Lemmas.Reading.Following use as_tree, knowing, later_again, unless_fault
+from Rattle.o3_tracking.specs.Known use Known, Scope, lending
+from Rattle.o3_tracking.specs.Reading.Reader use Facts, IsLater, IsMore, Reader, Shows, Taken, types
+from Rattle.o3_tracking.specs.Reading.Statements use Passes, leaving
+from Rattle.o3_tracking.specs.Reading.Updating use Settles, Updates
+from Rattle.o3_tracking.specs.Reading.Within use Finds, Lasts
+from Rattle.o3_tracking.specs.Shared.Loans use Loans
 from Rattle.wide_run.specs.Run use Bytes
-from Rattle.x64_refinement.specs.Convention use
-    Signature, by_address, padded, result_place, type_size
-from Rattle.x64_refinement.specs.Instructions use R11
-from Rattle.x64_refinement.specs.Lemmas.Values use eq_of_same_type
-from Rattle.x64_refinement.specs.Linking use signature_in
-from RattleDenotation.Context use Context, concrete
-from RattleDenotation.Denotation use context_of
-from RattleDenotation.Intrinsics use null
-from RattleFunction.Agreement use is_private
-from RattleFunction.Function use routine_of
-from RattleFunction.Proofs.Frame use no_slots
-from RattleLanguage.Bytes use Range, end_of, in_range, range
+from RattleDenotation.Context use has_type
+from RattleDenotation.Denotation use Flow, finish_with, normally
+from RattleDenotation.Expressions use Locals, update
+from RattleLanguage.Options use bind, only_if
 from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Syntax use Function
-from RattleLanguage.Types use Concrete, Declarations, Environment, instantiate
-from RattleLanguage.Value use uninit
+from RattleLanguage.Syntax use Local, Ty
+from RattleLanguage.Value use Value
+from RattleMachine.Thread use Computation
+from RattleTrees.Tree use ◌>>=◌
+from native.List use get_elem?
 from std.Bool use true
-from std.List use List, []
-from std.Logic use inr
-from std.Option use none, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌≡◌
+from std.List use []
+from std.Option use Option, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub context_declarations :
-    (declarations : Declarations) (f : Function) (arguments : List Concrete) (context : Context)
-    → context_of declarations f arguments ≡ some context
-    → context.declarations ≡ declarations
-context_declarations declarations f arguments context found =
-    let made : Environment → Context =
-      λ environment. record { declarations = declarations; environment = environment } in
-    let (environment, _, same) =
-      bind_found (instantiate declarations f.generics arguments) (λ it. some (made it)) found in
-    sym (ap (λ (it : Context). it.declarations) (some-injective (made environment) context same))
+-- ## Sequences
 
-past_start : (part : Range) (address : ℕ) → in_range part address ≡ true → part.start ≤ address
-past_start _ _ inside = grind_qf only inside
-
--- The place for a result that goes by address.
-mod _ (call : Activation)
-    (typed : IsTyped (setting call).program.declarations call.function call.site) where
-  abbrev pub declared : Signature
-  declared =
-      signature_in call.scene.host.linking (setting call) (routine_of call.site) call.site.arguments
-
-  abbrev place : Range
-  place =
-      result_place (setting call) declared (core_of call.scene.host.chip call.start.cpu)
-        call.site.result_type
-
-  abbrev pub room : Range
-  room =
-      range ((core_of call.scene.host.chip call.start.cpu).register R11)
-        (padded (size_in typed.context (some call.function.result)))
-
-  is_place : declared.result ≡ by_address → place ≡ room
-  is_place passing =
-      let declarations = (setting call).program.declarations in
-      let (own, has_type, checked) =
-        bind_found (concrete typed.context call.function.result) _ typed.checks in
-      let same : own ≡ call.site.result_type = eq_of_same_type _ _ (only_if_found _ tt checked).0 in
-      let same_size : size_in typed.context (some call.function.result)
-          ≡ type_size declarations call.site.result_type =
-        rw (has_type, same,
-            context_declarations declarations call.function call.site.callee.generic_args
-              typed.context typed.has_context)
-          refl in
-      rw (passing, same_size) refl
-
-  pub result_is_callers : (address : ℕ)
-      → (declared.result ≡ by_address) × (in_range room address ≡ true)
-      → ((the_start call).top ≤ address)
-        × (is_private (setting call) call.start.memory address ≡ true)
-        × ((the_start call).is_lent address ≡ true)
-  result_is_callers address is_result =
-      let inside : in_range place address ≡ true =
-        subst⁻¹ (λ it. in_range it address ≡ true) (is_place is_result.0) is_result.1 in
-      let lies = call.starts.is_call.passes.has_result_place in
-      (omega only (past_start place address inside, lies.is_above.0), lies.each address inside,
-        inside)
-
-  pub result_is_inside :
-      declared.result ≡ by_address
-      → ((the_start call).top ≤ room.start) × (end_of room ≤ end_of (setting call).stack)
-  result_is_inside passing =
-      subst
-        (λ (part : Range).
-          ((the_start call).top ≤ part.start) × (end_of part ≤ end_of (setting call).stack))
-        (is_place passing) call.starts.is_call.passes.has_result_place.is_above
-
-  pub result_is_own : (address : ℕ)
-      → (the_start call).top ≡ top call.frame
-      → (declared.result ≡ by_address) × (in_range room address ≡ true)
-      → IsOwn call (mir_of call.scene call.start) address
-  result_is_own address same_top is_result =
-      let (above, hidden, lent) = result_is_callers address is_result in
-      record { is_hidden = hidden; is_seen = grind_qf only (above, same_top); is_ours = inr lent }
-
-mod _ (call : Activation) where
-  abbrev pub nothing_known : Known
-  nothing_known = record {
-    locals = λ _. none;
-    images = λ _ _. uninit;
-    slots = no_slots;
-    named = λ _. 0;
-    frames = call.start.frames;
-    storage = λ _. null;
-    loans = [];
-    lent_at = λ _. 0;
+mod _ {it : Reader} {scope : Scope} {taken : Taken} {from to : it.Code} {known : Known}
+    {now : MirState} {tree : Computation} {IsNext : Known → Type 0} {Then : it.Regs → Type 0} where
+  pub settles_after_finding :
+      {A : Type 0} {between : A → Computation} {IsFirst : A → MirState → Type 0}
+      {First : A → MirState → Facts it} (more : Taken) (middle : it.Code)
+      (Kept : MirState → Facts it)
+      → IsMore it taken more
+      → Lasts it scope taken Kept
+      → Finds it taken from middle known now tree (Kept now) between IsFirst First
+      → ((a : A) → between a ≡ tree)
+      → ((a : A) (later : MirState)
+          → IsLater it known now known later
+          → it.IsSettled scope known later
+          → IsFirst a later
+          → Settles it scope more middle to known later tree
+              (λ regs bytes. Kept later regs bytes × First a later regs bytes)
+              IsNext Then)
+      → Settles it scope taken from to known now tree (Kept now) IsNext Then
+  settles_after_finding _ _ Kept grows lasts finds stands second = record {
+    runs = λ points fits settled rest.
+        finds points scope Kept fits lasts settled (λ _ _ shows. shows.1)
+          λ a later is_later is_settled is_first. as_tree (stands a) (
+            knowing _ (λ _ _ shows. (shows.0.0, (shows.0.1, shows.1)))
+              ((second a later is_later is_settled is_first).runs points
+                (omega only (fits, grows.depth)) is_settled
+                λ next last again. rest next last (later_again is_later again)));
   }
 
-  pub steady_at_start :
-      (is_direct : call.frame.start ≡ call.start.cpu) (context : Context) (scope : Scope)
-      (bytes : Bytes)
-      → scope.loans ≡ []
-      → HasBegun call is_direct bytes
-      → IsSteady call context scope nothing_known (mir_of call.scene call.start)
-  steady_at_start _ _ _ _ no_loans begun = record {
-    is_laid_out = begun.is_laid_out;
-    has_frames = refl;
-    has_call = (0, refl);
-    values = λ _ _ never. absurd (cc only never);
-    has_loans = sym no_loans;
+  pub settles_after_updating :
+      {IsMiddle : Known → Type 0} {Given : Facts it} (more : Taken) (middle : it.Code)
+      (Kept : MirState → Facts it)
+      → IsMore it taken more
+      → Lasts it scope taken Kept
+      → ((regs : it.Regs) (bytes : Bytes)
+          → Shows it known now regs bytes
+          → Kept now regs bytes
+          → Given regs bytes)
+      → Updates it scope taken from middle known now tree Given IsMiddle
+      → ((next : Known) (later : MirState)
+          → IsLater it known now next later
+          → it.IsSettled (lending scope next.loans) next later
+          → IsMiddle next
+          → Settles it
+              (lending scope next.loans)
+              more middle to next later tree
+              (Kept later)
+              IsNext Then)
+      → Settles it scope taken from to known now tree (Kept now) IsNext Then
+  settles_after_updating _ _ Kept grows lasts given updates second = record {
+    runs = λ points fits settled rest.
+        knowing _ (λ regs bytes shows. (shows, given regs bytes shows.0 shows.1))
+          (updates.runs points Kept fits lasts settled λ next later is_later is_settled is_middle.
+            (second next later is_later is_settled is_middle).runs points
+              (omega only (fits, grows.depth)) is_settled
+              λ last final again. rest last final (later_again is_later again));
+  }
+
+  -- No code: what is known is said in another way.
+  pub settles_as : {Given : Facts it} (other : Known) (Also : Facts it)
+      → IsLater it known now other now
+      → (it.IsSettled scope known now → it.IsSettled (lending scope other.loans) other now)
+      → ((regs : it.Regs) (bytes : Bytes)
+          → Shows it known now regs bytes
+          → Given regs bytes
+          → Shows it other now regs bytes × Also regs bytes)
+      → Settles it (lending scope other.loans) taken from to other now tree Also IsNext Then
+      → Settles it scope taken from to known now tree Given IsNext Then
+  settles_as _ _ is_later settles shows second = record {
+    runs = λ points fits settled rest.
+        knowing _ (λ regs bytes has. shows regs bytes has.0 has.1)
+          (second.runs points fits (settles settled)
+            λ next later again. rest next later (later_again is_later again));
+  }
+
+  pub settles_so : {Given : Facts it} {IsFound : Known → Type 0}
+      → ((next : Known) → IsFound next → IsNext next)
+      → Settles it scope taken from to known now tree Given IsFound Then
+      → Settles it scope taken from to known now tree Given IsNext Then
+  settles_so implies settles = record {
+    runs = λ points fits settled rest.
+        settles.runs points fits settled
+          λ next later is_later still found. rest next later is_later still (implies next found);
+  }
+
+-- ## The rule
+
+mod _ {it : Reader} {scope : Scope} {taken : Taken} {run : Running} {Answer : Type 0}
+    {IsAnswer : Known → Answer → MirState → Type 0} {Gives : Known → Answer → MirState → Facts it}
+    (fits : (scope.depth ≤ taken.depth) × (taken.depth ≤ it.limit)) where
+  -- Like `finishing_rule`, where the loans change.
+  pub defining_rule :
+      (more : Taken) {from middle to : it.Code} (target : Local) (value : Answer → Value)
+      (after : Loans)
+      → (taken.depth ≤ more.depth) × (more.depth ≤ it.limit)
+      → ((known : Known) (now : MirState) (rest : Flow → Computation)
+          → it.IsSettled scope known now
+          → Finds it taken from middle known now
+              (run known.locals >>= rest)
+              (λ _ _. Unit)
+              (λ answer.
+                finish_with it.context (types it) known.locals target (value answer) >>= rest)
+              (IsAnswer known)
+              (Gives known))
+      → ((known : Known) (answer : Answer) (later : MirState) (tree : Computation) (ty : Ty)
+          → it.IsSettled scope known later
+          → IsAnswer known answer later
+          → get_elem? (types it) target ≡ some ty
+          → has_type it.context (value answer) ty ≡ true
+          → Settles it scope more middle to known later tree
+              (Gives known answer later)
+              (λ next.
+                (next.locals ≡ update known.locals target (value answer)) × (next.loans ≡ after))
+              λ _. Unit)
+      → Passes it scope [] (leaving after []) run from to
+  defining_rule _ {to} target value _ grows finds settles = record {
+    runs = λ points rest known now settled continues.
+        knowing _ (λ _ _ shows. (shows, tt))
+          (finds known now rest settled points scope (λ _ _ _. Unit) fits (λ _ _ _ _ _ _ _ _. tt)
+            settled (λ _ _ _. tt)
+            λ answer later is_later is_settled is_answer.
+              let changed = update known.locals target (value answer) in
+              let typed : Ty → Option Locals =
+                λ ty. only_if (has_type it.context (value answer) ty) changed in
+              let ending : Locals → Option Flow = λ locals. some (normally locals) in
+              unless_fault (bind (bind (get_elem? (types it) target) typed) ending) rest
+                λ flow found.
+                  let written =
+                    bind_found (bind (get_elem? (types it) target) typed) ending found in
+                  let has_ty = bind_found (get_elem? (types it) target) typed written.1 in
+                  let checked =
+                    only_if_found (has_type it.context (value answer) has_ty.0) changed has_ty.2 in
+                  let same : flow ≡ normally changed =
+                    sym (some-injective _ flow written.2) ∙ ap normally (sym checked.1) in
+                  knowing _ (λ _ _ shows. (shows.0.0, shows.1))
+                    ((settles known answer later (rest flow) has_ty.0 is_settled is_answer has_ty.1
+                        checked.0).runs
+                      points (omega only (fits, grows)) is_settled
+                      λ next last again still (locals, loans). as_tree (ap rest same) (
+                        knowing _ (λ _ _ shows. shows.0)
+                          (continues (normally changed) to next last (later_again is_later again)
+                            (rw (← loans) still) (locals, refl)))));
   }

@@ -2,30 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod SmallVec
-pub mod Occurrences
-pub mod ItemIndex
-pub mod Item
-pub mod Buckets
-pub from Rattle.base.crate.invariants.Buckets {𝓁} use
-    buckets-impl-Buckets-add, buckets-impl-Buckets-of
-pub from Rattle.base.crate.invariants.Item {𝓁} use item-impl-fmt-Display-for-ItemPath-fmt
-pub from Rattle.base.crate.invariants.ItemIndex.Fixed {𝓁} use
-    item_index-fixed-impl-FixedIndex-add, item_index-fixed-impl-FixedIndex-get
-pub from Rattle.base.crate.invariants.ItemIndex {𝓁} use item_index-resized, item_index-search
-pub from Rattle.base.crate.invariants.Occurrences {𝓁} use occurrences-link
-pub from Rattle.base.crate.invariants.SmallVec {𝓁} use
-    small_vec-impl-Inline-T-copy_of, small_vec-impl-SmallVec-T-extend_from_slice
-from Prim.Native.Nat use ◌-◌
+mod Buckets {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.base.crate.given {𝓁} as goal
-from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.goal_lemmas.specs.Loops as loops
+from RattleLemmas.Quantifiers use All
+from native.List use length
+from std.Path use ◌≡◌
 
-pub id-IdVec-is_parametric : goal.id-IdVec-is_parametric-goal
-id-IdVec-is_parametric _ _ _ _ _ _ _ = (λ it. record { lower = record { invariant = grind auto } },
-    λ it. record { lower = record { invariant = grind auto } })
+abbrev pub buckets-impl-Buckets-add : goal.buckets-impl-Buckets-add-given {0}
+buckets-impl-Buckets-add = record {
+  loop-_bucket = λ now.
+      loops.Ranged now._bucket-initial
+        (λ at. now._bucket-initial ≤ now._bucket-end → at ≤ now._bucket-end) now._bucket
+        λ _bucket-at. All (λ it. it ≤ now.self.old.count) now.self.old.starts;
+}
 
-pub small_vec-Inline-is_parametric : goal.small_vec-Inline-is_parametric-goal
-small_vec-Inline-is_parametric _ _ _ _ _ =
-    (λ it. record { lower = record { invariant = grind auto } },
-      λ it. record { lower = record { invariant = grind auto } })
+abbrev pub buckets-impl-Buckets-of : goal.buckets-impl-Buckets-of-given {0}
+buckets-impl-Buckets-of = record {
+  loop-later = λ now.
+      loops.Ranged now.later-initial (λ at. now.later-initial ≤ now.later-end → at ≤ now.later-end)
+        now.later
+        λ later-at. (length now.starts ≡ now.count) × All (λ it. it ≤ now.count) now.starts;
+  loop-earlier = λ now.
+      loops.Ranged now.earlier-initial
+        (λ at. now.earlier-initial ≤ now.earlier-end → at ≤ now.earlier-end) now.earlier
+        λ earlier-at.
+          (length now.starts ≡ now.count)
+          × All (λ it. it ≤ now.count) now.starts
+          × (now.next ≤ now.count);
+}

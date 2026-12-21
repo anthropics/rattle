@@ -1,23 +1,15 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsSepClosed`.
+-- What the library has under `IsSeparated`.
 
-pub from mathlib.FieldTheory.IsSepClosed use IsSepClosed
-pub from mathlib.FieldTheory.IsSepClosed.IsSepClosed use
-    Splits-codomain, Splits-domain, Splits-of_Separable, Surjective-dom_restrict_of_IsSeparable,
-    algebra_map-Bijective, algebra_map-Surjective, degree-eq-one_of_Irreducible, encodes,
-    exists_aeval-eq-zero, exists_eval₂-eq-zero, exists_eval₂-eq-zero_of_Injective,
-    exists_pow-Nat-eq, exists_root, exists_root-C-mul-X-pow-add-C-mul-X-add-C,
-    exists_root-C-mul-X-pow-add-C-mul-X-add-C', is_alg_closed_of_perfect_field, is_square, lift_def,
-    mere, mk, of_exists_root, of_is_alg_closed, roots-eq-zero_iff, separable_closure-eq-bot_iff
-unfoldable pub from mathlib.FieldTheory.IsSepClosed.IsSepClosed use lift
-pub from mathlib.FieldTheory.PurelyInseparable.Basic.IsSepClosed use
-    iff_IsPurelyInseparable-algebraic_closure
-pub from mathlib.Instances.NumberFields.IsSepClosed use mere'
-pub from mathlib.NumberTheory.Cyclotomic.Basic.IsSepClosed use is_cyclotomic_extension
-pub from mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed.IsSepClosed use
-    has_enough_roots_of_unity, has_enough_roots_of_unity_pow
-
--- ── rulesets
-pub ruleset unmarked = (mathlib.FieldTheory.IsSepClosed.IsSepClosed.is_alg_closed_of_perfect_field)
+pub from mathlib.AlgebraicGeometry.Morphisms.Separated use IsSeparated
+pub from mathlib.AlgebraicGeometry.Morphisms.Separated.IsSeparated use
+    IsSeparated-eq-diagonal-IsClosedImmersion, comp_iff, comp_scheme, encodes, fst_scheme,
+    has_affine_property, has_map, has_of_postcomp_property, iff, is_closed_immersion_lift_scheme_id,
+    is_closed_immersion_map_desc_scheme, is_multiplicative, is_separated_of_mono,
+    is_stable_under_base_change, is_zariski_local_at_target, mere, mk, morphism_restrict,
+    of_Injective, of_comp, of_is_affine_hom, quasi_separated, res_le, respects_iso, snd_scheme,
+    stable_under_composition
+pub from mathlib.AlgebraicGeometry.ValuativeCriterion.IsSeparated use
+    eq-valuative_criterion, of_valuative_criterion, valuative_criterion

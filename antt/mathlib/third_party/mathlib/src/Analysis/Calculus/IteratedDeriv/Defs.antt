@@ -1,689 +1,534 @@
--- Copyright (c) 2020 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2025 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # One-dimensional iterated derivatives
+-- # Iterated derivatives of compositions
 --
--- We define the `n`-th derivative of a function `f : 𝕜 → F` as a function
--- `iterated_deriv n f : 𝕜 → F`, as well as a version on domains
--- `iterated_deriv_within n f s : 𝕜 → F`, and prove their basic properties.
+-- In this file we specialize Faà di Bruno's formula to one-dimensional domain
+-- to deduce formulae for `iterated_deriv_within k (g ∘ f) s x` for `k ≡ 2` and `k ≡ 3`.
 --
--- ## Main definitions and results
---
--- Let `𝕜` be a nontrivially normed field, and `F` a normed vector space over `𝕜`. Let `f : 𝕜 → F`.
---
--- * `iterated_deriv n f` is the `n`-th derivative of `f`, seen as a function from `𝕜` to `F`.
---   It is defined as the `n`-th Fréchet derivative (which is a multilinear map) applied to the
---   vector (1, ..., 1), to take advantage of all the existing framework, but we show that it
---   coincides with the naive iterative definition.
--- * `iterated_deriv-eq-iterate` states that the `n`-th derivative of `f` is obtained by starting
---   from `f` and differentiating it `n` times.
--- * `iterated_deriv_within n f s` is the `n`-th derivative of `f` within the domain `s`. It only
---   behaves well when `s` has the unique derivative property.
--- * `iterated_deriv_within-eq-iterate` states that the `n`-th derivative of `f` in the domain `s`
---   is obtained by starting from `f` and differentiating it `n` times within `s`. This only holds
---   when `s` has the unique derivative property.
---
--- ## Implementation details
---
--- The results are deduced from the corresponding results for the more general (multilinear)
--- iterated Fréchet derivative. For this, we write `iterated_deriv n f` as the composition of
--- `iterated_fderiv 𝕜 n f` and a continuous linear equiv. As continuous linear equivs respect
--- differentiability and commute with differentiation, this makes it possible to prove readily that
--- the derivative of the `n`-th derivative is the n+1-th derivative in `iterated_deriv_within-succ`,
--- by translating the corresponding result `iterated_fderiv_within-succ_apply_left` for the iterated
--- Fréchet derivative.
+-- We use
+-- - `vcomp` for lemmas about the composition of `g : E → F` with `f : 𝕜 → E`;
+-- - `scomp` for lemmas about the composition of `g : 𝕜 → E` with `f : 𝕜 → 𝕜`;
+-- - `comp` for lemmas about the composition of `g : 𝕜 → 𝕜` with `f : 𝕜 → 𝕜`.
 
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset
-from mathlib.Analysis.Analytic.Basic use AnalyticAt, HasFPowerSeriesAt
-use mathlib.Analysis.Analytic.Basic.HasFPowerSeriesAt
-from mathlib.Analysis.Calculus.ContDiff.Defs use
-    ContDiff, ContDiffAt, ContDiffOn, ContDiffWithinAt, iterated_fderiv_within-eq-iterated_fderiv
+use mathlib.Algebra.Arithmetic.NatPrelude as Nat
+use mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv
+from mathlib.Algebra.BigOperators.Pi use sum_apply
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
+use mathlib.Algebra.Ring.Defs.Ring
+from mathlib.Analysis.Calculus.ContDiff.Comp use iterated_fderiv_within-comp
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffAt, ContDiffAtᵖ, ContDiffWithinAt
 from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use
-    iterated_fderiv, iterated_fderiv-one_apply, iterated_fderiv_within,
-    iterated_fderiv_within-one_apply, iterated_fderiv_within-succ_apply_left,
-    iterated_fderiv_within-univ, iterated_fderiv_within_of_IsOpen
+    ftaylor_series_within, iterated_fderiv, iterated_fderiv_within,
+    iterated_fderiv_within-one_apply, iterated_fderiv_within-univ
+from mathlib.Analysis.Calculus.ContDiff.FaaDiBruno use
+    OrderedFinpartition, OrderedFinpartition-coded, OrderedFinpartition-fintype,
+    OrderedFinpartition-unique_one
+use mathlib.Analysis.Calculus.ContDiff.FaaDiBruno.FormalMultilinearSeries
+use mathlib.Analysis.Calculus.ContDiff.FaaDiBruno.OrderedFinpartition
 from mathlib.Analysis.Calculus.Deriv.Basic use
-    deriv, deriv-const', deriv_within, deriv_within-fun-const, deriv_within-univ,
-    deriv_within-zero_of_not-AccPt, deriv_within_congr, fderiv-eq-smul-deriv
-use mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesOnBall
-from mathlib.Analysis.Calculus.FDeriv.Basic use fderiv_within-zero_of_not-AccPt
-use mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    Differentiable, DifferentiableOn, DifferentiableWithinAt, fderiv_within
-use mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn
+    deriv, deriv_within, deriv_within-univ, to_span_singleton-deriv_within
+from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv, fderiv_within, fderiv_within-univ
+from mathlib.Analysis.Calculus.IteratedDeriv.Defs use
+    iterated_deriv, iterated_deriv_within, iterated_deriv_within-one, iterated_deriv_within-univ,
+    iterated_fderiv_apply_eq-iterated_deriv-mul-prod,
+    iterated_fderiv_within_apply_eq-iterated_deriv_within-mul-prod
 from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffOn
-use mathlib.Analysis.Calculus.TangentCone.DimOne.AccPt
-from mathlib.Analysis.Normed.Module.Multilinear.Basic use ContinuousMultilinearMap-normed_space'
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.ENat.Defs use ENat, ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-use mathlib.Data.ENat.Monoid.ENat
-use mathlib.Data.Fin.Tuple.Basic.Fin
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-use mathlib.Data.Option.NAry.Option
-from mathlib.Instances.Parts.Analysis use
-    basics, continuous_linear_maps, extended_naturals, fields, linear_ordered_monoids, modules,
-    naturals, normed_spaces, orders, sets, with_ends
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
+use mathlib.Core.Core.Sigma
+from mathlib.Data.ENat.Basic use ENat-preorder
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast, ℕ∞
+from mathlib.Data.Fin.VecNotation use
+    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fin.VecNotation.Matrix
+from mathlib.Data.Fintype.Option use Option-fintype
+from mathlib.Data.Fintype.Sigma use Sigma-fintype
+use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
+use mathlib.Logic.Function.Basic.Function
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    Algebra-id, Algebra-to_module, CharZero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field-to_comm_ring,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_is_ordered_add_monoid,
-    NegZeroClass-to_zero, Pi-has_zero, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, div-eq_iff,
-    mul-one, mul_comm, nsmul-eq-mul, one-smul, ℕ↑, ∏◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
+    AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Fin-has_of_nat, Module-to_distrib_mul_action,
+    Monoid-to_mul_one_class, Monoid-to_npow, MulAction-to_semigroup_action, MulOneClass-to_mul_one,
+    NPow-to_pow, NSMul-to_smul, Nat-has_add, Nat-ne_zero_succ,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalSemiring-to_semigroup_with_zero,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, add_assoc,
+    distrib_of_semiring, mul-smul, mul_comm, smul_comm, smul_comm_class_self, ℕ↑, #◌, ∏◌, ∑◌
 from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NormedAddCommGroup, NormedAddCommGroup-to_norm, NormedField-to_field,
-    NormedSpace, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedRing-to_pseudo_metric_space, ‖◌‖
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedCommRing-to_non_unital_normed_comm_ring, NormedField-nhds_ne_ne_bot, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_space, NormedSpace,
+    NormedSpace-to_module, PolynormableSpace-continuous_smul,
+    SeminormedAddCommGroup-to_is_uniform_add_group, SeminormedAddCommGroup-to_pseudo_metric_space,
+    is_normable_space, polynormable_space_of_is_normable_space
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, by_em, enc, fun_ext, fun_ext⁻, insert, obtain, out_and, refl, subst, suc, sym,
-    zero, Π_congr, ℕ, 𝟘, 𝟙, ◌+◌, ◌/◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    #', Coded, El, Fin, Option, ap, ap_left, ap₂, fun_ext, fun_ext⁻, in_eq, none, out_eq, refl,
+    some, subst, sym, Π_coded, ℕ, ℕ#, 𝟙, ◌*◌, ◌+◌, ◌^ₙ◌, ◌•◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice,
-    EqOn, EqOnᵖ, Fin-fintype, Finite-of_fintype, Set, WithTop, WithTop-partial_order, ite_self,
-    le_of_lt, le_refl, le_rfl, ne_of_gt, if◌then◌else◌, ↑⊤◌, ◌∘◌
+    Equiv-equiv_like-coe, Fin-coded, Fin-fintype, Fin-unique, MapsTo, Option-coded, Preorder-to_le,
+    Set, Set-has_membership, Sigma-coded, Unique-inhabited, WithTop, WithTop-coded,
+    WithTop-preorder, default, le_rfl, ◌∘◌
 from mathlib.Prelude.Topology use
-    AccPt, CompleteSpace, Continuous, ContinuousOn, IsOpen, ◌→L⟨◌⟩◌, 𝓟◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use ContinuousMultilinearMap
-use std.Logic.Iff
-pub mod AnalyticAt where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticAt use «unfold»
-pub mod ContDiff where
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use iff_Continuous-Differentiable, of_le
-  pub from mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiff use one_iff_deriv
-pub mod ContDiffOn where
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use
-      ContinuousOn-iterated_fderiv_within, iff_ContinuousOn-DifferentiableOn,
-      of_ContinuousOn-DifferentiableOn, of_DifferentiableOn, «unfold»
-  pub from mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiffOn use one_iff_deriv_within
-pub mod ContDiffWithinAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt use
-      DifferentiableWithinAt-iterated_fderiv_within
-mod ContinuousLinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Curry.ContinuousLinearMap use
-      uncurry_left
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp
-mod ContinuousMultilinearMap where
-  pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
-      ext_ring, map-smul-univ
-  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.ContinuousMultilinearMap use
-      pi_field_equiv
-  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Curry.ContinuousMultilinearMap use
-      uncurry0
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
-      const_of_is_empty, mk_pi_algebra, mk_pi_ring, smul_right, to_multilinear_map_linear
-mod EqOn where
-  pub from mathlib.Data.Set.Function.EqOn use refl, trans
-  pub from mathlib.Data.Set.Operations.EqOn use fold, «unfold»
-mod FormalMultilinearSeries where
-  pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use
-      coeff-of_scalars, of_scalars
-  unfoldable pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries use
-      coeff
-mod LinearIsometryEquiv where
-  pub from mathlib.Analysis.Calculus.FDeriv.Equiv.LinearIsometryEquiv use
-      comp-DifferentiableOn_iff, comp-DifferentiableWithinAt_iff, comp-Differentiable_iff,
-      comp-fderiv_within
-  pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv use
-      comp-ContinuousOn_iff, comp-Continuous_iff, norm-map, self_comp_symm
-  unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv use
-      symm, to_continuous_linear_equiv, to_linear_isometry
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
+    IsTopologicalAddGroup-to_continuous_add, PseudoMetricSpace-to_uniform_space,
+    UniformSpace-to_topological_space, ◌→L⟨◌⟩◌
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.SolverAdapter.Vectors use vectors
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup-is_topological_add_group
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+from mathlib.Topology.Algebra.Module.Multilinear.Basic use
+    ContinuousMultilinearMap-add_comm_monoid, ContinuousMultilinearMap-coded,
+    ContinuousMultilinearMap-fun_like, ContinuousMultilinearMap-fun_like-coe,
+    ContinuousMultilinearMap-is_add_apply, ContinuousMultilinearMap-is_zero_apply
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use elim0, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use forall_Fin-two
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use prod-univ-two, sum-univ-one, sum-univ-two
+  pub from mathlib.Core.Prelude.Fin use mk
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-const, sum_congr
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Fintype where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Fintype use sum-Unique
+  pub from mathlib.Data.Fintype.BigOperators.Fintype use sum-Option, sum-sigma
+  pub from mathlib.Data.Fintype.Card.Fintype use card-Fin
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
 mod LinearMap where
   unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearMap use comp_multilinear_map
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Curry.LinearMap use uncurry_left
-mod MultilinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.MultilinearMap use
-      mk_continuous
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use mk', smul_right
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-pos
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use univ
+  pub from mathlib.Data.Set.Operations.MapsTo use «unfold»
 mod Set where
   pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Insert.Set use insert-eq_of_mem
-  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
-mod WithTop where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use coe-nat_cast
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+mod UniqueDiffOn where
+  pub from mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffOn use univ
+  pub from mathlib.Analysis.Calculus.TangentCone.Defs.UniqueDiffOn use «unfold»
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
     ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-  -- The `n`-th iterated derivative of a function from `𝕜` to `F`, as a function from `𝕜` to `F`.
-  unfoldable pub iterated_deriv : (n : ℕ) (f : 𝕜 → F) (x : 𝕜) → F
-  iterated_deriv n f x = ⟦ iterated_fderiv 𝕜 n f x ⟧ λ _. 𝟙
-
-  -- The `n`-th iterated derivative of a function from `𝕜` to `F` within a set `s`, as a function
-  -- from `𝕜` to `F`.
-  unfoldable pub iterated_deriv_within : (n : ℕ) (f : 𝕜 → F) (s : Set 𝕜) (x : 𝕜) → F
-  iterated_deriv_within n f s x = ⟦ iterated_fderiv_within 𝕜 n f s x ⟧ λ _. 𝟙
-
-  pub iterated_deriv_within-univ :
-      {n : ℕ} {f : 𝕜 → F} → iterated_deriv_within n f Set.univ ≡ iterated_deriv n f
-  unfolding iterated_deriv iterated_deriv_within
-  iterated_deriv_within-univ {n} {f} =
-      fun_ext λ x. ap (λ g. ⟦ g x ⟧ λ _. 𝟙) (iterated_fderiv_within-univ {𝕜 = 𝕜} {f = f} {n = n})
-
-  pub iterated_deriv_within-eq-iterated_deriv :
-      {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜} {x : 𝕜} (hs : UniqueDiffOn 𝕜 s) (h : ContDiffAt 𝕜 (ℕ↑ n) f x)
-      (hx : x ∈ s)
-      → iterated_deriv_within n f s x ≡ iterated_deriv n f x
-  unfolding iterated_deriv iterated_deriv_within
-  iterated_deriv_within-eq-iterated_deriv hs h hx =
-      rw (iterated_fderiv_within-eq-iterated_fderiv hs h hx)
-
-  -- ### Properties of the iterated derivative within a set
-
-  pub iterated_deriv_within-eq-iterated_fderiv_within : {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜} {x : 𝕜}
-      → iterated_deriv_within n f s x ≡ ⟦ iterated_fderiv_within 𝕜 n f s x ⟧ λ _. 𝟙
-  unfolding DFunLike.coe iterated_deriv_within
-  iterated_deriv_within-eq-iterated_fderiv_within = refl
-
-  -- Write the iterated derivative as the composition of a continuous linear equiv and the iterated
-  -- Fréchet derivative
-  pub iterated_deriv_within-eq-equiv-comp : {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜}
-      → iterated_deriv_within n f s
-        ≡ ⟦ LinearIsometryEquiv.symm (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F) ⟧
-          ∘ iterated_fderiv_within 𝕜 n f s
-  unfolding ContinuousMultilinearMap.pi_field_equiv DFunLike.coe LinearIsometryEquiv.symm
+  pub iterated_deriv_within-vcomp-eq-sum-OrderedFinpartition :
+      {g : E → F} {f : 𝕜 → E} {s : Set 𝕜} {t : Set E} {x : 𝕜} {n : WithTop ℕ∞} {i : ℕ}
+      (hg : ContDiffWithinAt 𝕜 n g t (f x)) (hf : ContDiffWithinAt 𝕜 n f s x)
+      (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s) (hst : MapsTo f s t)
+      (hi : ℕ↑ i ≤ n)
+      → iterated_deriv_within i (g ∘ f) s x
+        ≡ ∑ λ (c : OrderedFinpartition i).
+          ⟦ iterated_fderiv_within 𝕜 c.length g t (f x) ⟧
+            λ j. iterated_deriv_within (c.part_size j) f s x
+  unfolding DFunLike.coe FormalMultilinearSeries.comp_along_ordered_finpartition
+      FormalMultilinearSeries.taylor_comp MultilinearMap.mk'
+      OrderedFinpartition.apply_ordered_finpartition
+      OrderedFinpartition.comp_along_ordered_finpartition ftaylor_series_within
       iterated_deriv_within
-  iterated_deriv_within-eq-equiv-comp = refl
+  iterated_deriv_within-vcomp-eq-sum-OrderedFinpartition {g} {f} {s} {t} {x} {i} hg hf ht hs hx hst
+        hi =
+      ap_left ⟦◌⟧ (iterated_fderiv_within-comp hg hf ht hs hx hst hi)
+      ∙ sum_apply {α = Fin i → 𝕜} Finset.univ
+          (FormalMultilinearSeries.comp_along_ordered_finpartition
+            (ftaylor_series_within 𝕜 g t (f x)) (ftaylor_series_within 𝕜 f s x))
+          λ _. 𝟙 ⦃i = Ring.to_add_group_with_one.to_one⦄
 
-  -- Write the iterated Fréchet derivative as the composition of a continuous linear equiv and the
-  -- iterated derivative.
-  pub iterated_fderiv_within-eq-equiv-comp : {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜}
-      → iterated_fderiv_within 𝕜 n f s
-        ≡ ⟦ ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F ⟧ ∘ iterated_deriv_within n f s
-  iterated_fderiv_within-eq-equiv-comp {n} {f} {s} = sym (
-      ap (λ g. ⟦ ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F ⟧ ∘ g)
-        iterated_deriv_within-eq-equiv-comp
-      ∙ ap (λ k. k ∘ iterated_fderiv_within 𝕜 n f s)
-          (LinearIsometryEquiv.self_comp_symm
-            (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F)))
+  pub iterated_deriv-vcomp-eq-sum-OrderedFinpartition :
+      {g : E → F} {f : 𝕜 → E} {x : 𝕜} {n : WithTop ℕ∞} {i : ℕ} (hg : ContDiffAt 𝕜 n g (f x))
+      (hf : ContDiffAt 𝕜 n f x) (hi : ℕ↑ i ≤ n)
+      → iterated_deriv i (g ∘ f) x
+        ≡ ∑ λ (c : OrderedFinpartition i).
+          ⟦ iterated_fderiv 𝕜 c.length g (f x) ⟧ λ j. iterated_deriv (c.part_size j) f x
+  unfolding ContDiffAtᵖ
+  iterated_deriv-vcomp-eq-sum-OrderedFinpartition {f} {x} hg hf hi =
+      simp (← iterated_deriv_within-univ, ← iterated_fderiv_within-univ)
+        (iterated_deriv_within-vcomp-eq-sum-OrderedFinpartition hg hf UniqueDiffOn.univ
+          UniqueDiffOn.univ (Set.mem-univ x) (MapsTo.univ f _) hi)
 
-  -- The `n`-th Fréchet derivative applied to a vector (m 0, ..., m (n-1)) is the derivative
-  -- multiplied by the product of the `m i`s.
-  pub iterated_fderiv_within_apply_eq-iterated_deriv_within-mul-prod :
-      {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜} {x : 𝕜} {m : Fin n → 𝕜}
-      → ⟦ iterated_fderiv_within 𝕜 n f s x ⟧ m ≡ ∏ m • iterated_deriv_within n f s x
-  iterated_fderiv_within_apply_eq-iterated_deriv_within-mul-prod {n} {f} {s} {x} {m} =
-      ap ⟦ iterated_fderiv_within 𝕜 n f s x ⟧ (fun_ext λ i. sym (mul-one (m i)))
-      ∙ ContinuousMultilinearMap.map-smul-univ (iterated_fderiv_within 𝕜 n f s x) m (λ _. 𝟙)
-      ∙ ap (λ v. ∏ m • v) (sym (iterated_deriv_within-eq-iterated_fderiv_within {f = f}))
+  pub iterated_deriv_within-vcomp-two :
+      {g : E → F} {f : 𝕜 → E} {s : Set 𝕜} {t : Set E} {x : 𝕜}
+      (hg : ContDiffWithinAt 𝕜 (# 2) g t (f x)) (hf : ContDiffWithinAt 𝕜 (# 2) f s x)
+      (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s) (hst : MapsTo f s t)
+      → iterated_deriv_within 2 (g ∘ f) s x
+        ≡ ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ (λ _. deriv_within f s x)
+          + ⟦ fderiv_within 𝕜 g t (f x) ⟧ (iterated_deriv_within 2 f s x)
+  unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go Function.update
+      OrderedFinpartition.extend OrderedFinpartition.extend_equiv
+  iterated_deriv_within-vcomp-two {g} {f} {s} {t} {x} hg hf ht hs hx hst =
+      rw (iterated_deriv_within-vcomp-eq-sum-OrderedFinpartition hg hf ht hs hx hst le_rfl,
+          ← Equiv.sum-comp {ι = mathlib.Core.Core.Sigma λ c. Option (Fin c.length)}
+            {κ = OrderedFinpartition (1 + 1)} {M = F} (OrderedFinpartition.extend_equiv 1),
+          Fintype.sum-sigma {ι = OrderedFinpartition 1} {α = λ x'. Option (Fin x'.length)} {M = F},
+          Fintype.sum-Unique {M = F} {ι = OrderedFinpartition 1})
+        (H default OrderedFinpartition.default_eq)
+    where
+      k : (j : Fin 2)
+          → iterated_deriv_within (Fin.cons {α = λ _. ℕ} 1 (λ _. 1) j) f s x ≡ deriv_within f s x
+      k j = out_eq (
+          (Fin.forall_Fin-two
+              {p = λ j.
+                El (iterated_deriv_within (Fin.cons 1 (λ _. 1) j) f s x ≡ᵖ deriv_within f s x)}).1
+            (in_eq (fun_ext⁻ iterated_deriv_within-one x),
+              in_eq (fun_ext⁻ iterated_deriv_within-one x))
+            j)
 
-  pub norm-iterated_fderiv_within-eq-norm-iterated_deriv_within :
-      {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜} {x : 𝕜}
-      → ‖ iterated_fderiv_within 𝕜 n f s x ‖ ≡ ‖ iterated_deriv_within n f s x ‖
-  norm-iterated_fderiv_within-eq-norm-iterated_deriv_within {n} {f} {s} {x} =
-      rw iterated_deriv_within-eq-equiv-comp (
-        sym (
-          LinearIsometryEquiv.norm-map
-            (LinearIsometryEquiv.symm (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F))
-            (iterated_fderiv_within 𝕜 n f s x)))
+      H : (c : OrderedFinpartition 1)
+          → c ≡ OrderedFinpartition.atomic 1
+          → (∑ λ (y : Option (Fin c.length)).
+              ⟦ iterated_fderiv_within 𝕜
+                  (⟦ OrderedFinpartition.extend_equiv 1 ⟧ (Sigma.mk c y)).length
+                  g t
+                  (f x) ⟧
+                λ j.
+                  iterated_deriv_within
+                    ((⟦ OrderedFinpartition.extend_equiv 1 ⟧ (Sigma.mk c y)).part_size j)
+                    f s x)
+            ≡ ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ (λ _. deriv_within f s x)
+              + ⟦ fderiv_within 𝕜 g t (f x) ⟧ (iterated_deriv_within 2 f s x)
+      H c p =
+          subst
+            (λ c'.
+              (∑ λ (y : Option (Fin c'.length)).
+                ⟦ iterated_fderiv_within 𝕜
+                    (⟦ OrderedFinpartition.extend_equiv 1 ⟧ (Sigma.mk c' y)).length g t (f x) ⟧
+                  λ j.
+                    iterated_deriv_within
+                      ((⟦ OrderedFinpartition.extend_equiv 1 ⟧ (Sigma.mk c' y)).part_size j) f s x)
+              ≡ ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ (λ _. deriv_within f s x)
+                + ⟦ fderiv_within 𝕜 g t (f x) ⟧ (iterated_deriv_within 2 f s x))
+            (sym p)
+            (rw (Fintype.sum-Option {α = Fin (OrderedFinpartition.atomic 1).length} {M = F},
+                Fintype.sum-Unique {M = F} {ι = Fin (OrderedFinpartition.atomic 1).length})
+              (ap₂ ◌+◌ (ap (λ m. ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ m) (fun_ext k)) (
+                iterated_fderiv_within-one_apply
+                  (UniqueDiffOn.unfold ht (f x) (MapsTo.unfold hst x hx)) _)))
 
-  pub iterated_deriv_within-zero : {f : 𝕜 → F} {s : Set 𝕜} → iterated_deriv_within 0 f s ≡ f
-  unfolding ContinuousMultilinearMap.const_of_is_empty ContinuousMultilinearMap.uncurry0
-      DFunLike.coe iterated_deriv_within iterated_fderiv_within
-  iterated_deriv_within-zero = refl
+  pub iterated_deriv-vcomp-two :
+      {g : E → F} {f : 𝕜 → E} {x : 𝕜} (hg : ContDiffAt 𝕜 (# 2) g (f x))
+      (hf : ContDiffAt 𝕜 (# 2) f x)
+      → iterated_deriv 2 (g ∘ f) x
+        ≡ ⟦ iterated_fderiv 𝕜 2 g (f x) ⟧ (λ _. deriv f x)
+          + ⟦ fderiv 𝕜 g (f x) ⟧ (iterated_deriv 2 f x)
+  unfolding ContDiffAtᵖ
+  iterated_deriv-vcomp-two {f} {x} hg hf =
+      simp (← iterated_deriv_within-univ, ← iterated_fderiv_within-univ, ← deriv_within-univ,
+          ← fderiv_within-univ)
+        (iterated_deriv_within-vcomp-two hg hf UniqueDiffOn.univ UniqueDiffOn.univ (Set.mem-univ x)
+          (MapsTo.univ f _))
 
-  pub iterated_deriv_within-one :
-      {f : 𝕜 → F} {s : Set 𝕜} → iterated_deriv_within 1 f s ≡ deriv_within f s
-  unfolding ContinuousLinearMap.uncurry_left ContinuousMultilinearMap.to_multilinear_map_linear
-      DFunLike.coe LinearMap.uncurry_left MultilinearMap.mk' MultilinearMap.mk_continuous
-      deriv_within iterated_deriv_within iterated_fderiv_within
-  iterated_deriv_within-one {s} = fun_ext λ x.
-      by_em (AccPt x (𝓟 s))
-        (λ hsx. simp (iterated_fderiv_within-one_apply (AccPt.unique_diff_within_at hsx)))
-        λ hsx. simp (deriv_within-zero_of_not-AccPt hsx)
+  pub iterated_deriv_within-vcomp-three :
+      {g : E → F} {f : 𝕜 → E} {s : Set 𝕜} {t : Set E} {x : 𝕜}
+      (hg : ContDiffWithinAt 𝕜 (# 3) g t (f x)) (hf : ContDiffWithinAt 𝕜 (# 3) f s x)
+      (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s) (hst : MapsTo f s t)
+      → iterated_deriv_within 3 (g ∘ f) s x
+        ≡ ⟦ iterated_fderiv_within 𝕜 3 g t (f x) ⟧ (λ _. deriv_within f s x)
+          + ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧
+              !⟨ iterated_deriv_within 2 f s x ， deriv_within f s x ⟩
+          + ℕ# 2
+            • ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧
+                !⟨ deriv_within f s x ， iterated_deriv_within 2 f s x ⟩
+          + ⟦ fderiv_within 𝕜 g t (f x) ⟧ (iterated_deriv_within 3 f s x)
+  unfolding DFunLike.coe Fin.cases Fin.cons Fin.induction Fin.induction-go Function.update
+      Matrix.vec_cons OrderedFinpartition.extend OrderedFinpartition.extend_equiv
+  iterated_deriv_within-vcomp-three {g} {f} {s} {t} {x} hg hf ht hs hx hst =
+      let d1 : iterated_deriv_within 1 f s x ≡ deriv_within f s x =
+        fun_ext⁻ iterated_deriv_within-one x in
+      let A = ⟦ iterated_fderiv_within 𝕜 3 g t (f x) ⟧ λ _. deriv_within f s x in
+      let B =
+        ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧
+          !⟨ iterated_deriv_within 2 f s x ， deriv_within f s x ⟩ in
+      let C =
+        ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧
+          !⟨ deriv_within f s x ， iterated_deriv_within 2 f s x ⟩ in
+      let D = ⟦ fderiv_within 𝕜 g t (f x) ⟧ (iterated_deriv_within 3 f s x) in
+      let m : A + B + C + (C + D) ≡ A + B + ℕ# 2 • C + D = by_abel (reify vectors) tt in
+      subst (λ z. iterated_deriv_within 3 (g ∘ f) s x ≡ z) m
+        (iterated_deriv_within-vcomp-eq-sum-OrderedFinpartition hg hf ht hs hx hst le_rfl
+          ∙ sum3 _
+          ∙ ap₂ (λ (p q : F). p + q)
+              (ap₂ (λ (p q : F). p + q)
+                (ap₂ (λ (p q : F). p + q)
+                  (ap (λ v. ⟦ iterated_fderiv_within 𝕜 3 g t (f x) ⟧ v) (v3 _ _ d1 d1 d1))
+                  (v2 _ _ refl d1))
+                (v2 _ _ d1 refl))
+              (ap₂ (λ (p q : F). p + q) (v2 _ _ d1 refl)
+                (iterated_fderiv_within-one_apply
+                  (UniqueDiffOn.unfold ht (f x) (MapsTo.unfold hst x hx)) _)))
+    where
+      sum3 : (K : OrderedFinpartition 3 → F)
+          → ∑ K
+            ≡ K (
+                OrderedFinpartition.extend
+                  (OrderedFinpartition.extend (OrderedFinpartition.atomic 1) none)
+                  none)
+              + K (
+                  OrderedFinpartition.extend
+                    (OrderedFinpartition.extend (OrderedFinpartition.atomic 1) none)
+                    (some (Fin.mk 0 (Nat.zero-lt-succ _))))
+              + K (
+                  OrderedFinpartition.extend
+                    (OrderedFinpartition.extend (OrderedFinpartition.atomic 1) none)
+                    (some (Fin.mk 1 (Nat.lt-succ_self _))))
+              + (K (
+                    OrderedFinpartition.extend
+                      (OrderedFinpartition.extend
+                        (OrderedFinpartition.atomic 1)
+                        (some (Fin.mk 0 (Nat.zero-lt-succ _))))
+                      none)
+                  + K (
+                      OrderedFinpartition.extend
+                        (OrderedFinpartition.extend
+                          (OrderedFinpartition.atomic 1)
+                          (some (Fin.mk 0 (Nat.zero-lt-succ _))))
+                        (some (Fin.mk 0 (Nat.zero-lt-succ _)))))
+      sum3 K =
+          sym (Equiv.sum-comp (OrderedFinpartition.extend_equiv 2) K)
+          ∙ Fintype.sum-sigma _
+          ∙ ap (λ k. ∑ k) (fun_ext λ c. Fintype.sum-Option _)
+          ∙ sym (Equiv.sum-comp (OrderedFinpartition.extend_equiv 1) _)
+          ∙ Fintype.sum-sigma _
+          ∙ ap (λ k. ∑ k) (fun_ext λ c. Fintype.sum-Option _)
+          ∙ Fintype.sum-Unique _
+          ∙ ap₂ (λ (p q : F). p + q)
+              (ap₂ (λ (p q : F). p + q) refl (Fin.sum-univ-two _) ∙ sym (add_assoc _ _ _))
+              (Fin.sum-univ-one _ ∙ ap₂ (λ (p q : F). p + q) refl (Fin.sum-univ-one _))
 
-pub mod ContDiffWithinAt where
-  pub DifferentiableWithinAt-iterated_deriv_within {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : 𝕜 → F} {s : Set 𝕜} {x : 𝕜}
-      {n : WithTop ℕ∞} {m : ℕ} (h : ContDiffWithinAt 𝕜 n f s x) (hmn : ℕ↑ m < n)
-      (hs : UniqueDiffOn 𝕜 (insert x s))
-      → DifferentiableWithinAt 𝕜 (iterated_deriv_within m f s) s x
-  DifferentiableWithinAt-iterated_deriv_within {𝕜} {F} {s} {x} {m} h hmn hs =
-      (LinearIsometryEquiv.comp-DifferentiableWithinAt_iff
-          (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin m) F)).0
-        (subst (λ g. DifferentiableWithinAt 𝕜 g s x) iterated_fderiv_within-eq-equiv-comp
-          (DifferentiableWithinAt-iterated_fderiv_within h hmn hs))
+      v2 : (V W : Fin 2 → E)
+          → V (#' 0) ≡ W (#' 0)
+          → V (#' 1) ≡ W (#' 1)
+          → ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ V ≡ ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ W
+      v2 V W a b =
+          ap (λ v. ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ v)
+            (fun_ext λ j.
+              Fin.cases {motive = λ j. V j ≡ W j} a
+                (λ i.
+                  Fin.cases {motive = λ i. V (Fin.succ i) ≡ W (Fin.succ i)} b (λ k. Fin.elim0 k) i)
+                j)
 
-pub mod ContDiffOn where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
-      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : 𝕜 → F}
-      {s : Set 𝕜} where
-    -- If the first `n` derivatives within a set of a function are continuous, and its first n-1
-    -- derivatives are differentiable, then the function is C^n. This is not an equivalence in
-    -- general, but this is an equivalence when the set has unique derivatives, see
-    -- `ContDiffOn.iff_ContinuousOn-DifferentiableOn-deriv`.
-    pub of_ContinuousOn-DifferentiableOn-deriv :
-        {n : ℕ∞} (Hcont : (m : ℕ) → ℕ↑ m ≤ n → ContinuousOn (λ x. iterated_deriv_within m f s x) s)
-        (Hdiff : (m : ℕ) → ℕ↑ m < n → DifferentiableOn 𝕜 (λ x. iterated_deriv_within m f s x) s)
-        → ContDiffOn 𝕜 (↑⊤ n) f s
-    of_ContinuousOn-DifferentiableOn-deriv Hcont Hdiff =
-        of_ContinuousOn-DifferentiableOn
-          (λ m hm.
-            subst (λ g. ContinuousOn g s) (sym iterated_fderiv_within-eq-equiv-comp)
-              ((LinearIsometryEquiv.comp-ContinuousOn_iff _).1 (Hcont m hm)))
-          λ m hm.
-            subst (λ g. DifferentiableOn 𝕜 g s) (sym iterated_fderiv_within-eq-equiv-comp)
-              ((LinearIsometryEquiv.comp-DifferentiableOn_iff _).1 (Hdiff m hm))
+      v3 : (V W : Fin 3 → E)
+          → V (#' 0) ≡ W (#' 0)
+          → V (#' 1) ≡ W (#' 1)
+          → V (#' 2) ≡ W (#' 2)
+          → V ≡ W
+      v3 V W a b c = fun_ext λ j.
+          Fin.cases {motive = λ j. V j ≡ W j} a
+            (λ i.
+              Fin.cases {motive = λ i. V (Fin.succ i) ≡ W (Fin.succ i)} b
+                (λ k.
+                  Fin.cases {motive = λ k. V (Fin.succ (Fin.succ k)) ≡ W (Fin.succ (Fin.succ k))} c
+                    (λ z. Fin.elim0 z) k)
+                i)
+            j
 
-    -- To check that a function is `n` times continuously differentiable, it suffices to check that
-    -- its first `n` derivatives are differentiable. This is slightly too strong as the condition we
-    -- require on the `n`-th derivative is differentiability instead of continuity, but it has the
-    -- advantage of avoiding the discussion of continuity in the proof (and for `n ≡ ⊤` this is
-    -- optimal).
-    pub of_DifferentiableOn-deriv :
-        {n : ℕ∞} (h : (m : ℕ) → ℕ↑ m ≤ n → DifferentiableOn 𝕜 (iterated_deriv_within m f s) s)
-        → ContDiffOn 𝕜 (↑⊤ n) f s
-    of_DifferentiableOn-deriv h = of_DifferentiableOn λ m hm.
-        subst (λ g. DifferentiableOn 𝕜 g s)
-          (sym (iterated_fderiv_within-eq-equiv-comp {n = m} {f = f} {s = s}))
-          ((LinearIsometryEquiv.comp-DifferentiableOn_iff
-              (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin m) F)).1
-            (h m hm))
+  pub iterated_deriv-vcomp-three :
+      {g : E → F} {f : 𝕜 → E} {x : 𝕜} (hg : ContDiffAt 𝕜 (# 3) g (f x))
+      (hf : ContDiffAt 𝕜 (# 3) f x)
+      → iterated_deriv 3 (g ∘ f) x
+        ≡ ⟦ iterated_fderiv 𝕜 3 g (f x) ⟧ (λ _. deriv f x)
+          + ⟦ iterated_fderiv 𝕜 2 g (f x) ⟧ !⟨ iterated_deriv 2 f x ， deriv f x ⟩
+          + ℕ# 2 • ⟦ iterated_fderiv 𝕜 2 g (f x) ⟧ !⟨ deriv f x ， iterated_deriv 2 f x ⟩
+          + ⟦ fderiv 𝕜 g (f x) ⟧ (iterated_deriv 3 f x)
+  unfolding ContDiffAtᵖ
+  iterated_deriv-vcomp-three {f} {x} hg hf =
+      simp (← iterated_deriv_within-univ, ← iterated_fderiv_within-univ, ← deriv_within-univ,
+          ← fderiv_within-univ)
+        (iterated_deriv_within-vcomp-three hg hf UniqueDiffOn.univ UniqueDiffOn.univ
+          (Set.mem-univ x) (MapsTo.univ f _))
 
-    -- On a set with unique derivatives, a C^n function has derivatives up to `n` which are
-    -- continuous.
-    pub ContinuousOn-iterated_deriv_within :
-        {n : WithTop ℕ∞} {m : ℕ} (h : ContDiffOn 𝕜 n f s) (hmn : ℕ↑ m ≤ n) (hs : UniqueDiffOn 𝕜 s)
-        → ContinuousOn (iterated_deriv_within m f s) s
-    ContinuousOn-iterated_deriv_within h hmn hs = rw iterated_deriv_within-eq-equiv-comp (
-        (LinearIsometryEquiv.comp-ContinuousOn_iff _).1
-          (ContinuousOn-iterated_fderiv_within h hmn hs))
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {g : 𝕜 → E} {f : 𝕜 → 𝕜} where
+  pub iterated_deriv_within-scomp-eq-sum-OrderedFinpartition :
+      {s t : Set 𝕜} {x : 𝕜} {n : WithTop ℕ∞} {i : ℕ} (hg : ContDiffWithinAt 𝕜 n g t (f x))
+      (hf : ContDiffWithinAt 𝕜 n f s x) (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s)
+      (hst : MapsTo f s t) (hi : ℕ↑ i ≤ n)
+      → iterated_deriv_within i (g ∘ f) s x
+        ≡ ∑ λ (c : OrderedFinpartition i).
+          ∏ (λ (j : Fin c.length). iterated_deriv_within (c.part_size j) f s x)
+          • iterated_deriv_within c.length g t (f x)
+  iterated_deriv_within-scomp-eq-sum-OrderedFinpartition hg hf ht hs hx hst hi =
+      iterated_deriv_within-vcomp-eq-sum-OrderedFinpartition hg hf ht hs hx hst hi
+      ∙ Finset.sum_congr refl λ c _. iterated_fderiv_within_apply_eq-iterated_deriv_within-mul-prod
 
-    -- On a set with unique derivatives, a C^n function has derivatives less than `n` which are
-    -- differentiable.
-    pub DifferentiableOn-iterated_deriv_within :
-        {n : WithTop ℕ∞} {m : ℕ} (h : ContDiffOn 𝕜 n f s) (hmn : ℕ↑ m < n) (hs : UniqueDiffOn 𝕜 s)
-        → DifferentiableOn 𝕜 (iterated_deriv_within m f s) s
-    DifferentiableOn-iterated_deriv_within h hmn hs = DifferentiableOn.fold λ x hx.
-        ContDiffWithinAt.DifferentiableWithinAt-iterated_deriv_within (ContDiffOn.unfold h x hx) hmn
-          (rw (Set.insert-eq_of_mem hx) hs)
+  pub iterated_deriv-scomp-eq-sum-OrderedFinpartition :
+      {x : 𝕜} {n : WithTop ℕ∞} {i : ℕ} (hg : ContDiffAt 𝕜 n g (f x)) (hf : ContDiffAt 𝕜 n f x)
+      (hi : ℕ↑ i ≤ n)
+      → iterated_deriv i (g ∘ f) x
+        ≡ ∑ λ (c : OrderedFinpartition i).
+          ∏ (λ (j : Fin c.length). iterated_deriv (c.part_size j) f x)
+          • iterated_deriv c.length g (f x)
+  iterated_deriv-scomp-eq-sum-OrderedFinpartition hg hf hi =
+      iterated_deriv-vcomp-eq-sum-OrderedFinpartition hg hf hi
+      ∙ Finset.sum_congr refl λ c _. iterated_fderiv_apply_eq-iterated_deriv-mul-prod
 
-    -- The property of being C^n, initially defined in terms of the Fréchet derivative, can be
-    -- reformulated in terms of the one-dimensional derivative on sets with unique derivatives.
-    pub iff_ContinuousOn-DifferentiableOn-deriv : {n : ℕ∞} (hs : UniqueDiffOn 𝕜 s)
-        → ContDiffOn 𝕜 (↑⊤ n) f s
-          ↔ ((m : ℕ) → ℕ↑ m ≤ n → ContinuousOn (iterated_deriv_within m f s) s)
-            × ((m : ℕ) → ℕ↑ m < n → DifferentiableOn 𝕜 (iterated_deriv_within m f s) s)
-    iff_ContinuousOn-DifferentiableOn-deriv hs =
-        (λ c.
-            (λ m hm. rw iterated_deriv_within-eq-equiv-comp (
-                (LinearIsometryEquiv.comp-ContinuousOn_iff (LinearIsometryEquiv.symm
-                      (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin m) F))).1
-                  (((iff_ContinuousOn-DifferentiableOn hs).0 c).0 m hm)),
-              λ m hm. rw iterated_deriv_within-eq-equiv-comp (
-                (LinearIsometryEquiv.comp-DifferentiableOn_iff (LinearIsometryEquiv.symm
-                      (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin m) F))).1
-                  (((iff_ContinuousOn-DifferentiableOn hs).0 c).1 m hm))),
-          λ h. of_ContinuousOn-DifferentiableOn-deriv h.0 h.1)
+  pub iterated_deriv_within-scomp-two :
+      {s t : Set 𝕜} {x : 𝕜} (hg : ContDiffWithinAt 𝕜 (# 2) g t (f x))
+      (hf : ContDiffWithinAt 𝕜 (# 2) f s x) (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s)
+      (hx : x ∈ s) (hst : MapsTo f s t)
+      → iterated_deriv_within 2 (g ∘ f) s x
+        ≡ deriv_within f s x ^ₙ 2 • iterated_deriv_within 2 g t (f x)
+          + iterated_deriv_within 2 f s x • deriv_within g t (f x)
+  unfolding ContinuousLinearMap.to_span_singleton DFunLike.coe Fintype.card LinearMap.smul_right
+      LinearMap.to_span_singleton
+  iterated_deriv_within-scomp-two {s} {t} {x} hg hf ht hs hx hst =
+      rw (iterated_deriv_within-vcomp-two hg hf ht hs hx hst) (
+        simp (iterated_fderiv_within_apply_eq-iterated_deriv_within-mul-prod,
+          Finset.prod-const {ι = Fin 2} (deriv_within f s x), Fintype.card-Fin 2,
+          ← to_span_singleton-deriv_within {s = t}))
 
-    -- The property of being C^n, initially defined in terms of the Fréchet derivative, can be
-    -- reformulated in terms of the one-dimensional derivative on sets with unique derivatives.
-    pub Nat_iff_ContinuousOn-DifferentiableOn-deriv : {n : ℕ} (hs : UniqueDiffOn 𝕜 s)
-        → ContDiffOn 𝕜 (ℕ↑ n) f s
-          ↔ ((m : ℕ) → m ≤ n → ContinuousOn (iterated_deriv_within m f s) s)
-            × ((m : ℕ) → m < n → DifferentiableOn 𝕜 (iterated_deriv_within m f s) s)
-    Nat_iff_ContinuousOn-DifferentiableOn-deriv hs =
-        Iff.trans (iff_ContinuousOn-DifferentiableOn-deriv hs)
-          (simp (Nat.cast-le, Nat.cast-lt) Iff.rfl)
+  pub iterated_deriv-scomp-two :
+      {x : 𝕜} (hg : ContDiffAt 𝕜 (# 2) g (f x)) (hf : ContDiffAt 𝕜 (# 2) f x)
+      → iterated_deriv 2 (g ∘ f) x
+        ≡ deriv f x ^ₙ 2 • iterated_deriv 2 g (f x) + iterated_deriv 2 f x • deriv g (f x)
+  unfolding ContDiffAtᵖ
+  iterated_deriv-scomp-two {x} hg hf =
+      simp (← iterated_deriv_within-univ, ← deriv_within-univ)
+        (iterated_deriv_within-scomp-two hg hf UniqueDiffOn.univ UniqueDiffOn.univ (Set.mem-univ x)
+          (MapsTo.univ f _))
 
--- The n+1-th iterated derivative within a set with unique derivatives can be obtained by
--- differentiating the `n`-th iterated derivative.
-pub iterated_deriv_within-succ {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜}
-    → iterated_deriv_within (n + 1) f s ≡ deriv_within (iterated_deriv_within n f s) s
-unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
-    ContinuousMultilinearMap.mk_pi_algebra ContinuousMultilinearMap.mk_pi_ring
-    ContinuousMultilinearMap.pi_field_equiv ContinuousMultilinearMap.smul_right DFunLike.coe
-    Fin.tail LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.to_continuous_linear_equiv
-    LinearIsometryEquiv.to_linear_isometry LinearMap.comp_multilinear_map LinearMap.smul_right
-    MultilinearMap.smul_right deriv_within iterated_deriv_within
-iterated_deriv_within-succ {𝕜} {F} {n} {f} {s} = fun_ext λ x.
-    by_em (AccPt x (𝓟 s))
-      (λ h.
-        iterated_fderiv_within-succ_apply_left (λ _. 𝟙)
-        ∙ ap
-            (λ (g : 𝕜 → ContinuousMultilinearMap 𝕜 (λ (_ : Fin n). 𝕜) F).
-              ⟦ ⟦ fderiv_within 𝕜 g s x ⟧ 𝟙 ⟧ (Fin.tail {α = λ x'. 𝕜} λ (_ : Fin (n + 1)). 𝟙))
-            (iterated_fderiv_within-eq-equiv-comp {f = f} {s = s})
-        ∙ ap
-            (λ (L : 𝕜 →L⟨ 𝕜 ⟩ ContinuousMultilinearMap 𝕜 (λ (_ : Fin n). 𝕜) F).
-              ⟦ ⟦ L ⟧ 𝟙 ⟧ (Fin.tail {α = λ x'. 𝕜} λ (_ : Fin (n + 1)). 𝟙))
-            (LinearIsometryEquiv.comp-fderiv_within
-              (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F) (AccPt.unique_diff_within_at h))
-        ∙ ap (◌• deriv_within (iterated_deriv_within n f s) s x) (Finset.prod-const-one {M = 𝕜})
-        ∙ one-smul 𝕜 (deriv_within (iterated_deriv_within n f s) s x))
-      λ h.
-        iterated_fderiv_within-succ_apply_left (λ _. 𝟙)
-        ∙ ap
-            (λ (L : 𝕜 →L⟨ 𝕜 ⟩ ContinuousMultilinearMap 𝕜 (λ (_ : Fin n). 𝕜) F).
-              ⟦ ⟦ L ⟧ 𝟙 ⟧ (Fin.tail {α = λ x'. 𝕜} λ (_ : Fin (n + 1)). 𝟙))
-            (fderiv_within-zero_of_not-AccPt h)
-        ∙ sym (deriv_within-zero_of_not-AccPt h)
+  pub iterated_deriv_within-scomp-three :
+      {s t : Set 𝕜} {x : 𝕜} (hg : ContDiffWithinAt 𝕜 (# 3) g t (f x))
+      (hf : ContDiffWithinAt 𝕜 (# 3) f s x) (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s)
+      (hx : x ∈ s) (hst : MapsTo f s t)
+      → iterated_deriv_within 3 (g ∘ f) s x
+        ≡ deriv_within f s x ^ₙ 3 • iterated_deriv_within 3 g t (f x)
+          + ℕ# 3
+            • iterated_deriv_within 2 f s x
+            • deriv_within f s x
+            • iterated_deriv_within 2 g t (f x)
+          + iterated_deriv_within 3 f s x • deriv_within g t (f x)
+  unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Fintype.card Matrix.vec_cons
+  iterated_deriv_within-scomp-three {s} {t} {x} hg hf ht hs hx hst =
+      let a = deriv_within f s x in
+      let b = iterated_deriv_within 2 f s x in
+      let c = iterated_deriv_within 2 g t (f x) in
+      let d = iterated_deriv_within 3 f s x in
+      let G = iterated_deriv_within 3 g t (f x) in
+      let h1 : ⟦ iterated_fderiv_within 𝕜 3 g t (f x) ⟧ (λ _. a) ≡ a ^ₙ 3 • G =
+        iterated_fderiv_within_apply_eq-iterated_deriv_within-mul-prod
+        ∙ ap (λ (p : 𝕜). p • G) (Finset.prod-const a ∙ ap (λ k. a ^ₙ k) (Fintype.card-Fin 3)) in
+      let h2 : ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ (b ::ᵥ a ::ᵥ []ᵥ) ≡ b • a • c =
+        iterated_fderiv_within_apply_eq-iterated_deriv_within-mul-prod
+        ∙ ap (λ (p : 𝕜). p • c) (Fin.prod-univ-two _)
+        ∙ mul-smul b a c in
+      let h3 : ⟦ iterated_fderiv_within 𝕜 2 g t (f x) ⟧ (a ::ᵥ b ::ᵥ []ᵥ) ≡ b • a • c =
+        iterated_fderiv_within_apply_eq-iterated_deriv_within-mul-prod
+        ∙ ap (λ (p : 𝕜). p • c) (Fin.prod-univ-two _)
+        ∙ mul-smul a b c
+        ∙ smul_comm a b c in
+      let h4 : ⟦ fderiv_within 𝕜 g t (f x) ⟧ d ≡ d • deriv_within g t (f x) =
+        ap (λ (L : 𝕜 →L⟨ 𝕜 ⟩ E). ⟦ L ⟧ d) (sym to_span_singleton-deriv_within)
+        ∙ unfold ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.smul_right
+            LinearMap.to_span_singleton in
+          refl in
+      iterated_deriv_within-vcomp-three hg hf ht hs hx hst
+      ∙ ap₂ (λ u v. u + v) (ap₂ (λ u v. u + v) (ap₂ (λ u v. u + v) h1 h2) (ap (λ w. ℕ# 2 • w) h3))
+          h4
+      ∙ helper _ _ _
+    where
+      helper : (P Q S : E) → P + Q + ℕ# 2 • Q + S ≡ P + ℕ# 3 • Q + S
+      helper P Q S = by_abel (reify vectors) tt
 
--- The `n`-th iterated derivative within a set with unique derivatives can be obtained by
--- iterating `n` times the differentiation operation.
-pub iterated_deriv_within-eq-iterate {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜} {x : 𝕜}
-    → iterated_deriv_within n f s x ≡ ((λ g. deriv_within g s) ^⟨ n ⟩) f x
-unfolding EqOnᵖ Nat.iterate
-iterated_deriv_within-eq-iterate {𝕜} ⦃c𝕜⦄ ⦃f𝕜⦄ {F} ⦃cF⦄ ⦃gF⦄ ⦃n𝕜F⦄ {n = zero} {f} {s} {x} =
-    ap (λ g. g x) (iterated_deriv_within-zero {f = f} {s = s})
-iterated_deriv_within-eq-iterate {𝕜} ⦃c𝕜⦄ ⦃f𝕜⦄ {F} ⦃cF⦄ ⦃gF⦄ ⦃n𝕜F⦄ {n = suc m} {f} {s} {x} =
-    ap (λ g. g x) (iterated_deriv_within-succ {n = m} {f = f} {s = s})
-    ∙ deriv_within_congr
-        (let hh : (y : 𝕜)
-              → y ∈ s
-              → iterated_deriv_within m f s y ≡ ((λ g. deriv_within g s) ^⟨ m ⟩) f y =
-            λ y hy. iterated_deriv_within-eq-iterate {n = m} {f = f} {s = s} {x = y} in
-          enc hh)
-        (iterated_deriv_within-eq-iterate {n = m} {f = f} {s = s} {x = x})
-    ∙ sym (fun_ext⁻ (fun_ext⁻ (Function.iterate-succ' (λ g. deriv_within g s) m) f) x)
+  pub iterated_deriv-scomp-three :
+      {x : 𝕜} (hg : ContDiffAt 𝕜 (# 3) g (f x)) (hf : ContDiffAt 𝕜 (# 3) f x)
+      → iterated_deriv 3 (g ∘ f) x
+        ≡ deriv f x ^ₙ 3 • iterated_deriv 3 g (f x)
+          + ℕ# 3 • iterated_deriv 2 f x • deriv f x • iterated_deriv 2 g (f x)
+          + iterated_deriv 3 f x • deriv g (f x)
+  unfolding ContDiffAtᵖ
+  iterated_deriv-scomp-three {x} hg hf =
+      simp (← iterated_deriv_within-univ, ← deriv_within-univ)
+        (iterated_deriv_within-scomp-three hg hf UniqueDiffOn.univ UniqueDiffOn.univ
+          (Set.mem-univ x) (MapsTo.univ f Set.univ))
 
--- The n+1-th iterated derivative within a set with unique derivatives can be obtained by
--- taking the `n`-th derivative of the derivative.
-pub iterated_deriv_within-succ' {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜}
-    → iterated_deriv_within (n + 1) f s ≡ iterated_deriv_within n (deriv_within f s) s
-unfolding Nat.iterate
-iterated_deriv_within-succ' =
-    fun_ext λ x. iterated_deriv_within-eq-iterate ∙ sym iterated_deriv_within-eq-iterate
+mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {g f : 𝕜 → 𝕜} where
+  pub iterated_deriv_within-comp-eq-sum-OrderedFinpartition :
+      {s t : Set 𝕜} {x : 𝕜} {n : WithTop ℕ∞} {i : ℕ} (hg : ContDiffWithinAt 𝕜 n g t (f x))
+      (hf : ContDiffWithinAt 𝕜 n f s x) (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s)
+      (hst : MapsTo f s t) (hi : ℕ↑ i ≤ n)
+      → iterated_deriv_within i (g ∘ f) s x
+        ≡ ∑ λ (c : OrderedFinpartition i).
+          iterated_deriv_within c.length g t (f x)
+          * ∏ λ (j : Fin c.length). iterated_deriv_within (c.part_size j) f s x
+  iterated_deriv_within-comp-eq-sum-OrderedFinpartition hg hf ht hs hx hst hi =
+      iterated_deriv_within-scomp-eq-sum-OrderedFinpartition hg hf ht hs hx hst hi
+      ∙ Finset.sum_congr refl λ c _. mul_comm _ _
 
-pub mod ContDiffOn where
-  -- C^{n + 1} is equivalent to C^n and the `n`-th derivative being C^1.
-  pub Nat-succ_iff_ContDiffOn-one-iterated_deriv_within {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : 𝕜 → F} {s : Set 𝕜} {n : ℕ}
-      (hs : UniqueDiffOn 𝕜 s)
-      → ContDiffOn 𝕜 (ℕ↑ (n + 1)) f s
-        ↔ ContDiffOn 𝕜 (ℕ↑ n) f s × ContDiffOn 𝕜 𝟙 (iterated_deriv_within n f s) s
-  Nat-succ_iff_ContDiffOn-one-iterated_deriv_within {n} hs =
-      Iff.trans (Nat_iff_ContinuousOn-DifferentiableOn-deriv hs) (
-        Iff.trans
-          (λ (c, d). ((λ m hm. c m (omega nat_arith), λ m hm. d m (omega nat_arith)),
-              (d n (omega nat_arith),
-              rw (← iterated_deriv_within-succ) (c (n + 1) (omega nat_arith)))),
-            λ ((c, d), (e, g)).
-              (λ m hm.
-                  by_em (m ≤ n) (c m) λ k.
-                    let q : m ≡ n + 1 = omega nat_arith in rw (q, iterated_deriv_within-succ) g,
-                λ m hm. by_em (m < n) (d m) λ k. let q : m ≡ n = omega nat_arith in rw q e))
-          (Iff.symm
-            (Iff.and (Nat_iff_ContinuousOn-DifferentiableOn-deriv hs) (one_iff_deriv_within hs))))
+  pub iterated_deriv-comp-eq-sum-OrderedFinpartition :
+      {x : 𝕜} {n : WithTop ℕ∞} {i : ℕ} (hg : ContDiffAt 𝕜 n g (f x)) (hf : ContDiffAt 𝕜 n f x)
+      (hi : ℕ↑ i ≤ n)
+      → iterated_deriv i (g ∘ f) x
+        ≡ ∑ λ (c : OrderedFinpartition i).
+          iterated_deriv c.length g (f x)
+          * ∏ λ (j : Fin c.length). iterated_deriv (c.part_size j) f x
+  iterated_deriv-comp-eq-sum-OrderedFinpartition hg hf hi =
+      iterated_deriv-scomp-eq-sum-OrderedFinpartition hg hf hi
+      ∙ Finset.sum_congr refl λ c _. mul_comm _ _
 
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-  -- ### Properties of the iterated derivative on the whole space
+  pub iterated_deriv_within-comp-two :
+      {s t : Set 𝕜} {x : 𝕜} (hg : ContDiffWithinAt 𝕜 (# 2) g t (f x))
+      (hf : ContDiffWithinAt 𝕜 (# 2) f s x) (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s)
+      (hx : x ∈ s) (hst : MapsTo f s t)
+      → iterated_deriv_within 2 (g ∘ f) s x
+        ≡ iterated_deriv_within 2 g t (f x) * deriv_within f s x ^ₙ 2
+          + deriv_within g t (f x) * iterated_deriv_within 2 f s x
+  iterated_deriv_within-comp-two hg hf ht hs hx hst =
+      iterated_deriv_within-scomp-two hg hf ht hs hx hst ∙ ap₂ ◌+◌ (mul_comm _ _) (mul_comm _ _)
 
-  pub iterated_deriv-eq-iterated_fderiv :
-      {n : ℕ} {f : 𝕜 → F} {x : 𝕜} → iterated_deriv n f x ≡ ⟦ iterated_fderiv 𝕜 n f x ⟧ λ _. 𝟙
-  unfolding DFunLike.coe iterated_deriv
-  iterated_deriv-eq-iterated_fderiv = refl
+  pub iterated_deriv-comp-two :
+      {x : 𝕜} (hg : ContDiffAt 𝕜 (# 2) g (f x)) (hf : ContDiffAt 𝕜 (# 2) f x)
+      → iterated_deriv 2 (g ∘ f) x
+        ≡ iterated_deriv 2 g (f x) * deriv f x ^ₙ 2 + deriv g (f x) * iterated_deriv 2 f x
+  unfolding ContDiffAtᵖ
+  iterated_deriv-comp-two {x} hg hf =
+      rw (← iterated_deriv_within-univ, ← iterated_deriv_within-univ {f = g},
+          ← iterated_deriv_within-univ {f = f}, ← deriv_within-univ {f = f},
+          ← deriv_within-univ {f = g})
+        (iterated_deriv_within-comp-two hg hf UniqueDiffOn.univ UniqueDiffOn.univ (Set.mem-univ x)
+          (MapsTo.univ f Set.univ))
 
-  -- Write the iterated derivative as the composition of a continuous linear equiv and the iterated
-  -- Fréchet derivative
-  pub iterated_deriv-eq-equiv-comp : {n : ℕ} {f : 𝕜 → F}
-      → iterated_deriv n f
-        ≡ ⟦ LinearIsometryEquiv.symm (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F) ⟧
-          ∘ iterated_fderiv 𝕜 n f
-  unfolding ContinuousMultilinearMap.pi_field_equiv DFunLike.coe LinearIsometryEquiv.symm
-      iterated_deriv
-  iterated_deriv-eq-equiv-comp = refl
+  pub iterated_deriv_within-comp-three :
+      {s t : Set 𝕜} {x : 𝕜} (hg : ContDiffWithinAt 𝕜 (# 3) g t (f x))
+      (hf : ContDiffWithinAt 𝕜 (# 3) f s x) (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s)
+      (hx : x ∈ s) (hst : MapsTo f s t)
+      → iterated_deriv_within 3 (g ∘ f) s x
+        ≡ iterated_deriv_within 3 g t (f x) * deriv_within f s x ^ₙ 3
+          + # 3
+            * iterated_deriv_within 2 g t (f x)
+            * iterated_deriv_within 2 f s x
+            * deriv_within f s x
+          + deriv_within g t (f x) * iterated_deriv_within 3 f s x
+  iterated_deriv_within-comp-three hg hf ht hs hx hst =
+      rw (iterated_deriv_within-scomp-three hg hf ht hs hx hst) (by_ring (reify terms) tt)
 
-  -- Write the iterated Fréchet derivative as the composition of a continuous linear equiv and the
-  -- iterated derivative.
-  pub iterated_fderiv-eq-equiv-comp : {n : ℕ} {f : 𝕜 → F}
-      → iterated_fderiv 𝕜 n f
-        ≡ ⟦ ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F ⟧ ∘ iterated_deriv n f
-  iterated_fderiv-eq-equiv-comp {n} {f} = sym (
-      ap (λ g. ⟦ ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F ⟧ ∘ g)
-        iterated_deriv-eq-equiv-comp
-      ∙ ap (λ k. k ∘ iterated_fderiv 𝕜 n f)
-          (LinearIsometryEquiv.self_comp_symm
-            (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F)))
-
-  -- The `n`-th Fréchet derivative applied to a vector (m 0, ..., m (n-1)) is the derivative
-  -- multiplied by the product of the `m i`s.
-  pub iterated_fderiv_apply_eq-iterated_deriv-mul-prod : {n : ℕ} {f : 𝕜 → F} {x : 𝕜} {m : Fin n → 𝕜}
-      → ⟦ iterated_fderiv 𝕜 n f x ⟧ m ≡ ∏ m • iterated_deriv n f x
-  iterated_fderiv_apply_eq-iterated_deriv-mul-prod {n} {f} {x} {m} =
-      ap (λ v'. ⟦ iterated_fderiv 𝕜 n f x ⟧ v') (fun_ext λ i. sym (mul-one (m i)))
-      ∙ ContinuousMultilinearMap.map-smul-univ (iterated_fderiv 𝕜 n f x) m (λ _. 𝟙)
-      ∙ ap (λ y. ∏ (λ (i : Fin n). m i) • y) (sym iterated_deriv-eq-iterated_fderiv)
-
-  pub norm-iterated_fderiv-eq-norm-iterated_deriv :
-      {n : ℕ} {f : 𝕜 → F} {x : 𝕜} → ‖ iterated_fderiv 𝕜 n f x ‖ ≡ ‖ iterated_deriv n f x ‖
-  norm-iterated_fderiv-eq-norm-iterated_deriv {n} {f} {x} = sym (
-      ap ‖◌‖ (fun_ext⁻ (iterated_deriv-eq-equiv-comp {f = f}) x)
-      ∙ LinearIsometryEquiv.norm-map
-          (LinearIsometryEquiv.symm (ContinuousMultilinearMap.pi_field_equiv 𝕜 (Fin n) F))
-          (iterated_fderiv 𝕜 n f x))
-
-  pub iterated_deriv-zero : {f : 𝕜 → F} → iterated_deriv 0 f ≡ f
-  unfolding ContinuousMultilinearMap.const_of_is_empty ContinuousMultilinearMap.uncurry0
-      DFunLike.coe iterated_deriv iterated_fderiv
-  iterated_deriv-zero = refl
-
-  pub iterated_deriv-one : {f : 𝕜 → F} → iterated_deriv 1 f ≡ deriv f
-  unfolding deriv iterated_deriv
-  iterated_deriv-one {f} =
-      fun_ext
-        λ x. iterated_fderiv-one_apply (λ _. 𝟙) ∙ fderiv-eq-smul-deriv 𝟙 ∙ one-smul 𝕜 (deriv f x)
-
-pub mod ContDiff where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ}
-      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : 𝕜 → F} where
-    -- The property of being C^n, initially defined in terms of the Fréchet derivative, can be
-    -- reformulated in terms of the one-dimensional derivative.
-    pub iff_iterated_deriv : {n : ℕ∞}
-        → ContDiff 𝕜 (↑⊤ n) f
-          ↔ ((m : ℕ) → ℕ↑ m ≤ n → Continuous (iterated_deriv m f))
-            × ((m : ℕ) → ℕ↑ m < n → Differentiable 𝕜 (iterated_deriv m f))
-    iff_iterated_deriv = Iff.trans iff_Continuous-Differentiable (
-        Iff.and
-          (Π_congr λ m. Π_congr λ _.
-            rw (iterated_fderiv-eq-equiv-comp {𝕜 = 𝕜} {F = F} {n = m} {f = f})
-              (LinearIsometryEquiv.comp-Continuous_iff _))
-          (Π_congr λ m. Π_congr λ _.
-            rw (iterated_fderiv-eq-equiv-comp {𝕜 = 𝕜} {F = F} {n = m} {f = f})
-              (LinearIsometryEquiv.comp-Differentiable_iff _)))
-
-    -- The property of being C^n, initially defined in terms of the Fréchet derivative, can be
-    -- reformulated in terms of the one-dimensional derivative.
-    pub Nat_iff_iterated_deriv : {n : ℕ}
-        → ContDiff 𝕜 (ℕ↑ n) f
-          ↔ ((m : ℕ) → m ≤ n → Continuous (iterated_deriv m f))
-            × ((m : ℕ) → m < n → Differentiable 𝕜 (iterated_deriv m f))
-    Nat_iff_iterated_deriv {n} =
-        rw (← WithTop.coe-nat_cast n)
-          (λ c.
-              let d = iff_iterated_deriv.0 c in
-              (λ m hm. d.0 m (Nat.cast-le.1 hm), λ m hm. d.1 m (Nat.cast-lt.1 hm)),
-            λ d.
-              iff_iterated_deriv.1
-                (λ m hm. d.0 m (Nat.cast-le.0 hm), λ m hm. d.1 m (Nat.cast-lt.0 hm)))
-
-    -- To check that a function is `n` times continuously differentiable, it suffices to check that
-    -- its first `n` derivatives are differentiable. This is slightly too strong as the condition we
-    -- require on the `n`-th derivative is differentiability instead of continuity, but it has the
-    -- advantage of avoiding the discussion of continuity in the proof (and for `n ≡ ⊤` this is
-    -- optimal).
-    pub of_Differentiable-iterated_deriv :
-        {n : ℕ∞} (h : (m : ℕ) → ℕ↑ m ≤ n → Differentiable 𝕜 (iterated_deriv m f))
-        → ContDiff 𝕜 (↑⊤ n) f
-    of_Differentiable-iterated_deriv h =
-        iff_iterated_deriv.1 (λ m hm. Differentiable.continuous (h m hm), λ m hm. h m (le_of_lt hm))
-
-    pub Continuous-iterated_deriv : {n : WithTop ℕ∞} (m : ℕ) (h : ContDiff 𝕜 n f) (hmn : ℕ↑ m ≤ n)
-        → Continuous (iterated_deriv m f)
-    Continuous-iterated_deriv m h hmn = (iff_iterated_deriv.0 (of_le h hmn)).0 m le_rfl
-
-    pub Continuous-iterated_deriv' :
-        (m : ℕ) (h : ContDiff 𝕜 (ℕ↑ m) f) → Continuous (iterated_deriv m f)
-    Continuous-iterated_deriv' m h = search (Continuous-iterated_deriv, le_refl)
-
-    pub Differentiable-iterated_deriv :
-        {n : WithTop ℕ∞} (m : ℕ) (h : ContDiff 𝕜 n f) (hmn : ℕ↑ m < n)
-        → Differentiable 𝕜 (iterated_deriv m f)
-    Differentiable-iterated_deriv m h hmn =
-        (iff_iterated_deriv.0 (of_le h (ENat.add-one-nat_cast-le-WithTop_of_lt hmn))).1 m
-          (Nat.cast-lt.1 (Nat.lt-succ_self m))
-
-    pub Differentiable-iterated_deriv' :
-        (m : ℕ) (h : ContDiff 𝕜 (ℕ↑ m + 𝟙) f) → Differentiable 𝕜 (iterated_deriv m f)
-    Differentiable-iterated_deriv' m h =
-        let hmn : ◌<◌ {α = WithTop ℕ∞} (ℕ↑ m) (ℕ↑ (suc m)) = Nat.cast-lt.1 (Nat.lt-succ_self m) in
-        Differentiable-iterated_deriv m h unfold ENat Option.map₂ WithTop.map₂ WithTop.some in hmn
-
-pub mod AnalyticAt where
-  pub has_fpower_series_at {ℓ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
-      ⦃cz𝕜 : CharZero 𝕜⦄ {f : 𝕜 → 𝕜} {x : 𝕜} (h : AnalyticAt 𝕜 f x)
-      → HasFPowerSeriesAt f
-          (FormalMultilinearSeries.of_scalars 𝕜 λ n. iterated_deriv n f x / ℕ↑ (n !))
-          x
-  unfolding FormalMultilinearSeries.coeff
-  has_fpower_series_at {f} {x} h = obtain (AnalyticAt.unfold h) λ p hp.
-      obtain (HasFPowerSeriesAt.unfold hp) λ r hr.
-        subst (λ q. HasFPowerSeriesAt f q x)
-          (fun_ext λ n. ContinuousMultilinearMap.ext_ring (sym (
-              FormalMultilinearSeries.coeff-of_scalars
-              ∙ (div-eq_iff
-                    λ e. ne_of_gt (Nat.factorial-pos n) (Nat.cast_inj.0 (e ∙ sym Nat.cast-zero))).1
-                  (iterated_deriv-eq-iterated_fderiv
-                    ∙ sym (HasFPowerSeriesOnBall.factorial-smul hr 𝟙 n)
-                    ∙ nsmul-eq-mul _ _
-                    ∙ mul_comm _ _))))
-          hp
-
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-  -- The n+1-th iterated derivative can be obtained by differentiating the `n`-th
-  -- iterated derivative.
-  pub iterated_deriv-succ :
-      {n : ℕ} {f : 𝕜 → F} → iterated_deriv (n + 1) f ≡ deriv (iterated_deriv n f)
-  iterated_deriv-succ =
-      rw (← iterated_deriv_within-univ, ← iterated_deriv_within-univ, ← deriv_within-univ)
-        iterated_deriv_within-succ
-
-  -- The `n`-th iterated derivative can be obtained by iterating `n` times the
-  -- differentiation operation.
-  pub iterated_deriv-eq-iterate : {n : ℕ} {f : 𝕜 → F} → iterated_deriv n f ≡ (deriv ^⟨ n ⟩) f
-  iterated_deriv-eq-iterate {n} {f} = fun_ext λ x.
-      rw (← iterated_deriv_within-univ) (
-        iterated_deriv_within-eq-iterate
-        ∙ ap (λ D. (D ^⟨ n ⟩) f x) (fun_ext λ g. deriv_within-univ))
-
-  pub iterated_deriv_within_of_IsOpen : {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜} (hs : IsOpen s)
-      → EqOn (iterated_deriv_within n f s) (iterated_deriv n f) s
-  unfolding iterated_deriv iterated_deriv_within
-  iterated_deriv_within_of_IsOpen {n} {f} hs = EqOn.fold λ x hx.
-      ap (λ L. ⟦ L ⟧ λ _. 𝟙)
-        (EqOn.unfold (iterated_fderiv_within_of_IsOpen {𝕜 = 𝕜} {f = f} n hs) x hx)
-
-  pub iterated_deriv_within_congr_right_of_IsOpen :
-      (f : 𝕜 → F) (n : ℕ) {s t : Set 𝕜} (hs : IsOpen s) (ht : IsOpen t)
-      → EqOn (iterated_deriv_within n f s) (iterated_deriv_within n f t) (s ∩ t)
-  unfolding Set Set.inter ◌∈ᵖ◌ ◌∧ᵖ◌
-  iterated_deriv_within_congr_right_of_IsOpen f n hs ht = EqOn.fold λ r hr.
-      EqOn.unfold (iterated_deriv_within_of_IsOpen hs) r (out_and hr).0
-      ∙ sym (EqOn.unfold (iterated_deriv_within_of_IsOpen ht) r (out_and hr).1)
-
-  pub iterated_deriv_within_of_IsOpen-eq-iterate : {n : ℕ} {f : 𝕜 → F} {s : Set 𝕜} (hs : IsOpen s)
-      → EqOn (iterated_deriv_within n f s) ((deriv ^⟨ n ⟩) f) s
-  iterated_deriv_within_of_IsOpen-eq-iterate {n} {f} {s} hs =
-      EqOn.trans (iterated_deriv_within_of_IsOpen hs)
-        (rw iterated_deriv-eq-iterate (EqOn.refl ((deriv ^⟨ n ⟩) f) s))
-
-  -- The n+1-th iterated derivative can be obtained by taking the `n`-th derivative of the
-  -- derivative.
-  pub iterated_deriv-succ' :
-      {n : ℕ} {f : 𝕜 → F} → iterated_deriv (n + 1) f ≡ iterated_deriv n (deriv f)
-  iterated_deriv-succ' =
-      rw (iterated_deriv-eq-iterate, iterated_deriv-eq-iterate, Function.iterate-succ_apply)
-
-  pub iterated_deriv-const :
-      {n : ℕ} {c : F} {x : 𝕜} → iterated_deriv n (λ _. c) x ≡ (if n ≡ᵖ 0 then c else 𝟘)
-  iterated_deriv-const {n = zero} = simp iterated_deriv-zero
-  iterated_deriv-const {n = suc n'} {c = c'} {x} =
-      simp (iterated_deriv-succ' {n = n'} {f = λ _. c'}, deriv-const' {𝕜 = 𝕜} c',
-        iterated_deriv-const {n = n'} {c = 𝟘} {x = x},
-        ite_self {d = Nat.decidable_eq n' 0} (𝟘 {α = F}))
-
-  pub iterated_deriv_within-const : {n : ℕ} {c : F} {s : Set 𝕜} {x : 𝕜}
-      → iterated_deriv_within n (λ _. c) s x ≡ (if n ≡ᵖ 0 then c else 𝟘)
-  iterated_deriv_within-const {n = zero} = simp iterated_deriv_within-zero
-  iterated_deriv_within-const {n = suc n'} {c = c'} {s} {x} =
-      simp (iterated_deriv_within-succ' ⦃n𝕜F = n𝕜F⦄ {n = n'} {f = λ _. c'} {s = s},
-        deriv_within-fun-const s c', iterated_deriv_within-const {n = n'} {c = 𝟘} {s = s} {x = x},
-        ite_self {d = Nat.decidable_eq n' 0} (𝟘 {α = F}))
-
-  pub iterated_deriv-fun-const-zero : {n : ℕ} {x : 𝕜} → iterated_deriv {F = F} n (λ _. 𝟘) x ≡ 𝟘
-  iterated_deriv-fun-const-zero = iterated_deriv-const ∙ ite_self 𝟘
-
-  pub iterated_deriv-const-zero : {n : ℕ} {x : 𝕜} → iterated_deriv {F = F} n 𝟘 x ≡ 𝟘
-  iterated_deriv-const-zero = iterated_deriv-fun-const-zero
-
-  pub iterated_deriv_within-fun-const-zero :
-      {n : ℕ} {x : 𝕜} {s : Set 𝕜} → iterated_deriv_within {F = F} n (λ _. 𝟘) s x ≡ 𝟘
-  iterated_deriv_within-fun-const-zero = iterated_deriv_within-const ∙ ite_self 𝟘
-
-  pub iterated_deriv_within-const-zero :
-      {n : ℕ} {x : 𝕜} {s : Set 𝕜} → iterated_deriv_within {F = F} n 𝟘 s x ≡ 𝟘
-  iterated_deriv_within-const-zero = iterated_deriv_within-fun-const-zero
-
-pub mod ContDiff where
-  -- C^{n + 1} is equivalent to C^n and the `n`-th derivative being C^1.
-  pub Nat-succ_iff_ContDiff-one-iterated_deriv {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : 𝕜 → F} {n : ℕ}
-      → ContDiff 𝕜 (ℕ↑ (n + 1)) f ↔ ContDiff 𝕜 (ℕ↑ n) f × ContDiff 𝕜 𝟙 (iterated_deriv n f)
-  Nat-succ_iff_ContDiff-one-iterated_deriv {n} =
-      (λ h.
-          let (c, d) = Nat_iff_iterated_deriv.0 h in
-          (Nat_iff_iterated_deriv.1 (λ m hm. c m (omega nat_arith), λ m hm. d m (omega nat_arith)),
-            one_iff_deriv.1 (d n (omega nat_arith), rw (← iterated_deriv-succ) (c (n + 1) le_rfl))),
-        λ (h, g).
-          let (c, d) = Nat_iff_iterated_deriv.0 h in
-          let (e, k) = one_iff_deriv.0 g in
-          Nat_iff_iterated_deriv.1
-            (λ m hm.
-                by_em (m ≤ n) (c m)
-                  λ l. rw (let q : m ≡ n + 1 = omega nat_arith in q, iterated_deriv-succ) k,
-              λ m hm. by_em (m < n) (d m) λ l. rw (let q : m ≡ n = omega nat_arith in q) e))
-
--- ── rulesets
-pub ruleset simps = (iterated_deriv_within-zero, iterated_deriv_within-fun-const-zero,
-    iterated_deriv_within-const-zero, iterated_deriv_within-one, iterated_deriv-one,
-    iterated_deriv_within-univ, iterated_deriv-zero, iterated_deriv-fun-const-zero,
-    iterated_deriv-const-zero)
-
-pub ruleset fun_prop =
-    (ContDiff.Continuous-iterated_deriv', ContDiff.Differentiable-iterated_deriv')
+  pub iterated_deriv-comp-three :
+      {x : 𝕜} (hg : ContDiffAt 𝕜 (# 3) g (f x)) (hf : ContDiffAt 𝕜 (# 3) f x)
+      → iterated_deriv 3 (g ∘ f) x
+        ≡ iterated_deriv 3 g (f x) * deriv f x ^ₙ 3
+          + # 3 * iterated_deriv 2 g (f x) * iterated_deriv 2 f x * deriv f x
+          + deriv g (f x) * iterated_deriv 3 f x
+  unfolding ContDiffAtᵖ
+  iterated_deriv-comp-three {x} hg hf =
+      simp (← iterated_deriv_within-univ, ← deriv_within-univ)
+        (iterated_deriv_within-comp-three hg hf UniqueDiffOn.univ UniqueDiffOn.univ (Set.mem-univ x)
+          (MapsTo.univ f Set.univ))

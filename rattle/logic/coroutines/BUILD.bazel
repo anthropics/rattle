@@ -1,25 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+# Coroutines
 
-load("//bazel:antt.bzl", "antt_library")
+A coroutine's body is proved from top to bottom, as any other body is. Each label is a place where that proof could also have started. So one theorem, `coroutine_implements`, gives the contracts of the functions that resume and drop it.
 
-antt_library(
-    name = "coroutines",
-    jobs = 8,
-    deps = [
-        "//logic/assertions",
-        "//logic/contracts",
-        "//logic/ownership",
-        "//logic/semantics/denotation",
-        "//logic/semantics/ieee",
-        "//logic/semantics/integers",
-        "//logic/semantics/language",
-        "//logic/semantics/machine",
-        "//logic/semantics/memory",
-        "//logic/semantics/trees",
-        "//logic/sep",
-        "//logic/specs",
-        "//logic/triples",
-        "//logic/types",
-    ],
-)
+| File | What it has |
+|---|---|
+| `Types` | What a coroutine's type owns |
+| `Suspending` | The judgment for a body with labels in it |
+| `Functions` | The theorem |
+| `Frames`, `Labels` | The frame, and the code that saves and restores locals |
+| `Steps`, `Calling` | Steps for a proof by hand |
+
+`../contracts/tests/src/Async` has examples, and `../futures` has the rules for an `async fn`'s generated proof.

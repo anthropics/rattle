@@ -1,293 +1,396 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checks that a loop ends. Every way on from a block leaves the loop or comes to one test, and two
-//! counters that differ while the test stays come closer by 1 on every way round.
+//! Drops the loops that do nothing: no line has an effect, every way out leads to one block,
+//! nothing outside reads a register that the loop writes, and the loop surely ends. Each block of
+//! such a loop becomes a jump to that block. The loops are found by a search, and `holds` decides.
 
-ghost { from Rattle.counted_theory.specs.Counted use Counted, Ways };
-ghost { from Rattle.counted_theory.specs.Sums use parts };
-ghost { from Rattle.idle_theory.specs.Escapes use AlwaysEscapes };
+ghost { from Rattle.idle_theory.specs.Idled use Idled };
 ghost {
-  from Rattle.loops.specs.Counting use
-    CanWalk, Closes, ClosesIn, Continues, Followed, Gains, along, walked, walking
+  from Rattle.loops.specs.Idling use
+    AllEnd, AllPass, Asked, Checked, IsBlock, MayGo, MayStay, Silent, Sizes, code_of, id_of,
+    spent_at
 };
 ghost { from Rattle.mid.specs.Graph use graph };
 ghost { from Rattle.mid.specs.Grown use Sized };
-ghost { from Rattle.mid.specs.Shape use Shaped };
-ghost { from Rattle.mid_func.specs.Filled use Room };
-ghost { from Rattle.shallow.specs.Levels use Descends };
-ghost { from Rattle.stack.specs.Machine use lifted };
+ghost { from Rattle.mid.specs.Shape use Below, Shaped };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS, REGS };
+ghost { from Rattle.mid_flow.specs.Flow use Flowing };
+ghost { from Rattle.mid_func.specs.Filled use ids_of };
+ghost { from Rattle.simplify_theory.specs.Uses use All };
 ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from std.Option use some };
 
-use crate::sums::{Sum, back_over_rows};
+use crate::counted::surely_leaves;
 use ids::Label;
-use machine::Width;
-use mid::{Cond, Func, Operand, Term, Test};
-use mid_func::operand::same;
+use mid::{BLOCKS, Block, Func, Inst, REGS, Term, UnOp};
+use mid_flow::graph::Graph;
+use mid_flow::loops::{Loops, Within};
 use mid_func::regs;
 use mid_func::regs::Regs;
-use shallow::{FixedStack, Nested};
-use stack::Step;
-use support::word;
+use support::run;
 
-/// The most blocks on one way round.
-const MAX_DEPTH: usize = 8;
-
-/// The most blocks on all ways together.
-const MAX_VISITS: u32 = 512;
-
-/// The blocks that have run since the walk began.
+/// What the search has seen of the ways out of a loop.
 #[derive(Clone, Copy)]
-pub struct Path {
-    blocks: [Label; MAX_DEPTH],
-    len: usize,
+pub enum Fate {
+    Unseen,
+    Leaves { to: Label },
+    /// It leaves for one block, and surely does.
+    Ends { to: Label },
+    Stays,
 }
 
-/// What has to hold where a way comes to the test.
-#[derive(Clone, Copy)]
-pub enum Goal {
-    Nothing,
-    /// `low` has gained 1 on `high`, in `w` bits.
-    Closer {
-        w: Width,
-        low: Operand,
-        high: Operand,
-    },
-}
-
-/// Whether the two sides differ where the comparison gives this answer.
-fn sides_differ(cond: Cond, answer: bool) -> bool
-    ensures { result ≡ parts cond answer }
-{
-    match cond {
-        Cond::Ne | Cond::Ult | Cond::Ugt | Cond::Slt | Cond::Sgt => answer,
-        Cond::Eq | Cond::Ule | Cond::Uge | Cond::Sle | Cond::Sge => !answer,
-    }
-}
-
-/// The sum before the first `count` blocks of the path, from the sum after them.
-fn back_along(
-    f: &Func,
-    w: Width,
-    path: &Path,
-    mut count: usize,
-    after: Sum,
-    list: &mut Regs,
-) -> Option<Sum>
-    requires { Room list.old × Sized f.now × Shaped f.now × (count ≤ 8) }
-    ensures { Room list.new × Followed w (along f.now path.now.blocks count) after result }
-{
-    let mut sum = after;
-    'back: while count > 0 {
-        let block = path.blocks[count - 1].id as usize;
-        if block >= f.nblocks {
-            return None;
-        }
-        sum = back_over_rows(f, w, f.blocks[block].insts, sum, list)?;
-        count -= 1;
-    }
-    Some(sum)
-}
-
-/// What the path adds to the operand, if it only adds a constant.
-fn gain(f: &Func, w: Width, path: &Path, a: Operand, list: &mut Regs) -> Option<u64>
-    requires { Room list.old × Sized f.now × Shaped f.now × (path.now.len ≤ 8) }
-    ensures { Room list.new × Gains w (along f.now path.now.blocks path.now.len) a result }
-{
-    let sum = back_along(f, w, path, path.len, Sum { base: a, by: 0 }, list)?;
-    if same(sum.base, a) {
-        Some(sum.by)
-    } else {
-        None
-    }
-}
-
-fn meets(f: &Func, path: &Path, goal: Goal, list: &mut Regs) -> bool
-    requires { Room list.old × Sized f.now × Shaped f.now × (path.now.len ≤ 8) }
-    ensures { Room list.new × (T result → Closes goal (along f.now path.now.blocks path.now.len)) }
-{
-    match goal {
-        Goal::Nothing => true,
-        Goal::Closer { w, low, high } => {
-            let Some(up) = gain(f, w, path, low, list) else {
-                return false;
-            };
-            let Some(other) = gain(f, w, path, high, list) else {
-                return false;
-            };
-            word::low(w, word::sub(up, other)) == 1
-        }
-    }
-}
-
-/// The ends of a walk, and what is left of its budget.
 #[derive(Drop)]
-pub struct Walk<'a, 'l> {
-    f: &'a Func,
-    exit: Label,
-    test: Label,
-    goal: Goal,
-    visits: u32,
-    list: &'l mut Regs,
+pub struct Tables {
+    /// By the loop's head.
+    pub fates: [Fate; BLOCKS],
+    /// The head of the loop that writes the register.
+    pub writers: [Option<Label>; REGS],
+    /// Where a block of an idle loop jumps.
+    pub exits: [Option<Label>; BLOCKS],
+    /// The block whose test ends the loop of an idle block.
+    pub tests: [Label; BLOCKS],
+    /// The registers that idle loops write.
+    pub spent: [bool; REGS],
+    pub list: Regs,
 }
 
-/// Asks whether each way on from the block leaves for the exit, or meets the goal at the test.
-#[derive(Clone, Copy)]
-pub struct Way {
-    path: Path,
-    block: Label,
+fn head_of(g: &Graph, l: &Loops, b: Label) -> Option<Label>
+    requires { b.id < BLOCKS }
+{
+    if !g.reached[b.id as usize] {
+        return None;
+    }
+    match l.innermost(b) {
+        Within::None => None,
+        Within::Loop { head } => Some(head),
+    }
 }
 
-/// The path ends with the block, whose edges from `next` on are left.
-#[derive(Clone, Copy)]
-pub struct Edges {
-    path: Path,
-    block: Label,
-    next: u32,
+fn is(a: Option<Label>, b: Label) -> bool
+    ensures { T result → id_of a ≡ some b.id }
+{
+    match a {
+        Some(label) => label.id == b.id,
+        None => false,
+    }
 }
 
-impl Nested<Way> for Walk<'_, '_> {
-    type Frame = Edges;
+/// Whether the line does no more than set a register. A division may trap, and a prefetch is
+/// wanted.
+fn is_quiet(inst: &Inst) -> bool
+    ensures { T result → Silent inst.now }
+{
+    match *inst {
+        Inst::Div { .. }
+        | Inst::Un {
+            op: UnOp::Prefetch,
+            ..
+        } => false,
+        _ => !regs::writes_memory(inst),
+    }
+}
 
-    type Value = bool;
+impl Tables {
+    fn keep(&mut self, head: Label)
+        ensures { self.new.list ≡ self.old.list }
+    {
+        self.fates[head.id as usize % BLOCKS] = Fate::Stays;
+    }
 
-    ghost contract = { lifted walking };
-
-    ghost levels = { walked };
-
-    fn start(&mut self, task: Way) -> Step<Way, Edges, bool> {
-        if task.path.len == MAX_DEPTH || self.visits == 0 {
-            return Step::Done(false);
-        }
-        self.visits -= 1;
-        let mut path = task.path;
-        path.blocks[task.path.len] = task.block;
-        path.len = task.path.len + 1;
-        if task.block.id == self.test.id {
-            return Step::Done(meets(self.f, &path, self.goal, self.list));
-        }
-        let edges = Edges {
-            path,
-            block: task.block,
-            next: 0,
+    fn note_exit(&mut self, head: Label, to: Label)
+        ensures { self.new.list ≡ self.old.list }
+    {
+        let fate = &mut self.fates[head.id as usize % BLOCKS];
+        *fate = match *fate {
+            Fate::Unseen => Fate::Leaves { to },
+            Fate::Leaves { to: first } if first.id == to.id => Fate::Leaves { to },
+            _ => Fate::Stays,
         };
-        next_edge(self.f, self.exit, edges)
     }
 
-    fn resume(&mut self, frame: Edges, holds: bool) -> Step<Way, Edges, bool> {
-        if !holds {
-            return Step::Done(false);
-        }
-        next_edge(self.f, self.exit, frame)
-    }
-}
-
-fn next_edge<level l>(f: &Func, exit: Label, at: Edges) -> Step<Way, Edges, bool>
-where
-    l >= 1,
-    logic l
-    requires { CanWalk f.now at.path at.block }
-    ensures goes { Continues f.now exit at result }
-    ensures descends { Descends walked (9 - at.path.len) (2 ^ 32 - at.next) result }
-{
-    let term = &f.blocks[at.block.id as usize].term;
-    for k in at.next..regs::edges(term) {
-        let block = regs::edge(f, term, k);
-        if block.id != exit.id {
-            let way = Way {
-                path: at.path,
-                block,
-            };
-            return Step::Call(way, Edges { next: k + 1, ..at });
+    fn is_kept(&self, head: Label) -> bool {
+        match self.fates[head.id as usize % BLOCKS] {
+            Fate::Stays => true,
+            Fate::Unseen | Fate::Leaves { .. } | Fate::Ends { .. } => false,
         }
     }
-    Step::Done(true)
-}
 
-fn ways_from(f: &Func, block: Label, exit: Label, test: Label, goal: Goal, list: &mut Regs) -> bool
-    requires { Room list.old × Sized f.now × Shaped f.now × (block.id < f.now.nblocks) }
-    ensures {
-        Room list.new × (T result → Ways (graph f.now) exit.id test.id (Closes goal) [] block.id)
+    /// Notes what the block of the loop does, and where it may leave the loop. A loop that is kept
+    /// stays so, whatever its other lines do.
+    fn note_block(&mut self, f: &Func, l: &Loops, b: Label, head: Label)
+        requires { Sized f.now × Shaped f.now × (b.id < f.now.nblocks) }
+        ensures { self.new.list ≡ self.old.list }
+    {
+        if self.is_kept(head) {
+            return;
+        }
+        let block = &f.blocks[b.id as usize];
+        for row in block.insts.first..block.insts.first + block.insts.len {
+            if !is_quiet(&f.insts[row as usize]) {
+                self.keep(head);
+                return;
+            }
+        }
+        for k in 0..regs::edges(&block.term) {
+            let to = regs::edge(f, &block.term, k);
+            if !l.is_in(head, to) {
+                self.note_exit(head, to);
+                if l.depth[to.id as usize] >= l.depth[head.id as usize % BLOCKS] {
+                    self.keep(head);
+                }
+            }
+        }
     }
-{
-    let mut walk = Walk {
-        f,
-        exit,
-        test,
-        goal,
-        visits: MAX_VISITS,
-        list,
-    };
-    let path = Path {
-        blocks: [block; MAX_DEPTH],
-        len: 0,
-    };
-    shallow::run(
-        &mut walk,
-        Way { path, block },
-        FixedStack::<_, MAX_DEPTH>::new(),
-    )
-}
 
-/// Whether one operand gains 1 on the other, on each way from `stay` round to the test.
-fn closes_in(
-    f: &Func,
-    stay: Label,
-    exit: Label,
-    test: Label,
-    w: Width,
-    a: Operand,
-    b: Operand,
-    list: &mut Regs,
-) -> bool
-    requires { Room list.old × Sized f.now × Shaped f.now × (stay.id < f.now.nblocks) }
-    ensures { Room list.new × (T result → ClosesIn f.now stay.id exit.id test.id w a b) }
-{
-    ways_from(
-        f,
-        stay,
-        exit,
-        test,
-        Goal::Closer { w, low: a, high: b },
-        list,
-    ) || ways_from(
-        f,
-        stay,
-        exit,
-        test,
-        Goal::Closer { w, low: b, high: a },
-        list,
-    )
-}
+    /// Notes the loop as the writer of what its block writes. Two loops that write one register
+    /// stay.
+    fn note_writes(&mut self, f: &Func, b: Label, head: Label)
+        requires { Sizes self.old × Sized f.now × Shaped f.now × (b.id < f.now.nblocks) }
+        ensures { Sizes self.new }
+    {
+        let insts = f.blocks[b.id as usize].insts;
+        for row in insts.first..insts.first + insts.len {
+            regs::writes(f, &f.insts[row as usize], &mut self.list);
+            for k in 0..self.list.len {
+                let r = self.list.regs[k].id as usize;
+                if let Some(other) = self.writers[r] {
+                    if other.id != head.id {
+                        self.keep(other);
+                        self.keep(head);
+                    }
+                }
+                self.writers[r] = Some(head);
+            }
+        }
+    }
 
-fn is_counted(f: &Func, exit: Label, test: Label, list: &mut Regs) -> bool
-    requires { Room list.old × Sized f.now × Shaped f.now × (test.id < f.now.nblocks) }
-    ensures { Room list.new × (T result → Counted (graph f.now) exit.id test.id) }
-{
-    let term = &f.blocks[test.id as usize].term;
-    let Term::Branch {
-        test: Test::Int { cond, w, lhs, rhs },
-        yes,
-        no,
-    } = *term
-    else {
-        return false;
-    };
-    if no.id == exit.id {
-        sides_differ(cond, true) && closes_in(f, yes, exit, test, w, lhs, rhs, list)
-    } else if yes.id == exit.id {
-        sides_differ(cond, false) && closes_in(f, no, exit, test, w, lhs, rhs, list)
-    } else {
+    /// Keeps each loop, but for the reader's own, that writes a listed register.
+    fn keep_writers(&mut self, own: Option<Label>)
+        requires { Sizes self.old × Below REGS (ids_of self.old.list) }
+        ensures { self.new.list ≡ self.old.list }
+    {
+        for k in 0..self.list.len {
+            if let Some(writer) = self.writers[self.list.regs[k].id as usize] {
+                if !is(own, writer) {
+                    self.keep(writer);
+                }
+            }
+        }
+    }
+
+    fn note_reads(&mut self, f: &Func, b: Label, own: Option<Label>)
+        requires { Sizes self.old × Sized f.now × Shaped f.now × (b.id < f.now.nblocks) }
+        ensures { Sizes self.new }
+    {
+        let block = &f.blocks[b.id as usize];
+        for row in block.insts.first..block.insts.first + block.insts.len {
+            regs::reads(f, &f.insts[row as usize], &mut self.list);
+            self.keep_writers(own);
+        }
+        regs::term_reads(f, &block.term, &mut self.list);
+        self.keep_writers(own);
+    }
+
+    fn exit_of(&self, head: Option<Label>) -> Option<Label> {
+        match self.fates[head?.id as usize % BLOCKS] {
+            Fate::Ends { to } => Some(to),
+            Fate::Unseen | Fate::Leaves { .. } | Fate::Stays => None,
+        }
+    }
+
+    fn has_idle(&self, f: &Func) -> bool
+        requires { Sized f.now }
+    {
+        for b in 0..f.nblocks {
+            if let Fate::Ends { .. } = self.fates[b] {
+                return true;
+            }
+        }
         false
     }
-}
 
-/// Whether a run from the block surely comes to the exit, by the test at the end of `test`.
-pub fn surely_leaves(f: &Func, block: Label, exit: Label, test: Label, list: &mut Regs) -> bool
-    requires { Room list.old × Sized f.now × Shaped f.now × (block.id < f.now.nblocks) }
-    ensures { Room list.new × (T result → AlwaysEscapes (graph f.now) exit.id block.id) }
-{
-    (test.id as usize) < f.nblocks
-        && is_counted(f, exit, test, list)
-        && ways_from(f, block, exit, test, Goal::Nothing, list)
+    /// Marks each loop with one way out that has a test that surely leaves.
+    fn note_ends(&mut self, f: &Func, g: &Graph, l: &Loops)
+        requires { Sized f.now × Shaped f.now }
+        ensures { self.new.list ≡ self.old.list }
+    {
+        let mut list = Regs::new();
+        for b in 0..f.nblocks {
+            let block = Label { id: b as u32 };
+            if let Some(head) = head_of(g, l, block) {
+                let fate = &mut self.fates[head.id as usize % BLOCKS];
+                if let Fate::Leaves { to } = *fate {
+                    if surely_leaves(f, block, to, block, &mut list) {
+                        *fate = Fate::Ends { to };
+                        self.tests[head.id as usize % BLOCKS] = block;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fills `exits` and `spent`, and returns whether it found a loop.
+    pub fn search(&mut self, f: &Func, g: &Graph, l: &Loops) -> bool
+        requires { Sizes self.old × Sized f.now × Shaped f.now × Flowing f.now g.now }
+        ensures { Sizes self.new }
+    {
+        for b in 0..f.nblocks {
+            self.fates[b] = Fate::Unseen;
+        }
+        for b in 0..f.nblocks {
+            let block = Label { id: b as u32 };
+            if let Some(head) = head_of(g, l, block) {
+                self.note_block(f, l, block, head);
+            }
+        }
+        self.note_ends(f, g, l);
+        if !self.has_idle(f) {
+            return false;
+        }
+        for r in 0..f.nregs {
+            self.writers[r] = None;
+        }
+        for b in 0..f.nblocks {
+            let block = Label { id: b as u32 };
+            let head = head_of(g, l, block);
+            if let Some(_) = self.exit_of(head) {
+                if let Some(own) = head {
+                    self.note_writes(f, block, own);
+                }
+            }
+        }
+        for b in 0..f.nblocks {
+            let block = Label { id: b as u32 };
+            self.note_reads(f, block, head_of(g, l, block));
+        }
+        for b in 0..f.nblocks {
+            let head = head_of(g, l, Label { id: b as u32 });
+            self.exits[b] = self.exit_of(head);
+            if let Some(own) = head {
+                self.tests[b] = self.tests[own.id as usize % BLOCKS];
+            }
+        }
+        for r in 0..f.nregs {
+            self.spent[r] = match self.exit_of(self.writers[r]) {
+                Some(_) => true,
+                None => false,
+            };
+        }
+        self.has_idle(f)
+    }
+
+    /// Whether each listed register is spent, or none is.
+    fn all_listed(&self, spent: bool) -> bool
+        requires { Sizes self.now × Below REGS (ids_of self.now.list) }
+        ensures { T result → All (λ x. spent_at self.now x ≡ spent) (ids_of self.now.list) }
+    {
+        for k in 0..self.list.len {
+            if self.spent[self.list.regs[k].id as usize] != spent {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether the block reads no spent register.
+    fn may_stay(&mut self, f: &Func, block: &Block) -> bool
+        requires { Sizes self.old × Sized f.now × Shaped f.now × IsBlock f.now block.now }
+        ensures {
+            Asked self.old self.new × (T result → MayStay self.new (code_of f.now block.now))
+        }
+    {
+        for row in block.insts.first..block.insts.first + block.insts.len {
+            regs::reads(f, &f.insts[row as usize], &mut self.list);
+            if !self.all_listed(false) {
+                return false;
+            }
+        }
+        regs::term_reads(f, &block.term, &mut self.list);
+        self.all_listed(false)
+    }
+
+    /// Whether the block only writes spent registers, and goes on to `exit` or stays idle.
+    fn may_go(&mut self, f: &Func, block: &Block, exit: Label) -> bool
+        requires { Sizes self.old × Sized f.now × Shaped f.now × IsBlock f.now block.now }
+        ensures {
+            Asked self.old self.new × (T result → MayGo self.new (code_of f.now block.now) exit.id)
+        }
+    {
+        for row in block.insts.first..block.insts.first + block.insts.len {
+            let inst = &f.insts[row as usize];
+            regs::writes(f, inst, &mut self.list);
+            if !is_quiet(inst) || !self.all_listed(true) {
+                return false;
+            }
+        }
+        if let Term::Return { .. } = block.term {
+            return false;
+        }
+        for k in 0..regs::edges(&block.term) {
+            let to = regs::edge(f, &block.term, k);
+            if to.id != exit.id && !is(self.exits[to.id as usize], exit) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether the loops that the search found do nothing.
+    fn all_pass(&mut self, f: &Func) -> bool
+        requires { Sizes self.old × Sized f.now × Shaped f.now }
+        ensures { Sizes self.new × (T result → AllPass f.now self.new) }
+    {
+        for b in 0..f.nblocks {
+            let passes = match self.exits[b] {
+                Some(exit) => {
+                    0 < exit.id
+                        && (exit.id as usize) < f.nblocks
+                        && self.may_go(f, &f.blocks[b], exit)
+                }
+                None => self.may_stay(f, &f.blocks[b]),
+            };
+            if !passes {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether they end.
+    fn all_end(&mut self, f: &Func) -> bool
+        requires { Sizes self.old × Sized f.now × Shaped f.now }
+        ensures { Asked self.old self.new × (T result → AllEnd f.now self.new) }
+    {
+        for b in 0..f.nblocks {
+            if let Some(exit) = self.exits[b] {
+                let block = Label { id: b as u32 };
+                if !surely_leaves(f, block, exit, self.tests[b], &mut self.list) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Whether what the search found may be dropped.
+    pub fn holds(&mut self, f: &Func) -> bool
+        requires { Sizes self.old × Sized f.now × Shaped f.now }
+        ensures { Sizes self.new × (T result → Checked f.now self.new) }
+    {
+        self.all_pass(f) && self.all_end(f)
+    }
+
+    /// Makes each block of an idle loop a jump to the loop's exit.
+    pub fn drop_loops(&self, f: &mut Func)
+        requires { Sized f.old × Shaped f.old × Checked f.old self.now }
+        ensures { Sized f.new × Shaped f.new × Idled (graph f.old) (graph f.new) }
+    {
+        for b in 0..f.nblocks {
+            if let Some(to) = self.exits[b] {
+                f.blocks[b].insts = run::EMPTY;
+                f.blocks[b].term = Term::Jump { to };
+            }
+        }
+    }
 }

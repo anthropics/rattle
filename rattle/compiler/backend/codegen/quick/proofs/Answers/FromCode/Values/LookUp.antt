@@ -2,72 +2,63 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod LookUp {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod Offset {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Code.Reading use both
-from Rattle.flat.specs.Lemmas.Existing.Entries use type_remembered
-from Rattle.flat.specs.Lemmas.Readers.Code.Types use finds_laid_out
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl
+from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Keeping use keeps_by_staying
+from Rattle.flat.specs.Lemmas.Readers.Code.Types use finds_field, offset_in_value
+from RattleLanguage.Options use is_some
+from std.Option use get_or
+from std.Path use ◌≡◌
 
-pub from_code-values-look_up-returns-clause-meaning :
-    goal.from_code-values-look_up-returns-clause-meaning-goal
-from_code-values-look_up-returns-clause-meaning known = elim known.if-is_supported.branch [
-  | inl way ↦ bridge.but known.args.s.new (
-      simp (known.end-s, known.end-r, way.r-own-types-is)
-        (finds_laid_out (both known.args.r.old known.args.s.old) _ _ _ _ known.shaped_type-ty.result
-            ((simp (known.end-s, known.end-r, way.r-own-types-is) at
-              (bridge.beside known.args.s.new known.laid_out-shape.ensures.meaning)).0)
-            (rw known.layouts.ensures.value at (
-              (simp (known.end-s, known.end-r, way.r-own-types-is) at
-                (bridge.beside known.args.s.new known.shaped_type-ty.ensures.meaning)).0))
-            _ _
-            (inr (way.if-is_supported.is,
-              (simp (known.end-s, known.end-r, way.r-own-types-is) at
-                (bridge.beside known.args.s.new way.remember.ensures.value)).0)),
-          refl))
-  | inr way ↦ bridge.but known.args.s.new (
-      simp (known.end-s, known.end-r, way.r-own-types-is)
-        (finds_laid_out (both known.args.r.old known.args.s.old) _ _ _ _ known.shaped_type-ty.result
-            ((simp (known.end-s, known.end-r, way.r-own-types-is) at
-              (bridge.beside known.args.s.new known.laid_out-shape.ensures.meaning)).0)
-            (rw known.layouts.ensures.value at (
-              (simp (known.end-s, known.end-r, way.r-own-types-is) at
-                (bridge.beside known.args.s.new known.shaped_type-ty.ensures.meaning)).0))
-            0 _ (inl refl),
-          refl))
-]
+pub from_code-values-offset_in_place-returns-clause-meaning :
+    goal.from_code-values-offset_in_place-returns-clause-meaning-goal
+from_code-values-offset_in_place-returns-clause-meaning known =
+    let found = known.placed-found.result in
+    let tested : known.is_some.result ≡ is_some found = grind_qf only known.is_some.ensures.value in
+    let taken : known.unwrap_or.result ≡ get_or found 0 =
+      grind_qf only known.unwrap_or.ensures.chooses in
+    rw (known.end-r, tested, taken) (finds_field _ _ _ _ _ _ known.placed-found.ensures.meaning)
 
-pub from_code-values-look_up-returns-clause-exists :
-    goal.from_code-values-look_up-returns-clause-exists-goal
-from_code-values-look_up-returns-clause-exists known = elim known.if-is_supported.branch [
-  | inl way ↦
-      let is_type =
-        (simp (known.end-s, known.end-r, way.r-own-types-is) at
-          (bridge.beside known.args.s.new known.shaped_type-ty.ensures.exists)).0 in
-      let looks =
-        (simp (known.end-s, known.end-r, way.r-own-types-is) at
-          (bridge.beside known.args.s.new known.shaped_type-ty.ensures.meaning.checks.keeps)).0 in
-      bridge.but known.args.s.new (
-        simp (known.end-s, known.end-r, way.r-own-types-is) ((is_type, (rw looks refl,
-              omega only (known.requires.exist,
-                type_remembered _ _ known.args.term _
-                  ((simp (known.end-s, known.end-r, way.r-own-types-is) at
-                    (bridge.beside known.args.s.new way.remember.ensures.value)).0)
-                  is_type))),
-            refl))
-  | inr way ↦
-      let is_type =
-        (simp (known.end-s, known.end-r, way.r-own-types-is) at
-          (bridge.beside known.args.s.new known.shaped_type-ty.ensures.exists)).0 in
-      let looks =
-        (simp (known.end-s, known.end-r, way.r-own-types-is) at
-          (bridge.beside known.args.s.new known.shaped_type-ty.ensures.meaning.checks.keeps)).0 in
-      bridge.but known.args.s.new (
-        simp (known.end-s, known.end-r, way.r-own-types-is)
-          ((is_type, (rw looks refl, grind (usual, known.requires.exist))), refl))
-]
+pub from_code-values-offset_in_place-returns-clause-exists :
+    goal.from_code-values-offset_in_place-returns-clause-exists-goal
+from_code-values-offset_in_place-returns-clause-exists known =
+    rw known.end-r (grind_qf only known.requires.exist)
+
+pub from_code-values-offset_in_place-returns-clause-same :
+    goal.from_code-values-offset_in_place-returns-clause-same-goal
+from_code-values-offset_in_place-returns-clause-same known = rw known.end-r (
+    keeps_by_staying known.args.r.old known.args.s.old known.args.s.new known.requires.inside
+      known.placed-found.ensures.same)
+
+pub from_code-values-offset-returns-clause-meaning :
+    goal.from_code-values-offset-returns-clause-meaning-goal
+from_code-values-offset-returns-clause-meaning known =
+    offset_in_value known.ty.ensures.meaning known.offset_in_place.ensures.meaning
+
+pub from_code-values-offset-ty-requires-clause-exist :
+    goal.from_code-values-offset-ty-requires-clause-exist-goal
+from_code-values-offset-ty-requires-clause-exist known = known.requires.exist
+
+pub from_code-values-offset-ty-requires-clause-inside :
+    goal.from_code-values-offset-ty-requires-clause-inside-goal
+from_code-values-offset-ty-requires-clause-inside known = known.requires.inside
+
+pub from_code-values-offset-offset_in_place-requires-clause-exist :
+    goal.from_code-values-offset-offset_in_place-requires-clause-exist-goal
+from_code-values-offset-offset_in_place-requires-clause-exist known =
+    grind_qf only known.ty.ensures.exists
+
+pub from_code-values-offset-offset_in_place-requires-clause-inside :
+    goal.from_code-values-offset-offset_in_place-requires-clause-inside-goal
+from_code-values-offset-offset_in_place-requires-clause-inside known = known.ty.ensures.same.0.0
+
+pub from_code-values-offset-returns-clause-exists :
+    goal.from_code-values-offset-returns-clause-exists-goal
+from_code-values-offset-returns-clause-exists known =
+    grind_qf only (known.ty.ensures.exists, known.offset_in_place.ensures.exists)
+
+pub from_code-values-offset-returns-clause-same :
+    goal.from_code-values-offset-returns-clause-same-goal
+from_code-values-offset-returns-clause-same known =
+    grind_qf only (known.ty.ensures.same, known.offset_in_place.ensures.same)

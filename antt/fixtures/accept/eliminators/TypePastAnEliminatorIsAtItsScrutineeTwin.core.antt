@@ -1,15 +1,24 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The type past a stuck eliminator is its motive at the scrutinee: w @ 0 is the predecessor of n.
--- Twin of reject/eliminators/TypePastAnEliminatorIsAtItsScrutinee.core.antt.
+-- The second `x` has the ends of the first.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data B : Type 0 where
+  t : B
+  f : B
 
-claim : (z : (Path ℕ zero zero → ℕ) → ℕ) (s : (k : ℕ) → ((Path ℕ k k → ℕ) → ℕ) → (Path ℕ (suc k) (suc k) → ℕ) → ℕ)
-  (n : ℕ) (Q : ℕ → Type 0)
-  → Q (elim ℕ {0} (λ b. (Path ℕ b b → ℕ) → ℕ) z s (elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n) (λ w. w @ 0))
-  → Q (elim ℕ {0} (λ b. (Path ℕ b b → ℕ) → ℕ) z s (elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n) (λ w. elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n))
-claim = λ z s n Q h. h
+data N : Type 0 where
+  z : N
+  s : N → N
+
+data Pr : Type 0 where
+  mk : B → B → Pr
+
+d0 : B
+d0 = t
+
+g : Ext (i. B) [] → B
+g = λ l. l @ 0
+
+q : (P : Pr → Type 0) → (w : B) → let F : B → B → Pr = (the (B → B → Pr) (elim N {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (elim B {0} (λ _. Pr) (mk x t) (mk x f) x) (mk d0 w) y) (λ _ h y x. h y x) (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s z)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : ((x : Path B t t) → P (mk t t) → P (F t (g (⟨i⟩ x @ i)))) → B) → (Q : B → Type 0) → Q (K (λ x v. v)) → (x : Path B t t) → P (F t t) → P (mk (g (⟨i⟩ x @ i)) t)
+q = λ P w K Q u x v. v

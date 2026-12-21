@@ -1,9 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The match on `e1 p` states an index equation. The second argument is kept: the hypothesis of the first attempt has `zero` there. The call has a
--- blank there, which text after the call decides as `suc zero`; and it moves `n`. antt refuses it (NotStructural). A pass that solved the blank by the
--- kept place's comparison would be contradicted by later text.
+-- The text before, with `n` as the clause has it.
 data ZZ0 : Type 0 where
   zz0c : ZZ0
   zz1c : ZZ0
@@ -40,4 +38,4 @@ f (wp n c) zero e0 = zero
 f (wp n c) (suc d) e0 = zero
 f (wp zero c) zero (e1 p) = zero
 f (wp n c) (suc d) (e1 p) = zero
-f (wp (suc k) c) zero (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzd : ℕ = _ in zzsame zzd (suc zero) (suc (f (wp (suc (suc k)) c) zzd p)) zzjr
+f (wp (suc k) c) zero (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzd : ℕ = _ in zzsame zzd (suc zero) (suc (f (wp (suc k) c) zzd p)) zzjr

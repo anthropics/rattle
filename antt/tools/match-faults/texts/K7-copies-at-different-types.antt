@@ -1,23 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The copies stand at different types, so a fault that is on in each shows in the last alone, here in a form that is the clause's whole body.
--- FAULTS: g1b
--- WATCH: g
--- TRUE: ok
+-- A form in each copy of a clause names one of two variables from around it.
+-- FAULTS: g5
+-- WATCH: f
+-- TRUE: ok ok'
 
-abbrev F : C3 → Type 0
-F ca = Bool
-F cb = Bool
-F cc = ℕ
+abbrev f : C3 → W → ℕ → ℕ → ℕ
+f ca x a b = zero
+f _ x a b = suc (elim x [ w (mk u v) ↦ a ])
 
-data W2 (A B : Type 0) : Type 0 where
-  w1 : A → B → W2 A B
-  w2 w3 : W2 A B
-
-abbrev g : (c : C3) → W2 ℕ (F c) → ℕ
-g ca = λ x. zero
-g _ = elim [ w1 a b ↦ a | _ ↦ n2 ]
-
-ok : Id ℕ (g cc (w1 zero n2)) zero
+ok : Id ℕ (f cb (w (mk zero zero)) zero n2) n1
 ok = refl
+
+ok' : Id ℕ (f cc (w (mk zero zero)) zero n2) n1
+ok' = refl

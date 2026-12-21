@@ -1,52 +1,66 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ConvexSpace`.
+-- What the library has under `CosimplicialObject`.
 
-pub from mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace use AffineMap
-pub from mathlib.Geometry.Convex.ConvexSpace.AffineSpace.ConvexSpace use of_add_torsor
-pub from mathlib.Geometry.Convex.ConvexSpace.Defs use ConvexSpace
-pub from mathlib.Geometry.Convex.ConvexSpace.Defs.ConvexSpace use assoc, coded, mk
-pub from mathlib.Geometry.Convex.ConvexSpace.Module.ConvexSpace use of_module
-pub from mathlib.Geometry.Convex.Set.ConvexSpace use subtype
-pub from mathlib.Instances.Coded.Ring.ConvexSpace use coded'
-pub mod AffineMap where
-  pub from mathlib.Analysis.Convex.StdSimplex.ConvexSpace.AffineMap use Convex-range
-  pub from mathlib.Geometry.Convex.AffineMap.Defs.ConvexSpace.AffineMap use
-      IsAffineMap-comp-const, IsAffineMap-const-comp, IsAffineMap-eval, convex_comb_pair_apply,
-      convex_space, i_convex_comb_apply, s_convex_comb_apply
-  pub from mathlib.Geometry.Convex.AffineMap.Module.ConvexSpace.AffineMap use
-      add_comm_group, add_comm_monoid, distrib_mul_action, has_add, has_module, has_neg, has_smul,
-      has_sub, has_zero, is_add_apply, is_central_scalar, is_module_convex_space, is_neg_apply,
-      is_scalar_tower, is_smul_apply, is_sub_apply, is_zero_apply, smul_comm_class
-  pub from mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap use
-      IsAffineMap-to_fun, assoc, coded, coe-comp, coe-mk, comp, comp-id, comp_apply, const,
-      const_apply, ext, ext_iff, fun_like, id, id-comp, id_apply, is_affine_map, mk
-  pub from mathlib.Geometry.Convex.ConvexSpace.AffineMapCone.ConvexSpace.AffineMap use
-      cone-comp, cone-mk₁, cone-mk₂, cone-single-succ, cone-single-zero, cone_def
-  unfoldable pub from mathlib.Geometry.Convex.ConvexSpace.AffineMapCone.ConvexSpace.AffineMap use
-      cone
-  pub from mathlib.Instances.Coded.Analysis.ConvexSpace.AffineMap use coded'
+pub from mathlib.AlgebraicTopology.CechNerve.CosimplicialObject use
+    augmented_cech_conerve, augmented_cech_conerve-map, augmented_cech_conerve-obj, cech_conerve,
+    cech_conerve-map, cech_conerve-obj, cech_conerve_adjunction, cech_conerve_equiv_apply,
+    cech_conerve_equiv_symm_apply, equivalence_left_to_right_left, equivalence_left_to_right_right,
+    equivalence_right_to_left_left, equivalence_right_to_left_right_app
+unfoldable pub from mathlib.AlgebraicTopology.CechNerve.CosimplicialObject use
+    cech_conerve_equiv, equivalence_left_to_right, equivalence_right_to_left
+pub from mathlib.AlgebraicTopology.SimplicialObject.Basic use CosimplicialObject
+pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject use
+    Augmented, augment, augment-hom-app, augment-hom-zero, augment_left, augment_of_is_initial,
+    augment_of_is_initial-hom-app, augment_of_is_initial_left, augment_of_is_initial_right,
+    augment_right, coded, comp_left, comp_right_app, const, eq_to_iso_refl, has_colimits,
+    has_colimits_of_shape, has_limits, has_limits_of_shape, hom_ext, hom_ext_iff, id_left,
+    id_right_app, whiskering, δ-comp-δ, δ-comp-δ', δ-comp-δ'', δ-comp-δ''_assoc, δ-comp-δ'_assoc,
+    δ-comp-δ_assoc, δ-comp-δ_self, δ-comp-δ_self', δ-comp-δ_self'_assoc, δ-comp-δ_self_assoc,
+    δ-comp-σ-succ, δ-comp-σ-succ', δ-comp-σ-succ'_assoc, δ-comp-σ-succ_assoc, δ-comp-σ_of_gt,
+    δ-comp-σ_of_gt', δ-comp-σ_of_gt'_assoc, δ-comp-σ_of_gt_assoc, δ-comp-σ_of_le,
+    δ-comp-σ_of_le_assoc, δ-comp-σ_self, δ-comp-σ_self', δ-comp-σ_self'_assoc, δ-comp-σ_self_assoc,
+    δ_naturality, δ_naturality_assoc, σ-comp-σ, σ-comp-σ_assoc, σ_naturality, σ_naturality_assoc
+unfoldable pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject use
+    Truncated, eq_to_iso, truncation, truncation_comp_trunc, δ, σ
+pub mod Augmented where
+  pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Augmented use
+      category, coded, const, const-map_left, const-map_right, const-obj-hom, const-obj_left,
+      const-obj_right, drop, drop-map, drop-obj, hom_ext, hom_ext_iff, left_op, left_op-hom-app,
+      left_op_left_map, left_op_left_obj, left_op_right, left_op_right_op_iso-hom_left,
+      left_op_right_op_iso-hom_right_app, left_op_right_op_iso-inv_left,
+      left_op_right_op_iso-inv_right_app, point, point-map, point-obj, to_arrow, to_arrow-map_left,
+      to_arrow-map_right, to_arrow-obj-hom, to_arrow-obj_left, to_arrow-obj_right, w_app,
+      w_app_assoc, whiskering, whiskering-map-app_left, whiskering-map-app_right, whiskering-obj,
+      whiskering_obj
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Augmented use
+      left_op_right_op_iso
+pub mod Truncated where
+  pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Truncated use
+      category, has_colimits, has_colimits_of_shape, has_limits, has_limits_of_shape, whiskering
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Truncated use
+      coded, trunc, unwrap, wrap
 
 -- ── rulesets
-pub ruleset fun_prop =
-    (mathlib.Geometry.Convex.AffineMap.Defs.ConvexSpace.AffineMap.IsAffineMap-comp-const,
-      mathlib.Geometry.Convex.AffineMap.Defs.ConvexSpace.AffineMap.IsAffineMap-const-comp,
-      mathlib.Geometry.Convex.AffineMap.Defs.ConvexSpace.AffineMap.IsAffineMap-eval,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap.is_affine_map)
-
 pub ruleset simps =
-    (mathlib.Geometry.Convex.AffineMap.Defs.ConvexSpace.AffineMap.convex_comb_pair_apply,
-      mathlib.Geometry.Convex.AffineMap.Defs.ConvexSpace.AffineMap.i_convex_comb_apply,
-      mathlib.Geometry.Convex.AffineMap.Defs.ConvexSpace.AffineMap.s_convex_comb_apply,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap.coe-comp,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap.coe-mk,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap.comp-id,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap.comp_apply,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap.const_apply,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap.id-comp,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMap.ConvexSpace.AffineMap.id_apply,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMapCone.ConvexSpace.AffineMap.cone-mk₁,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMapCone.ConvexSpace.AffineMap.cone-mk₂,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMapCone.ConvexSpace.AffineMap.cone-single-succ,
-      mathlib.Geometry.Convex.ConvexSpace.AffineMapCone.ConvexSpace.AffineMap.cone-single-zero)
+    (mathlib.AlgebraicTopology.CechNerve.CosimplicialObject.cech_conerve_equiv_apply,
+      mathlib.AlgebraicTopology.CechNerve.CosimplicialObject.cech_conerve_equiv_symm_apply,
+      mathlib.AlgebraicTopology.CechNerve.CosimplicialObject.equivalence_left_to_right_left,
+      mathlib.AlgebraicTopology.CechNerve.CosimplicialObject.equivalence_left_to_right_right,
+      mathlib.AlgebraicTopology.CechNerve.CosimplicialObject.equivalence_right_to_left_left,
+      mathlib.AlgebraicTopology.CechNerve.CosimplicialObject.equivalence_right_to_left_right_app,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Augmented.left_op-hom-app,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Augmented.left_op_right_op_iso-hom_left,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Augmented.left_op_right_op_iso-hom_right_app,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Augmented.left_op_right_op_iso-inv_left,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.Augmented.left_op_right_op_iso-inv_right_app,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.comp_left,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.comp_right_app,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.eq_to_iso_refl,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.id_left,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.id_right_app,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.δ_naturality,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.δ_naturality_assoc,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.σ_naturality,
+      mathlib.AlgebraicTopology.SimplicialObject.Basic.CosimplicialObject.σ_naturality_assoc)

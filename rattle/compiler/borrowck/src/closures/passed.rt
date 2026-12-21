@@ -1,92 +1,113 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bounds of the closures that have been checked.
+//! What a closure asks its maker for, in place of a bound with a side that the maker can't name.
 
-ghost { from Rattle.borrowck.specs.Ids.Closures use InheritsFrom, LeadsBelow };
-ghost { from Rattle.borrowck.types use closures-ClosureBounds as ClosureBounds };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All, Contains };
+ghost { from Rattle.borrowck.specs.Ids.Closures use InheritsFrom };
 
-use super::ClosureBounds;
-use base::{ItemId, ItemIndex};
-use std::marker::Model;
+use super::{ClosureBounds, to_shared};
+use crate::Subject;
+use crate::ids::OriginId;
+use crate::origins::static_origin;
+use crate::regions::Relations;
+use crate::signature::{Unmet, lifetime_of};
+use types::Lifetime;
+use walk::Preorder;
 
-/// A contract sees the list.
-#[derive(Drop)]
-pub struct PassedBounds {
-    /// One for each closure, with the bounds of all of its methods.
-    all: Vec<ClosureBounds>,
-    by_type: ItemIndex,
-    /// By the id of the function that stands for the closure.
-    by_function: ItemIndex,
-    ghost invariant: {
-        LeadsBelow by_type (length all)
-          × LeadsBelow by_function (length all)
-    },
-}
-
-impl Model for PassedBounds {
-    ghost Value = { List ClosureBounds };
-
-    ghost PassedBounds = {
-        λ all by_type by_function. all
-    };
-}
-
-impl PassedBounds {
-    pub fn new() -> Self
-        ensures { result ≡ [] }
-    {
-        PassedBounds {
-            all: Vec::new(),
-            by_type: ItemIndex::new(),
-            by_function: ItemIndex::new(),
-        }
-    }
-
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.all.is_empty()
-    }
-
-    pub fn add(&mut self, bounds: ClosureBounds)
-        ensures {
-            (lifetimes : ℕ)
-            → All (InheritsFrom lifetimes) self.old
-            → InheritsFrom lifetimes bounds
-            → All (InheritsFrom lifetimes) self.new
+impl ClosureBounds {
+    /// Says whether the maker can be asked for bounds that imply this one, and adds those to `assumed`.
+    pub fn try_add_stronger(
+        &mut self,
+        relations: &Relations,
+        bound: Unmet,
+        assumed: &mut Vec<(Subject, Lifetime)>,
+    ) -> bool
+        requires regions { self.old.regions.end ≤ relations.now.tables.regions }
+        requires inherits { InheritsFrom self.old.inherited self.old }
+        ensures regions { self.new.regions.end ≤ relations.now.tables.regions }
+        ensures inherits {
+            (self.new.inherited ≡ self.old.inherited) × InheritsFrom self.new.inherited self.new
         }
     {
-        if let Some(closure) = bounds.closure
-            && !bounds.outlives.is_empty()
-        {
-            match self.by_type.get(closure) {
-                Some(position) => self.all[position].add_from(&bounds),
-                None => self.add_first(closure, bounds),
+        let shorter = self.shared_above(relations, bound.shorter);
+        let mut origins = Preorder::new(bound.longer);
+        while let Some(origin) = origins.next() {
+            if relations.is_known(origin, bound.shorter) {
+                continue;
+            }
+
+            let longer = self.shared_below(relations, origin);
+            if self.try_add(
+                relations,
+                Unmet {
+                    longer,
+                    shorter,
+                    ..bound
+                },
+            ) {
+                assumed.push((relations.subject(longer), lifetime_of(shorter)));
+            } else if !relations.enter_arguments(&mut origins, origin) {
+                return false;
             }
         }
+        true
     }
 
-    fn add_first(&mut self, closure: ItemId, bounds: ClosureBounds)
-        ensures { self.new ≡ self.old ++ [ bounds ] }
+    /// A shortest lifetime that outlives `origin` and that the maker can name. For one that the closure binds,
+    /// that is `'static`, unless a parameter implies another, as `&'scope Scope<'env>` does.
+    fn shared_above(&self, relations: &Relations, origin: OriginId) -> OriginId
+        requires { self.now.regions.end ≤ relations.now.tables.regions }
     {
-        let position = self.all.len();
-        self.all.push(bounds);
-        self.by_type.insert(closure, position);
-        self.by_function
-            .insert(closure.child(body::CLOSURE_AS_FUNCTION), position);
+        if self.is_shared(relations, origin) {
+            return origin;
+        }
+        let (mut named, mut shortest) = (relations.tables.named_origins(), static_origin());
+        while let Some(other) = named.pop_front() {
+            if relations.is_known(other, origin)
+                && relations.is_known(shortest, other)
+                && self.is_shared(relations, other)
+            {
+                shortest = other;
+            }
+        }
+        shortest
     }
 
-    pub(super) fn of_type(&self, closure: ItemId) -> Option<&ClosureBounds>
-        ensures { IfSome result λ it. Contains self.now it.now }
+    /// For an associated type that the maker can't name, a longest lifetime that bounds it and that the
+    /// maker can. Otherwise, or if there is none, it is `origin`.
+    fn shared_below(&self, relations: &Relations, origin: OriginId) -> OriginId
+        requires { self.now.regions.end ≤ relations.now.tables.regions }
     {
-        Some(&self.all[self.by_type.get(closure)?])
+        if self.is_shared(relations, origin)
+            || matches!(relations.subject(origin), Subject::Lifetime(_))
+        {
+            return origin;
+        }
+
+        // The function's lifetimes come first. The closure's own may be those of brief borrows, so they
+        // don't count once the function is seen to bound the type's arguments.
+        let (mut named, mut longest, mut by_arguments) = (
+            relations.tables.named_origins(),
+            None,
+            false,
+        );
+        while let Some(other) = named.pop_front() {
+            let is_inherited = other.index() as usize <= self.inherited;
+            if !relations.assumptions.has_chain(origin, other) {
+                by_arguments |= is_inherited && relations.is_known(origin, other);
+            } else if (is_inherited || !by_arguments)
+                && !matches!(longest, Some(it) if !relations.is_known(other, it))
+                && self.is_shared(relations, other)
+            {
+                longest = Some(other);
+            }
+        }
+        longest.unwrap_or(origin)
     }
 
-    pub(super) fn of_function(&self, function: ItemId) -> Option<&ClosureBounds>
-        ensures { IfSome result λ it. Contains self.now it.now }
+    fn is_shared(&self, relations: &Relations, origin: OriginId) -> bool
+        requires { self.now.regions.end ≤ relations.now.tables.regions }
     {
-        Some(&self.all[self.by_function.get(function)?])
+        to_shared(relations, self.regions, self.inherited, origin).is_some()
     }
 }

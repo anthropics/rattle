@@ -1,93 +1,144 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The futures that traits' impls return. Each is a part of its impl, so whatever mentions the impl
-//! depends on it.
+//! Which bounds have the same ghost members, if a header reaches one trait by two routes.
 
-use super::{DataRef, HeadRef, ItemRef, KindRef, OwnerRef};
-use crate::{ItemKind, Origin};
-use base::ItemId;
-use std::collections::BTreeSet;
+use super::members::reached_from;
+use super::{HeadRef, ItemRef, KindRef, OwnerRef, PartRef, TraitImplRef, TraitRef, TypeRef};
+use crate::{Head, ItemKind, LangItem};
 
-impl<'a> DataRef<'a> {
-    /// Whether it is the future of an `async` method of a trait's impl.
-    pub fn is_impl_result(self) -> bool {
-        let items = self.item().items().get();
-        if let Origin::Coroutine(id) = self.get().origin()
-            && let Some(function) = items.find(id)
-            && let ItemKind::Function(signature) = function.kind()
-        {
-            return items.is_in_table(signature.owner());
+impl<'a> TraitRef<'a> {
+    /// A `Copy` type has a second impl of `Drop` and of `Clone`, so two routes to those may differ.
+    pub fn shares_members(self) -> bool {
+        self.get().has_contracts()
+            && !matches!(self.item().lang(), Some(LangItem::Drop | LangItem::Clone))
+    }
+
+    /// Whether this part is a condition that no contracts in or below this trait could cite.
+    /// A caller may assume the trait at a type that has an impl, so that bound shares only within itself.
+    pub fn keeps_apart(self, index: usize) -> bool {
+        match self.condition(index) {
+            Some(of) => !self.shares_members() && !self.passes_on(of),
+            None => false,
+        }
+    }
+
+    /// This part's trait, if it is a *condition*, which is a bound on a parameter.
+    fn condition(self, index: usize) -> Option<TraitRef<'a>> {
+        match self.parts().get(index).copied() {
+            Some(PartRef::Witness(bound))
+                if !matches!(bound.subject.head(), Head::Parameter(0) | Head::Part(_)) => Some(
+                bound.of,
+            ),
+            _ => None,
+        }
+    }
+
+    /// Whether its bounds lead to a trait that shares its members, and those of a condition that this one implies.
+    fn passes_on(self, condition: TraitRef<'a>) -> bool {
+        let implied = reached_from(vec![condition]);
+        for of in reached_from(vec![self]) {
+            for index in 0..of.get().parts().len() {
+                if of.shares_members()
+                    && let Some(other) = of.condition(index)
+                    && other.shares_members()
+                    && is_among(other, implied.as_slice())
+                {
+                    return true;
+                }
+            }
         }
         false
     }
-}
 
-impl<'a> ItemRef<'a> {
-    /// Each such type that its header mentions, itself or through impls. A method mentions its own impl.
-    pub fn impl_results(self) -> Vec<DataRef<'a>> {
-        let mut roots = vec![self];
-        if let KindRef::Function(function) = self.kind()
-            && let OwnerRef::Impl(owner) = function.owner()
-        {
-            roots.push(owner.item());
-        }
-        ItemRef::results_from(roots)
-    }
+    /// The impls that may meet this part, if it is a condition that shares its members. They have no
+    /// name and no generics, and their `Self` has this head.
+    pub fn impls_for_condition(self, index: usize, head: Head) -> Vec<TraitImplRef<'a>> {
+        let (items, mut found) = (self.item().items(), Vec::new());
+        let of = match self.condition(index) {
+            Some(of) if of.shares_members() => of,
+            _ => return found,
+        };
 
-    /// Those that its header names.
-    pub fn futures(self) -> Vec<DataRef<'a>> {
-        let mut found = Vec::new();
-        for ty in self.types() {
-            if let HeadRef::Named(it) = ty.head_ref()
-                && matches!(it.get().origin(), Origin::Coroutine(_))
+        for item in items.get().all() {
+            let generics = item.generics();
+            if matches!(item.kind(), ItemKind::Impl(_))
+                && generics.parameters().is_empty()
+                && generics.lifetimes().is_empty()
+                && generics.levels().is_empty()
+                && !item.is_named_impl()
+                && let Some(it) = items.find_trait_impl(item.id())
+                && it.bound.of.id() == of.id()
+                && it.bound.subject.head() == head
+                && !may_bring_generics(it.bound.ty)
             {
                 found.push(it);
             }
         }
         found
     }
+}
 
-    /// Like [`Self::impl_results`], without a method's own impl.
-    pub fn impl_results_in_header(self) -> Vec<DataRef<'a>> {
-        ItemRef::results_from(vec![self])
+fn is_among(wanted: TraitRef<'_>, all: &[TraitRef<'_>]) -> bool {
+    for of in all {
+        if of.id() == wanted.id() {
+            return true;
+        }
+    }
+    false
+}
+
+/// A header is also generic over the contracts of the code in it, and over its types' ghost parameters.
+fn may_bring_generics(header: TypeRef<'_>) -> bool {
+    let mut pending = vec![header];
+    while let Some(ty) = pending.pop() {
+        match ty.head_ref() {
+            HeadRef::Plain(Head::Function { .. } | Head::Dyn) => return true,
+            HeadRef::Named(it) if it.takes_ghosts() => return true,
+            HeadRef::Bound { of, .. } if !of.ghost_sources().is_empty() => return true,
+            _ => {}
+        }
+        for child in ty.children() {
+            pending.push(child);
+        }
+    }
+    false
+}
+
+impl<'a> ItemRef<'a> {
+    /// Whether the conditions in this parameter's bound may have their impls' members. Under
+    /// `trait Finds<K: Ord>`, the `u8: Ord` of `Q: Finds<u8>` has, since a body passes that impl for it.
+    /// A trait's bounds don't, nor a method's own in a table, since those are stated at any types.
+    pub fn may_use_impls(self, parameter: u32) -> bool {
+        let item = match self.hiding_function() {
+            Some(function) => function.item(),
+            None => self,
+        };
+        if matches!(item.first_unshared_parameter(), Some(first) if first <= parameter) {
+            return false;
+        }
+        match item.kind() {
+            KindRef::Function(it) => !matches!(it.owner(), OwnerRef::Trait(..)),
+            KindRef::Impl(_) => true,
+            _ => false,
+        }
     }
 
-    fn results_from(mut pending: Vec<ItemRef<'a>>) -> Vec<DataRef<'a>> {
-        let (mut found, mut seen) = (Vec::new(), BTreeSet::<ItemId>::new());
-        while let Some(item) = pending.pop() {
-            let mut named = item.returned_by_methods();
-            for ty in item.types() {
-                match ty.head_ref() {
-                    HeadRef::Impl(it) => {
-                        if seen.insert(it.id()) {
-                            pending.push(it.item());
-                        }
-                    }
-                    HeadRef::Named(it) if it.is_impl_result() => named.push(it),
-                    _ => {}
-                }
-            }
-
-            for it in named {
-                if seen.insert(it.id()) {
-                    found.push(it);
-                }
-            }
+    /// A call through a witness picks a method's own bounds without knowing its impl's. So the bounds from
+    /// this parameter on share nothing with the earlier ones.
+    pub fn first_unshared_parameter(self) -> Option<u32> {
+        let KindRef::Function(function) = self.kind() else {
+            return None;
+        };
+        let is_in_a_table = match function.owner() {
+            OwnerRef::Trait(..) => true,
+            OwnerRef::Impl(owner) => owner.trait_of().is_some(),
+            _ => false,
+        };
+        if is_in_a_table {
+            Some(self.generics().inherited())
+        } else {
+            None
         }
-        found
-    }
-
-    /// For an impl. Its trait has a family for each.
-    fn returned_by_methods(self) -> Vec<DataRef<'a>> {
-        let mut returned = Vec::new();
-        if let KindRef::Impl(it) = self.kind()
-            && matches!(it.trait_of(), Some(of) if of.get().has_family())
-        {
-            for method in it.methods() {
-                returned.append(&mut method.item().futures());
-            }
-        }
-        returned
     }
 }

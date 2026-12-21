@@ -2,156 +2,99 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Machine.Prog
-public import X86.Machine.Accept
-public import X86.Machine.ReadAhead
+public import X86.State.Interrupt
+public import X86.Machine.Request
 
-/-! The state of one logical processor, and the events it exchanges with memory and the platform.
-Its rules are in `Step`. -/
+/-! The free monad over `Req`, with early exits. An instruction that loads from `loc` and returns
+the value is `ask (.load loc) fun v => ret v`. The machine answers one request per step, so other
+processors can run between any two requests of an instruction. -/
 
 @[expose] public section
 namespace X86
 
-/-! ## State -/
+/-- What the model leaves out at a stuck state: an encoding, a kind of memory or caching, a system
+feature, or running code that changed after it was fetched. -/
+inductive Unmodelled
+  | instruction | memory | system | staleCode
+  /-- A host misused the structures that control its guest. -/
+  | controlBlock
+  deriving DecidableEq
 
-/-- What a processor begins. -/
-inductive EntryPoint
-  | instruction
-  /-- The response to an exception just raised. A pending INIT may replace a single-step trap. -/
-  | exception (e : Exception)
-  /-- The response to an interrupt, which may have ended a stop. -/
-  | accepted (e : Accepted) (stopped : Option Stop)
+/-- Why a processor runs nothing. -/
+inductive Stop
+  /-- It waits for an interrupt. -/
+  | halted
+  /-- As `halted`, but it may resume at any time. `masked` asks to wake on an interrupt that IF
+  holds back (`Processor.wakeDue`). -/
+  | waiting (masked : Bool)
+  | shutdown
+  /-- After INIT, it waits for a startup signal. -/
+  | waitForSipi
 
-/-- An instruction set: what a processor with these registers does at each entry point. -/
-abbrev Isa := CpuModel → Regs → EntryPoint → Prog Regs
-
-inductive Status
-  | ready
-  | stopped (s : Stop)
-  | running (entry : EntryPoint) (rest : Prog Regs)
-
-/-- The processor has requests left to make. -/
-def Status.asking : Status → Bool
-  | .running _ (.ask _ _) => true
-  | _ => false
-
-def Status.stop? : Status → Option Stop
-  | .stopped s => some s
-  | .ready | .running _ _ => none
-
-structure Processor extends mmu : Mmu where
-  /-- The registers as last saved. A fault restores them, and paging and `Accept` read them. -/
-  regs : Regs
-  status : Status
-  apic : Apic
-  /-- What was read ahead of a page walk. -/
-  readAhead : Option ReadAhead
-
-def Processor.enter (c : Processor) (isa : Isa) (cpu : CpuModel) (entry : EntryPoint) : Processor :=
-  { c with status := .running entry (isa cpu c.regs entry) }
-
-/-! ## Events -/
-
-inductive ProcessorEvent
-  | tau
-  | memory (e : MemEvent)
-  /-- A request to the platform, with its answer. -/
-  | platform (q : PlatformReq) (a : q.Ans)
-  | receive (m : ApicSignal)
-  /-- What began at `entry` ends, and `r` is saved. The processor may then stop, as after HLT, a
-  triple fault or INIT. Each round of a repeated instruction and each refetch also commits. -/
-  | commit (entry : EntryPoint) (r : Regs)
-  /-- What began ends in an exception. -/
+/-- How a computation ends early. The saved registers stay. -/
+inductive Exit
   | raise (e : Exception)
-  | interrupt (e : Accepted)
-  /-- An access the hardware makes unasked. -/
-  | speculative (e : MemEvent)
-  /-- Bytes read earlier take the place of this access. -/
-  | early (e : MemEvent)
-  /-- A cached walk is dropped. -/
-  | evict
+  | stop (s : Stop)
+  /-- Go on from the saved registers, as a switch between host and guest does. -/
+  | resume
+  /-- The model makes no claim about what the processor does next. -/
+  | stuck (reason : Unmodelled)
 
-def ProcessorEvent.ofTranslation : Option MemEvent → ProcessorEvent
-  | some e => .memory e
-  | none => .tau
+/-- A computation that interacts with the machine through requests. -/
+inductive Prog (α : Type)
+  | ret (a : α)
+  | exit (x : Exit)
+  | ask (q : Req) (k : q.Ans → Prog α)
 
-def ProcessorEvent.access : ProcessorEvent → Option MemEvent
-  | .memory e | .speculative e => some e
-  | .tau | .platform _ _ | .receive _ | .commit _ _ | .raise _ | .interrupt _ | .early _
-  | .evict => none
+namespace Prog
+variable {α β : Type}
 
-def ProcessorEvent.isLocal : ProcessorEvent → Bool
-  | .tau | .commit _ _ | .raise _ | .interrupt _ | .early _ | .evict => true
-  | .memory _ | .platform _ _ | .receive _ | .speculative _ => false
+@[inline_if_reduce] def bind : Prog α → (α → Prog β) → Prog β
+  | .ret a, f => f a
+  | .exit x, _ => .exit x
+  | .ask q k, f => .ask q fun a => bind (k a) f
 
-def ProcessorEvent.isWalkUpdate : ProcessorEvent → Bool
-  | .memory (.walkUpdate _) => true
-  | .tau | .memory _ | .platform _ _ | .receive _ | .commit _ _ | .raise _ | .interrupt _
-  | .speculative _ | .early _ | .evict => false
+instance : Monad Prog where
+  pure := .ret
+  bind := bind
 
-/-! ## When an interrupt is let in -/
+def request (q : Req) : Prog q.Ans := .ask q .ret
 
-/-- The events for guest mode that end a stop. SDM 3C 29.7.2. -/
-def Stop.endedBy : Stop → Arrival → Bool
-  | .halted, x | .waiting _, x => x != .sipi
-  | .shutdown, x => [.init, .nmi, .virtualNmi, .preemption].contains x
-  | .waitForSipi, x => x == .sipi
+def anyUpTo (bound : Nat) : Prog Nat := if bound == 0 then pure 0 else request (.any bound)
 
-def Stop.accepts : Stop → Accepted → Bool
-  | s, .diverted x => s.endedBy x
-  | _, .init | .halted, .deliver _ | .waiting _, .deliver _ => true
-  | .waitForSipi, .sipi _ | .shutdown, .ignoredInit => true
-  | .shutdown, .deliver e => e.isNmi
-  | .waitForSipi, .deliver _ | _, .user | _, .ignoredInit | _, .sipi _ => false
+def anyBool : Prog Bool := do return (← anyUpTo 1) != 0
 
-/-- Whether the event is let in. Between instructions only the listed events are handed to guest
-mode, whose virtual events and timer wait for the start of the next instruction. -/
-def Status.accepts : Status → Accepted → Bool
-  | .ready, .diverted x => [.init, .nmi, .interrupt, .doorbell].contains x
-  | .ready, .init | .ready, .deliver _ | .ready, .user => true
-  | .ready, .ignoredInit | .ready, .sipi _ | .running _ _, _ => false
-  | .stopped s, e => s.accepts e
+def shows (d : Choice) : Prog Bool := request (.choice d)
 
-/-! ## Translations and virtual machines -/
+/-- `shows d` if it `matters`, and otherwise false without asking. -/
+abbrev showsIf (d : Choice) (matters : Bool) : Prog Bool := if matters then shows d else pure false
 
-def Req.lookup : Req → Option Lookup
-  | .translate la acc => some (.linear la acc)
-  | .translatePhysical a kind => some (.physical a kind)
-  | _ => none
+def mapM (f : α → Prog β) : List α → Prog (List β)
+  | [] => pure []
+  | a :: rest => do
+    let b ← f a
+    let bs ← mapM f rest
+    pure (b :: bs)
 
-namespace Processor
+def forM (f : α → Prog Unit) : List α → Prog Unit
+  | [] => pure ()
+  | a :: rest => do
+    f a
+    forM f rest
 
-def changeTlb (c : Processor) (v : TlbOp) : Processor :=
-  { c with mmu := c.mmu.change c.regs.paging v }
+/-- Return a fault instead of raising it. -/
+def attempt : Prog α → Prog (Sum Exception α)
+  | .ret a => .ret (.inr a)
+  | .exit (.raise e) => .ret (.inl e)
+  | .exit x => .exit x
+  | .ask q k => .ask q fun a => attempt (k a)
 
-def answerVirt (c : Processor) (isRam : PAddr → Bool) : (q : VirtReq) → q.Ans
-  | .notify _ => ()
-  | .isRam a => isRam a
-  | .unflushed => c.guestTlb.clashes c.regs.paging
-  | .caches asid => c.guestTlb.linear.any (·.1.asid == asid)
-  | .logged => c.guestTlb.log
+/-- `none` if the tree faults or is stuck. -/
+def toOption : Prog α → Prog (Option α)
+  | .ret a => .ret (some a)
+  | .exit (.raise _) | .exit (.stuck _) => .ret none
+  | .exit x => .exit x
+  | .ask q k => .ask q fun a => toOption (k a)
 
-/-- The leases that the processor may use now: only between instructions, and only in a guest or
-in the kernel of an Intel host. -/
-def leases (c : Processor) : List Lease :=
-  match c.status with
-  | .running _ _ => []
-  | _ =>
-    if c.regs.virt.inGuest || (c.regs.cpl == ring0 && !c.regs.virt.isBare) then c.regs.virt.leases
-    else []
-
-/-- Two accesses may come unasked. An implicit write to a leased byte updates the lease. A load that
-finds leased bytes changed leaves the processor stuck. SDM 3C 27.11, APM 2 15.5.1. -/
-def useLease (c : Processor) : MemEvent → Option Processor
-  | .rmw .implicit [y] =>
-    let virt := { c.regs.virt with leases := c.leases.map (·.afterWrite y) }
-    if c.leases.any (·.admits y.addr) then some { c with regs.virt := virt }
-    else none
-  | .load bytes =>
-    if c.leases.any (·.brokenBy bytes) then
-      some { c with status := .running .instruction (.exit (.stuck .controlBlock)) }
-    else none
-  | _ => none
-
-end Processor
+end Prog
 end X86

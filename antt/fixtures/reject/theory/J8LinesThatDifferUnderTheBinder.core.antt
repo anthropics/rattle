@@ -1,10 +1,22 @@
 -- expect: reject [TypeMismatch] claim
--- theory: J8.c3
--- twin: accept/theory/J8CongruenceAtALine.core.antt; broken: the second codomain is on φ ∨ j = 1
+-- theory: J8.d, J8.1
+-- twin: accept/theory/J8AnElementPassesThroughAnExtentOfItsOwnBase.core.antt; broken: out is from the extent of Empty, into Empty, and x is still in that of Bool
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J8 (c) at J3 asks the codomains equal under the binder, and so i = 0 ∨ φ
--- equal to φ ∨ i = 1 at a generic i. No other rule of J8 applies.
+-- docs/kernel/theory.md, J8 (d): with no face the partial elements say nothing, and the bases alone
+-- tell two extents apart. Were they not compared, out_s would carry true into the empty type.
 
-claim : (φ : 𝔽) (A : 𝕀 → Type 0) → ((i : 𝕀) → [i = 0 ∨ φ] → A i) → (j : 𝕀) → [φ ∨ j = 1] → A j
-claim = λ (φ : 𝔽) A l. l
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+data Empty : Type 0 where
+
+out : Sub Empty [⊥ ↦ []] → Empty
+out = λ s. out_s s
+
+x : Sub Bool [⊥ ↦ []]
+x = in_s true
+
+claim : Empty
+claim = out x

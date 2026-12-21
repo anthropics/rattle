@@ -1,19 +1,19 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [BoundaryMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "A reference to a sealed constant": f ≡ δf holds where Υ υf does, and nowhere else.
--- twin: accept/sealed/UnderItsSymbolASealedConstantIsItsTerm.core.antt; its `plainly`; broken: the hypothesis Υ υf
+-- A seal over two symbols stays shut under one of them and a third, after it was opened under both.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data N : Type 0 where
+  z : N
+  s : N → N
 
-symbol υf
+symbol u0
 
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
+symbol u1
 
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
+symbol u2
 
-claim : (k : (ℕ → ℕ) → Type 0) → k f → k δf
-claim = λ k x. x
+sealed a : Sub N [Υ u0 ∧ Υ u1 ↦ z]
+
+t : N
+t = let l : [Υ u0] → [Υ u1] → Path N a z = λ [Υ u0]. λ [Υ u1]. ⟨i⟩ z in let r : [Υ u2] → [Υ u1] → Path N a z = λ [Υ u2]. λ [Υ u1]. ⟨i⟩ z in z

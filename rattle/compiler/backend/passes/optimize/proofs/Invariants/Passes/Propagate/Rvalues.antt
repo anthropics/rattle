@@ -2,53 +2,105 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rvalues {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
-from Rattle.mir.specs.Meaning use operand_of, project
+mod Turns {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mir.specs.Left use bodies_left, tagged_left
+from Rattle.mir_optimizer.contracts {𝓁} use passes-propagate-turns-Trial-invariant-as-written
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Propagating.Facts use HasEach, HasPlace, place_at
-from Rattle.mir_optimizer.specs.Propagating.Knowledge use Moves, Stands, room, seen
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Propagating use IfFactsIn, ValuesIn
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use PlaceIn, StepIn
-from Rattle.mir_optimizer.specs.Traversal.Scoping use StepsName, below
-from RattleDenotation.Context use Context
+from Rattle.mir_optimizer.specs.Propagating.Knowledge use room
+from Rattle.mir_optimizer.specs.Propagating.Propagation use AreCounters
+from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped, StepsName, WholeNames, below
 from RattleLanguage.Proofs.Options use All
-from RattleLanguage.Syntax use Operand, Place
-from RattleMirOptimizer.Operands use EachBy
-from native.List use length
-from std.List use List, map, ◌++◌
+from RattleLemmas.Quantifiers use All as Each
 from std.Path use ◌≡◌
 
-abbrev pub passes-propagate-rvalues-impl-Knowledge-add_steps :
-    goal.passes-propagate-rvalues-impl-Knowledge-add_steps-given {0}
-passes-propagate-rvalues-impl-Knowledge-add_steps = record {
-  steps = λ now. record {
-    learns :
-        (context : Context) (start : Place)
-        → Moves context (seen now.self.now) start (place_at now.args.place.old)
-        → (p : Place) × (project p now.steps ≡ project start now.args.steps)
-          × Moves context (seen now.self.now) p (place_at now.place.old);
-    left : StepsName (below (room now.self.now)) now.steps;
-    names : HasPlace (room now.self.now) now.place.old;
-    typed : IfFactsIn now.self.now.facts λ count.
-        All (StepIn count) now.args.steps
-        → PlaceIn count (place_at now.args.place.old)
-        → All (StepIn count) now.steps × PlaceIn count (place_at now.place.old);
+abbrev pub passes-propagate-turns-impl-Trial-k-is_entry :
+    goal.passes-propagate-turns-impl-Trial-k-is_entry-given {0}
+passes-propagate-turns-impl-Trial-k-is_entry = record {
+  loop-step = λ now. StepsName (below (room now.self.now.knowledge.now)) now.step-iterator;
+}
+
+abbrev pub passes-propagate-turns-jump : goal.passes-propagate-turns-jump-given {0}
+passes-propagate-turns-jump = record {
+  loop-count = λ now.
+      (locals : ℕ)
+      → All (λ it. IsScoped locals it.0) (bodies_left now.args.later.old)
+      → All (λ it. IsScoped locals it.0) (bodies_left now.later.old);
+}
+
+abbrev pub passes-propagate-turns-impl-Trial-k-leave :
+    goal.passes-propagate-turns-impl-Trial-k-leave-given {0}
+passes-propagate-turns-impl-Trial-k-leave = record {
+  loop-count = λ now. record {
+    valid : passes-propagate-turns-Trial-invariant-as-written now.self.old;
+    same : now.self.old.knowledge.now ≡ now.args.self.old.knowledge.now;
+    later :
+        All (λ it. IsScoped (room now.args.self.old.knowledge.now) it.0)
+          (bodies_left now.later.old);
   };
 }
 
-abbrev pub passes-propagate-rvalues-impl-Knowledge-values :
-    goal.passes-propagate-rvalues-impl-Knowledge-values-given {0}
-passes-propagate-rvalues-impl-Knowledge-values = record {
-  operands = λ now. record {
-    learns :
-        (done : List Operand) × ((done ++ map operand_of now.operands)
-          ≡ map operand_of now.args.operands)
-        × EachBy (Stands (seen now.self.now)) done (map operand_of now.values);
-    left : HasEach (room now.self.now) now.operands;
-    names : HasEach (room now.self.now) now.values;
-    typed : IfFactsIn now.self.now.facts λ count.
-        ValuesIn count now.args.operands → ValuesIn count now.operands × ValuesIn count now.values;
-    count : length now.values + length now.operands ≡ length now.args.operands;
+abbrev pub passes-propagate-turns-impl-Trial-k-pass :
+    goal.passes-propagate-turns-impl-Trial-k-pass-given {0}
+passes-propagate-turns-impl-Trial-k-pass = record {
+  loop-walk = λ now. record {
+    valid : passes-propagate-turns-Trial-invariant-as-written now.self.old;
+    same : now.self.old.knowledge.now ≡ now.args.self.old.knowledge.now;
+    left :
+        All (λ it. WholeNames (below (room now.args.self.old.knowledge.now)) it.0)
+          (tagged_left now.walk);
   };
+}
+
+abbrev pub passes-propagate-turns-impl-Trial-k-place :
+    goal.passes-propagate-turns-impl-Trial-k-place-given {0}
+passes-propagate-turns-impl-Trial-k-place = record {
+  loop-step = λ now. StepsName (below (room now.args.self.old.knowledge.now)) now.step-iterator;
+  loop-step-2 = λ now. record {
+    valid : passes-propagate-turns-Trial-invariant-as-written now.self.old;
+    same : now.self.old.knowledge.now ≡ now.args.self.old.knowledge.now;
+    left : StepsName (below (room now.args.self.old.knowledge.now)) now.step-iterator;
+  };
+}
+
+abbrev pub passes-propagate-turns-impl-Trial-k-turn :
+    goal.passes-propagate-turns-impl-Trial-k-turn-given {0}
+passes-propagate-turns-impl-Trial-k-turn = record {
+  loop-later = λ now. record {
+    valid : passes-propagate-turns-Trial-invariant-as-written now.self.old;
+    same : now.self.old.knowledge.now ≡ now.args.self.old.knowledge.now;
+    later :
+        All (λ it. IsScoped (room now.args.self.old.knowledge.now) it.0) (bodies_left now.later);
+  };
+}
+
+abbrev pub passes-propagate-turns-try_turns : goal.passes-propagate-turns-try_turns-given {0}
+passes-propagate-turns-try_turns = record {
+  loop-turn = λ now.
+      loops.Ranged now.turn-initial (λ at. now.turn-initial ≤ now.turn-end → at ≤ now.turn-end)
+        now.turn
+        λ turn-at.
+          (now.trial.knowledge.now ≡ now.args.knowledge.now)
+          × AreCounters (room now.args.knowledge.now) now.first.counters;
+}
+
+abbrev pub passes-propagate-turns-impl-Trial-k-join :
+    goal.passes-propagate-turns-impl-Trial-k-join-given {0}
+passes-propagate-turns-impl-Trial-k-join = record {
+  loop-local =
+      λ now. loops.Counted now.local-iterator-initial now.local-iterator λ local-index. Unit;
+  loop-local-2 =
+      λ now. loops.Counted now.local-iterator-initial now.local-iterator λ local-2-index. Unit;
+}
+
+abbrev pub passes-propagate-turns-impl-Trial-k-keep :
+    goal.passes-propagate-turns-impl-Trial-k-keep-given {0}
+passes-propagate-turns-impl-Trial-k-keep = record {
+  loop-local = λ now.
+      loops.Counted now.local-iterator-initial now.local-iterator
+        λ local-index. Each (λ it. it.0 < room now.args.self.old.knowledge.now) now.kept;
+  loop-local-in-None = λ now.
+      loops.Counted now.local-iterator-initial now.local-iterator
+        λ local-in-None-index. Each (λ it. it.0 < room now.args.self.old.knowledge.now) now.kept;
 }

@@ -1,26 +1,38 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a contract sees of a `Reader`.
---
--- `Slots` is the engine's private store, and `build_of` gives the `Build` that it stands for.
-from Rattle.engine.specs.Build use Build
-from Rattle.engine.specs.Internal.Store use Slots, build_of
-from Rattle.engine.specs.Table use Table, ◌⊆◌
+-- Tables of keys and values, and the ways that the spec compares them.
+from std.List use List, ◌∷◌
+from std.Logic use ◌↔◌, ◌≢◌
 from std.Path use ◌≡◌
 
-pub record Reading (K V : Type 0) : Type 0 where
-  -- What the reader reads from. A query only has to keep it, and sees it as `available`.
-  pub store : Slots K V
-  -- What the query's result may depend on. If reads aren't recorded, that is everything available.
-  pub reads : Table K V
+abbrev pub Table : Type 0 → Type 0 → Type 0
+Table K V = List (K × V)
+
+pub data Has {K V : Type 0} : Table K V → K → V → Type 0 where
+  here : {rest : Table K V} {key : K} {value : V} → Has ((key, value) ∷ rest) key value
+  there : {entry : K × V} {rest : Table K V} {key : K} {value : V}
+      → Has rest key value
+      → Has (entry ∷ rest) key value
 
 mod _ {K V : Type 0} where
-  -- The build so far.
-  abbrev pub available : Reading K V → Build K V
-  available reader = build_of reader.store
+  abbrev pub HasKey : Table K V → K → Type 0
+  HasKey table key = (value : V) × Has table key value
 
-  -- `new` is `old` after some more reads.
-  pub record Extends (old new : Reading K V) : Type 0 where
-    pub store : new.store ≡ old.store
-    pub reads : old.reads ⊆ new.reads
+  infix 50 ◌⊆◌
+  abbrev pub ◌⊆◌ : Table K V → Table K V → Type 0
+  a ⊆ b = (key : K) (value : V) → Has a key value → Has b key value
+
+  -- The same entries, in any order.
+  infix 50 ◌≈◌
+  abbrev pub ◌≈◌ : Table K V → Table K V → Type 0
+  a ≈ b = (a ⊆ b) × (b ⊆ a)
+
+  -- No key has two values.
+  abbrev pub IsMap : Table K V → Type 0
+  IsMap table = (key : K) (x y : V) → Has table key x → Has table key y → x ≡ y
+
+  -- `new` is `old` with `key` set to `value`.
+  abbrev pub Sets : Table K V → K → V → Table K V → Type 0
+  Sets old key value new =
+      Has new key value × ((other : K) (x : V) → other ≢ key → Has new other x ↔ Has old other x)

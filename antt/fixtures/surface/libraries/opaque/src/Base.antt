@@ -1,14 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module Base of the library fixture `opaque` (its README.md).
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-infix 4 ◌≡◌
-abbrev pub ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev pub refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
+-- Module BehindPackageANameBeingDeclaredHidesNoPath of the library fixture `opaque` (its README.md). Behind `package.` the first name is a
+-- library's, whatever is being declared: on the declaration's own `unfolding` line, after `unfold`, and in a term.
+opaque : Type 1
+unfolding package.opaque.Shown.sh
+opaque = unfold package.opaque.Shown.sh in package.opaque.Shown.sh

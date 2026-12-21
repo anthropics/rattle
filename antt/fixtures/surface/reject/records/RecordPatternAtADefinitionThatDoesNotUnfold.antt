@@ -1,19 +1,15 @@
--- expect: reject [ExpectedRecord] f
--- message: to compute this type further antt would have to unfold
+-- expect: reject [TypeMismatch] g
+-- message: the field `f` takes implicit arguments, and a name bound by a pattern cannot take them
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/surface-syntax.md §2.2 "A record type with no name" (its pattern): a definition is abstract unless it says otherwise, so `T` is no record here. The refusal
--- says so, and what to write, as the refusal of `t.x` does.
--- twin: accept/records/RecordPatternAtADeclaredRecord.antt; its `length`; broken: the type stands behind a definition that does not unfold
+-- docs/surface-syntax.md §2.2 "A record type with no name" (the pattern at a declared record): so too where the implicit argument is not the first.
+-- twin: accept/records/RecordPatternAtADeclaredRecord.antt; its `blank`; broken: a name at a field whose second argument is implicit
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-record S : Type 0 where
-  x : ℕ
+record R : Type 1 where
+  f : ℕ → {A : Type 0} → A → A
 
-T : Type 0
-T = S
-
-f : T → ℕ
-f = λ record { x = b }. b
+g : R → ℕ
+g = λ record { f = p }. p zero ℕ zero

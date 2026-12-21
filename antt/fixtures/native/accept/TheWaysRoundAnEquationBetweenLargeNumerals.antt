@@ -1,35 +1,63 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Where the result type names the matched value, or the match is an `elim`
--- expression that is not in tail position, an index equation between two equal numerals is still taken apart a layer at a time, and
--- at a large numeral the step limit stops it. The refusal names two ways round. Both state no equation, and cost the same at every
--- numeral. These are they, at 10^12.
-from Prim.Native.Nat use ℕ, zero, suc
+-- Two records have fields of the same names. A lemma's bundle is not read off a projection of the other record, so it is found by look-up.
 
-data T : ℕ → Type 0 where
-  c : T 1000000000000
-  d : {n : ℕ} → T n → T (suc n)
+infix 4 ◌≡◌
+abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
--- an `elim` expression with its motive written: the eliminator itself. The fields come at their constructors' own indices (`y : T n` for
--- an `n` of which nothing is known), and every constructor has its case
-abbrev written : T 1000000000000 → ℕ
-written x = suc (elim x as (λ k t. ℕ) [ c ↦ 1 | d y ↦ 2 ])
+record Mul (A : Type 0) : Type 0 where
+  mul : A → A → A
 
-abbrev written-c : Id ℕ (written c) 2
-written-c = refl
+infixl 70 ◌*◌
+abbrev ◌*◌ : {A : Type 0} ⦃i : Mul A⦄ → A → A → A
+◌*◌ ⦃i⦄ = i.mul
 
--- a match at a variable index, in a helper that takes the index as an argument of its own. Its result type may name the value
-abbrev P : {n : ℕ} → T n → Type 0
-P c = ℕ
-P (d y) = ℕ
+record Semigroup (A : Type 0) : Type 0 where
+  to_mul : Mul A
+  assoc : (a b c : A) → to_mul.mul (to_mul.mul a b) c ≡ to_mul.mul a (to_mul.mul b c)
 
-abbrev helper : {n : ℕ} → (x : T n) → P x
-helper c = 1
-helper (d y) = 2
+record Monoid (A : Type 0) : Type 0 where
+  one : A
+  to_mul : Mul A
+  assoc : (a b c : A) → to_mul.mul (to_mul.mul a b) c ≡ to_mul.mul a (to_mul.mul b c)
 
-abbrev wanted : (x : T 1000000000000) → P x
-wanted x = helper x
+instance abbrev sg_mul : {A : Type 0} ⦃s : Semigroup A⦄ → Mul A
+sg_mul ⦃s⦄ = s.to_mul
 
-abbrev wanted-c : Id ℕ (wanted c) 1
-wanted-c = refl
+instance abbrev mon_sg : {A : Type 0} ⦃m : Monoid A⦄ → Semigroup A
+mon_sg ⦃m⦄ = record { to_mul = m.to_mul; assoc = m.assoc }
+
+instance abbrev mon_mul : {A : Type 0} ⦃m : Monoid A⦄ → Mul A
+mon_mul ⦃m⦄ = m.to_mul
+
+infixl 70 ◌·◌
+abbrev ◌·◌ : {A : Type 0} ⦃m : Monoid A⦄ → A → A → A
+a · b = ◌*◌ ⦃i = mon_mul⦄ a b
+
+mul_assoc : {A : Type 0} ⦃s : Semigroup A⦄ (a b c : A) → a * b * c ≡ a * (b * c)
+mul_assoc ⦃s⦄ = s.assoc
+
+by_rw : {A : Type 0} ⦃m : Monoid A⦄ (a b c : A) → a · b · c ≡ a · (b · c)
+by_rw a b c = rw mul_assoc
+
+by_simp : {A : Type 0} ⦃m : Monoid A⦄ (a b c : A) → a · b · c ≡ a · (b · c)
+by_simp a b c = simp mul_assoc
+
+by_simp_at : {A : Type 0} ⦃m : Monoid A⦄ (a b c : A) → a · b · c ≡ a · (b · c)
+by_simp_at {A} a b c = simp (mul_assoc {A = A})
+
+by_grind : {A : Type 0} ⦃m : Monoid A⦄ (a b c : A) → a · b · c ≡ a · (b · c)
+by_grind a b c = grind mul_assoc
+
+by_search : {A : Type 0} ⦃m : Monoid A⦄ (a b c : A) → a · b · c ≡ a · (b · c)
+by_search a b c = search mul_assoc
+
+by_let : {A : Type 0} ⦃m : Monoid A⦄ (a b c : A) → a · b · c ≡ a · (b · c)
+by_let {A} a b c = let l = mul_assoc {A = A} in simp l
+
+-- The rewrite leaves a goal.
+by_rw_inside :
+    {A : Type 0} ⦃m : Monoid A⦄ (a b c : A) (P : A → Type 0) → P (a · (b · c)) → P (a · b · c)
+by_rw_inside a b c P x = rw mul_assoc x

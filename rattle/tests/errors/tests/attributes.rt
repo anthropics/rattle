@@ -1,28 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a `cfg` can't leave this out
+ --> attributes.rt:4:1
+  |
+4 | #![cfg(test)]
+  | ^^^^^^^^^^^^^
 
-#![cfg(test)]
+error: a `cfg` can't leave this out
+ --> attributes.rt:7:5
+  |
+7 |     #[cfg(test)]
+  |     ^^^^^^^^^^^^
 
-struct Counter {
-    #[cfg(test)]
-    calls: u8,
-}
+error: a `cfg` can't leave this out
+  --> attributes.rt:12:5
+   |
+12 |     #[cfg(test)]
+   |     ^^^^^^^^^^^^
 
-enum Source {
-    #[cfg(test)]
-    Fake,
-}
+error: `#[test]` goes before a function of a module
+  --> attributes.rt:17:5
+   |
+17 |     #[test]
+   |     ^^^^^^^
 
-impl Counter {
-    #[test]
-    fn method() {}
-}
+error: `#[test]` goes before a function of a module
+  --> attributes.rt:22:5
+   |
+22 |     #[test]
+   |     ^^^^^^^
 
-fn outer() {
-    #[test]
-    fn inner() {}
-}
+error: a `cfg` can't leave this out
+  --> attributes.rt:26:1
+   |
+26 | #[cfg(test)]
+   | ^^^^^^^^^^^^
 
-#[cfg(test)]
-#![never_panics]
-fn hides_a_mark() {}
+found 6 errors

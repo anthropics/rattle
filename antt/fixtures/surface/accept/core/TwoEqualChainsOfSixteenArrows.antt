@@ -1,110 +1,44 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The kernel's half of a known fault's chain, with no clause and no blank: `a(k+1) = a(k) → a(k)`, `b` likewise, and
--- `refl : Id a16 b16`. Sixteen links: short enough for the reference checker, which remembers no comparison and so meets each link in 2ⁿ
--- contexts, to give its own verdict on the shape. Thirty links, and what they cost: crates/antt/tests/chain_of_implicits_cost.rs.
-data Id (A : Type 1) (a : A) : A → Type 1 where
-  refl : Id A a a
+-- The well-typed twin of reject/core/AMismatchBeneathTwentyBlanksIsTold.antt: here the two nests are written the same.
+data B : Type 0 where
+  tt ff : B
 
-data 𝟙 : Type 0 where
-  tt : 𝟙
+data N : Type 0 where
+  ze : N
+  su : N → N
 
-abbrev a1 : Type 0
-a1 = 𝟙
+data Eq (A : Type 0) (x : A) : A → Type 0 where
+  rfl : Eq A x x
 
-abbrev b1 : Type 0
-b1 = 𝟙
+data Q (b : B) : Type 0 where
+  mk : Q b
 
-abbrev a2 : Type 0
-a2 = a1 → a1
+abbrev sel : B → N → N → N
+sel tt x y = x
+sel ff x y = y
 
-abbrev b2 : Type 0
-b2 = b1 → b1
-
-abbrev a3 : Type 0
-a3 = a2 → a2
-
-abbrev b3 : Type 0
-b3 = b2 → b2
-
-abbrev a4 : Type 0
-a4 = a3 → a3
-
-abbrev b4 : Type 0
-b4 = b3 → b3
-
-abbrev a5 : Type 0
-a5 = a4 → a4
-
-abbrev b5 : Type 0
-b5 = b4 → b4
-
-abbrev a6 : Type 0
-a6 = a5 → a5
-
-abbrev b6 : Type 0
-b6 = b5 → b5
-
-abbrev a7 : Type 0
-a7 = a6 → a6
-
-abbrev b7 : Type 0
-b7 = b6 → b6
-
-abbrev a8 : Type 0
-a8 = a7 → a7
-
-abbrev b8 : Type 0
-b8 = b7 → b7
-
-abbrev a9 : Type 0
-a9 = a8 → a8
-
-abbrev b9 : Type 0
-b9 = b8 → b8
-
-abbrev a10 : Type 0
-a10 = a9 → a9
-
-abbrev b10 : Type 0
-b10 = b9 → b9
-
-abbrev a11 : Type 0
-a11 = a10 → a10
-
-abbrev b11 : Type 0
-b11 = b10 → b10
-
-abbrev a12 : Type 0
-a12 = a11 → a11
-
-abbrev b12 : Type 0
-b12 = b11 → b11
-
-abbrev a13 : Type 0
-a13 = a12 → a12
-
-abbrev b13 : Type 0
-b13 = b12 → b12
-
-abbrev a14 : Type 0
-a14 = a13 → a13
-
-abbrev b14 : Type 0
-b14 = b13 → b13
-
-abbrev a15 : Type 0
-a15 = a14 → a14
-
-abbrev b15 : Type 0
-b15 = b14 → b14
-
-abbrev a16 : Type 0
-a16 = a15 → a15
-
-abbrev b16 : Type 0
-b16 = b15 → b15
-
-same : Id (Type 0) a16 b16
-same = refl
+abbrev test : (sh : (x y : N) → Eq N x y → N) (isQ : (b : B) → Q b → N) (q : Q tt) (two : N → N → N) (y : N) → N
+test sh isQ q two y =
+  let c1 : B = _ in
+  let c2 : B = _ in
+  let c3 : B = _ in
+  let c4 : B = _ in
+  let c5 : B = _ in
+  let c6 : B = _ in
+  let c7 : B = _ in
+  let c8 : B = _ in
+  let c9 : B = _ in
+  let c10 : B = _ in
+  let c11 : B = _ in
+  let c12 : B = _ in
+  let c13 : B = _ in
+  let c14 : B = _ in
+  let c15 : B = _ in
+  let c16 : B = _ in
+  let c17 : B = _ in
+  let c18 : B = _ in
+  let c19 : B = _ in
+  let c20 : B = _ in
+  two (sh (sel c20 (sel c19 (sel c18 (sel c17 (sel c16 (sel c15 (sel c14 (sel c13 (sel c12 (sel c11 (sel c10 (sel c9 (sel c8 (sel c7 (sel c6 (sel c5 (sel c4 (sel c3 (sel c2 (sel c1 ze y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) (sel c20 (sel c19 (sel c18 (sel c17 (sel c16 (sel c15 (sel c14 (sel c13 (sel c12 (sel c11 (sel c10 (sel c9 (sel c8 (sel c7 (sel c6 (sel c5 (sel c4 (sel c3 (sel c2 (sel c1 ze y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) y) rfl) (two (isQ c20 q) (two (isQ c19 q) (two (isQ c18 q) (two (isQ c17 q) (two (isQ c16 q) (two (isQ c15 q) (two (isQ c14 q) (two (isQ c13 q) (two (isQ c12 q) (two (isQ c11 q) (two (isQ c10 q) (two (isQ c9 q) (two (isQ c8 q) (two (isQ c7 q) (two (isQ c6 q) (two (isQ c5 q) (two (isQ c4 q) (two (isQ c3 q) (two (isQ c2 q) (isQ c1 q))))))))))))))))))))

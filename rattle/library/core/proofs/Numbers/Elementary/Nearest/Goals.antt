@@ -1,534 +1,247 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of `num::elementary::nearest`, but for those of its limbs.
-from RattleGenerated.Prelude use ThisTarget
-mod Goals {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.core.crate.needs {𝓁} as needs
-use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.core.crate.proofs.Numbers.Elementary.Links
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Curves use
-    before_end, by_inverse, by_value, is_apart, is_on, meets, past_tiny
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Guards use
-    acos_by_estimate, asin_by_estimate, atan_by_estimate, atanh_by_estimate, exp_m1_by_estimate,
-    ln_1p_by_estimate, small_ln_1p_by_estimate, tanh_by_estimate
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Outcomes use
-    exp_by_estimate, exp_by_huge, exp_by_nan, exp_by_search, exp_by_tiny, ln_by_estimate,
-    ln_by_guess, ln_by_one, ln_by_search, with_size
-use Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Rough
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Roughly use by_rough
+-- The tests of an argument before an estimate, and what a clear estimate then gives.
+
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ℕ◌, ◌^◌ as ◌^ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use real
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Arcs use acos_near, asin_near, atan_near
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Clear use tight
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Exponentials use exp_m1_near, tanh_near
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Logarithms use
+    atanh_near, ln_1p_near, small_ln_1p_near
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Outcomes use chosen, same_number
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Pairs use IsTight, clear_tightly, is_tight
 from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.ThroughZero use
-    acos_by_guess, acos_by_search, by_guess, by_itself, by_search, is_asked, limit_of
-from Rattle.core.specs.Lemmas.Numbers.Integers.Bits use one_shifted
-from Rattle.core.specs.Numbers.Elementary use Nearest64, ln
-from Rattle.core.specs.Numbers.Elementary.Curves use Curve, IsAsked, answer, falls, of_exp, outcome
-from Rattle.core.specs.Numbers.Elementary.Marks use
-    Exceeds, IsExponent, MayExceed, digits, dyadic, power, twos
+    acos_at_number, by_estimate, on_unit-inside, up_to-below
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use within_size
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Growth use below_limit
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Reduce use Is
+use Rattle.core.specs.Numbers.Elementary as It
+from Rattle.core.specs.Numbers.Elementary use Nearest64
+use Rattle.core.specs.Numbers.Elementary.Angles
+from Rattle.core.specs.Numbers.Elementary.Curves use of_exp_m1, of_sin, of_tan, of_tanh
 use Rattle.core.specs.Numbers.Elementary.Models.ArcEstimate as Arc
-use Rattle.core.specs.Numbers.Elementary.Models.Estimate
-from Rattle.core.specs.Numbers.Elementary.Models.Exp use nearest_steps
-use Rattle.core.specs.Numbers.Elementary.Models.Ops
-from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use at_or
-from RattleFloats.Ieee use binary64, neg, of_bits
-from RattleFloats.Support.Numbers use leb, ltb
-from std.Bool use Bool, beq, cond, false, not, true
-from std.List use []
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
+use Rattle.core.specs.Numbers.Elementary.Models.Estimate as Model
+use Rattle.core.specs.Numbers.Elementary.Models.Exp as M
+use RattleFloats.Ieee as F
+from RattleFloats.Ieee use Float, binary64, fin, fits, inf, nan, of_bits
+from RattleFloats.Proofs.Compare use lt_iff
+from RattleFloats.Proofs.ErrorFree use Good, canonicalize_finite
+from RattleFloats.Proofs.FloatOps use abs_val
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Tracking use tests
+from RattleFloats.Value use HasVal, val
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Rational.Dec use T
+from reals.Rational.Rat use abs, nat, neg, ℚ, ◌//◌, ◌<◌
+from reals.Rational.RatLaws use ≤_antisymm
+from std.Bool use Bool, false, false≢true, true
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-asked : (s : Bool) (b : ℕ)
-    → s ≡ ltb b 0x3ff0000000000000
-    → ¬ (b ≡ 0)
-    → b < 0x7ff0000000000000
-    → ¬ (b ≡ 0x3ff0000000000000)
-    → IsAsked of_exp true s (b * 2)
-unfolding IsAsked
-asked true b side some finite other = grind_qf
-asked false b side some finite other = grind_qf
+abbrev pub Below : Float → Float → Type 0
+Below a b = F.lt a b ≡ true
 
-asked_of : {curve : Curve} {a b s : Bool} {argument : ℕ}
-    → a ≡ b
-    → IsAsked curve a s argument
-    → IsAsked curve b s argument
-asked_of {curve = curve} {s = s} {argument = argument} = subst λ it. IsAsked curve it s argument
+abbrev pub size_of : Float → Float
+size_of = F.with_sign false
 
-shifted : (e d t : ℕ)
-    → IsExponent e
-    → (d ≡ digits e) × (t ≡ twos e)
-    → (t - 959 + 959 ≡ twos e)
-      × (d * (1 * 2 ^ (t - 959) % 2 ^ 128) ≡ digits e * 2 ^ (t - 959))
-      × (digits e * 2 ^ (t - 959) ≤ 746 * 2 ^ 116)
-shifted e d t range (a, b) =
-    let is : t - 959 + 959 ≡ twos e = omega only (b, range.0) in
-    (is, rw (one_shifted (t - 959) 128 (omega only (b, range.1)), a) refl,
-      Rough.size-fits e _ range is)
+below : {a b : Float} {p q : ℚ} → HasVal a p → HasVal b q → Below a b → p < q
+below {a} {b} A B h =
+    lin (A.1 & B.1 & (lt_iff a b A.0 B.0).0 (subst T (sym h) tt)) (reify atom) unfold follows in tt
 
-pub num-elementary-nearest-impl-f64-exp_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-exp_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-exp_nearest-return_if_clear!returns-then-is_clear it =
-    exp_by_estimate it.args.self _
-      (it.return_if_clear!exp.result.high, it.return_if_clear!exp.result.low) it.ranges.self.0
-      grind_qf (rw (← it.return_if_clear!new.ensures.value) it.return_if_clear!exp.ensures.value)
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value
+mod _ {limit : Float} {q : ℚ} (is : Is limit q) (x : Float) where
+  bounded : T (fits binary64 x) → Below (size_of x) limit → Good x
+  bounded fit h =
+      let X = below_limit Good limit q is (λ _ it _. it) x fit h in subst Good (same_number x X.0) X
 
-pub num-elementary-nearest-impl-f64-ln_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-ln_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-ln_nearest-return_if_clear!returns-then-is_clear it =
-    ln_by_estimate it.args.self it.to_bits-bits.result it.ranges.self.0
-      it.to_bits-bits.ensures.value _
-      (it.return_if_clear!evaluate_wide.result.high, it.return_if_clear!evaluate_wide.result.low)
-      grind_qf grind_qf
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value
+  above_limit : Good x → Below limit x → q < val x
+  above_limit X = below (is.0.0, is.1) (X.0, refl)
 
-pub num-elementary-nearest-impl-f64-exp_m1_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-exp_m1_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-exp_m1_nearest-return_if_clear!returns-then-is_clear it =
-    let sum = it.return_if_clear!exp_m1 in
-    exp_m1_by_estimate it.args.self _ (sum.result.high, sum.result.low) it.ranges.self.0
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value grind_qf it.if-self-gt.is
-      it.if-self-lt.is (rw (← it.return_if_clear!new.ensures.value) sum.ensures.value)
+  under_limit : Good x → Below x limit → val x < q
+  under_limit X = below (X.0, refl) (is.0.0, is.1)
 
-pub num-elementary-nearest-impl-f64-ln_1p_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-ln_1p_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-ln_1p_nearest-return_if_clear!returns-then-is_clear it =
-    let sum = it.return_if_clear!ln_1p in
-    ln_1p_by_estimate it.args.self _ (sum.result.high, sum.result.low) it.ranges.self.0
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value grind_qf it.if-self.is
-      it.if-self-lt.is (rw (← it.return_if_clear!new.ensures.value) sum.ensures.value)
+  size_above : Good x → Below limit (size_of x) → q < abs (val x)
+  size_above X = below (is.0.0, is.1) (abs_val x X.0)
 
-pub num-elementary-nearest-impl-f64-ln_1p_nearest-return_if_clear!returns-then-is_clear-2 :
-    needs.num-elementary-nearest-impl-f64-ln_1p_nearest-return_if_clear!returns-then-is_clear-2-goal
-num-elementary-nearest-impl-f64-ln_1p_nearest-return_if_clear!returns-then-is_clear-2 it =
-    let sum = it.return_if_clear!small_ln_1p in
-    small_ln_1p_by_estimate it.args.self _ (sum.result.high, sum.result.low) it.ranges.self.0
-      (sym it.return_if_clear!is_clear-then-abs-lt.ensures.value
-        ∙ it.return_if_clear!if-is_clear-then-abs-lt.is)
-      it.return_if_clear!choose_bits-then-is_clear-2.ensures.value grind_qf grind_qf
-      (rw (← it.return_if_clear!new-then-abs-lt.ensures.value) sum.ensures.value)
+  size_under : Good x → Below (size_of x) limit → abs (val x) < q
+  size_under X = below (abs_val x X.0) (is.0.0, is.1)
 
-pub num-elementary-nearest-impl-f64-tanh_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-tanh_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-tanh_nearest-return_if_clear!returns-then-is_clear it =
-    let sum = it.return_if_clear!tanh in
-    tanh_by_estimate it.args.self _ (sum.result.high, sum.result.low) it.ranges.self.0
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value grind_qf grind_qf
-      (rw (← it.return_if_clear!new.ensures.value) sum.ensures.value)
+is_good : (x : Float) (a b : Float → Bool)
+    → T (fits binary64 x)
+    → a x ≡ true
+    → b x ≡ true
+    → ((s quiet : Bool) (payload : ℕ) → a (nan s quiet payload) ≡ false)
+    → a (inf false) ≡ false
+    → b (inf true) ≡ false
+    → Good x
+is_good (nan s quiet payload) _ _ _ h _ none _ _ =
+    absurd (false≢true (sym (none s quiet payload) ∙ h))
+is_good (inf false) _ _ _ h _ _ none _ = absurd (false≢true (sym none ∙ h))
+is_good (inf true) _ _ _ _ h _ _ none = absurd (false≢true (sym none ∙ h))
+is_good (fin _ _ _) _ _ fit _ _ _ _ _ = (tt, fit)
 
-pub num-elementary-nearest-impl-f64-atanh_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-atanh_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-atanh_nearest-return_if_clear!returns-then-is_clear it =
-    let sum = it.return_if_clear!atanh in
-    atanh_by_estimate it.args.self _ (sum.result.high, sum.result.low) it.ranges.self.0
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value grind_qf grind_qf
-      (rw (← it.return_if_clear!new.ensures.value) sum.ensures.value)
+is_tiny : Is (of_bits binary64 0x3c90000000000000) (1 // (2 ^ℕ 54))
+is_tiny = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-impl-f64-asin_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-asin_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-asin_nearest-return_if_clear!returns-then-is_clear it =
-    let sum = it.return_if_clear!asin in
-    asin_by_estimate it.args.self _ (sum.result.high, sum.result.low) it.ranges.self.0
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value grind_qf grind_qf
-      (rw (← it.return_if_clear!new.ensures.value) sum.ensures.value)
+is_slight : Is (of_bits binary64 0x3e30000000000000) (1 // (2 ^ℕ 28))
+is_slight = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-impl-f64-acos_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-acos_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-acos_nearest-return_if_clear!returns-then-is_clear it =
-    let sum = it.return_if_clear!acos in
-    acos_by_estimate it.args.self _ (sum.result.high, sum.result.low) it.ranges.self.0
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value grind_qf grind_qf
-      (rw (← it.return_if_clear!new.ensures.value) sum.ensures.value)
+is_little : Is (of_bits binary64 0x3ddb7cdfd9d7bdbb) (7737125245533627 // (2 ^ℕ 86))
+is_little = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-impl-f64-atan_nearest-return_if_clear!returns-then-is_clear :
-    needs.num-elementary-nearest-impl-f64-atan_nearest-return_if_clear!returns-then-is_clear-goal
-num-elementary-nearest-impl-f64-atan_nearest-return_if_clear!returns-then-is_clear it =
-    let sum = it.return_if_clear!atan in
-    atan_by_estimate it.args.self _ (sum.result.high, sum.result.low) it.ranges.self.0
-      (sym it.return_if_clear!is_clear.ensures.value ∙ it.return_if_clear!if-is_clear.is)
-      it.return_if_clear!choose_bits-then-is_clear.ensures.value grind_qf grind_qf
-      (rw (← it.return_if_clear!new.ensures.value) sum.ensures.value)
+is_below_one : Is (of_bits binary64 0x3fefffffffffffff) (9007199254740991 // (2 ^ℕ 53))
+is_below_one = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-arc-other_side-returns :
-    needs.num-elementary-nearest-arc-other_side-returns-goal
-num-elementary-nearest-arc-other_side-returns it = unfold Arc.other_side in grind_qf
+is_above_minus_one : Is (of_bits binary64 0xbfefffffffffffff) (neg (9007199254740991 // (2 ^ℕ 53)))
+is_above_minus_one = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-arc-angle-returns : needs.num-elementary-nearest-arc-angle-returns-goal
-num-elementary-nearest-arc-angle-returns it = unfold Arc.angle nearest_steps in grind_qf
+is_twenty : Is (of_bits binary64 0x4034000000000000) (nat 20)
+is_twenty = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-arc-small_angle-returns :
-    needs.num-elementary-nearest-arc-small_angle-returns-goal
-num-elementary-nearest-arc-small_angle-returns it = unfold Arc.small_angle in grind_qf
+is_minus_forty : Is (of_bits binary64 0xc044000000000000) (neg (nat 40))
+is_minus_forty = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-arc-blend-returns : needs.num-elementary-nearest-arc-blend-returns-goal
-num-elementary-nearest-arc-blend-returns it = unfold Arc.blend in grind_qf
+is_large : Is (of_bits binary64 0x4085900000000000) (nat 690)
+is_large = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-tables-angles-mark-returns : needs.num-elementary-tables-angles-mark-returns-goal
-num-elementary-tables-angles-mark-returns it =
-    let row = Links.found Arc.angles (N.min (it.args.steps % 256) 128) _ [] it.element-value.is in
-    let entry = λ (i : ℕ). ap (λ r. at_or r i (Ops.lit 0)) row in
-    unfold Arc.mark in
-    let high = Links.found _ 0 _ (Ops.lit 0) it.element-value-2.is ∙ entry 0 in
-    let low = Links.found _ 1 _ (Ops.lit 0) it.element-value-3.is ∙ entry 1 in grind_qf
+is_narrow : Is (of_bits binary64 0x3bfd83c94fb6d2ac) (2076918743413931 // (2 ^ℕ 114))
+is_narrow = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-estimate-exp-returns :
-    needs.num-elementary-nearest-estimate-exp-returns-goal
-num-elementary-nearest-estimate-exp-returns it = unfold Estimate.exp in grind_qf
+is_steep : Is (of_bits binary64 0x43e158e460913d00) (nat 10000000000000000000)
+is_steep = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-estimate-exp_m1-returns :
-    needs.num-elementary-nearest-estimate-exp_m1-returns-goal
-num-elementary-nearest-estimate-exp_m1-returns it = unfold Estimate.exp_m1 in grind_qf
+is_huge : Is (of_bits binary64 0x7e37e43c8800759c) (nat (6724873095247260 *ℕ 2 ^ℕ 944))
+is_huge = unfold tests in ((tt, tt), ≤_antisymm _ _ tt tt)
 
-pub num-elementary-nearest-estimate-tanh-returns :
-    needs.num-elementary-nearest-estimate-tanh-returns-goal
-num-elementary-nearest-estimate-tanh-returns it = unfold Estimate.tanh in grind_qf
+mod _ (x r : Float) (sum : Double) (fit : T (fits binary64 x))
+    (test : Model.is_clear sum tight ≡ true) (result : F.canonicalize r ≡ sum.0) where
+  pub exp_m1_by_estimate :
+      Below (of_bits binary64 0x3c90000000000000) (size_of x)
+      → Below (of_bits binary64 0xc044000000000000) x
+      → Below x (of_bits binary64 0x4085900000000000)
+      → (M.HasSteps (F.canonicalize x) → sum ≡ Model.exp_m1 (F.canonicalize x))
+      → Nearest64 (It.exp_m1 x) r
+  exp_m1_by_estimate some above under is =
+      let X =
+        is_good x (λ y. F.lt y (of_bits binary64 0x4085900000000000))
+          (F.lt (of_bits binary64 0xc044000000000000)) fit under above (λ _ _ _. refl) refl refl in
+      let facts =
+        size_above is_tiny x X some
+        & above_limit is_minus_forty x X above
+        & under_limit is_large x X under in
+      let (steps, near) =
+        exp_m1_near x X (lin facts (reify atom) unfold follows in tt)
+          (lin facts (reify atom) unfold follows in tt) in
+      let same =
+        subst (λ y. M.HasSteps y → sum ≡ Model.exp_m1 y) (canonicalize_finite x X.0) is steps in
+      by_estimate of_exp_m1 false x r sum tt X (lin facts (reify atom) unfold follows in tt) refl
+        (rw same (is_tight near (lin tt (reify atom) unfold follows in tt))) test result
 
-pub num-elementary-nearest-estimate-ln-returns :
-    needs.num-elementary-nearest-estimate-ln-returns-goal
-num-elementary-nearest-estimate-ln-returns it = unfold Estimate.ln in grind_qf
+  pub tanh_by_estimate :
+      Below (of_bits binary64 0x3e30000000000000) (size_of x)
+      → Below (size_of x) (of_bits binary64 0x4034000000000000)
+      → (Model.HasStepsTwice (F.canonicalize x) → sum ≡ Model.tanh (F.canonicalize x))
+      → Nearest64 (It.tanh x) r
+  tanh_by_estimate some under is =
+      let X = bounded is_twenty x fit under in
+      let facts =
+        size_above is_slight x X some & size_under is_twenty x X under & within_size (val x) in
+      let (steps, near) = tanh_near x X (lin facts (reify atom) unfold follows in tt) in
+      let same =
+        subst (λ y. Model.HasStepsTwice y → sum ≡ Model.tanh y) (canonicalize_finite x X.0) is
+          steps in
+      by_estimate of_tanh false x r sum tt X (lin facts (reify atom) unfold follows in tt) refl
+        (rw same near) test result
 
-pub num-elementary-nearest-estimate-quotient-returns :
-    needs.num-elementary-nearest-estimate-quotient-returns-goal
-num-elementary-nearest-estimate-quotient-returns it = unfold Estimate.quotient in grind_qf
+  pub ln_1p_by_estimate :
+      Below (of_bits binary64 0x3ddb7cdfd9d7bdbb) (size_of x)
+      → Below (of_bits binary64 0xbfefffffffffffff) x
+      → Below x (of_bits binary64 0x7e37e43c8800759c)
+      → sum ≡ Model.ln_1p (F.canonicalize x)
+      → Nearest64 (It.ln_1p x) r
+  ln_1p_by_estimate some above under is =
+      let X =
+        is_good x (λ y. F.lt y (of_bits binary64 0x7e37e43c8800759c))
+          (F.lt (of_bits binary64 0xbfefffffffffffff)) fit under above (λ _ _ _. refl) refl refl in
+      let facts =
+        size_above is_little x X some
+        & above_limit is_above_minus_one x X above
+        & under_limit is_huge x X under in
+      by_estimate of_exp_m1 true x r sum tt X (lin facts (reify atom) unfold follows in tt)
+        (up_to-below _ _ _ _ (lin facts (reify atom) unfold follows in tt))
+        (rw (is, canonicalize_finite x X.0)
+          (ln_1p_near x X (lin facts (reify atom) unfold follows in tt)))
+        test result
 
-pub num-elementary-nearest-search-exp-returns-then-mark-gt18437736874454810624 :
-    needs.num-elementary-nearest-search-exp-returns-then-mark-gt18437736874454810624-goal
-num-elementary-nearest-search-exp-returns-then-mark-gt18437736874454810624 it =
-    exp_by_nan it.args.x it.to_bits-bits.result it.ranges.x.0 it.to_bits-bits.ensures.value
-      it.if-mark-gt18437736874454810624.is
+  pub small_ln_1p_by_estimate :
+      Below (of_bits binary64 0x3c90000000000000) (size_of x)
+      → Below (size_of x) (of_bits binary64 0x3ddb7cdfd9d7bdbb)
+      → sum ≡ Model.small_ln_1p (F.canonicalize x)
+      → Nearest64 (It.ln_1p x) r
+  small_ln_1p_by_estimate some under is =
+      let X = bounded is_little x fit under in
+      let facts =
+        size_above is_tiny x X some & size_under is_little x X under & within_size (val x) in
+      by_estimate of_exp_m1 true x r sum tt X (lin facts (reify atom) unfold follows in tt)
+        (up_to-below _ _ _ _ (lin facts (reify atom) unfold follows in tt))
+        (rw (is, canonicalize_finite x X.0)
+          (small_ln_1p_near x X (lin facts (reify atom) unfold follows in tt)))
+        test result
 
-pub num-elementary-nearest-search-exp-returns-then-mark-lt8727976077844021248 :
-    needs.num-elementary-nearest-search-exp-returns-then-mark-lt8727976077844021248-goal
-num-elementary-nearest-search-exp-returns-then-mark-lt8727976077844021248 it =
-    exp_by_tiny it.args.x it.to_bits-bits.result it.ranges.x.0 it.to_bits-bits.ensures.value
-      it.if-mark-lt8727976077844021248.is
+  pub atanh_by_estimate :
+      Below (of_bits binary64 0x3e30000000000000) (size_of x)
+      → Below (size_of x) (of_bits binary64 0x3fefffffffffffff)
+      → sum ≡ Model.atanh (F.canonicalize x)
+      → Nearest64 (It.atanh x) r
+  atanh_by_estimate some under is =
+      let X = bounded is_below_one x fit under in
+      let facts =
+        size_above is_slight x X some & size_under is_below_one x X under & within_size (val x) in
+      by_estimate of_tanh true x r sum tt X (lin facts (reify atom) unfold follows in tt)
+        (up_to-below _ _ _ _ (lin facts (reify atom) unfold follows in tt))
+        (rw (is, canonicalize_finite x X.0)
+          (atanh_near x X (lin facts (reify atom) unfold follows in tt)))
+        test result
 
-pub num-elementary-nearest-search-exp-returns-then-mark-ge9299537406334074880 :
-    needs.num-elementary-nearest-search-exp-returns-then-mark-ge9299537406334074880-goal
-num-elementary-nearest-search-exp-returns-then-mark-ge9299537406334074880 it =
-    exp_by_huge it.args.x it.to_bits-bits.result it.ranges.x.0 it.to_bits-bits.ensures.value _
-      it.if-mark-ge9299537406334074880.is it.if-mark-gt18437736874454810624.is
-      (it.from_bits.ensures.value
-        ∙ ap (of_bits binary64) {x = it.if-is_negative.value}
-            {y = cond (leb (2 ^ 63) it.to_bits-bits.result) 0 0x7ff0000000000000}
-            (elim it.if-is_negative.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ]))
+  pub asin_by_estimate :
+      Below (of_bits binary64 0x3e30000000000000) (size_of x)
+      → Below (size_of x) (of_bits binary64 0x3fefffffffffffff)
+      → sum ≡ Arc.asin (F.canonicalize x)
+      → Nearest64 (It.asin x) r
+  asin_by_estimate some under is =
+      let X = bounded is_below_one x fit under in
+      let facts = size_above is_slight x X some & size_under is_below_one x X under in
+      by_estimate of_sin true x r sum tt X (lin facts (reify atom) unfold follows in tt)
+        (on_unit-inside Angles.asin _ (lin facts (reify atom) unfold follows in tt))
+        (rw (is, canonicalize_finite x X.0)
+          (asin_near x X (lin facts (reify atom) unfold follows in tt)))
+        test result
 
-pub num-elementary-nearest-search-exp-search-requires :
-    needs.num-elementary-nearest-search-exp-search-requires-goal
-num-elementary-nearest-search-exp-search-requires it =
-    unfold IsAsked in
-    (tt, (it.if-mark-lt8727976077844021248.is, it.if-mark-ge9299537406334074880.is))
+  pub atan_by_estimate :
+      Below (of_bits binary64 0x3e30000000000000) (size_of x)
+      → Below (size_of x) (of_bits binary64 0x43e158e460913d00)
+      → sum ≡ Arc.atan (F.canonicalize x)
+      → Nearest64 (It.atan x) r
+  atan_by_estimate some under is =
+      let X = bounded is_steep x fit under in
+      let facts = size_above is_slight x X some & size_under is_steep x X under in
+      by_estimate of_tan true x r sum tt X (lin facts (reify atom) unfold follows in tt) refl
+        (rw (is, canonicalize_finite x X.0)
+          (atan_near x X (lin facts (reify atom) unfold follows in tt)))
+        test result
 
-pub num-elementary-nearest-search-exp-returns : needs.num-elementary-nearest-search-exp-returns-goal
-num-elementary-nearest-search-exp-returns it =
-    exp_by_search it.args.x it.to_bits-bits.result it.ranges.x.0 it.to_bits-bits.ensures.value _ _
-      it.if-mark-ge9299537406334074880.is it.search.ensures.value it.from_bits-2.ensures.value
-
-pub num-elementary-nearest-search-ln-returns-then-bits :
-    needs.num-elementary-nearest-search-ln-returns-then-bits-goal
-num-elementary-nearest-search-ln-returns-then-bits it =
-    ln_by_guess it.args.x it.to_bits.result it.ranges.x.0 it.to_bits.ensures.value _
-      (λ h. elim it.after-if-bits-eq0-2.branch [
-        | inl way ↦ omega only (h.0, way.if-bits-eq0.is)
-        | inr way ↦ omega only (h.1, way.if-bits.is)
-      ])
-      it.ln.ensures.near
-
-pub num-elementary-nearest-search-ln-returns-then-bits-2 :
-    needs.num-elementary-nearest-search-ln-returns-then-bits-2-goal
-num-elementary-nearest-search-ln-returns-then-bits-2 it =
-    ln_by_one it.args.x it.to_bits.result it.ranges.x.0 it.to_bits.ensures.value it.if-bits-2.is
-
-pub num-elementary-nearest-search-ln-search-requires :
-    needs.num-elementary-nearest-search-ln-search-requires-goal
-num-elementary-nearest-search-ln-search-requires it =
-    asked it.is_negative.result _ it.is_negative.is it.if-bits-eq0.is it.if-bits.is it.if-bits-2.is
-
-pub num-elementary-nearest-search-ln-returns : needs.num-elementary-nearest-search-ln-returns-goal
-num-elementary-nearest-search-ln-returns it =
-    let size = of_bits binary64 it.search.result in
-    let same : cond it.is_negative.result (neg size) size ≡ it.if-is_negative.value =
-      elim it.if-is_negative.branch [
-        | inl way ↦ rw (way.if-is_negative.is, way.value-is, it.from_bits-size.ensures.value) refl
-        | inr way ↦ rw (way.if-is_negative.is, way.value-is, it.from_bits-size.ensures.value) refl
-      ] in
-    subst (Nearest64 (ln it.args.x)) same (
-      ln_by_search it.args.x it.to_bits.result it.ranges.x.0 it.to_bits.ensures.value _ _
-        (omega only it.if-bits-eq0.is, it.if-bits.is)
-        (asked it.is_negative.result _ it.is_negative.is it.if-bits-eq0.is it.if-bits.is
-          it.if-bits-2.is)
-        it.search.ensures.value)
-
-pub num-elementary-nearest-search-acos-returns-then-mark-ge9214364837600034816 :
-    needs.num-elementary-nearest-search-acos-returns-then-mark-ge9214364837600034816-goal
-num-elementary-nearest-search-acos-returns-then-mark-ge9214364837600034816 it =
-    acos_by_guess it.args.x it.to_bits.result it.ranges.x.0 it.to_bits.ensures.value
-      (λ h. elim it.after-if-mark-lt8655918483806093312-2.branch [
-        | inl way ↦ omega only (h.0, way.if-mark-lt8655918483806093312.is)
-        | inr way ↦ omega only (h.1, way.if-mark-ge9214364837600034816.is)
-      ])
-      _ it.acos.ensures.near
-
-pub num-elementary-nearest-search-acos-search-requires :
-    needs.num-elementary-nearest-search-acos-search-requires-goal
-num-elementary-nearest-search-acos-search-requires it = unfold IsAsked in (omega, omega)
-
-pub num-elementary-nearest-search-acos-returns :
-    needs.num-elementary-nearest-search-acos-returns-goal
-num-elementary-nearest-search-acos-returns it = rw it.from_bits.ensures.value (
-    acos_by_search it.args.x it.to_bits.result it.ranges.x.0 it.to_bits.ensures.value _
-      (unfold IsAsked in (omega, omega)) it.search.ensures.value)
-
-pub num-elementary-nearest-search-through_zero-returns-then-mark-bend :
-    needs.num-elementary-nearest-search-through_zero-returns-then-mark-bend-goal
-num-elementary-nearest-search-through_zero-returns-then-mark-bend it =
-    by_itself it.args.curve it.args.is_inverse it.requires.0 it.args.x it.to_bits-bits.result
-      it.ranges.x.0 it.to_bits-bits.ensures.value
-      (omega only (it.if-mark-bend.is, it.bend.ensures.value))
-
-pub num-elementary-nearest-search-through_zero-returns-then-mark-limit :
-    needs.num-elementary-nearest-search-through_zero-returns-then-mark-limit-goal
-num-elementary-nearest-search-through_zero-returns-then-mark-limit it =
-    let limit : it.if-is_inverse.limit ≡ limit_of it.args.curve it.args.is_inverse
-          (leb (2 ^ 63) it.to_bits-bits.result) =
-      elim it.if-is_inverse.branch [
-        | inl way ↦ rw way.if-is_inverse.is (way.limit-is ∙ way.ceiling-limit.ensures.value)
-        | inr way ↦ rw way.if-is_inverse.is (way.limit-is ∙ way.end-limit.ensures.value)
-      ] in
-    by_guess it.args.curve it.args.is_inverse it.requires.0 it.args.x it.to_bits-bits.result
-      it.ranges.x.0 it.to_bits-bits.ensures.value (omega only (it.if-mark-limit.is, limit)) _
-      it.requires.1
-
-pub num-elementary-nearest-search-through_zero-search-requires :
-    needs.num-elementary-nearest-search-through_zero-search-requires-goal
-num-elementary-nearest-search-through_zero-search-requires it =
-    let limit : it.if-is_inverse.limit ≡ limit_of it.args.curve it.args.is_inverse
-          (leb (2 ^ 63) it.to_bits-bits.result) =
-      elim it.if-is_inverse.branch [
-        | inl way ↦ rw way.if-is_inverse.is (way.limit-is ∙ way.ceiling-limit.ensures.value)
-        | inr way ↦ rw way.if-is_inverse.is (way.limit-is ∙ way.end-limit.ensures.value)
-      ] in
-    is_asked it.args.curve it.args.is_inverse (leb (2 ^ 63) it.to_bits-bits.result) _ it.requires.0
-      (omega only (it.if-mark-bend.is, it.bend.ensures.value))
-      (omega only (it.if-mark-limit.is, limit))
-
-pub num-elementary-nearest-search-through_zero-returns :
-    needs.num-elementary-nearest-search-through_zero-returns-goal
-num-elementary-nearest-search-through_zero-returns it =
-    let limit : it.if-is_inverse.limit ≡ limit_of it.args.curve it.args.is_inverse
-          (leb (2 ^ 63) it.to_bits-bits.result) =
-      elim it.if-is_inverse.branch [
-        | inl way ↦ rw way.if-is_inverse.is (way.limit-is ∙ way.ceiling-limit.ensures.value)
-        | inr way ↦ rw way.if-is_inverse.is (way.limit-is ∙ way.end-limit.ensures.value)
-      ] in
-    let same : with_size (leb (2 ^ 63) it.to_bits-bits.result) it.search.result
-        ≡ it.if-is_negative.value =
-      elim it.if-is_negative.branch [
-        | inl way ↦
-            let sign : leb (2 ^ 63) it.to_bits-bits.result ≡ true =
-              grind only way.if-is_negative.is in
-            rw (sign, way.value-is, it.from_bits-size.ensures.value) refl
-        | inr way ↦
-            let sign : leb (2 ^ 63) it.to_bits-bits.result ≡ false =
-              grind only way.if-is_negative.is in
-            rw (sign, way.value-is, it.from_bits-size.ensures.value) refl
-      ] in
-    subst (Nearest64 (outcome it.args.curve it.args.is_inverse it.args.x)) same (
-      by_search it.args.curve it.args.is_inverse it.requires.0 it.args.x it.to_bits-bits.result
-        it.ranges.x.0 it.to_bits-bits.ensures.value _
-        (omega only (it.if-mark-bend.is, it.bend.ensures.value))
-        (omega only (it.if-mark-limit.is, limit)) it.search.ensures.value)
-
-pub num-elementary-nearest-search-is_past-exceeds-requires :
-    needs.num-elementary-nearest-search-is_past-exceeds-requires-goal
-num-elementary-nearest-search-is_past-exceeds-requires it =
-    ((is_on _ _ _ (asked_of it.if-not-is_inverse.is it.requires.0)).1, it.requires.1)
-
-pub num-elementary-nearest-search-is_past-returns-then-not-is_inverse :
-    needs.num-elementary-nearest-search-is_past-returns-then-not-is_inverse-goal
-num-elementary-nearest-search-is_past-returns-then-not-is_inverse it =
-    rw it.if-not-is_inverse.is
-      (by_value _ _ _ _ _ (asked_of it.if-not-is_inverse.is it.requires.0) it.exceeds.ensures.value)
-
-pub num-elementary-nearest-search-is_past-returns-then-mark-lt8727976077844021248 :
-    needs.num-elementary-nearest-search-is_past-returns-then-mark-lt8727976077844021248-goal
-num-elementary-nearest-search-is_past-returns-then-mark-lt8727976077844021248 it =
-    rw it.if-not-is_inverse.is (
-      past_tiny _ _ _ (asked_of it.if-not-is_inverse.is it.requires.0) _
-        it.if-mark-lt8727976077844021248.is)
-
-pub num-elementary-nearest-search-is_past-returns-then-mark-end :
-    needs.num-elementary-nearest-search-is_past-returns-then-mark-end-goal
-num-elementary-nearest-search-is_past-returns-then-mark-end it = rw it.if-not-is_inverse.is (
-    before_end _ _ _ (asked_of it.if-not-is_inverse.is it.requires.0) _
-      (omega only (it.if-mark-end.is, it.end.ensures.value)))
-
-pub num-elementary-nearest-search-is_past-exceeds-2-requires :
-    needs.num-elementary-nearest-search-is_past-exceeds-2-requires-goal
-num-elementary-nearest-search-is_past-exceeds-2-requires it = ((it.if-mark-lt8727976077844021248.is,
-      omega only (it.if-mark-end.is, it.end.ensures.value)),
-    (meets _ _ _ (asked_of it.if-not-is_inverse.is it.requires.0)).0)
-
-agreed : (a b : Bool) → cond b a (not a) ≡ beq a b
-agreed a b = grind only
-
-pub num-elementary-nearest-search-is_past-returns :
-    needs.num-elementary-nearest-search-is_past-returns-goal
-num-elementary-nearest-search-is_past-returns it =
-    let known =
-      by_inverse _ _ _ (asked_of it.if-not-is_inverse.is it.requires.0) _ it.args.mark
-        (it.if-mark-lt8727976077844021248.is, omega only (it.if-mark-end.is, it.end.ensures.value))
-        it.exceeds-2.ensures.value in
-    rw (it.if-not-is_inverse.is, it.falls.ensures.value)
-      (subst
-        (λ b.
-          Exceeds b (answer it.args.curve true it.args.is_negative it.args.argument) it.args.mark)
-        (agreed _ (falls it.args.curve it.args.is_negative)) known)
-
-pub num-elementary-nearest-curve-impl-Curve-exceeds-returns-in-Some :
-    needs.num-elementary-nearest-curve-impl-Curve-exceeds-returns-in-Some-goal
-num-elementary-nearest-curve-impl-Curve-exceeds-returns-in-Some it =
-    let rough =
-      subst₂ (λ found number. MayExceed found (power it.args.is_negative it.args.t) (dyadic number))
-        it.in-Some.is it.exponential.ensures.same it.exp_exceeds.ensures.value in
-    rw it.turned.ensures.value
-      (by_rough _ _ _ _ _ (sym it.is_exp.ensures.value ∙ it.if-is_exp.is) rough)
-
-pub num-elementary-nearest-curve-impl-Curve-exceeds-exceeds-requires-clause-apart :
-    needs.num-elementary-nearest-curve-impl-Curve-exceeds-exceeds-requires-clause-apart-goal
-num-elementary-nearest-curve-impl-Curve-exceeds-exceeds-requires-clause-apart it =
-    rw it.fraction-top.ensures.value (is_apart _ _ _ _ it.requires.0 it.requires.1)
-
-pub num-elementary-nearest-rough-exp_exceeds-overflow_mul-size :
-    needs.num-elementary-nearest-rough-exp_exceeds-overflow_mul-size-goal
-num-elementary-nearest-rough-exp_exceeds-overflow_mul-size it =
-    let size = shifted _ _ _ it.requires.0 it.digits_and_twos-digits.ensures.value in
-    omega only (size.1, size.2)
-
-pub num-elementary-nearest-rough-exp_exceeds-overflow_sub-moved :
-    needs.num-elementary-nearest-rough-exp_exceeds-overflow_sub-moved-goal
-num-elementary-nearest-rough-exp_exceeds-overflow_sub-moved it =
-    let size = shifted _ _ _ it.requires.0 it.digits_and_twos-digits.ensures.value in
-    omega only (size.1, size.2, it.size.is)
-
-pub num-elementary-nearest-rough-exp_exceeds-overflow_add-moved :
-    needs.num-elementary-nearest-rough-exp_exceeds-overflow_add-moved-goal
-num-elementary-nearest-rough-exp_exceeds-overflow_add-moved it =
-    let size = shifted _ _ _ it.requires.0 it.digits_and_twos-digits.ensures.value in
-    omega only (size.1, size.2, it.size.is)
-
-pub num-elementary-nearest-rough-exp_exceeds-returns-then-saturating_sub-gt16777216 :
-    needs.num-elementary-nearest-rough-exp_exceeds-returns-then-saturating_sub-gt16777216-goal
-num-elementary-nearest-rough-exp_exceeds-returns-then-saturating_sub-gt16777216 it =
-    let size = shifted _ _ _ it.requires.0 it.digits_and_twos-digits.ensures.value in
-    let moved = it.if-is_negative.moved in
-    let shift = it.args.number.1 + 151 - moved / Rough.fixed_ln in
-    let goal : it.carrying_mul_add_u128-goal.result.0 ≡ it.args.number.0
-          * (1 * 2 ^ shift % 2 ^ 128) =
-      omega only (it.carrying_mul_add_u128-goal.ensures.value, it.if-over-gt0.is) in
-    let reduced : Rough.IsReduced it.args.is_negative it.args.exponent it.args.number
-        it.series.result it.high_product.result =
-      record {
-        t = it.digits_and_twos-digits.result.1 - 959;
-        doublings = moved / Rough.fixed_ln;
-        rest = moved % Rough.fixed_ln;
-        shift = shift;
-        is_t = size.0;
-        moved = elim it.if-is_negative.branch [
-          | inl way ↦
-              rw way.if-is_negative.is
-                (omega only (way.moved.is, way.moved-is, it.size.is, size.1, size.2))
-          | inr way ↦
-              rw way.if-is_negative.is (omega only (way.moved.is, way.moved-is, it.size.is, size.1))
-        ];
-        below = omega only;
-        is_shift = omega only it.if-twos-doublings.is;
-        summed = it.series.ensures.value;
-        is_goal =
-            rw (it.high_product.ensures.value, goal,
-                one_shifted shift 128 (omega only it.if-twos-doublings-else-twos-doublings.is))
-              refl;
-      } in
-    Rough.is_greater _ _ _ _ _ it.requires.0 reduced omega
-
-pub num-elementary-nearest-rough-exp_exceeds-returns-then-saturating_sub-gt16777216-2 :
-    needs.num-elementary-nearest-rough-exp_exceeds-returns-then-saturating_sub-gt16777216-2-goal
-num-elementary-nearest-rough-exp_exceeds-returns-then-saturating_sub-gt16777216-2 it =
-    let size = shifted _ _ _ it.requires.0 it.digits_and_twos-digits.ensures.value in
-    let moved = it.if-is_negative.moved in
-    let shift = it.args.number.1 + 151 - moved / Rough.fixed_ln in
-    let goal : it.carrying_mul_add_u128-goal.result.0 ≡ it.args.number.0
-          * (1 * 2 ^ shift % 2 ^ 128) =
-      omega only (it.carrying_mul_add_u128-goal.ensures.value, it.if-over-gt0.is) in
-    let reduced : Rough.IsReduced it.args.is_negative it.args.exponent it.args.number
-        it.series.result it.high_product.result =
-      record {
-        t = it.digits_and_twos-digits.result.1 - 959;
-        doublings = moved / Rough.fixed_ln;
-        rest = moved % Rough.fixed_ln;
-        shift = shift;
-        is_t = size.0;
-        moved = elim it.if-is_negative.branch [
-          | inl way ↦
-              rw way.if-is_negative.is
-                (omega only (way.moved.is, way.moved-is, it.size.is, size.1, size.2))
-          | inr way ↦
-              rw way.if-is_negative.is (omega only (way.moved.is, way.moved-is, it.size.is, size.1))
-        ];
-        below = omega only;
-        is_shift = omega only it.if-twos-doublings.is;
-        summed = it.series.ensures.value;
-        is_goal =
-            rw (it.high_product.ensures.value, goal,
-                one_shifted shift 128 (omega only it.if-twos-doublings-else-twos-doublings.is))
-              refl;
-      } in
-    Rough.is_less _ _ _ _ _ it.requires.0 reduced omega
-
-pub num-elementary-nearest-rough-series-loop-left-init :
-    needs.num-elementary-nearest-rough-series-loop-left-init-goal
-num-elementary-nearest-rough-series-loop-left-init it = Rough.starts _
-
-pub num-elementary-nearest-rough-series-overflow_mul-term :
-    needs.num-elementary-nearest-rough-series-overflow_mul-term-goal
-num-elementary-nearest-rough-series-overflow_mul-term it =
-    let now = it.loop-left in
-    let left : now.left ≡ suc (now.left - 1) = omega only it.loop-left-test.is in
-    let known = subst (λ n. Rough.IsSumming it.args.x n now.term now.sum) left now.invariant in
-    let more = ap (λ n. now.term * n) left in
-    omega only (more, (Rough.has_room _ it.requires _ _ _ known).0)
-
-pub num-elementary-nearest-rough-series-overflow_add-sum :
-    needs.num-elementary-nearest-rough-series-overflow_add-sum-goal
-num-elementary-nearest-rough-series-overflow_add-sum it =
-    let now = it.loop-left in
-    let left : now.left ≡ suc (now.left - 1) = omega only it.loop-left-test.is in
-    let known = subst (λ n. Rough.IsSumming it.args.x n now.term now.sum) left now.invariant in
-    let more = ap (λ n. now.term * n) left in
-    let room = Rough.has_room _ it.requires _ _ _ known in
-    omega only (more, room.0, room.1, it.term.is, it.high_product.ensures.value)
-
-pub num-elementary-nearest-rough-series-loop-left-preserved :
-    needs.num-elementary-nearest-rough-series-loop-left-preserved-goal
-num-elementary-nearest-rough-series-loop-left-preserved it =
-    let now = it.loop-left in
-    let left : now.left ≡ suc (now.left - 1) = omega only it.loop-left-test.is in
-    let known = subst (λ n. Rough.IsSumming it.args.x n now.term now.sum) left now.invariant in
-    let more = ap (λ n. now.term * n) left in
-    rw (it.sum.is, it.term.is, it.high_product.ensures.value, it.left.is, more)
-      (Rough.sums_on _ it.requires _ _ _ known)
-
-pub num-elementary-nearest-rough-series-returns :
-    needs.num-elementary-nearest-rough-series-returns-goal
-num-elementary-nearest-rough-series-returns it =
-    let now = it.loop-left in
-    Rough.is_summed _ it.requires _ _ (
-      subst (λ n. Rough.IsSumming it.args.x n now.term now.sum) {x = now.left} {y = 0}
-        (omega only it.loop-left-test.is) now.invariant)
+  pub acos_by_estimate :
+      Below (of_bits binary64 0x3bfd83c94fb6d2ac) (size_of x)
+      → Below (size_of x) (of_bits binary64 0x3fefffffffffffff)
+      → sum ≡ Arc.acos (F.canonicalize x)
+      → Nearest64 (It.acos x) r
+  acos_by_estimate some under is =
+      let X = bounded is_below_one x fit under in
+      let facts = size_above is_narrow x X some & size_under is_below_one x X under in
+      let near : IsTight (Angles.acos (real (val x))) sum =
+        rw (is, canonicalize_finite x X.0)
+          (acos_near x X (lin facts (reify atom) unfold follows in tt)) in
+      rw (acos_at_number x _ (X.0, refl),
+          on_unit-inside Angles.acos (val x) (lin facts (reify atom) unfold follows in tt))
+        (chosen _ r _ result near.0.good.0.0 (clear_tightly _ sum near test))

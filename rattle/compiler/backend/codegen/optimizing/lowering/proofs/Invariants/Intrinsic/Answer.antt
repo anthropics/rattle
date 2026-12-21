@@ -2,55 +2,60 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Answer {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod Loans {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.o3_tracking.specs.Assigning use AreBeside
+from Rattle.o3_tracking.specs.Shared.Borrowing use Forgets
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreOfOthers, Loan, memory
 use Rattle.to_mid.crate.given {𝓁} as goal
-from Rattle.to_mid.specs.Internal.Builtins.Intrinsics use AreWordOperands
-from Rattle.to_mid.specs.Internal.Existing use Knows, greatest, named_by
-from Rattle.to_mid.specs.Internal.Moves use is_part_of
-from Rattle.to_mid.specs.Internal.Shaped use AreSized
-from Rattle.to_mid.specs.Internal.Slots use word_for
-from Rattle.to_mid.specs.Lemmas.Statements.Answering use AreOthers
-from Rattle.to_mid.types use value-Piece as Piece
-from native.List use get_elem?
-from std.Bool use false
-from std.List use map, ◌++◌
-from std.Option use some
+from Rattle.to_mid.specs.Internal.Existing use borrowers
+from Rattle.to_mid.specs.Internal.Shared.Lending use loans_of, source_of
+from RattleTables.Table use IsIn
+from native.List use take
 from std.Path use ◌≡◌
 
-abbrev pub intrinsic-answer-are_words : goal.intrinsic-answer-are_words-given {0}
-intrinsic-answer-are_words = record {
-  loop-operands = λ now. record {
-    main :
-        AreWordOperands now.args.pass.now now.operands
-        → AreWordOperands now.args.pass.now now.args.operands;
-    exists :
-        Knows now.args.pass.now (greatest named_by now.operands)
-        × AreSized now.args.pass.now now.operands;
-  };
+abbrev pub loans-are_hidden : goal.loans-are_hidden-given {0}
+loans-are_hidden = record {
+  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index.
+      (it : Loan)
+      → IsIn it (loans_of (take loan-index now.args.loans.now))
+      → ¬ (it.source ≡ memory);
 }
 
-abbrev pub intrinsic-answer-is_apart : goal.intrinsic-answer-is_apart-given {0}
-intrinsic-answer-is_apart = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (i : ℕ) (piece : Piece)
-          → i < index-at
-          → get_elem? now.out.now.pieces (now.run.first + i) ≡ some piece
-          → is_part_of now.home now.out.now.pieces piece.reg.id ≡ false;
+abbrev pub loans-covers : goal.loans-covers-given {0}
+loans-covers = record {
+  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index.
+      AreAmong (loans_of (take loan-index now.args.wanted.now)) (loans_of now.args.loans.now);
 }
 
-abbrev pub intrinsic-answer-is_unused : goal.intrinsic-answer-is_unused-given {0}
-intrinsic-answer-is_unused = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. AreOthers now.out.now.pieces now.run now.register.id index-at;
+abbrev pub loans-find : goal.loans-find-given {0}
+loans-find = record {
+  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index. Unit;
 }
 
-abbrev pub intrinsic-answer-words_of : goal.intrinsic-answer-words_of-given {0}
-intrinsic-answer-words_of = record {
-  loop-operands = λ now. now.words ++ map word_for now.operands ≡ map word_for now.args.operands;
+abbrev pub loans-forget : goal.loans-forget-given {0}
+loans-forget = record {
+  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index.
+      record {
+        value :
+            Forgets (loans_of now.args.loans.old) (loans_of now.kept) (source_of now.args.changed);
+        named : borrowers now.kept ≤ borrowers now.args.loans.old;
+      };
+}
+
+abbrev pub loans-lack : goal.loans-lack-given {0}
+loans-lack = record {
+  loop-loan = λ now.
+      loops.Counted now.loan-iterator-initial now.loan-iterator
+        λ loan-index. AreOfOthers (loans_of (take loan-index now.args.loans.now)) now.args.local;
+}
+
+abbrev pub loans-release : goal.loans-release-given {0}
+loans-release = record {
+  loop-loan = λ now. loops.Counted now.loan-iterator-initial now.loan-iterator λ loan-index.
+      record {
+        value : AreBeside (loans_of now.args.loans.old) (loans_of now.kept) now.args.local;
+        named : borrowers now.kept ≤ borrowers now.args.loans.old;
+      };
 }

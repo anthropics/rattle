@@ -1,92 +1,59 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `NonemptyInterval`.
+-- What the library has under `Nonneg`.
 
-pub from mathlib.Algebra.Order.Interval.Basic.NonemptyInterval use
-    add-eq-zero_iff, add_comm_monoid, coe-add-Interval, coe-div-Interval, coe-inv-Interval,
-    coe-mul-Interval, coe-neg-Interval, coe-nsmul-Interval, coe-one, coe-one-Interval,
-    coe-pow-Interval, coe-sub-Interval, coe-zero, coe-zero-Interval, comm_monoid, comm_semiring,
-    div-mem-div, division_comm_monoid, fst-add, fst-div, fst-inv, fst-mul, fst-nat_cast, fst-neg,
-    fst-nsmul, fst-one, fst-pow, fst-sub, fst-zero, has_add, has_div, has_inv, has_mul,
-    has_nat_cast, has_neg, has_nsmul, has_one, has_pow, has_sub, has_zero, inv-mem-inv, inv-pure,
-    length-add, length-neg, length-pure, length-sub, length-sum, length-zero, length_nonneg,
-    mul-eq-one_iff, neg-mem-neg, neg-pure, one-mem-one, pure-add-pure, pure-div-pure, pure-mul-pure,
-    pure-nat_cast, pure-nsmul, pure-one, pure-pow, pure-sub-pure, pure-zero, snd-add, snd-div,
-    snd-inv, snd-mul, snd-nat_cast, snd-neg, snd-nsmul, snd-one, snd-pow, snd-sub, snd-zero,
-    sub-mem-sub, subtraction_comm_monoid, to_prod-add, to_prod-mul, to_prod-nsmul, to_prod-one,
-    to_prod-pow, to_prod-zero, zero-mem-zero
-unfoldable pub from mathlib.Algebra.Order.Interval.Basic.NonemptyInterval use length
-pub from mathlib.Instances.Decidable.Data.NonemptyInterval use decidable_eq'
-pub from mathlib.Order.Interval.Basic use NonemptyInterval
-pub from mathlib.Order.Interval.Basic.NonemptyInterval use
-    coded, coe-Nonempty, coe-coe_hom, coe-dual, coe-eq-pure, coe-eq-pureᵖ, coe-pure,
-    coe-pure-Interval, coe-ssubset-coe, coe-subset-coe, coe-sup-Interval, coe-top, coe-top-Interval,
-    coe_def, decidable_eq, decidable_le, decidable_le', dual-map, dual-map₂, dual-pure, dual-top,
-    ext, ext_iff, fst-dual, fst-le-snd, fst-sup, has_max, has_membership, inhabited, is_empty, le,
-    le_def, map-fst, map-map, map-pure, map-snd, map₂-fst, map₂-pure, map₂-snd, mem-coe-Interval,
-    mem-mk, mem-pure, mem-pure_self, mem_def, mk, nonempty, nontrivial, order_top, partial_order,
-    preorder, pure-Injective, pure-fst, pure-snd, semilattice_sup, set_like, snd-dual, snd-sup,
-    subset-coe-map, subsingleton, to_dual_prod-Injective, to_dual_prod-StrictMono,
-    to_dual_prod_apply, to_dual_prod_hom_apply, to_dual_prod_mono, to_prod-Injective
-unfoldable pub from mathlib.Order.Interval.Basic.NonemptyInterval use
-    coe_hom, dual, map, map₂, pure, to_dual_prod, to_dual_prod_hom
-pub from mathlib.Order.Interval.Lex.NonemptyInterval use
-    decidable_le_lex, decidable_lt_lex, has_le_lex, has_lt_lex, linear_order_lex, partial_order_lex,
-    preorder_lex, to_lex-StrictMono, to_lex-le-to_lex, to_lex-lt-to_lex, to_lex_mono
+pub from mathlib.Algebra.Order.Archimedean.Basic.Nonneg use archimedean, mul_archimedean
+pub from mathlib.Algebra.Order.Nonneg.Basic use Nonneg
+pub from mathlib.Algebra.Order.Nonneg.Basic.Nonneg use
+    add, add_cancel_comm_monoid, add_comm_monoid, add_monoid, add_monoid_with_one, coded, coe-add,
+    coe-mul, coe-nat_cast, coe-nsmul, coe-one, coe-pow, coe-to_nonneg, coe-zero,
+    coe_add_monoid_hom_apply, comm_monoid_with_zero, comm_semiring, inhabited, is_cancel_add,
+    is_left_cancel_add, is_right_cancel_add, mk-add-mk, mk-eq-one, mk-eq-zero, mk-mul-mk,
+    mk-nat_cast, mk-pow, mk-sub-mk, monoid_with_zero, mul, nat_cast, nsmul, nsmul-coe, nsmul-mk,
+    one, pow, semiring, sub, to_nonneg-coe, to_nonneg-le, to_nonneg-lt, to_nonneg_of_nonneg, zero
+unfoldable pub from mathlib.Algebra.Order.Nonneg.Basic.Nonneg use
+    coe_add_monoid_hom, coe_ring_hom, to_nonneg
+pub from mathlib.Algebra.Order.Nonneg.Field.Nonneg use
+    coe-div, coe-inv, coe-nnqsmul, coe-nnrat_cast, coe-zpow, div, division_semiring,
+    has_nn_rat_cast, inv, inv-mk, linear_ordered_comm_group_with_zero, mk-div-mk, mk-nnqsmul,
+    mk-nnrat_cast, mk-zpow, nn_rat_smul, semifield, units_equiv_pos_apply_coe,
+    val-inv-units_equiv_pos_symm_apply_coe, val-units_equiv_pos_symm_apply_coe, zpow
+unfoldable pub from mathlib.Algebra.Order.Nonneg.Field.Nonneg use units_equiv_pos
+pub from mathlib.Algebra.Order.Nonneg.Floor.Nonneg use Nat-ceil-coe, Nat-floor-coe, floor_semiring
+pub from mathlib.Algebra.Order.Nonneg.Lattice.Nonneg use
+    bot-eq, conditionally_complete_linear_order, conditionally_complete_linear_order_bot,
+    densely_ordered, distrib_lattice, no_max_order, order_bot, semilattice_inf, semilattice_sup
+pub from mathlib.Algebra.Order.Nonneg.Module.Nonneg use
+    coe-smul, has_module, has_smul, is_ordered_module, is_scalar_tower, is_strict_ordered_module,
+    mk-smul, smul_with_zero
+pub from mathlib.Algebra.Order.Nonneg.Ring.Nonneg use
+    canonically_ordered_add, exists_add_of_le, is_ordered_add_monoid, is_ordered_cancel_add_monoid,
+    is_ordered_ring, is_strict_ordered_ring, linear_ordered_comm_monoid_with_zero, no_zero_divisors,
+    nontrivial, nontrivial_of_add_left_mono, ordered_sub
+pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Instances.Nonneg use
+    continuous_functional_calculus, non_unital_continuous_functional_calculus
+pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Isometric.Nonneg use
+    isometric_continuous_functional_calculus, non_unital_isometric_continuous_functional_calculus
+pub from mathlib.Analysis.Convex.Segment.Nonneg use
+    Icc-subset-segment, segment-eq-Icc, segment-eq-u_icc
+pub from mathlib.Topology.Algebra.Field.Nonneg use
+    units_homeomorph_pos_apply_coe, val-inv-units_homeomorph_pos_symm_apply_coe,
+    val-units_homeomorph_pos_symm_apply_coe
+unfoldable pub from mathlib.Topology.Algebra.Field.Nonneg use units_homeomorph_pos
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-add-Interval,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-div-Interval,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-inv-Interval,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-mul-Interval,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-neg-Interval,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-one,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-pow-Interval,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-sub-Interval,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.coe-zero,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.inv-pure,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-add,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-neg,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-pure,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-sub,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-sum,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length-zero,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.length_nonneg,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.neg-pure,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-add-pure,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-div-pure,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-mul-pure,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-nat_cast,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-nsmul,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-pow,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.pure-sub-pure,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.to_prod-one,
-    mathlib.Algebra.Order.Interval.Basic.NonemptyInterval.to_prod-zero,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-coe_hom,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-dual,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-eq-pure,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-eq-pureᵖ,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-pure,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-pure-Interval,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-sup-Interval,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-top,
-    mathlib.Order.Interval.Basic.NonemptyInterval.coe-top-Interval,
-    mathlib.Order.Interval.Basic.NonemptyInterval.dual-map,
-    mathlib.Order.Interval.Basic.NonemptyInterval.dual-map₂,
-    mathlib.Order.Interval.Basic.NonemptyInterval.dual-pure,
-    mathlib.Order.Interval.Basic.NonemptyInterval.dual-top,
-    mathlib.Order.Interval.Basic.NonemptyInterval.fst-dual,
-    mathlib.Order.Interval.Basic.NonemptyInterval.map-fst,
-    mathlib.Order.Interval.Basic.NonemptyInterval.map-map,
-    mathlib.Order.Interval.Basic.NonemptyInterval.map-pure,
-    mathlib.Order.Interval.Basic.NonemptyInterval.map-snd,
-    mathlib.Order.Interval.Basic.NonemptyInterval.map₂-fst,
-    mathlib.Order.Interval.Basic.NonemptyInterval.map₂-pure,
-    mathlib.Order.Interval.Basic.NonemptyInterval.map₂-snd,
-    mathlib.Order.Interval.Basic.NonemptyInterval.mem-coe-Interval,
-    mathlib.Order.Interval.Basic.NonemptyInterval.mem-mk,
-    mathlib.Order.Interval.Basic.NonemptyInterval.mem-pure,
-    mathlib.Order.Interval.Basic.NonemptyInterval.snd-dual,
-    mathlib.Order.Interval.Basic.NonemptyInterval.to_dual_prod_apply,
-    mathlib.Order.Interval.Basic.NonemptyInterval.to_dual_prod_hom_apply)
+pub ruleset simps = (mathlib.Algebra.Order.Nonneg.Basic.Nonneg.coe-to_nonneg,
+    mathlib.Algebra.Order.Nonneg.Basic.Nonneg.coe_add_monoid_hom_apply,
+    mathlib.Algebra.Order.Nonneg.Basic.Nonneg.mk-eq-one,
+    mathlib.Algebra.Order.Nonneg.Basic.Nonneg.mk-eq-zero,
+    mathlib.Algebra.Order.Nonneg.Basic.Nonneg.to_nonneg-coe,
+    mathlib.Algebra.Order.Nonneg.Basic.Nonneg.to_nonneg-le,
+    mathlib.Algebra.Order.Nonneg.Basic.Nonneg.to_nonneg-lt,
+    mathlib.Algebra.Order.Nonneg.Basic.Nonneg.to_nonneg_of_nonneg,
+    mathlib.Algebra.Order.Nonneg.Field.Nonneg.units_equiv_pos_apply_coe,
+    mathlib.Algebra.Order.Nonneg.Field.Nonneg.val-inv-units_equiv_pos_symm_apply_coe,
+    mathlib.Algebra.Order.Nonneg.Field.Nonneg.val-units_equiv_pos_symm_apply_coe,
+    mathlib.Topology.Algebra.Field.Nonneg.units_homeomorph_pos_apply_coe,
+    mathlib.Topology.Algebra.Field.Nonneg.val-inv-units_homeomorph_pos_symm_apply_coe,
+    mathlib.Topology.Algebra.Field.Nonneg.val-units_homeomorph_pos_symm_apply_coe)

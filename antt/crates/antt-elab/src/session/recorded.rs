@@ -1,957 +1,2011 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A group with a record: judging it, installing it, making it, and saving packs.
+//! The core in the session: what it is asked, its door to the kernel, and what the session makes of its answer.
 
 use super::*;
+use crate::elab::termmap::outside_a_task;
+use crate::trees::{lower, rows};
+use crate::values::{declared::Declared as Stated, denied::Asked};
+use antt_terms::globals::DefBody;
+use antt_terms::syntax::{DataId, DefId, TmId};
+use antt_text::door::parts;
+use antt_text::names;
+use antt_tree::finding::{self, KernelKind};
+use antt_tree::looks::Mark;
+use antt_tree::made::{About, Answer, Ask, Hole, HoleIs, Made, Mode, Part, Role, Signature, What};
+use antt_values::limit::caught;
 
-const KEYED: &str = "a fault in antt, not in your text: please report it. A group of a module that has a record pack has no key";
+/// What the group in hand has put.
+#[derive(Default)]
+pub(super) struct Door {
+    /// what the run evaluates with
+    copy: Option<std::sync::Arc<crate::values::Loaded>>,
+    /// the run is made for its recursive calls alone, and a tactic's no is passed over
+    pub(super) holds_calls: bool,
+    /// the run's kernel group is open
+    is_open: bool,
+    /// a definition may have no body: as an axiom; for its holes
+    may_assume: [bool; 2],
+    /// the last definition that was put is `f.@unfolding`, so the sealed `f` comes next
+    held: bool,
+    pub(super) took: Took,
+    micros: u64,
+    /// for each member of a block after the first: its kernel name, and its share of `took` and `micros`
+    of_members: Vec<(String, Took, u64)>,
+    of_the_first: Took,
+    auxiliary: Vec<AuxReport>,
+    /// `auxiliary` as it was when the kernel last refused a definition
+    listed_at_a_refusal: Vec<AuxReport>,
+    /// the kernel's refusals, by their numbers
+    said: Vec<Refusal>,
+    /// what the kernel had read when a limit last stopped it
+    read_at_a_limit: antt_terms::trace::Trace,
+    /// for each open mark: how many auxiliary definitions there were, and how many items had been put
+    marks: Vec<(usize, usize)>,
+    data: Option<(DataId, antt_terms::data::DataSig)>,
+    /// [`crate::elab::Lent`]
+    lent: (
+        Vec<Vec<Option<ImplicitBinder>>>,
+        Vec<crate::elab::decl::FormerSkeleton>,
+    ),
+    /// of a promise: the symbol, the holder and the constant, each with its name and what its check took
+    promised: Vec<(DefId, String, TaskCost)>,
+    /// the kernel's steps for projection functions and derived definitions
+    generated: u64,
+    /// the definitions that were given an id
+    given: Vec<(DefId, String)>,
+    /// what holds the body of a sealed definition
+    holder: Option<DefId>,
+    /// how many marks were open when a promise was kept
+    kept: usize,
+    /// [crate::elab::Spent::tactic_calls]
+    dear_calls: Vec<crate::elab::DearCall>,
+}
 
+impl Door {
+    fn keep_the_reads(&mut self, said: &Result<bool, antt_terms::Error>) {
+        if let Err(no) = said
+            && (no.limit).is_some_and(|it| it != antt_terms::store::Resource::Body)
+        {
+            self.read_at_a_limit.clone_from(no.reads());
+        }
+    }
+}
+
+/// Of the constructors of a group's data types, and of these.
+fn implicit_places(
+    tree: &antt_tree::Tree,
+) -> (
+    Vec<Vec<Option<ImplicitBinder>>>,
+    Vec<crate::elab::decl::FormerSkeleton>,
+) {
+    use antt_tree::syntax::{Binder, BinderKind, DeclId, DeclKind, List, Tm};
+    let add = |all: &mut Vec<_>, binders: List<Binder>| {
+        for b in &tree[binders] {
+            let instance = b.kind == BinderKind::Instance;
+            let place = |name: &str| {
+                let name = name.to_string();
+                (instance || b.kind == BinderKind::Implicit)
+                    .then_some(ImplicitBinder { name, instance })
+            };
+            all.extend(tree[b.vars].iter().map(|&x| place(tree.name(tree[x].name))));
+            all.extend(b.vars.is_empty().then(|| place("_")));
+        }
+    };
+    let along = |mut all: Vec<_>, mut ty| {
+        while let Tm::Pi(binders, cod) = tree[ty] {
+            add(&mut all, binders);
+            ty = cod;
+        }
+        all
+    };
+    let (mut fields, mut formers) = (Vec::new(), Vec::new());
+    for d in (0..tree.decls()).map(DeclId::new) {
+        if let DeclKind::Data { params, ty, cons } = tree[d].kind {
+            let mut all = Vec::new();
+            (tree[tree.blocks].iter().map(|it| it.params).chain([params]))
+                .for_each(|it| add(&mut all, it));
+            formers.push((along(all, ty), Vec::new()));
+            fields.extend(tree[cons].iter().map(|c| along(Vec::new(), c.ty)));
+        }
+    }
+    (fields, formers)
+}
+
+/// Room for the trees of groups.
+#[derive(Default)]
+pub(crate) struct Cores {
+    trees: std::sync::Mutex<Vec<antt_tree::Tree>>,
+}
+
+fn kernel_kind(kind: antt_terms::ErrorKind) -> KernelKind {
+    macro_rules! alike {
+        ($($k:ident)*) => { match kind { $(antt_terms::ErrorKind::$k => KernelKind::$k,)* } };
+    }
+    alike!(MetaInKernel UnboundVariable UnknownDefinition LevelArity LevelScope LevelTooLarge DuplicateDefinition ExpectedType
+        ExpectedFunction ExpectedRecord InvalidRecordType FieldMismatch UnknownField CannotInfer TypeMismatch NotYetSupported
+        InvalidSignature UnknownData ExpectedDataType ConstructorArity IndexMismatch InvalidLiteral Internal ResourceLimit
+        ExpectedDimension ExpectedCofibration NotKan BoundaryMismatch ExpectedPath ExtBoundaryScope AnnotationMismatch
+        CofibrationNotEntailed IllSorted InvalidSeal ExpectedVType ExpectedComposite)
+}
+
+pub(super) fn limit(it: Limit) -> finding::Limit {
+    macro_rules! alike {
+        ($($k:ident)*) => { match it { $(Limit::$k => finding::Limit::$k,)* } };
+    }
+    alike!(Steps Toil Bytes Rows Stack Ids Arena Memory Body)
+}
+
+/// The limit at which a run stopped, if it did. `Err`: it broke, and may not have handed in its reads.
+pub(super) fn stopped_at(stop: &antt_tree::Finding) -> Result<Option<Limit>, ()> {
+    use finding::{Internal, KernelRejected as K, Matter};
+    match &stop.matter {
+        Matter::KernelRejected(K::ElaborationMetALimit { met, .. }) => {
+            Ok(Some(host::old_limit(*met)))
+        }
+        Matter::KernelRejected(K::RefusedByTheKernel { refused }) => {
+            Ok(refused.limit.map(host::old_limit))
+        }
+        Matter::Internal(Internal::ElaborationStoppedOnAnInternalCheck { .. }) => Err(()),
+        Matter::KernelRejected(K::DerivedDefinitionMetALimit { limit, .. }) => {
+            Ok(limit.map(host::old_limit))
+        }
+        Matter::KernelRejected(K::PreparingTheDerivedDefinitionsMetALimit { limit, .. }) => {
+            Ok(Some(host::old_limit(*limit)))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn members_of(group: &Scoped) -> &[Scoped] {
+    match &group.kind {
+        ScopedKind::Mutual(members) => members,
+        _ => std::slice::from_ref(group),
+    }
+}
+
+fn fields_opened(all: Option<Vec<antt_tree::made::Opened>>) -> Option<crate::scope::FieldsOpened> {
+    let field = |it: antt_tree::made::Opened| crate::scope::FieldOpened {
+        row: it.row.map(|g| GlobalId(g.0)),
+        labels: it.labels,
+        fixity: it.fixity.map(rows::old_fixity),
+    };
+    Some(all?.into_iter().map(field).collect())
+}
+
+/// Without the `None`s at its end, to save memory: a loaded library holds a row for each constructor.
+fn to_the_last<T>(mut all: Vec<Option<T>>) -> Vec<Option<T>> {
+    all.truncate(
+        all.iter()
+            .rposition(Option::is_some)
+            .map_or(0, |last| last + 1),
+    );
+    all
+}
+
+/// A group with no text.
+fn nothing() -> Scoped {
+    Scoped {
+        ast: Default::default(),
+        kind: ScopedKind::Mutual(Vec::new()),
+        private: false,
+        sealing: Default::default(),
+        levels: Vec::new(),
+        modules: Vec::new(),
+        fixities: Vec::new(),
+        opened: Vec::new(),
+    }
+}
+
+fn probes_round_a_member(tree: &antt_tree::Tree) -> Vec<Span> {
+    use antt_tree::syntax::{Tm, TmId};
+    let names_one = |e: &TmId| {
+        let mut found = false;
+        if let Tm::Hole {
+            contents: Some(it), ..
+        } = tree[*e]
+        {
+            tree.walk(it, |t| {
+                found |= matches!(tree[t], Tm::Sibling(_) | Tm::Where(_));
+                !found
+            });
+        }
+        found
+    };
+    let all = (0..tree.tms()).map(TmId::new).filter(names_one);
+    all.map(|e| crate::elab::shows::told::span(tree.at(e)))
+        .collect()
+}
+
+/// A run that the core has decided.
+struct Ran {
+    rows: Vec<(KernelRef, crate::elab::decl::FormerSkeleton)>,
+    derived: Vec<crate::elab::derived::SortDerived>,
+    opened: Option<crate::scope::FieldsOpened>,
+    /// where a bare hole was refused, since no type is known there
+    no_type_at: Option<Span>,
+    /// the probes whose contents name a member of the group
+    hold_calls: Vec<Span>,
+    door: Door,
+    figs: Figures,
+    told: telling::Told,
+}
+
+fn first_place(tk: Toks<'_>, group: &Scoped) -> Span {
+    let opened = names_opened(group).iter().map(|it| it.name);
+    let first = group.declared_names().into_iter().chain(opened).next();
+    first.map_or(Span::default(), |it| tk.span(it))
+}
+
+fn kind_of(group: &Scoped) -> crate::report::DeclKind {
+    match members_of(group)[0].kind {
+        ScopedKind::Data(_) => crate::report::DeclKind::Data,
+        ScopedKind::Record(_) => crate::report::DeclKind::Record,
+        _ => crate::report::DeclKind::Definition,
+    }
+}
+
+/// It stands by its signature, which the kernel has taken.
+pub(super) fn standing(kref: KernelRef) -> Assumed {
+    let (took, micros) = Default::default();
+    Assumed { kref, took, micros }
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_fields,
+    reason = "it reads what the group itself has put; ids and ranks are written by name and by place in what is saved; a judgment's reads go to the recorder"
+)]
 impl Elaborating {
-    /// Under which key the group's record is looked for, and whether it is to be installed. No key where the module has no pack.
-    pub(super) fn judge_the_record(
+    pub(super) fn new_item(&mut self, table: antt_tree::ids::Table, whole: &str) -> (u32, u128) {
+        if let ahead::Turn::OnAHand(promised, _) = &self.ahead.turn {
+            let all = [promised.symbol, promised.held, promised.constant];
+            if let Some(k) = promised.names().into_iter().position(|it| it == whole) {
+                return (all[k].0, promised.number + k as u128);
+            }
+        }
+        let id = self.globals.reserve(table as usize);
+        if table == antt_tree::ids::Table::Def {
+            self.door.given.push((DefId(id), whole.into()));
+        }
+        (id, self.number())
+    }
+
+    /// Gives the next definition its rank.
+    fn number(&mut self) -> u128 {
+        match self.ahead.turn {
+            ahead::Turn::Promising(_) => {
+                let which = self.door.promised.len() as u128;
+                self.table.number_the_promised(&mut self.globals, which)
+            }
+            _ => _ = self.table.number_the_next(&mut self.globals),
+        }
+        self.globals.unfold_rank()
+    }
+
+    pub(super) fn mark(&mut self) -> Mark {
+        self.globals.begin_group();
+        let marks = &mut self.door.marks;
+        marks.push((self.door.auxiliary.len(), self.globals.tail().len()));
+        Mark(marks.len() as u32 - 1)
+    }
+
+    /// The mark stays open.
+    pub(super) fn back_to(&mut self, Mark(mark): Mark) {
+        self.close_the_marks(mark as usize);
+        self.mark();
+    }
+
+    /// What the run has put from that place of the tail on is withdrawn: what the kernel read for it counts as read.
+    fn what_is_withdrawn_has_read(&self, since: usize) {
+        let (g, own) = (&self.globals, self.globals.tail());
+        let trace = |it: &antt_terms::globals::ItemRef| match *it {
+            antt_terms::globals::ItemRef::Def(d) => Some(&g.def(d)?.trace),
+            antt_terms::globals::ItemRef::Data(x) => Some(&g.data(x)?.trace),
+            antt_terms::globals::ItemRef::Record(r) => Some(&g.record(r)?.trace),
+        };
+        let all = own[since..].iter().filter_map(trace);
+        let (all, hashes) = (all.flat_map(|it| &it.reads), self.table.hashes(g));
+        let reads = crate::incr::of_others(hashes, all, |it| own.contains(&it));
+        _ = self.recorder.kernel(hashes, &reads);
+    }
+
+    fn close_the_marks(&mut self, from: usize) {
+        let since = self
+            .door
+            .marks
+            .get(from)
+            .filter(|_| from > 0)
+            .map_or(0, |it| it.1);
+        if since < self.globals.tail().len() && self.recorder.is_enabled() {
+            self.what_is_withdrawn_has_read(since);
+        }
+        while self.door.marks.len() > from {
+            let (auxiliary, _) = self.door.marks.pop().expect("one is open");
+            self.door.auxiliary.truncate(auxiliary);
+            self.globals.end_group(false);
+        }
+        let stands = |it: &(DefId, _, _)| self.globals.def(it.0).is_some();
+        self.door.promised.retain(stands);
+        if let ahead::Turn::OnAHand(promised, _) = &self.ahead.turn
+            && self.door.kept > from
+        {
+            self.door.kept = 0;
+            crate::values::take_back(&self.globals, self.door.copy.as_deref(), promised.held);
+            (self.table).number_on_a_hand(&mut self.globals, promised.number, false);
+        }
+    }
+
+    /// What the bodies have put since the mark is withdrawn, and the signatures that were put after it are put again.
+    fn by_the_signatures_alone(
+        &mut self,
+        Mark(mark): Mark,
+        rows: &mut [antt_tree::made::Declared],
+    ) {
+        use antt_tree::rows::Kernel;
+        let since = &self.globals.tail()[self.door.marks[mark as usize].1..];
+        let put = |row: &antt_tree::made::Declared| match row.kernel {
+            Kernel::Def(d) if since.contains(&antt_terms::globals::ItemRef::Def(DefId(d))) => {
+                let def = self.globals.def(DefId(d))?;
+                Some((def.name.clone(), def.level_names.clone(), def.ty))
+            }
+            _ => None,
+        };
+        let put = Vec::from_iter(rows.iter().map(put));
+        if put.iter().flatten().count() == since.len() {
+            return;
+        }
+        assert!(
+            self.door.may_assume[1] || put.iter().all(Option::is_none),
+            "a signature stands where holes are allowed"
+        );
+        self.close_the_marks(mark as usize);
+        for (row, put) in rows.iter_mut().zip(put) {
+            let Some((name, levels, ty)) = put else {
+                continue;
+            };
+            let levels = Vec::from_iter(levels.iter().map(|it| &**it));
+            self.number();
+            let cost = &mut TaskCost::default();
+            let again = self
+                .globals
+                .add_assumed_definition_with_cost(cost, &name, &levels, ty);
+            let again = self.told_here(again);
+            // (the kernel has taken it before, so only a limit refuses it)
+            let met = again
+                .as_ref()
+                .err()
+                .map(|no| no.limit.map_or(Limit::Stack, Limit::of));
+            met.inspect(|met| self.recorder.limit_felt(*met));
+            row.kernel = again.map_or(Kernel::Unadmitted, |d| Kernel::Def(d.0));
+        }
+    }
+
+    fn run_the_core(
+        &mut self,
+        #[cfg_attr(not(test), expect(unused_variables))] tk: Toks<'_>,
+        (group, tree): (&Scoped, &antt_tree::Tree),
+        mode: &Mode,
+    ) -> Made {
+        let at_a_limit = |met| {
+            let stopped = Box::default();
+            let stop = finding::KernelRejected::ElaborationMetALimit { met, stopped };
+            Made {
+                stop: Some(stop.at(tree[tree.root()].name.at)),
+                ..Made::default()
+            }
+        };
+        let copy = match caught(|| crate::values::loaded(&self.globals)) {
+            Ok(copy) => copy,
+            Err(met) => return at_a_limit(antt_refiner::limit_of(met)),
+        };
+        self.door.copy = Some(std::sync::Arc::clone(&copy));
+        let levels =
+            (0..tree.decls()).map(|d| tree[antt_tree::syntax::DeclId::new(d)].levels.len());
+        self.most_levels = levels.max().unwrap_or(0);
+        let crate::values::Loaded {
+            session,
+            idle,
+            cores,
+        } = &*copy;
+        // (the one that this thread gave back is warm)
+        let thread = std::thread::current().id();
+        let mut all = cores.lock().expect("no panic");
+        let own = all.iter().rposition(|it| it.0 == thread);
+        let worker = own
+            .map(|at| all.swap_remove(at))
+            .or_else(|| all.pop())
+            .map(|it| it.1);
+        drop(all);
+        let mut worker = worker.unwrap_or_else(|| antt_refiner::Worker::new(session));
+        #[cfg_attr(not(test), expect(unused_mut))]
+        let mut host = host::Host::new(self, group);
+        #[cfg(test)]
+        {
+            let names = members_of(group)
+                .iter()
+                .map(|m| group_name(tk, m).to_string());
+            host.declares = names.collect();
+        }
+        let rows = &Default::default();
+        let ours = antt_tactics::Tactics {
+            looks: &host,
+            session,
+            idle,
+            rows,
+        };
+        let tactics = tactics::Calls::new(&host, tree, ours);
+        // (a limit can be met outside the core's own catch: where a task begins, or where its reads are handed in)
+        let run = || caught(|| antt_refiner::group(&mut worker, tree, &host, &tactics, mode));
+        let made = match antt_terms::store::catch_resource_limit(run) {
+            Ok(Ok(made)) => made,
+            Ok(Err(met)) => at_a_limit(antt_refiner::limit_of(met)),
+            Err(met) => at_a_limit(limit(Limit::of(met.resource))),
+        };
+        host.el().borrow_mut().door.dear_calls = tactics.dearest(tree);
+        if made.broke.is_empty() {
+            cores.lock().expect("no panic").push((thread, worker));
+        }
+        made
+    }
+
+    pub(super) fn put(&mut self, part: &Part) -> Answer {
+        let began = std::time::Instant::now();
+        let (mut cost, mut nodes) = (TaskCost::default(), Vec::new());
+        // (the arena can fill wherever terms are made for the part)
+        let stack = self.globals.limits().stack;
+        let said = outside_a_task(stack, |_| match (&part.what, &self.ahead.turn) {
+            (What::Question(_), _) => {
+                let said = self.ask(part, &mut cost, &mut nodes);
+                self.door.keep_the_reads(&said);
+                self.told_here(said)
+            }
+            // (the holder's type is held to the promised one, and these two follow from it)
+            (_, ahead::Turn::OnAHand(it, _))
+                if let Some(k) = [0, 2].iter().position(|k| it.names()[*k] == part.name) =>
+            {
+                cost = it.took[k].clone();
+                Ok(true)
+            }
+            _ => {
+                #[cfg(test)]
+                self.cx().fault_here(FaultAt::Decoding, &part.name);
+                let holds = matches!(part.what, What::Def(Role::Holder | Role::HolderOfAForm));
+                let how = [holds, std::mem::replace(&mut self.door.held, holds)];
+                let shares = matches!(part.what, What::Def(_));
+                #[cfg(antt_second_reading)]
+                let shares =
+                    shares && !crate::second_reading::acts(crate::second_reading::Flip::Share);
+                let shares = (shares && !self.ahead.is_drawn()).then_some((&mut self.shares, how));
+                let read = parts::read(&self.globals, &part.bytes, &part.name, shares, &mut nodes);
+                let said = self.put_read(part, read.expect("the core puts parts"), &mut cost);
+                self.door.keep_the_reads(&said);
+                let (fields, formers) = &self.door.lent;
+                self.told_here_of(said, crate::elab::Lent { fields, formers })
+            }
+        });
+        let said = said.and_then(|it| it);
+        #[cfg(test)]
+        let said = match self.cx().faulted(FaultAt::Door, &part.name) {
+            true => Err(Refusal::new(
+                antt_terms::ErrorKind::TypeMismatch,
+                "a test's refusal",
+            )),
+            false => said,
+        };
+        match part.what {
+            What::Def(Role::Projection | Role::Derived) => self.door.generated += cost.steps,
+            _ => self.door.took = self.door.took.and(&cost),
+        }
+        let micros = began.elapsed().as_micros() as u64;
+        self.door.micros += micros;
+        let its = |it: &&mut (String, _, _)| {
+            (part.name.strip_prefix(&it.0))
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        match self.door.of_members.iter_mut().find(its) {
+            Some((_, took, all)) => (*took, *all) = (took.and(&cost), *all + micros),
+            None => self.door.of_the_first = self.door.of_the_first.and(&cost),
+        }
+        // (a tactic goes on from a no, whose reads are listed)
+        // (and nothing goes on from the audit's question, whatever the answer; that build takes a tactic's for one too, and the other builds hold what is cached after those)
+        let audits =
+            cfg!(antt_audit_comparisons) && matches!(part.what, What::Question(About::Proof));
+        if !audits
+            && !matches!(
+                (&said, &part.what),
+                (Ok(true), _) | (_, What::Question(About::Proof))
+            )
+        {
+            self.recorder.keep_no_refusal();
+        }
+        match said {
+            Ok(true) => Answer::Yes,
+            Ok(false) => Answer::Differ,
+            Err(mut no) => {
+                if no.kind == antt_terms::ErrorKind::UnknownDefinition
+                    && !audits
+                    && self.names_what_is_not_in_view(part, &nodes)
+                {
+                    (no.kind, no.limit) = (
+                        antt_terms::ErrorKind::ResourceLimit,
+                        Some(antt_terms::store::Resource::Body),
+                    );
+                }
+                if let What::Def(role) = part.what {
+                    let mut listed = self.door.auxiliary.clone();
+                    self.print_the_auxiliaries(listed.iter_mut(), || self.place_here());
+                    self.door.listed_at_a_refusal = listed;
+                    let again = no.kind == antt_terms::ErrorKind::DuplicateDefinition;
+                    let helper = cuts(&part.name)
+                        .next()
+                        .filter(|it| !matches!(it.1, names::Made::Symbol(_)));
+                    if let (true, Some((of, ..))) = (again && role != Role::Declared, helper) {
+                        let of = crate::names::shown(self.table.home.short(of));
+                        no.message = format!("`{of}` is declared twice: rename or remove one");
+                    }
+                }
+                // (the author has not seen the name of what holds the body)
+                if let (What::Def(Role::Holder), Some(its)) =
+                    (&part.what, MadeSegment::Unfolding.above(&part.name))
+                {
+                    no.message = no
+                        .message
+                        .replace(&format!("`{}`", part.name), &format!("`{its}`"));
+                }
+                let told = finding::Said(self.door.said.len() as u32);
+                let (kind, met) = (no.kind, no.limit);
+                let named = |it: &&(u32, _)| nodes.get(it.0 as usize) == no.term.as_ref();
+                let at = part.places.iter().find(named).map(|it| it.1);
+                self.door.said.push(no);
+                match met {
+                    Some(met) => {
+                        // (another run of the group may yet be admitted)
+                        if !audits {
+                            self.recorder.a_run_stopped_at(Limit::of(met));
+                        }
+                        Answer::Limit(limit(Limit::of(met)), told)
+                    }
+                    None => Answer::No(kernel_kind(kind), told, at),
+                }
+            }
+        }
+    }
+
+    /// Of a check by the kernel that a limit stopped: the definitions that it had unfolded and whose bodies hold a recursion, five at most, those whose first unfolding came last. It counts nothing by definition.
+    /// The search is bounded, for each definition and for all.
+    pub(super) fn what_the_kernel_unfolded(&self) -> String {
+        use antt_terms::globals::ItemRef;
+        use antt_terms::trace::{Read, ReadKind};
+        const HOLD: &str = "whose bodies as compiled hold a recursion";
+        const LOOKS: [usize; 2] = [50_000, 400_000];
+        let seen = crate::elab::seen::Seen::new(&self.table, &self.globals, &self.recorder);
+        let body = |it: &Read| match (it.kind, it.item()) {
+            (ReadKind::Body, ItemRef::Def(d)) => Some(d),
+            _ => None,
+        };
+        let bodies = || self.door.read_at_a_limit.reads.iter().filter_map(body);
+        let (read, mut all) = (bodies().collect(), Vec::<String>::new());
+        let [at_one, mut left] = LOOKS;
+        for d in bodies().rev() {
+            if all.len() > 5 || left == 0 {
+                break;
+            }
+            let looks = std::cell::Cell::new(at_one);
+            if let Some(whole) = seen.def_read(d).map(|it| it.name)
+                && !whole.starts_with(NATIVE_MODULE_PREFIX)
+                && !crate::elab::seen::is_a_part(whole)
+                && ![".below", ".rec_below"]
+                    .iter()
+                    .any(|it| seen.is_a_data_types(whole, it))
+                && seen.recurses(d, &read, &looks)
+            {
+                // (what holds a function's body goes by the function's name)
+                let function = |it| cuts(it).next().map_or(it, |it| it.0);
+                let (its, of) = (|it| crate::names::shown(function(it)), function(whole));
+                let of = match (seen.definition_met(of), seen.texts(of).next()) {
+                    (Some(it), _) if seen.is_written_nowhere_here(it) => seen.out_of_reach_mark(of),
+                    (_, Some(here)) => its(here).into(),
+                    _ => crate::names::shown(&seen.short_or_through(of)).into(),
+                };
+                let name = match cuts(whole).filter(|it| it.1 == names::Made::Where).last() {
+                    Some((.., own)) => {
+                        format!("`{}` (in a `where` block of `{of}`)", its(&own[1..]))
+                    }
+                    None => format!("`{of}`"),
+                };
+                if !all.contains(&name) {
+                    all.push(name);
+                }
+            }
+            left = left.saturating_sub(at_one - looks.get());
+        }
+        let (n, mut last) = (all.len(), Vec::from_iter(all.into_iter().take(5).rev()));
+        let Some(end) = last.pop() else {
+            return String::new();
+        };
+        let said = match n {
+            1 => format!("{end}, whose body as compiled holds a recursion"),
+            ..=5 => format!("{} and {end}, {HOLD}", last.join(", ")),
+            _ => format!(
+                "more than five definitions {HOLD}, last {} and {end}",
+                last.join(", ")
+            ),
+        };
+        format!(" — the kernel had unfolded {said}")
+    }
+
+    /// The kernel does not know a definition that the part names. If it is another group's, it lies in a body that another thread has checked and
+    /// not yet published, and the run stops as at a body that has not come.
+    #[cold]
+    fn names_what_is_not_in_view(&self, part: &Part, nodes: &[TmId]) -> bool {
+        use antt_terms::syntax::Tm;
+        let gone = |t: &TmId| match self.globals.terms().get(*t) {
+            Tm::Def(d, _) | Tm::CofSym(d) if self.globals.def(d).is_none() => Some(d),
+            _ => None,
+        };
+        let gone = nodes.iter().find_map(gone);
+        if let Some((_, name)) = self.door.given.iter().find(|it| Some(it.0) == gone) {
+            panic!(
+                "what antt made for the kernel ({:?} `{}`) names `{name}`, which it has withdrawn or never handed over",
+                part.what, part.name
+            );
+        }
+        gone.is_some()
+    }
+
+    fn put_definition(
+        &mut self,
+        (part, id, levels): (&Part, u32, &[&str]),
+        (kind, ty, body): (u8, TmId, Option<TmId>),
+        cost: &mut TaskCost,
+    ) -> Result<Option<DefId>, antt_terms::Error> {
+        match &self.ahead.turn {
+            ahead::Turn::OnAHand(promised, _) if id == promised.held.0 => {
+                assert_eq!(kind, 0, "a promise is kept by a body");
+                let number = promised.number;
+                self.globals.set_unfold_rank(number + 1);
+                let kept = self.globals.keep(cost, ty, body);
+                self.ahead.type_was_not_taken |= kept.is_err() && *cost == TaskCost::default();
+                (self.table).number_on_a_hand(&mut self.globals, number, true);
+                self.door.kept = self.door.marks.len();
+                let asked = Asked::Def(&part.name, ty, body);
+                return kept
+                    .map(Some)
+                    .map_err(|no| self.in_words(part, no, levels, asked));
+            }
+            _ => {}
+        }
+        let name = &*part.name;
+        let may = match (kind, &part.what) {
+            (1, What::Def(Role::Declared)) => self.door.may_assume[0],
+            (1, What::Def(role)) => *role == Role::Assumed && self.door.may_assume[1],
+            (4, _) => matches!(self.ahead.turn, ahead::Turn::Promising(_)),
+            _ => true,
+        };
+        assert!(
+            may && name.starts_with(&*self.kernel_prefix),
+            "internal error: `{name}` was to be admitted with no body, or in another module; this is a bug in antt: please report this"
+        );
+        self.number();
+        let g = &mut self.globals;
+        g.next_is(0, id);
+        let d = match (kind, body) {
+            (0, Some(body)) => g.add_definition_with_cost(cost, name, levels, ty, body),
+            (1, _) => g.add_assumed_definition_with_cost(cost, name, levels, ty),
+            (2, _) => g.add_sealed_definition(cost, name, levels, ty),
+            (3, _) => g.add_symbol(cost, name, ty),
+            _ => g.add_owing(cost, name, levels, ty),
+        };
+        let asked = Asked::Def(name, ty, body.filter(|_| kind == 0));
+        let d = d.map_err(|no| self.in_words(part, no, levels, asked))?;
+        if let ahead::Turn::Promising(_) = self.ahead.turn {
+            (self.door.promised).push((d, name.into(), cost.clone()));
+        }
+        Ok(Some(d))
+    }
+
+    /// The kernel's no of what it was `asked`, with the place and the words that the rules give on values, if the part wants them.
+    #[cold]
+    fn in_words(
+        &self,
+        part: &Part,
+        no: antt_terms::Error,
+        levels: &[&str],
+        asked: Asked<'_>,
+    ) -> antt_terms::Error {
+        use crate::values::read::Reader;
+        use antt_terms::error::Part::Words;
+        use antt_terms::store::{Limits, Resource::Body};
+        if !no.is_unworded() {
+            return no;
+        }
+        let plain = format!("the kernel refuses this ({:?})", no.kind);
+        if !part.worded {
+            return no.worded(vec![Words(plain)], None);
+        }
+        let seen = crate::elab::seen::Seen::new(&self.table, &self.globals, &self.recorder);
+        let limits = self.globals.limits();
+        let limits = match asked {
+            Asked::Declared(..) => limits,
+            _ => limits.with_max_steps(limits.max_steps.min(Limits::STEPS_FOR_WORDS)),
+        };
+        let levels = Vec::from_iter(levels.iter().map(|&it| it.into()));
+        let find = |r: &mut Reader<'_, '_>| r.refusal_of(no.kind, &levels, asked);
+        let ended = crate::values::to_be_shown(seen, limits, find);
+        let why = match ended.found {
+            Ok(Some(found)) => return no.as_found(found),
+            Err(Some(met)) if met.resource == Body => {
+                return antt_terms::globals::limit_error(met);
+            }
+            // (it may say what scope and shape tell)
+            _ if matches!(asked, Asked::Declared(..)) => return no,
+            Err(Some(_)) => "to say where would take too long",
+            _ => "antt could not say where",
+        };
+        no.worded(vec![Words(format!("{plain}, and {why}"))], None)
+    }
+
+    fn declared_in_words(
+        &self,
+        part: &Part,
+        no: antt_terms::Error,
+        it: Stated<'_>,
+    ) -> antt_terms::Error {
+        self.in_words(part, no, &[], Asked::Declared(it, self.globals.limits()))
+    }
+
+    fn ask(
+        &mut self,
+        part: &Part,
+        cost: &mut TaskCost,
+        nodes: &mut Vec<TmId>,
+    ) -> Result<bool, antt_terms::Error> {
+        use antt_terms::store::Resource::Body;
+        let said = self.globals.judge_written(cost, &part.bytes);
+        let said = said.map_err(|no| {
+            let internal = no.kind == antt_terms::ErrorKind::Internal;
+            if !(no.is_unworded() && (part.worded || internal)) {
+                return no;
+            }
+            let read = parts::read(&self.globals, &part.bytes, "", None, nodes);
+            let Some(parts::Part::Judge(_, levels, statement)) = read else {
+                panic!("the part is not what it is said to be")
+            };
+            // (of terms that are handed over, the door says what is wrong with their form, or names what is not in view)
+            let by_form = !crate::values::denied::may_tell(no.kind);
+            let final_terms = !nodes.iter().any(|it| it.is_scratch());
+            match (by_form && final_terms).then(|| self.globals.judge(&levels, statement)) {
+                Some(Err(found))
+                    if !found.is_unworded() && matches!(found.limit, None | Some(Body)) =>
+                {
+                    no.as_found(found)
+                }
+                _ => self.in_words(part, no, &levels, Asked::Judge(statement)),
+            }
+        })?;
+        let (Ok(reads) | Err(reads)) = &said;
+        let listed = (self.recorder).kernel(self.table.hashes(&self.globals), reads);
+        listed.map_err(antt_terms::globals::limit_error)?;
+        Ok(said.is_ok())
+    }
+
+    fn put_read(
+        &mut self,
+        part: &Part,
+        read: parts::Part<'_>,
+        cost: &mut TaskCost,
+    ) -> Result<bool, antt_terms::Error> {
+        self.globals.set_home(self.kernel_prefix.len());
+        match (&part.what, read) {
+            (
+                &What::Def(role),
+                parts::Part::Def {
+                    id,
+                    levels,
+                    kind,
+                    ty,
+                    body,
+                    ..
+                },
+            ) => {
+                let head = (part, id, &levels[..]);
+                let put = self.put_definition(head, (kind, ty, body), cost)?;
+                let Some(def) = put.and_then(|d| self.globals.def(d)) else {
+                    return Ok(true);
+                };
+                if role == Role::Holder {
+                    self.door.holder = put;
+                }
+                let short = part
+                    .name
+                    .strip_prefix(&*self.kernel_prefix)
+                    .unwrap_or(&part.name);
+                let of = cuts(short).next().map_or(short, |it| it.0);
+                let own = (cuts(short).find(|it| it.1 == names::Made::Where))
+                    .map_or(short, |it| &it.2[1..]);
+                let said = match role {
+                    Role::Where => {
+                        format!("the `where`-bound function `{}`", crate::names::shown(own))
+                    }
+                    Role::Shared => format!(
+                        "a part of what `{}` was compiled to, kept as a definition of its own because several places refer to it",
+                        crate::names::shown(of)
+                    ),
+                    _ => String::new(),
+                };
+                let (what, body): (&str, Words) = match role {
+                    Role::Declared | Role::Assumed | Role::Symbol => return Ok(true),
+                    Role::Projection | Role::Derived | Role::Clauses => return Ok(true),
+                    Role::Holder => (AuxReport::THE_BODY, AuxReport::AS_WRITTEN.into()),
+                    Role::Twin => (AuxReport::THE_TWIN, AuxReport::AS_WRITTEN.into()),
+                    Role::Where | Role::Shared => (&said, self.unprinted()),
+                    Role::Call => ("a tactic's call", AuxReport::OF_A_CALL.into()),
+                    Role::HolderOfAForm => (AuxReport::THE_FORM, AuxReport::AFTER_IN.into()),
+                    Role::Form => (AuxReport::THE_FORMS_CONSTANT, "".into()),
+                };
+                self.door.auxiliary.push(AuxReport {
+                    name: def.name.clone(),
+                    what: what.to_string().into(),
+                    ty: self.unprinted(),
+                    body,
+                });
+            }
+            (What::Data(sorts, cons), parts::Part::Data(id, mut sig)) => {
+                assert_eq!(
+                    (sig.sorts.len(), sig.cons.len()),
+                    (sorts.len(), cons.len()),
+                    "a name for each"
+                );
+                (sig.sorts.iter_mut().zip(sorts)).for_each(|(s, name)| s.name.clone_from(name));
+                (sig.cons.iter_mut().zip(cons)).for_each(|(c, name)| c.name.clone_from(name));
+                self.globals.next_is(1, id);
+                let added = self.globals.add_data_with_cost(cost, &sig);
+                let its = Stated::Data(antt_terms::syntax::DataId(id), &sig);
+                let id = added.map_err(|no| self.declared_in_words(part, no, its))?;
+                self.door.data = Some((id, sig));
+            }
+            (What::Record, parts::Part::Record(id, sig)) => {
+                self.globals.next_is(2, id);
+                let added = self.globals.add_record_with_cost(cost, &sig);
+                added.map_err(|no| self.declared_in_words(part, no, Stated::Record(&sig)))?;
+            }
+            _ => panic!("the part is not what it is said to be"),
+        }
+        Ok(true)
+    }
+
+    /// Elaborates the group, hands it to the kernel, enters its names and reports it.
+    #[inline(never)]
+    pub(super) fn elaborate(
         &mut self,
         tk: Toks<'_>,
         scope: &mut GlobalTable,
         (group, declared): (&Scoped, &Declared),
-        key: Option<antt_text::hash::Digest>,
-    ) -> (Option<crate::records::RecordKey>, RecordUse) {
-        let Some(key) = key else {
-            assert!(self.pack.is_none(), "{KEYED}");
-            return (None, RecordUse::NotAsked);
+        enter: &mut Enter<'_>,
+    ) {
+        let ask = match self.ahead.turn {
+            _ if declared.ahead => Ask::UpToTheOpen,
+            ahead::Turn::Promising(_) => Ask::Statement,
+            _ => Ask::Whole,
         };
-        let name = match declared.ahead {
-            true => tk.text(the_line_ahead(group)).to_string(),
-            false => group_name(tk, group),
+        let mut probes = Probes::of(&[group]);
+        let functions = matches!(members_of(group)[0].kind, ScopedKind::Function { .. });
+        let judges = functions && ask == Ask::Whole && !probes.at.is_empty();
+        #[cfg(antt_second_reading)]
+        let alone = self.read_alone(tk, (group, ask));
+        let mut ran = match judges {
+            true => self.with_bare_probes((tk, group), &mut probes, None).1,
+            false => self.run(tk, group, ask, self.allow_holes),
         };
-        // THE REUSE RULE (crate::incr::reuse): a record under this key whose every read still
-        // holds is installed in place of elaborating the group
-        let rkey = (self.pack.as_mut())
-            .and_then(|pf| pf.found_without_the_flag.take())
-            .unwrap_or(crate::records::RecordKey(key.0));
-        // (First the reads that name nothing of this module. No promise moves them, so if one is stale nothing need be settled.)
-        let mut stale_elsewhere = self.first_stale_read(&rkey, false);
-        if stale_elsewhere.is_none() && self.settle_what_its_record_reads(tk, scope, rkey) {
-            // (another record may stand under the key now)
-            stale_elsewhere = self.first_stale_read(&rkey, false);
+        #[cfg(antt_second_reading)]
+        self.read_without_flips(tk, (group, ask), &mut ran, alone);
+        if judges {
+            self.judge_by_the_core(tk, scope, group, &mut probes, &mut ran);
         }
-        // what becomes of the record, for the group's reports ([`DeclReport::record`]); where none is
-        // used, the cache-debug line says why in the same words
-        let not_used = |s: &Self, record: RecordUse| {
-            s.cache_note(format_args!("{}: not reused — {}", name, record.said()));
-            record
-        };
-        // the record under the key, if there is one: where it came from
-        let from = self.pack.as_ref().and_then(|pf| {
-            pf.pack.peek(&rkey)?;
-            Some(match pf.pack.made_now(&rkey) {
-                true => RecordFrom::ThisRun,
-                false => RecordFrom::CacheDirectory,
-            })
-        });
-        let mut record_use = match (&self.pack, from) {
-            (None, _) => RecordUse::NotAsked,
-            (Some(pf), None) => {
-                let given = pf.pack.given();
-                not_used(self, RecordUse::NotFound { given })
-            }
-            // (settled below)
-            (Some(_), Some(from)) => RecordUse::Installed { from },
-        };
-        if let RecordUse::Installed { from } = record_use {
-            // validity: every recorded read must read the same in THIS session
-            let stale = stale_elsewhere.or_else(|| self.first_stale_read(&rkey, true));
-            if let Some(r) = stale {
-                // (of a read of an order: the first two that no longer stand so, not the whole list)
-                let out = (r.kind == crate::records::ReadKind::Standing)
-                    .then(|| crate::incr::standing_in(&self.globals))
-                    .and_then(|place| crate::incr::out_of_order(&r.name, place));
-                let why = NotUsed::Stale {
-                    read: r.kind,
-                    name: match out {
-                        Some((a, b)) => format!("{a} {b}"),
-                        None => r.name.to_string(),
-                    },
-                };
-                record_use = not_used(self, RecordUse::NotInstalled { from, why });
-            }
+        if let ScopedKind::Mutual(_) = group.kind {
+            declared.was_ahead(tk, group);
         }
-        (Some(rkey), record_use)
+        self.take(tk, scope, (group, ask), ran, enter);
     }
 
-    /// The first stale read of the record under `key`: among those that name something under this module's name if `own`, else among the others.
-    fn first_stale_read(
+    /// A function's signature, read with no body in sight, or why it is refused so. (Not one with an `unfold … in`, whose constants are its run's.)
+    #[cfg(antt_second_reading)]
+    fn read_alone(
         &mut self,
-        key: &crate::records::RecordKey,
-        own: bool,
-    ) -> Option<crate::records::Read> {
-        let record = self.pack.as_ref()?.pack.peek(key)?;
-        self.row_index.catch_up(&self.table, &self.globals);
-        let lookup = |n: &str| self.row_index.get(n);
-        let is_own = |name: &str| {
-            name.split(' ')
-                .any(|it| it.starts_with(&*self.kernel_prefix))
+        tk: Toks<'_>,
+        (group, ask): (&Scoped, Ask),
+    ) -> Option<Result<TmId, Option<ElabError>>> {
+        use crate::second_reading::{Flip, acts};
+        let ScopedKind::Function { ty, .. } = group.kind else {
+            return None;
         };
-        let stale = |r: &&crate::records::Read| {
-            let one = std::slice::from_ref(*r);
-            crate::incr::first_stale_read(one, &lookup, &self.table, &self.globals).is_some()
+        let headers = group.modules.iter().flat_map(|it| &it.1).map(|b| b.ty);
+        let plain = group
+            .ast
+            .unfolded_below(&Vec::from_iter(headers.chain([ty])))
+            .is_empty();
+        (ask == Ask::Whole && plain && !group.sealing.bundle && acts(Flip::Alone)).then_some(())?;
+        self.globals.begin_group();
+        let alone = self.signature_by_the_core(tk, group);
+        let pretype = |e: &ElabError| {
+            (e.message.matter()).is_some_and(|it| it.code() == "type-of-an-axiom-is-a-pretype")
         };
-        let mut these = record.reads.iter().filter(|r| is_own(&r.name) == own);
-        these.find(stale).cloned()
+        let read = match alone.kernel {
+            KernelRef::Def(d) => Some(Ok(self.globals.def(d).expect("admitted").ty)),
+            // (an `abbrev` may leave levels to its body)
+            _ if !group.sealing.opaque && alone.report.errors.is_empty() => None,
+            // (only a definition may have a pretype)
+            _ if alone.report.errors.iter().any(pretype) => None,
+            _ => Some(Err(alone.report.errors.first().cloned())),
+        };
+        self.globals.end_group(false);
+        read
     }
 
-    /// The key that this run gives `group` ([`Self::key_of`]). Under `--allow-holes`, over a pack of the cache directory, it is made of the key that the group has in a run without the
-    /// flag. That one is noted in the pack, with whether the group's record is to be found under it.
-    #[inline(never)]
-    pub(super) fn key_and_look(
+    /// If only a run without the flips ends clean, that one is kept, so that one fall does not hide what rests on it.
+    #[cfg(antt_second_reading)]
+    fn read_without_flips(
+        &mut self,
+        tk: Toks<'_>,
+        (group, ask): (&Scoped, Ask),
+        kept: &mut Ran,
+        alone: Option<Result<TmId, Option<ElabError>>>,
+    ) {
+        use crate::second_reading as second;
+        let clean = |it: &Ran| it.told.result.is_ok() && it.told.unsolved.is_empty();
+        let first = &members_of(group)[0];
+        let name = self.cx().kernel_name(&group_name(tk, first));
+        if !clean(kept)
+            && second::some_act_in_a_run()
+            && matches!(first.kind, ScopedKind::Function { .. })
+        {
+            let turned = std::mem::replace(
+                kept,
+                second::without(|| self.run(tk, group, ask, self.allow_holes)),
+            );
+            if clean(kept) {
+                second::fell(&name, turned.told.result.as_ref().err());
+            }
+        }
+        match (alone, kept.rows.first().map(|it| it.0)) {
+            (Some(Ok(ty)), Some(KernelRef::Def(d) | KernelRef::Sealed(d))) => {
+                second::alone(&self.globals, d, ty)
+            }
+            (Some(Err(why)), Some(KernelRef::Def(_) | KernelRef::Sealed(_)))
+                if kept.told.goals.is_empty() =>
+            {
+                second::fell(&name, why.as_ref())
+            }
+            _ => {}
+        }
+    }
+
+    /// A function's group through the core and the kernel's door; nothing is entered or reported.
+    pub(super) fn function_by_the_core(&mut self, tk: Toks<'_>, group: &Scoped) -> FunctionOutcome {
+        let ran = self.run(tk, group, Ask::Whole, self.allow_holes);
+        self.outcome(tk, group, ran)
+    }
+
+    /// The function by its signature alone, as a definition with no body.
+    pub(super) fn signature_by_the_core(
         &mut self,
         tk: Toks<'_>,
         group: &Scoped,
-        walked: Option<crate::incr::key::KeyParts>,
-    ) -> Keyed {
-        let without = (self.pack.as_ref()).and_then(|pf| pf.prefix_without_the_flag.as_ref());
-        let mut keyed = self.key_of(tk, (group, walked), without.unwrap_or(&self.key_prefix));
-        if let (Some(pf), Ok((Some(key), ..))) = (self.pack.as_mut(), &mut keyed)
-            && pf.prefix_without_the_flag.is_some()
-        {
-            let plain = crate::records::RecordKey(key.0);
-            let mut h = antt_text::hash::Sha256::new();
-            h.bytes(b"with holes");
-            h.bytes(&key.0);
-            *key = h.finish();
-            let own = crate::records::RecordKey(key.0);
-            pf.key_without_the_flag = Some(plain);
-            pf.found_without_the_flag =
-                (pf.pack.peek(&own).is_none() && pf.pack.peek(&plain).is_some()).then_some(plain);
+    ) -> FunctionOutcome {
+        #[cfg(not(antt_second_reading))]
+        assert!(
+            self.allow_holes,
+            "a signature stands where holes are allowed"
+        );
+        let mut alone = group.clone();
+        alone.sealing = crate::scope::Sealing {
+            opaque: true,
+            axiom: true,
+            ..Default::default()
+        };
+        if let ScopedKind::Function { clauses, .. } = &mut alone.kind {
+            clauses.clear();
         }
-        keyed
+        self.function_by_the_core(tk, &alone)
     }
 
-    /// Whether one of `reads` names a definition that stands by its signature, something that rests on one, or a set with such a member.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the cache's own code: it says under which key a record is kept"
-    )]
-    fn has_read_a_hole(&mut self, reads: &[crate::records::Read]) -> bool {
-        use antt_terms::globals::ItemRef;
-        if matches!(self.table.with_no_body(), [all, axioms] if all == axioms) {
-            return false;
-        }
-        self.row_index.catch_up(&self.table, &self.globals);
-        // (a constructor's name, and a read of an order, have several names with blanks between)
-        let each = |names: &str| Vec::from_iter(names.split(' ').map(std::sync::Arc::<str>::from));
-        // (what another module has made stays as it is while this one is read)
-        let ((of, whole), own) = (&mut self.rests_on.whole, &*self.kernel_prefix);
-        if of != own {
-            (*of, *whole) = (own.to_string(), Default::default());
-        }
-        let new = reads.iter().filter(|read| !whole.contains(&read.name));
-        let mut names = Vec::from_iter(new.flat_map(|read| each(&read.name)));
-        let mut seen = Set::new();
-        while let Some(name) = names.pop() {
-            if whole.contains(&name) || !seen.insert(std::sync::Arc::clone(&name)) {
-                continue;
-            }
-            // (a name that was found free can be that of a declaration further down)
-            let item = item_named(&self.globals, &name).filter(|it| self.table.had_come(*it));
-            let Some(item) = item else {
-                let members = (self
-                    .row_index
-                    .get(&name)
-                    .and_then(|row| self.table.filled(row)))
-                .into_iter()
-                .flat_map(|row| row.set.iter());
-                let had = names.len();
-                names.extend(
-                    members.flat_map(|it| each(&self.table.stable_name(&self.globals, it.member))),
-                );
-                let members = &names[had..];
-                if !(members.is_empty() || name.starts_with(own))
-                    && members.iter().all(|it| whole.contains(it))
-                {
-                    whole.insert(name);
-                }
-                continue;
+    /// The run in which each probe but `filled` is a bare hole, unless no type is known there: then its contents are part of the text.
+    fn with_bare_probes(
+        &mut self,
+        (tk, group): (Toks<'_>, &Scoped),
+        probes: &mut Probes,
+        filled: Option<Span>,
+    ) -> (Scoped, Ran) {
+        let (mut before, room) = (
+            DeclSteps::default(),
+            self.whole_types.as_ref().map(|it| it.left()),
+        );
+        loop {
+            let copy = probes.taken(group, filled);
+            let mut ran = self.run(tk, &copy, Ask::Whole, false);
+            ran.figs.steps.and_those_of(before);
+            let wanted = |at: &Span| probes.at.contains(at) && !probes.synthesized.contains(at);
+            let Some(at) = ran.no_type_at.filter(wanted) else {
+                return (copy, ran);
             };
-            let is_a_hole =
-                |d: &u32| self.table.assumed_as(*d).is_some() && !self.table.is_an_axiom(*d);
-            if matches!(item, ItemRef::Def(d) if is_a_hole(&d.0))
-                || (rests_on(&self.globals, &self.rests_on.known, item).iter()).any(is_a_hole)
-            {
-                return true;
-            }
-            if !name.starts_with(own) {
-                whole.insert(name);
-            }
+            probes.synthesized.push(at);
+            before = ran.figs.steps;
+            (self.whole_types.iter().zip(room)).for_each(|(whole, room)| whole.set_left(room));
         }
-        false
     }
 
-    /// The group's KEY over its scoped form, with the rows that it refers to and its extent: taken BEFORE the group is admitted, against the
-    /// session exactly as the reuse rule will find it. A group with a scoping fault
-    /// (`NoKey::Unbound`, `NoKey::UsesABlank`, `NoKey::BoundUnderItself`) has no key: it is a bug in antt (a checked
-    /// file's groups are refused for it before this, `entry::check_group`; a module elaborated as an import is not checked),
-    /// and such a group is admitted without a record rather than under a made-up key.
-    /// Without a pack nothing is hashed, and `walked`, the entry's walk of this same group, is used if there is one.
-    #[inline(never)]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the cache's own code: the names of what a group refers to go into its key, and each of those rows becomes a read of the group's"
-    )]
-    pub(super) fn key_of(
-        &self,
-        tk: Toks<'_>,
-        (group, walked): (&Scoped, Option<crate::incr::key::KeyParts>),
-        prefix: &[u8],
-    ) -> Keyed {
-        let name_of = |gid: GlobalId| self.table.stable_name(&self.globals, gid);
-        let budget = self.globals.limits().stack;
-        // (only a pack is searched or filled by keys)
-        let keyed = if self.pack.is_none() {
-            let walk = || crate::incr::key::GroupKey::unhashed(tk, &name_of, budget);
-            let walked = walked.map_or_else(|| walk().finish_checked(group), Ok);
-            #[cfg(test)]
-            crate::incr::key::is_as_hashed(&walked, tk, group, budget);
-            walked
-        } else {
-            let mut context = self.key_context(prefix);
-            // (its report and its reads differ where goals are only counted)
-            if self.counts_goals && !group.holes(tk).is_empty() {
-                context.extend_from_slice(b" goals counted");
-            }
-            crate::incr::key::GroupKey::begin(tk, &name_of, &context, budget).finish_checked(group)
-        };
-        #[cfg(test)]
-        let keyed = match group.declared_names().first() {
-            Some(t) if self.cx().faulted(FaultAt::KeyOutOfStack, tk.text(*t)) => {
-                Err(crate::incr::key::NoKey::TooDeep(tk.span(*t)))
-            }
-            _ => keyed,
-        };
-        keyed
-    }
-
-    /// A group whose scoping `fault` leaves it no cache key, which is a bug in antt, is admitted
-    /// without a record.
-    fn admit_unkeyed(
+    /// What the probes of a function or a block ask is answered; then it stands by its signature if it may.
+    fn judge_by_the_core(
         &mut self,
         tk: Toks<'_>,
         scope: &mut GlobalTable,
         group: &Scoped,
-        declared: &Declared,
-        fault: std::fmt::Arguments<'_>,
-    ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
-        debug_assert!(false, "{}: {fault}", group_name(tk, group));
-        self.cache_note(format_args!(
-            "{}: not cached, because of a bug in antt (please report it): {fault}, so this declaration has no cache key. It was checked as usual. Neither it nor its module's checked form is cached, so the module is elaborated from source on every run until the bug is fixed.",
-            group_name(tk, group)
-        ));
-        // (what it reads goes into no group's record: the module is written no artifact)
-        self.reads_missing.get_or_insert_with(|| {
-            format!(
-                "`{}` has no cache key (a bug in antt, please report it: one of its variables is wrongly scoped)",
-                crate::names::shown(&group_name(tk, group))
-            )
-        });
-        self.admit_group(tk, scope, group, declared)
-    }
-
-    /// The module gets no file for the limit `which` ([`Self::limit_felt`]). Of several the one is kept that a verdict goes by.
-    pub(super) fn feels(&mut self, which: Limit) {
-        if (self.limit_felt).is_none_or(|felt| which.rank() < felt.rank()) {
-            self.limit_felt = Some(which);
+        probes: &mut Probes,
+        ran: &mut Ran,
+    ) {
+        let a_block = matches!(group.kind, ScopedKind::Mutual(_));
+        let built = &mut ran.told;
+        // (contents that gave the type are part of the text, and a recursive call in them is judged with them in place)
+        for &at in &ran.hold_calls {
+            if built.result.is_err() {
+                break;
+            }
+            self.begin_unit();
+            self.door.holds_calls = true;
+            let again = self.with_bare_probes((tk, group), probes, Some(at)).1;
+            self.door.holds_calls = false;
+            self.close_unit(false);
+            ran.figs.steps.and_those_of(again.figs.steps);
+            match again.told.result {
+                Err(no) if no.kind != ElabErrorKind::NotStructural && no.blames_the_text() => {}
+                Err(no) => {
+                    (built.goals.iter_mut()).for_each(|g| g.met_before_a_stop = no.at_a_limit());
+                    built.result = Err(no);
+                }
+                Ok(_) => {}
+            }
+        }
+        let what = if a_block {
+            "`mutual` block"
+        } else {
+            "declaration"
+        };
+        let refused = built.result.as_ref().err();
+        if refused.is_some_and(|no| !no.blames_the_text()) {
+            return probes.note_the_unjudged(Some(what), &built.goals, &mut built.notes);
+        }
+        let refused = refused.map(|_| what);
+        let mut goals = std::mem::take(&mut built.goals);
+        let judged = self.judge_the_probes(
+            (probes, refused),
+            &mut goals,
+            &built.unsolved,
+            &mut built.notes,
+            &mut built.info,
+            &mut ran.figs,
+            |this, probes, at| {
+                let (copy, ran) = this.with_bare_probes((tk, group), probes, Some(at));
+                if !a_block {
+                    let outcome = this.outcome(tk, &copy, ran);
+                    return (outcome.report, outcome.info);
+                }
+                let (from, types) = (this.decls.len(), this.info.len());
+                let mut nowhere =
+                    |_: &mut GlobalTable, _: &mut Table, _, _, _, _, _| GlobalId(u32::MAX);
+                this.take(tk, scope, (&copy, Ask::Whole), ran, &mut nowhere);
+                let mut all = this.decls.split_off(from);
+                let leads = (all.iter().position(|it| !it.errors.is_empty())).unwrap_or(0);
+                let mut report = all.remove(leads);
+                for m in all {
+                    report.steps.and_those_of(m.steps);
+                    report.memory.and_that_of(m.memory);
+                    report.counters.and_the_time_of(m.counters);
+                    report.note_each(m.noted);
+                    report.goals.extend(m.goals);
+                    report.obligations.extend(m.obligations);
+                }
+                (report, this.info.split_off(types))
+            },
+        );
+        match judged {
+            Ok(()) => built.goals = goals,
+            Err(bug) => built.result = Err(bug),
+        }
+        // (as any sketch stands: the run that was told has put nothing)
+        if self.allow_holes && built.result.is_ok() && !built.goals.is_empty() {
+            let room = self.whole_types.as_ref().map(|room| room.left());
+            let again = self.run(tk, &probes.taken(group, None), Ask::Whole, true);
+            (self.whole_types.iter().zip(room)).for_each(|(whole, room)| whole.set_left(room));
+            ran.figs.steps.and_those_of(again.figs.steps);
+            ran.figs.memory.and_that_of(again.figs.memory);
+            ran.figs.pending.signature = again.figs.pending.signature;
+            built.auxiliary = again.told.auxiliary;
+            match again.told.result {
+                Ok(_) => (ran.rows, ran.door) = (again.rows, again.door),
+                Err(no) => {
+                    (built.goals.iter_mut()).for_each(|g| g.met_before_a_stop = no.at_a_limit());
+                    built.result = Err(no);
+                }
+            }
         }
     }
 
-    /// [`Self::admit_recording`] for a session that records.
-    #[inline(never)]
+    /// One run, told. What it has put stays unless it was refused. A panic in it refuses the group.
+    fn run(&mut self, tk: Toks<'_>, group: &Scoped, ask: Ask, allow_holes: bool) -> Ran {
+        let around = std::mem::take(&mut self.door);
+        self.door.holds_calls = around.holds_calls;
+        let run = || self.run_or_break(tk, group, ask, allow_holes);
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
+        let ran = ran.unwrap_or_else(|unwound| {
+            let stopped = self.stopped_by_unwinding(unwound);
+            self.close_the_marks(0);
+            if self.door.is_open {
+                self.globals.end_group(false);
+            }
+            if let ahead::Turn::OnAHand(promised, _) = &self.ahead.turn {
+                (self.table).number_on_a_hand(&mut self.globals, promised.number, false);
+            }
+            let (mut figs, at) = (Figures::default(), first_place(tk, group));
+            figs.pending.kind = kind_of(group);
+            let told = telling::broke_down(tk, at, stopped, telling::nothing());
+            let (rows, derived, opened, no_type_at, hold_calls, door) = Default::default();
+            Ran {
+                rows,
+                derived,
+                opened,
+                no_type_at,
+                hold_calls,
+                door,
+                figs,
+                told,
+            }
+        });
+        self.door = around;
+        ran
+    }
+
+    /// A full arena, which the next group would meet too, unwinds further.
+    fn stopped_by_unwinding(&self, payload: Box<dyn std::any::Any + Send>) -> TaskStopped {
+        use antt_terms::store::{Resource, ResourceLimitExceeded};
+        let limits = self.globals.limits();
+        let of_the_core =
+            (payload.downcast_ref()).map(|it| crate::values::met(*it, limits, (0, 0)));
+        match of_the_core.or(payload.downcast_ref::<ResourceLimitExceeded>().copied()) {
+            Some(met) if matches!(met.resource, Resource::TermArena(_)) => {
+                std::panic::resume_unwind(payload)
+            }
+            Some(met) => {
+                self.recorder.limit_felt(Limit::of(met.resource));
+                let refusal = Refusal::of_words(antt_terms::globals::limit_error(met));
+                TaskStopped::Limit(refusal, met.into())
+            }
+            None => {
+                let what = bug_sentence(payload).expect("no limit");
+                self.cx().caught(ItsOwnRun, &what);
+                TaskStopped::Bug(what)
+            }
+        }
+    }
+
+    fn run_or_break(&mut self, tk: Toks<'_>, group: &Scoped, ask: Ask, allow_holes: bool) -> Ran {
+        let caught_before = self.caught.borrow().len();
+        let fillings = match self.gather {
+            // (a group that may have a record does not touch it)
+            Gather::Fillings(at) if self.pack.is_none() => Some(lower::place(at)),
+            _ => None,
+        };
+        let shown = self.note_types || fillings.is_some();
+        let (members, limits) = (members_of(group), self.globals.limits());
+        let common = std::sync::Arc::clone(&self.table.common);
+        let trees = || common.cores.trees.lock().expect("no panic");
+        let mut tree = trees().pop().unwrap_or_default();
+        #[cfg(test)]
+        self.cx()
+            .fault_here(FaultAt::Lowering, &group_name(tk, group));
+        let (back, lowered) = lower::lower(tk, group, limits.stack, &mut tree);
+        let mut mode = Mode {
+            ask,
+            allow_holes,
+            hovers: shown && ask == Ask::Whole,
+            asked: antt_tree::made::Asked {
+                within: self.table.types_within.map(lower::place),
+                terms_over: (self.table.normal_form_of).map(|it| lower::place(it.tokens)),
+                fillings,
+                goals: !self.table.parts_of_the_goal.is_empty(),
+                work: if self.whole_types.is_some() {
+                    1 << 28
+                } else {
+                    0
+                },
+            },
+            advice: !(group.sealing.no_help || self.no_advice),
+            probe: (self.judging_a_probe).map(|(at, notes)| (lower::place(at), notes)),
+            steps: limits.max_steps.min(self.in_a_trial.unwrap_or(u64::MAX)),
+            bytes: limits.max_bytes,
+            floor: limits.stack.floor(),
+        };
+        let named = |m: &Scoped| {
+            (
+                self.cx().kernel_name(tk.text(m.declared_names()[0])),
+                Took::default(),
+                0,
+            )
+        };
+        self.door.of_members = members.iter().skip(1).map(named).collect();
+        self.door.may_assume = [group.sealing.axiom, allow_holes && self.allow_holes];
+        self.door.lent = if lowered.is_ok() {
+            implicit_places(&tree)
+        } else {
+            Default::default()
+        };
+        let began = std::time::Instant::now();
+        let mut unrecorded = Vec::new();
+        self.globals.begin_group();
+        self.door.is_open = true;
+        let made = match lowered {
+            Ok(()) => match self.run_the_core(tk, (group, &tree), &mode) {
+                // (no verdict turns on whether an editor is watching)
+                watched if mode.hovers && !watched.broke.is_empty() => {
+                    self.close_the_marks(0);
+                    mode.hovers = false;
+                    let made = self.run_the_core(tk, (group, &tree), &mode);
+                    unrecorded.extend(watched.broke.into_iter().filter(|_| made.broke.is_empty()));
+                    made
+                }
+                made => made,
+            },
+            Err(why) => Made {
+                stop: Some(why.refusal(tree[tree.root()].name.at)),
+                ..Made::default()
+            },
+        };
+        let mut made = made;
+        #[cfg(test)]
+        if self.cx().faulted(FaultAt::Telling, &group_name(tk, group)) {
+            made.told = Default::default();
+        }
+        #[cfg(test)]
+        if self
+            .cx()
+            .faulted(FaultAt::TellingAtALimit, &group_name(tk, group))
+        {
+            (made.told, made.shown) = Default::default();
+            made.untold = Some(Some(finding::Limit::Stack));
+        }
+        (made.broke.iter()).for_each(|it| self.cx().caught(ItsOwnRun, it));
+        #[cfg(test)]
+        if self.cx().faulted(FaultAt::Holding, &group_name(tk, group)) {
+            made.hold_broke = Some("(a test's fault)".into());
+        }
+        if let Some(what) = made.hold_broke.take() {
+            self.lists_a_harmless_panic(group_name(tk, group), what);
+        }
+        (unrecorded.iter()).for_each(|it| self.cx().caught(Recording, it));
+        // (A name that comes from a block's `unfolding` line has an empty place after the block's first definition: its note is told once.)
+        if !tk.tokens().minted {
+            use antt_tree::made::NoteKind::UnfoldsNothing;
+            (made.notes).retain(|it| it.kind != UnfoldsNothing || it.place.start < it.place.end);
+        }
+        #[cfg(test)]
+        if let Some(limit) = crate::tests::feels(&group_name(tk, group), limits) {
+            self.recorder.a_run_stopped_at(limit);
+        }
+        // (a run that no report tells of can stop too)
+        if let Some(Ok(Some(met))) = made.stop.as_ref().map(stopped_at) {
+            match met {
+                Limit::Body => self.recorder.limit_felt(met),
+                _ => self.recorder.a_run_stopped_at(met),
+            }
+        }
+        let tells = |made: &&Made| {
+            let whole = made.stop.is_none() && made.holes.is_empty() && made.unsolved.is_empty();
+            match ask {
+                Ask::Whole => {
+                    !(whole && made.notes.is_empty() && !telling::has_rows(made) && !mode.hovers)
+                }
+                Ask::UpToTheOpen => made.opened.is_none(),
+                Ask::Statement | Ask::Derived(_) => false,
+            }
+        };
+        let late = std::cell::OnceCell::new();
+        let tell = |made: &Made| {
+            let of = (made, &tree, &back);
+            tells(&made)
+                .then(|| self.told_by_the_core(tk, (group, members), of, (&self.door.said, &late)))
+        };
+        let told = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tell(&made)));
+        let told = told.unwrap_or_else(|unwound| {
+            let what = if unwound.is::<antt_values::Limit>() {
+                Err(unwound)
+            } else {
+                bug_sentence(unwound)
+            };
+            let what = what.unwrap_or_else(|limit| std::panic::resume_unwind(limit));
+            self.cx().caught(ItsOwnRun, &what);
+            (made.told, made.shown, made.guessed) = Default::default();
+            made.untold = Some(None);
+            made.broke.push(what);
+            tell(&made)
+        });
+        (self.recorder.take_what_broke().iter()).for_each(|it| self.cx().caught(ItsOwnRun, it));
+        let broke = made.broke.first().filter(|_| made.broke_deciding).cloned();
+        let hold_calls = probes_round_a_member(&tree);
+        let a_hole =
+            |t: &antt_tree::syntax::TmId| matches!(tree[*t], antt_tree::syntax::Tm::Hole { .. });
+        let mut written = (0..tree.tms())
+            .map(antt_tree::syntax::TmId::new)
+            .filter(a_hole);
+        let all_spared = written.all(|t| made.holes_spared.contains(&t));
+        let refusals = (made.stop.iter()).flat_map(|it| std::iter::once(it).chain(&it.also));
+        let bare = finding::Matter::CannotInfer(finding::CannotInfer::BareHoleWhereNoTypeIsKnown);
+        let no_type_at = { refusals }.find(|it| it.matter == bare);
+        let no_type_at = no_type_at.map(|it| crate::elab::shows::told::span(it.at));
+        trees().push(tree);
+        // (a data type or a record stands though what is derived from it does not)
+        let stands = {
+            use antt_terms::globals::ItemRef::{Data, Record};
+            use finding::{Internal as I, KernelRejected as K, Matter};
+            let put = |it| self.globals.tail().contains(&it);
+            match (
+                made.rows.first().map(|it| rows::old_kernel(it.kernel)),
+                made.stop.as_ref().map(|it| &it.matter),
+            ) {
+                (
+                    Some(KernelRef::Sort(it)),
+                    Some(Matter::Internal(I::DerivedDefinitionRejectedByTheKernel { .. })),
+                )
+                | (
+                    Some(KernelRef::Sort(it)),
+                    Some(Matter::KernelRejected(
+                        K::DerivedDefinitionAtTooLargeALevel { .. }
+                        | K::DerivedDefinitionMetALimit { .. }
+                        | K::PreparingTheDerivedDefinitionsMetALimit { .. },
+                    )),
+                ) => put(Data(it.data)),
+                (Some(KernelRef::Record(it)), Some(Matter::KernelRejected(why))) => {
+                    put(Record(it))
+                        && !matches!(
+                            why,
+                            K::ElaborationMetALimit {
+                                met: finding::Limit::Body,
+                                ..
+                            }
+                        )
+                }
+                _ => false,
+            }
+        };
+        let admitted =
+            |row: &antt_tree::made::Declared| row.kernel != antt_tree::rows::Kernel::Unadmitted;
+        let whole =
+            made.holes.is_empty() && made.unsolved.is_empty() || made.rows.iter().any(admitted);
+        let stays = made.stop.is_none() && whole || stands;
+        let stays = stays && (broke.is_none() || made.stop.is_some());
+        if broke.is_some() && !stays {
+            (made.rows.iter_mut()).for_each(|row| row.kernel = antt_tree::rows::Kernel::Unadmitted);
+        }
+        let stays = stays && ask != Ask::UpToTheOpen && (ask == Ask::Whole || self.may_promise());
+        if let (true, Some(mark)) = (stays, made.lifted) {
+            self.by_the_signatures_alone(mark, &mut made.rows);
+        }
+        let since = self.door.marks.first().map_or(usize::MAX, |it| it.1);
+        let put =
+            crate::elab::parts::definitions(self.globals.tail().get(since..).unwrap_or_default());
+        let assumes = { put }.any(|d| self.globals.def(d).is_some_and(|it| it.body.is_assumed()));
+        match stays {
+            false => self.close_the_marks(0),
+            true => (self.door.marks.drain(..)).for_each(|_| _ = self.globals.end_group(true)),
+        }
+        // (a block stands by all its signatures or by none)
+        let held = |row: &antt_tree::made::Declared| match rows::old_kernel(row.kernel) {
+            KernelRef::Def(d) => self.globals.def(d).is_some(),
+            _ => false,
+        };
+        if !made.holes.is_empty() && !made.rows.iter().all(held) {
+            (made.rows.iter_mut()).for_each(|row| row.kernel = antt_tree::rows::Kernel::Unadmitted);
+        }
+        let mut door = std::mem::take(&mut self.door);
+        self.door.is_open = true;
+        if !stays {
+            (made.rows.iter_mut()).for_each(|row| row.kernel = antt_tree::rows::Kernel::Unadmitted);
+            use finding::{KernelRejected::RefusedByTheKernel, Matter::KernelRejected};
+            if let Some(KernelRejected(RefusedByTheKernel { .. })) =
+                made.stop.as_ref().map(|it| &it.matter)
+            {
+                door.auxiliary = std::mem::take(&mut door.listed_at_a_refusal);
+            }
+            self.print_the_auxiliaries(door.auxiliary.iter_mut(), || self.place_here());
+            door.promised.clear();
+        }
+        if ask != Ask::Statement || !stays {
+            self.door.is_open = false;
+            assert_eq!(self.globals.end_group(stays), stays);
+        }
+        if let ahead::Turn::OnAHand(promised, _) = &self.ahead.turn {
+            (self.table).number_on_a_hand(&mut self.globals, promised.number, false);
+        }
+        let mut figs = Figures::default();
+        let calls = || made.calls.iter().map(|it| it.1);
+        figs.steps.elaboration = made.steps + calls().sum::<u64>();
+        figs.steps.phases.0 = made.phases;
+        figs.steps.phases.0[crate::elab::Phase::Terms as usize] += calls().sum::<u64>();
+        figs.steps.largest_task.elaboration = made.largest.max(calls().max().unwrap_or(0));
+        figs.steps.toil.elaboration = telling::toil(&made);
+        figs.spent =
+            (figs.steps.elaboration >= crate::elab::Spent::WORTH && !mode.hovers).then(|| {
+                let (of, tactic_calls) =
+                    (figs.steps.elaboration, std::mem::take(&mut door.dear_calls));
+                let named =
+                    |&(d, n): &(u32, u64)| Some((self.globals.def(DefId(d))?.name.to_string(), n));
+                let mut unfolded = Vec::from_iter(made.unfolded.iter().filter_map(named));
+                unfolded.sort_by(|a, b| (b.1, &a.0).cmp(&(a.1, &b.0)));
+                unfolded.truncate(crate::elab::Spent::SHOWN);
+                let (solved_late, whose) = late.into_inner().unwrap_or_default();
+                let own_work = telling::own_work(&made, whose);
+                Box::new(crate::elab::Spent {
+                    of,
+                    unfolded,
+                    solved_late,
+                    tactic_calls,
+                    own_work,
+                })
+            });
+        figs.memory.elaboration_peak_bytes = made.peak_bytes;
+        figs.memory.elaboration_peak_charged_bytes = made.peak_bytes;
+        figs.pending.kind = kind_of(group);
+        figs.pending.signature = match made.signature {
+            Signature::Rejected => crate::report::Signature::Rejected,
+            Signature::HasHoles => crate::report::Signature::HasHoles,
+            Signature::Admitted => crate::report::Signature::Admitted,
+        };
+        figs.pending.counters = DeclCounters {
+            metas_created: made.blanks.0,
+            metas_solved: made.blanks.1,
+            elab_micros: (began.elapsed().as_micros() as u64).saturating_sub(door.micros),
+            kernel_micros: door.micros,
+        };
+        figs.add_kernel(door.took);
+        figs.steps.generated = door.generated;
+        let mut told = told.unwrap_or_else(telling::nothing);
+        if let Some(what) =
+            broke.filter(|_| !told.result.as_ref().is_err_and(ElabError::blames_antt))
+        {
+            self.recorder.keep_no_refusal();
+            told = telling::broke_down(tk, first_place(tk, group), TaskStopped::Bug(what), told);
+        }
+        // (what broke after the verdict leaves it standing)
+        let marked = told.result.as_ref().is_err_and(ElabError::blames_antt)
+            || told.notes.iter().any(|it| it.kind == NoteKind::Internal);
+        if let Some(it) = self.caught.borrow()[caught_before..]
+            .iter()
+            .find(|it| it.during == ItsOwnRun && !marked)
+        {
+            let said = format!(
+                "antt has decided this declaration, and an internal check failed while it put what it found into words ({}); please report this with the file",
+                it.what
+            );
+            told.notes.push(Note::new(
+                first_place(tk, group),
+                NoteKind::Internal,
+                crate::report::internal_note(said),
+            ));
+        }
+        let whole = told.result.is_ok() && told.goals.is_empty() && told.unsolved.is_empty();
+        assert!(
+            !whole
+                || ask != Ask::Whole
+                || self.has_its_items(tk, &made, group) && (!assumes || group.sealing.axiom),
+            "internal error: antt was about to report a declaration as admitted that the kernel did not admit; this is a bug in antt: please report this"
+        );
+        assert!(
+            !whole || ask != Ask::Whole || all_spared,
+            "internal error: antt was about to report a declaration as admitted that holds a hole; this is a bug in antt: please report this"
+        );
+        told.auxiliary = std::mem::take(&mut door.auxiliary);
+        if let Some(what) = unrecorded.first() {
+            let said = format!(
+                "the editor shows no types inside this declaration: an internal check of antt's failed while they were recorded ({what}); please report this with the file"
+            );
+            let said = crate::report::internal_note(said);
+            told.notes
+                .push(Note::new(first_place(tk, group), NoteKind::Internal, said));
+        }
+        let probes = |gave| {
+            let these = move |it: &&Hole| matches!(it.is, HoleIs::Goal { probe, .. } if probe == Some(gave));
+            (made.holes.iter().filter(these)).map(|it| crate::elab::shows::told::span(it.place))
+        };
+        if !matches!(members[0].kind, ScopedKind::Function { .. }) {
+            let said = "antt judges probes only in a function's signature and clauses; here it reads this one as a hole";
+            let said = format!("{} {said}", crate::report::PROBE_NOT_JUDGED_NOTE);
+            let note = |at| Note::new(at, NoteKind::ProbeNotJudged, &said);
+            (told.notes).extend(probes(false).chain(probes(true)).map(note));
+        }
+        let row = |it: antt_tree::made::Declared| {
+            let determined = rows::old_determined(&it.determined);
+            let former = (rows::old_telescope(it.telescope), determined);
+            (rows::old_kernel(it.kernel), former)
+        };
+        Ran {
+            no_type_at,
+            hold_calls: probes(true).filter(|at| hold_calls.contains(at)).collect(),
+            rows: made.rows.into_iter().map(row).collect(),
+            derived: made.derived.into_iter().map(rows::old_derived).collect(),
+            opened: fields_opened(made.opened),
+            door,
+            figs,
+            told,
+        }
+    }
+
+    /// Nothing is refused or open, and each name stands for an item of its own that the kernel took with its body.
     #[expect(
         clippy::disallowed_methods,
         clippy::disallowed_fields,
-        reason = "the cache's own code: the recorder's bracket round a group: it gathers the traces of what the group has just admitted and the hashes of its reads"
+        reason = "an assertion on the group's own items"
     )]
-    pub(super) fn admit_recorded(
+    fn has_its_items(&self, tk: Toks<'_>, made: &Made, group: &Scoped) -> bool {
+        use antt_terms::syntax::Tm;
+        let (g, ts, mut names) = (&self.globals, self.globals.terms(), Vec::new());
+        group.declares(&mut |name, kind| {
+            names.push((name, kind));
+            GlobalId(u32::MAX)
+        });
+        let has_a_body = |d| {
+            g.def(d)
+                .is_some_and(|it| matches!(it.body, DefBody::Checked(_)))
+        };
+        let holder = |d| {
+            let Tm::SubTy(.., mut it) = ts.get(g.def(d)?.ty) else {
+                return None;
+            };
+            while let Tm::App(f, _) = ts.get(it) {
+                it = f;
+            }
+            let Tm::Def(holder, _) = ts.get(it) else {
+                return None;
+            };
+            Some(holder)
+        };
+        let levels = || members_of(group)[0].levels.iter().map(|it| tk.text(*it));
+        let is = |whole: &str, at: &[std::sync::Arc<str>], name| {
+            whole.strip_prefix(&*self.kernel_prefix) == Some(tk.text(name))
+                && at.iter().map(|it| &**it).eq(levels())
+        };
+        let named = |d, name| {
+            g.def(d)
+                .is_some_and(|it| is(&it.name, &it.level_names, name))
+        };
+        let taken = |(&(name, kind), row): (_, &antt_tree::made::Declared)| match (
+            rows::old_kernel(row.kernel),
+            kind,
+        ) {
+            (KernelRef::Def(d), GlobalKind::Def) => {
+                named(d, name) && (group.sealing.axiom || has_a_body(d))
+            }
+            (KernelRef::Sealed(d), GlobalKind::Def) => {
+                named(d, name) && holder(d).is_some_and(has_a_body)
+            }
+            (KernelRef::Def(d), GlobalKind::Bundle) => g.def(d).is_some_and(|it| {
+                matches!(it.body, DefBody::Symbol(_))
+                    && it.name.strip_prefix(&*self.kernel_prefix) == Some(tk.text(name))
+            }),
+            (KernelRef::Field(d), GlobalKind::Field { .. }) => has_a_body(d),
+            (KernelRef::Sort(s), GlobalKind::Sort) => (g.data(s.data))
+                .is_some_and(|it| is(&it.sorts[s.sort as usize].name, &it.level_names, name)),
+            (KernelRef::Con(c), GlobalKind::Con { .. }) => {
+                (g.data(c.data)).is_some_and(|it| is(&it.con(c).name, &it.level_names, name))
+            }
+            (KernelRef::Record(r), GlobalKind::Record) => {
+                (g.record(r)).is_some_and(|it| is(&it.name, &it.level_names, name))
+            }
+            _ => false,
+        };
+        (made.stop.is_none() && made.holes.is_empty() && made.unsolved.is_empty())
+            && (names.len() == made.rows.len() && names.iter().zip(&made.rows).all(taken))
+    }
+
+    fn may_promise(&self) -> bool {
+        self.door.promised.len() == 3
+            && (self
+                .recorder
+                .felt_the_limit()
+                .or(self.recorder.was_stopped_at()))
+            .is_none()
+            && !self.table.has_missed()
+    }
+
+    /// [crate::elab::modules::BlockUse] of the admitted definition whose type and body that item holds.
+    fn block_use(&self, (d, holds): (DefId, DefId)) -> Option<Box<crate::elab::modules::BlockUse>> {
+        use antt_terms::syntax::Tm;
+        let (known, ts) = (self.block_uses.as_ref()?, self.globals.terms());
+        let holder = self.globals.def(holds)?;
+        let (mut sig, mut body) = (holder.ty, holder.body.term().unwrap_or(holder.ty));
+        if let (Tm::LamP(_, under), Tm::Pi(.., rest)) = (ts.get(body), ts.get(sig)) {
+            (sig, body) = (rest, under);
+        }
+        let mut blocks = crate::elab::modules::ModuleTelescope::default();
+        for _ in 0..self.stands_here.blocks.params() {
+            let Tm::Pi(x, ty, rest) = ts.get(sig) else {
+                return None;
+            };
+            blocks.params.push((x, ty));
+            (sig, body) = (rest, *ts.children(body).last()?);
+        }
+        let found = blocks.block_use(ts, &known.borrow(), sig, body)?;
+        if !found.used.is_empty() {
+            known.borrow_mut().insert(d, found.used.clone());
+        }
+        Some(Box::new(found))
+    }
+
+    fn outcome(&mut self, tk: Toks<'_>, group: &Scoped, ran: Ran) -> FunctionOutcome {
+        let (name, built, mut figs) = (group.declared_names()[0], ran.told, ran.figs);
+        let none = (KernelRef::Unadmitted, Default::default());
+        let row = ran.rows.into_iter().next().filter(|_| built.result.is_ok());
+        let (mut kernel, (skeleton, determined)) = row.unwrap_or(none);
+        let (text, axiom) = (tk.text(name).to_string(), group.sealing.axiom);
+        let whole = built.goals.is_empty() && built.unsolved.is_empty();
+        let assumed = match kernel {
+            KernelRef::Def(d) if axiom || !whole => {
+                Some((d.0, (Some(self.kernel_prefix.clone()), text.clone())))
+            }
+            _ => None,
+        };
+        let mut report = match built.result {
+            Err(e) => figs.rejected(tk, name, e, built.goals, built.notes),
+            Ok(_) if whole => {
+                let bodiless = axiom || group.sealing.bundle;
+                if let (KernelRef::Def(d) | KernelRef::Sealed(d), false) = (kernel, bodiless) {
+                    figs.block_use = self.block_use((d, ran.door.holder.unwrap_or(d)));
+                }
+                let status = if axiom {
+                    Status::Axiom
+                } else {
+                    Status::Admitted
+                };
+                let mut report = figs.report(text, tk.span(name), status);
+                report.assumed = axiom;
+                report.note_each(built.notes);
+                report.settled()
+            }
+            Ok(_) => {
+                let stands = assumed.is_some().then(|| standing(kernel));
+                let (goals, unsolved) = (built.goals, built.unsolved);
+                let report;
+                (report, kernel) = figs.with_holes(tk, name, goals, unsolved, built.notes, stands);
+                report
+            }
+        };
+        if !matches!(report.status, Status::HasHoles | Status::Unsolved) {
+            report.auxiliary = built.auxiliary;
+        }
+        FunctionOutcome {
+            name,
+            report,
+            info: built.info,
+            filled: built.filled,
+            kernel,
+            skeleton,
+            determined,
+            assumed,
+        }
+    }
+
+    /// A record or data types that the kernel has taken. They stand also if a definition that is derived from them was refused.
+    #[expect(
+        clippy::disallowed_fields,
+        reason = "it writes the group's own entries, as the group is admitted"
+    )]
+    fn take_a_type(
         &mut self,
         tk: Toks<'_>,
         scope: &mut GlobalTable,
         group: &Scoped,
-        declared: &Declared,
-        keyed: Keyed,
-        judged: Option<(Option<crate::records::RecordKey>, RecordUse)>,
-    ) -> Result<Vec<(TokIx, GlobalId)>, ScopeError> {
-        // timed for the cache-debug line (crate::incr::reuse::PackStats::lookup_micros): from
-        // here to the install or the elaboration. (The key's walk came before: [`Self::key_of`].)
-        let mut bookkeeping = Some(std::time::Instant::now());
-        let (key, referenced, extent) = match keyed {
-            Ok(parts) => parts,
-            // (it is elaborated all the same, and refused there if it is too deep for that too)
-            Err(crate::incr::key::NoKey::TooDeep(_)) => {
-                self.cache_note(format_args!(
-                    "{}: no record, and no artifact for its module or the modules that import it: it is nested too deep for the stack left where its cache key is taken; it was checked as usual (a run with more stack left records it)",
-                    group_name(tk, group)
-                ));
-                // (its reads are in no record, and a run with more stack would give it a key: so
-                // the module gets no artifact, as when the stack was felt)
-                self.feels(Limit::Stack);
-                return self.admit_group(tk, scope, group, declared);
-            }
-            Err(crate::incr::key::NoKey::Unbound(id, at)) => {
-                let fault = format_args!(
-                    "the variable at {} refers to a binder that is not among the binders around it: the binder {}",
-                    at.in_words(),
-                    tk.described(id)
-                );
-                return self.admit_unkeyed(tk, scope, group, declared, fault);
-            }
-            Err(
-                crate::incr::key::NoKey::UsesABlank(at)
-                | crate::incr::key::NoKey::NoListOfArguments(at),
-            ) => {
-                let fault = format_args!(
-                    "the variable at {} refers to a binder of another kind",
-                    at.in_words()
-                );
-                return self.admit_unkeyed(tk, scope, group, declared, fault);
-            }
-            Err(crate::incr::key::NoKey::BoundUnderItself(name)) => {
-                let fault = format_args!(
-                    "the name at {} is bound again inside its own binder's scope",
-                    name.in_words()
-                );
-                return self.admit_unkeyed(tk, scope, group, declared, fault);
-            }
-        };
-        // (a function that is cut off at an `open` line goes by the line's name, as a line of a block does)
-        let name = match declared.ahead {
-            true => tk.text(the_line_ahead(group)).to_string(),
-            false => group_name(tk, group),
-        };
-        // the read recorder brackets the group (crate::incr): everything its elaboration
-        // and its items' checks read of OTHER declarations, sealed under the group's name
-        let may_keep_a_refusal = self.pack.is_some()
-            && matches!(group.kind, ScopedKind::Function { .. })
-            && !declared.ahead;
-        let limits_alone = self.recorder.keeps_limits_alone();
-        self.recorder = crate::incr::Recorder::keeping_a_refusal(may_keep_a_refusal)
-            .of_limits_alone(limits_alone);
-        let ran = (self.ahead.resumed.as_mut()).and_then(|it| it.recorder.take());
-        let referenced = if ran.is_some() || limits_alone {
-            Vec::new()
+        ran: Ran,
+        enter: &mut Enter<'_>,
+    ) {
+        let (mut built, figs, members) = (ran.told, ran.figs, members_of(group));
+        self.info.append(&mut built.info);
+        self.filled.append(&mut built.filled);
+        self.table.data_sigs.extend(ran.door.data);
+        self.next_unit(true);
+        for it in ran.derived {
+            (self.table.derived).insert((it.sort.data.0, it.sort.sort), it);
+        }
+        let errors = (built.result.err()).map_or(Vec::new(), ElabError::with_the_others);
+        let status = if errors.is_empty() {
+            Status::Admitted
         } else {
-            referenced
+            Status::Rejected
         };
-        if let Some(ran) = ran {
-            self.recorder = ran;
-        }
-        // its scope-level reads: every global it refers to, with that global's interface-record
-        // hash; constructor spellings with their candidate sets
-        for gid in referenced {
-            self.recorder.scope(
-                self.table.stable_name(&self.globals, gid),
-                self.table.rhash(&self.globals, gid),
-            );
-        }
-        let own_key = key.map(|key| crate::records::RecordKey(key.0));
-        let resumed = self.ahead.resumed.as_mut();
-        let promised = (resumed.as_ref()).map(|it| (it.row, it.items.clone()));
-        let (rkey, mut record_use) =
-            judged.unwrap_or_else(|| (own_key, resumed.expect("judged").record_use.clone()));
-        let not_used = |s: &Self, record: RecordUse| {
-            s.cache_note(format_args!("{}: not reused — {}", name, record.said()));
-            record
+        let named = |m: &Scoped| {
+            (
+                tk.text(m.declared_names()[0]).to_string(),
+                tk.span(m.declared_names()[0]),
+            )
         };
-        if let RecordUse::Installed { from } = record_use {
-            // the record is to be used: move its mark and take it out to install from
-            let (rkey, own_key) = rkey.zip(own_key).expect(KEYED);
-            let record = self
-                .pack
-                .as_mut()
-                .and_then(|pf| pf.pack.lend(&rkey))
-                .expect("found above");
-            if let (Some(pf), Some(t)) = (self.pack.as_mut(), bookkeeping.take()) {
-                pf.stats.lookup_micros += t.elapsed().as_micros() as u64;
+        let (name, at) = named(&members[0]);
+        let mut rep = figs.report(name, at, status);
+        (rep.errors, rep.auxiliary) = (errors, built.auxiliary);
+        rep.note_each(built.notes);
+        self.decls.push(rep.settled());
+        let others = members[1..].iter().map(named);
+        (self.decls).extend(others.map(|(name, at)| figs.sibling_report(name, at, status)));
+        let (mut rows, mut sorts) = (ran.rows.into_iter(), Vec::new());
+        let mut record = None;
+        group.declares(&mut |tok, kind| {
+            let (kernel, (telescope, mut determined)) = rows.next().expect("its row");
+            if let KernelRef::Con(_) = kernel {
+                determined = to_the_last(determined);
             }
-            let reports = self.decls.len();
-            let installed = self.install(tk, scope, group, &record, &extent, declared);
-            let reads = record.reads.clone();
-            if let Some(pf) = self.pack.as_mut() {
-                pf.pack.take_back(record);
-            }
-            match installed {
-                Ok(entered) => {
-                    if let Some(pf) = self.pack.as_mut() {
-                        pf.dirty |= pf.pack.keep_as(&rkey, own_key);
-                    }
-                    for d in &mut self.decls[reports..] {
-                        d.record = record_use.clone();
-                    }
-                    let admitted =
-                        (self.decls[reports..].iter()).all(|d| d.status != Status::Rejected);
-                    self.cache_note(format_args!(
-                        "{name}: reused ({})",
-                        match admitted {
-                            true if declared.ahead => "the fields that it opens",
-                            true => "items admitted on trust",
-                            false => "its refusal",
-                        }
-                    ));
-                    self.group_reads.push(crate::incr::GroupRecord {
-                        name,
-                        key,
-                        admitted,
-                        // (a group that felt the limit gets no record to install)
-                        felt_the_limit: false,
-                        installed: true,
-                        reads,
-                    });
-                    return Ok(entered);
-                }
-                Err(crate::incr::reuse::Declined(why)) => {
-                    // (whatever of it went into the kernel comes out again, and the group
-                    // is elaborated as if it had no record)
-                    self.next_unit(false);
-                    let why = NotUsed::Declined(why);
-                    record_use = not_used(self, RecordUse::NotInstalled { from, why });
-                }
-            }
-        }
-        let before = (
-            self.table.items_so_far(&self.globals),
-            (),
-            (),
-            self.table.mark(),
-            self.decls.len(),
-        );
-        let caught_before = self.caught.borrow().len();
-        if let (Some(pf), Some(t)) = (self.pack.as_mut(), bookkeeping.take()) {
-            pf.stats.lookup_micros += t.elapsed().as_micros() as u64;
-        }
-        if !limits_alone {
-            self.table.watch_rows();
-        }
-        #[cfg(test)]
-        let planted = self
-            .cx()
-            .faulted(FaultAt::UnrecordedRead, &group_name(tk, group));
-        #[cfg(test)]
-        if planted {
-            let _ = self.table.find_row(|row| row.name == "unread");
-        }
-        let result = self.admit_group(tk, scope, group, declared);
-        let broke = self.recorder.take_what_broke();
-        (broke.iter()).for_each(|it| self.cx().caught(CaughtDuring::PrintingWhatWasBuilt, it));
-        let mut looked_at = self.table.rows_watched();
-        let [there, aside_there] = (self.ahead.resumed.as_mut())
-            .map_or(Default::default(), |it| std::mem::take(&mut it.watched));
-        looked_at.extend(there);
-        if self.ran_past_a_promise(before.4) {
-            return result;
-        }
-        for d in &mut self.decls[before.4..] {
-            d.record = record_use.clone();
-        }
-        let bookkeeping = std::time::Instant::now();
-        // the items this group admitted (its declarations', and the derived and auxiliary items
-        // generated for them): their admission traces are reads; their names are "own",
-        // filtered from the reads
-        let (g, hashes) = (&self.globals, self.table.hashes(&self.globals));
-        let mut own: Vec<std::sync::Arc<str>> = Vec::new();
-        let came_with_it = (promised.iter().flat_map(|it| &it.1)).filter_map(|d| g.def(*d));
-        let mut came = self.table.came_since(g, before.0);
-        came.retain(|it| !self.table.is_anothers(*it));
-        let held = crate::artifact::Own::of(came.iter().copied());
-        let in_place = crate::elab::parts::definitions(&came).filter_map(|d| g.def(d));
-        for d in came_with_it.chain(in_place) {
-            _ = self.recorder.kernel(hashes, &d.trace);
-            own.push(std::sync::Arc::clone(&d.name));
-        }
-        for x in held.datas(g) {
-            _ = self.recorder.kernel(hashes, &x.trace);
-            own.extend(x.sorts.iter().map(|s| std::sync::Arc::clone(&s.name)));
-            // its constructors, by the qualified stable name crate::incr gives them
-            own.extend(
-                x.cons
-                    .iter()
-                    .map(|c| std::sync::Arc::from(format!("{} {}", x.sorts[0].name, c.name))),
-            );
-        }
-        for r in held.records(g) {
-            _ = self.recorder.kernel(hashes, &r.trace);
-            own.push(std::sync::Arc::clone(&r.name));
-        }
-        // whether everything the group declared was ADMITTED by the kernel, is an axiom, or stands in by its
-        // signature under `--allow-holes`: only such a group will ever be written as a record (a
-        // rejected one is elaborated afresh every run, but for `kept` below); kept here
-        // either way, for the equivalence test's coverage checks
-        let admitted = result.is_ok()
-            && self.decls[before.4..].iter().all(|d| {
-                (d.status == Status::Admitted && !d.assumed)
-                    || crate::incr::reuse::is_an_axiom(d)
-                    || crate::incr::reuse::stands_by_its_signature(d)
-            });
-        // Or whether what was not admitted of it was plainly skipped. Such a group has no record either, but its module's checked file keeps its report, and is held by its reads:
-        // so they are to be whole, as an admitted group's are.
-        let skipped = !admitted
-            && self.decls[before.4..].iter().all(|d| {
-                (d.status == Status::Admitted && !d.assumed)
-                    || crate::incr::reuse::is_an_axiom(d)
-                    || crate::incr::reuse::is_plainly_skipped(d)
-            });
-        // (the group's reads are taken out whole; what is read between groups goes into a value
-        // that the next group replaces)
-        let next = crate::incr::Recorder::enabled().of_limits_alone(limits_alone);
-        let mut read = std::mem::replace(&mut self.recorder, next);
-        // Or whether it is a refusal that a record keeps. On the way to a refusal not every look at a row is recorded, so each row that was looked at counts as read.
-        let for_words = read.take_for_words().filter(|for_words| {
-            matches!(&self.decls[before.4..], [d] if crate::incr::reuse::is_refused_by_tactics(d)
-                && (group.sealing.no_help || unfolding_help::asked_by(d).is_empty()))
-                && (for_words.felt_the_limit()).is_none_or(|limit| limit == Limit::Steps)
-                && self.caught.borrow().len() == caught_before
-        });
-        let mut kept = for_words.is_some();
-        // every row that the elaboration looked at is a read, with the exceptions that the watch below
-        // names. Hashed now, when every other group's row is whole.
-        let own_rows: std::collections::BTreeSet<GlobalId> =
-            (self.table.entered_since(before.3).iter().copied())
-                .chain(promised.iter().map(|it| it.0))
-                .collect();
-        if admitted || skipped || kept {
-            let mut aside = self.table.rows_watched_aside();
-            aside.extend(aside_there);
-            let watched = looked_at.iter().chain(&aside).map(|(id, _)| GlobalId(*id));
-            let for_words = for_words.iter().flat_map(|it| it.rows_looked_at());
-            let of_a_refusal = watched.chain(for_words).filter(|_| kept);
-            for id in read.rows_looked_at().into_iter().chain(of_a_refusal) {
-                let file = self.table.whether_it_waits_or_not(id).site.file;
-                if !own_rows.contains(&id) && file != PRIM_FILE && file != DERIVE_LIB_FILE {
-                    read.scope(
-                        self.table.stable_name(&self.globals, id),
-                        self.table.rhash(&self.globals, id),
-                    );
-                }
-            }
-        }
-        // a group whose elaboration depended on how much was left before a limit gets no record, so
-        // that every run that would write the module's artifact elaborates it and is told again
-        if self.decls[before.4..].iter().all(|d| d.errors.is_empty()) {
-            read.nothing_is_refused();
-        }
-        let felt = read.felt_the_limit();
-        own.extend(read.take_lifted());
-        let mut reads = read.seal_so(&own, (&self.table, &self.globals), key.is_some());
-        if let Some(for_words) = for_words {
-            use crate::records::{Read, ReadKind};
-            let mut all: Vec<Read> = reads.to_vec();
-            all.extend(
-                for_words
-                    .seal(&own, &self.table, &self.globals)
-                    .iter()
-                    .cloned(),
-            );
-            // (The words tell a hole, a refused body and an axiom apart, and no read of a body does. An axiom's row says what it is.)
-            self.row_index.catch_up(&self.table, &self.globals);
-            let bodies = all.iter().filter(|r| r.kind == ReadKind::Body);
-            let none = |r: &&Read| {
-                (self.globals.lookup(&r.name)).is_some_and(|d| self.table.assumed_as(d.0).is_some())
-            };
-            let rows: Vec<_> = (bodies.filter(none).map(|r| self.row_index.get(&r.name))).collect();
-            kept = (rows.iter()).all(|row| row.is_some_and(|g| self.table.get(g).axiom));
-            all.extend(rows.into_iter().flatten().map(|g| Read {
-                kind: ReadKind::Scope,
-                name: self.table.stable_name(&self.globals, g),
-                hash: self.table.rhash(&self.globals, g),
-            }));
-            let mut listed = Set::new();
-            all.retain(|r| listed.insert(r.clone()));
-            reads = all.into();
-        }
-        // each row handed out must be the group's own, the build's (prelude, derivation library) or a
-        // recorded read; a refused group is not held to this. Any other row is a read
-        // that nobody recorded, a bug in antt: what is saved would not go stale when that row changes.
-        let mut unrecorded = None;
-        if (admitted || skipped) && !limits_alone {
-            let recorded: crate::hash::Set<&str> = (reads.iter())
-                .filter(|r| r.kind == crate::incr::ReadKind::Scope)
-                .map(|r| &*r.name)
-                .collect();
-            for (id, place) in looked_at {
-                let id = GlobalId(id);
-                let file = self.table.whether_it_waits_or_not(id).site.file;
-                if own_rows.contains(&id) || file == PRIM_FILE || file == DERIVE_LIB_FILE {
-                    continue;
-                }
-                let row = self.table.stable_name(&self.globals, id);
-                if !recorded.contains(&*row) {
-                    unrecorded.get_or_insert_with(|| {
-                        format!(
-                            "antt used `{row}` without recording that `{}{name}` depends on it (at {place} in antt's own source)",
-                            self.kernel_prefix
-                        )
-                    });
-                }
-            }
-        }
-        // (On the way to a refusal antt has never been held to this. So it is no fault there: the group's skips count as refusals, which every run makes anew.)
-        if skipped && unrecorded.take().is_some() {
-            let names = self.decls[before.4..].iter().map(|d| d.name.clone());
-            self.skipped_on_reads_unknown.extend(names);
-        }
-        if let Some(fault) = &unrecorded {
-            #[cfg(not(test))]
-            let planted = false;
-            debug_assert!(
-                planted,
-                "internal error: {fault}. Read that row through `Seen::row` at that place instead."
-            );
-            // (said once a module: one place in antt that forgets a read can touch every group)
-            if self.reads_missing.is_none() {
-                crate::report::say(format_args!(
-                    "antt: `{}{name}` was checked and accepted, but it is NOT cached because of a bug in antt: {fault}. Until the bug is fixed, this module and the modules that import it are checked from source on every run. Your files are not at fault. Please report this line to antt's owners. Other declarations in this module with the same fault are not listed.",
-                    self.kernel_prefix
-                ));
-            }
-            self.reads_missing
-                .get_or_insert_with(|| format!("{fault} (a bug in antt, please report it)"));
-        }
-        // (a run that stopped on a bug of antt's handed its reads to nobody)
-        let a_run_stopped = admitted && self.caught.borrow().len() > caught_before;
-        if a_run_stopped {
-            self.cache_note(format_args!(
-                "{name}: no record, and no artifact for its module: an internal check failed in a run of it, and what that run read is lost"
-            ));
-            self.reads_missing.get_or_insert_with(|| {
-                format!(
-                    "an internal check failed while `{}` was elaborated",
-                    crate::names::shown(&name)
-                )
-            });
-        }
-        if let Some(which) = felt.filter(|it| it.is_stated_in_a_file()) {
-            let both = self.felt_as_stated.into_iter().chain([which]);
-            self.felt_as_stated = both.min_by_key(|limit| limit.rank());
-            self.cache_note(format_args!(
-                "{name}: no record: the limit `{}` was met or nearly met in its check, so the result holds for this run's value of that limit alone",
-                which.name()
-            ));
-        } else if let Some(which) = felt {
-            self.feels(which);
-            self.cache_note(format_args!(
-                "{name}: no record, and no artifact for its module or the modules that import it: close to a limit that no file states (the stack that was left, say), part of it or of its report was cut short or left out, so the result holds for this run's limits only (a run with more room makes it whole, and cacheable)"
-            ));
-        }
-        // the group's RECORD, for the runs after this one (crate::incr::reuse)
-        if (admitted || kept)
-            && felt.is_none()
-            && unrecorded.is_none()
-            && !a_run_stopped
-            && self.pack.is_some()
-            && result.is_ok()
-        {
-            let bf = crate::incr::reuse::Before {
-                items: came,
-                rows: before.3,
-                decls: before.4,
-                promised,
-            };
-            let refused_at = kept.then(|| begins_at(tk, &extent));
-            // (what no hole has touched is what a run without `--allow-holes` would record, and goes under its key)
-            let plain = (self.pack.as_ref())
-                .and_then(|pf| pf.key_without_the_flag)
-                .filter(|_| !self.decls[before.4..].iter().any(DeclReport::stands_in))
-                .filter(|_| !self.has_read_a_hole(&reads));
-            let own_key = own_key.expect(KEYED);
-            let made = crate::incr::reuse::make_record(
-                antt_text::hash::Digest(plain.unwrap_or(own_key).0),
-                reads.clone(),
-                &self.globals,
-                &self.table,
+            let g = enter(
                 scope,
-                &bf,
-                &self.decls[before.4..],
-                self.file,
-                extent,
-                (self.encode, &self.lists),
-                &self.kernel_prefix,
-                refused_at,
+                &mut self.table,
+                tok,
+                kind,
+                kernel,
+                telescope,
+                determined,
             );
-            #[cfg(test)]
-            let made = match self.cx().faulted(FaultAt::RecordNotReadBack, &name) {
-                true => Err(crate::incr::reuse::NoRecord::NotReadBack(
-                    "a test's fault".into(),
-                )),
-                false => made,
-            };
-            match made {
-                Ok(mut record) => {
-                    if declared.ahead {
-                        let named = |g| self.table.stable_name(&self.globals, g).to_string();
-                        let names = |fields: &crate::scope::FieldsOpened| -> serde_json::Value {
-                            let one = |f: &crate::scope::FieldOpened| {
-                                let fixity = f.fixity.as_ref().map(crate::artifact::fixity_json);
-                                serde_json::json!([f.row.map(named), f.labels, fixity])
-                            };
-                            fields.iter().map(one).collect()
-                        };
-                        record.report.0 = self.fields_opened.as_ref().map(names).into();
-                    }
-                    if let Some(pf) = self.pack.as_mut() {
-                        // (an older one under the run's own key would be found first)
-                        if plain.is_some() {
-                            pf.pack.remove(&own_key);
-                        }
-                        pf.pack.put(record);
-                        pf.dirty = true;
-                        pf.stats.made += 1;
-                    }
+            match (kind, kernel, record) {
+                (_, KernelRef::Sort(sort), _) => sorts.push(sort),
+                (_, KernelRef::Record(id), _) => record = Some((id, tok)),
+                // (messages name the function as written, `R.f`; `r.f` finds the entry by the record and the field's number)
+                (GlobalKind::Field { index, .. }, _, Some((id, of))) => {
+                    (self.table).rename(g, format!("{}.{}", tk.text(of), tk.text(tok)));
+                    self.table.fields.insert((id, index), g);
                 }
-                Err(crate::incr::reuse::NoRecord::Unrecordable(why)) => {
-                    self.cache_note(format_args!("{name}: no record — {why}"))
-                }
-                Err(crate::incr::reuse::NoRecord::NotReadBack(why)) => {
-                    self.caught.borrow_mut().push(crate::report::Caught {
-                        declaration: name.clone(),
-                        during: CaughtDuring::ReadingBackWhatTheCacheWrote,
-                        what: why.to_string(),
-                    });
-                    self.not_read_back += 1;
-                    let prefix = &self.kernel_prefix;
-                    match self.not_read_back {
-                        1..=3 => crate::report::say(format_args!(
-                            "antt: {prefix}{name}: checked as usual, but NOT cached: antt's cache writer and reader disagree about it ({why}). It will be elaborated again next run. This is a bug in antt, not in the file: please report this line."
-                        )),
-                        4 => crate::report::say(format_args!(
-                            "antt: {prefix}{name}: NOT cached for the same kind of reason, and further declarations of this file like it are not listed."
-                        )),
-                        _ => {}
-                    }
-                }
+                _ => {}
             }
-        }
-        if let Some(pf) = self.pack.as_mut() {
-            pf.stats.make_micros += bookkeeping.elapsed().as_micros() as u64;
-        }
-        self.group_reads.push(crate::incr::GroupRecord {
-            name,
-            key,
-            admitted,
-            felt_the_limit: felt.is_some(),
-            installed: false,
-            reads,
+            g
         });
-        result
-    }
-}
-
-/// Where a group begins in its text: the byte, and how many lines and characters of its line stand before it.
-pub(super) fn begins_at(tk: Toks<'_>, extent: &crate::incr::key::Extent) -> [usize; 3] {
-    let before = tk.src().get(..extent.bytes.0 as usize).unwrap_or_default();
-    let column = before
-        .rsplit('\n')
-        .next()
-        .map_or(0, |line| line.chars().count());
-    [before.len(), before.matches('\n').count(), column]
-}
-
-/// The name a group is reported under in records and cache notes: its declared name, a mutual
-/// block as "(mutual)", an `open` by its first opened name.
-pub(super) fn group_name(tk: Toks<'_>, group: &Scoped) -> String {
-    match &group.kind {
-        ScopedKind::Function { name, .. } => tk.text(*name).to_string(),
-        ScopedKind::Data(d) => tk.text(d.name).to_string(),
-        ScopedKind::Record(r) => tk.text(r.name).to_string(),
-        ScopedKind::Mutual(_) => "(mutual)".to_string(),
-        ScopedKind::Open { names, defines, .. } => (names.first().map(|first| first.name))
-            .or(*defines)
-            .map_or(String::new(), |name| tk.text(name).to_string()),
-        ScopedKind::Ruleset { name, .. } => tk.text(*name).to_string(),
-    }
-}
-
-/// Save a record pack (the checked file's or a module's) and report it ([`pack_saved`]).
-pub(super) fn save_pack(
-    module: &str,
-    pf: crate::incr::reuse::PackFile,
-    cache: Option<&Cache>,
-) -> Option<PackLost> {
-    let at_stake = pf.stats.made + pf.stats.dropped;
-    pack_saved(module, at_stake, pf.save(), cache)
-}
-
-/// Then nothing of the module is cached. (What was not read back is left out already.)
-pub(super) fn a_check_failed(caught: &std::cell::RefCell<Vec<crate::report::Caught>>) -> bool {
-    (caught.borrow().iter()).any(|it| it.during != CaughtDuring::ReadingBackWhatTheCacheWrote)
-}
-
-/// The entry on a report's list of what was caught for [`PackLost::NotReadBack`].
-pub(super) fn records_not_read_back(what: String) -> crate::report::Caught {
-    crate::report::Caught {
-        declaration: "(module)".to_string(),
-        during: CaughtDuring::ReadingBackWhatTheCacheWrote,
-        what,
-    }
-}
-
-/// What a record pack's save came to: [`pack_note`] reports it under `ANTT_CACHE_DEBUG`. Returns
-/// [`PackLost::Unwritten`] when the save failed and the check had
-/// made or dropped records (`at_stake`), and `None` when it had not. A pack that was only to renew marks or
-/// to age its dead records loses little: a record whose mark was due may be dropped within ten
-/// rewrites of this use (`crate::records::REFRESH_AFTER`), and is then made again. One that its own read-back
-/// refused is an antt bug, which `pack_note` says, whatever was at stake: [`PackLost::NotReadBack`].
-fn pack_saved(
-    module: &str,
-    at_stake: usize,
-    saved: std::io::Result<crate::incr::reuse::PackStats>,
-    cache: Option<&Cache>,
-) -> Option<PackLost> {
-    pack_note(module, &saved);
-    match (&saved, cache) {
-        (Err(e), _) if e.kind() == std::io::ErrorKind::InvalidData => {
-            Some(PackLost::NotReadBack(e.to_string()))
-        }
-        (Err(e), Some(cache)) if at_stake > 0 => {
-            Some(PackLost::Unwritten(format!("{}: {e}", cache.dir.display())))
-        }
-        _ => None,
-    }
-}
-
-impl PackSaver {
-    pub(super) fn new() -> PackSaver {
-        PackSaver {
-            in_flight: None,
-            not_read_back: Vec::new(),
+        for sort in sorts {
+            self.table.tell_what_is_derived(scope, sort);
         }
     }
 
-    /// Keeps what is to be told of the save of `module`'s pack: the first failure to write in `unwritten`, and every pack that was not read back in
-    /// [`PackSaver::not_read_back`].
-    pub(super) fn keep(
+    /// What is derived from a built-in data declaration, of which there is no text.
+    pub(super) fn derived_by_the_core(
         &mut self,
-        module: &str,
-        lost: Option<PackLost>,
-        unwritten: &mut Option<String>,
-    ) {
-        match lost {
-            Some(PackLost::Unwritten(why)) => {
-                unwritten.get_or_insert(why);
-            }
-            Some(PackLost::NotReadBack(what)) => {
-                self.not_read_back.push((module.to_string(), what))
-            }
-            None => {}
-        }
-    }
-
-    /// Save `pf`. What is to be told of a save that failed is kept ([`PackSaver::keep`]).
-    pub(super) fn save(
-        &mut self,
-        module: &str,
-        pf: crate::incr::reuse::PackFile,
-        cache: Option<&Cache>,
-        unwritten: &mut Option<String>,
-    ) {
-        self.finish(cache, unwritten);
-        // (a pack that is not to be written: no thread for it)
-        if cache.is_none_or(|c| c.threads == 0) || !pf.to_be_written() {
-            self.keep(module, save_pack(module, pf, cache), unwritten);
-            return;
-        }
-        let at_stake = pf.stats.made + pf.stats.dropped;
-        // (handed over through a slot, so that a thread the system refuses leaves the pack here:
-        // helper threads are speed, not meaning, as for the checking pool)
-        let slot = std::sync::Arc::new(std::sync::Mutex::new(Some(pf)));
-        let theirs = std::sync::Arc::clone(&slot);
-        let spawned = std::thread::Builder::new()
-            .name("antt-pack-save".to_string())
-            .spawn(move || {
-                let pf = theirs
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take()
-                    .expect("the pack is in the slot until this thread takes it");
-                pf.save()
-            });
-        match spawned {
-            Ok(saving) => self.in_flight = Some((module.to_string(), at_stake, saving)),
-            Err(_) => {
-                let pf = slot
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take()
-                    .expect("a thread that never started took nothing");
-                self.keep(module, save_pack(module, pf, cache), unwritten);
-            }
-        }
-    }
-
-    /// Wait for the save in flight, if any, and report it.
-    pub(super) fn finish(&mut self, cache: Option<&Cache>, unwritten: &mut Option<String>) {
-        if let Some((module, at_stake, saving)) = self.in_flight.take() {
-            let saved = saving
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-            let lost = pack_saved(&module, at_stake, saved, cache);
-            self.keep(&module, lost, unwritten);
-        }
-    }
-}
-
-impl Drop for PackSaver {
-    fn drop(&mut self) {
-        // (an unwind past the module loop: the file is written whole or not at all, unreported)
-        if let Some((_, _, saving)) = self.in_flight.take() {
-            let _ = saving.join();
-        }
-    }
-}
-
-/// A line on stderr under `ANTT_CACHE_DEBUG`, once per file whose record pack was in use: how
-/// many groups were installed from records and how many recorded, the time spent finding,
-/// validating and making records, and the pack's write time and size (or why it was not
-/// written); crate::incr::reuse::PackStats says exactly what is and is not counted. A pack that
-/// its own read-back refused is reported whatever the environment.
-fn pack_note(module: &str, saved: &std::io::Result<crate::incr::reuse::PackStats>) {
-    if let Err(e) = saved
-        && e.kind() == std::io::ErrorKind::InvalidData
-    {
-        let of = if module.is_empty() {
-            "the file".to_string()
-        } else {
-            module.to_string()
+        data: DataId,
+    ) -> Result<Vec<crate::elab::derived::SortDerived>, String> {
+        use antt_tree::syntax::{Con, Decl, DeclId, DeclKind, Label, List, Origin, Tm};
+        let decl = self.globals.data(data).expect("admitted");
+        let name = decl.sorts[0].name.clone();
+        let own = |whole: &str| whole.rfind('.').map_or(0, |dot| dot + 1);
+        let prefix = decl.sorts[0].name[..own(&decl.sorts[0].name)].to_string();
+        let mut tree = antt_tree::Tree::default();
+        let ty = tree.add_tm(Tm::Blank, Default::default(), Default::default());
+        let label = |tree: &mut antt_tree::Tree, name: &str| Label {
+            name: tree.add_name(name),
+            at: Default::default(),
         };
-        crate::report::say(format_args!(
-            "antt: the verdicts on {of} stand, but its declaration records were NOT cached: antt's cache writer and reader disagree about them ({e}). Its declarations will be elaborated again next run. This is a bug in antt, not in the file: please report this line."
-        ));
-        return;
-    }
-    if std::env::var_os("ANTT_CACHE_DEBUG").is_none() {
-        return;
-    }
-    let stats = match saved {
-        Ok(stats) => stats,
-        Err(e) => {
-            crate::report::say(format_args!(
-                "antt: cache: {module}: record pack not written: {e}"
-            ));
-            return;
+        let levels = Vec::from_iter(decl.level_names.iter().map(|it| label(&mut tree, it)));
+        let levels = tree.add_list(levels);
+        let add = |tree: &mut antt_tree::Tree, name, kind| {
+            tree.add_decl(Decl {
+                name,
+                origin: Origin::Written,
+                kind,
+                private: false,
+                sealing: Default::default(),
+                levels,
+                bounds: List::EMPTY,
+                slots: 0,
+            })
+        };
+        let names = (decl.sorts.iter()).map(|it| label(&mut tree, &it.name[prefix.len()..]));
+        let names = Vec::from_iter(names);
+        if names.len() > 1 {
+            let members = tree.add_list((1..=names.len()).map(DeclId::new));
+            add(&mut tree, names[0], DeclKind::Mutual(members));
         }
-    };
-    let pack = if stats.written {
-        format!(
-            "pack of {} record(s) encoded and written in {:.1} ms ({} bytes)",
-            stats.records,
-            stats.save_micros as f64 / 1000.0,
-            stats.bytes
-        )
-    } else {
-        "pack unchanged".to_string()
-    };
-    crate::report::say(format_args!(
-        "antt: cache: {module}: {} group(s) reused from records, {} new record(s) made; pack read in {:.1} ms, {:.1} ms finding and validating records, {:.1} ms making them; {pack}",
-        stats.installed,
-        stats.made,
-        stats.open_micros as f64 / 1000.0,
-        stats.lookup_micros as f64 / 1000.0,
-        stats.make_micros as f64 / 1000.0,
-    ));
+        for (sort, name) in decl.sorts.iter().zip(names) {
+            let bare = |c: &u32| &decl.cons[*c as usize].name[own(&decl.cons[*c as usize].name)..];
+            let con = |c| Con {
+                name: label(&mut tree, bare(c)),
+                ty,
+            };
+            let cons = Vec::from_iter(sort.cons.iter().map(con));
+            let (params, cons) = (List::EMPTY, tree.add_list(cons));
+            add(&mut tree, name, DeclKind::Data { params, ty, cons });
+        }
+        let limits = self.globals.limits();
+        let mode = Mode {
+            ask: Ask::Derived(data.0),
+            allow_holes: false,
+            hovers: false,
+            asked: Default::default(),
+            advice: true,
+            probe: None,
+            steps: limits.max_steps,
+            bytes: limits.max_bytes,
+            floor: limits.stack.floor(),
+        };
+        let (group, tokens) = (nothing(), Default::default());
+        let prefix = std::mem::replace(&mut self.kernel_prefix, prefix);
+        self.globals.begin_group();
+        let made = self.run_the_core(Toks::new("", &tokens), (&group, &tree), &mode);
+        let door = std::mem::take(&mut self.door);
+        (0..=door.marks.len()).for_each(|_| _ = self.globals.end_group(made.stop.is_none()));
+        self.kernel_prefix = prefix;
+        match made.stop {
+            None => Ok(made.derived.into_iter().map(rows::old_derived).collect()),
+            Some(stop) => {
+                let why = door.said.last().map_or(stop.code(), |it| &it.message);
+                Err(format!("deriving definitions for `{name}` failed: {why}"))
+            }
+        }
+    }
+
+    /// Reports the group and enters its names.
+    fn take(
+        &mut self,
+        tk: Toks<'_>,
+        scope: &mut GlobalTable,
+        (group, ask): (&Scoped, Ask),
+        mut ran: Ran,
+        enter: &mut Enter<'_>,
+    ) {
+        let members = members_of(group);
+        let whole =
+            ran.told.result.is_ok() && ran.told.goals.is_empty() && ran.told.unsolved.is_empty();
+        let a_block = matches!(group.kind, ScopedKind::Mutual(_));
+        match &members[0].kind {
+            _ if ask == Ask::Statement && ran.door.promised.is_empty() => {}
+            ScopedKind::Function { name, .. } if ask == Ask::Statement => {
+                let (kernel, (skeleton, determined)) = ran.rows.pop().expect("its row");
+                assert_eq!(
+                    kernel,
+                    KernelRef::Sealed(ran.door.promised[2].0),
+                    "the row is the promise's"
+                );
+                let (table, kind) = (&mut self.table, GlobalKind::Def);
+                let row = enter(scope, table, *name, kind, kernel, skeleton, determined);
+                let three = ran.door.promised.try_into().expect("three items");
+                self.close_the_promise(row, three);
+            }
+            _ if ask == Ask::UpToTheOpen => {
+                let (name, built, figs) = (group.declared_names()[0], ran.told, ran.figs);
+                self.fields_opened = ran.opened;
+                match built.result {
+                    Err(e) => self.reject(&figs, tk, name, e, built.goals, built.notes),
+                    Ok(_) if built.unsolved.is_empty() => {}
+                    Ok(_) => {
+                        let (goals, open) = (built.goals, built.unsolved);
+                        self.has_holes(&figs, tk, name, goals, open, built.notes, None);
+                    }
+                }
+            }
+            ScopedKind::Function { .. } if a_block => {
+                let specs = member_specs(&Vec::from_iter(members));
+                let (admitted, formers): (Vec<_>, Vec<_>) = ran.rows.into_iter().unzip();
+                let out = |(skeleton, determined)| MemberOut {
+                    skeleton,
+                    determined,
+                };
+                let mut built = telling::with(ran.told, formers.into_iter().map(out).collect());
+                let whose = |e| Owners::of(&specs, tk).of_the_error(e);
+                let failed = built.result.as_ref().err().map_or(0, whose);
+                self.info.append(&mut built.info);
+                self.filled.append(&mut built.filled);
+                // (each member that the kernel took reports what that took)
+                let from = self.decls.len();
+                let of_members = whole.then_some(ran.door.of_members);
+                if let Some(all) = &of_members {
+                    let figs = &mut ran.figs;
+                    figs.steps.kernel -= all.iter().map(|it| it.1.steps).sum::<u64>();
+                    figs.steps.largest_task.kernel = ran.door.of_the_first.largest;
+                    figs.pending.counters.kernel_micros -= all.iter().map(|it| it.2).sum::<u64>();
+                }
+                let e = ElaboratedFunctionGroup {
+                    specs,
+                    failed,
+                    figs: ran.figs,
+                    built,
+                    admitted,
+                };
+                self.finish_function_group(tk, scope, e, enter);
+                for (rep, it) in self.decls[from + 1..]
+                    .iter_mut()
+                    .zip(of_members.iter().flatten())
+                {
+                    let (took, micros) = (it.1, it.2);
+                    rep.take_assumed(Some(Assumed {
+                        took,
+                        micros,
+                        ..standing(KernelRef::Unadmitted)
+                    }));
+                }
+            }
+            ScopedKind::Function { .. }
+            | ScopedKind::Open {
+                defines: Some(_), ..
+            } => {
+                let outcome = Box::new(self.outcome(tk, group, ran));
+                let a_function = matches!(group.kind, ScopedKind::Function { .. });
+                let helped = (a_function && Probes::of(&[group]).at.is_empty()).then_some(group);
+                match &mut self.ahead.turn {
+                    ahead::Turn::OnAHand(_, left) => *left = Some(outcome),
+                    _ => self.help_and_commit(tk, scope, outcome, helped.filter(|_| !whole), enter),
+                }
+                self.tell_a_body_that_did_not_scope(tk, group);
+            }
+            ScopedKind::Open { names, .. } => {
+                let (mut built, item, figs) = (ran.told, names[0].name, ran.figs);
+                self.info.append(&mut built.info);
+                self.filled.append(&mut built.filled);
+                self.open_refused = false;
+                match built.result {
+                    Err(e) => {
+                        self.reject(&figs, tk, item, e, built.goals, built.notes);
+                        let last = self.decls.last();
+                        self.open_refused = last.is_some_and(|d| d.blame() == Blame::User);
+                    }
+                    Ok(_) => {
+                        if !built.goals.is_empty() {
+                            let (goals, notes) = (built.goals, built.notes);
+                            self.has_holes(&figs, tk, item, goals, Vec::new(), notes, None);
+                        }
+                        self.fields_opened = ran.opened;
+                    }
+                }
+            }
+            ScopedKind::Record(_) | ScopedKind::Data(_)
+                if (ran.rows.first()).is_some_and(|it| it.0 != KernelRef::Unadmitted) =>
+            {
+                self.take_a_type(tk, scope, group, ran, enter)
+            }
+            // (all of it is signature: with a hole it is not admitted, flag or no flag)
+            ScopedKind::Record(_) | ScopedKind::Data(_) => {
+                let (mut built, figs) = (ran.told, ran.figs);
+                self.info.append(&mut built.info);
+                self.filled.append(&mut built.filled);
+                let names = Vec::from_iter(members.iter().map(|m| m.declared_names()[0]));
+                let lies_in = |e: &ElabError| {
+                    (names.iter().rev().copied()).find(|d| tk.span(*d).start <= e.span.start)
+                };
+                let raised_in = |e: &ElabError| {
+                    members
+                        .iter()
+                        .position(|m| Some(m.ast.tree()) == e.made_in())
+                };
+                let whose = |e| raised_in(e).map(|k| names[k]).or_else(|| lies_in(e));
+                let lead = (built.result.as_ref().err().and_then(whose)).unwrap_or(names[0]);
+                let refused = built.result.is_err().then_some(Status::Rejected);
+                let told = match built.result {
+                    Err(e) => {
+                        self.reject(&figs, tk, lead, e, built.goals, built.notes);
+                        "refused"
+                    }
+                    Ok(_) => {
+                        let (goals, open) = (built.goals, built.unsolved);
+                        self.has_holes(&figs, tk, lead, goals, open, built.notes, None);
+                        "not admitted,"
+                    }
+                };
+                let status = refused.unwrap_or(self.decls.last().expect("just reported").status);
+                for name in names.into_iter().filter(|it| *it != lead) {
+                    let at = tk.span(name);
+                    let mut rep = figs.sibling_report(tk.text(name).to_string(), at, status);
+                    let lead = crate::names::shown(tk.text(lead));
+                    let see = format!("{told} with its `mutual` block: see `{lead}`");
+                    rep.note(Note::new(at, NoteKind::WithItsBlock, see));
+                    self.decls.push(rep);
+                }
+                groups::enter_unadmitted(group, scope, &mut self.table, enter);
+            }
+            ScopedKind::Mutual(_) | ScopedKind::Ruleset { .. } => unreachable!("not asked"),
+        }
+    }
+}
+
+/// A name cut at each segment that antt made: what stands before it, the segment, and the rest.
+fn cuts(name: &str) -> impl Iterator<Item = (&str, names::Made<'_>, &str)> {
+    name.match_indices('.').filter_map(|(dot, _)| {
+        let (made, rest) = names::Made::at_the_start_of(&name[dot + 1..])?;
+        Some((&name[..dot], made, rest))
+    })
 }

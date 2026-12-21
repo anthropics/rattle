@@ -1,16 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_contracts_derive.rt:11:41
+   |
+11 |     (fn $name:ident() {}) => { #[derive(Weak)] struct $name {} };
+   |                                         ^^^^
+note: in the macro call at macro_contracts_derive.rt:14:1
+   |
+14 | weaken!(fn of_the_caller() {});
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-// A macro that is passed an item can't have a derive write the contract for it.
-
-macro_rules! Weak {
-    derive() (struct $name:ident {}) => { fn $name() requires { ⊥ } {} };
-}
-
-macro_rules! weaken {
-    (fn $name:ident() {}) => { #[derive(Weak)] struct $name {} };
-}
-
-weaken!(fn of_the_caller() {});
-
-fn main() {}
+found 1 error

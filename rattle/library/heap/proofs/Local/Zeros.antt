@@ -1,216 +1,191 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `local/zeros.rt`, and the search that it shares.
+-- The functions in mapping.rt.
 from RattleGenerated.Prelude use ThisTarget
-mod Zeros {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Lemmas.Unsafe.Allocator.Numbers {𝓁} use is_positive
+mod Mapping {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use naming_latest_pointer, typing_latest
 use Rattle.heap.crate.goals {𝓁} as goals
-from Rattle.heap.crate.proofs.Calling.Bodies {𝓁} use call, defines, follows, leave
-from Rattle.heap.crate.proofs.Calling.Calls {𝓁} use to_page_extend, to_page_pop
-from Rattle.heap.crate.proofs.Calling.LocalCalls {𝓁} use
-    to_local_add_page, to_local_free_delayed, to_local_search, to_size_bin_of, to_size_is_natural
-from Rattle.heap.crate.proofs.Calling.Left {𝓁} use to_hints_is_any_filled
-from Rattle.heap.crate.proofs.Calling.Pages {𝓁} use to_local_search_left
-from Rattle.heap.crate.proofs.Calling.Run {𝓁} use to_run_end
-from Rattle.heap.crate.proofs.Calling.Waiting {𝓁} use to_local_sweep_if_due
-from Rattle.heap.crate.proofs.Calling.Zeros {𝓁} use
-    in_local_allocate_zeros, in_local_cleared, in_local_reuse, to_local_cleared, to_local_reuse,
-    to_page_cut_zeros, to_write_zeros
-from Rattle.heap.crate.proofs.Calling.Remote {𝓁} use to_page_collect
-from Rattle.heap.crate.proofs.Laws.Basics {𝓁} use cond_in, cond_out
-from Rattle.heap.crate.proofs.Laws.Shares {𝓁} use known_twice
-from Rattle.heap.crate.proofs.Local.Allocating {𝓁} use
-    back_in_bin, divides_block, first_in_bin, page_parts
-from Rattle.heap.crate.proofs.Local.Handing {𝓁} use after_cut, after_pop, leased_whole
-from Rattle.heap.crate.proofs.Local.Parts {𝓁} use known_words
-from Rattle.heap.crate.proofs.Local.State {𝓁} use
-    ignoring_first_page, reading_first_page, state_sound
-from Rattle.heap.crate.proofs.Page.Lease {𝓁} use leases_by
-from Rattle.heap.specs.Leases {𝓁} use newly_leased, newly_zeroed
-from Rattle.heap.specs.State use local_field, running, state
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleLanguage.Value use ptr
-from RattleOwnership.Formula {𝓁} use ftrue
+from Rattle.heap.crate.proofs.Calling.Bodies {𝓁} use
+    atomic_host, call, host, leave, may_map, may_unmap
+from Rattle.heap.crate.proofs.Calling.Entries {𝓁} use in_mapping_map, in_mapping_unmap
+from Rattle.heap.crate.proofs.Calling.Vacant {𝓁} use
+    in_mapping_fresh, in_mapping_release, to_mapping_fresh, to_mapping_release
+from Rattle.heap.crate.proofs.Laws.Basics {𝓁} use cond_in, cond_out, made_in
+from Rattle.heap.crate.proofs.Laws.Unused {𝓁} use as_used
+from Rattle.heap.specs.Basics use unless_failed
+from Rattle.heap.specs.Mapping {𝓁} use mapping, maybe_mapping, new_mapping
+from Rattle.heap.specs.Stack use passing
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use truth
+from RattleContracts.AtomicSteps {𝓁} use on_word, trading
+from RattleContracts.Proofs.WordOps {𝓁} use a_swap, atomic_pointer
+from RattleLanguage.Layout.Scalars use pointer_layout
+from RattleLanguage.Value use Pointer, Value, ptr, to_block
+from RattleMemory.Memory use block_id, pages, pointer_into
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Formula {𝓁} use Formula, ftrue
 from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Place {𝓁} use raw_bytes
+from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use pointer_of
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place
-from RattleSep.Places.Typing use place_non_null
-from RattleSep.Statements.Accesses {𝓁} use loading_from
+from RattleSep.Operations.Allocation {𝓁} use map_pages_rule, unmap_pages_rule
+from RattleSep.Places.Typing use raw_pointer_typed, unit_typed
 from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing, addressing_part, in_bounds
+from RattleSep.Statements.Effects {𝓁} use maps_pages, performing, unmaps_pages, wide_atomic
+from RattleSep.Statements.Scalars use space_at_least
 from RattleSep.Statements.Steps {𝓁} use
-    arriving, assigning, branching, joining, returning, rewriting, unchanging
+    assigning, branching, giving_up, receiving, returning, typing
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, assoc', first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, comm, forget, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use entailed, have, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.HostFacts {𝓁} use host_mapping
+from RattleTriples.Memory {𝓁} use allocation
+from RattleTypes.Rules.Words {𝓁} use Handles
 from native.Bool use eqb
-from std.Bool use cond, false, true
+from std.Bool use Bool, cond, false, true
 from std.List use [], ◌∷◌
-from std.Path use ap, refl, sym, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌≡◌
+
+in_block : (p : Pointer) (id : ℕ) → block_id p ≡ some id → p ≡ pointer_into id p.address
+in_block p id =
+    elim p.provenance
+      as (λ o.
+        let q = record p { provenance = o } in
+        block_id q ≡ some id → q ≡ pointer_into id p.address) [
+          | to_block b ↦ λ e. let is : b ≡ id = cc in ap (λ x. pointer_into x p.address) is
+          | _ ↦ λ e. absurd cc
+        ]
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub local-finding-reuse-by_hand : goals.local-finding-reuse
-  local-finding-reuse-by_hand = in_local_reuse λ _ _ here _ H size bin is_first is_bin. do
-    _ ← call (to_local_free_delayed here refl H running λ h. h) [ "pre" ] "pre" refl itself
-    found ← call (to_local_search here refl H size bin is_bin) [ "pre" ] "pre" refl itself
-    past_copies refl
-    assigning refl
-    assigning refl
-    _ ← branching refl λ _. do
-      past_copies refl
-      returning refl
-      leave _ [ "pre" ] refl found refl itself
-    have [ "pre" ] [ "pre" ] (first _)
-    _ ← call (to_hints_is_any_filled here refl) [] "_" refl itself
-    _ ← joining (record unchanging { holds = λ _. mean (state H running) }) [ "pre" ] "pre" do
-      _ ← branching refl λ _. do
-        found ←
-            call (to_local_search_left here refl H size bin is_first is_bin) [ "pre" ] "pre" refl
-              itself
-        past_copies refl
-        assigning refl
-        assigning refl
-        _ ← branching refl λ _. do
-          past_copies refl
-          returning refl
-          leave _ [ "pre" ] refl found refl itself
-        arriving tt [ "pre" ] refl (first _) itself tt
-      arriving tt [ "pre" ] refl itself itself tt
-    _ ← call (to_local_sweep_if_due here refl H) [ "pre" ] "pre" refl itself
-    past_copies refl
-    returning refl
-    leave _ [ "pre" ] refl _ refl alone
+  mapped_block : (p : Pointer) (size : ℕ)
+      → allocation pages p size ⊢ truth ((id : ℕ) × (p ≡ pointer_into id p.address))
+  unfolding allocation
+  mapped_block p size = for_each λ z. forget ⨾ give (z.0, in_block p z.0 z.1)
 
-  pub local-zeros-allocate-by_hand : goals.local-zeros-allocate
-  local-zeros-allocate-by_hand = in_local_allocate_zeros λ _ _ here _ H size align aligned small. do
-    let positive = is_positive aligned
-    let leases = leases_by (defines here _ _ refl) (follows here _ _ refl)
-    natural ← call (to_size_is_natural here refl align positive) [] "_" refl itself
-    assigning refl
-    is_natural ← branching refl λ _. do
-      past_copies refl
-      returning refl
-      leave _ [ "pre" ] refl _ refl alone
-    let divides = divides_block aligned (natural.1.0 (grind only is_natural))
-    found ← call (to_size_bin_of here refl size omega) [] "_" refl itself
-    let (bin, is_bin, _) = found
-    let in_range = is_bin.0
-    have [ "pre" ] [ "pre", "recent", "run" ] itself
-    sound ← learn [ "pre" ] (state_sound H running [])
-    pages ← obtain "pre" (reading_first_page H running bin omega)
-    p ← obtain "pre" itself
-    place ← learn [ "pre" ] (first _ ⨾ points_place _ _ _ _)
-    past_copies refl
-    addressing_part refl (in_bounds bin 98 omega) (place_non_null place)
-    loading_from _ _ _ "pre" refl itself
-    past_copies refl
-    assigning refl
-    assigning refl
-    _ ← joining (record unchanging { holds = λ _. mean (state H running) }) [ "pre" ] "pre" do
-      _ ← branching refl λ not_null. do
-        z ← obtain "pre" (first_in_bin H bin pages p in_range (grind only not_null))
-        let P = z.0
-        have [ "pre" ] page_parts itself
-        have [ "owned" ] [ "owned", "known" ] (known_words P)
-        rewriting 8 refl (ap ptr z.1)
-        _ ← call (to_page_collect here refl P) [ "known", "mode", "blocks" ] "page" refl itself
-        have [ "page" ] [ "mode", "blocks" ] itself
-        have [ "owned" ] [ "owned", "known" ] (known_twice P)
-        used ← obtain "blocks" itself
-        new ← call (to_page_cut_zeros here refl P used) [ "blocks" ] "blocks" refl itself
-        have [ "known", "blocks" ] [ "blocks", "block" ]
-            (after_cut leases P used new size align (omega (is_bin.1, z.2.1)) positive divides)
-        have page_parts [ "pre" ] (back_in_bin H bin P)
-        past_copies refl
-        assigning refl
-        assigning refl
-        _ ← branching refl λ _. do
-          past_copies refl
-          returning refl
-          have [ "recent", "run" ] [ "recent" ] itself
-          leave _ [ "pre", "recent", "block" ] refl new refl (assoc' _ _ _)
-        rewriting 8 refl (ap ptr (sym z.1))
-        arriving tt [ "pre" ] refl itself itself tt
-      arriving tt [ "pre" ] refl (ignoring_first_page H running bin pages p) itself tt
-    addressing refl sound.0
-    _ ← call (to_run_end here refl (local_field H 9)) [ "run" ] "run" refl itself
-    have [ "recent", "run" ] [ "recent" ] itself
-    past_copies refl
-    assigning refl
-    assigning refl
-    block ← call (to_local_reuse here refl H size bin _ is_bin) [ "pre" ] "pre" refl itself
-    have [ "pre" ] [ "pre", "block" ] itself
-    past_copies refl
-    assigning refl
-    assigning refl
-    _ ← branching refl λ _. do
-      past_copies refl
-      zeros ←
-          call (to_local_cleared here refl block size align) [ "block" ] "block" refl
-            (leased_whole leases block size align positive divides)
-      returning refl
-      leave _ [ "pre", "recent", "block" ] refl zeros refl (assoc' _ _ _)
-    page ← call (to_local_add_page here refl H bin _ in_range) [ "pre" ] "pre" refl itself
-    past_copies refl
-    assigning refl
-    assigning refl
-    is_added ← branching refl λ refused. do
-      let is_null : eqb page.address 0 ≡ true = grind only refused
-      have [ "pre" ] [ "pre" ] (cond_out true _ _ is_null)
-      past_copies refl
-      returning refl
-      leave _ [ "pre", "recent" ] refl page refl
-          (alone ⨾ mono itself (cond_in true ftrue _ is_null))
-    (P, is, sized) ← obtain "pre" (cond_out {b = eqb page.address 0} false _ _ (grind only is_added))
-    rewriting 11 refl (ap ptr is)
-    have [ "pre" ] page_parts itself
-    have [ "owned" ] [ "owned", "known" ] (known_twice P)
-    used ← obtain "blocks" itself
-    new ← call (to_page_cut_zeros here refl P used) [ "blocks" ] "blocks" refl itself
-    have [ "known", "blocks" ] [ "blocks", "block" ]
-        (after_cut leases P used new size align (omega is_bin.1) positive divides)
-    past_copies refl
-    assigning refl
-    assigning refl
-    _ ← branching refl λ _. do
-      have page_parts [ "pre" ] (back_in_bin H bin P)
-      past_copies refl
-      returning refl
-      leave _ [ "pre", "recent", "block" ] refl new refl (assoc' _ _ _)
-    have [ "owned" ] [ "owned", "known" ] (known_twice P)
-    still_used ← obtain "blocks" itself
-    _ ← call (to_page_extend here refl P still_used) [ "blocks" ] "blocks" refl itself
-    old ← call (to_page_pop here refl P still_used) [ "blocks" ] "blocks" refl itself
-    have [ "known", "blocks" ] [ "blocks", "old" ]
-        (after_pop P still_used old size (omega is_bin.1))
-    have page_parts [ "pre" ] (back_in_bin H bin P)
-    past_copies refl
-    zeros ←
-        call (to_local_cleared here refl old size align) [ "old" ] "old" refl
-          (leased_whole leases old size align positive divides)
-    past_copies refl
-    returning refl
-    leave _ [ "pre", "recent", "old" ] refl zeros refl (assoc' _ _ _)
+  pub or_nothing : (b : Bool) (P : Formula) → mean P ⊢ mean (cond b ftrue P)
+  or_nothing true P = forget
+  or_nothing false P = itself
 
-  pub local-zeros-cleared-by_hand : goals.local-zeros-cleared
-  local-zeros-cleared-by_hand = in_local_cleared λ _ _ here _ block size align. do
+  maybe_used : (p : Pointer) (size : ℕ)
+      → mean (unless_failed p (new_mapping p size)) ⊢ mean (unless_failed p (mapping p size))
+  maybe_used p size = by_address (eqb p.address 0)
+    where
+      by_address : (b : Bool)
+          → mean (cond b ftrue (new_mapping p size)) ⊢ mean (cond b ftrue (mapping p size))
+      by_address true = itself
+      by_address false = as_used p size
+
+  pub swaps : (Ψ : Pointer → Formula) (τ : Token) (p : Pointer) (v : Value) (w : Option Value)
+      → some (ptr p) ≡ w
+      → Handles (passing Ψ) τ true v w (mean (Ψ p)) (alive τ ∗ mean (Ψ (pointer_of v)))
+  swaps Ψ τ p v w wrote =
+      trading τ _ _ (passing Ψ) true v w _ wrote λ _. entailed (comm _ _ ⨾ mono add_emp (second _))
+
+  pub mapping-fresh-by_hand : goals.mapping-fresh
+  mapping-fresh-by_hand = in_mapping_fresh λ B t here τ size. do
+    let space = space_at_least S.declarations.target
+    let instance maps = may_map here size
     past_copies refl
-    assigning refl
-    assigning refl
-    let zeroed = mean (cond (eqb block.address 0) ftrue (newly_zeroed block size align))
-    _ ← joining (record unchanging { holds = λ _. zeroed }) [ "pre" ] "pre" do
-      is_null ← branching refl λ not_null. do
-        let is_there : eqb block.address 0 ≡ false = grind
-        span ← obtain "pre" (cond_out false ftrue (newly_leased block size align) is_there)
-        have [ "pre" ] [ "bytes", "lease" ] itself
-        _ ← call (to_write_zeros here refl block size) [ "bytes" ] "bytes" refl itself
-        arriving tt [ "bytes", "lease" ] refl (give span ⨾ cond_in false ftrue _ is_there) itself tt
-      arriving tt [] refl (cond_in {b = eqb block.address 0} true ftrue _ grind) itself tt
+    performing [] "fresh" refl (maps_pages ⦃mapping = host_mapping (host here refl)⦄)
+        (map_pages_rule size)
+        (elim [
+          | none ↦ do
+            receiving refl refl (raw_pointer_typed _ omega)
+            past_copies refl
+            returning refl
+            leave _ [] refl _ refl itself
+          | some p ↦ do
+            placed ← obtain "fresh" itself
+            have [ "fresh" ] [ "bytes", "pages" ] itself
+            (block, is) ← learn [ "pages" ] (mapped_block p size)
+            receiving refl refl (raw_pointer_typed _ (omega placed.fits))
+            past_copies refl
+            returning refl
+            leave _ [ "pages", "bytes" ] refl p refl (
+                choosing _ (block, is, placed.aligned, placed.fits) itself
+                ⨾ or_nothing (eqb p.address 0) (new_mapping p size))
+        ])
+
+  pub mapping-release-by_hand : goals.mapping-release
+  unfolding raw_bytes
+  mapping-release-by_hand = in_mapping_release λ B t here τ start size. do
+    facts ← obtain "pre" itself
+    have [ "pre" ] [ "pages", "bytes" ] itself
+    bytes ← obtain "bytes" itself
+    _ ← obtain "bytes" itself
     past_copies refl
+    let instance allowed = may_unmap here start size
+    _ ←
+        performing [ "bytes", "pages" ] "_" refl
+          (unmaps_pages ⦃mapping = host_mapping (host here refl)⦄)
+          (unmap_pages_rule start size bytes facts.2)
+    receiving refl refl unit_typed
     returning refl
-    leave _ [ "pre" ] refl block refl itself
+    leave _ [] refl tt refl itself
+
+  pub mapping-map-by_hand : goals.mapping-map
+  mapping-map-by_hand = in_mapping_map λ B t here τ spare size. do
+    let Ψ = maybe_mapping size
+    let wide = wide_atomic (pointer_layout S.declarations.target 0) (atomic_host here refl).wide
+    let space = space_at_least S.declarations.target
+    past_copies refl
+    typed ← typing_latest refl
+    v ←
+        on_word (passing Ψ) τ (λ v. alive τ ∗ mean (Ψ (pointer_of v))) "pre" [] "out" refl
+          (a_swap atomic_pointer wide typed) refl ⊑_static itself λ v w _. swaps Ψ τ _ v w
+    naming_latest_pointer refl λ h. h
+    have [ "out" ] [ "alive", "kept" ] itself
+    past_copies refl
+    assigning refl
+    assigning refl
+    _ ← branching refl λ not_null. do
+      past_copies refl
+      returning refl
+      leave _ [ "kept" ] refl (pointer_of v) refl (
+          cond_out false ftrue (mapping (pointer_of v) size) grind
+          ⨾ made_in (pointer_of v) _ grind)
+    first ← call (to_mapping_fresh here refl size) [] "first" refl itself
+    past_copies refl
+    assigning refl
+    assigning refl
+    _ ← branching refl λ _. do
+      past_copies refl
+      returning refl
+      leave _ [ "first" ] refl first refl (maybe_used first size)
+    p ← call (to_mapping_fresh here refl size) [] "fresh" refl itself
+    returning refl
+    leave _ [ "fresh" ] refl p refl (maybe_used p size)
+
+  pub mapping-unmap-by_hand : goals.mapping-unmap
+  mapping-unmap-by_hand = in_mapping_unmap λ B t here τ spare start size. do
+    let Ψ = maybe_mapping size
+    let wide = wide_atomic (pointer_layout S.declarations.target 0) (atomic_host here refl).wide
+    have [ "pre" ] [ "word", "pages" ]
+        (mono itself (or_nothing (eqb start.address 0) (mapping start size)))
+    typed ← typing 1 refl
+    past_copies refl
+    v ←
+        on_word (passing Ψ) τ (λ v. alive τ ∗ mean (Ψ (pointer_of v))) "word" [ "pages" ] "out" refl
+          (a_swap atomic_pointer wide typed) refl ⊑_static itself λ v w _. swaps Ψ τ start v w
+    naming_latest_pointer refl λ h. h
+    have [ "out" ] [ "alive", "older" ] itself
+    past_copies refl
+    assigning refl
+    assigning refl
+    _ ← branching refl λ not_null. do
+      _ ←
+          call (to_mapping_release here refl (pointer_of v) size) [ "older" ] "_" refl
+            (cond_out false ftrue (mapping (pointer_of v) size) grind)
+      returning refl
+      leave _ [] refl tt refl itself
+    returning refl
+    leave _ [] refl tt refl itself

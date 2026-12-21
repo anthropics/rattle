@@ -1,257 +1,142 @@
--- Copyright (c) 2022 Sam van Gool and Jake Levinson. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sam van Gool, Jake Levinson
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Locally surjective maps of presheaves.
+-- # Mayer-Vietoris squares
 --
--- Let `X` be a topological space, `ℱ` and `𝒢` presheaves on `X`, `T : ℱ ⟶ 𝒢` a map.
---
--- In this file we formulate two notions for what it means for
--- `T` to be locally surjective:
---
---   1. For each open set `U`, each section t : 𝒢(U) is in the image of `T`
---      after passing to some open cover of `U`.
---
---   2. For each `x : X`, the map of *stalks* `Tₓ : ℱₓ ⟶ 𝒢ₓ` is surjective.
---
--- We prove that these are equivalent.
+-- Given two open subsets `U` and `V` of a topological space `T`,
+-- we construct the associated Mayer-Vietoris square:
+-- ```
+-- U ⊓ V --->   U
+--   |          |
+--   v          v
+--   V   ---> U ⊔ V
+-- ```
 
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Balanced.CategoryTheory
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
-from mathlib.CategoryTheory.Limits.Preserves.Filtered use PreservesFilteredColimits
-use mathlib.CategoryTheory.NatTrans.NatTrans
-from mathlib.CategoryTheory.Sites.LocallySurjective use
-    Presheaf-IsLocallySurjective-encodes, Sheaf-IsLocallySurjective-encodes
-from mathlib.CategoryTheory.Sites.Sheafification use HasSheafify
-use mathlib.CategoryTheory.Sites.Spaces.Opens
-use mathlib.Core.Data.Function.Surjective
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.CategoryTheory.Category.Preorder use
+    Preorder-small_category, Preorder-subsingleton_hom, hom_of_le, le_of_hom
+use mathlib.CategoryTheory.Category.Preorder.Preorder
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.WalkingPair
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
+from mathlib.CategoryTheory.Sites.LeftExact use has_sheafify_type
+use mathlib.CategoryTheory.Sites.MayerVietorisSquare.GrothendieckTopology
+from mathlib.CategoryTheory.Sites.Sheafification use has_weak_sheafify_of_has_sheafify
+use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
+from mathlib.CategoryTheory.Square use Square
+use mathlib.Core.Core.Subsingleton
 use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Topology use complete_lattices, encodings, open_sets, sets
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, U-coded, ap, dec, enc, eqv, iff_by,
-    in_eq, in_ex, obtain, obtain₂, out_eq, out_ex, recode, sym, witness₂, ×_encodes, Π_encodes,
-    Σ_coded, Ω, ⇓, ∀ᵖ, ∃, ∃_encodes, ∃₂, ∃₂ᵖ, ∥∥₁_mere, ≡_encodes, ↥₁◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌∧ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El-mere, U-coded, in_and, in_eq, in_ex, in_refl, or_elim, out_eq, out_or, recode, refl,
+    ◌∈ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    FunLike, Opposite-coded, PartialOrder-to_preorder, Preorder-to_le, Set, SetLike-has_membership,
-    Surjective, ◌ᵒᵖ₀, ⟦◌⟧⟨◌⟩
+    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Subsingleton-encodes, inf-le_left,
+    inf-le_right, le-inf_iff, le-sup_left, le-sup_right
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, ConcreteCategory, Epi, Epi-encodes,
-    FullSubcategoryᶜ, Functor-category, Functor-coded, HasColimits,
-    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
-    Quiver-Hom-unwrap-cast, ToType, types, hom⟨◌⟩, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-from mathlib.Topology.Sets.Opens use Opens, Opens-coded, Opens-partial_order, Opens-set_like
-mod ConcreteCategory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory use comp_apply
-  pub from mathlib.CategoryTheory.MorphismProperty.Concrete.ConcreteCategory use
-      HasFunctorialSurjectiveInjectiveFactorization
-mod GrothendieckTopology where
-  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
-      WEqualsLocallyBijective
-  pub from mathlib.CategoryTheory.Sites.Whiskering.GrothendieckTopology use HasSheafCompose
+    Quiver-Hom-coded, Quiver-IsThin-encodes, WalkingPair, WalkingPair-coded, mono_of_is_thin,
+    pair_function, types, ⌜◌⌝ₛ, ◌≫◌, ◌⟶ₛ◌
+from mathlib.Topology.Defs.Basic use TopologicalSpace
+from mathlib.Topology.Sets.Opens use Opens
+pub mod Opens where
+  unfoldable pub from mathlib.CategoryTheory.Sites.Spaces.Opens use grothendieck_topology
 
-mod Presheaf where
-  pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use
-      IsLocallySurjective, IsLocallySurjectiveᵖ
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
-  unfoldable pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use image_sieve
+mod Square where
+  pub from mathlib.CategoryTheory.Square.Square use fac
 
-  pub mod IsLocallySurjective where
-    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.IsLocallySurjective use
-        image_sieve-mem, mk
+  pub mod IsPullback where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Square.Square.IsPullback use mk
 
-mod Sheaf where
-  pub mod IsLocallySurjective where
-    pub from mathlib.CategoryTheory.Sites.EpiMono.Sheaf.IsLocallySurjective use iff_Epi'
+pub mod Opens where
+  mod _ {ℓ} {T : Type ℓ} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ where
+    mod _ (sq : Square ⌜ Opens T ⌝ₛ) (h₄ : sq.X₄ ≐ sq.X₂ ⊔ sq.X₃) (h₁ : sq.X₁ ≐ sq.X₂ ⊓ sq.X₃) where
+      -- A square consisting of opens `X₂ ⊓ X₃`, `X₂`, `X₃` and `X₂ ⊔ X₃` is
+      -- a Mayer-Vietoris square.
+      unfoldable pub mayer_vietoris_square' :
+          GrothendieckTopology.MayerVietorisSquare (grothendieck_topology T)
+      unfolding DFunLike.coe grothendieck_topology Set Set.union SetLike.coe ◌∈ᵖ◌
+      mayer_vietoris_square' =
+          GrothendieckTopology.MayerVietorisSquare.mk_of_is_pullback sq
+            ⦃monosq = mono_of_is_thin ⦃thinC = recode (Preorder.subsingleton_hom {α = Opens T})⦄
+              sq.f₂₄⦄
+            ⦃monosq' = mono_of_is_thin ⦃thinC = recode (Preorder.subsingleton_hom {α = Opens T})⦄
+              sq.f₃₄⦄
+            (let instance itT = (Preorder.small_category (Opens T)).to_category_struct in
+              Square.IsPullback.mk sq (
+                PullbackCone.IsLimit.mk {f = sq.f₂₄} (in_eq (Square.fac sq))
+                  (λ s. hom_of_le (
+                    rw (out_eq h₁) (
+                      le-inf_iff.1
+                        (le_of_hom (PullbackCone.fst s), le_of_hom (PullbackCone.snd s)))))
+                  (λ s. in_eq (Subsingleton.elim _ _)) (λ s. in_eq (Subsingleton.elim _ _))
+                  λ s m _ _. in_eq (Subsingleton.elim _ _)))
+            (in_all₂ λ _ x.
+              let c : (k : WalkingPair) → pair_function sq.X₂ sq.X₃ k ⟶ₛ sq.X₄ = λ k.
+                WalkingPair.cases_on {motive = λ x. pair_function sq.X₂ sq.X₃ x ⟶ₛ sq.X₄} k sq.f₂₄
+                  sq.f₃₄ in
+              or_elim (out_or (rw (out_eq h₄) at x))
+                (λ h. in_ex (pair_function sq.X₂ sq.X₃ WalkingPair.left) (
+                  in_ex (c WalkingPair.left)
+                    (in_and (Sieve.of_arrows-mk (pair_function sq.X₂ sq.X₃) c WalkingPair.left) h)))
+                λ h. in_ex (pair_function sq.X₂ sq.X₃ WalkingPair.right) (
+                  in_ex (c WalkingPair.right) (
+                    in_and (Sieve.of_arrows-mk (pair_function sq.X₂ sq.X₃) c WalkingPair.right) h)))
 
-pub mod TopCat where
-  pub from mathlib.Topology.Sheaves.Presheaf.TopCat use Presheaf, Presheafᶜ
-  pub from mathlib.Topology.Sheaves.Sheaf.TopCat use Sheaf, Sheafᶜ
+      pub mayer_vietoris_square'-to_square : mayer_vietoris_square'.to_square ≡ sq
+      unfolding GrothendieckTopology.MayerVietorisSquare.mk'
+          GrothendieckTopology.MayerVietorisSquare.mk_of_is_pullback mayer_vietoris_square'
+      mayer_vietoris_square'-to_square = refl
 
-  pub mod Presheaf where
-    pub from mathlib.Topology.Sheaves.Presheaf.TopCat.Presheaf use restrict_open
-    pub from mathlib.Topology.Sheaves.Stalks.TopCat.Presheaf use
-        exists_germ-eq, germ, germ-eq, germ-res_apply, stalk, stalk_functor,
-        stalk_functor-map-germ_apply
-    unfoldable pub from mathlib.Topology.Sheaves.Presheaf.TopCat.Presheaf use restrict
+    mod _ (U V : Opens T) where
+      -- The Mayer-Vietoris square attached to two open subsets
+      -- of a topological space.
+      unfoldable pub mayer_vietoris_square :
+          GrothendieckTopology.MayerVietorisSquare (grothendieck_topology T)
+      mayer_vietoris_square =
+          mayer_vietoris_square'
+            (record {
+              X₁ = U ⊓ V;
+              X₂ = U;
+              X₃ = V;
+              X₄ = U ⊔ V;
+              f₁₂ = hom_of_le inf-le_left;
+              f₁₃ = hom_of_le inf-le_right;
+              f₂₄ = hom_of_le le-sup_left;
+              f₃₄ = hom_of_le le-sup_right;
+              fac' =
+                  let instance itT = (Preorder.small_category (Opens T)).to_category_struct in
+                  in_eq (
+                    Subsingleton.elim (hom_of_le inf-le_left ≫ hom_of_le le-sup_left)
+                      (hom_of_le inf-le_right ≫ hom_of_le le-sup_right));
+            })
+            in_refl in_refl
 
-mod Root where
-  pub mod Presheaf where
-    pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use
-        IsLocallySurjectiveᵖ, image_sieve, IsLocallySurjective
-    pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
+      pub mayer_vietoris_square-X₃ : mayer_vietoris_square.X₃ ≡ V
+      unfolding GrothendieckTopology.MayerVietorisSquare.mk'
+          GrothendieckTopology.MayerVietorisSquare.mk_of_is_pullback mayer_vietoris_square
+          mayer_vietoris_square'
+      mayer_vietoris_square-X₃ = refl
 
-    pub mod IsLocallySurjective where
-      pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.IsLocallySurjective use
-          image_sieve-mem, mk
+      pub mayer_vietoris_square-X₂ : mayer_vietoris_square.X₂ ≡ U
+      unfolding GrothendieckTopology.MayerVietorisSquare.mk'
+          GrothendieckTopology.MayerVietorisSquare.mk_of_is_pullback mayer_vietoris_square
+          mayer_vietoris_square'
+      mayer_vietoris_square-X₂ = refl
 
-  pub mod Sheaf where
-    pub mod IsLocallySurjective where
-      pub from mathlib.CategoryTheory.Sites.EpiMono.Sheaf.IsLocallySurjective use iff_Epi'
+      pub coe-mayer_vietoris_square-X₄ : ⟦ mayer_vietoris_square.X₄ ⟧ ≡ ⟦ U ⟧ ∪ ⟦ V ⟧
+      unfolding GrothendieckTopology.MayerVietorisSquare.mk'
+          GrothendieckTopology.MayerVietorisSquare.mk_of_is_pullback mayer_vietoris_square
+          mayer_vietoris_square' SetLike.coe
+      coe-mayer_vietoris_square-X₄ = refl
 
-pub mod TopCat where
-  pub mod Presheaf where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (FC : C → C → Type μ)
-        ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type κ) ⦃cCC : (a : C) → Coded (CC a)⦄
-        ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-        {X : TopCat {κ}} {ℱ 𝒢 : Presheaf 𝒞 X} (T : ℱ ⟶⟨ Presheafᶜ 𝒞 X ⟩ 𝒢) where
-      unfoldable pub IsLocallySurjectiveᵖ : Ω
-      IsLocallySurjectiveᵖ =
-          Root.Presheaf.IsLocallySurjectiveᵖ (Opens.grothendieck_topology (↥₁ X)) FC CC T
+      pub coe-mayer_vietoris_square-X₁ : ⟦ mayer_vietoris_square.X₁ ⟧ ≡ ⟦ U ⟧ ∩ ⟦ V ⟧
+      unfolding GrothendieckTopology.MayerVietorisSquare.mk'
+          GrothendieckTopology.MayerVietorisSquare.mk_of_is_pullback mayer_vietoris_square
+          mayer_vietoris_square' SetLike.coe
+      coe-mayer_vietoris_square-X₁ = refl
 
-      -- A map of presheaves `T : ℱ ⟶ 𝒢` is **locally surjective** if for any open set `U`, section
-      -- `t` over `U`, and `x ∈ U`, there exists an open set `x ∈ V ⊆ U` and a section `s` over `V`
-      -- such that $T_*(s_V) = t|_V$.
-      --
-      -- See `TopCat.Presheaf.IsLocallySurjective.iff` below.
-      abbrev pub IsLocallySurjective : Type 0
-      IsLocallySurjective = El IsLocallySurjectiveᵖ
-
-    pub mod IsLocallySurjective where
-      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-          ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type κ} ⦃cCC : (a : C) → Coded (CC a)⦄
-          ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-          {X : TopCat {κ}} {ℱ 𝒢 : Presheaf 𝒞 X} {T : ℱ ⟶⟨ Presheafᶜ 𝒞 X ⟩ 𝒢} where
-        pub fold :
-            (h : Root.Presheaf.IsLocallySurjective (Opens.grothendieck_topology (↥₁ X)) FC CC T)
-            → IsLocallySurjective FC CC T
-        unfolding IsLocallySurjectiveᵖ
-        fold h = enc h
-
-        pub «unfold» : (h : IsLocallySurjective FC CC T)
-            → Root.Presheaf.IsLocallySurjective (Opens.grothendieck_topology (↥₁ X)) FC CC T
-        unfolding IsLocallySurjectiveᵖ
-        «unfold» h = dec h
-
-      pub iff {ℓ κ μ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-          ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type κ} ⦃cCC : (a : C) → Coded (CC a)⦄
-          ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-          {X : TopCat {κ}} {ℱ 𝒢 : Presheaf 𝒞 X} (T : ℱ ⟶⟨ Presheafᶜ 𝒞 X ⟩ 𝒢)
-          → IsLocallySurjective FC CC T ↔ (
-              (U : Opens (↥₁ X)) (t : ToType 𝒞 FC CC (𝒢.obj (U ᵒᵖ₀))) (x : ↥₁ X)
-              → x ∈ U
-              → ∃₂ λ (V : Opens (↥₁ X)) (x' : V ≤ U).
-                ∃ (λ (s : CC (ℱ.obj (V ᵒᵖ₀))).
-                  ⟦ hom⟨ conCFC ⟩ ((⇓ T).app (V ᵒᵖ₀)) ⟧⟨ flFC (ℱ.obj (V ᵒᵖ₀)) (𝒢.obj (V ᵒᵖ₀)) ⟩ s
-                  ≡ restrict_open ⦃conCFC = conCFC⦄ {F = 𝒢} t V x')
-                × x ∈ V)
-      unfolding mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.image_sieve DFunLike.coe
-          Opens.grothendieck_topology Set IsLocallySurjectiveᵖ restrict ◌∈ᵖ◌
-      iff {FC} {CC} ⦃conCFC⦄ {X} T =
-          (λ h U t x hx.
-              obtain₂
-                {P = λ V i.
-                  El ((Root.Presheaf.image_sieve ⦃conAFA = conCFC⦄ T t).arrows V i) × x ∈ V}
-                (dec (
-                  Root.Presheaf.IsLocallySurjective.image_sieve-mem ⦃conAFA = conCFC⦄
-                    {J = Opens.grothendieck_topology (↥₁ X)} {f = T} ⦃i = dec h⦄ t
-                  ⬝ x
-                  ⬝ hx))
-                λ V i hi. witness₂ V (le_of_hom i) (recode hi),
-            λ h.
-              enc
-                {P = Root.Presheaf.IsLocallySurjective (Opens.grothendieck_topology (↥₁ X)) FC CC T}
-                (Root.Presheaf.IsLocallySurjective.mk λ U s. in_all₂ λ x hx.
-                  obtain₂ (h U s x hx) λ V Vle hV. in_ex V (in_ex (hom_of_le Vle) (enc hV))))
-
-    -- An equivalent condition for a map of presheaves to be locally surjective
-    -- is for all the induced maps on stalks to be surjective.
-    pub locally_Surjective_iff_Surjective_on_stalks {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-        ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type κ} ⦃cCC : (a : C) → Coded (CC a)⦄
-        ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-        ⦃colC : HasColimits 𝒞⦄ ⦃pfcC : PreservesFilteredColimits forget⟨ conCFC ⟩⦄ {X : TopCat {κ}}
-        {ℱ 𝒢 : Presheaf 𝒞 X} (T : ℱ ⟶⟨ Presheafᶜ 𝒞 X ⟩ 𝒢)
-        → IsLocallySurjective FC CC T ↔ (
-            (x : ↥₁ X)
-            → Surjective
-                ⟦ hom⟨ conCFC ⟩ (stalk_functor C x $₁ T) ⟧⟨ flFC
-                  ((stalk_functor C x).obj ℱ)
-                  ((stalk_functor C x).obj 𝒢) ⟩)
-    unfolding mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf.image_sieve Set.Unwrapᵖ
-        IsLocallySurjectiveᵖ ∀ᵖ
-    locally_Surjective_iff_Surjective_on_stalks {C} {FC} {CC} ⦃flFC⦄ ⦃conCFC⦄ {X} {ℱ} {𝒢} T =
-        (λ hT x. Surjective.fold λ g. obtain (exists_germ-eq {FC = FC} {CC = CC} 𝒢 g) λ U r.
-            obtain r λ m r. obtain r λ t e.
-              rw (← e)
-                let h : El (
-                      ∀ᵖ λ (y : ↥₁ X).
-                        (y ∈ᵖ U)
-                        →ᵖ ∃₂ᵖ λ (V : Opens (↥₁ X)) (f : V ⟶ₛ U).
-                          (Root.Presheaf.image_sieve {CA = CC} {flFA = flFC} T t).arrows V f
-                          ∧ᵖ (y ∈ᵖ V)) =
-                    unfold DFunLike.coe Opens.grothendieck_topology ◌∈ᵖ◌ in
-                    Root.Presheaf.IsLocallySurjective.image_sieve-mem {FA = FC} {CA = CC}
-                      {J = Opens.grothendieck_topology (↥₁ X)} {f = T} ⦃i = dec hT⦄ t in
-                  obtain (out_ex (h ⬝ x ⬝ m)) λ V h. obtain (out_ex h) λ f h.
-                    obtain (out_ex (h ⬝₀)) λ s e.
-                      ∣ (⟦ hom⟨ conCFC ⟩ (germ ℱ V x (h ⬝₁)) ⟧⟨ flFC _ _ ⟩ s,
-                        stalk_functor-map-germ_apply {C = C} {FC = FC} {CC = CC} V x (h ⬝₁) T s
-                          ∙ ap (DFunLike.coe (hom⟨ conCFC ⟩ (germ 𝒢 V x (h ⬝₁)))) (out_eq e)
-                          ∙ germ-res_apply {FC = FC} {CC = CC} 𝒢 f x (h ⬝₁) t) ∣₁,
-          λ hT. enc (
-            Root.Presheaf.IsLocallySurjective.mk {FA = FC} {CA = CC}
-              {J = Opens.grothendieck_topology (↥₁ X)} {f = T}
-              λ U t. unfold DFunLike.coe Opens.grothendieck_topology ◌∈ᵖ◌ in enc (bwd hT U t)))
-      where
-        bwd :
-            ((x : ↥₁ X)
-              → Surjective
-                  ⟦ hom⟨ conCFC ⟩ (stalk_functor C x $₁ T) ⟧⟨ flFC (stalk ℱ x) (stalk 𝒢 x) ⟩)
-            → (U : Opens (↥₁ X)) (t : CC (𝒢.obj (U ᵒᵖ₀))) (y : ↥₁ X) → y ∈ U
-            → ∃ λ (V : Opens (↥₁ X)). ∃ λ (f : V ⟶ₛ U).
-              El ((Root.Presheaf.image_sieve {CA = CC} {flFA = flFC} T t).arrows V f) × (y ∈ V)
-        bwd hT U t y hy =
-            obtain (Surjective.unfold (hT y) (⟦ hom⟨ conCFC ⟩ (germ 𝒢 U y hy) ⟧⟨ flFC _ _ ⟩ t))
-              λ z hs. obtain (exists_germ-eq {FC = FC} {CC = CC} ℱ z) λ V r. obtain r λ hV r.
-                obtain r λ s e.
-                  obtain
-                    (germ-eq {FC = FC} {CC = CC} 𝒢 y hV hy
-                      (⟦ hom⟨ conCFC ⟩ ((⇓ T).app (V ᵒᵖ₀)) ⟧⟨ flFC _ _ ⟩ s) t
-                      (sym (stalk_functor-map-germ_apply {C = C} {FC = FC} {CC = CC} V y hV T s)
-                        ∙ ap (DFunLike.coe (hom⟨ conCFC ⟩ (stalk_functor C y $₁ T))) e
-                        ∙ hs))
-                    λ W r. obtain r λ hW r. obtain r λ i r. obtain r λ j q. ∣ (W,
-                      ∣ (j,
-                        (in_ex (⟦ hom⟨ conCFC ⟩ (ℱ $₁ i ᵒᵖ₁) ⟧⟨ flFC _ _ ⟩ s) (
-                          in_eq (
-                            sym (
-                              ConcreteCategory.comp_apply {FC = FC} {CC = CC} (ℱ $₁ i ᵒᵖ₁)
-                                ((⇓ T).app (W ᵒᵖ₀)) s)
-                            ∙ ap
-                                (λ g. ⟦ hom⟨ conCFC ⟩ g ⟧⟨ flFC (ℱ.obj (V ᵒᵖ₀)) (𝒢.obj (W ᵒᵖ₀)) ⟩ s)
-                                (NatTrans.naturality (⇓ T) (i ᵒᵖ₁))
-                            ∙ ConcreteCategory.comp_apply {FC = FC} {CC = CC} ((⇓ T).app (V ᵒᵖ₀))
-                                (𝒢 $₁ i ᵒᵖ₁) s
-                            ∙ q)),
-                        hW)) ∣₁) ∣₁
-
-  pub mod Sheaf where
-    pub IsLocallySurjective-iff_Epi {ℓ κ μ} :
-        {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, ℓ} C⦄ {FC : C → C → Type μ}
-        ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ} ⦃cCC : (a : C) → Coded (CC a)⦄
-        ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-        ⦃fsifC : ConcreteCategory.HasFunctorialSurjectiveInjectiveFactorization 𝒞 FC CC⦄
-        {X : TopCat {ℓ}}
-        ⦃balXC : CategoryTheory.Balanced (
-          FullSubcategoryᶜ
-            (⌜ Opens (↥₁ X) ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞)
-            (Root.Presheaf.IsSheafᵖ (Opens.grothendieck_topology (↥₁ X))))⦄
-        ⦃scXC : GrothendieckTopology.HasSheafCompose
-          (Opens.grothendieck_topology (↥₁ X))
-          forget⟨ conCFC ⟩⦄
-        ⦃sheXC : HasSheafify (Opens.grothendieck_topology (↥₁ X)) 𝒞⦄
-        ⦃welbXC : GrothendieckTopology.WEqualsLocallyBijective
-          (Opens.grothendieck_topology (↥₁ X))
-          𝒞 FC CC⦄
-        {F G : Sheaf 𝒞 X} (φ : F ⟶⟨ Sheafᶜ 𝒞 X ⟩ G)
-        → Presheaf.IsLocallySurjective FC CC (⇓ φ).hom ↔ Epi φ
-    unfolding Presheaf.IsLocallySurjectiveᵖ
-    IsLocallySurjective-iff_Epi {C} ⦃welbXC⦄ φ =
-        iff_by (eqv (Root.Sheaf.IsLocallySurjective.iff_Epi' C ⦃welbJA = welbXC⦄ φ))
+-- ── rulesets
+pub ruleset simps = (Opens.coe-mayer_vietoris_square-X₄, Opens.coe-mayer_vietoris_square-X₁)

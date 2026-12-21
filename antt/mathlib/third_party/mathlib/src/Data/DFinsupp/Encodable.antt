@@ -1,64 +1,79 @@
--- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2018 Kenny Lau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Johannes Hölzl, Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # `Encodable` and `Countable` instances for `Π₀ λ i. α i`
+-- # Extensionality principles for `DFinsupp`
 --
--- In this file we provide instances for `Encodable (Π₀ λ i. α i)` and `Countable (Π₀ λ i. α i)`.
+-- ## Main results
+--
+-- * `DFinsupp.add_hom_ext`, `DFinsupp.add_hom_ext'`: if two additive homomorphisms from
+--   `Π₀ λ i. β i` are equal on each `single a b`, then they are equal.
 
-from mathlib.Base.Codes use ℕ_coded
-use mathlib.Core.Classical.Classical
-from mathlib.Data.DFinsupp.Defs use DFinsupp-coded, Π₀◌
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Logic.Encodable.Basic use
-    Encodable, Encodable-countable, Sigma-encodable, Subtype-encodable
-use mathlib.Logic.Encodable.Basic.Sigma
-from mathlib.Logic.Encodable.Pi use Encodable-fin_pi
-from mathlib.Logic.Equiv.Finset use Finset-encodable
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, Fin, Subtype, Zero, Π_coded, Σ_coded, ≡_encodes, 𝟘, ↥◌, ◌≢ᵖ◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Countable, Decidable, Equiv-equiv_like-coe, Fin-coded, Finset, Finset-Subtype-fintype,
-    Finset-coded, Finset-decidable_mem, Finset-set_like, Finset-set_like-sort,
-    SetLike-has_membership, Sigma, Sigma-coded
+from mathlib.Algebra.Group.Hom.Defs use ◌→+◌
+from mathlib.Algebra.Group.Monoid use AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoid-has_top, AddSubmonoid-set_like
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Core.Prelude use DecidableEq
+from mathlib.Data.DFinsupp.Defs use DFinsupp-add_zero_class, DFinsupp-coded, Π₀◌
+from mathlib.Data.Set.Defs use Set-has_membership
+from mathlib.Data.Set.Operations use EqOnᵖ
+from mathlib.Instances.Parts.Algebra use basics, monoid_homs
+from mathlib.Order.Notation use ⊤
+from mathlib.Order.SetNotation use ⋃◌
+from mathlib.Prelude.Base use Coded, El, ap, enc, obtain, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ⟦◌⟧
+mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp
+  pub from mathlib.Algebra.Group.Submonoid.Basic.AddMonoidHom use eq_of_EqOn-dense_m
+mod AddSubmonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use closure, mem-closure_of_mem
+  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use add-mem, zero-mem
+  pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use eq-top_iff'
 pub mod DFinsupp where
-  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use sigma_finset_fun_equiv
-mod Encodable where
-  pub from mathlib.Logic.Encodable.Basic.Encodable use
-      countable, decidable_eq_of_encodable, of_countable, of_equiv
-  pub from mathlib.Logic.Equiv.Finset.Encodable use Fintype-Equiv-fin
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_left'
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use induction, single
+  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single_add_hom
+mod Set where
+  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self, range
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
 
 pub mod DFinsupp where
-  instance abbrev pub encodable {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃zeroα : (i : ι) → Zero (α i)⦄ ⦃encι : Encodable ι⦄ ⦃encα : (i : ι) → Encodable (α i)⦄
-      ⦃inst : (i : ι) (x : α i) → Decidable (x ≢ᵖ 𝟘)⦄
-      → Encodable (Π₀ α)
-  encodable {ι} {α} =
-      let instance iencι = Encodable.decidable_eq_of_encodable ι in
-      Encodable.of_equiv (Sigma λ (s : Finset ι). (i : ↥ s) → Subtype λ (x : α i.0). x ≢ᵖ 𝟘)
-        ⦃encα = Sigma.encodable
-          ⦃encγ = λ x.
-            Encodable.of_equiv
-              ((b : Fin (Fintype.card (↥ x)))
-                → Subtype
-                    λ (x : α (⟦ Equiv.symm (Encodable.Fintype-Equiv-fin {α = ↥ x}) ⟧ b).0). x ≢ᵖ 𝟘)
-              (Equiv.pi_congr_left' (λ i. Subtype λ (x : α i.0). x ≢ᵖ 𝟘)
-                Encodable.Fintype-Equiv-fin)⦄⦄
-        sigma_finset_fun_equiv
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {β : ι → Type κ} ⦃cβ : (a : ι) → Coded (β a)⦄
+      ⦃dι : DecidableEq ι⦄ ⦃azβ : (i : ι) → AddZeroClass (β i)⦄ where
+    pub add-closure-i_union-range-single :
+        AddSubmonoid.closure {M = Π₀ β} (⋃ λ (i : ι). Set.range (single i)) ≡ ⊤
+    add-closure-i_union-range-single = (AddSubmonoid.eq-top_iff' _).1 λ x.
+        induction {p = λ y. El (y ∈ᵖ AddSubmonoid.closure (⋃ λ i. Set.range (single i)))} x
+          (AddSubmonoid.zero-mem _)
+          λ a b f _ _.
+            AddSubmonoid.add-mem _
+              (AddSubmonoid.mem-closure_of_mem (Set.mem-i_union.1 (∣ (a, Set.mem-range_self b) ∣₁)))
 
-  instance pub countable {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃zeroα : (i : ι) → Zero (α i)⦄ ⦃cntι : Countable ι⦄ ⦃cntα : (i : ι) → Countable (α i)⦄
-      → Countable (Π₀ α)
-  countable {ι} {α} =
-      Encodable.countable
-        ⦃encα = encodable ⦃encι = Encodable.of_countable ι⦄
-          ⦃encα = λ i. Encodable.of_countable (α i)⦄
-          ⦃inst = λ i x. Classical.prop_decidable (x ≢ᵖ 𝟘)⦄⦄
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃azγ : AddZeroClass γ⦄ {f g : Π₀ β →+ γ} where
+      -- If two additive homomorphisms from `Π₀ λ i. β i` are equal on each `single a b`, then
+      -- they are equal.
+      pub add_hom_ext : (H : (i : ι) (y : β i) → ⟦ f ⟧ (single i y) ≡ ⟦ g ⟧ (single i y)) → f ≡ g
+      unfolding EqOnᵖ
+      add_hom_ext H = AddMonoidHom.eq_of_EqOn-dense_m add-closure-i_union-range-single (enc helper)
+        where
+          helper : (x : Π₀ β) → x ∈ ⋃ (λ i. Set.range {ι = β i} (single i)) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x
+          helper x hx =
+              obtain (Set.mem-i_union.0 hx)
+                λ i hi. obtain (Set.mem-range.0 hi) λ y e. rw (← e) (H i y)
 
-pub from DFinsupp use encodable as DFinsupp-encodable, countable as DFinsupp-countable
+      -- If two additive homomorphisms from `Π₀ λ i. β i` are equal on each `single a b`, then
+      -- they are equal.
+      pub add_hom_ext' :
+          (H : (x : ι)
+            → AddMonoidHom.comp f (single_add_hom β x) ≡ AddMonoidHom.comp g (single_add_hom β x))
+          → f ≡ g
+      unfolding single_add_hom DFunLike.coe
+      add_hom_ext' H = add_hom_ext λ i. DFunLike.congr_fun (H i)
+
+      pub add_hom_ext'_iff : f ≡ g ↔ (
+          (x : ι)
+          → AddMonoidHom.comp f (single_add_hom β x) ≡ AddMonoidHom.comp g (single_add_hom β x))
+      add_hom_ext'_iff = (λ e x. ap (λ h. AddMonoidHom.comp h (single_add_hom β x)) e, add_hom_ext')
+
+-- ── rulesets
+pub ruleset simps = (DFinsupp.add-closure-i_union-range-single)

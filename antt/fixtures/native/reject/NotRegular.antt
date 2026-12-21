@@ -1,9 +1,8 @@
--- expect: reject [TypeMismatch] flat
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Composition on an OPEN cap goes under the constructor and stays there:
--- the literal rule is not regularity.
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌*◌, ◌-◌, ◌/◌, ◌%◌, compare, Ordering, divmod
+-- The twin of XPlusOneIsNotSucXByRefl: `+`'s clauses recurse on the first argument, and they do not run either.
+from Prim.Native.Nat use ℕ, suc, ◌+◌
 
-abbrev flat : (x : ℕ) → Id ℕ (hcom 0 1 (suc x) [ ]) (suc x)
-flat x = refl
+abbrev claim : (x : ℕ) → Id ℕ (1 + x) (suc x)
+claim x = refl

@@ -1,726 +1,252 @@
--- Copyright (c) 2023 Jeremy Tan. All rights reserved.
+-- Copyright (c) 2021 Arthur Paulino. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Tan
+-- Authors: Arthur Paulino, Kyle Miller
 -- Modified by Anthropic, 2026-12-13
 --
--- # Local graph operations
+-- # Graph partitions
 --
--- This file defines some single-graph operations that modify a finite number of vertices
--- and proves basic theorems about them. When the graph itself has a finite number of vertices
--- we also prove theorems about the number of edges in the modified graphs.
+-- This module provides an interface for dealing with partitions on simple graphs. A partition of
+-- a graph `G`, with vertices `V`, is a set `P` of disjoint nonempty subsets of `V` such that:
+--
+-- * The union of the subsets in `P` is `V`.
+--
+-- * Each element of `P` is an independent set. (Each subset contains no pair of adjacent vertices.)
+--
+-- Graph partitions are graph colorings that do not name their colors. They are adjoint in the
+-- following sense. Given a graph coloring, there is an associated partition from the set of color
+-- classes, and given a partition, there is an associated graph coloring from using the partition's
+-- subsets as colors. Going from graph colorings to partitions and back makes a coloring
+-- "canonical": all colors are given a canonical name and unused colors are removed. Going from
+-- partitions to graph colorings and back is the identity.
 --
 -- ## Main definitions
 --
--- * `SimpleGraph.replace_vertex G s t` is `G` with `t` replaced by a copy of `s`,
---   removing the s-t edge if present.
--- * `SimpleGraph.edge s t` is the graph with a single s-t edge. Adding this edge to a graph `G` is
---   then `G ⊔ SimpleGraph.edge s t`.
+-- * `SimpleGraph.Partition` is a structure to represent a partition of a simple graph.
+--
+-- * `SimpleGraph.Partition.PartsCardLe` is whether a given partition is an `n`-partition.
+--   (a partition with at most `n` parts).
+--
+-- * `SimpleGraph.Partitionable n` is whether a given graph is `n`-partite.
+--
+-- * `SimpleGraph.Partition.to_coloring` creates colorings from partitions.
+--
+-- * `SimpleGraph.Coloring.to_partition` creates partitions from colorings.
+--
+-- ## Main statements
+--
+-- * `SimpleGraph.Partitionable.iff_Colorable` is that `n`-partitionability and
+--   `n`-colorability are equivalent.
 
-use mathlib.Algebra.Arithmetic.NatLemmas as Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_sub as Nat-has_sub
-use mathlib.Combinatorics.SimpleGraph as Up
-from mathlib.Combinatorics.SimpleGraph.Basic use
-    SimpleGraph, SimpleGraph-Adj, SimpleGraph-fintype_edge_set,
-    SimpleGraph-fintype_elem_sym2_edge_set_from_edge_set, SimpleGraph-has_max,
-    SimpleGraph-partial_order, SimpleGraph-sdiff, SimpleGraph-sup_set
-from mathlib.Combinatorics.SimpleGraph.Finite use SimpleGraph-incidence_set_fintype
-use mathlib.Core.Core.Eq
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Subtype.Basic.Subtype
-use mathlib.Core.Prelude.And
-from mathlib.Data.Finset.Sym use Sym2-fintype
-from mathlib.Data.Sym.Sym2 use Sym2, Sym2-decidable_eq, Sym2-set_like, s⟨◌，◌⟩
-use mathlib.Data.Sym.Sym2.Sym2
-from mathlib.Instances.Parts.Ring use basics, complete_lattices, decidables, finsets, graphs, sets
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Basic.ExistsUnique use ExistsUniqueᵖ
+from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+use mathlib.Data.Fintype.Card.Fintype
+use mathlib.Data.Subtype.Subtype
+from mathlib.Instances.Parts.Data use basics, sets
+from mathlib.Order.Antichain use IsAntichain, IsAntichainᵖ
+use mathlib.Order.Setoid.Partition.Setoid
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, dec, enc, eqv, fun_ext, in_all₃, in_and, in_eq, in_refl, law, logic,
-    obtain, or_elim, or_inl, or_inr, out_eq, out_false, propext, refl, subst, sym, ↔-false, ∃,
-    ∃_congr, ∃₃ᵖ, ∨-false, ⊥ᵖ, ↥◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∨₁◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌, ⟨◌⟩
+    Coded, El, El-reads, code_of, codes, dec, in_ex, in_exists, nonempty_elim, obtain, out_eq,
+    out_ex, out_false, refl, Ω, ℕ, ∀ᵖ, ∃, ∃_reads, ¬ᵖ◌, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Decidable, Decidable-coded, DecidableEq, DecidableRel, Disjoint, Finset, Fintype, Injective,
-    SemilatticeInf-to_partial_order, Set, Set-fintype_singleton, Subtype-fintype, and_congr_left,
-    bot-le, decidable_ite, decide, eq-or-ne, i_sup, i_sup-subtype'', ite-eq_left, ite-eq_right,
-    ite_self, left_lt-sup, or_comm, s_sup, sdiff-eq-bot_iff, sdiff-eq_left, set_of, sup_of_le_left,
-    ⊥ₒ, ⨆∈, if◌then◌else◌, ◌''◌, ◌⊆◌, ♯◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ˢ,
-    ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ˢ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ˢ, ｛◌，◌｝ᶠ, ｛◌｝ˢ, ｛◌｝ᶠ
+    Fin-fintype, Finite-of_fintype, Fintype, Inhabited, Nat-preorder, RelHom-fun_like-coe, Set,
+    default, le_of_eq, le_trans, ♯◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-use std.Logic.Or
-mod Disjoint where
-  pub from mathlib.Order.Disjoint.Disjoint use bot_right
-  pub from mathlib.Order.Heyting.Basic.Disjoint use sdiff-eq_left
-mod Finset where
-  pub from mathlib.Data.Finset.Card.Finset use
-      card-cons, card-image_of_Injective, card-le-card, card-sdiff_of_subset, card-union_of_Disjoint
-  pub from mathlib.Data.Finset.Defs.Finset use coe-Injective, ext
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-iff_ne
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image, mem-image
-  pub from mathlib.Data.Finset.Insert.Finset use coe-singleton, cons, mem-cons, singleton-subset_iff
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-union, mem-union
-  pub from mathlib.Data.Finset.SDiff.Finset use coe-sdiff, mem-sdiff
-  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
 
 mod Set where
-  pub from mathlib.Data.Fintype.Sets.Set use to_finset-subset
-  pub from mathlib.Data.Set.Basic.Set use mem-union
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use
-      mem-singleton_iff, singleton-subset_iff, subset-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_of_singleton, i_union-coe-Set
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-sdiff
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-sdiff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Defs.Set use coded
+  unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_left, singleton_right
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use card-to_finset, fintype, to_finset
+
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use «unfold»
 
 pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
-      Adj-comm, Disjoint-edge_set, adj_symm, bot-Adj, edge_set, edge_set-from_edge_set,
-      edge_set-i_sup, edge_set-subset-compl-diag_set, edge_set-sup, edge_set_inj, ext,
-      fintype_edge_set, fintype_elem_sym2_edge_set_from_edge_set, from_edge_set-Adj,
-      from_edge_set-le, from_edge_set-sdiff, incidence_set-subset, irrefl, le-from_edge_set_iff,
-      mem-edge_set, mem-edge_setᵖ, mem-neighbor_set, mk'-mem-incidence_set_iff, neighbor_set,
-      sup-Adj
-  pub from mathlib.Combinatorics.SimpleGraph.DeleteEdges.SimpleGraph use
-      delete_edges, delete_edges-from_edge_set
-  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use
-      card-incidence_finset-eq-degree, card-neighbor_finset-eq-degree, coe-edge_finset,
-      coe-incidence_finset, coe-neighbor_finset, degree, edge_finset, incidence_set_fintype,
-      mem-edge_finset, mem-incidence_finset, mem-neighbor_finset, neighbor_finset
-  pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph use Subgraph, Subgraph-Adj
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
-      from_edge_set, incidence_set
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use incidence_finset
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use ne_of_Adj
+  pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph use
+      Colorable, Coloring, self_coloring
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph use Colorableᵖ
 
-  pub mod Subgraph where
-    pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph.Subgraph use
-        Adj-Adj-sub, spanning_coe, spanning_coe-Adj
+  pub mod Colorable where
+    pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph.Colorable use mono
 
-mod Std where
-  pub mod Irrefl where
-    pub from mathlib.Core.Core.Std.Irrefl use mk
-
-  pub mod Symm where
-    pub from mathlib.Core.Core.Std.Symm use mk
+  pub mod Coloring where
+    pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph.Coloring use
+        IsIndepSet-color_class, card-color_classes-le, color_classes-Finite,
+        color_classes-IsPartition, colorable, mk
+    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Coloring.Vertex.SimpleGraph.Coloring use
+        color_class, color_classes
 
 pub mod SimpleGraph where
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) where
-    -- The graph formed by forgetting `t`'s neighbors and instead giving it those of `s`. The s-t
-    -- edge is removed if present.
-    unfoldable pub replace_vertex : (s t : V) ⦃dV : DecidableEq V⦄ → SimpleGraph V
-    replace_vertex s t = record {
-      Adj = λ v w.
-          if v ≡ᵖ t then if w ≡ᵖ t then ⊥ᵖ else G.Adj s w
-          else if w ≡ᵖ t then G.Adj v s
-          else G.Adj v w;
-      symm' = Std.Symm.mk λ v w h.
-          by_em (El (v ≡ᵖ t))
-            (λ e.
-              by_em (El (w ≡ᵖ t)) (λ a. absurd (out_false (rw (ite-eq_left e, ite-eq_left a) at h)))
-                λ b.
-                  rw (ite-eq_right b, ite-eq_left e)
-                    (adj_symm G (rw (ite-eq_left e, ite-eq_right b) at h)))
-            λ n.
-              by_em (El (w ≡ᵖ t))
-                (λ a.
-                  rw (ite-eq_left a, ite-eq_right n)
-                    (adj_symm G (rw (ite-eq_right n, ite-eq_left a) at h)))
-                λ b.
-                  rw (ite-eq_right b, ite-eq_right n)
-                    (adj_symm G (rw (ite-eq_right n, ite-eq_right b) at h));
-      loopless' = Std.Irrefl.mk λ v h.
-          by_em (El (v ≡ᵖ t)) (λ e. out_false (rw (ite-eq_left e, ite-eq_left e) at h))
-            λ n. irrefl G (rw (ite-eq_right n, ite-eq_right n) at h);
-    }
+  -- A `Partition` of a simple graph `G` is a structure constituted by:
+  -- * `parts`: a set of subsets of the vertices `V` of `G`.
+  -- * `is_partition'`: a proof that `parts` is a proper partition of `V`.
+  -- * `SimpleGraph.Partition.independent`: a proof that each element of `parts` doesn't have a pair
+  --   of adjacent vertices.
+  pub record Partition {ℓ} {V : Type ℓ} (G : SimpleGraph V) : Type ℓ where
+    -- A set of subsets of the vertices `V` of `G`.
+    pub parts : Set (Set V)
+    -- A proof that `parts` is a proper partition of `V`.
+    pub is_partition' : Setoid.IsPartition parts
+    -- A proof that each element of `parts` doesn't have a pair of adjacent vertices.
+    pub independent' : (s : Set V) → s ∈ parts → IsAntichain G.Adj s
 
-    -- There is never an s-t edge in `replace_vertex G s t`.
-    pub not-Adj-replace_vertex_same :
-        (s t : V) ⦃dV : DecidableEq V⦄ → ¬ SimpleGraph-Adj (replace_vertex s t) s t
-    unfolding replace_vertex
-    not-Adj-replace_vertex_same s t h =
-        let h' : El (
-            if s ≡ᵖ t
-            then (if t ≡ᵖ t then ⊥ᵖ else G.Adj s t)
-            else (if t ≡ᵖ t then G.Adj s s else G.Adj s t)) =
-          h in
-        let h2 = rw (ite-eq_left in_refl, ite-eq_left in_refl) at h' in
-        by_em (El (s ≡ᵖ t)) (λ e. out_false (rw (ite-eq_left e) at h2))
-          λ n. irrefl G (rw (ite-eq_right n) at h2)
+  pub mod Partition where
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
+      instance pub coded : Coded (Partition G)
+      coded = hlevel (codes, Set.coded)
 
-    pub replace_vertex_self : (s : V) ⦃dV : DecidableEq V⦄ → replace_vertex s s ≡ G
-    unfolding replace_vertex
-    replace_vertex_self s = ext (
-        fun_ext λ v. fun_ext λ w. propext (
-          by_em (El (v ≡ᵖ s))
-            (λ a.
-              by_em (El (w ≡ᵖ s))
-                (λ b.
-                  rw (ite-eq_left a, ite-eq_left b, out_eq a, out_eq b)
-                    (λ x. absurd (out_false x), λ x. absurd (G.loopless'.irrefl' s x)))
-                λ b. rw (ite-eq_left a, ite-eq_right b, out_eq a) Iff.rfl)
-            λ a.
-              by_em (El (w ≡ᵖ s)) (λ b. rw (ite-eq_right a, ite-eq_left b, out_eq b) Iff.rfl)
-                λ b. rw (ite-eq_right a, ite-eq_right b) Iff.rfl))
+      pub independent : (p : Partition G) (s : Set V) → s ∈ p.parts → IsAntichain G.Adj s
+      independent p = p.independent'
 
-    -- Except possibly for `t`, the neighbors of `s` in `replace_vertex G s t` are its
-    -- neighbors in `G`.
-    pub Adj-replace_vertex_iff_of_ne_left : (s : V) ⦃dV : DecidableEq V⦄ {t w : V} (hw : w ≢ t)
-        → SimpleGraph-Adj (replace_vertex s t) s w ↔ SimpleGraph-Adj G s w
-    unfolding replace_vertex
-    Adj-replace_vertex_iff_of_ne_left s {t} {w} hw =
-        let nw : ¬ El (w ≡ᵖ t) = λ e. hw (out_eq e) in
-        let g : El (
-              if s ≡ᵖ t
-              then (if w ≡ᵖ t then ⊥ᵖ else G.Adj s w)
-              else (if w ≡ᵖ t then G.Adj s s else G.Adj s w))
-            ↔ El (G.Adj s w) =
-          rw (ite-eq_right nw, ite-eq_right nw, ite_self) Iff.rfl in
-        g
+      unfoldable pub PartsCardLeᵖ : (P : Partition G) (n : ℕ) → Ω
+      PartsCardLeᵖ P n = code_of (∃ λ (h : Set.Finite P.parts). ♯ (Set.Finite.to_finset h) ≤ n)
 
-    -- Except possibly for itself, the neighbors of `t` in `replace_vertex G s t` are the
-    -- neighbors of `s` in `G`.
-    pub Adj-replace_vertex_iff_of_ne_right : (s : V) ⦃dV : DecidableEq V⦄ {t w : V} (hw : w ≢ t)
-        → SimpleGraph-Adj (replace_vertex s t) t w ↔ SimpleGraph-Adj G s w
-    unfolding replace_vertex
-    Adj-replace_vertex_iff_of_ne_right s {t} {w} hw =
-        let e : (if t ≡ᵖ t
-              then (if w ≡ᵖ t then ⊥ᵖ else G.Adj s w)
-              else (if w ≡ᵖ t then G.Adj t s else G.Adj t w))
-            ≡ G.Adj s w =
-          rw (ite-eq_left in_refl, ite-eq_right λ a. hw (dec a)) refl in
-        (subst El e, subst El (sym e))
+      -- Whether a partition `P` has at most `n` parts. A graph with a partition satisfying this
+      -- predicate is called `n`-partite. (See `SimpleGraph.Partitionable`.)
+      abbrev pub PartsCardLe : (P : Partition G) (n : ℕ) → Type 0
+      PartsCardLe P n = El (PartsCardLeᵖ P n)
 
-    -- Adjacency in `replace_vertex G s t` which does not involve `t` is the same as that
-    -- of `G`.
-    pub Adj-replace_vertex_iff_of_ne :
-        (s : V) ⦃dV : DecidableEq V⦄ {t v w : V} (hv : v ≢ t) (hw : w ≢ t)
-        → SimpleGraph-Adj (replace_vertex s t) v w ↔ SimpleGraph-Adj G v w
-    unfolding replace_vertex
-    Adj-replace_vertex_iff_of_ne s {t} {v} {w} hv hw =
-        let e : (if v ≡ᵖ t
-              then (if w ≡ᵖ t then ⊥ᵖ else G.Adj s w)
-              else (if w ≡ᵖ t then G.Adj v s else G.Adj v w))
-            ≡ G.Adj v w =
-          rw (ite-eq_right λ a. hv (dec a), ite-eq_right λ a. hw (dec a)) refl in
-        (subst El e, subst El (sym e))
+      pub mod PartsCardLe where
+        pub fold :
+            {P : Partition G} {n : ℕ}
+            (h : ∃ λ (h : Set.Finite P.parts). ♯ (Set.Finite.to_finset h) ≤ n)
+            → PartsCardLe P n
+        unfolding PartsCardLeᵖ
+        fold h = in_exists h
 
-    pub edge_set-replace_vertex_of_not-Adj :
-        ⦃dV : DecidableEq V⦄ {s t : V} (hn : ¬ SimpleGraph-Adj G s t)
-        → edge_set (replace_vertex s t)
-          ≡ edge_set G ∖ incidence_set G t ∪ (λ x. s⟨ x ， t ⟩) '' neighbor_set G s
-    unfolding replace_vertex
-    edge_set-replace_vertex_of_not-Adj ⦃dV⦄ {s} {t} hn = Set.ext ⦃cα = Sym2.coded⦄ λ e.
-        Sym2.induction_on
-          {f = λ e.
-            e ∈ edge_set (replace_vertex s t)
-            ↔ e ∈ edge_set G ∖ incidence_set G t ∪ (λ x. s⟨ x ， t ⟩) '' neighbor_set G s}
-          e
-          λ x y. Iff.trans (mem-edge_set _) (
-            Iff.trans (cs x y) (
-              Iff.symm (
-                Iff.trans (Set.mem-union _ _ _) (
-                  Iff.or
-                    (Iff.trans (Set.mem-sdiff _)
-                      (Iff.and (mem-edge_set G) (Iff.not (mk'-mem-incidence_set_iff G))))
-                    (Iff.trans (Set.mem-image _ _ _)
-                      (∃_congr λ z. Iff.and (mem-neighbor_set G s z) Iff.rfl))))))
-      where
-        p0 : V × V → V
-        p0 q = q.0
+        pub «unfold» : {P : Partition G} {n : ℕ} (h : PartsCardLe P n)
+            → ∃ λ (h : Set.Finite P.parts). ♯ (Set.Finite.to_finset h) ≤ n
+        unfolding PartsCardLeᵖ
+        «unfold» h = out_ex h
 
-        p1 : V × V → V
-        p1 q = q.1
+    pub is_partition {ℓ} :
+        {V : Type ℓ} {G : SimpleGraph V} (e : Partition G) → Setoid.IsPartition e.parts
+    is_partition e = e.is_partition'
 
-        se : {a b c d : V} → s⟨ a ， b ⟩ ≡ s⟨ c ， d ⟩ → (a ≡ c × b ≡ d) ∨₁ (a ≡ d × b ≡ c)
-        se h =
-            Or.imp (λ p. (ap p0 p, ap p1 p)) (λ p. (ap p0 p, ap p1 p))
-              (Sym2.Rel.iff'.0 (Sym2.eq.0 h))
+  from Partition use coded as Partition-coded
 
-        a2 : (y : V) → ¬ (y ≡ t) → (replace_vertex s t).Adj t y ≡ G.Adj s y
-        a2 y hy = ite-eq_left {h = dV t t} in_refl ∙ ite-eq_right {h = dV y t} λ e. hy (out_eq e)
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) (n : ℕ) where
+    unfoldable pub Partitionableᵖ : Ω
+    Partitionableᵖ = code_of (∃ λ (P : Partition G). Partition.PartsCardLe P n)
 
-        a3 : (x : V) → ¬ (x ≡ t) → (replace_vertex s t).Adj x t ≡ G.Adj x s
-        a3 x hx = ite-eq_right {h = dV x t} (λ e. hx (out_eq e)) ∙ ite-eq_left {h = dV t t} in_refl
+    -- Whether a graph is `n`-partite, which is whether its vertex set
+    -- can be partitioned in at most `n` independent sets.
+    abbrev pub Partitionable : Type 0
+    Partitionable = El Partitionableᵖ
 
-        a4 : (x y : V) → ¬ (x ≡ t) → ¬ (y ≡ t) → (replace_vertex s t).Adj x y ≡ G.Adj x y
-        a4 x y hx hy =
-            ite-eq_right {h = dV x t} (λ e. hx (out_eq e))
-            ∙ ite-eq_right {h = dV y t} λ e. hy (out_eq e)
+  pub mod Partitionable where
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {n : ℕ} where
+      pub fold : (h : ∃ λ (P : Partition G). Partition.PartsCardLe P n) → Partitionable G n
+      unfolding Partitionableᵖ
+      fold h = in_exists h
 
-        cs : (x y : V)
-            → El ((replace_vertex s t).Adj x y)
-              ↔ (El (G.Adj x y) × ¬ (El (G.Adj x y) × (t ≡ x ∨₁ t ≡ y)))
-                ∨₁ ∃ λ z. El (G.Adj s z) × s⟨ z ， t ⟩ ≡ s⟨ x ， y ⟩
-        cs x y =
-            by_em (x ≡ t)
-              (λ hx.
-                by_em (y ≡ t)
-                  (λ hy.
-                    rw (hx, hy) (λ h. absurd (irrefl (replace_vertex s t) h),
-                        λ h. absurd (
-                          or_elim h (λ k. irrefl G k.0)
-                            λ k. obtain k λ z hz.
-                              or_elim (se hz.1) (λ p. hn (rw p.0 at hz.0))
-                                λ p. hn (rw p.0 at hz.0))))
-                  λ hy.
-                    rw (hx, a2 y hy)
-                      (λ h. or_inr (∣ (y, (h, Sym2.eq.1 (Sym2.Rel.iff'.1 (or_inr refl)))) ∣₁),
-                        λ h.
-                          or_elim h (λ k. absurd (k.1 (k.0, or_inl refl)))
-                            λ k. obtain k λ z hz.
-                              or_elim (se hz.1) (λ p. absurd (hy (sym p.1))) λ p. rw p.0 at hz.0))
-              λ hx.
-                by_em (y ≡ t)
-                  (λ hy.
-                    rw (hy, a3 x hx) (λ h. or_inr (∣ (x, ((Adj-comm G x s).0 h, refl)) ∣₁),
-                        λ h.
-                          or_elim h (λ k. absurd (k.1 (k.0, or_inr refl)))
-                            λ k. obtain k λ z hz.
-                              or_elim (se hz.1) (λ p. (Adj-comm G s x).0 (rw p.0 at hz.0))
-                                λ p. absurd (hx (sym p.1))))
-                  λ hy.
-                    rw (a4 x y hx hy)
-                      (λ h. or_inl (h, λ m. or_elim m.1 (λ e. hx (sym e)) λ e. hy (sym e)),
-                        λ h.
-                          or_elim h (λ k. k.0)
-                            λ k. obtain k λ z hz.
-                              absurd (or_elim (se hz.1) (λ p. hy (sym p.1)) λ p. hx (sym p.1)))
+      pub «unfold» : (h : Partitionable G n) → ∃ λ (P : Partition G). Partition.PartsCardLe P n
+      unfolding Partitionableᵖ
+      «unfold» h = out_ex h
 
-    pub edge_set-replace_vertex_of_Adj : ⦃dV : DecidableEq V⦄ {s t : V} (ha : SimpleGraph-Adj G s t)
-        → edge_set (replace_vertex s t)
-          ≡ (edge_set G ∖ incidence_set G t ∪ (λ x. s⟨ x ， t ⟩) '' neighbor_set G s)
-            ∖ ｛ (s⟨ t ， t ⟩) ｝ˢ
-    unfolding replace_vertex
-    edge_set-replace_vertex_of_Adj ⦃dV⦄ {s} {t} ha = Set.ext λ e.
-        Sym2.induction_on {f = λ e. e ∈ _ ↔ e ∈ _} e λ x y.
-          Iff.trans (mem-edge_set (replace_vertex s t)) (Iff.trans (core x y) (Iff.symm (rhs x y)))
-      where
-        rhs : (x y : V)
-            → s⟨ x ， y ⟩
-                ∈ (edge_set G ∖ incidence_set G t ∪ (λ x. s⟨ x ， t ⟩) '' neighbor_set G s)
-                  ∖ ｛ (s⟨ t ， t ⟩) ｝ˢ
-              ↔ (((El (G.Adj x y) × ¬ (El (G.Adj x y) × (t ≡ x ∨₁ t ≡ y)))
-                    ∨₁ (∃ λ (z : V). El (G.Adj s z) × s⟨ z ， t ⟩ ≡ s⟨ x ， y ⟩))
-                  × ¬ (s⟨ x ， y ⟩ ≡ s⟨ t ， t ⟩))
-        rhs x y = Iff.trans (Set.mem-sdiff (s⟨ x ， y ⟩)) (
-            Iff.and
-              (Iff.trans (Set.mem-union (s⟨ x ， y ⟩) _ _) (
-                Iff.or
-                  (Iff.trans (Set.mem-sdiff (s⟨ x ， y ⟩))
-                    (Iff.and (mem-edge_set G) (Iff.not (mk'-mem-incidence_set_iff G))))
-                  (Iff.trans
-                    (Set.mem-image ⦃cβ = Sym2.coded⦄ (λ x'. s⟨ x' ， t ⟩) (neighbor_set G s)
-                      (s⟨ x ， y ⟩))
-                    (∃_congr λ z. Iff.and (mem-neighbor_set G s z) Iff.rfl))))
-              (Iff.not Set.mem-singleton_iff))
+  pub mod Partition where
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} (P : Partition G) where
+      -- The part in the partition that `v` belongs to.
+      unfoldable pub part_of_vertex : (v : V) → Set V
+      unfolding ExistsUniqueᵖ Setoid.IsPartitionᵖ
+      part_of_vertex v = Classical.choose (P.is_partition' ⬝₁ ⬝ v)
 
-        ne2 : (x y : V) → ¬ (y ≡ t) → ¬ (s⟨ x ， y ⟩ ≡ s⟨ t ， t ⟩)
-        ne2 x y hy e =
-            or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 e)) (λ q. hy (ap (λ p. p.1) q))
-              λ q. hy (ap (λ p. p.1) q)
+      pub part_of_vertex-mem : (v : V) → part_of_vertex v ∈ P.parts
+      unfolding ExistsUniqueᵖ Setoid.IsPartitionᵖ part_of_vertex
+      part_of_vertex-mem v =
+          Exists.choose_spec
+            {p = λ x.
+              (x ∈ᵖ P.parts ∧ᵖ v ∈ᵖ x) ∧ᵖ ∀ᵖ λ (y : Set V). y ∈ᵖ P.parts ∧ᵖ v ∈ᵖ y →ᵖ y ≡ᵖ x}
+            (dec (P.is_partition' ⬝₁ ⬝ v)) ⬝₀ ⬝₀
 
-        core : (x y : V)
-            → El ((replace_vertex s t).Adj x y) ↔ (
-                ((El (G.Adj x y) × ¬ (El (G.Adj x y) × (t ≡ x ∨₁ t ≡ y)))
-                  ∨₁ (∃ λ (z : V). El (G.Adj s z) × s⟨ z ， t ⟩ ≡ s⟨ x ， y ⟩))
-                × ¬ (s⟨ x ， y ⟩ ≡ s⟨ t ， t ⟩))
-        core x y =
-            by_em (x ≡ t)
-              (λ hx.
-                by_em (y ≡ t)
-                  (λ hy.
-                    let e : (replace_vertex s t).Adj x y ≡ ⊥ᵖ =
-                      ite-eq_left {h = dV x t} (enc hx) ∙ ite-eq_left {h = dV y t} (enc hy) in
-                    (λ a. absurd (out_false (subst El e a)),
-                      λ r. absurd (r.1 (ap₂ (λ a b. s⟨ a ， b ⟩) hx hy))))
-                  λ hy.
-                    let e : (replace_vertex s t).Adj x y ≡ G.Adj s y =
-                      ite-eq_left {h = dV x t} (enc hx)
-                      ∙ ite-eq_right {h = dV y t} λ c. hy (dec c) in
-                    (λ a.
-                        (or_inr (
-                            ∣ (y, (subst El e a,
-                              Sym2.eq.1 (Sym2.Rel.iff'.1 (or_inr
-                                  (ap (λ a. (y, a)) (sym hx)))))) ∣₁),
-                          ne2 x y hy),
-                      λ r. subst El (sym e) (
-                        or_elim r.0 (λ l. absurd (l.1 (l.0, or_inl (sym hx))))
-                          λ ex. obtain ex λ z hz.
-                            or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 hz.1))
-                              (λ q. absurd (hy (sym (ap (λ p. p.1) q))))
-                              λ q. subst (λ w. El (G.Adj s w)) (ap (λ p. p.0) q) hz.0)))
-              λ hx.
-                by_em (y ≡ t)
-                  (λ hy.
-                    let e : (replace_vertex s t).Adj x y ≡ G.Adj x s =
-                      ite-eq_right {h = dV x t} (λ c. hx (dec c))
-                      ∙ ite-eq_left {h = dV y t} (enc hy) in
-                    (λ a.
-                        (or_inr (
-                            ∣ (x, ((Adj-comm G x s).0 (subst El e a),
-                              ap (λ b. s⟨ x ， b ⟩) (sym hy))) ∣₁),
-                          λ e.
-                            or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 e)) (λ q. hx (ap (λ p. p.0) q))
-                              λ q. hx (ap (λ p. p.0) q)),
-                      λ r. subst El (sym e) (
-                        or_elim r.0 (λ l. absurd (l.1 (l.0, or_inr (sym hy))))
-                          λ ex. obtain ex λ z hz.
-                            or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 hz.1))
-                              (λ q.
-                                (Adj-comm G s x).0
-                                  (subst (λ w. El (G.Adj s w)) (ap (λ p. p.0) q) hz.0))
-                              λ q. absurd (hx (sym (ap (λ p. p.1) q))))))
-                  λ hy.
-                    let e : (replace_vertex s t).Adj x y ≡ G.Adj x y =
-                      ite-eq_right {h = dV x t} (λ c. hx (dec c))
-                      ∙ ite-eq_right {h = dV y t} λ c. hy (dec c) in
-                    (λ a.
-                        (or_inl (subst El e a, λ l. or_elim l.1 (λ q. hx (sym q)) λ q. hy (sym q)),
-                          ne2 x y hy),
-                      λ r. subst El (sym e) (
-                        or_elim r.0 (λ l. l.0)
-                          λ ex. obtain ex λ z hz.
-                            or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 hz.1))
-                              (λ q. absurd (hy (sym (ap (λ p. p.1) q))))
-                              λ q. absurd (hx (sym (ap (λ p. p.1) q)))))
+      pub mem-part_of_vertex : (v : V) → v ∈ part_of_vertex v
+      unfolding ExistsUniqueᵖ Setoid.IsPartitionᵖ part_of_vertex
+      mem-part_of_vertex v =
+          Exists.choose_spec
+            {p = λ x.
+              (x ∈ᵖ P.parts ∧ᵖ v ∈ᵖ x) ∧ᵖ ∀ᵖ λ (y : Set V). y ∈ᵖ P.parts ∧ᵖ v ∈ᵖ y →ᵖ y ≡ᵖ x}
+            (dec (P.is_partition' ⬝₁ ⬝ v)) ⬝₀ ⬝₁
 
-    abbrev pub Adj-decidable_rel_replace_vertex :
-        ⦃dV : DecidableEq V⦄ {s t : V} ⦃dG : DecidableRel G.Adj⦄
-        → DecidableRel (replace_vertex s t).Adj
-    Adj-decidable_rel_replace_vertex {s} {t} a b = record {
-      decide =
-          decide
-            (if a ≡ᵖ t then if b ≡ᵖ t then ⊥ᵖ else G.Adj s b
-              else if b ≡ᵖ t then G.Adj a s
-              else G.Adj a b)
-            ⦃i = decidable_ite {c = a ≡ᵖ t} ⦃dT = decidable_ite {c = b ≡ᵖ t}⦄
-              ⦃dE = decidable_ite {c = b ≡ᵖ t}⦄⦄;
-      reflects_decide' =
-          unfold Up.Operations.SimpleGraph.replace_vertex in
-          (decidable_ite {c = a ≡ᵖ t} ⦃dT = decidable_ite {c = b ≡ᵖ t}⦄
-            ⦃dE = decidable_ite {c = b ≡ᵖ t}⦄).reflects_decide';
-    }
+      pub part_of_vertex-ne_of_Adj :
+          {v w : V} (h : SimpleGraph-Adj G v w) → part_of_vertex v ≢ part_of_vertex w
+      unfolding IsAntichainᵖ Set.Pairwiseᵖ
+      part_of_vertex-ne_of_Adj {v} {w} h hn =
+          let m = mem-part_of_vertex in
+          out_false (
+            Set.Pairwise.unfold {r = λ x y. ¬ᵖ (G.Adj x y)} (independent P _ (part_of_vertex-mem v))
+              v (m v) w (rw hn (m w)) (ne_of_Adj G h)
+            ⬝ h)
 
-    pub edge_finset-replace_vertex_of_not-Adj :
-        ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄ {s t : V} ⦃dG : DecidableRel G.Adj⦄
-        (hn : ¬ SimpleGraph-Adj G s t)
-        → edge_finset
-            (replace_vertex s t)
-            ⦃ftG = fintype_edge_set
-              (replace_vertex s t)
-              ⦃dG = λ a b. Adj-decidable_rel_replace_vertex a b⦄⦄
-          ≡ edge_finset G ∖ incidence_finset G t ⦃ftGv = incidence_set_fintype G t⦄
-            ∪ Finset.image (λ x. s⟨ x ， t ⟩) (neighbor_finset G s)
-    edge_finset-replace_vertex_of_not-Adj hn = Injective.unfold Finset.coe-Injective _ _ (
-        rw (coe-edge_finset, Finset.coe-union _, Finset.coe-sdiff _, coe-edge_finset,
-            coe-incidence_finset, Finset.coe-image, coe-neighbor_finset)
-          (edge_set-replace_vertex_of_not-Adj hn))
+      -- Create a coloring using the parts themselves as the colors.
+      -- Each vertex is colored by the part it's contained in.
+      unfoldable pub to_coloring : Coloring G (↥ P.parts)
+      to_coloring =
+          Coloring.mk {G = G} (λ v. (part_of_vertex v, part_of_vertex-mem v))
+            λ _ _ hvw. simp Subtype.mk-eq-mk (part_of_vertex-ne_of_Adj hvw)
 
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) ⦃dV : DecidableEq V⦄ ⦃ftV : Fintype V⦄
-      {s t : V} ⦃dG : DecidableRel G.Adj⦄ where
-    pub edge_finset-replace_vertex_of_Adj : (ha : SimpleGraph-Adj G s t)
-        → edge_finset
-            (replace_vertex G s t)
-            ⦃ftG = fintype_edge_set
-              (replace_vertex G s t)
-              ⦃dG = λ a b. Adj-decidable_rel_replace_vertex G a b⦄⦄
-          ≡ (edge_finset G ∖ incidence_finset G t ⦃ftGv = incidence_set_fintype G t⦄
-              ∪ Finset.image (λ x. s⟨ x ， t ⟩) (neighbor_finset G s))
-            ∖ ｛ (s⟨ t ， t ⟩) ｝ᶠ
-    edge_finset-replace_vertex_of_Adj ha = Injective.unfold Finset.coe-Injective _ _ (
-        simp (coe-edge_finset, Finset.coe-sdiff _, Finset.coe-union _, coe-incidence_finset,
-            Finset.coe-image, coe-neighbor_finset, Finset.coe-singleton)
-          (edge_set-replace_vertex_of_Adj G ha))
+      -- Like `to_coloring` but uses `Set V` as the coloring type.
+      unfoldable pub to_coloring' : Coloring G (Set V)
+      to_coloring' = Coloring.mk {G = G} part_of_vertex λ _ _. part_of_vertex-ne_of_Adj
 
-    pub Disjoint-sdiff-neighbor_finset-image :
-        Disjoint
-          (edge_finset G ∖ incidence_finset G t ⦃ftGv = incidence_set_fintype G t⦄)
-          (Finset.image (λ x. s⟨ x ， t ⟩) (neighbor_finset G s))
-    unfolding Set incidence_set ◌∈ᵖ◌
-    Disjoint-sdiff-neighbor_finset-image = Finset.Disjoint-iff_ne.1 λ e he b hb eb.
-        let h = Finset.mem-sdiff.0 he in
-        obtain (Finset.mem-image.0 hb) λ w (_, q). h.1 (
-          (mem-incidence_finset ⦃ftGv = _⦄).1 (
-            in_and (mem-edge_finset.0 h.0)
-              (subst (λ z. t ∈ z) (q ∙ sym eb) (Sym2.mem_iff.1 (or_inr refl)))))
+      pub colorable : ⦃ftP : Fintype (↥ P.parts)⦄ → Colorable G (Fintype.card (↥ P.parts))
+      colorable = Coloring.colorable to_coloring
 
-    pub card-edge_finset-replace_vertex_of_not-Adj : (hn : ¬ SimpleGraph-Adj G s t)
-        → ♯ (
-            edge_finset
-              (replace_vertex G s t)
-              ⦃ftG = fintype_edge_set
-                (replace_vertex G s t)
-                ⦃dG = λ a b. Adj-decidable_rel_replace_vertex G a b⦄⦄)
-          ≡ ♯ (edge_finset G) + degree G s - degree G t
-    unfolding incidence_finset
-    card-edge_finset-replace_vertex_of_not-Adj hn =
-        let l' = incidence_set_fintype G t in
-        let inc : incidence_finset G t ⦃ftGv = l'⦄ ⊆ edge_finset G =
-          simp (Set.to_finset-subset, coe-edge_finset _) (incidence_set-subset G t) in
-        rw (edge_finset-replace_vertex_of_not-Adj _ hn,
-            Finset.card-union_of_Disjoint Disjoint-sdiff-neighbor_finset-image,
-            Finset.card-sdiff_of_subset inc, ← Nat.sub-add_comm (Finset.card-le-card inc),
-            card-incidence_finset-eq-degree G t,
-            Finset.card-image_of_Injective _ (
-              Injective.fold λ x y a.
-                or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 a)) (ap λ (p : V × V). p.0)
-                  λ e. ap (λ (p : V × V). p.0) e ∙ ap (λ (p : V × V). p.1) e),
-            card-neighbor_finset-eq-degree G s)
-          refl
+  pub mod Coloring where
+    mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {α : Type κ} ⦃cα : Coded α⦄ {G : SimpleGraph V}
+        (C : Coloring G α) where
+      -- Creates a partition from a coloring.
+      unfoldable pub to_partition : Partition G
+      to_partition = record {
+        parts = color_classes {G = G} C;
+        is_partition' = color_classes-IsPartition C;
+        independent' =
+            unfold IsAntichainᵖ Set Setoid.classes color_class color_classes ◌∈ᵖ◌ in
+            λ _ a.
+              obtain (out_ex a) λ c h. rw (out_eq h) (IsIndepSet-color_class {G = G} C (⟦ C ⟧ c));
+      }
 
-    pub card-edge_finset-replace_vertex_of_Adj : (ha : SimpleGraph-Adj G s t)
-        → ♯ (
-            edge_finset
-              (replace_vertex G s t)
-              ⦃ftG = fintype_edge_set
-                (replace_vertex G s t)
-                ⦃dG = λ a b. Adj-decidable_rel_replace_vertex G a b⦄⦄)
-          ≡ ♯ (edge_finset G) + degree G s - degree G t - 1
-    unfolding Finset.card Multiset.card Multiset.cons Multiset.zero incidence_finset
-    card-edge_finset-replace_vertex_of_Adj ha =
-        rw (edge_finset-replace_vertex_of_Adj ha, Finset.card-sdiff_of_subset hsub,
-            Finset.card-union_of_Disjoint Disjoint-sdiff-neighbor_finset-image,
-            Finset.card-sdiff_of_subset inc, ← Nat.sub-add_comm (Finset.card-le-card inc),
-            card-incidence_finset-eq-degree G t, Finset.card-image_of_Injective _ inj,
-            card-neighbor_finset-eq-degree G s)
-          refl
-      where
-        inc :
-            let instance ccV = Sym2.coded {α = V} in
-            incidence_finset G t ⦃ftGv = incidence_set_fintype G t⦄ ⊆ edge_finset G
-        inc =
-            let instance ccV = Sym2.coded {α = V} in
-            simp (Set.to_finset-subset, coe-edge_finset) (incidence_set-subset G t)
+      pub to_partition-parts : to_partition.parts ≡ color_classes {G = G} C
+      unfolding to_partition
+      to_partition-parts = refl
 
-        hsub :
-            let instance ccV = Sym2.coded {α = V} in
-            ｛ (s⟨ t ， t ⟩) ｝ᶠ ⊆ (
-              edge_finset G ∖ incidence_finset G t ⦃ftGv = incidence_set_fintype G t⦄
-              ∪ Finset.image (λ x. s⟨ x ， t ⟩) (neighbor_finset G s))
-        hsub =
-            let instance ccV = Sym2.coded {α = V} in
-            Finset.singleton-subset_iff.1 (
-              (Finset.mem-union
-                  {s = edge_finset G ∖ incidence_finset G t ⦃ftGv = incidence_set_fintype G t⦄}).1
-                (or_inr (Finset.mem-image.1 (∣ (t, ((mem-neighbor_finset G s t).1 ha, refl)) ∣₁))))
+  pub mod Partition where
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
+      -- The partition where every vertex is in its own part.
+      instance abbrev pub inhabited : Inhabited (Partition G)
+      inhabited = record { default = Coloring.to_partition (self_coloring G) }
 
-        inj : let instance ccV = Sym2.coded {α = V} in Injective λ x. s⟨ x ， t ⟩
-        inj =
-            let instance ccV = Sym2.coded {α = V} in
-            Injective.fold λ a b e.
-              or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 e)) (ap λ p. p.0)
-                λ h. ap (λ p. p.0) h ∙ ap (λ p. p.1) h
+      pub default_def : default {α = Partition G} ≡ Coloring.to_partition (self_coloring G)
+      default_def = refl
 
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    -- The graph with a single s-t edge. It is empty iff `s ≡ t`.
-    unfoldable pub edge : (s t : V) → SimpleGraph V
-    edge s t = from_edge_set ｛ (s⟨ s ， t ⟩) ｝ˢ
+  from Partition use inhabited as Partition-inhabited
 
-    pub edge-Adj :
-        (s t v w : V) → SimpleGraph-Adj (edge s t) v w ↔ (v ≡ s × w ≡ t ∨₁ v ≡ t × w ≡ s) × v ≢ w
-    unfolding edge from_edge_set
-    edge-Adj s t v w =
-        Iff.trans (from_edge_set-Adj ｛ (s⟨ s ， t ⟩) ｝ˢ)
-          (and_congr_left λ _. Iff.trans Set.mem-singleton_iff Sym2.eq_iff)
+  pub mod Partitionable where
+    pub iff_Colorable {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {n : ℕ} → Partitionable G n ↔ Colorable G n
+    unfolding Coloring.to_partition Partitionableᵖ Colorableᵖ
+    iff_Colorable {G} {n} =
+        (λ a. obtain (out_ex a) λ P h. obtain (Partition.PartsCardLe.unfold h) λ hf hc.
+            let instance i = Set.Finite.fintype hf in
+            Colorable.mono {G = G} (rw (Set.Finite.card-to_finset hf) at hc)
+              (Partition.colorable P),
+          λ a. nonempty_elim a λ C.
+            let hC = Coloring.color_classes-Finite C in
+            let instance i = Set.Finite.fintype hC in
+            in_ex (Coloring.to_partition C) (
+              Partition.PartsCardLe.fold (
+                ∣ (hC,
+                  le_trans (rw (Set.Finite.card-to_finset hC) (Coloring.card-color_classes-le C))
+                    (le_of_eq (Fintype.card-Fin n))) ∣₁)))
 
-    pub Adj-edge :
-        (s t : V) {v w : V} → SimpleGraph-Adj (edge s t) v w ↔ s⟨ s ， t ⟩ ≡ s⟨ v ， w ⟩ × v ≢ w
-    Adj-edge s t {v} {w} = Iff.trans (edge-Adj s t v w) (
-        and_congr_left λ _.
-          Iff.trans (Or.imp (λ a. (sym a.0, sym a.1)) λ a. (sym a.1, sym a.0),
-              Or.imp (λ a. (sym a.0, sym a.1)) λ a. (sym a.1, sym a.0))
-            (Iff.symm Sym2.eq_iff))
-
-    pub edge_comm : (s t : V) → edge s t ≡ edge t s
-    unfolding edge
-    edge_comm s t = ap (λ z. from_edge_set ｛ z ｝ˢ) Sym2.eq-swap
-
-    pub edge-le : (G : SimpleGraph V) (s t : V)
-        → edge s t ≤ G ↔ ｛ (s⟨ s ， t ⟩) ｝ˢ ∖ Sym2.diag_set ⊆ edge_set G
-    unfolding edge
-    edge-le G s t = from_edge_set-le G
-
-    abbrev pub Adj-decidable_rel_edge : (s t : V) ⦃dV : DecidableEq V⦄ → DecidableRel (edge s t).Adj
-    Adj-decidable_rel_edge s t x x' =
-        Eq.mpr (in_eq (ap (λ x. ⟨ Decidable x ⟩) (eqv (edge-Adj s t x x')))) And.decidable
-
-    pub edge_self_eq-bot : (s : V) → edge s s ≡ ⊥ₒ
-    edge_self_eq-bot s = ext (
-        fun_ext λ v. fun_ext λ w.
-          propext
-            (λ h.
-                let p = (edge-Adj s s v w).0 (dec h) in
-                or_elim p.0 (λ a. absurd (p.1 (a.0 ∙ sym a.1))) λ a. absurd (p.1 (a.0 ∙ sym a.1)),
-              λ b. absurd ((bot-Adj v w).0 (dec b))))
-
-    pub sup-edge_self : (G : SimpleGraph V) (s : V) → G ⊔ edge s s ≡ G
-    sup-edge_self G s = rw (edge_self_eq-bot s) (sup_of_le_left bot-le)
-
-    pub lt-sup-edge : (G : SimpleGraph V) (s t : V) (hne : s ≢ t) (hn : ¬ SimpleGraph-Adj G s t)
-        → G < G ⊔ edge s t
-    unfolding ◌≤ᵖ◌
-    lt-sup-edge G s t hne hn = left_lt-sup.1 λ h. hn (
-        dec {P = (v w : V) → SimpleGraph-Adj (edge s t) v w → SimpleGraph-Adj G v w} h s t
-          ((edge-Adj s t s t).1 (or_inl (refl, refl), hne)))
-
-    pub edge-le_iff : (G : SimpleGraph V) {v w : V} → edge v w ≤ G ↔ v ≡ w ∨₁ SimpleGraph-Adj G v w
-    unfolding ◌≤ᵖ◌
-    edge-le_iff G {v} {w} =
-        or_elim (eq-or-ne v w)
-          (λ h.
-            simp
-              (h, edge_self_eq-bot, bot-le {α = SimpleGraph V}, ↔-false (irrefl G), ∨-false, logic)
-              tt)
-          λ h.
-            (λ h'. or_inr (dec (h' ⬝ v ⬝ w ⬝ enc ((edge-Adj v w v w).1 (or_inl (refl, refl), h)))),
-              λ hd.
-                let hadj : SimpleGraph-Adj G v w = or_elim hd (λ e. absurd (h e)) λ a. a in
-                dec (
-                  in_all₃ λ v' w' e.
-                    let p = (edge-Adj v w v' w').0 (dec e) in
-                    let r : SimpleGraph-Adj G v' w' =
-                      or_elim p.0 (λ a. rw (a.0, a.1) hadj) λ a. rw (a.0, a.1) (adj_symm G hadj) in
-                    enc r))
-
-    pub edge_set-edge : (v w : V) → edge_set (edge v w) ≡ ｛ (s⟨ v ， w ⟩) ｝ˢ ∖ Sym2.diag_set
-    unfolding edge
-    edge_set-edge v w = edge_set-from_edge_set _
-
-    pub edge_set-edge-subset : {v w : V} → edge_set (edge v w) ⊆ ｛ (s⟨ v ， w ⟩) ｝ˢ
-    unfolding edge
-    edge_set-edge-subset =
-        rw edge_set-from_edge_set
-          (Set.subset-singleton_iff.1 λ y hy. Set.mem-singleton_iff.0 ((Set.mem-sdiff y).0 hy).0)
-
-    pub edge_set-edge_of_ne : {s t : V} (h : s ≢ t) → edge_set (edge s t) ≡ ｛ (s⟨ s ， t ⟩) ｝ˢ
-    unfolding edge
-    edge_set-edge_of_ne h = rw edge_set-from_edge_set (
-        sdiff-eq_left.1
-          (Set.Disjoint.singleton_left.1 λ hm. h (Sym2.mk-IsDiag_iff.0 (Sym2.mem-diag_set.0 hm))))
-
-    pub sup-edge_of_Adj :
-        (G : SimpleGraph V) {s t : V} (h : SimpleGraph-Adj G s t) → G ⊔ edge s t ≡ G
-    sup-edge_of_Adj G {s} {t} h = sup_of_le_left (
-        (edge-le G s t).1 (
-          Set.sdiff-subset_iff.1 (Set.singleton-subset_iff.1
-            ((Set.mem-union _ _ _).1 (or_inr ((mem-edge_set G).1 h))))))
-
-    pub delete_edges-edge :
-        {u v : V} {s : Set (Sym2 V)} (h : s⟨ u ， v ⟩ ∈ s) → delete_edges (edge u v) s ≡ ⊥ₒ
-    unfolding edge
-    delete_edges-edge {u} {v} {s} h =
-        rw (delete_edges-from_edge_set, from_edge_set-sdiff)
-          (sdiff-eq-bot_iff.1 ((le-from_edge_set_iff _ _).1 e))
-      where
-        e : edge_set (from_edge_set ｛ (s⟨ u ， v ⟩) ｝ˢ) ⊆ s
-        e = rw (edge_set-from_edge_set _) (
-            Set.sdiff-subset_iff.1 (Set.singleton-subset_iff.1
-              ((Set.mem-union _ _ _).1 (or_inr h))))
-
-    pub Disjoint-edge :
-        (G : SimpleGraph V) {u v : V} → Disjoint G (edge u v) ↔ ¬ SimpleGraph-Adj G u v
-    Disjoint-edge G {u} {v} =
-        or_elim (eq-or-ne u v)
-          (λ h.
-            rw (← h) (simp (edge_self_eq-bot, Disjoint.bot_right, ↔-false (irrefl G), logic) tt))
-          λ h. Iff.trans (Iff.symm Disjoint-edge_set) (
-            rw (edge_set-edge_of_ne h)
-              (Iff.trans Set.Disjoint.singleton_right (Iff.not (mem-edge_set G))))
-
-    pub sdiff-edge : (G : SimpleGraph V) {u v : V} (h : ¬ SimpleGraph-Adj G u v) → G ∖ edge u v ≡ G
-    sdiff-edge G h = sdiff-eq_left.1 ((Disjoint-edge G).1 h)
-
-    pub bi_sup-from_edge_set-singleton-eq :
-        (G : SimpleGraph V) → ⨆∈ (edge_set G) (λ (e : Sym2 V). from_edge_set ｛ e ｝ˢ) ≡ G
-    unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    bi_sup-from_edge_set-singleton-eq G = simp (← edge_set_inj) (
-        simp (← i_sup-subtype'' _) (
-          simp edge_set-i_sup (
-            simp edge_set-from_edge_set (
-              rw (← Set.i_union-sdiff) (
-                simp Set.i_union-coe-Set (
-                  rw Set.bi_union_of_singleton (
-                    Disjoint.sdiff-eq_left (Set.Disjoint.left.1 (dec
-                      (edge_set-subset-compl-diag_set G))))))))))
-
-    pub s_sup-edge-eq : (G : SimpleGraph V)
-        → s_sup (set_of λ x. ∃₃ᵖ λ (u v : V) (_ : SimpleGraph-Adj G u v). edge u v ≡ᵖ x) ≡ G
-    unfolding Set.range edge i_sup
-    s_sup-edge-eq G =
-        simp (← i_sup-subtype'' {α = SimpleGraph V} {β = Sym2 V} _)
-          (simp Subtype.existsᵖ (simp Sym2.existsᵖ (simp mem-edge_setᵖ)))
-        ∙ bi_sup-from_edge_set-singleton-eq G
-
-  pub mod Subgraph where
-    pub spanning_coe-sup-edge-le {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) {s t : V} {H : Subgraph (G ⊔ edge s t)}
-        (h : ¬ Subgraph-Adj H s t)
-        → spanning_coe H ≤ G
-    unfolding ◌≤ᵖ◌
-    spanning_coe-sup-edge-le {V} G {s} {t} {H} h =
-        in_all₃ λ v w hvw. go v w (subst El (spanning_coe-Adj H v w) hvw)
-      where
-        go : (v w : V) → El (H.Adj v w) → El (G.Adj v w)
-        go v w hv =
-            or_elim ((sup-Adj G (edge s t) v w).0 (Adj-Adj-sub {H = H} hv)) (λ g. g)
-              λ e.
-                or_elim ((edge-Adj s t v w).0 e).0 (λ (p, q). absurd (h (rw (p, q) at hv)))
-                  λ (p, q). absurd (h (H.symm'.symm' t s (rw (p, q) at hv)))
-
-pub mod Fintype where
-  unfoldable abbrev pub cast_edge_set_edge {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {a b : α}
-      (x : Finset (↥ (SimpleGraph.edge_set (SimpleGraph.from_edge_set ｛ (s⟨ a ， b ⟩) ｝ˢ))))
-      → Finset (↥ (SimpleGraph.edge_set (SimpleGraph.edge a b)))
-  unfolding SimpleGraph.edge
-  cast_edge_set_edge x = x
-
-pub mod SimpleGraph where
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    instance abbrev pub fintype_elem_sym2_edge_set_edge :
-        ⦃dV : DecidableEq V⦄ {s t : V} → Fintype (↥ (edge_set (edge s t)))
-    fintype_elem_sym2_edge_set_edge {s} {t} = record {
-      elems =
-          Fintype.cast_edge_set_edge
-            (fintype_elem_sym2_edge_set_from_edge_set ｛ (s⟨ s ， t ⟩) ｝ˢ).elems;
-      complete' =
-          unfold edge in (fintype_elem_sym2_edge_set_from_edge_set ｛ (s⟨ s ， t ⟩) ｝ˢ).complete';
-    }
-
-    pub edge_finset-sup-edge :
-        (G : SimpleGraph V) ⦃ftV : Fintype V⦄ {s t : V} ⦃dG : DecidableRel G.Adj⦄
-        ⦃ftGs : Fintype (↥ (edge_set (G ⊔ edge s t)))⦄ (hn : ¬ SimpleGraph-Adj G s t) (h : s ≢ t)
-        → edge_finset (G ⊔ edge s t)
-          ≡ Finset.cons
-              s⟨ s ， t ⟩
-              (edge_finset G)
-              unfold law in simp (mem-edge_finset, mem-edge_set, ↔-false hn, logic) tt
-    edge_finset-sup-edge G hn h = Finset.ext λ e.
-        simp (mem-edge_finset, Finset.mem-cons, edge_set-sup, edge_set-edge_of_ne h, Set.mem-union,
-            Set.mem-singleton_iff, Sym2.coded, Iff.or)
-          or_comm
-
-  pub card-edge_finset-sup-edge {ℓ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (G : SimpleGraph V) ⦃ftV : Fintype V⦄ {s t : V}
-      ⦃dG : DecidableRel G.Adj⦄ ⦃ftGs : Fintype (↥ (edge_set (G ⊔ edge s t)))⦄
-      (hn : ¬ SimpleGraph-Adj G s t) (h : s ≢ t)
-      → ♯ (edge_finset (G ⊔ edge s t)) ≡ ♯ (edge_finset G) + 1
-  card-edge_finset-sup-edge G hn h = rw (edge_finset-sup-edge G hn h, Finset.card-cons) refl
-
-pub from SimpleGraph use
-    fintype_elem_sym2_edge_set_edge as SimpleGraph-fintype_elem_sym2_edge_set_edge
+pub from SimpleGraph.Partition use
+    coded as SimpleGraph-Partition-coded, inhabited as SimpleGraph-Partition-inhabited
 
 -- ── rulesets
-pub ruleset simps = (SimpleGraph.replace_vertex_self, SimpleGraph.edge_self_eq-bot,
-    SimpleGraph.edge-le, SimpleGraph.edge_set-edge, SimpleGraph.delete_edges-edge)
-
-pub ruleset unmarked =
-    (SimpleGraph.Adj-decidable_rel_replace_vertex, SimpleGraph.Adj-decidable_rel_edge)
+pub ruleset simps = (SimpleGraph.Coloring.to_partition-parts)

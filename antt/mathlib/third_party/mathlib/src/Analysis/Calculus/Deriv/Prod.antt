@@ -1,331 +1,154 @@
--- Copyright (c) 2019 Gabriel Ebner. All rights reserved.
+-- Copyright (c) 2023 Michael Stoll. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Gabriel Ebner, Yury Kudryashov, Eric Wieser
+-- Authors: Michael Stoll, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Derivatives of functions taking values in product types
+-- # Invariance of the derivative under translation
 --
--- In this file we prove lemmas about derivatives of functions `f : 𝕜 → E × F` and of functions
--- `f : 𝕜 → ((i : _) → E i)`.
---
--- For a more detailed overview of one-dimensional derivatives in this library, see the module
--- documentation of `mathlib.Analysis.Calculus.Deriv.Basic`.
---
--- ## Keywords
---
--- derivative
+-- We show that if a function `f` has derivative `f'` at a point `a + x`, then `f (a +◌)`
+-- has derivative `f'` at `x`. Similarly for `x + a`.
 
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Analysis.Calculus.Deriv.Basic use
-    HasDerivAt, HasDerivAtFilter, HasDerivAtFilterᵖ, HasDerivAtᵖ, HasDerivWithinAt,
-    HasDerivWithinAtᵖ, HasStrictDerivAt, HasStrictDerivAtᵖ, deriv, deriv_within
-from mathlib.Analysis.Calculus.FDeriv.Basic use fderiv_within-zero_of_not-AccPt
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    DifferentiableAt, DifferentiableWithinAt, HasFDerivAtFilter, HasFDerivAtFilter-encodes,
-    HasStrictFDerivAtᵖ
-from mathlib.Analysis.Calculus.FDeriv.Prod use
-    fderiv-pi, fderiv_within-pi, has_fderiv_at_filter-fin_cons, has_strict_fderiv_at-fin_cons
-use mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAtFilter
-from mathlib.Analysis.Calculus.TangentCone.Defs use
-    UniqueDiffWithinAt, UniqueDiffWithinAt-encodes, UniqueDiffWithinAt-mere
-use mathlib.Analysis.Calculus.TangentCone.DimOne.UniqueDiffWithinAt
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Analysis use basics, modules, normed_spaces, product_spaces
-use mathlib.Logic.Function.Defs.Function
+from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-mul_action_set
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-neg
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-vadd_set
+use mathlib.Algebra.Ring.Action.Pointwise.Set.Set
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv, deriv_within
+from mathlib.Analysis.Calculus.Deriv.CompMul use deriv-comp-mul_left, deriv_within-comp-mul_left
+from mathlib.Analysis.Calculus.FDeriv.Add use
+    fderiv-comp-add_left, fderiv_within-comp-add_left, fderiv_within-comp-add_right
+from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv
+from mathlib.Data.Set.Defs use Set, Set-coded
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, CommSemiring-to_semiring,
-    DivisionRing-to_ring, Field-to_division_ring, Field-to_semifield, Fin-has_of_nat,
-    Monoid-to_semigroup, Nat-ne_zero_succ, Pi-add_comm_group, Pi-has_module, Prod-add_comm_group,
-    Ring-to_add_comm_group, Semifield-to_comm_semiring, SemigroupAction-to_smul, Semiring-to_monoid
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
+    DistribMulAction-to_mul_action, DivisionRing-to_ring, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, IsScalarTower-left, Module-to_distrib_mul_action,
+    Monoid-to_mul_action, MulZeroOneClass-to_mul_one_class, NegZeroClass-to_neg,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    Semifield-to_comm_semiring, Semiring-to_module, Semiring-to_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add_comm,
+    distrib_of_semiring, mul_zero_one_class_of_semiring, neg-mul, neg-smul, one-mul, one-smul,
+    sub-eq-add-neg, vadd_of_add
 from mathlib.Prelude.Analysis use
     NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NormedAddCommGroup, NormedDivisionRing-to_normed_ring,
-    NormedField-to_field, NormedRing-to_seminormed_ring, NormedSpace,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space
-from mathlib.Prelude.Base use
-    #', Coded, Fin, by_em, dec, enc, eqv, iff_by, out_not, suc, ℕ, ∀ᵖ, ◌↔◌, ◌≡◌
-from mathlib.Prelude.Basic use Set, （◌，◌）
-from mathlib.Prelude.Topology use Filter, nhds
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.Pi
-from mathlib.Topology.Algebra.MulAction use Prod-continuous_smul
-mod ContinuousLinearMap where
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp, to_span_singleton
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      pi, prod, proj
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use succ
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use prod
-  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
-
--- ### Derivative of the Cartesian product of two functions
-
-pub mod HasDerivAtFilter where
-  pub prod_mk {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f₁ : 𝕜 → F} {f₁' : F}
-      {L : Filter (𝕜 × 𝕜)} {f₂ : 𝕜 → G} {f₂' : G} (hf₁ : HasDerivAtFilter f₁ f₁' L)
-      (hf₂ : HasDerivAtFilter f₂ f₂' L)
-      → HasDerivAtFilter (λ x. (f₁ x, f₂ x)) （ f₁' ， f₂' ） L
-  unfolding ContinuousLinearMap.prod ContinuousLinearMap.to_span_singleton DFunLike.coe
-      Function.prod HasDerivAtFilterᵖ LinearMap.prod LinearMap.smul_right
-      LinearMap.to_span_singleton
-  prod_mk {𝕜} {f₁} {f₁'} {L} {f₂} {f₂'} hf₁ hf₂ =
-      let h1 : HasFDerivAtFilter f₁ (ContinuousLinearMap.to_span_singleton 𝕜 f₁') L = dec hf₁ in
-      let h2 : HasFDerivAtFilter f₂ (ContinuousLinearMap.to_span_singleton 𝕜 f₂') L = dec hf₂ in
-      enc (HasFDerivAtFilter.prod_mk h1 h2)
-
-pub mod HasDerivWithinAt where
-  pub prod_mk {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f₁ : 𝕜 → F} {f₁' : F} {x : 𝕜} {s : Set 𝕜}
-      {f₂ : 𝕜 → G} {f₂' : G} (hf₁ : HasDerivWithinAt f₁ f₁' s x) (hf₂ : HasDerivWithinAt f₂ f₂' s x)
-      → HasDerivWithinAt (λ x. (f₁ x, f₂ x)) （ f₁' ， f₂' ） s x
-  unfolding HasDerivWithinAtᵖ
-  prod_mk hf₁ hf₂ = HasDerivAtFilter.prod_mk hf₁ hf₂
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAlgebra-id, NormedCommRing-to_non_unital_normed_comm_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_space, NormedSpace,
+    NormedSpace-to_module, PolynormableSpace-continuous_smul,
+    SeminormedAddCommGroup-to_pseudo_metric_space, is_normable_space,
+    polynormable_space_of_is_normable_space
+from mathlib.Prelude.Base use Coded, ap, ap₂, fun_ext, sym, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌∙◌, ◌≡◌
+from mathlib.Prelude.Topology use
+    PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space
+pub mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use
+      add-const, const-add, const-sub, sub-const
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use id'
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use scomp
 
 pub mod HasDerivAt where
-  pub prod_mk {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f₁ : 𝕜 → F} {f₁' : F} {x : 𝕜}
-      {f₂ : 𝕜 → G} {f₂' : G} (hf₁ : HasDerivAt f₁ f₁' x) (hf₂ : HasDerivAt f₂ f₂' x)
-      → HasDerivAt (λ x. (f₁ x, f₂ x)) （ f₁' ， f₂' ） x
-  unfolding HasDerivAtᵖ
-  prod_mk hf₁ hf₂ = HasDerivAtFilter.prod_mk hf₁ hf₂
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+      {f : 𝕜 → F} {f' : F} where
+    -- Translation in the domain does not change the derivative.
+    pub comp-const-add : (a x : 𝕜) (hf : HasDerivAt f f' (a + x)) → HasDerivAt (λ x. f (a + x)) f' x
+    comp-const-add a x hf = simp (one-smul _) at (scomp x hf (const-add a (id' x)))
 
-pub mod HasStrictDerivAt where
-  pub prod_mk {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {G : Type μ} ⦃cG : Coded G⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f₁ : 𝕜 → F} {f₁' : F} {x : 𝕜}
-      {f₂ : 𝕜 → G} {f₂' : G} (hf₁ : HasStrictDerivAt f₁ f₁' x) (hf₂ : HasStrictDerivAt f₂ f₂' x)
-      → HasStrictDerivAt (λ x. (f₁ x, f₂ x)) （ f₁' ， f₂' ） x
-  unfolding HasStrictDerivAtᵖ
-  prod_mk hf₁ hf₂ = HasDerivAtFilter.prod_mk hf₁ hf₂
+    -- Translation in the domain does not change the derivative.
+    pub comp-add-const : (x a : 𝕜) (hf : HasDerivAt f f' (x + a)) → HasDerivAt (λ x. f (x + a)) f' x
+    comp-add-const x a hf = simp (one-smul _) at (scomp x hf (add-const a (id' x)))
 
-pub mod HasDerivAtFilter where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ}
-      ⦃cι : Coded ι⦄ {E' : ι → Type μ} ⦃cE' : (a : ι) → Coded (E' a)⦄
-      ⦃gE' : (i : ι) → NormedAddCommGroup (E' i)⦄ ⦃n𝕜E' : (i : ι) → NormedSpace 𝕜 (E' i)⦄
-      {L : Filter (𝕜 × 𝕜)} {φ : 𝕜 → (i : ι) → E' i} {φ' : (i : ι) → E' i} where
-    -- ### Derivatives of functions `f : 𝕜 → (i : _) → E i`
+    -- Translation in the domain does not change the derivative.
+    pub comp-const-sub :
+        (a x : 𝕜) (hf : HasDerivAt f f' (a - x)) → HasDerivAt (λ x. f (a - x)) (- f') x
+    comp-const-sub a x hf = rw (neg-smul 𝟙 f', one-smul 𝕜 f') at (scomp x hf (const-sub a (id' x)))
 
-    pub pi : HasDerivAtFilter φ φ' L ↔ ((i : ι) → HasDerivAtFilter (λ x. φ x i) (φ' i) L)
-    unfolding ContinuousLinearMap.comp ContinuousLinearMap.proj
-        ContinuousLinearMap.to_span_singleton DFunLike.coe HasDerivAtFilterᵖ LinearMap.smul_right
-        LinearMap.to_span_singleton
-    pi = iff_by (eqv
-          (HasFDerivAtFilter.pi' {L = L} {Φ = φ} {Φ' = ContinuousLinearMap.to_span_singleton 𝕜 φ'}))
+    -- Translation in the domain does not change the derivative.
+    pub comp-sub-const : (x a : 𝕜) (hf : HasDerivAt f f' (x - a)) → HasDerivAt (λ x. f (x - a)) f' x
+    comp-sub-const x a hf = simp (one-smul _) at (scomp x hf (sub-const a (id' x)))
 
-    pub piᵖ : HasDerivAtFilterᵖ φ φ' L ≡ ∀ᵖ λ (i : ι). HasDerivAtFilterᵖ (λ x. φ x i) (φ' i) L
-    piᵖ = eqv pi
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+  pub deriv_within-comp-neg : (f : 𝕜 → F) (s : Set 𝕜) (x : 𝕜)
+      → deriv_within (λ x. f (- x)) s x ≡ - deriv_within f (- s) (- x)
+  deriv_within-comp-neg f s x =
+      let ex : - 𝟙 * x ≡ - x = neg-mul 𝟙 x ∙ ap (λ z. - z) (one-mul x) in
+      let es = Set.neg-smul-Set {α = 𝕜} 𝟙 s ∙ ap (λ z. - z) (one-smul 𝕜 s) in
+      ap (λ g. deriv_within g s x)
+        (fun_ext λ y. ap f (sym (neg-mul 𝟙 y ∙ ap (λ z. - z) (one-mul y))))
+      ∙ deriv_within-comp-mul_left (- 𝟙) f s x
+      ∙ neg-smul {R = 𝕜} 𝟙 _
+      ∙ ap (λ z. - z) (one-smul 𝕜 _ ∙ ap₂ (deriv_within f) es ex)
 
-pub mod HasStrictDerivAt where
-  pub pi {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      {E' : ι → Type μ} ⦃cE' : (a : ι) → Coded (E' a)⦄ ⦃gE' : (i : ι) → NormedAddCommGroup (E' i)⦄
-      ⦃n𝕜E' : (i : ι) → NormedSpace 𝕜 (E' i)⦄ {x : 𝕜} {φ : 𝕜 → (i : ι) → E' i} {φ' : (i : ι) → E' i}
-      → HasStrictDerivAt φ φ' x ↔ ((i : ι) → HasStrictDerivAt (λ x. φ x i) (φ' i) x)
-  unfolding HasStrictDerivAtᵖ
-  pi = HasDerivAtFilter.pi
+  -- The derivative of `λ x. f (- x)` at `a` is the negative of the derivative of `f` at `- a`.
+  pub deriv-comp-neg : (f : 𝕜 → F) (x : 𝕜) → deriv (λ x. f (- x)) x ≡ - deriv f (- x)
+  deriv-comp-neg f x =
+      let t = deriv-comp-mul_left (- 𝟙) f x in
+      let e : (λ y. f (- y)) ≡ (λ y. f (- 𝟙 * y)) =
+        fun_ext λ y. ap f (sym (neg-mul 𝟙 y ∙ ap (λ z. - z) (one-mul y))) in
+      ap (λ g. deriv g x) e
+      ∙ rw (neg-smul {R = 𝕜} {M = F}, one-smul 𝕜 {α = F}, neg-mul {α = 𝕜} 𝟙 x, one-mul {M = 𝕜} x) at
+          t
 
-pub mod HasDerivAt where
-  pub pi {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      {E' : ι → Type μ} ⦃cE' : (a : ι) → Coded (E' a)⦄ ⦃gE' : (i : ι) → NormedAddCommGroup (E' i)⦄
-      ⦃n𝕜E' : (i : ι) → NormedSpace 𝕜 (E' i)⦄ {x : 𝕜} {φ : 𝕜 → (i : ι) → E' i} {φ' : (i : ι) → E' i}
-      → HasDerivAt φ φ' x ↔ ((i : ι) → HasDerivAt (λ x. φ x i) (φ' i) x)
-  unfolding HasDerivAtᵖ nhds
-  pi = iff_by (simp HasDerivAtFilter.piᵖ)
+  -- Translation in the domain does not change the derivative.
+  pub deriv_within-comp-const-add : (f : 𝕜 → F) (a : 𝕜) (s : Set 𝕜) (x : 𝕜)
+      → deriv_within (λ x. f (a + x)) s x ≡ deriv_within f (a +ᵥ s) (a + x)
+  unfolding deriv_within
+  deriv_within-comp-const-add f a s x =
+      rw (fderiv_within-comp-add_left {𝕜 = 𝕜} {E = 𝕜} {F = F} {f = f} {x = x} {s = s} a)
 
-pub mod HasDerivWithinAt where
-  pub pi {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      {E' : ι → Type μ} ⦃cE' : (a : ι) → Coded (E' a)⦄ ⦃gE' : (i : ι) → NormedAddCommGroup (E' i)⦄
-      ⦃n𝕜E' : (i : ι) → NormedSpace 𝕜 (E' i)⦄ {x : 𝕜} {s : Set 𝕜} {φ : 𝕜 → (i : ι) → E' i}
-      {φ' : (i : ι) → E' i}
-      → HasDerivWithinAt φ φ' s x ↔ ((i : ι) → HasDerivWithinAt (λ x. φ x i) (φ' i) s x)
-  unfolding HasDerivWithinAtᵖ
-  pi = HasDerivAtFilter.pi
+  -- Translation in the domain does not change the derivative.
+  pub deriv-comp-const-add : (f : 𝕜 → F) (a x : 𝕜) → deriv (λ x. f (a + x)) x ≡ deriv f (a + x)
+  unfolding deriv
+  deriv-comp-const-add f a x =
+      let e : fderiv 𝕜 (λ y. f (a + y)) x ≡ fderiv 𝕜 f (a + x) = fderiv-comp-add_left a in rw e
 
-mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-  mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ {E' : ι → Type μ} ⦃cE' : (a : ι) → Coded (E' a)⦄
-      ⦃gE' : (i : ι) → NormedAddCommGroup (E' i)⦄ ⦃n𝕜E' : (i : ι) → NormedSpace 𝕜 (E' i)⦄
-      {x : 𝕜} where
-    pub deriv_within-pi :
-        {s : Set 𝕜} {φ : 𝕜 → (i : ι) → E' i}
-        (h : (i : ι) → DifferentiableWithinAt 𝕜 (λ x. φ x i) s x)
-        → deriv_within φ s x ≡ λ i. deriv_within (λ x. φ x i) s x
-    unfolding ContinuousLinearMap.pi DFunLike.coe LinearMap.pi deriv_within
-    deriv_within-pi {s} h =
-        by_em (UniqueDiffWithinAt 𝕜 s x) (λ hsx. rw (fderiv_within-pi h hsx))
-          λ hsx. simp (fderiv_within-zero_of_not-AccPt (out_not
-              (rw UniqueDiffWithinAt.iff_AccPtᵖ at (enc hsx))))
+  -- Translation in the domain does not change the derivative.
+  pub deriv_within-comp-add-const : (f : 𝕜 → F) (a : 𝕜) (s : Set 𝕜) (x : 𝕜)
+      → deriv_within (λ x. f (x + a)) s x ≡ deriv_within f (a +ᵥ s) (x + a)
+  unfolding deriv_within
+  deriv_within-comp-add-const f a s x =
+      rw (fderiv_within-comp-add_right {𝕜 = 𝕜} {E = 𝕜} {F = F} {f = f} {x = x} {s = s} a)
 
-    pub deriv-pi : {φ : 𝕜 → (i : ι) → E' i} (h : (i : ι) → DifferentiableAt 𝕜 (λ x. φ x i) x)
-        → deriv φ x ≡ λ i. deriv (λ x. φ x i) x
-    unfolding ContinuousLinearMap.pi DFunLike.coe LinearMap.pi deriv
-    deriv-pi h = rw (fderiv-pi h)
+  -- Translation in the domain does not change the derivative.
+  pub deriv-comp-add-const : (f : 𝕜 → F) (a x : 𝕜) → deriv (λ x. f (x + a)) x ≡ deriv f (x + a)
+  deriv-comp-add-const f a x =
+      ap (λ g. deriv g x) (fun_ext λ y. ap f (add_comm y a))
+      ∙ deriv-comp-const-add f a x
+      ∙ ap (deriv f) (add_comm a x)
 
-  -- ### Derivatives of tuples `f : 𝕜 → (i : Fin (suc n)) → F' i`
-  --
-  -- These can be used to prove results about functions of the form `λ x. !⟨ f x ， g x ， h x ⟩`.
+  pub deriv_within-comp-const-sub : (f : 𝕜 → F) (a : 𝕜) (s : Set 𝕜) (x : 𝕜)
+      → deriv_within (λ x. f (a - x)) s x ≡ - deriv_within f (a +ᵥ - s) (a - x)
+  deriv_within-comp-const-sub f a s x =
+      ap (λ g. deriv_within g s x) (fun_ext λ y. ap f (sub-eq-add-neg a y))
+      ∙ deriv_within-comp-neg (λ y. f (a + y)) s x
+      ∙ ap (λ t. - t) (deriv_within-comp-const-add f a (- s) (- x))
+      ∙ ap (λ z. - deriv_within f (a +ᵥ - s) z) (sym (sub-eq-add-neg a x))
 
-  pub has_strict_deriv_at-fin_cons {κ} :
-      {x : 𝕜} {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-      ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-      ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-      {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : (i : Fin (suc n)) → F' i}
-      → HasStrictDerivAt (λ x. Fin.cons (φ x) (φs x)) φ' x
-        ↔ HasStrictDerivAt φ (φ' (#' 0)) x × HasStrictDerivAt φs (λ i. φ' (Fin.succ i)) x
-  unfolding ContinuousLinearMap.comp ContinuousLinearMap.proj ContinuousLinearMap.to_span_singleton
-      DFunLike.coe HasDerivAtFilterᵖ HasStrictDerivAtᵖ HasStrictFDerivAtᵖ LinearMap.smul_right
-      LinearMap.to_span_singleton Pi.comp_right_l
-  has_strict_deriv_at-fin_cons = has_strict_fderiv_at-fin_cons
+  pub deriv-comp-const-sub : (f : 𝕜 → F) (a x : 𝕜) → deriv (λ x. f (a - x)) x ≡ - deriv f (a - x)
+  deriv-comp-const-sub f a x =
+      simp (sub-eq-add-neg {G = 𝕜} _)
+        (simp (deriv-comp-neg (λ x. f (a + x)) x) (simp (deriv-comp-const-add f a (- x))))
 
-  pub has_deriv_at_filter-fin_cons {κ} :
-      {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-      ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-      ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-      {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : (i : Fin (suc n)) → F' i} {l : Filter (𝕜 × 𝕜)}
-      → HasDerivAtFilter (λ x. Fin.cons (φ x) (φs x)) φ' l
-        ↔ HasDerivAtFilter φ (φ' (#' 0)) l × HasDerivAtFilter φs (λ i. φ' (Fin.succ i)) l
-  unfolding ContinuousLinearMap.comp ContinuousLinearMap.proj ContinuousLinearMap.to_span_singleton
-      DFunLike.coe HasDerivAtFilterᵖ LinearMap.smul_right LinearMap.to_span_singleton
-      Pi.comp_right_l
-  has_deriv_at_filter-fin_cons {φ} {φs} {φ'} {l} = iff_by (eqv (
-        has_fderiv_at_filter-fin_cons {φ = φ} {φs = φs}
-          {φ' = ContinuousLinearMap.to_span_singleton 𝕜 φ'} {l = l}))
+  pub deriv_within-comp-sub-const : (f : 𝕜 → F) (a : 𝕜) (s : Set 𝕜) (x : 𝕜)
+      → deriv_within (λ x. f (x - a)) s x ≡ deriv_within f (- a +ᵥ s) (x - a)
+  deriv_within-comp-sub-const f a s x =
+      ap (λ g. deriv_within g s x) (fun_ext λ y. ap f (sub-eq-add-neg y a))
+      ∙ deriv_within-comp-add-const f (- a) s x
+      ∙ ap (deriv_within f (- a +ᵥ s)) (sym (sub-eq-add-neg x a))
 
-pub mod HasStrictDerivAt where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    -- A variant of `has_strict_deriv_at-fin_cons` where the derivative variables are free on the
-    -- RHS instead.
-    pub fin_cons' {κ} :
-        {x : 𝕜} {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-        ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-        ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-        {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : F' (#' 0)}
-        {φs' : (i : Fin n) → F' (Fin.succ i)}
-        → HasStrictDerivAt (λ x. Fin.cons (φ x) (φs x)) (Fin.cons {α = F'} φ' φs') x
-          ↔ HasStrictDerivAt φ φ' x × HasStrictDerivAt φs φs' x
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go
-    fin_cons' = has_strict_deriv_at-fin_cons
-
-    pub fin_cons {κ} :
-        {x : 𝕜} {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-        ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-        ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-        {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : F' (#' 0)}
-        {φs' : (i : Fin n) → F' (Fin.succ i)} (h : HasStrictDerivAt φ φ' x)
-        (hs : HasStrictDerivAt φs φs' x)
-        → HasStrictDerivAt (λ x. Fin.cons (φ x) (φs x)) (Fin.cons {α = F'} φ' φs') x
-    fin_cons h hs = fin_cons'.1 (h, hs)
-
-pub mod HasDerivAtFilter where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    -- A variant of `has_deriv_at_filter-fin_cons` where the derivative variables are free on the
-    -- RHS instead.
-    pub fin_cons' {κ} :
-        {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-        ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-        ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-        {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : F' (#' 0)}
-        {φs' : (i : Fin n) → F' (Fin.succ i)} {l : Filter (𝕜 × 𝕜)}
-        → HasDerivAtFilter (λ x. Fin.cons (φ x) (φs x)) (Fin.cons {α = F'} φ' φs') l
-          ↔ HasDerivAtFilter φ φ' l × HasDerivAtFilter φs φs' l
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go
-    fin_cons' = has_deriv_at_filter-fin_cons
-
-    pub fin_cons {κ} :
-        {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-        ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-        ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-        {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : F' (#' 0)}
-        {φs' : (i : Fin n) → F' (Fin.succ i)} {l : Filter (𝕜 × 𝕜)} (h : HasDerivAtFilter φ φ' l)
-        (hs : HasDerivAtFilter φs φs' l)
-        → HasDerivAtFilter (λ x. Fin.cons (φ x) (φs x)) (Fin.cons {α = F'} φ' φs') l
-    fin_cons h hs = fin_cons'.1 (h, hs)
-
-mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {x : 𝕜} where
-  pub has_deriv_at-fin_cons {κ} :
-      {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-      ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-      ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-      {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : (i : Fin (suc n)) → F' i}
-      → HasDerivAt (λ x. Fin.cons (φ x) (φs x)) φ' x
-        ↔ HasDerivAt φ (φ' (#' 0)) x × HasDerivAt φs (λ i. φ' (Fin.succ i)) x
-  unfolding HasDerivAtᵖ
-  has_deriv_at-fin_cons = has_deriv_at_filter-fin_cons
-
-  pub has_deriv_within_at-fin_cons {κ} :
-      {s : Set 𝕜} {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-      ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-      ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-      {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : (i : Fin (suc n)) → F' i}
-      → HasDerivWithinAt (λ x. Fin.cons (φ x) (φs x)) φ' s x
-        ↔ HasDerivWithinAt φ (φ' (#' 0)) s x × HasDerivWithinAt φs (λ i. φ' (Fin.succ i)) s x
-  unfolding HasDerivWithinAtᵖ
-  has_deriv_within_at-fin_cons = has_deriv_at_filter-fin_cons
-
-pub mod HasDerivAt where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    -- A variant of `has_deriv_at-fin_cons` where the derivative variables are free on the RHS
-    -- instead.
-    pub fin_cons' {κ} :
-        {x : 𝕜} {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-        ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-        ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-        {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : F' (#' 0)}
-        {φs' : (i : Fin n) → F' (Fin.succ i)}
-        → HasDerivAt (λ x. Fin.cons (φ x) (φs x)) (Fin.cons {α = F'} φ' φs') x
-          ↔ HasDerivAt φ φ' x × HasDerivAt φs φs' x
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go
-    fin_cons' = has_deriv_at-fin_cons
-
-    pub fin_cons {κ} :
-        {x : 𝕜} {n : ℕ} {F' : Fin (suc n) → Type κ} ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-        ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-        ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-        {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : F' (#' 0)}
-        {φs' : (i : Fin n) → F' (Fin.succ i)} (h : HasDerivAt φ φ' x) (hs : HasDerivAt φs φs' x)
-        → HasDerivAt (λ x. Fin.cons (φ x) (φs x)) (Fin.cons {α = F'} φ' φs') x
-    fin_cons h hs = fin_cons'.1 (h, hs)
-
-pub mod HasDerivWithinAt where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ where
-    -- A variant of `has_deriv_within_at-fin_cons` where the derivative variables are free on the
-    -- RHS instead.
-    pub fin_cons' {κ} :
-        {x : 𝕜} {s : Set 𝕜} {n : ℕ} {F' : Fin (suc n) → Type κ}
-        ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-        ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-        ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-        {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : F' (#' 0)}
-        {φs' : (i : Fin n) → F' (Fin.succ i)}
-        → HasDerivWithinAt (λ x. Fin.cons (φ x) (φs x)) (Fin.cons {α = F'} φ' φs') s x
-          ↔ HasDerivWithinAt φ φ' s x × HasDerivWithinAt φs φs' s x
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go HasDerivWithinAtᵖ
-    fin_cons' = has_deriv_at_filter-fin_cons
-
-    pub fin_cons {κ} :
-        {x : 𝕜} {s : Set 𝕜} {n : ℕ} {F' : Fin (suc n) → Type κ}
-        ⦃cF' : (a : Fin (suc n)) → Coded (F' a)⦄
-        ⦃gF' : (i : Fin (suc n)) → NormedAddCommGroup (F' i)⦄
-        ⦃n𝕜F' : (i : Fin (suc n)) → NormedSpace 𝕜 (F' i)⦄ {φ : 𝕜 → F' (#' 0)}
-        {φs : 𝕜 → (i : Fin n) → F' (Fin.succ i)} {φ' : F' (#' 0)}
-        {φs' : (i : Fin n) → F' (Fin.succ i)} (h : HasDerivWithinAt φ φ' s x)
-        (hs : HasDerivWithinAt φs φs' s x)
-        → HasDerivWithinAt (λ x. Fin.cons (φ x) (φs x)) (Fin.cons {α = F'} φ' φs') s x
-    fin_cons h hs = fin_cons'.1 (h, hs)
-
--- ── rulesets
-pub ruleset simps = (HasDerivAtFilter.pi, HasDerivAtFilter.piᵖ, HasStrictDerivAt.pi)
+  pub deriv-comp-sub-const : (f : 𝕜 → F) (a x : 𝕜) → deriv (λ x. f (x - a)) x ≡ deriv f (x - a)
+  deriv-comp-sub-const f a x =
+      let s : (y : 𝕜) → y - a ≡ y + - a = λ y. sub-eq-add-neg y a in
+      let e : (λ y. f (y - a)) ≡ (λ y. f (y + - a)) = fun_ext λ y. ap f (s y) in
+      let h : deriv (λ y. f (y + - a)) x ≡ deriv f (x + - a) = deriv-comp-add-const f (- a) x in
+      ap (λ g. deriv g x) e ∙ h ∙ ap (deriv f) (sym (s x))

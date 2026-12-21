@@ -1,113 +1,164 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a closure asks its maker for, in place of a bound with a side that the maker can't name.
+//! What the checker reads.
 
+pub mod homes;
+
+ghost { from Rattle.body.specs.Ranges use HasPlace, HasType };
+ghost { from Rattle.body.specs.Reading use read };
+ghost { from Rattle.body.specs.Typing use IsWellTyped };
+ghost { from Rattle.borrowck.specs.Ids.Body use body_of };
 ghost { from Rattle.borrowck.specs.Ids.Closures use InheritsFrom };
+ghost { from Rattle.known.specs.Calls use IsReached };
+ghost { from Rattle.known.specs.World use reach_of };
+ghost { from Rattle.types.specs.Views use world_of };
+ghost { from RattleLemmas.Options use IsSomeAnd };
+ghost { from RattleLemmas.Quantifiers use All };
+ghost { from native.List use get_elem? as slice_get };
 
-use super::{ClosureBounds, to_shared};
-use crate::Subject;
-use crate::ids::OriginId;
-use crate::origins::static_origin;
-use crate::regions::Relations;
-use crate::signature::{Unmet, lifetime_of};
-use types::Lifetime;
-use walk::Preorder;
+use crate::closures::PassedBounds;
+use crate::regions::Instance;
+use crate::walk::opened::Chosen;
+use crate::witnesses::Written;
+use crate::witnesses::headers::impl_around;
+use base::ItemId;
+use body::{Arguments, Place, Ranged};
+pub use known::{Hidden, Home, Known, Scope};
+use types::{Access, Head, Item, LangItem, Table, Ty};
 
-impl ClosureBounds {
-    /// Says whether the maker can be asked for bounds that imply this one, and adds those to `assumed`.
-    pub fn try_add_stronger(
-        &mut self,
-        relations: &Relations,
-        bound: Unmet,
-        assumed: &mut Vec<(Subject, Lifetime)>,
-    ) -> bool
-        requires regions { self.old.regions.end ≤ relations.now.tables.regions }
-        requires inherits { InheritsFrom self.old.inherited self.old }
-        ensures regions { self.new.regions.end ≤ relations.now.tables.regions }
-        ensures inherits {
-            (self.new.inherited ≡ self.old.inherited) × InheritsFrom self.new.inherited self.new
+#[derive(Clone, Copy)]
+pub struct Context<'a> {
+    pub scope: Scope<'a>,
+    pub function: Ranged<'a>,
+    pub is_async: bool,
+    /// Whether it is a closure's body or method, which often passes bounds on.
+    pub is_local: bool,
+    pub is_closure_as_function: bool,
+    /// Whether it returns the real types where its result has an `impl Trait`.
+    pub hides_result: bool,
+    pub chosen: Chosen,
+    pub impl_around: Option<&'a Item>,
+    pub closures: &'a PassedBounds,
+    pub ghost has_its_table: { scope.table.now ≡ (read function).table },
+    pub ghost has_its_generics: { scope.generics.now ≡ (read function).generics },
+    pub ghost is_typed: {
+        IsWellTyped (world_of scope.items.items.now scope.items.local.now) (read function)
+    },
+    pub ghost has_inherited: {
+        All (InheritsFrom (length (read function).generics.lifetimes)) closures.now
+    },
+    pub ghost is_reached: {
+        IsReached
+          (reach_of scope.items.items.now scope.items.marks.now.value scope.items.local.now)
+          (read function)
+    },
+}
+
+impl<'a> Context<'a> {
+    ghost { from Rattle.body.specs.Ranges use HasArguments };
+    ghost { from Rattle.body.specs.Storage use within };
+    ghost { from Rattle.borrowck.specs.Ids.Body use body_of };
+    ghost { from Rattle.known.specs.Scopes use IsDeclaredIn, reach_by, seen_by };
+    ghost { from Rattle.borrowck.specs.Internal.Known.Scopes use IsWritten, Suits };
+
+    pub fn new(
+        items: Known<'a>,
+        id: ItemId,
+        function: Ranged<'a>,
+        closures: &'a PassedBounds,
+    ) -> Self
+        requires typed { IsWellTyped (seen_by items) (read function) }
+        requires closures {
+            All (InheritsFrom (length (read function).generics.lifetimes)) closures.now
         }
+        requires reached { IsReached (reach_by items) (read function) }
+        ensures function { result.function ≡ function }
+        ensures items { result.scope.items ≡ items }
     {
-        let shorter = self.shared_above(relations, bound.shorter);
-        let mut origins = Preorder::new(bound.longer);
-        while let Some(origin) = origins.next() {
-            if relations.is_known(origin, bound.shorter) {
-                continue;
-            }
-
-            let longer = self.shared_below(relations, origin);
-            if self.try_add(
-                relations,
-                Unmet {
-                    longer,
-                    shorter,
-                    ..bound
-                },
-            ) {
-                assumed.push((relations.subject(longer), lifetime_of(shorter)));
-            } else if !relations.enter_arguments(&mut origins, origin) {
-                return false;
-            }
+        let local = items.find_local(id);
+        Context {
+            scope: Scope::tested(items, function.table(), function.generics()),
+            function,
+            is_async: items.is_async(id),
+            is_local: local.is_some(),
+            is_closure_as_function: matches!(local, Some(it) if it.name() == body::CLOSURE_AS_FUNCTION),
+            hides_result: items.has_real_types() && local.is_none(),
+            chosen: Chosen::new(items.find(id), function.generics()),
+            impl_around: impl_around(items, id),
+            closures,
         }
-        true
     }
 
-    /// A shortest lifetime that outlives `origin` and that the maker can name. For one that the closure binds,
-    /// that is `'static`, unless a parameter implies another, as `&'scope Scope<'env>` does.
-    fn shared_above(&self, relations: &Relations, origin: OriginId) -> OriginId
-        requires { self.now.regions.end ≤ relations.now.tables.regions }
+    #[inline]
+    pub fn table(&self) -> &'a Table
+        ensures { result.now ≡ (body_of self.now).table }
     {
-        if self.is_shared(relations, origin) {
-            return origin;
-        }
-        let (mut named, mut shortest) = (relations.tables.named_origins(), static_origin());
-        while let Some(other) = named.pop_front() {
-            if relations.is_known(other, origin)
-                && relations.is_known(shortest, other)
-                && self.is_shared(relations, other)
-            {
-                shortest = other;
-            }
-        }
-        shortest
+        self.scope.table
     }
 
-    /// For an associated type that the maker can't name, a longest lifetime that bounds it and that the
-    /// maker can. Otherwise, or if there is none, it is `origin`.
-    fn shared_below(&self, relations: &Relations, origin: OriginId) -> OriginId
-        requires { self.now.regions.end ≤ relations.now.tables.regions }
+    #[inline]
+    pub fn type_of(&self, place: Place) -> Ty
+        requires { HasPlace (body_of self.now) place }
+        ensures has { HasType (body_of self.now) result }
+        ensures value {
+            IsSomeAnd
+              (slice_get (body_of self.now).tables.places.entries place.field-0)
+              λ it. result ≡ it.ty
+        }
     {
-        if self.is_shared(relations, origin)
-            || matches!(relations.subject(origin), Subject::Lifetime(_))
-        {
-            return origin;
-        }
-
-        // The function's lifetimes come first. The closure's own may be those of brief borrows, so they
-        // don't count once the function is seen to bound the type's arguments.
-        let (mut named, mut longest, mut by_arguments) = (
-            relations.tables.named_origins(),
-            None,
-            false,
-        );
-        while let Some(other) = named.pop_front() {
-            let is_inherited = other.index() as usize <= self.inherited;
-            if !relations.assumptions.has_chain(origin, other) {
-                by_arguments |= is_inherited && relations.is_known(origin, other);
-            } else if (is_inherited || !by_arguments)
-                && !matches!(longest, Some(it) if !relations.is_known(other, it))
-                && self.is_shared(relations, other)
-            {
-                longest = Some(other);
-            }
-        }
-        longest.unwrap_or(origin)
+        self.function.places().ty(place)
     }
 
-    fn is_shared(&self, relations: &Relations, origin: OriginId) -> bool
-        requires { self.now.regions.end ≤ relations.now.tables.regions }
+    /// A callee's arguments, which are read at the function's own instance.
+    #[inline]
+    pub fn written(&self, arguments: Arguments, own: Instance) -> Written<'a>
+        requires has { HasArguments (body_of self.now) arguments }
+        requires suits { Suits own self.now.scope.generics.now }
+        ensures reads { IsWritten self.now.scope result }
+        ensures home {
+            (result.home.table.now ≡ self.now.scope.table.now)
+            × (result.home.generics.now ≡ self.now.scope.generics.now)
+        }
+        ensures declared { IsDeclaredIn result.home }
+        ensures within { result.within ≡ own }
+        ensures terms {
+            result.terms.now ≡ within (body_of self.now).tables.types arguments.terms
+        }
+        ensures lifetimes {
+            result.lifetimes.now ≡ within
+              (body_of self.now).tables.lifetimes
+              arguments.lifetimes
+        }
     {
-        to_shared(relations, self.regions, self.inherited, origin).is_some()
+        Written {
+            home: self.scope.home(),
+            within: own,
+            lifetimes: self.function.lifetimes(arguments),
+            terms: self.function.terms(arguments),
+        }
+    }
+
+    /// A `Box<dyn ..>` has none.
+    pub fn access_of_wide_pointer(&self, ty: Ty) -> Option<Access>
+        requires { HasType (body_of self.now) ty }
+    {
+        let Head::Named(id) = self.scope.head(self.scope.home(), ty) else {
+            return None;
+        };
+        match self.scope.items.item(id).lang()? {
+            LangItem::RefSlice | LangItem::RefDyn => Some(Access::Shared),
+            LangItem::MutSlice | LangItem::MutDyn | LangItem::PinDyn => Some(Access::Unique),
+            _ => None,
+        }
+    }
+
+    pub fn has_written_drop(&self, place: Place) -> bool
+        requires { HasPlace (body_of self.now) place }
+    {
+        match self.scope.head(self.scope.home(), self.type_of(place)) {
+            Head::Named(id) => self.scope.items.data(id).1.has_written_drop(),
+            _ => false,
+        }
     }
 }

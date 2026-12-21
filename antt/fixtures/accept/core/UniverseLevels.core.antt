@@ -1,20 +1,25 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Type (1 ⊔ (α+1)) ≡ Type (α+1): levels are compared in saturated max-plus
--- normal form (docs/kernel/core.md "Universes"; level.rs), so the two are the same universe.
+-- Twin of reject/core/UsersNameUnderPrimBare, UsersNameUnderPrimDotted and UsersSortUnderPrimBare:
+-- what a text declares as `"Prim.foo"` is reached by that spelling, a constructor of its sort
+-- `"Prim.S"` bare like any other, and a built-in definition both bare and as `Prim.x`
+-- (docs/kernel/universe.md, "The equivalence structure").
 
-same {α} : Type ((α + 1) + 1)
-same = Type (1 ⊔ (α + 1))
+"Prim.foo" : Type 1
+"Prim.foo" = Type 0
 
--- used as a type: a variable of the one is accepted at the other
-coerce {α} : Type (1 ⊔ (α + 1)) → Type (α + 1)
-coerce = λ A. A
+t : Type 1
+t = "Prim.foo"
 
--- ⊔ is commutative, associative and idempotent; succ distributes
-acu {α β γ} : Type ((α ⊔ (β ⊔ γ)) + 1) → Type ((γ + 1) ⊔ (β + 1) ⊔ (α + 1) ⊔ (α + 1))
-acu = λ A. A
+data "Prim.S" : Type 0 where
+  c : "Prim.S"
 
--- Type ℓ : Type (ℓ + 1), and Π lands at the ⊔ of domain and codomain
-piLevel {α β} : Type ((α ⊔ β) + 1)
-piLevel = (A : Type α) → (B : Type β) → Type (α ⊔ β)
+u : "Prim.S"
+u = c
+
+v : (A B : Type 0) → Type 0
+v = λ A B. Equiv {0} A B
+
+w : (A B : Type 0) → Type 0
+w = λ A B. Prim.Equiv {0} A B

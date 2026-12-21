@@ -1,44 +1,61 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- hcom with tube cofibrations beyond endpoint equations: a diagonal i = j, a cofibration
--- variable α, a conjunction, ⊤. "No validity requirement on the tube cofibration" (cubical.md,
--- The Kan operations). On a true face the composite is its tube at s; checked by restricting.
+-- A DECLARED record is its field telescope under a name and composes as that telescope does
+-- (docs/kernel/signatures.md "Record declarations"; docs/kernel/kan-data.md "Records"): the first field by `hcom` at its type and every
+-- later field by `com` along the earlier fields' fillers, whatever its declared type says. That is
+-- what every reference does for records (docs/kernel/kan-data.md "Records" names them; cubical
+-- Agda's Σ is a declared record). So the second field of a composite at `RP A B`, whose declared
+-- type `B` mentions no earlier field, carries the coercion along the constant line `z. B`, exactly
+-- as at the structural `{fst : A; snd : B}` and as at `RS A F` (declared with `snd : F fst`) at
+-- the constant family. The twin under reject/, HcomDeclaredRecordLaterFieldByPlainHcom, pins that
+-- the plain composite is NOT it. A per-declaration test ("does the declared type mention an earlier
+-- field?") would be stable here — two declared record types are equal only at one declaration —
+-- but it is in no reference, and it would make `RP` and the structural product compose differently.
+record RP (A : Type 0) (B : Type 0) : Type 0 where
+  fst : A
+  snd : B
 
-diagTube : (A : Type 0) (a : A) (p : 𝕀 → A) (i j : 𝕀) → Sub A [i = j ↦ p 0] → A
-diagTube = λ A a p (i j : 𝕀) b. hcom 0 1 A [ i = j ↦ z. p z ] (out_s b)
+record RS (A : Type 0) (F : A → Type 0) : Type 0 where
+  fst : A
+  snd : F fst
 
-diagTubeFace : (A : Type 0) (a : A) (p : 𝕀 → A) (i j : 𝕀) (b : Sub A [i = j ↦ p 0])
-             → [j = i] → Path A (diagTube A a p i j b) (p 1)
-diagTubeFace = λ A a p (i j : 𝕀) b. λ [j = i]. ⟨_⟩ p 1
+record W (X : Type 0) : Type 0 where
+  un : X
 
--- the same composite with i and j identified in the context from the start equals the one
--- restricted afterward (substitution then evaluation = evaluation then restriction)
-diagTube2 : (A : Type 0) (a : A) (p : 𝕀 → A) (i : 𝕀) → Sub A [i = i ↦ p 0] → A
-diagTube2 = λ A a p (i : 𝕀) b. diagTube A a p i i b
-diagTube2Is : (A : Type 0) (a : A) (p : 𝕀 → A) (i : 𝕀) (b : Sub A [i = i ↦ p 0]) → Path A (diagTube2 A a p i b) (p 1)
-diagTube2Is = λ A a p (i : 𝕀) b. ⟨_⟩ p 1
+Prod : (A B : Type 0) → Type 0
+Prod = λ A B. {fst : A; snd : B}
 
-varTube : (A : Type 0) (α : 𝔽) (p : 𝕀 → A) → Sub A [α ↦ p 0] → A
-varTube = λ A (α : 𝔽) p b. hcom 0 1 A [ α ↦ z. p z ] (out_s b)
+Sig : (A : Type 0) (F : A → Type 0) → Type 0
+Sig = λ A F. {fst : A; snd : F fst}
 
-varTubeFace : (A : Type 0) (α : 𝔽) (p : 𝕀 → A) (b : Sub A [α ↦ p 0]) → [α] → Path A (varTube A α p b) (p 1)
-varTubeFace = λ A (α : 𝔽) p b. λ [α]. ⟨_⟩ p 1
+-- the later field, written out
+sndIsCom : (A B : Type 0) (t : RP A B) → Path B (hcom 0 1 (RP A B) [] t).snd (hcom 0 1 B [] (coe 0 1 (z. B) t.snd))
+sndIsCom = λ A B t. ⟨_⟩ (hcom 0 1 (RP A B) [] t).snd
 
--- instantiating α := ⊤ from outside makes the face true everywhere
-varTubeTop : (A : Type 0) (p : 𝕀 → A) (b : Sub A [⊤ ↦ p 0]) → Path A (varTube A ⊤ p b) (p 1)
-varTubeTop = λ A p b. ⟨_⟩ p 1
+fstIsHcom : (A B : Type 0) (t : RP A B) → Path A (hcom 0 1 (RP A B) [] t).fst (hcom 0 1 A [] t.fst)
+fstIsHcom = λ A B t. ⟨_⟩ (hcom 0 1 (RP A B) [] t).fst
 
--- instantiating α := (i = 0) and then restricting
-varTubeEq : (A : Type 0) (p : 𝕀 → A) (i : 𝕀) (b : Sub A [i = 0 ↦ p 0]) → [i = 0] → Path A (varTube A (i = 0) p b) (p 1)
-varTubeEq = λ A p (i : 𝕀) b. λ [i = 0]. ⟨_⟩ p 1
+-- with tubes: com coerces each tube from its stage to the end, and the cap from the start
+sndIsComTubes : (A B : Type 0) (k : 𝕀) (t : RP A B) (p : Path (RP A B) t t)
+  → Path B (hcom 0 1 (RP A B) [ k = 0 ↦ j. p @ j | k = 1 ↦ j. t ] t).snd
+      (hcom 0 1 B [ k = 0 ↦ j. coe j 1 (z. B) (p @ j).snd | k = 1 ↦ j. coe j 1 (z. B) t.snd ] (coe 0 1 (z. B) t.snd))
+sndIsComTubes = λ A B (k : 𝕀) t p. ⟨_⟩ (hcom 0 1 (RP A B) [ k = 0 ↦ j. p @ j | k = 1 ↦ j. t ] t).snd
 
-conjTube : (A : Type 0) (p : 𝕀 → A) (i j : 𝕀) → Sub A [i = 0 ∧ j = 1 ↦ p 0] → A
-conjTube = λ A p (i j : 𝕀) b. hcom 0 1 A [ i = 0 ∧ j = 1 ↦ z. p z ] (out_s b)
+-- the declared record and the structural record type with the same fields compose field by field alike
+toProd : (A B : Type 0) → RP A B → Prod A B
+toProd = λ A B t. record {fst = t.fst; snd = t.snd}
 
--- only one conjunct true: still stuck (must NOT reduce)
-conjTubeHalf : (A : Type 0) (p : 𝕀 → A) (i j : 𝕀) (b : Sub A [i = 0 ∧ j = 1 ↦ p 0]) → [i = 0] → A
-conjTubeHalf = λ A p (i j : 𝕀) b. λ [i = 0]. conjTube A p i j b
+agreeSnd : (A B : Type 0) (t : RP A B) → Path B (hcom 0 1 (RP A B) [] t).snd (hcom 0 1 (Prod A B) [] (toProd A B t)).snd
+agreeSnd = λ A B t. ⟨_⟩ (hcom 0 1 (RP A B) [] t).snd
 
-conjTubeFace : (A : Type 0) (p : 𝕀 → A) (i j : 𝕀) (b : Sub A [i = 0 ∧ j = 1 ↦ p 0]) → [j = 1] → [i = 0] → Path A (conjTube A p i j b) (p 1)
-conjTubeFace = λ A p (i j : 𝕀) b. λ [j = 1]. λ [i = 0]. ⟨_⟩ p 1
+-- the record declared with a dependent second field, at the constant family, composes the same field
+rsSnd : (A B : Type 0) (t : RS A (λ _. B)) → Path B (hcom 0 1 (RS A (λ _. B)) [] t).snd (hcom 0 1 B [] (coe 0 1 (z. B) t.snd))
+rsSnd = λ A B t. ⟨_⟩ (hcom 0 1 (RS A (λ _. B)) [] t).snd
+
+-- a declared record OVER two spellings of one structural type in its parameter: one type, one composite
+overTyEq : (A B : Type 0) → Path (Type 0) (W (Prod A B)) (W (Sig A (λ _. B)))
+overTyEq = λ A B. ⟨_⟩ W (Prod A B)
+
+overParameter : (A B : Type 0) (t : W (Prod A B)) → Path (W (Prod A B)) (hcom 0 1 (W (Prod A B)) [] t) (hcom 0 1 (W (Sig A (λ _. B))) [] t)
+overParameter = λ A B t. ⟨_⟩ hcom 0 1 (W (Prod A B)) [] t

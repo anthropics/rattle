@@ -1,193 +1,233 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A path has one id, and at most one parent.
+-- What a reader finds in the columns of these rows.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.base.specs.Item use child_id
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.base.specs.Text use Text
-from Rattle.core.specs.Lemmas.Text.Str use after_ascii
-from Rattle.core.specs.Text.Str use IsBoundary
-from Rattle.core.specs.Text.Str.Pattern use EndsWith, Implies, NoneEnds, StartsWith
-from Rattle.core.specs.Text.Str.Split use FindsFirst, Onward, Searching, YieldsPart
+from Rattle.core.specs.Traits.Cmp use IsSorted, nat_cmp
+from Rattle.encoding.specs.Keys use IsInBucket, NeverFall
+from Rattle.encoding.specs.Lemmas.Finding use found
+from Rattle.encoding.specs.Numbers use Holds
+from Rattle.resolve.specs.Lemmas.Paths.Names use same_id
 from Rattle.resolve.specs.Paths use
-    HasNoParent, IsAbove, IsFirstName, IsIdOf, IsParentOf, Leads, by_last, by_next, is_higher,
-    is_parent, separator
-from RattleLemmas.Options use MatchOption
-from RattleLemmas.Proofs.Lists.Appending use drop-append_at, get_elem?-append-cons, take-append_at
-from RattleOwnership.References use RefValue
-from native.List use drop, length, length-append, take
-from std.List use [], append_assoc, append_cancel_right, ◌++◌, ◌∷◌
+    AreDistinct, AreInOrder, AreListedBelow, AreRowsOf, Columns, Gives, HasEachOnce, HasPath,
+    HasRow, IsIdOf, IsKnown, Lays, LiesAt, NoneCollide, Numbers, above_crates, keys_of, numbers_of,
+    start_at
+from Rattle.resolve.types use definitions-paths-stored-Row as Row
+from RattleLemmas.Proofs.Lists.Appending use get_elem?-append-cons
+from RattleLemmas.Proofs.Quantifiers use
+    Contains-append_left, Contains-cons, Contains-cons_cases, Contains-head, Contains-push,
+    Contains-push_cases
+from RattleLemmas.Proofs.Sorting use Contains-permutation, IsPermutation-sym
+from RattleLemmas.Quantifiers use Contains
+from RattleLemmas.Sorting use IsPermutation
+from RattleLists.Cases use by_test
+from native.Bool use eqb, ltb
+from native.List use get_elem?-eq-get_or, get_or, get_or-append, length, length-append
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+use std.List.Permᴰ
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none as None, some as Some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
--- ## Ids
+-- ## Listing
 
-record Parted (text before after : Text) : Type 0 where
-  has_before : take (length before) text ≡ before
-  has_after : drop 2 (drop (length before) text) ≡ after
-  parts : take 2 (drop (length before) text) ≡ separator
-  fits : length before ≤ length text
+distinct_push : (paths : List Text) (path : Text)
+    → AreDistinct paths
+    → ¬ Contains paths path
+    → AreDistinct (paths ++ [ path ])
+distinct_push [] _ _ _ = (λ (_, never, _). omega only never, tt)
+distinct_push (first ∷ rest) path (absent, others) is_new = (λ among.
+      elim (Contains-push_cases rest path first among) [
+        | inl earlier ↦ absent earlier
+        | inr same ↦ is_new (rw same (Contains-head first rest))
+      ],
+    distinct_push rest path others λ among. is_new (Contains-cons first rest path among))
 
-parted : (text before after : Text) → IsFirstName text before after → Parted text before after
-parted text before after (match, (whole, (two, starts), _), is_boundary) =
-    let rest : drop (length before) text ≡ match ++ after =
-      ap (drop (length before)) whole ∙ drop-append_at before _ _ refl in
-    record {
-      has_before = ap (take (length before)) whole ∙ take-append_at before _ _ refl;
-      has_after = ap (drop 2) rest ∙ drop-append_at match after 2 two;
-      parts = ap (take 2) rest ∙ ap (λ n. take n (match ++ after)) (sym two) ∙ starts;
-      fits = is_boundary.0;
-    }
+pub distinct_in_any_order :
+    (old new : List Text) → IsPermutation old new → AreDistinct old → AreDistinct new
+distinct_in_any_order _ _ Permᴰ.nil _ = tt
+distinct_in_any_order _ _ (Permᴰ.cons {a} {b} {l₁} {l₂} same rest) (absent, others) = (λ among.
+      absent (rw same (Contains-permutation l₂ l₁ b (IsPermutation-sym rest) among)),
+    distinct_in_any_order l₁ l₂ rest others)
+distinct_in_any_order _ _ (Permᴰ.swap {a} {b} {a'} {b'} {l} one other) (absent, (later, others)) =
+    rw (← one, ← other) (λ among. elim (Contains-cons_cases a l b among) [
+        | inl same ↦ absent (rw same (Contains-head b l))
+        | inr there ↦ later there
+      ],
+      (λ among. absent (Contains-cons b l a among), others))
+distinct_in_any_order _ _ (Permᴰ.trans first second) distinct =
+    distinct_in_any_order _ _ second (distinct_in_any_order _ _ first distinct)
 
-not_sooner : (text one rest other later : Text)
-    → IsFirstName text one rest
-    → IsFirstName text other later
-    → ¬ (length one < length other)
-not_sooner text one rest _ _ first (_, (_, _, none), _) sooner =
-    none (length one) omega sooner first.2 (parted text one rest first).parts
+mod _ (starts : Numbers) (text : Text) (row : ℕ) (paths : List Text)
+    (so_far : AreListedBelow starts text row paths) where
+  pub lists_more : (path : Text)
+      → (start_at starts text row % 2 ≡ 0) × HasPath starts text row path
+      → AreListedBelow starts text (row + 1) (paths ++ [ path ])
+  lists_more path (even, has) other = (λ among. elim (Contains-push_cases paths path other among) [
+        | inl earlier ↦
+            let (at, below, flag, own) = (so_far other).0 earlier in
+            (at, omega only below, flag, own)
+        | inr same ↦ (row, omega only, even, rw (← same) has)
+      ],
+      λ (at, below, flag, own).
+        by_test (eqb at row)
+          (λ is.
+            let here : at ≡ row = grind_qf only is in
+            let same : other ≡ path = (rw here at own).2 ∙ sym has.2 in
+            rw same (Contains-push paths path))
+          λ not_it.
+            Contains-append_left paths _ other
+              ((so_far other).1 (at, grind_qf only (not_it, below), flag, own)))
 
-one_id : (id other parent : ℕ) (rest : Text)
-    → Leads id parent rest
-    → Leads other parent rest
-    → id ≡ other
-one_id _ _ _ _ (by_last _ is) (by_last _ also) = is ∙ sym also
-one_id _ _ _ rest (by_last none _) (by_next before after first _) =
-    let it = parted rest before after first in
-    absurd (none (length before) omega (omega only it.fits) first.2 it.parts)
-one_id _ _ _ rest (by_next before after first _) (by_last none _) =
-    let it = parted rest before after first in
-    absurd (none (length before) omega (omega only it.fits) first.2 it.parts)
-one_id id other parent rest (by_next one after first leads) (by_next two later second also) =
-    let this = parted rest one after first in
-    let that = parted rest two later second in
-    let long : length one ≡ length two =
-      grind_qf only
-        (not_sooner rest one after two later first second,
-          not_sooner rest two later one after second first) in
-    let name : two ≡ one =
-      sym that.has_before ∙ ap (λ n. take n rest) (sym long) ∙ this.has_before in
-    let left : later ≡ after =
-      sym that.has_after ∙ ap (λ n. drop 2 (drop n rest)) (sym long) ∙ this.has_after in
-    one_id id other (child_id parent one) after leads (rw (name, left) at also)
+  pub stay_distinct : (path : Text)
+      → HasPath starts text row path
+      → (HasEachOnce starts text → AreDistinct paths)
+      → HasEachOnce starts text
+      → AreDistinct (paths ++ [ path ])
+  stay_distinct path has earlier once =
+      distinct_push paths path (earlier once) λ among.
+        let (at, below, _, own) = (so_far path).0 among in
+        omega only (below, once at row path own has)
 
-pub same_id : (parent : ℕ) (rest : Text) (id other : ℕ)
-    → Leads id parent rest
-    → Leads other parent rest
-    → id ≡ other
-same_id parent rest id other = one_id id other parent rest
+  pub lists_no_more :
+      ((path : Text) → ¬ ((start_at starts text row % 2 ≡ 0) × HasPath starts text row path))
+      → AreListedBelow starts text (row + 1) paths
+  lists_no_more none other = (λ among.
+        let (at, below, flag, own) = (so_far other).0 among in (at, omega only below, flag, own),
+      λ (at, below, flag, own).
+        by_test (eqb at row)
+          (λ is.
+            let here : at ≡ row = grind_qf only is in
+            absurd (none other (rw here at flag, rw here at own)))
+          λ not_it. (so_far other).1 (at, grind_qf only (not_it, below), flag, own))
 
--- ## Parents
+pub listed_in_any_order : (starts : Numbers) (text : Text) (count : ℕ) (old new : List Text)
+    → IsPermutation old new
+    → AreListedBelow starts text count old
+    → AreListedBelow starts text count new
+listed_in_any_order _ _ _ old new moved listed path =
+    (λ among. (listed path).0 (Contains-permutation new old path (IsPermutation-sym moved) among),
+      λ is. Contains-permutation old new path moved ((listed path).1 is))
 
-record Ended (parent path : Text) : Type 0 where
-  front : take (length parent + 2) path ≡ parent ++ separator
-  is_boundary : IsBoundary path (length parent + 2)
-  is_last : NoneEnds (EndsWith separator) path (length parent + 2 + 1)
+-- ## Writing
 
-ended : (parent path : Text) → IsParentOf parent path → Ended parent path
-ended parent path (match, after, (whole, (two, ends), none), valid) =
-    let long : length (parent ++ match) ≡ length parent + 2 =
-      omega only (two, length-append parent match) in
-    let back : length (parent ++ match) - length match ≡ length parent =
-      omega only (length-append parent match) in
-    let is_it : match ≡ separator =
-      sym (drop-append_at parent match _ refl)
-      ∙ ap (λ n. drop n (parent ++ match)) (sym back)
-      ∙ ends in
-    let spelled : path ≡ (parent ++ [ 58 ]) ++ 58 ∷ after =
-      whole ∙ rw (is_it, append_assoc, append_assoc) refl in
-    let at : length (parent ++ [ 58 ]) ≡ length parent + 1 = length-append parent [ 58 ] in
-    let next : length parent + 2 ≡ suc (length parent + 1) = omega only in
-    record {
-      front =
-          ap (take (length parent + 2)) whole
-          ∙ take-append_at (parent ++ match) after _ long
-          ∙ ap (λ it. parent ++ it) is_it;
-      is_boundary =
-          rw next (
-            after_ascii path (length parent + 1) 58 valid
-              (rw spelled (get_elem?-append-cons _ 58 after _ at)) omega);
-      is_last = rw long at none;
-    }
+mod _ (krate : Text) (listed : List Text) (rows sorted : List Row)
+    (are_rows : AreRowsOf rows krate listed) (moved : IsPermutation rows sorted)
+    (apart : NoneCollide krate listed) where
+  was_there : (row : Row) → Contains sorted row → Contains rows row
+  was_there row = Contains-permutation sorted rows row (IsPermutation-sym moved)
 
-ends_there : (parent path : Text)
-    → Ended parent path
-    → (low : ℕ) → low ≤ length parent + 2
-    → ¬ NoneEnds (EndsWith separator) path low
-ends_there parent _ it _ early none =
-    let back : length (parent ++ separator) - 2 ≡ length parent =
-      omega only (length-append parent separator) in
-    (rw it.front at (none _ early it.is_boundary))
-      (ap (λ n. drop n (parent ++ separator)) back ∙ drop-append_at parent separator _ refl)
+  id_of : (row : Row)
+      → Contains rows row
+      → IsIdOf row.path.now (row.key / 2) × (row.key < 2 ^ 65)
+  id_of row has = elim (are_rows.only row has).1 [
+    | inl (_, id, (is, small), key) ↦
+        let half : row.key / 2 ≡ id = grind_qf only key in (rw half is, grind_qf only (key, small))
+    | inr ((_, id, (is, small), key), _) ↦
+        let half : row.key / 2 ≡ id = grind_qf only key in (rw half is, grind_qf only (key, small))
+  ]
 
-pub same_parent :
-    (one other path : Text) → IsParentOf one path → IsParentOf other path → one ≡ other
-same_parent one other path first second =
-    let this = ended one path first in
-    let that = ended other path second in
-    let long : length one + 2 ≡ length other + 2 =
-      let early : ¬ (length one + 2 + 1 ≤ length other + 2) =
-        λ le. ends_there other path that _ le this.is_last in
-      let late : ¬ (length other + 2 + 1 ≤ length one + 2) =
-        λ le. ends_there one path this _ le that.is_last in
-      grind_qf only (early, late) in
-    append_cancel_right one other separator
-      (sym this.front ∙ ap (λ n. take n path) long ∙ that.front)
+  pub are_in_order : IsSorted (λ (x y : Row). nat_cmp x.key y.key) sorted → AreInOrder sorted
+  are_in_order is_sorted = record {
+    rise = λ done rest earlier row whole (at, inside, there).
+        let long = length-append done (row ∷ rest) in
+        grind_qf only (
+          is_sorted at (length done) earlier row inside
+            (rw whole (
+              get_elem?-eq-get_or (done ++ row ∷ rest) earlier {n = at} (omega only (inside, long))
+              ∙ rw (get_or-append done _ earlier at inside, there) refl))
+            (rw whole (get_elem?-append-cons done row rest _ refl)));
+    fit = λ row has. (id_of row (was_there row has)).1;
+    agree = λ one other (first, second) same.
+        apart _ _ (one.key / 2)
+          ((are_rows.only one (was_there one first)).0,
+            (are_rows.only other (was_there other second)).0)
+          ((id_of one (was_there one first)).0, rw same (id_of other (was_there other second)).0);
+  }
 
-pub is_shorter : (parent path : Text) → IsParentOf parent path → length parent + 2 ≤ length path
-is_shorter parent path is = (ended parent path is).is_boundary.0
+  has_row : (path : Text) → IsKnown krate listed path → (flag : _) × HasRow rows path flag
+  has_row _ (inl root) = (true, rw root are_rows.root)
+  has_row _ (inr (it, among, inl same)) = (false, rw same (are_rows.each it among).0)
+  has_row path (inr (it, among, inr above)) = (true, (are_rows.each it among).1 path above)
 
-pub none_above : (above path : Text) → HasNoParent path → ¬ IsAbove above path
-none_above above path none (is_parent is) = ends_there above path (ended above path is) 0 omega none
-none_above _ path none (is_higher {parent} is _) =
-    ends_there parent path (ended parent path is) 0 omega none
+  mod _ (ids starts : List ℕ) (columns : Columns) (lays : Lays ids starts columns.1.1 sorted)
+      (keys : (columns.0.0 ≡ ids)
+        × (NeverFall ids → (at : ℕ) → at < length ids → IsInBucket ids columns.0.1 at))
+      (numbers : (columns.1.0.0 ≡ length starts) × Holds columns.1.0.1.0 columns.1.0.1.1 starts)
+      where
+    abbrev read : Numbers
+    read = numbers_of columns.1.0
 
-pub from_parent : (above parent path : Text)
-    → IsParentOf parent path
-    → IsAbove above path
-    → (above ≡ parent) ⊎ IsAbove above parent
-from_parent above parent path is (is_parent also) = inl (same_parent above parent path also is)
-from_parent _ parent path is (is_higher {parent = other} also higher) =
-    inr (rw (same_parent other parent path also is) at higher)
+    count_is : read.count ≡ length starts
+    count_is = omega only (numbers.0, numbers.1.0)
 
-pub above_both : (top middle path : Text)
-    → IsParentOf top middle
-    → IsAbove middle path
-    → IsAbove top path
-above_both _ _ _ is (is_parent also) = is_higher also (is_parent is)
-above_both top middle _ is (is_higher {parent} also higher) =
-    is_higher also (above_both top middle parent is higher)
+    start_is : (at : ℕ) → at < length starts → start_at read columns.1.1 at ≡ get_or starts at 0
+    start_is at inside = numbers.1.1 at (omega only (inside, numbers.1.0))
 
--- ## Splitting
+    is_read : (at : ℕ) (path : Text)
+        → LiesAt starts columns.1.1 at path
+        → HasPath read columns.1.1 at path
+    is_read at _ lies =
+        by_test (ltb (at + 1) (length starts))
+          (λ inner.
+            rw (count_is, inner, start_is at lies.0, start_is (at + 1) (grind_qf only inner))
+              (rw inner at lies))
+          λ last. rw (count_is, last, start_is at lies.0) (rw last at lies)
 
-abbrev Needle : Type 0
-Needle = RefValue Text
+    never_fall : NeverFall ids
+    never_fall i j before inside =
+        by_test (eqb i j) (λ same. grind_qf only same)
+          λ other. omega only (lays.rise i j (grind_qf only (other, before)) inside)
 
-abbrev pub IsNaming : (path : Text) (id : ℕ) → Option (Searching Needle) → Type 0
-IsNaming path id search =
-    MatchOption search (IsIdOf path id) λ it.
-      (it.skipped ≡ 0)
-      × Implies (StartsWith it.pattern.now) (StartsWith separator)
-      × ((other : ℕ) → Leads other id it.rest → IsIdOf path other)
+    pub finds : (path : Text) (id : ℕ)
+        → IsKnown krate listed path
+        → IsIdOf path id
+        → Gives (keys_of columns) read columns.1.1 id path
+    finds path id known is =
+        let (_, (row, has, is_row)) = has_row path known in
+        let (at, (key, lies), _) =
+          lays.covers row (Contains-permutation rows sorted row moved has) in
+        let same : id ≡ get_or ids at 0 =
+          same_id above_crates path id _ is (rw is_row.0 at (id_of row has).0) ∙ sym key in
+        (at,
+          rw (keys.0, same)
+            (found ids columns.0.1 (lays.rise, keys.1 never_fall) at
+              (omega only (lies.0, lays.same))),
+          is_read at path (rw is_row.0 at lies))
 
-pub names_on : (path : Text) (id : ℕ) (before after : Option (Searching Needle)) (name : Needle)
-    → IsNaming path id before
-    → YieldsPart
-        (Onward (FindsFirst (λ (it : Needle). StartsWith it.now) λ it. EndsWith it.now))
-        before (Some name) after
-    → IsNaming path (child_id id name.now) after
-names_on _ _ None _ _ _ (never, _) = absurd (cc only never)
-names_on _ _ (Some before) None _ (fresh, is_it, leads) (_, ((none, _, _), _), is_rest) =
-    leads _ (
-      by_last (λ i low high cut. is_it _ None (none i (rw fresh low) high cut)) (rw is_rest refl))
-names_on _ _ (Some before) (Some after) name (fresh, is_it, leads)
-      (match, (((whole, starts, none), _, cut, (keeps, _)), skips)) =
-    let found = is_it (match ++ after.rest) (Some (length match)) starts in
-    (grind_qf only (skips, found.0), λ text it has. is_it text it (keeps text it has),
-      λ other later.
-        leads other (
-          by_next name.now after.rest
-            (match,
-              (whole, found, λ i low high at. is_it _ None (none i (rw fresh low) high at)), cut)
-            later))
+    pub lists : AreListedBelow read columns.1.1 read.count listed
+    lists path = (λ among.
+          let (row, has, is_row) = (are_rows.each path among).0 in
+          let (at, (_, lies), flag) =
+            lays.covers row (Contains-permutation rows sorted row moved has) in
+          let (_, _, _, key) = is_row in
+          (at, rw count_is lies.0, rw (start_is at lies.0) (grind_qf only (flag, key)),
+            is_read at path (rw is_row.0 at lies)),
+        λ (at, inside, even, own).
+          let within = rw count_is at inside in
+          let (row, has, (_, lies), flag) = lays.from at (omega only (within, lays.same)) in
+          let same : path ≡ row.path.now = own.2 ∙ sym (is_read at _ lies).2 in
+          elim (are_rows.only row (was_there row has)).1 [
+            | inl (_, _, _, key) ↦
+                absurd (grind_qf only (key, flag, rw (start_is at within) at even))
+            | inr (_, among) ↦ rw same among
+          ])
+
+    pub each_once : HasEachOnce read columns.1.1
+    each_once at other path first second =
+        let inside : (at < length ids) × (other < length ids) =
+          omega only (first.0, second.0, count_is, lays.same) in
+        let (one, has, (key, lies), _) = lays.from at inside.0 in
+        let (two, also, (other_key, other_lies), _) = lays.from other inside.1 in
+        let same : two.path.now ≡ one.path.now =
+          (is_read other _ other_lies).2 ∙ sym second.2 ∙ first.2 ∙ sym (is_read at _ lies).2 in
+        let id =
+          same_id above_crates one.path.now _ _ (id_of one (was_there one has)).0
+            (rw same at (id_of two (was_there two also)).0) in
+        let early : ¬ (at < other) =
+          λ before. omega only (lays.rise at other before inside.1, key, other_key, id) in
+        let late : ¬ (other < at) =
+          λ before. omega only (lays.rise other at before inside.0, key, other_key, id) in
+        grind_qf only (early, late)

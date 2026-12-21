@@ -1,133 +1,138 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds where a witness keeps one of its trait's constants.
+//! Limits the evaluation of one term. A remembered value counts as if it were worked out again, so
+//! the outcome doesn't depend on what was evaluated before.
 
-ghost {
-  from Rattle.specializer.specs.Internal.Terms.Constants use
-    IsArgument, IsBelow, IsHeld, IsScalarAt, LeadsTo
-};
+ghost { from Rattle.limits.specs.TheConstants use MAX_EVALUATION_DEPTH };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from native.List use get_elem? as slice_get };
 
-use super::{Kind, TermId, Terms, own};
-use base::ItemId;
-use mir::{Declaration, ImplConstant, List, TermIndex, Ty};
+use limits::{MAX_EVALUATION_DEPTH, MAX_EVALUATION_STEPS};
 
 #[derive(Clone, Copy)]
-pub(crate) struct Wanted {
-    pub witness: TermId,
-    pub trait_id: ItemId,
-    pub index: u32,
+pub struct Effort {
+    height: u16,
+    steps: u16,
 }
+
+pub const NO_EFFORT: Effort = Effort {
+    height: 0,
+    steps: 0,
+};
 
 #[derive(Clone, Copy)]
-pub(crate) enum Held {
-    Static(ItemId),
-    /// A const argument.
-    Number(u64),
+pub struct Meter {
+    deepest: u32,
+    steps: u32,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Place {
-    Here(Held),
-    /// In one of the witness's arguments.
-    Further(Wanted),
-}
-
-/// `None` if the impl hasn't been lent, or lacks the constant.
-#[never_panics]
-pub(crate) fn find(terms: &Terms<'_>, first: Wanted) -> Option<Held>
-    requires { first.witness < length terms.now.nodes }
-    ensures { IfSome result (IsHeld terms.now first) }
-{
-    let mut wanted = first;
-    'forwarding: loop {
-        match look_up(terms, wanted)? {
-            Place::Here(held) => return Some(held),
-            Place::Further(next) => wanted = next,
+impl Meter {
+    #[never_panics]
+    pub fn new() -> Meter {
+        Meter {
+            deepest: 0,
+            steps: 0,
         }
     }
-}
 
-#[never_panics]
-fn look_up(terms: &Terms<'_>, wanted: Wanted) -> Option<Place>
-    requires { wanted.witness < length terms.now.nodes }
-    ensures leads { IfSome result (LeadsTo terms.now wanted) }
-    ensures has { IfSome result (IsBelow (length terms.now.nodes)) }
-{
-    let node = terms.known(wanted.witness);
-    let Kind::Impl = node.kind else {
-        return None;
-    };
-    let item = terms.noted.library.item(terms.items.item(node.payload))?;
-    let Declaration::Impl(found) = item.declaration() else {
-        return None;
-    };
-    if found.trait_id.to_bits() != wanted.trait_id.to_bits() {
-        return None;
-    }
-
-    let constant = nth(found.constants.clone(), wanted.index)?;
-    match constant {
-        ImplConstant::InStatic(id) => Some(Place::Here(Held::Static(id))),
-        ImplConstant::ConstParameter(parameter) => {
-            let term = argument(terms, wanted.witness, parameter)?;
-            let Kind::Const = terms.known(term).kind else {
-                return None;
-            };
-            Some(Place::Here(Held::Number(terms.number(term))))
+    /// The depth at which a new evaluation begins, so that it nests at most `most` deep.
+    #[inline]
+    #[never_panics]
+    pub fn begin(&mut self, most: u32) -> u32
+        ensures {
+            (result ≡ 0 → 128 ≤ most)
+            × (0 < result → (result + most ≡ 128) × (self.new.deepest ≡ 0))
         }
-        ImplConstant::Forwarded(parameter, trait_id, index) => {
-            let witness = argument(terms, wanted.witness, parameter)?;
-            Some(Place::Further(Wanted {
-                witness,
-                trait_id,
-                index,
-            }))
+    {
+        if most >= MAX_EVALUATION_DEPTH {
+            return 0;
+        }
+        self.deepest = 0;
+        self.steps = 0;
+        MAX_EVALUATION_DEPTH - most
+    }
+
+    /// Starts on a term, unless that passes a limit. One at depth 0 begins a new evaluation.
+    #[inline]
+    #[never_panics]
+    pub fn step(&mut self, depth: u32) -> Option<Meter>
+        ensures deepest {
+            IfSome result λ before.
+              (before.deepest ≡ self.old.deepest)
+              × (self.new.deepest ≡ depth)
+              × (depth < MAX_EVALUATION_DEPTH)
+        }
+        ensures steps {
+            IfSome result λ before.
+              (0 < depth → before.steps ≡ self.old.steps)
+              × (before.steps ≤ self.new.steps)
+              × (self.new.steps ≤ 2 ^ 14)
+        }
+    {
+        if depth == 0 {
+            self.steps = 0;
+        }
+        let before = self.start(depth);
+        if self.repeat(
+            Effort {
+                height: 0,
+                steps: 1,
+            },
+            depth,
+        ) {
+            Some(before)
+        } else {
+            None
         }
     }
-}
 
-#[never_panics]
-fn nth(mut constants: List<'_, ImplConstant>, index: u32) -> Option<ImplConstant>
-    ensures { IfSome result λ it. slice_get constants index ≡ Some it }
-{
-    let mut left = index;
-    while let Some(constant) = constants.next() {
-        if left == 0 {
-            return Some(constant);
+    #[inline]
+    #[never_panics]
+    pub fn start(&mut self, depth: u32) -> Meter
+        ensures deepest { (result.deepest ≡ self.old.deepest) × (self.new.deepest ≡ depth) }
+        ensures steps { (result.steps ≡ self.old.steps) × (self.new.steps ≡ self.old.steps) }
+    {
+        let before = *self;
+        self.deepest = depth;
+        before
+    }
+
+    /// For a term that was evaluated within the limits.
+    #[inline]
+    #[never_panics]
+    pub fn stop(&mut self, before: Meter, depth: u32) -> Effort
+        requires deepest {
+            (depth ≤ self.old.deepest) × (self.old.deepest < MAX_EVALUATION_DEPTH)
         }
-        left -= 1;
+        requires steps { (before.steps ≤ self.old.steps) × (self.old.steps ≤ 2 ^ 14) }
+        ensures deepest { self.new.deepest ≡ max self.old.deepest before.deepest }
+        ensures height { depth + result.height ≡ self.old.deepest }
+        ensures steps { self.new.steps ≡ self.old.steps }
+        ensures counted { before.steps + result.steps ≡ self.old.steps }
+    {
+        let height = (self.deepest - depth) as u16;
+        let steps = (self.steps - before.steps) as u16;
+        self.deepest = self.deepest.max(before.deepest);
+        Effort { height, steps }
     }
-    None
-}
 
-#[never_panics]
-pub(crate) fn argument(terms: &Terms<'_>, term: TermId, index: TermIndex) -> Option<TermId>
-    requires { term < length terms.now.nodes }
-    ensures is { IfSome result (IsArgument terms.now term index) }
-    ensures has { IfSome result λ it. it < length terms.now.nodes }
-{
-    if index < terms.known(term).arguments.len {
-        Some(terms.known_argument(term, index))
-    } else {
-        None
-    }
-}
-
-/// Whether a type of the instance's function is this scalar at its arguments.
-#[never_panics]
-pub(crate) fn is_scalar_at(terms: &Terms<'_>, instance: TermId, ty: Ty, scalar: TermId) -> bool
-    requires { instance < length terms.now.nodes }
-    ensures { IsTrue result → IsScalarAt terms.now instance ty scalar }
-{
-    let Ty::Term(index) = ty else {
-        return own::own_type(terms, ty) == scalar;
-    };
-    match argument(terms, instance, index) {
-        Some(term) => term == scalar,
-        None => false,
+    /// Says whether it is still within the limits.
+    #[inline]
+    #[never_panics]
+    pub fn repeat(&mut self, effort: Effort, depth: u32) -> bool
+        ensures deepest {
+            IsTrue result
+            → (depth + effort.height < MAX_EVALUATION_DEPTH)
+              × (self.new.deepest ≡ max self.old.deepest (depth + effort.height))
+        }
+        ensures steps {
+            IsTrue result → (self.old.steps ≤ self.new.steps) × (self.new.steps ≤ 2 ^ 14)
+        }
+    {
+        let reached = depth.saturating_add(effort.height as u32);
+        self.deepest = self.deepest.max(reached);
+        self.steps = self.steps.saturating_add(effort.steps as u32);
+        reached < MAX_EVALUATION_DEPTH && self.steps <= MAX_EVALUATION_STEPS
     }
 }

@@ -1,60 +1,73 @@
--- expect: accept-with-axioms
+-- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The type of `p` is `⊎-elim`'s implicit `B`, which only the LAST argument, `place`, decides. So `rw p.0 at w` waits for it, in a case of a local `elim` as anywhere.
+-- (`IS`'s index is a parameter, `data IS (n : ℕ)`:
+-- matches §14.4 (b). The `il j k` of clause 28 is `let q : IS j = il k in q`. Where the words below tell how
+-- such a match is compiled, they tell of an earlier compiler.)
+-- As AShortChainIsWrittenOutInACompiledCase.antt, with six `dup`s in clause 28: a chain of inferred solutions that is long enough to be
+-- shared (docs/elaborator/s5 §5.9). In the task a solution that stays folded is applied to its whole context, 32 entries here, so
+-- the compiled case that names it was made a definition over all of them, the unused ones too, and so was every later case.
+-- Uncut, they made the kernel meet its step limit. Now the links are cut to what they need, `j`, and then
+-- each compiled case that names something cut is cut again.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Two : Type 0 where
-  one two : Two
+abbrev k2ₓ {ℓ} : {A : Type ℓ} → ℕ → A → ℕ
+k2ₓ n a = n
 
-infixr 2 ◌⊎◌
-data ◌⊎◌ (A B : Type 0) : Type 0 where
-  inl : A → A ⊎ B
-  inr : B → A ⊎ B
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
 
-⊎-elim : {A B C : Type 0} → (A → C) → (B → C) → A ⊎ B → C
-⊎-elim f g (inl a) = f a
-⊎-elim f g (inr b) = g b
+data Fin : ℕ → Type 0 where
+  fz : {n : ℕ} → Fin (suc n)
+  fs : {n : ℕ} → Fin n → Fin (suc n)
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
-◌≡◌ {A} a b = Prim.Path A a b
+data IS (n : ℕ) : Type 0 where
+  ib : IS n
+  il : (i : 𝕀) → IS n [ i = 0 ↦ ib | i = 1 ↦ ib ]
 
-data W : ℕ → ℕ → Type 0 where
-  w0 : (g b : ℕ) → W g b
+abbrev Pair {ℓ} : Type ℓ → Type ℓ → Type (ℓ + 1)
+Pair A B = (P : Type ℓ) → (A → B → P) → P
 
-data L : ℕ → ℕ → Type 0 where
-  l0 : (g x : ℕ) → L g x
+abbrev dup {ℓ} : {A : Type ℓ} → A → Pair A A
+dup a = λ P p. p a a
 
--- its implicits are told by the type of its argument alone
-wr : {g b : ℕ} → W g b → (x : ℕ) × L g x
-wr {g} {b} w = (b, l0 g b)
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-axiom any : {A : Type 0} → A
-
-abbrev F : ℕ → Type 0
-F zero = ℕ
-F (suc n) = ℕ
-
-take : {g n : ℕ} → F n → W g n → ℕ
-take x w = zero
-
-in-a-case : (g a : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ zero) × ℕ)) → ℕ
-in-a-case g a t w place = ⊎-elim (λ s. zero) (λ p. elim t [ one ↦ take zero (rw p.0 at w) | two ↦ zero ]) place
-
-a-type-found : (g a b : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ b) × ℕ)) → ℕ
-a-type-found g a b t w place = ⊎-elim (λ s. zero) (λ p. elim t [ one ↦ let (y, row) = wr (rw p.0 at w) in let e : y ≡ b = any in zero | two ↦ zero ]) place
-
-nothing-compared : (g a b : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ b) × ℕ)) → ℕ
-nothing-compared g a b t w place = ⊎-elim (λ s. zero) (λ p. elim t [ one ↦ let (y, row) = wr (rw p.0 at w) in zero | two ↦ zero ]) place
-
-no-elim : (g a : ℕ) → W g a → (ℕ ⊎ ((a ≡ zero) × ℕ)) → ℕ
-no-elim g a w place = ⊎-elim (λ s. zero) (λ p. take zero (rw p.0 at w)) place
-
-the-implicit-written : (g a : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ zero) × ℕ)) → ℕ
-the-implicit-written g a t w place = ⊎-elim {B = (a ≡ zero) × ℕ} (λ s. zero) (λ p. elim t [ one ↦ take zero (rw p.0 at w) | two ↦ zero ]) place
-
-the-binder-annotated : (g a : ℕ) (t : Two) → W g a → (ℕ ⊎ ((a ≡ zero) × ℕ)) → ℕ
-the-binder-annotated g a t w place = ⊎-elim (λ s. zero) (λ (p : (a ≡ zero) × ℕ). elim t [ one ↦ take zero (rw p.0 at w) | two ↦ zero ]) place
+abbrev qr3 : S¹ → S¹ → S¹ → (n : ℕ) → IS n → Fin n → ℕ
+qr3 base base base n ib fz = zero
+qr3 base base base n ib (fs z) = suc (qr3 base base base _ ib z)
+qr3 base base base n (il k) fz = zero
+qr3 base base base n (il k) (fs z) = suc (qr3 base base base _ (il k) z)
+qr3 (loop i0) base base n ib fz = zero
+qr3 (loop i0) base base n ib (fs z) = suc (qr3 (loop i0) base base _ ib z)
+qr3 (loop i0) base base n (il k) fz = zero
+qr3 (loop i0) base base n (il k) (fs z) = suc (qr3 (loop i0) base base _ (il k) z)
+qr3 base (loop i1) base n ib fz = zero
+qr3 base (loop i1) base n ib (fs z) = suc (qr3 base (loop i1) base _ ib z)
+qr3 base (loop i1) base n (il k) fz = zero
+qr3 base (loop i1) base n (il k) (fs z) = suc (qr3 base (loop i1) base _ (il k) z)
+qr3 (loop i0) (loop i1) base n ib fz = zero
+qr3 (loop i0) (loop i1) base n ib (fs z) = suc (qr3 (loop i0) (loop i1) base _ ib z)
+qr3 (loop i0) (loop i1) base n (il k) fz = zero
+qr3 (loop i0) (loop i1) base n (il k) (fs z) = suc (qr3 (loop i0) (loop i1) base _ (il k) z)
+qr3 base base (loop i2) n ib fz = zero
+qr3 base base (loop i2) n ib (fs z) = suc (qr3 base base (loop i2) _ ib z)
+qr3 base base (loop i2) n (il k) fz = zero
+qr3 base base (loop i2) n (il k) (fs z) = suc (qr3 base base (loop i2) _ (il k) z)
+qr3 (loop i0) base (loop i2) n ib fz = zero
+qr3 (loop i0) base (loop i2) n ib (fs z) = suc (qr3 (loop i0) base (loop i2) _ ib z)
+qr3 (loop i0) base (loop i2) n (il k) fz = zero
+qr3 (loop i0) base (loop i2) n (il k) (fs z) = suc (qr3 (loop i0) base (loop i2) _ (il k) z)
+qr3 base (loop i1) (loop i2) n ib fz = zero
+qr3 base (loop i1) (loop i2) n ib (fs z) = suc (qr3 base (loop i1) (loop i2) _ ib z)
+qr3 base (loop i1) (loop i2) n (il k) fz = zero
+qr3 base (loop i1) (loop i2) n (il k) (fs {n = j} z) = suc (k2ₓ (qr3 base (loop i1) (loop i2) _ (il k) z) (dup (dup (dup (dup (dup (dup (let q : IS j = il k in q))))))))
+qr3 (loop i0) (loop i1) (loop i2) n ib fz = zero
+qr3 (loop i0) (loop i1) (loop i2) n ib (fs z) = suc (qr3 (loop i0) (loop i1) (loop i2) _ ib z)
+qr3 (loop i0) (loop i1) (loop i2) n (il k) fz = zero
+qr3 (loop i0) (loop i1) (loop i2) n (il k) (fs z) = suc (qr3 (loop i0) (loop i1) (loop i2) _ (il k) z)

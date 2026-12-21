@@ -1,112 +1,199 @@
-#!/usr/bin/env bash
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-# Miri over antt-appendvec, antt's own unsafe code that antt-terms depends on: its tests run under
-# both aliasing models (Stacked Borrows, Tree Borrows) with strict provenance, symbolic alignment
-# checking, Miri's data-race detector and its weak-memory emulation, over sixteen scheduler
-# seeds. The flags are fixed here: a MIRIFLAGS of the caller's is replaced, not extended. What
-# the run shows and what it cannot: docs/parallelism.md, "Tested how".
-#
-#   crates/antt-appendvec/miri.sh       # run; when green, record what was checked in
-#                                       # crates/antt-appendvec/miri-checked (commit it)
-#   crates/antt-appendvec/miri.sh key   # print the key of the crate as it stands (devloop.sh
-#                                       # compares it with the recorded one; needs no Miri)
-#
-# WHERE: a Linux workstation or VM (it needs sha256sum, as devloop.sh does), after
-# `rustup component add miri rust-src`. On a machine that times antt use a separate RUSTUP_HOME:
-# with rust-src present rustc embeds other source paths in every crate it builds, which moves
-# the layout of the binaries. Four minutes to half an hour, by the machine's load.
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-RECORD=crates/antt-appendvec/miri-checked
-MANIFEST=Cargo.toml LOCK=Cargo.lock
-[[ ! -f tools/workspace/workspace.toml ]] || MANIFEST=tools/workspace/workspace.toml LOCK=tools/workspace/workspace.lock
+//! A fixed-capacity hash index from caller-hashed keys to `u32` ids, written by one thread (the
+//! holder of its [`IndexWriter`]) and probed lock-free by any number of readers — the dedup
+//! index of an interner whose entries live in an [`AppendVec`](crate::AppendVec).
+//! Open addressing, linear probing, no deletion, no resizing: a slot is
+//! written ONCE (Release) and read with Acquire. A slot may name an id whose table entry the
+//! prober cannot see yet — the writer inserts as it interns, and publishes its table later —
+//! so the prober confirms a candidate only against a table length IT acquired (antt's
+//! `Terms::find_shared`): what it cannot see it treats as absent. "Full" is reported at a
+//! load factor of one half, long before probing degrades. No `unsafe` here beyond
+//! viewing the zeroed reservation as atomics.
+//!
+//! The slots lie in TIERS, each sixteen times the one before, but for the last, which has the whole
+//! capacity and may be fewer times. The writer fills one to a half and goes on to the next, so the
+//! pages that are written go by the entries and not by the capacity.
 
-# What a Miri verdict is a verdict ON: every file of the crate but the record, what Bazel alone reads and the manifest's comments (this script
-# counts, and so does a stray file, which errs the safe way); what the crate takes from the
-# workspace manifest — the [workspace.package] table (its edition), the [profile.*] tables (debug
-# assertions, overflow checks) and the libc entry (its features), comments apart, so that another
-# crate's new dependency there costs nobody a Miri run —; libc's locked version (the crate's one
-# dependency; a second would want its stanza here too); and the compiler's version, which is
-# Miri's and the standard library's too. (Not cargo configuration
-# outside the workspace manifest — a .cargo/config.toml above it, RUSTFLAGS or CARGO_PROFILE_*
-# in the environment — which whoever runs this answers for.)
-key() {
-  {
-    find crates/antt-appendvec \( -type f -o -type l \) ! -path "$RECORD" ! -name BUILD.bazel ! -path crates/antt-appendvec/Cargo.toml -print0 \
-      | LC_ALL=C sort -z | xargs -0 sha256sum \
-      && awk '/^[[:space:]]*\[/ { bazel = /^\[+package\.metadata\./ } !bazel && !/^[[:space:]]*(#|$)/' crates/antt-appendvec/Cargo.toml \
-      && awk '
-        # the tables kept whole; the libc entry kept to its end, be it one line, an inline table
-        # broken over several, or a [workspace.dependencies.libc] table
-        /^\[/ { keep = /^\[workspace\.package\]|^\[profile\.|^\[workspace\.dependencies\.libc\]/; libc = 0 }
-        /^libc[[:space:]]*=/ { libc = 1 }
-        (keep || libc) && !/^[[:space:]]*(#|$)/ { print }
-        libc && !/[{\[,][[:space:]]*(#.*)?$/ { libc = 0 }' "$MANIFEST" \
-      && grep -A3 '^name = "libc"$' "$LOCK" \
-      && rustc --version
-  } | sha256sum | cut -d' ' -f1
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+use crate::reserve::{Region, ReserveError};
+
+/// Slot layout: bit 63 set = occupied; bits 62..32 = 31 bits of the key's hash (a filter:
+/// most non-matching slots are rejected without reading the table); bits 31..0 = the id.
+const OCCUPIED: u64 = 1 << 63;
+
+/// The slots of the first tier. (Few under Miri, so that its small tests reach the others.)
+const FIRST_TIER: usize = if cfg!(miri) { 16 } else { 1 << 14 };
+
+/// Where each tier of an index of `cap` slots begins, and its size.
+fn tiers(cap: usize) -> impl Iterator<Item = (usize, usize)> {
+    let next = move |&(at, size): &(usize, usize)| {
+        (size < cap).then(|| (at.saturating_add(size), size.saturating_mul(16).min(cap)))
+    };
+    std::iter::successors(Some((0, FIRST_TIER.min(cap))), next)
 }
-if [[ $# -eq 1 && $1 == key ]]; then
-  key
-  exit 0
-fi
-if [[ $# -ne 0 ]]; then
-  echo "usage: crates/antt-appendvec/miri.sh [key]" >&2
-  exit 2
-fi
 
-# (rust-src is asked for here because cargo-miri, finding it missing, offers to install it — and
-# under CI does so unasked)
-if ! cargo miri --version >/dev/null 2>&1 \
-  || { command -v rustup >/dev/null && ! rustup component list --installed | grep '^rust-src' >/dev/null; }; then
-  echo "miri.sh: this toolchain lacks the miri or the rust-src component. Run: rustup component add miri rust-src. On a machine that times antt, do so under a separate RUSTUP_HOME." >&2
-  exit 2
-fi
-# Miri builds its own standard library and finds the result by cargo's classic target layout:
-# with CARGO_UNSTABLE_FINE_GRAIN_LOCKING exported (some machines do) cargo lays it out
-# otherwise and that build fails ("failed to read cargo out dir"). A redirected build directory
-# does not break it; it is unset so that everything Miri builds stays under the one target
-# directory. That directory is made afresh for each run, whatever the caller's CARGO_TARGET_DIR,
-# and removed after it: cargo judges freshness by file times, so in a directory another checkout
-# has built in it can run THAT checkout's test binary, and a record would then vouch for code
-# Miri never saw. (Building the crate and libc anew takes seconds; Miri's own standard library
-# is cached elsewhere.)
-unset CARGO_UNSTABLE_FINE_GRAIN_LOCKING CARGO_BUILD_BUILD_DIR
-CARGO_TARGET_DIR=$(mktemp -d "${TMPDIR:-/tmp}/antt-appendvec-miri.XXXXXX")
-export CARGO_TARGET_DIR
-# shellcheck source=/dev/null
-source tools/workspace/own-workspace.sh
-trap 'rm -rf -- "$CARGO_TARGET_DIR"; leave_own_workspace' EXIT
-own_workspace
+pub struct AtomicIndex {
+    slots: *const AtomicU64,
+    /// a power of two
+    cap: usize,
+    /// of all tiers
+    all_slots: usize,
+    /// How many tiers are probed: the one that is being filled and those before it. It is stored before a tier's first slot, so whoever can see an entry sees its tier.
+    in_use: AtomicUsize,
+    _region: Region,
+}
 
-SEEDS=0..16
-BEFORE=$(key)
-COMMON="-Zmiri-many-seeds=${SEEDS} -Zmiri-strict-provenance -Zmiri-symbolic-alignment-check"
-# (each pass warns that Miri ignores the dev profile's opt-level: expected, harmless)
-for model in "stacked borrows:" "tree borrows:-Zmiri-tree-borrows"; do
-  echo "== miri, ${model%%:*}, seeds ${SEEDS}"
-  MIRIFLAGS="${COMMON} ${model#*:}" cargo miri test -p antt-appendvec
-done
-# Under Miri a CPU feature counts as present only if the build enables it, so the passes above never come to the code
-# for the CPU's SHA instructions (src/sha_ni.rs). This pass enables that code's features and runs its tests on Miri's
-# own model of the instructions. One seed: nothing there is threaded.
-SHA_FEATURES="+sha,+ssse3,+sse4.1"
-echo "== miri, src/sha_ni.rs with ${SHA_FEATURES}"
-SHA_OUT=$(MIRIFLAGS="-Zmiri-strict-provenance -Zmiri-symbolic-alignment-check" RUSTFLAGS="-C target-feature=${SHA_FEATURES}" \
-  cargo miri test -p antt-appendvec --lib sha_ni -- --nocapture 2>&1) || { echo "$SHA_OUT"; exit 1; }
-echo "$SHA_OUT"
-if grep -q "no SHA instructions" <<<"$SHA_OUT"; then
-  echo "miri.sh: the pass for src/sha_ni.rs never came to the SHA instructions; nothing recorded" >&2
-  exit 1
-fi
-if [[ "$(key)" != "$BEFORE" ]]; then
-  echo "miri.sh: the crate changed while Miri ran; nothing recorded — run it again" >&2
-  exit 1
-fi
-{
-  echo "$BEFORE"
-  echo "Miri passed on the crate with this key on $(date -u +%Y-%m-%d) ($(cargo miri --version), $(rustc --version)): cargo miri test -p antt-appendvec under Stacked Borrows and under Tree Borrows, each with ${COMMON}; then the tests of src/sha_ni.rs with -C target-feature=${SHA_FEATURES}. Written by crates/antt-appendvec/miri.sh; a claim by whoever ran it, which the gate checks for staleness and cannot check for truth."
-} >"$RECORD"
-echo "miri green (antt-appendvec, both aliasing models, seeds ${SEEDS}); recorded in $RECORD: key $BEFORE"
+// SAFETY: the slots are atomics, read and written only through atomic operations; the region
+// is owned and unmapped on drop after every Arc is gone.
+unsafe impl Sync for AtomicIndex {}
+// SAFETY: as above; nothing thread-affine.
+unsafe impl Send for AtomicIndex {}
+
+/// The one inserter of an [`AtomicIndex`] (not `Clone`; antt moves it, with the table
+/// writers, into the session's one driver).
+pub struct IndexWriter {
+    index: Arc<AtomicIndex>,
+    occupied: usize,
+    /// the tier that is being filled, and its entries
+    tier: (usize, usize),
+    in_tier: usize,
+}
+
+/// The index holds half its capacity: inserting more would lengthen probes without bound.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct IndexFull {
+    pub cap: usize,
+}
+
+impl AtomicIndex {
+    /// The slots of all tiers of an index whose capacity, a power of two, is `cap`.
+    pub fn slots_for(cap: usize) -> usize {
+        tiers(cap).fold(0, |all, (_, size)| all.saturating_add(size))
+    }
+
+    /// An empty index of `cap` slots (rounded up to a power of two, at least 16) and its smaller tiers, all of it
+    /// committed up front (8 bytes a slot; zero pages stay shared until written).
+    pub fn with_capacity(cap: usize) -> Result<(Arc<AtomicIndex>, IndexWriter), ReserveError> {
+        let cap = cap
+            .max(16)
+            .checked_next_power_of_two()
+            .ok_or(ReserveError::TooLarge)?;
+        cap.checked_mul(16).ok_or(ReserveError::TooLarge)?;
+        let all_slots = AtomicIndex::slots_for(cap);
+        let bytes = all_slots * 8;
+        let region = Region::reserve(bytes, std::mem::align_of::<AtomicU64>())?;
+        region
+            .ensure_writable(bytes)
+            .map_err(|errno| ReserveError::CommitRefused { bytes, errno })?;
+        let slots = region.start().cast::<AtomicU64>().as_ptr().cast_const();
+        let index = Arc::new(AtomicIndex {
+            slots,
+            cap,
+            all_slots,
+            in_use: AtomicUsize::new(1),
+            _region: region,
+        });
+        let writer = IndexWriter {
+            index: Arc::clone(&index),
+            occupied: 0,
+            tier: (0, FIRST_TIER.min(cap)),
+            in_tier: 0,
+        };
+        Ok((index, writer))
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.cap
+    }
+
+    #[inline]
+    fn slot(&self, i: usize) -> &AtomicU64 {
+        assert!(i < self.all_slots, "a slot past the index's capacity");
+        // SAFETY: i < all_slots; the region holds so many AtomicU64s, page-aligned (so aligned for u64),
+        // readable and writable since construction, zero-initialized by the kernel (a valid
+        // AtomicU64), alive as long as self; all access is atomic, so sharing is sound.
+        unsafe { &*self.slots.add(i) }
+    }
+
+    /// The id stored under `hash`, below `visible`, whose entry `is_it` accepts, if any.
+    /// `visible` is a length of the entries' table the CALLER acquired (its snapshot, or what it
+    /// wrote itself): a slot naming an id at or past it — written by a writer whose table the
+    /// caller cannot yet read that far — is passed over without calling `is_it`, so `is_it` only
+    /// ever reads entries the caller can read. It is called with candidates whose hash filter
+    /// matches and compares the entry with the key.
+    #[inline]
+    pub fn find(&self, hash: u64, visible: u32, mut is_it: impl FnMut(u32) -> bool) -> Option<u32> {
+        let tag = tag_of(hash);
+        for (at, size) in tiers(self.cap).take(self.in_use.load(Ordering::Acquire)) {
+            let mask = size - 1;
+            let mut i = (hash as usize) & mask;
+            // the writer keeps each tier at most half full, so an empty slot always ends the run
+            for _ in 0..size {
+                let s = self.slot(at + i).load(Ordering::Acquire);
+                if s == 0 {
+                    break;
+                }
+                if s & !0xFFFF_FFFF == tag && (s as u32) < visible && is_it(s as u32) {
+                    return Some(s as u32);
+                }
+                i = (i + 1) & mask;
+            }
+        }
+        None
+    }
+}
+
+impl IndexWriter {
+    /// Record `id` under `hash`. The caller has written `id`'s entry (published or not: see the
+    /// module's note) and has checked, as the one writer, that the key is absent — the index does
+    /// not dedup by itself, it cannot read keys.
+    pub fn insert(&mut self, hash: u64, id: u32) -> Result<(), IndexFull> {
+        let index = &*self.index;
+        if self.occupied >= index.cap / 2 {
+            return Err(IndexFull { cap: index.cap });
+        }
+        // (the last tier is never half full before the index is)
+        if self.in_tier >= self.tier.1 / 2 {
+            let next = index.in_use.fetch_add(1, Ordering::Release);
+            self.tier = tiers(index.cap).nth(next).expect("the last has room");
+            self.in_tier = 0;
+        }
+        let (at, mask) = (self.tier.0, self.tier.1 - 1);
+        let mut i = (hash as usize) & mask;
+        loop {
+            let slot = index.slot(at + i);
+            if slot.load(Ordering::Relaxed) == 0 {
+                // whether a prober may read the ENTRY is decided by its own `visible` (a table
+                // length it Acquired), not by this store; Release additionally orders the entry's
+                // write before the slot's for a prober that confirms against it
+                slot.store(tag_of(hash) | u64::from(id), Ordering::Release);
+                self.occupied += 1;
+                self.in_tier += 1;
+                return Ok(());
+            }
+            i = (i + 1) & mask;
+        }
+    }
+
+    /// Entries recorded.
+    pub fn len(&self) -> usize {
+        self.occupied
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.occupied == 0
+    }
+
+    pub fn index(&self) -> &Arc<AtomicIndex> {
+        &self.index
+    }
+}
+
+/// The slot's upper word for `hash`: the occupied bit and 31 bits of the hash.
+fn tag_of(hash: u64) -> u64 {
+    OCCUPIED | ((hash >> 33) << 32)
+}

@@ -1,10 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+from Prim.Native.String use String
+from RattleDescriptions.Mode use Allowance, allocations, no_more
+from std.List use List, [], ◌∷◌
 
-program_test(
-    name = "listed",
-    status = 42,
-    deps = ["//library/std"],
-)
+abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
+allowances = [
+  ("quiet", no_more),
+  ("skipping", no_more),
+  ("sorting", allocations),
+]

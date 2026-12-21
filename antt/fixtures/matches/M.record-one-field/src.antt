@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc, Box, D, d
+from fx.src use f
 
-abbrev pub f : (x : Box) → D x → ℕ → ℕ
-f x (d k) b = k
+abbrev cl-1 : (k b : ℕ) → Id ℕ (f (record { unbox = k }) (d k) b) k
+cl-1 k b = refl

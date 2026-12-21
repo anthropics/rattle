@@ -1,21 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasFPowerSeriesWithinAt`.
+-- What the library has under `HasFPowerSeriesWithinOnBall`.
 
-pub from mathlib.Analysis.Analytic.Basic use HasFPowerSeriesWithinAt
-pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinAt use
-    ContinuousWithinAt-insert, IsBigO-image-sub-norm-mul-norm-sub, IsBigO-sub-partial_sum-pow,
-    analytic_within_at, coeff-zero, comp-sub, congr, continuous_within_at, eventually, fold,
-    iff_of_nhds, insert, mono, mono_of_mem-nhds_within, «unfold», univ
-pub from mathlib.Analysis.Analytic.Composition.HasFPowerSeriesWithinAt use comp
-pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesWithinAt use
+pub from mathlib.Analysis.Analytic.Basic use HasFPowerSeriesWithinOnBall
+pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall use
+    ContinuousWithinAt-insert, HasSum-sub, IsBigO-image-sub-image-sub-deriv-principal,
+    Tendsto-partial_sum, Tendsto-partial_sum-prod, analytic_within_at, coeff-zero, comp-sub, congr,
+    congr', continuous_on, continuous_within_at, encodes, has_fpower_series_within_at, has_sum,
+    image-sub-sub-deriv-le, insert_self, insert_selfᵖ, mere, mk, mono, of_le, r-le, r-pos,
+    radius-pos, sum, tendsto_locally_uniformly_on, tendsto_locally_uniformly_on',
+    tendsto_uniformly_on, tendsto_uniformly_on', uniform_geometric_approx,
+    uniform_geometric_approx', unique, univ
+pub from mathlib.Analysis.Analytic.ChangeOrigin.HasFPowerSeriesWithinOnBall use
+    AnalyticWithinAt-of_mem, analytic_on, change_origin
+pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesWithinOnBall use
     add, comp_continuous_linear_map, const-smul, neg, pi, pi_iff, prod, restrict_scalars, sub,
     unshift
-pub from mathlib.Analysis.Analytic.Within.HasFPowerSeriesWithinAt use iff_exists_HasFPowerSeriesAt
-pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesWithinAt use
-    differentiable_within_at, fderiv_within-eq, has_fderiv_within_at, has_strict_fderiv_within_at
+pub from mathlib.Analysis.Analytic.IteratedFDeriv.HasFPowerSeriesWithinOnBall use
+    iterated_fderiv_within, iterated_fderiv_within-eq-sum,
+    iterated_fderiv_within-eq-sum_of_CompleteSpace, iterated_fderiv_within-eq-zero
+pub from mathlib.Analysis.Analytic.Within.HasFPowerSeriesWithinOnBall use
+    iff_exists_HasFPowerSeriesOnBall
+pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesWithinOnBall use
+    HasSum-deriv_series_of_HasFDerivWithinAt, differentiable_on, fderiv_within, fderiv_within-eq,
+    fderiv_within_of_mem, fderiv_within_of_mem_of_AnalyticOn, has_fderiv_within_at
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinAt.insert,
-    mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinAt.univ)
+pub ruleset simps = (mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall.insert_self,
+    mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall.insert_selfᵖ,
+    mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall.univ)

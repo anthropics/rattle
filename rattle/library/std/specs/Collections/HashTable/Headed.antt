@@ -1,72 +1,94 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `Headed<H>` owns a block of `Global`'s, with a header and then some bytes. No client needs these definitions.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
-from Rattle.alloc.specs.Heap use block
-from Rattle.core.specs.Unsafe.Memory use align_of, size_of
-from RattleLanguage.Syntax use IntTy, Ty
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Builtin use Scalar, freadable
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula use Definition, Formula, fshared, ftrue, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fsome
-from RattleOwnership.Formula.Forms use fplace
-from RattleOwnership.Model use Model, left_of, number_of, right_of, unlisted
-from RattleOwnership.Name use Name
-from RattleOwnership.Slice use Array
-from RattleOwnership.Values use HasType, first_value, pointer_of, values_in
-from RattleTriples.Locations use offset_by
-from native.Bool use eqb
-from native.List use length
-from std.List use List, map
-from std.Option use none
+-- A table with its entries. No client needs these definitions.
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Unsafe.Slot use contents
+from Rattle.std.specs.Collections.HashTable use
+    IsPending, KeepsOthers, Reaches, SameCounts, Table, is_used, slot_count
+from Rattle.std.specs.Collections.HashTable.Slots use is_full, keys
+from Rattle.std.specs.Collections.Hashed use Map, is_entry
+from native.List use drop, get_elem?, length, set, take
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, Permᴰ
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- With no block there are no bytes, and the header means nothing.
-pub record Parts (H : Type 0) : Type 0 where
-  pub header : H
-  pub bytes : List ℕ
+-- ---- The words that `RawMap.antt` takes
 
-abbrev pub decode : {H : Type 0} → (Ends → Model → H) → Ends → Model → Parts H
-decode f π m = record { header = f π (left_of m); bytes = map number_of (unlisted (right_of m)) }
+pub record Raw (K V : Type 0) : Type 0 where
+  pub table : Table
+  pub slots : List (Option (K × V))
 
-abbrev pub count_of : Model → ℕ
-count_of m = length (unlisted (right_of m))
+mod _ {K V : Type 0} where
+  abbrev pub entries : Raw K V → Map K V
+  entries raw = contents raw.slots
 
-abbrev pub Byte {𝓁} : Name {𝓁}
-Byte = Scalar (Ty.int IntTy.u8)
+  abbrev pub room : Raw K V → ℕ
+  room raw = raw.table.capacity - raw.table.len
 
-abbrev pub start_of : Value → Pointer
-start_of v = pointer_of (first_value (values_in v))
+  abbrev pub IsUsed : Raw K V → (slot : ℕ) → Type 0
+  IsUsed raw slot = is_used raw.table slot ≡ true
 
-abbrev pub IsStart : (count : ℕ) → Pointer → Type 0
-IsStart count p = eqb p.address 0 ≡ eqb count 0
+  abbrev pub index_of : Raw K V → (slot : ℕ) → ℕ
+  index_of raw slot = length (contents (take slot raw.slots))
 
-abbrev pub if_any {𝓁} : (count : ℕ) → Formula {𝓁} → Formula {𝓁}
-if_any zero _ = ftrue
-if_any (suc _) it = it
+  abbrev pub ahead : Raw K V → (slot : ℕ) → List (K × V)
+  ahead raw slot = contents (drop slot raw.slots)
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub past_header {𝓁} : Name {𝓁} → Pointer → Pointer
-  past_header H p = offset_by p (size_of H)
+  abbrev pub Holds : Raw K V → (slot : ℕ) → K × V → Type 0
+  Holds raw slot entry = HasAt raw.slots slot (some entry)
 
-  abbrev pub parts_at {𝓁} : Name {𝓁} → (header bytes : Model) (count : ℕ) → Pointer → Formula {𝓁}
-  parts_at H header bytes count p =
-      fplace H header p
-      ⋆ fplace (Array Byte count) bytes (past_header H p)
-      ⋆ block p (size_of H + count) (align_of H)
+  abbrev pub Leads : Raw K V → (number slot : ℕ) → Type 0
+  Leads raw number slot = Reaches raw.table number slot
 
-  abbrev pub definition {𝓁} : (self : Concrete) → Name {𝓁} → Definition {𝓁}
-  definition self H = record {
-    owned = λ m v.
-        fgiven (IsStart (count_of m) (start_of v))
-          (if_any (count_of m) (parts_at H (left_of m) (right_of m) (count_of m) (start_of v)));
-    lent = λ κ m p. fsome ((v : Value) × HasType self v × IsStart (count_of m) (start_of v)) λ z.
-        freadable self κ p z.0
-        ⋆ if_any (count_of m) (
-            fshared H κ (left_of m) (start_of z.0)
-            ⋆ fshared (Array Byte (count_of m)) κ (right_of m) (past_header H (start_of z.0)));
-    pinned = none;
-  }
+  -- ---- Changes
+
+  abbrev pub SameKeys : (old new : Raw K V) → Type 0
+  SameKeys old new = (new.table ≡ old.table) × (keys new.slots ≡ keys old.slots)
+
+  pub record Replaces (slot : ℕ) (before after : Option (K × V)) (old new : Raw K V) : Type 0 where
+    pub was : HasAt old.slots slot before
+    pub slots : new.slots ≡ set old.slots slot after
+    pub others : KeepsOthers old.table slot new.table
+
+  pub record Overwrites (slot : ℕ) (before after : K × V) (old new : Raw K V) : Type 0 where
+    pub was : HasAt old.slots slot (some before)
+    pub slots : new.slots ≡ set old.slots slot (some after)
+    pub table : new.table ≡ old.table
+
+  -- ---- Growing
+
+  pub record Rearranges (table : Table) (slots : List (Option (K × V))) (new_table : Table)
+      (new_slots : List (Option (K × V))) : Type 0 where
+    pub counts : SameCounts table new_table × (slot_count new_table ≡ slot_count table)
+    pub moves : Permᴰ (contents slots) (contents new_slots)
+
+  -- A search finds each entry, unless it is pending and no earlier than `start`.
+  pub record IsSettling {κ} (hash : K → ℕ → Type κ) (table : Table) (slots : List (Option (K × V)))
+      (start : ℕ) : Type κ where
+    pub as_many : length slots ≡ slot_count table
+    pub which : (slot : ℕ) → is_used table slot ≡ is_full slots slot
+    pub each : (slot : ℕ) (entry : K × V)
+        → HasAt slots slot (some entry)
+        → (start ≤ slot × IsPending table slot)
+          ⊎ ((number : ℕ) × hash entry.0 number × Reaches table number slot)
+
+-- ---- Equality
+
+mod _ {K V : Type 0} (eq : K → K → Bool) (same : V → V → Bool) where
+  abbrev pub holds : K × V → Option (K × V) → Bool
+  holds _ none = false
+  holds entry (some own) = eq entry.0 own.0 && same entry.1 own.1
+
+  abbrev pub is_at : K × V → List (Option (K × V)) → (slot : ℕ) → Bool
+  is_at entry slots slot = elim (get_elem? slots slot) [ none ↦ false | some it ↦ holds entry it ]
+
+  abbrev pub Marks : (whole part : Raw K V) (marks : List Bool) → Type 0
+  Marks whole part marks =
+      (i : ℕ) (entry : K × V)
+      → HasAt marks i true
+      → HasAt part.slots i (some entry)
+      → is_entry eq same entry (entries whole) ≡ true

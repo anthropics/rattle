@@ -1,7 +1,18 @@
-error: a module with the name of an `async fn` can't have an item `future`
- --> trait_at_future.rt:9:1
-  |
-9 | async fn wait() {}
-  | ^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+//! A visibility names only a module around the item.
+
+mod other {}
+
+mod outer {
+    pub mod inner {
+        pub(in crate::outer) fn within() {}
+
+        pub(in crate::other) fn beside() {}
+
+        pub(in crate::outer::inner::deeper) fn below() {}
+
+        pub(in outer) fn relative() {}
+    }
+}

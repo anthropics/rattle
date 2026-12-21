@@ -1,9 +1,11 @@
 -- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The components of a system of types must agree as types wherever two faces both hold
--- (docs/kernel/cubical.md "The judgmental layer"). Under i = 0 ∧ j = 0 they are A and B, two distinct
--- variables. Nothing else is wrong: the faces cover the hypothesis and the body is the identity.
+-- The components of a system of types agree PAIRWISE on every overlap, not only with their
+-- neighbor (docs/kernel/cubical.md, "a system of types"). The first and the second never meet, the
+-- second and the third are both Empty, and the first and the third, {} and Empty, meet on i = 0.
 
-bad : (A B : Type 0) (i j : 𝕀) → [i = 0 ∨ j = 0] → [i = 0 ↦ A | j = 0 ↦ B] → [i = 0 ↦ A | j = 0 ↦ B]
-bad = λ A B (i j : 𝕀). λ [i = 0 ∨ j = 0]. λ x. x
+data Empty : Type 0 where
+
+bad : Empty
+bad = coe 0 1 (i. [ i = 0 ↦ {} | i = 1 ↦ Empty | ⊤ ↦ Empty ]) (record {})

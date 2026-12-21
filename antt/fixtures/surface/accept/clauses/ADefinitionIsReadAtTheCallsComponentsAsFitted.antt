@@ -1,9 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As accept/clauses/APositionAfterOneThatADefinitionFixedIsComparedAtTheInstancesType.antt, with the first two arguments in a tuple: the definition `use (suc a) y` is read at the component that the call supplies for `y`, `pty q a y`, whose type `F (sel q a)` is not known to be `F (suc a)` until `q` is.
--- The call's `refl` is checked at the type over the call's own terms. It is compared with the hypothesis's `refl` at the type over the hypothesis's terms, to which it is fitted first: a metavariable
--- stands for it while the two types are not known to be equal (matches §11.8). `e` decides `q`. With `suc zero` for it: accept/clauses/ADefinitionIsReadAtTheCallsComponentsAsFittedTwin.antt.
+-- ADefinitionIsReadAtTheCallsComponentsAsFitted with `q` decided as `suc zero`, so that the call's first argument is another pair than the clause's.
+-- The recursion is on `k`, the last argument, and all that the call varies stands in its reach (matches §11.3, §11.5). The blank `q` is decided in
+-- the body, which is read once, at the leaf (§9.7). Guards against a refusal as `NotStructural` from a hypothesis that
+-- kept the earlier arguments.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -38,4 +39,4 @@ pty (suc m) a y = λ k. k
 abbrev f : (p : (a : ℕ) × F a) → (w : ℕ) → Id ℕ («use» p.0 p.1) w → ℕ → ℕ
 f (zero , g) w e k = zero
 f (suc a , y) w refl zero = zero
-f (suc a , y) w refl (suc k) = let q : ℕ = _ in let r : ℕ = f (sel q a , pty q a y) («use» (sel q a) (pty q a y)) refl k in let e : Eq ℕ q zero = rfl in r
+f (suc a , y) w refl (suc k) = let q : ℕ = _ in let r : ℕ = f (sel q a , pty q a y) («use» (sel q a) (pty q a y)) refl k in let e : Eq ℕ q (suc zero) = rfl in r

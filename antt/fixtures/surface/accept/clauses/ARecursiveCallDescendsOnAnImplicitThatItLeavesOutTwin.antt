@@ -1,8 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/clauses/ARecursiveCallDescendsOnAnImplicitThatItLeavesOut with it written: the implicit argument on which the call descends is written, `cnt
--- {n = n} (down n p)`, `two {n = k} (px k)` (matches §11.2).
+-- The recursive call leaves `{n}` out. In the type of `low n p` it stands only under `add`, which forces it to be `n` (docs/elaborator/s5 §5.3), so it is read as written (matches §11.2a).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -10,20 +9,14 @@ data ℕ : Type 0 where
 data Px : ℕ → Type 0 where
   px : (n : ℕ) → Px n
 
-abbrev down : (n : ℕ) → Px (suc n) → Px n
-down n p = px n
+abbrev add : ℕ → ℕ → ℕ
+add zero m = m
+add (suc n) m = suc (add n m)
 
-abbrev cnt : {n : ℕ} → Px n → ℕ
-cnt {n = zero} p = zero
-cnt {n = suc n} p = suc (cnt {n = n} (down n p))
+abbrev low : (n : ℕ) → Px (add (suc n) zero) → Px (add n zero)
+low n p = px (add n zero)
 
-cnt-computes : Id ℕ (cnt (px (suc (suc zero)))) (suc (suc zero))
-cnt-computes = refl
-
-abbrev two : {n : ℕ} → Px n → ℕ
-two {n = zero} p = zero
-two {n = suc zero} p = zero
-two {n = suc (suc k)} p = suc (two {n = k} (px k))
-
-two-computes : Id ℕ (two (px (suc (suc (suc zero))))) (suc zero)
-two-computes = refl
+abbrev g : {n : ℕ} → ℕ → Px (add n zero) → Px n
+g {n = zero} m p = px zero
+g {n = suc n} zero p = px (suc n)
+g {n = suc n} (suc m) p = let u = g m (low n p) in px (suc n)

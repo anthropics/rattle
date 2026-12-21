@@ -2,262 +2,142 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Virt.Vmx.Apic
+public import X86.Virt.VirtualApic
+public import X86.Virt.Vmx.Field
+public import X86.Virt.Vmx.Save
 
-/-! Faults, task switches and shutdown in VMX non-root operation.
-SDM 3C 28.2, 28.4, 28.5 and 30.2. -/
+/-! A VM exit saves the guest and loads the host. SDM 3C 30.4 to 30.7. -/
 
 @[expose] public section
 namespace X86
-open Insn Sem Virt Vmcs
+open Sem Virt Vmcs
+
+/-- The lease is on a VMXON region or an active VMCS, and so outlasts the guest's run. -/
+def VmxRoot.makes (x : VmxRoot) (y : Lease) : Bool :=
+  (x.region :: x.active.map (·.1)).any fun a => a ≤ᵇ y.start && y.start ≤ᵇ a + 8
+
+/-- An unusable segment with any limit. -/
+def anyUnusable (s : Selector) (base : Bits 64) : Sem Segment := do
+  pure { Segment.null (← anyBits 2) with
+    selector := s, base := base, limit := ← anyBits 32, spareBits := ← anyBits 16 }
 
 namespace VmxGuest
-variable (g : VmxGuest)
+variable {α : Type} (g : VmxGuest)
 
-/-- An instruction that enters or leaves the kernel may drop `noted`, or only its breakpoint hits.
-FRED drops pending traps. -/
-def mayDropNoted : Sem Unit := do
-  if (← regs).cr4.fred then persistGuest { g with noted := 0#64, breakTrap := false }
-  else when (g.noted != 0#64) (maybe do
-    persistGuest { g with noted := ← anyOf 0#64 [g.noted &&& ~~~PendingDebug.hits] })
+/-- The processor touches memory no more, so it keeps no leases and walks no tables. -/
+def abort (indicator : Bits 32) : Sem α := do
+  storePhysical (g.address + 4) indicator
+  setLeases fun _ => []
+  setMode .vmxAborted
+  modifyRegs fun r => { r with cr0.pg := false }
+  resume .shutdown
 
-/-- Before a debug exception. -/
-def recallNoted : Sem Unit := do
-  let x ← g.stillNoted
-  when (x != 0#64) (persist fun r =>
-    { setDue (.matched (r.breakpointDue.hits ||| x.slice 0 4)) r with
-      busLockDue := r.busLockDue || x.bit PendingDebug.busLock })
+def selectorIn (v : Vmcs) (field : Nat) : Selector := .ofBits (Bits.zext 16 (v.get field))
 
-/-- What is owed for an instruction or a delivery, even if it faults. -/
-def owedFor (during : ExitContext) : Sem VmxGuest := do
+def hostRegs (v : Vmcs) (r : Regs) : Regs :=
+  let long := v.has .host64
+  let cr4 := Cr4.ofBits (v.get hostCr4)
+  let code := selectorIn v (hostSelector .cs)
+  { resetDue false r with
+    cr0 := { Cr0.ofBits (v.get hostCr0) with cd := r.cr0.cd, nw := r.cr0.nw }
+    cr3 := .ofBits (v.get hostCr3)
+    cr4 := { cr4 with pae := cr4.pae || long, pcide := cr4.pcide && long, fred := cr4.fred && long }
+    efer := { r.efer with lma := long, lme := long }
+    debug := { r.debug with dr7 := .ofBits 0#64, debugCtl := .ofBits 0#64 }
+    sysenter := v.sysenter hostSysenterCs hostSysenterEsp hostSysenterEip
+    cs := if long then .flatCode64 code ring0 else .flatCode32 code ring0
+    cpl := ring0, tr := ⟨⟨selectorIn v hostTrSelector, ⟨v.get hostTrBase, 0x67#32⟩, 0x8B#16⟩, .b32⟩
+    ldtr := .empty (.null ring0)
+    gdtr := ⟨v.get hostGdtrBase, 0xFFFF#16⟩, idtr := ⟨v.get hostIdtrBase, 0xFFFF#16⟩
+    gpr := r.gpr.set .rsp (v.get hostRsp), rip := v.get hostRip
+    flags := .ofBits 0#64, systemFlags := .ofBits 0#64
+    interruptShadow := .none, delivering := none, monitored := [] }
+
+def loadHostData (v : Vmcs) (seg : Seg) : Sem Unit := do
+  let s := selectorIn v (hostSelector seg)
+  let given := ([(Seg.fs, hostFsBase), (.gs, hostGsBase)].lookup seg).map v.get
+  if !s.isNull then setSegment seg { Segment.flatData s ring0 with base := given.getD 0#64 } else do
+    let other := (← cpu).signExtend (← anyBits 64)
+    let x ← anyUnusable s ((given.filter fun _ => v.has .host64).getD other)
+    setSegment seg (if seg == .ss then { x with dpl := ring0 } else x)
+
+/-- The check may be skipped if the same tables were in use. -/
+def checkHostPdptes (before : Regs) : Sem Unit := do
+  let r ← regs
+  checkShortRoot r.paging
+  let bad ← badPdptes r.paging (← pdptes r.paging)
+  let same := before.paging.usesPae && before.cr3.toBits == r.cr3.toBits
+  let fail := g.abort VmxAbort.pdptes
+  when (bad.any (·.present)) (if same then maybe fail else fail)
+
+def withLog (v : Vmcs) : Sem Vmcs := do
+  if v.has .pml then do pure (v.set pmlIndex (← closeLog (v.get pmlAddress) (v.get pmlIndex)))
+  else pure v
+
+/-- Also ends an entry that fails. SDM 3C 29.8. -/
+def loadHost (saved : Vmcs) : Sem α := do
+  let v ← withLog saved
+  let before ← regs
+  setLeases (·.filter g.root.makes)
+  writeApic fun a => { a with preemptionTimer := .stopped }
+  modifyRegs (hostRegs v)
+  Sem.forM (loadHostData v) [.es, .ss, .ds, .fs, .gs]
+  Sem.forM v.loadPlace (v.select VmcsRegister.loadedAtExit)
+  Sem.forM (VmcsRegister.write 0#64) (v.select VmcsRegister.clearedAtExit)
+  setVirt fun s => { s with mode := .vmxRoot (g.root.hold g.address v), injected := none }
+  leaveSpace (some (v.space (← startRegs) (← cpu).vmx.eptVpid))
+  g.checkHostPdptes before
+  Sem.forM (fun a => onFault (void (loadMsr a)) fun _ => g.abort VmxAbort.loadingMsrs)
+    (← v.msrEntries exitMsrLoad exitMsrLoadCount)
+  resume .active
+
+def apic : VirtualApic := (g.vmcs.get virtualApic).toNat
+
+def delivers : Bool := g.vmcs.has .interruptDelivery
+
+def savePpr : Sem Unit := g.apic.write VirtualApic.ppr (Bits.zext 32 g.priority)
+
+/-- The guest's own write to the virtual APIC breaks no lease. -/
+def excuseWrite (during : ExitContext) : Sem Unit := when during.apicWrite.isSome (release [g.apic])
+
+/-- FRED 11.6.3 says that a delivery cut short changes no state, unlike SDM 3C 30.1. While stepping,
+blocking by STI is not restored, as the exit need not save the pending step that goes with it. -/
+def mayUndoBlocking : Sem Unit := do
+  let start ← startRegs
+  when (start.interruptShadow == .sti && !start.stepsInstructions)
+    (maybe (modifyRegs fun r => { r with interruptShadow := .sti }))
+  maybe (modifyRegs fun r => { r with nmiBlocked := start.nmiBlocked })
+
+/-- After a time-out that reports the guest as lost, the guest fields that the exit writes and the
+general registers hold any value. SDM 3C 30.2.1. -/
+def loseGuest (fields : VmcsFields) : Sem VmcsFields := do
+  Sem.forM (fun k => do setGpr (.ofNumber k) (← anyBits 64)) (List.range 32)
+  anyFields ((fields.map (·.1)).filter holdsGuest)
+
+/-- An instruction that exits clears RF. A delivery or #MF ends the delay after STI or MOV SS. -/
+def exit (x : VmxExit) (during : ExitContext) : Sem α := do
   g.excuseWrite during
-  pure { g with
-    lockExit := g.lockedBus during, apicWrite := during.apicWrite.or g.apicWrite
-    oneElement := false }
-
-/-- An instruction or a delivery is over. A notification of user interrupts need not count as a
-monitor-trap step unless injected. -/
-def afterStep (during : ExitContext) : Sem VmxGuest := do
-  let r ← regs
-  let steps := g.vmcs.has .monitorTrap
-  let notified := during.event.any (r.notifiedBy ·.1) && r.virt.injected.isNone
-  let traps ← if notified then anyBoolIf steps else pure steps
-  pure { (← g.owedFor during) with mtfExit := traps }
-
-/-- Whether an IRET that is cut short let NMIs in again. -/
-def unblocked (during : ExitContext) : Sem Bool := do
-  if g.vmcs.iretKeepsBlocking || during.event.isSome then usualBit false
-  else pure ((← startRegs).nmiBlocked && !(← regs).nmiBlocked)
-
-def debugQualification (cause : DebugCause) : Sem (Bits 64) := do
-  let r ← regs
-  pure (cause.alone (← currentHits r cause) r.busLockDue)
-
-/-- CR2 and DR6 are left alone. -/
-def exceptionInfo : Exception → Sem (Option (Bits 64))
-  | .pageFault address _ _ => do return some (← reportedAddress address)
-  | .debug cause => do return some (← debugQualification cause)
-  | e => do
-    modifyRegs e.report
-    pure none
-
-def catches (event : EventWord) : Bool :=
-  let matched := (event >>> 32) &&& g.vmcs.get pageFaultMask == g.vmcs.get pageFaultMatch
-  (g.vmcs.get exceptionBitmap).bit event.vector.toNat ==
-    (event.vector != VectorOf.pageFault || matched)
-
-/-- RIP and RF as a handler would find them. RF may be lost (Intel erratum EMR8). -/
-def asPushed (e : Interrupt) : Sem VmcsFields := do
-  let r ← regs
-  let frame ← Delivery.savedFrame e r.cs.selector
-  let lost ← showsIf .debugTrapsInexact r.delivering.isSome
-  let ran := lost || (e.byInstruction && r.virt.injected.isNone)
-  pure [(guestRip, frame.rip),
-    (guestRflags, if ran then withResumeFlag frame.rflags false else frame.rflags)]
-
-/-- A delivery that is cut short leaves RIP alone. SDM 3C 30.1. -/
-def flagsAsPushed (during : ExitContext) : Sem VmcsFields := do
-  let pushed ← Sem.mapM (asPushed ·.1) during.event.toList
-  pure (pushed.flatten.filter (·.1 == guestRflags))
-
-def exitIfCaught (during : ExitContext) (e : Exception) : Sem Unit := do
-  when (e.vector == VectorOf.debug) g.recallNoted
-  let r ← regs
-  let event ← eventWord .hardwareException (.exception e)
-  when (g.catches event) do
-    let inner := r.cr4.fred && during.event.isSome && e.exceptionClass != .doubleFault
-    let marks ← if inner && during.event.any (r.notifiedBy ·.1) then anyBool else pure inner
-    g.exit
-      { VmxExit.plain VmxExit.exception with
-        qualification := ← exceptionInfo e, details := ← asPushed (.exception e)
-        event := some (event.marked (← g.unblocked during) marks) }
-      (if e.exceptionClass == .doubleFault then { during with event := none } else during)
-  let waits := g.breakTrap && e.vector != VectorOf.debug && !r.cr4.fred
-  let kept ← showsIf .debugTrapsInexact waits
-  persistGuest { (← g.owedFor during) with
-    noted := 0#64, stepTrap := false, breakTrap := kept
-    timeout := g.timeout.map Timeout.retried }
-
-/-- The offset may be wrong when a flag is set in a table (Intel erratum HSD68). -/
-def blurred (f : NestedFault) (la : Bits 64) : Sem (Bits 64) := do
-  let marking := f.target.purpose.isTable && f.target.access.stores
-  if ← showsIf .vmxReportsFree marking then do return la.splice 0 (← anyBits 12) else pure la
-
-/-- Bit 12 tells of unblocked NMIs, and bit 16 that no instruction made the access. -/
-def marked (during : ExitContext) (info : Bits 64) : Sem (Bits 64) := do
-  return (info.setBit 12 (← g.unblocked during)).setBit 16 during.userInterrupt
-
-def exitOnAccess (during : ExitContext) (x : VmxExit) : Sem Unit := do
-  let pushed ← flagsAsPushed during
-  when during.event.isNone (if during.userInterrupt then maybe setResumeFlag else setResumeFlag)
-  g.exit { x with details := x.details ++ pushed } during
-
-/-- The manual does not settle user interrupts or addresses beyond the tables, and a shadow stack
-may have been left busy. SDM 3C 28.5.8.1. -/
-def converts (during : ExitContext) (f : NestedFault) : Sem Bool := do
-  let able := g.vmcs.has .eptViolationVe && (← regs).cr0.pe && during.event.isNone
-  if !able then pure false
-  else if (← loadPhysical 32 ((g.vmcs.get veInformation).toNat + 4)) != 0#32 then pure false
-  else if f.suppressVe == some true then showsIf .suppressIgnored f.target.purpose.isTable
-  else if f.suppressVe.isNone || during.userInterrupt || f.target.access.isShadow then anyBool
-  else pure true
-
-/-- SDM 3C Table 28-23. -/
-def raiseVe (during : ExitContext) (info linear physical : Bits 64) : Sem Unit := do
-  let area := (g.vmcs.get veInformation).toNat
-  let reason := reasonWord VmxExit.eptViolation false
-  Sem.forM (fun x => storePhysical (area + 8 * x.2) x.1)
-    [reason ||| high32, info, linear, physical].zipIdx
-  storePhysical (area + 32) (Bits.zext 16 (g.vmcs.get eptpIndex))
-  settleNestedFault (← regs)
-  g.exitIfCaught during .virtualization
-  raise .virtualization
-
-def onViolation (during : ExitContext) (address : Bits 64) (f : NestedFault) : Sem Unit := do
-  let acc := f.target.access
-  let pushes := during.event.isSome && acc.kind == .write && acc.privilege != .implicit
-  let info ← g.marked during (← f.qualification (g.vmcs.get eptPointer) (← cpu).vmx.eptVpid
-    (g.vmcs.has .modeBasedExecute) (if pushes then some false else during.readsFirst))
-  let linear := f.linear (← blurred f address)
-  when (← g.converts during f) do
-    g.raiseVe during info (← reportedAddress (← orAny linear)) f.physical
-  g.exitOnAccess during
-    { VmxExit.qualified VmxExit.eptViolation info with
-      linear := linear, details := [(guestPhysical, f.physical)] }
-
-def usuallyZero (n : Nat) : Sem (Bits n) := do
-  if ← shows .vmxOptionsReportFree then anyBits n else pure 0#n
-
-/-- A user interrupt's access may be reported as an instruction's. SDM 3C Table 30-6. -/
-def accessType (during : ExitContext) (x : GuestAccess) : Sem Nat :=
-  let linear := x.purpose.isPage
-  let plain :=
-    if !linear then 15 else if x.access.isFetch then 2 else if x.access.stores then 1 else 0
-  if during.event.isSome then pure (if linear then 3 else 10)
-  else if during.userInterrupt then anyOf plain (if linear then [4, 3] else [11, 10])
-  else pure plain
-
-/-- A write other than a plain store may have locked the bus. -/
-def mayHaveLocked (during : ExitContext) (type : Nat) : Sem ExitContext :=
-  if type == 1 && during.readsFirst.getD true then anyOf during [{ during with lockedBus := true }]
-  else pure during
-
-/-- Bit 16 may stay clear (Intel erratum SPR63). -/
-def onApicAccess (during : ExitContext) (x : GuestAccess) : Sem Unit := do
-  let type ← accessType during x
-  let offset ← if type <ᵇ 10 then pure (Bits.ofNat 12 x.address) else anyBits 12
-  let apart ← if during.userInterrupt then anyBool else pure false
-  let info := Bits.ofBool 1 apart ++ Bits.ofNat 4 type ++ offset
-  g.exitOnAccess (← mayHaveLocked during type) (.qualified VmxExit.apicAccess (Bits.zext 64 info))
-
-def timeoutExit (during : ExitContext) : Sem VmxExit := do
-  let info := ((← usuallyZero 64).setBit 0 (← shows .timeoutLosesGuest)).setBit 12
-    (← g.unblocked during)
-  pure { VmxExit.qualified VmxExit.instructionTimeout info with
-    details := [(guestRflags, withResumeFlag (← regs).rflags (← anyBool))] }
-
-def onTimeout (during : ExitContext) : Sem Unit := do
-  let untold ← showsIf .timeoutLosesEvent during.event.isSome
-  g.exit (← g.timeoutExit during) (if untold then { during with event := none } else during)
-
-def onNestedFault (during : ExitContext) (address : Bits 64) (f : NestedFault) : Sem Unit :=
-  match f.cause with
-  | .misconfigured => g.exitOnAccess during
-    { VmxExit.plain VmxExit.eptMisconfigured with details := [(guestPhysical, f.physical)] }
-  | .logFull => do
-    g.exitOnAccess during (.qualified VmxExit.logFull (← g.marked during (← usuallyZero 64)))
-  | .apicPage => g.onApicAccess during f.target
-  | .timedOut => g.onTimeout during
-  | .notPresent | .permissions | .misplaced => g.onViolation during address f
-
-/-- Exit if the host takes the fault. A new single-step trap waits its turn at the boundary. -/
-def onException (during : ExitContext) : Exception → Sem Unit
-  | .pageFault address _ (.nested f) => g.onNestedFault during address f
-  | .debug .singleStep => do
-    when (!g.stepTrap) do
-      setGuest { (← g.afterStep during) with stepTrap := true }
-      resume .active
-    g.exitIfCaught during (.debug .singleStep)
-  | e => g.exitIfCaught during e
-
-def sourceNumber : TaskSource → Bits 2
-  | .call => 0#2
-  | .iret => 1#2
-  | .jump => 2#2
-  | .gate => 3#2
-
-def touchTask (t : SystemTable) : Sem Unit := maybe do
-  let la := t.base + Bits.ofNat 64 (← anyUpTo (min t.limit.toNat 0x6B))
-  void (lift (Physical.translate la ⟨← anyOf .read [.write], .implicit, .b32⟩))
-
-def taskExit (during : ExitContext) (x : TaskRequest) : Sem Unit := do
-  let r ← regs
-  whenShown .taskFaultsBeforeExit do
-    touchTask r.tr.table
-    touchTask ((← readDescriptor x.target 0 false).systemSegment x.target).table
-  let rip := if during.event.all (·.1.byInstruction) then r.rip else x.leaving.rip
-  let rflags := withResumeFlag r.rflags x.leaving.systemFlags.rf
-  let info := (Bits.zext 64 x.target.toBits).splice 30 (sourceNumber x.source)
-  g.exit
-    { VmxExit.qualified VmxExit.taskSwitch info with
-      nextRip := if x.source == .gate then none else some x.leaving.rip
-      details := [(guestRip, rip), (guestRflags, rflags)] }
-    during
-
-/-- Runs on the saved registers before each request. Whether a locked write to the virtual APIC
-locks the bus is not modelled. -/
-def onRequest (during : ExitContext) : Req → Sem Unit
-  | .virt (.notify (.exit (.vmx x))) => g.exit x during
-  | .virt (.notify (.taskSwitch x)) => g.taskExit during x
-  | .virt (.notify (.writesApic _)) => when during.apicWrite.isNone checkLeases
-  | .rmw .lock _ _ => when during.apicWrite.isSome do
-    stuckIf (g.vmcs.has .busLockExiting || (← detectsBusLocks))
-  | _ => pure ()
-
-/-- Posted interrupts may leave a guest halted without a step. Only HLT still owes its step. -/
-def onStop (during : ExitContext) (s : Stop) : Sem Unit := do
-  let halts := ActivityState.ofStop (some s) == .halted
-  let ran := during.event.isNone && halts && (← regs).stepsInstructions
-  when (during.began == .active || during.event.isSome) do
-    persistGuest { (← g.afterStep during) with stepTrap := ran, timeout := none }
-
-/-- Runs on the final registers of an instruction or a delivery. A notification that met a
-breakpoint may leave the guest halted until the trap. -/
-def onDone (during : ExitContext) : Sem Unit := do
-  setGuest (← (← g.awoken).afterStep during)
-  let r ← regs
-  let held := r.trapDue && during.event.any (r.notifiedBy ·.1) &&
-    g.savedActivity r during == ActivityState.halted.number
-  when held (maySkip halt)
-
-def onShutdown (during : ExitContext) : Sem Unit := do
-  let frame ← Delivery.savedFrame (.exception .doubleFault) (← regs).cs.selector
-  maybe setResumeFlag
-  g.exit { VmxExit.plain VmxExit.tripleFault with details := [(guestRip, frame.rip)] }
-    { during with event := none }
-
-def signalWord (e : Interrupt) : Sem (Option (Bits 64)) := do
-  pure (some ((← eventWord e.kind e).marked (← g.unblocked (.start .active)) false))
+  checkLeases
+  when g.delivers g.savePpr
+  when x.nextRip.isSome clearResumeFlag
+  let delivering := during.event.isSome || (← regs).delivering.isSome
+  when (delivering || x.byVector VectorOf.x87Error)
+    (modifyRegs fun r => { r with interruptShadow := .none })
+  when (delivering && (← regs).cr4.fred) mayUndoBlocking
+  when (!(← regs).in64BitMode) (usuallyKeepUpperHalves .exitLosesUpperHalves)
+  mayDropUpperRsp
+  let kept := (← cpu).vmx.kept
+  let fields := (← g.report x during) ++ (← g.guestState x during) ++ x.details
+  let lost ← if (g.vmcs.setAll fields).lostGuest then loseGuest fields else pure []
+  let v := g.vmcs.setAll ((fields ++ lost).map fun f => (f.1, f.2 &&& kept f.1))
+  Sem.forM (fun a => onFault (v.storeMsr a) fun _ => g.abort VmxAbort.storingMsrs)
+    (← v.msrEntries exitMsrStore exitMsrStoreCount)
+  when ((← regs).efer.lma && !v.has .host64) do
+    g.abort (← anyOf VmxAbort.pdptes [VmxAbort.leavingLongMode])
+  modifyRegs fun r =>
+    { r with nmiBlocked := x.byVector VectorOf.nmi || (r.nmiBlocked && !v.has .virtualNmis) }
+  let left := (g.address, v) :: g.root.left.filter (·.1 != g.address)
+  { g with root.left := left }.loadHost v
 
 end VmxGuest
 end X86

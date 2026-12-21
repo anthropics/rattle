@@ -1,10 +1,10 @@
--- expect: reject [BoundaryMismatch] claim
--- theory: J9.q, J4.e, C3.1
--- twin: accept/theory/J9CongruenceAtACofibrationArgument.core.antt; broken: on the right the argument is ψ, which φ ∧ ψ entails and is not equal to
+-- expect: reject [UnboundName] claim
+-- theory: J9.v3
+-- twin: accept/theory/J9AVariableOfEachKind.core.antt; broken: the λ binds no name where it bound α, and the body still says α. (The α of the type is bound there alone)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J9: equals for equals. Entailment one way does not equate two
--- cofibrations, nor what a function gives at them.
+-- docs/kernel/theory.md, J9: a variable α : 𝔽 is a cofibration where the context gives it, and
+-- nowhere else.
 
-claim : (A : Type 0) (f : (α : 𝔽) → A) (φ ψ : 𝔽) → Path A (f (φ ∧ ψ)) (f (ψ))
-claim = λ A f (φ ψ : 𝔽). ⟨_⟩ f (φ ∧ ψ)
+claim : (A : Type 0) (f : A → (i : 𝕀) → (α : 𝔽) → A) → A → (i : 𝕀) → (α : 𝔽) → A
+claim = λ A f x (i : 𝕀) (_ : 𝔽). f x i α

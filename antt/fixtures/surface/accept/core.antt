@@ -1,192 +1,81 @@
+-- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- A λ's binder at a type that computes from an implicit which is still open makes the call look ahead to its result type
+-- (docs/elaborator/s4-bidirectional-rules.md §4.5): no use of the binder can solve the implicit.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-mod ABinderAtATypeThatComputesFromAnImplicitLooksAhead
-mod ABlankAtASortBesideAnIndexedOne
-mod ABlankBehindAPlaceThatWaitsIsDecidedAtTheLastStage
-mod ABlankIsDecidedPastAPlaceThatWaits
-mod ABlankIsFoundThroughCasesInsideCases
-mod ABlankUnderABinderWhoseTypeNamesTheLetsAbove
-mod ABlankUnderAnEliminatorIsWhatTheOtherSideIsStuckOn
-mod ABlanksUniverseIsStillAskedAfterATryIsDropped
-mod ABlocksOpenParameterAtAGoalWithABinder
-mod ACallBehindTheCallThatAnswersIsBrief
-mod ACallThatIsOpenedIsNotWrittenAgainForItsCases
-mod ACallThatWaitsInWhatCannotBeDropped
-mod ACallWaitsBesideABlankOfNestedUnits
-mod ACallWaitsForABlankThatItsListNames
-mod ACallWaitsForTheLevelOfAHypothesis
-mod ACheckWaitsForALevel
-mod AConstantsArgumentsAreTakenApart
-mod AConstructorShortOfAFieldStatesItsOwnType
-mod AConstructorUnderALetHeadsAnApplication
-mod ADearCaseInsideACaseCostsNoOtherBlank
-mod ACheckThatWaitsStandsInALaterType
-mod ACheckWaitsForALaterArgument
-mod ACheckWaitsForAnotherThatWaits
-mod ACheckWaitsUntilTheTextIsRead
-mod ACircleThroughASharedSolutionsType
-mod ACircleThroughASharedSolutionsTypeBesideAWhereFunction
-mod ACircleThroughASharedSolutionsTypeInAMutualBlock
-mod ACircleThroughASharedSolutionsTypeInAWhereFunctionAndAClause
-mod ACircleThroughASharedSolutionsTypeUnderAContext
-mod AComparisonBeginsAgainAndStillSolvesWhatItsRestDecides
-mod AComponentsTypeMayHangOnAnEarlierComponent
-mod AConstructorsLaterIndexIsNotComparedPastOneThatWaitsTwin
-mod ADearCaseIsBrokenOffAndALaterLetDecidesTheBlank
-mod ADimensionInARwListIsLeftAlone
-mod AFieldsTypeNamesSomeEarlierFields
-mod AFilesOwnPathHidesThePreludes
-mod AFitTakesWhatTheCallCannotName
-mod AFixtureImportsAModule
-mod AJoinOfOpenLevelsAgainstANumber
-mod AKeptQuestionIsClosedOverLetsAsElaborated
-mod AKeptQuestionUnderALetWhoseTypeNamesTheLetsAbove
-mod AKeptQuestionUnderATupleLetOfTheLetsAbove
-mod AKeptQuestionUnderLetsOfWhichOnlyTheTypesNameTheLetsAbove
-mod ALambdaEndsASequence
-mod ALaterTypeNeedsATermThatWaits
-mod ALetLeavesOlderChecksAlone
-mod ALetsValueDecidesItsTypeForTheBody
-mod ALevelIsSolvedBeforeTwoCallsAtItAreUnfolded
-mod ALevelParameterWithABound
-mod ALevelsSolutionRenewsTheBudgetOfAttempts
-mod AListEntryIsAFunctionOfWhatItLeavesOpen
-mod AListEntryStandsAtTheLevelsThatItLeavesOpen
-mod AListIsItsElementsBeforeTheEmptyOne
-mod ALookUpMeetsAFamilyOverMutualData
-mod ALookUpTellsAPremisesVariableFromTheGoals
-mod ALookUpTellsBindersByTheirTypes
-mod AMatchReadsASortWhoseLevelIsOpen
-mod AModuleThatAnotherFixtureImports
-mod ANamedImplicitIsNotComparedAtATypeThatWaitsTwin
-mod APathsEndsAreSoughtBehindItsName
-mod APatternAtAProjectionWaitsForALaterArgument
-mod APatternInACallsTextWaitsForALaterArgument
-mod ARecursionWithABlankLosesNoLastTry
-mod ARefusalAtABlankStaysOneThatATacticCanGoPast
-mod AStandInShedsItsBinderThroughALargeLet
-mod ASectionOfAConstructorBindsAnImplicitFieldAtAnyPlace
-mod AStepWaitsWhereItsCheckCannot
-mod AnUnderscoreInANameMarksNothing
-mod APairThatIsRunAgainWaitsUntilTheWalkHasEnded
-mod APrintedBlankAppliedToMoreThanVariables
-mod APrintedBlankIsReadAsABlank
-mod AProofThatACallDropsIsTheArgumentBesideIt
-mod APruningReadsTheBlanksTypeUpToConversion
-mod ARememberedFailureIsNotUsedWhileAPairIsKept
-mod ASectionOfAWhereOperatorLeavesItsImplicitOut
-mod ASectionOfOneOfTwoConstructorsThatShareAnOperator
-mod AShortConstructorBindsAllTheFieldsThatRemain
-mod ASigmaBindersOperatorIsTheOneOfItsBody
-mod ASignaturesImplicitIsInsertedBehindALetACaseAndAFace
-mod ASolutionMadeByTheLookAheadsOwnComparisonCountsToo
-mod ASolutionRenewsTheBudgetOfAttempts
-mod ASolutionThatIsAnOpenMetavariableOwesNoUniverse
-mod ASplitBlankTakesTheLawsOfTheTermWhoseFieldsSolveIt
-mod AStepThatWaitedForABlankIsNotHandedOn
-mod ATermIsLetThroughBeforeAnAttemptIsGivenUp
-mod ATermThatWaitedIsLetThrough
-mod ATryThatALimitCutsBlamesNoText
-mod ATryThatHasMadeSomethingWaits
-mod ATryThatPostsNoUniverseObligationMayWait
-mod ATuplePatternSaysThatItsTypeIsAProduct
-mod ATypedLambdaStatesItsType
-mod AUniverseIsReadOffWhileSomethingIsOpen
-mod AVariableBoundAtAMetavariableTellsItsRecord
-mod AnAppliedRwEquationIsNotPutToTheKernelTwice
-mod AnElimWhoseGoalWaitsAsksBeforeItReadsItsScrutinee
-mod AnEliminatorIsInvertedBeforeARefusal
-mod AnEmptySortBesideAnotherIsNoProof
-mod AnHLevelIsLookedUpLikeAnyInstance
-mod AnImplicitMadeAheadIsNotUsedAtAnotherTypeThatWaitsTwin
-mod AnAttemptThatDoesNotServeShutsNoOther
-mod AnInstanceComesByAnotherRoad
-mod AnInstanceIsFoundThroughSubtypesAndElements
-mod AnOmittedInstanceIsLookedUp
-mod AnOperatorThatTwoTypesShareFirst
-mod AnOperatorThatTwoTypesShareSecond
-mod AnRwEntryThatIsLeftOutAndStillWaitsIsKept
-mod AnUnfoldInUnderALetWhoseTypeLeavesALevelOut
-mod AuxiliaryDefinitionsUnderAnUnnamedComponent
-mod BlankBesideACofibrationThatDoesNotMatter
-mod BlankBesideAnArgumentOfAConstantThatIsNotRead
-mod Cc
-mod CcConstructors
-mod ChainedImplicitsBecomeDefinitions
-mod ConstructorSectionSynth
-mod ConstructorStatesItsType
-mod DoNestedAction
-mod DoNestedActionByAnOpenedField
-mod DoNotation
-mod EscapedNames
-mod EtaExpandedSolutionBehindGluedNode
-mod ExpectedTypeIntoSpine
-mod ExpectedTypeIntoSpineThroughAnApplication
-mod GrwByARelation
-mod ImplicitAfterProof
-mod ImplicitLambda
-mod ImplicitSolvedBeforeItsLevel
-mod ImplicitsAliasedBeforeSolved
-mod ImplicitsInferred
-mod InstanceArgumentsAreGivenInTheirBrackets
-mod KernelBuiltins
-mod LevelAtTheBound
-mod LevelsSolvedWhenDecided
-mod MismatchTooLargeToPrintTwin
-mod Naturals
-mod NoLambdaIsGivenPastAPlaceThatWaitsTwin
-mod NoSolutionIsGivenPastAPlaceThatWaitsTwin
-mod NumeralThatIsLarge
-mod Numerals
-mod NumeralsEscapedAreNames
-mod NumeralsInOtherBases
-mod OperatorsWithTheArrow
-mod PrimAxiom
-mod PrimClassical
-mod PrimPath
-mod RefinesUndeterminedToData
-mod Rewrite
-mod RewriteClosedNumeral
-mod RewriteIntoALineTwin
-mod RwAndSimpAtANestOfCallsThatRecurseTwoDown
-mod RwAndSimpCloseByReflexivity
-mod RwAndSimpTellOneValueAtTwoTypesApart
-mod RwAtTheProjectionsOfAStuckRecord
-mod RwLeavesOpenACallThatDropsEqualClosedData
-mod RwLeavesOpenACallWhoseDroppedArgumentIsOneValueWithAnother
-mod RwLeavesOpenWhatItOpened
-mod RwLeavesTheIndicesInAStuckEliminatorsSpine
-mod RwTellsEqualClosedDataAtTwoTypesApart
-mod SearchFitsByTheLastFrames
-mod SearchReadsBehindAPremise
-mod SearchRewrites
-mod SearchWithItsBounds
-mod Sections
-mod SectionsAtCubes
-mod SharedRowsUnderFailedAttempts
-mod Simp
-mod SimpAsksAgainUnderAnotherBinder
-mod SimpFact
-mod SimpIff
-mod SimpIffCongruence
-mod SimpMatchesUnderALambdaOnceAFaceFires
-mod SimpSet
-mod SimpSetBringsAFactOfARecordType
-mod SimpSetInAModuleBlock
-mod SimpUnderAProjection
-mod SolvedFunctionImplicitAppliedToLambda
-mod SolvedLevel
-mod SolvedPathImplicitAppliedToAbstraction
-mod TheModeSwitchComparesAgainOnceAnArgumentHasSolvedSomething
-mod ThreePairsThatWaitForTermsAreSolvedInEveryOrder
-mod TwoCirclesThroughSharedSolutionsTypes
-mod TwoEqualChainsOfSixteenArrows
-mod TwoEqualNestsBeneathTwentyBlanks
-mod TwoPairsThatWaitForTermsAreSolvedInEveryOrder
-mod WhatRwAndSimpBuildIsAsSharedAsWhatTheyWalked
-mod WhatWasKeptIsRunBeforeAnAttemptIsGivenUp
-mod WhereIsANameInMarks
-mod WhetherAVariableIsATypeWaits
-mod WokenMismatchTwin
-mod ZonkBetaBeyondTelescopeUnderBinder
+data ⊤ : Type 0 where
+  tt : ⊤
+
+abbrev Tup : ℕ → Type 0
+Tup zero = ⊤
+Tup (suc n) = ℕ × Tup n
+
+data Is (a : ℕ) : ℕ → Type 0 where
+  is : Is a a
+
+record Valued (n : ℕ) : Type 0 where
+  at : Tup n → ℕ
+  same : (κs : Tup n) → Is (at κs) (at κs)
+
+data Kind (n : ℕ) : Type 0 where
+  kind : (Tup n → ℕ) → Kind n
+
+abbrev valued : {n : ℕ} → Valued n → Kind n
+valued Y = kind Y.at
+
+abbrev plain : {n : ℕ} → (Tup n → ℕ) → Kind n
+plain f = kind f
+
+inALiteral : Kind (suc (suc zero))
+inALiteral = valued (record { at = λ κs. κs.1.0 ; same = λ κs. is })
+
+abbrev lawful : {n : ℕ} → (Y : Valued n) → ((κs : Tup n) → Is (Y.at κs) (Y.at κs)) → Kind n
+lawful Y _ = kind Y.at
+
+underALaw : Kind (suc (suc zero))
+underALaw = lawful (record { at = λ κs. κs.1.0 ; same = λ κs. is }) (λ κs. is)
+
+byItself : Kind (suc zero)
+byItself = plain (λ κs. κs.0)
+
+abbrev first : {A B : Type 0} → A × B → A
+first p = p.0
+
+byAFunction : Kind (suc zero)
+byAFunction = plain (λ κs. first κs)
+
+-- (what an `unfold … in` holds cannot wait, so this was refused)
+shut : ℕ
+shut = zero
+
+whereNothingWaits : Kind (suc zero)
+whereNothingWaits = plain (λ κs. unfold shut in κs.0)
+
+underALawToo : Kind (suc zero)
+underALawToo = lawful (record { at = λ κs. unfold shut in κs.0 ; same = λ κs. is }) (λ κs. is)
+
+-- a walk that stops bars no later argument's
+data Box (B : Type 0) : Type 0 where
+  box : Box B
+
+data Is₁ (n : ℕ) (R : Type 0) : Type 0 where
+  so : R → Is₁ n R
+
+abbrev result : {n : ℕ} → {R : Type 0} → (Tup n → ℕ) → Is₁ n R → R
+result _ (so r) = r
+
+abbrev boxing : {B : Type 0} → Is₁ (suc zero) (B → Box B)
+boxing = so (λ _. box)
+
+afterAStop : Box ℕ
+afterAStop = result (λ κs. zero) boxing (unfold shut in zero)
+
+abbrev result' : {n : ℕ} → {R : Type 0} → (f : Tup n → ℕ × ℕ) → ((κs : Tup n) → Is (f κs).0 (f κs).0) → Is₁ n R → R
+result' _ _ (so r) = r
+
+afterALaterStop : Box ℕ
+afterALaterStop = result' (λ κs. unfold shut in (zero , zero)) (λ κs. is) boxing (unfold shut in zero)

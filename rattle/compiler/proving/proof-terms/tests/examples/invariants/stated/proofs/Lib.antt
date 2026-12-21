@@ -1,17 +1,62 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-use Rattle.stated.crate.goals as goals
-from RattleAssertions.Assertion use Resources
-from RattleOwnership.Setting use Setting
-from RattleTyping.Rules.StatedFacts use by_decoding
+//! A type's `facts` reach the goals of its own crate, beside those of its fields.
 
-mod _ {𝓁} ⦃R : Resources {𝓁}⦄ ⦃S : Setting {𝓁}⦄ where
-  pub Digit-facts-by_hand : goals.Digit-facts {𝓁}
-  Digit-facts-by_hand _ _ _ _ builtins _ _ _ _ _ = by_decoding ⦃B = builtins⦄ λ _ _. omega
+use core::marker::Model;
 
-  pub Dial-facts-by_hand : goals.Dial-facts {𝓁}
-  Dial-facts-by_hand _ _ _ _ builtins _ _ _ _ _ = by_decoding ⦃B = builtins⦄ λ _ _. omega
+#[derive(Clone, Copy)]
+pub struct Digit {
+    count: u8,
+    carried: u8,
+}
+
+impl Model for Digit {
+    ghost Value = { ℕ };
+    ghost Digit = { λ count _. count % 10 };
+    ghost facts = { λ digit. digit < 10 };
+}
+
+impl Digit {
+    pub fn unread(&self)
+        ensures { self.now < 10 }
+    {}
+
+    pub fn opened(&self) -> u16
+        ensures { self.now < 10 }
+    {
+        self.count as u16 + 1
+    }
+
+    pub fn reset(&mut self) {
+        self.count = self.carried;
+    }
+}
+
+#[derive(Drop)]
+pub struct Dial {
+    low: Digit,
+    turns: u8,
+}
+
+impl Model for Dial {
+    ghost Value = { ℕ };
+    ghost Dial = { λ low turns. (low + turns) % 100 };
+    ghost facts = { λ reading. reading < 100 };
+}
+
+impl Dial {
+    pub fn reset(&mut self) -> Digit
+        ensures before { self.old < 100 }
+        ensures low { result < 10 }
+    {
+        self.low.reset();
+        self.low
+    }
+
+    pub fn carried(self) -> u8
+        ensures { self < 100 }
+    {
+        self.low.carried
+    }
+}

@@ -1,597 +1,717 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Setting a key, and finding an item's table for it.
+-- The value of any term but a part.
 
-from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleDenotation.Context use gives
-from RattleLanguage.Options use bind, only_if, traverse
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use FunctionId, ImplId, TypeId
-from RattleLanguage.Types use Concrete, from_args, instance_of, to_args, witness_of
-from RattleLanguage.Value use Callee
-from RattleTableRuntime.Contents use depth_limit
-from RattleTableRuntime.Keys use IsCodeOf, const_in, head_for, unit_in, with_arguments
-from RattleTableRuntime.Language use apply, fetch, intern
+from RattleLanguage.Options use bind, is_some, traverse
+from RattleLanguage.Types use
+    Concrete, a_const, apply_witness, array_of, as_const, from_args, instance_of, maybe_uninit_of,
+    scalar, simd_of, witness_of
+from RattleTableRuntime.Contents use Stands, depth_limit, is_witness_value
+from RattleTableRuntime.Keys use const_in, head_for, key_count
+from RattleTableRuntime.Language use Name, apply, construct, fetch, intern
 from RattleTableRuntime.Meaning use
-    Caller, HasWord, Memory, Postcondition, in_cache, in_caller, in_scratch, with_scratch
-from RattleTableRuntime.Proofs.Adopt use GivesKey, HasOuter
+    Caller, CanWrite, Memory, Postcondition, in_cache, in_scratch, with_scratch
+from RattleTableRuntime.Proofs.Adopt use GivesKey
 from RattleTableRuntime.Proofs.Intern use intern_spec
-from RattleTableRuntime.Proofs.Rules use Returns, enter
-from RattleTableRuntime.Proofs.Steps.Decoding use HasOperand, HasSources, as_numbers, same_inside
+from RattleTableRuntime.Proofs.Rules use Returns, Since, counts, enter
+from RattleTableRuntime.Proofs.Steps.Applying use
+    HasKey, Makes, OnlyKey, applies_function, applies_impl, applies_type, found_value,
+    framed_after_key, gives_key, keyed, keyed_twice, listed_run, one_run, only_key, sets_both_runs,
+    sets_key, still_only_key
+from RattleTableRuntime.Proofs.Steps.Decoding use
+    HasAction, HasItems, HasNumber, HasOperand, HasSources, as_numbers, opcode_for
 from RattleTableRuntime.Proofs.Steps.Frames use
-    HasFrame, Keeps, fetch_spec, keeps_all, keeps_less, loads, plain_type_table, still_framed,
-    unchanged, with_tables
+    HasFrame, below_frames, fetch_spec, keeps_both, loads, unchanged, with_tables
 from RattleTableRuntime.Proofs.Steps.Recipes use
-    CodeAt, ImplAt, TypeAt, before_map, byte_at, code_header, counts_of, from_args-to_args,
-    impl_units, leads_to, recipe_at, recipe_fits, type_header_at, unit_fits
+    argument_word, head_at, impl_units, leads_to, moved_word, unit_fits, witness_at
+from RattleTableRuntime.Proofs.Steps.Witnesses use is_witness_spec, number_at_spec
 from RattleTableRuntime.Proofs.Tables use table_fits
 from RattleTableRuntime.Protocol use IsCache
 from RattleTableRuntime.Runtime use Calls
-from RattleTableRuntime.Scratch use function_frame, scratch_words
-from RattleTables.Encoding use
-    HasCode, HasEntries, HasUnit, Leads, is_plain_function, number_entries, past
-from RattleTables.Executable use IsCodeFor, IsNested, number_at
-from RattleTables.Format use plain_kind
-from RattleTables.Proofs.Lists use
-    element_at, in_back, in_front, is_inside, traverse_at, traverse_length, with_none_after,
-    with_nothing_after
-from RattleTables.Recipe use Recipe
+from RattleTableRuntime.Scratch use key_words
+from RattleTables.Encoding use HasUnit, is_zero, past
+from RattleTables.Format use
+    argument_step, array_head, const_head, first_argument, maybe_uninit_head, part_step, simd_head,
+    zero_const
+from RattleTables.Proofs.Lists use inspect, traverse_first, traverse_length, value_in
+from RattleTables.Proofs.View use same_view
 from RattleTables.Steps use
-    Found, Progress, Source, a_constant, a_dyn, a_field, a_method, a_table, a_value, an_offset,
-    arguments_of, as_value, found_at, value_at
-from RattleTables.Stored use Tables
+    Action, CanTake, Found, HaveValues, Progress, Source, a_constant, a_dyn, a_field, a_method,
+    a_table, a_value, an_offset, applied, applying, applying_with_code, applying_witness,
+    arguments_of, assigns, finding_field, finding_offset, found_at, making_array, making_const,
+    making_maybe_uninit, making_simd, making_vtable, result_of, taking_argument, taking_constant,
+    taking_method, taking_part, value_at
 from RattleTables.Table use
-    Item, Table, descriptor, fields_of, function_item, globals, impl_item, or_zero, scope_item,
-    scope_table, type_item, uncallable, value_table, vtable, word_at
-from RattleTables.View use Extends, View
-from native.Bool use eqb, leb, ltb
-from native.List use get_elem?, get_elem?-eq-none, length, length-append, length-map
-from std.Bool use cond, ◌&&◌
+    Item, Table, descriptor, function_item, impl_item, scope_item, startup_item, type_item,
+    value_table, word_at
+from RattleTables.View use Represents
+from native.List use get_elem?, length, length-map
+from std.Bool use false, true
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
-
-pub found_value : (found : Option Found) (value : Concrete)
-    → bind found as_value ≡ some value
-    → found ≡ some (a_value value)
-found_value (some (a_table (value_table _))) _ same = λ i. some (a_value (same_inside same i))
-found_value none _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_table (vtable _))) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_table (descriptor _))) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_table uncallable)) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_table (fields_of _))) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_table (globals _))) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_table (scope_table _ _ _))) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_method _ _ _)) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_constant _ _)) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_dyn _)) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (an_offset _ _)) _ wrong = absurd (none-ne-some _ wrong)
-found_value (some (a_field _ _)) _ wrong = absurd (none-ne-some _ wrong)
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 mod _ (caller : Caller) where
-  -- The operand at that address names this, in the frame.
-  pub record Operates (view : View) (scratch : ℕ → ℕ) (frame at : ℕ) (found : Found) : Type 0 where
-    pub address : ℕ
-    pub recipe : ℕ
-    pub table : Table
-    pub now : Progress
-    pub source : Source
-    pub framed : HasFrame caller.executable view scratch frame address recipe table now
-    pub operand : HasOperand caller.executable recipe at source
-    pub gives :
-        found_at caller.executable.program.declarations
+  pub first_value : (table : Table) (now : Progress) (first : Source) (rest : List Source)
+      → HaveValues caller.executable.program.declarations
           (depth_limit caller.executable)
-          table now source
-        ≡ some found
-
-  pub record IsRun (memory : Memory) (frame at : ℕ) (tables : List Table) : Type 0 where
-    pub is_short : length tables < 2 ^ 47
-    pub each : (index : ℕ) (own : Table)
-        → get_elem? tables index ≡ some own
-        → ((frame ≡ 0)
-            × (n : ℕ) × HasWord caller memory (word_at at index) n
-            × (memory.tables.view.table_at n ≡ some own))
-          ⊎ Operates memory.tables.view memory.scratch_word frame (past at index) (a_table own)
-
-  pub empty_run : {memory : Memory} {frame at : ℕ} → IsRun memory frame at []
-  empty_run = record { is_short = omega; each = λ _ _ wrong. absurd (none-ne-some _ wrong) }
-
-  pub sources_are_few : {recipe at : ℕ} (sources : List Source)
-      → HasSources caller.executable recipe at sources
-      → length sources < 2 ^ 47
-  sources_are_few [] _ = omega
-  sources_are_few (first ∷ rest) it =
-      let last = element_at (first ∷ rest) (length rest) omega in
-      let own = it.each (length rest) last.0 last.1 in
-      omega only (unit_fits caller.is_linked _ own.0 own.1).1
-
-  pub listed_run : {frame address recipe at : ℕ} {table : Table} {now : Progress} (memory : Memory)
-      → HasFrame caller.executable memory.tables.view memory.scratch_word frame address recipe table
-          now
-      → (sources : List Source) → HasSources caller.executable recipe at sources
-      → (values : List Concrete)
-      → traverse
-          (value_at caller.executable.program.declarations
+          table now
+          (first ∷ rest)
+      → (value : Concrete) × (others : List Concrete) × (value_at
+            caller.executable.program.declarations
             (depth_limit caller.executable)
-            table now)
-          sources
-        ≡ some values
-      → IsRun memory frame at (map value_table values)
-  listed_run {frame} {address} {recipe} {at} {table} {now} _ framed sources listed values gives =
-      let as_many =
-        traverse_length
+            table now first
+          ≡ some value)
+        × (traverse
+              (value_at caller.executable.program.declarations
+                (depth_limit caller.executable)
+                table now)
+              rest
+            ≡ some others)
+  first_value table now first rest have =
+      let values =
+        value_in
+          (traverse
+            (value_at caller.executable.program.declarations (depth_limit caller.executable) table
+              now)
+            (first ∷ rest))
+          have in
+      let it =
+        traverse_first
           (value_at caller.executable.program.declarations (depth_limit caller.executable) table
             now)
-          sources values gives in
-      record {
-        is_short =
-            omega only (as_many, sources_are_few sources listed, length-map values value_table);
-        each = λ index own found.
-            let value = before_map value_table values index own found in
-            let source =
-              element_at sources index (omega only (as_many, is_inside values index value.1)) in
-            let it =
-              traverse_at
+          first rest values.0 values.1 in
+      (it.0, it.1, it.2, it.3)
+
+  -- Reads an operand, and fetches its value.
+  pub fetches_value :
+      {room frame address recipe : ℕ} {table : Table} {now : Progress} (memory : Memory)
+      → 0 < room
+      → caller.MayRunOut
+      → IsCache caller.is_linked memory.tables
+      → HasFrame caller.executable memory.tables.view memory.scratch_word frame address recipe table
+          now
+      → (at : ℕ) (source : Source) (value : Concrete)
+      → HasOperand caller.executable recipe at source
+      → value_at caller.executable.program.declarations
+          (depth_limit caller.executable)
+          table now source
+        ≡ some value
+      → {Then : Postcondition} → ((n : ℕ) → Represents memory.tables.view n value → Then n memory)
+      → (n : ℕ) × HasUnit caller.executable at n × Calls caller room fetch [ frame, n ] memory Then
+  fetches_value {room} {frame} {address} {recipe} {table} {now} memory has_room may_run_out is_cache
+        framed _ source value operand has_value {Then} goes_on =
+      (operand.0, operand.1,
+        fetch_spec caller memory has_room may_run_out is_cache framed operand.0 source
+          (a_value value) operand.2
+          (found_value
+            (found_at caller.executable.program.declarations (depth_limit caller.executable) table
+              now source)
+            value has_value)
+          Then goes_on)
+
+  dispatch : {opcode : ℕ} {Fits A B C D E : Type 0}
+      → Fits
+      → (opcode ≡ 1 → A)
+      → (opcode ≡ 2 → B)
+      → (opcode ≡ 3 → C)
+      → (opcode ≡ 4 → D)
+      → ((opcode ≡ 0) ⊎ (4 < opcode) → E)
+      → (opcode ≡ 1 → A)
+        × (¬ (opcode ≡ 1)
+            → CanWrite caller 20
+              × (Fits
+                  × (CanWrite caller 21
+                      × (CanWrite caller 22
+                          × (CanWrite caller 25
+                              × ((opcode ≡ 2 → B)
+                                  × (¬ (opcode ≡ 2)
+                                      → (opcode ≡ 3 → C)
+                                        × (¬ (opcode ≡ 3)
+                                            → (opcode ≡ 4 → D) × (¬ (opcode ≡ 4) → E)))))))))
+  dispatch fits a b c d e = (a,
+      λ not_one. (below_frames caller omega, (fits, (below_frames caller omega,
+        (below_frames caller omega, (below_frames caller omega, (b,
+        λ not_two. (c,
+          λ not_three.
+            (d, λ not_four. e (omega only (not_one, not_two, not_three, not_four)))))))))))
+
+  mod _ {frame address recipe : ℕ} {table : Table} {now : Progress} (memory : Memory)
+      (may_run_out : caller.MayRunOut) (is_cache : IsCache caller.is_linked memory.tables)
+      (framed : HasFrame caller.executable memory.tables.view memory.scratch_word frame address
+        recipe table now) where
+    pub listed_key : (at count : ℕ) (sources : List Source) (values : List Concrete)
+        → count ≡ length sources
+        → HasSources caller.executable recipe at sources
+        → traverse
+            (value_at caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table now)
+            sources
+          ≡ some values
+        → HasKey caller (keyed caller memory frame at count) (map value_table values)
+    listed_key at count sources values as_many listed gives =
+        one_run caller (keyed caller memory frame at count) (map value_table values)
+          (as_many
+            ∙ sym (
+                length-map values value_table
+                ∙ traverse_length
+                    (value_at caller.executable.program.declarations (depth_limit caller.executable)
+                      table now)
+                    sources values gives))
+          refl
+          (listed_run caller (keyed caller memory frame at count)
+            (framed_after_key caller framed (same_view _) (sets_key caller memory frame at count))
+            sources listed values gives)
+
+    apply_witness_spec :
+        {room : ℕ} (at head : ℕ) (source : Source) (more : List Source) (witness : Concrete)
+        (values : List Concrete)
+        → 8 ≤ room
+        → HasUnit caller.executable (past at 0) head
+        → HasAction caller.executable recipe at (head / 16) (applying_witness source more)
+        → value_at caller.executable.program.declarations
+            (depth_limit caller.executable)
+            table now source
+          ≡ some witness
+        → traverse
+            (value_at caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table now)
+            more
+          ≡ some values
+        → (is_witness_value witness ≡ false → caller.MayAbort)
+        → Returns caller room Name.apply_witness [ frame, at ] memory λ result after.
+          (value : Concrete) × (apply_witness values witness ≡ some value)
+          × Represents after.tables.view result value
+          × OnlyKey caller memory.scratch_word after.scratch_word
+    apply_witness_spec at head source more witness values has_room has_head listed has_witness
+          has_values may_abort Then goes_on =
+        enter caller (omega only has_room) (refl,
+          λ _ _ _ _.
+            fetches_value memory (omega only has_room) may_run_out is_cache framed _ source witness
+              listed.0.0 has_witness
+              λ own is_table.
+                is_witness_spec caller memory is_cache own witness is_table (omega only has_room)
+                  λ n tells. (λ no. may_abort (grind_qf only (tells, no)),
+                    λ yes.
+                      let it =
+                        witness_at caller.is_linked is_cache witness is_table
+                          (grind_qf only (tells, yes)) in
+                      let given = from_args it.arguments in
+                      counts it.at.impl.generics.parameter_count
+                        (λ i. (count : ℕ) × ℕ × (count ≡ min i (length given)))
+                        (λ _ it. ([ frame, at, own, it.0, it.1, n ], memory)) (0, _, omega)
+                        (λ _ _ _ next. (it.n, in_cache it.has_word, (_,
+                          (impl_units caller.is_linked it.at).arguments, next)))
+                        (λ i so_far inside _ again.
+                          let word = it.key i inside in
+                          (word.0, in_cache word.1,
+                            (λ is_given.
+                              (omega only (inside,
+                                  (unit_fits caller.is_linked _ _
+                                    (impl_units caller.is_linked it.at).arguments).2),
+                                again (i + 1, 0, grind_qf only (word.2, is_given))),
+                            λ awaited.
+                              again (so_far.0, 0, grind_qf only (word.2, awaited, so_far.2)))))
+                        λ last.
+                          let first = own + 8 * first_argument in
+                          let with_key =
+                            keyed_twice caller memory 0 first last.0 frame (past at 4)
+                              (head / 16) in
+                          let kept =
+                            sets_both_runs caller memory 0 first last.0 frame (past at 4)
+                              (head / 16) in
+                          let key : HasKey caller with_key (map value_table (given ++ values)) =
+                            record {
+                              first = map value_table given;
+                              second = map value_table values;
+                              is_both = map_both given values;
+                              counts =
+                                  (as_numbers last.0 _ (
+                                      omega only
+                                        (last.2, it.are_few, length-map given value_table)),
+                                    listed.1.0
+                                      ∙ sym (
+                                          length-map values value_table
+                                          ∙ traverse_length
+                                              (value_at caller.executable.program.declarations
+                                                (depth_limit caller.executable) table now)
+                                              more values has_values));
+                              first_run = record {
+                                is_short = omega only (it.are_few, length-map given value_table,
+                                    (unit_fits caller.is_linked _ _
+                                      (impl_units caller.is_linked it.at).arguments).2);
+                                each = λ index argument found.
+                                    let word =
+                                      argument_word caller.is_linked is_cache (value_table witness)
+                                        is_table index argument
+                                        (ap
+                                            (λ other.
+                                              get_elem? (arguments_of (value_table other)) index)
+                                            it.is_witness
+                                          ∙ found) in
+                                    inl (refl, word.0,
+                                      in_cache (
+                                        moved_word caller.is_linked is_cache
+                                          (as_numbers (word_at own (index + first_argument))
+                                            (word_at first index) omega)
+                                          word.1),
+                                      word.2);
+                              };
+                              second_run =
+                                  listed_run caller with_key
+                                    (framed_after_key caller framed (same_view _) kept) more
+                                    listed.1.1 values has_values;
+                            } in
+                          (below_frames caller omega,
+                            (omega only (table_fits caller.is_linked is_cache is_table).1,
+                            (below_frames caller omega, (below_frames caller omega,
+                            (below_frames caller omega,
+                            (omega only (unit_fits caller.is_linked _ _ has_head).1,
+                            (below_frames caller omega, (head, has_head, (omega,
+                            (below_frames caller omega, (it.n, in_cache it.has_word,
+                            applies_impl caller with_key (omega only has_room) may_run_out is_cache
+                              _ it.id (given ++ values) it.has_recipe key Then
+                              λ result after later made. goes_on result after later (_,
+                                ap (apply_witness values) it.is_witness, made.0,
+                                still_only_key caller kept made.1))))))))))))))
+      where
+        map_both : (front back : List Concrete)
+            → map value_table front ++ map value_table back ≡ map value_table (front ++ back)
+        map_both [] _ = refl
+        map_both (first ∷ rest) back = λ i. value_table first ∷ map_both rest back i
+
+  mod _ {room frame address recipe : ℕ} {table : Table} {now : Progress} (memory : Memory)
+      (has_room : 9 ≤ room) (may_run_out : caller.MayRunOut)
+      (is_cache : IsCache caller.is_linked memory.tables)
+      (framed : HasFrame caller.executable memory.tables.view memory.scratch_word frame address
+        recipe table now)
+      (at head : ℕ) (has_head : HasUnit caller.executable (past at 0) head) where
+    abbrev pub Constructs : Option Found → Type 1
+    Constructs wanted = Returns caller room construct [ frame, at ] memory λ result after.
+        (found : Found) × (wanted ≡ some found)
+        × Stands caller.executable after.tables.view result found
+        × OnlyKey caller memory.scratch_word after.scratch_word
+
+    fits : past at 4 < 2 ^ 64
+    fits = omega only (unit_fits caller.is_linked _ _ has_head).1
+
+    abbrev with_items : Memory
+    with_items = keyed caller memory frame (past at 4) (head / 16)
+
+    constructs_item : (item : Item) (sources : List Source) (values : List Concrete) (own : Table)
+        → head % 16 ≡ 1
+        → HasAction caller.executable recipe at (head / 16) (applying item sources)
+        → traverse
+            (value_at caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table now)
+            sources
+          ≡ some values
+        → applied caller.executable.program.declarations
+            (depth_limit caller.executable)
+            table now item values
+          ≡ some (a_table own)
+        → ((with_key : Memory) (to : ℕ)
+            → IsCache caller.is_linked with_key.tables
+            → caller.executable.recipe_address item ≡ some to
+            → HasKey caller with_key (map value_table values)
+            → Returns caller (room - 1) apply [ to, 0 ] with_key (Makes caller with_key own))
+        → Constructs (
+            result_of caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table now
+              (applying item sources))
+    constructs_item item sources values own is_opcode listed has_values is_applied applies Then
+          goes_on =
+        let to =
+          leads_to caller.is_linked (past at 2) (caller.executable.recipe_address item) listed.0 in
+        enter caller (omega only has_room) (refl,
+          λ _ _ _. (head, has_head, (omega, (head, has_head, (omega,
+            dispatch fits
+              (λ _. (below_frames caller omega,
+                (omega only (unit_fits caller.is_linked _ _ has_head).1, (below_frames caller omega,
+                (omega only listed.1, (below_frames caller omega, (below_frames caller omega, (to.0,
+                to.2,
+                applies (keyed caller memory frame (past at 6) (head / 16 - 2)) to.0 is_cache to.1
+                  (listed_key memory may_run_out is_cache framed _ _ sources values
+                    (omega only listed.1) listed.2 has_values)
+                  Then
+                  λ result after later made. goes_on result after later (a_table own,
+                    ap
+                        (λ it. bind it (
+                          applied caller.executable.program.declarations
+                            (depth_limit caller.executable) table now item))
+                        has_values
+                      ∙ is_applied,
+                    made.0,
+                    still_only_key caller (sets_key caller memory frame (past at 6) (head / 16 - 2))
+                      made.1)))))))))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              λ wrong. absurd (omega only (wrong, is_opcode)))))))
+
+    -- The end of the step for a built-in type.
+    interns_built_in : (value : Concrete) (own : ℕ) (sources : List Source) (values : List Concrete)
+        → HasUnit caller.executable (past at 2) own
+        → HasItems caller.executable recipe at (head / 16) sources
+        → traverse
+            (value_at caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table now)
+            sources
+          ≡ some values
+        → head_for caller.executable (value_table value) ≡ some own
+        → key_count caller.executable own ≡ length sources
+        → const_in (value_table value) ≡ none
+        → map value_table values ≡ arguments_of (value_table value)
+        → (Then : Postcondition)
+        → ((result : ℕ) (after : Memory)
+            → Since caller.is_linked memory.tables.view after
+            → Represents after.tables.view result value
+            → OnlyKey caller memory.scratch_word after.scratch_word
+            → Then result after)
+        → (n : ℕ) × HasUnit caller.executable (past at 2) n
+          × Calls caller (room - 1) intern [ n, head / 16, 0 ] with_items Then
+    interns_built_in value own sources values has_own listed has_values has_head_for as_many
+          no_const are_arguments Then goes_on =
+        (own, has_own,
+          subst (λ count. Calls caller (room - 1) intern [ own, count, 0 ] with_items Then)
+            (as_many ∙ sym listed.0)
+            (intern_spec caller {memory = with_items} (value_table value) own 0
+              (omega only has_room) may_run_out is_cache has_head_for tt refl
+              (gives_key caller (value_table value) _ may_run_out no_const (
+                subst (HasKey caller with_items) are_arguments (
+                  listed_key memory may_run_out is_cache framed _ _ sources values listed.0 listed.1
+                    has_values)))
+              Then
+              λ result after later made. goes_on result after later made.0 (
+                still_only_key caller (sets_key caller memory frame (past at 4) (head / 16))
+                  made.1)))
+
+    const_is : (value : Concrete) → is_some (as_const value) ≡ true → (n : ℕ) × (value ≡ a_const n)
+    const_is (a_const n) _ = (n, refl)
+    const_is (scalar _) wrong = absurd (cc only wrong)
+    const_is (instance_of _ _) wrong = absurd (cc only wrong)
+    const_is (witness_of _ _) wrong = absurd (cc only wrong)
+    const_is (array_of _ _) wrong = absurd (cc only wrong)
+    const_is (simd_of _ _) wrong = absurd (cc only wrong)
+    const_is (maybe_uninit_of _) wrong = absurd (cc only wrong)
+
+    constructs_repeated : (make : Concrete → ℕ → Concrete) (own : ℕ) (element size : Source)
+        → head % 16 ≡ 3
+        → HasUnit caller.executable (past at 2) own
+        → HasItems caller.executable recipe at (head / 16) [ element, size ]
+        → HaveValues caller.executable.program.declarations
+            (depth_limit caller.executable)
+            table now
+            [ element, size ]
+        → key_count caller.executable own ≡ 2
+        → ((ty : Concrete) (n : ℕ)
+            → (head_for caller.executable (value_table (make ty n)) ≡ some own)
+              × (const_in (value_table (make ty n)) ≡ none)
+              × (map value_table [ ty, a_const n ] ≡ arguments_of (value_table (make ty n))))
+        → let wanted =
+            bind
+              (value_at caller.executable.program.declarations
+                (depth_limit caller.executable)
+                table now element)
+              λ ty.
+                bind
+                  (bind
+                    (value_at caller.executable.program.declarations
+                      (depth_limit caller.executable)
+                      table now size)
+                    as_const)
+                  λ n. some (a_value (make ty n)) in
+          (wanted ≡ none → caller.MayAbort) → Constructs wanted
+    constructs_repeated make own element size is_opcode has_own listed have as_many is_made
+          may_abort Then goes_on =
+        let first = first_value table now element [ size ] have in
+        let second = first_value table now size [] (ap is_some first.3) in
+        let both : (other : Concrete)
+            → second.0 ≡ other
+            → traverse
                 (value_at caller.executable.program.declarations (depth_limit caller.executable)
                   table now)
-                sources values gives index source.1 in
-            inr (record {
-              address = address;
-              recipe = recipe;
-              table = table;
-              now = now;
-              source = source.0;
-              framed = framed;
-              operand = listed.each index source.0 source.1;
-              gives =
-                  found_value
-                    (found_at caller.executable.program.declarations (depth_limit caller.executable)
-                      table now source.0)
-                    it.0 it.1
-                  ∙ cc only (it.2, value.1, value.2);
-            });
-      }
-
-  pub record HasKey (memory : Memory) (tables : List Table) : Type 0 where
-    pub first : List Table
-    pub second : List Table
-    pub is_both : first ++ second ≡ tables
-    pub counts : (memory.scratch_word 22 ≡ length first) × (memory.scratch_word 25 ≡ length second)
-    pub first_run : IsRun memory (memory.scratch_word 20) (memory.scratch_word 21) first
-    pub second_run : IsRun memory (memory.scratch_word 23) (memory.scratch_word 24) second
-
-  -- After `set_key`.
-  abbrev pub keyed : Memory → (frame at count : ℕ) → Memory
-  keyed memory frame at count = with_scratch caller 25 0 (
-      with_scratch caller 22 count
-        (with_scratch caller 21 at (with_scratch caller 20 frame memory)))
-
-  abbrev pub keyed_twice : Memory → (frame at count other more extra : ℕ) → Memory
-  keyed_twice memory frame at count other more extra = with_scratch caller 25 extra (
-      with_scratch caller 24 more (
-        with_scratch caller 23 other (
-          with_scratch caller 22 count
-            (with_scratch caller 21 at (with_scratch caller 20 frame memory)))))
-
-  -- Only the key's words have changed.
-  pub record OnlyKey (before after : ℕ → ℕ) : Type 0 where
-    pub deepest : after 0 ≡ before 0
-    pub frames : Keeps function_frame scratch_words before after
-
-  pub only_key : {before after : ℕ → ℕ}
-      → ((index : ℕ) → (index ≡ 0) ⊎ (28 ≤ index) → after index ≡ before index)
-      → OnlyKey before after
-  only_key same = record {
-    deepest = same 0 (inl refl);
-    frames = record { same = λ index high _. same index (inr high) };
-  }
-
-  pub still_only_key : {a b c : ℕ → ℕ} → OnlyKey a b → c ≡ b → OnlyKey a c
-  still_only_key {a} it same = subst⁻¹ (OnlyKey a) same it
-
-  pub sets_key : (memory : Memory) (frame at count : ℕ)
-      → OnlyKey memory.scratch_word (keyed memory frame at count).scratch_word
-  sets_key _ _ _ _ = only_key λ _ outside. grind_qf only outside
-
-  pub sets_both_runs : (memory : Memory) (frame at count other more extra : ℕ)
-      → OnlyKey memory.scratch_word
-          (keyed_twice memory frame at count other more extra).scratch_word
-  sets_both_runs _ _ _ _ _ _ _ = only_key λ _ outside. grind_qf only outside
-
-  pub framed_after_key :
-      {old new : View} {before after : ℕ → ℕ} {frame address recipe : ℕ} {table : Table}
-      {now : Progress}
-      → HasFrame caller.executable old before frame address recipe table now
-      → Extends old new
-      → OnlyKey before after
-      → HasFrame caller.executable new after frame address recipe table now
-  framed_after_key it grows kept =
-      still_framed caller.executable it grows
-        (keeps_less kept.frames it.fits.0 (omega only it.fits.1))
-
-  pub one_run : (memory : Memory) (tables : List Table)
-      → memory.scratch_word 22 ≡ length tables
-      → memory.scratch_word 25 ≡ 0
-      → IsRun memory (memory.scratch_word 20) (memory.scratch_word 21) tables
-      → HasKey memory tables
-  one_run _ tables count no_more run = record {
-    first = tables;
-    second = [];
-    is_both = with_nothing_after tables;
-    counts = (count, no_more);
-    first_run = run;
-    second_run = empty_run;
-  }
-
-  pub later_word : {memory : Memory} {address n : ℕ} (tables : Tables)
-      → Extends memory.tables.view tables.view
-      → HasWord caller memory address n
-      → HasWord caller (with_tables memory tables) address n
-  later_word _ grows (in_cache holds) = in_cache (grows.word _ _ holds)
-  later_word _ _ (in_caller holds) = in_caller holds
-  later_word _ _ (in_scratch index inside at holds) = in_scratch index inside at holds
-
-  pub gives_key : {memory : Memory} (table : Table) (count : ℕ)
-      → caller.MayRunOut
-      → const_in table ≡ none
-      → HasKey memory (arguments_of table)
-      → GivesKey caller memory table count
-  gives_key {memory} table _ may_run_out no_const key room index tables has_room _ is_cache grows
-        Then goes_on =
-      let later = with_tables memory tables in
-      let from_run : (frame at i : ℕ) (run : List Table)
-          → IsRun memory frame at run
-          → i < length run
-          → get_elem? (key.first ++ key.second) index ≡ get_elem? run i
-          → (frame ≡ 0 → (n : ℕ) × HasWord caller later (word_at at i) n × Then n later)
-            × (¬ (frame ≡ 0)
-                → (n : ℕ) × HasUnit caller.executable (past at i) n
-                  × Calls caller (room - 1) fetch [ frame, n ] later Then) =
-        λ frame at i run it inside same.
-          let own = element_at run i inside in
-          let is_own : get_elem? (arguments_of table) index ≡ some own.0 =
-            ap (λ all. get_elem? all index) (sym key.is_both) ∙ same ∙ own.1 in
-          let ends : (n : ℕ) → tables.view.table_at n ≡ some own.0 → Then n later = λ n is_table.
-            goes_on n (record {
-              if_given = λ _ found. is_table ∙ sym is_own ∙ found;
-              otherwise = λ lacks. absurd (none-ne-some _ (sym lacks ∙ is_own));
-            }) in
-          elim (it.each i own.0 own.1) [
-            | inl word ↦
-                (λ _. (word.1, later_word tables grows word.2,
-                    ends word.1 (grows.table_at _ _ word.3)),
-                  λ wrong. absurd (wrong word.0))
-            | inr listed ↦ (λ wrong. absurd (omega only (wrong, listed.framed.fits.0)),
-                λ _. (listed.operand.0, listed.operand.1,
-                  fetch_spec caller later (omega only has_room) may_run_out is_cache
-                    (still_framed caller.executable listed.framed grows (keeps_all refl)) _
-                    listed.source (a_table own.0) listed.operand.2 listed.gives Then ends))
-          ] in
-      enter caller (omega only has_room) (refl,
-        λ _ _ _. (length key.first, loads caller later 22 _ omega key.counts.0,
-          (λ in_first. (_, loads caller later 20 _ omega refl, (_,
-            loads caller later 21 _ omega refl,
-            from_run _ _ index key.first key.first_run in_first
-              (in_front key.first key.second index in_first))),
-          λ past_first.
-            let i = index - length key.first in
-            let same : get_elem? (key.first ++ key.second) index ≡ get_elem? key.second i =
-              ap (get_elem? (key.first ++ key.second))
-                (as_numbers index (length key.first + i) (omega only past_first))
-              ∙ in_back key.first key.second i in
-            (length key.first, loads caller later 22 _ omega key.counts.0, (past_first,
-              (length key.second, loads caller later 25 _ omega key.counts.1,
-              (λ outside.
-                let lacks : get_elem? (arguments_of table) index ≡ none =
-                  ap (λ all. get_elem? all index) (sym key.is_both)
-                  ∙ same
-                  ∙ get_elem?-eq-none key.second outside in
-                goes_on 1 (record {
-                  if_given = λ _ found. absurd (none-ne-some _ (sym lacks ∙ found));
-                  otherwise = λ _. grind_qf only no_const;
-                }),
-              λ in_second. (_, loads caller later 23 _ omega refl, (_,
-                loads caller later 24 _ omega refl,
-                from_run _ _ i key.second key.second_run in_second same)))))))))
-
-  abbrev pub Makes : Memory → Table → Postcondition
-  Makes memory table result after =
-      (after.tables.view.table_at result ≡ some table) × (after.scratch_word ≡ memory.scratch_word)
-
-  mod _ (room : ℕ) (memory : Memory) (recipe code kind count : ℕ) (Then : Postcondition) where
-    abbrev Interns : (own : ℕ) → Type 0
-    Interns own = Calls caller (room - 1) intern [ recipe, count, own ] memory Then
-
-    abbrev ForFunction : Type 0
-    ForFunction =
-        (value : ℕ) × Leads caller.executable (past recipe 3) (some value)
-        × (past recipe 3 < 2 ^ 64
-            × ((value ≡ past recipe 3 → caller.MayRunOut)
-                × (¬ (value ≡ past recipe 3)
-                    → (kind ≡ 1 → value + 8 < 2 ^ 64 × Then (value + 8) memory)
-                      × (¬ (kind ≡ 1)
-                          → (code ≡ 0 → Interns value) × (¬ (code ≡ 0) → Interns code)))))
-
-    abbrev InCache : Type 0
-    InCache = (2 ≤ kind → Interns 0) × (kind < 2 → ForFunction)
-
-    checks_count : {tables : List Table}
-        → 0 < room
-        → caller.MayRunOut
-        → HasKey memory tables
-        → HasUnit caller.executable (past recipe 0) kind
-        → HasUnit caller.executable (past recipe 1) count
-        → ((length tables ≡ count) ⊎ (length tables < count × (kind ≡ 4))
-            → (kind ≡ 3
-                → (count ≡ 0
-                    → (position : ℕ) × HasUnit caller.executable (past recipe 3) position
-                      × (past recipe position < 2 ^ 64 × Then (past recipe position) memory))
-                  × (¬ (count ≡ 0) → InCache))
-              × (¬ (kind ≡ 3) → InCache))
-        → Calls caller room apply [ recipe, code ] memory Then
-    checks_count {tables} has_room may_run_out key has_kind has_count goes_on =
-        let sum : length tables ≡ length key.first + length key.second =
-          ap length (sym key.is_both) ∙ length-append key.first key.second in
-        enter caller has_room (refl,
-          λ _ _ _ _. (count, has_count, (length key.first,
-            loads caller memory 22 _ omega key.counts.0, (length key.second,
-            loads caller memory 25 _ omega key.counts.1,
-            (omega only (key.first_run.is_short, key.second_run.is_short), (kind, has_kind,
-            (λ differs. (λ _. may_run_out,
-              λ fewer. (λ _. may_run_out,
-                λ is_impl. goes_on (inr (omega only (sum, differs, fewer), is_impl)))),
-            λ same. goes_on (inl (sum ∙ same)))))))))
-
-  mod _ {room : ℕ} (memory : Memory) (has_room : 7 ≤ room) (may_run_out : caller.MayRunOut)
-      (is_cache : IsCache caller.is_linked memory.tables) (recipe : ℕ) where
-    interns : (item : Item) (table : Table) (count code : ℕ) ⦃has_outer : HasOuter table⦄
-        → caller.executable.recipe_address item ≡ some recipe
-        → HasUnit caller.executable (past recipe 1) count
-        → head_for caller.executable table ≡ some recipe
-        → IsNested caller.executable table
-        → IsCodeOf caller.executable table code
-        → const_in table ≡ none
-        → HasKey memory (arguments_of table)
-        → Returns caller (room - 1) intern [ recipe, count, code ] memory (Makes memory table)
-    interns item table count code ⦃has_outer⦄ has_recipe has_count has_head is_nested is_code
-          no_const key =
-        subst
-          (λ n. Returns caller (room - 1) intern [ recipe, n, code ] memory (Makes memory table))
-          ((counts_of caller.is_linked item recipe has_recipe).0 ∙ ap or_zero has_count)
-          (intern_spec caller table recipe code ⦃has_outer = has_outer⦄ (omega only has_room)
-            may_run_out is_cache has_head is_nested is_code
-            (gives_key table _ may_run_out no_const key))
-
-    head_with : (item : Item) (given count : ℕ)
-        → caller.executable.recipe_address item ≡ some recipe
-        → HasUnit caller.executable (past recipe 1) count
-        → given ≡ count
-        → 0 < count
-        → with_arguments caller.executable item given ≡ some recipe
-    head_with _ given count has_recipe has_count same positive =
-        let own : unit_in caller.executable recipe 1 ≡ count = ap or_zero has_count in
-        ap
-          (λ it.
-            bind it λ at. only_if (ltb 0 given && eqb (unit_in caller.executable at 1) given) at)
-          has_recipe
-        ∙ ap (λ n. only_if (ltb 0 given && eqb n given) recipe) own
-        ∙ grind_qf only (same, positive)
-
-    pub applies_type : (id : TypeId) (values : List Concrete)
-        → caller.executable.recipe_address (type_item id) ≡ some recipe
-        → HasKey memory (map value_table values)
-        → Returns caller room apply
-            [ recipe, 0 ]
-            memory
-            (Makes memory (value_table (instance_of id (to_args values))))
-    applies_type id values has_recipe key Then goes_on =
-        let at : TypeAt caller.is_linked id recipe =
-          recipe_at caller.is_linked (type_item id) recipe has_recipe in
-        let header = type_header_at caller.is_linked at in
-        checks_count room memory recipe 0 3 _ Then (omega only has_room) may_run_out key header.0
-          header.1
-          λ enough.
-            let as_many : length values ≡ at.definition.generics.parameter_count =
-              omega only (enough, length-map values value_table) in
-            (λ _.
-                (λ is_plain.
-                    let place =
-                      plain_type_table caller is_cache id recipe has_recipe
-                        (header.1 ∙ ap some is_plain) in
-                    (place.0, place.1, (place.2,
-                      goes_on _ memory (unchanged caller memory is_cache)
-                        (place.3
-                            ∙ ap (λ own. some (value_table (instance_of id (to_args own))))
-                                (sym (with_none_after [] values (as_many ∙ is_plain))),
-                          refl))),
-                  λ is_generic.
-                    (λ _.
-                        interns (type_item id) (value_table (instance_of id (to_args values))) _ 0
-                          has_recipe header.1
-                          (head_with (type_item id) _ _ has_recipe header.1
-                            (ap length (from_args-to_args values) ∙ as_many)
-                            (omega only is_generic))
-                          tt refl refl
-                          (subst⁻¹ (λ own. HasKey memory (map value_table own))
-                            (from_args-to_args values) key)
-                          Then goes_on,
-                      λ wrong. absurd (omega only wrong))),
-              λ wrong. absurd (wrong refl))
-
-    pub applies_impl : (id : ImplId) (values : List Concrete)
-        → caller.executable.recipe_address (impl_item id) ≡ some recipe
-        → HasKey memory (map value_table values)
-        → Returns caller room apply
-            [ recipe, 0 ]
-            memory
-            (Makes memory (value_table (witness_of id (to_args values))))
-    applies_impl id values has_recipe key Then goes_on =
-        let at : ImplAt caller.is_linked id recipe =
-          recipe_at caller.is_linked (impl_item id) recipe has_recipe in
-        let header = impl_units caller.is_linked at in
-        let given = length (from_args (to_args values)) in
-        checks_count room memory recipe 0 4 _ Then (omega only has_room) may_run_out key header.kind
-          header.arguments
-          λ enough.
-            let few : given ≤ at.impl.generics.parameter_count =
-              omega only
-                (enough, length-map values value_table, ap length (from_args-to_args values)) in
-            (λ wrong. absurd (omega only wrong),
-              λ _.
-                (λ _.
-                    interns (impl_item id) (value_table (witness_of id (to_args values))) _ 0
-                      has_recipe header.arguments
-                      (ap
-                          (λ it.
-                            bind it
-                              λ own. only_if (leb given (unit_in caller.executable own 1)) own)
-                          has_recipe
-                        ∙ ap (λ n. only_if (leb given (or_zero n)) recipe) header.arguments
-                        ∙ grind_qf only few)
-                      tt refl refl
-                      (subst⁻¹ (λ own. HasKey memory (map value_table own))
-                        (from_args-to_args values) key)
-                      Then goes_on,
-                  λ wrong. absurd (omega only wrong)))
-
-    pub applies_scope : (id : ℕ) (witness : Concrete) (enclosing : Table)
-        → HasOuter (scope_table id witness enclosing)
-        → caller.executable.recipe_address (scope_item id) ≡ some recipe
-        → IsNested caller.executable (scope_table id witness enclosing)
-        → 0 < length (arguments_of (scope_table id witness enclosing))
-        → HasKey memory (arguments_of (scope_table id witness enclosing))
-        → Returns caller room apply
-            [ recipe, 0 ]
-            memory
-            (Makes memory (scope_table id witness enclosing))
-    applies_scope id witness enclosing has_outer has_recipe is_nested positive key Then goes_on =
-        let at : CodeAt caller.is_linked (scope_item id) recipe =
-          recipe_at caller.is_linked (scope_item id) recipe has_recipe in
-        let header = code_header caller.is_linked at in
-        checks_count room memory recipe 0 2 _ Then (omega only has_room) may_run_out key header.0
-          header.1
-          λ enough. (λ wrong. absurd (omega only wrong),
-            λ _.
+                [ element, size ]
+              ≡ some [ first.0, other ] =
+          λ _ same. grind_qf only (first.2, second.2, same) in
+        let wanted : (n : Option ℕ)
+            → as_const second.0 ≡ n
+            → bind
+                (value_at caller.executable.program.declarations (depth_limit caller.executable)
+                  table now element)
+                (λ ty.
+                  bind
+                    (bind
+                      (value_at caller.executable.program.declarations
+                        (depth_limit caller.executable) table now size)
+                      as_const)
+                    λ k. some (a_value (make ty k)))
+              ≡ bind n λ k. some (a_value (make first.0 k)) =
+          λ _ same i. bind (first.2 i) λ ty.
+            bind ((ap (λ it. bind it as_const) second.2 ∙ same) i)
+              λ k. some (a_value (make ty k)) in
+        let pair = descriptor (record { id = 0; generic_args = [ first.0, second.0 ] }) in
+        enter caller (omega only has_room) (refl,
+          λ _ _ _. (head, has_head, (omega, (head, has_head, (omega,
+            dispatch fits (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
               (λ _.
-                  interns (scope_item id) (scope_table id witness enclosing) _ 0
-                    ⦃has_outer = has_outer⦄ has_recipe header.1
-                    (head_with (scope_item id) _ _ has_recipe header.1 (omega only enough)
-                      (omega only (enough, positive)))
-                    is_nested refl refl key Then goes_on,
-                λ wrong. absurd (omega only wrong)))
+                (λ _.
+                    gives_key caller pair 2 may_run_out refl
+                      (listed_key memory may_run_out is_cache framed _ _ [ element, size ]
+                        [ first.0, second.0 ] listed.0 listed.1 (both _ refl))
+                      (room - 1) 1 memory.tables (omega only has_room) omega is_cache (same_view _)
+                      _
+                      λ _ word.
+                        let it =
+                          head_at caller.is_linked is_cache second.0 (word.if_given _ refl) in
+                        (it.n, in_cache it.has_word,
+                          (λ other. may_abort (
+                            wanted none (elim (inspect (as_const second.0)) [
+                              | inl lacks ↦ lacks
+                              | inr has ↦ absurd (grind_qf only (it.tells.if_const, other, has.1))
+                            ])),
+                          λ is_const.
+                            let n =
+                              const_is second.0 (grind_qf only (it.tells.if_const, is_const)) in
+                            interns_built_in (make first.0 n.0) own [ element, size ]
+                              [ first.0, a_const n.0 ] has_own listed (both _ n.1)
+                              (is_made first.0 n.0).0 as_many (is_made first.0 n.0).1
+                              (is_made first.0 n.0).2 Then
+                              λ result after later made kept.
+                                goes_on result after later
+                                  (_, wanted (some n.0) (ap as_const n.1), made, kept))),
+                  λ wrong. absurd (wrong listed.0)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              λ wrong. absurd (omega only (wrong, is_opcode)))))))
 
-    no_distance : (at : ℕ)
-        → HasEntries caller.executable recipe (number_entries 0) at
-        → Leads caller.executable at (some at)
-    no_distance at zeros =
-        let two : (address size : ℕ)
-            → HasUnit caller.executable address 0
-            → number_at caller.executable size (past address 1) ≡ some 0
-            → number_at caller.executable (suc (suc size)) address ≡ some 0 =
-          λ address size holds rest.
-            let first = byte_at caller.is_linked 1 address 0 holds in
-            let second = byte_at caller.is_linked 0 (address + 1) first.1 first.3 in
-            let low : caller.executable.byte address ≡ some 0 =
-              first.2 ∙ ap some (omega only first.4) in
-            let high : caller.executable.byte (address + 1) ≡ some 0 =
-              second.2 ∙ ap some (omega only (first.4, second.4)) in
-            let others : number_at caller.executable size (address + 1 + 1) ≡ some 0 =
-              ap (number_at caller.executable size)
-                (as_numbers (address + 1 + 1) (past address 1) omega)
-              ∙ rest in
-            λ i. bind (low i) λ a.
-              bind (bind (high i) λ b. bind (others i) λ c. some (b + 256 * c))
-                λ d. some (a + 256 * d) in
-        (0, at, two _ 6 zeros.0 (two _ 4 zeros.1.0 (two _ 2 zeros.1.1.0 zeros.1.1.1.0)), refl,
-          omega only (unit_fits caller.is_linked at 0 zeros.0).1)
+    constructs_const : (n : ℕ)
+        → head % 16 ≡ 4
+        → HasNumber caller.executable recipe at (head / 16) n
+        → Constructs (some (a_value (a_const n)))
+    constructs_const n is_opcode listed Then goes_on =
+        let place = caller.scratch_address + 8 * key_words in
+        let with_key = keyed caller (with_scratch caller key_words n with_items) 0 place 1 in
+        let gives : GivesKey caller with_key (value_table (a_const n)) 1 =
+          λ _ index tables enough is_first _ _ _ next.
+            let later = with_tables with_key tables in
+            enter caller (omega only enough) (refl,
+              λ _ _ _. (1, loads caller later 22 1 omega refl,
+                (λ _. (0, loads caller later 20 0 omega refl, (place,
+                  loads caller later 21 place omega refl,
+                  (λ _. (n, in_scratch 26 (record { is_below = omega }) (omega only is_first) refl,
+                    next n (record {
+                      if_given = λ _ wrong. absurd (none-ne-some _ wrong);
+                      otherwise = λ _. refl;
+                    })),
+                  λ wrong. absurd (wrong refl)))),
+                λ wrong. absurd (omega only (wrong, is_first))))) in
+        enter caller (omega only has_room) (refl,
+          λ _ _ _. (head, has_head, (omega, (head, has_head, (omega,
+            dispatch fits (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ _. (fits,
+                number_at_spec caller with_items recipe (past at 4) n (omega only has_room)
+                  listed.units listed.fits _
+                  (λ is_nothing.
+                      let is_table = is_cache.has_constants.table_at _ _ (
+                        caller.is_linked.all_constants
+                          (caller.executable.built_in_address + 8 * zero_const) _ (is_zero refl)) in
+                      (omega only (table_fits caller.is_linked is_cache is_table).1,
+                        goes_on _ with_items (unchanged caller with_items is_cache) (_, refl,
+                          is_table ∙ ap (λ own. some (value_table (a_const own))) (sym is_nothing),
+                          sets_key caller memory frame (past at 4) (head / 16))),
+                    λ is_positive. (below_frames caller omega, (below_frames caller omega,
+                      (omega only caller.scratch_fits, (below_frames caller omega,
+                      (below_frames caller omega, (below_frames caller omega,
+                      intern_spec caller {memory = with_key} (value_table (a_const n)) const_head 0
+                        (omega only has_room) may_run_out is_cache
+                        (grind_qf only (is_positive, listed.fits)) tt refl gives Then
+                        λ result after later made.
+                          let kept : OnlyKey caller memory.scratch_word with_key.scratch_word =
+                            only_key caller λ _ outside. grind_qf only outside in
+                          goes_on result after later
+                            (_, refl, made.0, still_only_key caller kept made.1))))))))))
+              λ wrong. absurd (omega only (wrong, is_opcode)))))))
 
-    pub applies_function : (id : FunctionId) (values : List Concrete) (code : ℕ)
-        → caller.executable.recipe_address (function_item id) ≡ some recipe
-        → HasKey memory (map value_table values)
-        → (¬ (code ≡ 0)
-            → IsCodeFor caller.executable (record { id = id; generic_args = values }) code)
-        → Returns caller room apply
-            [ recipe, code ]
-            memory
-            (Makes memory (descriptor (record { id = id; generic_args = values })))
-    applies_function id values code has_recipe key is_code Then goes_on =
-        let at : CodeAt caller.is_linked (function_item id) recipe =
-          recipe_at caller.is_linked (function_item id) recipe has_recipe in
-        let header = code_header caller.is_linked at in
-        let callee : Callee = record { id = id; generic_args = values } in
-        let kind : ℕ = cond (eqb at.needs.generics.parameter_count 0) 1 0 in
-        let small : kind < 2 = grind_qf in
-        let fits : past recipe 3 < 2 ^ 64 =
-          omega only (recipe_fits caller.is_linked (function_item id) recipe has_recipe).1 in
-        let target = λ (own : FunctionId).
-          cond (eqb kind plain_kind)
-            (bind (caller.executable.descriptor_address own) λ it. some (it - 8))
-            (caller.executable.code_address own) in
-        checks_count room memory recipe code kind _ Then (omega only has_room) may_run_out key
-          header.0 header.1
-          λ enough.
-            let as_many : length values ≡ at.argument_count =
-              omega only (enough, small, length-map values value_table) in
-            let counts = at.is_recipe.counts id refl in
-            let by_thunk : (own : Recipe) (thunk : Option FunctionId)
-                → HasCode caller.executable recipe kind own thunk at.row
-                → ((other : FunctionId)
-                    → thunk ≡ some other
-                    → function_item id ≡ function_item other)
-                → ForFunction room memory recipe code kind at.argument_count Then =
-              λ _. elim [
-                | none ↦ λ has _. (past recipe 3, no_distance (past recipe 3) has.code, (fits,
-                    (λ _. may_run_out, λ wrong. absurd (wrong refl))))
-                | some other ↦ λ has is_own.
-                    let to = leads_to caller.is_linked (past recipe 3) (target other) has.code in
-                    let leads : target id ≡ some to.0 =
-                      ap target (let same : id ≡ other = cc only (is_own other refl) in same)
-                      ∙ to.1 in
-                    (to.0, to.2, (fits, (λ _. may_run_out,
-                      λ _.
-                        (λ is_plain.
-                            let own =
-                              bind_found (caller.executable.descriptor_address id)
-                                (λ it. some (it - 8)) {b = to.0}
-                                (grind_qf only (leads, is_plain)) in
-                            let is_table = is_cache.has_constants.table_at _ _ (
-                              caller.is_linked.all_constants own.0 _
-                                (is_plain_function id own.1)) in
-                            let inside = table_fits caller.is_linked is_cache is_table in
-                            let same : to.0 + 8 ≡ own.0 =
-                              omega only (inside.0, same_inside own.2) in
-                            (omega only (same, inside.1),
-                              goes_on _ memory (unchanged caller memory is_cache)
-                                (ap memory.tables.view.table_at same
-                                    ∙ is_table
-                                    ∙ ap
-                                        (λ all. some (descriptor
-                                            (record { id = id; generic_args = all })))
-                                        (sym (
-                                          with_none_after [] values
-                                            (grind_qf only (as_many, counts, is_plain)))),
-                                  refl)),
-                          λ is_generic.
-                            let makes : (n : ℕ)
-                                → IsCodeFor caller.executable callee n
-                                → Calls caller (room - 1) intern [ recipe, at.argument_count, n ]
-                                    memory Then =
-                              λ n right.
-                                interns (function_item id) (descriptor callee) _ n has_recipe
-                                  header.1
-                                  (head_with (function_item id) _ _ has_recipe header.1 as_many
-                                    (grind_qf only (counts, is_generic)))
-                                  tt right refl key Then goes_on in
-                            (λ _. makes to.0 (record {
-                              choice = 0;
-                              id = id;
-                              is_chosen = refl;
-                              is_at = grind_qf only (leads, is_generic);
-                            }),
-                              λ given. makes code (is_code given))))))
-              ] in
-            (λ wrong. absurd (omega only (small, wrong)),
-              λ _. (λ wrong. absurd (omega only (small, wrong)),
-                λ _. by_thunk _ at.thunk at.has at.own_thunk))
+    owner_is : (found : Option Found) (source : Source) (index : ℕ)
+        → found_at caller.executable.program.declarations
+            (depth_limit caller.executable)
+            table now source
+          ≡ found
+        → is_some (
+            result_of caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table now
+              (taking_argument source index))
+          ≡ true
+        → (owner : Table) × (own : Table) × (found ≡ some (a_table owner))
+          × (get_elem? (arguments_of owner) index ≡ some own)
+    owner_is (some (a_table owner)) _ index same has =
+        elim (inspect (get_elem? (arguments_of owner) index)) [
+          | inl lacks ↦ absurd (grind_qf only (same, has, lacks))
+          | inr it ↦ (owner, it.0, refl, it.1)
+        ]
+    owner_is none _ _ same has = absurd (grind_qf only (same, has))
+    owner_is (some (a_method _ _ _)) _ _ same has = absurd (grind_qf only (same, has))
+    owner_is (some (a_constant _ _)) _ _ same has = absurd (grind_qf only (same, has))
+    owner_is (some (a_dyn _)) _ _ same has = absurd (grind_qf only (same, has))
+    owner_is (some (an_offset _ _)) _ _ same has = absurd (grind_qf only (same, has))
+    owner_is (some (a_field _ _)) _ _ same has = absurd (grind_qf only (same, has))
+
+    pub construct_spec : (destination : Source) (action : Action)
+        → head % 16 ≡ opcode_for action
+        → opcode_for action ≤ argument_step
+        → ¬ (opcode_for action ≡ part_step)
+        → HasAction caller.executable recipe at (head / 16) action
+        → CanTake caller.executable.program.declarations
+            (depth_limit caller.executable)
+            table now
+            (assigns destination action)
+        → (result_of caller.executable.program.declarations
+                (depth_limit caller.executable)
+                table now action
+              ≡ none
+            → caller.MayAbort)
+        → Constructs (
+            result_of caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table now action)
+    construct_spec _ (applying (type_item id) sources) is_opcode _ _ listed have _ =
+        let values =
+          value_in
+            (traverse
+              (value_at caller.executable.program.declarations (depth_limit caller.executable) table
+                now)
+              sources)
+            have in
+        constructs_item (type_item id) sources values.0 _ is_opcode listed values.1 refl
+          λ with_key to valid has_recipe key.
+            applies_type caller with_key (omega only has_room) may_run_out valid to id values.0
+              has_recipe key
+    construct_spec _ (applying (impl_item id) sources) is_opcode _ _ listed have _ =
+        let values =
+          value_in
+            (traverse
+              (value_at caller.executable.program.declarations (depth_limit caller.executable) table
+                now)
+              sources)
+            have in
+        constructs_item (impl_item id) sources values.0 _ is_opcode listed values.1 refl
+          λ with_key to valid has_recipe key.
+            applies_impl caller with_key (omega only has_room) may_run_out valid to id values.0
+              has_recipe key
+    construct_spec _ (applying (function_item id) sources) is_opcode _ _ listed have _ =
+        let values =
+          value_in
+            (traverse
+              (value_at caller.executable.program.declarations (depth_limit caller.executable) table
+                now)
+              sources)
+            have in
+        constructs_item (function_item id) sources values.0 _ is_opcode listed values.1 refl
+          λ with_key to valid has_recipe key.
+            applies_function caller with_key (omega only has_room) may_run_out valid to id values.0
+              0 has_recipe key λ wrong. absurd (wrong refl)
+    construct_spec _ (applying (scope_item _) _) _ _ _ _ wrong _ = absurd wrong
+    construct_spec _ (applying (startup_item _) _) _ _ _ _ wrong _ = absurd wrong
+    construct_spec _ (applying_witness source more) is_opcode _ _ listed have may_abort =
+        λ Then goes_on.
+          let it = first_value table now source more have in
+          let wanted : result_of caller.executable.program.declarations
+                (depth_limit caller.executable) table now (applying_witness source more)
+              ≡ bind (apply_witness it.1 it.0) λ own. some (a_value own) =
+            λ i.
+              bind (it.3 i)
+                λ values. bind (bind (it.2 i) (apply_witness values)) λ own. some (a_value own) in
+          let fails : (value : Concrete)
+              → is_witness_value value ≡ false
+              → bind (apply_witness it.1 value) (λ own. some (a_value own)) ≡ none =
+            elim [
+              | witness_of _ _ ↦ λ wrong. absurd (cc only wrong)
+              | scalar _ ↦ λ _. refl
+              | instance_of _ _ ↦ λ _. refl
+              | a_const _ ↦ λ _. refl
+              | array_of _ _ ↦ λ _. refl
+              | simd_of _ _ ↦ λ _. refl
+              | maybe_uninit_of _ ↦ λ _. refl
+            ] in
+          enter caller (omega only has_room) (refl,
+            λ _ _ _. (head, has_head, (omega, (head, has_head, (omega,
+              dispatch fits (λ wrong. absurd (omega only (wrong, is_opcode)))
+                (λ _.
+                  apply_witness_spec with_items may_run_out is_cache
+                    (framed_after_key caller framed (same_view _)
+                      (sets_key caller memory frame (past at 4) (head / 16)))
+                    at head source more it.0 it.1 (omega only has_room) has_head listed it.2 it.3
+                    (λ no. may_abort (wanted ∙ fails it.0 no)) Then
+                    λ result after later made. goes_on result after later (a_value made.0,
+                      wanted ∙ ap (λ own. bind own λ value. some (a_value value)) made.1, made.2,
+                      record {
+                        deepest = made.3.deepest;
+                        frames =
+                            keeps_both (sets_key caller memory frame (past at 4) (head / 16)).frames
+                              made.3.frames;
+                      }))
+                (λ wrong. absurd (omega only (wrong, is_opcode)))
+                (λ wrong. absurd (omega only (wrong, is_opcode)))
+                λ wrong. absurd (omega only (wrong, is_opcode)))))))
+    construct_spec _ (making_array element size) is_opcode _ _ listed have may_abort =
+        constructs_repeated (λ ty n. array_of ty n) array_head element size is_opcode listed.0
+          listed.1 have refl (λ _ _. (refl, refl, refl)) may_abort
+    construct_spec _ (making_simd lane size) is_opcode _ _ listed have may_abort =
+        constructs_repeated (λ ty n. simd_of ty n) simd_head lane size is_opcode listed.0 listed.1
+          have refl (λ _ _. (refl, refl, refl)) may_abort
+    construct_spec _ (making_maybe_uninit inner) is_opcode _ _ listed have _ = λ Then goes_on.
+        let it = first_value table now inner [] have in
+        enter caller (omega only has_room) (refl,
+          λ _ _ _. (head, has_head, (omega, (head, has_head, (omega,
+            dispatch fits (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ _. (λ wrong. absurd (omega only (wrong, listed.1.0)),
+                λ _.
+                  interns_built_in (maybe_uninit_of it.0) maybe_uninit_head [ inner ] [ it.0 ]
+                    listed.0 listed.1 (grind_qf only it.2) refl refl refl refl Then
+                    λ result after later made kept. goes_on result after later (_,
+                      ap (λ own. bind own λ ty. some (a_value (maybe_uninit_of ty))) it.2, made,
+                      kept)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              λ wrong. absurd (omega only (wrong, is_opcode)))))))
+    construct_spec _ (making_const n) is_opcode _ _ listed _ _ = constructs_const n is_opcode listed
+    construct_spec _ (taking_argument source index) is_opcode _ _ listed has _ = λ _ goes_on.
+        let it = owner_is _ source index refl has in
+        enter caller (omega only has_room) (refl,
+          λ _ _ _. (head, has_head, (omega, (head, has_head, (omega,
+            dispatch fits (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              (λ wrong. absurd (omega only (wrong, is_opcode)))
+              λ _. (listed.0.0, listed.0.1,
+                fetch_spec caller with_items (omega only has_room) may_run_out is_cache
+                  (framed_after_key caller framed (same_view _)
+                    (sets_key caller memory frame (past at 4) (head / 16)))
+                  _ source (a_table it.0) listed.0.2 it.2 _
+                  λ _ is_table.
+                    let word =
+                      argument_word caller.is_linked is_cache it.0 is_table index it.1 it.3 in
+                    (index, listed.1, (word.0, in_cache word.1,
+                      goes_on word.0 with_items (unchanged caller with_items is_cache)
+                        (a_table it.1, grind_qf only (it.2, it.3), word.2,
+                          sets_key caller memory frame (past at 4) (head / 16))))))))))
+    construct_spec _ (taking_part _ _) _ _ wrong _ _ _ = absurd (wrong refl)
+    construct_spec _ (taking_constant _ _) _ wrong _ _ _ _ = absurd (omega only wrong)
+    construct_spec _ (taking_method _ _ _) _ wrong _ _ _ _ = absurd (omega only wrong)
+    construct_spec _ (making_vtable _) _ wrong _ _ _ _ = absurd (omega only wrong)
+    construct_spec _ (finding_offset _ _) _ wrong _ _ _ _ = absurd (omega only wrong)
+    construct_spec _ (finding_field _ _) _ wrong _ _ _ _ = absurd (omega only wrong)
+    construct_spec _ (applying_with_code _ _ _) _ wrong _ _ _ _ = absurd (omega only wrong)

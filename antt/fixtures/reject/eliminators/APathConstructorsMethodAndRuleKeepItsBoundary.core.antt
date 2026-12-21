@@ -1,7 +1,10 @@
--- expect: reject [BoundaryMismatch] f6
+-- expect: reject [BoundaryMismatch] f5
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The text of `APathConstructorsMethodKeepsItsBoundary` under other names.
+-- The method for a path constructor has the dependent reading of the constructor's faces for its
+-- boundary (docs/kernel/hits.md). Here the method `⟨i⟩ zero` does not end at `suc zero`. A checker
+-- whose method type had no boundary would admit this whole file, which ends in a closed term of
+-- `Empty`.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -18,16 +21,16 @@ data Id (A : Type 0) (a : A) : A → Type 0 where
 IsZero : ℕ → Type 0
 IsZero = λ k. elim ℕ {1} (λ _. Type 0) Unit (λ _ _. Empty) k
 
-data M6 : Type 0 where
-  z6 : M6
-  o6 : M6
-  s6 : (k6 : 𝕀) → M6 [k6 = 0 ↦ z6 | k6 = 1 ↦ o6]
+data M5 : Type 0 where
+  z5 : M5
+  o5 : M5
+  s5 : (i : 𝕀) → M5 [i = 0 ↦ z5 | i = 1 ↦ o5]
 
-f6 : M6 → ℕ
-f6 = λ x. elim M6 {0} (λ _. ℕ) zero (suc zero) (⟨i⟩ zero) x
+f5 : M5 → ℕ
+f5 = λ x. elim M5 {0} (λ _. ℕ) zero (suc zero) (⟨i⟩ zero) x
 
-p6 : Path ℕ zero (suc zero)
-p6 = ⟨i⟩ f6 (s6 i)
+p5 : Path ℕ zero (suc zero)
+p5 = ⟨i⟩ f5 (s5 i)
 
 boom : Empty
-boom = coe 0 1 (i. IsZero (p6 @ i)) tt
+boom = coe 0 1 (i. IsZero (p5 @ i)) tt

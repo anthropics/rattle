@@ -1,369 +1,292 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Granlund and Montgomery's division by a multiplication, in the three forms that a 64-bit
--- multiplier allows.
-from Prim.Native.Nat use bit_or, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+-- A signed division by a product: the multiplier rounds up, so what the lines give lies one below
+-- the quotient of a negative dividend.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.machine.specs.Sizes use size
 from Rattle.machine.types use Size
-from Rattle.mid.specs.Ops use bin
 from Rattle.mid.types use BinOp
-from Rattle.walk_rules.specs.Lemmas.Arith use add_is, plus
+from Rattle.walk_rules.specs.Lemmas.Arith use P, at_low_l, back, low-lt, sub_is
+from Rattle.walk_rules.specs.Lemmas.Bits use and_comm_word, and_is, and_low
+from Rattle.walk_rules.specs.Lemmas.DivideByProduct use
+    Reciprocal, by_product, high_le, high_word_lem, quotient_digits
 from Rattle.walk_rules.specs.Lemmas.Products use mul_is
 from Rattle.walk_rules.specs.Lemmas.Shifts use count-number, shr_is
-from Rattle.walk_rules.specs.Words use at
-from RattleLemmas.Proofs.Numbers use div-two-pow-div
-from native.Bits use
-    mul-two-pow-bit_or, two-pow-le-two-pow, two-pow-le-two-pow as pow_mono, two-pow-pos
-from native.Decide use dec_lt, ℕ_discrete as dec_eq
+from Rattle.walk_rules.specs.Lemmas.Signs use extend-neg, extend_pos, half, half_twice, sx
+from Rattle.walk_rules.specs.Lemmas.Turns use sar_negative, sar_positive
+from Rattle.walk_rules.specs.Words use at, low
+from RattleLemmas.Proofs.Numbers use div-two-pow-div, mul-add-mod_of_lt
+from RattleLemmas.Widths use w32, w64
+from RattleLemmas.Words use sign_extend, truncate
+from native.Bits use bit_and-zero, two-pow-le-two-pow, two-pow-le-two-pow as pow_mono, two-pow-pos
+from native.Decide use dec_lt
 from native.Nat use
-    div-add-mod', div-eq_of_lt, div-eq_of_lt-le, div-le_of_le-mul, div-le_self, div-mul-le_self,
-    le-div_iff_mul-le, le_of_mul-le-mul_right, lt_of_le_of_lt, lt_of_mul-lt-mul_right, lt_of_not-le,
-    mod-eq_of_lt, mod-lt, mul-add, mul-add-div_right, mul-le-mul_left, mul-le-mul_right,
-    mul-lt-mul_of_pos_right, pow-add, sub-le, zero-add
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+    add-mod_right, div-add-mod', div-eq_of_lt, div-eq_of_lt-le, div-le_self, le_of_mul-le-mul_right,
+    lt_of_mul-lt-mul_right, mod-eq_of_lt, mod-lt, mod_self, mul-le-mul, mul-le-mul_left,
+    mul-le-mul_right, pow-add, zero-mod
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- q and r are the quotient and the remainder of 2 ^ k by d
-pub record Reciprocal (k d q r : ℕ) : Type 0 where
-  pub whole : q * d + r ≡ 2 ^ k
-  pub small : r < d
+-- what the lines leave for a word x: its quotient, or where it is negative one less than the
+-- quotient
+abbrev pub Floors : Size → ℕ → ℕ → ℕ → Type 0
+Floors s d x f =
+    ((low s x < half (size s)) × (f ≡ low s x / d))
+    ⊎ ((half (size s) ≤ low s x) × (f ≡ P s - 1 - (P s - low s x) / d))
 
--- The multiplier q + 1 times d is d - r above 2 ^ k. That error, times a, must stay below 2 ^ k.
-pub by_product :
-    {k d q r : ℕ} → Reciprocal k d q r → (a : ℕ) → a * (d - r) < 2 ^ k → a * (q + 1) / 2 ^ k ≡ a / d
-by_product {k} {d} {q} {r} rec a close =
-    let n = 2 ^ k in
+-- the lines at 32 bits: a product of the word, with its sign extended, by m
+abbrev pub half_floor : ℕ → ℕ → ℕ → ℕ
+half_floor m p x = at Size.S64 BinOp.Sar (at Size.S64 BinOp.Mul (sx w32 w64 x) m) p
+
+-- the lines at 64 bits: the upper half of a product, less m where the word is negative
+abbrev pub word_floor : ℕ → ℕ → ℕ → ℕ
+word_floor m l x =
+    at Size.S64 BinOp.Sar
+      (at Size.S64 BinOp.Sub (at Size.S64 BinOp.MulHigh x m)
+        (at Size.S64 BinOp.And (at Size.S64 BinOp.Sar x 63) m))
+      l
+
+-- The multiplier q + 1 times n lies above n / d, and by less than one, where the error stays within
+-- 2 ^ k.
+pub near_above : {k d q r : ℕ}
+    → Reciprocal k d q r
+    → (n : ℕ) → 0 < n
+    → n * (d - r) ≤ 2 ^ k
+    → (n * (q + 1) - 1) / 2 ^ k ≡ n / d
+near_above {k} {d} {q} {r} rec n some close =
+    let p = 2 ^ k in
     let e = d - r in
-    let above : (q + 1) * d ≡ n + e = omega rec in
-    let scaled : a * (q + 1) * d ≡ a * n + a * e = omega (ap (λ (x : ℕ). a * x) above) in
+    let above : (q + 1) * d ≡ p + e = omega rec in
+    let scaled : n * (q + 1) * d ≡ n * p + n * e = omega (ap (λ (x : ℕ). n * x) above) in
     let pos : 0 < d = omega rec in
-    let split = div-add-mod' a d in
-    let rest = mod-lt a pos in
-    let from : a / d * d ≤ a = omega in
-    let upto : a + 1 ≤ (a / d + 1) * d = omega in
-    div-eq_of_lt-le n (le_of_mul-le-mul_right (omega (mul-le-mul_right n from)) pos)
-      (lt_of_mul-lt-mul_right d (omega (mul-le-mul_right n upto)))
+    let some_e : 1 ≤ e = omega rec in
+    let error : n * 1 ≤ n * e = mul-le-mul_left n some_e in
+    let split = div-add-mod' n d in
+    let rest = mod-lt n pos in
+    let from : n / d * d ≤ n = omega in
+    let upto : n + 1 ≤ (n / d + 1) * d = omega in
+    let lower : n / d * p < n * (q + 1) =
+      lt_of_mul-lt-mul_right d (omega (mul-le-mul_right p from)) in
+    let upper : n * (q + 1) ≤ (n / d + 1) * p =
+      le_of_mul-le-mul_right (omega (mul-le-mul_right p upto)) pos in
+    div-eq_of_lt-le p omega omega
 
--- With m = (2 ^ 64 - 1) / d, m * d is at most d below 2 ^ 64.
-under : (d : ℕ) → 0 < d → ((2 ^ 64 - 1) / d * d < 2 ^ 64) × (2 ^ 64 ≤ (2 ^ 64 - 1) / d * d + d)
-under d pos =
-    let split = div-add-mod' (2 ^ 64 - 1) d in let rest = mod-lt (2 ^ 64 - 1) pos in (omega, omega)
+-- a number up to 2 ^ a times the error of a divisor below 2 ^ (l + 1)
+error_bound : (n e a l : ℕ) → n ≤ 2 ^ a → e ≤ 2 ^ suc l → n * e ≤ 2 ^ (a + suc l)
+error_bound n e a l few small = rw (pow-add 2 a (suc l)) (mul-le-mul few small)
 
--- m * d is e below n, and the quotient of a times e is at most m.
-down_by : (n a d m e : ℕ) → m * d + e ≡ n → 0 < e → 0 < d → a / d * e ≤ m → (a + 1) * m / n ≡ a / d
-down_by n a d m e whole some pos close =
-    let q = a / d in
-    let s = a % d in
-    let split : q * d + s ≡ a = div-add-mod' a d in
-    let rest : s < d = mod-lt a pos in
-    let product : (a + 1) * m ≡ (q * d + s + 1) * m = ap (λ (x : ℕ). (x + 1) * m) (sym split) in
-    let scaled : q * (m * d + e) ≡ q * n = ap (λ (x : ℕ). q * x) whole in
-    let next : s + 1 ≤ d = omega in
-    let part : (s + 1) * m ≤ d * m = mul-le-mul_right m next in div-eq_of_lt-le n omega omega
+-- the product of a negative number: m times the word a = p - n lies t = n * m below a multiple of p
+wrapped : (p a n m t : ℕ) → a + n ≡ p → t ≡ n * m → 0 < t → t ≤ p → a * m % p ≡ p - t
+wrapped p a n zero t whole is some most = absurd omega
+wrapped p a n (suc k) t whole is some most =
+    let sum : a * suc k + n * suc k ≡ p * suc k = omega (ap (λ (z : ℕ). z * suc k) whole) in
+    let parts : a * suc k ≡ k * p + (p - t) = omega in
+    ap (λ (x : ℕ). x % p) parts ∙ mul-add-mod_of_lt k omega
 
-pub by_down : (a d : ℕ) → a < 2 ^ 32 → 0 < d → (a + 1) * ((2 ^ 64 - 1) / d) / 2 ^ 64 ≡ a / d
-by_down a d small pos =
-    let m = (2 ^ 64 - 1) / d in
-    let bounds = under d pos in
-    let e = 2 ^ 64 - m * d in
-    let whole : m * d + e ≡ 2 ^ 64 = omega bounds.0 in
-    let most : e ≤ d = omega bounds.1 in
-    let close : a / d * e ≤ m = elim (dec_lt d (2 ^ 32)) [
-      | yes narrow ↦
-          let least : 2 ^ 32 * d ≤ 2 ^ 64 - 1 = omega (mul-le-mul_left (2 ^ 32) narrow) in
-          let big : 2 ^ 32 ≤ m = (le-div_iff_mul-le pos).1 least in
-          let first : a / d * e ≤ a / d * d = mul-le-mul_left (a / d) most in
-          let second : a / d * d ≤ a = div-mul-le_self a d in omega
-      | no wide ↦ let none : a / d ≡ 0 = div-eq_of_lt omega in rw none omega
-    ] in
-    down_by (2 ^ 64) a d m e whole (omega bounds.0) pos close
+-- a shift of a word of 64 bits, with its sign clear
+sar_clear : (v n : ℕ) → v < 2 ^ 63 → n < 64 → at Size.S64 BinOp.Sar v n ≡ v / 2 ^ n
+sar_clear v n small few =
+    let same : low Size.S64 v ≡ v = mod-eq_of_lt omega in
+    sar_positive Size.S64 v n (rw same small)
+    ∙ shr_is Size.S64 v n
+    ∙ rw (same, count-number Size.S64 n few) (ap (λ (a : ℕ). a) omega)
 
-Near-by : (n a d m e : ℕ)
-    → m * d + e ≡ n
-    → e ≤ d
-    → 0 < n
-    → 0 < d
-    → a < n
-    → (a * m / n ≤ a / d) × (a / d ≤ a * m / n + 1)
-Near-by n a d m e whole most power pos word =
-    let h = a * m / n in
-    let scaled : a * (m * d + e) ≡ a * n = ap (λ (x : ℕ). a * x) whole in
-    let split : h * n + a * m % n ≡ a * m = div-add-mod' (a * m) n in
-    let rest : a * m % n < n = mod-lt (a * m) power in
-    let from : h * n ≤ a * m = omega in
-    let upto : a * m < (h + 1) * n = omega in
-    let below : h * d ≤ a = le_of_mul-le-mul_right (omega (mul-le-mul_right d from)) power in
-    let above : a * m * d < (h + 1) * n * d = mul-lt-mul_of_pos_right upto pos in
-    let error : a * e ≤ a * d = mul-le-mul_left a most in
-    let slack : a * d < n * d = mul-lt-mul_of_pos_right word pos in
-    let full : a < (h + 2) * d = lt_of_mul-lt-mul_right n omega in
-    let floor : a / d * d ≤ a = div-mul-le_self a d in
-    let under : a / d * d < (h + 2) * d = omega in
-    let less : a / d < h + 2 = lt_of_mul-lt-mul_right d under in
-    ((le-div_iff_mul-le pos).1 below, omega)
+-- and with it set: the word is t below 2 ^ 64
+sar_set : (t n : ℕ)
+    → 0 < t
+    → t ≤ 2 ^ 63
+    → n < 64
+    → at Size.S64 BinOp.Sar (2 ^ 64 - t) n ≡ 2 ^ 64 - 1 - (t - 1) / 2 ^ n
+sar_set t n some small few =
+    let same : low Size.S64 (2 ^ 64 - t) ≡ 2 ^ 64 - t = mod-eq_of_lt omega in
+    let inner : P Size.S64 - suc (2 ^ 64 - t) ≡ t - 1 = omega in
+    sar_negative Size.S64 (2 ^ 64 - t) n (rw same omega)
+    ∙ rw (same, count-number Size.S64 n few, inner) omega
 
-pub by_near : (a d : ℕ)
-    → a < 2 ^ 64
-    → 0 < d
-    → (a * ((2 ^ 64 - 1) / d) / 2 ^ 64 ≤ a / d) × (a / d ≤ a * ((2 ^ 64 - 1) / d) / 2 ^ 64 + 1)
-by_near a d word pos =
-    let m = (2 ^ 64 - 1) / d in
-    let bounds = under d pos in
-    Near-by (2 ^ 64) a d m (2 ^ 64 - m * d) (omega bounds.0) (omega bounds.1) (two-pow-pos 64) pos
-      word
-
--- ---- a divisor in a register
-abbrev pub reciprocal_of : ℕ → ℕ
-reciprocal_of d = (2 ^ 64 - 1) / d
-
-reciprocal_word : (d : ℕ) → reciprocal_of d < 2 ^ 64
-reciprocal_word d = lt_of_le_of_lt (div-le_self _ _) omega
-
-Shr-word : (x k : ℕ) → x < 2 ^ 64 → k < 64 → at Size.S64 BinOp.Shr x k ≡ x / 2 ^ k
-Shr-word x k word small = rw (shr_is Size.S64 x k, count-number Size.S64 k small, mod-eq_of_lt word)
-
-pub high_word_lem :
-    (a m : ℕ) → a < 2 ^ 64 → m < 2 ^ 64 → at Size.S64 BinOp.MulHigh a m ≡ a * m / 2 ^ 64
-unfolding bin
-high_word_lem a m p q = rw (mod-eq_of_lt p, mod-eq_of_lt q)
-
-pub high_le : (a m : ℕ) → m < 2 ^ 64 → a * m / 2 ^ 64 ≤ a
-high_le a m word = div-le_of_le-mul (2 ^ 64) (omega (mul-le-mul_left a word))
-
--- a number below 2 ^ 32: the upper half of its successor times m
-abbrev pub down_q : ℕ → ℕ → ℕ
-down_q a m = at Size.S64 BinOp.MulHigh (at Size.S64 BinOp.Add a 1) m
-
-pub down_quotient : (a d : ℕ) → a < 2 ^ 32 → 0 < d → down_q a (reciprocal_of d) ≡ a / d
-down_quotient a d small pos =
-    let next : at Size.S64 BinOp.Add a 1 ≡ a + 1 = add_is Size.S64 a 1 ∙ mod-eq_of_lt omega in
-    rw next
-      (high_word_lem (a + 1) (reciprocal_of d) omega (reciprocal_word d) ∙ by_down a d small pos)
-
--- any word: the upper half of a * m, which is the quotient or one less, and what it leaves
-abbrev pub near_q : ℕ → ℕ → ℕ
-near_q a m = at Size.S64 BinOp.MulHigh a m
-
-abbrev pub near_rest : ℕ → ℕ → ℕ → ℕ
-near_rest a d m = at Size.S64 BinOp.Sub a (at Size.S64 BinOp.Mul (near_q a m) d)
-
-pub gap_word : (a h : ℕ) → a < 2 ^ 64 → h ≤ a → at Size.S64 BinOp.Sub a h ≡ a - h
-unfolding bin
-gap_word a h word under = omega
-
-pub near_parts : (a d : ℕ)
-    → a < 2 ^ 64
-    → 0 < d
-    → ((near_q a (reciprocal_of d) ≡ a / d) × (near_rest a d (reciprocal_of d) ≡ a % d))
-      ⊎ ((near_q a (reciprocal_of d) + 1 ≡ a / d)
-          × (near_rest a d (reciprocal_of d) ≡ a % d + d)
-          × (a % d + d ≤ a))
-near_parts a d word pos =
-    let m = reciprocal_of d in
-    let q = a * m / 2 ^ 64 in
-    let is_q : near_q a m ≡ q = high_word_lem a m word (reciprocal_word d) in
-    let bounds = by_near a d word pos in
-    let split : a / d * d + a % d ≡ a = div-add-mod' a d in
-    let rest : a % d < d = mod-lt a pos in
-    let under : q * d ≤ a / d * d = mul-le-mul_right d bounds.0 in
-    let product : at Size.S64 BinOp.Mul q d ≡ q * d = mul_is Size.S64 q d ∙ mod-eq_of_lt omega in
-    let left : near_rest a d m ≡ a - q * d = rw (is_q, product) (gap_word a (q * d) word omega) in
-    elim (dec_eq q (a / d)) [
-      | yes same ↦
-          let e : q * d ≡ a / d * d = ap (λ (x : ℕ). x * d) same in inl (is_q ∙ same, left ∙ omega)
-      | no apart ↦
-          let next : q + 1 ≡ a / d = omega (bounds.0, bounds.1) in
-          let e : (q + 1) * d ≡ a / d * d = ap (λ (x : ℕ). x * d) next in
-          inr (rw is_q next, left ∙ omega, omega)
+-- ---- 32 bits: a product of the word with its sign extended fits 64 bits
+pub half_floors : {l d q r : ℕ} (x : ℕ)
+    → Reciprocal (32 + l) d q r
+    → l < 31
+    → 2 ^ l < d
+    → d < 2 ^ suc l
+    → Floors Size.S32 d x (low Size.S32 (half_floor (q + 1) (32 + l) x))
+half_floors {l} {d} {q} {r} x rec few above below =
+    let A = truncate w32 x in
+    let word : A < 2 ^ 32 = mod-lt x (two-pow-pos 32) in
+    let fits : q < 2 ^ 32 = quotient_digits 32 l above rec in
+    let m = q + 1 in
+    let most : m ≤ 2 ^ 32 = omega in
+    let e = d - r in
+    let some_e : 1 ≤ e = omega rec.small in
+    let error : e ≤ 2 ^ suc l = omega in
+    let sum : 31 + suc l ≡ 32 + l = omega in
+    let count : 32 + l < 64 = omega in
+    elim (dec_lt A (2 ^ 31)) [
+      | yes clear ↦
+          let top : A ≤ 2 ^ 31 - 1 = omega in
+          let small : A * m ≤ (2 ^ 31 - 1) * 2 ^ 32 = mul-le-mul top most in
+          let close : (A + 1) * e ≤ 2 ^ (32 + l) =
+            rw sum at (error_bound (A + 1) e 31 l omega error) in
+          let whole : truncate w64 (sign_extend w32 w64 A) ≡ A =
+            rw (extend_pos w32 w64 A clear) (mod-eq_of_lt omega) in
+          let product : at Size.S64 BinOp.Mul A m ≡ A * m =
+            mul_is Size.S64 A m ∙ mod-eq_of_lt omega in
+          let q_is : A * m / 2 ^ (32 + l) ≡ A / d = by_product rec A omega in
+          let less : A / d ≤ A = div-le_self A d in
+          inl (clear,
+            rw (whole, product, sar_clear (A * m) (32 + l) omega count, q_is) (mod-eq_of_lt omega))
+      | no negative ↦
+          let n = 2 ^ 32 - A in
+          let t = n * m in
+          let least : 1 ≤ n = omega in
+          let upto : n ≤ 2 ^ 31 = omega in
+          let some_m : 1 ≤ m = omega in
+          let positive : 1 * 1 ≤ n * m = mul-le-mul least some_m in
+          let small : n * m ≤ 2 ^ 31 * 2 ^ 32 = mul-le-mul upto most in
+          let close : n * e ≤ 2 ^ (32 + l) = rw sum at (error_bound n e 31 l omega error) in
+          let whole : truncate w64 (sign_extend w32 w64 A) ≡ 2 ^ 64 - n =
+            rw (extend-neg w32 w64 A omega word omega) (mod-eq_of_lt omega ∙ omega) in
+          let product : at Size.S64 BinOp.Mul (2 ^ 64 - n) m ≡ 2 ^ 64 - t =
+            mul_is Size.S64 (2 ^ 64 - n) m
+            ∙ wrapped (2 ^ 64) (2 ^ 64 - n) n m t omega refl omega omega in
+          let q_is : (t - 1) / 2 ^ (32 + l) ≡ n / d = near_above rec n omega close in
+          let less : n / d ≤ n = div-le_self n d in
+          inr (omega, rw (whole, product, sar_set t (32 + l) omega omega count, q_is) omega)
     ]
 
--- ---- long division of a power of two, a digit at each step
-pub digit_set :
-    {k d q r : ℕ} → Reciprocal k d q r → d ≤ r * 2 → Reciprocal (suc k) d (q * 2 + 1) (r * 2 - d)
-digit_set rec goes = omega rec
+-- ---- 64 bits
+-- The multiplier is a word: d is above 2 ^ l, which is at least 2 ^ l + 1 times less than 2 ^ 64.
+pub multiplier_word :
+    {l d q r : ℕ} → Reciprocal (64 + l) d q r → l < 63 → 2 ^ l < d → q + 1 < 2 ^ 64
+multiplier_word {l} {d} {q} {r} rec few above =
+    let most : q < 2 ^ 64 = quotient_digits 64 l above rec in
+    elim (dec_lt (q + 1) (2 ^ 64)) [
+      | yes fits ↦ fits
+      | no large ↦
+          let is_q : q ≡ 2 ^ 64 - 1 = omega in
+          let step : 2 ^ l + 1 ≤ d = omega in
+          let bound : q * (2 ^ l + 1) ≤ 2 ^ (64 + l) = omega (mul-le-mul_left q step, rec) in
+          let spelled : (2 ^ 64 - 1) * (2 ^ l + 1) ≤ 2 ^ (64 + l) = rw is_q at bound in
+          absurd (omega (pow-add 2 64 l, two-pow-le-two-pow (suc l) 63 few))
+    ]
 
-pub digit_clear :
-    {k d q r : ℕ} → Reciprocal k d q r → r * 2 < d → Reciprocal (suc k) d (q * 2) (r * 2)
-digit_clear rec stays = omega rec
+-- the word of the sign: a number that is a word is 0 beside none, and itself beside all ones
+sign_clear : (x : ℕ) → low Size.S64 x < 2 ^ 63 → at Size.S64 BinOp.Sar x 63 ≡ 0
+sign_clear x clear = sar_positive Size.S64 x 63 clear ∙ shr_is Size.S64 x 63 ∙ div-eq_of_lt clear
 
--- After i steps from 2 ^ l the power is 2 ^ (i + l), and the quotient has i digits.
-pub Reciprocal-start : (l d : ℕ) → 2 ^ l < d → Reciprocal (0 + l) d 0 (2 ^ l)
-Reciprocal-start l d above = record { whole = rw (zero-add l) omega; small = above }
+sign_set : (x : ℕ) → 2 ^ 63 ≤ low Size.S64 x → at Size.S64 BinOp.Sar x 63 ≡ 2 ^ 64 - 1
+sign_set x large =
+    let word : low Size.S64 x < 2 ^ 64 = mod-lt x (two-pow-pos 64) in
+    let none : (P Size.S64 - suc (low Size.S64 x)) / 2 ^ 63 ≡ 0 = div-eq_of_lt omega in
+    sar_negative Size.S64 x 63 large ∙ rw none omega
 
-pub quotient_digits : (i l : ℕ) {d q r : ℕ} → 2 ^ l < d → Reciprocal (i + l) d q r → q < 2 ^ i
-quotient_digits i l {d} above rec =
-    let pos = two-pow-pos i in
-    lt_of_mul-lt-mul_right d (omega (rec, pow-add 2 i l, mul-le-mul_left (2 ^ i) above))
+none_owed : (m : ℕ) → at Size.S64 BinOp.And 0 m ≡ 0
+none_owed m =
+    let nothing : low Size.S64 0 ≡ 0 = omega in
+    and_comm_word Size.S64 0 m ∙ and_is Size.S64 m 0 ∙ rw nothing (bit_and-zero _)
 
--- the test on words that twice the remainder reaches d: a bit left the word, or what stayed reaches
--- d
-abbrev pub Goes : ℕ → ℕ → Type 0
-Goes d r = (r / 2 ^ 63 ≡ 1) ⊎ (d ≤ r * 2 % 2 ^ 64)
+all_owed : (m : ℕ) → m < 2 ^ 64 → at Size.S64 BinOp.And (2 ^ 64 - 1) m ≡ m
+all_owed m word =
+    and_comm_word Size.S64 (2 ^ 64 - 1) m ∙ and_low Size.S64 m 64 omega ∙ mod-eq_of_lt word
 
-abbrev pub Stays : ℕ → ℕ → Type 0
-Stays d r = (r / 2 ^ 63 ≢ 1) × (r * 2 % 2 ^ 64 < d)
-
-Goes-twice : {d : ℕ} (r : ℕ) → d < 2 ^ 64 → Goes d r → d ≤ r * 2
-Goes-twice r word (inl carry) = omega
-Goes-twice r word (inr reach) = omega
-
-Stays-twice : {d r : ℕ} → r < 2 ^ 64 → Stays d r → r * 2 < 2 ^ 64
-Stays-twice word stays = omega stays.0
-
-doubled_fits :
-    (i l : ℕ) {d q r : ℕ} → i < 64 → 2 ^ l < d → Reciprocal (i + l) d q r → q * 2 % 2 ^ 64 ≡ q * 2
-doubled_fits i l steps above rec =
-    mod-eq_of_lt (omega (quotient_digits i l above rec, two-pow-le-two-pow (suc i) 64 steps))
-
-next_power : (i l : ℕ) {d q r : ℕ} → Reciprocal (suc (i + l)) d q r → Reciprocal (suc i + l) d q r
-next_power i l rec = let sum : suc (i + l) ≡ suc i + l = omega in rw sum at rec
-
--- one step on words, where r' is the wrapping difference
-pub step_set : (i l : ℕ) {d q r r' : ℕ}
-    → i < 64
-    → 2 ^ l < d
-    → d < 2 ^ 64
-    → Reciprocal (i + l) d q r
-    → Goes d r
-    → r' < 2 ^ 64
-    → (r' + d) % 2 ^ 64 ≡ r * 2 % 2 ^ 64
-    → Reciprocal (suc i + l) d (bit_or (q * 2 % 2 ^ 64) 1) r'
-step_set i l {d} {q} {r} {r'} steps above word rec goes fits wraps =
-    let reach = Goes-twice r word goes in
-    let rest : r' ≡ r * 2 - d = omega rec.small in
-    rw (doubled_fits i l steps above rec, mul-two-pow-bit_or 1 q 1 omega, rest)
-      (next_power i l (digit_set rec reach))
-
-pub step_clear : (i l : ℕ) {d q r : ℕ}
-    → i < 64
-    → 2 ^ l < d
-    → d < 2 ^ 64
-    → Reciprocal (i + l) d q r
-    → Stays d r
-    → Reciprocal (suc i + l) d (q * 2 % 2 ^ 64) (r * 2 % 2 ^ 64)
-step_clear i l {r = r} steps above word rec stays =
-    let kept : r * 2 % 2 ^ 64 ≡ r * 2 = mod-eq_of_lt (Stays-twice (omega rec.small) stays) in
-    rw (doubled_fits i l steps above rec, kept)
-      (next_power i l (digit_clear rec (rw kept at stays.1)))
-
--- ---- the multiplier fits a word, and the product's upper half is taken
-pub by_high_half : {l d q r : ℕ} (a most : ℕ)
+pub word_floors : {l d q r : ℕ} (x : ℕ)
     → Reciprocal (64 + l) d q r
-    → l < 64
-    → a < 2 ^ 64
-    → a ≤ most
-    → q + 1 < 2 ^ 64
-    → most * (d - r) / 2 ^ 64 < 2 ^ l
-    → at Size.S64 BinOp.Shr (at Size.S64 BinOp.MulHigh a (q + 1)) l ≡ a / d
-by_high_half {l} {d} {q} {r} a most rec small word under fits close =
-    let bound : a * (d - r) < 2 ^ (64 + l) =
-      omega (pow-add 2 64 l, mul-le-mul_right (d - r) under) in
-    rw (high_word_lem a (q + 1) word fits) (
-      Shr-word _ l (lt_of_le_of_lt (high_le a (q + 1) fits) word) small
-      ∙ div-two-pow-div (a * (q + 1)) 64 l
-      ∙ by_product rec a bound)
-
--- ---- the multiplier is rounded down, and the successor fits a word
-pub by_down_half : {l d q r : ℕ} (a : ℕ)
-    → Reciprocal (64 + l) d q r
-    → l < 64
-    → a + 1 < 2 ^ 64
-    → q < 2 ^ 64
-    → 0 < r
-    → r ≤ 2 ^ l
-    → at Size.S64 BinOp.Shr (down_q a q) l ≡ a / d
-by_down_half {l} {d} {q} {r} a rec small fits word some few =
-    let pos : 0 < d = omega rec in
-    let parts : a / d * d * r ≤ a * r = mul-le-mul_right r (div-mul-le_self a d) in
-    let next_r : (a + 1) * r ≤ 2 ^ 64 * r = mul-le-mul_right r (omega fits) in
-    let top : 2 ^ 64 * r ≤ 2 ^ 64 * 2 ^ l = mul-le-mul_left (2 ^ 64) few in
-    let scaled : a / d * r * d ≤ q * d = omega (rec, parts, next_r, top, pow-add 2 64 l) in
-    let next : at Size.S64 BinOp.Add a 1 ≡ a + 1 = add_is Size.S64 a 1 ∙ mod-eq_of_lt omega in
-    rw (next, high_word_lem (a + 1) q fits word)
-      (Shr-word _ l (lt_of_le_of_lt (high_le (a + 1) q word) fits) small
-        ∙ div-two-pow-div ((a + 1) * q) 64 l
-        ∙ down_by (2 ^ (64 + l)) a d q r rec.whole some pos (le_of_mul-le-mul_right scaled pos))
-
--- ---- the multiplier has 65 bits
--- the average of a and the upper half of a * m, shifted by l
-abbrev pub averaged : ℕ → ℕ → ℕ → ℕ
-averaged a m l =
-    let high = at Size.S64 BinOp.MulHigh a m in
-    at Size.S64 BinOp.Shr
-      (at Size.S64 BinOp.Add (at Size.S64 BinOp.Shr (at Size.S64 BinOp.Sub a high) 1) high) l
-
-average : (a h : ℕ)
-    → a < 2 ^ 64
-    → h ≤ a
-    → (((a - h) / 2 + h) % 2 ^ 64 ≡ (a + h) / 2) × ((a + h) / 2 < 2 ^ 64)
-average a h word under = omega
-
--- m stands for 2 ^ 64 + m, whose product with a has the upper half a + high
-averaged_is : (a m l : ℕ)
-    → a < 2 ^ 64
-    → m < 2 ^ 64
-    → l < 64
-    → averaged a m l ≡ a * (2 ^ 64 + m) / 2 ^ (65 + l)
-averaged_is a m l word fits small =
-    let h = a * m / 2 ^ 64 in
-    let under = high_le a m fits in
-    let gap = Shr-word (a - h) 1 (lt_of_le_of_lt (sub-le a h) word) omega in
-    let mean = average a h word under in
-    let upper : a + h ≡ a * (2 ^ 64 + m) / 2 ^ 64 = sym (
-      ap (λ (n : ℕ). n / 2 ^ 64) (mul-add a (2 ^ 64) m)
-      ∙ mul-add-div_right (two-pow-pos 64) a (a * m)) in
-    rw (high_word_lem a m word fits, gap_word a h word under, gap, add_is Size.S64 ((a - h) / 2) h,
-        mean.0)
-      (Shr-word _ l mean.1 small
-        ∙ ap (λ (n : ℕ). n / 2 / 2 ^ l) upper
-        ∙ ap (λ (n : ℕ). n / 2 ^ l) (div-two-pow-div _ 64 1)
-        ∙ div-two-pow-div _ 65 l)
-
--- For d between p and 2 * p, the multiplier for 2 * n * p lies between n and 2 * n.
-wide_bounds : (n p d q r : ℕ)
-    → q * d + r ≡ 2 * n * p
-    → r < d
-    → p < d
-    → d < 2 * p
-    → d < n
-    → (n < q + 1) × (q + 1 < 2 * n)
-wide_bounds n p d q r whole small above below fits =
-    (lt_of_not-le λ h. omega (mul-le-mul_right d h, mul-le-mul_left n below),
-      lt_of_not-le λ h. omega (mul-le-mul_right d h, mul-le-mul_left n above))
-
-wide_close : (n p a e : ℕ) → a < n → e < 2 * p → a * e < 2 * n * p
-wide_close n p a e word below = omega (mul-le-mul_right e word, mul-le-mul_left n below)
-
-low_half_lem : (m : ℕ) → 2 ^ 64 < m → m < 2 ^ 65 → 2 ^ 64 + m % 2 ^ 64 ≡ m
-low_half_lem m least most = omega
-
-by_wide : {l d q r : ℕ} (a : ℕ)
-    → Reciprocal (65 + l) d q r
-    → l < 64
-    → a < 2 ^ 64
+    → l < 63
     → 2 ^ l < d
     → d < 2 ^ suc l
-    → averaged a ((q + 1) % 2 ^ 64) l ≡ a / d
-by_wide {l} {d} {q} {r} a rec small word above below =
-    let power = pow-add 2 65 l in
-    let fits : d < 2 ^ 64 = omega (two-pow-le-two-pow (suc l) 64 small) in
-    let bounds =
-      wide_bounds (2 ^ 64) (2 ^ l) d q r (rec.whole ∙ power) rec.small above omega fits in
-    let close : a * (d - r) < 2 ^ (65 + l) =
-      rw power (wide_close (2 ^ 64) (2 ^ l) a (d - r) word omega) in
-    averaged_is a _ l word (mod-lt (q + 1) (two-pow-pos 64)) small
-    ∙ rw (low_half_lem (q + 1) bounds.0 bounds.1) (by_product rec a close)
+    → Floors Size.S64 d x (low Size.S64 (word_floor (q + 1) l x))
+word_floors {l} {d} {q} {r} x rec few above below =
+    let A = low Size.S64 x in
+    let word : A < 2 ^ 64 = mod-lt x (two-pow-pos 64) in
+    let m = q + 1 in
+    let fits : m < 2 ^ 64 = multiplier_word rec few above in
+    let e = d - r in
+    let some_e : 1 ≤ e = omega rec.small in
+    let error : e ≤ 2 ^ suc l = omega in
+    let sum : 63 + suc l ≡ 64 + l = omega in
+    let high : at Size.S64 BinOp.MulHigh x m ≡ A * m / 2 ^ 64 =
+      sym (at_low_l Size.S64 BinOp.MulHigh x m) ∙ high_word_lem A m word fits in
+    elim (dec_lt A (2 ^ 63)) [
+      | yes clear ↦
+          let close : (A + 1) * e ≤ 2 ^ (64 + l) =
+            rw sum at (error_bound (A + 1) e 63 l omega error) in
+          let h = A * m / 2 ^ 64 in
+          let under : h ≤ A = high_le A m fits in
+          let taken : at Size.S64 BinOp.Sub h 0 ≡ h = sub_is Size.S64 h 0 ∙ omega in
+          let q_is : h / 2 ^ l ≡ A / d = div-two-pow-div (A * m) 64 l ∙ by_product rec A omega in
+          let less : A / d ≤ A = div-le_self A d in
+          inl (clear,
+            rw (high, sign_clear x clear, none_owed m, taken, sar_clear h l omega omega, q_is)
+              (mod-eq_of_lt omega))
+      | no negative ↦
+          let n = 2 ^ 64 - A in
+          let t = n * m in
+          let close : n * e ≤ 2 ^ (64 + l) = rw sum at (error_bound n e 63 l omega error) in
+          let least : 1 ≤ n = omega in
+          let upto : n ≤ 2 ^ 63 = omega in
+          let some_m : 1 ≤ m = omega in
+          let positive : 1 * 1 ≤ n * m = mul-le-mul least some_m in
+          let bound : n * m ≤ 2 ^ 63 * m = mul-le-mul_right m upto in
+          let sum : A + n ≡ 2 ^ 64 = omega in
+          let whole : A * m + n * m ≡ 2 ^ 64 * m = omega (ap (λ (z : ℕ). z * m) sum) in
+          let c = (t - 1) / 2 ^ 64 in
+          let h_is : A * m / 2 ^ 64 ≡ m - 1 - c = omega in
+          let taken : at Size.S64 BinOp.Sub (m - 1 - c) m ≡ 2 ^ 64 - (c + 1) =
+            sub_is Size.S64 (m - 1 - c) m ∙ omega in
+          let q_is : c / 2 ^ l ≡ n / d =
+            div-two-pow-div (t - 1) 64 l ∙ near_above rec n omega close in
+          let less : n / d ≤ n = div-le_self n d in
+          let back : c + 1 - 1 ≡ c = omega in
+          inr (omega,
+            rw (high, h_is, sign_set x omega, all_owed m fits, taken,
+                sar_set (c + 1) l omega omega omega, back, q_is)
+              omega)
+    ]
 
-pub by_wide_clear : {l d q r : ℕ} (a : ℕ)
-    → Reciprocal (64 + l) d q r
-    → l < 64
-    → a < 2 ^ 64
-    → 2 ^ l < d
-    → d < 2 ^ suc l
-    → Stays d r
-    → averaged a (plus (q * 2 % 2 ^ 64) 1) l ≡ a / d
-by_wide_clear {l} {d} {q} {r} a rec small word above below stays =
-    let fits : r < 2 ^ 64 = omega (rec.small, two-pow-le-two-pow (suc l) 64 small) in
-    let twice : r * 2 < d = omega (Stays-twice fits stays, stays.1) in
-    let same : plus (q * 2 % 2 ^ 64) 1 ≡ (q * 2 + 1) % 2 ^ 64 = omega in
-    rw same (by_wide a (next_power 64 l (digit_clear rec twice)) small word above below)
+-- ---- the remainder
+-- a negative word, less the multiple of d that its quotient makes, is its remainder's negative
+pub set_rest : (s : Size) (x d : ℕ)
+    → 0 < d
+    → half (size s) ≤ low s x
+    → at s BinOp.Sub x (at s BinOp.Mul ((P s - (P s - low s x) / d) % P s) d)
+      ≡ (P s - (P s - low s x) % d) % P s
+set_rest s x d pos large =
+    let p = P s in
+    let A = low s x in
+    let word = low-lt s x in
+    let twice : p ≡ 2 * half (size s) = half_twice (size s) in
+    let n = p - A in
+    let y = n / d in
+    let r = n % d in
+    let split : y * d + r ≡ n = div-add-mod' n d in
+    let rest : r < d = mod-lt n pos in
+    let whole : at s BinOp.Sub x (at s BinOp.Mul ((p - y) % p) d)
+        ≡ at s BinOp.Sub A (at s BinOp.Mul ((p - y) % p) d) =
+      sym (at_low_l s BinOp.Sub x _) in
+    elim (dec_lt 0 y) [
+      | yes some ↦
+          let least : 1 ≤ y = omega in
+          let some_d : 1 ≤ d = omega in
+          let positive : 1 * 1 ≤ y * d = mul-le-mul least some_d in
+          let u = p - y * d in
+          let kept : (p - y) % p ≡ p - y = mod-eq_of_lt omega in
+          let product : at s BinOp.Mul (p - y) d ≡ u =
+            mul_is s (p - y) d ∙ wrapped p (p - y) y d (y * d) omega refl omega omega in
+          let low_u : low s u ≡ u = mod-eq_of_lt omega in
+          let same : A + back s u ≡ p - r = rw low_u omega in
+          whole ∙ rw (kept, product) (sub_is s A u ∙ ap (λ (z : ℕ). z % p) same)
+      | no none ↦
+          let nothing : y ≡ 0 = omega in
+          let all : p - y ≡ p = omega in
+          let cleared : (p - y) % p ≡ 0 = ap (λ (z : ℕ). z % p) all ∙ mod_self p in
+          let times : 0 * d ≡ 0 = omega in
+          let product : at s BinOp.Mul 0 d ≡ 0 =
+            mul_is s 0 d ∙ ap (λ (z : ℕ). z % p) times ∙ zero-mod p in
+          let low_0 : low s 0 ≡ 0 = zero-mod p in
+          let product₀ : y * d ≡ 0 = ap (λ (z : ℕ). z * d) nothing ∙ times in
+          let same : A + back s 0 ≡ p - r + p = rw low_0 omega in
+          whole
+          ∙ rw (cleared, product)
+              (sub_is s A 0 ∙ ap (λ (z : ℕ). z % p) same ∙ add-mod_right (p - r) p)
+    ]

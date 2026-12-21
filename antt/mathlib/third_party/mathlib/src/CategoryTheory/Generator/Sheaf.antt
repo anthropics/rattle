@@ -1,139 +1,302 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Generators in the category of sheaves
+-- # Strong generators
 --
--- In this file, we show that if `J : GrothendieckTopology C` and `A` is a preadditive
--- category which has a separator (and suitable coproducts), then `Sheaf J A` has a separator.
+-- If `P : ObjectProperty C`, we say that `P` is a strong generator if it is a
+-- generator (in the sense that `ObjectProperty.IsSeparating P` holds) such that for any
+-- proper subobject `A ⊂ X`, there exists a morphism `G ⟶ X` which does not factor
+-- through `A` from an object satisfying `P`.
+--
+-- The main result is the lemma `ObjectProperty.IsStrongGenerator.iff_exists_ExtremalEpi` which says
+-- that if `P` is `μ`-small, `C` is locally `μ`-small and has coproducts of size `μ`, then `P` is a
+-- strong generator iff any object of `C` is the target of an extremal epimorphism from a coproduct
+-- of objects satisfying `P`.
+--
+-- We also show that if any object in `C` is a colimit of objects in `S`,
+-- then `S` is a strong generator.
+--
+-- ## References
+-- * [Adámek, J. and Rosický, J., *Locally presentable and accessible
+--   categories*][Adamek_Rosicky_1994]
 
-use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use CostructuredArrow
+from mathlib.CategoryTheory.Comma.StructuredArrow.Small use CostructuredArrow-small
 use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Functor.FullyFaithful.Functor
-from mathlib.CategoryTheory.Generator.Basic use HasSeparator, IsSeparator, IsSeparatorᵖ, separator
-use mathlib.CategoryTheory.Generator.Basic.HasSeparator
-use mathlib.CategoryTheory.Generator.Basic.IsSeparator
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi, IsSplitEpi-mere
+use mathlib.CategoryTheory.EpiMono.IsSplitEpi
+use mathlib.CategoryTheory.EpiMono.SplitEpi
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall
+from mathlib.CategoryTheory.ExtremalEpi use ExtremalEpi
+use mathlib.CategoryTheory.ExtremalEpi.ExtremalEpi
+use mathlib.CategoryTheory.Functor.Const.Functor
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.EssentiallySmall.HasCoproductsOfShape
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasCoproduct, HasCoproduct-encodes, HasCoproducts, ∐⟨◌⟩
-from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
-from mathlib.CategoryTheory.Sites.Limits use Sheaf-has_colimits_of_shape
-from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
-from mathlib.CategoryTheory.Sites.Sheafification use
-    HasWeakSheafify, presheaf_to_sheaf, sheafification_adjunction
-use mathlib.Core.Data.Function.Injective
+    Cofan, HasCoproduct, HasCoproduct-of, HasCoproducts, coproduct_is_coproduct, ∐⟨◌⟩
+use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
+use mathlib.CategoryTheory.NatTrans.NatTrans
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.ObjectProperty.Small use ObjectProperty-FullSubcategory-small
+from mathlib.CategoryTheory.Subobject.Basic use
+    Subobject, Subobject-arrow_mono, Subobject-partial_order
+use mathlib.CategoryTheory.Subobject.FactorThru.MonoOver
+from mathlib.CategoryTheory.Subobject.Lattice use Subobject-order_top
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Surjective
 use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, equiv_shrink
 from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, U-coded, dec, in_ex, recode, Π_encodes, Π_mere, Σ_coded,
-    ≡_mere, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded, PUnit-coded, Unit', ◌ᵒᵖ₀
+    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, U, dec, decode, enc, encoded, in_all,
+    in_all₃, in_eq, in_ex, logic, nonempty_elim, obtain, obtain₂, obtain₃, suppose_not, witness₃,
+    ×_encodes, Π_encodes, Ω, →_encodes, ⇑, ⇓, ∀ᵖ, ∃_encodes, ∃₂, ∃₃, ∃₄, ∥∥₁_mere, ≡_encodes, ◌↔◌,
+    ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use
+    Equiv-equiv_like-coe, OrderTop-to_top, PUnit-coded, PartialOrder-to_preorder, Preorder-to_le,
+    Quotient-coded, Surjective, ⊤
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, Discrete-coded, FullSubcategoryᶜ,
-    Functor-category, Functor-coded, Functor-has_zero_morphisms, HasColimit-encodes,
-    HasColimitsOfShape-encodes, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, ObjectProperty-FullSubcategory-has_zero_morphisms,
-    ObjectProperty-faithful_ι, Preadditive, Preadditive-preadditive_has_zero_morphisms,
-    Quiver-Hom-coded, discrete_category, has_colimit_of_has_colimits_of_shape, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌≫◌,
-    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌
-from std.Equiv use ◌≃◌
+    Category, Category-to_category_struct, Cocone, Comma-coded, Discrete-coded, Functor-coded,
+    HasColimit-encodes, IsColimit, IsIso, IsIso-mere, Mono, Mono-encodes,
+    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Mono, colimit-ι-desc, discrete_category,
+    has_colimit_of_has_colimits_of_shape, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌
+from std.Logic use ◌≢◌
+mod HasCoproduct where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Products.HasCoproduct use of
 
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty use IsSeparating
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
-      of_obj, of_obj-rec, of_obj_apply
+mod Limits where
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use ι
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+pub mod ObjectProperty where
+  pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty use
+      IsSeparating, coproduct_from, coproduct_from_family, ι_coproduct_from
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
+  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty use Small
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+      colimits_of_shape
 
   pub mod IsSeparating where
     pub from mathlib.CategoryTheory.Generator.Basic.ObjectProperty.IsSeparating use
-        IsSeparator-coproduct, fold, «unfold»
+        Epi-coproduct_from, mk_of_exists_Epi, mk_of_exists_colimits_of_shape
 
-mod Presheaf where
-  pub from mathlib.CategoryTheory.Generator.Presheaf.Presheaf use
-      free_yoneda, free_yoneda_hom_equiv, is_separating
-  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
+mod Subobject where
+  pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use arrow, arrow_mono, underlying
+  pub from mathlib.CategoryTheory.Subobject.FactorThru.Subobject use
+      Factors, factor_thru, factor_thru-arrow, mk-Factors_iff
+  pub from mathlib.CategoryTheory.Subobject.Lattice.Subobject use
+      IsIso-arrow_iff_eq-top, IsIso-iff_mk-eq-top, order_top
 
-pub mod Sheaf where
-  pub from mathlib.CategoryTheory.Sites.Limits.Sheaf use has_colimits_of_shape
-
-pub mod Sheaf where
+pub mod ObjectProperty where
   mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- Given `J : GrothendieckTopology C`, `X : C` and `M : A`, this is the associated
-    -- sheaf to the presheaf `Presheaf.free_yoneda X M`.
-    unfoldable pub free_yoneda {κ μ ν} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ (J : GrothendieckTopology 𝒞) {A : Type μ} ⦃cA : Coded A⦄
-        (𝒜 : Category {μ, ν} A) ⦃copA : HasCoproducts {μ, ν, κ} 𝒜⦄ ⦃wsJA : HasWeakSheafify J 𝒜⦄
-        (X : C) (M : A)
-        → Sheaf J 𝒜
-    free_yoneda ⦃𝒞⦄ J 𝒜 X M = (presheaf_to_sheaf J 𝒜).obj (Presheaf.free_yoneda 𝒞 𝒜 X M)
+    unfoldable pub IsStrongGeneratorᵖ {κ} : (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
+    IsStrongGeneratorᵖ 𝒞 P =
+        encoded
+          (IsSeparating 𝒞 P
+            × ((X : C) (A : Subobject 𝒞 X)
+                → ((G : C) → El (P G) → (f : G ⟶⟨ 𝒞 ⟩ X) → Subobject.Factors ⦃𝒞 = 𝒞⦄ A f)
+                → A ≡ ⊤ ⦃topα = (Subobject.order_top ⦃𝒞 = 𝒞⦄).to_top⦄))
+          ⦃d = ×_encodes
+            ⦃b = Π_encodes
+              ⦃a = λ X. Π_encodes ⦃a = λ A. →_encodes ⦃a = Π_encodes ⦃a = λ G. →_encodes⦄⦄⦄⦄⦄⦄
 
-    -- The bijection `(free_yoneda J 𝒜 X M ⟶ F) ≃ (M ⟶ F.obj.obj (X ᵒᵖ₀))` when `F : Sheaf J 𝒜`,
-    -- `X : C` and `M : A`.
-    unfoldable pub free_yoneda_hom_equiv {κ μ ν} :
-        (𝒞 : Category {ℓ, κ} C) {A : Type μ} ⦃cA : Coded A⦄ {J : GrothendieckTopology 𝒞}
-        (𝒜 : Category {μ, ν} A) ⦃copA : HasCoproducts {μ, ν, κ} 𝒜⦄
-        ⦃wsJA : HasWeakSheafify ⦃𝒞 = 𝒞⦄ J 𝒜⦄ {X : C} {M : A} {F : Sheaf ⦃𝒞 = 𝒞⦄ J 𝒜}
-        → let instance i𝒞 = 𝒞 in free_yoneda J 𝒜 X M ⟶⟨ Sheafᶜ J 𝒜 ⟩ F ≃ M ⟶⟨ 𝒜 ⟩ F.obj.obj (X ᵒᵖ₀)
-    unfolding free_yoneda
-    free_yoneda_hom_equiv 𝒞 {J} 𝒜 {X} {M} {F} =
-        let instance i𝒞 = 𝒞 in
-        Equiv.trans
-          (Adjunction.hom_equiv (sheafification_adjunction J 𝒜) (Presheaf.free_yoneda 𝒞 𝒜 X M) F)
-          (Presheaf.free_yoneda_hom_equiv 𝒞 𝒜)
+    -- A property `P : ObjectProperty C` is a strong generator
+    -- if it is separating and for any proper subobject `A ⊂ X`, there exists
+    -- a morphism `G ⟶ X` which does not factor through `A` from an object
+    -- such that `P G` holds.
+    abbrev pub IsStrongGenerator {κ} : (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Type 0
+    IsStrongGenerator c P = El (IsStrongGeneratorᵖ c P)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
-      (J : GrothendieckTopology 𝒞) {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄
-      ⦃copA : HasCoproducts {ℓ₃, ℓ₄, ℓ₂} 𝒜⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      ⦃wsJA : HasWeakSheafify J 𝒜⦄ {S : ι → A}
-      (hS : ObjectProperty.IsSeparating 𝒜 (ObjectProperty.of_obj (𝒜 ˢᵗ) S)) where
-    pub is_separating :
-        ObjectProperty.IsSeparating
-          (Sheafᶜ J 𝒜)
-          (ObjectProperty.of_obj ((Sheafᶜ J 𝒜) ˢᵗ) λ (x : C × ι). free_yoneda J 𝒜 x.0 (S x.1))
-    unfolding free_yoneda
-    is_separating = ObjectProperty.IsSeparating.fold λ F G f g hfg.
-        let P = sheaf_to_presheaf J 𝒜 in
-        Injective.unfold (Functor.map-Injective P) f g (
-          ObjectProperty.IsSeparating.unfold (Presheaf.is_separating C hS) (P.obj F) (P.obj G)
-            (P $₁ f) (P $₁ g)
-            λ _ x.
-              ObjectProperty.of_obj-rec
-                {motive = λ G _. (h : G ⟹ P.obj F) → h ≫ P $₁ f ≡ h ≫ P $₁ g}
-                (λ (X, j) a.
-                  Injective.unfold
-                    (Equiv.injective (Equiv.symm (
-                        Adjunction.hom_equiv (sheafification_adjunction J 𝒜)
-                          (Presheaf.free_yoneda 𝒞 𝒜 X (S j)) G)))
-                    (a ≫ P $₁ f) (a ≫ P $₁ g)
-                    (simp (← Adjunction.hom_equiv_naturality_right_symm) at (
-                      hfg (free_yoneda J 𝒜 X (S j))
-                        (ObjectProperty.of_obj_apply (λ x. free_yoneda J 𝒜 x.0 (S x.1)) (X, j))
-                        (⟦ Equiv.symm (
-                            Adjunction.hom_equiv (sheafification_adjunction J 𝒜)
-                              (Presheaf.free_yoneda 𝒞 𝒜 X (S j)) F) ⟧
-                          a))))
-                x)
+  pub mod IsStrongGenerator where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C}
+        {P : ObjectProperty (𝒞 ˢᵗ)} where
+      pub fold :
+          (h : let instance i𝒞 = 𝒞 in
+            IsSeparating 𝒞 P
+            × ((X : C) (A : Subobject 𝒞 X)
+                → ((G : C) → El (P G) → (f : G ⟶⟨ 𝒞 ⟩ X) → Subobject.Factors A f)
+                → A ≡ ⊤))
+          → IsStrongGenerator 𝒞 P
+      unfolding IsStrongGeneratorᵖ
+      fold h = enc ⦃d = ×_encodes ⦃b = Π_encodes ⦃a = λ _. Π_encodes ⦃a = λ _. →_encodes⦄⦄⦄⦄ h
 
-    pub is_separator :
-        ⦃paA : Preadditive 𝒜⦄
-        ⦃copCι : HasCoproduct (Sheafᶜ J 𝒜) λ (x : C × ι). free_yoneda J 𝒜 x.0 (S x.1)⦄
-        → IsSeparator (Sheafᶜ J 𝒜) (∐⟨ Sheafᶜ J 𝒜 ⟩ λ (x : C × ι). free_yoneda J 𝒜 x.0 (S x.1))
-    is_separator = ObjectProperty.IsSeparating.IsSeparator-coproduct is_separating
+      pub «unfold» : (h : IsStrongGenerator 𝒞 P)
+          → let instance i𝒞 = 𝒞 in
+            IsSeparating 𝒞 P
+            × ((X : C) (A : Subobject 𝒞 X)
+                → ((G : C) → El (P G) → (f : G ⟶⟨ 𝒞 ⟩ X) → Subobject.Factors A f)
+                → A ≡ ⊤)
+      unfolding IsStrongGeneratorᵖ
+      «unfold» h = dec ⦃d = ×_encodes ⦃b = Π_encodes ⦃a = λ _. Π_encodes ⦃a = λ _. →_encodes⦄⦄⦄⦄ h
 
-  instance pub has_separator {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : GrothendieckTopology 𝒞) (A : Type μ)
-      ⦃cA : Coded A⦄ ⦃𝒜 : Category {μ, ν} A⦄ ⦃copA : HasCoproducts {μ, ν, κ} 𝒜⦄
-      ⦃sepA : HasSeparator 𝒜⦄ ⦃paA : Preadditive 𝒜⦄ ⦃copA' : HasCoproducts {μ, ν, ℓ} 𝒜⦄
-      ⦃wsJA : HasWeakSheafify J 𝒜⦄
-      → HasSeparator (Sheafᶜ J 𝒜)
-  unfolding IsSeparatorᵖ
-  has_separator {C} ⦃𝒞⦄ J A ⦃𝒜⦄ ⦃copA'⦄ ⦃wsJA⦄ =
-      let instance i =
-        has_colimits_of_shape ⦃𝒦 = discrete_category (C × Unit')⦄
-          ⦃cosKD = dec (copA'.out ⬝ ⟨ C × Unit' ⟩)⦄ ⦃wsJD = wsJA⦄ in
-      HasSeparator.mk (
-        in_ex _ (
-          is_separator J (IsSeparator.separator A)
-            ⦃copCι = recode (has_colimit_of_has_colimits_of_shape (
-                Discrete.functor (FullSubcategoryᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) (Presheaf.IsSheafᵖ J))
-                  λ (x : C × Unit'). free_yoneda J 𝒜 x.0 (separator 𝒜)))⦄))
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub iff : {P : ObjectProperty (𝒞 ˢᵗ)}
+          → IsStrongGenerator 𝒞 P
+            ↔ IsSeparating 𝒞 P
+              × ((X Y : C) (i : X ⟶⟨ 𝒞 ⟩ Y)
+                  → Mono i
+                  → ((G : C) → El (P G) → Surjective λ (f : G ⟶⟨ 𝒞 ⟩ X). f ≫ i)
+                  → IsIso i)
+      unfolding MonoOver.Factorsᵖ
+      iff =
+          (λ x.
+              let (hS₁, hS₂) = «unfold» x in
+              (hS₁,
+                λ _ Y i x h. (Subobject.IsIso-iff_mk-eq-top _ ⦃monof = x⦄).1 (
+                  hS₂ Y _ λ G hG g.
+                    (Subobject.mk-Factors_iff i ⦃monof = x⦄ _).1
+                      (enc (Surjective.unfold (h G hG) g)))),
+            λ (hS₁, hS₂). fold (hS₁,
+              λ X A hA. simp (← Subobject.IsIso-arrow_iff_eq-top) (
+                hS₂ ((Subobject.underlying 𝒞).obj A) X (Subobject.arrow A) (Subobject.arrow_mono A)
+                  λ G hG. Surjective.fold λ g. ∣ (Subobject.factor_thru A g (hA G hG g),
+                    Subobject.factor_thru-arrow A g (hA G hG g)) ∣₁)))
 
-pub from Sheaf use has_separator as Sheaf-has_separator
+      mod _ {P : ObjectProperty (𝒞 ˢᵗ)} (hP : IsStrongGenerator 𝒞 P) where
+        pub is_separating : IsSeparating 𝒞 P
+        is_separating = («unfold» hP).0
+
+        pub Subobject-eq-top :
+            {X : C} {A : Subobject 𝒞 X}
+            (hA : (G : C) → El (P G) → (f : G ⟶⟨ 𝒞 ⟩ X) → Subobject.Factors A f)
+            → A ≡ ⊤
+        Subobject-eq-top {X} {A} hA = («unfold» hP).1 X A hA
+
+        pub IsIso-of_Mono :
+            {X Y : C} (i : X ⟶⟨ 𝒞 ⟩ Y) ⦃monoi : Mono i⦄
+            (hi : (G : C) → El (P G) → Surjective λ (f : G ⟶⟨ 𝒞 ⟩ X). f ≫ i)
+            → IsIso i
+        IsIso-of_Mono {X} {Y} i ⦃monoi⦄ hi = (iff.0 hP).1 X Y i monoi hi
+
+        pub exists_of_Subobject-ne-top : {X : C} {A : Subobject 𝒞 X} (hA : A ≢ ⊤)
+            → ∃₃ λ (G : C) (_ : El (P G)) (f : G ⟶⟨ 𝒞 ⟩ X). ¬ Subobject.Factors A f
+        exists_of_Subobject-ne-top hA = suppose_not λ n.
+            hA (Subobject-eq-top λ G hG f. suppose_not λ m. n (∣ (G, ∣ (hG, ∣ (f, m) ∣₁) ∣₁) ∣₁))
+
+        pub exists_of_Mono-not-IsIso : {X Y : C} (i : X ⟶⟨ 𝒞 ⟩ Y) ⦃monoi : Mono i⦄ (hi : ¬ IsIso i)
+            → ∃₃ λ (G : C) (_ : El (P G)) (g : G ⟶⟨ 𝒞 ⟩ Y). (f : G ⟶⟨ 𝒞 ⟩ X) → f ≫ i ≢ g
+        exists_of_Mono-not-IsIso i hi = suppose_not λ n. absurd (hi (
+              IsIso-of_Mono i λ G hG.
+                Surjective.fold
+                  λ g. suppose_not λ m. n (∣ (G, ∣ (hG, ∣ (g, λ f e. m (∣ (f, e) ∣₁)) ∣₁) ∣₁) ∣₁)))
+
+      pub mk_of_exists_ExtremalEpi {μ} :
+          {P : ObjectProperty (𝒞 ˢᵗ)}
+          (hS : (X : C)
+            → ∃₂ λ (ι : U {μ}).
+              let instance cι = ι.coded in
+              λ (s : ι.carrier → C).
+                ∃₄
+                  λ (_ : El (∀ᵖ λ (i : ι.carrier). P (s i))) (c : Cofan 𝒞 s) (_ : IsColimit c)
+                      (p : c.pt ⟶⟨ 𝒞 ⟩ X).
+                    ExtremalEpi p)
+          → IsStrongGenerator 𝒞 P
+      mk_of_exists_ExtremalEpi hS =
+          (iff).1
+            (IsSeparating.mk_of_exists_Epi λ X. obtain (hS X) λ ι h.
+                obtain₂ h
+                  λ s hs h. obtain₃ h λ c hc p h. witness₃ ι s hs (witness₃ c hc p h.to_epi),
+              λ X Y i x hi. obtain₃ (hS Y) λ ι.
+                let instance cι = ι.coded in
+                λ s hs h. obtain₃ h λ c hc p h.
+                  let g = λ (j : ι.carrier).
+                    enc (Surjective.unfold (hi (s j) (hs ⬝ j)) (Cofan.inj c j ≫ p)) in
+                  let hφ : (j : ι.carrier) → Classical.choose (g j) ≫ i ≡ Cofan.inj c j ≫ p =
+                    λ j. dec (Classical.choose_spec (g j)) in
+                  ExtremalEpi.is_iso p ⦃eef = h⦄
+                    (Cofan.IsColimit.desc hc λ j. Classical.choose (g j)) i
+                    (Cofan.IsColimit.hom_ext hc _ p λ _. simp (Cofan.IsColimit.fac_assoc, hφ))
+                    ⦃monoi = x⦄)
+
+      pub ExtremalEpi-coproduct_from :
+          {P : ObjectProperty (𝒞 ˢᵗ)} (hP : IsStrongGenerator 𝒞 P) (X : C)
+          ⦃copPX : HasCoproduct 𝒞 (coproduct_from_family ⦃𝒞 = 𝒞⦄ P X)⦄
+          → ExtremalEpi (coproduct_from 𝒞 P X)
+      ExtremalEpi-coproduct_from {P} hP X = record {
+        to_epi = IsSeparating.Epi-coproduct_from (is_separating hP) X;
+        is_iso' = λ _ p i fac x. IsIso-of_Mono hP i ⦃monoi = x⦄ λ _ hG. Surjective.fold λ f.
+            ∣ (ι_coproduct_from P f hG ≫ p,
+              simp (Category.assoc, fac, colimit-ι-desc, Cofan.mk-ι-app)) ∣₁;
+      }
+
+      pub iff_exists_ExtremalEpi {μ} :
+          ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+          {P : ObjectProperty (𝒞 ˢᵗ)} ⦃smallP : Small {ℓ, κ, μ} 𝒞 P⦄
+          → IsStrongGenerator 𝒞 P ↔ (
+              (X : C)
+              → ∃₂ λ (ι : U {μ}).
+                let instance cι = ι.coded in
+                λ (s : ι.carrier → C).
+                  ∃₄
+                    λ (_ : El (∀ᵖ λ (i : ι.carrier). P (s i))) (c : Cofan 𝒞 s) (_ : IsColimit c)
+                        (p : c.pt ⟶⟨ 𝒞 ⟩ X).
+                      ExtremalEpi p)
+      iff_exists_ExtremalEpi ⦃copC⦄ {P} =
+          (λ hP X.
+              let A = CostructuredArrow (ObjectProperty.ι 𝒞 P) X in
+              let e = equiv_shrink A in
+              let f = coproduct_from_family ⦃𝒞 = 𝒞⦄ P X in
+              let instance q =
+                HasCoproduct.of
+                  ⦃of = has_colimit_of_has_colimits_of_shape
+                    ⦃cosJC = HasCoproductsOfShape.of_Small C ⦃𝒞 = 𝒞⦄ A ⦃copC = copC⦄⦄
+                    (Discrete.functor 𝒞 f)⦄ in
+              witness₃ ⟨ Shrink A ⟩ (λ j. (⟦ Equiv.symm e ⟧ j).left.obj)
+                (in_all λ j. (⟦ Equiv.symm e ⟧ j).left.property')
+                (witness₃
+                  (Cocone.whisker (Equivalence.symm (Discrete.equivalence e)).functor
+                    (Cofan.mk (∐⟨◌⟩ 𝒞 f) (Limits.Sigma.ι 𝒞 f ⦃copf = q⦄)))
+                  (IsColimit.whisker_equivalence (coproduct_is_coproduct 𝒞 f)
+                    (Equivalence.symm (Discrete.equivalence e)))
+                  (coproduct_from 𝒞 P X) (ExtremalEpi-coproduct_from hP X)),
+            mk_of_exists_ExtremalEpi)
+
+      pub mk_of_exists_colimits_of_shape {μ ν} :
+          {P : ObjectProperty (𝒞 ˢᵗ)}
+          (hP : (X : C)
+            → ∃₂ λ (J : U {μ}) (x : Category {μ, ν} J.carrier).
+              El (colimits_of_shape 𝒞 P ⦃cJ = J.coded⦄ x X))
+          → IsStrongGenerator 𝒞 P
+      unfolding colimits_of_shape
+      mk_of_exists_colimits_of_shape hP = (iff).1 (IsSeparating.mk_of_exists_colimits_of_shape hP,
+          λ X Y i x hi.
+            let this : IsSplitEpi i = obtain₂ (hP Y) λ J.
+              let instance cJ = J.coded in
+              λ w h. nonempty_elim h λ p.
+                let g = λ (j : J.carrier).
+                  enc
+                    (Surjective.unfold (hi (p.diag.obj j) (p.prop_diag_obj' j)) ((⇓ p.ι).app j)) in
+                let hφ : (j : J.carrier) → Classical.choose (g j) ≫ i ≡ (⇓ p.ι).app j =
+                  λ j. dec (Classical.choose_spec (g j)) in
+                let c : Cocone ⦃𝒥 = w⦄ p.diag = record {
+                  pt = X;
+                  ι = ⇑ (record {
+                    app = λ j. Classical.choose (g j);
+                    naturality' = in_all₃ λ j₁ j₂ f. in_eq (
+                        simp (Category.comp-id,
+                          ← cancel_Mono i ⦃monof = x⦄ {g = p.diag $₁ f ≫ Classical.choose (g j₂)},
+                          Category.assoc, hφ,
+                          NatTrans.naturality ⦃𝒞 = w⦄ {G = (Functor.const w 𝒞).obj Y}));
+                  });
+                } in
+                IsSplitEpi.mk (Nonempty.intro (record {
+                  section_ = p.is_colimit.desc c;
+                  id' = in_eq (
+                      IsColimit.hom_ext ⦃𝒥 = w⦄ p.is_colimit λ j.
+                        rw
+                          (IsColimit.fac_assoc ⦃𝒥 = w⦄ p.is_colimit c j i, hφ j, Category.comp-id));
+                })) in
+            nonempty_elim this.exists_split_epi' λ val. IsIso.mk (
+              in_ex val.section_ (
+                simp (← cancel_Mono i ⦃monof = x⦄, Category.assoc, SplitEpi.id val,
+                    Category.comp-id, Category.id-comp, decode, logic)
+                  tt)))

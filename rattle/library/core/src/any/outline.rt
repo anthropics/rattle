@@ -1,46 +1,145 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An id that needs no bound, for a trait such as `Error` whose impls may be generic.
+//! The witness that tells one type from all others. The compiler picks `HASH`, `A` and `N`.
 
-use super::spelling::Identity;
+use super::name::{Template, write_constant, write_template};
+use crate::hash::{Hash, Hasher};
 use crate::intrinsics;
+use crate::marker::Owns;
+use crate::ptr::NonNull;
 
-/// The compiler finds its impl only for a struct or an enum that has no type parameter.
-#[lang = "not_generic"]
-pub unsafe trait NotGeneric {}
+/// A `T: Any` brings its functions into scope, so they have names that no program would use.
+#[lang = "spelled"]
+pub trait Spelled: 'static {
+    /// Types that differ only in a named impl share one.
+    fn spelled_fingerprint() -> usize;
 
-unsafe impl<T> NotGeneric for T {}
-
-/// The id of a type as MIR has it. So `Wrap<char>` and `Wrap<u32>` share one, and lifetimes don't count.
-#[derive(Clone, Copy)]
-pub struct Outline {
-    table: *mut (),
+    /// Writes as much as fits, from `at` on, and gives where the whole would end.
+    fn spelled_name(out: &mut [u8], at: usize) -> usize;
 }
 
-// No type with a function pointer is `Spelled`, so this doesn't overlap the other impl.
-impl<T> Identity for (T, fn()) {}
-
-#[inline]
-fn table<T>() -> *mut () {
-    intrinsics::raw_table_of::<(T, fn())>()
-}
-
-impl Outline {
+/// `N` is `T`'s name, with a hole for each of the arguments in `A`. They part the types that MIR merges, such
+/// as `usize` and `u64`, or any two `dyn`s.
+impl<T: 'static, const HASH: usize, A: Arguments, N: Template> Spelled for T {
     #[inline]
-    pub fn of<T>() -> Outline {
-        Outline { table: table::<T>() }
+    fn spelled_fingerprint() -> usize {
+        mix(A::fingerprint(), HASH)
+    }
+
+    #[partial]
+    fn spelled_name(out: &mut [u8], at: usize) -> usize {
+        write_template::<N, A>(out, at)
     }
 }
 
-mod unproved {
-    use super::{NotGeneric, Outline, table};
-    use crate::intrinsics::{is_same, retype};
+pub trait Arguments {
+    fn fingerprint() -> usize;
 
-    impl Outline {
-        #[inline]
-        pub fn is<T: NotGeneric>(self) -> bool {
-            unsafe { is_same(retype(self.table), retype(table::<T>())) }
+    /// Writes the one with this index, which fills this kind of hole.
+    fn write(index: usize, hole: u8, out: &mut [u8], at: usize) -> usize;
+}
+
+impl Arguments for () {
+    #[inline]
+    fn fingerprint() -> usize {
+        0
+    }
+
+    fn write(_index: usize, _hole: u8, _out: &mut [u8], at: usize) -> usize {
+        at
+    }
+}
+
+impl<T: Spelled, Rest: Arguments> Arguments for (T, Rest) {
+    #[inline]
+    fn fingerprint() -> usize {
+        mix(Rest::fingerprint(), T::spelled_fingerprint())
+    }
+
+    #[partial]
+    fn write(index: usize, hole: u8, out: &mut [u8], at: usize) -> usize {
+        if index == 0 { T::spelled_name(out, at) } else { Rest::write(index.wrapping_sub(1), hole, out, at) }
+    }
+}
+
+impl<const N: usize, Rest: Arguments> Arguments for ([(); N], (), Rest) {
+    #[inline]
+    fn fingerprint() -> usize {
+        mix(Rest::fingerprint(), N)
+    }
+
+    #[partial]
+    fn write(index: usize, hole: u8, out: &mut [u8], at: usize) -> usize {
+        if index == 0 {
+            write_constant(N, hole, out, at)
+        } else {
+            Rest::write(index.wrapping_sub(1), hole, out, at)
         }
     }
+}
+
+#[inline]
+fn mix(earlier: usize, next: usize) -> usize {
+    (earlier.rotate_left(23) ^ next).wrapping_mul(0x9e37_79b9)
+}
+
+/// The only trait whose witnesses MIR compares. The logic has its id, as `any_trait_id`.
+pub trait Identity {}
+
+impl<T: Spelled> Identity for T {}
+
+/// The table of a type's `Identity`.
+pub struct IdTable {
+    table: NonNull<()>,
+}
+
+unsafe impl Owns for IdTable {
+    ghost Value = { specs.type_id.Id };
+    ghost decode = { λ _. specs.type_id.id_in };
+    ghost definition = { specs.any.id_definition Self-mir };
+}
+
+impl Copy for IdTable {}
+
+unsafe impl Send for IdTable {}
+
+unsafe impl Sync for IdTable {}
+
+impl IdTable {
+    #[inline]
+    pub(super) fn of<T: Spelled>() -> IdTable {
+        IdTable { table: intrinsics::table_of::<T>() }
+    }
+
+    #[inline]
+    fn is_same(self, other: IdTable) -> bool
+        ensures { result ≡ specs.type_id.is_same self other }
+    {
+        unsafe { intrinsics::is_same(self.table, other.table) }
+    }
+
+    #[inline]
+    pub(super) fn pointer(self) -> NonNull<()> {
+        self.table
+    }
+}
+
+impl PartialEq for IdTable {
+    ghost eq = { specs.type_id.is_same };
+
+    #[inline]
+    fn eq(&self, other: &IdTable) -> bool {
+        self.is_same(*other)
+    }
+}
+
+impl Eq for IdTable {}
+
+/// MIR doesn't promise that a table has one address, so there is nothing here to hash.
+impl Hash for IdTable {
+    ghost hash = { λ _ state. state };
+
+    #[inline]
+    fn hash<H: Hasher>(&self, _state: &mut H) {}
 }

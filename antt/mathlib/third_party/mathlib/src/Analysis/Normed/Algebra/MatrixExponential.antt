@@ -1,365 +1,299 @@
--- Copyright (c) 2022 Eric Wieser. All rights reserved.
+-- Copyright (c) 2023 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about the matrix exponential
+-- # Lemmas about `NormedSpace.exp` on `Quaternion`s
 --
--- In this file, we provide results about `NormedSpace.exp` on `Matrix`s
--- over a topological or normed algebra.
--- Note that generic results over all topological spaces such as `NormedSpace.exp-zero`
--- can be used on matrices without issue, so are not repeated here.
--- The topological results specific to matrices are:
+-- This file contains results about `NormedSpace.exp` on `ℍ⟨ ℝ ⟩`.
 --
--- * `Matrix.exp-transpose`
--- * `Matrix.exp-conj_transpose`
--- * `Matrix.exp-diagonal`
--- * `Matrix.exp-block_diagonal`
--- * `Matrix.exp-block_diagonal'`
+-- ## Main results
 --
--- Lemmas like `NormedSpace.exp-add_of_Commute` require a canonical norm on the type; while there
--- are multiple sensible choices for the norm of a `Matrix` (`Matrix.normed_add_comm_group`,
--- `Matrix.frobenius_normed_add_comm_group`, `Matrix.linfty_op_normed_add_comm_group`), none of them
--- are canonical. In an application where a particular norm is chosen, the usual lemmas about
--- `NormedSpace.exp` are fine. When choosing a norm is undesirable, the results in this file can be
--- used.
---
--- In this file, we copy across the lemmas about `NormedSpace.exp`,
--- but hide the requirement for a norm inside the proof.
---
--- * `Matrix.exp-add_of_Commute`
--- * `Matrix.exp-sum_of_Commute`
--- * `Matrix.exp-nsmul`
--- * `Matrix.IsUnit.exp`
--- * `Matrix.exp-Units-conj`
--- * `Matrix.exp-Units-conj'`
---
--- Additionally, we prove some results about the inverse of matrices and `Matrix.div_inv_monoid`, as
--- the results for general rings are instead stated about `Ring.inverse`:
---
--- * `Matrix.exp-neg`
--- * `Matrix.exp-zsmul`
--- * `Matrix.exp-conj`
--- * `Matrix.exp-conj'`
---
--- ## References
---
--- * https://en.wikipedia.org/wiki/Matrix_exponential
+-- * `Quaternion.exp-eq`: the general expansion of the quaternion exponential in terms of `Real.cos`
+--   and `Real.sin`.
+-- * `Quaternion.exp_of_re-eq-zero`: the special case when the quaternion has a zero real part.
+-- * `Quaternion.norm-exp`: the norm of the quaternion exponential is the norm of the exponential of
+--   the real part.
 
-from mathlib.Algebra.Algebra.Pi use Function-algebra, Pi-algebra
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra-coded, Subalgebra-set_like, Subalgebra-smul_mem_class, Subalgebra-subsemiring_class
-use mathlib.Algebra.Arithmetic.IntOrder as Int
-from mathlib.Algebra.Arithmetic.Rat use has_mul, ℚ
-from mathlib.Algebra.Field.Rat use Rat-division_ring
-from mathlib.Algebra.Group.Commute.Defs use Commute-has_refl
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.Module.Rat use IsScalarTower-rat
-from mathlib.Algebra.Ring.Pi use Pi-ring
-from mathlib.Algebra.Ring.Rat use Rat-comm_semiring, Rat-semiring
-from mathlib.Analysis.Matrix.Normed use
-    Matrix-linfty_op_normed_algebra, Matrix-linfty_op_normed_ring
-use mathlib.Analysis.Matrix.Normed.Filter
-use mathlib.Analysis.Normed.Algebra.Exponential.Commute
+use mathlib.Algebra.Algebra.Defs.Algebra
+from mathlib.Algebra.Algebra.Rat use DivisionRing-to_rat_algebra
+use mathlib.Algebra.Arithmetic.NatCast as Nat
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.Quaternion use
+    Quaternion-division_ring, QuaternionAlgebra-add_comm_group, QuaternionAlgebra-algebra,
+    QuaternionAlgebra-coded, QuaternionAlgebra-computes, QuaternionAlgebra-has_add,
+    QuaternionAlgebra-has_mul, QuaternionAlgebra-has_smul, QuaternionAlgebra-has_sub,
+    QuaternionAlgebra-mul_action, QuaternionAlgebra-ring, ℍ⟨◌⟩
+use mathlib.Algebra.Quaternion.QuaternionAlgebra
+from mathlib.Algebra.Ring.Commute use neg-pow
 use mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace
-use mathlib.Analysis.Normed.Algebra.Exponential.Ring
-from mathlib.Analysis.Normed.Field.Lemmas use Rat-normed_field
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat use ℚ_coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Data.Finset.NoncommProd.Finset
-from mathlib.Data.Fintype.Prod use Prod-fintype
-from mathlib.Data.Fintype.Sigma use Sigma-fintype
-from mathlib.Data.Matrix.Basic use Matrix-algebra
-from mathlib.Data.Matrix.Mul use
-    Matrix-has_mul, Matrix-non_unital_non_assoc_ring, Matrix-ring, Matrix-semiring, ◌*ₘ◌
-from mathlib.Data.Rat.Defs use Rat-monoid
-from mathlib.Data.Sigma.Basic use Sigma-decidable_eq
-from mathlib.LinearAlgebra.Matrix.ConjTranspose use Matrix-star_ring, ◌ᴴ
-from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add, Matrix-add_comm_group, Matrix-add_comm_monoid, Matrix-add_group,
-    Matrix-add_monoid, Matrix-coded, Matrix-has_module, Matrix-mul_action, Matrix-neg, Matrix-smul,
-    ◌ᵀ
-from mathlib.LinearAlgebra.Matrix.NonsingularInverse use Matrix-inv
-from mathlib.LinearAlgebra.Matrix.ZPow use Matrix-div_inv_monoid
-use mathlib.Logic.Pairwise.Set
+from mathlib.Analysis.Normed.Field.Lemmas use
+    NormedDivisionRing-to_is_topological_division_ring, Rat-normed_field
+use mathlib.Analysis.Normed.Module.Basic.NormedAlgebra
+from mathlib.Analysis.Quaternion use
+    Quaternion-complete_space, Quaternion-inner_product_space, Quaternion-normed_add_comm_group,
+    Quaternion-normed_algebra, Quaternion-normed_division_ring
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.Parts.Analysis use
+    basics, fields, modules, monoid_homs, normed_rings, real_numbers, ring_homs
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommGroup-to_int_module,
-    AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra,
-    Algebra-to_module, CommRing, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_semiring, Commute, Commuteᵖ, Distrib-to_add, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_zpow, DivisionRing-to_ring, Function-has_smul,
-    Int-has_nat_cast, Int-ring, InvolutiveStar-to_star, IsUnit, Module-to_distrib_mul_action,
-    Monoid-to_mul_one_class, Monoid-to_npow, MulOne-to_mul, MulOneClass-to_mul_one,
-    MulZeroClass-to_zero, NPow-to_pow, NSMul-to_smul, NegZeroClass-to_neg,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalSemiring-to_non_unital_non_assoc_semiring, Pi-add_comm_monoid, Pi-has_pow, Pi-has_smul,
-    Ring, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring,
-    Ring-to_semiring, SMulZeroClass-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_unital_semiring, StarAddMonoid-to_involutive_star, StarRing,
-    StarRing-to_star_add_monoid, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    Units-has_inv, ZPow-to_pow, ZSMul-to_smul, distrib_of_semiring, mul_zero_class_of_semiring,
-    nat_cast-zsmul, neg-smul, zpow-nat_cast, ℕ↑, ∑∈, ◌ˣ
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, Algebra-id, Algebra-to_module, Algebra-to_smul,
+    CommRing-to_comm_semiring, CommRing-to_ring, Commuteᵖ, DivInvMonoid-to_inv,
+    DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_semiring, Field, Field-to_comm_ring, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, GroupWithZero-to_div_inv_monoid, InvOneClass-to_inv,
+    Monoid-to_mul_action, Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class,
+    MulOne-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-has_add, Nat-has_mul, NegZeroClass-to_neg,
+    NonAssocRing-to_non_unital_non_assoc_ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
+    SMulZeroClass-to_smul, SemiconjByᵖ, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, add-zero, algebra_map, div-mul_cancel₀, div-pow, div_self,
+    mul-one, mul-zero, pow-mul, pow-ne-zero, pow-succ, smul-smul, smul-zero, sq, star, zero-add,
+    zero-pow, ℕ↑, #◌
 from mathlib.Prelude.Analysis use
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra, NormedCommRing,
-    NormedCommRing-to_comm_ring, NormedCommRing-to_normed_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedRing, NormedRing-to_metric_space,
-    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
-    SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_non_unital_seminormed_ring, SeminormedRing-to_pseudo_metric_space
+    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedDivisionRing-to_metric_space,
+    NormedDivisionRing-to_norm, NormedDivisionRing-to_norm_mul_class,
+    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_division_ring,
+    NormedRing-to_seminormed_ring, PolynormableSpace-continuous_smul, RcLike-to_normed_algebra,
+    Real-add_comm_group, Real-field, Real-has_nat_cast, Real-normed_field,
+    SeminormedRing-to_pseudo_metric_space, is_normable_space, norm-eq-sqrt-Real-inner,
+    norm-ne-zero_iff, normed_algebra_rat, polynormable_space_of_is_normable_space, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
-    Zero-coded, ap, fun_ext⁻, obtain, or_elim, refl, subst, sym, ×_encodes, ×_mere, Π_coded,
-    Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℤ, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes,
-    ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, -◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, DistribLattice-to_lattice, Finset, Finset-set_like-coe, Fintype,
-    Lattice-to_semilattice_inf, LinearOrder, PartialOrder-to_preorder, Preorder-to_lt,
-    Prod-decidable_eq, SemilatticeInf-to_partial_order, Sigma-coded,
-    distrib_lattice_of_linear_order, smul_of_mul, ◌on◌
-from mathlib.Prelude.Topology use
-    CompleteSpace, EMetricSpace-metrizable_space, IsTopologicalRing, MetricSpace-to_emetric_space,
-    Pi-is_topological_ring, Pi-topological_space, PseudoEMetricSpace-to_uniform_space,
-    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space, T2Space,
-    TopologicalSpace, TopologicalSpace-t2_space_of_metrizable_space,
-    UniformSpace-to_topological_space
-from mathlib.Topology.Algebra.Star use ContinuousStar
-from mathlib.Topology.Instances.Matrix use
-    Matrix-continuous_star, Matrix-t2_space, Matrix-topological_ring, Matrix-topological_space
-use mathlib.Topology.Instances.Matrix.IsClosed
-from mathlib.Topology.UniformSpace.Matrix use Matrix-complete_space
+    Coded, ap, ap₂, fun_ext, in_eq, or_elim, refl, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌^◌,
+    ◌•◌, ◌⁻¹, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use eq-or-ne
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Field use by_field, by_field'
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+use mathlib.Topology.Algebra.Algebra.Continuous
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
+from mathlib.Topology.Algebra.Module.Multilinear.Basic use ContinuousMultilinearMap-fun_like-coe
+mod HasSum where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use tsum-eq
+  pub from mathlib.Topology.Algebra.InfiniteSum.Module.HasSum use smul-const
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use even_add_odd
+  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.HasSum use div-const
+pub mod Quaternion where
+  pub from mathlib.Algebra.Quaternion.Quaternion use
+      coe-mul, coe-mul-eq-smul, coe-neg, coe-pow, im-add, im-smul, norm_sq, norm_sq-add,
+      norm_sq-coe, norm_sq-smul, re-add-im, re-im, re-smul, re-star, sq-eq-neg-norm_sq, star-smul,
+      sub-re_self
+  pub from mathlib.Analysis.Quaternion.Quaternion use
+      HasSum-coe, inner_self, norm_sq-eq-norm-mul_self
+  unfoldable pub from mathlib.Algebra.Quaternion.Quaternion use «coe», im
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, cos-sq-add-sin-sq, cos-zero, sin
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt-sq-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Series.Real use HasSum-cos, HasSum-sin
 
-pub mod Matrix where
-  pub from mathlib.Data.Matrix.Basic.Matrix use diagonal-pow, transpose-pow
-  pub from mathlib.Data.Matrix.Block.Matrix use
-      block_diagonal, block_diagonal', block_diagonal'-pow, block_diagonal'-smul,
-      block_diagonal-pow, block_diagonal-smul
-  pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal, diagonal-smul
-  pub from mathlib.LinearAlgebra.Matrix.Block.Matrix use BlockTriangular
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use transpose-smul
-  pub from mathlib.LinearAlgebra.Matrix.Hermitian.Matrix use IsHermitian
-  pub from mathlib.LinearAlgebra.Matrix.NonsingularInverse.Matrix use
-      coe-Units-inv, nonsing_inv-eq-ring_inverse
-  pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix use IsSymm
-  pub from mathlib.LinearAlgebra.Matrix.ZPow.Matrix use zpow-neg
-  pub from mathlib.Topology.Instances.Matrix.Matrix use
-      block_diagonal'-tsum, block_diagonal-tsum, diagonal-tsum, transpose-tsum
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Block.Matrix use block_triangular_subalgebra
+pub mod Quaternion where
+  pub exp-coe : (r : ℝ) → NormedSpace.exp (Quaternion.coe r) ≡ Quaternion.coe (NormedSpace.exp r)
+  unfolding DFunLike.coe Quaternion.coe
+  exp-coe r = sym (NormedSpace.map-exp (algebra_map ℝ ℍ⟨ ℝ ⟩) (Continuous.algebra_map ℝ ℍ⟨ ℝ ⟩) r)
 
-  pub mod IsHermitian where
-    pub from mathlib.LinearAlgebra.Matrix.Hermitian.Matrix.IsHermitian use eq, fold
+  -- The even terms of `NormedSpace.exp_series` are real, and correspond to the series for
+  -- `cos ‖ q ‖`.
+  pub exp_series_even_of_imaginary : {q : ℍ⟨ ℝ ⟩} (hq : q.re ≡ 𝟘) (n : ℕ)
+      → ⟦ NormedSpace.exp_series ℝ ℍ⟨ ℝ ⟩ (2 * n) ⟧ (λ _. q)
+        ≡ Quaternion.coe ((- 𝟙) ^ n * ‖ q ‖ ^ (2 * n) / ℕ↑ ((2 * n) !))
+  exp_series_even_of_imaginary {q} hq n =
+      rw (NormedSpace.exp_series_apply_eq {𝕂 = ℝ} q (2 * n), pow-mul q 2 n, sq-eq-neg-norm_sq.1 hq,
+          ← coe-neg (⟦ norm_sq {R = ℝ} ⟧ q), ← coe-pow (- ⟦ norm_sq {R = ℝ} ⟧ q) n,
+          ← coe-mul-eq-smul (ℕ↑ ((2 * n) !) ⁻¹) (Quaternion.coe ((- ⟦ norm_sq {R = ℝ} ⟧ q) ^ n)),
+          ← coe-mul {R = ℝ} (ℕ↑ ((2 * n) !) ⁻¹) ((- ⟦ norm_sq {R = ℝ} ⟧ q) ^ n))
+        (ap Quaternion.coe e)
+    where
+      e :
+          ℕ↑ ((2 * n) !) ⁻¹ * (- ⟦ norm_sq {R = ℝ} ⟧ q) ^ n
+          ≡ (- 𝟙) ^ n * ‖ q ‖ ^ (2 * n) / ℕ↑ ((2 * n) !)
+      e =
+          rw (norm_sq-eq-norm-mul_self q, neg-pow {R = mathlib.Base.Real.Cut.Real},
+              pow-mul (‖ q ‖) 2 n, sq {M = ℝ})
+            (by_field (reify terms) tt)
 
-  pub mod IsSymm where
-    pub from mathlib.LinearAlgebra.Matrix.Symmetric.Matrix.IsSymm use eq, fold
+  -- The odd terms of `NormedSpace.exp_series` are real, and correspond to the series for
+  -- `(Real.sin ‖ q ‖ / ‖ q ‖) • q`.
+  pub exp_series_odd_of_imaginary : {q : ℍ⟨ ℝ ⟩} (hq : q.re ≡ 𝟘) (n : ℕ)
+      → ⟦ NormedSpace.exp_series ℝ ℍ⟨ ℝ ⟩ (2 * n + 1) ⟧ (λ _. q)
+        ≡ ((- 𝟙) ^ n * ‖ q ‖ ^ (2 * n + 1) / ℕ↑ ((2 * n + 1) !) / ‖ q ‖) • q
+  exp_series_odd_of_imaginary {q} hq n =
+      or_elim (eq-or-ne q 𝟘)
+        (λ h.
+          NormedSpace.exp_series_apply_eq {𝕂 = ℝ} q (2 * n + 1)
+          ∙ ap (λ t. (Nat.cast {R = ℝ} ((2 * n + 1) !)) ⁻¹ • t ^ (2 * n + 1)) h
+          ∙ ap ((Nat.cast {R = ℝ} ((2 * n + 1) !)) ⁻¹ •◌)
+              (zero-pow {M₀ = ℍ⟨ ℝ ⟩} {n = 2 * n + 1} λ z. omega nat_arith)
+          ∙ smul-zero {M = ℝ} {A = ℍ⟨ ℝ ⟩} _
+          ∙ sym (smul-zero {M = ℝ} {A = ℍ⟨ ℝ ⟩} _)
+          ∙ ap (((- 𝟙) ^ n * ‖ q ‖ ^ (2 * n + 1) / Nat.cast {R = ℝ} ((2 * n + 1) !) / ‖ q ‖) •◌)
+              (sym h))
+        λ hq0.
+          NormedSpace.exp_series_apply_eq {𝕂 = ℝ} q (2 * n + 1)
+          ∙ ap ((Nat.cast {R = ℝ} ((2 * n + 1) !)) ⁻¹ •◌) (
+              pow-succ q (2 * n)
+              ∙ ap (◌* q) (
+                  pow-mul q 2 n
+                  ∙ ap (λ t. t ^ n) (sq-eq-neg-norm_sq.1 hq ∙ sym (coe-neg _))
+                  ∙ sym (coe-pow _ n)))
+          ∙ ap ((Nat.cast {R = ℝ} ((2 * n + 1) !)) ⁻¹ •◌) (coe-mul-eq-smul _ q)
+          ∙ smul-smul {M = ℝ} {α = ℍ⟨ ℝ ⟩} _ _ q
+          ∙ ap (◌• q) (e (norm-ne-zero_iff.1 hq0))
+    where
+      g₁ : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (a b c k : K)
+          → a * (b * c) / k / c ≡ a * b / k * (c / c)
+      g₁ a b c k = by_field' (reify terms) tt
 
-  pub mod IsUnit where
-    pub from mathlib.LinearAlgebra.Matrix.NonsingularInverse.Matrix.IsUnit use iff_IsUnit-det
+      g₂ : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (a b k : K) → a * b / k ≡ k ⁻¹ * (a * b)
+      g₂ a b k = by_field' (reify terms) tt
 
-mod Std where
-  pub mod Refl where
-    pub from mathlib.Logic.Relation.Std.Refl use comap
+      f : (a b c k : ℝ) → c ≢ 𝟘 → k ⁻¹ * (a * b) ≡ a * (b * c) / k / c
+      f a b c k h =
+          sym (g₁ a b c k ∙ ap (λ t. a * b / k * t) (div_self h) ∙ mul-one (a * b / k) ∙ g₂ a b k)
 
-mod Root where
-  pub from mathlib.Prelude.Algebra use IsUnit
+      e :
+          ‖ q ‖ ≢ 𝟘
+          → (Nat.cast {R = ℝ} ((2 * n + 1) !)) ⁻¹ * (- ⟦ norm_sq {R = ℝ} ⟧ q) ^ n
+            ≡ (- 𝟙) ^ n * ‖ q ‖ ^ (2 * n + 1) / Nat.cast {R = ℝ} ((2 * n + 1) !) / ‖ q ‖
+      e hqn =
+          ap ((Nat.cast {R = ℝ} ((2 * n + 1) !)) ⁻¹ *◌) (
+            neg-pow (⟦ norm_sq {R = ℝ} ⟧ q) n
+            ∙ ap (λ t. (- 𝟙) ^ n * t ^ n) (norm_sq-eq-norm-mul_self q))
+          ∙ f _ _ _ _ hqn
+          ∙ sym (
+              ap (λ t. (- 𝟙) ^ n * t / Nat.cast {R = ℝ} ((2 * n + 1) !) / ‖ q ‖)
+                (pow-succ ‖ q ‖ (2 * n)
+                  ∙ ap (◌* ‖ q ‖) (pow-mul ‖ q ‖ 2 n ∙ ap (λ t. t ^ n) (sq ‖ q ‖))))
 
-  pub mod IsUnit where
-    pub from mathlib.Algebra.Group.Units.Defs.IsUnit use «unfold»
+  -- Auxiliary result; if the power series corresponding to `Real.cos` and `Real.sin` evaluated at
+  -- `‖ q ‖` tend to `c` and `s`, then the exponential series tends to
+  -- `Quaternion.coe c + (s / ‖ q ‖) • q`.
+  pub HasSum-exp_series_of_imaginary :
+      {q : ℍ⟨ ℝ ⟩} (hq : q.re ≡ 𝟘) {c s : ℝ}
+      (hc : HasSumᵘ (λ (n : ℕ). (- 𝟙) ^ n * ‖ q ‖ ^ (2 * n) / ℕ↑ ((2 * n) !)) c)
+      (hs : HasSumᵘ (λ (n : ℕ). (- 𝟙) ^ n * ‖ q ‖ ^ (2 * n + 1) / ℕ↑ ((2 * n + 1) !)) s)
+      → HasSumᵘ
+          (λ (n : ℕ). ⟦ NormedSpace.exp_series ℝ ℍ⟨ ℝ ⟩ n ⟧ λ _. q)
+          (Quaternion.coe c + (s / ‖ q ‖) • q)
+  HasSum-exp_series_of_imaginary {q} hq hc hs =
+      HasSum.even_add_odd (rw (fun_ext (exp_series_even_of_imaginary {q = q} hq)) (HasSum-coe.1 hc))
+        (rw (fun_ext (exp_series_odd_of_imaginary {q = q} hq))
+          (HasSum.smul-const (HasSum.div-const hs ‖ q ‖) q))
 
-pub mod Matrix where
-  mod _ {ℓ} {m : Type ℓ} ⦃cm : Coded m⦄ where
-    pub exp-diagonal {κ} :
-        {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ ⦃r𝔸 : Ring 𝔸⦄
-        ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ ⦃t2𝔸 : T2Space 𝔸⦄ ⦃alg𝔸 : Algebra ℚ 𝔸⦄
-        (v : m → 𝔸)
-        → NormedSpace.exp (diagonal v) ≡ diagonal (NormedSpace.exp v)
-    exp-diagonal {𝔸} v =
-        rw (NormedSpace.exp-eq-tsum_rat {𝔸 = Matrix m m 𝔸}, NormedSpace.exp-eq-tsum_rat {𝔸 = m → 𝔸})
-          (simp diagonal-pow
-            (simp (← diagonal-smul {n = m} {R = ℚ} {α = 𝔸} _) (simp (← diagonal-tsum))))
+  -- The closed form for the quaternion exponential on imaginary quaternions.
+  pub exp_of_re-eq-zero : (q : ℍ⟨ ℝ ⟩) (hq : q.re ≡ 𝟘)
+      → NormedSpace.exp q ≡ Quaternion.coe (Real.cos ‖ q ‖) + (Real.sin ‖ q ‖ / ‖ q ‖) • q
+  exp_of_re-eq-zero q hq = rw (NormedSpace.exp-eq-tsum ℝ) (
+      HasSum.tsum-eq (
+        rw (fun_ext λ n. sym (NormedSpace.exp_series_apply_eq {𝕂 = ℝ} q n))
+          (HasSum-exp_series_of_imaginary hq (Real.HasSum-cos ‖ q ‖) (Real.HasSum-sin ‖ q ‖))))
 
-    pub exp-block_diagonal {κ μ} :
-        {n : Type κ} ⦃cn : Coded n⦄ {𝔸 : Type μ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄
-        ⦃dm : DecidableEq m⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃r𝔸 : Ring 𝔸⦄
-        ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ ⦃t2𝔸 : T2Space 𝔸⦄ ⦃alg𝔸 : Algebra ℚ 𝔸⦄
-        (v : m → Matrix n n 𝔸)
-        → NormedSpace.exp (block_diagonal v) ≡ block_diagonal (NormedSpace.exp v)
-    exp-block_diagonal v = simp NormedSpace.exp-eq-tsum_rat (
-        simp (← block_diagonal-pow) (simp (← block_diagonal-smul _) (simp (← block_diagonal-tsum))))
+  -- The closed form for the quaternion exponential on arbitrary quaternions.
+  pub exp-eq : (q : ℍ⟨ ℝ ⟩)
+      → NormedSpace.exp q
+        ≡ NormedSpace.exp q.re
+          • (Quaternion.coe (Real.cos ‖ im q ‖) + (Real.sin ‖ im q ‖ / ‖ im q ‖) • im q)
+  unfolding Commuteᵖ DFunLike.coe Quaternion.coe SemiconjByᵖ
+  exp-eq q =
+      ap NormedSpace.exp (sym (re-add-im q))
+      ∙ NormedSpace.exp-add_of_Commute ⦃alg𝔸 = NormedAlgebra.restrict_scalars ℚ ℝ ℍ⟨ ℝ ⟩⦄
+          (in_eq (Algebra.commutes q.re (im q)))
+      ∙ ap (λ x. x * NormedSpace.exp (im q)) (exp-coe q.re)
+      ∙ ap (λ x. Quaternion.coe (NormedSpace.exp q.re) * x) (exp_of_re-eq-zero (im q) (re-im q))
+      ∙ coe-mul-eq-smul _ _
 
-    pub exp-block_diagonal' {κ μ} :
-        {n' : m → Type κ} ⦃cn' : (a : m) → Coded (n' a)⦄ {𝔸 : Type μ} ⦃c𝔸 : Coded 𝔸⦄
-        ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ ⦃ftn' : (i : m) → Fintype (n' i)⦄
-        ⦃dn' : (i : m) → DecidableEq (n' i)⦄ ⦃r𝔸 : Ring 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄
-        ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ ⦃t2𝔸 : T2Space 𝔸⦄ ⦃alg𝔸 : Algebra ℚ 𝔸⦄
-        (v : (i : m) → Matrix (n' i) (n' i) 𝔸)
-        → NormedSpace.exp (block_diagonal' v) ≡ block_diagonal' (NormedSpace.exp v)
-    exp-block_diagonal' v = simp NormedSpace.exp-eq-tsum_rat (
-        simp (← block_diagonal'-pow)
-          (simp (← block_diagonal'-smul _) (simp (← block_diagonal'-tsum))))
+  pub re-exp : (q : ℍ⟨ ℝ ⟩)
+      → (NormedSpace.exp q).re ≡ NormedSpace.exp q.re * Real.cos ‖ q - Quaternion.coe q.re ‖
+  unfolding Quaternion.coe im QuaternionAlgebra.coe QuaternionAlgebra.im QuaternionAlgebra-computes
+  re-exp q =
+      ap (λ x. x.re) (exp-eq q)
+      ∙ ap (NormedSpace.exp q.re *◌) (
+          ap (Real.cos ‖ im q ‖ +◌) (mul-zero (Real.sin ‖ im q ‖ / ‖ im q ‖))
+          ∙ add-zero (Real.cos ‖ im q ‖))
+      ∙ ap (λ x. NormedSpace.exp q.re * Real.cos ‖ x ‖) (sym (sub-re_self q))
 
-    pub exp-conj_transpose {κ} :
-        {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ ⦃r𝔸 : Ring 𝔸⦄
-        ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ ⦃t2𝔸 : T2Space 𝔸⦄ ⦃r𝔸' : StarRing 𝔸⦄
-        ⦃cs𝔸 : ContinuousStar 𝔸⦄ (A : Matrix m m 𝔸)
-        → NormedSpace.exp (A ᴴ) ≡ (NormedSpace.exp A) ᴴ
-    exp-conj_transpose A = sym (NormedSpace.star-exp A)
+  pub im-exp : (q : ℍ⟨ ℝ ⟩)
+      → im (NormedSpace.exp q) ≡ (NormedSpace.exp q.re * (Real.sin ‖ im q ‖ / ‖ im q ‖)) • im q
+  unfolding Quaternion.coe im QuaternionAlgebra.coe QuaternionAlgebra.im
+  im-exp q =
+      ap im (exp-eq q)
+      ∙ im-smul (Quaternion.coe (Real.cos ‖ im q ‖) + (Real.sin ‖ im q ‖ / ‖ im q ‖) • im q)
+          (NormedSpace.exp q.re)
+      ∙ ap (NormedSpace.exp q.re •◌) (
+          im-add (Quaternion.coe (Real.cos ‖ im q ‖)) ((Real.sin ‖ im q ‖ / ‖ im q ‖) • im q)
+          ∙ ap (◌+ im ((Real.sin ‖ im q ‖ / ‖ im q ‖) • im q)) z
+          ∙ zero-add (im ((Real.sin ‖ im q ‖ / ‖ im q ‖) • im q))
+          ∙ im-smul (im q) (Real.sin ‖ im q ‖ / ‖ im q ‖)
+          ∙ ap ((Real.sin ‖ im q ‖ / ‖ im q ‖) •◌) i)
+      ∙ smul-smul (NormedSpace.exp q.re) (Real.sin ‖ im q ‖ / ‖ im q ‖) (im q)
+    where
+      z : im (Quaternion.coe (Real.cos ‖ im q ‖)) ≡ 𝟘
+      z = refl
 
-  pub mod IsHermitian where
-    pub exp {ℓ κ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄
-        ⦃dm : DecidableEq m⦄ ⦃r𝔸 : Ring 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄
-        ⦃t2𝔸 : T2Space 𝔸⦄ ⦃r𝔸' : StarRing 𝔸⦄ ⦃cs𝔸 : ContinuousStar 𝔸⦄ {A : Matrix m m 𝔸}
-        (h : IsHermitian A)
-        → IsHermitian (NormedSpace.exp A)
-    exp {A} h = fold (sym (exp-conj_transpose A) ∙ ap NormedSpace.exp (eq h))
+      i : im (im q) ≡ im q
+      i = refl
 
-  pub mod BlockTriangular where
-    pub exp {ℓ κ μ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {α : Type κ} ⦃cα : Coded α⦄ {𝔸 : Type μ} ⦃c𝔸 : Coded 𝔸⦄
-        ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄ ⦃r𝔸 : Ring 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄
-        ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ ⦃t2𝔸 : T2Space 𝔸⦄ ⦃oα : LinearOrder α⦄ ⦃alg𝔸 : Algebra ℚ 𝔸⦄
-        {M : Matrix m m 𝔸} {b : m → α} (hM : BlockTriangular M b)
-        → BlockTriangular (NormedSpace.exp M) b
-    unfolding block_triangular_subalgebra SetLike.coe
-    exp {𝔸} {b} hM =
-        NormedSpace.exp-mem {R = ℚ} {s = block_triangular_subalgebra ℚ 𝔸 b}
-          (IsClosed.set_of_pred-BlockTriangular {R = 𝔸} {b = b}) hM
+  pub norm_sq-exp :
+      (q : ℍ⟨ ℝ ⟩) → ⟦ norm_sq {R = ℝ} ⟧ (NormedSpace.exp q) ≡ NormedSpace.exp q.re ^ₙ 2
+  norm_sq-exp q =
+      ap (λ t. ⟦ norm_sq {R = ℝ} ⟧ t) (exp-eq q)
+      ∙ norm_sq-smul (NormedSpace.exp q.re) _
+      ∙ ap (λ t. NormedSpace.exp q.re ^ₙ 2 * t)
+          (key ‖ im q ‖ (im q) (re-im q) (norm_sq-eq-norm-mul_self (im q) ∙ sym (sq _)))
+      ∙ mul-one _
+    where
+      cross : (v : ℍ⟨ ℝ ⟩)
+          → v.re ≡ 𝟘
+          → (c s : ℝ) → (Quaternion.coe c * star ⦃i = QuaternionAlgebra.has_star⦄ (s • v)).re ≡ 𝟘
+      cross v h c s =
+          ap (λ t. (Quaternion.coe c * t).re) (star-smul s v)
+          ∙ ap (λ t. t.re) (coe-mul-eq-smul c (s • star ⦃i = QuaternionAlgebra.has_star⦄ v))
+          ∙ re-smul (s • star ⦃i = QuaternionAlgebra.has_star⦄ v) c
+          ∙ ap (λ t. c • t)
+              (re-smul (star ⦃i = QuaternionAlgebra.has_star⦄ v) s
+                ∙ ap (λ t. s • t) (re-star v ∙ h)
+                ∙ smul-zero s)
+          ∙ smul-zero c
 
-  pub exp-transpose {ℓ κ} :
-      {m : Type ℓ} ⦃cm : Coded m⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄
-      ⦃r𝔸 : CommRing 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄ ⦃alg𝔸 : Algebra ℚ 𝔸⦄
-      ⦃t2𝔸 : T2Space 𝔸⦄ (A : Matrix m m 𝔸)
-      → NormedSpace.exp (A ᵀ) ≡ (NormedSpace.exp A) ᵀ
-  exp-transpose A =
-      simp (fun_ext⁻ NormedSpace.exp-eq-tsum_rat (A ᵀ), fun_ext⁻ NormedSpace.exp-eq-tsum_rat A,
-          transpose-tsum, transpose-smul, transpose-pow)
-        refl
+      gen : (v : ℍ⟨ ℝ ⟩)
+          → v.re ≡ 𝟘
+          → (c s : ℝ)
+          → ⟦ norm_sq {R = ℝ} ⟧ (Quaternion.coe c + s • v) ≡ c ^ₙ 2 + s ^ₙ 2 * ⟦ norm_sq {R = ℝ} ⟧ v
+      gen v h c s =
+          norm_sq-add (Quaternion.coe c) (s • v)
+          ∙ ap₂ (λ a b. a + b) (ap₂ (λ a b. a + b) (norm_sq-coe c) (norm_sq-smul s v))
+              (ap (λ t. # 2 * t) (cross v h c s) ∙ mul-zero (# 2))
+          ∙ add-zero _
 
-  pub mod IsSymm where
-    pub exp {ℓ κ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄
-        ⦃dm : DecidableEq m⦄ ⦃r𝔸 : CommRing 𝔸⦄ ⦃t𝔸 : TopologicalSpace 𝔸⦄ ⦃tr𝔸 : IsTopologicalRing 𝔸⦄
-        ⦃alg𝔸 : Algebra ℚ 𝔸⦄ ⦃t2𝔸 : T2Space 𝔸⦄ {A : Matrix m m 𝔸} (h : IsSymm A)
-        → IsSymm (NormedSpace.exp A)
-    exp {A} h = fold (sym (exp-transpose A) ∙ ap NormedSpace.exp (eq h))
+      key : (x : ℝ) (v : ℍ⟨ ℝ ⟩)
+          → v.re ≡ 𝟘
+          → ⟦ norm_sq {R = ℝ} ⟧ v ≡ x ^ₙ 2
+          → ⟦ norm_sq {R = ℝ} ⟧ (Quaternion.coe (Real.cos x) + (Real.sin x / x) • v) ≡ 𝟙
+      key x v h hN =
+          or_elim (eq-or-ne x 𝟘)
+            (λ hv.
+              rw (gen v h (Real.cos x) (Real.sin x / x), (rw hv at hN) ∙ sq 𝟘 ∙ mul-zero 𝟘,
+                  mul-zero ((Real.sin x / x) ^ₙ 2), add-zero (Real.cos x ^ₙ 2), hv, Real.cos-zero,
+                  sq 𝟙, mul-one 𝟙)
+                refl)
+            λ hv.
+              rw (gen v h (Real.cos x) (Real.sin x / x), div-pow (Real.sin x) x 2, hN,
+                  div-mul_cancel₀ (Real.sin x ^ₙ 2) (pow-ne-zero 2 hv))
+                (Real.cos-sq-add-sin-sq x)
 
-  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄
-      ⦃dm : DecidableEq m⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝔸 : NormedAlgebra ℚ 𝔸⦄
-      ⦃cpl𝔸 : CompleteSpace 𝔸⦄ where
-    pub exp-add_of_Commute : (A B : Matrix m m 𝔸) (h : Commute A B)
-        → NormedSpace.exp (A + B) ≡ NormedSpace.exp A *ₘ NormedSpace.exp B
-    unfolding Matrix
-    exp-add_of_Commute A B h = NormedSpace.exp-add_of_Commute h
+  -- Note that this implies that exponentials of pure imaginary quaternions are unit quaternions
+  -- since in that case the RHS is `𝟙` via `NormedSpace.exp-zero` and `norm-one`.
+  pub norm-exp : (q : ℍ⟨ ℝ ⟩) → ‖ NormedSpace.exp q ‖ ≡ ‖ NormedSpace.exp q.re ‖
+  norm-exp q =
+      norm-eq-sqrt-Real-inner (NormedSpace.exp q)
+      ∙ ap (λ x. √ x) (inner_self _ ∙ norm_sq-exp q)
+      ∙ Real.sqrt-sq-eq-abs _
+      ∙ sym (Real.norm-eq-abs _)
 
-    pub exp-sum_of_Commute {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ (s : Finset ι) (f : ι → Matrix m m 𝔸)
-        (h : Set.Pairwise ⟦ s ⟧ (Commuteᵖ on f))
-        → NormedSpace.exp (∑∈ s f)
-          ≡ Finset.noncomm_prod s
-              (λ i. NormedSpace.exp (f i))
-              (Set.Pairwise.fold λ _ hi _ hj _.
-                Commute.exp
-                  (Set.Pairwise.forall₂ ⦃reflr = Std.Refl.comap {r = Commuteᵖ} f⦄ h hi hj))
-    unfolding Filter.cast_matrix_prod
-    exp-sum_of_Commute s f h = NormedSpace.exp-sum_of_Commute s f h
-
-    pub exp-nsmul : (n : ℕ) (A : Matrix m m 𝔸) → NormedSpace.exp (n • A) ≡ NormedSpace.exp A ^ n
-    unfolding Filter.cast_matrix_prod
-    exp-nsmul n A = NormedSpace.exp-nsmul n A
-
-  pub mod IsUnit where
-    pub exp {ℓ κ} :
-        {m : Type ℓ} ⦃cm : Coded m⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄
-        ⦃dm : DecidableEq m⦄ ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝔸 : NormedAlgebra ℚ 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
-        (A : Matrix m m 𝔸)
-        → Root.IsUnit (NormedSpace.exp A)
-    unfolding Matrix
-    exp A = NormedSpace.IsUnit-exp A
-
-  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄
-      ⦃dm : DecidableEq m⦄ where
-    pub exp-Units-conj :
-        ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝔸 : NormedAlgebra ℚ 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
-        (U : (Matrix m m 𝔸) ˣ) (A : Matrix m m 𝔸)
-        → NormedSpace.exp (U.val *ₘ A *ₘ (U ⁻¹).val) ≡ U.val *ₘ NormedSpace.exp A *ₘ (U ⁻¹).val
-    unfolding Matrix
-    exp-Units-conj U A = NormedSpace.exp-Units-conj U A
-
-    pub exp-Units-conj' :
-        ⦃r𝔸 : NormedRing 𝔸⦄ ⦃alg𝔸 : NormedAlgebra ℚ 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
-        (U : (Matrix m m 𝔸) ˣ) (A : Matrix m m 𝔸)
-        → NormedSpace.exp ((U ⁻¹).val *ₘ A *ₘ U.val) ≡ (U ⁻¹).val *ₘ NormedSpace.exp A *ₘ U.val
-    exp-Units-conj' U A = exp-Units-conj (U ⁻¹) A
-
-    pub exp-neg :
-        ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝔸 : NormedAlgebra ℚ 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄
-        (A : Matrix m m 𝔸)
-        → NormedSpace.exp (- A) ≡ (NormedSpace.exp A) ⁻¹
-    unfolding Filter.cast_matrix Filter.cast_matrix_prod
-    exp-neg A = sym (nonsing_inv-eq-ring_inverse _ ∙ Ring.inverse-exp A)
-
-  pub exp-zsmul {ℓ κ} :
-      {m : Type ℓ} ⦃cm : Coded m⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄
-      ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝔸 : NormedAlgebra ℚ 𝔸⦄ ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (z : ℤ)
-      (A : Matrix m m 𝔸)
-      → NormedSpace.exp (z • A) ≡ NormedSpace.exp A ^ z
-  exp-zsmul z A = obtain (Int.eq-Nat-or-neg z) λ n e.
-      let a = nat_cast-zsmul A n in
-      let b = exp-nsmul n A in
-      let c = zpow-nat_cast (NormedSpace.exp A) n in
-      or_elim e
-        (λ e.
-          ap (λ w. NormedSpace.exp (w • A)) e
-          ∙ ap NormedSpace.exp a
-          ∙ b
-          ∙ sym c
-          ∙ ap (λ w. NormedSpace.exp A ^ w) (sym e))
-        λ e.
-          let h = zpow-neg ((IsUnit.iff_IsUnit-det (NormedSpace.exp A)).0 (IsUnit.exp A)) (ℕ↑ n) in
-          ap (λ w. NormedSpace.exp (w • A)) e
-          ∙ ap NormedSpace.exp (neg-smul {R = ℤ} (ℕ↑ n) A ∙ ap (λ w. - w) a)
-          ∙ exp-neg _
-          ∙ ap (λ w. w ⁻¹) (b ∙ sym c)
-          ∙ sym h
-          ∙ ap (λ w. NormedSpace.exp A ^ w) (sym e)
-
-  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ {𝔸 : Type κ} ⦃c𝔸 : Coded 𝔸⦄ ⦃ftm : Fintype m⦄
-      ⦃dm : DecidableEq m⦄ ⦃r𝔸 : NormedCommRing 𝔸⦄ ⦃alg𝔸 : NormedAlgebra ℚ 𝔸⦄
-      ⦃cpl𝔸 : CompleteSpace 𝔸⦄ (U A : Matrix m m 𝔸) (hy : Root.IsUnit U) where
-    pub exp-conj : NormedSpace.exp (U *ₘ A *ₘ U ⁻¹) ≡ U *ₘ NormedSpace.exp A *ₘ U ⁻¹
-    exp-conj = obtain (Root.IsUnit.unfold hy) λ u hu.
-        subst (λ x. NormedSpace.exp (x *ₘ A *ₘ x ⁻¹) ≡ x *ₘ NormedSpace.exp A *ₘ x ⁻¹) hu
-          (coe 0 1
-            (i.
-              ap NormedSpace.exp (ap (◌*ₘ◌ (u.val *ₘ A)) (coe-Units-inv u)) i
-              ≡ u.val *ₘ NormedSpace.exp A *ₘ coe-Units-inv u i)
-            (exp-Units-conj u A))
-
-    pub exp-conj' : NormedSpace.exp (U ⁻¹ *ₘ A *ₘ U) ≡ U ⁻¹ *ₘ NormedSpace.exp A *ₘ U
-    exp-conj' = obtain (Root.IsUnit.unfold hy) λ u hu.
-        subst (λ x. NormedSpace.exp (x ⁻¹ *ₘ A *ₘ x) ≡ x ⁻¹ *ₘ NormedSpace.exp A *ₘ x) hu
-          (coe 0 1
-            (i.
-              ap (λ (x : Matrix m m 𝔸). NormedSpace.exp x) {x = (u ⁻¹).val *ₘ A *ₘ u.val}
-                {y = u.val ⁻¹ *ₘ A *ₘ u.val} (simp (coe-Units-inv {α = 𝔸} _)) i
-              ≡ coe-Units-inv u i *ₘ NormedSpace.exp A *ₘ u.val)
-            (exp-Units-conj' u A))
+-- ── rulesets
+pub ruleset simps = (Quaternion.exp-coe, Quaternion.norm-exp)

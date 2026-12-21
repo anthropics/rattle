@@ -1,12 +1,21 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+use Rattle.others.crate.needs as needs
+from native.List use replicate
+from std.Path use refl
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
-load("//tests:defs.bzl", "program_test")
+pub finds_no_file-name_to_handle_at-named-requires-clause-may_start {𝓁} :
+    needs.finds_no_file-name_to_handle_at-named-requires-clause-may_start-goal {𝓁}
+unfolding replicate
+finds_no_file-name_to_handle_at-named-requires-clause-may_start _ = refl
 
-# The interpreter has no files.
-program_test(
-    name = "others",
-    interpret = False,
-    status = 42,
-    deps = ["//library/std"],
-)
+pub finds_no_mount-statmount-requires-clause-may_start {𝓁} :
+    needs.finds_no_mount-statmount-requires-clause-may_start-goal {𝓁}
+unfolding replicate
+finds_no_mount-statmount-requires-clause-may_start _ = refl
+
+pub finds_no_mount-listmount-requires-clause-may_start {𝓁} :
+    needs.finds_no_mount-listmount-requires-clause-may_start-goal {𝓁}
+unfolding replicate
+finds_no_mount-listmount-requires-clause-may_start _ = refl

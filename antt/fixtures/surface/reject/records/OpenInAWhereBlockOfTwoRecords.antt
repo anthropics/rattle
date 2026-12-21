@@ -1,24 +1,22 @@
--- expect: reject [CannotInfer] f
--- message: an `open` line opens one record
--- code: open-of-two-records f
+-- expect: reject [TypeMismatch] ◌·◌
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The block is read in each branch of the disjunction, and a line opens one record.
+-- docs/surface-syntax.md §2.2 "record" (open): every item of the list must be a FIELD of the value's record; `inv` is not a
+-- field of Monoid, and the message lists the fields.
 data ℕ : Type 0 where
   zero : ℕ
+  suc : ℕ → ℕ
 
-record L : Type 0 where
-  infixl 6 ◌∙◌
-  ◌∙◌ : ℕ → ℕ → ℕ
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-record R : Type 0 where
-  infixr 6 ◌∙◌
-  ◌∙◌ : ℕ → ℕ → ℕ
+pub record Monoid {ℓ} (A : Type ℓ) : Type ℓ where
+  infixl 7 ◌·◌
+  pub ε : A
+  pub ◌·◌ : A → A → A
 
-abbrev At : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → Type 0
-At i = [ i = 0 ↦ L | i = 1 ↦ R ]
+mod _ (M : Monoid ℕ) where
+  open M use ◌·◌, inv
 
-f : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → At i → ℕ
-f i m = zero ∙ zero ∙ zero
-  where
-    open m use ◌∙◌
+  abbrev z : ℕ
+  z = M.ε

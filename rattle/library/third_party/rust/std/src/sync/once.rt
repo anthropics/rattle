@@ -1,81 +1,223 @@
 // Modified by Anthropic, 2026-12-14
 
-use core::marker::Unconditional;
-use core::sync::atomic::AtomicU32;
-use core::sync::atomic::Ordering::{AcqRel, Acquire};
-use crate::fmt::{self, Debug, Formatter};
-use super::futex;
+mod guards;
+mod object;
 
-const NEW: u32 = 0;
-const RUNNING: u32 = 1;
+pub use guards::{RwLockReadGuard, RwLockWriteGuard};
+pub use object::{RefRwLock, RwLockReadGuardDyn, RwLockWriteGuardDyn};
+use core::cell::UnsafeCell;
+use core::marker::{Owns, PhantomData};
+use crate::error::Error;
+use crate::fmt::{self, Absent, Debug, Display, Formatter};
+use crate::intrinsics;
+use os::lock::{self, RawLock};
+use os::semaphore;
+use super::{Leveled, Unleveled};
 
-/// It is running, and a thread may be asleep until it ends.
-const AWAITED: u32 = 2;
+// The holders' weights.
+const READER: u32 = 1;
+const WRITER: u32 = 0x7fff_ffff;
 
-const COMPLETED: u32 = 3;
+/// A reader joins at most this many others.
+const MAX_READERS: u32 = WRITER - 2;
 
-/// Runs one closure, however many threads ask. It has no level, so only partial code can wait for it.
-#[derive(Drop)]
-pub struct Once {
-    state: AtomicU32,
+/// A lock for many readers or one writer. Its levels are as a `Mutex`'s, so by default it has none.
+///
+/// A reader also waits while a writer does, so a thread that reads twice may deadlock. A level rules that out.
+#[tail_ref_form(RefRwLock)]
+pub struct RwLock<T, L = Unleveled> {
+    lock: UnsafeCell<RawLock>,
+    value: UnsafeCell<T>,
+    kind: PhantomData<UnsafeCell<L>>,
 }
 
-impl Once {
-    #[inline]
-    pub const fn new() -> Once {
-        Once { state: futex::zero() }
+unsafe impl<T, L> Owns for RwLock<T, L> {
+    ghost Value = { L };
+    ghost decode = { L-decode };
+    ghost agrees = { true };
+    ghost definition = { specs.rw_lock.definition Self-mir T-name L-name };
+}
+
+unsafe impl<T: Send + Sync, L: Send + Sync> Sync for RwLock<T, L> {}
+
+unsafe impl<T: Send, L: Send> Send for RwLock<T, L> {}
+
+impl<T, L> RwLock<T, L> {
+    pub fn into_inner(self) -> T {
+        let RwLock {
+            lock,
+            value,
+            kind: _,
+        } = self;
+        intrinsics::forget(lock);
+        value.into_inner()
     }
 
-    #[inline]
-    pub fn is_completed(&self) -> bool {
-        self.state.load(Acquire) == COMPLETED
+    pub fn get_mut(&mut self) -> &mut T {
+        unsafe { &mut *(&raw mut self.value as *mut T) }
     }
+}
 
-    /// The first call runs `work`, and any other waits for that one to end.
-    #[partial]
-    #[inline]
-    pub fn call_once<F: FnOnce() + Unconditional + Drop>(&self, work: F)
-        panics_only_if {
-            F-FnOnce.call_once-allows this-call work tt panic ⊎ F-Drop.drop-allows this-call work panic
+impl<T> RwLock<T> {
+    pub const fn new(value: T) -> RwLock<T> {
+        RwLock {
+            lock: UnsafeCell::new(lock::unlocked()),
+            value: UnsafeCell::new(value),
+            kind: PhantomData,
         }
-    {
-        if !self.is_completed() && self.begin() {
-            work();
-            self.complete();
-        }
     }
 
-    /// The first caller gets `true`. Any other gets `false`, once that one has called `complete`.
     #[partial]
-    fn begin(&self) -> bool
+    pub fn read(&self) -> RwLockReadGuard<'_, T>
+        ensures { result.debt.is_owed ≡ false }
         panics_only_if { ⊥ }
     {
-        loop {
-            let seen = self.state.load(Acquire);
-            if seen == COMPLETED {
-                return false;
-            }
-
-            let next = if seen == NEW { RUNNING } else { AWAITED };
-            if self.state.compare_exchange(seen, next, AcqRel, Acquire).is_ok() {
-                if seen == NEW {
-                    return true;
-                }
-                futex::wait(&self.state, AWAITED);
-            }
+        let lock = &raw const self.lock as *mut RawLock;
+        unsafe { semaphore::acquire(lock, READER, MAX_READERS, MAX_READERS) };
+        RwLockReadGuard {
+            lock,
+            value: unsafe { &*(&raw const self.value as *const T) },
         }
     }
 
-    fn complete(&self) {
-        if self.state.swap(COMPLETED, AcqRel) == AWAITED {
-            futex::wake_all(&self.state);
+    #[partial]
+    pub fn write(&self) -> RwLockWriteGuard<'_, T>
+        ensures { result.debt.is_owed ≡ false }
+        panics_only_if { ⊥ }
+    {
+        let lock = &raw const self.lock as *mut RawLock;
+        unsafe { semaphore::acquire(lock, WRITER, 0, 0) };
+        RwLockWriteGuard {
+            lock,
+            value: unsafe { &mut *(&raw const self.value as *mut T) },
+        }
+    }
+
+    pub fn try_read(&self) -> Result<RwLockReadGuard<'_, T>, TryLockError> {
+        self.try_read_guard().ok_or(TryLockError::WouldBlock)
+    }
+
+    pub fn try_write(&self) -> Result<RwLockWriteGuard<'_, T>, TryLockError> {
+        self.try_write_guard().ok_or(TryLockError::WouldBlock)
+    }
+
+    fn try_read_guard(&self) -> Option<RwLockReadGuard<'_, T>> {
+        let lock = &raw const self.lock as *mut RawLock;
+        if unsafe { semaphore::try_acquire(lock, READER, MAX_READERS) } {
+            return Some(RwLockReadGuard {
+                lock,
+                value: unsafe { &*(&raw const self.value as *const T) },
+            });
+        }
+        None
+    }
+
+    fn try_write_guard(&self) -> Option<RwLockWriteGuard<'_, T>> {
+        let lock = &raw const self.lock as *mut RawLock;
+        if unsafe { semaphore::try_acquire(lock, WRITER, 0) } {
+            return Some(RwLockWriteGuard {
+                lock,
+                value: unsafe { &mut *(&raw const self.value as *mut T) },
+            });
+        }
+        None
+    }
+}
+
+impl<T> RwLock<T, Leveled> {
+    pub const fn with_level(value: T) -> RwLock<T, Leveled>
+        ghost level: { specs.mutex.MaybeLevel }
+        ensures { result ≡ level }
+    {
+        RwLock {
+            lock: UnsafeCell::new(lock::unlocked()),
+            value: UnsafeCell::new(value),
+            kind: PhantomData,
+        }
+    }
+
+    /// With a level, the thread has a debt until it drops the guard, and the same goes for `write`.
+    #[partial]
+    pub fn read(&self) -> RwLockReadGuard<'_, T>
+        spec {
+            λ run. acquiring (λ _ _. specs.only_allocations) (λ guard. guard.debt)
+                (λ call self. specs.MayLock self.now call.lock_limit) run
+                λ _ self result. record {
+                    is_owed : result.debt.is_owed ≡ specs.mutex.is_some self.now;
+                    level : result.debt.level ≡ specs.mutex.level_or_zero self.now;
+                }
+        }
+    {
+        let lock = &raw const self.lock as *mut RawLock;
+        unsafe { semaphore::acquire(lock, READER, MAX_READERS, 0) };
+        RwLockReadGuard {
+            lock,
+            value: unsafe { &*(&raw const self.value as *const T) },
+        }
+    }
+
+    #[partial]
+    pub fn write(&self) -> RwLockWriteGuard<'_, T>
+        spec {
+            λ run. acquiring (λ _ _. specs.only_allocations) (λ guard. guard.debt)
+                (λ call self. specs.MayLock self.now call.lock_limit) run
+                λ _ self result. record {
+                    is_owed : result.debt.is_owed ≡ specs.mutex.is_some self.now;
+                    level : result.debt.level ≡ specs.mutex.level_or_zero self.now;
+                }
+        }
+    {
+        let lock = &raw const self.lock as *mut RawLock;
+        unsafe { semaphore::acquire(lock, WRITER, 0, 0) };
+        RwLockWriteGuard {
+            lock,
+            value: unsafe { &mut *(&raw const self.value as *mut T) },
         }
     }
 }
 
-impl Debug for Once {
+unsafe impl<#[may_dangle] T: Drop, L> Drop for RwLock<T, L> {
+    fn drop(&mut self)
+        total_if { (value : T) → T-Drop.drop-total_if this-call value }
+        panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic }
+        spec defaults { record { ends = λ bounds. (bounds.0).0; panics = λ cause. inl (inl cause) } };
+}
+
+impl<T: Default> Default for RwLock<T> {
+    fn default() -> RwLock<T> {
+        RwLock::new(T::default())
+    }
+}
+
+impl<T> From<T> for RwLock<T> {
+    fn from(value: T) -> RwLock<T> {
+        RwLock::new(value)
+    }
+}
+
+impl<T: Debug> Debug for RwLock<T> {
     #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("Once { .. }")
+        let mut fields = f.debug_struct("RwLock");
+        match self.try_read() {
+            Ok(value) => fields.field("data", &value),
+            Err(_) => fields.field("data", &Absent("<locked>")),
+        };
+        fields.finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum TryLockError {
+    WouldBlock,
+}
+
+impl Error for TryLockError {}
+
+impl Display for TryLockError {
+    ghost shows = { λ _. Some specs.fmt.message };
+
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.pad_message("try_lock failed because the operation would block")
     }
 }

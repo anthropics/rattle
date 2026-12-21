@@ -1,282 +1,182 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Putting the operands' lanes in their spares, so that the code for scalars can work on them.
+-- An operator that doesn't compare gives a scalar of its first operand's kind.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Assembler use Is, Placement, ◌▹◌
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core, effective, set_register
-from Rattle.x64_refinement.specs.Convention use bytes_from
-from Rattle.x64_refinement.specs.Instructions use Mem, Mov, Rcx, Rsi
-from Rattle.x64_refinement.specs.Internal.Codegen use Read
-from Rattle.x64_refinement.specs.Internal.Frame use above, spare_of
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanes use IsVector
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use
-    Fetch, FetchAll, FindLane, in_lane, index_at, is_plain, lanes_depth
-from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, HoldsIn, Shared, assuming, at_address, the_context
-from Rattle.x64_refinement.specs.Lemmas.Changes use IsInside, is_unreachable, with_locals
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Reading use
-    lane_address, lane_bounds, lane_is_held, lane_is_own, lane_is_typed, lane_read, plain_read,
-    run_find_lane, run_load_lane_number, seen_lane
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Types use lane_value_size
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Words use HasWord, InRegisters
-from Rattle.x64_refinement.specs.Lemmas.Invariant use
-    CanHold, Kept, Ready, Scope, bounds, kept, local_place, missing_local
-from Rattle.x64_refinement.specs.Lemmas.Operands use
-    can_read_private, place_has_room, places_are_apart, read_is_housed
-from Rattle.x64_refinement.specs.Lemmas.Places.Wholes use ranges_apart
-from Rattle.x64_refinement.specs.Lemmas.Transfers use run_read
-from RattleDenotation.Context use Action, has_type
-from RattleDenotation.Denotation use run_action
-use RattleDenotation.Expressions
-from RattleDenotation.Expressions use Locals, update
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Syntax use Local, Operand, Ty, constant, copy, local_types
-from RattleLanguage.Value use Value
-from RattleMachine.Thread use Computation
-from RattleTrees.Tree use ◌>>=◌
-from native.Bool use eqb
-from native.List use length
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, some
-from std.Path use refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ
+from Rattle.x64_refinement.specs.Internal.Frame use Scalar, a_float, an_int
+from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use keeps_kind
+from Rattle.x64_refinement.specs.Lemmas.Values use
+    cond_found, int_is_scalar, scalar_of, scalar_of_int
+from RattleIeee.Float use Float
+from RattleIntegers.Integer use eqb_ℤ, pos, ℤ, ◌/ℤ◌
+from RattleLanguage.Floats use FloatTy, as_float, common_type, float_result, float_value
+from RattleLanguage.Operators use
+    binary_value, bool_binary, comparison, float_binary, int_binary, int_result, is_shift, quotient,
+    shift
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use BinaryOp, IntTy, Mode, any_nan, strict, u64, wrapping
+from RattleLanguage.Value use Value, bool, eqb_IntTy, float, int, maybe_nan, ptr
+from RattleLists.Cases use same_some
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ {linked : Linked} {this : Activation linked} (aim : Aim this) (scope : Scope this)
-    (locals : Locals) where
-  -- Where the code for one lane runs.
-  pub record AtLane (loop count lane : ℕ) : Type 0 where
-    pub lends : this.lends ≡ true
-    pub are_own : (local : Local) (value : Value)
-        → locals local ≡ some value
-        → local < length (local_types this.plan.f)
-    pub has_lane : HasWord scope (lanes_depth loop) lane
-    pub is_inside : (lane < count) × (count < 2 ^ 63)
-    pub is_running : IsInside this aim.frames
+abbrev pub IsInt : IntTy → Value → Type 0
+IsInt ty value = (n : ℤ) × (int ty n ≡ value)
 
-  -- The code runs the action, and leaves its value in `rdx:rax`. MIR tests a lane's type only once
-  -- it has them all.
-  abbrev pub Yields : (from to : ℕ) → Option Action → Type 0
-  Yields from to action =
-      (h : Heap) (s : Core) (next : Value → Computation)
-      → Ready scope scope.bottom locals h.shared (kept s)
-      → ((value : Value) (after : Heap) (t : Core)
-          → Ready scope scope.bottom locals after.shared (kept t)
-          → ((ty : Ty)
-              → has_type (the_context this) value ty ≡ true
-              → InRegisters this after.shared t value)
-          → At aim (next value) after to t)
-      → At aim (run_action action >>= next) h from s
+mod _ (ty : IntTy) (result : Value) where
+  of_result : (mode : Mode) (n : ℤ) → int_result mode ty n ≡ some result → IsInt ty result
+  of_result strict n found = (n, (only_if_found _ _ found).1)
+  of_result any_nan _ never = absurd (cc only never)
+  of_result _ _ found = (_, same_some found)
 
-abbrev pub Grows : (old new : Locals) → Type 0
-Grows old new = (local : Local) (value : Value) → old local ≡ some value → new local ≡ some value
-
-pub still_read :
-    {linked : Linked} (this : Activation linked) {old new : Locals} (source : Operand)
-    (value : Value)
-    → Grows old new
-    → Expressions.read (the_context this) old source ≡ some value
-    → Expressions.read (the_context this) new source ≡ some value
-still_read _ (copy local) value grows is_read = grows local value is_read
-still_read _ (constant _ _) _ _ is_read = is_read
-
-pub with_fewer :
-    {linked : Linked} {this : Activation linked} {scope : Scope this} {rsp : ℕ} {shared : Shared}
-    {k : Kept} {few more : Locals}
-    → Grows few more
-    → Ready scope rsp more shared k
-    → Ready scope rsp few shared k
-with_fewer {few} grows ready = record {
-  frame =
-      with_locals ready.frame few
-        λ local value is_set. ready.frame.has_values local value (grows local value is_set);
-  has_rsp = ready.has_rsp;
-  has_rbp = ready.has_rbp;
-  keeps_others = ready.keeps_others;
-}
-
-mod _ {linked : Linked} (this : Activation linked) (locals : Locals) (count lane : ℕ) where
-  -- MIR's locals, and some spares with the lanes of theirs.
-  pub record HasLanes (more : Locals) : Type 0 where
-    pub grows : Grows locals more
-    pub are_lanes : (local : Local) (value : Value)
-        → more (spare_of this.plan local) ≡ some value
-        → lane_read this locals count lane (copy local) ≡ some value
-
-mod _ {linked : Linked} {this : Activation linked} (aim : Aim this) (tree : Computation) (h : Heap)
-    (to : ℕ) (scope : Scope this) (locals : Locals) (count lane : ℕ) (more : Locals) where
-  -- The code goes on once more spares have their lanes.
-  abbrev pub WithLanes : (IsFetched : Locals → Type 0) → Type 0
-  WithLanes IsFetched =
-      (later : Locals) (t : Core)
-      → Grows more later
-      → HasLanes this locals count lane later
-      → Ready scope scope.bottom later h.shared (kept t)
-      → IsFetched later
-      → At aim tree h to t
-
-mod _ {linked : Linked} {this : Activation linked} {aim : Aim this} {scope : Scope this}
-    {locals : Locals} {loop count lane : ℕ} (here : AtLane aim scope locals loop count lane) where
-  pub no_lanes_yet : HasLanes this locals count lane locals
-  no_lanes_yet = record {
-    grows = λ _ _ is_set. is_set;
-    are_lanes = λ local value is_set. absurd (omega only (here.are_own _ value is_set));
-  }
-
-  with_lane : (more : Locals) (local : Local) (value : Value)
-      → HasLanes this locals count lane more
-      → lane_read this locals count lane (copy local) ≡ some value
-      → let later = update more (spare_of this.plan local) value in
-        Grows more later × HasLanes this locals count lane later
-  with_lane more local value has is_read =
-      let spare = spare_of this.plan local in
-      let grows : Grows more (update more spare value) = λ other own is_set.
-        by_test (eqb other spare)
-          (λ same.
-            let is_spare : other ≡ spare = grind_qf only same in
-            rw same (sym is_read ∙ has.are_lanes local own (rw (← is_spare) is_set)))
-          λ differs. rw differs is_set in
-      (grows,
-        record {
-          grows = λ other own is_set. grows other own (has.grows other own is_set);
-          are_lanes = λ other own is_set.
-              by_test (eqb (spare_of this.plan other) spare)
-                (λ same.
-                  let is_local : other ≡ local = grind_qf only same in
-                  rw is_local (is_read ∙ rw same at is_set))
-                λ differs. has.are_lanes other own (rw differs at is_set);
-        })
-
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} {loop count lane : ℕ}
-    (here : AtLane aim scope locals loop count lane) {more : Locals}
-    (has : HasLanes this locals count lane more)
-    (ready : Ready scope scope.bottom more h.shared (kept s)) where
-  fetch_vector : (local : Local) (value : Value)
-      → IsVector this.plan local
-      → (Is (Mov Rcx (Mem (index_at loop)))
-            ▹ FindLane this.plan local
-            ▹ Read this.plan (spare_of this.plan local) (above Rsi 0))
-          at from to
-      → lane_read this locals count lane (copy local) ≡ some value
-      → WithLanes aim tree h to scope locals count lane more
-          (λ later. later (spare_of this.plan local) ≡ some value)
-      → At aim tree h from s
-  fetch_vector local value is_vector code is_read rest = assuming λ well_formed _.
-      let spare = spare_of this.plan local in
-      let own = with_fewer has.grows ready in
-      let (it, is_there, _) = seen_lane own.frame local count lane value is_vector is_read in
-      let address = lane_address own.frame it lane value is_there in
-      let typed = lane_is_typed own.frame it lane value is_there in
-      let has_size = lane_value_size it.type value typed in
-      let limits = lane_bounds own.frame it lane value is_there in
-      let can_hold : CanHold this spare value = record {
-        exists = elim (missing_local this.plan spare) [
-          | inl exists ↦ exists
-          | inr is_unit ↦ absurd (cc only (rw is_unit at is_vector.is_lane))
-        ];
-        is_typed = typed;
-        is_own = λ never. absurd (cc only (never, here.lends));
-      } in
-      let (grows, has_later) = with_lane here more local value has is_read in
-      run_load_lane_number at _ ready loop lane Rcx code.first here.has_lane (
-        run_find_lane at _ {s = set_register Rcx lane s} own it lane value is_there refl
-          code.rest.first
-          λ t near is_at.
-            let is_source : effective (above Rsi 0) t ≡ address =
-              omega only (is_at, limits, bounds this) in
-            let still = subst⁻¹ (Ready scope scope.bottom more h.shared) near.keeps ready in
-            run_read at to still spare (above Rsi 0) value code.rest.rest can_hold
-              (inl refl, omega only)
-              (can_read_private this h _ _ λ a low high. is_unreachable own.frame well_formed a (
-                inl (
-                  lane_is_own own.frame it lane value is_there a
-                    (omega only (low, high, is_source, has_size)))))
-              (omega only (is_source, limits, ready.frame.is_scope.has_bottom))
-              (omega only (is_source, limits, has_size,
-                (place_has_room ready.frame spare value can_hold (read_is_housed code.rest.rest)).0,
-                ranges_apart (local_place scope local) (local_place scope spare) (
-                  places_are_apart ready.frame local spare
-                    λ same. omega only (same, is_vector.is_own))))
-              (subst⁻¹ (λ a. HoldsIn this h.shared value (bytes_from a t.bytes)) is_source
-                (subst⁻¹ (λ (k : Kept). HoldsIn this h.shared value (bytes_from address k.bytes))
-                  near.keeps (lane_is_held own.frame it lane value is_there)))
-              λ u is_ready. rest _ u grows has_later is_ready (grind_qf only))
-
-  pub run_fetch : (source : Operand) (value : Value)
-      → Fetch this.plan loop source at from to
-      → lane_read this locals count lane source ≡ some value
-      → WithLanes aim tree h to scope locals count lane more (λ later.
-        Expressions.read (the_context this) later (in_lane this.plan source) ≡ some value)
-      → At aim tree h from s
-  run_fetch source value code is_read rest =
-      by_operand source (is_plain this.plan source) refl code is_read rest
+  of_quotient : (mode : Mode) (a b : ℤ) → quotient mode ty a b ≡ some result → IsInt ty result
+  of_quotient mode a b = by_zero (eqb_ℤ b (pos 0))
     where
-      by_operand : (own : Operand) (plain : Bool)
-          → is_plain this.plan own ≡ plain
-          → Fetch this.plan loop own at from to
-          → lane_read this locals count lane own ≡ some value
-          → WithLanes aim tree h to scope locals count lane more (λ later.
-            Expressions.read (the_context this) later (in_lane this.plan own) ≡ some value)
-          → At aim tree h from s
-      by_operand (constant ty bits) true is fetches found next = at_address (rw is at fetches) (
-          next more s (λ _ _ is_set. is_set) has ready
-            (plain_read (with_fewer has.grows ready).frame (constant ty bits) count lane value is
-              found))
-      by_operand (copy local) true is fetches found next = at_address (rw is at fetches) (
-          next more s (λ _ _ is_set. is_set) has ready
-            (rw is (
-              has.grows local value (
-                plain_read (with_fewer has.grows ready).frame (copy local) count lane value is
-                  found))))
-      by_operand (constant _ _) false is fetches _ _ = absurd (rw is at fetches)
-      by_operand (copy local) false is fetches found next =
-          let loads = rw is at fetches in
-          fetch_vector local value loads.fact loads.code found
-            λ later t grows has_later is_ready is_set.
-              next later t grows has_later is_ready (rw is is_set)
+      by_zero : (is_zero : Bool)
+          → cond is_zero none (int_result mode ty (a /ℤ b)) ≡ some result
+          → IsInt ty result
+      by_zero true never = absurd (cc only never)
+      by_zero false found = of_result mode _ found
 
-abbrev pub AreFetched : {linked : Linked} (this : Activation linked)
-    → Locals
-    → (count lane : ℕ) → List Operand
-    → Locals
-    → Type 0
-AreFetched _ _ _ _ [] _ = Unit
-AreFetched this locals count lane (first ∷ rest) later =
-    (Expressions.read (the_context this) later (in_lane this.plan first)
-      ≡ lane_read this locals count lane first)
-    × AreFetched this locals count lane rest later
+  of_shift : (mode : Mode) (amount : ℤ) (f : ℕ → ℤ)
+      → shift mode ty amount f ≡ some result
+      → IsInt ty result
+  of_shift strict (pos _) _ found = (_, (only_if_found _ _ found).1)
+  of_shift wrapping _ _ found = (_, same_some found)
+  of_shift strict _ _ never = absurd (cc only never)
+  of_shift _ _ _ never = absurd (cc only never)
 
-abbrev pub HaveLanes :
-    {linked : Linked} (this : Activation linked) → Locals → (count lane : ℕ) → List Operand → Type 0
-HaveLanes _ _ _ _ [] = Unit
-HaveLanes this locals count lane (first ∷ rest) =
-    ((value : Value) × (lane_read this locals count lane first ≡ some value))
-    × HaveLanes this locals count lane rest
+  of_ints : (operator : BinaryOp) (a b : ℤ)
+      → keeps_kind operator (an_int ty) ≡ true
+      → int_binary operator ty a b ≡ some result
+      → IsInt ty result
+  of_ints (Mir.add mode) _ _ _ found = of_result mode _ found
+  of_ints (Mir.sub mode) _ _ _ found = of_result mode _ found
+  of_ints (Mir.mul mode) _ _ _ found = of_result mode _ found
+  of_ints (Mir.div mode) a b _ found = of_quotient mode a b found
+  of_ints (Mir.rem mode) a b _ found = (_, same_some (bind_found (quotient mode ty a b) _ found).2)
+  of_ints (BinaryOp.min strict) _ _ _ found = (_, same_some found)
+  of_ints (BinaryOp.max strict) _ _ _ found = (_, same_some found)
+  of_ints (BinaryOp.min _) _ _ _ never = absurd (cc only never)
+  of_ints (BinaryOp.max _) _ _ _ never = absurd (cc only never)
+  of_ints Mir.bit_and _ _ _ found = (_, same_some found)
+  of_ints Mir.bit_or _ _ _ found = (_, same_some found)
+  of_ints Mir.bit_xor _ _ _ found = (_, same_some found)
+  of_ints Mir.bit_nand _ _ _ found = (_, same_some found)
+  of_ints (Mir.shl mode) _ b _ found = of_shift mode b _ found
+  of_ints (Mir.shr mode) _ b _ found = of_shift mode b _ found
+  of_ints Mir.rotate_left _ _ _ found = (_, same_some found)
+  of_ints Mir.rotate_right _ _ _ found = (_, same_some found)
+  of_ints Mir.bit_deposit _ _ _ found = (_, same_some found)
+  of_ints Mir.bit_extract _ _ _ found = (_, same_some found)
+  of_ints Mir.carryless_mul _ _ _ found = (_, same_some found)
+  of_ints _ _ _ keeps found = absurd (cc only (keeps, found))
 
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    (to : ℕ) {scope : Scope this} {locals : Locals} {loop count lane : ℕ}
-    (here : AtLane aim scope locals loop count lane) where
-  pub run_fetch_all : (sources : List Operand) (from : ℕ) (s : Core) (more : Locals)
-      → FetchAll this.plan loop sources at from to
-      → HaveLanes this locals count lane sources
-      → HasLanes this locals count lane more
-      → Ready scope scope.bottom more h.shared (kept s)
-      → WithLanes aim tree h to scope locals count lane more
-          (AreFetched this locals count lane sources)
-      → At aim tree h from s
-  run_fetch_all [] _ s more code _ has ready rest =
-      at_address code (rest more s (λ _ _ is_set. is_set) has ready tt)
-  run_fetch_all (first ∷ others) _ s more code ((value, is_read), have) has ready rest =
-      run_fetch at code.middle here has ready first value code.first is_read
-        λ later t grows has_later is_ready is_fetched.
-          run_fetch_all others code.middle t later code.rest have has_later is_ready
-            λ last u grows_more has_last now are_fetched.
-              rest last u (λ local own is_set. grows_more local own (grows local own is_set))
-                has_last now
-                (still_read this (in_lane this.plan first) value grows_more is_fetched
-                    ∙ sym is_read,
-                  are_fetched)
+at_any_width : (operator : BinaryOp) (ty : IntTy)
+    → keeps_kind operator (an_int ty) ≡ keeps_kind operator (an_int u64)
+at_any_width Mir.eq _ = refl
+at_any_width _ _ = refl
+
+pub int_result_type : (operator : BinaryOp) (ty : IntTy) (a : ℤ) (b result : Value)
+    → keeps_kind operator (an_int u64) ≡ true
+    → binary_value operator (int ty a) b ≡ some result
+    → IsInt ty result
+int_result_type operator ty a (int other b) result keeps found =
+    of_ints ty result operator a b (at_any_width operator ty ∙ keeps)
+      (cond_found (is_shift operator || eqb_IntTy ty other) _ found).1
+int_result_type Mir.copy_sign _ _ _ _ _ never = absurd (cc only never)
+int_result_type _ _ _ _ _ _ never = absurd (cc only never)
+
+float_kind : (ty : FloatTy) (x : Float) → scalar_of (float_value ty x) ≡ some (a_float ty.format)
+float_kind ty x = by_nan ty.is_maybe_nan
+  where
+    by_nan : (is_maybe_nan : Bool)
+        → scalar_of (float_value (record ty { is_maybe_nan = is_maybe_nan }) x)
+          ≡ some (a_float ty.format)
+    by_nan true = refl
+    by_nan false = refl
+
+mod _ (ty : FloatTy) (result : Value) where
+  of_float_result : (mode : Mode) (x : Float)
+      → float_result mode ty x ≡ some result
+      → scalar_of result ≡ some (a_float ty.format)
+  of_float_result strict x found = ap scalar_of (sym (only_if_found _ _ found).1) ∙ float_kind ty x
+  of_float_result any_nan _ found = ap scalar_of (sym (same_some found))
+  of_float_result _ _ never = absurd (cc only never)
+
+  of_floats : (operator : BinaryOp) (x y : Float)
+      → keeps_kind operator (a_float ty.format) ≡ true
+      → float_binary operator ty x y ≡ some result
+      → scalar_of result ≡ some (a_float ty.format)
+  of_floats (Mir.add mode) _ _ _ found = of_float_result mode _ found
+  of_floats (Mir.sub mode) _ _ _ found = of_float_result mode _ found
+  of_floats (Mir.mul mode) _ _ _ found = of_float_result mode _ found
+  of_floats (Mir.div mode) _ _ _ found = of_float_result mode _ found
+  of_floats (Mir.rem mode) _ _ _ found = of_float_result mode _ found
+  of_floats (BinaryOp.min mode) _ _ _ found = of_float_result mode _ found
+  of_floats (BinaryOp.max mode) _ _ _ found = of_float_result mode _ found
+  of_floats (Mir.minimum mode) _ _ _ found = of_float_result mode _ found
+  of_floats (Mir.maximum mode) _ _ _ found = of_float_result mode _ found
+  of_floats _ _ _ keeps found = absurd (cc only (keeps, found))
+
+of_float_operands : (operator : BinaryOp) (a b result : Value) (kind : Scalar)
+    → keeps_kind operator kind ≡ true
+    → scalar_of a ≡ some kind
+    → bind (as_float a) (λ (left, x).
+      bind
+        (as_float b)
+        λ (right, y). bind (common_type left right) λ ty. float_binary operator ty x y)
+      ≡ some result
+    → scalar_of result ≡ some kind
+of_float_operands operator a b result kind keeps has_kind found =
+    let (left, is_left, after) = bind_found (as_float a) _ found in
+    let (right, _, later) = bind_found (as_float b) _ after in
+    let (ty, is_common, applies) = bind_found (common_type left.0 right.0) _ later in
+    let same : left.0.format ≡ ty.format =
+      ap (λ (it : FloatTy). it.format) (only_if_found _ _ is_common).1 in
+    let is_kind : a_float ty.format ≡ kind = cc only (same, has_kind, by_value a left is_left) in
+    of_floats ty result operator left.1 right.1 (rw (← is_kind) at keeps) applies ∙ ap some is_kind
+  where
+    by_value : (own : Value) (it : FloatTy × Float)
+        → as_float own ≡ some it
+        → scalar_of own ≡ some (a_float it.0.format)
+    by_value (float _ _) _ is = rw (← (same_some is))
+    by_value (maybe_nan _ _) _ is = rw (← (same_some is))
+    by_value _ _ never = absurd (cc only never)
+
+pub result_kind : (operator : BinaryOp) (a b result : Value) (kind : Scalar)
+    → keeps_kind operator kind ≡ true
+    → scalar_of a ≡ some kind
+    → binary_value operator a b ≡ some result
+    → scalar_of result ≡ some kind
+result_kind operator (int ty a) (int other b) result kind keeps has_kind found =
+    let (is_sized, is_kind) = scalar_of_int ty a kind has_kind in
+    let (n, same) =
+      of_ints ty result operator a b (rw (← is_kind) at keeps)
+        (cond_found (is_shift operator || eqb_IntTy ty other) _ found).1 in
+    rw (← same, ← is_kind) (int_is_scalar ty n is_sized)
+result_kind operator (bool a) (bool b) _ _ _ has_kind found =
+    let (_, _, same) = bind_found (bool_binary operator a b) _ found in
+    ap scalar_of (sym (same_some same)) ∙ has_kind
+result_kind operator (ptr a) (ptr b) result _ keeps has_kind found =
+    absurd (no_comparison operator (rw (← (same_some has_kind)) at keeps) found)
+  where
+    no_comparison : (own : BinaryOp)
+        → keeps_kind own (an_int u64) ≡ true
+        → ¬ (comparison own (pos a.address) (pos b.address) ≡ some result)
+    no_comparison Mir.eq never _ = cc only never
+    no_comparison _ keeps_it gives = cc only (keeps_it, gives)
+result_kind Mir.copy_sign (float format bits) (float _ _) _ _ _ has_kind found =
+    ap scalar_of (sym (only_if_found _ _ found).1) ∙ has_kind
+result_kind Mir.copy_sign (maybe_nan format bits) (float _ _) _ _ _ has_kind found =
+    ap scalar_of (sym (only_if_found _ _ found).1) ∙ has_kind
+result_kind operator (float format bits) b result kind keeps has_kind found =
+    of_float_operands operator (float format bits) b result kind keeps has_kind found
+result_kind operator (maybe_nan format bits) b result kind keeps has_kind found =
+    of_float_operands operator (maybe_nan format bits) b result kind keeps has_kind found
+result_kind Mir.copy_sign _ _ _ _ _ has_kind found = absurd (cc only (has_kind, found))
+result_kind _ _ _ _ _ _ has_kind found = absurd (cc only (has_kind, found))

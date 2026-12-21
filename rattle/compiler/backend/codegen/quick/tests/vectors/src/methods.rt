@@ -1,217 +1,211 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The probe as a library has it: small functions, and vectors inside other types.
+//! Operations whose operands differ in size or count.
 
+use crate::floats::clamps;
 use crate::harness::{Group, NEVER_INLINED, Subject, helper_id};
 use crate::writer::{BYTE, WORD, Writer};
-use base::ItemId;
-use mir::BinaryOp::{BitAnd, BitXor, Eq};
-use mir::Operand::{Constant, Copy};
-use mir::{
-    Declaration, GenericArg, Generics, IntTy, List, Operand, PackedDeclaration, Repr, Rvalue, Term,
-    TermIndex, Ty, TypeDefinition, VectorOp,
-};
+use mir::BinaryOp::*;
+use mir::Mode::{Strict, Wrapping};
+use mir::Operand::Constant;
+use mir::{IntTy, List, Mask, Rvalue, Ty, VectorOp};
 
-const VARIANT: Ty = Ty::Int(IntTy::U32);
+const HALF: Ty = Ty::Int(IntTy::U32);
 
-/// Each has one generic parameter, a type.
-const MASK: u64 = 800;
+const SHORT: Ty = Ty::Int(IntTy::I16);
 
-const TAGGED: u64 = 801;
+fn add(group: &mut Group, name: &str, mut s: Subject, lane: Ty, count: u32, op: VectorOp<'_>) {
+    let simd = s.w.simd(lane, count);
+    let value = s.w.vector(simd, op);
+    s.w.store_lanes(s.data, 96, lane, count, value);
+    group.add(name, s, Constant(WORD, 0));
+}
 
-const MAYBE: u64 = 802;
+/// Only those of signed lanes that move by 16 are one instruction.
+fn upper_products(group: &mut Group) {
+    for (from, wide, count, by) in [
+        (IntTy::I16, IntTy::I32, 8, 16),
+        (IntTy::I16, IntTy::U32, 16, 16),
+        (IntTy::I16, IntTy::I32, 4, 16),
+        (IntTy::I16, IntTy::I32, 8, 15),
+        (IntTy::U16, IntTy::I32, 8, 16),
+    ] {
+        let (mut s, from, wide) = (Subject::new(), Ty::Int(from), Ty::Int(wide));
+        let simd = s.w.simd(wide, count);
+        let mut sides = Vec::new();
+        for offset in [0, 32] {
+            let side = s.w.load_lanes(s.data, offset, from, count);
+            let cast = Rvalue::TruncatingCast(from, wide, side);
+            sides.push(s.w.vector(simd, VectorOp::EachLane(cast)));
+        }
+        let product = s.w.lanes(Mul(Wrapping), wide, count, sides[0], sides[1]);
+        let moved = s.w.lanes(Shr(Strict), wide, count, product, Constant(wide, by));
+        let cast = VectorOp::EachLane(Rvalue::TruncatingCast(wide, SHORT, moved));
+        add(group, "upper product", s, SHORT, count, cast);
+    }
+}
 
-const FROM_ARRAY: u64 = 0;
+pub fn mixed() -> Group {
+    let mut group = Group::new("mixed");
+    for (lane, count) in [(BYTE, 32), (SHORT, 8), (Ty::Usize, 2)] {
+        let indices = VectorOp::LaneIndices;
+        add(&mut group, "indices", Subject::new(), lane, count, indices);
+    }
+    for (count, block) in [(16, 4), (32, 16), (8, 8)] {
+        let mut s = Subject::new();
+        let table = s.w.load_lanes(s.data, 0, BYTE, count);
+        let any = s.w.load_lanes(s.data, 32, BYTE, count);
+        let most = Constant(BYTE, 2 * block as u64 - 1);
+        let indices = s.w.lanes(BitAnd, BYTE, count, any, most);
+        let swizzle = VectorOp::Swizzle(Some(block), table, indices);
+        add(&mut group, "in blocks", s, BYTE, count, swizzle);
+    }
 
-const SPLAT: u64 = 1;
+    let mut s = Subject::new();
+    let table = s.w.load_lanes(s.data, 0, HALF, 8);
+    let any = s.w.load_lanes(s.data, 32, BYTE, 2);
+    let indices = s.w.lanes(BitAnd, BYTE, 2, any, Constant(BYTE, 15));
+    let swizzle = VectorOp::Swizzle(None, table, indices);
+    add(&mut group, "longer table", s, HALF, 2, swizzle);
 
-const EQUAL: u64 = 2;
+    let mut s = Subject::new();
+    let wide = s.w.load(s.data, 64, Ty::Int(IntTy::U128));
+    s.w.store(s.data, 112, Ty::Int(IntTy::U128), wide);
+    let copy = Rvalue::Operand(s.w.load_lanes(s.data, 0, HALF, 4));
+    let copy = VectorOp::EachLane(copy);
+    add(&mut group, "beside a wide integer", s, HALF, 4, copy);
 
-const BITMASK: u64 = 3;
+    let mut s = Subject::new();
+    let low = s.w.load_lanes(s.data, 0, HALF, 2);
+    let high = s.w.load_lanes(s.data, 32, HALF, 4);
+    let picks = [5, 0, 1, 2, 2, 4, 3, 1];
+    let shuffle = VectorOp::Shuffle(low, high, List::new(&picks));
+    add(&mut group, "joined", s, HALF, 8, shuffle);
 
-/// Where a set of the four functions starts.
-const FIXED: u64 = 0;
+    // From two halves of the operands for each half of the result, and from four.
+    for picks in [
+        [0, 2, 4, 6, 8, 10, 12, 14],
+        [15, 1, 13, 3, 4, 4, 4, 4],
+        [0, 4, 8, 12, 1, 5, 9, 13],
+    ] {
+        let mut s = Subject::new();
+        let a = s.w.load_lanes(s.data, 0, HALF, 8);
+        let b = s.w.load_lanes(s.data, 32, HALF, 8);
+        let shuffle = VectorOp::Shuffle(a, b, List::new(&picks));
+        add(&mut group, &format!("{:?}", picks), s, HALF, 8, shuffle);
+    }
 
-const GENERIC: u64 = 10;
+    let mut s = Subject::new();
+    let signs = s.w.load_lanes(s.data, 64, BYTE, 4);
+    let a = s.w.load_lanes(s.data, 0, HALF, 4);
+    let b = s.w.load_lanes(s.data, 32, HALF, 4);
+    let select = VectorOp::Select(Mask::TopBits(signs), a, b);
+    add(&mut group, "narrow mask", s, HALF, 4, select);
 
-const CALLED: u64 = NEVER_INLINED;
+    let mut s = Subject::new();
+    let a = s.w.load_lanes(s.data, 0, HALF, 4);
+    let b = s.w.load_lanes(s.data, 32, HALF, 4);
+    let test = VectorOp::AllOnesIf(Rvalue::Binary(Lt, HALF, a, b));
+    add(&mut group, "narrow test", s, BYTE, 4, test);
 
-const PASS_TAGGED: u64 = NEVER_INLINED + 10;
-
-const PASS_MAYBE: u64 = NEVER_INLINED + 11;
-
-/// The first two are probes once they are inlined.
-pub fn methods() -> Group {
-    let mut group = Group::new("methods");
-    declare(&mut group, MASK, &[List::new(&[Ty::Term(0)])]);
-    declare(&mut group, TAGGED, &[List::new(&[BYTE, Ty::Term(0)])]);
-    declare(
+    let mut s = Subject::new();
+    let a = s.w.load_lanes(s.data, 0, Ty::Usize, 2);
+    let one = s.w.truncated(Ty::Usize, s.word);
+    let sum = Rvalue::Binary(Add(Wrapping), Ty::Usize, a, one);
+    add(
         &mut group,
-        MAYBE,
-        &[List::empty(), List::new(&[Ty::Term(0)])],
+        "sizes",
+        s,
+        Ty::Usize,
+        2,
+        VectorOp::EachLane(sum),
     );
-    for first in [FIXED, GENERIC, CALLED] {
-        define(&mut group, first);
-    }
-    pass(&mut group, PASS_TAGGED, TAGGED);
-    pass(&mut group, PASS_MAYBE, MAYBE);
 
-    probe(&mut group, "inlined", FIXED);
-    probe(&mut group, "generic", GENERIC);
-    probe(&mut group, "called", CALLED);
-    tagged(&mut group);
-    maybe(&mut group);
+    let mut s = Subject::new();
+    let a = s.w.load_lanes(s.data, 0, BYTE, 2);
+    let b = s.w.load_lanes(s.data, 32, BYTE, 2);
+    let product = Rvalue::Binary(Mul(Wrapping), BYTE, a, b);
+    add(&mut group, "pair", s, BYTE, 2, VectorOp::EachLane(product));
+
+    let mut s = Subject::new();
+    let a = s.w.load_lanes(s.data, 0, SHORT, 8);
+    let any = s.w.load_lanes(s.data, 32, BYTE, 8);
+    let amounts = s.w.lanes(BitAnd, BYTE, 8, any, Constant(BYTE, 15));
+    let shifted = Rvalue::Binary(Shr(Strict), SHORT, a, amounts);
+    add(
+        &mut group,
+        "by bytes",
+        s,
+        SHORT,
+        8,
+        VectorOp::EachLane(shifted),
+    );
+
+    for to in [IntTy::U8, IntTy::I8, IntTy::U16, IntTy::U32] {
+        let mut s = Subject::new();
+        let a = s.w.load_lanes(s.data, 0, SHORT, 8);
+        let cast = Rvalue::SaturatingCast(SHORT, Ty::Int(to), a);
+        add(
+            &mut group,
+            "clamped",
+            s,
+            Ty::Int(to),
+            8,
+            VectorOp::EachLane(cast),
+        );
+    }
+
+    let mut s = Subject::new();
+    let a = s.w.load_lanes(s.data, 0, SHORT, 16);
+    let word = s.w.binary(BitAnd, WORD, s.word, Constant(WORD, 15));
+    let index = s.w.truncated(Ty::Int(IntTy::I8), word);
+    let lane = s.w.vector(SHORT, VectorOp::GetLane(a, index));
+    let word = s.w.widened(SHORT, lane);
+    group.add("by a signed byte", s, word);
+
+    let mut s = Subject::new();
+    let a = s.w.load_lanes(s.data, 0, HALF, 4);
+    let product = VectorOp::Fold(Mul(Wrapping), Constant(HALF, 3), a);
+    let total = s.w.vector(HALF, product);
+    let word = s.w.widened(HALF, total);
+    group.add("product", s, word);
+    upper_products(&mut group);
+    clamps(&mut group);
+    across_forms(&mut group);
+    crate::woven::add_to(&mut group);
     group
 }
 
-fn declare(group: &mut Group, id: u64, variants: &[List<'_, Ty>]) {
-    let declaration = PackedDeclaration::new(&Declaration::Type(TypeDefinition {
-        generics: Generics {
-            parameter_count: 1,
-            terms: List::empty(),
-        },
-        variants: List::new(variants),
-        repr: Repr::default(),
-        hides_niche: false,
-    }));
-    group
-        .declarations
-        .push((ItemId::from_bits(id), declaration));
-}
+/// An array of 128 bytes is words where a function has vectors, and memory elsewhere.
+fn across_forms(group: &mut Group) {
+    for has_lanes in [false, true] {
+        let id = helper_id(NEVER_INLINED + has_lanes as u64);
+        let mut w = Writer::new(0);
+        let bytes = w.array(BYTE, 128);
+        let (data, given) = (w.parameter(Ty::NonNull), w.parameter(bytes));
+        let other = w.load(data, 64, bytes);
+        w.store(data, 96, bytes, given);
+        if has_lanes {
+            let lanes = w.load_lanes(data, 96, BYTE, 16);
+            let doubled = w.lanes(Add(Wrapping), BYTE, 16, lanes, lanes);
+            w.store_lanes(data, 96, BYTE, 16, doubled);
+        }
+        group.helpers.push((id, w.finish(bytes, other)));
+        group.wanted.push(id);
 
-#[derive(Clone, Copy)]
-struct Types {
-    array: Ty,
-    simd: TermIndex,
-    mask: Ty,
-}
-
-/// The count is the first generic parameter, if there is one.
-fn types(w: &mut Writer, is_generic: bool) -> Types {
-    let (array, simd) = if is_generic {
-        let lane = w.term(Term::Type(BYTE));
-        (w.term(Term::Array(lane, 0)), w.term(Term::Simd(lane, 0)))
-    } else {
-        (
-            w.term(Term::FixedArray(BYTE, 16)),
-            w.term(Term::FixedSimd(BYTE, 16)),
-        )
-    };
-    Types {
-        array: Ty::Term(array),
-        simd,
-        mask: w.named(ItemId::from_bits(MASK), &[simd]),
+        let mut s = Subject::new();
+        let bytes = s.w.array(BYTE, 128);
+        let given = s.w.load(s.data, 3, bytes);
+        let back = s.w.call(bytes, id, &[s.data, given]);
+        if !has_lanes {
+            let lanes = s.w.load_lanes(s.data, 96, BYTE, 16);
+            let doubled = s.w.lanes(Add(Wrapping), BYTE, 16, lanes, lanes);
+            s.w.store_lanes(s.data, 200, BYTE, 16, doubled);
+        }
+        s.w.store(s.data, 0, bytes, back);
+        let last = s.w.compute(BYTE, Rvalue::Extract(back, 0, 127));
+        let word = s.w.widened(BYTE, last);
+        group.add("across forms", s, word);
     }
-}
-
-fn define(group: &mut Group, first: u64) {
-    let is_generic = first == GENERIC;
-    for method in [FROM_ARRAY, SPLAT, EQUAL, BITMASK] {
-        let mut w = Writer::new(is_generic as u32);
-        let own = types(&mut w, is_generic);
-        let simd = Ty::Term(own.simd);
-        let (ty, value) = if method == FROM_ARRAY {
-            let elements = w.parameter(own.array);
-            (simd, w.vector(simd, VectorOp::FromArray(elements)))
-        } else if method == SPLAT {
-            let byte = Rvalue::Operand(w.parameter(BYTE));
-            (simd, w.vector(simd, VectorOp::EachLane(byte)))
-        } else if method == EQUAL {
-            let (a, b) = (w.parameter(simd), w.parameter(simd));
-            let test = Rvalue::Binary(Eq, BYTE, a, b);
-            let ones = [w.vector(simd, VectorOp::AllOnesIf(test))];
-            let mask = Rvalue::Construct(own.mask, 0, List::new(&ones));
-            (own.mask, w.compute(own.mask, mask))
-        } else {
-            let mask = w.parameter(own.mask);
-            let ones = w.compute(simd, Rvalue::Extract(mask, 0, 0));
-            (WORD, w.bitmask(ones))
-        };
-        group
-            .helpers
-            .push((helper_id(first + method), w.finish(ty, value)));
-    }
-}
-
-fn probe(group: &mut Group, name: &str, first: u64) {
-    let mut s = Subject::new();
-    let own = types(&mut s.w, false);
-    let mut counts = Vec::new();
-    if first == GENERIC {
-        counts.push(GenericArg::Known(s.w.term(Term::Const(16))));
-    }
-
-    let simd = Ty::Term(own.simd);
-    let (elements, byte) = (s.w.load(s.data, 5, own.array), s.w.truncated(BYTE, s.word));
-    let id = helper_id(first + FROM_ARRAY);
-    let bytes = s.w.call_generic(simd, id, &counts, &[elements]);
-    let id = helper_id(first + SPLAT);
-    let wanted = s.w.call_generic(simd, id, &counts, &[byte]);
-    let id = helper_id(first + EQUAL);
-    let mask = s.w.call_generic(own.mask, id, &counts, &[bytes, wanted]);
-    let id = helper_id(first + BITMASK);
-    let bits = s.w.call_generic(WORD, id, &counts, &[mask]);
-    group.add(name, s, bits);
-}
-
-fn around(w: &mut Writer, id: u64) -> (Ty, Ty) {
-    let simd = w.term(Term::FixedSimd(BYTE, 16));
-    (Ty::Term(simd), w.named(ItemId::from_bits(id), &[simd]))
-}
-
-fn pass(group: &mut Group, helper: u64, id: u64) {
-    let mut w = Writer::new(0);
-    let (_, outer) = around(&mut w, id);
-    let value = w.parameter(outer);
-    group
-        .helpers
-        .push((helper_id(helper), w.finish(outer, value)));
-}
-
-fn tagged(group: &mut Group) {
-    let mut s = Subject::new();
-    let (simd, outer) = around(&mut s.w, TAGGED);
-    let fields = [
-        s.w.truncated(BYTE, s.word),
-        s.w.load_lanes(s.data, 9, BYTE, 16),
-    ];
-    let made =
-        s.w.compute(outer, Rvalue::Construct(outer, 0, List::new(&fields)));
-    let back = s.w.call(outer, helper_id(PASS_TAGGED), &[made]);
-    let byte = s.w.compute(BYTE, Rvalue::Extract(back, 0, 0));
-    let bytes = s.w.compute(simd, Rvalue::Extract(back, 0, 1));
-    let changed = s.w.lanes(BitXor, BYTE, 16, bytes, byte);
-    s.w.store_lanes(s.data, 96, BYTE, 16, changed);
-    let bits = s.w.bitmask(changed);
-    group.add("tagged", s, bits);
-}
-
-fn maybe(group: &mut Group) {
-    let mut s = Subject::new();
-    let (simd, outer) = around(&mut s.w, MAYBE);
-    let none: [Operand; 0] = [];
-    let empty =
-        s.w.compute(outer, Rvalue::Construct(outer, 0, List::new(&none)));
-    let chosen = s.w.variable(outer, empty);
-
-    let bit = s.w.binary(BitAnd, WORD, s.word, Constant(WORD, 1));
-    let is_even = s.w.test(Eq, WORD, bit, Constant(WORD, 0));
-    s.w.open();
-    let fields = [s.w.load_lanes(s.data, 9, BYTE, 16)];
-    let full =
-        s.w.compute(outer, Rvalue::Construct(outer, 1, List::new(&fields)));
-    s.w.assign(chosen, full);
-    s.w.close_if(is_even);
-
-    let back = s.w.call(outer, helper_id(PASS_MAYBE), &[Copy(chosen)]);
-    let result = s.w.variable(WORD, Constant(WORD, 1 << 40));
-    let variant = s.w.compute(VARIANT, Rvalue::VariantOf(back));
-    let is_full = s.w.test(Eq, VARIANT, variant, Constant(VARIANT, 1));
-    s.w.open();
-    let bytes = s.w.compute(simd, Rvalue::Extract(back, 1, 0));
-    let bits = s.w.bitmask(bytes);
-    s.w.assign(result, bits);
-    s.w.close_if(is_full);
-    group.add("maybe", s, Copy(result));
 }

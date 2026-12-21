@@ -1,97 +1,65 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ValueDistribution`.
+-- What the library has under `Valued`.
 
-pub from mathlib.Analysis.Complex.ValueDistribution.Cartan.ValueDistribution use
-    CircleIntegrable-log-meromorphic_trailing_coeff_at, CircleIntegrable-log_counting,
-    characteristic-MonotoneOn, characteristic-top-eq-circle_average-add-circle_average,
-    characteristic-top-eq-circle_average-add-const,
-    characteristic-top-eq-circle_average_of_meromorphic_order_at-pos,
-    circle_average-log-norm-meromorphic_trailing_coeff_at_of_meromorphic_order_at-eq-zero,
-    circle_average-log-norm-meromorphic_trailing_coeff_at_of_meromorphic_order_at-lt-zero,
-    circle_average-log-norm-meromorphic_trailing_coeff_at_of_meromorphic_order_at-pos
-pub from mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution use
-    IsBigO-characteristic-sub-characteristic-const-mul, characteristic-Even,
-    characteristic-add-top-EventuallyLe, characteristic-add-top-le, characteristic-const,
-    characteristic-mul-top-EventuallyLe, characteristic-mul-top-le,
-    characteristic-mul-zero-EventuallyLe, characteristic-mul-zero-le, characteristic-pow-top,
-    characteristic-pow-zero, characteristic-sub-characteristic-eq-proximity-sub-proximity,
-    characteristic-sum-top-EventuallyLe, characteristic-sum-top-le, characteristic-zero,
-    characteristic_congr_codiscrete, characteristic_eventually_nonneg, characteristic_nonneg
-unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution use
-    characteristic
-pub from mathlib.Analysis.Complex.ValueDistribution.FirstMainTheorem.ValueDistribution use
-    IsBigO-characteristic-sub-characteristic-inv, IsBigO-characteristic-sub-characteristic-moebius,
-    IsBigO-characteristic-sub-characteristic-shift, abs-characteristic-sub-characteristic-shift-le,
-    characteristic-sub-characteristic-inv, characteristic-sub-characteristic-inv-le,
-    characteristic-sub-characteristic-inv_at_zero, characteristic-sub-characteristic-inv_of_ne-zero
-pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Asymptotic.ValueDistribution use
-    log_counting-IsBigO-log_iff_Finite-support, log_counting-IsBigO-one_iff_AnalyticOnNhd
-pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution use
-    log_counting-Even, log_counting-MonotoneOn, log_counting-add-AnalyticOn, log_counting-add-const,
-    log_counting-add-top-EventuallyLe, log_counting-add-top-le, log_counting-coe,
-    log_counting-coe-eq-log_counting-sub-const-zero, log_counting-const,
-    log_counting-const-smul-top, log_counting-const-zero, log_counting-eval-zero,
-    log_counting-fun-const-smul-top, log_counting-inv, log_counting-mul-top-EventuallyLe,
-    log_counting-mul-top-le, log_counting-mul-zero-EventuallyLe, log_counting-mul-zero-le,
-    log_counting-pow-top, log_counting-pow-zero, log_counting-sub-const,
-    log_counting-sum-top-EventuallyLe, log_counting-sum-top-le, log_counting-top, log_counting-zero,
-    log_counting-zero-sub-log_counting-top,
-    log_counting-zero-sub-log_counting-top-eq-circle_average-sub-const,
-    log_counting_congr_codiscrete, log_counting_eventually_nonneg, log_counting_nonneg
-unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution use
-    log_counting
-pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Truncated.ValueDistribution use
-    truncated_log_counting-MonotoneOn, truncated_log_counting-coe, truncated_log_counting-eval-zero,
-    truncated_log_counting-inv, truncated_log_counting-le, truncated_log_counting-top,
-    truncated_log_counting-zero, truncated_log_counting_congr_codiscrete,
-    truncated_log_counting_nonneg
-unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.LogCounting.Truncated.ValueDistribution use
-    truncated_log_counting
-pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution use
-    Continuous-proximity-top, IsBigO-proximity-top-sub-proximity-const-smul-top, proximity-Even,
-    proximity-add-top-le, proximity-coe, proximity-coe-eq-proximity-sub-const-zero, proximity-const,
-    proximity-inv, proximity-mul-top-le, proximity-mul-zero-le, proximity-pow-top,
-    proximity-pow-zero, proximity-smul-top-le, proximity-sub-proximity-inv-eq-circle_average,
-    proximity-sum-top-le, proximity-top, proximity-top-sub-proximity-const-smul-top-le,
-    proximity-zero, proximity-zero_of_complex_valued, proximity_congr_codiscrete,
-    proximity_congr_codiscrete_within, proximity_nonneg
-unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution use
-    proximity
-pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.IntegralPresentation.ValueDistribution use
-    CircleIntegrable-circle_average-log-norm-sub, circle_average-circle_average-eq-proximity-top
-pub mod Cartan where
-  pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.IntegralPresentation.ValueDistribution.Cartan use
-      Integrable-integral-norm-cartan_kernel, IntegrableOn-cartan_kernel,
-      IntegrableOn-cartan_kernel_left, IntegrableOn-interval_integral-cartan_kernel_left,
-      IntegrableOn-interval_integral-cartan_kernel_right, Measurable-cartan_kernel
-  unfoldable pub from mathlib.Analysis.Complex.ValueDistribution.Proximity.IntegralPresentation.ValueDistribution.Cartan use
-      cartan_kernel
+pub from mathlib.Topology.Algebra.Valued.LocallyCompact.Valued use
+    integer-CompactSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-and-Finite-ResidueField,
+    integer-IsDiscreteValuationRing-of_CompactSpace, integer-IsPrincipalIdealRing-of_CompactSpace,
+    integer-IsUnit-iff_norm-eq-one, integer-LocallyFiniteOrder-Units-mrange_of_IsCompact-integer,
+    integer-MulArchimedean-mrange_of_IsCompact-integer,
+    integer-ProperSpace-iff_CompactSpace-integer,
+    integer-ProperSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-integer-and-Finite-ResidueField,
+    integer-TotallyBounded-iff_Finite-ResidueField, integer-coe-span-singleton-eq-closed_ball,
+    integer-exists_nnnorm-lt-one, integer-exists_norm-coe-lt-one, integer-exists_norm-lt-one,
+    integer-mem_iff, integer-norm-Irreducible-lt-one, integer-norm-Irreducible-pos,
+    integer-norm-coe-unit, integer-norm-le-one, integer-norm-unit
+pub from mathlib.Topology.Algebra.Valued.NormedValued.Valued use
+    IsNonarchimedean-norm, coe-valuation-eq-RankOne-hom-comp-valuation, is_ultrametric_dist,
+    to_nontrivially_normed_field, to_normed_field, to_normed_field-norm-eq-one_iff,
+    to_normed_field-norm-le-one_iff, to_normed_field-norm-le_iff, to_normed_field-norm-lt-one_iff,
+    to_normed_field-norm-lt_iff, to_normed_field-norm_def, to_normed_field-one-le-norm_iff,
+    to_normed_field-one-lt-norm_iff, to_normed_field-one-lt-norm_iffᵖ,
+    to_normed_field-set_of_pred-mem-integer-eq-closed_ball
+pub from mathlib.Topology.Algebra.Valued.ValuationTopology use Valued
+pub from mathlib.Topology.Algebra.Valued.ValuationTopology.Valued use
+    Cauchy-iff, DiscreteTopology-of_forall_lt, DiscreteTopology-of_forall_map-eq-one,
+    HasBasis-nhds-zero, HasBasis-uniformity, IsClopen-ball, IsClopen-closed_ball, IsClopen-integer,
+    IsClopen-sphere, IsClopen-valuation_subring, IsClosed-ball, IsClosed-closed_ball,
+    IsClosed-integer, IsClosed-sphere, IsClosed-valuation_subring, IsOpen-ball, IsOpen-closed_ball,
+    IsOpen-integer, IsOpen-sphere, IsOpen-valuation_subring, coded, is_topological_Valuation,
+    is_topological_ring, locally_const, mem-nhds, mem-nhds-zero, mk, mk', to_uniform_space-eq
+pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued use
+    Continuous-Valuation, Continuous-Valuation_of_Surjective, Continuous-extension, ResidueField,
+    Valuation-IsClosedMap, closure-coe-Completion-v-lt, closure-coe-Completion-v-mul-v-lt,
+    completable, exists_coe-eq-v, extension-eq-zero_iff, extension_extends,
+    extension_valuation-to_fun, extension_valuation_apply_coe, integer,
+    is_topological_division_ring, maximal_ideal, valued_completion,
+    valued_completion-Surjective_iff, valued_completion_apply
+unfoldable pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued use
+    extension, extension_valuation, value_group₀_equiv_extension_valuation,
+    value_group₀_hom_extension_valuation
+pub from mathlib.Topology.Algebra.Valued.WithZeroMulInt.Valued use
+    Tendsto-zero-pow_of_le-exp-neg-one, Tendsto-zero-pow_of_v-lt-one,
+    exists_pow-lt_of_le-exp-neg-one
+pub mod ResidueField where
+  pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued.ResidueField use coded
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-const,
-      mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-pow-top,
-      mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-pow-zero,
-      mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-sub-characteristic-eq-proximity-sub-proximity,
-      mathlib.Analysis.Complex.ValueDistribution.CharacteristicFunction.ValueDistribution.characteristic-zero,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-add-const,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-const,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-const-smul-top,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-const-zero,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-eval-zero,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-fun-const-smul-top,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-inv,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-pow-top,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-pow-zero,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Basic.ValueDistribution.log_counting-sub-const,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Truncated.ValueDistribution.truncated_log_counting-eval-zero,
-      mathlib.Analysis.Complex.ValueDistribution.LogCounting.Truncated.ValueDistribution.truncated_log_counting-inv,
-      mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution.proximity-const,
-      mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution.proximity-pow-top,
-      mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution.proximity-pow-zero)
+pub ruleset simps = (mathlib.Topology.Algebra.Valued.LocallyCompact.Valued.integer-norm-coe-unit,
+    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-norm-le-one_iff,
+    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-norm-le_iff,
+    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-norm-lt-one_iff,
+    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-norm-lt_iff,
+    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-one-le-norm_iff,
+    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-one-lt-norm_iff,
+    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-one-lt-norm_iffᵖ,
+    mathlib.Topology.Algebra.Valued.ValuedField.Valued.extension-eq-zero_iff,
+    mathlib.Topology.Algebra.Valued.ValuedField.Valued.extension_extends,
+    mathlib.Topology.Algebra.Valued.ValuedField.Valued.extension_valuation_apply_coe,
+    mathlib.Topology.Algebra.Valued.ValuedField.Valued.valued_completion_apply)
 
-pub ruleset fun_prop =
-    (mathlib.Analysis.Complex.ValueDistribution.Proximity.Basic.ValueDistribution.Continuous-proximity-top,
-      mathlib.Analysis.Complex.ValueDistribution.Proximity.IntegralPresentation.ValueDistribution.Cartan.Measurable-cartan_kernel)
+pub ruleset unmarked =
+    (mathlib.Topology.Algebra.Valued.ValuationTopology.Valued.is_topological_ring,
+      mathlib.Topology.Algebra.Valued.ValuedField.Valued.completable,
+      mathlib.Topology.Algebra.Valued.ValuedField.Valued.is_topological_division_ring)

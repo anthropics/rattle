@@ -1,455 +1,628 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Opening a path under a claim. The generator proves only a function's first contract.
+-- Files and sessions whose claim allows every call of one kind.
 from RattleGenerated.Prelude use ThisTarget
-mod Paths {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use by_listed
-from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use asking_listed, covers_listed, implementing_listed
-from RattleContracts.Forms.Facts use by_fact
+mod Permits {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
-use Rattle.core.contracts {𝓁} as core_contracts
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    and_scalar, callee_floor, calls_down, passing_in, rewriting_latest, typing_latest, with_plain
-from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
-from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use slice_parts
-from Rattle.core.specs.Lemmas.Written use impossible, to_clause, vacuous
-use Rattle.core.types {𝓁} as core_types
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use arguments_of
+from Rattle.core.specs.Lemmas.Written use asked_possible, from_asked, to_clause, with_clause
 use Rattle.std.contracts {𝓁} as contracts
 use Rattle.std.crate.contracts {𝓁} as private
 use Rattle.std.crate.goals {𝓁} as goals
+use Rattle.std.crate.needs {𝓁} as needs
+from Rattle.std.crate.proofs.System.Fs.Types {𝓁} use OwnsAs, as_file
 use Rattle.std.crate.src
-from Rattle.std.specs.System.Fs.Clauses use IsOpenWith, MayOpen, OpenFile, Opens, if_ok
-from Rattle.std.specs.System.Io use described
+from Rattle.std.specs.System.Fs.Clauses use
+    Agree, Following, Ghost, IsAnyRead, IsAnyWrite, Made, MayClose, MayGoOn, OpenFile, Session
+from Rattle.std.specs.System.Fs.Owning use
+    decode_stream, descriptor_in, file_definition, file_value, ftoken, history_in, id_in, origin_in,
+    printer_definition, reader_definition, scanner_definition, stream_definition, writer_definition
+from Rattle.std.specs.Lemmas.Fs use may_again, may_as, may_now
+from Rattle.std.specs.Lemmas.Threadless {𝓁} use in_token
 use Rattle.std.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources, emp
+from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
+from RattleContracts.Steps use implementing
 from RattleContracts.Steps {𝓁, 𝓁} use leaving
-from RattleDenotation.Operations use plain
+from RattleContracts.Witness {𝓁} use unpinned
 from RattleDenotation.Platform use Exchange
-from RattleGenerated.Linking {𝓁} use second_contract
-from RattleGenerated.Prelude use Err, Ok, Result
-from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use Ty, u32, u8
-from RattleLanguage.Types use instance_of, to_args
-from RattleLanguage.Value use Value, int, ptr, to_values
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Meaning {𝓁} use own, place
-from RattleOwnership.Model use left_of, listed, number, number_of, pair, right_of
-from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleDescriptions.Io.Sessions use Step, no_calls, then_call
+from RattleDescriptions.Io.Tokens {𝓁} use IsStarted
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Value use Value, aggregate, to_values
+from RattleOwnership.Meaning {𝓁} use defining, mean
+from RattleOwnership.Model use Model, left_of, number, pair
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.References use scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Source {𝓁} use SourceType, unsigned_source
-from RattleOwnership.Values use
-    a_usize, first_value, int_type, other_values, pointer_of, slice_length, slice_start, slice_value
+from RattleOwnership.Values use first_value, pointer_of
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_room, room_place
-from RattleSep.Places.Typing use declared_variants
-from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Steps {𝓁} use assigning, returning
+from RattleSep.Places.Laws {𝓁} use points_room
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Steps {𝓁} use assigning, returning, rewriting
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, along, itself, mono, same, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, choosing₁, first, for_each₁, itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.SystemCalls use IsString
-from RattleStatements.Goal {𝓁} use at_height
-from RattleStatements.Proofs.Calls {𝓁} use
-    all_met_above, all_met_for_less, called_partially, known_by, met_alive
-from RattleStatements.Proofs.Floors {𝓁} use same_floor, to_height
-from RattleStatements.Use {𝓁} use calls_partially
-from RattleTypes.Builtin.Shared {𝓁} use lend_shared, ref_in, shared_back
-from RattleTypes.Lifetime use ⊑_meet, ⊑_refl
-from RattleTypes.Observing use
-    observed_always, observed_both, observed_mono, observed_possible, observed_twice
-from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime, ghost, within
-from RattleTyping.Givens {𝓁} use at_index, use_among
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleTypes.Builtin.Owned {𝓁} use scalar_in
+from RattleTypes.Rules.Threadless {𝓁} use by_shape
+from RattleTyping.Givens {𝓁} use use_among
 from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
 from std.Option use none
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, sym, ◌∙◌
 
-mod _ (run : Ends) (old new : List Exchange) where
-  at_path :
-      {E : Type 0} {one other : List ℕ} (error : ℕ → E) (result : Result OpenFile E)
-      (flags mode : ℕ)
-      → one ≡ other
-      → Opens error run old new (IsOpenWith flags mode one) result
-      → Opens error run old new (IsOpenWith flags mode other) result
-  at_path error result flags mode =
-      subst λ path. Opens error run old new (IsOpenWith flags mode path) result
+mod _ (one other : Ghost {𝓁}) (agree : Agree one other) where
+  may_close_as : MayClose one → MayClose other
+  may_close_as may call now file descriptor is is_open tidy holds =
+      (agree (then_call now file call)).0
+        (may call now file descriptor is is_open tidy ((agree now).1 holds))
 
-  as_described : {Is : Exchange → Type 0} (answer : Result OpenFile contracts.io-Errno-Value)
-      → Opens (λ error. record { field-0 = error }) run old new Is answer
-      → Opens (λ error. error) run old new Is (described answer λ errno. errno.field-0)
-  as_described answer ((call, is, made, file, failure), is_next) =
-      let describe =
-        λ (it : Result OpenFile contracts.io-Errno-Value). described it λ errno. errno.field-0 in
-      let same_file : if_ok answer ≡ if_ok (describe answer) =
-        elim answer as (λ it. if_ok it ≡ if_ok (describe it)) [ Ok _ ↦ refl | Err _ ↦ refl ] in
-      ((call, is, made, file ∙ same_file, λ n e. ap describe (failure n e)), is_next)
+  abbrev started_as : {Allowed : Step → Type 𝓁} {id : ℕ} {calls : List Exchange}
+      → IsStarted (Following one) Allowed id calls
+      → IsStarted (Following other) Allowed id calls
+  started_as it = record {
+    cells = it.cells;
+    not_own = it.not_own;
+    has_begun = it.has_begun;
+    at_first = (it.at_first.0, (agree no_calls).0 it.at_first.1);
+    is_allowed = λ step keeps. it.is_allowed step (record {
+      at_first = it.at_first;
+      keeps = λ kept.
+          let after = keeps.keeps (kept.0, (agree step.before).0 kept.1) in
+          (after.0, (agree (then_call step.before step.session step.call)).1 after.1);
+    });
+  }
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev opened_file : types.fs-file-File-Ghosts → SourceType
-  opened_file ghosts =
-      core_contracts.result-Result-source S.declarations
-        (contracts.fs-file-File-source S.declarations ghosts)
-        (contracts.io-error-Error-source S.declarations)
+  pub retoken : (one other : Ghost {𝓁})
+      → Agree one other
+      → (m : Model)
+      → mean (ftoken one (origin_in m) (id_in m) (history_in m))
+        ⊢ defining (ftoken other (origin_in m) (id_in m) (history_in m))
+  retoken one other agree m = by_origin (origin_in m)
+    where
+      by_origin : (origin : Model)
+          → mean (ftoken one origin (id_in m) (history_in m))
+            ⊢ defining (ftoken other origin (id_in m) (history_in m))
+      by_origin (number _) = itself
+      by_origin (pair _ _) = for_each λ may. for_each₁ λ held. for_each λ it.
+          choosing _ (may_close_as one other agree may)
+            (choosing₁ _ held (choosing _ (started_as one other agree it) itself))
 
-  pub fs-file-open-io-by_hand : goals.fs-file-open-io
-  fs-file-open-io-by_hand G B (x, Allowed) uses _ _ =
-      let used = goals.fs-file-open-uses in
-      let K = known_by G B.callees used uses in
+  pub fs-file-permits-impl-AnyRead-new-by_hand : goals.fs-file-permits-impl-AnyRead-new
+  fs-file-permits-impl-AnyRead-new-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-AnyRead-new-uses in
       let has = use_among G B.callees used uses in
       let instance builtins = G.runtime.builtins in
-      let floor = callee_floor B 1 in
-      let Path = types.fs-path-Terminated-name in
-      let File = contracts.fs-file-File-source S.declarations x.File-ghosts in
-      let Answer =
-        core_contracts.result-Result-source S.declarations File
-          (contracts.io-Errno-source S.declarations) in
-      let string =
-        called_partially G private.fs-path-impl-Terminated-string-contract
-          (record {}) floor
-          (has (calls_partially private.fs-path-impl-Terminated-string-contract) refl) tt
-          (met_alive tt, tt) in
-      let opening =
-        called_partially G private.fs-file-calls-open_with-io-contract
-          (record { File-ghosts = x.File-ghosts }, Allowed) floor
-          (has
-            (at_index second_contract (calls_partially private.fs-file-calls-open_with-io-contract))
-            refl)
-          tt tt in
-      let outcome =
-        called_partially G private.fs-path-impl-Terminated-outcome-contract
-          (record { T = File }) floor
-          (has (calls_partially private.fs-path-impl-Terminated-outcome-contract) refl) tt
-          (record { satisfied = by_fact ⊑_static }, (met_alive tt, tt)) in
-      implementing_listed src.fs-file-open []
-        private.fs-file-open-io-contract none B (x, Allowed) K refl refl
-        λ permitted (a, _) τ t lasts suits. do
-          let instance calm = entered B t suits
-          let path = left_of a.models
-          let numbers = right_of a.models
-          let flags = number_of (left_of numbers)
-          let mode = number_of (left_of (right_of numbers))
-          have [ "pre" ] [ "arguments", "requires", "log" ] itself
-          have [ "arguments" ] [ "path", "numbers" ] itself
-          z ← learn [ "requires" ] (observed_possible _)
-          have [ "requires" ] [ "requires", "asked" ] (observed_twice _)
-          p ← reserving "slot" "storage" refl
-          is_place ← learn [ "slot" ] (room_place _ _)
-          storing "slot" refl itself
-          have [ "slot", "path" ] [ "path" ]
-              (choosing _ (first_value a.values) itself ⨾ same (place Path path p))
-          addressing refl is_place
-          -- The path is lent for the call.
-          update [ "alive" ] [ "alive" ] (begin_lifetime emp τ)
-          atom ← obtain "alive" itself
-          let κ = atom ∷ τ.lifetime
-          update [ "path" ] [ "shared", "lender" ] (lend_shared emp path p κ Path)
-          v ←
-              invoking (within atom τ) t
-                (string.rows B.wanted floor (same_floor floor) (vacuous (z.1).1))
-                (passing_in κ [ path ] [ ptr p ]) [ "shared" ] "string" refl
-                (⊑_meet ⊑_refl ⊑_static) (passed_on B t _ suits) (calls_down B 1)
-                (ref_in κ Path path (ptr p) ⨾ alone ⨾ with_plain λ _. asking_listed B.wanted permitted refl tt)
-          bytes ← obtain "string" itself
-          have [ "string" ] [ "string", "is string", "copy" ] (mono itself (observed_twice _))
-          let id = core_types.slice-RefSlice-head.id
-          let slice =
-              slice_value (instance_of id (to_args [ int_type u8 ]))
-                (ptr (pointer_of (slice_start v))) (a_usize (slice_length v))
-          let Bytes =
-              (core_contracts.slice-RefSlice-source S.declarations κ (unsigned_source u8)).name
-          typed ← typing_latest refl
-          let is_slice : v ≡ slice =
-              (slice_parts
-                (declared_variants (K.has_types id _ refl) (to_args [ int_type u8 ]) refl) typed).0
-          rewriting_latest refl is_slice
+      let File = types.fs-file-File-name x.File-ghosts in
+      let plain : OwnsAs File (file_definition (concrete_of File) x.File-ghosts.allows) =
+        as_file (has contracts.fs-file-File-ownership refl) in
+      let AnyRead = types.fs-file-permits-AnyRead-name x.AnyRead-ghosts in
+      let permit : OwnsAs AnyRead
+          (reader_definition (concrete_of AnyRead) x.AnyRead-ghosts.allows) =
+        as_file (has contracts.fs-file-permits-AnyRead-ownership refl) in
+      implementing_listed src.fs-file-permits-impl-AnyRead-new []
+        private.fs-file-permits-impl-AnyRead-new-contract none B x (known_by G B.callees used uses)
+        refl refl
+        λ _ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          let value = file_value (concrete_of AnyRead) (descriptor_in m)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          z ← learn [ "requires" ] (asked_possible _)
+          let agree = z.1.0.agree
+          facts ← obtain "arguments" (first _ ⨾ plain.opens m (first_value a.values))
+          rewriting 0 refl facts.0
           assigning refl
+          past_copies refl
           assigning refl
-          assigning refl
-          have [ "string", "numbers" ] [ "arguments" ]
-              (mono (along (own Bytes bytes) is_slice) itself)
-          have [ "requires", "copy" ] [ "requires" ] (observed_both _ _)
-          opened ←
-              invoking (within atom τ) t
-                (opening.rows B.wanted floor (same_floor floor) (vacuous (z.1).1))
-                (record {
-                  ghost = (λ _. κ, a.ghost.1);
-                  models = pair bytes numbers;
-                  values = to_values [ slice, first_value (other_values a.values),
-                      first_value (other_values (other_values a.values)) ];
-                },
-                  tt)
-                [ "arguments", "requires", "log" ] "call" refl (⊑_meet ⊑_refl ⊑_static)
-                (passed_on B t _ suits) (calls_down B 1)
-                (mono itself (
-                  mono
-                    (observed_mono λ π (h, is).
-                      let asked = ((h.0).0).lower in
-                      ((record {
-                        lower = record {
-                          plain = (subst IsString (sym is.lower) asked.plain.0, asked.plain.1);
-                          io =
-                              subst
-                                (λ own.
-                                  MayOpen x.File-ghosts.allows π (a.ghost.1).1
-                                    (IsOpenWith flags mode own))
-                                (sym is.lower) asked.io.1;
-                        };
-                      },
-                          (h.0).1),
-                        h.1, h.2, tt))
-                    itself))
-          update [ "alive" ] [ "alive", "dead" ] (end_lifetime atom τ)
-          update [ "lender", "dead" ] [ "path", "_" ] (shared_back emp κ Path path p)
-          answer ← obtain "call" itself
-          have [ "call" ] [ "answer", "_", "log" ] itself
-          _ ← obtain "answer" itself
-          new ← obtain "log" itself
-          have [ "log" ] [ "log", "opened" ] itself
-          last ← obtain "path" itself
-          have [ "path" ] [ "slot", "path" ] itself
-          loading _ _ "slot" refl itself
-          result ←
-              invoking τ t
-                (outcome.rows B.wanted floor (same_floor floor) (vacuous (z.1).1))
-                (passing_in [] [ path, answer.0 ] [ last, opened ]) [ "path", "answer" ] "result"
-                refl ⊑_static (passed_on B t _ suits) (calls_down B 1)
-                (mono itself alone ⨾ with_plain λ _. asking_listed B.wanted permitted refl tt)
-          m ← obtain "result" itself
-          have [ "result" ] [ "result", "is result" ] itself
-          have [ "opened", "asked", "is string", "is result" ] [ "opened" ] (
-              mono itself (mono itself (observed_both _ _) ⨾ observed_both _ _) ⨾ observed_both _ _)
           returning refl
-          releasing "slot" "storage" refl (mono (points_room _ _ _) itself)
-          leaving [ "result", "log", "opened" ] refl (
-              choosing _ (m, result)
-                (mono (give refl) (
-                  add_emp
-                  ⨾ mono (observed_always λ _. tt) (
-                      choosing _ new (
-                        mono itself (
-                          to_clause λ π (outcomes, (h, (is_string, is_result))). record {
-                            plain = tt;
-                            io =
-                                subst (Opens (λ error. error) π (a.ghost.1).1 new _)
-                                  (sym (is_result.lower (((h.0).0).lower.io).0))
-                                  (as_described π (a.ghost.1).1 new _ (
-                                    at_path π (a.ghost.1).1 new
-                                      (λ error. record { field-0 = error })
-                                      (Answer.decode π answer.0) flags mode is_string.lower
-                                      outcomes.lower.io));
-                          }))))))
+          have [ "arguments", "requires" ] [ "result" ] (
+              mono
+                (retoken x.File-ghosts.allows x.AnyRead-ghosts.allows agree m
+                  ⨾ give (refl, facts.1))
+                (from_asked λ π h.
+                  may_as x.File-ghosts.allows (decode_stream π m) (IsAnyRead (descriptor_in m))
+                    h.0.allowed x.AnyRead-ghosts.allows agree)
+              ⨾ permit.closes m value)
+          leaving [ "result" ] refl (choosing _ m (with_clause λ _. refl))
 
-  pub fs-file-impl-File-open-io-by_hand : goals.fs-file-impl-File-open-io
-  fs-file-impl-File-open-io-by_hand G B (x, Allowed) uses met _ =
-      let used = goals.fs-file-impl-File-open-uses in
+  pub fs-file-permits-impl-AnyRead-into_file-by_hand : goals.fs-file-permits-impl-AnyRead-into_file
+  fs-file-permits-impl-AnyRead-into_file-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-AnyRead-into_file-uses in
       let has = use_among G B.callees used uses in
-      let floor = callee_floor B 1 in
-      let bounded = at_height B B.witnesses.during B.witnesses.level 1 in
-      let it =
-        contracts.fs-file-impl-File-open-io-contract.at_generics S.declarations (x, Allowed) in
-      let terminate =
-        called_partially G private.fs-path-impl-Terminated-new-contract
-          (record {
-            P = x.P;
-            P-AsPath-witness = x.P-AsPath-witness;
-            P-AsPath = x.P-AsPath;
-            P-lives = x.P-lives;
-            P-Drop-witness = x.P-Drop-witness;
-            P-Drop = x.P-Drop;
-          })
-          bounded (has (calls_partially private.fs-path-impl-Terminated-new-contract) refl) tt
-          (all_met_for_less G bounded it.constraints (λ e. absurd (cc only e))
-            (all_met_above G B.wanted.is_total it.constraints
-              (to_height B B.witnesses.during 1 ⊑_refl) met)) in
-      let opening =
-        called_partially G private.fs-file-open-io-contract
-          (record { File-ghosts = x.File-ghosts }, Allowed) floor
-          (has (at_index second_contract (calls_partially private.fs-file-open-io-contract)) refl)
-          tt tt in
-      implementing_listed src.fs-file-impl-File-open it.generic_args
-        contracts.fs-file-impl-File-open-io-contract none B (x, Allowed)
+      let instance builtins = G.runtime.builtins in
+      let File = types.fs-file-File-name x.File-ghosts in
+      let plain : OwnsAs File (file_definition (concrete_of File) x.File-ghosts.allows) =
+        as_file (has contracts.fs-file-File-ownership refl) in
+      let AnyRead = types.fs-file-permits-AnyRead-name x.AnyRead-ghosts in
+      let permit : OwnsAs AnyRead
+          (reader_definition (concrete_of AnyRead) x.AnyRead-ghosts.allows) =
+        as_file (has contracts.fs-file-permits-AnyRead-ownership refl) in
+      implementing_listed src.fs-file-permits-impl-AnyRead-into_file []
+        private.fs-file-permits-impl-AnyRead-into_file-contract none B x
         (known_by G B.callees used uses) refl refl
-        λ permitted (a, _) τ t lasts suits. do
-          let instance calm = entered B t suits
-          let flags = Value.int u32 (pos 0x80100)
-          let mode = Value.int u32 (pos 0)
-          have [ "pre" ] [ "arguments", "requires", "log" ] itself
-          z ← learn [ "requires" ] (observed_possible _)
-          have [ "requires" ] [ "requires", "copy" ] (observed_twice _)
-          path ←
-              invoking τ t
-                (terminate.rows B.wanted bounded (same_floor bounded) (vacuous (z.1).1))
-                (passing_in [] [ left_of a.models ] [ first_value a.values ])
-                [ "arguments", "copy" ] "path" refl lasts (passed_on B t _ suits) (calls_down B 1)
-                (mono itself (
-                  observed_mono λ _ h.
-                    (tt, h.1, by_listed B.wanted.may h.2 refl (λ it. it) (λ _ it. it), tt)))
-          m ← obtain "path" itself
-          have [ "path" ] [ "path", "is path", "copy" ] (mono itself (observed_twice _))
-          have [ "requires" ] [ "requires", "asked" ] (observed_twice _)
-          have [ "requires", "copy" ] [ "requires" ] (observed_both _ _)
-          _ ←
-              invoking τ t
-                (opening.rows B.wanted floor (same_floor floor) (vacuous (z.1).1))
-                (record {
-                  ghost = a.ghost;
-                  models = listed [ m, number 0x80100, number 0 ];
-                  values = to_values [ path, flags, mode ];
-                },
-                  tt)
-                [ "path", "requires", "log" ] "call" refl ⊑_static (passed_on B t _ suits)
-                (calls_down B 1)
-                (mono
-                  (alone
-                    ⨾ mono itself
-                        (and_scalar G (Ty.int u32) flags (and_scalar G (Ty.int u32) mode itself)))
-                  (mono
-                    (observed_mono λ π (h, made).
-                      let (is_path, may) = ((h.0).0).lower.io in
-                      let (is_taken, is_string) = made.lower.if_valid is_path in
-                      ((record {
-                        lower = record {
-                          plain = (made.lower.is_string, refl);
-                          io = (is_taken,
-                              subst
-                                (λ string.
-                                  MayOpen x.File-ghosts.allows π (a.ghost.1).1
-                                    (IsOpenWith 0x80100 0 string))
-                                is_string may);
-                        };
-                      },
-                          (h.0).1),
-                        h.1,
-                  covers_listed B.wanted permitted refl (λ it. it.lower) (λ _ _ it. it.lower), tt))
-                    itself))
-          r ← obtain "call" itself
-          have [ "call" ] [ "result", "nothing", "log" ] itself
-          new ← obtain "log" itself
-          have [ "log" ] [ "log", "opened" ] itself
-          have [ "opened", "asked", "is path" ] [ "opened" ]
-              (mono itself (observed_both _ _) ⨾ observed_both _ _)
+        λ _ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          let value = file_value (concrete_of File) (descriptor_in m)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          z ← learn [ "requires" ] (asked_possible _)
+          let agree = z.1.0
+          have [ "arguments" ] [ "token", "may" ] (first _ ⨾ permit.opens m (first_value a.values))
+          facts ← obtain "token" itself
+          rewriting 0 refl facts.0
+          assigning refl
+          past_copies refl
+          assigning refl
           returning refl
-          leaving [ "result", "nothing", "log", "opened" ] refl (
-              choosing _ r (
+          have [ "token" ] [ "result" ] (
+              retoken x.AnyRead-ghosts.allows x.File-ghosts.allows agree m
+              ⨾ give (refl, facts.1)
+              ⨾ plain.closes m value)
+          leaving [ "result", "may" ] refl (
+              choosing _ m (
                 mono itself (
-                  mono itself (
-                    choosing _ new (
-                      mono itself (
-                        to_clause λ π (outcomes, (h, made)). record {
-                          plain = tt;
-                          io =
-                              at_path π (a.ghost.1).1 new (λ error. error)
-                                ((opened_file x.File-ghosts).decode π r.0) 0x80100 0
-                                (sym (made.lower.if_valid (((h.0).0).lower.io).0).1)
-                                outcomes.lower.io;
-                        }))))))
+                  to_clause λ π may. record {
+                    same = refl;
+                    allowed =
+                        may_as x.AnyRead-ghosts.allows (decode_stream π m)
+                          (IsAnyRead (descriptor_in m)) may x.File-ghosts.allows agree;
+                  })))
 
-  pub fs-file-impl-File-create-io-by_hand : goals.fs-file-impl-File-create-io
-  fs-file-impl-File-create-io-by_hand G B (x, Allowed) uses met _ =
-      let used = goals.fs-file-impl-File-create-uses in
-      let has = use_among G B.callees used uses in
-      let floor = callee_floor B 1 in
-      let bounded = at_height B B.witnesses.during B.witnesses.level 1 in
-      let it =
-        contracts.fs-file-impl-File-create-io-contract.at_generics S.declarations (x, Allowed) in
-      let terminate =
-        called_partially G private.fs-path-impl-Terminated-new-contract
-          (record {
-            P = x.P;
-            P-AsPath-witness = x.P-AsPath-witness;
-            P-AsPath = x.P-AsPath;
-            P-lives = x.P-lives;
-            P-Drop-witness = x.P-Drop-witness;
-            P-Drop = x.P-Drop;
-          })
-          bounded (has (calls_partially private.fs-path-impl-Terminated-new-contract) refl) tt
-          (all_met_for_less G bounded it.constraints (λ e. absurd (cc only e))
-            (all_met_above G B.wanted.is_total it.constraints
-              (to_height B B.witnesses.during 1 ⊑_refl) met)) in
-      let opening =
-        called_partially G private.fs-file-open-io-contract
-          (record { File-ghosts = x.File-ghosts }, Allowed) floor
-          (has (at_index second_contract (calls_partially private.fs-file-open-io-contract)) refl)
-          tt tt in
-      implementing_listed src.fs-file-impl-File-create it.generic_args
-        contracts.fs-file-impl-File-create-io-contract none B (x, Allowed)
+  pub fs-file-permits-impl-Drop-for-AnyRead-drop-by_hand :
+      goals.fs-file-permits-impl-Drop-for-AnyRead-drop
+  fs-file-permits-impl-Drop-for-AnyRead-drop-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-Drop-for-AnyRead-drop-uses in
+      let It = types.fs-file-permits-AnyRead-name x.AnyRead-ghosts in
+      implementing src.fs-file-permits-impl-Drop-for-AnyRead-drop []
+        (goal_contract contracts.fs-file-permits-impl-Drop-for-AnyRead-drop-contract none B x)
         (known_by G B.callees used uses) refl refl
-        λ permitted (a, _) τ t lasts suits. do
-          let instance calm = entered B t suits
-          let flags = Value.int u32 (pos 0x80341)
-          let mode = Value.int u32 (pos 0x1b6)
-          have [ "pre" ] [ "arguments", "requires", "log" ] itself
-          z ← learn [ "requires" ] (observed_possible _)
-          have [ "requires" ] [ "requires", "copy" ] (observed_twice _)
-          path ←
-              invoking τ t
-                (terminate.rows B.wanted bounded (same_floor bounded) (vacuous (z.1).1))
-                (passing_in [] [ left_of a.models ] [ first_value a.values ])
-                [ "arguments", "copy" ] "path" refl lasts (passed_on B t _ suits) (calls_down B 1)
-                (mono itself (
-                  observed_mono λ _ h.
-                    (tt, h.1, by_listed B.wanted.may h.2 refl (λ it. it) (λ _ it. it), tt)))
-          m ← obtain "path" itself
-          have [ "path" ] [ "path", "is path", "copy" ] (mono itself (observed_twice _))
-          have [ "requires" ] [ "requires", "asked" ] (observed_twice _)
-          have [ "requires", "copy" ] [ "requires" ] (observed_both _ _)
-          _ ←
-              invoking τ t
-                (opening.rows B.wanted floor (same_floor floor) (vacuous (z.1).1))
-                (record {
-                  ghost = a.ghost;
-                  models = listed [ m, number 0x80341, number 0x1b6 ];
-                  values = to_values [ path, flags, mode ];
-                },
-                  tt)
-                [ "path", "requires", "log" ] "call" refl ⊑_static (passed_on B t _ suits)
-                (calls_down B 1)
-                (mono
-                  (alone
-                    ⨾ mono itself
-                        (and_scalar G (Ty.int u32) flags (and_scalar G (Ty.int u32) mode itself)))
-                  (mono
-                    (observed_mono λ π (h, made).
-                      let (is_path, may) = ((h.0).0).lower.io in
-                      let (is_taken, is_string) = made.lower.if_valid is_path in
-                      ((record {
-                        lower = record {
-                          plain = (made.lower.is_string, refl);
-                          io = (is_taken,
-                              subst
-                                (λ string.
-                                  MayOpen x.File-ghosts.allows π (a.ghost.1).1
-                                    (IsOpenWith 0x80341 0x1b6 string))
-                                is_string may);
-                        };
-                      },
-                          (h.0).1),
-                        h.1,
-                  covers_listed B.wanted permitted refl (λ it. it.lower) (λ _ _ it. it.lower), tt))
-                    itself))
-          r ← obtain "call" itself
-          have [ "call" ] [ "result", "nothing", "log" ] itself
-          new ← obtain "log" itself
-          have [ "log" ] [ "log", "opened" ] itself
-          have [ "opened", "asked", "is path" ] [ "opened" ]
-              (mono itself (observed_both _ _) ⨾ observed_both _ _)
+        λ (a, _) _ _ _ _. do
+          _ ← obtain "pre" (
+              first _
+              ⨾ first _
+              ⨾ unpinned (concrete_of It) (arguments_of It) (left_of a.models)
+                  (pointer_of (first_value a.values))
+                  (use_among G B.callees used uses contracts.fs-file-permits-AnyRead-ownership refl)
+                  λ _. refl)
+          have [ "pre" ] [ "bytes", "_" ] itself
           returning refl
-          leaving [ "result", "nothing", "log", "opened" ] refl (
-              choosing _ r (
+          leaving [ "bytes" ] refl (
+              choosing _ (scalar_model Value.unit) (
+                alone
+                ⨾ mono (points_room _ _ _) (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit Value.unit)
+                ⨾ with_clause λ _. tt))
+
+  pub fs-file-permits-impl-AnyWrite-new-by_hand : goals.fs-file-permits-impl-AnyWrite-new
+  fs-file-permits-impl-AnyWrite-new-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-AnyWrite-new-uses in
+      let has = use_among G B.callees used uses in
+      let instance builtins = G.runtime.builtins in
+      let File = types.fs-file-File-name x.File-ghosts in
+      let plain : OwnsAs File (file_definition (concrete_of File) x.File-ghosts.allows) =
+        as_file (has contracts.fs-file-File-ownership refl) in
+      let AnyWrite = types.fs-file-permits-AnyWrite-name x.AnyWrite-ghosts in
+      let permit : OwnsAs AnyWrite
+          (writer_definition (concrete_of AnyWrite) x.AnyWrite-ghosts.allows) =
+        as_file (has contracts.fs-file-permits-AnyWrite-ownership refl) in
+      implementing_listed src.fs-file-permits-impl-AnyWrite-new []
+        private.fs-file-permits-impl-AnyWrite-new-contract none B x (known_by G B.callees used uses)
+        refl refl
+        λ _ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          let value = file_value (concrete_of AnyWrite) (descriptor_in m)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          z ← learn [ "requires" ] (asked_possible _)
+          let agree = z.1.0.agree
+          facts ← obtain "arguments" (first _ ⨾ plain.opens m (first_value a.values))
+          rewriting 0 refl facts.0
+          assigning refl
+          past_copies refl
+          assigning refl
+          returning refl
+          have [ "arguments", "requires" ] [ "result" ] (
+              mono
+                (retoken x.File-ghosts.allows x.AnyWrite-ghosts.allows agree m
+                  ⨾ give (refl, facts.1))
+                (from_asked λ π h.
+                  may_as x.File-ghosts.allows (decode_stream π m) (IsAnyWrite (descriptor_in m))
+                    h.0.allowed x.AnyWrite-ghosts.allows agree)
+              ⨾ permit.closes m value)
+          leaving [ "result" ] refl (choosing _ m (with_clause λ _. refl))
+
+  pub fs-file-permits-impl-AnyWrite-into_file-by_hand :
+      goals.fs-file-permits-impl-AnyWrite-into_file
+  fs-file-permits-impl-AnyWrite-into_file-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-AnyWrite-into_file-uses in
+      let has = use_among G B.callees used uses in
+      let instance builtins = G.runtime.builtins in
+      let File = types.fs-file-File-name x.File-ghosts in
+      let plain : OwnsAs File (file_definition (concrete_of File) x.File-ghosts.allows) =
+        as_file (has contracts.fs-file-File-ownership refl) in
+      let AnyWrite = types.fs-file-permits-AnyWrite-name x.AnyWrite-ghosts in
+      let permit : OwnsAs AnyWrite
+          (writer_definition (concrete_of AnyWrite) x.AnyWrite-ghosts.allows) =
+        as_file (has contracts.fs-file-permits-AnyWrite-ownership refl) in
+      implementing_listed src.fs-file-permits-impl-AnyWrite-into_file []
+        private.fs-file-permits-impl-AnyWrite-into_file-contract none B x
+        (known_by G B.callees used uses) refl refl
+        λ _ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          let value = file_value (concrete_of File) (descriptor_in m)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          z ← learn [ "requires" ] (asked_possible _)
+          let agree = z.1.0
+          have [ "arguments" ] [ "token", "may" ] (first _ ⨾ permit.opens m (first_value a.values))
+          facts ← obtain "token" itself
+          rewriting 0 refl facts.0
+          assigning refl
+          past_copies refl
+          assigning refl
+          returning refl
+          have [ "token" ] [ "result" ] (
+              retoken x.AnyWrite-ghosts.allows x.File-ghosts.allows agree m
+              ⨾ give (refl, facts.1)
+              ⨾ plain.closes m value)
+          leaving [ "result", "may" ] refl (
+              choosing _ m (
                 mono itself (
-                  mono itself (
-                    choosing _ new (
-                      mono itself (
-                        to_clause λ π (outcomes, (h, made)). record {
-                          plain = tt;
-                          io =
-                              at_path π (a.ghost.1).1 new (λ error. error)
-                                ((opened_file x.File-ghosts).decode π r.0) 0x80341
-                                0x1b6 (sym (made.lower.if_valid (((h.0).0).lower.io).0).1)
-                                outcomes.lower.io;
-                        }))))))
+                  to_clause λ π may. record {
+                    same = refl;
+                    allowed =
+                        may_as x.AnyWrite-ghosts.allows (decode_stream π m)
+                          (IsAnyWrite (descriptor_in m)) may x.File-ghosts.allows agree;
+                  })))
+
+  pub fs-file-permits-impl-Drop-for-AnyWrite-drop-by_hand :
+      goals.fs-file-permits-impl-Drop-for-AnyWrite-drop
+  fs-file-permits-impl-Drop-for-AnyWrite-drop-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-Drop-for-AnyWrite-drop-uses in
+      let It = types.fs-file-permits-AnyWrite-name x.AnyWrite-ghosts in
+      implementing src.fs-file-permits-impl-Drop-for-AnyWrite-drop []
+        (goal_contract contracts.fs-file-permits-impl-Drop-for-AnyWrite-drop-contract none B x)
+        (known_by G B.callees used uses) refl refl
+        λ (a, _) _ _ _ _. do
+          _ ← obtain "pre" (
+              first _
+              ⨾ first _
+              ⨾ unpinned (concrete_of It) (arguments_of It) (left_of a.models)
+                  (pointer_of (first_value a.values))
+                  (use_among G B.callees used uses contracts.fs-file-permits-AnyWrite-ownership
+                    refl)
+                  λ _. refl)
+          have [ "pre" ] [ "bytes", "_" ] itself
+          returning refl
+          leaving [ "bytes" ] refl (
+              choosing _ (scalar_model Value.unit) (
+                alone
+                ⨾ mono (points_room _ _ _) (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit Value.unit)
+                ⨾ with_clause λ _. tt))
+
+  pub fs-file-permits-impl-AnyScan-new-by_hand : goals.fs-file-permits-impl-AnyScan-new
+  fs-file-permits-impl-AnyScan-new-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-AnyScan-new-uses in
+      let has = use_among G B.callees used uses in
+      let instance builtins = G.runtime.builtins in
+      let StdinSession = types.io-session-StdinSession-name x.StdinSession-ghosts in
+      let plain : OwnsAs StdinSession (stream_definition x.StdinSession-ghosts.allows) =
+        as_file (has contracts.io-session-StdinSession-ownership refl) in
+      let AnyScan = types.fs-file-permits-AnyScan-name x.AnyScan-ghosts in
+      let permit : OwnsAs AnyScan (scanner_definition x.AnyScan-ghosts.allows) =
+        as_file (has contracts.fs-file-permits-AnyScan-ownership refl) in
+      implementing_listed src.fs-file-permits-impl-AnyScan-new []
+        private.fs-file-permits-impl-AnyScan-new-contract none B x (known_by G B.callees used uses)
+        refl refl
+        λ _ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          let value = aggregate (concrete_of AnyScan) 0 (to_values [])
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          z ← learn [ "requires" ] (asked_possible _)
+          let agree = z.1.0.agree
+          facts ← obtain "arguments" (first _ ⨾ plain.opens m (first_value a.values))
+          past_copies refl
+          assigning refl
+          returning refl
+          have [ "arguments", "requires" ] [ "result" ] (
+              mono
+                (retoken x.StdinSession-ghosts.allows x.AnyScan-ghosts.allows agree m
+                  ⨾ give facts)
+                (from_asked λ π h.
+                  may_as x.StdinSession-ghosts.allows (decode_stream π m) (IsAnyRead 0)
+                    h.0.allowed x.AnyScan-ghosts.allows agree)
+              ⨾ permit.closes m value)
+          leaving [ "result" ] refl (choosing _ m (with_clause λ _. refl))
+
+  pub fs-file-permits-impl-AnyScan-into_session-by_hand :
+      goals.fs-file-permits-impl-AnyScan-into_session
+  fs-file-permits-impl-AnyScan-into_session-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-AnyScan-into_session-uses in
+      let has = use_among G B.callees used uses in
+      let instance builtins = G.runtime.builtins in
+      let StdinSession = types.io-session-StdinSession-name x.StdinSession-ghosts in
+      let plain : OwnsAs StdinSession (stream_definition x.StdinSession-ghosts.allows) =
+        as_file (has contracts.io-session-StdinSession-ownership refl) in
+      let AnyScan = types.fs-file-permits-AnyScan-name x.AnyScan-ghosts in
+      let permit : OwnsAs AnyScan (scanner_definition x.AnyScan-ghosts.allows) =
+        as_file (has contracts.fs-file-permits-AnyScan-ownership refl) in
+      implementing_listed src.fs-file-permits-impl-AnyScan-into_session []
+        private.fs-file-permits-impl-AnyScan-into_session-contract none B x
+        (known_by G B.callees used uses) refl refl
+        λ _ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          let value = aggregate (concrete_of StdinSession) 0 (to_values [])
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          z ← learn [ "requires" ] (asked_possible _)
+          let agree = z.1.0
+          have [ "arguments" ] [ "token", "may" ] (first _ ⨾ permit.opens m (first_value a.values))
+          facts ← obtain "token" itself
+          past_copies refl
+          assigning refl
+          returning refl
+          have [ "token" ] [ "result" ] (
+              retoken x.AnyScan-ghosts.allows x.StdinSession-ghosts.allows agree m
+              ⨾ give facts
+              ⨾ plain.closes m value)
+          leaving [ "result", "may" ] refl (
+              choosing _ m (
+                mono itself (
+                  to_clause λ π may. record {
+                    same = refl;
+                    allowed =
+                        may_as x.AnyScan-ghosts.allows (decode_stream π m) (IsAnyRead 0) may
+                          x.StdinSession-ghosts.allows agree;
+                  })))
+
+  pub fs-file-permits-impl-Drop-for-AnyScan-drop-by_hand :
+      goals.fs-file-permits-impl-Drop-for-AnyScan-drop
+  fs-file-permits-impl-Drop-for-AnyScan-drop-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-Drop-for-AnyScan-drop-uses in
+      let It = types.fs-file-permits-AnyScan-name x.AnyScan-ghosts in
+      implementing src.fs-file-permits-impl-Drop-for-AnyScan-drop []
+        (goal_contract contracts.fs-file-permits-impl-Drop-for-AnyScan-drop-contract none B x)
+        (known_by G B.callees used uses) refl refl
+        λ (a, _) _ _ _ _. do
+          _ ← obtain "pre" (
+              first _
+              ⨾ first _
+              ⨾ unpinned (concrete_of It) (arguments_of It) (left_of a.models)
+                  (pointer_of (first_value a.values))
+                  (use_among G B.callees used uses contracts.fs-file-permits-AnyScan-ownership
+                    refl)
+                  λ _. refl)
+          have [ "pre" ] [ "bytes", "_" ] itself
+          returning refl
+          leaving [ "bytes" ] refl (
+              choosing _ (scalar_model Value.unit) (
+                alone
+                ⨾ mono (points_room _ _ _) (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit Value.unit)
+                ⨾ with_clause λ _. tt))
+
+  pub fs-file-permits-impl-AnyPrint-new-by_hand : goals.fs-file-permits-impl-AnyPrint-new
+  fs-file-permits-impl-AnyPrint-new-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-AnyPrint-new-uses in
+      let has = use_among G B.callees used uses in
+      let instance builtins = G.runtime.builtins in
+      let StdoutSession = types.io-session-StdoutSession-name x.StdoutSession-ghosts in
+      let plain : OwnsAs StdoutSession (stream_definition x.StdoutSession-ghosts.allows) =
+        as_file (has contracts.io-session-StdoutSession-ownership refl) in
+      let AnyPrint = types.fs-file-permits-AnyPrint-name x.AnyPrint-ghosts in
+      let permit : OwnsAs AnyPrint (printer_definition x.AnyPrint-ghosts.allows) =
+        as_file (has contracts.fs-file-permits-AnyPrint-ownership refl) in
+      implementing_listed src.fs-file-permits-impl-AnyPrint-new []
+        private.fs-file-permits-impl-AnyPrint-new-contract none B x (known_by G B.callees used uses)
+        refl refl
+        λ _ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          let value = aggregate (concrete_of AnyPrint) 0 (to_values [])
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          z ← learn [ "requires" ] (asked_possible _)
+          let agree = z.1.0.agree
+          facts ← obtain "arguments" (first _ ⨾ plain.opens m (first_value a.values))
+          past_copies refl
+          assigning refl
+          returning refl
+          have [ "arguments", "requires" ] [ "result" ] (
+              mono
+                (retoken x.StdoutSession-ghosts.allows x.AnyPrint-ghosts.allows agree m
+                  ⨾ give facts)
+                (from_asked λ π h.
+                  may_as x.StdoutSession-ghosts.allows (decode_stream π m) (IsAnyWrite 1)
+                    h.0.allowed x.AnyPrint-ghosts.allows agree)
+              ⨾ permit.closes m value)
+          leaving [ "result" ] refl (choosing _ m (with_clause λ _. refl))
+
+  pub fs-file-permits-impl-AnyPrint-into_session-by_hand :
+      goals.fs-file-permits-impl-AnyPrint-into_session
+  fs-file-permits-impl-AnyPrint-into_session-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-AnyPrint-into_session-uses in
+      let has = use_among G B.callees used uses in
+      let instance builtins = G.runtime.builtins in
+      let StdoutSession = types.io-session-StdoutSession-name x.StdoutSession-ghosts in
+      let plain : OwnsAs StdoutSession (stream_definition x.StdoutSession-ghosts.allows) =
+        as_file (has contracts.io-session-StdoutSession-ownership refl) in
+      let AnyPrint = types.fs-file-permits-AnyPrint-name x.AnyPrint-ghosts in
+      let permit : OwnsAs AnyPrint (printer_definition x.AnyPrint-ghosts.allows) =
+        as_file (has contracts.fs-file-permits-AnyPrint-ownership refl) in
+      implementing_listed src.fs-file-permits-impl-AnyPrint-into_session []
+        private.fs-file-permits-impl-AnyPrint-into_session-contract none B x
+        (known_by G B.callees used uses) refl refl
+        λ _ (a, _) _ _ _ _. do
+          let m = left_of a.models
+          let value = aggregate (concrete_of StdoutSession) 0 (to_values [])
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          z ← learn [ "requires" ] (asked_possible _)
+          let agree = z.1.0
+          have [ "arguments" ] [ "token", "may" ] (first _ ⨾ permit.opens m (first_value a.values))
+          facts ← obtain "token" itself
+          past_copies refl
+          assigning refl
+          returning refl
+          have [ "token" ] [ "result" ] (
+              retoken x.AnyPrint-ghosts.allows x.StdoutSession-ghosts.allows agree m
+              ⨾ give facts
+              ⨾ plain.closes m value)
+          leaving [ "result", "may" ] refl (
+              choosing _ m (
+                mono itself (
+                  to_clause λ π may. record {
+                    same = refl;
+                    allowed =
+                        may_as x.AnyPrint-ghosts.allows (decode_stream π m) (IsAnyWrite 1) may
+                          x.StdoutSession-ghosts.allows agree;
+                  })))
+
+  pub fs-file-permits-impl-Drop-for-AnyPrint-drop-by_hand :
+      goals.fs-file-permits-impl-Drop-for-AnyPrint-drop
+  fs-file-permits-impl-Drop-for-AnyPrint-drop-by_hand G B x uses _ _ =
+      let used = goals.fs-file-permits-impl-Drop-for-AnyPrint-drop-uses in
+      let It = types.fs-file-permits-AnyPrint-name x.AnyPrint-ghosts in
+      implementing src.fs-file-permits-impl-Drop-for-AnyPrint-drop []
+        (goal_contract contracts.fs-file-permits-impl-Drop-for-AnyPrint-drop-contract none B x)
+        (known_by G B.callees used uses) refl refl
+        λ (a, _) _ _ _ _. do
+          _ ← obtain "pre" (
+              first _
+              ⨾ first _
+              ⨾ unpinned (concrete_of It) (arguments_of It) (left_of a.models)
+                  (pointer_of (first_value a.values))
+                  (use_among G B.callees used uses contracts.fs-file-permits-AnyPrint-ownership
+                    refl)
+                  λ _. refl)
+          have [ "pre" ] [ "bytes", "_" ] itself
+          returning refl
+          leaving [ "bytes" ] refl (
+              choosing _ (scalar_model Value.unit) (
+                alone
+                ⨾ mono (points_room _ _ _) (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit Value.unit)
+                ⨾ with_clause λ _. tt))
+
+pub fs-file-permits-AnyRead-threads-by_hand : goals.fs-file-permits-AnyRead-threads
+fs-file-permits-AnyRead-threads-by_hand D K a =
+    let instance declarations = D in
+    let token = in_token {K = K} in
+    (search (by_shape, token) depth 20, search (by_shape, token) depth 20,
+      search (by_shape, token) depth 20)
+
+pub fs-file-permits-AnyWrite-threads-by_hand : goals.fs-file-permits-AnyWrite-threads
+fs-file-permits-AnyWrite-threads-by_hand D K a =
+    let instance declarations = D in
+    let token = in_token {K = K} in
+    (search (by_shape, token) depth 20, search (by_shape, token) depth 20,
+      search (by_shape, token) depth 20)
+
+pub fs-file-permits-AnyScan-threads-by_hand : goals.fs-file-permits-AnyScan-threads
+fs-file-permits-AnyScan-threads-by_hand D K a =
+    let instance declarations = D in
+    let token = in_token {K = K} in
+    (search (by_shape, token) depth 20, hlevel by_shape, search (by_shape, token) depth 20)
+
+pub fs-file-permits-AnyPrint-threads-by_hand : goals.fs-file-permits-AnyPrint-threads
+fs-file-permits-AnyPrint-threads-by_hand D K a =
+    let instance declarations = D in
+    let token = in_token {K = K} in
+    (search (by_shape, token) depth 20, hlevel by_shape, search (by_shape, token) depth 20)
+
+-- ---- Streams
+
+pub still_may : (ghost : Ghost {𝓁}) (Is : ℕ → Exchange → Type 0) {old new : OpenFile} {call : Exchange}
+    → MayGoOn ghost old.session (Is old.descriptor)
+    → Is old.descriptor call
+    → Made old call new
+    → MayGoOn ghost new.session (Is new.descriptor)
+still_may ghost Is {old} {call = call} may is made =
+    subst (λ (it : OpenFile). MayGoOn ghost it.session (Is it.descriptor)) made.is
+      (may_again ghost old.session (Is old.descriptor) may call is)
+
+pub fs-logged-stream-impl-Read-for-Stream-AnyRead-read-read-answer-requires :
+    needs.fs-logged-stream-impl-Read-for-Stream-AnyRead-read-read-answer-requires-goal
+fs-logged-stream-impl-Read-for-Stream-AnyRead-read-read-answer-requires g it =
+    let file = it.into_file-inner.result in
+    record {
+      not_empty = omega;
+      allowed =
+          may_now g.AnyRead-ghosts.allows file.session (IsAnyRead file.descriptor)
+            (rw it.into_file-inner.ensures.same it.into_file-inner.ensures.allowed) λ _ is. (_, is);
+    }
+
+pub fs-logged-stream-impl-Read-for-Stream-AnyRead-read-new-requires-clause-allowed :
+    needs.fs-logged-stream-impl-Read-for-Stream-AnyRead-read-new-requires-clause-allowed-goal
+fs-logged-stream-impl-Read-for-Stream-AnyRead-read-new-requires-clause-allowed g it =
+    let file = it.into_file-inner.result in
+    let may : MayGoOn g.AnyRead-ghosts.allows file.session (IsAnyRead file.descriptor) =
+      rw it.into_file-inner.ensures.same it.into_file-inner.ensures.allowed in
+    elim it.if-len-eq0.branch [
+      | inl way ↦ rw way.inner-is may
+      | inr way ↦
+          let (_, is, made, _, _) = way.read-answer.ensures.reads in
+          rw way.inner-is (still_may g.AnyRead-ghosts.allows IsAnyRead may (_, is) made)
+    ]
+
+pub fs-logged-stream-impl-Write-for-Stream-AnyWrite-write-write-answer-requires :
+    needs.fs-logged-stream-impl-Write-for-Stream-AnyWrite-write-write-answer-requires-goal
+fs-logged-stream-impl-Write-for-Stream-AnyWrite-write-write-answer-requires g it =
+    let file = it.into_file-inner.result in
+    record {
+      not_empty = omega;
+      allowed =
+          may_now g.AnyWrite-ghosts.allows file.session (IsAnyWrite file.descriptor)
+            (rw it.into_file-inner.ensures.same it.into_file-inner.ensures.allowed) λ _ is. (_, is);
+    }
+
+pub fs-logged-stream-impl-Write-for-Stream-AnyWrite-write-new-requires-clause-allowed :
+    needs.fs-logged-stream-impl-Write-for-Stream-AnyWrite-write-new-requires-clause-allowed-goal
+fs-logged-stream-impl-Write-for-Stream-AnyWrite-write-new-requires-clause-allowed g it =
+    let file = it.into_file-inner.result in
+    let may : MayGoOn g.AnyWrite-ghosts.allows file.session (IsAnyWrite file.descriptor) =
+      rw it.into_file-inner.ensures.same it.into_file-inner.ensures.allowed in
+    elim it.if-len-eq0.branch [
+      | inl way ↦ rw way.inner-is may
+      | inr way ↦
+          let (_, is, made, _) = way.write-answer.ensures.value in
+          rw way.inner-is (still_may g.AnyWrite-ghosts.allows IsAnyWrite may (_, is) made)
+    ]
+
+pub fs-logged-stream-impl-Read-for-Stream-AnyScan-read-read-answer-requires-clause-allowed :
+    needs.fs-logged-stream-impl-Read-for-Stream-AnyScan-read-read-answer-requires-clause-allowed-goal
+fs-logged-stream-impl-Read-for-Stream-AnyScan-read-read-answer-requires-clause-allowed g it =
+    may_now g.AnyScan-ghosts.allows it.into_session-inner.result (IsAnyRead 0)
+      (rw it.into_session-inner.ensures.same it.into_session-inner.ensures.allowed) λ _ is. (_, is)
+
+pub fs-logged-stream-impl-Read-for-Stream-AnyScan-read-new-requires-clause-allowed :
+    needs.fs-logged-stream-impl-Read-for-Stream-AnyScan-read-new-requires-clause-allowed-goal
+fs-logged-stream-impl-Read-for-Stream-AnyScan-read-new-requires-clause-allowed g it =
+    let input = it.into_session-inner.result in
+    let May = λ (session : Session). MayGoOn g.AnyScan-ghosts.allows session (IsAnyRead 0) in
+    let may =
+      subst May (sym it.into_session-inner.ensures.same) it.into_session-inner.ensures.allowed in
+    elim it.if-len-eq0.branch [
+      | inl way ↦ subst May (sym way.inner-is) may
+      | inr way ↦
+          let (call, is, added, _, _) = way.read-answer.ensures.reads in
+          subst May (added.0 ∙ sym way.inner-is)
+            (may_again g.AnyScan-ghosts.allows input (IsAnyRead 0) may call (_, is))
+    ]
+
+pub fs-logged-stream-impl-Write-for-Stream-AnyPrint-write-write-answer-requires-clause-allowed :
+    needs.fs-logged-stream-impl-Write-for-Stream-AnyPrint-write-write-answer-requires-clause-allowed-goal
+fs-logged-stream-impl-Write-for-Stream-AnyPrint-write-write-answer-requires-clause-allowed g it =
+    may_now g.AnyPrint-ghosts.allows it.into_session-inner.result (IsAnyWrite 1)
+      (rw it.into_session-inner.ensures.same it.into_session-inner.ensures.allowed) λ _ is. (_, is)
+
+pub fs-logged-stream-impl-Write-for-Stream-AnyPrint-write-new-requires-clause-allowed :
+    needs.fs-logged-stream-impl-Write-for-Stream-AnyPrint-write-new-requires-clause-allowed-goal
+fs-logged-stream-impl-Write-for-Stream-AnyPrint-write-new-requires-clause-allowed g it =
+    let out = it.into_session-inner.result in
+    let May = λ (session : Session). MayGoOn g.AnyPrint-ghosts.allows session (IsAnyWrite 1) in
+    let may =
+      subst May (sym it.into_session-inner.ensures.same) it.into_session-inner.ensures.allowed in
+    elim it.if-len-eq0.branch [
+      | inl way ↦ subst May (sym way.inner-is) may
+      | inr way ↦
+          let (call, is, added, _) = way.write-answer.ensures.value in
+          subst May (added.0 ∙ sym way.inner-is)
+            (may_again g.AnyPrint-ghosts.allows out (IsAnyWrite 1) may call (_, is))
+    ]

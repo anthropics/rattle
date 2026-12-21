@@ -1,273 +1,353 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A witness that a `dyn` hides. Its trait's clauses see it at its default members.
+//! Evaluates a type in some item's table, at that item's arguments.
 
-use super::inherited::open_routes;
-use super::{
-    Arguments, Node, Region, Trail, Value, Values, bindings, fixed_part, fixed_within, if_described,
-};
+use super::inherited::{fixed_at, open_routes};
+use super::{Arguments, Node, Region, Value, Values, fixed_part, if_described};
 use crate::Error;
-use types::{Awaited, BoundRef, Head, HeadRef, Part, PartRef, TraitRef};
-use walk::OwnedPreorder;
+use stack::Machine;
+use std::sync::Arc;
+use types::{Children, Head, HeadRef, Lifetime, PartRef, ShapeRef, TraitRef, TypeRef};
 
-/// `Future`'s part after `Self`.
-const OUTPUT: usize = 1;
+type Step<'a> = stack::Step<Task<'a>, Frame<'a>, Result<Value<'a>, Error>>;
 
-/// What is fixed below a witness, each after its route from there.
-type Below<'a> = Vec<(Vec<usize>, Value<'a>)>;
-
-/// Each completes the witness that it names first. The number is how many bounds lead to its parts.
 #[derive(Drop)]
-enum Job<'a> {
-    AddPart(Value<'a>, Value<'a>),
-    AddBound(Value<'a>, BoundRef<'a>, Arguments<'a>, Below<'a>, usize),
-    /// The arguments are the trait's, and then the witness.
-    FillTables(Value<'a>, Arguments<'a>, usize),
+pub enum Task<'a> {
+    Evaluate(TypeRef<'a>, Arc<Arguments<'a>>),
+    Part(Value<'a>, usize),
+}
+
+/// Each is named after the value that it waits for.
+#[derive(Drop)]
+pub enum Frame<'a> {
+    /// With the index of the part to take.
+    Witness(usize),
+    FirstChild(Leading<'a>, TypeRef<'a>, Arc<Arguments<'a>>),
+    Argument(Building<'a>),
+    Family(Arguments<'a>),
+    /// With the index of the trait's next part.
+    FixedType(Building<'a>, usize),
+    /// A part of a witness that is given these lifetimes.
+    UngivenPart(Vec<Region>),
+}
+
+/// A type that needs its first child's value apart from its arguments, which start with it too.
+#[derive(Clone, Copy)]
+pub enum Leading<'a> {
+    Apply(u32),
+    BuiltIn(TraitRef<'a>),
+    Pointer(Head),
+}
+
+/// A type whose arguments are being evaluated.
+#[derive(Drop)]
+pub struct Building<'a> {
+    ty: TypeRef<'a>,
+    at: Arc<Arguments<'a>>,
+    first: Option<(Leading<'a>, Value<'a>)>,
+    gathered: Gathered<'a>,
+}
+
+/// A type's arguments so far, and its other children.
+#[derive(Drop)]
+struct Gathered<'a> {
+    arguments: Arguments<'a>,
+    rest: Children<'a>,
+}
+
+impl<'a> Gathered<'a> {
+    /// `first` is the value of its first child, if that is known.
+    fn new(
+        ty: TypeRef<'a>,
+        first: Option<&Value<'a>>,
+        at: &Arguments<'a>,
+    ) -> Result<Gathered<'a>, Error> {
+        let (mut arguments, mut rest) = (Arguments::none(), ty.children());
+        if let Some(value) = first {
+            arguments.values.push(value.clone());
+            rest.next();
+        }
+        for lifetime in ty.lifetimes() {
+            arguments.regions.push(at.region(*lifetime)?);
+        }
+        arguments.levels = at.levels_of(ty);
+        Ok(Gathered { arguments, rest })
+    }
+
+    /// Skips the types that a bound fixes.
+    fn next_child(&mut self) -> Option<TypeRef<'a>> {
+        self.rest
+            .find(|child| !matches!(child.head(), Head::Binding(_)))
+    }
+}
+
+impl<'a> Machine<Task<'a>> for Values<'a> {
+    type Frame = Frame<'a>;
+
+    type Value = Result<Value<'a>, Error>;
+
+    fn start(&mut self, task: Task<'a>) -> Step<'a> {
+        Step::or_error(match task {
+            Task::Evaluate(ty, at) => self.start_type(ty, at),
+            Task::Part(witness, index) => self.start_part(&witness, index),
+        })
+    }
+
+    fn resume(&mut self, frame: Frame<'a>, value: Result<Value<'a>, Error>) -> Step<'a> {
+        Step::or_error(match value {
+            Ok(value) => self.go_on(frame, value),
+            Err(error) => Err(error),
+        })
+    }
 }
 
 impl<'a> Values<'a> {
-    /// `subject` is the first argument, and `types` are its associated types, in order. They end
-    /// with one for each of the trait's [`open_routes`].
-    pub fn defaulted(
-        &mut self,
-        of: TraitRef<'a>,
-        subject: &Value<'a>,
-        arguments: &Arguments<'a>,
-        types: &[Value<'a>],
-    ) -> Result<Value<'a>, Error> {
-        self.defaulted_with(of, subject, arguments, types, None)
+    pub fn evaluate(&mut self, ty: TypeRef<'a>, at: &Arguments<'a>) -> Result<Value<'a>, Error> {
+        stack::run(self, Task::Evaluate(ty, Arc::new(at.clone())))
     }
 
-    /// The same, but a bound on another type may leave an associated type open if no method reads it. The
-    /// subject then stands in for it.
-    pub fn defaulted_in_dyn(
-        &mut self,
-        of: TraitRef<'a>,
-        subject: &Value<'a>,
-        arguments: &Arguments<'a>,
-        types: &[Value<'a>],
-    ) -> Result<Value<'a>, Error> {
-        let unread = if of.methods_read_a_bound() {
-            None
-        } else {
-            Some(subject)
-        };
-        self.defaulted_with(of, subject, arguments, types, unread)
+    /// A witness's `Self`, associated type or supertrait.
+    pub fn part(&mut self, witness: &Value<'a>, index: usize) -> Result<Value<'a>, Error> {
+        stack::run(self, Task::Part(witness.clone(), index))
     }
 
-    fn defaulted_with(
+    /// For a bound, these leave out the types that it fixes.
+    pub fn arguments_of(
         &mut self,
-        of: TraitRef<'a>,
-        subject: &Value<'a>,
-        arguments: &Arguments<'a>,
-        types: &[Value<'a>],
-        unread: Option<&Value<'a>>,
-    ) -> Result<Value<'a>, Error> {
-        if !of.can_spell_out_members() {
-            return Err(Error::AtSearchLimit);
-        }
-
-        let (routes, mut below) = (open_routes(of), Vec::new());
-        let mut position = types.len().saturating_sub(routes.len());
-        for route in routes {
-            below.push((
-                route,
-                types.get(position).cloned().ok_or(Error::NotDescribedYet)?,
-            ));
-            position = position.saturating_add(1);
-        }
-
-        let mut trail = Trail::new(self.items);
-        let (witness, jobs) = self.start_defaulted(
-            of,
-            subject,
-            arguments,
-            types,
-            &below,
-            trail.enter(0, of)?,
-        )?;
-        let mut agenda = OwnedPreorder::over(jobs);
-        while let Some(job) = agenda.next() {
-            match &job {
-                Job::AddPart(owner, part) => self.add_part(owner, part),
-                Job::AddBound(owner, bound, at, below, depth) => {
-                    let deeper = trail.enter(*depth, bound.of)?;
-                    agenda.enter(self.add_bound(
-                        owner,
-                        *bound,
-                        at,
-                        (below.clone(), unread),
-                        deeper,
-                    )?);
-                }
-                Job::FillTables(owner, inside, depth) => agenda.enter(self.fill_tables(
-                    owner, inside, *depth,
-                )?),
-            }
-        }
-        Ok(witness)
-    }
-
-    /// The witness, and the jobs that complete it.
-    fn start_defaulted(
-        &mut self,
-        of: TraitRef<'a>,
-        subject: &Value<'a>,
-        arguments: &Arguments<'a>,
-        types: &[Value<'a>],
-        below: &Below<'a>,
-        depth: usize,
-    ) -> Result<(Value<'a>, Vec<Job<'a>>), Error> {
-        let mut types = types.iter();
-        let witness = self.add(Node::Defaulted(of, arguments.clone(), vec![subject.clone()]));
-        let mut inside = arguments.clone();
-        inside.values.push(witness.clone());
-
-        let mut jobs = Vec::new();
-        for (index, part) in of.parts().into_iter().enumerate().skip(1) {
-            let owner = witness.clone();
-            jobs.push(match part {
-                PartRef::Type(_) => Job::AddPart(
-                    owner,
-                    types.next().cloned().ok_or(Error::NotDescribedYet)?,
-                ),
-                PartRef::Witness(bound) if of.leaves_out(index) => Job::AddPart(
-                    owner,
-                    self.left_out(bound.of),
-                ),
-                PartRef::Witness(_) if let Some(shared) = part_in(below, index) => Job::AddPart(
-                    owner, shared,
-                ),
-                PartRef::Witness(bound) => Job::AddBound(
-                    owner,
-                    bound,
-                    inside.clone(),
-                    fixed_within(below, index),
-                    depth,
-                ),
-                PartRef::Family(family) => {
-                    let (family, mut parts) = (if_described(family)?, vec![subject.clone()]);
-                    if family.get().has_type() && of.awaited_at(family.index()).is_none() {
-                        parts.push(types.next().cloned().ok_or(Error::NotDescribedYet)?);
-                    }
-                    let table = Node::Defaulted(family.as_trait(), Arguments::none(), parts);
-                    Job::AddPart(owner, self.add(table))
-                }
-            });
-        }
-        jobs.push(Job::FillTables(witness.clone(), inside, depth));
-        Ok((witness, jobs))
-    }
-
-    fn fill_tables(
-        &mut self,
-        witness: &Value<'a>,
-        inside: &Arguments<'a>,
-        depth: usize,
-    ) -> Result<Vec<Job<'a>>, Error> {
-        let mut jobs = Vec::new();
-        for (family, table) in self.families_of(witness)? {
-            let at = inside.clone().with_arguments(family.get().lifetime_count());
-            if let Some(of) = self.trait_of(witness)
-                && let Some(it) = of.awaited_at(family.index())
-                && family.get().has_type()
-            {
-                let object = self.object_for(it, &at)?;
-                self.add_part(&table, &object);
-            }
-            for part in family.as_trait().parts() {
-                if let PartRef::Witness(bound) = part {
-                    jobs.push(Job::AddBound(table.clone(), bound, at.clone(), Vec::new(), depth));
-                }
-            }
-        }
-        Ok(jobs)
-    }
-
-    /// The `dyn Future<Output = ..> + Drop` that stands for a method's future.
-    fn object_for(&mut self, it: Awaited<'a>, at: &Arguments<'a>) -> Result<Value<'a>, Error> {
-        let output = fixed_part(it.future.1.ty, OUTPUT).ok_or(Error::NotDescribedYet)?;
-        let (mut listed, fixed) = (Arguments::none(), vec![self.evaluate(output, at)?]);
-        listed.regions.push(Region::Static);
-        listed.values.push(self.listed_as(it.future.1, fixed, at));
-        listed
-            .values
-            .push(self.listed_as(it.drop.1, Vec::new(), at));
-        Ok(self.add(Node::Built(HeadRef::Plain(Head::Dyn), listed)))
-    }
-
-    fn listed_as(
-        &mut self,
-        bound: BoundRef<'a>,
-        fixed: Vec<Value<'a>>,
+        ty: TypeRef<'a>,
         at: &Arguments<'a>,
-    ) -> Value<'a> {
-        let mut own = Arguments::none();
-        own.values = fixed;
-        own.levels = at.levels_of(bound.ty);
-        self.add(Node::Built(
-            HeadRef::Bound {
-                of: bound.of,
-                binds: 0,
-                has_self: false,
-            },
-            own,
+    ) -> Result<Arguments<'a>, Error> {
+        self.gather(Gathered::new(ty, None, at)?, at)
+    }
+
+    /// `first` is the type's first child. The arguments start with its value.
+    pub fn first_and_arguments(
+        &mut self,
+        ty: TypeRef<'a>,
+        first: TypeRef<'a>,
+        at: &Arguments<'a>,
+    ) -> Result<(Value<'a>, Arguments<'a>), Error> {
+        let value = self.evaluate(first, at)?;
+        let arguments = self.gather(Gathered::new(ty, Some(&value), at)?, at)?;
+        Ok((value, arguments))
+    }
+
+    fn gather(
+        &mut self,
+        mut gathered: Gathered<'a>,
+        at: &Arguments<'a>,
+    ) -> Result<Arguments<'a>, Error> {
+        while let Some(child) = gathered.next_child() {
+            gathered.arguments.values.push(self.evaluate(child, at)?);
+        }
+        Ok(gathered.arguments)
+    }
+
+    fn go_on(&mut self, frame: Frame<'a>, value: Value<'a>) -> Result<Step<'a>, Error> {
+        match frame {
+            Frame::Witness(index) => Ok(Step::Tail(Task::Part(value, index))),
+            Frame::FirstChild(leading, ty, at) => self.build(Building {
+                gathered: Gathered::new(ty, Some(&value), &at)?,
+                first: Some((leading, value)),
+                ty,
+                at,
+            }),
+            Frame::Argument(mut building) => {
+                building.gathered.arguments.values.push(value);
+                self.build(building)
+            }
+            Frame::Family(arguments) => Ok(Step::Done(match arguments.values.get(1..) {
+                Some(own) if !own.is_empty() => self.root(&value, own),
+                _ => Ok(self.given(&value, arguments.regions.clone())),
+            })),
+            Frame::FixedType(mut building, next) => {
+                building.gathered.arguments.values.push(value);
+                self.fix_types(building, next)
+            }
+            Frame::UngivenPart(regions) => Ok(Step::Done(Ok(self.given(&value, regions)))),
+        }
+    }
+
+    fn start_type(&mut self, ty: TypeRef<'a>, at: Arc<Arguments<'a>>) -> Result<Step<'a>, Error> {
+        let (leading, first, at) = match ty.shape() {
+            ShapeRef::Other(HeadRef::Plain(Head::Parameter(index))) => {
+                return Ok(Step::Done(
+                    at.values
+                        .get(index as usize)
+                        .cloned()
+                        .ok_or(Error::NotDescribedYet),
+                ));
+            }
+            // A part has no lifetimes of its own here, so it would be described at `'static`.
+            ShapeRef::Part(..) if ty.taken_at().iter().any(|it| *it != Lifetime::Static) => {
+                return Err(Error::NotDescribedYet);
+            }
+            ShapeRef::Part(index, first) => {
+                return Ok(Step::Call(Task::Evaluate(first, at), Frame::Witness(index as usize)));
+            }
+            ShapeRef::Apply(index, first) => (Leading::Apply(index), first, at),
+            ShapeRef::BuiltIn(of, first) => (Leading::BuiltIn(of), first, at),
+            ShapeRef::Function(_, signature) => (
+                Leading::Pointer(ty.head()),
+                signature.output,
+                Arc::new(at.under_binder()),
+            ),
+            ShapeRef::Other(head) => {
+                let at = if head.get().binds_lifetimes() {
+                    Arc::new(at.under_binder())
+                } else {
+                    at
+                };
+                return self.build(Building {
+                    gathered: Gathered::new(ty, None, &at)?,
+                    first: None,
+                    ty,
+                    at,
+                });
+            }
+        };
+        Ok(Step::Call(
+            Task::Evaluate(first, at.clone()),
+            Frame::FirstChild(leading, ty, at),
         ))
     }
 
-    fn add_bound(
+    fn build(&mut self, mut building: Building<'a>) -> Result<Step<'a>, Error> {
+        if let Some(child) = building.gathered.next_child() {
+            return Ok(Step::Call(
+                Task::Evaluate(child, building.at.clone()),
+                Frame::Argument(building),
+            ));
+        }
+
+        let Some((leading, first)) = building.first.take() else {
+            if building.ty.head().binds_lifetimes() {
+                building.gathered.arguments.inner = building.at.inner;
+            }
+            return self.fix_types(building, 1);
+        };
+        let mut arguments = building.gathered.arguments;
+        Ok(match leading {
+            Leading::Apply(index)
+                if let Some(table) = self.find_applied(
+                    &first,
+                    index as usize,
+                    &arguments.regions,
+                ) => Step::Done(Ok(table)),
+            Leading::Apply(index) => Step::Call(
+                Task::Part(first, index as usize),
+                Frame::Family(arguments),
+            ),
+            Leading::BuiltIn(of) => Step::Done(Ok(self.add(Node::BuiltIn(of, first, arguments)))),
+            Leading::Pointer(head) => {
+                arguments.inner = building.at.inner;
+                Step::Done(Ok(self.add(Node::Pointer(head, first, arguments))))
+            }
+        })
+    }
+
+    /// Evaluates the associated types that a `dyn` fixes, from the part `next` on. Its supertraits' are
+    /// numbered after its last part. One that it leaves open becomes an empty `Binding`.
+    fn fix_types(
         &mut self,
-        owner: &Value<'a>,
-        bound: BoundRef<'a>,
-        at: &Arguments<'a>,
-        (mut below, unread): (Below<'a>, Option<&Value<'a>>),
-        depth: usize,
-    ) -> Result<Vec<Job<'a>>, Error> {
-        let open = open_routes(bound.of);
-        for (route, ty) in bindings(bound.ty) {
-            if leads_to_any(&route, &open) {
-                below.push((route, self.evaluate(ty, at)?));
+        mut building: Building<'a>,
+        mut next: usize,
+    ) -> Result<Step<'a>, Error> {
+        let head = building.ty.head_ref();
+        if let HeadRef::Bound { of, .. } = head {
+            let parts = of.parts();
+            while let Some(part) = parts.get(next).copied() {
+                let index = next;
+                next += 1;
+
+                let binding = building.ty.children().find(
+                    |it| matches!(it.head(), Head::Binding(fixed) if fixed as usize == index),
+                );
+                match (part, binding) {
+                    (PartRef::Witness(_), _) => {}
+                    (PartRef::Family(it), None) if !if_described(it)?.has_type() => {}
+                    (PartRef::Family(it), None) if of.awaited_at(it.index()).is_some() => {}
+                    (_, Some(binding)) => {
+                        let (value, inside) = building.at.inside_binding(binding)?;
+                        return Ok(Step::Call(
+                            Task::Evaluate(value, Arc::new(inside)),
+                            Frame::FixedType(building, next),
+                        ));
+                    }
+                    (PartRef::Type(_), None) => {
+                        let open = self.left_open(index);
+                        building.gathered.arguments.values.push(open);
+                    }
+                    _ => return Err(Error::NotDescribedYet),
+                }
+            }
+
+            if let Some(route) = open_routes(of).get(next.saturating_sub(parts.len())) {
+                let ty = fixed_at(building.ty, route).ok_or(Error::NotDescribedYet)?;
+                return Ok(Step::Call(
+                    Task::Evaluate(ty, building.at.clone()),
+                    Frame::FixedType(building, next.saturating_add(1)),
+                ));
+            }
+        }
+        let built = Node::Built(head, building.gathered.arguments);
+        Ok(Step::Done(Ok(self.add(built))))
+    }
+
+    fn left_open(&mut self, index: usize) -> Value<'a> {
+        let head = HeadRef::Plain(Head::Binding(base::checked::to_u32(index)));
+        self.add(Node::Built(head, Arguments::none()))
+    }
+
+    fn start_part(&mut self, witness: &Value<'a>, index: usize) -> Result<Step<'a>, Error> {
+        for (owner, its_index, part) in &self.inner {
+            if owner.is(witness) && *its_index == index {
+                return Ok(Step::Done(Ok(part.clone())));
             }
         }
 
-        let mut types = Vec::new();
-        for (index, part) in bound.of.get().parts().iter().enumerate().skip(1) {
-            if let Part::Type(_) = part {
-                types.push(match fixed_part(bound.ty, index) {
-                    Some(fixed) => self.evaluate(fixed, at)?,
-                    None => match part_in(&below, index) {
-                        Some(given) => given,
-                        None => unread.cloned().ok_or(Error::NotDescribedYet)?,
-                    },
-                });
+        let (implementation, arguments) = match self.node(witness) {
+            Node::Bound(_, _, parts) | Node::Defaulted(_, _, parts) => {
+                return Ok(Step::Done(parts.get(index).cloned().ok_or(Error::NotDescribedYet)));
+            }
+            Node::Built(HeadRef::Impl(it), arguments) => (it, arguments),
+            Node::Given(inner, arguments) => {
+                return Ok(Step::Call(
+                    Task::Part(inner, index),
+                    Frame::UngivenPart(arguments.regions.clone()),
+                ));
+            }
+            Node::BuiltIn(_, subject, _arguments) => {
+                // A function pointer's one other part is its result.
+                let ty = self.node(&subject);
+                return Ok(Step::Done(Ok(match &ty {
+                    Node::Pointer(_, output, _) if index > 0 => output.clone(),
+                    _ => subject.clone(),
+                })));
+            }
+            _ => return Err(Error::NotDescribedYet),
+        };
+
+        if let Some((family, hidden)) = implementation.hidden_impl(index) {
+            let family = if_described(family)?.get();
+            let inside = arguments.with_arguments(family.lifetime_count());
+            let built = Node::Built(HeadRef::Impl(hidden.implementation), inside);
+            return Ok(Step::Done(Ok(self.add(built))));
+        }
+
+        let mut found = if index == 0 {
+            Some(implementation.self_ty())
+        } else {
+            implementation
+                .implements()
+                .and_then(|bound| fixed_part(bound, index))
+        };
+        for (part, witness) in implementation.witnesses() {
+            if part as usize == index {
+                found = Some(witness);
             }
         }
-        let (subject, arguments) = self.first_and_arguments(bound.ty, bound.subject, at)?;
-        let (witness, mut jobs) = self.start_defaulted(
-            bound.of, &subject, &arguments, &types, &below, depth,
-        )?;
-        jobs.push(Job::AddPart(owner.clone(), witness));
-        Ok(jobs)
+        Ok(Step::Tail(Task::Evaluate(found.ok_or(Error::NotDescribedYet)?, Arc::new(arguments))))
     }
-}
-
-fn part_in<'a>(below: &Below<'a>, index: usize) -> Option<Value<'a>> {
-    for (route, value) in below {
-        if let &[only] = route.as_slice()
-            && only == index
-        {
-            return Some(value.clone());
-        }
-    }
-    None
-}
-
-fn leads_to_any(start: &[usize], routes: &[Vec<usize>]) -> bool {
-    for route in routes {
-        if route.as_slice().starts_with(start) {
-            return true;
-        }
-    }
-    false
 }

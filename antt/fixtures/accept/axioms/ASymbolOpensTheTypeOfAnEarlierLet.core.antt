@@ -1,18 +1,20 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A symbol that is assumed opens a sealed constant in the type of an earlier local definition.
+-- docs/kernel/interface.md, `add_assumed_definition`; docs/kernel/theory.md, Δ5: an axiom is admitted by its type alone. What comes after
+-- it is typed against that type. A call of it is stuck, and is equal to itself at equal arguments.
 
-symbol υa
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-axiom A : Type 0
+axiom f : ℕ → ℕ
 
-axiom a : A
+uses : ℕ
+uses = suc (f (f zero))
 
-data D (x : A) : Type 0 where
-  mk : D x
+same : Path ℕ (f zero) (f zero)
+same = ⟨_⟩ f zero
 
-sealed c : Sub A [Υ υa ↦ a]
-
-t : [Υ υa] → D a
-t = let x : D c = mk in λ [Υ υa]. x
+under : (n : ℕ) → Path ℕ (f (suc n)) (f (suc n))
+under = λ n. ⟨_⟩ f (suc n)

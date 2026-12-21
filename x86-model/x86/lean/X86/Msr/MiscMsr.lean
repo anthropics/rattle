@@ -2,47 +2,82 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Msr.MsrSpec
-public import X86.Msr.Masks
+public import X86.Msr.ApicMsr
+public import X86.Msr.CetMsr
+public import X86.Msr.TscMsr
+public import X86.Msr.DebugMsr
+public import X86.Msr.SyscallMsr
+public import X86.Msr.MiscMsr
+public import X86.Msr.FredMsr
+public import X86.Msr.PagingMsr
+public import X86.Msr.PlatformMsr
+public import X86.Msr.UintrMsr
+public import X86.Msr.XsaveMsr
 
-/-! The MSRs that set up URDMSR, UWRMSR and ENQCMD. SDM 4 Table 2-2. -/
+/-! Model-specific registers (MSRs) are numbered system registers, accessed by RDMSR and WRMSR.
+A write serializes only where both manuals promise it.
+SDM 3A 11.3 and 4 2.1, APM 2 7.6.4 and Appendix A. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
 
-inductive MiscMsr | userMsrCtl | pasid
+inductive Msr
+  | apic (reg : ApicMsr)
+  | cet (reg : CetMsr)
+  | tsc (reg : TscMsr)
+  | debug (reg : DebugMsr)
+  | syscall (reg : SyscallMsr)
+  | misc (reg : MiscMsr)
+  | fred (reg : FredMsr)
+  | paging (reg : PagingMsr)
+  | uintr (reg : UintrMsr)
+  | xsave (reg : XsaveMsr)
+  /-- Described in `PlatformMsr`. -/
+  | platform (index : Bits 32)
 
-namespace MiscMsr
+namespace Msr
 
-def ofIndex (index : Bits 32) : Option MiscMsr :=
-  [(0x1C#32, userMsrCtl), (0xD93#32, pasid)].lookup index
+def ofIndex (index : Bits 32) : Msr :=
+  let named :=
+    [(ApicMsr.ofIndex index).map apic, (CetMsr.ofIndex index).map cet,
+     (TscMsr.ofIndex index).map tsc, (DebugMsr.ofIndex index).map debug,
+     (SyscallMsr.ofIndex index).map syscall, (MiscMsr.ofIndex index).map misc,
+     (FredMsr.ofIndex index).map fred, (PagingMsr.ofIndex index).map paging,
+     (UintrMsr.ofIndex index).map uintr, (XsaveMsr.ofIndex index).map xsave]
+  (named.findSome? fun x => x).getD (platform index)
 
-def feature : MiscMsr → Feature
-  | userMsrCtl => .userMsr
-  | pasid => .enqcmd
+def platformExists (index : Bits 32) (c : CpuModel) : Bool :=
+  if c.describesVmx index then c.has .vmx && c.vmx.hasCapability index.toNat
+  else !ApicMsr.reserved c index && !c.lacksMsr index
 
-def read (r : Regs) : MiscMsr → Bits 64
-  | userMsrCtl => r.userMsrCtl
-  | pasid => r.pasid
+def spec : Msr → MsrSpec
+  | apic reg => reg.spec
+  | cet reg => reg.spec
+  | tsc reg => reg.spec
+  | debug reg => reg.spec
+  | syscall reg => reg.spec
+  | misc reg => reg.spec
+  | fred reg => reg.spec
+  | paging reg => reg.spec
+  | uintr reg => reg.spec
+  | xsave reg => reg.spec
+  | platform index =>
+    ⟨platformExists index, fun _ => PlatformMsr.read index, PlatformMsr.write index,
+     ApicMsr.inRange index, pure ()⟩
 
-def assign (r : Regs) (v : Bits 64) : MiscMsr → Regs
-  | userMsrCtl => { r with userMsrCtl := v }
-  | pasid => { r with pasid := v }
+def checkPresent (msr : Msr) : Sem Unit := do
+  gpIf (!msr.spec.implemented (← cpu))
+  mayGpIf (!msr.spec.implemented (← cpu).asReported)
+  when msr.spec.needsX2Mode do gpIf (!(← ask .readApic).x2Mode)
 
-/-- The identifier and its valid bit. -/
-def pasidBits : Bits 64 := bitsBelow 20 ||| bitsAt [31]
+def read (msr : Msr) : Sem (Bits 64) := do
+  msr.checkPresent
+  msr.spec.read (← regs)
 
-def admit (c : CpuModel) (v : Bits 64) : MiscMsr → Sem Unit
-  | userMsrCtl => gpIf (!c.canonical v || v.slice 1 11 != 0#11)
-  | pasid => gpIf (!Bits.subsetOf v pasidBits)
+def write (msr : Msr) (v : Bits 64) : Sem Unit := do
+  msr.checkPresent
+  msr.spec.write v
 
-def write (reg : MiscMsr) (v : Bits 64) : Sem Unit := do
-  reg.admit (← cpu) v
-  modifyRegs fun r => reg.assign r v
-
-def spec (reg : MiscMsr) : MsrSpec :=
-  .serializing (·.has reg.feature) (fun r => pure (reg.read r)) reg.write
-
-end MiscMsr
+end Msr
 end X86.Insn

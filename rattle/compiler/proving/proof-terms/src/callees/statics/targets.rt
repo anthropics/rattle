@@ -1,107 +1,94 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The statics that one points to. Exponentially many paths may lead to a target, so each is read once. If it
-//! is reached again and has targets of its own, its reader and its law get a `let`.
+//! Values that unsafe code computed, and that their types do not allow. antt would refuse them with no word of why.
 
-use super::Reading;
+use super::start_and_length;
 use crate::builder::Builder;
-use crate::terms::expr::{Binder, Expr, Exprs, Node};
-use base::ItemId;
-use goals::Declared;
-use mir::Constant;
-use std::collections::BTreeMap;
+use crate::{Blame, Unsupported};
+use mir::{Constant, Declaration, Static};
+use types::{IntTy, Scalar};
 
-#[derive(Clone, Copy)]
-pub(super) struct Target<'a> {
-    pub(super) declared: &'a Declared,
-    /// The name of the type that it is read as, which for a slice is the element's.
-    pub(super) ty: Expr<'a>,
-}
+const NOT_A_CHAR: &str = "this uses a constant or a static with a `char` that is out of range";
 
-#[derive(Clone, Copy)]
-enum Earlier<'a> {
-    WrittenOut(Reading<'a>),
-    Named(Reading<'a>),
-}
+const NOT_A_BOOL: &str = "this uses a constant or a static with a `bool` that is neither 0 nor 1";
 
-#[derive(Drop)]
-pub(super) struct Targets<'a> {
-    read: BTreeMap<(ItemId, u32), Earlier<'a>>,
-    /// The `let`s, each of which may cite those before it.
-    readers: Vec<(Binder<'a>, Expr<'a>)>,
-    laws: Vec<(Binder<'a>, Expr<'a>)>,
-}
+const NOT_UTF8: &str = "this uses a constant or a static with a `&str` that isn't UTF-8";
 
-impl Target<'_> {
-    fn key(self) -> (ItemId, u32) {
-        (self.declared.id(), self.ty.number())
-    }
-}
-
-impl<'a> Targets<'a> {
-    pub(super) fn new() -> Self {
-        Targets {
-            read: BTreeMap::new(),
-            readers: Vec::new(),
-            laws: Vec::new(),
-        }
-    }
-
-    pub(super) fn add(&mut self, target: Target<'a>, reading: Reading<'a>) {
-        self.read.insert(target.key(), Earlier::WrittenOut(reading));
-    }
-
-    pub(super) fn with_lets(&self, x: &'a Exprs, mut whole: Reading<'a>) -> Reading<'a> {
-        for &(name, law) in self.laws.iter().rev() {
-            whole.law = x.add(Node::Let(name, law, whole.law));
-        }
-        for &(name, reader) in self.readers.iter().rev() {
-            whole.reader = x.add(Node::Let(name, reader, whole.reader));
-            whole.law = x.add(Node::Let(name, reader, whole.law));
-        }
-        whole
-    }
-}
+const OTHER_TYPE: &str = "a constant or a static that points to a number of another type";
 
 impl<'a> Builder<'a> {
-    /// `values` are those that the target holds.
-    pub(super) fn earlier_reading(
+    pub(crate) fn check_bits(&self, scalar: Scalar, bits: u128) -> Result<(), Unsupported> {
+        match scalar {
+            Scalar::Char if bits > 0x10_ffff || (0xd800 <= bits && bits <= 0xdfff) => self.invalid(
+                NOT_A_CHAR,
+            ),
+            Scalar::Bool if bits > 1 => self.invalid(NOT_A_BOOL),
+            _ => Ok(()),
+        }
+    }
+
+    pub(super) fn check_scalars(
         &self,
-        targets: &mut Targets<'a>,
-        target: Target<'a>,
-        values: &[Constant<'a>],
-    ) -> Option<Reading<'a>> {
-        let written = match *targets.read.get(&target.key())? {
-            Earlier::WrittenOut(it) if have_targets(values) => it,
-            Earlier::WrittenOut(it) | Earlier::Named(it) => return Some(it),
+        scalar: Scalar,
+        constants: &[Constant<'a>],
+    ) -> Result<(), Unsupported> {
+        for constant in constants {
+            if let Constant::Scalar(ty, bits) = constant {
+                if is_other_number(scalar, *ty) {
+                    return self.unsupported(OTHER_TYPE);
+                }
+                self.check_bits(scalar, *bits)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_text(&self, text: &Constant<'a>) -> Result<(), Unsupported> {
+        match self.bytes_of(text) {
+            Some(bytes) if std::str::from_utf8(&bytes).is_err() => self.invalid(NOT_UTF8),
+            _ => Ok(()),
+        }
+    }
+
+    /// A repeated byte comes once, which is UTF-8 just if more of it are.
+    fn bytes_of(&self, text: &Constant<'a>) -> Option<Vec<u8>> {
+        let Constant::Aggregate(_, _, fields) = text else {
+            return None;
+        };
+        let (id, length) = start_and_length(fields.clone().next()?)?;
+        let Declaration::Static(Static { initial, .. }) = self.plan.read_only(id)?.mir().get()
+        else {
+            return None;
         };
 
-        let x = self.exprs;
-        let (reader, law) = (x.fresh("reader"), x.fresh("reads"));
-        let named = Reading {
-            reader: x.bound(reader),
-            law: x.bound(law),
-        };
-        let mir = self.import(&target.declared.mir(), &[]);
-        let claim = x.call("ReadsIn", &[mir, target.ty, named.reader]);
+        let mut bytes = Vec::new();
+        for part in self.array_parts(initial, length).ok()? {
+            let Constant::Scalar(_, bits) = part else {
+                return None;
+            };
+            bytes.push(u8::try_from(bits).ok()?);
+        }
+        if length == 0 { None } else { Some(bytes) }
+    }
 
-        targets.readers.push((reader, written.reader));
-        targets
-            .laws
-            .push((law, x.call("as_typed", &[claim, written.law])));
-        targets.read.insert(target.key(), Earlier::Named(named));
-        Some(named)
+    fn invalid(&self, what: &'static str) -> Result<(), Unsupported> {
+        let mut refusal = Unsupported::at(self.walk.point, what);
+        refusal.3 = Blame::Source;
+        Err(refusal)
     }
 }
 
-fn have_targets(values: &[Constant<'_>]) -> bool {
-    for value in values {
-        for part in value.parts() {
-            if let Constant::Static(..) = part {
-                return true;
-            }
+fn is_other_number(scalar: Scalar, ty: mir::Ty) -> bool {
+    match (scalar, ty) {
+        (Scalar::Int(IntTy::Usize), mir::Ty::Usize) | (Scalar::Int(IntTy::Isize), mir::Ty::Isize) =>
+            false,
+        (Scalar::Int(IntTy::Usize | IntTy::Isize) | Scalar::Bool, mir::Ty::Int(_)) => true,
+        (Scalar::Int(int), mir::Ty::Int(it)) => {
+            int.is_signed() != it.is_signed() || int.mask().count_ones() != it.width()
         }
+        (Scalar::Char, mir::Ty::Int(it)) => it.is_signed() || it.width() != 32,
+        (Scalar::Int(_) | Scalar::Char, mir::Ty::Bool | mir::Ty::Usize | mir::Ty::Isize) => true,
+        _ => false,
     }
-    false
 }

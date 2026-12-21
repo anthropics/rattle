@@ -1,186 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The low word of a sum with 2 ^ 29 is the nearest float of 32 bits, if the test of ties passes.
+-- A row against 2 ^ (j / 512), by squaring it nine times.
 use Prim.Native.Nat as N
-from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌/◌, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Below use digits
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrowly use snap
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use of_abs, ◌≤±◌
-from RattleFloats.Ieee use Float, binary32, binary64, of_bits, to_bits
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.Exact use fl-val
-from RattleFloats.Proofs.Held use Multiple-nat
-from RattleFloats.Proofs.Patterns use shifted
-from RattleFloats.Proofs.Results use round_rat_of_fl
-from RattleFloats.Proofs.RoundRat use round_rat-val, round_rat_near
-from RattleFloats.Proofs.Rounding use step-suc, step_pos
-from RattleFloats.Rounds use bit, round_rat
-from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
-from RattleFloats.Tracking use tests
-from RattleFloats.Value use IsFinite, fl, step, val
-from RattleSep.Proofs.Ieee.Bits use of_bits-fits
-from native.Bits use bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-two-pow-sub-one, bit_and-zero
-from reals.Rational.Rat use nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use mul-pos, nat-add, nat-mul, nat_mono, total, ≤_antisymm, ≤_dec
-from std.Logic use inl, inr, ◌⊎◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Exp.Operations use single
+from Rattle.core.crate.proofs.Numbers.Elementary.Rows use All, all, each
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp2-add, exp2-whole
+from Rattle.core.specs.Numbers.Elementary.Functions use exp2
+from RattleFloats.Ieee use finite
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono
+from RattleFloats.Rounds use real
+from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring, ℝ_algebra, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from reals.Analysis.Exp use exp_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, rat, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Rational.Dec use T
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use leb, nat, ℚ, ◌//◌
+from reals.Rational.RatLaws use leb→≤, nat_reflects
+from reals.Solver.Order use ≤_of_squares
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Whole numbers
+abbrev cut : ℚ → ℚ
+cut q = Q.whole_part (Q.◌*◌ q (nat (2 ^ 60))) // (2 ^ 60)
 
-pub spread : (n a c b : ℕ) → n ≡ N.◌+◌ (N.◌*◌ a c) b → nat n ≡ nat a * nat c + nat b
-spread n a c b is = ap nat is ∙ nat-add _ b ∙ ap (λ q. q + nat b) (nat-mul a c)
+-- Squared n times, and rounded inward each time, a and b enclose the target.
+abbrev encloses : ℕ → (a b target : ℚ) → List Bool
+encloses zero a b target = [ leb a target, leb target b ]
+encloses (suc n) a b target =
+    let c = Q.◌+◌ (cut (Q.◌*◌ a a)) (1 // (2 ^ 60)) in
+    let d = cut (Q.◌*◌ b b) in
+    leb Q.𝟘 b ∷ leb (Q.◌*◌ a a) c ∷ leb d (Q.◌*◌ b b) ∷ encloses n c d target
 
-pub at_most : (m n : ℕ) → nat m < nat n + 𝟙 → N.◌≤◌ m n
-at_most m n less =
-    let order : N.◌≤◌ m n ⊎ N.◌≤◌ (N.◌+◌ n 1) m = omega only in
-    elim order [
-      | inl it ↦ it
-      | inr more ↦
-          absurd (lin (less & nat_mono _ _ more & nat-add n 1) (reify atom) unfold follows in tt)
-    ]
+abbrev doubled : ℕ → ℝ → ℝ
+doubled zero t = t
+doubled (suc n) t = doubled n (rat (2 // 1) * t)
 
-abbrev pub IsRounded : Float → ℚ → Type 0
-IsRounded x q = Good x × (val x ≡ fl binary64 q)
+holds : {p q : ℚ} → T (leb p q) → rat {R = ℝ} p ≤ rat q
+holds {p} {q} it = rat_mono p q (leb→≤ p q it)
 
--- In a binade whose steps are u, the fraction's field counts them.
-pub record Counted (x : Float) (u q : ℚ) : Type 0 where
-  pub count : ℕ
-  pub bits : to_bits binary64 x % 2 ^ 52 ≡ count
-  pub is : val x ≡ (nat (2 ^ 52) + nat count) * u
-  pub near : val x - q ≤± 1 // 2 * u
+brackets : (n : ℕ) (t : ℝ) (a b target : ℚ)
+    → exp2 (doubled n t) ≡ rat target
+    → All (encloses n a b target)
+    → In (rat a) (rat b) (exp2 t)
+brackets zero _ a b _ is (under, (over, _)) =
+    subst (In (rat a) (rat b)) (sym is) (holds under, holds over)
+brackets (suc n) t a b target is (positive, (down, (up, rest))) =
+    roots _ _ (brackets n _ _ _ target is rest) (holds down) (holds up)
+  where
+    roots : (c d : ℝ)
+        → In c d (exp2 (rat (2 // 1) * t))
+        → rat (Q.◌*◌ a a) ≤ c
+        → d ≤ rat (Q.◌*◌ b b)
+        → In (rat a) (rat b) (exp2 t)
+    roots c d inside down up =
+        let twice : exp2 (rat (2 // 1) * t) ≡ exp2 t * exp2 t =
+          ap exp2 {y = t + t} (ring (reify atom) unfold alike in tt) ∙ exp2-add t t in
+        let facts = inside & down & up & of_≡ twice & of_≡ (rat-mul a a) & of_≡ (rat-mul b b) in
+        (≤_of_squares ℝ_algebra (rat a) (exp2 t) (exp_nonneg _)
+            (lin facts (reify atom) unfold follows in tt),
+          ≤_of_squares ℝ_algebra (exp2 t) (rat b) (holds positive)
+            (lin facts (reify atom) unfold follows in tt))
 
-pub counted : {x : Float} {q : ℚ} (k : ℕ) (u : ℚ)
-    → IsRounded x q
-    → N.◌≤◌ k 2045 × (step binary64 k ≡ u)
-    → nat (2 ^ 52) * u ≤ q × q ≤ nat 0x1fffffffffffff * u
-    → Counted x u q
-counted {x} {q} k u (X, is) (normal, unit) range =
-    let (n, fields, close) =
-      shifted x k q X.1 is normal (lin (range & unit) (reify atom) unfold follows in tt)
-        (lin (range & unit) (reify atom) unfold follows in tt) in
-    let count = N.◌-◌ n (2 ^ 52) in
-    let parts = spread n 1 (2 ^ 52) count (omega only fields.0) in
-    record {
-      count = count;
-      bits = omega only (fields.0, fields.1, fields.3.1);
-      is =
-          lin (fields.3.0 & multiple (nat n) unit & multiple u parts) (reify atom)
-            unfold follows in tt;
-      near = lin (of_abs _ _ close & unit) (reify atom) unfold follows in tt;
-    }
+-- The 24 digits of the row's float.
+abbrev pub digits : (j bits : ℕ) → ℕ
+digits j bits = N.◌-◌ (N.◌+◌ bits (N.◌*◌ j (2 ^ 14))) 0x3f000000
 
--- ---- The float of 32 bits
+abbrev pub margin : ℚ
+margin = 11 // (2 ^ 35)
 
-abbrev Spells : (bits e n : ℕ) → Type 0
-Spells bits e n =
-    IsFinite (of_bits binary32 bits) × (val (of_bits binary32 bits) ≡ nat n * step binary32 e)
+abbrev power : ℕ → ℚ → ℚ
+power n lack = Q.◌*◌ (Q.◌*◌ (nat n) (1 // (2 ^ 23))) (Q.◌+◌ lack (Q.◌-◌ Q.𝟙 margin))
 
--- The leading digit of n carries into the exponent's field.
-spells : (bits e n : ℕ)
-    → (bits ≡ N.◌+◌ (N.◌*◌ e (2 ^ 23)) n) × N.◌≤◌ (2 ^ 23) n × N.◌≤◌ n (2 ^ 24) × N.◌≤◌ e 252
-    → Spells bits e n
-spells bits e n known =
-    let it = digits bits (omega only known) in
-    let cases : ((it.k ≡ e) × (it.n ≡ n)) ⊎ ((it.k ≡ N.suc e) × (n ≡ N.◌+◌ (N.◌*◌ it.n 2) 0)) =
-      omega only (known, it.fields) in
-    (it.value.0,
-      elim cases [
-        | inl (place, same) ↦ it.value.1 ∙ std.Path.ap₂ (λ m k. nat m * step binary32 k) same place
-        | inr (place, twice) ↦
-            lin
-              (it.value.1
-                & multiple (nat it.n) (ap (step binary32) place ∙ step-suc binary32 e)
-                & multiple (step binary32 e) (spread n it.n 2 0 twice))
-              (reify atom) unfold follows in tt
-      ])
+abbrev tests : (j n : ℕ) (lack : ℚ) → List Bool
+tests j n lack =
+    leb (nat (2 ^ 23)) (nat n)
+    ∷ leb (nat n) (nat 0xffffff)
+    ∷ leb (Q.◌-◌ margin (1 // (2 ^ 24))) lack
+    ∷ leb lack (Q.◌+◌ margin (1 // (2 ^ 24)))
+    ∷ encloses 9 (Q.◌-◌ (power n lack) (1 // (2 ^ 45))) (Q.◌+◌ (power n lack) (1 // (2 ^ 45)))
+        (nat (2 ^ j))
 
--- Below the binade the steps are halved, so q has to be nearer there.
-nearest : (bits e n : ℕ) (q : ℚ)
-    → Spells bits e n
-    → N.◌≤◌ (2 ^ 23) n
-    → let s = step binary32 e in
-      (nat n * s - q ≤± (1 // 2 - bit 20) * s) × (nat (2 ^ 23) - 1 // 4) * s ≤ q
-      → round_rat binary32 q ≡ of_bits binary32 bits
-nearest bits e n q (finite, value) many (near, least) =
-    let x = of_bits binary32 bits in
-    let fit = of_bits-fits binary32 bits in
-    let some = step_pos binary32 e in
-    let S = total _ _ some in
-    let facts = value & near & least & some & S ✕ nat_mono _ _ many in
-    let positive : 𝟘 < val x = lin facts (reify atom) unfold follows in tt in
-    elim (≤_dec (nat (2 ^ 23) * step binary32 e) q) [
-      | inl inside ↦
-          let held = fl-val binary32 x fit finite in
-          round_rat_of_fl binary32 q (val x)
-            (mul-pos q (val x) (lin facts (reify atom) unfold follows in tt) positive)
-            (snap e (val x) q ((1 // 2 - bit 20) * step binary32 e) held
-                (subst (RattleFloats.Proofs.Exact.Multiple binary32 e) (sym value)
-                  (Multiple-nat binary32 e n))
-                inside (lin facts (reify atom) unfold follows in tt)
-                (lin some (reify atom) unfold follows in tt)
-              ∙ sym held)
-          ∙ round_rat-val binary32 x fit positive
-      | inr below ↦
-          let few : nat n < nat (2 ^ 23) + 𝟙 =
-            λ more. lin (facts & below & S ✕ more) (reify atom) unfold follows in tt in
-          let first = facts & below & S ✕ nat_mono _ _ (at_most n (2 ^ 23) few) in
-          round_rat_near binary32 x fit positive q (lin first (reify atom) unfold follows in tt)
-            (lin first (reify atom) unfold follows in tt)
-    ]
+unfoldable pub is_row : (j bits lack : ℕ) → Bool
+unfolding Q.computes val
+is_row j bits lack = all (finite (single lack) ∷ tests j (digits j bits) (val (single lack)))
 
--- ---- The test
+pub record Row (j n lack : ℕ) : Type 0 where
+  pub digits : N.◌≤◌ (2 ^ 23) n × N.◌≤◌ n 0xffffff
+  pub finite : IsFinite (single lack)
+  pub small : real (single lack) - rat margin ≤± rat (1 // (2 ^ 24))
+  pub close :
+      exp2 (rat (nat j) * rat (1 // 512))
+        - rat (nat n) * rat (1 // (2 ^ 23)) * (𝟙 + (real (single lack) - rat margin))
+      ≤± rat (1 // (2 ^ 45))
 
-masked : (b : ℕ) → ¬ (bit_and b 0xfff00 ≡ 0) → N.◌≤◌ (2 ^ 8) (b % 2 ^ 20)
-masked b clear =
-    let high : bit_and b 0xfff00 / 2 ^ 8 ≡ b / 2 ^ 8 % 2 ^ 12 =
-      bit_and-div-two-pow 8 b _ ∙ bit_and-two-pow-sub-one 12 _ in
-    let low : bit_and b 0xfff00 % 2 ^ 8 ≡ 0 = bit_and-mod-two-pow 8 b _ ∙ bit_and-zero _ in
-    omega only (high, low, clear)
-
-units : (step binary64 1031 ≡ bit 43) × (step binary64 1051 ≡ bit 23)
-unfolding tests
-units = (≤_antisymm _ _ tt tt, ≤_antisymm _ _ tt tt)
-
-abbrev pub ties : ℚ
-ties = nat 512 + bit 24 + bit 36
-
--- The estimate is v times the power of two that starts binade e.
-pub spelled : (tested sum : Float) (e : ℕ) (v q : ℚ)
-    → N.◌≤◌ e 252
-    → IsRounded tested (v + ties)
-    → IsRounded sum (v + (nat (2 ^ 29) + nat e))
-    → ¬ (bit_and (to_bits binary64 tested) 0xfff00 ≡ 0)
-    → let start = nat (2 ^ 23) * step binary32 e in
-      (v - 3 // 2 ≤± 1 // 2 + bit 36) × (q - v * start ≤± 126 // (2 ^ 43) * start)
-      → round_rat binary32 q ≡ of_bits binary32 (to_bits binary64 sum % 2 ^ 32)
-spelled tested sum e v q few first second clear (range, near) =
-    let ends = nat_mono 0 e omega & nat_mono e 252 few in
-    let fine =
-      counted 1031 (bit 43) first (omega only, units.0)
-        (lin range (reify atom) unfold follows in tt) in
-    let coarse =
-      counted 1051 (bit 23) second (omega only, units.1)
-        (lin (range & ends) (reify atom) unfold follows in tt) in
-    let n = fine.count / 2 ^ 20 in
-    let rest = fine.count % 2 ^ 20 in
-    let apart = masked _ clear in
-    let close : nat n * bit 23 - v ≤± bit 24 - 127 // (2 ^ 43) =
-      lin
-        (fine.is
-          & fine.near
-          & spread fine.count n (2 ^ 20) rest (omega only)
-          & nat_mono 256 rest (omega only (apart, fine.bits))
-          & nat_mono rest 0xfffff (omega only))
-        (reify atom) unfold follows in tt in
-    let wanted = N.◌+◌ (N.◌*◌ e (2 ^ 23)) n in
-    let facts = close & coarse.is & coarse.near & spread wanted e (2 ^ 23) n (omega only) in
-    let under = at_most coarse.count wanted (lin facts (reify atom) unfold follows in tt) in
-    let over = at_most wanted coarse.count (lin facts (reify atom) unfold follows in tt) in
-    let least = at_most (2 ^ 23) n (lin (close & range) (reify atom) unfold follows in tt) in
-    let most = at_most n (2 ^ 24) (lin (close & range) (reify atom) unfold follows in tt) in
-    let S = total _ _ (step_pos binary32 e) in
-    let bits = to_bits binary64 sum % 2 ^ 32 in
-    nearest bits e n q
-      (spells bits e n (omega only (under, over, most, few, coarse.bits), least, most, few)) least
-      (lin (near & (close & range) ✕ S & S) (reify atom) unfold follows in tt)
+pub row_is : (j bits lack : ℕ) → T (is_row j bits lack) → Row j (digits j bits) lack
+row_is j bits lack passes = go (digits j bits) unfold is_row in passes
+  where
+    go : (n : ℕ) → T (all (finite (single lack) ∷ tests j n (val (single lack)))) → Row j n lack
+    go n passes =
+        let l = val (single lack) in
+        let (number, (low, (high, (least, (most, rest))))) =
+          each (finite (single lack) ∷ tests j n l) passes in
+        let t : ℝ = rat (nat j) * rat (1 // 512) in
+        let whole : exp2 (doubled 9 t) ≡ rat (nat (2 ^ j)) =
+          ap exp2 {y = rat (nat j)} (ring (reify atom) unfold alike in tt) ∙ exp2-whole j in
+        let inside =
+          brackets 9 t (Q.◌-◌ (power n l) (1 // (2 ^ 45))) (Q.◌+◌ (power n l) (1 // (2 ^ 45)))
+            (nat (2 ^ j)) whole rest in
+        let value : rat (power n l)
+            ≡ rat {R = ℝ} (nat n) * rat (1 // (2 ^ 23)) * (rat l + rat (Q.◌-◌ Q.𝟙 margin)) =
+          rat-mul _ _ ∙ std.Path.ap₂ ◌*◌ (rat-mul _ _) (rat-add _ _) in
+        record {
+          digits = (nat_reflects _ _ (leb→≤ _ _ low), nat_reflects _ _ (leb→≤ _ _ high));
+          finite = number;
+          small = lin (holds least & holds most) (reify atom) unfold follows in tt;
+          close =
+              lin
+                (inside
+                  & of_≡ value
+                  & of_≡ (rat-add (power n l) (1 // (2 ^ 45)))
+                  & of_≡ (rat-sub (power n l) (1 // (2 ^ 45))))
+                (reify atom) unfold follows in tt;
+        }

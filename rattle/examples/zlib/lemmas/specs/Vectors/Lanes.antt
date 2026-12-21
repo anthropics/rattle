@@ -1,58 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a vector's lanes hold after each instruction, for proofs of assembly.
+-- What 16 lanes of 32 bits hold after an instruction that works on each alone.
 
-from Prim.Native.Nat use bit_xor
-from Rattle.lemmas.specs.Base use
-    add-zero, mul-one, mul_assoc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌
-from RattleAssembly.Proofs.Lanes use joined-lanes, lane-joined
-from RattleAssembly.State use Size, bits, joined, lane
-from RattleAssembly.Vector use twice
-from native.Bits use bit_xor_self
-from native.Nat use add-mod, mod-mod, mod-mul-mod, mul-zero
+from Rattle.lemmas.specs.Base use cond, ltb, max, mod-eq_of_lt, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌
+from RattleAssembly.Proofs.Lanes use lane-joined, lane-lt
+from RattleAssembly.State use joined, lane, size32
+from RattleAssembly.Wide use lane_of_two
 
--- The first n lanes are these numbers, wrapped.
-pub record Holds (s : Size) (n v : ℕ) (f : ℕ → ℕ) : Type 0 where
-  pub at : (k : ℕ) → k < n → lane s k v ≡ f k % 2 ^ bits s
+pub record Are (v : ℕ) (f : ℕ → ℕ) : Type 0 where
+  pub at : (k : ℕ) → k < 16 → lane size32 k v ≡ f k
 
-mod _ (s : Size) (n : ℕ) where
-  abbrev pub sum : (a b : ℕ) → ℕ
-  sum a b = joined s n λ k. lane s k a + lane s k b
+abbrev pub one : (op : ℕ → ℕ) (a : ℕ) → ℕ
+one op a = joined size32 16 λ k. op (lane size32 k a)
 
-  abbrev pub difference : (a b : ℕ) → ℕ
-  difference a b = joined s n λ k. lane s k a + 2 ^ bits s - lane s k b
+abbrev pub two : (op : ℕ → ℕ → ℕ) (a b : ℕ) → ℕ
+two op a b = joined size32 16 λ k. op (lane size32 k a) (lane size32 k b)
 
-  abbrev pub up : (a count : ℕ) → ℕ
-  up a count = joined s n λ k. lane s k a * 2 ^ count % 2 ^ bits s
+abbrev pub greater : ℕ → ℕ → ℕ
+greater x y = cond (ltb y x) x y
 
-  abbrev pub down : (a count : ℕ) → ℕ
-  down a count = joined s n λ k. lane s k a / 2 ^ count
+pub given : {f g : ℕ → ℕ} → ((k : ℕ) → k < 16 → f k % 2 ^ 32 ≡ g k) → Are (joined size32 16 f) g
+given same = record { at = λ k h. lane-joined size32 k 16 _ h ∙ same k h }
 
-  abbrev pub nothing : (a : ℕ) → ℕ
-  nothing a = joined s n λ k. bit_xor (lane s k a) (lane s k a)
+mod _ {a : ℕ} {f : ℕ → ℕ} (p : Are a f) where
+  pub fits : (k : ℕ) → k < 16 → f k < 2 ^ 32
+  fits k h = rw (← p.at k h) (lane-lt size32 k a)
 
-mod _ {s : Size} {n : ℕ} where
-  pub loaded : (f : ℕ → ℕ) → Holds s n (joined s n f) f
-  loaded f = record { at = λ k. lane-joined s k n f }
+  pub each :
+      (op : ℕ → ℕ) {g : ℕ → ℕ} → ((k : ℕ) → k < 16 → op (f k) % 2 ^ 32 ≡ g k) → Are (one op a) g
+  each op same = given λ k h. rw (p.at k h) (same k h)
 
-  pub cleared : {a : ℕ} → Holds s n (nothing s n a) λ _. 0
-  cleared = record { at = λ k h. lane-joined s k n _ h ∙ rw bit_xor_self }
+mod _ {a b : ℕ} {f g : ℕ → ℕ} (p : Are a f) (q : Are b g) where
+  pub both : (op : ℕ → ℕ → ℕ) {r : ℕ → ℕ}
+      → ((k : ℕ) → k < 16 → op (f k) (g k) % 2 ^ 32 ≡ r k)
+      → Are (two op a b) r
+  both op same = given λ k h. rw (p.at k h, q.at k h) (same k h)
 
-  mod _ {a : ℕ} {f : ℕ → ℕ} (p : Holds s n a f) where
-    pub restated : {g : ℕ → ℕ} → ((k : ℕ) → f k ≡ g k) → Holds s n a g
-    restated same = record { at = λ k h. rw (same k) at (p.at k h) }
+  pub greatest : Are (two greater a b) λ k. max (f k) (g k)
+  greatest = both greater λ k h. grind_qf (fits p k h, fits q k h)
 
-    pub plus : {b : ℕ} {g : ℕ → ℕ} → Holds s n b g → Holds s n (sum s n a b) λ k. f k + g k
-    plus q = record { at = λ k h. lane-joined s k n _ h ∙ rw (p.at k h, q.at k h, ← add-mod) }
+  -- The first holds indices into the second.
+  pub looked_up : Are (one (λ x. lane size32 (x % 16) b) a) λ k. g (f k % 16)
+  looked_up =
+      each p (λ x. lane size32 (x % 16) b) λ k h. mod-eq_of_lt (lane-lt size32 _ b) ∙ q.at _ omega
 
-    pub times : (count : ℕ) → Holds s n (up s n a count) λ k. f k * 2 ^ count
-    times count = record { at = λ k h. lane-joined s k n _ h ∙ rw (p.at k h, mod-mod, mod-mul-mod) }
+  pub in_first : (k : ℕ) → k < 16 → lane_of_two size32 k a b % 2 ^ 32 ≡ f k
+  in_first k h = grind_qf (p.at k h, fits p k h)
 
-pub halves : (s : Size) (k a : ℕ)
-    → bits (twice s) ≡ bits s * 2
-    → lane (twice s) k a ≡ lane s (2 * k) a + 2 ^ bits s * lane s (2 * k + 1) a
-unfolding lane joined
-halves s k a double =
-    rw (double, mul_assoc (bits s) 2 k, ← joined-lanes s (2 * k) 2 a)
-      (simp (mul-zero, mul-one, add-zero, mod-mod) omega)
+  pub in_second : (k : ℕ) → k < 16 → lane_of_two size32 (16 + k) a b % 2 ^ 32 ≡ g k
+  in_second k h = grind_qf (q.at k h, fits q k h)

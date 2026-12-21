@@ -1,15 +1,45 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+=== take
+3.8 root: [A : Type 0 , m : ℕ , n : ℕ , a₁ : Vec A (plus m n) ⊢ Vec A m]
+11.3: node ind on m (ℕ); serves calls (take m n xs); reach Σ = () named by: 
+split m : ℕ ; Δ₂ = (n , a₁) [ind, Σ = ()]
+case zero: [A : Type 0 , n₂ : ℕ , a₃ : Vec A n₂ ⊢ Vec A zero]
+  leaf of clause 0: [A : Type 0 , n₂ : ℕ , a₃ : Vec A n₂ ⊢ Vec A zero]
+case suc: [A : Type 0 , m₂ : ℕ , h₁ : (n₁ : ℕ) → (a₂ : Vec A (plus m₂ n₁)) → Vec A m₂ , n₃ : ℕ , a₄ : Vec A (suc (plus m₂ n₃)) ⊢ Vec A (suc m₂)]
+  split a₄ : Vec A (suc (plus m₂ n₃)) ; Δ₂ = ()
+  case nil: [A : Type 0 , m₂ : ℕ , h₁ : (n₁ : ℕ) → (a₂ : Vec A (plus m₂ n₁)) → Vec A m₂ , n₃ : ℕ , q₁ : zero ≗ plus (suc m₂) n₃ ⊢ Vec A (suc m₂)]
+    in hand q₁ : zero ≗ suc (plus m₂ n₃) at ℕ place [0]
+    Refute (conflict) zero ≠ suc; Ξ = ()
+  case cons: [A : Type 0 , m₂ : ℕ , h₁ : (n₁ : ℕ) → (a₂ : Vec A (plus m₂ n₁)) → Vec A m₂ , n₃ : ℕ , n₄ : ℕ , x₁ : A , xs₁ : Vec A n₄ , q₂ : suc n₄ ≗ plus (suc m₂) n₃ ⊢ Vec A (suc m₂)]
+    in hand q₂ : suc n₄ ≗ suc (plus m₂ n₃) at ℕ place [0]
+    Heads suc; parts (q₃); Ξ = ()
+    in hand q₃ : n₄ ≗ plus m₂ n₃ at ℕ place [0,"suc.0"]
+    Field case 2: n₄ ≔ plus m₂ n₃ by J'; Ξ = (x₁ , xs₁) → [A : Type 0 , m₂ : ℕ , h₁ : (n₁ : ℕ) → (a₂ : Vec A (plus m₂ n₁)) → Vec A m₂ , n₃ : ℕ , x₃ : A , xs₃ : Vec A (plus m₂ n₃) ⊢ Vec A (suc m₂)]
+    leaf of clause 1: [A : Type 0 , m₂ : ℕ , h₁ : (n₁ : ℕ) → (a₂ : Vec A (plus m₂ n₁)) → Vec A m₂ , n₃ : ℕ , x₃ : A , xs₃ : Vec A (plus m₂ n₃) ⊢ Vec A (suc m₂)]
+    11.8: take m n xs ↦ ind node on m; part m₂; Σ := (); Δ₂ := (n₃ , xs₃)
+WALK clause 0: Λ has 6 binders: A₁ †m₃ †n₆ †a₆ n₇ a₇
+WALK clause 1: Λ has 12 binders: A₂ †m₄ †n₈ †a₈ f1₁ n₉ †a₉ †n₁₀ †f2₁ †f3₁ f2₂ f3₂
 
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use insert
-
--- the clauses, stated of the compiler's term
-abbrev cl-insert-0 : (A : Type 0) (n₂ : ℕ) (a₁₉ : A) (a₂₀ : Vec A n₂) → Id (Vec A (suc n₂)) (insert {A = A} {n = n₂} (fz {n = n₂}) a₁₉ a₂₀) (cons a₁₉ a₂₀)
-cl-insert-0 A n₂ a₁₉ a₂₀ = refl
-abbrev cl-insert-2 : (A : Type 0) (n₁₁ : ℕ) (i₆ : Fin (suc n₁₁)) (a₄₄ : A) (y₆ : A) (ys₃ : Vec A n₁₁) → Id (Vec A (suc (suc n₁₁))) (insert {A = A} {n = suc n₁₁} (fs {n = suc n₁₁} i₆) a₄₄ (cons {n = n₁₁} y₆ ys₃)) (cons y₆ (insert {A = A} {n = n₁₁} i₆ a₄₄ ys₃))
-cl-insert-2 A n₁₁ i₆ a₄₄ y₆ ys₃ = refl
-abbrev wl-insert-0 : (A₁ : Type 0) (n₁₃ : ℕ) (a₄₅ : Fin (suc n₁₃)) (a₄₆ : A₁) (a₄₇ : Vec A₁ n₁₃) (n₁₄ : ℕ) (a₄₈ : A₁) (a₄₉ : Vec A₁ n₁₃) → Id (Vec A₁ (suc n₁₃)) (insert {A = A₁} {n = n₁₃} (fz {n = n₁₃}) a₄₈ a₄₉) (cons a₄₈ a₄₉)
-wl-insert-0 A₁ n₁₃ a₄₅ a₄₆ a₄₇ n₁₄ a₄₈ a₄₉ = refl
-abbrev wl-insert-2 : (A₂ : Type 0) (n₁₅ : ℕ) (a₅₀ : Fin (suc n₁₅)) (a₅₁ : A₂) (a₅₂ : Vec A₂ n₁₅) (n₁₆ : ℕ) (f2₂ : Fin n₁₆) (f2₃ : Fin n₁₅) (a₅₃ : A₂) (a₅₄ : Vec A₂ n₁₅) (n₁₇ : ℕ) (f2₄ : A₂) (f3₁ : Vec A₂ n₁₇) (a₅₅ : Fin (suc (suc n₁₇))) (a₅₆ : A₂) (a₅₇ : Vec A₂ (suc n₁₇)) (n₁₈ : ℕ) (f2₅ : Fin n₁₈) (f2₆ : Fin (suc n₁₇)) (a₅₈ : A₂) (a₅₉ : Vec A₂ (suc n₁₇)) (f2₇ : A₂) (f3₂ : Vec A₂ n₁₇) → Id (Vec A₂ (suc (suc n₁₇))) (insert {A = A₂} {n = suc n₁₇} (fs {n = suc n₁₇} f2₆) a₅₈ (cons {n = n₁₇} f2₇ f3₂)) (cons f2₇ (insert {A = A₂} {n = n₁₇} f2₆ a₅₈ f3₂))
-wl-insert-2 A₂ n₁₅ a₅₀ a₅₁ a₅₂ n₁₆ f2₂ f2₃ a₅₃ a₅₄ n₁₇ f2₄ f3₁ a₅₅ a₅₆ a₅₇ n₁₈ f2₅ f2₆ a₅₈ a₅₉ f2₇ f3₂ = refl
+=== splitFin
+3.8 root: [m : ℕ , n : ℕ , a₁₀ : Fin (plus m n) ⊢ Sum (Fin m) (Fin n)]
+11.3: node ind on m (ℕ); serves calls (splitFin m n i); reach Σ = () named by: 
+split m : ℕ ; Δ₂ = (n , a₁₀) [ind, Σ = ()]
+case zero: [n₁₂ : ℕ , a₁₂ : Fin n₁₂ ⊢ Sum (Fin zero) (Fin n₁₂)]
+  leaf of clause 0: [n₁₂ : ℕ , a₁₂ : Fin n₁₂ ⊢ Sum (Fin zero) (Fin n₁₂)]
+case suc: [m₆ : ℕ , h₂ : (n₁₁ : ℕ) → (a₁₁ : Fin (plus m₆ n₁₁)) → Sum (Fin m₆) (Fin n₁₁) , n₁₃ : ℕ , a₁₃ : Fin (suc (plus m₆ n₁₃)) ⊢ Sum (Fin (suc m₆)) (Fin n₁₃)]
+  split a₁₃ : Fin (suc (plus m₆ n₁₃)) ; Δ₂ = ()
+  case fz: [m₆ : ℕ , h₂ : (n₁₁ : ℕ) → (a₁₁ : Fin (plus m₆ n₁₁)) → Sum (Fin m₆) (Fin n₁₁) , n₁₃ : ℕ , n₁₄ : ℕ , q₅ : suc n₁₄ ≗ plus (suc m₆) n₁₃ ⊢ Sum (Fin (suc m₆)) (Fin n₁₃)]
+    in hand q₅ : suc n₁₄ ≗ suc (plus m₆ n₁₃) at ℕ place [0]
+    Heads suc; parts (q₆); Ξ = ()
+    in hand q₆ : n₁₄ ≗ plus m₆ n₁₃ at ℕ place [0,"suc.0"]
+    Field case 2: n₁₄ ≔ plus m₆ n₁₃ by J'; Ξ = () → [m₆ : ℕ , h₂ : (n₁₁ : ℕ) → (a₁₁ : Fin (plus m₆ n₁₁)) → Sum (Fin m₆) (Fin n₁₁) , n₁₃ : ℕ ⊢ Sum (Fin (suc m₆)) (Fin n₁₃)]
+    leaf of clause 1: [m₆ : ℕ , h₂ : (n₁₁ : ℕ) → (a₁₁ : Fin (plus m₆ n₁₁)) → Sum (Fin m₆) (Fin n₁₁) , n₁₃ : ℕ ⊢ Sum (Fin (suc m₆)) (Fin n₁₃)]
+  case fs: [m₆ : ℕ , h₂ : (n₁₁ : ℕ) → (a₁₁ : Fin (plus m₆ n₁₁)) → Sum (Fin m₆) (Fin n₁₁) , n₁₃ : ℕ , n₁₆ : ℕ , i₁ : Fin n₁₆ , q₈ : suc n₁₆ ≗ plus (suc m₆) n₁₃ ⊢ Sum (Fin (suc m₆)) (Fin n₁₃)]
+    in hand q₈ : suc n₁₆ ≗ suc (plus m₆ n₁₃) at ℕ place [0]
+    Heads suc; parts (q₉); Ξ = ()
+    in hand q₉ : n₁₆ ≗ plus m₆ n₁₃ at ℕ place [0,"suc.0"]
+    Field case 2: n₁₆ ≔ plus m₆ n₁₃ by J'; Ξ = (i₁) → [m₆ : ℕ , h₂ : (n₁₁ : ℕ) → (a₁₁ : Fin (plus m₆ n₁₁)) → Sum (Fin m₆) (Fin n₁₁) , n₁₃ : ℕ , i₃ : Fin (plus m₆ n₁₃) ⊢ Sum (Fin (suc m₆)) (Fin n₁₃)]
+    leaf of clause 2: [m₆ : ℕ , h₂ : (n₁₁ : ℕ) → (a₁₁ : Fin (plus m₆ n₁₁)) → Sum (Fin m₆) (Fin n₁₁) , n₁₃ : ℕ , i₃ : Fin (plus m₆ n₁₃) ⊢ Sum (Fin (suc m₆)) (Fin n₁₃)]
+    11.8: splitFin m n i ↦ ind node on m; part m₆; Σ := (); Δ₂ := (n₁₃ , i₃)
+WALK clause 0: Λ has 5 binders: †m₇ †n₁₈ †a₁₅ n₁₉ a₁₆
+WALK clause 1: Λ has 7 binders: †m₈ †n₂₀ †a₁₇ f1₂ n₂₁ †a₁₈ †n₂₂
+WALK clause 2: Λ has 9 binders: †m₉ †n₂₃ †a₁₉ f1₃ n₂₄ †a₂₀ †n₂₅ †f2₃ f2₄

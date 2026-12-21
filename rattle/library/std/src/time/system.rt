@@ -1,165 +1,69 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use core::ops::{Add, AddAssign, Sub, SubAssign};
-use core::time::Duration;
-use crate::error::Error;
-use crate::fmt::{self, Debug, Display, Formatter};
-use crate::io::{self, message};
-use crate::time::clock::Reading;
+use super::{Literal, Vec, Zeroable};
+use crate::alloc::{checked_size, out_of_memory};
+use crate::ffi::RefCStr;
 
-/// The start of 1970, in UTC.
-pub const UNIX_EPOCH: SystemTime = SystemTime(Reading::ZERO);
+/// The heap itself clears a freed block for a vector of up to this size.
+const HEAP_CLEARED: usize = 4194304;
 
-/// A date and time. Its clock can be set, so it may go back.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct SystemTime(Reading);
+/// Clearing more than this costs too much if few of the pages are ever touched.
+const MOST_CLEARED: usize = 33554432;
 
-impl SystemTime {
-    pub const UNIX_EPOCH: SystemTime = UNIX_EPOCH;
-
-    pub(crate) fn from_unix(secs: i64, nanos: u64) -> SystemTime {
-        SystemTime(Reading::new(secs, nanos))
+/// `vec![0; len]`, or that of any other literal. Touching a new page costs more than clearing a freed block.
+#[inline]
+pub fn from_zero<T: Literal>(value: T, len: usize) -> Vec<T>
+    ensures elements { result ≡ specs.vec.replicate len value }
+    ensures len { length result ≡ len }
+{
+    let size = len.saturating_mul(size_of::<T>());
+    if size <= HEAP_CLEARED || size > MOST_CLEARED || !heap::has_kept(size) {
+        return value.repeated(len);
     }
+    let mut copies = Vec::with_capacity(len);
+    Vec::extend_with_copies(&mut copies, value, len);
+    copies
+}
 
-    pub(crate) fn to_unix(self) -> (i64, u32) {
-        self.0.parts()
-    }
+impl Literal for RefCStr<'_> {}
 
-    /// It panics if Linux refuses the call.
-    #[partial]
-    #[unconfined]
-    pub fn now() -> SystemTime
-        always io { specs.io.Own (specs.linux.Appends (specs.control.clock false) io.old) io.log }
-        ensures io { specs.time.Reads false io.old io.new λ now. specs.time.system result ≡ now }
-    {
-        SystemTime(Reading::now(false))
-    }
+/// It is in the prelude, since `alloc` doesn't know the heap.
+pub trait ExtendZeroed {
+    ghost extended: { Self → ℕ → Self };
 
-    #[partial]
-    #[unconfined]
-    pub fn elapsed(&self) -> Result<Duration, SystemTimeError>
-        always io { specs.io.Own (specs.linux.Appends (specs.control.clock false) io.old) io.log }
-        ensures io {
-            specs.time.Reads false io.old io.new λ now. specs.time.IsSince (specs.time.system self.now) now result
+    /// Adds `additional` zeros. A vector that has to double moves to a freed block, or else to a block of zeros.
+    fn extend_zeroed(&mut self, additional: usize)
+        ensures { self.new ≡ extended self.old additional };
+}
+
+impl<T: Zeroable + Copy> ExtendZeroed for Vec<T> {
+    ghost extended = { λ old count. old ++ specs.vec.replicate count T-Zeroable.zero };
+
+    fn extend_zeroed(&mut self, additional: usize) {
+        let len = self.len();
+        if additional > !len {
+            out_of_memory();
         }
-    {
-        SystemTime::now().duration_since(*self)
-    }
-
-    /// Like `elapsed`, but it is an error too if Linux refuses the call.
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn try_elapsed(&self) -> io::Result<Duration>
-        always io { specs.io.Own (specs.linux.Appends (specs.control.clock false) io.old) io.log }
-        ensures io { specs.time.Asks false io.old io.new (specs.time.HasPassed (specs.time.system self.now) result) }
-    {
-        match Reading::try_realtime()?.since(self.0) {
-            Some(duration) => Ok(duration),
-            None => Err(io::Error::with_message(message!(InvalidData, "second time provided was later than self"))),
+        let total = len + additional;
+        if total <= self.capacity() || additional < len {
+            Vec::extend_with_copies(self, T::zeroed(), additional);
+            return;
         }
-    }
-
-    pub fn duration_since(&self, earlier: SystemTime) -> Result<Duration, SystemTimeError>
-        ensures { specs.time.IsSince (specs.time.system earlier) (specs.time.system self.now) result }
-    {
-        match self.0.since(earlier.0) {
-            Some(duration) => Ok(duration),
-            None => Err(SystemTimeError(earlier.0.since(self.0).unwrap_or(Duration::ZERO))),
+        if heap::has_kept(checked_size::<T>(total)) {
+            self.reserve_exact(additional);
+            Vec::extend_with_copies(self, T::zeroed(), additional);
+            return;
         }
-    }
 
-    pub fn checked_add(&self, duration: Duration) -> Option<SystemTime>
-        ensures { specs.time.IsLater specs.time.system (specs.time.system self.now) duration result }
-    {
-        Some(SystemTime(self.0.checked_add(duration)?))
-    }
-
-    pub fn checked_sub(&self, duration: Duration) -> Option<SystemTime>
-        ensures { specs.time.IsEarlier specs.time.system (specs.time.system self.now) duration result }
-    {
-        Some(SystemTime(self.0.checked_sub(duration)?))
+        // Any crate may implement `Zeroable`, and an impl that isn't proved may give too few.
+        let mut longer = Vec::zeroed(total);
+        let count = len.min(longer.len());
+        longer
+            .as_mut_slice()
+            .split_at_mut(count)
+            .0
+            .copy_from_slice(self.as_slice().split_at(count).0);
+        *self = longer;
     }
 }
-
-impl Add<Duration> for SystemTime {
-    type Output = SystemTime;
-
-    ghost gives = { λ a b result. specs.time.system result ≡ specs.time.system a + specs.duration.nanos b };
-
-    fn add(self, duration: Duration) -> SystemTime
-        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.time.system self + specs.duration.nanos duration }
-    {
-        self.checked_add(duration).expect("overflow in a time")
-    }
-}
-
-impl AddAssign<Duration> for SystemTime {
-    ghost gives = { λ a b after. specs.time.system after ≡ specs.time.system a + specs.duration.nanos b };
-
-    fn add_assign(&mut self, duration: Duration)
-        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.time.system self.old + specs.duration.nanos duration }
-    {
-        *self = self.checked_add(duration).expect("overflow in a time");
-    }
-}
-
-impl Sub<Duration> for SystemTime {
-    type Output = SystemTime;
-
-    ghost gives = { λ a b result. specs.time.system result + specs.duration.nanos b ≡ specs.time.system a };
-
-    fn sub(self, duration: Duration) -> SystemTime
-        panics_only_if { specs.time.system self < specs.duration.nanos duration }
-    {
-        self.checked_sub(duration).expect("overflow in a time")
-    }
-}
-
-impl SubAssign<Duration> for SystemTime {
-    ghost gives = { λ a b after. specs.time.system after + specs.duration.nanos b ≡ specs.time.system a };
-
-    fn sub_assign(&mut self, duration: Duration)
-        panics_only_if { specs.time.system self.old < specs.duration.nanos duration }
-    {
-        *self = self.checked_sub(duration).expect("overflow in a time");
-    }
-}
-
-impl Debug for SystemTime {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        self.0.debug("SystemTime", f)
-    }
-}
-
-/// The time that was to be earlier is later.
-#[derive(Clone, Drop)]
-pub struct SystemTimeError(Duration);
-
-impl SystemTimeError {
-    /// How much later it is.
-    pub fn duration(&self) -> Duration
-        ensures { result ≡ self.now.field-0 }
-    {
-        self.0
-    }
-}
-
-impl Debug for SystemTimeError {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("SystemTimeError").field(&self.0).finish()
-    }
-}
-
-impl Display for SystemTimeError {
-    ghost shows = { λ _. Some specs.fmt.message };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_message("second time provided was later than self")
-    }
-}
-
-impl Error for SystemTimeError {}

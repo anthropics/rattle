@@ -3,150 +3,135 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Functors to `ComposableArrows C 1`
+-- # API for compositions of three arrows
+--
+-- Given morphisms `f₁ : i ⟶ j`, `f₂ : j ⟶ k`, `f₃ : k ⟶ l`, and their compositions `f₁₂ : i ⟶ k`
+-- and `f₂₃ : j ⟶ l`, we define maps `ComposableArrows.three_δ₃_to_δ₂ : ComposableArrows.mk₂ f₁ f₂ ⟶
+-- ComposableArrows.mk₂ f₁ f₂₃`, `ComposableArrows.three_δ₂_to_δ₁ : ComposableArrows.mk₂ f₁ f₂₃ ⟶
+-- ComposableArrows.mk₂ f₁₂ f₃`, and `ComposableArrows.three_δ₁_to_δ₀ : ComposableArrows.mk₂ f₁₂ f₃
+-- ⟶ ComposableArrows.mk₂ f₂ f₃`. The names are justified by the fact that
+-- `ComposableArrows.mk₃ f₁ f₂ f₃` can be thought of as a `3`-simplex in the simplicial set
+-- `nerve C`, and its faces (numbered from `0` to `3`) are respectively
+-- `ComposableArrows.mk₂ f₂ f₃`, `ComposableArrows.mk₂ f₁₂ f₃`, `ComposableArrows.mk₂ f₁ f₂₃`,
+-- `ComposableArrows.mk₂ f₁ f₂`.
 
-from mathlib.Algebra.Arithmetic.Nat use has_trans_le as Nat-has_trans_le
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_le as Nat-has_le
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Steps use in_all₂
-use mathlib.Batteries.Tactic.Trans.Trans
+from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.CategoryTheory.Category.Basic.Category
 from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
-from mathlib.CategoryTheory.ComposableArrows.Basic use ComposableArrows
-use mathlib.CategoryTheory.Functor.Basic.Functor
-use mathlib.CategoryTheory.NatTrans.NatTrans
-use mathlib.Core.Prelude.Fin
-from mathlib.Instances.Parts.Order use encodings, orders
-from mathlib.Order.Fin.Basic use Fin-partial_order
-from mathlib.Prelude.Base use Coded, Fin, in_all, in_eq, refl, sym, ℕ, ⇓, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌
-from mathlib.Prelude.Basic use Fin-coded, Nat-preorder, le_rfl
+from mathlib.Prelude.Base use
+    #', Coded, El-encodes, in_eq, in_refl, out_eq, refl, sym, Π_encodes, ⇓, ≡_encodes, ◌∙◌, ◌≐◌,
+    ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use Fin-coded, Nat-preorder, Preorder, Preorder-to_le, le_trans
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
-    Functor-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
-from mathlib.Solve.Omega use nat_arith
+    Category, Category-to_category_struct, CategoryStruct-id, Functor-coded, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, 𝟙ᶜ, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, 𝟙⟨◌⟩
 pub mod ComposableArrows where
-  pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use
-      hom_ext₁, hom_mk₁, map', map'-Fin-le, map'-comp, map'-is_lt, map'-target-lt, mk₁
+  pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use mk₂
+  unfoldable pub from mathlib.CategoryTheory.ComposableArrows.Basic.ComposableArrows use hom_mk₂
 
 pub mod ComposableArrows where
-  pub functor_arrows-naturality {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (i j n : ℕ) (hij : i ≤ j) (hj : j ≤ n)
-      {S S' : ComposableArrows 𝒞 n} (φ : S ⟹ S')
-      → S $₁ hom_of_le (map'-Fin-le i j hij hj) ≫ (⇓ φ).app (Fin.mk j (map'-target-lt j hj))
-        ≐ (⇓ φ).app (Fin.mk i (map'-is_lt i j hij hj)) ≫ S' $₁ hom_of_le (map'-Fin-le i j hij hj)
-  functor_arrows-naturality C i j n hij hj φ =
-      in_eq (NatTrans.naturality (⇓ φ) (hom_of_le (map'-Fin-le i j hij hj)))
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {i j k l : C} (f₁ : i ⟶⟨ 𝒞 ⟩ j)
+      (f₂ : j ⟶⟨ 𝒞 ⟩ k) (f₃ : k ⟶⟨ 𝒞 ⟩ l) where
+    -- The morphism `mk₂ f₁ f₂ ⟶ mk₂ f₁ f₂₃` when `f₂ ≫ f₃ ≡ f₂₃`.
+    unfoldable pub three_δ₃_to_δ₂ :
+        (f₂₃ : j ⟶⟨ 𝒞 ⟩ l) (h₂₃ : f₂ ≫ f₃ ≐ f₂₃) → mk₂ f₁ f₂ ⟹ mk₂ f₁ f₂₃
+    three_δ₃_to_δ₂ f₂₃ h₂₃ =
+        hom_mk₂ (𝟙⟨ 𝒞 ⟩ _) (𝟙⟨ 𝒞 ⟩ _) f₃ (in_eq (Category.comp-id f₁ ∙ sym (Category.id-comp f₁)))
+          (in_eq (out_eq h₂₃ ∙ sym (Category.id-comp f₂₃)))
 
-  -- The functor `ComposableArrows C n ⥤ ComposableArrows C 1`
-  -- which sends `S` to `ComposableArrows.mk₁ (map' S i j)` when `i`, `j` and `n`
-  -- are such that `i ≤ j` and `j ≤ n`.
-  abbrev pub functor_arrows {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (i j n : ℕ) (hij : i ≤ j) (hj : j ≤ n)
-      → (⌜ Fin (n + 1) ⌝ₛ ⥤ᶜ 𝒞) ⥤ ⌜ Fin (1 + 1) ⌝ₛ ⥤ᶜ 𝒞
-  functor_arrows 𝒞 i j n hij hj =
-      let instance i𝒞 = 𝒞 in
-      record {
-        obj = λ S. mk₁ (map' S i j hij hj);
-        map = λ _ _ φ.
-            hom_mk₁ ((⇓ φ).app (Fin.mk i (map'-is_lt i j hij hj)))
-              ((⇓ φ).app (Fin.mk j (map'-target-lt j hj)))
-              (in_eq (NatTrans.naturality (⇓ φ) (hom_of_le (map'-Fin-le i j hij hj))));
-        map_id' = unfold CategoryStruct-id in λ _. in_eq (hom_ext₁ refl refl);
-        map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_eq (hom_ext₁ refl refl);
-      }
+    -- The morphism `mk₂ f₁ f₂₃ ⟶ mk₂ f₁₂ f₃` when `f₁ ≫ f₂ ≡ f₁₂` and `f₂ ≫ f₃ ≡ f₂₃`.
+    unfoldable pub three_δ₂_to_δ₁ :
+        (f₁₂ : i ⟶⟨ 𝒞 ⟩ k) (f₂₃ : j ⟶⟨ 𝒞 ⟩ l) (h₁₂ : f₁ ≫ f₂ ≐ f₁₂) (h₂₃ : f₂ ≫ f₃ ≐ f₂₃)
+        → mk₂ f₁ f₂₃ ⟹ mk₂ f₁₂ f₃
+    three_δ₂_to_δ₁ f₁₂ f₂₃ h₁₂ h₂₃ =
+        hom_mk₂ (𝟙⟨ 𝒞 ⟩ _) f₂ (𝟙⟨ 𝒞 ⟩ _) (in_eq (out_eq h₁₂ ∙ sym (Category.id-comp f₁₂)))
+          (in_eq (Category.comp-id f₂₃ ∙ sym (out_eq h₂₃)))
 
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (i j n : ℕ) (hij : i ≤ j)
-      (hj : j ≤ n) where
-    pub functor_arrows-obj :
-        (S : ComposableArrows 𝒞 n) → (functor_arrows 𝒞 i j n hij hj).obj S ≡ mk₁ (map' S i j hij hj)
-    functor_arrows-obj S = refl
+    -- The morphism `mk₂ f₁₂ f₃ ⟶ mk₂ f₂ f₃` when `f₁ ≫ f₂ ≡ f₁₂`.
+    unfoldable pub three_δ₁_to_δ₀ :
+        (f₁₂ : i ⟶⟨ 𝒞 ⟩ k) (h₁₂ : f₁ ≫ f₂ ≐ f₁₂) → mk₂ f₁₂ f₃ ⟹ mk₂ f₂ f₃
+    three_δ₁_to_δ₀ f₁₂ h₁₂ =
+        hom_mk₂ f₁ (𝟙ᶜ _) (𝟙ᶜ _) (in_eq (Category.comp-id f₁₂ ∙ sym (out_eq h₁₂)))
+          (in_eq (Category.comp-id f₃ ∙ sym (Category.id-comp f₃)))
 
-    pub functor_arrows-map : {S S' : ComposableArrows 𝒞 n} (φ : S ⟹ S')
-        → functor_arrows 𝒞 i j n hij hj $₁ φ
-          ≡ hom_mk₁
-              ((⇓ φ).app (Fin.mk i (map'-is_lt i j hij hj)))
-              ((⇓ φ).app (Fin.mk j (map'-target-lt j hj)))
-              (functor_arrows-naturality C i j n hij hj φ)
-    functor_arrows-map φ = refl
+    pub three_δ₃_to_δ₂-app-zero : (f₂₃ : j ⟶⟨ 𝒞 ⟩ l) (h₂₃ : f₂ ≫ f₃ ≐ f₂₃)
+        → (⇓ (three_δ₃_to_δ₂ f₂₃ h₂₃)).app (#' 0) ≡ 𝟙⟨ 𝒞 ⟩ ((mk₂ f₁ f₂).obj (#' 0))
+    unfolding CategoryStruct-id three_δ₃_to_δ₂ hom_mk₂
+    three_δ₃_to_δ₂-app-zero f₂₃ h₂₃ = refl
 
-  pub map_functor_arrows-le_trans_le : (i' j' n : ℕ) → i' ≤ j' → j' ≤ n → i' ≤ n
-  map_functor_arrows-le_trans_le i' j' n h₁ h₂ = Trans.simple {r = ◌≤◌} h₁ h₂
+    pub three_δ₃_to_δ₂-app-one : (f₂₃ : j ⟶⟨ 𝒞 ⟩ l) (h₂₃ : f₂ ≫ f₃ ≐ f₂₃)
+        → (⇓ (three_δ₃_to_δ₂ f₂₃ h₂₃)).app (#' 1) ≡ 𝟙⟨ 𝒞 ⟩ ((mk₂ f₁ f₂).obj (#' 1))
+    unfolding CategoryStruct-id three_δ₃_to_δ₂ hom_mk₂
+    three_δ₃_to_δ₂-app-one f₂₃ h₂₃ = refl
 
-  pub map_functor_arrows-hjn-target : (j' n : ℕ) → j' ≤ n → j' ≤ n
-  map_functor_arrows-hjn-target j' n h = h
+    pub three_δ₃_to_δ₂-app-two :
+        (f₂₃ : j ⟶⟨ 𝒞 ⟩ l) (h₂₃ : f₂ ≫ f₃ ≐ f₂₃) → (⇓ (three_δ₃_to_δ₂ f₂₃ h₂₃)).app (#' 2) ≡ f₃
+    unfolding three_δ₃_to_δ₂ hom_mk₂
+    three_δ₃_to_δ₂-app-two f₂₃ h₂₃ = refl
 
-  pub map_functor_arrows-le_of_le : (i j : ℕ) → i ≤ j → i ≤ j
-  map_functor_arrows-le_of_le i j h = h
+    pub three_δ₂_to_δ₁-app-zero :
+        (f₁₂ : i ⟶⟨ 𝒞 ⟩ k) (f₂₃ : j ⟶⟨ 𝒞 ⟩ l) (h₁₂ : f₁ ≫ f₂ ≐ f₁₂) (h₂₃ : f₂ ≫ f₃ ≐ f₂₃)
+        → (⇓ (three_δ₂_to_δ₁ f₁₂ f₂₃ h₁₂ h₂₃)).app (#' 0) ≡ 𝟙⟨ 𝒞 ⟩ ((mk₂ f₁ f₂₃).obj (#' 0))
+    unfolding CategoryStruct-id three_δ₂_to_δ₁ hom_mk₂
+    three_δ₂_to_δ₁-app-zero f₁₂ f₂₃ h₁₂ h₂₃ = refl
 
-  pub map_functor_arrows-le_trans : (j j' n : ℕ) → j ≤ j' → j' ≤ n → j ≤ n
-  map_functor_arrows-le_trans j j' n h₁ h₂ = omega only (nat_arith, h₁, h₂)
+    pub three_δ₂_to_δ₁-app-one :
+        (f₁₂ : i ⟶⟨ 𝒞 ⟩ k) (f₂₃ : j ⟶⟨ 𝒞 ⟩ l) (h₁₂ : f₁ ≫ f₂ ≐ f₁₂) (h₂₃ : f₂ ≫ f₃ ≐ f₂₃)
+        → (⇓ (three_δ₂_to_δ₁ f₁₂ f₂₃ h₁₂ h₂₃)).app (#' 1) ≡ f₂
+    unfolding three_δ₂_to_δ₁ hom_mk₂
+    three_δ₂_to_δ₁-app-one f₁₂ f₂₃ h₁₂ h₂₃ = refl
 
-  pub map_functor_arrows-hij-target : (i' j' : ℕ) → i' ≤ j' → i' ≤ j'
-  map_functor_arrows-hij-target i' j' h = h
+    pub three_δ₂_to_δ₁-app-two :
+        (f₁₂ : i ⟶⟨ 𝒞 ⟩ k) (f₂₃ : j ⟶⟨ 𝒞 ⟩ l) (h₁₂ : f₁ ≫ f₂ ≐ f₁₂) (h₂₃ : f₂ ≫ f₃ ≐ f₂₃)
+        → (⇓ (three_δ₂_to_δ₁ f₁₂ f₂₃ h₁₂ h₂₃)).app (#' 2) ≡ 𝟙⟨ 𝒞 ⟩ ((mk₂ f₁ f₂₃).obj (#' 2))
+    unfolding CategoryStruct-id three_δ₂_to_δ₁ hom_mk₂
+    three_δ₂_to_δ₁-app-two f₁₂ f₂₃ h₁₂ h₂₃ = refl
 
-  pub map_functor_arrows-w {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (i j i' j' n : ℕ) (x₁ : i ≤ j)
-      (x₂ : i' ≤ j') (x₃ : i ≤ i') (x₄ : j ≤ j') (x₅ : j' ≤ n) (S : ComposableArrows 𝒞 n)
-      → map'
-            ((functor_arrows 𝒞 i j n
-                (map_functor_arrows-le_of_le i j x₁)
-                (map_functor_arrows-le_trans j j' n x₄ x₅)).obj
-              S)
-            0 1
-            (Nat.le_of_ble-eq-true refl)
-            le_rfl
-          ≫ map' S j j' x₄ x₅
-        ≐ map' S i i' x₃ (Trans.simple {r = ◌≤◌} x₂ x₅)
-          ≫ map'
-              ((functor_arrows 𝒞 i' j' n
-                  (map_functor_arrows-hij-target i' j' x₂)
-                  (map_functor_arrows-hjn-target j' n x₅)).obj
-                S)
-              0 1
-              (Nat.le_of_ble-eq-true refl)
-              le_rfl
-  map_functor_arrows-w C i j i' j' n x₁ x₂ x₃ x₄ x₅ S =
-      in_eq (sym (Functor.map-comp S _ _) ∙ Functor.map-comp S _ _)
+    pub three_δ₁_to_δ₀-app-zero :
+        (f₁₂ : i ⟶⟨ 𝒞 ⟩ k) (h₁₂ : f₁ ≫ f₂ ≐ f₁₂) → (⇓ (three_δ₁_to_δ₀ f₁₂ h₁₂)).app (#' 0) ≡ f₁
+    unfolding three_δ₁_to_δ₀ hom_mk₂
+    three_δ₁_to_δ₀-app-zero f₁₂ h₁₂ = refl
 
-  -- The natural transformation
-  -- `functor_arrows C i j n ⟶ functor_arrows C i' j' n` when
-  -- `i ≤ i'` and `j ≤ j'`.
-  unfoldable pub map_functor_arrows {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (i j i' j' n : ℕ) (x : i ≤ j)
-      (y : i' ≤ j')
-      → i ≤ i'
-      → (z : j ≤ j') (w : j' ≤ n)
-      → functor_arrows 𝒞 i j n
-          (map_functor_arrows-le_of_le i j x)
-          (map_functor_arrows-le_trans j j' n z w)
-        ⟹ functor_arrows 𝒞 i' j' n
-            (map_functor_arrows-hij-target i' j' y)
-            (map_functor_arrows-hjn-target j' n w)
-  map_functor_arrows 𝒞 i j i' j' n x y h z w =
-      let instance i𝒞 = 𝒞 in
-      record {
-        out = record {
-          app = λ S.
-              hom_mk₁ (map' S i i' h (Trans.simple {r = ◌≤◌} y w)) (map' S j j' z w)
-                (in_eq (sym (map'-comp S i j j' x z w) ∙ map'-comp S i i' j' h y w));
-          naturality' =
-              unfold CategoryStruct-comp in
-              in_all₂ λ X Y. in_all λ f.
-                in_eq (
-                  hom_ext₁ (sym (NatTrans.naturality (⇓ f) _)) (sym (NatTrans.naturality (⇓ f) _)));
-        };
-      }
+    pub three_δ₁_to_δ₀-app-one : (f₁₂ : i ⟶⟨ 𝒞 ⟩ k) (h₁₂ : f₁ ≫ f₂ ≐ f₁₂)
+        → (⇓ (three_δ₁_to_δ₀ f₁₂ h₁₂)).app (#' 1) ≡ 𝟙⟨ 𝒞 ⟩ ((mk₂ f₁₂ f₃).obj (#' 1))
+    unfolding CategoryStruct-id three_δ₁_to_δ₀ hom_mk₂
+    three_δ₁_to_δ₀-app-one f₁₂ h₁₂ = refl
 
-  pub map_functor_arrows-app {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (i j i' j' n : ℕ) (x₁ : i ≤ j)
-      (x₂ : i' ≤ j') (x₃ : i ≤ i') (x₄ : j ≤ j') (x₅ : j' ≤ n) (S : ComposableArrows 𝒞 n)
-      → (⇓ (map_functor_arrows 𝒞 i j i' j' n x₁ x₂ x₃ x₄ x₅)).app S
-        ≡ hom_mk₁
-            (map' S i i' x₃ (Trans.simple {r = ◌≤◌} x₂ x₅))
-            (map' S j j' x₄ x₅)
-            (map_functor_arrows-w C i j i' j' n x₁ x₂ x₃ x₄ x₅ S)
-  unfolding map_functor_arrows
-  map_functor_arrows-app C i j i' j' n x₁ x₂ x₃ x₄ x₅ S = refl
+    pub three_δ₁_to_δ₀-app-two : (f₁₂ : i ⟶⟨ 𝒞 ⟩ k) (h₁₂ : f₁ ≫ f₂ ≐ f₁₂)
+        → (⇓ (three_δ₁_to_δ₀ f₁₂ h₁₂)).app (#' 2) ≡ 𝟙⟨ 𝒞 ⟩ ((mk₂ f₁₂ f₃).obj (#' 2))
+    unfolding CategoryStruct-id three_δ₁_to_δ₀ hom_mk₂
+    three_δ₁_to_δ₀-app-two f₁₂ h₁₂ = refl
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : Preorder ι⦄ (i₀ i₁ i₂ i₃ : ι) (hi₀₁ : i₀ ≤ i₁)
+      (hi₁₂ : i₁ ≤ i₂) (hi₂₃ : i₂ ≤ i₃) where
+    -- Variant of `three_δ₃_to_δ₂` for preorders.
+    abbrev pub three_δ₃_to_δ₂' :
+        mk₂ (hom_of_le hi₀₁) (hom_of_le hi₁₂)
+        ⟹ mk₂ (hom_of_le hi₀₁) (hom_of_le (le_trans hi₁₂ hi₂₃))
+    three_δ₃_to_δ₂' =
+        three_δ₃_to_δ₂ (hom_of_le hi₀₁) (hom_of_le hi₁₂) (hom_of_le hi₂₃)
+          (hom_of_le (le_trans hi₁₂ hi₂₃)) in_refl
+
+    -- Variant of `three_δ₂_to_δ₁` for preorders.
+    abbrev pub three_δ₂_to_δ₁' :
+        mk₂ (hom_of_le hi₀₁) (hom_of_le (le_trans hi₁₂ hi₂₃))
+        ⟹ mk₂ (hom_of_le (le_trans hi₀₁ hi₁₂)) (hom_of_le hi₂₃)
+    three_δ₂_to_δ₁' =
+        three_δ₂_to_δ₁ (hom_of_le hi₀₁) (hom_of_le hi₁₂) (hom_of_le hi₂₃)
+          (hom_of_le (le_trans hi₀₁ hi₁₂)) (hom_of_le (le_trans hi₁₂ hi₂₃)) in_refl in_refl
+
+    -- Variant of `three_δ₁_to_δ₀` for preorders.
+    abbrev pub three_δ₁_to_δ₀' :
+        mk₂ (hom_of_le (le_trans hi₀₁ hi₁₂)) (hom_of_le hi₂₃)
+        ⟹ mk₂ (hom_of_le hi₁₂) (hom_of_le hi₂₃)
+    three_δ₁_to_δ₀' =
+        three_δ₁_to_δ₀ (hom_of_le hi₀₁) (hom_of_le hi₁₂) (hom_of_le hi₂₃)
+          (hom_of_le (le_trans hi₀₁ hi₁₂)) in_refl
 
 -- ── rulesets
-pub ruleset simps = (ComposableArrows.map_functor_arrows-app)
+pub ruleset simps = (ComposableArrows.three_δ₂_to_δ₁-app-zero,
+    ComposableArrows.three_δ₃_to_δ₂-app-one, ComposableArrows.three_δ₁_to_δ₀-app-two,
+    ComposableArrows.three_δ₂_to_δ₁-app-two, ComposableArrows.three_δ₁_to_δ₀-app-one,
+    ComposableArrows.three_δ₃_to_δ₂-app-zero)

@@ -1,19 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use fib
-
--- the clauses, stated of the compiler's term
-abbrev cl-fib-0 : Id (ℕ) (fib zero) (zero)
-cl-fib-0  = refl
-abbrev cl-fib-1 : Id (ℕ) (fib (suc zero)) (suc zero)
-cl-fib-1  = refl
-abbrev cl-fib-2 : (n₁ : ℕ) → Id (ℕ) (fib (suc (suc n₁))) (plus (fib (suc n₁)) (fib n₁))
-cl-fib-2 n₁ = refl
-abbrev wl-fib-0 : (a₅ : ℕ) → Id (ℕ) (fib zero) (zero)
-wl-fib-0 a₅ = refl
-abbrev wl-fib-1 : (a₆ : ℕ) (f1₃ : ℕ) → Id (ℕ) (fib (suc zero)) (suc zero)
-wl-fib-1 a₆ f1₃ = refl
-abbrev wl-fib-2 : (a₇ : ℕ) (f1₄ : ℕ) (f1₅ : ℕ) → Id (ℕ) (fib (suc (suc f1₅))) (plus (fib (suc f1₅)) (fib f1₅))
-wl-fib-2 a₇ f1₄ f1₅ = refl
+=== ack
+3.8 root: [a₁ : ℕ , a₂ : ℕ ⊢ ℕ]
+11.3: node ind on a₁ (ℕ); serves calls (ack m (suc zero) ; ack m (ack (suc m) n)); reach Σ = () named by: 
+split a₁ : ℕ ; Δ₂ = (a₂) [ind, Σ = ()]
+case zero: [a₅ : ℕ ⊢ ℕ]
+  leaf of clause 0: [a₅ : ℕ ⊢ ℕ]
+case suc: [m₁ : ℕ , h₁ : (a₄ : ℕ) → ℕ , a₆ : ℕ ⊢ ℕ]
+  11.3: node ind on a₆ (ℕ); serves calls (ack (suc m) n); reach Σ = () named by: 
+  split a₆ : ℕ ; Δ₂ = () [ind, Σ = ()]
+  case zero: [m₁ : ℕ , h₁ : (a₄ : ℕ) → ℕ ⊢ ℕ]
+    leaf of clause 1: [m₁ : ℕ , h₁ : (a₄ : ℕ) → ℕ ⊢ ℕ]
+    11.8: ack m (suc zero) ↦ ind node on a₁; part m₁; Σ := (); Δ₂ := (suc zero)
+  case suc: [m₁ : ℕ , h₁ : (a₄ : ℕ) → ℕ , n₁ : ℕ , h₂ : ℕ ⊢ ℕ]
+    leaf of clause 2: [m₁ : ℕ , h₁ : (a₄ : ℕ) → ℕ , n₁ : ℕ , h₂ : ℕ ⊢ ℕ]
+    11.8: ack (suc m) n ↦ ind node on a₆; part n₁; Σ := (); Δ₂ := ()
+    11.8: ack m (ack (suc m) n) ↦ ind node on a₁; part m₁; Σ := (); Δ₂ := (h₂)
+WALK clause 0: Λ has 3 binders: †a₈ †a₉ a₁₀
+WALK clause 1: Λ has 4 binders: †a₁₁ †a₁₂ f1₁ †a₁₃
+WALK clause 2: Λ has 5 binders: †a₁₄ †a₁₅ f1₂ †a₁₆ f1₃

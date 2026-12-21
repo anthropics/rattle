@@ -2,119 +2,120 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Back {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Lookup
-pub mod Lasting
-from Prim.Native.Nat use ◌-◌, ◌<◌
-from Rattle.base.contracts {𝓁} use item-ItemId-impl-Eq-members as ids
+mod Lasting {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.base.contracts {𝓁} use name-Name-read-Hidden, source-SourceFile-read-Hidden
+from Rattle.codegen.contracts {𝓁} use unit-Unit-read-Hidden
 use Rattle.driver.crate.needs {𝓁} as goal
-from Rattle.driver.crate.proofs.Found use All-found
-from Rattle.driver.specs.Inputs use HasBatch, inputs_of
-from Rattle.driver.specs.Lemmas.Inputs use has_batches, only_input
-from Rattle.engine.specs.Lemmas.Tables use Extends-inputs
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.driver.specs.Inputs use HasBatch
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.std_lemmas.specs.Lemmas.Maps use All-Assigns
-from RattleLemmas.Proofs.Quantifiers use All-head, All-push, All-tail
-from RattleLemmas.Proofs.Rules use bounds as rules
-from native.List use length
-from std.List use [], ◌∷◌
+from Rattle.mir.contracts {𝓁} use packed-PackedFunction-read-Hidden
+from Rattle.std.contracts {𝓁} use
+    collections-hash_map-map-HashMap-kept_invariants-Hidden,
+    collections-hash_map-map-HashMap-read-Hidden, string-String-read-Hidden
+from Rattle.types.contracts {𝓁} use table-Table-read-Hidden
+from RattleLemmas.Proofs.Quantifiers use All-push
+from RattleLemmas.Proofs.Rules use common_steps
+from native.List use length-append
+from std.List use ◌∷◌
+from std.Logic use inl, inr
 from std.Path use ◌≡◌
 
-pub back-failures_of-loop-position-preserved : goal.back-failures_of-loop-position-preserved-goal
-back-failures_of-loop-position-preserved known =
-    let position-steps : known.loop-position.position-iterator ≡ known.in-Some.field-0
+pub back-lasting-add_read-layouts-preserved : goal.back-lasting-add_read-layouts-preserved-goal
+back-lasting-add_read-layouts-preserved known = grind (usual, common_steps)
+
+pub back-lasting-add_read-headers-preserved : goal.back-lasting-add_read-headers-preserved-goal
+back-lasting-add_read-headers-preserved known = grind (usual, common_steps)
+
+pub back-lasting-among-loop-batch-preserved : goal.back-lasting-among-loop-batch-preserved-goal
+back-lasting-among-loop-batch-preserved known =
+    let batch-same : known.into_iter.result ≡ known.args.batches.now = grind_qf in
+    let batch-loop = known.loop-batch.invariant in
+    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    All-tail (λ it. it.0 < length known.args.checked.now.parts) _ _
-      (rw position-steps at known.loop-position.invariant)
+    let batch-test = loops.counted_inside batch-loop batch-same batch-steps in
+    let batch-item =
+      loops.counted_item batch-loop batch-same batch-steps known.in-Some.field-0.now in
+    loops.counted_step batch-loop batch-steps (elim known.if-contains.branch [
+      | inl taken ↦
+          rw (taken.found-is, taken.push.ensures.value)
+            λ inputs batches.
+              All-push (HasBatch inputs) _ _ (batch-loop.holds inputs batches)
+                (rw batch-item (batches batch-loop.index _ batch-test))
+      | inr left ↦ rw left.found-is batch-loop.holds
+    ])
 
-pub back-generator-read-in-Some-requires : goal.back-generator-read-in-Some-requires-goal
-back-generator-read-in-Some-requires known =
-    let inputs = inputs_of known.args.db.old in
-    let named = rw known.in_ok-read.is at known.read.ensures.named in
-    let all = rw (← known.owners.ensures.value) at (has_batches inputs _ named) in
-    let found = rw known.in-Some.is at (known.get.ensures.value bridge.default_hasher) in
-    Extends-inputs _ known.read.ensures.reader
-      (only_input inputs _ (All-found (HasBatch inputs) _ _ all found))
+pub back-lasting-check_edited-mir-now-requires :
+    goal.back-lasting-check_edited-mir-now-requires-goal
+back-lasting-check_edited-mir-now-requires known = rw known.deref-3.ensures.value (
+    known.among-touched.ensures.value _
+      (rw known.deref.ensures.value known.all_batches-batches.ensures.value))
 
-pub back-generators-prefetch-2-requires : goal.back-generators-prefetch-2-requires-goal
-back-generators-prefetch-2-requires known =
-    let prefetch-same : known.into_iter.result ≡ known.ids-ids.result.now = grind_qf in
-    let prefetch-loop = known.prefetch.invariant in
-    let prefetch-steps : known.prefetch.prefetch-iterator ≡ known.in-Some.field-0.now
+pub back-lasting-check_edited-returns : goal.back-lasting-check_edited-returns-goal
+back-lasting-check_edited-returns known =
+    rw (known.build_items.ensures.value, known.report_all.ensures.value,
+        known.mir-now.ensures.inputs)
+      (known.among-ids.ensures.value _ (
+        rw known.deref-6.ensures.value (
+          known.among-touched.ensures.value _
+            (rw known.deref.ensures.value known.all_batches-batches.ensures.value))))
+
+pub back-lasting-has_same_exports-mir-checked-requires :
+    goal.back-lasting-has_same_exports-mir-checked-requires-goal
+back-lasting-has_same_exports-mir-checked-requires known =
+    rw known.deref-2.ensures.value (
+      known.among-ids.ensures.value _
+        (rw known.deref.ensures.value known.all_batches.ensures.value))
+
+pub back-lasting-impl-Gaps-T-of-loop-batch-preserved :
+    ⦃hidden-0 : string-String-read-Hidden⦄ ⦃hidden-1 : collections-hash_map-map-HashMap-read-Hidden⦄
+    ⦃hidden-2 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
+    ⦃hidden-3 : name-Name-read-Hidden⦄ ⦃hidden-4 : source-SourceFile-read-Hidden⦄
+    ⦃hidden-5 : table-Table-read-Hidden⦄ ⦃hidden-6 : packed-PackedFunction-read-Hidden⦄
+    ⦃hidden-7 : unit-Unit-read-Hidden⦄
+    → goal.back-lasting-impl-Gaps-T-of-loop-batch-preserved-goal
+back-lasting-impl-Gaps-T-of-loop-batch-preserved generics known =
+    let batch-same : known.into_iter.result ≡ known.args.batches.now = grind_qf in
+    let batch-loop = known.loop-batch.invariant in
+    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    let prefetch-test = loops.counted_inside prefetch-loop prefetch-same prefetch-steps in
-    let prefetch-item =
-      loops.counted_item prefetch-loop prefetch-same prefetch-steps known.in-Some.field-0.now in
-    grind_qf
+    let batch-test = loops.counted_inside batch-loop batch-same batch-steps in
+    let batch-item =
+      loops.counted_item batch-loop batch-same batch-steps known.in-Some.field-0.now in
+    let (has, count) = batch-loop.holds in
+    loops.counted_step batch-loop batch-steps (elim known.after-match-get.branch [
+      | inl kept ↦ rw (kept.wanted-is, kept.runs-is) (has, count)
+      | inr made ↦
+          rw (made.wanted-is, made.runs-is, made.push-else-get.ensures.value,
+              made.push-else-get-2.ensures.value)
+            (λ inputs batches.
+                All-push (HasBatch inputs) _ _ (has inputs batches)
+                  (rw batch-item (batches batch-loop.index _ batch-test)),
+              rw (length-append, length-append) (omega only count))
+    ])
 
-pub back-generators-prefetch-preserved : goal.back-generators-prefetch-preserved-goal
-back-generators-prefetch-preserved known =
-    let prefetch-loop = known.prefetch.invariant in
-    let prefetch-steps : known.prefetch.prefetch-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step prefetch-loop prefetch-steps grind_qf
+pub back-lasting-impl-Linked-first_read-callees-preserved :
+    goal.back-lasting-impl-Linked-first_read-callees-preserved-goal
+back-lasting-impl-Linked-first_read-callees-preserved known = grind (usual, common_steps)
 
-pub back-generators-read-3-requires : goal.back-generators-read-3-requires-goal
-back-generators-read-3-requires known =
-    let prefetch-same : known.into_iter.result ≡ known.ids-ids.result.now = grind_qf in
-    let prefetch-loop = known.prefetch.invariant in
-    let prefetch-holds = prefetch-loop.holds in
-    let prefetch-fits = loops.counted_fits prefetch-loop prefetch-same in
-    let prefetch-steps : known.prefetch.prefetch-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    let prefetch-test = loops.counted_ended prefetch-loop prefetch-same prefetch-steps in
-    let read-2-same : known.into_iter-2.result ≡ known.ids-ids.result.now = grind_qf in
-    let read-2-loop = known.read-2.invariant in
-    let read-2-holds = read-2-loop.holds in
-    let read-2-fits = loops.counted_fits read-2-loop read-2-same in
-    let read-2-steps : known.read-2.read-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    let read-2-test = loops.counted_inside read-2-loop read-2-same read-2-steps in
-    let read-2-item =
-      loops.counted_item read-2-loop read-2-same read-2-steps known.in-Some-next.field-0.now in
-    grind_qf
+pub back-lasting-impl-Linked-first_read-layouts-preserved :
+    goal.back-lasting-impl-Linked-first_read-layouts-preserved-goal
+back-lasting-impl-Linked-first_read-layouts-preserved known = grind (usual, common_steps)
 
-pub back-generators-read-2-preserved : goal.back-generators-read-2-preserved-goal
-back-generators-read-2-preserved known =
-    let read-2-same : known.into_iter-2.result ≡ known.ids-ids.result.now = grind_qf in
-    let read-2-loop = known.read-2.invariant in
-    let read-2-holds = read-2-loop.holds in
-    let read-2-steps : known.read-2.read-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    let read-2-test = loops.counted_inside read-2-loop read-2-same read-2-steps in
-    let read-2-item =
-      loops.counted_item read-2-loop read-2-same read-2-steps known.in-Some-next.field-0.now in
-    loops.counted_step read-2-loop read-2-steps
-      let inputs = inputs_of known.args.db.old in
-        let named = rw known.in_ok-read.is at known.read.ensures.named in
-        let all = rw (← known.ids-ids.ensures.value) at (has_batches inputs _ named) in
-        (search rules,
-          rw known.push.ensures.value (
-            All-push (λ it. HasBatch inputs it.0) _ _ read-2-holds.1
-              (rw read-2-item (all read-2-loop.index _ read-2-test))))
+pub back-lasting-impl-MadeFrom-new_layouts-new-preserved :
+    goal.back-lasting-impl-MadeFrom-new_layouts-new-preserved-goal
+back-lasting-impl-MadeFrom-new_layouts-new-preserved known = grind (usual, common_steps)
 
-pub back-owners-parts-preserved : goal.back-owners-parts-preserved-goal
-back-owners-parts-preserved known =
-    let batches-steps : known.batches.batches-iterator ≡ known.in-Some.field-0
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let holds = HasBatch (inputs_of known.args.db.old) in
-    let assigns = (known.insert.ensures.value bridge.default_hasher).1 in
-    All-Assigns ids.laws known.in-Some-next.field-0 assigns.was_map assigns holds
-      known.parts.invariant
-      (All-head (λ it. holds it.0) _ _ (rw batches-steps at known.batches.invariant.1))
+pub back-lasting-take_edited-mir-made-requires :
+    goal.back-lasting-take_edited-mir-made-requires-goal
+back-lasting-take_edited-mir-made-requires known =
+    rw known.deref-2.ensures.value
+      (known.of-gaps.ensures.has _ (rw known.deref.ensures.value known.all_batches.ensures.value))
 
-pub back-owners-batches-preserved : goal.back-owners-batches-preserved-goal
-back-owners-batches-preserved known =
-    let batches-steps : known.batches.batches-iterator ≡ known.in-Some.field-0
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    (known.parts.invariant,
-      All-tail (λ it. HasBatch (inputs_of known.args.db.old) it.0) _ _
-        (rw batches-steps at known.batches.invariant.1))
+pub back-lasting-update_edited-code-requires : goal.back-lasting-update_edited-code-requires-goal
+back-lasting-update_edited-code-requires known =
+    rw known.deref-4.ensures.value
+      (known.of-gaps.ensures.has _ (rw known.deref-3.ensures.value known.all_batches.ensures.value))

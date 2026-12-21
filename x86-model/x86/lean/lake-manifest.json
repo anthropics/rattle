@@ -1,6 +1,14 @@
-{"version": "1.2.0",
- "packagesDir": ".lake/packages",
- "packages": [],
- "name": "x86",
- "lakeDir": ".lake",
- "fixedToolchain": false}
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+name = "x86"
+defaultTargets = ["X86", "X86Example"]
+leanOptions = { autoImplicit = false }
+
+[[lean_lib]]
+name = "X86"
+globs = ["X86.*"]
+
+[[lean_lib]]
+name = "X86Example"
+srcDir = "../example"
+globs = ["X86Example.+"]

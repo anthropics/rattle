@@ -1,7 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- One face of two clauses covers what two faces cover (docs/kernel/extension-types.md §3: ∨φₕ ⇔ ∨φ'ₕ).
+-- Both clauses, i = 0 ∧ j = 0 and i = 0 ∧ j = 1, set i = 0, so the right endpoint p @ i is a under
+-- each, and the constant path at a fits (docs/kernel/cubical.md, "Entailment and the shape of the
+-- context").
+-- Twin of reject/cubical/FaceLambdaBodyFitsOnlyTheFirstClause.core.antt.
 
-ok : (A : Type 0) (a : A) → Ext (i. A) [i = 0 ∨ i = 1 ↦ a] → Ext (i. A) [i = 1 ↦ a | i = 0 ↦ a]
-ok = λ A a e. e
+ok : (A : Type 0) (a b : A) (p : Path A a b) (i j : 𝕀) → [i = 0 ∧ (j = 0 ∨ j = 1)] → Path A a (p @ i)
+ok = λ A a b p (i j : 𝕀). λ [i = 0 ∧ (j = 0 ∨ j = 1)]. ⟨_⟩ a

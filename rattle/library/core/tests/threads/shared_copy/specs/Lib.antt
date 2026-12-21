@@ -1,12 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-mod specs {𝓁} where
-from RattleLanguage.Syntax use Ty, u8
-from RattleOwnership.Builtin {𝓁} use Scalar
-from RattleOwnership.Name {𝓁} use Name
+//! A borrowed slice can be copied into uninitialized memory, and used again.
 
-pub from Rattle.core.specs use rooms_at, unlisted, values_at
+#![total]
 
-abbrev pub byte : Name
-byte = Scalar (Ty.int u8)
+use core::slice::copy_to_raw;
+
+pub unsafe fn copy_twice(source: &[u8], one: *mut u8, other: *mut u8)
+    requires* { specs.rooms_at specs.byte one (length (specs.unlisted source-model)) }
+    requires* { specs.rooms_at specs.byte other (length (specs.unlisted source-model)) }
+    ensures* { specs.values_at specs.byte one (specs.unlisted source-model) }
+    ensures* { specs.values_at specs.byte other (specs.unlisted source-model) }
+{
+    unsafe {
+        copy_to_raw(source, one);
+        copy_to_raw(source, other);
+    }
+}

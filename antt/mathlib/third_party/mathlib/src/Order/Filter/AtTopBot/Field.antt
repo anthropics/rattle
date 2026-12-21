@@ -1,531 +1,352 @@
--- Copyright (c) 2019 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Johannes Hölzl, Jeremy Avigad, Yury Kudryashov, Patrick Massot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Convergence to ±infinity in linear ordered (semi)fields
+-- # Finiteness and `at_top` and `at_bot` filters
+--
+-- This file contains results on `at_top` and `at_bot` that depend on the finiteness theory
+-- developed in this library.
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_le as Int-has_le, has_lt as Int-has_lt, has_nat_cast as Int-has_nat_cast
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_nontrivial, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
-    Field-to_semifield, Semifield, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_inv_one_class, InvOneClass-to_inv, InvolutiveNeg-to_neg, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    ZPow-to_pow, div-eq-mul-inv, mul-div_assoc, neg-neg, zpow-nat_cast
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
+    has_mul as Nat-has_mul, has_sub as Nat-has_sub
+from mathlib.Algebra.Group.Basic use mul-pow
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add_zero_class, AddZero-to_add, AddZeroClass-to_add_zero, Monoid-to_mul_one_class,
-    Monoid-to_npow, MulOne-to_one, MulOneClass-to_mul_one, NPow-to_pow, mul-one, pow-zero
-from mathlib.Algebra.Group.Semigroup use mul_comm
-from mathlib.Algebra.GroupWithZero.Basic use GroupWithZero-to_division_monoid, inv-mul_cancel_left₀
-from mathlib.Algebra.GroupWithZero.Defs use
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class, zero-mul
-from mathlib.Algebra.GroupWithZero.Units.Basic use mul-div_cancel₀
-from mathlib.Algebra.Order.Group.Unbundled.Basic use neg-pos
-from mathlib.Algebra.Order.GroupWithZero.Basic use
-    MulPosReflectLe-to_mul_pos_reflect_lt, PosMulReflectLe-to_pos_mul_reflect_lt,
-    div-le-div_of_nonneg_right, div-le_iff₀', inv-neg'', inv-pos, mul_nonpos_of_nonpos_of_nonneg,
-    pos_of_mul-pos_left, pow_nonneg
-from mathlib.Algebra.Order.GroupWithZero.Defs use
-    MulPosStrictMono-to_mul_pos_reflect_le, PosMulStrictMono-to_pos_mul_reflect_le
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_left_mono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs as Unbundled
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddGroup-add_left_reflect_le_of_add_left_mono
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing, IsStrictOrderedRing-to_is_ordered_ring,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_no_max_order,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, IsStrictOrderedRing-to_zero_le_one_class
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_non_unital_comm_ring, CommSemiring-to_non_unital_comm_semiring,
-    CommSemiring-to_semiring, Distrib-to_mul, HasDistribNeg-to_involutive_neg,
-    NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, distrib_of_semiring, mul-neg,
-    neg-mul
+    AddMonoid-to_add_zero_class, Monoid-to_npow, NPow-to_pow, one-mul, zero-add
+from mathlib.Algebra.Group.Nat.Defs use
+    Nat-add_monoid, Nat-comm_monoid, Nat-comm_semigroup, Nat-mul_one_class
+from mathlib.Algebra.Group.Semigroup use CommMagma-to_mul, CommSemigroup-to_comm_magma, mul_comm
 from mathlib.Base.Data use ℕ_coded
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Data.Int.Order.Basic use Int-preorder
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
+from mathlib.Base.Solve use nat_ops
+from mathlib.Base.Steps use in_all₂
+from mathlib.Data.Nat.Factorial.Basic use ◌!
 from mathlib.Order.Directed use SemilatticeSup-is_directed_order
 from mathlib.Order.Filter.AtTopBot.Basic use Filter-at_top_ne_bot
 from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
-from mathlib.Order.Filter.Defs use Filter, NeBot, Tendsto
-from mathlib.Order.Max use no_top_order_of_no_max_order
-use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.Filter.Defs use Eventuallyᵖ, Filter, Tendsto, ∀ᶠ, ∃ᶠ
+from mathlib.Order.Max use NoMaxOrder, NoMinOrder, no_top_order_of_no_max_order
+use mathlib.Order.Monotone.Defs.StrictMono
+from mathlib.Order.Nat use Nat-no_max_order
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, ap, false-∨, fun_ext, logic, obtain, or_elim, or_inl, or_inr,
-    out_and, refl, subst, sym, ×_mere, Π_encodes, Π_mere, ℕ, ℤ, ℤ_coded, ↔-false, ↔-true, ∥∥₁_mere,
-    ∨-false, ∨_congr, ∨_self, ≡_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∙◌,
-    ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁
+    Coded, El, El-coded, El-encodes, El-mere, by_em, dec, enc, in_all, obtain, of_eq-true, or_elim,
+    subst⁻¹, suc, zero, Π_coded, Π_encodes, Σ_coded, Ω, Ω_coded, ℕ, ℕ#, ∀ᵖ, ∃, ∥∥₁_map, ∥∥₁_mere,
+    ⊥_mere, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌,
+    ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
     DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder,
-    Nontrivial-to_nonempty, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, distrib_lattice_of_linear_order, le_of_lt, le_refl, lt_asymm,
-    lt_self_iff_false, lt_trichotomy, ne_of_gt, not-le, not-lt_of_ge
-from mathlib.Tactic.Lift use Int-can_lift
-use mathlib.Tactic.Lift.CanLift
+    Nat-distrib_lattice, Nat-has_mod, Nat-inhabited, Nat-linear_order, Nat-nat_pow,
+    Nat-partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_partial_order, Set, Set-has_membership, StrictMono,
+    distrib_lattice_of_linear_order, ge_iff_le, ge_trans, has_pow_nat, le_antisymm, le_of_lt,
+    le_refl, le_rfl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt, nonempty_of_inhabited,
+    not-lt, set_of, ◌∘◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_nat
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ge-at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use and, exists
+pub mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use gt-at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use Filter-mono, and, exists, mono, mp
+  pub from mathlib.Order.Filter.Finite.Eventually use all_Finite
+  pub from mathlib.Order.Filter.Map.Eventually use comap
+
 pub mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use map-at_top-eq_of_gc
-  pub from mathlib.Order.Filter.AtTopBot.Disjoint.Filter use
-      Disjoint-at_bot-at_top, Disjoint-at_top-at_bot
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Filter use not-Tendsto-const-at_top
-  pub from mathlib.Order.Filter.Defs.Filter use map
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot_iff, neg-at_top_iff
-  pub from mathlib.Order.Filter.AtTopBot.Ring.Tendsto use
-      at_top_of_const-mul₀, pow-at_top, pow-at_top_iff
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use
-      Eventually-ge-at_top, Eventually-gt-at_top
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use not-Tendsto
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use
+      exists_lt_of_Tendsto-at_bot, exists_lt_of_Tendsto-at_top, extraction_of_Frequently-at_top
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasAntitoneBasis
+  pub from mathlib.Order.Filter.Basic.Filter use mem-principal_self
+  pub from mathlib.Order.Filter.Finite.Filter use mem-i_inf_of_i_inter
+
+  pub mod HasAntitoneBasis where
+    pub from mathlib.Order.Filter.AtTopBot.Basic.Filter.HasAntitoneBasis use comp-StrictMono
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Eventually-iff
+    pub from mathlib.Order.Filter.Bases.Finite.Filter.HasBasis use i_inf-principal-Finite
+
+pub mod Frequently where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Frequently use at_top
+
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add_right_comm, eq-zero-or-pos, le-add_left, le-add_right, lt_of_succ-le, mul-le-mul_right,
+      pos_of_ne-zero, pow-lt-pow_left, succ-ne-zero, two-mul
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div-add-mod, le-div_iff_mul-le
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+      exists_eq-add_of_le, le-mul_of_pos_right, le_self_pow, mul-lt-mul_of_le_of_lt, one-le_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le-succ, le_of_lt-succ, lt-succ_self, not-lt-zero
+  pub from mathlib.Core.Prelude.Nat use mod-lt, pow-pos
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
+      factorial-le, factorial-mul-pow-le-factorial, factorial-pos, factorial-posᵖ
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
+
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+
+mod Set where
+  pub from mathlib.Data.Set.Finite.Basic.Set use seq_of_forall_Finite_exists
+  pub from mathlib.Data.Set.Finite.Lemmas.Set use exists_max-image, exists_min-image
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iio
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use le_nat
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
 pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃fα : Semifield α⦄
-      ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ where
-    -- ### Multiplication by constant: iff lemmas
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use at_top_mono
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use id, le-comap
 
-    -- If `r` is a positive constant, `λ x. r * f x` tends to infinity along a filter
-    -- if and only if `f` tends to infinity along the same filter.
-    pub const-mul-at_top_of_pos : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r)
-        → Tendsto (λ x. r * f x) l at_top ↔ Tendsto f l at_top
-    const-mul-at_top_of_pos {l} {f} {r} hr = (at_top_of_const-mul₀ hr,
-        λ h. at_top_of_const-mul₀ (inv-pos.1 hr) (subst (λ g. Tendsto g l at_top) (sym e) h))
-      where
-        e : (λ x. r ⁻¹ * (r * f x)) ≡ f
-        e = fun_ext λ x. inv-mul_cancel_left₀ (ne_of_gt hr) (f x)
+mod Root where
+  pub from mathlib.Order.Filter.AtTopBot.Defs use at_top
 
-    -- If `r` is a positive constant, `λ x. f x * r` tends to infinity along a filter
-    -- if and only if `f` tends to infinity along the same filter.
-    pub mul-const-at_top_of_pos : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r)
-        → Tendsto (λ x. f x * r) l at_top ↔ Tendsto f l at_top
-    mul-const-at_top_of_pos {l} {f} {r} hr =
-        subst (λ g. Tendsto g l at_top ↔ Tendsto f l at_top) (sym e) (const-mul-at_top_of_pos hr)
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x * r) λ x. r * f x
-        e = fun_ext λ x. mul_comm (f x) r
+pub mod Eventually where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {p : α → Ω} where
+    pub forall_le-at_bot : ∀ᶠ at_bot (λ (x : α). ∀ᵖ λ (y : α). y ≤ᵖ x →ᵖ p y) ↔ ∀ᶠ at_bot p
+    unfolding Eventuallyᵖ Set Set.Iic at_bot ◌∈ᵖ◌ ◌≤ᵖ◌
+    forall_le-at_bot = (λ h. mono {f = at_bot} h λ x hx. (hx ⬝ x) ⬝ le_rfl {α = α},
+        λ h.
+          obtain
+            ((Filter.HasBasis.Eventually-iff (Filter.HasBasis.i_inf-principal-Finite Set.Iic)).0 h)
+            λ S hS.
+              Filter.mem-i_inf_of_i_inter hS.0 (λ i. Filter.mem-principal_self _)
+                (dec (
+                  Set.Subset.fold λ x hx. in_all₂ λ y hy. hS.1 y (
+                    Set.mem-i_inter.1 λ i.
+                      Set.mem-i_inter.1 λ hi. ge_trans {α = α} (Set.mem-i_inter.0 hx (i, hi)) hy))))
 
-    -- If `r` is a positive constant, `λ x. f x / r` tends to infinity along a filter
-    -- if and only if `f` tends to infinity along the same filter.
-    pub div-const-at_top_of_pos : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r)
-        → Tendsto (λ x. f x / r) l at_top ↔ Tendsto f l at_top
-    div-const-at_top_of_pos {f} {r} hr =
-        rw (fun_ext λ x. div-eq-mul-inv (f x) r) (mul-const-at_top_of_pos (inv-pos.1 hr))
-
-    -- If `f` tends to infinity along a nontrivial filter `l`, then
-    -- `λ x. r * f x` tends to infinity if and only if `𝟘 < r`.
-    pub const-mul-at_top_iff_pos :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_top)
-        → Tendsto (λ x. r * f x) l at_top ↔ 𝟘 < r
-    const-mul-at_top_iff_pos h =
-        (λ hrf. not-le.0 λ hr.
-            obtain
-              (Eventually.exists
-                (Eventually.and (Eventually-ge-at_top h 𝟘) (Eventually-gt-at_top hrf 𝟘)))
-              λ x hx.
-                not-lt_of_ge (mul_nonpos_of_nonpos_of_nonneg hr (out_and hx).0) (out_and hx).1,
-          λ hr. (const-mul-at_top_of_pos hr).1 h)
-
-    -- If `f` tends to infinity along a nontrivial filter `l`, then
-    -- `λ x. f x * r` tends to infinity if and only if `𝟘 < r`.
-    pub mul-const-at_top_iff_pos :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_top)
-        → Tendsto (λ x. f x * r) l at_top ↔ 𝟘 < r
-    mul-const-at_top_iff_pos {f} {r} h =
-        rw (fun_ext λ x. mul_comm (f x) r) (const-mul-at_top_iff_pos h)
-
-    -- If `f` tends to infinity along a nontrivial filter `l`, then `λ x. f x / r` tends to infinity
-    -- if and only if `𝟘 < r`.
-    pub div-const-at_top_iff_pos :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_top)
-        → Tendsto (λ x. f x / r) l at_top ↔ 𝟘 < r
-    div-const-at_top_iff_pos {f} {r} h =
-        rw (fun_ext λ x. div-eq-mul-inv (f x) r) (Iff.trans (mul-const-at_top_iff_pos h) inv-pos)
-
-    -- If `f` tends to infinity along a filter, then `f` multiplied by a positive
-    -- constant (on the left) also tends to infinity. For a version working in `ℕ` or `ℤ`, use
-    -- `Tendsto.const-mul-at_top'` instead.
-    pub const-mul-at_top : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r) (hf : Tendsto f l at_top)
-        → Tendsto (λ x. r * f x) l at_top
-    const-mul-at_top hr hf = (const-mul-at_top_of_pos hr).1 hf
-
-    -- If a function `f` tends to infinity along a filter, then `f` multiplied by a positive
-    -- constant (on the right) also tends to infinity. For a version working in `ℕ` or `ℤ`, use
-    -- `Tendsto.at_top-mul-const'` instead.
-    pub at_top-mul-const : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r) (hf : Tendsto f l at_top)
-        → Tendsto (λ x. f x * r) l at_top
-    at_top-mul-const hr hf = (mul-const-at_top_of_pos hr).1 hf
-
-    -- If a function `f` tends to infinity along a filter, then `f` divided by a positive
-    -- constant also tends to infinity.
-    pub at_top-div-const : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r) (hf : Tendsto f l at_top)
-        → Tendsto (λ x. f x / r) l at_top
-    at_top-div-const {f} {r} hr hf =
-        rw (fun_ext λ x. div-eq-mul-inv (f x) r) (at_top-mul-const (inv-pos.1 hr) hf)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Semifield α⦄ ⦃oα : LinearOrder α⦄
-      ⦃sorα : IsStrictOrderedRing α⦄ where
-    pub const-mul-pow-at_top :
-        {c : α} {n : ℕ} (hn : n ≢ 0) (hc : 𝟘 < c) → Tendsto (λ (x : α). c * x ^ n) at_top at_top
-    const-mul-pow-at_top hn hc = const-mul-at_top hc (pow-at_top hn)
-
-    pub const-mul-pow-at_top_iff :
-        {c : α} {n : ℕ} → Tendsto (λ (x : α). c * x ^ n) at_top at_top ↔ n ≢ 0 × 𝟘 < c
-    const-mul-pow-at_top_iff {c} {n} =
+    pub forall_ge-at_top :
+        ∀ᶠ Root.at_top (λ (x : α). ∀ᵖ λ (y : α). x ≤ᵖ y →ᵖ p y) ↔ ∀ᶠ Root.at_top p
+    unfolding mathlib.Order.Filter.AtTopBot.Defs.at_top Eventuallyᵖ Set Set.Ici ◌∈ᵖ◌ ◌≤ᵖ◌
+    forall_ge-at_top =
         (λ h.
-            (λ e.
-                Filter.not-Tendsto-const-at_top c at_top (
-                  rw (fun_ext λ x. ap (λ m. c * x ^ m) e ∙ ap (c *◌) (pow-zero x) ∙ mul-one c) at
-                    h),
-              obtain
-                (Eventually.exists
-                  (Eventually.and (Eventually-gt-at_top h 𝟘) (Eventually.ge-at_top 𝟘)))
-                λ k hk. pos_of_mul-pos_left (hk ⬝₀) (pow_nonneg (hk ⬝₁) n)),
-          λ h. const-mul-pow-at_top h.0 h.1)
-
-    pub zpow-at_top-at_top : {n : ℤ} (hn : # 0 < n) → Tendsto (λ (x : α). x ^ n) at_top at_top
-    zpow-at_top-at_top {n} hn = obtain (CanLift.prf {cond = λ k. # 0 ≤ᵖ k} n (le_of_lt hn)) λ m e.
-        subst (λ k. Tendsto (λ x. x ^ k) at_top at_top) e
-          (subst (λ g. Tendsto g at_top at_top) (fun_ext λ x. sym (zpow-nat_cast x m))
-            (pow-at_top_iff.1 λ z. absurd (ne_of_gt hn (rw (← e, z) refl))))
-
-pub mod Filter where
-  pub map-div-at_top-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Semifield α⦄ ⦃oα : LinearOrder α⦄
-      ⦃sorα : IsStrictOrderedRing α⦄ (k : α) (hk : 𝟘 < k)
-      → map (λ (a : α). a / k) at_top ≡ at_top
-  map-div-at_top-eq k hk =
-      map-at_top-eq_of_gc (λ b. k * b) 𝟙
-        (Monotone.fold λ a b h. div-le-div_of_nonneg_right h (le_of_lt hk))
-        (λ a b _. div-le_iff₀' hk)
-        λ b _. rw (mul-div_assoc k b k, mul-div_cancel₀ b (ne_of_gt hk)) (le_refl b)
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃fα : Field α⦄
-      ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ where
-    -- If `r` is a positive constant, `λ x. r * f x` tends to negative infinity along a filter
-    -- if and only if `f` tends to negative infinity along the same filter.
-    pub const-mul-at_bot_of_pos : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r)
-        → Tendsto (λ x. r * f x) l at_bot ↔ Tendsto f l at_bot
-    const-mul-at_bot_of_pos {l} {f} {r} hr = Iff.trans (Iff.symm neg-at_top_iff) (
-        Iff.trans
-          (subst (λ g. Tendsto g l at_top ↔ Tendsto (λ x. - f x) l at_top) e
-            (const-mul-at_top_of_pos hr))
-          neg-at_top_iff)
-      where
-        e : ◌≡◌ {A = β → α} (λ x. r * - f x) λ x. - (r * f x)
-        e = fun_ext λ x. mul-neg r (f x)
-
-    -- If `r` is a positive constant, `λ x. f x * r` tends to negative infinity along a filter
-    -- if and only if `f` tends to negative infinity along the same filter.
-    pub mul-const-at_bot_of_pos : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r)
-        → Tendsto (λ x. f x * r) l at_bot ↔ Tendsto f l at_bot
-    mul-const-at_bot_of_pos {l} {f} {r} hr =
-        subst (λ g. Tendsto g l at_bot ↔ Tendsto f l at_bot) (sym e) (const-mul-at_bot_of_pos hr)
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x * r) λ x. r * f x
-        e = fun_ext λ x. mul_comm (f x) r
-
-    -- If `r` is a positive constant, `λ x. f x / r` tends to negative infinity along a filter
-    -- if and only if `f` tends to negative infinity along the same filter.
-    pub div-const-at_bot_of_pos : {l : Filter β} {f : β → α} {r : α} (hr : 𝟘 < r)
-        → Tendsto (λ x. f x / r) l at_bot ↔ Tendsto f l at_bot
-    div-const-at_bot_of_pos {l} {f} {r} hr =
-        subst (λ g. Tendsto g l at_bot ↔ Tendsto f l at_bot) (sym e)
-          (mul-const-at_bot_of_pos (inv-pos.1 hr))
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x / r) λ x. f x * r ⁻¹
-        e = fun_ext λ x. div-eq-mul-inv (f x) r
-
-pub mod Filter where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃fα : Field α⦄
-      ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ {l : Filter β} {f : β → α} {r : α}
-      (hr : r < 𝟘) where
-    -- If `r` is a negative constant, `λ x. r * f x` tends to infinity along a filter `l`
-    -- if and only if `f` tends to negative infinity along `l`.
-    pub tendsto-const-mul-at_top_of_neg : Tendsto (λ x. r * f x) l at_top ↔ Tendsto f l at_bot
-    tendsto-const-mul-at_top_of_neg = Iff.trans (Iff.symm Tendsto.neg-at_bot_iff) (
-        rw (fun_ext λ x. neg-mul r (f x)) at (
-          Tendsto.const-mul-at_bot_of_pos {l = l} {f = f}
-            ((neg-pos ⦃alsmα = Unbundled.add_left_strict_mono_of_add_left_reflect_le α⦄).1 hr)))
-
-    -- If `r` is a negative constant, `λ x. r * f x` tends to negative infinity along a filter `l`
-    -- if and only if `f` tends to infinity along `l`.
-    pub tendsto-const-mul-at_bot_of_neg : Tendsto (λ x. r * f x) l at_bot ↔ Tendsto f l at_top
-    tendsto-const-mul-at_bot_of_neg = Iff.trans (Iff.symm Tendsto.neg-at_top_iff) (
-        rw (fun_ext λ x. neg-mul r (f x)) at (
-          Tendsto.const-mul-at_top_of_pos {l = l} {f = f}
-            ((neg-pos ⦃alsmα = Unbundled.add_left_strict_mono_of_add_left_reflect_le α⦄).1 hr)))
-
-pub mod Tendsto where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃fα : Field α⦄
-      ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ where
-    -- If `r` is a negative constant, `λ x. f x * r` tends to infinity along a filter `l`
-    -- if and only if `f` tends to negative infinity along `l`.
-    pub mul-const-at_top_of_neg : {l : Filter β} {f : β → α} {r : α} (hr : r < 𝟘)
-        → Tendsto (λ x. f x * r) l at_top ↔ Tendsto f l at_bot
-    mul-const-at_top_of_neg {f} {r} hr =
-        rw (fun_ext λ x. mul_comm (f x) r) (Filter.tendsto-const-mul-at_top_of_neg hr)
-
-    -- If `r` is a negative constant, `λ x. f x / r` tends to infinity along a filter `l`
-    -- if and only if `f` tends to negative infinity along `l`.
-    pub div-const-at_top_of_neg : {l : Filter β} {f : β → α} {r : α} (hr : r < 𝟘)
-        → Tendsto (λ x. f x / r) l at_top ↔ Tendsto f l at_bot
-    div-const-at_top_of_neg {f} {r} hr =
-        rw (fun_ext λ x. div-eq-mul-inv (f x) r) (mul-const-at_top_of_neg (inv-neg''.1 hr))
-
-    -- If `r` is a negative constant, `λ x. f x * r` tends to negative infinity along a filter `l`
-    -- if and only if `f` tends to infinity along `l`.
-    pub mul-const-at_bot_of_neg : {l : Filter β} {f : β → α} {r : α} (hr : r < 𝟘)
-        → Tendsto (λ x. f x * r) l at_bot ↔ Tendsto f l at_top
-    mul-const-at_bot_of_neg {l} {f} {r} hr =
-        subst (λ g. Tendsto g l at_bot ↔ Tendsto f l at_top) (sym e)
-          (Filter.tendsto-const-mul-at_bot_of_neg hr)
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x * r) λ x. r * f x
-        e = fun_ext λ x. mul_comm (f x) r
-
-    -- If `r` is a negative constant, `λ x. f x / r` tends to negative infinity along a filter `l`
-    -- if and only if `f` tends to infinity along `l`.
-    pub div-const-at_bot_of_neg : {l : Filter β} {f : β → α} {r : α} (hr : r < 𝟘)
-        → Tendsto (λ x. f x / r) l at_bot ↔ Tendsto f l at_top
-    div-const-at_bot_of_neg {f} {r} hr = rw e (mul-const-at_bot_of_neg (inv-neg''.1 hr))
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x / r) λ x. f x * r ⁻¹
-        e = fun_ext λ x. div-eq-mul-inv (f x) r
-
-    -- The function `λ x. r * f x` tends to infinity along a nontrivial filter
-    -- if and only if `r > 𝟘` and `f` tends to infinity or `r < 𝟘` and `f` tends to negative
-    -- infinity.
-    pub const-mul-at_top_iff : {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄
-        → Tendsto (λ x. r * f x) l at_top ↔ 𝟘 < r × Tendsto f l at_top ∨₁ r < 𝟘 × Tendsto f l at_bot
-    const-mul-at_top_iff {l} {f} {r} =
-        or_elim (lt_trichotomy r 𝟘)
-          (λ hr.
-            simp (Filter.tendsto-const-mul-at_top_of_neg hr, ↔-false (lt_asymm hr), ↔-true hr,
-                false-∨, logic)
-              tt)
+            mono {f = mathlib.Order.Filter.AtTopBot.Defs.at_top} h
+              λ x hx. (hx ⬝ x) ⬝ le_rfl {α = α},
           λ h.
-            or_elim h
+            obtain
+              ((Filter.HasBasis.Eventually-iff (Filter.HasBasis.i_inf-principal-Finite Set.Ici)).0
+                h)
+              λ S hS.
+                Filter.mem-i_inf_of_i_inter hS.0 (λ i. Filter.mem-principal_self _)
+                  (dec (
+                    Set.Subset.fold λ x hx. in_all₂ λ y hy. hS.1 y (
+                      Set.mem-i_inter.1 λ i.
+                        Set.mem-i_inter.1
+                          λ hi. le_trans {α = α} (Set.mem-i_inter.0 hx (i, hi)) hy))))
+
+pub mod Tendsto where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄
+      {l : Filter α} {p : β → Ω} {f : α → β} where
+    pub Eventually-forall_le-at_bot :
+        (hf : Tendsto f l at_bot) (h_evtl : ∀ᶠ at_bot p) → ∀ᶠ l λ x. ∀ᵖ λ (y : β). y ≤ᵖ f x →ᵖ p y
+    Eventually-forall_le-at_bot hf h_evtl =
+        Eventually.Filter-mono (Tendsto.le-comap hf)
+          (Eventually.comap (Eventually.forall_le-at_bot.1 h_evtl) f)
+
+    pub Eventually-forall_ge-at_top :
+        (hf : Tendsto f l at_top) (h_evtl : ∀ᶠ at_top p) → ∀ᶠ l λ x. ∀ᵖ λ (y : β). f x ≤ᵖ y →ᵖ p y
+    Eventually-forall_ge-at_top hf h_evtl =
+        Eventually.Filter-mono (Tendsto.le-comap hf)
+          (Eventually.comap (Eventually.forall_ge-at_top.1 h_evtl) f)
+
+pub mod Filter where
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ where
+    -- ### Sequences
+
+    -- If `u` is a sequence which is unbounded above,
+    -- then after any point, it reaches a value strictly greater than all previous values.
+    pub high_scores : ⦃nmoβ : NoMaxOrder β⦄ {u : ℕ → β} (hu : Tendsto u at_top at_top) (N : ℕ)
+        → ∃ λ (n : ℕ). n ≥ N × ((k : ℕ) → k < n → u k < u n)
+    unfolding Set ◌∈ᵖ◌
+    high_scores {u} hu N =
+        obtain
+          (Set.exists_max-image (set_of λ i. i ≤ᵖ N) u (Set.Finite.le_nat N)
+            (Set.Nonempty.fold (∣ (N, le_refl N) ∣₁)))
+          λ k hk.
+            obtain (exists_lt_of_Tendsto-at_top hu N (u k))
+              λ n0 hn0. go k (λ j hj. hk.1 j (le_of_lt hj)) n0 n0 (le_refl n0) hn0.0 hn0.1
+      where
+        fin : (k : ℕ)
+            → ((j : ℕ) → j < N → u j ≤ u k)
+            → (n : ℕ) → N ≤ n
+            → u k < u n
+            → ¬ (∃ λ m. m < n × N ≤ m × u k < u m)
+            → ∃ λ n. n ≥ N × ((j : ℕ) → j < n → u j < u n)
+        fin k hk n hN hl ne = ∣ (n, (hN,
+            λ j hj.
+              by_em (j < N) (λ h. lt_of_le_of_lt (hk j h) hl)
+                λ h. lt_of_le_of_lt (not-lt.0 λ c. ne (∣ (j, (hj, not-lt.0 h, c)) ∣₁)) hl)) ∣₁
+
+        go : (k : ℕ)
+            → ((j : ℕ) → j < N → u j ≤ u k)
+            → (f n : ℕ) → n ≤ f
+            → N ≤ n
+            → u k < u n
+            → ∃ λ n. n ≥ N × ((j : ℕ) → j < n → u j < u n)
+        go k hk zero n hf hN hl =
+            fin k hk n hN hl λ e. obtain e λ m hm. Nat.not-lt-zero m (lt_of_lt_of_le hm.0 hf)
+        go k hk (suc f) n hf hN hl =
+            by_em (∃ λ m. m < n × N ≤ m × u k < u m)
+              (λ e.
+                obtain e λ m hm. go k hk f m (Nat.le_of_lt-succ (lt_of_lt_of_le hm.0 hf)) hm.1 hm.2)
+              (fin k hk n hN hl)
+
+    -- If `u` is a sequence which is unbounded below,
+    -- then after any point, it reaches a value strictly smaller than all previous values.
+    pub low_scores : ⦃nmoβ : NoMinOrder β⦄ {u : ℕ → β} (hu : Tendsto u at_top at_bot) (N : ℕ)
+        → ∃ λ (n : ℕ). n ≥ N × ((k : ℕ) → k < n → u n < u k)
+    unfolding Set ◌∈ᵖ◌
+    low_scores {u} hu N =
+        obtain
+          (Set.exists_min-image (set_of λ i. i ≤ᵖ N) u (Set.Finite.le_nat N)
+            (Set.Nonempty.fold (∣ (N, le_refl N) ∣₁)))
+          λ k hk.
+            obtain (exists_lt_of_Tendsto-at_bot hu N (u k))
+              λ n0 hn0. go k (λ j hj. hk.1 j (le_of_lt hj)) n0 n0 (le_refl n0) hn0.0 hn0.1
+      where
+        fin : (k : ℕ)
+            → ((j : ℕ) → j < N → u k ≤ u j)
+            → (n : ℕ) → N ≤ n
+            → u n < u k
+            → ¬ (∃ λ m. m < n × N ≤ m × u m < u k)
+            → ∃ λ n. n ≥ N × ((j : ℕ) → j < n → u n < u j)
+        fin k hk n hN hl ne = ∣ (n, (hN,
+            λ j hj.
+              by_em (j < N) (λ h. lt_of_lt_of_le hl (hk j h))
+                λ h. lt_of_lt_of_le hl (not-lt.0 λ c. ne (∣ (j, (hj, not-lt.0 h, c)) ∣₁)))) ∣₁
+
+        go : (k : ℕ)
+            → ((j : ℕ) → j < N → u k ≤ u j)
+            → (f n : ℕ) → n ≤ f
+            → N ≤ n
+            → u n < u k
+            → ∃ λ n. n ≥ N × ((j : ℕ) → j < n → u n < u j)
+        go k hk zero n hf hN hl =
+            fin k hk n hN hl λ e. obtain e λ m hm. Nat.not-lt-zero m (lt_of_lt_of_le hm.0 hf)
+        go k hk (suc f) n hf hN hl =
+            by_em (∃ λ m. m < n × N ≤ m × u m < u k)
+              (λ e.
+                obtain e λ m hm. go k hk f m (Nat.le_of_lt-succ (lt_of_lt_of_le hm.0 hf)) hm.1 hm.2)
+              (fin k hk n hN hl)
+
+pub mod Frequently where
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ where
+    -- If `u` is a sequence which is unbounded above, then it frequently reaches a value strictly
+    -- greater than all previous values.
+    pub high_scores : ⦃nmoβ : NoMaxOrder β⦄ {u : ℕ → β} (hu : Tendsto u Root.at_top Root.at_top)
+        → ∃ᶠ Root.at_top λ (n : ℕ). ∀ᵖ λ (k : ℕ). k <ᵖ n →ᵖ u k <ᵖ u n
+    high_scores {u} hu = at_top.1 λ a.
+        ∥∥₁_map (Filter.high_scores hu a)
+          λ (n, (hn, hk)). (n, (ge_iff_le.0 hn, let g : (k : ℕ) → k < n → u k < u n = hk in enc g))
+
+    -- If `u` is a sequence which is unbounded below, then it frequently reaches a value strictly
+    -- smaller than all previous values.
+    pub low_scores : ⦃nmoβ : NoMinOrder β⦄ {u : ℕ → β} (hu : Tendsto u Root.at_top at_bot)
+        → ∃ᶠ Root.at_top λ (n : ℕ). ∀ᵖ λ (k : ℕ). k <ᵖ n →ᵖ u n <ᵖ u k
+    low_scores hu =
+        at_top.1
+          λ a. ∥∥₁_map (Filter.low_scores hu a) λ (n, (hn, hk)). (n, (ge_iff_le.0 hn, enc hk))
+
+pub mod Filter where
+  pub StrictMono-subseq_of_Tendsto-at_top {ℓ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ ⦃nmoβ : NoMaxOrder β⦄ {u : ℕ → β}
+      (hu : Tendsto u at_top at_top)
+      → ∃ λ (φ : ℕ → ℕ). StrictMono φ × StrictMono (u ∘ φ)
+  StrictMono-subseq_of_Tendsto-at_top hu =
+      obtain (extraction_of_Frequently-at_top (Frequently.high_scores hu)) λ φ hh.
+        ∣ (φ, (hh.0, StrictMono.fold λ a b hab. hh.1 b ⬝ φ a ⬝ StrictMono.unfold hh.0 a b hab)) ∣₁
+
+  pub StrictMono-subseq_of_id-le :
+      {u : ℕ → ℕ} (hu : (n : ℕ) → n ≤ u n) → ∃ λ (φ : ℕ → ℕ). StrictMono φ × StrictMono (u ∘ φ)
+  StrictMono-subseq_of_id-le hu =
+      StrictMono-subseq_of_Tendsto-at_top (Tendsto.at_top_mono hu Tendsto.id)
+
+pub mod Eventually where
+  pub at_top_of_arithmetic :
+      {p : ℕ → Ω} {n : ℕ} (hn : n ≢ 0)
+      (hp : (k : ℕ) → k < n → ∀ᶠ Root.at_top λ (a : ℕ). p (n * a + k))
+      → ∀ᶠ Root.at_top p
+  at_top_of_arithmetic {p} {n} hn hp = obtain (H n le_rfl) λ M hM. at_top.1 (
+      ∣ (n * M,
+        λ b hb. rw (← Nat.div-add-mod b n) (
+          hM (b % n) (Nat.mod-lt b (Nat.pos_of_ne-zero hn)) (b / n)
+            ((Nat.le-div_iff_mul-le (Nat.pos_of_ne-zero hn)).1 (rw (mul_comm M n) hb)))) ∣₁)
+    where
+      H : (m : ℕ) → m ≤ n → ∃ λ (M : ℕ). (k : ℕ) → k < m → (b : ℕ) → M ≤ b → El (p (n * b + k))
+      H zero hm = ∣ (0, λ k hk. absurd (Nat.not-lt-zero k hk)) ∣₁
+      H (suc m) hm = obtain (H m (le_of_lt (Nat.lt_of_succ-le hm))) λ M hM.
+          obtain (at_top.0 (hp m (Nat.lt_of_succ-le hm))) λ A hA. ∣ (M + A,
+            λ k hk b hb.
+              by_em (k < m) (λ h. hM k h b (le_trans (Nat.le-add_right M A) hb))
+                λ h.
+                  rw (le_antisymm (Nat.le_of_lt-succ hk) (not-lt.0 h))
+                    (hA b (le_trans (Nat.le-add_left A M) hb))) ∣₁
+
+pub mod Filter where
+  pub mod HasAntitoneBasis where
+    -- Given an antitone basis `s : ℕ → Set α` of a filter, extract an antitone subbasis `s ∘ φ`,
+    -- `φ : ℕ → ℕ`, such that `m < n` implies `r (φ m) (φ n)`. This lemma can be used to extract an
+    -- antitone basis with basis sets decreasing "sufficiently fast".
+    pub subbasis_with_rel {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {f : Filter α} {s : ℕ → Set α} (hs : HasAntitoneBasis f s)
+        {r : ℕ → ℕ → Ω} (hr : (m : ℕ) → ∀ᶠ at_top (r m))
+        → ∃ λ (φ : ℕ → ℕ).
+          StrictMono φ × (((m n : ℕ) → m < n → El (r (φ m) (φ n))) × HasAntitoneBasis f (s ∘ φ))
+    subbasis_with_rel hs hr =
+        obtain
+          (Set.seq_of_forall_Finite_exists λ t ht.
+            Eventually.exists
+              ((Eventually.all_Finite ht).1 λ m _. Eventually.and (Eventually.gt-at_top m) (hr m)))
+          λ φ hφ.
+            let sm =
+              StrictMono.fold
+                λ a b hab. (hφ b ⬝ φ a ⬝ Set.mem-image_of_mem φ (Set.mem-Iio.1 hab)) ⬝₀ in
+            ∣ (φ, (sm, (λ m n h. (hφ n ⬝ φ m ⬝ Set.mem-image_of_mem φ (Set.mem-Iio.1 h)) ⬝₁,
+              comp-StrictMono hs sm))) ∣₁
+
+pub mod Nat where
+  pub Eventually-pow-lt-factorial-sub : (c d : ℕ) → ∀ᶠ at_top λ (n : ℕ). c ^ n <ᵖ (n - d) !
+  unfolding Subtype.denumerable pow pred shift_left shift_right sub
+  Eventually-pow-lt-factorial-sub c d = Eventually.at_top.1 (
+      ∣ (2 * (c ^ₙ 2 + d + 1),
+        λ _ hn. obtain (exists_eq-add_of_le hn) λ d' h.
+          subst⁻¹ (λ n. El (c ^ n <ᵖ (n - d) !)) h
+            (or_elim (eq-zero-or-pos c)
               (λ h. rw h (
-                simp (zero-mul {M₀ = α} _, ↔-false (Filter.not-Tendsto-const-at_top (𝟘 {α = α}) l),
-                    lt_self_iff_false, ∨_self, logic)
-                  tt))
-              λ hr.
-                simp (const-mul-at_top_of_pos {l = l} {f = f} hr, ↔-true hr, ↔-false (lt_asymm hr),
-                    ∨-false, logic)
-                  tt
+                of_eq-true (
+                  grind only (zero-add {M = ℕ} _, two-mul, add_right_comm d 1 (d + 1),
+                    add_right_comm (d + d + 1) 1 d', add_right_comm (d + d) 1 d', factorial-posᵖ))))
+              λ c0.
+                let s = 2 * (c ^ₙ 2 + d + 1) + d' in
+                let k = c ^ₙ 2 + d' + d + 1 in
+                let e₁ : c ^ s * c ^ d' ≡ (c ^ₙ 2) ^ k = simp nat_ops (by_nat (reify terms) tt) in
+                let e₂ : s - d ≡ c ^ₙ 2 + k + 1 = omega nat_arith in
+                let g : c ^ s * c ^ d' < (s - d) ! =
+                  rw (e₁, e₂)
+                    (lt_of_lt_of_le
+                      (lt_of_lt_of_le {a = (c ^ₙ 2) ^ k}
+                        (rw (← one-mul ((c ^ₙ 2) ^ k)) (
+                          mul-lt-mul_of_le_of_lt (one-le_of_lt (factorial-pos (c ^ₙ 2)))
+                            (pow-lt-pow_left (lt-succ_self (c ^ₙ 2))
+                              (succ-ne-zero (c ^ₙ 2 + d' + d)))
+                            (factorial-pos (c ^ₙ 2))))
+                        (factorial-mul-pow-le-factorial {m = c ^ₙ 2} {n = k}))
+                      (factorial-le (le-succ (c ^ₙ 2 + k)))) in
+                lt_of_le_of_lt (le-mul_of_pos_right (c ^ s) (pow-pos {n = d'} c0)) g)) ∣₁)
 
-    -- The function `λ x. f x * r` tends to infinity along a nontrivial filter
-    -- if and only if `r > 𝟘` and `f` tends to infinity or `r < 𝟘` and `f` tends to negative
-    -- infinity.
-    pub mul-const-at_top_iff : {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄
-        → Tendsto (λ x. f x * r) l at_top ↔ 𝟘 < r × Tendsto f l at_top ∨₁ r < 𝟘 × Tendsto f l at_bot
-    mul-const-at_top_iff {f} {r} = rw e const-mul-at_top_iff
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x * r) λ x. r * f x
-        e = fun_ext λ x. mul_comm (f x) r
-
-    -- The function `λ x. f x / r` tends to infinity along a nontrivial filter
-    -- if and only if `r > 𝟘` and `f` tends to infinity or `r < 𝟘` and `f` tends to negative
-    -- infinity.
-    pub div-const-at_top_iff : {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄
-        → Tendsto (λ x. f x / r) l at_top ↔ 𝟘 < r × Tendsto f l at_top ∨₁ r < 𝟘 × Tendsto f l at_bot
-    div-const-at_top_iff {f} {r} =
-        Iff.trans (rw e mul-const-at_top_iff)
-          (Iff.or (Iff.and inv-pos Iff.rfl) (Iff.and inv-neg'' Iff.rfl))
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x / r) λ x. f x * r ⁻¹
-        e = fun_ext λ x. div-eq-mul-inv (f x) r
-
-    -- The function `λ x. r * f x` tends to negative infinity along a nontrivial filter
-    -- if and only if `r > 𝟘` and `f` tends to negative infinity or `r < 𝟘` and `f` tends to
-    -- infinity.
-    pub const-mul-at_bot_iff : {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄
-        → Tendsto (λ x. r * f x) l at_bot ↔ 𝟘 < r × Tendsto f l at_bot ∨₁ r < 𝟘 × Tendsto f l at_top
-    const-mul-at_bot_iff {f} {r} ⦃nel⦄ =
-        simp (← neg-at_top_iff, ← mul-neg {α = α} _,
-            const-mul-at_top_iff {f = λ x. - f x} {r = r} ⦃nel = nel⦄, neg-neg {G = α} _, ∨_congr)
-          Iff.rfl
-
-    -- The function `λ x. f x * r` tends to negative infinity along a nontrivial filter
-    -- if and only if `r > 𝟘` and `f` tends to negative infinity or `r < 𝟘` and `f` tends to
-    -- infinity.
-    pub mul-const-at_bot_iff : {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄
-        → Tendsto (λ x. f x * r) l at_bot ↔ 𝟘 < r × Tendsto f l at_bot ∨₁ r < 𝟘 × Tendsto f l at_top
-    mul-const-at_bot_iff {f} {r} = rw e const-mul-at_bot_iff
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x * r) λ x. r * f x
-        e = fun_ext λ x. mul_comm (f x) r
-
-    -- The function `λ x. f x / r` tends to negative infinity along a nontrivial filter
-    -- if and only if `r > 𝟘` and `f` tends to negative infinity or `r < 𝟘` and `f` tends to
-    -- infinity.
-    pub div-const-at_bot_iff : {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄
-        → Tendsto (λ x. f x / r) l at_bot ↔ 𝟘 < r × Tendsto f l at_bot ∨₁ r < 𝟘 × Tendsto f l at_top
-    div-const-at_bot_iff {f} {r} =
-        Iff.trans (rw e mul-const-at_bot_iff)
-          (Iff.or (Iff.and inv-pos Iff.rfl) (Iff.and inv-neg'' Iff.rfl))
-      where
-        e : ◌≡◌ {A = β → α} (λ x. f x / r) λ x. f x * r ⁻¹
-        e = fun_ext λ x. div-eq-mul-inv (f x) r
-
-    -- If `f` tends to negative infinity along a nontrivial filter `l`,
-    -- then `λ x. r * f x` tends to infinity if and only if `r < 𝟘`.
-    pub const-mul-at_top_iff_neg :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_bot)
-        → Tendsto (λ x. r * f x) l at_top ↔ r < 𝟘
-    const-mul-at_top_iff_neg {l} {f} {r} h = Iff.trans const-mul-at_top_iff (k, λ n. or_inr (n, h))
-      where
-        k : 𝟘 < r × Tendsto f l at_top ∨₁ r < 𝟘 × Tendsto f l at_bot → r < 𝟘
-        k o = or_elim o (λ p. absurd (not-Tendsto h Filter.Disjoint-at_bot-at_top p.1)) λ p. p.0
-
-    -- If `f` tends to negative infinity along a nontrivial filter `l`,
-    -- then `λ x. f x * r` tends to infinity if and only if `r < 𝟘`.
-    pub mul-const-at_top_iff_neg :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_bot)
-        → Tendsto (λ x. f x * r) l at_top ↔ r < 𝟘
-    mul-const-at_top_iff_neg {f} {r} h =
-        rw (fun_ext λ x. mul_comm (f x) r) (const-mul-at_top_iff_neg h)
-
-    -- If `f` tends to negative infinity along a nontrivial filter `l`,
-    -- then `λ x. f x / r` tends to infinity if and only if `r < 𝟘`.
-    pub div-const-at_top_iff_neg :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_bot)
-        → Tendsto (λ x. f x / r) l at_top ↔ r < 𝟘
-    div-const-at_top_iff_neg {f} {r} h =
-        rw (fun_ext λ x. div-eq-mul-inv (f x) r) (Iff.trans (mul-const-at_top_iff_neg h) inv-neg'')
-
-    -- If `f` tends to negative infinity along a nontrivial filter `l`, then
-    -- `λ x. r * f x` tends to negative infinity if and only if `𝟘 < r`.
-    pub const-mul-at_bot_iff_pos :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_bot)
-        → Tendsto (λ x. r * f x) l at_bot ↔ 𝟘 < r
-    const-mul-at_bot_iff_pos h =
-        let n = not-Tendsto h Filter.Disjoint-at_bot-at_top in
-        Iff.trans const-mul-at_bot_iff
-          (λ o. or_elim o (λ p. p.0) λ p. absurd (n p.1), λ p. or_inl (p, h))
-
-    -- If `f` tends to negative infinity along a nontrivial filter `l`, then
-    -- `λ x. f x * r` tends to negative infinity if and only if `𝟘 < r`.
-    pub mul-const-at_bot_iff_pos :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_bot)
-        → Tendsto (λ x. f x * r) l at_bot ↔ 𝟘 < r
-    mul-const-at_bot_iff_pos {f} {r} h =
-        rw (fun_ext λ x. mul_comm (f x) r) (const-mul-at_bot_iff_pos h)
-
-    -- If `f` tends to negative infinity along a nontrivial filter `l`, then
-    -- `λ x. f x / r` tends to negative infinity if and only if `𝟘 < r`.
-    pub div-const-at_bot_iff_pos :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_bot)
-        → Tendsto (λ x. f x / r) l at_bot ↔ 𝟘 < r
-    div-const-at_bot_iff_pos {f} {r} h =
-        rw (fun_ext λ x. div-eq-mul-inv (f x) r) (Iff.trans (mul-const-at_bot_iff_pos h) inv-pos)
-
-    -- If `f` tends to infinity along a nontrivial filter,
-    -- `λ x. r * f x` tends to negative infinity if and only if `r < 𝟘`.
-    pub const-mul-at_bot_iff_neg :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_top)
-        → Tendsto (λ x. r * f x) l at_bot ↔ r < 𝟘
-    const-mul-at_bot_iff_neg h =
-        let n = not-Tendsto h Filter.Disjoint-at_top-at_bot in
-        Iff.trans const-mul-at_bot_iff
-          (λ o. or_elim o (λ p. absurd (n p.1)) λ p. p.0, λ p. or_inr (p, h))
-
-    -- If `f` tends to infinity along a nontrivial filter,
-    -- `λ x. f x * r` tends to negative infinity if and only if `r < 𝟘`.
-    pub mul-const-at_bot_iff_neg :
-        {l : Filter β} {f : β → α} {r : α} ⦃nel : NeBot l⦄ (h : Tendsto f l at_top)
-        → Tendsto (λ x. f x * r) l at_bot ↔ r < 𝟘
-    mul-const-at_bot_iff_neg {f} {r} h =
-        rw (fun_ext λ x. mul_comm (f x) r) (const-mul-at_bot_iff_neg h)
-
-    mod _ {l : Filter β} {f : β → α} {r : α} where
-      -- If `f` tends to infinity along a nontrivial filter,
-      -- `λ x. f x / r` tends to negative infinity if and only if `r < 𝟘`.
-      pub div-const-at_bot_iff_neg :
-          ⦃nel : NeBot l⦄ (h : Tendsto f l at_top) → Tendsto (λ x. f x / r) l at_bot ↔ r < 𝟘
-      div-const-at_bot_iff_neg h =
-          rw (fun_ext λ x. div-eq-mul-inv (f x) r)
-            (Iff.trans (mul-const-at_bot_iff_neg h) inv-neg'')
-
-      -- If a function `f` tends to infinity along a filter,
-      -- then `f` multiplied by a negative constant (on the left) tends to negative infinity.
-      pub const-mul-at_top_of_neg :
-          (hr : r < 𝟘) (hf : Tendsto f l at_top) → Tendsto (λ x. r * f x) l at_bot
-      const-mul-at_top_of_neg hr hf = (Filter.tendsto-const-mul-at_bot_of_neg hr).1 hf
-
-      -- If a function `f` tends to infinity along a filter,
-      -- then `f` multiplied by a negative constant (on the right) tends to negative infinity.
-      pub at_top-mul-const_of_neg :
-          (hr : r < 𝟘) (hf : Tendsto f l at_top) → Tendsto (λ x. f x * r) l at_bot
-      at_top-mul-const_of_neg hr hf = (mul-const-at_bot_of_neg hr).1 hf
-
-      -- If a function `f` tends to infinity along a filter,
-      -- then `f` divided by a negative constant tends to negative infinity.
-      pub at_top-div-const_of_neg :
-          (hr : r < 𝟘) (hf : Tendsto f l at_top) → Tendsto (λ x. f x / r) l at_bot
-      at_top-div-const_of_neg hr hf = (div-const-at_bot_of_neg hr).1 hf
-
-      -- If a function `f` tends to negative infinity along a filter, then `f` multiplied by
-      -- a positive constant (on the left) also tends to negative infinity.
-      pub const-mul-at_bot :
-          (hr : 𝟘 < r) (hf : Tendsto f l at_bot) → Tendsto (λ x. r * f x) l at_bot
-      const-mul-at_bot hr hf = (const-mul-at_bot_of_pos hr).1 hf
-
-      -- If a function `f` tends to negative infinity along a filter, then `f` multiplied by
-      -- a positive constant (on the right) also tends to negative infinity.
-      pub at_bot-mul-const :
-          (hr : 𝟘 < r) (hf : Tendsto f l at_bot) → Tendsto (λ x. f x * r) l at_bot
-      at_bot-mul-const hr hf = (mul-const-at_bot_of_pos hr).1 hf
-
-      -- If a function `f` tends to negative infinity along a filter, then `f` divided by
-      -- a positive constant also tends to negative infinity.
-      pub at_bot-div-const :
-          (hr : 𝟘 < r) (hf : Tendsto f l at_bot) → Tendsto (λ x. f x / r) l at_bot
-      at_bot-div-const hr hf = (div-const-at_bot_of_pos hr).1 hf
-
-      -- If a function `f` tends to negative infinity along a filter,
-      -- then `f` multiplied by a negative constant (on the left) tends to positive infinity.
-      pub const-mul-at_bot_of_neg :
-          (hr : r < 𝟘) (hf : Tendsto f l at_bot) → Tendsto (λ x. r * f x) l at_top
-      const-mul-at_bot_of_neg hr hf = (Filter.tendsto-const-mul-at_top_of_neg hr).1 hf
-
-      -- If a function tends to negative infinity along a filter,
-      -- then `f` multiplied by a negative constant (on the right) tends to positive infinity.
-      pub at_bot-mul-const_of_neg :
-          (hr : r < 𝟘) (hf : Tendsto f l at_bot) → Tendsto (λ x. f x * r) l at_top
-      at_bot-mul-const_of_neg hr hf = (mul-const-at_top_of_neg hr).1 hf
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃oα : LinearOrder α⦄
-      ⦃sorα : IsStrictOrderedRing α⦄ {c : α} {n : ℕ} where
-    pub neg-const-mul-pow-at_top :
-        (hn : n ≢ 0) (hc : c < 𝟘) → Tendsto (λ (x : α). c * x ^ n) at_top at_bot
-    neg-const-mul-pow-at_top hn hc = const-mul-at_top_of_neg hc (pow-at_top hn)
-
-    pub const-mul-pow-at_bot_iff : Tendsto (λ (x : α). c * x ^ n) at_top at_bot ↔ n ≢ 0 × c < 𝟘
-    const-mul-pow-at_bot_iff = Iff.trans (Iff.symm neg-at_top_iff) (
-        rw (fun_ext λ (x : α). sym (neg-mul c (x ^ n))) (
-          Iff.trans const-mul-pow-at_top_iff (
-            Iff.and Iff.rfl
-              (neg-pos ⦃alsmα = Unbundled.add_left_strict_mono_of_add_left_reflect_le α⦄))))
+  pub Eventually-mul-pow-lt-factorial-sub :
+      (a c d : ℕ) → ∀ᶠ at_top λ (n : ℕ). a * c ^ n <ᵖ (n - d) !
+  Eventually-mul-pow-lt-factorial-sub a c d = Eventually.mp (Eventually.gt-at_top (ℕ# 0)) (
+      Eventually.mono (Eventually-pow-lt-factorial-sub (a * c) d) λ n hn. in_all λ hn0.
+        lt_of_le_of_lt (mul-le-mul_right (c ^ n) (le_self_pow (ne_of_gt hn0) a))
+          (rw (mul-pow a c n) at hn))

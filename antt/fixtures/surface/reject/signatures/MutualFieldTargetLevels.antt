@@ -1,15 +1,26 @@
--- expect: reject [NotASignature] Chain
--- message: takes no level arguments: inside its declaration `Node` is always at the declaration's own levels
+-- expect: reject [Scope] EvenNat
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A constructor's target, and a recursive field's, is the sort applied to its parameters and
--- indices; its universe levels are the declaration's own and are never written there
--- (docs/elaborator/s4 §4.9, §4.12). Here a field of `link` targets the sibling `Node` with an
--- explicit level argument.
-mutual
-  data Node {ℓ} (A : Type ℓ) : Type ℓ where
-    leaf : A → Node A
-    inner : Chain A → Node A
-  data Chain {ℓ} (A : Type ℓ) : Type ℓ where
-    stop : Chain A
-    link : Node {ℓ} A → Chain A → Chain A
+-- A `mutual` block holds data declarations only or definitions only (docs/elaborator/
+-- s4-bidirectional-rules.md, the `mutual` bullet). Here the data declaration `EvenNat` mentions
+-- the block's function `IsEven`, but neither `IsEven` nor anything it uses mentions `EvenNat`: the
+-- data type and the function are not defined through each other, so this is NOT
+-- induction-recursion — the block merely has to be split in order, `IsEven` before `EvenNat`,
+-- and the refusal, located at the mention and reported under `EvenNat`, says so (compare reject/signatures/InductionRecursion.antt, where
+-- the function does lead back). Every member of the block is rejected.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data ⊤ : Type 0 where
+  tt : ⊤
+
+data ⊥ : Type 0 where
+
+abbrev mutual
+  data EvenNat : Type 0 where
+    mk : (n : ℕ) → IsEven n → EvenNat
+
+  IsEven : ℕ → Type 0
+  IsEven zero = ⊤
+  IsEven (suc n) = IsEven n → ⊥

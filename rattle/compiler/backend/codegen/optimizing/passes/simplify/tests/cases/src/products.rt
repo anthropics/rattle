@@ -1,81 +1,70 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Loops that multiply their items together, in Mid written by hand.
+//! A loop over items of two words, which it multiplies.
 
-mod fields;
-
-use crate::report;
+use crate::products::{COUNT, ITEMS, bin};
 use ids::Class;
-use machine::{Scale, Size, Width};
-use mid::{
-    Addr, Base, BinOp, Cond, FloatOp, Func, Index, Inst, LaneOp, Operand, Reg, Term, Test, VectorOp,
-};
+use machine::{Float, Scale, Size, Width};
+use mid::{Addr, Base, BinOp, Cond, FloatOp, Func, Index, Inst, Reg, Term, Test};
+use mid_func::build;
 use mid_func::operand::{imm, reg};
-use mid_func::{build, lanes};
-use o3_passes::Tables;
-use refusal::Outcome;
-use simplify::{Effort, simplify};
 
-const ITEMS: Reg = Reg { id: 0 };
+const TO: Reg = Reg { id: 2 };
 
-const COUNT: Reg = Reg { id: 1 };
-
-fn bin(f: &mut Func, op: BinOp, s: Size, dst: Reg, lhs: Reg, rhs: Operand) {
-    let lhs = reg(lhs);
-    let line = Inst::Bin {
-        op,
-        s,
-        dst,
-        lhs,
-        rhs,
-    };
-    build::push(f, line);
+fn word(base: Reg, at: Reg, disp: i32) -> Addr {
+    let (reg, scale) = (at, Scale::X8);
+    Addr {
+        base: Base::Reg { reg: base },
+        index: Index::Scaled { reg, scale },
+        disp,
+    }
 }
 
-/// The product of the items or, with `guarded`, of those that are not 0.
-fn multiplies(f: &mut Func, guarded: bool) {
+/// Stores the product of the two words of each item, as floats, or else their `xor`.
+pub fn multiplies(f: &mut Func, floats: bool) {
     build::clear(f);
-    for _ in 0..2 {
+    for _ in 0..3 {
         let param = build::fresh(f, Class::Int);
         build::push_result(f, param);
     }
-    f.params = support::run::from(0, 2);
+    f.params = support::run::from(0, 3);
     let (entry, turn, after) = (build::label(f), build::label(f), build::label(f));
-    let (at, item) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
-    let (all, next) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
+    let (at, twice) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
+    let class = if floats { Class::Float } else { Class::Int };
+    let (lhs, rhs) = (build::fresh(f, class), build::fresh(f, class));
+    let dst = build::fresh(f, class);
 
     build::start(f, entry);
-    for (dst, first) in [(at, 0), (all, 1)] {
-        let src = imm(first);
-        build::push(f, Inst::Move { dst, src });
-    }
+    let src = imm(0);
+    build::push(f, Inst::Move { dst: at, src });
     build::end(f, entry, Term::Jump { to: turn });
 
     build::start(f, turn);
-    let addr = Addr {
-        base: Base::Reg { reg: ITEMS },
-        index: Index::Scaled {
-            reg: at,
-            scale: Scale::X4,
-        },
-        disp: 0,
-    };
-    let (w, dst) = (Width::W32, item);
-    build::push(f, Inst::Load { w, dst, addr });
-    bin(f, BinOp::Mul, Size::S32, next, all, reg(item));
-    let (dst, yes) = (all, reg(next));
-    if guarded {
-        let (cond, lhs, rhs, no) = (Cond::Ne, reg(item), imm(0), reg(all));
-        let test = Test::Int { cond, w, lhs, rhs };
-        build::push(f, Inst::Select { test, dst, yes, no });
-    } else {
-        build::push(f, Inst::Move { dst, src: yes });
+    bin(f, BinOp::Shl, Size::S64, twice, at, imm(1));
+    let w = Width::W64;
+    for (dst, disp) in [(lhs, 0), (rhs, 8)] {
+        let addr = word(ITEMS, twice, disp);
+        build::push(f, Inst::Load { w, dst, addr });
     }
+    if floats {
+        let line = Inst::FloatBin {
+            op: FloatOp::Mul,
+            f: Float::F64,
+            dst,
+            lhs,
+            rhs,
+        };
+        build::push(f, line);
+    } else {
+        bin(f, BinOp::Xor, Size::S64, dst, lhs, reg(rhs));
+    }
+    let (addr, src) = (word(TO, at, 0), reg(dst));
+    build::push(f, Inst::Store { w, addr, src });
     bin(f, BinOp::Add, Size::S64, at, at, imm(1));
     let test = Test::Int {
         cond: Cond::Ult,
-        w: Width::W64,
+        w,
         lhs: reg(at),
         rhs: reg(COUNT),
     };
@@ -83,59 +72,14 @@ fn multiplies(f: &mut Func, guarded: bool) {
     build::end(f, turn, Term::Branch { test, yes, no });
 
     build::start(f, after);
-    let first = f.noperands;
-    build::push_operand(f, reg(all));
-    let values = support::run::from(first, first + 1);
+    let values = support::run::from(f.noperands, f.noperands);
     build::end(f, after, Term::Return { values });
 }
 
-/// Whether the function came through, and has lines on lanes.
-fn goes_wide(t: &mut Tables) -> Option<bool> {
-    let effort = Effort {
-        unrolls: true,
-        vectorizes: true,
-        parts_exits: false,
-        unroll_growth: 16000,
-    };
-    let mut machine = lanes::NONE;
-    for op in [BinOp::Mul, BinOp::And] {
-        lanes::add(&mut machine, LaneOp::Each { op }, Width::W32);
-    }
-    lanes::add(&mut machine, LaneOp::Each { op: BinOp::Xor }, Width::W64);
-    lanes::add(&mut machine, LaneOp::Float { op: FloatOp::Mul }, Width::W64);
-    lanes::add(&mut machine, LaneOp::Test { cond: Cond::Eq }, Width::W32);
-    for (op, w) in [(VectorOp::AndNot, Width::W32), (VectorOp::Shr, Width::W64)] {
-        lanes::add(&mut machine, LaneOp::Vector { op }, w);
-    }
-    let outcome = simplify(
-        t.function,
-        t.middle.spare,
-        t.middle.saved,
-        t.middle.simplify,
-        t.equations,
-        effort,
-        machine,
-    );
-    let f = &*t.function;
-    let is_wide = (0..f.ninsts).any(|row| matches!(f.insts[row], Inst::Lanes { .. }));
-    matches!(outcome, Outcome::Ok).then_some(is_wide)
-}
-
-fn case(t: &mut Tables, name: &str, guarded: bool) {
-    multiplies(t.function, guarded);
-    report(name, goes_wide(t) == Some(!guarded));
-}
-
-fn items(t: &mut Tables) {
-    fields::multiplies(t.function, true);
-    let holds = goes_wide(t) == Some(true) && fields::loads_items(t.function);
-    report("floats of long items go to lanes, loaded by items", holds);
-    fields::multiplies(t.function, false);
-    report("numbers of long items stay", goes_wide(t) == Some(false));
-}
-
-pub fn run(t: &mut Tables) {
-    case(t, "a product of half words goes to lanes", false);
-    case(t, "a product under a test stays as it is", true);
-    items(t);
+/// Whether some load fills the low half of a register.
+pub fn loads_items(f: &Func) -> bool {
+    (0..f.ninsts).any(|row| match f.insts[row] {
+        Inst::Load { dst, .. } => f.classes[dst.id as usize] == Class::Low,
+        _ => false,
+    })
 }

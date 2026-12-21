@@ -3,247 +3,150 @@
 -- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about `min` and `max` in an ordered monoid.
+-- # Unbundled ordered monoid structures on the order dual.
 
-from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, MulOne-to_mul,
-    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add,
-    CommMagma-to_mul, CommSemigroup, CommSemigroup-to_comm_magma, add_comm, mul_comm
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add, add-lt-add_of_le_of_lt, add-lt-add_of_lt_of_le, add-lt-add_of_lt_of_lt,
-    le-add_of_nonneg_left, le-add_of_nonneg_right, le-mul_of_one-le_left', le-mul_of_one-le_right',
-    mul-le-mul', mul-lt-mul_of_le_of_lt, mul-lt-mul_of_lt_of_le, mul-lt-mul_of_lt_of_lt
+from mathlib.Algebra.Order.Group.Synonym use OrderDual-has_add, OrderDual-has_mul
 from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono, AddLeftStrictMono, AddRightMono, AddRightStrictMono, MulLeftMono,
-    MulLeftStrictMono, MulRightMono, MulRightStrictMono
-from mathlib.Core.Prelude use id
-from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
-from mathlib.Instances.Parts.Order use lattices
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use
-    LinearOrder, LinearOrder-to_decidable_le, LinearOrder-to_partial_order, max-le_iff, max_def,
-    max_def', min-le_iff, min_def, min_def', not-le, not-lt
+    AddLeftMono, AddLeftMono-encodes, AddLeftReflectLe, AddLeftReflectLt, AddLeftReflectLt-encodes,
+    AddLeftStrictMono, AddLeftStrictMono-encodes, AddRightMono, AddRightMono-encodes,
+    AddRightReflectLe, AddRightReflectLt, AddRightReflectLt-encodes, AddRightStrictMono,
+    AddRightStrictMono-encodes, ContravariantClass-encodes, ContravariantClass-mere, CovariantClass,
+    CovariantClass-encodes, CovariantClass-mere, MulLeftMono, MulLeftMono-encodes, MulLeftReflectLe,
+    MulLeftReflectLt, MulLeftReflectLt-encodes, MulLeftStrictMono, MulLeftStrictMono-encodes,
+    MulRightMono, MulRightMono-encodes, MulRightReflectLe, MulRightReflectLt,
+    MulRightReflectLt-encodes, MulRightStrictMono, MulRightStrictMono-encodes
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftReflectLe
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddRightReflectLe
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Contravariant
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.ContravariantClass
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Covariant
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.CovariantClass
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.MulLeftReflectLe
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.MulRightReflectLe
+from mathlib.Core.Core use flip
+from mathlib.Order.OrderDual use OrderDual, OrderDual-has_le, OrderDual-has_lt, ◌ᵒᵈ
 from mathlib.Prelude.Base use
-    Add, Coded, El, El-mere, Mul, by_em, in_true, or_elim, or_inl, or_inr, out_false, propext,
-    suppose_not, sym, ⊤ᵖ, ⊥ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⊓◌, ◌⊔◌
-mod Monotone where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.Monotone use
-      add-const, const-add, const-mul', mul-const'
-  pub from mathlib.Order.MinMax.Monotone use map-max, map-min
-  pub from mathlib.Order.Monotone.Defs.Monotone use id
+    Add, Coded, El-coded, El-encodes, Le, Lt, Mul, SameCode-refl, dec, in_all₄, prf, recode, unbox,
+    Π_encodes, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌≤ᵖ◌
+pub mod OrderDual where
+  pub from mathlib.Order.OrderDual.OrderDual use has_le
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ where
-  -- Some lemmas about types that have an ordering and a binary operation, with no
-  --   rules relating them.
+pub mod OrderDual where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    instance pub add_left_reflect_le :
+        ⦃addα : Add α⦄ ⦃alrlα : AddLeftReflectLe α⦄ → AddLeftReflectLe (α ᵒᵈ)
+    unfolding OrderDual ◌≤ᵖ◌
+    add_left_reflect_le =
+        AddLeftReflectLe.mk ⦃leM = _⦄
+          (dec (in_all₄ λ a b₁ b₂. AddLeftReflectLe.le_of_add-le-add_left ⦃leM = leα⦄))
 
-  pub fn-min-mul-fn-max :
-      ⦃sgβ : CommSemigroup β⦄ (f : α → β) (a b : α) → f (a ⊓ b) * f (a ⊔ b) ≡ f a * f b
-  fn-min-mul-fn-max f a b =
-      by_em (El (a ≥ᵖ b))
-        (λ h.
-          let pt : (a ≥ᵖ b) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
-          rw (min_def' a b, max_def' a b, ite-eq_left_of_eq-true b a pt,
-              ite-eq_left_of_eq-true a b pt)
-            (mul_comm (f b) (f a)))
-        λ n.
-          let pf : (a ≥ᵖ b) ≡ ⊥ᵖ = propext (λ x. absurd (n x), λ e. absurd (out_false e)) in
-          rw (min_def' a b, max_def' a b, ite-eq_right_of_eq-false b a pf,
-            ite-eq_right_of_eq-false a b pf)
+    instance pub mul_left_reflect_le :
+        ⦃mulα : Mul α⦄ ⦃mlrlα : MulLeftReflectLe α⦄ → MulLeftReflectLe (α ᵒᵈ)
+    unfolding OrderDual ◌≤ᵖ◌
+    mul_left_reflect_le =
+        MulLeftReflectLe.mk ⦃leM = has_le α ⦃h = leα⦄⦄
+          (dec (in_all₄ λ a b c. MulLeftReflectLe.le_of_mul-le-mul_left' ⦃leM = leα⦄))
 
-  pub fn-min-add-fn-max :
-      ⦃sgβ : AddCommSemigroup β⦄ (f : α → β) (a b : α) → f (a ⊓ b) + f (a ⊔ b) ≡ f a + f b
-  fn-min-add-fn-max f a b =
-      by_em (El (a ≥ᵖ b))
-        (λ h.
-          let pt : (a ≥ᵖ b) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
-          rw (min_def' a b, max_def' a b, ite-eq_left_of_eq-true b a pt,
-              ite-eq_left_of_eq-true a b pt)
-            (add_comm (f b) (f a)))
-        λ n.
-          let pf : (a ≥ᵖ b) ≡ ⊥ᵖ = propext (λ x. absurd (n x), λ e. absurd (out_false e)) in
-          rw (min_def' a b, max_def' a b, ite-eq_right_of_eq-false b a pf,
-            ite-eq_right_of_eq-false a b pf)
+    instance pub add_left_mono : ⦃addα : Add α⦄ ⦃c : AddLeftMono α⦄ → AddLeftMono (α ᵒᵈ)
+    unfolding OrderDual flip ◌≤ᵖ◌
+    add_left_mono ⦃c⦄ = recode (
+        CovariantClass.mk {μ = ◌+◌} {r = flip (◌≤ᵖ◌ ⦃i = leα⦄)}
+          (Covariant.flip (CovariantClass.elim ⦃i = dec c.out⦄)))
 
-  pub fn-max-mul-fn-min :
-      ⦃sgβ : CommSemigroup β⦄ (f : α → β) (a b : α) → f (a ⊔ b) * f (a ⊓ b) ≡ f a * f b
-  fn-max-mul-fn-min f a b =
-      by_em (El (a ≤ᵖ b))
-        (λ h.
-          let pt : (a ≤ᵖ b) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
-          rw
-            (max_def a b, min_def a b, ite-eq_left_of_eq-true b a pt, ite-eq_left_of_eq-true a b pt)
-            (mul_comm (f b) (f a)))
-        λ n.
-          let pf : (a ≤ᵖ b) ≡ ⊥ᵖ = propext (λ x. absurd (n x), λ e. absurd (out_false e)) in
-          rw (max_def a b, min_def a b, ite-eq_right_of_eq-false b a pf,
-            ite-eq_right_of_eq-false a b pf)
+    instance pub mul_left_mono : ⦃mulα : Mul α⦄ ⦃c : MulLeftMono α⦄ → MulLeftMono (α ᵒᵈ)
+    unfolding OrderDual flip ◌≤ᵖ◌
+    mul_left_mono ⦃c⦄ = recode (
+        CovariantClass.mk {μ = ◌*◌} {r = flip (◌≤ᵖ◌ ⦃i = leα⦄)}
+          (Covariant.flip (CovariantClass.elim ⦃i = dec c.out⦄)))
 
-  pub fn-max-add-fn-min :
-      ⦃sgβ : AddCommSemigroup β⦄ (f : α → β) (a b : α) → f (a ⊔ b) + f (a ⊓ b) ≡ f a + f b
-  fn-max-add-fn-min f a b =
-      by_em (El (a ≤ᵖ b))
-        (λ h.
-          let pt : (a ≤ᵖ b) ≡ ⊤ᵖ = propext (λ _. in_true, λ _. h) in
-          rw
-            (max_def a b, min_def a b, ite-eq_left_of_eq-true b a pt, ite-eq_left_of_eq-true a b pt)
-            (add_comm (f b) (f a)))
-        λ n.
-          let pf : (a ≤ᵖ b) ≡ ⊥ᵖ = propext (λ x. absurd (n x), λ e. absurd (out_false e)) in
-          rw (max_def a b, min_def a b, ite-eq_right_of_eq-false b a pf,
-            ite-eq_right_of_eq-false a b pf)
+    instance pub mul_right_reflect_le :
+        ⦃mulα : Mul α⦄ ⦃mrrlα : MulRightReflectLe α⦄ → MulRightReflectLe (α ᵒᵈ)
+    unfolding OrderDual ◌≤ᵖ◌
+    mul_right_reflect_le =
+        MulRightReflectLe.mk ⦃leM = _⦄
+          λ b x y. MulRightReflectLe.le_of_mul-le-mul_right' ⦃leM = leα⦄
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
-  pub min-mul-max : ⦃sgα : CommSemigroup α⦄ (a b : α) → (a ⊓ b) * (a ⊔ b) ≡ a * b
-  min-mul-max a b = fn-min-mul-fn-max id a b
+    instance pub add_right_reflect_le :
+        ⦃addα : Add α⦄ ⦃arrlα : AddRightReflectLe α⦄ → AddRightReflectLe (α ᵒᵈ)
+    unfolding OrderDual ◌≤ᵖ◌
+    add_right_reflect_le =
+        AddRightReflectLe.mk ⦃leM = _⦄ λ b x y. AddRightReflectLe.le_of_add-le-add_right ⦃leM = leα⦄
 
-  pub min-add-max : ⦃sgα : AddCommSemigroup α⦄ (a b : α) → a ⊓ b + a ⊔ b ≡ a + b
-  min-add-max a b = fn-min-add-fn-max id a b
+    instance pub add_right_mono : ⦃addα : Add α⦄ ⦃c : AddRightMono α⦄ → AddRightMono (α ᵒᵈ)
+    unfolding OrderDual flip ◌≤ᵖ◌
+    add_right_mono ⦃c⦄ =
+        dec (prf (CovariantClass.mk (Covariant.flip (CovariantClass.elim ⦃i = unbox c.out⦄))))
 
-  pub max-mul-min : ⦃sgα : CommSemigroup α⦄ (a b : α) → (a ⊔ b) * (a ⊓ b) ≡ a * b
-  max-mul-min a b = fn-max-mul-fn-min id a b
+    instance pub mul_right_mono : ⦃mulα : Mul α⦄ ⦃c : MulRightMono α⦄ → MulRightMono (α ᵒᵈ)
+    unfolding OrderDual flip ◌≤ᵖ◌
+    mul_right_mono ⦃c⦄ =
+        dec (prf (CovariantClass.mk (Covariant.flip (CovariantClass.elim ⦃i = unbox c.out⦄))))
 
-  pub max-add-min : ⦃sgα : AddCommSemigroup α⦄ (a b : α) → a ⊔ b + a ⊓ b ≡ a + b
-  max-add-min a b = fn-max-add-fn-min id a b
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ where
+    instance pub add_left_reflect_lt :
+        ⦃addα : Add α⦄ ⦃c : AddLeftReflectLt α⦄ → AddLeftReflectLt (α ᵒᵈ)
+    unfolding OrderDual flip ◌<ᵖ◌
+    add_left_reflect_lt ⦃c⦄ = recode (
+        ContravariantClass.mk {μ = ◌+◌} {r = flip (◌<ᵖ◌ ⦃i = ltα⦄)}
+          (Contravariant.flip (ContravariantClass.elim ⦃i = dec c.out⦄)))
 
-  pub min-mul-mul_left :
-      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ (a b c : α) → a * b ⊓ a * c ≡ a * (b ⊓ c)
-  min-mul-mul_left a b c = sym (Monotone.map-min (Monotone.const-mul' Monotone.id a))
+    instance pub mul_left_reflect_lt :
+        ⦃mulα : Mul α⦄ ⦃c : MulLeftReflectLt α⦄ → MulLeftReflectLt (α ᵒᵈ)
+    unfolding OrderDual flip ◌<ᵖ◌
+    mul_left_reflect_lt ⦃c⦄ = recode (
+        ContravariantClass.mk {μ = ◌*◌} {r = flip (◌<ᵖ◌ ⦃i = ltα⦄)}
+          (Contravariant.flip (ContravariantClass.elim ⦃i = dec c.out⦄)))
 
-  pub min-add-add_left :
-      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ (a b c : α) → (a + b) ⊓ (a + c) ≡ a + b ⊓ c
-  min-add-add_left a b c = sym (Monotone.map-min (Monotone.const-add Monotone.id a))
+    instance pub add_left_strict_mono :
+        ⦃addα : Add α⦄ ⦃c : AddLeftStrictMono α⦄ → AddLeftStrictMono (α ᵒᵈ)
+    unfolding OrderDual flip ◌<ᵖ◌
+    add_left_strict_mono ⦃c⦄ = recode (CovariantClass.mk (Covariant.flip (
+          CovariantClass.elim
+            ⦃i = dec {P = CovariantClass α α (λ x₁ x₂. x₁ + x₂) (◌<ᵖ◌ ⦃i = ltα⦄)} c.out⦄)))
 
-  pub max-mul-mul_left :
-      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ (a b c : α) → a * b ⊔ a * c ≡ a * (b ⊔ c)
-  max-mul-mul_left a b c = sym (Monotone.map-max (Monotone.const-mul' Monotone.id a))
+    instance pub mul_left_strict_mono :
+        ⦃mulα : Mul α⦄ ⦃c : MulLeftStrictMono α⦄ → MulLeftStrictMono (α ᵒᵈ)
+    unfolding OrderDual flip ◌<ᵖ◌
+    mul_left_strict_mono ⦃c⦄ = recode (
+        CovariantClass.mk {μ = ◌*◌} {r = flip (◌<ᵖ◌ ⦃i = ltα⦄)}
+          (Covariant.flip (CovariantClass.elim ⦃i = dec c.out⦄)))
 
-  pub max-add-add_left :
-      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ (a b c : α) → (a + b) ⊔ (a + c) ≡ a + b ⊔ c
-  max-add-add_left a b c = sym (Monotone.map-max (Monotone.const-add Monotone.id a))
+    instance pub add_right_reflect_lt :
+        ⦃addα : Add α⦄ ⦃c : AddRightReflectLt α⦄ → AddRightReflectLt (α ᵒᵈ)
+    unfolding OrderDual flip ◌<ᵖ◌
+    add_right_reflect_lt ⦃c⦄ = dec (prf (ContravariantClass.mk (Contravariant.flip
+          (ContravariantClass.elim ⦃i = unbox c.out⦄))))
 
-  pub min-add-add_right :
-      ⦃addα : Add α⦄ ⦃armα : AddRightMono α⦄ (a b c : α) → (a + c) ⊓ (b + c) ≡ a ⊓ b + c
-  min-add-add_right a b c = sym (Monotone.map-min (Monotone.add-const Monotone.id c))
+    instance pub mul_right_reflect_lt :
+        ⦃mulα : Mul α⦄ ⦃c : MulRightReflectLt α⦄ → MulRightReflectLt (α ᵒᵈ)
+    unfolding OrderDual flip ◌<ᵖ◌
+    mul_right_reflect_lt ⦃c⦄ = dec (prf (ContravariantClass.mk (Contravariant.flip
+          (ContravariantClass.elim ⦃i = unbox c.out⦄))))
 
-  pub min-mul-mul_right :
-      ⦃mulα : Mul α⦄ ⦃mrmα : MulRightMono α⦄ (a b c : α) → a * c ⊓ b * c ≡ (a ⊓ b) * c
-  min-mul-mul_right a b c = sym (Monotone.map-min (Monotone.mul-const' Monotone.id c))
+    instance pub mul_right_strict_mono :
+        ⦃mulα : Mul α⦄ ⦃c : MulRightStrictMono α⦄ → MulRightStrictMono (α ᵒᵈ)
+    unfolding OrderDual flip ◌<ᵖ◌
+    mul_right_strict_mono ⦃c⦄ =
+        dec (prf (CovariantClass.mk (Covariant.flip (CovariantClass.elim ⦃i = unbox c.out⦄))))
 
-  pub max-mul-mul_right :
-      ⦃mulα : Mul α⦄ ⦃mrmα : MulRightMono α⦄ (a b c : α) → a * c ⊔ b * c ≡ (a ⊔ b) * c
-  max-mul-mul_right a b c = sym (Monotone.map-max (Monotone.mul-const' Monotone.id c))
+    instance pub add_right_strict_mono :
+        ⦃addα : Add α⦄ ⦃c : AddRightStrictMono α⦄ → AddRightStrictMono (α ᵒᵈ)
+    unfolding OrderDual flip ◌<ᵖ◌
+    add_right_strict_mono ⦃c⦄ =
+        dec (prf (CovariantClass.mk (Covariant.flip (CovariantClass.elim ⦃i = unbox c.out⦄))))
 
-  pub max-add-add_right :
-      ⦃addα : Add α⦄ ⦃armα : AddRightMono α⦄ (a b c : α) → (a + c) ⊔ (b + c) ≡ a ⊔ b + c
-  max-add-add_right a b c = sym (Monotone.map-max (Monotone.add-const Monotone.id c))
-
-  pub lt-or-lt_of_add-lt-add :
-      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ {a₁ a₂ b₁ b₂ : α}
-      → a₁ + b₁ < a₂ + b₂
-      → a₁ < a₂ ∨₁ b₁ < b₂
-  lt-or-lt_of_add-lt-add {a₁} {a₂} h =
-      by_em (a₁ < a₂) or_inl
-        λ n. or_inr (suppose_not λ m. not-lt.1 (add-le-add (not-lt.0 n) (not-lt.0 m)) h)
-
-  pub lt-or-lt_of_mul-lt-mul :
-      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ {a₁ a₂ b₁ b₂ : α}
-      → a₁ * b₁ < a₂ * b₂
-      → a₁ < a₂ ∨₁ b₁ < b₂
-  lt-or-lt_of_mul-lt-mul {a₁} {a₂} h =
-      by_em (a₁ < a₂) or_inl
-        λ n. or_inr (suppose_not λ m. not-lt.1 (mul-le-mul' (not-lt.0 n) (not-lt.0 m)) h)
-
-  pub le-or-lt_of_add-le-add :
-      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃arsmα : AddRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α}
-      → a₁ + b₁ ≤ a₂ + b₂
-      → a₁ ≤ a₂ ∨₁ b₁ < b₂
-  le-or-lt_of_add-le-add {a₁} {a₂} {b₁} {b₂} h = by_em (a₁ ≤ a₂) or_inl λ n1.
-      by_em (b₁ < b₂) or_inr
-        λ n2. absurd (not-lt.1 h (add-lt-add_of_lt_of_le (not-le.0 n1) (not-lt.0 n2)))
-
-  pub le-or-lt_of_mul-le-mul :
-      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrsmα : MulRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α}
-      → a₁ * b₁ ≤ a₂ * b₂
-      → a₁ ≤ a₂ ∨₁ b₁ < b₂
-  le-or-lt_of_mul-le-mul {a₁} {a₂} h =
-      by_em (a₁ ≤ a₂) or_inl
-        λ n. or_inr (suppose_not λ m. not-le.1 (mul-lt-mul_of_lt_of_le (not-le.0 n) (not-lt.0 m)) h)
-
-  pub lt-or-le_of_add-le-add :
-      ⦃addα : Add α⦄ ⦃alsmα : AddLeftStrictMono α⦄ ⦃armα : AddRightMono α⦄ {a₁ a₂ b₁ b₂ : α}
-      → a₁ + b₁ ≤ a₂ + b₂
-      → a₁ < a₂ ∨₁ b₁ ≤ b₂
-  lt-or-le_of_add-le-add {a₁} {a₂} h =
-      by_em (a₁ < a₂) or_inl
-        λ n. or_inr (suppose_not λ m. not-le.1 (add-lt-add_of_le_of_lt (not-lt.0 n) (not-le.0 m)) h)
-
-  pub lt-or-le_of_mul-le-mul :
-      ⦃mulα : Mul α⦄ ⦃mlsmα : MulLeftStrictMono α⦄ ⦃mrmα : MulRightMono α⦄ {a₁ a₂ b₁ b₂ : α}
-      → a₁ * b₁ ≤ a₂ * b₂
-      → a₁ < a₂ ∨₁ b₁ ≤ b₂
-  lt-or-le_of_mul-le-mul {a₁} {a₂} h =
-      by_em (a₁ < a₂) or_inl
-        λ n. or_inr (suppose_not λ m. not-le.1 (mul-lt-mul_of_le_of_lt (not-lt.0 n) (not-le.0 m)) h)
-
-  pub le-or-le_of_mul-le-mul :
-      ⦃mulα : Mul α⦄ ⦃mlsmα : MulLeftStrictMono α⦄ ⦃mrsmα : MulRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α}
-      → a₁ * b₁ ≤ a₂ * b₂
-      → a₁ ≤ a₂ ∨₁ b₁ ≤ b₂
-  le-or-le_of_mul-le-mul {a₁} {a₂} h =
-      by_em (a₁ ≤ a₂) or_inl
-        λ n. or_inr (suppose_not λ m. not-le.1 (mul-lt-mul_of_lt_of_lt (not-le.0 n) (not-le.0 m)) h)
-
-  pub le-or-le_of_add-le-add :
-      ⦃addα : Add α⦄ ⦃alsmα : AddLeftStrictMono α⦄ ⦃arsmα : AddRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α}
-      → a₁ + b₁ ≤ a₂ + b₂
-      → a₁ ≤ a₂ ∨₁ b₁ ≤ b₂
-  le-or-le_of_add-le-add {a₁} {a₂} h =
-      by_em (a₁ ≤ a₂) or_inl
-        λ n. or_inr (suppose_not λ m. not-le.1 (add-lt-add_of_lt_of_lt (not-le.0 n) (not-le.0 m)) h)
-
-  pub add-lt-add_iff_of_le_of_le :
-      ⦃addα : Add α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ ⦃alsmα : AddLeftStrictMono α⦄
-      ⦃arsmα : AddRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α} (ha : a₁ ≤ a₂) (hb : b₁ ≤ b₂)
-      → a₁ + b₁ < a₂ + b₂ ↔ a₁ < a₂ ∨₁ b₁ < b₂
-  add-lt-add_iff_of_le_of_le ha hb = (lt-or-lt_of_add-lt-add,
-      λ o. or_elim o (λ x. add-lt-add_of_lt_of_le x hb) (add-lt-add_of_le_of_lt ha))
-
-  pub mul-lt-mul_iff_of_le_of_le :
-      ⦃mulα : Mul α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ ⦃mlsmα : MulLeftStrictMono α⦄
-      ⦃mrsmα : MulRightStrictMono α⦄ {a₁ a₂ b₁ b₂ : α} (ha : a₁ ≤ a₂) (hb : b₁ ≤ b₂)
-      → a₁ * b₁ < a₂ * b₂ ↔ a₁ < a₂ ∨₁ b₁ < b₂
-  mul-lt-mul_iff_of_le_of_le ha hb = (lt-or-lt_of_mul-lt-mul,
-      λ o. or_elim o (λ x. mul-lt-mul_of_lt_of_le x hb) (mul-lt-mul_of_le_of_lt ha))
-
-  pub min-le-add_of_nonneg_right :
-      ⦃azα : AddZeroClass α⦄ ⦃almα : AddLeftMono α⦄ {a b : α} (hb : 𝟘 ≤ b) → a ⊓ b ≤ a + b
-  min-le-add_of_nonneg_right hb = min-le_iff.1 (or_inl (le-add_of_nonneg_right hb))
-
-  pub min-le-mul_of_one-le_right :
-      ⦃moα : MulOneClass α⦄ ⦃mlmα : MulLeftMono α⦄ {a b : α} (hb : 𝟙 ≤ b) → a ⊓ b ≤ a * b
-  min-le-mul_of_one-le_right hb = min-le_iff.1 (or_inl (le-mul_of_one-le_right' hb))
-
-  pub min-le-add_of_nonneg_left :
-      ⦃azα : AddZeroClass α⦄ ⦃armα : AddRightMono α⦄ {a b : α} (ha : 𝟘 ≤ a) → a ⊓ b ≤ a + b
-  min-le-add_of_nonneg_left ha = min-le_iff.1 (or_inr (le-add_of_nonneg_left ha))
-
-  pub min-le-mul_of_one-le_left :
-      ⦃moα : MulOneClass α⦄ ⦃mrmα : MulRightMono α⦄ {a b : α} (ha : 𝟙 ≤ a) → a ⊓ b ≤ a * b
-  min-le-mul_of_one-le_left ha = min-le_iff.1 (or_inr (le-mul_of_one-le_left' ha))
-
-  pub max-le-mul_of_one-le :
-      ⦃moα : MulOneClass α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ {a b : α} (ha : 𝟙 ≤ a)
-      (hb : 𝟙 ≤ b)
-      → a ⊔ b ≤ a * b
-  max-le-mul_of_one-le ha hb = grind (le-mul_of_one-le_right', le-mul_of_one-le_left', max-le_iff)
-
-  pub max-le-add_of_nonneg :
-      ⦃azα : AddZeroClass α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ {a b : α} (ha : 𝟘 ≤ a)
-      (hb : 𝟘 ≤ b)
-      → a ⊔ b ≤ a + b
-  max-le-add_of_nonneg ha hb = grind (le-add_of_nonneg_right, le-add_of_nonneg_left, max-le_iff)
-
--- ── rulesets
-pub ruleset simps = (min-mul-max, max-mul-min, max-add-min, min-add-max)
+pub from OrderDual use
+    add_left_reflect_le as OrderDual-add_left_reflect_le,
+    mul_left_reflect_le as OrderDual-mul_left_reflect_le, add_left_mono as OrderDual-add_left_mono,
+    mul_left_mono as OrderDual-mul_left_mono,
+    mul_right_reflect_le as OrderDual-mul_right_reflect_le,
+    add_right_reflect_le as OrderDual-add_right_reflect_le,
+    add_right_mono as OrderDual-add_right_mono, mul_right_mono as OrderDual-mul_right_mono,
+    add_left_reflect_lt as OrderDual-add_left_reflect_lt,
+    mul_left_reflect_lt as OrderDual-mul_left_reflect_lt,
+    add_left_strict_mono as OrderDual-add_left_strict_mono,
+    mul_left_strict_mono as OrderDual-mul_left_strict_mono,
+    add_right_reflect_lt as OrderDual-add_right_reflect_lt,
+    mul_right_reflect_lt as OrderDual-mul_right_reflect_lt,
+    mul_right_strict_mono as OrderDual-mul_right_strict_mono,
+    add_right_strict_mono as OrderDual-add_right_strict_mono

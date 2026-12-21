@@ -1,53 +1,991 @@
--- report: a face whose value holds a hypothesis of the recursion shows the recursive call
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Matches §16.6 (b), "What is shown"; §20.7a; docs/elaborator/s7 §7.2, `boundary[]`. The value that a path case must take on a face is built of the neighboring cases, and can hold a hypothesis of the
--- recursion. It is shown as the recursive call: `plain`, `i = 0 ↦ λ y. twice (plain t) y`; `beneath-a-λ`, applied to the variable that the case's own λ binds; `with-an-implicit`, whose call names `k`, which the
--- clause passes over; `hidden`, where a nearer binder hides the function, which is shown by another name and has a line. `by-value` holds no hypothesis.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data T : Type 0 where
-  leaf : T
-  n1 : T → T
-  n2 : T → T
-  sq : (t : T) (i : 𝕀) → T [ i = 0 ↦ n2 (n1 t) | i = 1 ↦ n2 (n1 t) ]
-
-abbrev twice : (ℕ → ℕ) → ℕ → ℕ
-twice = λ f. λ x. f (f x)
-
-abbrev plain : T → ℕ → ℕ
-plain leaf = λ y. y
-plain (n1 t) = twice (plain t)
-plain (n2 t) = λ y. plain t y
-plain (sq t i) = ?
-
-abbrev beneath-a-λ : T → ℕ → ℕ
-beneath-a-λ leaf = λ y. y
-beneath-a-λ (n1 t) = twice (beneath-a-λ t)
-beneath-a-λ (n2 t) = λ y. beneath-a-λ t y
-beneath-a-λ (sq t i) = λ y. ?
-
-data Box : ℕ → Type 0 where
-  box : (k : ℕ) → Box k
-
-abbrev twice' : {A : Type 0} → (A → A) → A → A
-twice' = λ f. λ x. f (f x)
-
-abbrev with-an-implicit : {k : ℕ} → T → Box k → Box k
-with-an-implicit leaf = λ y. y
-with-an-implicit (n1 t) = twice' (with-an-implicit t)
-with-an-implicit (n2 t) = λ y. with-an-implicit t y
-with-an-implicit (sq t i) = ?
-
-abbrev by-value : T → ℕ → ℕ
-by-value leaf = λ y. y
-by-value (n1 t) = λ y. suc y
-by-value (n2 t) = λ y. y
-by-value (sq t i) = ?
-
-abbrev hidden : T → ℕ → ℕ
-hidden leaf = λ y. y
-hidden (n1 t) = twice (hidden t)
-hidden (n2 t) = λ y. hidden t y
-hidden (sq t i) = λ hidden. ?
+{
+  "antt": {
+    "version": "0.0.0"
+  },
+  "caught": [],
+  "counters": {
+    "elab_micros": 0,
+    "elab_peak_bytes": 0,
+    "elab_peak_charged_bytes": 0,
+    "elab_steps": 0,
+    "generated_steps": 0,
+    "kernel_micros": 0,
+    "kernel_peak_bytes": 0,
+    "kernel_peak_charged_bytes": 0,
+    "kernel_steps": 0,
+    "metas_created": 0,
+    "metas_solved": 0
+  },
+  "declarations": [
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "ℕ",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          742,
+          745
+        ],
+        "end": [
+          7,
+          7
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          7,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "T",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          799,
+          800
+        ],
+        "end": [
+          10,
+          7
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          10,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "twice",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          943,
+          948
+        ],
+        "end": [
+          16,
+          13
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          16,
+          8
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [
+            {
+              "face": "i = 0",
+              "term": {
+                "glued": "λ y. twice (plain t) y"
+              }
+            },
+            {
+              "face": "i = 1",
+              "term": {
+                "glued": "λ y. twice (plain t) y"
+              }
+            }
+          ],
+          "cofibration": null,
+          "computed": null,
+          "context": [
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "t",
+              "note": null,
+              "type": {
+                "glued": "T"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "i",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "ℕ → ℕ"
+          },
+          "id": "plain/?0",
+          "name": null,
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1143,
+              1144
+            ],
+            "end": [
+              23,
+              19
+            ],
+            "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+            "start": [
+              23,
+              18
+            ]
+          },
+          "unreachable": null,
+          "waiting": [
+            {
+              "site": {
+                "bytes": [
+                  1126,
+                  1144
+                ],
+                "end": [
+                  23,
+                  19
+                ],
+                "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+                "start": [
+                  23,
+                  1
+                ]
+              },
+              "text": "plain (sq t i) = ?"
+            }
+          ]
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "plain",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1017,
+          1022
+        ],
+        "end": [
+          19,
+          13
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          19,
+          8
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [
+            {
+              "face": "i = 0",
+              "term": {
+                "glued": "twice (beneath-a-λ t) y"
+              }
+            },
+            {
+              "face": "i = 1",
+              "term": {
+                "glued": "twice (beneath-a-λ t) y"
+              }
+            }
+          ],
+          "cofibration": null,
+          "computed": null,
+          "context": [
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "t",
+              "note": null,
+              "type": {
+                "glued": "T"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "i",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "y",
+              "note": null,
+              "type": {
+                "glued": "ℕ"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "ℕ"
+          },
+          "id": "beneath-a-λ/?0",
+          "name": null,
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1334,
+              1335
+            ],
+            "end": [
+              29,
+              30
+            ],
+            "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+            "start": [
+              29,
+              29
+            ]
+          },
+          "unreachable": null,
+          "waiting": [
+            {
+              "site": {
+                "bytes": [
+                  1304,
+                  1335
+                ],
+                "end": [
+                  29,
+                  30
+                ],
+                "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+                "start": [
+                  29,
+                  1
+                ]
+              },
+              "text": "beneath-a-λ (sq t i) = λ y. ?"
+            }
+          ]
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "beneath-a-λ",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1153,
+          1165
+        ],
+        "end": [
+          25,
+          19
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          25,
+          8
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "Box",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1342,
+          1345
+        ],
+        "end": [
+          31,
+          9
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          31,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "twice'",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1405,
+          1411
+        ],
+        "end": [
+          34,
+          14
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          34,
+          8
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [
+            {
+              "face": "i = 0",
+              "term": {
+                "glued": "λ y. twice' (with-an-implicit {k = k} t) y"
+              }
+            },
+            {
+              "face": "i = 1",
+              "term": {
+                "glued": "λ y. twice' (with-an-implicit {k = k} t) y"
+              }
+            }
+          ],
+          "cofibration": null,
+          "computed": null,
+          "context": [
+            {
+              "in_scope": false,
+              "kind": "term",
+              "name": "k",
+              "note": "not in scope",
+              "type": {
+                "glued": "ℕ"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "t",
+              "note": null,
+              "type": {
+                "glued": "T"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "i",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "Box k → Box k"
+          },
+          "id": "with-an-implicit/?0",
+          "name": null,
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1712,
+              1713
+            ],
+            "end": [
+              41,
+              30
+            ],
+            "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+            "start": [
+              41,
+              29
+            ]
+          },
+          "unreachable": null,
+          "waiting": [
+            {
+              "site": {
+                "bytes": [
+                  1684,
+                  1713
+                ],
+                "end": [
+                  41,
+                  30
+                ],
+                "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+                "start": [
+                  41,
+                  1
+                ]
+              },
+              "text": "with-an-implicit (sq t i) = ?"
+            }
+          ]
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "with-an-implicit",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1490,
+          1506
+        ],
+        "end": [
+          37,
+          24
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          37,
+          8
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [
+            {
+              "face": "i = 0",
+              "term": {
+                "glued": "λ y. y"
+              }
+            },
+            {
+              "face": "i = 1",
+              "term": {
+                "glued": "λ y. y"
+              }
+            }
+          ],
+          "cofibration": null,
+          "computed": null,
+          "context": [
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "t",
+              "note": null,
+              "type": {
+                "glued": "T"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "i",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "ℕ → ℕ"
+          },
+          "id": "by-value/?0",
+          "name": null,
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1851,
+              1852
+            ],
+            "end": [
+              47,
+              22
+            ],
+            "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+            "start": [
+              47,
+              21
+            ]
+          },
+          "unreachable": null,
+          "waiting": [
+            {
+              "site": {
+                "bytes": [
+                  1831,
+                  1852
+                ],
+                "end": [
+                  47,
+                  22
+                ],
+                "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+                "start": [
+                  47,
+                  1
+                ]
+              },
+              "text": "by-value (sq t i) = ?"
+            }
+          ]
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "by-value",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1722,
+          1730
+        ],
+        "end": [
+          43,
+          16
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          43,
+          8
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [
+            {
+              "face": "i = 0",
+              "term": {
+                "glued": "twice (hidden' t) hidden"
+              }
+            },
+            {
+              "face": "i = 1",
+              "term": {
+                "glued": "twice (hidden' t) hidden"
+              }
+            }
+          ],
+          "cofibration": null,
+          "computed": null,
+          "context": [
+            {
+              "in_scope": false,
+              "kind": "term",
+              "name": "hidden'",
+              "note": "not in scope: the function `hidden`, which a nearer `hidden` hides here; give the nearer one another name",
+              "type": {
+                "glued": "T → ℕ → ℕ"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "t",
+              "note": null,
+              "type": {
+                "glued": "T"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "dim",
+              "name": "i",
+              "note": null,
+              "type": {
+                "glued": "𝕀"
+              },
+              "value": null
+            },
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "hidden",
+              "note": null,
+              "type": {
+                "glued": "ℕ"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "ℕ"
+          },
+          "id": "hidden/?0",
+          "name": null,
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              2005,
+              2006
+            ],
+            "end": [
+              53,
+              30
+            ],
+            "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+            "start": [
+              53,
+              29
+            ]
+          },
+          "unreachable": null,
+          "waiting": [
+            {
+              "site": {
+                "bytes": [
+                  1976,
+                  2006
+                ],
+                "end": [
+                  53,
+                  30
+                ],
+                "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+                "start": [
+                  53,
+                  1
+                ]
+              },
+              "text": "hidden (sq t i) = λ hidden. ?"
+            }
+          ]
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "hidden",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1861,
+          1867
+        ],
+        "end": [
+          49,
+          14
+        ],
+        "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+        "start": [
+          49,
+          8
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    }
+  ],
+  "elaborated_this_run": true,
+  "file": "fixtures/surface/report/AFaceThatHoldsAHypothesisShowsTheCall.antt",
+  "holes": {
+    "declarations": 5,
+    "goals": 5
+  },
+  "module": "report.AFaceThatHoldsAHypothesisShowsTheCall",
+  "modules": [],
+  "origin": "elaborated this run",
+  "reused_declarations": 0,
+  "stopped": null,
+  "trust": {
+    "assumed": [],
+    "clean": true,
+    "native_extensions": [],
+    "on_trust": [],
+    "on_trust_elsewhere": 0
+  },
+  "unused_use": [],
+  "verdict": "rejected:user"
+}

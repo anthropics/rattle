@@ -1,74 +1,135 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- antt remembers a call by where its arguments are, and keeps one copy of a value whose parts are all
--- computed. So computing a type in full lets all that is known of it be shared.
+-- The statements that compile to a command.
 
-from RattleIeee.Float use Format, binary32, binary64
+from RattleDenotation.Constants use by_static, by_table, constant_of
+from RattleDenotation.Context use Context, concrete
+from RattleLanguage.Options use bind, only_if, traverse, ◌>>=◌
 from RattleLanguage.Syntax use
-    IntTy, Ty, bool, float, i128, i16, i32, i64, i8, int, maybe_nan, non_null, raw_pointer, u128,
-    u16, u32, u64, u8, unit
-from RattleLanguage.Types use
-    Concrete, GenericArgs, a_const, array_of, instance_of, maybe_uninit_of, next_arg, no_args,
-    scalar, simd_of, witness_of
+    BulkOp, Intrinsic, Local, Operand, Place, Rvalue, Statement, address_of, align_from, align_of,
+    assign, black_box, bulk, choose_bits, compare_bytes, const_value, construct, copy_bytes,
+    copy_nonoverlapping, expose_provenance, extract, fill_bytes, function_pointer, intrinsic,
+    is_same, known, load, operand, prefetch, read_constant, repeat, size_from, size_of, spin_loop,
+    static_pointer, store, table_pointer, thread_local_pointer, transmute, variant_at, variant_of,
+    wide, with_exposed_provenance
+from RattleLanguage.Types use as_const, lookup
+use RattleMini.Arithmetic
+from RattleMini.Frames use Plan
+from RattleMini.Item use Places, local_item, static_item
+from RattleMini.Numbers use literal, of_word
+from RattleMini.Objects use
+    Object, alignment, build, field, fill_array, get_variant, move, object, set, size
+from RattleMini.Operands use
+    callee_pointer, item_address, local, place, read, read_word, reader, source, table, type_of,
+    unless_among, word_at, write
+from RattleMini.Statements.Scalars use as_int, computed
+from RattleMini.Statements.Vectors use vector
+use RattleMini.Words
+from RattleMini.Words use Command, Word, branch, move_bytes, skip
+from native.Bool use eqb
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, some
+mod Simple (context : Context) (plan : Plan) (places : Places) where
 
-abbrev pub int_type : IntTy → Concrete
-int_type u8 = scalar (int u8)
-int_type u16 = scalar (int u16)
-int_type u32 = scalar (int u32)
-int_type u64 = scalar (int u64)
-int_type u128 = scalar (int u128)
-int_type i8 = scalar (int i8)
-int_type i16 = scalar (int i16)
-int_type i32 = scalar (int i32)
-int_type i64 = scalar (int i64)
-int_type i128 = scalar (int i128)
+abbrev pub set_word : (to : Object) → Word → Option Command
+set_word to word = set to (of_word word)
 
-abbrev pub float_type : (Format → Ty) → Format → Concrete
-float_type kind binary32 = scalar (kind binary32)
-float_type kind binary64 = scalar (kind binary64)
+-- An access to a type with no layout aborts.
+abbrev pub sized_place : Place → Option Object
+sized_place name =
+    bind (place context plan places name)
+      λ it. bind (size context.declarations it.type) λ _. some it
 
-abbrev pub scalar_type : Ty → Concrete
-scalar_type (int ty) = int_type ty
-scalar_type (float format) = float_type (λ it. float it) format
-scalar_type (maybe_nan format) = float_type (λ it. maybe_nan it) format
-scalar_type unit = scalar unit
-scalar_type bool = scalar bool
-scalar_type raw_pointer = scalar raw_pointer
-scalar_type non_null = scalar non_null
-scalar_type ty = scalar ty
+unfoldable pub run_intrinsic : Local → (to : Object) → Intrinsic → List Operand → Option Command
+run_intrinsic index to (wide op _) (a ∷ rest) = unless_among index (a ∷ rest) do
+  ty ← type_of context plan places a >>= as_int
+  numbers ← traverse (read context plan places) (a ∷ rest)
+  results ← Arithmetic.wide ty op numbers
+  build context.declarations 0 [ λ part. set part results.0, λ part. set part results.1 ] to
+run_intrinsic _ to (Intrinsic.select _) [ test, a, b ] = do
+  word ← read_word context plan places test
+  first ← write context plan places a to
+  second ← write context plan places b to
+  some (branch word first second)
+run_intrinsic index to (repeat _) [ a ] =
+    unless_among index [ a ] (fill_array context.declarations (write context plan places a) to)
+run_intrinsic _ to (black_box _) [ a ] = write context plan places a to
+run_intrinsic _ to (transmute from _) [ a ] = do
+  old ← concrete context from
+  old_size ← size context.declarations old
+  new_size ← size context.declarations to.type
+  _ ← only_if (eqb old_size new_size) tt
+  write context plan places a (object to.address old)
+run_intrinsic _ to expose_provenance [ a ] = read context plan places a >>= set to
+run_intrinsic _ to with_exposed_provenance [ a ] = read context plan places a >>= set to
+run_intrinsic _ _ prefetch _ = some skip
+run_intrinsic _ _ spin_loop _ = some skip
+run_intrinsic _ to name operands =
+    computed context (reader context plan places) (intrinsic name operands) >>= set to
 
-mod _ {A : Type 0} where
-  abbrev pub once_type : Concrete → (Concrete → A) → A
-  once_type (scalar ty) next = next (scalar ty)
-  once_type (array_of ty count) next = next (array_of ty count)
-  once_type (simd_of ty count) next = next (simd_of ty count)
-  once_type (maybe_uninit_of ty) next = next (maybe_uninit_of ty)
-  once_type (instance_of id arguments) next = next (instance_of id arguments)
-  once_type (a_const n) next = next (a_const n)
-  once_type (witness_of id arguments) next = next (witness_of id arguments)
+unfoldable pub evaluate : Local → (to : Object) → Rvalue → Option Command
+evaluate _ to (operand a) = write context plan places a to
+evaluate _ to (choose_bits _ a) = source context plan places a >>= move context.declarations to
+evaluate index to (construct _ variant operands) =
+    unless_among index operands
+      (build context.declarations variant (map (write context plan places) operands) to)
+evaluate index to (extract a variant part) = unless_among index [ a ] do
+  whole ← source context plan places a
+  field context.declarations whole variant part >>= move context.declarations to
+evaluate _ to (variant_of a) =
+    source context plan places a >>= get_variant context.declarations >>= set_word to
+evaluate _ to (load from) = sized_place from >>= move context.declarations to
+evaluate _ to (address_of it) =
+    bind (place context plan places it) λ found. set_word to found.address
+evaluate _ to (variant_at it) =
+    place context plan places it >>= get_variant context.declarations >>= set_word to
+evaluate _ to (size_of ty) =
+    bind (concrete context ty >>= size context.declarations) λ n. set to (literal n)
+evaluate _ to (align_of ty) =
+    bind (concrete context ty >>= alignment context.declarations) λ n. set to (literal n)
+evaluate _ to (size_from of) = bind (table context plan places of) λ it. set_word to (word_at it 0)
+evaluate _ to (align_from of) = bind (table context plan places of) λ it. set_word to (word_at it 8)
+evaluate _ to (const_value term) =
+    bind (lookup context.environment term >>= as_const) λ n. set to (literal n)
+evaluate _ to (is_same a b) = do
+  first ← table context plan places a
+  second ← table context plan places b
+  set_word to (Words.binary Words.is_equal first second)
+evaluate _ to (function_pointer name) = callee_pointer context plan places name >>= set_word to
+evaluate _ to (table_pointer term) = table context plan places (known term) >>= set_word to
+evaluate _ to (static_pointer id) =
+    item_address context plan places (static_item id) >>= set_word to
+evaluate _ to (thread_local_pointer id) =
+    bind (item_address context plan places (local_item id))
+      λ it. set_word to (Words.binary Words.add Words.thread_pointer it)
+evaluate index to (intrinsic name operands) = run_intrinsic index to name operands
+evaluate _ to rvalue = computed context (reader context plan places) rvalue >>= set to
 
-  abbrev pub once_arguments : GenericArgs → (GenericArgs → A) → A
-  once_arguments no_args next = next no_args
-  once_arguments (next_arg first rest) next = next (next_arg first rest)
+abbrev pub run_bulk : (to : Object) → BulkOp → List Word → Option Command
+run_bulk _ copy_bytes [ a, b, count ] = some (move_bytes a b count)
+run_bulk _ copy_nonoverlapping [ a, b, count ] = some (move_bytes a b count)
+run_bulk _ fill_bytes [ a, b, count ] = some (Words.fill_bytes a b count)
+run_bulk to compare_bytes [ a, b, count ] = set_word to (Words.compare_bytes a b count)
+run_bulk _ _ _ = none
 
-abbrev mutual
-  pub computed : Concrete → Concrete
-  computed (scalar ty) = scalar_type ty
-  computed (array_of ty count) = once_type (computed ty) λ it. array_of it count
-  computed (simd_of ty count) = once_type (computed ty) λ it. simd_of it count
-  computed (maybe_uninit_of ty) = once_type (computed ty) λ it. maybe_uninit_of it
-  computed (instance_of id arguments) =
-      once_arguments (all_computed arguments) λ them. instance_of id them
-  computed (a_const n) = a_const n
-  computed (witness_of id arguments) =
-      once_arguments (all_computed arguments) λ them. witness_of id them
-
-  pub all_computed : GenericArgs → GenericArgs
-  all_computed no_args = no_args
-  all_computed (next_arg first rest) =
-      once_type (computed first) λ it. once_arguments (all_computed rest) λ them. next_arg it them
-
--- The same as `next ty`.
-unfoldable pub settled : {A : Type 0} → (Concrete → A) → Concrete → A
-settled next ty = once_type (computed ty) next
+unfoldable pub simple : Statement → Option Command
+simple (assign index rvalue) = bind (local context plan places index) λ to. evaluate index to rvalue
+simple (store to a) = sized_place to >>= write context plan places a
+simple (Statement.vector index op) =
+    bind (local context plan places index) λ to. vector context plan places index to op
+simple (bulk index op operands) = do
+  to ← local context plan places index
+  traverse (read_word context plan places) operands >>= run_bulk to op
+simple (read_constant index (known witness) trait which) = do
+  to ← local context plan places index
+  held ←
+      bind (lookup context.environment witness)
+        λ it. constant_of context.declarations it trait which
+  elim held [
+    | by_static id ↦
+        bind (item_address context plan places (static_item id))
+          λ address. move context.declarations to (object address to.type)
+    | by_table n ↦ set to (literal n)
+  ]
+simple _ = none

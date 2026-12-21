@@ -1,29 +1,12 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A length or a discriminant may have an upcast.
+load("//tests:defs.bzl", "program_test")
 
-trait Shape {}
-
-trait Square: Shape {}
-
-impl Shape for u8 {}
-
-impl Square for u8 {}
-
-const SQUARE: &dyn Square = &1u8;
-
-const fn count(shapes: &[&dyn Shape]) -> usize {
-    shapes.len()
-}
-
-struct Sides([u8; count(&[SQUARE, SQUARE])]);
-
-enum Kind {
-    One = count(&[SQUARE]) as isize,
-    Three = count(&[SQUARE, SQUARE, SQUARE]) as isize,
-}
-
-fn main() {
-    println!("{} {} {}", size_of::<Sides>(), Kind::One as u8, Kind::Three as u8);
-}
+# Don't regenerate the output with the compiler that it tests.
+program_test(
+    name = "lengths",
+    const_eval = True,
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

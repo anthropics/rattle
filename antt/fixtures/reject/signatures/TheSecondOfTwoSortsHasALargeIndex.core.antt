@@ -1,9 +1,12 @@
--- expect: reject [InvalidSignature] B
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The index types of EACH sort fit the declaration's universe (docs/kernel/theory-data.md, S2).
--- twin: accept/signatures/TwoSortsWithALargeIndexTwin.core.antt; broken: the universe
+-- Two sorts of one mutual declaration are different types.
 
-data B : Type 0
-   | A : (X : Type 0) → Type 0 where
-  b : B
+data Ev | Od : Type 0 where
+  ez : Ev
+  es : Od → Ev
+  os : Ev → Od
+
+t : Ev → Od
+t = λ x. x

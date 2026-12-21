@@ -3,1323 +3,862 @@
 -- Authors: Nicolò Cavalleri
 -- Modified by Anthropic, 2026-12-13
 --
--- # Left invariant derivations
+-- # Lie groups
 --
--- In this file we define the concept of left invariant derivations for a Lie group. The concept is
--- analogous to the more classical concept of left invariant vector fields, and it holds that the
--- derivation associated to a vector field is left invariant iff the field is.
+-- A Lie group is a group that is also a C^n manifold, in which the group operations of
+-- multiplication and inversion are C^n maps. Regularity of the group multiplication means that
+-- multiplication is a C^n mapping of the product manifold `G` × `G` into `G`.
 --
--- Moreover we prove that `LeftInvariantDerivation I G` has the structure of a Lie algebra, hence
--- implementing one of the possible definitions of the Lie algebra attached to a Lie group.
+-- Note that, since a manifold here is not second-countable and Hausdorff, a Lie group here is not
+-- guaranteed to be second-countable (even though it can be proved that it is Hausdorff). Note also
+-- that Lie groups here are not necessarily finite dimensional.
 --
--- Note that one can also define a Lie algebra on the space of left-invariant vector fields (see
--- `GroupLieAlgebra.lie_algebra`). For finite-dimensional C^∞ real manifolds, the space of
--- derivations can be canonically identified with the tangent space, and we recover the same Lie
--- algebra structure. In other smoothness classes or on other fields, this identification is not
--- always true, though, so the derivations point of view does not work in these settings. The
--- left-invariant vector fields should therefore be favored to construct a theory of Lie groups in
--- suitable generality.
+-- ## Main definitions
+--
+-- * `LieAddGroup I G` : a Lie additive group where `G` is a manifold on the model with corners `I`.
+-- * `LieGroup I G` : a Lie multiplicative group where `G` is a manifold on the model with corners
+--   `I`.
+-- * `ContMDiffInv₀`: class for C^n manifolds with 0 and `Inv` such that inversion is C^n map at
+--   each non-zero point. This includes complete normed fields and (multiplicative) Lie groups.
+--
+-- ## Main results
+-- * `ContMDiff.inv`, `ContMDiff.div` and variants: point-wise inversion and division of maps
+--   `M → G` is C^n.
+-- * `ContMDiff.inv₀` and variants: if `ContMDiffInv₀ I n N`, point-wise inversion of C^n
+--   maps `f : M → N` is C^n at all points at which `f` doesn't vanish.
+-- * `ContMDiff.div₀` and variants: if also `ContMDiffMul I n N` (i.e., `N` is a Lie group except
+--   possibly for smoothness of inversion at `0`), similar results hold for point-wise division.
+-- * `normed_space_lie_add_group` : a normed vector space over a nontrivially normed field
+--   is an additive Lie group.
+-- * `mathlib.Geometry.Manifold.Instances.UnitsOfNormedAlgebra` shows that the group of units of a
+--   complete normed `𝕜`-algebra is a multiplicative Lie group.
+--
+-- ## Implementation notes
+--
+-- A priori, a Lie group here is a manifold with corners.
+--
+-- The definition of Lie group cannot require `I : ModelWithCorners 𝕜 E E` with the same space as
+-- the model space and as the model vector space, as one might hope, because in the product
+-- situation, the model space is `ModelProd E E'` and the model vector space is `E × E'`, which are
+-- not the same, so the definition does not apply. Hence the definition should be more general,
+-- allowing
+-- `I : ModelWithCorners 𝕜 E H`.
 
-use mathlib.Algebra.Algebra.Basic.IsScalarTower
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Field.Defs.Field
-use mathlib.Algebra.Group.Hom.Defs.AddHomClass
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Monoid.MulOneClass
-from mathlib.Algebra.Lie.Basic use LieAlgebra, LieRing, LieRing-to_bracket
-from mathlib.Algebra.Notation.Bracket use Bracket, ⁅◌，◌⁆
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Analysis.Normed.Group.Defs.NormedAddCommGroup
-use mathlib.Analysis.Normed.Ring.Basic.NonUnitalNormedRing
-use mathlib.Analysis.Normed.Ring.Basic.NormedCommRing
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.ENat.Defs use ENat-has_top
-use mathlib.Data.ENat.Defs.ENat
-from mathlib.Geometry.Manifold.Algebra.LieGroup use normed_space_lie_add_group
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
+from mathlib.Analysis.Calculus.ContDiff.Operations use cont_diff-neg, cont_diff_at-inv
+from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+use mathlib.Data.Set.Defs.Set
+use mathlib.Data.Set.Function.MapsTo
 from mathlib.Geometry.Manifold.Algebra.Monoid use
-    ContMDiffMul, L-mul, L_apply, cont_mdiff_add_self, smooth_left_mul, smooth_left_mul-one
-from mathlib.Geometry.Manifold.Algebra.SmoothFunctions use
-    ContMDiffMap-add_comm_monoid, ContMDiffMap-add_group, ContMDiffMap-comm_ring,
-    ContMDiffMap-has_module, ContMDiffMap-semiring
-from mathlib.Geometry.Manifold.Algebra.Structures use field_cont_mdiff_ring
-from mathlib.Geometry.Manifold.ChartedSpace use ChartedSpace, charted_space_self
-from mathlib.Geometry.Manifold.ContMDiffMap use
-    ContMDiffMap, ContMDiffMap-coded, ContMDiffMap-fun_like, ContMDiffMap-fun_like-coe
-from mathlib.Geometry.Manifold.DerivationBundle use
-    PointDerivation, PointedContMDiffMap, PointedContMDiffMap-algebra,
-    PointedContMDiffMap-algebra_cont_mdiff_map, PointedContMDiffMap-coded,
-    PointedContMDiffMap-comm_ring, PointedContMDiffMap-eval_algebra,
-    PointedContMDiffMap-is_scalar_tower_cont_mdiff_map,
-    PointedContMDiffMap-is_scalar_tower_some_enat_top, PointedContMDiffMap-wrap-cast, fdifferential,
-    fdifferential-comp, fdifferential_apply, hfdifferential, hfdifferential_apply,
-    smooth_functions_algebra
-use mathlib.Geometry.Manifold.DerivationBundle.ContMDiffFunction
-use mathlib.Geometry.Manifold.DerivationBundle.PointedContMDiffMap
+    ContMDiffAdd, ContMDiffAdd-prod, ContMDiffMul, ContMDiffMul-prod, cont_mdiff_add_self,
+    cont_mdiff_add_zero, cont_mdiff_mul_zero
+use mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffAdd
+use mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffMul
+use mathlib.Geometry.Manifold.Algebra.Monoid.ContinuousAdd
+use mathlib.Geometry.Manifold.Algebra.Monoid.ContinuousMul
+from mathlib.Geometry.Manifold.ChartedSpace use
+    ChartedSpace, ModelProd-topological_space, charted_space_self, prod_charted_space
+from mathlib.Geometry.Manifold.ContMDiff.Constructions use cont_mdiff-fst, cont_mdiff-snd
+from mathlib.Geometry.Manifold.ContMDiff.Defs use
+    ContMDiff, ContMDiffAt, ContMDiffOn, ContMDiffWithinAt
+use mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContDiff
 from mathlib.Geometry.Manifold.IsManifold.Basic use ModelWithCorners, 𝓘
-from mathlib.GroupTheory.GroupAction.Hom use
-    DistribMulActionSemiHomClass-to_add_monoid_hom_class, map-smul
-use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
-from mathlib.Instances.Parts.Base use basics
+use mathlib.Geometry.Manifold.IsManifold.Basic.ENat
+use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
+from mathlib.Instances.Parts.Analysis use
+    encodings, extended_naturals, fields, linear_ordered_monoids, normed_spaces, sets, with_ends
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-nat_is_scalar_tower, AddCommMonoid-to_add_comm_semigroup,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddMonoid-to_add, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    Algebra-id, Algebra-to_module, Algebra-to_smul, Algebra-to_smul_comm_class,
-    CommMonoid-to_monoid, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
-    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Function-has_smul,
-    IsScalarTower-to_smul_comm_class, LinearMap-CompatibleSMul-int_module,
-    LinearMap-IsScalarTower-compatible_smul, LinearMap-add_monoid_hom_class, LinearMap-coded,
-    LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-semilinear_map_class, LinearMapClass,
-    Module, Module-to_distrib_mul_action, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
-    NSMul-to_smul, NegZeroClass-to_neg, NonAssocSemiring-to_add_comm_monoid_with_one,
-    Pi-Function-has_module, Pi-add_comm_group, Pi-has_sub, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, RingHom-fun_like-coe, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemilinearMapClass-distrib_mul_action_semi_hom_class,
-    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, ZSMul-to_smul, add-sub-add_comm, distrib_of_semiring,
-    map-add, map-neg, map-sub, map-zero, smul-sub, smul_comm_class_self, sub_self, ◌→+◌, ◌→ₗ⟨◌⟩◌
+    AddCommGroup-to_add_group, AddGroup, AddGroup-to_subtraction_monoid,
+    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
+    DivInvMonoid-to_monoid, Group, Group-to_division_monoid, GroupWithZero,
+    GroupWithZero-to_div_inv_monoid, InvOneClass-to_inv, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedRing-to_is_ordered_add_monoid, Monoid-to_mul_one_class,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulZeroOneClass-to_mul_zero_class,
+    NegZeroClass-to_neg, Pi-div_inv_monoid, Prod-add_group, Prod-group, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, div-eq-mul-inv, sub-eq-add-neg, #◌
 from mathlib.Prelude.Analysis use
     NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_non_unital_normed_comm_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_space, NormedSpace, SeminormedAddCommGroup-to_pseudo_metric_space
+    NontriviallyNormedField, NormedAddCommGroup, NormedAlgebra-id, NormedField-to_field,
+    NormedSpace, Prod-normed_space, SeminormedAddCommGroup-to_pseudo_metric_space
 from mathlib.Prelude.Base use
-    Add, Coded, CoeFun, Neg, SMul, Sub, Zero, ap, ap₂, back, codes, fun_ext, fun_ext⁻, in_eq,
-    in_refl, law, out_eq, recode, refl, subst, sym, ℕ, ℤ, ⇑, ≡ᵖ_intro, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌,
-    ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use FunLike, Inhabited, Injective, smul_of_mul, ⊤, ↑⊤◌, ⟦◌⟧⟨◌⟩
+    Coded, Enc, Inv, Mere, Zero, by_prf, dec, enc, fun_ext, in_refl, out_not, Σ_coded, Ω, 𝟘, 𝟙, -◌,
+    ◌-◌, ◌/◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌≤◌, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice,
+    OrderTop-to_top, Preorder-to_le, Set, WithTop, le-top, ⊤, ↑⊤◌, ◌ᶜ, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    PseudoMetricSpace-to_uniform_space, TopologicalSpace, UniformSpace-to_topological_space
-from mathlib.RingTheory.Derivation.Basic use
-    Derivation, Derivation-add_comm_group, Derivation-add_comm_monoid,
-    Derivation-add_monoid_hom_class, Derivation-coded, Derivation-fun_like, Derivation-fun_like-coe,
-    Derivation-has_module, Derivation-is_scalar_tower
-from mathlib.RingTheory.Derivation.Lie use Derivation-has_bracket
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Basic.Algebra use to_smul_comm_class
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use id, to_module
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-mod ContMDiffMap where
-  pub from mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap use
-      add_comm_monoid, coe-sub, comm_ring, has_module, semiring
-  pub from mathlib.Geometry.Manifold.ContMDiffMap.ContMDiffMap use coded, comp_apply, ext, fun_like
-  unfoldable pub from mathlib.Geometry.Manifold.Algebra.SmoothFunctions.ContMDiffMap use
-      coe_fn_ring_hom, eval_ring_hom
-  unfoldable pub from mathlib.Geometry.Manifold.ContMDiffMap.ContMDiffMap use comp
-mod Derivation where
-  pub from mathlib.Geometry.Manifold.DerivationBundle.Derivation use eval_at_apply
-  pub from mathlib.RingTheory.Derivation.Basic.Derivation use
-      add_comm_monoid, coded, ext, has_module, leibniz'
-  pub from mathlib.RingTheory.Derivation.Lie.Derivation use commutator_apply
-  unfoldable pub from mathlib.Geometry.Manifold.DerivationBundle.Derivation use eval_at
-  unfoldable pub from mathlib.RingTheory.Derivation.Basic.Derivation use mk'
-mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_group
-  pub from mathlib.Algebra.Module.Defs.Injective use «module»
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use fun_like, map-smul, map-smul_of_tower
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
-  unfoldable pub from mathlib.RingTheory.Derivation.Basic.LinearMap use comp_der
-mod NormedField where
-  pub from mathlib.Analysis.Normed.Field.Basic.NormedField use to_normed_comm_ring
-  pub from mathlib.Analysis.Normed.Module.Basic.NormedField use to_normed_space
-mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use sub_apply
-  unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.Pi use eval_monoid_hom
-  unfoldable pub from mathlib.Algebra.Ring.Pi.Pi use eval_ring_hom
-mod Semiring where
-  pub from mathlib.Algebra.Module.Defs.Semiring use to_module
-  pub from mathlib.Algebra.Ring.Defs.Semiring use to_non_assoc_semiring
-
-mod Tactic where
-  pub mod Ring where
-    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use sub_congr
-
+    IsTopologicalAddGroup, IsTopologicalGroup, TopologicalSpace, continuous-inv, continuous-neg
+use mathlib.Topology.Algebra.Group.Defs.ContinuousInv
+use mathlib.Topology.Algebra.Group.Defs.ContinuousNeg
+from mathlib.Topology.Algebra.GroupWithZero use ContinuousInv₀, continuous_on-inv₀
+from std.Logic use ◌≢◌
+pub mod ContMDiff where
+  pub from mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiff use add, mul
+  pub from mathlib.Geometry.Manifold.ContMDiff.Constructions.ContMDiff use prod_mk
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiff use
+      cont_mdiff_at, continuous, fold, of_le, «unfold», zero_iff
+pub mod ContMDiffAt where
+  pub from mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffAt use add, mul
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use comp, comp-ContMDiffWithinAt
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffAt use
+      cont_mdiff_within_at, continuous_at, of_le
+  pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContMDiffAt use iff_ContDiffAt
+pub mod ContMDiffOn where
+  pub from mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffOn use add, mul
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use fold, «unfold», zero_iff
+pub mod ContMDiffWithinAt where
+  pub from mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffWithinAt use add, mul
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffWithinAt use comp
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffWithinAt use cont_mdiff_at
+pub mod ContinuousInv₀ where
+  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousInv₀ use mk
+mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.Separation.Basic.IsOpen use compl-singleton
+pub mod IsTopologicalAddGroup where
+  pub from mathlib.Topology.Algebra.Group.Defs.IsTopologicalAddGroup use mk
+pub mod IsTopologicalGroup where
+  pub from mathlib.Topology.Algebra.Group.Defs.IsTopologicalGroup use mk
 mod Root where
-  pub from mathlib.Prelude.Algebra use map-add, map-zero, map-neg, map-sub
-  pub from mathlib.GroupTheory.GroupAction.Hom use map-smul
+  pub from mathlib.Prelude.Base use mere
 
--- Left-invariant global derivations.
+-- An additive Lie group is a group and a C^n manifold at the same time in which
+-- the addition and negation operations are C^n.
+pub record LieAddGroup {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    {H : Type κ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H)
+    (n : WithTop ℕ∞) (G : Type ν) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄
+    ⦃chaHG : ChartedSpace H G⦄ : Type (κ ⊔ ν) where
+  pub to_cont_mdiff_add : ContMDiffAdd I n G
+  pub open to_cont_mdiff_add use *
+  -- Negation is smooth in an additive Lie group.
+  pub cont_mdiff_neg' : ContMDiff I I n λ (a : G). - a
+
+abbrev pub LieAddGroupᵖ {ℓ κ μ ν} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (n : WithTop ℕ∞) (G : Type ν)
+    ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+    → Ω
+LieAddGroupᵖ I n G = ⟪ LieAddGroup I n G ⟫
+
+pub mod LieAddGroup where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+    instance abbrev pub encodes {ν} :
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+        ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+        → Enc (LieAddGroup I n G)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ν} :
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+        ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+        → Mere (LieAddGroup I n G)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ν} :
+        {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄
+        ⦃chaHG : ChartedSpace H G⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+        ⦃to_cont_mdiff_add : ContMDiffAdd I n G⦄ (cont_mdiff_neg : ContMDiff I I n λ (a : G). - a)
+        → LieAddGroup I n G
+    mk ⦃to_cont_mdiff_add⦄ cont_mdiff_neg = record {
+      to_cont_mdiff_add = to_cont_mdiff_add;
+      cont_mdiff_neg' = cont_mdiff_neg;
+    }
+
+pub from LieAddGroup use encodes as LieAddGroup-encodes, mere as LieAddGroup-mere
+
+instance pub LieAddGroup-to_cont_mdiff_add {ℓ κ μ ν} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄
+    ⦃chaHG : ChartedSpace H G⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} ⦃i : LieAddGroup I n G⦄
+    → ContMDiffAdd I n G
+LieAddGroup-to_cont_mdiff_add ⦃i⦄ = i.to_cont_mdiff_add
+
+pub mod LieAddGroup where
+  pub ContMDiff-neg {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} ⦃i : LieAddGroup I n G⦄
+      → ContMDiff I I n λ (a : G). - a
+  ContMDiff-neg ⦃i⦄ = i.cont_mdiff_neg'
+
+-- A (multiplicative) Lie group is a group and a C^n manifold at the same time in which
+-- the multiplication and inverse operations are C^n.
+pub record LieGroup {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    {H : Type κ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H)
+    (n : WithTop ℕ∞) (G : Type ν) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
+    ⦃chaHG : ChartedSpace H G⦄ : Type (κ ⊔ ν) where
+  pub to_cont_mdiff_mul : ContMDiffMul I n G
+  pub open to_cont_mdiff_mul use *
+  -- Inversion is smooth in a Lie group.
+  pub cont_mdiff_inv' : ContMDiff I I n λ (a : G). a ⁻¹
+
+abbrev pub LieGroupᵖ {ℓ κ μ ν} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (n : WithTop ℕ∞) (G : Type ν)
+    ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+    → Ω
+LieGroupᵖ I n G = ⟪ LieGroup I n G ⟫
+
+pub mod LieGroup where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+    instance abbrev pub encodes {ν} :
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+        → Enc (LieGroup I n G)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ν} :
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+        → Mere (LieGroup I n G)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ν} :
+        {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
+        ⦃chaHG : ChartedSpace H G⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+        ⦃to_cont_mdiff_mul : ContMDiffMul I n G⦄ (cont_mdiff_inv : ContMDiff I I n λ (a : G). a ⁻¹)
+        → LieGroup I n G
+    mk ⦃to_cont_mdiff_mul⦄ cont_mdiff_inv = record {
+      to_cont_mdiff_mul = to_cont_mdiff_mul;
+      cont_mdiff_inv' = cont_mdiff_inv;
+    }
+
+pub from LieGroup use encodes as LieGroup-encodes, mere as LieGroup-mere
+
+instance pub LieGroup-to_cont_mdiff_mul {ℓ κ μ ν} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄
+    ⦃chaHG : ChartedSpace H G⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} ⦃i : LieGroup I n G⦄
+    → ContMDiffMul I n G
+LieGroup-to_cont_mdiff_mul ⦃i⦄ = i.to_cont_mdiff_mul
+
+pub mod LieGroup where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ where
+    pub ContMDiff-inv :
+        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} ⦃i : LieGroup I n G⦄
+        → ContMDiff I I n λ (a : G). a ⁻¹
+    ContMDiff-inv ⦃i⦄ = dec i.cont_mdiff_inv'
+
+    -- ### Smoothness of inversion, negation, division and subtraction
+    --
+    --   Let `f : M → G` be a C^n function into a Lie group, then `f` is point-wise
+    --   invertible with smooth inverse `f`. If `f` and `g` are two such functions, the quotient
+    --   `f / g` (i.e., the point-wise product of `f` and the point-wise inverse of `g`) is also
+    --   C^n.
+
+    pub of_le :
+        ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄
+        {I : ModelWithCorners 𝕜 E H} {m n : WithTop ℕ∞} (hmn : m ≤ n) ⦃h : LieGroup I n G⦄
+        → LieGroup I m G
+    of_le hmn = mk ⦃to_cont_mdiff_mul = ContMDiffMul.of_le hmn⦄ (ContMDiff.of_le ContMDiff-inv hmn)
+
+pub mod LieAddGroup where
+  pub of_le {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H} {m n : WithTop ℕ∞}
+      (hmn : m ≤ n) ⦃h : LieAddGroup I n G⦄
+      → LieAddGroup I m G
+  of_le hmn = mk ⦃to_cont_mdiff_add = ContMDiffAdd.of_le hmn⦄ (ContMDiff.of_le ContMDiff-neg hmn)
+
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+  mod _ {ν} {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub lie_group_of_some_enat_top_of_le_infty :
+        ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} {a : WithTop ℕ∞} ⦃lgI : LieGroup I (↑⊤ ⊤) G⦄
+        ⦃h : ENat.LeInfty a⦄
+        → LieGroup I a G
+    lie_group_of_some_enat_top_of_le_infty = search (LieGroup.of_le, ENat.LeInfty.out)
+
+    pub lie_add_group_of_some_enat_top_of_le_infty :
+        ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H} {a : WithTop ℕ∞}
+        ⦃lagI : LieAddGroup I (↑⊤ ⊤) G⦄ ⦃h : ENat.LeInfty a⦄
+        → LieAddGroup I a G
+    lie_add_group_of_some_enat_top_of_le_infty = LieAddGroup.of_le ENat.LeInfty.out
+
+    pub lie_group_of_top_with_top_enat :
+        ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} {a : WithTop ℕ∞} ⦃lgI : LieGroup I ⊤ G⦄
+        → LieGroup I a G
+    lie_group_of_top_with_top_enat = search (LieGroup.of_le, le-top)
+
+    pub lie_add_group_of_top_with_top_enat :
+        ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H} {a : WithTop ℕ∞} ⦃lagI : LieAddGroup I ⊤ G⦄
+        → LieAddGroup I a G
+    lie_add_group_of_top_with_top_enat = LieAddGroup.of_le le-top
+
+    instance pub lie_group_zero_of_is_topological_group :
+        ⦃gG : Group G⦄ ⦃tgG : IsTopologicalGroup G⦄ {I : ModelWithCorners 𝕜 E H} → LieGroup I 𝟘 G
+    lie_group_zero_of_is_topological_group = LieGroup.mk (ContMDiff.zero_iff.1 continuous-inv)
+
+    instance pub lie_add_group_zero_of_topological_add_group :
+        ⦃gG : AddGroup G⦄ ⦃tagG : IsTopologicalAddGroup G⦄ {I : ModelWithCorners 𝕜 E H}
+        → LieAddGroup I 𝟘 G
+    lie_add_group_zero_of_topological_add_group =
+        LieAddGroup.mk (ContMDiff.zero_iff.1 continuous-neg)
+
+    instance pub lie_group_of_nat_with_top_enat :
+        ⦃gG : Group G⦄ {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I (# 2) G⦄ → LieGroup I 𝟙 G
+    lie_group_of_nat_with_top_enat = LieGroup.of_le one-le-two
+
+    instance pub lie_add_group_of_nat_with_top_enat :
+        ⦃gG : AddGroup G⦄ {I : ModelWithCorners 𝕜 E H} ⦃lagI : LieAddGroup I (# 2) G⦄
+        → LieAddGroup I 𝟙 G
+    lie_add_group_of_nat_with_top_enat = LieAddGroup.of_le one-le-two
+
+  mod _ {ν} (I : ModelWithCorners 𝕜 E H) (n : WithTop ℕ∞) {G : Type ν} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    -- In a Lie group, inversion is C^n.
+    pub cont_mdiff-inv : ⦃gG : Group G⦄ ⦃lgI : LieGroup I n G⦄ → ContMDiff I I n λ (x : G). x ⁻¹
+    cont_mdiff-inv = LieGroup.ContMDiff-inv
+
+    -- In an additive Lie group, negation is a smooth map.
+    pub cont_mdiff-neg :
+        ⦃gG : AddGroup G⦄ ⦃lagI : LieAddGroup I n G⦄ → ContMDiff I I n λ (x : G). - x
+    cont_mdiff-neg = LieAddGroup.ContMDiff-neg
+
+pub mod IsTopologicalGroup where
+  -- A Lie group is a topological group.
+  pub of_LieGroup {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (n : WithTop ℕ∞) {G : Type ν}
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃gG : Group G⦄
+      ⦃lgI : LieGroup I n G⦄
+      → IsTopologicalGroup G
+  of_LieGroup I n =
+      mk ⦃to_continuous_mul = ContinuousMul.of_ContMDiffMul I n⦄
+        ⦃to_continuous_inv = ContinuousInv.mk (ContMDiff.continuous (cont_mdiff-inv I n))⦄
+
+pub mod IsTopologicalAddGroup where
+  -- An additive Lie group is an additive topological group.
+  pub of_LieAddGroup {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (n : WithTop ℕ∞) {G : Type ν}
+      ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃gG : AddGroup G⦄
+      ⦃lagI : LieAddGroup I n G⦄
+      → IsTopologicalAddGroup G
+  of_LieAddGroup I n =
+      mk ⦃to_continuous_add = ContinuousAdd.of_ContMDiffAdd I n⦄
+        ⦃to_continuous_neg = ContinuousNeg.mk (ContMDiff.continuous (cont_mdiff-neg I n))⦄
+
+pub mod ContMDiffWithinAt where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub inv {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lgI : LieGroup I n G⦄ {f : M → G} {s : Set M} {x₀ : M}
+        (hf : ContMDiffWithinAt I' I n f s x₀)
+        → ContMDiffWithinAt I' I n (λ x. (f x) ⁻¹) s x₀
+    inv {I} {n} {x₀} hf =
+        comp x₀ (ContMDiffAt.cont_mdiff_within_at (ContMDiff.cont_mdiff_at (cont_mdiff-inv I n))) hf
+          (MapsTo.univ _ _)
+
+    pub neg {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lagI : LieAddGroup I n G⦄ {f : M → G} {s : Set M} {x₀ : M}
+        (hf : ContMDiffWithinAt I' I n f s x₀)
+        → ContMDiffWithinAt I' I n (λ x. - f x) s x₀
+    neg {I} {n} {x₀} hf =
+        comp x₀ (ContMDiffAt.cont_mdiff_within_at (ContMDiff.cont_mdiff_at (cont_mdiff-neg I n))) hf
+          (MapsTo.univ _ _)
+
+pub mod ContMDiffAt where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub inv {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lgI : LieGroup I n G⦄ {f : M → G} {x₀ : M} (hf : ContMDiffAt I' I n f x₀)
+        → ContMDiffAt I' I n (λ x. (f x) ⁻¹) x₀
+    inv {I} {n} {x₀} hf = comp x₀ (ContMDiff.cont_mdiff_at (cont_mdiff-inv I n)) hf
+
+    pub neg {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lagI : LieAddGroup I n G⦄ {f : M → G} {x₀ : M} (hf : ContMDiffAt I' I n f x₀)
+        → ContMDiffAt I' I n (λ x. - f x) x₀
+    neg {I} {n} {x₀} hf = comp x₀ (ContMDiff.cont_mdiff_at (cont_mdiff-neg I n)) hf
+
+pub mod ContMDiffOn where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub inv {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lgI : LieGroup I n G⦄ {f : M → G} {s : Set M} (hf : ContMDiffOn I' I n f s)
+        → ContMDiffOn I' I n (λ x. (f x) ⁻¹) s
+    inv hf = fold λ x hx. ContMDiffWithinAt.inv (ContMDiffOn.unfold hf x hx)
+
+    pub neg {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lagI : LieAddGroup I n G⦄ {f : M → G} {s : Set M} (hf : ContMDiffOn I' I n f s)
+        → ContMDiffOn I' I n (λ x. - f x) s
+    neg hf = fold λ x hx. ContMDiffWithinAt.neg (ContMDiffOn.unfold hf x hx)
+
+pub mod ContMDiff where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub neg {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lagI : LieAddGroup I n G⦄ {f : M → G} (hf : ContMDiff I' I n f)
+        → ContMDiff I' I n λ (x : M). - f x
+    neg hf = fold λ x. ContMDiffAt.neg (ContMDiff.unfold hf x)
+
+    pub inv {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lgI : LieGroup I n G⦄ {f : M → G} (hf : ContMDiff I' I n f)
+        → ContMDiff I' I n λ (x : M). (f x) ⁻¹
+    inv hf = fold λ x. ContMDiffAt.inv (ContMDiff.unfold hf x)
+
+pub mod ContMDiffWithinAt where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub sub {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lagI : LieAddGroup I n G⦄ {f g : M → G} {s : Set M} {x₀ : M}
+        (hf : ContMDiffWithinAt I' I n f s x₀) (hg : ContMDiffWithinAt I' I n g s x₀)
+        → ContMDiffWithinAt I' I n (λ x. f x - g x) s x₀
+    sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (neg hg))
+
+    pub div {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lgI : LieGroup I n G⦄ {f g : M → G} {s : Set M} {x₀ : M}
+        (hf : ContMDiffWithinAt I' I n f s x₀) (hg : ContMDiffWithinAt I' I n g s x₀)
+        → ContMDiffWithinAt I' I n (λ x. f x / g x) s x₀
+    div {f} {g} hf hg = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv hg))
+
+pub mod ContMDiffAt where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub sub {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lagI : LieAddGroup I n G⦄ {f g : M → G} {x₀ : M} (hf : ContMDiffAt I' I n f x₀)
+        (hg : ContMDiffAt I' I n g x₀)
+        → ContMDiffAt I' I n (λ x. f x - g x) x₀
+    sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (neg hg))
+
+    pub div {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lgI : LieGroup I n G⦄ {f g : M → G} {x₀ : M} (hf : ContMDiffAt I' I n f x₀)
+        (hg : ContMDiffAt I' I n g x₀)
+        → ContMDiffAt I' I n (λ x. f x / g x) x₀
+    div {f} {g} hf hg = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv hg))
+
+pub mod ContMDiffOn where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub sub {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lagI : LieAddGroup I n G⦄ {f g : M → G} {s : Set M} (hf : ContMDiffOn I' I n f s)
+        (hg : ContMDiffOn I' I n g s)
+        → ContMDiffOn I' I n (λ x. f x - g x) s
+    sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (neg hg))
+
+    pub div {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lgI : LieGroup I n G⦄ {f g : M → G} {s : Set M} (hf : ContMDiffOn I' I n f s)
+        (hg : ContMDiffOn I' I n g s)
+        → ContMDiffOn I' I n (λ x. f x / g x) s
+    div {f} {g} hf hg = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv hg))
+
+pub mod ContMDiff where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+    pub div {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lgI : LieGroup I n G⦄ {f g : M → G} (hf : ContMDiff I' I n f) (hg : ContMDiff I' I n g)
+        → ContMDiff I' I n λ (x : M). f x / g x
+    div {f} {g} hf hg = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv hg))
+
+    pub sub {ℓ₅ ℓ₆ ℓ₇} :
+        ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+        ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+        {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaH'M : ChartedSpace H' M⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {I' : ModelWithCorners 𝕜 E' H'}
+        ⦃lagI : LieAddGroup I n G⦄ {f g : M → G} (hf : ContMDiff I' I n f) (hg : ContMDiff I' I n g)
+        → ContMDiff I' I n λ (x : M). f x - g x
+    sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (neg hg))
+
+pub mod Prod {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    {H : Type ℓ₂} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄
+    ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ where
+  -- Binary product of Lie groups
+
+  instance pub lie_group {ℓ₅ ℓ₆ ℓ₇} :
+      ⦃gG : Group G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      {G' : Type ℓ₇} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ ⦃chaH'G' : ChartedSpace H' G'⦄
+      ⦃gG' : Group G'⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H} ⦃lgI : LieGroup I n G⦄
+      {I' : ModelWithCorners 𝕜 E' H'} ⦃lgI' : LieGroup I' n G'⦄
+      → LieGroup (ModelWithCorners.prod I I') n (G × G')
+  lie_group {G'} {I} ⦃lgI⦄ {I'} ⦃lgI'⦄ =
+      LieGroup.mk
+        ⦃to_cont_mdiff_mul = ContMDiffMul.prod I G ⦃cmdmI = LieGroup-to_cont_mdiff_mul ⦃i = lgI⦄⦄ I'
+          G' ⦃cmdmI' = LieGroup-to_cont_mdiff_mul ⦃i = lgI'⦄⦄⦄
+        (ContMDiff.prod_mk (ContMDiff.inv ⦃lgI = lgI⦄ cont_mdiff-fst)
+          (ContMDiff.inv ⦃lgI = lgI'⦄ cont_mdiff-snd))
+
+  instance pub lie_add_group {ℓ₅ ℓ₆ ℓ₇} :
+      ⦃gG : AddGroup G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      {G' : Type ℓ₇} ⦃cG' : Coded G'⦄ ⦃tG' : TopologicalSpace G'⦄ ⦃chaH'G' : ChartedSpace H' G'⦄
+      ⦃gG' : AddGroup G'⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H} ⦃lagI : LieAddGroup I n G⦄
+      {I' : ModelWithCorners 𝕜 E' H'} ⦃lagI' : LieAddGroup I' n G'⦄
+      → LieAddGroup (ModelWithCorners.prod I I') n (G × G')
+  lie_add_group {G'} {I} ⦃lagI⦄ {I'} ⦃lagI'⦄ =
+      LieAddGroup.mk
+        ⦃to_cont_mdiff_add = ContMDiffAdd.prod I G
+          ⦃cmdaI = LieAddGroup-to_cont_mdiff_add ⦃i = lagI⦄⦄ I' G'
+          ⦃cmdaI' = LieAddGroup-to_cont_mdiff_add ⦃i = lagI'⦄⦄⦄
+        (ContMDiff.prod_mk (ContMDiff.neg ⦃lagI = lagI⦄ cont_mdiff-fst)
+          (ContMDiff.neg ⦃lagI = lagI'⦄ cont_mdiff-snd))
+
+pub from Prod use lie_group as Prod-lie_group, lie_add_group as Prod-lie_add_group
+
+-- ### Normed spaces are Lie groups
+
+instance pub normed_space_lie_add_group {ℓ κ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {n : WithTop ℕ∞}
+    → LieAddGroup (𝓘 𝕜 E) n E
+normed_space_lie_add_group = LieAddGroup.mk (ContDiff.cont_mdiff cont_diff-neg)
+
+-- ## C^n manifolds with C^n inversion away from zero
 --
--- A global derivation is left-invariant if it is equal to its pullback along left multiplication by
--- an arbitrary element of `G`.
-pub record LeftInvariantDerivation {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E ⦃f𝕜 = f𝕜.to_normed_field⦄
-      ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gE⦄⦄⦄
-    {H : Type μ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
-    (I : ModelWithCorners 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ E ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ H ⦃tH = tH⦄)
-    (G : Type ν) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-    ⦃chaHG : ChartedSpace H ⦃tH = tH⦄ G ⦃tM = tG⦄⦄ ⦃mG : Monoid G⦄
-    ⦃cmdmI : ContMDiffMul ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ I
-      (↑⊤ (⊤ ⦃topα = ENat.has_top⦄))
-      G
-      ⦃cG = cG⦄
-      ⦃mulG = (MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class ⦃i = mG⦄⦄).to_mul⦄
-      ⦃tG = tG⦄
-      ⦃chaHG = chaHG⦄⦄
-    : Type (ℓ ⊔ ν) where
-  pub to_derivation :
-      let s₁ = NormedField.to_normed_comm_ring ⦃cα = c𝕜⦄ ⦃fα = f𝕜.to_normed_field⦄ in
-      let s₂ =
-        NonUnitalNormedRing.to_normed_add_comm_group
-          ⦃β = (NormedCommRing.to_non_unital_normed_comm_ring
-            ⦃β = s₁⦄).to_non_unital_normed_ring⦄ in
-      let to_normed_space₁ = NormedField.to_normed_space ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜.to_normed_field⦄ in
-      let s₃ = (NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = s₂⦄).to_topological_space in
-      let s₄ = 𝓘 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ 𝕜 ⦃cE = c𝕜⦄ ⦃gE = s₂⦄ ⦃n𝕜E = to_normed_space₁⦄ in
-      let s₅ = (NormedCommRing.to_seminormed_comm_ring ⦃β = s₁⦄).to_topological_space in
-      let s₆ = charted_space_self 𝕜 ⦃cH = c𝕜⦄ ⦃tH = s₃⦄ in
-      let cont_m_diff_map₁ =
-        ContMDiffMap ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cE' = c𝕜⦄ ⦃gE' = s₂⦄
-          ⦃n𝕜E' = to_normed_space₁⦄ ⦃tH = tH⦄ ⦃tH' = s₃⦄ I s₄ G ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ 𝕜
-          ⦃tM' = s₅⦄ ⦃chaH'M' = s₆⦄
-          (↑⊤ (⊤ ⦃topα = ENat.has_top⦄)) in
-      let s₇ =
-        CommRing.to_comm_semiring
-          ⦃s = ContMDiffMap.comm_ring ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cE' = c𝕜⦄
-            ⦃gE' = s₂⦄ ⦃n𝕜E' = to_normed_space₁⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cH' = c𝕜⦄ ⦃tH' = s₃⦄ ⦃cN = cG⦄
-            ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cR = c𝕜⦄ ⦃rR = f𝕜.to_comm_ring⦄ ⦃tR = s₅⦄ ⦃chaH'R = s₆⦄
-            {I = I}
-            ⦃cmdrI' = field_cont_mdiff_ring ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄
-              {n = ↑⊤ (⊤ ⦃topα = ENat.has_top⦄)}⦄⦄ in
-      Derivation 𝕜 ⦃cR = c𝕜⦄ cont_m_diff_map₁
-        ⦃cA = ContMDiffMap.coded ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cE' = c𝕜⦄ {I = I} {I' = s₄} ⦃cM = cG⦄
-          {chaHM = chaHG} ⦃cM' = c𝕜⦄ {chaH'M' = s₆} {n = ↑⊤ (⊤ ⦃topα = ENat.has_top⦄)}⦄
-        cont_m_diff_map₁ ⦃sR = (Field.to_semifield ⦃fK = f𝕜.to_field⦄).to_comm_semiring⦄ ⦃sA = s₇⦄
-        ⦃mM = ContMDiffMap.add_comm_monoid ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-          ⦃cE' = c𝕜⦄ ⦃gE' = s₂⦄ ⦃n𝕜E' = to_normed_space₁⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cH' = c𝕜⦄ ⦃tH' = s₃⦄
-          ⦃cN = cG⦄ ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cG = c𝕜⦄
-          ⦃mG = (Field.to_semifield ⦃fK = f𝕜.to_field⦄).to_add_comm_monoid⦄ ⦃tG = s₅⦄ ⦃chaH'G = s₆⦄
-          {I = I}
-          ⦃cmdaI' = cont_mdiff_add_self ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = c𝕜⦄ ⦃gE = s₂⦄
-            ⦃n𝕜E = to_normed_space₁⦄ {n = ↑⊤ (⊤ ⦃topα = ENat.has_top⦄)}⦄⦄
-        ⦃algRA = smooth_functions_algebra 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-          ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄⦄
-        ⦃modAM = Semiring.to_module ⦃sR = s₇.to_semiring⦄⦄
-        ⦃modRM = ContMDiffMap.has_module ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-          ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cN = cG⦄ ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cV = c𝕜⦄ ⦃gV = s₂⦄
-          ⦃n𝕜V = to_normed_space₁⦄ {I = I} {n = ↑⊤ (⊤ ⦃topα = ENat.has_top⦄)}⦄
-  pub open to_derivation use *
-  pub left_invariant''' : (g : G)
-      → let s₁ = ↑⊤ (⊤ ⦃topα = ENat.has_top⦄) in
-        let to_semifield₁ = Field.to_semifield ⦃fK = f𝕜.to_field⦄ in
-        let to_semiring₁ = to_semifield₁.to_semiring in
-        let s₂ = to_semifield₁.to_comm_semiring in
-        let s₃ = to_semifield₁.to_add_comm_monoid in
-        let to_module₁ = Semiring.to_module ⦃sR = to_semiring₁⦄ in
-        let coded₁ =
-          PointedContMDiffMap.coded ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ {I = I} ⦃cM = cG⦄ {chaHM = chaHG} {n = s₁}
-            {x = g} in
-        let inst_comm_ring₁ =
-          PointedContMDiffMap.comm_ring 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-            ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ g in
-        let s₄ = CommRing.to_comm_semiring ⦃s = inst_comm_ring₁⦄ in
-        let inst_algebra₁ =
-          PointedContMDiffMap.algebra 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-            ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ g in
-        let to_module₂ =
-          Algebra.to_module ⦃cR = coded₁⦄ ⦃cA = c𝕜⦄ ⦃sR = s₄⦄ ⦃sA = to_semiring₁⦄
-            ⦃algRA = PointedContMDiffMap.eval_algebra ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-              ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I}
-              {x = g}⦄ in
-        let s₅ =
-          Derivation.add_comm_monoid ⦃cR = c𝕜⦄ ⦃cA = coded₁⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄ ⦃sA = s₄⦄ ⦃mM = s₃⦄
-            ⦃algRA = inst_algebra₁⦄ ⦃modAM = to_module₂⦄ ⦃modRM = to_module₁⦄ in
-        let to_semiring₂ = s₄.to_semiring in
-        let s₆ =
-          IsScalarTower.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃sR = s₂⦄ ⦃cA = coded₁⦄ ⦃sA = to_semiring₂⦄
-            ⦃algRA = inst_algebra₁⦄ ⦃cM = c𝕜⦄ ⦃mM = s₃⦄ ⦃modAM = to_module₂⦄ ⦃modRM = to_module₁⦄
-            ⦃stR = PointedContMDiffMap.is_scalar_tower_some_enat_top ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄
-              ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I}
-              g⦄ in
-        let s₇ = NormedField.to_normed_comm_ring ⦃cα = c𝕜⦄ ⦃fα = f𝕜.to_normed_field⦄ in
-        let s₈ =
-          NonUnitalNormedRing.to_normed_add_comm_group
-            ⦃β = (NormedCommRing.to_non_unital_normed_comm_ring
-              ⦃β = s₇⦄).to_non_unital_normed_ring⦄ in
-        let to_normed_space₁ = NormedField.to_normed_space ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜.to_normed_field⦄ in
-        let s₉ = (NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = s₈⦄).to_topological_space in
-        let s₁₀ = charted_space_self 𝕜 ⦃cH = c𝕜⦄ ⦃tH = s₉⦄ in
-        let coded₂ =
-          ContMDiffMap.coded ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cE' = c𝕜⦄ {I = I}
-            {I' = 𝓘 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ 𝕜 ⦃cE = c𝕜⦄ ⦃gE = s₈⦄ ⦃n𝕜E = to_normed_space₁⦄} ⦃cM = cG⦄
-            {chaHM = chaHG} ⦃cM' = c𝕜⦄ {chaH'M' = s₁₀} {n = s₁} in
-        let s₁₁ = (NormedCommRing.to_seminormed_comm_ring ⦃β = s₇⦄).to_topological_space in
-        let s₁₂ = field_cont_mdiff_ring ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ {n = s₁} in
-        let s₁₃ =
-          CommRing.to_comm_semiring
-            ⦃s = ContMDiffMap.comm_ring ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-              ⦃cE' = c𝕜⦄ ⦃gE' = s₈⦄ ⦃n𝕜E' = to_normed_space₁⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cH' = c𝕜⦄
-              ⦃tH' = s₉⦄ ⦃cN = cG⦄ ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cR = c𝕜⦄ ⦃rR = f𝕜.to_comm_ring⦄
-              ⦃tR = s₁₁⦄ ⦃chaH'R = s₁₀⦄ {I = I} ⦃cmdrI' = s₁₂⦄⦄ in
-        let add_comm_monoid₁ =
-          ContMDiffMap.add_comm_monoid ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-            ⦃cE' = c𝕜⦄ ⦃gE' = s₈⦄ ⦃n𝕜E' = to_normed_space₁⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cH' = c𝕜⦄
-            ⦃tH' = s₉⦄ ⦃cN = cG⦄ ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cG = c𝕜⦄ ⦃mG = s₃⦄ ⦃tG = s₁₁⦄
-            ⦃chaH'G = s₁₀⦄ {I = I}
-            ⦃cmdaI' = cont_mdiff_add_self ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = c𝕜⦄ ⦃gE = s₈⦄
-              ⦃n𝕜E = to_normed_space₁⦄ {n = s₁}⦄ in
-        let s₁₄ =
-          smooth_functions_algebra 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄
-            ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ in
-        let to_module₃ = Semiring.to_module ⦃sR = s₁₃.to_semiring⦄ in
-        let module₁ =
-          ContMDiffMap.has_module ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄
-            ⦃tH = tH⦄ ⦃cN = cG⦄ ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cV = c𝕜⦄ ⦃gV = s₈⦄
-            ⦃n𝕜V = to_normed_space₁⦄ {I = I} {n = s₁} in
-        let s₁₅ =
-          Derivation.add_comm_monoid ⦃cR = c𝕜⦄ ⦃cA = coded₂⦄ ⦃cM = coded₂⦄ ⦃sR = s₂⦄ ⦃sA = s₁₃⦄
-            ⦃mM = add_comm_monoid₁⦄ ⦃algRA = s₁₄⦄ ⦃modAM = to_module₃⦄ ⦃modRM = module₁⦄ in
-        let semiring₁ =
-          ContMDiffMap.semiring ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cE' = c𝕜⦄
-            ⦃gE' = s₈⦄ ⦃n𝕜E' = to_normed_space₁⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cH' = c𝕜⦄ ⦃tH' = s₉⦄ ⦃cN = cG⦄
-            ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cR = c𝕜⦄ ⦃sR = to_semiring₁⦄ ⦃tR = s₁₁⦄ ⦃chaH'R = s₁₀⦄
-            {I = I} ⦃cmdrI' = s₁₂⦄ in
-        (let to_mul_one₁ = MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class ⦃i = mG⦄⦄ in
-          let s₁₆ = 𝟙 ⦃i = to_mul_one₁.to_one⦄ in
-          let coded₃ =
-            PointedContMDiffMap.coded ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ {I = I} ⦃cM = cG⦄ {chaHM = chaHG} {n = s₁}
-              {x = s₁₆} in
-          let inst_comm_ring₂ =
-            PointedContMDiffMap.comm_ring 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-              ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ s₁₆ in
-          let s₁₇ = CommRing.to_comm_semiring ⦃s = inst_comm_ring₂⦄ in
-          let inst_algebra₂ =
-            PointedContMDiffMap.algebra 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-              ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ s₁₆ in
-          let to_module₄ =
-            Algebra.to_module ⦃cR = coded₃⦄ ⦃cA = c𝕜⦄ ⦃sR = s₁₇⦄ ⦃sA = to_semiring₁⦄
-              ⦃algRA = PointedContMDiffMap.eval_algebra ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-                ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I}
-                {x = s₁₆}⦄ in
-          let s₁₈ =
-            Derivation.add_comm_monoid ⦃cR = c𝕜⦄ ⦃cA = coded₃⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄ ⦃sA = s₁₇⦄
-              ⦃mM = s₃⦄ ⦃algRA = inst_algebra₂⦄ ⦃modAM = to_module₄⦄ ⦃modRM = to_module₁⦄ in
-          let to_semiring₃ = s₁₇.to_semiring in
-          let s₁₉ =
-            IsScalarTower.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃sR = s₂⦄ ⦃cA = coded₃⦄ ⦃sA = to_semiring₃⦄
-              ⦃algRA = inst_algebra₂⦄ ⦃cM = c𝕜⦄ ⦃mM = s₃⦄ ⦃modAM = to_module₄⦄ ⦃modRM = to_module₁⦄
-              ⦃stR = PointedContMDiffMap.is_scalar_tower_some_enat_top ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄
-                ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄
-                {I = I} s₁₆⦄ in
-          ⟦ hfdifferential ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄
-              ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = n𝕜E⦄ ⦃cH' = cH⦄
-              ⦃tH' = tH⦄ ⦃cM' = cG⦄ ⦃tM' = tG⦄ ⦃chaH'M' = chaHG⦄
-              (≡ᵖ_intro G
-                (⟦ smooth_left_mul ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-                    ⦃n𝕜E = n𝕜E⦄ I ⦃cG = cG⦄ ⦃mulG = to_mul_one₁.to_mul⦄ ⦃tG = tG⦄ ⦃chaHG = chaHG⦄ g
-                    ⦃cmdmI = cmdmI⦄ ⟧⟨ ContMDiffMap.fun_like ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-                      ⦃n𝕜E = n𝕜E⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = n𝕜E⦄ ⦃tH = tH⦄ ⦃tH' = tH⦄ ⦃cM = cG⦄
-                      ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ ⦃cM' = cG⦄ ⦃tM' = tG⦄ ⦃chaH'M' = chaHG⦄ {I = I}
-                      {I' = I} {n = s₁} ⟩
-                  s₁₆)
-                g
-                (smooth_left_mul-one ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-                  ⦃n𝕜E = n𝕜E⦄ I ⦃cG' = cG⦄ ⦃mG' = mG⦄ ⦃tG' = tG⦄ ⦃chaHG' = chaHG⦄ ⦃cmdmI = cmdmI⦄
-                  g)) ⟧⟨ (let s₂₀ =
-                      Algebra.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃cA = c𝕜⦄ ⦃sR = s₂⦄ ⦃sA = to_semiring₁⦄
-                        ⦃algRA = Algebra.id 𝕜 ⦃cR = c𝕜⦄ ⦃sR = s₂⦄⦄ in
-                    LinearMap.fun_like ⦃sR = to_semiring₁⦄ ⦃sS = to_semiring₁⦄ ⦃mM = s₁₈⦄ ⦃mM₃ = s₅⦄
-                      ⦃modRM = Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₃⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄
-                        ⦃sA = s₁₇⦄ ⦃mM = s₃⦄ ⦃algRA = inst_algebra₂⦄ ⦃modAM = to_module₄⦄
-                        ⦃modRM = to_module₁⦄ ⦃cS = c𝕜⦄ ⦃sS = to_semiring₁⦄ ⦃modSM = to_module₁⦄
-                        ⦃scR = s₂₀⦄ ⦃scS = s₁₉⦄⦄
-                      ⦃modSM₃ = Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₁⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄
-                        ⦃sA = s₄⦄ ⦃mM = s₃⦄ ⦃algRA = inst_algebra₁⦄ ⦃modAM = to_module₂⦄
-                        ⦃modRM = to_module₁⦄ ⦃cS = c𝕜⦄ ⦃sS = to_semiring₁⦄ ⦃modSM = to_module₁⦄
-                        ⦃scR = s₂₀⦄ ⦃scS = s₆⦄⦄
-                      {σ = RingHom.id 𝕜 ⦃sα = Semiring.to_non_assoc_semiring ⦃i = to_semiring₁⦄⦄}) ⟩
-            (⟦ Derivation.eval_at ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄
-                ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I} s₁₆ ⟧⟨ (let s₂₀ =
-                    PointedContMDiffMap 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-                      ⦃tH = tH⦄ I G ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ s₁₆ in
-                  LinearMap.fun_like ⦃sR = to_semiring₃⦄ ⦃sS = to_semiring₃⦄ ⦃mM = s₁₅⦄ ⦃mM₃ = s₁₈⦄
-                    ⦃modRM = let s₂₁ =
-                        PointedContMDiffMap.algebra_cont_mdiff_map ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄
-                          ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I ⦃cM = cG⦄ ⦃tM = tG⦄
-                          ⦃chaHM = chaHG⦄ {x = s₁₆} in
-                      let to_module₅ =
-                        Algebra.to_module ⦃cR = coded₃⦄ ⦃cA = coded₂⦄ ⦃sR = s₁₇⦄ ⦃sA = semiring₁⦄
-                          ⦃algRA = s₂₁⦄ in
-                      Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₂⦄ ⦃cM = coded₂⦄ ⦃sR = s₂⦄
-                        ⦃sA = s₁₃⦄ ⦃mM = add_comm_monoid₁⦄ ⦃algRA = s₁₄⦄ ⦃modAM = to_module₃⦄
-                        ⦃modRM = module₁⦄ ⦃cS = coded₃⦄ ⦃sS = to_semiring₃⦄ ⦃modSM = to_module₅⦄
-                        ⦃scR = IsScalarTower.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃sR = s₂⦄ ⦃cA = coded₃⦄
-                          ⦃sA = to_semiring₃⦄ ⦃algRA = inst_algebra₂⦄ ⦃cM = coded₂⦄
-                          ⦃mM = add_comm_monoid₁⦄ ⦃modAM = to_module₅⦄ ⦃modRM = module₁⦄
-                          ⦃stR = PointedContMDiffMap.is_scalar_tower_cont_mdiff_map ⦃c𝕜 = c𝕜⦄
-                            ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I
-                            ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {x = s₁₆}⦄⦄
-                        ⦃scS = Algebra.to_smul_comm_class ⦃cR = coded₃⦄ ⦃cA = coded₂⦄ ⦃sR = s₁₇⦄
-                          ⦃sA = semiring₁⦄ ⦃algRA = s₂₁⦄⦄⦄
-                    ⦃modSM₃ = Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₃⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄
-                      ⦃sA = s₁₇⦄ ⦃mM = s₃⦄ ⦃algRA = inst_algebra₂⦄ ⦃modAM = to_module₄⦄
-                      ⦃modRM = to_module₁⦄ ⦃cS = coded₃⦄ ⦃sS = to_semiring₃⦄ ⦃modSM = to_module₄⦄
-                      ⦃scR = s₁₉⦄
-                      ⦃scS = smul_comm_class_self s₂₀ ⦃cM = coded₃⦄ 𝕜 ⦃cα = c𝕜⦄
-                        ⦃mM = CommRing.to_comm_monoid ⦃i = inst_comm_ring₂⦄⦄
-                        ⦃actMα = to_module₄.to_mul_action⦄⦄⦄
-                    {σ = RingHom.id s₂₀ ⦃sα = Semiring.to_non_assoc_semiring ⦃i = to_semiring₃⦄⦄}) ⟩
-              to_derivation))
-        ≐ ⟦ Derivation.eval_at ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄
-              ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I} g ⟧⟨ (let s₁₆ =
-                  PointedContMDiffMap 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-                    ⦃tH = tH⦄ I G ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ g in
-                LinearMap.fun_like ⦃sR = to_semiring₂⦄ ⦃sS = to_semiring₂⦄ ⦃mM = s₁₅⦄ ⦃mM₃ = s₅⦄
-                  ⦃modRM = let s₁₇ =
-                      PointedContMDiffMap.algebra_cont_mdiff_map ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄
-                        ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I ⦃cM = cG⦄ ⦃tM = tG⦄
-                        ⦃chaHM = chaHG⦄ {x = g} in
-                    let to_module₄ =
-                      Algebra.to_module ⦃cR = coded₁⦄ ⦃cA = coded₂⦄ ⦃sR = s₄⦄ ⦃sA = semiring₁⦄
-                        ⦃algRA = s₁₇⦄ in
-                    Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₂⦄ ⦃cM = coded₂⦄ ⦃sR = s₂⦄ ⦃sA = s₁₃⦄
-                      ⦃mM = add_comm_monoid₁⦄ ⦃algRA = s₁₄⦄ ⦃modAM = to_module₃⦄ ⦃modRM = module₁⦄
-                      ⦃cS = coded₁⦄ ⦃sS = to_semiring₂⦄ ⦃modSM = to_module₄⦄
-                      ⦃scR = IsScalarTower.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃sR = s₂⦄ ⦃cA = coded₁⦄
-                        ⦃sA = to_semiring₂⦄ ⦃algRA = inst_algebra₁⦄ ⦃cM = coded₂⦄
-                        ⦃mM = add_comm_monoid₁⦄ ⦃modAM = to_module₄⦄ ⦃modRM = module₁⦄
-                        ⦃stR = PointedContMDiffMap.is_scalar_tower_cont_mdiff_map ⦃c𝕜 = c𝕜⦄
-                          ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I ⦃cM = cG⦄
-                          ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {x = g}⦄⦄
-                      ⦃scS = Algebra.to_smul_comm_class ⦃cR = coded₁⦄ ⦃cA = coded₂⦄ ⦃sR = s₄⦄
-                        ⦃sA = semiring₁⦄ ⦃algRA = s₁₇⦄⦄⦄
-                  ⦃modSM₃ = Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₁⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄
-                    ⦃sA = s₄⦄ ⦃mM = s₃⦄ ⦃algRA = inst_algebra₁⦄ ⦃modAM = to_module₂⦄
-                    ⦃modRM = to_module₁⦄ ⦃cS = coded₁⦄ ⦃sS = to_semiring₂⦄ ⦃modSM = to_module₂⦄
-                    ⦃scR = s₆⦄
-                    ⦃scS = smul_comm_class_self s₁₆ ⦃cM = coded₁⦄ 𝕜 ⦃cα = c𝕜⦄
-                      ⦃mM = CommRing.to_comm_monoid ⦃i = inst_comm_ring₁⦄⦄
-                      ⦃actMα = to_module₂.to_mul_action⦄⦄⦄
-                  {σ = RingHom.id s₁₆ ⦃sα = Semiring.to_non_assoc_semiring ⦃i = to_semiring₂⦄⦄}) ⟩
-            to_derivation
-
-pub mod LeftInvariantDerivation where
-  instance pub coded {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {G : Type ν} ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄
-      → Coded (LeftInvariantDerivation I G)
-  coded = hlevel (codes, ContMDiffMap.coded, Derivation.coded)
-
-  pub left_invariant'' {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E ⦃f𝕜 = f𝕜.to_normed_field⦄
-        ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gE⦄⦄⦄
-      {H : Type μ} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
-      {I : ModelWithCorners 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ E ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ H ⦃tH = tH⦄}
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H ⦃tH = tH⦄ G ⦃tM = tG⦄⦄ ⦃mG : Monoid G⦄
-      ⦃cmdmI : ContMDiffMul ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-        I
-        (↑⊤ (⊤ ⦃topα = ENat.has_top⦄))
-        G
-        ⦃cG = cG⦄
-        ⦃mulG = (MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class ⦃i = mG⦄⦄).to_mul⦄
-        ⦃tG = tG⦄
-        ⦃chaHG = chaHG⦄⦄
-      (e : LeftInvariantDerivation I G) (g : G)
-      → let s₁ = ↑⊤ (⊤ ⦃topα = ENat.has_top⦄) in
-        let to_semifield₁ = Field.to_semifield ⦃fK = f𝕜.to_field⦄ in
-        let to_semiring₁ = to_semifield₁.to_semiring in
-        let s₂ = to_semifield₁.to_comm_semiring in
-        let s₃ = to_semifield₁.to_add_comm_monoid in
-        let to_module₁ = Semiring.to_module ⦃sR = to_semiring₁⦄ in
-        let coded₁ =
-          PointedContMDiffMap.coded ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ {I = I} ⦃cM = cG⦄ {chaHM = chaHG} {n = s₁}
-            {x = g} in
-        let inst_comm_ring₁ =
-          PointedContMDiffMap.comm_ring 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-            ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ g in
-        let s₄ = CommRing.to_comm_semiring ⦃s = inst_comm_ring₁⦄ in
-        let inst_algebra₁ =
-          PointedContMDiffMap.algebra 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-            ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ g in
-        let to_module₂ =
-          Algebra.to_module ⦃cR = coded₁⦄ ⦃cA = c𝕜⦄ ⦃sR = s₄⦄ ⦃sA = to_semiring₁⦄
-            ⦃algRA = PointedContMDiffMap.eval_algebra ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-              ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I}
-              {x = g}⦄ in
-        let s₅ =
-          Derivation.add_comm_monoid ⦃cR = c𝕜⦄ ⦃cA = coded₁⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄ ⦃sA = s₄⦄ ⦃mM = s₃⦄
-            ⦃algRA = inst_algebra₁⦄ ⦃modAM = to_module₂⦄ ⦃modRM = to_module₁⦄ in
-        let to_semiring₂ = s₄.to_semiring in
-        let s₆ =
-          IsScalarTower.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃sR = s₂⦄ ⦃cA = coded₁⦄ ⦃sA = to_semiring₂⦄
-            ⦃algRA = inst_algebra₁⦄ ⦃cM = c𝕜⦄ ⦃mM = s₃⦄ ⦃modAM = to_module₂⦄ ⦃modRM = to_module₁⦄
-            ⦃stR = PointedContMDiffMap.is_scalar_tower_some_enat_top ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄
-              ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I}
-              g⦄ in
-        let s₇ = NormedField.to_normed_comm_ring ⦃cα = c𝕜⦄ ⦃fα = f𝕜.to_normed_field⦄ in
-        let s₈ =
-          NonUnitalNormedRing.to_normed_add_comm_group
-            ⦃β = (NormedCommRing.to_non_unital_normed_comm_ring
-              ⦃β = s₇⦄).to_non_unital_normed_ring⦄ in
-        let to_normed_space₁ = NormedField.to_normed_space ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜.to_normed_field⦄ in
-        let s₉ = (NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = s₈⦄).to_topological_space in
-        let s₁₀ = charted_space_self 𝕜 ⦃cH = c𝕜⦄ ⦃tH = s₉⦄ in
-        let coded₂ =
-          ContMDiffMap.coded ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ ⦃cE' = c𝕜⦄ {I = I}
-            {I' = 𝓘 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ 𝕜 ⦃cE = c𝕜⦄ ⦃gE = s₈⦄ ⦃n𝕜E = to_normed_space₁⦄} ⦃cM = cG⦄
-            {chaHM = chaHG} ⦃cM' = c𝕜⦄ {chaH'M' = s₁₀} {n = s₁} in
-        let s₁₁ = (NormedCommRing.to_seminormed_comm_ring ⦃β = s₇⦄).to_topological_space in
-        let s₁₂ = field_cont_mdiff_ring ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ {n = s₁} in
-        let s₁₃ =
-          CommRing.to_comm_semiring
-            ⦃s = ContMDiffMap.comm_ring ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-              ⦃cE' = c𝕜⦄ ⦃gE' = s₈⦄ ⦃n𝕜E' = to_normed_space₁⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cH' = c𝕜⦄
-              ⦃tH' = s₉⦄ ⦃cN = cG⦄ ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cR = c𝕜⦄ ⦃rR = f𝕜.to_comm_ring⦄
-              ⦃tR = s₁₁⦄ ⦃chaH'R = s₁₀⦄ {I = I} ⦃cmdrI' = s₁₂⦄⦄ in
-        let add_comm_monoid₁ =
-          ContMDiffMap.add_comm_monoid ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-            ⦃cE' = c𝕜⦄ ⦃gE' = s₈⦄ ⦃n𝕜E' = to_normed_space₁⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cH' = c𝕜⦄
-            ⦃tH' = s₉⦄ ⦃cN = cG⦄ ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cG = c𝕜⦄ ⦃mG = s₃⦄ ⦃tG = s₁₁⦄
-            ⦃chaH'G = s₁₀⦄ {I = I}
-            ⦃cmdaI' = cont_mdiff_add_self ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = c𝕜⦄ ⦃gE = s₈⦄
-              ⦃n𝕜E = to_normed_space₁⦄ {n = s₁}⦄ in
-        let s₁₄ =
-          smooth_functions_algebra 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄
-            ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ in
-        let to_module₃ = Semiring.to_module ⦃sR = s₁₃.to_semiring⦄ in
-        let module₁ =
-          ContMDiffMap.has_module ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄
-            ⦃tH = tH⦄ ⦃cN = cG⦄ ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cV = c𝕜⦄ ⦃gV = s₈⦄
-            ⦃n𝕜V = to_normed_space₁⦄ {I = I} {n = s₁} in
-        let s₁₅ =
-          Derivation.add_comm_monoid ⦃cR = c𝕜⦄ ⦃cA = coded₂⦄ ⦃cM = coded₂⦄ ⦃sR = s₂⦄ ⦃sA = s₁₃⦄
-            ⦃mM = add_comm_monoid₁⦄ ⦃algRA = s₁₄⦄ ⦃modAM = to_module₃⦄ ⦃modRM = module₁⦄ in
-        let semiring₁ =
-          ContMDiffMap.semiring ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cE' = c𝕜⦄
-            ⦃gE' = s₈⦄ ⦃n𝕜E' = to_normed_space₁⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cH' = c𝕜⦄ ⦃tH' = s₉⦄ ⦃cN = cG⦄
-            ⦃tN = tG⦄ ⦃chaHN = chaHG⦄ ⦃cR = c𝕜⦄ ⦃sR = to_semiring₁⦄ ⦃tR = s₁₁⦄ ⦃chaH'R = s₁₀⦄
-            {I = I} ⦃cmdrI' = s₁₂⦄ in
-        (let to_mul_one₁ = MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class ⦃i = mG⦄⦄ in
-          let s₁₆ = 𝟙 ⦃i = to_mul_one₁.to_one⦄ in
-          let coded₃ =
-            PointedContMDiffMap.coded ⦃c𝕜 = c𝕜⦄ ⦃cE = cE⦄ {I = I} ⦃cM = cG⦄ {chaHM = chaHG} {n = s₁}
-              {x = s₁₆} in
-          let inst_comm_ring₂ =
-            PointedContMDiffMap.comm_ring 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-              ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ s₁₆ in
-          let s₁₇ = CommRing.to_comm_semiring ⦃s = inst_comm_ring₂⦄ in
-          let inst_algebra₂ =
-            PointedContMDiffMap.algebra 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-              ⦃cH = cH⦄ ⦃tH = tH⦄ I G ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ s₁₆ in
-          let to_module₄ =
-            Algebra.to_module ⦃cR = coded₃⦄ ⦃cA = c𝕜⦄ ⦃sR = s₁₇⦄ ⦃sA = to_semiring₁⦄
-              ⦃algRA = PointedContMDiffMap.eval_algebra ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-                ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I}
-                {x = s₁₆}⦄ in
-          let s₁₈ =
-            Derivation.add_comm_monoid ⦃cR = c𝕜⦄ ⦃cA = coded₃⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄ ⦃sA = s₁₇⦄
-              ⦃mM = s₃⦄ ⦃algRA = inst_algebra₂⦄ ⦃modAM = to_module₄⦄ ⦃modRM = to_module₁⦄ in
-          let to_semiring₃ = s₁₇.to_semiring in
-          let s₁₉ =
-            IsScalarTower.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃sR = s₂⦄ ⦃cA = coded₃⦄ ⦃sA = to_semiring₃⦄
-              ⦃algRA = inst_algebra₂⦄ ⦃cM = c𝕜⦄ ⦃mM = s₃⦄ ⦃modAM = to_module₄⦄ ⦃modRM = to_module₁⦄
-              ⦃stR = PointedContMDiffMap.is_scalar_tower_some_enat_top ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄
-                ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄
-                {I = I} s₁₆⦄ in
-          ⟦ hfdifferential ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄
-              ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = n𝕜E⦄ ⦃cH' = cH⦄
-              ⦃tH' = tH⦄ ⦃cM' = cG⦄ ⦃tM' = tG⦄ ⦃chaH'M' = chaHG⦄
-              (≡ᵖ_intro G
-                (⟦ smooth_left_mul ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-                    ⦃n𝕜E = n𝕜E⦄ I ⦃cG = cG⦄ ⦃mulG = to_mul_one₁.to_mul⦄ ⦃tG = tG⦄ ⦃chaHG = chaHG⦄ g
-                    ⦃cmdmI = cmdmI⦄ ⟧⟨ ContMDiffMap.fun_like ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-                      ⦃n𝕜E = n𝕜E⦄ ⦃cE' = cE⦄ ⦃gE' = gE⦄ ⦃n𝕜E' = n𝕜E⦄ ⦃tH = tH⦄ ⦃tH' = tH⦄ ⦃cM = cG⦄
-                      ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ ⦃cM' = cG⦄ ⦃tM' = tG⦄ ⦃chaH'M' = chaHG⦄ {I = I}
-                      {I' = I} {n = s₁} ⟩
-                  s₁₆)
-                g
-                (smooth_left_mul-one ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ ⦃cE = cE⦄ ⦃gE = gE⦄
-                  ⦃n𝕜E = n𝕜E⦄ I ⦃cG' = cG⦄ ⦃mG' = mG⦄ ⦃tG' = tG⦄ ⦃chaHG' = chaHG⦄ ⦃cmdmI = cmdmI⦄
-                  g)) ⟧⟨ (let s₂₀ =
-                      Algebra.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃cA = c𝕜⦄ ⦃sR = s₂⦄ ⦃sA = to_semiring₁⦄
-                        ⦃algRA = Algebra.id 𝕜 ⦃cR = c𝕜⦄ ⦃sR = s₂⦄⦄ in
-                    LinearMap.fun_like ⦃sR = to_semiring₁⦄ ⦃sS = to_semiring₁⦄ ⦃mM = s₁₈⦄ ⦃mM₃ = s₅⦄
-                      ⦃modRM = Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₃⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄
-                        ⦃sA = s₁₇⦄ ⦃mM = s₃⦄ ⦃algRA = inst_algebra₂⦄ ⦃modAM = to_module₄⦄
-                        ⦃modRM = to_module₁⦄ ⦃cS = c𝕜⦄ ⦃sS = to_semiring₁⦄ ⦃modSM = to_module₁⦄
-                        ⦃scR = s₂₀⦄ ⦃scS = s₁₉⦄⦄
-                      ⦃modSM₃ = Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₁⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄
-                        ⦃sA = s₄⦄ ⦃mM = s₃⦄ ⦃algRA = inst_algebra₁⦄ ⦃modAM = to_module₂⦄
-                        ⦃modRM = to_module₁⦄ ⦃cS = c𝕜⦄ ⦃sS = to_semiring₁⦄ ⦃modSM = to_module₁⦄
-                        ⦃scR = s₂₀⦄ ⦃scS = s₆⦄⦄
-                      {σ = RingHom.id 𝕜 ⦃sα = Semiring.to_non_assoc_semiring ⦃i = to_semiring₁⦄⦄}) ⟩
-            (⟦ Derivation.eval_at ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄
-                ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I} s₁₆ ⟧⟨ (let s₂₀ =
-                    PointedContMDiffMap 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-                      ⦃tH = tH⦄ I G ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ s₁₆ in
-                  LinearMap.fun_like ⦃sR = to_semiring₃⦄ ⦃sS = to_semiring₃⦄ ⦃mM = s₁₅⦄ ⦃mM₃ = s₁₈⦄
-                    ⦃modRM = let s₂₁ =
-                        PointedContMDiffMap.algebra_cont_mdiff_map ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄
-                          ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I ⦃cM = cG⦄ ⦃tM = tG⦄
-                          ⦃chaHM = chaHG⦄ {x = s₁₆} in
-                      let to_module₅ =
-                        Algebra.to_module ⦃cR = coded₃⦄ ⦃cA = coded₂⦄ ⦃sR = s₁₇⦄ ⦃sA = semiring₁⦄
-                          ⦃algRA = s₂₁⦄ in
-                      Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₂⦄ ⦃cM = coded₂⦄ ⦃sR = s₂⦄
-                        ⦃sA = s₁₃⦄ ⦃mM = add_comm_monoid₁⦄ ⦃algRA = s₁₄⦄ ⦃modAM = to_module₃⦄
-                        ⦃modRM = module₁⦄ ⦃cS = coded₃⦄ ⦃sS = to_semiring₃⦄ ⦃modSM = to_module₅⦄
-                        ⦃scR = IsScalarTower.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃sR = s₂⦄ ⦃cA = coded₃⦄
-                          ⦃sA = to_semiring₃⦄ ⦃algRA = inst_algebra₂⦄ ⦃cM = coded₂⦄
-                          ⦃mM = add_comm_monoid₁⦄ ⦃modAM = to_module₅⦄ ⦃modRM = module₁⦄
-                          ⦃stR = PointedContMDiffMap.is_scalar_tower_cont_mdiff_map ⦃c𝕜 = c𝕜⦄
-                            ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I
-                            ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {x = s₁₆}⦄⦄
-                        ⦃scS = Algebra.to_smul_comm_class ⦃cR = coded₃⦄ ⦃cA = coded₂⦄ ⦃sR = s₁₇⦄
-                          ⦃sA = semiring₁⦄ ⦃algRA = s₂₁⦄⦄⦄
-                    ⦃modSM₃ = Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₃⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄
-                      ⦃sA = s₁₇⦄ ⦃mM = s₃⦄ ⦃algRA = inst_algebra₂⦄ ⦃modAM = to_module₄⦄
-                      ⦃modRM = to_module₁⦄ ⦃cS = coded₃⦄ ⦃sS = to_semiring₃⦄ ⦃modSM = to_module₄⦄
-                      ⦃scR = s₁₉⦄
-                      ⦃scS = smul_comm_class_self s₂₀ ⦃cM = coded₃⦄ 𝕜 ⦃cα = c𝕜⦄
-                        ⦃mM = CommRing.to_comm_monoid ⦃i = inst_comm_ring₂⦄⦄
-                        ⦃actMα = to_module₄.to_mul_action⦄⦄⦄
-                    {σ = RingHom.id s₂₀ ⦃sα = Semiring.to_non_assoc_semiring ⦃i = to_semiring₃⦄⦄}) ⟩
-              e.to_derivation))
-        ≡ ⟦ Derivation.eval_at ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄
-              ⦃tH = tH⦄ ⦃cM = cG⦄ ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {I = I} g ⟧⟨ (let s₁₆ =
-                  PointedContMDiffMap 𝕜 ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄
-                    ⦃tH = tH⦄ I G ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ s₁ g in
-                LinearMap.fun_like ⦃sR = to_semiring₂⦄ ⦃sS = to_semiring₂⦄ ⦃mM = s₁₅⦄ ⦃mM₃ = s₅⦄
-                  ⦃modRM = let s₁₇ =
-                      PointedContMDiffMap.algebra_cont_mdiff_map ⦃c𝕜 = c𝕜⦄ ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄
-                        ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I ⦃cM = cG⦄ ⦃tM = tG⦄
-                        ⦃chaHM = chaHG⦄ {x = g} in
-                    let to_module₄ =
-                      Algebra.to_module ⦃cR = coded₁⦄ ⦃cA = coded₂⦄ ⦃sR = s₄⦄ ⦃sA = semiring₁⦄
-                        ⦃algRA = s₁₇⦄ in
-                    Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₂⦄ ⦃cM = coded₂⦄ ⦃sR = s₂⦄ ⦃sA = s₁₃⦄
-                      ⦃mM = add_comm_monoid₁⦄ ⦃algRA = s₁₄⦄ ⦃modAM = to_module₃⦄ ⦃modRM = module₁⦄
-                      ⦃cS = coded₁⦄ ⦃sS = to_semiring₂⦄ ⦃modSM = to_module₄⦄
-                      ⦃scR = IsScalarTower.to_smul_comm_class ⦃cR = c𝕜⦄ ⦃sR = s₂⦄ ⦃cA = coded₁⦄
-                        ⦃sA = to_semiring₂⦄ ⦃algRA = inst_algebra₁⦄ ⦃cM = coded₂⦄
-                        ⦃mM = add_comm_monoid₁⦄ ⦃modAM = to_module₄⦄ ⦃modRM = module₁⦄
-                        ⦃stR = PointedContMDiffMap.is_scalar_tower_cont_mdiff_map ⦃c𝕜 = c𝕜⦄
-                          ⦃f𝕜 = f𝕜⦄ ⦃cE = cE⦄ ⦃gE = gE⦄ ⦃n𝕜E = n𝕜E⦄ ⦃cH = cH⦄ ⦃tH = tH⦄ I ⦃cM = cG⦄
-                          ⦃tM = tG⦄ ⦃chaHM = chaHG⦄ {x = g}⦄⦄
-                      ⦃scS = Algebra.to_smul_comm_class ⦃cR = coded₁⦄ ⦃cA = coded₂⦄ ⦃sR = s₄⦄
-                        ⦃sA = semiring₁⦄ ⦃algRA = s₁₇⦄⦄⦄
-                  ⦃modSM₃ = Derivation.has_module ⦃cR = c𝕜⦄ ⦃cA = coded₁⦄ ⦃cM = c𝕜⦄ ⦃sR = s₂⦄
-                    ⦃sA = s₄⦄ ⦃mM = s₃⦄ ⦃algRA = inst_algebra₁⦄ ⦃modAM = to_module₂⦄
-                    ⦃modRM = to_module₁⦄ ⦃cS = coded₁⦄ ⦃sS = to_semiring₂⦄ ⦃modSM = to_module₂⦄
-                    ⦃scR = s₆⦄
-                    ⦃scS = smul_comm_class_self s₁₆ ⦃cM = coded₁⦄ 𝕜 ⦃cα = c𝕜⦄
-                      ⦃mM = CommRing.to_comm_monoid ⦃i = inst_comm_ring₁⦄⦄
-                      ⦃actMα = to_module₂.to_mul_action⦄⦄⦄
-                  {σ = RingHom.id s₁₆ ⦃sα = Semiring.to_non_assoc_semiring ⦃i = to_semiring₂⦄⦄}) ⟩
-            e.to_derivation
-  left_invariant'' e g = out_eq (e.left_invariant''' g)
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    pub to_derivation-Injective : Injective λ (a : LeftInvariantDerivation I G). a.to_derivation
-    to_derivation-Injective = Injective.fold λ X _ h i. record {
-      to_derivation = h i;
-      left_invariant''' = grind only (back h i, X.left_invariant''');
-    }
-
-    pub fun_like-coe-Injective : Injective λ (f : LeftInvariantDerivation I G). f.to_fun
-    unfolding DFunLike.coe
-    fun_like-coe-Injective =
-        Injective.fold λ x x' h. Injective.unfold to_derivation-Injective x x' (DFunLike.ext' h)
-
-    instance abbrev pub fun_like :
-        FunLike
-          (LeftInvariantDerivation I G)
-          (ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-          (ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-    fun_like = record { coe' = λ f. f.to_fun; coe_injective' = fun_like-coe-Injective }
-
-    instance pub linear_map_class :
-        LinearMapClass
-          (LeftInvariantDerivation I G)
-          𝕜
-          (ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-          (ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-    unfolding DFunLike.coe
-    linear_map_class = record {
-      to_add_hom_class = AddHomClass.intro λ f. mathlib.Prelude.Algebra.map-add f.to_derivation;
-      to_mul_action_semi_hom_class = MulActionSemiHomClass.intro λ f.
-          mathlib.GroupTheory.GroupAction.Hom.map-smul
-            ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄
-            f.to_linear_map;
-    }
-
-    instance pub add_monoid_hom_class :
-        AddMonoidHomClass
-          (LeftInvariantDerivation I G)
-          (ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-          (ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-    add_monoid_hom_class =
-        DistribMulActionSemiHomClass-to_add_monoid_hom_class {φ = ⟦ RingHom.id 𝕜 ⟧}
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    instance abbrev pub fun_like-coe : CoeFun (LeftInvariantDerivation I G)
-    fun_like-coe = record {
-      Arrow = ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤) → ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤);
-      fn = DFunLike.coe {β = λ _. ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤)};
-    }
-
-    pub to_fun-eq-coe : {X : LeftInvariantDerivation I G} → X.to_fun ≡ ⟦ X ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe = refl
-
-    pub coe-Injective : Injective (⟦◌⟧ {F = LeftInvariantDerivation I G})
-    coe-Injective = DFunLike.coe-Injective
-
-    pub ext :
-        {X Y : LeftInvariantDerivation I G}
-        (h : (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤)) → ⟦ X ⟧ f ≡ ⟦ Y ⟧ f)
-        → X ≡ Y
-    ext {X} {Y} h = DFunLike.ext X Y h
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    pub ext_iff : {X Y : LeftInvariantDerivation I G}
-        → X ≡ Y ↔ ((f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤)) → ⟦ X ⟧ f ≡ ⟦ Y ⟧ f)
-    ext_iff = (λ e f. rw e refl, ext)
-
-    pub coe-Derivation : (X : LeftInvariantDerivation I G) → ⟦ X.to_derivation ⟧ ≡ ⟦ X ⟧
-    unfolding DFunLike.coe
-    coe-Derivation X = refl
-
-    -- Premature version of the lemma. Prefer using `LeftInvariantDerivation.left_invariant`
-    -- instead.
-    pub left_invariant' : (g : G) (X : LeftInvariantDerivation I G)
-        → ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ X.to_derivation)
-          ≡ ⟦ Derivation.eval_at {I = I} g ⟧ X.to_derivation
-    left_invariant' g X = out_eq (X.left_invariant''' g)
-
-    pub map-add :
-        (X : LeftInvariantDerivation I G) (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-        {f' : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤)}
-        → ⟦ X ⟧ (f + f') ≡ ⟦ X ⟧ f + ⟦ X ⟧ f'
-    map-add X f {f'} = Root.map-add X f f'
-
-    pub map-zero : (X : LeftInvariantDerivation I G) → ⟦ X ⟧ 𝟘 ≡ 𝟘
-    map-zero X = Root.map-zero X
-
-    pub map-neg : (X : LeftInvariantDerivation I G) (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-        → ⟦ X ⟧ (- f) ≡ - ⟦ X ⟧ f
-    map-neg X f = Root.map-neg X f
-
-    pub map-sub :
-        (X : LeftInvariantDerivation I G) (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-        {f' : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤)}
-        → ⟦ X ⟧ (f - f') ≡ ⟦ X ⟧ f - ⟦ X ⟧ f'
-    map-sub X f {f'} = Root.map-sub X f f'
-
-    pub map-smul : {r : 𝕜} (X : LeftInvariantDerivation I G) (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-        → ⟦ X ⟧ (r • f) ≡ r • ⟦ X ⟧ f
-    unfolding DFunLike.coe
-    map-smul {r} X f =
-        mathlib.GroupTheory.GroupAction.Hom.map-smul
-          ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class ⦃i = linear_map_class⦄⦄ X r f
-
-    pub leibniz :
-        (X : LeftInvariantDerivation I G) (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-        {f' : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤)}
-        → ⟦ X ⟧ (f * f') ≡ f • ⟦ X ⟧ f' + f' • ⟦ X ⟧ f
-    unfolding DFunLike.coe
-    leibniz X f {f'} = Derivation.leibniz' X.to_derivation f f'
-
-    pub has_zero-left_invariant'' : (g : G)
-        → ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ 𝟘)
-          ≐ ⟦ Derivation.eval_at {I = I} g ⟧ 𝟘
-    has_zero-left_invariant'' g = in_eq (
-        ap ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-          {x = ⟦ Derivation.eval_at ⦃chaHM = chaHG⦄ {I = I} 𝟙 ⟧ 𝟘} {y = 𝟘}
-          (Root.map-zero (Derivation.eval_at 𝟙))
-        ∙ Root.map-zero (hfdifferential (in_eq (smooth_left_mul-one I g)))
-        ∙ sym (Root.map-zero (Derivation.eval_at g)))
-
-    instance abbrev pub has_zero : Zero (LeftInvariantDerivation I G)
-    has_zero = record {
-      zero = record { to_derivation = 𝟘; left_invariant''' = has_zero-left_invariant'' };
-    }
-
-    instance abbrev pub inhabited : Inhabited (LeftInvariantDerivation I G)
-    inhabited = record { default = 𝟘 }
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    pub has_add-left_invariant'' : (X Y : LeftInvariantDerivation I G) (g : G)
-        → ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ (X.to_derivation + Y.to_derivation))
-          ≐ ⟦ Derivation.eval_at {I = I} g ⟧ (X.to_derivation + Y.to_derivation)
-    has_add-left_invariant'' X Y g = in_eq (
-        ap ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-          (Root.map-add (Derivation.eval_at {M = G} {I = I} 𝟙) X.to_derivation Y.to_derivation)
-        ∙ Root.map-add (hfdifferential (in_eq (smooth_left_mul-one I g)))
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ X.to_derivation)
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ Y.to_derivation)
-        ∙ ap₂ (λ a b. a + b) (left_invariant' g X) (left_invariant' g Y)
-        ∙ sym (Root.map-add (Derivation.eval_at {I = I} g) X.to_derivation Y.to_derivation))
-
-    instance abbrev pub has_add : Add (LeftInvariantDerivation I G)
-    has_add = record {
-      add = λ X Y. record {
-        to_derivation = X.to_derivation + Y.to_derivation;
-        left_invariant''' = has_add-left_invariant'' X Y;
-      };
-    }
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    pub has_neg-left_invariant'' : (X : LeftInvariantDerivation I G) (g : G)
-        → ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ (- X.to_derivation))
-          ≐ ⟦ Derivation.eval_at {I = I} g ⟧ (- X.to_derivation)
-    has_neg-left_invariant'' X g = in_eq (
-        ap ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-          (Root.map-neg (Derivation.eval_at {M = G} {I = I} 𝟙) X.to_derivation)
-        ∙ Root.map-neg (hfdifferential (in_eq (smooth_left_mul-one I g)))
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ X.to_derivation)
-        ∙ ap (λ a. - a) (left_invariant' g X)
-        ∙ sym (Root.map-neg (Derivation.eval_at {I = I} g) X.to_derivation))
-
-    instance abbrev pub has_neg : Neg (LeftInvariantDerivation I G)
-    has_neg = record {
-      neg = λ X. record {
-        to_derivation = - X.to_derivation;
-        left_invariant''' = has_neg-left_invariant'' X;
-      };
-    }
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    pub has_sub-left_invariant'' : (X Y : LeftInvariantDerivation I G) (g : G)
-        → ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ (X.to_derivation - Y.to_derivation))
-          ≐ ⟦ Derivation.eval_at {I = I} g ⟧ (X.to_derivation - Y.to_derivation)
-    has_sub-left_invariant'' X Y g = in_eq (
-        ap ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-          (Root.map-sub (Derivation.eval_at {M = G} {I = I} 𝟙) X.to_derivation Y.to_derivation)
-        ∙ Root.map-sub (hfdifferential (in_eq (smooth_left_mul-one I g)))
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ X.to_derivation)
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ Y.to_derivation)
-        ∙ ap₂ (λ a b. a - b) (left_invariant' g X) (left_invariant' g Y)
-        ∙ sym (Root.map-sub (Derivation.eval_at {I = I} g) X.to_derivation Y.to_derivation))
-
-    instance abbrev pub has_sub : Sub (LeftInvariantDerivation I G)
-    has_sub = record {
-      sub = λ X Y. record {
-        to_derivation = X.to_derivation - Y.to_derivation;
-        left_invariant''' = has_sub-left_invariant'' X Y;
-      };
-    }
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    pub coe-add : (X Y : LeftInvariantDerivation I G) → ⟦ X + Y ⟧ ≡ ⟦ X ⟧ + ⟦ Y ⟧
-    unfolding DFunLike.coe
-    coe-add X Y = refl
-
-    pub coe-zero : ⟦ 𝟘 {α = LeftInvariantDerivation I G} ⟧ ≡ 𝟘
-    unfolding DFunLike.coe
-    coe-zero = refl
-
-    pub coe-neg : (X : LeftInvariantDerivation I G) → ⟦ - X ⟧ ≡ - ⟦ X ⟧
-    unfolding DFunLike.coe Derivation.mk'
-    coe-neg X = refl
-
-    pub coe-sub : (X Y : LeftInvariantDerivation I G) → ⟦ X - Y ⟧ ≡ ⟦ X ⟧ - ⟦ Y ⟧
-    unfolding DFunLike.coe Derivation.mk'
-    coe-sub X Y = refl
-
-    pub lift-add : (X Y : LeftInvariantDerivation I G)
-        → (X + Y).to_derivation ≡ X.to_derivation + Y.to_derivation
-    lift-add X Y = refl
-
-    pub lift-zero : (𝟘 {α = LeftInvariantDerivation I G}).to_derivation ≡ 𝟘
-    lift-zero = refl
-
-    pub has_nat_scalar-left_invariant'' : (r : ℕ) (X : LeftInvariantDerivation I G) (g : G)
-        → ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ (r • X.to_derivation))
-          ≐ ⟦ Derivation.eval_at {I = I} g ⟧ (r • X.to_derivation)
-    has_nat_scalar-left_invariant'' r X g = in_eq (
-        ap ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-          (LinearMap.map-smul_of_tower (Derivation.eval_at 𝟙) r X.to_derivation)
-        ∙ LinearMap.map-smul_of_tower (hfdifferential (in_eq (smooth_left_mul-one I g))) r _
-        ∙ ap (λ x. r • x) (left_invariant' g X)
-        ∙ sym (LinearMap.map-smul_of_tower (Derivation.eval_at g) r X.to_derivation))
-
-    instance abbrev pub has_nat_scalar : SMul ℕ (LeftInvariantDerivation I G)
-    has_nat_scalar = record {
-      smul = λ r X. record {
-        to_derivation = r • X.to_derivation;
-        left_invariant''' = has_nat_scalar-left_invariant'' r X;
-      };
-    }
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    pub has_int_scalar-left_invariant'' : (r : ℤ) (X : LeftInvariantDerivation I G) (g : G)
-        → ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-            (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ (r • X.to_derivation))
-          ≐ ⟦ Derivation.eval_at {I = I} g ⟧ (r • X.to_derivation)
-    has_int_scalar-left_invariant'' r X g = in_eq (
-        ap ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-          (LinearMap.map-smul_of_tower (Derivation.eval_at 𝟙) r X.to_derivation)
-        ∙ LinearMap.map-smul_of_tower (hfdifferential (in_eq (smooth_left_mul-one I g))) r _
-        ∙ ap (λ x. r • x) (left_invariant' g X)
-        ∙ sym (LinearMap.map-smul_of_tower (Derivation.eval_at g) r X.to_derivation))
-
-    instance abbrev pub has_int_scalar : SMul ℤ (LeftInvariantDerivation I G)
-    has_int_scalar = record {
-      smul = λ r X. record {
-        to_derivation = r • X.to_derivation;
-        left_invariant''' = has_int_scalar-left_invariant'' r X;
-      };
-    }
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    pub add_comm_group-nsmul : (x : LeftInvariantDerivation I G) (n : ℕ) → ⟦ n • x ⟧ ≐ n • ⟦ x ⟧
-    unfolding DFunLike.coe
-    add_comm_group-nsmul _ _ = in_refl
-
-    pub add_comm_group-zsmul : (x : LeftInvariantDerivation I G) (n : ℤ) → ⟦ n • x ⟧ ≐ n • ⟦ x ⟧
-    unfolding DFunLike.coe
-    add_comm_group-zsmul _ _ = in_refl
-
-    instance abbrev pub add_comm_group : AddCommGroup (LeftInvariantDerivation I G)
-    add_comm_group =
-        Injective.add_comm_group ⟦◌⟧ coe-Injective (in_eq coe-zero)
-          (recode (coe-add ⦃cmdmI = cmdmI⦄)) (recode (coe-neg ⦃cmdmI = cmdmI⦄))
-          (recode (coe-sub ⦃cmdmI = cmdmI⦄)) add_comm_group-nsmul add_comm_group-zsmul
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    instance abbrev pub has_smul : SMul 𝕜 (LeftInvariantDerivation I G)
-    has_smul = record {
-      smul = λ r X. record {
-        to_derivation = r • X.to_derivation;
-        left_invariant''' =
-            unfold law in
-            λ g. in_eq (
-              ap (λ x. ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧ x)
-                (LinearMap.map-smul_of_tower (Derivation.eval_at 𝟙) r X.to_derivation)
-              ∙ LinearMap.map-smul (hfdifferential (in_eq (smooth_left_mul-one I g))) r
-                  (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ X.to_derivation)
-              ∙ ap (λ x. r • x) (left_invariant' g X)
-              ∙ sym (LinearMap.map-smul_of_tower (Derivation.eval_at g) r X.to_derivation));
-      };
-    }
-
-    pub coe-smul : (r : 𝕜) (X : LeftInvariantDerivation I G) → ⟦ r • X ⟧ ≡ r • ⟦ X ⟧
-    unfolding DFunLike.coe
-    coe-smul r X = refl
-
-    pub lift-smul :
-        (X : LeftInvariantDerivation I G) (k : 𝕜) → (k • X).to_derivation ≡ k • X.to_derivation
-    lift-smul X k = refl
-
-  -- The canonical map to functions is a monoid homomorphism.
-  unfoldable pub coe_fn_add_monoid_hom {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) (G : Type ν) ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄
-      → LeftInvariantDerivation I G
-        →+ (ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤) → ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-  coe_fn_add_monoid_hom I G ⦃cmdmI⦄ = record {
-    to_zero_hom = record { to_fun = ⟦◌⟧; map_zero'' = in_eq coe-zero };
-    map_add'' = recode (coe-add ⦃cmdmI = cmdmI⦄);
-  }
-
-  pub coe_fn_add_monoid_hom_apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) (G : Type ν) ⦃cG : Coded G⦄
-      ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (a : LeftInvariantDerivation I G)
-      (b : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-      → ⟦ coe_fn_add_monoid_hom I G ⟧ a b ≡ ⟦ a ⟧ b
-  unfolding DFunLike.coe coe_fn_add_monoid_hom
-  coe_fn_add_monoid_hom_apply I G a b = refl
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ where
-    instance abbrev pub has_module : Module 𝕜 (LeftInvariantDerivation I G)
-    has_module =
-        Injective.module 𝕜 (coe_fn_add_monoid_hom I G)
-          (Injective.fold λ x y e. Injective.unfold coe-Injective x y (
-            sym (fun_ext (coe_fn_add_monoid_hom_apply I G x))
-            ∙ e
-            ∙ fun_ext (coe_fn_add_monoid_hom_apply I G y)))
-          λ c x. in_eq (
-            fun_ext (coe_fn_add_monoid_hom_apply I G (c • x))
-            ∙ coe-smul c x
-            ∙ ap (λ g. c • g) (sym (fun_ext (coe_fn_add_monoid_hom_apply I G x))))
-
-    -- Evaluation at a point for left invariant derivations. Same thing as for generic global
-    -- derivations (`Derivation.eval_at`).
-    unfoldable pub eval_at : (g : G) → LeftInvariantDerivation I G →ₗ⟨ 𝕜 ⟩ PointDerivation I g
-    unfolding AlgHom.to_linear_map Algebra.of_id ContMDiffFunction.eval_at ContMDiffMap
-        ContMDiffMap.coe_fn_ring_hom ContMDiffMap.eval_ring_hom DFunLike.coe Derivation.eval_at
-        LinearMap.comp_der LinearMap.restrict_scalars Pi.eval_monoid_hom Pi.eval_ring_hom
-        PointedContMDiffMap.eval
-    eval_at g = record {
-      to_add_hom = record {
-        to_fun = λ X. ⟦ Derivation.eval_at {I = I} g ⟧ X.to_derivation;
-        map_add'' = λ _ _. in_refl;
-      };
-      map_smul'' = in_all₂ λ _ _. in_refl;
-    }
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (g : G) (X : LeftInvariantDerivation I G) where
-    pub eval_at_apply : (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-        → ⟦ ⟦ eval_at ⦃cmdmI = cmdmI⦄ g ⟧ X ⟧ (⇑ f) ≡ ⟦ ⟦ X ⟧ f ⟧ g
-    unfolding AlgHom.to_linear_map Algebra.of_id ContMDiffFunction.eval_at
-        ContMDiffMap.coe_fn_ring_hom ContMDiffMap.eval_ring_hom DFunLike.coe Derivation.eval_at
-        eval_at LinearMap.comp_der LinearMap.restrict_scalars Pi.eval_monoid_hom Pi.eval_ring_hom
-        PointedContMDiffMap PointedContMDiffMap.eval PointedContMDiffMap.eval_algebra-cast_ring_hom
-    eval_at_apply f = refl
-
-    pub eval_at-coe :
-        ⟦ Derivation.eval_at {I = I} g ⟧ X.to_derivation ≡ ⟦ eval_at ⦃cmdmI = cmdmI⦄ g ⟧ X
-    unfolding DFunLike.coe eval_at
-    eval_at-coe = refl
-
-    pub left_invariant :
-        ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧ (⟦ eval_at ⦃cmdmI = cmdmI⦄ 𝟙 ⟧ X)
-        ≡ ⟦ eval_at ⦃cmdmI = cmdmI⦄ g ⟧ X
-    unfolding DFunLike.coe eval_at
-    left_invariant = out_eq (X.left_invariant''' g)
-
-  pub eval_at-mul {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (g h : G) (X : LeftInvariantDerivation I G)
-      → ⟦ eval_at ⦃cmdmI = cmdmI⦄ (g * h) ⟧ X
-        ≡ ⟦ hfdifferential (in_eq (L_apply I g h)) ⟧ (⟦ eval_at ⦃cmdmI = cmdmI⦄ h ⟧ X)
-  unfolding ContMDiffMap.comp DFunLike.coe PointedContMDiffMap
-  eval_at-mul {I} ⦃cmdmI⦄ g h X =
-      let s = ⟦ eval_at ⦃cmdmI = cmdmI⦄ h ⟧ X in
-      let t = ⟦ eval_at ⦃cmdmI = cmdmI⦄ 𝟙 ⟧ X in
-      Derivation.ext ⦃cA = _⦄ ⦃sA = _⦄ ⦃algRA = _⦄ ⦃modAM = _⦄ λ f.
-        let k = ContMDiffMap.comp f (smooth_left_mul I g) in
-        sym (ap (λ v. ⟦ v ⟧ f) (left_invariant (g * h) X))
-        ∙ hfdifferential_apply (in_eq (smooth_left_mul-one I (g * h))) t f
-        ∙ ap (λ x. ⟦ ⟦ fdifferential x 𝟙 ⟧ t ⟧ f) (L-mul I g h)
-        ∙ ap (λ L. ⟦ ⟦ L ⟧ t ⟧ f) (fdifferential-comp (smooth_left_mul I g) (smooth_left_mul I h) 𝟙)
-        ∙ fdifferential_apply (smooth_left_mul I g) (⟦ fdifferential (smooth_left_mul I h) 𝟙 ⟧ t) f
-        ∙ sym (hfdifferential_apply (in_eq (smooth_left_mul-one I h)) t k)
-        ∙ ap (λ v. ⟦ v ⟧ k) (left_invariant h X)
-        ∙ sym (fdifferential_apply (smooth_left_mul I g) s f)
-        ∙ sym (hfdifferential_apply (in_eq (L_apply I g h)) s f)
-
-  pub comp-L {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (g : G) (X : LeftInvariantDerivation I G)
-      (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-      → ContMDiffMap.comp (⟦ X ⟧ f) (smooth_left_mul I g)
-        ≡ ⟦ X ⟧ (ContMDiffMap.comp f (smooth_left_mul I g))
-  unfolding PointedContMDiffMap
-  comp-L {I} g X f = ContMDiffMap.ext λ h.
-      ContMDiffMap.comp_apply (⟦ X ⟧ f) (smooth_left_mul I g) h
-      ∙ ap ⟦ ⟦ X ⟧ f ⟧ (L_apply I g h)
-      ∙ sym (eval_at_apply (g * h) X f)
-      ∙ ap (λ d. ⟦ d ⟧ f) (eval_at-mul g h X)
-      ∙ hfdifferential_apply (in_eq (L_apply I g h)) _ _
-      ∙ fdifferential_apply (smooth_left_mul I g) {x = h} _ _
-      ∙ eval_at_apply h X _
-
-  instance abbrev pub has_bracket {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄
-      → Bracket (LeftInvariantDerivation I G) (LeftInvariantDerivation I G)
-  has_bracket {𝕜} {G} {I} = record {
-    bracket = λ X Y. record {
-      to_derivation = ⁅ X.to_derivation ， Y.to_derivation ⁆;
-      left_invariant''' =
-          unfold law in
-          λ g. in_eq (
-            Derivation.ext λ f.
-              subst
-                (λ q.
-                  ⟦ ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧ (
-                      ⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧
-                        ⁅ X.to_derivation ， Y.to_derivation ⁆) ⟧
-                    q
-                  ≡ ⟦ ⟦ Derivation.eval_at {M = G} {I = I} g ⟧
-                        ⁅ X.to_derivation ， Y.to_derivation ⁆ ⟧
-                      q)
-                (out_eq (PointedContMDiffMap.comm_ring-wrap_unwrap 𝕜 I G (↑⊤ ⊤) g f))
-                (step X Y g (PointedContMDiffMap.unwrap f)));
-    };
-  }
-    where
-      inv : (A B : LeftInvariantDerivation I G) (g : G) (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-          → ⟦ ⟦ A.to_derivation ⟧
-                (⟦ B.to_derivation ⟧ (ContMDiffMap.comp f (smooth_left_mul I g))) ⟧
-              𝟙
-            ≡ ⟦ ⟦ A.to_derivation ⟧ (⟦ B.to_derivation ⟧ f) ⟧ g
-      inv A B g f =
-          ap (λ k. ⟦ ⟦ A.to_derivation ⟧ k ⟧ 𝟙)
-            (fun_ext⁻ (coe-Derivation B) (ContMDiffMap.comp f (smooth_left_mul I g))
-              ∙ sym (comp-L g B f))
-          ∙ sym (
-              hfdifferential_apply (in_eq (smooth_left_mul-one I g))
-                (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ A.to_derivation) (⟦ B ⟧ f)
-              ∙ fdifferential_apply (smooth_left_mul I g)
-                  (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ A.to_derivation) (⟦ B ⟧ f)
-              ∙ Derivation.eval_at_apply A.to_derivation
-                  (ContMDiffMap.comp (⟦ B ⟧ f) (smooth_left_mul I g)) 𝟙)
-          ∙ ap (λ D. ⟦ D ⟧ (PointedContMDiffMap.wrap (⟦ B ⟧ f))) (left_invariant' g A)
-          ∙ Derivation.eval_at_apply A.to_derivation (⟦ B ⟧ f) g
-          ∙ ap (λ k. ⟦ ⟦ A.to_derivation ⟧ k ⟧ g) (sym (fun_ext⁻ (coe-Derivation B) f))
-
-      expand : (X Y : LeftInvariantDerivation I G) (k : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤)) (x : G)
-          → ⟦ ⟦ ⁅ X.to_derivation ， Y.to_derivation ⁆ ⟧ k ⟧ x
-            ≡ ⟦ ⟦ X.to_derivation ⟧ (⟦ Y.to_derivation ⟧ k) ⟧ x
-              - ⟦ ⟦ Y.to_derivation ⟧ (⟦ X.to_derivation ⟧ k) ⟧ x
-      expand X Y k x =
-          ap (λ h. ⟦ h ⟧ x) (Derivation.commutator_apply k)
-          ∙ fun_ext⁻
-              (ContMDiffMap.coe-sub (⟦ X.to_derivation ⟧ (⟦ Y.to_derivation ⟧ k))
-                (⟦ Y.to_derivation ⟧ (⟦ X.to_derivation ⟧ k)))
-              x
-          ∙ Pi.sub_apply (⟦ ⟦ X.to_derivation ⟧ (⟦ Y.to_derivation ⟧ k) ⟧)
-              (⟦ ⟦ Y.to_derivation ⟧ (⟦ X.to_derivation ⟧ k) ⟧) x
-
-      step : (X Y : LeftInvariantDerivation I G) (g : G) (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-          → ⟦ ⟦ hfdifferential (in_eq (smooth_left_mul-one I g)) ⟧
-                (⟦ Derivation.eval_at {M = G} {I = I} 𝟙 ⟧ ⁅ X.to_derivation ， Y.to_derivation ⁆) ⟧
-              (PointedContMDiffMap.wrap f)
-            ≡ ⟦ ⟦ Derivation.eval_at {M = G} {I = I} g ⟧ ⁅ X.to_derivation ， Y.to_derivation ⁆ ⟧
-                (PointedContMDiffMap.wrap f)
-      step X Y g f =
-          hfdifferential_apply (in_eq (smooth_left_mul-one I g)) _ f
-          ∙ fdifferential_apply (smooth_left_mul I g) _ f
-          ∙ Derivation.eval_at_apply ⁅ X.to_derivation ， Y.to_derivation ⁆
-              (ContMDiffMap.comp f (smooth_left_mul I g)) 𝟙
-          ∙ expand X Y (ContMDiffMap.comp f (smooth_left_mul I g)) 𝟙
-          ∙ ap₂ ◌-◌ (inv X Y g f) (inv Y X g f)
-          ∙ sym (expand X Y f g)
-          ∙ sym (Derivation.eval_at_apply ⁅ X.to_derivation ， Y.to_derivation ⁆ f g)
-
-  pub commutator-coe-Derivation {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (X Y : LeftInvariantDerivation I G)
-      → ⟦ ⁅ X ， Y ⁆ ⟧ ≡ ⟦ ⁅ X.to_derivation ， Y.to_derivation ⁆ ⟧
-  unfolding DFunLike.coe
-  commutator-coe-Derivation X Y = refl
-
-  pub commutator_apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (X Y : LeftInvariantDerivation I G)
-      (f : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-      → ⟦ ⁅ X ， Y ⁆ ⟧ f ≡ ⟦ X ⟧ (⟦ Y ⟧ f) - ⟦ Y ⟧ (⟦ X ⟧ f)
-  unfolding DFunLike.coe Derivation.mk'
-  commutator_apply X Y f = refl
-
-  pub lie_ring-add-lie {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (X Y Z : LeftInvariantDerivation I G)
-      → ⁅ X + Y ， Z ⁆ ≐ ⁅ X ， Z ⁆ + ⁅ Y ， Z ⁆
-  unfolding DFunLike.coe Derivation.mk'
-  lie_ring-add-lie {𝕜} {G} {I} X Y Z = in_eq (
-      ext λ f.
-        ap (λ a. ⟦ X ⟧ (⟦ Z ⟧ f) + ⟦ Y ⟧ (⟦ Z ⟧ f) - a) (ma Z (⟦ X ⟧ f) (⟦ Y ⟧ f))
-        ∙ by_ring (reify terms) tt)
-    where
-      ma : (D : LeftInvariantDerivation I G) (a b : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-          → ⟦ D ⟧ (a + b) ≡ ⟦ D ⟧ a + ⟦ D ⟧ b
-      ma D = Root.map-add D
-
-  pub lie_ring-leibniz-lie {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (X Y Z : LeftInvariantDerivation I G)
-      → ⁅ X ， (⁅ Y ， Z ⁆) ⁆ ≐ ⁅ (⁅ X ， Y ⁆) ， Z ⁆ + ⁅ Y ， (⁅ X ， Z ⁆) ⁆
-  unfolding DFunLike.coe Derivation.mk'
-  lie_ring-leibniz-lie {𝕜} {G} {I} X Y Z = in_eq (
-      ext λ f.
-        ap (λ x. x - (⟦ Y ⟧ (⟦ Z ⟧ (⟦ X ⟧ f)) - ⟦ Z ⟧ (⟦ Y ⟧ (⟦ X ⟧ f))))
-          (ms X (⟦ Y ⟧ (⟦ Z ⟧ f)) (⟦ Z ⟧ (⟦ Y ⟧ f)))
-        ∙ by_ring (reify terms) tt
-        ∙ sym (
-            ap₂
-              (λ a b.
-                (⟦ X ⟧ (⟦ Y ⟧ (⟦ Z ⟧ f)) - ⟦ Y ⟧ (⟦ X ⟧ (⟦ Z ⟧ f)) - a)
-                + (b - (⟦ X ⟧ (⟦ Z ⟧ (⟦ Y ⟧ f)) - ⟦ Z ⟧ (⟦ X ⟧ (⟦ Y ⟧ f)))))
-              (ms Z (⟦ X ⟧ (⟦ Y ⟧ f)) (⟦ Y ⟧ (⟦ X ⟧ f)))
-              (ms Y (⟦ X ⟧ (⟦ Z ⟧ f)) (⟦ Z ⟧ (⟦ X ⟧ f)))))
-    where
-      ms : (D : LeftInvariantDerivation I G) (a b : ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤))
-          → ⟦ D ⟧ (a - b) ≡ ⟦ D ⟧ a - ⟦ D ⟧ b
-      ms D = Root.map-sub D
-
-  pub lie_ring-lie-add {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (X Y Z : LeftInvariantDerivation I G)
-      → ⁅ X ， Y + Z ⁆ ≐ ⁅ X ， Y ⁆ + ⁅ X ， Z ⁆
-  unfolding DFunLike.coe Derivation.mk'
-  lie_ring-lie-add X Y Z = in_eq (
-      ext λ f.
-        Tactic.Ring.sub_congr (Root.map-add ⦃flF = fun_like⦄ X _ _) refl (add-sub-add_comm _ _ _ _))
-
-  pub lie_ring-lie_self {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (X : LeftInvariantDerivation I G)
-      → ⁅ X ， X ⁆ ≐ 𝟘
-  unfolding DFunLike.coe Derivation.mk'
-  lie_ring-lie_self X = in_eq (ext λ f. sub_self (⟦ X ⟧ (⟦ X ⟧ f)))
-
-  instance abbrev pub lie_ring {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄
-      → LieRing (LeftInvariantDerivation I G)
-  lie_ring = record {
-    to_add_comm_group = add_comm_group;
-    to_bracket = has_bracket;
-    add_lie' = lie_ring-add-lie;
-    lie_add' = lie_ring-lie-add;
-    lie_self' = lie_ring-lie_self;
-    leibniz_lie' = lie_ring-leibniz-lie;
-  }
-
-  pub lie_algebra-lie-smul {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄ (r : 𝕜) (Y Z : LeftInvariantDerivation I G)
-      → ⁅ Y ， r • Z ⁆ ≐ r • ⁅ Y ， Z ⁆
-  unfolding DFunLike.coe Derivation.mk'
-  lie_algebra-lie-smul {𝕜} {G} {I} r Y Z = in_eq (
-      ext λ f.
-        grind only
-          (Root.map-smul {Y = ContMDiffMap I (𝓘 𝕜 𝕜) G 𝕜 (↑⊤ ⊤)}
-              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id 𝕜}⦄ Y r
-              (⟦ Z ⟧ f),
-            sym (smul-sub r (⟦ Y ⟧ (⟦ Z ⟧ f)) (⟦ Z ⟧ (⟦ Y ⟧ f)))))
-
-  instance abbrev pub lie_algebra {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
-      ⦃chaHG : ChartedSpace H G⦄ ⦃mG : Monoid G⦄ {I : ModelWithCorners 𝕜 E H}
-      ⦃cmdmI : ContMDiffMul I (↑⊤ ⊤) G⦄
-      → LieAlgebra 𝕜 (LeftInvariantDerivation I G)
-  lie_algebra = record { to_module = has_module; lie_smul' = lie_algebra-lie-smul }
-
-pub from LeftInvariantDerivation use
-    coded as LeftInvariantDerivation-coded, fun_like as LeftInvariantDerivation-fun_like,
-    linear_map_class as LeftInvariantDerivation-linear_map_class,
-    add_monoid_hom_class as LeftInvariantDerivation-add_monoid_hom_class,
-    fun_like-coe as LeftInvariantDerivation-fun_like-coe,
-    has_zero as LeftInvariantDerivation-has_zero, inhabited as LeftInvariantDerivation-inhabited,
-    has_add as LeftInvariantDerivation-has_add, has_neg as LeftInvariantDerivation-has_neg,
-    has_sub as LeftInvariantDerivation-has_sub,
-    has_nat_scalar as LeftInvariantDerivation-has_nat_scalar,
-    has_int_scalar as LeftInvariantDerivation-has_int_scalar,
-    add_comm_group as LeftInvariantDerivation-add_comm_group,
-    has_smul as LeftInvariantDerivation-has_smul, has_module as LeftInvariantDerivation-has_module,
-    has_bracket as LeftInvariantDerivation-has_bracket,
-    lie_ring as LeftInvariantDerivation-lie_ring, lie_algebra as LeftInvariantDerivation-lie_algebra
+-- Class for C^n manifolds with 0 and `Inv` such that inversion is C^n at all non-zero points. (This
+-- includes multiplicative Lie groups, but also complete normed semifields.) Point-wise inversion is
+-- C^n when the function/denominator is non-zero.
+
+-- A C^n manifold with 0 and `Inv` such that `λ x. x ⁻¹` is C^n at all nonzero points. Any complete
+-- normed (semi)field has this property.
+pub record ContMDiffInv₀ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    {H : Type κ} ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (n : WithTop ℕ∞) (G : Type ν)
+    ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+    : Type ν where
+  -- Inversion is C^n away from 0.
+  pub cont_mdiff_at_inv₀' : (x : G) → x ≢ 𝟘 → ContMDiffAt I I n ◌⁻¹ x
+
+abbrev pub ContMDiffInv₀ᵖ {ℓ κ μ ν} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
+    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ (I : ModelWithCorners 𝕜 E H) (n : WithTop ℕ∞) (G : Type ν)
+    ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+    → Ω
+ContMDiffInv₀ᵖ I n G = ⟪ ContMDiffInv₀ I n G ⟫
+
+pub mod ContMDiffInv₀ where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} where
+    mod _ {μ} ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+        ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+      instance abbrev pub encodes {ν} :
+          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {G : Type ν} ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄
+          ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+          → Enc (ContMDiffInv₀ I n G)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere {ν} :
+          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {G : Type ν} ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄
+          ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+          → Mere (ContMDiffInv₀ I n G)
+      mere = Root.mere λ x _ _. x
+
+      pub mk {ν} :
+          {G : Type ν} ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ ⦃tG : TopologicalSpace G⦄
+          ⦃chaHG : ChartedSpace H G⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+          (cont_mdiff_at_inv₀ : (x : G) → x ≢ 𝟘 → ContMDiffAt I I n ◌⁻¹ x)
+          → ContMDiffInv₀ I n G
+      mk cont_mdiff_at_inv₀ = record { cont_mdiff_at_inv₀' = cont_mdiff_at_inv₀ }
+
+    pub ContMDiffAt-inv₀ {μ ν} :
+        ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄
+        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
+        ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ ⦃tG : TopologicalSpace G⦄ ⦃chaHG : ChartedSpace H G⦄
+        {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} ⦃i : ContMDiffInv₀ I n G⦄ {x : G}
+        → x ≢ 𝟘
+        → ContMDiffAt I I n ◌⁻¹ x
+    ContMDiffAt-inv₀ ⦃i⦄ {x} h = i.cont_mdiff_at_inv₀' x h
+
+pub from ContMDiffInv₀ use encodes as ContMDiffInv₀-encodes, mere as ContMDiffInv₀-mere
+
+instance pub cont_mdiff_inv₀_model_with_corners_self {ℓ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {n : WithTop ℕ∞}
+    → ContMDiffInv₀ (𝓘 𝕜 𝕜) n 𝕜
+cont_mdiff_inv₀_model_with_corners_self {𝕜} =
+    ContMDiffInv₀.mk λ x hx. ContMDiffAt.iff_ContDiffAt.1 (cont_diff_at-inv 𝕜 hx)
+
+pub mod ContMDiffInv₀ where
+  pub of_le {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ {I : ModelWithCorners 𝕜 E H}
+      {m n : WithTop ℕ∞} (hmn : m ≤ n) ⦃h : ContMDiffInv₀ I n G⦄
+      → ContMDiffInv₀ I m G
+  of_le hmn = mk λ x hx. ContMDiffAt.of_le (ContMDiffAt-inv₀ hx) hmn
+
+mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ}
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+    ⦃chaHG : ChartedSpace H G⦄ ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ where
+  pub cont_mdiff_inv₀_of_some_enat_top_of_le_infty :
+      {I : ModelWithCorners 𝕜 E H} {a : WithTop ℕ∞} ⦃cmdiI : ContMDiffInv₀ I (↑⊤ ⊤) G⦄
+      ⦃h : ENat.LeInfty a⦄
+      → ContMDiffInv₀ I a G
+  cont_mdiff_inv₀_of_some_enat_top_of_le_infty = search (ContMDiffInv₀.of_le, ENat.LeInfty.out)
+
+  pub cont_mdiff_inv₀_of_top_with_top_enat :
+      {I : ModelWithCorners 𝕜 E H} {a : WithTop ℕ∞} ⦃cmdiI : ContMDiffInv₀ I ⊤ G⦄
+      → ContMDiffInv₀ I a G
+  cont_mdiff_inv₀_of_top_with_top_enat = search (ContMDiffInv₀.of_le, le-top)
+
+  instance pub cont_mdiff_inv₀_zero :
+      ⦃ciG : ContinuousInv₀ G⦄ {I : ModelWithCorners 𝕜 E H} → ContMDiffInv₀ I 𝟘 G
+  unfolding Set Set.singleton ◌∈ᵖ◌
+  cont_mdiff_inv₀_zero {I} = ContMDiffInv₀.mk λ x hx.
+      let instance t = ModelWithCorners.t1_space I G in
+      let m : x ∈ (｛◌｝ˢ {α = G} 𝟘 ᶜ) = enc hx in
+      ContMDiffWithinAt.cont_mdiff_at
+        (ContMDiffOn.unfold (ContMDiffOn.zero_iff.1 continuous_on-inv₀) x m)
+        (IsOpen.mem-nhds IsOpen.compl-singleton m)
+
+  instance pub cont_mdiff_inv₀_of_nat_with_top_enat :
+      {I : ModelWithCorners 𝕜 E H} ⦃cmdiI : ContMDiffInv₀ I (# 2) G⦄ → ContMDiffInv₀ I 𝟙 G
+  cont_mdiff_inv₀_of_nat_with_top_enat = ContMDiffInv₀.of_le one-le-two
+
+  pub cont_mdiff_at-inv₀ :
+      {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H} ⦃cmdiI : ContMDiffInv₀ I n G⦄ {x : G}
+      (hx : x ≢ 𝟘)
+      → ContMDiffAt I I n ◌⁻¹ x
+  cont_mdiff_at-inv₀ hx = ContMDiffInv₀.ContMDiffAt-inv₀ hx
+
+pub mod ContinuousInv₀ where
+  -- In a manifold with C^n inverse away from 0, the inverse is continuous away from 0.
+  pub of_ContMDiffInv₀ {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ {n : WithTop ℕ∞}
+      {I : ModelWithCorners 𝕜 E H} ⦃cmdiI : ContMDiffInv₀ I n G⦄
+      → ContinuousInv₀ G
+  of_ContMDiffInv₀ {n} {I} =
+      mk λ x hx. ContMDiffAt.continuous_at (cont_mdiff_at-inv₀ {n = n} {I = I} hx)
+
+pub cont_mdiff_on-inv₀ {ℓ κ μ ν} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type κ} ⦃cH : Coded H⦄
+    ⦃tH : TopologicalSpace H⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+    ⦃chaHG : ChartedSpace H G⦄ ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ {n : WithTop ℕ∞}
+    {I : ModelWithCorners 𝕜 E H} ⦃cmdiI : ContMDiffInv₀ I n G⦄
+    → ContMDiffOn I I n (◌⁻¹ {α = G}) (｛ 𝟘 ｝ˢ ᶜ)
+unfolding Set Set.singleton ◌∈ᵖ◌
+cont_mdiff_on-inv₀ =
+    ContMDiffOn.fold
+      λ x hx. ContMDiffAt.cont_mdiff_within_at (cont_mdiff_at-inv₀ λ e. out_not hx (rw e in_refl))
+
+pub mod ContMDiffWithinAt where
+  pub inv₀ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaH'M : ChartedSpace H' M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
+      {I' : ModelWithCorners 𝕜 E' H'} {f : M → G} ⦃cmdiI : ContMDiffInv₀ I n G⦄ {s : Set M} {a : M}
+      (hf : ContMDiffWithinAt I' I n f s a) (ha : f a ≢ 𝟘)
+      → ContMDiffWithinAt I' I n (λ x. (f x) ⁻¹) s a
+  inv₀ {a} hf ha = ContMDiffAt.comp-ContMDiffWithinAt a (cont_mdiff_at-inv₀ ha) hf
+
+pub mod ContMDiffAt where
+  pub inv₀ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaH'M : ChartedSpace H' M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
+      {I' : ModelWithCorners 𝕜 E' H'} {f : M → G} ⦃cmdiI : ContMDiffInv₀ I n G⦄ {a : M}
+      (hf : ContMDiffAt I' I n f a) (ha : f a ≢ 𝟘)
+      → ContMDiffAt I' I n (λ x. (f x) ⁻¹) a
+  inv₀ {a} hf ha = comp a (cont_mdiff_at-inv₀ ha) hf
+
+pub mod ContMDiff where
+  pub inv₀ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaH'M : ChartedSpace H' M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
+      {I' : ModelWithCorners 𝕜 E' H'} {f : M → G} ⦃cmdiI : ContMDiffInv₀ I n G⦄
+      (hf : ContMDiff I' I n f) (h0 : (x : M) → f x ≢ 𝟘)
+      → ContMDiff I' I n λ (x : M). (f x) ⁻¹
+  inv₀ hf h0 = fold λ x. ContMDiffAt.inv₀ (ContMDiff.unfold hf x) (h0 x)
+
+pub mod ContMDiffOn where
+  pub inv₀ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃invG : Inv G⦄ ⦃zeroG : Zero G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaH'M : ChartedSpace H' M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
+      {I' : ModelWithCorners 𝕜 E' H'} {f : M → G} ⦃cmdiI : ContMDiffInv₀ I n G⦄ {s : Set M}
+      (hf : ContMDiffOn I' I n f s) (h0 : (x : M) → x ∈ s → f x ≢ 𝟘)
+      → ContMDiffOn I' I n (λ x. (f x) ⁻¹) s
+  inv₀ hf h0 = fold λ x hx. ContMDiffWithinAt.inv₀ (ContMDiffOn.unfold hf x hx) (h0 x hx)
+
+-- ### Point-wise division of C^n functions
+--
+-- If `ContMDiffMul I n N` and `ContMDiffInv₀ I n N`, point-wise division of C^n
+-- functions `f : M → N` is C^n whenever the denominator is non-zero.
+-- (This includes `N` being a completely normed field.)
+
+pub mod ContMDiffWithinAt where
+  pub div₀ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : GroupWithZero G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaH'M : ChartedSpace H' M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
+      ⦃cmdiI : ContMDiffInv₀ I n G⦄ ⦃cmdmI : ContMDiffMul I n G⦄ {I' : ModelWithCorners 𝕜 E' H'}
+      {f g : M → G} {s : Set M} {a : M} (hf : ContMDiffWithinAt I' I n f s a)
+      (hg : ContMDiffWithinAt I' I n g s a) (h₀ : g a ≢ 𝟘)
+      → ContMDiffWithinAt I' I n (f / g) s a
+  div₀ {f} {g} hf hg h₀ = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv₀ hg h₀))
+
+pub mod ContMDiffOn where
+  pub div₀ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : GroupWithZero G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaH'M : ChartedSpace H' M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
+      ⦃cmdiI : ContMDiffInv₀ I n G⦄ ⦃cmdmI : ContMDiffMul I n G⦄ {I' : ModelWithCorners 𝕜 E' H'}
+      {f g : M → G} {s : Set M} (hf : ContMDiffOn I' I n f s) (hg : ContMDiffOn I' I n g s)
+      (h₀ : (x : M) → x ∈ s → g x ≢ 𝟘)
+      → ContMDiffOn I' I n (f / g) s
+  div₀ {f} {g} hf hg h₀ = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv₀ hg h₀))
+
+pub mod ContMDiffAt where
+  pub div₀ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : GroupWithZero G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaH'M : ChartedSpace H' M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
+      ⦃cmdiI : ContMDiffInv₀ I n G⦄ ⦃cmdmI : ContMDiffMul I n G⦄ {I' : ModelWithCorners 𝕜 E' H'}
+      {f g : M → G} {a : M} (hf : ContMDiffAt I' I n f a) (hg : ContMDiffAt I' I n g a)
+      (h₀ : g a ≢ 𝟘)
+      → ContMDiffAt I' I n (f / g) a
+  div₀ {f} {g} hf hg h₀ = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv₀ hg h₀))
+
+pub mod ContMDiff where
+  pub div₀ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄
+      ⦃chaHG : ChartedSpace H G⦄ ⦃gG : GroupWithZero G⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄
+      ⦃tH' : TopologicalSpace H'⦄ {M : Type ℓ₇} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaH'M : ChartedSpace H' M⦄ {n : WithTop ℕ∞} {I : ModelWithCorners 𝕜 E H}
+      ⦃cmdiI : ContMDiffInv₀ I n G⦄ ⦃cmdmI : ContMDiffMul I n G⦄ {I' : ModelWithCorners 𝕜 E' H'}
+      {f g : M → G} (hf : ContMDiff I' I n f) (hg : ContMDiff I' I n g) (h₀ : (x : M) → g x ≢ 𝟘)
+      → ContMDiff I' I n (f / g)
+  div₀ {f} {g} hf hg h₀ = rw (fun_ext λ x. div-eq-mul-inv (f x) (g x)) (mul hf (inv₀ hg h₀))
 
 -- ── rulesets
-pub ruleset simps = (LeftInvariantDerivation.coe-zero, LeftInvariantDerivation.coe-add,
-    LeftInvariantDerivation.coe-neg, LeftInvariantDerivation.coe-sub,
-    LeftInvariantDerivation.coe-smul, LeftInvariantDerivation.leibniz,
-    LeftInvariantDerivation.coe_fn_add_monoid_hom_apply, LeftInvariantDerivation.eval_at-coe,
-    LeftInvariantDerivation.commutator-coe-Derivation)
+pub ruleset unmarked = (lie_group_of_top_with_top_enat,
+    cont_mdiff_inv₀_of_some_enat_top_of_le_infty, lie_group_of_some_enat_top_of_le_infty,
+    lie_add_group_of_some_enat_top_of_le_infty, lie_add_group_of_top_with_top_enat,
+    cont_mdiff_inv₀_of_top_with_top_enat)

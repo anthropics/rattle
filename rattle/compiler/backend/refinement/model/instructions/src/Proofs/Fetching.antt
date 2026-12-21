@@ -1,245 +1,274 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A cycle leads to running the instruction that the code encodes.
+-- The rules for the stack, and for jumps, calls and returns. The stack pointer is register 4.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌
-from RattleLemmas.Memory use can_fetch
-from RattleX86Execution.Environment use Environment, HasBytes, context_of, permits, place_of
-from RattleX86Execution.Proofs.Addresses use
-    Yields-checkLass, Yields-linearAddress, Yields-programAccess, wrap-b64
-from RattleX86Execution.Proofs.Places use can_read_of_permits
-from RattleX86Execution.Proofs.User use IsUserState-addressWidth, IsUserState_of_fixed
-from RattleX86Execution.Proofs.Yields use Yields-regs, bind_of_Yields
-from RattleX86Execution.User use IsFlat, IsUserState, Yields, fixed_part, user_access, with_rip
-from RattleX86Instructions.Cycle use
-    IsAt, IsCode, LeadsTo, TreeLeadsTo, after_fetch, arrives, fetches, pages, translates
-from RattleX86Instructions.Proofs.Checks use
-    Yields-beforeFetch, Yields-dialectOf, watchingAccesses_unwatched
-from RattleX86Words.Lists use Every
-from RattleX86Words.Proofs.Addresses use canonical_of_low
-from RattleX86Words.Proofs.Equality use beq_of_eq
-from RattleX86Words.Proofs.Lists use Every-cons
-from RattleX86Words.Proofs.Words use toNat-add-ofNat_of_lt
-from X86.Base.Address use Bytes, Bytes-loc, Contents, PAddr
-from X86.Base.Bits use Bits, Byte, toNat
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from RattleLemmas.Processor use Core, load, set_gpr, store
+from RattleX86Execution.Accesses use CanAccess
+from RattleX86Execution.Environment use CanFault, Environment, Permits, Post, Wp
+from RattleX86Execution.Proofs.Accesses use Wp-load, Wp-locate, Wp-store
+from RattleX86Execution.Proofs.Addresses use Yields-checkTarget
+from RattleX86Execution.Proofs.Representation use
+    Represents-set_mem, Represents-with_rip, Represents_gpr_fits, Represents_is_user,
+    Represents_of_eq
+from RattleX86Execution.Proofs.Rules use
+    Wp-Yields, Wp-bind, Wp-fence, Wp-modifyRegs, Wp-pure, Wp-regs, Wp-unlessShown, Wp_of_same_tree
+from RattleX86Execution.Proofs.User use IsUserState-in64BitMode
+from RattleX86Execution.Proofs.Yields use
+    Yields-bind, Yields-onFault, Yields-regs, Yields-when, Yields-when_false
+from RattleX86Execution.Representation use Represents, View
+from RattleX86Execution.User use IsFlat, IsUserState, Yields
+from RattleX86Instructions.Proofs.Addresses use
+    Represents-load, Represents-load_fits, Represents-store
+from RattleX86Instructions.Proofs.Registers use
+    IsRegister-rsp, Represents-IsRegister, Represents-with_gpr, Wp-setGpr_of_Represents,
+    set_gpr_same
+from RattleX86Words.Proofs.Bits use toNat-splice_low
+from RattleX86Words.Proofs.Words use
+    slice_lowest, toNat-add, toNat-add-ofNat, toNat-zext_wider, zext_self
+from X86.Base.Address use Contents
+from X86.Base.Bits use Bits, ofNat, splice, toNat, zext
+from X86.Base.Size use Size, Size16Up
 use X86.Base.Table
-from X86.Cycle use
-    Instr-runWithTraps, Instr-runWithTrapsAs, cycleWith, cycleWithin, instructionCycle, runFetched,
-    singleStep
-from X86.Decode.Parser use Parser
-from X86.Fetch use fetch, nextByte, within
-from X86.Init use
-    Bool, List, [], eqBits, eqList, false, refl, some, true, if◌then◌else◌, ◌#◌, ◌&&◌, ◌++◌, ◌∷◌,
-    ◌≡◌
-from X86.Insn.Instr use run
+from X86.Init use Bool, some, ◌≡◌
+from X86.Insn.General.Branch use
+    Tracking-apply, callTo, jumpTo, popAtFault, popReturn, pushReturn, relativeTarget, run
 use X86.Machine.Prog
-from X86.Machine.Prog use Prog
-from X86.Proofs.Encode.Feed use Parser-feed
-from X86.Sem.Access use fetchCode, locateCode
-from X86.Sem.Physical use aligned, translate
+from X86.Sem.ControlFlow use setTracker, waitUnlessSuppressed
+from X86.Sem.Registers use gpr, setGpr
 use X86.Sem.Sem
-from X86.Sem.Sem use Sem, pure, ◌>>=◌, ◌>>◌
-from X86.State.Regs use Regs, Seg
-from X86.State.Translation use Access-isShadow, Access-isUser, AccessKind, Translation
-from X86.Std.BitVec use add, ext
-from X86.Std.List use length, map
-from X86.Syntax.Instr use Instr
-from std.Path use ap, sym, ◌∙◌
+from X86.Sem.Sem use Sem, ◌>>=◌, ◌>>◌
+from X86.Sem.Stack use
+    jump, moveStack, popValue, pushValue, setStack, stackBits, stackOffset, stackSlot
+from X86.State.Regs use Gpr, Regs, Seg
+from X86.State.Translation use AccessKind
+use X86.Std.BitVec
+from X86.Std.BitVec use add, ext, neg, toNat_lt, toNat_ofNat
+from X86.Syntax.General use Branch, Tracking
+from std.Bool use and-false
+from std.Path use sym, ◌∙◌
 
--- ## The rules of `LeadsTo`
+splice_all : (old new : Bits 64) → splice old 0 new ≡ new
+splice_all old new = ext _ _ (omega (toNat-splice_low old new omega, toNat_lt old))
 
-mod _ {env : Environment} {memory : Contents} where
-  pub TreeLeadsTo-bind :
-      {A B : Type 0} {result : A} {second : A → Prog B} {rest : Prog B} {first : Prog A}
-      → TreeLeadsTo env memory (Prog.ret result) first
-      → TreeLeadsTo env memory rest (second result)
-      → TreeLeadsTo env memory rest (Prog.bind first second)
-  unfolding Prog.bind
-  TreeLeadsTo-bind (arrives returns) goes_on = rw returns goes_on
-  TreeLeadsTo-bind (pages permitted may_page) _ = pages permitted may_page
-  TreeLeadsTo-bind {second} (translates allowed later) goes_on =
-      translates allowed λ found fits. TreeLeadsTo-bind {second = second} (later found fits) goes_on
-  TreeLeadsTo-bind {second} (fetches allowed later) goes_on =
-      fetches allowed (TreeLeadsTo-bind {second = second} later goes_on)
+-- ## What these come to in a user state
+-- The stack pointer has 64 bits, there is no shadow stack, and branches aren't tracked.
 
-  pub TreeLeadsTo-translate : (address : Bits 64) (kind : AccessKind)
-      → permits kind (env.permissions (toNat address)) ≡ true
-      → TreeLeadsTo env memory
-          (Prog.ret (place_of env (toNat address)))
-          (translate address (user_access kind))
-  unfolding translate Prog.request Prog.bind Access-isUser Access-isShadow
-  TreeLeadsTo-translate address kind permitted =
-      let (_, is_low) = env.in_user_space _ (can_read_of_permits kind _ permitted) in
-      let may =
-        env.translatable address kind (canonical_of_low address omega env.start) permitted in
-      rw (wrap-b64 address) (
-        translates (refl, grind_qf only permitted, may)
-          (elim [
-            | Translation.ok _ ↦
-                λ says. arrives (ap Prog.ret (env.translates address kind _ says permitted))
-            | Translation.pageFault _ ↦
-                λ says. pages permitted (env.translates address kind _ says permitted)
-            | Translation.unmodelled ↦ λ says. absurd (env.translates address kind _ says)
-          ]))
+abbrev pub moved_by : Regs → (distance : Bits 64) → Bits 64
+moved_by regs distance = add (Table.get regs.gpr Gpr.rsp) distance
 
-  mod _ {A : Type 0} {regs : Regs} where
-    pub LeadsTo_refl : {action : Sem A} → LeadsTo env memory action regs action regs
-    LeadsTo_refl = record { out = arrives refl }
+mod _ {context : Sem.Env} {regs : Regs} (is_user : IsUserState regs) where
+  unfolding ◌>>=◌ Sem.pure Sem.regs Sem.when Sem.usuallyIf Prog.bind stackBits
 
-    pub LeadsTo-lift : {tree : Prog A} {result : A}
-        → TreeLeadsTo env memory (Prog.ret result) tree
-        → LeadsTo env memory (Sem.lift tree) regs (pure result) regs
-    unfolding Sem.lift pure
-    LeadsTo-lift returns = record { out = TreeLeadsTo-bind returns (arrives refl) }
+  pub Yields-stackOffset :
+      (distance : Bits 64) → Yields context regs (stackOffset distance) (moved_by regs distance)
+  unfolding stackOffset
+  Yields-stackOffset _ = record {
+    out = simp (IsUserState-in64BitMode is_user, slice_lowest, zext_self);
+  }
 
-    mod _ {B : Type 0} {first : Sem A} {result : A} {second : A → Sem B} {rest : Sem B}
-        {after : Regs} where
-      pub LeadsTo-bind : {between : Regs}
-          → LeadsTo env memory first regs (pure result) between
-          → LeadsTo env memory (second result) between rest after
-          → LeadsTo env memory (◌>>=◌ first second) regs rest after
-      unfolding ◌>>=◌ pure
-      LeadsTo-bind returns goes_on = record { out = TreeLeadsTo-bind returns.out goes_on.out }
+  moveStack_plain : (distance : Bits 64)
+      → moveStack distance context regs ≡ setGpr Gpr.rsp (moved_by regs distance) context regs
+  unfolding moveStack setStack gpr
+  moveStack_plain _ = simp (IsUserState-in64BitMode is_user, slice_lowest, zext_self, splice_all)
 
-      pub LeadsTo-Yields :
-          Yields (context_of env) regs first result
-          → LeadsTo env memory (second result) regs rest after
-          → LeadsTo env memory (◌>>=◌ first second) regs rest after
-      LeadsTo-Yields yields goes_on = record { out = rw (bind_of_Yields yields second) goes_on.out }
+  pub pushReturn_plain : (is_shadowed : Bool) (check : Sem Unit)
+      → pushReturn Size.b64 is_shadowed check context regs
+        ≡ (do check; pushValue regs.rip) context regs
+  unfolding pushReturn
+  pushReturn_plain _ _ = simp (is_user.no_shadow_stack, and-false, zext_self)
 
--- ## Fetching moves only the instruction pointer
+  popReturn_plain : popReturn Size.b64 context regs ≡ popValue 64 context regs
+  unfolding popReturn
+  popReturn_plain = simp is_user.no_shadow_stack
 
-mod _ {regs : Regs} (is_user : IsUserState regs) (next : Bits 64) where
-  unfolding fixed_part
+  Yields-popAtFault : (check : Sem Unit) → Yields context regs (popAtFault Size.b64 check) tt
+  unfolding popAtFault
+  Yields-popAtFault _ = record { out = simp is_user.no_shadow_stack }
 
-  pub fixed_part-after_fetch : fixed_part (after_fetch regs next) ≡ fixed_part regs
-  fixed_part-after_fetch = rw (← is_user.no_interrupt_shadow)
+Yields-waitUnlessSuppressed : {context : Sem.Env} {regs : Regs}
+    → IsUserState regs
+    → Yields context regs waitUnlessSuppressed tt
+unfolding waitUnlessSuppressed setTracker
+Yields-waitUnlessSuppressed is_user =
+    Yields-bind Yields-regs
+      (Yields-when _ (Yields-bind Yields-regs (Yields-when_false is_user.no_branch_tracking _)))
 
-  pub IsUserState-after_fetch : IsUserState (after_fetch regs next)
-  IsUserState-after_fetch =
-      IsUserState_of_fixed (after_fetch regs next) fixed_part-after_fetch is_user
+-- ## The stack
 
-  IsUserState-with_rip : IsUserState (with_rip regs next)
-  IsUserState-with_rip = IsUserState_of_fixed {old = regs} (with_rip regs next) refl is_user
+mod _ {view : View} {env : Environment} {core : Core view.isa} {pc : ℕ} {regs : Regs}
+    {memory : Contents} (represents : Represents view env core pc regs memory) {top : ℕ}
+    (distance : Bits 64) (is_top : (core.gpr 4 + toNat distance) % 2 ^ 64 ≡ top) where
+  toNat-moved_by : toNat (moved_by regs distance) ≡ top
+  toNat-moved_by = rw (toNat-add, Represents-IsRegister represents IsRegister-rsp) is_top
 
-mod _ {env : Environment} {memory : Contents} where
-  -- With each byte the model fetches the earlier ones of its 8-byte block again, and starts over if
-  -- they have changed. These haven't.
-  abbrev IsCurrent : Bytes → Type 0
-  IsCurrent held =
-      Every (Bytes-loc held) env.space.IsExecutable
-      × (map (Table.get memory) (Bytes-loc held) ≡ map (λ it. it.1) held)
+  can_use_slot : {kind : AccessKind}
+      → Permits env kind top 8
+      → CanAccess env regs Seg.ss (moved_by regs distance) kind top 8
+  can_use_slot permitted = record {
+    is_user = Represents_is_user represents;
+    is_flat = IsFlat.ss;
+    is_at = toNat-moved_by;
+    not_empty = omega;
+    fits_page = omega;
+    permitted = permitted;
+  }
 
-  IsCurrent-nil : IsCurrent []
-  unfolding Bytes-loc
-  IsCurrent-nil = (λ _ listed. elim listed [ ], refl)
+  Wp-moveStack : {Then : Post Unit}
+      → ((moved : Regs)
+          → Represents view env (set_gpr core 4 top) pc moved memory
+          → Then tt moved memory)
+      → Wp env (moveStack distance) regs memory Then
+  Wp-moveStack rest =
+      Wp_of_same_tree (moveStack_plain (Represents_is_user represents) distance)
+        (Wp-setGpr_of_Represents represents IsRegister-rsp (λ _. rest _) toNat-moved_by)
 
-  IsCurrent-cons : (place : PAddr) (held : Bytes)
-      → env.space.IsExecutable place
-      → IsCurrent held
-      → IsCurrent ((place, Table.get memory place) ∷ held)
-  unfolding Bytes-loc
-  IsCurrent-cons place held is_code (are_code, same) =
-      (Every-cons {P = env.space.IsExecutable} is_code are_code, rw same)
+mod _ {view : View} {env : Environment} {core : Core view.isa} {pc : ℕ} {regs : Regs}
+    {memory : Contents} where
+  pub Wp-pushValue : {top : ℕ} {after : Core view.isa} {Then : Post Unit}
+      → Represents view env core pc regs memory
+      → CanFault env memory
+      → (value : Bits 64) → (core.gpr 4 + (2 ^ 64 - 8)) % 2 ^ 64 ≡ top
+      → store (set_gpr core 4 top) 8 top (toNat value) ≡ some after
+      → ((moved : Regs) (new : Contents)
+          → Represents view env after pc moved new
+          → Then tt moved new)
+      → Wp env (pushValue value) regs memory Then
+  unfolding pushValue stackSlot neg BitVec.toNat BitVec.ofNat
+  Wp-pushValue {top} represents can_fault value is_top stores rest =
+      let down = neg (ofNat 64 8) in
+      -- The backend moves the pointer before it stores, and the model after.
+      let lowered =
+        Represents-with_gpr represents IsRegister-rsp (moved_by regs down)
+          (toNat-moved_by represents down is_top) in
+      let (permitted, is_after) = Represents-store lowered 8 top (toNat value) stores in
+      Wp-bind (Wp-bind (
+        Wp-Yields (Yields-stackOffset (Represents_is_user represents) down) (
+          Wp-locate (can_use_slot represents down is_top permitted) can_fault.can_page (
+            Wp-bind (
+              Wp-store represents.mem value permitted λ new stored.
+                Wp-moveStack (Represents-set_mem represents stored) down is_top
+                  λ moved pushed. rest moved new (Represents_of_eq is_after pushed))))))
 
-  IsCurrent_in_block : (starts_block : Bool) (held : Bytes)
-      → IsCurrent held
-      → IsCurrent (if starts_block then [] else held)
-  IsCurrent_in_block true _ _ = IsCurrent-nil
-  IsCurrent_in_block false _ is_current = is_current
+  pub Wp-popValue : {value : ℕ} {Then : Post (Bits 64)}
+      → Represents view env core pc regs memory
+      → CanFault env memory
+      → load core 8 (core.gpr 4) ≡ some value
+      → ((moved : Regs) (word : Bits 64)
+          → Represents view env (set_gpr core 4 ((core.gpr 4 + 8) % 2 ^ 64)) pc moved memory
+          → toNat word ≡ value
+          → Then word moved memory)
+      → Wp env (popValue 64) regs memory Then
+  unfolding popValue
+  Wp-popValue {value} represents can_fault loads rest =
+      let (permitted, has_value) = Represents-load represents 8 _ loads in
+      let at_top =
+        can_use_slot represents (ofNat 64 0)
+          (omega (toNat_ofNat 64 0, Represents_gpr_fits represents 4 omega)) permitted in
+      let is_value : toNat (ofNat 64 value) ≡ value =
+        omega (toNat_ofNat 64 value, Represents-load_fits represents 8 _ loads) in
+      Wp-bind (
+        Wp-Yields (Yields-stackOffset (Represents_is_user represents) _) (
+          Wp-bind (
+            Wp-locate at_top can_fault.can_page (
+              Wp-bind (
+                Wp-load represents.mem permitted (
+                  rw has_value (
+                    Wp-bind (
+                      Wp-moveStack represents {top = (core.gpr 4 + 8) % 2 ^ 64} (ofNat 64 8)
+                        (rw toNat_ofNat)
+                        λ moved popped. Wp-pure _ (rest moved _ popped is_value)))))))))
 
-  mod _ {regs : Regs} (is_user : IsUserState regs)
-      (may_run : can_fetch (env.permissions (toNat regs.rip)) ≡ true) where
-    abbrev place : PAddr
-    place = place_of env (toNat regs.rip)
+  -- ## Jumps
 
-    rip_is_low : toNat regs.rip + 1 < 2 ^ 47
-    rip_is_low = omega (env.in_user_space _ (can_read_of_permits AccessKind.execute _ may_run))
+  pub Wp-jumpTo : {target : ℕ} {Then : Post Unit}
+      → Represents view env core pc regs memory
+      → (word : Bits 64) → toNat word ≡ target
+      → target < 2 ^ 47
+      → ((moved : Regs) → Represents view env core target moved memory → Then tt moved memory)
+      → Wp env (jumpTo Size.b64 word) regs memory Then
+  unfolding jumpTo jump
+  Wp-jumpTo represents word is_target is_low rest = rw zext_self (
+      Wp-bind (
+        Wp-Yields (Yields-checkTarget (Represents_is_user represents) word omega) (
+          Wp-bind (
+            Wp-fence _ (
+              Wp-modifyRegs _ (rest _ (rw (← is_target) (Represents-with_rip represents word))))))))
 
-    LeadsTo-locateCode : LeadsTo env memory (locateCode regs.rip) regs (pure place) regs
-    unfolding locateCode
-    LeadsTo-locateCode =
-        LeadsTo-Yields (Yields-linearAddress is_user IsFlat.cs regs.rip 1 _ (omega rip_is_low)) (
-          LeadsTo-Yields (Yields-checkLass is_user Seg.cs regs.rip 1 _ (omega rip_is_low)) (
-            LeadsTo-Yields (Yields-programAccess is_user _)
-              (LeadsTo-lift (TreeLeadsTo-translate regs.rip AccessKind.execute may_run))))
+  pub Wp-relativeTarget : {Then : Post (Bits 64)}
+      → Represents view env core pc regs memory
+      → (distance : ℕ)
+      → ((word : Bits 64) → toNat word ≡ (pc + distance) % 2 ^ 64 → Then word regs memory)
+      → Wp env (relativeTarget Size.b64 (ofNat 64 distance)) regs memory Then
+  unfolding relativeTarget
+  Wp-relativeTarget represents distance rest = Wp-bind (Wp-regs
+        (rw zext_self (Wp-pure _ (rest _ (toNat-add-ofNat regs.rip distance ∙ rw represents.rip)))))
 
-    LeadsTo-nextByte : (held : Bytes)
-        → IsCurrent held
-        → (more : Bytes) × IsCurrent more
-          × LeadsTo env memory
-              (nextByte held)
-              regs
-              (pure (some (Table.get memory place, more)))
-              (with_rip regs (add regs.rip (1 # 64)))
-    unfolding nextByte
-    LeadsTo-nextByte held is_current =
-        let block : Bytes = if aligned place 8 then [] else held in
-        let earlier = IsCurrent_in_block (aligned place 8) held is_current in
-        let with_new = IsCurrent-cons place block (env.executable _ may_run) earlier in
-        ((place, Table.get memory place) ∷ block, with_new,
-          LeadsTo-Yields Yields-regs (
-            LeadsTo-bind LeadsTo-locateCode
-              unfold fetchCode Bytes-loc ◌>>=◌ pure Sem.ask Sem.lift Sem.modifyRegs Prog.request
-                  Prog.bind in
-                record { out = fetches with_new.0 (arrives (rw (beq_of_eq _ _ earlier.1))) }))
+  pub Wp-Tracking-apply : {Then : Post Unit}
+      → Represents view env core pc regs memory
+      → (tracking : Tracking) → Then tt regs memory
+      → Wp env (Tracking-apply tracking) regs memory Then
+  unfolding Tracking-apply
+  Wp-Tracking-apply represents _ = Wp-Yields (
+      Yields-bind Yields-regs
+        (Yields-when _ (Yields-waitUnlessSuppressed (Represents_is_user represents))))
 
-  mod _ {bytes : ℕ → ℕ} (has_bytes : HasBytes env bytes memory) {instruction : Instr} where
-    LeadsTo-fetch : (parser : Parser Instr) (code seen : List Byte) (held : Bytes) (regs : Regs)
-        → IsUserState regs
-        → IsCurrent held
-        → IsCode env bytes (toNat regs.rip) code
-        → Parser-feed parser code ≡ some (instruction, [])
-        → (next : Bits 64) × (toNat next ≡ toNat regs.rip + length code)
-          × LeadsTo env memory
-              (fetch (λ _ _. true) seen held parser)
-              regs
-              (pure (some instruction))
-              (with_rip regs next)
-    unfolding Parser-feed fetch within
-    LeadsTo-fetch (Parser.ret result) code _ _ regs _ _ _ decodes =
-        let same : (result ≡ instruction) × (code ≡ []) = grind_qf only decodes in
-        (regs.rip, rw same.1 omega, rw same.0 LeadsTo_refl)
-    LeadsTo-fetch (Parser.next parser) (byte ∷ code) seen held regs is_user is_current is_code
-          decodes =
-        let may_run : can_fetch (env.permissions (toNat regs.rip)) ≡ true =
-          grind_qf only (is_code 0 byte refl) in
-        let finds : Table.get memory (place_of env (toNat regs.rip)) ≡ byte = ext _ _ (
-          grind_qf only (is_code 0 byte refl,
-            has_bytes.out _ (can_read_of_permits AccessKind.execute _ may_run))) in
-        let second = add regs.rip (1 # 64) in
-        let advances = toNat-add-ofNat_of_lt regs.rip 1 (omega (rip_is_low is_user may_run)) in
-        let (more, still_current, takes_byte) = LeadsTo-nextByte is_user may_run held is_current in
-        let (next, ends, takes_rest) =
-          LeadsTo-fetch (parser byte) code (seen ++ [ byte ]) more (with_rip regs second)
-            (IsUserState-with_rip is_user second) still_current
-            (λ index other listed. grind_qf only (advances, is_code (suc index) other listed))
-            decodes in
-        (next, omega, LeadsTo-bind takes_byte (rw finds takes_rest))
-    LeadsTo-fetch _ _ _ _ _ _ _ _ decodes = absurd (grind_qf only decodes)
+-- ## Calls and returns
 
-  pub LeadsTo-instructionCycle : {regs : Regs} {instruction : Instr} {end : ℕ}
-      → IsUserState regs
-      → IsAt env regs memory instruction end
-      → (next : Bits 64) × (toNat next ≡ end)
-        × LeadsTo env memory instructionCycle regs
-            (do run instruction; singleStep instruction regs)
-            (after_fetch regs next)
-  unfolding instructionCycle cycleWithin cycleWith
-  LeadsTo-instructionCycle {regs} is_user is_at =
-      let (next, ends, takes_code) =
-        LeadsTo-fetch is_at.has_bytes _ is_at.bytes [] [] regs is_user IsCurrent-nil is_at.is_code
-          (is_at.decodes.out (regs.cr4.osxsave && regs.xcr0.apx)) in
-      let no_wrapping = IsUserState-addressWidth (IsUserState-with_rip is_user next) in
-      let unwatched =
-        watchingAccesses_unwatched {context = context_of env}
-          (IsUserState-after_fetch is_user next) in
-      (next, ends ∙ sym is_at.ends,
-        LeadsTo-Yields Yields-regs (
-          LeadsTo-Yields (Yields-beforeFetch is_user) (
-            LeadsTo-Yields (Yields-dialectOf is_user) (
-              LeadsTo-bind takes_code
-                unfold runFetched Instr-runWithTraps Instr-runWithTrapsAs ◌>>=◌ Sem.modifyRegs
-                    Prog.bind in
-                  record { out = arrives (simp (no_wrapping, wrap-b64, unwatched)) }))))
+mod _ {view : View} {env : Environment} {core : Core view.isa} {pc : ℕ} {regs : Regs}
+    {memory : Contents} {target : ℕ} {Then : Post Unit} where
+  pub Wp-callTo : {top : ℕ} {after : Core view.isa}
+      → Represents view env core pc regs memory
+      → CanFault env memory
+      → (word : Bits 64) (is_shadowed : Bool) → toNat word ≡ target
+      → target < 2 ^ 47
+      → (core.gpr 4 + (2 ^ 64 - 8)) % 2 ^ 64 ≡ top
+      → store (set_gpr core 4 top) 8 top pc ≡ some after
+      → ((moved : Regs) (new : Contents)
+          → Represents view env after target moved new
+          → Then tt moved new)
+      → Wp env (callTo Size.b64 word is_shadowed) regs memory Then
+  unfolding callTo
+  Wp-callTo {after} represents can_fault word is_shadowed is_target is_low is_top stores rest =
+      let is_user = Represents_is_user represents in
+      let passes = Yields-checkTarget is_user (zext 64 word) (rw zext_self omega) in
+      Wp-bind (
+        Wp_of_same_tree (pushReturn_plain is_user is_shadowed _)
+          (Wp-bind (Wp-unlessShown (Wp-Yields (Yields-onFault passes _) (pushes _)) (pushes _) _)))
+    where
+      pushes : (check : Sem Unit)
+          → Wp env (pushValue regs.rip) regs memory λ _ moved new.
+            Wp env (do popAtFault Size.b64 check; jumpTo Size.b64 word) moved new Then
+      pushes check =
+          Wp-pushValue {after = after} represents can_fault regs.rip is_top
+            (rw represents.rip stores)
+            λ _ new pushed. Wp-bind (
+              Wp-Yields (Yields-popAtFault (Represents_is_user pushed) check)
+                (Wp-jumpTo pushed word is_target is_low λ moved. rest moved new))
+
+  pub Wp-Branch-ret :
+      Represents view env core pc regs memory
+      → CanFault env memory
+      → load core 8 (core.gpr 4) ≡ some target
+      → target < 2 ^ 47
+      → ((moved : Regs)
+          → Represents view env (set_gpr core 4 ((core.gpr 4 + 8) % 2 ^ 64)) target moved memory
+          → Then tt moved memory)
+      → Wp env (run (Branch.ret Size16Up.b64 (ofNat 16 0))) regs memory Then
+  unfolding run
+  Wp-Branch-ret represents can_fault loads is_low rest = Wp-bind (
+      Wp_of_same_tree (popReturn_plain (Represents_is_user represents)) (
+        Wp-popValue represents can_fault loads λ _ word popped is_target.
+          Wp-bind
+            (Wp-jumpTo popped word is_target is_low λ _ returned. releases_nothing returned rest)))
+    where
+      releases_nothing : {last : Core view.isa} {now : Regs}
+          → Represents view env last target now memory
+          → ((moved : Regs) → Represents view env last target moved memory → Then tt moved memory)
+          → Wp env (moveStack (zext 64 (ofNat 16 0))) now memory Then
+      releases_nothing {last} returned goes_on =
+          Wp-moveStack returned {top = last.gpr 4} _
+            (omega (toNat-zext_wider 64 (ofNat 16 0) omega, toNat_ofNat 16 0,
+              Represents_gpr_fits returned 4 omega))
+            λ moved same. goes_on moved (Represents_of_eq (sym (set_gpr_same last 4)) same)

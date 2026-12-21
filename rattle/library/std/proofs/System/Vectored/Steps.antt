@@ -1,327 +1,517 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Steps that the functions of `io/vectored.rt` share.
+-- The proofs of `read_vectored` and `write_vectored`.
 from RattleGenerated.Prelude use ThisTarget
-mod Steps {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-use Rattle.core.contracts {𝓁} as core_contracts
-from Rattle.core.specs.Unsafe.Fields use computes, field_at
-from Rattle.core.specs.Lemmas.Steps.Allowances {𝓁} use asking_no_more
+mod Transfers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
 from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    and_scalar, callee_contract, callee_floor, scalars, with_plain
-from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use known_struct
-from Rattle.core.specs.Lemmas.Written use vacuous
+    callee_floor, calls_down, rewriting_latest, scalars, typing_latest, with_plain
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed, may_make_call
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
+    arguments_of, open_slice, slice_parts, slices_used
+use Rattle.core.specs.Lemmas.Written
+from Rattle.core.specs.Lemmas.Written use fact_among, with_clause
 use Rattle.core.types {𝓁} as core_types
-use Rattle.std.crate.contracts {𝓁} as private
-from Rattle.std.crate.proofs.System.Io.Steps {𝓁} use AtMost, answer_at_most, as_result
-from Rattle.std.crate.proofs.System.Io.Transfers {𝓁} use Counts
-from Rattle.std.crate.proofs.System.Vectored.Calls {𝓁} use Head, WasRead, a_call, a_writev, head_of
-from Rattle.std.crate.proofs.System.Vectored.Filling {𝓁} use
-    as_many, as_rooms, held_by, held_sizes, rooms_hold, rooms_sizes, same_rooms
-from Rattle.std.crate.proofs.System.Vectored.Layout use IsItem, is_item, item_fields
-from Rattle.std.crate.proofs.System.Vectored.Lists {𝓁} use both_parts
-from Rattle.std.crate.proofs.System.Vectored.Opening {𝓁} use refilled, room_size
-from Rattle.std.specs.System.Io use Gathers, Scatters, count_of, joined
-from Rattle.std.specs.Lemmas.Io use taken_is_shorter, total_length
-from Rattle.std.specs.System.Vectored use
-    AreSame, StartWith, contents, decode_mutable, listed_start, sizes
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
-from RattleContracts.Forms.Facts use by_fact
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Calls use Floor, needs_for
-from RattleDescriptions.Function {𝓁} use FunctionContract, callee_at, partial_offer
-from RattleDescriptions.Rows {𝓁} use IsHighEnough, calls_rows, row_for_index
-from RattleDescriptions.Use {𝓁} use Basics, IsOffered, Reach, Use, UseHolds, partial_only, rank_for
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Syntax use Repr, Ty, TypeDefinition, default_repr
-from RattleLanguage.Target use unsigned_word
-from RattleLanguage.Types use Concrete, instance_of, no_args, to_args, variants_of
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula.Forms {𝓁} use Never
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use Model, listed, number_of, unlisted
-from RattleOwnership.Name {𝓁} use Name, elastic, nothing
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
-from RattleOwnership.References use
-    as_long_as, decode_mut_slice, mut_name, mut_now, numbers_of, scalar_model
+use Rattle.std.contracts {𝓁} as contracts
+use Rattle.std.crate.goals {𝓁} as goals
+from Rattle.std.crate.proofs.System.Io.Beside use beside_observed
+from Rattle.std.crate.proofs.System.Io.Steps {𝓁} use
+    AtMost, an_isize, as_result, decode_contract, file_is, is_false, may_rest, signed_decodes,
+    the_decode, to_decode
+from Rattle.std.crate.proofs.System.Io.Transfers {𝓁} use is_answer
+from Rattle.std.crate.proofs.System.Vectored.Calls {𝓁} use
+    a_readv, a_writev, head_of, readv_rule, writev_rule
+from Rattle.std.crate.proofs.System.Vectored.Filling {𝓁} use as_rooms
+from Rattle.std.crate.proofs.System.Vectored.Lists {𝓁} use both_parts, length_taken
+from Rattle.std.crate.proofs.System.Vectored.Steps {𝓁} use
+    after_read, front_places, it_reads, it_writes, known_item, len_row, len_use, mut_ptr_row,
+    mut_ptr_use, mut_slice, outlives_both, ptr_row, ptr_use, ref_slice, sent_from, the_usable,
+    to_usable, usable_contract, usize_is, wrote_at_most
+from Rattle.std.crate.proofs.System.Vectored.Types {𝓁} use is_mutable, is_shared
+use Rattle.std.crate.src
+from Rattle.std.specs.System.Io use Gathers, Scatters
+from Rattle.std.specs.System.Vectored use sizes, two_words
+use Rattle.std.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleDescriptions.Linking.HostFacts {𝓁} use SupportsSystemCalls, makes_system_call
+from RattleDescriptions.Use {𝓁} use of_the_host, partial_only
+from RattleLanguage.Target use signed_word
+from RattleLanguage.Types use to_args
+from RattleOwnership.Model use left_of, number_of, right_of, unlisted
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleOwnership.References use mut_name, mut_now, numbers_of
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Source {𝓁} use SourceType
-from RattleOwnership.Stored.Setting {𝓁} use Declared
-from RattleOwnership.Values use HasType, a_usize, raw_pointer_type, values_in
-from RattleSep.Statements.Known use Known, known_part
-from RattleSep.Statements.Scalars use typed_usize, usize_type
-from RattleSep.Statements.Symbolic use field_types
+from RattleOwnership.Values use
+    a_usize, first_value, other_values, pointer_of, slice_length, slice_start
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Typing use declared_variants, int_typed
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Effects {𝓁} use by_intrinsic, performing
+from RattleSep.Statements.Steps {𝓁} use assigning, receiving, returning, rewriting, typing
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking use row_of
-from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Contract
-from RattleSpecs.Proofs.SepAssertion {𝓁} use first, forget, itself, mono, ◌⨾◌
-from RattleSpecs.SystemCalls use at_cursor
-from RattleStatements.Goal {𝓁} use Budget
-from RattleStatements.Proofs.Calls {𝓁} use called_partially
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.SystemCalls use at_cursor, takes_buffers
+from RattleStatements.Proofs.Calls {𝓁} use known_by
 from RattleStatements.Proofs.Floors {𝓁} use same_floor
-from RattleStatements.Proofs.Rows {𝓁} use row_declared
-from RattleTypes.Lifetime use meet_left, meet_right
-from RattleTypes.Slice.Elements {𝓁} use listed_length, next_element, shared_places, unlisted_listed
-from RattleTypes.Slice.Lengths {𝓁} use is_as_long
-from native.List use drop, length, length-map, map-take, take
-from std.Bool use true
-from std.List use List, [], foldr, map, ◌++◌, ◌∷◌
-from std.Option use Option, some
+from RattleStatements.Proofs.HostFacts {𝓁} use host_calls
+from RattleStatements.Proofs.Sessions {𝓁} use free_right, may_own, own_right
+from RattleStatements.Use {𝓁} use calls_partially
+from RattleTypes.Builtin.Owned {𝓁} use scalar_out
+from RattleTypes.Observing use observed_always, observed_possible
+from RattleTypes.Slice.References {𝓁} use ref_slice_out
+from RattleTyping.Givens {𝓁} use use_among
+from native.List use drop, length, length-map, take
+from std.Bool use false, true
+from std.List use [], map, ◌++◌, ◌∷◌
+from std.Option use none
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub ref_slice : Concrete → Concrete
-ref_slice c = instance_of core_types.slice-RefSlice-head.id (to_args [ c ])
-
-abbrev pub mut_slice : Concrete → Concrete
-mut_slice c = instance_of core_types.slice-MutSlice-head.id (to_args [ c ])
-
-pub outlives_both :
-    {κ : Lifetime} (α β during : Lifetime) → κ ⊑ meet α (meet β during) → κ ⊑ α × κ ⊑ β
-outlives_both α β during lasts = (⊑_trans lasts (meet_left α (meet β during)),
-    ⊑_trans lasts (⊑_trans (meet_right α (meet β during)) (meet_left β during)))
-
-pub outlives_all : {κ : Lifetime} (α β γ during : Lifetime)
-    → κ ⊑ meet α (meet β (meet γ during))
-    → κ ⊑ α × κ ⊑ β × κ ⊑ γ
-outlives_all α β γ during lasts =
-    let rest = meet β (meet γ during) in
-    let others = outlives_both β γ during (⊑_trans lasts (meet_right α rest)) in
-    (⊑_trans lasts (meet_left α rest), others.0, others.1)
-
-pub as_it_was : (start : Pointer) (size : ℕ) → 0 < size → listed_start start size ≡ start
-as_it_was _ zero has_some = absurd (omega only has_some)
-as_it_was _ (suc _) _ = refl
-
-pub at_most : (size : ℕ) (answer : ℤ)
-    → Counts size answer
-    → count_of (a_call (head_of "" at_cursor 0 0 0) [] [] [] answer) ≤ size
-at_most _ (pos _) counts = counts
-at_most _ (negsuc _) _ = omega
-
--- ---- A call uses only the first `most` items
-
-mod _ (most : ℕ) (head : Head) where
-  abbrev pub sent_from : Model → List (List ℕ)
-  sent_from m = map numbers_of (take most (unlisted m))
-
-  abbrev pub it_writes :
-      (m : Model) (received : List (List ℕ)) (answer : ℤ) (before : List Exchange)
-      → Counts (length (joined (sent_from m))) answer
-      → Gathers head.name head.file head.options
-          (take most (map numbers_of (unlisted m)))
-          before
-          (before ++ [ a_writev head (sent_from m) received answer ])
-  it_writes m received answer _ counts =
-      let is = map-take numbers_of most (unlisted m) in
-      let call = a_writev head (sent_from m) received answer in
-      record {
-        call = call;
-        is_next = refl;
-        name = refl;
-        arguments = λ i. head.file ∷ length-map (is i) length i ∷ head.options ++ map length (is i);
-        sent = is;
-        at_most =
-            subst (λ buffers. count_of call ≤ length (joined buffers)) is (at_most _ answer counts);
-      }
-
-  pub wrote_at_most : (m : Model) (answer : ℤ)
-      → Counts (length (joined (sent_from m))) answer
-      → AtMost (length (joined (map numbers_of (unlisted m)))) (as_result answer)
-  wrote_at_most m answer counts =
-      answer_at_most _ _ answer counts (
-        taken_is_shorter most (map numbers_of (unlisted m)) (map-take numbers_of most (unlisted m)))
-
-  abbrev pub rooms_from : Model → List Model
-  rooms_from m = take most (unlisted (mut_now m))
-
-  abbrev pub it_reads :
-      (π : Ends) (m : Model) (sent received : List (List ℕ)) (answer : ℤ) (old : ℕ → Bytes)
-      (before : List Exchange)
-      → let call = a_call head (map room_size (rooms_from m)) sent received answer in
-        WasRead (rooms_from m) old call
-        → Scatters head.name head.file head.options
-            (sizes (take most (as_rooms π (unlisted (mut_now m)))))
-            before
-            (before ++ [ call ])
-  it_reads π m sent received answer _ _ was =
-      let call = a_call head (map room_size (rooms_from m)) sent received answer in
-      let same_sizes =
-        rooms_sizes π (rooms_from m)
-        ∙ ap sizes (map-take (decode_mutable π) most (unlisted (mut_now m))) in
-      record {
-        call = call;
-        is_next = refl;
-        name = refl;
-        arguments =
-            ap (λ (rooms : List ℕ). head.file ∷ length rooms ∷ head.options ++ rooms) same_sizes;
-        at_most =
-            subst (count_of call ≤◌)
-              (total_length (held_by (rooms_from m))
-                ∙ ap (foldr ◌+◌ 0) (sym (held_sizes (rooms_from m)) ∙ same_sizes))
-              (at_most _ answer was.counts);
-        has_bytes = was.has_bytes;
-      }
-
-  pub after_read : {old : ℕ → Bytes} {call : Exchange} (π : Ends) (m : Model)
-      → listed (unlisted (mut_now m)) ≡ mut_now m
-      → WasRead (rooms_from m) old call
-      → π (mut_name m)
-        ≡ listed (refilled (rooms_from m) old call.received ++ drop most (unlisted (mut_now m)))
-      → let it = decode_mut_slice decode_mutable π m in
-        AreSame it.old it.new
-        × AtMost (length (contents it.old)) (as_result call.result)
-        × StartWith it.new call
-  after_read {old} {call} π m is_list was ends =
-      let models = unlisted (mut_now m) in
-      let rear = drop most models in
-      let new = refilled (rooms_from m) old call.received ++ rear in
-      let as_long =
-        as_many rear (rooms_from m) old call.received ∙ ap length (both_parts most models) in
-      let is_new = sym (
-        ap (λ last. unlisted (as_long_as (mut_now m) last)) ends
-        ∙ ap unlisted
-            (is_as_long (mut_now m) (listed new) (is_list, refl) (listed_length new as_long))
-        ∙ unlisted_listed new) in
-      let is_shorter =
-        taken_is_shorter most (held_by models)
-          (map-take (λ x. numbers_of (mut_now x)) most models) in
-      (subst (λ after. AreSame (as_rooms π models) (as_rooms π after)) is_new
-          (same_rooms π most models old call.received),
-        subst (λ bytes. AtMost (length bytes) (as_result call.result)) (rooms_hold π models)
-          (answer_at_most _ _ call.result was.counts is_shorter),
-        subst (λ after. StartWith (as_rooms π after) call) is_new
-          (ap (take (count_of call)) (sym (rooms_hold π new)) ∙ was.starts rear))
-
--- ---- Calls
-
-abbrev pub floor_for : Budget → Reach → Floor
-floor_for B partial_only = callee_floor B 1
-floor_for B _ = callee_floor B 0
-
--- Reading a slice's field needs only its elements' MIR type.
-abbrev opaque_source : Concrete → SourceType
-opaque_source c = record { name = elastic c 0 nothing; Value = Unit {0}; decode = λ _ _. tt }
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- Both equations are `refl`.
-  pub known_item : {it : TypeDefinition} (K : Known) (id : ℕ)
-      → K.types id ≡ some it
-      → ◌≡◌ {A = Repr × Option (List (List Concrete)) × Option (List Concrete)}
-          (it.repr, variants_of (known_part K) (instance_of id no_args),
-            field_types K (instance_of id no_args) 0)
-          (default_repr, some item_fields, some [ raw_pointer_type, usize_type ])
-      → IsItem (instance_of id no_args)
-  known_item K id found is =
-      is_item (known_struct K (instance_of id no_args) λ i. ((is i).1, (is i).2))
-        (K.has_types id _ found) (λ i. (is i).0) S.valid_target
+  pub io-vectored-write_vectored-by_hand : goals.io-vectored-write_vectored
+  io-vectored-write_vectored-by_hand G B x uses _ granted =
+      let has = use_among G B.callees goals.io-vectored-write_vectored-uses uses in
+      let fact = fact_among G B.callees goals.io-vectored-write_vectored-uses uses in
+      let K = known_by G B.callees goals.io-vectored-write_vectored-uses uses in
+      let instance builtins = G.runtime.builtins in
+      let instance slices =
+        slices_used G B.callees goals.io-vectored-write_vectored-uses uses refl in
+      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
+      let can = fact (makes_system_call "writev" (takes_buffers false at_cursor)) refl in
+      implementing_listed src.io-vectored-write_vectored []
+        contracts.io-vectored-write_vectored-contract none B x K refl refl
+        λ permitted (a, _) τ t lasts suits. do
+          let instance calm = entered B t suits
+          let T = types.io-vectored-IoSlice-name (a.ghost.0 1)
+          let (outer, inner) = outlives_both (a.ghost.0 0) (a.ghost.0 1) B.witnesses.during lasts
+          let file = number_of (left_of a.models)
+          let head = head_of "writev" at_cursor file 0 0
+          let v = first_value (other_values a.values)
+          let m = left_of (right_of a.models)
+          let p = pointer_of (slice_start v)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [] [ "permit" ] itself
+          have [ "arguments" ] [ "file", "list", "_" ] itself
+          z ← learn [ "requires" ] (observed_possible _)
+          let partly = is_false B.wanted.is_total (z.1).1
+          a_file ← typing 0 refl
+          is_file ← learn [ "file" ] (scalar_out _ _ _)
+          rewriting 0 refl (file_is a_file is_file)
+          typed ← typing 1 refl
+          rewriting 1 refl
+              (slice_parts
+                (declared_variants (K.has_types core_types.slice-RefSlice-head.id _ refl)
+                  (to_args [ concrete_of T ]) refl)
+                typed).0
+          is ← obtain "list" (ref_slice_out (ref_slice (concrete_of T)) (a.ghost.0 0) T m v)
+          have [ "list" ] [ "list" ] (front_places T (a.ghost.0 0) 1024 p (unlisted m))
+          _ ←
+              invoking τ t
+                (len_row G B partial_only (concrete_of T) (has (len_use partial_only) refl)
+                  (partly, same_floor (callee_floor B 1)))
+                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) itself
+          is_field ← obtain "field" itself
+          rewriting_latest refl is_field
+          _ ←
+              invoking τ t
+                (the_usable G B (has (calls_partially usable_contract) refl) (z.1).1)
+                (scalars [ a_usize (slice_length v) ]) [] "count" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) (to_usable G B (slice_length v))
+          count ← obtain "count" itself
+          have [ "count" ] [ "count", "least" ] itself
+          least ← learn [ "least" ] (Written.observed_possible _)
+          is_count ← learn [ "count" ] (scalar_out _ _ _)
+          a_count ← typing_latest refl
+          let is_usable : number_of count ≡ length (sent_from 1024 head m) =
+              omega only (least.1, is.0.1, length_taken 1024 (unlisted m),
+                length-map (take 1024 (unlisted m)) numbers_of)
+          rewriting_latest refl (usize_is a_count is_count is_usable)
+          _ ←
+              invoking τ t
+                (ptr_row G B partial_only (concrete_of T) (has (ptr_use partial_only) refl)
+                  (partly, same_floor (callee_floor B 1)))
+                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) itself
+          is_field ← obtain "field" itself
+          rewriting_latest refl is_field
+          answer ←
+              performing [ "list", "permit", "alive", "thread" ] "after" refl (by_intrinsic refl) (
+                writev_rule (λ operands. may_make_call B.wanted permitted "writev" operands refl) can T τ
+                  (free_right λ call. granted.calls call refl) file 0 0 omega p
+                  (take 1024 (unlisted m))
+                  (known_item K types.io-vectored-IoSlice-head.id refl refl)
+                  (is_shared (has contracts.io-vectored-IoSlice-ownership refl) (arguments_of T))
+                  outer inner (may_rest B t suits (z.1).1) (omega only (is_usable, least.1))
+                  λ _ _ _. tt)
+          r ← obtain "after" itself
+          have [ "after" ] [ "permit", "alive", "thread" ] itself
+          receiving refl refl (int_typed _ answer r.1)
+          w ←
+              invoking τ t
+                (the_decode G B (has (calls_partially decode_contract) refl) (z.1).1)
+                (scalars [ an_isize answer ]) [] "result" refl ⊑_static (passed_on B t _ suits)
+                (calls_down B 1) (to_decode G B answer (is_answer _ answer r.2) r.1)
+          result ← obtain "result" itself
+          have [ "result" ] [ "result", "decoded" ] itself
+          found ← learn [ "decoded" ] (Written.observed_possible _)
+          let is_result =
+              found.1
+              ∙ ap as_result (signed_decodes (signed_word S.declarations.target) answer r.1)
+          let few = subst (AtMost _) (sym is_result) (wrote_at_most 1024 head m answer r.2)
+          past_copies refl
+          returning refl
+          leaving [ "result" ] refl (choosing _ result (with_clause λ _. few))
 
-  abbrev pub ReadsField :
-      Budget → FunctionContract → (index : ℕ) (element slice field : Concrete) → Type (𝓁 + 1)
-  ReadsField B f index element slice field =
-      Declared (record { id = f.id; generic_args = [ element ] })
-        (row_of (
-          computes (λ v. field_at index (values_in v)) slice field
-            (needs_for B.wanted (callee_floor B 1))))
+  pub io-vectored-write_vectored-io-by_hand : goals.io-vectored-write_vectored-io
+  io-vectored-write_vectored-io-by_hand G B x uses _ _ =
+      let has = use_among G B.callees goals.io-vectored-write_vectored-uses uses in
+      let fact = fact_among G B.callees goals.io-vectored-write_vectored-uses uses in
+      let K = known_by G B.callees goals.io-vectored-write_vectored-uses uses in
+      let instance builtins = G.runtime.builtins in
+      let instance slices =
+        slices_used G B.callees goals.io-vectored-write_vectored-uses uses refl in
+      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
+      let can = fact (makes_system_call "writev" (takes_buffers false at_cursor)) refl in
+      implementing_listed src.io-vectored-write_vectored []
+        contracts.io-vectored-write_vectored-io-contract none B x K refl refl
+        λ permitted (a, _) τ t lasts suits. do
+          let instance calm = entered B t suits
+          let T = types.io-vectored-IoSlice-name (a.ghost.0 1)
+          let (outer, inner) = outlives_both (a.ghost.0 0) (a.ghost.0 1) B.witnesses.during lasts
+          let file = number_of (left_of a.models)
+          let head = head_of "writev" at_cursor file 0 0
+          let v = first_value (other_values a.values)
+          let m = left_of (right_of a.models)
+          let p = pointer_of (slice_start v)
+          have [ "pre" ] [ "arguments", "requires", "permit" ] itself
+          have [ "arguments" ] [ "file", "list", "_" ] itself
+          z ← learn [ "requires" ] (observed_possible _)
+          let partly = is_false B.wanted.is_total (z.1).1
+          a_file ← typing 0 refl
+          is_file ← learn [ "file" ] (scalar_out _ _ _)
+          rewriting 0 refl (file_is a_file is_file)
+          typed ← typing 1 refl
+          rewriting 1 refl
+              (slice_parts
+                (declared_variants (K.has_types core_types.slice-RefSlice-head.id _ refl)
+                  (to_args [ concrete_of T ]) refl)
+                typed).0
+          is ← obtain "list" (ref_slice_out (ref_slice (concrete_of T)) (a.ghost.0 0) T m v)
+          have [ "list" ] [ "list" ] (front_places T (a.ghost.0 0) 1024 p (unlisted m))
+          _ ←
+              invoking τ t
+                (len_row G B partial_only (concrete_of T) (has (len_use partial_only) refl)
+                  (partly, same_floor (callee_floor B 1)))
+                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) itself
+          is_field ← obtain "field" itself
+          rewriting_latest refl is_field
+          _ ←
+              invoking τ t
+                (the_usable G B (has (calls_partially usable_contract) refl) (z.1).1)
+                (scalars [ a_usize (slice_length v) ]) [] "count" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) (to_usable G B (slice_length v))
+          count ← obtain "count" itself
+          have [ "count" ] [ "count", "least" ] itself
+          least ← learn [ "least" ] (Written.observed_possible _)
+          is_count ← learn [ "count" ] (scalar_out _ _ _)
+          a_count ← typing_latest refl
+          let is_usable : number_of count ≡ length (sent_from 1024 head m) =
+              omega only (least.1, is.0.1, length_taken 1024 (unlisted m),
+                length-map (take 1024 (unlisted m)) numbers_of)
+          rewriting_latest refl (usize_is a_count is_count is_usable)
+          _ ←
+              invoking τ t
+                (ptr_row G B partial_only (concrete_of T) (has (ptr_use partial_only) refl)
+                  (partly, same_floor (callee_floor B 1)))
+                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) itself
+          is_field ← obtain "field" itself
+          rewriting_latest refl is_field
+          answer ←
+              performing [ "list", "permit", "alive", "thread" ] "after" refl (by_intrinsic refl) (
+                writev_rule (λ operands. may_make_call B.wanted permitted "writev" operands refl) can T τ (own_right x.1 (a.ghost.1).1)
+                  file 0 0 omega p (take 1024 (unlisted m))
+                  (known_item K types.io-vectored-IoSlice-head.id refl refl)
+                  (is_shared (has contracts.io-vectored-IoSlice-ownership refl) (arguments_of T))
+                  outer inner (may_rest B t suits (z.1).1) (omega only (is_usable, least.1))
+                  λ received answer counts.
+                    may_own x.1 (a.ghost.1).1
+                      (Gathers head.name file head.options (take 1024 (map numbers_of (unlisted m)))
+                        (a.ghost.1).1)
+                      (λ it own. z.1.0.1 it (record { lower = own })) _
+                      (it_writes 1024 head m received answer (a.ghost.1).1 counts))
+          r ← obtain "after" itself
+          have [ "after" ] [ "permit", "alive", "thread" ] itself
+          receiving refl refl (int_typed _ answer r.1)
+          w ←
+              invoking τ t
+                (the_decode G B (has (calls_partially decode_contract) refl) (z.1).1)
+                (scalars [ an_isize answer ]) [] "result" refl ⊑_static (passed_on B t _ suits)
+                (calls_down B 1) (to_decode G B answer (is_answer _ answer r.2) r.1)
+          result ← obtain "result" itself
+          have [ "result" ] [ "result", "decoded" ] itself
+          found ← learn [ "decoded" ] (Written.observed_possible _)
+          let is_result =
+              found.1
+              ∙ ap as_result (signed_decodes (signed_word S.declarations.target) answer r.1)
+          let few = subst (AtMost _) (sym is_result) (wrote_at_most 1024 head m answer r.2)
+          past_copies refl
+          returning refl
+          leaving [ "result", "permit" ] refl (
+              choosing _ (result, w)
+                (mono (give refl) (
+                  add_emp
+                  ⨾ mono (observed_always λ _. tt) (
+                      choosing _ _
+                        (with_plain λ _. record {
+                          lower = record {
+                            plain = few;
+                            io = (it_writes 1024 head m r.0 answer (a.ghost.1).1 r.2, is_result);
+                          };
+                        })))))
 
-  abbrev pub len_use : Reach → Use
-  len_use kind =
-      calls_rows kind core_contracts.slice-impl-RefSlice-a-T-3-len-contract
-        core_contracts.slice-impl-RefSlice-a-T-3-len-rows
+  pub io-vectored-read_vectored-by_hand : goals.io-vectored-read_vectored
+  io-vectored-read_vectored-by_hand G B x uses _ granted =
+      let has = use_among G B.callees goals.io-vectored-read_vectored-uses uses in
+      let fact = fact_among G B.callees goals.io-vectored-read_vectored-uses uses in
+      let K = known_by G B.callees goals.io-vectored-read_vectored-uses uses in
+      let instance builtins = G.runtime.builtins in
+      let instance slices =
+        slices_used G B.callees goals.io-vectored-read_vectored-uses uses refl in
+      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
+      let can = fact (makes_system_call "readv" (takes_buffers true at_cursor)) refl in
+      implementing_listed src.io-vectored-read_vectored []
+        contracts.io-vectored-read_vectored-contract none B x K refl refl
+        λ permitted (a, _) τ t lasts suits. do
+          let instance calm = entered B t suits
+          let T = types.io-vectored-IoSliceMut-name (a.ghost.0 1)
+          let (outer, inner) = outlives_both (a.ghost.0 0) (a.ghost.0 1) B.witnesses.during lasts
+          let file = number_of (left_of a.models)
+          let head = head_of "readv" at_cursor file 0 0
+          let v = first_value (other_values a.values)
+          let m = left_of (right_of a.models)
+          let p = pointer_of (slice_start v)
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [] [ "permit" ] itself
+          have [ "arguments" ] [ "file", "list", "_" ] itself
+          z ← learn [ "requires" ] (observed_possible _)
+          let partly = is_false B.wanted.is_total (z.1).1
+          a_file ← typing 0 refl
+          is_file ← learn [ "file" ] (scalar_out _ _ _)
+          rewriting 0 refl (file_is a_file is_file)
+          typed ← typing 1 refl
+          rewriting 1 refl
+              (slice_parts
+                (declared_variants (K.has_types core_types.slice-MutSlice-head.id _ refl)
+                  (to_args [ concrete_of T ]) refl)
+                typed).0
+          update [ "list", "alive" ] [ "list" ]
+              (open_slice (mut_slice (concrete_of T)) τ T m v outer)
+          is ← obtain "list" itself
+          have [ "list" ] [ "list", "alive" ] itself
+          let models = unlisted (mut_now m)
+          assigning refl
+          assigning refl
+          assigning refl
+          _ ←
+              invoking τ t
+                (len_row G B partial_only (concrete_of T) (has (len_use partial_only) refl)
+                  (partly, same_floor (callee_floor B 1)))
+                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) itself
+          is_field ← obtain "field" itself
+          rewriting_latest refl is_field
+          _ ←
+              invoking τ t
+                (the_usable G B (has (calls_partially usable_contract) refl) (z.1).1)
+                (scalars [ a_usize (slice_length v) ]) [] "count" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) (to_usable G B (slice_length v))
+          count ← obtain "count" itself
+          have [ "count" ] [ "count", "least" ] itself
+          least ← learn [ "least" ] (Written.observed_possible _)
+          is_count ← learn [ "count" ] (scalar_out _ _ _)
+          a_count ← typing_latest refl
+          let is_usable : number_of count ≡ length (take 1024 models) =
+              omega only (least.1, is.0.1, length_taken 1024 models)
+          rewriting_latest refl (usize_is a_count is_count is_usable)
+          assigning refl
+          assigning refl
+          assigning refl
+          _ ←
+              invoking τ t
+                (mut_ptr_row G B partial_only (concrete_of T) (has (mut_ptr_use partial_only) refl)
+                  (partly, same_floor (callee_floor B 1)))
+                (two_words (mut_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) itself
+          is_field ← obtain "field" itself
+          rewriting_latest refl is_field
+          answer ←
+              performing [ "list", "permit", "alive", "thread" ] "after" refl (by_intrinsic refl) (
+                readv_rule (λ operands. may_make_call B.wanted permitted "readv" operands refl) can T τ
+                  (free_right λ call. granted.calls call refl) file 0 0 omega p (slice_length v)
+                  (mut_name m) (mut_now m) (take 1024 models) (drop 1024 models)
+                  (known_item K types.io-vectored-IoSliceMut-head.id refl refl)
+                  (is_mutable (has contracts.io-vectored-IoSliceMut-ownership refl)
+                    (arguments_of T))
+                  outer inner (may_rest B t suits (z.1).1) (both_parts 1024 models) is.0.1 is.1
+                  (omega only (is_usable, least.1)) λ _ _ _ _. tt)
+          r ← obtain "after" itself
+          have [ "after" ] [ "permit", "ends", "alive", "thread" ] itself
+          receiving refl refl (int_typed _ answer r.2)
+          w ←
+              invoking τ t
+                (the_decode G B (has (calls_partially decode_contract) refl) (z.1).1)
+                (scalars [ an_isize answer ]) [] "result" refl ⊑_static (passed_on B t _ suits)
+                (calls_down B 1) (to_decode G B answer (is_answer _ answer r.3.counts) r.2)
+          result ← obtain "result" itself
+          have [ "result" ] [ "result", "decoded" ] itself
+          found ← learn [ "decoded" ] (Written.observed_possible _)
+          let is_result =
+              found.1
+              ∙ ap as_result (signed_decodes (signed_word S.declarations.target) answer r.2)
+          past_copies refl
+          returning refl
+          leaving [ "result", "ends" ] refl (
+              choosing _ result (
+                beside_observed _ _ λ π ends.
+                  let (same, few, _) = after_read 1024 head π m is.0.0 r.3 ends in
+                  record {
+                    lower = record {
+                      same_rooms = same;
+                      at_most = subst (AtMost _) (sym is_result) few;
+                    };
+                  }))
 
-  pub len_row : (G : Basics) (B : Budget) (kind : Reach) (c : Concrete)
-      → UseHolds G B.callees (len_use kind)
-      → IsHighEnough kind (rank_for kind B.callees) B.wanted (floor_for B kind) (callee_floor B 1)
-      → ReadsField B core_contracts.slice-impl-RefSlice-a-T-3-len-contract 1 c
-          (ref_slice c)
-          usize_type
-  len_row G B kind c it suits =
-      row_declared G core_contracts.slice-impl-RefSlice-a-T-3-len-contract
-        core_contracts.slice-impl-RefSlice-a-T-3-len-rows kind
-        (record { lifetime-a = []; T = opaque_source c }) B.wanted (floor_for B kind)
-        (callee_floor B 1) it suits tt (record { satisfied = by_fact ⊑_static }, tt)
-        (row_for_index tt)
-
-  abbrev pub ptr_use : Reach → Use
-  ptr_use kind =
-      calls_rows kind core_contracts.slice-impl-RefSlice-a-T-as_ptr-contract
-        core_contracts.slice-impl-RefSlice-a-T-as_ptr-rows
-
-  pub ptr_row : (G : Basics) (B : Budget) (kind : Reach) (c : Concrete)
-      → UseHolds G B.callees (ptr_use kind)
-      → IsHighEnough kind (rank_for kind B.callees) B.wanted (floor_for B kind) (callee_floor B 1)
-      → ReadsField B core_contracts.slice-impl-RefSlice-a-T-as_ptr-contract 0 c
-          (ref_slice c)
-          raw_pointer_type
-  ptr_row G B kind c it suits =
-      row_declared G core_contracts.slice-impl-RefSlice-a-T-as_ptr-contract
-        core_contracts.slice-impl-RefSlice-a-T-as_ptr-rows kind
-        (record { lifetime-a = []; T = opaque_source c }) B.wanted (floor_for B kind)
-        (callee_floor B 1) it suits tt
-        (record { satisfied = by_fact ⊑_static }, (record { satisfied = by_fact ⊑_static }, tt))
-        (row_for_index tt)
-
-  abbrev pub mut_ptr_use : Reach → Use
-  mut_ptr_use kind =
-      calls_rows kind core_contracts.slice-impl-MutSlice-a-T-as_mut_ptr-contract
-        core_contracts.slice-impl-MutSlice-a-T-as_mut_ptr-rows
-
-  pub mut_ptr_row : (G : Basics) (B : Budget) (kind : Reach) (c : Concrete)
-      → UseHolds G B.callees (mut_ptr_use kind)
-      → IsHighEnough kind (rank_for kind B.callees) B.wanted (floor_for B kind) (callee_floor B 1)
-      → ReadsField B core_contracts.slice-impl-MutSlice-a-T-as_mut_ptr-contract 0 c
-          (mut_slice c)
-          raw_pointer_type
-  mut_ptr_row G B kind c it suits =
-      row_declared G core_contracts.slice-impl-MutSlice-a-T-as_mut_ptr-contract
-        core_contracts.slice-impl-MutSlice-a-T-as_mut_ptr-rows kind
-        (record { lifetime-a = []; T = opaque_source c }) B.wanted (floor_for B kind)
-        (callee_floor B 1) it suits tt
-        (record { satisfied = by_fact ⊑_static }, (record { satisfied = by_fact ⊑_static }, tt))
-        (row_for_index tt)
-
-  pub front_places :
-      (T : Name) (κ : Lifetime) (most : ℕ) (p : Pointer) (models : List Model)
-      → shared_places T κ p models ⊢ shared_places T κ p (take most models)
-  front_places _ _ zero _ _ = forget
-  front_places _ _ (suc _) _ [] = itself
-  front_places T κ (suc most) p (_ ∷ rest) =
-      mono itself (front_places T κ most (next_element T p) rest)
-
-  abbrev pub usable_contract : FunctionContract
-  usable_contract = private.io-vectored-usable-contract
-
-  abbrev pub limiting : Budget → Contract
-  limiting B = callee_contract B usable_contract (record {})
-
-  pub the_usable : (G : Basics) (B : Budget)
-      → IsOffered G.markers usable_contract.id (partial_offer usable_contract) 0
-      → (B.wanted.is_total ≡ true → Never)
-      → Declared
-          (callee_at usable_contract S.declarations (record {}))
-          (row_of (limiting B))
-  the_usable G B it is_partial =
-      (called_partially G usable_contract (record {}) (callee_floor B 1) it tt
-          tt).rows
-        B.wanted (callee_floor B 1) (same_floor (callee_floor B 1))
-        (vacuous is_partial)
-
-  pub to_usable :
-      (G : Basics) (B : Budget) (count : ℕ)
-      → emp ⊢ mean ((limiting B).pre (scalars [ a_usize count ]))
-  to_usable G B count =
-      and_scalar G (Ty.int (unsigned_word S.declarations.target)) (a_usize count) itself
-      ⨾ with_plain λ _. asking_no_more B.wanted tt
-
-  pub usize_is : {v : Value} {m : Model} {count : ℕ}
-      → HasType usize_type v
-      → scalar_model v ≡ m
-      → number_of m ≡ count
-      → v ≡ a_usize count
-  usize_is typed is_model is =
-      let shape = (typed_usize typed).0 in
-      shape ∙ ap a_usize (ap number_of (ap scalar_model (sym shape) ∙ is_model) ∙ is)
+  pub io-vectored-read_vectored-io-by_hand : goals.io-vectored-read_vectored-io
+  io-vectored-read_vectored-io-by_hand G B x uses _ _ =
+      let has = use_among G B.callees goals.io-vectored-read_vectored-uses uses in
+      let fact = fact_among G B.callees goals.io-vectored-read_vectored-uses uses in
+      let K = known_by G B.callees goals.io-vectored-read_vectored-uses uses in
+      let instance builtins = G.runtime.builtins in
+      let instance slices =
+        slices_used G B.callees goals.io-vectored-read_vectored-uses uses refl in
+      let instance calls = host_calls (fact (of_the_host 6 SupportsSystemCalls) refl) in
+      let can = fact (makes_system_call "readv" (takes_buffers true at_cursor)) refl in
+      implementing_listed src.io-vectored-read_vectored []
+        contracts.io-vectored-read_vectored-io-contract none B x K refl refl
+        λ permitted (a, _) τ t lasts suits. do
+          let instance calm = entered B t suits
+          let T = types.io-vectored-IoSliceMut-name (a.ghost.0 1)
+          let (outer, inner) = outlives_both (a.ghost.0 0) (a.ghost.0 1) B.witnesses.during lasts
+          let file = number_of (left_of a.models)
+          let head = head_of "readv" at_cursor file 0 0
+          let v = first_value (other_values a.values)
+          let m = left_of (right_of a.models)
+          let p = pointer_of (slice_start v)
+          have [ "pre" ] [ "arguments", "requires", "permit" ] itself
+          have [ "arguments" ] [ "file", "list", "_" ] itself
+          z ← learn [ "requires" ] (observed_possible _)
+          let partly = is_false B.wanted.is_total (z.1).1
+          a_file ← typing 0 refl
+          is_file ← learn [ "file" ] (scalar_out _ _ _)
+          rewriting 0 refl (file_is a_file is_file)
+          typed ← typing 1 refl
+          rewriting 1 refl
+              (slice_parts
+                (declared_variants (K.has_types core_types.slice-MutSlice-head.id _ refl)
+                  (to_args [ concrete_of T ]) refl)
+                typed).0
+          update [ "list", "alive" ] [ "list" ]
+              (open_slice (mut_slice (concrete_of T)) τ T m v outer)
+          is ← obtain "list" itself
+          have [ "list" ] [ "list", "alive" ] itself
+          let models = unlisted (mut_now m)
+          assigning refl
+          assigning refl
+          assigning refl
+          _ ←
+              invoking τ t
+                (len_row G B partial_only (concrete_of T) (has (len_use partial_only) refl)
+                  (partly, same_floor (callee_floor B 1)))
+                (two_words (ref_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) itself
+          is_field ← obtain "field" itself
+          rewriting_latest refl is_field
+          _ ←
+              invoking τ t
+                (the_usable G B (has (calls_partially usable_contract) refl) (z.1).1)
+                (scalars [ a_usize (slice_length v) ]) [] "count" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) (to_usable G B (slice_length v))
+          count ← obtain "count" itself
+          have [ "count" ] [ "count", "least" ] itself
+          least ← learn [ "least" ] (Written.observed_possible _)
+          is_count ← learn [ "count" ] (scalar_out _ _ _)
+          a_count ← typing_latest refl
+          let is_usable : number_of count ≡ length (take 1024 models) =
+              omega only (least.1, is.0.1, length_taken 1024 models)
+          rewriting_latest refl (usize_is a_count is_count is_usable)
+          assigning refl
+          assigning refl
+          assigning refl
+          _ ←
+              invoking τ t
+                (mut_ptr_row G B partial_only (concrete_of T) (has (mut_ptr_use partial_only) refl)
+                  (partly, same_floor (callee_floor B 1)))
+                (two_words (mut_slice (concrete_of T)) p (slice_length v)) [] "field" refl ⊑_static
+                (passed_on B t _ suits) (calls_down B 1) itself
+          is_field ← obtain "field" itself
+          rewriting_latest refl is_field
+          answer ←
+              performing [ "list", "permit", "alive", "thread" ] "after" refl (by_intrinsic refl) (
+                readv_rule (λ operands. may_make_call B.wanted permitted "readv" operands refl) can T τ (own_right x.1 (a.ghost.1).1) file 0
+                  0 omega p (slice_length v) (mut_name m) (mut_now m) (take 1024 models)
+                  (drop 1024 models) (known_item K types.io-vectored-IoSliceMut-head.id refl refl)
+                  (is_mutable (has contracts.io-vectored-IoSliceMut-ownership refl)
+                    (arguments_of T))
+                  outer inner (may_rest B t suits (z.1).1) (both_parts 1024 models) is.0.1 is.1
+                  (omega only (is_usable, least.1))
+                  λ received answer old was.
+                    may_own x.1 (a.ghost.1).1
+                      (Scatters head.name file head.options
+                        (sizes (take 1024 (as_rooms z.0 models))) (a.ghost.1).1)
+                      (λ it own. z.1.0.1 it (record { lower = own })) _
+                      (it_reads 1024 head z.0 m [] received answer old (a.ghost.1).1 was))
+          r ← obtain "after" itself
+          have [ "after" ] [ "permit", "ends", "alive", "thread" ] itself
+          receiving refl refl (int_typed _ answer r.2)
+          w ←
+              invoking τ t
+                (the_decode G B (has (calls_partially decode_contract) refl) (z.1).1)
+                (scalars [ an_isize answer ]) [] "result" refl ⊑_static (passed_on B t _ suits)
+                (calls_down B 1) (to_decode G B answer (is_answer _ answer r.3.counts) r.2)
+          result ← obtain "result" itself
+          have [ "result" ] [ "result", "decoded" ] itself
+          found ← learn [ "decoded" ] (Written.observed_possible _)
+          let is_result =
+              found.1
+              ∙ ap as_result (signed_decodes (signed_word S.declarations.target) answer r.2)
+          past_copies refl
+          returning refl
+          leaving [ "result", "permit", "ends" ] refl (
+              choosing _ (result, w)
+                (mono (give refl) (
+                  add_emp
+                  ⨾ mono (observed_always λ _. tt) (
+                      choosing _ _ (
+                        beside_observed _ _ λ π ends.
+                          let (same, few, starts) = after_read 1024 head π m is.0.0 r.3 ends in
+                          record {
+                            lower = record {
+                              plain = record {
+                                same_rooms = same;
+                                at_most = subst (AtMost _) (sym is_result) few;
+                              };
+                              io = (it_reads 1024 head π m [] r.0 answer r.1 (a.ghost.1).1 r.3,
+                                  starts, is_result);
+                            };
+                          })))))

@@ -1,287 +1,456 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2024 Jack McKoen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Jack McKoen
 -- Modified by Anthropic, 2026-12-13
 --
--- # `Functor.IsRepresentedBy` predicate
+-- # Retracts
 --
--- In this file we define the predicate `Functor.IsRepresentedBy`: A presheaf `F` is represented by
--- `X` with universal element `x : F.obj X` if the natural transformation `yoneda.obj X ⟶ F` induced
--- by `x` is an isomorphism.
---
--- For other declarations expressing a functor is representable, see also:
---
--- - `Functor.RepresentableBy`:
---   Structure bundling an explicit natural isomorphism `yoneda.obj X ⟶ F`.
--- - `Functor.IsRepresentable`:
---   Predicate asserting the existence of a representing object.
---
--- The relations to these other notions are given as
--- `Functor.IsRepresentable.iff_exists_IsRepresentedBy` and
--- `Functor.IsRepresentedBy.iff_exists_RepresentableBy`.
+-- Defines retracts of objects and morphisms.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Opposite.Opposite
+from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
+from mathlib.CategoryTheory.Category.Basic use
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    CategoryStruct-to_quiver, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.NatIso.NatTrans
-use mathlib.CategoryTheory.Types.Basic.IsIso
-from mathlib.CategoryTheory.Yoneda use
-    Functor-IsRepresentable-mere, Functor-RepresentableBy-coded, ulift_yoneda, ulift_yoneda_equiv,
-    yoneda
-use mathlib.Core.Prelude.ULift
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Bijective
-use mathlib.Logic.Function.Basic.Surjective
+from mathlib.CategoryTheory.Comma.Arrow use Arrow-category, Arrowᶜ
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.Comma.Basic use Comma-coded
+use mathlib.CategoryTheory.Comma.Basic.CommaMorphism
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi, IsSplitMono, SplitEpi, SplitMono
+use mathlib.CategoryTheory.EpiMono.IsSplitEpi
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
+from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⥤◌
+from mathlib.CategoryTheory.Functor.Category use ◌⟹◌
+from mathlib.CategoryTheory.Iso use ◌≅⟨◌⟩◌
+from mathlib.CategoryTheory.Opposites use
+    Category-opposite, op-comp, op-id, unop-comp, unop-id, ◌ᵒᵖᶜ
+from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.Instances.Parts.Base use basics, class_codes
 from mathlib.Prelude.Base use
-    Coded, El-encodes, Enc, Mere, U, U-coded, ap, by_prf, fun_ext, mere, obtain, obtain₂, refl,
-    subst, sym, witness₂, Π_congr, Π_encodes, Ω, ⇓, ∃, ∃₂, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Bijective, Equiv-equiv_like-coe, Opposite-coded, ULift-coded, ◌ᵒᵖ₀
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, Functor-category, Functor-coded, IsIso, Iso-coded, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe,
-    as_iso, equiv_equiv_iso, equiv_iso_iso, types, types-id_apply, types_congr_hom, ulift_functor,
-    ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use std.Logic.Iff
-
-pub mod Functor where
+    Coded, ap, by_fields, dec, in_eq, law, out_eq, refl, sym, ⇓, ◌∙◌, ◌≐◌, ◌≡◌
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+mod Functor where
+  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
   pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Yoneda.Functor use
-      IsRepresentable, RepresentableBy, RepresentableBy-hom_equiv, repr_x, representable_by
-  unfoldable pub from mathlib.CategoryTheory.Yoneda.Functor use
-      representable_by_ulift_functor_equiv, reprx
+pub mod NatTrans where
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-  pub mod RepresentableBy where
-    pub from mathlib.CategoryTheory.Yoneda.Functor.RepresentableBy use
-        hom_equiv-eq, is_representable, of_iso_obj, of_iso_obj-hom_equiv
-    unfoldable pub from mathlib.CategoryTheory.Yoneda.Functor.RepresentableBy use
-        equiv_ulift_yoneda_iso, of_iso
+-- An object `X` is a retract of `Y` if there are morphisms `i : X ⟶ Y` and `r : Y ⟶ X` such
+-- that `i ≫ r ≡ 𝟙ᶜ X`.
+pub record Retract {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (X Y : C) : Type κ where
+  -- the split monomorphism
+  pub i : X ⟶⟨ 𝒞 ⟩ Y
+  -- the split epimorphism
+  pub r : Y ⟶⟨ 𝒞 ⟩ X
+  pub retract' : i ≫⟨ 𝒞 ⟩ r ≐ 𝟙⟨ 𝒞 ⟩ X
 
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom_to_equiv_apply, inv-hom-id, symm
-  pub from mathlib.CategoryTheory.Types.Basic.Iso use hom-inv-id-app_apply
+pub mod Retract where
+  instance abbrev pub coded {ℓ κ} :
+      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {X Y : C} → Coded (Retract 𝒞 X Y)
+  coded =
+      by_fields (_ × (_ × _)) (λ s. (s.i, (s.r, s.retract')))
+        (λ t. record { i = t.0; r = t.1.0; retract' = t.1.1 }) λ _. Id.refl
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
+  abbrev pub mk {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (i : X ⟶⟨ 𝒞 ⟩ Y) (r : Y ⟶⟨ 𝒞 ⟩ X)
+      (retract : i ≫ r ≐ 𝟙⟨ 𝒞 ⟩ X)
+      → Retract 𝒞 X Y
+  mk i r retract = record { i = i; r = r; retract' = retract }
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    pub retract : (r : Retract 𝒞 X Y) → r.i ≫ r.r ≡ 𝟙⟨ 𝒞 ⟩ X
+    retract r = dec r.retract'
 
-pub mod Functor where
-  -- A presheaf `F` is represented by `X` with universal element `x : F.obj X`
-  -- if the natural transformation `yoneda.obj X ⟶ F` induced by `x` is an isomorphism.
-  -- For better universe generality, we state this manually as for every `Y`, the
-  -- induced map `(Y ⟶ X) → F.obj Y` is bijective.
-  pub record IsRepresentedBy {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝) {X : C} (x : (F.obj (X ᵒᵖ₀)).carrier) : Type ℓ where
-    pub map_bijective' : (Y : C) → Bijective λ (f : Y ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ f ᵒᵖ₁ ⟧ x
+    pub Retract-assoc : (r : Retract 𝒞 X Y) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z) → r.i ≫ r.r ≫ h ≡ h
+    Retract-assoc r h =
+        sym (Category.assoc r.i r.r h) ∙ Reassoc.eq-whisker' (dec r.retract') h ∙ Category.id-comp h
 
-  abbrev pub IsRepresentedByᵖ {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝) {X : C}
-      (x : (F.obj (X ᵒᵖ₀)).carrier)
-      → Ω
-  IsRepresentedByᵖ F x = ⟪ IsRepresentedBy F x ⟫
+    -- Retracts are preserved when passing to the opposite category.
+    unfoldable pub op : (h : Retract 𝒞 X Y) → Retract (𝒞 ᵒᵖᶜ) (X ᵒᵖ₀) (Y ᵒᵖ₀)
+    op h = record {
+      i = h.r ᵒᵖ₁;
+      r = h.i ᵒᵖ₁;
+      retract' = in_eq (simp (← op-comp, retract, op-id {ℓ, κ} {X = X}));
+    }
 
-  pub mod IsRepresentedBy where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      mod _ {μ} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier} where
-        instance abbrev pub encodes : Enc (IsRepresentedBy F x)
-        encodes = by_prf λ x _ _. x
+    pub op-i : (h : Retract 𝒞 X Y) → (op h).i ≡ h.r ᵒᵖ₁
+    unfolding op
+    op-i h = mathlib.Prelude.Base.refl
 
-        instance pub mere : Mere (IsRepresentedBy F x)
-        mere = Root.mere λ x _ _. x
+    pub op-r : (h : Retract 𝒞 X Y) → (op h).r ≡ h.i ᵒᵖ₁
+    unfolding op
+    op-r h = mathlib.Prelude.Base.refl
 
-        pub mk : (map_bijective : (Y : C) → Bijective λ (f : Y ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ f ᵒᵖ₁ ⟧ x)
-            → IsRepresentedBy F x
-        mk map_bijective = record { map_bijective' = map_bijective }
+  -- If `X` is a retract of `Y`, then `F.obj X` is a retract of `F.obj Y`.
+  unfoldable pub map {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C}
+      (h : Retract 𝒞 X Y) (F : 𝒞 ⥤ 𝒟)
+      → Retract 𝒟 (F.obj X) (F.obj Y)
+  map {X} {Y} h F = record {
+    i = F $₁ h.i;
+    r = F $₁ h.r;
+    retract' = rw (← out_eq (F.map_comp' X Y X h.i h.r), out_eq h.retract') (F.map_id' X);
+  }
 
-      pub iff {μ} : (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝) {X : C} (x : (F.obj (X ᵒᵖ₀)).carrier)
-          → IsRepresentedBy F x ↔ ((Y : C) → Bijective λ (f : Y ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ f ᵒᵖ₁ ⟧ x)
-      iff F x = (λ a. let x' = a in x'.map_bijective', mk)
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C} (h : Retract 𝒞 X Y) (F : 𝒞 ⥤ 𝒟) where
+    pub map-i : (map h F).i ≡ F $₁ h.i
+    unfolding map
+    map-i = mathlib.Prelude.Base.refl
 
-      pub iff_IsIso-ulift_yoneda_equiv {μ} :
-          {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier}
-          → let instance cX = ((F ⋙ ulift_functor {μ, κ}).obj (X ᵒᵖ₀)).coded in
-            IsRepresentedBy F x
-            ↔ IsIso (
-                ⟦ Equiv.symm
-                    (ulift_yoneda_equiv {ℓ, κ, μ} 𝒞 {X = X} {F = F ⋙ ulift_functor {μ, κ}}) ⟧
-                  (ULift.up x))
-      unfolding Equiv.ulift ulift_yoneda_equiv
-      iff_IsIso-ulift_yoneda_equiv {F} {X} {x} = Iff.trans (iff _ _) (
-          Iff.trans
-            (Π_congr λ Y.
-              unfold DFunLike.coe in
-              let cHom = (((yoneda 𝒞).obj X).obj (Y ᵒᵖ₀)).coded in
-              let cUHom = ULift.coded {μ, κ} in
-              let c = (F.obj (Y ᵒᵖ₀)).coded in
-              simp (IsIso.iff_Bijective,
-                  ← Bijective.of_comp_iff _
-                    (Equiv.bijective ⦃cβ = cUHom⦄ (Equiv.symm (Equiv.ulift ⦃cα = cHom⦄))),
-                  ← Bijective.of_comp_iff' ⦃cα = ULift.coded ⦃cα = c⦄⦄ ⦃cβ = c⦄ (
-                    Equiv.bijective ⦃cα = ULift.coded ⦃cα = c⦄⦄ ⦃cβ = c⦄
-                      (Equiv.ulift {μ, κ} ⦃cα = c⦄)))
-                Iff.rfl)
-            (Iff.trans
-              (Iff.symm (
-                Surjective.forall Opposite.op-Surjective
-                  ⦃mp = λ _. mathlib.Prelude.Base.mere λ x _ _. x⦄))
-              (Iff.symm (NatTrans.IsIso-iff_IsIso-app _))))
+    pub map-r : (map h F).r ≡ F $₁ h.r
+    unfolding map
+    map-r = mathlib.Prelude.Base.refl
 
-      mod _ {μ} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier}
-          (h : IsRepresentedBy F x) where
-        pub ulift_yoneda_iso-hom-IsIso :
-            let instance cX = ((F ⋙ ulift_functor {μ, κ}).obj (X ᵒᵖ₀)).coded in
-            IsIso (
-              ⟦ Equiv.symm (ulift_yoneda_equiv {ℓ, κ, μ} 𝒞 {X = X} {F = F ⋙ ulift_functor {μ, κ}}) ⟧
-                (ULift.up x))
-        ulift_yoneda_iso-hom-IsIso = simp iff_IsIso-ulift_yoneda_equiv at h
+  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (h : Retract 𝒞 X Y) where
+    -- a retract determines a split epimorphism.
+    unfoldable pub split_epi : SplitEpi h.r
+    split_epi = record { section_ = h.i; id' = h.retract' }
 
-        -- If `F` is represented by `X` with universal element `x : F.obj X`, modulo universe
-        -- lifting, it is isomorphic to `yoneda.obj X`.
-        unfoldable pub ulift_yoneda_iso :
-            (ulift_yoneda {ℓ, κ, μ} 𝒞).obj X ≅ᶠ F ⋙ ulift_functor {μ, κ}
-        ulift_yoneda_iso =
-            let instance cX = ((F ⋙ ulift_functor {μ, κ}).obj (record { unop = X })).coded in
-            as_iso
-              (⟦ Equiv.symm
-                  (ulift_yoneda_equiv {ℓ, κ, μ} 𝒞 {X = X} {F = F ⋙ ulift_functor {μ, κ}}) ⟧
-                (ULift.up x))
-              ⦃isof = ulift_yoneda_iso-hom-IsIso⦄
+    -- a retract determines a split monomorphism.
+    unfoldable pub split_mono : SplitMono h.i
+    split_mono = record { retraction = h.r; id' = h.retract' }
 
-        pub ulift_yoneda_iso-hom :
-            let instance cX' = (F.obj (X ᵒᵖ₀)).coded in
-            ulift_yoneda_iso.hom ≡ ⟦ Equiv.symm
-                (ulift_yoneda_equiv {ℓ, κ, μ} 𝒞 {X = X} {F = F ⋙ ulift_functor {μ, κ}}) ⟧
-              (ULift.up x)
-        unfolding ulift_yoneda_iso
-        ulift_yoneda_iso-hom = refl
+    pub is_split_epi_r : IsSplitEpi h.r
+    is_split_epi_r = search Nonempty.intro
 
-        -- The canonical representation induced by the universal element `x : F.obj X`.
-        unfoldable pub representable_by : RepresentableBy F X
-        representable_by = ⟦ representable_by_ulift_functor_equiv {ℓ, κ, μ, κ} 𝒞 {F = F} {X = X} ⟧ (
-            ⟦ Equiv.symm
-                (RepresentableBy.equiv_ulift_yoneda_iso {ℓ, κ, μ} (F ⋙ ulift_functor {μ, κ}) X) ⟧
-              ulift_yoneda_iso)
+    pub is_split_mono_i : IsSplitMono h.i
+    is_split_mono_i = search Nonempty.intro
 
-        pub representable_by-hom_equiv_apply : {Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X)
-            → let instance cY = (F.obj (Y ᵒᵖ₀)).coded in
-              ⟦ RepresentableBy-hom_equiv representable_by {X = Y} ⟧ f ≡ ⟦ F $₁ f ᵒᵖ₁ ⟧ x
-        unfolding DFunLike.coe Equiv.trans Equiv.ulift representable_by ulift_yoneda_iso
-            RepresentableBy.equiv_ulift_yoneda_iso representable_by_ulift_functor_equiv
-            equiv_equiv_iso equiv_iso_iso ulift_yoneda_equiv
-        representable_by-hom_equiv_apply f = refl
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
+      (h : Retract 𝒞 X Y) where
+    pub split_mono-retraction : (split_mono h).retraction ≡ h.r
+    unfolding split_mono
+    split_mono-retraction = mathlib.Prelude.Base.refl
 
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
-        {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier} (h : IsRepresentedBy F x) where
-      pub map-Bijective : {Y : C} → Bijective λ (f : Y ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ f ᵒᵖ₁ ⟧ x
-      map-Bijective {Y} = h.map_bijective' Y
+    pub split_epi-section_ : (split_epi h).section_ ≡ h.i
+    unfolding split_epi
+    split_epi-section_ = mathlib.Prelude.Base.refl
 
-  from IsRepresentedBy use encodes as IsRepresentedBy-encodes, mere as IsRepresentedBy-mere
+  -- Any object is a retract of itself.
+  unfoldable pub refl {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (X : C) → Retract 𝒞 X X
+  refl 𝒞 X = record { i = 𝟙⟨ 𝒞 ⟩ X; r = 𝟙⟨ 𝒞 ⟩ X; retract' = 𝒞.comp_id' X X _ }
 
-  pub mod RepresentableBy where
-    pub is_represented_by {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C}
-        (R : RepresentableBy F X)
-        → let instance cX = (F.obj (X ᵒᵖ₀)).coded in
-          IsRepresentedBy F (⟦ RepresentableBy-hom_equiv R {X = X} ⟧ (𝟙⟨ 𝒞 ⟩ X))
-    is_represented_by {F} R = (IsRepresentedBy.iff _ _).1 λ Y.
-        subst Bijective (fun_ext (hom_equiv-eq R))
-          (Equiv.bijective ⦃cβ = (F.obj (Opposite.op Y)).coded⦄ _)
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub refl_r : (X : C) → (refl 𝒞 X).r ≡ 𝟙⟨ 𝒞 ⟩ X
+    unfolding CategoryStruct-id refl
+    refl_r X = mathlib.Prelude.Base.refl
 
-  pub mod IsRepresentedBy where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      pub iff_exists_RepresentableBy {μ} :
-          {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier}
-          → let instance cX = (F.obj (X ᵒᵖ₀)).coded in
-            IsRepresentedBy F x
-            ↔ ∃ λ (R : RepresentableBy F X). ⟦ RepresentableBy-hom_equiv R {X = X} ⟧ (𝟙⟨ 𝒞 ⟩ X) ≡ x
-      unfolding Equiv.trans Equiv.ulift representable_by ulift_yoneda_iso
-          RepresentableBy.equiv_ulift_yoneda_iso representable_by_ulift_functor_equiv
-          equiv_equiv_iso equiv_iso_iso ulift_yoneda_equiv
-      iff_exists_RepresentableBy {F} {X} {x} =
-          let instance c = (F.obj (X ᵒᵖ₀)).coded in
-          (λ h. ∣ (representable_by h,
-              unfold CategoryStruct-id DFunLike.coe in
-                simp (types_congr_hom (map-id F (X ᵒᵖ₀)) x, types-id_apply _)) ∣₁,
-            λ e. obtain e λ R h. rw (← h) (RepresentableBy.is_represented_by R))
+    pub refl_i : (X : C) → (refl 𝒞 X).i ≡ 𝟙⟨ 𝒞 ⟩ X
+    unfolding CategoryStruct-id refl
+    refl_i X = mathlib.Prelude.Base.refl
 
-      pub of_nat_iso {μ} :
-          {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier} (h : IsRepresentedBy F x)
-          {F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (e : F ≅ᶠ F')
-          → IsRepresentedBy F' (⟦ (⇓ e.hom).app (X ᵒᵖ₀) ⟧ x)
-      unfolding Equiv.trans Equiv.ulift representable_by ulift_yoneda_iso
-          RepresentableBy.equiv_ulift_yoneda_iso RepresentableBy.of_iso
-          representable_by_ulift_functor_equiv equiv_equiv_iso equiv_iso_iso ulift_yoneda_equiv
-      of_nat_iso {F} {X} {x} h {F'} e =
-          let instance c = (F.obj (X ᵒᵖ₀)).coded in
-          (iff_exists_RepresentableBy).1 (
-            ∣ (RepresentableBy.of_iso (representable_by h) e,
-              unfold CategoryStruct-id DFunLike.coe in
-                rw (types_congr_hom (map-id F (X ᵒᵖ₀)) x,
-                  types-id_apply (F.obj (X ᵒᵖ₀)).carrier x)) ∣₁)
+    mod _ {X Y : C} (h : Retract 𝒞 X Y) {Z : C} (h' : Retract 𝒞 Y Z) where
+      -- A retract of a retract is a retract.
+      unfoldable pub trans : Retract 𝒞 X Z
+      trans = record {
+        i = h.i ≫ h'.i;
+        r = h'.r ≫ h.r;
+        retract' = in_eq (rw (Category.assoc, Retract-assoc, retract));
+      }
 
-      pub iff_nat_iso {μ} :
-          {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier} {F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
-          (e : F ≅ᶠ F')
-          → IsRepresentedBy F' (⟦ (⇓ e.hom).app (X ᵒᵖ₀) ⟧ x) ↔ IsRepresentedBy F x
-      iff_nat_iso e =
-          (λ h.
-              simp
-                (Iso.hom-inv-id-app_apply e _ ⦃cF₂ = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃f = _⦄
-                  ⦃conDF₂ = TypeCat.Fun.concrete_category⦄ _)
-                at (of_nat_iso h (Iso.symm e)),
-            λ h. of_nat_iso h e)
+      pub trans_r : trans.r ≡ h'.r ≫ h.r
+      unfolding CategoryStruct-comp trans
+      trans_r = mathlib.Prelude.Base.refl
 
-      pub of_iso_obj {μ} :
-          {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier} (h : IsRepresentedBy F x)
-          {Y : C} (e : Y ≅⟨ 𝒞 ⟩ X)
-          → IsRepresentedBy F (⟦ F $₁ e.hom ᵒᵖ₁ ⟧ x)
-      unfolding Equiv.trans Equiv.ulift representable_by ulift_yoneda_iso
-          RepresentableBy.equiv_ulift_yoneda_iso representable_by_ulift_functor_equiv
-          equiv_equiv_iso equiv_iso_iso ulift_yoneda_equiv
-      of_iso_obj h e = iff_exists_RepresentableBy.1 (
-          ∣ (RepresentableBy.of_iso_obj (representable_by h) e,
-            unfold DFunLike.coe in
-              simp (RepresentableBy.of_iso_obj-hom_equiv, Iso.hom_to_equiv_apply,
-                Category.id-comp ⦃c_obj = cC⦄)) ∣₁)
+      pub trans_i : trans.i ≡ h.i ≫ h'.i
+      unfolding CategoryStruct-comp trans
+      trans_i = mathlib.Prelude.Base.refl
 
-      pub iff_of_iso_obj {μ} :
-          {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {X : C} {x : (F.obj (X ᵒᵖ₀)).carrier} {Y : C} (e : Y ≅⟨ 𝒞 ⟩ X)
-          → IsRepresentedBy F (⟦ F $₁ e.hom ᵒᵖ₁ ⟧ x) ↔ IsRepresentedBy F x
-      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
-      iff_of_iso_obj {F} {X} {x} e =
-          let instance c = (F.obj (X ᵒᵖ₀)).coded in
-          (λ h.
-              subst (IsRepresentedBy F)
-                (types_congr_hom
-                  (sym (map-comp F _ _) ∙ ap (λ f. F $₁ f ᵒᵖ₁) (Iso.inv-hom-id e) ∙ map-id F _) x)
-                (of_iso_obj h (Iso.symm e)),
-            λ h. of_iso_obj h e)
+  -- If `e : X ≅ Y`, then `X` is a retract of `Y`.
+  unfoldable pub of_iso {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → Retract 𝒞 X Y
+  of_iso e = record { i = e.hom; r = e.inv; retract' = e.hom_inv_id' }
 
-      pub of_IsRepresentable {μ} :
-          {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} ⦃repF : IsRepresentable F⦄ → IsRepresentedBy F (reprx F)
-      unfolding reprx
-      of_IsRepresentable {F} = RepresentableBy.is_represented_by (Functor.representable_by F)
+pub from Retract use coded as Retract-coded
 
-  pub mod IsRepresentable where
-    pub iff_exists_IsRepresentedBy {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
-        → IsRepresentable F ↔ ∃₂ λ (X : C) (x : (F.obj (X ᵒᵖ₀)).carrier). IsRepresentedBy F x
-    iff_exists_IsRepresentedBy {F} =
-        (λ x.
-            witness₂ (repr_x F ⦃hF = x⦄) (reprx F ⦃hF = x⦄)
-              (IsRepresentedBy.of_IsRepresentable ⦃repF = x⦄),
-          λ x.
-            obtain₂ x
-              λ _ _ h. RepresentableBy.is_representable (IsRepresentedBy.representable_by h))
+-- ```
+--   X -------> Z -------> X
+--   |          |          |
+--   f          g          f
+--   |          |          |
+--   v          v          v
+--   Y -------> W -------> Y
+--
+-- ```
+-- A morphism `f : X ⟶ Y` is a retract of `g : Z ⟶ W` if there are morphisms `i : f ⟶ g`
+-- and `r : g ⟶ f` in the arrow category such that `i ≫ r ≡ 𝟙ᶜ f`.
+abbrev pub RetractArrow {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y Z W : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    (g : Z ⟶⟨ 𝒞 ⟩ W)
+    → Type κ
+RetractArrow ⦃𝒞⦄ f g = Retract (Arrowᶜ 𝒞) (Arrow.mk f) (Arrow.mk g)
 
-pub from Functor.IsRepresentedBy use
-    encodes as Functor-IsRepresentedBy-encodes, mere as Functor-IsRepresentedBy-mere
+pub mod RetractArrow where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} where
+    abbrev pub coded : {Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} → Coded (RetractArrow f g)
+    coded = Retract.coded
+
+    pub i_w : {Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g)
+        → Arrow.Hom.left h.i ≫ g ≡ f ≫ Arrow.Hom.right h.i
+    i_w h = Arrow.Hom.w h.i
+
+    pub i_w_assoc :
+        {Z₁ W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z₁ ⟶⟨ 𝒞 ⟩ W} (h₁ : RetractArrow f g) {Z₂ : C}
+        (h₂ : W ⟶⟨ 𝒞 ⟩ Z₂)
+        → Arrow.Hom.left h₁.i ≫ g ≫ h₂ ≡ f ≫ Arrow.Hom.right h₁.i ≫ h₂
+    i_w_assoc {f} {g} h₁ h₂ =
+        sym (Category.assoc _ g h₂) ∙ Reassoc.eq-whisker' (i_w h₁) h₂ ∙ Category.assoc f _ h₂
+
+    pub i_w-r_w : {Z W : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Z} (h : RetractArrow f g)
+        → g ≫ Arrow.Hom.right h.r ≡ Arrow.Hom.left h.r ≫ f
+    i_w-r_w h = sym (CommaMorphism.w (⇓ h.r))
+
+    pub r_w : {Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g)
+        → Arrow.Hom.left h.r ≫ f ≡ g ≫ Arrow.Hom.right h.r
+    r_w h = Arrow.Hom.w h.r
+
+    pub r_w_assoc :
+        {Z₁ W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z₁ ⟶⟨ 𝒞 ⟩ W} (h₁ : RetractArrow f g) {Z₂ : C}
+        (h₂ : Y ⟶⟨ 𝒞 ⟩ Z₂)
+        → Arrow.Hom.left h₁.r ≫ f ≫ h₂ ≡ g ≫ Arrow.Hom.right h₁.r ≫ h₂
+    r_w_assoc h₁ h₂ = rw (← Category.assoc, r_w h₁, Category.assoc)
+
+    -- The top of a retract diagram of morphisms determines a retract of objects.
+    unfoldable pub left :
+        {Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g) → Retract 𝒞 X Z
+    left h = Retract.map h (Arrow.left_func 𝒞)
+
+    pub left_r : {Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g)
+        → (left h).r ≡ Arrow.Hom.left h.r
+    unfolding Retract.map left
+    left_r h = refl
+
+    unfoldable pub right :
+        {Z W : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Z} (h : RetractArrow f g) → Retract 𝒞 X Z
+    right h = Retract.map h (Arrow.right_func 𝒞)
+
+    pub left_i : {Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g)
+        → (left h).i ≡ Arrow.Hom.left h.i
+    unfolding Retract.map left
+    left_i h = refl
+
+    pub right_r : {Z W : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Z} (h : RetractArrow f g)
+        → (right h).r ≡ Arrow.Hom.right h.r
+    unfolding Retract.map right
+    right_r h = refl
+
+    pub right_i : {Z W : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Z} (h : RetractArrow f g)
+        → (right h).i ≡ Arrow.Hom.right h.i
+    unfolding Retract.map right
+    right_i h = refl
+
+    pub retract_right : {Z W : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Z} (h : RetractArrow f g)
+        → Arrow.Hom.right h.i ≫ Arrow.Hom.right h.r ≡ 𝟙⟨ 𝒞 ⟩ X
+    unfolding Retract.map right
+    retract_right h = dec (right h).retract'
+
+    pub retract_left : {Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g)
+        → Arrow.Hom.left h.i ≫ Arrow.Hom.left h.r ≡ 𝟙⟨ 𝒞 ⟩ X
+    unfolding Retract.map left
+    retract_left h = dec (left h).retract'
+
+    pub retract_left_assoc :
+        {Z₁ W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z₁ ⟶⟨ 𝒞 ⟩ W} (h₁ : RetractArrow f g) {Z₂ : C}
+        (h₂ : Arrow.left (Arrow.mk f) ⟶⟨ 𝒞 ⟩ Z₂)
+        → Arrow.Hom.left h₁.i ≫ Arrow.Hom.left h₁.r ≫ h₂ ≡ 𝟙⟨ 𝒞 ⟩ X ≫ h₂
+    retract_left_assoc h₁ h₂ = rw (← Category.assoc, retract_left h₁)
+
+    pub retract_right_assoc :
+        {Z₁ W : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Z₁} (h₁ : RetractArrow f g) {Z₂ : C}
+        (h₂ : Arrow.right (Arrow.mk f) ⟶⟨ 𝒞 ⟩ Z₂)
+        → Arrow.Hom.right h₁.i ≫ Arrow.Hom.right h₁.r ≫ h₂ ≡ 𝟙⟨ 𝒞 ⟩ X ≫ h₂
+    retract_right_assoc h₁ h₂ = rw (← Category.assoc, retract_right h₁)
+
+    pub is_split_epi_left_r_arrow :
+        {Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g)
+        → IsSplitEpi (Arrow.Hom.left h.r)
+    unfolding Retract.map left
+    is_split_epi_left_r_arrow h = IsSplitEpi.mk (Nonempty.intro (Retract.split_epi (left h)))
+
+    pub is_split_mono_right_i_arrow :
+        {Z W : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Z} (h : RetractArrow f g)
+        → IsSplitMono (Arrow.Hom.right h.i)
+    unfolding Retract.map right
+    is_split_mono_right_i_arrow h = IsSplitMono.mk (Nonempty.intro (Retract.split_mono (right h)))
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub is_split_mono_left_i_arrow :
+        {X Y Z W : C} {f : Y ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Z} (h : RetractArrow f g)
+        → IsSplitMono (Arrow.Hom.left h.i)
+    unfolding Retract.map left
+    is_split_mono_left_i_arrow h = IsSplitMono.mk (Nonempty.intro (Retract.split_mono (left h)))
+
+    pub is_split_epi_right_r_arrow :
+        {X Y Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g)
+        → IsSplitEpi (Arrow.Hom.right h.r)
+    unfolding Retract.map right
+    is_split_epi_right_r_arrow h = IsSplitEpi.mk (Nonempty.intro (Retract.split_epi (right h)))
+
+    mod _ {μ ν} {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {X Y Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
+        {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g) (F : 𝒞 ⥤ 𝒟) where
+      -- If a morphism `f` is a retract of `g`,
+      -- then `F $₁ f` is a retract of `F $₁ g` for any functor `F`.
+      unfoldable pub map : RetractArrow (F $₁ f) (F $₁ g)
+      map = Retract.map h (Functor.map_arrow F)
+
+      pub map-i_right : (⇓ map.i).right ≡ F $₁ Arrow.Hom.right h.i
+      unfolding Retract.map map
+      map-i_right = refl
+
+      pub map-r_left : (⇓ map.r).left ≡ F $₁ Arrow.Hom.left h.r
+      unfolding Retract.map map
+      map-r_left = refl
+
+      pub map-i_left : (⇓ map.i).left ≡ F $₁ Arrow.Hom.left h.i
+      unfolding Retract.map map
+      map-i_left = refl
+
+      pub map-r_right : (⇓ map.r).right ≡ F $₁ Arrow.Hom.right h.r
+      unfolding Retract.map map
+      map-r_right = refl
+
+    mod _ {X Y Z W : C} {f : X ⟶⟨ 𝒞 ⟩ Y} {g : Z ⟶⟨ 𝒞 ⟩ W} (h : RetractArrow f g) where
+      -- If a morphism `f` is a retract of `g`, then `f ᵒᵖ₁` is a retract of `g ᵒᵖ₁`.
+      unfoldable pub op : RetractArrow (f ᵒᵖ₁) (g ᵒᵖ₁)
+      op = record {
+        i =
+            Arrow.hom_mk (Arrow.Hom.right h.r ᵒᵖ₁) (Arrow.Hom.left h.r ᵒᵖ₁)
+              (simp (← op-comp) (in_eq (simp (← op-comp, Arrow.w_mk_right))));
+        r =
+            Arrow.hom_mk (Arrow.Hom.right h.i ᵒᵖ₁) (Arrow.Hom.left h.i ᵒᵖ₁)
+              (simp (← op-comp) (in_eq (simp (← op-comp, Arrow.w_mk_right))));
+        retract' = in_eq (
+            Arrow.hom_ext _ _
+              (Quiver.Hom-unop_ext (
+                simp (Arrow.id_left ⦃𝒯 = 𝒞 ᵒᵖᶜ⦄ _,
+                  unop-id {ℓ, κ} {X = Arrow.left (Arrow.mk (f ᵒᵖ₁))},
+                  Arrow.comp_left ⦃𝒯 = 𝒞 ᵒᵖᶜ⦄ {X = _}, ← op-comp, retract_right)))
+              (Quiver.Hom-unop_ext (
+                simp (Arrow.id_right ⦃𝒯 = 𝒞 ᵒᵖᶜ⦄ _,
+                  unop-id {ℓ, κ} {X = Arrow.right (Arrow.mk (f ᵒᵖ₁))},
+                  Arrow.comp_right ⦃𝒯 = 𝒞 ᵒᵖᶜ⦄ {X = _}, ← op-comp, retract_left))));
+      }
+
+      pub op-i :
+          (op).i
+          ≡ Arrow.hom_mk
+              ((Arrow.Hom.right h.r) ᵒᵖ₁)
+              ((Arrow.Hom.left h.r) ᵒᵖ₁)
+              unfold law in simp (← op-comp) (in_eq (simp (← op-comp, Arrow.w_mk_right)))
+      unfolding op
+      op-i = refl
+
+      pub op-r :
+          (op).r
+          ≡ Arrow.hom_mk
+              ((Arrow.Hom.right h.i) ᵒᵖ₁)
+              ((Arrow.Hom.left h.i) ᵒᵖ₁)
+              unfold law in simp (← op-comp) (in_eq (simp (← op-comp, Arrow.w_mk_right)))
+      unfolding op
+      op-r = refl
+
+    mod _ {X Y Z W : C ᵒᵖ} {f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y} {g : Z ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ W} (h : RetractArrow f g) where
+      pub unop-i_w :
+          (Arrow.Hom.right h.r) ᵘⁿᵒᵖ₁ ≫ Arrow.hom (Arrow.mk (g ᵘⁿᵒᵖ₁))
+          ≐ Arrow.hom (Arrow.mk (f ᵘⁿᵒᵖ₁)) ≫ (Arrow.Hom.left h.r) ᵘⁿᵒᵖ₁
+      unfolding CategoryStruct-comp
+      unop-i_w = in_eq (sym (ap ◌ᵘⁿᵒᵖ₁ (Arrow.w_mk_right h.r)))
+
+      pub unop-r_w :
+          (Arrow.Hom.right h.i) ᵘⁿᵒᵖ₁ ≫ Arrow.hom (Arrow.mk (f ᵘⁿᵒᵖ₁))
+          ≐ Arrow.hom (Arrow.mk (g ᵘⁿᵒᵖ₁)) ≫ (Arrow.Hom.left h.i) ᵘⁿᵒᵖ₁
+      unfolding CategoryStruct-comp
+      unop-r_w = in_eq (sym (ap ◌ᵘⁿᵒᵖ₁ (Arrow.w_mk_right h.i)))
+
+      -- If a morphism `f` in the opposite category is a retract of `g`, then `f ᵘⁿᵒᵖ₁` is a retract
+      -- of `g ᵘⁿᵒᵖ₁`.
+      unfoldable pub unop : RetractArrow (f ᵘⁿᵒᵖ₁) (g ᵘⁿᵒᵖ₁)
+      unop = record {
+        i =
+            Arrow.hom_mk (Arrow.Hom.right h.r ᵘⁿᵒᵖ₁) (Arrow.Hom.left h.r ᵘⁿᵒᵖ₁)
+              (in_eq (rw (unop-comp, unop-comp) at (ap ◌ᵘⁿᵒᵖ₁ (sym (Arrow.w_mk h.r)))));
+        r =
+            Arrow.hom_mk (Arrow.Hom.right h.i ᵘⁿᵒᵖ₁) (Arrow.Hom.left h.i ᵘⁿᵒᵖ₁)
+              (in_eq (rw (unop-comp, unop-comp) at (ap ◌ᵘⁿᵒᵖ₁ (sym (Arrow.w_mk h.i)))));
+        retract' = in_eq (
+            Arrow.hom_ext _ _
+              (rw (Arrow.comp_left, Arrow.id_left)
+                (rw (Arrow.comp_right, unop-comp, Arrow.id_right, unop-id) at
+                  (ap ◌ᵘⁿᵒᵖ₁ (ap Arrow.Hom.right (out_eq h.retract')))))
+              (rw (Arrow.comp_right, Arrow.id_right)
+                (rw (Arrow.comp_left, unop-comp, Arrow.id_left, unop-id) at
+                  (ap ◌ᵘⁿᵒᵖ₁ (ap Arrow.Hom.left (out_eq h.retract'))))));
+      }
+
+      pub unop-r :
+          unop.r ≡ Arrow.hom_mk ((Arrow.Hom.right h.i) ᵘⁿᵒᵖ₁) ((Arrow.Hom.left h.i) ᵘⁿᵒᵖ₁) unop-r_w
+      unfolding unop
+      unop-r = refl
+
+      pub unop-i :
+          unop.i ≡ Arrow.hom_mk ((Arrow.Hom.right h.r) ᵘⁿᵒᵖ₁) ((Arrow.Hom.left h.r) ᵘⁿᵒᵖ₁) unop-i_w
+      unfolding unop
+      unop-i = refl
+
+pub mod Iso where
+  -- If `X` is isomorphic to `Y`, then `X` is a retract of `Y`.
+  unfoldable pub retract {ℓ κ} :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → Retract 𝒞 X Y
+  retract e = record { i = e.hom; r = e.inv; retract' = e.hom_inv_id' }
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) where
+    pub retract-i : (retract e).i ≡ e.hom
+    unfolding retract
+    retract-i = refl
+
+    pub retract-r : (retract e).r ≡ e.inv
+    unfolding retract
+    retract-r = refl
+
+pub mod NatTrans where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ {F G : 𝒞 ⥤ 𝒟} (τ : F ⟹ G) {X Y : C} (h : Retract 𝒞 X Y) where
+    -- If `X` is a retract of `Y`, then for any natural transformation `τ`,
+    -- the natural transformation `τ.app X` is a retract of `τ.app Y`.
+    unfoldable pub retract_arrow_app : RetractArrow ((⇓ τ).app X) ((⇓ τ).app Y)
+    retract_arrow_app = record {
+      i = Arrow.hom_mk (F $₁ h.i) (G $₁ h.i) (in_eq (simp naturality));
+      r = Arrow.hom_mk (F $₁ h.r) (G $₁ h.r) (in_eq (simp naturality));
+      retract' = in_eq (
+          Arrow.hom_ext _ _
+            (simp
+              (Arrow.id_left, Arrow.comp_left, ← Functor.map-comp, Retract.retract, Functor.map-id))
+            (simp (Arrow.id_right, Arrow.comp_right, ← Functor.map-comp, Retract.retract,
+              Functor.map-id)));
+    }
+
+    pub retract_arrow_app-i :
+        (retract_arrow_app).i
+        ≡ Arrow.hom_mk (F $₁ h.i) (G $₁ h.i) unfold law in in_eq (simp naturality)
+    unfolding retract_arrow_app
+    retract_arrow_app-i = refl
+
+    pub retract_arrow_app-r :
+        (retract_arrow_app).r
+        ≡ Arrow.hom_mk (F $₁ h.r) (G $₁ h.r) unfold law in in_eq (simp naturality)
+    unfolding retract_arrow_app
+    retract_arrow_app-r = refl
 
 -- ── rulesets
-pub ruleset simps = (Functor.IsRepresentedBy.representable_by-hom_equiv_apply,
-    Functor.IsRepresentedBy.ulift_yoneda_iso-hom)
+pub ruleset simps = (Retract.retract, RetractArrow.left_r, RetractArrow.retract_right,
+    RetractArrow.retract_left, RetractArrow.op-i, RetractArrow.map-i_right, Retract.Retract-assoc,
+    NatTrans.retract_arrow_app-i, NatTrans.retract_arrow_app-r, Retract.refl_r,
+    RetractArrow.retract_left_assoc, Iso.retract-i, RetractArrow.left_i, Retract.map-i,
+    RetractArrow.op-r, Iso.retract-r, RetractArrow.right_r, Retract.map-r, RetractArrow.right_i,
+    RetractArrow.retract_right_assoc, Retract.op-i, Retract.trans_r, Retract.trans_i,
+    Retract.split_mono-retraction, RetractArrow.map-r_left, Retract.split_epi-section_,
+    RetractArrow.unop-r, Retract.op-r, RetractArrow.unop-i, Retract.refl_i, RetractArrow.map-i_left,
+    RetractArrow.map-r_right)
+
+pub ruleset unmarked = (Retract.is_split_epi_r, RetractArrow.is_split_mono_left_i_arrow,
+    RetractArrow.is_split_epi_left_r_arrow, Retract.is_split_mono_i,
+    RetractArrow.is_split_epi_right_r_arrow, RetractArrow.is_split_mono_right_i_arrow)

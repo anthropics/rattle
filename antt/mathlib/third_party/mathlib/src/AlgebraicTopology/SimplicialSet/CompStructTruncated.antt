@@ -1,68 +1,134 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2024 Emily Riehl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Mario Carneiro, Emily Riehl, Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Edges and "triangles" in truncated simplicial sets
+-- # Coskeletal simplicial sets
 --
--- Given a `2`-truncated simplicial set `X`, we introduce two types:
--- * Given `0`-simplices `x₀` and `x₁`, we define `SSet.Edge x₀ x₁` which is the type of
---   `1`-simplices with faces `x₁` and `x₀` respectively;
--- * Given `0`-simplices `x₀`, `x₁`, `x₂`, edges `e₀₁ : SSet.Edge x₀ x₁`, `e₁₂ : SSet.Edge x₁ x₂`,
---   `e₀₂ : SSet.Edge x₀ x₂`, a structure `SSet.Edge.CompStruct e₀₁ e₁₂ e₀₂` which records the data
---   of a `2`-simplex with faces `e₁₂`, `e₀₂` and `e₀₁` respectively. This data will allow to obtain
---   relations in the homotopy category of `X`.
+-- In this file, we prove that if `X` is `SSet.StrictSegal` then `X` is 2-coskeletal,
+-- i.e. `X ≅ (SSet.cosk 2).obj X`. In particular, nerves of categories are 2-coskeletal.
+--
+-- This isomorphism follows from the fact that `SSet.Truncated.right_extension_inclusion X 2` is a
+-- right Kan extension. In fact, we show that when `X` is `SSet.StrictSegal` then
+-- `Functor.RightExtension.IsPointwiseRightKanExtension (SSet.Truncated.right_extension_inclusion X
+-- n)` holds.
+--
+-- As an example, `SimplicialObject.IsCoskeletal (nerve C) 2` shows that nerves of categories are
+-- 2-coskeletal.
 
-from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌, ⦋◌，◌⦌ₙ
+from mathlib.Algebra.Arithmetic.FinPrelude use dec_le
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use ⦋◌⦌, ⦋◌，◌⦌ₙ
+use mathlib.AlgebraicTopology.SimplicialObject.Coskeletal.SimplicialObject
+from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet
+from mathlib.AlgebraicTopology.SimplicialSet.Nerve use nerve, nerve_functor, nerve_map
+from mathlib.AlgebraicTopology.SimplicialSet.Path use SSet-Truncated-Path₁-coded
+from mathlib.AlgebraicTopology.SimplicialSet.StrictSegal use Nerve-is_strict_segal
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Opposite.Opposite
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Core.Core.Subsingleton
+from mathlib.Basic.UnivLe use univ_le_of_max
+from mathlib.CategoryTheory.Category.Cat use Cat, Cat-category, Cat-coded, Cat-str
+use mathlib.CategoryTheory.Category.Cat.Cat
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use StructuredArrow, StructuredArrowᶜ
+use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.ConcreteCategory.Bundled use Bundled-α, Bundled-α-coded
+use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
+from mathlib.CategoryTheory.Functor.KanExtension.Pointwise use
+    Functor-HasPointwiseRightKanExtension-encodes,
+    Functor-RightExtension-IsPointwiseRightKanExtensionAt-wrap-cast, Functor-has_right_kan_extension
+use mathlib.CategoryTheory.Limits.Cones.Cone
+use mathlib.CategoryTheory.Limits.Types.Limits.Types
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.NatTrans.NatTrans
+use mathlib.CategoryTheory.Opposites.Quiver
+use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
-from mathlib.Instances.Parts.Category use categories, fins, naturals, type_categories
+use mathlib.Core.Prelude.PUnit
+from mathlib.Instances.Parts.Limits use
+    basics, categories, equivs, fins, limits, naturals, orders, type_categories
 use mathlib.Order.Hom.Basic.OrderEmbedding
 use mathlib.Order.Hom.Basic.OrderHom
 use mathlib.Order.RelIso.Basic.RelEmbedding
 from mathlib.Prelude.Base use
-    #', Coded, El-coded, Fin, U-coded, ap, back, by_fields, dec, in_eq, in_refl, out_eq, refl, sym,
-    Σ_coded, ℕ, ℕ#, ⇓, ∃₃, ∃₄, ≡_encodes, ◌+◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Subsingleton, of_decide-eq-true, ◌ᵒᵖ₀
+    #', Coded, Fin, absurd', ap, dec, enc, fun_ext, in_all, in_eq, in_false, in_not, in_refl,
+    out_false, refl, subst, subst⁻¹, suc, sym, zero, ℕ, ℕ#, ⇑, ⇓, ⊥ᵖ, -◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌∙◌,
+    ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Monotoneᵖ, of_decide-eq-true, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, FullSubcategoryᶜ, op-comp, op-id, types,
-    types-comp_apply, types-id_apply, types_congr_hom, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌,
-    𝟙⟨◌⟩
+    Category, CategoryStruct-comp, CategoryStruct-id, Cone, op-comp, types, 𝟙ˡ, ↾◌, ◌$₁◌, ◌ᵒᵖᶜ,
+    ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
+from mathlib.Solve.Omega use nat_arith
 mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, succ
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use dec_le, is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Data.Fin.SuccPred.Fin use cast_succ-le-succ
   unfoldable pub from mathlib.Data.Fin.SuccPred.Fin use succ_above
   unfoldable pub from mathlib.Order.Fin.Basic.Fin use succ_above_order_emb
+
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Types.Basic.Functor use map-comp_apply
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor use
+      HasRightKanExtension, IsRightKanExtension, RightExtension
+  pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor use has_right_kan_extension
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+
+  pub mod RightExtension where
+    pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor.RightExtension use mk
+    pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.RightExtension use
+        IsPointwiseRightKanExtension, IsPointwiseRightKanExtensionAt, cone_at
+
+    pub mod IsPointwiseRightKanExtension where
+      pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.RightExtension.IsPointwiseRightKanExtension use
+          is_right_kan_extension
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat
-mod NatTrans where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.NatTrans use naturality_apply
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-sub_of_le, le-add_right, lt-add-one_of_le, lt_of_succ-le
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, le_of_ble-eq-true, le_refl
+
+pub mod Nerve where
+  pub from mathlib.AlgebraicTopology.SimplicialSet.StrictSegal.Nerve use is_strict_segal
+
 pub mod SSet where
-  pub from mathlib.AlgebraicTopology.SimplicialSet.Basic.SSet use Truncated
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Basic.SSet use truncation
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Path.SSet use
+      spine-arrow, spine-map-vertex, spine-vertex
+  pub from mathlib.AlgebraicTopology.SimplicialSet.StrictSegal.SSet use
+      IsStrictSegal, StrictSegal, StrictSegal-spine_to_simplex
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.Basic.SSet use cosk_adj
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.Path.SSet use spine
+
+  pub mod Path where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Path.SSet.Path use ext, ext', vertex
+
+  pub mod StrictSegal where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.StrictSegal.SSet.StrictSegal use
+        is_strict_segal_obj_truncated_hadd_nat, of_is_strict_segal, spine-spine_to_simplex_apply,
+        spine_injective, spine_to_simplex-arrow, spine_to_simplex-spine_apply,
+        spine_to_simplex-vertex
+    unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.StrictSegal.SSet.StrictSegal use
+        spine_equiv
+
+  pub mod Truncated where
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Basic.SSet.Truncated use cosk
+    pub from mathlib.AlgebraicTopology.SimplicialSet.StrictSegal.SSet.Truncated use IsStrictSegal
+    unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.Path.SSet.Truncated use spine
 
 mod SimplexCategory where
   pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory use
-      Truncated, mk, small_category
+      Truncated, mk, Truncatedᶜ
   unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory use
-      const, mk_hom, δ
+      const, mk_hom, mk_of_le, mk_of_le_comp, mk_of_succ, δ
 
   pub mod Hom where
-    pub from mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory.Hom use ext_zero_left
+    pub from mathlib.AlgebraicTopology.SimplexCategory.Basic.SimplexCategory.Hom use
+        ext_one_left, ext_zero_left
     unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Hom use
         comp, mk, to_order_hom
 
   pub mod Truncated where
-    pub from mathlib.AlgebraicTopology.SimplexCategory.Truncated.SimplexCategory.Truncated use
-        δ₂, δ₂-one-comp-σ₂-one, δ₂-one-comp-σ₂-zero, δ₂-two-comp-σ₂-one, δ₂-two-comp-σ₂-zero,
-        δ₂-zero-comp-σ₂-one, δ₂-zero-comp-σ₂-one-one-le-two, δ₂-zero-comp-σ₂-zero, σ₂
+    pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Truncated use inclusion
 
     pub mod Hom where
       pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Truncated.Hom use tr
@@ -70,689 +136,526 @@ mod SimplexCategory where
 mod TypeCat where
   pub mod Fun where
     pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
+        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Hom use ext
 
 pub mod SSet where
   pub mod Truncated where
-    pub mod Edge where
-      pub zero-le-two : ℕ# 0 ≤ 2
-      zero-le-two = of_decide-eq-true refl
+    -- The identity natural transformation exhibits a simplicial set as a right extension of its
+    -- restriction along `Functor.op (SimplexCategory.Truncated.inclusion n)`.
+    abbrev pub right_extension_inclusion {ℓ} : (X : SSet {ℓ}) (n : ℕ)
+        → Functor.RightExtension
+            (Functor.op (SimplexCategory.Truncated.inclusion n))
+            (Functor.op (SimplexCategory.Truncated.inclusion n) ⋙ X)
+    right_extension_inclusion X n =
+        Functor.RightExtension.mk X {L = Functor.op (SimplexCategory.Truncated.inclusion n)}
+          (𝟙ˡ (Functor.op (SimplexCategory.Truncated.inclusion n) ⋙ X))
 
-      pub one-le-two : ℕ# 1 ≤ 2
-      one-le-two = of_decide-eq-true refl
+    pub right_extension_inclusion_right_as {ℓ} :
+        (X : SSet {ℓ}) (n : ℕ) → (right_extension_inclusion X n).right.as' ≡ PUnit.unit
+    right_extension_inclusion_right_as X n = refl
 
-      pub zero-succ-le-two : ℕ# 0 + 1 ≤ 2
-      zero-succ-le-two = of_decide-eq-true refl
+    pub right_extension_inclusion-hom-app {ℓ} :
+        (X₁ : SSet {ℓ}) (n : ℕ) (X₂ : (SimplexCategory.Truncated n) ᵒᵖ)
+        → (⇓ (right_extension_inclusion X₁ n).hom).app X₂ ≡ 𝟙ˡ (X₁.obj (X₂.unop.obj ᵒᵖ₀))
+    unfolding CategoryStruct-id
+    right_extension_inclusion-hom-app X₁ n X₂ = refl
 
-    -- In a `2`-truncated simplicial set, an edge from a vertex `x₀` to `x₁` is
-    -- a `1`-simplex with prescribed `0`-dimensional faces.
-    pub record Edge {ℓ} {X : Truncated {ℓ} 2}
-        (x₀ x₁ : (X.obj (⦋ 0 ， Edge.zero-le-two ⦌ₙ ᵒᵖ₀)).carrier) : Type ℓ where
-      -- A `1`-simplex
-      pub edge : (X.obj (⦋ 1 ， Edge.one-le-two ⦌ₙ ᵒᵖ₀)).carrier
-      -- The source of the edge is `x₀`.
-      pub src_eq' :
-          ⟦ X
-              $₁ (SimplexCategory.Truncated.δ₂ {n = 0}
-                  (#' 1)
-                  Edge.zero-le-two Edge.zero-succ-le-two) ᵒᵖ₁ ⟧
-            edge
-          ≐ x₀
-      -- The target of the edge is `x₁`.
-      pub tgt_eq' :
-          ⟦ X
-              $₁ (SimplexCategory.Truncated.δ₂ {n = 0}
-                  (#' 0)
-                  Edge.zero-le-two Edge.zero-succ-le-two) ᵒᵖ₁ ⟧
-            edge
-          ≐ x₁
+    pub right_extension_inclusion_left {ℓ} :
+        (X : SSet {ℓ}) (n : ℕ) → (right_extension_inclusion X n).left ≡ X
+    right_extension_inclusion_left X n = refl
 
-    pub mod Edge where
-      mod _ {ℓ} {X : Truncated {ℓ} 2} {x₀ x₁ : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier} where
-        instance abbrev pub coded : Coded (Edge {X = X} x₀ x₁)
-        coded =
-            by_fields (_ × (_ × _)) (λ s. (s.edge, (s.src_eq', s.tgt_eq')))
-              (λ t. record { edge = t.0; src_eq' = t.1.0; tgt_eq' = t.1.1 }) (λ _. Id.refl)
-              ⦃c = Σ_coded
-                ⦃a = (X.obj (record {
-                  unop = record { obj = record { len = 1 }; property' = one-le-two };
-                })).coded⦄⦄
+  pub mod StrictSegal where
+    -- A morphism in `SimplexCategory` with domain `⦋ 0 ⦌`, `⦋ 1 ⦌`, or `⦋ 2 ⦌` defines an object in
+    -- the comma category
+    -- `StructuredArrow (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))`.
+    abbrev pub is_pointwise_right_kan_extension_at-str_arrow_mk₂ :
+        {i n : ℕ} (φ : ⦋ i ⦌ ⟶ₛ ⦋ n ⦌) (hi : i ≤ 2)
+        → StructuredArrow (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))
+    is_pointwise_right_kan_extension_at-str_arrow_mk₂ {i} φ hi =
+        StructuredArrow.mk {Y = ⦋ i ， hi ⦌ₙ ᵒᵖ₀} (φ ᵒᵖ₁)
 
-        pub src-eq : (e : Edge {X = X} x₀ x₁)
-            → ⟦ X
-                  $₁ (SimplexCategory.Truncated.δ₂ {n = 0}
-                      (#' 1)
-                      (of_decide-eq-true refl)
-                      (of_decide-eq-true refl)) ᵒᵖ₁ ⟧
-                e.edge
-              ≡ x₀
-        src-eq e =
-            let instance cX = (X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in dec e.src_eq'
+    pub is_pointwise_right_kan_extension_at-lift-zero-le-two : ℕ# 0 ≤ 2
+    is_pointwise_right_kan_extension_at-lift-zero-le-two = omega only nat_arith
 
-        pub tgt-eq : (e : Edge {X = X} x₀ x₁)
-            → ⟦ X
-                  $₁ (SimplexCategory.Truncated.δ₂ {n = 0}
-                      (#' 0)
-                      (of_decide-eq-true refl)
-                      (of_decide-eq-true refl)) ᵒᵖ₁ ⟧
-                e.edge
-              ≡ x₁
-        tgt-eq e =
-            let instance cX = (X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in dec e.tgt_eq'
+    -- Given a term in the cone over the diagram `StructuredArrow.proj (⦋ n ⦌ ᵒᵖ₀) (Functor.op
+    -- (SimplexCategory.Truncated.inclusion 2)) ⋙ Functor.op (SimplexCategory.Truncated.inclusion 2)
+    -- ⋙ X` where `X` is Strict Segal, one can produce an `n`-simplex in `X`.
+    unfoldable pub is_pointwise_right_kan_extension_at-lift {ℓ} :
+        {X : SSet {ℓ}} (sx : StrictSegal X) {n : ℕ}
+        (s : Cone (
+          StructuredArrow.proj (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))
+          ⋙ Functor.op (SimplexCategory.Truncated.inclusion 2)
+          ⋙ X))
+        (x : s.pt.carrier)
+        → (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier
+    unfolding CategoryStruct-comp DFunLike.coe Fin.succ_above Fin.succ_above_order_emb
+        OrderEmbedding.of_map_le_iff OrderEmbedding.of_strict_mono OrderEmbedding.to_order_hom
+        OrderHom.comp RelEmbedding.of_map_rel_iff SimplexCategory.Hom.comp SimplexCategory.Hom.mk
+        SimplexCategory.Hom.to_order_hom SimplexCategory.const SimplexCategory.mk_hom
+        SimplexCategory.mk_of_le SimplexCategory.δ
+    is_pointwise_right_kan_extension_at-lift sx {n} s x = StrictSegal-spine_to_simplex sx (record {
+      vertex = λ i. ⟦ (⇓ s.π).app (v i) ⟧ x;
+      arrow = λ i. ⟦ (⇓ s.π).app (a i) ⟧ x;
+      arrow_src' = λ i. in_eq (
+          ap (λ f. ⟦ f ⟧ x)
+            (Cone.w s (
+              StructuredArrow.hom_mk {f = a i} {f' = v (Fin.cast_succ i)}
+                (SimplexCategory.Truncated.Hom.tr (SimplexCategory.δ {n = 0} (#' 1))
+                  (omega nat_arith) (omega nat_arith) ᵒᵖ₁)
+                (in_eq (
+                  Injective.unfold (Quiver.Hom-unop_inj ⦃quiC = _⦄) _ _
+                    (SimplexCategory.Hom.ext_zero_left _ _ refl))))));
+      arrow_tgt' = λ i. in_eq (
+          ap (λ f. ⟦ f ⟧ x)
+            (Cone.w s (
+              StructuredArrow.hom_mk {f = a i} {f' = v (Fin.succ i)}
+                (SimplexCategory.Truncated.Hom.tr (SimplexCategory.δ {n = 0} (#' 0))
+                  (omega nat_arith) (omega nat_arith) ᵒᵖ₁)
+                (in_eq (
+                  Injective.unfold (Quiver.Hom-unop_inj ⦃quiC = _⦄) _ _
+                    (SimplexCategory.Hom.ext_zero_left _ _ refl))))));
+    })
+      where
+        v :
+            Fin (n + 1)
+            → StructuredArrow (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))
+        v i =
+            StructuredArrow.mk {Y = ⦋ 0 ， omega nat_arith ⦌ₙ ᵒᵖ₀}
+              (SimplexCategory.const _ ⦋ n ⦌ i ᵒᵖ₁)
 
-        pub ext : {x y : Edge {X = X} x₀ x₁} (edge : x.edge ≡ y.edge) → x ≡ y
-        ext {x} edge i = record {
-          edge = edge i;
-          src_eq' = grind only (back edge i, x.src_eq');
-          tgt_eq' = grind only (back edge i, x.tgt_eq');
-        }
+        a : Fin n → StructuredArrow (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))
+        a i =
+            StructuredArrow.mk {Y = ⦋ 1 ， omega nat_arith ⦌ₙ ᵒᵖ₀} (
+              SimplexCategory.mk_of_le (Fin.cast_succ i) (Fin.succ i) (Fin.cast_succ-le-succ i) ᵒᵖ₁)
 
-        pub ext_iff : {x y : Edge {X = X} x₀ x₁} → x ≡ y ↔ x.edge ≡ y.edge
-        ext_iff = (ap λ z. z.edge, ext)
+    is_pointwise_right_kan_extension_at-fac_aux₁-one-le-two : ℕ# 1 ≤ 2
+    is_pointwise_right_kan_extension_at-fac_aux₁-one-le-two = omega only nat_arith
 
-      mod _ {ℓ} {X : Truncated {ℓ} 2} (s : (X.obj (⦋ 1 ， one-le-two ⦌ₙ ᵒᵖ₀)).carrier) where
-        -- The edge given by a `1`-simplex.
-        unfoldable pub mk' :
-            Edge {X = X}
-              (⟦ X $₁ (SimplexCategory.Truncated.δ₂ (#' 1) zero-le-two zero-succ-le-two) ᵒᵖ₁ ⟧ s)
-              (⟦ X $₁ (SimplexCategory.Truncated.δ₂ (#' 0) zero-le-two zero-succ-le-two) ᵒᵖ₁ ⟧ s)
-        mk' = record { edge = s; src_eq' = in_refl; tgt_eq' = in_refl }
-
-        pub mk'-edge : mk'.edge ≡ s
-        unfolding mk'
-        mk'-edge = refl
-
-        pub exists_of_simplex :
-            ∃₃ λ (x₀ x₁ : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier) (e : Edge {X = X} x₀ x₁).
-              e.edge ≡ s
-        unfolding mk'
-        exists_of_simplex = ∣ (_, ∣ (_, ∣ (mk', refl) ∣₁) ∣₁) ∣₁
-
-      mod _ {ℓ} {X : Truncated {ℓ} 2} (x : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier) where
-        pub id-src-eq :
-            ⟦ X $₁ (SimplexCategory.Truncated.δ₂ {n = 0} (#' 1) zero-le-two zero-succ-le-two) ᵒᵖ₁ ⟧
-              (⟦ X
-                  $₁ (SimplexCategory.Truncated.σ₂ {n = 0}
-                      (#' 0)
-                      zero-succ-le-two zero-le-two) ᵒᵖ₁ ⟧
-                x)
-            ≐ x
-        unfolding CategoryStruct-comp CategoryStruct-id
-        id-src-eq =
-            let instance cX = (X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-            in_eq (
-              sym (
-                Functor.map-comp_apply X _ _ ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃a = _⦄
-                  ⦃conDF = TypeCat.Fun.concrete_category⦄ x)
-              ∙ types_congr_hom
-                  (ap (λ f. X $₁ (f ᵒᵖ₁))
-                      (SimplexCategory.Truncated.δ₂-one-comp-σ₂-zero {n = 0} zero-le-two
-                        zero-succ-le-two)
-                    ∙ Functor.map-id X _)
-                  x
-              ∙ CategoryTheory.id_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                  {X = X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)} x)
-
-        pub id-tgt-eq :
-            ⟦ X $₁ (SimplexCategory.Truncated.δ₂ {n = 0} (#' 0) zero-le-two zero-succ-le-two) ᵒᵖ₁ ⟧
-              (⟦ X
-                  $₁ (SimplexCategory.Truncated.σ₂ {n = 0}
-                      (#' 0)
-                      zero-succ-le-two zero-le-two) ᵒᵖ₁ ⟧
-                x)
-            ≐ x
-        unfolding CategoryStruct-comp CategoryStruct-id
-        id-tgt-eq =
-            let instance cX = (X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-            in_eq (
-              sym (
-                Functor.map-comp_apply X _ _ ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃a = _⦄
-                  ⦃conDF = TypeCat.Fun.concrete_category⦄ x)
-              ∙ types_congr_hom
-                  (ap (λ f. X $₁ (f ᵒᵖ₁))
-                      (SimplexCategory.Truncated.δ₂-zero-comp-σ₂-zero {n = 0} zero-le-two
-                        zero-succ-le-two)
-                    ∙ Functor.map-id X _)
-                  x
-              ∙ CategoryTheory.id_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                  {X = X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)} x)
-
-        -- The constant edge on a `0`-simplex.
-        unfoldable pub id : Edge {X = X} x x
-        id = record {
-          edge =
-              ⟦ X
-                  $₁ (SimplexCategory.Truncated.σ₂ {n = 0} (#' 0) zero-succ-le-two
-                      zero-le-two) ᵒᵖ₁ ⟧
-                x;
-          src_eq' = id-src-eq;
-          tgt_eq' = id-tgt-eq;
-        }
-
-        pub id-edge :
-            id.edge ≡ ⟦ X
-                $₁ (SimplexCategory.Truncated.σ₂ (#' 0) zero-succ-le-two zero-le-two) ᵒᵖ₁ ⟧
+    pub is_pointwise_right_kan_extension_at-fac_aux₁ {ℓ} :
+        {X : SSet {ℓ}} (sx : StrictSegal X) {n : ℕ}
+        (s : Cone (
+          StructuredArrow.proj (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))
+          ⋙ Functor.op (SimplexCategory.Truncated.inclusion 2)
+          ⋙ X))
+        (x : s.pt.carrier) (i : ℕ) (hi : i < n)
+        → ⟦ X $₁ (SimplexCategory.mk_of_succ (Fin.mk i hi)) ᵒᵖ₁ ⟧
+            (is_pointwise_right_kan_extension_at-lift sx s x)
+          ≡ ⟦ (⇓ s.π).app (
+                is_pointwise_right_kan_extension_at-str_arrow_mk₂
+                  (SimplexCategory.mk_of_succ (Fin.mk i hi))
+                  (Nat.le_of_ble-eq-true refl)) ⟧
               x
-        unfolding DFunLike.coe id
-        id-edge = refl
+    unfolding is_pointwise_right_kan_extension_at-lift SimplexCategory.mk_of_le
+        SimplexCategory.mk_of_succ
+    is_pointwise_right_kan_extension_at-fac_aux₁ sx s x i hi =
+        spine_to_simplex-arrow sx (Fin.mk i hi) _
 
-      mod _ {ℓ} {X Y : Truncated {ℓ} 2} {x₀ x₁ : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier}
-          (e : Edge {X = X} x₀ x₁) (f : X ⟹ Y) where
-        -- The image of an edge by a morphism of truncated simplicial sets.
-        unfoldable pub map :
-            Edge {X = Y}
-              (⟦ (⇓ f).app (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀) ⟧ x₀)
-              (⟦ (⇓ f).app (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀) ⟧ x₁)
-        map = record {
-          edge =
-              ⟦ (⇓ f).app
-                  (record { unop = record { obj = record { len = 1 }; property' = one-le-two } }) ⟧
-                e.edge;
-          src_eq' = in_eq (
-              sym (
-                NatTrans.naturality_apply ⦃𝒟 = types⦄
-                  ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-                  ⦃conDFD = TypeCat.Fun.concrete_category⦄ f _ e.edge)
-              ∙ ap (λ z. ⟦ (⇓ f).app (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀) ⟧ z)
-                  let instance cX = (X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-                    dec e.src_eq');
-          tgt_eq' = in_eq (
-              sym (
-                NatTrans.naturality_apply ⦃𝒟 = types⦄
-                  ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-                  ⦃conDFD = TypeCat.Fun.concrete_category⦄ f _ e.edge)
-              ∙ ap (λ z. ⟦ (⇓ f).app (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀) ⟧ z)
-                  let instance cX = (X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-                    dec e.tgt_eq');
-        }
+    pub is_pointwise_right_kan_extension_at-fac_aux₂-fst-lt :
+        {n : ℕ} (i j : ℕ) (hij : i ≤ j) (hj : j ≤ n) → i < n + 1
+    is_pointwise_right_kan_extension_at-fac_aux₂-fst-lt i j hij hj = omega only (nat_arith, hij, hj)
 
-        pub map-edge : map.edge ≡ ⟦ (⇓ f).app (⦋ 1 ， one-le-two ⦌ₙ ᵒᵖ₀) ⟧ e.edge
-        unfolding DFunLike.coe map
-        map-edge = refl
+    pub is_pointwise_right_kan_extension_at-fac_aux₂-snd-lt :
+        {n : ℕ} (j : ℕ) (hj : j ≤ n) → j < n + 1
+    is_pointwise_right_kan_extension_at-fac_aux₂-snd-lt j hj = omega only (nat_arith, hj)
 
-      pub map-id {ℓ} :
-          {X Y : Truncated {ℓ} 2} (x : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier) (f : X ⟹ Y)
-          → map (id x) f ≡ id (⟦ (⇓ f).app (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀) ⟧ x)
-      map-id {X} {Y} x f =
-          let s =
-            (SimplexCategory.Truncated.σ₂ (#' 0) (of_decide-eq-true refl)
-              (of_decide-eq-true refl)) ᵒᵖ₁ in
-          let a = (⇓ f).app in
-          let o = ⦋ 1 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀ in
-          ext (
-            map-edge _ f
-            ∙ ap (λ z. ⟦ a o ⟧ z) (id-edge {X = X} x)
-            ∙ sym (types-comp_apply ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = _⦄ (X $₁ s) (a o) x)
-            ∙ types_congr_hom ⦃cX = _⦄ ⦃cY = _⦄ (NatTrans.naturality (⇓ f) s) x
-            ∙ types-comp_apply ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = _⦄ (a _) (Y $₁ s) x
-            ∙ sym (id-edge {X = Y} _))
+    mod _ {ℓ} {X : SSet {ℓ}} (sx : StrictSegal X) where
+      pub is_pointwise_right_kan_extension_at-fac_aux₂ :
+          {n : ℕ}
+          (s : Cone (
+            StructuredArrow.proj (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))
+            ⋙ Functor.op (SimplexCategory.Truncated.inclusion 2)
+            ⋙ X))
+          (x : s.pt.carrier) (i j : ℕ) (hij : i ≤ j) (hj : j ≤ n)
+          → ⟦ X
+                $₁ (SimplexCategory.mk_of_le
+                    (Fin.mk i (is_pointwise_right_kan_extension_at-fac_aux₂-fst-lt i j hij hj))
+                    (Fin.mk j (is_pointwise_right_kan_extension_at-fac_aux₂-snd-lt j hj))
+                    unfold ◌≤ᵖ◌ in hij) ᵒᵖ₁ ⟧
+              (is_pointwise_right_kan_extension_at-lift sx s x)
+            ≡ ⟦ (⇓ s.π).app (
+                  is_pointwise_right_kan_extension_at-str_arrow_mk₂
+                    (SimplexCategory.mk_of_le
+                      (Fin.mk i (is_pointwise_right_kan_extension_at-fac_aux₂-fst-lt i j hij hj))
+                      (Fin.mk j (is_pointwise_right_kan_extension_at-fac_aux₂-snd-lt j hj))
+                      unfold ◌≤ᵖ◌ in hij)
+                    (Nat.le_of_ble-eq-true refl)) ⟧
+                x
+      unfolding CategoryStruct-comp DFunLike.coe OrderHom.comp SimplexCategory.Hom.comp
+          SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom SimplexCategory.mk_hom
+          SimplexCategory.mk_of_le SimplexCategory.mk_of_le_comp SimplexCategory.mk_of_succ
+          SimplexCategory.const
+      is_pointwise_right_kan_extension_at-fac_aux₂ {n} s x i j hij hj =
+          subst (λ c. (h : i ≤ c) (hc : c ≤ n) → Good one (seg i c h hc)) (Nat.add-sub_of_le hij)
+            (go (j - i) i) hij hj
+        where
+          one : ℕ# 1 ≤ 2
+          one = is_pointwise_right_kan_extension_at-fac_aux₁-one-le-two
 
-      instance pub subsingleton {ℓ} :
-          {X : Truncated {ℓ} 2} ⦃ssX : Subsingleton (X.obj (⦋ 1 ， one-le-two ⦌ₙ ᵒᵖ₀)).carrier⦄
-          {x y : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier}
-          → Subsingleton (Edge {X = X} x y)
-      subsingleton {X} ⦃ssX⦄ =
-          let instance code₁ =
-            (X.obj (◌ᵒᵖ₀ {α = SimplexCategory.Truncated 2} ⦋ 1 ， one-le-two ⦌ₙ)).coded in
-          Subsingleton.intro λ f g. in_eq (ext (out_eq (ssX.all_eq' f.edge g.edge)))
+          L : (X.obj (⦋ n ⦌ ᵒᵖ₀)).carrier
+          L = is_pointwise_right_kan_extension_at-lift sx s x
 
-      pub mod CompStruct where
-        pub two-le-two : ℕ# 2 ≤ 2
-        two-le-two = of_decide-eq-true refl
+          -- the claim of the lemma at a simplex φ of dimension at most 2
+          Good : {m : ℕ} (hm : m ≤ 2) (φ : ⦋ m ⦌ ⟶ₛ ⦋ n ⦌) → Type ℓ
+          Good hm φ =
+              ⟦ X $₁ φ ᵒᵖ₁ ⟧ L
+              ≡ ⟦ (⇓ s.π).app (is_pointwise_right_kan_extension_at-str_arrow_mk₂ φ hm) ⟧ x
 
-        pub one-succ-le-two : ℕ# 1 + 1 ≤ 2
-        one-succ-le-two = of_decide-eq-true refl
+          hk : (k a : ℕ) → a + suc k ≤ n → a + k ≤ n
+          hk k a hb = omega only (nat_arith, hb)
 
-      -- Let `x₀`, `x₁`, `x₂` be `0`-simplices of a `2`-truncated simplicial set `X`, `e₀₁` an edge
-      -- from `x₀` to `x₁`, `e₁₂` an edge from `x₁` to `x₂`, `e₀₂` an edge from `x₀` to `x₂`. This
-      -- is the data of a `2`-simplex whose faces are respectively `e₀₂`, `e₁₂` and `e₀₁`.
-      pub record CompStruct {ℓ} {X : Truncated {ℓ} 2}
-          {x₀ x₁ x₂ : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier} (e₀₁ : Edge {X = X} x₀ x₁)
-          (e₁₂ : Edge {X = X} x₁ x₂) (e₀₂ : Edge {X = X} x₀ x₂) : Type ℓ where
-        -- A `2`-simplex with prescribed `1`-dimensional faces
-        pub simplex : (X.obj (⦋ 2 ， CompStruct.two-le-two ⦌ₙ ᵒᵖ₀)).carrier
-        pub d₂' :
-            ⟦ X
-                $₁ (SimplexCategory.Truncated.δ₂ {n = 1}
-                    (#' 2)
-                    one-le-two CompStruct.one-succ-le-two) ᵒᵖ₁ ⟧
-              simplex
-            ≐ e₀₁.edge
-        pub d₀' :
-            ⟦ X
-                $₁ (SimplexCategory.Truncated.δ₂ {n = 1}
-                    (#' 0)
-                    one-le-two CompStruct.one-succ-le-two) ᵒᵖ₁ ⟧
-              simplex
-            ≐ e₁₂.edge
-        pub d₁' :
-            ⟦ X
-                $₁ (SimplexCategory.Truncated.δ₂ {n = 1}
-                    (#' 1)
-                    one-le-two CompStruct.one-succ-le-two) ᵒᵖ₁ ⟧
-              simplex
-            ≐ e₀₂.edge
+          pa : (k a : ℕ) → a + suc k ≤ n → a < n + 1
+          pa k a hb = omega only (nat_arith, hb)
 
-      pub mod CompStruct where
-        mod _ {ℓ} {X : Truncated {ℓ} 2} {x₀ x₁ x₂ : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier}
-            {e₀₁ : Edge {X = X} x₀ x₁} {e₁₂ : Edge {X = X} x₁ x₂} {e₀₂ : Edge {X = X} x₀ x₂} where
-          instance abbrev pub coded : Coded (CompStruct e₀₁ e₁₂ e₀₂)
-          coded =
-              by_fields (_ × (_ × (_ × _))) (λ s. (s.simplex, (s.d₂', (s.d₀', s.d₁'))))
-                (λ t. record { simplex = t.0; d₂' = t.1.0; d₀' = t.1.1.0; d₁' = t.1.1.1 })
-                (λ _. Id.refl)
-                ⦃c = Σ_coded
-                  ⦃a = (X.obj (record {
-                    unop = record { obj = record { len = 2 }; property' = two-le-two };
-                  })).coded⦄⦄
+          seg : (a c : ℕ) (h : a ≤ c) (hc : c ≤ n) → ⦋ 1 ⦌ ⟶ₛ ⦋ n ⦌
+          seg a c h hc =
+              SimplexCategory.mk_of_le
+                (Fin.mk a (is_pointwise_right_kan_extension_at-fac_aux₂-fst-lt a c h hc))
+                (Fin.mk c (is_pointwise_right_kan_extension_at-fac_aux₂-snd-lt c hc))
+                unfold ◌≤ᵖ◌ in h
 
-          pub d₂ : (s : CompStruct e₀₁ e₁₂ e₀₂)
-              → ⟦ X
-                    $₁ (SimplexCategory.Truncated.δ₂ {n = 1}
-                        (#' 2)
-                        (of_decide-eq-true refl)
-                        (of_decide-eq-true refl)) ᵒᵖ₁ ⟧
-                  s.simplex
-                ≡ e₀₁.edge
-          d₂ s =
+          cmp : (k a : ℕ) (hb : a + suc k ≤ n) → ⦋ 2 ⦌ ⟶ₛ ⦋ n ⦌
+          cmp k a hb =
+              SimplexCategory.mk_of_le_comp (Fin.mk a (pa k a hb))
+                (Fin.mk (a + k) (Nat.lt-add-one_of_le (hk k a hb)))
+                (Fin.mk (a + suc k) (Nat.lt-add-one_of_le hb)) (unfold ◌≤ᵖ◌ in Nat.le-add_right a k)
+                unfold ◌≤ᵖ◌ in Nat.le-succ (a + k)
+
+          fc : {m m' : ℕ} (φ : ⦋ m ⦌ ⟶ₛ ⦋ n ⦌) (g : ⦋ m' ⦌ ⟶ₛ ⦋ m ⦌)
+              → ⟦ X $₁ (g ≫ φ) ᵒᵖ₁ ⟧ L ≡ ⟦ X $₁ g ᵒᵖ₁ ⟧ (⟦ X $₁ φ ᵒᵖ₁ ⟧ L)
+          fc φ g =
+              ap (λ h. ⟦ X $₁ h ⟧ L) (op-comp {f = g} {g = φ})
+              ∙ ap (λ h. ⟦ h ⟧ L) (Functor.map-comp X (φ ᵒᵖ₁) (g ᵒᵖ₁))
+
+          cw :
+              {m m' : ℕ} (hm : m ≤ 2) (hm' : m' ≤ 2) (φ : ⦋ m ⦌ ⟶ₛ ⦋ n ⦌) (ψ : ⦋ m' ⦌ ⟶ₛ ⦋ n ⦌)
+              (g : ⦋ m' ⦌ ⟶ₛ ⦋ m ⦌) (w : g ≫ φ ≡ ψ)
+              → ⟦ X $₁ g ᵒᵖ₁ ⟧
+                  (⟦ (⇓ s.π).app (is_pointwise_right_kan_extension_at-str_arrow_mk₂ φ hm) ⟧ x)
+                ≡ ⟦ (⇓ s.π).app (is_pointwise_right_kan_extension_at-str_arrow_mk₂ ψ hm') ⟧ x
+          cw hm hm' φ ψ g w =
+              ap (λ h. ⟦ h ⟧ x)
+                (Cone.w s (
+                  StructuredArrow.hom_mk
+                    {f = is_pointwise_right_kan_extension_at-str_arrow_mk₂ φ hm}
+                    (SimplexCategory.Truncated.Hom.tr g hm' hm ᵒᵖ₁)
+                    (in_eq (sym (op-comp {f = g} {g = φ}) ∙ ap (λ h. h ᵒᵖ₁) w))))
+
+          tri :
+              {m m' : ℕ} {hm : m ≤ 2} {hm' : m' ≤ 2} {φ : ⦋ m ⦌ ⟶ₛ ⦋ n ⦌} {ψ : ⦋ m' ⦌ ⟶ₛ ⦋ n ⦌}
+              {g : ⦋ m' ⦌ ⟶ₛ ⦋ m ⦌} (H : Good hm φ) (w : g ≫ φ ≡ ψ)
+              → Good hm' ψ
+          tri {hm} {hm'} {φ} {ψ} {g} H w =
+              ap (λ h. ⟦ X $₁ h ᵒᵖ₁ ⟧ L) (sym w)
+              ∙ fc φ g
+              ∙ ap (λ y. ⟦ X $₁ g ᵒᵖ₁ ⟧ y) H
+              ∙ cw hm hm' φ ψ g w
+
+          back :
+              {m m' : ℕ} {hm : m ≤ 2} {hm' : m' ≤ 2} {φ : ⦋ m ⦌ ⟶ₛ ⦋ n ⦌} {ψ : ⦋ m' ⦌ ⟶ₛ ⦋ n ⦌}
+              {g : ⦋ m' ⦌ ⟶ₛ ⦋ m ⦌} (K : Good hm' ψ) (w : g ≫ φ ≡ ψ)
+              → ⟦ X $₁ g ᵒᵖ₁ ⟧ (⟦ X $₁ φ ᵒᵖ₁ ⟧ L)
+                ≡ ⟦ X $₁ g ᵒᵖ₁ ⟧
+                    (⟦ (⇓ s.π).app (is_pointwise_right_kan_extension_at-str_arrow_mk₂ φ hm) ⟧ x)
+          back {hm} {hm'} {φ} {ψ} {g} K w =
+              sym (fc φ g) ∙ ap (λ h. ⟦ X $₁ h ᵒᵖ₁ ⟧ L) w ∙ K ∙ sym (cw hm hm' φ ψ g w)
+
+          ar : (k a : ℕ) (hb : a + suc k ≤ n)
+              → Good one (seg a (a + k) (Nat.le-add_right a k) (hk k a hb))
+              → (t : Fin 2)
+              → ⟦ X $₁ SimplexCategory.mk_of_succ t ᵒᵖ₁ ⟧ (⟦ X $₁ cmp k a hb ᵒᵖ₁ ⟧ L)
+                ≡ ⟦ X $₁ SimplexCategory.mk_of_succ t ᵒᵖ₁ ⟧ (
+                    ⟦ (⇓ s.π).app (
+                        is_pointwise_right_kan_extension_at-str_arrow_mk₂
+                          (cmp k a hb)
+                          (Nat.le_refl 2)) ⟧
+                      x)
+          ar k a hb H (record { val = zero; bound = b }) =
+              back H (SimplexCategory.Hom.ext_one_left _ _ refl refl)
+          ar k a hb H (record { val = suc zero; bound = b }) =
+              back
+                (is_pointwise_right_kan_extension_at-fac_aux₁ sx s x (a + k) (Nat.lt_of_succ-le hb))
+                (SimplexCategory.Hom.ext_one_left _ _ refl refl)
+          ar k a hb H (record { val = suc (suc v); bound = b }) =
+              absurd' {a = ⊥ᵖ} (in_false (b (omega nat_arith))) (in_not out_false)
+
+          th : (k a : ℕ) (hb : a + suc k ≤ n)
+              → Good one (seg a (a + k) (Nat.le-add_right a k) (hk k a hb))
+              → Good (Nat.le_refl 2) (cmp k a hb)
+          th k a hb H =
+              let instance c =
+                (X.obj (Opposite.op (SimplexCategory.mk (⦋ 2 ⦌ ᵒᵖ₀).unop.len))).coded in
+              Injective.unfold (spine_injective sx) _ _
+                unfold spine_equiv Truncated.spine spine in Path.ext' {X = X} {n = 1} (ar k a hb H)
+
+          go : (k a : ℕ) (hab : a ≤ a + k) (hb : a + k ≤ n) → Good one (seg a (a + k) hab hb)
+          go zero a hab hb =
+              tri {hm = is_pointwise_right_kan_extension_at-lift-zero-le-two}
+                {φ = SimplexCategory.const ⦋ 0 ⦌ ⦋ n ⦌ (Fin.mk a (Nat.lt-add-one_of_le hb))}
+                {g = SimplexCategory.const ⦋ 1 ⦌ ⦋ 0 ⦌
+                  (Fin.mk 0 (Nat.lt-add-one_of_le (Nat.le_refl 0)))}
+                (unfold is_pointwise_right_kan_extension_at-lift in spine_to_simplex-vertex sx _ _)
+                (SimplexCategory.Hom.ext_one_left _ _ refl refl)
+          go (suc k) a hab hb =
+              tri
+                {g = SimplexCategory.δ
+                  (Fin.mk 1 (Nat.lt-add-one_of_le {n = 1} {m = 2} (Nat.le-succ 1)))}
+                (th k a hb (go k a (Nat.le-add_right a k) (hk k a hb)))
+                unfold Fin.succ_above Fin.succ_above_order_emb OrderEmbedding.of_map_le_iff
+                    OrderEmbedding.of_strict_mono OrderEmbedding.to_order_hom
+                    RelEmbedding.of_map_rel_iff SimplexCategory.δ ◌<ᵖ◌ in
+                  SimplexCategory.Hom.ext_one_left _ _ refl refl
+
+      pub is_pointwise_right_kan_extension_at-fac_aux₃ :
+          {n : ℕ}
+          (s : Cone (
+            StructuredArrow.proj (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))
+            ⋙ Functor.op (SimplexCategory.Truncated.inclusion 2)
+            ⋙ X))
+          (x : s.pt.carrier) (φ : ⦋ 1 ⦌ ⟶ₛ ⦋ n ⦌)
+          → ⟦ X $₁ φ ᵒᵖ₁ ⟧ (is_pointwise_right_kan_extension_at-lift sx s x)
+            ≡ ⟦ (⇓ s.π).app (
+                  is_pointwise_right_kan_extension_at-str_arrow_mk₂ φ
+                    (Nat.le_of_ble-eq-true refl)) ⟧
+                x
+      unfolding Monotoneᵖ SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom
+          SimplexCategory.mk_hom SimplexCategory.mk_of_le ◌≤ᵖ◌
+      is_pointwise_right_kan_extension_at-fac_aux₃ {n} s x φ =
+          let instance i = ne_zero_nat_hadd_right {n = 1} {m = 1} in
+          let instance j = ne_zero_nat_hadd_right {n = (⦋ 1 ⦌).len} {m = 1} in
+          let f = SimplexCategory.Hom.to_order_hom {a = ⦋ 1 ⦌} {b = ⦋ n ⦌} (⇓ φ) in
+          let a = ⟦ f ⟧ (#' 0) in
+          let b = ⟦ f ⟧ (#' 1) in
+          let h =
+            OrderHom.monotone f
+            ⬝ #' 0
+            ⬝ #' 1
+            ⬝ of_decide-eq-true ⦃dp = Fin.dec_le {n = 1 + 1} (#' 0) (#' 1)⦄ refl in
+          subst⁻¹
+            (λ ψ.
+              ⟦ X $₁ ψ ᵒᵖ₁ ⟧ (is_pointwise_right_kan_extension_at-lift sx s x)
+              ≡ ⟦ (⇓ s.π).app (
+                    is_pointwise_right_kan_extension_at-str_arrow_mk₂ ψ
+                      is_pointwise_right_kan_extension_at-fac_aux₁-one-le-two) ⟧
+                  x)
+            (SimplexCategory.Hom.ext_one_left φ (SimplexCategory.mk_of_le a b h)
+              (unfold DFunLike.coe in refl) unfold DFunLike.coe in refl)
+            (is_pointwise_right_kan_extension_at-fac_aux₂ s x a.val b.val h
+              (omega only (nat_arith, Fin.is_lt b)))
+
+      pub is_pointwise_right_kan_extension_at-fac :
+          (n : ℕ)
+          (s : Cone (
+            StructuredArrow.proj (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2))
+            ⋙ Functor.op (SimplexCategory.Truncated.inclusion 2)
+            ⋙ X))
+          (j : StructuredArrow (⦋ n ⦌ ᵒᵖ₀) (Functor.op (SimplexCategory.Truncated.inclusion 2)))
+          → ↾◌ ⦃cX = s.pt.coded⦄ ⦃cY = _⦄ (λ x. is_pointwise_right_kan_extension_at-lift sx s x)
+              ≫ (⇓
+                    (Functor.RightExtension.cone_at
+                      (Truncated.right_extension_inclusion X 2)
+                      (⦋ n ⦌ ᵒᵖ₀)).π).app
+                  j
+            ≐ (⇓ s.π).app j
+      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe OrderHom.comp
+          is_pointwise_right_kan_extension_at-lift spine_equiv SimplexCategory.Hom.comp
+          SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom SimplexCategory.const
+      is_pointwise_right_kan_extension_at-fac n s j = in_eq (
+          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext ⦃cX = s.pt.coded⦄ ⦃cY = (X.obj (j.right.unop.obj ᵒᵖ₀)).coded⦄
+              (fun_ext pt)))
+        where
+          f0 : ⦋ j.right.unop.obj.len ⦌ ⟶ₛ ⦋ n ⦌
+          f0 = ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ j.hom
+
+          cw :
+              (x : s.pt.carrier)
+              (j' : StructuredArrow
+                (⦋ n ⦌ ᵒᵖ₀)
+                (Functor.op (SimplexCategory.Truncated.inclusion 2)))
+              (α : j
+                ⟶⟨ StructuredArrowᶜ
+                    (⦋ n ⦌ ᵒᵖ₀)
+                    (Functor.op (SimplexCategory.Truncated.inclusion 2)) ⟩
+                  j')
+              → ⟦ (⇓ s.π).app j' ⟧ x
+                ≡ ⟦ (StructuredArrow.proj
+                          (⦋ n ⦌ ᵒᵖ₀)
+                          (Functor.op (SimplexCategory.Truncated.inclusion 2))
+                        ⋙ Functor.op (SimplexCategory.Truncated.inclusion 2)
+                        ⋙ X)
+                      $₁ α ⟧
+                    (⟦ (⇓ s.π).app j ⟧ x)
+          cw x j' α = sym (ap (λ g. ⟦ g ⟧ x) (Cone.w s α))
+
+          pt : (x : s.pt.carrier)
+              → ⟦ (⇓
+                      (Functor.RightExtension.cone_at
+                        (Truncated.right_extension_inclusion X 2)
+                        (⦋ n ⦌ ᵒᵖ₀)).π).app
+                    j ⟧
+                  (is_pointwise_right_kan_extension_at-lift sx s x)
+                ≡ ⟦ (⇓ s.π).app j ⟧ x
+          pt x =
               let instance code₁ =
-                (X.obj (Opposite.op (
-                    ObjectProperty.FullSubcategory.mk {0, 0}
-                      {P = λ a. a.len ≤ᵖ (Nat.has_of_nat 2).of_nat}
-                      (SimplexCategory.mk (Nat.has_of_nat 1).of_nat) one-le-two))).coded in
-              out_eq s.d₂'
+                (X.obj (Opposite.op (SimplexCategory.mk j.right.unop.obj.len))).coded in
+              Injective.unfold (spine_injective sx) _ _ (
+                Path.ext
+                  {X = record {
+                    obj = λ x'. record { carrier = (X.obj x').carrier; coded = (X.obj x').coded };
+                    map = X.map;
+                    map_id' = X.map_id';
+                    map_comp' = X.map_comp';
+                  }}
+                  (fun_ext λ k.
+                    spine-map-vertex X n (is_pointwise_right_kan_extension_at-lift sx s x) f0 k
+                    ∙ ap
+                        (λ p. Path.vertex {X = X} p (⟦ SimplexCategory.Hom.to_order_hom (⇓ f0) ⟧ k))
+                        (spine-spine_to_simplex_apply sx _)
+                    ∙ cw x _ (
+                        StructuredArrow.hom_mk
+                          (SimplexCategory.Truncated.Hom.tr
+                            (SimplexCategory.const ⦋ 0 ⦌ j.right.unop.obj k)
+                            is_pointwise_right_kan_extension_at-lift-zero-le-two
+                            j.right.unop.property' ᵒᵖ₁)
+                          in_refl)
+                    ∙ sym (spine-vertex X _ _ k))
+                  (fun_ext λ k.
+                    spine-arrow X _ _ k
+                    ∙ sym (
+                        ap (λ g. ⟦ g ⟧ (is_pointwise_right_kan_extension_at-lift sx s x))
+                          (Functor.map-comp X j.hom (SimplexCategory.mk_of_succ k ᵒᵖ₁)))
+                    ∙ is_pointwise_right_kan_extension_at-fac_aux₃ s x
+                        (SimplexCategory.mk_of_succ k ≫ f0)
+                    ∙ cw x _ (
+                        StructuredArrow.hom_mk
+                          (SimplexCategory.Truncated.Hom.tr (SimplexCategory.mk_of_succ k)
+                            is_pointwise_right_kan_extension_at-fac_aux₁-one-le-two
+                            j.right.unop.property' ᵒᵖ₁)
+                          in_refl)
+                    ∙ sym (spine-arrow X _ _ k)))
 
-          pub d₀ : (s : CompStruct e₀₁ e₁₂ e₀₂)
-              → ⟦ X
-                    $₁ (SimplexCategory.Truncated.δ₂ {n = 1}
-                        (#' 0)
-                        (of_decide-eq-true refl)
-                        (of_decide-eq-true refl)) ᵒᵖ₁ ⟧
-                  s.simplex
-                ≡ e₁₂.edge
-          d₀ s =
-              let instance code₁ =
-                (X.obj (
-                  ObjectProperty.FullSubcategory.mk {0, 0} {P = λ a. ◌≤ᵖ◌ {α = ℕ} a.len 2} (⦋ 1 ⦌)
-                    one-le-two ᵒᵖ₀)).coded in
-              out_eq s.d₀'
+      -- A strict Segal simplicial set is 2-coskeletal.
+      unfoldable pub is_pointwise_right_kan_extension_at : (n : ℕ)
+          → Functor.RightExtension.IsPointwiseRightKanExtensionAt
+              (Truncated.right_extension_inclusion X 2)
+              (⦋ n ⦌ ᵒᵖ₀)
+      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
+          is_pointwise_right_kan_extension_at-lift SimplexCategory.const SimplexCategory.mk_hom
+          SimplexCategory.mk_of_le SimplexCategory.mk_of_succ
+      is_pointwise_right_kan_extension_at n = ⇑ (record {
+        lift =
+            λ s. ↾◌ ⦃cX = s.pt.coded⦄ ⦃cY = _⦄ λ x. is_pointwise_right_kan_extension_at-lift sx s x;
+        fac' = is_pointwise_right_kan_extension_at-fac n;
+        uniq' =
+            let instance code₁ =
+              (X.obj (Opposite.op (SimplexCategory.mk (⦋ n ⦌ ᵒᵖ₀).unop.len))).coded in
+            λ s m hm. in_eq (
+              ap ⇑ (
+                TypeCat.Hom.ext ⦃cX = s.pt.coded⦄ (
+                  TypeCat.Fun.ext ⦃cX = s.pt.coded⦄ (
+                    fun_ext λ x.
+                      sym (spine_to_simplex-spine_apply sx _)
+                      ∙ ap (StrictSegal-spine_to_simplex sx) (
+                          Path.ext {X = X}
+                            (fun_ext λ i.
+                              spine-vertex X n _ i
+                              ∙ ap (λ f. (⇓ f).hom'.to_fun x)
+                                  (hm (
+                                    StructuredArrow.mk
+                                      {Y = ⦋ 0 ， is_pointwise_right_kan_extension_at-lift-zero-le-two ⦌ₙ ᵒᵖ₀}
+                                      (SimplexCategory.const
+                                        ((SimplexCategory.Truncated.inclusion 2).obj
+                                          ⦋ 0 ， is_pointwise_right_kan_extension_at-lift-zero-le-two ⦌ₙ)
+                                        ⦋ n ⦌ i ᵒᵖ₁))))
+                            (fun_ext λ i.
+                              spine-arrow X n _ i
+                              ∙ ap (λ f. (⇓ f).hom'.to_fun x)
+                                  (hm (
+                                    StructuredArrow.mk {Y = ⦋ 1 ， omega only nat_arith ⦌ₙ ᵒᵖ₀} (
+                                      SimplexCategory.mk_of_le (Fin.cast_succ i) (Fin.succ i)
+                                        (Fin.cast_succ-le-succ i) ᵒᵖ₁)))))))));
+      })
 
-          pub d₁ : (s : CompStruct e₀₁ e₁₂ e₀₂)
-              → ⟦ X
-                    $₁ (SimplexCategory.Truncated.δ₂ {n = 1}
-                        (#' 1)
-                        (of_decide-eq-true refl)
-                        (of_decide-eq-true refl)) ᵒᵖ₁ ⟧
-                  s.simplex
-                ≡ e₀₂.edge
-          d₁ s =
-              let instance code₁ =
-                (X.obj (Opposite.op (
-                    ObjectProperty.FullSubcategory.mk {0, 0}
-                      {P = λ a. a.len ≤ᵖ (Nat.has_of_nat 2).of_nat}
-                      (SimplexCategory.mk (Nat.has_of_nat 1).of_nat) one-le-two))).coded in
-              out_eq s.d₁'
+      -- Since `is_pointwise_right_kan_extension_at` proves that the appropriate cones
+      -- are limit cones, `Truncated.right_extension_inclusion X 2` is a pointwise right Kan
+      -- extension.
+      unfoldable pub is_pointwise_right_kan_extension :
+          Functor.RightExtension.IsPointwiseRightKanExtension
+            (Truncated.right_extension_inclusion X 2)
+      is_pointwise_right_kan_extension Δ = is_pointwise_right_kan_extension_at Δ.unop.len
 
-          pub ext : {x y : CompStruct e₀₁ e₁₂ e₀₂} (simplex : x.simplex ≡ y.simplex) → x ≡ y
-          ext {x} simplex =
-              let instance code₁ =
-                (X.obj (
-                  ObjectProperty.FullSubcategory.mk {0, 0} {P = λ a. ◌≤ᵖ◌ {α = ℕ} a.len 2} (⦋ 1 ⦌)
-                    one-le-two ᵒᵖ₀)).coded in
-              λ i.
-                let d = λ (k : Fin (1 + 2)).
-                  ap (λ s. ⟦ X $₁ SimplexCategory.Truncated.δ₂ k one-le-two one-succ-le-two ᵒᵖ₁ ⟧ s)
-                    (back simplex i) in
-                record x {
-                  simplex = simplex i;
-                  d₂' = in_eq (d (#' 2) ∙ out_eq x.d₂');
-                  d₀' = in_eq (d (#' 0) ∙ out_eq x.d₀');
-                  d₁' = in_eq (d (#' 1) ∙ out_eq x.d₁');
-                }
+      pub is_right_kan_extension :
+          Functor.IsRightKanExtension X
+            (𝟙ˡ (Functor.op (SimplexCategory.Truncated.inclusion 2) ⋙ X))
+      is_right_kan_extension =
+          Functor.RightExtension.IsPointwiseRightKanExtension.is_right_kan_extension
+            is_pointwise_right_kan_extension
 
-          pub ext_iff : {x y : CompStruct e₀₁ e₁₂ e₀₂} → x ≡ y ↔ x.simplex ≡ y.simplex
-          ext_iff = (ap λ z. z.simplex, ext)
+      -- When `X` is `SSet.StrictSegal`, `X` is 2-coskeletal.
+      pub is_coskeletal : SimplicialObject.IsCoskeletal X 2
+      is_coskeletal = SimplicialObject.IsCoskeletal.mk is_right_kan_extension
 
-        pub exists_of_simplex {ℓ} :
-            {X : Truncated {ℓ} 2} (s : (X.obj (⦋ 2 ， two-le-two ⦌ₙ ᵒᵖ₀)).carrier)
-            → ∃₃ λ (x₀ x₁ x₂ : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier).
-              ∃₄
-                λ (e₀₁ : Edge {X = X} x₀ x₁) (e₁₂ : Edge x₁ x₂) (e₀₂ : Edge x₀ x₂)
-                    (h : CompStruct e₀₁ e₁₂ e₀₂).
-                  h.simplex ≡ s
-        unfolding CategoryStruct-comp DFunLike.coe Fin.succ_above Fin.succ_above_order_emb
-            OrderEmbedding.of_map_le_iff OrderEmbedding.of_strict_mono OrderEmbedding.to_order_hom
-            OrderHom.comp RelEmbedding.of_map_rel_iff SimplexCategory.Hom.comp
-            SimplexCategory.Hom.mk SimplexCategory.Hom.to_order_hom SimplexCategory.const
-            SimplexCategory.mk_hom SimplexCategory.δ
-        exists_of_simplex {X} s = ∣ (v (#' 0),
-            ∣ (v (#' 1),
-              ∣ (v (#' 2),
-                ∣ (record {
-                  edge = w (#' 2);
-                  src_eq' = in_eq (
-                      t (#' 1) (#' 2) (#' 0)
-                        (ObjectProperty.hom_ext _ (SimplexCategory.Hom.ext_zero_left _ _ refl)));
-                  tgt_eq' = in_eq (
-                      t (#' 0) (#' 2) (#' 1)
-                        (ObjectProperty.hom_ext _ (SimplexCategory.Hom.ext_zero_left _ _ refl)));
-                },
-                  ∣ (record {
-                    edge = w (#' 0);
-                    src_eq' = in_eq (
-                        t (#' 1) (#' 0) (#' 1)
-                          (ObjectProperty.hom_ext _ (SimplexCategory.Hom.ext_zero_left _ _ refl)));
-                    tgt_eq' = in_eq (
-                        t (#' 0) (#' 0) (#' 2)
-                          (ObjectProperty.hom_ext _ (SimplexCategory.Hom.ext_zero_left _ _ refl)));
-                  },
-                    ∣ (record {
-                      edge = w (#' 1);
-                      src_eq' = in_eq (
-                          t (#' 1) (#' 1) (#' 0) (
-                            ObjectProperty.hom_ext _ (SimplexCategory.Hom.ext_zero_left _ _ refl)));
-                      tgt_eq' = in_eq (
-                          t (#' 0) (#' 1) (#' 2) (
-                            ObjectProperty.hom_ext _ (SimplexCategory.Hom.ext_zero_left _ _ refl)));
-                    },
-                      ∣ (record { simplex = s; d₂' = in_refl; d₀' = in_refl; d₁' = in_refl },
-                        refl) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁) ∣₁
-          where
-            p : ℕ# 0 ≤ 2
-            p = zero-le-two
+    -- When `X` satisfies `SSet.IsStrictSegal`, `X` is 2-coskeletal.
+    instance pub is_coskeletal' {ℓ} :
+        {X : SSet {ℓ}} ⦃ssX : IsStrictSegal X⦄ → SimplicialObject.IsCoskeletal X 2
+    is_coskeletal' {X} = is_coskeletal (of_is_strict_segal X)
 
-            v : Fin 3 → (X.obj (⦋ 0 ， p ⦌ₙ ᵒᵖ₀)).carrier
-            v k =
-                ⟦ X
-                    $₁ (SimplexCategory.Truncated.Hom.tr (SimplexCategory.const ⦋ 0 ⦌ ⦋ 2 ⦌ k) p
-                        two-le-two) ᵒᵖ₁ ⟧
-                  s
+  from StrictSegal use is_coskeletal' as StrictSegal-is_coskeletal'
 
-            w : Fin 3 → (X.obj (⦋ 1 ， one-le-two ⦌ₙ ᵒᵖ₀)).carrier
-            w b = ⟦ X $₁ SimplexCategory.Truncated.δ₂ b one-le-two one-succ-le-two ᵒᵖ₁ ⟧ s
+pub from SSet.StrictSegal use is_coskeletal' as SSet-StrictSegal-is_coskeletal'
 
-            t : (a : Fin 2) (b k : Fin 3)
-                → SimplexCategory.Truncated.δ₂ a p zero-succ-le-two
-                    ≫ SimplexCategory.Truncated.δ₂ b one-le-two one-succ-le-two
-                  ≡ SimplexCategory.Truncated.Hom.tr
-                      (SimplexCategory.const ⦋ 0 ⦌ ⦋ 2 ⦌ k)
-                      p two-le-two
-                → ⟦ X $₁ SimplexCategory.Truncated.δ₂ a p zero-succ-le-two ᵒᵖ₁ ⟧ (w b) ≡ v k
-            t a b k H = sym (
-                ap (λ f. ⟦ X $₁ f ⟧ s)
-                  (ap ◌ᵒᵖ₁ (sym H)
-                    ∙ op-comp {f = SimplexCategory.Truncated.δ₂ a p zero-succ-le-two}
-                        {g = SimplexCategory.Truncated.δ₂ b one-le-two one-succ-le-two})
-                ∙ ap (λ g. ⟦ g ⟧ s)
-                    (Functor.map-comp X
-                      (SimplexCategory.Truncated.δ₂ b one-le-two one-succ-le-two ᵒᵖ₁)
-                      (SimplexCategory.Truncated.δ₂ a p zero-succ-le-two ᵒᵖ₁)))
+pub mod Nerve where
+  instance pub is_coskeletal_nerve {ℓ κ} : (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      → SimplicialObject.IsCoskeletal (nerve 𝒞) 2
+  is_coskeletal_nerve C = SSet.StrictSegal.is_coskeletal'
 
-        mod _ {ℓ} {X : Truncated {ℓ} 2} {x y : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier}
-            (e : Edge {X = X} x y) where
-          pub id_comp-d₂ :
-              ⟦ X $₁ (SimplexCategory.Truncated.δ₂ {n = 1} (#' 2) one-le-two one-succ-le-two) ᵒᵖ₁ ⟧
-                (⟦ X
-                    $₁ (SimplexCategory.Truncated.σ₂ {n = 1}
-                        (#' 0)
-                        one-succ-le-two one-le-two) ᵒᵖ₁ ⟧
-                  e.edge)
-              ≐ (id {X = X} x).edge
-          id_comp-d₂ =
-              let instance cX = (X.obj (⦋ 1 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-              let D =
-                SimplexCategory.Truncated.δ₂ (#' 2) (of_decide-eq-true refl)
-                  (of_decide-eq-true refl) in
-              let S =
-                SimplexCategory.Truncated.σ₂ (#' 0) (of_decide-eq-true refl)
-                  (of_decide-eq-true refl) in
-              let E =
-                SimplexCategory.Truncated.δ₂ (#' 1) (of_decide-eq-true refl)
-                  (of_decide-eq-true refl) in
-              let T =
-                SimplexCategory.Truncated.σ₂ (#' 0) (of_decide-eq-true refl)
-                  (of_decide-eq-true refl) in
-              in_eq (
-                sym (
-                  CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category⦄ (X $₁ (S ᵒᵖ₁)) (X $₁ (D ᵒᵖ₁)) e.edge)
-                ∙ sym (types_congr_hom (Functor.map-comp X (S ᵒᵖ₁) (D ᵒᵖ₁)) e.edge)
-                ∙ types_congr_hom
-                    (ap (λ f. X $₁ f)
-                      (sym op-comp
-                        ∙ ap (Quiver.Hom-op ⦃quiV = _⦄)
-                            SimplexCategory.Truncated.δ₂-two-comp-σ₂-zero
-                        ∙ op-comp))
-                    e.edge
-                ∙ types_congr_hom (Functor.map-comp X _ (T ᵒᵖ₁)) e.edge
-                ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category⦄ (X $₁ (E ᵒᵖ₁)) (X $₁ (T ᵒᵖ₁)) e.edge
-                ∙ ap (λ z. ⟦ X $₁ (T ᵒᵖ₁) ⟧ z)
-                    (let instance cX = (X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-                      dec e.src_eq')
-                ∙ sym (id-edge {X = X} x))
+  -- The essential data of the nerve functor is contained in the 2-truncation, which is
+  -- recorded by the composite functor `nerve_functor₂`.
+  abbrev pub nerve_functor₂ {ℓ κ} :
+      Cat.category {κ, ℓ} ⥤ (SimplexCategory.Truncatedᶜ 2) ᵒᵖᶜ ⥤ᶜ types {ℓ ⊔ κ}
+  nerve_functor₂ = nerve_functor ⋙ SSet.truncation 2
 
-          -- `e : Edge x y` is a composition of `id x` with `e`.
-          unfoldable pub id_comp : CompStruct (id x) e e
-          id_comp = record {
-            simplex =
-                ⟦ X $₁ SimplexCategory.Truncated.σ₂ {n = 1} (#' 0) one-succ-le-two one-le-two ᵒᵖ₁ ⟧
-                  e.edge;
-            d₂' = id_comp-d₂;
-            d₀' =
-                back
-                  (SimplexCategory.Truncated.δ₂-zero-comp-σ₂-zero {n = 1} (of_decide-eq-true refl)
-                    (of_decide-eq-true refl))
-                  e.edge;
-            d₁' =
-                back
-                  (SimplexCategory.Truncated.δ₂-one-comp-σ₂-zero {n = 1} (of_decide-eq-true refl)
-                    (of_decide-eq-true refl))
-                  e.edge;
-          }
-            where
-              back :
-                  {a b : ObjectProperty.FullSubcategory SimplexCategory.small_category
-                    λ a. ◌≤ᵖ◌ a.len 2}
-                  {δ : b ⟶⟨ FullSubcategoryᶜ ⌜ SimplexCategory ⌝ₛ (λ a. a.len ≤ᵖ 2) ⟩ a}
-                  {σ : a ⟶⟨ FullSubcategoryᶜ ⌜ SimplexCategory ⌝ₛ (λ a. a.len ≤ᵖ 2) ⟩ b}
-                  → δ ≫ σ ≡ 𝟙⟨ FullSubcategoryᶜ ⌜ SimplexCategory ⌝ₛ (λ a. a.len ≤ᵖ 2) ⟩ b
-                  → (v : (X.obj (b ᵒᵖ₀)).carrier) → ⟦ X $₁ δ ᵒᵖ₁ ⟧ (⟦ X $₁ σ ᵒᵖ₁ ⟧ v) ≐ v
-              back {a} {b} {δ} {σ} h v =
-                  let instance cb = (X.obj (b ᵒᵖ₀)).coded in
-                  let instance ca = (X.obj (a ᵒᵖ₀)).coded in
-                  in_eq (
-                    sym (types-comp_apply (X $₁ σ ᵒᵖ₁) (X $₁ δ ᵒᵖ₁) v)
-                    ∙ types_congr_hom
-                        (sym (Functor.map-comp X (σ ᵒᵖ₁) (δ ᵒᵖ₁))
-                          ∙ ap (λ f. X $₁ f) (sym op-comp ∙ ap (λ f. f ᵒᵖ₁) h ∙ op-id)
-                          ∙ Functor.map-id X _)
-                        v
-                    ∙ types-id_apply _ v)
+  instance pub is_strict_segal_obj_cat_truncated {ℓ κ} :
+      (X : Cat {ℓ, κ}) → SSet.Truncated.IsStrictSegal (nerve_functor₂.obj X)
+  unfolding Bundled-α Bundled.str-cast Bundled.α-coded
+  is_strict_segal_obj_cat_truncated X =
+      SSet.StrictSegal.is_strict_segal_obj_truncated_hadd_nat
+        ⦃ssX = is_strict_segal X.α.carrier ⦃cC = X.α.coded⦄ ⦃𝒞 = X.str⦄⦄ 1
 
-          -- `e : Edge x y` is a composition of `e` with `id y`.
-          unfoldable pub comp_id : CompStruct e (id y) e
-          comp_id = record {
-            simplex =
-                ⟦ X $₁ SimplexCategory.Truncated.σ₂ {n = 1} (#' 1) one-succ-le-two one-le-two ᵒᵖ₁ ⟧
-                  e.edge;
-            d₂' =
-                unfold CategoryStruct-id DFunLike.coe in
-                let instance code₁ =
-                  (X.obj (
-                    ◌ᵒᵖ₀
-                      ⦋ 1 ， SimplexCategory.Truncated.δ₂-zero-comp-σ₂-one-one-le-two ⦌ₙ)).coded in
-                in_eq (
-                  sym (
-                    Functor.map-comp_apply X
-                      (SimplexCategory.Truncated.σ₂ (#' 1) one-succ-le-two one-le-two ᵒᵖ₁)
-                      (SimplexCategory.Truncated.δ₂ (#' 2) one-le-two one-succ-le-two ᵒᵖ₁)
-                      ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃a = _⦄
-                      ⦃conDF = TypeCat.Fun.concrete_category {ℓ}⦄ e.edge)
-                  ∙ types_congr_hom
-                      (ap (λ z. X $₁ z)
-                          (sym op-comp ∙ ap ◌ᵒᵖ₁ SimplexCategory.Truncated.δ₂-two-comp-σ₂-one)
-                        ∙ Functor.map-id X _)
-                      e.edge);
-            d₀' =
-                unfold CategoryStruct-comp in
-                let instance cX = (X.obj (⦋ 1 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-                let D =
-                  SimplexCategory.Truncated.δ₂ {n = 1} (#' 0) (of_decide-eq-true refl)
-                    (of_decide-eq-true refl) in
-                let S =
-                  SimplexCategory.Truncated.σ₂ {n = 1} (#' 1) (of_decide-eq-true refl)
-                    (of_decide-eq-true refl) in
-                let E =
-                  SimplexCategory.Truncated.δ₂ {n = 0} (#' 0) (of_decide-eq-true refl)
-                    (of_decide-eq-true refl) in
-                let T =
-                  SimplexCategory.Truncated.σ₂ {n = 0} (#' 0) (of_decide-eq-true refl)
-                    (of_decide-eq-true refl) in
-                in_eq (
-                  sym (
-                    CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                      ⦃conCFC = TypeCat.Fun.concrete_category {ℓ}⦄ (X $₁ (S ᵒᵖ₁)) (X $₁ (D ᵒᵖ₁))
-                      e.edge)
-                  ∙ sym (types_congr_hom (Functor.map-comp X (S ᵒᵖ₁) (D ᵒᵖ₁)) e.edge)
-                  ∙ types_congr_hom
-                      (ap (λ f. X $₁ f)
-                        (sym (op-comp {g = S})
-                          ∙ ap (Quiver.Hom-op ⦃quiV = _⦄)
-                              SimplexCategory.Truncated.δ₂-zero-comp-σ₂-one
-                          ∙ op-comp {g = E}))
-                      e.edge
-                  ∙ types_congr_hom (Functor.map-comp X _ (T ᵒᵖ₁)) e.edge
-                  ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                      ⦃conCFC = TypeCat.Fun.concrete_category {ℓ}⦄ (X $₁ (E ᵒᵖ₁)) (X $₁ (T ᵒᵖ₁))
-                      e.edge
-                  ∙ ap (λ z. ⟦ X $₁ (T ᵒᵖ₁) ⟧ z)
-                      (let instance cX = (X.obj (⦋ 0 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-                        dec e.tgt_eq')
-                  ∙ sym (id-edge {X = X} y));
-            d₁' =
-                unfold CategoryStruct-id in
-                let instance j = ne_zero_nat_hadd_right {n = 1} {m = 1} in
-                let instance cX = (X.obj (⦋ 1 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀)).coded in
-                let s₁ = FullSubcategoryᶜ ⌜ SimplexCategory ⌝ₛ λ a. a.len ≤ᵖ 2 in
-                rw
-                  (← Functor.map-comp_apply ⦃𝒞 = s₁ ᵒᵖᶜ⦄ _ _ _
-                      ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃c_carrier = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃a = _⦄
-                      ⦃conDF = TypeCat.Fun.concrete_category {ℓ}⦄ _,
-                    ← op-comp {g = SimplexCategory.Truncated.σ₂ (#' 1) _ _},
-                    SimplexCategory.Truncated.δ₂-one-comp-σ₂-one _ _)
-                  (in_eq (
-                    simp (types_congr_hom (Functor.map-id X _) e.edge,
-                      CategoryTheory.id_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                        ⦃conCFC = TypeCat.Fun.concrete_category {ℓ}⦄)));
-          }
+  pub cosk₂_iso-has_right_kan_extension {ℓ κ} :
+      (F : (SimplexCategory.Truncatedᶜ 2) ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
+      → Functor.HasRightKanExtension (Functor.op (SimplexCategory.Truncated.inclusion 2)) F
+  cosk₂_iso-has_right_kan_extension =
+      let instance i = univ_le_of_max {0, ℓ ⊔ κ} in
+      λ F.
+        Functor.has_right_kan_extension (Functor.op (SimplexCategory.Truncated.inclusion 2)) F
+          ⦃prkeLF = dec (
+            in_all λ Y. enc (Types.has_limit
+                (StructuredArrow.proj Y (Functor.op (SimplexCategory.Truncated.inclusion 2)) ⋙ F)))⦄
 
-        mod _ {ℓ} {X : Truncated {ℓ} 2} (x : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier) where
-          -- `id x` is a composition of `id x` with
-          -- `id x`.
-          unfoldable pub id_comp_id : CompStruct (id x) (id {X = X} x) (id x)
-          id_comp_id = id_comp (id x)
+  -- The natural isomorphism between `nerve_functor` and
+  -- `nerve_functor₂ ⋙ SSet.Truncated.cosk 2` whose components
+  -- `nerve C ≅ (SSet.Truncated.cosk 2).obj (nerve_functor₂.obj C)` shows that nerves of
+  -- categories are 2-coskeletal.
+  unfoldable pub cosk₂_iso {ℓ κ} : nerve_functor {ℓ, κ} ≅ᶠ nerve_functor₂ ⋙ SSet.Truncated.cosk 2
+  unfolding SSet.cosk_adj SimplicialObject.iso_cosk_of_is_coskeletal
+  cosk₂_iso =
+      NatIso.of_components
+        (λ C.
+          SimplicialObject.iso_cosk_of_is_coskeletal (nerve (Cat.str C)) 2
+            ⦃rken = cosk₂_iso-has_right_kan_extension {ℓ, κ}⦄)
+        λ _ _ x.
+          in_eq
+            (NatTrans.naturality (⇓ (SSet.cosk_adj {ℓ ⊔ κ} 2).unit) (nerve_map (⇓ x).to_functor))
 
-          pub id_comp_id-simplex :
-              id_comp_id.simplex ≡ ⟦ X
-                  $₁ (SimplexCategory.Truncated.σ₂ (#' 0) one-succ-le-two one-le-two) ᵒᵖ₁ ⟧
-                (⟦ X $₁ (SimplexCategory.Truncated.σ₂ (#' 0) zero-succ-le-two zero-le-two) ᵒᵖ₁ ⟧ x)
-          unfolding DFunLike.coe id_comp id_comp_id id
-          id_comp_id-simplex = refl
-
-        mod _ {ℓ} {X Y : Truncated {ℓ} 2} {x₀ x₁ x₂ : (X.obj (⦋ 0 ， zero-le-two ⦌ₙ ᵒᵖ₀)).carrier}
-            {e₀₁ : Edge {X = X} x₀ x₁} {e₁₂ : Edge {X = X} x₁ x₂} {e₀₂ : Edge {X = X} x₀ x₂}
-            (h : CompStruct e₀₁ e₁₂ e₀₂) (f : X ⟹ Y) where
-          -- The image of a `CompStruct` by a morphism of `2`-truncated
-          -- simplicial sets.
-          unfoldable pub map :
-              CompStruct
-                (SSet.Truncated.Edge.map e₀₁ f)
-                (SSet.Truncated.Edge.map e₁₂ f)
-                (SSet.Truncated.Edge.map e₀₂ f)
-          map = record {
-            simplex =
-                ⟦ (⇓ f).app (record {
-                  unop = record { obj = record { len = 2 }; property' = two-le-two };
-                }) ⟧
-                  h.simplex;
-            d₂' = in_eq (
-                sym (
-                  NatTrans.naturality_apply ⦃𝒟 = types⦄
-                    ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-                    ⦃conDFD = TypeCat.Fun.concrete_category⦄ f _ h.simplex)
-                ∙ ap (λ z. ⟦ (⇓ f).app (⦋ 1 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀) ⟧ z)
-                    (let instance code₁ =
-                        (X.obj (Opposite.op (
-                            ObjectProperty.FullSubcategory.mk {0, 0}
-                              {P = λ a. a.len ≤ᵖ (Nat.has_of_nat 2).of_nat}
-                              (SimplexCategory.mk (Nat.has_of_nat 1).of_nat) one-le-two))).coded in
-                      out_eq h.d₂')
-                ∙ sym (map-edge e₀₁ f));
-            d₀' = in_eq (
-                sym (
-                  NatTrans.naturality_apply ⦃𝒟 = types⦄
-                    ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-                    ⦃conDFD = TypeCat.Fun.concrete_category⦄ f _ h.simplex)
-                ∙ ap (λ z. ⟦ (⇓ f).app (⦋ 1 ， of_decide-eq-true refl ⦌ₙ ᵒᵖ₀) ⟧ z)
-                    (let instance code₁ = (X.obj (⦋ 1 ， one-le-two ⦌ₙ ᵒᵖ₀)).coded in out_eq h.d₀')
-                ∙ sym (map-edge e₁₂ f));
-            d₁' = in_eq (
-                sym (
-                  NatTrans.naturality_apply
-                    ⦃cC = Opposite.coded ⦃cα = ObjectProperty.FullSubcategory.coded⦄⦄ ⦃𝒟 = types⦄
-                    ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-                    ⦃conDFD = TypeCat.Fun.concrete_category⦄ f
-                    (SimplexCategory.Truncated.δ₂ (#' 1) one-le-two one-succ-le-two ᵒᵖ₁) h.simplex)
-                ∙ ap
-                    (λ z.
-                      ⟦ (⇓ f).app (◌ᵒᵖ₀ {α = SimplexCategory.Truncated 2} ⦋ 1 ， one-le-two ⦌ₙ) ⟧ z)
-                    (let instance code₁ =
-                        (X.obj (Opposite.op (
-                            ObjectProperty.FullSubcategory.mk {0, 0}
-                              {P = λ a. a.len ≤ᵖ (Nat.has_of_nat 2).of_nat}
-                              (SimplexCategory.mk (Nat.has_of_nat 1).of_nat) one-le-two))).coded in
-                      out_eq h.d₁')
-                ∙ sym (map-edge e₀₂ f));
-          }
-
-          pub map-simplex : map.simplex ≡ ⟦ (⇓ f).app (⦋ 2 ， two-le-two ⦌ₙ ᵒᵖ₀) ⟧ h.simplex
-          unfolding DFunLike.coe map
-          map-simplex = refl
-
-      from CompStruct use coded as CompStruct-coded
-
-    from Edge use coded as Edge-coded, subsingleton as Edge-subsingleton
-    from Edge.CompStruct use coded as Edge-CompStruct-coded
-
-  from Truncated.Edge use coded as Truncated-Edge-coded, subsingleton as Truncated-Edge-subsingleton
-  from Truncated.Edge.CompStruct use coded as Truncated-Edge-CompStruct-coded
-
-pub from SSet.Truncated.Edge use
-    coded as SSet-Truncated-Edge-coded, subsingleton as SSet-Truncated-Edge-subsingleton
-pub from SSet.Truncated.Edge.CompStruct use coded as SSet-Truncated-Edge-CompStruct-coded
+pub from Nerve use
+    is_coskeletal_nerve as Nerve-is_coskeletal_nerve,
+    is_strict_segal_obj_cat_truncated as Nerve-is_strict_segal_obj_cat_truncated
 
 -- ── rulesets
-pub ruleset simps = (SSet.Truncated.Edge.id-edge, SSet.Truncated.Edge.tgt-eq,
-    SSet.Truncated.Edge.src-eq, SSet.Truncated.Edge.map-edge,
-    SSet.Truncated.Edge.CompStruct.id_comp_id-simplex, SSet.Truncated.Edge.CompStruct.d₂,
-    SSet.Truncated.Edge.CompStruct.d₀, SSet.Truncated.Edge.CompStruct.d₁,
-    SSet.Truncated.Edge.CompStruct.map-simplex, SSet.Truncated.Edge.map-id)
+pub ruleset simps = (SSet.Truncated.right_extension_inclusion-hom-app)

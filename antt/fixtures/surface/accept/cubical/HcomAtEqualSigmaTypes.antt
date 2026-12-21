@@ -1,39 +1,34 @@
 -- expect: accept
+-- nf: loopAt0
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The surface language's `A × B` and `(a : A) × F a` are structural record types
--- (docs/surface-syntax.md), and at `F := λ _. B` they are one type. `hcom` at the one and at the
--- other must then be equal (fixtures/accept/cubical/HcomAtEqualRecordTypes.core.antt has the kernel's
--- side and the history): every component after the first is composed by `com` along the earlier
--- components' fillers, whatever its type says. A rule that looked at whether a component's type as
--- written mentions an earlier component would admit `ab` and `bc` below and refuse `ac`.
-abbrev PathP {ℓ} : (A : 𝕀 → Type ℓ) → A 0 → A 1 → Type ℓ
-PathP A a b = (i : 𝕀) → A i [ i = 0 ↦ a | i = 1 ↦ b ]
+-- Higher inductive types (docs/kernel/hits.md; spec s4 §4.9): a path constructor is written
+-- with its dimension after all fields and its two faces in the closed boundary grammar —
+-- earlier point constructors applied to external terms, or recursive fields. Applied in a term
+-- it is a line whose endpoints the kernel knows: loop i at i = 0 is base by computation.
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = PathP (λ _. A) a b
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
 
-abbrev Prod : (A B : Type 0) → Type 0
-Prod A B = A × B
+abbrev loopP : Path {0} S¹ base base
+loopP = λ i. loop i
 
-abbrev Sig : (A : Type 0) (F : A → Type 0) → Type 0
-Sig A F = (a : A) × F a
+abbrev loopAt0 : S¹
+loopAt0 = loop 0
 
-abbrev tyEq : (A B : Type 0) → Prod A B ≡ Sig A (λ _. B)
-tyEq A B = λ _. A × B
+-- the set quotient's relation part, and propositional truncation (a recursive path
+-- constructor between two recursive point arguments)
+infix 7 ◌/◌
+data ◌/◌ (A : Type 0) (R : A → A → Type 0) : Type 0 where
+  cls : A → A / R
+  eq  : (a b : A) → R a b → (i : 𝕀) → (A / R) [ i = 0 ↦ cls a | i = 1 ↦ cls b ]
 
-abbrev g : (T : Type 0) → T → T
-g T x = hcom 0 1 x [ ]
+data ∥◌∥ (A : Type 0) : Type 0 where
+  inc    : A → ∥ A ∥
+  squash : (x y : ∥ A ∥) → (i : 𝕀) → ∥ A ∥ [ i = 0 ↦ x | i = 1 ↦ y ]
 
-abbrev c : (A B : Type 0) → A × B → A × B
-c A B t = (hcom 0 1 t.0 [ ], hcom 0 1 (coe 0 1 (_. B) t.1) [ ])
-
-abbrev ab : (A B : Type 0) (t : A × B) → g (Prod A B) t ≡ g (Sig A (λ _. B)) t
-ab A B t = λ _. g (Prod A B) t
-
-abbrev bc : (A B : Type 0) (t : A × B) → g (Sig A (λ _. B)) t ≡ c A B t
-bc A B t = λ _. c A B t
-
-abbrev ac : (A B : Type 0) (t : A × B) → g (Prod A B) t ≡ c A B t
-ac A B t = λ _. c A B t
+abbrev eqP : (A : Type 0) (R : A → A → Type 0) (a b : A) → R a b → Path {0} (A / R) (cls a) (cls b)
+eqP A R a b r = λ i. eq a b r i

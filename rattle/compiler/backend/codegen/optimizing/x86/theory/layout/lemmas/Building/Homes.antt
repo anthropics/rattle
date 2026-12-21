@@ -1,71 +1,125 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A label that stands once is found where it stands.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from Rattle.ids.types use Label
-from Rattle.x64_asm.types use Item
-from Rattle.x64_layout_theory.specs.Laid use Item_at
-from Rattle.x64_layout_theory.specs.Running use Stand, here_in, homes
-from RattleLemmas.Proofs.Tests use Passes-eqb_self, Passes-ltb, eq_of_Passes-eqb, true_of_Passes
-from native.Bool use eqb, ltb
-from native.List use get_elem?
+-- The code that is pushed for a line of a block does what the line does.
+from Prim.Native.Nat use ℕ
+from Rattle.ids.types use FnId
+from Rattle.machine.types use Reg, Width
+from Rattle.parts.specs.Spells use Encodable
+from Rattle.wide_low.types use Inst, Loc
+from Rattle.wide_run.specs.Places use Places
+from Rattle.wide_run.specs.Steps use Act as Step
+from Rattle.wide_x64_low.specs.Low use Graph, LowEnd, LowInst
+from Rattle.x64.types use Coding, Inst as Machine, Mem-Type as Mem, Op-Type as Op
+from Rattle.x64_asm.specs.Steps use Suits, load_from, row
+from Rattle.x64_asm.types use Code as Items, Item
+from Rattle.x64_layout_theory.specs.Agrees use Layout, Moves, Same
+from Rattle.x64_layout_theory.specs.Laid use
+    Aims, At, Clears, Insts_at, Loads, Sends, call_item, rax
+from Rattle.x64_layout_theory.specs.Lemmas.Building.Growing use Finished-on, pushed_at
+from Rattle.x64_layout_theory.specs.Running use
+    Cleared, Did, Does, Finished, Grew, Pushes, PushesAll, PushesOp, items_of
 from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use none-ne-some, some, some-injective
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, some
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-abbrev Later : List Item → ℕ → Label → Type 0
-Later xs i l =
-    (k' : ℕ) × (here_in (suc i) xs l.id ≡ some (suc i + k'))
-    × (get_elem? xs k' ≡ some (Item.Here l))
+-- the upper halves are cleared where the code says so
+pub Clears-of : {c b g : Items} → Cleared c b → Finished b g → Clears (items_of g) c.nitems b.nitems
+Clears-of (inl w) h = inl (rw w refl)
+Clears-of (inr p) h = let (count, at) = pushed_at p h in inr (count, at)
 
-abbrev Found : List Item → ℕ → Label → Item → Type 0
-Found xs i l y =
-    (k'' : ℕ) × (here_in i (y ∷ xs) l.id ≡ some (i + k''))
-    × (get_elem? (y ∷ xs) k'' ≡ some (Item.Here l))
+mod _ (π : ℕ → Places) (L : Graph) (F : Layout) (n : ℕ) where
+  pub Does-nop : (c : Items) → Does π L F n c c Inst.Nop
+  Does-nop c g h ls e here = At.nop here
 
-passed : (xs : List Item) (i : ℕ) (l : Label) (y : Item)
-    → here_in i (y ∷ xs) l.id ≡ here_in (suc i) xs l.id
-    → Later xs i l
-    → Found xs i l y
-passed xs i l y e r = (suc r.0, e ∙ r.1 ∙ ap some omega, r.2)
+  pub Does-havoc : (c : Items) (d : Loc) → Does π L F n c c (Inst.Havoc d)
+  Does-havoc c d g h ls e here = At.havoc d here
 
-stands : (xs : List Item) (i : ℕ) (l y : Label)
-    → Later xs i l
-    → (t : Bool) → eqb y.id l.id ≡ t
-    → Found xs i l (Item.Here y)
-stands xs i l y r true e = (0, rw e (ap some omega),
-    ap (λ n. some (Item.Here record { id = n })) (eq_of_Passes-eqb y.id l.id (rw e tt)))
-stands xs i l y r false e = passed xs i l (Item.Here y) (rw e refl) r
+  pub Does-stays : (c : Items) (d : Loc) → Does π L F n c c (Inst.Move d d)
+  Does-stays c d g h ls e here = At.stays d here
 
-further : (xs : List Item) (i : ℕ) (l : Label) (y : Item) → Later xs i l → Found xs i l y
-further xs i l (Item.Inst z) r = passed xs i l _ refl r
-further xs i l (Item.Here z) r = stands xs i l z r (eqb z.id l.id) refl
-further xs i l (Item.Jmp z) r = passed xs i l _ refl r
-further xs i l (Item.Jcc c z) r = passed xs i l _ refl r
-further xs i l (Item.Call z) r = passed xs i l _ refl r
-further xs i l (Item.CallVia z) r = passed xs i l _ refl r
-further xs i l (Item.Tail z) r = passed xs i l _ refl r
-further xs i l (Item.AddrOf a z) r = passed xs i l _ refl r
-further xs i l (Item.Address a z) r = passed xs i l _ refl r
-further xs i l (Item.Entry a z) r = passed xs i l _ refl r
+  pub Does-Move : (c c' : Items) (d s : Loc) (o' : Op)
+      → PushesOp c c' o'
+      → Moves F d s o'
+      → Does π L F n c c' (Inst.Move d s)
+  Does-Move c c' d s o' p moves g h ls e here =
+      let (count, at) = pushed_at p.1 h in At.move _ at moves (rw count at here)
 
-found_Here : (xs : List Item) (i k : ℕ) (l : Label)
-    → get_elem? xs k ≡ some (Item.Here l)
-    → (k' : ℕ) × (here_in i xs l.id ≡ some (i + k')) × (get_elem? xs k' ≡ some (Item.Here l))
-found_Here [] i k l at = absurd (none-ne-some _ at)
-found_Here (x ∷ xs) i zero l at =
-    rw (some-injective x (Item.Here l) at)
-      (0, rw (true_of_Passes (eqb l.id l.id) (Passes-eqb_self l.id)) (ap some omega), refl)
-found_Here (x ∷ xs) i (suc k) l at = further xs i l x (found_Here xs (suc i) k l at)
+  pub Does-Address : (c c' : Items) (d : Reg) (to : ℕ)
+      → Pushes c c' (Item.Address d to)
+      → ¬ (d.n ≡ 4)
+      → Does π L F n c c' (Inst.Address d to)
+  Does-Address c c' d to p other g h ls e here =
+      let (count, at) = pushed_at p h in
+      At.address at (omega (h.real c.nitems d to at), other) (rw count at here)
 
-pub home_at : {items : List Item} (n : ℕ)
-    → Stand items
-    → (l : Label) (j : ℕ) → l.id < n
-    → Item_at items j (Item.Here l)
-    → homes n items l.id ≡ some j
-home_at {items} n s l j small here =
-    let (k, first, at) = found_Here items 0 j l here in
-    let same : j ≡ k = s.once l j k here at in
-    rw (true_of_Passes (ltb l.id n) (Passes-ltb l.id n small)) (first ∙ ap some omega)
+  pub does_call : (c b c' : Items) (f : FnId) (via : Bool)
+      → (π f.id).in_line ≡ false
+      → Cleared c b
+      → Pushes b c' (call_item via f)
+      → Sends F (π f.id)
+      → Does π L F n c c' (Inst.Call f)
+  does_call c b c' f via jumps clear p sends g h ls e here =
+      let (count, at) = pushed_at p h in
+      At.call via jumps (Clears-of clear (Finished-on p.grew h)) at sends (rw count at here)
+
+  pub does_call_bare : (c c' : Items) (f : FnId)
+      → (π f.id).in_line ≡ true
+      → Pushes c c' (Item.Call f)
+      → Sends F (π f.id)
+      → Does π L F n c c' (Inst.Call f)
+  does_call_bare c c' f stays p sends g h ls e here =
+      let (count, at) = pushed_at p h in At.call_bare stays at sends (rw count at here)
+
+  all_at : (xs : List Machine) (c c' g : Items)
+      → PushesAll xs c c'
+      → Finished c' g
+      → Finished c g × Insts_at (items_of g) xs c.nitems c'.nitems
+  all_at [] c c' g p h = (rw (← p) h, rw p refl)
+  all_at (x ∷ xs) c c' g p h =
+      let (h₁, rest) = all_at xs p.0 c' g p.2 h in
+      let (count, at) = pushed_at p.1 h₁ in (Finished-on p.1.grew h₁, (at, rw (← count) rest))
+
+  pub does_in_line : (c c' : Items) (f : FnId) (a : Step)
+      → (π f.id).step ≡ some a
+      → Suits a (π f.id)
+      → PushesAll (row a) c c'
+      → Sends F (π f.id)
+      → Does π L F n c c' (Inst.Call f)
+  does_in_line c c' f a is suits p sends g h ls e here =
+      At.in_line a is suits (all_at (row a) c c' g p h).1 sends here
+
+  -- what an operation does may wait for the encoder's word on it
+  pub Does-op_at : (c c' : Items) (o o' : Op)
+      → PushesOp c c' o'
+      → ((k : Coding) → Encodable (Machine.Op k o') → Same F o o')
+      → Does π L F n c c' (Inst.Op o)
+  Does-op_at c c' o o' p same g h ls e here =
+      let (count, at) = pushed_at p.1 h in
+      At.op _ at (same p.0 (h.encodes c.nitems (Machine.Op p.0 o') at)) (rw count at here)
+
+  pub Did-none : (c : Items) → Did π L F n c c []
+  Did-none c g h ls e here = here
+
+  pub Did-then : (c d d' : Items) (xs : List LowInst) (x : LowInst)
+      → Grew d d'
+      → Did π L F n c d xs
+      → Does π L F n d d' x
+      → Did π L F n c d' (xs ++ x ∷ [])
+  Did-then c d d' xs x grew did does g h ls e here =
+      rw (append_assoc xs [ x ] ls) (did g (Finished-on grew h) (x ∷ ls) e (does g h ls e here))
+
+  pub Did-aimed :
+      (c d d' : Items) (xs : List LowInst) (x : LowInst) (f : FnId) (w : Width) (m : Mem)
+      → Did π L F n c d xs
+      → Aims x m
+      → Loads w (π f.id)
+      → Pushes d d' (Item.Inst (load_from w m))
+      → Did π L F n c d' (xs ++ [ x, Inst.Call f ])
+  Did-aimed c d d' xs x f w m did aims loads p g h ls e here =
+      let (count, at) = pushed_at p h in
+      rw (append_assoc xs [ x, Inst.Call f ] ls) (
+        did g (Finished-on p.grew h) (x ∷ Inst.Call f ∷ ls) e
+          (At.aimed w aims loads at (rw count at here)))

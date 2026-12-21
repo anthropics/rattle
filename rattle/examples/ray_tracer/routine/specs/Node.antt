@@ -1,147 +1,147 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A ray meets a node's boxes.
+-- A step ends by taking the next link from a frame, and joining that link's queue.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.kernel.specs.Steps use
-    DEPTH, END, KEYS, LANES, LINK, NODES, WORDS, Words, at_node, column, put, put_lanes, ray_of
-from Rattle.kernel.specs.Tests use Numbers, bits, box_time, crossing, float, meets_box
-from Rattle.lanes.specs.Lanes use greater, lesser
+    CAUSE, DEAD, DEPTH, END, Hit, KEYS, LANES, LINK, NODES, PARTS, PLACE, TIME, WORDS, Words, count,
+    keys_of, least, nearest, pop, put, stop
+from Rattle.kernel.specs.Tests use float
+from Rattle.lanes.specs.Lanes use lt
+from Rattle.routine.specs.Call use link_at
 use Rattle.routine.specs.Code
 from Rattle.routine.specs.Code use by_width
-from Rattle.routine.specs.Masks use has_any
-from Rattle.routine.specs.Memory use loads, spreads, writes, writes_lanes
-from Rattle.routine.specs.Pop use pops
-from Rattle.routine.specs.Registers use At, During, Expects, IsLoaded, Turn, field, this
-from Rattle.routine.specs.Stages use Rest, begins, stage
+from Rattle.routine.specs.Masks use all_least, counted, finds, is_lane, least_occurs, low_bits
+from Rattle.routine.specs.Memory use closed, joins, put-same, reads_lanes, writes
+from Rattle.routine.specs.Registers use At, During, Expects, Turn, drops_out, field, if_not, if_so
 use Rattle.routine.specs.Vectors as V
-from Rattle.routine.specs.Vectors use Has, Holds, Says
-from RattleAssembly.Machine use after_label
+from Rattle.routine.specs.Vectors use Has, word
+from RattleAssembly.Proofs.Lanes use lane-lt
 from RattleAssembly.Proofs.Running use Contents, run, within
-from RattleAssembly.State use Registers, r8, rax
-from RattleIeee.Float use Float
-from native.Bool use ltb
-from native.List use drop, length
-from std.Bool use Bool, false, not, true
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from RattleAssembly.Scalar use ones, trailing_zeros
+from RattleAssembly.State use Registers, r10, r11, r14, r15, r9, rax, rbp, rbx, size32
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use cond, false, true
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-keeps_end : (w keys : Words) (top link : ℕ)
-    → w END ≡ put (NODES + top) link (put_lanes (KEYS + LANES * top) keys w) END
-unfolding put put_lanes
-keeps_end _ _ _ _ = grind_qf
-
-mod _ {it : Turn} {w : Words} (goal : Expects it (at_node it.run.call.tables w))
-    (shallow : w DEPTH < 16) where
-  abbrev box : ℕ → Numbers
-  box = column it.run.call.tables.boxes (w LINK / 8)
-
-  abbrev met : ℕ → Bool
-  met k = meets_box (ray_of w) (box k) (float (w END))
-
-  pushes : {s : Registers} {c : Contents}
+mod _ {it : Turn} where
+  enqueues : {w : Words} {s : Registers} {c : Contents}
+      → Expects it (w, true)
       → During it w s c
-      → IsLoaded it w s
-      → Has (s.vector 0) (λ k. bits (box_time (ray_of w) (box k)))
-      → Says (by_width s.vector s.mask 1) (λ k. not (met k))
-      → At it Code.PUSH s c
-  unfolding at_node
-  pushes (fixed, points, shows) (link, depth, small, end) soon missed =
-      let top = w DEPTH + 1 in
-      let any = ap (λ mask. ltb mask (2 ^ LANES - 1)) (V.signs missed) ∙ has_any met in
+      → s.general r11 % 2 ^ 32 ≡ w LINK
+      → At it Code.ENQUEUE s c
+  enqueues {w} {s} goal (fixed, points, shows) link =
+      let kind = w LINK % 8 in
+      let low = low_bits (s.general r11 % 2 ^ 32) ∙ ap (λ n. n % 8) link in
+      let size = points.has_queues.at kind 255 omega in
       run (
-        within 1 (WORDS * it.r + (KEYS + LANES * top)) (omega only (depth, shallow, points.own)) (
-          within 1 (WORDS * it.r + (NODES + top)) (omega only (depth, shallow, points.own)) (
-            pops goal (fixed, points,
-                writes
-                  (writes_lanes shows (KEYS + LANES * top) (omega only shallow)
-                    (V.or_dead met soon fixed.is_dead missed))
-                  (NODES + top) (omega only (link, small, shallow)))
-              (grind_qf only (any, depth, shallow)) (V.also end λ _ _. keeps_end w _ top _))))
+        within 2 (256 * kind + 255) (omega only (low, fixed.at_queues)) (
+          within 2 (256 * kind + it.old.queues kind 255) (omega only (low, size, fixed.at_queues)) (
+            within 2 (256 * kind + 255) (omega only (low, fixed.at_queues)) (
+              goal.later _ _ (fixed, points.next, closed shows,
+                joins points.has_queues kind it.r (omega only (size, points.own)))))))
 
-  abbrev Left : ℕ → Registers → Contents → Type 0
-  Left n = Rest (this it.run) (drop n (after_label Code.NODE Code.body.code))
+  takes : {w : Words} {s : Registers} {c : Contents} (depth k live soonest : ℕ)
+      → let place = (k + PARTS * w (NODES + depth)) % 2 ^ 32 in
+        let link = cond (eqb live 0) 7 (link_at it.run.call place % 2 ^ 32) in
+        let taken = put PLACE place (put (KEYS + LANES * depth + k) DEAD (put TIME soonest w)) in
+        Expects it (
+          cond
+            (ltb place (LANES * length it.run.call.tables.links))
+            (put LINK link (put DEPTH (depth - cond (ltb live 2) 1 0) taken), true)
+            (w, false))
+        → During it w s c
+        → depth ≤ 16 × (s.general rbp ≡ depth) × (s.general r15 ≡ s.general rbx + 4 * LANES * depth)
+        → k < LANES × (s.general rax ≡ k)
+        → s.general r14 ≡ live
+        → word 0 (s.vector 1) ≡ soonest
+        → At it Code.TAKE s c
+  takes {w} {s} {c} depth k live _ goal (fixed, points, shows) frame which left soon =
+      let place = (k + PARTS * w (NODES + depth)) % 2 ^ 32 in
+      let is_inside = ltb place (LANES * length it.run.call.tables.links) in
+      let node = c 1 (WORDS * it.r + (NODES + depth)) in
+      let lane = s.general rax % 2 ^ 32 in
+      let is : by_width (lane % 2 ^ 32 + node) (node * 2 % 2 ^ 32 % 2 ^ 32 + lane) % 2 ^ 32
+          ≡ place =
+        omega only (which, shows.own (NODES + depth) (omega only frame)) in
+      let link : cond (eqb (s.general r14) 0) (s.general r10) (c 4 place) % 2 ^ 32
+          ≡ cond (eqb live 0) 7 (link_at it.run.call place % 2 ^ 32) =
+        grind_qf only (left, fixed.is_seven, fixed.has_links place) in
+      run (
+        within 1 (WORDS * it.r + (NODES + depth)) (omega only (frame, points.own))
+          (λ outside.
+              drops_out (fixed, points, shows)
+                (if_not is_inside goal (grind_qf only (outside, is, fixed.at_links))),
+            λ inside.
+              let small : place < s.general r9 = grind_qf only (inside, is) in
+              field points TIME refl (
+                within 1 (WORDS * it.r + (KEYS + LANES * depth + k))
+                  (omega only (frame, which, points.own))
+                  (field points PLACE refl (
+                    within 4 place (omega only (small, is, fixed.at_links)) (
+                      field points DEPTH refl (
+                        field points LINK refl (
+                          enqueues (if_so is_inside goal (grind_qf only (small, fixed.at_links)))
+                            (fixed, points,
+                              writes
+                                (writes
+                                  (writes
+                                    (writes
+                                      (writes shows TIME
+                                        (omega only (soon, lane-lt size32 0 (s.vector 1))))
+                                      (KEYS + LANES * depth + k) (omega only (frame, which)))
+                                    PLACE (omega only is))
+                                  DEPTH (omega, grind_qf only (frame.0, frame.1, left)))
+                                LINK (omega only link))
+                            (link ∙ sym (put-same LINK _ _))))))))))
 
-  abbrev IsAtNode : Registers → Contents → Type 0
-  IsAtNode s c =
-      During it w s c
-      × IsLoaded it w s
-      × (w LINK / 8 < length it.run.call.tables.boxes
-          × (s.general rax ≡ s.general r8 + 24 * LANES * (w LINK / 8)))
-
-  abbrev enter : (axis k : ℕ) → Float
-  enter a k = lesser (crossing (ray_of w) (box k) a a) (crossing (ray_of w) (box k) a (3 + a))
-
-  abbrev exit : (axis k : ℕ) → Float
-  exit a k = greater (crossing (ray_of w) (box k) a a) (crossing (ray_of w) (box k) a (3 + a))
-
-  compares : (s : Registers) (c : Contents)
-      → IsAtNode s c
-      → Holds (s.vector 0) (λ k. greater (enter 0 k) (greater (enter 1 k) (enter 2 k)))
-      → Holds (s.vector 1) (λ k. lesser (exit 0 k) (lesser (exit 1 k) (exit 2 k)))
-      → Left 25 s c
-  unfolding box_time meets_box
-  compares _ _ (during, loaded, _) near far = record {
-    block =
-        pushes during loaded (V.time near during.0.is_zero)
-          (V.not_less (V.max near during.0.is_zero) (V.min far (V.floats loaded.3)));
-  }
-
-  along_x : (s : Registers) (c : Contents)
-      → IsAtNode s c
-      → Holds (s.vector 0) (λ k. greater (enter 1 k) (enter 2 k))
-      → Holds (s.vector 1) (λ k. lesser (exit 1 k) (exit 2 k))
-      → Left 16 s c
-  along_x _ _ ((fixed, points, shows), loaded, node) near far =
-      let ray = λ (k : ℕ) (h : ltb k WORDS ≡ true). V.floats (spreads shows k h) in
-      let face = loads fixed.has_boxes (w LINK / 8) node.0 in
-      let low = V.fused (ray 0 refl) (face 0 refl) (ray 3 refl) false true in
-      let high = V.fused (ray 0 refl) (face 3 refl) (ray 3 refl) false true in
-      let start = 6 * LANES * (w LINK / 8) in
-      stage 9 (
-        field points 0 refl (
-          field points 3 refl (
-            within 3 (start + LANES * 0) (omega only (node, fixed.at_boxes)) (
-              within 3 (start + LANES * 3) (omega only (node, fixed.at_boxes)) (
-                compares _ _ ((fixed, points, shows), loaded, node) (V.max (V.min low high) near)
-                  (V.min (V.max low high) far))))))
-
-  along_y : (s : Registers) (c : Contents)
-      → IsAtNode s c
-      → Holds (s.vector 0) (enter 2)
-      → Holds (s.vector 1) (exit 2)
-      → Left 7 s c
-  along_y _ _ ((fixed, points, shows), loaded, node) near far =
-      let ray = λ (k : ℕ) (h : ltb k WORDS ≡ true). V.floats (spreads shows k h) in
-      let face = loads fixed.has_boxes (w LINK / 8) node.0 in
-      let low = V.fused (ray 1 refl) (face 1 refl) (ray 4 refl) false true in
-      let high = V.fused (ray 1 refl) (face 4 refl) (ray 4 refl) false true in
-      let start = 6 * LANES * (w LINK / 8) in
-      stage 9 (
-        field points 1 refl (
-          field points 4 refl (
-            within 3 (start + LANES * 1) (omega only (node, fixed.at_boxes)) (
-              within 3 (start + LANES * 4) (omega only (node, fixed.at_boxes)) (
-                along_x _ _ ((fixed, points, shows), loaded, node) (V.max (V.min low high) near)
-                  (V.min (V.max low high) far))))))
-
-  pub meets_node : {s : Registers} {c : Contents}
+  pub pops : {w : Words} {depth : ℕ} {s : Registers} {c : Contents}
+      → Expects it (pop it.run.call.tables depth w)
       → During it w s c
-      → IsLoaded it w s
-      → w LINK / 8 < length it.run.call.tables.boxes
-        × (s.general rax ≡ s.general r8 + 24 * LANES * (w LINK / 8))
-      → At it Code.NODE s c
-  meets_node (fixed, points, shows) loaded node =
-      let ray = λ (k : ℕ) (h : ltb k WORDS ≡ true). V.floats (spreads shows k h) in
-      let face = loads fixed.has_boxes (w LINK / 8) node.0 in
-      let low = V.fused (ray 2 refl) (face 2 refl) (ray 5 refl) false true in
-      let high = V.fused (ray 2 refl) (face 5 refl) (ray 5 refl) false true in
-      let start = 6 * LANES * (w LINK / 8) in
-      begins (
-        stage 7 (
-          field points 2 refl (
-            field points 5 refl (
-              within 3 (start + LANES * 2) (omega only (node, fixed.at_boxes)) (
-                within 3 (start + LANES * 5) (omega only (node, fixed.at_boxes)) (
-                  along_y _ _ ((fixed, points, shows), loaded, node) (V.min low high)
-                    (V.max low high)))))))
+      → depth ≤ 16 × (s.general rbp ≡ depth)
+      → Has (s.vector 12) (λ _. w END)
+      → At it Code.POP s c
+  unfolding pop
+  pops {w} {depth} goal (fixed, points, shows) frame end =
+      let keys = keys_of w depth in
+      let live = λ (k : ℕ). lt (float (keys k)) (float (w END)) in
+      let is_least = λ (k : ℕ). eqb (least keys) (keys k) in
+      let all = reads_lanes shows (KEYS + LANES * depth) (omega only frame) in
+      let half = V.lower all (V.swapped all 0x4e) in
+      let four = V.choose half (V.lower half (V.swapped half 0xb1)) in
+      let two = V.lower four (V.shuffled four 0x4e) in
+      let one = V.also (V.lower two (V.shuffled two 0xb1)) (all_least keys) in
+      run (
+        within 1 (WORDS * it.r + (KEYS + LANES * depth)) (omega only (frame, points.own)) (
+          takes depth (nearest keys) (count live) (least keys) goal (fixed, points, shows)
+            (omega only (frame, points.own)) (is_lane is_least,
+              ap (trailing_zeros 64) (V.signs (V.equal one all))
+                ∙ finds is_least (least_occurs keys))
+            (ap (ones 64) (V.signs (V.less (V.floats all) (V.floats end))) ∙ counted live)
+            (one.at 0 omega)))
+
+  pub stops : {w : Words} {hit : Hit} {s : Registers} {c : Contents}
+      → Expects it (stop it.run.call.tables it.run.call.enough hit w)
+      → During it (put CAUSE hit.1 w) s c
+      → w DEPTH < 16 × (s.general rbp ≡ w DEPTH)
+      → Has (s.vector 12) (λ _. hit.0)
+      → At it Code.STOP s c
+  unfolding stop
+  stops {hit} {s} goal (fixed, points, shows) frame end =
+      let is_enough = ltb hit.0 it.run.call.enough in
+      let is = end.at 0 omega in
+      let new =
+        writes shows END {n = word 0 (s.vector 12) % 2 ^ 32} {x = hit.0}
+          (omega only (is, lane-lt size32 0 (s.vector 12))) in
+      run (
+        field points END refl (
+          within 7 4 (omega only fixed.on_stack)
+            (λ h.
+                drops_out (fixed, points, new)
+                  (if_so is_enough goal (grind_qf only (h, is, fixed.on_stack))),
+              λ h.
+                pops (if_not is_enough goal (grind_qf only (h, is, fixed.on_stack)))
+                  (fixed, points, new) (omega only frame)
+                  (V.also end λ _ _. sym (put-same END _ _)))))

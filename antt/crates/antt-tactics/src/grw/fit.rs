@@ -1,570 +1,498 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An entry at a place or a statement: what its arguments are, held to their types before anything is computed with them.
+//! The list of `grw`: what each entry states, and what it is by the shape of that.
 
-use super::laws::{Kind, Law, Link, Relations, stages, written_binder};
-use crate::matcher::{Binds, HeldBack, LooksUp};
-use crate::tc::Tc;
-use crate::written::{How, Written};
-use antt_values::{At, Binder, Cx, Level, Map, Name, Set, Tm, Val, View};
+use crate::added::*;
+use crate::lemma::Lemma;
+use crate::list::{Entry, Function, Is};
+use crate::matcher::{Frame, Key, Spine, Var, Vars};
+use crate::no::{Class, Part};
+use crate::rules::quoted;
+use crate::{No, Res, Tc};
+use antt_tree::Place;
+use antt_tree::finding::Kind as Refusal;
+use antt_tree::syntax::TmId;
+use antt_values::{Cx, DefId, Name, Val, View};
 
-/// How many choices of levels that stand under binders are tried.
-const GUESSES: usize = 4;
-
-/// What lasts for a call.
-pub struct Call<'l> {
-    pub laws: &'l [Law],
-    relations: &'l Relations,
-    written: Written,
-    typed: Map<Val, Val>,
-    /// its `wanted` is raised if a fit at the recursive call that a fired clause has left was refused
-    pub fired: HeldBack,
-    /// an instance was looked up in vain
-    pub missed: bool,
+/// What tells one relation from another.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Former {
+    Declared([u32; 3]),
+    Defined(DefId),
+    Bound(u32),
+    /// a field, of whatever record
+    Field(Name),
 }
 
-/// An instance of a listed law: its head with levels chosen, and a value for each argument.
-pub struct Instance {
-    pub law: usize,
-    pub head: Tm,
-    ty: Val,
-    pub values: Vec<Val>,
-    pub types: Vec<Val>,
-    pub end: Val,
-    /// The premises that are to be proved. Each has for its value a variable of `inner`, which `end` may name where that computes away.
-    pub open: Vec<usize>,
-    inner: Cx,
-    /// the instances that were looked up
-    looked_up: Vec<usize>,
-}
-
-/// Why an entry that fits in shape does not apply.
-pub enum Unfit {
-    NotShown(usize),
-    OfAnotherType(usize),
-    /// a level is not found, or it states something else than is wanted
-    Untold,
-}
-
-/// A premise that is to be proved by rewriting one of its sides, under the binders that have been entered.
-pub struct Wanted<'w> {
-    pub of: &'w Instance,
-    pub premise: usize,
-    /// the argument that is its other side
-    pub far: usize,
-    pub bound: &'w [Val],
-    pub names: &'w [Name],
-    /// the premise with the old side at both ends
-    pub statement: Val,
-}
-
-/// A part of a goal that a rule or congruence may rewrite.
-pub struct Site<'w> {
-    pub cx: Cx,
-    pub old: Val,
-    pub ty: Val,
-    /// it is the right side of what is wanted
-    pub back: bool,
-    pub wanted: Wanted<'w>,
-}
-
-/// A rewriting of one part: the new part, and the proof that relates it to the old one.
-#[derive(Clone, Copy)]
-pub struct Step {
-    pub new: Val,
-    pub proof: Tm,
-    pub states: Val,
-}
-
-/// An entry with terms for its arguments.
-pub type Applied = (Instance, Vec<Tm>);
-
-/// Whether what is open in the value stands bare, applied, or under constructors and records. For any other value the call waits.
-fn is_open_in_sight(tc: &mut Tc, v: Val) -> bool {
-    let (mut todo, mut seen) = (vec![v], Set::default());
-    while let Some(v) = todo.pop() {
-        if !v.meta() || !seen.insert(v) {
-            continue;
-        }
-        let v = tc.m.force(v);
-        match tc.m.view(v) {
-            View::Con(_, parts) | View::Rec(_, parts) => todo.extend(parts.iter()),
-            View::Blank(..) => {}
-            View::App(f, _) if matches!(tc.m.view(f), View::Blank(..)) => {}
-            _ if tc.m.first_open(v).is_some() => return false,
-            _ => {}
-        }
-    }
-    true
-}
-
-/// Whether `v` has the type, and what is open in it is in sight. For what a step has built; what a match proposes goes through `holds`.
-pub fn is_of(tc: &mut Tc, cx: Cx, v: Val, ty: Val) -> bool {
-    is_open_in_sight(tc, v) && tc.is_of(cx, v, ty)
-}
-
-fn abstracted(tc: &mut Tc, names: &[Name], body: Tm) -> Tm {
-    (names.iter().rev()).fold(body, |t, &x| tc.m.out().lam(x, Binder::Term, t))
-}
-
-/// What a function type ends in at these arguments.
-fn beneath(tc: &mut Tc, ty: Val, bound: &[Val]) -> Option<Val> {
-    let next = |ty, &x| tc.term_pi(ty).map(|it| tc.m.pi_cod(it.1, x));
-    bound.iter().try_fold(ty, next)
-}
-
-impl Instance {
-    fn of(law: usize, head: Tm, ty: Val, cx: Cx) -> Instance {
-        Instance {
-            law,
-            head,
-            ty,
-            values: Vec::new(),
-            types: Vec::new(),
-            end: ty,
-            open: Vec::new(),
-            inner: cx,
-            looked_up: Vec::new(),
-        }
-    }
-
-    fn leaves(&mut self, tc: &mut Tc, k: usize, dom: Val) -> Val {
-        let (inner, proof) = tc.m.assume(self.inner, dom);
-        self.open.push(k);
-        self.inner = inner;
-        proof
-    }
-
-    fn takes(&mut self, tc: &mut Tc, (dom, pi): (Val, Val), v: Val) {
-        self.values.push(v);
-        self.types.push(dom);
-        self.end = tc.m.pi_cod(pi, v);
-    }
-
-    /// With each value written as it stands.
-    pub fn applied(self, tc: &mut Tc, cx: Cx) -> Applied {
-        let both = self.values.iter().zip(&self.types);
-        let args = both.map(|(&v, &ty)| tc.m.quote_at(cx, v, ty)).collect();
-        (self, args)
-    }
-}
-
-/// What is known of an entry's arguments and levels while they are sought.
+/// A type that applies a relation to two sides.
 #[derive(Clone)]
-pub struct Notes<'l> {
-    law: &'l Law,
-    b: Binds,
-    /// how many notes have had their types read
-    read: usize,
-    guesses: Vec<(u32, Level)>,
+pub struct Stated {
+    pub whole: Val,
+    pub former: Former,
+    /// of a field, what the record comes from, if that has a name
+    pub head: Option<Former>,
+    /// what carries the relation's levels, if it has any
+    carrier: Option<Val>,
+    /// what stands before the sides: the arguments, or the field itself
+    before: Vec<Val>,
+    pub sides: [Val; 2],
+    /// the variable of a pattern whose field the relation is
+    field_of: Option<Key>,
 }
 
-impl<'l> Notes<'l> {
-    pub fn of(law: &'l Law) -> Self {
-        Notes {
-            law,
-            b: Binds::default(),
-            read: 0,
-            guesses: Vec::new(),
-        }
+impl Stated {
+    pub fn is_like(&self, other: &Stated) -> bool {
+        (self.former, self.before.len()) == (other.former, other.before.len())
     }
 
-    pub fn value(&self, k: usize) -> Option<Val> {
-        self.b.of(self.law.vars[k].key)
-    }
-
-    pub fn forget(&mut self, k: usize) {
-        let had = self.b.terms.len();
-        self.b.terms.retain(|it| it.0 != self.law.vars[k].key);
-        self.read -= had - self.b.terms.len();
-    }
-
-    pub fn note(&mut self, k: usize, v: Val) {
-        self.b.terms.push((self.law.vars[k].key, v));
-    }
-
-    /// The links of which just one end is noted, each with whether that is the right one. Until a part is rewritten, its other end is the same.
-    pub fn parts(&mut self) -> Vec<(Link, bool)> {
-        let part = |&link: &Link| {
-            let [left, right] = link.ends.map(|k| self.value(k).is_some());
-            (left != right).then_some((link, right))
+    /// The relation as a function of its sides.
+    pub fn relation(&self, tc: &mut Tc, cx: Cx) -> Option<Val> {
+        let Former::Declared(_) = self.former else {
+            let spine = tc.spine(self.whole)?;
+            return Some(tc.cut(&spine, spine.frames.len() - 2));
         };
-        let parts = Vec::from_iter(self.law.links.iter().filter_map(part));
-        for (link, back) in &parts {
-            let [near, far] = link.ends_from(*back);
-            if let (Some(v), None) = (self.value(near), self.value(far)) {
-                self.note(far, v);
-            }
-        }
-        parts
+        let former = tc.m.constant_node(self.whole);
+        let former = tc.m.eval_in(cx.env, former);
+        Some(tc.m.apps(former, self.before.iter().copied()))
     }
 
-    /// Whether an argument has no note that is neither among these nor an instance.
-    pub fn lack_more_than(&self, these: &[usize]) -> bool {
-        let aside = |k| these.contains(&k) || self.law.is_an_instance(k);
-        (0..self.law.vars.len()).any(|k| !aside(k) && self.value(k).is_none())
+    /// What stands before the sides of the two, pair by pair; levels as their universes.
+    pub fn beside(&self, tc: &mut Tc, other: &Stated) -> Vec<(Val, Val)> {
+        let levels = [self, other].map(|it| it.carrier.map(|it| tc.m.levels_at(it)));
+        let [mine, its] = levels.map(|it| it.map_or(&[][..], |it| tc.m.terms.levels(it)));
+        let universes = |(&p, &l)| (tc.m.universe_at(p), tc.m.universe_at(l));
+        let args = self
+            .before
+            .iter()
+            .copied()
+            .zip(other.before.iter().copied());
+        mine.iter().zip(its).map(universes).chain(args).collect()
     }
+}
 
-    /// Each argument and level is found, but for premises that are to be proved and the ends of links.
-    fn is_whole(&self) -> bool {
-        let linked = |k| self.law.links.iter().any(|it| it.ends.contains(&k));
-        let found = |k| self.law.is_proved(k) || linked(k) || self.value(k).is_some();
-        (0..self.law.vars.len()).all(found) && self.b.has_each_of(&self.law.function.levels)
-    }
+/// The relations in which a listed transitivity ends.
+#[derive(Default)]
+pub struct Relations(Vec<Former>);
 
-    /// What pairs tell, if all of them fit; then those of them that have binders unread.
-    fn reads(
-        &mut self,
-        tc: &mut Tc,
-        cx: Cx,
-        mut pairs: Vec<(Val, Val)>,
-        types: bool,
-    ) -> Option<Vec<(Val, Val)>> {
-        let (mut more, mut fit) = (self.b.clone(), true);
-        more.in_a_type = types;
-        pairs.retain(|&pair| {
-            more.unread = false;
-            fit = fit && tc.instance(cx, self.law.pattern(), pair, &mut more);
-            more.unread
+fn is_a_where_call(tc: &mut Tc, v: Val) -> bool {
+    let called = (v.waits() && !tc.locals.is_empty()).then(|| tc.called(v));
+    let at = called
+        .flatten()
+        .and_then(|d| tc.locals.iter().position(|&it| it == d));
+    at.is_some_and(|k| tc.local_rows[k].of.is_some())
+}
+
+/// The statement that a folded type is, as it stands.
+fn stated(tc: &mut Tc, whole: Val) -> Option<Stated> {
+    if let Some((carrier, args, [kind, item, sort])) = tc.constant(whole) {
+        // (a data type or a record type)
+        let n = args
+            .len()
+            .checked_sub(2)
+            .filter(|_| kind == 0 || kind == 2)?;
+        return Some(Stated {
+            whole,
+            former: Former::Declared([kind, item, sort]),
+            head: None,
+            carrier: Some(carrier),
+            before: args.to(n).to_vec(),
+            sides: [args.get(n), args.get(n + 1)],
+            field_of: None,
         });
-        (more.in_a_type, more.unread) = (false, self.b.unread);
-        fit.then(|| self.b = more).map(|()| pairs)
     }
-
-    /// The type of the next note against its argument's, if the value tells one. None: all have been read.
-    fn next_type_fits(&mut self, tc: &mut Tc, cx: Cx) -> Option<bool> {
-        let &(key, v) = self.b.terms.get(self.read)?;
-        self.read += 1;
-        let var = self.law.vars.iter().find(|it| it.key == key)?;
-        let its = tc.type_in(cx, v);
-        Some(its.is_none_or(|its| self.reads(tc, cx, vec![(var.ty, its)], true).is_some()))
-    }
-
-    fn by_types(&mut self, tc: &mut Tc, cx: Cx) {
-        while !self.is_whole() && self.next_type_fits(tc, cx).is_some() {}
-    }
-
-    /// What stands before the sides, at each unfolding at which both apply one relation; then what shows under binders there, of which the
-    /// levels are guesses. None if it differs.
-    fn by_what_is_wanted(&mut self, tc: &mut Tc, cx: Cx, wanted: Val) -> Option<()> {
-        let (own, mut unread) = (stages(tc, self.law.end.whole), Vec::new());
-        for there in stages(tc, wanted) {
-            for here in own.iter().filter(|it| it.is_like(&there)) {
-                if self.is_whole() {
-                    return Some(());
-                }
-                let pairs = here.beside(tc, &there);
-                match self.reads(tc, cx, pairs, false) {
-                    Some(more) => unread.extend(more),
-                    None => (here.head != there.head).then_some(())?,
-                }
-                self.by_types(tc, cx);
+    let spine = tc.spine(whole)?;
+    let &[ref front @ .., Frame::App(left), Frame::App(right)] = &spine.frames[..] else {
+        return None;
+    };
+    let own = tc.key_of(spine.head);
+    let (named, carrier) = match tc.m.view(spine.head) {
+        View::Call(d, ..) | View::Rigid(d, ..) => (Some(Former::Defined(d)), Some(spine.head)),
+        View::Var(l) if own.is_none() => (Some(Former::Bound(l)), None),
+        _ => (None, None),
+    };
+    let (former, head, carrier, before) =
+        match front.iter().rfind(|it| !matches!(it, Frame::App(_))) {
+            None => (
+                named?,
+                None,
+                carrier,
+                spine.arguments().take(front.len()).collect(),
+            ),
+            Some(&Frame::Proj(label)) => {
+                let field = tc.cut(&spine, front.len());
+                (Former::Field(label), named, None, vec![field])
             }
-        }
-        for pair in unread {
-            if self.is_whole() {
-                break;
-            }
-            let (terms, levels, misfit) = tc.beneath(cx, self.law.pattern(), pair, &self.b);
-            if !misfit {
-                self.b.terms.extend(terms);
-                self.guesses.extend(levels);
-                self.by_types(tc, cx);
-            }
-        }
-        Some(())
-    }
-
-    /// The levels that are noted, or that joins show; and whether these are all.
-    pub fn levels(&self, tc: &mut Tc, cx: Cx) -> (Vec<(u32, Level)>, bool) {
-        let function = &self.law.function;
-        let known = match self.b.has_each_of(&function.levels) {
-            true => self.b.levels.clone(),
-            false => (self.b).levels_at_last(tc, cx, function.ty, &function.levels, &[]),
+            Some(_) => return None,
         };
-        let all = (function.levels.iter()).all(|p| known.iter().any(|it| it.0 == *p));
-        (known, all)
-    }
+    Some(Stated {
+        whole,
+        former,
+        head,
+        carrier,
+        before,
+        sides: [left, right],
+        field_of: own.filter(|_| matches!(front[..], [Frame::Proj(_), ..])),
+    })
+}
 
-    /// The choices for the levels that are open, the first guesses first.
-    fn choices(&self, known: &[(u32, Level)]) -> Vec<Vec<(u32, Level)>> {
-        let mut all = vec![known.to_vec()];
-        let open = |p: &&u32| known.iter().all(|it| it.0 != **p);
-        for &p in self.law.function.levels.iter().filter(open) {
-            let mut once = Vec::new();
-            for &it in self.guesses.iter().filter(|it| it.0 == p) {
-                once.extend((!once.contains(&it)).then_some(it));
-            }
-            let with =
-                |had: &Vec<_>| Vec::from_iter(once.iter().map(|&it| [had, &[it][..]].concat()));
-            all = all.iter().flat_map(with).take(GUESSES).collect();
+/// Folded, with the calls of `where` functions at its head opened.
+fn as_written(tc: &mut Tc, ty: Val) -> Val {
+    let mut v = tc.fold(ty);
+    while is_a_where_call(tc, v) {
+        v = tc.unfolding(v);
+    }
+    v
+}
+
+/// Goes through the unfoldings of a type until `each` has an answer.
+fn unfoldings<T>(
+    tc: &mut Tc,
+    ty: Val,
+    mut each: impl FnMut(Option<Stated>) -> Option<T>,
+) -> Option<T> {
+    let mut v = as_written(tc, ty);
+    loop {
+        if let found @ Some(_) = each(stated(tc, v)) {
+            return found;
         }
-        all
+        v.waits().then_some(())?;
+        let next = tc.unfolding(v);
+        v = as_written(tc, next);
     }
 }
 
-impl<'l> Call<'l> {
-    pub fn new(laws: &'l [Law], relations: &'l Relations) -> Self {
-        Call {
-            laws,
-            relations,
-            written: Written::default(),
-            typed: Map::default(),
-            fired: HeldBack::default(),
-            missed: false,
+/// The name, the domain and the head form of a function type.
+pub fn binder(tc: &mut Tc, ty: Val) -> Option<(Name, Val, Val)> {
+    let (dom, pi) = tc.term_pi(ty)?;
+    Some((tc.m.terms.binder(tc.m.text_in(pi)), dom, pi))
+}
+
+/// The same of a type that is written as one.
+pub fn written_binder(tc: &mut Tc, ty: Val) -> Option<(Name, Val, Val)> {
+    let ty = as_written(tc, ty);
+    binder(tc, Some(ty).filter(|it| !it.waits())?)
+}
+
+/// The statements among the unfoldings of a type.
+pub fn stages(tc: &mut Tc, ty: Val) -> Vec<Stated> {
+    let mut all = Vec::new();
+    unfoldings(tc, ty, |it| {
+        all.extend(it);
+        None::<()>
+    });
+    all
+}
+
+impl Relations {
+    /// The type at the first unfolding that shows a listed relation; else as it is written.
+    pub fn read(&self, tc: &mut Tc, ty: Val) -> Option<Stated> {
+        let mut written = None;
+        let listed = unfoldings(tc, ty, |it| match it {
+            Some(it) if self.0.contains(&it.former) => Some(Some(it)),
+            it if self.0.is_empty() => Some(it),
+            it => {
+                written.get_or_insert(it);
+                None
+            }
+        });
+        listed.or(written).flatten()
+    }
+
+    fn shows_in(&self, tc: &mut Tc, ty: Val) -> bool {
+        let listed = |it: Option<Stated>| it.filter(|it| self.0.contains(&it.former));
+        !self.0.is_empty() && unfoldings(tc, ty, listed).is_some()
+    }
+}
+
+/// A premise whose sides are two arguments of its entry, under so many binders of its own.
+#[derive(Clone, Copy)]
+pub struct Link {
+    pub premise: usize,
+    pub ends: [usize; 2],
+    pub under: u32,
+}
+
+impl Link {
+    /// The end on this side, then the other.
+    pub fn ends_from(&self, right: bool) -> [usize; 2] {
+        [right, !right].map(|it| self.ends[usize::from(it)])
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Reflexivity,
+    /// the arguments that are its sides, the one between them, and the premises on the left and on the right
+    Transitivity {
+        sides: [usize; 2],
+        middle: usize,
+        premises: [usize; 2],
+    },
+    Congruence,
+    Rule,
+}
+
+/// An entry's type, with a variable for each argument.
+pub struct Telescope {
+    pub lemma: Lemma,
+    pub function: Function,
+    pub vars: Vec<Var>,
+    pub names: Vec<Name>,
+    /// of each argument, whether the text after it names it
+    named: Vec<bool>,
+    /// what is left of the type before each argument, and after the last
+    rests: Vec<Val>,
+    /// of each argument, whether nothing after it depends on it
+    premise: Vec<bool>,
+}
+
+/// An entry and its statement; `vars` ends where the statement begins.
+pub struct Law {
+    /// with its mark
+    pub text: TmId,
+    pub at: Place,
+    pub back: bool,
+    of: Telescope,
+    /// the text names a premise, in a place that computes away
+    pub names_a_premise: bool,
+    pub end: Stated,
+    pub links: Vec<Link>,
+    pub kind: Kind,
+}
+
+impl std::ops::Deref for Law {
+    type Target = Telescope;
+    fn deref(&self) -> &Telescope {
+        &self.of
+    }
+}
+
+impl Law {
+    /// Its relation is a field of an argument in `⦃ ⦄`.
+    pub fn is_of_its_instance(&self) -> bool {
+        let of = (self.vars.iter()).position(|it| self.end.field_of == Some(it.key));
+        of.is_some_and(|k| self.is_an_instance(k))
+    }
+}
+
+fn variable(tc: &mut Tc, ty: Val) -> (Var, Val) {
+    let (level, x) = tc.rigid(ty);
+    let key = Key::Rigid(level);
+    (Var { key, own: 0, ty }, x)
+}
+
+/// The argument at the head of the value, and what is done to it.
+fn headed_by(tc: &mut Tc, vars: &[Var], v: Val) -> Option<(usize, Spine)> {
+    let v = tc.fold(v);
+    let spine = tc.spine(v).filter(|_| !v.waits())?;
+    let key = tc.key_of(spine.head)?;
+    Some((vars.iter().position(|it| it.key == key)?, spine))
+}
+
+/// The number of the argument `x`, if the value is `x` at `bound` and no more.
+fn argument(tc: &mut Tc, vars: &[Var], v: Val, bound: &[Val]) -> Option<usize> {
+    let (k, spine) = headed_by(tc, vars, v)?;
+    let mut pairs = spine.frames.iter().zip(bound);
+    let applied =
+        |(frame, &x): (&Frame, &Val)| matches!(*frame, Frame::App(it) if tc.fold(it) == x);
+    (spine.frames.len() == bound.len() && pairs.all(applied)).then_some(k)
+}
+
+impl Telescope {
+    pub fn pattern(&self) -> Vars<'_> {
+        Vars::new(&self.vars, &self.function.levels, true)
+    }
+
+    pub fn is_an_instance(&self, k: usize) -> bool {
+        self.function.in_brackets.get(k) == Some(&true)
+    }
+
+    /// It is a premise that no look-up fills.
+    pub fn is_proved(&self, k: usize) -> bool {
+        self.premise[k] && !self.is_an_instance(k)
+    }
+
+    /// It has no argument and no level.
+    pub fn is_closed(&self) -> bool {
+        self.vars.is_empty() && self.function.levels.is_empty()
+    }
+
+    fn of(tc: &mut Tc, lemma: Lemma, function: Function) -> Telescope {
+        let (mut vars, mut names, mut named) = (Vec::new(), Vec::new(), Vec::new());
+        let mut rests = vec![function.ty];
+        while let Some((name, dom, pi)) = binder(tc, rests[vars.len()]) {
+            let (var, x) = variable(tc, dom);
+            names.push(name);
+            named.push(tc.mentions_its_variable(pi));
+            rests.push(tc.m.pi_cod(pi, x));
+            vars.push(var);
         }
-    }
-
-    /// In normal form, with calls folded.
-    pub fn write(&mut self, tc: &mut Tc, cx: Cx, v: Val, ty: Val) -> Tm {
-        self.written.of(tc, cx, (v, ty), How::Folded)
-    }
-
-    /// As [`is_of`], for what a match proposes: the parts of a value that has been held need no second check.
-    fn holds(&mut self, tc: &mut Tc, cx: Cx, v: Val, ty: Val) -> bool {
-        is_open_in_sight(tc, v) && tc.held_in_turn(cx, (v, ty), &mut self.typed, true)
-    }
-
-    /// The first reading of pairs of a pattern and a value, and of the types of what it finds.
-    fn fits(&self, tc: &mut Tc, cx: Cx, law: &'l Law, pairs: &[(Val, Val)]) -> Option<Notes<'l>> {
-        let (mut notes, fired) = (Notes::of(law), Some(&self.fired));
-        let looks = LooksUp {
-            fired,
-            ..LooksUp::default()
+        let premise = match vars.is_empty() {
+            true => Vec::new(),
+            false => tc.premises_of(&lemma, function.ty, &[]),
         };
-        for &pair in pairs {
-            (looks.instance(tc, cx, law.pattern(), pair, &mut notes.b)).then_some(())?;
+        Telescope {
+            lemma,
+            function,
+            vars,
+            names,
+            named,
+            rests,
+            premise,
         }
-        while let Some(fits) = notes.next_type_fits(tc, cx) {
-            fits.then_some(())?;
-        }
-        Some(notes)
     }
 
-    /// A side of a rule or congruence at a place.
-    pub fn fits_at(&self, tc: &mut Tc, law: &'l Law, right: bool, at: &Site) -> Option<Notes<'l>> {
-        let side = law.end.sides[usize::from(right)];
-        self.fits(tc, at.cx, law, &[(side, at.old)])
+    fn links(&self, tc: &mut Tc, relations: &Relations, n: usize) -> Vec<Link> {
+        let link = |premise: usize| {
+            let (mut ty, mut bound) = (self.vars[premise].ty, Vec::new());
+            while let Some((_, dom, pi)) = written_binder(tc, ty) {
+                bound.push(variable(tc, dom).1);
+                ty = tc.m.pi_cod(pi, bound[bound.len() - 1]);
+            }
+            let [a, b] = relations.read(tc, ty)?.sides;
+            let vars = &self.vars[..premise];
+            let ends = [
+                argument(tc, vars, a, &bound)?,
+                argument(tc, vars, b, &bound)?,
+            ];
+            let under = bound.len() as u32;
+            (ends[0] != ends[1]).then_some(Link {
+                premise,
+                ends,
+                under,
+            })
+        };
+        let proved = (0..n).filter(|&k| self.is_proved(k));
+        proved.filter_map(link).collect()
     }
 
-    /// A transitivity or reflexivity at a statement. A law that is stated of a field of its instance may fit side by side.
-    pub fn fits_all_of(&self, tc: &mut Tc, cx: Cx, law: &'l Law, goal: Val) -> Option<Notes<'l>> {
-        let whole = self.fits(tc, cx, law, &[(law.end.whole, goal)]);
-        if whole.is_some() || !law.is_of_its_instance() {
-            return whole;
-        }
-        let ([a, b], [x, y]) = (law.end.sides, self.relations.read(tc, goal)?.sides);
-        self.fits(tc, cx, law, &[(a, x), (b, y)])
-    }
-
-    /// Goes on to what the side at the place has not shown at first. None: the entry states something else than is wanted there. `read` is
-    /// raised if the answer turns on that.
-    pub fn seek(
+    /// Of an entry that ends after `n` arguments and has these two for its sides.
+    fn chain(
         &self,
         tc: &mut Tc,
-        (notes, right): (&mut Notes, bool),
-        at: &Site,
-        read: &mut bool,
-    ) -> Option<()> {
-        let (cx, law) = (at.cx, notes.law);
-        notes.by_types(tc, cx);
-        if !notes.is_whole() {
-            *read = true;
-            notes.by_what_is_wanted(tc, cx, at.wanted.statement)?;
-        }
-        let side = (law.end.sides[usize::from(right)], at.old);
-        if !notes.is_whole() && tc.read_on_late(cx, law.pattern(), side, &mut notes.b) {
-            notes.by_types(tc, cx);
-        }
-        Some(())
+        relations: &Relations,
+        n: usize,
+        sides: [usize; 2],
+    ) -> Option<Kind> {
+        let links = self.links(tc, relations, n);
+        let mut from_the_left = links.iter().filter(|it| it.ends[0] == sides[0]);
+        from_the_left.find_map(|first| {
+            let middle = first.ends[1];
+            let second = links.iter().find(|it| it.ends == [middle, sides[1]])?;
+            Some(Kind::Transitivity {
+                sides,
+                middle,
+                premises: [first.premise, second.premise],
+            })
+        })
     }
 
-    /// The entry at what the notes hold. `at`: the place, and whether the entry's right side stands there. A guessed level has to make the
-    /// entry state what is wanted there; with no place, no guess serves.
-    pub fn settled(
-        &mut self,
+    /// What it is if it ends so after `n` arguments. `Err`: why it is nothing.
+    fn kind(
+        &self,
         tc: &mut Tc,
-        cx: Cx,
-        (law, mut notes): (usize, Notes),
-        at: Option<(&Site, bool)>,
-    ) -> Result<Instance, Unfit> {
-        notes.by_types(tc, cx);
-        let values = Vec::from_iter((0..notes.law.vars.len()).map(|k| notes.value(k)));
-        let (levels, all) = notes.levels(tc, cx);
-        if all {
-            return self.held(tc, cx, law, &levels, &values);
-        }
-        let serves = |levels: Vec<_>| {
-            let instance = self.held(tc, cx, law, &levels, &values).ok()?;
-            self.states_what_is_wanted(tc, &instance, at?)
-                .map(|()| instance)
+        relations: &Relations,
+        (n, end): (usize, &Stated),
+    ) -> Result<(Kind, Vec<Link>), &'static str> {
+        let vars = &self.vars[..n];
+        let kind = match end.sides.map(|it| argument(tc, vars, it, &[])) {
+            [Some(a), Some(b)] if a == b => Kind::Reflexivity,
+            [Some(a), Some(b)] => (self.chain(tc, relations, n, [a, b])).ok_or("FitsEverything")?,
+            [None, None] => Kind::Congruence,
+            _ => Kind::Rule,
         };
-        let mut choices = notes.choices(&levels).into_iter();
-        choices.find_map(serves).ok_or(Unfit::Untold)
-    }
-
-    /// In their order, each value is held to its type, and each instance that is not found is looked up.
-    fn held(
-        &mut self,
-        tc: &mut Tc,
-        cx: Cx,
-        law: usize,
-        levels: &[(u32, Level)],
-        found: &[Option<Val>],
-    ) -> Result<Instance, Unfit> {
-        let it = &self.laws[law];
-        let level = |p: &u32| levels.iter().find(|it| it.0 == *p).expect("a level").1;
-        let own = Vec::from_iter(it.function.levels.iter().map(level));
-        let head = tc.lemma_term(&it.lemma, cx.depth, &own);
-        let ty = match own.is_empty() {
-            true => it.function.ty,
-            false => tc.type_of_lemma(cx, head).ok_or(Unfit::Untold)?,
+        let links = match kind {
+            Kind::Congruence => self.links(tc, relations, n),
+            _ => return Ok((kind, Vec::new())),
         };
-        let mut instance = Instance::of(law, head, ty, cx);
-        for (k, &found) in found.iter().enumerate() {
-            let (dom, pi) = self.next(tc, cx, &instance).ok_or(Unfit::Untold)?;
-            let value = match found {
-                Some(v) if self.holds(tc, cx, v, dom) => v,
-                Some(_) => return Err(Unfit::OfAnotherType(k)),
-                None if it.is_proved(k) => instance.leaves(tc, k, dom),
-                None if it.is_an_instance(k) => {
-                    instance.looked_up.push(k);
-                    self.look_up(tc, cx, dom).ok_or(Unfit::NotShown(k))?
-                }
-                None => return Err(Unfit::NotShown(k)),
-            };
-            instance.takes(tc, (dom, pi), value);
+        let applied = |&side: &Val| {
+            let spine = headed_by(tc, vars, side);
+            spine.is_some_and(|it| !matches!(it.1.frames[0], Frame::Proj(_)))
+        };
+        match links.is_empty() {
+            true => Ok((Kind::Rule, links)),
+            false if end.sides.iter().any(applied) => Err("CarriesAProofUnderItsOwnArgument"),
+            false => Ok((kind, links)),
         }
-        Ok(instance)
     }
 
-    fn look_up(&mut self, tc: &mut Tc, cx: Cx, ty: Val) -> Option<Val> {
-        let found = tc.look_up(cx, ty);
-        self.missed |= found.is_none();
-        found
+    /// If it is a transitivity as it is written: the relations in which it ends, and whether it ends before binders that these unfold to.
+    fn ends_a_chain(&self, tc: &mut Tc) -> Option<(Vec<Former>, bool)> {
+        let (none, all) = (Relations::default(), self.vars.len());
+        [all].into_iter().chain(0..all).find_map(|n| {
+            let rest = self.rests[n];
+            let [a, b] = none.read(tc, rest)?.sides;
+            let [a, b] = [a, b].map(|it| argument(tc, &self.vars[..n], it, &[]));
+            self.chain(tc, &none, n, [a?, b?]).filter(|_| a != b)?;
+            Some((
+                stages(tc, rest).iter().map(|it| it.former).collect(),
+                n < all,
+            ))
+        })
     }
+}
 
-    /// The type of the next argument, and the function type.
-    fn next(&mut self, tc: &mut Tc, cx: Cx, instance: &Instance) -> Option<(Val, Val)> {
-        let (dom, pi) = tc.term_pi(instance.end)?;
-        Some((self.freed(tc, cx, instance, (dom, Val::NONE))?, pi))
-    }
+fn unusable(code: &'static str, entry: &Entry) -> Box<No> {
+    No::new(Refusal::TacticRefused, Class::EntryUnusable, code, entry.at)
+        .with("entry", quoted(entry.whole))
+}
 
-    /// The value, or one that converts with it, that names no premise which is to be proved.
-    fn freed(&mut self, tc: &mut Tc, cx: Cx, instance: &Instance, it: (Val, Val)) -> Option<Val> {
-        if !(self.laws[instance.law].names_a_premise && self.written.may_name(tc, it.0, cx.depth)) {
-            return Some(it.0);
+fn function(tc: &mut Tc, entry: &Entry) -> Res<(Lemma, Function)> {
+    let read = match &entry.is {
+        Is::Name(heads) => {
+            let named = heads.first().and_then(|head| {
+                let d = tc.definition(head)?.0;
+                Some((Lemma::Def(head.clone(), d), tc.named_function(head)?))
+            });
+            let kind = Refusal::DependsOnUnadmitted;
+            return named.ok_or_else(|| No::new(kind, Class::EntryUnusable, "", entry.at));
         }
-        let (tm, inner) = (
-            self.written.of(tc, instance.inner, it, How::From(0)),
-            instance.inner,
-        );
-        let t = tc.m.strengthen(At { tm, cx: inner }, cx.depth)?;
-        Some(tc.m.eval_in(cx.env, t))
+        Is::Where(read, _) | Is::Term(read) => read,
+    };
+    let function = tc.function(read);
+    if !tc.is_a_rule(read, &function) || read.blanks.is_empty() && !tc.m.infers(read.term) {
+        return Err(unusable("grw-entry-has-no-inferred-type", entry));
     }
+    tc.goes_to_the_kernel(entry.text, &function);
+    Ok((Lemma::Term(function.term), function))
+}
 
-    /// A side as the conclusion writes it.
-    pub fn side(&self, tc: &mut Tc, instance: &Instance, right: bool) -> Option<Val> {
-        Some(self.relations.read(tc, instance.end)?.sides[usize::from(right)])
+/// The entries in the list's order, and the relations by which they were read.
+pub fn read(tc: &mut Tc, list: &[Entry]) -> Res<(Vec<Law>, Relations)> {
+    let functions = Res::<Vec<_>>::from_iter(list.iter().map(|it| function(tc, it)))?;
+    let open = |(lemma, function)| Telescope::of(tc, lemma, function);
+    let opened = Vec::from_iter(functions.into_iter().map(open));
+    let (mut relations, mut unfold_to_functions) = (Relations::default(), Relations::default());
+    for (formers, short) in opened.iter().filter_map(|it| it.ends_a_chain(tc)) {
+        (unfold_to_functions.0).extend(formers.iter().filter(|_| short));
+        relations.0.extend(formers);
     }
-
-    /// Whether the value is what stands at the place.
-    pub fn stands_at(&mut self, tc: &mut Tc, v: Val, at: &Site) -> bool {
-        self.holds(tc, at.cx, v, at.ty) && tc.m.conv(at.cx.depth as usize, at.ty, v, at.old)
-    }
-
-    /// Whether this side stands at the place, the other has the place's type, and the relation says of the wanted sides what is wanted.
-    fn states_what_is_wanted(
-        &mut self,
-        tc: &mut Tc,
-        instance: &Instance,
-        (at, right): (&Site, bool),
-    ) -> Option<()> {
-        let (cx, depth) = (at.cx, at.cx.depth as usize);
-        let end = self.relations.read(tc, instance.end)?;
-        let wanted = self.relations.read(tc, at.wanted.statement)?;
-        let mut freed = |tc: &mut Tc, v| self.freed(tc, cx, instance, (v, Val::NONE));
-        let [near, far] = [right, !right].map(|it| freed(tc, end.sides[usize::from(it)]));
-        let relation = end.relation(tc, cx).and_then(|it| freed(tc, it))?;
-        let [of, its] = [relation, wanted.relation(tc, cx)?].map(|it| tc.type_in(cx, it));
-        let typed = self.stands_at(tc, near?, at)
-            && self.holds(tc, cx, far?, at.ty)
-            && tc.m.conv_ty(depth, of?, its?);
-        let states = typed.then(|| tc.m.apps(relation, wanted.sides))?;
-        tc.m.conv_ty(depth, states, wanted.whole).then_some(())
-    }
-
-    /// The entry in `cx`, once a part of it has taken this step. The premise `left` stays to be proved, and a reflexivity proves each other one.
-    pub fn completed(
-        &mut self,
-        tc: &mut Tc,
-        cx: Cx,
-        (part, step): (&Site, Step),
-        left: Option<usize>,
-    ) -> Option<Applied> {
-        let (inner, by, was, names) = (part.cx, &part.wanted, part.wanted.of, part.wanted.names);
-        let (mut instance, mut args) = (Instance::of(was.law, was.head, was.ty, cx), Vec::new());
-        for (k, &had) in was.values.iter().enumerate() {
-            let (dom, pi) = self.next(tc, cx, &instance)?;
-            let (term, value) = if k == by.far {
-                let ty = beneath(tc, dom, by.bound)?;
-                (ty == part.ty || is_of(tc, inner, step.new, ty)).then_some(())?;
-                let body = tc.m.quote_at(inner, step.new, ty);
-                let term = abstracted(tc, names, body);
-                match names.is_empty() {
-                    true => (term, step.new),
-                    false => (term, tc.m.eval_in(cx.env, term)),
-                }
-            } else if k == by.premise {
-                let ty = beneath(tc, dom, by.bound)?;
-                (tc.m.conv_ty(inner.depth as usize, ty, step.states)).then_some(())?;
-                (
-                    abstracted(tc, names, step.proof),
-                    instance.leaves(tc, k, dom),
-                )
-            } else if left == Some(k) {
-                (Tm::default(), instance.leaves(tc, k, dom))
-            } else if was.open.contains(&k) {
-                (self.reflexivity(tc, cx, dom)?, instance.leaves(tc, k, dom))
-            } else {
-                let value = match dom == was.types[k] {
-                    true => had,
-                    false if was.looked_up.contains(&k) => self.look_up(tc, cx, dom)?,
-                    false => Some(had).filter(|&v| self.holds(tc, cx, v, dom))?,
-                };
-                (tc.m.quote_at(cx, value, dom), value)
-            };
-            args.push(term);
-            instance.takes(tc, (dom, pi), value);
+    let law = |(entry, mut of): (&Entry, Telescope)| {
+        let goes_on = |&n: &usize| !unfold_to_functions.shows_in(tc, of.rests[n]);
+        let n = (0..of.vars.len()).take_while(goes_on).count();
+        let no_kind = |why| unusable("grw-entry-is-of-no-kind", entry).with("why", Part::Word(why));
+        let end = relations.read(tc, of.rests[n]);
+        let end = end.ok_or_else(|| no_kind("EndsInNoRelation"))?;
+        let (kind, links) = of.kind(tc, &relations, (n, &end)).map_err(no_kind)?;
+        let marked = |is| Err(unusable("grw-mark-on-no-rule", entry).with("is", Part::Word(is)));
+        match kind {
+            Kind::Reflexivity if entry.back => return marked("Reflexivity"),
+            Kind::Transitivity { .. } if entry.back => return marked("Transitivity"),
+            Kind::Congruence if entry.back => return marked("Congruence"),
+            _ => of.vars.truncate(n),
         }
-        if self.laws[instance.law].names_a_premise {
-            for &k in instance.open.iter().filter(|&&k| left != Some(k)) {
-                instance.values[k] = tc.m.later_in(cx.env, args[k]);
-            }
-            instance.end = beneath(tc, instance.ty, &instance.values)?;
-        }
-        Some((instance, args))
-    }
-
-    /// A proof by the first listed reflexivity that serves, under the binders of the type.
-    pub fn reflexivity(&mut self, tc: &mut Tc, mut cx: Cx, mut ty: Val) -> Option<Tm> {
-        let mut names = Vec::new();
-        while let Some((name, dom, pi)) = written_binder(tc, ty) {
-            let (inner, x) = tc.m.assume(cx, dom);
-            (cx, ty) = (inner, tc.m.pi_cod(pi, x));
-            names.push(name);
-        }
-        let laws = self.laws.iter().enumerate();
-        let instance =
-            (laws.filter(|it| it.1.kind == Kind::Reflexivity)).find_map(|(k, law)| {
-                let notes = self.fits_all_of(tc, cx, law, ty)?;
-                (!notes.lack_more_than(&[])).then_some(())?;
-                let instance = self.settled(tc, cx, (k, notes), None).ok()?;
-                (tc.m.conv_ty(cx.depth as usize, instance.end, ty)).then_some(instance)
-            })?;
-        let (instance, args) = instance.applied(tc, cx);
-        let proof = tc.app(instance.head, &args);
-        Some(abstracted(tc, &names, proof))
-    }
+        Ok(Law {
+            text: entry.whole,
+            at: entry.at,
+            back: entry.back,
+            names_a_premise: (0..n).any(|k| of.premise[k] && of.named[k]),
+            of,
+            end,
+            links,
+            kind,
+        })
+    };
+    let laws = Res::from_iter(list.iter().zip(opened).map(law))?;
+    Ok((laws, relations))
 }

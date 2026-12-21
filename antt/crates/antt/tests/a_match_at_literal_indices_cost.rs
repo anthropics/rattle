@@ -1,60 +1,45 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard: a match at a family whose constructors are indexed by literals. The layers that two literals share go in one step, so the elaborator's
-//! cost does not grow with the literals, and the kernel's grows as a line. One step for each layer costs over a thousand steps a layer, and its square where the goal names the value.
-//! `beneath` goes by injectivity at `W`, through the literal by one recursion (matches §7.3).
+//! Cost guard: a function that matches through index equations comes to its clause's right side in one layer of unfolding. The compiler of matches writes its calls of
+//! `J`, `J'`, `Y.ap_c` and `Y.no_confusion` out as eliminators (`written_out`). Called by name they stay folded, and
+//! conversion unfolds the other side first: each declaration below then runs `big`, which takes some 130,000 steps.
 
-use antt_elab::session::{CheckOptions, Status, check_file_with};
+use std::path::Path;
 
-const TEXT: &str = "from Prim.Native.Nat use ℕ, suc
-
-data W : ℕ → Type 0 where
-  half : W HALF
-  whole : W WHOLE
-
-data P : W WHOLE → Type 0 where
-  p : (x : W WHOLE) → P x
-
-f : (x : W WHOLE) → P x
-f whole = p whole
-
-local : W WHOLE → ℕ
-local x = suc (elim x [ whole ↦ 1 ])
-
-data V : (n : ℕ) → W n → Type 0 where
-  v : ℕ → V WHOLE whole
-
-beneath : V WHOLE whole → ℕ
-beneath (v k) = k
-";
-
-/// The steps of the elaborator and of the kernel on `name`.
-fn steps(name: &str, whole: u32, stack: antt_terms::StackBudget) -> (u64, u64) {
-    let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL)
-        .select("nat")
-        .expect("nat is offered");
-    let text =
-        (TEXT.replace("HALF", &(whole / 2).to_string())).replace("WHOLE", &whole.to_string());
-    let options = CheckOptions {
-        natives,
-        ..CheckOptions::on(stack)
-    };
-    let checked = check_file_with(&text, options);
-    let f = (checked.decls.iter().find(|d| d.name == name)).expect("declared");
-    assert_eq!(f.status, Status::Admitted, "{f:?}");
-    (f.steps.elaboration, f.steps.kernel)
-}
+/// Each declaration, with the most steps that its elaboration may take, and its kernel tasks likewise.
+const AT_MOST: &[(&str, u64)] = &[
+    ("clause-refl", 600),
+    ("clause-fin", 600),
+    ("clause-three", 600),
+    ("clause-below", 600),
+    ("cases-refl", 5_000),
+    ("cases-fin", 30_000),
+    ("cases-vec", 10_000),
+    ("cases-three", 20_000),
+    ("cases-below", 20_000),
+];
 
 #[test]
-fn a_layer_costs_under_200_steps() {
+fn a_match_comes_to_its_clause_without_running_the_right_side() {
     antt_terms::with_large_stack(|stack| {
-        for name in ["f", "local", "beneath"] {
-            let (small, large) = (steps(name, 64, stack), steps(name, 1064, stack));
-            let more = (large.0 - small.0) + (large.1 - small.1);
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/surface/accept/clauses/AMatchComesToItsClauseInOneLayer.antt")
+            .canonicalize()
+            .expect("the fixture beside crates/");
+        let src = std::fs::read_to_string(&path).expect("readable");
+        let opts = antt_elab::session::CheckOptions::on(stack);
+        let checked = antt_elab::session::check_path(&path, &src, opts);
+        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+        for (name, most) in AT_MOST {
+            let d = (checked.decls.iter().find(|d| d.name == *name))
+                .unwrap_or_else(|| panic!("no declaration {name}"));
+            assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
+            let (elaboration, kernel) = (d.steps.elaboration, d.steps.kernel);
+            eprintln!("`{name}`: {elaboration} elaboration steps, {kernel} kernel steps");
             assert!(
-                more < 200 * 1000,
-                "{name}: {large:?} steps at 1064, {small:?} at 64: the layers are probably taken one by one"
+                elaboration <= *most && kernel <= *most,
+                "`{name}` took {elaboration} elaboration steps and {kernel} kernel steps (bound {most} for each): a comparison probably ran `big`"
             );
         }
     });

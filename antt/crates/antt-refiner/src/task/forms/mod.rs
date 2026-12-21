@@ -1,222 +1,137 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The calls that are rules of the core (s4 §4.13, §4.8): `first_of`, `cap`, and a term that is tried before one in reserve.
-//! A *row* is a `first_of` with the rows in its list written out. *Lists* are the arguments of a call in a row, the *outer* call, and
-//! an *inner* call is written in them.
+//! A term that is tried while another is held ready (s4 R4.13.9).
 
-mod dropped;
-mod inner;
-mod reserve;
-mod row;
-
-use super::{Arg, Heard, Met, is_a_statement_at_sight};
-use crate::wait::{Mark, Trial};
+use crate::text::Rule;
+use crate::wait::{Because, Ending, Ends, Mark, Role};
 use crate::{Cx, El, Goal, Out, Res};
 use antt_tree::Finding;
-use antt_tree::call::{No, Tactic};
-use antt_tree::finding::{Matter, TypeMismatch};
+use antt_tree::finding::Matter;
 use antt_tree::syntax::{CallId, Tm as Text, TmId};
-use antt_values::{Kind, Val};
-use std::rc::Rc;
-
-/// Lists, each time that they are read.
-pub struct Lists {
-    /// they go into no term
-    pub dropped: bool,
-    /// the notes of inner calls, which are told only if the lists matter
-    pub notes: Vec<u32>,
-    /// entries that a tactic which reads on demand has had checked, or that are passed over
-    pub checked: Vec<TmId>,
-    /// entries with no type of their own that it asked for, and that were read to their end but for a call that gave no term
-    asked: Vec<TmId>,
-    /// the outer call, where its row stands, and the row's goal, if that was closed and the call is tried
-    call: TmId,
-    cx: Cx,
-    goal: Option<Val>,
-    /// the call was to be made; it is written in a row inside the row
-    tried: bool,
-    nested: bool,
-    begun: Before,
-    /// the number under which the text is watched, if it may decide something that was open before it
-    watched: Option<usize>,
-    /// each entry, after how many others of the group and how many blanks; where the one began that is being read
-    entries: Vec<(TmId, u32, u32)>,
-    reading: Option<Mark>,
-    /// what was open in the entries' types when the lists were dropped
-    shown: Vec<crate::wait::On>,
-    /// term 4 of R4.13.8 fails for an inner call
-    unsettled: bool,
-}
-
-/// How much there was when a reading of lists began.
-#[derive(Clone, Copy)]
-struct Before {
-    mark: Mark,
-    read: [usize; 2],
-    entries: u32,
-    forms: usize,
-    given_up: usize,
-    not_read: usize,
-    passed: usize,
-    /// recursive calls with a blank
-    calls: usize,
-}
-
-impl Lists {
-    /// The whole call's text, if it is read for the kernel alone.
-    pub fn of_an_unmade_call(&self) -> Option<TmId> {
-        (!self.tried).then_some(self.call)
-    }
-
-    fn tactic<'a>(&self, el: &El<'a, '_>) -> &'a Tactic {
-        match el.tree[self.call] {
-            Text::Call(call) => el.tactic_of(call).expect("it was met"),
-            _ => unreachable!("a call"),
-        }
-    }
-}
-
-/// An inner no that a row has passed, with the terms on which it has.
-#[derive(Clone)]
-pub struct Passed {
-    lists: usize,
-    /// the number of the entry of those lists
-    entry: u32,
-    met: Rc<Met>,
-    heard: Heard,
-    /// a form had been lifted before it
-    lifted: bool,
-    /// all text of the lists has to be read
-    whole: bool,
-    /// it might turn, but the row is in a proof
-    in_a_proof: bool,
-}
+use antt_values::{BlankId, Val};
 
 impl El<'_, '_> {
-    pub(super) fn check_cap(&mut self, cx: Cx, e: TmId, call: CallId, goal: Goal) -> Res<Out> {
-        let (out, ty) = self.synth_cap(cx, e, call)?;
-        self.meet(cx, e, out, ty, goal)
-    }
-
-    pub(super) fn synth_cap(&mut self, cx: Cx, e: TmId, call: CallId) -> Res<(Out, Val)> {
-        let u = self.tree[self.tree[call].args][0];
-        let (v, ty) = self.taken_apart(cx, u)?;
-        self.at_the_head_of(cx, e, ty, move |el| {
-            let (v, ty) = el.unwrapped(cx, el.tree.at(u), v, ty)?;
-            let head = el.m.former(ty);
-            if el.m.kind_of(head) == Some(Kind::HComType) {
-                return Ok(el.cap_of(cx, v.tm, head));
-            }
-            Err(match el.open_or_shown(cx, ty) {
-                Ok(undetermined) => TypeMismatch::CapOfWhatHasAnUnknownType { undetermined },
-                Err(its_type) => TypeMismatch::CapOfWhatIsOfNoCompositeType { its_type },
-            }
-            .at(el.tree.at(e)))
-        })
-    }
-
-    /// Keeps the trial, which takes up what waited in it. Of two refusals the first is told, unless a term in reserve could have replaced it.
-    pub fn keep_with<T>(&mut self, trial: Trial, found: Res<T>) -> Res<T> {
-        match (self.keep_trial(trial), found) {
-            (Err(late), Ok(_)) => Err(late),
-            (Err(late), Err(no)) if self.has_looked_in_vain(&no) => Err(late),
-            (_, found) => found,
-        }
-    }
-
-    /// The place in `State::lists` of the nearest lists around.
-    pub(super) fn lists_around(&self, cx: Cx) -> Option<usize> {
-        (self.standing(cx).lists as usize).checked_sub(1)
-    }
-
-    /// Where the call's arguments are read.
-    pub(super) fn in_its_lists(&mut self, met: &Met) -> Cx {
-        match met.lists {
-            0 => met.cx,
-            lists => self.with_standing(met.cx, |it| {
-                (it.lists, it.tried, it.proves) = (lists, true, false)
-            }),
-        }
-    }
-
-    /// The texts that are not read before the task: the last terms, and the entries of a tactic that asks for them.
-    pub(super) fn read_on_demand(&self, met: &Met) -> Vec<TmId> {
-        let written = self.tree[self.tree[met.call].args].iter().zip(&met.args);
-        let last = written.filter(|it| matches!(it.1, Arg::Rest));
-        let on_demand = met.tactic(self).reads == antt_tree::call::Reads::OnDemand;
-        let entries = met.listed().filter(|_| on_demand).map(|it| it.text);
-        (last.map(|it| *it.0))
-            .chain(entries.filter(|&t| !self.is_a_bare_name(t)))
-            .collect()
-    }
-
-    fn is_a_bare_name(&self, t: TmId) -> bool {
-        matches!(
-            self.tree[t],
-            Text::Global(..) | Text::FromOutside(_) | Text::Con(_)
-        )
-    }
-
-    fn holds_text(&self, whole: TmId, part: TmId) -> bool {
-        self.find_text(whole, |t| t == part).is_some()
-    }
-
-    /// The texts from `whole` down to `part`, if that stands in it.
-    fn way_down(&self, whole: TmId, part: TmId) -> Vec<TmId> {
-        let (mut way, mut work) = (Vec::new(), vec![(whole, 0)]);
-        let mut seen = antt_values::Set::default();
-        while let Some((t, depth)) = work.pop() {
-            way.truncate(depth);
-            way.push(t);
-            if t == part {
-                return way;
-            }
-            (self.tree).kids(t, |kid| {
-                work.extend(seen.insert(kid).then_some((kid, depth + 1)))
-            });
-        }
-        Vec::new()
-    }
-
-    /// The no may turn, or a row or a try has stopped at it. Only the terms of a proof (R4.13.8) pass it.
-    fn is_final(&self, answer: u32) -> bool {
-        !self.sketch && self.tasks.for_now.contains_key(&answer)
-    }
-
-    fn make_final(&mut self, answer: u32) {
-        self.tasks.for_now.entry(answer).or_default();
-    }
-
-    /// The refusal, which outside a sketch nothing goes past.
-    fn for_good(&mut self, met: &Met, heard: Heard) -> Finding {
-        self.make_final(heard.answer);
-        self.refused(met, heard)
-    }
-
-    /// The refusal is a tactic's no that a row would go past, at a ceiling only if one has.
-    fn has_looked_in_vain(&self, found: &Finding) -> bool {
-        let Matter::ByATactic { answer, .. } = found.matter else {
-            return false;
+    /// At a goal that is known, or beside a hole.
+    pub(in crate::task) fn or_else(
+        &mut self,
+        cx: Cx,
+        e: TmId,
+        call: CallId,
+        goal: Goal,
+    ) -> Res<Out> {
+        let &[first, reserve] = &self.tree[self.tree[call].args] else {
+            let what = "a tactic with a term in reserve takes two terms";
+            return Err(Finding::internal(self.tree.at(e), what));
         };
-        let no = &self.tasks.nos[answer as usize].0;
-        no.looked
-            && no.open.is_none()
-            && no.says_little != No::STANDS
-            && !self.is_final(answer)
-            && (!no.broke_off() || self.tasks.ceilings_passed.contains(&answer))
+        let (inside, served) = (self.inside_a_call(cx), self.tasks.served.len());
+        let goal = Goal {
+            want: false,
+            ..goal
+        };
+        let out = match self.is_a_call_with_lists_alone(first) {
+            true => self.first_of(inside, first, goal, Some(reserve)),
+            false => self.try_with_a_reserve(inside, [first, reserve], goal),
+        }?;
+        let tm = self.named_if_large(cx, e, goal.ty, out.tm, [served..usize::MAX, 0..0])?;
+        Ok(if tm == out.tm { out } else { Out::term(tm) })
     }
 
-    /// Which proof is found does not matter: the type, and each that the group declares, is a proposition at sight.
-    pub(super) fn no_value_turns_on(&mut self, cx: Cx, ty: Val) -> bool {
-        let (m, typed) = (&mut *self.m, &self.decls.typed);
-        let all = || {
-            typed
-                .iter()
-                .all(|it| is_a_statement_at_sight(m, it.0.k, it.1))
+    fn try_with_a_reserve(&mut self, cx: Cx, [first, reserve]: [TmId; 2], goal: Goal) -> Res<Out> {
+        self.tasks.kept.push(false);
+        let number = self.tasks.kept.len();
+        let tried = self.with_standing(cx, |it| {
+            (it.tried, it.reserve, it.in_a_try, it.lists) = (true, true, number as u32, 0)
+        });
+        let (since, forms, trial) = (self.mark(), self.forms_lifted(), self.begin_trial());
+        let mut found = self.check(tried, first, goal);
+        let in_vain =
+            |el: &Self, it: &Res<Out>| it.as_ref().is_err_and(|no| el.has_looked_in_vain(no));
+        // (a fault in what was read is told)
+        if found.is_ok() || in_vain(self, &found) {
+            found = (self.horizon(since, Ends::AnEntry(Ending::Tried))).and(found);
+        }
+        if in_vain(self, &found) {
+            found = self.levels_hold(since).and(found);
+        }
+        let stays = self.has_a_hole(first) || self.has_lifted_a_form(forms, first);
+        if in_vain(self, &found) && !stays && self.nothing_waits_since(since) {
+            self.drop_trial(trial).does_not_count(Because::ItsNoAlone);
+            self.pass_over(first, Rule::Reserve);
+            return self.check(cx, reserve, goal);
+        }
+        self.tasks.kept[number - 1] = true;
+        let out = self.keep_with(trial, found).inspect_err(|no| {
+            if let Matter::ByATactic { answer, .. } = no.matter {
+                self.make_final(answer);
+            }
+        })?;
+        self.leave_in_reserve(cx, reserve, goal.ty, since)?;
+        Ok(out)
+    }
+
+    /// The refusal may have the term around undone, so what is written before it has to be read now.
+    pub fn may_be_given_up(&self, cx: Cx, no: &Finding) -> bool {
+        self.standing(cx).reserve && self.no_of(no).is_some()
+    }
+
+    /// The text is not needed, since what was read from the mark on serves. A hole in it is shown, unless it can hide nothing.
+    pub(in crate::task) fn leave_in_reserve(
+        &mut self,
+        cx: Cx,
+        text: TmId,
+        ty: Val,
+        since: Mark,
+    ) -> Res {
+        if self.has_a_hole(text) && !self.spares_a_hole(cx, text, since) {
+            let cx = self.with_standing(cx, |it| it.aside = true);
+            let both = [self.check_part(cx, text, ty)?, self.quote(cx, ty)];
+            self.owe_term(cx, both, self.tree.at(text), true);
+            return Ok(());
+        }
+        self.pass_over(text, Rule::Reserve);
+        Ok(())
+    }
+
+    /// In a plain body, where all that serves has its term.
+    fn spares_a_hole(&self, cx: Cx, text: TmId, since: Mark) -> bool {
+        let mut blanks = (since.blanks..self.mark().blanks).map(BlankId);
+        !(self.stands(cx).in_a_type || self.in_an_entry(cx) || self.standing(cx).aside)
+            && !blanks.any(|b| self.is_open(b) && self.role(b) == Role::StandIn)
+            && !self.is_in_a_recursive_call(text)
+    }
+
+    fn is_in_a_recursive_call(&self, text: TmId) -> bool {
+        let tree = self.tree;
+        let recurs = |mut t: TmId| {
+            while let Text::App(head, _) | Text::Section(head, _) = tree[t] {
+                t = head;
+            }
+            matches!(tree[t], Text::Sibling(_))
         };
-        !typed.is_empty()
-            && *self.decls.proves.get_or_insert_with(all)
-            && is_a_statement_at_sight(self.m, cx.k, ty)
+        let all = (0..tree.tms()).map(TmId::new);
+        let mut calls = all.filter(|&t| self.names_a_member(t) && recurs(t));
+        calls.any(|t| self.holds_text(t, text))
+    }
+
+    /// Of a group none of whose holes was met: a hole in reserve is not spared beside a call in lists that gave no term.
+    pub(in crate::task) fn no_hole_is_spared_past_a_no(&self) -> Res {
+        let tree = self.tree;
+        let left = Vec::from_iter(self.read.in_reserve().filter(|&t| self.has_a_hole(t)));
+        let holds = |t: TmId| match tree[t] {
+            Text::Call(call) => tree[tree[call].args].iter().any(|it| left.contains(it)),
+            _ => false,
+        };
+        for call in (0..tree.tms()).map(TmId::new).filter(|&t| holds(t)) {
+            let mut passed = self.tasks.passed.iter();
+            if let Some(it) = passed.find(|it| self.holds_text(call, it.met.e)) {
+                return Err(self.as_it_was_said(it));
+            }
+            let mut unmade = self.tasks.unmade.iter();
+            if let Some(it) = unmade.find(|it| self.holds_text(call, it.e)) {
+                return Err(self.has_no_goal(it.e, it.call, it.tactic(self)));
+            }
+        }
+        Ok(())
     }
 }

@@ -1,143 +1,115 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the iterators over a slice's windows and chunks yield.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Traits.Iterator use Steps
-from Rattle.core.specs.Sequences.Slice use IsKept, LendsHalves
-from RattleOwnership.References use MutValue, RefValue
+-- Lending several parts of a slice at once.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from native.List use drop, length, take
-from std.List use List
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
+from std.Option use some
 from std.Path use ◌≡◌
+pub from native.List use get_elem?
 
-pub record Cutting (A : Type 0) : Type 0 where
-  pub rest : List A
-  pub size : ℕ
+-- The positions from the first up to the second.
+abbrev pub Span : Type 0
+Span = ℕ × ℕ
 
-pub record CuttingExactly (A : Type 0) : Type 0 where
-  pub chunks : Cutting A
-  pub remainder : List A
+abbrev pub IsInside : Span → (len : ℕ) → Type 0
+IsInside span len = span.0 ≤ span.1 × span.1 ≤ len
 
-pub record CuttingMut (A : Type 0) : Type 0 where
-  pub rest : MutValue (List A)
-  pub size : ℕ
-  -- A loop's measure can read this, since it doesn't depend on what the elements end as.
-  pub len : ℕ
+abbrev pub Overlap : Span → Span → Type 0
+Overlap one other = one.0 < other.1 × other.0 < one.1
 
-pub record CuttingExactlyMut (A : Type 0) : Type 0 where
-  pub chunks : CuttingMut A
-  pub remainder : MutValue (List A)
+mod _ {Index : Type 0} (fits : Index → Type 0) (span : Index → Span) (indices : List Index) where
+  abbrev pub OverlapsEarlier : (place : ℕ) → Index → Type 0
+  OverlapsEarlier place index =
+      (earlier : ℕ) × (other : Index)
+      × earlier < place
+      × (get_elem? indices earlier ≡ some other)
+      × Overlap (span index) (span other)
 
--- Where the last chunk starts, if they are counted from the front.
-abbrev pub last_start : (len size : ℕ) → ℕ
-last_start len size = len - 1 - (len - 1) % size
+  -- The first indices have no fault.
+  abbrev pub AreDisjoint : (count : ℕ) → Type 0
+  AreDisjoint count =
+      (place : ℕ) (index : Index)
+      → place < count
+      → get_elem? indices place ≡ some index
+      → fits index × ¬ (OverlapsEarlier place index)
 
--- Where the first ends, if they are counted from the back.
-abbrev pub first_end : (len size : ℕ) → ℕ
-first_end len size = len - last_start len size
+  abbrev pub FirstIsOutside : Type 0
+  FirstIsOutside =
+      (place : ℕ) × (index : Index)
+      × (get_elem? indices place ≡ some index)
+      × AreDisjoint place
+      × ¬ (fits index)
 
-abbrev pub Counts : (len size count : ℕ) → Type 0
-Counts len size count = 0 < size → count ≡ (len + size - 1) / size
+  abbrev pub FirstOverlaps : Type 0
+  FirstOverlaps =
+      (place : ℕ) × (index : Index)
+      × (get_elem? indices place ≡ some index)
+      × AreDisjoint place
+      × fits index
+      × OverlapsEarlier place index
 
-abbrev pub Keeps : {A : Type 0} (before : Cutting A) (rest : List A) (after : Cutting A) → Type 0
-Keeps before rest after = (after.rest ≡ rest) × (after.size ≡ before.size)
+abbrev pub within : {T : Type 0} → Span → List T → List T
+within span items = drop span.0 (take span.1 items)
 
-mod _ {A : Type 0} where
-  abbrev pub Slides : Cutting A → Option (RefValue (List A)) → Cutting A → Type 0
-  Slides before (some window) after =
-      before.size ≤ length before.rest
-      × (window.now ≡ take before.size before.rest)
-      × Keeps before (drop 1 before.rest) after
-  Slides before none after = length before.rest < before.size × Keeps before before.rest after
+mod _ {Index T : Type 0} (span : Index → Span) (old new : List T) where
+  -- Each part shows the items in its index's span, as they are and as the lender gets them back.
+  abbrev pub Show :
+      {Part : Type 0} (shows : (old new : List T) → Part → Type 0) → List Index → List Part → Type 0
+  Show _ [] [] = Unit {0}
+  Show shows (index ∷ indices) (part ∷ parts) =
+      shows (within (span index) old) (within (span index) new) part × Show shows indices parts
+  Show _ _ _ = ⊥
 
-  abbrev pub SlidesBack : Cutting A → Option (RefValue (List A)) → Cutting A → Type 0
-  SlidesBack before (some window) after =
-      let len = length before.rest in
-      before.size ≤ len
-      × (window.now ≡ drop (len - before.size) before.rest)
-      × Keeps before (take (len - 1) before.rest) after
-  SlidesBack before none after =
-      (length before.rest < before.size ⊎ (length before.rest ≡ 0)) × Keeps before before.rest after
+  abbrev pub KeepOthers : List Index → Type 0
+  KeepOthers indices =
+      (position : ℕ)
+      → ((place : ℕ) (index : Index)
+          → get_elem? indices place ≡ some index
+          → position < (span index).0 ⊎ (span index).1 ≤ position)
+      → get_elem? new position ≡ get_elem? old position
 
-  -- The next chunk is what comes before `middle`, or else what comes after it.
-  abbrev pub TakesFront : (middle : ℕ) → Steps {0} (Cutting A) (RefValue (List A))
-  TakesFront middle before (some chunk) after =
-      0 < length before.rest
-      × (chunk.now ≡ take middle before.rest)
-      × Keeps before (drop middle before.rest) after
-  TakesFront _ before none after = (length before.rest ≡ 0) × Keeps before before.rest after
+-- ---- For the private `Lender`
 
-  abbrev pub TakesBack : (middle : ℕ) → Steps {0} (Cutting A) (RefValue (List A))
-  TakesBack middle before (some chunk) after =
-      0 < length before.rest
-      × (chunk.now ≡ drop middle before.rest)
-      × Keeps before (take middle before.rest) after
-  TakesBack _ before none after = (length before.rest ≡ 0) × Keeps before before.rest after
+pub record Piece (T : Type 0) : Type 0 where
+  pub start : ℕ
+  pub old : List T
+  pub new : List T
 
-  abbrev pub Cuts : Steps {0} (Cutting A) (RefValue (List A))
-  Cuts before = TakesFront before.size before
+mod _ {T : Type 0} where
+  abbrev pub Holds : Piece T → Span → Type 0
+  Holds piece span = piece.start ≤ span.0 × span.1 ≤ piece.start + length piece.old
 
-  abbrev pub CutsBack : Steps {0} (Cutting A) (RefValue (List A))
-  CutsBack before = TakesBack (last_start (length before.rest) before.size) before
+  abbrev pub IsFree : List (Piece T) → Span → Type 0
+  IsFree [] _ = ⊥
+  IsFree (piece ∷ rest) span = Holds piece span ⊎ IsFree rest span
 
-  abbrev pub CutsFromEnd : Steps {0} (Cutting A) (RefValue (List A))
-  CutsFromEnd before = TakesBack (length before.rest - before.size) before
+  abbrev pub Joins : (whole front back : Piece T) → Type 0
+  Joins whole front back =
+      (front.start ≡ whole.start)
+      × (back.start ≡ front.start + length front.old)
+      × (length front.new ≡ length front.old)
+      × (whole.old ≡ front.old ++ back.old)
+      × (whole.new ≡ front.new ++ back.new)
 
-  abbrev pub CutsFromEndBack : Steps {0} (Cutting A) (RefValue (List A))
-  CutsFromEndBack before = TakesFront (first_end (length before.rest) before.size) before
+  -- One piece gives the part, and leaves what is before and after it.
+  abbrev pub Cuts : List (Piece T) → (part : Piece T) → (left : List (Piece T)) → Type 0
+  Cuts [] _ _ = ⊥
+  Cuts (piece ∷ rest) part left =
+      ((before : Piece T) × (front : Piece T) × (after : Piece T)
+        × Joins piece front after
+        × Joins front before part
+        × (left ≡ before ∷ after ∷ rest))
+      ⊎ ((later : List (Piece T)) × Cuts rest part later × (left ≡ piece ∷ later))
 
-  abbrev pub Exactly :
-      Steps {0} (Cutting A) (RefValue (List A)) → Steps {0} (CuttingExactly A) (RefValue (List A))
-  Exactly Gives before it after =
-      Gives before.chunks it after.chunks × (after.remainder ≡ before.remainder)
+  abbrev pub AreKept : List (Piece T) → Type 0
+  AreKept [] = Unit {0}
+  AreKept (piece ∷ rest) = (piece.new ≡ piece.old) × AreKept rest
 
-  -- ---- The same, for chunks that are lent
-
-  abbrev pub IsCounted : CuttingMut A → Type 0
-  IsCounted it = it.len ≡ length it.rest.old
-
-  abbrev pub KeepsMut : (before after : CuttingMut A) → Type 0
-  KeepsMut before after = (after.size ≡ before.size) × (IsCounted before → IsCounted after)
-
-  abbrev pub HasEnded : (before after : CuttingMut A) → Type 0
-  HasEnded before after =
-      (length before.rest.old ≡ 0)
-      × IsKept before.rest
-      × (length after.rest.old ≡ 0)
-      × KeepsMut before after
-
-  abbrev pub LendsFront : (middle : ℕ) → Steps {0} (CuttingMut A) (MutValue (List A))
-  LendsFront middle before (some chunk) after =
-      0 < length before.rest.old
-      × LendsHalves before.rest middle chunk after.rest
-      × KeepsMut before after
-  LendsFront _ before none after = HasEnded before after
-
-  abbrev pub LendsBack : (middle : ℕ) → Steps {0} (CuttingMut A) (MutValue (List A))
-  LendsBack middle before (some chunk) after =
-      0 < length before.rest.old
-      × LendsHalves before.rest middle after.rest chunk
-      × KeepsMut before after
-  LendsBack _ before none after = HasEnded before after
-
-  abbrev pub CutsMut : Steps {0} (CuttingMut A) (MutValue (List A))
-  CutsMut before = LendsFront before.size before
-
-  abbrev pub CutsBackMut : Steps {0} (CuttingMut A) (MutValue (List A))
-  CutsBackMut before = LendsBack (last_start (length before.rest.old) before.size) before
-
-  abbrev pub CutsFromEndMut : Steps {0} (CuttingMut A) (MutValue (List A))
-  CutsFromEndMut before = LendsBack (length before.rest.old - before.size) before
-
-  abbrev pub CutsFromEndBackMut : Steps {0} (CuttingMut A) (MutValue (List A))
-  CutsFromEndBackMut before = LendsFront (first_end (length before.rest.old) before.size) before
-
-  abbrev pub ExactlyMut : Steps {0} (CuttingMut A) (MutValue (List A))
-      → Steps {0} (CuttingExactlyMut A) (MutValue (List A))
-  ExactlyMut Gives before it after =
-      Gives before.chunks it after.chunks × (after.remainder ≡ before.remainder)
-
-  abbrev pub LendsAll : MutValue (List A) → (size : ℕ) → CuttingMut A → Type 0
-  LendsAll whole size it = 0 < size × (it.rest ≡ whole) × (it.size ≡ size) × IsCounted it
+  -- With no index left, the pieces are given back.
+  abbrev pub GoesOn : {Index : Type 0} → List Index → (pieces kept : List (Piece T)) → Type 0
+  GoesOn [] pieces _ = AreKept pieces
+  GoesOn (_ ∷ _) pieces kept = kept ≡ pieces

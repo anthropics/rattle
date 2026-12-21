@@ -2,153 +2,173 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.System.UintrInstr
-public import X86.Virt.Vmx.Exit
+public import X86.Virt.Vmx.Event
 
-/-! Virtual interrupts. Each operation returns the guest's new state. SDM 3C 32.1, 32.2, 32.4.3.2
-and 32.6. -/
+/-! Accesses to the APIC-access page go to the virtual-APIC page or exit. SDM 3C 32.4. -/
 
 @[expose] public section
 namespace X86
-open Insn Sem Virt Vmcs VirtualApic
+open Sem Virt VirtualApic
+
+def Virt.ApicUse.touch (x : ApicUse) (reads : Bool) (loc : Loc) : ApicUse :=
+  let size := loc.foldl (fun n a => max n (a + 1 - (apicWindow + x.offset))) x.size
+  { x with size := size, reads := x.reads || (reads && x.size == 0 && size != 0) }
+
+/-- What the program does in the window, on a path where memory is zero and no page faults.
+A fault tells nothing once a value was `guessed`. -/
+def Prog.apicUse {α : Type} (guessed : Bool) (x : ApicUse) : Prog α → Option ApicUse
+  | .ask (.translate la _) k => apicUse guessed x (k (.ok la.toNat))
+  | .ask (.load loc) k => apicUse true (x.touch true loc) (k (Bits.ofNat (8 * loc.length) 0))
+  | .ask (.rmw _ loc _) k =>
+    let locks := x.locks || loc.any (apicWindow ≤ᵇ ·)
+    apicUse true { x.touch true loc with locks := locks } (k (Bits.ofNat (8 * loc.length) 0))
+  | .ask (.store _ bytes) k => apicUse guessed (x.touch false bytes.loc) (k ())
+  | .ask (.any _) k => apicUse guessed x (k 0)
+  | .ask (.choice _) k => apicUse guessed x (k false)
+  | .ask (.platform (.portIn port)) k => apicUse guessed x (k (Bits.ofNat port.width.size.bits 0))
+  | .ask (.fence _) k | .ask (.persist _) k | .ask (.virt (.notify _)) k =>
+    apicUse guessed x (k ())
+  | .ret _ => some x
+  | .exit _ => if guessed && x.size == 0 then none else some x
+  | _ => if x.size == 0 then none else some x
+
+def Translation.apicOffset : Translation → Option Nat
+  | .pageFault (.nested f) => if f.reachesApic then some (f.target.address % pageBytes) else none
+  | _ => none
+
+def Exception.reachesApic : Exception → Bool
+  | .pageFault _ _ cause => (Translation.pageFault cause).apicOffset.isSome
+  | _ => false
+
+/-- A shadow stack on the controller's page may fault (Intel erratum SPR99). -/
+def Virt.orSpurious (e : Exception) : Sem Exception :=
+  match e with
+  | .pageFault la acc _ =>
+    if e.reachesApic && acc.isShadow then anyOf e [.pageFault la acc .permissions] else pure e
+  | _ => pure e
+
+def Exception.asWrite : Exception → Exception
+  | .pageFault la acc (.nested f) =>
+    let write := { f.target.access with kind := .write }
+    .pageFault la acc (.nested { f with target.access := write })
+  | e => e
+
+def Choice.isProbe : Choice → Bool
+  | .repProbesTarget => true
+  | _ => false
+
+def Req.written : Req → Loc
+  | .store _ bytes => bytes.loc
+  | .rmw _ loc _ => loc
+  | _ => []
+
+def Req.touched : Req → Loc
+  | .load loc => loc
+  | q => q.written
+
+/-- What an operation has sent to the virtual-APIC page so far. -/
+structure Redirected where
+  write : Option ApicUse
+  /-- Places whose use was not seen ahead, with the fault that exits. -/
+  unseen : List (ApicUse × Exception)
+
+def Redirected.add (s : Redirected) (x : ApicUse) (e : Exception) : Redirected :=
+  ⟨if x.writes then some x else s.write, if x.size == 0 then (x, e) :: s.unseen else s.unseen⟩
 
 namespace VmxGuest
-variable (g : VmxGuest)
+variable {α : Type} (g : VmxGuest)
 
-/-- RVI and SVI: the highest virtual interrupts requested and in service. -/
-def rvi : Bits 8 := (g.vmcs.get guestInterruptStatus).slice 0 8
-def svi : Bits 8 := (g.vmcs.get guestInterruptStatus).slice 8 8
+def writableRegisters : List Nat :=
+  [apicId, tpr, eoi, ldr, dfr, svr, esr, divider] ++ (List.range 9).map (icrLow + 16 * ·)
 
-def withStatus (rvi svi : Bits 8) : VmxGuest :=
-  { g with vmcs := g.vmcs.set guestInterruptStatus (Bits.zext 64 (svi ++ rvi)) }
+def readableRegisters : List Nat :=
+  version :: writableRegisters ++ (List.range 24).map (isr + 16 * ·)
 
-/-- An exit is due after the instruction. -/
-def owing (code info : Nat) : VmxGuest :=
-  { g with trapExit := some (.qualified code (.ofNat 64 info)) }
+def offers (registers : List Nat) (offset : Nat) : Bool :=
+  offset == tpr || (g.delivers && [eoi, icrLow].contains offset) ||
+    (g.vmcs.has .apicRegisters && registers.contains (offset - offset % 16))
 
-/-- Besides TPR and PPR, the registers that software must leave alone while the guest runs.
-SDM 3C 32.1.1. -/
-def ownedRegisters : List Nat :=
-  let sets := [isr, irr].flatMap fun first => (List.range 8).map (first + 16 * ·)
-  (if g.delivers then eoi :: sets else []) ++
-    if g.delivers || g.vmcs.has .ipiVirtualization then [icrLow, icrHigh] else []
+/-- Either answer. Unlike `anyBool`, the first choice gives `true`. -/
+def either : Prog Bool := (Prog.anyUpTo 1).bind fun k => .ret (k == 0)
 
-def leaseApic : Sem Unit := do
-  lease (g.apic + (← anyOf tpr g.ownedRegisters)) 4
-  when g.delivers do
-    if ← shows .virtualPprInPage then occupy (g.apic + ppr) 4 else lease (g.apic + ppr) 4
+/-- `numeric` ones use x87, vector, mask or tile registers. SDM 3C 32.4.4. -/
+inductive Operation | basic | numeric | enter | other
+  deriving DecidableEq
 
-/-- The processor's own change to the page. -/
-def changingApic (m : Sem VmxGuest) : Sem VmxGuest := do
-  checkLeases
-  release [g.apic]
-  let next ← m
-  g.leaseApic
-  pure next
+def readable (x : ApicUse) : Bool := !x.reads || g.offers readableRegisters x.offset
 
-def highest (first : Nat) : Sem (Bits 8) := do return (← g.apic.vectors first).highest.getD 0#8
+/-- IPI virtualization may let the command register be read (Intel erratum SPR164). -/
+def fits (x : ApicUse) : Bool :=
+  let sends := g.vmcs.has .ipiVirtualization
+  let leaks := sends && [icrLow, icrHigh].contains (x.offset - x.offset % 16)
+  let writable := !x.writes || g.offers writableRegisters x.offset || (sends && x.offset == icrLow)
+  writable && (g.readable x || leaks) && x.offset % 16 + max x.size 1 ≤ᵇ 4
 
-def virtualizePpr : Sem VmxGuest := do
-  let task := Bits.zext 8 (← g.apic.read tpr)
-  pure { g with priority := processorPriority task (priorityClass g.svi) }
+/-- A read of the place just written need not exit, and a lock may, against SDM 3C 32.4. -/
+def virtualizes (kind : Operation) (doubtful : Bool) (write : Option ApicUse) (x : ApicUse) :
+    Prog Bool :=
+  let sameSize := fun (y : ApicUse) => x.size == y.size || x.size == 0 || y.size == 0
+  let usual := g.fits x && write.all fun y => x.offset == y.offset && sameSize y
+  let unsure := doubtful || !g.readable x || x.locks || (!x.writes && write.isSome)
+  if x.size != 0 && !usual then .ret false
+  else if kind == .numeric || (usual && unsure) then either
+  else if x.size != 0 && kind == .basic then .ret true
+  else (Prog.shows .apicExitsOptional).bind fun b => .ret (usual != b)
 
-def evaluate : VmxGuest :=
-  let above := g.priority.field 4 4 <ᵇ g.rvi.field 4 4
-  { g with recognized := above && !g.vmcs.has .interruptWindow }
+/-- The use that goes to the virtual-APIC page, if this one does. A shadow stack, ENTER's check
+of the new top and the delivery of a fault that follows a write may exit. -/
+def redirects (kind : Operation) (write : Option ApicUse) (acc : Access) (offset : Nat)
+    (rest : Translation → Prog α) : Prog (Option ApicUse) :=
+  let idle : ApicUse := ⟨offset, 0, !acc.stores, acc.stores, false⟩
+  let seen := (rest (.ok (apicWindow + offset))).apicUse false idle
+  let x := seen.getD idle
+  let doubtful :=
+    seen.isNone || acc.isShadow || (kind == .enter && x.size == 0) || g.apicWrite.isSome
+  if acc.isFetch then .ret none else
+  (g.virtualizes kind doubtful write x).bind fun b => .ret (if b then some x else none)
 
-def virtualizeTpr : Sem VmxGuest := do
-  if g.delivers then do pure (← g.virtualizePpr).evaluate
-  else if (← g.apic.read tpr).field 4 4 <ᵇ (g.vmcs.get tprThreshold).field 0 4 then
-    pure (g.owing VmxExit.tprThreshold 0)
-  else pure g
+def noteWrite (x : ApicUse) : Prog Unit := .request (.virt (.notify (.writesApic x.offset)))
 
-def endService : Sem VmxGuest := do
-  g.apic.assignOwned isr g.svi false
-  (g.withStatus g.rvi (← g.highest isr)).virtualizePpr
+/-- An unseen use that turns out not to fit exits now. -/
+def beforeRequest (s : Redirected) (q : Req) : Prog Unit :=
+  let misfit := fun (x : ApicUse) => q.touched.contains (g.apic + x.offset) &&
+    !(q.touched.head? == some (g.apic + x.offset) && g.fits { x with size := q.touched.length })
+  match s.unseen.find? (misfit ·.1) with
+  | some x => .exit (.raise x.2)
+  | none =>
+    Prog.forM noteWrite (s.write.filter fun x => q.written.contains (g.apic + x.offset)).toList
 
-def virtualizeEoi : Sem VmxGuest := do
-  let vector := g.svi.toNat
-  let next ← g.endService
-  if (g.vmcs.get (eoiExitBitmaps + 2 * (vector / 64))).bit (vector % 64) then
-    pure (next.owing VmxExit.virtualizedEoi vector)
-  else pure next.evaluate
+/-- ENTER counts as a write to the new top of the stack. A string instruction makes no extra
+checks of the element that reaches the page. -/
+def redirected (g : VmxGuest) (kind : Operation) (s : Redirected) : Prog α → Prog α
+  | .ask (.translate la acc) k => .ask (.translate la acc) fun a =>
+    match a with
+    | .pageFault cause =>
+      ((a.apicOffset.map (g.redirects kind s.write acc · k)).getD (.ret none)).bind fun found =>
+        match found with
+        | none => g.redirected kind s (k a)
+        | some x =>
+          g.redirected kind (s.add x (.pageFault la acc cause)) (k (.ok (g.apic + x.offset)))
+    | _ => g.redirected kind s (k a)
+  | .ask (.choice d) k =>
+    if d.isProbe && g.oneElement then g.redirected kind s (k false)
+    else .ask (.choice d) fun a => g.redirected kind s (k a)
+  | .ask q k => (g.beforeRequest s q).bind fun _ => .ask q fun a => g.redirected kind s (k a)
+  | .ret a =>
+    (Prog.forM noteWrite (s.write.filter fun _ => kind == .enter).toList).bind fun _ => .ret a
+  | .exit x => .exit x
 
-def request (vector : Bits 8) : VmxGuest :=
-  if Bits.ult g.rvi vector then g.withStatus vector g.svi else g
+/-- One operation: an instruction, an element of a string or a delivery. -/
+def throughApic (kind : Operation) (m : Sem Unit) : Sem Unit := fun c r =>
+  if g.vmcs.has .apicAccesses && g.vmcs.has .tprShadow then
+    g.redirected kind ⟨none, []⟩ (watchingAccesses .debugTrapsInexact m c r)
+  else m c r
 
-def virtualizeSelfIpi (vector : Bits 8) : Sem VmxGuest := do
-  g.apic.assignOwned irr vector true
-  pure (g.request vector).evaluate
-
-/-- After its 256 requests, a descriptor is laid out like that for user interrupts. -/
-def post (descriptor : PAddr) (vector : Nat) : Sem Unit := do
-  void (updatePhysical (descriptor + 8 * (vector / 64))
-    fun (x : Bits 64) => x.setBit (vector % 64) true)
-  let idle := fun (x : Bits 64) => Upid.wantsNotification (Bits.zext 128 x)
-  let old ← updatePhysical (descriptor + 32) fun x => x ||| Bits.ofBool 64 (idle x)
-  when (idle old) (Upid.notify (Bits.zext 128 old))
-
-/-- A valid entry that sets any of bits 1 to 5 is not modelled: SDM 3C 32.1.6.2 gives an exit, but
-chips need not. The request `waits` for older stores or not. -/
-def virtualizeIpi (waits : Bool) (vector : Bits 8) (target : Nat) : Sem VmxGuest := do
-  let refused := g.owing VmxExit.apicWrite icrLow
-  if !legalVector vector || (g.vmcs.get lastPidPointer).toNat <ᵇ target then pure refused else do
-    let entry ← loadPhysical 64 ((g.vmcs.get pidPointerTable).toNat + 8 * target)
-    misusedIf (entry.bit 0 && entry.field 1 5 != 0)
-    if !(← cpu).aligned 6 (entry ^^^ 1#64) then pure refused else do
-      when waits (fence .drain)
-      post (entry.toNat - 1) vector.toNat
-      pure g
-
-/-- Only a fixed, edge-triggered command with a physical destination is sent on. -/
-def sendToOther (waits : Bool) (low : Bits 32) (target : Nat) : Sem VmxGuest :=
-  if g.vmcs.has .ipiVirtualization && low &&& ~~~0x40FF#32 == 0#32 then
-    g.virtualizeIpi waits (low.slice 0 8) target
-  else pure (g.owing VmxExit.apicWrite icrLow)
-
-/-- Like a write to the real register, a command to others comes after older stores. The table may
-be read before non-temporal ones. -/
-def sendIcr : Sem VmxGuest := do
-  let low ← g.apic.read icrLow
-  if g.delivers && low &&& ~~~0x48FF#32 == 0x40000#32 && low.field 4 4 != 0 then
-    g.virtualizeSelfIpi (low.slice 0 8)
-  else do
-    when (g.vmcs.has .ipiVirtualization) (g.apic.awaitWrite icrLow)
-    g.sendToOther true low ((← g.apic.read icrHigh).field 24 8)
-
-def keepBits (register : Nat) (bits : Bits 32) : Sem Unit := do
-  g.apic.write register ((← g.apic.read register) &&& bits)
-
-/-- The effect of a write through the APIC-access page. -/
-def emulateWrite (offset : Nat) : Sem VmxGuest := do
-  if offset == tpr then do
-    g.keepBits tpr 0xFF#32
-    g.virtualizeTpr
-  else if offset == eoi && g.delivers then do
-    g.apic.write eoi 0#32
-    g.virtualizeEoi
-  else if offset == icrLow then g.sendIcr
-  else if offset / 4 == icrHigh / 4 then do
-    g.keepBits icrHigh 0xFF000000#32
-    pure g
-  else pure (g.owing VmxExit.apicWrite offset)
-
-/-- The request may be cleared first, though SDM 3C 32.2.2 has it last. -/
-def takeRequested : Sem VmxGuest := do
-  void (par (g.apic.assignOwned irr g.rvi false) (g.apic.assignOwned isr g.rvi true))
-  pure { g.withStatus (← g.highest irr) g.rvi with
-    recognized := false, priority := priorityClass g.rvi ++ 0#4 }
-
-/-- Requests are taken in groups of 32. -/
-def takePosted : Sem VmxGuest := do
-  let descriptor := (g.vmcs.get postedDescriptor).toNat
-  void (updatePhysical (descriptor + 32) fun (x : Bits 64) => x.setBit 0 false)
-  writeEoi
-  let words ← parAll ((List.range 8).map fun k => do
-    let x ← updatePhysical (descriptor + 4 * k) fun _ => 0#32
-    g.apic.write (irr + 16 * k) ((← g.apic.read (irr + 16 * k)) ||| x)
-    pure (Bits.zext 256 x <<< (32 * k)))
-  pure (g.request ((VectorSet.highest (words.foldl (· ||| ·) 0#256)).getD 0#8)).evaluate
+/-- An exit may report any access of ENTER as a write. SDM 3C 30.2.1. -/
+def enterThroughApic (m : Sem Unit) : Sem Unit :=
+  onFault (g.throughApic .enter m) fun e => do
+    when e.reachesApic (maybe (raise e.asWrite))
+    raise e
 
 end VmxGuest
 end X86

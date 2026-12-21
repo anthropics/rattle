@@ -2,39 +2,59 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplControlBRun {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod ImplControlBStorage {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Meaning use ty_of
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.specs.Control.Points use IsRouted, count_of
-from Rattle.mir_optimizer.specs.Lemmas.Control.Charts use hence_here
-from Rattle.mir_optimizer.specs.Lemmas.Control.Emits use by_knowing, same_point
-from Rattle.mir_optimizer.specs.Lemmas.Control.Tasks use so
-from Rattle.mir_optimizer.specs.Lemmas.Control.Ways use tests_copy
-from std.Path use ap, subst
+from Rattle.mir_optimizer.specs.Lemmas.Control.Charts use later
+from Rattle.mir_optimizer.specs.Lemmas.Control.Emits use closes_storage
+from Rattle.mir_optimizer.specs.Lemmas.Control.Opening use plain_added
+from Rattle.mir_optimizer.specs.Lemmas.Control.Scoped use after_statement, storage_below
+from Rattle.mir_optimizer.specs.Lemmas.Control.Ways use writes_storage
+from Rattle.mir_optimizer.specs.Traversal.Writing use text
+from RattleLanguage.Syntax use with_storage
+from RattleLemmas.Proofs.Rules use bounds as rules
+from std.Path use ap, refl
 
-pub passes-control-impl-Control-b-run-test-requires-clause-ways :
-    goal.passes-control-impl-Control-b-run-test-requires-clause-ways-goal
-passes-control-impl-Control-b-run-test-requires-clause-ways known =
-    let code = known.code-at.result in
-    let body = body_of code.at.body in
-    let (knows, inside, routed) = known.code-at.ensures.code in
-    let (join, tested) =
-      subst (λ it. IsRouted (count_of known.args.self.old.points) it body) known.in-Test.is
-        routed in
-    hence_here known.requires.ways λ _ can.
-      tests_copy can code (known.code-at.ensures.copies can.code can.stored) _ known.in-Test.is
-
-pub passes-control-impl-Control-b-run-returns-in-Test :
-    goal.passes-control-impl-Control-b-run-returns-in-Test-goal
-passes-control-impl-Control-b-run-returns-in-Test known =
-    let can = known.requires.ways.holds in
-    let same = known.code-at.ensures.copies can.code can.stored in
-    so _ _ _ _ _ _ known.test.ensures.value λ _ _ it. record {
-      emits =
-          rw (← can.inside, ← same.0)
-            (by_knowing known.code-at.ensures.code.0 it.emits
-              λ _ is. same_point known.code-at.result.around.storages (ap (λ point. point 0) is.0));
-      scoped = λ count before _.
-          it.scoped count before (known.code-at.ensures.scoped count before.points);
-    }
+pub passes-control-impl-Control-b-storage-returns :
+    goal.passes-control-impl-Control-b-storage-returns-goal
+passes-control-impl-Control-b-storage-returns known =
+    let added = known.add_end-end.ensures in
+    let opens = known.open-outer.ensures in
+    bridge.but known.storages.result (
+      simp (known.storages.is, known.end-self)
+        ((record {
+          inside = search rules;
+          ways = later known.requires.ways added.adds.adds.grows refl λ more.
+              writes_storage more known.args.around known.args.inner known.add_end-end.result _
+                (plain_added added.adds _ added.route refl);
+        },
+            λ inside _ it. (tt,
+              λ new _ (closes, same, as_inside).
+                rw (as_inside, same)
+                  (record {
+                    emits =
+                        closes_storage known.args.around known.args.pointer (ty_of known.args.ty)
+                          (body_of known.args.inner.body) known.add_end-end.result
+                          (known.args.around.storages + 1) inside.0 inside.1 new.1
+                          known.open-outer.result added.adds.adds (omega only)
+                          (opens.inner, ap body_of opens.outer) it.emits closes;
+                    scoped = λ count before (names, source).
+                        let with_end = (added.scoped count before.points tt).0 in
+                        let within =
+                          (it.scoped count (record { points = with_end; out = rw opens.inner tt })
+                            source).0 in
+                        (record {
+                          points = within.points;
+                          out =
+                              after_statement count
+                                (with_storage known.args.pointer (ty_of known.args.ty)
+                                  (text inside.1))
+                                _ closes (storage_below count _ _ _ _ names within.out)
+                                (rw opens.outer before.out);
+                        },
+                          tt);
+                  }))),
+          refl))

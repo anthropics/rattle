@@ -1,639 +1,654 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Associated types that take types: using what a bound says of one, and showing that of an impl.
+//! A trait's generic methods: calling one through a bound, and showing that an impl has one.
+
+mod for_all;
+mod given;
+mod picking;
 
 use crate::Unsupported;
 use crate::builder::Builder;
 use crate::callees::bounds::{Called, Need};
-use crate::callees::generic::GivenTo;
+use crate::callees::recursion::Reached;
 use crate::callees::relaxed::Span;
-use crate::callees::showing::{Goal, Next, Showing};
+use crate::callees::showing::{Goal, Next, Showing, Then};
 use crate::handles::Ty;
-use crate::items::Member;
-use crate::terms::expr::{Expr, count};
-use crate::terms::forms::{Form, lang_of};
-use crate::terms::instances::{Instance, Type};
-use crate::terms::refusals::Flaw;
-use crate::walks::Preorder;
-use statements::{Constraint, OfFamily, Terms, Value};
-use types::{FAMILY_TYPE, Head, LangItem};
+use crate::items::{Callable, Member, members_of};
+use crate::terms::expr::{Binder, Expr, count};
+use crate::terms::instances::Type;
+use statements::{Constraint, Terms};
+use std::sync::Arc;
+use types::{FunctionRef, Head, HeadRef, ItemRef, OwnerRef, ParameterRef, TraitRef, TypeRef};
 
-const WRAPS_A_BOUNDS: &str = "passing on an impl whose generic associated type wraps a bound's";
-
-/// An `OfFamily`, at some arguments.
-#[derive(Clone, Drop)]
-enum Holds<'a> {
-    TakesArguments,
-    Parts(Type<'a>),
-    Method(Type<'a>, Member<'a>),
-    Lasts,
-    LivesWithArguments,
-}
-
-/// A family at some arguments.
+/// The function's generics also have those of this member of a witness's trait.
 #[derive(Drop)]
-struct Root<'a> {
-    family_index: u32,
-    witness: Type<'a>,
-    /// The witness that has the family.
-    outer: Type<'a>,
-    given: Vec<(Need<'a>, Span<'a>)>,
-    /// Those of its type arguments, which a method is given too.
-    tokens: Vec<Need<'a>>,
-    holds: Vec<Holds<'a>>,
+pub(crate) struct Picking<'a> {
+    pub(crate) member: ItemRef<'a>,
+    pub(crate) witness: Type<'a>,
+    /// The function's, with this picking and those around it.
+    scope: Terms<'a>,
+    /// Those in their witnesses. That scope's variables end with them.
+    pub(crate) lifetimes: Vec<Expr<'a>>,
 }
 
-impl<'a> Root<'a> {
-    fn given_to_method(&self, span: Span<'a>) -> Vec<(Need<'a>, Span<'a>)> {
-        let mut all = Vec::new();
-        for (need, _) in &self.given {
-            all.push((need.clone(), span));
-        }
-        for need in &self.tokens {
-            all.push((need.clone(), span));
-        }
-        all
+pub(crate) const LEADS_BACK: &str =
+    "a generic method that needs one of its own bound's generic methods, which leads back to it";
+
+const KEYED_BY_DEFAULTS: &str =
+    "giving a generic method a type that is keyed by one of its own bounds, which has only its default members there";
+
+/// A generic method keeps what its arguments' methods guarantee, and a family's methods don't.
+#[derive(Clone, Copy, PartialEq)]
+#[total]
+pub(crate) enum GivenTo {
+    Method,
+    Family,
+}
+
+/// A method that a generic member is given, with the proof that it can be called.
+#[derive(Drop)]
+pub(crate) struct Weakened<'a> {
+    witness: Type<'a>,
+    member: Member<'a>,
+    fixed: Vec<Expr<'a>>,
+    span: Span<'a>,
+    strong: Expr<'a>,
+    to: GivenTo,
+    is_exact: bool,
+}
+
+/// An impl's generic method, whose bounds are being shown.
+#[derive(Clone, Copy)]
+pub(crate) struct ImplMethod<'a> {
+    variable: Binder<'a>,
+    function: Expr<'a>,
+    generics: Expr<'a>,
+    provides: Expr<'a>,
+    /// Where each of its needs is among those that it is given.
+    positions: Expr<'a>,
+    /// That the function has the contract that is asked for.
+    serves: Expr<'a>,
+    assumed: Expr<'a>,
+    to: GivenTo,
+}
+
+/// What a generic member's callers have to meet, and its span.
+#[derive(Clone, Drop)]
+pub(crate) struct Given<'a> {
+    needs: Arc<Vec<(Need<'a>, Span<'a>)>>,
+    span: Span<'a>,
+}
+
+/// Its trait, if this is a trait's generic method.
+pub(crate) fn owner_of_generic<'a>(function: FunctionRef<'a>) -> Option<TraitRef<'a>> {
+    match function.owner() {
+        OwnerRef::Trait(owner, _) if statements::is_generic_method(function) => Some(owner),
+        _ => None,
     }
 }
 
-/// A part of a witness that comes from a root, which waits for the parts that the root is given.
-#[derive(Drop)]
-pub(crate) struct PartOfRoot<'a> {
-    root: Root<'a>,
-    witness: Type<'a>,
-    index: u32,
-    in_mir: Expr<'a>,
+/// Whether its signature has a keyed type at such a bound. That type's name then has another invariant.
+fn is_keyed_by_defaults(method: FunctionRef<'_>) -> bool {
+    let mut walk = method.ty().parts();
+    while let Some(part) = walk.next() {
+        if let HeadRef::Named(data) = part.head_ref()
+            && data.get().keeps_invariants()
+            && names_bound_at_defaults(method.item(), part)
+        {
+            return true;
+        }
+    }
+    false
 }
 
-/// A method of a witness that comes from a root.
-#[derive(Clone, Copy)]
-pub(crate) struct MethodOfRoot<'a> {
-    /// It takes the proof of the goal that comes with it.
-    pub(crate) rule: Expr<'a>,
-    /// The logic's `IsGiven`.
-    pub(crate) law: Expr<'a>,
-    pub(crate) picked: Expr<'a>,
+fn names_bound_at_defaults(method: ItemRef<'_>, ty: TypeRef<'_>) -> bool {
+    let (parameters, mut walk) = (method.parameters(), ty.parts());
+    while let Some(part) = walk.next() {
+        if let Head::Parameter(index) = part.head()
+            && index >= method.generics().inherited()
+            && let Some(ParameterRef::Witness(bound)) = parameters.get(index as usize)
+        {
+            let mut all = bound.of.implied_bounds();
+            all.push(*bound);
+            for it in &all {
+                if !it.of.get().is_marker() && !statements::has_picked_ghosts(it.of) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 impl<'a> Builder<'a> {
-    /// The `Head::Apply` with types that this is or comes from.
-    pub(crate) fn root_of(&self, mut ty: &Type<'a>) -> Option<Type<'a>> {
-        while let Form::Part(_, whole) = ty.form() {
-            ty = whole;
+    /// Those of a trait's generic method, without the trait's.
+    fn own_needs(&mut self, called: &Called<'a>) -> Result<Vec<(Need<'a>, Span<'a>)>, Unsupported> {
+        // A bound ignores the trait's `#[may_dangle]`, since an impl may lack it.
+        let (mut terms, mut needs) = (self.scope_of(called.function)?, Vec::new());
+        terms.unused_bounds.clear();
+        for (need, span, _) in self.needs_in_scope(terms, called, Span::TheCall)? {
+            needs.push((need, span));
         }
-        if matches!(ty.head, Head::Apply(_)) && ty.parts.len() > 1 {
-            Some(ty.clone())
-        } else {
-            None
-        }
+        self.only_own(called, needs)
     }
 
-    fn root(&mut self, witness: &Type<'a>) -> Option<Root<'a>> {
-        let (own, Form::Apply(_, outer_type)) = (self.itself(), witness.form()) else {
-            return None;
+    /// `all` has one for each of its needs.
+    fn only_own<T: Drop>(&self, called: &Called<'a>, all: Vec<T>) -> Result<Vec<T>, Unsupported> {
+        let (method, mut own) = (called.function.declared, Vec::new());
+        let are_own = match owner_of_generic(method) {
+            Some(owner) => self.own_constraints_of(method, owner),
+            None => None,
         };
-        let (mut terms, value, variables) = self.in_own_scope(witness).ok()?;
-        let (family, outer, mut types) = self.tried(terms.scope.arguments_of_root(&value))?;
-        let mut root = Root {
-            family_index: family.index(),
-            witness: witness.clone(),
-            outer: outer_type.clone(),
-            given: Vec::new(),
-            tokens: Vec::new(),
-            holds: Vec::new(),
+        let Some(are_own) = are_own else {
+            return self.unsupported("this generic method");
         };
 
-        for argument in statements::take_from(&mut types, family.type_count()) {
-            let subject = self.tried(terms.scope.part(&argument, 0))?;
-            for constraint in self.tried(terms.given_by(&argument))? {
-                let need = match constraint {
-                    Constraint::IsCopy(it, _) => Need::IsCopy(self.translate(
-                        &mut terms, &it, &own, &variables,
-                    )),
-                    Constraint::IsUnpin(it, _) => Need::IsUnpin(self.translate(
-                        &mut terms, &it, &own, &variables,
-                    )),
-                    Constraint::IsMarked(is_sync, it, _) => Need::IsMarked(
-                        is_sync,
-                        self.translate(&mut terms, &it, &own, &variables),
-                    ),
-                    Constraint::Part(it, index) => Need::Part(
-                        self.translate(&mut terms, &it, &own, &variables),
-                        index,
-                    ),
-                    Constraint::Constant(it, constant) => Need::Constant(
-                        self.translate(&mut terms, &it, &own, &variables),
-                        constant,
-                    ),
-                    Constraint::Method(it, index, method) => Need::Method(
-                        self.fitted_value(&mut terms, &it, &subject, &variables)?,
-                        Member::new(index, method),
-                    ),
-                    _ => return None,
-                };
-                root.given.push((need, Span::TheCall));
+        for (need, is_own) in all.into_iter().zip(are_own) {
+            if is_own {
+                own.push(need);
             }
         }
+        Ok(own)
+    }
 
-        for argument in &types {
-            root.tokens.push(Need::TypeLives(self.translate(
-                &mut terms, argument, &own, &variables,
-            )));
-        }
-
-        // A family of witnesses follows that of the types.
-        let index = family.index().checked_sub(!family.has_type() as u32);
-        let of_type = terms
-            .scope
-            .type_family(&outer, self.found(index, Flaw::NoSlot).ok()?)?;
-        let with_type = self.tried(terms.scope.root(&of_type, &types))?;
-        let ty = self.tried(terms.scope.part(&with_type, FAMILY_TYPE))?;
-        for holds in self.tried(terms.of_family(&value))? {
-            root.holds.push(match holds {
-                OfFamily::TakesArguments => Holds::TakesArguments,
-                OfFamily::Lasts => Holds::Lasts,
-                OfFamily::LivesWithArguments => Holds::LivesWithArguments,
-                OfFamily::Parts(it) => Holds::Parts(self.translate(
-                    &mut terms, &it, &own, &variables,
-                )),
-                OfFamily::Method(it, index, method) => Holds::Method(
-                    self.fitted_value(&mut terms, &it, &ty, &variables)?,
-                    Member::new(index, method),
+    /// Each of a witness's counted methods, with none of its own arguments. It stands for its two members.
+    pub(crate) fn marked_methods(&mut self, witness: &Type<'a>) -> Option<Vec<Called<'a>>> {
+        let ((of, of_trait), mut all) = (self.trait_of(witness)?, Vec::new());
+        let counted = statements::counted_methods(self.plan.summaries(), of);
+        let left_out = self.unassumed_of(witness);
+        for member in members_of(of) {
+            if !statements::is_among(&counted, member.declared)
+                || statements::is_among(&left_out, member.declared)
+            {
+                continue;
+            }
+            let (found, arguments, bound) = match witness.named {
+                HeadRef::Impl(owner) => (member.given_by(owner)?, witness.parts.clone(), None),
+                _ => (
+                    member.declared,
+                    of_trait.clone(),
+                    Some((witness.clone(), member.index)),
                 ),
+            };
+            all.push(Called {
+                function: self.callable(found).ok()?,
+                lifetimes: witness.lifetimes.clone(),
+                arguments,
+                bound,
             });
         }
-        Some(root)
+        Some(all)
     }
 
-    /// The root that this is or comes from.
-    fn root_under(&mut self, witness: &Type<'a>) -> Option<Root<'a>> {
-        let applied = self.root_of(witness)?;
-        self.root(&applied)
-    }
+    // Calling one
 
-    /// The trait solver's witnesses have no lifetimes. This gives one those of `ty`, if that is its `Self`.
-    fn fitted_value(
-        &mut self,
-        terms: &mut Terms<'a>,
-        value: &Value<'a>,
-        ty: &Value<'a>,
-        variables: &[Expr<'a>],
-    ) -> Option<Type<'a>> {
-        let (own, subject) = (self.itself(), self.tried(terms.scope.part(value, 0))?);
-        let (witness, self_type) = (
-            self.translate(terms, value, &own, variables),
-            self.translate(terms, ty, &own, variables),
-        );
-        Some(if subject.is_same_type(ty) {
-            self.fitted(&witness, &[self_type])
-        } else {
-            witness
-        })
-    }
-
-    // Using one
-
-    /// The function's own constraint that says this of a root, with its position.
-    fn constraint_in_family(
-        &mut self,
-        root: &Root<'a>,
-        wanted: &Holds<'a>,
-    ) -> Option<(Expr<'a>, Constraint<'a>)> {
-        let position = count(self.position_in_family(root, wanted)?);
-
-        let (outer, index) = (&root.outer, root.family_index);
-        self.own_constraint(&match wanted {
-            Holds::Method(..) | Holds::Lasts => Need::FamilyMethod(outer.clone(), index, position),
-            _ => Need::FamilyFact(outer.clone(), index, position),
-        })
-    }
-
-    /// For a type that comes from a root: the logic's `LivesWithArguments`, and the tokens that it takes.
-    pub(crate) fn tokens_of_family(&mut self, ty: &Type<'a>) -> Option<(Expr<'a>, Vec<Need<'a>>)> {
-        let (x, root) = (self.exprs, self.root_under(ty)?);
-        let (fact, _) = self.constraint_in_family(&root, &Holds::LivesWithArguments)?;
-        let position = count(self.position_in_family(&root, &Holds::Lasts)?);
-
-        let mut needs = vec![Need::FamilyMethod(
-            root.outer.clone(),
-            root.family_index,
-            position
-        )];
-        let taken = self.in_own_scope(ty).ok()?.1.others().len();
-        for argument in root.witness.after_first_part().iter().take(taken) {
-            needs.push(Need::TypeLives(argument.clone()));
-        }
-        let premises = x.field(x.the("entry"), "premises");
-        Some((x.lowered(x.call("own_fact", &[premises, fact])), needs))
-    }
-
-    fn position_in_family(&self, root: &Root<'a>, wanted: &Holds<'a>) -> Option<usize> {
-        for (position, holds) in root.holds.iter().enumerate() {
-            let is_same = match (holds, wanted) {
-                (Holds::TakesArguments, Holds::TakesArguments)
-                | (Holds::Lasts, Holds::Lasts)
-                | (Holds::LivesWithArguments, Holds::LivesWithArguments) => true,
-                (Holds::Parts(one), Holds::Parts(other)) => self.is_same_type(one, other),
-                (Holds::Method(one, i), Holds::Method(other, j)) => {
-                    i.index == j.index && self.is_same_type(one, other)
-                }
-                _ => false,
-            };
-            if is_same {
-                return Some(position);
-            }
-        }
-        None
-    }
-
-    /// The logic's `Picked` for a root, and the `IsGiven` of a method if one is named.
-    fn picked_for(
-        &self,
-        root: &Type<'a>,
-        method: Option<(Type<'a>, u32)>,
-    ) -> Option<(Expr<'a>, Option<Expr<'a>>)> {
-        let (mut terms, value, mut variables) = self.in_own_scope(root).ok()?;
-        let picked = self.import(&self.tried(terms.picking_root(&value))?, &variables);
-
-        let Some((witness, index)) = method else {
-            return Some((picked, None));
-        };
-        let value = self.evaluate(&mut terms, &witness, &mut variables).ok()?;
-        Some((
-            picked,
-            Some(self.import(&self.tried(terms.law_of(&value, index))?, &variables)),
-        ))
-    }
-
-    /// Adds the MIR terms that a root or one of its parts has, each with its value and the proof of that from `premises`.
-    pub(crate) fn add_family_terms(
-        &mut self,
-        in_table: Ty<'a>,
-        ty: &Type<'a>,
-        found: &mut Vec<(u32, Expr<'a>, Expr<'a>)>,
-    ) -> Option<()> {
-        if !in_table.can_be_named() {
-            return None;
-        }
-        let (term, premises) = (self.term_of(in_table).ok()?, self.exprs.the("premises"));
-        let proof = match ty.form() {
-            Form::Part(index, whole) => self.show_part(whole, *index, premises).ok()?,
-            Form::Apply(index, whole) => {
-                let table = self.part_of_witness(whole, *index);
-                found.push((
-                    in_table.family_of(term)?,
-                    self.concrete(&table),
-                    self.show_part(whole, *index, premises).ok()?,
-                ));
-                self.takes_arguments(ty, premises)?
-            }
-            _ => return None,
-        };
-        Some(found.push((term, self.concrete(ty), proof)))
-    }
-
-    fn takes_arguments(&mut self, witness: &Type<'a>, premises: Expr<'a>) -> Option<Expr<'a>> {
-        let root = self.root(witness)?;
-        let (position, _) = self.constraint_in_family(&root, &Holds::TakesArguments)?;
-
-        let (mut terms, mut variables) = (self.terms(), self.first_variables());
-        let own = self
-            .evaluate_all(
-                &mut terms,
-                &[],
-                &[],
-                witness.after_first_part(),
-                &mut variables,
-            )
-            .ok()?;
-        let fact = self.exprs.call("own_fact", &[premises, position]);
-        Some(
-            self.exprs.apply(
-                self.exprs.lowered(fact),
-                &[self.import(&self.tried(terms.generic_args(&own))?, &variables)],
-            ),
-        )
-    }
-
-    /// With the parts that it waits for.
-    pub(crate) fn part_of_root(
-        &mut self,
-        witness: &Type<'a>,
-        index: u32,
-        in_mir: Expr<'a>,
-    ) -> Option<(PartOfRoot<'a>, Vec<(Type<'a>, u32)>)> {
-        let (root, mut given) = (self.root_under(witness)?, Vec::new());
-        for (need, _) in &root.given {
-            if let Need::Part(inner, part) = need {
-                given.push((inner.clone(), *part));
-            }
-        }
-        let part = PartOfRoot {
-            root,
-            witness: witness.clone(),
-            index,
-            in_mir,
-        };
-        Some((part, given))
-    }
-
-    /// The logic's `PartIs`, from the proofs of those.
-    pub(crate) fn show_part_of_root(
-        &mut self,
-        of: &PartOfRoot<'a>,
-        given: &[Expr<'a>],
-        premises: Expr<'a>,
-    ) -> Option<Expr<'a>> {
-        let (x, witness, index, applied) = (self.exprs, &of.witness, of.index, &of.root.witness);
-        let (position, picked) = (
-            self.constraint_in_family(&of.root, &Holds::Parts(witness.clone()))?
-                .0,
-            self.picked_for(applied, None)?.0,
-        );
-        let all = x.apply(
-            x.lowered(x.call("own_fact", &[premises, position])),
-            &[x.call("in_mir", &[picked]), x.nested(given, x.unit())],
-        );
-        let proof = self.nth_part(
-            all,
-            self.stated_parts(witness)?
-                .iter()
-                .position(|it| *it == index)?,
-        );
-
-        // That is about stand-ins for the arguments.
-        let written = self.part_of_witness(witness, index);
-        let part = self.normalized(&written);
-        let (mut terms, value, mut variables) = self.in_own_scope(&part).ok()?;
-        let at = self.evaluate(&mut terms, applied, &mut variables).ok()?;
-        Some(match &self.tried(terms.from_stand_ins(&value, &at))? {
-            Some(path) => x.call(
-                "part_is_also",
-                &[
-                    self.concrete(witness),
-                    of.in_mir,
-                    self.import(path, &variables),
-                    proof,
-                ],
-            ),
-            None => proof,
-        })
-    }
-
-    fn stated_parts(&self, witness: &Type<'a>) -> Option<Vec<u32>> {
-        let (mut terms, value, _) = self.in_own_scope(witness).ok()?;
-        self.tried(terms.stated_parts(&value))
-    }
-
-    /// From the logic's `PartsHold` or `AllOf`.
-    pub(crate) fn nth_part(&self, mut all: Expr<'a>, position: usize) -> Expr<'a> {
-        for _ in 0..position {
-            all = self.exprs.field(all, "1");
-        }
-        self.exprs.field(all, "0")
-    }
-
-    pub(crate) fn method_of_family(
+    /// The lifetimes in a method's own arguments go by position, after those in its trait's.
+    pub(crate) fn general_method(
         &mut self,
         witness: &Type<'a>,
         member: Member<'a>,
-        span: Span<'a>,
-    ) -> Result<(Goal<'a>, MethodOfRoot<'a>), Unsupported> {
-        if self.is_total() {
-            return self.unsupported(
-                "a method of a generic associated type's bound, in a function that has to end",
-            );
+        given: &[Ty<'a>],
+    ) -> Option<Called<'a>> {
+        if given.is_empty() {
+            return self.method_of(witness, member);
         }
-        self.rule_out_debts();
-        let x = self.exprs;
-        let Some(root) = self.root_under(witness) else {
-            return self.unsupported("these arguments of a generic associated type");
-        };
-        let (Some((position, constraint)), Some((picked, Some(law)))) = (
-            self.constraint_in_family(&root, &Holds::Method(witness.clone(), member)),
-            self.picked_for(&root.witness, Some((witness.clone(), member.index))),
-        ) else {
-            return self.unsupported("this method of a generic associated type's bound");
-        };
+        let (_, mut of_trait) = self.trait_of(witness)?;
+        let declared = member.declared.item().generics();
 
-        self.check_erased(&root.witness.parts)?;
+        let mut in_trait = Vec::new();
+        of_trait.pop();
+        for ty in &of_trait {
+            in_trait.append(&mut self.lifetimes_in(ty));
+        }
+        let used = declared.lifetimes().len() + in_trait.len();
 
-        let rule = self.family_rule(&[law, picked, self.never_total(), x.refl()], span)?;
-        let own = self.show_own(position, &constraint, span)?;
-
-        Ok((
-            Goal::WithGiven(
-                own,
-                GivenTo::Family,
-                root.given_to_method(span),
-                Vec::new(),
-                Vec::new(),
-            ),
-            MethodOfRoot { rule, law, picked },
-        ))
+        let own = self.general_arguments(declared, declared.inherited() as usize, given, used);
+        let mut called = self.method_at(witness, member, &own)?;
+        self.fit_witnesses(
+            called.function.item(),
+            &called.lifetimes,
+            called.function.levels,
+            &mut called.arguments,
+        );
+        Some(called)
     }
 
-    fn family_rule(
-        &mut self,
-        arguments: &[Expr<'a>],
-        span: Span<'a>,
-    ) -> Result<Expr<'a>, Unsupported> {
-        let (x, Span::Throughout(shorter)) = (self.exprs, span) else {
-            return Ok(self.exprs.call("method_of_family", arguments));
-        };
-        if self.openings.current().is_some() {
-            return self.unsupported(
-                "lending a generic associated type's bound in a call that opens a `dyn`",
-            );
-        }
-        let Ok(within) = self.span_bound(shorter, self.bounds_lifetime()) else {
-            return self.unsupported(
-                "a generic associated type's bound that has to outlast the call",
-            );
-        };
-        Ok(x.apply(x.call("family_throughout", arguments), &[within]))
-    }
-
-    /// Its `CalleeMeaning`.
-    pub(crate) fn family_meaning(
+    /// `position` is that of the function's own constraint.
+    pub(crate) fn generic_meaning(
         &mut self,
         called: &Called<'a>,
-        witness: &Type<'a>,
-        member: Member<'a>,
+        need: &Need<'a>,
+        position: Expr<'a>,
+        constraint: &Constraint<'a>,
     ) -> Result<Expr<'a>, Unsupported> {
-        let (x, (goal, method)) = (
-            self.exprs,
-            self.method_of_family(witness, member, Span::TheCall)?,
-        );
-        let shown = x.apply(method.rule, &[self.show_goal(goal)?]);
+        let (x, given) = (self.exprs, self.own_needs(called)?);
+        self.check_can_give(called, &given)?;
+        if is_keyed_by_defaults(called.function.declared) {
+            self.doubt = self.doubt.or(Some(KEYED_BY_DEFAULTS));
+        }
+        if (self.is_total() || self.own.summary().never_panics)
+            && (given
+                .iter()
+                .any(|it| matches!(it.0, Need::GenericMethod(..)))
+                || self.counts_generic_method(called.function.declared))
+        {
+            return self.unsupported(
+                "a call that has to end or not panic, of a generic method that is given another",
+            );
+        }
+        let all = self.ranked_needs(called)?;
+        let ranked = self.only_own(called, all)?;
+        let are_exact = self.only_own(called, self.exact_needs(called.function)?)?;
+        let own = self.show_own_at(position, constraint, need, Span::TheCall)?;
+        let lifetimes = x.list(&self.own_instance(position, need).unwrap_or(Vec::new()));
+        let shown = self.show_goal(Goal::WithGiven(
+            own,
+            GivenTo::Method,
+            given,
+            ranked,
+            are_exact,
+        ))?;
+        let shown = self.at_bound_lifetimes(shown);
+        self.place_hidden_bounds(called)?;
+        let (arguments, ghosts) = self.picking(called)?;
         Ok(x.call(
-            "family_callee",
+            "generic_callee",
             &[
                 self.own_givens(),
-                method.law,
-                x.function(&["regions"], method.picked),
+                position,
+                x.function(&["regions"], self.at_bound_lifetimes(lifetimes)),
+                x.function(&["regions"], self.at_bound_lifetimes(arguments)),
+                x.function(&["regions"], self.at_bound_lifetimes(ghosts)),
                 self.picked(called),
                 self.positions(called),
                 self.fixed_lifetimes(),
                 x.list(&self.calling.described.bounds),
-                x.function(&["regions", "during", "lasts", "outlive"], shown),
+                x.constantly(x.refl()),
+                x.constantly(x.refl()),
+                x.constantly(x.constantly(x.refl())),
+                x.function(
+                    &["regions", "during", "lasts", "outlive"],
+                    self.at_bound_lifetimes(shown),
+                ),
             ],
         ))
     }
 
+    /// The checker has to see that what MIR passes for these doesn't depend on any lifetime.
+    pub(crate) fn check_erased(&self, own: &[Type<'a>]) -> Result<(), Unsupported> {
+        if self.needs_erasing(own) {
+            return self.unsupported("giving a generic associated type another that has a lifetime");
+        }
+        Ok(())
+    }
+
+    /// The logic's `Picked`, and its bounds' ghost members.
+    fn picking(&self, called: &Called<'a>) -> Result<(Expr<'a>, Expr<'a>), Unsupported> {
+        let (mut terms, mut variables) = (self.terms(), self.first_variables());
+        let at = self.evaluate_all(
+            &mut terms,
+            &called.lifetimes,
+            called.function.levels,
+            &called.arguments,
+            &mut variables,
+        )?;
+        match self.tried(terms.picked_by_call(called.function.item(), &at)) {
+            Some((arguments, ghosts)) => Ok((
+                self.import(&arguments, &variables),
+                self.import(&ghosts, &variables),
+            )),
+            _ => self.unsupported("these arguments of a generic member"),
+        }
+    }
+
     // Showing one
 
-    /// What is at this position among all that holds of an impl's family.
-    pub(crate) fn show_family(
+    pub(crate) fn show_generic_method(
         &mut self,
-        outer: &Type<'a>,
-        index: u32,
-        position: u32,
+        witness: &Type<'a>,
+        declared: Member<'a>,
         span: Span<'a>,
+        shared: Option<&(Expr<'a>, Called<'a>)>,
     ) -> Showing<'a> {
-        let (x, (mut terms, value, _)) = (self.exprs, self.in_own_scope(outer)?);
-        let Some(of) = terms.scope.type_family(&value, index) else {
-            return self.unsupported("this generic associated type");
+        let need = Need::GenericMethod(witness.clone(), declared);
+        if let Some((position, constraint)) = self.own_constraint(&need) {
+            let own = self.show_own_at(position, &constraint, &need, span)?;
+            return Ok(Next::Shown(self.generic_by_implied(witness, declared, own)?));
+        }
+        let x = self.exprs;
+        let is_counted = statements::is_counted(self.plan.summaries(), declared.declared);
+        let serves = if is_counted {
+            x.call("with_its_marks", &[self.identity()])
+        } else {
+            self.without_marks(x.the("ensured"), x.unit())
+        };
+        if shared.is_none()
+            && !self.calling.picking.is_empty()
+            && self.may_cite_earlier(&need, span)
+        {
+            let goal = Goal::ByImpl(witness.clone(), declared, span, serves);
+            let then = Then::KeepAlone(witness.clone(), declared);
+            return Ok(Next::After(vec![goal], then));
+        }
+        self.show_by_impl(witness, declared, span, serves, shared)
+    }
+
+    /// The logic's `Serves`, from proofs of the weaker clause and the wider limit.
+    fn without_marks(&self, weaker: Expr<'a>, wider: Expr<'a>) -> Expr<'a> {
+        let x = self.exprs;
+        let kept = x.function(&["ghost", "this", "passed", "returned", "ensured"], weaker);
+        let allowed = x.function(&["ghost", "this", "passed", "operation", "allowed"], wider);
+        let same = self.identity();
+        x.call("without_marks", &[same, same, kept, allowed])
+    }
+
+    pub(crate) fn show_by_impl(
+        &mut self,
+        witness: &Type<'a>,
+        declared: Member<'a>,
+        span: Span<'a>,
+        serves: Expr<'a>,
+        shared: Option<&(Expr<'a>, Called<'a>)>,
+    ) -> Showing<'a> {
+        if self.root_of(witness).is_some() {
+            return self.unsupported(
+                "a generic method, such as `hash`, of a bound on an associated type that takes types",
+            );
+        }
+        if self.is_assumed(witness) {
+            return self.unsupported(LEADS_BACK);
+        }
+        let Some((_, mut arguments)) = self.trait_of(witness) else {
+            return self.unsupported("a bound whose method is built in");
         };
 
-        let (variable, own) = self.begin_picking(of.family.item(), outer);
-        let applied = Instance::applied(outer, index, &[], &own);
-        let Some(root) = self.root(&applied) else {
-            return self.unsupported("this generic associated type");
-        };
+        let member = self.callable_at(declared.declared, &self.levels_of_trait(witness))?;
+        let (variable, own) = self.begin_picking(member.item(), witness);
+        arguments.extend_from_slice(&own);
 
-        let holds = self.found(
-            root.holds.get(position as usize).cloned(),
-            Flaw::NoConstraint,
-        )?;
-        let proof = match &holds {
-            Holds::TakesArguments => x.call("has_that_fact", &[x.constantly(x.refl())]),
-            Holds::Lasts | Holds::LivesWithArguments => {
-                let ty = self.normalized(&self.part_of_witness(&applied, FAMILY_TYPE));
-                if self.mentions_root(&ty) {
-                    return self.unsupported(WRAPS_A_BOUNDS);
-                }
-                let (marked, picked) = (self.with_marks(&ty, &own)?, x.text(variable.name));
-                self.calling.picking.pop();
-                return Ok(match holds {
-                    Holds::Lasts => self.lasts_without_arguments(&picked, &marked, span),
-                    _ => Next::Shown(self.lives_with_arguments(
-                        &picked,
-                        &marked,
-                        of.family.type_count(),
-                    )),
-                });
-            }
-            Holds::Parts(witness) => {
-                let each = self.parts_of_impl(&root, witness)?;
-                let at_stand_ins = x.given(
-                    &x.text(variable.name),
-                    x.call("stand_ins", &[x.the("mir")]),
-                    each,
-                );
-                x.call(
-                    "has_that_fact",
-                    &[x.function(&["mir", "given"], at_stand_ins)],
+        let Some(mut method) = self.method_at(witness, declared, &own) else {
+            return self.unsupported("a bound whose generic method has a default body");
+        };
+        self.check_signature(method.function, declared)?;
+        let mut lifetimes = self.call_lifetimes(0..member.item().generics().lifetimes().len());
+        self.put_picked_lifetimes(member.item(), &mut lifetimes);
+        self.put_picked_lifetimes(method.function.item(), &mut method.lifetimes);
+        let of_trait = Called {
+            function: member,
+            lifetimes,
+            arguments,
+            bound: None,
+        };
+        let given = self.own_needs(&of_trait)?;
+        self.check_takes_as_given(&of_trait, &method, &given)?;
+
+        let assumed = self.assumed_by_generic(witness, declared, (&of_trait, &method))?;
+        self.by_impl_method(
+            &method,
+            (variable, assumed),
+            given,
+            span,
+            (GivenTo::Method, serves),
+            shared,
+        )
+    }
+
+    /// `shown_by_impl` ends the picking.
+    pub(crate) fn by_impl_method(
+        &mut self,
+        method: &Called<'a>,
+        (variable, assumed): (Binder<'a>, Expr<'a>),
+        given: Vec<(Need<'a>, Span<'a>)>,
+        span: Span<'a>,
+        (to, serves): (GivenTo, Expr<'a>),
+        shared: Option<&(Expr<'a>, Called<'a>)>,
+    ) -> Showing<'a> {
+        self.check_exact(method)?;
+        let (are_given, positions) = self.given_positions(method, &given)?;
+        let found = ImplMethod {
+            positions,
+            serves,
+            variable,
+            assumed,
+            function: self.contract(method.function),
+            generics: self.generics_of(method),
+            provides: match to {
+                GivenTo::Method => self.has_triples(method.function)?,
+                GivenTo::Family => self.is_provided(method.function)?,
+            },
+            to,
+        };
+        if let Some((proof, plain)) = shared
+            && self.needs_the_same(method, &are_given, plain)?
+        {
+            return Ok(Next::Shown(self.shown_by_impl(found, &[*proof])));
+        }
+
+        let bounds = match to {
+            GivenTo::Method => vec![Goal::NotGiven(method.clone(), span, are_given)],
+            GivenTo::Family => self.all_entailed(
+                method,
+                &Given {
+                    needs: Arc::new(given),
+                    span,
+                },
+            )?,
+        };
+        Ok(Next::After(bounds, Then::ImplMethod(found)))
+    }
+
+    pub(crate) fn shown_by_impl(
+        &mut self,
+        method: ImplMethod<'a>,
+        bounds: &[Expr<'a>],
+    ) -> Expr<'a> {
+        let x = self.exprs;
+        let ghosts = x.common(&statements::ghosts_variable(self.calling.picking.len()));
+        let covered = match (method.to, bounds) {
+            (GivenTo::Method, [others]) => x.value(&[
+                ("positions", method.positions),
+                ("are_given", self.identity()),
+                ("others", *others),
+            ]),
+            _ => self.each_entailed(bounds),
+        };
+        let discharging = ("RattleDescriptions.Linking.Refinement", "has_discharging");
+        let same = match method.to {
+            GivenTo::Method => self.identity(),
+            GivenTo::Family => x.refl(),
+        };
+        let mut fields = vec![
+            ("function", method.function),
+            (
+                "generics",
+                x.lambda(method.variable, x.lambda(ghosts, method.generics))
+            ),
+            ("weakens", self.is_used(discharging, &[])),
+            ("exists", x.constantly(same)),
+            ("is_found", x.constantly(x.constantly(same))),
+            ("is_it", x.constantly(x.constantly(method.serves))),
+            ("provides", method.provides),
+            (
+                "bounds",
+                x.lambda(method.variable, x.lambda(ghosts, covered)),
+            ),
+        ];
+        self.calling.picking.pop();
+        if method.to != GivenTo::Family {
+            fields.push((
+                "assumed",
+                x.lambda(method.variable, x.lambda(ghosts, method.assumed)),
+            ));
+            fields.push(("is_plain", x.constantly(x.constantly(same))));
+            let has_height = x.constantly(x.constantly(x.refl()));
+            let parts = [x.unit(), x.value(&fields), has_height];
+            return self.by_evidence(x.call("from_generic_method", &parts));
+        }
+        fields.push(("is_partial", x.refl()));
+        x.call("generic_impl_method", &[x.unit(), x.value(&fields)])
+    }
+
+    fn has_triples(&mut self, callee: Callable<'a>) -> Result<Expr<'a>, Unsupported> {
+        let (x, reach) = (self.exprs, self.reach_of(callee)?);
+        let function = [self.contract(callee), self.may_roam(callee)];
+        let is_lower = reach.is_lower();
+        let rule = match reach {
+            Reached::Lower => x.call("triples_if_lower", &function),
+            Reached::Partial => {
+                self.rule_out_debts();
+                x.apply(
+                    x.apply(self.triples_if_partial(), &function),
+                    &[self.never_total()],
                 )
             }
-            Holds::Method(witness, method) if self.is_given(&root, witness, *method) => x.call(
-                "method_is_given",
-                &[x.unit(), x.refl()],
+            Reached::Cycle(_) => {
+                return self.unsupported("a generic member that needs an impl which calls back");
+            }
+        };
+        let used = self.is_called(callee, function[0], is_lower);
+        let proof = x.apply(rule, &[used]);
+        if !self.has_one_entry() {
+            return Ok(proof);
+        }
+        let claim = ("RattleChecker.Generics.GenericImpls", "HasTriplesIfMet");
+        Ok(self.found_once(claim, &[self.own_givens(), function[0]], proof))
+    }
+
+    fn is_provided(&self, callee: Callable<'a>) -> Result<Expr<'a>, Unsupported> {
+        let rule = match self.reach_of(callee)? {
+            Reached::Lower => "provided_lower",
+            Reached::Partial => "provided_partially",
+            Reached::Cycle(_) => {
+                return self.unsupported("a generic member that needs an impl which calls back");
+            }
+        };
+        Ok(
+            self.exprs.call(
+                rule,
+                &[
+                    self.contract(callee),
+                    self.may_roam(callee),
+                    self.is_offered(callee),
+                ],
             ),
-            Holds::Method(witness, method) => {
-                let (Some(found), false) = (
-                    self.method_of(witness, *method),
-                    self.is_assumed(witness) || self.has_own_lifetime(witness),
-                ) else {
-                    return self.unsupported(
-                        "a generic associated type whose bound comes from the impl's own, or has a lifetime",
-                    );
-                };
-                self.check_signature(found.function, *method)?;
-                let how = (GivenTo::Family, self.exprs.refl());
-                return self.by_impl_method(
-                    &found,
-                    (variable, self.exprs.library("none")),
-                    root.given_to_method(Span::TheCall),
-                    span,
-                    how,
-                    None,
-                );
-            }
-        };
-        self.calling.picking.pop();
-        Ok(Next::Shown(proof))
+        )
     }
 
-    fn is_given(&self, root: &Root<'a>, witness: &Type<'a>, method: Member<'a>) -> bool {
-        let need = Need::Method(witness.clone(), method);
-        for (given, _) in &root.given {
-            if self.is_same_need(given, &need) {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn has_own_lifetime(&self, witness: &Type<'a>) -> bool {
-        let Ok((mut terms, value, _)) = self.in_own_scope(witness) else {
-            return false;
-        };
-        matches!(self.stated(terms.lends(&value)), Ok(true))
-            && !matches!(&self.hidden_parts(witness), Ok(parts) if self.are_static(parts))
-    }
-
-    /// From `given`.
-    fn parts_of_impl(
+    /// The last need comes first.
+    fn all_entailed(
         &mut self,
-        root: &Root<'a>,
+        called: &Called<'a>,
+        given: &Given<'a>,
+    ) -> Result<Vec<Goal<'a>>, Unsupported> {
+        let (mut ranked, mut goals) = (self.ranked_needs(called)?, Vec::new());
+        for (need, span, taken) in self.needs_and_spans(called, Span::TheCall)?.iter().rev() {
+            let it = ranked.pop().unwrap_or(None);
+            goals.push(self.entailment(need, it, *taken, *span, given)?);
+        }
+        Ok(goals)
+    }
+
+    pub(crate) fn each_entailed(&self, last_first: &[Expr<'a>]) -> Expr<'a> {
+        let mut shown = self.exprs.unit();
+        for one in last_first {
+            shown = self.exprs.pair(*one, shown);
+        }
+        shown
+    }
+
+    /// That a need is met if the given ones are.
+    pub(crate) fn entailed(
+        &mut self,
+        need: &Need<'a>,
+        span: Span<'a>,
+        given: &Given<'a>,
+    ) -> Showing<'a> {
+        let x = self.exprs;
+        if let Some(position) = self.position_in_given(need, span, &given.needs) {
+            let arguments = [x.number(count(position)), x.refl()];
+            return Ok(Next::Shown(x.call("entailed_as_given", &arguments)));
+        }
+
+        let anyway = Goal::Relaxed(need.clone(), span.within(given.span));
+        if let Need::Method(witness, member) = need
+            && !self.is_assumed(witness)
+        {
+            return self.entailed_method(witness, *member, span, given);
+        }
+        if let Need::Part(witness, index) = need
+            && let Some(proof) = self.entailed_part(witness, *index, given)?
+        {
+            return Ok(Next::Shown(proof));
+        }
+        if let Need::FindsAlive(_) = need {
+            return Ok(Next::Shown(x.call("entailed_alive", &[x.refl()])));
+        }
+        if let (Need::TypeLives(ty), Span::TheCall) = (need, span)
+            && !self.is_assumed(ty)
+            && let Ok((rule, parts)) = self.entailed_by_marks(ty)
+        {
+            let mut goals = Vec::new();
+            for part in parts.iter().rev() {
+                goals.push(Goal::Entailed(part.clone(), span, given.clone()));
+            }
+            if parts.iter().any(|it| self.position_in_given(it, span, &given.needs).is_some()) {
+                return Ok(Next::After(goals, Then::EntailedMethod(rule)));
+            }
+        }
+        Ok(Next::After(vec![anyway], Then::Fact("entailed_anyway")))
+    }
+
+    /// If it comes from the given parts.
+    fn entailed_part(
+        &mut self,
         witness: &Type<'a>,
-    ) -> Result<Expr<'a>, Unsupported> {
-        let (x, mut given, mut each) = (self.exprs, Vec::new(), Vec::new());
-        for (need, _) in &root.given {
+        index: u32,
+        given: &Given<'a>,
+    ) -> Result<Option<Expr<'a>>, Unsupported> {
+        let (x, mut parts) = (self.exprs, Vec::new());
+        for (position, (need, _)) in given.needs.iter().enumerate() {
             if let Need::Part(..) = need {
-                given.push((need.clone(), self.nth_part(x.the("given"), given.len())));
+                let proof = x.apply(x.the("given"), &[x.number(count(position))]);
+                parts.push((need.clone(), proof));
             }
+        }
+        if !self.comes_from_given(witness, index, &parts)? {
+            return Ok(None);
         }
 
-        for index in self.stated_parts(witness).unwrap_or(Vec::new()) {
-            let part = self.resolved_part(witness, index);
-            if self.mentions_root(&part) || self.holds_family_at_lifetimes(&part) {
-                return self.unsupported(WRAPS_A_BOUNDS);
-            }
-            each.push(self.show_part_given(witness, index, self.premises(), &given)?);
-        }
-        Ok(x.nested(&each, x.unit()))
+        let proof = self.show_part_given(witness, index, self.premises(), &parts)?;
+        Ok(Some(x.call("entailed_part", &[x.unit(), x.function(&["given"], proof)])))
     }
 
-    /// Whether its MIR form has a bound's type at a lifetime, where an impl has it at `'static`.
-    fn holds_family_at_lifetimes(&self, ty: &Type<'a>) -> bool {
-        let mut walk = Preorder::of(ty);
-        while let Some(it) = walk.next() {
-            if self.is_assumed(it) && self.varies_in_mir(it) {
-                return true;
-            }
-            // MIR doesn't say what a pointer points to, or what a `dyn`'s bounds are.
-            if !matches!(
-                it.head,
-                Head::Reference(_) | Head::Pointer { .. } | Head::Function { .. } | Head::Dyn
-            ) && !matches!(lang_of(it.named), Some(LangItem::NonNull | LangItem::Table))
-            {
-                walk.enter(&it.parts);
-            }
-        }
-        false
+    fn entailed_method(
+        &mut self,
+        witness: &Type<'a>,
+        member: Member<'a>,
+        span: Span<'a>,
+        given: &Given<'a>,
+    ) -> Showing<'a> {
+        let (Some(method), Span::TheCall) = (self.method_of(witness, member), span) else {
+            return self.unsupported("this bound of an impl that has a generic member");
+        };
+        self.check_signature(method.function, member)?;
+        let rule = self.exprs.call(
+            "entailed_method",
+            &[
+                self.contract(method.function),
+                self.generics_of(&method),
+                self.exprs.refl(),
+                self.exprs.refl(),
+                self.is_provided(method.function)?,
+            ],
+        );
+        Ok(Next::After(
+            self.all_entailed(&method, given)?,
+            Then::EntailedMethod(rule),
+        ))
     }
+}
 
-    fn mentions_root(&self, ty: &Type<'a>) -> bool {
-        let mut walk = Preorder::of(ty);
-        while let Some(it) = walk.next() {
-            if self.root_of(it).is_some() {
-                return true;
-            }
-            walk.enter(&it.parts);
-        }
-        false
-    }
+fn is_same_lifetime<'a>(one: &Need<'a>, other: &Need<'a>) -> bool {
+    matches!((one, other), (Need::Lasts(a), Need::Lasts(b)) if a == b)
 }

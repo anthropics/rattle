@@ -1,16 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, the, D, r0, r1
-abbrev pub f·hand : (c : ℕ) → D (suc c) → ℕ
-f·hand c x = (elim x as (λ y x'. (c° : ℕ) (q : Id ℕ y (suc c°)) → ℕ)
-  [ r0 p ↦ λ c° q. the ((c₁ c₂ c°' : ℕ) (q' : Id ℕ c₁ (suc c°')) → ℕ)
-      (λ c₁ c₂ c°' q'. J' ℕ (suc c°') (λ c' _. (c₂' : ℕ) → ℕ) (λ c₂'. c₂') c₁ q' c₂) p.0 p.1 c° q
-  | r1 p (t → h) ↦ λ c° q. the ((c₁ c₂ : ℕ) (t₁ : D (suc c₁)) (h₁ : (c''' : ℕ) → Id ℕ (suc c₁) (suc c''') → ℕ) (c°' : ℕ) (q' : Id ℕ c₁ (suc c°')) → ℕ)
-      (λ c₁ c₂ t₁ h₁ c°' q'. J' ℕ (suc c°') (λ c' _. (c₂' : ℕ) (t₂ : D (suc c')) (h₂ : (c''' : ℕ) → Id ℕ (suc c') (suc c''') → ℕ) → ℕ)
-         (λ c₂' t₂ h₂. h₂ (suc c°') refl) c₁ q' c₂ t₁ h₁) p.0 p.1 t h c° q ]) c refl
--- the clauses, stated of the hand-written term
-abbrev cl-1 : (c b : ℕ) → Id ℕ (f·hand c (r0 (suc c , b))) b
-cl-1 c b = refl
-abbrev cl-2 : (c b : ℕ) (t : D (suc (suc c))) → Id ℕ (f·hand c (r1 (suc c , b) t)) (f·hand (suc c) t)
-cl-2 c b t = refl
+{
+ "functions": [
+  "f"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2 with a reach",
+  "3.6 bare place (a component of a field)",
+  "3.7 component as field",
+  "7.5 case 2",
+  "6.3 Σ° left out (a)",
+  "6.3 lives before f but for Σ°",
+  "8.2 opening",
+  "7.9 J'",
+  "9.4"
+ ],
+ "derivation": "ind x, Σ = c. r0: p , c° , q : p .0 ≗ suc c°; Field case 2 at a component: 8.2 opens p (Ξ = c° , q), then c₁ ≔ suc c°' by J', Σ° left out, Ξ = c₂; leaf c₂'. r1: p , t , h , c° , q; opening Ξ = t , h , c° , q; c₁ ≔ suc c°' by J', Ξ = c₂ , t₁ , h₁; leaf h₂ (suc c°') refl.",
+ "term_by": "a hand",
+ "note": "The author's clauses are not given. They are recovered with p as a plain variable (r0 p ↦ p .1), since p is opened by the equation (8.2) and not by a pattern node; f c (r0 (_ , b)) = b and f c (r1 (_ , _) t) = f (suc c) t would give the same tree. ℕ × ℕ, pairs and .0/.1 are used undeclared in the accepted text, so they are taken as built in. 'the' is needed only by hand.antt but is put in the Prelude so that the term stays unchanged. Section 8 is not in the digest: the opening's shape was checked against 3.4, 6.3, 9.4 and the derivation only."
+}

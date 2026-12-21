@@ -2,44 +2,44 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Measure {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Table {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.link.crate.given {𝓁} as goal
-from Rattle.link.specs.Internal.Measure use IsMeasured, definitions_in
-from RattleLemmas.Lists use flat_map
+from Rattle.link.specs.Internal.Measure use definitions_in
+from Rattle.link.specs.Internal.Shards use AreNumbers, shard_of
+from Rattle.link.specs.Internal.Table use Finds, HasConflict
+from Rattle.object.specs.Symbol use key_of
+from Rattle.std_lemmas.specs.Maps use get
+from RattleLemmas.Options use MatchOption
+from RattleLemmas.Quantifiers use All, Any
+from native.Bool use eqb
 from native.List use take
-from std.List use ◌++◌
+from std.Option use none as None
 from std.Path use ◌≡◌
 
-abbrev pub layout-measure-definition_count : goal.layout-measure-definition_count-given {0}
-layout-measure-definition_count = record {
-  loop-batch =
-      λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index. Unit;
+abbrev pub layout-table-impl-Shard-a-filled : goal.layout-table-impl-Shard-a-filled-given {0}
+layout-table-impl-Shard-a-filled = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          Finds now.sizes.now (λ symbol. shard_of (key_of symbol) now.count ≡ now.shard)
+            (λ symbol. get eqb now.entries (key_of symbol))
+            (take index-at (definitions_in now.items.now));
 }
 
-abbrev pub layout-measure-impl-Measure-a-add_all :
-    goal.layout-measure-impl-Measure-a-add_all-given {0}
-layout-measure-impl-Measure-a-add_all = record {
-  loop-definition = λ now.
-      loops.Counted now.definition-iterator-initial now.definition-iterator λ definition-index.
-        record {
-          measured : IsMeasured now.self.old;
-          added :
-              definitions_in now.self.old.items
-              ≡ definitions_in now.args.self.old.items ++ take definition-index now.definitions.now;
-        };
+abbrev pub layout-table-impl-Shard-a-first_conflict :
+    goal.layout-table-impl-Shard-a-first_conflict-given {0}
+layout-table-impl-Shard-a-first_conflict = record {
+  loop-shard = λ now. loops.Counted now.shard-iterator-initial now.shard-iterator λ shard-index.
+      MatchOption now.first (All (λ it. it.conflict ≡ None) (take shard-index now.shards.now))
+        λ _. Any HasConflict now.shards.now;
 }
 
-abbrev pub layout-measure-impl-Measure-a-add_batches :
-    goal.layout-measure-impl-Measure-a-add_batches-given {0}
-layout-measure-impl-Measure-a-add_batches = record {
-  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
-      record {
-        measured : IsMeasured now.self.old;
-        added :
-            definitions_in now.self.old.items
-            ≡ definitions_in now.args.self.old.items
-              ++ flat_map (λ batch. batch.now) (take batch-index now.batches.now);
-      };
+abbrev pub layout-table-numbers : goal.layout-table-numbers-given {0}
+layout-table-numbers = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. AreNumbers index-at now.all;
 }

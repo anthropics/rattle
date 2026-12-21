@@ -1,57 +1,64 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an elementary function of a vector returns: in each lane, the clauses of the function of one float hold.
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.core.specs.Numbers.Elementary use Near32, Near64, Outcome
-from Rattle.core.specs.Numbers.F64 use NotNan, forget_nan_bits, narrowed, zero
-from RattleIeee.Float use Float
-pub from RattleIeee.Float use Format, binary32, binary64
-from native.List use get_or, length
-from std.List use List
-from std.Path use ◌≡◌
+-- What the correctly rounded functions compare their values with.
+-- A mark is twice a float's bits, or one more for the point halfway to the next.
 
-abbrev pub Relation : Type 1
-Relation = (x result : Float) → Type 0
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleFloats.Value use signed
+from reals.Analysis.Exp use exp
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+use reals.Field.CompleteField as R
+from reals.Field.CompleteField use rat, whole
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use nat, ℚ, ◌//◌
+from std.Bool use Bool, false, true
+from std.Option use Option, none, some
 
-abbrev pub IsNear : Format → (Float → Outcome) → Relation
-IsNear binary64 outcome x = Near64 (outcome x)
-IsNear binary32 outcome x = Near32 (outcome x)
+abbrev pub twos : ℕ → ℕ
+twos mark = mark / 2 ^ 53 - 1
 
-abbrev pub IsSame : Format → (model : Float → Float) → Relation
-IsSame binary64 model x result = forget_nan_bits result ≡ model x
-IsSame binary32 model x result = NotNan x → forget_nan_bits result ≡ narrowed (model x)
+abbrev pub digits : ℕ → ℕ
+digits mark = mark - twos mark * 2 ^ 53
 
-abbrev pub InLanes : (count : ℕ) → Relation → (x result : List Float) → Type 0
-InLanes count Holds x result = (i : ℕ) → i < count → Holds (get_or x i zero) (get_or result i zero)
+unfoldable pub place : ℕ → ℚ
+place mark = Q.◌*◌ (nat (digits mark * 2 ^ twos mark)) (1 // (2 ^ 1075))
 
-abbrev pub InEach : Relation → (x result : List Float) → Type 0
-InEach Holds x result = (length result ≡ length x) × InLanes (length x) Holds x result
+abbrev pub IsPositive : ℕ → Type 0
+IsPositive mark = (0 < mark) × (mark < 0xffe0000000000000)
 
-abbrev pub AllNear : Format → (Float → Outcome) → (x result : List Float) → Type 0
-AllNear f outcome = InEach (IsNear f outcome)
+-- From 2 ^ -54 to below 745.5.
+abbrev pub IsExponent : ℕ → Type 0
+IsExponent mark = (0x7920000000000000 ≤ mark) × (mark < 0x810e980000000000)
 
-abbrev pub AllSame : Format → (model : Float → Float) (x result : List Float) → Type 0
-AllSame f model = InEach (IsSame f model)
+abbrev pub power : (is_negative : Bool) (exponent : ℕ) → ℝ
+power s exponent = exp (rat (signed s (place exponent)))
 
--- ---- Functions of two vectors
+unfoldable pub Exceeds : Bool → ℝ → (mark : ℕ) → Type 0
+Exceeds true value mark = ¬ (R.◌≤◌ value (rat (place mark)))
+Exceeds false value mark = ¬ (R.◌≤◌ (rat (place mark)) value)
 
-abbrev pub AreNear : Format → (Float → Float → Outcome) → Float → Relation
-AreNear f outcome x = IsNear f (outcome x)
+abbrev pub dyadic : (digits_and_twos : ℕ × ℕ) → ℚ
+dyadic it = Q.◌*◌ (nat (it.0 * 2 ^ it.1)) (1 // (2 ^ 1075))
 
-abbrev pub AreSame : Format → (model : Float → Float → Float) → Float → Relation
-AreSame binary64 model x y result = IsSame binary64 (model x) y result
-AreSame binary32 model x y result = NotNan x → IsSame binary32 (model x) y result
+-- A greater value is greater by a part in 2 ^ 108.
+unfoldable pub ExceedsWell : Bool → ℝ → ℚ → Type 0
+ExceedsWell true value q = ¬ (R.◌≤◌ (R.◌*◌ (whole (2 ^ 108)) (R.◌-◌ value (rat q))) (rat q))
+ExceedsWell false value q = ¬ (R.◌≤◌ (rat q) value)
 
-abbrev pub InBoth : (count : ℕ) → (Float → Relation) → (x y result : List Float) → Type 0
-InBoth count Holds x y result =
-    (i : ℕ) → i < count → Holds (get_or x i zero) (get_or y i zero) (get_or result i zero)
+abbrev pub MayExceed : Option Bool → ℝ → ℚ → Type 0
+MayExceed none _ _ = Unit
+MayExceed (some it) value q = ExceedsWell it value q
 
-abbrev pub InEachOfBoth : (Float → Relation) → (x y result : List Float) → Type 0
-InEachOfBoth Holds x y result = (length result ≡ length x) × InBoth (length x) Holds x y result
+pub record IsBetween (value : ℝ) (bits : ℕ) : Type 0 where
+  pub within : bits ≤ 0x7ff0000000000000
+  pub above : 0 < bits → Exceeds true value (bits * 2 - 1)
+  pub below : bits < 0x7ff0000000000000 → Exceeds false value (bits * 2 + 1)
 
-abbrev pub BothNear : Format → (Float → Float → Outcome) → (x y result : List Float) → Type 0
-BothNear f outcome = InEachOfBoth (AreNear f outcome)
-
-abbrev pub BothSame : Format → (model : Float → Float → Float) (x y result : List Float) → Type 0
-BothSame f model = InEachOfBoth (AreSame f model)
+-- The sum is nearly unit * exp x, where x has 128 places.
+unfoldable pub IsSummed : (unit x sum : ℕ) → Type 0
+IsSummed unit x sum =
+    R.◌≤±◌ {R = ℝ}
+      (R.◌-◌ (R.◌*◌ (whole unit) (exp (rat (Q.◌*◌ (nat x) (1 // (2 ^ 128)))))) (whole sum))
+      (whole (2 ^ 22))

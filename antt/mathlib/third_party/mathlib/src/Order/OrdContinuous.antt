@@ -1,445 +1,519 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Johannes Hölzl
+-- Authors: Jeremy Avigad, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Order continuity
+-- # Order dual
 --
--- We say that a function is *left order continuous* if it sends all least upper bounds
--- to least upper bounds. The order dual notion is called *right order continuity*.
+-- This file defines `OrderDual α`, a type synonym reversing the meaning of all inequalities,
+-- with notation `α ᵒᵈ`.
 --
--- For monotone functions `ℝ → ℝ` these notions correspond to the usual left and right continuity.
+-- ## Notation
 --
--- We prove some basic lemmas (`LeftOrdContinuous.map-sup`, `LeftOrdContinuous.map-s_sup` etc) and
--- prove that a `RelIso` is both left and right order continuous.
+-- `α ᵒᵈ` is notation for `OrderDual α`.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Nat
-from mathlib.Order.Bounds.Basic use
-    lower_bounds-insert, lower_bounds-singleton, upper_bounds-insert, upper_bounds-singleton
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.OrderDual.OrderDual
-use mathlib.Order.RelIso.Basic.RelIso
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+from mathlib.Basic.FunLike.Equiv use EquivLike-to_embedding_like, EquivLike-to_fun_like
+from mathlib.Basic.Nontrivial.Defs use Nontrivial
+from mathlib.Basic.Unique use Unique, Unique-inhabited
+from mathlib.Core.Core use Subsingleton
+use mathlib.Core.Core.Std
+from mathlib.Core.Data.Ord.Basic use Ord, Ord-compare, Ordering-coded, compare_of_less_and_eq
+from mathlib.Core.Prelude use
+    DecidableEq, DecidableLe, DecidableLt, Inhabited, decide, default, id, ◌∘◌
+from mathlib.Core.SimpLemmas use ite-cond_congr
+from mathlib.Instances.Parts.Base use encodings
+from mathlib.Logic.Equiv.Defs use Equiv-coded, Equiv-equiv_like, Equiv-equiv_like-coe
+from mathlib.Order.Basic use DenselyOrdered, exists_between
+from mathlib.Order.Defs.LinearOrder use
+    LinearOrder, LinearOrder-to_decidable_eq, LinearOrder-to_decidable_le,
+    LinearOrder-to_decidable_lt, LinearOrder-to_max, LinearOrder-to_min, LinearOrder-to_ord,
+    LinearOrder-to_partial_order, le_total, max_def', min_def'
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, le_antisymm,
+    le_refl, le_trans, lt_iff_le-not-ge
+from mathlib.Order.Defs.Unbundled use IsTrans
+use mathlib.Order.Defs.Unbundled.IsTrans
+from mathlib.Order.Notation use Bot, Compl, HImp, HNot, Top, ⊤, ⊥ₒ, ◌ᶜ, ◌⇨◌, ￢◌
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Nonempty, ap, ap_left, code_of, dec, enc, eq-true, in_and, in_ex, in_left,
-    in_refl, in_right, in_true, insert, out_and, refl, subst, suc, sym, zero, Π_reads, Ω, ℕ, ∃ᵖ, ⊤ᵖ,
-    ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∩◌, ◌∩⟬◌⟭◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    BddAbove, BddBelow, CompleteLattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_conditionally_complete_lattice,
-    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeInf-to_order_inf_set,
-    CompleteSemilatticeSup-to_order_sup_set, CompleteSemilatticeSup-to_sup_set,
-    ConditionallyCompleteLattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_inf_set, ConditionallyCompleteLattice-to_sup_set,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Embedding-fun_like-coe, Injective, IsGlb,
-    IsGlbᵖ, IsGreatest, IsGreatestᵖ, IsLeast, IsLeastᵖ, IsLub, IsLubᵖ, Le-le-has_refl, Monotone,
-    OrderDual-preorder, OrderEmbedding-fun_like-coe, OrderIso-fun_like-coe, Preorder,
-    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup, Set,
-    Set-has_inter, Set-has_membership, and_self, forall_comm, i_inf, i_sup, id, inf-eq_right,
-    lower_bounds, lt_iff_le-not-ge, s_inf, s_inf-image, s_sup, s_sup-image, sup-eq_right,
-    upper_bounds, ⨅∈, ⨆∈, ◌''◌, ◌↪o◌, ◌∘◌, ◌≃o◌, ⨅◌, ⨆◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    Coded, El, El-coded, El-mere, Le, Lt, Max, Min, Nonempty, SDiff, Unwrap, Wrap, dec, eq_commᵖ,
+    eqv, in_all₄, in_and, in_eq, in_ex, in_or, in_refl, obtain, out_and, out_ex, out_not, propext,
+    recode, refl, sym, Ω, ⇑, ⇓, ∀ᵖ, ∃, ∥∥₁_map, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∖◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌,
+    ◌⊓⟬◌⟭◌, ◌⊔◌, ◌⊔⟬◌⟭◌, ⟦◌⟧
+from std.Equiv use ◌≃◌
 use std.Logic.Iff
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-pub mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use IsGlb-u-image, IsLub-l-image
-mod IsGlb where
-  pub from mathlib.Order.Bounds.Basic.IsGlb use pair, s_inf-eq, unique
-  pub from mathlib.Order.CompleteLattice.Defs.IsGlb use s_inf
-  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.IsGlb use cs_inf, cs_inf-eq
-mod IsGreatest where
-  pub from mathlib.Order.Bounds.Basic.IsGreatest use is_lub
-  pub from mathlib.Order.Bounds.Defs.IsGreatest use fold, «unfold»
-mod IsLeast where
-  pub from mathlib.Order.Bounds.Basic.IsLeast use is_glb
-  pub from mathlib.Order.Bounds.Defs.IsLeast use fold, «unfold»
-mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use pair, s_sup-eq, unique
-  pub from mathlib.Order.CompleteLattice.Defs.IsLub use s_sup
-  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.IsLub use cs_sup, cs_sup-eq
-pub mod OrderIso where
-  pub from mathlib.Order.GaloisConnection.Basic.OrderIso use to_GaloisConnection
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, has_insert, has_inter
-  pub from mathlib.Data.Set.Image.Set use
-      image-id, image-image, image-insert-eq, image-singleton, range-Nonempty, range-comp
-  pub from mathlib.Data.Set.Insert.Set use insert-Nonempty
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, range
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, mem-Iciᵖ, mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ, image, insert, singleton
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
-    pub from mathlib.Data.Set.Image.Set.Nonempty use image
-
-mod Std where
-  pub from mathlib.Core.Data.Order.Lemmas.Std use le_reflᵖ
-  pub from mathlib.Order.RelClasses.Std use ge_refl
+pub mod DenselyOrdered where
+  pub from mathlib.Order.Basic.DenselyOrdered use intro, mk
+pub mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+pub mod LinearOrder where
+  pub from mathlib.Order.Defs.LinearOrder.LinearOrder use compare-eq-compare_of_less_and_eq
 
 mod Root where
-  pub from mathlib.Prelude.Basic use id
+  pub mod Equiv where
+    pub from mathlib.Logic.Equiv.Defs.Equiv use refl
 
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : α → β) where
-  -- ### Definitions
+-- Type synonym to equip a type with the dual order: `≤` means `≥` and `<` means `>`. `α ᵒᵈ` is
+-- notation for `OrderDual α`.
+unfoldable pub OrderDual {ℓ} : (α : Type ℓ) → Type ℓ
+OrderDual α = α
 
-  unfoldable pub LeftOrdContinuousᵖ : Ω
-  LeftOrdContinuousᵖ =
-      code_of ((s : Set α) (x : α) → Set.Nonempty s → IsLub s x → IsLub (f '' s) (f x))
+pub mod OrderDual where
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (OrderDual α)
+  unfolding OrderDual
+  coded ⦃cα⦄ = cα
 
-  -- A function `f` between preorders is left order continuous if it preserves all suprema of
-  -- nonempty sets. We define it using `IsLub` instead of `s_sup` so that the proof works both for
-  -- complete lattices and conditionally complete lattices.
-  abbrev pub LeftOrdContinuous : Type 0
-  LeftOrdContinuous = El LeftOrdContinuousᵖ
+unfoldable pub from OrderDual use coded as OrderDual-coded
 
-  unfoldable pub RightOrdContinuousᵖ : Ω
-  RightOrdContinuousᵖ =
-      code_of ((s : Set α) (x : α) → Set.Nonempty s → IsGlb s x → IsGlb (f '' s) (f x))
+infixl 1024 ◌ᵒᵈ
+abbrev pub ◌ᵒᵈ {ℓ} : (α : Type ℓ) → Type ℓ
+◌ᵒᵈ α = OrderDual α
 
-  -- A function `f` between preorders is right order continuous if it preserves all infima of
-  -- nonempty sets.  We define it using `IsGlb` instead of `s_inf` so that the proof works both for
-  -- complete lattices and conditionally complete lattices.
-  abbrev pub RightOrdContinuous : Type 0
-  RightOrdContinuous = El RightOrdContinuousᵖ
+pub mod OrderDual where
+  instance pub nonempty {ℓ} : (α : Type ℓ) ⦃h : Nonempty α⦄ → Nonempty (α ᵒᵈ)
+  unfolding OrderDual
+  nonempty α ⦃h⦄ = h
 
-pub mod RightOrdContinuous where
-  pub fold {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β} (h : (s : Set α) (x : α) → Set.Nonempty s → IsGlb s x → IsGlb (f '' s) (f x))
-      → RightOrdContinuous f
-  unfolding RightOrdContinuousᵖ
-  fold h = enc h
+  instance pub subsingleton {ℓ} : (α : Type ℓ) ⦃h : Subsingleton α⦄ → Subsingleton (α ᵒᵈ)
+  unfolding OrderDual
+  subsingleton α ⦃h⦄ = h
 
-  pub id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → RightOrdContinuous (Root.id {α = α})
-  id α = fold λ s x _ h. rw (Set.image-id s) h
+  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : α ᵒᵈ) → α
+  unfolding OrderDual
+  unwrap x = x
 
-pub mod LeftOrdContinuous where
-  pub fold {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β} (h : (s : Set α) (x : α) → Set.Nonempty s → IsLub s x → IsLub (f '' s) (f x))
-      → LeftOrdContinuous f
-  unfolding LeftOrdContinuousᵖ
-  fold h = enc h
+  instance abbrev pub has_le {ℓ} : (α : Type ℓ) ⦃h : Le α⦄ → Le (α ᵒᵈ)
+  has_le α = record { le = λ a b. unwrap b ≤ᵖ unwrap a }
 
-  pub id {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → LeftOrdContinuous (Root.id {α = α})
-  id α = fold λ s x _ h. rw (Set.image-id s) h
+  instance abbrev pub has_lt {ℓ} : (α : Type ℓ) ⦃h : Lt α⦄ → Lt (α ᵒᵈ)
+  has_lt α = record { lt = λ a b. unwrap b <ᵖ unwrap a }
 
-  pub dual {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β}
-      → LeftOrdContinuous f
-      → RightOrdContinuous (OrderDual.to_dual· ∘ f ∘ OrderDual.of_dual·)
-  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ LeftOrdContinuousᵖ
-      OrderDual.of_dual OrderDual.to_dual RightOrdContinuousᵖ Set.image lower_bounds upper_bounds
-      ◌≤ᵖ◌
-  dual h = h
+  instance abbrev pub has_ord {ℓ} : (α : Type ℓ) ⦃h : Ord α⦄ → Ord (α ᵒᵈ)
+  has_ord α = record { compare = λ a b. Ord-compare (unwrap b) (unwrap a) }
 
-pub mod RightOrdContinuous where
-  pub dual {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β}
-      → RightOrdContinuous f
-      → LeftOrdContinuous (OrderDual.to_dual· ∘ f ∘ OrderDual.of_dual·)
-  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ LeftOrdContinuousᵖ
-      OrderDual.of_dual OrderDual.to_dual RightOrdContinuousᵖ Set.image lower_bounds upper_bounds
-      ◌≤ᵖ◌
-  dual h = h
+  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : α) → α ᵒᵈ
+  unfolding OrderDual
+  wrap x = x
 
-pub mod LeftOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} where
-    pub «unfold» : (h : LeftOrdContinuous f) (s : Set α) (x : α)
-        → Set.Nonempty s
-        → IsLub s x
-        → IsLub (f '' s) (f x)
-    unfolding LeftOrdContinuousᵖ
-    «unfold» h = dec h
+  instance abbrev pub has_max {ℓ} : (α : Type ℓ) ⦃h : Min α⦄ → Max (α ᵒᵈ)
+  has_max α = record { max = λ a b. wrap (unwrap a ⊓ unwrap b) }
 
-    pub map-IsGreatest : (hf : LeftOrdContinuous f) {s : Set α} {x : α} (h : IsGreatest s x)
-        → IsGreatest (f '' s) (f x)
-    unfolding IsLeastᵖ IsLubᵖ Set.Nonemptyᵖ ∃ᵖ
-    map-IsGreatest hf {s} {x} h = IsGreatest.fold (Set.mem-image_of_mem f (IsGreatest.unfold h).0,
-        (out_and («unfold» hf s x (in_ex x (IsGreatest.unfold h).0) (IsGreatest.is_lub h))).0)
+  instance abbrev pub has_min {ℓ} : (α : Type ℓ) ⦃h : Max α⦄ → Min (α ᵒᵈ)
+  has_min α = record { min = λ a b. wrap (unwrap a ⊔ unwrap b) }
 
-pub mod RightOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} where
-    pub «unfold» : (h : RightOrdContinuous f) (s : Set α) (x : α)
-        → Set.Nonempty s
-        → IsGlb s x
-        → IsGlb (f '' s) (f x)
-    unfolding RightOrdContinuousᵖ
-    «unfold» h = dec h
+  instance pub is_trans_le {ℓ} :
+      {α : Type ℓ} ⦃leα : Le α⦄ ⦃T : IsTrans α ◌≤ᵖ◌⦄ → IsTrans (α ᵒᵈ) ◌≤ᵖ◌
+  unfolding OrderDual ◌≤ᵖ◌
+  is_trans_le ⦃T⦄ = IsTrans.mk λ a b c hab hbc. T.trans' c b a hbc hab
 
-    pub map-IsLeast :
-        (hf : RightOrdContinuous f) {s : Set α} {x : α} (h : IsLeast s x) → IsLeast (f '' s) (f x)
-    unfolding IsGlbᵖ IsGreatestᵖ
-    map-IsLeast hf {s} {x} h = IsLeast.fold (Set.mem-image_of_mem f (IsLeast.unfold h).0,
-        (out_and (
-          «unfold» hf s x (Set.Nonempty.fold (∣ (x, (IsLeast.unfold h).0) ∣₁))
-            (IsLeast.is_glb h))).0)
+  instance pub is_trans_lt {ℓ} :
+      {α : Type ℓ} ⦃ltα : Lt α⦄ ⦃T : IsTrans α ◌<ᵖ◌⦄ → IsTrans (α ᵒᵈ) ◌<ᵖ◌
+  unfolding OrderDual ◌<ᵖ◌
+  is_trans_lt ⦃T⦄ = IsTrans.mk λ a b c hab hbc. T.trans' c b a hbc hab
 
-pub mod LeftOrdContinuous where
-  pub mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {f : α → β} (hf : LeftOrdContinuous f)
-      → Monotone f
-  unfolding IsGreatestᵖ Set Set.insert Set.singleton upper_bounds ◌∈ᵖ◌
-  mono {f} hf = Monotone.fold λ a₁ a₂ h.
-      let this : IsGreatest ｛ a₁ ， a₂ ｝ˢ a₂ = in_and (in_right in_refl) (
-        coe 1 0 (i. a₂ ∈ upper_bounds-insert a₁ ｛ a₂ ｝ˢ i) (
-          coe 1 0 (i. a₂ ∈ Set.Ici a₁ ∩⟬ Set.has_inter ⟭ upper_bounds-singleton {a = a₂} i) (
-            (Set.mem-inter_iff a₂ (Set.Ici a₁) (Set.Ici a₂)).1 (
-              dec (
-                Eq.mpr⁰
-                  ((ap_left ◌∧ᵖ◌ (Set.mem-Iciᵖ ∙ eq-true h)
-                      ∙ ap (⊤ᵖ ∧ᵖ◌) (Set.mem-Iciᵖ ∙ Std.le_reflᵖ a₂))
-                    ∙ and_self ⊤ᵖ)
-                  in_true))))) in
-      map-IsGreatest hf this ⬝₁ ⬝ f a₁ ⬝ Set.mem-image_of_mem f (in_left in_refl)
+  instance pub trichotomous_lt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ ⦃T : Std.Trichotomous (◌<ᵖ◌ {α = α})⦄
+      → Std.Trichotomous (◌<ᵖ◌ {α = α ᵒᵈ})
+  unfolding OrderDual ◌<ᵖ◌
+  trichotomous_lt {α} ⦃ltα⦄ ⦃T⦄ =
+      Std.Trichotomous.mk (dec (in_all₄ λ a b x y. in_eq (go a b (out_not x) (out_not y))))
+    where
+      go : (a b : α) → ¬ El (◌<ᵖ◌ ⦃i = ltα⦄ b a) → ¬ El (◌<ᵖ◌ ⦃i = ltα⦄ a b) → a ≡ b
+      go a b x y = sym (Std.Trichotomous.trichotomous ⦃i = T⦄ b a x y)
 
-pub mod RightOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub mono :
-        ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : RightOrdContinuous f) → Monotone f
-    unfolding Set.Unwrapᵖ Set.insert Set.singleton lower_bounds ◌∈ᵖ◌ ◌∨ᵖ◌
-    mono {f} hf = Monotone.fold λ a b h.
-        let ma : a ∈ insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ = in_left in_refl in
-        let mb : b ∈ insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ = in_right in_refl in
-        let u : a ∈ lower_bounds (insert ⦃i = Set.has_insert⦄ a ｛ b ｝ˢ) =
-          subst (λ X. a ∈ X)
-            (sym (lower_bounds-insert a ｛ b ｝ˢ ∙ ap (λ Y. Set.Iic a ∩ Y) lower_bounds-singleton))
-            ((Set.mem-inter_iff a _ _).1 (Set.mem-Iic.1 (Std.ge_refl a), Set.mem-Iic.1 h)) in
-        let g = IsLeast.fold (ma, u) in
-        (IsLeast.unfold (map-IsLeast hf g)).1 ⬝ f b ⬝ Set.mem-image_of_mem f mb
+  pub preorder-le_refl {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (a : α ᵒᵈ) → a ≤ a
+  unfolding OrderDual ◌≤ᵖ◌
+  preorder-le_refl α = le_refl
 
-    pub comp {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄
-        {g : β → γ} {f : α → β} (hg : RightOrdContinuous g) (hf : RightOrdContinuous f)
-        → RightOrdContinuous (g ∘ f)
-    comp {g} {f} hg hf = fold λ s x hne hl.
-        rw (← Set.image-image g f s)
-          («unfold» hg (f '' s) (f x) (Set.Nonempty.image f hne) («unfold» hf s x hne hl))
-
-pub mod LeftOrdContinuous where
-  pub comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {g : β → γ} {f : α → β}
-      (hg : LeftOrdContinuous g) (hf : LeftOrdContinuous f)
-      → LeftOrdContinuous (g ∘ f)
-  comp {g} {f} hg hf = fold λ s x hne hl.
-      rw (← Set.image-image g f s)
-        («unfold» hg (f '' s) (f x) (Set.Nonempty.image f hne) («unfold» hf s x hne hl))
-
-pub mod RightOrdContinuous where
-  pub iterate {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {f : α → α} (hf : RightOrdContinuous f) (n : ℕ)
-      → RightOrdContinuous (f ^⟨ n ⟩)
-  unfolding Nat.iterate
-  iterate {α} hf zero = id α
-  iterate hf (suc n) = comp (iterate hf n) hf
-
-pub mod LeftOrdContinuous where
-  pub iterate {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {f : α → α} (hf : LeftOrdContinuous f) (n : ℕ)
-      → LeftOrdContinuous (f ^⟨ n ⟩)
-  unfolding Nat.iterate
-  iterate {α} hf zero = id α
-  iterate hf (suc n) = comp (iterate hf n) hf
-
-pub mod RightOrdContinuous where
-  pub map-inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (x y : α)
-      → f (x ⊓ y) ≡ f x ⊓ f y
-  map-inf hf x y =
-      IsGlb.unique
-        (rw (Set.image-insert-eq, Set.image-singleton) at
-          («unfold» hf (insert ⦃i = Set.has_insert⦄ x ｛ y ｝ˢ) (x ⊓ y) (Set.insert-Nonempty x ｛ y ｝ˢ)
-            IsGlb.pair))
-        IsGlb.pair
-
-pub mod LeftOrdContinuous where
-  pub map-sup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f) (x y : α)
-      → f (x ⊔ y) ≡ f x ⊔ f y
-  map-sup hf x y =
-      IsLub.unique («unfold» hf _ _ (Set.insert-Nonempty x ｛ y ｝ˢ) IsLub.pair)
-        (rw (Set.image-insert-eq, Set.image-singleton) IsLub.pair)
-
-pub mod RightOrdContinuous where
-  pub le_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (h : Injective f) {x y : α}
-      → f y ≤ f x ↔ y ≤ x
-  le_iff hf h {x} {y} =
-      Iff.trans (Iff.symm inf-eq_right)
-        (rw (← map-inf hf x y) (Iff.trans (Injective.eq_iff h) inf-eq_right))
-
-pub mod LeftOrdContinuous where
-  pub le_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f) (h : Injective f) {x y : α}
-      → f x ≤ f y ↔ x ≤ y
-  le_iff hf h {x} {y} =
-      Iff.trans (Iff.symm sup-eq_right)
-        (rw (← map-sup hf x y) (Iff.trans (Injective.eq_iff h) sup-eq_right))
-
-pub mod RightOrdContinuous where
-  pub lt_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f) (h : Injective f) {x y : α}
-      → f y < f x ↔ y < x
-  lt_iff hf h =
-      Iff.trans lt_iff_le-not-ge
-        (Iff.trans (Iff.and (le_iff hf h) (Iff.not (le_iff hf h))) (Iff.symm lt_iff_le-not-ge))
-
-pub mod LeftOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃lβ : SemilatticeSup β⦄ where
-    pub lt_iff :
-        {f : α → β} (hf : LeftOrdContinuous f) (h : Injective f) {x y : α} → f x < f y ↔ x < y
-    lt_iff hf h =
-        Iff.trans lt_iff_le-not-ge
-          (Iff.trans (Iff.and (le_iff hf h) (Iff.not (le_iff hf h))) (Iff.symm lt_iff_le-not-ge))
-
-    -- Convert an injective left order continuous function to an order embedding.
-    unfoldable pub to_order_embedding :
-        (f : α → β) (hf : LeftOrdContinuous f) (h : Injective f) → α ↪o β
-    to_order_embedding f hf h = record {
-      to_embedding = record { to_fun = f; inj'' = h };
-      map_rel_iff'' = unfold DFunLike.coe in λ _ _. le_iff hf h;
-    }
-
-pub mod RightOrdContinuous where
-  -- Convert an injective right order continuous function to an order embedding.
-  unfoldable pub to_order_embedding {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : SemilatticeInf α⦄
-      ⦃lβ : SemilatticeInf β⦄ (f : α → β) (hf : RightOrdContinuous f) (h : Injective f)
-      → α ↪o β
-  to_order_embedding f hf h = record {
-    to_embedding = record { to_fun = f; inj'' = h };
-    map_rel_iff'' = unfold DFunLike.coe in forall_comm.1 λ _ _. le_iff hf h;
+  instance abbrev pub preorder {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → Preorder (α ᵒᵈ)
+  preorder α = record {
+    to_le = has_le α;
+    to_lt = has_lt α;
+    le_refl' = preorder-le_refl α;
+    le_trans' =
+        unfold OrderDual ◌≤ᵖ◌ in λ x x' x'' hab hbc. le_trans {a = x''} {b = x'} {c = x} hbc hab;
+    lt_iff_le_not_ge' = unfold OrderDual ◌<ᵖ◌ ◌≤ᵖ◌ in λ x x'. lt_iff_le-not-ge {a = x'} {b = x};
   }
 
-pub mod LeftOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub coe-to_order_embedding :
-        ⦃lα : SemilatticeSup α⦄ ⦃lβ : SemilatticeSup β⦄ {f : α → β} (hf : LeftOrdContinuous f)
-        (h : Injective f)
-        → ⟦ to_order_embedding f hf h ⟧ ≡ f
-    unfolding DFunLike.coe to_order_embedding
-    coe-to_order_embedding hf h = refl
+  instance abbrev pub partial_order {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ → PartialOrder (α ᵒᵈ)
+  partial_order α = record {
+    to_preorder = preorder α;
+    le_antisymm' = unfold OrderDual ◌≤ᵖ◌ in λ _ _ hab hba. in_eq (le_antisymm hba hab);
+  }
 
-    mod _ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β} (hf : LeftOrdContinuous f)
-        {s : Set α} (hs : Set.Nonempty s) where
-      pub map-s_sup' : f (s_sup s) ≡ s_sup (f '' s)
-      map-s_sup' = sym (IsLub.s_sup-eq («unfold» hf s (s_sup s) hs (IsLub.s_sup s)))
+  instance abbrev pub decidable_eq {ℓ} : (α : Type ℓ) ⦃dα : DecidableEq α⦄ → DecidableEq (α ᵒᵈ)
+  decidable_eq α ⦃dα⦄ a b = record {
+    decide = decide (unwrap a ≡ᵖ unwrap b);
+    reflects_decide' = unfold OrderDual in (dα (unwrap a) (unwrap b)).reflects_decide';
+  }
 
-      pub map-s_sup : f (s_sup s) ≡ ⨆∈ s f
-      map-s_sup = map-s_sup' ∙ s_sup-image
+  instance abbrev pub decidable_lt {ℓ} :
+      (α : Type ℓ) ⦃ltα : Lt α⦄ ⦃h : DecidableLt α⦄ → DecidableLt (α ᵒᵈ)
+  decidable_lt α ⦃h⦄ a b = record {
+    decide = decide (unwrap b <ᵖ unwrap a);
+    reflects_decide' = unfold ◌<ᵖ◌ in (h (unwrap b) (unwrap a)).reflects_decide';
+  }
 
-pub mod RightOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub coe-to_order_embedding :
-        ⦃lα : SemilatticeInf α⦄ ⦃lβ : SemilatticeInf β⦄ {f : α → β} (hf : RightOrdContinuous f)
-        (h : Injective f)
-        → ⟦ to_order_embedding f hf h ⟧ ≡ f
-    unfolding DFunLike.coe to_order_embedding
-    coe-to_order_embedding hf h = refl
+  instance abbrev pub decidable_le {ℓ} :
+      (α : Type ℓ) ⦃leα : Le α⦄ ⦃h : DecidableLe α⦄ → DecidableLe (α ᵒᵈ)
+  decidable_le α ⦃h⦄ a b = record {
+    decide = decide (unwrap b ≤ᵖ unwrap a);
+    reflects_decide' = unfold ◌≤ᵖ◌ in (h (unwrap b) (unwrap a)).reflects_decide';
+  }
 
-    mod _ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β} (hf : RightOrdContinuous f)
-        {s : Set α} (hs : Set.Nonempty s) where
-      pub map-s_inf' : f (s_inf s) ≡ s_inf (f '' s)
-      map-s_inf' = sym (IsGlb.s_inf-eq («unfold» hf s (s_inf s) hs (IsGlb.s_inf s)))
+  instance abbrev pub linear_order {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ → LinearOrder (α ᵒᵈ)
+  linear_order α = record {
+    to_partial_order = partial_order α;
+    to_min = has_min α;
+    to_max = has_max α;
+    to_ord = has_ord α;
+    le_total' = unfold OrderDual ◌≤ᵖ◌ in λ a b. in_or (le_total b a);
+    to_decidable_le = λ a b. decidable_le α a b;
+    to_decidable_eq = λ a b. decidable_eq α ⦃dα = λ a b. LinearOrder-to_decidable_eq a b⦄ a b;
+    to_decidable_lt = λ a b. decidable_lt α a b;
+    min_def' = unfold OrderDual ◌≤ᵖ◌ in recode (max_def' {α = α});
+    max_def' = unfold OrderDual ◌≤ᵖ◌ in recode (min_def' {α = α});
+    compare_eq_compare_of_less_and_eq' =
+        unfold OrderDual compare_of_less_and_eq ◌<ᵖ◌ in
+        λ a b.
+          simp (LinearOrder.compare-eq-compare_of_less_and_eq,
+              ite-cond_congr ⦃dc = LinearOrder-to_decidable_eq a b⦄ eq_commᵖ)
+            in_refl;
+  }
 
-      pub map-s_inf : f (s_inf s) ≡ ⨅∈ s f
-      map-s_inf = map-s_inf' ∙ s_inf-image
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} ⦃h : Inhabited α⦄ → Inhabited (α ᵒᵈ)
+  inhabited = record { default = wrap default }
 
-    pub map-i_inf {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β}
-        (hf : RightOrdContinuous f) ⦃neι : Nonempty ι⦄ (g : ι → α)
-        → f (⨅ g) ≡ ⨅ λ (i : ι). f (g i)
-    unfolding i_inf
-    map-i_inf {f} hf g = map-s_inf' hf (Set.range-Nonempty g) ∙ ap s_inf (sym (Set.range-comp f g))
+  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (α ᵒᵈ)
+  unwrap-cast {α} = record { Inner = α; fn = unwrap }
 
-pub mod LeftOrdContinuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub map-i_sup {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ {f : α → β}
-        (hf : LeftOrdContinuous f) ⦃neι : Nonempty ι⦄ (g : ι → α)
-        → f (⨆ g) ≡ ⨆ λ (i : ι). f (g i)
-    unfolding i_sup
-    map-i_sup {f} hf g = map-s_sup' hf (Set.range-Nonempty g) ∙ ap s_sup (sym (Set.range-comp f g))
+pub from OrderDual use
+    nonempty as OrderDual-nonempty, subsingleton as OrderDual-subsingleton,
+    has_le as OrderDual-has_le, has_lt as OrderDual-has_lt, has_ord as OrderDual-has_ord,
+    has_max as OrderDual-has_max, has_min as OrderDual-has_min,
+    is_trans_le as OrderDual-is_trans_le, is_trans_lt as OrderDual-is_trans_lt,
+    trichotomous_lt as OrderDual-trichotomous_lt, preorder as OrderDual-preorder,
+    partial_order as OrderDual-partial_order, decidable_eq as OrderDual-decidable_eq,
+    decidable_lt as OrderDual-decidable_lt, decidable_le as OrderDual-decidable_le,
+    linear_order as OrderDual-linear_order, inhabited as OrderDual-inhabited,
+    unwrap-cast as OrderDual-unwrap-cast
 
-    pub map-cs_sup :
-        ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ {f : α → β}
-        (hf : LeftOrdContinuous f) {s : Set α} (sne : Set.Nonempty s) (sbdd : BddAbove s)
-        → f (s_sup s) ≡ s_sup (f '' s)
-    map-cs_sup {f} hf {s} sne sbdd = sym (
-        IsLub.cs_sup-eq («unfold» hf s (s_sup s) sne (IsLub.cs_sup sne sbdd))
-          (Set.Nonempty.image f sne))
+pub mod Ord where
+  abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : Ord α) → Ord (α ᵒᵈ ᵒᵈ)
+  via_order_dual x = record { compare = λ a a'. x.compare (⇓ (⇓ a)) (⇓ (⇓ a')) }
 
-pub mod RightOrdContinuous where
-  pub map-cs_inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : ConditionallyCompleteLattice α⦄
-      ⦃lβ : ConditionallyCompleteLattice β⦄ {f : α → β} (hf : RightOrdContinuous f) {s : Set α}
-      (sne : Set.Nonempty s) (sbdd : BddBelow s)
-      → f (s_inf s) ≡ s_inf (f '' s)
-  map-cs_inf {f} hf {s} sne sbdd = sym (
-      IsGlb.cs_inf-eq («unfold» hf s (s_inf s) sne (IsGlb.cs_inf sne sbdd))
-        (Set.Nonempty.image f sne))
+pub mod OrderDual where
+  pub Ord-dual-dual {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃H : Ord α⦄ → has_ord (α ᵒᵈ) ≡ Ord.via_order_dual H
+  Ord-dual-dual α = refl
 
-pub mod LeftOrdContinuous where
-  pub map-ci_sup {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ ⦃neι : Nonempty ι⦄
-      {f : α → β} (hf : LeftOrdContinuous f) {g : ι → α} (hg : BddAbove (Set.range g))
-      → f (⨆ g) ≡ ⨆ λ (i : ι). f (g i)
-  unfolding i_sup
-  map-ci_sup {f} hf {g} hg = rw (map-cs_sup hf (Set.range-Nonempty g) hg, ← Set.range-comp f g)
+pub mod Preorder where
+  abbrev pub via_order_dual_dual {ℓ} : {α : Type ℓ} (x : Preorder α) → Preorder (α ᵒᵈ ᵒᵈ)
+  via_order_dual_dual x = record {
+    to_le = record { le = λ a a'. x.to_le.le (⇓ (⇓ a)) (⇓ (⇓ a')) };
+    to_lt = record { lt = λ a a'. x.to_lt.lt (⇓ (⇓ a)) (⇓ (⇓ a')) };
+    le_refl' = unfold OrderDual in x.le_refl';
+    le_trans' = unfold OrderDual in x.le_trans';
+    lt_iff_le_not_ge' = unfold OrderDual in x.lt_iff_le_not_ge';
+  }
 
-pub mod RightOrdContinuous where
-  pub map-ci_inf {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃lα : ConditionallyCompleteLattice α⦄ ⦃lβ : ConditionallyCompleteLattice β⦄ ⦃neι : Nonempty ι⦄
-      {f : α → β} (hf : RightOrdContinuous f) {g : ι → α} (hg : BddBelow (Set.range g))
-      → f (⨅ g) ≡ ⨅ λ (i : ι). f (g i)
-  unfolding i_inf
-  map-ci_inf {f} hf {g} hg = rw (map-cs_inf hf (Set.range-Nonempty g) hg, ← Set.range-comp f g)
+pub mod OrderDual where
+  pub Preorder-dual-dual {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃H : Preorder α⦄
+      → preorder (α ᵒᵈ) ≡ Preorder.via_order_dual_dual H
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  Preorder-dual-dual α = refl
 
-pub mod GaloisConnection where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {g : β → α} (gc : GaloisConnection f g) where
-    -- A left adjoint in a Galois connection is left-continuous in the order-theoretic sense.
-    pub left_ord_continuous : LeftOrdContinuous f
-    left_ord_continuous = LeftOrdContinuous.fold λ s x _. IsLub-l-image gc
+pub mod PartialOrder where
+  abbrev pub via_order_dual_dual {ℓ} : {α : Type ℓ} (x : PartialOrder α) → PartialOrder (α ᵒᵈ ᵒᵈ)
+  via_order_dual_dual x = record {
+    to_preorder = Preorder.via_order_dual_dual x.to_preorder;
+    le_antisymm' = unfold OrderDual in x.le_antisymm';
+  }
 
-    -- A right adjoint in a Galois connection is right-continuous in the order-theoretic sense.
-    pub right_ord_continuous : RightOrdContinuous g
-    right_ord_continuous = RightOrdContinuous.fold λ s x _. IsGlb-u-image gc
+pub mod OrderDual where
+  pub partial_order-dual-dual {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃H : PartialOrder α⦄
+      → partial_order (α ᵒᵈ) ≡ PartialOrder.via_order_dual_dual H
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  partial_order-dual-dual α = refl
 
-pub mod OrderIso where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ (e : α ≃o β) where
-    pub left_ord_continuous : LeftOrdContinuous ⟦ e ⟧
-    left_ord_continuous = grind (GaloisConnection.left_ord_continuous, to_GaloisConnection)
+  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (α ᵒᵈ)
+  wrap-cast {α} = record { Inner = α; fn = wrap }
 
-    pub right_ord_continuous : RightOrdContinuous ⟦ e ⟧
-    unfolding DFunLike.coe symm RelIso.symm
-    right_ord_continuous = GaloisConnection.right_ord_continuous (to_GaloisConnection (symm e))
+pub from OrderDual use wrap-cast as OrderDual-wrap-cast
+
+pub mod LinearOrder where
+  abbrev pub via_order_dual {ℓ} : {α : Type ℓ} (x : LinearOrder α) → LinearOrder (α ᵒᵈ ᵒᵈ)
+  via_order_dual {α} x =
+      let instance ix = x in
+      record {
+        to_partial_order = PartialOrder.via_order_dual_dual x.to_partial_order;
+        to_min = record { min = λ a a'. ⇑ (⇑ (⇓ (⇓ a) ⊓⟬ x.to_min ⟭ ⇓ (⇓ a'))) };
+        to_max = record { max = λ a a'. ⇑ (⇑ (⇓ (⇓ a) ⊔⟬ x.to_max ⟭ ⇓ (⇓ a'))) };
+        to_ord = Ord.via_order_dual x.to_ord;
+        le_total' = unfold OrderDual in x.le_total';
+        to_decidable_le = λ a b. record {
+          decide = decide (⇓ (⇓ a) ≤ᵖ ⇓ (⇓ b));
+          reflects_decide' =
+              unfold OrderDual in
+              let instance ix' = x in (LinearOrder-to_decidable_le a b).reflects_decide';
+        };
+        to_decidable_eq = λ a b. record {
+          decide = decide (⇓ (⇓ a) ≡ᵖ ⇓ (⇓ b));
+          reflects_decide' =
+              unfold OrderDual in
+              let instance ix' = x in (LinearOrder-to_decidable_eq a b).reflects_decide';
+        };
+        to_decidable_lt = λ a b. record {
+          decide = decide (⇓ (⇓ a) <ᵖ ⇓ (⇓ b));
+          reflects_decide' =
+              unfold OrderDual in
+              let instance ix' = x in (LinearOrder-to_decidable_lt a b).reflects_decide';
+        };
+        min_def' = unfold OrderDual in x.min_def';
+        max_def' = unfold OrderDual in x.max_def';
+        compare_eq_compare_of_less_and_eq' =
+            unfold OrderDual in x.compare_eq_compare_of_less_and_eq';
+      }
+
+pub mod OrderDual where
+  pub linear_order-dual-dual {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃H : LinearOrder α⦄
+      → linear_order (α ᵒᵈ) ≡ LinearOrder.via_order_dual H
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  linear_order-dual-dual α = refl
+
+  instance pub nontrivial {ℓ} : {α : Type ℓ} ⦃h : Nontrivial α⦄ → Nontrivial (α ᵒᵈ)
+  unfolding OrderDual
+  nontrivial ⦃h⦄ = h
+
+  instance abbrev pub unique {ℓ} : {α : Type ℓ} ⦃h : Unique α⦄ → Unique (α ᵒᵈ)
+  unique ⦃h⦄ = record { to_inhabited = inhabited; uniq' = unfold OrderDual in h.uniq' }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- `to_dual` is the identity function to the `OrderDual` of a linear order.
+    unfoldable pub to_dual : α ≃ α ᵒᵈ
+    unfolding OrderDual
+    to_dual = mathlib.Logic.Equiv.Defs.Equiv.refl α
+
+    -- `of_dual` is the identity function from the `OrderDual` of a linear order.
+    unfoldable pub of_dual : α ᵒᵈ ≃ α
+    unfolding OrderDual
+    of_dual = mathlib.Logic.Equiv.Defs.Equiv.refl (α ᵒᵈ)
+
+    pub to_dual_symm_eq : Equiv.symm to_dual ≡ of_dual
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl of_dual to_dual
+    to_dual_symm_eq = refl
+
+    pub of_dual_symm_eq : Equiv.symm of_dual ≡ to_dual
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl of_dual to_dual
+    of_dual_symm_eq = refl
+
+    abbrev pub of_dual· : α ᵒᵈ → α
+    of_dual· a = ⟦ of_dual ⟧ a
+
+    abbrev pub to_dual· : α → α ᵒᵈ
+    to_dual· a = ⟦ to_dual ⟧ a
+
+    pub to_dual-of_dual : (a : α ᵒᵈ) → to_dual· (of_dual· a) ≡ a
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe of_dual to_dual
+    to_dual-of_dual a = refl
+
+    pub of_dual-to_dual : (a : α) → of_dual· (to_dual· a) ≡ a
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe of_dual to_dual
+    of_dual-to_dual a = refl
+
+    pub to_dual_trans_of_dual : Equiv.trans to_dual of_dual ≡ Root.Equiv.refl α
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Equiv.trans of_dual to_dual
+    to_dual_trans_of_dual = refl
+
+    pub of_dual_trans_to_dual : Equiv.trans of_dual to_dual ≡ Root.Equiv.refl (α ᵒᵈ)
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Equiv.trans of_dual to_dual
+    of_dual_trans_to_dual = refl
+
+    pub to_dual-comp-of_dual : to_dual· ∘ of_dual· ≡ id
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe of_dual to_dual
+    to_dual-comp-of_dual = refl
+
+    pub of_dual-comp-to_dual : of_dual· ∘ to_dual· ≡ id
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe of_dual to_dual
+    of_dual-comp-to_dual = refl
+
+    pub to_dual_inj : {a b : α} → to_dual· a ≡ to_dual· b ↔ a ≡ b
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual to_dual
+    to_dual_inj = Iff.rfl
+
+    pub of_dual_inj : {a b : α ᵒᵈ} → of_dual· a ≡ of_dual· b ↔ a ≡ b
+    of_dual_inj = EmbeddingLike.apply_eq_iff_eq _
+
+    pub ext : {a b : α ᵒᵈ} (h : of_dual· a ≡ of_dual· b) → a ≡ b
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual of_dual
+    ext h = h
+
+    pub ext_iff : {a b : α ᵒᵈ} → a ≡ b ↔ of_dual· a ≡ of_dual· b
+    ext_iff = grind ext
+
+    pub to_dual-le-to_dual : ⦃leα : Le α⦄ {a b : α} → to_dual· a ≤ to_dual· b ↔ b ≤ a
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual to_dual ◌≤ᵖ◌
+    to_dual-le-to_dual = Iff.rfl
+
+    pub to_dual-lt-to_dual : ⦃ltα : Lt α⦄ {a b : α} → to_dual· a < to_dual· b ↔ b < a
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual to_dual ◌<ᵖ◌
+    to_dual-lt-to_dual = Iff.rfl
+
+    pub to_dual-lt-to_dualᵖ : ⦃ltα : Lt α⦄ {a b : α} → to_dual· a <ᵖ to_dual· b ≡ b <ᵖ a
+    to_dual-lt-to_dualᵖ = propext to_dual-lt-to_dual
+
+    pub of_dual-le-of_dual : ⦃leα : Le α⦄ {a b : α ᵒᵈ} → of_dual· a ≤ of_dual· b ↔ b ≤ a
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual of_dual ◌≤ᵖ◌
+    of_dual-le-of_dual = Iff.rfl
+
+    pub of_dual-lt-of_dual : ⦃ltα : Lt α⦄ {a b : α ᵒᵈ} → of_dual· a < of_dual· b ↔ b < a
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual of_dual ◌<ᵖ◌
+    of_dual-lt-of_dual = Iff.rfl
+
+    pub to_dual-le : ⦃leα : Le α⦄ {a : α ᵒᵈ} {b : α} → to_dual· b ≤ a ↔ of_dual· a ≤ b
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual of_dual to_dual ◌≤ᵖ◌
+    to_dual-le = Iff.rfl
+
+    pub le-to_dual : ⦃leα : Le α⦄ {a : α ᵒᵈ} {b : α} → a ≤ to_dual· b ↔ b ≤ of_dual· a
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual of_dual to_dual ◌≤ᵖ◌
+    le-to_dual = Iff.rfl
+
+    pub lt-to_dual : ⦃ltα : Lt α⦄ {a : α ᵒᵈ} {b : α} → a < to_dual· b ↔ b < of_dual· a
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual of_dual to_dual ◌<ᵖ◌
+    lt-to_dual = Iff.rfl
+
+    pub to_dual-lt : ⦃ltα : Lt α⦄ {a : α ᵒᵈ} {b : α} → to_dual· b < a ↔ of_dual· a < b
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual of_dual to_dual ◌<ᵖ◌
+    to_dual-lt = Iff.rfl
+
+    pub forall {κ} : {p : α ᵒᵈ → Type κ} → ((a : α ᵒᵈ) → p a) ↔ ((a : α) → p (to_dual· a))
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual to_dual
+    forall = Iff.rfl
+
+    pub forallᵖ : {p : α ᵒᵈ → Ω} → ∀ᵖ (λ (a : α ᵒᵈ). p a) ≡ ∀ᵖ λ (a : α). p (to_dual· a)
+    forallᵖ {p} = eqv (forall {p = λ a. El (p a)})
+
+    pub exists {κ} : {p : α ᵒᵈ → Type κ} → ∃ (λ (a : α ᵒᵈ). p a) ↔ ∃ λ (a : α). p (to_dual· a)
+    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual to_dual
+    exists = Iff.rfl
+
+pub from OrderDual use nontrivial as OrderDual-nontrivial, unique as OrderDual-unique
+
+pub mod OrderDual where
+  -- Recursor for `α ᵒᵈ`.
+  unfoldable pub rec {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {motive : α ᵒᵈ → Type κ}
+      (to_dual : (a : α) → motive (OrderDual.to_dual· a)) (a : α ᵒᵈ)
+      → motive a
+  unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe OrderDual.to_dual
+  rec to_dual a = to_dual a
+
+pub mod Le where
+  pub le-dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {a b : α}
+      → b ≤ a
+      → OrderDual.to_dual· a ≤ OrderDual.to_dual· b
+  le-dual h = grind OrderDual.to_dual-le-to_dual
+
+pub mod Lt where
+  pub lt-dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {a b : α}
+      → b < a
+      → OrderDual.to_dual· a < OrderDual.to_dual· b
+  lt-dual h = grind OrderDual.to_dual-lt-to_dual
+
+pub mod Le where
+  pub le-of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {a b : α ᵒᵈ}
+      → b ≤ a
+      → OrderDual.of_dual· a ≤ OrderDual.of_dual· b
+  le-of_dual h = grind OrderDual.of_dual-le-of_dual
+
+pub mod Lt where
+  pub lt-of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {a b : α ᵒᵈ}
+      → b < a
+      → OrderDual.of_dual· a < OrderDual.of_dual· b
+  lt-of_dual h = grind OrderDual.of_dual-lt-of_dual
+
+-- ### `DenselyOrdered` for `OrderDual`
+
+pub mod OrderDual where
+  instance pub densely_ordered {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ ⦃h : DenselyOrdered α⦄ → DenselyOrdered (α ᵒᵈ)
+  unfolding OrderDual ◌<ᵖ◌
+  densely_ordered α ⦃ltα⦄ =
+      DenselyOrdered.mk ⦃ltα = has_lt α ⦃h = ltα⦄⦄
+        λ a₁ a₂ hl. obtain (exists_between ⦃ltα = ltα⦄ hl) λ c pq. in_ex c (in_and pq.1 pq.0)
+
+pub from OrderDual use densely_ordered as OrderDual-densely_ordered
+
+pub mod DenselyOrdered where
+  pub order_dual {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ → DenselyOrdered (α ᵒᵈ) ↔ DenselyOrdered α
+  unfolding OrderDual ◌<ᵖ◌
+  order_dual {α} ⦃ltα⦄ =
+      (λ h. DenselyOrdered.intro ⦃ltα = _⦄ λ a₁ a₂ l.
+          ∥∥₁_map (out_ex (h.dense' a₂ a₁ l)) λ (a, pq). (a, ((out_and pq).1, (out_and pq).0)),
+        λ h. OrderDual.densely_ordered α ⦃ltα = ltα⦄ ⦃h = h⦄)
+
+pub mod Equiv where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (e : α ≃ β) where
+    -- ### Pushing order definitions through `Equiv`
+
+    -- Transfer `Top` across an `Equiv`.
+    abbrev pub top : ⦃topβ : Top β⦄ → Top α
+    top = record { top = ⟦ symm e ⟧ ⊤ }
+
+    pub top_def : ⦃topβ : Top β⦄ → ⊤ ⦃topα = top⦄ ≡ ⟦ symm e ⟧ ⊤
+    top_def = refl
+
+    -- Transfer `Bot` across an `Equiv`.
+    abbrev pub bot : ⦃botβ : Bot β⦄ → Bot α
+    bot = record { bot = ⟦ symm e ⟧ ⊥ₒ }
+
+    pub bot_def : ⦃botβ : Bot β⦄ → ⊥ₒ ⦃botα = bot⦄ ≡ ⟦ symm e ⟧ ⊥ₒ
+    bot_def = refl
+
+    -- Transfer `Compl` across an `Equiv`.
+    abbrev pub compl : ⦃complβ : Compl β⦄ → Compl α
+    compl = record { compl = λ a. ⟦ symm e ⟧ ((⟦ e ⟧ a) ᶜ) }
+
+    pub compl_def : ⦃complβ : Compl β⦄ (a : α) → ◌ᶜ ⦃complα = compl⦄ a ≡ ⟦ symm e ⟧ ((⟦ e ⟧ a) ᶜ)
+    compl_def a = refl
+
+    -- Transfer `SDiff` across an `Equiv`.
+    abbrev pub sdiff : ⦃sdβ : SDiff β⦄ → SDiff α
+    sdiff = record { sdiff = λ a b. ⟦ symm e ⟧ (⟦ e ⟧ a ∖ ⟦ e ⟧ b) }
+
+    pub sdiff_def : ⦃sdβ : SDiff β⦄ (a b : α) → ◌∖◌ ⦃i = sdiff⦄ a b ≡ ⟦ symm e ⟧ (⟦ e ⟧ a ∖ ⟦ e ⟧ b)
+    sdiff_def a b = refl
+
+    -- Transfer `HImp` across an `Equiv`.
+    abbrev pub himp : ⦃hiβ : HImp β⦄ → HImp α
+    himp = record { himp = λ a b. ⟦ symm e ⟧ (⟦ e ⟧ a ⇨ ⟦ e ⟧ b) }
+
+    pub himp_def : ⦃hiβ : HImp β⦄ (a b : α) → ◌⇨◌ ⦃hiα = himp⦄ a b ≡ ⟦ symm e ⟧ (⟦ e ⟧ a ⇨ ⟦ e ⟧ b)
+    himp_def a b = refl
+
+    -- Transfer `HNot` across an `Equiv`.
+    abbrev pub hnot : ⦃hnβ : HNot β⦄ → HNot α
+    hnot = record { hnot = λ a. ⟦ symm e ⟧ (￢ ⟦ e ⟧ a) }
+
+    pub hnot_def : ⦃hnβ : HNot β⦄ (a : α) → ￢◌ ⦃hnα = hnot⦄ a ≡ ⟦ symm e ⟧ (￢ ⟦ e ⟧ a)
+    hnot_def a = refl
+
+pub mod Pi where
+  pub mod Colex where
+    unfoldable abbrev pub inf_set-cast_of_dual_to_dual {ℓ κ} :
+        {α₁ : Type ℓ} {α₂ : α₁ → Type κ} {a : α₁} (x : α₂ (⇓ (⇑ {F = α₁ ᵒᵈ} a))) → α₂ a
+    unfolding OrderDual
+    inf_set-cast_of_dual_to_dual x = x
 
 -- ── rulesets
-pub ruleset simps =
-    (LeftOrdContinuous.coe-to_order_embedding, RightOrdContinuous.coe-to_order_embedding)
+pub ruleset simps = (OrderDual.of_dual-le-of_dual, OrderDual.of_dual-lt-of_dual,
+    OrderDual.to_dual-lt-to_dual, OrderDual.to_dual-lt-to_dualᵖ, OrderDual.to_dual-comp-of_dual,
+    OrderDual.of_dual-comp-to_dual, OrderDual.to_dual-le-to_dual, OrderDual.of_dual_symm_eq,
+    OrderDual.exists, OrderDual.of_dual_trans_to_dual, DenselyOrdered.order_dual,
+    OrderDual.to_dual_trans_of_dual, OrderDual.forall, OrderDual.forallᵖ, OrderDual.to_dual_symm_eq,
+    OrderDual.of_dual-to_dual, OrderDual.to_dual-of_dual)

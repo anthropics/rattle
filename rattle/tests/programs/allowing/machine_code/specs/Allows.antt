@@ -1,12 +1,10 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.String use String
-from RattleDescriptions.Mode use Allowance, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
+pub mod Allows
+from RattleAssembly.Body use Body
+from RattleAssembly.Notation use mov, rax, rdi, reg, ret
+from std.List use [], ◌∷◌
 
-abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
-allowances = [
-  ("listed", fallible_allocations),
-  ("same", no_more),
-]
+abbrev pub copy : Body
+copy = record { code = [ mov rax (reg rdi), ret ]; Claims = Unit }

@@ -1,48 +1,73 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A type of level `n` has two of level `n - 1`, with other arguments. So its parts double.
+//! A scope takes a pointer to a function that has no generics, and another makes a smaller table.
 
-use core::marker::PhantomData;
+trait Shape: Clone + Drop {
+    fn sides(&self) -> u64;
+}
 
-pub struct Left<T>(PhantomData<T>);
+#[derive(Clone, Drop)]
+struct Square(u64);
 
-pub struct Right<T>(PhantomData<T>);
+impl Shape for Square {
+    fn sides(&self) -> u64 {
+        self.0
+    }
+}
 
-pub struct Level0<T>(PhantomData<T>);
+fn twice(count: u64) -> u64 {
+    count * 2
+}
 
-pub struct Level1<T>(Level0<Left<T>>, Level0<Right<T>>);
+fn apply(step: fn(u64) -> u64, count: u64) -> u64 {
+    step(count)
+}
 
-pub struct Level2<T>(Level1<Left<T>>, Level1<Right<T>>);
+fn through(shape: &dyn Shape) -> u64 {
+    let copy = shape.clone();
+    apply(twice, copy.sides())
+}
 
-pub struct Level3<T>(Level2<Left<T>>, Level2<Right<T>>);
+trait Tall {
+    fn height(&self) -> u64;
+}
 
-pub struct Level4<T>(Level3<Left<T>>, Level3<Right<T>>);
+trait Wide {
+    fn width(&self) -> u64;
+}
 
-pub struct Level5<T>(Level4<Left<T>>, Level4<Right<T>>);
+trait Deep {
+    fn depth(&self) -> u64;
+}
 
-pub struct Level6<T>(Level5<Left<T>>, Level5<Right<T>>);
+impl Tall for Square {
+    fn height(&self) -> u64 {
+        self.0 + 1
+    }
+}
 
-pub struct Level7<T>(Level6<Left<T>>, Level6<Right<T>>);
+impl Wide for Square {
+    fn width(&self) -> u64 {
+        self.0 + 2
+    }
+}
 
-pub struct Level8<T>(Level7<Left<T>>, Level7<Right<T>>);
+impl Deep for Square {
+    fn depth(&self) -> u64 {
+        self.0 + 3
+    }
+}
 
-pub struct Level9<T>(Level8<Left<T>>, Level8<Right<T>>);
+fn area(shape: &(dyn Tall + Deep)) -> u64 {
+    shape.height() * shape.depth()
+}
 
-pub struct Level10<T>(Level9<Left<T>>, Level9<Right<T>>);
+fn face(shape: &(dyn Tall + Wide + Deep)) -> u64 {
+    let fewer: &(dyn Tall + Deep) = shape;
+    area(fewer) + shape.width()
+}
 
-pub struct Level11<T>(Level10<Left<T>>, Level10<Right<T>>);
-
-pub struct Level12<T>(Level11<Left<T>>, Level11<Right<T>>);
-
-pub struct Level13<T>(Level12<Left<T>>, Level12<Right<T>>);
-
-pub struct Level14<T>(Level13<Left<T>>, Level13<Right<T>>);
-
-pub struct Level15<T>(Level14<Left<T>>, Level14<Right<T>>);
-
-pub struct Level16<T>(Level15<Left<T>>, Level15<Right<T>>);
-
-pub struct Level17<T>(Level16<Left<T>>, Level16<Right<T>>);
-
-pub struct Level18<T>(Level17<Left<T>>, Level17<Right<T>>);
+fn main() -> u8 {
+    (through(&Square(4)) + face(&Square(4)) - 49) as u8
+}

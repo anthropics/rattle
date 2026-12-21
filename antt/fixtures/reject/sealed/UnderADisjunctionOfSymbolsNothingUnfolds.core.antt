@@ -1,8 +1,9 @@
--- expect: reject [BoundaryMismatch] claim
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The symbol": a symbol is an atom, and what is claimed under a disjunction holds under each disjunct. Under Υ υg, f is sealed.
--- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: the hypothesis is Υ υf ∨ Υ υg
+-- docs/kernel/sealed.md, "A reference to a sealed constant": with no symbol assumed two sealed constants are equal only if they are one constant,
+-- though they are sealed over one term under one symbol.
+-- Twin of accept/sealed/UnderItsSymbolASealedConstantIsItsTerm.core.antt.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -15,10 +16,7 @@ symbol υf
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-symbol υg
+sealed f' : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-δg : ℕ → ℕ
-δg = λ n. suc (suc n)
-
-claim : [Υ υf ∨ Υ υg] → Path ℕ (f zero) (suc (suc zero))
-claim = λ [Υ υf ∨ Υ υg]. ⟨_⟩ suc (suc zero)
+claim : (k : Sub (ℕ → ℕ) [Υ υf ↦ δf] → Type 0) → k (in_s f) → k (in_s f')
+claim = λ k x. x

@@ -1,86 +1,75 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loading from the pool.
+-- Tables that begin with a graph's rows mean what the graph means.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌<◌
-from Rattle.assumed.specs.Assumed use HasPool
-from Rattle.mid.specs.Graph use Graph as MidGraph
-use Rattle.mid.specs.Meaning as Mid
-from Rattle.o3_passes.specs.Internal use Extends, LoadsFrom
-from Rattle.simplify_theory.specs.Lemmas.Pooled use pooled_refines
-from Rattle.simplify_theory.specs.Pooled use Lie, Pooled
-from Rattle.wide_run.specs.Lemmas.Endless use Refinement-trans, assuming_more
-from Rattle.wide_run.specs.Lemmas.Same use ⊑_refl
-from Rattle.wide_run.specs.Little use bytes_of
-from Rattle.wide_run.specs.Run use Mem, Refinement, ◌⊑◌
-from native.List use get_or-append, length, length-append
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Path use ap, subst, sym, ◌∙◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.ids.specs.Rows use rows
+from Rattle.mid.specs.Graph use Code, end_of, graph, line_of
+from Rattle.mid.specs.Grown use Sized, block_row, no_block
+from Rattle.mid.specs.Shape use InstRuns, Shaped, TermRuns, Within
+from Rattle.mid.types use Block-Type as Block, Func, Inst, Term
+from Rattle.mid_func.specs.Fits use at_row, get_or-rows, rows_short, term_rows
+from Rattle.o3_graph.specs.Meaning use func_of
+from Rattle.o3_graph.types use Graph
+from Rattle.o3_passes.specs.Internal use Begins, HasRows
+from Rattle.simplify.specs.Lemmas.Editing.Copying use map_on, same_rows
+from native.List use get_or-take, length, length-take, take
+from std.List use List, [], map, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub loads_nothing : (pool : List ℕ) (graph : MidGraph) → LoadsFrom pool graph graph
-unfolding ◌⊑◌
-loads_nothing _ graph = assuming_more (λ _ _. tt) (⊑_refl (Mid.meaning graph))
+take_all : {A : Type 0} (items : List A) → take (length items) items ≡ items
+take_all [] = refl
+take_all (first ∷ rest) = ap (first ∷◌) (take_all rest)
 
-lies : (pool : List ℕ) → 0 < length pool → (m : Mem) → HasPool pool m → Lie pool m
-lies [] never _ _ = absurd omega
-lies (_ ∷ _) _ _ has_pool = has_pool
+same_start : {A : Type 0} (table : List A) (count : ℕ) (items : List A)
+    → Begins table count items
+    → take count items ≡ take count table
+same_start _ _ items (is_all, begins) = rw is_all (take_all items) ∙ sym begins
 
-pub loads_lying : (pool : List ℕ) (before after : MidGraph)
-    → 0 < length pool
-    → Refinement (Lie pool) (Mid.meaning before) (Mid.meaning after)
-    → LoadsFrom pool before after
-loads_lying pool _ _ has_some = assuming_more (lies pool has_some)
+mod _ (lowered : Graph) (f : Func) (sized : Sized f) (shaped : Shaped f)
+    (has : HasRows lowered f) where
+  abbrev g : Func
+  g = func_of lowered
 
-pub loads_pooled : (pool : List ℕ) (before after : MidGraph)
-    → 0 < length pool
-    → Pooled pool before after
-    → LoadsFrom pool before after
-loads_pooled pool before after has_some pooled =
-    loads_lying pool before after has_some (pooled_refines pool before after pooled)
+  same_line : (x : Inst) → InstRuns f x → line_of g x ≡ line_of f x
+  same_line (Inst.Call _ args results) runs =
+      rw (same_rows f.operands g.operands f.noperands args (same_start _ _ _ has.operands) runs.0.1,
+        same_rows f.results g.results f.nresults results (same_start _ _ _ has.results) runs.1.1)
+  same_line _ _ = refl
 
-pub loads_then_simplifies : (pool : List ℕ) (first second third : MidGraph)
-    → LoadsFrom pool first second
-    → Mid.meaning second ⊑ Mid.meaning third
-    → LoadsFrom pool first third
-unfolding ◌⊑◌
-loads_then_simplifies _ _ _ _ loads simplifies =
-    Refinement-trans _ _ _ loads (assuming_more (λ _ _. tt) simplifies)
+  same_end : (t : Term) → TermRuns f t → end_of g t ≡ end_of f t
+  same_end (Term.Switch _ cases _) runs =
+      rw (same_rows f.cases g.cases f.ncases cases (same_start _ _ _ has.cases) runs)
+  same_end (Term.Return v) runs =
+      rw (same_rows f.operands g.operands f.noperands v (same_start _ _ _ has.operands) runs.1)
+  same_end _ _ = refl
 
--- ## A pool that grows
+  abbrev seen : Func → Block → Code
+  seen k b = (map (line_of k) (rows k.insts b.insts), end_of k b.term)
 
-pub extends_itself : (pool : List ℕ) → Extends pool pool
-extends_itself pool = ([], sym (append-nil pool))
+  same_code : (b : ℕ) → b < f.nblocks → seen g (block_row f b) ≡ seen f (block_row f b)
+  same_code b h =
+      let run = (block_row f b).insts in
+      let fits : Within run f.ninsts =
+        (shaped.block_runs b (block_row f b) h
+          (at_row f.blocks b no_block (omega (sized.blocks, sized.nblocks)))).0 in
+      let lines = map_on (line_of g) (line_of f) (rows f.insts run) Inst.Nop λ i l.
+        let inside : i < run.len = omega (rows_short f.insts run) in
+        rw (get_or-rows f.insts run i Inst.Nop inside)
+          (same_line _ (shaped.rows (run.first + i) omega).0) in
+      rw (same_rows f.insts g.insts f.ninsts run (same_start _ _ _ has.instructions) fits, lines,
+        same_end (block_row f b).term (term_rows f sized shaped b h))
 
-pub extends_twice : (first second third : List ℕ)
-    → Extends first second
-    → Extends second third
-    → Extends first third
-extends_twice first _ _ (more, is_second) (rest, is_third) =
-    (more ++ rest, is_third ∙ ap (◌++ rest) is_second ∙ append_assoc first more rest)
-
-start_lies : (pool more : List ℕ) (m : Mem) → Lie (pool ++ more) m → Lie pool m
-start_lies pool more m (is_low, each) =
-    let size = length-append pool more in
-    (omega only (is_low, size),
-      λ i inside.
-        let (is_fixed, is_held, holds) = each i (omega only (inside, size)) in
-        (is_fixed, is_held,
-          holds
-            ∙ ap (λ word. bytes_of word (i % 8))
-                (get_or-append pool more 0 (i / 8) (omega only inside))))
-
-has_start : (pool more : List ℕ) (m : Mem) → HasPool (pool ++ more) m → HasPool pool m
-has_start [] _ _ _ = tt
-has_start (first ∷ rest) more m has = start_lies (first ∷ rest) more m has
-
-pub loads_in_turn : (shorter longer : List ℕ) (first second third : MidGraph)
-    → Extends shorter longer
-    → LoadsFrom shorter first second
-    → LoadsFrom longer second third
-    → LoadsFrom longer first third
-loads_in_turn shorter _ _ _ _ (more, is_longer) earlier later =
-    Refinement-trans _ _ _
-      (assuming_more (λ m has. has_start shorter more m (subst (λ it. HasPool it m) is_longer has))
-        earlier)
-      later
+  pub loaded_graph : graph f ≡ graph g
+  unfolding graph
+  loaded_graph =
+      let n = f.nblocks in
+      let blocks = map_on (seen g) (seen f) (take n f.blocks) no_block λ b l.
+        let inside : b < n = omega (length-take n f.blocks) in
+        rw (get_or-take n f.blocks b no_block inside) (same_code b inside) in
+      sym (
+        rw (has.is_whole, ← has.blocks.0, same_start _ _ _ has.blocks, blocks, ← has.parameters,
+          same_rows f.results g.results f.nresults f.params (same_start _ _ _ has.results)
+            shaped.param_run.1,
+          ← has.area))

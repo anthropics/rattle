@@ -1,213 +1,89 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2026 Justus Springer. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Justus Springer
 -- Modified by Anthropic, 2026-12-13
 --
--- # Properties of objects which are closed under isomorphisms
+-- # Closure operators and shifts
 --
--- Given a category `C` and `P : ObjectProperty C` (i.e. `P : C → Ω`),
--- this file introduces the class `ObjectProperty.IsClosedUnderIsomorphisms P`.
+-- In this file, we collect facts relating being stable under shifts with
+-- closure properties of object properties.
 
 from mathlib.Base.Steps use in_all₂
-from mathlib.CategoryTheory.Category.Basic use Category, Category-to_category_struct, ◌ˢᵗ, ◌⟶⟨◌⟩◌
-from mathlib.CategoryTheory.Functor.Basic use ◌⥤◌
-from mathlib.CategoryTheory.Iso use IsIso, Iso-coded, as_iso, ◌≅⟨◌⟩◌
-use mathlib.CategoryTheory.Iso.Functor
-use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_shape
+use mathlib.CategoryTheory.Limits.Presentation.LimitPresentation
 from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
+use mathlib.CategoryTheory.Retract.Retract
+from mathlib.CategoryTheory.Shift.Basic use
+    HasShift, is_equivalence_shift_functor, shift_functor, ◌⇧⟨◌⟩◌
+from mathlib.Prelude.Algebra use
+    AddGroup, AddGroup-to_sub_neg_monoid, AddMonoid, SubNegMonoid-to_add_monoid
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Nonempty, Nonemptyᵖ, by_prf, dec, enc, fun_ext, in_all₄, in_and, in_ex,
-    nonempty_elim, obtain, out_and, out_ex, propext, Ω, ∃₂, ∃₂ᵖ, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    PartialOrder-to_preorder, Pi-partial_order, Pi-preorder, Prop-partial_order, le_antisymm,
-    le_refl, le_trans
+    Coded, El, El-encodes, El-mere, ap, dec, in_all, in_eq, in_ex, nonempty_elim, obtain₂, sym,
+    Π_encodes, ∃_encodes, ≡_encodes, ◌∙◌, ◌≤ᵖ◌, ◌⬝◌
+from mathlib.Prelude.Category use
+    Category, Category-to_category_struct, Functor-map, Quiver-Hom-coded, ◌$₁◌, ◌ˢᵗ
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
 mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
   pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
-      Nonempty, map_monotone, strict_map, strict_map-le-map, strict_map-mk
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
-      inverse_image, map
+  pub from mathlib.CategoryTheory.ObjectProperty.LimitsClosure.ObjectProperty use
+      limits_closure, limits_closure-of_iso_closure, limits_closure-of_limit_presentation,
+      limits_closure-of_mem, limits_closure-rec
+  pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty use IsStableUnderShift
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty use
+      retract_closure
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty use shift
 
-  pub mod Nonempty where
-    pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.Nonempty use mono
+  pub mod IsStableUnderShift where
+    pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.IsStableUnderShift use mk
 
-mod Root where
-  pub from mathlib.Prelude.Base use Nonempty
-
-  pub mod Nonempty where
-    pub from mathlib.Base.Primitives.Nonempty use intro
-    pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
+  pub mod IsStableUnderShiftBy where
+    pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.IsStableUnderShiftBy use mk
 
 pub mod ObjectProperty where
-  -- A predicate `C → Ω` on the objects of a category is closed under isomorphisms
-  -- if whenever `P X`, then all the objects `Y` that are isomorphic to `X` also satisfy `P Y`.
-  pub record IsClosedUnderIsomorphisms {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
-      (P : ObjectProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
-    pub of_iso' : (X Y : C) → (X ≅⟨ 𝒞 ⟩ Y) → El (P X) → El (P Y)
+  instance pub is_stable_under_shift_retract_closure {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ}
+      ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄
+      → IsStableUnderShift 𝒞 (retract_closure 𝒞 P) A
+  unfolding retract_closure shift ◌≤ᵖ◌
+  is_stable_under_shift_retract_closure ⦃𝒞⦄ P ⦃shiftCA⦄ ⦃susPA⦄ = IsStableUnderShift.mk λ a.
+      IsStableUnderShiftBy.mk (
+        in_all₂ λ X h. obtain₂ (dec h) λ Y hY h'. nonempty_elim h' λ v. in_ex (Y ⇧⟨ shiftCA ⟩ a) (
+          in_ex ((susPA.is_stable_under_shift_by a).le_shift' ⬝ Y ⬝ hY) (
+            Nonempty.intro (record {
+              i = shift_functor 𝒞 a $₁ v.i;
+              r = shift_functor 𝒞 a $₁ v.r;
+              retract' = in_eq (
+                  sym (Functor.map-comp (shift_functor 𝒞 a) v.i v.r)
+                  ∙ ap (Functor-map (shift_functor 𝒞 a)) (Retract.retract v)
+                  ∙ Functor.map-id (shift_functor 𝒞 a) X);
+            }))))
 
-  abbrev pub IsClosedUnderIsomorphismsᵖ {ℓ κ} :
-      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
-  IsClosedUnderIsomorphismsᵖ 𝒞 P = ⟪ IsClosedUnderIsomorphisms 𝒞 P ⟫
+  instance pub is_stable_under_shift_limits_closure {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+      {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃gA : AddGroup A⦄ ⦃shiftCA : HasShift A 𝒞⦄ {α : Type ℓ₄}
+      {J : α → Type ℓ₅} ⦃cJ : (a : α) → Coded (J a)⦄ ⦃𝒥 : (i : α) → Category {ℓ₅, ℓ₆} (J i)⦄
+      ⦃susPA : IsStableUnderShift 𝒞 P A⦄
+      → IsStableUnderShift 𝒞 (limits_closure 𝒞 P J ⦃𝒥 = 𝒥⦄) A
+  unfolding shift ◌≤ᵖ◌
+  is_stable_under_shift_limits_closure {C} ⦃𝒞⦄ P ⦃shiftCA⦄ {J} ⦃𝒥⦄ ⦃susPA⦄ =
+      IsStableUnderShift.mk λ a.
+        let instance ia = is_equivalence_shift_functor C ⦃𝒞 = 𝒞⦄ a in
+        IsStableUnderShiftBy.mk (
+          in_all λ _. in_all (
+            limits_closure-rec {motive = λ X _. El (shift 𝒞 (limits_closure 𝒞 P J) a X)}
+              (λ X hX.
+                limits_closure-of_mem (X ⇧⟨ shiftCA ⟩ a)
+                  ((susPA.is_stable_under_shift_by a).le_shift' ⬝ X ⬝ hX))
+              (λ _ _ e _. limits_closure-of_iso_closure (Functor.map_iso (shift_functor 𝒞 a) e))
+              λ _ a' pres _.
+                limits_closure-of_limit_presentation
+                  (LimitPresentation.map pres (shift_functor 𝒞 a))))
 
-  pub mod IsClosedUnderIsomorphisms where
-    instance abbrev pub encodes {ℓ κ} :
-        {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
-        → Enc (IsClosedUnderIsomorphisms 𝒞 P)
-    encodes = by_prf λ x _ _. x
-
-    pub mk {ℓ κ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-        (of_iso : (X Y : C) → (X ≅⟨ 𝒞 ⟩ Y) → El (P X) → El (P Y))
-        → IsClosedUnderIsomorphisms 𝒞 P
-    mk of_iso = record { of_iso' = of_iso }
-
-    pub of_iso {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-        ⦃i : IsClosedUnderIsomorphisms 𝒞 P⦄ {X Y : C} (x : X ≅⟨ 𝒞 ⟩ Y)
-        → El (P X)
-        → El (P Y)
-    of_iso ⦃i⦄ {X} {Y} x h = i.of_iso' X Y x h
-
-  from IsClosedUnderIsomorphisms use encodes as IsClosedUnderIsomorphisms-encodes
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-      ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄ where
-    pub prop_of_iso : {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) (hX : El (P X)) → El (P Y)
-    prop_of_iso e hX = IsClosedUnderIsomorphisms.of_iso {P = P} e hX
-
-    pub prop_iff_of_iso : {X Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → El (P X) ↔ El (P Y)
-    prop_iff_of_iso e = (prop_of_iso e, prop_of_iso (Iso.symm e))
-
-    pub prop_of_IsIso : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ (hX : El (P X)) → El (P Y)
-    prop_of_IsIso f hX = prop_of_iso (as_iso f) hX
-
-    pub prop_iff_of_IsIso : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄ → El (P X) ↔ El (P Y)
-    prop_iff_of_IsIso f = prop_iff_of_iso (as_iso f)
-
-  -- The closure by isomorphisms of a predicate on objects in a category.
-  unfoldable pub iso_closure {ℓ κ} :
-      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → ObjectProperty (𝒞 ˢᵗ)
-  iso_closure {C} 𝒞 P X = ∃₂ᵖ λ (Y : C) (_ : El (P Y)). Nonemptyᵖ (X ≅⟨ 𝒞 ⟩ Y)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub prop_iso_closure_iff : (P : ObjectProperty (𝒞 ˢᵗ)) (X : C)
-        → El (iso_closure 𝒞 P X) ↔ ∃₂ λ (Y : C) (_ : El (P Y)). Root.Nonempty (X ≅⟨ 𝒞 ⟩ Y)
-    unfolding iso_closure
-    prop_iso_closure_iff P X = (dec, enc)
-
-    pub prop_iso_closure :
-        {P : ObjectProperty (𝒞 ˢᵗ)} {X Y : C} (h : El (P X)) (e : X ⟶⟨ 𝒞 ⟩ Y) ⦃isoe : IsIso e⦄
-        → El (iso_closure 𝒞 P Y)
-    unfolding iso_closure
-    prop_iso_closure {X} h e =
-        in_ex X (in_ex h (mathlib.Base.Primitives.Nonempty.intro (Iso.symm (as_iso e))))
-
-    pub le-iso_closure : (P : ObjectProperty (𝒞 ˢᵗ)) → P ≤ iso_closure 𝒞 P
-    unfolding iso_closure ◌≤ᵖ◌
-    le-iso_closure P =
-        in_all₂ λ X hX. in_ex X (in_ex hX (mathlib.Base.Primitives.Nonempty.intro (Iso.refl 𝒞 X)))
-
-    instance pub nonempty_iso_closure :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃neP : Nonempty (𝒞 ˢᵗ) P⦄ → Nonempty (𝒞 ˢᵗ) (iso_closure 𝒞 P)
-    nonempty_iso_closure P = search (le-iso_closure, Nonempty.mono)
-
-    pub monotone_iso_closure :
-        {P Q : ObjectProperty (𝒞 ˢᵗ)} (h : P ≤ Q) → iso_closure 𝒞 P ≤ iso_closure 𝒞 Q
-    unfolding iso_closure ◌≤ᵖ◌
-    monotone_iso_closure h =
-        in_all₂ λ X hX.
-          obtain (out_ex hX) λ Y hY. obtain (out_ex hY) λ hp e. in_ex Y (in_ex (h ⬝ Y ⬝ hp) e)
-
-    pub iso_closure-eq_self :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄ → iso_closure 𝒞 P ≡ P
-    unfolding iso_closure
-    iso_closure-eq_self P = fun_ext λ X.
-        propext
-          (λ h. obtain (out_ex h) λ Y h2.
-              obtain (out_ex h2) λ hY hn. nonempty_elim hn λ e. prop_of_iso P (Iso.symm e) hY,
-            λ hX. in_ex X (in_ex hX (mathlib.Base.Primitives.Nonempty.intro (Iso.refl 𝒞 X))))
-
-    pub iso_closure-le_iff : (P Q : ObjectProperty (𝒞 ˢᵗ)) ⦃cuiQ : IsClosedUnderIsomorphisms 𝒞 Q⦄
-        → iso_closure 𝒞 P ≤ Q ↔ P ≤ Q
-    iso_closure-le_iff P Q = (le_trans (le-iso_closure P),
-        λ h. le_trans (monotone_iso_closure h) (rw (iso_closure-eq_self Q) (le_refl Q)))
-
-  instance pub is_closed_under_isomorphisms_iso_closure {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-      → IsClosedUnderIsomorphisms 𝒞 (iso_closure 𝒞 P)
-  unfolding iso_closure
-  is_closed_under_isomorphisms_iso_closure P = IsClosedUnderIsomorphisms.mk λ X Y e h.
-      obtain (out_ex h) λ Z h2. obtain (out_ex h2) λ hZ n.
-        in_ex Z (in_ex hZ (nonempty_elim n λ f. Root.Nonempty.intro (Iso.trans (Iso.symm e) f)))
-
-  pub mod IsClosedUnderIsomorphisms where
-    pub iff_iso_closure-eq_self {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-        → IsClosedUnderIsomorphisms 𝒞 P ↔ iso_closure 𝒞 P ≡ P
-    iff_iso_closure-eq_self P = (λ x. iso_closure-eq_self P ⦃cuiP = x⦄,
-        λ h. rw (← h) (is_closed_under_isomorphisms_iso_closure P))
-
-  instance pub is_closed_under_isomorphisms_map {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-      (P : ObjectProperty (𝒞 ˢᵗ)) (F : 𝒞 ⥤ 𝒟)
-      → IsClosedUnderIsomorphisms 𝒟 (map P F)
-  unfolding map
-  is_closed_under_isomorphisms_map ⦃𝒟⦄ P F = IsClosedUnderIsomorphisms.mk λ X Y e h.
-      obtain (out_ex h) λ Z hZ. in_ex Z (
-        in_and (out_and hZ).0 (
-          Root.Nonempty.cases_on {motive = λ _. Nonemptyᵖ (F.obj Z ≅⟨ 𝒟 ⟩ Y)} (out_and hZ).1
-            λ e'. Root.Nonempty.intro (Iso.trans e' e)))
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ where
-    instance pub is_closed_under_isomorphisms_inverse_image :
-        (P : ObjectProperty (𝒞 ˢᵗ)) (F : 𝒟 ⥤ 𝒞) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
-        → IsClosedUnderIsomorphisms 𝒟 (inverse_image P F)
-    unfolding inverse_image
-    is_closed_under_isomorphisms_inverse_image P F =
-        IsClosedUnderIsomorphisms.mk (dec (in_all₄ λ X Y e. prop_of_iso P (Functor.map_iso F e)))
-
-    pub iso_closure-strict_map :
-        (P : ObjectProperty (𝒞 ˢᵗ)) (F : 𝒞 ⥤ 𝒟) → iso_closure 𝒟 (strict_map P F) ≡ map P F
-    unfolding iso_closure map ◌≤ᵖ◌
-    iso_closure-strict_map P F =
-        le_antisymm
-          ((iso_closure-le_iff _ _ ⦃cuiQ = is_closed_under_isomorphisms_map P F⦄).1
-            (strict_map-le-map P F))
-          (in_all₂ λ X hX. obtain (out_ex hX) λ Y hY. in_ex (F.obj Y) (
-            in_ex (strict_map-mk Y (out_and hY).0) (
-              mathlib.Base.Exact.Aliases.Nonempty.cases_on
-                {motive = λ _. Nonemptyᵖ (X ≅⟨ 𝒟 ⟩ F.obj Y)} (out_and hY).1
-                λ e. mathlib.Base.Primitives.Nonempty.intro (Iso.symm e))))
-
-    pub map-iso_closure :
-        (P : ObjectProperty (𝒞 ˢᵗ)) (F : 𝒞 ⥤ 𝒟) → map (iso_closure 𝒞 P) F ≡ map P F
-    unfolding iso_closure map ◌≤ᵖ◌
-    map-iso_closure P F =
-        le_antisymm
-          (in_all₂ λ X hX. obtain (out_ex hX) λ Y hY. obtain (out_ex (out_and hY).0) λ Z hZ.
-            obtain (out_ex hZ) λ hp ne. in_ex Z (
-              in_and hp (
-                mathlib.Base.Exact.Aliases.Nonempty.cases_on ne λ e.
-                  mathlib.Base.Exact.Aliases.Nonempty.cases_on
-                    {motive = λ _. Nonemptyᵖ (F.obj Z ≅⟨ 𝒟 ⟩ X)} (out_and hY).1
-                    λ e'.
-                      mathlib.Base.Primitives.Nonempty.intro
-                        (Iso.trans (Functor.map_iso F (Iso.symm e)) e'))))
-          (map_monotone (le-iso_closure P) F)
-
-pub from ObjectProperty.IsClosedUnderIsomorphisms use
-    encodes as ObjectProperty-IsClosedUnderIsomorphisms-encodes
 pub from ObjectProperty use
-    nonempty_iso_closure as ObjectProperty-nonempty_iso_closure,
-    is_closed_under_isomorphisms_iso_closure as ObjectProperty-is_closed_under_isomorphisms_iso_closure,
-    is_closed_under_isomorphisms_map as ObjectProperty-is_closed_under_isomorphisms_map,
-    is_closed_under_isomorphisms_inverse_image as ObjectProperty-is_closed_under_isomorphisms_inverse_image
-
--- ── rulesets
-pub ruleset simps = (ObjectProperty.iso_closure-strict_map, ObjectProperty.map-iso_closure)
+    is_stable_under_shift_retract_closure as ObjectProperty-is_stable_under_shift_retract_closure,
+    is_stable_under_shift_limits_closure as ObjectProperty-is_stable_under_shift_limits_closure

@@ -1,61 +1,159 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The crate `tree`'s impls of `Send`.
-
-mod TreeImpls {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Proofs.Marking {𝓁} use known_by_rules
-from RattleContractsTests.Memory.Heap.Impls {𝓁} use box_impls
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use Box
+-- What follows from the interface of `tree` alone.
+mod TreeTypes {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, truth₁, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use ◌or◌
+from RattleAssertions.Quantifiers use exists, truth
+from RattleContracts.Bounds {𝓁} use all_found, bounds_in, impl_method, satisfying
+from RattleContracts.Crate {𝓁} use Sees, declares, known_from
+from RattleContracts.Witness {𝓁} use drop_contract, drops, plainly
+from RattleContractsTests.Memory.Heap.Interface {𝓁} use Box, box_of
+from RattleContractsTests.Queue.CoreInterface {𝓁} use safety
+from RattleContractsTests.Queue.Mir.Ids use drop_for_tree_id, tree_type
+from RattleContractsTests.Queue.Proofs.Common {𝓁} use glue_of, with_variant
 from RattleContractsTests.Queue.TreesInterface {𝓁} use
-    Captures, Computes, EndsAs, Tree, StepModel, computes_meaning, ends_meaning, tree_variants
-from RattleContractsTests.Support.Impls {𝓁} use Earned, earned, rules_with
-from RattleContractsTests.Support.Sends {𝓁} use Sends, as_is_send, send_if, sends_by
-from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use Byte
-from RattleOwnership.Builtin {𝓁} use Mut
+    Computes, EndsAs, StepModel, Tree, computes_arguments, computes_meaning, ends_meaning,
+    generic_at, step_contract, tree_drop_declared, tree_variants, trees_exports
+from RattleContractsTests.Support.Sends {𝓁} use Sends
+from RattleLanguage.Types use Concrete, instance_of, next_arg, no_args
+from RattleLanguage.Value use Callee, Pointer, Value, unit
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, variant_concretes
 from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Marking {𝓁} use IsSend, Rules, send
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations
-from RattleTypes.Builtin {𝓁} use alias_of
-from RattleTypes.Marking {𝓁} use FollowsEach
-from RattleTypes.Rules.Threadless {𝓁} use an_elastic, by_shape, send_args, send_none
-from std.List use List, [], ◌++◌, ◌∷◌
+from RattleOwnership.Meaning {𝓁} use mean, own, place
+from RattleOwnership.Model use Model, nil, number, pair, right_of
+from RattleOwnership.Name {𝓁} use
+    Name, Subtype, a_model, concrete_of, datum, sub_args, sub_datum, sub_fixed, sub_nothing
+from RattleOwnership.Observations.Tracking {𝓁} use tracks
+from RattleOwnership.References use reference
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Declared
+from RattleOwnership.Values use HasVariants, unit_type
+from RattleSep.Places.Typing use declared_variants
+from RattleSpecs.Bounds {𝓁} use Satisfied
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Objects {𝓁} use points_to_code
+from RattleSpecs.Proofs.Bounds {𝓁} use bound_out
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    alone, along, comm, first, forget, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleTypes.Builtin.Owned {𝓁} use
+    Alias, alias, sub_data, sub_elastic_as, sub_item_as, variants_named
+from RattleTypes.Name {𝓁} use same_concrete
+from RattleTypes.Rules.Ownership {𝓁} use pack, unpack
+from native.Bool use ltb
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Logic use inr
+from std.Option use some
+from std.Path use ap, refl, ◌≡◌
 
-abbrev pub tree_impls : List Earned
-tree_impls =
-    [ earned 710 (λ _ T. alias_of (tree_variants T)) (send_if [ [] ])
-        ((710, send_if [ [] ]) ∷ rules_with box_impls)
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-      earned 711 (λ _. computes_meaning) (send_if []) []
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-      earned 712 (λ _. ends_meaning) (send_if []) []
-        λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  -- What `ensures { x.new ≡ m }` comes to.
+  abbrev pub new_is : ℕ → Model → Assertion
+  new_is γ m = exists λ (new : Model). tracks γ new ∗ truth (new ≡ m)
 
-abbrev pub tree_rules : Rules
-tree_rules = rules_with (box_impls ++ tree_impls)
+  pub new_in : (γ : ℕ) (m : Model) → tracks γ m ⊢ new_is γ m
+  new_in γ m = choosing _ m (alone ⨾ mono itself (give refl))
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (each : FollowsEach S.mark tree_rules) where
-  pub ends_send : (γ : ℕ) (m : Model) → Sends (EndsAs γ m)
-  ends_send γ m = sends_by tree_rules each (EndsAs γ m) (hlevel by_shape)
+  pub new_out : (γ : ℕ) (m : Model) → new_is γ m ⊢ tracks γ m
+  new_out γ m = for_each λ new. comm _ _ ⨾ for_each_beside _ _ λ e. second _ ⨾ along (tracks γ) e
 
-  pub captures_send :
-      (id : ℕ) (κ : Lifetime) (T : Name) (f : StepModel) → Sends T → Sends (Captures id κ T f)
-  captures_send id κ T f labels =
-      let K = known_by_rules tree_rules each in
-      let label : IsSend K T = as_is_send tree_rules each T labels in
-      let tree : IsSend K (Tree T) = hlevel (by_shape, label) in
-      let lent : IsSend K (Mut κ (Tree T)) = hlevel (by_shape, tree) in
-      let step : IsSend K (Computes T f) = hlevel by_shape in
-      sends_by tree_rules each (Captures id κ T f) (
-        an_elastic {K = K} send _ 3 _
-          (send_args _ _ (send_args _ _ lent (send_args _ _ label (send_args _ _ step send_none)))
-              send_none,
-            tt))
+  pub leaf_or_fork : (T : Name) (m : Model) (p : Pointer)
+      → place (tree_variants T) m p
+        ⊢ place (tree_variants T) (pair (number 0) (right_of m)) p
+          or place (tree_variants T) (pair (number 1) (right_of m)) p
+  leaf_or_fork T m p = with_variant _ (variants_named (tree_variants T)) m p _ each
+    where
+      each : (k : ℕ)
+          → ltb k 2 ≡ true
+          → let as_variant = λ (j : ℕ). place (tree_variants T) (pair (number j) (right_of m)) p in
+            as_variant k ⊢ as_variant 0 or as_variant 1
+      each zero _ = on_left _
+      each (suc zero) _ = on_right _
+      each (suc (suc k)) h = absurd grind_qf
 
-  pub bytes_send : Sends Byte × Sends (Box Byte)
-  bytes_send = (sends_by tree_rules each Byte (search by_shape depth 20),
-      sends_by tree_rules each (Box Byte) (search by_shape depth 20))
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (trees : Sees trees_exports) where
+  pub tree_alias : (T : Name) → Alias 710 tree_variants T
+  tree_alias T = alias tree_variants (trees.defines {id = 710} refl) T λ b c _ s.
+      let same_tree = ap (λ x. instance_of tree_type (next_arg x no_args)) (same_concrete s) in
+      let child : Subtype (Box (Tree c)) (Box (Tree b)) =
+        sub_elastic_as (ap box_of same_tree) (sub_item_as same_tree s) in
+      sub_data same_tree (
+        sub_args sub_nothing
+          (sub_args (sub_args s (sub_args child (sub_args child sub_nothing))) sub_nothing))
+
+  pub tree_shape : (T : Name)
+      → HasVariants
+          (generic_at tree_type T)
+          false
+          (variant_concretes (variants_named (tree_variants T)))
+  tree_shape T =
+      declared_variants (trees.has_types tree_type _ refl) (next_arg (concrete_of T) no_args) refl
+
+  pub tree_drops : (T : Name) (glue : Concrete) (β : Lifetime)
+      → Satisfied (drops glue T β plainly)
+      → Satisfied (drops (glue_of drop_for_tree_id T glue) (Tree T) β plainly)
+  tree_drops T glue β inner =
+      impl_method (glue_of drop_for_tree_id T glue) 0 0 (known_from trees)
+        (satisfying [ drops glue T β plainly ] (row_of (drop_contract (Tree T) β plainly))
+          (declares trees (inr (tree_drop_declared T glue β))) (inner, tt))
+        refl
+
+  pub ends_in : (γ : ℕ) (m : Model) → tracks γ m ⊢ own (EndsAs γ m) nil unit
+  ends_in γ m =
+      pack _ _ (trees.defines {id = 712} refl) unit_type (datum (a_model (pair (number γ) m)))
+
+  pub ends_out : (γ : ℕ) (m : Model) → own (EndsAs γ m) nil unit ⊢ tracks γ m
+  ends_out γ m = unpack _ _ _ (trees.defines {id = 712} refl) _ variance
+    where
+      variance : (b : Name)
+          → Subtype b (datum (a_model (pair (number γ) m)))
+          → mean ((ends_meaning b).owned nil unit) ⊢ tracks γ m
+      variance _ sub_datum = itself
+
+  abbrev pub IsStep : Name → StepModel → Value → Type (𝓁 + 1)
+  IsStep T f v = Satisfied (points_to_code v (step_contract T f safety))
+
+  pub computes_in : (T : Name) (f : StepModel) (v : Value)
+      → Sends T
+      → IsStep T f v
+      → emp ⊢ own (Computes T f) nil v
+  computes_in T f v sends code =
+      bounds_in false [ points_to_code v (step_contract T f safety) ] (code, tt)
+      ⨾ first _
+      ⨾ give sends
+      ⨾ pack nil v (trees.defines {id = 711} refl) reference (computes_arguments T f)
+
+  pub computes_out :
+      (T : Name) (f : StepModel) (v : Value) → own (Computes T f) nil v ⊢ truth₁ (IsStep T f v)
+  computes_out T f v = unpack _ _ _ (trees.defines {id = 711} refl) _ variance
+    where
+      variance : (b : Name)
+          → Subtype b (computes_arguments T f)
+          → mean ((computes_meaning b).owned nil v) ⊢ truth₁ (IsStep T f v)
+      variance _ sub_fixed = for_each λ _. bound_out (points_to_code v (step_contract T f safety))
+
+  pub computes_sends :
+      (T : Name) (f : StepModel) (v : Value) → own (Computes T f) nil v ⊢ truth (Sends T)
+  computes_sends T f v = unpack _ _ _ (trees.defines {id = 711} refl) _ variance
+    where
+      variance : (b : Name)
+          → Subtype b (computes_arguments T f)
+          → mean ((computes_meaning b).owned nil v) ⊢ truth (Sends T)
+      variance _ sub_fixed = for_each λ sends. forget ⨾ give sends
+
+  pub computed_by : {code : Callee} (T : Name) (f : StepModel) (v : Value)
+      → Sends T
+      → RattleDenotation.Intrinsics.as_callee v ≡ some code
+      → Declared code (row_of (step_contract T f safety))
+      → emp ⊢ own (Computes T f) nil v
+  computed_by {code} T f v sends found declared = computes_in T f v sends (
+      all_found (Unit {0}) (λ _. RattleDenotation.Intrinsics.as_callee v)
+        (λ _. row_of (step_contract T f safety))
+        λ _. record { callee = code; found = found; declared = declared })

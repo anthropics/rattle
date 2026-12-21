@@ -1,706 +1,396 @@
--- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
+-- Copyright (c) 2024 Jeremy Tan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad
+-- Authors: Jeremy Tan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bitwise operations on integers
+-- # Counting elements in an interval with given residue
 --
--- Possibly only of archaeological significance.
---
--- ## Recursors
--- * `Int.bit_cases_on`: Parity disjunction. Something is true/defined on `ℤ` if it's true/defined
---   for even and for odd values.
+-- The theorems in this file generalize `Nat.card-multiples` in
+-- `mathlib.Data.Nat.Factorization.Basic` to all integer intervals and any fixed residue (not just
+-- zero, which reduces to the multiples). Theorems are given for `Finset.Ico` and `Finset.Ioc`
+-- intervals.
 
-from mathlib.Algebra.Arithmetic.IntBitwise use hshift_left, hshift_right
-from mathlib.Algebra.Arithmetic.NatBitwise use
-    has_and_op, has_or_op, has_shift_left as Nat-has_shift_left,
-    has_shift_right as Nat-has_shift_right, xor_op
-use mathlib.Core.Core.Eq
-from mathlib.Core.Data.Bool use ◌^^◌
-from mathlib.Instances.Parts.Data use add_monoids, basics, integers, naturals
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use decidable_dvd
+from mathlib.Algebra.Arithmetic.Rat use has_div, has_int_cast, has_lt, has_nat_cast, has_sub, ℚ
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Field.Basic use add-div, sub-div
+from mathlib.Algebra.Field.Rat use Rat-division_ring, Rat-field
+from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
+use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
+from mathlib.Algebra.Order.Ring.Rat use Rat-is_ordered_add_monoid, Rat-is_strict_ordered_ring
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-linear_order, Rat-partial_order, Rat-preorder
+from mathlib.Algebra.Order.Sub.Basic use tsub-pos_iff_lt
+from mathlib.Algebra.Order.Sub.Defs use tsub-le_iff_right, tsub_nonpos
+from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_group_with_zero, Rat-comm_ring
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Rat use ℚ_coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Data.Int.Interval use Int-locally_finite_order
+from mathlib.Data.Int.ModEq use Int-ModEq-decidable, ◌≡zmodᵖ⟨◌⟩◌, ◌≡zmod⟨◌⟩◌
+from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
+from mathlib.Data.Nat.ModEq use Nat-ModEq-decidable, ◌≡modᵖ⟨◌⟩◌, ◌≡mod⟨◌⟩◌
+from mathlib.Data.Rat.Defs use Rat-nontrivial
+from mathlib.Data.Rat.Floor use Rat-floor_ring
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
+use mathlib.Order.Interval.Set.Defs.Set
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add, CommRing-to_non_unital_comm_ring,
-    Distrib-to_mul, HasDistribNeg-to_involutive_neg, Int-comm_ring, Int-has_add, Nat-mul_one_class,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_has_distrib_neg, Ring-to_add_group_with_one, add-zero, add_comm,
-    neg-neg, one-mul, ℕ↑, #◌, -⟨◌+1⟩, ↑ℤ◌
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
+    AddCommGroupWithOne-to_add_group_with_one, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoidWithOne-to_add_comm_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-to_ordered_sub,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommGroupWithZero-to_comm_monoid_with_zero,
+    CommMagma-to_mul, CommMonoidWithZero-to_monoid_with_zero, CommRing-to_non_assoc_comm_ring,
+    CommSemigroup-to_comm_magma, CommSemigroup-to_semigroup, Distrib-to_mul, DivInvMonoid-to_div,
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    DivisionSemiring-to_semiring, Field-to_semifield, GroupWithZero-to_div_inv_monoid,
+    GroupWithZero-to_mul_div_cancel_class, Int-add_comm_group, Int-add_comm_monoid,
+    Int-add_comm_semigroup, Int-char_zero, Int-comm_semigroup, Int-has_add, Int-has_dvd, Int-has_le,
+    Int-has_lt, Int-has_max, Int-has_mul, Int-has_nat_cast, Int-has_sub, Int-is_cancel_mul_zero,
+    Int-ring, Int-zero_le_one_class, IsCancelMulZero-to_is_right_cancel_mul_zero,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedCancelAddMonoid-to_add_left_reflect_le,
+    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, MonoidWithZero-to_mul_zero_one_class,
+    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class,
+    Nat-add_comm_monoid, Nat-add_monoid, Nat-canonically_ordered_add, Nat-has_add, Nat-has_div,
+    Nat-has_le, Nat-has_lt, Nat-has_mul, Nat-has_sub, Nat-is_ordered_add_monoid,
+    Nat-is_ordered_cancel_add_monoid, Nat-linear_ordered_comm_monoid_with_zero, Nat-ordered_sub,
+    NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalNonAssocRing-to_add_comm_group,
+    Rat-zero_le_one_class, Ring-to_add_group_with_one, Semifield-to_division_semiring,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-sub,
+    add_comm, add_left_Injective, add_right_reflect_le_of_add_left_reflect_le, distrib_of_semiring,
+    div-le-div_of_nonneg_right, div-le_iff₀, div-lt_iff₀, dvd_iff_exists_eq-mul_left,
+    eq-sub_iff_add-eq, is_right_cancel_add_of_add_right_reflect_le, le-add_iff_nonneg_right,
+    le-div_iff₀, lt-div_iff₀, mul-div_cancel_left₀, mul_left_Injective₀, one-mul, semigroup_dvd,
+    sub-eq_self, sub-le-sub_iff_right, sub-le-sub_right, sub-lt-sub_iff_right, sub-sub,
+    sub-sub-sub_cancel_right, sub_nonneg, sub_self, zero-le, zero-mul, zero-sub, ℕ↑, ℤ↑, #◌, ↑ℤ◌,
+    ⌈◌⌉, ⌊◌⌋
 from mathlib.Prelude.Base use
-    Bool, Coded, El, ap, ap₂, dec, false, fun_ext, fun_ext⁻, in_eq, out_eq, refl, subst, suc, sym,
-    true, zero, ℕ, ℤ, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟨◌⟩
+    El, El-encodes, El-mere, SameCode-refl, U-coded, ap, ap₂, by_em, dec, max, obtain, refl, subst,
+    sym, ×_mere, Π_encodes, ℕ, ℤ, ℤ_coded, ∃, ∥∥₁_mere, ≡_encodes, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌/◌, ◌<ᵖ◌, ◌<◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    Bool-decidable_eq, HShiftLeft-hshift_left, HShiftRight-hshift_right, ShiftLeft, ShiftRight,
-    beq_of_decidable_eq, cond, le_rfl, ◌!=◌, ◌&&&◌, ◌<<<◌, ◌>>>◌, ◌^^^◌, ◌|||◌
-from mathlib.Solve.Omega use nat_arith
-from std.Bool use ◌&&◌, ◌||◌
-mod Bool where
-  pub from mathlib.Core.Data.Bool.Bool use bne-false, bne-not, bne-true, not-bne, to_nat, xor_comm
-  pub from mathlib.Core.Prelude.Bool use not
-  pub from mathlib.Core.SimpLemmas.Bool use not-not
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Algebra.Arithmetic.IntBitwiseLemmas use shift_left-eq'
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use
-      nat_cast-add, neg-neg_succ, neg_of_nat-eq, neg_succ-add-neg_succ, neg_succ-add-of_nat,
-      neg_succ_injᵖ, of_nat-add-neg_succ, sub_nat_nat_elim
-  pub from mathlib.Base.Int.Int use
-      add-eq-rec, mul-eq-rec, neg_of_nat, neg_succ, of_nat, rec, sub_nat_nat, sub_nat_nat-eq-rec
-  unfoldable pub from mathlib.Algebra.Arithmetic.Int use sub
-  unfoldable pub from mathlib.Algebra.Arithmetic.IntBitwise use shift_left
-  unfoldable pub from mathlib.Base.Int.Int use computes
-  unfoldable pub from mathlib.Batteries.Data.Int.Int use test_bit
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add-sub_cancel_left, le-add_right, sub_self
-  pub from mathlib.Algebra.Arithmetic.NatBitwise use shift_left-eq, shift_right-add, test_bit
-  pub from mathlib.Algebra.Arithmetic.NatBitwiseLemmas use test_bit-bitwise
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use zero-shift_left, zero-shift_right
-  pub from mathlib.Base.Nat.Nat use add, mul
-  pub from mathlib.Data.Nat.BinaryRec.Nat use bit, bit-val, test_bit-bit-zero
-  pub from mathlib.Data.Nat.Bits.Nat use
-      bodd-add, bodd-add-div2, bodd-mul, bodd-succ, div2, div2-val, shift_left'-add,
-      shift_left'-false, shift_left'-sub, test_bit-bit-succ
-  pub from mathlib.Data.Nat.Bitwise.Nat use bitwise-bit, bitwise-swap
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.Size.Nat use shift_left'-true-eq-mul-pow
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatBitwise use
-      bitwise, bitwise-unary, land, lor, xor
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
-  unfoldable pub from mathlib.Data.Nat.Bits.Nat use bodd, ldiff, shift_left'
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+    DistribLattice-to_lattice, Embedding-fun_like-coe, Finset-set_like, Lattice-to_semilattice_inf,
+    LinearOrder-to_partial_order, Nat-dec_lt, Nat-has_mod, Nat-linear_order, Nat-preorder,
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
+    SetLike-has_membership, distrib_lattice_of_linear_order, exists_eq_right, ite-eq_left,
+    ite-eq_right, le_of_lt, lt_of_lt_of_le, max-eq_left, ne_of_gt, not-lt, if◌then◌else◌, ♯◌
+from mathlib.Solve.Int use int_arith
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.Tactic.Lift use Int-can_lift
+use mathlib.Tactic.Lift.CanLift
+use std.Logic.Iff
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-map
+  pub from mathlib.Data.Finset.Defs.Finset use ext
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ico, Ioc, mem-Ico, mem-Ioc
 
 pub mod Int where
-  -- `div2 n ≡ n / ℤ# 2`
-  unfoldable pub div2 : ℤ → ℤ
-  div2 n = cases_on {motive = λ _. ℤ} n (λ a. ↑ℤ (Nat.div2 a)) λ a. -⟨ Nat.div2 a +1⟩
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use of_nat_inj
+  pub from mathlib.Algebra.Arithmetic.IntOrder use to_nat-eq-max
+  pub from mathlib.Algebra.Order.Floor.Defs.Int use ceil, ceil-le, floor-lt, le-floor, lt-ceil
+  pub from mathlib.Algebra.Order.Floor.Ring.Int use
+      ceil-add-nat_cast, ceil-eq-zero_iff, ceil-eq_iff, ceil-le-ceil, ceil-sub-nat_cast
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt, cast-pos
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-one, cast-sub
+  pub from mathlib.Data.Int.Interval.Int use card-Ico, card-Ioc
+  pub from mathlib.Data.Int.ModEq.Int use nat_cast-ModEq_iff
+  pub from mathlib.Tactic.Lift.Int use can_lift
 
-  -- `bodd n` returns `true` if `n` is odd
-  unfoldable pub bodd : ℤ → Bool
-  bodd n = cases_on {motive = λ _. Bool} n (λ a. Nat.bodd a) λ a. Bool.not (Nat.bodd a)
+  pub mod ModEq where
+    pub from mathlib.Data.Int.ModEq.Int.ModEq use comm, iff_dvd
 
-  -- `bit b` appends the digit `b` to the binary representation of its integer input.
-  unfoldable pub bit : (b : Bool) → ℤ → ℤ
-  bit b n = cond b (λ x. # 2 * x + # 1) (# 2 *◌) n
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div-add-mod
+  pub from mathlib.Algebra.Ring.CharZero.Nat use cast_embedding, cast_embedding_apply
+  pub from mathlib.Core.Prelude.Nat use mod-lt
+  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
+  pub from mathlib.Data.Nat.Count.Nat use count, count-eq-card-filter-range
+  pub from mathlib.Order.Interval.Finset.Nat.Nat use Ico-zero-eq-range
 
-  -- `nat_bitwise` is an auxiliary definition for `Int.bitwise`.
-  unfoldable pub nat_bitwise : (f : Bool → Bool → Bool) (m n : ℕ) → ℤ
-  nat_bitwise f m n =
-      cond (f false false) -⟨ Nat.bitwise (λ x y. Bool.not (f x y)) m n +1⟩ (↑ℤ (Nat.bitwise f m n))
+pub mod Int where
+  pub Ico-filter-ModEq-eq : (a b : ℤ) {r : ℤ} (v : ℤ)
+      → Finset.filter (λ x. x ≡zmodᵖ⟨ r ⟩ v) (Finset.Ico a b)
+        ≡ Finset.map
+            (Embedding.mk (◌+ v) (add_left_Injective v))
+            (Finset.filter (r ∣ᵖ◌) (Finset.Ico (a - v) (b - v)))
+  unfolding DFunLike.coe
+  Ico-filter-ModEq-eq a b v = Finset.ext λ x.
+      simp (Finset.mem-map, Finset.mem-filter, Finset.mem-Ico, Iff.trunc, ← eq-sub_iff_add-eq,
+          exists_eq_right, ModEq.comm, ModEq.iff_dvd, sub-lt-sub_iff_right v,
+          sub-le-sub_iff_right v)
+        Iff.rfl
 
-  -- `bitwise` applies the function `f` to pairs of bits in the same position in
-  -- the binary representations of its inputs.
-  unfoldable pub bitwise : (f : Bool → Bool → Bool) → ℤ → ℤ → ℤ
-  bitwise f n m =
-      cases_on {motive = λ _. ℤ} n
-        (λ a.
-          cases_on {motive = λ _. ℤ} m (λ a'. nat_bitwise f a a')
-            λ a'. nat_bitwise (λ x y. f x (Bool.not y)) a a')
-        λ a.
-          cases_on {motive = λ _. ℤ} m (λ a'. nat_bitwise (λ x. f (Bool.not x)) a a')
-            λ a'. nat_bitwise (λ x y. f (Bool.not x) (Bool.not y)) a a'
+  pub Ioc-filter-ModEq-eq : (a b : ℤ) {r : ℤ} (v : ℤ)
+      → Finset.filter (λ x. x ≡zmodᵖ⟨ r ⟩ v) (Finset.Ioc a b)
+        ≡ Finset.map
+            (Embedding.mk (◌+ v) (add_left_Injective v))
+            (Finset.filter (r ∣ᵖ◌) (Finset.Ioc (a - v) (b - v)))
+  unfolding DFunLike.coe
+  Ioc-filter-ModEq-eq a b v = Finset.ext λ x.
+      simp (Finset.mem-map, Finset.mem-filter, Finset.mem-Ioc, Iff.trunc, ← eq-sub_iff_add-eq,
+          exists_eq_right, ModEq.comm, ModEq.iff_dvd, sub-lt-sub_iff_right v,
+          sub-le-sub_iff_right v)
+        Iff.rfl
 
-  -- `lnot` flips all the bits in the binary representation of its input
-  unfoldable pub lnot : ℤ → ℤ
-  lnot n = cases_on {motive = λ _. ℤ} n (λ a. -⟨ a +1⟩) ↑ℤ◌
+  pub Ico-filter-dvd-eq : (a b : ℤ) {r : ℤ} (hr : 𝟘 < r)
+      → Finset.filter (r ∣ᵖ◌) (Finset.Ico a b)
+        ≡ Finset.map
+            (Embedding.mk (◌* r) (mul_left_Injective₀ (ne_of_gt hr)))
+            (Finset.Ico ⌈ ℤ↑ {R = ℚ} a / ℤ↑ r ⌉ ⌈ ℤ↑ {R = ℚ} b / ℤ↑ r ⌉)
+  unfolding DFunLike.coe
+  Ico-filter-dvd-eq a b {r} hr =
+      let hq : 𝟘 < ℤ↑ {R = ℚ} r = (cast-pos ⦃h = NeZero.char_zero_one⦄).1 hr in
+      Finset.ext λ x.
+        simp (Finset.mem-map, Finset.mem-filter {α = ℤ}, Finset.mem-Ico {α = ℤ}, Iff.trunc,
+            ceil-le {α = ℚ}, lt-ceil {α = ℚ}, div-le_iff₀ hq, lt-div_iff₀ hq, ← cast-mul {α = ℚ},
+            cast-lt {R = ℚ} ⦃h = NeZero.char_zero_one⦄, cast-le {R = ℚ} ⦃h = NeZero.char_zero_one⦄)
+          (λ ((h, k), d).
+              obtain ((dvd_iff_exists_eq-mul_left {a = r}).0 (dec d))
+                λ w e. ∣ (w, rw (← e) ((h, k), refl)) ∣₁,
+            λ e.
+              obtain e
+                λ w ((h, k), q). rw (← q) ((h, k), dvd_iff_exists_eq-mul_left.1 (∣ (w, refl) ∣₁)))
 
-  -- `lor` takes two integers and returns their bitwise or
-  unfoldable pub lor : ℤ → ℤ → ℤ
-  lor n m =
-      cases_on {motive = λ _. ℤ} n
-        (λ a. cases_on {motive = λ _. ℤ} m (λ a'. ↑ℤ (a ||| a')) λ a'. -⟨ Nat.ldiff a' a +1⟩)
-        λ a. cases_on {motive = λ _. ℤ} m (λ a'. -⟨ Nat.ldiff a a' +1⟩) λ a'. -⟨ a &&& a' +1⟩
+  pub Ioc-filter-dvd-eq : (a b : ℤ) {r : ℤ} (hr : 𝟘 < r)
+      → Finset.filter (r ∣ᵖ◌) (Finset.Ioc a b)
+        ≡ Finset.map
+            (Embedding.mk (◌* r) (mul_left_Injective₀ (ne_of_gt hr)))
+            (Finset.Ioc ⌊ ℤ↑ {R = ℚ} a / ℤ↑ r ⌋ ⌊ ℤ↑ {R = ℚ} b / ℤ↑ r ⌋)
+  unfolding DFunLike.coe
+  Ioc-filter-dvd-eq a b {r} hr =
+      let hq : 𝟘 < ℤ↑ {R = ℚ} r = (cast-pos ⦃h = NeZero.char_zero_one⦄).1 hr in
+      Finset.ext λ x.
+        simp (Finset.mem-map, Finset.mem-filter {α = ℤ}, Finset.mem-Ioc {α = ℤ}, Iff.trunc,
+            floor-lt {α = ℚ}, le-floor {α = ℚ}, div-lt_iff₀ hq, le-div_iff₀ hq, ← cast-mul {α = ℚ},
+            cast-lt {R = ℚ} ⦃h = NeZero.char_zero_one⦄, cast-le {R = ℚ} ⦃h = NeZero.char_zero_one⦄)
+          (λ ((h, k), d).
+              obtain ((dvd_iff_exists_eq-mul_left {a = r}).0 (dec d))
+                λ w e. ∣ (w, rw (← e) ((h, k), refl)) ∣₁,
+            λ e.
+              obtain e
+                λ w ((h, k), q). rw (← q) ((h, k), dvd_iff_exists_eq-mul_left.1 (∣ (w, refl) ∣₁)))
 
-  -- `land` takes two integers and returns their bitwise and
-  unfoldable pub land : ℤ → ℤ → ℤ
-  land n m =
-      cases_on {motive = λ _. ℤ} n
-        (λ a. cases_on {motive = λ _. ℤ} m (λ a'. ↑ℤ (a &&& a')) λ a'. ↑ℤ (Nat.ldiff a a'))
-        λ a. cases_on {motive = λ _. ℤ} m (λ a'. ↑ℤ (Nat.ldiff a' a)) λ a'. -⟨ a ||| a' +1⟩
+  -- There are `⌈ b / r ⌉ - ⌈ a / r ⌉` multiples of `r` in [a, b), if `a ≤ b`.
+  pub Ico-filter-dvd-card : (a b : ℤ) {r : ℤ} (hr : 𝟘 < r)
+      → ↑ℤ ♯ (Finset.filter (r ∣ᵖ◌) (Finset.Ico a b))
+        ≡ max (⌈ ℤ↑ {R = ℚ} b / ℤ↑ r ⌉ - ⌈ ℤ↑ {R = ℚ} a / ℤ↑ r ⌉) 𝟘
+  Ico-filter-dvd-card a b hr =
+      rw (Ico-filter-dvd-eq a b hr, Finset.card-map, card-Ico, to_nat-eq-max)
 
-  -- `ldiff a b` performs bitwise set difference. For each corresponding
-  -- pair of bits taken as Booleans, say `aᵢ` and `bᵢ`, it applies the
-  -- Boolean operation aᵢ ∧ ¬bᵢ to obtain the iᵗʰ bit of the result.
-  unfoldable pub ldiff : ℤ → ℤ → ℤ
-  ldiff n m =
-      cases_on {motive = λ _. ℤ} n
-        (λ a. cases_on {motive = λ _. ℤ} m (λ a'. ↑ℤ (Nat.ldiff a a')) λ a'. ↑ℤ (a &&& a'))
-        λ a. cases_on {motive = λ _. ℤ} m (λ a'. -⟨ a ||| a' +1⟩) λ a'. ↑ℤ (Nat.ldiff a' a)
+  -- There are `⌊ b / r ⌋ - ⌊ a / r ⌋` multiples of `r` in (a, b], if `a ≤ b`.
+  pub Ioc-filter-dvd-card : (a b : ℤ) {r : ℤ} (hr : 𝟘 < r)
+      → ↑ℤ ♯ (Finset.filter (r ∣ᵖ◌) (Finset.Ioc a b))
+        ≡ max (⌊ ℤ↑ {R = ℚ} b / ℤ↑ r ⌋ - ⌊ ℤ↑ {R = ℚ} a / ℤ↑ r ⌋) 𝟘
+  Ioc-filter-dvd-card a b hr =
+      rw (Ioc-filter-dvd-eq a b hr, Finset.card-map, card-Ioc, to_nat-eq-max)
 
-  -- `xor` computes the bitwise xor of two integers
-  unfoldable pub xor : ℤ → ℤ → ℤ
-  xor n m =
-      cases_on {motive = λ _. ℤ} n
-        (λ a. cases_on {motive = λ _. ℤ} m (λ a'. ↑ℤ (a ^^^ a')) λ a'. -⟨ a ^^^ a' +1⟩)
-        λ a. cases_on {motive = λ _. ℤ} m (λ a'. -⟨ a ^^^ a' +1⟩) λ a'. ↑ℤ (a ^^^ a')
+  -- There are `⌈ (b - v) / r ⌉ - ⌈ (a - v) / r ⌉` numbers congruent to `v` mod `r` in [a, b),
+  -- if `a ≤ b`.
+  pub Ico-filter-ModEq-card : (a b : ℤ) {r : ℤ} (hr : 𝟘 < r) (v : ℤ)
+      → ↑ℤ ♯ (Finset.filter (λ x. x ≡zmodᵖ⟨ r ⟩ v) (Finset.Ico a b))
+        ≡ max (⌈ (ℤ↑ {R = ℚ} b - ℤ↑ v) / ℤ↑ r ⌉ - ⌈ (ℤ↑ {R = ℚ} a - ℤ↑ v) / ℤ↑ r ⌉) 𝟘
+  Ico-filter-ModEq-card a b hr v = rw (Ico-filter-ModEq-eq a b v, Finset.card-map,
+      Ico-filter-dvd-eq (a - v) (b - v) hr, Finset.card-map {α = ℤ} {β = ℤ}, card-Ico,
+      to_nat-eq-max, cast-sub {R = native.Rat.ℚ} b v, cast-sub {R = native.Rat.ℚ} a v)
 
-  -- `m <<< n` produces an integer whose binary representation
-  -- is obtained by left-shifting the binary representation of `m` by `n` places
-  instance abbrev pub has_shift_left : ShiftLeft ℤ
-  has_shift_left = record {
-    shift_left = λ x x'.
-        cases_on {motive = λ _. ℤ} x
-          (λ a.
-            cases_on {motive = λ _. ℤ} x' (λ a'. ↑ℤ (Nat.shift_left' false a a'))
-              λ a'. ↑ℤ (a >>> suc a'))
-          λ a.
-            cases_on {motive = λ _. ℤ} x' (λ a'. -⟨ Nat.shift_left' true a a' +1⟩)
-              λ a'. -⟨ a >>> suc a' +1⟩;
-  }
+  -- There are `⌊ (b - v) / r ⌋ - ⌊ (a - v) / r ⌋` numbers congruent to `v` mod `r` in (a, b],
+  -- if `a ≤ b`.
+  pub Ioc-filter-ModEq-card : (a b : ℤ) {r : ℤ} (hr : 𝟘 < r) (v : ℤ)
+      → ↑ℤ ♯ (Finset.filter (λ x. x ≡zmodᵖ⟨ r ⟩ v) (Finset.Ioc a b))
+        ≡ max (⌊ (ℤ↑ {R = ℚ} b - ℤ↑ v) / ℤ↑ r ⌋ - ⌊ (ℤ↑ {R = ℚ} a - ℤ↑ v) / ℤ↑ r ⌋) 𝟘
+  Ioc-filter-ModEq-card a b hr v = rw (Ioc-filter-ModEq-eq a b v, Finset.card-map,
+      Ioc-filter-dvd-eq (a - v) (b - v) hr, Finset.card-map {α = ℤ} {β = ℤ}, card-Ioc,
+      to_nat-eq-max, cast-sub {R = native.Rat.ℚ} b v, cast-sub {R = native.Rat.ℚ} a v)
 
-  -- `m >>> n` produces an integer whose binary representation
-  -- is obtained by right-shifting the binary representation of `m` by `n` places
-  instance abbrev pub has_shift_right : ShiftRight ℤ
-  has_shift_right = record { shift_right = λ m n. m <<< (- n) }
+pub mod Nat where
+  pub Ico-filter-ModEq-cast : (a b : ℕ) {r v : ℕ}
+      → Finset.map cast_embedding (Finset.filter (λ x. x ≡modᵖ⟨ r ⟩ v) (Finset.Ico a b))
+        ≡ Finset.filter (λ x. x ≡zmodᵖ⟨ ↑ℤ r ⟩ ↑ℤ v) (Finset.Ico (↑ℤ a) (↑ℤ b))
+  Ico-filter-ModEq-cast a b {r} {v} = Finset.ext λ x.
+      simp (Finset.mem-map, Finset.mem-filter, Finset.mem-Ico, Iff.trunc, cast_embedding_apply)
+        (λ h. obtain h λ y p.
+            let (((h1, h2), h3), c) = p in
+            subst (λ x. (ℕ↑ a ≤ x × x < ℕ↑ b) × x ≡zmod⟨ ℕ↑ r ⟩ ℕ↑ v) c
+              ((cast-le.1 h1, cast-lt.1 h2), Int.nat_cast-ModEq_iff.1 h3),
+          λ ((h1, h2), h3). obtain (CanLift.prf ⦃i = Int.can_lift⦄ x (omega (int_arith, h1))) λ y e.
+            subst (λ x. ∃ λ (a' : ℕ). ((a ≤ a' × a' < b) × a' ≡mod⟨ r ⟩ v) × ℕ↑ a' ≡ x) e
+              (∣ (y,
+                (((cast-le.0 (rw (← e) at h1), cast-lt.0 (rw (← e) at h2)),
+                  Int.nat_cast-ModEq_iff.0 (rw (← e) at h3)),
+                refl)) ∣₁))
 
-  -- ### bitwise ops
+  pub Ioc-filter-ModEq-cast : (a b : ℕ) {r v : ℕ}
+      → Finset.map cast_embedding (Finset.filter (λ x. x ≡modᵖ⟨ r ⟩ v) (Finset.Ioc a b))
+        ≡ Finset.filter (λ x. x ≡zmodᵖ⟨ ↑ℤ r ⟩ ↑ℤ v) (Finset.Ioc (↑ℤ a) (↑ℤ b))
+  Ioc-filter-ModEq-cast a b {r} {v} = Finset.ext λ x.
+      simp (Finset.mem-map, Finset.mem-filter, Finset.mem-Ioc, Iff.trunc, cast_embedding_apply)
+        (λ h. obtain h λ y p.
+            let (((h1, h2), h3), c) = p in
+            subst (λ x. (ℕ↑ a < x × x ≤ ℕ↑ b) × x ≡zmod⟨ ℕ↑ r ⟩ ℕ↑ v) c
+              ((cast-lt.1 h1, cast-le.1 h2), Int.nat_cast-ModEq_iff.1 h3),
+          λ ((h1, h2), h3). obtain (CanLift.prf ⦃i = Int.can_lift⦄ x (omega (int_arith, h1))) λ y e.
+            subst (λ x. ∃ λ (a' : ℕ). ((a < a' × a' ≤ b) × a' ≡mod⟨ r ⟩ v) × ℕ↑ a' ≡ x) e
+              (∣ (y,
+                (((cast-lt.0 (rw (← e) at h1), cast-le.0 (rw (← e) at h2)),
+                  Int.nat_cast-ModEq_iff.0 (rw (← e) at h3)),
+                refl)) ∣₁))
 
-  pub bodd-zero : bodd (# 0) ≡ false
-  unfolding bodd computes Nat.bitwise Nat.bitwise-unary Nat.bodd Nat.land Nat.shift_right
-  bodd-zero = refl
+  -- There are `⌈ (b - v) / r ⌉ - ⌈ (a - v) / r ⌉` numbers congruent to `v` mod `r` in [a, b),
+  -- if `a ≤ b`. `ℕ` version of `Int.Ico-filter-ModEq-card`.
+  pub Ico-filter-ModEq-card : (a b : ℕ) {r : ℕ} (hr : 0 < r) (v : ℕ)
+      → ↑ℤ ♯ (Finset.filter (λ x. x ≡modᵖ⟨ r ⟩ v) (Finset.Ico a b))
+        ≡ max (⌈ (ℕ↑ {R = ℚ} b - ℕ↑ v) / ℕ↑ r ⌉ - ⌈ (ℕ↑ {R = ℚ} a - ℕ↑ v) / ℕ↑ r ⌉) 𝟘
+  Ico-filter-ModEq-card a b hr v =
+      ap ℕ↑ (sym (Finset.card-map {β = ℤ} cast_embedding))
+      ∙ rw
+          (Ico-filter-ModEq-cast a b, Int.Ico-filter-ModEq-card (ℕ↑ a) (ℕ↑ b) (cast-lt.1 hr) (ℕ↑ v))
+          (simp Int.cast-nat_cast refl)
 
-  pub bodd-one : bodd (# 1) ≡ true
-  unfolding bodd computes Nat.bitwise Nat.bitwise-unary Nat.bodd Nat.land Nat.shift_right
-  bodd-one = refl
+  -- There are `⌊ (b - v) / r ⌋ - ⌊ (a - v) / r ⌋` numbers congruent to `v` mod `r` in (a, b],
+  -- if `a ≤ b`. `ℕ` version of `Int.Ioc-filter-ModEq-card`.
+  pub Ioc-filter-ModEq-card : (a b : ℕ) {r : ℕ} (hr : 0 < r) (v : ℕ)
+      → ↑ℤ ♯ (Finset.filter (λ x. x ≡modᵖ⟨ r ⟩ v) (Finset.Ioc a b))
+        ≡ max (⌊ (ℕ↑ {R = ℚ} b - ℕ↑ v) / ℕ↑ r ⌋ - ⌊ (ℕ↑ {R = ℚ} a - ℕ↑ v) / ℕ↑ r ⌋) 𝟘
+  Ioc-filter-ModEq-card a b hr v =
+      ap ℕ↑ (sym (Finset.card-map {β = ℤ} cast_embedding))
+      ∙ rw
+          (Ioc-filter-ModEq-cast a b, Int.Ioc-filter-ModEq-card (ℕ↑ a) (ℕ↑ b) (cast-lt.1 hr) (ℕ↑ v))
+          (simp Int.cast-nat_cast refl)
 
-  pub bodd-two : bodd (# 2) ≡ false
-  unfolding bodd computes Nat.bitwise Nat.bitwise-unary Nat.bodd Nat.land Nat.shift_right
-  bodd-two = refl
-
-  pub bodd-coe : (n : ℕ) → bodd (↑ℤ n) ≡ Nat.bodd n
-  unfolding bodd computes
-  bodd-coe n = refl
-
-  pub bodd-sub_nat_nat : (m n : ℕ) → bodd (sub_nat_nat m n) ≡ Nat.bodd m ^^ Nat.bodd n
-  unfolding bodd computes
-  bodd-sub_nat_nat m n = out_eq (
-      sub_nat_nat_elim m n (λ m n i. El (bodd i ≡ᵖ (Nat.bodd m ^^ Nat.bodd n)))
-        (λ i n. in_eq (
-          rw (Nat.bodd-add n i, Bool.xor_comm (Nat.bodd n ^^ Nat.bodd i))
-            (g (Nat.bodd n) (Nat.bodd i))))
-        λ i m. in_eq (
-          rw (Nat.bodd-succ (m + i), Nat.bodd-add m i, Bool.bne-not)
-            (ap Bool.not (g (Nat.bodd m) (Nat.bodd i)))))
+  -- There are `⌈ (b - v % r) / r ⌉` numbers in [0, b) congruent to `v` mod `r`.
+  pub count-ModEq-card-eq-ceil : (b : ℕ) {r : ℕ} (hr : 0 < r) (v : ℕ)
+      → ↑ℤ (count (λ x. x ≡modᵖ⟨ r ⟩ v) b) ≡ ⌈ (ℕ↑ {R = ℚ} b - ℕ↑ (v % r)) / ℕ↑ r ⌉
+  count-ModEq-card-eq-ceil b {r} hr v =
+      ap (cast {R = ℤ}) e1 ∙ Ico-filter-ModEq-card 0 b hr v ∙ max-eq_left H ∙ E
     where
-      g : (a b : Bool) → b ≡ a ^^ (a ^^ b)
-      g false b =
-          rw (Bool.xor_comm false (false ^^ b), Bool.bne-false, Bool.xor_comm false b,
-            Bool.bne-false)
-      g true b = rw (Bool.xor_comm true (true ^^ b), Bool.bne-true, Bool.xor_comm true b,
-          Bool.bne-true, Bool.not-not)
+      hR : 𝟘 < ℕ↑ {R = ℚ} r
+      hR = (cast-pos {α = ℚ}).1 hr
 
-  pub bodd-neg_of_nat : (n : ℕ) → bodd (neg_of_nat n) ≡ Nat.bodd n
-  unfolding bodd computes Nat.bitwise Nat.bodd Nat.land
-  bodd-neg_of_nat zero = refl
-  bodd-neg_of_nat (suc m) = sym (Nat.bodd-succ m)
+      hne : ℕ↑ {R = ℚ} r ≢ 𝟘
+      hne = ne_of_gt hR
 
-  pub bodd-neg : (n : ℤ) → bodd (- n) ≡ bodd n
-  unfolding bodd computes
-  bodd-neg n =
-      cases_on {motive = λ n. bodd (- n) ≡ bodd n} n
-        (λ a. ap bodd (sym neg_of_nat-eq) ∙ bodd-neg_of_nat a)
-        λ a. ap bodd (neg-neg_succ a) ∙ Nat.bodd-succ a
+      hv : ℕ↑ {R = ℚ} v ≡ ℕ↑ (v % r) + ℕ↑ r * ℕ↑ (v / r)
+      hv = rw (← cast-mul, ← cast-add, add_comm (v % r), div-add-mod)
 
-  pub bodd-add : (m n : ℤ) → bodd (m + n) ≡ bodd m ^^ bodd n
-  unfolding bodd computes
-  bodd-add m n =
-      cases_on {motive = λ x. bodd (x + n) ≡ bodd x ^^ bodd n} m
-        (λ a.
-          cases_on {motive = λ y. bodd (of_nat a + y) ≡ bodd (of_nat a) ^^ bodd y} n
-            (λ b. ap bodd (sym (Nat.cast-add a b)) ∙ Nat.bodd-add a b)
-            λ b.
-              ap bodd (of_nat-add-neg_succ a b)
-              ∙ bodd-sub_nat_nat a (suc b)
-              ∙ ap (Nat.bodd a ^^◌) (Nat.bodd-succ b))
-        λ a.
-          cases_on {motive = λ y. bodd (-⟨ a +1⟩ + y) ≡ bodd -⟨ a +1⟩ ^^ bodd y} n
-            (λ b.
-              ap bodd (neg_succ-add-of_nat a b)
-              ∙ bodd-sub_nat_nat b (suc a)
-              ∙ Bool.xor_comm (Nat.bodd b) (Nat.bodd (suc a))
-              ∙ ap (◌^^ Nat.bodd b) (Nat.bodd-succ a))
-            λ b.
-              ap bodd (neg_succ-add-neg_succ a b)
-              ∙ ap Bool.not (Nat.bodd-succ (a + b))
-              ∙ Bool.not-not (Nat.bodd (a + b))
-              ∙ Nat.bodd-add a b
-              ∙ sym (
-                  Bool.not-bne (Nat.bodd a) (Bool.not (Nat.bodd b))
-                  ∙ ap Bool.not (Bool.bne-not (Nat.bodd a) (Nat.bodd b))
-                  ∙ Bool.not-not (Nat.bodd a != Nat.bodd b))
+      e1 : count (λ x. x ≡modᵖ⟨ r ⟩ v) b ≡ ♯ Finset.filter (λ x. x ≡modᵖ⟨ r ⟩ v) (Finset.Ico 0 b)
+      e1 = rw (count-eq-card-filter-range, Ico-zero-eq-range)
 
-  pub bodd-mul : (m n : ℤ) → bodd (m * n) ≡ bodd m && bodd n
-  unfolding bodd computes
-  bodd-mul m n =
-      cases_on {motive = λ x. bodd (x * n) ≡ bodd x && bodd n} m
-        (λ m.
-          cases_on {motive = λ y. bodd (of_nat m * y) ≡ Nat.bodd m && bodd y} n
-            (λ n. rw mul-eq-rec (Nat.bodd-mul m n))
-            λ n. rw mul-eq-rec (
-              bodd-neg (ℕ↑ (m * suc n))
-              ∙ Nat.bodd-mul m (suc n)
-              ∙ ap (Nat.bodd m &&◌) (Nat.bodd-succ n)))
-        λ m.
-          cases_on {motive = λ y. bodd (-⟨ m +1⟩ * y) ≡ Bool.not (Nat.bodd m) && bodd y} n
-            (λ n. rw mul-eq-rec (
-              bodd-neg (ℕ↑ (suc m * n))
-              ∙ Nat.bodd-mul (suc m) n
-              ∙ ap (◌&& Nat.bodd n) (Nat.bodd-succ m)))
-            λ n.
-              rw mul-eq-rec
-                (Nat.bodd-mul (suc m) (suc n) ∙ ap₂ ◌&&◌ (Nat.bodd-succ m) (Nat.bodd-succ n))
+      H : # 0 ≤ ⌈ (ℕ↑ {R = ℚ} b - ℕ↑ v) / ℕ↑ r ⌉ - ⌈ (ℕ↑ {R = ℚ} 0 - ℕ↑ v) / ℕ↑ r ⌉
+      H = sub_nonneg.1 (Int.ceil-le-ceil (
+            div-le-div_of_nonneg_right
+              (sub-le-sub_right ((cast-le {α = ℚ} {m = 0}).1 zero-le) (ℕ↑ v)) (le_of_lt hR)))
 
-  pub bodd-add-div2 : (n : ℤ) → cond (bodd n) (# 1) (# 0) + # 2 * div2 n ≡ n
-  unfolding bodd div2 computes
-  bodd-add-div2 n =
-      cases_on {motive = λ x. cond (bodd x) (# 1) (# 0) + # 2 * div2 x ≡ x} n
-        (λ n. h (Nat.bodd n) (Nat.div2 n) ∙ ap of_nat (Nat.bodd-add-div2 n))
-        λ n. h2 (Nat.bodd n) (Nat.div2 n) ∙ ap neg_succ (Nat.bodd-add-div2 n)
+      h1a : - 𝟙 * ℕ↑ {R = ℚ} r < - ℕ↑ (v % r)
+      h1a = linarith (over_field ℚ ⨾ (cast-lt {α = ℚ}).1 (mod-lt v hr)) (reify terms) found tt
+
+      h1 : - 𝟙 < (- ℕ↑ {R = ℚ} (v % r)) / ℕ↑ r
+      h1 = (lt-div_iff₀ hR).1 h1a
+
+      h2a : - ℕ↑ {R = ℚ} (v % r) ≤ 𝟘 * ℕ↑ r
+      h2a = rw zero-mul (Left.neg_nonpos_iff.1 (cast_nonneg _))
+
+      h2 : (- ℕ↑ {R = ℚ} (v % r)) / ℕ↑ r ≤ 𝟘
+      h2 = (div-le_iff₀ hR).1 h2a
+
+      Hz : ⌈ (- ℕ↑ {R = ℚ} (v % r)) / ℕ↑ r ⌉ ≡ 𝟘
+      Hz = Int.ceil-eq-zero_iff.1 (Set.mem-Ioc.1 (h1, h2))
+
+      F : (x : ℚ) → ⌈ (x - ℕ↑ v) / ℕ↑ r ⌉ ≡ ⌈ (x - ℕ↑ (v % r)) / ℕ↑ r ⌉ - ↑ℤ (v / r)
+      F x =
+          ap (λ y. ⌈ (x - y) / ℕ↑ {R = ℚ} r ⌉) hv
+          ∙ ap (λ y. ⌈ y / ℕ↑ {R = ℚ} r ⌉) (sym (sub-sub x (ℕ↑ (v % r)) (ℕ↑ r * ℕ↑ (v / r))))
+          ∙ ap Int.ceil (
+              sub-div (x - ℕ↑ (v % r)) _ _
+              ∙ ap (λ y. (x - ℕ↑ {R = ℚ} (v % r)) / ℕ↑ r - y)
+                  (mul-div_cancel_left₀ (ℕ↑ {R = ℚ} (v / r)) hne))
+          ∙ Int.ceil-sub-nat_cast _ _
+
+      E :
+          ⌈ (ℕ↑ {R = ℚ} b - ℕ↑ v) / ℕ↑ r ⌉ - ⌈ (ℕ↑ {R = ℚ} 0 - ℕ↑ v) / ℕ↑ r ⌉
+          ≡ ⌈ (ℕ↑ {R = ℚ} b - ℕ↑ (v % r)) / ℕ↑ r ⌉
+      E =
+          ap₂ ◌-◌ (F (ℕ↑ b)) (F (ℕ↑ 0))
+          ∙ sub-sub-sub_cancel_right _ _ _
+          ∙ ap (λ y. ⌈ (ℕ↑ {R = ℚ} b - ℕ↑ (v % r)) / ℕ↑ r ⌉ - ⌈ y / ℕ↑ r ⌉)
+              (ap (λ y. y - ℕ↑ {R = ℚ} (v % r)) (cast-zero {R = ℚ}) ∙ zero-sub _)
+          ∙ sub-eq_self.1 Hz
+
+      G0 : ℕ
+      G0 = 0
+
+  -- There are `b / r + (if v % r <ᵖ b % r then 1 else 0)` numbers in [0, b) congruent to `v` mod
+  -- `r`.
+  pub count-ModEq-card : (b : ℕ) {r : ℕ} (hr : 0 < r) (v : ℕ)
+      → count (λ x. x ≡modᵖ⟨ r ⟩ v) b ≡ b / r + (if v % r <ᵖ b % r then 1 else 0)
+  count-ModEq-card b {r} hr v = Int.of_nat_inj.0 (count-ModEq-card-eq-ceil b hr v ∙ E)
     where
-      h : (b : Bool) (d : ℕ) → cond b (# 1) (# 0) + # 2 * of_nat d ≡ of_nat (Bool.to_nat b + 2 * d)
-      h false d =
-          simp (add-eq-rec (cond false (# 1) (# 0)) (# 2 * of_nat d), mul-eq-rec (# 2) (of_nat d))
-      h true d =
-          simp (add-eq-rec (cond true (# 1) (# 0)) (# 2 * of_nat d), mul-eq-rec (# 2) (of_nat d))
+      hR : 𝟘 < ℕ↑ {R = ℚ} r
+      hR = (cast-pos {α = ℚ}).1 hr
 
-      A : (d i j : ℕ) → j ≡ j + i + suc (2 * d) → ℕ↑ i ≡ -⟨ 2 * d +1⟩
-      A d i j e = absurd (omega nat_arith)
+      hb : ℕ↑ {R = ℚ} b ≡ ℕ↑ r * ℕ↑ (b / r) + ℕ↑ (b % r)
+      hb = rw (← cast-mul, ← cast-add, div-add-mod)
 
-      B : (d i j : ℕ) → j + i + 1 ≡ j + suc (2 * d) → -⟨ i +1⟩ ≡ -⟨ 2 * d +1⟩
-      B d i j e = ap neg_succ (omega nat_arith)
+      c1 : v % r < b % r → ℤ↑ {R = ℚ} (# 1) - 𝟙 < ℕ↑ (b % r - v % r) / ℕ↑ r
+      c1 h =
+          rw (Int.cast-one {R = ℚ}, sub_self)
+            ((lt-div_iff₀ hR).1 (rw zero-mul ((cast-pos {α = ℚ}).1 (tsub-pos_iff_lt.1 h))))
 
-      M : (d : ℕ) → # 2 * -⟨ d +1⟩ ≡ -⟨ suc (2 * d) +1⟩
-      M d =
-          let e : 2 * suc d ≡ suc (suc (2 * d)) = omega nat_arith in
-          let e1 : 0 + 0 * suc d ≡ 0 = omega nat_arith in
-          simp (mul-eq-rec (# 2) -⟨ d +1⟩) (ap neg_of_nat e)
+      c2 : ℕ↑ {R = ℚ} (b % r - v % r) / ℕ↑ r ≤ ℤ↑ (# 1)
+      c2 = rw (Int.cast-one {R = ℚ}) (
+          (div-le_iff₀ hR).1 (
+            rw one-mul (
+              (cast-le {α = ℚ}).1 (
+                tsub-le_iff_right.1 (le_of_lt (
+                  lt_of_lt_of_le (mod-lt b hr)
+                    ((le-add_iff_nonneg_right {b = v % r} r).1 zero-le)))))))
 
-      h2 : (b : Bool) (d : ℕ)
-          → cond (Bool.not b) (# 1) (# 0) + # 2 * -⟨ d +1⟩ ≡ -⟨ Bool.to_nat b + 2 * d +1⟩
-      h2 false d =
-          ap (λ z. cond true (# 1) (# 0) + z) (M d)
-          ∙ simp (add-eq-rec (cond true (# 1) (# 0)) -⟨ suc (2 * d) +1⟩)
-              let e : suc (suc (2 * d)) ≡ 1 + suc (2 * d) = omega nat_arith in
-                sub_nat_nat_elim 1 (suc (suc (2 * d)))
-                  (λ j l i. l ≡ j + suc (2 * d) → i ≡ -⟨ 2 * d +1⟩) (A d) (B d) e
-                ∙ ap neg_succ (omega nat_arith)
-      h2 true d =
-          ap (λ z. cond false (# 1) (# 0) + z) (M d)
-          ∙ simp (add-eq-rec (cond false (# 1) (# 0)) -⟨ suc (2 * d) +1⟩)
-              (ap neg_succ (omega nat_arith))
+      n1 : - 𝟙 < (ℕ↑ {R = ℚ} (b % r) - ℕ↑ (v % r)) / ℕ↑ r
+      n1 = (lt-div_iff₀ hR).1 (
+          linarith
+            (over_field ℚ ⨾ ((cast-lt {α = ℚ}).1 (mod-lt v hr)) ⨾ (cast_nonneg {α = ℚ} (b % r)))
+            (reify terms) found tt)
 
-  pub div2-val : (n : ℤ) → div2 n ≡ n / # 2
-  unfolding div2 computes
-  div2-val n =
-      cases_on {motive = λ n. div2 n ≡ n / # 2} n (λ a. ap of_nat (Nat.div2-val a))
-        λ a. ap neg_succ (Nat.div2-val a)
+      E3 : ⌈ (ℕ↑ {R = ℚ} (b % r) - ℕ↑ (v % r)) / ℕ↑ r ⌉ ≡ ℕ↑ (if v % r <ᵖ b % r then 1 else 0)
+      E3 =
+          by_em (El (v % r <ᵖ b % r))
+            (λ h. rw (ite-eq_left h) (
+              ap (λ q. ⌈ q / ℕ↑ {R = ℚ} r ⌉) (sym (cast-sub {R = ℚ} (le_of_lt h)))
+              ∙ Int.ceil-eq_iff.1 (c1 h, c2)
+              ∙ sym (cast-one {R = ℤ})))
+            λ h. rw (ite-eq_right h) (
+              Int.ceil-eq-zero_iff.1 (
+                Set.mem-Ioc.1 (n1,
+                  (div-le_iff₀ hR).1
+                    (rw zero-mul (tsub_nonpos.1 ((cast-le {α = ℚ}).1 (not-lt.0 h))))))
+              ∙ sym (cast-zero {R = ℤ}))
 
-  pub bit-val : (b : Bool) (n : ℤ) → bit b n ≡ # 2 * n + cond b (# 1) (# 0)
-  unfolding bit
-  bit-val false n = sym (add-zero _)
-  bit-val true n = refl
-
-  pub bit_decomp : (n : ℤ) → bit (bodd n) (div2 n) ≡ n
-  bit_decomp n = bit-val _ _ ∙ add_comm _ _ ∙ bodd-add-div2 n
-
-  -- Defines a function from `ℤ` conditionally, if it is defined for odd and even integers
-  -- separately using `bit`.
-  unfoldable pub bit_cases_on {ℓ} :
-      {C : ℤ → Type ℓ} ⦃cC : (a : ℤ) → Coded (C a)⦄ (n : ℤ) (h : (b : Bool) (n : ℤ) → C (bit b n))
-      → C n
-  bit_cases_on {C} n h =
-      Eq.mpr (in_eq (ap (λ x. ⟨ C x ⟩) (sym (bit_decomp n)))) (h (bodd n) (div2 n))
-
-  pub bit-zero : bit false (# 0) ≡ # 0
-  unfolding bit computes
-  bit-zero = refl
-
-  pub bit-coe_nat : (b : Bool) (n : ℕ) → bit b (↑ℤ n) ≡ ↑ℤ (Nat.bit b n)
-  unfolding computes
-  bit-coe_nat false n =
-      rw (bit-val, Nat.bit-val) (simp (add-eq-rec (# 2 * ℕ↑ n) (# 0), mul-eq-rec (# 2) (ℕ↑ n)))
-  bit-coe_nat true n =
-      rw (bit-val, Nat.bit-val) (simp (add-eq-rec (# 2 * ℕ↑ n) (# 1), mul-eq-rec (# 2) (ℕ↑ n)))
-
-  pub bit-neg_succ : (b : Bool) (n : ℕ) → bit b -⟨ n +1⟩ ≡ -⟨ Nat.bit (Bool.not b) n +1⟩
-  unfolding computes Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-  bit-neg_succ false n =
-      rw (bit-val, Nat.bit-val)
-        (grind only (add-eq-rec (# 2 * -⟨ n +1⟩) (# 0), mul-eq-rec (# 2) -⟨ n +1⟩,
-          sub_nat_nat-eq-rec 0 (suc (Nat.add (Nat.mul 2 n) 1))))
-  bit-neg_succ true n =
-      rw (bit-val, Nat.bit-val)
-        (grind only (add-eq-rec (# 2 * -⟨ n +1⟩) (# 1), mul-eq-rec (# 2) -⟨ n +1⟩,
-          sub_nat_nat-eq-rec 1 (suc (Nat.add (Nat.mul 2 n) 1))))
-
-  pub bodd-bit : (b : Bool) (n : ℤ) → bodd (bit b n) ≡ b
-  unfolding bodd computes Nat.bitwise Nat.bitwise-unary Nat.bodd Nat.land Nat.shift_right
-  bodd-bit false n = simp (bit-val, add-zero {M = ℤ} _, bodd-mul)
-  bodd-bit true n = simp (bit-val, bodd-add, bodd-mul)
-
-  pub test_bit-bit-zero : (b : Bool) (n : ℤ) → test_bit (bit b n) 0 ≡ b
-  unfolding computes test_bit
-  test_bit-bit-zero b n =
-      cases_on {motive = λ k. test_bit (bit b k) 0 ≡ b} n
-        (λ k. rw bit-coe_nat (Nat.test_bit-bit-zero b k))
-        λ k. rw (bit-neg_succ, Nat.test_bit-bit-zero, Bool.not-not)
-
-  pub test_bit-bit-succ : (m : ℕ) (b : Bool) (n : ℤ) → test_bit (bit b n) (suc m) ≡ test_bit n m
-  unfolding computes test_bit
-  test_bit-bit-succ m b n =
-      cases_on {motive = λ k. test_bit (bit b k) (suc m) ≡ test_bit k m} n
-        (λ k. rw bit-coe_nat (Nat.test_bit-bit-succ m b k))
-        λ k. rw (bit-neg_succ, Nat.test_bit-bit-succ)
-
-  pub bitwise-or : bitwise ◌||◌ ≡ lor
-  unfolding bitwise lor nat_bitwise computes Nat.land Nat.ldiff Nat.lor
-  bitwise-or = fun_ext λ m. fun_ext λ n.
-      let P : ℤ → ℤ → Type 0 = λ x y. bitwise ◌||◌ x y ≡ lor x y in
-      cases_on {motive = λ x. P x n} m
-        (λ m.
-          cases_on {motive = P (of_nat m)} n (λ _. refl)
-            λ n.
-              ap (λ k. -⟨ k +1⟩)
-                (W (B refl refl refl refl) m n ∙ fun_ext⁻ (fun_ext⁻ Nat.bitwise-swap m) n))
-        λ m.
-          cases_on {motive = P -⟨ m +1⟩} n (λ n. ap (λ k. -⟨ k +1⟩) (W (B refl refl refl refl) m n))
-            λ n. ap (λ k. -⟨ k +1⟩) (W (B refl refl refl refl) m n)
-    where
-      B : {f g : Bool → Bool → Bool}
-          → f false false ≡ g false false
-          → f false true ≡ g false true
-          → f true false ≡ g true false
-          → f true true ≡ g true true
-          → (x y : Bool) → f x y ≡ g x y
-      B a _ _ _ false false = a
-      B _ b _ _ false true = b
-      B _ _ c _ true false = c
-      B _ _ _ d true true = d
-
-      W : {f g : Bool → Bool → Bool}
-          → ((x y : Bool) → f x y ≡ g x y)
-          → (p q : ℕ) → Nat.bitwise f p q ≡ Nat.bitwise g p q
-      W h p q = ap (λ k. Nat.bitwise k p q) (fun_ext λ x. fun_ext (h x))
-
-  pub bitwise-and : bitwise ◌&&◌ ≡ land
-  unfolding bitwise land nat_bitwise Nat.land Nat.ldiff Nat.lor
-  bitwise-and = fun_ext λ m. fun_ext λ n.
-      cases_on {motive = λ x. bitwise ◌&&◌ x n ≡ land x n} m (λ _. unfold computes in refl)
-        λ m.
-          cases_on {motive = λ x. bitwise ◌&&◌ -⟨ m +1⟩ x ≡ land -⟨ m +1⟩ x} n
-            (λ n.
-              unfold computes in
-              ap ℕ↑ (
-                ap (λ f. Nat.bitwise f m n) (fun_ext λ x. fun_ext (c x))
-                ∙ fun_ext⁻ (fun_ext⁻ Nat.bitwise-swap m) n))
-            λ n.
-              unfold computes in
-              ap neg_succ (ap (λ f. Nat.bitwise f m n) (fun_ext λ x. fun_ext (d x)))
-    where
-      c : (x y : Bool) → Bool.not x && y ≡ y && Bool.not x
-      c false false = refl
-      c false true = refl
-      c true false = refl
-      c true true = refl
-
-      d : (x y : Bool) → Bool.not (Bool.not x && Bool.not y) ≡ x || y
-      d false false = refl
-      d false true = refl
-      d true false = refl
-      d true true = refl
-
-  pub bitwise-diff : bitwise (λ a b. a && Bool.not b) ≡ ldiff
-  unfolding bitwise ldiff nat_bitwise computes Nat.land Nat.ldiff Nat.lor
-  bitwise-diff = fun_ext λ m. fun_ext λ n.
-      let P : ℤ → ℤ → Type 0 = λ x y. bitwise (λ a b. a && Bool.not b) x y ≡ ldiff x y in
-      cases_on {motive = λ x. P x n} m
-        (λ m.
-          cases_on {motive = P (of_nat m)} n (λ _. refl) λ n. ap ℕ↑ (W (B refl refl refl refl) m n))
-        λ m.
-          cases_on {motive = P -⟨ m +1⟩} n (λ n. ap (λ k. -⟨ k +1⟩) (W (B refl refl refl refl) m n))
-            λ n. ap ℕ↑ (W (B refl refl refl refl) m n ∙ fun_ext⁻ (fun_ext⁻ Nat.bitwise-swap m) n)
-    where
-      B : {f g : Bool → Bool → Bool}
-          → f false false ≡ g false false
-          → f false true ≡ g false true
-          → f true false ≡ g true false
-          → f true true ≡ g true true
-          → (x y : Bool) → f x y ≡ g x y
-      B a _ _ _ false false = a
-      B _ b _ _ false true = b
-      B _ _ c _ true false = c
-      B _ _ _ d true true = d
-
-      W : {f g : Bool → Bool → Bool}
-          → ((x y : Bool) → f x y ≡ g x y)
-          → (p q : ℕ) → Nat.bitwise f p q ≡ Nat.bitwise g p q
-      W h p q = ap (λ k. Nat.bitwise k p q) (fun_ext λ x. fun_ext (h x))
-
-  pub bitwise-xor : bitwise ◌^^◌ ≡ xor
-  unfolding bitwise nat_bitwise xor computes Nat.xor
-  bitwise-xor = fun_ext λ m. fun_ext λ n.
-      let P = λ (x y : ℤ). bitwise ◌^^◌ x y ≡ xor x y in
-      cases_on {motive = λ x. P x n} m
-        (λ a.
-          cases_on {motive = P (↑ℤ a)} n (λ _. refl)
-            λ _. dec (simp neg_succ_injᵖ (in_eq (simp (Bool.bne-not, Bool.not-not)))))
-        λ a.
-          cases_on {motive = P -⟨ a +1⟩} n
-            (λ b. ap (λ f. -⟨ Nat.bitwise f a b +1⟩) (fun_ext λ x. fun_ext λ y. grind Bool.not-not))
-            λ b. ap (λ f. ↑ℤ (Nat.bitwise f a b)) (fun_ext λ x. fun_ext λ y. grind Bool.not-not)
-
-  pub bitwise-bit : (f : Bool → Bool → Bool) (a : Bool) (m : ℤ) (b : Bool) (n : ℤ)
-      → bitwise f (bit a m) (bit b n) ≡ bit (f a b) (bitwise f m n)
-  unfolding bitwise nat_bitwise computes
-  bitwise-bit f a m b n =
-      cases_on {motive = λ x. bitwise f (bit a x) (bit b n) ≡ bit (f a b) (bitwise f x n)} m
-        (λ m.
-          cases_on
-            {motive = λ y.
-              bitwise f (bit a (of_nat m)) (bit b y) ≡ bit (f a b) (bitwise f (of_nat m) y)}
-            n
-            (λ n.
-              ap₂ (bitwise f) (bit-coe_nat a m) (bit-coe_nat b n) ∙ K f a m b n (f a b) refl _ refl)
-            λ n.
-              ap₂ (bitwise f) (bit-coe_nat a m) (bit-neg_succ b n)
-              ∙ K (λ x y. f x (Bool.not y)) a m (Bool.not b) n (f a b) (ap (f a) (Bool.not-not b)) _
-                  refl)
-        λ m.
-          cases_on
-            {motive = λ y.
-              bitwise f (bit a -⟨ m +1⟩) (bit b y) ≡ bit (f a b) (bitwise f -⟨ m +1⟩ y)}
-            n
-            (λ n.
-              ap₂ (bitwise f) (bit-neg_succ a m) (bit-coe_nat b n)
-              ∙ K (λ x. f (Bool.not x)) (Bool.not a) m b n (f a b)
-                  (ap (λ x. f x b) (Bool.not-not a)) _ refl)
-            λ n.
-              ap₂ (bitwise f) (bit-neg_succ a m) (bit-neg_succ b n)
-              ∙ K (λ x y. f (Bool.not x) (Bool.not y)) (Bool.not a) m (Bool.not b) n (f a b)
-                  (ap₂ f (Bool.not-not a) (Bool.not-not b)) _ refl
-    where
-      K : (g : Bool → Bool → Bool) (a₁ : Bool) (p : ℕ) (b₁ : Bool) (q : ℕ) (c : Bool)
-          → g a₁ b₁ ≡ c
-          → (t : Bool) → g false false ≡ t
-          → cond t
-              (-⟨ Nat.bitwise (λ x y. Bool.not (g x y)) (Nat.bit a₁ p) (Nat.bit b₁ q) +1⟩)
-              (ℕ↑ (Nat.bitwise g (Nat.bit a₁ p) (Nat.bit b₁ q)))
-            ≡ bit c
-                (cond t (-⟨ Nat.bitwise (λ x y. Bool.not (g x y)) p q +1⟩) (ℕ↑ (Nat.bitwise g p q)))
-      K g a₁ p b₁ q c e false h = rw (Nat.bitwise-bit h a₁ p b₁ q, e, bit-coe_nat)
-      K g a₁ p b₁ q c e true h = rw (Nat.bitwise-bit (ap Bool.not h) a₁ p b₁ q, e, bit-neg_succ)
-
-  mod _ (a : Bool) (m : ℤ) (b : Bool) (n : ℤ) where
-    pub lor-bit : lor (bit a m) (bit b n) ≡ bit (a || b) (lor m n)
-    lor-bit = rw (← bitwise-or, bitwise-bit)
-
-    pub land-bit : land (bit a m) (bit b n) ≡ bit (a && b) (land m n)
-    land-bit = rw (← bitwise-and, bitwise-bit)
-
-    pub ldiff-bit : ldiff (bit a m) (bit b n) ≡ bit (a && Bool.not b) (ldiff m n)
-    ldiff-bit = rw (← bitwise-diff, bitwise-bit)
-
-    pub lxor-bit : xor (bit a m) (bit b n) ≡ bit (a ^^ b) (xor m n)
-    lxor-bit = rw (← bitwise-xor, bitwise-bit)
-
-  pub lnot-bit : (b : Bool) (n : ℤ) → lnot (bit b n) ≡ bit (Bool.not b) (lnot n)
-  unfolding lnot computes
-  lnot-bit b n =
-      cases_on {motive = λ n. lnot (bit b n) ≡ bit (Bool.not b) (lnot n)} n
-        (λ a. rw (bit-coe_nat, bit-neg_succ, Bool.not-not)) λ a. rw (bit-neg_succ, bit-coe_nat)
-
-  pub test_bit-bitwise : (f : Bool → Bool → Bool) (m n : ℤ) (k : ℕ)
-      → test_bit (bitwise f m n) k ≡ f (test_bit m k) (test_bit n k)
-  unfolding bitwise nat_bitwise computes test_bit
-  test_bit-bitwise f m n k =
-      cases_on {motive = λ x. test_bit (bitwise f x n) k ≡ f (test_bit x k) (test_bit n k)} m
-        (λ m.
-          cases_on
-            {motive = λ y.
-              test_bit (bitwise f (of_nat m) y) k ≡ f (test_bit (of_nat m) k) (test_bit y k)}
-            n (λ n. T f m n k _ refl) λ n. T (λ x y. f x (Bool.not y)) m n k _ refl)
-        λ m.
-          cases_on
-            {motive = λ y.
-              test_bit (bitwise f -⟨ m +1⟩ y) k ≡ f (test_bit -⟨ m +1⟩ k) (test_bit y k)}
-            n (λ n. T (λ x. f (Bool.not x)) m n k _ refl)
-            λ n. T (λ x y. f (Bool.not x) (Bool.not y)) m n k _ refl
-    where
-      T : (g : Bool → Bool → Bool) (p q r : ℕ) (t : Bool)
-          → g false false ≡ t
-          → test_bit
-              (cond t (-⟨ Nat.bitwise (λ x y. Bool.not (g x y)) p q +1⟩) (ℕ↑ (Nat.bitwise g p q)))
-              r
-            ≡ g (Nat.test_bit p r) (Nat.test_bit q r)
-      T g p q r false h = Nat.test_bit-bitwise h p q r
-      T g p q r true h = rw (Nat.test_bit-bitwise (ap Bool.not h) p q r, Bool.not-not)
-
-  mod _ (m n : ℤ) (k : ℕ) where
-    pub test_bit-lor : test_bit (lor m n) k ≡ test_bit m k || test_bit n k
-    test_bit-lor = rw (← bitwise-or, test_bit-bitwise)
-
-    pub test_bit-land : test_bit (land m n) k ≡ test_bit m k && test_bit n k
-    test_bit-land = rw (← bitwise-and, test_bit-bitwise)
-
-    pub test_bit-ldiff : test_bit (ldiff m n) k ≡ test_bit m k && Bool.not (test_bit n k)
-    test_bit-ldiff = rw (← bitwise-diff, test_bit-bitwise)
-
-    pub test_bit-lxor : test_bit (xor m n) k ≡ test_bit m k ^^ test_bit n k
-    test_bit-lxor = rw (← bitwise-xor, test_bit-bitwise)
-
-  pub test_bit-lnot : (n : ℤ) (k : ℕ) → test_bit (lnot n) k ≡ Bool.not (test_bit n k)
-  unfolding lnot computes test_bit
-  test_bit-lnot n k =
-      cases_on {motive = λ n. test_bit (lnot n) k ≡ Bool.not (test_bit n k)} n (λ a. refl)
-        λ a. sym (Bool.not-not _)
-
-  pub shift_left-neg : (m n : ℤ) → m <<< (- n) ≡ m >>> n
-  shift_left-neg m n = refl
-
-  pub shift_right-neg : (m n : ℤ) → m >>> (- n) ≡ m <<< n
-  shift_right-neg m n = rw (← shift_left-neg m (- n), neg-neg n)
-
-  pub shift_left-nat_cast : (m n : ℕ) → ↑ℤ m <<< ↑ℤ n ≡ ↑ℤ (m <<< n)
-  unfolding computes shift_left
-  shift_left-nat_cast m n = ap ℕ↑ (Nat.shift_left'-false n)
-
-  pub shift_right-nat_cast : (m n : ℕ) → ↑ℤ m >>> ↑ℤ n ≡ ↑ℤ (m >>> n)
-  unfolding computes Nat.shift_left' Nat.shift_right
-  shift_right-nat_cast m zero = refl
-  shift_right-nat_cast m (suc n) = refl
-
-  pub shift_left-neg_succ : (m n : ℕ) → -⟨ m +1⟩ <<< ↑ℤ n ≡ -⟨ Nat.shift_left' true m n +1⟩
-  unfolding computes
-  shift_left-neg_succ m n = refl
-
-  pub shift_right-neg_succ : (m n : ℕ) → -⟨ m +1⟩ >>> ↑ℤ n ≡ -⟨ m >>> n +1⟩
-  unfolding computes Nat.shift_left' Nat.shift_right
-  shift_right-neg_succ m zero = refl
-  shift_right-neg_succ m (suc n) = refl
-
-  mod _ (m : ℤ) (n : ℕ) where
-    -- Compare with `Int.shift_right-add`, which doesn't have the casts from ℕ to ℤ.
-    pub shift_right-add' : (k : ℕ) → m >>> (↑ℤ n + ↑ℤ k) ≡ m >>> ↑ℤ n >>> ↑ℤ k
-    shift_right-add' k =
-        cases_on {motive = λ x. x >>> (↑ℤ n + ↑ℤ k) ≡ x >>> ↑ℤ n >>> ↑ℤ k} m
-          (λ _. rw (shift_right-nat_cast, shift_right-nat_cast, ← nat_cast-add,
-            shift_right-nat_cast, Nat.shift_right-add))
-          λ _. rw (shift_right-neg_succ, shift_right-neg_succ, ← nat_cast-add, shift_right-neg_succ,
-            Nat.shift_right-add)
-
-    -- ### bitwise ops
-
-    -- Connection of `HShiftLeft ℤ ℤ ℤ` and `HShiftLeft ℤ ℕ ℤ`.
-    pub shift_left-nat_cast_right : m <<< ↑ℤ n ≡ HShiftLeft-hshift_left m n
-    shift_left-nat_cast_right =
-        cases_on {motive = λ x. x <<< ℕ↑ n ≡ x * ℕ↑ (2 ^ n)} m
-          (λ m.
-            unfold computes in
-            ap ℕ↑ (Nat.shift_left'-false n ∙ Nat.shift_left-eq m n)
-            ∙ sym (mul-eq-rec (ℕ↑ m) (ℕ↑ (2 ^ n))))
-          (λ a.
-            unfold computes in
-            ap (λ i. - ℕ↑ i) (Nat.shift_left'-true-eq-mul-pow a n)
-            ∙ sym (mul-eq-rec -⟨ a +1⟩ (ℕ↑ (2 ^ n))))
-        ∙ sym (shift_left-eq' m n)
-
-    -- Connection of `HShiftRight ℤ ℤ ℤ` and `HShiftRight ℤ ℕ ℤ`.
-    pub shift_right-nat_cast_right : m >>> ↑ℤ n ≡ HShiftRight-hshift_right m n
-    unfolding computes
-    shift_right-nat_cast_right =
-        rec {motive = λ z. z >>> ℕ↑ n ≡ HShiftRight-hshift_right z n}
-          (λ a. shift_right-nat_cast a n) (λ a. shift_right-neg_succ a n) m
-
-    pub shift_left-add' : (k : ℤ) → m <<< (↑ℤ n + k) ≡ m <<< ↑ℤ n <<< k
-    unfolding computes Nat.shift_left'
-    shift_left-add' k =
-        cases_on {motive = λ x. x <<< (ℕ↑ n + k) ≡ x <<< ℕ↑ n <<< k} m
-          (λ a.
-            cases_on {motive = λ y. of_nat a <<< (ℕ↑ n + y) ≡ of_nat a <<< ℕ↑ n <<< y} k
-              (λ b. ap of_nat (
-                subst
-                  (λ z.
-                    Nat.shift_left' false a z ≡ Nat.shift_left' false (Nat.shift_left' false a n) b)
-                  (omega nat_arith) (Nat.shift_left'-add false a n b)))
-              λ b.
-                ap (λ z. of_nat a <<< z) (add-eq-rec (ℕ↑ n) -⟨ b +1⟩)
-                ∙ out_eq (
-                    sub_nat_nat_elim n (suc b)
-                      (λ j l i. El (of_nat a <<< i ≡ᵖ of_nat (Nat.shift_left' false a j >>> l)))
-                      (λ i j. in_eq (ap of_nat (P false a j i)))
-                      λ i j. in_eq (ap of_nat (Q false a j i)))
-                ∙ sym (shift_right-nat_cast (Nat.shift_left' false a n) (suc b)))
-          λ a.
-            cases_on {motive = λ y. -⟨ a +1⟩ <<< (ℕ↑ n + y) ≡ -⟨ a +1⟩ <<< ℕ↑ n <<< y} k
-              (λ b. ap neg_succ (
-                subst
-                  (λ z.
-                    Nat.shift_left' true a z ≡ Nat.shift_left' true (Nat.shift_left' true a n) b)
-                  (omega nat_arith) (Nat.shift_left'-add true a n b)))
-              λ b.
-                ap (λ z. -⟨ a +1⟩ <<< z) (add-eq-rec (ℕ↑ n) -⟨ b +1⟩)
-                ∙ out_eq (
-                    sub_nat_nat_elim n (suc b)
-                      (λ j l i. El (-⟨ a +1⟩ <<< i ≡ᵖ -⟨ Nat.shift_left' true a j >>> l +1⟩))
-                      (λ i j. in_eq (ap neg_succ (P true a j i)))
-                      λ i j. in_eq (ap neg_succ (Q true a j i)))
-      where
-        P : (c : Bool) (x j i : ℕ) → Nat.shift_left' c x i ≡ Nat.shift_left' c x (j + i) >>> j
-        P c x j i =
-            ap (Nat.shift_left' c x) (sym (Nat.add-sub_cancel_left j i))
-            ∙ Nat.shift_left'-sub c x (Nat.le-add_right j i)
-
-        Q : (c : Bool) (x j i : ℕ) → x >>> suc i ≡ Nat.shift_left' c x j >>> (j + i + 1)
-        Q c x j i =
-            let e : j + i + 1 ≡ j + suc i = omega nat_arith in
-            sym (
-              ap (λ y. Nat.shift_left' c x j >>> y) e
-              ∙ Nat.shift_right-add (Nat.shift_left' c x j) j (suc i)
-              ∙ ap (λ y. y >>> suc i)
-                  (sym (
-                    ap (Nat.shift_left' c x) (sym (Nat.sub_self j))
-                    ∙ Nat.shift_left'-sub c x le_rfl)))
-
-    pub shift_left-sub : (k : ℤ) → m <<< (↑ℤ n - k) ≡ m <<< ↑ℤ n >>> k
-    unfolding sub
-    shift_left-sub k = shift_left-add' (- k)
-
-    pub shift_left-eq-mul-pow : m <<< ↑ℤ n ≡ m * ↑ℤ (2 ^ n)
-    shift_left-eq-mul-pow =
-        cases_on {motive = λ x. x <<< ℕ↑ n ≡ x * ℕ↑ (2 ^ n)} m
-          (λ m.
-            unfold computes in
-            ap ℕ↑ (Nat.shift_left'-false n ∙ Nat.shift_left-eq m n)
-            ∙ sym (mul-eq-rec (ℕ↑ m) (ℕ↑ (2 ^ n))))
-          λ a.
-            unfold computes in
-            ap (λ i. - ℕ↑ i) (Nat.shift_left'-true-eq-mul-pow a n)
-            ∙ sym (mul-eq-rec -⟨ a +1⟩ (ℕ↑ (2 ^ n)))
-
-  pub one-shift_left : (n : ℕ) → # 1 <<< ↑ℤ n ≡ ↑ℤ (2 ^ n)
-  one-shift_left n = shift_left-nat_cast 1 n ∙ ap ℕ↑ (Nat.shift_left-eq 1 n ∙ one-mul (2 ^ n))
-
-  -- Compare with `Int.zero-shift_left`, which has `n : ℕ`.
-  pub zero-shift_left' : (n : ℤ) → # 0 <<< n ≡ # 0
-  unfolding computes
-  zero-shift_left' n =
-      rec {motive = λ z. # 0 <<< z ≡ # 0}
-        (λ a. ap ℕ↑ (Nat.shift_left'-false a ∙ Nat.zero-shift_left a))
-        (λ a. ap ℕ↑ (Nat.zero-shift_right (a + 1))) n
-
-  -- Compare with `Int.zero-shift_right`, which has `n : ℕ`.
-  pub zero-shift_right' : (n : ℤ) → # 0 >>> n ≡ # 0
-  zero-shift_right' n = zero-shift_left' _
-
-pub from Int use has_shift_left as Int-has_shift_left, has_shift_right as Int-has_shift_right
-
--- ── rulesets
-pub ruleset simps = (Int.test_bit-bitwise, Int.test_bit-lor, Int.shift_right-nat_cast,
-    Int.bit-coe_nat, Int.bit-neg_succ, Int.bitwise-bit, Int.land-bit, Int.test_bit-bit-zero,
-    Int.bodd-zero, Int.bodd-neg_of_nat, Int.bodd-neg, Int.shift_left-nat_cast, Int.bodd-mul,
-    Int.test_bit-ldiff, Int.test_bit-lnot, Int.bodd-sub_nat_nat, Int.bodd-add, Int.zero-shift_left',
-    Int.zero-shift_right', Int.ldiff-bit, Int.shift_right-neg_succ, Int.test_bit-bit-succ,
-    Int.lxor-bit, Int.shift_left-neg_succ, Int.shift_right-neg, Int.test_bit-lxor, Int.lor-bit,
-    Int.lnot-bit, Int.bodd-bit, Int.bodd-coe, Int.bit-zero, Int.test_bit-land, Int.bodd-one)
+      E : ⌈ (ℕ↑ {R = ℚ} b - ℕ↑ (v % r)) / ℕ↑ r ⌉ ≡ ℕ↑ (b / r + (if v % r <ᵖ b % r then 1 else 0))
+      E =
+          rw (hb, ← add-sub (ℕ↑ {R = ℚ} r * ℕ↑ (b / r)), add-div (ℕ↑ {R = ℚ} r * ℕ↑ (b / r)),
+              mul-div_cancel_left₀ (ℕ↑ {R = ℚ} (b / r)) (ne_of_gt hR),
+              add_comm (ℕ↑ {R = ℚ} (b / r)), Int.ceil-add-nat_cast, cast-add {R = ℤ})
+            (add_comm _ _ ∙ ap (ℕ↑ {R = ℤ} (b / r) +◌) E3)

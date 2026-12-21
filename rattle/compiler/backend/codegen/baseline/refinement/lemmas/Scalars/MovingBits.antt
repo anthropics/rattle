@@ -1,538 +1,235 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The operators that count or move the bits of an integer of up to 64 bits. A whole word gives what
--- the low bits alone would.
+-- The code for `mul_add` leaves its value in `rax`.
 
-from Prim.Native.Nat use bit_and, bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Is, Placement, ◌▹◌
-from Rattle.assembler.specs.Machine use Core, negate, signed_shr, wrap
-from Rattle.x64_refinement.specs.Instructions use Or, Rax, Rcx, Shift, ShiftImm
-from Rattle.x64_refinement.specs.Internal.Codegen use Extend, int_width
-from Rattle.x64_refinement.specs.Internal.Frame use an_int
-from Rattle.x64_refinement.specs.Internal.Number.Integer use
-    IntegerUnary, MoveBits, ReverseIn, Rotate, bits_in, rightward
+from Prim.Native.Nat use ℕ
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Machine use Core, HasFloat, float_in, format_of, set_register, set_xmm
+from Rattle.x64_refinement.specs.Instructions use Rax, Xmm1, Xmm2
+from Rattle.x64_refinement.specs.Internal.Frame use Scalar, a_float
+from Rattle.x64_refinement.specs.Internal.Number.Float use FusedMulAdd, precision_of
+from Rattle.x64_refinement.specs.Internal.Number.Scalar use MulAddValue
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, PublicIn, assuming, go, go_any
-from Rattle.x64_refinement.specs.Lemmas.Invariant use kept
-from Rattle.x64_refinement.specs.Lemmas.Operands use run_extend
-from Rattle.x64_refinement.specs.Lemmas.Scalars.BitPlaces use
-    extracted-lt, fewer_places, from_places-lt, low_bit, same_count
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatCode use run_mask
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Integers use
-    extend_int, extend_int-low_bits, fits_word, low_bits-to_word, shift_left-to_word, shift_right,
-    shift_right-to_word, to_word
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Masks use run_carryless_product, run_move_by_mask
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Operators use word_width
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use fits-floor_div, fits-wrap, to_bits-wrap
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Results use WithValue, WithWord
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Shuffles use
-    funneled, origin, reversed, reversed-lt, reversed_bit, run_funnel, run_reverse, run_zero_extend,
-    width_is_power
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Counts use
-    few_places, from_lowest, is_above, is_under, same_leading, same_trailing, trailing_step,
-    wider_leading
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Shifts use rotated_by_window
-from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, Represents
-from RattleIntegers.Integer use floor_div, modulo, neg_ℤ, negsuc, pos, ℤ, ◌*ℤ◌
-from RattleIntegers.Proofs.Modulo use modulo-lt, modulo-neg
-from RattleLanguage.Bits use
-    bit_at, carryless_product, count_places, deposited, extracted, from_places, rotated_right
-use RattleLanguage.Operators as Mir
-from RattleLanguage.Operators use int_binary, shift, unary_value
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Proofs.Value use fits-from_bits, to_bits-from_bits, to_bits-lt
-from RattleLanguage.Syntax use
-    BinaryOp, IntTy, Mode, UnaryOp, bit_deposit, bit_extract, carryless_mul, count_ones, i128,
-    leading_zeros, reverse_bits, rotate_left, rotate_right, shl, shr, strict, swap_bytes,
-    trailing_zeros, u128, wrapping
-from RattleLanguage.Value use Provenance, Value, fits, from_bits, int, is_signed, to_bits, width
-from RattleLemmas.Bits use count_leading_zeros, count_low_ones, count_trailing_zeros
-from RattleLemmas.Proofs.Bits.Counting use count_leading_zeros-le, count_trailing_zeros-le
-from RattleLemmas.Proofs.Numbers use div-two-pow-suc, mod-two-pow-suc
+    Activation, Aim, At, Heap, PublicIn, go, go_any, the_context
+from Rattle.x64_refinement.specs.Lemmas.Changes use Computes
+from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
+from Rattle.x64_refinement.specs.Lemmas.Operands use run_load_scalar
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatCode use run_from_xmm
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatTheory use IsPattern, mul_add_fits
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatValues use
+    IsResult, float_in-pattern, float_operand, float_type, format_of-precision_of,
+    represents_result, seen
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Floats use kind_of_float, same_format
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Results use WithValue, as_word
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Rvalues use computes, read_scalar
+from Rattle.x64_refinement.specs.Lemmas.Values use Represents, scalar_of
+from RattleDenotation.Context use has_type
+use RattleDenotation.Expressions
+from RattleDenotation.Expressions use Locals, gives_in, read_as
+use RattleIeee.Arithmetic
+from RattleIeee.Bits use of_bits
+from RattleIeee.Float use Float, Format, canonicalize, fin, inf, nan
+from RattleLanguage.Floats use FloatTy, as_float, common_type, float_result
+from RattleLanguage.Operators use mul_add_value
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Mode, Operand, Ty, mul_add
+from RattleLanguage.Value use Provenance, Value, eqb_Format
 from RattleMachine.Thread use Computation
-from native.Bits use
-    bit_and-two-pow-sub-one, digit_laws, eq_of_test_bit-eq, eq_of_test_bit-eq_of_lt,
-    mul-two-pow-bit_or, test_bit, test_bit-div-two-pow, test_bit-mod-two-pow,
-    test_bit-mul-two-pow-add_of_lt, test_bit-suc, test_bit-zero, test_bit_def,
-    test_bit_of_lt-two-pow, two-pow-pos
-from native.Bool use eqb, ltb
-from native.Nat use add-mod-mod, mod-eq_of_lt, mod-lt
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.Logic use inl, ◌⊎◌
-from std.Option use some
-from std.Path use ap, ap₂, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Bool use Bool, false, true, ◌||◌
+from std.Option use Option, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## Counts
+regroup_three :
+    {A D E : Type 0} (first second third : Option A) (f : A → A → A → Option D) (g : D → Option E)
+    → bind first (λ a. bind second λ b. bind third λ c. bind (f a b c) g)
+      ≡ bind (bind first λ a. bind second λ b. bind third (f a b)) g
+regroup_three (some _) (some _) (some _) _ _ = refl
+regroup_three _ _ _ _ _ = refl
 
-no_ones : (more : ℕ) → count_low_ones more 0 ≡ 0
-unfolding count_low_ones
-no_ones zero = refl
-no_ones (suc more) = omega only (no_ones more)
+-- Only a NaN's bits are forgotten, and the result doesn't depend on them.
+by_seen_one : (f : Float → Float)
+    → ((x : Float) → f (canonicalize x) ≡ f x)
+    → (forgets : Bool) (x : Float) → f (seen forgets x) ≡ f x
+by_seen_one _ same true x = same x
+by_seen_one _ _ false _ = refl
 
-pub ones_in_places : (total more x : ℕ)
-    → total ≤ more
-    → x < 2 ^ total
-    → count_low_ones more x ≡ count_places total (bit_at x)
-unfolding count_low_ones
-ones_in_places zero more x _ is_small =
-    ap (count_low_ones more) {y = 0} (omega only is_small) ∙ no_ones more
-ones_in_places (suc _) zero _ never _ = absurd (omega only never)
-ones_in_places (suc total) (suc more) x is_within is_small =
-    let lowest : cond (bit_at x 0) 1 0 ≡ x % 2 = grind_qf only is_small in
-    omega only (lowest,
-      ones_in_places total more (x / 2) (omega only is_within) (omega only is_small),
-      from_lowest total (bit_at x) (bit_at (x / 2))
-        λ place. ap (λ it. eqb (it % 2) 1) (div-two-pow-suc x place))
+mod _ (format : Format) where
+  forgets_first : (y z x : Float)
+      → Arithmetic.mul_add format (canonicalize x) y z ≡ Arithmetic.mul_add format x y z
+  forgets_first (inf _) (inf _) (inf _) = refl
+  forgets_first _ _ (nan _ _ _) = refl
+  forgets_first _ _ _ = refl
 
-pub leading_in_word : (total x : ℕ)
-    → total ≤ 64
-    → x < 2 ^ total
-    → wrap (count_leading_zeros 64 x + negate (64 - total + 0)) ≡ count_places total (is_above x)
-leading_in_word total x is_within is_small =
-    let wider : count_leading_zeros total x + (64 - total) ≡ count_leading_zeros 64 x =
-      wider_leading total (64 - total) x is_small
-      ∙ ap (λ it. count_leading_zeros it x) (omega only is_within) in
-    omega only (wider, same_leading total x, count_leading_zeros-le total x, is_within)
+  forgets_second : (x z y : Float)
+      → Arithmetic.mul_add format x (canonicalize y) z ≡ Arithmetic.mul_add format x y z
+  forgets_second (inf _) (inf _) (inf _) = refl
+  forgets_second _ _ (nan _ _ _) = refl
+  forgets_second _ _ _ = refl
 
--- A set bit stops the count.
-stops_at : (total more y : ℕ)
-    → total ≤ more
-    → (total ≡ more) ⊎ (test_bit y total ≡ true)
-    → count_trailing_zeros more y ≡ count_trailing_zeros total (y % 2 ^ total)
-stops_at zero zero y _ _ =
-    omega only (count_trailing_zeros-le 0 y, count_trailing_zeros-le 0 (y % 2 ^ 0))
-stops_at zero (suc more) y _ is_set =
-    trailing_step more y
-    ∙ grind_qf only (is_set, test_bit-zero y, count_trailing_zeros-le 0 (y % 2 ^ 0))
-stops_at (suc _) zero _ never _ = absurd (omega only never)
-stops_at (suc total) (suc more) y is_within is_set =
-    let low = y % 2 ^ suc total in
-    let same_bit : y % 2 ≡ low % 2 = omega only (mod-two-pow-suc y total) in
-    let same_half : y / 2 % 2 ^ total ≡ low / 2 = omega only (mod-two-pow-suc y total) in
-    trailing_step more y
-    ∙ ap₂ (λ bit rest. let it : ℕ = cond (eqb bit 0) (suc rest) 0 in it) same_bit
-        (stops_at total more (y / 2) (omega only is_within)
-            (grind_qf only (is_set, test_bit-suc y total))
-          ∙ ap (count_trailing_zeros total) same_half)
-    ∙ sym (trailing_step total low)
+  add_forgets : (x y : Float) → Arithmetic.add format x (canonicalize y) ≡ Arithmetic.add format x y
+  add_forgets (inf _) (inf _) = refl
+  add_forgets _ (nan _ _ _) = refl
+  add_forgets _ _ = refl
 
-high_mask : (ty : IntTy)
-    → IsWordSized ty
-    → 2 ^ 64 - 2 ^ bits_in (an_int ty) ≡ (2 ^ (64 - width ty) - 1) * 2 ^ width ty
-high_mask u128 never = absurd never
-high_mask i128 never = absurd never
-high_mask _ _ = refl
+  forgets_third : (x y z : Float)
+      → Arithmetic.mul_add format x y (canonicalize z) ≡ Arithmetic.mul_add format x y z
+  forgets_third (inf sign) y z = add_forgets (Arithmetic.mul format (inf sign) y) z
+  forgets_third (fin sign m e) (inf other) z =
+      add_forgets (Arithmetic.mul format (fin sign m e) (inf other)) z
+  forgets_third _ _ (nan _ _ _) = refl
+  forgets_third _ _ _ = refl
 
-pub trailing_in_word : (ty : IntTy) (x : ℕ)
-    → IsWordSized ty
-    → count_trailing_zeros 64 (bit_or x (2 ^ 64 - 2 ^ bits_in (an_int ty)))
-      ≡ count_places (width ty) (is_under (x % 2 ^ width ty))
-trailing_in_word ty x is_sized =
-    let total = width ty in
-    let y = bit_or x ((2 ^ (64 - total) - 1) * 2 ^ total) in
-    let low : y % 2 ^ total ≡ x % 2 ^ total =
-      eq_of_test_bit-eq _ _ λ place. simp digit_laws grind_qf in
-    let is_set : total < 64 → test_bit y total ≡ true =
-      λ is_narrow. simp digit_laws (grind_qf only is_narrow) in
-    ap (λ mask. count_trailing_zeros 64 (bit_or x mask)) (high_mask ty is_sized)
-    ∙ stops_at total 64 y (word_width ty is_sized) (grind_qf only (is_set, word_width ty is_sized))
-    ∙ ap (count_trailing_zeros total) low
-    ∙ same_trailing total (x % 2 ^ total)
+  mul_add-seen : (a b c : Bool) (x y z : Float)
+      → Arithmetic.mul_add format (seen a x) (seen b y) (seen c z) ≡ Arithmetic.mul_add format x y z
+  mul_add-seen a b c x y z =
+      by_seen_one (λ it. Arithmetic.mul_add format it (seen b y) (seen c z))
+        (forgets_first (seen b y) (seen c z)) a x
+      ∙ by_seen_one (λ it. Arithmetic.mul_add format x it (seen c z)) (forgets_second x (seen c z))
+          b y
+      ∙ by_seen_one (Arithmetic.mul_add format x y) (forgets_third x y) c z
 
--- ## Reversing
+-- The word holds this float, in this format.
+record HoldsFloat (format : Format) (word : ℕ) (x : Float) : Type 0 where
+  forgets : Bool
+  is_small : IsPattern format word
+  is : x ≡ seen forgets (of_bits format word)
 
-origin_is_low : (operator : UnaryOp) (ty : IntTy) (place : ℕ)
-    → IsWordSized ty
-    → place < width ty
-    → (origin operator 64 (64 - width ty + place) ≡ origin operator (width ty) place)
-      × (origin operator (width ty) place < width ty)
-origin_is_low _ u128 _ never _ = absurd never
-origin_is_low _ i128 _ never _ = absurd never
-origin_is_low reverse_bits _ _ _ is_inside = omega only is_inside
-origin_is_low _ _ _ _ is_inside = omega only is_inside
+holds_float : (Public : Provenance → Type 0) (word : ℕ) (value : Value) (it : FloatTy × Float)
+    → Represents Public word value
+    → as_float value ≡ some it
+    → HoldsFloat it.0.format word it.1 × (scalar_of value ≡ some (a_float it.0.format))
+holds_float Public word value it represents is_float =
+    let (format, has_kind) = kind_of_float value it is_float in
+    let (forgets, found) = float_operand Public word value format represents has_kind in
+    let own : FloatTy × Float = (float_type format forgets, seen forgets (of_bits format word)) in
+    let same : own ≡ it = cc only (sym found.reads_as ∙ is_float) in
+    subst
+      (λ (pair : FloatTy × Float).
+        HoldsFloat pair.0.format word pair.1 × (scalar_of value ≡ some (a_float pair.0.format)))
+      same (record { forgets = forgets; is_small = found.is_small; is = refl }, has_kind)
 
-top_bits : (ty : IntTy) (y : ℕ)
-    → IsWordSized ty
-    → y < 2 ^ 64
-    → (y / 2 ^ (64 - width ty) < 2 ^ width ty)
-      × (shift_right (is_signed ty) y ((64 - bits_in (an_int ty)) % 64)
-          ≡ to_word (from_bits ty (y / 2 ^ (64 - width ty))))
-unfolding signed_shr
-top_bits u128 _ never _ = absurd never
-top_bits i128 _ never _ = absurd never
-top_bits _ _ _ is_word = grind_qf only is_word
+common_format :
+    (a b ty : FloatTy) → common_type a b ≡ some ty → (b.format ≡ a.format) × (ty.format ≡ a.format)
+common_format a b _ is_common =
+    let (are_equal, is_type) =
+      only_if_found (eqb_Format a.format b.format)
+        (float_type a.format (a.is_maybe_nan || b.is_maybe_nan)) is_common in
+    (same_format a.format b.format are_equal, ap (λ (it : FloatTy). it.format) (sym is_type))
 
-pub reversed_in_word : (operator : UnaryOp) (ty : IntTy) (x : ℕ)
-    → IsWordSized ty
-    → shift_right (is_signed ty) (reversed operator 64 x) ((64 - bits_in (an_int ty)) % 64)
-      ≡ to_word (from_bits ty (reversed operator (width ty) (x % 2 ^ width ty)))
-reversed_in_word operator ty x is_sized =
-    let total = width ty in
-    let y = reversed operator 64 x in
-    let (is_below, shifted) = top_bits ty y is_sized (reversed-lt operator 64 x) in
-    shifted
-    ∙ ap (λ bits. to_word (from_bits ty bits))
-        (eq_of_test_bit-eq_of_lt total _ _ is_below (reversed-lt operator total _)
-          λ place is_inside.
-            let (same, is_low) = origin_is_low operator ty place is_sized is_inside in
-            test_bit-div-two-pow (64 - total) y place
-            ∙ reversed_bit operator 64 x _ (omega only (is_inside, word_width ty is_sized))
-            ∙ ap (test_bit x) same
-            ∙ sym (
-                reversed_bit operator total _ place is_inside
-                ∙ test_bit-mod-two-pow total x _
-                ∙ ap (λ it. it && test_bit x (origin operator total place)) {y = true}
-                    (grind_qf only is_low)))
-
--- ## Shifts and rotations
-
-pub limited_amount : (ty : IntTy) (b : ℤ)
-    → IsWordSized ty
-    → (bit_and (to_word b) (bits_in (an_int ty) - 1) % 64 ≡ modulo b (width ty))
-      × (modulo b (width ty) < width ty)
-limited_amount ty b is_sized =
-    let (k, _, is_power, same) = width_is_power ty is_sized in
-    (ap (λ count. bit_and (to_word b) (count - 1) % 64) (same ∙ is_power)
-        ∙ ap (λ it. it % 64) (bit_and-two-pow-sub-one k (to_word b))
-        ∙ ap (λ count. to_word b % count % 64) (sym is_power)
-        ∙ low_part ty b is_sized,
-      modulo-lt (width ty) (omega only (is_power, two-pow-pos k)) b)
-  where
-    low_part :
-        (it : IntTy) (n : ℤ) → IsWordSized it → to_word n % width it % 64 ≡ modulo n (width it)
-    low_part u128 _ never = absurd never
-    low_part i128 _ never = absurd never
-    low_part _ (pos _) _ = omega only
-    low_part _ (negsuc _) _ = omega only
-
-pub low_window : (count high low amount : ℕ)
-    → amount ≤ count
-    → low < 2 ^ count
-    → (high * 2 ^ count + low) / 2 ^ amount % 2 ^ count
-      ≡ (high % 2 ^ count * 2 ^ count + low) / 2 ^ amount % 2 ^ count
-low_window count high low amount is_short is_below =
-    rw (← mul-two-pow-bit_or count high low is_below,
-        ← mul-two-pow-bit_or count (high % 2 ^ count) low is_below)
-      (eq_of_test_bit-eq _ _ λ place. simp digit_laws (grind_qf only is_short))
-
-rotated_window : (count x amount : ℕ)
-    → amount ≤ count
-    → (x * 2 ^ count + x % 2 ^ count) / 2 ^ amount % 2 ^ count
-      ≡ rotated_right count (x % 2 ^ count) amount
-rotated_window count x amount is_short =
-    let is_below = mod-lt x (two-pow-pos count) in
-    low_window count x _ amount is_short is_below
-    ∙ sym (rotated_by_window count (x % 2 ^ count) amount is_below is_short)
-
-pub funneled_right : (count x amount : ℕ)
-    → amount < count
-    → funneled false count x x amount ≡ rotated_right count (x % 2 ^ count) amount
-funneled_right count x amount is_short = rotated_window count x amount (omega only is_short)
-
-pub funneled_left : (count x : ℕ) (b : ℤ)
-    → 0 < count
-    → funneled true count x x (modulo b count)
-      ≡ rotated_right count (x % 2 ^ count) (modulo (neg_ℤ b) count)
-funneled_left count x b is_positive =
-    rotated_window count x (count - modulo b count) (omega only)
-    ∙ ap (from_places count) (
-        fun_ext λ place.
-          ap (bit_at (x % 2 ^ count)) (sym (add-mod-mod place (count - modulo b count) count)))
-    ∙ ap (rotated_right count (x % 2 ^ count)) (sym (modulo-neg count is_positive b))
-
--- ## Masks
-
-same_rank : (count mask place : ℕ)
-    → place ≤ count
-    → count_places place (bit_at mask) ≡ count_places place (bit_at (mask % 2 ^ count))
-same_rank count mask place is_inside =
-    same_count place _ _
-      λ lower is_lower. sym (low_bit count mask lower (omega only (is_lower, is_inside)))
-
-pub deposited_in_word : (count x mask : ℕ)
-    → count ≤ 64
-    → deposited 64 x mask % 2 ^ count ≡ deposited count (x % 2 ^ count) (mask % 2 ^ count)
-deposited_in_word count x mask is_within = fewer_places count 64 _ _ is_within λ place is_inside.
-    let rank = count_places place (bit_at (mask % 2 ^ count)) in
-    ap₂ (λ first second. first && second) (sym (low_bit count mask place is_inside))
-      (ap (bit_at x) (same_rank count mask place (omega only is_inside))
-        ∙ sym (
-            low_bit count x rank
-              (omega only (is_inside, few_places place (bit_at (mask % 2 ^ count))))))
-
-extracted_wider : (count more x mask : ℕ)
-    → x < 2 ^ count
-    → extracted (count + more) x mask ≡ extracted count x mask
-extracted_wider count zero x mask _ = ap (λ it. extracted it x mask) omega
-extracted_wider count (suc more) x mask is_below =
-    let place = count + more in
-    let is_clear : bit_at x place ≡ false =
-      sym (test_bit_def x place) ∙ test_bit_of_lt-two-pow count x place is_below omega in
-    ap (λ it. extracted it x mask) {y = suc place} omega
-    ∙ grind_qf only (is_clear, extracted_wider count more x mask is_below)
-
-extracted_by_low_mask : (count total x mask : ℕ)
-    → total ≤ count
-    → extracted total x mask ≡ extracted total x (mask % 2 ^ count)
-extracted_by_low_mask _ zero _ _ _ = refl
-extracted_by_low_mask count (suc total) x mask is_within =
-    rw (extracted_by_low_mask count total x mask (omega only is_within),
-      same_rank count mask total (omega only is_within),
-      low_bit count mask total (omega only is_within))
-
-pub extracted_in_word : (count x mask : ℕ)
-    → count ≤ 64
-    → x < 2 ^ count
-    → extracted 64 x mask % 2 ^ count ≡ extracted count x (mask % 2 ^ count)
-extracted_in_word count x mask is_within is_below =
-    ap (λ it. it % 2 ^ count)
-      (ap (λ it. extracted it x mask) {x = 64} (omega only is_within)
-        ∙ extracted_wider count (64 - count) x mask is_below)
-    ∙ mod-eq_of_lt (extracted-lt count x mask)
-    ∙ extracted_by_low_mask count count x mask omega
-
-pub carryless_in_words : (count low high x y : ℕ)
-    → count ≤ 64
-    → high * 2 ^ 64 + low ≡ carryless_product 128 x y
-    → low % 2 ^ count ≡ carryless_product count (x % 2 ^ count) (y % 2 ^ count)
-carryless_in_words count low high x y is_within is_product =
-    eq_of_test_bit-eq_of_lt count _ _ (mod-lt _ (two-pow-pos count)) (mod-lt _ (two-pow-pos count))
-      (λ place is_inside. sym (
-        test_bit-mod-two-pow count (high * 2 ^ 64 + low) place
-        ∙ ap (λ it. ltb place count && it)
-            (test_bit-mul-two-pow-add_of_lt 64 high low place (omega only (is_inside, is_within)))
-        ∙ sym (test_bit-mod-two-pow count low place)))
-    ∙ ap (λ it. it % 2 ^ count) is_product
-    ∙ fewer_places count 128 _ _ (omega only is_within) λ place is_inside.
-      ap (λ it. eqb (it % 2) 1)
-        (same_count (place + 1) _ _ λ i is_lower. sym (
-          ap₂ (λ first second. first && second)
-            (low_bit count x i (omega only (is_lower, is_inside)))
-            (low_bit count y (place - i) (omega only is_inside))))
-
--- ## The code
-
-count_represents : (Public : Provenance → Type 0) (ty : IntTy) (count : ℕ)
-    → IsWordSized ty
-    → count ≤ width ty
-    → Represents Public count (int ty (pos count))
-count_represents _ u128 _ never _ = absurd never
-count_represents _ i128 _ never _ = absurd never
-count_represents _ _ _ _ is_small = grind_qf only is_small
-
-shift_found : (mode : Mode) (ty : IntTy) (b : ℤ) (f : ℕ → ℤ) (result : Value)
-    → shift mode ty b f ≡ some result
-    → int ty (f (modulo b (width ty))) ≡ result
-shift_found strict ty (pos amount) f _ gives =
-    let (is_short, same) = only_if_found (ltb amount (width ty)) (int ty (f amount)) gives in
-    ap (λ it. int ty (f it)) (mod-eq_of_lt (grind_qf only is_short)) ∙ same
-shift_found wrapping _ _ _ _ gives = cc only gives
-shift_found _ _ _ _ _ gives = absurd (cc only gives)
-
-abbrev pub IsOnBits : UnaryOp → Type 0
-IsOnBits (UnaryOp.abs _) = ⊥
-IsOnBits _ = Unit
-
--- The result fits, and is in the low bits of `rax`.
-abbrev InLowBits : IntTy → Core → Value → Type 0
-InLowBits ty t result =
-    (n : ℤ) × (int ty n ≡ result)
-    × (fits ty n ≡ true)
-    × (t.register Rax % 2 ^ width ty ≡ to_bits ty n)
+mul_add_agrees :
+    (Public : Provenance → Type 0) (mode : Mode) (format : Format) (a b c result : Value)
+    (p q r : ℕ)
+    → scalar_of a ≡ some (a_float format)
+    → Represents Public p a
+    → Represents Public q b
+    → Represents Public r c
+    → mul_add_value mode a b c ≡ some result
+    → IsPattern format p
+      × IsPattern format q
+      × IsPattern format r
+      × ((word : ℕ)
+          → IsResult format word
+              (Arithmetic.mul_add format (of_bits format p) (of_bits format q) (of_bits format r))
+          → Represents Public word result)
+mul_add_agrees Public mode format a b c result p q r has_kind is_a is_b is_c applies =
+    let (x, has_x, after_x) = bind_found (as_float a) _ applies in
+    let (y, has_y, after_y) = bind_found (as_float b) _ after_x in
+    let (z, has_z, after_z) = bind_found (as_float c) _ after_y in
+    let (ty, has_type, gives_result) =
+      bind_found (bind (common_type x.0 y.0) (common_type z.0)) _ after_z in
+    let (product, has_product, has_sum) =
+      bind_found (common_type x.0 y.0) (common_type z.0) has_type in
+    let (y_is_x, product_is_x) = common_format x.0 y.0 product has_product in
+    let (product_is_z, type_is_z) = common_format z.0 product ty has_sum in
+    let x_format : x.0.format ≡ format =
+      cc only (has_kind, (holds_float Public p a x is_a has_x).1) in
+    let z_format : z.0.format ≡ format = sym product_is_z ∙ product_is_x ∙ x_format in
+    let first = subst (λ f. HoldsFloat f p x.1) x_format (holds_float Public p a x is_a has_x).0 in
+    let second =
+      subst (λ f. HoldsFloat f q y.1) (y_is_x ∙ x_format) (holds_float Public q b y is_b has_y).0 in
+    let third = subst (λ f. HoldsFloat f r z.1) z_format (holds_float Public r c z is_c has_z).0 in
+    let exact_result =
+      Arithmetic.mul_add format (of_bits format p) (of_bits format q) (of_bits format r) in
+    let same : Arithmetic.mul_add format x.1 y.1 z.1 ≡ exact_result =
+      (λ i. Arithmetic.mul_add format (first.is i) (second.is i) (third.is i))
+      ∙ mul_add-seen format first.forgets second.forgets third.forgets (of_bits format p)
+          (of_bits format q) (of_bits format r) in
+    (first.is_small, second.is_small, third.is_small,
+      λ word is_result.
+        represents_result Public format word exact_result mode ty.is_maybe_nan result is_result (
+          ap (float_result mode (float_type format ty.is_maybe_nan)) (sym same)
+          ∙ subst
+              (λ f.
+                float_result mode (float_type f ty.is_maybe_nan) (Arithmetic.mul_add f x.1 y.1 z.1)
+                ≡ some result)
+              (type_is_z ∙ z_format) gives_result))
 
 mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} where
-  run_shift_right : (signed : Bool)
-      → Is (Shift (rightward signed) Rax) at from to
-      → WithWord aim tree h to s (shift_right signed (s.register Rax) (s.register Rcx % 64))
-      → At aim tree h from s
-  run_shift_right true code rest = go code tt tt refl (rest _ refl refl)
-  run_shift_right false code rest = go code tt tt refl (rest _ refl refl)
-
-  run_shift_right_by : (signed : Bool) (amount : ℕ)
-      → Is (ShiftImm (rightward signed) Rax amount) at from to
-      → WithWord aim tree h to s (shift_right signed (s.register Rax) (amount % 64))
-      → At aim tree h from s
-  run_shift_right_by true _ code rest = go code tt tt refl (rest _ refl refl)
-  run_shift_right_by false _ code rest = go code tt tt refl (rest _ refl refl)
-
-mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (tree : Computation) (h : Heap)
-    (from to : ℕ) (s : Core) (ty : IntTy) (a : ℤ) (is_sized : IsWordSized ty)
-    (is_a : s.register Rax ≡ to_word a) where
-  low_bits : s.register Rax % 2 ^ width ty ≡ to_bits ty a
-  low_bits = ap (λ it. it % 2 ^ width ty) is_a ∙ low_bits-to_word ty a is_sized
-
-  zero_extended : s.register Rax % 2 ^ bits_in (an_int ty) ≡ to_bits ty a
-  zero_extended = ap (λ it. s.register Rax % 2 ^ it) (width_is_power ty is_sized).3 ∙ low_bits
-
-  counted : (test : ℕ → Bool) (result : Value)
-      → some (int ty (pos (count_places (width ty) test))) ≡ some result
-      → WithValue aim tree h to s result
-      → WithWord aim tree h to s (count_places (width ty) test)
-  counted test result gives rest t keeps has_count =
-      let same : int ty (pos (count_places (width ty) test)) ≡ result = cc only gives in
-      rest t keeps (
-        rw (has_count, ← same)
-          (count_represents (PublicIn this h.shared) ty _ is_sized (few_places (width ty) test)))
-
-  run_reverse_in : (operator : UnaryOp) (result : Value)
-      → ReverseIn operator (an_int ty) at from to
-      → some (int ty (from_bits ty (reversed operator (width ty) (to_bits ty a)))) ≡ some result
+    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {rsp : ℕ} {locals : Locals}
+    (ready : Ready scope rsp locals h.shared (kept s)) where
+  run_mul_add : (kind : Scalar) (mode : Mode) (left right addend : Operand) (a b c result : Value)
+      → FusedMulAdd this.plan kind left right addend at from to
+      → scalar_of a ≡ some kind
+      → Expressions.read (the_context this) locals left ≡ some a
+      → Expressions.read (the_context this) locals right ≡ some b
+      → Expressions.read (the_context this) locals addend ≡ some c
+      → mul_add_value mode a b c ≡ some result
       → WithValue aim tree h to s result
       → At aim tree h from s
-  run_reverse_in operator result code gives rest =
-      let bits = reversed operator (width ty) (to_bits ty a) in
-      let same : int ty (from_bits ty bits) ≡ result = cc only gives in
-      run_reverse at _ operator Rax code.first (inl refl) λ t changes is_reversed.
-        run_shift_right_by at to (is_signed ty) _ code.rest λ u keeps is_shifted.
-          rest u (keeps ∙ changes.keeps) (
-            subst (Represents (PublicIn this h.shared) (u.register Rax)) same
-              (fits-from_bits ty bits (reversed-lt operator (width ty) (to_bits ty a)),
-                is_shifted
-                  ∙ ap (λ it. shift_right (is_signed ty) it ((64 - bits_in (an_int ty)) % 64))
-                      is_reversed
-                  ∙ reversed_in_word operator ty (s.register Rax) is_sized
-                  ∙ ap (λ it. to_word (from_bits ty (reversed operator (width ty) it))) low_bits,
-                is_sized))
+  run_mul_add (a_float format) mode left right addend a b c result code has_kind has_a has_b has_c
+        applies rest =
+      run_load_scalar at _ ready Rax left a code.first.first has_a λ p is_a.
+        go code.first.rest tt tt refl
+          let t = set_xmm Xmm1 p (set_register Rax p s) in
+            run_load_scalar at _ {s = t} ready Rax right b code.rest.first.first has_b λ q is_b.
+              go code.rest.first.rest tt tt refl (
+                run_load_scalar at _ {s = set_xmm Xmm2 q (set_register Rax q t)} ready Rax addend c
+                  code.rest.rest.first.first has_c
+                  λ r is_c.
+                    let (has_p, has_q, has_r, represents) =
+                      mul_add_agrees (PublicIn this h.shared) mode format a b c result p q r
+                        has_kind is_a is_b is_c applies in
+                    let precision = precision_of format in
+                    let total =
+                      Arithmetic.mul_add format (of_bits format p) (of_bits format q)
+                        (of_bits format r) in
+                    let same : Arithmetic.mul_add (format_of precision) (float_in precision p)
+                          (float_in precision q) (float_in precision r)
+                        ≡ total =
+                      λ i.
+                        Arithmetic.mul_add (format_of-precision_of format i)
+                          (float_in-pattern format p has_p i) (float_in-pattern format q has_q i)
+                          (float_in-pattern format r has_r i) in
+                    go code.rest.rest.first.rest tt tt refl (
+                      go_any code.rest.rest.rest.first tt tt λ bits has_float.
+                        run_from_xmm at to format total code.rest.rest.rest.rest
+                          (mul_add_fits format (of_bits format p) (of_bits format q)
+                            (of_bits format r))
+                          (subst (HasFloat precision bits) same has_float)
+                          λ word is_result. as_word s word result (represents word is_result) rest))
+  run_mul_add _ _ _ _ _ _ _ _ _ never _ _ _ _ _ _ = absurd never
 
-  pub run_on_bits : (operator : UnaryOp) (result : Value)
-      → IsOnBits operator
-      → IntegerUnary operator (an_int ty) at from to
-      → unary_value operator (int ty a) ≡ some result
-      → WithValue aim tree h to s result
-      → At aim tree h from s
-  run_on_bits leading_zeros result _ code gives rest =
-      run_zero_extend at _ (int_width ty) code.first (
-        go_any code.rest.first tt tt λ count counts. go code.rest.rest tt tt refl (
-          counted (is_above (to_bits ty a)) result gives rest _ refl (
-            rw (counts, zero_extended, (width_is_power ty is_sized).3)
-              (leading_in_word (width ty) _ (word_width ty is_sized) (to_bits-lt ty a)))))
-  run_on_bits trailing_zeros result _ code gives rest =
-      run_mask at _ Or Rax _ code.first (omega only (two-pow-pos (bits_in (an_int ty)))) (λ _ _. tt)
-        λ _. go_any code.rest tt tt λ count counts.
-          counted (is_under (to_bits ty a)) result gives rest _ refl (
-            counts
-            ∙ trailing_in_word ty (s.register Rax) is_sized
-            ∙ ap (λ it. count_places (width ty) (is_under it)) low_bits)
-  run_on_bits count_ones result _ code gives rest = run_zero_extend at _ (int_width ty) code.first (
-      go_any code.rest tt tt λ count counts.
-        counted (bit_at (to_bits ty a)) result gives rest _ refl (
-          rw (counts, zero_extended)
-            (ones_in_places (width ty) 64 _ (word_width ty is_sized) (to_bits-lt ty a))))
-  run_on_bits swap_bytes result _ code gives rest = run_reverse_in swap_bytes result code gives rest
-  run_on_bits reverse_bits result _ code gives rest =
-      run_reverse_in reverse_bits result code gives rest
-  run_on_bits (UnaryOp.abs _) _ never _ _ _ = absurd never
-  run_on_bits _ _ _ code _ _ = absurd code
-
-  mod _ (b : ℤ) (is_b : s.register Rcx ≡ to_word b) where
-    run_rotate : (to_the_left : Bool)
-        → Rotate to_the_left (an_int ty) at from to
-        → ((t : Core)
-            → kept t ≡ kept s
-            → t.register Rax % 2 ^ width ty
-              ≡ funneled to_the_left
-                  (width ty)
-                  (s.register Rax)
-                  (s.register Rax)
-                  (modulo b (width ty))
-            → At aim tree h to t)
-        → At aim tree h from s
-    run_rotate to_the_left code rest =
-        let (is_amount, is_short) = limited_amount ty b is_sized in
-        go code.first tt tt refl (
-          go code.rest.first tt tt refl (
-            run_funnel at to to_the_left ty code.rest.rest is_sized (rw (is_b, is_amount) is_short)
-              λ t changes is_funneled. rest t changes.keeps (is_funneled ∙ rw (is_b, is_amount))))
-
-    has_bits : (t : Core) (bits : ℕ) (result : Value)
-        → some (int ty (from_bits ty bits)) ≡ some result
-        → bits < 2 ^ width ty
-        → t.register Rax % 2 ^ width ty ≡ bits
-        → InLowBits ty t result
-    has_bits _ bits _ gives is_below same = (from_bits ty bits, cc only gives,
-        fits-from_bits ty bits is_below, same ∙ sym (to_bits-from_bits ty bits is_below))
-
-    low_mask : s.register Rcx % 2 ^ width ty ≡ to_bits ty b
-    low_mask = ap (λ it. it % 2 ^ width ty) is_b ∙ low_bits-to_word ty b is_sized
-
-    run_in_low_bits : (operator : BinaryOp) (result : Value)
-        → MoveBits operator (an_int ty) at from to
-        → fits ty a ≡ true
-        → int_binary operator ty a b ≡ some result
-        → ((t : Core) → kept t ≡ kept s → InLowBits ty t result → At aim tree h to t)
-        → At aim tree h from s
-    run_in_low_bits (shl mode) result code _ gives rest =
-        let product = a *ℤ pos (2 ^ modulo b (width ty)) in
-        go code.first tt tt refl (
-          go code.rest tt tt refl (
-            rest _ refl (Mir.wrap ty product,
-              shift_found mode ty b (λ amount. Mir.wrap ty (a *ℤ pos (2 ^ amount))) result gives,
-              fits-wrap ty product,
-              rw (is_a, is_b, (limited_amount ty b is_sized).0, shift_left-to_word a _)
-                (low_bits-to_word ty product is_sized ∙ sym (to_bits-wrap ty product)))))
-    run_in_low_bits (shr mode) result code a_fits gives rest =
-        let amount = modulo b (width ty) in
-        go code.first tt tt refl (
-          run_shift_right at to (is_signed ty) code.rest λ t keeps is_shifted.
-            rest t keeps (floor_div a (2 ^ amount),
-              shift_found mode ty b (λ it. floor_div a (2 ^ it)) result gives,
-              fits-floor_div ty a (2 ^ amount) a_fits,
-              ap (λ it. it % 2 ^ width ty)
-                  (is_shifted
-                    ∙ rw (is_a, is_b, (limited_amount ty b is_sized).0)
-                        (shift_right-to_word (is_signed ty) a amount
-                          (fits_word ty a is_sized a_fits)))
-                ∙ low_bits-to_word ty (floor_div a (2 ^ amount)) is_sized))
-    run_in_low_bits rotate_left result code _ gives rest = run_rotate true code λ t keeps same.
-        rest t keeps (
-          has_bits t _ result gives (from_places-lt (width ty) _) (
-            same
-            ∙ funneled_left (width ty) _ b (omega only (limited_amount ty b is_sized).1)
-            ∙ ap (λ it. rotated_right (width ty) it (modulo (neg_ℤ b) (width ty))) low_bits))
-    run_in_low_bits rotate_right result code _ gives rest = run_rotate false code λ t keeps same.
-        rest t keeps (
-          has_bits t _ result gives (from_places-lt (width ty) _) (
-            same
-            ∙ funneled_right (width ty) _ _ (limited_amount ty b is_sized).1
-            ∙ ap (λ it. rotated_right (width ty) it (modulo b (width ty))) low_bits))
-    run_in_low_bits bit_deposit result code _ gives rest =
-        run_move_by_mask at to true code λ t changes same. rest t changes.keeps (
-          has_bits t _ result gives (from_places-lt (width ty) _) (
-            ap (λ it. it % 2 ^ width ty) same
-            ∙ deposited_in_word (width ty) _ _ (word_width ty is_sized)
-            ∙ ap₂ (deposited (width ty)) low_bits low_mask))
-    run_in_low_bits carryless_mul result code _ gives rest =
-        run_carryless_product at to code λ t changes same. rest t changes.keeps (
-          has_bits t _ result gives (from_places-lt (width ty) _) (
-            carryless_in_words (width ty) _ _ _ _ (word_width ty is_sized) same
-            ∙ ap₂ (carryless_product (width ty)) low_bits low_mask))
-    run_in_low_bits bit_extract result code _ gives rest =
-        run_zero_extend at _ (int_width ty) code.first (
-          run_move_by_mask at to false code.rest λ t changes same. rest t changes.keeps (
-            has_bits t _ result gives (extracted-lt (width ty) _ _) (
-              ap (λ it. it % 2 ^ width ty)
-                (same ∙ ap (λ it. extracted 64 it (s.register Rcx)) zero_extended)
-              ∙ extracted_in_word (width ty) _ _ (word_width ty is_sized) (to_bits-lt ty a)
-              ∙ ap (extracted (width ty) (to_bits ty a)) low_mask)))
-    run_in_low_bits _ _ code _ _ _ = absurd code
-
-mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} (ty : IntTy) (a b : ℤ) (is_sized : IsWordSized ty) where
-  pub run_move_bits : (operator : BinaryOp) (result : Value)
-      → (MoveBits operator (an_int ty) ▹ Extend (an_int ty)) at from to
-      → fits ty a ≡ true
-      → (s.register Rax ≡ to_word a) × (s.register Rcx ≡ to_word b)
-      → int_binary operator ty a b ≡ some result
-      → WithValue aim tree h to s result
-      → At aim tree h from s
-  run_move_bits operator result code a_fits are_words gives rest =
-      run_in_low_bits at aim tree h from _ s ty a is_sized are_words.0 b are_words.1 operator result
-        code.first a_fits gives
-        λ t keeps (n, same, does_fit, is_low). assuming λ _ words.
-          run_extend at to (an_int ty) code.rest (
-            rest _ keeps (
-              subst (Represents (PublicIn this h.shared) (extend_int ty (t.register Rax))) same
-                (does_fit, extend_int-low_bits ty n _ is_sized does_fit (words.register Rax) is_low,
-                  is_sized)))
+pub mul_add_computes :
+    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
+    (from to : ℕ) (mode : Mode) (ty : Ty) (left right addend : Operand)
+    → MulAddValue this.plan ty left right addend at from to
+    → Computes aim scope from to (mul_add mode ty left right addend)
+mul_add_computes at {this} aim scope from to mode ty left right addend code =
+    let value_of = Expressions.read (the_context this) in
+    computes at aim scope from to (mul_add mode ty left right addend) mode
+      (λ locals. bind (read_as (the_context this) locals ty left) λ a.
+        bind (value_of locals right) λ b. bind (value_of locals addend) (mul_add_value mode a b))
+      (λ locals.
+        regroup_three (read_as (the_context this) locals ty left) (value_of locals right)
+          (value_of locals addend) (mul_add_value mode) (gives_in mode))
+      λ locals _ _ _ result ready is_result rest.
+        let (a, has_a, after_a) =
+          bind_found (read_as (the_context this) locals ty left) _ is_result in
+        let (b, has_b, after_b) = bind_found (value_of locals right) _ after_a in
+        let (c, has_c, applies) =
+          bind_found (value_of locals addend) (mul_add_value mode a b) after_b in
+        let (is_read, is_kind) = read_scalar this locals ty left a has_a in
+        run_mul_add at to ready _ mode left right addend a b c result code.code (is_kind code.fact)
+          is_read has_b has_c applies rest

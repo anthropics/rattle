@@ -1,253 +1,390 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Named blocks of `use` lines in a header (docs/packaging.md §1.1).
+//! Named blocks: the names that antt makes in them, and what a line gives to their names.
 
-use super::modules::{Tree, roots_checked};
 use crate::hash::Map;
 use crate::session::{CheckOptions, Checked, MemoryModules, Status, check_with};
 
-const DEFS: &str =
-    "pub data ℕ : Type 0 where\n  zero : ℕ\n\npub record Bag : Type 0 where\n  pub size : ℕ\n";
-const CARD: &str = "from L.Defs use ℕ, zero, Bag\n\nunfoldable pub card : Bag → ℕ\ncard x = x.size\n\nunfoldable pub size : Bag → ℕ\nsize x = zero\n\nunfoldable pub Bag-empty : Bag\nBag-empty = record { size = zero }\n";
-const BAG: &str = "mod Bag where\n  unfoldable pub from L.Card use card, Bag-empty as empty\n";
+const BASE: &str = "pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-/// Checks `entry` as the module `name`, beside the two above and `more`.
-fn run(more: &[(&str, &str)], name: &str, entry: &str) -> Checked {
-    let all = [
-        ("L.Defs", DEFS),
-        ("L.Card", CARD),
-        ("L.At", "mod At (A : Type 0) where\n"),
-    ];
-    let map: Map<String, String> = (all.iter().chain(more))
-        .map(|(n, s)| (n.to_string(), s.to_string()))
-        .collect();
-    let (entry, name) = (entry.to_string(), name.to_string());
+infix 4 ◌≡◌
+abbrev pub ◌≡◌ {a} : {A : Type a} → A → A → Type a
+◌≡◌ {A = A} x y = Path A x y
+
+abbrev pub refl {a} : {A : Type a} → {x : A} → x ≡ x
+refl {x = x} = λ i. x
+
+pub record Some : Type 0 where
+  pub n : ℕ
+";
+const USE: &str = "from lib.Base use ℕ, zero, suc, ◌≡◌, refl, Some\n";
+const LINE: &str = "from lib.Base use ℕ, zero, suc, ◌≡◌, refl, Some
+mod Line {ℓ} (a : ℕ) where
+
+abbrev pub top : ℕ
+top = a
+
+pub mod X {κ} (b : ℕ) where
+  abbrev pub f : ℕ → ℕ
+  f zero = a
+  f (suc _) = b
+
+  abbrev pub T : Type ((ℓ ⊔ κ) + 1)
+  T = Type ℓ → Type κ
+
+  instance abbrev pub some : Some
+  some = record { n = b }
+
+  pub mod Y (c : ℕ) where
+    abbrev pub g : ℕ
+    g = f c
+
+  pub from Y use g
+";
+
+fn run(entry: &str, more: &[(&str, &str)]) -> (Checked, String) {
+    let all = [("lib.Base", BASE), ("lib.Line", LINE)];
+    let all = all.iter().chain(more);
+    let map = Map::from_iter(all.map(|(name, text)| (name.to_string(), text.to_string())));
+    let entry = format!("{USE}{entry}");
     antt_terms::with_large_stack(move |stack| {
-        let opts = CheckOptions::on(stack);
-        check_with(&entry, &name, &mut MemoryModules(map), opts)
+        let c = check_with(
+            &entry,
+            "lib.App",
+            &mut MemoryModules(map),
+            CheckOptions::on(stack),
+        );
+        let print = antt_text::session::print_items(&c.globals, &c.own_items(), stack);
+        (c, print.expect("it prints"))
     })
 }
 
-/// What stopped the text, or its first error; empty if it is accepted.
-fn refusal(more: &[(&str, &str)], name: &str, entry: &str) -> String {
-    let c = run(more, name, entry);
-    let rejected = c.decls.iter().filter(|d| d.status != Status::Admitted);
-    let first = (c.stopped.iter())
-        .chain(rejected.flat_map(|d| &d.errors))
-        .next();
-    first.map_or(String::new(), |e| e.message.to_string())
+/// The kind and the words of the first refusal; empty if all is admitted.
+fn refusal(text: &str) -> (String, String) {
+    let (c, _) = run(text, &[]);
+    if let Some(stopped) = &c.stopped {
+        return ("stopped".into(), format!("{stopped:?}"));
+    }
+    let refused = c.decls.iter().find(|d| d.status != Status::Admitted);
+    refused.map_or_else(Default::default, |d| match d.errors.first() {
+        Some(e) => (e.kind.name(), e.words().replace("`X.", "`")),
+        None => (d.status.name().into(), String::new()),
+    })
 }
 
-#[test]
-fn it_gathers_names_under_one() {
-    const X: &str = "\nx : L.Defs.ℕ\nx = Bag.card Bag.empty\n";
-    for accepted in [
-        format!("{BAG}{X}"),
-        format!("{BAG}\ninfixl 6 ◌-◌\ninfix 9 -◌\n◌-◌ : ⊥ → ⊥ → ⊥\na - b = a\n\n-◌ : ⊥ → ⊥\n- a = a\n\nx : ⊥ → ⊥\nx a = a - a\n\ny : ⊥ → ⊥\ny a = - a\n"),
-        "mod Dec where\n  pub from L.Defs use zero\nmod M where\n  x : Dec ⊥ → L.Defs.ℕ\n  x _ = Dec.zero\n".into(),
-        format!(
-            "mod Bag where\n  pub from L.Card use card,\n    Bag-empty as empty\nfrom Bag use card\n{X}"
-        ),
-        format!("{BAG}\nx : L.Defs.ℕ\nx = L.Card.size Bag.empty\n"),
-        // (beside the type, whose members come first; a line below may go through it)
-        format!("from L.Defs use ℕ, Bag\n{BAG}{X}\ny : Bag → ℕ\ny = Bag.size\n"),
-        format!("{BAG}from Bag use card\n\nx : L.Defs.ℕ\nx = card Bag.empty\n"),
-        format!(
-            "from L.Defs use ℕ, zero\n{BAG}\nz : Id ℕ (Bag.card Bag.empty) zero\nunfolding Bag.card Bag.empty\nz = refl\n"
-        ),
-        // (the file's names, its own and a block's above head its paths)
-        format!("use L.Card as C\nmod Bag where\n  pub from C use card, Bag-empty as empty\n{X}"),
-        format!("mod Bag where\n  use L.Card as C\n  pub from C use card, Bag-empty as empty\n{X}"),
-        format!("{BAG}mod A where\n  pub from Bag use card\n\nx : L.Defs.ℕ\nx = A.card Bag.empty\n"),
-        format!("mod P {{u}} (A : Type u) where\n{BAG}\nx : A → A\nx a = a\n"),
-        format!(
-            "mod P where\nmod P where\n  pub from L.Card use card\n{BAG}\nx : L.Defs.ℕ\nx = P.card Bag.empty\n"
-        ),
-    ] {
-        assert_eq!(refusal(&[], "P", &accepted), "", "{accepted}");
-    }
-    for (refused, with) in [
-        (
-            format!("mod Bag where\n  from L.Card use card, Bag-empty as empty\n{X}"),
-            "has no `card`",
-        ),
-        (
-            format!("{BAG}use L.Defs\n"),
-            "stands at the top of its file",
-        ),
-        (format!("{BAG}mod Kid\n"), "stands at the top of its file"),
-        (format!("use L.Card as Bag\n{BAG}"), "is already a name"),
-        (
-            "mod B where\n  pub use L.Card\n".into(),
-            "by the header alone",
-        ),
-        ("mod B where\n  use L.At ..\n".into(), "cannot bring syntax"),
-        (
-            "mod B where\n  from L use syntax ⟦◌⟧\n".into(),
-            "cannot bring syntax",
-        ),
-    ] {
-        let why = refusal(&[], "P", &refused);
-        assert!(!why.is_empty() && why.contains(with), "{refused}: {why}");
-    }
+#[track_caller]
+fn admitted(text: &str) {
+    assert_eq!(refusal(text), Default::default(), "{text}");
 }
 
-#[test]
-fn others_reach_it_through_its_parent() {
-    let public = format!("pub from L.Defs use ℕ, Bag\npub {BAG}");
-    let (shown, private) = ([("L.P", &*public)], [("L.P", BAG)]);
-    let terms = "\nx : L.Defs.ℕ\nx = L.P.Bag.card L.P.Bag.empty\n";
-    let lines = "use L.P.Bag as B\nfrom L.P.Bag use card\n\nx : L.Defs.ℕ\nx = card B.empty\n";
-    for text in [terms, lines] {
-        assert_eq!(refusal(&shown, "M", text), "");
-        assert_eq!(refusal(&private, "L.P.Below", text), "");
-        let why = refusal(&private, "M", text);
-        assert!(why.contains("private to `L.P`"), "{why}");
-    }
-    // (the type's members come first there too, and a glob brings the type alone)
-    let member = "from L.P.Bag use size\n\nx : L.P.ℕ\nx = size L.P.Bag.empty\n";
-    assert_eq!(refusal(&shown, "M", member), "");
-    let globbed = |more: &str| {
-        let text = format!("pub from L.P use *\n{more}\nx : ℕ\nx = Bag.size Bag.empty\n");
-        refusal(&shown, "L", &text)
-    };
-    assert_ne!(globbed(""), "");
-    assert_eq!(globbed("pub use L.P.Bag\n"), "");
+/// `$f` is a name of the block inside it, and `X$f` after it. The twin has `mod _`, and `X-f` for both.
+fn twins(text: &str) -> [String; 2] {
+    let named = text.replace("X$", "X.").replace('$', "");
+    let dashed = (text.replace("X$", "$").replace('$', "X-")).replace("mod X", "mod _");
+    [named, dashed]
 }
 
-#[test]
-fn a_host_asks_it_through_the_import_of_its_file() {
-    use crate::session::entry::{Entry, ImportLine};
-    let public = format!("pub {BAG}");
-    let all = [("L.Defs", DEFS), ("L.Card", CARD), ("L.P", &*public)];
-    let mut files = MemoryModules(all.map(|(n, s)| (n.into(), s.into())).into_iter().collect());
-    antt_terms::with_large_stack(move |stack| {
-        let lines = [ImportLine::new("L.P", Default::default())];
-        let entry = Entry::open("M", &lines, &mut files, CheckOptions::on(stack)).expect("opens");
-        let card = crate::names::Name::read("card").expect("a name");
-        let rows = ["L.P.Bag", "L.P", "L.P.Gone"].map(|it| entry.named(it, &card).len());
-        assert_eq!(rows, [1, 0, 0]);
+#[track_caller]
+fn as_its_twin(text: &str) -> String {
+    let [named, dashed] = twins(text).map(|it| {
+        admitted(&it);
+        run(&it, &[]).1
     });
-}
-
-#[test]
-fn what_is_printed_reads_back() {
-    let goals = |more: &[(&str, &str)], name: &str, header: &str| {
-        let text = format!(
-            "{header}\ng : (n : L.Defs.ℕ) → Id L.Defs.ℕ (Bag.card Bag.empty) n\ng n = ?a\n\nh : (n : L.Defs.ℕ) → Id L.Defs.ℕ (Bag.card Bag.empty) n\nh Bag = ?b\n"
-        );
-        let c = run(more, name, &text);
-        let all = c.decls.iter().flat_map(|d| &d.goals);
-        Vec::from_iter(all.map(|g| g.goal.as_ref().expect("a goal").glued.clone()))
+    let less = |it: &str| {
+        let items = it
+            .split("\n\n")
+            .filter(|it| !it.contains("module.@generated"));
+        let items = Vec::from_iter(items).join("\n\n");
+        items.replace("X.", "").replace("X-", "")
     };
-    let shown = [
-        "Id ℕ (Bag.card Bag.empty) n",
-        "Id ℕ (L.Card.card L.Card.Bag-empty) Bag",
-    ];
-    assert_eq!(goals(&[], "P", BAG), shown);
-    let public = format!("pub {BAG}");
-    let globbed = goals(
-        &[("P.Uses", &public)],
-        "P",
-        "from Uses use *\nuse Uses.Bag\n",
+    assert_eq!(less(&named), less(&dashed), "{text}");
+    named
+}
+
+#[test]
+fn what_is_made_for_a_function_is_named_below_it() {
+    let print = as_its_twin(
+        "mod X (k : ℕ) where
+  pub $add : ℕ → ℕ
+  $add zero = k
+  $add (suc n) = step ($add n)
+    where
+      step : ℕ → ℕ
+      step m = suc m
+
+  mutual
+    pub $even : ℕ → ℕ
+    $even zero = k
+    $even (suc n) = $odd n
+    pub $odd : ℕ → ℕ
+    $odd zero = zero
+    $odd (suc n) = $even n
+
+  pub $at : $add zero ≡ k
+  unfolding $add
+  $at = refl
+
+  pub $by : $even zero ≡ $even zero
+  $by = unfold $even in refl {x = k}
+
+add : ℕ → ℕ
+add n = step n
+  where
+    step : ℕ → ℕ
+    step m = X$add m m
+
+after : X$add zero zero ≡ zero
+unfolding X$add
+after = refl
+
+too : X$odd zero (suc zero) ≡ zero
+unfolding X$even
+too = refl
+",
     );
-    assert_eq!(globbed[0], shown[0]);
-    let covered = "from L.Defs use Bag\nmod Bag where\n  pub from L.Card use size\n";
-    let warned = run(&[], "P", covered).header_warnings;
-    assert_eq!(
-        Vec::from_iter(warned.iter().map(crate::report::header_warning_text)),
-        [
-            "`Bag.size` means the member of `Bag`, not the name in the block `mod Bag … where`: to reach that, give another name in the block"
-        ]
-    );
-}
-
-/// A project in which `L.P` is empty, and `L.Over` names what it is to pass on.
-fn tree(tag: &str) -> Tree {
-    let over = "use L.P.Bag\n\nx : L.Defs.ℕ\nx = Bag.card Bag.empty\n";
-    let files = [
-        ("antt-project.json", r#"{"name":"L"}"#),
-        ("src/Defs.antt", DEFS),
-        ("src/Card.antt", CARD),
-        ("src/P.antt", ""),
-        ("src/Over.antt", over),
-    ];
-    Tree::new(tag, &files)
-}
-
-#[test]
-fn its_lines_are_imports_of_its_file() {
-    let tree = tree("block-cache");
-    let text = format!("pub {BAG}\nx : Type 1\nx = Type 0\n");
-    let elaborated = || {
-        let (accepted, modules) = roots_checked(&tree, &["Over"], true);
-        let anew = modules.into_iter().filter(|it| !it.1);
-        (accepted, Vec::from_iter(anew.map(|it| it.0)).join(" "))
-    };
-    let write = |text: String| std::fs::write(tree.path("src/P.antt"), text).expect("written");
-    write(text.clone());
-    assert_eq!(elaborated().1, "L.Card L.Defs L.Over L.P");
-    assert_eq!(elaborated(), (true, String::new()));
-    write(format!("-- one more line\n{text}"));
-    assert_eq!(elaborated(), (true, "L.P".into()));
-    write(text.replace("card, ", "size as card, "));
-    assert_eq!(elaborated(), (true, "L.Over L.P".into()));
-    write(text.replace("card, ", ""));
-    assert!(!elaborated().0);
-}
-
-#[test]
-fn its_file_answers_for_the_axioms_that_it_passes_on() {
-    let tree = tree("block-axiom");
-    let (path, dir) = (tree.path("src/P.antt"), tree.path("cache"));
-    antt_terms::with_large_stack(move |stack| {
-        for cache in [None, Some(crate::session::Cache { dir, threads: 0 })] {
-            let opts = CheckOptions {
-                cache,
-                session_wanted: false,
-                ..CheckOptions::on(stack)
-            };
-            let text = "pub mod B where\n  pub from Prim.Axiom use lem\n";
-            let checked = crate::session::check_path(&path, text, opts);
-            assert_eq!((checked.accepted(), checked.not_accepted.len()), (false, 1));
-        }
-    });
-}
-
-/// A file outside the sources is read under the root's name, and still by the root's `mod` lines.
-#[test]
-fn the_formatter_reads_fixities_through_it() {
-    let tree = tree("inline-fixities");
-    let plus = "from L.Defs use ℕ\n\ninfixl 6 ◌+◌\npub ◌+◌ : ℕ → ℕ → ℕ\na + b = a\n";
-    std::fs::write(tree.path("src/Card.antt"), plus).expect("written");
-    let text = "mod N where\n  pub from L.Card use ◌+◌\nfrom N use ◌+◌\n\nx = a + b\n";
-    for file in ["src/P.antt", "Scratch.antt"] {
-        let (natives, stack) = (Default::default(), antt_terms::StackBudget::UNLIMITED);
-        let all = crate::session::operators::of_file(&tree.path(file), text, natives, stack);
-        let plus = all.expect("found").into_iter().find(|it| it.0 == "◌+◌");
-        assert!(plus.is_some_and(|it| it.1.is_some()), "{file}");
+    for name in ["X.add.@where.step", "@{X.add}", "@{X.even,X.odd}", "@{add}"] {
+        assert!(print.contains(name), "{name}: {print}");
     }
-    let (natives, stack) = (Default::default(), antt_terms::StackBudget::UNLIMITED);
-    let text =
-        "from L.Card use ◌+◌\n\nx = a + b\n\nmod _ where\n  from package.L.Defs use ℕ as L\n";
-    let all = crate::session::operators::of_file(&tree.path("src/P.antt"), text, natives, stack);
-    let plus = all.expect("found").into_iter().find(|it| it.0 == "◌+◌");
-    assert!(plus.is_some_and(|it| it.1.is_some()));
-    let text = "mod B where\n  pub neg◌ : L → L\n\nv = B.neg a\n";
-    let all = crate::session::operators::of_file(&tree.path("src/P.antt"), text, natives, stack);
-    assert!(all.expect("found").contains(&("B.neg".to_string(), None)));
-    let text = "mod X where\n  mod Y where\n    pub ∥◌∥ : L → L\n  from Y use ∥◌∥\n  x = ∥ a ∥\n";
-    let all = crate::session::operators::of_file(&tree.path("src/P.antt"), text, natives, stack);
-    assert!(all.is_ok(), "{all:?}");
 }
 
 #[test]
-fn the_formatter_keeps_the_order_of_its_lines() {
-    let text = "from A use b\nfrom A use a\n\npub  mod B   where\n     pub from D use x\n\n     pub from C use z\n     pub from C use y\nmod E where\n  use F\n";
-    let formatted = crate::fmt::format(text, antt_terms::StackBudget::UNLIMITED);
-    assert_eq!(
-        formatted.expect("it parses"),
-        "from A use a, b\npub mod B where\n  pub from D use x\n  pub from C use z\n  pub from C use y\nmod E where\n  use F\n"
+fn what_is_derived_for_a_type_is_named_below_it() {
+    let print = as_its_twin(
+        "mod X (A : Type 0) where
+  pub data $L : Type 0 where
+    $nil : $L
+    $cons : A → $L → $L
+
+  mutual
+    pub data $E : Type 0 where
+      $ez : $E
+      $es : $O → $E
+    pub data $O : Type 0 where
+      $os : $E → $O
+
+  pub data $C : Type 0 where
+    $base : $C
+    $loop : (i : 𝕀) → $C [ i = 0 ↦ $base | i = 1 ↦ $base ]
+
+  pub record $R : Type 0 where
+    pub it : $L
+    pub same : it ≡ it
+
+  pub $len : $L → ℕ
+  $len $nil = zero
+  $len ($cons _ l) = suc ($len l)
+
+  pub $two : $L → ℕ
+  $two $nil = zero
+  $two ($cons _ $nil) = zero
+  $two ($cons _ ($cons _ l)) = suc ($two l)
+
+  pub $below : $L → Type 0
+  $below l = $L.Below {0} (λ _. ℕ) l
+
+  abbrev $mk : $L → $R
+  $mk l = record { it = l; same = refl }
+
+  open $mk $nil use it
+
+  pub $opened : $L
+  $opened = it
+
+len : X$L ℕ → ℕ
+len X$nil = zero
+len (X$cons n l) = suc (len l)
+
+depth : X$E ℕ → ℕ
+depth e = elim e as (λ _. ℕ) (λ _. ℕ) [ X$ez ↦ zero | X$es (_ → h) ↦ suc h | X$os (_ → h) ↦ h ]
+
+field : X$R ℕ → X$L ℕ
+field r = r.it
+
+apart : (l : X$L ℕ) → Id (X$L ℕ) l l → Type 0
+apart l = X$L.NoConfusion {0} ℕ ℕ l l
+",
     );
+    for name in ["X.L.Below", "X.L.ap_cons", "X.R.it", "X.O.no_confusion"] {
+        assert!(print.contains(name), "{name}: {print}");
+    }
+}
+
+#[test]
+fn a_constructor_is_found_by_its_bare_name() {
+    let d = "mod X where\n  pub data D : Type 0 where\n    on : D\n    off : D\n\n";
+    admitted(&format!(
+        "{d}a : X.D\na = X.D.on\n\nb : X.D → X.D\nb X.D.on = X.off\nb X.off = X.D.on\n"
+    ));
+    let near = refusal(&format!(
+        "{d}from X use D\n\nb : D → D\nb on = D.on\nb _ = D.on\n"
+    ))
+    .1;
+    assert!(near.contains("write `on`"), "{near}");
+}
+
+#[test]
+fn what_a_block_keeps_is_held_on_terms() {
+    let x =
+        "pub mod X where\n  secret : ℕ\n  secret = zero\n\n  data S : Type 0 where\n    s : S\n\n";
+    let each = [
+        "  abbrev pub f : ℕ\n  f = secret\n",
+        "  pub f : secret ≡ secret\n  f = refl\n",
+        "  abbrev pub f : ℕ\n  f = g\n    where\n      g : ℕ\n      g = secret\n",
+        "  abbrev K : {A : Type 0} → A → Type 0\n  K {A = A} _ = A\n\n  abbrev t : S\n  t = s\n\n  pub f : (x : _) → x ≡ t → ℕ\n  f _ _ = zero\n",
+        "  P : ℕ → Type 0\n  P _ = ℕ\n\n  p : P secret\n  unfolding P\n  p = zero\n\n  abbrev pub f : _\n  f = p\n",
+    ];
+    for it in each {
+        let named = refusal(&format!("{x}{it}"));
+        let unnamed = refusal(&format!("{}{it}", x.replace("pub mod X", "mod _")));
+        assert!(!named.0.is_empty(), "{it}");
+        assert_eq!(named, unnamed, "{it}");
+    }
+}
+
+#[test]
+fn a_field_or_a_child_is_not_a_blocks_item() {
+    let kid = "from lib.Base use ℕ, zero\n\npub k : ℕ\nk = zero\n\npub mod X where\n  pub f : ℕ\n  f = zero\n";
+    let text = "pub mod Kid\n\npub record X : Type 0 where\n  pub it : ℕ\n\npub mod X where\n  abbrev pub get : X → ℕ\n  get r = r.it\n\nabbrev pub a : X → ℕ\na r = X.get r\n\npub b : (r : X) → X.it r ≡ Kid.k → Kid.X.f ≡ X.get r → ℕ\nb _ _ _ = zero\n";
+    let (c, _) = run(text, &[("lib.App.Kid", kid)]);
+    assert!(c.accepted(), "{:?} {:?}", c.stopped, c.decls);
+}
+
+#[test]
+fn a_line_gives_the_parameters_from_the_outermost_block_on() {
+    let (one, two, three) = ("(suc zero)", "(suc (suc zero))", "(suc (suc (suc zero)))");
+    let each = [
+        format!("use lib.Line {{0}} {one} as L\n\nt : L.X.f {{0}} {two} zero ≡ {one}\nt = refl\n"),
+        format!(
+            "use lib.Line {{0}} {one} as L\n\nt : L.X.Y.g {{0}} {two} {three} ≡ {two}\nt = refl\n"
+        ),
+        format!(
+            "from lib.Line.X {{0, 1}} {one} {two} use f, g, T\n\nt : f zero ≡ {one}\nt = refl\n\nu : g zero ≡ {one}\nu = refl\n\nv : T\nv A = Type 0\n"
+        ),
+        format!(
+            "from lib.Line.X.Y {{0, 1}} {one} {two} {three} use g\n\nt : g ≡ {two}\nt = refl\n"
+        ),
+        format!(
+            "from lib.Line.X {{0, 1}} {one} {two} use f\n\nt : f (suc zero) ≡ {two}\nt = refl\n"
+        ),
+        format!(
+            "from lib.Line.X {{0, 1}} {one} {two} use some\n\nabbrev n : ⦃s : Some⦄ → ℕ\nn ⦃s⦄ = s.n\n\nt : n ≡ {two}\nt = refl\n"
+        ),
+        format!("from lib.Line.X {{0, 1}} use T\n\nv : T {one} {two}\nv A = Type 0\n"),
+    ];
+    each.iter().for_each(|it| admitted(it));
+    let other =
+        format!("from lib.Line.X {{0, 1}} {one} {two} use f\n\nt : f zero ≡ {two}\nt = refl\n");
+    assert_eq!(refusal(&other).0, "TypeMismatch");
+}
+
+#[test]
+fn a_line_in_the_file_gives_what_the_place_does_not_share() {
+    let x = "mod App {ℓ} (a : ℕ) where
+
+abbrev top : ℕ
+top = a
+
+mod _ (b : ℕ) where
+  abbrev pub mid : ℕ
+  mid = b
+
+  mod X {κ} (c : ℕ) where
+    abbrev pub f : ℕ → ℕ
+    f zero = a
+    f (suc zero) = b
+    f (suc (suc _)) = c
+
+  use X {0} zero as In
+
+  inside : In.f (suc zero) ≡ b
+  inside = refl
+
+";
+    admitted(&format!(
+        "{x}from X {{0}} top zero use f\n\nt : f zero ≡ f (suc zero)\nt = refl\n\nu : X.f {{0}} a zero zero ≡ a\nu = refl\n"
+    ));
+}
+
+#[test]
+fn a_pattern_of_a_block_takes_its_parameters_from_the_type() {
+    let x = "mod X (A : Type 0) where
+  pub data L : Type 0 where
+    nil : L
+    cons : A → L → L
+
+  pattern abbrev pub one : A → L
+  one a = cons a nil
+
+";
+    admitted(&format!(
+        "{x}from X ℕ use L, one, nil, cons\n\nf : L → ℕ\nf (one a) = a\nf _ = zero\n"
+    ));
+    admitted(&format!("{x}f : X.L ℕ → ℕ\nf (X.one a) = a\nf _ = zero\n"));
+}
+
+#[test]
+fn a_refusal_in_a_block_reads_as_in_an_unnamed_one() {
+    let d = "  data D : Type 0 where\n    on : D\n    up : D → D\n\n";
+    let each = [
+        "  f : D → ℕ\n  f on = k\n",
+        "  f : D → ℕ\n  f on = k\n  f (up d) = f (up d)\n",
+        "  f : D → ℕ\n  f on = k\n  f (up d) = f d\n  f on = k\n",
+        "  mutual\n    f : D → ℕ\n    f d = g d\n    g : D → ℕ\n    g d = f d\n",
+        "  f : D → ℕ\n  f = elim [ on ↦ k ]\n",
+        "  f : D → ℕ\n  f (on d) = k\n  f _ = k\n",
+        "  f : D → ℕ\n  f d = g\n    where\n      g : ℕ\n      g = f d\n",
+        "  data E : D → Type 0 where\n    e : E on\n\n  f : (d : D) → E d → ℕ\n  f (up d) e = k\n",
+        "  f : D ≡ D\n  f = on\n",
+        "  f : {d : D} → ℕ\n  f = k\n\n  g : ℕ\n  g = f\n",
+    ];
+    for it in each {
+        let [named, unnamed] =
+            ["mod X", "mod _"].map(|b| refusal(&format!("{b} (k : ℕ) where\n{d}{it}")));
+        assert!(!named.0.is_empty(), "{it}");
+        assert_eq!(named, unnamed, "{it}");
+    }
+}
+
+#[test]
+fn a_tactic_takes_a_blocks_names() {
+    as_its_twin(
+        "mod X (k : ℕ) where
+  pub $f : ℕ → ℕ
+  $f n = n
+
+  pub $law : (n : ℕ) → $f n ≡ n
+  unfolding $f
+  $law n = refl
+
+  pub $a : $f ($f k) ≡ k
+  $a = simp $law refl
+
+  pub $b : $f k ≡ k
+  $b = rw ($law k) refl
+
+c : (k : ℕ) → X$f k (X$f k k) ≡ k
+c k = simp (X$law k) refl
+
+ruleset laws = X$law
+
+d : (k : ℕ) → X$f k (X$f k k) ≡ k
+d k = simp laws refl
+",
+    );
+}
+
+/// A bundle in a named block opens the block's private names for whoever can name it, and is held to what it shows.
+#[test]
+fn a_bundle_in_a_named_block() {
+    let text = "pub data N : Type 0 where\n  z : N\n\npub mod X where\n  own : N\n  own = z\n  pub f : N\n  f = own\n  \
+        pub unfolding all = (f, own)\n  pub unfolding some = f\n\nt : Id N X.f z\nunfolding X.all\nt = refl\n";
+    let refused = antt_terms::with_large_stack(move |stack| {
+        let c = crate::session::check_file(text, stack);
+        let of = (c.decls.iter()).filter(|d| d.status != crate::session::Status::Admitted);
+        Vec::from_iter(of.map(|d| d.name.clone()))
+    });
+    assert_eq!(refused, ["X.some"]);
 }

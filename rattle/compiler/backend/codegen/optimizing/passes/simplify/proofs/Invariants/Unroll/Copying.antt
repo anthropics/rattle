@@ -2,50 +2,30 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Copying {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+mod Count {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.TheConstants use BLOCKS
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Copying use Grew
-from native.List use length
-from std.Path use ◌≡◌
 
-abbrev pub unroll-copying-copy_up_to_phis : goal.unroll-copying-copy_up_to_phis-given {0}
-unroll-copying-copy_up_to_phis = record {
-  loop-len = λ now. now.len ≤ now.insts.len;
-  loop-len-measure = λ now. now.insts.len - now.len;
+abbrev pub unroll-count-count_of : goal.unroll-count-count_of-given {0}
+unroll-count-count_of = record {
+  loop-k = λ now. now.k ≤ now.blocks.len;
+  loop-k-measure = λ now. now.k;
 }
 
-abbrev pub unroll-copying-copy_bodies : goal.unroll-copying-copy_bodies-given {0}
-unroll-copying-copy_bodies = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Grew now.out-initial.old now.out.old × (length now.origins.old ≡ BLOCKS);
-}
-
-abbrev pub unroll-copying-copy_body : goal.unroll-copying-copy_body-given {0}
-unroll-copying-copy_body = record {
-  loop-n = λ now.
-      loops.Ranged now.n-initial (λ at. now.n-initial ≤ now.n-end → at ≤ now.n-end) now.n
-        λ n-at.
-          (n-at ≤ now.blocks.len)
-          × Grew now.out-initial.old now.out.old
-          × (length now.origins.old ≡ BLOCKS);
-  loop-new = λ now.
-      loops.Ranged now.new-initial (λ at. now.new-initial ≤ now.new-end → at ≤ now.new-end) now.new
-        λ new-at. Grew now.out-initial.old now.out.old × (now.new-end ≤ now.out.old.nblocks);
-  loop-n-2 = λ now.
-      loops.Ranged now.n-initial (λ at. now.n-initial ≤ now.n-end → at ≤ now.n-end) now.n
-        λ n-2-at. Grew now.out-initial.old now.out.old × (now.new < now.out.old.nblocks);
-}
-
-abbrev pub unroll-copying-copy_loops : goal.unroll-copying-copy_loops-given {0}
-unroll-copying-copy_loops = record {
+abbrev pub unroll-count-number_on_way : goal.unroll-count-number_on_way-given {0}
+unroll-count-number_on_way = record {
   loop-k = λ now.
-      Grew now.out-initial.old now.out.old
-      × (length now.origins.old ≡ BLOCKS)
-      × (now.f.now.nblocks ≤ now.out.old.nblocks);
-  loop-k-measure = λ now. now.t.nplans - now.k;
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
 }
+
+abbrev pub unroll-count-step_of : goal.unroll-count-step_of-given {0}
+unroll-count-step_of = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+}
+
+abbrev pub unroll-count-trip_count : goal.unroll-count-trip_count-given {0}
+unroll-count-trip_count = record { loop-n = λ now. now.n ≤ 65; loop-n-measure = λ now. 65 - now.n }

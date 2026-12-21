@@ -1,355 +1,402 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an instruction accesses first tells that it isn't atomic.
+-- The runtime's routines and constants, the code, a trap and a function that returns, one after another.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.o3_witness.specs.Lemmas.Machine use
-    CanAttempt, beside_gate, contents_of, is_identity, on_host, plain_machine,
-    translates_beside_gate, under_way, unpaged
-from Rattle.x86_processor.specs.Instruction use
-    Attempt, GetsTo, Host, IsAccess, IsAllowed, IsGranted, IsSafe, MayRun, Progress, Registers,
-    Translates, at_first, begins, chooses, continues, fetches, flushes, grants, is_code, location,
-    picks, saves, translates
-from RattleFunction.Processor use Access, Cpu, Image, Rights, atomic, plain, reads, updates, writes
-from RattleLanguage.Bytes use Range, in_range, range
-from RattleLists.Cases use by_test
-from RattleX86Words.Proofs.Lists use length-map, length-range'
-from RattleX86Words.Proofs.Words use eq-ofNat
-from X86.Base.Address use Contents, Loc
-from X86.Base.Bits use Bits, ofNat, toNat
-use X86.Base.Table
-from X86.Cycle use instructionCycle
-from X86.Init use ◌∈◌
-from X86.Machine.Memory use RmwKind
-from X86.Machine.Prog use Exit, Prog
-from X86.Machine.Request use Req
-use X86.Proofs.Unfold
-use X86.Sem.Sem
-from X86.State.Interrupt use Exception
-from X86.State.Regs use Regs
-from X86.State.Translation use Access as PageAccess, AccessKind, PageFaultCause, Translation
-use X86.Std.Fin
-use X86.Std.List
-from X86User.Exec.PlainHost use plainCpu, plainHost, plainLeaves, plainModel, plainVendor
-from X86User.Exec.SystemRegs use UserConfig-systemRegs
+pub mod Routines
+pub mod Listing
+pub mod Layout
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌<◌
+from Rattle.assembler.specs.Follows use Follows
+from Rattle.assembler.specs.Loaded use HasText, IsLoaded
+from Rattle.assembler_theory.specs.Lemmas.Chip use x86_chip, x86_follows
+from Rattle.o3_interface.specs.Compiled use IsVersion3, X86
+from Rattle.o3_witness.specs.Lemmas.Linking.Layout use
+    address_of, cache_address, cache_bytes, constants_fit, has_code, has_constants, has_no_stubs,
+    has_return, has_routine, has_trap, linked, nothing_follows, settings_are_there, settings_hold,
+    stack_address, stack_bytes, text, text_is_low
+pub from Rattle.o3_witness.specs.Lemmas.Linking.Layout use
+    code_address, others_address, trap_address
+from Rattle.o3_witness.specs.Lemmas.Linking.Routines use
+    is_compare_routine, is_copy_routine, is_fill_routine, is_remainder_routine, listings_are_few,
+    routine_in
+from Rattle.o3_witness.specs.Witness use HasNoStubs, IsPlain, IsSmall, Link, no_needs
+from Rattle.object.specs.Code use Code
+from Rattle.object.specs.Object use Definition
+from Rattle.object.specs.Types.Contents use Contents
+from Rattle.object.types use
+    contents-Contents as Kinds, symbol-Runtime as Runtime, symbol-Symbol as Name,
+    symbol-Symbol as Symbol
+from Rattle.table_linking.specs.Lemmas.Theorem use links_tables
+from Rattle.table_linking.specs.Loaded use Loaded, built_in_symbol, executable_of
+from Rattle.table_linking.specs.Objects use Choices, Defines
+from Rattle.tables.specs.Linking use HasListing, HasRuntime, HasSettings
+from Rattle.tables.specs.Listings use listed
+from Rattle.tables.specs.Stubs use read_variant_lines, write_tag_lines
+from Rattle.x64_backend.specs.SystemCalls use system_call_id
+from Rattle.x64_linking.specs.Lemmas.Runtime use
+    cache_growth, has_shared_words, has_table_runtime, holds_word
+from Rattle.x64_linking.specs.Lemmas.Words use HasLinkedTables
+from Rattle.x64_refinement.specs.Convention use not_passed
+from Rattle.x64_refinement.specs.Linking use IsLinked, Linking, cache_of, symbol_for
+from Rattle.x86_processor.specs.Instruction use Host
+from RattleDenotation.Program use Program
+from RattleFunction.Cache use Updates
+from RattleFunction.Processor use Setting
+from RattleLanguage.Bytes use range
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use FunctionId
+from RattleLanguage.Value use Provenance, to_c_function
+use RattleTableAssembly.Assembly
+from RattleTableAssembly.Listings use listings
+from RattleTableCache.Instance use starts_zeroed
+from RattleTableCache.Proofs use reachable_is_a_cache, word_of_fits
+from RattleTableCache.Reads use awaited_word, cache_has_tables
+from RattleTables.BuiltIn use built_in_bytes
+use RattleTables.Encoding
+from RattleTables.Executable use Executable, code_for
+from RattleTables.Proofs.BuiltIn use has_built_in
+from RattleTables.Requests use Needs
+from RattleTables.Stored use Tables
+from RattleTables.Table use Item, function_item
 from native.Bool use eqb
-from native.List use get_or, length
-from std.Bool use Bool, cond, false, true
-use std.List as Lists
+from native.List use get_elem?, get_elem?-eq-none, length
+from std.Bool use false, true
 from std.List use [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, ap₂, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev pub cycle : Host → Registers → Prog Regs
-cycle host registers =
-    Sem.run instructionCycle (host.config.cfg.cpu (Fin.first host.config.lastCore))
-      (on_host host registers)
+pub record IsAlone {machine : Host} {program : Program} {id : FunctionId} {code : Code}
+    (it : Link machine program id code) : Type 1 where
+  pub has_code_address : it.linked.address (Symbol.Function id) ≡ code_address
+  pub has_trap_address : it.linked.address (Symbol.Runtime Runtime.Overflow) ≡ trap_address
+  pub has_others_address : (other : FunctionId)
+      → ¬ (other ≡ id)
+      → it.linked.address (Symbol.Function other) ≡ others_address
+  pub others_return : HasText it.linked.text others_address [ 0xc3 ]
+  pub copy_is_below : it.linked.address (Symbol.Runtime Runtime.Copy) < code_address
+  pub nothing_follows : it.x86.setting.image.bytes (code_address + length code.bytes) ≡ none
 
-mod _ (is_missing : (address : ℕ) → Bool) where
-  -- Fetching from a missing address faults.
-  abbrev pub translation : Bits 64 → PageAccess → Translation
-  translation address record { kind = AccessKind.execute; .. } =
-      cond (is_missing (toNat address)) (Translation.pageFault PageFaultCause.notPresent)
-        (Translation.ok (toNat address))
-  translation address access = beside_gate address access (toNat address)
+abbrev plain_needs : Item → Option Needs
+plain_needs (function_item _) = some no_needs
+plain_needs _ = none
 
-  -- What is left at the first access to data, or at the end if there is none.
-  unfoldable pub first_access : Contents → Prog Regs → Prog Regs
-  first_access contents (Prog.ask (Req.any _) next) = first_access contents (next 0)
-  first_access contents (Prog.ask (Req.choice _) next) = first_access contents (next false)
-  first_access contents (Prog.ask (Req.translate address access) next) =
-      first_access contents (next (translation address access))
-  first_access contents (Prog.ask (Req.fetch loc) next) =
-      first_access contents (next (some (List.map (Table.get contents) loc)))
-  first_access contents (Prog.ask (Req.persist _) next) = first_access contents (next tt)
-  first_access contents (Prog.ask (Req.changeTlb _) next) = first_access contents (next tt)
-  first_access _ rest = rest
+-- No recipes, globals, thunks or descriptors.
+abbrev no_choices : Choices
+no_choices = record {
+  needs = plain_needs;
+  has_recipe = λ _. false;
+  has_globals = λ _. false;
+  has_thunk = λ _. false;
+  has_descriptor = λ _. false;
+  copies = λ _. [];
+  startup = [];
+}
 
-abbrev is_passed : Prog Regs → Bool
-is_passed (Prog.ask (Req.any _) _) = true
-is_passed (Prog.ask (Req.choice _) _) = true
-is_passed (Prog.ask (Req.translate _ _) _) = true
-is_passed (Prog.ask (Req.fetch _) _) = true
-is_passed (Prog.ask (Req.persist _) _) = true
-is_passed (Prog.ask (Req.changeTlb _) _) = true
-is_passed _ = false
+abbrev constants : Definition
+constants = record {
+  declaration = record { symbol = built_in_symbol; name = []; interface = [] };
+  contents = Kinds.Constant (record { bytes = built_in_bytes; pointers = []; align = 8 });
+}
 
-mod _ (host : Host) {image : Image} {rights : Rights} {cpu : Cpu Registers}
-    (can : CanAttempt image rights cpu) (may_run : MayRun host image rights cpu)
-    (is_missing : ℕ → Bool)
-    (is_no_code : (address : ℕ) → is_missing address ≡ true → is_code image address ≡ false) where
-  abbrev attempt : Attempt host image rights cpu
-  attempt = unpaged host can
+is_constants : {symbol : Name} {contents : Contents}
+    → Defines [ constants ] symbol contents
+    → (built_in_symbol ≡ symbol) × (constants.contents ≡ contents)
+is_constants defines = elim defines.is_listed [
+  | inl same ↦ (rw same at defines.has_symbol, rw same at defines.has_contents)
+  | inr never ↦ absurd never
+]
 
-  is_safe : (now : Progress) → GetsTo attempt now → IsSafe attempt now
-  unfolding MayRun
-  is_safe now = may_run.1 cpu attempt now at_first
+mod _ (program : Program) (id : FunctionId) (code : Code) where
+  abbrev loaded : Loaded
+  loaded = record {
+    program = program;
+    linked = linked id code;
+    cache = range cache_address cache_bytes;
+    shortcut_words = range cache_address 0;
+    byte = text id code;
+  }
 
-  may_translate : (address : Bits 64) (access : PageAccess)
-      → Translates attempt address access (translation is_missing address access)
-  may_translate address record { kind = AccessKind.execute; privilege = privilege; width = width } =
-      by_presence (is_missing (toNat address)) refl
-    where
-      by_presence : (is_absent : Bool)
-          → is_missing (toNat address) ≡ is_absent
-          → Translates attempt address
-              (record { kind = AccessKind.execute; privilege = privilege; width = width })
-              (cond is_absent
-                (Translation.pageFault PageFaultCause.notPresent)
-                (Translation.ok (toNat address)))
-      by_presence true absent = λ granted. sym (is_no_code _ absent) ∙ granted
-      by_presence false _ = (λ _. sym (is_identity _), λ reads. cc only reads.1)
-  may_translate address access =
-      translates_beside_gate attempt address access _ (sym (is_identity _))
+  abbrev executable : Executable
+  executable = executable_of loaded no_choices [ constants ]
 
-  mod _ (other : ℕ → ℕ)
-      (has_code : (address n : ℕ) → image.bytes address ≡ some n → other address ≡ n) where
-    same_code : (loc : Loc)
-        → IsGranted attempt AccessKind.execute loc
-        → List.map (Table.get (contents_of other)) loc
-          ≡ List.map (Table.get (contents_of cpu.bytes)) loc
-    same_code [] _ = refl
-    same_code (first ∷ rest) granted =
-        let (address, is_first, is_there) = granted first ◌∈◌.head in
-        let same : (found : Option ℕ) → image.bytes first ≡ found → other first ≡ cpu.bytes first =
-          elim [
-            | some n ↦ λ found. has_code first n found ∙ sym (can.has_image first n found).0
-            | none ↦ λ found. absurd (
-                grind_qf only
-                  (found, is_there, ap image.bytes (sym (is_identity address) ∙ is_first)))
-          ] in
-        ap₂ ◌∷◌ (rw (Table.get_ofFn, Table.get_ofFn, same _ refl))
-          (same_code rest λ it listed. granted it (◌∈◌.tail listed))
+  abbrev IsConstant : Provenance → Type 0
+  IsConstant (to_c_function origin other) = origin ≡ address_of id (Symbol.Function other)
+  IsConstant _ = ⊥
 
-    abbrev Stops : Prog Regs → Type 0
-    Stops rest =
-        (is_passed rest ≡ false)
-        × (saved : Regs) × GetsTo attempt (under_way rest saved (contents_of cpu.bytes) false)
+  abbrev setting : Setting
+  setting = record {
+    program = program;
+    image = record {
+      bytes = text id code;
+      code = range 0 cache_address;
+      entry = λ routine.
+          bind (symbol_for system_call_id (λ _. false) (code_for executable) routine)
+            λ symbol. some (address_of id symbol);
+      static_address = λ static. address_of id (Symbol.Static static);
+      thread_local_offset = λ _ _ _. none;
+      cache_words = range cache_address 0;
+      table_space = range cache_address cache_bytes;
+      instance = λ _. [];
+    };
+    stack = range stack_address stack_bytes;
+    thread_pointer = 0;
+  }
 
-    stops : (rest : Prog Regs) (saved : Regs)
-        → GetsTo attempt (under_way rest saved (contents_of cpu.bytes) false)
-        → Stops (first_access is_missing (contents_of other) rest)
-    unfolding first_access
-    stops (Prog.ask (Req.any _) next) _ gets =
-        stops (next 0) _ (continues gets (picks {n = 0} omega))
-    stops (Prog.ask (Req.choice _) next) _ gets =
-        stops (next false) _
-          (continues gets (chooses {taken = false} λ never. absurd (cc only never)))
-    stops (Prog.ask (Req.translate address access) next) _ gets =
-        stops (next _) _ (continues gets (translates (may_translate address access)))
-    stops (Prog.ask (Req.fetch loc) next) _ gets =
-        rw (same_code loc (is_safe _ gets).1) (stops (next _) _ (continues gets fetches))
-    stops (Prog.ask (Req.persist _) next) _ gets = stops (next _) _ (continues gets saves)
-    stops (Prog.ask (Req.changeTlb _) next) _ gets = stops (next _) _ (continues gets flushes)
-    stops _ saved gets = (refl, saved, gets)
+  has_own_address : address_of id (Symbol.Function id) ≡ code_address
+  has_own_address = grind_qf
 
-    -- Only the code's bytes matter on the way there.
-    first_is_safe :
-        let rest = first_access is_missing (contents_of other) (cycle host cpu.registers) in
-        (is_passed rest ≡ false)
-        × (saved : Regs) × IsSafe attempt (under_way rest saved (contents_of cpu.bytes) false)
-    first_is_safe =
-        let (is_stopped, saved, gets) = stops _ _ begins in (is_stopped, saved, is_safe _ gets)
+  has_table_routine :
+      IsPlain program
+      → (index : ℕ) → (index < 256) × ¬ (index ≡ 253)
+      → HasListing executable
+          (linked id code)
+          index
+          (routine_in (suc (suc (suc (suc (suc index))))))
+  has_table_routine is_plain index is_small =
+      let same : index % 256 ≡ index = omega only is_small in
+      let it = has_routine id code (suc (suc (suc (suc (suc index))))) (omega only is_small) in
+      rw (same, is_plain.has_limits)
+        (record {
+          offset = it.offset;
+          has_label = it.has_label;
+          to = it.to;
+          meets = (λ name. name, it.meets);
+        })
 
-mod _ (host : Host) {image : Image} {access : Access} {cpu : Cpu Registers}
-    (can : CanAttempt image (atomic access) cpu) where
-  abbrev pub Makes : Prog Regs → Type 0
-  Makes (Prog.ask request _) = IsAccess (unpaged host can) access request
-  Makes _ = ⊥
+  has_procedure :
+      IsPlain program
+      → (index : ℕ) (body : Assembly.Code) → get_elem? listings index ≡ some body
+      → HasListing executable (linked id code) index (listed body [])
+  unfolding routine_in
+  has_procedure is_plain index body found =
+      let is_early : index < 253 =
+        grind_qf only (found, get_elem?-eq-none listings {n = index}, listings_are_few) in
+      let is_listing : (eqb index 254 ≡ false) × (eqb index 255 ≡ false) = grind_qf only is_early in
+      let same : routine_in (suc (suc (suc (suc (suc index))))) ≡ listed body [] =
+        rw (is_listing.0, is_listing.1, found) in
+      subst (HasListing executable (linked id code) index) same
+        (has_table_routine is_plain index (omega only is_early))
 
-  makes : (rest : Prog Regs) (saved : Regs)
-      → is_passed rest ≡ false
-      → IsSafe (unpaged host can) (under_way rest saved (contents_of cpu.bytes) false)
-      → Makes rest
-  makes (Prog.ret _) _ _ safe = cc only (safe.2 access refl)
-  makes (Prog.exit (Exit.raise (Exception.pageFault _ _ _))) _ _ safe = cc only safe.1.1
-  makes (Prog.ask (Req.load _) _) _ _ safe = ((safe.2 access refl).1 refl).0
-  makes (Prog.ask (Req.store _ _) _) _ _ safe = ((safe.2 access refl).1 refl).0
-  makes (Prog.ask (Req.rmw _ _ _) _) _ _ safe = ((safe.2 access refl).1 refl).0
-  makes (Prog.ask (Req.fence _) _) _ _ safe = ((safe.2 access refl).1 refl).0
-  makes (Prog.ask (Req.any _) _) _ never _ = absurd (cc only never)
-  makes (Prog.ask (Req.choice _) _) _ never _ = absurd (cc only never)
-  makes (Prog.ask (Req.translate _ _) _) _ never _ = absurd (cc only never)
-  makes (Prog.ask (Req.fetch _) _) _ never _ = absurd (cc only never)
-  makes (Prog.ask (Req.persist _) _) _ never _ = absurd (cc only never)
-  makes (Prog.ask (Req.changeTlb _) _) _ never _ = absurd (cc only never)
-  makes _ _ _ safe = absurd safe.1
+  mod _ (is_plain : IsPlain program) (is_small : IsSmall code) where
+    tables_are_linked : Encoding.IsLinked executable
+    tables_are_linked =
+        let words = has_built_in executable is_plain.is_for_x86 (has_constants id code) in
+        links_tables loaded no_choices [ constants ]
+          (record {
+            recipe = λ _ never. absurd (cc only never);
+            globals = λ _ never. absurd (cc only never);
+            only_code = λ _. (refl, refl);
+            startup = λ _ never. absurd never;
+            descriptor = λ _ never. absurd (cc only never);
+            ids_differ = λ _ _ never _ _ _. absurd (cc only never);
+          })
+          (record {
+            is_placed = record {
+              is_x86_64 = is_plain.is_for_x86;
+              cache_fits = omega only;
+              words_fit = omega only;
+              bytes_fit =
+                  λ address n found. grind_qf only (text_is_low id code is_small address n found);
+              are_apart = refl;
+            };
+            cache_fits = omega only;
+            depth_fits = rw is_plain.has_limits (omega only);
+            is_mapped = omega only;
+            has_text = λ _ _ found. found;
+            code = λ _ _ defines. absurd (cc only (is_constants defines).1);
+            are_apart =
+                λ _ _ _ _ first second. inl (sym (is_constants first).0 ∙ (is_constants second).0);
+            are_aligned = λ _ _ defines.
+                inr (ap (λ it. address_of id it % 16) (sym (is_constants defines).0));
+            words = λ _ _ defines. absurd (cc only (is_constants defines).1);
+            descriptor = λ _ never. absurd (cc only never);
+            descriptor_words = λ _ never. absurd (cc only never);
+            built_in = (constants.contents,
+                record {
+                  it = constants;
+                  is_listed = inl refl;
+                  has_symbol = refl;
+                  has_contents = refl;
+                },
+                constants_fit.1);
+            built_in_words = record {
+              has_scalar = words.has_scalar;
+              has_zero = words.has_zero;
+              has_no_layout = words.has_no_layout;
+              has_power = words.has_power;
+            };
+          })
 
-  -- An atomic instruction's first access is the one that its rights name.
-  pub atomic_comes_first : (is_missing : ℕ → Bool) (other : ℕ → ℕ)
-      → ((address : ℕ) → is_missing address ≡ true → is_code image address ≡ false)
-      → ((address n : ℕ) → image.bytes address ≡ some n → other address ≡ n)
-      → MayRun host image (atomic access) cpu
-      → Makes (first_access is_missing (contents_of other) (cycle host cpu.registers))
-  atomic_comes_first is_missing other is_no_code has_code may_run =
-      let (is_stopped, saved, safe) =
-        first_is_safe host can may_run is_missing is_no_code other has_code in
-      makes _ saved is_stopped safe
+    abbrev linking : Linking
+    linking = record {
+      declared = λ _. record { parameters = []; result = not_passed };
+      executable = executable;
+      growth = cache_growth tables_are_linked;
+      IsConstant = IsConstant;
+      system_call_id = system_call_id;
+      has_thunk = λ _. false;
+    }
 
-abbrev pub word_of : Access → Range
-word_of (reads word) = word
-word_of (writes word) = word
-word_of (updates word) = word
+    is_linked : IsLinked linking (linked id code) setting
+    is_linked = record {
+      has_code =
+          λ address n found. (found, grind_qf only (text_is_low id code is_small address n found));
+      entry = λ _. refl;
+      static_address = λ _. refl;
+      thread_local_offset =
+          λ static _ _ _ found _ _. absurd (cc only (found, is_plain.has_no_locals static));
+      has_instances = λ _. refl;
+      c_pointers = λ _ _. (λ same. same, λ same. same);
+      is_not_null = omega only;
+      is_for_x86 = is_plain.is_for_x86;
+    }
 
-abbrev pub kind_of : Access → AccessKind
-kind_of (reads _) = AccessKind.read
-kind_of _ = AccessKind.write
+    has_settings : HasSettings setting.image (linked id code)
+    has_settings =
+        (record {
+          is_there = λ address above below.
+              settings_are_there id code address (omega only above) (omega only below);
+          value = (settings_hold id code).0;
+          is_mapped = omega only;
+        },
+          record {
+            is_there = λ address above below.
+                settings_are_there id code address (omega only above) (omega only below);
+            value = (settings_hold id code).1;
+            is_mapped = omega only;
+          })
 
-mod _ (host : Host) {image : Image} {readable writable : ℕ → Bool} {other : Cpu Registers}
-    (can_plainly : CanAttempt image (plain readable writable) other) where
-  start_is_granted : (kind : AccessKind) (start size : ℕ)
-      → 0 < size
-      → IsGranted
-          (unpaged host can_plainly)
-          kind
-          (location (unpaged host can_plainly) (record { start = start; size = size }))
-      → grants image (plain readable writable) kind start ≡ true
-  start_is_granted _ _ zero never _ = absurd (omega only never)
-  start_is_granted kind start (suc _) _ granted =
-      let (address, same, is_granted) = granted _ ◌∈◌.head in
-      let is_start : start ≡ address = omega only same in
-      ap (grants image (plain readable writable) kind) is_start ∙ is_granted
+    has_stubs :
+        HasListing executable (linked id code) 254 read_variant_lines
+        × HasListing executable (linked id code) 255 write_tag_lines
+    unfolding routine_in
+    has_stubs =
+        (has_table_routine is_plain 254 (omega only), has_table_routine is_plain 255 (omega only))
 
-  access_is_granted :
-      {access : Access} {cpu : Cpu Registers} (can : CanAttempt image (atomic access) cpu)
-      (rest : Prog Regs)
-      → 0 < (word_of access).size
-      → Makes host can rest
-      → IsAllowed (unpaged host can_plainly) rest
-      → grants image (plain readable writable) (kind_of access) (word_of access).start ≡ true
-  access_is_granted {access = reads word} _ (Prog.ask (Req.load _) _) has_bytes same allowed =
-      start_is_granted AccessKind.read word.start word.size has_bytes
-        (subst (IsGranted (unpaged host can_plainly) AccessKind.read) same allowed)
-  access_is_granted {access = writes word} _ (Prog.ask (Req.store kind bytes) next) has_bytes same
-        allowed =
-      start_is_granted AccessKind.write word.start word.size has_bytes (
-        subst (IsGranted (unpaged host can_plainly) AccessKind.write) same.1 (
-          subst (λ it. IsAllowed (unpaged host can_plainly) (Prog.ask (Req.store it bytes) next))
-            same.0 allowed))
-  access_is_granted {access = updates word} _ (Prog.ask (Req.rmw RmwKind.lock _ _) _) has_bytes same
-        allowed =
-      start_is_granted AccessKind.write word.start word.size has_bytes
-        (subst (IsGranted (unpaged host can_plainly) AccessKind.write) same allowed)
-  access_is_granted {access = updates _} _ (Prog.ask (Req.rmw RmwKind.implicit _ _) _) _ _ never =
-      absurd never
-  access_is_granted _ _ _ never _ = absurd never
+    abbrev has_runtime : HasRuntime executable (linked id code) setting
+    has_runtime = record {
+      is_linked = tables_are_linked;
+      program = refl;
+      cache = refl;
+      shortcut_words = refl;
+      has_settings = has_settings;
+      has_overflow = refl;
+      has_listing = has_procedure is_plain;
+      has_read_variant = has_stubs.0;
+      has_write_tag = has_stubs.1;
+      built_in = refl;
+      overflow_code = refl;
+      byte = λ address n found. (found, omega only (text_is_low id code is_small address n found));
+    }
 
-  -- An instruction that runs without a right to the word isn't atomic on it, whatever memory holds.
-  pub plain_is_not_atomic : {access : Access} {cpu : Cpu Registers}
-      → CanAttempt image (atomic access) cpu
-      → other.registers ≡ cpu.registers
-      → 0 < (word_of access).size
-      → grants image (plain readable writable) (kind_of access) (word_of access).start ≡ false
-      → MayRun host image (plain readable writable) other
-      → ¬ MayRun host image (atomic access) cpu
-  plain_is_not_atomic {cpu} can same_registers has_bytes is_refused may_run atomically =
-      let has_code = λ (address n : ℕ) (found : image.bytes address ≡ some n).
-        (can.has_image address n found).0 in
-      let (_, _, safe) =
-        first_is_safe host can_plainly may_run (λ _. false) (λ _ never. absurd (cc only never))
-          cpu.bytes has_code in
-      let made =
-        atomic_comes_first host can (λ _. false) cpu.bytes (λ _ never. absurd (cc only never))
-          has_code atomically in
-      cc only (is_refused,
-        access_is_granted can _ has_bytes
-          (subst⁻¹
-            (λ registers.
-              Makes host can
-                (first_access (λ _. false) (contents_of cpu.bytes) (cycle host registers)))
-            same_registers made)
-          safe.1)
+    has_tables : HasLinkedTables linking (linked id code) setting
+    has_tables =
+        let IsReachable = Updates (cache_of linking) (λ _. true) linking.growth.first in
+        let cache = λ (tables : Tables) (reachable : IsReachable tables).
+          reachable_is_a_cache tables_are_linked IsConstant reachable in
+        let awaited = λ (tables : Tables) (address : ℕ) (reachable : IsReachable tables).
+          awaited_word tables_are_linked (cache tables reachable) address in
+        record {
+          has_data = record {
+            are_tables =
+                λ tables reachable. cache_has_tables tables_are_linked (cache tables reachable);
+            has_program = refl;
+            has_cache = refl;
+            has_shortcut_words = refl;
+            has_bytes = refl;
+            are_bytes = λ _ _. omega only;
+            filled_word = λ tables address n reachable is_shared is_filled.
+                let (is_fixed, has_word) =
+                  has_shared_words tables_are_linked setting.image (refl, refl) tables
+                    (linking.growth.bytes tables) address n
+                    (cache_has_tables tables_are_linked (cache tables reachable)) (λ _ _. refl)
+                    is_shared is_filled in
+                (λ byte low high. grind_qf only (is_fixed byte low high), has_word);
+            awaited_is_shared =
+                λ tables address reachable it. (awaited tables address reachable it).0;
+            awaited_word = λ tables address reachable it.
+                let (is_shared, has_word) = awaited tables address reachable it in
+                holds_word executable tables address is_shared.0
+                  (word_of_fits tables_are_linked (cache tables reachable) address)
+                ∙ has_word;
+            has_overflow = refl;
+            has_statics = λ _ _ found. sym (some-injective _ _ found);
+            only_thunks = λ _ _ never. absurd (cc only never);
+            listed_have_thunks = λ _ _ never. absurd (cc only never);
+            constants_have_thunks = λ _ _ never. absurd never;
+            has_pointer = is_plain.has_no_pointers;
+          };
+          has_descriptor = λ _ _ never. absurd never;
+        }
 
--- ## Running known code
+    mod _ (machine : Host) (is_version_3 : IsVersion3 machine) where
+      follows : Follows (x86_chip machine)
+      follows = x86_follows machine (record {
+        has_features = λ core. grind_qf only (is_version_3.has_features core);
+        enables_avx = is_version_3.enables_avx;
+      })
 
-abbrev pub with_code : (base : ℕ) (code : Lists.List ℕ) (bytes : ℕ → ℕ) → ℕ → ℕ
-with_code base code bytes address =
-    cond (in_range (range base (length code)) address) (get_or code (address - base) 0)
-      (bytes address)
+      abbrev x86 : X86 (linked id code)
+      x86 = record {
+        machine = machine;
+        is_version_3 = is_version_3;
+        follows = follows;
+        linking = linking;
+        setting = setting;
+        is_linked = is_linked;
+        has_copy_routine = is_copy_routine (has_routine id code 1 omega);
+        has_fill_routine = is_fill_routine (has_routine id code 2 omega);
+        has_compare_routine = is_compare_routine (has_routine id code 3 omega);
+        has_remainder_routine = is_remainder_routine (has_routine id code 4 omega);
+        has_table_runtime =
+            has_table_runtime (linked id code) (x86_chip machine) follows linking setting
+              is_linked.has_code has_runtime refl has_tables;
+      }
 
--- Nothing follows the code.
-abbrev pub first_access_at :
-    (base : ℕ) (code : Lists.List ℕ) (offset : ℕ) → Cpu Registers → Prog Regs
-first_access_at base code offset cpu =
-    first_access (λ address. eqb address (base + length code))
-      (contents_of (with_code base code cpu.bytes))
-      (cycle plain_machine (record cpu.registers { rip = ofNat 64 (base + offset) }))
+      abbrev link : Link machine program id code
+      link = record {
+        linked = linked id code;
+        x86 = x86;
+        has_machine = refl;
+        has_program = refl;
+        has_limits = is_plain.has_limits;
+        has_system_calls = refl;
+        needs_nothing = refl;
+        starts_zero =
+            λ address inside. starts_zeroed tables_are_linked address (grind_qf only inside);
+        is_loaded =
+            subst⁻¹ (λ base. IsLoaded (linked id code) base code) has_own_address
+              (has_code id code is_small);
+        has_no_stubs =
+            subst⁻¹ (λ base. HasNoStubs (linked id code) base code) has_own_address
+              (has_no_stubs id code is_small);
+        abort_traps = has_trap id code;
+        panic_is_second = refl;
+        abort_is_later = omega only has_own_address;
+        is_short = is_small.is_short;
+        has_stack = refl;
+        has_cache = refl;
+        has_no_cache_words = refl;
+        image_is_low = text_is_low id code is_small;
+      }
 
-abbrev pub loads_word_or_updates : Prog Regs → Bool
-loads_word_or_updates (Prog.ask (Req.load loc) _) = eqb (List.length loc) 8
-loads_word_or_updates (Prog.ask (Req.rmw _ _ _) _) = true
-loads_word_or_updates _ = false
+      is_alone : IsAlone link
+      is_alone = record {
+        has_code_address = has_own_address;
+        has_trap_address = refl;
+        has_others_address = λ other differs. grind_qf only differs;
+        others_return = has_return id code;
+        copy_is_below = omega only;
+        nothing_follows = nothing_follows id code is_small;
+      }
 
--- Names for an `unfolding` line: what it takes to run `plain_machine`.
-unfoldable pub running : Unit {0}
-unfolding Unfold.all first_access plain_machine plainVendor plainModel plainLeaves plainCpu
-    plainHost UserConfig-systemRegs
-running = tt
-
-abbrev pub IsQuietAt : (base : ℕ) (code : Lists.List ℕ) (offset : ℕ) → Type 0
-IsQuietAt base code offset =
-    (cpu : Cpu Registers) → loads_word_or_updates (first_access_at base code offset cpu) ≡ false
-
-abbrev pub IsWordOrUpdate : Access → Type 0
-IsWordOrUpdate (reads word) = word.size ≡ 8
-IsWordOrUpdate (writes _) = ⊥
-IsWordOrUpdate (updates _) = Unit
-
-pub record EndsWith (image : Image) (base : ℕ) (code : Lists.List ℕ) : Type 0 where
-  pub each : (i : ℕ) → i < length code → image.bytes (base + i) ≡ some (get_or code i 0)
-  pub nothing_follows : image.bytes (base + length code) ≡ none
-
-mod _ {image : Image} {access : Access} {cpu : Cpu Registers}
-    (can : CanAttempt image (atomic access) cpu) where
-  shows_code : (base : ℕ) (code : Lists.List ℕ)
-      → EndsWith image base code
-      → (address n : ℕ) → image.bytes address ≡ some n
-      → with_code base code cpu.bytes address ≡ n
-  shows_code base code ends address n found =
-      by_test (in_range (range base (length code)) address)
-        (λ inside.
-          let bounds : (base ≤ address) × (address < base + length code) = grind_qf only inside in
-          let same : address ≡ base + (address - base) = omega only bounds in
-          let own = ap image.bytes same ∙ ends.each (address - base) (omega only bounds) in
-          rw inside (cc only (own, found)))
-        λ outside. rw outside (can.has_image address n found).0
-
-is_seen :
-    {image : Image} {cpu : Cpu Registers} (access : Access)
-    (can : CanAttempt image (atomic access) cpu) (rest : Prog Regs)
-    → IsWordOrUpdate access
-    → Makes plain_machine can rest
-    → loads_word_or_updates rest ≡ true
-is_seen (reads word) _ (Prog.ask (Req.load _) _) is_word same =
-    rw (same, length-map, length-range', is_word)
-is_seen (updates _) _ (Prog.ask (Req.rmw _ _ _) _) _ _ = refl
-is_seen (writes _) _ _ never _ = absurd never
-is_seen _ _ _ _ never = absurd never
-
-pub quiet_is_not_atomic :
-    {image : Image} {access : Access} {cpu : Cpu Registers} (base : ℕ) (code : Lists.List ℕ)
-    (offset : ℕ)
-    → CanAttempt image (atomic access) cpu
-    → EndsWith image base code
-    → toNat cpu.registers.rip ≡ base + offset
-    → IsWordOrUpdate access
-    → IsQuietAt base code offset
-    → ¬ MayRun plain_machine image (atomic access) cpu
-quiet_is_not_atomic {image} {access} {cpu} base code offset can ends is_at is_wide quiet may_run =
-    let is_missing = λ (address : ℕ). eqb address (base + length code) in
-    let made =
-      atomic_comes_first plain_machine can is_missing (with_code base code cpu.bytes)
-        (λ address missing.
-          let same : address ≡ base + length code = grind_qf only missing in
-          rw (same, ends.nothing_follows))
-        (shows_code can base code ends) may_run in
-    let seen : loads_word_or_updates (first_access_at base code offset cpu) ≡ true =
-      subst
-        (λ rip.
-          loads_word_or_updates (
-            first_access is_missing (contents_of (with_code base code cpu.bytes))
-              (cycle plain_machine (record cpu.registers { rip = rip })))
-          ≡ true)
-        (eq-ofNat cpu.registers.rip (base + offset) is_at) (is_seen access can _ is_wide made) in
-    cc only (seen, quiet cpu)
+pub links : (machine : Host) (program : Program) (id : FunctionId) (code : Code)
+    → IsVersion3 machine
+    → IsPlain program
+    → IsSmall code
+    → (it : Link machine program id code) × IsAlone it
+links machine program id code is_version_3 is_plain is_small =
+    (link program id code is_plain is_small machine is_version_3,
+      is_alone program id code is_plain is_small machine is_version_3)

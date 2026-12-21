@@ -1,1309 +1,2056 @@
--- Copyright (c) 2021 Patrick Massot. All rights reserved.
+-- Copyright (c) 2025 Salvatore Mercuri. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot
+-- Authors: Salvatore Mercuri
 -- Modified by Anthropic, 2026-12-13
 --
--- # Valued fields and their completions
+-- # Ring topologized by a valuation
 --
--- In this file we study the topology of a field `K` endowed with a valuation (in our application to
--- adic spaces, `K` will be the valuation field associated to some valuation on a ring).
+-- For a given valuation `v : Valuation R Γ₀` on a ring `R` taking values in `Γ₀`, this file
+-- defines the type synonym `WithVal v` of `R`. By assigning a `Valued (WithVal v) Γ₀` instance,
+-- `WithVal v` represents the ring `R` equipped with the topology coming from `v`. The type
+-- synonym `WithVal v` is in isomorphism to `R` as rings via `WithVal.equiv v`. This
+-- isomorphism should be used to explicitly map terms of `WithVal v` to terms of `R`.
 --
--- We already know that one can build a topology on `K` which makes it a topological ring.
+-- The `WithVal` type synonym is used to define the completion of `R` with respect to `v` in
+-- `Valuation.Completion`. An example application of this is
+-- `HeightOneSpectrum.AdicCompletion`, which is the completion of the field of
+-- fractions of a Dedekind domain with respect to a height-one prime ideal of the domain.
 --
--- The first goal is to show `K` is a topological *field*, i.e. inversion is continuous
--- at every non-zero element.
---
--- The next goal is to prove `K` is a *completable* topological field. This gives us a completion of
--- `K` which is a topological field. We also prove that `K` is automatically separated, so the map
--- from `K` to its completion is injective.
---
--- Then we extend the valuation given on `K` to a valuation on `hat K`.
+-- ## Main definitions
+-- - `WithVal` : type synonym for a ring equipped with the topology coming from a valuation.
+-- - `WithVal.equiv` : the canonical ring equivalence between `WithVal v` and `R`.
+-- - `Valuation.Completion` : the uniform space completion of a field `K` according to the
+--   uniform structure defined by the specified valuation.
 
+use mathlib.Algebra.Algebra.Basic.Ring
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+use mathlib.Algebra.CharZero.AddMonoidHom.CharZero
+use mathlib.Algebra.Field.Defs.DivisionRing
+use mathlib.Algebra.Field.Defs.DivisionSemiring
+from mathlib.Algebra.Field.Rat use Rat-field
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
+use mathlib.Algebra.Group.Action.Faithful.FaithfulSMul
+use mathlib.Algebra.Group.DivInvMonoid.ZPow
+use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
 use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.WithOne.Defs use WithZero-coded, WithZero-has_zero, WithZero-nontrivial
-use mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero
+use mathlib.Algebra.Group.Subgroup.Lattice.Subgroup
+from mathlib.Algebra.Group.WithOne.Defs use WithZero
+use mathlib.Algebra.GroupWithZero.Action.Defs.MulActionWithZero
+use mathlib.Algebra.GroupWithZero.Action.End.DistribMulAction
+use mathlib.Algebra.GroupWithZero.Defs.GroupWithZero
+from mathlib.Algebra.GroupWithZero.Equiv use MulEquivClass-to_zero_hom_class
 use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero, map-ne-zero
-from mathlib.Algebra.GroupWithZero.WithZero use
-    WithZero-comm_monoid_with_zero, WithZero-group_with_zero, WithZero-mul_zero_class
-use mathlib.Algebra.GroupWithZero.WithZero.WithZero
-use mathlib.Algebra.Order.GroupWithZero.Canonical.LinearOrderedCommGroupWithZero
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+use mathlib.Algebra.Module.NatInt.AddCommGroup
 from mathlib.Algebra.Order.GroupWithZero.Range use
-    MonoidWithZeroHom-ValueGroup₀-is_ordered_monoid,
     MonoidWithZeroHom-ValueGroup₀-linear_ordered_comm_group_with_zero
-from mathlib.Algebra.Order.Monoid.Units use
-    Units-has_min, Units-linear_order, Units-partial_order, Units-preorder
-from mathlib.Algebra.Ring.Subring.Defs use
-    Subring, Subring-is_domain_subtype_mem, Subring-nontrivial_subtype_mem
+from mathlib.Algebra.Order.Hom.Monoid use
+    OrderMonoidIso-coded, OrderMonoidIso-equiv_like, OrderMonoidIso-equiv_like-coe,
+    OrderMonoidIso-mul_equiv_class, ◌≃*o◌
+from mathlib.Algebra.Order.Hom.Ring use OrderRingIso-equiv_like-coe, ◌≃+*o◌
+use mathlib.Algebra.Order.Hom.Ring.OrderRingIso
+from mathlib.Algebra.Order.Monoid.Units use Units-partial_order, Units-preorder
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.SimpLemmas.Or
-from mathlib.Instances.Parts.Data use
-    basics, complete_lattices, groups_with_zero, monoid_homs, ordered_rings, subgroups, subrings,
-    subtypes, units
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Batteries.Classes.RatCast use RatCast, ℚ↑
+use mathlib.Core.Data.Function.LeftInverse
+use mathlib.Core.Data.Function.RightInverse
+from mathlib.Data.Rat.Init use NnRatCast, ℚ≥0, ℚ≥0↑
+use mathlib.Data.Rat.Init.NnRat
+from mathlib.FieldTheory.PurelyInseparable.Basic use
+    IsPurelyInseparable-is_integral, is_purely_inseparable_self
+from mathlib.Instances.Parts.Ring use
+    basics, direct_sums, fields, integers, lattices, linear_ordered_monoids, modules, monoid_homs,
+    number_algebras, ordered_rings, ring_homs, sets, subgroups, subtypes, units, with_ends
+use mathlib.Logic.Equiv.Defs.EquivLike
 use mathlib.Logic.Function.Defs.Bijective
-use mathlib.Order.Filter.Map.NeBot
+from mathlib.NumberTheory.NumberField.Basic use
+    NumberField, NumberField-to_char_zero, NumberField-to_finite_dimensional,
+    RingOfIntegers-algebra, RingOfIntegers-coded, RingOfIntegers-comm_ring,
+    RingOfIntegers-is_integral_closure, 𝓞◌
+use mathlib.NumberTheory.NumberField.Basic.NumberField
+use mathlib.Order.Basic.Preorder
+use mathlib.Order.Basic.Subtype
 use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.StrictMono
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_one, CommGroupWithZero-to_nontrivial,
-    CommMagma-to_mul, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
-    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DivInvMonoid-to_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionRing, DivisionRing-to_division_semiring,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, GroupWithZero-no_zero_divisors,
-    GroupWithZero-to_div_inv_monoid, Ideal, InvOneClass-to_inv, InvOneClass-to_one,
-    LinearOrderedCommGroupWithZero, LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
-    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
-    LinearOrderedCommMonoidWithZero-to_comm_monoid_with_zero,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
+    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_group, AddMonoid-to_zero, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, AlgEquiv-equiv_like, AlgEquiv-equiv_like-coe, Algebra,
+    Algebra-to_module, Algebra-to_smul, CharZero, CommGroupWithZero-to_nontrivial,
+    CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    DivInvMonoid-to_monoid, DivisionRing, DivisionRing-to_div_inv_monoid,
+    DivisionRing-to_division_semiring, DivisionRing-to_nn_rat_cast, DivisionRing-to_rat_cast,
+    DivisionRing-to_ring, DivisionSemiring-to_semiring, Field, Field-to_comm_ring,
+    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_nontrivial, Int-comm_ring, Int-has_add,
+    InvOneClass-to_inv, InvOneClass-to_one, IsScalarTower, LinearOrderedCommGroupWithZero,
     LinearOrderedCommMonoidWithZero-to_linear_order,
-    LinearOrderedCommMonoidWithZero-to_mul_pos_strict_mono, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, One-nonempty, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semigroup-to_mul,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
-    Subgroup-to_group, SubmonoidClass-to_comm_monoid, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, Units-group, WithZero-has_lt, WithZero-partial_order,
-    WithZero-preorder, distrib_of_semiring, div-eq-zero_iff, inv-mul_cancel₀, inv-one,
-    is_domain_of_semifield, lt-div_iff₀ᵖ, map-one, map-zero, mul-inv, mul-inv_cancel₀, mul-le-mul',
-    mul-ne-zero, mul-one, mul_assoc, mul_comm, nonpos_iff_eq-zero, one-mul, sub-zero, zero-lt_iff,
-    zero-ne-one, ◌ˣ, ◌→*₀◌, ◌≃*◌
+    LinearOrderedCommMonoidWithZero-to_mul_pos_strict_mono, Module, Monoid-to_mul,
+    Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class,
+    MonoidWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MonoidWithZero-to_semigroup_with_zero, MulActionWithZero-to_mul_action, MulOne-to_mul,
+    MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NSMul-to_smul,
+    Nat-has_add, NegZeroClass-to_neg, NegZeroClass-to_zero, NnRat-smul_division_semiring,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class, One-nonempty,
+    Rat-smul_division_ring, Ring, Ring-to_add_comm_group, Ring-to_int_cast, Ring-to_non_assoc_ring,
+    RingEquiv-to_equiv, SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semigroup-to_mul,
+    Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, Semiring-to_nat_cast,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Subgroup-to_comm_group, Subgroup-to_group,
+    Submonoid, Units-group, ZSMul-to_smul, add-smul, algebra_map, div-eq-zero_iff, div-one,
+    lt-div_iff₀, map-add, map-mul, map-one, map-zero, mul-smul, one-ne-zero, one-smul, smul_assoc,
+    sub-eq-neg-add, zero-lt-one, zero_le_one_class_of_is_bot_zero_class, ℕ↑, ℤ↑, #◌, -⟨◌+1⟩, ↑ℤ◌,
+    ◌^ℤ◌, ◌ˣ, ◌→*₀◌, ◌→+*◌, ◌≃*◌, ◌≃+*◌, ◌≃ₐ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, dec, enc, eqv, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_ex,
-    in_exists, in_not, in_refl, in_true, law, logic, obtain, or_elim, out_eq, out_ex, out_false,
-    out_not, propext, refl, subst, sym, ∃, ∃ᵖ, ∥∥₁_congr, ∥∥₁_map, ∨_congr, ⊤ᵖ, 𝟘, 𝟙, ¬ᵖ◌, ↥◌, ◌*◌,
-    ◌+◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀,
-    ◌⬝₁, ⟦◌⟧
+    Add, Coded, Div, El, IntCast, Inv, Mul, NatCast, Neg, One, Pow, SMul, Sub, Subtype, Zero, ap,
+    ap₂, by_em, by_fields, dec, fun_ext, fun_ext⁻, in_all, in_eq, in_ex, in_iff, in_refl, in_true,
+    law, obtain, obtain₂, or_elim, out_eq, out_false, out_iff, propext, recode, refl, subst, suc,
+    sym, Ω, ℕ, ℤ, ∃₂, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bijective, ChainCompletePartialOrder-to_partial_order, LeftInverse,
-    LinearOrder-to_partial_order, Mathlib-em, PartialOrder-to_preorder, Preorder-to_le,
-    Preorder-to_lt, RightInverse, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set,
-    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_inter, Set-has_le,
-    Set-has_membership, Set-has_sdiff, Surjective, eq-or-ne, exists_eq_right, inf-le-inf,
-    le-sup_of_le_left, le-sup_of_le_right, le_of_eq, le_of_not-gt, le_refl, le_trans, lt_irrefl,
-    lt_of_lt_of_le, not-ltᵖ, set_of, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ
+    Bijective, Equiv-equiv_like-coe, Inhabited, Injective, LeftInverse, Monotone, Nontrivial,
+    Preorder, RightInverse, SemilatticeInf-to_partial_order, Set, StrictMono, Surjective,
+    dite-eq_left_of_eq-true, dite-eq_right_of_eq-false, ne_of_gt, nonempty_of_inhabited, ◌∘◌, ◌⊆◌,
+    ⟮◌∶◌，◌⟯
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAtᵖ, Eventuallyᵖ, Filter-has_membership, IsClosed, IsClosedMap,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalRing-to_is_topological_add_group, IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul,
-    IsTopologicalRing-to_is_semitopological_ring, Prod-topological_space, T0Space, T1Space-t0_space,
-    T2Space, T2Space-t1_space, Tendsto, Tendstoᵖ, UniformSpace-to_topological_space, closure,
-    compl-singleton-mem-nhds, continuous-add, continuous-fst, continuous-snd, nhds-prod-eq,
-    subset-closure, ◌×ᶠ◌, 𝓝◌
-from mathlib.RingTheory.LocalRing.ResidueField.Defs use IsLocalRing-ResidueField-coded
+    ContinuousAtᵖ, Filter-has_membership, IsClosed, IsTopologicalRing, Tendsto, UniformContinuous,
+    UniformSpace, UniformSpace-to_topological_space, 𝓝◌
+from mathlib.RingTheory.IntegralClosure.IntegrallyClosed use
+    IsIntegralClosure-of_is_integrally_closed
+use mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure
+from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs use IsIntegralClosure
+use mathlib.RingTheory.Localization.Basic.IsLocalization
+from mathlib.RingTheory.Localization.Defs use IsLocalization
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing, Rat-is_fraction_ring
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+from mathlib.RingTheory.Polynomial.RationalRoot use UniqueFactorizationMonoid-is_integrally_closed
+from mathlib.RingTheory.PrincipalIdealDomain use
+    EuclideanDomain-is_principal_ideal_ring, PrincipalIdealRing-to_unique_factorization_monoid
 from mathlib.RingTheory.Valuation.Basic use
     Valuation, Valuation-coded, Valuation-fun_like, Valuation-fun_like-coe,
     Valuation-valuation_class, ValuationClass-to_monoid_with_zero_hom_class
-from mathlib.RingTheory.Valuation.ValuationRing use
-    ValuationRing-to_pre_valuation_ring, ValuationRing-valuation_ring_integer
-use mathlib.RingTheory.Valuation.ValuationRing.ValuationRing
-from mathlib.Topology.Algebra.Field use
-    IsTopologicalDivisionRing, IsTopologicalDivisionRing-to_continuous_inv₀,
-    IsTopologicalDivisionRing-to_is_topological_ring
-use mathlib.Topology.Algebra.Field.IsTopologicalDivisionRing
-from mathlib.Topology.Algebra.Group.Pointwise use IsTopologicalAddGroup-regular_space
-use mathlib.Topology.Algebra.Group.Pointwise.IsTopologicalAddGroup
-from mathlib.Topology.Algebra.GroupCompletion use
-    UniformSpace-Completion-has_zero, UniformSpace-Completion-is_uniform_add_group
-from mathlib.Topology.Algebra.GroupWithZero use continuous_at-inv₀
-use mathlib.Topology.Algebra.GroupWithZero.ContinuousInv₀
-from mathlib.Topology.Algebra.UniformField use
-    CompletableTopField, UniformSpace-Completion-field, UniformSpace-Completion-has_inv,
-    UniformSpace-Completion-is_topological_division_ring
-use mathlib.Topology.Algebra.UniformField.CompletableTopField
-from mathlib.Topology.Algebra.UniformRing use
-    UniformSpace-Completion-comm_ring, UniformSpace-Completion-continuous_mul,
-    UniformSpace-Completion-mul, UniformSpace-Completion-one,
-    UniformSpace-Completion-topological_ring
+from mathlib.RingTheory.Valuation.ValuativeRel.Basic use
+    ValuativeRel, ValuativeRel-ValueGroupWithZero-coded,
+    ValuativeRel-ValueGroupWithZero-linear_ordered_comm_group_with_zero
+use mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
+from mathlib.Topology.Algebra.UniformRing use UniformSpace-Completion-ring
+from mathlib.Topology.Algebra.ValuativeRel.ValuativeTopology use
+    IsValuativeTopology, IsValuativeTopology-is_topological_ring
+use mathlib.Topology.Algebra.ValuativeRel.ValuativeTopology.IsValuativeTopology
+use mathlib.Topology.Algebra.Valued as Up
 from mathlib.Topology.Algebra.Valued.ValuationTopology use
     Valued, Valued-to_is_uniform_add_group, Valued-to_uniform_space, Valued-v, v⟨◌⟩
-from mathlib.Topology.Algebra.WithZeroTopology use
-    WithZeroTopology-continuous_mul, WithZeroTopology-order_closed_topology,
-    WithZeroTopology-t5_space, WithZeroTopology-topological_space
-use mathlib.Topology.Algebra.WithZeroTopology.WithZeroTopology
-from mathlib.Topology.ClusterPt use mem-closure_iff_nhds'
-use mathlib.Topology.Continuous.ContinuousAt
-use mathlib.Topology.DenseEmbedding.IsDenseInducing
-use mathlib.Topology.Maps.Basic.IsClosedMap
-use mathlib.Topology.Separation.Basic.T1Space
-use mathlib.Topology.Separation.Hausdorff.T2Space
-use mathlib.Topology.Separation.Regular as SeparationRegular
-from mathlib.Topology.Separation.Regular use
-    T25Space-t2_space, T3Space-t25_space, T4Space-t3_space, T5Space-to_t4_space
-use mathlib.Topology.Separation.Regular.T4Space
-use mathlib.Topology.Separation.Regular.T5Space
+from mathlib.Topology.Algebra.Valued.ValuedField use Valued-valued_completion
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
 from mathlib.Topology.UniformSpace.Completion use
-    UniformSpace-Completion-coded, UniformSpace-Completion-t0_space,
-    UniformSpace-Completion-uniform_space
+    UniformSpace-Completion-coded, UniformSpace-Completion-uniform_space
+use mathlib.Topology.UniformSpace.Completion.UniformSpace
+from mathlib.Topology.UniformSpace.Equiv use UniformEquiv-equiv_like-coe, ◌≃ᵤ◌
+use mathlib.Topology.UniformSpace.Equiv.UniformEquiv
 use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul, mul-const
-  pub from mathlib.Topology.Continuous.Continuous use
-      comp, comp', continuous_at, id', iff_ContinuousAt, tendsto'
-mod DenseRange where
-  pub from mathlib.Topology.Continuous.DenseRange use mem-nhds
-  pub from mathlib.Topology.DenseEmbedding.DenseRange use induction_on
+mod AddEquiv where
+  pub from mathlib.Algebra.GroupWithZero.Action.TransferInstance.AddEquiv use distrib_smul
+  pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use module-add-smul, module-zero-smul
+  unfoldable pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use linear_equiv
+mod Equiv where
+  pub from mathlib.Algebra.Algebra.TransferInstance.Equiv use algebra
+  pub from mathlib.Algebra.Group.Action.TransferInstance.Equiv use is_scalar_tower, mul_action
+  pub from mathlib.Algebra.Ring.TransferInstance.Equiv use semiring
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      apply_symm_apply, exists_congr, injective, inv_fun, mk, nontrivial, symm
+  unfoldable pub from mathlib.Algebra.Algebra.TransferInstance.Equiv use alg_equiv
+  unfoldable pub from mathlib.Algebra.Ring.TransferInstance.Equiv use ring_equiv
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
 
 mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
-  pub from mathlib.Order.Filter.Basic.Filter use inf-eq-bot_iff
-  pub from mathlib.Order.Filter.Defs.Filter use
-      comap, inter-mem, le_def, map, mem_of_superset, mp_mem, univ-mem'
-  pub from mathlib.Order.Filter.Map.Filter use eventually_comap, mem-comap, mem-map
-
   pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
-    pub from mathlib.Topology.DenseEmbedding.Filter.HasBasis use HasBasis-of_IsDenseInducing
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-iff
 
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use sdiff, union, univ
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use le
-  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
+mod Injective where
+  pub from mathlib.Algebra.Group.InjSurj.Injective use comm_monoid
+  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use group_with_zero
+  pub from mathlib.Algebra.Ring.InjSurj.Injective use ring
+  pub from mathlib.Core.Data.Function.Injective use comp, eq_iff, «unfold»
 
-mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use ResidueField
+mod Module where
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
-  pub mod ResidueField where
-    pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing.ResidueField use coded
-
-mod IsOpen where
-  pub from mathlib.Topology.Basic.IsOpen use compl_iff
-  pub from mathlib.Topology.Neighborhoods.IsOpen use iff_mem-nhds
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use equiv, of_restrict_scalars-Finite
 
 mod MonoidWithZeroHom where
-  pub from mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom use
-      map-mul, monoid_with_zero_hom_class
-  pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom use ValueGroup₀, value_group
+  pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom use ValueGroup₀, mem-value_group
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom use comp
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom use
+      value_group, value_monoid
 
   pub mod ValueGroup₀ where
     pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom.ValueGroup₀ use
-        embedding, embedding-Injective, embedding-restrict₀, restrict₀, restrict₀-Surjective,
-        restrict₀-eq-one_iff, restrict₀-eq-zero_iff
+        embedding, embedding-restrict₀, restrict₀, restrict₀-Surjective, restrict₀_apply
     pub from mathlib.Algebra.Order.GroupWithZero.Range.MonoidWithZeroHom.ValueGroup₀ use
         embedding-StrictMono, linear_ordered_comm_group_with_zero
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+mod OrderMonoidIso where
+  pub from mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso use lt_symm_apply, strict_mono
+  pub from mathlib.Algebra.Order.Hom.Units.OrderMonoidIso use units_congr, units_congr_symm_apply
+  unfoldable pub from mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso use symm
+
+pub mod Rat where
+  pub from mathlib.Algebra.Field.Defs.Rat use cast_def, smul_def
+  pub from mathlib.Base.Rat.Rat use den, num
+
+pub mod RingOfIntegers where
+  unfoldable pub from mathlib.NumberTheory.NumberField.Basic.RingOfIntegers use equiv
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, of_pred-subset-of_pred
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use
-      image-eq-preimage_of_inverse, image-subset_iff, subset-preimage-image
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image, mem-of_pred-eq, mem-preimage, mem-sdiff, mem-univ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use subset-compl_comm
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, mem-Ici
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image, inter, union
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-add_left
+  pub from mathlib.Data.Set.Defs.Set use of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, preimage
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Tendsto where
-  pub from mathlib.Order.Filter.Lift.Tendsto use prod_self_iff
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
+mod StrictMono where
+  pub from mathlib.Order.Monotone.Basic.StrictMono use lt_iff_lt
+  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, «unfold»
 
-mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Completion.UniformSpace use Completion
-  pub from mathlib.Topology.UniformSpace.Separation.UniformSpace use to_regular_space
+mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
+  pub from mathlib.Data.Set.Image.Surjective use range-comp
 
-  pub mod Completion where
-    pub from mathlib.Topology.Algebra.GroupCompletion.UniformSpace.Completion use
-        coe-add, coe-zero, is_uniform_add_group
-    pub from mathlib.Topology.Algebra.UniformField.UniformSpace.Completion use coe-inv
-    pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use coe-mul, coe-one
-    pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use
-        DenseRange-coe, IsDenseInducing-coe, coe', induction_on, induction_on₂, t0_space,
-        uniform_space
+mod UniformContinuous where
+  pub from mathlib.Topology.Algebra.IsUniformGroup.Defs.UniformContinuous use of_ContinuousAt-zero
+  pub from mathlib.Topology.UniformSpace.Defs.UniformContinuous use comp
 
 mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, val-mul
-  pub from mathlib.Algebra.Group.Units.Hom.Units use coe-map, map
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use ne-zero, val-mk0
   pub from mathlib.Algebra.Order.GroupWithZero.Canonical.Units use zero-lt
-  pub from mathlib.Algebra.Order.Monoid.Units.Units use min-val
   unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
 
-mod Valuation where
+pub mod Valuation where
   pub from mathlib.RingTheory.Valuation.Basic.Valuation use
-      coe-to_monoid_with_zero_hom, embedding-restrict, map-add', map-mul, map-one, map-zero,
-      ne-zero_iff, restrict, restrict-lt_iff, restrict-lt_iff_lt-embedding, restrict_def,
-      restrict_inj, valuation_class, zero_iff
-  pub from mathlib.RingTheory.Valuation.Integers.Valuation use integer
-  pub from mathlib.Topology.Algebra.ValuativeRel.Completion.Valuation use inversion_estimate
+      IsEquiv, exists_div-eq_of_unit, restrict, restrict-le-one_iff, restrict-lt_iff,
+      restrict-pos_iff, restrict_def
+  pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsEquiv use «unfold» as IsEquiv-unfold
+  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.Valuation use Compatible
+  unfoldable pub from mathlib.RingTheory.Valuation.Basic.Valuation use comap
 
-pub mod Valued where
+  pub mod Compatible where
+    pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.Valuation.Compatible use of_valuation
+
+  pub mod IsEquiv where
+    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsEquiv use
+        le-one_iff_le-one, lt_iff_lt, order_monoid_iso, order_monoid_iso_spec, pos_iff, symm
+
+mod Valued where
   pub from mathlib.Topology.Algebra.Valued.ValuationTopology.Valued use
-      Cauchy-iff, HasBasis-nhds-zero, IsOpen-sphere, is_topological_ring, locally_const, mem-nhds,
-      mem-nhds-zero
+      HasBasis-nhds-zero, IsClopen-closed_ball, mem-nhds, mk'
+  pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued use
+      valued_completion, valued_completion_apply
 
-pub mod Valued where
-  -- The topology coming from a valuation on a division ring makes it a topological division ring
-  -- [BouAC, VI.5.1 middle of Proposition 1]
-  pub is_topological_division_ring {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃valKΓ₀ : Valued K Γ₀⦄
-      → IsTopologicalDivisionRing K ⦃tK = valKΓ₀.to_topological_space⦄
-  unfolding ContinuousAtᵖ Set Tendstoᵖ Units.mk0 ◌∈ᵖ◌ ◌≤ᵖ◌
-  is_topological_division_ring {K} {Γ₀} =
-      let instance us = Valued-to_uniform_space {R = K} {Γ₀ = Γ₀} in
-      let instance tr = is_topological_ring {R = K} {Γ₀ = Γ₀} in
-      let v' = Valuation.restrict (Valued-v {Γ₀ = Γ₀}) in
-      IsTopologicalDivisionRing.mk
-        ⦃to_continuous_inv₀ = ContinuousInv₀.mk λ x hx.
-          let γ' = Units.mk0 (⟦ v' ⟧ x) ((Valuation.ne-zero_iff v').1 hx) in
-          (Filter.le_def {f = Filter.map ◌⁻¹ (𝓝 x)} {g = 𝓝 (x ⁻¹)}).1 λ s s_in.
-            obtain ((mem-nhds).0 s_in) λ γ hs. Filter.mem-map.1 (
-              (mem-nhds).1 (
-                ∣ (γ * (γ' * γ') ⊓ γ',
-                  Set.Subset.fold λ y y_in. (Set.mem-preimage {f = λ x'. x' ⁻¹} {s = s}).1 (
-                    Set.Subset.unfold hs (y ⁻¹) (
-                      Valuation.inversion_estimate v' {γ = γ} hx (
-                        rw (Units.min-val (γ * (γ' * γ')) γ', Units.val-mul γ (γ' * γ'),
-                            Units.val-mul γ' γ')
-                          at y_in)))) ∣₁))⦄
+mod WithZero where
+  pub from mathlib.Algebra.Group.WithOne.Defs.WithZero use cases_on, «coe»
+  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use map'-coe, map'-zero
+  pub from mathlib.Algebra.Order.GroupWithZero.Canonical.WithZero use
+      map'-StrictMono, map'_mono, pos_iff_ne-zero
+  unfoldable pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use
+      coe_monoid_hom, lift', map'
 
-pub mod ValuedRing where
-  -- A valued division ring is separated.
-  pub separated {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃valKΓ₀ : Valued K Γ₀⦄
-      → T0Space K ⦃tX = valKΓ₀.to_topological_space⦄
-  unfolding Set Units.mk0 ◌∈ᵖ◌ ◌≤ᵖ◌
-  separated {K} {Γ₀} =
-      let instance us = Valued-to_uniform_space {R = K} {Γ₀ = Γ₀} in
-      let instance tr = Valued.is_topological_ring {R = K} {Γ₀ = Γ₀} in
-      let instance lg : LinearOrderedCommGroupWithZero
-          (MonoidWithZeroHom.ValueGroup₀ (Valued-v {R = K} {Γ₀ = Γ₀}).to_monoid_with_zero_hom) =
-        MonoidWithZeroHom.ValueGroup₀.linear_ordered_comm_group_with_zero in
-      let instance cg = LinearOrderedCommGroupWithZero.to_comm_group_with_zero ⦃i = lg⦄ in
-      let instance gz = CommGroupWithZero.to_group_with_zero ⦃i = cg⦄ in
-      let lo =
-        LinearOrderedCommMonoidWithZero-to_linear_order
-          ⦃i = LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero ⦃i = lg⦄⦄ in
-      let po = LinearOrder-to_partial_order ⦃i = lo⦄ in
-      let ltv = Preorder-to_lt ⦃i = PartialOrder-to_preorder ⦃i = po⦄⦄ in
-      let v' = Valuation.restrict (Valued-v {Γ₀ = Γ₀}) in
-      let t2 : T2Space K = IsTopologicalAddGroup.T2Space-of_zero-sep λ x x_ne.
-        let ne = (Valuation.ne-zero_iff v').1 x_ne in
-        let γ' = Units.mk0 (DFunLike.coe v' x) ne in
-        ∣ (set_of λ k. ◌<ᵖ◌ ⦃i = ltv⦄ (DFunLike.coe v' k) (DFunLike.coe v' x),
-          (Valued.mem-nhds-zero.1 (∣ (γ', dec (Set.Subset.fold λ y hy. hy)) ∣₁),
-          lt_irrefl (DFunLike.coe v' x))) ∣₁ in
-      T1Space.t0_space ⦃t1X = T2Space.t1_space ⦃t2X = t2⦄⦄
+-- Type synonym for a ring equipped with the topology coming from a valuation.
+pub record WithVal {ℓ κ} {R : Type ℓ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+    ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) : Type ℓ where
+  -- Converts an element of `WithVal v` to an element of `R`.
+  pub of_val : R
 
-pub mod Valued where
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃hv : Valued K Γ₀⦄ where
-    pub Continuous-Valuation :
-        Continuous ⦃tX = hv.to_topological_space⦄ ⟦ Valuation.restrict (Valued-v ⦃i = hv⦄) ⟧
-    unfolding ContinuousAtᵖ Eventuallyᵖ Units.mk0 ◌≤ᵖ◌
-    Continuous-Valuation =
-        let instance lg : LinearOrderedCommGroupWithZero
-            (MonoidWithZeroHom.ValueGroup₀ hv.v.to_monoid_with_zero_hom) =
-          MonoidWithZeroHom.ValueGroup₀.linear_ordered_comm_group_with_zero in
-        let instance cg = LinearOrderedCommGroupWithZero.to_comm_group_with_zero ⦃i = lg⦄ in
-        (Continuous.iff_ContinuousAt ⦃tX = _⦄ ⦃tY = _⦄).1 λ x.
-          or_elim (eq-or-ne x 𝟘)
-            (λ e.
-              let z = Valuation.map-zero (Valuation.restrict hv.v) in
-              rw (e, z)
-                ((WithZeroTopology.Tendsto-zero ⦃gΓ₀ = lg⦄).1 λ γ hγ.
-                  mem-nhds-zero.1 (∣ (Units.mk0 γ hγ, dec (Set.Subset.fold λ y hy. hy)) ∣₁)))
-            λ h.
-              (WithZeroTopology.Tendsto-of_ne-zero ⦃gΓ₀ = lg⦄
-                  ((Valuation.ne-zero_iff (Valuation.restrict hv.v)).1 h)).1
-                (rw (ap set_of (fun_ext λ y. eqv (Valuation.restrict_inj hv.v {x = y} {y = x})))
-                  (locally_const ((Valuation.ne-zero_iff hv.v).1 h)))
+pub mod WithVal where
+  instance abbrev pub coded {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ {v : Valuation R Γ₀}
+      → Coded (WithVal v)
+  coded = by_fields _ (λ s. s.of_val) (λ t. record { of_val = t }) λ _. Id.refl
 
-    pub Continuous-Valuation_of_Surjective :
-        (hsurj : Surjective (v⟨◌⟩ {R = K} Γ₀)) → Continuous ⦃tX = hv.to_topological_space⦄ (v⟨ Γ₀ ⟩)
-    unfolding ContinuousAtᵖ Eventuallyᵖ Units.mk0
-    Continuous-Valuation_of_Surjective hsurj =
-        let instance ihv = Valued-to_uniform_space ⦃i = hv⦄ in
-        let V = Valued-v ⦃i = hv⦄ in
-        Continuous.iff_ContinuousAt.1 λ x.
-          or_elim (eq-or-ne x 𝟘)
-            (λ h. rw h (
-              subst (λ g. Tendsto ⟦ V ⟧ (𝓝 𝟘) (𝓝 g)) (sym (map-zero {M = K} {N = Γ₀} V))
-                (WithZeroTopology.Tendsto-zero.1 λ γ hγ.
-                  (mem-nhds-zero ⦃i = hv⦄ {s = set_of λ y. ⟦ V ⟧ y <ᵖ γ}).1 (
-                    obtain (Surjective.unfold hsurj γ) λ y hy.
-                      ∣ (Units.mk0 ⦃gG₀ = WithZero.group_with_zero⦄ (⟦ Valuation.restrict V ⟧ y)
-                          λ e. hγ (
-                            sym hy
-                            ∙ (Valuation.restrict_inj V).0
-                                (e ∙ sym (Valuation.map-zero ⦃mΓ₀ = _⦄ (Valuation.restrict V)))
-                            ∙ map-zero {M = K} {N = Γ₀} V),
-                        Set.of_pred-subset-of_pred.1 λ z hz.
-                          rw hy at ((Valuation.restrict-lt_iff V {x = z} {y = y}).0 hz)) ∣₁))))
-            λ h.
-              let h0 = (Valuation.ne-zero_iff V).1 h in
-              (WithZeroTopology.Tendsto-of_ne-zero h0).1 (locally_const {x = x} h0)
+  abbrev pub to_val {ℓ κ} :
+      {R : Type ℓ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      ⦃rR : Ring R⦄ (v : Valuation R Γ₀) (of_val : R)
+      → WithVal v
+  to_val v of_val = record { of_val = of_val }
 
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃hv : Valued K Γ₀⦄ where
-    -- A valued field is completable.
-    pub completable : CompletableTopField K ⦃uK = hv.to_uniform_space⦄
-    unfolding Set Set.image Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-    completable =
-        let instance us = Valued-to_uniform_space {R = K} {Γ₀ = Γ₀} in
-        let V = MonoidWithZeroHom.ValueGroup₀ hv.v.to_monoid_with_zero_hom in
-        let instance lg : LinearOrderedCommGroupWithZero V =
-          MonoidWithZeroHom.ValueGroup₀.linear_ordered_comm_group_with_zero {A = K} in
-        let instance lo =
-          LinearOrderedCommMonoidWithZero-to_linear_order
-            ⦃i = lg.to_linear_ordered_comm_monoid_with_zero⦄ in
-        let instance pr = PartialOrder-to_preorder ⦃i = LinearOrder-to_partial_order⦄ in
-        let v' = Valuation.restrict hv.v in
-        let w : K → V = DFunLike.coe v' in
-        let lv = ◌≤◌ ⦃i = pr.to_le⦄ in
-        CompletableTopField.mk ⦃to_t0_space = ValuedRing.separated {Γ₀ = Γ₀}⦄ λ F hF h0.
-          obtain ((Filter.inf-eq-bot_iff).0 h0) λ U p. obtain p.1 λ M q.
-            obtain ((mem-nhds-zero {R = K}).0 p.0) λ γ₀ hU.
-              let H₀ : (x : K) → x ∈ M → lv γ₀.val (w x) = λ x xM. le_of_not-gt λ hyp.
-                out_false (subst (λ s. x ∈ s) q.1 (in_and (Set.Subset.unfold hU x hyp) xM)) in
-              let hc = (Cauchy-iff {Γ₀ = Γ₀}).0 hF in
-              (Cauchy-iff {Γ₀ = Γ₀}).1 (NeBot.map hc.0 ◌⁻¹,
-                λ γ. obtain (hc.1 (◌⊓◌ (γ * γ₀ * γ₀) γ₀)) λ M₁ r. ∣ (Set.image ◌⁻¹ (M ∩ M₁),
-                  ((Filter.mem-map).1 (
-                    Filter.mem_of_superset {f = F} (Filter.inter-mem {f = F} q.0 r.0)
-                      (Set.subset-preimage-image ◌⁻¹ (M ∩ M₁))),
-                  λ a ha b hb. obtain (out_ex ha) λ x hx. obtain (out_ex hb) λ y hy.
-                    let hvx = H₀ x ((hx ⬝₀) ⬝₀) in
-                    let xne : x ≢ 𝟘 = λ e.
-                      Units.ne-zero ⦃ntM₀ = LinearOrderedCommGroupWithZero.to_nontrivial⦄ γ₀ (
-                        (nonpos_iff_eq-zero).0 (
-                          le_trans {α = V} (subst (λ z. lv γ₀.val (w z)) e hvx)
-                            (le_of_eq (Valuation.map-zero v')))) in
-                    rw (← out_eq (hx ⬝₁), ← out_eq (hy ⬝₁))
-                      (Valuation.inversion_estimate v' {γ = γ} xne (
-                        lt_of_lt_of_le (r.1 x ((hx ⬝₀) ⬝₁) y ((hy ⬝₀) ⬝₁)) (
-                          le_trans {α = V}
-                            (le_of_eq (
-                              Units.min-val (γ * γ₀ * γ₀) γ₀
-                              ∙ ap (λ z. z ⊓ γ₀.val)
-                                  (Units.val-mul (γ * γ₀) γ₀
-                                    ∙ ap (◌* γ₀.val) (Units.val-mul γ γ₀)
-                                    ∙ mul_assoc γ.val γ₀.val γ₀.val)))
-                            (inf-le-inf {c = w x}
-                              (mul-le-mul' {α = V} (le_refl γ.val) (mul-le-mul' {α = V} hvx hvx))
-                              hvx)))))) ∣₁)
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) where
+    pub to_val-of_val : (x : WithVal v) → to_val v x.of_val ≡ x
+    to_val-of_val x = refl
 
-    pub Valuation-IsClosedMap :
-        IsClosedMap ⦃tX = hv.to_topological_space⦄ ⟦ Valuation.restrict (Valued-v ⦃i = hv⦄) ⟧
-    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    Valuation-IsClosedMap =
-        let instance ihv = hv.to_uniform_space in
-        IsClosedMap.of_Nonempty λ U hU _.
-          simp
-            (WithZeroTopology.IsClosed-iff
-                {Γ₀ = MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom}
-                {s = _},
-              Set.mem-image,
-              map-eq-zero
-                ⦃monF = ValuationClass-to_monoid_with_zero_hom_class
-                  ⦃i = Valuation.valuation_class {R = K}
-                    {Γ₀ = MonoidWithZeroHom.ValueGroup₀
-                      (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom}⦄⦄
-                _,
-              exists_eq_right, Set.image-subset_iff, ∥∥₁_congr, ∨_congr)
-            (Or.imp_right
-              (λ h.
-                obtain
-                  ((simp (← IsOpen.compl_iff, IsOpen.iff_mem-nhds, mem-nhds, Set.subset-compl_comm,
-                        not-ltᵖ
-                          {α = MonoidWithZeroHom.ValueGroup₀
-                            (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom}
-                          {a = _},
-                        ∥∥₁_congr)
-                      at hU)
-                    𝟘 (in_not h))
-                  λ γ h. ∣ (γ.val, (Units.ne-zero γ,
-                    le_trans {a = U}
-                      {b = set_of λ a. γ.val ≤ᵖ ⟦ Valuation.restrict (Valued-v ⦃i = hv⦄) ⟧ a}
-                      {c = ⟦ Valuation.restrict (Valued-v ⦃i = hv⦄) ⟧ ⁻¹' Set.Ici γ.val}
-                      (simp (sub-zero {G = K} _) at h)
-                      (Set.Subset.fold λ _. simp (Set.mem-Ici, logic) tt))) ∣₁)
-              (Mathlib-em (𝟘 {α = K} ∈ U)))
+    pub of_val-Injective : Injective λ (a : WithVal v). a.of_val
+    of_val-Injective = LeftInverse.injective (in_all λ x. in_eq (to_val-of_val x))
 
-    -- The extension of the valuation of a valued field to the completion of the field.
-    unfoldable pub extension :
-        UniformSpace.Completion K ⦃uα = hv.to_uniform_space⦄
-        → MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom
-    extension a =
-        let instance ihv = hv.to_uniform_space in
-        IsDenseInducing.extend UniformSpace.Completion.IsDenseInducing-coe
-          ⟦ Valuation.restrict (Valued-v ⦃i = hv⦄) ⟧ a
+  mod _ {ℓ κ} {R : Type ℓ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      ⦃rR : Ring R⦄ where
+    instance abbrev pub has_zero : (v : Valuation R Γ₀) → Zero (WithVal v)
+    has_zero v = record { zero = record { of_val = 𝟘 } }
 
-    pub Continuous-extension : let instance ihv = hv.to_uniform_space in Continuous extension
-    unfolding Eventuallyᵖ extension ◌≤ᵖ◌
-    Continuous-extension =
-        let instance lg : LinearOrderedCommGroupWithZero
-            (MonoidWithZeroHom.ValueGroup₀ hv.v.to_monoid_with_zero_hom) =
-          MonoidWithZeroHom.ValueGroup₀.linear_ordered_comm_group_with_zero in
-        let instance cg = LinearOrderedCommGroupWithZero.to_comm_group_with_zero ⦃i = lg⦄ in
-        let instance gz = CommGroupWithZero.to_group_with_zero ⦃i = cg⦄ in
-        let mlz = lg.to_linear_ordered_comm_monoid_with_zero in
-        let instance itop = WithZeroTopology.topological_space ⦃gΓ₀ = lg⦄ in
-        let it3 = T4Space.t3_space in
-        let instance iu = Valued-to_uniform_space {R = K} {Γ₀ = Γ₀} in
-        let instance idr = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-        let instance ic = completable in
-        let instance ig = Valued-to_is_uniform_add_group {R = K} {Γ₀ = Γ₀} in
-        let di = UniformSpace.Completion.IsDenseInducing-coe {α = K} in
-        IsDenseInducing.Continuous-extend ⦃tα = _⦄ ⦃tβ = _⦄ ⦃tγ = itop⦄ ⦃t3γ = it3⦄ di λ x₀.
-          or_elim (eq-or-ne x₀ 𝟘)
-            (λ e. ∣ (⟦ Valuation.restrict hv.v ⟧ 𝟘,
-              subst (λ F. Tendsto ⟦ Valuation.restrict hv.v ⟧ F (𝓝 (⟦ Valuation.restrict hv.v ⟧ 𝟘)))
-                (IsDenseInducing.nhds-eq-comap di 𝟘
-                  ∙ ap (λ z. Filter.comap UniformSpace.Completion.coe' (𝓝 z))
-                      (UniformSpace.Completion.coe-zero ∙ sym e))
-                (Continuous.tendsto' ⦃tY = _⦄ Continuous-Valuation 𝟘 (⟦ Valuation.restrict hv.v ⟧ 𝟘)
-                  refl)) ∣₁)
-            λ h.
-              let co = UniformSpace.Completion.coe' in
-              let ntz = LinearOrderedCommGroupWithZero.to_nontrivial ⦃i = lg⦄ in
-              let hv1 : ⟦ hv.v ⟧ (𝟙) ≢ 𝟘 =
-                rw (Valuation.map-one hv.v) (Ne.symm (zero-ne-one ⦃h = NeZero.one⦄)) in
-              let pre : set_of (λ (y : K). ⟦ hv.v ⟧ y ≡ᵖ ⟦ hv.v ⟧ 𝟙) ∈ Filter.comap co (𝓝 𝟙) =
-                subst (λ F. set_of (λ (y : K). ⟦ hv.v ⟧ y ≡ᵖ ⟦ hv.v ⟧ 𝟙) ∈ F)
-                  (IsDenseInducing.nhds-eq-comap di 𝟙
-                    ∙ ap (λ z. Filter.comap co (𝓝 z)) (UniformSpace.Completion.coe-one K))
-                  (locally_const hv1) in
-              obtain ((Filter.mem-comap).0 pre) λ V hV.
-                let tl0 : Tendsto
-                    (λ (p : UniformSpace.Completion K × UniformSpace.Completion K). p.0 * (p.1 ⁻¹))
-                    (𝓝 (𝟙, 𝟙)) (𝓝 (𝟙 * (𝟙 ⁻¹))) =
-                  Tendsto.mul (ContinuousAt.tendsto (Continuous.continuous_at continuous-fst)) (
-                    Tendsto.comp
-                      (ContinuousAt.tendsto (continuous_at-inv₀ (Ne.symm
-                          (zero-ne-one ⦃h = NeZero.one⦄))))
-                      (ContinuousAt.tendsto (Continuous.continuous_at continuous-snd))) in
-                let tl : Tendsto
-                    (λ (p : UniformSpace.Completion K × UniformSpace.Completion K). p.0 * (p.1 ⁻¹))
-                    (𝓝 𝟙 ×ᶠ 𝓝 𝟙) (𝓝 𝟙) =
-                  subst
-                    (λ F.
-                      Tendsto
-                        (λ (p : UniformSpace.Completion K × UniformSpace.Completion K).
-                          p.0 * (p.1 ⁻¹))
-                        F (𝓝 𝟙))
-                    nhds-prod-eq
-                    (subst
-                      (λ (z : UniformSpace.Completion K).
-                        Tendsto
-                          (λ (p : UniformSpace.Completion K × UniformSpace.Completion K).
-                            p.0 * (p.1 ⁻¹))
-                          (𝓝 (𝟙, 𝟙)) (𝓝 z))
-                      (ap (𝟙 *◌) inv-one ∙ mul-one 𝟙) tl0) in
-                obtain ((Tendsto.prod_self_iff).0 tl V hV.0) λ U hU.
-                  let W : Set (UniformSpace.Completion K) = U ∩ ｛ 𝟘 ｝ˢ ᶜ in
-                  let Win : W ∈ 𝓝 𝟙 = Filter.inter-mem hU.0 (
-                    compl-singleton-mem-nhds
-                      ⦃t1X = T2Space.t1_space
-                        ⦃t2X = mathlib.Topology.Separation.Hausdorff.t2_space_of_r1_space_of_t0_space
-                          ⦃r1X = SeparationRegular.r1_space_of_regular_space
-                            ⦃regX = UniformSpace.to_regular_space⦄⦄
-                          ⦃t0X = UniformSpace.Completion.t0_space K⦄⦄⦄
-                      (Ne.symm (zero-ne-one ⦃h = NeZero.one⦄))) in
-                  let lI : LeftInverse (λ (x : UniformSpace.Completion K). x * (x₀ ⁻¹))
-                      (λ x. x * x₀) =
-                    in_all λ x.
-                      in_eq (mul_assoc x x₀ (x₀ ⁻¹) ∙ ap (x *◌) (mul-inv_cancel₀ h) ∙ mul-one x) in
-                  let rI : RightInverse (λ (x : UniformSpace.Completion K). x * (x₀ ⁻¹))
-                      (λ x. x * x₀) =
-                    in_all λ x.
-                      in_eq (mul_assoc x (x₀ ⁻¹) x₀ ∙ ap (x *◌) (inv-mul_cancel₀ h) ∙ mul-one x) in
-                  let ht : W ∈ 𝓝 (x₀ * (x₀ ⁻¹)) =
-                    subst (λ z. W ∈ 𝓝 z) (sym (mul-inv_cancel₀ h)) Win in
-                  let nr : (λ (x : UniformSpace.Completion K). x * x₀) '' W ∈ 𝓝 x₀ =
-                    subst (λ (S : Set (UniformSpace.Completion K)). S ∈ 𝓝 x₀)
-                      (sym (fun_ext⁻ (Set.image-eq-preimage_of_inverse lI rI) W))
-                      (ContinuousAt.preimage-mem-nhds
-                        (Continuous.continuous_at (Continuous.mul-const Continuous.id' (x₀ ⁻¹)))
-                        ht) in
-                  obtain (DenseRange.mem-nhds UniformSpace.Completion.DenseRange-coe nr) λ z₀ hz.
-                    obtain
-                      ((Set.mem-image (λ (x : UniformSpace.Completion K). x * x₀) W (co z₀)).0 hz)
-                      λ y₀ hy.
-                        let hy_w = (Set.mem-inter_iff y₀ U (｛ 𝟘 ｝ˢ ᶜ)).0 hy.0 in
-                        let y0ne : y₀ ≢ 𝟘 = λ e.
-                          (Set.mem-compl_iff (｛ 𝟘 ｝ˢ) y₀).0 hy_w.1 ((Set.mem-singleton_iff).1 e) in
-                        let z0ne : z₀ ≢ 𝟘 = λ e.
-                          mul-ne-zero y0ne h (hy.1 ∙ ap co e ∙ UniformSpace.Completion.coe-zero) in
-                        let vz0 : ⟦ Valuation.restrict hv.v ⟧ z₀ ≢ 𝟘 ⦃i = _⦄ =
-                          (Valuation.ne-zero_iff ⦃mΓ₀ = mlz⦄ (Valuation.restrict hv.v)).1 z0ne in
-                        ∣ (⟦ Valuation.restrict hv.v ⟧ z₀,
-                          (WithZeroTopology.Tendsto-of_ne-zero ⦃gΓ₀ = lg⦄ vz0).1 (
-                            (Filter.eventually_comap).1 (
-                              Filter.mp_mem nr (
-                                Filter.univ-mem' λ x. subst El (sym Set.mem-of_pred-eq) (
-                                  in_all λ hx. subst El (sym Set.mem-of_pred-eq) (
-                                    in_all λ a. in_all λ ha.
-                                      obtain
-                                        ((Set.mem-image
-                                            (λ (x' : UniformSpace.Completion K). x' * x₀) W x).0
-                                          hx)
-                                        λ y hy2.
-                                          let hy_w2 = (Set.mem-inter_iff y U (｛ 𝟘 ｝ˢ ᶜ)).0 hy2.0 in
-                                          let ca : co (a * (z₀ ⁻¹)) ≡ y * (y₀ ⁻¹) =
-                                            UniformSpace.Completion.coe-mul a (z₀ ⁻¹)
-                                            ∙ ap (co a *◌)
-                                                (sym (UniformSpace.Completion.coe-inv z₀))
-                                            ∙ ap₂ (λ u w. u * w ⁻¹) (out_eq ha ∙ sym hy2.1)
-                                                (sym hy.1)
-                                            ∙ ap ((y * x₀) *◌)
-                                                (mul-inv y₀ x₀ ∙ mul_comm (y₀ ⁻¹) (x₀ ⁻¹))
-                                            ∙ sym (mul_assoc (y * x₀) (x₀ ⁻¹) (y₀ ⁻¹))
-                                            ∙ ap (λ t. t * (y₀ ⁻¹))
-                                                (mul_assoc y x₀ (x₀ ⁻¹)
-                                                  ∙ ap (y *◌) (mul-inv_cancel₀ h)
-                                                  ∙ mul-one y) in
-                                          let in_v : co (a * (z₀ ⁻¹)) ∈ V =
-                                            subst (λ z. z ∈ V) (sym ca)
-                                              (hU.1 y y₀ hy_w2.0 hy_w.0) in
-                                          let in_s : a * (z₀ ⁻¹)
-                                              ∈ set_of (λ (y' : K). ⟦ hv.v ⟧ y' ≡ᵖ ⟦ hv.v ⟧ 𝟙) =
-                                            Set.Subset.unfold hV.1 (a * (z₀ ⁻¹))
-                                              ((Set.mem-preimage).1 in_v) in
-                                          let v1 : ⟦ hv.v ⟧ (a * (z₀ ⁻¹)) ≡ ⟦ hv.v ⟧ 𝟙 =
-                                            out_eq (subst El Set.mem-of_pred-eq in_s) in
-                                          let r1 : ⟦ Valuation.restrict hv.v ⟧ (a * (z₀ ⁻¹))
-                                              ≡ ⟦ Valuation.restrict hv.v ⟧ 𝟙 =
-                                            (Valuation.restrict_inj hv.v).1 v1 in
-                                          let e1 : a ≡ a * (z₀ ⁻¹) * z₀ = sym (
-                                            mul_assoc a (z₀ ⁻¹) z₀
-                                            ∙ ap (a *◌) (inv-mul_cancel₀ z0ne)
-                                            ∙ mul-one a) in
-                                          in_eq (
-                                            ap ⟦ Valuation.restrict hv.v ⟧ e1
-                                            ∙ Valuation.map-mul ⦃mΓ₀ = mlz⦄
-                                                (Valuation.restrict hv.v) (a * (z₀ ⁻¹)) z₀
-                                            ∙ ap (λ t. t * ⟦ Valuation.restrict hv.v ⟧ z₀) r1
-                                            ∙ sym (
-                                                Valuation.map-mul ⦃mΓ₀ = mlz⦄
-                                                  (Valuation.restrict hv.v) 𝟙 z₀)
-                                            ∙ ap ⟦ Valuation.restrict hv.v ⟧ (one-mul z₀)))))))) ∣₁
+    instance abbrev pub has_one : (v : Valuation R Γ₀) → One (WithVal v)
+    has_one v = record { one = record { of_val = 𝟙 } }
 
-    pub extension_extends : (x : K)
-        → extension (UniformSpace.Completion.coe' ⦃uα = _⦄ x)
-          ≡ ⟦ Valuation.restrict (Valued-v ⦃i = hv⦄) ⟧ x
-    unfolding ContinuousAtᵖ extension
-    extension_extends x =
-        let instance ihv = hv.to_uniform_space in
-        IsDenseInducing.extend-eq_of_Tendsto UniformSpace.Completion.IsDenseInducing-coe (
-          rw (← IsDenseInducing.nhds-eq-comap UniformSpace.Completion.IsDenseInducing-coe)
-            (Continuous.continuous_at Continuous-Valuation))
+    instance abbrev pub has_add : (v : Valuation R Γ₀) → Add (WithVal v)
+    has_add v = record { add = λ x y. record { of_val = x.of_val + y.of_val } }
 
-    -- the extension of a valuation on a division ring to its completion.
-    unfoldable pub extension_valuation :
-        let instance ihv = hv.to_uniform_space in
-        let instance i = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-        let instance ihv'' = hv.to_is_uniform_add_group in Valuation (UniformSpace.Completion K) Γ₀
-    extension_valuation = record {
-      to_monoid_with_zero_hom = record {
-        to_zero_hom = record {
-          to_fun =
-              ⟦ MonoidWithZeroHom.ValueGroup₀.embedding
-                {f = (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom} ⟧
-              ∘ extension;
-          map_zero'' = in_eq (
-              rw (← UniformSpace.Completion.coe-zero {α = K} ⦃uα = _⦄, extension_extends,
-                  Valuation.map-zero (Valuation.restrict (Valued-v {R = K} {Γ₀ = Γ₀})), map-zero)
-                refl);
-        };
-        map_one'' = in_eq (
-            rw (← UniformSpace.Completion.coe-one, extension_extends,
-                Valuation.map-one (Valuation.restrict (Valued-v {R = K} {Γ₀ = Γ₀})), map-one)
-              refl);
-        map_mul'' = λ x y.
-            let instance iu = Valued-to_uniform_space {R = K} {Γ₀ = Γ₀} in
-            let instance ig = Valued-to_is_uniform_add_group {R = K} {Γ₀ = Γ₀} in
-            let instance idr = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-            let instance ivg =
-              MonoidWithZeroHom.ValueGroup₀.linear_ordered_comm_group_with_zero
-                {f = hv.v.to_monoid_with_zero_hom} in
-            let instance itop = WithZeroTopology.topological_space ⦃gΓ₀ = ivg⦄ in
-            let instance it5 = WithZeroTopology.t5_space ⦃gΓ₀ = ivg⦄ in
-            let instance icm = WithZeroTopology.continuous_mul ⦃gΓ₀ = ivg⦄ in
-            let it3 =
-              T4Space.t3_space ⦃tX = itop⦄ ⦃t4X = T5Space.to_t4_space ⦃tX = itop⦄ ⦃t5X = it5⦄⦄ in
-            let hc = Continuous-extension in
-            in_eq (
-              ap ⟦ MonoidWithZeroHom.ValueGroup₀.embedding {f = hv.v.to_monoid_with_zero_hom} ⟧ (
-                out_eq (
-                  UniformSpace.Completion.induction_on₂
-                    {p = λ a b.
-                      extension (a * b)
-                      ≡ᵖ ◌*◌ ⦃i = (WithZero.mul_zero_class ⦃mulα = _⦄).to_mul⦄ (extension a)
-                          (extension b)}
-                    x y
-                    (IsClosed.eq ⦃tX = _⦄
-                      ⦃t2X = mathlib.Topology.Separation.Hausdorff.t2_space_of_r1_space_of_t0_space
-                        ⦃tX = itop⦄
-                        ⦃r1X = SeparationRegular.r1_space_of_regular_space ⦃tX = itop⦄
-                          ⦃regX = SeparationRegular.T3Space-to_regular_space ⦃tX = itop⦄ ⦃i = it3⦄⦄⦄
-                        ⦃t0X = SeparationRegular.T3Space-to_t0_space ⦃tX = itop⦄ ⦃i = it3⦄⦄⦄
-                      (Continuous.comp ⦃tZ = _⦄ hc (Continuous.mul continuous-fst continuous-snd))
-                      (Continuous.mul ⦃tM = _⦄ ⦃mulM = (WithZero.mul_zero_class ⦃mulα = _⦄).to_mul⦄
-                        ⦃cmM = icm⦄ (Continuous.comp ⦃tZ = _⦄ hc continuous-fst)
-                        (Continuous.comp ⦃tZ = _⦄ hc continuous-snd)))
-                    λ a b. in_eq (
-                      ap extension (sym (UniformSpace.Completion.coe-mul a b))
-                      ∙ extension_extends (a * b)
-                      ∙ Valuation.map-mul (Valuation.restrict hv.v) a b
-                      ∙ sym (ap₂ ◌*◌ (extension_extends a) (extension_extends b)))))
-              ∙ MonoidWithZeroHom.map-mul ⦃mzoα = _⦄ ⦃mzoβ = _⦄
-                  (MonoidWithZeroHom.ValueGroup₀.embedding {f = hv.v.to_monoid_with_zero_hom})
-                  (extension x) (extension y));
-      };
-      map_add_le_max'' =
-          unfold Set Set.union ◌∈ᵖ◌ in
-          λ x y.
-            let instance us = Valued-to_uniform_space {R = K} {Γ₀ = Γ₀} in
-            let instance tdr = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-            let instance ug = Valued-to_is_uniform_add_group {R = K} {Γ₀ = Γ₀} in
-            let instance lg : LinearOrderedCommGroupWithZero
-                (MonoidWithZeroHom.ValueGroup₀ hv.v.to_monoid_with_zero_hom) =
-              MonoidWithZeroHom.ValueGroup₀.linear_ordered_comm_group_with_zero in
-            let instance cg = LinearOrderedCommGroupWithZero.to_comm_group_with_zero ⦃i = lg⦄ in
-            let instance gz = CommGroupWithZero.to_group_with_zero ⦃i = cg⦄ in
-            let m = lg.to_linear_ordered_comm_monoid_with_zero in
-            let po =
-              LinearOrder-to_partial_order
-                ⦃i = LinearOrderedCommMonoidWithZero-to_linear_order ⦃i = m⦄⦄ in
-            let pr = PartialOrder-to_preorder ⦃i = po⦄ in
-            let le = Preorder-to_le ⦃i = pr⦄ in
-            let c = Continuous-extension in
-            let E = extension in
-            let mono = Monotone.unfold ⦃oα = pr⦄ ⦃oβ = _⦄ (
-              StrictMono.monotone ⦃oα = po⦄ (
-                MonoidWithZeroHom.ValueGroup₀.embedding-StrictMono
-                  {f = hv.v.to_monoid_with_zero_hom})) in
-            let ot = WithZeroTopology.order_closed_topology ⦃gΓ₀ = lg⦄ in
-            let ca = Continuous.comp' ⦃tZ = _⦄ c continuous-add in
-            let h : ◌≤◌ ⦃i = le⦄ (E (x + y)) (E x) ∨₁ ◌≤◌ ⦃i = le⦄ (E (x + y)) (E y) = dec (
-              UniformSpace.Completion.induction_on₂
-                {p = λ a b. ◌≤ᵖ◌ ⦃i = le⦄ (E (a + b)) (E a) ∨ᵖ ◌≤ᵖ◌ ⦃i = le⦄ (E (a + b)) (E b)} x y
-                (IsClosed.union
-                  (IsClosed.le ⦃tα = _⦄ ⦃oα = pr⦄ ⦃t = ot⦄ ca
-                    (Continuous.comp' ⦃tZ = _⦄ c continuous-fst))
-                  (IsClosed.le ⦃tα = _⦄ ⦃oα = pr⦄ ⦃t = ot⦄ ca
-                    (Continuous.comp' ⦃tZ = _⦄ c continuous-snd)))
-                λ a b.
-                  rw (← UniformSpace.Completion.coe-add a b, extension_extends (a + b),
-                      extension_extends a, extension_extends b)
-                    (enc (Valuation.map-add' ⦃mΓ₀ = m⦄ (Valuation.restrict hv.v) a b))) in
-            or_elim h (λ h. le-sup_of_le_left (mono _ _ h)) λ h. le-sup_of_le_right (mono _ _ h);
+    instance abbrev pub has_sub : (v : Valuation R Γ₀) → Sub (WithVal v)
+    has_sub v = record { sub = λ x y. record { of_val = x.of_val - y.of_val } }
+
+    instance abbrev pub has_neg : (v : Valuation R Γ₀) → Neg (WithVal v)
+    has_neg v = record { neg = λ x. record { of_val = - x.of_val } }
+
+    instance abbrev pub has_mul : (v : Valuation R Γ₀) → Mul (WithVal v)
+    has_mul v = record { mul = λ x y. record { of_val = x.of_val * y.of_val } }
+
+    instance abbrev pub has_smul_left {μ} :
+        (v : Valuation R Γ₀) {S : Type μ} ⦃smulSR : SMul S R⦄ → SMul S (WithVal v)
+    has_smul_left v = record { smul = λ s x. record { of_val = s • x.of_val } }
+
+    instance abbrev pub has_pow_nat : (v : Valuation R Γ₀) → Pow (WithVal v) ℕ
+    has_pow_nat v = record { pow = λ x n. record { of_val = x.of_val ^ n } }
+
+    instance abbrev pub has_nat_cast : (v : Valuation R Γ₀) → NatCast (WithVal v)
+    has_nat_cast v = record { nat_cast = λ n. record { of_val = ℕ↑ n } }
+
+    instance abbrev pub has_int_cast : (v : Valuation R Γ₀) → IntCast (WithVal v)
+    has_int_cast v = record { int_cast = λ z. record { of_val = ℤ↑ z } }
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ where
+    mod _ (v : Valuation R Γ₀) where
+      pub of_val-zero : (𝟘 {α = WithVal v}).of_val ≡ 𝟘
+      of_val-zero = refl
+
+      pub of_val-one : (𝟙 {α = WithVal v}).of_val ≡ 𝟙
+      of_val-one = refl
+
+      pub of_val-add : (x y : WithVal v) → (x + y).of_val ≡ x.of_val + y.of_val
+      of_val-add x y = refl
+
+      pub of_val-sub : (x y : WithVal v) → (x - y).of_val ≡ x.of_val - y.of_val
+      of_val-sub x y = refl
+
+      pub of_val-neg : (x : WithVal v) → (- x).of_val ≡ - x.of_val
+      of_val-neg x = refl
+
+      pub of_val-smul {μ} : {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ (s : S) (x : WithVal v)
+          → (s • x).of_val ≡ s • x.of_val
+      of_val-smul s x = refl
+
+      pub of_val-nat_cast : (n : ℕ) → (ℕ↑ {R = WithVal v} n).of_val ≡ ℕ↑ n
+      of_val-nat_cast n = refl
+
+      pub of_val-int_cast : (z : ℤ) → (ℤ↑ {R = WithVal v} z).of_val ≡ ℤ↑ z
+      of_val-int_cast z = refl
+
+      pub of_val-mul : (x y : WithVal v) → (x * y).of_val ≡ x.of_val * y.of_val
+      of_val-mul x y = refl
+
+      pub of_val-pow : (x : WithVal v) (n : ℕ) → (x ^ n).of_val ≡ x.of_val ^ n
+      of_val-pow x n = refl
+
+    instance abbrev pub ring : (v : Valuation R Γ₀) → Ring (WithVal v)
+    ring v =
+        Injective.ring (λ s. s.of_val) (of_val-Injective v) (in_eq (of_val-zero v))
+          (in_eq (of_val-one v)) (recode (of_val-add v)) (λ _ _. in_refl) (recode (of_val-neg v))
+          (recode (of_val-sub v)) (recode (of_val-smul v {S = ℕ})) (recode (of_val-smul v {S = ℤ}))
+          (λ _ _. in_refl) (recode (of_val-nat_cast v)) (recode (of_val-int_cast v))
+
+  mod _ {ℓ κ} {R : Type ℓ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      ⦃rR : Ring R⦄ (v : Valuation R Γ₀) where
+    pub equiv-left_inv : LeftInverse (to_val v) λ a. a.of_val
+    equiv-left_inv = in_all λ _. in_refl
+
+    pub equiv-right_inv : RightInverse (to_val v) λ a. a.of_val
+    equiv-right_inv = in_all λ _. in_refl
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ where
+    -- The canonical ring equivalence between `WithVal v` and `R`.
+    abbrev pub equiv : (v : Valuation R Γ₀) → WithVal v ≃+* R
+    equiv v = record {
+      to_equiv = Equiv.mk (λ a. a.of_val) (to_val v) (equiv-left_inv v) (equiv-right_inv v);
+      map_mul'' = unfold law in recode (of_val-mul v);
+      map_add'' = unfold law in recode (of_val-add v);
     }
 
-    pub extension_valuation-to_fun : (x : UniformSpace.Completion K ⦃uα = _⦄)
-        → ⟦ extension_valuation ⟧ x
-          ≡ ⟦ MonoidWithZeroHom.ValueGroup₀.embedding
-                {f = (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom} ⟧
-              (extension x)
-    unfolding DFunLike.coe extension_valuation
-    extension_valuation-to_fun x = refl
+    -- Canonical valuation on the `WithVal v` type synonym.
+    unfoldable pub valuation : (v : Valuation R Γ₀) → Valuation (WithVal v) Γ₀
+    valuation v = Valuation.comap (RingHomClass.to_ring_hom (equiv v)) v
 
-    pub extension_valuation_apply_coe : (x : K)
-        → let instance ihv = hv.to_uniform_space in
-          ⟦ extension_valuation ⟧ (UniformSpace.Completion.coe' x) ≡ v⟨ Γ₀ ⟩ x
-    unfolding DFunLike.coe extension_valuation
-    extension_valuation_apply_coe x =
-        rw (extension_extends x) (Valuation.embedding-restrict Valued-v x)
+    instance abbrev pub valued : (v : Valuation R Γ₀) → Valued (WithVal v) Γ₀
+    valued v = Valued.mk' (valuation v)
 
-    pub extension-eq-zero_iff : {x : UniformSpace.Completion K ⦃uα = _⦄}
-        → let instance ihv = hv.to_uniform_space in extension x ≡ 𝟘 ↔ x ≡ 𝟘
-    unfolding DFunLike.coe extension_valuation
-    extension-eq-zero_iff {x} =
-        let instance a = is_topological_division_ring ⦃valKΓ₀ = hv⦄ in
-        let instance b = completable in
-        let instance c = Valued-to_uniform_space ⦃i = hv⦄ in
-        let instance d = Valued-to_is_uniform_add_group ⦃i = hv⦄ in
-        simp
-          (map-eq-zero {M₀' = Γ₀}
-            ⦃gG₀ = WithZero.group_with_zero
-              {α = ↥ (MonoidWithZeroHom.value_group (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)}⦄
-            ⦃monF = MonoidWithZeroHom.monoid_with_zero_hom_class ⦃mzoα = _⦄⦄ _)
-          at (Valuation.zero_iff extension_valuation {x = x})
+    instance pub is_uniform_add_group_of_valued :
+        (v : Valuation R Γ₀) → IsUniformAddGroup (WithVal v) ⦃uα = (valued v).to_uniform_space⦄
+    is_uniform_add_group_of_valued v = (valued v).to_is_uniform_add_group
 
-    pub exists_coe-eq-v : (x : UniformSpace.Completion K ⦃uα = _⦄)
-        → ∃ λ (r : K). ⟦ extension_valuation ⟧ x ≡ v⟨ Γ₀ ⟩ r
-    unfolding DFunLike.coe Set Set.range extension_valuation ◌∈ᵖ◌
-    exists_coe-eq-v x =
-        let instance iu = Valued-to_uniform_space ⦃i = hv⦄ in
-        let vk = Valued-v ⦃i = hv⦄ in
-        let wr = ⟦ Valuation.restrict vk ⟧ in
-        let ex = extension in
-        obtain
-          (out_ex (
-            DenseRange.induction_on (UniformSpace.Completion.DenseRange-coe {α = K}) x
-              (IsClosed.preimage ⦃tY = _⦄ Continuous-extension
-                (IsClosedMap.IsClosed-range ⦃tY = _⦄ Valuation-IsClosedMap))
-              λ a. in_ex a (in_eq (sym (extension_extends a)))))
-          λ r hr. ∣ (r,
-            ap ⟦ MonoidWithZeroHom.ValueGroup₀.embedding {f = vk.to_monoid_with_zero_hom} ⟧
-                (sym (out_eq hr))
-              ∙ Valuation.embedding-restrict vk r) ∣₁
+    instance abbrev pub uniform_space_of_valued : (v : Valuation R Γ₀) → UniformSpace (WithVal v)
+    uniform_space_of_valued v = (valued v).to_uniform_space
 
-    pub closure-coe-Completion-v-lt : {γ : Γ₀ ˣ}
-        → let instance ihv = hv.to_uniform_space in
-          closure (UniformSpace.Completion.coe' '' set_of λ x. v⟨ Γ₀ ⟩ x <ᵖ γ.val)
-          ≡ set_of λ x. ⟦ extension_valuation ⟧ x <ᵖ γ.val
-    closure-coe-Completion-v-lt {γ} =
-        let instance us = hv.to_uniform_space in
-        let instance c1 = completable in
-        let instance c2 = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-        let instance c3 = hv.to_is_uniform_add_group in
-        let v = Valued-v {R = K} {Γ₀ = Γ₀} in
-        let m = MonoidWithZeroHom.ValueGroup₀.embedding {f = v.to_monoid_with_zero_hom} in
-        let E = extension in
-        let V = extension_valuation in
-        let c = UniformSpace.Completion.coe' in
-        let P = λ (w : Γ₀). w < γ.val in
-        let S = c '' set_of λ y. ⟦ v ⟧ y <ᵖ γ.val in
-        let q : (z : UniformSpace.Completion K) → ⟦ V ⟧ z ≡ ⟦ m ⟧ (E z) =
-          λ z. unfold DFunLike.coe extension_valuation in refl in
-        let M : (a : K) → P (⟦ v ⟧ a) → El (c a ∈ᵖ S) =
-          λ a r. unfold Set Set.image ◌∈ᵖ◌ in in_ex a (in_and r in_refl) in
-        let u = Units.zero-lt γ in
-        Set.ext λ x.
-          or_elim (eq-or-ne (⟦ V ⟧ x) 𝟘)
-            (λ o. (λ _. unfold Set ◌∈ᵖ◌ in subst P (sym o) u,
-              λ _.
-                rw ((Valuation.zero_iff _).0 o, ← UniformSpace.Completion.coe-zero)
-                  (Set.Subset.unfold (unfold ◌≤ᵖ◌ in subset-closure) _
-                    (M 𝟘 (subst P (sym (Valuation.map-zero _)) u)))))
-            λ h.
-              let g =
-                ContinuousAt.preimage-mem-nhds (Continuous.continuous_at Continuous-extension) (
-                  WithZeroTopology.singleton-mem-nhds_of_ne-zero
-                    ((map-ne-zero m).0 λ e. h (q x ∙ e))) in
-              let k : (a : K) (z : UniformSpace.Completion K)
-                  → c a ≡ z
-                  → El (z ∈ᵖ E ⁻¹' ｛ E x ｝ˢ)
-                  → ⟦ v ⟧ a ≡ ⟦ V ⟧ x =
-                λ a z e t.
-                  sym (extension_valuation_apply_coe a)
-                  ∙ q (c a)
-                  ∙ ap (λ w. ⟦ m ⟧ w) (ap E e ∙ Set.mem-singleton_iff.0 (Set.mem-preimage.0 t))
-                  ∙ sym (q x) in
-              (λ w. obtain (mem-closure_iff_nhds'.0 w _ g) λ y r.
-                  unfold Set Set.image ◌∈ᵖ◌ in
-                  obtain (out_ex y.1) λ a n. subst P (k a y.0 (out_eq (n ⬝₁)) r) (n ⬝₀),
-                λ w. mem-closure_iff_nhds'.1 λ s b.
-                  obtain
-                    (DenseRange.mem-nhds UniformSpace.Completion.DenseRange-coe
-                      (Filter.inter-mem g b))
-                    λ a n.
-                      let i = (Set.mem-inter_iff _ _ _).0 n in
-                      ∣ ((c a, M a (subst P (sym (k a _ refl i.0)) unfold Set ◌∈ᵖ◌ in w)), i.1) ∣₁)
+    instance abbrev pub valuative_rel : (v : Valuation R Γ₀) → ValuativeRel (WithVal v)
+    valuative_rel v = ValuativeRel.of_valuation (valuation v)
 
-    pub closure-coe-Completion-v-mul-v-lt : {r s : K} (hr : r ≢ 𝟘) (hs : s ≢ 𝟘)
-        → let instance ihv = hv.to_uniform_space in
-          closure (UniformSpace.Completion.coe' '' set_of λ x. v⟨ Γ₀ ⟩ x * v⟨ Γ₀ ⟩ r <ᵖ v⟨ Γ₀ ⟩ s)
-          ≡ set_of λ x. ⟦ extension_valuation ⟧ x * v⟨ Γ₀ ⟩ r <ᵖ v⟨ Γ₀ ⟩ s
-    unfolding Units.mk0
-    closure-coe-Completion-v-mul-v-lt {r} {s} hr hs =
-        let z : (a : K) → ⟦ Valued-v ⦃i = hv⦄ ⟧ a ≡ 𝟘 → a ≡ 𝟘 = λ a. (map-eq-zero _).0 in
-        let hrs : ⟦ Valued-v ⦃i = hv⦄ ⟧ s / ⟦ Valued-v ⦃i = hv⦄ ⟧ r ≢ 𝟘 =
-          λ e. or_elim (div-eq-zero_iff.0 e) (λ a. hs (z s a)) λ b. hr (z r b) in
-        simp (← lt-div_iff₀ᵖ (zero-lt_iff.1 λ e. hr (z r e)))
-          (closure-coe-Completion-v-lt {γ = Units.mk0 _ hrs})
+    instance pub compatible_valuation : (v : Valuation R Γ₀) → Valuation.Compatible (valuation v)
+    compatible_valuation v = Valuation.Compatible.of_valuation _
 
-    pub value_group₀_hom_extension_valuation-map-mul'-exists_preimage-mul :
-        (a b : MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)
-        → El (
-            ∃ᵖ λ (a' : K).
-              ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀
-                  (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom ⟧
-                a'
-              ≡ᵖ a * b)
-    value_group₀_hom_extension_valuation-map-mul'-exists_preimage-mul a b = enc (
-        Surjective.unfold
-          (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective Valued-v.to_monoid_with_zero_hom)
-          (a * b))
+    instance pub is_valuative_topology : (v : Valuation R Γ₀) → IsValuativeTopology (WithVal v)
+    unfolding ◌≤ᵖ◌
+    is_valuative_topology v = IsValuativeTopology.intro λ s x.
+        Iff.trans (Valued.mem-nhds ⦃i = valued v⦄) (
+          Equiv.exists_congr
+            (EquivLike.to_equiv (OrderMonoidIso.symm (OrderMonoidIso.units_congr (
+              ValuativeRel.ValueGroupWithZero.order_monoid_iso (valuation v)))))
+            λ a.
+              (λ h.
+                  subst (λ (S : Set (WithVal v)). S ⊆ s) (sym Set.image-add_left)
+                    (Set.Subset.fold λ y hy.
+                      Set.Subset.unfold h y
+                        unfold Set ◌∈ᵖ◌ in rw (sub-eq-neg-add y x) ((key a (- x + y)).0 hy)),
+                λ h. Set.Subset.fold λ y hy.
+                  Set.Subset.unfold (subst (λ (S : Set (WithVal v)). S ⊆ s) Set.image-add_left h) y
+                    unfold Set ◌∈ᵖ◌ in (key a (- x + y)).1 (rw (sub-eq-neg-add y x) at hy)))
+      where
+        key' :
+            (a : (MonoidWithZeroHom.ValueGroup₀ (valuation v).to_monoid_with_zero_hom) ˣ)
+            (z : WithVal v)
+            → ⟦ ValuativeRel.valuation (WithVal v) ⟧ z
+                < (⟦ OrderMonoidIso.symm (OrderMonoidIso.units_congr (
+                      ValuativeRel.ValueGroupWithZero.order_monoid_iso (valuation v))) ⟧
+                    a).val
+              ↔ ⟦ Valuation.restrict (valuation v) ⟧ z < a.val
+        key' a z =
+            rw
+              (OrderMonoidIso.units_congr_symm_apply
+                (ValuativeRel.ValueGroupWithZero.order_monoid_iso (valuation v)) a)
+              (Iff.trans (OrderMonoidIso.lt_symm_apply _) (
+                subst
+                  (λ (w : MonoidWithZeroHom.ValueGroup₀ (valuation v).to_monoid_with_zero_hom).
+                    (w < a.val) ↔ (⟦ Valuation.restrict (valuation v) ⟧ z < a.val))
+                  (sym (
+                    ValuativeRel.ValueGroupWithZero.order_monoid_iso-valuation-eq-restrict₀
+                      (valuation v) z
+                    ∙ sym (Valuation.restrict_def (valuation v) z)))
+                  Iff.rfl))
 
-    pub value_group₀_hom_extension_valuation-map-mul'-exists_preimage_left :
-        (a : MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)
-        → El (
-            ∃ᵖ λ (a' : K).
-              ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀
-                  (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom ⟧
-                a'
-              ≡ᵖ a)
-    value_group₀_hom_extension_valuation-map-mul'-exists_preimage_left a = enc (
-        Surjective.unfold
-          (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective Valued-v.to_monoid_with_zero_hom) a)
+        key :
+            (a : (MonoidWithZeroHom.ValueGroup₀ (valuation v).to_monoid_with_zero_hom) ˣ)
+            (z : WithVal v)
+            → ⟦ ValuativeRel.valuation (WithVal v) ⟧ z
+                < (⟦ EquivLike.to_equiv
+                      {α = (MonoidWithZeroHom.ValueGroup₀ (valuation v).to_monoid_with_zero_hom) ˣ}
+                      {β = ValuativeRel.ValueGroupWithZero (WithVal v) ˣ}
+                      (OrderMonoidIso.symm (OrderMonoidIso.units_congr (
+                        ValuativeRel.ValueGroupWithZero.order_monoid_iso (valuation v)))) ⟧
+                    a).val
+              ↔ ⟦ Valuation.restrict (valuation v) ⟧ z < a.val
+        key a z =
+            subst
+              (λ (g : (MonoidWithZeroHom.ValueGroup₀ (valuation v).to_monoid_with_zero_hom) ˣ
+                  → ValuativeRel.ValueGroupWithZero (WithVal v) ˣ).
+                (⟦ ValuativeRel.valuation (WithVal v) ⟧ z < (g a).val)
+                ↔ (⟦ Valuation.restrict (valuation v) ⟧ z < a.val))
+              (sym (EquivLike.coe-coe (OrderMonoidIso.symm (OrderMonoidIso.units_congr (
+                ValuativeRel.ValueGroupWithZero.order_monoid_iso (valuation v))))))
+              (key' a z)
 
-    pub value_group₀_hom_extension_valuation-map-mul'-exists_preimage_right :
-        (b : MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)
-        → El (
-            ∃ᵖ λ (a : K).
-              ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀
-                  (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom ⟧
-                a
-              ≡ᵖ b)
-    value_group₀_hom_extension_valuation-map-mul'-exists_preimage_right b = enc (
-        Surjective.unfold
-          (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective Valued-v.to_monoid_with_zero_hom) b)
+    instance pub is_topological_ring_of_valued :
+        (v : Valuation R Γ₀) → IsTopologicalRing (WithVal v) ⦃tR = (valued v).to_topological_space⦄
+    is_topological_ring_of_valued v = IsValuativeTopology.is_topological_ring
 
-    -- The zero-preserving monoid homomorphism from the `MonoidWithZeroHom.ValueGroup₀` of the
-    -- valuation on `K` to that of the extension to its completion.
-    unfoldable pub value_group₀_hom_extension_valuation :
-        let instance ihv = hv.to_uniform_space in
-        let instance j = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-        let instance ihv₃ = hv.to_is_uniform_add_group in
-        MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom
-        →*₀ MonoidWithZeroHom.ValueGroup₀ extension_valuation.to_monoid_with_zero_hom
-    value_group₀_hom_extension_valuation =
-        let instance ihv = is_topological_division_ring ⦃valKΓ₀ = hv⦄ in
-        let instance ihv' = Valued-to_uniform_space ⦃i = hv⦄ in
-        let instance ihv'' = Valued-to_is_uniform_add_group ⦃i = hv⦄ in
+    mod _ (v : Valuation R Γ₀) where
+      pub of_val-to_val : (x : R) → (to_val v x).of_val ≡ x
+      of_val-to_val x = refl
+
+      pub of_val-Surjective : Surjective λ (a : WithVal v). a.of_val
+      of_val-Surjective = RightInverse.surjective (in_all λ x. in_eq (of_val-to_val x))
+
+      pub to_val-Surjective : Surjective (to_val v)
+      to_val-Surjective = Surjective.fold λ b. ∣ (b.of_val, refl) ∣₁
+
+      pub to_val-Injective : Injective (to_val v)
+      to_val-Injective =
+          LeftInverse.injective {g = λ (a : WithVal v). a.of_val}
+            (in_all λ x. in_eq (of_val-to_val x))
+
+      pub of_val-Bijective : Bijective λ (a : WithVal v). a.of_val
+      of_val-Bijective = Bijective.fold (of_val-Injective v, of_val-Surjective)
+
+      pub to_val-Bijective : Bijective (to_val v)
+      to_val-Bijective = Bijective.fold (to_val-Injective, to_val-Surjective)
+
+      pub to_val-zero : to_val v 𝟘 ≡ 𝟘
+      to_val-zero = refl
+
+      pub to_val-one : to_val v 𝟙 ≡ 𝟙
+      to_val-one = refl
+
+      pub to_val-add : (x y : R) → to_val v (x + y) ≡ to_val v x + to_val v y
+      to_val-add x y = refl
+
+      pub to_val-sub : (x y : R) → to_val v (x - y) ≡ to_val v x - to_val v y
+      to_val-sub x y = refl
+
+      pub to_val-mul : (x y : R) → to_val v (x * y) ≡ to_val v x * to_val v y
+      to_val-mul x y = refl
+
+      pub to_val-neg : (x : R) → to_val v (- x) ≡ - to_val v x
+      to_val-neg x = refl
+
+      pub to_val-pow : (x : R) (n : ℕ) → to_val v (x ^ n) ≡ to_val v x ^ n
+      to_val-pow x n = refl
+
+      pub to_val-smul {μ} : {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ (s : S) (r : R)
+          → to_val v (s • r) ≡ s • to_val v r
+      to_val-smul s r = refl
+
+      pub to_val-nat_cast : (n : ℕ) → to_val v (ℕ↑ n) ≡ ℕ↑ n
+      to_val-nat_cast n = refl
+
+      pub to_val-int_cast : (z : ℤ) → to_val v (ℤ↑ z) ≡ ℤ↑ z
+      to_val-int_cast z = refl
+
+  instance abbrev pub inhabited {ℓ κ} :
+      {R : Type ℓ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      ⦃rR : Ring R⦄ (v : Valuation R Γ₀)
+      → Inhabited (WithVal v)
+  inhabited v = record { default = 𝟘 }
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ where
+    instance abbrev pub preorder : (v : Valuation R Γ₀) → Preorder (WithVal v)
+    preorder v = Preorder.lift (⟦ v ⟧ ∘ λ a. a.of_val)
+
+    pub le_def : {v : Valuation R Γ₀} {a b : WithVal v} → a ≤ b ↔ ⟦ v ⟧ a.of_val ≤ ⟦ v ⟧ b.of_val
+    unfolding DFunLike.coe ◌≤ᵖ◌
+    le_def = Iff.rfl
+
+    pub lt_def : {v : Valuation R Γ₀} {a b : WithVal v} → a < b ↔ ⟦ v ⟧ a.of_val < ⟦ v ⟧ b.of_val
+    unfolding DFunLike.coe ◌<ᵖ◌
+    lt_def = Iff.rfl
+
+    pub to_val-eq-zero : (v : Valuation R Γ₀) (x : R) → to_val v x ≡ 𝟘 ↔ x ≡ 𝟘
+    to_val-eq-zero v x = grind (to_val-Injective, Injective.eq_iff)
+
+    pub of_val-eq-zero : (v : Valuation R Γ₀) (x : WithVal v) → x.of_val ≡ 𝟘 ↔ x ≡ 𝟘
+    of_val-eq-zero v x = grind (of_val-Injective, Injective.eq_iff)
+
+    pub equiv_symm_apply :
+        (v : Valuation R Γ₀) (of_val : R) → ⟦ RingEquiv.symm (equiv v) ⟧ of_val ≡ to_val v of_val
+    unfolding DFunLike.coe MulEquiv.symm RingEquiv.symm
+    equiv_symm_apply v of_val = refl
+
+    pub equiv_apply : (v : Valuation R Γ₀) (s : WithVal v) → ⟦ equiv v ⟧ s ≡ s.of_val
+    unfolding DFunLike.coe
+    equiv_apply v s = refl
+
+    -- Lift a ring hom to `WithVal`.
+    unfoldable pub map {μ ν} :
+        (v : Valuation R Γ₀) {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {Λ₀ : Type ν}
+        ⦃cΛ₀ : Coded Λ₀⦄ ⦃gΛ₀ : LinearOrderedCommGroupWithZero Λ₀⦄ (w : Valuation S Λ₀)
+        (f : R →+* S)
+        → WithVal v →+* WithVal w
+    map v w f =
+        RingHom.comp (RingEquiv.to_ring_hom (RingEquiv.symm (equiv w)))
+          (RingHom.comp f (RingHomClass.to_ring_hom (equiv v)))
+
+    pub map-id : (v : Valuation R Γ₀) → map v v (RingHom.id R) ≡ RingHom.id (WithVal v)
+    unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom
+        RingHomClass.to_ring_hom map
+    map-id v = refl
+
+  pub map-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {Γ₀ : Type ℓ₂} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type ℓ₃}
+      ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {Λ₀ : Type ℓ₄} ⦃cΛ₀ : Coded Λ₀⦄
+      ⦃gΛ₀ : LinearOrderedCommGroupWithZero Λ₀⦄ (w : Valuation S Λ₀) {T : Type ℓ₅} ⦃cT : Coded T⦄
+      ⦃rT : Ring T⦄ (u : Valuation T Γ₀) (f : S →+* T) (g : R →+* S)
+      → map v u (RingHom.comp f g) ≡ RingHom.comp (map w u f) (map v w g)
+  unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom
+      RingHomClass.to_ring_hom map
+  map-comp v w u f g = refl
+
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ}
+      ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {Λ₀ : Type ν} ⦃cΛ₀ : Coded Λ₀⦄
+      ⦃gΛ₀ : LinearOrderedCommGroupWithZero Λ₀⦄ (w : Valuation S Λ₀) where
+    pub map_apply : (f : R →+* S) (x : WithVal v) → ⟦ map v w f ⟧ x ≡ to_val w (⟦ f ⟧ x.of_val)
+    unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom
+        RingHomClass.to_ring_hom map
+    map_apply f x = refl
+
+    -- Lift a `RingEquiv` to `WithVal`.
+    unfoldable pub congr : (f : R ≃+* S) → WithVal v ≃+* WithVal w
+    unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom
+        RingHomClass.to_ring_hom map
+    congr f =
+        let x : WithVal v →+* WithVal w = map v w (RingEquiv.to_ring_hom f) in
         record {
-          to_zero_hom = record {
-            to_fun = λ x. ⟦ Valuation.restrict extension_valuation ⟧ (
-                UniformSpace.Completion.coe' (Exists.choose (enc (
-                  Surjective.unfold
-                    (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective
-                      (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)
-                    x))));
-            map_zero'' =
-                unfold DFunLike.coe in
-                let instance i₁ = hv.to_uniform_space in
-                let instance i₂ = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-                let instance i₃ = hv.to_is_uniform_add_group in
-                let P = out_ex (enc (
-                    Surjective.unfold
-                      (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective
-                        (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)
-                      𝟘)) in
-                let X = Classical.choose (in_exists P) in
-                let hv1 =
-                  (MonoidWithZeroHom.ValueGroup₀.restrict₀-eq-zero_iff).0
-                    (out_eq (Classical.choose_spec (in_exists P))) in
-                let V = extension_valuation in
-                in_eq (
-                  Valuation.restrict_def V (UniformSpace.Completion.coe' X)
-                  ∙ (MonoidWithZeroHom.ValueGroup₀.restrict₀-eq-zero_iff).1
-                      (extension_valuation_apply_coe X ∙ hv1));
+          to_equiv =
+              Equiv.mk x.to_fun ⟦ map w v (RingEquiv.to_ring_hom (RingEquiv.symm f)) ⟧
+                (in_all λ _. in_eq (simp RingEquiv.symm_apply_apply))
+                (in_all λ _. in_eq (simp RingEquiv.apply_symm_apply));
+          map_mul'' = recode (MonoidHom.map-mul' x.to_monoid_hom);
+          map_add'' = recode (RingHom.map-add' x);
+        }
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) where
+    pub congr_refl : congr v v (RingEquiv.refl R) ≡ RingEquiv.refl (WithVal v)
+    unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.refl RingEquiv.symm
+        RingEquiv.to_ring_hom RingHomClass.to_ring_hom congr map
+    congr_refl = refl
+
+    pub congr_symm {μ ν} :
+        {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {Λ₀ : Type ν} ⦃cΛ₀ : Coded Λ₀⦄
+        ⦃gΛ₀ : LinearOrderedCommGroupWithZero Λ₀⦄ (w : Valuation S Λ₀) (f : R ≃+* S)
+        → RingEquiv.symm (congr v w f) ≡ congr w v (RingEquiv.symm f)
+    unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom
+        congr
+    congr_symm w f = refl
+
+  pub congr_trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {Γ₀ : Type ℓ₂} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type ℓ₃}
+      ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {Λ₀ : Type ℓ₄} ⦃cΛ₀ : Coded Λ₀⦄
+      ⦃gΛ₀ : LinearOrderedCommGroupWithZero Λ₀⦄ (w : Valuation S Λ₀) {T : Type ℓ₅} ⦃cT : Coded T⦄
+      ⦃rT : Ring T⦄ (u : Valuation T Γ₀) (f : R ≃+* S) (g : S ≃+* T)
+      → congr v u (RingEquiv.trans f g) ≡ RingEquiv.trans (congr v w f) (congr w u g)
+  unfolding DFunLike.coe Equiv.trans MulEquiv.symm MulEquiv.to_monoid_hom MulEquiv.trans
+      RingEquiv.symm RingEquiv.to_ring_hom RingEquiv.trans RingHomClass.to_ring_hom congr map
+  congr_trans v w u f g = refl
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ where
+    mod _ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) where
+      pub congr_apply {μ ν} :
+          {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {Λ₀ : Type ν} ⦃cΛ₀ : Coded Λ₀⦄
+          ⦃gΛ₀ : LinearOrderedCommGroupWithZero Λ₀⦄ (w : Valuation S Λ₀) (f : R ≃+* S)
+          (x : WithVal v)
+          → ⟦ congr v w f ⟧ x ≡ to_val w (⟦ f ⟧ x.of_val)
+      unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+          RingEquiv.to_ring_hom RingHomClass.to_ring_hom congr map
+      congr_apply w f x = refl
+
+      pub congr_symm_apply {μ ν} :
+          {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ {Λ₀ : Type ν} ⦃cΛ₀ : Coded Λ₀⦄
+          ⦃gΛ₀ : LinearOrderedCommGroupWithZero Λ₀⦄ (w : Valuation S Λ₀) (f : R ≃+* S)
+          (x : WithVal w)
+          → ⟦ RingEquiv.symm (congr v w f) ⟧ x ≡ to_val v (⟦ RingEquiv.symm f ⟧ x.of_val)
+      unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+          RingEquiv.to_ring_hom RingHomClass.to_ring_hom congr map
+      congr_symm_apply w f x = refl
+
+      pub valuation-to_val : (x : R) → ⟦ valuation v ⟧ (to_val v x) ≡ ⟦ v ⟧ x
+      unfolding DFunLike.coe MonoidWithZeroHom.comp RingHomClass.to_ring_hom Valuation.comap
+          valuation
+      valuation-to_val x = refl
+
+      pub valuation_apply_eq-of_val : (x : WithVal v) → ⟦ valuation v ⟧ x ≡ ⟦ v ⟧ x.of_val
+      unfolding DFunLike.coe MonoidWithZeroHom.comp RingHomClass.to_ring_hom Valuation.comap
+          valuation
+      valuation_apply_eq-of_val x = refl
+
+      pub apply_of_val : (r : WithVal v) → ⟦ v ⟧ r.of_val ≡ v⟨ Γ₀ ⟩ r
+      unfolding DFunLike.coe MonoidWithZeroHom.comp RingHomClass.to_ring_hom Valuation.comap
+          valuation
+      apply_of_val r = refl
+
+      pub val_apply_equiv : (r : WithVal v) → ⟦ v ⟧ (⟦ equiv v ⟧ r) ≡ v⟨ Γ₀ ⟩ r
+      unfolding DFunLike.coe MonoidWithZeroHom.comp RingHomClass.to_ring_hom Valuation.comap
+          valuation
+      val_apply_equiv r = refl
+
+      pub valued_to_val : (r : R) → v⟨ Γ₀ ⟩ (to_val v r) ≡ ⟦ v ⟧ r
+      unfolding DFunLike.coe MonoidWithZeroHom.comp RingHomClass.to_ring_hom Valuation.comap
+          valuation
+      valued_to_val r = refl
+
+    instance pub char_zero :
+        ⦃rR : Ring R⦄ (v : Valuation R Γ₀) ⦃czR : CharZero R⦄ → CharZero (WithVal v)
+    unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+    char_zero v =
+        CharZero.of_AddMonoidHom (RingEquiv.to_add_monoid_hom (RingEquiv.symm (equiv v)))
+          (equiv_symm_apply v 𝟙) (RingEquiv.injective (RingEquiv.symm (equiv v)))
+
+    pub comm_ring-mul_comm :
+        ⦃rR : CommRing R⦄ (v : Valuation R Γ₀) (a b : WithVal v) → a * b ≐ b * a
+    unfolding DFunLike.coe
+    comm_ring-mul_comm v =
+        (Injective.comm_monoid ⟦ (equiv v).to_equiv ⟧ (Equiv.injective (equiv v).to_equiv)
+          (in_eq (Equiv.apply_symm_apply (equiv v).to_equiv 𝟙))
+          (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+          λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _)).mul_comm'
+
+    instance abbrev pub comm_ring : ⦃rR : CommRing R⦄ (v : Valuation R Γ₀) → CommRing (WithVal v)
+    comm_ring v = record { to_ring = ring v; mul_comm' = comm_ring-mul_comm v }
+
+  instance abbrev pub has_smul {ℓ κ μ} :
+      {R : Type ℓ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ} ⦃smulRS : SMul R S⦄
+      → SMul (WithVal v) S
+  has_smul v = record { smul = λ x s. x.of_val • s }
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ where
+    pub smul_left_def {μ} :
+        ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ} ⦃cS : Coded S⦄ ⦃smulRS : SMul R S⦄
+        (x : WithVal v) (s : S)
+        → x • s ≡ x.of_val • s
+    smul_left_def v x s = refl
+
+    instance pub faithful_smul_left {μ} :
+        ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ} ⦃smulRS : SMul R S⦄
+        ⦃fsmRS : FaithfulSMul R S⦄
+        → FaithfulSMul (WithVal v) S
+    faithful_smul_left v ⦃fsmRS⦄ = FaithfulSMul.mk λ m₁ m₂ h. in_eq (
+        Injective.unfold (of_val-Injective v) m₁ m₂
+          (out_eq (fsmRS.eq_of_smul_eq_smul' m₁.of_val m₂.of_val h)))
+
+    pub smul_right_def {μ} :
+        ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ} ⦃cS : Coded S⦄ ⦃smulSR : SMul S R⦄ (s : S)
+        (x : WithVal v)
+        → s • x ≡ to_val v (s • x.of_val)
+    smul_right_def v s x = refl
+
+    instance pub faithful_smul {μ} :
+        ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ} ⦃smulSR : SMul S R⦄
+        ⦃fsmSR : FaithfulSMul S R⦄
+        → FaithfulSMul S (WithVal v)
+    faithful_smul v ⦃fsmSR⦄ =
+        FaithfulSMul.mk
+          λ m₁ m₂ h. fsmSR.eq_of_smul_eq_smul' m₁ m₂ λ r. ap (λ w. w.of_val) (h (to_val v r))
+
+    instance pub is_scalar_tower_left {μ ν} :
+        ⦃rR : Ring R⦄ {S : Type μ} ⦃cS : Coded S⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃smulSP : SMul S P⦄
+        ⦃smulRS : SMul R S⦄ ⦃smulRP : SMul R P⦄ ⦃stR : IsScalarTower R S P⦄ (v : Valuation R Γ₀)
+        → IsScalarTower (WithVal v) S P
+    is_scalar_tower_left v = IsScalarTower.mk λ x y z. in_eq (smul_assoc x.of_val y z)
+
+    instance pub is_scalar_tower {μ ν} :
+        {S : Type μ} ⦃cS : Coded S⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃rS : Ring S⦄ ⦃smulPS : SMul P S⦄
+        ⦃smulRS : SMul R S⦄ ⦃smulPR : SMul P R⦄ ⦃stP : IsScalarTower P R S⦄ (v : Valuation S Γ₀)
+        → IsScalarTower P R (WithVal v)
+    is_scalar_tower {P} v = Equiv.is_scalar_tower P R (RingEquiv-to_equiv (equiv v))
+
+    instance pub is_scalar_tower_mid {μ ν} :
+        {S : Type μ} ⦃cS : Coded S⦄ {P : Type ν} ⦃cP : Coded P⦄ ⦃rS : Ring S⦄ ⦃smulPR : SMul P R⦄
+        ⦃smulSR : SMul S R⦄ ⦃smulPS : SMul P S⦄ ⦃stP : IsScalarTower P S R⦄ (v : Valuation S Γ₀)
+        → IsScalarTower P (WithVal v) R
+    is_scalar_tower_mid v = IsScalarTower.mk λ x y z. in_eq (smul_assoc x y.of_val z)
+
+    instance abbrev pub has_module {μ} :
+        ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ} ⦃cS : Coded S⦄ ⦃mS : AddCommMonoid S⦄
+        ⦃modRS : Module R S⦄
+        → Module (WithVal v) S
+    has_module v {S} = record {
+      to_distrib_mul_action = record {
+        to_mul_action = record {
+          to_semigroup_action = record {
+            to_smul = has_smul v;
+            mul_smul' =
+                unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+                λ _ _ _. in_eq (simp (mul-smul _));
           };
-          map_one'' =
-              unfold DFunLike.coe in
-              let instance i₁ = hv.to_uniform_space in
-              let instance i₂ = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-              let instance i₃ = hv.to_is_uniform_add_group in
-              let P = out_ex (enc (
-                  Surjective.unfold
-                    (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective
-                      (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)
-                    𝟙)) in
-              let X = Classical.choose (in_exists P) in
-              let hv1 =
-                (MonoidWithZeroHom.ValueGroup₀.restrict₀-eq-one_iff).0
-                  (out_eq (Classical.choose_spec (in_exists P))) in
-              let V = extension_valuation in
-              in_eq (
-                Valuation.restrict_def V (UniformSpace.Completion.coe' X)
-                ∙ (MonoidWithZeroHom.ValueGroup₀.restrict₀-eq-one_iff).1
-                    (extension_valuation_apply_coe X ∙ hv1));
-          map_mul'' = λ a b.
-              let V : ⟦ Valued-v {R = K} {Γ₀ = Γ₀} ⟧ (
-                    Exists.choose
-                      (value_group₀_hom_extension_valuation-map-mul'-exists_preimage-mul a b))
-                  ≡ ⟦ Valued-v {R = K} {Γ₀ = Γ₀} ⟧ (
-                      Exists.choose
-                        (value_group₀_hom_extension_valuation-map-mul'-exists_preimage_left a))
-                    * ⟦ Valued-v {R = K} {Γ₀ = Γ₀} ⟧ (
-                        Exists.choose
-                          (value_group₀_hom_extension_valuation-map-mul'-exists_preimage_right b)) =
-                let v = Valued-v {R = K} {Γ₀ = Γ₀} in
-                let f = v.to_monoid_with_zero_hom in
-                let emb = MonoidWithZeroHom.ValueGroup₀.embedding {f = f} in
-                let r : (x : K)
-                    → ⟦ emb ⟧ (⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀ f ⟧ x) ≡ ⟦ v ⟧ x =
-                  λ x.
-                    MonoidWithZeroHom.ValueGroup₀.embedding-restrict₀ {f = f} x
-                    ∙ fun_ext⁻ (Valuation.coe-to_monoid_with_zero_hom v) x in
-                sym (r _)
-                ∙ ap (λ t. ⟦ emb ⟧ t)
-                    (out_eq (Exists.choose_spec
-                        (value_group₀_hom_extension_valuation-map-mul'-exists_preimage-mul a b)))
-                ∙ MonoidWithZeroHom.map-mul emb a b
-                ∙ ap₂ ◌*◌
-                    (ap (λ t. ⟦ emb ⟧ t)
-                        (sym (out_eq (Exists.choose_spec (
-                            value_group₀_hom_extension_valuation-map-mul'-exists_preimage_left a))))
-                      ∙ r _)
-                    (ap (λ t. ⟦ emb ⟧ t)
-                        (sym (out_eq (Exists.choose_spec (
-                            value_group₀_hom_extension_valuation-map-mul'-exists_preimage_right
-                              b))))
-                      ∙ r _) in
-              let E = extension_valuation in
-              in_eq (
-                (Valuation.restrict_inj E).1 (
-                  extension_valuation_apply_coe _
-                  ∙ V
-                  ∙ sym (
-                      Valuation.map-mul ⦃rR = _⦄ E _ _
-                      ∙ ap₂ ◌*◌ (extension_valuation_apply_coe _)
-                          (extension_valuation_apply_coe _)))
-                ∙ Valuation.map-mul ⦃rR = _⦄ (Valuation.restrict E) _ _);
-        }
+          one_smul' =
+              unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+              λ _. in_eq (simp (one-smul _));
+        };
+        smul_zero' =
+            unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+            (MulActionWithZero.comp_hom S
+              (RingHom.to_monoid_with_zero_hom (RingEquiv.to_ring_hom (equiv v)))).smul_zero';
+        smul_add' =
+            unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+            (DistribMulAction.comp_hom S (
+              MonoidHom.of_class {M = WithVal v} {N = R}
+                (RingEquiv.to_ring_hom (equiv v)))).smul_add';
+      };
+      add_smul' =
+          unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+          λ r s _.
+            in_eq (
+              rw (map-add {N = R} (RingEquiv.to_ring_hom (equiv v)) r s, add-smul {R = R} {M = S}));
+      zero_smul' =
+          unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+          (MulActionWithZero.comp_hom S
+            (RingHom.to_monoid_with_zero_hom (RingEquiv.to_ring_hom (equiv v)))).zero_smul';
+    }
 
-    pub value_group₀_equiv_extension_valuation-hom-Bijective :
-        Bijective ⟦ value_group₀_hom_extension_valuation ⟧
-    unfolding DFunLike.coe value_group₀_hom_extension_valuation
-    value_group₀_equiv_extension_valuation-hom-Bijective =
-        let instance ihv = is_topological_division_ring ⦃valKΓ₀ = hv⦄ in
-        let instance ihv' = Valued-to_uniform_space ⦃i = hv⦄ in
-        let instance ihv'' = Valued-to_is_uniform_add_group ⦃i = hv⦄ in
-        let instance ihv₄ = completable in
-        let v = Valued-v ⦃i = hv⦄ in
-        let ext = extension_valuation in
-        let u = UniformSpace.Completion.coe' in
-        let R = MonoidWithZeroHom.ValueGroup₀.restrict₀ v.to_monoid_with_zero_hom in
-        let P =
-          Surjective.unfold
-            (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective v.to_monoid_with_zero_hom) in
-        let c = λ (a : MonoidWithZeroHom.ValueGroup₀ v.to_monoid_with_zero_hom).
-          Exists.choose (enc (P a)) in
-        let sp = λ (a : MonoidWithZeroHom.ValueGroup₀ v.to_monoid_with_zero_hom). out_eq (
-          Exists.choose_spec {p = λ w. ⟦ R ⟧ w ≡ᵖ a}
-            (in_exists (∥∥₁_map (P a) λ (w, h). (w, enc h)))) in
-        Bijective.fold
-          (Injective.fold λ a b hab.
-              let x = c a in
-              let y = c b in
-              let E : extension (u x) ≡ extension (u y) =
-                Injective.unfold
-                  (MonoidWithZeroHom.ValueGroup₀.embedding-Injective
-                    {f = v.to_monoid_with_zero_hom})
-                  _ _
-                  (sym (extension_valuation-to_fun (u x))
-                    ∙ (Valuation.restrict_inj ext).0 hab
-                    ∙ extension_valuation-to_fun (u y)) in
-              sym (sp a)
-              ∙ sym (Valuation.restrict_def v x)
-              ∙ sym (extension_extends x)
-              ∙ E
-              ∙ extension_extends y
-              ∙ Valuation.restrict_def v y
-              ∙ sp b,
-            Surjective.fold λ z.
-              obtain
-                (Surjective.unfold
-                  (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective ext.to_monoid_with_zero_hom)
-                  z)
-                λ k' hk'.
-                  let e = extension k' in
-                  let x = c e in
-                  ∣ (e,
-                    Valuation.restrict_def ext (u x)
-                      ∙ Injective.unfold
-                          (MonoidWithZeroHom.ValueGroup₀.embedding-Injective
-                            {f = ext.to_monoid_with_zero_hom})
-                          _ _
-                          (MonoidWithZeroHom.ValueGroup₀.embedding-restrict₀ (u x)
-                            ∙ extension_valuation-to_fun (u x)
-                            ∙ ap
-                                (λ w.
-                                  ⟦ MonoidWithZeroHom.ValueGroup₀.embedding
-                                      {f = v.to_monoid_with_zero_hom} ⟧
-                                    w)
-                                (extension_extends x ∙ Valuation.restrict_def v x ∙ sp e)
-                            ∙ sym (extension_valuation-to_fun k')
-                            ∙ sym (MonoidWithZeroHom.ValueGroup₀.embedding-restrict₀ k'))
-                      ∙ hk') ∣₁)
+  instance pub finite_left {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ}
+      ⦃cS : Coded S⦄ ⦃mS : AddCommMonoid S⦄ ⦃modRS : Module R S⦄ ⦃finRS : Module.Finite R S⦄
+      → Module.Finite (WithVal v) S
+  finite_left {R} v {S} = Module.Finite.of_restrict_scalars-Finite R (WithVal v) S
 
-  -- The zero-preserving monoid homomorphism from the `MonoidWithZeroHom.ValueGroup₀` of the
-  -- valuation on `K` to that of the extension to its completion.
-  unfoldable pub value_group₀_equiv_extension_valuation {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃hv : Valued K Γ₀⦄
-      → let instance ihv = hv.to_uniform_space in
-        let instance ihv' = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-        let instance ihv₃ = hv.to_is_uniform_add_group in
-        MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom
-        ≃* MonoidWithZeroHom.ValueGroup₀
-            (extension_valuation {K = K} {Γ₀ = Γ₀}).to_monoid_with_zero_hom
-  value_group₀_equiv_extension_valuation {K} {Γ₀} ⦃hv⦄ =
-      let instance ihv = hv.to_uniform_space in
-      let instance ihv' = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-      let instance ihv'' = completable {K = K} {Γ₀ = Γ₀} in
-      let instance ihv₃ = hv.to_is_uniform_add_group in
-      MulEquiv.of_bijective (value_group₀_hom_extension_valuation)
-        value_group₀_equiv_extension_valuation-hom-Bijective
+  instance abbrev pub «module» {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) {S : Type μ}
+      ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃modSR : Module S R⦄
+      → Module S (WithVal v)
+  «module» v {S} = record {
+    to_distrib_mul_action = record {
+      to_mul_action = record {
+        to_semigroup_action = record {
+          to_smul = has_smul_left v;
+          mul_smul' = (Equiv.mul_action S (RingEquiv.to_add_equiv (equiv v)).to_equiv).mul_smul';
+        };
+        one_smul' = (Equiv.mul_action S (RingEquiv.to_add_equiv (equiv v)).to_equiv).one_smul';
+      };
+      smul_zero' = (AddEquiv.distrib_smul S (RingEquiv.to_add_equiv (equiv v))).smul_zero';
+      smul_add' = (AddEquiv.distrib_smul S (RingEquiv.to_add_equiv (equiv v))).smul_add';
+    };
+    add_smul' = unfold law in AddEquiv.module-add-smul S (RingEquiv.to_add_equiv (equiv v));
+    zero_smul' = unfold law in AddEquiv.module-zero-smul S (RingEquiv.to_add_equiv (equiv v));
+  }
 
-  pub valued_completion-is_topological-Valuation {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃hv : Valued K Γ₀⦄
-      → let instance ihv = hv.to_uniform_space in
-        let instance i = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-        let instance ihv'' = hv.to_is_uniform_add_group in
-        (s : Set (UniformSpace.Completion K))
-        → s ∈ 𝓝 (𝟘 {α = UniformSpace.Completion K})
-          ↔ El (
-              ∃ᵖ
-                λ (γ : (MonoidWithZeroHom.ValueGroup₀
-                    (extension_valuation {K = K} {Γ₀ = Γ₀}).to_monoid_with_zero_hom) ˣ).
-                  set_of
-                    (λ x. ⟦ Valuation.restrict (extension_valuation {K = K} {Γ₀ = Γ₀}) ⟧ x <ᵖ γ.val)
-                  ⊆ᵖ s)
-  valued_completion-is_topological-Valuation {K} {Γ₀} ⦃hv⦄ s =
-      let instance ihv = is_topological_division_ring ⦃valKΓ₀ = hv⦄ in
-      let instance ihv' = Valued-to_uniform_space ⦃i = hv⦄ in
-      let instance ihv'' = Valued-to_is_uniform_add_group ⦃i = hv⦄ in
-      Iff.trans
-        (Filter.HasBasis.mem_iff (
-          subst
-            (λ z.
-              Filter.HasBasis (𝓝 z)
-                (λ (_ : MonoidWithZeroHom.ValueGroup₀
-                    (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom ˣ).
-                  ⊤ᵖ)
-                λ γ. set_of λ x. ⟦ extension_valuation ⦃hv = hv⦄ ⟧ x <ᵖ (U γ).val)
-            UniformSpace.Completion.coe-zero
-            (subst
-              (Filter.HasBasis (𝓝 (UniformSpace.Completion.coe' 𝟘))
-                λ (_ : MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom ˣ).
-                  ⊤ᵖ)
-              (fun_ext λ γ.
-                ap closure (
-                  ap (Set.image UniformSpace.Completion.coe') (
-                    ap set_of (
-                      fun_ext λ x. propext (
-                        Iff.trans (Valuation.restrict-lt_iff_lt-embedding (Valued-v ⦃i = hv⦄))
-                          (ltc (sym (hU γ)))))))
-                ∙ closure-coe-Completion-v-lt {γ = U γ})
-              (Filter.HasBasis.HasBasis-of_IsDenseInducing (HasBasis-nhds-zero K Γ₀)
-                UniformSpace.Completion.IsDenseInducing-coe))))
-        (λ h. obtain h λ γ hγ.
-            in_ex
-              (⟦ Units.map (MulEquiv.to_monoid_hom
-                    (value_group₀_equiv_extension_valuation ⦃hv = hv⦄)) ⟧
-                γ)
-              (subst (λ z. z ⊆ s) (sym (hset_c γ)) hγ.1),
-          λ h. obtain (out_ex h) λ γ hγ.
-            let p : ⟦ Units.map (MulEquiv.to_monoid_hom
-                      (value_group₀_equiv_extension_valuation ⦃hv = hv⦄)) ⟧
-                  (⟦ Units.map (MulEquiv.to_monoid_hom (MulEquiv.symm
-                        (value_group₀_equiv_extension_valuation ⦃hv = hv⦄))) ⟧
-                    γ)
-                ≡ γ =
-              Units.ext (
-                Units.coe-map _ _
-                ∙ fun_ext⁻ (MulEquiv.coe-to_monoid_hom _) _
-                ∙ ap ⟦ value_group₀_equiv_extension_valuation ⦃hv = hv⦄ ⟧
-                    (Units.coe-map _ γ ∙ fun_ext⁻ (MulEquiv.coe-to_monoid_hom _) γ.val)
-                ∙ MulEquiv.apply_symm_apply _ γ.val) in
-            ∣ (⟦ Units.map (MulEquiv.to_monoid_hom (MulEquiv.symm
-                    (value_group₀_equiv_extension_valuation ⦃hv = hv⦄))) ⟧
-                γ,
-              (in_true,
-              subst (λ z. z ⊆ s)
-                (hset_c (
-                  ⟦ Units.map (MulEquiv.to_monoid_hom (MulEquiv.symm
-                        (value_group₀_equiv_extension_valuation ⦃hv = hv⦄))) ⟧
-                    γ))
-                (rw p hγ))) ∣₁)
-    where
-      U : MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom ˣ → Γ₀ ˣ
-      U γ =
-          ⟦ Units.map (
-              MonoidHom.of_class
-                {M = MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom}
-                {N = Γ₀}
-                (MonoidWithZeroHom.ValueGroup₀.embedding
-                  {f = (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom})) ⟧
-            γ
+  -- The canonical `R`-linear isomorphism between `WithVal v` and `S`, when `v : Valuation S Γ₀`.
+  unfoldable pub linear_equiv {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : Ring R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃rS : Ring S⦄ ⦃modRS : Module R S⦄ (v : Valuation S Γ₀)
+      → WithVal v ≃ₗ⟨ R ⟩ S
+  linear_equiv R v = AddEquiv.linear_equiv R (RingEquiv.to_add_equiv (equiv v))
 
-      hU : (γ : MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom ˣ)
-          → (U γ).val
-            ≡ ⟦ MonoidWithZeroHom.ValueGroup₀.embedding
-                  {f = (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom} ⟧
-                γ.val
-      hU γ = Units.coe-map _ γ ∙ fun_ext⁻ (MonoidHom.coe-of_class _) γ.val
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ where
+    pub linear_equiv_apply {μ} :
+        ⦃rR : Ring R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ ⦃modRS : Module R S⦄
+        (v : Valuation S Γ₀) (x : WithVal v)
+        → DFunLike.coe (linear_equiv R v) x ≡ x.of_val
+    unfolding AddEquiv.linear_equiv DFunLike.coe linear_equiv
+    linear_equiv_apply v x = refl
 
-      ltc : {a b c : Γ₀} → b ≡ c → a < b ↔ a < c
-      ltc {a} {b} e = subst (λ z. a < b ↔ a < z) e Iff.rfl
+    pub linear_equiv_symm_apply {μ} :
+        ⦃rR : Ring R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ ⦃modRS : Module R S⦄
+        (v : Valuation S Γ₀) (x : S)
+        → DFunLike.coe (LinearEquiv.symm (linear_equiv R v)) x ≡ to_val v x
+    unfolding AddEquiv.linear_equiv DFunLike.coe linear_equiv
+    linear_equiv_symm_apply v x = refl
 
-      hset_c :
-          let instance ihv = is_topological_division_ring ⦃valKΓ₀ = hv⦄ in
-          let instance ihv' = Valued-to_uniform_space ⦃i = hv⦄ in
-          let instance ihv'' = Valued-to_is_uniform_add_group ⦃i = hv⦄ in
-          (γ : MonoidWithZeroHom.ValueGroup₀ (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom ˣ)
-          → set_of (λ x.
-            ⟦ Valuation.restrict (extension_valuation ⦃hv = hv⦄) ⟧ x
-            <ᵖ (⟦ Units.map (MulEquiv.to_monoid_hom
-                    (value_group₀_equiv_extension_valuation ⦃hv = hv⦄)) ⟧
-                γ).val)
-            ≡ set_of λ x. ⟦ extension_valuation ⦃hv = hv⦄ ⟧ x <ᵖ (U γ).val
-      hset_c γ =
-          let instance ihv = is_topological_division_ring ⦃valKΓ₀ = hv⦄ in
-          let instance ihv' = Valued-to_uniform_space ⦃i = hv⦄ in
-          let instance ihv'' = Valued-to_is_uniform_add_group ⦃i = hv⦄ in
-          unfold value_group₀_equiv_extension_valuation in
-          let e : ⟦ value_group₀_hom_extension_valuation ⦃hv = hv⦄ ⟧ γ.val
-              ≡ ⟦ Valuation.restrict (extension_valuation ⦃hv = hv⦄) ⟧ (
-                  UniformSpace.Completion.coe' (Exists.choose (enc (
-                    Surjective.unfold
-                      (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective
-                        (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)
-                      γ.val)))) =
-            unfold DFunLike.coe value_group₀_hom_extension_valuation in refl in
-          ap set_of (
-            fun_ext λ x. propext (
-              Iff.trans (Valuation.restrict-lt_iff_lt-embedding (extension_valuation ⦃hv = hv⦄)) (
-                ltc (
-                  ap
-                    ⟦ MonoidWithZeroHom.ValueGroup₀.embedding
-                      {f = (extension_valuation ⦃hv = hv⦄).to_monoid_with_zero_hom} ⟧
-                    (Units.coe-map _ γ
-                      ∙ fun_ext⁻ (MulEquiv.coe-to_monoid_hom _) γ.val
-                      ∙ MulEquiv.of_bijective_apply _ _ γ.val
-                      ∙ e)
-                  ∙ Valuation.embedding-restrict _ _
-                  ∙ extension_valuation_apply_coe _
-                  ∙ sym (Valuation.embedding-restrict _ _)
-                  ∙ ap
-                      ⟦ MonoidWithZeroHom.ValueGroup₀.embedding
-                        {f = (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom} ⟧
-                      (Valuation.restrict_def _ _
-                        ∙ out_eq (Exists.choose_spec (enc (
-                            Surjective.unfold
-                              (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective
-                                (Valued-v ⦃i = hv⦄).to_monoid_with_zero_hom)
-                              γ.val))))
-                  ∙ sym (hU γ)))))
+    instance pub finite {μ} :
+        ⦃rR : Ring R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ ⦃modRS : Module R S⦄
+        (v : Valuation S Γ₀) ⦃finRS : Module.Finite R S⦄
+        → Module.Finite R (WithVal v)
+    finite v = Module.Finite.equiv (LinearEquiv.symm (linear_equiv R v))
 
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃hv : Valued K Γ₀⦄ where
-    instance abbrev pub valued_completion :
-        let instance ihv = hv.to_uniform_space in
-        let instance i = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-        let instance ihv'' = hv.to_is_uniform_add_group in Valued (UniformSpace.Completion K) Γ₀
-    valued_completion =
-        let instance ihv = hv.to_uniform_space in
+    instance abbrev pub algebra_left {μ} :
+        {S : Type μ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ (v : Valuation R Γ₀) ⦃sS : Semiring S⦄
+        ⦃algRS : Algebra R S⦄
+        → Algebra (WithVal v) S
+    algebra_left {S} v = record {
+      to_smul = has_smul v;
+      algebra_map = record {
+        to_monoid_hom = record {
+          to_one_hom = record {
+            to_fun = λ r. ⟦ algebra_map R S ⟧ r.of_val;
+            map_one'' =
+                unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+                recode c.algebra_map.to_monoid_hom.to_one_hom.map_one'';
+          };
+          map_mul'' =
+              unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+              recode c.algebra_map.to_monoid_hom.map_mul'';
+        };
+        map_zero'' =
+            unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+            recode c.algebra_map.map_zero'';
+        map_add'' =
+            unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in
+            recode c.algebra_map.map_add'';
+      };
+      laws = unfold DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom in c.laws;
+    }
+      where
+        c : Algebra (WithVal v) S
+        c = Algebra.comp_hom S (RingEquiv.to_ring_hom (equiv v))
+
+    pub algebra_map_left_apply {μ} :
+        {S : Type μ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ (v : Valuation R Γ₀) ⦃sS : Semiring S⦄
+        ⦃algRS : Algebra R S⦄ (s : WithVal v)
+        → ⟦ algebra_map (WithVal v) S ⟧ s ≡ ⟦ algebra_map R S ⟧ s.of_val
+    unfolding DFunLike.coe
+    algebra_map_left_apply v s = refl
+
+    instance pub is_fraction_ring {μ} :
+        ⦃rR : CommRing R⦄ (v : Valuation R Γ₀) {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : CommSemiring S⦄
+        ⦃algRS : Algebra R S⦄ ⦃i : IsFractionRing R S⦄
+        → IsFractionRing (WithVal v) S
+    unfolding DFunLike.coe
+    is_fraction_ring v = IsFractionRing.of_RingEquiv_left (equiv v) λ _. refl
+
+    pub algebra_map_left_Injective {μ} :
+        {S : Type μ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ (v : Valuation R Γ₀) ⦃sS : Semiring S⦄
+        ⦃algRS : Algebra R S⦄ (h : Injective ⟦ algebra_map R S ⟧)
+        → Injective ⟦ algebra_map (WithVal v) S ⟧
+    unfolding DFunLike.coe
+    algebra_map_left_Injective v h = Injective.comp h (of_val-Injective v)
+
+    mod _ {μ} {S : Type μ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃rS : Ring S⦄
+        ⦃algRS : Algebra R S⦄ where
+      instance abbrev pub algebra : (v : Valuation S Γ₀) → Algebra R (WithVal v)
+      algebra v =
+          let instance iv = Equiv.algebra R (equiv v).to_equiv algRS in
+          let instance iv' = Equiv.semiring (equiv v).to_equiv in
+          record {
+            to_smul = has_smul_left v;
+            algebra_map = record {
+              to_monoid_hom = record {
+                to_one_hom = record {
+                  to_fun = λ r. record { of_val = ⟦ algebra_map R S ⟧ r };
+                  map_one'' = (algebra_map R (WithVal v)).map_one'';
+                };
+                map_mul'' = (algebra_map R (WithVal v)).map_mul'';
+              };
+              map_zero'' = (algebra_map R (WithVal v)).map_zero'';
+              map_add'' = (algebra_map R (WithVal v)).map_add'';
+            };
+            laws = (Equiv.algebra R (equiv v).to_equiv algRS).laws;
+          }
+
+      pub algebra_map_right_apply : (v : Valuation S Γ₀) (r : R)
+          → ⟦ algebra_map R (WithVal v) ⟧ r ≡ to_val v (⟦ algebra_map R S ⟧ r)
+      unfolding DFunLike.coe
+      algebra_map_right_apply v r = refl
+
+      pub algebra_map_right_Injective : (v : Valuation S Γ₀) (h : Injective ⟦ algebra_map R S ⟧)
+          → Injective ⟦ algebra_map R (WithVal v) ⟧
+      unfolding DFunLike.coe
+      algebra_map_right_Injective v h = Injective.comp (to_val-Injective v) h
+
+  -- The canonical `R`-algebra isomorphism between `WithVal v` and `S`, when `v : Valuation S Γ₀`.
+  unfoldable pub alg_equiv {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄
+      ⦃rS : Ring S⦄ ⦃algRS : Algebra R S⦄ (v : Valuation S Γ₀)
+      → WithVal v ≃ₐ⟨ R ⟩ S
+  alg_equiv R v = Equiv.alg_equiv R (equiv v).to_equiv
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ where
+    mod _ {μ} {S : Type μ} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃rS : Ring S⦄ ⦃algRS : Algebra R S⦄
+        (v : Valuation S Γ₀) where
+      pub alg_equiv_apply : (x : WithVal v) → ⟦ alg_equiv R v ⟧ x ≡ x.of_val
+      unfolding DFunLike.coe Equiv.alg_equiv Equiv.ring_equiv alg_equiv
+      alg_equiv_apply x = refl
+
+      pub alg_equiv_symm_apply : (x : S) → ⟦ AlgEquiv.symm (alg_equiv R v) ⟧ x ≡ to_val v x
+      unfolding AlgEquiv.symm DFunLike.coe Equiv.alg_equiv Equiv.ring_equiv MulEquiv.symm
+          RingEquiv.symm alg_equiv
+      alg_equiv_symm_apply x = refl
+
+    instance pub is_localization {μ} :
+        ⦃sR : CommSemiring R⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        (M : Submonoid R) ⦃locMS : IsLocalization M S⦄ (v : Valuation S Γ₀)
+        → IsLocalization M (WithVal v)
+    is_localization M v =
+        (IsLocalization.IsLocalization-iff_of_AlgEquiv M (AlgEquiv.symm (alg_equiv R v))).0
+          assumption
+
+  instance abbrev pub has_div {ℓ κ} :
+      {R : Type ℓ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      ⦃rR : DivisionRing R⦄ (v : Valuation R Γ₀)
+      → Div (WithVal v)
+  has_div v = record { div = λ x y. record { of_val = x.of_val / y.of_val } }
+
+  instance abbrev pub has_inv {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃rR : DivisionRing R⦄ (v : Valuation R Γ₀)
+      → Inv (WithVal v)
+  has_inv v = record { inv = λ x. record { of_val = x.of_val ⁻¹ } }
+
+  mod _ {ℓ κ} {R : Type ℓ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      ⦃rR : DivisionRing R⦄ where
+    instance abbrev pub has_pow_int : (v : Valuation R Γ₀) → Pow (WithVal v) ℤ
+    has_pow_int v = record { pow = λ x z. record { of_val = x.of_val ^ z } }
+
+    instance abbrev pub has_nn_rat_cast : (v : Valuation R Γ₀) → NnRatCast (WithVal v)
+    has_nn_rat_cast v = record { nnrat_cast = λ q. record { of_val = ℚ≥0↑ q } }
+
+    instance abbrev pub has_rat_cast : (v : Valuation R Γ₀) → RatCast (WithVal v)
+    has_rat_cast v = record { rat_cast = λ q. record { of_val = ℚ↑ q } }
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ where
+    mod _ ⦃rR : DivisionRing R⦄ (v : Valuation R Γ₀) where
+      pub to_val-div : (x y : R) → to_val v (x / y) ≡ to_val v x / to_val v y
+      to_val-div x y = refl
+
+      pub of_val-div : (x y : WithVal v) → (x / y).of_val ≡ x.of_val / y.of_val
+      of_val-div x y = refl
+
+      pub to_val-inv : (x : R) → to_val v (x ⁻¹) ≡ (to_val v x) ⁻¹
+      to_val-inv x = refl
+
+      pub of_val-inv : (x : WithVal v) → (x ⁻¹).of_val ≡ x.of_val ⁻¹
+      of_val-inv x = refl
+
+      pub to_val-zpow : (x : R) (z : ℤ) → to_val v (x ^ z) ≡ to_val v x ^ z
+      to_val-zpow x z = refl
+
+      pub of_val-zpow : (x : WithVal v) (z : ℤ) → (x ^ z).of_val ≡ x.of_val ^ z
+      of_val-zpow x z = refl
+
+      pub to_val-nnrat_cast : (q : ℚ≥0) → to_val v (ℚ≥0↑ q) ≡ ℚ≥0↑ q
+      to_val-nnrat_cast q = refl
+
+      pub of_val-nnrat_cast : (q : ℚ≥0) → (ℚ≥0↑ {R = WithVal v} q).of_val ≡ ℚ≥0↑ q
+      of_val-nnrat_cast q = refl
+
+      pub to_val-rat_cast : (q : ℚ) → to_val v (ℚ↑ q) ≡ ℚ↑ q
+      to_val-rat_cast q = refl
+
+      pub of_val-rat_cast : (q : ℚ) → (ℚ↑ {R = WithVal v} q).of_val ≡ ℚ↑ q
+      of_val-rat_cast q = refl
+
+      pub division_ring-div-eq-mul-inv : (a b : WithVal v) → a / b ≐ a * b ⁻¹
+      unfolding DFunLike.coe
+      division_ring-div-eq-mul-inv =
+          let e = (equiv v).to_equiv in
+          let a = Equiv.apply_symm_apply e in
+          let g =
+            Injective.group_with_zero ⟦ e ⟧ (Equiv.injective e) (in_eq (a 𝟘)) (in_eq (a 𝟙))
+              (λ x y. in_eq (a (e.0 x * e.0 y))) (λ x. in_eq (a (e.0 x ⁻¹)))
+              (λ x y. in_eq (a (e.0 x / e.0 y))) (λ x n. in_eq (a (e.0 x ^ n)))
+              λ x n. in_eq (a (e.0 x ^ n)) in
+          g.div_eq_mul_inv'
+
+      pub division_ring-zpow-zero' : (a : WithVal v) → a ^ℤ # 0 ≐ 𝟙
+      unfolding DFunLike.coe
+      division_ring-zpow-zero' =
+          (Injective.group_with_zero ⟦ (equiv v).to_equiv ⟧ (Equiv.injective (equiv v).to_equiv)
+            (in_eq (Equiv.apply_symm_apply (equiv v).to_equiv 𝟘))
+            (in_eq (Equiv.apply_symm_apply (equiv v).to_equiv 𝟙))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _)).zpow_zero''
+
+      pub division_ring-zpow-succ' : (n : ℕ) (a : WithVal v) → a ^ ↑ℤ (suc n) ≐ a ^ ↑ℤ n * a
+      unfolding DFunLike.coe
+      division_ring-zpow-succ' =
+          (Injective.group_with_zero ⟦ (equiv v).to_equiv ⟧ (Equiv.injective (equiv v).to_equiv)
+            (in_eq (Equiv.apply_symm_apply (equiv v).to_equiv 𝟘))
+            (in_eq (Equiv.apply_symm_apply (equiv v).to_equiv 𝟙))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _)).zpow_succ''
+
+      pub division_ring-zpow-neg' : (n : ℕ) (a : WithVal v) → a ^ -⟨ n +1⟩ ≐ (a ^ ↑ℤ (suc n)) ⁻¹
+      unfolding DFunLike.coe
+      division_ring-zpow-neg' =
+          (Injective.group_with_zero ⟦ (equiv v).to_equiv ⟧ (Equiv.injective (equiv v).to_equiv)
+            (in_eq (Equiv.apply_symm_apply (equiv v).to_equiv 𝟘))
+            (in_eq (Equiv.apply_symm_apply (equiv v).to_equiv 𝟙))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            (λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _))
+            λ _ _. in_eq (Equiv.apply_symm_apply (equiv v).to_equiv _)).zpow_neg''
+
+      pub division_ring-mul-inv_cancel : (a : WithVal v) → a ≢ 𝟘 → a * a ⁻¹ ≐ 𝟙
+      unfolding DFunLike.coe
+      division_ring-mul-inv_cancel =
+          let e = (equiv v).to_equiv in
+          let a = Equiv.apply_symm_apply e in
+          let g =
+            Injective.group_with_zero ⟦ e ⟧ (Equiv.injective e) (in_eq (a 𝟘)) (in_eq (a 𝟙))
+              (λ x y. in_eq (a (e.0 x * e.0 y))) (λ x. in_eq (a (e.0 x ⁻¹)))
+              (λ x y. in_eq (a (e.0 x / e.0 y))) (λ x n. in_eq (a (e.0 x ^ n)))
+              λ x n. in_eq (a (e.0 x ^ n)) in
+          g.mul_inv_cancel'
+
+      pub division_ring-inv-zero : (𝟘 {α = WithVal v}) ⁻¹ ≐ 𝟘
+      unfolding DFunLike.coe
+      division_ring-inv-zero =
+          let e = (equiv v).to_equiv in
+          let a = Equiv.apply_symm_apply e in
+          let g =
+            Injective.group_with_zero ⟦ e ⟧ (Equiv.injective e) (in_eq (a 𝟘)) (in_eq (a 𝟙))
+              (λ x y. in_eq (a (e.0 x * e.0 y))) (λ x. in_eq (a (e.0 x ⁻¹)))
+              (λ x y. in_eq (a (e.0 x / e.0 y))) (λ x n. in_eq (a (e.0 x ^ n)))
+              λ x n. in_eq (a (e.0 x ^ n)) in
+          in_eq (GroupWithZero.inv-zero ⦃i = g⦄)
+
+      pub division_ring-nnrat_cast_def :
+          (q : ℚ≥0) → ℚ≥0↑ {R = WithVal v} q ≐ ℕ↑ (NnRat.num q) / ℕ↑ (NnRat.den q)
+      division_ring-nnrat_cast_def q =
+          in_eq (ap (λ x. record { of_val = x }) (DivisionSemiring.nnrat_cast_def q))
+
+      pub division_ring-nnqsmul_def : (q : ℚ≥0) (a : WithVal v)
+          → Equiv.inv_fun (equiv v).to_equiv (q • (equiv v).to_equiv.0 a) ≐ ℚ≥0↑ q * a
+      unfolding DFunLike.coe
+      division_ring-nnqsmul_def q a = in_eq (
+          ap (Equiv.inv_fun (equiv v).to_equiv) (
+            DivisionSemiring.nnqsmul_def q _
+            ∙ ap (λ y. y * (equiv v).to_equiv.0 a)
+                (sym (Equiv.apply_symm_apply (equiv v).to_equiv _))))
+
+      pub division_ring-rat_cast_def :
+          (q : ℚ) → ℚ↑ {R = WithVal v} q ≐ ℤ↑ (Rat.num q) / ℕ↑ (Rat.den q)
+      division_ring-rat_cast_def q = in_eq (ap (λ x. record { of_val = x }) (Rat.cast_def q))
+
+      pub division_ring-qsmul_def : (a : ℚ) (x : WithVal v)
+          → Equiv.inv_fun (equiv v).to_equiv (a • (equiv v).to_equiv.0 x) ≐ ℚ↑ a * x
+      unfolding DFunLike.coe
+      division_ring-qsmul_def q a = in_eq (
+          Injective.unfold (Equiv.injective (equiv v).to_equiv) _ _ (
+            rw (Equiv.apply_symm_apply (equiv v).to_equiv (q • (equiv v).to_equiv.0 a),
+              Equiv.apply_symm_apply (equiv v).to_equiv
+                ((equiv v).to_equiv.0 (ℚ↑ q) * (equiv v).to_equiv.0 a),
+              Rat.smul_def, Equiv.apply_symm_apply (equiv v).to_equiv (ℚ↑ q))))
+
+      pub division_ring-to_nontrivial : Nontrivial (WithVal v)
+      division_ring-to_nontrivial = Equiv.nontrivial (equiv v).to_equiv
+
+    instance abbrev pub division_ring :
+        ⦃rR : DivisionRing R⦄ (v : Valuation R Γ₀) → DivisionRing (WithVal v)
+    division_ring v = record {
+      to_ring = ring v;
+      to_inv = has_inv v;
+      to_div = has_div v;
+      to_zpow = ZPow.of_pow;
+      div_eq_mul_inv' = division_ring-div-eq-mul-inv v;
+      zpow_zero'' = division_ring-zpow-zero' v;
+      zpow_succ'' = division_ring-zpow-succ' v;
+      zpow_neg'' = division_ring-zpow-neg' v;
+      to_nontrivial = division_ring-to_nontrivial v;
+      to_nn_rat_cast = has_nn_rat_cast v;
+      to_rat_cast = has_rat_cast v;
+      mul_inv_cancel' = division_ring-mul-inv_cancel v;
+      inv_zero' = division_ring-inv-zero v;
+      nnrat_cast_def' = division_ring-nnrat_cast_def v;
+      nnqsmul = λ a a'. Equiv.inv_fun (equiv v).to_equiv (a • (equiv v).to_equiv.0 a');
+      nnqsmul_def' = division_ring-nnqsmul_def v;
+      rat_cast_def' = division_ring-rat_cast_def v;
+      qsmul = λ a a'. Equiv.inv_fun (equiv v).to_equiv (a • (equiv v).to_equiv.0 a');
+      qsmul_def' = division_ring-qsmul_def v;
+    }
+
+    instance abbrev pub field : ⦃fR : Field R⦄ (v : Valuation R Γ₀) → Field (WithVal v)
+    field v = record {
+      to_comm_ring = comm_ring v;
+      to_inv = has_inv v;
+      to_div = has_div v;
+      to_zpow = DivisionRing.to_div_inv_monoid.to_zpow;
+      div_eq_mul_inv' = (division_ring v).div_eq_mul_inv';
+      zpow_zero'' = (division_ring v).zpow_zero'';
+      zpow_succ'' = (division_ring v).zpow_succ'';
+      zpow_neg'' = (division_ring v).zpow_neg'';
+      to_nontrivial' = (division_ring v).to_nontrivial;
+      to_nn_rat_cast = has_nn_rat_cast v;
+      to_rat_cast = has_rat_cast v;
+      mul_inv_cancel' = (division_ring v).mul_inv_cancel';
+      inv_zero' = (division_ring v).inv_zero';
+      nnrat_cast_def' = (division_ring v).nnrat_cast_def';
+      nnqsmul = λ a a'. record { of_val = a • a'.of_val };
+      nnqsmul_def' = (division_ring v).nnqsmul_def';
+      rat_cast_def' = (division_ring v).rat_cast_def';
+      qsmul = λ a a'. record { of_val = a • a'.of_val };
+      qsmul_def' = (division_ring v).qsmul_def';
+    }
+
+    instance pub number_field :
+        ⦃fR : Field R⦄ (v : Valuation R Γ₀) ⦃nfR : NumberField R⦄ → NumberField (WithVal v)
+    number_field v = NumberField.mk
+
+  mod _ {ℓ κ} {Γ₀ : Type ℓ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ {R : Type κ}
+      ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) where
+    pub value_group-eq :
+        MonoidWithZeroHom.value_group (Valued-v {R = WithVal v}).to_monoid_with_zero_hom
+        ≡ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom
+    unfolding DFunLike.coe MonoidWithZeroHom.comp MonoidWithZeroHom.value_group
+        MonoidWithZeroHom.value_monoid RingHomClass.to_ring_hom SetLike.coe Valuation.comap
+        valuation
+    value_group-eq =
+        ap Subgroup.closure (
+          ap (Set.preimage λ (a : Γ₀ ˣ). a.val) (Surjective.range-comp (of_val-Surjective v) ⟦ v ⟧))
+
+    -- The multiplicative equivalence between the `MonoidWithZeroHom.value_group` of the valuation
+    -- on `WithVal v` and the valuation `v`.
+    unfoldable pub value_group_equiv :
+        ↥ (
+          MonoidWithZeroHom.value_group
+            (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom)
+        ≃* ↥ (MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom)
+    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop Set.equiv_of_eq
+        ◌∈ᵖ◌
+    value_group_equiv = record {
+      to_equiv = Set.equiv_of_eq (in_eq (rw Up.WithVal.WithVal.value_group-eq));
+      map_mul'' = λ x y. in_eq refl;
+    }
+
+    mod _
+        (a : Subtype λ (a : Γ₀ ˣ).
+          a ∈ᵖ ⟦ MonoidWithZeroHom.value_group
+            (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom ⟧) where
+      pub value_group_equiv_apply-apply_mem-value_group :
+          (⟦ value_group_equiv ⟧ (a.0, unfold ◌∈ᵖ◌ in a.1)).0
+          ∈ ⟦ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom ⟧
+      unfolding ◌∈ᵖ◌
+      value_group_equiv_apply-apply_mem-value_group = (⟦ value_group_equiv ⟧ (a.0, a.1)).1
+
+      pub value_group_equiv_apply-mem-value_group :
+          a.0 ∈ ⟦ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom ⟧
+      unfolding DFunLike.coe Equiv.refl
+      value_group_equiv_apply-mem-value_group =
+          (subst
+              (λ (x : Γ₀ ˣ → Ω).
+                a.0 ∈ ⟦ MonoidWithZeroHom.value_group
+                    (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom ⟧
+                ↔ El (x (⟦ Equiv.refl (Γ₀ ˣ) ⟧ a.0)))
+              (λ i x.
+                x ∈ᵖ (let a' : ⟦ MonoidWithZeroHom.value_group
+                          (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom ⟧
+                        ≡ ⟦ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom ⟧ =
+                      rw Up.WithVal.WithVal.value_group-eq in
+                    a')
+                  i)
+              Iff.rfl).0
+            a.1
+
+      pub value_group_equiv_apply :
+          ⟮ (⟦ value_group_equiv ⟧ (a.0, unfold ◌∈ᵖ◌ in a.1)).0 ∶ (◌∈ᵖ
+            ⟦ MonoidWithZeroHom.value_group
+              v.to_monoid_with_zero_hom ⟧) ， value_group_equiv_apply-apply_mem-value_group ⟯
+          ≡ (a.0, value_group_equiv_apply-mem-value_group)
+      unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop Set.equiv_of_eq
+          value_group_equiv
+      value_group_equiv_apply = refl
+
+    mod _
+        (b : Subtype
+          λ (b : Γ₀ ˣ). b ∈ᵖ ⟦ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom ⟧) where
+      pub value_group_equiv_symm_apply-symm_mem-value_group :
+          (⟦ MulEquiv.symm value_group_equiv ⟧ (b.0, unfold ◌∈ᵖ◌ in b.1)).0
+          ∈ ⟦ MonoidWithZeroHom.value_group
+              (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom ⟧
+      unfolding ◌∈ᵖ◌
+      value_group_equiv_symm_apply-symm_mem-value_group =
+          (⟦ MulEquiv.symm value_group_equiv ⟧ (b.0, b.1)).1
+
+      pub value_group_equiv_symm_apply-mem-value_group :
+          b.0 ∈ ⟦ MonoidWithZeroHom.value_group
+            (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom ⟧
+      unfolding DFunLike.coe Equiv.refl
+      value_group_equiv_symm_apply-mem-value_group =
+          (subst
+              (λ (x : Γ₀ ˣ → Ω).
+                ⟦ Equiv.symm (Equiv.refl (Γ₀ ˣ)) ⟧ b.0
+                  ∈ ⟦ MonoidWithZeroHom.value_group
+                      (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom ⟧
+                ↔ El (x (⟦ Equiv.refl (Γ₀ ˣ) ⟧ (⟦ Equiv.symm (Equiv.refl (Γ₀ ˣ)) ⟧ b.0))))
+              (λ i x.
+                x ∈ᵖ (let a : ⟦ MonoidWithZeroHom.value_group
+                          (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom ⟧
+                        ≡ ⟦ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom ⟧ =
+                      rw Up.WithVal.WithVal.value_group-eq in
+                    a)
+                  i)
+              Iff.rfl).1
+            (rw (Equiv.apply_symm_apply {α = Γ₀ ˣ} {β = Γ₀ ˣ}) b.1)
+
+      pub value_group_equiv_symm_apply :
+          ⟮ (⟦ MulEquiv.symm value_group_equiv ⟧ (b.0, unfold ◌∈ᵖ◌ in b.1)).0 ∶ (◌∈ᵖ
+            ⟦ MonoidWithZeroHom.value_group
+              (Valued-v
+                {Γ₀ = Γ₀}).to_monoid_with_zero_hom ⟧) ， value_group_equiv_symm_apply-symm_mem-value_group ⟯
+          ≡ (b.0, value_group_equiv_symm_apply-mem-value_group)
+      unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop MulEquiv.symm
+          Set.equiv_of_eq value_group_equiv
+      value_group_equiv_symm_apply = refl
+
+  mod _ {ℓ κ} {Γ₀ : Type ℓ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ {R : Type κ}
+      ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (v : Valuation R Γ₀) where
+    pub StrictMono-value_group_equiv : StrictMono ⟦ value_group_equiv v ⟧
+    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop Set.equiv_of_eq
+        value_group_equiv ◌<ᵖ◌
+    StrictMono-value_group_equiv = StrictMono.fold λ a b h. h
+
+    pub StrictMono-value_group_equiv_symm : StrictMono ⟦ MulEquiv.symm (value_group_equiv v) ⟧
+    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop MulEquiv.symm
+        Set.equiv_of_eq value_group_equiv ◌<ᵖ◌
+    StrictMono-value_group_equiv_symm = StrictMono.fold λ a b h. h
+
+    -- The order-preserving, multiplicative equivalence between the `MonoidWithZeroHom.ValueGroup₀`
+    -- of the valuation on `WithVal v` and the valuation `v`.
+    unfoldable pub value_group_order_iso₀ :
+        MonoidWithZeroHom.ValueGroup₀ (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom
+        ≃*o MonoidWithZeroHom.ValueGroup₀ v.to_monoid_with_zero_hom
+    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop MulEquiv.symm
+        Set.equiv_of_eq value_group_equiv ◌∈ᵖ◌
+    value_group_order_iso₀ =
+        let A : Type _ =
+          ↥ MonoidWithZeroHom.value_group
+            (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom in
+        let B : Type _ = ↥ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom in
+        let f : WithZero A →*₀ WithZero B =
+          WithZero.map' (MonoidHom.of_class {M = A} {N = B} (value_group_equiv v)) in
+        let g : WithZero B →*₀ WithZero A =
+          WithZero.map'
+            (MonoidHom.of_class {M = B} {N = A} (MulEquiv.symm (value_group_equiv v))) in
+        let li : (x : WithZero A) → ⟦ g ⟧ (⟦ f ⟧ x) ≡ x = λ x.
+          WithZero.cases_on {motive = λ x. ⟦ g ⟧ (⟦ f ⟧ x) ≡ x} x (simp WithZero.map'-zero refl)
+            λ a. simp (WithZero.map'-coe, MulEquiv.symm_apply_apply) refl in
+        let mf : Monotone ⟦ f ⟧ = WithZero.map'_mono (
+          Monotone.fold λ x y h.
+            (Subtype.coe-le-coe).0
+              unfold DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+                  Set.equiv_of_eq value_group_equiv ◌∈ᵖ◌ in
+                (Subtype.coe-le-coe).1 h) in
+        let mg : Monotone ⟦ g ⟧ = WithZero.map'_mono (
+          Monotone.fold λ x y h.
+            (Subtype.coe-le-coe).0
+              unfold DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+                  MulEquiv.symm Set.equiv_of_eq value_group_equiv ◌∈ᵖ◌ in
+                (Subtype.coe-le-coe).1 h) in
         record {
-          to_uniform_space = UniformSpace.Completion.uniform_space K;
-          to_is_uniform_add_group =
-              unfold law in
-              let instance ihv' = hv.to_uniform_space in
-              UniformSpace.Completion.is_uniform_add_group ⦃uagα = hv.to_is_uniform_add_group⦄;
-          v = extension_valuation;
-          is_topological_valuation' = valued_completion-is_topological-Valuation {Γ₀ = Γ₀};
+          to_mul_equiv = record {
+            to_equiv = Equiv.mk ⟦ f ⟧ ⟦ g ⟧ (in_all λ x. in_eq (li x)) (
+                in_all λ y. in_eq (
+                  WithZero.cases_on {motive = λ y. ⟦ f ⟧ (⟦ g ⟧ y) ≡ y} y
+                    (simp WithZero.map'-zero refl)
+                    λ a. simp (WithZero.map'-coe, MulEquiv.apply_symm_apply) refl));
+            map_mul'' = λ x y. in_eq (map-mul f x y);
+          };
+          map_le_map_iff'' =
+              λ a b. (λ h. rw (li a, li b) at (Monotone.unfold mg _ _ h), Monotone.unfold mf _ _);
         }
 
-    pub valued_completion_apply : (x : K)
-        → let instance ihv = hv.to_uniform_space in
-          let instance i = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-          let instance ihv'' = hv.to_is_uniform_add_group in
-          v⟨ Γ₀ ⟩ (UniformSpace.Completion.coe' x) ≡ v⟨ Γ₀ ⟩ x
-    valued_completion_apply x = extension_valuation_apply_coe x
+    pub value_group_order_iso₀_apply :
+        (a : WithZero (
+          ↥ (
+            MonoidWithZeroHom.value_group
+              (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom)))
+        → ⟦ value_group_order_iso₀ ⟧ a
+          ≡ ⟦ WithZero.map' (
+                MonoidHom.of_class
+                  {M = ↥ (
+                    MonoidWithZeroHom.value_group
+                      (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom)}
+                  {N = ↥ (MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom)}
+                  (value_group_equiv v)) ⟧
+              a
+    unfolding DFunLike.coe value_group_order_iso₀
+    value_group_order_iso₀_apply a = refl
 
-    pub valued_completion-Surjective_iff :
-        let instance ihv = hv.to_uniform_space in
-        let instance i = is_topological_division_ring {K = K} {Γ₀ = Γ₀} in
-        let instance ihv'' = hv.to_is_uniform_add_group in
-        Surjective (v⟨◌⟩ {R = UniformSpace.Completion K} Γ₀) ↔ Surjective (v⟨◌⟩ {R = K} Γ₀)
-    unfolding Set ◌∈ᵖ◌
-    valued_completion-Surjective_iff =
-        let instance ihv = is_topological_division_ring ⦃valKΓ₀ = hv⦄ in
-        let instance ihv' = Valued-to_uniform_space ⦃i = hv⦄ in
-        let instance ihv'' = Valued-to_is_uniform_add_group ⦃i = hv⦄ in
-        let C = UniformSpace.Completion K in
-        (λ h. Surjective.fold λ γ. obtain (Surjective.unfold h γ) λ a ha.
-            by_em (∃ λ (x : K). ⟦ Valued-v {R = K} {Γ₀ = Γ₀} ⟧ x ≡ γ) (λ H. H)
-              λ H. absurd (
-                or_elim (eq-or-ne γ 𝟘) (λ e. H (∣ (𝟘, map-zero {M = K} {N = Γ₀} _ ∙ sym e) ∣₁))
-                  λ hγ.
-                    dec {P = DFunLike.coe extension_valuation a ≢ γ}
-                      (UniformSpace.Completion.induction_on
-                        {p = λ b. ¬ᵖ (DFunLike.coe extension_valuation b ≡ᵖ γ)} a
-                        (let V = Valued-v {R = C} {Γ₀ = Γ₀} in
-                          subst IsClosed
-                            (Set.ext λ x.
-                              (λ m. in_not λ e. absurd (
-                                  ((Set.mem-sdiff x).0 m).1
-                                    (in_eq ((Valuation.restrict_inj V).1 (out_eq e ∙ sym ha)))),
-                                λ m. (Set.mem-sdiff x).1 (Set.mem-univ x,
-                                  λ s. absurd (
-                                    out_not m
-                                      (in_eq ((Valuation.restrict_inj V).0 (out_eq s) ∙ ha))))))
-                            (IsClosed.sdiff IsClosed.univ (
-                              IsOpen-sphere C {r = ⟦ Valuation.restrict V ⟧ a} λ e. hγ (
-                                sym ha
-                                ∙ (Valuation.restrict_inj V).0
-                                    (e ∙ sym (Valuation.map-zero ⦃mΓ₀ = _⦄ (Valuation.restrict V)))
-                                ∙ map-zero {M = C} {N = Γ₀} V))))
-                        λ x.
-                          in_not
-                            λ e. absurd (H (∣ (x, sym (valued_completion_apply x) ∙ out_eq e) ∣₁)))
-                      ha),
-          λ h. Surjective.fold λ γ.
-            ∥∥₁_map (Surjective.unfold h γ)
-              λ (x, hx). (UniformSpace.Completion.coe' x, valued_completion_apply x ∙ hx))
+    pub value_group_order_iso₀_symm_apply :
+        (a : WithZero (↥ (MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom)))
+        → ⟦ OrderMonoidIso.symm value_group_order_iso₀ ⟧ a
+          ≡ ⟦ WithZero.map' (
+                MonoidHom.of_class {M = ↥ (MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom)}
+                  {N = ↥ (
+                    MonoidWithZeroHom.value_group
+                      (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom)}
+                  (MulEquiv.symm (value_group_equiv v))) ⟧
+              a
+    unfolding DFunLike.coe MulEquiv.symm OrderMonoidIso.symm value_group_order_iso₀
+    value_group_order_iso₀_symm_apply a = refl
 
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
-    -- A `Valued` version of `Valuation.integer`: the valuation integers of a valued field `K`.
-    abbrev pub integer {κ} :
-        (Γ₀ : Type κ) ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃vK : Valued K Γ₀⦄
-        → Subring K
-    integer Γ₀ ⦃vK⦄ = Valuation.integer (Valued-v ⦃i = vK⦄)
+    pub value_group_order_iso₀-restrict : (b : WithVal v)
+        → ⟦ value_group_order_iso₀ ⟧ (⟦ Valuation.restrict (valuation v) ⟧ b)
+          ≡ ⟦ Valuation.restrict v ⟧ b.of_val
+    unfolding DFunLike.coe MonoidWithZeroHom.comp RingHomClass.to_ring_hom Set.Unwrapᵖ Set.range
+        Units.mk0 Valuation.comap valuation WithZero.coe_monoid_hom WithZero.lift' WithZero.map'
+        ◌∈ᵖ◌
+    value_group_order_iso₀-restrict b =
+        by_em (⟦ v.to_monoid_with_zero_hom ⟧ b.of_val ≡ 𝟘)
+          (λ h.
+            value_group_order_iso₀_apply _
+            ∙ ap
+                (λ (z : WithZero
+                    (↥ MonoidWithZeroHom.value_group {B = Γ₀} Valued-v.to_monoid_with_zero_hom)).
+                  ⟦ WithZero.map'
+                      {α = ↥ MonoidWithZeroHom.value_group {B = Γ₀}
+                        (Valued-v {R = WithVal v}).to_monoid_with_zero_hom}
+                      {β = ↥ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom}
+                      (MonoidHom.of_class (value_group_equiv v)) ⟧
+                    z)
+                (z0 (valuation v).to_monoid_with_zero_hom b h)
+            ∙ sym (z0 v.to_monoid_with_zero_hom b.of_val h))
+          λ n.
+            let u : Γ₀ ˣ = Units.mk0 (⟦ v.to_monoid_with_zero_hom ⟧ b.of_val) n in
+            value_group_order_iso₀_apply _
+            ∙ ap
+                (λ (z : WithZero
+                    (↥ MonoidWithZeroHom.value_group {B = Γ₀} Valued-v.to_monoid_with_zero_hom)).
+                  ⟦ WithZero.map'
+                      {α = ↥ MonoidWithZeroHom.value_group {B = Γ₀}
+                        (Valued-v {R = WithVal v}).to_monoid_with_zero_hom}
+                      {β = ↥ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom}
+                      (MonoidHom.of_class (value_group_equiv v)) ⟧
+                    z)
+                (nz (valuation v).to_monoid_with_zero_hom b n)
+            ∙ ap WithZero.coe (
+                value_group_equiv_apply v (u,
+                  MonoidWithZeroHom.mem-value_group Valued-v.to_monoid_with_zero_hom
+                    (dec (in_ex b in_refl))))
+            ∙ sym (nz v.to_monoid_with_zero_hom b.of_val n)
+      where
+        z0 :
+            {A : Type κ} ⦃cA : Coded A⦄ ⦃mA : MonoidWithZero A⦄ (f : A →*₀ Γ₀) (a : A)
+            (h : ⟦ f ⟧ a ≡ 𝟘)
+            → ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀ f ⟧ a ≡ 𝟘
+        z0 f a h =
+            MonoidWithZeroHom.ValueGroup₀.restrict₀_apply f a
+            ∙ dite-eq_left_of_eq-true {t = λ _. 𝟘}
+                {e = λ k. WithZero.coe (Units.mk0 (⟦ f ⟧ a) (dec k),
+                  MonoidWithZeroHom.mem-value_group f (dec (in_ex a in_refl)))}
+                (propext (λ _. in_true, λ _. in_eq h))
 
-    -- An abbreviation for `IsLocalRing.maximal_ideal (↥ (integer Γ₀))`, the maximal ideal in
-    -- the valuation integers of a valued field `K`.
-    abbrev pub maximal_ideal {κ} :
-        {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃vK : Valued K Γ₀⦄
-        → Ideal (↥ (integer Γ₀))
-    maximal_ideal {Γ₀} =
-        IsLocalRing.maximal_ideal (↥ (integer Γ₀))
-          ⦃lrR = ValuationRing.is_local_ring (↥ (integer Γ₀))⦄
+        nz :
+            {A : Type κ} ⦃cA : Coded A⦄ ⦃mA : MonoidWithZero A⦄ (f : A →*₀ Γ₀) (a : A)
+            (h : ⟦ f ⟧ a ≢ 𝟘)
+            → ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀ f ⟧ a
+              ≡ WithZero.coe (Units.mk0 (⟦ f ⟧ a) h,
+                  MonoidWithZeroHom.mem-value_group f (dec (in_ex a in_refl)))
+        nz f a h =
+            MonoidWithZeroHom.ValueGroup₀.restrict₀_apply f a
+            ∙ dite-eq_right_of_eq-false {t = λ _. 𝟘}
+                {e = λ k. WithZero.coe (Units.mk0 (⟦ f ⟧ a) (dec k),
+                  MonoidWithZeroHom.mem-value_group f (dec (in_ex a in_refl)))}
+                (propext (λ e. absurd (h (out_eq e)), λ e. absurd (out_false e)))
 
-    -- An abbreviation for `IsLocalRing.ResidueField (↥ (integer Γ₀))`, the residue field of a
-    -- valued field `K`.
-    abbrev pub ResidueField {κ} :
-        (Γ₀ : Type κ) ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃vK : Valued K Γ₀⦄
-        → Type ℓ
-    ResidueField Γ₀ =
-        IsLocalRing.ResidueField (↥ (integer Γ₀))
-          ⦃lrR = ValuationRing.is_local_ring (↥ (integer Γ₀))⦄
+    pub value_group_order_iso₀_symm_restrict : (b : R)
+        → ⟦ OrderMonoidIso.symm value_group_order_iso₀ ⟧ (⟦ Valuation.restrict v ⟧ b)
+          ≡ ⟦ Valuation.restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ (to_val v b)
+    unfolding DFunLike.coe MonoidWithZeroHom.comp RingHomClass.to_ring_hom Set.Unwrapᵖ Set.range
+        Units.mk0 Valuation.comap valuation WithZero.coe_monoid_hom WithZero.lift' WithZero.map'
+        ◌∈ᵖ◌
+    value_group_order_iso₀_symm_restrict b =
+        by_em (⟦ v ⟧ b ≡ 𝟘)
+          (λ hb.
+            value_group_order_iso₀_symm_apply _
+            ∙ ap
+                (λ (z : WithZero (↥ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom)).
+                  ⟦ WithZero.map' {α = ↥ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom}
+                      {β = ↥ MonoidWithZeroHom.value_group {B = Γ₀}
+                        (Valued-v {R = WithVal v}).to_monoid_with_zero_hom}
+                      (MonoidHom.of_class (MulEquiv.symm (value_group_equiv v))) ⟧
+                    z)
+                (Valuation.restrict_def v b ∙ z0 v.to_monoid_with_zero_hom b hb)
+            ∙ sym (
+                Valuation.restrict_def Valued-v (to_val v b)
+                ∙ z0 Valued-v.to_monoid_with_zero_hom (to_val v b) hb))
+          λ hb.
+            let u : Γ₀ ˣ = Units.mk0 (⟦ v ⟧ b) hb in
+            value_group_order_iso₀_symm_apply _
+            ∙ ap
+                (λ (z : WithZero (↥ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom)).
+                  ⟦ WithZero.map' {α = ↥ MonoidWithZeroHom.value_group v.to_monoid_with_zero_hom}
+                      {β = ↥ MonoidWithZeroHom.value_group {B = Γ₀}
+                        (Valued-v {R = WithVal v}).to_monoid_with_zero_hom}
+                      (MonoidHom.of_class (MulEquiv.symm (value_group_equiv v))) ⟧
+                    z)
+                (Valuation.restrict_def v b ∙ nz v.to_monoid_with_zero_hom b hb)
+            ∙ ap WithZero.coe (
+                value_group_equiv_symm_apply v (u,
+                  MonoidWithZeroHom.mem-value_group v.to_monoid_with_zero_hom
+                    (dec (in_ex b in_refl))))
+            ∙ sym (
+                Valuation.restrict_def (Valued-v {Γ₀ = Γ₀}) (to_val v b)
+                ∙ nz (Valued-v {Γ₀ = Γ₀}).to_monoid_with_zero_hom (to_val v b) hb)
+      where
+        z0 :
+            {A : Type κ} ⦃cA : Coded A⦄ ⦃mA : MonoidWithZero A⦄ (f : A →*₀ Γ₀) (a : A)
+            (h : ⟦ f ⟧ a ≡ 𝟘)
+            → ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀ f ⟧ a ≡ 𝟘
+        z0 f a h =
+            MonoidWithZeroHom.ValueGroup₀.restrict₀_apply f a
+            ∙ dite-eq_left_of_eq-true {t = λ _. 𝟘}
+                {e = λ k. WithZero.coe (Units.mk0 (⟦ f ⟧ a) (dec k),
+                  MonoidWithZeroHom.mem-value_group f (dec (in_ex a in_refl)))}
+                (propext (λ _. in_true, λ _. in_eq h))
 
-  pub mod ResidueField where
-    abbrev pub coded {ℓ κ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
-        ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃vK : Valued K Γ₀⦄
-        → Coded (ResidueField K Γ₀)
-    coded = IsLocalRing.ResidueField.coded
+        nz :
+            {A : Type κ} ⦃cA : Coded A⦄ ⦃mA : MonoidWithZero A⦄ (f : A →*₀ Γ₀) (a : A)
+            (h : ⟦ f ⟧ a ≢ 𝟘)
+            → ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀ f ⟧ a
+              ≡ WithZero.coe (Units.mk0 (⟦ f ⟧ a) h,
+                  MonoidWithZeroHom.mem-value_group f (dec (in_ex a in_refl)))
+        nz f a h =
+            MonoidWithZeroHom.ValueGroup₀.restrict₀_apply f a
+            ∙ dite-eq_right_of_eq-false {t = λ _. 𝟘}
+                {e = λ k. WithZero.coe (Units.mk0 (⟦ f ⟧ a) (dec k),
+                  MonoidWithZeroHom.mem-value_group f (dec (in_ex a in_refl)))}
+                (propext (λ e. absurd (h (out_eq e)), λ e. absurd (out_false e)))
 
-pub from Valued use valued_completion as Valued-valued_completion
+    pub StrictMono-value_group_order_iso₀ : StrictMono ⟦ value_group_order_iso₀ ⟧
+    unfolding DFunLike.coe value_group_order_iso₀
+    StrictMono-value_group_order_iso₀ = WithZero.map'-StrictMono StrictMono-value_group_equiv
+
+    pub StrictMono-value_group_order_iso₀_symm :
+        StrictMono ⟦ OrderMonoidIso.symm value_group_order_iso₀ ⟧
+    unfolding DFunLike.coe MulEquiv.symm OrderMonoidIso.symm value_group_order_iso₀
+    StrictMono-value_group_order_iso₀_symm =
+        WithZero.map'-StrictMono StrictMono-value_group_equiv_symm
+
+pub from WithVal use
+    coded as WithVal-coded, has_zero as WithVal-has_zero, has_one as WithVal-has_one,
+    has_add as WithVal-has_add, has_sub as WithVal-has_sub, has_neg as WithVal-has_neg,
+    has_mul as WithVal-has_mul, has_smul_left as WithVal-has_smul_left,
+    has_pow_nat as WithVal-has_pow_nat, has_nat_cast as WithVal-has_nat_cast,
+    has_int_cast as WithVal-has_int_cast, ring as WithVal-ring, valued as WithVal-valued,
+    is_uniform_add_group_of_valued as WithVal-is_uniform_add_group_of_valued,
+    uniform_space_of_valued as WithVal-uniform_space_of_valued,
+    valuative_rel as WithVal-valuative_rel, compatible_valuation as WithVal-compatible_valuation,
+    is_valuative_topology as WithVal-is_valuative_topology,
+    is_topological_ring_of_valued as WithVal-is_topological_ring_of_valued,
+    inhabited as WithVal-inhabited, preorder as WithVal-preorder, char_zero as WithVal-char_zero,
+    comm_ring as WithVal-comm_ring, has_smul as WithVal-has_smul,
+    faithful_smul_left as WithVal-faithful_smul_left, faithful_smul as WithVal-faithful_smul,
+    is_scalar_tower_left as WithVal-is_scalar_tower_left,
+    is_scalar_tower as WithVal-is_scalar_tower, is_scalar_tower_mid as WithVal-is_scalar_tower_mid,
+    has_module as WithVal-has_module, finite_left as WithVal-finite_left,
+    «module» as WithVal-module, finite as WithVal-finite, algebra_left as WithVal-algebra_left,
+    is_fraction_ring as WithVal-is_fraction_ring, algebra as WithVal-algebra,
+    is_localization as WithVal-is_localization, has_div as WithVal-has_div,
+    has_inv as WithVal-has_inv, has_pow_int as WithVal-has_pow_int,
+    has_nn_rat_cast as WithVal-has_nn_rat_cast, has_rat_cast as WithVal-has_rat_cast,
+    division_ring as WithVal-division_ring, field as WithVal-field,
+    number_field as WithVal-number_field
+
+pub mod Valuation where
+  mod _ {ℓ κ} {Γ₀ : Type ℓ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ {R : Type κ}
+      ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+    -- The completion of a field with respect to a valuation.
+
+    -- The completion of a field with respect to a valuation.
+    abbrev pub Completion : (v : Valuation R Γ₀) → Type κ
+    Completion v = UniformSpace.Completion (WithVal v)
+
+    pub mod Completion where
+      abbrev pub coded : {v : Valuation R Γ₀} → Coded (Completion v)
+      coded = UniformSpace.Completion.coded
+
+  pub mod IsEquiv where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+      mod _ {κ μ} {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ {Γ₀' : Type μ} ⦃cΓ₀' : Coded Γ₀'⦄ ⦃rR : Ring R⦄
+          ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+          ⦃gΓ₀' : LinearOrderedCommGroupWithZero Γ₀'⦄ where
+        -- The uniform isomorphism between `WithVal v` and `WithVal w` when `v` and `w` are
+        -- equivalent.
+
+        -- If two valuations `v` and `w` are equivalent then `WithVal v` is order-isomorphic
+        -- to `WithVal w`.
+        unfoldable pub order_ring_iso :
+            {v : Valuation R Γ₀} {w : Valuation R Γ₀'} (h : IsEquiv v w) → WithVal v ≃+*o WithVal w
+        order_ring_iso {v} {w} h = record {
+          to_ring_equiv = WithVal.congr v w (RingEquiv.refl R);
+          map_le_map_iff'' =
+              unfold DFunLike.coe Equiv.refl MulEquiv.refl MulEquiv.symm MulEquiv.to_monoid_hom
+                RingEquiv.refl RingEquiv.symm RingEquiv.to_ring_hom RingHomClass.to_ring_hom
+                WithVal.congr WithVal.map ◌≤ᵖ◌ in
+              λ a b.
+                IsEquiv-unfold (symm h) ((WithVal.congr v w (RingEquiv.refl R)).to_equiv.0 a).of_val
+                  ((WithVal.congr v w (RingEquiv.refl R)).to_equiv.0 b).of_val;
+        }
+
+        pub order_ring_iso_apply :
+            {v : Valuation R Γ₀} {w : Valuation R Γ₀'} (h : IsEquiv v w) (x : WithVal v)
+            → ⟦ order_ring_iso h ⟧ x ≡ WithVal.to_val w x.of_val
+        unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.refl RingEquiv.symm
+            RingEquiv.to_ring_hom RingHomClass.to_ring_hom order_ring_iso WithVal.congr WithVal.map
+        order_ring_iso_apply h x = refl
+
+        pub order_ring_iso_symm_apply :
+            {v : Valuation R Γ₀} {w : Valuation R Γ₀'} (h : IsEquiv v w) (x : WithVal w)
+            → ⟦ OrderRingIso.symm (order_ring_iso h) ⟧ x ≡ WithVal.to_val v x.of_val
+        unfolding DFunLike.coe MulEquiv.symm MulEquiv.to_monoid_hom OrderRingIso.symm RingEquiv.refl
+            RingEquiv.symm RingEquiv.to_ring_hom RingHomClass.to_ring_hom order_ring_iso
+            WithVal.congr WithVal.map
+        order_ring_iso_symm_apply h x = refl
+
+        pub UniformContinuous-equiv :
+            ⦃hval : Valued R Γ₀'⦄ {v : Valuation R Γ₀} {w : Valuation R Γ₀'} (hv : Valued-v ≡ w)
+            (h : IsEquiv v w)
+            → UniformContinuous ⦃uβ = hval.to_uniform_space⦄ ⟦ WithVal.equiv v ⟧
+        unfolding ContinuousAtᵖ Units.mk0
+        UniformContinuous-equiv {v} hv h =
+            UniformContinuous.of_ContinuousAt-zero ⦃uβ = _⦄
+              ⦃uagβ = Valued-to_is_uniform_add_group {Γ₀ = Γ₀'}⦄ (WithVal.equiv v)
+              (rw (map-zero {M = WithVal v} {N = R} (WithVal.equiv v)) (
+                (Filter.HasBasis.Tendsto-iff (Valued.HasBasis-nhds-zero (WithVal v) Γ₀)
+                    (Valued.HasBasis-nhds-zero R Γ₀')).1
+                  λ γ _. obtain₂ (exists_div-eq_of_unit (Valued-v {Γ₀ = Γ₀'}) γ) λ r s hrs.
+                    ∣ (Units.mk0
+                        (⟦ restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ (WithVal.to_val v r)
+                          / ⟦ restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ (WithVal.to_val v s))
+                        (ne r s hrs.0 hrs.1.0),
+                      (in_true,
+                      λ x hx. subst El (sym Set.mem-of_pred-eq) (
+                        subst (λ y. ⟦ restrict (Valued-v {R = R} {Γ₀ = Γ₀'}) ⟧ y < γ.val)
+                          (sym (WithVal.equiv_apply v x))
+                          (subst (λ c. ⟦ restrict (Valued-v {R = R} {Γ₀ = Γ₀'}) ⟧ x.of_val < c)
+                            hrs.1.1 (step r s hrs.1.0 x (subst El Set.mem-of_pred-eq hx)))))) ∣₁))
+          where
+            vv : (x : WithVal v) → ⟦ Valued-v {R = WithVal v} {Γ₀ = Γ₀} ⟧ x ≡ ⟦ v ⟧ x.of_val
+            vv x =
+                unfold DFunLike.coe MonoidWithZeroHom.comp RingHomClass.to_ring_hom comap
+                  WithVal.valuation in
+                refl
+
+            pos : (r : R)
+                → 𝟘 < ⟦ Valued-v {R = R} {Γ₀ = Γ₀'} ⟧ r
+                → 𝟘 < ⟦ restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ (WithVal.to_val v r)
+            pos r hr =
+                (restrict-pos_iff _ (WithVal.to_val v r)).1
+                  (rw (vv (WithVal.to_val v r)) ((pos_iff h).1 (rw hv at hr)))
+
+            poss_r : (s : R)
+                → 𝟘 < ⟦ Valued-v {R = R} {Γ₀ = Γ₀'} ⟧ s
+                → 𝟘 < ⟦ restrict (Valued-v {R = R} {Γ₀ = Γ₀'}) ⟧ s
+            poss_r s hs = (restrict-pos_iff _ s).1 hs
+
+            ne : (r s : R)
+                → 𝟘 < ⟦ Valued-v {R = R} {Γ₀ = Γ₀'} ⟧ r
+                → 𝟘 < ⟦ Valued-v {R = R} {Γ₀ = Γ₀'} ⟧ s
+                → ⟦ restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ (WithVal.to_val v r)
+                    / ⟦ restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ (WithVal.to_val v s)
+                  ≢ 𝟘
+            ne r s hr hs e =
+                or_elim (div-eq-zero_iff.0 e) (ne_of_gt (pos r hr)) λ e2. ne_of_gt (pos s hs) e2
+
+            step : (r s : R)
+                → 𝟘 < ⟦ Valued-v {R = R} {Γ₀ = Γ₀'} ⟧ s
+                → (x : WithVal v)
+                → ⟦ restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ x
+                  < ⟦ restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ (WithVal.to_val v r)
+                    / ⟦ restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀}) ⟧ (WithVal.to_val v s)
+                → ⟦ restrict (Valued-v {R = R} {Γ₀ = Γ₀'}) ⟧ x.of_val
+                  < ⟦ restrict (Valued-v {R = R} {Γ₀ = Γ₀'}) ⟧ r
+                    / ⟦ restrict (Valued-v {R = R} {Γ₀ = Γ₀'}) ⟧ s
+            step r s hs x hx = (lt-div_iff₀ (poss_r s hs)).1 (
+                rw
+                  (← map-mul
+                    {N = MonoidWithZeroHom.ValueGroup₀
+                      (Valued-v {R = R} {Γ₀ = Γ₀'}).to_monoid_with_zero_hom}
+                    (restrict (Valued-v {R = R} {Γ₀ = Γ₀'})) x.of_val s)
+                  ((restrict-lt_iff _).1 (
+                    rw hv (
+                      (lt_iff_lt h).0 (
+                        rw (WithVal.of_val-mul v) at (
+                          rw (vv, vv) at
+                            ((restrict-lt_iff _).0 (
+                              rw
+                                (← map-mul
+                                  {N = MonoidWithZeroHom.ValueGroup₀
+                                    (Valued-v {R = WithVal v} {Γ₀ = Γ₀}).to_monoid_with_zero_hom}
+                                  (restrict (Valued-v {R = WithVal v} {Γ₀ = Γ₀})) x
+                                  (WithVal.to_val v s))
+                                at ((lt-div_iff₀ (pos s hs)).0 hx)))))))))
+
+        pub UniformContinuous-equiv_symm :
+            ⦃hval : Valued R Γ₀'⦄ {v : Valuation R Γ₀} {w : Valuation R Γ₀'} (hv : Valued-v ≡ w)
+            (h : IsEquiv w v)
+            → UniformContinuous ⦃uα = hval.to_uniform_space⦄ ⟦ RingEquiv.symm (WithVal.equiv v) ⟧
+        UniformContinuous-equiv_symm {v} hv h =
+            let instance iu = Valued-to_uniform_space {R = R} {Γ₀ = Γ₀'} in
+            let instance ig = Valued-to_is_uniform_add_group {R = R} {Γ₀ = Γ₀'} in
+            let f = RingEquiv.symm (WithVal.equiv v) in
+            let W = Valued-v {R = R} {Γ₀ = Γ₀'} in
+            let U0 = Valued-v {R = WithVal v} {Γ₀ = Γ₀} in
+            let V = restrict W in
+            let U = restrict U0 in
+            UniformContinuous.of_ContinuousAt-zero
+              ⦃uagβ = Valued-to_is_uniform_add_group {R = WithVal v} {Γ₀ = Γ₀}⦄ f
+              unfold ContinuousAtᵖ in
+                subst (λ z. Tendsto ⟦ f ⟧ (𝓝◌ 𝟘) (𝓝◌ z)) (sym (map-zero f))
+                  ((Filter.HasBasis.Tendsto-iff (Valued.HasBasis-nhds-zero R Γ₀')
+                      (Valued.HasBasis-nhds-zero (WithVal v) Γ₀)).1
+                    λ γ _. obtain₂ (exists_div-eq_of_unit U0 γ) λ r s hrs.
+                      ∣ (Units.mk0 (⟦ V ⟧ r.of_val / ⟦ V ⟧ s.of_val) λ e.
+                        or_elim (div-eq-zero_iff.0 e) (ne_of_gt (pos r hrs.0))
+                          (ne_of_gt (pos s hrs.1.0)),
+                        (in_true,
+                        λ x hx.
+                          let hx' : ⟦ V ⟧ x < ⟦ V ⟧ r.of_val / ⟦ V ⟧ s.of_val =
+                            unfold Set Units.mk0 ◌∈ᵖ◌ in hx in
+                          let a = (lt_iff_lt h).0 (
+                            subst (λ u. ⟦ u ⟧ (x * s.of_val) < ⟦ u ⟧ r.of_val) hv
+                              ((restrict-lt_iff W).0 (
+                                subst (λ z. z < ⟦ V ⟧ r.of_val) (sym (map-mul V x s.of_val))
+                                  ((lt-div_iff₀ (pos s hrs.1.0)).0 hx')))) in
+                          let b = (restrict-lt_iff U0).1 (
+                            subst (λ z. z < ⟦ U0 ⟧ r)
+                              (sym (WithVal.valuation_apply_eq-of_val v (WithVal.to_val v x * s)))
+                              (subst (λ z. ⟦ v ⟧ (WithVal.to_val v x * s).of_val < z)
+                                (sym (WithVal.valuation_apply_eq-of_val v r)) a)) in
+                          unfold Set ◌∈ᵖ◌ in
+                          subst (λ z. ⟦ U ⟧ z < γ.val) (sym (WithVal.equiv_symm_apply v x))
+                            (subst (λ z. ⟦ U ⟧ (WithVal.to_val v x) < z) hrs.1.1
+                              ((lt-div_iff₀ ((restrict-pos_iff U0 s).1 hrs.1.0)).1 (
+                                subst (λ z. z < ⟦ U ⟧ r) (map-mul U (WithVal.to_val v x) s)
+                                  b))))) ∣₁)
+          where
+            pos : (x : WithVal v)
+                → 𝟘 < ⟦ Valued-v {R = WithVal v} {Γ₀ = Γ₀} ⟧ x
+                → 𝟘 < ⟦ restrict (Valued-v {R = R} {Γ₀ = Γ₀'}) ⟧ x.of_val
+            pos x hx = (restrict-pos_iff (Valued-v {R = R} {Γ₀ = Γ₀'}) x.of_val).1 (
+                subst (λ u. 𝟘 < ⟦ u ⟧ x.of_val) (sym hv)
+                  ((pos_iff h).1 (subst (λ z. 𝟘 < z) (WithVal.valuation_apply_eq-of_val v x) hx)))
+
+        pub uniform_continuous : {v : Valuation R Γ₀} {w : Valuation R Γ₀'} (h : IsEquiv v w)
+            → UniformContinuous ⦃uα = (Valued.mk' w).to_uniform_space⦄
+                ⦃uβ = (Valued.mk' v).to_uniform_space⦄
+                ⟦ RingHom.id R ⟧
+        unfolding ContinuousAtᵖ DFunLike.coe Set ◌∈ᵖ◌
+        uniform_continuous {v} {w} h =
+            let instance iw = Valued.mk' w in
+            let instance iv = Valued.mk' v in
+            UniformContinuous.of_ContinuousAt-zero ⦃uα = _⦄
+              ⦃uagα = Valued-to_is_uniform_add_group {Γ₀ = Γ₀'}⦄ ⦃uβ = _⦄
+              ⦃uagβ = Valued-to_is_uniform_add_group {Γ₀ = Γ₀}⦄ (RingHom.id R)
+              ((Filter.HasBasis.Tendsto-iff (Valued.HasBasis-nhds-zero R Γ₀')
+                  (Valued.HasBasis-nhds-zero R Γ₀)).1
+                λ x _.
+                  let e = order_monoid_iso h in
+                  let n : ⟦ e ⟧ x.val ≢ 𝟘 =
+                    λ z. Units.ne-zero x ((EmbeddingLike.map-eq-zero_iff {f = e}).0 z) in
+                  ∣ (Units.mk0 (⟦ e ⟧ x.val) n, (in_true,
+                    λ b hb.
+                      (StrictMono.lt_iff_lt (OrderMonoidIso.strict_mono e)).0
+                        (rw (← order_monoid_iso_spec h b, Units.val-mk0 n) at hb))) ∣₁)
+
+      pub UniformContinuous-congr {κ μ} :
+          {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ {Γ₀' : Type μ} ⦃cΓ₀' : Coded Γ₀'⦄ ⦃rR : Ring R⦄
+          ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃gΓ₀' : LinearOrderedCommGroupWithZero Γ₀'⦄
+          {v : Valuation R Γ₀} {w : Valuation R Γ₀'} (h : IsEquiv v w)
+          → UniformContinuous ⟦ WithVal.congr v w (RingEquiv.refl R) ⟧
+      unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.refl RingEquiv.to_ring_hom
+          RingHomClass.to_ring_hom WithVal.congr WithVal.map
+      UniformContinuous-congr {v} {w} h =
+          UniformContinuous.comp ⦃uβ = (Valued.mk' w).to_uniform_space⦄
+            (UniformContinuous.comp ⦃uα = (Valued.mk' w).to_uniform_space⦄
+              ⦃uβ = (Valued.mk' v).to_uniform_space⦄
+              (UniformContinuous-equiv_symm ⦃hval = Valued.mk' v⦄ refl h) (uniform_continuous h))
+            (UniformContinuous-equiv ⦃hval = Valued.mk' w⦄ refl h)
+
+      -- If two valuations `v` and `w` are equivalent then `WithVal v` and `WithVal w` are
+      -- isomorphic as uniform spaces.
+      unfoldable pub uniform_equiv {κ μ} :
+          {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ {Γ₀' : Type μ} ⦃cΓ₀' : Coded Γ₀'⦄ ⦃rR : Ring R⦄
+          ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃gΓ₀' : LinearOrderedCommGroupWithZero Γ₀'⦄
+          {v : Valuation R Γ₀} {w : Valuation R Γ₀'} (h : IsEquiv v w)
+          → WithVal v ≃ᵤ WithVal w
+      uniform_equiv {v} {w} h = record {
+        to_equiv = (WithVal.congr v w (RingEquiv.refl R)).to_equiv;
+        uniform_continuous_to_fun' = unfold DFunLike.coe in UniformContinuous-congr h;
+        uniform_continuous_inv_fun' =
+            unfold DFunLike.coe Equiv.refl MulEquiv.refl MulEquiv.symm RingEquiv.refl RingEquiv.symm
+              WithVal.congr in
+            UniformContinuous-congr (symm h);
+      }
+
+pub mod WithVal where
+  -- Let `v : Valuation R Γ₀`. If `R` has `Valued R Γ₀'` defined via construction through
+  -- `w : Valuation R Γ₀'`, with `v` equivalent to `w`, then `equiv` defines a uniform
+  -- space isomorphism `WithVal v ≃ᵤ R`.
+  unfoldable pub uniform_equiv {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄ {Γ₀' : Type μ} ⦃cΓ₀' : Coded Γ₀'⦄
+      ⦃rR : Ring R⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      ⦃gΓ₀' : LinearOrderedCommGroupWithZero Γ₀'⦄ ⦃valRΓ₀' : Valued R Γ₀'⦄ {v : Valuation R Γ₀}
+      {w : Valuation R Γ₀'} (hV : Valued-v ≐ w) (h : Valuation.IsEquiv v w)
+      → (WithVal v ≃ᵤ R) ⦃uβ = valRΓ₀'.to_uniform_space⦄
+  uniform_equiv {v} hV h = record {
+    to_equiv = (equiv v).to_equiv;
+    uniform_continuous_to_fun' =
+        unfold DFunLike.coe in Valuation.IsEquiv.UniformContinuous-equiv (dec hV) h;
+    uniform_continuous_inv_fun' =
+        unfold DFunLike.coe MulEquiv.symm RingEquiv.symm in
+        Valuation.IsEquiv.UniformContinuous-equiv_symm (dec hV) (Valuation.IsEquiv.symm h);
+  }
+
+pub mod Valuation where
+  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : DivisionRing K⦄ {Γ₀ : Type κ} ⦃cΓ₀ : Coded Γ₀⦄
+      ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ where
+    pub exists_div-eq_of_Surjective : {v : Valuation K Γ₀} (hv : Surjective ⟦ v ⟧) (γ : Γ₀ ˣ)
+        → ∃₂ λ (r s : K). 𝟘 < ⟦ v ⟧ r × (𝟘 < ⟦ v ⟧ s × ⟦ v ⟧ r / ⟦ v ⟧ s ≡ γ.val)
+    exists_div-eq_of_Surjective {v} hv γ = obtain (Surjective.unfold hv γ.val) λ r hr.
+        let p : 𝟘 < ⟦ v ⟧ r × (𝟘 < ⟦ v ⟧ 𝟙 × ⟦ v ⟧ r / ⟦ v ⟧ 𝟙 ≡ γ.val) = (rw hr (Units.zero-lt γ),
+          (rw (map-one v) (zero-lt-one ⦃h = NeZero.one⦄), rw (map-one v, div-one, hr))) in
+        ∣ (r, ∣ (𝟙, p) ∣₁) ∣₁
+
+    pub restrict_exists_div-eq :
+        (v : Valuation K Γ₀) (γ : (MonoidWithZeroHom.ValueGroup₀ v.to_monoid_with_zero_hom) ˣ)
+        → ∃₂ λ (r s : K). 𝟘 < ⟦ v ⟧ r × (𝟘 < ⟦ v ⟧ s × ⟦ restrict v ⟧ r / ⟦ restrict v ⟧ s ≡ γ.val)
+    restrict_exists_div-eq v γ =
+        obtain
+          (Surjective.unfold
+            (MonoidWithZeroHom.ValueGroup₀.restrict₀-Surjective v.to_monoid_with_zero_hom) γ.val)
+          λ r hr. ∣ (r, ∣ (𝟙, (h1 r hr, (h2, h3 r hr))) ∣₁) ∣₁
+      where
+        h1 : (r : K)
+            → ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀ v.to_monoid_with_zero_hom ⟧ r ≡ γ.val
+            → 𝟘 < ⟦ v ⟧ r
+        h1 r hr =
+            let hs =
+              StrictMono.unfold MonoidWithZeroHom.ValueGroup₀.embedding-StrictMono 𝟘 γ.val
+                (WithZero.pos_iff_ne-zero.1 (Units.ne-zero γ)) in
+            let s1 : 𝟘 < ⟦ MonoidWithZeroHom.ValueGroup₀.embedding {f = v.to_monoid_with_zero_hom} ⟧
+                  γ.val =
+              subst
+                (λ t.
+                  t < ⟦ MonoidWithZeroHom.ValueGroup₀.embedding {f = v.to_monoid_with_zero_hom} ⟧
+                    γ.val)
+                (map-zero (MonoidWithZeroHom.ValueGroup₀.embedding {f = v.to_monoid_with_zero_hom}))
+                hs in
+            let s2 : 𝟘 < ⟦ MonoidWithZeroHom.ValueGroup₀.embedding {f = v.to_monoid_with_zero_hom} ⟧
+                  (⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀ v.to_monoid_with_zero_hom ⟧ r) =
+              subst
+                (λ t.
+                  𝟘 < ⟦ MonoidWithZeroHom.ValueGroup₀.embedding {f = v.to_monoid_with_zero_hom} ⟧ t)
+                (sym hr) s1 in
+            let s : 𝟘 < ⟦ v.to_monoid_with_zero_hom ⟧ r =
+              subst (λ t. 𝟘 < t)
+                (MonoidWithZeroHom.ValueGroup₀.embedding-restrict₀ {f = v.to_monoid_with_zero_hom}
+                  r)
+                s2 in
+            unfold DFunLike.coe in s
+
+        h2 : 𝟘 < ⟦ v ⟧ 𝟙
+        h2 = subst (λ t. 𝟘 < t) (sym (map-one v)) (zero-lt-one ⦃h = NeZero.one⦄)
+
+        h3 : (r : K)
+            → ⟦ MonoidWithZeroHom.ValueGroup₀.restrict₀ v.to_monoid_with_zero_hom ⟧ r ≡ γ.val
+            → ⟦ restrict v ⟧ r / ⟦ restrict v ⟧ 𝟙 ≡ γ.val
+        h3 r hr =
+            ap₂ ◌/◌ (restrict_def v r ∙ hr) (
+              restrict_def v 𝟙
+              ∙ map-one (MonoidWithZeroHom.ValueGroup₀.restrict₀ v.to_monoid_with_zero_hom))
+            ∙ div-one γ.val
+
+  pub mod IsEquiv where
+    pub valued_completion-le-one_iff {ℓ κ μ} :
+        {Γ₀ : Type ℓ} ⦃cΓ₀ : Coded Γ₀⦄ {Γ₀' : Type κ} ⦃cΓ₀' : Coded Γ₀'⦄
+        ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ ⦃gΓ₀' : LinearOrderedCommGroupWithZero Γ₀'⦄
+        {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {v : Valuation K Γ₀} {w : Valuation K Γ₀'}
+        (h : IsEquiv v w) {x : Completion v}
+        → v⟨ Γ₀ ⟩ x ≤ 𝟙 ↔ v⟨ Γ₀' ⟩ (⟦ UniformSpace.Completion.map_equiv (uniform_equiv h) ⟧ x) ≤ 𝟙
+    valued_completion-le-one_iff {Γ₀} {Γ₀'} {K} {v} {w} h {x} = out_iff (
+        UniformSpace.Completion.induction_on x
+          (subst (λ q. IsClosed (Set.of_pred q))
+            (fun_ext λ y. ap₂ ◌↔ᵖ◌ (propext (restrict-le-one_iff ⦃rR = _⦄ _)) (
+              propext (restrict-le-one_iff ⦃rR = _⦄ _)
+              ∙ ap
+                  (λ z.
+                    ⟦ Valued-v ⦃rR = _⦄ ⦃i = Valued.valued_completion {K = WithVal w} {Γ₀ = Γ₀'}⦄ ⟧
+                      z
+                    ≤ᵖ 𝟙)
+                  (fun_ext⁻
+                    (UniformEquiv.to_homeomorph_apply (UniformSpace.Completion.map_equiv
+                        (uniform_equiv h)))
+                    y)))
+            (Homeomorph.IsClosed-set_of_pred_iff
+              (UniformEquiv.to_homeomorph (UniformSpace.Completion.map_equiv (uniform_equiv h)))
+              (Valued.IsClopen-closed_ball (UniformSpace.Completion (WithVal v)) ⦃rR = _⦄
+                ⦃i = Valued.valued_completion {K = WithVal v} {Γ₀ = Γ₀}⦄
+                (ne1
+                  ⦃g = MonoidWithZeroHom.ValueGroup₀.linear_ordered_comm_group_with_zero ⦃mA = _⦄⦄))
+              (Valued.IsClopen-closed_ball (UniformSpace.Completion (WithVal w)) ⦃rR = _⦄
+                ⦃i = Valued.valued_completion {Γ₀ = Γ₀'}⦄
+                (ne2
+                  ⦃g = MonoidWithZeroHom.ValueGroup₀.linear_ordered_comm_group_with_zero
+                    ⦃mA = _⦄⦄))))
+          λ a.
+            let e1 = Valued.valued_completion_apply a in
+            let e2 =
+              ap (v⟨◌⟩ ⦃rR = _⦄ Γ₀' ⦃valRΓ = Valued.valued_completion {Γ₀ = Γ₀'}⦄)
+                (UniformSpace.Completion.map_equiv-coe (uniform_equiv h) a)
+              ∙ Valued.valued_completion_apply (⟦ uniform_equiv h ⟧ a) in
+            in_iff
+              (λ z.
+                subst (λ t. t ≤ 𝟙) (sym e2)
+                  unfold DFunLike.coe MonoidWithZeroHom.comp MulEquiv.symm MulEquiv.to_monoid_hom
+                      RingEquiv.refl RingEquiv.symm RingEquiv.to_ring_hom RingHomClass.to_ring_hom
+                      uniform_equiv comap WithVal.congr WithVal.map WithVal.valuation in
+                    (le-one_iff_le-one h).0 (subst (λ t. t ≤ 𝟙) e1 z))
+              λ z.
+                subst (λ t. t ≤ 𝟙) (sym e1)
+                  unfold DFunLike.coe MonoidWithZeroHom.comp MulEquiv.symm MulEquiv.to_monoid_hom
+                      RingEquiv.refl RingEquiv.symm RingEquiv.to_ring_hom RingHomClass.to_ring_hom
+                      uniform_equiv comap WithVal.congr WithVal.map WithVal.valuation in
+                    (le-one_iff_le-one h).1 (subst (λ t. t ≤ 𝟙) e2 z))
+      where
+        ne1 : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃g : LinearOrderedCommGroupWithZero G⦄ → 𝟙 {α = G} ≢ 𝟘
+        ne1 = one-ne-zero ⦃h = NeZero.one⦄
+
+        ne2 : {G : Type κ} ⦃cG : Coded G⦄ ⦃g : LinearOrderedCommGroupWithZero G⦄ → 𝟙 {α = G} ≢ 𝟘
+        ne2 = one-ne-zero ⦃h = NeZero.one⦄
+
+pub mod RingOfIntegers where
+  mod _ {ℓ κ} {Γ₀ : Type ℓ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄ {K : Type κ}
+      ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+    instance pub is_integral_closure_int_with_val {μ} :
+        (v : Valuation K Γ₀) (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algRK : Algebra R K⦄
+        ⦃icR : IsIntegralClosure R ℤ K⦄
+        → IsIntegralClosure R ℤ (WithVal v) ⦃algRB = WithVal.algebra v⦄
+    unfolding AlgEquiv.symm DFunLike.coe Equiv.alg_equiv Equiv.ring_equiv MulEquiv.symm
+        RingEquiv.symm WithVal.alg_equiv
+    is_integral_closure_int_with_val v R =
+        IsIntegralClosure.of_AlgEquiv R (AlgEquiv.symm (WithVal.alg_equiv ℤ v)) λ _. refl
+
+    mod _ {μ} (v : Valuation K Γ₀) (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        ⦃algRK : Algebra R K⦄ ⦃icR : IsIntegralClosure R ℤ K⦄ where
+      pub with_val_equiv-with_val-IsIntegralClosure :
+          IsIntegralClosure R ℤ (WithVal v) ⦃algRB = Ring.to_int_algebra (WithVal v)⦄
+      unfolding DFunLike.coe
+      with_val_equiv-with_val-IsIntegralClosure = is_integral_closure_int_with_val v R
+
+      -- The ring equivalence between `𝓞 (WithVal v)` and an integral closure of
+      -- `ℤ` in `K`.
+      unfoldable pub with_val_equiv : 𝓞 (WithVal v) ≃+* R
+      with_val_equiv = equiv R ⦃icR = with_val_equiv-with_val-IsIntegralClosure⦄
+
+      pub with_val_equiv_apply-map_mul :
+          let l = Ring.to_int_algebra (WithVal v) in
+          (x y : 𝓞 (WithVal v))
+          → (EquivLike.to_equiv {α = 𝓞 (WithVal v)} {β = R} (
+                AlgEquiv.symm (
+                  IsIntegralClosure.equiv ℤ R
+                    (WithVal v)
+                    ⦃algRB = l⦄
+                    ⦃icA = unfold DFunLike.coe in is_integral_closure_int_with_val v R⦄
+                    (𝓞 (WithVal v))))).0
+              (x * y)
+            ≐ (EquivLike.to_equiv {α = 𝓞 (WithVal v)} {β = R} (
+                  AlgEquiv.symm (
+                    IsIntegralClosure.equiv ℤ R
+                      (WithVal v)
+                      ⦃algRB = l⦄
+                      ⦃icA = unfold DFunLike.coe in is_integral_closure_int_with_val v R⦄
+                      (𝓞 (WithVal v))))).0
+                x
+              * (EquivLike.to_equiv {α = 𝓞 (WithVal v)} {β = R} (
+                    AlgEquiv.symm (
+                      IsIntegralClosure.equiv ℤ R
+                        (WithVal v)
+                        ⦃algRB = l⦄
+                        ⦃icA = unfold DFunLike.coe in is_integral_closure_int_with_val v R⦄
+                        (𝓞 (WithVal v))))).0
+                  y
+      unfolding AlgEquiv.symm DFunLike.coe EquivLike.to_equiv
+      with_val_equiv_apply-map_mul = recode (RingEquiv.map-mul' (RingEquiv.symm (
+            RingEquiv.mk (IsIntegralClosure.equiv ℤ R (WithVal v) (𝓞 (WithVal v))).to_equiv
+              (recode (AlgEquiv.map-mul' (IsIntegralClosure.equiv ℤ R (WithVal v) (𝓞 (WithVal v)))))
+              (recode (AlgEquiv.map-add'
+                  (IsIntegralClosure.equiv ℤ R (WithVal v) (𝓞 (WithVal v))))))))
+
+      pub with_val_equiv_apply-map_add :
+          let l = Ring.to_int_algebra (WithVal v) in
+          (x y : 𝓞 (WithVal v))
+          → (EquivLike.to_equiv {α = 𝓞 (WithVal v)} {β = R} (
+                AlgEquiv.symm (
+                  IsIntegralClosure.equiv ℤ R
+                    (WithVal v)
+                    ⦃algRB = l⦄
+                    ⦃icA = unfold DFunLike.coe in is_integral_closure_int_with_val v R⦄
+                    (𝓞 (WithVal v))))).0
+              (x + y)
+            ≐ (EquivLike.to_equiv {α = 𝓞 (WithVal v)} {β = R} (
+                  AlgEquiv.symm (
+                    IsIntegralClosure.equiv ℤ R
+                      (WithVal v)
+                      ⦃algRB = l⦄
+                      ⦃icA = unfold DFunLike.coe in is_integral_closure_int_with_val v R⦄
+                      (𝓞 (WithVal v))))).0
+                x
+              + (EquivLike.to_equiv {α = 𝓞 (WithVal v)} {β = R} (
+                    AlgEquiv.symm (
+                      IsIntegralClosure.equiv ℤ R
+                        (WithVal v)
+                        ⦃algRB = l⦄
+                        ⦃icA = unfold DFunLike.coe in is_integral_closure_int_with_val v R⦄
+                        (𝓞 (WithVal v))))).0
+                  y
+      unfolding AlgEquiv.symm DFunLike.coe EquivLike.to_equiv
+      with_val_equiv_apply-map_add = recode (RingEquiv.map-add' (RingEquiv.symm (
+            RingEquiv.mk (IsIntegralClosure.equiv ℤ R (WithVal v) (𝓞 (WithVal v))).to_equiv
+              (recode (AlgEquiv.map-mul' (IsIntegralClosure.equiv ℤ R (WithVal v) (𝓞 (WithVal v)))))
+              (recode (AlgEquiv.map-add'
+                  (IsIntegralClosure.equiv ℤ R (WithVal v) (𝓞 (WithVal v))))))))
+
+      pub with_val_equiv_apply : (a : 𝓞 (WithVal v))
+          → ⟦ with_val_equiv ⟧ a
+            ≡ ⟦ RingEquiv.mk
+                  (EquivLike.to_equiv (AlgEquiv.symm (
+                      IsIntegralClosure.equiv ℤ R
+                        (WithVal v)
+                        ⦃algRB = Ring.to_int_algebra (WithVal v)⦄
+                        ⦃icA = unfold DFunLike.coe in is_integral_closure_int_with_val v R⦄
+                        (𝓞 (WithVal v)))))
+                  with_val_equiv_apply-map_mul with_val_equiv_apply-map_add ⟧
+                a
+      unfolding DFunLike.coe EquivLike.to_equiv with_val_equiv equiv
+      with_val_equiv_apply a = refl
+
+      pub with_val_equiv_symm_apply : (a : R)
+          → ⟦ RingEquiv.symm with_val_equiv ⟧ a
+            ≡ ⟦ IsIntegralClosure.equiv ℤ R
+                  (WithVal v)
+                  ⦃algRB = Ring.to_int_algebra (WithVal v)⦄
+                  ⦃icA = unfold DFunLike.coe in is_integral_closure_int_with_val v R⦄
+                  (𝓞 (WithVal v)) ⟧
+                a
+      unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm RingEquiv.symm with_val_equiv equiv
+      with_val_equiv_symm_apply a = refl
+
+pub from RingOfIntegers use
+    is_integral_closure_int_with_val as RingOfIntegers-is_integral_closure_int_with_val
+
+pub mod Rat where
+  mod _ {ℓ} {Γ₀ : Type ℓ} ⦃cΓ₀ : Coded Γ₀⦄ ⦃gΓ₀ : LinearOrderedCommGroupWithZero Γ₀⦄
+      (v : Valuation ℚ Γ₀) where
+    -- The ring of integers of `WithVal v`, when `v` is a valuation on `ℚ`, is
+    -- equivalent to `ℤ`.
+    unfoldable pub ring_of_integers_with_val_equiv : 𝓞 (WithVal v) ≃+* ℤ
+    ring_of_integers_with_val_equiv = RingOfIntegers.with_val_equiv v ℤ
+
+    pub ring_of_integers_with_val_equiv_apply : (a : 𝓞 (WithVal v))
+        → let l = WithVal.algebra v in
+          ⟦ ring_of_integers_with_val_equiv ⟧ a
+          ≡ ⟦ AlgEquiv.symm (
+                IsIntegralClosure.equiv ℤ ℤ
+                  (WithVal v)
+                  ⦃algRB = Ring.to_int_algebra (WithVal v)⦄
+                  ⦃algAB = l⦄
+                  ⦃icA = unfold DFunLike.coe in RingOfIntegers.is_integral_closure_int_with_val v ℤ⦄
+                  (𝓞 (WithVal v))
+                  ⦃stR = AddCommGroup.int_is_scalar_tower
+                    ⦃modRM = Algebra.to_module ⦃algRA = l⦄⦄⦄) ⟧
+              a
+    unfolding DFunLike.coe ring_of_integers_with_val_equiv RingOfIntegers.with_val_equiv
+        RingOfIntegers.equiv
+    ring_of_integers_with_val_equiv_apply a = refl
 
 -- ── rulesets
-pub ruleset unmarked =
-    (Valued.is_topological_division_ring, ValuedRing.separated, Valued.completable)
-
-pub ruleset simps = (Valued.extension_extends, Valued.extension_valuation_apply_coe,
-    Valued.extension-eq-zero_iff, Valued.valued_completion_apply)
+pub ruleset simps = (WithVal.alg_equiv_apply, WithVal.value_group_equiv_apply,
+    WithVal.value_group_equiv_symm_apply, WithVal.value_group_order_iso₀_apply,
+    WithVal.linear_equiv_symm_apply, WithVal.of_val-eq-zero, WithVal.to_val-eq-zero,
+    WithVal.congr_symm_apply, WithVal.value_group_order_iso₀_symm_apply,
+    Valuation.IsEquiv.order_ring_iso_apply, WithVal.equiv_symm_apply, WithVal.equiv_apply,
+    Rat.ring_of_integers_with_val_equiv_apply, WithVal.valued_to_val, WithVal.valuation-to_val,
+    WithVal.congr_apply, WithVal.valuation_apply_eq-of_val, WithVal.linear_equiv_apply,
+    WithVal.map-id, WithVal.alg_equiv_symm_apply, WithVal.map_apply,
+    Valuation.IsEquiv.order_ring_iso_symm_apply, RingOfIntegers.with_val_equiv_apply,
+    WithVal.congr_refl, RingOfIntegers.with_val_equiv_symm_apply)

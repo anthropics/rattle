@@ -1,19 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A program's names don't change what the allocator's macros write.
+load("//bazel:rules.bzl", "rattle_library")
 
-macro_rules! global_allocator {
-    ($($item:tt)*) => {};
-}
-
-mod default_allocator {}
-
-const size: u8 = 7;
-
-#[global_allocator]
-static HEAP: std::alloc::Heap = std::alloc::Heap;
-
-fn main() -> u8 {
-    *Box::new(size)
-}
+rattle_library(
+    name = "low",
+    const_eval = True,
+)

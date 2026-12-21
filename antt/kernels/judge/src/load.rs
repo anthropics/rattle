@@ -1,1569 +1,1156 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! From the bytes of a frame's part to terms and declarations: one pass reads the nodes and holds them to the grammar of
-//! raw terms, one builds them.
+//! What one thread checks with: the heap of values, the stack of environments, and the meter.
 
-use crate::close::Bits;
-use crate::globals::*;
-use crate::hash::{Map, Set};
-use crate::level::MAX_WRITTEN;
-use crate::limit::Grown;
-use crate::limit::{Limit, Meter, No, Res, limit, want};
-use crate::raw::words_as;
-use crate::reads::MARKS;
-use crate::term::tag::*;
-use crate::term::*;
-use std::collections::hash_map::Entry;
-use std::mem::take;
-use std::sync::OnceLock;
+use crate::code::{Lowered, MOST_SLOTS};
+use crate::globals::{ConId, Data, DefId, Globals, Record};
+use crate::hash::Map;
+use crate::held::{Held, Span};
+use crate::limit::{Grown, filled};
+use crate::limit::{Limit, Meter, limit};
+use crate::raw::{Cells, Room, commit, prefetch, release};
+use crate::reads::{Read, Reads};
+use crate::shape::Shapes;
+use crate::term::{Level, Levels, Pen, Terms, Tm};
+use crate::value::*;
+use std::cell::Cell;
 
-pub struct Reader<'a>(pub &'a [u8]);
+/// What is used beyond so many words is given back once small tasks have made `IDLE` words without it, and
+/// beyond `IDLE` at once.
+const USUAL: usize = 1 << 17;
+const IDLE: usize = 1 << 25;
+/// So many words of the heap at most are asked for at a time.
+const AHEAD: usize = 1 << 17;
+/// Lists keep room for so many entries.
+pub(crate) const FEW: usize = 1 << 10;
+/// So many words of the heap, and half as many of the stack and of conversion's lists, cost no steps.
+const FREE: usize = 1 << 26;
+/// Rows, as powers of two: of a table at first, of `near` at most, and of the others before they forget.
+const FIRST: u32 = 10;
+const NEAR: u32 = 14;
+const FAR: u32 = 20;
+const MAX_ROWS: usize = 1 << 26;
+/// A row of a table is the upper part of an object's hash over its offset.
+const HASH: u64 = !0 << PLACE;
+/// The row beside a part has less of the hash, whether the part is kept, and the bit `listed` of each object over
+/// it that is in the tables.
+const BRIEF: u64 = !0 << 51;
+const LASTS: u64 = 1 << 48;
+/// Two bits from here on: the object is the first word of a key in `equal`; of one in `yes`.
+const KEYED: u32 = 49;
+/// An object of so many parts is not forgotten.
+const WIDE: usize = 64;
+/// A search gives up after so many rows, which only numbers that were chosen for their hashes fill.
+const PATIENCE: usize = 256;
 
-/// The bytes are no frame.
-pub const CUT: No = No("");
+#[inline(always)]
+fn listed(h: u64) -> u64 {
+    1 << (u64::from(PLACE) + (h >> 28 & 255) * 12 / 256)
+}
 
-impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Res<&'a [u8]> {
-        let (it, rest) = self.0.split_at_checked(n).ok_or(CUT)?;
-        self.0 = rest;
-        Ok(it)
-    }
+/// Objects by their parts, in the first 2^`bits` rows.
+#[derive(Clone, Copy)]
+struct Table<'h> {
+    rows: Room<'h>,
+    bits: u32,
+    taken: usize,
+    /// the most bits since memory was given back
+    most: u32,
+}
 
-    #[inline(always)]
-    pub fn u8(&mut self) -> Res<u8> {
-        let (&it, rest) = self.0.split_first().ok_or(CUT)?;
-        self.0 = rest;
-        Ok(it)
-    }
-
-    #[inline(always)]
-    pub fn uint(&mut self) -> Res<u64> {
-        match *self.0 {
-            // one byte or two, told apart without a branch
-            [a, b, ..] if a & b < 128 => {
-                let more = a >> 7;
-                self.0 = &self.0[1 + usize::from(more)..];
-                Ok(u64::from(a & 127) | u64::from(b * more) << 7)
-            }
-            _ => self.long(),
+impl Table<'_> {
+    fn clear(&mut self, bits: u32) {
+        match 1 << bits {
+            rows if rows > MAX_ROWS => limit(Limit::Rows),
+            rows if rows > self.rows.all().len() => limit(Limit::Memory),
+            _ if (self.bits, self.taken) == (bits, 0) => {}
+            rows => self.rows.all()[..rows].iter().for_each(|r| r.set(0)),
         }
+        (self.bits, self.taken, self.most) = (bits, 0, self.most.max(bits));
+    }
+
+    #[inline(always)]
+    fn put(&mut self, row: usize, h: u64, at: usize) {
+        self.rows.at(row).set(h & HASH | at as u64);
+        self.taken += 1;
+    }
+
+    /// Where a row of this hash may stand. If all are taken it is put past the table, where no one looks, or, if the room ends there, over the first row.
+    #[inline(always)]
+    fn places(&self, h: u64) -> impl Iterator<Item = usize> + use<> {
+        let (first, last) = ((h >> (64 - self.bits)) as usize, (1 << self.bits) - 1);
+        (first..first + PATIENCE).map(move |row| row & last)
+    }
+
+    fn add(&mut self, rows: impl Iterator<Item = u64>) {
+        for it in rows {
+            let free = self.places(it).find(|&row| self.rows.at(row).get() == 0);
+            self.put(free.unwrap_or(1 << self.bits), it, (it & !HASH) as usize);
+        }
+    }
+
+    fn all(self) -> impl Iterator<Item = u64> {
+        let rows = self.rows.all()[..1 << self.bits].iter().map(Cell::get);
+        rows.filter(|&r| r != 0)
+    }
+
+    fn grow(&mut self) {
+        let all = Vec::from_iter(self.all());
+        self.clear(self.bits + if self.bits < 16 { 2 } else { 1 });
+        self.add(all.into_iter());
+    }
+
+    #[inline(always)]
+    fn full(&self) -> bool {
+        self.taken >> (self.bits - 1) != 0
+    }
+}
+
+/// From N words, compared whole, to one. It forgets all at once, when it holds very many.
+pub(crate) struct Exact<const N: usize> {
+    rows: Vec<([u64; N], u64)>,
+    taken: usize,
+    by: [u64; N],
+}
+
+impl<const N: usize> Exact<N> {
+    pub(crate) fn new() -> Self {
+        Exact {
+            rows: vec![([0; N], 0); 64],
+            taken: 0,
+            by: crate::hash::drawn(),
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.taken == 0
+    }
+
+    fn clear(&mut self) {
+        if self.taken > 0 {
+            self.rows.truncate(256);
+            self.rows.shrink_to(256);
+            self.rows.fill(([0; N], 0));
+            self.taken = 0;
+        }
+    }
+
+    /// The key's row, or the free row where it belongs. A key does not begin with zero.
+    #[inline(always)]
+    fn row(&self, key: [u64; N]) -> usize {
+        let last = self.rows.len() - 1;
+        let each = key.into_iter().zip(self.by);
+        let h = each.fold(0, |h: u64, (w, by)| h.wrapping_add(w.wrapping_mul(by)));
+        let mut at = (crate::hash::spread(h) >> (last as u64).leading_zeros()) as usize;
+        while self.rows[at].0 != key && self.rows[at].0[0] != 0 {
+            at = (at + 1) & last;
+        }
+        at
+    }
+
+    /// 0 if there is none.
+    #[inline(always)]
+    pub(crate) fn get(&self, key: [u64; N]) -> u64 {
+        self.rows[self.row(key)].1
+    }
+
+    pub(crate) fn put(&mut self, key: [u64; N], value: u64) {
+        if 2 * self.taken >= MAX_ROWS / 16 {
+            self.clear();
+        }
+        let at = self.row(key);
+        self.taken += usize::from(self.rows[at].0[0] == 0);
+        self.rows[at] = (key, value);
+        if 2 * self.taken > self.rows.len() {
+            let wider = filled(4 * self.rows.len(), ([0; N], 0));
+            for row in std::mem::replace(&mut self.rows, wider)
+                .into_iter()
+                .filter(|row| row.0[0] != 0)
+            {
+                let at = self.row(row.0);
+                self.rows[at] = row;
+            }
+        }
+    }
+}
+
+/// The room above a frame of lowered code, which is not charged.
+const FRAME: u64 = 2 * MOST_SLOTS as u64;
+
+/// The most words of a stack, whose places run.rs keeps in 30 bits. Code has a quarter of that.
+const STACK: usize = 1 << 30;
+
+/// The limit that is met at the end of an array of so many words, where the largest room has `most`.
+fn end_of(words: usize, most: u64) -> Limit {
+    if (words as u64) < most {
+        Limit::Memory
+    } else {
+        Limit::Full
+    }
+}
+
+pub struct Memory {
+    heap: Cells,
+    stack: Cells,
+    code: Cells,
+    rows: [Cells; 3],
+}
+
+impl Memory {
+    /// For a heap of so many words, a power of two from 2¹⁹ to 2³⁶. It reserves 14 bytes a word and 6 MiB at most.
+    pub fn new(words: usize) -> Option<Memory> {
+        assert!((1 << 19..=1 << PLACE).contains(&(words as u64)));
+        let rows = || Cells::new(MAX_ROWS.min(words / 8));
+        Some(Memory {
+            heap: Cells::new(words)?,
+            stack: Cells::new((words / 4).clamp(1 << 18, STACK))?,
+            code: Cells::new((words / 16).clamp(1 << 17, STACK / 4))?,
+            rows: [rows()?, rows()?, rows()?],
+        })
+    }
+}
+
+type Noted<'h, T> = Cell<Option<([u32; 2], &'h T)>>;
+
+pub struct Machine<'h> {
+    pub g: &'h Globals,
+    pub terms: &'h Terms,
+    pub pen: Pen,
+    pub meter: Meter,
+    heap: Room<'h>,
+    top: usize,
+    stack: Room<'h>,
+    /// the checker's context lies below this place of the stack, and evaluation's frames above
+    context: usize,
+    /// where heap and stack end for this task, and what it is to go past
+    ends: [(usize, Limit); 2],
+    /// up to where the heap may grow with no look, and up to where its pages have been asked for
+    ready: usize,
+    /// up to where heap, stack and conversion's lists are free or paid for
+    paid: [usize; 3],
+    committed: usize,
+    /// the highest place of the stack so far
+    high: usize,
+    /// the first free place of evaluation's part of the stack
+    pub sp: usize,
+    /// the first free place of the checker's part
+    pub cp: usize,
+    /// what was made since the heap stood at `born`, and before; and what was found among the latter
+    near: Table<'h>,
+    born: usize,
+    far: Table<'h>,
+    hot: Table<'h>,
+    /// how many were found in `far` since it was last full
+    met: usize,
+    /// the rows that `far` does not forget
+    kept: Grown<u64>,
+    /// how many rows of `far` are there for that alone
+    held: usize,
+    /// what is to be kept unless a call around it ends soon, and its cost
+    pub(crate) outermost: Option<(Val, u64)>,
+    /// the words made since a task needed much of what is committed
+    idle: usize,
+    pub reads: Reads,
+    /// the definitions to unfold before all others
+    pub first: Vec<DefId>,
+    /// the number of the task
+    pub(crate) epoch: u32,
+    /// `Globals::epoch` before the part in hand was read, plus one
+    pub(crate) session: u32,
+    /// the free variables of `FUZZY` texts (close.rs)
+    pub(crate) wide: Map<Tm, Run<'h>>,
+    /// the words that these take
+    pub(crate) marks: u64,
+    pub(crate) pending: Grown<Val>,
+    pub(crate) shapes: Shapes,
+    /// the declarations that have been read, by id and task
+    pub(crate) records: Box<[Noted<'h, Record>; 256]>,
+    pub(crate) datas: Box<[Noted<'h, Data>; 256]>,
+    pub(crate) lowered: Lowered,
+    pub(crate) r: crate::run::Regs,
+    pub(crate) text: Room<'h>,
+    /// its first free place
+    code: usize,
+    pub(crate) charged: usize,
+    /// the values of closed texts and of constants
+    pub(crate) closed_values: Exact<2>,
+    /// the literals that some constructors were found to equal, and the other way round
+    pub(crate) literals: Exact<1>,
+    /// of cases, what their values tell of the argument that is forced (shape.rs)
+    pub(crate) loops: Exact<2>,
+    /// how two texts that begin alike are ordered: 1, 2 or 3; of two such numerals, 2 if they are equal
+    pub(crate) ordered: Exact<2>,
+    /// of numbers, plus one, whether they are those of characters (2) or not; of texts, that all in them are
+    pub(crate) scalars: Exact<1>,
+    /// the unions of sets of symbols
+    pub(crate) joined: Exact<1>,
+    /// by a wide set and another: 2 if that holds all of it, else 1
+    pub(crate) included: Exact<1>,
+    /// how many hypotheses are being carried out, one inside the other
+    pub(crate) unrolling: u32,
+    /// the work that has gone into that, and how many trials of it have failed
+    pub(crate) unrolled: (u64, u32),
+    /// when a call was last kept, what it had cost, and how many were kept at that time
+    pub(crate) last_kept: (u64, u64, u64),
+    /// the checker's context, beside its part of the stack
+    pub(crate) entries: Grown<crate::check::Entry>,
+    /// sets of symbols with several greatest members, written out
+    pub(crate) spans: Map<Held, Span>,
+    pub(crate) conv: crate::conv::State<'h>,
+    /// the first constructor of the numerals' sort
+    pub(crate) zero: ConId,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Stack<'h>(Room<'h>);
+
+impl Stack<'_> {
+    #[inline(always)]
+    pub(crate) fn get(self, env: Env, ix: u32) -> Val {
+        Val(self.0.at(env.top.wrapping_sub(1 + ix as usize)).get())
+    }
+}
+
+#[inline(always)]
+fn mix(h: u64, w: u64) -> u64 {
+    (h.rotate_left(23) ^ w).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+#[inline(always)]
+fn limbs_mixed(limbs: &[Cell<u64>]) -> u64 {
+    let (fours, rest) = limbs.as_chunks::<4>();
+    let lanes = (fours.iter()).fold([0; 4], |h, w| [0, 1, 2, 3].map(|k| mix(h[k], w[k].get())));
+    (lanes.into_iter().chain(rest.iter().map(Cell::get))).fold(0, mix)
+}
+
+impl<'h> Machine<'h> {
+    pub fn new(g: &'h Globals, memory: &'h Memory) -> Machine<'h> {
+        let [near, far, hot] = memory.rows.each_ref().map(|rows| Table {
+            rows: rows.room(),
+            bits: FIRST,
+            taken: 0,
+            most: FIRST,
+        });
+        let (heap, stack) = (memory.heap.room(), memory.stack.room());
+        let (words, context) = (heap.all().len(), stack.all().len() / 16);
+        heap.at(words - 2).set(HASH & !BRIEF | (words as u64 - 2));
+        Machine {
+            g,
+            terms: &g.terms,
+            pen: Pen::default(),
+            meter: Meter::default(),
+            heap,
+            top: 0,
+            stack,
+            context,
+            ends: [(0, Limit::Memory); 2],
+            ready: 0,
+            paid: [usize::MAX; 3],
+            committed: AHEAD,
+            high: context,
+            sp: context,
+            cp: 0,
+            near,
+            born: 0,
+            far,
+            hot,
+            met: 0,
+            kept: Grown::default(),
+            held: 0,
+            outermost: None,
+            idle: 0,
+            reads: Reads::default(),
+            first: Vec::new(),
+            epoch: 1,
+            session: 1,
+            wide: Map::default(),
+            marks: 0,
+            pending: Grown::default(),
+            shapes: Shapes::new(),
+            records: Box::new([const { Cell::new(None) }; 256]),
+            datas: Box::new([const { Cell::new(None) }; 256]),
+            lowered: Lowered::new(),
+            r: Default::default(),
+            text: memory.code.room(),
+            code: 0,
+            charged: 0,
+            closed_values: Exact::new(),
+            joined: Exact::new(),
+            scalars: Exact::new(),
+            ordered: Exact::new(),
+            included: Exact::new(),
+            loops: Exact::new(),
+            literals: Exact::new(),
+            unrolling: 0,
+            unrolled: (0, 0),
+            last_kept: (0, 0, 0),
+            entries: Grown::default(),
+            spans: Map::default(),
+            conv: crate::conv::State::default(),
+            zero: ConId(u32::MAX - 1),
+        }
+    }
+
+    /// The limits of the tasks to come: steps of the wire, bytes of values, and the floor of the thread's stack.
+    pub fn begin(&mut self, steps: u64, bytes: u64, floor: usize) {
+        self.meter.begin(steps, floor);
+        let end = |from: usize, [room, stack]: [usize; 2], words: u64| match room - 64 {
+            most if (most - from) as u64 > words => (from + words as usize, Limit::Bytes),
+            most => (most, end_of(room, [1 << PLACE, STACK as u64][stack])),
+        };
+        self.charged = 0;
+        self.ends = [
+            end(0, [self.heap.all().len(), 0], bytes / 8),
+            end(
+                self.context,
+                [self.stack.all().len(), 1],
+                bytes / 32 + FRAME,
+            ),
+        ];
+        self.reset();
+    }
+
+    /// Steps of the wire, and the most bytes of values that were held.
+    pub fn cost(&self) -> (u64, u64) {
+        (
+            self.meter.steps(),
+            8 * ((self.top + self.charged) as u64
+                + ((self.high - self.context) as u64).saturating_sub(FRAME)),
+        )
+    }
+
+    /// The words of heap and tables that it holds beyond what a small task needs.
+    pub fn kept(&self) -> usize {
+        let rows = |table: &Table| (1usize << table.most).saturating_sub(4 << NEAR);
+        self.committed.saturating_sub(USUAL) + rows(&self.far) + rows(&self.hot)
+    }
+
+    /// Forgets the last task, and gives those back.
+    pub fn rest(&mut self) {
+        self.reset();
+        self.idle = IDLE + 1;
+        self.reset();
+    }
+
+    /// Forgets the last task.
+    pub fn reset(&mut self) {
+        let needed = 4 * self.top > self.committed;
+        self.idle = if needed {
+            0
+        } else {
+            self.idle.saturating_add(self.top)
+        };
+        let (words, bits) = if self.idle > IDLE {
+            (USUAL, NEAR + 2)
+        } else {
+            (IDLE, FAR)
+        };
+        release(&self.heap.all()[words.min(self.committed)..self.committed]);
+        (self.ready, self.committed) = (0, words.min(self.committed));
+        for table in [&mut self.far, &mut self.hot] {
+            release(&table.rows.all()[1 << bits.min(table.most)..1 << table.most]);
+            table.most = bits.min(table.most);
+        }
+        if self.entries.capacity() > FEW {
+            release(&self.stack.all()[FEW..self.entries.capacity().min(self.context)]);
+            self.entries = Grown::default();
+        }
+        release(&self.stack.all()[(self.context + USUAL / 8).min(self.high)..self.high]);
+        release(&self.text.all()[(USUAL / 8).min(self.code)..self.code]);
+        self.lowered.reset();
+        self.ends[0].0 += std::mem::take(&mut self.charged);
+        self.code = 0;
+        self.put_code(&crate::code::FIXED);
+        for table in [&mut self.near, &mut self.far, &mut self.hot] {
+            table.clear(FIRST);
+        }
+        self.kept.clear();
+        self.kept.shrink_to(1 << bits);
+        (self.born, self.met, self.held, self.outermost) = (0, 0, 0, None);
+        (self.top, self.sp, self.cp) = (0, self.context, 0);
+        (self.high, self.unrolling, self.unrolled) = (self.context, 0, (0, 0));
+        self.meter.reset();
+        self.paid = [FREE, self.context + FREE / 2, FREE / 2];
+        self.closed_values.clear();
+        self.loops.clear();
+        self.scalars.clear();
+        self.ordered.clear();
+        for table in [&mut self.joined, &mut self.included, &mut self.literals] {
+            table.clear();
+        }
+        self.wide.clear();
+        self.marks = 0;
+        self.wide.shrink_to(FEW);
+        self.spans.clear();
+        self.spans.shrink_to(FEW);
+        self.reads.reset();
+        self.pending.clear();
+        self.pending.shrink_to(FEW);
+        self.last_kept = (0, 0, 0);
+        self.conv.reset();
+        self.pen.begin_task(self.terms);
+        if self.epoch == u32::MAX {
+            (self.shapes, self.epoch) = (Shapes::new(), 0);
+            self.records.iter().for_each(|it| it.set(None));
+            self.datas.iter().for_each(|it| it.set(None));
+        }
+        self.epoch += 1;
+        self.zero = self.bound_zero();
+    }
+
+    #[inline(always)]
+    pub fn tick(&mut self) {
+        self.meter.tick(1);
+    }
+
+    pub fn opened(&mut self, d: DefId) {
+        self.reads.note(Read::Body, d.0);
+    }
+
+    // The heap.
+
+    #[inline(always)]
+    fn word(&self, at: usize) -> &'h Cell<u64> {
+        self.heap.at(at)
+    }
+
+    #[inline(always)]
+    fn heap_room(&mut self, end: usize) {
+        if end > self.ready {
+            self.more_room(end);
+        }
+    }
+
+    #[cold]
+    fn more_room(&mut self, end: usize) {
+        if end > self.ends[0].0 {
+            limit(self.ends[0].1)
+        }
+        if end > self.committed {
+            let to = (end + (end / 2).clamp(AHEAD / 16, AHEAD)).min(self.ends[0].0);
+            commit(&self.heap.all()[end..to]);
+            self.committed = to;
+        }
+        self.pay_rent(0, end);
+        self.ready = self.committed.min(self.ends[0].0).min(self.paid[0]);
+    }
+
+    /// Conversion's lists take so many bytes. Past their mark they count as values.
+    #[inline(always)]
+    pub(crate) fn hold(&mut self, bytes: usize) {
+        if bytes / 8 > self.paid[2] {
+            let before = self.paid[2];
+            self.pay_rent(2, bytes / 8);
+            self.charge(self.paid[2] - before);
+        }
+    }
+
+    /// Up to this place of the heap (0), of the stack (1) or of those lists (2).
+    fn pay_rent(&mut self, of: usize, to: usize) {
+        if to > self.paid[of] {
+            let more = (to - self.paid[of]).next_multiple_of(1 << 16);
+            self.paid[of] += more;
+            self.meter.rent(more);
+        }
+    }
+
+    #[inline(always)]
+    pub fn header(&self, v: Val) -> Header {
+        assert!(v.0 & 1 == 0 && v.0 & 31 >= Tag::Lit as u64, "an object");
+        Header(self.word(v.payload().wrapping_sub(1)).get())
+    }
+
+    #[inline(always)]
+    pub fn kind(&self, v: Val) -> Kind {
+        self.header(v).kind()
+    }
+
+    /// The parts of a value whose kind the rules take for granted.
+    #[inline(always)]
+    pub fn as_kind(&self, v: Val, kinds: &[Kind]) -> Run<'h> {
+        assert!(self.kind_of(v).is_some_and(|kind| kinds.contains(&kind)));
+        self.parts(v)
+    }
+
+    /// The kind, if the value is an object.
+    pub fn kind_of(&self, v: Val) -> Option<Kind> {
+        (v.tag() >= Tag::Lit).then(|| self.kind(v))
+    }
+
+    #[inline(always)]
+    pub fn aux(&self, v: Val) -> u32 {
+        self.header(v).aux()
+    }
+
+    #[inline(always)]
+    pub fn part(&self, v: Val, k: usize) -> Val {
+        Val(self.word(v.payload().wrapping_add(k)).get())
+    }
+
+    #[inline(always)]
+    pub fn parts(&self, v: Val) -> Run<'h> {
+        let at = v.payload();
+        Run(&self.heap.all()[at..at + self.header(v).len()])
+    }
+
+    /// What a waiting value came to, which may wait in its turn; of a Π its domain; of a stuck value its type. `NONE` until it is set.
+    #[inline(always)]
+    pub fn cell(&self, v: Val) -> Val {
+        Val(self.word(v.payload().wrapping_sub(3)).get())
+    }
+
+    #[inline(always)]
+    pub fn set_cell(&self, v: Val, to: Val) {
+        assert!(v.tag() >= Tag::Pi);
+        kept(v.flags(), to);
+        #[cfg(antt_lower_at_once)]
+        self.audit(v, Held::NONE, to);
+        self.word(v.payload().wrapping_sub(3)).set(to.0);
+    }
+
+    /// Of a call or of an elimination that waits: what one step made of it.
+    #[inline(always)]
+    pub(crate) fn stepped(&self, v: Val) -> &'h Cell<u64> {
+        assert!(matches!(v.tag(), Tag::Call | Tag::Flex));
+        self.word(v.payload().wrapping_sub(4))
+    }
+
+    /// The object of these parts: one word for equal parts, as far as the table remembers.
+    #[inline(always)]
+    pub fn mk(&mut self, kind: Kind, aux: u32, parts: impl IntoIterator<Item = Val>) -> Val {
+        self.make(kind, kind.tag(), aux, 0, parts)
+    }
+
+    /// An elimination of part 0, which is neutral (or, of `Elim`, anything).
+    #[inline(always)]
+    pub fn mk_frame(
+        &mut self,
+        kind: Kind,
+        aux: u32,
+        on: Val,
+        rest: impl IntoIterator<Item = Val>,
+    ) -> Val {
+        let tag = if on.stuck() { Tag::Ne } else { Tag::Flex };
+        self.make(kind, tag, aux, 0, [on].into_iter().chain(rest))
+    }
+
+    /// The variable of this de Bruijn level and type.
+    pub fn var(&mut self, level: usize, ty: Val) -> Val {
+        self.make(Kind::Var, Tag::Var, level as u32, level_bit(level), [ty])
+    }
+
+    /// `flags`: its own, beside those of its parts.
+    #[inline(always)]
+    pub(crate) fn make(
+        &mut self,
+        kind: Kind,
+        tag: Tag,
+        aux: u32,
+        mut flags: u64,
+        parts: impl IntoIterator<Item = Val>,
+    ) -> Val {
+        let cells = usize::from(tag >= Tag::Pi) + usize::from(matches!(tag, Tag::Call | Tag::Flex));
+        let at = self.top + 2 + cells;
+        let (mut end, mut h, mut youngest, mut unmade) = (at, 0, 0, false);
+        for p in parts {
+            self.heap_room(end);
+            unmade |= p.as_unmade().is_some();
+            self.word(end).set(p.0);
+            (end, h, flags) = (end + 1, mix(h, p.0), flags | p.flags());
+            youngest = youngest.max(p.offset());
+        }
+        if tag == Tag::Lit {
+            (flags, youngest, unmade) = (0, 0, false);
+        }
+        assert!(!unmade);
+        let header = Header::new(kind, (end - at).min(Header::MAX_PARTS - 1), aux);
+        self.commit(
+            header,
+            Val::object(at, tag, flags),
+            mix(h, header.0),
+            youngest,
+        )
+    }
+
+    /// The same of n parts, fewer than 2¹⁵. `like`: its tag and its own flags.
+    #[inline(always)]
+    pub(crate) fn make_of(
+        &mut self,
+        header: u64,
+        like: u64,
+        n: u16,
+        part: impl Fn(&Self, u16) -> Val,
+    ) -> Val {
+        let cells =
+            usize::from(like & 31 >= Tag::Pi as u64) + usize::from(like & 27 == Tag::Call as u64);
+        let at = self.top.wrapping_add(2 + cells);
+        self.heap_room(at.wrapping_add(n.into()));
+        let (new, mut h, mut flags, mut youngest) = (self.heap.from(at), 0, like, 0);
+        let mut tags = 0;
+        for k in 0..n {
+            let p = part(self, k);
+            tags |= 1u32.wrapping_shl(p.0 as u32);
+            new[usize::from(k)].set(p.0);
+            (h, flags, youngest) = (mix(h, p.0), flags | p.flags(), youngest.max(p.offset()));
+        }
+        assert!(tags >> (Val::unmade(Val::NONE, 0).0 & 31) & 1 == 0);
+        let header = header | u64::from(n) << 8;
+        self.commit(
+            Header(header),
+            Val(flags).moved_to(at),
+            mix(h, header),
+            youngest,
+        )
+    }
+
+    /// The same of one part that is a numeral and then `n` more, fewer than 2¹⁵. None: one of these has not been made.
+    #[inline(always)]
+    pub(crate) fn make_after(
+        &mut self,
+        header: Header,
+        like: u64,
+        front: Val,
+        (n, rest): (u16, impl Iterator<Item = Val>),
+    ) -> Option<Val> {
+        let cells =
+            usize::from(like & 31 >= Tag::Pi as u64) + usize::from(like & 27 == Tag::Call as u64);
+        let at = self.top.wrapping_add(2 + cells);
+        self.heap_room(at.wrapping_add(usize::from(n) + 1));
+        let (new, mut h, mut flags, mut youngest) = (self.heap.from(at), mix(0, front.0), like, 0);
+        let mut tags = 0;
+        new[0].set(front.0);
+        for (k, p) in (1..=n).zip(rest) {
+            tags |= 1u32.wrapping_shl(p.0 as u32);
+            new[usize::from(k)].set(p.0);
+            (h, flags, youngest) = (mix(h, p.0), flags | p.flags(), youngest.max(p.offset()));
+        }
+        let made = tags >> (Val::unmade(Val::NONE, 0).0 & 31) & 1 == 0;
+        made.then(|| self.commit(header, Val(flags).moved_to(at), mix(h, header.0), youngest))
+    }
+
+    /// The lowest two bits are those of `KEYED`. What is no object has both, so it is always looked up.
+    #[inline(always)]
+    pub(crate) fn marks_of(&self, v: Val) -> u64 {
+        self.first_over(v.offset()).get() >> KEYED
+    }
+
+    #[inline(always)]
+    pub(crate) fn mark(&self, v: Val, marks: u64) {
+        let row = self.first_over(v.offset());
+        row.set(row.get() | marks << KEYED);
+    }
+
+    /// The numeral of these limbs, which are asked for in order; the last ones may be zero.
+    #[inline(always)]
+    pub(crate) fn wide(&mut self, len: usize, mut limb: impl FnMut(usize) -> u64) -> Val {
+        self.meter.tick(len as u64 / 8);
+        if len >= Header::MAX_PARTS {
+            self.meter.too_wide()
+        }
+        let at = self.top + 2;
+        self.heap_room(at + len);
+        let out = &self.heap.all()[at..at + len];
+        out.iter().enumerate().for_each(|(k, w)| w.set(limb(k)));
+        let out = &out[..out.iter().rposition(|w| w.get() != 0).map_or(0, |k| k + 1)];
+        match out {
+            [] => return Val::nat(0),
+            [n] if n.get() <= Val::MAX_NAT => return Val::nat(n.get()),
+            _ => {}
+        }
+        let (header, new) = (
+            Header::new(Kind::Big, out.len(), 0),
+            Val::object(at, Tag::Lit, 0),
+        );
+        self.commit(header, new, mix(limbs_mixed(out), header.0), 0)
+    }
+
+    /// The object whose parts have just been written, unless its like is known. The first object that is made
+    /// over a youngest part is noted beside that part, and the others in the tables.
+    #[inline(never)]
+    fn commit(&mut self, header: Header, new: Val, h: u64, youngest: usize) -> Val {
+        let at = new.payload();
+        let end = at + header.len();
+        if header.len() >= Header::MAX_PARTS - 1 {
+            self.meter.too_wide()
+        }
+        self.heap_room(end);
+        self.meter.tick(header.len() as u64 / 8);
+        let parts = Run(&self.heap.all()[at..end]);
+        let first = self.first_over(youngest);
+        if first.get() & !HASH == 0 {
+            first.set(first.get() | h & BRIEF | at as u64);
+        } else if let Some(known) = self.is(first.get(), BRIEF, h, header, parts) {
+            return new.moved_to(known);
+        } else if !cfg!(antt_plain_way) {
+            let row = match self.in_tables(first.get(), youngest, h, header, parts) {
+                Ok(known) => return new.moved_to(known),
+                Err(row) => row,
+            };
+            first.set(first.get() | listed(h));
+            self.near.put(row, h, at);
+            if header.len() >= WIDE {
+                self.kept.push(h & HASH | at as u64);
+            }
+            if self.near.full() {
+                self.pass_on_rows(end);
+            }
+        }
+        (self.top..at - 1).for_each(|cell| self.word(cell).set(0));
+        self.word(at - 1).set(header.0);
+        self.top = end;
+        new
+    }
+
+    /// The row beside an object. Of no object (0): a row that is taken and names nothing.
+    #[inline(always)]
+    fn first_over(&self, youngest: usize) -> &'h Cell<u64> {
+        self.word(youngest.wrapping_sub(2))
+    }
+
+    /// The offset that a row names, if the object there is this one.
+    #[inline(always)]
+    fn is(&self, row: u64, told: u64, h: u64, header: Header, parts: Run) -> Option<usize> {
+        let at = (row & !HASH) as usize;
+        let same = (row ^ h) & told == 0
+            && self.word(at - 1).get() == header.0
+            && parts.same(Run(&self.heap.all()[at..at + parts.len()]));
+        (same && !cfg!(antt_plain_way)).then_some(at)
+    }
+
+    /// The object's offset, or the row where it belongs.
+    #[inline(always)]
+    fn find(&self, table: &Table, h: u64, header: Header, parts: Run) -> Result<usize, usize> {
+        for row in table.places(h) {
+            let it = table.rows.at(row).get();
+            if it == 0 {
+                return Err(row);
+            }
+            if let Some(at) = self.is(it, HASH, h, header, parts) {
+                return Ok(at);
+            }
+        }
+        Err(1 << table.bits)
+    }
+
+    /// The same of all tables; the row is in `near`. `first`: the row beside the youngest part.
+    #[inline(always)]
+    fn in_tables(
+        &mut self,
+        first: u64,
+        youngest: usize,
+        h: u64,
+        header: Header,
+        parts: Run,
+    ) -> Result<usize, usize> {
+        if youngest >= self.born || first & listed(h) == 0 {
+            return self.find(&self.near, h, header, parts);
+        }
+        (self.find(&self.hot, h, header, parts)).or_else(|row| self.not_hot(row, h, header, parts))
     }
 
     #[inline(never)]
-    fn long(&mut self) -> Res<u64> {
-        let mut v = 0;
-        for shift in (0..64).step_by(7) {
-            let b = self.u8()?;
-            v |= u64::from(b & 127) << shift;
-            if b < 128 {
-                return want(shift < 63 || b < 2, CUT.0).map(|()| v);
+    fn not_hot(&mut self, row: usize, h: u64, header: Header, parts: Run) -> Result<usize, usize> {
+        self.find(&self.near, h, header, parts).or_else(|near| {
+            let known = self.find(&self.far, h, header, parts).or(Err(near))?;
+            self.met += 1;
+            self.hot.put(row, h, known);
+            match self.hot.full() {
+                true if self.hot.bits < FAR => self.hot.grow(),
+                true => self.hot.clear(FAR),
+                false => {}
             }
-        }
-        Err(CUT)
-    }
-
-    #[inline(always)]
-    pub fn u32(&mut self) -> Res<u32> {
-        u32::try_from(self.uint()?).map_err(|_| CUT)
-    }
-
-    /// A number below `n`.
-    #[inline(always)]
-    pub fn below(&mut self, n: usize) -> Res<u32> {
-        let k = self.u32()?;
-        want((k as usize) < n, CUT.0).map(|()| k)
-    }
-
-    /// A child of node `i`.
-    #[inline(always)]
-    fn back(&mut self, i: u32) -> Res<u32> {
-        i.checked_sub(self.u32()?).filter(|&k| k < i).ok_or(CUT)
-    }
-
-    pub fn bytes(&mut self) -> Res<&'a [u8]> {
-        let n = usize::try_from(self.uint()?).map_err(|_| CUT)?;
-        self.take(n)
-    }
-
-    pub fn text(&mut self) -> Res<&'a str> {
-        str::from_utf8(self.bytes()?).map_err(|_| CUT)
-    }
-
-    /// How many names there are.
-    pub fn texts(&mut self) -> Res<u32> {
-        Ok(self.list(|r| r.text().map(drop))?.len() as u32)
-    }
-
-    fn rank(&mut self) -> Res<u128> {
-        let mut v = 0;
-        for shift in (0..128).step_by(7) {
-            let b = self.u8()?;
-            v |= u128::from(b & 127) << shift;
-            if b < 128 {
-                return want(shift < 126 || b < 4, CUT.0).map(|()| v);
-            }
-        }
-        Err(CUT)
-    }
-
-    pub fn list<T>(&mut self, mut one: impl FnMut(&mut Self) -> Res<T>) -> Res<Vec<T>> {
-        let n = self.uint()?;
-        // (each takes a byte; lengths are kept, and up to three added, in 32 bits)
-        if n.min(self.0.len() as u64) >> 30 != 0 {
-            limit(Limit::Rows)
-        }
-        (0..n).map(|_| one(self)).collect()
-    }
-}
-
-// The places at which text may stand (raw-terms.md, section 2).
-pub const T: u8 = 1;
-pub const K: u8 = 2;
-const D: u8 = 4;
-const N: u8 = 8;
-const R: u8 = 16;
-const PHI: u8 = 32;
-const S: u8 = 64;
-const TERM: u8 = T | K | D | N;
-
-/// The tag of a node that is a definition's declared type, past its first k binders.
-const STATED: u8 = 53;
-/// Set on such a node's number in `named`: the item is a definition that the type names, which the frame does not read.
-const LISTED: u32 = 1 << 31;
-
-/// A node of the frame. Its children (of a reference: its operands) lie in `Buffers::kids` from `at` on; those of an application are `at` and `len`.
-#[derive(Clone, Copy, Default)]
-struct Raw {
-    tag: u8,
-    /// the places at which it may stand
-    places: u8,
-    /// if it may stand nowhere for another reason than its class, that among `WHY`
-    why: u8,
-    /// the operand that is no child; of an application, how many arguments its node has; of a reference, its flags
-    n: u32,
-    at: u32,
-    len: u32,
-    tm: u32,
-    /// how many arguments a node with this head may have
-    room: u32,
-    /// 0, or 1 if it names a sort of its own declaration, or 2 + the last own constructor that it names
-    own: u32,
-}
-
-const WHY: [&str; 10] = [
-    "IllSorted",
-    "InvalidLiteral",
-    "ConstructorArity",
-    "ExpectedCofibration",
-    "LevelTooLarge",
-    "LevelScope",
-    "LevelArity",
-    "UnknownData",
-    "UnboundVariable",
-    "InvalidSignature",
-];
-const LITERAL: u8 = 1;
-const ARITY: u8 = 2;
-const SYMBOL: u8 = 3;
-const LARGE: u8 = 4;
-const SCOPE: u8 = 5;
-const LEVELS: u8 = 6;
-const UNKNOWN: u8 = 7;
-const UNBOUND: u8 = 8;
-const SIGNATURE: u8 = 9;
-
-/// The node of a reference or universe, with the item that it names and the level parameters that it needs in scope.
-#[derive(Clone, Copy, Default)]
-struct Seen {
-    /// tag, id and place on the wire; how many levels or fields, and the levels
-    key: [u64; 2],
-    node: Raw,
-    item: u32,
-    scope: u32,
-}
-
-impl Told {
-    pub fn len(&self) -> [usize; 2] {
-        [self.names.len(), self.levels.len()]
-    }
-}
-
-const SEEN: usize = 1 << 12;
-
-/// What a door has been told. None: a level that is too large to write.
-#[derive(Default)]
-pub struct Told {
-    names: Vec<Name>,
-    levels: Vec<Option<Level>>,
-    /// how many of each stand before the place that is being read
-    met: [usize; 2],
-}
-
-/// The declaration that is being read, as its own boundaries may name it.
-#[derive(Default)]
-struct Own<'a> {
-    outer: u32,
-    id: u32,
-    levels: u32,
-    sorts: u32,
-    /// the number of fields, and whether there are dimensions
-    cons: &'a [(u32, bool)],
-    first: u32,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Class {
-    Term,
-    Dim,
-    Cof,
-    Proof,
-}
-
-/// The classes of the variables in scope, and what has been walked under them.
-#[derive(Default)]
-struct Scope {
-    /// class, the id of the list up to here, and how many term variables stand after the last one of another class
-    bound: Vec<(Class, u32, u32)>,
-    /// which of the last 64 variables are dimensions, and which cofibrations; a proof counts as both
-    window: [u64; 2],
-    lists: Map<(u32, u8), u32>,
-    /// the classes under which each term was walked first, and those under which it was walked again
-    first: Map<Tm, [u64; 2]>,
-    again: Set<(Tm, [u64; 2])>,
-    /// how many rows `lists` and `again` may each have
-    room: usize,
-}
-
-/// A table with so many rows may get one more.
-fn one_more<E>(rows: usize, room: usize, reserved: Result<(), E>) {
-    if rows >= room {
-        limit(Limit::Bytes)
-    }
-    reserved.unwrap_or_else(|_| limit(Limit::Memory))
-}
-
-impl Scope {
-    fn clear(&mut self) {
-        self.bound.clear();
-        self.lists.clear();
-        self.first.clear();
-        self.again.clear();
-    }
-
-    fn push(&mut self, class: Class) {
-        let (_, list, terms) = self
-            .bound
-            .last()
-            .copied()
-            .unwrap_or((Class::Term, 0, u32::MAX / 2));
-        one_more(self.lists.len(), self.room, self.lists.try_reserve(1));
-        let fresh = self.lists.len() as u32 + 1;
-        let list = *self.lists.entry((list, class as u8)).or_insert(fresh);
-        let terms = if class == Class::Term { terms + 1 } else { 0 };
-        self.bound.push((class, list, terms));
-        let [dims, cofs] = self.window.map(|w| w << 1);
-        self.window = [
-            dims | u64::from(matches!(class, Class::Dim | Class::Proof)),
-            cofs | u64::from(matches!(class, Class::Cof | Class::Proof)),
-        ];
-    }
-
-    fn under(
-        &mut self,
-        g: &Globals,
-        meter: &mut Meter,
-        class: Class,
-        n: u32,
-        t: Tm,
-        place: u8,
-    ) -> Res {
-        let (len, window) = (self.bound.len(), self.window);
-        (0..n).for_each(|_| self.push(class));
-        let walked = self.walk(g, meter, t, place);
-        self.bound.truncate(len);
-        self.window = window;
-        walked
-    }
-
-    /// First walks are linear in the term, so only the others are charged. None: it has been walked under these classes.
-    fn price(&mut self, t: Tm, key: [u64; 2]) -> Option<u64> {
-        match self.first.entry(t) {
-            Entry::Vacant(it) => return Some((it.insert(key), 0).1),
-            Entry::Occupied(it) if *it.get() == key => return None,
-            Entry::Occupied(_) => {}
-        }
-        one_more(self.again.len(), self.room, self.again.try_reserve(1));
-        self.again.insert((t, key)).then_some(1)
-    }
-
-    /// Each variable has the class that its place asks for. All else was asked when the term was built.
-    fn walk(&mut self, g: &Globals, meter: &mut Meter, t: Tm, place: u8) -> Res {
-        let (node, loose) = (g.terms.node(t), g.terms.loose(t));
-        if let Node::Var(ix) = node {
-            let ok = match self.bound[self.bound.len() - 1 - ix as usize].0 {
-                Class::Term => place & TERM != 0,
-                Class::Dim => place & (R | N) != 0,
-                Class::Cof => place & (PHI | N) != 0,
-                Class::Proof => false,
-            };
-            return want(ok, "IllSorted");
-        }
-        let (_, list, terms) = self.bound.last().copied().unwrap_or((Class::Term, 0, 0));
-        let is_term = |&ix: &u32| self.bound[self.bound.len() - 1 - ix as usize].0 == Class::Term;
-        let key = match loose {
-            ..64 => self.window.map(|w| w & g.terms.mask(t)),
-            _ if loose <= terms => [0; 2],
-            _ if g.terms.far(t).is_some_and(|far| far.iter().all(is_term)) => {
-                self.window.map(|w| w & g.terms.mask(t) & !DEEP)
-            }
-            _ => [list.into(), u64::MAX],
-        };
-        if key == [0; 2] && g.terms.flags(t) & DIM == 0 && !cfg!(antt_plain_way) {
-            return Ok(());
-        }
-        // (as the line of a `tcoe`, an application takes no dimension; this bit is free in every key)
-        let line = if place == S { DEEP } else { 0 };
-        let Some(price) = self.price(t, [key[0] | line, key[1]]) else {
-            return Ok(());
-        };
-        meter.probe();
-        meter.tick_steps(price);
-        let class = match node {
-            Node::Pi(a, _) => match g.terms.node(a) {
-                Node::Interval => Class::Dim,
-                Node::CofSort => Class::Cof,
-                Node::PrfSort(_) => Class::Proof,
-                _ => Class::Term,
-            },
-            Node::Lam(Binder::Cof, _) => Class::Cof,
-            Node::Lam(Binder::Proof(_), _) => Class::Proof,
-            Node::Lam(Binder::Term, _) | Node::Let(..) | Node::RecTy(..) => Class::Term,
-            _ => Class::Dim,
-        };
-        if let Node::RecTy(_, fields) = node {
-            let (len, window) = (self.bound.len(), self.window);
-            meter.tick_steps(price * fields.len() as u64);
-            for &c in fields {
-                self.walk(g, meter, c, T)?;
-                self.push(class);
-            }
-            self.bound.truncate(len);
-            self.window = window;
-            return Ok(());
-        }
-        if let Node::Ext(n, family, faces) = node {
-            let (len, window) = (self.bound.len(), self.window);
-            meter.tick_steps(u64::from(n) + price * faces.len() as u64);
-            (0..n).for_each(|_| self.push(class));
-            self.walk(g, meter, family, T)?;
-            for &[face, part] in faces {
-                self.walk(g, meter, face, PHI)?;
-                self.walk(g, meter, part, T)?;
-            }
-            self.bound.truncate(len);
-            self.window = window;
-            return Ok(());
-        }
-        for (k, (c, n)) in g.terms.kids(t).enumerate() {
-            meter.tick_steps(price);
-            let place = match node {
-                Node::App(..) if place == S => [S, T][k.min(1)],
-                Node::App(..) if k > 0 => N,
-                Node::Eq(..) => R,
-                Node::And(..) | Node::Or(..) | Node::PrfSort(_) => PHI,
-                Node::Lam(Binder::Proof(_), _) if k == 0 => PHI,
-                Node::Sub(..) if k == 1 => PHI,
-                Node::Sys(_) if k % 2 == 0 => PHI,
-                Node::ExtApp(..) if k > 0 => R,
-                Node::V(_) | Node::VIn(_) | Node::VProj(_) if k == 0 => R,
-                Node::TCoe(..) if k == 2 => S,
-                Node::Coe(_) | Node::FCoe(_) | Node::TCoe(..) if k < 2 => R,
-                Node::HCom(..) | Node::Cap(..) | Node::Box(..) if k < 2 => R,
-                Node::HCom(..) | Node::Cap(..) if k >= 4 && k % 2 == 0 => PHI,
-                Node::Box(..) if k >= 4 && k % 3 == 1 => PHI,
-                _ => T,
-            };
-            self.under(g, meter, class, n, c, place)?;
-        }
-        Ok(())
-    }
-}
-
-/// What is kept from part to part.
-#[derive(Default)]
-pub struct Buffers {
-    pub pen: Pen,
-    nodes: Grown<Raw>,
-    kids: Grown<u32>,
-    /// a bit for each node that is more than the head of an application or the inside of an extension type
-    todo: Grown<u64>,
-    order: Grown<u32>,
-    ops: Grown<u32>,
-    spine: Grown<u32>,
-    seen: Vec<Seen>,
-    /// lists of levels, by their hashes
-    lists: Vec<u32>,
-    vars: Vec<Raw>,
-    /// the references whose nodes are to be built, each with its node
-    new: Grown<(u32, Seen)>,
-    /// each node that names an item, with the item
-    named: Grown<(u32, u32)>,
-    scope: Scope,
-}
-
-impl Buffers {
-    /// What a large part needed is given back.
-    pub fn shrink(&mut self) {
-        if self.nodes.capacity().max(self.scope.again.capacity()) > 1 << 14 {
-            *self = Buffers {
-                pen: take(&mut self.pen),
-                seen: take(&mut self.seen),
-                lists: take(&mut self.lists),
-                vars: take(&mut self.vars),
-                ..Buffers::default()
-            };
-        }
-    }
-}
-
-pub struct Loader<'a, 'b> {
-    pub g: &'a Globals,
-    pub buf: &'a mut Buffers,
-    pub told: &'a mut Told,
-    pub meter: &'a mut Meter,
-    /// where the nodes begin, and how much the door had been told there
-    start: (&'b [u8], [usize; 2]),
-    /// how many level parameters the nodes need in scope
-    need: u32,
-    flags: u8,
-    /// a variable may be of another class than terms, or be asked to
-    cube: bool,
-    /// a node is the type of a definition that lists the definitions which it names
-    whole: bool,
-    /// it is to hold the body of a seal
-    pub holds: bool,
-    /// of a seal: its face and its term
-    pub opening: Option<[u32; 2]>,
-    /// whether the variables in the terms of the faces have their classes: to be asked after the declaration's shape
-    pub faces: Res,
-}
-
-type RawTele = Vec<u32>;
-
-enum RawField {
-    Ext(u32),
-    Rec(RawTele, u32, Vec<u32>),
-}
-
-struct RawCon {
-    fields: Vec<RawField>,
-    sort: u32,
-    indices: Vec<u32>,
-    dims: u32,
-    boundary: Vec<u32>,
-}
-
-/// Node `k` is to be built, if it is `wanted` and has not been.
-#[inline(always)]
-fn want_node(todo: &mut [u64], k: u32, raw: &Raw, wanted: bool) {
-    todo[k as usize / 64] |= u64::from(wanted & (raw.tm == 0)) << (k % 64);
-}
-
-impl<'a, 'b> Loader<'a, 'b> {
-    pub fn new(
-        g: &'a Globals,
-        buf: &'a mut Buffers,
-        told: &'a mut Told,
-        meter: &'a mut Meter,
-        bytes: u64,
-    ) -> Self {
-        buf.scope.clear();
-        // (128 bytes a row, while the tables grow; the ids of lists have 32 bits)
-        buf.scope.room = (bytes / 128).clamp(1 << 16, 1 << 31) as usize;
-        told.met = told.len();
-        Loader {
-            g,
-            buf,
-            told,
-            meter,
-            start: (&[], [0; 2]),
-            need: 0,
-            flags: 0,
-            cube: false,
-            whole: false,
-            holds: false,
-            opening: None,
-            faces: Ok(()),
-        }
-    }
-
-    #[inline(always)]
-    fn name_at(told: &mut Told, b: &mut Builder, r: &mut Reader) -> Res<Name> {
-        let at = r.u32()? as usize;
-        if at == told.met[0] {
-            let name = b.name(r.text()?.as_bytes());
-            told.names.extend((at == told.names.len()).then_some(name));
-            told.met[0] += 1;
-        }
-        told.names[..told.met[0]].get(at).copied().ok_or(CUT)
-    }
-
-    fn level(b: &mut Builder, r: &mut Reader) -> Res<Option<Level>> {
-        let (n, pairs) = (r.uint()?, r.list(|r| Ok((r.u32()?, r.uint()?)))?);
-        want(pairs.iter().all(|x| x.1 <= 1 << 62) && n <= 1 << 62, CUT.0)?;
-        let small = n <= MAX_WRITTEN && pairs.iter().all(|x| x.1 <= MAX_WRITTEN && x.0 < u32::MAX);
-        Ok(small.then(|| b.level(n, pairs)))
-    }
-
-    #[inline(always)]
-    fn level_at(told: &mut Told, b: &mut Builder, r: &mut Reader) -> Res<Option<Level>> {
-        let at = r.u32()? as usize;
-        if at == told.met[1] {
-            let level = Self::level(b, r)?;
-            told.levels
-                .extend((at == told.levels.len()).then_some(level));
-            told.met[1] += 1;
-        }
-        told.levels[..told.met[1]].get(at).copied().ok_or(CUT)
-    }
-
-    /// The node of a reference or universe, whose operands take the place of its levels at the end of `kids`; of a
-    /// constructor at `count` fields, the node as far as the name tells.
-    fn reference(
-        &self,
-        mut it: Raw,
-        [outer, k, count, l]: [u32; 4],
-        kids: &mut Grown<u32>,
-        own: Option<&Own>,
-    ) -> Res<Seen> {
-        let (g, tag) = (self.g, it.tag);
-        let table = match tag {
-            DEF | COFSYM => 0,
-            RECORDTY => 2,
-            _ => 1,
-        };
-        let id = match own {
-            _ if tag == TYPE => 0,
-            Some(own) => own.id,
-            None => g.standing(table, outer).ok_or(CUT)?.0,
-        };
-        let large = l == u32::MAX;
-        let levels = kids.drain(it.at as usize..).filter(|_| !large);
-        let needs = levels.map(|l| g.terms.level_scope(Level(l))).max();
-        fn ops<const N: usize>(takes: u32, all: [u32; N]) -> Result<(u32, [u32; 5], usize), u8> {
-            Ok((takes, std::array::from_fn(|k| all[k % N]), N))
-        }
-        let con = |shape: Option<(u32, bool)>, first: u32, takes: u32| match (tag, shape) {
-            (_, None) => Err(UNKNOWN),
-            (CON, Some(shape)) if shape == (count, false) => ops(count, [first + k]),
-            (PATHCON, Some((_, true))) => ops(takes, [first + k, l]),
-            _ => Err(ARITY),
-        };
-        let found = match (
-            tag,
-            own,
-            (own.is_none() && tag != TYPE).then(|| &g.item(id).decl),
-        ) {
-            (TYPE, ..) => ops(1, [l]),
-            (DEF, _, Some(Decl::Def(d))) => ops(d.levels, [id, l]),
-            (COFSYM, _, Some(Decl::Symbol(_))) => ops(0, [id]),
-            (RECORDTY, _, Some(Decl::Record(d))) => ops(d.levels, [id, l]),
-            (DATATY | ELIM, _, Some(Decl::Data(d))) if k as usize >= d.sorts.len() => Err(UNKNOWN),
-            (DATATY, _, Some(Decl::Data(d))) => ops(d.levels, [id, k, l]),
-            (ELIM, _, Some(Decl::Data(d))) => {
-                it.room = (d.params.len() + d.sorts.len() + d.cons.len()) as u32;
-                let indices = d.sorts[k as usize].indices.len() as u32;
-                ops(d.levels + 1, [id, k, l, it.room, indices])
-            }
-            (_, _, Some(Decl::Data(d))) => con(
-                d.cons
-                    .get(k as usize)
-                    .map(|c| (c.fields.len() as u32, c.dims > 0)),
-                d.first_con.0,
-                d.levels,
-            ),
-            (DATATY, Some(o), _) if k < o.sorts => ops(o.levels, [id, k, l]),
-            (CON | PATHCON, Some(o), _) => con(o.cons.get(k as usize).copied(), o.first, o.levels),
-            (_, Some(_), _) => Err(SIGNATURE),
-            _ => Err(SYMBOL),
-        };
-        it.own = match tag {
-            _ if own.is_none() => 0,
-            CON | PATHCON => k.saturating_add(2),
-            _ => 1,
-        };
-        let mut scope = 0;
-        match found {
-            Err(why) => it.why = why,
-            Ok((takes, ..)) if takes != count => it.why = LEVELS,
-            Ok(_) if large => it.why = LARGE,
-            Ok((_, ops, _)) if tag == CON => (it.n, it.places) = (ops[0], TERM),
-            Ok((_, ops, len)) => {
-                scope = needs.unwrap_or(0);
-                let sym = match own {
-                    _ if tag == TYPE => 0,
-                    Some(_) => self.flags,
-                    None => g.sym(id),
-                };
-                (it.n, it.len) = ((sym | if scope > 0 { LEVEL } else { 0 }).into(), len as u32);
-                it.places = if tag == COFSYM { PHI | N } else { TERM };
-                kids.extend(&ops[..len]);
-            }
-        }
-        Ok(Seen {
-            key: [0; 2],
-            node: it,
-            item: id,
-            scope,
+            Ok(known)
         })
     }
 
-    /// Reads a part's nodes, finds where each may stand, and builds some that have no children. `own`: the id of the
-    /// data declaration that follows.
-    pub fn nodes(&mut self, r: &mut Reader<'b>, own: Option<u32>) -> Res {
-        self.start = (r.0, self.told.met);
-        let own = own.map(|outer| Own {
-            outer,
-            ..Own::default()
+    /// The rows of the newest objects go to `far` together, in the order in which they will stand there.
+    #[cold]
+    fn pass_on_rows(&mut self, top: usize) {
+        if self.near.bits < NEAR {
+            return self.near.grow();
+        }
+        if let Some((v, cost)) = self.outermost.take() {
+            self.keep(v, cost);
+        }
+        self.room_in_far();
+        let (near, far, mut taken) = (self.near.rows, self.far, 0);
+        for row in self.near.all() {
+            near.at(taken).set(row);
+            taken += 1;
+        }
+        self.far.add((0..taken).map(|k| {
+            let ahead = near.at(k + 16).get() >> (64 - far.bits);
+            prefetch(far.rows.at(ahead as usize));
+            near.at(k).get()
+        }));
+        self.near.clear(NEAR);
+        self.born = top;
+    }
+
+    /// What is kept takes no room from the others, and three quarters of the rows are taken at most.
+    fn room_in_far(&mut self) {
+        let others = self.far.taken.saturating_sub(self.held);
+        if self.far.bits < NEAR + 2 {
+            self.far.clear(NEAR + 2);
+        } else if others >> (self.far.bits - 1) != 0 {
+            let of_use = std::mem::take(&mut self.met) > others / 256;
+            if of_use && self.far.bits < FAR {
+                self.far.grow();
+            } else {
+                self.held = self.kept.len();
+                let bits = (4 * self.held + (2 << NEAR)).next_power_of_two().ilog2();
+                self.far.clear(bits.max(self.far.bits));
+                self.far.add(self.kept.iter().copied());
+            }
+        } else if 4 * self.held + (2 << NEAR) > 1 << self.far.bits {
+            self.far.grow();
+        }
+    }
+
+    /// An object with a cell that cost so much to fill is found again until the task ends; and so that it can be
+    /// made again, what it is made of, as far as the cost goes.
+    pub fn keep(&mut self, v: Val, cost: u64) {
+        if let Some((v, cost)) = self.outermost.take() {
+            self.keep_one(v, cost);
+        }
+        self.keep_one(v, cost);
+    }
+
+    pub(crate) fn rows_kept(&self) -> usize {
+        self.kept.len()
+    }
+
+    fn keep_one(&mut self, v: Val, cost: u64) {
+        let mut work = vec![v];
+        for _ in 0..=cost / 1024 {
+            let Some(v) = work.pop() else { break };
+            let own = self.first_over(v.payload());
+            if own.replace(own.get() | LASTS) & LASTS != 0 || cfg!(antt_plain_way) {
+                continue;
+            }
+            self.lasts(v);
+            if v.tag() != Tag::Lit {
+                work.extend(self.parts(v).iter().filter(|p| p.offset() != 0));
+            }
+        }
+    }
+
+    /// The object, without its parts, is found again until the task ends, unless the tables have another equal to it.
+    pub(crate) fn keep_row(&mut self, v: Val) {
+        let (h, header, parts) = (self.hash(v), self.header(v), self.parts(v));
+        let other = |it| (self.find(it, h, header, parts)).is_ok_and(|at| at != v.payload());
+        if ![&self.near, &self.hot, &self.far].into_iter().any(other) {
+            self.lasts(v);
+        }
+    }
+
+    fn hash(&self, v: Val) -> u64 {
+        let (header, parts) = (self.header(v), self.parts(v));
+        let h = match header.kind() {
+            Kind::Big => limbs_mixed(parts.0),
+            _ => parts.iter().fold(0, |h, p| mix(h, p.0)),
+        };
+        mix(h, header.0)
+    }
+
+    fn lasts(&mut self, v: Val) {
+        let (h, header, parts) = (self.hash(v), self.header(v), self.parts(v));
+        self.kept.push(h & HASH | v.payload() as u64);
+        if v.payload() < self.born {
+            self.room_in_far();
+            if let Err(row) = self.find(&self.far, h, header, parts) {
+                self.far.put(row, h, v.payload());
+                self.held += 1;
+            }
+        }
+    }
+
+    /// What the object of these parts came to, if it is known.
+    #[inline]
+    pub(crate) fn result_of(&mut self, kind: Kind, aux: u32, parts: Run) -> Val {
+        let youngest = parts.iter().fold(0, |y, p| y.max(p.offset()));
+        let first = self.first_over(youngest).get();
+        if first & !HASH == 0 {
+            return Val::NONE;
+        }
+        let header = Header::new(kind, parts.len(), aux);
+        let h = mix(parts.iter().fold(0, |h, p| mix(h, p.0)), header.0);
+        let known = self.is(first, BRIEF, h, header, parts).or_else(|| {
+            (first & listed(h) != 0)
+                .then(|| self.in_tables(first, youngest, h, header, parts).ok())?
         });
-        self.pass(r, u32::MAX, own.as_ref())
+        known.map_or(Val::NONE, |at| Val(self.word(at - 3).get()))
     }
 
-    fn pass(&mut self, r: &mut Reader<'b>, arity: u32, own: Option<&Own>) -> Res {
-        let mut buf = std::mem::take(self.buf);
-        let read = self.read(r, &mut buf, arity, own);
-        *self.buf = buf;
-        read
-    }
-
-    pub fn root_number(&self, r: &mut Reader) -> Res<u32> {
-        r.below(self.buf.nodes.len())
-    }
-
-    /// Builds the roots under so many level parameters. The nodes are read again if that, or `own`, tells more of them.
-    fn build_under(&mut self, roots: &[u32], arity: u32, own: Option<&Own>) -> Res {
-        if self.need > arity || own.is_some() {
-            self.told.met = self.start.1;
-            self.pass(&mut Reader(self.start.0), arity, own)?;
-        }
-        self.build(roots);
-        Ok(())
-    }
-
-    /// Closed terms, each at its place. Each has a walk of its own, under the whole limit.
-    pub fn closed<const N: usize>(&mut self, roots: [(u32, u8); N], arity: u32) -> Res<[Tm; N]> {
-        self.build_under(&roots.map(|x| x.0), arity, None)?;
-        let (mut all, mut last) = ([Tm(0); N], roots[0].0);
-        for (t, (k, place)) in all.iter_mut().zip(roots) {
-            if std::mem::replace(&mut last, k) != k {
-                self.buf.scope.clear();
-            }
-            self.meter.reset();
-            *t = self.root(k, place, 0, 0)?;
-        }
-        Ok(all)
-    }
-
-    /// The items that the nodes under these name; with none given, all nodes.
-    pub fn mentions(&mut self, under: &[u32]) -> Box<[u32]> {
-        self.named(under, [true, false])
-    }
-
-    /// What an item keeps of those, and of the `rest`. A small definition is walked when its definitions are asked for.
-    pub fn kept(&mut self, under: &[u32], rest: bool) -> Mentions {
-        let whole = under.is_empty() || self.buf.nodes.len() > 512 || self.whole;
-        let rest = if rest {
-            self.named(&[], [whole; 2])
-        } else {
-            Box::default()
-        };
-        Mentions::new(&self.named(under, [whole; 2]), &rest, whole)
-    }
-
-    fn named(&mut self, under: &[u32], [defs, listed]: [bool; 2]) -> Box<[u32]> {
-        let Buffers {
-            nodes,
-            kids,
-            named,
-            todo,
-            ..
-        } = &mut *self.buf;
-        let bit = |k: u32| (k as usize / 64, 1u64 << (k % 64));
-        if let Some(&root) = under.iter().max() {
-            todo.fill(0);
-            under.iter().for_each(|&k| todo[bit(k).0] |= bit(k).1);
-            for i in (0..=root).rev() {
-                let (it, pair) = (
-                    &nodes[i as usize],
-                    [nodes[i as usize].at, nodes[i as usize].len],
-                );
-                let below = match it.tag {
-                    _ if todo[bit(i).0] & bit(i).1 == 0 => &[],
-                    APP => &pair[..],
-                    VAR | TYPE | DEF | DATATY | ELIM | PATHCON | RECORDTY | COFSYM | LIT => &[],
-                    _ => &kids[it.at as usize..][..it.len as usize],
-                };
-                below.iter().for_each(|&k| todo[bit(k).0] |= bit(k).1);
-            }
-        }
-        let reached = |x: &&(u32, u32)| {
-            let at = x.0 % LISTED;
-            (defs || nodes[at as usize].tag != DEF)
-                && (listed || at == x.0)
-                && (under.is_empty() || todo[bit(at).0] & bit(at).1 != 0)
-        };
-        let mut all = Vec::from_iter(named.iter().filter(reached).map(|x| x.1));
-        all.sort_unstable();
-        all.dedup();
-        all.into()
-    }
-
-    fn read(
-        &mut self,
-        r: &mut Reader<'b>,
-        buf: &mut Buffers,
-        arity: u32,
-        own: Option<&Own>,
-    ) -> Res {
-        let Buffers {
-            nodes,
-            kids,
-            todo,
-            pen,
-            seen,
-            lists,
-            vars,
-            new,
-            named,
-            ..
-        } = buf;
-        let (g, size) = (self.g, r.0.len());
-        seen.resize(SEEN, Seen::default());
-        lists.resize(SEEN, 0);
-        vars.resize(64, Raw::default());
-        named.clear();
-        let term = |ok: bool| if ok { TERM } else { 0 };
-        let either = |t: bool, k: bool| term(t) | if k { K | D } else { 0 };
-        let (b, count) = (&mut g.terms.build(pen), r.below(r.0.len())?);
-        if count >= LISTED {
-            limit(Limit::Rows)
-        }
-        b.hold();
-        nodes.resize(count as usize, Raw::default());
-        kids.clear();
-        new.clear();
-        todo.clear();
-        todo.resize(count as usize / 64 + 1, 0);
-        for i in 0..count {
-            let (nodes, [it, ..]) = nodes.split_at_mut(i as usize) else {
-                unreachable!()
-            };
-            let tag = r.u8()?;
-            *it = Raw {
-                tag,
-                at: kids.len() as u32,
-                room: MAX_ARGS as u32,
-                ..Raw::default()
-            };
-            let leaf = |it: Raw, places: u8, t: Result<Tm, u8>| match t {
-                Ok(t) => Raw {
-                    places,
-                    tm: t.0,
-                    ..it
-                },
-                Err(why) => Raw { why, ..it },
-            };
-            let mut kid = |r: &mut Reader| {
-                let k = r.back(i)?;
-                want_node(todo, k, &nodes[k as usize], true);
-                kids.push(k);
-                Ok(())
-            };
-            let count = match tag {
-                APP => {
-                    (it.at, it.len) = (r.back(i)?, r.back(i)?);
-                    let (f, x) = (&nodes[it.at as usize], &nodes[it.len as usize]);
-                    let (spine, full) = (f.tag == APP, f.n >= f.room);
-                    it.n = if spine & !full { f.n + 1 } else { 1 };
-                    it.room = if spine & full { it.room } else { f.room };
-                    want_node(todo, it.at, f, it.n == 1);
-                    want_node(todo, it.len, x, true);
-                    it.places = term((f.places & T != 0) & (x.places & N != 0));
-                    (it.own, it.why) = (f.own.max(x.own), f.why.max(x.why));
-                    continue;
-                }
-                VAR => {
-                    let ix = r.u32()?;
-                    match vars.get(ix as usize).filter(|x| x.tm != 0) {
-                        Some(near) => *it = *near,
-                        None => {
-                            *it = leaf(
-                                *it,
-                                TERM | R | PHI,
-                                (ix as usize <= size).then(|| b.var(ix)).ok_or(UNBOUND),
-                            );
-                            if let Some(slot) = vars.get_mut(ix as usize) {
-                                *slot = *it;
-                            }
-                        }
-                    }
-                    continue;
-                }
-                LIT => {
-                    let (of, payload) = (extension(r.bytes()?).ok_or(CUT)?, r.bytes()?);
-                    let sort = g
-                        .sort_of(of)
-                        .inspect(|sort| named.push((i, sort.0 | crate::reads::LITERAL)));
-                    self.flags |= sort.map_or(0, |_| SYM);
-                    *it = leaf(
-                        *it,
-                        TERM,
-                        sort.and_then(|d| literal(b, of, payload, g.sym(d.0)))
-                            .ok_or(LITERAL),
-                    );
-                    continue;
-                }
-                STATED => {
-                    let id = g.standing(0, r.u32()?).ok_or(CUT)?.0;
-                    let (Decl::Def(def), its) = (&g.item(id).decl, &g.item(id).mentions) else {
-                        return Err(CUT);
-                    };
-                    let mut ty = def.ty;
-                    for _ in 0..r.u32()? {
-                        let Node::Pi(_, a) = g.terms.node(ty) else {
-                            return Err(CUT);
-                        };
-                        self.meter.tick(1);
-                        ty = a;
-                    }
-                    want(g.terms.closed(ty), CUT.0)?;
-                    let def_of = |it: u32| matches!(g.item(it & !MARKS).decl, Decl::Def(_));
-                    let listed = |it: u32| if its.whole() && def_of(it) { LISTED } else { 0 };
-                    named.extend(its.own().iter().map(|&it| (i | listed(it), it)));
-                    named.push((i, id));
-                    (self.whole, self.need) = (self.whole | its.whole(), self.need.max(def.levels));
-                    it.tag = LIT;
-                    *it = leaf(*it, K, (def.levels <= arity).then_some(ty).ok_or(SCOPE));
-                    continue;
-                }
-                ITYPE | COFTYPE | I0 | I1 | COFTOP | COFBOT | PRF => {
-                    self.cube |= matches!(tag, ITYPE | COFTYPE);
-                    let places = match tag {
-                        ITYPE | COFTYPE => D,
-                        I0 | I1 => R | N,
-                        PRF => N,
-                        _ => PHI | N,
-                    };
-                    let t = b.node(tag, 0, &[]);
-                    *it = leaf(*it, places, Ok(Tm(t)));
-                    continue;
-                }
-                TYPE | DEF | DATATY | ELIM | PATHCON | RECORDTY | COFSYM | CON => {
-                    let outer = if tag == TYPE { 0 } else { r.u32()? };
-                    let k = if matches!(tag, DATATY | ELIM | PATHCON | CON) {
-                        r.u32()?
-                    } else {
-                        0
-                    };
-                    let count = match tag {
-                        TYPE => 1,
-                        COFSYM => 0,
-                        _ => r.u32()?,
-                    };
-                    for _ in 0..if tag == CON { 0 } else { count } {
-                        kids.push(Self::level_at(self.told, b, r)?.map_or(u32::MAX, |l| l.0));
-                    }
-                    let l = match kids[it.at as usize..] {
-                        [] => 0,
-                        [l] if tag == TYPE => l,
-                        ref all if all.contains(&u32::MAX) => u32::MAX,
-                        ref all => {
-                            let row = all.iter().fold(0, |h, &l| step(h, l)) as usize % SEEN;
-                            if g.terms.list(List(lists[row])) != all || cfg!(antt_plain_way) {
-                                lists[row] = b.list(all).0;
-                            }
-                            lists[row]
-                        }
-                    };
-                    let key = [
-                        u64::from(tag) | u64::from(k.min(1 << 24)) << 7 | u64::from(outer) << 32,
-                        u64::from(count) << 32 | u64::from(l),
-                    ];
-                    let own = own.filter(|o| {
-                        o.outer == outer && matches!(tag, DATATY | ELIM | PATHCON | CON)
-                    });
-                    let keyed = own.is_none() && k < 1 << 24;
-                    let row = &mut seen[step(
-                        step(outer, k << 6 | u32::from(tag)),
-                        key[1] as u32 ^ (key[1] >> 31) as u32,
-                    ) as usize
-                        % SEEN];
-                    let mut found = *row;
-                    if keyed && found.key == key && found.node.places != 0 && !cfg!(antt_plain_way)
-                    {
-                        kids.truncate(it.at as usize);
-                        found.node.at = it.at;
-                    } else {
-                        found = Seen {
-                            key,
-                            ..self.reference(*it, [outer, k, count, l], kids, own)?
-                        };
-                        match tag {
-                            _ if !keyed || found.node.places == 0 => {}
-                            CON => *row = found,
-                            _ => new.push((i, found)),
-                        }
-                    }
-                    *it = found.node;
-                    self.need = self.need.max(found.scope);
-                    if found.scope > arity {
-                        (it.places, it.why, it.tm) = (0, SCOPE, 0);
-                    }
-                    if tag != TYPE && own.is_none() {
-                        let met = match tag {
-                            CON => crate::reads::LITERAL,
-                            ELIM => crate::reads::MARKS,
-                            _ => 0,
-                        };
-                        named.push((i, found.item | met));
-                        // (a declaration's flag goes by its own text: whatever it names may read symbols)
-                        self.flags |= SYM;
-                    }
-                    if tag != CON {
-                        continue;
-                    }
-                    count
-                }
-                EXT => {
-                    // its child is what stands inside the whole run of binders
-                    let (_, k) = (Self::name_at(self.told, b, r)?, r.back(i)?);
-                    let inside = nodes[k as usize];
-                    let run = inside.tag == EXT;
-                    kids.push(if run { kids[inside.at as usize] } else { k });
-                    it.n = if run { inside.n + 1 } else { 1 };
-                    0
-                }
-                RECTY | REC => {
-                    let mut names = Vec::new();
-                    for _ in 0..r.u32()? {
-                        names.push(Self::name_at(self.told, b, r)?);
-                        kid(r)?;
-                    }
-                    it.n = b.labels(&names).0;
-                    0
-                }
-                PROJ => {
-                    kid(r)?;
-                    it.n = Self::name_at(self.told, b, r)?.0;
-                    0
-                }
-                LET | PI | LAM | BIND | ILAM | CLAM | EXTLAM => {
-                    Self::name_at(self.told, b, r)?;
-                    match tag {
-                        LET => 3,
-                        PI => 2,
-                        _ => 1,
-                    }
-                }
-                PRFTYPE | INS | OUTS => 1,
-                THE | COFEQ | COFAND | COFOR | LAMP | EXTBODY => 2,
-                SUBTY => 3,
-                COE | FCOE | VTY => 4,
-                EXTAPP | SYS | TCOE | SPEC | HCOM | VIN | VPROJ | BOX | CAP => {
-                    let n = r.u32()?;
-                    let counted = match tag {
-                        EXTAPP => n >= 2,
-                        SYS => n % 2 == 0,
-                        TCOE => n >= 4,
-                        SPEC => n >= 1,
-                        HCOM | CAP => n >= 4 && n % 2 == 0,
-                        BOX => n >= 4 && n % 3 == 1,
-                        _ => n == if tag == VIN { 6 } else { 5 },
-                    };
-                    want(counted, CUT.0).map(|()| n)?
-                }
-                _ => return Err(CUT),
-            };
-            for _ in 0..count {
-                let k = r.back(i)?;
-                want_node(todo, k, &nodes[k as usize], true);
-                kids.push(k);
-            }
-            it.len = kids.len() as u32 - it.at;
-            let ks = &kids[it.at as usize..];
-            let raw = |k: usize| &nodes[ks[k] as usize];
-            let part = |x: &Raw, k: usize| &nodes[kids[x.at as usize + k] as usize];
-            let at = |k: usize, place: u8| raw(k).places & place != 0;
-            // a bound position: a `Bind` must stand there
-            let bound =
-                |k: usize, place: u8| raw(k).tag == BIND && part(raw(k), 0).places & place != 0;
-            let all = |from: usize, place: u8| (from..ks.len()).all(|k| at(k, place));
-            let (n, ends) = (ks.len(), || at(0, R) && at(1, R));
-            it.places = match tag {
-                CON if it.places == 0 => 0,
-                LAM | ILAM | CLAM | EXTLAM | PROJ | INS | OUTS | CON | RECTY | REC => {
-                    term(all(0, T))
-                }
-                PI => either(all(0, T), at(0, D) && at(1, K)),
-                LET => either(at(0, K) && all(1, T), at(0, K) && at(1, T) && at(2, K)),
-                THE => term(at(0, K) && at(1, T)),
-                PRFTYPE if at(0, PHI) => D,
-                COFEQ if ends() => PHI | N,
-                COFAND | COFOR if all(0, PHI) => PHI | N,
-                LAMP => term(at(0, PHI) && at(1, T)),
-                SUBTY => either(false, at(0, K) && at(1, PHI) && at(2, T)),
-                SYS if (0..n).step_by(2).all(|k| at(k, PHI)) => {
-                    let parts = |place| (1..n).step_by(2).all(|k| at(k, place));
-                    either(parts(T), parts(K))
-                }
-                EXT if raw(0).tag == EXTBODY => {
-                    let (family, faces) = (part(raw(0), 0), part(raw(0), 1));
-                    term(family.places & faces.places & T != 0 && faces.tag == SYS)
-                }
-                EXTAPP => term(at(0, T) && all(1, R)),
-                COE | FCOE => term(ends() && bound(2, T) && at(3, T)),
-                TCOE => term(ends() && bound(2, S) && all(3, T)),
-                SPEC if raw(0).tag == DATATY && all(0, T) => S,
-                HCOM | CAP | BOX if ends() && at(2, T) && at(3, T) => {
-                    let width = if tag == BOX { 3 } else { 2 };
-                    let tube = |k| at(k, PHI) && bound(k + 1, T) && (width == 2 || at(k + 2, T));
-                    term((4..n).step_by(width).all(tube))
-                }
-                VTY | VIN | VPROJ => term(at(0, R) && all(1, T)),
-
-                _ => 0,
-            };
-            // Variables of other classes than terms: bound here, or asked for.
-            self.cube |= match tag {
-                PRFTYPE | COFAND | COFOR | LAMP | SUBTY | SYS => (0..n).any(|k| raw(k).tag == VAR),
-                INS | OUTS => false,
-                _ => tag >= COFEQ,
-            };
-            (it.own, it.why) = (0..n).fold((it.own, it.why), |(own, why), k| {
-                (own.max(raw(k).own), why.max(raw(k).why))
-            });
-        }
-        Ok(())
-    }
-
-    /// Builds the roots and what they need, of the nodes that may stand somewhere.
-    fn build(&mut self, roots: &[u32]) {
-        let Buffers {
-            nodes,
-            kids,
-            todo,
-            order,
-            ops,
-            spine,
-            pen,
-            seen,
-            new,
-            ..
-        } = &mut *self.buf;
-        let (terms, b) = (&self.g.terms, &mut self.g.terms.build(pen));
-        b.hold();
-        roots
+    /// Values side by side that are no object.
+    #[inline(always)]
+    pub(crate) fn raw<const N: usize>(&mut self, values: [Val; N]) -> Run<'h> {
+        let at = self.top;
+        self.heap_room(at + N);
+        values
             .iter()
-            .for_each(|&k| want_node(todo, k, &nodes[k as usize], true));
-        let bits = |(k, &word): (u32, &u64)| Bits(word).map(move |bit| 64 * k + bit);
-        order.clear();
-        order.extend((0..).zip(&*todo).flat_map(bits));
-        for i in order.iter().map(|&i| i as usize) {
-            let it = nodes[i];
-            let part = |x: &Raw, k: usize| &nodes[kids[x.at as usize + k] as usize];
-            ops.clear();
-            let made = match it.tag {
-                _ if it.places == 0 => 0,
-                APP => {
-                    spine.resize(spine.len().max(it.n as usize + 1), 0);
-                    let ops = &mut spine[..=it.n as usize];
-                    let (mut head, mut whole) = (&it, true);
-                    for op in ops[1..].iter_mut().rev() {
-                        (*op, head) = (nodes[head.len as usize].tm, &nodes[head.at as usize]);
-                        whole &= *op != 0;
-                    }
-                    ops[0] = head.tm;
-                    if whole && head.tm != 0 {
-                        b.node(APP, 0, ops)
-                    } else {
-                        0
-                    }
-                }
-                TYPE | DEF | DATATY | ELIM | PATHCON | RECORDTY | COFSYM => b.node(
-                    it.tag,
-                    it.n as u8,
-                    &kids[it.at as usize..][..it.len as usize],
-                ),
-                tag => {
-                    let ks = &kids[it.at as usize..][..it.len as usize];
-                    let inside = |k: u32| {
-                        Some(&nodes[k as usize]).map(|x| if x.tag == BIND { part(x, 0) } else { x })
-                    };
-                    let body = ks.last().and_then(|&k| inside(k)).map_or(0, |x| x.tm);
-                    match tag {
-                        LAM | ILAM | CLAM | LAMP => {
-                            let (n, inner) = terms.lams(Tm(body));
-                            ops.extend([n + 1, inner.0]);
-                        }
-                        RECTY | REC | PROJ | CON | EXT => ops.push(it.n),
-                        _ => {}
-                    }
-                    let from = ops.len();
-                    if tag == EXT {
-                        let (family, faces) = (
-                            part(&nodes[ks[0] as usize], 0),
-                            part(&nodes[ks[0] as usize], 1),
-                        );
-                        let faces = &kids[faces.at as usize..][..faces.len as usize];
-                        ops.extend(
-                            [family.tm]
-                                .into_iter()
-                                .chain(faces.iter().map(|&k| nodes[k as usize].tm)),
-                        );
-                    } else {
-                        ops.extend(ks.iter().filter_map(|&k| inside(k)).map(|x| x.tm));
-                    }
-                    // a proof variable may stand nowhere: the mask tells, or else the walk
-                    let proof = tag == LAMP || tag == PI && nodes[ks[0] as usize].tag == PRFTYPE;
-                    let exact = terms.flags(Tm(body)) & FUZZY == 0;
-                    self.cube |= proof && !exact;
-                    match tag {
-                        _ if ops[from..].contains(&0)
-                            || proof && exact && terms.mask(Tm(body)) & 1 == 1 =>
-                        {
-                            0
-                        }
-                        SPEC => b.app(Tm(ops[0]), words_as(&ops[1..])).0,
-                        _ => b.node(tag, 0, ops),
-                    }
-                }
-            };
-            // (these copy what other nodes may copy too)
-            let copied = match it.tag {
-                APP => it.n as usize,
-                EXT => ops.len(),
-                _ => 0,
-            };
-            self.meter
-                .tick_steps(copied.saturating_sub(MAX_ARGS) as u64);
-            nodes[i].tm = made;
-            if made == 0 {
-                nodes[i].places = 0;
+            .enumerate()
+            .for_each(|(k, v)| self.word(at + k).set(v.0));
+        self.top += N;
+        Run(&self.heap.all()[at..at + N])
+    }
+
+    /// So many words that are no object.
+    pub(crate) fn zeros(&mut self, n: usize) -> Run<'h> {
+        self.heap_room(self.top + n);
+        let all = &self.heap.all()[self.top..self.top + n];
+        all.iter().for_each(|word| word.set(0));
+        self.top += n;
+        Run(all)
+    }
+
+    #[cfg(all(test, target_pointer_width = "64", not(antt_plain_way)))]
+    pub(crate) fn zeros_unwritten(&mut self, n: usize) {
+        self.top += n;
+    }
+
+    // The stack.
+
+    #[inline(always)]
+    pub(crate) fn slot(&self, at: usize) -> &'h Cell<u64> {
+        self.stack.at(at)
+    }
+
+    #[inline(always)]
+    pub(crate) fn stack(&self) -> Stack<'h> {
+        Stack(self.stack)
+    }
+
+    #[inline(always)]
+    pub fn get(&self, env: Env, ix: u32) -> Val {
+        self.stack().get(env, ix)
+    }
+
+    #[inline(always)]
+    pub fn push(&mut self, v: Val) {
+        self.slot(self.sp).set(v.0);
+        self.raise_sp(self.sp.wrapping_add(1));
+    }
+
+    #[inline(always)]
+    pub(crate) fn raise_sp(&mut self, to: usize) {
+        self.sp = to;
+        if to > self.high {
+            if to > self.ends[1].0 {
+                limit(self.ends[1].1)
             }
-        }
-        for (i, found) in new.drain(..).filter(|x| nodes[x.0 as usize].tm != 0) {
-            let [a, levels] = found.key;
-            let (outer, k, tag) = ((a >> 32) as u32, a as u32 >> 7, a as u32 & 63);
-            let row = step(
-                step(outer, k << 6 | tag),
-                levels as u32 ^ (levels >> 31) as u32,
-            );
-            seen[row as usize % SEEN] = Seen {
-                node: nodes[i as usize],
-                ..found
-            };
+            self.high = to;
+            self.pay_rent(1, to);
         }
     }
 
-    /// Node `k` as a root at this place, under the variables of `self.buf.scope` if it keeps them, `depth` in number.
-    fn root(&mut self, k: u32, place: u8, depth: usize, own: u32) -> Res<Tm> {
-        let it = self.buf.nodes[k as usize];
-        // (in a constructor's face the grammar of boundary terms speaks first)
-        let why = |why| match why {
-            0 | UNBOUND if own > 0 => WHY[usize::from(SIGNATURE)],
-            _ => WHY[usize::from(why)],
-        };
-        want(it.places & place != 0, why(it.why))?;
-        want(
-            it.own <= own,
-            WHY[usize::from(if own == 0 { UNKNOWN } else { SIGNATURE })],
-        )?;
-        let t = Tm(it.tm);
-        want(self.g.terms.loose(t) as usize <= depth, why(UNBOUND))?;
-        if self.cube || it.tag == VAR || cfg!(antt_plain_way) {
-            self.buf.scope.bound.truncate(depth);
-            (self.buf.scope.bound.len()..depth).for_each(|_| self.buf.scope.push(Class::Term));
-            let last = || self.buf.scope.bound.iter().rev().take(64).rev();
-            let of = |class| last().fold(0, |w, x| w << 1 | u64::from(x.0 == class));
-            self.buf.scope.window = [of(Class::Dim), of(Class::Cof)];
-            let walked = self.buf.scope.walk(self.g, self.meter, t, place);
-            match own > 0 && place == T {
-                true => self.faces = self.faces.and(walked),
-                false => walked.map_err(|_| No(why(0)))?,
-            }
-        }
-        self.flags |= self.g.terms.flags(t);
-        Ok(t)
+    #[inline(always)]
+    pub(crate) fn memory(&self) -> Room<'h> {
+        self.stack
     }
 
-    fn tele(&mut self, tele: &[u32], depth: usize) -> Res<Tele> {
-        (tele.iter().zip(depth..))
-            .map(|(&k, d)| self.root(k, T, d, 0))
-            .collect()
-    }
-
-    fn terms(&mut self, ks: &[u32], depth: usize) -> Res<Tele> {
-        ks.iter().map(|&k| self.root(k, T, depth, 0)).collect()
-    }
-
-    /// `ty`: the nodes that make a definition's interface.
-    fn item(&mut self, outer: u32, ty: &[u32], decl: Decl) -> Item {
-        let mentions = self.kept(ty, !ty.is_empty());
-        Item {
-            outer: outer.into(),
-            mentions,
-            flags: self.flags,
-            decl,
+    /// Room for a frame of lowered code from this place on.
+    #[inline(always)]
+    pub(crate) fn frame_room(&mut self, from: usize) {
+        if from + 2 * MOST_SLOTS as usize > self.high {
+            let sp = self.sp;
+            self.raise_sp(from + 2 * MOST_SLOTS as usize);
+            self.sp = sp;
         }
     }
 
-    pub fn def(&mut self, r: &mut Reader<'b>, outer: u32) -> Res<Item> {
-        self.nodes(r, None)?;
-        let (levels, rank, kind, first) = (r.texts()?, r.rank()?, r.u8()?, self.root_number(r)?);
-        want(kind <= 5, CUT.0)?;
-        self.holds = kind == 5;
-        if kind == 3 {
-            want(levels == 0, "InvalidSeal")?;
-            let [bound] = self.closed([(first, PHI)], 0)?;
-            self.flags |= SYM;
-            return Ok(self.item(
-                outer,
-                &[first],
-                Decl::Symbol(Symbol {
-                    bound,
-                    rank: [(rank >> 64) as u64, rank as u64],
-                    derived: OnceLock::new(),
-                }),
-            ));
+    /// Counts words that are held outside the heap as if they lay in it.
+    pub(crate) fn charge(&mut self, words: usize) {
+        if self.top + words > self.ends[0].0 {
+            limit(self.ends[0].1)
         }
-        let (ty, body) = if kind == 0 {
-            let [ty, body] = self.closed([(first, K), (self.root_number(r)?, T)], levels)?;
-            (ty, Body::Defined(body))
-        } else {
-            (
-                self.closed([(first, K)], levels)?[0],
-                [Body::Axiom, Body::Sealed, Body::Late][usize::from(kind) / 2],
-            )
-        };
-        // (a body that comes later may read symbols, and all others are to look the same)
-        self.flags |= SYM;
-        let (gift, (native, face, shape)) =
-            ((body == Body::Late).then(Box::default), Default::default());
-        let def = Def {
-            levels,
-            ty,
-            body,
-            rank: [(rank >> 64) as u64, rank as u64],
-            gift,
-            native,
-            face,
-            shape,
-        };
-        // (of a seal, not what it hides)
-        let whole = self.buf.nodes[first as usize];
-        let parts = match whole.tag {
-            SUBTY if body == Body::Sealed => {
-                let [a, face, term] = [0, 1, 2].map(|k| self.buf.kids[whole.at as usize + k]);
-                self.opening = Some([face, term]);
-                [a, face]
-            }
-            _ => [first; 2],
-        };
-        Ok(self.item(outer, &parts, Decl::Def(def)))
+        self.ends[0].0 -= words;
+        self.ready = self.ready.min(self.ends[0].0);
+        self.charged += words;
     }
 
-    /// The level names' number and the universe.
-    fn universe(&mut self, r: &mut Reader) -> Res<(u32, Res<Level>)> {
-        let (arity, l) = (
-            r.texts()?,
-            Self::level(&mut self.g.terms.build(&mut self.buf.pen), r)?,
-        );
-        let scoped = |l| {
-            want(
-                self.g.terms.level_scope(l) <= arity,
-                WHY[usize::from(SCOPE)],
-            )
-            .map(|()| l)
-        };
-        Ok((arity, l.ok_or(No(WHY[usize::from(LARGE)])).and_then(scoped)))
+    pub(crate) fn put_code(&mut self, words: &[u64]) -> usize {
+        let at = self.code;
+        if at + words.len() > self.text.all().len() {
+            limit(end_of(self.text.all().len(), STACK as u64 / 4))
+        }
+        self.code += words.len();
+        (words.iter().zip(at..)).for_each(|(&w, at)| self.text.at(at).set(w));
+        at
     }
 
-    pub fn record(&mut self, r: &mut Reader<'b>, outer: u32) -> Res<Item> {
-        self.nodes(r, None)?;
-        let (levels, universe) = self.universe(r)?;
-        let mut tele = || r.list(|r| Ok((r.text()?, self.root_number(r)?)));
-        let (params, fields) = (tele()?, tele()?);
-        let (names, roots): (Vec<_>, Vec<_>) = params.iter().chain(&fields).copied().unzip();
-        let mut b = self.g.terms.build(&mut self.buf.pen);
-        let names = Vec::from_iter(names.iter().map(|s| b.name(s.as_bytes())));
-        let labels = b.labels(&names[params.len()..]);
-        drop(b);
-        let mut seen = Set::default();
-        want(
-            names.iter().all(|&n| seen.insert(n)),
-            WHY[usize::from(SIGNATURE)],
-        )?;
-        let (universe, np) = (universe?, params.len());
-        self.build_under(&roots, levels, None)?;
-        let (params, fields) = (self.tele(&roots[..np], 0)?, self.tele(&roots[np..], np)?);
-        let record = Record {
-            levels,
-            universe,
-            params,
-            labels,
-            fields,
-            derived: OnceLock::new(),
-        };
-        Ok(self.item(outer, &[], Decl::Record(Box::new(record))))
+    /// What was pushed since `sp` was `from`.
+    #[inline(always)]
+    pub fn pushed(&self, from: usize) -> Run<'h> {
+        Run(&self.stack.all()[from..self.sp])
     }
 
-    /// `id`: the place in the table that the item is to have.
-    pub fn data(&mut self, r: &mut Reader<'b>, outer: u32, id: ItemId) -> Res<Item> {
-        self.nodes(r, Some(outer))?;
-        let ((arity, universe), count, mut roots) =
-            (self.universe(r)?, self.buf.nodes.len(), Vec::new());
-        let mut root = |r: &mut Reader| r.below(count).inspect(|&k| roots.push(k));
-        let params = r.list(|r| r.text().and_then(|_| root(r)))?;
-        let sorts = r.list(|r| r.list(|r| r.text().and_then(|_| root(r))))?;
-        let cons = r.list(|r| {
-            let fields = r.list(|r| match (r.u8()?, r.text()?) {
-                (0, _) => Ok(RawField::Ext(root(r)?)),
-                (1, _) => {
-                    let doms = r.list(|r| r.text().and_then(|_| root(r)))?;
-                    Ok(RawField::Rec(doms, r.u32()?, r.list(&mut root)?))
-                }
-                _ => Err(CUT),
-            })?;
-            let (sort, indices, dims, boundary) =
-                (r.u32()?, r.list(&mut root)?, r.texts()?, r.list(&mut root)?);
-            want(boundary.len().is_multiple_of(2), CUT.0)?;
-            Ok(RawCon {
-                fields,
-                sort,
-                indices,
-                dims,
-                boundary,
-            })
-        })?;
-        let known = |sort: u32| (sort as usize) < sorts.len();
-        let field = |f: &RawField| !matches!(*f, RawField::Rec(_, sort, _) if !known(sort));
-        let sorted = cons
-            .iter()
-            .all(|c| known(c.sort) && c.fields.iter().all(field));
-        want(sorted && !sorts.is_empty(), WHY[usize::from(SIGNATURE)])?;
-        let universe = universe?;
-        let shapes = Vec::from_iter(cons.iter().map(|c| (c.fields.len() as u32, c.dims > 0)));
-        let first_con = self.g.new_cons(DataId(id.0), &shapes);
-        self.cube |= cons.iter().any(|c| c.dims > 0);
-        let own = Own {
-            outer,
-            id: id.0,
-            levels: arity,
-            sorts: sorts.len() as u32,
-            cons: &shapes,
-            first: first_con.0,
-        };
-        self.build_under(&roots, arity, Some(&own))?;
-        let np = params.len();
-        let params = self.tele(&params, 0)?;
-        let sort = |s: &RawTele| {
-            Ok(Sort {
-                indices: self.tele(s, np)?,
-            })
-        };
-        let sorts: Box<[Sort]> = sorts.iter().map(sort).collect::<Res<_>>()?;
-        let mut all = Vec::new();
-        for (c, k) in cons.iter().zip(0..) {
-            let (mut depth, mut fields) = (np, Vec::new());
-            for f in &c.fields {
-                fields.push(match f {
-                    &RawField::Ext(ty) => {
-                        depth += 1;
-                        Field::Ext(self.root(ty, T, depth - 1, 0)?)
-                    }
-                    RawField::Rec(doms, sort, indices) => Field::Rec {
-                        indices: self.terms(indices, depth + doms.len())?,
-                        doms: self.tele(doms, depth)?,
-                        sort: *sort,
-                    },
-                });
-            }
-            let indices = self.terms(&c.indices, depth)?;
-            let terms = np + fields.len();
-            (self.buf.scope.bound.len()..terms).for_each(|_| self.buf.scope.push(Class::Term));
-            self.buf.scope.bound.truncate(terms);
-            (0..c.dims).for_each(|_| self.buf.scope.push(Class::Dim));
-            let depth = terms + c.dims as usize;
-            let face = |&[p, m]: &[u32; 2]| {
-                Ok([
-                    self.root(p, PHI, depth, k + 1)?,
-                    self.root(m, T, depth, k + 1)?,
-                ])
-            };
-            let boundary = c
-                .boundary
-                .as_chunks()
-                .0
-                .iter()
-                .map(face)
-                .collect::<Res<_>>()?;
-            self.buf.scope.bound.truncate(terms);
-            all.push(Con {
-                fields: fields.into(),
-                sort: c.sort,
-                indices,
-                dims: c.dims,
-                boundary,
-            });
-        }
-        let data = Data {
-            levels: arity,
-            universe,
-            params,
-            cons: all.into(),
-            sorts,
-            first_con,
-            derived: OnceLock::new(),
-        };
-        Ok(self.item(outer, &[], Decl::Data(Box::new(data))))
+    pub(crate) fn between(&self, from: usize, to: usize) -> Run<'h> {
+        Run(&self.stack.all()[from..to])
     }
-}
 
-/// Takes in the names and levels of the parts that are left, and nothing else. `met`: how many stood before them.
-pub fn skim(g: &Globals, pen: &mut Pen, told: &mut Told, met: [usize; 2], r: &mut Reader) -> Res {
-    let b = &mut g.terms.build(pen);
-    let numbers = |r: &mut Reader, n: u64| (0..n).try_for_each(|_| r.rank().map(drop));
-    let run = |r: &mut Reader| r.uint().and_then(|n| numbers(r, n));
-    let tele = |r: &mut Reader| r.list(|r| r.text().and_then(|_| numbers(r, 1))).map(drop);
-    told.met = met;
-    while !r.0.is_empty() {
-        let part = r.u8()?;
-        match part {
-            0 => numbers(r, 1).and_then(|()| r.text().map(drop))?,
-            6 | 7 => r.text().and_then(|_| numbers(r, u64::from(part) - 5))?,
-            8 => numbers(r, 1)?,
-            1..=5 | 9 | 17..=20 => numbers(r, u64::from(part != 5))?,
-            _ => return Err(CUT),
-        }
-        for _ in 0..if matches!(part, 0 | 6..=8) {
-            0
-        } else {
-            r.uint()?
-        } {
-            let tag = r.u8()?;
-            let mut name = |r: &mut Reader| Loader::name_at(told, b, r).map(drop);
-            match tag {
-                TYPE => _ = Loader::level_at(told, b, r)?,
-                DEF | RECORDTY | DATATY | ELIM | PATHCON => {
-                    numbers(r, 1 + u64::from(!matches!(tag, DEF | RECORDTY)))?;
-                    r.list(|r| Loader::level_at(told, b, r))?;
-                }
-                RECTY | REC => _ = r.list(|r| name(r).and_then(|()| numbers(r, 1)))?,
-                PROJ => numbers(r, 1).and_then(|()| name(r))?,
-                LET | PI => name(r).and_then(|()| numbers(r, 2 + u64::from(tag == LET)))?,
-                LAM | BIND | ILAM | CLAM | EXT | EXTLAM => name(r).and_then(|()| numbers(r, 1))?,
-                LIT => _ = (r.bytes()?, r.bytes()?),
-                CON => numbers(r, 2).and_then(|()| run(r))?,
-                ITYPE | I0 | I1 | COFTYPE | COFTOP | COFBOT | PRF => {}
-                VAR | COFSYM | PRFTYPE | INS | OUTS => numbers(r, 1)?,
-                THE | APP | COFEQ | COFAND | COFOR | LAMP | EXTBODY | STATED => numbers(r, 2)?,
-                SUBTY => numbers(r, 3)?,
-                COE | FCOE | VTY => numbers(r, 4)?,
-                EXTAPP | SYS | TCOE | HCOM | VIN | VPROJ | BOX | CAP | SPEC => run(r)?,
-                _ => return Err(CUT),
-            }
-        }
-        match part % 16 {
-            1 => {
-                let kind = (r.texts()?, r.rank()?, r.u8()?).2;
-                numbers(r, 1 + u64::from(kind == 0))?
-            }
-            2 | 3 => {
-                r.texts()?;
-                numbers(r, 1)?;
-                r.list(|r| numbers(r, 2))?;
-                tele(r)?;
-                if part % 16 == 3 {
-                    tele(r)?;
-                    continue;
-                }
-                r.list(tele)?;
-                let field = |r: &mut Reader| match (r.u8()?, r.text()?) {
-                    (0, _) => numbers(r, 1),
-                    _ => tele(r).and_then(|()| numbers(r, 1)).and_then(|()| run(r)),
-                };
-                r.list(|r| {
-                    r.list(field)?;
-                    numbers(r, 1).and_then(|()| run(r))?;
-                    r.texts().and_then(|_| run(r))
-                })?;
-            }
-            4 | 9 => numbers(r, 1)?,
-            5 => {
-                let kind = (run(r)?, r.texts()?, r.u8()?).2;
-                numbers(r, 2 + u64::from(kind == 2))?
-            }
-            _ => {}
+    /// An environment of these values, the outermost first. Whoever asks puts `sp` back.
+    #[inline(always)]
+    pub fn frame(&mut self, lv: Lenv, values: impl IntoIterator<Item = Val>) -> Env {
+        let from = self.sp;
+        values.into_iter().for_each(|v| self.push(v));
+        self.meter.words(self.sp - from);
+        Env { top: self.sp, lv }
+    }
+
+    /// One more variable, on an environment that is on top of the stack.
+    #[inline(always)]
+    pub fn bind(&mut self, env: Env, v: Val) -> Env {
+        assert!(env.top == self.sp);
+        self.push(v);
+        Env {
+            top: self.sp,
+            ..env
         }
     }
-    Ok(())
-}
 
-pub fn extension(name: &[u8]) -> Option<Extension> {
-    match name {
-        b"nat" => Some(Extension::Nat),
-        b"char" => Some(Extension::Char),
-        b"string" => Some(Extension::String),
-        _ => None,
-    }
-}
-
-/// The literal, if it is canonical.
-fn literal(b: &mut Builder, x: Extension, payload: &[u8], sym: u8) -> Option<Tm> {
-    match x {
-        Extension::Nat if payload.last() == Some(&0) => None,
-        Extension::Nat => {
-            let digit = |c: &[u8]| c.iter().rev().fold(0, |w, &b| w << 8 | u64::from(b));
-            if payload.len() <= 8 && digit(payload) < SMALL {
-                return Some(b.mk(Node::Nat(digit(payload))));
-            }
-            let digits = Vec::from_iter(payload.chunks(4).map(|c| digit(c) as u32));
-            Some(b.mk(Node::Big(&digits)))
+    /// The same in the checker's part. Whoever asks puts `cp` back.
+    pub fn cx_bind(&mut self, env: Env, v: Val) -> Env {
+        assert!(env.top == self.cp);
+        if self.cp + 1 >= self.context {
+            limit(end_of(self.stack.all().len(), STACK as u64))
         }
-        Extension::Char => {
-            let mut chars = str::from_utf8(payload).ok()?.chars();
-            let c = chars.next().filter(|_| chars.next().is_none())?;
-            Some(b.mk_flagged(Node::Char(c), sym))
-        }
-        Extension::String => {
-            str::from_utf8(payload).ok()?;
-            let s = b.name(payload);
-            Some(b.mk_flagged(Node::Str(s), sym))
+        self.slot(self.cp).set(v.0);
+        self.cp += 1;
+        Env {
+            top: self.cp,
+            ..env
         }
     }
-}
 
-#[cfg(all(test, target_pointer_width = "64"))]
-mod tests {
-    use super::*;
-    use std::panic::{AssertUnwindSafe, catch_unwind};
+    // Levels.
 
-    #[test]
-    fn no_count_passes_its_bits() {
-        let full = |work: &mut dyn FnMut() -> Res| {
-            let met = catch_unwind(AssertUnwindSafe(work));
-            met.is_err_and(|it| it.downcast_ref() == Some(&Limit::Rows))
-        };
-        // (zeros that are not touched take no memory)
-        let mut frame = vec![0; (1 << 31) + 8];
-        frame[..5].copy_from_slice(&[128, 128, 128, 128, 4]);
-        assert!(full(&mut || Reader(&frame).texts().map(drop)));
-        assert_eq!(Reader(&frame[..1 << 10]).texts(), Err(CUT));
-        frame[4] = 8;
-        let g = Globals::new(1 << 16);
-        let (mut buf, mut told, mut meter) = Default::default();
-        let mut l = Loader::new(&g, &mut buf, &mut told, &mut meter, 0);
-        assert!(full(&mut || l.nodes(&mut Reader(&frame), None)));
+    pub fn inst_levels(&mut self, ls: Levels, args: Levels) -> Levels {
+        let made = self.terms.build(&mut self.pen).inst_levels(ls, args);
+        self.count_levels(self.terms.levels(made), args);
+        made
+    }
+
+    pub fn inst_level(&mut self, l: Level, args: Levels) -> Level {
+        let made = self.terms.build(&mut self.pen).inst_level(l, args);
+        self.count_levels(&[made], args);
+        made
+    }
+
+    pub fn level_max(&mut self, a: Level, b: Level) -> Level {
+        let made = self.terms.build(&mut self.pen).level_max(a, b);
+        self.count_levels(&[made], Levels::NONE);
+        made
+    }
+
+    /// By their size, whether they were made now or found.
+    #[inline(always)]
+    pub fn count_levels(&mut self, made: &[Level], args: Levels) {
+        let words: usize = made.iter().map(|&l| self.terms.level_words(l).len()).sum();
+        if words >= 64 {
+            let each = 1 + self.terms.levels(args).len() / 16;
+            self.meter.tick(words as u64 / 64 * each as u64);
+        }
     }
 }

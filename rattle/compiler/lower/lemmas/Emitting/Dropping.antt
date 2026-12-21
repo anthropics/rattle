@@ -1,212 +1,342 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The arms of a coroutine's `drop`, one for each state.
+-- An intrinsic's expansion is what the code puts together from its parts.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-use Rattle.body.specs.Coroutines as plan
-from Rattle.body.specs.Lowering use single, ◌+++◌, ◌≔◌
-from Rattle.body.specs.Meaning use body_at, numbers
-from Rattle.body.specs.Storage use awaits_in, within
-use Rattle.body.specs.Syntax
-from Rattle.body.types use handle-Body, handle-Variable as Variable, statement-Await as Await
-from Rattle.lower.specs.Internal.Emitting use Gives, IsNested, Refuses, Stays
-from Rattle.lower.specs.Internal.Framing use AreDeclared, cancel_body, planned
-from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang, number, tables
-from Rattle.lower.specs.Internal.Walking use in_front
-from Rattle.lower.specs.Lemmas.Emitting.Nesting use arms_in_front, in_front-push
-from Rattle.lower.specs.Lemmas.Emitting.Plans use
-    await_of, framed, lists_awaits, still_has_frame, still_planned
-from Rattle.lower.specs.Lemmas.Emitting.Polling use IsNumbered, await_is_numbered, cancel_is_nested
-from Rattle.lower.specs.Lemmas.Lists use as_given
-from Rattle.lower.specs.Lemmas.Machines use cancel_next
-from Rattle.lower.specs.Lemmas.Sequences use
-    fails_first, keeps_back, kept_fits, refuses_more, refuses_sooner, stays_then
-from Rattle.lower.types use
-    context-Error as Error, emitter-Emitter as Emitter, emitter-frame-Frame as Frame
-from Rattle.mir.specs.Bodies use Body, arms_with, body_of
-from Rattle.mir.specs.Types.BodyArm use Arm
-from RattleGenerated.Prelude use Ok
-from RattleLanguage.Options use bind, is_some
+from Prim.Native.Nat use suc, suc as the-suc, zero, ℕ
+from Rattle.base.specs.Text use Text
+use Rattle.body.specs.Intrinsics as it
+from Rattle.body.specs.Intrinsics use Intrinsic, drops, expand, gives, nothing
+from Rattle.lower.specs.Internal.Emitting use Expands, Keeps, SetsArguments, Writes, expansion
+from Rattle.lower.specs.Internal.Expanding use
+    IsTypeArgument, allows, allows_by, erased_pairs, operation_of, table_for, value_of
+from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang
+from Rattle.lower.specs.Internal.Vectors use on_lanes_in, vector_of
+from Rattle.lower.specs.Known use Known, known_of
+from Rattle.lower.specs.Lang use intrinsic_named, values
+from Rattle.lower.specs.Lemmas.Emitting.Names use IsNoneOf, names_of, otherwise
+from Rattle.lower.specs.Lemmas.Emitting.Scenes use cursor_is
+from Rattle.lower.specs.Lemmas.Lists use by_test
+from Rattle.lower.specs.Lemmas.Sequences use kept_fits, names_stay, writes_as, writes_later
+from Rattle.lower.types use emitter-Emitter as Emitter
+from Rattle.mir.specs.Meaning use generic_arg_of, operand_of, option_of, ty_of
+from Rattle.mir.types use ty-Ty as mir-Ty
+from Rattle.types.types use lang-LangItem as LangItem, table-Ty as Ty
+from RattleLanguage.Options use bind
 use RattleLanguage.Syntax as Mir
-from RattleLemmas.Options use IsSome
-from RattleLemmas.Proofs.Lists.Parts use drop_next
-from RattleLemmas.Quantifiers use All, Contains
-from native.List use drop, get_or, get_or_irrel, length
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some, some as Some
+from RattleLanguage.Syntax use skip, ◌⨾◌
+from RattleLemmas.Proofs.Lists.Maps use get_elem?-map
+from RattleLemmas.Proofs.Tests use eqb-suc-suc, not-eqb_of_ne, not-eqb_of_ne as eqb-zero-suc
+from RattleLemmas.Text use codes
+from native.Bool use eqb
+from native.List use get_elem?, length, length-map, take
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], map, map-map, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use
+    Option, Option as prelude-Option, map as option_map, none, none as None, some, some as Some
 from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (s : Scene) (c : Syntax.Coroutine) where
-  abbrev pub states : List (List ℕ × Syntax.Body)
-  states =
-      (plan.parameters (lang s) c, c.on_cancel) ∷ plan.awaits (Syntax.statements c.function.body)
+-- Unlike `eqb`, it computes on the length of a list whose end is unknown.
+abbrev is_count : ℕ → ℕ → Bool
+is_count zero zero = true
+is_count (suc m) (suc n) = is_count m n
+is_count _ _ = false
 
-  abbrev pub cancels : Option Mir.Arms
-  cancels = plan.cancel_from (lang s) c 0 states
+eqb-is_count : (m n : ℕ) → eqb m n ≡ is_count m n
+eqb-is_count zero zero = refl
+eqb-is_count zero (suc n) = eqb-zero-suc 0 (the-suc n) omega
+eqb-is_count (suc m) zero = not-eqb_of_ne (the-suc m) 0 omega
+eqb-is_count (suc m) (suc n) = eqb-suc-suc m n ∙ eqb-is_count m n
 
-  -- These arms are written, and those from `state` on remain.
-  abbrev pub HasArms : List Arm → (state : ℕ) → List (List ℕ × Syntax.Body) → Type 0
-  HasArms arms state rest =
-      cancels ≡ bind (plan.cancel_from (lang s) c state rest) λ others. some (in_front arms others)
+-- What the code has read before it goes by the name.
+pub record Parts : Type 0 where
+  pub ty : prelude-Option Mir.Ty
+  pub other : prelude-Option Mir.Ty
+  -- `ty`, if there is no other generic argument.
+  pub only : prelude-Option Mir.Ty
+  pub a : prelude-Option Mir.Operand
+  pub b : prelude-Option Mir.Operand
+  pub c : prelude-Option Mir.Operand
+  pub argument : ℕ → prelude-Option Mir.GenericArg
+  pub operands : List Mir.Operand
 
-  no_arms : HasArms [] 0 states
-  no_arms = as_given cancels
+-- Not one that `intrinsic` itself has an arm for.
+abbrev is_other : prelude-Option Intrinsic → Bool
+is_other (Some (it.abort _)) = false
+is_other (Some it.load) = false
+is_other (Some it.store) = false
+is_other (Some it.load_unaligned) = false
+is_other (Some it.store_unaligned) = false
+is_other (Some it.reread) = false
+is_other (Some it.drop_in_place) = false
+is_other (Some it.drop_from) = false
+is_other (Some it.is_same) = false
+is_other (Some it.table_of) = false
+is_other (Some (it.bulk _)) = false
+is_other _ = true
 
-  mod _ (arms : List Arm) (state : ℕ) (kept : List ℕ) (on_cancel : Syntax.Body)
-      (rest : List (List ℕ × Syntax.Body))
-      (so_far : HasArms arms state ((kept, on_cancel) ∷ rest)) where
-    next_arm : (inner : Body)
-        → cancel_body s c kept on_cancel ≡ some (body_of inner)
-        → HasArms (arms ++ [ record { keys = [ state ]; body = inner } ]) (state + 1) rest
-    next_arm inner gives =
-        so_far
-        ∙ ap (λ it. bind it λ others. some (in_front arms others))
-            (cancel_next s c state kept on_cancel rest
-              ∙ ap
-                  (λ it. bind it λ body.
-                    bind (plan.cancel_from (lang s) c (state + 1) rest)
-                      λ others. some (Mir.arm [ state ] body others))
-                  gives)
-        ∙ one_more (plan.cancel_from (lang s) c (state + 1) rest)
-      where
-        one_more : (later : Option Mir.Arms)
-            → bind
-                (bind later λ others. some (Mir.arm [ state ] (body_of inner) others))
-                (λ others. some (in_front arms others))
-              ≡ bind later λ others.
-                some (in_front (arms ++ [ record { keys = [ state ]; body = inner } ]) others)
-        one_more none = refl
-        one_more (some others) =
-            rw (in_front-push arms (record { keys = [ state ]; body = inner }) others)
+mod _ (drop_trait cursor to : ℕ) where
+  abbrev given : {A : Type 0} → prelude-Option A → (A → Option Mir.Body) → Option Mir.Body
+  given found = bind (option_of found)
 
-    arm_fails : cancel_body s c kept on_cancel ≡ none → cancels ≡ none
-    arm_fails fails =
-        so_far ∙ fails_first _ (cancel_next s c state kept on_cancel rest ∙ fails_first _ fails)
+  abbrev give : Mir.Rvalue → Option Mir.Body
+  give = gives drop_trait cursor to
 
-  abbrev pub unstarted : Option Mir.Body
-  unstarted = cancel_body s c (plan.parameters (lang s) c) c.on_cancel
+  abbrev drop : Mir.GenericArg → Mir.Operand → Option Mir.Body
+  drop = drops drop_trait cursor to
 
-  pub first_arm : (inner : Body)
-      → unstarted ≡ some (body_of inner)
-      → HasArms
-          [ record { keys = [ 0 ]; body = inner } ]
-          (0 + 1)
-          (plan.awaits (Syntax.statements c.function.body))
-  first_arm =
-      next_arm [] 0 (plan.parameters (lang s) c) c.on_cancel
-        (plan.awaits (Syntax.statements c.function.body)) no_arms
+  abbrev pub first_found :
+      prelude-Option Mir.Intrinsic
+      → List Mir.Operand
+      → prelude-Option Mir.Rvalue
+      → Option Mir.VectorOp
+      → Option Mir.Body
+  first_found (Some operation) operands _ _ = give (Mir.intrinsic operation operands)
+  first_found None _ (Some value) _ = give value
+  first_found None _ None vector = bind vector λ op. some (Mir.vector to op ⨾ skip)
 
-  pub first_fails : unstarted ≡ none → cancels ≡ none
-  first_fails =
-      arm_fails [] 0 (plan.parameters (lang s) c) c.on_cancel
-        (plan.awaits (Syntax.statements c.function.body)) no_arms
+  mod _ (parts : Parts) where
+    abbrev operation_or_value : prelude-Option Intrinsic → Option Mir.Body
+    operation_or_value found =
+        first_found (operation_of found parts.only parts.other) parts.operands
+          (value_of found parts.ty parts.other parts.a parts.b parts.c)
+          (vector_of (on_lanes_in found) parts.ty parts.other parts.operands)
 
-abbrev pub Cancels : (old now : Emitter)
-    → List Arm
-    → (state : ℕ) (rest : Scene → List (List ℕ × Syntax.Body)) → Type 0
-Cancels old now arms state rest =
-    Stays old now × ((s : Scene) → Fits s old → HasArms s (planned s old) arms state (rest s))
+    abbrev pub from_parts : prelude-Option Intrinsic → Option Mir.Body
+    from_parts (Some (it.abort kind)) = some (Mir.abort kind ⨾ skip)
+    from_parts (Some it.load) =
+        given parts.a λ source. given parts.ty λ ty. give (Mir.load (Mir.deref source ty))
+    from_parts (Some it.store) = given parts.a λ target. given parts.ty λ ty.
+        given parts.b
+          λ value. some (Mir.store (Mir.deref target ty) value ⨾ Mir.assign to nothing ⨾ skip)
+    from_parts (Some it.load_unaligned) =
+        given parts.a
+          λ source. given parts.ty λ ty. give (Mir.load (Mir.unaligned (Mir.deref source ty)))
+    from_parts (Some it.store_unaligned) = given parts.a λ target. given parts.ty λ ty.
+        given parts.b λ value.
+          some
+            (Mir.store (Mir.unaligned (Mir.deref target ty)) value ⨾ Mir.assign to nothing ⨾ skip)
+    from_parts (Some it.reread) = given parts.ty λ from.
+        given parts.other
+          λ ty. give (Mir.intrinsic (Mir.Intrinsic.transmute from ty) parts.operands)
+    from_parts (Some it.drop_in_place) = given (parts.argument 1) λ witness. given parts.a λ target.
+        bind (drop witness (Mir.copy cursor))
+          λ rest. some (Mir.assign cursor (Mir.operand target) ⨾ rest)
+    from_parts (Some it.drop_from) =
+        given parts.a λ table. given parts.b (drop (Mir.table_part table 1))
+    from_parts (Some it.is_same) =
+        given parts.a
+          λ a. given parts.b λ b. give (Mir.is_same (Mir.from_table a) (Mir.from_table b))
+    from_parts (Some it.table_of) = given (table_for (parts.argument 1)) give
+    from_parts (Some (it.bulk op)) = some (Mir.bulk to op parts.operands ⨾ skip)
+    from_parts found = operation_or_value found
 
-abbrev pub dropping : Emitter → Scene → Option Mir.Body
-dropping it s = bind (plan.drop (lang s) (planned s it)) λ its. some its.body
+    for_others : (found : prelude-Option Intrinsic)
+        → is_other found ≡ true
+        → from_parts found ≡ operation_or_value found
+    for_others (Some (it.abort _)) never = absurd (false≢true never)
+    for_others (Some it.load) never = absurd (false≢true never)
+    for_others (Some it.store) never = absurd (false≢true never)
+    for_others (Some it.load_unaligned) never = absurd (false≢true never)
+    for_others (Some it.store_unaligned) never = absurd (false≢true never)
+    for_others (Some it.reread) never = absurd (false≢true never)
+    for_others (Some it.drop_in_place) never = absurd (false≢true never)
+    for_others (Some it.drop_from) never = absurd (false≢true never)
+    for_others (Some it.is_same) never = absurd (false≢true never)
+    for_others (Some it.table_of) never = absurd (false≢true never)
+    for_others (Some (it.bulk _)) never = absurd (false≢true never)
+    for_others _ _ = refl
 
-abbrev pub canceling : Emitter → List Variable → handle-Body → Scene → Option Mir.Body
-canceling it kept on_cancel s =
-    cancel_body s (planned s it) (numbers kept) (body_at (number s) (tables s) on_cancel.field-0)
+    pub for_other_names : (name : Text)
+        → IsNoneOf name (names_of (take 15 values))
+        → from_parts (intrinsic_named name) ≡ operation_or_value (intrinsic_named name)
+    for_other_names name differs =
+        for_others _ (otherwise is_other (names_of (take 15 values)) name differs refl refl)
 
--- What `cancel` asks for
-abbrev pub IfCancelable : Emitter → List Variable → handle-Body → Type 0 → Type 0
-IfCancelable it kept on_cancel Then =
-    IsSome it.frame → AreDeclared it kept → ((s : Scene) → Fits s it → IsNested it on_cancel) → Then
+  abbrev parts_by : (same : ℕ → ℕ → Bool) → List (Mir.Ty × Mir.TermIndex) → List Mir.Operand → Parts
+  parts_by same types operands =
+      let type_at = λ (index : ℕ).
+        option_map (λ (pair : Mir.Ty × Mir.TermIndex). pair.0) (get_elem? types index) in
+      record {
+        ty = type_at 0;
+        other = type_at 1;
+        only = cond (same (length types) 1) (type_at 0) None;
+        a = get_elem? operands 0;
+        b = get_elem? operands 1;
+        c = get_elem? operands 2;
+        argument = get_elem? (map (λ (pair : Mir.Ty × Mir.TermIndex). Mir.known pair.1) types);
+        operands = operands;
+      }
 
--- The arm for the next `await`
-mod _ {old now : Emitter} {frame : Frame} (has : old.frame ≡ Some frame)
-    (awaits : List (Await × handle-Body)) (are : awaits ≡ frame.coroutine.now.awaits)
-    (arms : List Arm) (index : ℕ) (default : Await × handle-Body) (inside : index < length awaits)
-    (so_far : Cancels old now arms (index + 1) λ s. map (await_of s) (drop index awaits))
-    (kept : List Variable)
-    (is_kept : kept ≡ within old.function.function.now.tables.variables
-        (get_or awaits index default).0.kept.field-0) where
-  abbrev next : Await × handle-Body
-  next = get_or awaits index default
+  abbrev checked_by : (same : ℕ → ℕ → Bool)
+      → prelude-Option Intrinsic
+      → List (Mir.Ty × Mir.TermIndex)
+      → List Mir.Operand
+      → Option Mir.Body
+  checked_by same found types operands =
+      cond (allows_by same found (length types) (length operands))
+        (from_parts (parts_by same types operands) found) none
 
-  abbrev later : Scene → List (List ℕ × Syntax.Body)
-  later s = map (await_of s) (drop (index + 1) awaits)
+  if_found : (found : Option Mir.Intrinsic) (operands : List Mir.Operand)
+      → bind found (λ op. give (Mir.intrinsic op operands)) ≡ first_found found operands none none
+  if_found none _ = refl
+  if_found (some _) _ = refl
 
-  mod _ (s : Scene) (fits : Fits s old) where
-    are_stored : awaits ≡ awaits_in (tables s).nodes
-    are_stored = are ∙ lists_awaits (framed fits frame has)
+  -- Each shape of the two lists, for each intrinsic.
+  by_shapes :
+      (found : Intrinsic) (types : List (Mir.Ty × Mir.TermIndex)) (operands : List Mir.Operand)
+      → expand drop_trait cursor to found types operands
+        ≡ checked_by is_count (Some found) types operands
+  by_shapes (it.atomic op) [ (ty, _) ] operands =
+      by_test (it.has_atomics ty) (λ has. rw has (if_found (it.if_typed (op ty)) operands))
+        λ lacks. rw lacks
+  by_shapes it.choose_bits ((Mir.maybe_nan _, _) ∷ _) [ _ ] = refl
+  by_shapes it.choose_bits _ [ _ ] = refl
+  by_shapes it.choose_bits ((Mir.maybe_nan _, _) ∷ _) _ = refl
+  by_shapes _ [ _, _, _, _ ] [ _, _, _ ] = refl
+  by_shapes _ [ _, _, _ ] [ _, _, _ ] = refl
+  by_shapes _ [ _, _ ] [ _, _, _ ] = refl
+  by_shapes _ [ _ ] [ _, _, _ ] = refl
+  by_shapes _ _ [ _, _, _ ] = refl
+  by_shapes _ _ _ = refl
 
-    is_there : get_or awaits index next ≡ next
-    is_there = get_or_irrel awaits next default {n = index} inside
+  expands_from_parts :
+      (found : prelude-Option Intrinsic) (types : List (Mir.Ty × Mir.TermIndex))
+      (operands : List Mir.Operand)
+      → bind (option_of found) (λ its. expand drop_trait cursor to its types operands)
+        ≡ checked_by eqb found types operands
+  expands_from_parts None types operands = refl
+  expands_from_parts (Some found) types operands =
+      by_shapes found types operands
+      ∙ ap (λ same. checked_by same (Some found) types operands) λ i m n. sym (eqb-is_count m n) i
 
-    numbered : IsNumbered s index next.0
-    numbered =
-        await_is_numbered (framed fits frame has) index next.0 next.1 (rw (← are_stored) inside)
-          (subst (λ it. get_or it index next ≡ next) are_stored is_there)
+abbrev pub parts_in : Emitter → (ty other : prelude-Option mir-Ty) → Parts
+parts_in emitter ty other =
+    let operand = λ (index : ℕ). option_map operand_of (get_elem? emitter.work.operands index) in
+    let arguments = emitter.work.arguments in
+    record {
+      ty = option_map ty_of ty;
+      other = option_map ty_of other;
+      only = option_map ty_of (cond (eqb (length arguments) 1) ty None);
+      a = operand 0;
+      b = operand 1;
+      c = operand 2;
+      argument = λ index. option_map generic_arg_of (get_elem? arguments index);
+      operands = map operand_of emitter.work.operands;
+    }
 
-    keeps_these : kept ≡ within (tables s).variables next.0.kept.field-0
-    keeps_these = is_kept ∙ ap (λ f. within f.tables.variables next.0.kept.field-0) fits.erasure.0
+map_if : {A B : Type 0} (f : A → B) (test : Bool) (it : prelude-Option A)
+    → option_map f (cond test it None) ≡ cond test (option_map f it) None
+map_if _ true _ = refl
+map_if _ false _ = refl
 
-    as_planned :
-        cancel_body s (planned s old) (await_of s next).0 (await_of s next).1
-        ≡ canceling now kept next.1 s
-    as_planned =
-        ap₂ (λ c xs. cancel_body s c (numbers xs) (await_of s next).1)
-          (sym (still_planned so_far.0.0 s)) (sym keeps_these)
+-- `ready` has the gathered arguments.
+mod _ {old ready : Emitter} (to : ℕ) (name : Text) (types : List Ty)
+    (sets : SetsArguments old ready types) where
+  abbrev operands : List Mir.Operand
+  operands = map operand_of old.work.operands
 
-    opened : HasArms s (planned s old) arms (index + 1) (await_of s next ∷ later s)
-    opened =
-        subst (λ it. HasArms s (planned s old) arms (index + 1) (map (await_of s) it))
-          (drop_next awaits index default inside) (so_far.1 s fits)
+  abbrev is_allowed : Bool
+  is_allowed =
+      allows (intrinsic_named name) (length ready.work.arguments) (length ready.work.operands)
 
-  can_cancel : {Then : Type 0} → IfCancelable now kept next.1 Then → Then
-  can_cancel then =
-      let keeps = so_far.0.0 in
-      let back = kept_fits (keeps_back keeps) in
-      then (still_has_frame keeps (ap is_some has))
-        (λ s fits.
-          subst (All λ (x : Variable). x.field-0 < length (tables s).declarations)
-            (sym (keeps_these s (back s fits))) (numbered s (back s fits)).declared)
-        λ s fits. cancel_is_nested now next.0 next.1 (
-          subst (λ it. Contains it next)
-            (are_stored s (back s fits) ∙ ap (λ f. awaits_in f.tables.nodes) (sym fits.erasure.0))
-            (index, inside, is_there s (back s fits)))
+  mod _ {s : Scene} (fits : Fits s old) where
+    arguments_are :
+        map (λ (pair : Mir.Ty × Mir.TermIndex). Mir.known pair.1) (erased_pairs s types)
+        ≡ map generic_arg_of ready.work.arguments
+    arguments_are = map-map _ _ _ ∙ sym (sets.1 s fits ∙ map-map _ _ _)
 
-  pub arm_is_added : {canceled new : Emitter} (inner : Body) (more : List Arm)
-      → Stays now canceled
-      → IfCancelable now kept next.1 (Gives now canceled (Ok inner) (canceling now kept next.1))
-      → Stays canceled new
-      → more ≡ arms ++ [ record { keys = [ next.0.state ]; body = inner } ]
-      → Cancels old new more (index + 1 + 1) λ s. map (await_of s) (drop (index + 1) awaits)
-  arm_is_added inner _ stays gives adds is_more = (stays_then so_far.0 (stays_then stays adds),
-      λ s fits.
-        rw (is_more, (numbered s fits).state)
-          (next_arm s (planned s old) arms (index + 1) _ (await_of s next).1 (later s)
-            (opened s fits) inner
-            (as_planned s fits ∙ (can_cancel gives).2 s (kept_fits so_far.0.0 s fits))))
+    as_many_types : length (erased_pairs s types) ≡ length ready.work.arguments
+    as_many_types = sym (length-map _ _) ∙ ap length arguments_are ∙ length-map _ _
 
-  pub arm_is_refused : (error : Error)
-      → IfCancelable now kept next.1 (Refuses now (canceling now kept next.1) error)
-      → Refuses old (dropping old) error
-  arm_is_refused error refuses =
-      refuses_more old (canceling now kept next.1) (dropping old) error
-        (λ s fits fails. fails_first _ (
-          fails_first _ (
-            arm_fails s (planned s old) arms (index + 1) _ (await_of s next).1 (later s)
-              (opened s fits) (as_planned s fits ∙ fails))))
-        (refuses_sooner (canceling now kept next.1) error so_far.0.0 (can_cancel refuses))
+    if_allowed :
+        expansion s to name types operands
+        ≡ cond is_allowed
+            (from_parts
+              (lang s).drop
+              ready.temporaries.cursor to
+              (parts_by
+                (lang s).drop
+                ready.temporaries.cursor to eqb
+                (erased_pairs s types)
+                operands)
+              (intrinsic_named name))
+            none
+    if_allowed =
+        rw (cursor_is (kept_fits sets.0.0 s fits), ← as_many_types, sets.0.2,
+            ← length-map old.work.operands operand_of)
+          (expands_from_parts _ _ to (intrinsic_named name) (erased_pairs s types) operands)
 
--- No `await` is left.
-pub arms_are_done : (s : Scene) (c : Syntax.Coroutine) (arms : List Arm) (state : ℕ) (last : Body)
-    → HasArms s c arms state []
-    → body_of last ≡ plan.return_unit
-    → bind (plan.drop (lang s) c) (λ it. some it.body)
-      ≡ some (
-          plan.tag (lang s) c ≔ Mir.load (plan.frame_field (lang s) c 0)
-          +++ single (Mir.switch (Mir.copy (plan.tag (lang s) c)) (arms_with body_of arms last)))
-arms_are_done s c arms _ last so_far returns =
-    let all : cancels s c ≡ some (arms_with body_of arms last) =
-      so_far ∙ rw (arms_in_front arms last, returns) refl in
-    rw all
+    same_parts : (ty other : prelude-Option mir-Ty)
+        → IsTypeArgument ready types 0 ty
+        → IsTypeArgument ready types 1 other
+        → parts_by (lang s).drop ready.temporaries.cursor to eqb (erased_pairs s types) operands
+          ≡ parts_in ready ty other
+    same_parts ty other first second =
+        let still = kept_fits sets.0.0 s fits in
+        let same_operands : operands ≡ map operand_of ready.work.operands =
+          ap (map operand_of) (sym sets.0.2) in
+        let operand = λ (index : ℕ).
+          ap (λ its. get_elem? its index) same_operands
+          ∙ get_elem?-map operand_of ready.work.operands index in
+        let only =
+          ap₂ (λ count (its : prelude-Option Mir.Ty). cond (eqb count 1) its None) as_many_types
+            (sym (first s still))
+          ∙ sym (map_if ty_of _ ty) in
+        λ i. record {
+          ty = sym (first s still) i;
+          other = sym (second s still) i;
+          only = only i;
+          a = operand 0 i;
+          b = operand 1 i;
+          c = operand 2 i;
+          argument = λ index.
+              (ap (λ its. get_elem? its index) arguments_are
+                  ∙ get_elem?-map generic_arg_of ready.work.arguments index)
+                i;
+          operands = same_operands i;
+        }
+
+  pub not_allowed : (new : Emitter) → is_allowed ≡ false → Expands old new None to name types
+  not_allowed _ refused s fits = inl (if_allowed fits ∙ rw refused)
+
+  abbrev pub written : (ty other : prelude-Option mir-Ty) (drop_trait : ℕ) → Option Mir.Body
+  written ty other drop_trait =
+      from_parts drop_trait ready.temporaries.cursor to (parts_in ready ty other)
+        (intrinsic_named name)
+
+  pub record IsReady (ty other : prelude-Option mir-Ty) : Type 0 where
+    pub allowed : is_allowed ≡ true
+    pub first : IsTypeArgument ready types 0 ty
+    pub second : IsTypeArgument ready types 1 other
+
+  mod _ {ty other : prelude-Option mir-Ty} (is_ready : IsReady ty other) where
+    is_written : (s : Scene)
+        → Fits s old
+        → expansion s to name types operands ≡ written ty other (lang s).drop
+    is_written s fits =
+        if_allowed fits
+        ∙ rw (is_ready.allowed, same_parts fits ty other is_ready.first is_ready.second)
+
+    pub gives_up : (new : Emitter)
+        → ((drop_trait : ℕ) → written ty other drop_trait ≡ none)
+        → Expands old new None to name types
+    gives_up _ fails s fits = inl (is_written s fits ∙ fails (lang s).drop)
+
+    pub expands_so : {new : Emitter} {spec : Scene → Option Mir.Body}
+        → Writes ready new spec
+        → ((s : Scene) → written ty other (lang s).drop ≡ spec s)
+        → Expands old new (Some tt) to name types
+    expands_so {spec} writes same =
+        writes_as {was = spec} (λ s fits. is_written s fits ∙ same s)
+          (writes_later {spec = spec} (names_stay sets.0) writes)
+
+  pub lacks_drop : (new : Emitter) {later : Emitter}
+      → Keeps ready later
+      → (name ≡ codes "drop_in_place") ⊎ (name ≡ codes "drop_from")
+      → (known_of later.items.now later.local_items.all.now).lang LangItem.Drop ≡ None
+      → Expands old new None to name types
+  lacks_drop _ keeps drops missing s fits =
+      let still = kept_fits keeps s (kept_fits sets.0.0 s fits) in
+      inr (drops, subst (λ (known : Known). known.lang LangItem.Drop ≡ None) still.known missing)

@@ -1,42 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsTopologicalAddGroup`.
+-- What the library has under `IsTopologicalBasis`.
 
-pub from mathlib.Analysis.Convex.PathConnected.IsTopologicalAddGroup use path_connected_space
-pub from mathlib.Geometry.Manifold.Algebra.LieGroup.IsTopologicalAddGroup use of_LieAddGroup
-pub from mathlib.Topology.Algebra.ClopenNhdofOne.IsTopologicalAddGroup use
-    exist_OpenNormalAddSubgroup-sub-IsClopen-nhds_of_zero
-pub from mathlib.Topology.Algebra.Group.Basic.IsTopologicalAddGroup use
-    Continuous-add_conj, Continuous-add_conj', Continuous-add_conj-prod, i_inf, induced, inf, s_inf,
-    t1_space
-pub from mathlib.Topology.Algebra.Group.Defs use IsTopologicalAddGroup
-pub from mathlib.Topology.Algebra.Group.Defs.IsTopologicalAddGroup use
-    encodes, mere, mk, to_continuous_sub
-pub from mathlib.Topology.Algebra.Group.Neighborhood.IsTopologicalAddGroup use
-    IsInducing-iff_nhds-zero, IsOpenMap-iff_nhds-zero, exists_antitone_basis-nhds-zero, ext,
-    ext_iff, of_comm_of_nhds-zero, of_nhds-zero, of_nhds-zero'
-pub from mathlib.Topology.Algebra.Group.Pointwise.IsTopologicalAddGroup use
-    T2Space-iff_zero-IsClosed, T2Space-iff_zero-IsClosedᵖ, T2Space-of_zero-sep, regular_space
-pub from mathlib.Topology.Algebra.IsUniformGroup.Basic.IsTopologicalAddGroup use
-    CompleteSpace-right_uniform_space_iff_left_uniform_space, TendstoLocallyUniformly-iff,
-    TendstoLocallyUniformlyOn-iff, TendstoUniformly-iff, TendstoUniformlyOn-iff,
-    UniformCauchySeqOn-iff
-pub from mathlib.Topology.Algebra.IsUniformGroup.Defs.IsTopologicalAddGroup use
-    left_uniform_space, right_uniform_space
-pub from mathlib.Topology.Algebra.OpenSubgroup.IsTopologicalAddGroup use
-    AddNegClosureNhd, AddNegClosureNhdᵖ, exist_OpenAddSubgroup-sub-IsClopen-nhds_of_zero,
-    exist_add-closure-nhds, exists_AddNegClosureNhd
-pub from mathlib.Topology.Homotopy.HSpaces.IsTopologicalAddGroup use h_space, to_h_space
-pub mod AddNegClosureNhd where
-  pub from mathlib.Topology.Algebra.OpenSubgroup.IsTopologicalAddGroup.AddNegClosureNhd use
-      add, encodes, intro, is_open, mere, mk, neg, nhds
+pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsTopologicalBasis use
+    borel-eq-generate_from
+pub from mathlib.Topology.Bases use IsTopologicalBasis
+pub from mathlib.Topology.Bases.IsTopologicalBasis use
+    Continuous-iff, ContinuousOn-iff, Dense-iff, Finite-s_union, IsOpen-eq-i_union,
+    IsOpen-eq-s_union, IsOpen-eq-s_union', IsOpen-iff, IsOpen-iff_eq-s_union, IsOpen-induction,
+    IsOpenMap-iff, IsTopologicalBasis-of_exists_subset, empty, encodes, eq-generate_from,
+    eq_of_forall_subset_iff, exists_Countable, exists_Countable-bi_union_of_IsOpen,
+    exists_Nonempty-subset, exists_subset-inter, exists_subset_of_mem-IsOpen, i_inf, i_inf-induced,
+    induced, inf, inf-induced, insert-empty, intro, is_open, mem-closure_iff, mem-nhds,
+    mem-nhds_iff, mere, mk, nhds-HasBasis, of_HasBasis-nhds, of_IsOpen_of_nhds, of_IsOpen_of_subset,
+    of_cover, of_subbasis, of_subbasis_of_FiniteInter, of_subbasis_of_inter, opens, pi, prod,
+    quotient, s_union-eq, sdiff-empty, second_countable_topology, sigma, singleton-empty,
+    singletons, subset_of_forall_subset, subtype, sum
+pub from mathlib.Topology.Connected.LocallyConnected.IsTopologicalBasis use IsOpen-IsPreconnected
+pub from mathlib.Topology.InductiveDimension.Classes.IsTopologicalBasis use is_clopen
+pub from mathlib.Topology.Order.Basic.IsTopologicalBasis use bi_inter-Ioi-Iio_of_generate_from
+pub from mathlib.Topology.Separation.Basic.IsTopologicalBasis use
+    Inseparable-iff, eq_iff, exists_mem_of_ne
+pub from mathlib.Topology.Separation.Regular.IsTopologicalBasis use
+    IsOpen-eq-i_union-closure, IsOpen-eq-i_union_of_closure-subset, IsOpen-eq-s_union-closure,
+    IsOpen-eq-s_union_of_closure-subset, exists_closure-subset, nhds-basis-closure
+pub from mathlib.Topology.Sets.VietorisTopology.IsTopologicalBasis use
+    compacts, nonempty_compacts, vietoris
+pub from mathlib.Topology.UniformSpace.Ultra.Basic.IsTopologicalBasis use clopens
 
 -- ── rulesets
-pub ruleset fun_prop =
-    (mathlib.Topology.Algebra.Group.Basic.IsTopologicalAddGroup.Continuous-add_conj,
-      mathlib.Topology.Algebra.Group.Basic.IsTopologicalAddGroup.Continuous-add_conj')
-
-pub ruleset continuity =
-    (mathlib.Topology.Algebra.Group.Basic.IsTopologicalAddGroup.Continuous-add_conj,
-      mathlib.Topology.Algebra.Group.Basic.IsTopologicalAddGroup.Continuous-add_conj')
+pub ruleset simps = (mathlib.Topology.Bases.IsTopologicalBasis.empty,
+    mathlib.Topology.Bases.IsTopologicalBasis.singleton-empty)

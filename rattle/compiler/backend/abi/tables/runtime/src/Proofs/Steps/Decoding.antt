@@ -1,340 +1,462 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where a step's units are, as the procedures count them.
+-- Following the steps for terms, and resolving the parts that they need.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from RattleLanguage.Value use fits
-from RattleTables.Encoding use
-    Entry, HasEntries, HasSteps, HasUnit, IsOperand, Leads, Lists, a_unit, action_entries,
-    an_operand, number_entries, past, path_entries, step_entries, to_code, to_recipe, to_static
-from RattleTables.Executable use Executable
-from RattleTables.Format use
-    apply_step, apply_witness_step, argument_step, array_head, built_in_step, constant_step,
-    end_step, field_type_step, lay_out_step, maybe_uninit_head, method_step, number_step,
-    offset_step, part_step, simd_head, vtable_step, with_code_step
-from RattleTables.Requests use FieldPath
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleDenotation.Context use has_type
+from RattleLanguage.Options use all, bind, traverse
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use
+    Concrete, GenericArgs, concrete_type, from_args, instance_of, next_arg, no_args, to_args
+from RattleTableRuntime.Contents use Plays, Stands, depth_limit, lists_for, lists_of, step_word
+from RattleTableRuntime.Keys use head_for
+from RattleTableRuntime.Language use force_terms
+from RattleTableRuntime.Meaning use Caller, Memory
+from RattleTableRuntime.Proofs.Rules use Returns, Since, counts, enter, since
+from RattleTableRuntime.Proofs.Steps.Applying use found_value
+from RattleTableRuntime.Proofs.Steps.Constructing use fetches_value
+from RattleTableRuntime.Proofs.Steps.Decoding use as_numbers, decode, first_opcode, same_inside
+from RattleTableRuntime.Proofs.Steps.Frames use
+    HasFrame, Keeps, MayUse, keeps_all, keeps_both, keeps_less, still_framed, unchanged
+from RattleTableRuntime.Proofs.Steps.Lists use
+    Agrees, CanPut, IsStepSlot, after_action, agrees, either_way
+from RattleTableRuntime.Proofs.Steps.Recipes use
+    TypeAt, counts_of, has_arguments, to_args-from_args, type_header_at, type_words_at, unit_fits
+from RattleTableRuntime.Proofs.Steps.Resolving use KeepsOthers, ended, resolve_spec
+from RattleTableRuntime.Proofs.Steps.Running use Cursor, from_depth, run_terms_spec, then_steps
+from RattleTableRuntime.Proofs.Steps.Witnesses use IsRow, as_row, slot_position, terms_within
+from RattleTableRuntime.Protocol use IsCache
+from RattleTableRuntime.Scratch use function_frame, item_frame, part_ring, type_ring
+from RattleTables.Encoding use Entry, HasEntries, HasSteps, past
+from RattleTables.Format use argument_step, end_step, layout_slots
+from RattleTables.Metadata use all_fields
+from RattleTables.Proofs.Lists use inspect, traverse_at, value_in, with_nothing_after
+from RattleTables.Proofs.View use same_view
+from RattleTables.Recipe use AreDestinations, Row, is_enum, slots_owner
 from RattleTables.Steps use
-    Action, Source, Step, applying, applying_with_code, applying_witness, assigns, finding_field,
-    finding_offset, lays_out, making_array, making_const, making_maybe_uninit, making_simd,
-    making_vtable, taking_argument, taking_constant, taking_method, taking_part
-from RattleTables.Table use function_item
-from native.List use get_elem?, length, length-map
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none-ne-some, some
-from std.Path use Path, ap, refl, subst, ◌≡◌
+    Found, HaveValues, Progress, Source, Step, a_plain_type, a_scalar, a_value, after_steps,
+    assigned, assigns, copies_by, destinations, from_argument, from_register, from_slot, is_term,
+    lays_out, no_progress, result_of, value_at
+from RattleTables.Table use IsIn, Table, fields_of, or_zero, type_item, value_table
+from RattleTables.View use Extends, Represents, View
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use cond, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev pub opcode_for : Action → ℕ
-opcode_for (applying _ _) = apply_step
-opcode_for (applying_witness _ _) = apply_witness_step
-opcode_for (making_array _ _) = built_in_step
-opcode_for (making_simd _ _) = built_in_step
-opcode_for (making_maybe_uninit _) = built_in_step
-opcode_for (making_const _) = number_step
-opcode_for (taking_part _ _) = part_step
-opcode_for (taking_argument _ _) = argument_step
-opcode_for (taking_constant _ _) = constant_step
-opcode_for (taking_method _ _ _) = method_step
-opcode_for (making_vtable _) = vtable_step
-opcode_for (finding_offset _ _) = offset_step
-opcode_for (finding_field _ _) = field_type_step
-opcode_for (applying_with_code _ _ _) = with_code_step
+mod _ (caller : Caller) where
+  -- What the steps in a frame leave alone.
+  pub record KeepsAround (frame : ℕ) (before after : ℕ → ℕ) : Type 0 where
+    pub frames : Keeps function_frame frame before after
+    pub ring : Keeps type_ring part_ring before after
 
-abbrev pub first_opcode : List Step → ℕ
-first_opcode [] = end_step
-first_opcode (assigns _ action ∷ _) = opcode_for action
-first_opcode (lays_out _ ∷ _) = lay_out_step
+  mod _ (table : Table) (frame address recipe : ℕ) (after : List Entry) where
+    pub record Forced (Last : Progress → Type 0) (steps : List Step) (first : Progress)
+        (before : Memory) (at : ℕ) (memory : Memory) : Type 0 where
+      pub rest : List Step
+      pub now : Progress
+      pub framed :
+          HasFrame caller.executable memory.tables.view memory.scratch_word frame address recipe
+            table now
+      pub cursor : Cursor caller table recipe after Last rest now at
+      pub passes :
+          after_steps caller.executable.program.declarations
+            (depth_limit caller.executable)
+            table steps first
+          ≡ after_steps caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table rest now
+      pub same_layouts : now.laid_out ≡ first.laid_out
+      pub still_terms : all is_term steps ≡ true → all is_term rest ≡ true
+      pub kept : KeepsAround frame before.scratch_word memory.scratch_word
 
-pub same_inside : {A : Type 0} {a b : A} → Path (Option A) (some a) (some b) → a ≡ b
-same_inside same = cc only same
+    -- The frame has the values of a row's sources.
+    pub record RowEnd (sources : List Source) (wanted : Option (List Concrete)) (before : Memory)
+        (at : ℕ) (memory : Memory) : Type 0 where
+      pub now : Progress
+      pub values : List Concrete
+      pub framed :
+          HasFrame caller.executable memory.tables.view memory.scratch_word frame address recipe
+            table now
+      pub has_values :
+          traverse
+            (value_at caller.executable.program.declarations
+              (depth_limit caller.executable)
+              table now)
+            sources
+          ≡ some values
+      pub are_wanted : wanted ≡ some values
+      pub listed : HasEntries caller.executable recipe after (past at 1)
+      pub at_fits : at < 2 ^ 47
+      pub kept : KeepsAround frame before.scratch_word memory.scratch_word
 
--- Says which two numbers an equation is between.
-pub as_numbers : (a b : ℕ) → a ≡ b → a ≡ b
-as_numbers _ _ same = same
+    mod _ {room : ℕ} (before : Memory) (has_room : 12 ≤ room) (may_run_out : caller.MayRunOut)
+        (is_outer : frame ≤ item_frame) (may_use : MayUse caller frame)
+        (is_cache : IsCache caller.is_linked before.tables) where
+      pub force_terms_spec :
+          {Last : Progress → Type 0} {steps : List Step} {first : Progress} {at : ℕ}
+          → HasFrame caller.executable before.tables.view before.scratch_word frame address recipe
+              table first
+          → Cursor caller table recipe after Last steps first at
+          → (after_steps caller.executable.program.declarations
+                  (depth_limit caller.executable)
+                  table steps first
+                ≡ none
+              → caller.MayAbort)
+          → Returns caller room force_terms [ frame, at ] before λ result memory.
+            (it : Forced Last steps first before result memory) × ((first_opcode it.rest ≡ end_step)
+              ⊎ argument_step < first_opcode it.rest)
+      force_terms_spec {Last} {steps} {first} {at} framed cursor may_abort _ goes_on =
+          enter caller (omega only has_room) (refl,
+            λ turn junk.
+              counts 0x4000_0000_0000_0000
+                (λ _.
+                  (own : ℕ) × ℕ
+                  × (memory : Memory) × Since caller.is_linked before.tables.view memory
+                  × Forced Last steps first before own memory)
+                (λ _ it. ([ frame, it.0, turn, it.1 ], it.2)) (at, junk, before,
+                  unchanged caller before is_cache,
+                  record {
+                    rest = steps;
+                    now = first;
+                    framed = framed;
+                    cursor = cursor;
+                    passes = refl;
+                    same_layouts = refl;
+                    still_terms = λ terms. terms;
+                    kept = record { frames = keeps_all refl; ring = keeps_all refl };
+                  })
+                (λ _ _ _ next. next)
+                (λ _ state _ _ again.
+                  let it = state.4 in
+                  run_terms_spec caller table frame address recipe after Last it.rest it.now state.2
+                    (omega only has_room) may_run_out may_use
+                    (λ never. may_abort (it.passes ∙ never (depth_limit caller.executable))) state.0
+                    state.3.is_cache it.framed it.cursor _
+                    λ next memory later stopped.
+                      let walked = stopped.walked in
+                      let step =
+                        decode caller.executable recipe stopped.rest after next
+                          walked.cursor.listed in
+                      let forced : (last : Memory)
+                          → Extends memory.tables.view last.tables.view
+                          → KeepsOthers caller memory.scratch_word last.scratch_word
+                          → Forced Last steps first before next last =
+                        λ _ grows kept. record {
+                          rest = stopped.rest;
+                          now = walked.now;
+                          framed =
+                              still_framed caller.executable walked.framed grows
+                                (keeps_less kept.frames framed.fits.0 (omega only is_outer));
+                          cursor = walked.cursor;
+                          passes =
+                              it.passes
+                              ∙ walked.passes (depth_limit caller.executable)
+                              ∙ grind_qf only walked.is_shallow;
+                          same_layouts = walked.same_layouts ∙ it.same_layouts;
+                          still_terms = λ terms. walked.still_terms (it.still_terms terms);
+                          kept = record {
+                            frames = keeps_both it.kept.frames (
+                                keeps_both walked.below
+                                  (keeps_less kept.frames omega (omega only is_outer)));
+                            ring = keeps_both it.kept.ring (
+                                keeps_both (keeps_less walked.above (omega only is_outer) omega)
+                                  kept.ring);
+                          };
+                        } in
+                      (step.head, step.has_head, (omega,
+                        (λ no_part.
+                          goes_on next memory (since caller.is_linked state.3 later)
+                            (forced memory (same_view _)
+                                (record { frames = keeps_all refl; ring = keeps_all refl }),
+                              elim stopped.otherwise [
+                                | inl ends ↦ inl ends
+                                | inr (inl wrong) ↦ absurd (no_part (step.has_opcode ∙ wrong))
+                                | inr (inr other) ↦ inr other
+                              ]),
+                        λ is_part.
+                          let child = stopped.if_part (sym step.has_opcode ∙ is_part) in
+                          fetches_value caller memory (omega only has_room) may_run_out
+                            later.is_cache walked.framed _ child.source child.witness child.listed.0
+                            child.has_witness
+                            λ own is_table. (child.index, child.listed.1,
+                              resolve_spec caller memory (omega only has_room) may_run_out own
+                                child.index child.witness
+                                (λ lacks. may_abort (
+                                  it.passes
+                                  ∙ walked.passes (depth_limit caller.executable)
+                                  ∙ ap (from_depth walked.needed (depth_limit caller.executable))
+                                      (child.needs (depth_limit caller.executable) lacks)
+                                  ∙ grind_qf))
+                                later.is_cache is_table _
+                                λ result last since_then resolved. again (next, result, last,
+                                  since caller.is_linked state.3
+                                    (since caller.is_linked later since_then),
+                                  forced last since_then.extends resolved.3))))))
+                λ _. may_run_out)
 
-mod _ (executable : Executable) where
-  pub moved_unit : {a b n : ℕ} → a ≡ b → HasUnit executable a n → HasUnit executable b n
-  moved_unit {a} {b} {n} = subst λ at. HasUnit executable at n
+      pub force_row :
+          {steps : List Step} {sources : List Source} {values : ℕ → Option (List Concrete)} (at : ℕ)
+          → HasFrame caller.executable before.tables.view before.scratch_word frame address recipe
+              table no_progress
+          → IsRow caller table steps sources values
+          → HasSteps caller.executable recipe steps after at
+          → (values (depth_limit caller.executable) ≡ none → caller.MayAbort)
+          → Returns caller room force_terms
+              [ frame, at ]
+              before
+              (RowEnd sources (values (depth_limit caller.executable)) before)
+      force_row {steps} {sources} {values} at framed row listed may_abort Then goes_on =
+          let by_last : (last : Option Progress)
+              → after_steps caller.executable.program.declarations (depth_limit caller.executable)
+                  table steps no_progress
+                ≡ last
+              → values (depth_limit caller.executable)
+                ≡ bind last λ now.
+                  traverse
+                    (value_at caller.executable.program.declarations (depth_limit caller.executable)
+                      table now)
+                    sources =
+            λ _ same.
+              sym (row.gives (depth_limit caller.executable))
+              ∙ ap
+                  (λ own. bind own λ now.
+                    traverse
+                      (value_at caller.executable.program.declarations
+                        (depth_limit caller.executable) table now)
+                      sources)
+                  same in
+          let cursor : Cursor caller table recipe after
+              (λ last.
+                HaveValues caller.executable.program.declarations (depth_limit caller.executable)
+                  table last sources)
+              steps no_progress at =
+            record { listed = listed; can_follow = row.can_follow; agrees = row.agrees } in
+          force_terms_spec framed cursor (λ fails. may_abort (by_last none fails)) Then
+            λ result memory later it.
+              let end = ended caller it.0.rest it.0.cursor (it.0.still_terms row.are_terms) it.1 in
+              let own =
+                value_in
+                  (traverse
+                    (value_at caller.executable.program.declarations (depth_limit caller.executable)
+                      table it.0.now)
+                    sources)
+                  end.last in
+              goes_on result memory later (record {
+                now = it.0.now;
+                values = own.0;
+                framed = it.0.framed;
+                has_values = own.1;
+                are_wanted =
+                    by_last (some it.0.now)
+                      (it.0.passes ∙ end.gives (depth_limit caller.executable))
+                    ∙ own.1;
+                listed = end.listed;
+                kept = it.0.kept;
+                at_fits =
+                    omega only
+                      (unit_fits caller.is_linked _ _
+                        (decode caller.executable recipe it.0.rest after result
+                          it.0.cursor.listed).has_head).1;
+              })
 
-  mod _ (recipe : ℕ) where
-    abbrev pub HasOperand : (address : ℕ) → Source → Type 0
-    HasOperand address source =
-        (n : ℕ) × HasUnit executable address n × IsOperand executable recipe n source
+  -- ## A type's rows
 
-    pub record HasSources (address : ℕ) (sources : List Source) : Type 0 where
-      pub each : (index : ℕ) (source : Source)
-          → get_elem? sources index ≡ some source
-          → HasOperand (past address index) source
+  mod _ {id recipe : ℕ} (it : TypeAt caller.is_linked id recipe) where
+    abbrev pub types_within : GenericArgs → List Ty → (depth : ℕ) → Option (List Concrete)
+    types_within arguments types depth =
+        traverse
+          (concrete_type caller.executable.program.declarations.target (
+            terms_within caller.executable.program.declarations it.definition.generics
+              (from_args arguments) depth))
+          types
 
-    mod _ (base : ℕ) where
-      -- Like `Lists`, with every entry at an index from one address.
-      abbrev pub Indexes : List Entry → (Then : ℕ → Type 0) (index : ℕ) → Type 0
-      Indexes [] Then index = Then (past base index)
-      Indexes (a_unit n ∷ rest) Then index =
-          HasUnit executable (past base index) n × Indexes rest Then (index + 1)
-      Indexes (an_operand source ∷ rest) Then index =
-          HasOperand (past base index) source × Indexes rest Then (index + 1)
-      Indexes (to_recipe item ∷ rest) Then index =
-          Leads executable (past base index) (executable.recipe_address item)
-          × Indexes rest Then (index + 4)
-      Indexes (to_code id ∷ rest) Then index =
-          Leads executable (past base index) (executable.code_address id)
-          × Indexes rest Then (index + 4)
-      Indexes (to_static id ∷ rest) Then index =
-          Leads executable (past base index) (executable.static_address id)
-          × Indexes rest Then (index + 4)
-
-      pub from_index : (entries : List Entry) (Then : ℕ → Type 0) (at index : ℕ)
-          → at ≡ past base index
-          → Lists executable recipe entries Then at
-          → Indexes entries Then index
-      from_index [] Then _ _ same it = subst Then same it
-      from_index (a_unit _ ∷ rest) Then _ index same it =
-          (moved_unit same it.0, from_index rest Then _ (index + 1) (omega only same) it.1)
-      from_index (an_operand _ ∷ rest) Then _ index same it = ((it.0.0, moved_unit same it.0.1,
-            it.0.2),
-          from_index rest Then _ (index + 1) (omega only same) it.1)
-      from_index (to_recipe item ∷ rest) Then _ index same it =
-          (subst (λ at. Leads executable at (executable.recipe_address item)) same it.0,
-            from_index rest Then _ (index + 4) (omega only same) it.1)
-      from_index (to_code id ∷ rest) Then _ index same it =
-          (subst (λ at. Leads executable at (executable.code_address id)) same it.0,
-            from_index rest Then _ (index + 4) (omega only same) it.1)
-      from_index (to_static id ∷ rest) Then _ index same it =
-          (subst (λ at. Leads executable at (executable.static_address id)) same it.0,
-            from_index rest Then _ (index + 4) (omega only same) it.1)
-
-      pub indexed : (entries : List Entry) (Then : ℕ → Type 0)
-          → Lists executable recipe entries Then base
-          → Indexes entries Then 0
-      indexed entries Then = from_index entries Then base 0 omega
-
-      each_source : (sources : List Source) (Then : ℕ → Type 0) (first : ℕ)
-          → Indexes (map an_operand sources) Then first
-          → ((index : ℕ) (source : Source)
-              → get_elem? sources index ≡ some source
-              → HasOperand (past base (first + index)) source)
-            × Then (past base (length sources + first))
-      each_source [] Then first it = (λ _ _ wrong. absurd (none-ne-some _ wrong),
-          subst (λ n. Then (past base n)) (as_numbers first (0 + first) omega) it)
-      each_source (own ∷ rest) Then first it =
-          let others = each_source rest Then (first + 1) it.1 in
-          (elim [
-            | zero ↦ λ source same.
-                subst (HasOperand (past base (first + 0))) (same_inside same)
-                  (it.0.0, moved_unit omega it.0.1, it.0.2)
-            | suc index ↦ λ source found.
-                let later = others.0 index source found in
-                (later.0, moved_unit omega later.1, later.2)
-          ],
-            subst (λ n. Then (past base n))
-              (as_numbers (length rest + (first + 1)) (suc (length rest) + first) omega) others.1)
-
-      pub sources_at : (sources : List Source) (Then : ℕ → Type 0) (first : ℕ)
-          → Indexes (map an_operand sources) Then first
-          → HasSources (past base first) sources × Then (past base (length sources + first))
-      sources_at sources Then first it =
-          let all = each_source sources Then first it in
-          (record {
-            each = λ index source found.
-                let own = all.0 index source found in (own.0, moved_unit omega own.1, own.2);
-          },
-            all.1)
-
-      abbrev pub HasFields : (first : ℕ) → FieldPath → Type 0
-      HasFields first path =
-          (index : ℕ) (it : ℕ × ℕ)
-          → get_elem? path index ≡ some it
-          → HasUnit executable (past base (index * 2 + first)) it.0
-            × HasUnit executable (past base (index * 2 + (first + 1))) it.1
-
-      path_at : (path : FieldPath) (Then : ℕ → Type 0) (first : ℕ)
-          → Indexes (path_entries path) Then first
-          → HasFields first path
-            × (length (path_entries path) ≡ 2 * length path)
-            × Then (past base (2 * length path + first))
-      path_at [] Then first it = (λ _ _ wrong. absurd (none-ne-some _ wrong), refl,
-          subst (λ n. Then (past base n)) (as_numbers first (0 + first) omega) it)
-      path_at (own ∷ rest) Then first it =
-          let others = path_at rest Then (first + 1 + 1) it.1.1 in
-          (elim [
-            | zero ↦ λ _ same.
-                subst
-                  (λ (pair : ℕ × ℕ).
-                    HasUnit executable (past base (0 * 2 + first)) pair.0
-                    × HasUnit executable (past base (0 * 2 + (first + 1))) pair.1)
-                  (same_inside same) (moved_unit omega it.0, moved_unit omega it.1.0)
-            | suc index ↦ λ other found.
-                let later = others.0 index other found in
-                (moved_unit omega later.0, moved_unit omega later.1)
-          ],
-            omega only others.1,
-            subst (λ n. Then (past base n))
-              (as_numbers (2 * length rest + (first + 1 + 1)) (2 * suc (length rest) + first) omega)
-              others.2)
-
-    mod _ (at count : ℕ) where
-      abbrev pub HasItems : List Source → Type 0
-      HasItems sources = (count ≡ length sources) × HasSources (past at 4) sources
-
-      abbrev pub HasSubject : Source → (number : ℕ) → Type 0
-      HasSubject source number =
-          HasOperand (past at 2) source × HasUnit executable (past at 3) number
-
-      pub record HasNumber (n : ℕ) : Type 0 where
-        pub units : HasEntries executable recipe (number_entries n) (past at 4)
-        pub fits : n < 2 ^ 64
-
-      abbrev pub HasAction : Action → Type 0
-      HasAction (applying item sources) =
-          Leads executable (past at 2) (executable.recipe_address item)
-          × (count ≡ 2 + length sources)
-          × HasSources (past at 6) sources
-      HasAction (applying_witness source more) = HasSubject source 0 × HasItems more
-      HasAction (making_array element size) =
-          HasUnit executable (past at 2) array_head × HasItems [ element, size ]
-      HasAction (making_simd lane size) =
-          HasUnit executable (past at 2) simd_head × HasItems [ lane, size ]
-      HasAction (making_maybe_uninit inner) =
-          HasUnit executable (past at 2) maybe_uninit_head × HasItems [ inner ]
-      HasAction (making_const n) = HasNumber n
-      HasAction (taking_part source index) = HasSubject source index
-      HasAction (taking_argument source index) = HasSubject source index
-      HasAction (taking_constant source index) = HasSubject source index
-      HasAction (taking_method source index more) = HasSubject source index × HasItems more
-      HasAction (making_vtable source) = HasSubject source 0
-      HasAction (finding_offset source path) =
-          HasSubject source 0 × (count ≡ 2 * length path) × HasFields at 4 path
-      HasAction (finding_field source path) =
-          HasSubject source 0 × (count ≡ 2 * length path) × HasFields at 4 path
-      HasAction (applying_with_code id other sources) =
-          Leads executable (past at 2) (executable.recipe_address (function_item id))
-          × Leads executable (past at 6) (executable.code_address other)
-          × (count ≡ 6 + length sources)
-          × HasSources (past at 10) sources
-
-      abbrev pub HasFirst : List Step → (after : List Entry) → Type 0
-      HasFirst [] after = HasEntries executable recipe after (past at 1)
-      HasFirst (assigns destination action ∷ rest) after =
-          HasSteps executable recipe rest after (past at (count + 4))
-          × HasOperand (past at 1) destination
-          × HasAction action
-      HasFirst (lays_out sources ∷ rest) after =
-          HasSteps executable recipe rest after (past at (count + 4)) × HasItems sources
-
-    pub record Decoded (steps : List Step) (after : List Entry) (at : ℕ) : Type 0 where
-      pub head : ℕ
-      pub has_head : HasUnit executable (past at 0) head
-      pub has_opcode : head % 16 ≡ first_opcode steps
-      pub has_first : HasFirst at (head / 16) steps after
-
-    with_count : (steps : List Step) (after : List Entry) (at listed count : ℕ)
-        → first_opcode steps < 16
-        → listed ≡ count
-        → HasUnit executable (past at 0) (first_opcode steps + 16 * listed)
-        → HasFirst at count steps after
-        → Decoded steps after at
-    with_count steps after at listed count small same has_head has_first = record {
-      head = first_opcode steps + 16 * listed;
-      has_head = has_head;
-      has_opcode = omega only small;
-      has_first =
-          subst (λ n. HasFirst at n steps after)
-            (as_numbers count ((first_opcode steps + 16 * listed) / 16) (omega only (small, same)))
-            has_first;
-    }
-
-    decode_action :
-        (destination : Source) (rest : List Step) (after : List Entry) (at : ℕ) (action : Action)
-        → ((n : ℕ) → action ≡ making_const n → n < 2 ^ 64)
-        → Indexes at
-            (action_entries (an_operand destination) action)
-            (λ next. HasSteps executable recipe rest after next)
-            0
-        → Decoded (assigns destination action ∷ rest) after at
-    decode_action destination rest after at (applying item sources) _ it =
-        let own = sources_at at sources (HasSteps executable recipe rest after) 6 it.1.1.1 in
-        with_count (assigns destination (applying item sources) ∷ rest) after at _
-          (2 + length sources) omega refl it.0
-          (subst (HasSteps executable recipe rest after) omega own.1, it.1.0, (it.1.1.0, refl,
-            own.0))
-    decode_action destination rest after at (applying_witness source sources) _ it =
-        let own = sources_at at sources (HasSteps executable recipe rest after) 4 it.1.1.1.1 in
-        with_count (assigns destination (applying_witness source sources) ∷ rest) after at _
-          (length sources) omega (length-map sources an_operand) it.0
-          (own.1, it.1.0, ((it.1.1.0, it.1.1.1.0), (refl, own.0)))
-    decode_action destination rest after at (making_array element size) _ it =
+    pub has_its_arguments : (arguments : GenericArgs)
+        → head_for caller.executable (value_table (instance_of id arguments)) ≡ some recipe
+        → length (from_args arguments) ≡ it.definition.generics.parameter_count
+    has_its_arguments arguments has_head =
         let own =
-          sources_at at [ element, size ] (HasSteps executable recipe rest after) 4 it.1.1.1.1 in
-        with_count (assigns destination (making_array element size) ∷ rest) after at _ 2 omega refl
-          it.0 (own.1, it.1.0, (it.1.1.0, (refl, own.0)))
-    decode_action destination rest after at (making_simd lane size) _ it =
+          has_arguments caller.is_linked (type_item id) (length (from_args arguments)) recipe
+            has_head in
+        sym own.1
+        ∙ (counts_of caller.is_linked (type_item id) recipe own.0).0
+        ∙ ap or_zero (type_header_at caller.is_linked it).1
+
+    pub owns_its_slots : (arguments : GenericArgs)
+        → 0 < length (from_args arguments)
+        → slots_owner id (from_args arguments) ≡ value_table (instance_of id arguments)
+    owns_its_slots no_args wrong = absurd (omega only wrong)
+    owns_its_slots (next_arg first rest) _ =
+        λ i. value_table (instance_of id (to_args-from_args (next_arg first rest) i))
+
+    pub shared_row : (arguments : GenericArgs)
+        → head_for caller.executable (value_table (instance_of id arguments)) ≡ some recipe
+        → IsRow caller
+            (value_table (instance_of id arguments))
+            it.shared
+            (map (λ (row : Row). row.result) it.fields)
+            (types_within arguments (all_fields it.definition.variants))
+    shared_row arguments has_head =
+        let table = value_table (instance_of id arguments) in
         let own =
-          sources_at at [ lane, size ] (HasSteps executable recipe rest after) 4 it.1.1.1.1 in
-        with_count (assigns destination (making_simd lane size) ∷ rest) after at _ 2 omega refl it.0
-          (own.1, it.1.0, (it.1.1.0, (refl, own.0)))
-    decode_action destination rest after at (making_maybe_uninit inner) _ it =
-        let own = sources_at at [ inner ] (HasSteps executable recipe rest after) 4 it.1.1.1.1 in
-        with_count (assigns destination (making_maybe_uninit inner) ∷ rest) after at _ 1 omega refl
-          it.0 (own.1, it.1.0, (it.1.1.0, (refl, own.0)))
-    decode_action destination rest after at (making_const n) fits it =
-        with_count (assigns destination (making_const n) ∷ rest) after at _ 4 omega refl it.0
-          (it.1.1.1.1.1.1.1.1, it.1.0,
-            record {
-              units = (moved_unit omega it.1.1.1.1.0, (moved_unit omega it.1.1.1.1.1.0,
-                  (moved_unit omega it.1.1.1.1.1.1.0, (moved_unit omega it.1.1.1.1.1.1.1.0, tt))));
-              fits = fits n refl;
+          has_arguments caller.is_linked (type_item id) (length (from_args arguments)) recipe
+            has_head in
+        let is_generic : 0 < it.definition.generics.parameter_count =
+          omega only (own.2, has_its_arguments arguments has_head) in
+        let right = it.is_recipe.if_generic is_generic in
+        let low = layout_slots + length it.fields + cond (is_enum it.definition) 2 0 in
+        let lists : lists_for caller.is_linked table ≡ [ it.shared ] = ap lists_of it.contents in
+        as_row caller (slots_owner id) it.definition.generics (from_args arguments) _
+          (owns_its_slots arguments own.2) (has_its_arguments arguments has_head) it.shared _
+          (all_fields it.definition.variants) it.is_recipe.computes
+          (agrees caller.is_linked table low it.word_count
+            (λ index after inside. record {
+              has_position =
+                  slot_position caller (type_item id) recipe _ table own.0 has_head refl
+                    (type_words_at caller.is_linked it) index inside;
+              has_role = grind_qf only (it.is_declared, it.is_recipe.are_few.0, after);
+              if_global = λ wrong. absurd (cc only wrong);
             })
-    decode_action destination rest after at (taking_part source index) _ it =
-        with_count (assigns destination (taking_part source index) ∷ rest) after at _ 0 omega refl
-          it.0 (it.1.1.1.1, it.1.0, (it.1.1.0, it.1.1.1.0))
-    decode_action destination rest after at (taking_argument source index) _ it =
-        with_count (assigns destination (taking_argument source index) ∷ rest) after at _ 0 omega
-          refl it.0 (it.1.1.1.1, it.1.0, (it.1.1.0, it.1.1.1.0))
-    decode_action destination rest after at (taking_constant source index) _ it =
-        with_count (assigns destination (taking_constant source index) ∷ rest) after at _ 0 omega
-          refl it.0 (it.1.1.1.1, it.1.0, (it.1.1.0, it.1.1.1.0))
-    decode_action destination rest after at (taking_method source index sources) _ it =
-        let own = sources_at at sources (HasSteps executable recipe rest after) 4 it.1.1.1.1 in
-        with_count (assigns destination (taking_method source index sources) ∷ rest) after at _
-          (length sources) omega (length-map sources an_operand) it.0
-          (own.1, it.1.0, ((it.1.1.0, it.1.1.1.0), (refl, own.0)))
-    decode_action destination rest after at (making_vtable source) _ it =
-        with_count (assigns destination (making_vtable source) ∷ rest) after at _ 0 omega refl it.0
-          (it.1.1.1.1, it.1.0, (it.1.1.0, it.1.1.1.0))
-    decode_action destination rest after at (finding_offset source path) _ it =
-        let own = path_at at path (HasSteps executable recipe rest after) 4 it.1.1.1.1 in
-        with_count (assigns destination (finding_offset source path) ∷ rest) after at _
-          (2 * length path) omega own.1 it.0 (own.2, it.1.0, ((it.1.1.0, it.1.1.1.0), refl, own.0))
-    decode_action destination rest after at (finding_field source path) _ it =
-        let own = path_at at path (HasSteps executable recipe rest after) 4 it.1.1.1.1 in
-        with_count (assigns destination (finding_field source path) ∷ rest) after at _
-          (2 * length path) omega own.1 it.0 (own.2, it.1.0, ((it.1.1.0, it.1.1.1.0), refl, own.0))
-    decode_action destination rest after at (applying_with_code id other sources) _ it =
-        let own = sources_at at sources (HasSteps executable recipe rest after) 10 it.1.1.1.1 in
-        with_count (assigns destination (applying_with_code id other sources) ∷ rest) after at _
-          (6 + length sources) omega refl it.0
-          (subst (HasSteps executable recipe rest after) omega own.1, it.1.0, (it.1.1.0, it.1.1.1.0,
-            refl, own.0))
+            it.shared (subst⁻¹ (IsIn it.shared) lists (inl refl))
+            (subst⁻¹ (λ steps. AreDestinations low it.word_count (destinations steps))
+              (ap (λ (each : List (List Step)). all_fields each) lists
+                ∙ with_nothing_after it.shared)
+              right.1)
+            (inl it.is_recipe.computes.0))
 
-    pub decode : (steps : List Step) (after : List Entry) (at : ℕ)
-        → HasSteps executable recipe steps after at
-        → Decoded steps after at
-    decode [] after at it = record {
-      head = 0;
-      has_head = moved_unit omega it.0;
-      has_opcode = refl;
-      has_first = it.1;
-    }
-    decode (assigns destination action ∷ rest) after at it =
-        decode_action destination rest after at action
-          (λ n same. it.0 destination n (ap (assigns destination) same))
-          (indexed at (action_entries (an_operand destination) action)
-            (λ next. HasSteps executable recipe rest after next) it.1)
-    decode (lays_out sources ∷ rest) after at it =
-        let all =
-          indexed at (step_entries (lays_out sources))
-            (λ next. HasSteps executable recipe rest after next) it.1 in
-        let own = sources_at at sources (HasSteps executable recipe rest after) 4 all.1.1.1.1 in
-        with_count (lays_out sources ∷ rest) after at _ (length sources) omega
-          (length-map sources an_operand) all.0 (own.1, (refl, own.0))
+    pub plain_row :
+        it.definition.generics.parameter_count ≡ 0
+        → caller.executable.recipe_address (type_item id) ≡ some recipe
+        → head_for caller.executable (fields_of id) ≡ some recipe
+        → IsRow caller
+            (fields_of id)
+            it.shared
+            (map (λ (row : Row). row.result) it.fields)
+            (types_within no_args (all_fields it.definition.variants))
+    plain_row is_plain has_recipe has_head =
+        let lists : lists_for caller.is_linked (fields_of id) ≡ [ it.shared ] =
+          ap lists_of it.contents in
+        as_row caller (slots_owner id) it.definition.generics [] _ refl (sym is_plain) it.shared _
+          (all_fields it.definition.variants) it.is_recipe.computes
+          (agrees caller.is_linked (fields_of id) 0 it.word_count
+            (λ index _ inside. record {
+              has_position =
+                  slot_position caller (type_item id) recipe _ (fields_of id) has_recipe has_head
+                    refl (type_words_at caller.is_linked it) index inside;
+              has_role = refl;
+              if_global = λ wrong. absurd (cc only wrong);
+            })
+            it.shared (subst⁻¹ (IsIn it.shared) lists (inl refl))
+            (subst⁻¹ (λ steps. AreDestinations 0 it.word_count (destinations steps))
+              (ap (λ (each : List (List Step)). all_fields each) lists
+                ∙ with_nothing_after it.shared)
+              (it.is_recipe.if_plain is_plain))
+            (inl it.is_recipe.computes.0))
+
+  -- ## A slot that a row's result is in
+
+  mod _ (table : Table) where
+    abbrev AllPut : Progress → Type 0
+    AllPut now =
+        (index : ℕ) (found : Found)
+        → now.slot index ≡ some found
+        → CanPut caller.is_linked table (from_slot index) found
+
+    puts_one : (now : Progress) (found : Found) (destination : Source)
+        → AllPut now
+        → CanPut caller.is_linked table destination found
+        → AllPut (assigned destination found now)
+    puts_one _ found (from_slot own) before can_put = λ index other holds.
+        elim (either_way (eqb index own)) [
+          | inl same ↦
+              subst (λ it. CanPut caller.is_linked table (from_slot it) other)
+                (as_numbers own index (grind_qf only same))
+                (subst (CanPut caller.is_linked table (from_slot own))
+                  (let equal : found ≡ other = grind_qf only (same, holds) in equal) can_put)
+          | inr differs ↦ before index other (grind_qf only (differs, holds))
+        ]
+    puts_one _ _ (from_register _) before _ = before
+    puts_one _ _ (from_argument _) before _ = before
+    puts_one _ _ (a_scalar _) before _ = before
+    puts_one _ _ (a_plain_type _) before _ = before
+
+    puts_all : (steps : List Step) (now last : Progress)
+        → AllPut now
+        → Agrees caller.is_linked table steps now
+        → all is_term steps ≡ true
+        → after_steps caller.executable.program.declarations
+            (depth_limit caller.executable)
+            table steps now
+          ≡ some last
+        → AllPut last
+    puts_all [] _ _ before _ _ same = subst AllPut (same_inside same) before
+    puts_all (lays_out _ ∷ _) _ _ _ _ wrong _ = absurd (cc only wrong)
+    puts_all (assigns destination action ∷ rest) now last before fine terms ends =
+        elim (inspect (
+          result_of caller.executable.program.declarations (depth_limit caller.executable) table now
+            action)) [
+              | inl lacks ↦ absurd (
+                  none-ne-some _ (
+                    ap
+                      (then_steps caller table (depth_limit caller.executable) now destination
+                        action rest)
+                      (sym lacks)
+                    ∙ ends))
+              | inr it ↦
+                  puts_all rest (after_action caller.is_linked table now destination action it.0)
+                    last
+                    (puts_one
+                      (record now {
+                        copies =
+                            copies_by caller.executable.program.declarations
+                              (depth_limit caller.executable) table now action it.0
+                            ++ now.copies;
+                      })
+                      it.0 destination before (fine it.0 it.1).0)
+                    (fine it.0 it.1).2 (grind_qf only terms)
+                    (ap
+                        (then_steps caller table (depth_limit caller.executable) now destination
+                          action rest)
+                        (sym it.1)
+                      ∙ ends)
+            ]
+
+    -- So `reads_word` gives zero, or that value's table.
+    pub result_in_slot :
+        {steps : List Step} {sources : List Source} {values : ℕ → Option (List Concrete)}
+        → IsRow caller table steps sources values
+        → (found : List Concrete) → values (depth_limit caller.executable) ≡ some found
+        → (position index : ℕ) → get_elem? sources position ≡ some (from_slot index)
+        → (value : Concrete) × (get_elem? found position ≡ some value)
+          × IsStepSlot caller.is_linked table index
+          × ((view : View) (address n : ℕ)
+              → Plays caller.is_linked view table address n (step_word index)
+              → Represents view n value)
+    result_in_slot {steps} {sources} row found has_values position index is_there =
+        let last =
+          bind_found
+            (after_steps caller.executable.program.declarations (depth_limit caller.executable)
+              table steps no_progress)
+            (λ now.
+              traverse
+                (value_at caller.executable.program.declarations (depth_limit caller.executable)
+                  table now)
+                sources)
+            (row.gives (depth_limit caller.executable) ∙ has_values) in
+        let own =
+          traverse_at
+            (value_at caller.executable.program.declarations (depth_limit caller.executable) table
+              last.0)
+            sources found last.2 position is_there in
+        let it =
+          puts_all steps no_progress last.0 (λ _ _ wrong. absurd (none-ne-some _ wrong)) row.agrees
+            row.are_terms last.1 index (a_value own.0)
+            (found_value (last.0.slot index) own.0 own.1) in
+        (own.0, own.2, it.0,
+          λ view _ n right.
+            subst (Stands caller.executable view n) (same_inside (sym right.1 ∙ it.1)) right.2)

@@ -1,645 +1,353 @@
--- Copyright (c) 2020 Joseph Myers. All rights reserved.
+-- Copyright (c) 2021 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joseph Myers, Yury Kudryashov
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Torsors of normed space actions.
+-- # Bases in normed affine spaces.
 --
--- This file contains lemmas about normed additive torsors over normed spaces.
+-- This file contains results about bases in normed affine spaces.
+--
+-- ## Main definitions:
+--
+-- * `Continuous.barycentric_coord`
+-- * `IsOpenMap.barycentric_coord`
+-- * `AffineBasis.interior-convex_hull`
+-- * `IsOpen.exists_subset-AffineIndependent-span-eq-top`
+-- * `interior-convex_hull-Nonempty_iff_affine_span-eq-top`
 
-from mathlib.Algebra.CharP.Invertible use invertible_two
-from mathlib.Algebra.Field.Basic use Field-is_domain
-from mathlib.Algebra.Group.Invertible.Defs use Invertible
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀, smul-inv-smul₀
-from mathlib.Algebra.GroupWithZero.Invertible use inv_of-eq-inv
-use mathlib.Algebra.Module.NatInt.Nat
-from mathlib.Algebra.Torsor.Defs use vadd-vsub, vadd-vsub-vadd_cancel_right, vsub-vadd, vsub_self
-use mathlib.Analysis.Normed.Affine as Up
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Analysis.Convex.Basic use Convex
+from mathlib.Analysis.Convex.Hull use
+    affine_span-convex_hull, convex_hull, convex_hull-univ, convex_hull_mono
 from mathlib.Analysis.Normed.Group.AddTorsor use
-    NormedAddTorsor, NormedAddTorsor-to_add_torsor, SeminormedAddCommGroup-to_normed_add_torsor,
-    dist-eq-norm-vsub, dist-vadd_cancel_right, dist-vadd_left, dist-vadd_right,
+    NormedAddTorsor, SeminormedAddCommGroup-to_normed_add_torsor, dist-eq-norm-vsub, dist-vadd_left,
     is_topological_add_torsor_normed
 use mathlib.Analysis.Normed.Group.Real.Real
-from mathlib.Analysis.Normed.Module.Ball.Pointwise use
-    smul-ball, smul-closed_ball, smul-closed_ball', smul-sphere
-from mathlib.Analysis.Normed.MulAction use NormSMulClass, edist-smul₀, norm-smul
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Basic.Nonempty.Classical
-use mathlib.Core.Prelude.Function
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.Nontrivial.Defs.Subsingleton
+use mathlib.Core.Classical.Classical
+use mathlib.Data.Nat.Cast.Order.Ring.Nat
+use mathlib.Data.Set.Image.Subtype
 from mathlib.Instances.Parts.Analysis use
-    add_actions, algebras, basics, nonneg_reals, normed_fields, ordered_rings, orders, real_field,
-    rings
-from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use AffineEquiv-equiv_like, ⟦◌⟧ᵃᵉ
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
-from mathlib.LinearAlgebra.AffineSpace.Midpoint use
-    midpoint, midpoint-eq-smul-add, midpoint-vsub-midpoint, midpoint_comm
+    add_actions, basics, complete_lattices, fields, finiteness, finsets, modules, normed_spaces,
+    ordered_rings, real_line, sets
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
+use mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
+    AffineSubspace-coded, AffineSubspace-complete_lattice, AffineSubspace-partial_order,
+    affine_span, affine_span_mono
+from mathlib.LinearAlgebra.AffineSpace.Basis use AffineBasis, AffineBasis-fun_like-coe
+from mathlib.LinearAlgebra.AffineSpace.Combination use affine_span-eq-affine_span-line_map-Units
+from mathlib.LinearAlgebra.AffineSpace.Independent use
+    AffineIndependent, affine_independent_of_Subsingleton,
+    exists_subset-AffineIndependent-affine_span-eq-top
+use mathlib.LinearAlgebra.AffineSpace.Independent.AffineIndependent
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use
+    FiniteDimensional, FiniteDimensional-finite_dimensional_self
+from mathlib.Order.Closure use ClosureOperator-fun_like-coe
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddMonoidHom-fun_like-coe, AddSemigroupAction-to_vadd, AddZero-to_zero,
-    CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_ring, DivInvMonoid-to_div,
-    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_division_semiring, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Function-has_smul,
-    GroupWithZero-to_division_monoid, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv,
-    LinearMap-fun_like-coe, Module, MonoidWithZero-to_monoid, MulZeroClass-to_mul, Nat-ne_zero_succ,
-    NegZeroClass-to_zero, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, div-eq-inv-mul, div-le-div_of_nonneg_right, inv-mul_cancel₀,
-    mul-lt_iff_lt-one_right, mul-one, mul_comm, mul_left_comm, smul-sub, sub-smul, zero-vadd, #◌,
-    #⟨◌⟩, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddZero-to_zero,
+    DivisionMonoid-to_div_inv_monoid, DivisionRing-to_ring, Field-to_comm_ring, InvOneClass-to_inv,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    Nat-has_lt, Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    SubNegMonoid-to_add_monoid, Units-coded, Units-has_one, abs, abs-div, abs_of_nonneg, abs_of_pos,
+    div-mul_comm, div-ne-zero, div_self_le-one, inv-posᵖ, mul-le_of_le-one_left, zero-lt-one, ∣◌∣,
+    ◌-ᵥ⟨◌⟩◌, ◌ˣ
 from mathlib.Prelude.Analysis use
-    EnnReal-comm_semiring, NnReal, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
-    NormedAddCommGroup-to_metric_space, NormedDivisionRing, NormedDivisionRing-to_division_ring,
-    NormedDivisionRing-to_norm, NormedDivisionRing-to_normed_ring, NormedField,
-    NormedField-to_field, NormedField-to_metric_space, NormedRing-to_seminormed_ring, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
-    Real-div_inv_monoid, Real-field, Real-has_nat_cast, Real-normed_field, SeminormedAddCommGroup,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space, dist-eq-norm,
-    dist-eq-norm', dist-zero_right, nnnorm, nnnorm-ne-zero_iff, norm, norm-add-le, norm-inv,
-    norm-pos_iff, norm_nonneg, ℝ, ‖◌‖, ‖◌‖₊
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NontriviallyNormedField, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
+    NormedField-to_field, NormedField-to_metric_space, NormedSpace, Real-densely_normed_field,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space, norm_nonneg, ℝ,
+    ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, enc, in_all, in_and, in_eq, in_ex, logic, out_eq, refl, sym, ↔-false, 𝟘, 𝟙, -◌,
-    ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, Subtype, ap, ap₂, by_em, dec, fun_ext, in_all, le_of_le_of_eq, obtain, of_true, or_elim,
+    out_not, subst, sym, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙, ↥◌, ◌*◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, EquivLike-to_fun_like, Nat-at_least_two_hadd, Nontrivial, Set, le_of_eq,
-    le_refl, ◌''◌, ◌⁻¹'◌, ◌∘◌
+    BoundedOrder-to_order_top, ChainCompletePartialOrder-to_partial_order, Finite, Finset, Fintype,
+    Nontrivial, OrderTop-to_top, SemilatticeInf-to_partial_order, Set, Set-can_lift_finset,
+    Set-unique_singleton, dite, dite-eq_left, dite-eq_right, forall_true_iffᵖ, le_of_lt, ne_of_gt,
+    ne_of_mem_of_not-mem, set_of, top_unique, ⊤, ⋂◌, ◌⁻¹'◌, ◌⊆◌
 from mathlib.Prelude.Topology use
-    Continuous, EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space,
-    PseudoMetricSpace, ball, closed_ball, dist, dist-nndist, dist_comm, nndist, sphere
-from mathlib.Topology.Algebra.Group.Torsor use IsTopologicalAddTorsor-to_continuous_vadd
-from mathlib.Topology.EMetricSpace.Lipschitz use LipschitzWith
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-continuous_smul
-from mathlib.Topology.MetricSpace.Antilipschitz use AntilipschitzWith
+    CompleteSpace, Continuous, IsOpen, IsOpenMap, PseudoMetricSpace-to_dist, dist, interior,
+    interior-i_inter_of_Finite, interior-subset, interior-univ, interior_mono
+use mathlib.Tactic.Lift.CanLift
+use mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap
 from mathlib.Topology.MetricSpace.Defs use
     MetricSpace, MetricSpace-to_pseudo_metric_space, dist-ne-zero
-use mathlib.Topology.MetricSpace.Dilation.Dilation
-from mathlib.Topology.MetricSpace.DilationEquiv use
-    DilationEquiv-coded, DilationEquiv-dilation_equiv_class, DilationEquiv-equiv_like,
-    DilationEquiv-equiv_like-coe, dilation_class_of_dilation_equiv_class, ◌≃ᵈ◌
-from mathlib.Topology.MetricSpace.Isometry use IsometryEquiv-equiv_like-coe
-use mathlib.Topology.MetricSpace.Isometry.Isometry
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod AddMonoidHom where
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Midpoint.AddMonoidHom use of_map_midpoint
-  unfoldable pub from mathlib.Topology.Instances.RealVectorSpace.AddMonoidHom use to_real_linear_map
-mod AffineEquiv where
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use
-      vadd_const_apply, vadd_const_symm_apply
-  pub from mathlib.LinearAlgebra.AffineSpace.Midpoint.AffineEquiv use map-midpoint
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv use symm, vadd_const
-pub mod AffineMap where
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+from mathlib.Topology.Order.DenselyOrdered use interior-Ici
+pub mod AffineBasis where
+  pub from mathlib.Analysis.Convex.Combination.AffineBasis use convex_hull-eq_nonneg_coord
+  pub from mathlib.LinearAlgebra.AffineSpace.Basis.AffineBasis use
+      Surjective-coord, coe-coord_of_Subsingleton-eq-one, coord, coord_apply_centroid,
+      exists_affine_subbasis, nonempty, tot
+  pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.AffineBasis use
+      finite_dimensional, set_finite
+mod AffineMap where
+  pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineMap use
+      Continuous-of_FiniteDimensional
   pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
-      homothety-Injective, homothety-eq-line_map, homothety-linear, line_map_apply_one,
-      line_map_apply_zero, linear_apply_vsub, mk'
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
-      const, homothety, id, line_map
-pub mod AntilipschitzWith where
-  pub from mathlib.Topology.MetricSpace.Antilipschitz.AntilipschitzWith use of_le-mul-dist
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.Torsor.Continuous use vsub
-  pub from mathlib.Topology.Algebra.MulAction.Continuous use vadd
-  pub from mathlib.Topology.Continuous.Continuous use comp, const, id
-pub mod DilationEquiv where
-  unfoldable pub from mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv use symm
-mod Equiv where
-  pub from mathlib.Algebra.Torsor.Defs.Equiv use
-      point_reflection, point_reflection-vsub_left, point_reflection-vsub_right
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk
-  unfoldable pub from mathlib.Algebra.Torsor.Defs.Equiv use vadd_const
-mod IsometryEquiv where
-  pub from mathlib.Analysis.Normed.Group.AddTorsor.IsometryEquiv use
-      vadd_const_apply, vadd_const_symm_apply
-  pub from mathlib.Topology.MetricSpace.Isometry.IsometryEquiv use
-      image-ball, image-closed_ball, image-sphere, isometry, symm
-  unfoldable pub from mathlib.Analysis.Normed.Group.AddTorsor.IsometryEquiv use vadd_const
-mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.LinearMap use to_affine_map
-pub mod LipschitzWith where
-  pub from mathlib.Topology.MetricSpace.Lipschitz.LipschitzWith use of_dist-le-mul
-pub mod Metric where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use closed_ball-sdiff-ball, mem-ball
+      line_map, line_map_apply, line_map_apply_one, linear-Surjective_iff
+  pub from mathlib.Topology.Algebra.Affine.AffineMap use IsOpenMap-linear_iff
+pub mod Convex where
+  pub from mathlib.Analysis.Convex.Hull.Convex use convex_hull-eq
+
+mod Filter where
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
+
+mod Finset where
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonemptyᵖ
+  pub from mathlib.Data.Finset.Card.Finset use card-posᵖ
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.LinearAlgebra.AffineSpace.Centroid.Finset use centroid
+
+pub mod IsOpen where
+  pub from mathlib.Topology.Closure.IsOpen use interior
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+
+pub mod IsOpenMap where
+  pub from mathlib.Topology.Maps.Basic.IsOpenMap use preimage-interior-eq-interior-preimage
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-comp, image-sdiff
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
+  pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Insert.Set use singleton-Nonempty, singleton-subset_iff
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_forall
+  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-univ, of_pred-mem-eq, range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ioi
 
-mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄
-    ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ (p₁ p₂ p : P)
-    (c : 𝕜) where
-  pub dist-homothety :
-      dist (⟦ AffineMap.homothety {V1 = V} p c ⟧ᵃ p₁) (⟦ AffineMap.homothety {V1 = V} p c ⟧ᵃ p₂)
-      ≡ ‖ c ‖ * dist p₁ p₂
-  unfolding DFunLike.coe
-  dist-homothety =
-      dist-eq-norm-vsub V {P = P} _ _
-      ∙ ap {A = V} (λ x. ‖ x ‖) (sym (AffineMap.linear_apply_vsub (AffineMap.homothety p c) p₁ p₂))
-      ∙ ap {A = V →ₗ⟨ 𝕜 ⟩ V} (λ g. ‖ ⟦ g ⟧ (p₁ -ᵥ⟨ V ⟩ p₂) ‖) (AffineMap.homothety-linear p c)
-      ∙ norm-smul c (p₁ -ᵥ⟨ V ⟩ p₂)
-      ∙ ap (‖ c ‖ *◌) (sym (dist-eq-norm-vsub V p₁ p₂))
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use mono
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
-  pub nndist-homothety :
-      nndist (⟦ AffineMap.homothety {V1 = V} p c ⟧ᵃ p₁) (⟦ AffineMap.homothety {V1 = V} p c ⟧ᵃ p₂)
-      ≡ ‖ c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist-homothety = search (Up.AddTorsor.dist-homothety, NnReal.eq)
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod LipschitzWith where
-  pub homothety {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : SeminormedAddCommGroup V⦄
-      ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ (p : P) (c : 𝕜)
-      → LipschitzWith ‖ c ‖₊ ⟦ AffineMap.homothety {V1 = V} p c ⟧ᵃ
-  unfolding NnReal.mk NnReal.to_real nnnorm norm
-  homothety p c = search (dist-homothety, of_dist-le-mul, le_of_eq)
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Image.Set.Subsingleton use range
 
-mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄
-    ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ (p₁ p₂ : P) where
-  pub dist-center-homothety :
-      (c : 𝕜) → dist p₁ (⟦ AffineMap.homothety {V1 = V} p₁ c ⟧ᵃ p₂) ≡ ‖ c ‖ * dist p₁ p₂
-  unfolding AffineMap.const AffineMap.homothety AffineMap.id DFunLike.coe Function.const
-  dist-center-homothety c = rw (dist-vadd_right {V = V} {P = P}, norm-smul {α = 𝕜} {β = V},
-      ← dist-eq-norm-vsub V, dist_comm p₂)
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use val-one
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0, val-mk0
 
-  pub nndist-center-homothety :
-      (c : 𝕜) → nndist p₁ (⟦ AffineMap.homothety {V1 = V} p₁ c ⟧ᵃ p₂) ≡ ‖ c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist-center-homothety c = search (Up.AddTorsor.dist-center-homothety, NnReal.eq)
+pub mod IsOpenMap where
+  pub barycentric_coord {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {P : Type ν} ⦃cP : Coded P⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃metP : MetricSpace P⦄
+      ⦃natEP : NormedAddTorsor E P⦄ ⦃ntι : Nontrivial ι⦄ (b : AffineBasis ι 𝕜 E P) (i : ι)
+      → IsOpenMap ⟦ AffineBasis.coord b i ⟧ᵃ
+  barycentric_coord b i = AffineMap.IsOpenMap-linear_iff.0 (
+      LinearMap.IsOpenMap-of_FiniteDimensional _ (
+        (AffineMap.linear-Surjective_iff (AffineBasis.coord b i)).1
+          (AffineBasis.Surjective-coord b i)))
 
-  pub dist-homothety-center :
-      (c : 𝕜) → dist (⟦ AffineMap.homothety {V1 = V} p₁ c ⟧ᵃ p₂) p₁ ≡ ‖ c ‖ * dist p₁ p₂
-  dist-homothety-center c =
-      simp (Up.AddTorsor.dist-center-homothety {V = V} {P = P} {𝕜 = 𝕜}, dist_comm)
+pub mod Continuous where
+  pub barycentric_coord {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {P : Type ν} ⦃cP : Coded P⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃metP : MetricSpace P⦄
+      ⦃natEP : NormedAddTorsor E P⦄ ⦃fd𝕜E : FiniteDimensional 𝕜 E⦄ (b : AffineBasis ι 𝕜 E P) (i : ι)
+      → Continuous ⟦ AffineBasis.coord b i ⟧ᵃ
+  barycentric_coord b i = AffineMap.Continuous-of_FiniteDimensional _
 
-  pub nndist-homothety-center :
-      (c : 𝕜) → nndist (⟦ AffineMap.homothety {V1 = V} p₁ c ⟧ᵃ p₂) p₁ ≡ ‖ c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist-homothety-center c = search (Up.AddTorsor.dist-homothety-center, NnReal.eq)
+pub mod AffineBasis where
+  -- Given a finite-dimensional normed real vector space, the interior of the convex hull of an
+  -- affine basis is the set of points whose barycentric coordinates are strictly positive with
+  -- respect to this basis.
+  pub interior-convex_hull {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃finι : Finite ι⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (b : AffineBasis ι ℝ E E)
+      → interior (⟦ convex_hull ℝ {E = E} ⟧ (Set.range ⟦ b ⟧))
+        ≡ set_of λ x. ∀ᵖ λ (i : ι). 𝟘 <ᵖ ⟦ coord b i ⟧ᵃ x
+  unfolding Set Set.Ici Set.Ioi ◌∈ᵖ◌
+  interior-convex_hull {ι} {E} ⦃finι⦄ b =
+      or_elim (Subsingleton.or-Nontrivial ι)
+        (λ hs.
+          rw
+            (AffineSubspace.eq-univ_of_Subsingleton-span-eq-top
+                (Set.Subsingleton.range ⦃ssα = hs⦄ ⟦ b ⟧) (tot b),
+              convex_hull-univ {𝕜 = ℝ} {E = E}, interior-univ {X = E})
+            (Set.ext λ x.
+              (λ _. in_all λ i.
+                  rw (coe-coord_of_Subsingleton-eq-one b ⦃ssι = hs⦄ i)
+                    (zero-lt-one ⦃h = NeZero.char_zero_one⦄),
+                λ _. Set.mem-univ x)))
+        λ hn.
+          rw (convex_hull-eq_nonneg_coord b, Set.of_pred_forall λ i x. 𝟘 ≤ᵖ ⟦ coord b i ⟧ᵃ x,
+              interior-i_inter_of_Finite {X = E} {ι = ι},
+              Set.of_pred_forall λ i x. 𝟘 <ᵖ ⟦ coord b i ⟧ᵃ x)
+            (ap (λ F. ⋂ F)
+              (fun_ext λ i.
+                sym (
+                  IsOpenMap.preimage-interior-eq-interior-preimage
+                    (IsOpenMap.barycentric_coord ⦃ntι = hn⦄ b i)
+                    (Continuous.barycentric_coord ⦃fd𝕜E = finite_dimensional b⦄ b i) (Set.Ici 𝟘))
+                ∙ ap (λ t. ⟦ coord b i ⟧ᵃ ⁻¹' t) interior-Ici))
 
-  pub dist-line_map-line_map : (c₁ c₂ : 𝕜)
-      → dist
-          (⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ c₁)
-          (⟦ AffineMap.line_map {k = 𝕜} {V1 = V} p₁ p₂ ⟧ᵃ c₂)
-        ≡ dist c₁ c₂ * dist p₁ p₂
-  unfolding AffineMap.const AffineMap.line_map DFunLike.coe Function.const LinearMap.smul_right
-      LinearMap.to_affine_map
-  dist-line_map-line_map c₁ c₂ =
-      dist-eq-norm-vsub V {P = P} _ _
-      ∙ ap norm (
-          vadd-vsub-vadd_cancel_right (c₁ • (p₂ -ᵥ⟨ V ⟩ p₁)) (c₂ • (p₂ -ᵥ⟨ V ⟩ p₁)) p₁
-          ∙ sym (sub-smul c₁ c₂ (p₂ -ᵥ⟨ V ⟩ p₁)))
-      ∙ norm-smul (c₁ - c₂) (p₂ -ᵥ⟨ V ⟩ p₁)
-      ∙ ap₂ ◌*◌ (sym (dist-eq-norm-vsub 𝕜 c₁ c₂))
-          (sym (dist-eq-norm-vsub V p₂ p₁) ∙ dist_comm p₂ p₁)
+pub mod IsOpen where
+  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
+      ⦃nV : NormedSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
+    -- Given a set `s` of affine-independent points belonging to an open set `u`, we may extend `s`
+    -- to an affine basis, all of whose elements belong to `u`.
+    pub exists_between_AffineIndependent-span-eq-top :
+        {s u : Set P} (hu : IsOpen u) (hsu : s ⊆ u) (hne : Set.Nonempty s)
+        (h : AffineIndependent ℝ V λ (a : Subtype λ (x : P). x ∈ᵖ s). a.0)
+        → ∃ λ (t : Set P).
+          s ⊆ t
+          × (t ⊆ u
+              × (AffineIndependent ℝ V (λ (a : Subtype λ (x : P). x ∈ᵖ t). a.0)
+                  × affine_span ℝ {V = V} t ≡ ⊤))
+    exists_between_AffineIndependent-span-eq-top {s} {u} hu hsu hne h =
+        obtain (Set.Nonempty.unfold hne) λ q hq.
+          obtain
+            ((Filter.HasBasis.mem_iff Metric.nhds-basis-closed_ball).0 (mem-nhds hu (sub hsu q hq)))
+            λ ε (ε0, hεu).
+              obtain (exists_subset-AffineIndependent-affine_span-eq-top h) λ t (ht₁, (ht₂, ht₃)).
+                let hf : (y : P) → ⟦ AffineMap.line_map {V1 = V} q y ⟧ᵃ (ε / dist y q) ∈ u = λ y.
+                  sub hεu _ (
+                    Metric.mem-closed_ball.1 (
+                      subst (λ x. x ≤ ε)
+                        (sym (
+                          ap (λ z. dist z q) (AffineMap.line_map_apply {V1 = V} q y (ε / dist y q))
+                          ∙ dist-vadd_left ((ε / dist y q) • (y -ᵥ⟨ V ⟩ q)) q
+                          ∙ norm-smul (ε / dist y q) (y -ᵥ⟨ V ⟩ q)
+                          ∙ ap (◌* ‖ y -ᵥ⟨ V ⟩ q ‖) (Real.norm-eq-abs (ε / dist y q))
+                          ∙ ap (λ d. abs (ε / d) * ‖ y -ᵥ⟨ V ⟩ q ‖) (dist-eq-norm-vsub V y q)))
+                        (key ε (‖ y -ᵥ⟨ V ⟩ q ‖) ε0 (norm_nonneg (y -ᵥ⟨ V ⟩ q))))) in
+                let hε : (y : P) → ¬ (y ∈ s) → ε / dist y q ≢ 𝟘 = λ y hy.
+                  div-ne-zero (ne_of_gt ε0)
+                    (dist-ne-zero.1 (Ne.symm (ne_of_mem_of_not-mem hq hy))) in
+                let w : ↥ t → ℝ ˣ = λ p.
+                  dite (p.0 ∈ᵖ s) ⦃h = Classical.prop_decidable _⦄ (λ _. 𝟙)
+                    λ hp. Units.mk0 (ε / dist p.0 q) (hε p.0 (out_not hp)) in
+                let wl : (pp : ↥ t) → pp.0 ∈ s → (w pp).val ≡ 𝟙 = λ pp hps.
+                  let e : w pp ≡ 𝟙 =
+                    dite-eq_left hps
+                      {e = λ x. Units.mk0 (◌/◌ ε (dist ⦃i = PseudoMetricSpace-to_dist⦄ pp.0 q)) (
+                        div-ne-zero (ne_of_gt ε0) (
+                          dist-ne-zero.1 (Ne.symm
+                            (ne_of_mem_of_not-mem {s = s} hq (out_not x)))))} in
+                  ap (λ (c : ℝ ˣ). c.val) e ∙ Units.val-one in
+                let wr : (pp : ↥ t) → ¬ (pp.0 ∈ s) → (w pp).val ≡ ε / dist pp.0 q = λ pp hps.
+                  let e : w pp ≡ Units.mk0 (ε / dist pp.0 q) (hε pp.0 hps) =
+                    dite-eq_right hps {t = λ x. 𝟙}
+                      {e = λ x. Units.mk0 (◌/◌ ε (dist ⦃i = PseudoMetricSpace-to_dist⦄ pp.0 q)) (
+                        div-ne-zero (ne_of_gt ε0) (
+                          dist-ne-zero.1 (Ne.symm
+                            (ne_of_mem_of_not-mem {s = s} hq (out_not x)))))} in
+                  ap (λ (c : ℝ ˣ). c.val) e ∙ Units.val-mk0 _ in
+                let hq' : q ∈ t = sub ht₁ q hq in
+                ∣ (Set.range λ (p : ↥ t). ⟦ AffineMap.line_map {V1 = V} q p.0 ⟧ᵃ (w p).val,
+                  (fold λ p hp. Set.mem-range.1 (
+                    ∣ ((p, sub ht₁ p hp),
+                      subst (λ c. ⟦ AffineMap.line_map {V1 = V} q p ⟧ᵃ c ≡ p)
+                        (sym (wl (p, sub ht₁ p hp) hp)) (AffineMap.line_map_apply_one q p)) ∣₁),
+                  (fold λ y hy. obtain (Set.mem-range.0 hy) λ pp e.
+                    subst (λ z. z ∈ u) e
+                      (by_em (pp.0 ∈ s)
+                        (λ hps.
+                          subst (λ z. z ∈ u)
+                            (sym (
+                              ap (λ c. ⟦ AffineMap.line_map {V1 = V} q pp.0 ⟧ᵃ c) (wl pp hps)
+                              ∙ AffineMap.line_map_apply_one q pp.0))
+                            (sub hsu _ hps))
+                        λ hps.
+                          subst (λ c. ⟦ AffineMap.line_map {V1 = V} q pp.0 ⟧ᵃ c ∈ u)
+                            (sym (wr pp hps)) (hf pp.0)),
+                  (AffineIndependent.range (AffineIndependent.Units-line_map ht₂ (q, hq') w),
+                  affine_span-eq-affine_span-line_map-Units hq' w ∙ ht₃)))) ∣₁
+      where
+        sub : {A B : Set P} → A ⊆ B → (x : P) → x ∈ A → x ∈ B
+        sub h = Set.Subset.unfold unfold Set ◌≤ᵖ◌ in h
 
-  pub nndist-line_map-line_map : (c₁ c₂ : 𝕜)
-      → nndist
-          (⟦ AffineMap.line_map {k = 𝕜} {V1 = V} p₁ p₂ ⟧ᵃ c₁)
-          (⟦ AffineMap.line_map {k = 𝕜} {V1 = V} p₁ p₂ ⟧ᵃ c₂)
-        ≡ nndist c₁ c₂ * nndist p₁ p₂
-  unfolding NnReal NnReal.to_real nndist dist
-  nndist-line_map-line_map c₁ c₂ = search (Up.AddTorsor.dist-line_map-line_map, NnReal.eq)
+        fold : {A B : Set P} → ((x : P) → x ∈ A → x ∈ B) → A ⊆ B
+        fold h = unfold Set ◌≤ᵖ◌ in Set.Subset.fold h
 
-pub mod LipschitzWith where
-  pub line_map {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : SeminormedAddCommGroup V⦄
-      ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ (p₁ p₂ : P)
-      → LipschitzWith (nndist p₁ p₂) ⟦ AffineMap.line_map {k = 𝕜} {V1 = V} p₁ p₂ ⟧ᵃ
-  line_map p₁ p₂ = of_dist-le-mul λ c₁ c₂.
-      le_of_eq
-        (dist-line_map-line_map p₁ p₂ c₁ c₂ ∙ mul_comm _ _ ∙ ap (◌* dist c₁ c₂) (dist-nndist p₁ p₂))
+        key : (a b : ℝ) → 𝟘 < a → 𝟘 ≤ b → abs (a / b) * b ≤ a
+        key a b ha hb =
+            let e : abs (a / b) * b ≡ b / b * a =
+              ap (◌* b) (abs-div a b ∙ ap₂ (λ x y. x / y) (abs_of_pos ha) (abs_of_nonneg hb))
+              ∙ div-mul_comm a b b in
+            subst (λ x. x ≤ a) (sym e) (mul-le_of_le-one_left (le_of_lt ha) (div_self_le-one b))
 
-mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄
-    ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ (p₁ p₂ : P)
-    (c : 𝕜) where
-  pub dist-line_map_left : dist (⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ c) p₁ ≡ ‖ c ‖ * dist p₁ p₂
-  dist-line_map_left =
-      simp (AffineMap.line_map_apply_zero, dist-zero_right {E = 𝕜} _) at
-        (dist-line_map-line_map {V = V} p₁ p₂ c 𝟘)
+    pub exists_subset-AffineIndependent-span-eq-top :
+        {u : Set P} (hu : IsOpen u) (hne : Set.Nonempty u)
+        → ∃ λ (s : Set P).
+          s ⊆ u
+          × (AffineIndependent ℝ V (λ (a : Subtype λ (x : P). x ∈ᵖ s). a.0)
+              × affine_span ℝ {V = V} s ≡ ⊤)
+    unfolding Set.Nonemptyᵖ ∃ᵖ
+    exists_subset-AffineIndependent-span-eq-top {u} hu hne =
+        let h : ∥ ((x : P) × x ∈ u) ∥₁ = dec hne in
+        obtain h λ x hx.
+          obtain
+            (exists_between_AffineIndependent-span-eq-top hu (Set.singleton-subset_iff.1 hx)
+              (Set.singleton-Nonempty x) (affine_independent_of_Subsingleton ℝ _))
+            λ s hs. ∣ (s, (hs.1.0, hs.1.1)) ∣₁
 
-  pub nndist-line_map_left :
-      nndist (⟦ AffineMap.line_map {k = 𝕜} {V1 = V} p₁ p₂ ⟧ᵃ c) p₁ ≡ ‖ c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist-line_map_left = search (Up.AddTorsor.dist-line_map_left, NnReal.eq)
+    -- The affine span of a nonempty open set is `⊤`.
+    pub affine_span-eq-top :
+        {u : Set P} (hu : IsOpen u) (hne : Set.Nonempty u) → affine_span ℝ {V = V} u ≡ ⊤
+    affine_span-eq-top hu hne =
+        obtain (exists_subset-AffineIndependent-span-eq-top hu hne)
+          λ (_ : Set P) (hsu, (_, hs')). top_unique (rw (← hs') (affine_span_mono ℝ hsu))
 
-  pub dist_left_line_map : dist p₁ (⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ c) ≡ ‖ c ‖ * dist p₁ p₂
-  dist_left_line_map =
-      rw (dist_comm {α = P}, Up.AddTorsor.dist-line_map_left {V = V} {P = P} {𝕜 = 𝕜})
+pub affine_span-eq-top_of_Nonempty-interior {ℓ} :
+    {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄ {s : Set V}
+    (hs : Set.Nonempty (interior (⟦ convex_hull ℝ {E = V} ⟧ s)))
+    → affine_span ℝ {V = V} s ≡ ⊤
+affine_span-eq-top_of_Nonempty-interior {V} {s} hs = top_unique (
+    rw (← IsOpen.affine_span-eq-top {V = V} IsOpen.interior hs)
+      (le_of_le_of_eq (affine_span_mono ℝ interior-subset) (affine_span-convex_hull s)))
 
-  pub nndist_left_line_map :
-      nndist p₁ (⟦ AffineMap.line_map {k = 𝕜} {V1 = V} p₁ p₂ ⟧ᵃ c) ≡ ‖ c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist_left_line_map = search (Up.AddTorsor.dist_left_line_map, NnReal.eq)
+pub mod AffineBasis where
+  pub centroid-mem-interior-convex_hull {ℓ κ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄ {ι : Type κ}
+      ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (b : AffineBasis ι ℝ V V)
+      → Finset.centroid ℝ V Finset.univ ⟦ b ⟧
+        ∈ interior (⟦ convex_hull ℝ {E = V} ⟧ (Set.range ⟦ b ⟧))
+  unfolding Set ◌∈ᵖ◌
+  centroid-mem-interior-convex_hull {ι} b = of_true (
+      simp (interior-convex_hull b, λ (i : ι). coord_apply_centroid b (Finset.mem-univ i), inv-posᵖ,
+        Nat.cast-posᵖ {α = ℝ} {n = mathlib.Data.Finset.Card.♯◌ Finset.univ}, Finset.card-posᵖ,
+        Finset.univ-Nonemptyᵖ {α = ι} ⦃neα = nonempty b⦄, forall_true_iffᵖ {α = ι}))
 
-  pub dist-line_map_right :
-      dist (⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ c) p₂ ≡ ‖ 𝟙 - c ‖ * dist p₁ p₂
-  dist-line_map_right =
-      rw (AffineMap.line_map_apply_one, dist-eq-norm' c 𝟙) at
-        (dist-line_map-line_map {V = V} p₁ p₂ c 𝟙)
+pub interior-convex_hull-Nonempty_iff_affine_span-eq-top {ℓ} :
+    {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
+    ⦃fdV : FiniteDimensional ℝ V⦄ {s : Set V}
+    → Set.Nonempty (interior (⟦ convex_hull ℝ {E = V} ⟧ s)) ↔ affine_span ℝ {V = V} s ≡ ⊤
+unfolding Set.Nonemptyᵖ
+interior-convex_hull-Nonempty_iff_affine_span-eq-top {V} = (affine_span-eq-top_of_Nonempty-interior,
+    λ h. obtain (AffineBasis.exists_affine_subbasis h) λ t (hts, r). obtain r λ b hb.
+      let p : Set.Nonempty (interior (⟦ convex_hull ℝ {E = V} ⟧ (Set.range ⟦ b ⟧))) =
+        obtain {P = λ u'. ⟦ u' ⟧ ≡ t}
+          (CanLift.prf {cond = Set.Finiteᵖ} t (AffineBasis.set_finite b))
+          λ (u' : Finset V) e.
+            subst
+              (λ z.
+                (c : AffineBasis (↥ z) ℝ V V)
+                → Set.Nonempty (interior (⟦ convex_hull ℝ {E = V} ⟧ (Set.range ⟦ c ⟧))))
+              e (λ c. Set.Nonempty.fold (∣ (_, AffineBasis.centroid-mem-interior-convex_hull c) ∣₁))
+              b in
+      Set.Nonempty.mono (interior_mono (convex_hull_mono hts)) (
+        subst (λ z. Set.Nonempty (interior (⟦ convex_hull ℝ {E = V} ⟧ z)))
+          (ap Set.range hb ∙ Subtype.range-coe-Subtype ∙ Set.of_pred-mem-eq) p))
 
-  pub nndist-line_map_right :
-      nndist (⟦ AffineMap.line_map {k = 𝕜} {V1 = V} p₁ p₂ ⟧ᵃ c) p₂ ≡ ‖ 𝟙 - c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist-line_map_right = search (Up.AddTorsor.dist-line_map_right, NnReal.eq)
-
-  pub dist_right_line_map :
-      dist p₂ (⟦ AffineMap.line_map {V1 = V} p₁ p₂ ⟧ᵃ c) ≡ ‖ 𝟙 - c ‖ * dist p₁ p₂
-  dist_right_line_map =
-      rw (dist_comm {α = P}, Up.AddTorsor.dist-line_map_right {V = V} {P = P} {𝕜 = 𝕜})
-
-  pub nndist_right_line_map :
-      nndist p₂ (⟦ AffineMap.line_map {k = 𝕜} {V1 = V} p₁ p₂ ⟧ᵃ c) ≡ ‖ 𝟙 - c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist_right_line_map = search (Up.AddTorsor.dist_right_line_map, NnReal.eq)
-
-  pub dist-homothety_self :
-      dist (⟦ AffineMap.homothety {V1 = V} p₁ c ⟧ᵃ p₂) p₂ ≡ ‖ 𝟙 - c ‖ * dist p₁ p₂
-  dist-homothety_self =
-      rw (AffineMap.homothety-eq-line_map, Up.AddTorsor.dist-line_map_right {V = V} {P = P} {𝕜 = 𝕜})
-
-  pub nndist-homothety_self :
-      nndist (⟦ AffineMap.homothety {V1 = V} p₁ c ⟧ᵃ p₂) p₂ ≡ ‖ 𝟙 - c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist-homothety_self = search (Up.AddTorsor.dist-homothety_self, NnReal.eq)
-
-  pub dist_self_homothety :
-      dist p₂ (⟦ AffineMap.homothety {V1 = V} p₁ c ⟧ᵃ p₂) ≡ ‖ 𝟙 - c ‖ * dist p₁ p₂
-  dist_self_homothety =
-      rw (dist_comm {α = P}, Up.AddTorsor.dist-homothety_self {V = V} {P = P} {𝕜 = 𝕜})
-
-  pub nndist_self_homothety :
-      nndist p₂ (⟦ AffineMap.homothety {V1 = V} p₁ c ⟧ᵃ p₂) ≡ ‖ 𝟙 - c ‖₊ * nndist p₁ p₂
-  unfolding NnReal.mk NnReal.to_real nndist dist nnnorm norm
-  nndist_self_homothety = search (Up.AddTorsor.dist_self_homothety, NnReal.eq)
-
-pub mod Metric where
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄
-      ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ where
-    image-homothety : (c : P) (x : 𝕜) (s : Set P)
-        → ⟦ AffineMap.homothety {V1 = V} c x ⟧ᵃ '' s
-          ≡ ⟦ IsometryEquiv.vadd_const {V = V} c ⟧
-            '' (x • ⟦ IsometryEquiv.symm (IsometryEquiv.vadd_const {V = V} c) ⟧ '' s)
-    unfolding AffineMap.const AffineMap.homothety AffineMap.id DFunLike.coe Function.const
-    image-homothety c x s =
-        simp (IsometryEquiv.vadd_const_apply, IsometryEquiv.vadd_const_symm_apply, ← Set.image-comp)
-
-    pub image-homothety-ball : (p c : P) (r : ℝ) {x : 𝕜} (hx : x ≢ 𝟘)
-        → ⟦ AffineMap.homothety {V1 = V} c x ⟧ᵃ '' ball p r
-          ≡ ball (⟦ AffineMap.homothety {V1 = V} c x ⟧ᵃ p) (‖ x ‖ * r)
-    unfolding AffineMap.const AffineMap.homothety AffineMap.id DFunLike.coe Function.const
-    image-homothety-ball p c r hx = rw (Metric.image-homothety, IsometryEquiv.image-ball,
-        smul-ball hx, IsometryEquiv.image-ball, IsometryEquiv.vadd_const_symm_apply,
-        IsometryEquiv.vadd_const_apply)
-
-    pub image-homothety-closed_ball : (p c : P) (r : ℝ) {x : 𝕜} (hx : x ≢ 𝟘)
-        → ⟦ AffineMap.homothety {V1 = V} c x ⟧ᵃ '' closed_ball p r
-          ≡ closed_ball (⟦ AffineMap.homothety {V1 = V} c x ⟧ᵃ p) (‖ x ‖ * r)
-    unfolding AffineMap.const AffineMap.homothety AffineMap.id DFunLike.coe Function.const
-    image-homothety-closed_ball p c r hx = rw (Metric.image-homothety,
-        IsometryEquiv.image-closed_ball, smul-closed_ball' hx, IsometryEquiv.image-closed_ball,
-        IsometryEquiv.vadd_const_symm_apply, IsometryEquiv.vadd_const_apply)
-
-  pub image-homothety-closed_ball_of_nonneg {ℓ κ μ} :
-      {W : Type ℓ} ⦃cW : Coded W⦄ {Q : Type κ} ⦃cQ : Coded Q⦄ ⦃gW : NormedAddCommGroup W⦄
-      ⦃metQ : MetricSpace Q⦄ ⦃natWQ : NormedAddTorsor W Q⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜W : NormedSpace 𝕜 W⦄ (p c : Q) {r : ℝ} (hr : 𝟘 ≤ r) (x : 𝕜)
-      → ⟦ AffineMap.homothety {V1 = W} c x ⟧ᵃ '' closed_ball p r
-        ≡ closed_ball (⟦ AffineMap.homothety {V1 = W} c x ⟧ᵃ p) (‖ x ‖ * r)
-  unfolding AffineMap.const AffineMap.homothety AffineMap.id DFunLike.coe Function.const
-  image-homothety-closed_ball_of_nonneg ⦃n𝕜W⦄ p c hr x =
-      rw (Metric.image-homothety ⦃n𝕜V = n𝕜W⦄ _, IsometryEquiv.image-closed_ball,
-          smul-closed_ball _ _ hr, IsometryEquiv.image-closed_ball)
-        (simp (IsometryEquiv.vadd_const_symm_apply, IsometryEquiv.vadd_const_apply))
-
-  pub image-homothety-sphere {ℓ κ μ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : SeminormedAddCommGroup V⦄
-      ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ (p c : P) (r : ℝ) {x : 𝕜} (hx : x ≢ 𝟘)
-      → ⟦ AffineMap.homothety {V1 = V} c x ⟧ᵃ '' sphere p r
-        ≡ sphere (⟦ AffineMap.homothety {V1 = V} c x ⟧ᵃ p) (‖ x ‖ * r)
-  image-homothety-sphere p c r hx = rw (← closed_ball-sdiff-ball, ← closed_ball-sdiff-ball,
-      Set.image-sdiff (AffineMap.homothety-Injective c hx), image-homothety-ball p c r hx,
-      image-homothety-closed_ball p c r hx)
-
-  pub image-homothety-sphere_of_nonneg {ℓ κ μ} :
-      {W : Type ℓ} ⦃cW : Coded W⦄ {Q : Type κ} ⦃cQ : Coded Q⦄ ⦃gW : NormedAddCommGroup W⦄
-      ⦃metQ : MetricSpace Q⦄ ⦃natWQ : NormedAddTorsor W Q⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜W : NormedSpace 𝕜 W⦄ ⦃nW : NormedSpace ℝ W⦄ ⦃ntW : Nontrivial W⦄
-      (p c : Q) {r : ℝ} (hr : 𝟘 ≤ r) (x : 𝕜)
-      → ⟦ AffineMap.homothety {V1 = W} c x ⟧ᵃ '' sphere p r
-        ≡ sphere (⟦ AffineMap.homothety {V1 = W} c x ⟧ᵃ p) (‖ x ‖ * r)
-  unfolding AffineMap.const AffineMap.homothety AffineMap.id DFunLike.coe Function.const Set sphere
-      ◌≡ᵖ◌
-  image-homothety-sphere_of_nonneg p c hr x = rw (Metric.image-homothety,
-      IsometryEquiv.image-sphere, smul-sphere x _ hr,
-      IsometryEquiv.image-sphere (IsometryEquiv.vadd_const c), IsometryEquiv.vadd_const_apply,
-      IsometryEquiv.vadd_const_symm_apply)
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : SeminormedAddCommGroup V⦄
-    ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ where
-  mod _ {μ} {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄
-      ⦃inst : Invertible (#⟨ 𝕜 ⟩ 2)⦄ where
-    pub dist_left_midpoint :
-        (p₁ p₂ : P) → dist p₁ (midpoint 𝕜 V p₁ p₂) ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖ ⁻¹ * dist p₁ p₂
-    unfolding midpoint
-    dist_left_midpoint p₁ p₂ =
-        rw (dist_comm p₁, dist-line_map_left p₁ p₂, inv_of-eq-inv (#◌ 2) ⦃inva = inst⦄)
-          (ap (◌* dist p₁ p₂) (norm-inv {α = 𝕜} (#◌ 2)))
-
-    pub nndist_left_midpoint :
-        (p₁ p₂ : P) → nndist p₁ (midpoint 𝕜 V p₁ p₂) ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖₊ ⁻¹ * nndist p₁ p₂
-    unfolding NnReal.mk NnReal.to_real nndist nnnorm dist norm
-    nndist_left_midpoint p₁ p₂ = search (dist_left_midpoint, NnReal.eq)
-
-    pub dist-midpoint_left :
-        (p₁ p₂ : P) → dist (midpoint 𝕜 V p₁ p₂) p₁ ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖ ⁻¹ * dist p₁ p₂
-    dist-midpoint_left p₁ p₂ = rw (dist_comm (midpoint 𝕜 V p₁ p₂) p₁, dist_left_midpoint)
-
-    pub nndist-midpoint_left :
-        (p₁ p₂ : P) → nndist (midpoint 𝕜 V p₁ p₂) p₁ ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖₊ ⁻¹ * nndist p₁ p₂
-    unfolding NnReal.mk NnReal.to_real nndist nnnorm dist norm
-    nndist-midpoint_left p₁ p₂ = search (dist-midpoint_left, NnReal.eq)
-
-    pub dist-midpoint_right :
-        (p₁ p₂ : P) → dist (midpoint 𝕜 V p₁ p₂) p₂ ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖ ⁻¹ * dist p₁ p₂
-    dist-midpoint_right p₁ p₂ = rw (midpoint_comm p₁ p₂, dist-midpoint_left p₂ p₁, dist_comm p₂)
-
-    pub nndist-midpoint_right :
-        (p₁ p₂ : P) → nndist (midpoint 𝕜 V p₁ p₂) p₂ ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖₊ ⁻¹ * nndist p₁ p₂
-    unfolding NnReal.mk NnReal.to_real nndist nnnorm dist norm
-    nndist-midpoint_right p₁ p₂ = search (dist-midpoint_right, NnReal.eq)
-
-    pub dist_right_midpoint :
-        (p₁ p₂ : P) → dist p₂ (midpoint 𝕜 V p₁ p₂) ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖ ⁻¹ * dist p₁ p₂
-    dist_right_midpoint p₁ p₂ = dist_comm p₂ _ ∙ dist-midpoint_right p₁ p₂
-
-    pub nndist_right_midpoint :
-        (p₁ p₂ : P) → nndist p₂ (midpoint 𝕜 V p₁ p₂) ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖₊ ⁻¹ * nndist p₁ p₂
-    unfolding NnReal.mk NnReal.to_real nndist nnnorm dist norm
-    nndist_right_midpoint p₁ p₂ = search (dist_right_midpoint, NnReal.eq)
-
-    -- The midpoint of the segment AB is the same distance from A as it is from B.
-    pub dist_left_midpoint-eq-dist_right_midpoint :
-        (p₁ p₂ : P) → dist p₁ (midpoint 𝕜 V p₁ p₂) ≡ dist p₂ (midpoint 𝕜 V p₁ p₂)
-    dist_left_midpoint-eq-dist_right_midpoint p₁ p₂ =
-        dist_left_midpoint p₁ p₂ ∙ sym (dist_right_midpoint p₁ p₂)
-
-    pub dist-midpoint-midpoint-le' : (p₁ p₂ p₃ p₄ : P)
-        → dist (midpoint 𝕜 V p₁ p₂) (midpoint 𝕜 V p₃ p₄) ≤ (dist p₁ p₃ + dist p₂ p₄) / ‖ #⟨ 𝕜 ⟩ 2 ‖
-    dist-midpoint-midpoint-le' p₁ p₂ p₃ p₄ =
-        let v : V =
-          ◌+◌
-            ⦃i = (AddCommSemigroup.to_add_comm_magma
-              ⦃i = AddCommMonoid.to_add_comm_semigroup⦄).to_add⦄
-            (p₁ -ᵥ⟨ V ⟩ p₃) (p₂ -ᵥ⟨ V ⟩ p₄) in
-        let e1 : dist (midpoint 𝕜 V p₁ p₂) (midpoint 𝕜 V p₃ p₄) ≡ ‖ v ‖ / ‖ #⟨ 𝕜 ⟩ 2 ‖ =
-          dist-eq-norm-vsub V {P = P} _ _
-          ∙ ap {A = V} norm (midpoint-vsub-midpoint p₁ p₂ p₃ p₄ ∙ midpoint-eq-smul-add 𝕜 _ _)
-          ∙ norm-smul inst.inv_of (
-              ◌+◌
-                ⦃i = (AddCommSemigroup.to_add_comm_magma
-                  ⦃i = AddCommMonoid.to_add_comm_semigroup⦄).to_add⦄
-                (◌-ᵥ⟨◌⟩◌ p₁ V p₃) (◌-ᵥ⟨◌⟩◌ p₂ V p₄))
-          ∙ ap (λ x. ‖ x ‖ * ‖ v ‖) (inv_of-eq-inv (#◌ {R = 𝕜} 2))
-          ∙ ap (λ x. x * ‖ v ‖) (norm-inv (#◌ {R = 𝕜} 2))
-          ∙ sym (div-eq-inv-mul {α = ℝ} _ _) in
-        let e2 : dist p₁ p₃ + dist p₂ p₄ ≡ ‖ p₁ -ᵥ⟨ V ⟩ p₃ ‖ + ‖ p₂ -ᵥ⟨ V ⟩ p₄ ‖ =
-          ap (λ x. x + dist p₂ p₄) (dist-eq-norm-vsub V p₁ p₃)
-          ∙ ap (λ y. ‖ p₁ -ᵥ⟨ V ⟩ p₃ ‖ + y) (dist-eq-norm-vsub V p₂ p₄) in
-        rw (e1, e2)
-          (div-le-div_of_nonneg_right (norm-add-le (◌-ᵥ◌ p₁ p₃) (p₂ -ᵥ⟨ V ⟩ p₄))
-            (norm_nonneg (#◌ {R = 𝕜} 2)))
-
-    pub nndist-midpoint-midpoint-le' : (p₁ p₂ p₃ p₄ : P)
-        → nndist (midpoint 𝕜 V p₁ p₂) (midpoint 𝕜 V p₃ p₄)
-          ≤ (nndist p₁ p₃ + nndist p₂ p₄) / ‖ #⟨ 𝕜 ⟩ 2 ‖₊
-    unfolding NnReal.mk NnReal.to_real ◌≤ᵖ◌ dist nndist nnnorm norm
-    nndist-midpoint-midpoint-le' p₁ p₂ p₃ p₄ = dist-midpoint-midpoint-le' p₁ p₂ p₃ p₄
-
-  pub dist-point_reflection_left : (p q : P) → dist (⟦ Equiv.point_reflection V p ⟧ q) p ≡ dist p q
-  dist-point_reflection_left p q =
-      rw (dist-eq-norm-vsub V, dist-eq-norm-vsub V p,
-        Equiv.point_reflection-vsub_left {G = V} {P = P})
-
-  pub dist_left_point_reflection : (p q : P) → dist p (⟦ Equiv.point_reflection V p ⟧ q) ≡ dist p q
-  dist_left_point_reflection p q = rw (dist_comm, dist-point_reflection_left)
-
-  pub dist-point_reflection_right {μ} :
-      (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ (p q : P)
-      → dist (⟦ Equiv.point_reflection V p ⟧ q) q ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖ * dist p q
-  dist-point_reflection_right 𝕜 p q = rw (dist-eq-norm-vsub V {P = P}, dist-eq-norm-vsub V p,
-      Equiv.point_reflection-vsub_right {G = V} {P = P} p q,
-      ← Nat.cast-smul-eq-nsmul 𝕜 {M = V} (mathlib.Base.Notation.ℕ# 2) (p -ᵥ q), norm-smul)
-
-  pub dist_right_point_reflection {μ} :
-      (𝕜 : Type μ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜V : NormedSpace 𝕜 V⦄ (p q : P)
-      → dist q (⟦ Equiv.point_reflection V p ⟧ q) ≡ ‖ #⟨ 𝕜 ⟩ 2 ‖ * dist p q
-  dist_right_point_reflection 𝕜 p q = dist_comm q _ ∙ dist-point_reflection_right 𝕜 p q
-
-pub mod AntilipschitzWith where
-  pub line_map {ℓ κ μ} :
-      {W : Type ℓ} ⦃cW : Coded W⦄ {Q : Type κ} ⦃cQ : Coded Q⦄ ⦃gW : NormedAddCommGroup W⦄
-      ⦃metQ : MetricSpace Q⦄ ⦃natWQ : NormedAddTorsor W Q⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NormedField 𝕜⦄ ⦃n𝕜W : NormedSpace 𝕜 W⦄ {p₁ p₂ : Q} (h : p₁ ≢ p₂)
-      → AntilipschitzWith ((nndist p₁ p₂) ⁻¹) ⟦ AffineMap.line_map {k = 𝕜} {V1 = W} p₁ p₂ ⟧ᵃ
-  line_map {W} {p₁} {p₂} h = of_le-mul-dist λ c₁ c₂.
-      rw (dist-line_map-line_map {V = W} p₁ p₂ c₁ c₂, NnReal.coe-inv, ← dist-nndist,
-          mul_left_comm {G = ℝ} _, inv-mul_cancel₀ (dist-ne-zero.1 h), mul-one (dist c₁ c₂))
-        (le_refl _)
-
-mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : SeminormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
-    (p₁ p₂ p₃ p₄ : V) where
-  pub dist-midpoint-midpoint-le :
-      let instance i = invertible_two {K = ℝ} in
-      dist (midpoint ℝ V p₁ p₂) (midpoint ℝ V p₃ p₄) ≤ (dist p₁ p₃ + dist p₂ p₄) / # 2
-  dist-midpoint-midpoint-le =
-      simp (Real.norm-of_nat 2) at
-        (dist-midpoint-midpoint-le' ⦃n𝕜V = nV⦄ ⦃inst = invertible_two⦄ p₁ p₂ p₃ p₄)
-
-  pub nndist-midpoint-midpoint-le :
-      let instance i = invertible_two {K = ℝ} in
-      nndist (midpoint ℝ V p₁ p₂) (midpoint ℝ V p₃ p₄) ≤ (nndist p₁ p₃ + nndist p₂ p₄) / # 2
-  unfolding NnReal.mk NnReal.to_real ◌≤ᵖ◌ dist nndist
-  nndist-midpoint-midpoint-le = dist-midpoint-midpoint-le
-
-pub mod AffineMap where
-  mod _ {ℓ κ μ ν} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ {W : Type μ}
-      ⦃cW : Coded W⦄ {Q : Type ν} ⦃cQ : Coded Q⦄ ⦃gV : SeminormedAddCommGroup V⦄
-      ⦃metP : PseudoMetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ ⦃gW : NormedAddCommGroup W⦄
-      ⦃metQ : MetricSpace Q⦄ ⦃natWQ : NormedAddTorsor W Q⦄ ⦃nV : NormedSpace ℝ V⦄
-      ⦃nW : NormedSpace ℝ W⦄ (f : P → Q) where
-    pub of_map_midpoint-map-zero :
-        let instance i = (NormedAddTorsor-to_add_torsor {V = V} {P = P}).nonempty in
-        (⟦ AffineEquiv.symm (AffineEquiv.vadd_const ℝ {V₁ = W} (f (Classical.arbitrary P))) ⟧ᵃᵉ
-            ∘ f
-            ∘ ⟦ AffineEquiv.vadd_const ℝ {V₁ = V} (Classical.arbitrary P) ⟧ᵃᵉ)
-          𝟘
-        ≐ 𝟘
-    of_map_midpoint-map-zero = in_eq (
-        simp (AffineEquiv.vadd_const_apply _, zero-vadd _, AffineEquiv.vadd_const_symm_apply _,
-          vsub_self {G = W} {P = Q}))
-
-    pub of_map_midpoint-map-midpoint :
-        (h : let instance i = invertible_two {K = ℝ} in
-          (x y : P) → f (midpoint ℝ V x y) ≐ midpoint ℝ W (f x) (f y))
-        → let instance j = (NormedAddTorsor-to_add_torsor {V = V} {P = P}).nonempty in
-          let instance i = invertible_two {K = ℝ} in
-          (x y : V)
-          → (⟦ AffineEquiv.symm (AffineEquiv.vadd_const ℝ {V₁ = W} (f (Classical.arbitrary P))) ⟧ᵃᵉ
-                ∘ f
-                ∘ ⟦ AffineEquiv.vadd_const ℝ (Classical.arbitrary P) ⟧ᵃᵉ)
-              (midpoint ℝ V x y)
-            ≐ midpoint ℝ W
-                ((⟦ AffineEquiv.symm
-                      (AffineEquiv.vadd_const ℝ {V₁ = W} (f (Classical.arbitrary P))) ⟧ᵃᵉ
-                    ∘ f
-                    ∘ ⟦ AffineEquiv.vadd_const ℝ (Classical.arbitrary P) ⟧ᵃᵉ)
-                  x)
-                ((⟦ AffineEquiv.symm
-                      (AffineEquiv.vadd_const ℝ {V₁ = W} (f (Classical.arbitrary P))) ⟧ᵃᵉ
-                    ∘ f
-                    ∘ ⟦ AffineEquiv.vadd_const ℝ (Classical.arbitrary P) ⟧ᵃᵉ)
-                  y)
-    of_map_midpoint-map-midpoint h =
-        let instance inatVP = (NormedAddTorsor-to_add_torsor ⦃i = natVP⦄).nonempty in
-        λ x y. in_eq (
-          simp (AffineEquiv.map-midpoint, AffineEquiv.vadd_const_apply _,
-            out_eq (h (x +ᵥ Classical.arbitrary P) (y +ᵥ Classical.arbitrary P)),
-            AffineEquiv.vadd_const_symm_apply _))
-
-    pub of_map_midpoint-Continuous :
-        (h : let instance i = invertible_two {K = ℝ} in
-          (x y : P) → f (midpoint ℝ V x y) ≐ midpoint ℝ W (f x) (f y))
-        (hfc : Continuous f)
-        → let instance j = (NormedAddTorsor-to_add_torsor {V = V} {P = P}).nonempty in
-          let instance i = invertible_two {K = ℝ} in
-          Continuous
-            ⟦ AddMonoidHom.of_map_midpoint ℝ ℝ
-              (⟦ AffineEquiv.symm (AffineEquiv.vadd_const ℝ (f (Classical.arbitrary P))) ⟧ᵃᵉ
-                ∘ f
-                ∘ ⟦ AffineEquiv.vadd_const ℝ (Classical.arbitrary P) ⟧ᵃᵉ)
-              of_map_midpoint-map-zero
-              (of_map_midpoint-map-midpoint h) ⟧
-    unfolding AddMonoidHom.of_map_midpoint AffineEquiv.symm AffineEquiv.vadd_const DFunLike.coe
-        Equiv.vadd_const
-    of_map_midpoint-Continuous h hfc =
-        Continuous.vsub (Continuous.comp hfc (Continuous.vadd Continuous.id Continuous.const))
-          Continuous.const
-
-    pub of_map_midpoint-apply_eq :
-        (h : let instance i = invertible_two {K = ℝ} in
-          (x y : P) → f (midpoint ℝ V x y) ≐ midpoint ℝ W (f x) (f y))
-        (hfc : Continuous f)
-        → let instance j = (NormedAddTorsor-to_add_torsor {V = V} {P = P}).nonempty in
-          let instance i = invertible_two {K = ℝ} in
-          (p : P)
-          → f p
-            ≐ ⟦ (AddMonoidHom.to_real_linear_map
-                  (AddMonoidHom.of_map_midpoint ℝ ℝ
-                    (⟦ AffineEquiv.symm (AffineEquiv.vadd_const ℝ (f (Classical.arbitrary P))) ⟧ᵃᵉ
-                      ∘ f
-                      ∘ ⟦ AffineEquiv.vadd_const ℝ (Classical.arbitrary P) ⟧ᵃᵉ)
-                    of_map_midpoint-map-zero
-                    (of_map_midpoint-map-midpoint h))
-                  (of_map_midpoint-Continuous h hfc)).to_linear_map ⟧
-                (p -ᵥ Classical.arbitrary P)
-              +ᵥ f (Classical.arbitrary P)
-    unfolding AddMonoidHom.of_map_midpoint AddMonoidHom.to_real_linear_map AffineEquiv.symm
-        AffineEquiv.vadd_const DFunLike.coe Equiv.vadd_const
-    of_map_midpoint-apply_eq h hfc _ = in_eq (simp (AffineEquiv.vadd_const_apply _, vsub-vadd))
-
-    -- A continuous map between two normed affine spaces is an affine map provided that
-    -- it sends midpoints to midpoints.
-    unfoldable pub of_map_midpoint :
-        (h : let instance i = invertible_two {K = ℝ} in
-          (x y : P) → f (midpoint ℝ V x y) ≐ midpoint ℝ W (f x) (f y))
-        (hfc : Continuous f)
-        → P →ᵃ⟨ ℝ ， V ， W ⟩ Q
-    of_map_midpoint h hfc =
-        let instance i = invertible_two {K = ℝ} in
-        let c : P =
-          Classical.arbitrary P ⦃h = (NormedAddTorsor-to_add_torsor {V = V} {P = P}).nonempty⦄ in
-        mk' f
-          (AddMonoidHom.to_real_linear_map
-            (AddMonoidHom.of_map_midpoint ℝ ℝ
-              (⟦ AffineEquiv.symm (AffineEquiv.vadd_const ℝ {V₁ = W} (f c)) ⟧ᵃᵉ
-                ∘ f
-                ∘ ⟦ AffineEquiv.vadd_const ℝ {V₁ = V} c ⟧ᵃᵉ)
-              of_map_midpoint-map-zero (of_map_midpoint-map-midpoint h))
-            (of_map_midpoint-Continuous h hfc)).to_linear_map
-          c (of_map_midpoint-apply_eq h hfc)
-
-pub mod DilationEquiv where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃r𝕜 : NormedDivisionRing 𝕜⦄
-      ⦃gE : SeminormedAddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃nsm𝕜E : NormSMulClass 𝕜 E⦄ {P : Type μ}
-      ⦃cP : Coded P⦄ ⦃metP : PseudoMetricSpace P⦄ ⦃natEP : NormedAddTorsor E P⦄ where
-    -- Scaling by an element `k` of the scalar ring as a `DilationEquiv` with ratio `‖ k ‖₊`,
-    -- mapping from a normed space to a normed torsor over that space sending `𝟘` to `c`.
-    unfoldable pub smul_torsor : (c : P) {k : 𝕜} (hk : k ≢ 𝟘) → E ≃ᵈ P
-    unfolding DFunLike.coe Equiv.vadd_const IsometryEquiv.vadd_const
-    smul_torsor c {k} hk = record {
-      to_equiv =
-          Equiv.mk (λ x. k • x +ᵥ c) (k ⁻¹ • (◌-ᵥ c))
-            (in_all λ _. in_eq (simp (vadd-vsub {G = E} {P = P}, inv-smul-smul₀ {β = E} hk)))
-            (in_all λ _. in_eq (simp (smul-inv-smul₀ {β = E} hk, vsub-vadd)));
-      edist_eq'' = in_ex ‖ k ‖₊ (
-          in_and (enc (nnnorm-ne-zero_iff.1 hk)) (
-            in_all₂ λ x y. in_eq (
-              Isometry.unfold (IsometryEquiv.isometry (IsometryEquiv.vadd_const c)) (k • x) (k • y)
-              ∙ edist-smul₀ k x y)));
-    }
-
-    pub smul_torsor_apply :
-        (c : P) {k : 𝕜} (hk : k ≢ 𝟘) (x : E) → ⟦ smul_torsor c hk ⟧ x ≡ k • x +ᵥ c
-    unfolding DFunLike.coe smul_torsor
-    smul_torsor_apply c hk x = refl
-
-    pub smul_torsor_symm_apply :
-        (c : P) {k : 𝕜} (hk : k ≢ 𝟘) (x : P) → ⟦ symm (smul_torsor c hk) ⟧ x ≡ ◌•◌ (k ⁻¹) (◌-ᵥ c) x
-    unfolding DFunLike.coe smul_torsor symm
-    smul_torsor_symm_apply c hk x = refl
-
-    pub smul_torsor-ratio : {c : P} {k : 𝕜} (hk : k ≢ 𝟘) {x y : E} (h : dist x y ≢ 𝟘)
-        → Dilation.ratio E P (smul_torsor c hk) ≡ ‖ k ‖₊
-    unfolding NnReal.mk NnReal.to_real nnnorm norm
-    smul_torsor-ratio {k} hk {x} {y} h = sym (
-        Dilation.ratio_unique_of_dist-ne-zero h (
-          rw (smul_torsor_apply, smul_torsor_apply, dist-vadd_cancel_right {V = E} {P = P},
-              dist-eq-norm {E = E}, dist-eq-norm {E = E}, ← smul-sub {M = 𝕜} {A = E} k x y,
-              norm-smul {α = 𝕜} {β = E} k)
-            refl))
-
-    pub smul_torsor-preimage-ball :
-        {c : P} {k : 𝕜} (hk : k ≢ 𝟘) → ⟦ smul_torsor c hk ⟧ ⁻¹' ball c ‖ k ‖ ≡ ball 𝟘 𝟙
-    smul_torsor-preimage-ball {k} hk = Set.ext λ _.
-        simp (Set.mem-preimage, smul_torsor_apply, Metric.mem-ball, dist-vadd_left {V = E} {P = P},
-            norm-smul {α = 𝕜} {β = E},
-            mul-lt_iff_lt-one_right {α = ℝ} {a = ‖ k ‖}
-              (simp (norm-pos_iff {E = 𝕜} {a = _}, ↔-false hk, logic) tt),
-            dist-zero_right _)
-          Iff.rfl
+pub mod Convex where
+  pub interior-Nonempty_iff_affine_span-eq-top {ℓ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃nV : NormedSpace ℝ V⦄
+      ⦃fdV : FiniteDimensional ℝ V⦄ {s : Set V} (hs : Convex ℝ s)
+      → Set.Nonempty (interior s) ↔ affine_span ℝ {V = V} s ≡ ⊤
+  interior-Nonempty_iff_affine_span-eq-top {s} hs =
+      rw (convex_hull-eq hs) at (interior-convex_hull-Nonempty_iff_affine_span-eq-top {s = s})
 
 -- ── rulesets
-pub ruleset simps = (dist-center-homothety, dist-line_map-line_map, dist-line_map_left,
-    dist_left_midpoint, dist-midpoint_left, dist-midpoint_right, dist_right_midpoint,
-    DilationEquiv.smul_torsor_apply, nndist-midpoint_left, dist-homothety-center,
-    nndist-homothety-center, dist-line_map_right, nndist-line_map_right,
-    DilationEquiv.smul_torsor-preimage-ball, nndist-line_map-line_map, dist-homothety,
-    dist-point_reflection_left, dist_left_point_reflection, dist_left_line_map,
-    nndist_left_line_map, dist-homothety_self, nndist-homothety_self, nndist_left_midpoint,
-    dist_self_homothety, nndist_self_homothety, nndist-midpoint_right, nndist-center-homothety,
-    dist_right_line_map, nndist_right_line_map, nndist-homothety, nndist-line_map_left,
-    nndist_right_midpoint, DilationEquiv.smul_torsor_symm_apply)
+pub ruleset continuity = (Continuous.barycentric_coord)

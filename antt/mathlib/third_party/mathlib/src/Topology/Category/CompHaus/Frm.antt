@@ -1,107 +1,64 @@
--- Copyright (c) 2022 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2023 Adam Topaz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Adam Topaz, Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # The forgetful functor from `TopCat ᵒᵖ` to `Frm`
+-- # Explicit limits and colimits
+--
+-- This file applies the general API for explicit limits and colimits in `CompHausLike P` (see
+-- the file `mathlib.Topology.Category.CompHausLike.Limits`) to the special case of `CompHaus`.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-use mathlib.CategoryTheory.ConcreteCategory.Forget.CategoryTheory
-use mathlib.CategoryTheory.Opposites.Quiver
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Category use categories
-from mathlib.Instances.Parts.TopCat use opens
-from mathlib.Instances.Parts.Topology use topological_spaces
-from mathlib.Order.Category.Frm use
-    Frm, Frm-carrier, Frm-carrier-coded, Frm-carrier-type, Frm-category, Frm-coded,
-    Frm-concrete_category, Frm-str
-use mathlib.Order.Category.Frm.Frm
-use mathlib.Order.Hom.BoundedLattice.InfTopHom
-from mathlib.Order.Hom.CompleteLattice use FrameHom-coded
-use mathlib.Order.Hom.CompleteLattice.FrameHom
-use mathlib.Order.Hom.Lattice.InfHom
-from mathlib.Prelude.Base use in_refl, refl, ⇓, ⊤ᵖ, ↥₁◌, ◌∈ᵖ◌, ◌≡◌, ⟨◌⟩
-from mathlib.Prelude.Basic use Order-Frame-to_complete_lattice, Set, ◌ᵒᵖ
-from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌⋙◌, ◌⟶◌, ◌⥤◌
-from mathlib.Prelude.Topology use ContinuousMap-coded
-from mathlib.Topology.Category.CompHaus.Basic use comp_haus_to_top
-use mathlib.Topology.Category.CompHaus.Basic.CompHaus
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use has_finite_limits_of_has_limits
+from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
+    has_finite_products_of_has_finite_limits, has_limits_of_shape_discrete
+from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsTerminal
+use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use terminal_is_terminal, ⊤_
+from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
+from mathlib.Prelude.Base use
+    El-coded, El-encodes, PUnit, SameCode-refl, recode, Π_encodes, Σ_coded, ⊤ᵖ, ↥₁◌, ↥◌, ◌≡ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Finite-of_fintype, PEmpty-coded, PUnit-coded, Set-Elem-sort, Sigma, Sigma-coded, set_of
+from mathlib.Prelude.Category use ⌜◌⌝, ◌≅◌
+from mathlib.Prelude.Topology use
+    EMetricSpace-metrizable_space, MetricSpace-to_emetric_space, PUnit-indiscrete_topology,
+    PUnit-topological_space, Prod-topological_space, Sigma-topological_space,
+    Subtype-topological_space, TopologicalSpace-t2_space_of_metrizable_space
+from mathlib.Topology.Category.CompHaus.Basic use
+    CompHaus, CompHaus-has_limits, CompHaus-has_prop_true
 from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike-category, CompHausLike-coded, CompHausLike-concrete_category
-use mathlib.Topology.Category.CompHausLike.Basic.CompHausLike
-from mathlib.Topology.Category.TopCat.Basic use TopCat, TopCat-carrier-coded, TopCat-str
-from mathlib.Topology.Compactness.Lindelof use lindelof_space_of_sigma_compact_space
-use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
-from mathlib.Topology.Separation.Regular use
-    NormalSpace-of_regular_space_lindelof_space, T3Space-to_t0_space, T4Space-t3_space,
-    regular_space_of_weakly_locally_compact, t4_space_of_t1_space_of_normal_space
-use mathlib.Topology.Separation.Regular.NormalSpace
-use mathlib.Topology.Separation.Regular.T4Space
-from mathlib.Topology.Sets.Opens use Opens
-use mathlib.Topology.Sets.Opens.Opens
+    CompHausLike-HasProp-encodes, CompHausLike-category, CompHausLike-coded,
+    CompHausLike-concrete_category-coe
+from mathlib.Topology.Category.CompHausLike.Limits use
+    CompHausLike-HasExplicitFiniteCoproduct-encodes, CompHausLike-HasExplicitPullback-encodes
+use mathlib.Topology.Category.CompHausLike.Limits.CompHausLike
+from mathlib.Topology.Category.TopCat.Basic use
+    TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
+from mathlib.Topology.Compactness.Compact use compact_space_indiscrete_topology
+from mathlib.Topology.MetricSpace.Defs use PUnit-metric_space
+pub mod CompHaus where
+  pub from mathlib.Topology.Category.CompHaus.Basic.CompHaus use has_prop_true, of
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
+pub mod CompHaus where
+  instance pub has_explicit_pullbacks_true {ℓ} : CompHausLike.HasExplicitPullbacks {ℓ} λ _. ⊤ᵖ
+  has_explicit_pullbacks_true = CompHausLike.HasExplicitPullbacks.mk λ X Y _ f g.
+      recode (has_prop_true (↥ set_of λ (p : ↥₁ X.to_top × ↥₁ Y.to_top). ⟦ f ⟧ p.0 ≡ᵖ ⟦ g ⟧ p.1))
 
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+  instance pub has_explicit_finite_coproducts_true {ℓ κ} :
+      CompHausLike.HasExplicitFiniteCoproducts {ℓ, κ} λ _. ⊤ᵖ
+  has_explicit_finite_coproducts_true =
+      CompHausLike.HasExplicitFiniteCoproducts.mk
+        λ α _ X. let instance cα = α.coded in recode (has_prop_true (Sigma λ a. ↥₁ (X a).to_top))
 
-mod TopCat where
-  pub mod Hom where
-    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
+  -- A one-element space is terminal in `CompHaus`
+  abbrev pub is_terminal_punit {ℓ} : IsTerminal ⌜ CompHaus {ℓ} ⌝ (of PUnit)
+  is_terminal_punit = CompHausLike.is_terminal_punit
 
--- The forgetful functor from `TopCat ᵒᵖ` to `Frm`.
-abbrev pub top_cat_op_to_frm {ℓ} : ⌜ TopCat {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ Frm {ℓ} ⌝
-top_cat_op_to_frm = record {
-  obj = λ X. record { carrier = ⟨ Opens (↥₁ X.unop) ⟩; str = Opens.frame };
-  map = λ _ _ f. Frm.of_hom (Opens.comap (TopCat.Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))));
-  map_id' =
-      unfold CategoryStruct-id ContinuousMap.id DFunLike.coe FrameHom.id Frm-carrier InfHom.id
-        InfTopHom.id Opens.comap Set SetLike.coe ◌∈ᵖ◌ in
-      λ _. in_refl;
-  map_comp' =
-      unfold CategoryStruct-comp DFunLike.coe FrameHom.comp Frm-carrier InfHom.comp InfTopHom.comp
-        Opens.comap Set SetLike.coe ◌∈ᵖ◌ in
-      λ _ _ _ _ _. in_refl;
-}
+  -- The isomorphism from an arbitrary terminal object of `CompHaus` to a one-element space.
+  unfoldable pub terminal-Iso-PUnit {ℓ} : ⊤_ ⌜ CompHaus {ℓ} ⌝ ≅ of PUnit
+  terminal-Iso-PUnit =
+      IsTerminal.unique_up_to_iso (terminal_is_terminal ⌜ CompHaus ⌝) is_terminal_punit
 
-pub top_cat_op_to_frm-obj-coe {ℓ} :
-    (X : (TopCat {ℓ}) ᵒᵖ) → ⟨ ↥₁ (top_cat_op_to_frm.obj X) ⟩ ≡ ⟨ Opens (↥₁ X.unop) ⟩
-unfolding Frm-carrier
-top_cat_op_to_frm-obj-coe X = refl
-
-pub top_cat_op_to_frm-map {ℓ} : {X Y : (TopCat {ℓ}) ᵒᵖ} (f : X ⟶ Y)
-    → top_cat_op_to_frm $₁ f ≡ Frm.of_hom (Opens.comap (TopCat.Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
-top_cat_op_to_frm-map f = refl
-
-pub mod CompHausOpToFrame where
-  instance pub faithful {ℓ} :
-      Functor.Faithful (Functor.op (comp_haus_to_top {ℓ}) ⋙ top_cat_op_to_frm)
-  faithful = Functor.Faithful.mk λ X Y.
-      let instance iX = CompHaus.t2_space_carrier_to_top_true {X = X.unop} in
-      let instance iX' = CompHaus.compact_space_carrier_to_top_true {X = X.unop} in
-      Injective.fold λ f g h. Injective.unfold Quiver.Hom-unop_inj f g (
-        ConcreteCategory.ext ⦃cFC = CompHausLike.hom_coded⦄ ⦃cCC = CompHausLike.carrier_coded⦄
-          ⦃flFC = _⦄ ⦃conCFC = CompHausLike.concrete_category λ _. ⊤ᵖ⦄
-          (Injective.unfold
-            (Opens.comap-Injective
-              ⦃t0β = T3Space-to_t0_space
-                ⦃i = T4Space.t3_space
-                  ⦃t4X = t4_space_of_t1_space_of_normal_space
-                    ⦃norX = NormalSpace.of_regular_space_lindelof_space
-                      ⦃regX = regular_space_of_weakly_locally_compact⦄
-                      ⦃linX = lindelof_space_of_sigma_compact_space⦄⦄⦄⦄⦄)
-            _ _
-            let k =
-                FrameHom.ext
-                  (CategoryTheory.congr_fun ⦃flFC = _⦄ ⦃conCFC = Frm.concrete_category⦄ h) in
-              unfold Frm-carrier Set in k))
-
-pub from CompHausOpToFrame use faithful as CompHausOpToFrame-faithful
-
--- ── rulesets
-pub ruleset simps = (top_cat_op_to_frm-obj-coe)
+pub from CompHaus use
+    has_explicit_pullbacks_true as CompHaus-has_explicit_pullbacks_true,
+    has_explicit_finite_coproducts_true as CompHaus-has_explicit_finite_coproducts_true

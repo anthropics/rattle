@@ -1,32 +1,25 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Seventy nested calls whose first arguments differ and are not used are equal.
+-- The hypothesis of a field of the other sort is that sort's eliminator.
 
-axiom A : Type 0
+data N : Type 0 where
+  zero : N
+  suc : N → N
 
-axiom a : A
+add : N → N → N
+add = λ a b. elim N {0} (λ _. N) b (λ _ r. suc r) a
 
-axiom b : A
+data Ev | Od : Type 0 where
+  ez : Ev
+  es : Od → Ev
+  os : Ev → Od
+  oo : Od → Od
 
-axiom s : A → A
+axiom g : N → N
 
-ida : A → A
-ida = λ x. x
+f : Ev → N
+f = λ e. elim Ev {0} (λ _. N) (λ _. N) zero (λ _ h. g h) (λ _ h. add h (suc zero)) (λ _ h. add h (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))) e
 
-k : A → A → A
-k = λ x y. y
-
-fst : A → A → A
-fst = λ x y. x
-
-snd : A → A → A
-snd = λ x y. ida y
-
-ks : A → A → A
-ks = λ x y. s y
-
-axiom P : A → Type 0
-
-t : P (snd a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (k a (a)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) → P (snd a (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (k b (a))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-t = λ x. x
+t : (x : Od) → (P : (N) → Type 0) → P (f (es x)) → P (g (elim Od {0} (λ _. N) (λ _. N) zero (λ _ h. g h) (λ _ h. add h (suc zero)) (λ _ h. add h (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))) x))
+t = λ x P p. p

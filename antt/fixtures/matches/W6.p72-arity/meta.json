@@ -1,17 +1,11 @@
-{
- "functions": [
-  "plusf",
-  "app2"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "11.5 empty reach",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/p72-arity/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub plusf : ℕ → ℕ → ℕ
+plusf zero = λ n. n
+plusf (suc m) = λ n. suc (plusf m n)
+abbrev pub app2 : {A : Type 0} {m : ℕ} → Vec A m → (n : ℕ) → Vec A n → Vec A (plus m n)
+app2 nil = λ n w. w
+app2 (cons x xs) = λ n w. cons x (app2 xs n w)

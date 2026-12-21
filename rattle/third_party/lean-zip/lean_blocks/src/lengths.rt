@@ -1,202 +1,173 @@
 // Modified by Anthropic, 2026-12-13
 
-//! lean-zip's code lengths. `codes::assign` checks them.
+//! Literals and matches, and the blocks that lean-zip makes of them.
 
-// A symbol's key is its count, and 511 less the symbol in the low nine bits. A join's has none of these set.
-const SYMBOL: u64 = 511;
+#![total]
 
-// The key of a node that is not there.
-const NONE: u64 = 1 << 60;
+mod block;
+mod codes;
+mod header;
+mod lengths;
+mod plan;
+mod sink;
+mod spelling;
+mod tokens;
 
-/// The keys of the symbols that occur. Returns how many there are.
-fn found(counts: &[u32], keys: &mut [u64; 292]) -> usize
-    requires { length counts.now ≤ types.tokens-NEAR }
-    ensures { result ≤ length counts.now }
+pub use common::{distance_extra, distance_symbol, length_extra, length_symbol};
+pub use tokens::{ALL, NEAR};
+use block::{write_planned, write_stored};
+use core::marker::Model;
+use plan::Plan;
+use sink::Sink;
+use tokens::{HIGH, Seen};
+
+/// Writes a stream of stored blocks, and gives its length.
+pub fn store(input: &[u8], out: &mut [u8]) -> usize
+    requires { specs.deflate_bound (length input.now) ≤ length out.old }
+    ensures { specs.Deflated input.now out.new result }
 {
-    let (mut symbol, mut n) = (counts.len(), 0);
-    'symbols: while symbol > 0 {
-        symbol -= 1;
-        keys[n] = (counts[symbol] as u64) << 9 | SYMBOL - symbol as u64;
-        n += (counts[symbol] > 0) as usize;
-    }
-    n
+    let mut sink = Sink::new(out, 0);
+    write_stored(input, 0, input.len(), true, &mut sink);
+    sink.align();
+    sink.finish()
 }
 
-/// It rises with the key: the count's exponent and first four digits as a float.
-#[inline(always)]
-fn bucket(key: u64) -> usize
-    ensures { result < 512 }
-{
-    (((key >> 9).min(0x40_0000) as i32 as f32).to_bits() >> 19).wrapping_add(16) as usize % 512
+/// The code lengths for these counts, laid out as the counts are. The end's count is given.
+pub fn code_lengths(counts: &[u32; ALL]) -> [u8; ALL] {
+    let mut lengths = [0; ALL];
+    lengths::code_lengths(&counts[..286], false, &mut lengths[..286]);
+    lengths::code_lengths(&counts[NEAR..NEAR + 30], false, &mut lengths[NEAR..]);
+    lengths
 }
 
-/// Puts the keys nearly in order.
-fn spread(keys: &[u64; 292], n: usize, order: &mut [u64; 292])
-    requires { n ≤ types.tokens-NEAR }
-{
-    let mut places = [0u16; 512];
-    let (mut i, mut top) = (0, 0);
-    'sizes: while i < n {
-        let b = bucket(keys[i]);
-        top = if b > top { b } else { top };
-        places[b] = places[b].wrapping_add(1);
-        i += 1;
-    }
-    let (mut b, mut start) = (0, 0u16);
-    'starts: while b <= top {
-        let next = start.wrapping_add(places[b]);
-        places[b] = start;
-        start = next;
-        b += 1;
-    }
-    i = 0;
-    'places: while i < n {
-        let b = bucket(keys[i]);
-        order[(places[b] as usize).min(291)] = keys[i];
-        places[b] = places[b].wrapping_add(1);
-        i += 1;
-    }
+/// Where blocks end. The number is how many tokens lie between checks for a change in their statistics.
+#[derive(Clone, Copy)]
+pub enum Cuts {
+    Never,
+    IfSmaller(usize),
+    Always(usize),
 }
 
-fn sort(order: &mut [u64; 292], n: usize)
-    requires { n ≤ types.tokens-NEAR }
-{
-    let mut i = 1;
-    'insertions: while i < n {
-        let (key, mut at) = (order[i], i);
-        'back: while at > 0 && order[at - 1] > key {
-            order[at] = order[at - 1];
-            at -= 1;
+/// Tokens for the first bytes of an input.
+#[derive(Drop)]
+pub struct Tokens<'a> {
+    input: &'a [u8],
+    all: Vec<u32>,
+    seen: Seen,
+    ghost walks: { specs.Walks input.now 0 all },
+}
+
+impl<'a> Model for Tokens<'a> {
+    ghost Value = { specs.Progress };
+    ghost Tokens = { λ input all _. specs.progress input.now all };
+    ghost any = { specs.progress [] [] };
+}
+
+impl<'a> Tokens<'a> {
+    pub fn new(input: &'a [u8]) -> Tokens<'a>
+        ensures { specs.Reaches result input.now 0 }
+    {
+        Tokens {
+            input,
+            all: Vec::with_capacity(input.len()),
+            seen: [0; HIGH + 256],
         }
-        order[at] = key;
-        i += 1;
     }
-}
 
-#[inline(always)]
-fn least(a: u64, b: u64) -> u64 {
-    if a < b { a } else { b }
-}
+    #[inline(always)]
+    fn push(&mut self, token: u32)
+        requires { specs.IsToken token × specs.IsAt self.old.input self.old.at (specs.item token) }
+        ensures { specs.Reaches self.new self.old.input (self.old.at + specs.width (specs.item token)) }
+    {
+        self.all.push(token);
+    }
 
-/// Joins the two lightest nodes, again and again. Among equals, the oldest join goes first.
-/// Sets how many joins were joined before each.
-fn join(order: &[u64; 292], n: usize, joins: &mut [u64; 292], firsts: &mut [u16; 292])
-    requires { n ≤ types.tokens-NEAR }
-{
-    let (mut made, mut leaf, mut inner) = (0, 0, 0);
-    joins[0] = NONE;
-    joins[1] = NONE;
-    'joins: while made + 1 < n && leaf < 290 && inner < 290 {
-        let (a, b) = (order[leaf], order[leaf + 1]);
-        let (x, y) = (joins[inner], joins[inner + 1]);
-        firsts[made] = inner as u16;
-        let leaves = 1 + (b < x) as usize - (y <= a) as usize;
-        let (a, b) = (a & !SYMBOL, b & !SYMBOL);
-        joins[made] = least(
-            least(a.wrapping_add(b), x.wrapping_add(y)),
-            a.wrapping_add(x),
+    #[inline(always)]
+    fn see(&mut self, part: usize)
+        requires { part < 768 }
+        ensures { self.new ≡ self.old }
+    {
+        self.seen[part] = self.seen[part].wrapping_add(1);
+    }
+
+    #[inline(always)]
+    pub fn literal(&mut self, byte: u8)
+        requires { specs.get_elem? self.old.input self.old.at ≡ Some byte }
+        ensures { specs.Reaches self.new self.old.input (self.old.at + 1) }
+    {
+        self.push(byte as u32);
+        self.see(byte as usize);
+    }
+
+    #[inline(always)]
+    pub fn repeat(&mut self, distance: usize, len: usize)
+        requires { specs.IsMatch self.old.input self.old.at distance len }
+        ensures { specs.Reaches self.new self.old.input (self.old.at + len) }
+    {
+        let far = distance_symbol(distance);
+        self.push((len + 253 + (distance - 1) * 512 + (far + 1) * 0x100_0000) as u32);
+        self.see(len + 253);
+        self.see(HIGH + 1 + far);
+    }
+
+    /// The bytes from `from` to `to`, each as a literal.
+    #[inline(always)]
+    pub fn literals(&mut self, from: usize, to: usize)
+        requires { (from ≡ self.old.at) × (from ≤ to) × (to ≤ length self.old.input) }
+        ensures { specs.Reaches self.new self.old.input to }
+    {
+        let (input, mut at) = (self.input, from);
+        'bytes: while at < to {
+            self.literal(input[at]);
+            at += 1;
+        }
+    }
+
+    fn follow(&self, plan: &Plan, out: &mut [u8]) -> usize
+        requires { self.now.at ≡ length self.now.input }
+        ensures { result ≤ length out.new → specs.Deflates self.now.input (take result out.new) }
+    {
+        let mut sink = Sink::new(out, self.input.len());
+        write_planned(self.input, &self.all, plan, &mut sink);
+        sink.align();
+        sink.finish()
+    }
+
+    /// Writes as much of the stream as fits, and gives its length.
+    pub fn write(&self, cuts: Cuts, out: &mut [u8]) -> usize
+        requires { self.now.at ≡ length self.now.input }
+        ensures { result ≤ length out.new → specs.Deflates self.now.input (take result out.new) }
+    {
+        let whole = Plan::whole(&self.seen, self.input.len());
+        let (apart, most) = match cuts {
+            Cuts::Never => return self.follow(&whole, out),
+            Cuts::IfSmaller(apart) => (apart, whole.bytes),
+            Cuts::Always(apart) => (apart, u64::MAX),
+        };
+        let cut = Plan::at_changes(&self.all, self.input.len(), apart);
+        self.follow(
+            if cut.parts.len() > 1 && cut.bytes <= most {
+                &cut
+            } else {
+                &whole
+            },
+            out,
+        )
+    }
+
+    /// Writes these tokens as one block, or the others in blocks of 8192 unless that is longer.
+    pub fn write_or(&self, others: &Tokens, out: &mut [u8]) -> usize
+        requires { (self.now.at ≡ length self.now.input) × (others.now ≡ self.now) }
+        ensures { result ≤ length out.new → specs.Deflates self.now.input (take result out.new) }
+    {
+        let (whole, cut) = (
+            Plan::whole(&self.seen, self.input.len()),
+            Plan::even(&others.all, 8192),
         );
-        joins[made + 2] = NONE;
-        made += 1;
-        leaf += leaves;
-        inner += 2 - leaves;
-    }
-}
-
-/// How many codes have each length, cut to 15.
-fn ranked(n: usize, firsts: &[u16; 292], ranks: &mut [u32; 16])
-    requires { (2 ≤ n) × (n ≤ types.tokens-NEAR) }
-{
-    // The joins at a depth lie from `low` to `high`, and those below them before `low`.
-    let (mut low, mut high, mut depth) = (n as u32 - 2, n as u32 - 1, 1);
-    'depths: while depth < n && high > 0 && low < 292 {
-        let next = firsts[low as usize] as u32;
-        let leaves = high
-            .wrapping_sub(low)
-            .wrapping_mul(2)
-            .wrapping_sub(low.wrapping_sub(next));
-        let len = depth.min(15);
-        ranks[len] = ranks[len].wrapping_add(leaves);
-        (high, low) = (low, next);
-        depth += 1;
-    }
-}
-
-/// The same for a header's code, cut to 7. Here the newest join goes first.
-fn ranked_short(order: &[u64; 292], n: usize, ranks: &mut [u32; 16])
-    requires { n ≤ types.tokens-NEAR }
-{
-    // The bytes of a node's shape say how many leaves lie at each depth.
-    let (mut keys, mut shapes, mut head) = (*order, [1u64; 292], 0);
-    'joins: while head + 1 < n {
-        let key = (keys[head] & !SYMBOL).wrapping_add(keys[head + 1] & !SYMBOL);
-        let shape = shapes[head].wrapping_add(shapes[head + 1]);
-        head += 1;
-        let mut at = head;
-        'lighter: while at + 1 < n && keys[at + 1] < key {
-            (keys[at], shapes[at]) = (keys[at + 1], shapes[at + 1]);
-            at += 1;
+        if whole.bytes < cut.bytes {
+            self.follow(&whole, out)
+        } else {
+            others.follow(&cut, out)
         }
-        (keys[at], shapes[at]) = (key, (shape << 8).wrapping_add(shape >> 56 << 56));
-    }
-    let (shape, mut len) = (shapes[head].to_le_bytes(), 0);
-    'depths: while len < 8 {
-        ranks[len] = shape[len] as u32;
-        len += 1;
-    }
-}
-
-/// Codes that were cut take too much of the space. One of the longest goes under a shorter one, until they fit.
-fn fit(ranks: &mut [u32; 16], most: usize)
-    requires { (1 ≤ most) × (most ≤ 15) }
-{
-    let (mut len, mut total) = (1, 0u32);
-    'space: while len <= most {
-        total = total.wrapping_add(ranks[len] << (most - len));
-        len += 1;
-    }
-    let mut times = total.saturating_sub(1 << most);
-    'times: while times > 0 {
-        let mut len = most - 1;
-        'shorter: while len > 0 && ranks[len] == 0 {
-            len -= 1;
-        }
-        ranks[most] = ranks[most].wrapping_sub(1);
-        ranks[len] = ranks[len].wrapping_sub(1);
-        ranks[len + 1] = ranks[len + 1].wrapping_add(2);
-        times -= 1;
-    }
-}
-
-/// Sets the length of each symbol's code, where `lengths` are 0. If no symbol occurs, the first gets a code.
-pub(crate) fn code_lengths(counts: &[u32], is_short: bool, lengths: &mut [u8])
-    requires { length counts.now ≤ types.tokens-NEAR }
-{
-    let (mut keys, mut order, mut ranks) = ([0u64; 292], [NONE | SYMBOL; 292], [0u32; 16]);
-    let n = found(counts, &mut keys);
-    spread(&keys, n, &mut order);
-    sort(&mut order, n);
-    if n < 2 {
-        ranks[1] = 1;
-    } else if is_short {
-        ranked_short(&order, n, &mut ranks);
-        fit(&mut ranks, 7);
-    } else {
-        let mut firsts = [0u16; 292];
-        join(&order, n, &mut keys, &mut firsts);
-        ranked(n, &firsts, &mut ranks);
-        fit(&mut ranks, 15);
-    }
-    let (mut len, mut at) = (15, 0);
-    'lengths: while len > 0 {
-        let end = (at + ranks[len] as usize % 512).min(292);
-        'symbols: while at < end {
-            let symbol = (!order[at] & SYMBOL) as usize;
-            if symbol < lengths.len() {
-                lengths[symbol] = len as u8;
-            }
-            at += 1;
-        }
-        len -= 1;
     }
 }

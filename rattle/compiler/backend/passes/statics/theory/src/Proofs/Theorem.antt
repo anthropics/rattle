@@ -1,234 +1,160 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The theorem.
+-- Types that are spelled alike are one type.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleBehavior.Budget use RuntimeConfig
-from RattleDenotation.Context use Context, have_types
-from RattleDenotation.Denotation use
-    Flow, aborting, check_result, denotation, goes_on, or_fault, returned_value, run_body,
-    run_function
-from RattleDenotation.Expressions use Locals
-from RattleDenotation.Operations use Invocation, call
-from RattleDenotation.Program use Program, enter, tree_for
-from RattleDenotation.Tables use builds_tables
-from RattleInstances.Declaring use declaring
-from RattleInstances.Program use Instances, with_instances
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Syntax use Body, Function, Local, StaticId, Ty, local_types, type_overflow
-from RattleLanguage.Types use Concrete, Environment, instantiate
-from RattleLanguage.Value use Value
-from RattleMirOptimizer.BlockIds use CallsIgnoreIds, HasNoIds
-from RattleMirOptimizer.Inlined use Functions, with_functions
-from RattleMirOptimizer.Proofs.BlockIds.Foreign use tame_ignores_ids
-from RattleMirOptimizer.Proofs.Copying.Guarded use target_is
-from RattleMirOptimizer.Proofs.Declaring use MayStandIn
-from RattleMirOptimizer.Proofs.Hiding.Confined use calls_are_confined, enters_hiding
-from RattleMirOptimizer.Proofs.Hiding.Relation use ProgramHides
-from RattleMirOptimizer.Proofs.Locals.Simulation use refines_at
-from RattleMirOptimizer.Proofs.Needs use NeedsNoMore
-from RattleMirOptimizer.Proofs.Programs.Hidden use told_is_explained, told_is_needed, told_is_safe
-from RattleMirOptimizer.Proofs.Programs.Theorem use source_of, telling_all
-from RattleMirOptimizer.Proofs.Programs.Untouched use told_stands_in
-from RattleMirOptimizer.Proofs.Refinement use
-    enters_refining, refines_after, refines_bind, refines_fault, refines_refl
-from RattleMirOptimizer.Proofs.Refinement.Expected use context_for
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, EntersRefining, Refines, Same
-from RattleStaticReads.Folded use FoldingComposes, Folds, IsFolded, IsFoldedFrom, Known, nothing
-from RattleStaticReads.Proofs.Bodies use folding_refines, setting_of, whole
-from RattleTrees.Proofs.Tree use fault-bind, pure-bind
-from RattleTrees.Tree use ◌>>=◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from RattleLanguage.Options use bind, traverse
+from RattleLanguage.Syntax use
+    Term, Ty, array, bool, const_term, int, isize, raw_pointer, type_term, usize
+from RattleLanguage.Target use Target
+from RattleLanguage.Types use
+    Concrete, Environment, add_terms, array_of, concrete_term, concrete_type, instance_of, lookup,
+    to_args
+from RattleMirOptimizer.Constants use is_plain
+from RattleStaticReads.Folded use
+    SameBefore, SameSpelling, SameTerm, SameType, arrays, both_plain, both_terms, fixed_array,
+    named_element, names, next_term, no_terms, numbers, plain_array, plain_arrays, plain_types,
+    spelled
+from native.Bool use ltb, ltb-eq-true_iff
 from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ∥∥₁_map
-from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Bool use false≢true, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none-ne-some, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-past_arguments : (context : Context) (values : List Value) (types : List Ty)
-    → have_types context values types ≡ true
-    → (x : ℕ) → ¬ (x < length types)
-    → get_elem? values x ≡ none
-past_arguments _ [] _ _ _ _ = refl
-past_arguments _ (_ ∷ _) [] never _ _ = absurd (false≢true never)
-past_arguments _ (_ ∷ _) (_ ∷ _) _ zero past = absurd (past omega)
-past_arguments context (_ ∷ values) (_ ∷ types) typed (suc x) past =
-    past_arguments context values types (grind_qf only typed) x λ below. past omega
+in_front : {A : Type 0} (front back : List A) (i : ℕ)
+    → i < length front
+    → get_elem? (front ++ back) i ≡ get_elem? front i
+in_front [] _ _ never = absurd omega
+in_front (_ ∷ _) _ zero _ = refl
+in_front (_ ∷ rest) back (suc i) below = in_front rest back i omega
 
-mod _ (source : Program) (starts : StaticId → ℕ) (old : Function) (body : Body) (steady : Known)
-    (no_parameter : (x : Local) → x < length old.parameters → steady x ≡ none)
-    (folds : Folds
-      (record { statics = source.statics; generics = old.generics; steady = steady })
-      nothing old.body body)
-    (generic_args : List Concrete) (values : List Value) (result : Concrete) where
-  abbrev new : Function
-  new = record old { body = body }
+last_of : {A : Type 0} (list : List A) (a : A) → get_elem? (list ++ [ a ]) (length list) ≡ some a
+last_of [] _ = refl
+last_of (_ ∷ rest) a = last_of rest a
 
-  abbrev after_tables : Function → Context → Code Value
-  after_tables f context =
-      cond (goes_on context f values result)
-        (or_fault (check_result context f result) >>= λ _. run_function context f values)
-        (aborting type_overflow)
+longer : {A : Type 0} (list : List A) (a : A) → length (list ++ [ a ]) ≡ suc (length list)
+longer [] _ = refl
+longer (_ ∷ rest) a = ap suc (longer rest a)
 
-  starts_unset : (context : Context)
-      → have_types context values old.parameters ≡ true
-      → (x : Local) (id : StaticId) → steady x ≡ some id
-      → get_elem? values x ≡ none
-  starts_unset context typed x id p =
-      past_arguments context values old.parameters typed x
-        λ below. none-ne-some id (sym (no_parameter x below) ∙ p)
+mod _ (target : Target) (part : Concrete → ℕ → Option Concrete) where
+  stays : (terms : List Term) (earlier : Environment) (i : ℕ)
+      → i < length earlier
+      → get_elem? (add_terms target part terms earlier) i ≡ get_elem? earlier i
+  stays [] _ _ _ = refl
+  stays (term ∷ rest) earlier i below =
+      let one = concrete_term target part earlier term in
+      stays rest (earlier ++ [ one ]) i (omega only (below, longer earlier one))
+      ∙ in_front earlier [ one ] i below
 
-  by_types : (terms : Environment) (typed : Bool)
-      → instantiate source.declarations old.generics generic_args ≡ some terms
-      → let context = context_for source.declarations terms in
-        let rest = λ (f : Function) (locals : Locals).
-          run_body context (local_types f) f.body locals >>= λ (flow : Flow).
-          or_fault (returned_value context f.result flow) in
-        have_types context values old.parameters ≡ typed
-        → Refines
-            (setting_of source starts)
-            Same
-            (or_fault (only_if typed (get_elem? values)) >>= rest new)
-            (or_fault (only_if typed (get_elem? values)) >>= rest old)
-  by_types _ false _ _ = refines_at refl (fault-bind _) refines_fault
-  by_types terms true has_terms typed =
-      let context = context_for source.declarations terms in
-      refines_at (pure-bind _ _) (pure-bind _ _) (
-        refines_bind
-          (folding_refines source starts old.generics generic_args terms has_terms steady folds
-            (local_types old) (get_elem? values) (starts_unset context typed))
-          λ _ flow same.
-            refines_at (ap (λ it. or_fault (returned_value context old.result it)) same) refl
-              (refines_refl _))
+  -- What a term means, by an environment that agrees with the whole one on the terms before it.
+  record Meant (all : Environment) (at : ℕ) (term : Term) : Type 0 where
+    before : Environment
+    means : lookup all at ≡ concrete_term target part before term
+    agrees : (k : ℕ) → k < at → lookup before k ≡ lookup all k
 
-  by_start : (terms : Environment) (goes : Bool)
-      → instantiate source.declarations old.generics generic_args ≡ some terms
-      → let context = context_for source.declarations terms in
-        let checked = λ (f : Function).
-          or_fault (check_result context f result) >>= λ _. run_function context f values in
-        Refines
-          (setting_of source starts)
-          Same
-          (cond goes (checked new) (aborting type_overflow))
-          (cond goes (checked old) (aborting type_overflow))
-  by_start _ false _ = refines_refl _
-  by_start terms true has_terms = refines_after _ λ _. by_types terms _ has_terms refl
+  meant : (terms : List Term) (earlier : Environment) (i : ℕ) (term : Term)
+      → get_elem? terms i ≡ some term
+      → Meant (add_terms target part terms earlier) (length earlier + i) term
+  meant [] _ _ term never = absurd (none-ne-some term never)
+  meant (first ∷ rest) earlier zero term found =
+      let one = concrete_term target part earlier first in
+      let size = longer earlier one in
+      let here : length earlier + 0 ≡ length earlier = omega in
+      record {
+        before = earlier;
+        means =
+            ap (λ it. bind it λ (o : Option Concrete). o)
+              (ap (get_elem? (add_terms target part rest (earlier ++ [ one ]))) here
+                ∙ stays rest (earlier ++ [ one ]) (length earlier) (omega only size)
+                ∙ last_of earlier one)
+            ∙ ap (concrete_term target part earlier) (some-injective first term found);
+        agrees = λ k below.
+            ap (λ it. bind it λ (o : Option Concrete). o)
+              (sym (stays (first ∷ rest) earlier k (omega only below)));
+      }
+  meant (first ∷ rest) earlier (suc i) term found =
+      let one = concrete_term target part earlier first in
+      let here : length earlier + suc i ≡ length (earlier ++ [ one ]) + i =
+        omega only (longer earlier one) in
+      rw here (meant rest (earlier ++ [ one ]) i term found)
 
-  by_terms : (found : Option Environment)
-      → instantiate source.declarations old.generics generic_args ≡ found
-      → let context = or_fault (bind found λ it. some (context_for source.declarations it)) in
-        Refines
-          (setting_of source starts)
-          Same
-          (context >>= after_tables new)
-          (context >>= after_tables old)
-  by_terms none _ = refines_at refl (fault-bind _) refines_fault
-  by_terms (some terms) has_terms =
-      let context = context_for source.declarations terms in
-      refines_at (pure-bind context _) (pure-bind context _)
-        (by_start terms (goes_on context old values result) has_terms)
+  plain_alike : (ty : Ty) (a b : Environment)
+      → is_plain ty ≡ true
+      → concrete_type target a ty ≡ concrete_type target b ty
+  plain_alike bool _ _ _ = refl
+  plain_alike (int _) _ _ _ = refl
+  plain_alike usize _ _ _ = refl
+  plain_alike isize _ _ _ = refl
+  plain_alike (Ty.float _) _ _ _ = refl
+  plain_alike (Ty.maybe_nan _) _ _ _ = refl
+  plain_alike raw_pointer _ _ _ = refl
+  plain_alike _ _ _ never = absurd (false≢true never)
 
-  body_enters :
-      EntersRefining
-        (setting_of source starts)
-        (denotation source.declarations new generic_args values result)
-        (denotation source.declarations old generic_args values result)
-  body_enters =
-      enters_refining (builds_tables new) (builds_tables old)
-        (by_terms (instantiate source.declarations old.generics generic_args) refl)
+  mod _ (own other : List Term) where
+    abbrev left : Environment
+    left = add_terms target part own []
 
-function_refines : (source : Program) (starts : StaticId → ℕ) (old new : Function)
-    → IsFoldedFrom source.statics old new
-    → (generic_args : List Concrete) (values : List Value) (result : Concrete)
-    → EntersRefining
-        (setting_of source starts)
-        (denotation source.declarations new generic_args values result)
-        (denotation source.declarations old generic_args values result)
-function_refines source starts old _ it generic_args values result =
-    subst
-      (λ f.
-        EntersRefining (setting_of source starts)
-          (denotation source.declarations f generic_args values result)
-          (denotation source.declarations old generic_args values result))
-      it.same_rest
-      (body_enters source starts old it.body it.steady it.no_parameter it.folds generic_args values
-        result)
+    abbrev right : Environment
+    right = add_terms target part other []
 
-call_refines : {source : Program} {functions : Functions}
-    → IsFolded source functions
-    → (starts : StaticId → ℕ) (it : Invocation)
-    → EntersRefining
-        (setting_of source starts)
-        (enter (with_functions source functions) it)
-        (enter source it)
-call_refines {source} it starts (call callee values result) = elim (it.each callee.id) [
-  | inl same ↦
-      inl (target_is (λ i. tree_for source (same i) (call callee values result)) (refines_refl _))
-  | inr (old, new, was, is, folded) ↦
-      let own = call callee values result in
-      coe 1 0
-        (i.
-          EntersRefining (setting_of source starts) (tree_for source (is i) own)
-            (tree_for source (was i) own))
-        (function_refines source starts old new folded callee.generic_args values result)
-]
+    mutual
+      same_term : {i j : ℕ} → SameTerm own other i j → lookup left i ≡ lookup right j
+      same_term (spelled {i} {j} {s} {t} first second alike) =
+          let zero_i : 0 + i ≡ i = omega in
+          let zero_j : 0 + j ≡ j = omega in
+          let a : Meant left i s = rw (← zero_i) (meant own [] i s first) in
+          let b : Meant right j t = rw (← zero_j) (meant other [] j t second) in
+          a.means ∙ same_spelling a.before b.before a.agrees b.agrees alike ∙ sym b.means
 
-program_hides : {source : Program} {functions : Functions}
-    → IsFolded source functions
-    → (starts : StaticId → ℕ)
-    → ProgramHides (setting_of source starts) (with_functions source functions)
-program_hides {source} it starts = record {
-  same_calls = elim [
-    | call callee values result ↦ inr (refl,
-        let own = call callee values result in
-          let confined = calls_are_confined source (tame_ignores_ids source it.is_tame) in
-          enters_hiding own own confined (λ _ _ never. absurd never) (confined own)
-            (call_refines it starts own))
-  ];
-  replaced_calls = λ _ _ never. absurd never;
-}
+      same_spelling : {i j : ℕ} {s t : Term} (a b : Environment)
+          → ((k : ℕ) → k < i → lookup a k ≡ lookup left k)
+          → ((k : ℕ) → k < j → lookup b k ≡ lookup right k)
+          → SameSpelling own other i j s t
+          → concrete_term target part a s ≡ concrete_term target part b t
+      same_spelling a b _ _ (plain_types ty plain) = plain_alike ty a b plain
+      same_spelling a b _ _ (plain_arrays ty count plain) =
+          ap (λ it. bind it λ element. some (array_of element count)) (plain_alike ty a b plain)
+      same_spelling _ _ _ _ (numbers _) = refl
+      same_spelling a b p q (names id each) =
+          ap (λ it. bind it λ arguments. some (instance_of id (to_args arguments)))
+            (same_before a b p q each)
+      same_spelling a b p q
+            (fixed_array {n} count (next_term {a = x} {b = y} u v element no_terms) small size) =
+          let zero_n : 0 + n ≡ n = omega in
+          let c : Meant right n (const_term count) = rw (← zero_n) (meant other [] n _ size.1) in
+          let fits : ltb count 0x100000000 ≡ true = (ltb-eq-true_iff _ _).1 small in
+          rw (p x u, q y v, q n size.0, same_term element, c.means, fits)
+      same_spelling a b p _ (named_element {a = x} ty count plain element) =
+          let zero_x : 0 + x ≡ x = omega in
+          let e : Meant left x (type_term ty) = rw (← zero_x) (meant own [] x _ element.1) in
+          ap (λ it. bind it λ found. some (array_of found count))
+            (p x element.0 ∙ e.means ∙ plain_alike ty e.before b plain)
+      same_spelling a b p q
+            (arrays (
+              next_term {a = x} {b = y} u v element
+                (next_term {a = m} {b = n} u' v' count no_terms))) =
+          rw (p x u, p m u', q y v, q n v', same_term element, same_term count)
 
-pub folding_composes : FoldingComposes
-folding_composes config source functions main it no_ids ignore_ids safe =
-    (told_is_safe (whole source) telling_all functions config it.is_tame ignore_ids
-        (program_hides it) main no_ids safe,
-      λ _ _ allowed. ∥∥₁_map allowed (
-        told_is_explained (whole source) telling_all functions config it.is_tame ignore_ids
-          (program_hides it) main no_ids safe))
+      same_before : {i j : ℕ} {xs ys : List ℕ} (a b : Environment)
+          → ((k : ℕ) → k < i → lookup a k ≡ lookup left k)
+          → ((k : ℕ) → k < j → lookup b k ≡ lookup right k)
+          → SameBefore own other i j xs ys
+          → traverse (lookup a) xs ≡ traverse (lookup b) ys
+      same_before _ _ _ _ no_terms = refl
+      same_before a b p q (next_term {a = x} {b = y} u v first rest) =
+          rw (same_before a b p q rest, p x u, q y v, same_term first)
 
-pub folding_needs_no_more :
-    (config : RuntimeConfig) (source : Program) (functions : Functions) (main : Invocation)
-    → IsFolded source functions
-    → HasNoIds main
-    → CallsIgnoreIds source.system_calls
-    → NeedsNoMore
-        (source_of (with_functions source functions) main config)
-        (source_of source main config)
-folding_needs_no_more config source functions main it no_ids ignore_ids =
-    told_is_needed (whole source) telling_all functions config it.is_tame ignore_ids
-      (program_hides it) main no_ids
-
--- It keeps any instances that the program declares.
-pub folding_stands_in :
-    (config : RuntimeConfig) (source : Program) (functions : Functions) (declared : Instances)
-    (main : Invocation)
-    → IsFolded source functions
-    → HasNoIds main
-    → CallsIgnoreIds source.system_calls
-    → MayStandIn
-        (declaring (source_of (with_functions source functions) main config) declared)
-        (declaring (source_of source main config) declared)
-folding_stands_in config source functions declared main it no_ids ignore_ids =
-    told_stands_in
-      (record {
-        source = with_instances source declared;
-        leeway = (whole source).leeway;
-        begins = none;
-      })
-      telling_all (record { functions = functions; instance = declared }) config main it.is_tame
-      ignore_ids no_ids (program_hides it)
-      λ _ _ _ how is_declared. elim how [
-        | inl same ↦ inr (same, is_declared)
-        | inr never ↦ absurd never
-      ]
+    pub same_type : {s t : Ty}
+        → SameType own other s t
+        → concrete_type target left s ≡ concrete_type target right t
+    same_type (both_plain ty plain) = plain_alike ty left right plain
+    same_type (both_terms alike) = same_term alike
+    same_type (plain_array ty count j plain is) =
+        let zero_j : 0 + j ≡ j = omega in
+        let b : Meant right j (type_term (array ty count)) =
+          rw (← zero_j) (meant other [] j _ is) in
+        ap (λ it. bind it λ element. some (array_of element count))
+          (plain_alike ty left b.before plain)
+        ∙ sym b.means

@@ -1,133 +1,189 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The value of a list of limbs, and the steps that work on it one limb at a time.
+-- The bits of a float: its sign, and the pattern of m * 2 ^ k times the least float above 0.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.crate.proofs.Numbers.Floats.Tens use ten_to_pos
-from Rattle.core.specs.Numbers.Limbs use AreLimbs, limb_weight, value_below
-from native.Decide use le_ind
-from native.List use
-    get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, get_or-eq_default, get_or-replicate,
-    get_or-set-ne, get_or-set_same, length, length-replicate, replicate, set
+from Rattle.core.specs.Numbers.Rounding use IsNearest, IsSignificand, IsSize, scaled_bits
+from RattleIeee.Bits use hid, of_bits, of_fields, ones, to_bits, top
+from RattleIeee.Float use
+    Float, Format, binary32, binary64, down, emax, fin, inf, is_sign_negative, low, nan, prec, up,
+    with_sign
+from RattleIeee.Round use round, size, units
+from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits
+from RattleSep.Proofs.Ieee.Class use fits, is_sign_negative-with_sign
+from RattleSep.Proofs.Ieee.Digits use size-le, size-lt
+from RattleSep.Proofs.Ieee.Exact use HasValue, units_val
+from RattleSep.Proofs.Ieee.Fits use down_pos, odd-fits, round-fits
+from RattleSep.Proofs.Ieee.Signs use with_sign-round
+from RattleTriples.Tests use T
+from native.Bool use leb, leb-eq-false_iff, leb-eq-true_iff, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.Decide use dec_le
 from native.Nat use
-    add-sub_of_le, div-add-mod, le-mul_of_pos_right, mul-le-mul_left, mul-le-mul_right, mul-pos,
-    ne_of_gt, pow-add, pow-le-pow_right
-from native.Numerals use add-one
-from std.List use List
-from std.Option use some
-from std.Path use ap, refl, ◌≡◌
+    add-mod_left, lt_of_not-le, mul-add-mod_self_left, mul-div_cancel, mul-le-mul_right,
+    mul-lt-mul_of_pos_right, pow-add, pow-le-pow_right
+from std.Bool use Bool, false, true
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Reading a limb
+-- ---- The two formats
 
--- Past the end the default is read, and that is 0 too.
-pub zeros : (n i : ℕ) → get_or {A = ℕ} (replicate n 0) i 0 ≡ 0
-zeros n i = grind only (get_or-replicate, get_or-eq_default, length-replicate)
+-- What the proofs need to know of a format's sizes.
+pub record Shape (f : Format) : Type 0 where
+  pub twice : 2 ^ prec f ≡ 2 * hid f
+  pub some : 2 ^ 23 ≤ hid f
+  pub digits : (24 ≤ prec f) × (prec f ≤ 53)
+  pub field : (255 ≤ ones f) × (ones f ≤ 2047)
+  pub least : (149 ≤ low f) × (low f ≤ 1074)
+  pub range : low f + suc (emax f) ≡ prec f + (ones f - 2)
 
-pub found : (xs : List ℕ) (i : ℕ) {x : ℕ} → get_elem? xs i ≡ some x → get_or xs i 0 ≡ x
-found xs i there = grind only (there, get_elem?-eq-get_or, get_elem?-eq-none)
+pub shape : (f : Format) → Shape f
+shape binary32 = omega only
+shape binary64 = omega only
 
--- ---- Weights
+pub infinite : (f : Format) → of_bits f (ones f * hid f) ≡ inf false
+infinite binary32 = refl
+infinite binary64 = refl
 
-pub limb_weight-zero : limb_weight 0 ≡ 1
-unfolding limb_weight
-limb_weight-zero = refl
+pub below_sign : (f : Format) → ones f * hid f < top f
+below_sign f = omega only (shape f).some
 
-pub limb_weight-add : (i j : ℕ) → limb_weight (i + j) ≡ limb_weight i * limb_weight j
-unfolding limb_weight
-limb_weight-add i j = pow-add (2 ^ 64) i j
+-- ---- Counting binary digits
 
-pub limb_weight-suc : (i : ℕ) → limb_weight (i + 1) ≡ limb_weight i * 2 ^ 64
-unfolding limb_weight
-limb_weight-suc i = pow-add (2 ^ 64) i 1
+exponent_lt : {i j n : ℕ} → 2 ^ i ≤ n → n < 2 ^ j → i < j
+exponent_lt {i} {j} from below =
+    lt_of_not-le
+      λ (back : j ≤ i). omega only (from, below, pow-le-pow_right {n = 2} (omega only) back)
 
-pub weight_in_bits : (i : ℕ) → limb_weight i ≡ 2 ^ (64 * i)
-unfolding limb_weight
-weight_in_bits zero = refl
-weight_in_bits (suc i) =
-    let bits : 64 * suc i ≡ 64 * i + 64 = omega only in
-    rw (bits, pow-add 2 (64 * i) 64, ← weight_in_bits i) (omega only)
+hid_shifted : (f : Format) (k : ℕ) → hid f * 2 ^ k ≡ 2 ^ (prec f - 1 + k)
+hid_shifted f k = sym (pow-add 2 (prec f - 1) k)
 
--- ---- Values
+-- A number with k digits more than the format keeps. At k = 0 it may have fewer.
+pub digits_dropped : (f : Format) (n k : ℕ)
+    → n < 2 ^ prec f * 2 ^ k
+    → (0 < k → hid f * 2 ^ k ≤ n)
+    → size n - prec f ≡ k
+digits_dropped f n zero below _ = omega only (size-le n (prec f) (omega only below))
+digits_dropped f n (suc j) below from =
+    let most = size-le n (prec f + suc j) (rw pow-add below) in
+    let least = exponent_lt (rw (hid_shifted f (suc j)) at (from (omega only))) (size-lt n) in
+    omega only (most, least, (shape f).digits.0)
 
-pub value_below-zero : (xs : List ℕ) → value_below xs 0 ≡ 0
-unfolding value_below
-value_below-zero _ = refl
+-- ---- The pattern of a value
 
-pub value_below-suc : (xs : List ℕ) (i : ℕ)
-    → value_below xs (i + 1) ≡ value_below xs i + get_or xs i 0 * limb_weight i
-unfolding value_below
-value_below-suc _ i = rw (add-one i)
+bits_of_value : (f : Format) (x : Float) (m k : ℕ)
+    → IsSignificand f m k
+    → HasValue x false (m * 2 ^ k) (2 ^ low f)
+    → to_bits f x ≡ k * hid f + m
+bits_of_value _ (nan _ _ _) _ _ _ never = absurd never
+bits_of_value _ (inf _) _ _ _ never = absurd never
+bits_of_value f (fin s digits e) m k significand value =
+    let count : digits * up e * 2 ^ low f / down e ≡ m * 2 ^ k =
+      rw value.1 (mul-div_cancel (m * 2 ^ k) (down_pos e)) in
+    let dropped : size (m * 2 ^ k) - prec f ≡ k =
+      digits_dropped f (m * 2 ^ k) k (mul-lt-mul_of_pos_right significand.fits (omega only))
+        λ shifted. mul-le-mul_right (2 ^ k) (significand.normal shifted) in
+    let kept : m * 2 ^ k / 2 ^ k ≡ m = mul-div_cancel m (omega only) in
+    rw (value.0, count, dropped, kept) (omega only)
 
--- Only the limbs below n count.
-pub value_below_same : (xs ys : List ℕ) (n : ℕ)
-    → ((i : ℕ) → i < n → get_or xs i 0 ≡ get_or ys i 0)
-    → value_below xs n ≡ value_below ys n
-unfolding value_below
-value_below_same _ _ zero _ = refl
-value_below_same xs ys (suc n) agree =
-    rw (agree n (omega only), value_below_same xs ys n λ i inside. agree i (omega only inside))
+-- The number of least floats from which a value is too large.
+abbrev limit : Format → ℕ
+limit f = 2 ^ (low f + suc (emax f))
 
-pub value_below-set : (xs : List ℕ) (i v : ℕ)
-    → i < length xs
-    → value_below (set xs i v) (i + 1) ≡ value_below xs i + v * limb_weight i
-value_below-set xs i v inside =
-    let untouched =
-      value_below_same (set xs i v) xs i λ k lower. get_or-set-ne xs i k v 0 (ne_of_gt lower) in
-    rw (value_below-suc (set xs i v) i, untouched, get_or-set_same xs i v 0 inside)
+mod _ (f : Format) (m k : ℕ) (significand : IsSignificand f m k) where
+  bits_below_limit : m * 2 ^ k < limit f → scaled_bits f m k ≡ k * hid f + m
+  bits_below_limit small =
+      let s = shape f in
+      let room : k + 2 ≤ ones f = elim (dec_le k 0) [
+        | yes none ↦ omega only (none, s.field.0)
+        | no shifted ↦
+            let from = mul-le-mul_right (2 ^ k) (significand.normal (omega only shifted)) in
+            omega only (exponent_lt (rw (hid_shifted f k) at from) small, s.range, s.digits.0)
+      ] in
+      omega only (mul-le-mul_right (hid f) room, significand.fits, s.twice)
 
--- Each further limb that is 0 leaves the value as it is.
-pub value_below_zeros : (xs : List ℕ) (n m : ℕ)
-    → ((i : ℕ) → n ≤ i → get_or xs i 0 ≡ 0)
-    → n ≤ m
-    → value_below xs m ≡ value_below xs n
-unfolding value_below
-value_below_zeros xs n m empty =
-    le_ind (λ i. value_below xs i ≡ value_below xs n) refl
-      (λ i past so_far. rw (empty i past) (omega only so_far)) m
+  bits_from_limit : limit f ≤ m * 2 ^ k → scaled_bits f m k ≡ ones f * hid f
+  bits_from_limit large =
+      let s = shape f in
+      let below : m * 2 ^ k < 2 ^ (prec f + k) =
+        rw pow-add (mul-lt-mul_of_pos_right significand.fits (omega only)) in
+      let full : ones f ≤ k + 1 = omega only (exponent_lt large below, s.range, s.field.0) in
+      omega only (mul-le-mul_right (hid f) full, significand.normal (omega only (full, s.field.0)))
 
-pub value_fits : (xs : List ℕ) (n : ℕ) → AreLimbs xs → value_below xs n < limb_weight n
-unfolding value_below limb_weight
-value_fits _ zero _ = omega only
-value_fits xs (suc n) fit =
-    omega only (value_fits xs n fit, mul-le-mul_right (limb_weight n) (fit n))
+  -- q * 2 ^ j is another way to write the value.
+  pattern_of : (q j : ℕ)
+      → q ≤ 2 ^ prec f
+      → q * 2 ^ j ≡ m * 2 ^ k
+      → of_bits f (scaled_bits f m k) ≡ units f false q j
+  pattern_of q j short same = elim (dec_le (limit f) (q * 2 ^ j)) [
+    | yes large ↦
+        let test : ltb (q * 2 ^ j) (limit f) ≡ false = (ltb-eq-false_iff _ _).1 large in
+        rw (bits_from_limit (rw same at large), test) (infinite f)
+    | no small ↦
+        let finite : q * 2 ^ j < limit f = lt_of_not-le small in
+        let test : ltb (q * 2 ^ j) (limit f) ≡ true = (ltb-eq-true_iff _ _).1 finite in
+        let x = units f false q j in
+        let fitting : T (fits f x) =
+          rw test (odd-fits f (suc (prec f)) false q j (omega only short) short finite) in
+        let value : HasValue x false (m * 2 ^ k) (2 ^ low f) =
+          subst (λ a. HasValue x false a (2 ^ low f)) same (units_val f false q j finite) in
+        let bits = bits_of_value f x m k significand value in
+        ap (of_bits f) (bits_below_limit (rw same at finite) ∙ sym bits)
+        ∙ of_bits-to_bits f x fitting
+  ]
 
--- One more in the top limb outweighs all the limbs under it.
-pub value_below_less : (xs ys : List ℕ) (i : ℕ)
-    → AreLimbs xs
-    → get_or xs i 0 < get_or ys i 0
-    → value_below xs (i + 1) < value_below ys (i + 1)
-value_below_less xs ys i fit top =
-    rw (value_below-suc xs i, value_below-suc ys i)
-      (omega only (value_fits xs i fit, mul-le-mul_right (limb_weight i) top))
+-- Rounding up can carry m to 2 ^ prec f, which is the hidden digit at the next exponent.
+pub of_bits-scaled_bits : (f : Format) (m k : ℕ)
+    → m ≤ 2 ^ prec f
+    → (0 < k → hid f ≤ m)
+    → of_bits f (scaled_bits f m k) ≡ units f false m k
+of_bits-scaled_bits f m k short normal = elim (dec_le (2 ^ prec f) m) [
+  | no fewer ↦
+      pattern_of f m k (record { fits = lt_of_not-le fewer; normal = normal }) m k short refl
+  | yes carried ↦
+      let s = shape f in
+      let doubled : m ≡ 2 * hid f = omega only (short, carried, s.twice) in
+      let next : IsSignificand f (hid f) (suc k) = record {
+        fits = omega only (s.twice, s.some);
+        normal = λ _. omega only;
+      } in
+      let bits : scaled_bits f m k ≡ scaled_bits f (hid f) (suc k) = omega only doubled in
+      ap (of_bits f) bits ∙ pattern_of f (hid f) (suc k) next m k short (rw doubled (omega only))
+]
 
--- ---- Multiplying
+-- ---- The sign
 
--- The limb x, of weight w, is multiplied and takes the carry. The low word stays, and the high
--- word is carried.
-pub mul_add_step : (done old x by add carry w : ℕ)
-    → done + carry * w ≡ old * by + add
-    → done + (x * by + carry) % 2 ^ 64 * w + (x * by + carry) / 2 ^ 64 * (w * 2 ^ 64)
-      ≡ (old + x * w) * by + add
-mul_add_step _ _ x by _ carry w so_far =
-    omega only (so_far, ap (λ words. words * w) (div-add-mod (x * by + carry) (2 ^ 64)))
+with_sign-of_fields :
+    (t s : Bool) (f : Format) (x y : ℕ) → with_sign t (of_fields f s x y) ≡ of_fields f t x y
+with_sign-of_fields _ _ _ _ _ = grind_qf only
 
--- A product with b ^ n, of which b ^ k is taken now.
-pub power_step : (b k x n : ℕ)
-    → 0 < b
-    → k ≤ n
-    → ((x * b ^ k + 0) * b ^ (n - k) ≡ x * b ^ n) × (x * b ^ k ≤ x * b ^ n)
-power_step b k x n b_pos part =
-    let both : b ^ k * b ^ (n - k) ≡ b ^ n = rw (← pow-add b k (n - k), add-sub_of_le part) in
-    (omega only (ap (λ power. x * power) both), mul-le-mul_left x (pow-le-pow_right b_pos part))
+pub sign_of_fields : (f : Format) (s : Bool) (x y : ℕ) → is_sign_negative (of_fields f s x y) ≡ s
+sign_of_fields f s x y =
+    rw (with_sign-of_fields s s f x y) at (is_sign_negative-with_sign s (of_fields f s x y))
 
--- A shift by whole limbs comes first, and the tens and the other bits of the shift follow.
-pub placed : (x tens twos : ℕ)
-    → (x * limb_weight (twos / 64) * 10 ^ tens * 2 ^ (twos % 64) ≡ x * 10 ^ tens * 2 ^ twos)
-      × (x * limb_weight (twos / 64) ≤ x * 10 ^ tens * 2 ^ twos)
-placed x tens twos =
-    let shift : limb_weight (twos / 64) * 2 ^ (twos % 64) ≡ 2 ^ twos =
-      rw (weight_in_bits (twos / 64), ← pow-add 2 _ (twos % 64), div-add-mod twos 64) in
-    let all = ap (λ power. x * 10 ^ tens * power) shift in
-    let rest : 0 < 10 ^ tens * 2 ^ (twos % 64) = mul-pos (ten_to_pos tens) (omega only) in
-    (omega only all, omega only (all, le-mul_of_pos_right (x * limb_weight (twos / 64)) rest))
+pub unsigned : (f : Format) (b : ℕ) → b < top f → with_sign false (of_bits f b) ≡ of_bits f b
+unsigned f b small =
+    let clear : leb (top f) b ≡ false = (leb-eq-false_iff _ _).1 small in
+    rw clear (with_sign-of_fields false false f _ _)
+
+-- Adding the sign's weight leaves the two other fields as they are.
+pub signed : (f : Format) (b : ℕ) → b < top f → with_sign true (of_bits f b) ≡ of_bits f (top f + b)
+signed f b _ =
+    let negative : leb (top f) (top f + b) ≡ true = (leb-eq-true_iff _ _).1 (omega only) in
+    let digits : (top f + b) % hid f ≡ b % hid f = mul-add-mod_self_left (hid f) (suc (ones f)) b in
+    rw (negative, digits, add-mod_left (top f) b) (with_sign-of_fields true _ f _ _)
+
+-- A float with no minus sign has bits below the sign's weight.
+IsSize-to_bits :
+    (f : Format) (x : Float) → T (fits f x) → with_sign false x ≡ x → IsSize f x (to_bits f x)
+unfolding IsSize
+IsSize-to_bits f x fitting plain =
+    let back = of_bits-to_bits f x fitting in
+    let bit : is_sign_negative (of_bits f (to_bits f x)) ≡ leb (top f) (to_bits f x) =
+      sign_of_fields f _ _ _ in
+    let sign : is_sign_negative x ≡ false = rw plain at (is_sign_negative-with_sign false x) in
+    (back, (leb-eq-false_iff _ _).0 (cc only (back, bit, sign)))
+
+pub bits_of_round : (f : Format) (a c : ℕ) → IsNearest f a c (to_bits f (round f false a c))
+unfolding IsNearest
+bits_of_round f a c =
+    IsSize-to_bits f _ (round-fits f false a c) (with_sign-round false f false a c)

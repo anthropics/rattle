@@ -1,18 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same in a `where` function.
--- FAULTS: m4
+-- A local `elim` that is not flat, in a clause of names: two names in a nested pattern.
+-- FAULTS: m1t m1 m1p mL m1,s1
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : ℕ → ℕ
-f k = h k
-  where
-  h : ℕ → ℕ
-  h zero = zero
-  h (suc zero) = zero
-  h (suc (suc n)) = suc (h n)
+abbrev f : W → ℕ
+f x = elim x [ w (mk a b) ↦ a ]
 
-ok : Id ℕ (f n4) n2
+ok : Id ℕ (f (w (mk zero n1))) zero
 ok = refl

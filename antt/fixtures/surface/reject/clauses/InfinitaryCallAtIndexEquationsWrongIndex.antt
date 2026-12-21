@@ -1,43 +1,16 @@
--- expect: reject [TypeMismatch] fwdbad
+-- expect: reject [TypeMismatch] bad2
+-- message: expected type `Acc 0`, but this has type `Acc 1`
+-- code: type-of-a-term bad2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A recursive call through a function-valued field at a match with index equations (matches §11.2; the accept fixture
--- InfinitaryCallAtIndexEquations has the agreeing calls) is the field's hypothesis AT the indices of the field's
--- application: `he x y mm : LE (iC (cons x r) (tt y))`.
--- A call that writes `tt (suc y)` there is not that hypothesis: the application does not have the type the call's
--- own indices ask for.
--- (`cvar`'s own index is no constructor pattern. That keeps the match with the equations: matches §10.1, rule 2'.)
+-- Ill typed as written: `h (suc zero) tt : Acc 1` stands where the call's first argument, `zero`, wants `Acc 0`. A call is typed as an ordinary
+-- application (matches §9.7). accept/clauses/InfinitaryField has the agreeing call.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-
-data L : Type 0 where
-  nil : L
-  cons : ℕ → L → L
-
-data TS : Type 0 where
-  tb : TS
-  tt : ℕ → TS
-
-data Ix : Type 0 where
-  iC : L → TS → Ix
-
-data M : ℕ → Type 0 where
-  mm0 : (x : ℕ) → M x
-
-abbrev same : Ix → Ix
-same i = i
-
-data LE : Ix → Type 0 where
-  cany : {r : L} → {m : TS} → LE (iC r m)
-  clam : {r : L} → {m : TS} → ((x : ℕ) → (y : ℕ) → M x → LE (iC (cons x r) (tt y))) → ℕ → LE (iC r m)
-  cvar : {i : Ix} → LE (same i)
-
-data T2 : L → TS → Type 0 where
-  kany : {r : L} → {m : TS} → T2 r m
-  klam : {r : L} → {m : TS} → ((x : ℕ) → (y : ℕ) → M x → T2 (cons x r) (tt y)) → ℕ → T2 r m
-
-abbrev fwdbad : (r : L) → (m : TS) → LE (iC r m) → T2 r m
-fwdbad r m cany = kany
-fwdbad r m cvar = kany
-fwdbad r m (clam he h) = klam (λ x y mm. fwdbad (cons x r) (tt (suc y)) (he x y mm)) h
+data ⊤ : Type 0 where
+  tt : ⊤
+data Acc : ℕ → Type 0 where
+  acc : (x : ℕ) → ((y : ℕ) → ⊤ → Acc y) → Acc x
+abbrev bad2 : (x : ℕ) → Acc x → ℕ
+bad2 x (acc x' h) = bad2 zero (h (suc zero) tt)

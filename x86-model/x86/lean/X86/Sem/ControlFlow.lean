@@ -2,71 +2,66 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.Access
+public import X86.Sem.Sem
+public import X86.State.Mode
 
-/-! What calls, returns and indirect jumps do when control-flow enforcement is on. -/
+/-! Common faults and checks. Privilege level 0 is the kernel and 3 is user code. -/
 
 @[expose] public section
 namespace X86.Sem
 
-def setTracker (t : Tracker) : Sem Unit := do when (← regs).tracking (modifyRegs (·.withTracker t))
+abbrev ud {α : Type} : Sem α := raise .invalidOpcode
 
-def waitUnlessSuppressed : Sem Unit := do
-  when ((← regs).cetControl.tracker != .suppressed) (setTracker .waiting)
+abbrev udIf (b : Bool) : Sem Unit := raiseIf b .invalidOpcode
 
-/-- Whether the legacy map marks the page of this instruction. SDM 1 18.3.6. -/
-def onLegacyPage : Sem Bool := do
-  let r ← startRegs
-  let page := Bits.field (Segmentation.instructionStart r) 12 (r.cr4.linearBits - 12)
-  let width := r.systemWidth
-  let la := width.wrap ((r.cetControl.legacyMap ++ 0#12) + Bits.ofNat 64 (page / 8))
-  let explicit := Privilege.supervisor r.systemFlags.ac
-  let kernel := if ← shows .legacyMapIgnoresAc then .implicit else explicit
-  let privilege := if r.inUserMode then .user else kernel
-  let loc ← locateLinear r la 1 ⟨.read, privilege, width⟩ gp
-  pure ((← load 8 loc).bit (page % 8))
+abbrev nmIf (disabled : Bool) : Sem Unit := raiseIf disabled .deviceNotAvailable
 
-/-- For an instruction that is not ENDBR. On a legacy page the wait ends and the instruction
-restarts, so its first and last byte may be fetched again. -/
-def checkEndbranch : Sem Unit := do
-  let r ← startRegs
-  when r.awaitsEndbranch do
-    let admitted ← if r.cetControl.legIwEn then onLegacyPage else pure false
-    raiseIf (!admitted) (.controlProtection .endbranch)
-    persist (·.withTracker (if r.cetControl.suppressDis then .idle else .suppressed))
-    Sem.forM (fun rip => maybe (checkFetch rip)) [r.rip, r.addressWidth.wrap ((← regs).rip - 1#64)]
+abbrev alignmentFault {α : Type} : Sem α := raise (.alignmentCheck false)
 
-/-- CR4.LASS reads the AC flag, which a transfer may change before or after this access. -/
-def locateShadow (la : Bits 64) (size : Nat) (kind : AccessKind) : Sem Loc := do
+abbrev gp {α : Type} : Sem α := raise (.generalProtection .zero)
+
+def gpIf (violated : Bool) : Sem Unit := raiseIf violated (.generalProtection .zero)
+
+/-- For values the manuals neither clearly allow nor clearly refuse. -/
+def mayGpIf (doubtful : Bool) : Sem Unit := when doubtful (maybe gp)
+
+def requireCpl0 : Sem Unit := do gpIf ((← regs).cpl != ring0)
+
+def requireTsc : Sem Unit := do when (← regs).cr4.tsd requireCpl0
+
+abbrev stuckIf (b : Bool) : Sem Unit := when b (stuck .system)
+
+def stuckUnless (b : Bool) : Sem Unit := stuckIf !b
+
+def udIn8086Mode : Sem Unit := do udIf (← regs).in8086Mode
+
+/-- Under a hypervisor outside the model, user code may fault on privilege before #UD. -/
+def mayRequireCpl0 : Sem Unit := do when ((← cpu).has .hypervisor) (maybe requireCpl0)
+
+def udWithoutVm : Sem Unit := do
+  mayRequireCpl0
+  ud
+
+/-- A hypervisor may pass on the exit of an instruction that it hides. -/
+def udUnlessHidden : Sem Unit := do if (← cpu).has .hypervisor then maybe udWithoutVm else ud
+
+/-- Under a hypervisor the real EFER.SVME is set, so a kernel need not fault where SVM is off.
+What it does instead is not modelled. -/
+def checkHiddenSvm : Sem Unit := do
   let r ← regs
-  let everSet := r.systemFlags.ac || (← startRegs).systemFlags.ac
-  let ac ← anyBoolIf (r.cr4.lass && everSet)
-  let privilege := if r.inUserMode then Privilege.user else .supervisor ac
-  whenShownIf .shadowAlignmentChecked (checksAlignment r && la.toNat % size != 0) do
-    whenShownIf .endBeforeAlignment (!Segmentation.canonicalRange r la size) (maybe gp)
-    alignmentFault
-  locateLinear r (r.addressWidth.wrap la) size ⟨kind, privilege, r.addressWidth⟩ gp
+  when ((← cpu).has .hypervisor && r.cpl == ring0 && !r.efer.svme) (maybe (stuck .system))
 
-def loadShadow (n : Nat) (la : Bits 64) : Sem (Bits n) := do
-  load n (← locateShadow la (n / 8) .shadowRead)
+def orStuck {α : Type} : Option α → Sem α
+  | some a => pure a
+  | none => stuck .system
 
-def storeShadow {n : Nat} (la : Bits 64) (v : Bits n) : Sem Unit := do
-  store (← locateShadow la (n / 8) .shadowWrite) v
+def requireCanonical (v : Bits 64) : Sem (Bits 64) := do
+  gpIf (!(← cpu).canonical v)
+  pure v
 
-def setSsp (ssp : Bits 64) : Sem Unit := modifyRegs fun r => { r with ssp := ssp }
-
-/-- Where no check catches a pointer that is too high, its upper half stays or is cleared. -/
-def mayNarrow (ssp : Bits 64) : Sem (Bits 64) := do
-  let low := (← regs).addressWidth.wrap ssp
-  if low == ssp then pure ssp else anyOf ssp [low]
-
-def narrowSsp : Sem Unit := do
-  let r ← regs
-  when r.shadowActive do setSsp (← mayNarrow r.ssp)
-
-def addSsp (delta : Bits 64) : Sem Unit := do
-  modifyRegs fun r =>
-    { r with ssp := r.ssp.splice 0 (Bits.zext r.addressWidth.size.bits (r.ssp + delta)) }
-  narrowSsp
+/-- Fault if XFD disables one of the state components `needed`. SDM 1 13.14. -/
+def checkXfd (needed : Bits 64) : Sem Unit := do
+  let disabled := needed &&& (← regs).xfd
+  raiseIf (disabled != 0#64) (.xfd disabled)
 
 end X86.Sem

@@ -1,49 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A word of a block is a word of the bytes that it was cut from.
+-- The starts that a writer gives put each key in its bucket.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.base.specs.Text use Bytes
-from Rattle.encoding.specs.Checksum use lane_after, mix
-from RattleLemmas.Digits use read_digits, read_le
-from RattleLemmas.Lists use chunks
-from RattleLemmas.Widths use w64
-from native.List use drop, get_or, get_or-drop, get_or-take, take
-from std.List use []
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.encoding.specs.Keys use IsInBucket, NeverFall, Splits, bucket_of, start_of
+from RattleLemmas.Proofs.Lists.Appending use get_or-push
+from RattleLemmas.Proofs.Numbers use div-le-div, mul-add-div_of_lt, mul-add-mod_of_lt
+from RattleLists.Cases use below_or_beyond
+from native.List use get_or, get_or-append, length
+from native.Nat use mod-eq_of_lt, mul-le-mul
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
 
-mod _ (block bytes : Bytes) (start : ℕ)
-    (same : (index : ℕ) → index < 32 → get_or block index 0 ≡ get_or bytes (start + index) 0) where
-  same_digits : (count offset : ℕ)
-      → offset + count ≤ 32
-      → read_digits 256 count block offset ≡ read_digits 256 count bytes (start + offset)
-  same_digits zero _ _ = omega
-  same_digits (suc count) offset fits =
-      let next : start + offset + 1 ≡ start + (offset + 1) = omega in
-      rw (next, same offset omega, same_digits count (offset + 1) omega)
+abbrev count_of : (words : ℕ) → ℕ
+count_of words = min words 0x7fff_ffff * 2 - 1
 
-  same_word :
-      (offset : ℕ) → offset + 8 ≤ 32 → read_le w64 block offset ≡ read_le w64 bytes (start + offset)
-  same_word = same_digits 8
+fits : (words key : ℕ) → key < 2 ^ 64 → key / 2 ^ 32 * count_of words < 2 ^ 64
+fits words key small =
+    let most : key / 2 ^ 32 * count_of words ≤ 0xffff_ffff * 0xffff_ffff =
+      mul-le-mul {n₂ = 0xffff_ffff} {m₂ = 0xffff_ffff} (omega only small) omega in
+    omega only most
 
-pub lane_step : (block bytes : Bytes) (count : ℕ)
-    → ((index : ℕ) → index < 32 → get_or block index 0 ≡ get_or bytes (32 * count + index) 0)
-    → (offset state : ℕ) → offset + 8 ≤ 32
-    → state ≡ lane_after bytes offset count
-    → mix state (read_le w64 block offset) ≡ lane_after bytes offset (suc count)
-unfolding lane_after
-lane_step block bytes count same offset state fits so_far =
-    λ i. mix (so_far i) (same_word block bytes (32 * count) same offset fits i)
+rises : (words x y : ℕ) → x ≤ y → y < 2 ^ 64 → bucket_of words x ≤ bucket_of words y
+unfolding bucket_of
+rises words x y ordered small =
+    rw (mod-eq_of_lt (fits words x omega), mod-eq_of_lt (fits words y small))
+      (div-le-div (2 ^ 32) (mul-le-mul (div-le-div (2 ^ 32) ordered) omega))
 
-pub byte_in_block : (count : ℕ) (bytes : Bytes) (block : ℕ)
-    → block < count
-    → (index : ℕ) → index < 32
-    → get_or (get_or (chunks 32 count bytes) block []) index 0 ≡ get_or bytes (32 * block + index) 0
-byte_in_block zero bytes block inside index fits = absurd omega
-byte_in_block (suc count) bytes zero inside index fits =
-    get_or-take 32 bytes index 0 fits ∙ ap (λ at. get_or bytes at 0) omega
-byte_in_block (suc count) bytes (suc block) inside index fits =
-    byte_in_block count (drop 32 bytes) block omega index fits
-    ∙ get_or-drop 32 bytes (32 * block + index) 0
-    ∙ ap (λ at. get_or bytes at 0) omega
+has_next : (words key : ℕ) → 0 < words → key < 2 ^ 64 → bucket_of words key + 1 < words * 2
+unfolding bucket_of
+has_next words key some small =
+    let most : key / 2 ^ 32 * count_of words ≤ 0xffff_ffff * count_of words =
+      mul-le-mul (omega only small) omega in
+    rw (mod-eq_of_lt (fits words key small)) (omega only (most, some))
+
+pub in_bucket : (keys starts : List ℕ)
+    → 0 < length starts
+    → ((at : ℕ) → at < length keys → get_or keys at 0 < 2 ^ 64)
+    → NeverFall keys
+    → ((bucket : ℕ)
+        → bucket < length starts * 2
+        → Splits keys (length starts) bucket (start_of keys starts bucket))
+    → (at : ℕ) → at < length keys
+    → IsInBucket keys starts at
+in_bucket keys starts some small ordered splits at inside =
+    let words = length starts in
+    let bucket = bucket_of words (get_or keys at 0) in
+    let next = has_next words _ some (small at inside) in
+    let here = splits bucket (omega only next) in
+    let later = splits (bucket + 1) next in
+    let end = start_of keys starts (bucket + 1) in
+    (elim (below_or_beyond at (start_of keys starts bucket)) [
+      | inl before ↦ absurd (omega only (here.1 at before))
+      | inr from ↦ from
+    ],
+      elim (below_or_beyond at end) [
+        | inl before ↦ before
+        | inr from ↦ absurd (
+            omega only (later.2 (omega only (from, inside)),
+              rises words _ _ (ordered end at from inside) (small at inside)))
+      ])
+
+mod _ (keys starts : List ℕ) (low high : ℕ) where
+  abbrev longer : List ℕ
+  longer = starts ++ [ high * 2 ^ 32 + low ]
+
+  pub start_before : (bucket : ℕ)
+      → bucket < length starts * 2
+      → start_of keys longer bucket ≡ start_of keys starts bucket
+  unfolding start_of
+  start_before bucket before =
+      let same : get_or longer (bucket / 2) (2 ^ 64 - 1) ≡ get_or starts (bucket / 2) (2 ^ 64 - 1) =
+        let inside : bucket / 2 < length starts = omega only before in
+        grind (get_or-append, inside) in
+      rw same
+
+  pub start_low : low < 2 ^ 32 → low ≤ length keys → start_of keys longer (length starts * 2) ≡ low
+  unfolding start_of
+  start_low small inside =
+      let read =
+        get_or-push starts (high * 2 ^ 32 + low) (2 ^ 64 - 1) (length starts * 2 / 2) omega in
+      let even : length starts * 2 % 2 ≡ 0 = omega in
+      rw (read, even, mul-add-mod_of_lt high small) (grind only inside)
+
+  pub start_high :
+      low < 2 ^ 32 → high ≤ length keys → start_of keys longer (length starts * 2 + 1) ≡ high
+  unfolding start_of
+  start_high small inside =
+      let read =
+        get_or-push starts (high * 2 ^ 32 + low) (2 ^ 64 - 1) ((length starts * 2 + 1) / 2) omega in
+      let odd : (length starts * 2 + 1) % 2 ≡ 1 = omega in
+      rw (read, odd, mul-add-div_of_lt high small) (grind only inside)

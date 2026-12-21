@@ -1,50 +1,71 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The numbers in `size.rt`.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from native.Bool use eqb, ltb
-from std.Bool use cond
+-- The segments of ended heaps on their stacks, and what they lend.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.heap.specs.Basics use if_null
+from Rattle.heap.specs.Layout use Page, Segment, header_of, page_at
+from Rattle.heap.specs.Pages use known
+from Rattle.heap.specs.Queue use unlinked
+from Rattle.heap.specs.Segments use Entry, Status, abandoned, loose, page_in, parked, segment
+from Rattle.heap.specs.Sizes use bin_size
+from Rattle.heap.specs.Stack use stack
+from RattleLanguage.Types use Concrete, Declarations, array_of
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Formula use Definition, Formula, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven, fsome
+from RattleOwnership.Formula.Forms use ffalse
+from RattleOwnership.Values use IsPlace, field_pointer, raw_pointer_type
+from std.Bool use Bool, cond, true
+from std.List use []
+from std.Logic use ◌⊎◌
+from std.Option use none
 from std.Path use ◌≡◌
 
-abbrev pub segment_size : ℕ
-segment_size = 2097152
+abbrev pub count : ℕ
+count = 4096
 
-abbrev pub tail : ℕ
-tail = 16
+-- How many kinds of marks there are.
+abbrev pub kinds : ℕ
+kinds = 161
 
--- How much of a segment is used.
-abbrev pub extent : ℕ
-extent = segment_size - tail
+abbrev pub IsParkedIf : Bool → Entry → ℕ → Type 0
+IsParkedIf is_parked e j = is_parked ≡ true → e.status j ≡ parked
 
-abbrev pub FitsSegment : (size : ℕ) → Type 0
-FitsSegment size = extent ≤ size × size ≤ segment_size
+-- Its pages are the ones for this bin's first page.
+abbrev pub Suits : Segment → (bin : ℕ) → Type 0
+Suits s bin =
+    ((s.page_count ≡ 32) × bin_size bin ≤ 8192) ⊎ ((s.page_count ≡ 4) × 8192 < bin_size bin)
 
-abbrev pub header : ℕ
-header = 4608
+abbrev pub Tops : Concrete
+Tops = array_of raw_pointer_type count
 
-abbrev pub mapping_unit : ℕ
-mapping_unit = 524288
+mod _ {𝓁} ⦃D : Declarations⦄ where
+  abbrev pub waits : Pointer → Formula {𝓁}
+  waits p = fsome ((e : Entry) × (p ≡ header_of e.segment)) λ z. loose z.0
 
-abbrev pub max_size : ℕ
-max_size = 262144
+  abbrev pub unless_gone : Bool → Pointer → Formula {𝓁}
+  unless_gone is_gone p = cond is_gone ftrue (waits p)
 
-abbrev pub full : ℕ
-full = 97
+  abbrev pub some_entry : Segment → Formula {𝓁}
+  some_entry s = fsome (ℕ → Status) λ status. segment (record { segment = s; status = status })
 
-unfoldable pub bin_size : ℕ → ℕ
-bin_size bin =
-    cond (eqb bin 0) 16
-      (cond (ltb bin 65) (bin * 16) ((5 + (bin - 65) % 4) * (256 * 2 ^ ((bin - 65) / 4))))
+  abbrev pub lent_page : Pointer → (bin : ℕ) → Formula {𝓁}
+  lent_page p bin =
+      fsome ((P : Page) × (p ≡ page_at P)) λ z. known z.0 ⋆ unlinked p ⋆ page_in z.0 bin
 
-abbrev pub IsBinFor : (size bin : ℕ) → Type 0
-IsBinFor size bin = bin < full × size ≤ bin_size bin
+  abbrev pub maybe_lent : Pointer → (bin : ℕ) → Formula {𝓁}
+  maybe_lent p bin = if_null p ftrue (lent_page p bin)
 
-abbrev pub IsBlockSize : ℕ → Type 0
-IsBlockSize size = 16 ≤ size × (size % 16 ≡ 0)
+  unfoldable pub stacks_at : (count : ℕ) → (ℕ → Pointer) → Formula {𝓁}
+  stacks_at zero _ = ftrue
+  stacks_at (suc count) top = stack abandoned [] (top 0) ⋆ stacks_at count λ k. top (suc k)
 
-abbrev pub Holds : (bin block_size : ℕ) → Type 0
-Holds bin size = bin < full × (size ≡ bin_size bin)
-
-abbrev pub IsNatural : (align : ℕ) → Type 0
-IsNatural align = align ≤ 16
+  abbrev pub all_slots : (Self : Concrete) → Definition {𝓁}
+  all_slots Self = record {
+    owned = λ _ _. ffalse;
+    lent = λ _ _ l.
+        fgiven (IsPlace Self l)
+          (stacks_at count λ k. field_pointer Tops 0 k (field_pointer Self 0 0 l));
+    pinned = none;
+  }

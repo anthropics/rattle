@@ -1,165 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- That equal values hash alike.
-from Prim.Native.Nat use suc, ℕ
-from Rattle.core.specs.Traits.Cmp use as_list, bool_cmp, int_cmp, is_eq, list_eq, nat_cmp, text_eq
-from Rattle.core.specs.Traits.Hash use
-    Admits, ByDefault, Digest, Hashes, IsFunction, IsSeed, State, byte_of, bytes, each, folding,
-    its_word, list, option, seed, slice, unsigned
-from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from native.List use length
-from std.Bool use Bool, false, true, ◌&&◌
+-- A `dyn` reads the values of its hidden type in another way, but sees the same slots as full.
+
+from Rattle.core.specs.Traits.Clone use AreClones, Equal, IsEquality, Relation
+from Rattle.core.specs.Unsafe.Slot use filled
+from Rattle.core.specs.Unsafe.Slot.Owning use decode
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Model use Model, number, pair, unlisted
+from RattleOwnership.References use decode_mut_slice
+from native.List use length, replicate
+from std.Bool use Bool, true
 from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, some
+from std.Path use ap, refl, ◌≡◌
 
-abbrev pub Respects : {A : Type 0} (eq : A → A → Bool) (hash : A → State → State) → Type 0
-Respects {A} eq hash = (x y : A) → eq x y ≡ true → (state : State) → hash x state ≡ hash y state
+mod _ {A B : Type 0} {is_clone : Relation A} (inner : Ends → Model → A) (outer : Ends → Model → B)
+    (ends : Ends) where
+  abbrev Fills : {C : Type 0} → Relation C → (Ends → Model → C) → List Model → List C → Type 0
+  Fills {C} relation read slots originals =
+      (made : List C) × (map (decode read ends) slots ≡ filled made)
+      × AreClones relation originals made
 
-pub both : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
-both true _ e = (refl, e)
-both false _ e = absurd (grind only e)
+  each_is_full : (slots items : List Model)
+      → Fills is_clone inner slots (map (inner ends) items)
+      → Fills (λ _ _. Unit) outer slots (map (outer ends) items)
+  each_is_full [] [] _ = ([], refl, tt)
+  each_is_full [] (_ ∷ _) ([], _, never) = absurd never
+  each_is_full [] (_ ∷ _) (_ ∷ _, never, _) = absurd (cc only never)
+  each_is_full (_ ∷ _) _ ([], never, _) = absurd (cc only never)
+  each_is_full (_ ∷ _) [] (_ ∷ _, _, never) = absurd never
+  each_is_full (number _ ∷ _) (_ ∷ _) (_ ∷ _, never, _) = absurd (cc only never)
+  each_is_full (pair value _ ∷ slots) (_ ∷ items) (_ ∷ made, same, (_, clones)) =
+      let (rest, are_full, related) = each_is_full slots items (made, cc only same, clones) in
+      (outer ends value ∷ rest, ap (λ it. some (outer ends value) ∷ it) are_full, (tt, related))
 
--- ---- Types whose equal values are the same
+  abbrev Copies : {C : Type 0} → Relation C → (Ends → Model → C) → (slots items : Model) → Type 0
+  Copies {C} relation read slots items =
+      (made : List C) × ((decode_mut_slice (decode read) ends slots).new ≡ filled made)
+      × AreClones relation (map (read ends) (unlisted items)) made
 
-pub same_bool : (x y : Bool) → is_eq (bool_cmp x y) ≡ true → x ≡ y
-same_bool x y e = grind only e
+  pub clone_in_bulk : (slots items : Model) (result : Bool)
+      → (result ≡ true → Copies is_clone inner slots items)
+      → result ≡ true
+      → Copies (λ _ _. Unit) outer slots items
+  clone_in_bulk _ items _ ensured is = each_is_full _ (unlisted items) (ensured is)
 
-pub same_nat : (x y : ℕ) → is_eq (nat_cmp x y) ≡ true → x ≡ y
-same_nat x y e = grind only e
+  abbrev Repeats : {C : Type 0} → Relation C → (Ends → Model → C) → List Model → Model → Type 0
+  Repeats {C} relation read slots value =
+      (made : List C) × (map (decode read ends) slots ≡ filled made)
+      × AreClones relation (replicate (length made) (read ends value)) made
 
-pub same_int : (x y : ℤ) → is_eq (int_cmp x y) ≡ true → x ≡ y
-same_int (pos x) (pos y) e = ap pos (grind only e)
-same_int (pos x) (negsuc y) e = absurd (grind only e)
-same_int (negsuc x) (pos y) e = absurd (grind only e)
-same_int (negsuc x) (negsuc y) e = ap negsuc (grind only e)
+  all_are_full : (slots : List Model) (value : Model) (made : List A)
+      → map (decode inner ends) slots ≡ filled made
+      → Repeats (λ _ _. Unit) outer slots value
+  unfolding replicate
+  all_are_full [] _ _ _ = ([], refl, tt)
+  all_are_full (_ ∷ _) _ [] never = absurd (cc only never)
+  all_are_full (number _ ∷ _) _ (_ ∷ _) never = absurd (cc only never)
+  all_are_full (pair first _ ∷ slots) value (_ ∷ made) same =
+      let (rest, are_full, related) = all_are_full slots value made (cc only same) in
+      (outer ends first ∷ rest, ap (λ it. some (outer ends first) ∷ it) are_full, (tt, related))
 
-abbrev nat_eq : ℕ → ℕ → Bool
-nat_eq x y = is_eq (nat_cmp x y)
+  abbrev Spreads : {C : Type 0} → Relation C → (Ends → Model → C) → (slots value : Model) → Type 0
+  Spreads {C} relation read slots value =
+      (made : List C) × ((decode_mut_slice (decode read) ends slots).new ≡ filled made)
+      × AreClones relation (replicate (length made) (read ends value)) made
 
-same_bytes : (xs ys : List ℕ) → list_eq nat_eq xs ys ≡ true → xs ≡ ys
-same_bytes [] [] _ = refl
-same_bytes [] (_ ∷ _) e = absurd (grind only e)
-same_bytes (_ ∷ _) [] e = absurd (grind only e)
-same_bytes (x ∷ xs) (y ∷ ys) e =
-    let parts = both (nat_eq x y) (list_eq nat_eq xs ys) e in
-    ap (λ it. it ∷ xs) (same_nat x y parts.0) ∙ ap (λ it. y ∷ it) (same_bytes xs ys parts.1)
+  pub fill_in_bulk : (slots value : Model) (result : Bool)
+      → (result ≡ true → Spreads is_clone inner slots value)
+      → result ≡ true
+      → Spreads (λ _ _. Unit) outer slots value
+  fill_in_bulk _ value _ ensured is =
+      let (made, same, _) = ensured is in all_are_full _ value made same
 
-pub same_text : (xs ys : List ℕ) → text_eq xs ys ≡ true → xs ≡ ys
-same_text xs ys e = same_bytes xs ys (list_ties nat_eq nat_cmp (λ _ _. refl) xs ys ∙ e)
+-- A generic method knows nothing of its own bound's clones, or that they are equal.
+mod _ {A : Type 0} {is_clone : Relation A} where
+  each_follows : (weaker : Relation A)
+      → ((original clone : A) → is_clone original clone → weaker original clone)
+      → (originals made : List A)
+      → AreClones is_clone originals made
+      → AreClones weaker originals made
+  each_follows _ _ [] [] _ = tt
+  each_follows _ _ [] (_ ∷ _) never = absurd never
+  each_follows _ _ (_ ∷ _) [] never = absurd never
+  each_follows weaker follows (original ∷ originals) (clone ∷ made) (first, rest) =
+      (follows original clone first, each_follows weaker follows originals made rest)
 
-pub by_value :
-    {A : Type 0} (hash : A → State → State) {x y : A} → x ≡ y → (state : State) → hash x state ≡ hash y state
-by_value hash e state = ap (λ it. hash it state) e
+  abbrev Clones : Relation A → List (Option A) → (List A → List A) → Bool → Type 0
+  Clones relation slots originals result =
+      result ≡ true
+      → (made : List A) × (slots ≡ filled made) × AreClones relation (originals made) made
 
-pub of_bools : (hash : Bool → State → State) → Respects (λ x y. is_eq (bool_cmp x y)) hash
-of_bools hash x y e = by_value hash (same_bool x y e)
+  still_clones : (weaker : Relation A)
+      → ((original clone : A) → is_clone original clone → weaker original clone)
+      → (slots : List (Option A)) (originals : List A → List A) (result : Bool)
+      → Clones is_clone slots originals result
+      → Clones weaker slots originals result
+  still_clones weaker follows _ _ _ ensured is =
+      let (made, same, related) = ensured is in
+      (made, same, each_follows weaker follows _ made related)
 
-pub of_nats : (hash : ℕ → State → State) → Respects (λ x y. is_eq (nat_cmp x y)) hash
-of_nats hash x y e = by_value hash (same_nat x y e)
+  mod _ {slots : List (Option A)} {result : Bool} where
+    pub clone_in_bulk_weakened : {items : List A}
+        → Clones is_clone slots (λ _. items) result
+        → Clones (λ _ _. Unit) slots (λ _. items) result
+    clone_in_bulk_weakened {items} = still_clones _ (λ _ _ _. tt) slots (λ _. items) result
 
-pub of_ints : (hash : ℤ → State → State) → Respects (λ x y. is_eq (int_cmp x y)) hash
-of_ints hash x y e = by_value hash (same_int x y e)
+    pub clone_in_bulk_equal : {items : List A}
+        → IsEquality is_clone
+        → Clones is_clone slots (λ _. items) result
+        → Clones Equal slots (λ _. items) result
+    clone_in_bulk_equal {items} law = still_clones Equal law slots (λ _. items) result
 
--- ---- By a part, and by one part and then another
+    pub fill_in_bulk_weakened : {value : A}
+        → Clones is_clone slots (λ made. replicate (length made) value) result
+        → Clones (λ _ _. Unit) slots (λ made. replicate (length made) value) result
+    fill_in_bulk_weakened {value} =
+        still_clones _ (λ _ _ _. tt) slots (λ made. replicate (length made) value) result
 
-pub in_turn : {A : Type 0} (hash : A → State → State) (x y : A) {one other : State}
-    → one ≡ other
-    → ((state : State) → hash x state ≡ hash y state)
-    → hash x one ≡ hash y other
-in_turn hash x _ {other = other} before next = ap (hash x) before ∙ next other
-
-mod _ {A : Type 0} where
-  pub of_nothing : Respects (λ (_ _ : A). true) λ _ state. state
-  of_nothing _ _ _ _ = refl
-
-  pub of_part : {B : Type 0} (eq : B → B → Bool) (hash : B → State → State) (part : A → B)
-      → Respects eq hash
-      → Respects (λ (x y : A). eq (part x) (part y)) λ x. hash (part x)
-  of_part _ _ part respects x y = respects (part x) (part y)
-
-  pub of_both : (first_eq second_eq : A → A → Bool) (first second : A → State → State)
-      → Respects first_eq first
-      → Respects second_eq second
-      → Respects (λ (x y : A). first_eq x y && second_eq x y) λ x state. second x (first x state)
-  of_both first_eq second_eq _ second one other x y e state =
-      let same = both (first_eq x y) (second_eq x y) e in
-      in_turn second x y (one x y same.0 state) (other x y same.1)
-
--- ---- Lists and options
-
-pub own_bytes : (items : List ℕ) → map (byte_of λ (x : ℕ). bytes [ x ]) items ≡ items
-own_bytes [] = refl
-own_bytes (x ∷ rest) = ap (λ it. x ∷ it) (own_bytes rest)
-
-mod _ {A : Type 0} (eq : A → A → Bool) (hash : A → State → State)
-    (respects : Respects eq hash) where
-  each_respects : (xs ys : List A)
-      → list_eq eq xs ys ≡ true
-      → (length xs ≡ length ys) × ((state : State) → each hash xs state ≡ each hash ys state)
-  each_respects [] [] _ = (refl, λ _. refl)
-  each_respects [] (_ ∷ _) e = absurd (grind only e)
-  each_respects (_ ∷ _) [] e = absurd (grind only e)
-  each_respects (x ∷ xs) (y ∷ ys) e =
-      let parts = both (eq x y) (list_eq eq xs ys) e in
-      let rest = each_respects xs ys parts.1 in
-      (ap suc rest.0,
-        λ state. ap (each hash xs) (respects x y parts.0 state) ∙ rest.1 (hash y state))
-
-  pub of_lists : Respects (list_eq eq) (list hash)
-  of_lists xs ys e state =
-      let same = each_respects xs ys e in
-      in_turn (each hash) xs ys (ap (λ len. unsigned 8 len state) same.0) same.1
-
-  bytes_respect : (xs ys : List A)
-      → list_eq eq xs ys ≡ true
-      → map (byte_of hash) xs ≡ map (byte_of hash) ys
-  bytes_respect [] [] _ = refl
-  bytes_respect [] (_ ∷ _) e = absurd (grind only e)
-  bytes_respect (_ ∷ _) [] e = absurd (grind only e)
-  bytes_respect (x ∷ xs) (y ∷ ys) e =
-      let parts = both (eq x y) (list_eq eq xs ys) e in
-      let first : byte_of hash x ≡ byte_of hash y = ap (λ (it : State). it.word) (respects x y parts.0 _) in
-      λ i. first i ∷ bytes_respect xs ys parts.1 i
-
-  pub of_slices : (is_byte : Bool) → Respects (list_eq eq) (slice is_byte hash)
-  of_slices false = of_lists
-  of_slices true = λ xs ys e state i.
-      bytes (bytes_respect xs ys e i) (unsigned 8 ((each_respects xs ys e).0 i) state)
-
-  pub of_options : Respects (λ (x y : Option A). list_eq eq (as_list x) (as_list y)) (option hash)
-  of_options none none _ _ = refl
-  of_options none (some _) e _ = absurd (grind only e)
-  of_options (some _) none e _ = absurd (grind only e)
-  of_options (some x) (some y) e state = respects x y (both (eq x y) true e).0 (unsigned 8 1 state)
-
--- ---- Hashing a key
-
-pub hashes_alike : {A B : Type 0} {starts : Digest → State → Type 0} {one : A → State → State}
-    {x : A} {number : ℕ} (other : B → State → State) (y : B)
-    → ((state : State) → one x state ≡ other y state)
-    → Hashes starts one x number
-    → Hashes starts other y number
-hashes_alike {number = number} _ _ same it = record {
-  digest = it.digest;
-  start = it.start;
-  is_start = it.is_start;
-  is_number = subst (λ (state : State). Admits (it.digest state) number) (same it.start) it.is_number;
-}
-
-mod _ {K : Type 0} {hash : K → State → State} where
-  from_seed : {key : K} {number : ℕ}
-      → Hashes (ByDefault IsSeed folding its_word) hash key number
-      → number ≡ (hash key seed).word
-  from_seed {key} {number} it =
-      let (digest, _, is_seed, start) = it.is_start in
-      let state : it.start ≡ seed = sym start ∙ ap folding is_seed in
-      let same : it.digest (hash key it.start) ≡ its_word (hash key seed) =
-        λ i. sym digest i (hash key (state i)) in
-      subst (λ (answer : Option ℕ). Admits answer number) same it.is_number
-
-  -- The maps' default hasher gives a key the same number each time.
-  pub default_hasher : IsFunction (Hashes (ByDefault IsSeed folding its_word) hash)
-  default_hasher _ _ _ first second = from_seed first ∙ sym (from_seed second)
+    pub fill_in_bulk_equal : {value : A}
+        → IsEquality is_clone
+        → Clones is_clone slots (λ made. replicate (length made) value) result
+        → Clones Equal slots (λ made. replicate (length made) value) result
+    fill_in_bulk_equal {value} law =
+        still_clones Equal law slots (λ made. replicate (length made) value) result

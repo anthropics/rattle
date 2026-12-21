@@ -1,146 +1,149 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What is inferred from the fields of a type `S`.
+//! Resolving small crates over a small core, and printing their types.
 
-use crate::fixture::{app, id, show};
-use expecting::ExpectInItems;
-use types::{DropUse, Parameter, Variance};
+use base::{ItemId, SourceFile};
+use expecting::{ExpectInItems, ExpectInTable};
+use pool::Pool;
+use resolve::{Definitions, Diagnostic, Interface, Resolved, Source, resolve_crate};
+use std::sync::Arc;
+use syntax::ParsedFile;
+use types::{Head, Item, Items, Level, Lifetime, Parameter, Ty};
 
-/// The conditions of a rule, or the bounds of a derived impl, if there is either.
-fn assert_marker(text: &str, marker: &str, expected: Option<&str>) {
-    let definitions = app(text);
-    let rule = definitions
-        .items()
-        .definition(id("app::S"))
-        .marker_conditions(id(&format!("core::{marker}")));
-    if let Some(conditions) = rule {
-        let mut bounds = String::new();
-        for &(index, needed) in conditions {
-            bounds.push_str(&format!(
-                "{}<{index}>",
-                definitions.items().get(needed).name()
-            ));
-        }
-        return assert_eq!(Some(bounds.as_str()), expected);
+const CORE: &str = "
+    #[lang = \"prelude\"]
+    pub mod prelude { pub use crate::{Box, Clone, Drop, FnOnce, Future, Send, Sync}; }
+    #[lang = \"owns\"] pub trait Owns {}
+    #[lang = \"send\"] pub unsafe trait Send {}
+    #[lang = \"sync\"] pub unsafe trait Sync {}
+    #[lang = \"clone\"] pub trait Clone { fn clone(&self) -> Self; }
+    #[lang = \"drop\"] pub trait Drop { fn drop(&mut self); }
+    #[lang = \"fn_once\"] pub trait FnOnce<level m, A> { type Output; }
+    #[lang = \"future\"] pub trait Future { type Output; fn poll(&pin mut self) -> Self::Output; }
+    #[lang = \"unsafe_cell\"] pub struct UnsafeCell<T>(T);
+    #[lang = \"ref_slice\"] pub struct RefSlice<'a, T>(*const T, usize);
+    #[lang = \"box_dyn\"] pub struct BoxDyn<D>(*const u8);
+    unsafe impl<D: Send> Send for BoxDyn<D> {}
+    #[dyn_form(BoxDyn)] pub struct Box<T>(*const T);
+    unsafe impl<T: Send> Send for Box<T> {}
+    unsafe impl<#[may_dangle] T: Drop> Drop for Box<T> { fn drop(&mut self) {} }
+";
+
+pub fn resolve(
+    krate: &str,
+    text: &str,
+    dependencies: &[Interface],
+) -> (Definitions, Vec<Diagnostic>) {
+    let file = parsed(text);
+    assert!(file.file().errors().is_empty());
+
+    let resolved = resolve_source(krate, Source::new(ItemId::root(krate), &file), dependencies);
+    (resolved.definitions, resolved.errors)
+}
+
+pub fn resolve_source<'s>(
+    krate: &str,
+    source: Source<'s>,
+    dependencies: &[Interface],
+) -> Resolved<'s> {
+    let mut sources = Vec::new();
+    sources.push(source);
+    resolve_crate(&Pool::new(1), krate, &sources, dependencies)
+}
+
+pub fn accepted(krate: &str, text: &str, dependencies: &[Interface]) -> Definitions {
+    let (definitions, errors) = resolve(krate, text, dependencies);
+    assert_eq!(errors.first(), None);
+    definitions
+}
+
+pub fn core() -> Interface {
+    Interface::new(&accepted("core", CORE, &[]), &pool::Pool::new(1))
+}
+
+pub fn core_with(more: &str) -> Interface {
+    let text = format!("{CORE} {more}");
+    Interface::new(&accepted("core", &text, &[]), &pool::Pool::new(1))
+}
+
+pub fn app(text: &str) -> Definitions {
+    accepted("app", text, &[core()])
+}
+
+/// The id of `krate::a::b`.
+pub fn id(path: &str) -> ItemId {
+    match path.rsplit_once("::") {
+        Some((parent, name)) => id(parent).child(name),
+        None => ItemId::root(path),
     }
+}
 
-    let Some(item) = definitions
-        .items()
-        .find(id(&format!("app::S::impl-{marker}")))
-    else {
-        return assert_eq!(expected, None);
+/// A witness parameter is `w` and its index, and a bound lifetime is its depth and its index.
+pub fn show(items: &Items, item: &Item, ty: Ty) -> String {
+    let table = item.table();
+    let mut text = match table.head(ty) {
+        Head::Parameter(index) => match item
+            .generics()
+            .parameters()
+            .get(index as usize)
+            .expect("the item has the parameter")
+        {
+            Parameter::Type(name) | Parameter::Const(name) => String::from(name.as_str()),
+            Parameter::Witness(_) => format!("w{index}"),
+        },
+        Head::Named(id) | Head::Impl(id) | Head::Bound { trait_id: id, .. } => String::from(
+            items.get(id).name(),
+        ),
+        Head::Function { .. } => String::from("fn"),
+        Head::Reference(access) => format!("{access:?}"),
+        Head::Scalar(scalar) => format!("{scalar:?}"),
+        other => format!("{other:?}"),
     };
 
-    let mut bounds = String::new();
-    for parameter in item.generics().parameters() {
-        if let Parameter::Witness(bound) = parameter {
-            bounds.push_str(&show(definitions.items(), item, *bound));
+    let mut inside = Vec::new();
+    for &lifetime in table.lifetimes(ty) {
+        inside.push(match lifetime {
+            Lifetime::Declared(index) => format!("'{index}"),
+            Lifetime::HigherRanked { depth, index } => format!("'{depth}.{index}"),
+            other => format!("{other:?}"),
+        });
+    }
+    for &level in table.levels(ty) {
+        inside.push(show_level(level.expect("a header has each level")));
+    }
+    for &part in table.children(ty) {
+        inside.push(show(items, item, part));
+    }
+
+    for index in 0..inside.len() {
+        text.push_str(if index == 0 { "<" } else { ", " });
+        text.push_str(&inside[index]);
+    }
+    if !inside.is_empty() {
+        text.push('>');
+    }
+    text
+}
+
+/// The logic's level is `l`, a further level is `m` and its index, and `|` is between those of a maximum.
+pub fn show_level(level: Level) -> String {
+    let mut terms = Vec::new();
+    if let Some(more) = level.above_logic() {
+        terms.push(format!("l+{more}"));
+    }
+    for index in 0..8 {
+        if let Some(more) = level.above_declared(index) {
+            terms.push(format!("m{index}+{more}"));
         }
     }
-    assert_eq!(Some(bounds.as_str()), expected);
+    if level.constant() > 0 || terms.is_empty() {
+        terms.push(format!("{}", level.constant()));
+    }
+    terms.join("|")
 }
 
-fn behind_an_impl_for(bound: &str) -> String {
-    format!(
-        "trait Tr {{ type A; }} impl Tr for u16 {{ type A = u16; }}
-        struct W<T: Tr>(*mut T); unsafe impl<T: {bound}> Send for W<T> {{}}
-        struct S(W<u16>);"
-    )
-}
-
-#[test]
-fn a_marker_impls_bindings_count() {
-    assert_marker(&behind_an_impl_for("Tr"), "Send", Some(""));
-    assert_marker(
-        &behind_an_impl_for("Tr<A = u8>"),
-        "Send",
-        Some("Send<W<Int(U16), impl-Tr-for-u16>>"),
-    );
-}
-
-#[test]
-fn markers() {
-    assert_marker("struct S<T>(T, Box<S<T>>);", "Send", Some("Send<0>"));
-    assert_marker("struct S<'a, T>(&'a T);", "Send", Some("Sync<0>"));
-    assert_marker(
-        "struct S<F: Future>(F::Output);",
-        "Send",
-        Some("Future<F>Send<Part(1)<w1>>"),
-    );
-    assert_marker("struct S(Box<dyn FnOnce(&S) + Send>);", "Send", Some(""));
-    assert_marker("struct S(Box<dyn FnOnce(&S)>);", "Send", None);
-    assert_marker("struct S(core::UnsafeCell<bool>);", "Sync", None);
-    assert_marker(
-        "struct R(Box<S>, *mut bool); struct S(Box<R>);",
-        "Send",
-        None,
-    );
-    assert_marker("struct R; impl !Send for R {} struct S(R);", "Send", None);
-    assert_marker(
-        "struct R<T>(*mut T); unsafe impl Send for R<u8> {} struct S(R<bool>);",
-        "Send",
-        Some("Send<R<Bool>>"),
-    );
-}
-
-fn has_ghost_parameters(member: &str) -> bool {
-    let definitions = app(&format!("struct S; impl core::Owns for S {{ {member} }}"));
-    definitions
-        .items()
-        .definition(id("app::S"))
-        .has_ghost_parameters()
-}
-
-#[test]
-fn ghost_parameters() {
-    assert!(has_ghost_parameters("ghost is_ready: { Bool };"));
-    assert!(!has_ghost_parameters(
-        "ghost is_ready: { Bool } = { true };"
-    ));
-}
-
-#[test]
-fn variances() {
-    let definitions = app(
-        "struct S<'a, A, B, C, D>(&'a A, R<B>, fn(C), fn(&D)); struct R<T>(*mut T);",
-    );
-    let expected = [
-        Variance::Covariant,
-        Variance::Covariant,
-        Variance::Invariant,
-        Variance::Contravariant,
-        Variance::Invariant,
-    ];
-    assert_eq!(
-        definitions.items().definition(id("app::S")).variances(),
-        expected.as_slice()
-    );
-}
-
-#[test]
-fn drop_uses() {
-    let definitions = app(
-        "struct S<'a, 'b, T>(Box<&'a bool>, G<'b>, Box<T>); struct G<'a>(&'a bool);
-         impl Drop for G<'_> { fn drop(&mut self) {} }",
-    );
-    let expected = [DropUse::Ignores, DropUse::Uses, DropUse::Drops];
-    assert_eq!(
-        definitions.items().definition(id("app::S")).drop_uses(),
-        expected.as_slice()
-    );
-}
-
-#[test]
-fn outlives() {
-    let definitions = app("struct S<'a, 'b, T>(R<'a, &'b T>); struct R<'a, T>(&'a [T]);");
-    assert_eq!(
-        definitions
-            .items()
-            .get(id("app::S"))
-            .generics()
-            .outlives()
-            .len(),
-        3
-    );
+pub(crate) fn parsed(text: &str) -> Arc<ParsedFile> {
+    let source = SourceFile::new(String::from(text)).ok();
+    Arc::new(syntax::parse_source(source.expect("the text is small")))
 }

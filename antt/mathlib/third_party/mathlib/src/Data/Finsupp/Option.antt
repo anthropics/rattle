@@ -1,372 +1,671 @@
--- Copyright (c) 2021 Kim Morrison. All rights reserved.
+-- Copyright (c) 2021 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Johan Commelin, Aaron Anderson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Operations on `Finsupp`s with an `Option` domain
+-- # Pointwise order on finitely supported functions
 --
--- Similar to how `Finsupp.cons` and `Finsupp.tail` construct
--- an object of type `Fin (n + 1) →₀ M` from a map `Fin n →₀ M` and vice versa,
--- we define `Finsupp.option_elim` and `Finsupp.some`
--- to construct `Option α →₀ M` from a map α →₀ M, and vice versa.
---
--- As functions, these behave as `Option.elim'`, and as an application of `some` hence the names.
---
--- We prove a variety of API lemmas, see `mathlib.Data.Finsupp.Fin` for comparison.
+-- This file lifts order structures on `α` to `ι →₀ α`.
 --
 -- ## Main declarations
 --
--- * `Finsupp.some`: restrict a finitely supported function on `Option α` to a finitely supported
---   function on `α`.
--- * `Finsupp.option_elim`: extend a finitely supported function on `α`
---   to a finitely supported function on `Option α`, provided a default value for `none`.
---
--- ## Implementation notes
---
--- This file uses classical logic throughout.
+-- * `Finsupp.order_embedding_to_fun` (in `mathlib.Order.Preorder.Finsupp`): The order embedding
+--   from finitely supported functions to functions.
 
-from mathlib.Algebra.Group.Basic use add-add-add_comm, mul-mul-mul_comm
-from mathlib.Algebra.Group.Finsupp use Finsupp-has_add
+use mathlib.Algebra.Arithmetic.NatLemmas as Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
+from mathlib.Algebra.Group.Action.Pi use Function-has_smul
+from mathlib.Algebra.Group.Finsupp use Finsupp-add_comm_monoid, Finsupp-has_add
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, AddZeroClass,
-    CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul_one_class,
-    MulOne-to_mul, MulOne-to_one, add-zero, mul-one, one-mul, zero-add
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, zero-smul
-from mathlib.Algebra.Module.Defs use Module, add-smul
-from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_monoid_with_zero
-from mathlib.Base.Notation use ◌≢◌
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, add-zero,
+    is_dedekind_finite_add_monoid
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, add_comm
+from mathlib.Algebra.Group.Units.Basic use add-eq-zero
+from mathlib.Algebra.Group.Units.Defs use AddUnits-coded
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    SMulWithZero, SMulWithZero-to_smul_zero_class, SMulZeroClass, SMulZeroClass-to_smul
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_sub, Pi-has_zero
+from mathlib.Algebra.Order.Group.Nat use
+    Nat-canonically_ordered_add, Nat-is_ordered_cancel_add_monoid, Nat-ordered_sub
+from mathlib.Algebra.Order.IsBotOne use
+    IsBotZeroClass, max-eq-zero, min-eq-zero, pos_iff_ne-zero, zero-le
+from mathlib.Algebra.Order.Module.Defs use
+    Pi-pos_smul_mono, Pi-pos_smul_reflect_le, Pi-pos_smul_strict_mono, Pi-smul_pos_mono,
+    Pi-smul_pos_reflect_le, Pi-smul_pos_reflect_lt, Pi-smul_pos_strict_mono, PosSMulMono,
+    PosSMulReflectLe, PosSMulStrictMono, SMulPosMono, SMulPosReflectLe, SMulPosReflectLt,
+    SMulPosStrictMono
+use mathlib.Algebra.Order.Module.Defs.PosSMulMono
+use mathlib.Algebra.Order.Module.Defs.PosSMulReflectLe
+use mathlib.Algebra.Order.Module.Defs.PosSMulStrictMono
+use mathlib.Algebra.Order.Module.Defs.SMulPosMono
+use mathlib.Algebra.Order.Module.Defs.SMulPosReflectLe
+use mathlib.Algebra.Order.Module.Defs.SMulPosReflectLt
+use mathlib.Algebra.Order.Module.Defs.SMulPosStrictMono
+from mathlib.Algebra.Order.Monoid.Canonical.Defs use
+    CanonicallyOrderedAdd, CanonicallyOrderedAdd-to_add_left_mono,
+    CanonicallyOrderedAdd-to_exists_add_of_le, CanonicallyOrderedCommMonoid-to_unique_add_units,
+    is_bot_zero_class, le-add_self, le_self_add
+from mathlib.Algebra.Order.Monoid.Defs use
+    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedCancelAddMonoid, IsOrderedCancelAddMonoid-to_add_left_reflect_le,
+    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add_left, le_of_add-le-add_left
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddLeftMono, AddLeftReflectLe, AddLeftStrictMono
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftReflectLe
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use exists_add_of_le
+use mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe.ExistsAddOfLe
+from mathlib.Algebra.Order.Sub.Basic use tsub-eq-zero_iff_le, tsub_self
+from mathlib.Algebra.Order.Sub.Defs use
+    OrderedSub, add-tsub_cancel_right, tsub-le_iff_right, tsub-zero
+use mathlib.Algebra.Order.Sub.Defs.OrderedSub
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use
+    add-tsub_assoc_of_le, add-tsub_cancel_of_le, tsub-add-eq-add-tsub
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Classical use classical_eq
-use mathlib.Core.Ext.Prod
-from mathlib.Core.Prelude use Option-coded, none-at, （◌，◌）
-from mathlib.Core.SimpLemmas use ite_congr
-from mathlib.Data.Finset.Defs use Finset-set_like-coe
-from mathlib.Data.Finsupp.Defs use Finsupp-coded, Finsupp-fun_like-coe, Finsupp-has_zero, ◌→₀◌
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Data.Set.Defs use Set-has_membership
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Algebra use mere_types, modules, semirings
-from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe
+from mathlib.Basic.Logic.Basic use eq-or-ne
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Basic.Unique use Unique-subsingleton
+from mathlib.Core.Classical use classical_eq, not-not
+from mathlib.Core.Core use dite-eq_left, dite-eq_right
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Prelude use DecidableEq, DecidableLe, DecidableLt, ◌⊆◌
+from mathlib.Core.PropLemmas use decidable_of_iff, forall_eq
+from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
+from mathlib.Data.Finset.Defs use
+    Finset, Finset-coded, Finset-decidable_dforall_finset, Finset-has_subset_sign,
+    Finset-partial_order, Finset-set_like, Finset-set_like-coe
+from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter, Finset-has_union
+from mathlib.Data.Finset.SDiff use Finset-has_sdiff
+use mathlib.Data.Finsupp as Up
+from mathlib.Data.Finsupp.Defs use
+    Finsupp-coded, Finsupp-fun_like, Finsupp-fun_like-coe, Finsupp-has_zero, ◌→₀◌
+from mathlib.Data.Finsupp.SMulWithZero use Finsupp-smul_zero_class
+from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-partial_order, Nat-preorder
+from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership
+from mathlib.Instances.Parts.Algebra use add_monoids, basics, lattices
+from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe, ◌↪◌
 use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
+from mathlib.Order.Basic use Pi-preorder
+from mathlib.Order.BoundedOrder.Basic use OrderBot, OrderBot-to_bot
+use mathlib.Order.BoundedOrder.Basic.IsBot
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min, SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, Preorder, decidable_lt_of_decidable_le, le_antisymm, le_rfl, lt_iff_le-not-ge,
+    lt_of_lt_of_le
+from mathlib.Order.Defs.Unbundled use IsLowerSet
+use mathlib.Order.Defs.Unbundled.IsLowerSet
+from mathlib.Order.Disjoint use Disjoint
+use mathlib.Order.Disjoint.Disjoint
+from mathlib.Order.Monotone.Defs use Monotone, Monotoneᵖ
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.Preorder.Finsupp use
+    Finsupp-has_le, Finsupp-partialorder, Finsupp-preorder, Finsupp-semilattice_inf,
+    Finsupp-semilattice_sup
 from mathlib.Prelude.Base use
-    Coded, El, Option, Zero, ap, ap₂, fun_ext⁻, in_all, in_eq, none, obtain, or_elim, or_inl,
-    or_inr, out_eq, propext, refl, some, subst, suppose_not, sym, Σ_coded, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌•◌, ◌↔◌,
-    ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
+    Coded, El, Le, Sub, Zero, by_em, dec, eqv, iff_by, in_all, in_all₄, in_eq, in_ex, in_true,
+    logic, obtain, of_true, or_elim, or_inl, or_inr, out_eq, out_ex, out_false, propext, refl,
+    subst, suppose_not, sym, Π_congr, ℕ, ↔_symm, ∀ᵖ, ∃, ∃ᵖ, 𝟘, -◌, ◌+◌, ◌-◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod Classical where
   pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
   pub from mathlib.Core.Classical.Classical use prop_decidable
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-singleton
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
+      single-le-sum, sum-eq-zero_iff_of_nonneg, sum-le-sum, sum-pos, sum-pos', sum_nonnegᵖ,
+      sum_nonpos
+  pub from mathlib.Data.Finset.Defs.Finset use ext, mem-coe, subset_iff
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use
+      mem-inter, mem-union, subset-union_left, subset-union_right, union-subset
+  pub from mathlib.Data.Finset.Lattice.Lemmas.Finset use Disjoint-iff_inter-eq-empty
+  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
+
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use refl
+
 pub mod Finsupp where
   pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
-      prod, prod-add_index, prod-single_index, prod-zero_index, sum, sum-add_index,
-      sum-single_index, sum-zero_index
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply, induction_linear
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use comap_domain_apply
+      sum-single_index, sum-zero_index, sum_of_support-subset
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply, support-add
+  pub from mathlib.Data.Finsupp.Basic.Finsupp use
+      emb_domain-eq-map_domain, map_domain-zero, map_domain_apply, map_domain_apply_of_Injective,
+      map_domain_of_not_mem-range, mem-range-emb_domain_iff
   pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      coe-zero, emb_domain, emb_domain_apply_self, emb_domain_of_not_mem-range, ext, zero_apply
+      coe-zero, emb_domain, emb_domain_apply, emb_domain_apply_self, ext, mem-support_iff,
+      not_mem-support_iff, support-Nonempty_iff, support-eq-empty, zero_apply
+  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use coe-smul
   pub from mathlib.Data.Finsupp.Single.Finsupp use
-      coe-update, single, single-eq_of_ne, single-eq_same, single-zero, single_apply
-  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use comap_domain
-  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use update
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-  pub from mathlib.Data.Set.Function.Injective use inj_on
-mod Option where
-  pub from mathlib.Core.Data.Option.Lemmas.Option use elim_none, elim_some, some-ne-none
-  pub from mathlib.Data.Option.Basic.Option use some-Injective
-  pub from mathlib.Data.Option.Defs.Option use elim', elim'_eq_elim
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
-mod Root where
-  pub from mathlib.Prelude.Base use some
+      single-eq_of_ne, single-eq_same, single-zero, single_apply, support-single,
+      support-single-subset
+  pub from mathlib.Order.Preorder.Finsupp.Finsupp use coe-le-coe, inf_apply, le_def, sup_apply
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use map_domain
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
+  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
+
+mod Pi where
+  pub from mathlib.Algebra.Order.Pi.Pi use single-le-single, single_nonneg, single_nonpos
+  pub from mathlib.Order.Defs.Prop.Pi use le_def
+
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod Std where
+  pub from mathlib.Core.Core.Std use Refl
+  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl
 
 pub mod Finsupp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    -- Restrict a finitely supported function on `Option α` to a finitely supported function on `α`.
-    unfoldable pub some : ⦃zeroM : Zero M⦄ (f : Option α →₀ M) → α →₀ M
-    some f = comap_domain Root.some f (Injective.inj_on (Option.some-Injective _))
+  pub support-map_domain_of_nonneg {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃oM : PartialOrder M⦄ ⦃oamM : IsOrderedAddMonoid M⦄
+      ⦃dβ : DecidableEq β⦄ {x : α →₀ M} (hx : 𝟘 ≤ x) (f : α → β)
+      → (map_domain f x).support ≡ Finset.image f x.support
+  unfolding sum
+  support-map_domain_of_nonneg {α} {β} {M} {x} hx f = Finset.ext λ b.
+      (λ hb. Finset.mem-image.1 (
+          suppose_not λ n.
+            mem-support_iff.0 hb
+              (map_domain_apply f x b ∙ (E b).1 λ a ha. Z b a λ e. n (∣ (a, (ha, out_eq e)) ∣₁))),
+        λ hb. mem-support_iff.1 λ z. obtain (Finset.mem-image.0 hb) λ a h.
+          (mem-support_iff {f = x}).0 h.0
+            (sym (Y b a (in_eq h.1)) ∙ (E b).0 (sym (map_domain_apply f x b) ∙ z) a h.0))
+    where
+      Y : (b : β) (a : α) → El (f a ≡ᵖ b) → ⟦ single (f a) (⟦ x ⟧ a) ⟧ b ≡ ⟦ x ⟧ a
+      Y b a e =
+          rw (single_apply ⦃daa' = classical_eq (f a) b⦄,
+              ite-eq_left_of_eq-true (⟦ x ⟧ a) 𝟘 (propext (λ _. in_true, λ _. e)))
+            refl
 
-    pub some_apply :
-        ⦃zeroM : Zero M⦄ (f : Option α →₀ M) (a : α) → ⟦ some f ⟧ a ≡ ⟦ f ⟧ (Root.some a)
-    unfolding some
-    some_apply f a = rw comap_domain_apply refl
+      Z : (b : β) (a : α) → ¬ El (f a ≡ᵖ b) → ⟦ single (f a) (⟦ x ⟧ a) ⟧ b ≡ 𝟘
+      Z b a ne =
+          rw (single_apply ⦃daa' = classical_eq (f a) b⦄,
+              ite-eq_right_of_eq-false (⟦ x ⟧ a) 𝟘
+                (propext (λ h. absurd (ne h), λ z. absurd (out_false z))))
+            refl
 
-    pub some-zero : ⦃zeroM : Zero M⦄ → some 𝟘 ≡ 𝟘
-    some-zero = ext λ a. simp (some_apply, zero_apply) refl
+      E : (b : β)
+          → (Finset.sum x.support (λ a. ⟦ single (f a) (⟦ x ⟧ a) ⟧ b) ≡ 𝟘)
+            ↔ ((a : α) → a ∈ x.support → ⟦ single (f a) (⟦ x ⟧ a) ⟧ b ≡ 𝟘)
+      E b = Finset.sum-eq-zero_iff_of_nonneg λ a _.
+          by_em (El (f a ≡ᵖ b))
+            (λ e.
+              let h : ⟦ 𝟘 {α = α →₀ M} ⟧ a ≤ ⟦ x ⟧ a = le_def.0 hx a in
+              rw (Y b a e) (rw zero_apply at h))
+            λ ne. rw (Z b a ne) le_rfl
 
-    pub some-add : ⦃azM : AddZeroClass M⦄ (f g : Option α →₀ M) → some (f + g) ≡ some f + some g
-    some-add f g = ext λ a. simp (some_apply, add_apply) refl
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      ⦃zeroα : Zero α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃oβ : Preorder β⦄ where
+    mod _ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : ι →₀ α} {h₁ : ι → α → β} where
+      -- ### Order structures
 
-    mod _ ⦃zeroM : Zero M⦄ where
-      pub some-single-none : (m : M) → some (single none-at m) ≡ 𝟘
-      unfolding DFunLike.coe some comap_domain Option.elim
-      some-single-none m = ext λ a. single-eq_of_ne λ e. subst (λ o. Option.elim o ⊥ λ _. Unit) e tt
+      pub sum-le-sum :
+          {h₂ : ι → α → β} (h : (i : ι) → i ∈ f.support → h₁ i (⟦ f ⟧ i) ≤ h₂ i (⟦ f ⟧ i))
+          → sum f h₁ ≤ sum f h₂
+      unfolding sum
+      sum-le-sum h = Finset.sum-le-sum h
 
-      pub some-single-some : (a : α) (m : M) → some (single (Root.some a) m) ≡ single a m
-      some-single-some a m = ext λ b.
-          rw (some_apply,
-              single_apply ⦃daa' = Classical.dec_eq (Option α) (Root.some a) (Root.some b)⦄,
-              single_apply ⦃daa' = Classical.dec_eq α a b⦄)
-            (ite_congr ⦃dc = Classical.dec_eq α a b⦄
-              (propext (λ e. in_eq (Injective.unfold (Option.some-Injective α) a b (out_eq e)),
-                λ e. in_eq (ap Root.some (out_eq e))))
-              (λ _. refl) λ _. refl)
+      pub sum_nonneg : (h : (i : ι) → i ∈ f.support → 𝟘 ≤ h₁ i (⟦ f ⟧ i)) → 𝟘 ≤ sum f h₁
+      unfolding sum
+      sum_nonneg h = of_true (simp Finset.sum_nonnegᵖ)
 
-      pub some-emb_domain-some : (f : α →₀ M) → some (emb_domain Embedding.some f) ≡ f
-      some-emb_domain-some f = ext λ a.
-          some_apply _ a ∙ rw Embedding.some_apply at (emb_domain_apply_self Embedding.some f a)
+      pub sum_nonneg' : (h : (i : ι) → 𝟘 ≤ h₁ i (⟦ f ⟧ i)) → 𝟘 ≤ sum f h₁
+      sum_nonneg' h = search sum_nonneg
 
-      pub emb_domain-some-none : (f : α →₀ M) → ⟦ emb_domain Embedding.some f ⟧ none ≡ 𝟘
-      emb_domain-some-none f =
-          emb_domain_of_not_mem-range Embedding.some f none
-            λ h. obtain (Set.mem-range.0 h) λ y hy. subst IsS (rw Embedding.some_apply at hy) tt
+      pub sum_nonpos : (h : (i : ι) → i ∈ f.support → h₁ i (⟦ f ⟧ i) ≤ 𝟘) → sum f h₁ ≤ 𝟘
+      unfolding sum
+      sum_nonpos h = Finset.sum_nonpos h
+
+    mod _ ⦃ocamβ : IsOrderedCancelAddMonoid β⦄ ⦃alsmβ : AddLeftStrictMono β⦄ {f : ι →₀ α}
+        {g : ι → α → β} where
+      pub sum-pos : (h : (i : ι) → i ∈ f.support → 𝟘 < g i (⟦ f ⟧ i)) (hf : f ≢ 𝟘) → 𝟘 < sum f g
+      unfolding sum
+      sum-pos h hf = grind (Finset.sum-pos, support-Nonempty_iff)
+
+      pub sum-pos' :
+          (h : (i : ι) → i ∈ f.support → 𝟘 ≤ g i (⟦ f ⟧ i))
+          (hf : ∃ λ (i : ι). i ∈ f.support × 𝟘 < g i (⟦ f ⟧ i))
+          → 𝟘 < sum f g
+      unfolding sum
+      sum-pos' h hf = grind Finset.sum-pos'
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+    mod _ ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ {i : ι} where
+      pub single-le-single : {a b : α} → single i a ≤ single i b ↔ a ≤ b
+      unfolding DFunLike.coe single ◌≤ᵖ◌
+      single-le-single {a} {b} = Iff.trans (le_def {f = single i a} {g = single i b}) (
+          Iff.trans (λ h. in_all h, λ h j. h ⬝ j)
+            (Pi.single-le-single {α = λ x. α} ⦃dι = Classical.dec_eq ι⦄))
+
+      pub single-le-single-gcongr : {a₁ b : α} (a₂ : a₁ ≤ b) → single i a₁ ≤ single i b
+      single-le-single-gcongr a₂ = single-le-single.1 a₂
+
+      pub single_mono : Monotone (single {M = α} i)
+      single_mono = Monotone.fold λ a b. single-le-single.1
+
+      pub single_nonneg : {a : α} → 𝟘 ≤ single i a ↔ 𝟘 ≤ a
+      unfolding DFunLike.coe single ◌≤ᵖ◌
+      single_nonneg = Pi.single_nonneg {α = λ _. α} ⦃dι = classical_eq⦄
+
+      pub single_nonpos : {a : α} → single i a ≤ 𝟘 ↔ a ≤ 𝟘
+      unfolding DFunLike.coe single ◌≤ᵖ◌
+      single_nonpos = Pi.single_nonpos {α = λ _. α} ⦃dι = classical_eq⦄
+
+    pub sum-le-sum_index {μ} :
+        {β : Type μ} ⦃cβ : Coded β⦄ ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ ⦃mβ : AddCommMonoid β⦄
+        ⦃oβ : Preorder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃dι : DecidableEq ι⦄ {f₁ f₂ : ι →₀ α}
+        {h : ι → α → β} (hf : f₁ ≤ f₂) (hh : (i : ι) → i ∈ f₁.support ∪ f₂.support → Monotone (h i))
+        (hh₀ : (i : ι) → i ∈ f₁.support ∪ f₂.support → h i 𝟘 ≡ 𝟘)
+        → sum f₁ h ≤ sum f₂ h
+    sum-le-sum_index {f₁} {f₂} {h} hf hh hh₀ =
+        rw (sum_of_support-subset f₁ Finset.subset-union_left h hh₀,
+            sum_of_support-subset f₂ (Finset.subset-union_right {s₁ = f₁.support}) h hh₀)
+          (Finset.sum-le-sum λ i hi. Monotone.unfold (hh i hi) _ _ (le_def.0 hf i))
+
+  mod _ {ℓ₁ ℓ₂} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ where
+    mod _ {ℓ₃} {α : Type ℓ₃} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃leα : Le α⦄
+        ⦃reflα : Std.Refl λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ (f : ι ↪ κ) (g₁ g₂ : ι →₀ α) where
+      pub emb_domain-le-emb_domain_iff_le : emb_domain f g₁ ≤ emb_domain f g₂ ↔ g₁ ≤ g₂
+      emb_domain-le-emb_domain_iff_le =
+          (λ h. le_def.1 λ x.
+              rw (emb_domain_apply_self f g₁ x, emb_domain_apply_self f g₂ x) at
+                (le_def.0 h (⟦ f ⟧ x)),
+            λ h. le_def.1 λ b.
+              by_em (El (∃ᵖ λ a. ⟦ f ⟧ a ≡ᵖ b))
+                (λ hb.
+                  rw (emb_domain_apply f g₁ b, emb_domain_apply f g₂ b, dite-eq_left hb,
+                      dite-eq_left hb)
+                    (le_def.0 h _))
+                λ hb.
+                  rw (emb_domain_apply f g₁ b, emb_domain_apply f g₂ b, dite-eq_right hb,
+                      dite-eq_right hb)
+                    (Std.le_refl 𝟘))
+
+      pub emb_domain-le-emb_domain_iff_le-gcongr : (a : g₁ ≤ g₂) → emb_domain f g₁ ≤ emb_domain f g₂
+      emb_domain-le-emb_domain_iff_le-gcongr a =
+          (Up.Order.Finsupp.emb_domain-le-emb_domain_iff_le _ _ _).1 a
+
+    mod _ {ℓ₃} {α : Type ℓ₃} ⦃cα : Coded α⦄ where
+      pub emb_domain_mono :
+          ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ (f : ι ↪ κ) → Monotone (emb_domain {M = α} f)
+      emb_domain_mono f = Monotone.fold λ a b. (emb_domain-le-emb_domain_iff_le f a b).1
+
+      pub emb_domain-lt-emb_domain_iff_lt :
+          ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ (f : ι ↪ κ) (g₁ g₂ : ι →₀ α)
+          → emb_domain f g₁ < emb_domain f g₂ ↔ g₁ < g₂
+      emb_domain-lt-emb_domain_iff_lt f g₁ g₂ =
+          simp (lt_iff_le-not-ge, emb_domain-le-emb_domain_iff_le f) Iff.rfl
+
+      pub emb_domain-lt-emb_domain_iff_lt-gcongr :
+          ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ (f : ι ↪ κ) (g₁ g₂ : ι →₀ α) (a : g₁ < g₂)
+          → emb_domain f g₁ < emb_domain f g₂
+      emb_domain-lt-emb_domain_iff_lt-gcongr f g₁ g₂ a = (emb_domain-lt-emb_domain_iff_lt _ _ _).1 a
+
+      pub map_domain-le-map_domain_iff_le :
+          ⦃mα : AddCommMonoid α⦄ ⦃leα : Le α⦄ ⦃reflα : Std.Refl λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄ {f : ι → κ}
+          (h : Injective f) (g₁ g₂ : ι →₀ α)
+          → map_domain f g₁ ≤ map_domain f g₂ ↔ g₁ ≤ g₂
+      unfolding DFunLike.coe
+      map_domain-le-map_domain_iff_le {f} h g₁ g₂ =
+          rw (← emb_domain-eq-map_domain (Embedding.mk f h) g₁,
+              ← emb_domain-eq-map_domain (Embedding.mk f h) g₂)
+            (emb_domain-le-emb_domain_iff_le (Embedding.mk f h) g₁ g₂)
+
+      pub map_domain-lt-map_domain_iff_lt :
+          ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ {f : ι → κ} (h : Injective f) (g₁ g₂ : ι →₀ α)
+          → map_domain f g₁ < map_domain f g₂ ↔ g₁ < g₂
+      unfolding DFunLike.coe
+      map_domain-lt-map_domain_iff_lt {f} h g₁ g₂ =
+          rw (← emb_domain-eq-map_domain (Embedding.mk f h) g₁,
+              ← emb_domain-eq-map_domain (Embedding.mk f h) g₂)
+            (emb_domain-lt-emb_domain_iff_lt (Embedding.mk f h) g₁ g₂)
+
+  -- ### Algebraic order structures
+
+  instance pub is_ordered_add_monoid {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃oα : Preorder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
+      → IsOrderedAddMonoid (ι →₀ α)
+  is_ordered_add_monoid {ι} {α} = IsOrderedAddMonoid.mk l r
+    where
+      l : (a b : ι →₀ α) → a ≤ b → (c : ι →₀ α) → a + c ≤ b + c
+      l a b h c =
+          le_def.1
+            λ i. rw (add_apply a c i, add_apply b c i) (add-le-add_left (le_def.0 h i) (⟦ c ⟧ i))
+
+      r : (a b : ι →₀ α) → a ≤ b → (c : ι →₀ α) → c + a ≤ c + b
+      r a b h c = le_def.1 λ i.
+          rw (add_apply c a i, add_apply c b i, add_comm (⟦ c ⟧ i) (⟦ a ⟧ i),
+              add_comm (⟦ c ⟧ i) (⟦ b ⟧ i))
+            (add-le-add_left (le_def.0 h i) (⟦ c ⟧ i))
+
+  pub map_domain_mono {ℓ₁ ℓ₂ ℓ₃} :
+      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃} ⦃cα : Coded α⦄
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄ {f : ι → κ}
+      → Monotone (map_domain {M = α} f)
+  unfolding map_domain
+  map_domain_mono = Monotone.fold λ g₁ g₂ hle.
+      sum-le-sum_index ⦃dι = λ a b. Classical.prop_decidable _⦄ hle (λ _ _. single_mono)
+        λ i _. single-zero _
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃}
+      ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
+      {f : ι → κ} where
+    pub map_domain_mono-gcongr : {a b : ι →₀ α} → a ≤ b → map_domain f a ≤ map_domain f b
+    map_domain_mono-gcongr {a} {b} h = Monotone.unfold map_domain_mono a b h
+
+    pub map_domain_nonneg : {g : ι →₀ α} (hg : 𝟘 ≤ g) → 𝟘 ≤ map_domain f g
+    unfolding Monotoneᵖ
+    map_domain_nonneg {g} hg = rw (← map_domain-zero {f = f}) (map_domain_mono ⬝ 𝟘 ⬝ g ⬝ hg)
+
+    pub map_domain_nonpos : {g : ι →₀ α} (hg : g ≤ 𝟘) → map_domain f g ≤ 𝟘
+    unfolding Monotoneᵖ
+    map_domain_nonpos {g} hg = rw (← map_domain-zero {f = f}) (map_domain_mono ⬝ g ⬝ 𝟘 ⬝ hg)
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
+      ⦃zeroM : Zero M⦄ ⦃mN : AddCommMonoid N⦄ ⦃oN : PartialOrder N⦄ ⦃oamN : IsOrderedAddMonoid N⦄
+      (f : α →₀ M) where
+    pub single-le-sum : {g : α → M → N} (h : 𝟘 ≤ g) (a : α) → sum (single a (⟦ f ⟧ a)) g ≤ sum f g
+    single-le-sum h a =
+        or_elim (eq-or-ne (⟦ f ⟧ a) 𝟘)
+          (λ e.
+            rw (e, single-zero a, sum-zero_index)
+              (sum_nonneg' λ i. Pi.le_def.0 (Pi.le_def.0 h i) (⟦ f ⟧ i)))
+          λ ne.
+            unfold sum in
+            rw (support-single a ne, Finset.sum-singleton, single-eq_same)
+              (Finset.single-le-sum (λ i _. Pi.le_def.0 (Pi.le_def.0 h i) (⟦ f ⟧ i))
+                (mem-support_iff.1 ne))
+
+    pub single-eval-le-sum :
+        {g : M → N} (hg : g 𝟘 ≡ 𝟘) (h : 𝟘 ≤ g) (a : α) → g (⟦ f ⟧ a) ≤ sum f λ _ x. g x
+    unfolding ◌≤ᵖ◌
+    single-eval-le-sum {g} hg h a =
+        rw (← sum-single_index {a = a} {h = λ _. g} hg)
+          (single-le-sum {g = λ _. g} (in_all λ _. h) a)
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+    mod _ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ where
+      instance pub is_ordered_cancel_add_monoid :
+          ⦃ocamα : IsOrderedCancelAddMonoid α⦄ → IsOrderedCancelAddMonoid (ι →₀ α)
+      is_ordered_cancel_add_monoid =
+          IsOrderedCancelAddMonoid.mk (dec (in_all₄ L))
+            (dec (in_all₄ λ a b c h. L a b c (rw (add_comm a b, add_comm a c) h)))
         where
-          IsS : Option α → Type 0
-          IsS none = ⊥
-          IsS (Root.some _) = Unit
+          L : (a b c : ι →₀ α) → El (a + b ≤ᵖ a + c) → El (b ≤ᵖ c)
+          L a b c h =
+              le_def.1 λ i. le_of_add-le-add_left (rw (add_apply, add_apply) at (le_def.0 h i))
 
-      pub emb_domain-some-some :
-          (f : α →₀ M) (x : α) → ⟦ emb_domain Embedding.some f ⟧ (Root.some x) ≡ ⟦ f ⟧ x
-      emb_domain-some-some f x =
-          rw Embedding.some_apply at (emb_domain_apply_self Embedding.some f x)
-
-      pub some-update-none : (f : Option α →₀ M) (a : M) → some (update f none a) ≡ some f
-      some-update-none f a = ext λ x.
-          rw (some_apply, some_apply, coe-update f none a ⦃dα = Classical.dec_eq (Option α)⦄)
-            (Function.update_of_ne ⦃dα = _⦄ (λ e. subst IsS e tt) a ⟦ f ⟧)
+      instance pub add_left_reflect_le : ⦃alrlα : AddLeftReflectLe α⦄ → AddLeftReflectLe (ι →₀ α)
+      add_left_reflect_le = AddLeftReflectLe.mk h
         where
-          IsS : Option α → Type 0
-          IsS (Root.some z) = Unit
-          IsS none = ⊥
+          h : (a b c : ι →₀ α) → a + b ≤ a + c → b ≤ c
+          h a b c H =
+              le_def.1 λ i. le_of_add-le-add_left (rw (add_apply, add_apply) at (le_def.0 H i))
 
-      -- `Finsupp`s from `Option` are equivalent to
-      -- pairs of an element and a `Finsupp` on the original type.
-      unfoldable pub option_equiv : (Option α →₀ M) ≃ M × (α →₀ M)
-      option_equiv =
-          Equiv.mk (λ P. (⟦ P ⟧ none, some P))
-            (λ P. update (emb_domain Embedding.some P.1) none P.0) (in_all λ P. in_eq (ext (go P)))
-            (in_all λ P.
-              in_eq
-                let instance d = classical_eq {α = Option α} in
-                  ap₂ (λ a b. (a, b)) (rw (coe-update, Function.update_self))
-                    (ext λ a. rw (some_apply, coe-update,
-                      Function.update_of_ne (Option.some-ne-none a), e P.1 a)))
-        where
-          e : (v : α →₀ M) (a : α) → ⟦ emb_domain Embedding.some v ⟧ (Root.some a) ≡ ⟦ v ⟧ a
-          e v a = rw Embedding.some_apply at (emb_domain_apply_self Embedding.some v a)
+    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ where
+      instance pub pos_smul_mono :
+          ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ ⦃zeroβ : Zero β⦄ ⦃oβ : Preorder β⦄
+          ⦃smzαβ : SMulZeroClass α β⦄ ⦃psmmαβ : PosSMulMono α β⦄
+          → PosSMulMono α (ι →₀ β)
+      pos_smul_mono = PosSMulMono.lift (λ f. ⟦ f ⟧) (λ a b. coe-le-coe) coe-smul
 
-          go : (P : Option α →₀ M) (o : Option α)
-              → ⟦ update (emb_domain Embedding.some (some P)) none (⟦ P ⟧ none) ⟧ o ≡ ⟦ P ⟧ o
-          go P none =
-              let instance d = classical_eq {α = Option α} in rw (coe-update, Function.update_self)
-          go P (Root.some a) =
-              let instance d = classical_eq {α = Option α} in
-              rw (coe-update, Function.update_of_ne (Option.some-ne-none a), e (some P) a,
-                some_apply)
+      instance pub smul_pos_mono :
+          ⦃oα : Preorder α⦄ ⦃zeroβ : Zero β⦄ ⦃oβ : Preorder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
+          ⦃smpmαβ : SMulPosMono α β⦄
+          → SMulPosMono α (ι →₀ β)
+      smul_pos_mono = SMulPosMono.lift (λ f. ⟦ f ⟧) (λ a b. coe-le-coe) coe-smul coe-zero
 
-      pub option_equiv_symm_apply : (P : M × (α →₀ M))
-          → ⟦ Equiv.symm option_equiv ⟧ P ≡ update (emb_domain Embedding.some P.1) none P.0
-      unfolding DFunLike.coe option_equiv update
-      option_equiv_symm_apply P = refl
+      instance pub pos_smul_reflect_le :
+          ⦃zeroα : Zero α⦄ ⦃oα : Preorder α⦄ ⦃zeroβ : Zero β⦄ ⦃oβ : Preorder β⦄
+          ⦃smzαβ : SMulZeroClass α β⦄ ⦃psmrlαβ : PosSMulReflectLe α β⦄
+          → PosSMulReflectLe α (ι →₀ β)
+      pos_smul_reflect_le = PosSMulReflectLe.lift (λ f. ⟦ f ⟧) (λ a b. coe-le-coe) coe-smul
 
-      pub option_equiv_apply : (P : Option α →₀ M) → ⟦ option_equiv ⟧ P ≡ (⟦ P ⟧ none, some P)
-      unfolding DFunLike.coe option_equiv
-      option_equiv_apply P = refl
+      instance pub smul_pos_reflect_le :
+          ⦃oα : Preorder α⦄ ⦃zeroβ : Zero β⦄ ⦃oβ : Preorder β⦄ ⦃smzαβ : SMulZeroClass α β⦄
+          ⦃smprlαβ : SMulPosReflectLe α β⦄
+          → SMulPosReflectLe α (ι →₀ β)
+      smul_pos_reflect_le = SMulPosReflectLe.lift (λ f. ⟦ f ⟧) (λ a b. coe-le-coe) coe-smul coe-zero
 
-      -- Extend a finitely supported function on `α` to a finitely supported function on `Option α`,
-      -- provided a default value for `none`.
-      unfoldable pub option_elim : (y : M) (f : α →₀ M) → Option α →₀ M
-      option_elim y f = Equiv.inv_fun option_equiv （ y ， f ）
+    mod _ {μ} {β : Type μ} ⦃cβ : Coded β⦄ ⦃zeroα : Zero α⦄ ⦃oα : PartialOrder α⦄ ⦃zeroβ : Zero β⦄
+        ⦃oβ : PartialOrder β⦄ ⦃smαβ : SMulWithZero α β⦄ where
+      instance pub pos_smul_strict_mono :
+          ⦃psmsmαβ : PosSMulStrictMono α β⦄ → PosSMulStrictMono α (ι →₀ β)
+      pos_smul_strict_mono = PosSMulStrictMono.lift (λ f. ⟦ f ⟧) (λ a b. coe-le-coe) coe-smul
 
-      pub option_elim_apply_none : (y : M) (f : α →₀ M) → ⟦ option_elim y f ⟧ none ≡ y
-      unfolding DFunLike.coe option_elim
-      option_elim_apply_none y f =
-          rw
-            (option_equiv_symm_apply (y, f), coe-update _ none y ⦃dα = Classical.dec_eq (Option α)⦄)
-            (Function.update_self {β = λ _. M} ⦃dα = Classical.dec_eq (Option α)⦄ none y _)
+      instance pub smul_pos_strict_mono :
+          ⦃smpsmαβ : SMulPosStrictMono α β⦄ → SMulPosStrictMono α (ι →₀ β)
+      smul_pos_strict_mono =
+          SMulPosStrictMono.lift (λ f. ⟦ f ⟧) (λ a b. coe-le-coe) coe-smul coe-zero
 
-      pub option_elim_apply_some :
-          (y : M) (f : α →₀ M) (x : α) → ⟦ option_elim y f ⟧ (Root.some x) ≡ ⟦ f ⟧ x
-      unfolding DFunLike.coe option_elim
-      option_elim_apply_some y f x =
-          rw
-            (option_equiv_symm_apply (y, f), coe-update _ none y ⦃dα = Classical.dec_eq (Option α)⦄)
-            (Function.update_of_ne {β = λ _. M} ⦃dα = Classical.dec_eq (Option α)⦄
-                (λ e. subst IsS e tt) y _
-              ∙ emb_domain-some-some f x)
-        where
-          IsS : Option α → Type 0
-          IsS (mathlib.Prelude.Base.some z) = Unit
-          IsS none = ⊥
+      instance pub smul_pos_reflect_lt :
+          ⦃smprlαβ : SMulPosReflectLt α β⦄ → SMulPosReflectLt α (ι →₀ β)
+      smul_pos_reflect_lt =
+          SMulPosReflectLt.lift (λ f. ⟦ f ⟧) (λ b₁ b₂. coe-le-coe) coe-smul coe-zero
 
-      pub option_elim_apply_eq_elim :
-          (y : M) (f : α →₀ M) (a : Option α) → ⟦ option_elim y f ⟧ a ≡ Option.elim a y ⟦ f ⟧
-      unfolding Option.elim
-      option_elim_apply_eq_elim y f none = option_elim_apply_none y f
-      option_elim_apply_eq_elim y f (mathlib.Prelude.Base.some x) = option_elim_apply_some y f x
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄
+      ⦃oα : PartialOrder α⦄ where
+    mod _ ⦃bzα : IsBotZeroClass α⦄ where
+      pub order_bot-bot-le : (a : ι →₀ α) → 𝟘 ≤ a
+      unfolding DFunLike.coe
+      order_bot-bot-le _ = simp (le_def, zero-le, logic) tt
 
-      pub option_elim-eq_elim' :
-          (y : M) (f : α →₀ M) (a : Option α) → ⟦ option_elim y f ⟧ a ≡ Option.elim' y ⟦ f ⟧ a
-      option_elim-eq_elim' y f a = rw (option_elim_apply_eq_elim, Option.elim'_eq_elim)
+      instance abbrev pub order_bot : OrderBot (ι →₀ α)
+      order_bot = record { to_bot = record { bot = 𝟘 }; bot_le' = order_bot-bot-le }
 
-      pub some-option_elim : (y : M) (f : α →₀ M) → some (option_elim y f) ≡ f
-      unfolding DFunLike.coe some comap_domain
-      some-option_elim y f = ext (option_elim_apply_some y f)
+      instance pub is_bot_zero_class : IsBotZeroClass (ι →₀ α)
+      is_bot_zero_class = search IsBot.bot
 
-      pub option_elim-some : (f : Option α →₀ M) → option_elim (⟦ f ⟧ none) (some f) ≡ f
-      unfolding DFunLike.coe some comap_domain Option.elim
-      option_elim-some f = ext go
-        where
-          go : (a : Option α) → ⟦ option_elim (⟦ f ⟧ none) (some f) ⟧ a ≡ ⟦ f ⟧ a
-          go none = option_elim_apply_none _ _
-          go (mathlib.Prelude.Base.some x) = rw option_elim_apply_eq_elim refl
+    mod _ ⦃coaα : CanonicallyOrderedAdd α⦄ where
+      pub add-eq-zero_iff : (f g : ι →₀ α) → f + g ≡ 𝟘 ↔ f ≡ 𝟘 × g ≡ 𝟘
+      add-eq-zero_iff f g =
+          (λ e.
+              (DFunLike.ext_iff.1 λ x.
+                  (add-eq-zero.0 (sym (add_apply f g x) ∙ DFunLike.ext_iff.0 e x ∙ zero_apply)).0
+                  ∙ sym zero_apply,
+                DFunLike.ext_iff.1 λ x.
+                  (add-eq-zero.0 (sym (add_apply f g x) ∙ DFunLike.ext_iff.0 e x ∙ zero_apply)).1
+                  ∙ sym zero_apply),
+            λ (a, b). rw (a, b) (add-zero 𝟘))
 
-      pub option_elim-zero : (y : M) → option_elim y 𝟘 ≡ single none y
-      option_elim-zero y = ext (elim [
-        | none ↦ rw (option_elim_apply_eq_elim, Option.elim_none, single-eq_same)
-        | Root.some val ↦ simp (option_elim_apply_eq_elim, coe-zero, Option.elim_some,
-            single-eq_of_ne {a = none} {a' = Root.some val} λ h. cc only h)
-      ])
+      pub le_iff' : (f g : ι →₀ α) {s : Finset ι} (hf : f.support ⊆ s)
+          → f ≤ g ↔ ((i : ι) → i ∈ s → ⟦ f ⟧ i ≤ ⟦ g ⟧ i)
+      le_iff' f g hf = (λ h i _. le_def.0 h i,
+          λ h. le_def.1 λ i.
+            by_em (i ∈ f.support) (λ H. h i (Finset.subset_iff.0 hf i H))
+              λ H. rw (not_mem-support_iff.0 H) zero-le)
 
-      pub option_elim-ne-zero_of_left : (y : M) (f : α →₀ M) (h : y ≢ 𝟘) → option_elim y f ≢ 𝟘
-      option_elim-ne-zero_of_left y f h c =
-          h (sym (option_elim_apply_none y f) ∙ ap (λ g. ⟦ g ⟧ none) c ∙ fun_ext⁻ coe-zero none)
+      pub le_iff : (f g : ι →₀ α) → f ≤ g ↔ ((i : ι) → i ∈ f.support → ⟦ f ⟧ i ≤ ⟦ g ⟧ i)
+      le_iff f g = le_iff' f g (Finset.Subset.refl f.support)
 
-      pub option_elim-ne-zero_of_right : (y : M) (f : α →₀ M) (h : f ≢ 𝟘) → option_elim y f ≢ 𝟘
-      unfolding Option.elim
-      option_elim-ne-zero_of_right y f h c = h (
-          ext λ a.
-            sym (option_elim_apply_eq_elim y f (mathlib.Prelude.Base.some a))
-            ∙ ap (λ g. ⟦ g ⟧ (mathlib.Prelude.Base.some a)) c
-            ∙ fun_ext⁻ coe-zero (mathlib.Prelude.Base.some a)
-            ∙ sym (fun_ext⁻ coe-zero a))
+      pub support-Monotone : Monotone λ (a : ι →₀ α). a.support
+      support-Monotone = Monotone.fold λ f g h. Finset.subset_iff.1 λ a ha. mem-support_iff.1 (
+          pos_iff_ne-zero.0
+            (lt_of_lt_of_le (pos_iff_ne-zero.1 (mem-support_iff.0 ha)) (le_def.0 h a)))
 
-      pub option_elim-ne-zero_iff : (y : M) (f : α →₀ M) → option_elim y f ≢ 𝟘 ↔ f ≢ 𝟘 ∨₁ y ≢ 𝟘
-      option_elim-ne-zero_iff y f =
-          (λ h. suppose_not λ n. h (
-              rw (suppose_not λ a. n (or_inl a), suppose_not λ b. n (or_inr b), option_elim-zero,
-                single-zero)),
-            λ o. or_elim o (option_elim-ne-zero_of_right y f) (option_elim-ne-zero_of_left y f))
+      pub support_mono : {f g : ι →₀ α} (hfg : f ≤ g) → f.support ⊆ g.support
+      support_mono {f} {g} hfg = Monotone.unfold support-Monotone f g hfg
 
-      pub eq-Option-embedding-update-none_iff : {n : Option α →₀ M} {m : α →₀ M} {i : M}
-          → n ≡ update (emb_domain Embedding.some m) none i ↔ ⟦ n ⟧ none ≡ i × some n ≡ m
-      unfolding DFunLike.coe option_equiv some update
-      eq-Option-embedding-update-none_iff =
-          Iff.trans (Equiv.eq_symm_apply option_equiv) Prod.ext_iff
+      instance abbrev pub decidable_le : ⦃dα : DecidableLe α⦄ → DecidableLe (ι →₀ α)
+      decidable_le f g =
+          decidable_of_iff (∀ᵖ λ (i : ι). i ∈ᵖ f.support →ᵖ ⟦ f ⟧ i ≤ᵖ ⟦ g ⟧ i)
+            (↔_symm (iff_by (eqv (le_iff f g))))
 
-    mod _ {μ} {N : Type μ} ⦃cN : Coded N⦄ ⦃azM : AddZeroClass M⦄ where
-      pub sum-Option_index :
-          ⦃mN : AddCommMonoid N⦄ (f : Option α →₀ M) (b : Option α → M → N)
-          (h_zero : (o : Option α) → b o 𝟘 ≡ 𝟘)
-          (h_add : (o : Option α) (m₁ m₂ : M) → b o (m₁ + m₂) ≡ b o m₁ + b o m₂)
-          → sum f b ≡ b none (⟦ f ⟧ none) + sum (some f) λ a. b (Root.some a)
-      sum-Option_index f b h_zero h_add = out_eq (
-          induction_linear
-            {motive = λ f. El (sum f b ≡ᵖ b none (⟦ f ⟧ none) + sum (some f) λ a. b (Root.some a))}
-            f (in_eq (rw (some-zero, sum-zero_index, sum-zero_index, z, h_zero none, add-zero)))
-            (λ f g h₁ h₂. in_eq (
-              rw
-                (sum-add_index ⦃dα = λ a c. Classical.prop_decidable _⦄ (λ a _. h_zero a)
-                    λ a _. h_add a,
-                  out_eq {A = N} h₁, out_eq {A = N} h₂, some-add,
-                  sum-add_index {M = M} {N = N} ⦃dα = λ a c. Classical.prop_decidable _⦄
-                    (λ a _. h_zero (Root.some a)) λ a _. h_add (Root.some a),
-                  add_apply, add-add-add_comm {G = N}, ← h_add none)))
-            λ a m. in_eq (sg a m))
-        where
-          z : ⟦ 𝟘 {α = Option α →₀ M} ⟧ none ≡ 𝟘
-          z = fun_ext⁻ coe-zero none
+      instance abbrev pub decidable_lt : ⦃dα : DecidableLe α⦄ → DecidableLt (ι →₀ α)
+      decidable_lt = decidable_lt_of_decidable_le
 
-          IsS : Option α → Type 0
-          IsS none = ⊥
-          IsS (Root.some _) = Unit
+      pub single-le_iff : {i : ι} {x : α} {f : ι →₀ α} → single i x ≤ f ↔ x ≤ ⟦ f ⟧ i
+      single-le_iff =
+          Iff.trans (le_iff' _ _ support-single-subset)
+            (simp (Finset.mem-singleton, forall_eq, single-eq_same) Iff.rfl)
 
-          nsn : (a : α) → none ≢ Root.some a
-          nsn a e = subst IsS (sym e) tt
+    mod _ ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
+      -- This is called `tsub` for truncated subtraction, to distinguish it with subtraction
+      -- in an additive group.
+      instance abbrev pub tsub : Sub (ι →₀ α)
+      tsub = record { sub = zip_with ◌-◌ (in_eq (tsub_self 𝟘)) }
 
-          sg : (o : Option α) (m : M)
-              → sum (single o m) b
-                ≡ b none (⟦ single o m ⟧ none) + sum (some (single o m)) λ a. b (Root.some a)
-          sg none m =
-              rw (sum-single_index (h_zero none), single-eq_same, some-single-none, sum-zero_index,
-                  add-zero)
-                refl
-          sg (Root.some a) m =
-              rw (sum-single_index (h_zero (Root.some a)), single-eq_of_ne (nsn a),
-                  some-single-some, sum-single_index (h_zero (Root.some a)), h_zero none, zero-add)
-                refl
+      instance pub ordered_sub : OrderedSub (ι →₀ α)
+      unfolding DFunLike.coe on_finset zip_with
+      ordered_sub =
+          OrderedSub.mk
+            λ n m k. Iff.trans le_def (Iff.trans (Π_congr λ i. tsub-le_iff_right) (Iff.symm le_def))
 
-      pub prod-Option_index :
-          ⦃mN : CommMonoid N⦄ (f : Option α →₀ M) (b : Option α → M → N)
-          (h_zero : (o : Option α) → b o 𝟘 ≡ 𝟙)
-          (h_add : (o : Option α) (m₁ m₂ : M) → b o (m₁ + m₂) ≡ b o m₁ * b o m₂)
-          → prod f b ≡ b none (⟦ f ⟧ none) * prod (some f) λ a. b (Root.some a)
-      prod-Option_index f b h_zero h_add = out_eq (
-          induction_linear
-            {motive = λ f.
-              El (prod f b ≡ᵖ b none (⟦ f ⟧ none) * prod (some f) λ a. b (Root.some a))}
-            f (in_eq (rw (some-zero, prod-zero_index, prod-zero_index, z, h_zero none, mul-one)))
-            (λ f g h₁ h₂. in_eq (
-              rw
-                (prod-add_index ⦃dα = λ a c. Classical.prop_decidable _⦄ (λ a _. h_zero a)
-                    λ a _. h_add a,
-                  out_eq {A = N} h₁, out_eq {A = N} h₂, some-add,
-                  prod-add_index {M = M} {N = N} ⦃dα = λ a c. Classical.prop_decidable _⦄
-                    (λ a _. h_zero (Root.some a)) λ a _. h_add (Root.some a),
-                  add_apply, mul-mul-mul_comm {G = N}, ← h_add none)))
-            λ a m. in_eq (sg a m))
-        where
-          z : ⟦ 𝟘 {α = Option α →₀ M} ⟧ none ≡ 𝟘
-          z = fun_ext⁻ coe-zero none
+      instance pub canonically_ordered_add : ⦃almα : AddLeftMono α⦄ → CanonicallyOrderedAdd (ι →₀ α)
+      unfolding DFunLike.coe on_finset zip_with ◌≤ᵖ◌
+      canonically_ordered_add = record {
+        to_exists_add_of_le =
+            ExistsAddOfLe.mk
+              λ f g h. in_ex (g - f) (in_eq (ext λ x. sym (add-tsub_cancel_of_le (h ⬝ x))));
+        le_add_self' = λ x x'. in_all λ x''. le-add_self {b = ⟦ x' ⟧ x''};
+        le_self_add' = λ x x'. in_all λ x''. le_self_add {a = ⟦ x ⟧ x''};
+      }
 
-          IsS : Option α → Type 0
-          IsS none = ⊥
-          IsS (Root.some _) = Unit
+      pub coe-tsub : (f g : ι →₀ α) → ⟦ f - g ⟧ ≡ ⟦ f ⟧ - ⟦ g ⟧
+      unfolding DFunLike.coe on_finset zip_with
+      coe-tsub f g = refl
 
-          nsn : (a : α) → none ≢ Root.some a
-          nsn a e = subst IsS (sym e) tt
+      pub tsub_apply : (f g : ι →₀ α) (a : ι) → ⟦ f - g ⟧ a ≡ ⟦ f ⟧ a - ⟦ g ⟧ a
+      unfolding DFunLike.coe on_finset zip_with
+      tsub_apply f g a = refl
 
-          sg : (o : Option α) (m : M)
-              → prod (single o m) b
-                ≡ b none (⟦ single o m ⟧ none) * prod (some (single o m)) λ a. b (Root.some a)
-          sg none m =
-              rw (prod-single_index (h_zero none), single-eq_same, some-single-none,
-                  prod-zero_index, mul-one)
-                refl
-          sg (Root.some a) m =
-              rw (prod-single_index (h_zero (Root.some a)), single-eq_of_ne (nsn a),
-                  some-single-some, prod-single_index (h_zero (Root.some a)), h_zero none, one-mul)
-                refl
+      pub single-tsub : {i : ι} {a b : α} → single i (a - b) ≡ single i a - single i b
+      single-tsub {i} = ext λ j.
+          or_elim (eq-or-ne j i)
+            (λ e. rw (e, tsub_apply, single-eq_same, single-eq_same, single-eq_same))
+            λ h. rw tsub_apply (simp (single-eq_of_ne h) (sym (tsub_self 𝟘)))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub sum-Option_index_smul {μ} :
-        {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        (f : Option α →₀ R) (b : Option α → M)
-        → sum f (λ o r. r • b o) ≡ ⟦ f ⟧ none • b none + sum (some f) λ a r. r • b (Root.some a)
-    sum-Option_index_smul {R} f b =
-        sum-Option_index f (λ o r. r • b o) (λ o. zero-smul R (b o)) λ o m₁ m₂. add-smul m₁ m₂ (b o)
+      pub support-tsub : {f1 f2 : ι →₀ α} → (f1 - f2).support ⊆ f1.support
+      support-tsub {f1} {f2} = Finset.subset_iff.1 λ x hx.
+          (mem-support_iff {f = f1}).1
+            λ e. mem-support_iff.0 hx (tsub_apply f1 f2 x ∙ tsub-eq-zero_iff_le.1 (rw e zero-le))
 
-    pub option_elim-add : ⦃azM : AddZeroClass M⦄ (a b : α →₀ M) (i j : M)
-        → option_elim (i + j) (a + b) ≡ option_elim i a + option_elim j b
-    unfolding Option.elim
-    option_elim-add a b i j = ext λ x.
-        rw (option_elim_apply_eq_elim, add_apply, option_elim_apply_eq_elim,
-            option_elim_apply_eq_elim)
-          (go x)
-      where
-        go : (x : Option α)
-            → Option.elim x (i + j) ⟦ a + b ⟧ ≡ Option.elim x i ⟦ a ⟧ + Option.elim x j ⟦ b ⟧
-        go none = refl
-        go (mathlib.Prelude.Base.some y) = add_apply a b y
+      pub subset-support-tsub :
+          ⦃dι : DecidableEq ι⦄ {f1 f2 : ι →₀ α} → f1.support ∖ f2.support ⊆ (f1 - f2).support
+      subset-support-tsub {f1} {f2} = Finset.subset_iff.1 λ x hx.
+          let (a, b) = Finset.mem-sdiff.0 hx in
+          let h2 : ⟦ f2 ⟧ x ≡ 𝟘 = suppose_not λ n. b (mem-support_iff.1 n) in
+          (mem-support_iff {f = f1 - f2}).1
+            (rw (tsub_apply f1 f2 x, h2, tsub-zero (⟦ f1 ⟧ x)) (mem-support_iff.0 a))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ {α : Type ℓ₃}
+      ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄
+      ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄ where
+    pub map_domain-tsub : {f : ι → κ} (h : Injective f) (f1 f2 : ι →₀ α)
+        → map_domain f (f1 - f2) ≡ map_domain f f1 - map_domain f f2
+    unfolding Set Set.range ◌∈ᵖ◌
+    map_domain-tsub {f} h f1 f2 = ext λ y.
+        by_em (y ∉ Set.range f)
+          (λ hy. simp (map_domain_of_not_mem-range _ _ hy, coe-tsub, tsub_self {α = α}))
+          λ hy. obtain (out_ex (simp not-not at hy)) λ _ h'.
+            subst
+              (λ (y : κ). ⟦ map_domain f (f1 - f2) ⟧ y ≡ ⟦ map_domain f f1 - map_domain f f2 ⟧ y)
+              (out_eq h') (simp (map_domain_apply_of_Injective h, coe-tsub))
+
+    pub emb_domain-tsub :
+        (f : ι ↪ κ) (f1 f2 : ι →₀ α) → emb_domain f (f1 - f2) ≡ emb_domain f f1 - emb_domain f f2
+    emb_domain-tsub f f1 f2 =
+        rw (emb_domain-eq-map_domain f (f1 - f2), emb_domain-eq-map_domain f f1,
+            emb_domain-eq-map_domain f f2)
+          (map_domain-tsub (Embedding.injective f) f1 f2)
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    mod _ {κ} {α : Type κ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ where
+      -- The support of a sum is the union of the supports, when the coefficients satisfy
+      -- `CanonicallyOrderedAdd`.
+      --
+      -- In the case where the supports are disjoint, there is also `Finsupp.support-add-eq`,
+      -- which holds in any `AddZeroClass`.
+      pub support-add-eq-union :
+          ⦃oα : PartialOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃subα : Sub α⦄ ⦃osα : OrderedSub α⦄
+          ⦃dι : DecidableEq ι⦄ {f1 f2 : ι →₀ α}
+          → (f1 + f2).support ≡ f1.support ∪ f2.support
+      support-add-eq-union = le_antisymm support-add (
+          Finset.union-subset (support_mono {α = α} le_self_add) (support_mono {α = α} le-add_self))
+
+      mod _ ⦃oα : LinearOrder α⦄ ⦃bzα : IsBotZeroClass α⦄ where
+        pub support-inf :
+            ⦃dι : DecidableEq ι⦄ (f g : ι →₀ α) → (f ⊓ g).support ≡ f.support ∩ g.support
+        support-inf f g = Finset.ext λ a.
+            simp (mem-support_iff, Finset.mem-inter, inf_apply, min-eq-zero)
+              (λ n. (λ x. n (or_inl x), λ y. n (or_inr y)), λ p o. or_elim o p.0 p.1)
+
+        pub support-sup :
+            ⦃dι : DecidableEq ι⦄ (f g : ι →₀ α) → (f ⊔ g).support ≡ f.support ∪ g.support
+        support-sup f g = Finset.ext λ a.
+            simp (Finset.mem-union, mem-support_iff, Iff.or, sup_apply, max-eq-zero)
+              (λ n. by_em (⟦ f ⟧ a ≡ 𝟘) (λ h. or_inr λ k. n (h, k)) or_inl,
+                λ o p. or_elim o (λ x. x p.0) λ x. x p.1)
+
+        pub Disjoint-iff : {f g : ι →₀ α} → Disjoint f g ↔ Disjoint f.support g.support
+        Disjoint-iff {f} {g} =
+            simp (Disjoint.iff, ← support-eq-empty, support-inf ⦃dι = classical_eq⦄ f g,
+                Finset.Disjoint-iff_inter-eq-empty ⦃dα = classical_eq⦄)
+              Iff.rfl
+
+    mod _ {a : ι} {u u' : ι →₀ ℕ} where
+      -- ### Some lemmas about `ℕ`
+
+      pub sub-single-one-add : (h : ⟦ u ⟧ a ≢ 0) → u - single a 1 + u' ≡ u + u' - single a 1
+      sub-single-one-add h = tsub-add-eq-add-tsub (single-le_iff.1 (Nat.one-le_iff_ne-zero.1 h))
+
+      pub add-sub-single-one : (h : ⟦ u' ⟧ a ≢ 0) → u + (u' - single a 1) ≡ u + u' - single a 1
+      add-sub-single-one h =
+          sym (add-tsub_assoc_of_le (single-le_iff.1 (Nat.one-le_iff_ne-zero.1 h)) u)
+
+    pub sub-add-single-one_cancel :
+        {u : ι →₀ ℕ} {i : ι} (h : ⟦ u ⟧ i ≢ 0) → u - single i 1 + single i 1 ≡ u
+    sub-add-single-one_cancel {u} {i} h =
+        rw (sub-single-one-add h, add-tsub_cancel_right u (single i 1))
+
+  pub IsLowerSet-range-emb_domain {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α ↪ β)
+      → IsLowerSet (Set.range (emb_domain {M = ℕ} f))
+  unfolding ◌≤ᵖ◌
+  IsLowerSet-range-emb_domain {β} f = IsLowerSet.fold λ a b hba ha.
+      obtain {α = β →₀ ℕ} (exists_add_of_le hba) λ c e. (mem-range-emb_domain_iff f b).1 (
+        dec (
+          Set.Subset.fold λ x hx. Set.Subset.unfold ((mem-range-emb_domain_iff f a).0 ha) x (
+            Finset.mem-coe.1 (
+              (mem-support_iff {f = a}).1 λ z.
+                mem-support_iff.0 (Finset.mem-coe.0 hx)
+                  (Nat.add-eq-zero_iff.0 (rw (e, add_apply) at z)).0))))
+
+pub from Finsupp use
+    is_ordered_add_monoid as Finsupp-is_ordered_add_monoid,
+    is_ordered_cancel_add_monoid as Finsupp-is_ordered_cancel_add_monoid,
+    add_left_reflect_le as Finsupp-add_left_reflect_le, pos_smul_mono as Finsupp-pos_smul_mono,
+    smul_pos_mono as Finsupp-smul_pos_mono, pos_smul_reflect_le as Finsupp-pos_smul_reflect_le,
+    smul_pos_reflect_le as Finsupp-smul_pos_reflect_le,
+    pos_smul_strict_mono as Finsupp-pos_smul_strict_mono,
+    smul_pos_strict_mono as Finsupp-smul_pos_strict_mono,
+    smul_pos_reflect_lt as Finsupp-smul_pos_reflect_lt, order_bot as Finsupp-order_bot,
+    is_bot_zero_class as Finsupp-is_bot_zero_class, decidable_le as Finsupp-decidable_le,
+    decidable_lt as Finsupp-decidable_lt, tsub as Finsupp-tsub, ordered_sub as Finsupp-ordered_sub,
+    canonically_ordered_add as Finsupp-canonically_ordered_add
 
 -- ── rulesets
-pub ruleset simps = (Finsupp.some-zero, Finsupp.emb_domain-some-some,
-    Finsupp.option_equiv_symm_apply, Finsupp.option_elim_apply_eq_elim, Finsupp.some-add,
-    Finsupp.option_elim-some, Finsupp.some-single-none, Finsupp.some-single-some,
-    Finsupp.option_elim-zero, Finsupp.some_apply, Finsupp.some-emb_domain-some,
-    Finsupp.emb_domain-some-none, Finsupp.option_elim-add, Finsupp.some-update-none,
-    Finsupp.some-option_elim, Finsupp.option_equiv_apply)
+pub ruleset simps = (Finsupp.single-le-single, Finsupp.single_nonpos, Finsupp.single-tsub,
+    Finsupp.coe-tsub, Finsupp.single-le_iff, Finsupp.add-eq-zero_iff, Finsupp.single_nonneg,
+    Finsupp.support-inf, Finsupp.support-sup, Finsupp.support-map_domain_of_nonneg)
+
+pub ruleset gcongr = (Finsupp.sum-le-sum, Finsupp.single-le-single-gcongr,
+    Finsupp.map_domain_mono-gcongr, Finsupp.emb_domain-le-emb_domain_iff_le-gcongr,
+    Finsupp.emb_domain-lt-emb_domain_iff_lt-gcongr)
+
+pub ruleset grw_rules = (Finsupp.single-le-single-gcongr, Finsupp.map_domain_mono-gcongr,
+    Finsupp.emb_domain-le-emb_domain_iff_le-gcongr)

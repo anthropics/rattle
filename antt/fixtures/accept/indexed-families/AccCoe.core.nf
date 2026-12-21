@@ -1,1 +1,13 @@
-λ A R a h. fcoe 0 1 (z. Acc (A 1) (R 1) (coe z 1 (z'. A z') (coe 0 z (z'. A z') a))) (fcoe 1 0 (z. Acc (A 1) (R 1) (coe z 1 (z'. A z') (coe 0 z (z'. A z') a))) (acc (coe 0 1 (z. A z) a) (λ b x. fcoe 0 1 (z. Acc (A 1) (R 1) (coe z 1 (z'. A z') (coe 1 z (z'. A z') b))) (tcoe 0 1 (z. Acc (A z) (R z)) ⟨coe 1 0 (z. A z) b⟩ (h (coe 1 0 (z. A z) b) (coe 1 0 (z. R z (coe 1 z (z'. A z') b) (coe 0 z (z'. A z') a)) x))))))
+-- expect: accept
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- An index is compared at its type, which names the indices before it.
+
+U : Type 0
+U = {}
+
+data D : (C : Type 0) → C → Type 1 where
+  mk : (C : Type 0) → (x : C) → D C x
+
+t : (x y : U) → D U y
+t = λ x y. mk U x

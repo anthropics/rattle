@@ -1,458 +1,244 @@
--- Copyright (c) 2021 Kim Morrison. All rights reserved.
+-- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Constructions relating polynomial functions and continuous functions.
+-- # Second countable topology on `X →ᶜ Y`
 --
--- ## Main definitions
+-- In this file we prove that `X →ᶜ Y` with compact-open topology has second countable topology, if
 --
--- * `Polynomial.to_continuous_map_on p X`: for `X : Set R`, interprets a polynomial `p`
---   as a bundled continuous function in `X →ᶜ R`.
--- * `Polynomial.to_continuous_map_on_alg_hom`: the same, as an `R`-algebra homomorphism.
--- * `polynomial_functions : (X : Set R) → Subalgebra R (X →ᶜ R)`: polynomial functions as a
---   subalgebra.
--- * the polynomial functions on `X` separate points.
+-- - both `X` and `Y` have second countable topology;
+-- - `X` is a locally compact space;
 
-use mathlib.Algebra.Algebra.Hom.AlgHomClass
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem, mul-mem
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring
-from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring-set_like-coe
-from mathlib.Algebra.Star.StarAlgHom use StarAlgHom-fun_like-coe, ◌→⋆ₐ⟨◌⟩◌
-from mathlib.Algebra.Star.Subalgebra use StarSubalgebra-partial_order
-use mathlib.Algebra.Star.Subalgebra.StarAlgHom
-use mathlib.Algebra.Star.Subalgebra.StarAlgebra
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-comm_semiring, Real-div_inv_monoid, Real-field, ℝ
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subtype
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Analysis use
-    algebra_homs, algebras, basics, continuous_maps, fields, lattices, normed_rings, polynomials,
-    real_line, sets, star_rings, subalgebras
-from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul,
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    DivisionRing-to_ring, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul, NegZeroClass-to_neg,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_comm_group, Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring,
-    Semiring-to_add_comm_monoid, StarRing, SubNegMonoid-to_add_monoid, div-eq-mul-inv, map-add,
-    map-mul, mul-one, mul_assoc, pow-succ, smul-eq-mul, 𝐗, ◌[X], ◌→ₐ⟨◌⟩◌, 𝐂◌
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.Logic.Encodable.Basic use Encodable-countable
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, dec, in_all, in_and, in_eq, in_ex, in_refl, in_true, obtain, out_eq, out_ex,
-    refl, subst, subst⁻¹, sym, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝₁, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, dec, in_and, obtain, obtain₂, Π_coded, Π_encodes,
+    Σ_coded, Ω_coded, ℕ, →_encodes, ∃, ∥∥₁_congr, ∥∥₁_mere, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀,
+    ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, OrderTop-to_top,
-    SemilatticeInf-to_partial_order, Set, le_antisymm, ⊤, ｛◌｝ˢ
+    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_inf_set, MapsTo, MapsToᵖ,
+    Nat-countable, PartialOrder-to_preorder, Preorder-to_le, Set, Set-Elem-sort, Set-coded,
+    Set-has_le, Set-has_membership, le-i_inf_iff, le_antisymm, set_of, ⋃∈, ⋃₀◌, ⋃◌, ◌''◌, ◌⁻¹'◌,
+    ◌⊆ᵖ◌, ◌⊆◌
 from mathlib.Prelude.Topology use
-    IsTopologicalSemiring, SMulCommClass-continuous_const_smul, Subtype-topological_space,
-    TopologicalSpace, continuous-Subtype-val, map-Continuous, to_continuous_map, ◌→ᶜ◌
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.Star use ContinuousStar
-use mathlib.Topology.Continuous.Continuous
-from mathlib.Topology.ContinuousMap.Algebra use
-    ContinuousMap-algebra, ContinuousMap-has_add, ContinuousMap-has_mul, ContinuousMap-semiring
-from mathlib.Topology.ContinuousMap.Star use ContinuousMap-star_module, ContinuousMap-star_ring
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
-from mathlib.Topology.UnitInterval use
-    icc_homeo_i, icc_homeo_i_apply_coe, icc_homeo_i_symm_apply_coe, unit_interval
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use alg_hom_class
-  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use mul_hom_class
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use coe-range, equalizer
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.AlgHom use adjoin-le-equalizer
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
-      adjoin, adjoin-le, map-top, mem-top, subset-adjoin
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use gi
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use
-      comp_right_alg_hom, comp_right_alg_hom_apply
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp_apply
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use ext
-  unfoldable pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use C
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, id, restrict
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval, aeval-monomial, aeval·
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use induction_on, induction_on'
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      comp, eval-C, eval-X, eval-add, eval-comp, eval-monomial, eval-mul, eval-one, eval-zero
-  pub from mathlib.Algebra.Polynomial.Eval.SMul.Polynomial use eval-smul
-  pub from mathlib.Topology.Algebra.Polynomial.Polynomial use continuous
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, eval₂
+    ContinuousMap-coded, ContinuousMap-continuous_map_class, ContinuousMap-fun_like,
+    ContinuousMap-fun_like-coe, Eventuallyᵖ, Filter-coded, Filter-complete_lattice,
+    Filter-has_membership, Filter-inf_set, IsCompact, IsOpen, IsTopologicalBasis,
+    LocallyCompactSpace, SecondCountableTopology, SeparableSpace, Subtype-topological_space,
+    TopologicalSpace, TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-Subtype-second_countable_topology, TopologicalSpace-coded,
+    TopologicalSpace-encodable_countable_basis, TopologicalSpace-partial_order,
+    continuous-Subtype-val, interior, interior-subset, le_of_nhds-le-nhds, map-Continuous,
+    map-nhds-Subtype-coe-eq-nhds, mem-interior_iff_mem-nhds, ◌→ᶜ◌, 𝓝◌
+use mathlib.Topology.Bases.IsTopologicalBasis
+use mathlib.Topology.Bases.SecondCountableTopology
+from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
+use mathlib.Topology.Compactness.Compact.IsCompact
+from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
+from mathlib.Topology.Compactness.SigmaCompact use
+    CompactExhaustion-fun_like-coe, sigma_compact_space_of_locally_compact_second_countable
+use mathlib.Topology.Compactness.SigmaCompact.CompactExhaustion
+pub mod ContinuousMap where
+  pub from mathlib.Topology.CompactOpen.ContinuousMap use compact_open, nhds-compact_open
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use
+      le-principal_iff, mem-i_inf_of_mem, mem-principal_self
+  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset
+  pub from mathlib.Order.Filter.Finite.Filter use bi_inter-mem
+  pub from mathlib.Order.Filter.Map.Filter use image-mem-map
+mod IsOpen where
+  pub from mathlib.Topology.Closure.IsOpen use interior
+  pub from mathlib.Topology.Compactness.LocallyCompact.IsOpen use locally_compact_space
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Defs.Basic.IsOpen use s_union
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+mod MapsTo where
+  pub from mathlib.Data.Set.Function.MapsTo use iff_image-subset, image_iff, mono_right
+  pub from mathlib.Data.Set.Operations.MapsTo use fold, «unfold»
 
 mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton, mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use range
-  pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-  unfoldable pub from mathlib.Data.Set.Defs.Set use image, univ
+  pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use
+      mem-bi_union, s_union-eq-bi_union, s_union-subset, subset-s_union_of_mem
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂, mem-i_union₂
+  pub from mathlib.Data.Set.NAry.Set use image2-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use
+      image2, mem-image2_of_mem, mem-range, mem-range_self, range
+  pub from mathlib.Order.SetNotation.Set use mem-i_union, mem-s_union
 
-  pub mod SeparatesPoints where
-    pub from mathlib.Logic.Function.Basic.Set.SeparatesPoints use fold
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use
+        i_union, image2, of_pred-Finite-subset, range
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
-      algebra_map-mem, comap, ext, mem-comap, mem-map
-  pub from mathlib.Algebra.Star.Subalgebra.Subalgebra use star_closure
-  pub from mathlib.Topology.ContinuousMap.Algebra.Subalgebra use SeparatesPoints
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use copy, map
+mod TopologicalSpace where
+  pub from mathlib.Topology.Bases.TopologicalSpace use
+      IsBasis-countable_basis, IsOpen-of_mem-countable_basis, countable_basis
+  pub from mathlib.Topology.Order.Defs.TopologicalSpace use
+      generate_from, generate_from_anti, nhds-generate_from
 
-pub mod Polynomial where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃tsR : IsTopologicalSemiring R⦄ where
-    -- Every polynomial with coefficients in a topological semiring gives a (bundled) continuous
-    -- function.
-    unfoldable pub to_continuous_map : (p : R [X]) → R →ᶜ R
-    to_continuous_map p = record { to_fun = λ x. eval x p; continuous_to_fun' = continuous p }
+  pub mod Countable where
+    pub from mathlib.Topology.Bases.TopologicalSpace.Countable use countable_basis
 
-    pub to_continuous_map_apply : (p : R [X]) (x : R) → ⟦ to_continuous_map p ⟧ x ≡ eval x p
-    unfolding DFunLike.coe to_continuous_map eval eval₂
-    to_continuous_map_apply p x = refl
+  pub mod SecondCountableTopology where
+    pub from mathlib.Topology.Bases.TopologicalSpace.SecondCountableTopology use to_separable_space
 
-    pub to_continuous_map-X-eq-id : to_continuous_map 𝐗 ≡ ContinuousMap.id R
-    unfolding ContinuousMap.id DFunLike.coe
-    to_continuous_map-X-eq-id = ContinuousMap.ext λ a. rw to_continuous_map_apply eval-X
+pub mod ContinuousMap where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ where
+    pub compact_open-eq-generate_from :
+        {S : Set (Set X)} {T : Set (Set Y)} (hS₁ : (K : Set X) → K ∈ S → IsCompact K)
+        (hT : IsTopologicalBasis T)
+        (hS₂ : (f : X →ᶜ Y) (x : X) (V : Set Y)
+          → V ∈ T
+          → ⟦ f ⟧ x ∈ V
+          → ∃ λ (K : Set X). K ∈ S × (K ∈ 𝓝 x × MapsTo ⟦ f ⟧ K V))
+        → compact_open {X = X} {Y = Y}
+          ≡ TopologicalSpace.generate_from (
+              Set.image2
+                (λ (K : Set X) (t : Set (Set Y)). set_of λ f. MapsToᵖ ⟦ f ⟧ K (⋃₀ t))
+                S
+                (set_of λ t. Set.Finiteᵖ t ∧ᵖ t ⊆ᵖ T))
+    compact_open-eq-generate_from {S} {T} hS₁ hT hS₂ =
+        le_antisymm
+          (TopologicalSpace.generate_from_anti (
+            Set.image2-subset_iff.1 λ K k t q.
+              Set.mem-image2_of_mem (unfold Set ◌∈ᵖ◌ in hS₁ K k)
+                unfold Set ◌∈ᵖ◌ in
+                  IsOpen.s_union λ u w.
+                    IsTopologicalBasis.is_open hT
+                      let m : El (Set.Finiteᵖ t ∧ᵖ t ⊆ᵖ T) = unfold Set ◌∈ᵖ◌ in q in
+                        Set.mem_of_subset_of_mem (m ⬝₁) w))
+          (le_of_nhds-le-nhds λ f.
+            simp (nhds-compact_open f, le-i_inf_iff, Filter.le-principal_iff,
+                TopologicalSpace.nhds-generate_from)
+              λ K hK U hU e.
+                let h1 =
+                  rw (IsTopologicalBasis.IsOpen-eq-s_union' hT hU, Set.s_union-eq-bi_union) at
+                    (MapsTo.iff_image-subset.0 e) in
+                obtain
+                  (IsCompact.elim_Finite_subcover_image (IsCompact.image hK (map-Continuous f))
+                    (λ (V : Set Y) hV.
+                      let m : El (V ∈ᵖ T ∧ᵖ V ⊆ᵖ U) = unfold Set ◌∈ᵖ◌ in hV in
+                      IsTopologicalBasis.is_open hT (m ⬝₀))
+                    h1)
+                  λ t (hb, (tf, k)).
+                    let P : (V : Set Y) → V ∈ t → El (V ∈ᵖ T ∧ᵖ V ⊆ᵖ U) =
+                      λ V hV. unfold Set ◌∈ᵖ◌ in Set.mem_of_subset_of_mem hb hV in
+                    let cov : K ⊆ ⋃∈ (set_of λ (L : Set X). L ∈ᵖ S ∧ᵖ MapsToᵖ ⟦ f ⟧ L (⋃₀ t))
+                          interior =
+                      unfold ◌≤ᵖ◌ in
+                      Set.Subset.fold λ x hx.
+                        obtain
+                          (Set.mem-s_union.0 (
+                            MapsTo.unfold
+                              (MapsTo.iff_image-subset.1 (rw (← Set.s_union-eq-bi_union) at k)) x
+                              hx))
+                          λ V (hVt, hxV). obtain (hS₂ f x V (P V hVt ⬝₀) hxV) λ L (hLS, (hLx, hLV)).
+                            Set.mem-bi_union {x = L}
+                              (unfold Set ◌∈ᵖ◌ in
+                                in_and hLS (MapsTo.mono_right hLV (Set.subset-s_union_of_mem hVt)))
+                              (mem-interior_iff_mem-nhds.1 hLx) in
+                    obtain (IsCompact.elim_Finite_subcover_image hK (λ _ _. IsOpen.interior) cov)
+                      λ s (sc, (sf, ks)).
+                        Filter.mem_of_superset
+                          ((Filter.bi_inter-mem
+                              {s = λ (L : Set X). set_of λ (g : X →ᶜ Y). MapsToᵖ ⟦ g ⟧ L (⋃₀ t)}
+                              sf).1
+                            λ L hL.
+                              let c : El (L ∈ᵖ S ∧ᵖ MapsToᵖ ⟦ f ⟧ L (⋃₀ t)) =
+                                unfold Set ◌∈ᵖ◌ in Set.mem_of_subset_of_mem sc hL in
+                              Filter.mem-i_inf_of_mem _ (
+                                Filter.mem-i_inf_of_mem
+                                  (unfold Set ◌∈ᵖ◌ in
+                                    in_and (c ⬝₁) (
+                                      Set.mem-image2_of_mem (c ⬝₀)
+                                        unfold Set ◌∈ᵖ◌ in
+                                          in_and tf
+                                            unfold ◌≤ᵖ◌ in Set.Subset.fold λ V hV. P V hV ⬝₀))
+                                  (Filter.mem-principal_self _)))
+                          unfold ◌≤ᵖ◌ in
+                            Set.Subset.fold λ g hg.
+                              unfold Set ◌∈ᵖ◌ in
+                              MapsTo.fold λ x hx.
+                                obtain (Set.mem-i_union₂.0 (Set.mem_of_subset_of_mem ks hx)) λ L q.
+                                  obtain q λ hL hxL.
+                                    Set.mem_of_subset_of_mem (Set.s_union-subset λ V hV. P V hV ⬝₁)
+                                      (MapsTo.unfold (unfold Set ◌∈ᵖ◌ in Set.mem-i_inter₂.0 hg L hL)
+                                        x (Set.mem_of_subset_of_mem interior-subset hxL)))
 
-    -- A polynomial as a continuous function,
-    -- with domain restricted to some subset of the semiring of coefficients.
-    --
-    -- (This is particularly useful when restricting to compact sets, e.g. [0,1].)
-    unfoldable pub to_continuous_map_on : (p : R [X]) (X : Set R) → ↥ X →ᶜ R
-    to_continuous_map_on p X = record {
-      to_fun = λ x. ⟦ to_continuous_map p ⟧ x.0;
-      continuous_to_fun' =
-          Continuous.comp' (map-Continuous (to_continuous_map p)) continuous-Subtype-val;
-    }
+    -- A version of `ContinuousMap.second_countable_topology_locally_compact` with a technical
+    -- assumption instead of `⦃_ : SecondCountableTopology X⦄ ⦃_ : LocallyCompactSpace X⦄`.
+    pub second_countable_topology :
+        ⦃sctY : SecondCountableTopology Y⦄
+        (hX : ∃ λ (S : Set (Set X)).
+          Set.Countable S
+          × (((K : Set X) → K ∈ S → IsCompact K)
+              × ((f : X →ᶜ Y) (V : Set Y)
+                  → IsOpen V
+                  → (x : X) → x ∈ ⟦ f ⟧ ⁻¹' V
+                  → ∃ λ (K : Set X). K ∈ S × (K ∈ 𝓝 x × MapsTo ⟦ f ⟧ K V))))
+        → SecondCountableTopology (X →ᶜ Y)
+    unfolding Set ◌∈ᵖ◌
+    second_countable_topology hX = SecondCountableTopology.intro (
+        obtain hX λ S (a, (b, c)). ∣ (_,
+          (Set.Countable.image2 a
+            (Set.Countable.of_pred-Finite-subset (TopologicalSpace.Countable.countable_basis Y)) _,
+          compact_open-eq-generate_from b (TopologicalSpace.IsBasis-countable_basis Y)
+            λ f x V hV hx.
+              c f V (TopologicalSpace.IsOpen-of_mem-countable_basis hV) x (dec hx))) ∣₁)
 
-    pub to_continuous_map_on_apply : (p : R [X]) (X : Set R) (x : ↥ X)
-        → ⟦ to_continuous_map_on p X ⟧ x ≡ ⟦ to_continuous_map p ⟧ x.0
-    unfolding DFunLike.coe to_continuous_map to_continuous_map_on eval
-    to_continuous_map_on_apply p X x = refl
+    instance pub second_countable_topology_locally_compact :
+        ⦃sctX : SecondCountableTopology X⦄ ⦃lcX : LocallyCompactSpace X⦄
+        ⦃sctY : SecondCountableTopology Y⦄
+        → SecondCountableTopology (X →ᶜ Y)
+    unfolding Eventuallyᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    second_countable_topology_locally_compact =
+        second_countable_topology
+          let B = TopologicalSpace.countable_basis X in
+            let L : (U : ↥ B) → LocallyCompactSpace (↥ U.0) = λ U. IsOpen.locally_compact_space (
+              TopologicalSpace.IsOpen-of_mem-countable_basis (dec U.1)) in
+            let K : (U : ↥ B) → ℕ → Set X =
+              λ U n. let instance i = L U in (λ a. a.0) '' ⟦ CompactExhaustion.choice (↥ U.0) ⟧ n in
+            ∣ (⋃ λ (U : ↥ B). Set.range (K U),
+              (Set.Countable.i_union λ U. Set.Countable.range (K U),
+              (simp (Set.mem-i_union, Set.mem-range, ∥∥₁_congr)
+                λ _ a. obtain₂ a λ U.
+                  let instance i = L U in
+                  λ n h. rw (← h) (
+                    IsCompact.image
+                      (CompactExhaustion.is_compact (CompactExhaustion.choice (↥ U.0)) n)
+                      continuous-Subtype-val),
+              λ f V hVo x hxV.
+                obtain
+                  ((IsTopologicalBasis.mem-nhds_iff (TopologicalSpace.IsBasis-countable_basis X)).0
+                    (IsOpen.mem-nhds (IsOpen.preimage (map-Continuous f) hVo) hxV))
+                  λ U (hU, (hxU, hUV)).
+                    let U' : ↥ B = (U, hU) in
+                    let instance i = L U' in
+                    obtain
+                      (CompactExhaustion.exists_mem-nhds (CompactExhaustion.choice (↥ U)) (x, hxU))
+                      λ n hn. ∣ (K U' n, (Set.mem-i_union.1 (∣ (U', Set.mem-range_self n) ∣₁),
+                        (rw
+                          (← map-nhds-Subtype-coe-eq-nhds hxU (
+                            IsOpen.mem-nhds (TopologicalSpace.IsOpen-of_mem-countable_basis hU)
+                              hxU))
+                          (Filter.image-mem-map hn),
+                        MapsTo.image_iff.1
+                          (MapsTo.fold λ y _. dec (Set.Subset.unfold hUV y.0 (dec y.1)))))) ∣₁))) ∣₁
 
-    pub to_continuous_map_on-X-eq-restrict-id :
-        (s : Set R) → to_continuous_map_on 𝐗 s ≡ ContinuousMap.restrict s (ContinuousMap.id R)
-    unfolding ContinuousMap.id ContinuousMap.restrict DFunLike.coe
-    to_continuous_map_on-X-eq-restrict-id s =
-        ContinuousMap.ext
-          λ a. rw (to_continuous_map_on_apply 𝐗 s a, to_continuous_map_apply, eval-X) refl
+    instance pub separable_space :
+        ⦃sctX : SecondCountableTopology X⦄ ⦃lcX : LocallyCompactSpace X⦄
+        ⦃sctY : SecondCountableTopology Y⦄
+        → SeparableSpace (X →ᶜ Y)
+    separable_space = TopologicalSpace.SecondCountableTopology.to_separable_space
 
-  pub aeval-ContinuousMap_apply {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃sR : CommSemiring R⦄ ⦃tR : TopologicalSpace R⦄ ⦃tsR : IsTopologicalSemiring R⦄ (g : R [X])
-      (f : α →ᶜ R) (x : α)
-      → ⟦ aeval· f g ⟧ x ≡ eval (⟦ f ⟧ x) g
-  unfolding ContinuousMap.C DFunLike.coe
-  aeval-ContinuousMap_apply {R} {α} g f x = out_eq (
-      induction_on' {motive = λ p. El (⟦◌⟧ (⟦◌⟧ (aeval {R = R} f) p) x ≡ᵖ eval (⟦ f ⟧ x) p)} g
-        (λ p q hp hq. in_eq (
-          ap (λ F. ⟦◌⟧ {F = α →ᶜ R} F x) (map-add (aeval {R = R} f) p q)
-          ∙ ap₂ ◌+◌ (out_eq hp) (out_eq hq)
-          ∙ sym eval-add))
-        λ n a. in_eq (rw (aeval-monomial, eval-monomial) refl))
-
-  -- The algebra map from `R [X]` to continuous functions `R →ᶜ R`.
-  unfoldable pub to_continuous_map_alg_hom {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃tsR : IsTopologicalSemiring R⦄
-      → R [X] →ₐ⟨ R ⟩ R →ᶜ R
-  to_continuous_map_alg_hom {R} = record {
-    to_ring_hom = record {
-      to_monoid_hom = record {
-        to_one_hom = record {
-          to_fun = λ p. to_continuous_map p;
-          map_one'' =
-              unfold ContinuousMap.const DFunLike.coe in
-              in_eq (ContinuousMap.ext λ _. simp (to_continuous_map_apply, eval-one));
-        };
-        map_mul'' =
-            unfold DFunLike.coe in
-            λ _ _. in_eq (ContinuousMap.ext λ _. simp (to_continuous_map_apply, eval-mul));
-      };
-      map_zero'' =
-          unfold ContinuousMap.const DFunLike.coe in
-          in_eq (ContinuousMap.ext λ _. simp (to_continuous_map_apply, eval-zero));
-      map_add'' =
-          unfold DFunLike.coe in
-          λ _ _. in_eq (ContinuousMap.ext λ _. simp (to_continuous_map_apply, eval-add));
-    };
-    commutes'' =
-        unfold ContinuousMap.const DFunLike.coe in
-        in_all λ _. in_eq (
-          ContinuousMap.ext λ _. simp (to_continuous_map_apply, eval-C,
-            Algebra.algebra_map-eq-smul-one {R = R} {A = R →ᶜ R} _, mul-one {M = R} _));
-  }
-
-  pub to_continuous_map_alg_hom_apply {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃tsR : IsTopologicalSemiring R⦄ (p : R [X])
-      → ⟦ to_continuous_map_alg_hom {R = R} ⟧ p ≡ to_continuous_map p
-  unfolding DFunLike.coe to_continuous_map_alg_hom
-  to_continuous_map_alg_hom_apply p = refl
-
-  -- The algebra map from `R [X]` to continuous functions `X →ᶜ R`, for any subset `X` of `R`.
-  unfoldable pub to_continuous_map_on_alg_hom {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃tsR : IsTopologicalSemiring R⦄ (X : Set R)
-      → R [X] →ₐ⟨ R ⟩ ↥ X →ᶜ R
-  to_continuous_map_on_alg_hom {R} X = record {
-    to_ring_hom = record {
-      to_monoid_hom = record {
-        to_one_hom = record {
-          to_fun = λ p. to_continuous_map_on p X;
-          map_one'' =
-              unfold ContinuousMap.const DFunLike.coe in
-              in_eq (
-                ContinuousMap.ext
-                  λ _. simp (to_continuous_map_on_apply, to_continuous_map_apply, eval-one));
-        };
-        map_mul'' =
-            unfold DFunLike.coe in
-            λ _ _. in_eq (
-              ContinuousMap.ext
-                λ _. simp (to_continuous_map_on_apply, to_continuous_map_apply, eval-mul));
-      };
-      map_zero'' =
-          unfold ContinuousMap.const DFunLike.coe in
-          in_eq (
-            ContinuousMap.ext
-              λ _. simp (to_continuous_map_on_apply, to_continuous_map_apply, eval-zero));
-      map_add'' =
-          unfold DFunLike.coe in
-          λ _ _. in_eq (
-            ContinuousMap.ext
-              λ _. simp (to_continuous_map_on_apply, to_continuous_map_apply, eval-add));
-    };
-    commutes'' =
-        unfold ContinuousMap.const DFunLike.coe in
-        in_all λ _. in_eq (
-          ContinuousMap.ext λ _. simp (to_continuous_map_on_apply, to_continuous_map_apply, eval-C,
-            Algebra.algebra_map-eq-smul-one {R = R} {A = ↥ X →ᶜ R} _, mul-one {M = R} _));
-  }
-
-  pub to_continuous_map_on_alg_hom_apply {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃tsR : IsTopologicalSemiring R⦄ (X : Set R) (p : R [X])
-      → ⟦ to_continuous_map_on_alg_hom X ⟧ p ≡ to_continuous_map_on p X
-  unfolding DFunLike.coe to_continuous_map_on to_continuous_map_on_alg_hom
-  to_continuous_map_on_alg_hom_apply X p = refl
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃tR : TopologicalSpace R⦄
-    ⦃tsR : IsTopologicalSemiring R⦄ (X : Set R) where
-  -- The subalgebra of polynomial functions in `X →ᶜ R`, for `X` a subset of some topological
-  -- semiring `R`.
-  unfoldable pub polynomial_functions : Subalgebra R (↥ X →ᶜ R)
-  polynomial_functions = Subalgebra.map (Polynomial.to_continuous_map_on_alg_hom X) ⊤
-
-  pub polynomial_functions-coe :
-      ⟦ polynomial_functions ⟧ ≡ Set.range ⟦ Polynomial.to_continuous_map_on_alg_hom X ⟧
-  unfolding polynomial_functions
-  polynomial_functions-coe =
-      rw (Algebra.map-top (Polynomial.to_continuous_map_on_alg_hom X),
-          AlgHom.coe-range (Polynomial.to_continuous_map_on_alg_hom X))
-        refl
-
-  pub polynomial_functions-SeparatesPoints : Subalgebra.SeparatesPoints polynomial_functions
-  unfolding DFunLike.coe Polynomial.to_continuous_map Polynomial.to_continuous_map_on
-      Polynomial.to_continuous_map_on_alg_hom RingHomClass.to_ring_hom Set Set.image SetLike.coe
-      Subalgebra.map Subsemiring.map polynomial_functions ◌∈ᵖ◌
-  polynomial_functions-SeparatesPoints =
-      let g =
-        ⟦ RingHomClass.to_ring_hom {α = R [X]} {β = ↥ X →ᶜ R}
-            (Polynomial.to_continuous_map_on_alg_hom X) ⟧
-          𝐗 in
-      dec (
-        Set.SeparatesPoints.fold λ x _ h. ∣ (⟦ g ⟧,
-          (dec (in_ex g (in_and (in_ex 𝐗 (in_and Algebra.mem-top in_refl)) in_refl)),
-          rw (Polynomial.eval-X, Polynomial.eval-X) λ h'. h (Subtype.ext h'))) ∣₁)
-
--- The preimage of polynomials on [0,1] under the pullback map by `λ x. (b - a) * x + a`
--- is the polynomials on [a,b].
-pub polynomial_functions-comap-comp_right_alg_hom-icc_homeo_i : (a b : ℝ) (h : a < b)
-    → Subalgebra.comap
-        (ContinuousMap.comp_right_alg_hom ℝ ℝ
-          (to_continuous_map (Homeomorph.symm (icc_homeo_i a b h))))
-        (polynomial_functions unit_interval)
-      ≡ polynomial_functions (Set.Icc a b)
-unfolding polynomial_functions
-polynomial_functions-comap-comp_right_alg_hom-icc_homeo_i a b h = Subalgebra.ext λ f.
-    (λ hf. obtain (Subalgebra.mem-map.0 ((Subalgebra.mem-comap _ _ f).0 hf)) λ p hw.
-        Subalgebra.mem-map.1 (
-          ∣ (Polynomial.comp p ((b - a) ⁻¹ • 𝐗 + 𝐂 (- a * (b - a) ⁻¹)), (Algebra.mem-top,
-            ContinuousMap.ext (h1 f p hw.1))) ∣₁),
-      λ hf. obtain (Subalgebra.mem-map.0 hf) λ p hw. (Subalgebra.mem-comap _ _ f).1 (
-        Subalgebra.mem-map.1 (
-          ∣ (Polynomial.comp p ((b - a) • 𝐗 + 𝐂 a), (Algebra.mem-top,
-            ContinuousMap.ext (h2 f p hw.1))) ∣₁)))
-  where
-    alg : (x : ℝ) → (b - a) ⁻¹ * x + - a * (b - a) ⁻¹ ≡ (x - a) * (b - a) ⁻¹
-    alg x = by_ring (reify terms) tt
-
-    e1 : (p : ℝ [X]) (x : ↥ Set.Icc a b)
-        → Polynomial.eval x.0 (Polynomial.comp p ((b - a) ⁻¹ • 𝐗 + 𝐂 (- a * (b - a) ⁻¹)))
-          ≡ Polynomial.eval (⟦ icc_homeo_i a b h ⟧ x).0 p
-    e1 p x =
-        Polynomial.eval-comp
-        ∙ ap (λ z. Polynomial.eval z p)
-            (Polynomial.eval-add
-              ∙ ap₂ ◌+◌
-                  (Polynomial.eval-smul ((b - a) ⁻¹) 𝐗 x.0
-                    ∙ smul-eq-mul ((b - a) ⁻¹) (Polynomial.eval x.0 𝐗)
-                    ∙ ap ((b - a) ⁻¹ *◌) Polynomial.eval-X)
-                  Polynomial.eval-C
-              ∙ alg x.0
-              ∙ sym (div-eq-mul-inv (x.0 - a) (b - a))
-              ∙ sym (icc_homeo_i_apply_coe a b h x))
-
-    e2 : (p : ℝ [X]) (y : ↥ unit_interval)
-        → Polynomial.eval y.0 (Polynomial.comp p ((b - a) • 𝐗 + 𝐂 a))
-          ≡ Polynomial.eval (⟦ Homeomorph.symm (icc_homeo_i a b h) ⟧ y).0 p
-    e2 p y =
-        Polynomial.eval-comp
-        ∙ ap (λ z. Polynomial.eval z p)
-            (Polynomial.eval-add
-              ∙ ap₂ ◌+◌
-                  (Polynomial.eval-smul (b - a) 𝐗 y.0
-                    ∙ smul-eq-mul (b - a) (Polynomial.eval y.0 𝐗)
-                    ∙ ap ((b - a) *◌) Polynomial.eval-X)
-                  Polynomial.eval-C
-              ∙ sym (icc_homeo_i_symm_apply_coe a b h y))
-
-    h1 :
-        (f : ↥ Set.Icc a b →ᶜ ℝ) (p : ℝ [X])
-        (hw : ⟦ Polynomial.to_continuous_map_on_alg_hom unit_interval ⟧ p
-          ≡ ⟦ ContinuousMap.comp_right_alg_hom ℝ ℝ {α = ↥ unit_interval} {β = ↥ Set.Icc a b}
-                (to_continuous_map (Homeomorph.symm (icc_homeo_i a b h))) ⟧
-              f)
-        (x : ↥ Set.Icc a b)
-        → ⟦ ⟦ Polynomial.to_continuous_map_on_alg_hom (Set.Icc a b) ⟧
-              (Polynomial.comp p ((b - a) ⁻¹ • 𝐗 + 𝐂 (- a * (b - a) ⁻¹))) ⟧
-            x
-          ≡ ⟦ f ⟧ x
-    h1 f p hw x =
-        let ψ : ↥ unit_interval →ᶜ ↥ (Set.Icc a b) =
-          to_continuous_map (Homeomorph.symm (icc_homeo_i a b h)) in
-        let q : ℝ [X] = Polynomial.comp p ((b - a) ⁻¹ • 𝐗 + 𝐂 (- a * (b - a) ⁻¹)) in
-        let t : ↥ unit_interval = ⟦ icc_homeo_i a b h ⟧ x in
-        let z : ⟦ ψ ⟧ t ≡ x =
-          unfold DFunLike.coe in Homeomorph.symm_apply_apply (icc_homeo_i a b h) x in
-        let w : Polynomial.eval t.0 p ≡ ⟦ f ⟧ (⟦ ψ ⟧ t) =
-          sym (
-            ap (λ g. ⟦ g ⟧ t) (Polynomial.to_continuous_map_on_alg_hom_apply unit_interval p)
-            ∙ Polynomial.to_continuous_map_on_apply p unit_interval t
-            ∙ Polynomial.to_continuous_map_apply p t.0)
-          ∙ ap (λ g. ⟦ g ⟧ t) hw
-          ∙ ap (λ g. ⟦ g ⟧ t) (ContinuousMap.comp_right_alg_hom_apply ℝ ℝ ψ f)
-          ∙ ContinuousMap.comp_apply f ψ t in
-        ap (λ g. ⟦ g ⟧ x) (Polynomial.to_continuous_map_on_alg_hom_apply (Set.Icc a b) q)
-        ∙ Polynomial.to_continuous_map_on_apply q (Set.Icc a b) x
-        ∙ Polynomial.to_continuous_map_apply q x.0
-        ∙ e1 p x
-        ∙ w
-        ∙ ap (λ u. ⟦ f ⟧ u) z
-
-    h2 :
-        (f : ↥ Set.Icc a b →ᶜ ℝ) (p : ℝ [X])
-        (hw : ⟦ Polynomial.to_continuous_map_on_alg_hom (Set.Icc a b) ⟧ p ≡ f) (y : ↥ unit_interval)
-        → ⟦ ⟦ Polynomial.to_continuous_map_on_alg_hom unit_interval ⟧
-              (Polynomial.comp p ((b - a) • 𝐗 + 𝐂 a)) ⟧
-            y
-          ≡ ⟦ ⟦ ContinuousMap.comp_right_alg_hom ℝ ℝ {α = ↥ unit_interval} {β = ↥ Set.Icc a b}
-                  (to_continuous_map (Homeomorph.symm (icc_homeo_i a b h))) ⟧
-                f ⟧
-              y
-    h2 f p hw y =
-        let ψ : ↥ unit_interval →ᶜ ↥ (Set.Icc a b) =
-          to_continuous_map (Homeomorph.symm (icc_homeo_i a b h)) in
-        let q : ℝ [X] = Polynomial.comp p ((b - a) • 𝐗 + 𝐂 a) in
-        let s : ↥ (Set.Icc a b) = ⟦ ψ ⟧ y in
-        let e : Polynomial.eval y.0 q ≡ Polynomial.eval s.0 p = unfold DFunLike.coe in e2 p y in
-        ap (λ g. ⟦ g ⟧ y) (Polynomial.to_continuous_map_on_alg_hom_apply unit_interval q)
-        ∙ Polynomial.to_continuous_map_on_apply q unit_interval y
-        ∙ Polynomial.to_continuous_map_apply q y.0
-        ∙ e
-        ∙ sym (
-            ap (λ g. ⟦ g ⟧ s) (Polynomial.to_continuous_map_on_alg_hom_apply (Set.Icc a b) p)
-            ∙ Polynomial.to_continuous_map_on_apply p (Set.Icc a b) s
-            ∙ Polynomial.to_continuous_map_apply p s.0)
-        ∙ ap (λ g. ⟦ g ⟧ s) hw
-        ∙ sym (
-            ap (λ g. ⟦ g ⟧ y) (ContinuousMap.comp_right_alg_hom_apply ℝ ℝ ψ f)
-            ∙ ContinuousMap.comp_apply f ψ y)
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃tR : TopologicalSpace R⦄
-    ⦃tsR : IsTopologicalSemiring R⦄ where
-  pub polynomial_functions-eq-adjoin-X : (s : Set R)
-      → polynomial_functions s
-        ≡ Algebra.adjoin R ｛ ⟦ Polynomial.to_continuous_map_on_alg_hom s ⟧ 𝐗 ｝ˢ
-  unfolding Algebra.gi DFunLike.coe RingHomClass.to_ring_hom Set Set.image Set.univ SetLike.coe
-      Subalgebra.copy Subalgebra.map Subsemiring.map polynomial_functions ◌∈ᵖ◌ ◌≤ᵖ◌
-  polynomial_functions-eq-adjoin-X s =
-      let φ = Polynomial.to_continuous_map_on_alg_hom s in
-      let y = ⟦ φ ⟧ 𝐗 in
-      let S = Algebra.adjoin R ｛ y ｝ˢ in
-      le_antisymm
-        (dec (
-          in_all₂ λ x a. obtain (out_ex a) λ p h.
-            subst (λ x. x ∈ S) (out_eq (h ⬝₁))
-              (Polynomial.induction_on {motive = λ x. ⟦ φ ⟧ x ∈ S} p
-                (λ r.
-                  rw (AlgHomClass.commutes ⦃i = AlgHom.alg_hom_class {R = R}⦄ φ r)
-                    (Subalgebra.algebra_map-mem S r))
-                (λ f g hf hg.
-                  rw (map-add {N = ↥ s →ᶜ R} φ f g) (add-mem {M = ↥ s →ᶜ R} {s = S} hf hg))
-                λ n r hn.
-                  rw (pow-succ (𝐗 {R = R}) n, ← mul_assoc (𝐂 r) (𝐗 ^ n) 𝐗,
-                      map-mul {N = ↥ s →ᶜ R} ⦃mhF = AlgHom.mul_hom_class⦄ φ (𝐂 r * 𝐗 ^ n) 𝐗)
-                    (mul-mem {M = ↥ s →ᶜ R} {s = S} hn (
-                      Set.Subset.unfold (Algebra.subset-adjoin {R = R} {s = ｛ y ｝ˢ}) y
-                        (Set.mem-singleton y))))))
-        (Algebra.adjoin-le {S = polynomial_functions s} (
-          dec (
-            Set.Subset.fold
-              λ _ h. dec (in_ex 𝐗 (in_and in_true (in_eq (sym (Set.mem-singleton_iff.0 h))))))))
-
-  pub polynomial_functions-le-equalizer {κ} :
-      {A : Type κ} ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ (s : Set R)
-      (φ ψ : (↥ s →ᶜ R) →ₐ⟨ R ⟩ A)
-      (h : ⟦ φ ⟧ (⟦ Polynomial.to_continuous_map_on_alg_hom s ⟧ 𝐗)
-        ≡ ⟦ ψ ⟧ (⟦ Polynomial.to_continuous_map_on_alg_hom s ⟧ 𝐗))
-      → polynomial_functions s ≤ AlgHom.equalizer φ ψ
-  polynomial_functions-le-equalizer s φ ψ h =
-      rw (polynomial_functions-eq-adjoin-X s)
-        (AlgHom.adjoin-le-equalizer φ ψ (EqOn.fold λ x hx. rw (Set.mem-singleton_iff.0 hx) h))
-
-  pub polynomial_functions-star_closure-eq-adjoin-X :
-      ⦃rR : StarRing R⦄ ⦃csR : ContinuousStar R⦄ (s : Set R)
-      → Subalgebra.star_closure (polynomial_functions s)
-        ≡ StarAlgebra.adjoin R ｛ ⟦ Polynomial.to_continuous_map_on_alg_hom s ⟧ 𝐗 ｝ˢ
-  polynomial_functions-star_closure-eq-adjoin-X s =
-      grind only (polynomial_functions-eq-adjoin-X, StarAlgebra.adjoin-eq-star_closure-adjoin _)
-
-  pub polynomial_functions-star_closure-le-equalizer {κ} :
-      {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : StarRing R⦄ ⦃csR : ContinuousStar R⦄ ⦃sA : Semiring A⦄
-      ⦃rA : StarRing A⦄ ⦃algRA : Algebra R A⦄ (s : Set R) (φ ψ : (↥ s →ᶜ R) →⋆ₐ⟨ R ⟩ A)
-      (h : ⟦ φ ⟧ (⟦ Polynomial.to_continuous_map_on_alg_hom s ⟧ 𝐗)
-        ≡ ⟦ ψ ⟧ (⟦ Polynomial.to_continuous_map_on_alg_hom s ⟧ 𝐗))
-      → Subalgebra.star_closure (polynomial_functions s) ≤ StarAlgHom.equalizer φ ψ
-  polynomial_functions-star_closure-le-equalizer s φ ψ h =
-      subst⁻¹ (◌≤ StarAlgHom.equalizer φ ψ) (polynomial_functions-star_closure-eq-adjoin-X s) (
-        StarAlgHom.adjoin-le-equalizer φ ψ
-          (EqOn.fold λ _ hx. subst⁻¹ (λ x. ⟦ φ ⟧ x ≡ ⟦ ψ ⟧ x) (Set.mem-singleton_iff.0 hx) h))
-
--- ── rulesets
-pub ruleset simps = (Polynomial.to_continuous_map_apply, Polynomial.to_continuous_map_on_apply,
-    Polynomial.aeval-ContinuousMap_apply, Polynomial.to_continuous_map_alg_hom_apply,
-    Polynomial.to_continuous_map_on_alg_hom_apply, polynomial_functions-coe)
+pub from ContinuousMap use
+    second_countable_topology_locally_compact as ContinuousMap-second_countable_topology_locally_compact,
+    separable_space as ContinuousMap-separable_space

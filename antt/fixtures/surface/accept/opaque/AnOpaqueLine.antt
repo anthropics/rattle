@@ -1,12 +1,12 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14; docs/kernel/cubical.md, the cubical subtype: a seal is a subtype `A [ψ ↦ u]`, and its base may be a pretype.
---   cube        is opaque at the type of lines, an extension type with no face
---   line        is opaque at `(i : 𝕀) → ℕ`, a pretype
---   part        is opaque at a partial element's type
---   line-at     unfolds `line`, and computes with it at a dimension
---   stuck       elsewhere two mentions at one dimension are equal, and that is all
+-- docs/elaborator/s4 §4.14: everything that a declaration's body is compiled to stands under what the declaration unfolds: the
+-- cases of its clauses, its `where`-bound functions (whose TYPES may need the unfolding too) and the values found for its implicits.
+--   halve-double   by two clauses, each of which holds only because `double` computes
+--   by-a-helper    its helper's type `double (suc zero) ≡ suc (suc zero)` is inhabited by `refl` only where `double` unfolds
+--   found          the implicit `{n}` of `at` is found from `refl`'s type while `double` is unfolded
+--   found-is       and what was found is `double (suc zero)`, which is `suc (suc zero)` where `found`, and so `double`, unfolds
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -18,18 +18,37 @@ abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 
-cube : (i : 𝕀) → ℕ [ ]
-cube i = zero
+abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+ap f p = λ i. f (p i)
 
-line : (i : 𝕀) → ℕ
-line i = zero
+double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
 
-part : (φ : 𝔽) → [ φ ] → ℕ
-part φ = [ φ ↦ zero ]
+abbrev halve : ℕ → ℕ
+halve zero = zero
+halve (suc zero) = zero
+halve (suc (suc n)) = suc (halve n)
 
-abbrev line-at : (i : 𝕀) → line i ≡ zero
-unfolding line
-line-at i = refl
+abbrev halve-double : (n : ℕ) → halve (double n) ≡ n
+unfolding double
+halve-double zero = refl
+halve-double (suc n) = ap suc (halve-double n)
 
-abbrev stuck : (i : 𝕀) → line i ≡ line i
-stuck i = refl
+abbrev by-a-helper : double (suc zero) ≡ suc (suc zero)
+unfolding double
+by-a-helper = helper
+  where
+    helper : double (suc zero) ≡ suc (suc zero)
+    helper = refl
+
+abbrev at : {n : ℕ} → (m : ℕ) → m ≡ n → ℕ
+at {n = n} _ _ = n
+
+abbrev found : ℕ
+unfolding double
+found = at (double (suc zero)) refl
+
+abbrev found-is : found ≡ suc (suc zero)
+unfolding found
+found-is = refl

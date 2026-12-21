@@ -1,88 +1,67 @@
--- Copyright (c) 2025 Ruben Van de Velde. All rights reserved.
+-- Copyright (c) 2025 Kenny Lau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Ruben Van de Velde
+-- Authors: Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ring-theoretic fractions in `ℚ`
+-- # Localization and submonoid saturation
+--
+-- In this file we show that `A` is a localization of `R` on the submonoid `S` if and only if it is
+-- so on the saturation of `S`.
+--
+-- Crucially, the saturation of `S` is precisely the elements that become a unit in `A`.
 
-from mathlib.Algebra.Arithmetic.Rat use has_int_cast, ℚ
-from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
-from mathlib.Algebra.Field.Rat use Rat-division_ring, Rat-field
-from mathlib.Algebra.GroupWithZero.Associated use ◌~ᵤ◌
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use mem-non_zero_divisors_iff_ne-zero
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-use mathlib.Algebra.Ring.Subsemiring.Basic.RingHom
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Int.Basic use Int-nontrivial
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-use mathlib.Data.Set.Operations.Set
+from mathlib.Algebra.Group.Submonoid.Saturation use SaturatedSubmonoid-set_like
+use mathlib.Algebra.Group.Submonoid.Saturation.SaturatedSubmonoid
+from mathlib.Instances.Parts.Data use semirings, set_like
 from mathlib.Prelude.Algebra use
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, DivisionRing-to_ring, Field-to_comm_ring, Field-to_semifield,
-    Int-add_group, Int-comm_ring, Int-has_nat_cast, Int-is_domain, Int-monoid,
-    IsStrictOrderedRing-no_zero_divisors, NonAssocCommRing-to_non_assoc_ring, Ring-to_int_algebra,
-    Ring-to_semiring, RingHom-coded, RingHom-fun_like, RingHom-ring_hom_class,
-    Semifield-to_comm_semiring, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, algebra_map, map-nat_cast, ℕ↑, ℤ↑, ↑ℤ◌
-from mathlib.Prelude.Base use
-    El-encodes, obtain, sym, Π_encodes, ℚ_coded, ℤ, ℤ_coded, ∥∥₁_mere, ≡_encodes, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌
-from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeInf-to_partial_order, Set-has_membership, distrib_lattice_of_linear_order
-from mathlib.RingTheory.Localization.FractionRing use Rat-is_fraction_ring
-use mathlib.RingTheory.Localization.Integer.IsLocalization
-from mathlib.RingTheory.PrincipalIdealDomain use
-    EuclideanDomain-is_principal_ideal_ring, IsBezout-of_is_principal_ideal_ring,
-    IsBezout-span_pair_is_principal, PrincipalIdealRing-to_unique_factorization_monoid
-use mathlib.RingTheory.PrincipalIdealDomain.IsRelPrime
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
-  pub from mathlib.Algebra.GcdMonoid.Nat.Int use Associated-iff_nat_abs
-  pub from mathlib.Base.Int.Int use nat_abs
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom
-  pub from mathlib.RingTheory.Int.Basic.Int use IsCoprime-iff_nat_Coprime
-  unfoldable pub from mathlib.Base.Int.Int use computes
-mod IsFractionRing where
-  pub from mathlib.RingTheory.Localization.FractionRing.IsFractionRing use mk'-eq-div
-  pub from mathlib.RingTheory.Localization.NumDen.IsFractionRing use den, num, num-den_unique
-pub mod Rat where
-  pub from mathlib.Algebra.Arithmetic.Rat.Rat use reduced
-  pub from mathlib.Algebra.Ring.Rat.Rat use num-div-den
-  pub from mathlib.Base.Rat.Rat use den, num
-  pub from mathlib.Data.Rat.Defs.Rat use den-ne-zero
+    Algebra, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    IsUnit, Monoid-to_mul_one_class, Monoid-to_semigroup, RingHom-fun_like-coe, Submonoid,
+    Submonoid-set_like, algebra_map
+from mathlib.Prelude.Base use Coded, ◌↔◌, ◌∈◌, ◌≡◌, ⟦◌⟧
+from mathlib.RingTheory.Localization.Defs use IsLocalization
+use std.Logic.Iff
+pub mod IsLocalization where
+  pub from mathlib.RingTheory.Localization.Basic.IsLocalization use iff_of_le_of_exists_dvd
+  pub from mathlib.RingTheory.Localization.Defs.IsLocalization use algebra_map-IsUnit_iff
+mod Submonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use ext
+  pub from mathlib.Algebra.Group.Submonoid.Saturation.Submonoid use
+      le-to_submonoid-saturation, mem-saturation_iff_exists_dvd, saturation
 
-pub mod Rat where
-  pub is_localization_is_integer_iff :
-      (q : ℚ) → IsLocalization.IsInteger ℤ q ↔ q ∈ Set.range (ℤ↑ {R = ℚ})
-  unfolding IsLocalization.IsIntegerᵖ
-  is_localization_is_integer_iff q = (mp, mpr)
-    where
-      mp : IsLocalization.IsInteger ℤ q → q ∈ Set.range (ℤ↑ {R = ℚ})
-      mp h = Set.mem-range.1 (
-          obtain (RingHom.mem-range_s.0 h)
-            λ x hx. ∣ (x, sym (eq-int_cast (algebra_map ℤ ℚ) x) ∙ hx) ∣₁)
+pub mod IsLocalization where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub mem-saturation_iff_IsUnit-algebra_map {κ} :
+        (S : Submonoid R) (A : Type κ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄
+        ⦃locSA : IsLocalization S A⦄ {x : R}
+        → x ∈ Submonoid.saturation S ↔ IsUnit (⟦ algebra_map R A ⟧ x)
+    mem-saturation_iff_IsUnit-algebra_map S A =
+        simp (algebra_map-IsUnit_iff S, Submonoid.mem-saturation_iff_exists_dvd) Iff.rfl
 
-      mpr : q ∈ Set.range (ℤ↑ {R = ℚ}) → IsLocalization.IsInteger ℤ q
-      mpr h =
-          RingHom.mem-range_s.1
-            (obtain (Set.mem-range.0 h) λ x hx. ∣ (x, eq-int_cast (algebra_map ℤ ℚ) x ∙ hx) ∣₁)
+    pub saturation_iff {κ} :
+        {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ {S : Submonoid R}
+        → IsLocalization (Submonoid.saturation S).to_submonoid A ↔ IsLocalization S A
+    saturation_iff {S} = Iff.symm (
+        iff_of_le_of_exists_dvd S _ Submonoid.le-to_submonoid-saturation λ n hn.
+          Submonoid.mem-saturation_iff_exists_dvd.0 (SaturatedSubmonoid.mem-to_submonoid.0 hn))
 
-  pub Associated-num-den :
-      (q : ℚ) → IsFractionRing.num ℤ q ~ᵤ num q × (IsFractionRing.den ℤ q).0 ~ᵤ ↑ℤ (den q)
-  unfolding DFunLike.coe Int.computes
-  Associated-num-den q =
-      IsFractionRing.num-den_unique ℤ q (num q) (ℕ↑ (den q),
-          mem-non_zero_divisors_iff_ne-zero.1 λ h. den-ne-zero q (Int.nat_cast-eq-zero.0 h))
-        (simp (IsRelPrime.iff_IsCoprime {R = ℤ}, Int.IsCoprime-iff_nat_Coprime) (reduced q))
-        (rw (IsFractionRing.mk'-eq-div {A = ℤ} {K = ℚ} {r = num q},
-          eq-int_cast {α = ℚ} (Int.cast_ring_hom ℚ) (num q),
-          map-nat_cast {R = ℤ} {S = ℚ} (Int.cast_ring_hom ℚ) (den q), num-div-den))
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (S T : Submonoid R) {A : Type κ}
+      ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ where
+    pub of_saturation-eq :
+        ⦃locSA : IsLocalization S A⦄ (ih : Submonoid.saturation S ≡ Submonoid.saturation T)
+        → IsLocalization T A
+    of_saturation-eq ⦃locSA⦄ ih = saturation_iff.0 (rw (← ih) (saturation_iff.1 locSA))
 
-  pub is_fraction_ring_den : (q : ℚ) → Int.nat_abs (IsFractionRing.den ℤ q).0 ≡ den q
-  unfolding Int.computes
-  is_fraction_ring_den q = Int.Associated-iff_nat_abs.0 (Associated-num-den q).1
+    pub IsLocalization-iff_of_saturation-eq : (ih : Submonoid.saturation S ≡ Submonoid.saturation T)
+        → IsLocalization S A ↔ IsLocalization T A
+    IsLocalization-iff_of_saturation-eq ih =
+        Iff.trans (Iff.symm saturation_iff) (rw ih saturation_iff)
 
-  pub is_fraction_ring_num : (q : ℚ) → IsFractionRing.num ℤ q ~ᵤ num q
-  is_fraction_ring_num q = (Associated-num-den q).0
+    pub ext_saturation : ⦃locSA : IsLocalization S A⦄ ⦃locTA : IsLocalization T A⦄
+        → Submonoid.saturation S ≡ Submonoid.saturation T
+    ext_saturation = SaturatedSubmonoid.ext (
+        Submonoid.ext λ _.
+          simp (SaturatedSubmonoid.mem-to_submonoid, mem-saturation_iff_IsUnit-algebra_map _ A)
+            Iff.rfl)
+
+-- ── rulesets
+pub ruleset simps = (IsLocalization.saturation_iff)

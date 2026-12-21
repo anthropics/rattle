@@ -3,501 +3,519 @@
 -- Authors: Jack McKoen, Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Inner anodyne extensions
+-- # Inner anodyne extensions and pushout-products, inner fibrations and pullbacks
 --
--- Much of this file is mirrored from
--- `mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Basic`.
+-- The main result in this file is that if `i : X₁ ⟶ Y₁` is a monomorphism in `SSet` and
+-- `j : X₂ ⟶ Y₂` is an inner anodyne extension, then the pushout-product of `i` and `j` is an inner
+-- anodyne extension (`SSet.inner_anodyne_extensions-pushout_obj_obj_ι`). This is closely related to
+-- the lemma `SSet.InnerFibration.pullback_obj_obj_π` which says that if `i : X₁ ⟶ Y₁` is a
+-- monomorphism and `p : E ⟶ B` is an inner fibration, then the canonical morphism from the internal
+-- hom [Y₁, E] to the pullback of [X₁, E] and [Y₁, B] over [X₁, B] is also an inner fibration. In
+-- particular, if `A : SSet` and `X` is a quasi-category, then the internal hom [A, X] is also a
+-- quasi-category.
 --
--- *Inner* anodyne extensions form a property of morphisms in the category of simplicial
--- sets. It contains *inner* horn inclusions and it is closed under coproducts, pushouts,
--- transfinite compositions and retracts. Equivalently, using the small
--- object argument, inner anodyne extensions can be defined (and are defined here)
--- as the class of morphisms that satisfy the left lifting property with respect
--- to the class of inner fibrations.
+-- ## References
+--
+-- - [Jack McKoen, *A Formalization of Functor Quasi-Categories 4*][mckoen2026]
+--
+-- ## Note
+--
+-- The result that the internal hom into a quasi-category is also a quasi-category was first
+-- formalized by Jack McKoen for his master's thesis, following an approach outlined on Kerodon
+-- (https://kerodon.net/tag/0066). Specifically, this approach hinges on the lemma
+-- https://kerodon.net/tag/0079 which is avoided in this library.
 
 from mathlib.Algebra.Arithmetic.FinPrelude use has_lt
-use mathlib.AlgebraicTopology.RelativeCellComplex.AttachCells.AttachCells
-from mathlib.AlgebraicTopology.RelativeCellComplex.Basic use RelativeCellComplex-attach_cells
+from mathlib.AlgebraicTopology.Quasicategory.Basic use SSet-quasicategory
+from mathlib.AlgebraicTopology.Quasicategory.InnerFibration use SSet-inner_fibration_from
 from mathlib.AlgebraicTopology.SimplexCategory.Defs use
     SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category
-from mathlib.AlgebraicTopology.SimplicialObject.Basic use
-    SimplicialObject-has_colimits, SimplicialObject-has_colimits_of_shape
-use mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject
-from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing use
-    SSet-Subcomplex-Pairing-IsInner-encodes, SSet-Subcomplex-Pairing-IsRegular-encodes,
-    SSet-Subcomplex-Pairing-IsRegular-to_is_proper
-from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.RelativeCellComplex use
-    SSet-Subcomplex-Pairing-RankFunction-Cell-coded
+from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject-has_colimits
+from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Inner.Basic use
+    SSet-respects_iso_inner_anodyne_extensions
+from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.UnionProd use
+    SSet-prod_std_simplex-is_regular_pairing
 from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet, SSetᶜ
-from mathlib.AlgebraicTopology.SimplicialSet.Finite use SSet-finite_to_sset
-from mathlib.AlgebraicTopology.SimplicialSet.NonDegenerateSimplicesSubcomplex use
-    SSet-Subcomplex-N-coded
-from mathlib.AlgebraicTopology.SimplicialSet.Presentable use SSet-Finite-is_finitely_presentable
-from mathlib.AlgebraicTopology.SimplicialSet.StdSimplex use
-    SSet-std_simplex-finite_obj_simplex_category, Δ⟨◌⟩
-from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex use
-    SSet-Subcomplex-is_iso_to_range, SSet-Subcomplex-mono_ι
-from mathlib.Base.Codes use ℕ_coded
+from mathlib.AlgebraicTopology.SimplicialSet.CategoryWithFibrations use
+    SSet-model_category_quillen-fibration
+from mathlib.AlgebraicTopology.SimplicialSet.StdSimplex use Δ⟨◌⟩
+from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex use SSet-Subcomplex-mono_ι
+use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-from mathlib.CategoryTheory.EffectiveEpi.Basic use
-    effective_epi_of_is_iso, strong_epi_of_effective_epi
-from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
-from mathlib.CategoryTheory.EssentiallySmall use locally_small_of_univ_le
-from mathlib.CategoryTheory.ExtremalEpi use ExtremalEpi-to_epi, extremal_epi_of_strong_epi
-from mathlib.CategoryTheory.Filtered.Basic use is_filtered_of_directed_le_nonempty
+from mathlib.CategoryTheory.Adjunction.Limits use
+    Functor-preserves_colimits_of_size, Functor-preserves_limits_of_size
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.FinCategory.Basic use fin_category_discrete_of_fintype
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    fintype_walking_pair, has_colimits_of_shape_wide_pushout_shape,
-    has_finite_colimits_of_has_colimits, has_finite_wide_pushouts_of_has_finite_limits
-from mathlib.CategoryTheory.Limits.Shapes.Preorder.HasIterationOfShape use
-    Functor-has_iteration_of_shape, has_iteration_of_shape_of_colimits
-use mathlib.CategoryTheory.Limits.Shapes.Preorder.HasIterationOfShape.Functor
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproducts-encodes
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono
-from mathlib.CategoryTheory.Limits.Types.Colimits use
-    Types-has_colimits_of_shape, Types-has_colimits_of_size
-from mathlib.CategoryTheory.MorphismProperty.Basic use
-    MorphismProperty, MorphismProperty-complete_boolean_algebra
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-to_contains_identities,
-    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
-from mathlib.CategoryTheory.MorphismProperty.IsSmall use
-    MorphismProperty-is_small_i_sup, MorphismProperty-is_small_of_homs
-from mathlib.CategoryTheory.MorphismProperty.LiftingProperty use
-    MorphismProperty-is_stable_under_coproducts_llp, MorphismProperty-llp_is_multiplicative,
-    MorphismProperty-llp_is_stable_under_cobase_change,
-    MorphismProperty-llp_is_stable_under_retracts
-from mathlib.CategoryTheory.MorphismProperty.Retract use MorphismProperty-respects_iso
-from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition use
-    MorphismProperty-IsStableUnderTransfiniteComposition-is_stable_under_transfinite_composition_of_shape
-from mathlib.CategoryTheory.Presentable.Basic use Functor-IsCardinalAccessible-mere
-from mathlib.CategoryTheory.Presentable.Finite use
-    IsFinitelyPresentable, preserves_filtered_colimits_of_size_coyoneda
-from mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument use
-    MorphismProperty-IsCardinalForSmallObjectArgument-encodes
-use mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument.SmallObject
-from mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting use
-    MorphismProperty-is_stable_under_transfinite_composition_llp
-use mathlib.CategoryTheory.Subfunctor.Image.Subfunctor
-from mathlib.Logic.Small.Defs use Shrink-coded
-from mathlib.Order.Directed use SemilatticeSup-is_directed_order
-use mathlib.Order.Monotone.Defs.Antitone
-from mathlib.Order.Nat use Nat-no_max_order, Nat-order_bot
-from mathlib.Order.Shrink use Shrink-linear_order
-from mathlib.Order.SuccPred.Nat use Nat-succ_order
+from mathlib.CategoryTheory.LiftingProperties.Basic use
+    HasLiftingProperty, HasLiftingProperty-encodes
+use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
+use mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction
+use mathlib.CategoryTheory.Limits.FunctorCategory.Basic as FunctorCategory
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use functor_category_has_limit
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesColimits-preserves_finite_colimits, PreservesFiniteColimits-preserves_finite_colimits,
+    PreservesFiniteLimits-preserves_finite_limits, PreservesLimits-preserves_finite_limits
+use mathlib.CategoryTheory.Limits.Preserves.Shapes.Terminal.IsTerminal
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use has_finite_colimits_of_has_colimits
+from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
+    has_colimits_of_shape_discrete, has_finite_coproducts_of_has_finite_colimits,
+    has_limits_of_shape_discrete
+use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsIso
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullback-encodes
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use
+    initial-to, initial_is_initial, terminal-from, terminal_is_terminal, ⊤_
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
+    WidePullbackShape-category, WidePushoutShape-category, WidePushoutShape-coded
+use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackShape
+use mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePushoutShape
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimits_of_size
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
+from mathlib.CategoryTheory.Monoidal.Braided.Basic use BraidedCategory-braiding, β_
+use mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory
+use mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory
+from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
+    CartesianMonoidalCategory-has_finite_products,
+    CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
+    SemiCartesianMonoidalCategory-to_monoidal_category
+use mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Cartesian.FunctorCategory use
+    Functor-Monoidal-preserves_colimits_of_shape_tensor_left, Functor-cartesian_monoidal_category
+from mathlib.CategoryTheory.Monoidal.Category use ◌▷◌, ◌◁◌
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Closed.Basic use
+    MonoidalClosed-closed, MonoidalClosed-is_right_adjoint_obj_opposite, ihom,
+    ihom-is_right_adjoint, preserves_colimits_tensor_left
+use mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed
+from mathlib.CategoryTheory.Monoidal.Closed.Braided use
+    ihom-is_left_adjoint_tensor_right, ihom-preserves_limits_of_shape_opposite_obj
+from mathlib.CategoryTheory.Monoidal.Closed.Cartesian use Initial-mono_to
+use mathlib.CategoryTheory.Monoidal.Closed.Cartesian.Initial
+use mathlib.CategoryTheory.Monoidal.Closed.FunctorToTypes.FunctorToTypes
+from mathlib.CategoryTheory.Monoidal.Closed.Types use monoidal_closed_type
+from mathlib.CategoryTheory.Monoidal.FunctorCategory use
+    Monoidal-functor_category_braided, Monoidal-functor_category_monoidal,
+    Monoidal-functor_category_monoidal_struct
+use mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal
+from mathlib.CategoryTheory.Monoidal.Types.Basic use
+    braided_category_type, types_cartesian_monoidal_category
+from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
 from mathlib.Prelude.Algebra use Fin-has_of_nat, Nat-has_add, Nat-has_lt, Nat-ne_zero_succ
 from mathlib.Prelude.Base use
-    #', El, El-coded, El-encodes, El-mere, Fin, U, U-coded, ap, dec, enc, in_all, in_all₄, in_and,
-    in_eq, in_ex, in_refl, obtain, obtain₂, out_and, out_ex, refl, subst, sym, witness₂, Π_coded,
-    Π_encodes, Σ_coded, Ω_coded, ℕ, ∃_encodes, ∃₂, ∃₂ᵖ, ∥∥₁_mere, ◌+◌, ◌<◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩
+    #', El, El-encodes, El-mere, Fin, PEmpty, SameCode-refl, U, U-coded, ap, dec, enc, in_all,
+    in_all₃, in_all₄, in_eq, in_refl, obtain, recode, subst, sym, Π_encodes, ℕ, ⇓, ≡_encodes, ◌+◌,
+    ◌<ᵖ◌, ◌<◌, ◌∙◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteSemilatticeInf-to_partial_order,
-    CompleteSemilatticeSup-to_sup_set, DistribLattice-to_lattice, Equiv-equiv_like-coe,
-    Fact-encodes, Fin-coded, Finite-of_fintype, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, Nat-linear_order, Nat-well_founded_lt, Opposite-coded,
-    PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_partial_order, Subtype-coded,
-    Subtype-linear_order, distrib_lattice_of_linear_order, ◌ᵒᵖ
+    Finite-of_fintype, Opposite-coded, Option-coded, PEmpty-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category-opposite, Category-to_category_struct, Discrete, Discrete-coded, Functor-category,
-    Functor-coded, HasColimitsOfShape-encodes, IsIso, IsIso-encodes, Mono, Mono-encodes, Monoᵖ,
-    Quiver-Hom-coded, WalkingPair, WalkingPair-coded, as_iso, discrete_category, mono_comp, types,
-    ⌜◌⌝, ⌜◌⌝ₛ, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≫◌, ◌⟹◌, ◌⥤ᶜ◌
-from mathlib.SetTheory.Cardinal.Defs use ℵ₀
-from mathlib.SetTheory.Ordinal.Arithmetic use Cardinal-nonempty_to_type_ord_aleph0
-from mathlib.SetTheory.Ordinal.Basic use Ordinal-coded, Ordinal-linear_order, Ordinal-small_iio
-use mathlib.SetTheory.Ordinal.Basic.Ordinal
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Regular.Cardinal use Fact-IsRegular-aleph0
-  pub from mathlib.SetTheory.Ordinal.Arithmetic.Cardinal use order_bot_aleph0_ord_to_type
-  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use ord
+    Category-opposite, CategoryStruct-comp, CategoryStruct-id, Discrete, Discrete-coded,
+    Functor-category, Functor-coded, HasLimit-encodes, Mono, Mono-encodes,
+    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    WalkingPair-coded, discrete_category, types, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌, ◌⟹◌, ◌⥤ᶜ◌
+
+mod BinaryFan where
+  pub mod IsLimit where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan.IsLimit use
+        lift', mk
+
 mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use last
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use pos_iff_ne-zero
-  pub from mathlib.Data.Fin.Basic.Fin use lt-last_iff_ne-last
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, last, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use eq-succ_of_ne-zero
+  pub from mathlib.Data.Fin.Basic.Fin use ne-last_of_lt, ne-zero_of_lt
+  pub from mathlib.Data.Fin.SuccPred.Fin use eq-cast_succ_of_ne-last
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor use
+      PullbackObjObj, PushoutObjObj
+
+  pub mod Monoidal where
+    pub from mathlib.CategoryTheory.Monoidal.Cartesian.FunctorCategory.Functor.Monoidal use
+        preserves_colimits_of_shape_tensor_left
+
+  pub mod PullbackObjObj where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor.PullbackObjObj use
+        of_has_pullback, of_is_initial, of_is_terminal
+
+  pub mod PushoutObjObj where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackObjObj.Functor.PushoutObjObj use
+        of_has_pushout, of_is_initial_left, of_is_initial_right
+    pub from mathlib.CategoryTheory.Monoidal.Braided.PushoutObjObj.Functor.PushoutObjObj use
+        flip_tensor, flip_tensor-ι
+
+mod HasPullback where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.HasPullback use of
+
+mod HasPushout where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.HasPushout use of
 
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      RespectsIso, i_sup_iff, of_homs-le_iff, of_homs-rec
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      IsMultiplicative, comp-mem, of_IsIso
-  pub from mathlib.CategoryTheory.MorphismProperty.IsSmall.MorphismProperty use
-      IsSmall, is_small_i_sup, is_small_of_homs
-  pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
-      Antitone-rlp, is_stable_under_coproducts_llp, le-llp-rlp, le-llp_iff_le-rlp, llp,
-      llp_is_multiplicative, llp_is_stable_under_cobase_change, llp_is_stable_under_retracts, rlp,
-      rlp-llp-rlp
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderCobaseChange, IsStableUnderCoproducts, coproducts, coproducts-le_iff, pushouts,
-      pushouts-le_iff
-  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
-      IsStableUnderRetracts, respects_iso, retracts
-  pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
-      IsStableUnderTransfiniteComposition, transfinite_compositions,
-      transfinite_compositions_of_shape-le
-  pub from mathlib.CategoryTheory.SmallObject.Basic.MorphismProperty use
-      HasSmallObjectArgument, llp-rlp_of_HasSmallObjectArgument
-  pub from mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument.MorphismProperty use
-      IsCardinalForSmallObjectArgument
-  pub from mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting.MorphismProperty use
-      is_stable_under_transfinite_composition_llp
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
-      transfinite_compositions_of_shape
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use OfHomsᴰ, of_homs-mkᴰ
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use of_homs
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
+      llp, rlp
 
-  pub mod HasSmallObjectArgument where
-    pub from mathlib.CategoryTheory.SmallObject.Basic.MorphismProperty.HasSmallObjectArgument use mk
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
-  pub mod Respects where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Respects use mk
-
-  pub mod RespectsLeft where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsLeft use mk
-
-  pub mod RespectsRight where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsRight use mk
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+mod Prf where
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
 
 pub mod SSet where
+  pub from mathlib.AlgebraicTopology.Quasicategory.Basic.SSet use Quasicategory, quasicategory
   pub from mathlib.AlgebraicTopology.Quasicategory.InnerFibration.SSet use
-      horn-ι-mem-inner_horn_inclusions, inner_horn_inclusions, inner_horn_inclusions-eq-i_sup,
-      inner_horn_inclusions-le-J
-  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Basic.SSet use
-      anodyne_extensions, anodyne_extensions-eq-llp-rlp
-  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex use
-      Pairing as Subcomplex-Pairing
+      InnerFibration, InnerHornInclusionsᴰ, inner_fibration_from, inner_horn_inclusions-introᴰ
+  pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.UnionProd.SSet use
+      prod_std_simplex-is_inner_pairing_succ, prod_std_simplex-pairing
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Boundary.SSet use boundary
+  pub from mathlib.AlgebraicTopology.SimplicialSet.CategoryWithFibrations.SSet use rlp-monomorphisms
   pub from mathlib.AlgebraicTopology.SimplicialSet.Horn.SSet use horn
+  pub from mathlib.AlgebraicTopology.SimplicialSet.StdSimplex.SSet use std_simplex
   pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet use Subcomplex
   unfoldable pub from mathlib.AlgebraicTopology.Quasicategory.InnerFibration.SSet use
-      inner_fibrations
-  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Basic.SSet use
-      strong_anodyne_extensions
+      inner_fibrations, inner_horn_inclusions
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Inner.Basic.SSet use
+      inner_anodyne_extensions
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.CategoryWithFibrations.SSet use
+      model_category_quillen-I
 
-  pub mod Finite where
-    pub from mathlib.AlgebraicTopology.SimplicialSet.Presentable.SSet.Finite use
-        is_finitely_presentable
+  pub mod InnerFibration where
+    pub from mathlib.AlgebraicTopology.Quasicategory.InnerFibration.SSet.InnerFibration use iff
+
+  pub mod Quasicategory where
+    pub from mathlib.AlgebraicTopology.Quasicategory.InnerFibration.SSet.Quasicategory use
+        of_InnerFibration
 
   pub mod Subcomplex where
-    pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet.Subcomplex use
-        image, image-top, is_iso_to_range, mono_ι, preimage, preimage-id, preimage-inv, range,
-        range-comp, range-eq-top, to_sset, ι
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Monoidal.SSet.Subcomplex use union_prod
+    pub from mathlib.AlgebraicTopology.SimplicialSet.PushoutProduct.SSet.Subcomplex use
+        union_prod-pushout_obj_obj, union_prod-pushout_obj_obj-ι
+    pub from mathlib.AlgebraicTopology.SimplicialSet.Subcomplex.SSet.Subcomplex use to_sset, ι
 
     pub mod Pairing where
-      pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing use
-          IsInner, IsInnerᵖ, IsRegular, IsRegularᵖ, is_inner, is_proper, is_regular, of_iso
-      pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.RankNat.SSet.Subcomplex.Pairing use
-          rank_function
+      pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Inner.Basic.SSet.Subcomplex.Pairing use
+          inner_anodyne_extensions
 
-      pub mod IsInner where
-        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing.IsInner use
-            ne-last, ne-zero
-
-      pub mod IsRegular where
-        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.Pairing.SSet.Subcomplex.Pairing.IsRegular use
-            dec
-
-      pub mod RankFunction where
-        pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.RelativeCellComplex.SSet.Subcomplex.Pairing.RankFunction use
-            basic_cell, relative_cell_complex
-
-        pub mod Cell where
-          unfoldable pub from mathlib.AlgebraicTopology.SimplicialSet.AnodyneExtensions.RelativeCellComplex.SSet.Subcomplex.Pairing.RankFunction.Cell use
-              index
+mod Types where
+  pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use has_limits_of_shape
+  pub from mathlib.CategoryTheory.Limits.Types.Pushouts.Types use has_pushouts_type
+  unfoldable pub from mathlib.CategoryTheory.Limits.Types.Products.Types use binary_product_limit
 
 pub mod SSet where
-  -- In the category of simplicial sets, an *inner* anodyne extension is a morphism
-  -- that has the left lifting property with respect to *inner* fibrations, where
-  -- an inner fibration is a morphism that has the right lifting property with respect
-  -- to inner horn inclusions.
-  unfoldable pub inner_anodyne_extensions {ℓ} : MorphismProperty ((SSetᶜ {ℓ}) ˢᵗ)
-  inner_anodyne_extensions = MorphismProperty.llp inner_fibrations
-
-  instance pub is_stable_under_cobase_change_inner_anodyne {ℓ} :
-      MorphismProperty.IsStableUnderCobaseChange (inner_anodyne_extensions {ℓ})
-  unfolding inner_anodyne_extensions
-  is_stable_under_cobase_change_inner_anodyne = MorphismProperty.llp_is_stable_under_cobase_change _
-
-  instance pub respects_iso_inner_anodyne_extensions {ℓ} :
-      MorphismProperty.RespectsIso (inner_anodyne_extensions {ℓ})
-  unfolding inner_anodyne_extensions
-  respects_iso_inner_anodyne_extensions = MorphismProperty.respects_iso
-
-  instance pub is_multiplicative_inner_anodyne_extensions {ℓ} :
-      MorphismProperty.IsMultiplicative (inner_anodyne_extensions {ℓ})
-  unfolding inner_anodyne_extensions
-  is_multiplicative_inner_anodyne_extensions =
-      MorphismProperty.llp_is_multiplicative inner_fibrations
-
-  instance pub is_stable_under_transfinite_composition_inner {ℓ κ} :
-      MorphismProperty.IsStableUnderTransfiniteComposition {ℓ + 1, ℓ, κ} inner_anodyne_extensions
-  unfolding inner_anodyne_extensions
-  is_stable_under_transfinite_composition_inner =
-      MorphismProperty.is_stable_under_transfinite_composition_llp _
-
-  instance pub is_stable_under_retracts_inner_anodyne {ℓ} :
-      MorphismProperty.IsStableUnderRetracts (inner_anodyne_extensions {ℓ})
-  unfolding inner_anodyne_extensions
-  is_stable_under_retracts_inner_anodyne = MorphismProperty.llp_is_stable_under_retracts _
-
-  instance pub is_stable_under_coproducts_inner_anodyne {ℓ κ} :
-      MorphismProperty.IsStableUnderCoproducts {ℓ + 1, ℓ, κ} inner_anodyne_extensions
-  unfolding inner_anodyne_extensions
-  is_stable_under_coproducts_inner_anodyne = MorphismProperty.is_stable_under_coproducts_llp _
-
-  pub inner_anodyne_extensions-of_IsIso {ℓ} :
-      {X Y : SSet {ℓ}} (f : X ⟹ Y) ⦃isof : IsIso f⦄ → El (inner_anodyne_extensions X Y f)
-  inner_anodyne_extensions-of_IsIso f = MorphismProperty.of_IsIso inner_anodyne_extensions f
-
-  pub inner_anodyne_extensions-eq-llp-rlp {ℓ} :
-      inner_anodyne_extensions {ℓ}
-      ≡ MorphismProperty.llp (MorphismProperty.rlp inner_horn_inclusions)
-  unfolding inner_anodyne_extensions inner_fibrations
-  inner_anodyne_extensions-eq-llp-rlp = refl
-
-  pub inner_anodyne_extensions-horn-ι {ℓ} :
-      {n : ℕ} {i : Fin (n + 1)} (h0 : #' 0 < i) (hn : i < Fin.last n)
+  pub prod_std_simplex-inner_anodyne_extensions-union_prod-ι {ℓ} :
+      {m : ℕ} (k : Fin (m + 2)) (h0 : #' 0 < k) (hn : k < Fin.last (m + 1)) (n : ℕ)
       → El (
           inner_anodyne_extensions {ℓ}
-            (Subcomplex.to_sset (horn n i))
-            Δ⟨ n ⟩
-            (Subcomplex.ι (horn n i)))
-  unfolding ◌≤ᵖ◌
-  inner_anodyne_extensions-horn-ι h0 hn = rw (inner_anodyne_extensions-eq-llp-rlp {ℓ}) (
-      MorphismProperty.le-llp-rlp inner_horn_inclusions
-      ⬝ _
-      ⬝ _
-      ⬝ _
-      ⬝ horn-ι-mem-inner_horn_inclusions h0 hn)
+            (Subcomplex.to_sset (Subcomplex.union_prod (horn (m + 1) k) (boundary n)))
+            (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Δ⟨ m + 1 ⟩ Δ⟨ n ⟩)
+            (Subcomplex.ι (Subcomplex.union_prod (horn (m + 1) k) (boundary n))))
+  unfolding ◌<ᵖ◌
+  prod_std_simplex-inner_anodyne_extensions-union_prod-ι {m} k h0 hn n =
+      obtain (Fin.eq-cast_succ_of_ne-last (Fin.ne-last_of_lt {b = Fin.last (m + 1)} hn))
+        λ (k' : Fin (m + 1)) h.
+          subst
+            (λ x. El (
+              inner_anodyne_extensions _ _
+                (Subcomplex.ι (Subcomplex.union_prod (horn (m + 1) x) (boundary n)))))
+            h
+            let h1 : 0 < k'.val = subst (λ x. #' 0 < x) (sym h) h0 in
+              obtain (Fin.eq-succ_of_ne-zero (Fin.ne-zero_of_lt {a = #' 0} h1)) λ (j : Fin m) e.
+                subst
+                  (λ y. El (
+                    inner_anodyne_extensions _ _ (
+                      Subcomplex.ι
+                        (Subcomplex.union_prod (horn (m + 1) (Fin.cast_succ y)) (boundary n)))))
+                  (sym e)
+                  (Subcomplex.Pairing.inner_anodyne_extensions
+                    (prod_std_simplex-pairing (Fin.succ (Fin.cast_succ j)) n)
+                    ⦃innerP = prod_std_simplex-is_inner_pairing_succ j n⦄)
 
-  pub inner_anodyne_extensions-le {ℓ} : inner_anodyne_extensions {ℓ} ≤ anodyne_extensions
-  inner_anodyne_extensions-le =
-      rw (anodyne_extensions-eq-llp-rlp {ℓ}, inner_anodyne_extensions-eq-llp-rlp {ℓ})
-        ((MorphismProperty.le-llp_iff_le-rlp _ _).1 (
-          rw MorphismProperty.rlp-llp-rlp
-            (Antitone.unfold MorphismProperty.Antitone-rlp _ _ inner_horn_inclusions-le-J)))
+  pub mod InnerFibration where
+    pub pullback_obj_obj_π {ℓ} :
+        {X₁ Y₁ E B : SSet {ℓ}} {i : X₁ ⟹ Y₁} {p : E ⟹ B} ⦃monoi : Mono i⦄ ⦃ifp : InnerFibration p⦄
+        (sq₁₃ : Functor.PullbackObjObj
+          (MonoidalClosed.internal_hom SSetᶜ ⦃mcC = FunctorToTypes.monoidal_closed⦄)
+          i p)
+        → InnerFibration sq₁₃.π
+    unfolding MorphismProperty.llp MorphismProperty.of_homs MorphismProperty.rlp
+        inner_anodyne_extensions inner_fibrations inner_horn_inclusions model_category_quillen-I
+    pullback_obj_obj_π {X₁} {Y₁} {i} {p} ⦃monoi⦄ ⦃ifp⦄ sq₁₃ =
+        (iff sq₁₃.π).1 (in_all₃ λ X Y g. in_all λ hg. Prf.ind (λ d. enc (go X Y g d)) hg)
+      where
+        sq12 : (m : ℕ) (k : Fin (m + 2))
+            → Functor.PushoutObjObj
+                (MonoidalCategory.curried_tensor (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝))
+                i
+                (Subcomplex.ι (horn (m + 1) k))
+        sq12 m k =
+            Functor.PushoutObjObj.of_has_pushout _ i _
+              ⦃pusFf₁ = HasPushout.of
+                ⦃of = HasColimitsOfShape.has_colimit ⦃𝒥 = WidePushoutShape.category⦄
+                  ⦃i = FunctorCategory.functor_category_has_colimits_of_shape
+                    ⦃𝒥 = WidePushoutShape.category⦄ ⦃cosJC = Types.has_pushouts_type⦄⦄
+                  (Limits.span _ _)⦄⦄
 
-  instance pub is_small_inner_horn_inclusions {ℓ} :
-      MorphismProperty.IsSmall {ℓ + 1, ℓ, ℓ} inner_horn_inclusions
-  is_small_inner_horn_inclusions =
-      let instance i = univ_le_of_max {0, ℓ} in
-      rw (inner_horn_inclusions-eq-i_sup {ℓ})
-        (MorphismProperty.is_small_i_sup _ ⦃smallW = λ n. MorphismProperty.is_small_of_homs _⦄)
+        sq13' : (m : ℕ) (k : Fin (m + 2)) {E' B' : SSet {ℓ}} (p' : E' ⟹ B')
+            → Functor.PullbackObjObj
+                (MonoidalClosed.internal_hom
+                  (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                  ⦃mcC = FunctorToTypes.monoidal_closed {0, 0, ℓ}⦄)
+                (Subcomplex.ι (horn (m + 1) k))
+                p'
+        sq13' m k p' =
+            Functor.PullbackObjObj.of_has_pullback _ _ p'
+              ⦃pulGX₁ = HasPullback.of
+                ⦃of = HasLimitsOfShape.has_limit ⦃𝒥 = WidePullbackShape.category⦄
+                  ⦃i = FunctorCategory.functor_category_has_limits_of_shape
+                    ⦃𝒥 = WidePullbackShape.category⦄
+                    ⦃losJC = let instance u = univ_le_of_max {0, ℓ} in
+                      Types.has_limits_of_shape ⦃𝒥 = WidePullbackShape.category⦄⦄⦄
+                  (cospan _ _)⦄⦄
 
-  instance pub is_cardinal_for_small_object_argument_inner {ℓ} :
-      MorphismProperty.IsCardinalForSmallObjectArgument {ℓ + 1, ℓ, ℓ} inner_horn_inclusions ℵ₀
-        ⦃hκ = Cardinal.Fact-IsRegular-aleph0⦄ ⦃oκ = Cardinal.order_bot_aleph0_ord_to_type⦄
-  is_cardinal_for_small_object_argument_inner =
-      let ω_type = Ordinal.ToType (Cardinal.ord ℵ₀) in
-      let F = IsFinitelyPresentable (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) in
-      record {
-        is_small' = is_small_inner_horn_inclusions;
-        locally_small' = locally_small_of_univ_le SSet;
-        has_pushouts' = has_colimits_of_shape_wide_pushout_shape SSet WalkingPair;
-        has_coproducts' = dec (
-            in_all λ J.
-              let instance cJ = J.coded in
-              enc (SimplicialObject.has_colimits_of_shape (U {ℓ}) {J = Discrete J.carrier}));
-        has_iteration_of_shape' = Functor.has_iteration_of_shape ω_type (U) (SimplexCategory ᵒᵖ);
-        preserves_colimit' = λ A _ _ _ _ hi _ hf.
-            let this : F A =
-              obtain (simp (inner_horn_inclusions-eq-i_sup, MorphismProperty.i_sup_iff _) at hi)
-                λ n.
-                  MorphismProperty.of_homs-rec {motive = λ A _ _ _. F A}
-                    λ i. Finite.is_finitely_presentable (Subcomplex.to_sset (horn (n + 2) i.0)) in
-            ((preserves_filtered_colimits_of_size_coyoneda A
-                  ⦃fpX = this⦄).preserves_filtered_colimits
-                ⟨ ω_type ⟩ (Preorder.small_category ω_type)
-                (is_filtered_of_directed_le_nonempty ω_type)).preserves_colimit
-              hf.F;
-      }
+        lift_b :
+            (m : ℕ) (k : Fin (m + 2)) (h0 : #' 0 < k) (hn : k < Fin.last (m + 1)) {E' B' : SSet {ℓ}}
+            (p' : E' ⟹ B') (hp' : El (inner_fibrations E' B' p')) (n : ℕ)
+            → HasLiftingProperty (Subcomplex.ι (boundary n)) (sq13' m k p').π
+        lift_b m k h0 hn p' hp' n =
+            (ParametrizedAdjunction.HasLiftingProperty-iff
+                (MonoidalClosed.internal_hom_adjunction₂ (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                  ⦃mcC = FunctorToTypes.monoidal_closed {0, 0, ℓ}⦄)
+                (Subcomplex.union_prod-pushout_obj_obj (horn (m + 1) k) (boundary n))
+                (sq13' m k p')).0
+              let h : HasLiftingProperty
+                    (Subcomplex.ι (Subcomplex.union_prod (horn (m + 1) k) (boundary n))) p' =
+                  dec (
+                    prod_std_simplex-inner_anodyne_extensions-union_prod-ι k h0 hn n
+                    ⬝ _
+                    ⬝ _
+                    ⬝ p'
+                    ⬝ hp') in
+                subst (λ f. HasLiftingProperty f p')
+                  (sym (Subcomplex.union_prod-pushout_obj_obj-ι (horn (m + 1) k) (boundary n))) h
 
-  instance pub has_small_object_argument_inner_horn {ℓ} :
-      MorphismProperty.HasSmallObjectArgument {ℓ + 1, ℓ, ℓ} inner_horn_inclusions
-  has_small_object_argument_inner_horn =
-      let instance i = Cardinal.Fact-IsRegular-aleph0 {ℓ} in
-      let instance j = Cardinal.order_bot_aleph0_ord_to_type {ℓ} in
-      MorphismProperty.HasSmallObjectArgument.mk
-        (in_ex ℵ₀ (in_ex (enc i) (in_ex j (enc (is_cardinal_for_small_object_argument_inner {ℓ})))))
+        go_b :
+            (m : ℕ) (k : Fin (m + 2)) (h0 : #' 0 < k) (hn : k < Fin.last (m + 1)) {E' B' : SSet {ℓ}}
+            (p' : E' ⟹ B') (hp' : El (inner_fibrations E' B' p')) (X Y : SSet {ℓ}) (g : X ⟹ Y)
+            → MorphismProperty.OfHomsᴰ {X = λ n. Subcomplex.to_sset (boundary {ℓ} n)}
+                {Y = λ n. (std_simplex {ℓ}).obj (record { len = n })}
+                (λ (n : ℕ). Subcomplex.ι (boundary n))
+                X Y g
+            → HasLiftingProperty g (sq13' m k p').π
+        go_b m k h0 hn p' hp' _ _ _ (MorphismProperty.of_homs-mkᴰ n) = lift_b m k h0 hn p' hp' n
 
-  pub inner_anodyne_extensions-eq-retracts-transfinite_compositions {ℓ} :
-      inner_anodyne_extensions {ℓ}
-      ≡ MorphismProperty.retracts (
-          MorphismProperty.transfinite_compositions {ℓ + 1, ℓ, ℓ} (
-            MorphismProperty.pushouts
-              (MorphismProperty.coproducts {ℓ + 1, ℓ, ℓ} inner_horn_inclusions)))
-  inner_anodyne_extensions-eq-retracts-transfinite_compositions =
-      inner_anodyne_extensions-eq-llp-rlp ∙ MorphismProperty.llp-rlp_of_HasSmallObjectArgument _
+        Ilift :
+            (m : ℕ) (k : Fin (m + 2)) (h0 : #' 0 < k) (hn : k < Fin.last (m + 1)) {E' B' : SSet {ℓ}}
+            (p' : E' ⟹ B') (hp' : El (inner_fibrations E' B' p'))
+            → El (MorphismProperty.rlp model_category_quillen-I _ _ (sq13' m k p').π)
+        Ilift m k h0 hn p' hp' =
+            in_all₃ λ X Y g. in_all λ hg. Prf.ind (λ d. enc (go_b m k h0 hn p' hp' X Y g d)) hg
 
-  pub inner_anodyne_extensions-eq-retracts-transfinite_compositions_of_shape {ℓ} :
-      inner_anodyne_extensions {ℓ}
-      ≡ MorphismProperty.retracts (
-          MorphismProperty.transfinite_compositions_of_shape
-            (MorphismProperty.pushouts
-              (MorphismProperty.coproducts {ℓ + 1, ℓ, ℓ} inner_horn_inclusions))
-            ℕ)
-  inner_anodyne_extensions-eq-retracts-transfinite_compositions_of_shape =
-      rw (inner_anodyne_extensions-eq-llp-rlp {ℓ})
-        (SmallObject.llp-rlp_of_IsCardinalForSmallObjectArgument-aleph0 inner_horn_inclusions)
+        mono_lp :
+            (m : ℕ) (k : Fin (m + 2)) (h0 : #' 0 < k) (hn : k < Fin.last (m + 1)) {E' B' : SSet {ℓ}}
+            (p' : E' ⟹ B') (hp' : El (inner_fibrations E' B' p'))
+            → HasLiftingProperty i (sq13' m k p').π
+        mono_lp m k h0 hn p' hp' = dec (
+            subst (λ P. El (P _ _ (sq13' m k p').π)) (sym rlp-monomorphisms)
+              (Ilift m k h0 hn p' hp')
+            ⬝ X₁
+            ⬝ Y₁
+            ⬝ i
+            ⬝ enc monoi)
 
-  -- In the category of simplicial sets, a strong *inner* anodyne extension is a morphism
-  -- which belongs to the closure of *inner* horn inclusions by pushouts, coproducts,
-  -- transfinite compositions (but not by retracts). We define this class here
-  -- by saying that `f : X ⟶ Y` is a strong inner anodyne extension if `f` is a monomorphism
-  -- and there exists a regular, *inner* pairing (in the sense of Moss) for the subcomplex
-  -- `SSet.Subcomplex.range f` of `Y`.
-  unfoldable pub strong_inner_anodyne_extensions {ℓ} : MorphismProperty ((SSetᶜ {ℓ}) ˢᵗ)
-  strong_inner_anodyne_extensions _ _ f =
-      Monoᵖ f
-      ∧ᵖ ∃₂ᵖ
-          λ (P : Subcomplex-Pairing (Subcomplex.range f))
-              (x : El (Subcomplex.Pairing.IsRegularᵖ P)).
-            let instance ix = Subcomplex.Pairing.IsRegular.dec P x in Subcomplex.Pairing.IsInnerᵖ P
+        anod2 :
+            (m : ℕ) (k : Fin (m + 2)) (h0 : #' 0 < k) (hn : k < Fin.last (m + 1)) {E' B' : SSet {ℓ}}
+            (p' : E' ⟹ B') (hp' : El (inner_fibrations E' B' p'))
+            → HasLiftingProperty (sq12 m k).ι p'
+        anod2 m k h0 hn p' hp' =
+            (HasLiftingProperty.iff_of_Arrow-iso_left
+                (Arrow.iso_mk (Iso.refl _ _)
+                  (BraidedCategory-braiding (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) _ _)
+                  (in_eq (
+                    Category.id-comp _
+                    ∙ Functor.PushoutObjObj.flip_tensor-ι (sq12 m k)
+                    ∙ ap
+                        (λ h.
+                          ◌≫◌ ⦃catC = (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝).to_category_struct⦄
+                            (sq12 m k).ι h)
+                        (sym (
+                          SymmetricCategory.braiding-swap-eq-inv-braiding
+                            ⦃symC = CartesianMonoidalCategory.to_symmetric_category⦄ _ _)))))
+                p').1
+              ((ParametrizedAdjunction.HasLiftingProperty-iff
+                  (MonoidalClosed.internal_hom_adjunction₂ (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                    ⦃mcC = FunctorToTypes.monoidal_closed {0, 0, ℓ}⦄)
+                  (Functor.PushoutObjObj.flip_tensor (sq12 m k)) (sq13' m k p')).1
+                (mono_lp m k h0 hn p' hp'))
 
-  pub strong_inner_anodyne_extensions-mono {ℓ} :
-      {X Y : SSet {ℓ}} {f : X ⟹ Y} (hf : El (strong_inner_anodyne_extensions X Y f)) → Mono f
-  unfolding strong_inner_anodyne_extensions
-  strong_inner_anodyne_extensions-mono hf = dec (hf ⬝₀)
+        main : (m : ℕ) (k : Fin (m + 2)) (h0 : #' 0 < k) (hn : k < Fin.last (m + 1))
+            → HasLiftingProperty (Subcomplex.ι (horn (m + 1) k)) sq₁₃.π
+        main m k h0 hn =
+            (ParametrizedAdjunction.HasLiftingProperty-iff
+                (MonoidalClosed.internal_hom_adjunction₂ (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝)
+                  ⦃mcC = FunctorToTypes.monoidal_closed {0, 0, ℓ}⦄)
+                (sq12 m k) sq₁₃).0
+              (anod2 m k h0 hn p ((iff p).0 ifp))
 
-  pub strong_inner_anodyne_extensions-le-strong_anodyne_extensions {ℓ} :
-      strong_inner_anodyne_extensions {ℓ} ≤ strong_anodyne_extensions
-  unfolding strong_inner_anodyne_extensions strong_anodyne_extensions ◌≤ᵖ◌
-  strong_inner_anodyne_extensions-le-strong_anodyne_extensions = in_all₄ λ X Y f h.
-      in_and (h ⬝₀) (obtain (out_ex (h ⬝₁)) λ P hx. in_ex P (obtain (out_ex hx) λ x _. x))
+        go : (X Y : SSet {ℓ}) (g : X ⟹ Y) → InnerHornInclusionsᴰ X Y g → HasLiftingProperty g sq₁₃.π
+        go _ _ _ (inner_horn_inclusions-introᴰ n k h0 hn) = main (n + 1) k h0 hn
 
-  pub mod Subcomplex where
-    pub mod Pairing where
-      pub strong_inner_anodyne_extensions {ℓ} :
-          {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A) ⦃h₁ : IsRegular P⦄
-          ⦃h₂ : IsInner P⦄
-          → El (SSet.strong_inner_anodyne_extensions (to_sset A) X (ι A))
-      unfolding SSet.strong_inner_anodyne_extensions
-      strong_inner_anodyne_extensions {X} {A} P =
-          let e = Iso.refl (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝) X in
-          let h : preimage A e.hom ≡ range (ι A) = simp (preimage-id {ℓ}, Subfunctor.range-ι) in
-          let instance ih₁ = is_proper P e (in_eq h) in
-          in_and (enc (mono_ι A)) (
-            in_ex (of_iso P e (in_eq h))
-              (in_ex (enc (is_regular P e (in_eq h))) (enc (is_inner P e (in_eq h)))))
+  pub inner_anodyne_extensions-pushout_obj_obj_ι {ℓ} :
+      {X₁ X₂ Y₁ Y₂ : SSet {ℓ}} {i : X₁ ⟹ Y₁} {j : X₂ ⟹ Y₂}
+      (sq₁₂ : Functor.PushoutObjObj (MonoidalCategory.curried_tensor (SSetᶜ {ℓ})) i j)
+      ⦃monoi : Mono i⦄ (hj : El (inner_anodyne_extensions X₂ Y₂ j))
+      → El (
+          inner_anodyne_extensions sq₁₂.pt
+            (((MonoidalCategory.curried_tensor (SSetᶜ {ℓ})).obj Y₁).obj Y₂)
+            sq₁₂.ι)
+  unfolding MorphismProperty.llp inner_anodyne_extensions
+  inner_anodyne_extensions-pushout_obj_obj_ι {X₁} {Y₁} {i} sq₁₂ hj =
+      let instance k = univ_le_of_max {0, ℓ} in
+      let instance l = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+      in_all₄ λ E B p hp.
+        enc
+          let G = MonoidalClosed.internal_hom (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) in
+            let s =
+              Functor.PullbackObjObj.of_has_pullback G i p
+                ⦃pulGX₁ = recode (
+                  functor_category_has_limit ⦃𝒥 = _⦄
+                    (cospan (G.obj (X₁ ᵒᵖ₀) $₁ p) ((⇓ (G $₁ i ᵒᵖ₁)).app B)))⦄ in
+            (ParametrizedAdjunction.HasLiftingProperty-iff
+                (MonoidalClosed.internal_hom_adjunction₂ _) sq₁₂ s).1
+              (dec (
+                hj
+                ⬝ (G.obj (Y₁ ᵒᵖ₀)).obj E
+                ⬝ s.pt
+                ⬝ s.π
+                ⬝ (simp (← InnerFibration.iff) (
+                    InnerFibration.pullback_obj_obj_π ⦃ifp = simp (← InnerFibration.iff) at hp⦄
+                      s))))
 
-  pub strong_inner_anodyne_extensions-ι_iff {ℓ} : {X : SSet {ℓ}} (A : Subcomplex X)
-      → El (strong_inner_anodyne_extensions (Subcomplex.to_sset A) X (Subcomplex.ι A))
-        ↔ ∃₂ λ (P : Subcomplex-Pairing A) (x : El (Subcomplex.Pairing.IsRegularᵖ P)).
-          let instance ix = Subcomplex.Pairing.IsRegular.dec P x in Subcomplex.Pairing.IsInner P
-  unfolding strong_inner_anodyne_extensions
-  strong_inner_anodyne_extensions-ι_iff A =
-      (λ hA.
-          obtain
-            (out_ex (
-              subst
-                (λ B. El (
-                  ∃₂ᵖ λ (P : Subcomplex-Pairing B) (x : El (Subcomplex.Pairing.IsRegularᵖ P)).
-                    Subcomplex.Pairing.IsInnerᵖ P
-                      ⦃proP = (dec {P = Subcomplex.Pairing.IsRegular P} x).to_is_proper⦄))
-                (Subfunctor.range-ι A) (out_and hA).1))
-            λ P h. obtain (out_ex h) λ w h'. witness₂ P w (dec h'),
-        λ x.
-          obtain₂ x
-            λ P w h. Subcomplex.Pairing.strong_inner_anodyne_extensions P ⦃h₁ = dec w⦄ ⦃h₂ = h⦄)
+  pub inner_anodyne_extensions-pushout_obj_obj_ι' {ℓ} :
+      {X₁ X₂ Y₁ Y₂ : SSet {ℓ}} {i : X₁ ⟹ Y₁} {j : X₂ ⟹ Y₂}
+      (sq₁₂ : Functor.PushoutObjObj (MonoidalCategory.curried_tensor (SSetᶜ {ℓ})) i j)
+      ⦃monoj : Mono j⦄ (hi : El (inner_anodyne_extensions X₁ Y₁ i))
+      → El (
+          inner_anodyne_extensions sq₁₂.pt
+            (((MonoidalCategory.curried_tensor (SSetᶜ {ℓ})).obj Y₁).obj Y₂)
+            sq₁₂.ι)
+  unfolding BinaryFan.IsLimit.lift' BinaryFan.IsLimit.mk BraidedCategory.curried_braiding_nat_iso
+      CartesianMonoidalCategory.lift Types.binary_product_limit
+  inner_anodyne_extensions-pushout_obj_obj_ι' {Y₁} {Y₂} sq₁₂ hi =
+      (MorphismProperty.Arrow.mk-iso_iff inner_anodyne_extensions (
+          Arrow.iso_mk (Iso.refl _ _) (β_ Monoidal.functor_category_braided Y₂ Y₁)
+            unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe in in_refl)).0
+        (inner_anodyne_extensions-pushout_obj_obj_ι (Functor.PushoutObjObj.flip_tensor sq₁₂) hi)
 
-  pub mod Subcomplex where
-    pub mod Pairing where
-      pub inner_anodyne_extensions {ℓ} :
-          {X : SSet {ℓ}} {A : Subcomplex X} (P : Subcomplex-Pairing A) ⦃regP : IsRegular P⦄
-          ⦃innerP : IsInner P⦄
-          → El (SSet.inner_anodyne_extensions (to_sset A) X (ι A))
-      unfolding MorphismProperty.transfinite_compositions_of_shape RankFunction.Cell.index ◌≤ᵖ◌
-      inner_anodyne_extensions P =
-          let F = rank_function P in
-          let R = RankFunction.relative_cell_complex F in
-          (unfold ◌≤ᵖ◌ in
-            MorphismProperty.transfinite_compositions_of_shape-le SSet.inner_anodyne_extensions ℕ
-              ⦃sutcosWJ = mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty.IsStableUnderTransfiniteComposition-is_stable_under_transfinite_composition_of_shape
-                ⦃i = is_stable_under_transfinite_composition_inner⦄ ℕ⦄)
-          ⬝ _
-          ⬝ _
-          ⬝ _
-          ⬝ Nonempty.intro (record {
-            to_transfinite_composition_of_shape = R.to_transfinite_composition_of_shape;
-            map_mem' = λ j hj.
-                (unfold ◌≤ᵖ◌ in
-                  (MorphismProperty.pushouts-le_iff
-                      ⦃succQ = is_stable_under_cobase_change_inner_anodyne⦄).1
-                    ((MorphismProperty.coproducts-le_iff
-                        ⦃sucQ = is_stable_under_coproducts_inner_anodyne⦄).1
-                      ((MorphismProperty.of_homs-le_iff (RankFunction.basic_cell F j)
-                          SSet.inner_anodyne_extensions).1
-                        λ c.
-                          inner_anodyne_extensions-horn-ι
-                            (Fin.pos_iff_ne-zero.1 (IsInner.ne-zero c.s in_refl))
-                            (Fin.lt-last_iff_ne-last.1 (IsInner.ne-last c.s in_refl)))))
-                ⬝ _
-                ⬝ _
-                ⬝ _
-                ⬝ AttachCells.pushouts-coproducts (RelativeCellComplex-attach_cells R j hj);
-          })
+  mod _ {ℓ} {X Y : SSet {ℓ}} (A : Subcomplex X) (B : Subcomplex Y) where
+    pub inner_anodyne_extensions-union_prod-ι :
+        (hB : El (inner_anodyne_extensions (Subcomplex.to_sset B) Y (Subcomplex.ι B)))
+        → El (
+            inner_anodyne_extensions
+              (Subcomplex.to_sset (Subcomplex.union_prod A B))
+              (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) X Y)
+              (Subcomplex.ι (Subcomplex.union_prod A B)))
+    inner_anodyne_extensions-union_prod-ι hB =
+        inner_anodyne_extensions-pushout_obj_obj_ι (Subcomplex.union_prod-pushout_obj_obj A B) hB
 
-  instance pub respects_iso_strong_inner_anodyne_extensions {ℓ} :
-      MorphismProperty.RespectsIso (strong_inner_anodyne_extensions {ℓ})
-  unfolding strong_inner_anodyne_extensions
-  respects_iso_strong_inner_anodyne_extensions =
-      MorphismProperty.Respects.mk
-        ⦃to_respects_left = MorphismProperty.RespectsLeft.mk λ X Y Z i hi f hf.
-          let instance ii = dec {P = IsIso i} hi in
-          let instance mf = dec {P = Mono f} (hf ⬝₀) in
-          in_and (enc (mono_comp i f)) (
-            obtain (out_ex (hf ⬝₁)) λ P h. obtain (out_ex h) λ r inn.
-              let e : Z ≅ᶠ Z = Iso.refl _ Z in
-              let hA : Subcomplex.preimage (Subcomplex.range f) e.hom ≡ Subcomplex.range (i ≫ f) =
-                Subcomplex.preimage-id (Subcomplex.range f)
-                ∙ sym (
-                    Subcomplex.range-comp i f
-                    ∙ ap (λ A. Subcomplex.image A f) (Subcomplex.range-eq-top i)
-                    ∙ Subcomplex.image-top f) in
-              let instance rr = dec {P = Subcomplex.Pairing.IsRegular P} r in
-              let instance ri = dec {P = Subcomplex.Pairing.IsInner P} inn in
-              in_ex (Subcomplex.Pairing.of_iso P e (in_eq hA)) (
-                in_ex (enc (Subcomplex.Pairing.is_regular P e (in_eq hA)))
-                  (enc (Subcomplex.Pairing.is_inner P e (in_eq hA)))))⦄
-        ⦃to_respects_right = MorphismProperty.RespectsRight.mk λ X Y Z i hi f hf.
-          let instance ii = dec {P = IsIso i} hi in
-          let instance mf = dec {P = Mono f} (hf ⬝₀) in
-          in_and (enc (mono_comp f i)) (
-            obtain (out_ex (hf ⬝₁)) λ P h. obtain (out_ex h) λ r inn.
-              let e : Z ≅ᶠ Y = Iso.symm (as_iso i) in
-              let hA : Subcomplex.preimage (Subcomplex.range f) e.hom ≡ Subcomplex.range (f ≫ i) =
-                Subcomplex.preimage-inv (Subcomplex.range f) i ∙ sym (Subcomplex.range-comp f i) in
-              let instance rr = dec {P = Subcomplex.Pairing.IsRegular P} r in
-              let instance ri = dec {P = Subcomplex.Pairing.IsInner P} inn in
-              in_ex (Subcomplex.Pairing.of_iso P e (in_eq hA)) (
-                in_ex (enc (Subcomplex.Pairing.is_regular P e (in_eq hA)))
-                  (enc (Subcomplex.Pairing.is_inner P e (in_eq hA)))))⦄
+    pub inner_anodyne_extensions-union_prod-ι' :
+        (hA : El (inner_anodyne_extensions (Subcomplex.to_sset A) X (Subcomplex.ι A)))
+        → El (
+            inner_anodyne_extensions
+              (Subcomplex.to_sset (Subcomplex.union_prod A B))
+              (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) X Y)
+              (Subcomplex.ι (Subcomplex.union_prod A B)))
+    inner_anodyne_extensions-union_prod-ι' hA =
+        inner_anodyne_extensions-pushout_obj_obj_ι' (Subcomplex.union_prod-pushout_obj_obj A B) hA
 
-  pub strong_inner_anodyne_extensions-le-inner_anodyne_extensions {ℓ} :
-      strong_inner_anodyne_extensions {ℓ} ≤ inner_anodyne_extensions
-  unfolding strong_inner_anodyne_extensions ◌≤ᵖ◌
-  strong_inner_anodyne_extensions-le-inner_anodyne_extensions = in_all₄ λ _ _ f a.
-      let (l, r) = out_and a in
-      obtain₂ (dec r) λ P w h. rw (← Subfunctor.to_range-ι f) (
-        MorphismProperty.comp-mem {ℓ + 1, ℓ} inner_anodyne_extensions _ _
-          (inner_anodyne_extensions-of_IsIso _
-            ⦃isof = Subcomplex.is_iso_to_range f ⦃monof = dec l⦄⦄)
-          (Subcomplex.Pairing.inner_anodyne_extensions P ⦃regP = dec w⦄ ⦃innerP = h⦄))
+  mod _ {ℓ} {X Y : SSet {ℓ}} {f : X ⟹ Y} (hf : El (inner_anodyne_extensions X Y f))
+      (Z : SSet {ℓ}) where
+    pub inner_anodyne_extensions-whisker_right : El (
+        inner_anodyne_extensions
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) X Z)
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Y Z)
+          (f ▷ Z))
+    inner_anodyne_extensions-whisker_right =
+        let 𝒮 = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {ℓ} ⌝ in
+        inner_anodyne_extensions-pushout_obj_obj_ι'
+          (Functor.PushoutObjObj.of_is_initial_right (MonoidalCategory.curried_tensor 𝒮) f
+            (initial-to 𝒮 Z)
+            ⦃pcosFX₁ = Functor.Monoidal.preserves_colimits_of_shape_tensor_left
+              ⦃pcosK = λ X.
+                let instance iX = preserves_colimits_tensor_left ⦃𝒞 = types {ℓ}⦄ X in
+                PreservesFiniteColimits-preserves_finite_colimits (Discrete (PEmpty {0}))⦄
+              {F = X}⦄
+            ⦃pcosFY₁ = Functor.Monoidal.preserves_colimits_of_shape_tensor_left
+              ⦃pcosK = λ X.
+                let instance iX = preserves_colimits_tensor_left ⦃𝒞 = types {ℓ}⦄ X in
+                PreservesFiniteColimits-preserves_finite_colimits (Discrete (PEmpty {0}))⦄
+              {F = Y}⦄
+            (initial_is_initial 𝒮))
+          ⦃monoj = Initial.mono_to Z ⦃mcC = FunctorToTypes.monoidal_closed {0, 0, ℓ}⦄⦄ hf
+
+    pub inner_anodyne_extensions-whisker_left : El (
+        inner_anodyne_extensions
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Z X)
+          (MonoidalCategory.tensor_obj (SSetᶜ {ℓ}) Z Y)
+          (Z ◁ f))
+    inner_anodyne_extensions-whisker_left =
+        let instance iX = FunctorToTypes.closed X in
+        let instance iX' = ihom-is_left_adjoint_tensor_right {ℓ + 1, ℓ} X in
+        let instance iY = FunctorToTypes.closed Y in
+        let instance iY' = ihom-is_left_adjoint_tensor_right {ℓ + 1, ℓ} Y in
+        let instance i = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+        inner_anodyne_extensions-pushout_obj_obj_ι
+          (Functor.PushoutObjObj.of_is_initial_left (MonoidalCategory.curried_tensor _)
+            (initial-to _ Z) f (initial_is_initial _))
+          hf
+
+  instance pub inner_fibration_map_ihom {ℓ} :
+      {E B X : SSet {ℓ}} (p : E ⟹ B) ⦃ifp : InnerFibration p⦄
+      → let instance iX = FunctorToTypes.closed X in InnerFibration (ihom (SSetᶜ {ℓ}) X $₁ p)
+  inner_fibration_map_ihom {E} {B} {X} p =
+      let instance i = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+      InnerFibration.pullback_obj_obj_π (
+        Functor.PullbackObjObj.of_is_initial (MonoidalClosed.internal_hom _) (initial-to _ X) p
+          (initial_is_initial _))
+
+  instance pub inner_fibration_app_pre {ℓ} :
+      {A B : SSet {ℓ}} (i : A ⟹ B) ⦃monoi : Mono i⦄ (X : SSet {ℓ}) ⦃quaX : Quasicategory X⦄
+      → let instance iB = FunctorToTypes.closed B in
+        let instance iA = FunctorToTypes.closed A in
+        InnerFibration ((⇓ (MonoidalClosed.pre i)).app X)
+  inner_fibration_app_pre {A} {B} i X =
+      let instance j = FunctorToTypes.monoidal_closed {0, 0, ℓ} {C = SimplexCategory ᵒᵖ} in
+      let instance iA = MonoidalClosed.is_right_adjoint_obj_opposite {ℓ + 1, ℓ} (A ᵒᵖ₀) in
+      let instance iB = MonoidalClosed.is_right_adjoint_obj_opposite {ℓ + 1, ℓ} (B ᵒᵖ₀) in
+      InnerFibration.pullback_obj_obj_π (
+        Functor.PullbackObjObj.of_is_terminal
+          (MonoidalClosed.internal_hom (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝)) i
+          (terminal-from (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) X)
+          (terminal_is_terminal (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝)))
+
+  instance pub quasicategory_obj_ihom_terminal {ℓ} : (A : SSet {ℓ})
+      → Quasicategory ((ihom SSetᶜ A ⦃cloA = FunctorToTypes.closed A⦄).obj (⊤_ SSetᶜ))
+  quasicategory_obj_ihom_terminal A =
+      let S = ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝ in
+      let instance c = FunctorToTypes.closed A in
+      let instance r = ihom-is_right_adjoint {ℓ + 1, ℓ} A in
+      let instance h =
+        IsIso.of_IsTerminal (IsTerminal.is_terminal_obj (ihom S A) (⊤_ S) (terminal_is_terminal S))
+          (terminal_is_terminal S) (terminal-from S ((ihom S A).obj (⊤_ S))) in
+      quasicategory _
+
+  instance pub quasicategory_obj_ihom {ℓ} : {A X : SSet {ℓ}} ⦃quaX : Quasicategory X⦄
+      → Quasicategory ((ihom SSetᶜ A ⦃cloA = FunctorToTypes.closed A⦄).obj X)
+  quasicategory_obj_ihom {A} {X} =
+      Quasicategory.of_InnerFibration
+        (ihom _ A ⦃cloA = FunctorToTypes.closed A⦄ $₁ terminal-from _ X)
+        ⦃ifp = inner_fibration_map_ihom (terminal-from _ X) ⦃ifp = inner_fibration_from⦄⦄
 
 pub from SSet use
-    is_stable_under_cobase_change_inner_anodyne as SSet-is_stable_under_cobase_change_inner_anodyne,
-    respects_iso_inner_anodyne_extensions as SSet-respects_iso_inner_anodyne_extensions,
-    is_multiplicative_inner_anodyne_extensions as SSet-is_multiplicative_inner_anodyne_extensions,
-    is_stable_under_transfinite_composition_inner as SSet-is_stable_under_transfinite_composition_inner,
-    is_stable_under_retracts_inner_anodyne as SSet-is_stable_under_retracts_inner_anodyne,
-    is_stable_under_coproducts_inner_anodyne as SSet-is_stable_under_coproducts_inner_anodyne,
-    is_small_inner_horn_inclusions as SSet-is_small_inner_horn_inclusions,
-    is_cardinal_for_small_object_argument_inner as SSet-is_cardinal_for_small_object_argument_inner,
-    has_small_object_argument_inner_horn as SSet-has_small_object_argument_inner_horn,
-    respects_iso_strong_inner_anodyne_extensions as SSet-respects_iso_strong_inner_anodyne_extensions
+    inner_fibration_map_ihom as SSet-inner_fibration_map_ihom,
+    inner_fibration_app_pre as SSet-inner_fibration_app_pre,
+    quasicategory_obj_ihom_terminal as SSet-quasicategory_obj_ihom_terminal,
+    quasicategory_obj_ihom as SSet-quasicategory_obj_ihom

@@ -1,32 +1,34 @@
-# The types of fields that `crates/antt-elab/src/matter/constructor_of_wrong_type.rs` declares
+# The types of fields that `crates/antt-elab/src/matter/expected_function_type.rs` declares
 
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
 
 How to read them: `README.md`.
 
-## `EndsIn`
+## `AtBinder`
 
-Binders of the expected type were peeled for the constructor's missing fields.
+A binder of a λ.
 
-| Field | Type | What it is |
-|---|---|---|
-| `data_type` | `Option<NamedItem>` | the data type that the expected type ends in, where its declaration can be read |
-| `refl_at_a_path` | `bool` | the expected type is a path's, and the constructor is `Prim.refl` |
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `name` | `Name` | a name, or `_` | `written: NamedItem` |
+| `pattern-of-a-record` | `PatternOfARecord` | a record's pattern | none |
+| `tuple-pattern` | `TuplePattern` | a tuple pattern | none |
 
-## `Owners`
+## `LeftOver`
 
-The data types that declare the candidates of a constructor's name, in the order of their whole names; none, if none of them is admitted.
-
-It holds `Vec<NamedItem>`, and the report writes it as that.
-
-## `TheTwoTypes`
-
-Of a pattern's constructor that is none of the type's: the type that is matched on, and the data types to which the candidates do belong.
+The explicit arguments that a call writes beyond what its head takes.
 
 | Field | Type | What it is |
 |---|---|---|
-| `matched_at` | `ShownTerm` | the type that is matched on, as the text has it |
-| `quoted` | `bool` | it is written otherwise than by the data type's bare name: so the sentence quotes it |
-| `belong_to` | `Vec<NamedItem>` | the data types to which the candidates belong, by their names, each once; none where none was admitted |
-| `spelled_alike` | `bool` | one of those is another data type that is spelled as the one that is matched on |
-| `reason` | `Reason` | what of the quoted type's names the text cannot write |
+| `arguments` | `usize` | how many, the one that is refused among them |
+| `head` | `NamedItem` |  |
+
+## `NoArgumentToMatchOn`
+
+What a function type has where an `elim [ … ]` wants an argument to match on.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `at-no-data-type` | `AtNoDataType` | an argument whose type is no data type | `ty: ShownTerm`; `head: HeadKind` |
+| `none` | `None` | no explicit argument: what is left of the type after its implicit arguments, and that type's head form | `rest: ShownTerm`; `head: HeadKind` |
+| `of-a-binder-sort` | `OfABinderSort` | an argument of one of the three sorts that only a binder ranges over | `sort: BinderSort` |

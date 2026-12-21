@@ -2,25 +2,13 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Spelling {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.lean_blocks.crate.given {𝓁} use
-    spelling-spell_firsts-given, spelling-spell_seconds-given
-from Rattle.lean_blocks.specs use SpellsFirstsTo, SpellsSecondsTo
+mod Tokens {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.lean_blocks.crate.given {𝓁} as given
+from Rattle.lean_blocks.specs use Reaches
 from Rattle.lemmas.specs.Base use ◌-◌, ◌≤◌
 
-abbrev pub spelling-spell_firsts : spelling-spell_firsts-given
-spelling-spell_firsts = record {
-  literals = λ now. SpellsFirstsTo now.first now.lengths.now now.firsts.old now.counts.old;
-  literals-measure = λ now. 256 - now.first;
-  lengths = λ now.
-      (256 ≤ now.first) × SpellsFirstsTo now.first now.lengths.now now.firsts.old now.counts.old;
-  lengths-measure = λ now. 512 - now.first;
-}
-
-abbrev pub spelling-spell_seconds : spelling-spell_seconds-given
-spelling-spell_seconds = record {
-  distances = λ now.
-      (1 ≤ now.second)
-      × SpellsSecondsTo now.second now.far.now now.times.old now.less.old now.totals.old;
-  distances-measure = λ now. 31 - now.second;
+abbrev pub impl-Tokens-a-literals : given.impl-Tokens-a-literals-given
+impl-Tokens-a-literals = record {
+  bytes = λ now. Reaches now.self.old now.input.now now.at × (now.at ≤ now.to);
+  bytes-measure = λ now. now.to - now.at;
 }

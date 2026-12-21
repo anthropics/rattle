@@ -1,237 +1,408 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Arithmetic on reals that are known to within an error, with 256 places after the point.
+-- Visits the multiples of d that lie near a polynomial, by searching a band around each of its chords.
 
-from Prim.Native.Nat use max, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Numbers.Elementary use signed
-from RattleFloats.Proofs.Real use rat-mul, rat-sub, rat_mono, rat_reflects, total
-use RattleFloats.Solve.Rat as S
-from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, to_≡, ◌&◌
-from native.Nat use div-add-mod, mod-lt
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.rounding.crate.proofs.Balls use
+    Ball, canceled, center, counts, embedding, floored, lifted, lifted_≡, lowered, real-add,
+    real-mul
+from Rattle.rounding.crate.proofs.Expansions use Expansion
+from Rattle.rounding.crate.proofs.Lines use
+    at_most_quotient, both, line, line_visits, order, otherwise, unless
+from RattleFloats.Proofs.Real use rat-mul, rat_mono
+from RattleFloats.Solve.Real use
+    alike, atom, follows, lin, multiple, of_≡, ring, square, to_≡, ◌&◌, ◌✕◌
+from native.Bool use ltb
+from native.Nat use div-add-mod, le_refl, mod-lt, mul-le-mul_left, mul-le-mul_right
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 from reals.Field.CompleteField use
     In, neg, rat, whole, 𝟘, 𝟙, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌-◌ as ◌-ℝ◌, ◌≤±◌, ◌≤◌ as ◌≤ℝ◌
-from reals.Field.Size use
-    whole-add, whole-mul, whole-pos, whole-suc, whole_mono, whole_nonneg, ≤±-mul, ≤±_cancel
-from reals.Rational.Dec use T
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, whole_part, ℚ, ◌*◌ as ◌*ℚ◌, ◌-◌ as ◌-ℚ◌
-from reals.Rational.RatLaws use <-whole_part, leb→≤, nat_reflects, whole_part-≤, ≤→leb
+from reals.Field.Size use mul_cancel, whole-pos, whole-suc, ≤±-mul, ≤±-zero, ≤±_self
+from reals.Rational.Rat use ◌//◌
+from reals.Rational.RatLaws use //-mul, //_nonneg
 from reals.Solver.Linear use ◌▸◌
-from std.Bool use Bool, cond, false, true
-from std.Logic use inl, inr, ◌⊎◌
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub unit : ℕ
-unit = 0x10000000000000000000000000000000000000000000000000000000000000000
+abbrev pub plus_of : Ball → ℕ
+plus_of b = b.plus
 
-pub record Ball : Type 0 where
-  pub plus : ℕ
-  pub minus : ℕ
-  pub error : ℕ
+abbrev pub minus_of : Ball → ℕ
+minus_of b = b.minus
 
-abbrev pub ball : (plus minus error : ℕ) → Ball
-ball p m e = record { plus = p; minus = m; error = e }
+abbrev pub error_of : Ball → ℕ
+error_of b = b.error
 
-abbrev pub center : Ball → ℝ
-center b = whole b.plus -ℝ whole b.minus
+-- It bounds the divided differences of that order, from 0 to 1.
+abbrev pub moment : (Ball → ℕ) → Expansion → (order : ℕ) → ℕ
+moment _ [] _ = 0
+moment f (b ∷ p) zero = f b + moment f p 0
+moment f (_ ∷ p) (suc k) = moment f p k + moment f p (suc k)
 
-abbrev pub Holds : Ball → ℝ → Type 0
-Holds b x = whole unit *ℝ x -ℝ center b ≤± whole b.error
+-- It leaves out trailing zeros.
+abbrev prepend : ℕ → List ℕ → List ℕ
+prepend zero [] = []
+prepend (suc c) [] = [ suc c ]
+prepend c (next ∷ rest) = c ∷ next ∷ rest
 
-abbrev pub size : Ball → ℕ
-size b = b.plus + b.minus + b.error
+abbrev parts : (Ball → ℕ) → Expansion → List ℕ
+parts _ [] = []
+parts f (b ∷ p) = prepend (f b) (parts f p)
 
--- It is 0 unless the ball is above 0.
-abbrev pub lowest : Ball → ℕ
-lowest b = b.plus - (b.minus + b.error)
+abbrev horner : List ℕ → (i n : ℕ) → ℕ
+horner [] _ _ = 0
+horner (c ∷ rest) i n = c + horner rest i n * i / n
 
-abbrev pub exact : ℕ → Ball
-exact n = ball n 0 0
+-- A polynomial at i / n.
+abbrev Height : Type 0
+Height = (i n : ℕ) → ℕ
 
-abbrev pub opposite : Ball → Ball
-opposite b = ball b.minus b.plus b.error
+-- It is multiplied by its length, so that its slope is whole.
+abbrev chord : (near : ℕ → Bool) (d length up width q left right : ℕ) → Bool
+chord near d length up width q left right =
+    let m = length * d in
+    line 4096 width (λ j _. near (q * length + j)) m (right + m - left % m)
+      (length * (left % d) + up) length
 
-abbrev pub with_sign : (is_negative : Bool) → Ball → Ball
-with_sign s b = cond s (opposite b) b
+abbrev point : (ok : ℕ → Bool) (d error offset height : ℕ) → Bool
+point ok d e offset height =
+    unless (ltb (e + e) ((height + e) % d))
+      λ _. line 2 (e + e) (λ _ r. ok (height + e - r - offset)) d 0 (height + e) 1
 
--- How far the ball is from 0.
-abbrev pub clearance : Ball → ℕ
-clearance b = max (lowest b) (lowest (opposite b))
+abbrev chords : Height → (near : ℕ → Bool) (d length count up width before right : ℕ) → Bool
+chords _ _ _ _ _ _ _ zero _ = true
+chords height near d length count up width (suc q) right =
+    let left = height q count in
+    chord near d length up width q left right && chords height near d length count up width q left
 
-unfoldable pub add : Ball → Ball → Ball
-add a b =
-    let plus = a.plus + b.plus in
-    let minus = a.minus + b.minus in ball (plus - minus) (minus - plus) (a.error + b.error)
+-- The callback gets the index and the multiple. There are count * length indexes.
+unfoldable pub scan : Expansion → (error d count length : ℕ) (ok : ℕ → ℕ → Bool) → Bool
+scan p error d count length ok =
+    let n = count * length in
+    let offset = d * suc (moment minus_of p 0 / d) in
+    let plus = parts plus_of p in
+    let minus = parts minus_of p in
+    let height : Height = λ i n. offset + horner plus i n - horner minus i n in
+    let e = error + moment (λ _. 1) p 0 in
+    let up = length * e + suc (length * moment minus_of p 2 / (4 * (count * count))) in
+    let down = length * e + suc (length * moment plus_of p 2 / (4 * (count * count))) in
+    chords height (λ i. point (ok i) d e offset (height i n)) d length count up (up + down) count
+      (height count count)
 
-unfoldable pub over : Ball → ℕ → Ball
-over b n = ball (b.plus / n) (b.minus / n) (b.error / n + 2)
+-- ---- Divided differences of the polynomial of the centers
 
-unfoldable pub mul : Ball → Ball → Ball
-mul a b =
-    over
-      (ball (a.plus * b.plus + a.minus * b.minus) (a.plus * b.minus + a.minus * b.plus)
-        (size a * b.error + (b.plus + b.minus) * a.error))
-      unit
+abbrev pub slope : Expansion → ℝ → (others : List ℝ) → ℝ
+slope [] _ _ = 𝟘
+slope (b ∷ p) x [] = center b +ℝ x *ℝ slope p x []
+slope (_ ∷ p) x (y ∷ rest) = slope p y rest +ℝ x *ℝ slope p x (y ∷ rest)
 
-abbrev of_size : ℚ → Ball
-of_size q = ball (whole_part (nat unit *ℚ q)) 0 1
+one_more : (x y c a b z : ℝ)
+    → a -ℝ b ≡ (x -ℝ y) *ℝ z
+    → c +ℝ x *ℝ a -ℝ (c +ℝ y *ℝ b) ≡ (x -ℝ y) *ℝ (b +ℝ x *ℝ z)
+one_more x y c a b z e = to_≡ (lin (multiple x (of_≡ e)) (reify atom) unfold follows in tt)
 
-unfoldable pub of_rat : ℚ → Ball
-of_rat q = cond (Q.leb Q.𝟘 q) (of_size q) (opposite (of_size (Q.neg q)))
+slope_between : (p : Expansion) (x y : ℝ) (rest : List ℝ)
+    → slope p x rest -ℝ slope p y rest ≡ (x -ℝ y) *ℝ slope p x (y ∷ rest)
+slope_between [] x y _ =
+    let it : 𝟘 -ℝ 𝟘 ≡ (x -ℝ y) *ℝ 𝟘 = ring (reify atom) unfold alike in tt in it
+slope_between (b ∷ p) x y [] = one_more x y (center b) _ _ _ (slope_between p x y [])
+slope_between (b ∷ p) x y (z ∷ rest) =
+    one_more x y (slope p z rest) _ _ _ (slope_between p x y (z ∷ rest))
 
--- ---- Naturals as reals
+abbrev AreInside : List ℝ → ℕ → Type 0
+AreInside [] zero = Unit
+AreInside (x ∷ rest) (suc k) = In 𝟘 𝟙 x × AreInside rest k
+AreInside _ _ = ⊥
 
-pub real-add : (m n : ℕ) → whole {R = ℝ} (m + n) ≡ whole m +ℝ whole n
-real-add m n = whole-add m n
+abbrev Bounded : (minus plus : ℕ) → ℝ → Type 0
+Bounded minus plus = In (neg (whole minus)) (whole plus)
 
-pub real-mul : (m n : ℕ) → whole {R = ℝ} (m * n) ≡ whole m *ℝ whole n
-real-mul m n = whole-mul m n
+bounded_sum : (a b c d : ℕ) (x y z : ℝ)
+    → In 𝟘 𝟙 x
+    → Bounded a b y
+    → Bounded c d z
+    → Bounded (a + c) (b + d) (y +ℝ x *ℝ z)
+bounded_sum a b c d x y z inside h k = simp embedding (
+    lin (h & inside.0 ✕ k.0 & inside.0 ✕ k.1 & inside.1 ✕ counts c & inside.1 ✕ counts d)
+      (reify atom) unfold follows in tt)
 
-pub ruleset embedding = (real-add, real-mul)
+slope_bounded : (p : Expansion) (x : ℝ) (rest : List ℝ) (k : ℕ)
+    → In 𝟘 𝟙 x
+    → AreInside rest k
+    → Bounded (moment minus_of p k) (moment plus_of p k) (slope p x rest)
+slope_bounded [] _ _ _ _ _ = let it : Bounded 0 0 𝟘 = lin tt (reify atom) unfold follows in tt in it
+slope_bounded (b ∷ p) x [] zero inside _ =
+    bounded_sum b.minus b.plus _ _ x _ _ inside
+      (lin (counts b.plus & counts b.minus) (reify atom) unfold follows in tt)
+      (slope_bounded p x [] 0 inside tt)
+slope_bounded (_ ∷ p) x (y ∷ rest) (suc k) inside others =
+    bounded_sum _ _ _ _ x _ _ inside (slope_bounded p y rest k others.0 others.1)
+      (slope_bounded p x (y ∷ rest) (suc k) inside others)
+slope_bounded (_ ∷ _) _ [] (suc _) _ h = absurd h
+slope_bounded (_ ∷ _) _ (_ ∷ _) zero _ h = absurd h
 
-pub lifted : (m n : ℕ) → m ≤ n → whole {R = ℝ} m ≤ℝ whole n
-lifted = whole_mono ℝ
+-- ---- Heights
 
-pub lifted_≡ : (m n : ℕ) → m ≡ n → (whole {R = ℝ} m ≤ℝ whole n) × (whole {R = ℝ} n ≤ℝ whole m)
-lifted_≡ m n e = (lifted m n (omega only e), lifted n m (omega only e))
+horner-prepend :
+    (c : ℕ) (rest : List ℕ) (i n : ℕ) → horner (prepend c rest) i n ≡ c + horner rest i n * i / n
+horner-prepend zero [] i n = grind
+horner-prepend (suc _) [] _ _ = refl
+horner-prepend zero (_ ∷ _) _ _ = refl
+horner-prepend (suc _) (_ ∷ _) _ _ = refl
 
-pub counts : (n : ℕ) → 𝟘 {R = ℝ} ≤ℝ whole n
-counts = whole_nonneg ℝ
+mod _ {i n : ℕ} {s : ℝ} (positive : 0 < n) (inside : In 𝟘 𝟙 s) (at : whole n *ℝ s ≡ whole i) where
+  rounded_down : (v : ℕ) → In 𝟘 𝟙 (s *ℝ whole v -ℝ whole (v * i / n))
+  rounded_down v =
+      let it = floored (v * i) n positive & of_≡ (real-mul v i) & multiple (whole v) (of_≡ at) in
+      let cancels = λ (a b : ℝ). mul_cancel (whole n) a b (whole-pos ℝ n positive) in
+      (cancels _ _ (lin it (reify atom) unfold follows in tt),
+        cancels _ _ (lin it (reify atom) unfold follows in tt))
 
-pub lowered : (m n : ℕ) → whole {R = ℝ} m ≤ℝ whole n → m ≤ n
-lowered m n h = nat_reflects m n (rat_reflects _ _ h)
+  horner_at_most : (f : Ball → ℕ) (p : Expansion) → horner (parts f p) i n ≤ moment f p 0
+  horner_at_most _ [] = le_refl 0
+  horner_at_most f (b ∷ p) =
+      let v = horner (parts f p) i n in
+      let less =
+        lowered (v * i / n) v
+          (lin (rounded_down v & inside.1 ✕ counts v) (reify atom) unfold follows in tt) in
+      let it : horner (prepend (f b) (parts f p)) i n ≤ f b + moment f p 0 =
+        omega only (less, horner-prepend (f b) (parts f p) i n, horner_at_most f p) in
+      it
 
-pub floored : (m n : ℕ) → 0 < n → In {R = ℝ} 𝟘 (whole n) (whole m -ℝ whole n *ℝ whole (m / n))
-floored m n positive =
-    (lifted_≡ _ _ (div-add-mod m n)
-      & counts (m % n)
-      & lifted (m % n) n (omega only (mod-lt m positive)))
-    ▸ simp embedding λ h. lin h (reify atom) unfold follows in tt
+  horner_near : (p : Expansion)
+      → slope p s []
+          -ℝ (whole (horner (parts plus_of p) i n) -ℝ whole (horner (parts minus_of p) i n))
+        ≤± whole (moment (λ _. 1) p 0)
+  horner_near [] =
+      let it : 𝟘 {R = ℝ} -ℝ (𝟘 -ℝ 𝟘) ≤± 𝟘 = lin tt (reify atom) unfold follows in tt in it
+  horner_near (b ∷ p) =
+      go _ _ _ _ _ _ (horner-prepend b.plus (parts plus_of p) i n)
+        (horner-prepend b.minus (parts minus_of p) i n) (horner_near p)
+    where
+      go : (u v x y e : ℕ) (z : ℝ)
+          → x ≡ b.plus + u * i / n
+          → y ≡ b.minus + v * i / n
+          → z -ℝ (whole u -ℝ whole v) ≤± whole e
+          → center b +ℝ s *ℝ z -ℝ (whole x -ℝ whole y) ≤± whole (1 + e)
+      go u v x y e z first second h =
+          (lifted_≡ _ _ first & lifted_≡ _ _ second)
+          ▸ simp embedding λ it.
+            lin
+              (it
+                & rounded_down u
+                & rounded_down v
+                & ≤±-mul s 𝟙 _ _ (lin inside (reify atom) unfold follows in tt) h)
+              (reify atom) unfold follows in tt
 
-pub canceled : (n : ℕ) (x y : ℝ) → 0 < n → x *ℝ whole n ≤± y *ℝ whole n → x ≤± y
-canceled n x y positive = ≤±_cancel (whole n) x y (whole-pos ℝ n positive)
+pub fraction : (i n : ℕ) → 0 < n → i ≤ n → (s : ℝ) × In 𝟘 𝟙 s × (whole n *ℝ s ≡ whole i)
+fraction i n positive inside =
+    let is = of_≡ (sym (rat-mul _ _) ∙ ap rat (//-mul i n positive)) in
+    (rat (i // n), (rat_mono _ _ (//_nonneg i n),
+        mul_cancel (whole n) _ _ (whole-pos ℝ n positive)
+          (lin (is & lifted i n inside) (reify atom) unfold follows in tt)),
+      to_≡ (lin is (reify atom) unfold follows in tt))
 
-pub rat-neg : (q : ℚ) → rat {R = ℝ} (Q.neg q) ≡ neg (rat q)
-rat-neg q =
-    let same : Q.neg q ≡ Q.𝟘 -ℚ q = S.ring (reify S.atom) unfold alike in tt in
-    to_≡ (lin (of_≡ (ap rat same ∙ rat-sub Q.𝟘 q)) (reify atom) unfold follows in tt)
-
--- ---- Each operation holds its result
-
-pub within_size : {b : Ball} {x : ℝ} → Holds b x → whole unit *ℝ x ≤± whole (size b)
-within_size {b} h =
-    simp embedding (lin (h & counts b.plus & counts b.minus) (reify atom) unfold follows in tt)
-
-pub above_lowest :
-    {b : Ball} {x : ℝ} → Holds b x → 0 < lowest b → whole (lowest b) ≤ℝ whole unit *ℝ x
-above_lowest {b} h positive =
-    lifted (lowest b + b.minus + b.error) b.plus (omega only positive)
-    ▸ simp embedding λ it. lin (h & it) (reify atom) unfold follows in tt
-
-pub holds_one : Holds (exact unit) 𝟙
-holds_one = lin tt (reify atom) unfold follows in tt
-
-pub holds_zero : Holds (exact 0) 𝟘
-holds_zero = lin tt (reify atom) unfold follows in tt
-
-pub holds_opposite : {b : Ball} {x : ℝ} → Holds b x → Holds (opposite b) (neg x)
-holds_opposite h = lin h (reify atom) unfold follows in tt
-
-pub holds_signed : {b : Ball} {x : ℝ} (s : Bool) → Holds b x → Holds (with_sign s b) (signed s x)
-holds_signed false h = h
-holds_signed true h = lin h (reify atom) unfold follows in tt
-
-pub over_near : (b : Ball) (n : ℕ) (x : ℝ)
+abbrev Follows : Height → Expansion → (offset error : ℕ) → Type 1
+Follows height p offset e =
+    (i n : ℕ) (s : ℝ)
     → 0 < n
-    → x -ℝ center b ≤± whole b.error
-    → x -ℝ whole n *ℝ center (over b n) ≤± whole n *ℝ whole (over b n).error
-unfolding over
-over_near b n x positive h =
-    let it : x -ℝ whole n *ℝ (whole (b.plus / n) -ℝ whole (b.minus / n))
-        ≤± whole n *ℝ whole (b.error / n + 2) =
-      simp embedding (
+    → In 𝟘 𝟙 s
+    → whole n *ℝ s ≡ whole i
+    → whole offset +ℝ slope p s [] -ℝ whole (height i n) ≤± whole e
+
+height_follows : (p : Expansion) (offset : ℕ)
+    → moment minus_of p 0 ≤ offset
+    → Follows
+        (λ i n. offset + horner (parts plus_of p) i n - horner (parts minus_of p) i n)
+        p offset
+        (moment (λ _. 1) p 0)
+height_follows p offset enough i n s positive inside at =
+    go _ _ (omega only (enough, horner_at_most positive inside at minus_of p))
+      (horner_near positive inside at p)
+  where
+    go : (u v : ℕ)
+        → v ≤ offset
+        → slope p s [] -ℝ (whole u -ℝ whole v) ≤± whole (moment (λ _. 1) p 0)
+        → whole offset +ℝ slope p s [] -ℝ whole (offset + u - v) ≤± whole (moment (λ _. 1) p 0)
+    go u v small h =
+        lifted_≡ (offset + u - v + v) (offset + u) (omega only small)
+        ▸ simp embedding λ it. lin (h & it) (reify atom) unfold follows in tt
+
+-- ---- The band around a chord
+
+sags : (length count most : ℕ) (a b bend : ℝ)
+    → 0 < count
+    → (𝟘 ≤ℝ a) × (𝟘 ≤ℝ b)
+    → whole count *ℝ (a +ℝ b) ≡ 𝟙
+    → bend ≤ℝ whole most
+    → whole length *ℝ (a *ℝ b *ℝ bend) ≤ℝ whole (suc (length * most / (4 * (count * count))))
+sags length count most a b bend positive signs wide h =
+    let n = 4 * (count * count) in
+    let some_room : 0 < n = omega only (positive, mul-le-mul_left count positive) in
+    let quarter : whole 4 *ℝ (whole count *ℝ whole count) *ℝ (a *ℝ b) ≤ℝ 𝟙 =
+      lin (square (whole count *ℝ (a -ℝ b)) & multiple (whole count *ℝ (a +ℝ b) +ℝ 𝟙) (of_≡ wide))
+        (reify atom) unfold follows in tt in
+    mul_cancel (whole n) _ _ (whole-pos ℝ n some_room) (
+      (floored (length * most) (4 * (count * count)) some_room
+        & multiple (whole (4 * (count * count))) (of_≡ (whole-suc (length * most / n))))
+      ▸ simp embedding λ it.
         lin
-          (h & floored b.plus n positive & floored b.minus n positive & floored b.error n positive)
-          (reify atom) unfold follows in tt) in
-    it
+          (it
+            & quarter ✕ counts length ✕ counts most
+            & h ✕ signs.0 ✕ signs.1 ✕ counts length ✕ square (whole count))
+          (reify atom) unfold follows in tt)
 
-divided_within : (b : Ball) (n : ℕ) (x : ℝ)
-    → 0 < n
-    → whole n *ℝ x -ℝ center b ≤± whole b.error
-    → x -ℝ center (over b n) ≤± whole (over b n).error
-divided_within b n x positive h =
-    canceled n _ _ positive (lin (over_near b n _ positive h) (reify atom) unfold follows in tt)
+in_band : (height : Height) (p : Expansion) (offset error lost count length q j z : ℕ) (s : ℝ)
+    → Follows height p offset lost
+    → (q < count) × (j < length)
+    → In 𝟘 𝟙 s
+    → whole (count * length) *ℝ s ≡ whole (q * length + j)
+    → whole z -ℝ slope p s [] ≤± whole error
+    → let left = height q count in
+      let right = height (suc q) count in
+      let room =
+        λ (most : ℕ). length * (error + lost) + suc (length * most / (4 * (count * count))) in
+      (length * (offset + z) + left * j ≤ length * left + right * j + room (moment minus_of p 2))
+      × (length * left + right * j ≤ length * (offset + z) + left * j + room (moment plus_of p 2))
+in_band height p offset error lost count length q j z s near (before, early) inside at close =
+    let positive : 0 < count = omega only before in
+    let cancels = λ (a b : ℝ).
+      mul_cancel (whole count *ℝ whole length) a b
+        (rw (← real-mul) (whole-pos ℝ _ (omega only (positive, mul-le-mul_left count early)))) in
+    let (l, first, starts) = fraction q count positive (omega only before) in
+    let (r, last, ends) = fraction (suc q) count positive before in
+    let at : whole count *ℝ whole length *ℝ s ≡ whole q *ℝ whole length +ℝ whole j =
+      at ▸ simp embedding λ it. it in
+    let wide : whole count *ℝ (s -ℝ l +ℝ (r -ℝ s)) ≡ 𝟙 =
+      to_≡ (lin (of_≡ starts & of_≡ ends & of_≡ (whole-suc q)) (reify atom) unfold follows in tt) in
+    let along = of_≡ at & multiple (whole length) (of_≡ starts) in
+    let rest = lifted j length (omega only early) in
+    let signs : (𝟘 ≤ℝ s -ℝ l) × (𝟘 ≤ℝ r -ℝ s) =
+      (cancels _ _ (lin (along & counts j) (reify atom) unfold follows in tt),
+        cancels _ _ (
+          lin (along & rest & multiple (whole length) (of_≡ wide)) (reify atom)
+            unfold follows in tt)) in
+    let share : whole length *ℝ (s -ℝ l) -ℝ whole j *ℝ (r -ℝ l) ≤± 𝟘 =
+      canceled count _ _ positive
+        (lin (along & multiple (whole j) (of_≡ wide)) (reify atom) unfold follows in tt) in
+    let bend = slope p r [ s, l ] in
+    let bounded = slope_bounded p r [ s, l ] 2 last (inside, (first, tt)) in
+    let facts =
+      multiple (whole length) (of_≡ (slope_between p s l []))
+      & multiple (whole j) (of_≡ (slope_between p r l []))
+      & multiple (whole length *ℝ (s -ℝ l)) (of_≡ (slope_between p r s [ l ]))
+      & multiple (slope p r [ l ]) (of_≡ (≤±-zero _ share))
+      & sags length count (moment plus_of p 2) _ _ bend positive signs wide bounded.1
+      & sags length count (moment minus_of p 2) _ _ (neg bend) positive signs wide
+          (lin bounded (reify atom) unfold follows in tt)
+      & ≤±-mul _ _ _ _
+          (≤±_self (whole length -ℝ whole j) (lin rest (reify atom) unfold follows in tt))
+          (near q count l positive first starts)
+      & ≤±-mul _ _ _ _ (≤±_self _ (counts j)) (near (suc q) count r positive last ends)
+      & ≤±-mul _ _ _ _ (≤±_self _ (counts length)) close in
+    (lowered _ _ (simp embedding (lin facts (reify atom) unfold follows in tt)),
+      lowered _ _ (simp embedding (lin facts (reify atom) unfold follows in tt)))
 
-pub holds_over : {b : Ball} (n : ℕ) (x : ℝ) → 0 < n → Holds b (whole n *ℝ x) → Holds (over b n) x
-holds_over {b} n x positive h =
-    divided_within b n _ positive (lin h (reify atom) unfold follows in tt)
-
-pub holds_add : {a b : Ball} {x y : ℝ} → Holds a x → Holds b y → Holds (add a b) (x +ℝ y)
-unfolding add
-holds_add {a} {b} {x} {y} h k =
-    net (a.plus + b.plus) (a.minus + b.minus) (a.error + b.error)
-      (simp embedding (lin (h & k) (reify atom) unfold follows in tt))
+chords_visit : (height : Height) (near : ℕ → Bool) (d length count up down n q j k : ℕ)
+    → 0 < d
+    → chords height near d length count up (up + down) n (height n count) ≡ true
+    → (q < n) × (j < length)
+    → let left = height q count in
+      let right = height (suc q) count in
+      (length * (d * k) + left * j ≤ length * left + right * j + up)
+        × (length * left + right * j ≤ length * (d * k) + left * j + down)
+      → near (q * length + j) ≡ true
+chords_visit _ _ _ _ _ _ _ zero _ _ _ _ _ (h, _) _ = absurd (omega only h)
+chords_visit height near d length count up down (suc n) q j k positive h (before, early) band =
+    elim (order n q) [
+      | inr it ↦
+          chords_visit height near d length count up down n q j k positive (both h).1 (it, early)
+            band
+      | inl it ↦ on_line (height q count) (height (suc q) count) band (
+          subst
+            (λ i.
+              chord near d length up (up + down) i (height i count) (height (suc i) count) ≡ true)
+            {x = n} (omega only (it, before)) (both h).0)
+    ]
   where
-    net : (p m e : ℕ)
-        → whole unit *ℝ (x +ℝ y) -ℝ (whole p -ℝ whole m) ≤± whole e
-        → whole unit *ℝ (x +ℝ y) -ℝ (whole (p - m) -ℝ whole (m - p)) ≤± whole e
-    net p m e near =
-        lifted_≡ (p - m + m) (m - p + p) omega
-        ▸ simp embedding λ it. lin (near & it) (reify atom) unfold follows in tt
+    on_line : (left right : ℕ)
+        → (length * (d * k) + left * j ≤ length * left + right * j + up)
+          × (length * left + right * j ≤ length * (d * k) + left * j + down)
+        → chord near d length up (up + down) q left right ≡ true
+        → near (q * length + j) ≡ true
+    on_line left right (above, below) passes =
+        let m = length * d in
+        let large : 0 < m = omega only (positive, mul-le-mul_right d early) in
+        let rise = right + m - left % m in
+        let is : rise + left ≡ right + m + m * (left / m) =
+          omega only (div-add-mod left m, mod-lt left large) in
+        line_visits _ _ (λ j _. near (q * length + j)) m rise _ _ large passes j
+          (length * left + right * j + up - (length * (d * k) + left * j)) early
+          (omega only (above, below)) (left / d, k + j + left / m * j,
+            omega only
+              (above, ap (λ (x : ℕ). x * j) is, ap (λ (x : ℕ). length * x) (div-add-mod left d)))
 
-pub holds_mul : {a b : Ball} {x y : ℝ} → Holds a x → Holds b y → Holds (mul a b) (x *ℝ y)
-unfolding mul
-holds_mul {a} {b} {x} {y} h k = divided_within _ unit _ omega product
-  where
-    product :
-        whole unit *ℝ (whole unit *ℝ (x *ℝ y))
-          -ℝ (whole (a.plus * b.plus + a.minus * b.minus)
-              -ℝ whole (a.plus * b.minus + a.minus * b.plus))
-        ≤± whole ((a.plus + a.minus + a.error) * b.error + (b.plus + b.minus) * a.error)
-    product =
-        let first : whole unit *ℝ x ≤± whole a.plus +ℝ whole a.minus +ℝ whole a.error =
-          lin (h & counts a.plus & counts a.minus) (reify atom) unfold follows in tt in
-        let second : center b ≤± whole b.plus +ℝ whole b.minus =
-          lin (counts b.plus & counts b.minus) (reify atom) unfold follows in tt in
-        simp embedding
-          (lin (≤±-mul _ _ _ _ first k & ≤±-mul _ _ _ _ second h) (reify atom) unfold follows in tt)
-
-pub of_leb : {p q : ℚ} → Q.leb p q ≡ true → rat {R = ℝ} p ≤ℝ rat q
-of_leb {p} {q} e = rat_mono p q (leb→≤ p q (subst T (sym e) tt))
-
-pub of_not_leb : {p q : ℚ} → Q.leb p q ≡ false → ¬ (rat {R = ℝ} p ≤ℝ rat q)
-of_not_leb {p} {q} e h = subst T e (≤→leb p q (rat_reflects p q h))
-
-pub cases : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
-cases true = inl refl
-cases false = inr refl
-
-holds_size : (q : ℚ) → 𝟘 ≤ℝ rat {R = ℝ} q → Holds (of_size q) (rat q)
-holds_size q h =
-    let p = nat unit *ℚ q in
-    let is = of_≡ (rat-mul (nat unit) q) in
-    let below : rat {R = ℝ} p ≤ℝ whole (suc (whole_part p)) =
-      total _ _ λ it. <-whole_part p (rat_reflects _ _ it) in
+point_visits : (ok : ℕ → Bool) (d e more k height : ℕ)
+    → 0 < d
+    → point ok d e (d * more) height ≡ true
+    → whole {R = ℝ} (d * more) +ℝ whole (d * k) -ℝ whole height ≤± whole e
+    → ok (d * k) ≡ true
+point_visits ok d e more k height positive h close =
     let above =
-      rat_mono _ _
-        (whole_part-≤ p (rat_reflects _ _ (lin (h & is) (reify atom) unfold follows in tt))) in
-    lin (below & above & is & of_≡ (whole-suc (whole_part p))) (reify atom) unfold follows in tt
+      lowered (d * more + d * k) (height + e)
+        (simp real-add (lin close (reify atom) unfold follows in tt)) in
+    let below =
+      lowered height (d * more + d * k + e)
+        (simp real-add (lin close (reify atom) unfold follows in tt)) in
+    let r = height + e - (d * more + d * k) in
+    let few = at_most_quotient (more + k) d (height + e) positive (omega only above) in
+    let near : (height + e) % d ≤ e + e =
+      omega only (below, mul-le-mul_left d few, div-add-mod (height + e) d) in
+    subst (λ x. ok x ≡ true) {x = height + e - r - d * more} (omega only above)
+      (line_visits 2 (e + e) (λ _ r. ok (height + e - r - d * more)) d 0 (height + e) 1 positive
+        (otherwise (ltb (e + e) ((height + e) % d)) _ h λ it. grind_qf only (it, near)) 0 r omega
+        (omega only (above, below)) (0, more + k, omega only above))
 
-pub holds_rat : (q : ℚ) → Holds (of_rat q) (rat q)
-unfolding of_rat
-holds_rat q = go (Q.leb Q.𝟘 q) refl
-  where
-    go : (b : Bool)
-        → Q.leb Q.𝟘 q ≡ b
-        → Holds (cond b (of_size q) (opposite (of_size (Q.neg q)))) (rat q)
-    go true e = holds_size q (of_leb e)
-    go false e =
-        let is = of_≡ (rat-neg q) in
-        lin
-          (is
-            & holds_size (Q.neg q)
-                (lin (is & total _ _ (of_not_leb e)) (reify atom) unfold follows in tt))
-          (reify atom) unfold follows in tt
+pub scan_visits : (p : Expansion) (error d count length : ℕ) (ok : ℕ → ℕ → Bool) (i k : ℕ) (s : ℝ)
+    → 0 < d
+    → scan p error d count length ok ≡ true
+    → i < count * length
+    → In 𝟘 𝟙 s
+    → whole (count * length) *ℝ s ≡ whole i
+    → whole (d * k) -ℝ slope p s [] ≤± whole error
+    → ok i (d * k) ≡ true
+unfolding scan
+scan_visits p error d count length ok i k s positive h within inside at close =
+    let more = suc (moment minus_of p 0 / d) in
+    let height : Height =
+      λ i n. d * more + horner (parts plus_of p) i n - horner (parts minus_of p) i n in
+    let lost = moment (λ _. 1) p 0 in
+    let e = error + lost in
+    let near =
+      height_follows p (d * more)
+        (omega only (div-add-mod (moment minus_of p 0) d, mod-lt (moment minus_of p 0) positive)) in
+    let long : 0 < length = elim (order length 0) [
+      | inl it ↦ omega only (within, mul-le-mul_left count it)
+      | inr it ↦ it
+    ] in
+    let index : i / length * length + i % length ≡ i = omega only (div-add-mod i length) in
+    let place : (i / length < count) × (i % length < length) =
+      (elim (order count (i / length)) [
+        | inl it ↦ omega only (within, index, mul-le-mul_right length it)
+        | inr it ↦ it
+      ],
+        mod-lt i long) in
+    let band =
+      in_band height p (d * more) error lost count length _ _ (d * k) s near place inside
+        (at ∙ ap whole (sym index)) close in
+    let test = λ (i : ℕ). point (ok i) d e (d * more) (height i (count * length)) in
+    let tested =
+      chords_visit height test d length count _ _ count _ _ (more + k) positive h place
+        (omega only band.0, omega only band.1) in
+    point_visits (ok i) d e more k _ positive (subst (λ i. test i ≡ true) index tested) (
+      near i _ s (omega only within) inside at
+      ▸ rw (real-add error lost) λ it. lin (it & close) (reify atom) unfold follows in tt)

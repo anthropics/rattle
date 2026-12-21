@@ -1,116 +1,80 @@
--- Copyright (c) 2023 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2025 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
+-- Authors: Rémy Degenne, Lorenzo Luccioli
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about compositions and maps of kernels
+-- # Notation for the composition of a measure and a kernel
 --
--- This file contains results that use both the composition of kernels and the map of a kernel by a
--- function.
+-- This operation, for which we introduce the notation `∘ₘ`, takes `μ : Measure α` and
+-- `κ : Kernel α β` and creates `κ ∘ₘ μ : Measure β`. The integral of a function against `κ ∘ₘ μ` is
+-- `∫⁻∂ (κ ∘ₘ μ) (λ x. f x) ≡ ∫⁻∂ μ λ a. ∫⁻∂ (κ a) λ b. f b`.
 --
--- Map and comap are particular cases of composition: they correspond to composition with a
--- deterministic kernel. See `Kernel.deterministic-comp-eq-map` and
--- `Kernel.comp-deterministic-eq-comap`.
+-- This file does not define composition but only introduces notation for
+-- `Measure.bind μ κ`.
+--
+-- ## Notation
+--
+-- * `κ ∘ₘ μ ≡ Measure.bind μ κ`, for `κ` a kernel.
 
 from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-comm_semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Core.Data.Prod.Prod
-from mathlib.Core.Prelude use id, ◌∘◌
-from mathlib.MeasureTheory.Integral.Lebesgue.Countable use lintegral-dirac'
-from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-indicator-const-comp
+from mathlib.Core.Prelude use smul_of_mul
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Algebra use semirings
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-const
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use Prod-measurable_space
-from mathlib.MeasureTheory.MeasurableSpace.Defs use Measurable, MeasurableSpace
-use mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure
-from mathlib.Prelude.Base use Coded, El-mere, by_em, refl, subst, sym, Σ_coded, ◌∙◌, ◌≡◌
-from mathlib.Probability.Kernel.Composition.Comp use ◌∘ₖ◌
-from mathlib.Probability.Kernel.Defs use Kernel
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_semiring
-pub mod Kernel where
-  pub from mathlib.Probability.Kernel.Basic.Kernel use deterministic_apply'
-  pub from mathlib.Probability.Kernel.Composition.Comp.Kernel use comp_apply', zero-comp
-  pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use
-      comap_apply', fst, fst-eq, lintegral-map, map, map_apply', map_of_not-Measurable, snd, snd-eq
-  pub from mathlib.Probability.Kernel.Defs.Kernel use Measurable-coe, ext
-  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use deterministic, id, swap
-  unfoldable pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use comap
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+from mathlib.MeasureTheory.Measure.GiryMonad use ◌∘ₘ◌
+from mathlib.MeasureTheory.Measure.Module use Measure-has_smul
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use measure-univ
+from mathlib.Prelude.Algebra use Algebra-id, IsScalarTower-right, one-mul
+from mathlib.Prelude.Base use Coded, refl, Σ_coded, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Measure use Measurable, MeasurableSpace, Measure, Measure-fun_like-coe
+from mathlib.Probability.Kernel.Defs use
+    IsMarkovKernel, IsMarkovKernel-is_probability_measure', Kernel, Kernel-fun_like-coe
+mod Kernel where
+  pub from mathlib.Probability.Kernel.Defs.Kernel use aemeasurable
+  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use const, deterministic, id, swap
 mod Measurable where
   pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use swap
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, id, «unfold»
-mod Root where
-  pub from mathlib.Core.Prelude use id
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use id
+pub mod Measure where
+  pub from mathlib.MeasureTheory.Measure.GiryMonad.Measure use
+      bind-const, bind-dirac-eq-map, bind_apply
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map-id
 
-pub mod Kernel where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
-      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-      ⦃mγ : MeasurableSpace γ⦄ where
-    pub deterministic-comp-eq-map :
-        {f : β → γ} (hf : Measurable f) (κ : Kernel α β) → deterministic f hf ∘ₖ κ ≡ map κ f
-    deterministic-comp-eq-map hf κ = ext λ _. Measure.ext λ _ hs.
-        rw (map_apply' _ hf _ hs, comp_apply' _ _ _ hs)
-          (simp (deterministic_apply' _ _ hs) (
-            rw (lintegral-indicator-const-comp hf hs)
-              (by_semiring ⦃md = mathlib.SolverAdapter.Plain.by_default⦄ (reify terms) tt)))
+pub mod Measure where
+  pub comp_apply_univ {ℓ₁ ℓ₂} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {μ : Measure α} {κ : Kernel α β} ⦃mkκ : IsMarkovKernel κ⦄
+      → ⟦ ⟦ κ ⟧ ∘ₘ μ ⟧ Set.univ ≡ ⟦ μ ⟧ Set.univ
+  comp_apply_univ {κ} =
+      rw (bind_apply MeasurableSet.univ (Kernel.aemeasurable κ))
+        (simp (measure-univ, lintegral-const, one-mul {M = mathlib.Basic.EnnReal.Basic.ℝ≥0∞}) refl)
 
-    pub comp-deterministic-eq-comap :
-        {g : γ → α} (κ : Kernel α β) (hg : Measurable g) → κ ∘ₖ deterministic g hg ≡ comap κ g hg
-    unfolding DFunLike.coe deterministic
-    comp-deterministic-eq-comap κ hg = ext λ a. Measure.ext λ s hs.
-        comp_apply' _ _ _ hs ∙ lintegral-dirac' _ (Measurable-coe κ hs) ∙ sym (comap_apply' _ _ _ _)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub deterministic-comp-eq-map {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+        {μ : Measure α} {f : α → β} (hf : Measurable f)
+        → ⟦ Kernel.deterministic f hf ⟧ ∘ₘ μ ≡ map f μ
+    unfolding DFunLike.coe Kernel.deterministic
+    deterministic-comp-eq-map {μ} hf = bind-dirac-eq-map μ hf
 
-  pub deterministic-comp-deterministic {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-      ⦃mβ : MeasurableSpace β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mγ : MeasurableSpace γ⦄ {f : β → γ}
-      {g : γ → α} (hf : Measurable f) (hg : Measurable g)
-      → deterministic g hg ∘ₖ deterministic f hf ≡ deterministic (g ∘ f) (Measurable.comp hg hf)
-  unfolding DFunLike.coe deterministic
-  deterministic-comp-deterministic hf hg =
-      rw comp-deterministic-eq-comap (ext λ a. Measure.ext λ s hs. comap_apply' _ _ _ _)
+    pub id-comp : ⦃mα : MeasurableSpace α⦄ {μ : Measure α} → ⟦ Kernel.id {α = α} ⟧ ∘ₘ μ ≡ μ
+    unfolding Kernel.id
+    id-comp = deterministic-comp-eq-map Measurable.id ∙ map-id
 
-  pub swap-swap {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-      ⦃mβ : MeasurableSpace β⦄
-      → swap α β ∘ₖ swap β α ≡ id
-  unfolding id swap
-  swap-swap = rw (deterministic-comp-deterministic Measurable.swap Measurable.swap) (
-      subst (λ g. (hg : Measurable g) → deterministic g hg ≡ deterministic Root.id Measurable.id)
-        (sym Prod.swap-swap-eq) (λ _. refl) _)
-
-  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
       ⦃mβ : MeasurableSpace β⦄ where
-    mod _ {ℓ₃} {γ : Type ℓ₃} ⦃cγ : Coded γ⦄ where
-      pub swap-comp-eq-map :
-          ⦃mγ : MeasurableSpace γ⦄ {κ : Kernel α (β × γ)} → swap β γ ∘ₖ κ ≡ map κ Prod.swap
-      unfolding swap
-      swap-comp-eq-map {κ} = deterministic-comp-eq-map Measurable.swap κ
+    pub swap-comp : {μ : Measure (α × β)} → ⟦ Kernel.swap α β ⟧ ∘ₘ μ ≡ map Prod.swap μ
+    unfolding Kernel.swap
+    swap-comp = deterministic-comp-eq-map Measurable.swap
 
-      pub map-comp {ℓ₄} :
-          {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄
-          (κ : Kernel α β) (η : Kernel β γ) (f : γ → δ)
-          → map (η ∘ₖ κ) f ≡ map η f ∘ₖ κ
-      map-comp κ η f =
-          by_em (Measurable f)
-            (λ hf. ext λ a. Measure.ext λ s hs.
-              rw (map_apply' _ hf _ hs, comp_apply' η κ a (Measurable.unfold hf s hs),
-                  comp_apply' _ _ _ hs)
-                (simp (map_apply' _ hf _ hs)))
-            λ hf. rw (map_of_not-Measurable (η ∘ₖ κ) hf, map_of_not-Measurable _ hf, zero-comp)
-
-    mod _ {ℓ₃ ℓ₄} {γ : Type ℓ₃} ⦃cγ : Coded γ⦄ {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ ⦃mγ : MeasurableSpace γ⦄
-        ⦃mδ : MeasurableSpace δ⦄ (κ : Kernel α β) where
-      pub comp-map :
-          (η : Kernel γ δ) {f : β → γ} (hf : Measurable f) → η ∘ₖ map κ f ≡ comap η f hf ∘ₖ κ
-      unfolding DFunLike.coe comap
-      comp-map η {f} hf = ext λ x. Measure.ext λ s ms.
-          rw (comp_apply' η (map κ f) x ms, lintegral-map κ hf x (Measurable-coe η ms),
-              comp_apply' (comap η f hf) κ x ms)
-            refl
-
-      pub fst-comp : (η : Kernel β (γ × δ)) → fst (η ∘ₖ κ) ≡ fst η ∘ₖ κ
-      fst-comp η = rw (fst-eq, fst-eq, map-comp κ η _)
-
-      pub snd-comp : (η : Kernel β (γ × δ)) → snd (η ∘ₖ κ) ≡ snd η ∘ₖ κ
-      snd-comp η = rw (snd-eq, snd-eq, map-comp κ η _)
+    pub const-comp :
+        {μ : Measure α} {ν : Measure β} → ⟦ Kernel.const α ν ⟧ ∘ₘ μ ≡ ⟦ μ ⟧ Set.univ • ν
+    unfolding DFunLike.coe Kernel.const
+    const-comp = bind-const
 
 -- ── rulesets
-pub ruleset simps = (Kernel.swap-swap)
+pub ruleset simps = (Measure.comp_apply_univ, Measure.const-comp, Measure.id-comp)

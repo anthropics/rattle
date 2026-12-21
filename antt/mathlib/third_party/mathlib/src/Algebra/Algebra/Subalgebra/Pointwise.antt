@@ -1,201 +1,132 @@
--- Copyright (c) 2021 Eric Weiser. All rights reserved.
+-- Copyright (c) 2018 Kenny Lau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
+-- Authors: Riccardo Brasca
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pointwise actions on subalgebras.
+-- # Products of subalgebras
 --
--- If `R'` acts on an `R`-algebra `A` (so that `R'` and `R` actions commute)
--- then we get an `R'` action on the collection of `R`-subalgebras.
+-- In this file we define the product of two subalgebras as a subalgebra of the product algebra.
+--
+-- ## Main definitions
+--
+-- * `Subalgebra.prod`: the product of two subalgebras.
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, Algebra-to_smul, algebra_map
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Algebra.Hom.MulSemiringAction
-from mathlib.Algebra.Algebra.Operations use
-    Submodule-add_comm_monoid_with_one, Submodule-idem_comm_semiring
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, algebra_map
+from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
+from mathlib.Algebra.Algebra.Prod use Prod-algebra
 from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra, algebra_map-mem
 use mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra
-from mathlib.Algebra.Group.Action.Defs use
-    MulAction, SMulCommClass, SemigroupAction-to_smul, mul-smul, one-smul
-from mathlib.Algebra.Group.Idempotent use IsIdempotentElem, IsIdempotentElemᵖ
-from mathlib.Algebra.Group.Monoid use
-    AddZero-to_zero, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one, mul-one, one-mul
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
-from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul, mul_assoc, mul_comm
-from mathlib.Algebra.Group.Submonoid.Defs use one-mem
-from mathlib.Algebra.Group.Subsemigroup.Defs use mul-mem
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-from mathlib.Algebra.Module.Submodule.Defs use Submodule
-from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_distrib_mul_action
-from mathlib.Algebra.Order.Kleene use IdemCommSemiring-to_comm_semiring
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use CovariantClass, Covariantᵖ
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.CovariantClass
-from mathlib.Algebra.Ring.Action.Basic use
-    MulSemiringAction, MulSemiringAction-to_distrib_mul_action
+from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero, MulOne-to_mul
+from mathlib.Algebra.Module.Submodule.Defs use Submodule-coded, Submodule-partial_order
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommSemiring, CommSemiring-to_non_unital_comm_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Ring, Semiring,
-    Semiring-to_add_comm_monoid
+    CommSemiring, NonAssocSemiring-to_mul_zero_one_class, Semiring, Semiring-to_add_comm_monoid
 from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Ring.Subring.Basic.Subring
-from mathlib.Algebra.Ring.Subring.Pointwise use Subring-pointwise_mul_action
-use mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring
-from mathlib.Algebra.Ring.Subsemiring.Pointwise use Subsemiring-pointwise_mul_action
+from mathlib.Algebra.Ring.Prod use Prod-semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Data.Set.Defs use Set
-from mathlib.Instances.Parts.Ring use
-    algebras, complete_lattices, encodings, equivs, rings, subalgebras, submodules
-from mathlib.Order.Defs.Lattice use sup_idem
-from mathlib.Order.Defs.PartialOrder use le_antisymm
+from mathlib.Core.Data.Function use Injectiveᵖ
+from mathlib.Data.Set.Defs use Set, Set-coded, Set-has_membership
+from mathlib.Data.Set.Operations use ◌×ˢ◌
+from mathlib.Instances.Parts.Ring use equivs, lattices, semirings, subalgebras
+use mathlib.LinearAlgebra.Span.Basic.Submodule
+from mathlib.Order.BoundedOrder.Basic use BoundedOrder-to_order_top, OrderTop-to_top
+from mathlib.Order.CompleteLattice.Defs use
+    CompleteLattice-to_bounded_order, CompleteLattice-to_lattice
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min
+from mathlib.Order.Notation use ⊤
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-mere, ap, dec, enc, in_all, in_all₃, in_eq, le_of_le_of_eq, or_elim, out_or,
-    refl, subst, sym, ∀ᵖ, 𝟙, ◌*◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ⟦◌⟧
+    Coded, in_and, in_eq, out_eq, refl, Σ_coded, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
+pub mod AlgHom where
+  unfoldable pub from mathlib.Algebra.Algebra.Prod.AlgHom use prod_map
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use range
+mod RingHom where
+  unfoldable pub from mathlib.Algebra.Ring.Prod.RingHom use fst, prod, prod_map, snd
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
 mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use smul-mem-smul-Set
-  unfoldable pub from mathlib.Data.Set.Defs.Set use union
+  pub from mathlib.Algebra.Group.Center.Set use center-prod
+  pub from mathlib.Data.Set.Operations.Set use mem-prod
+  pub from mathlib.Data.Set.Prod.Set use prod-inter-prod, prod_mono, range-prod_map
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use prod, range
 pub mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
-      map-id, map-map, map_mono, mem-to_submodule, to_submodule, to_subring
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use map
-mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use mul-le, mul-mem-mul
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add-mem
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use ext, of_defaults, to_submodule
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use center, copy
+mod Subsemiring where
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use prod
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy
 
 pub mod Subalgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ where
-    pub mul-to_submodule-le : ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ (S T : Subalgebra R A)
-        → ⟦ to_submodule {R = R} {A = A} ⟧ S * ⟦ to_submodule {R = R} {A = A} ⟧ T
-          ≤ ⟦ to_submodule {R = R} {A = A} ⟧ (S ⊔ T)
-    mul-to_submodule-le S T = Submodule.mul-le.1 λ y hy z hz. (mem-to_submodule (S ⊔ T)).1 (
-        mul-mem (Algebra.mem-sup_left ((mem-to_submodule S).0 hy))
-          (Algebra.mem-sup_right ((mem-to_submodule T).0 hz)))
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
+      ⦃algRB : Algebra R B⦄ where
+    pub prod-algebra_map-mem-prod : (S : Subalgebra R A) (S₁ : Subalgebra R B) (r : R)
+        → ⟦ algebra_map R (A × B) ⟧ r ∈ ⟦ S ⟧ ×ˢ ⟦ S₁ ⟧
+    unfolding DFunLike.coe RingHom.prod Set Set.prod ◌∈ᵖ◌
+    prod-algebra_map-mem-prod S S₁ x = in_and (algebra_map-mem S x) (algebra_map-mem S₁ x)
 
-    -- As submodules, subalgebras are idempotent.
-    pub IsIdempotentElem-to_submodule : ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ (S : Subalgebra R A)
-        → IsIdempotentElem (⟦ to_submodule {R = R} {A = A} ⟧ S)
-    unfolding IsIdempotentElemᵖ ∀ᵖ ◌≡ᵖ◌ ◌≤ᵖ◌
-    IsIdempotentElem-to_submodule S = in_eq (
-        le_antisymm
-          (le_of_le_of_eq (mul-to_submodule-le S S)
-            (ap (λ s. ⟦ to_submodule {R = R} {A = A} ⟧ s) (sup_idem S)))
-          (enc h2))
-      where
-        h2 : (x : A)
-            → ◌∈◌ x (⟦ to_submodule {R = R} {A = A} ⟧ S)
-            → ◌∈◌ x (◌*◌ (⟦ to_submodule {R = R} {A = A} ⟧ S) (⟦ to_submodule {R = R} {A = A} ⟧ S))
-        h2 x hx = rw (← mul-one x) (Submodule.mul-mem-mul hx ((mem-to_submodule S).1 (one-mem S)))
+    -- The product of two subalgebras is a subalgebra.
+    unfoldable pub prod : (S : Subalgebra R A) (S₁ : Subalgebra R B) → Subalgebra R (A × B)
+    unfolding SetLike.coe Subsemiring.prod
+    prod S S₁ =
+        of_defaults
+          (record {
+            carrier = ⟦ S ⟧ ×ˢ ⟦ S₁ ⟧;
+            mul_mem'' = (Subsemiring.prod S.to_subsemiring S₁.to_subsemiring).mul_mem'';
+          })
+          (Subsemiring.prod S.to_subsemiring S₁.to_subsemiring).add_mem''
+          (prod-algebra_map-mem-prod S S₁)
 
-    -- When `A` is commutative, `mul-to_submodule-le` is strict.
-    pub mul-to_submodule : ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ (S T : Subalgebra R A)
-        → ⟦ to_submodule {R = R} {A = A} ⟧ S * ⟦ to_submodule {R = R} {A = A} ⟧ T
-          ≡ ⟦ to_submodule {R = R} {A = A} ⟧ (S ⊔ T)
-    unfolding DFunLike.coe IsIdempotentElemᵖ Set Set.union SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    mul-to_submodule ⦃algRA⦄ S T = le_antisymm (mul-to_submodule-le S T) (
-        in_all λ x.
-          in_all
-            let S' = ⟦ to_submodule ⦃algRA = algRA⦄ ⟧ S in
-              let T' = ⟦ to_submodule ⦃algRA = algRA⦄ ⟧ T in
-              let ST = S' * T' in
-              let eS : S' * S' ≡ S' = dec (IsIdempotentElem-to_submodule S) in
-              let eT : T' * T' ≡ T' = dec (IsIdempotentElem-to_submodule T) in
-              let e : ST * ST ≡ ST =
-                mul_assoc S' T' ST
-                ∙ ap (S' *◌) (sym (mul_assoc T' S' T'))
-                ∙ ap (λ (z : Submodule R A). S' * (z * T')) (mul_comm T' S')
-                ∙ ap (S' *◌) (mul_assoc S' T' T')
-                ∙ ap (λ (z : Submodule R A). S' * (S' * z)) eT
-                ∙ sym (mul_assoc S' S' T')
-                ∙ ap (◌* T') eS in
-              Algebra.adjoin_induction
-                (λ x hx.
-                  or_elim (out_or hx)
-                    (λ hxS.
-                      rw (← mul-one x)
-                        (Submodule.mul-mem-mul {M = S'} {N = T'} hxS (one-mem {M = A} T)))
-                    λ hxT.
-                      rw (← one-mul x)
-                        (Submodule.mul-mem-mul {M = S'} {N = T'} (one-mem {M = A} S) hxT))
-                (λ r. rw (← one-mul (⟦ algebra_map R A ⟧ r)) (
-                  Submodule.mul-mem-mul {M = S'} {N = T'} (one-mem {M = A} S)
-                    (algebra_map-mem {A = A} T r)))
-                (λ _ _ _ _. Submodule.add-mem ST)
-                λ x y _ _ hx hy. subst (x * y ∈◌) e (Submodule.mul-mem-mul {M = ST} {N = ST} hx hy))
+    pub coe-prod : (S : Subalgebra R A) (S₁ : Subalgebra R B) → ⟦ prod S S₁ ⟧ ≡ ⟦ S ⟧ ×ˢ ⟦ S₁ ⟧
+    unfolding Set.prod SetLike.coe prod
+    coe-prod S S₁ = refl
 
-    mod _ {μ} ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ {R' : Type μ} ⦃cR' : Coded R'⦄
-        ⦃sR' : Semiring R'⦄ ⦃actR'A : MulSemiringAction R' A⦄ ⦃scR' : SMulCommClass R' R A⦄ where
-      -- The action on a subalgebra corresponding to applying the action to every element.
-      --
-      -- This is available as an instance.
-      -- This instance is in no set of instances: bring it in by name.
-      instance abbrev pub pointwise_mul_action : MulAction R' (Subalgebra R A)
-      pointwise_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record { smul = λ a S. map (MulSemiringAction.to_alg_hom R A a) S };
-          mul_smul' =
-              unfold AlgHom.comp DFunLike.coe MulSemiringAction.to_alg_hom
-                RingHomClass.to_ring_hom in
-              λ x x' S.
-                in_eq (ap (λ f. map f S) (AlgHom.ext (mul-smul x x')) ∙ sym (map-map S _ _));
-        };
-        one_smul' =
-            unfold AlgHom.id DFunLike.coe MulSemiringAction.to_alg_hom in
-            λ S. in_eq (
-              map (MulSemiringAction.to_alg_hom {M = R'} R A 𝟙) S
-              ≡⟨ (λ i.
-                  map
-                    (AlgHom.ext {φ₁ = MulSemiringAction.to_alg_hom {M = R'} R A 𝟙}
-                      {φ₂ = AlgHom.id R A} (one-smul R') i)
-                    S) ⟩
-                map (AlgHom.id R A) S
-              ≡⟨ map-id S ⟩ S ∎);
-      }
+    pub prod-to_submodule : (S : Subalgebra R A) (S₁ : Subalgebra R B)
+        → ⟦ to_submodule {R = R} {A = A × B} ⟧ (prod S S₁)
+          ≡ Submodule.prod
+              (⟦ to_submodule {R = R} {A = A} ⟧ S)
+              (⟦ to_submodule {R = R} {A = B} ⟧ S₁)
+    unfolding DFunLike.coe Set.prod prod Submodule.prod
+    prod-to_submodule S S₁ = refl
 
-      pub coe_pointwise_smul : (m : R') (S : Subalgebra R A) → ⟦ m • S ⟧ ≡ m • ⟦ S ⟧
-      unfolding DFunLike.coe MulSemiringAction.to_alg_hom RingHomClass.to_ring_hom SetLike.coe map
-          Subsemiring.map
-      coe_pointwise_smul m S = refl
+    pub mem-prod :
+        {S : Subalgebra R A} {S₁ : Subalgebra R B} {x : A × B} → x ∈ prod S S₁ ↔ x.0 ∈ S × x.1 ∈ S₁
+    unfolding Set Set.prod prod ◌∈ᵖ◌
+    mem-prod {S} {S₁} {x} =
+        (λ h.
+            let a = (Set.mem-prod {s = SetLike.coe S} {t = SetLike.coe S₁} {p = x}).0 h in
+            (a.0, a.1),
+          λ ab. (Set.mem-prod {s = SetLike.coe S} {t = SetLike.coe S₁} {p = x}).1 (ab.0, ab.1))
 
-      pub pointwise_smul-to_subsemiring :
-          (m : R') (S : Subalgebra R A) → (m • S).to_subsemiring ≡ m • S.to_subsemiring
-      unfolding DFunLike.coe MulSemiringAction.to_alg_hom RingHomClass.to_ring_hom map
-      pointwise_smul-to_subsemiring m S = refl
+    pub prod-top : prod ⊤ ⊤ ≡ ⊤
+    prod-top = ext λ x. (λ _. Algebra.mem-top, λ _. mem-prod.1 (Algebra.mem-top, Algebra.mem-top))
 
-      pub pointwise_smul-to_submodule : (m : R') (S : Subalgebra R A)
-          → ⟦ to_submodule {R = R} {A = A} ⟧ (m • S) ≡ m • ⟦ to_submodule {R = R} {A = A} ⟧ S
-      unfolding DFunLike.coe DistribSMul.to_linear_map MulSemiringAction.to_alg_hom
-          RingHomClass.to_ring_hom map Submodule.map Subsemiring.map
-      pointwise_smul-to_submodule m S = refl
+    pub prod_mono :
+        {S T : Subalgebra R A} {S₁ T₁ : Subalgebra R B} → S ≤ T → S₁ ≤ T₁ → prod S S₁ ≤ prod T T₁
+    unfolding Set.Subsetᵖ prod ◌∈ᵖ◌ ◌≤ᵖ◌
+    prod_mono h₁ h₂ = Set.prod_mono h₁ h₂
 
-  pub pointwise_smul-to_subring {ℓ κ μ} :
-      {R' : Type ℓ} ⦃cR' : Coded R'⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ} ⦃cA : Coded A⦄
-      ⦃sR' : Semiring R'⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃actR'A : MulSemiringAction R' A⦄
-      ⦃algRA : Algebra R A⦄ ⦃scR' : SMulCommClass R' R A⦄ (m : R') (S : Subalgebra R A)
-      → to_subring (m • S) ≡ m • to_subring S
-  unfolding DFunLike.coe MulSemiringAction.to_alg_hom RingHomClass.to_ring_hom SetLike.coe map
-      Subring.map Subsemiring.map
-  pointwise_smul-to_subring m S = refl
+    pub prod-inf-prod : {S T : Subalgebra R A} {S₁ T₁ : Subalgebra R B}
+        → prod S S₁ ⊓ prod T T₁ ≡ prod (S ⊓ T) (S₁ ⊓ T₁)
+    unfolding Algebra.gi Injectiveᵖ Set.inter Set.prod prod copy
+    prod-inf-prod = out_eq (SetLike.coe-Injective {B = A × B} ⬝ _ ⬝ _ ⬝ in_eq Set.prod-inter-prod)
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ {R' : Type μ} ⦃cR' : Coded R'⦄ ⦃sR' : Semiring R'⦄
-      ⦃actR'A : MulSemiringAction R' A⦄ ⦃scR' : SMulCommClass R' R A⦄ where
-    pub smul-mem_pointwise_smul : (m : R') (r : A) (S : Subalgebra R A) → r ∈ S → m • r ∈ m • S
-    unfolding DFunLike.coe MulSemiringAction.to_alg_hom RingHomClass.to_ring_hom Set SetLike.coe map
-        Subsemiring.map ◌∈ᵖ◌
-    smul-mem_pointwise_smul m r S h = Set.smul-mem-smul-Set {a = m} h
+    pub center-prod : center R (A × B) ≡ prod (center R A) (center R B)
+    unfolding Injectiveᵖ Set.prod prod center
+    center-prod = out_eq (SetLike.coe-Injective {B = A × B} ⬝ _ ⬝ _ ⬝ in_eq Set.center-prod)
 
-    instance pub covariant_class : CovariantClass R' (Subalgebra R A) ◌•◌ ◌≤ᵖ◌
-    unfolding Covariantᵖ
-    covariant_class = CovariantClass.mk (in_all λ m. in_all₃ λ a b. map_mono)
-
-pub from Subalgebra use
-    pointwise_mul_action as Subalgebra-pointwise_mul_action,
-    covariant_class as Subalgebra-covariant_class
+pub mod AlgHom where
+  pub range-prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
+      {C : Type ℓ₄} ⦃cC : Coded C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃sR : CommSemiring R⦄
+      ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄
+      ⦃sC : Semiring C⦄ ⦃algRC : Algebra R C⦄ ⦃sD : Semiring D⦄ ⦃algRD : Algebra R D⦄
+      (f : A →ₐ⟨ R ⟩ B) (g : C →ₐ⟨ R ⟩ D)
+      → range (prod_map f g) ≡ Subalgebra.prod (range f) (range g)
+  unfolding prod_map range DFunLike.coe Injectiveᵖ RingHom.fst RingHom.prod RingHom.prod_map
+      RingHom.range_s RingHom.snd Set.prod Set.range Subalgebra.prod Subsemiring.copy
+  range-prod_map {B} {D} f g =
+      out_eq (SetLike.coe-Injective {B = B × D} ⬝ _ ⬝ _ ⬝ in_eq Set.range-prod_map)
 
 -- ── rulesets
-pub ruleset simps = (Subalgebra.coe_pointwise_smul, Subalgebra.pointwise_smul-to_submodule,
-    Subalgebra.IsIdempotentElem-to_submodule, Subalgebra.pointwise_smul-to_subsemiring,
-    Subalgebra.pointwise_smul-to_subring)
+pub ruleset simps = (Subalgebra.mem-prod, Subalgebra.coe-prod, Subalgebra.prod-inf-prod,
+    AlgHom.range-prod_map, Subalgebra.prod-top)

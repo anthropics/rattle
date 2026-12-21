@@ -2,36 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Program {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.mir.specs.Constants use constant_of, constants_of
-from Rattle.mir.specs.Meaning use operand_of
+from Rattle.folded.specs.Folded use IsPassedOver, statics_of
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.static_loads.crate.given {𝓁} as goal
-from Rattle.static_loads.specs.Scalars use GoesOn
-from RattleLanguage.Syntax use Constant, Operand
-from RattleStaticReads.Folded use AreScalars, constant_at
-from std.List use List, map, ◌++◌
+from Rattle.static_loads.specs.Scalars use AreReplacedWith
+from RattleMirOptimizer.Operands use EachBy
+from native.List use take
 from std.Path use ◌≡◌
 
-abbrev pub parts-along : goal.parts-along-given {0}
-parts-along = record {
-  loop-steps = λ now.
-      (last : Constant)
-      → GoesOn (constant_of now.part) now.steps last
-      → GoesOn (constant_of now.args.whole) now.args.steps last;
+abbrev pub program-copy_declarations : goal.program-copy_declarations-given {0}
+program-copy_declarations = record {
+  loop-it = λ now.
+      loops.Counted now.it-iterator-initial now.it-iterator
+        λ it-index. now.copies ≡ take it-index now.items.now;
 }
 
-abbrev pub parts-field_at : goal.parts-field_at-given {0}
-parts-field_at = record {
-  loop-fields = λ now.
-      constant_at (constants_of now.args.fields) now.args.index
-      ≡ constant_at (constants_of now.fields) now.left;
+abbrev pub program-fold_functions : goal.program-fold_functions-given {0}
+program-fold_functions = record {
+  loop-named = λ now. loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
+      AreReplacedWith now.statics.now (take named-index now.functions.now) now.folded;
 }
 
-abbrev pub parts-scalars : goal.parts-scalars-given {0}
-parts-scalars = record {
-  loop-fields = λ now.
-      (later : List Operand)
-      → AreScalars (constants_of now.fields) later
-      → AreScalars (constants_of now.args.fields) (map operand_of now.all ++ later);
+abbrev pub program-fold_with : goal.program-fold_with-given {0}
+program-fold_with = record {
+  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
+      EachBy (IsPassedOver (statics_of now.units.now)) (take unit-index now.units.now) now.folded;
 }

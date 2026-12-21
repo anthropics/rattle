@@ -1,91 +1,89 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a path learns by comparing floats.
+-- The four ways through the spec's `radiance`.
 
 use Prim.Native.Nat as Nat
-from Rattle.fast.specs.Refines use far, ε, ◌≈◌
-from Rattle.fast.specs.Surfaces use threshold
-from Rattle.lanes.specs.Lanes use nought
-from Rattle.lemmas.specs.Floats use IsFinite, lt_false, lt_true, real
-from Rattle.lemmas.specs.Integers use die, fraction
-from Rattle.lemmas.specs.Near use Near
+from Rattle.fast.specs.Casts use Finds
+from Rattle.fast.specs.Paths use Packet, dice_of, gloss_die, look, onward, sun_of, ◌⊆◌
+from Rattle.fast.specs.Refines use Rays, far, ε
+from Rattle.fast.specs.Shapes use Clears
+from Rattle.fast.types use rays-Wanted as Wanted
+from Rattle.lemmas.specs.Floats use real
+from Rattle.lemmas.specs.Integers use fraction
 from Rattle.lemmas.specs.Prelude use
-    Bool, Float, atom, cond, false, follows, inl, inr, linear, lt, max, max-le, refl, true, whole,
-    whole-add, whole-mul, whole_mono, ℕ, ℝ, ℝ_field, 𝟘, 𝟙, ◌&◌, ◌+◌, ◌/◌, ◌<◌, ◌≡◌, ◌≤◌, ◌≺◌, ◌⊎◌
-from Rattle.lemmas.specs.Reals use by_margin, max_above
+    Float, List, Mem, Scene, Shape, Thing, Vec, [], ap, atom, color, false, follows, fun_ext, inl,
+    inr, linear, refl, some, suc, true, zero, ℕ, ℝ, ℝ_field, ◌<◌, ◌∷◌, ◌≡◌, ◌⊕◌, ◌⊙◌
+from Rattle.optics.specs.Light use Escapes, Reaches, after, black, radiance, sunlight
+from Rattle.optics.specs.May use ◌∈◌
+from Rattle.optics.specs.Solids use Passes, Ray, StartsIn, Strikes, Touches, grown
 from RattleFloats.Value use val
+from native.List use get_elem?
+from native.Nat use add-zero as Nat-add-zero
+from reals.Field.FieldLaws use not-≤_of_<
+from std.List use Memᴰ, mem-cons_of_mem
 
-pub split {ℓ} : {Goal : Type ℓ} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
-split true way _ = way refl
-split false _ way = way refl
-
-pub choose : {A B : Type 1} (test : Bool) → (test ≡ true → A) → (test ≡ false → B) → cond test A B
-choose true way _ = way refl
-choose false _ way = way refl
-
-pub branch : {A B Goal : Type 1} (test : Bool)
-    → cond test A B
-    → (test ≡ true → A → Goal)
-    → (test ≡ false → B → Goal)
-    → Goal
-branch true a way _ = way refl a
-branch false b _ way = way refl b
+pub member :
+    {thing : Thing} (all : List Thing) (n : ℕ) → get_elem? all n ≡ some thing → Mem thing all
+member [] _ found = absurd cc
+member (first ∷ _) zero found = ∣ Memᴰ.head cc ∣₁
+member (_ ∷ rest) (suc n) found = mem-cons_of_mem _ (member rest n found)
 
 mod _ where
-  unfolding follows val
+  unfolding follows val Passes
 
-  pub short : (t : Float) → IsFinite t → real t ≺ whole 16 → lt t far ≡ true
-  short t finite h =
-      split (lt t far) (λ is. is)
-        λ is. absurd (linear (h & lt_false t far finite tt is) (reify atom))
+  pub passes : (r : Ray) (shape : Shape) (t : Float) → Clears r shape t → Passes r shape (real t)
+  passes r shape t clears s (begun, before) inside = not-≤_of_< _ _ before (clears s begun inside).0
 
-  pub sign : (a : Float)
-      → IsFinite a
-      → (lt nought a ≡ true → 𝟘 ≺ real a) × (lt nought a ≡ false → real a ≤ 𝟘)
-  sign a finite = (λ is. linear (lt_true nought a tt finite is) (reify atom),
-      λ is. linear (lt_false nought a tt finite is) (reify atom))
+  pub got_away : (scene : Scene) {kind : Wanted} {rays : Rays} {i : ℕ} {r : Ray}
+      → Finds scene.things kind rays i r
+      → rays.t i ≡ far
+      → Escapes scene r
+  got_away scene finds free t thing among s (begun, _) inside =
+      linear (rw free at (finds.clears thing among s begun inside)) (reify atom)
 
-  -- The gloss is a whole number of faces, and a die is in the middle of one.
-  pub tossed : {a c : Float} (face gloss : ℕ)
-      → Near 𝟙 𝟘 a (die face)
-      → c ≈ threshold gloss
-      → cond (lt c a) (fraction gloss < die face) (die face < fraction gloss)
-  tossed {a} {c} face gloss h k =
-      let shiny = (65536 Nat.* gloss Nat.+ 127) Nat./ 255 in
-      let below : 255 Nat.* shiny Nat.≤ 65536 Nat.* gloss Nat.+ 127 = omega in
-      let above : 65536 Nat.* gloss Nat.≤ 255 Nat.* shiny Nat.+ 127 = omega in
-      let cases : (shiny Nat.≤ face) ⊎ (face Nat.+ 1 Nat.≤ shiny) = omega in
-      let facts =
-        h.1
-        & k.1
-        & (simp (whole-add, whole-mul) at (whole_mono ℝ _ _ below & whole_mono ℝ _ _ above)) in
-      split (lt c a)
-        (λ is. rw is (
-          by_margin 25 (elim cases [
-            | inl order ↦ linear (facts & whole_mono ℝ _ _ order) (reify atom)
-            | inr order ↦
-                linear (facts & (rw whole-add at (whole_mono ℝ _ _ order)) & lt_true c a k.0 h.0 is)
-                  (reify atom)
-          ])))
-        λ is. rw is (
-          by_margin 25 (elim cases [
-            | inl order ↦
-                linear (facts & whole_mono ℝ _ _ order & lt_false c a k.0 h.0 is) (reify atom)
-            | inr order ↦ linear (facts & (rw whole-add at (whole_mono ℝ _ _ order))) (reify atom)
-          ]))
+mod _ (it : Packet) (b i : ℕ) (early : b Nat.< 4) (r : Ray) where
+  unfolding radiance StartsIn
 
-  -- A cosine's float is as near when both are cut off at 0.
-  pub clamped : {a : Float} {x : ℝ}
-      → Near 𝟙 (ε / 16) a x
-      → Near 𝟙 (ε / 16) (cond (lt nought a) a nought) (max x 𝟘)
-  clamped {a} {x} h =
-      let most = λ (y : ℝ). (max-le x 𝟘 y).1 in
-      let facts = h.1 & max_above x 𝟘 & most 𝟙 (linear h.1 (reify atom)) in
-      split (lt nought a)
-        (λ is. rw is (h.0,
-          linear (facts & most (real a + ε / 16) (linear (h.1 & (sign a h.0).0 is) (reify atom)))
-            (reify atom)))
-        λ is. rw is (tt,
-          linear (facts & most (ε / 16) (linear (h.1 & (sign a h.0).1 is) (reify atom)))
-            (reify atom))
+  one_more : 4 Nat.- b ≡ suc (4 Nat.- (b Nat.+ 1))
+  one_more = omega
+
+  later :
+      after (4 Nat.+ 3 Nat.* (b Nat.+ 1)) (dice_of it i)
+      ≡ after 3 (after (4 Nat.+ 3 Nat.* b) (dice_of it i))
+  later = fun_ext λ j.
+      ap (dice_of it i) {x = 4 Nat.+ 3 Nat.* (b Nat.+ 1) Nat.+ j}
+        {y = 4 Nat.+ 3 Nat.* b Nat.+ (3 Nat.+ j)} omega
+
+  pub sky_way : Escapes it.scene r → color it.scene.sky ∈ onward it b i r
+  sky_way free = rw one_more (inl (free, refl))
+
+  pub dark_way : (thing : Thing)
+      → Mem thing it.scene.things
+      → r.from ∈ grown thing.shape ε
+      → (t : ℝ) × Touches ε r thing.shape t
+      → black ∈ onward it b i r
+  dark_way thing among inside (t, touch) =
+      rw one_more (inr (inl (thing, among, ((inside, t, touch), refl))))
+
+  mod _ (thing : Thing) (among : Mem thing it.scene.things) {t : ℝ} {p n : Vec}
+      (hit : Reaches it.scene r t × Strikes ε r thing.shape t p n) where
+    pub mirror_way :
+        gloss_die it b i < fraction thing.gloss
+        → look it b i false p n r.toward ⊆ λ light.
+            color thing.glow ⊕ color thing.color ⊙ light ∈ onward it b i r
+    mirror_way toss =
+        rw (later, one_more)
+          λ light way.
+            inr (inr (thing, among, ((t, p, n), tt, (hit, (light, inl (toss, way), refl)))))
+
+    pub matte_way :
+        fraction thing.gloss < gloss_die it b i
+        → (direct : Vec) → direct ∈ sunlight ε it.scene (sun_of it i) p n
+        → look it b i true p n r.toward ⊆ λ light.
+            color thing.glow ⊕ color thing.color ⊙ (direct ⊕ light) ∈ onward it b i r
+    matte_way toss direct lit =
+        rw (later, one_more)
+          λ light way. inr (
+            inr (thing, among, ((t, p, n), tt, (hit, (direct ⊕ light,
+              inr (toss, (direct, lit, (light, rw Nat-add-zero way, refl))), refl)))))

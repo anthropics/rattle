@@ -1,10 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The types of `bx`'s fields hang on `mk`'s first field. The call changes that field to `zero` and writes `bx idf nil`, so a function stands where
--- the pattern `bx x v` has a number. The recursion is on `k`, and `p` is in its reach (matches §11.3, §11.5): nothing of the call's `p` is held
--- against the pattern. Guards against a refusal as `NotStructural`, and against an internal
--- error: ℕ's eliminator on a λ.
+-- Beside AWitnessThatDoesNotFitIsFollowedByNoneThatIsFitted: the same call where every clause has a constructor pattern at `k`. The recursion is on
+-- `k`, with `p` in its reach (matches §11.3, §11.5). `g` has the parameter as an argument of its own. What is compiled computes as the clauses say.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -38,6 +36,28 @@ abbrev idf : ℕ → ℕ
 idf k = k
 
 abbrev f : (p : P) → ℕ → ℕ
-f (mk zero z) k = zero
+f (mk zero z) zero = zero
+f (mk zero z) (suc k) = suc zero
 f (mk (suc a) (bx x v)) zero = x
 f (mk (suc a) (bx x v)) (suc k) = f (mk zero (bx idf nil)) k
+
+abbrev g : (n : ℕ) → Bx n → ℕ → ℕ
+g zero z zero = zero
+g zero z (suc k) = suc zero
+g (suc a) (bx x v) zero = x
+g (suc a) (bx x v) (suc k) = g zero (bx idf nil) k
+
+abbrev f-at-two : Eq ℕ (f (mk (suc zero) (bx zero nil)) (suc (suc zero))) (suc zero)
+f-at-two = rfl
+
+abbrev f-at-one : Eq ℕ (f (mk (suc zero) (bx zero nil)) (suc zero)) zero
+f-at-one = rfl
+
+abbrev f-steps : (a x k : ℕ) → (v : Vec ℕ (dbl x)) → Eq ℕ (f (mk (suc a) (bx x v)) (suc k)) (f (mk zero (bx idf nil)) k)
+f-steps a x k v = rfl
+
+abbrev g-at-two : Eq ℕ (g (suc zero) (bx zero nil) (suc (suc zero))) (suc zero)
+g-at-two = rfl
+
+abbrev g-steps : (a x k : ℕ) → (v : Vec ℕ (dbl x)) → Eq ℕ (g (suc a) (bx x v) (suc k)) (g zero (bx idf nil) k)
+g-steps a x k v = rfl

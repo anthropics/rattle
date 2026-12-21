@@ -1,28 +1,39 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the answers cite.
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Growth use exp_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Binary use exp2_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Minus use exp_m1_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Hyperbolic use
-    sinh_meets, cosh_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Tanh use tanh_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Ln.Meets use
-    ln_meets, ln_1p_meets, log2_meets, log10_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Ln.Sides use asinh_meets, acosh_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Ln.Quotient use atanh_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Power.Main use cbrt_meets, powf_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Power.Hypot use hypot_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Meets use
-    sin_meets, cos_meets, tan_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Meets use
-    asin_meets, acos_meets, atan_meets, atan2_meets
-pub from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Outcomes use
-    any_bits, narrows, canonical-exp, kept-exp, canonical-exp2, kept-exp2, canonical-exp_m1,
-    kept-exp_m1, canonical-sinh, kept-sinh, canonical-cosh, kept-cosh, canonical-tanh, kept-tanh,
-    canonical-ln, kept-ln, canonical-log2, kept-log2, canonical-log10, kept-log10, canonical-ln_1p,
-    kept-ln_1p, canonical-asinh, kept-asinh, canonical-acosh, kept-acosh, canonical-atanh,
-    kept-atanh, canonical-cbrt, kept-cbrt, canonical-sin, kept-sin, canonical-cos, kept-cos,
-    canonical-tan, kept-tan, canonical-asin, kept-asin, canonical-acos, kept-acos, canonical-atan,
-    kept-atan, canonical-powf, kept-powf, canonical-hypot, kept-hypot, canonical-atan2, kept-atan2
+-- A test of every row of a table, which computes, holds of the row at any index.
+from Rattle.core.specs.Numbers.Elementary.Models.QuarterTurns use at_or
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ
+from native.List use length
+from reals.Rational.Dec use T, and_left, and_right
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use subst
+
+abbrev pub all : List Bool → Bool
+all [] = true
+all (b ∷ rest) = b && all rest
+
+abbrev pub All : List Bool → Type 0
+All [] = Unit
+All (b ∷ rest) = T b × All rest
+
+pub each : (tests : List Bool) → T (all tests) → All tests
+each [] _ = tt
+each (b ∷ rest) t = (and_left b _ t, each rest (and_right b _ t))
+
+abbrev pub all_rows : {A : Type 0} → (ℕ → A → Bool) → ℕ → List A → Bool
+all_rows _ _ [] = true
+all_rows test first (row ∷ rows) = test first row && all_rows test (suc first) rows
+
+pub each_row : {A : Type 0} (test : ℕ → A → Bool) (first : ℕ) (rows : List A) (otherwise : A) (i : ℕ)
+    → T (all_rows test first rows)
+    → N.◌<◌ i (length rows)
+    → T (test (N.◌+◌ first i) (at_or rows i otherwise))
+each_row _ _ [] _ _ _ never = absurd omega
+each_row test first (row ∷ _) _ zero all _ =
+    subst (λ n. T (test n row)) {x = first} omega (and_left _ _ all)
+each_row test first (_ ∷ rows) otherwise (suc i) all inside =
+    subst (λ n. T (test n (at_or rows i otherwise))) {x = N.◌+◌ (suc first) i} omega
+      (each_row test (suc first) rows otherwise i (and_right _ _ all) omega)

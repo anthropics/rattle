@@ -1,630 +1,412 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2026 David Loeffler. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Patrick Massot
+-- Authors: David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lattice of group topologies
+-- # Topology on matrix groups
 --
--- We define a class `GroupTopology α` which endows a group `α` with a topology such that all
--- group operations are continuous.
---
--- Group topologies on a fixed group `α` are ordered, by reverse inclusion. They form a complete
--- lattice, with `⊥ₒ` the discrete topology and `⊤` the indiscrete topology.
---
--- Any function `f : α → β` induces `coinduced f : TopologicalSpace α → GroupTopology β`.
---
--- The additive version `AddGroupTopology α` and corresponding results are provided as well.
+-- Lemmas about the topology of matrix groups, such as GL(n, R) and SL(n, R) for a
+-- topological ring `R`.
 
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, InvOneClass-to_inv, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Monoid use AddZero-to_add, Monoid-to_mul_one_class, MulOne-to_mul
-from mathlib.Instances.Parts.Data use complete_lattices, encodings, fields
-use mathlib.Order.Basic.PartialOrder
+from mathlib.Algebra.Group.AddChar use AddChar-fun_like-coe
+from mathlib.Algebra.Group.Opposite use MulOpposite-mul_one_class
+use mathlib.Algebra.Group.Subgroup.Ker.MonoidHom
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Data.Fin.VecNotation use []ᵥ, ◌::ᵥ◌
+use mathlib.Data.Matrix.Basic.RingHom
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Topology use
+    basics, class_codes, fields, fins, matrices, product_spaces, separation, sets,
+    topological_rings, units
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix
+from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs use Gl
+from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup use
+    Matrix-SpecialLinearGroup-coded, Matrix-SpecialLinearGroup-unwrap-cast,
+    Matrix-SpecialLinearGroup-wrap-cast, Sl, Sl-group, Sl-monoid
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, Algebra, Algebra-to_smul,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, DivInvMonoid-to_inv,
+    DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, Group-to_division_monoid,
+    InvOneClass-to_inv, Monoid-to_mul_one_class, MonoidHom-fun_like-coe, MulOne-to_mul,
+    MulOne-to_one, MulOpposite, MulOpposite-coded, NegZeroClass-to_neg,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, Prod-mul_one_class, Ring, Ring-to_add_comm_group,
+    Ring-to_non_assoc_ring, RingHom-fun_like-coe, Semiring-to_add_comm_monoid, Units-group,
+    Units-monoid, algebra_map, ◌→+*◌
 from mathlib.Prelude.Base use
-    Coded, Min, U-coded, ap, back, codes, dec, law, obtain, out_and, out_eq, out_ex, recode, refl,
-    subst, sym, Σ_coded, ∀ᵖ, -◌, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁
+    Coded, Fin, Subtype, ap, fun_ext, subst, sym, ⇑, ⇓, 𝟘, 𝟙, -◌, ◌-◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bot, BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice,
-    CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteSemilatticeInf, InfSet,
-    Inhabited, Injective, Injectiveᵖ, OrderBot-to_bot, OrderTop-to_top, PartialOrder,
-    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-has_membership,
-    Top, bot-le, complete_lattice_of_complete_semilattice_inf, i_inf, le-top, s_inf, set_of, ⊤, ⊥ₒ,
-    ◌''◌, ⨅◌
-use mathlib.Topology.Algebra.Group.Basic.IsTopologicalAddGroup
-use mathlib.Topology.Algebra.Group.Basic.IsTopologicalGroup
-use mathlib.Topology.Algebra.Group.Defs as AlgebraGroup
-from mathlib.Topology.Algebra.Group.Defs use
-    IsTopologicalAddGroup, IsTopologicalAddGroup-mere, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalGroup, IsTopologicalGroup-mere, IsTopologicalGroup-to_continuous_mul,
-    continuous-inv, continuous-neg
+    DecidableEq, Finite-of_fintype, Fintype, Set, Set-Unwrap-cast, Set-wrap-cast
+from mathlib.Prelude.Topology use
+    Continuous, DiscreteTopology, IsClosedEmbedding, IsEmbedding, IsInducing,
+    IsSemitopologicalRing-to_is_topological_add_group, IsTopologicalGroup, IsTopologicalRing,
+    T0Space, T1Space, T1Space-t0_space, T2Space-t1_space, TopologicalSpace, continuous-Subtype-val,
+    continuous-fst, continuous-neg, continuous-prod_mk, continuous-snd, discrete_topology_subtype
+from mathlib.Topology.Algebra.Constructions use
+    MulOpposite-topological_space, Units-t2_space, Units-topological_space
 use mathlib.Topology.Algebra.Group.Defs.ContinuousInv
-use mathlib.Topology.Algebra.Group.Defs.ContinuousNeg
-from mathlib.Topology.Algebra.Monoid use
-    continuous_add_of_discrete_topology, continuous_mul_of_discrete_topology
-from mathlib.Topology.Algebra.Monoid.Defs use continuous-add, continuous-mul
-use mathlib.Topology.Algebra.Monoid.Defs.ContinuousAdd
+use mathlib.Topology.Algebra.Group.Defs.IsTopologicalGroup
 use mathlib.Topology.Algebra.Monoid.Defs.ContinuousMul
-from mathlib.Topology.Constructions.SumProd use Prod-topological_space
-from mathlib.Topology.Defs.Basic use
-    Continuous, Continuous-mere, IsOpenᵖ, TopologicalSpace, TopologicalSpace-coded
-from mathlib.Topology.Order.Defs use TopologicalSpace-complete_lattice
-use mathlib.Topology.Order.Defs.Continuous
-use mathlib.Topology.Order.Defs.DiscreteTopology
-use std.Logic.Iff
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use fold
-  pub from mathlib.Order.Lattice.Injective use semilattice_inf
-mod IsGlb where
-  pub from mathlib.Order.Bounds.Image.IsGlb use of_image
-  pub from mathlib.Order.CompleteLattice.Defs.IsGlb use s_inf
-mod Set where
-  pub from mathlib.Data.Set.Image.Set use forall_mem-image, range-comp
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
-mod TopologicalSpace where
-  pub from mathlib.Topology.Basic.TopologicalSpace use ext
-  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use coded
-  pub from mathlib.Topology.Defs.Induced.TopologicalSpace use coinduced
-
--- A group topology on a group `α` is a topology for which multiplication and inversion
--- are continuous.
-pub record GroupTopology {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃gα : Group α⦄ : Type ℓ where
-  pub to_topological_space : TopologicalSpace α
-  pub open to_topological_space use *
-  pub to_is_topological_group' : let instance i = to_topological_space in IsTopologicalGroup α
-  pub open to_is_topological_group' use *
-
-pub mod GroupTopology where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → Coded (GroupTopology α)
-  coded = hlevel (codes, TopologicalSpace.coded)
-
-  pub to_is_topological_group {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (s : GroupTopology α)
-      → let instance i = s.to_topological_space in IsTopologicalGroup α
-  to_is_topological_group s = s.to_is_topological_group'
-
-pub from GroupTopology use coded as GroupTopology-coded
-
--- An additive group topology on an additive group `α` is a topology for which addition and
--- negation are continuous.
-pub record AddGroupTopology {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ : Type ℓ where
-  pub to_topological_space : TopologicalSpace α
-  pub open to_topological_space use *
-  pub to_is_topological_add_group' :
-      let instance i = to_topological_space in IsTopologicalAddGroup α
-  pub open to_is_topological_add_group' use *
-
-pub mod AddGroupTopology where
-  instance pub coded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → Coded (AddGroupTopology α)
-  coded = hlevel (codes, TopologicalSpace.coded)
-
-  pub to_is_topological_add_group {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (s : AddGroupTopology α)
-      → let instance i = s.to_topological_space in IsTopologicalAddGroup α
-  to_is_topological_add_group s = s.to_is_topological_add_group'
-
-pub from AddGroupTopology use coded as AddGroupTopology-coded
-
-pub mod GroupTopology where
-  -- A version of `continuous-mul` stated for a `GroupTopology`.
-  pub Continuous-mul' {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (g : GroupTopology α)
-      → let instance ig = g.to_topological_space in Continuous λ (p : α × α). p.0 * p.1
-  Continuous-mul' g = let instance h = g.to_is_topological_group' in continuous-mul ⦃tM = _⦄
-
-pub mod AddGroupTopology where
-  -- A version of `continuous-add` stated for an `AddGroupTopology`.
-  pub Continuous-add' {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (g : AddGroupTopology α)
-      → let instance ig = g.to_topological_space in Continuous λ (p : α × α). p.0 + p.1
-  Continuous-add' g = let instance h = g.to_is_topological_add_group' in continuous-add ⦃tM = _⦄
-
-pub mod GroupTopology where
-  -- A version of `continuous-inv` stated for a `GroupTopology`.
-  pub Continuous-inv' {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (g : GroupTopology α)
-      → let instance ig = g.to_topological_space in Continuous (◌⁻¹ {α = α})
-  Continuous-inv' g =
-      let instance h = g.to_is_topological_group' in
-      continuous-inv ⦃tG = g.to_topological_space⦄
-        ⦃i = AlgebraGroup.IsTopologicalGroup-to_continuous_inv ⦃tG = _⦄⦄
-
-pub mod AddGroupTopology where
-  -- A version of `continuous-neg` stated for an `AddGroupTopology`.
-  pub Continuous-neg' {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (g : AddGroupTopology α)
-      → let instance ig = g.to_topological_space in Continuous (-◌ {α = α})
-  Continuous-neg' g =
-      let instance h = g.to_is_topological_add_group' in
-      continuous-neg ⦃tG = g.to_topological_space⦄
-        ⦃i = AlgebraGroup.IsTopologicalAddGroup-to_continuous_neg ⦃tG = _⦄⦄
-
-  pub to_topological_space-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄
-      → Injective λ (a : AddGroupTopology α). a.to_topological_space
-  to_topological_space-Injective {α} = Injective.fold λ f g h.
-      subst
-        (λ t.
-          (p : IsTopologicalAddGroup α ⦃tG = t⦄)
-          → f ≡ record { to_topological_space = t; to_is_topological_add_group' = p })
-        h (λ p. refl) g.to_is_topological_add_group'
-
-pub mod GroupTopology where
-  pub to_topological_space-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄
-      → Injective λ (a : GroupTopology α). a.to_topological_space
-  to_topological_space-Injective = Injective.fold λ f g e i. record {
-    to_topological_space = e i;
-    to_is_topological_group' = rw (back e i) f.to_is_topological_group';
-  }
-
-  pub ext' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {f g : GroupTopology α} (h : f.IsOpen ≡ g.IsOpen)
-      → f ≡ g
-  unfolding Injectiveᵖ IsOpenᵖ
-  ext' {α} {f} {g} h =
-      let i : (a b : GroupTopology α) → a.to_topological_space ≡ b.to_topological_space → a ≡ b =
-        dec to_topological_space-Injective in
-      i f g (TopologicalSpace.ext h)
-
-pub mod AddGroupTopology where
-  pub ext' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {f g : AddGroupTopology α}
-      (h : f.IsOpen ≡ g.IsOpen)
-      → f ≡ g
-  unfolding Injectiveᵖ IsOpenᵖ
-  ext' {α} {f} {g} h =
-      let i : (a b : AddGroupTopology α) → a.to_topological_space ≡ b.to_topological_space → a ≡ b =
-        dec to_topological_space-Injective in
-      i f g (TopologicalSpace.ext h)
-
-  pub ext'_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {f g : AddGroupTopology α}
-      → f ≡ g ↔ f.IsOpen ≡ g.IsOpen
-  ext'_iff = (ap λ t. t.IsOpen, ext')
-
-pub mod GroupTopology where
-  pub ext'_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {f g : GroupTopology α}
-      → f ≡ g ↔ f.IsOpen ≡ g.IsOpen
-  ext'_iff = (ap λ t. t.IsOpen, ext')
-
-  -- The ordering on group topologies on the group `γ`. `t ≤ s` if every set open in `s` is also
-  -- open in `t` (`t` is finer than `s`).
-  instance abbrev pub partial_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → PartialOrder (GroupTopology α)
-  partial_order = PartialOrder.lift (λ a. a.to_topological_space) to_topological_space-Injective
-
-pub from GroupTopology use partial_order as GroupTopology-partial_order
-
-pub mod AddGroupTopology where
-  -- The ordering on group topologies on the group `γ`. `t ≤ s` if every set open in `s`
-  -- is also open in `t` (`t` is finer than `s`).
-  instance abbrev pub partial_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → PartialOrder (AddGroupTopology α)
-  partial_order = PartialOrder.lift (λ a. a.to_topological_space) to_topological_space-Injective
-
-pub from AddGroupTopology use partial_order as AddGroupTopology-partial_order
-
-pub mod GroupTopology where
-  pub to_topological_space-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {x y : GroupTopology α}
-      → x.to_topological_space ≤ y.to_topological_space ↔ x ≤ y
-  unfolding ∀ᵖ ◌≤ᵖ◌
-  to_topological_space-le = Iff.rfl
-
-pub mod AddGroupTopology where
-  pub to_topological_space-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {x y : AddGroupTopology α}
-      → x.to_topological_space ≤ y.to_topological_space ↔ x ≤ y
-  unfolding ∀ᵖ ◌≤ᵖ◌
-  to_topological_space-le = Iff.rfl
-
-  instance abbrev pub has_top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → Top (AddGroupTopology α)
-  has_top {α} =
-      let instance icα = ⊤ {α = TopologicalSpace α} in
-      record {
-        top = record {
-          to_topological_space = ⊤;
-          to_is_topological_add_group' = record {
-            to_continuous_add = ContinuousAdd.mk Continuous.top;
-            to_continuous_neg = ContinuousNeg.mk Continuous.top;
-          };
-        };
-      }
-
-pub from AddGroupTopology use has_top as AddGroupTopology-has_top
-
-pub mod GroupTopology where
-  instance abbrev pub has_top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → Top (GroupTopology α)
-  has_top {α} =
-      let instance icα = ⊤ {α = TopologicalSpace α} in
-      record {
-        top = record {
-          to_topological_space = ⊤;
-          to_is_topological_group' = record {
-            to_continuous_mul = ContinuousMul.mk Continuous.top;
-            to_continuous_inv = ContinuousInv.mk Continuous.top;
-          };
-        };
-      }
-
-  pub to_topological_space-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄
-      → (⊤ {α = GroupTopology α}).to_topological_space ≡ ⊤
-  to_topological_space-top = refl
-
-pub from GroupTopology use has_top as GroupTopology-has_top
-
-pub mod AddGroupTopology where
-  pub to_topological_space-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄
-      → (⊤ {α = AddGroupTopology α}).to_topological_space ≡ ⊤
-  to_topological_space-top = refl
-
-pub mod GroupTopology where
-  instance abbrev pub has_bot {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → Bot (GroupTopology α)
-  has_bot {α} =
-      let instance icα = ⊥ₒ {α = TopologicalSpace α} in
-      record {
-        bot = record {
-          to_topological_space = ⊥ₒ;
-          to_is_topological_group' = record {
-            to_continuous_mul =
-                ContinuousMul.mk
-                  let this = DiscreteTopology.bot α in
-                    continuous-mul ⦃cmM = continuous_mul_of_discrete_topology ⦃dtN = this⦄⦄;
-            to_continuous_inv = ContinuousInv.mk Continuous.bot;
-          };
-        };
-      }
-
-pub from GroupTopology use has_bot as GroupTopology-has_bot
-
-pub mod AddGroupTopology where
-  instance abbrev pub has_bot {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → Bot (AddGroupTopology α)
-  has_bot {α} =
-      let instance icα = ⊥ₒ {α = TopologicalSpace α} in
-      record {
-        bot = record {
-          to_topological_space = ⊥ₒ;
-          to_is_topological_add_group' = record {
-            to_continuous_add =
-                ContinuousAdd.mk
-                  let this = DiscreteTopology.bot α in
-                    continuous-add ⦃caM = continuous_add_of_discrete_topology ⦃dtN = this⦄⦄;
-            to_continuous_neg = ContinuousNeg.mk Continuous.bot;
-          };
-        };
-      }
-
-  pub to_topological_space-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄
-      → (⊥ₒ {α = AddGroupTopology α}).to_topological_space ≡ ⊥ₒ
-  to_topological_space-bot = refl
-
-pub from AddGroupTopology use has_bot as AddGroupTopology-has_bot
-
-pub mod GroupTopology where
-  pub to_topological_space-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄
-      → (⊥ₒ {α = GroupTopology α}).to_topological_space ≡ ⊥ₒ
-  to_topological_space-bot = refl
-
-  instance abbrev pub bounded_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → BoundedOrder (GroupTopology α)
-  bounded_order = record {
-    to_order_top = record {
-      to_top = has_top;
-      le_top' = unfold ◌≤ᵖ◌ in λ x. le-top {a = x.to_topological_space};
-    };
-    to_order_bot = record {
-      to_bot = has_bot;
-      bot_le' = unfold ◌≤ᵖ◌ in λ x. bot-le {a = x.to_topological_space};
-    };
-  }
-
-pub from GroupTopology use bounded_order as GroupTopology-bounded_order
-
-pub mod AddGroupTopology where
-  instance abbrev pub bounded_order {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → BoundedOrder (AddGroupTopology α)
-  bounded_order = record {
-    to_order_top = record {
-      to_top = has_top;
-      le_top' = unfold ◌≤ᵖ◌ in λ x. le-top {a = x.to_topological_space};
-    };
-    to_order_bot = record {
-      to_bot = has_bot;
-      bot_le' = unfold ◌≤ᵖ◌ in λ x. bot-le {a = x.to_topological_space};
-    };
-  }
-
-  instance abbrev pub has_min {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → Min (AddGroupTopology α)
-  has_min = record {
-    min = λ x y. record {
-      to_topological_space = x.to_topological_space ⊓ y.to_topological_space;
-      to_is_topological_add_group' =
-          IsTopologicalAddGroup.inf x.to_is_topological_add_group' y.to_is_topological_add_group';
-    };
-  }
-
-pub from AddGroupTopology use
-    bounded_order as AddGroupTopology-bounded_order, has_min as AddGroupTopology-has_min
-
-pub mod GroupTopology where
-  instance abbrev pub has_min {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → Min (GroupTopology α)
-  has_min = record {
-    min = λ x y. record {
-      to_topological_space = x.to_topological_space ⊓ y.to_topological_space;
-      to_is_topological_group' =
-          IsTopologicalGroup.inf x.to_is_topological_group' y.to_is_topological_group';
-    };
-  }
-
-pub from GroupTopology use has_min as GroupTopology-has_min
-
-pub mod AddGroupTopology where
-  pub to_topological_space-inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (x y : AddGroupTopology α)
-      → (x ⊓ y).to_topological_space ≡ x.to_topological_space ⊓ y.to_topological_space
-  to_topological_space-inf x y = refl
-
-pub mod GroupTopology where
-  pub to_topological_space-inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (x y : GroupTopology α)
-      → (x ⊓ y).to_topological_space ≡ x.to_topological_space ⊓ y.to_topological_space
-  to_topological_space-inf x y = refl
-
-pub mod AddGroupTopology where
-  pub semilattice_inf-to_top-le_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (x y : AddGroupTopology α)
-      → y.to_topological_space ≤ x.to_topological_space ↔ y ≤ x
-  unfolding ◌≤ᵖ◌
-  semilattice_inf-to_top-le_iff _ _ = Iff.rfl
-
-  pub semilattice_inf-to_top-lt_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (x y : AddGroupTopology α)
-      → y.to_topological_space < x.to_topological_space ↔ y < x
-  unfolding ◌<ᵖ◌
-  semilattice_inf-to_top-lt_iff _ _ = Iff.rfl
-
-  instance abbrev pub semilattice_inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → SemilatticeInf (AddGroupTopology α)
-  semilattice_inf {α} =
-      record (Injective.semilattice_inf (λ (a : AddGroupTopology α). a.to_topological_space)
-        to_topological_space-Injective semilattice_inf-to_top-le_iff semilattice_inf-to_top-lt_iff
-        (recode (to_topological_space-inf {α = α}))) { to_partial_order = partial_order }
-
-pub from AddGroupTopology use semilattice_inf as AddGroupTopology-semilattice_inf
-
-pub mod GroupTopology where
-  pub semilattice_inf-to_top-le_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (x y : GroupTopology α)
-      → y.to_topological_space ≤ x.to_topological_space ↔ y ≤ x
-  unfolding ◌≤ᵖ◌
-  semilattice_inf-to_top-le_iff _ _ = Iff.rfl
-
-  pub semilattice_inf-to_top-lt_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (x y : GroupTopology α)
-      → y.to_topological_space < x.to_topological_space ↔ y < x
-  unfolding ◌<ᵖ◌
-  semilattice_inf-to_top-lt_iff _ _ = Iff.rfl
-
-  instance abbrev pub semilattice_inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → SemilatticeInf (GroupTopology α)
-  semilattice_inf {α} =
-      record (Injective.semilattice_inf (λ (a : GroupTopology α). a.to_topological_space)
-        to_topological_space-Injective semilattice_inf-to_top-le_iff semilattice_inf-to_top-lt_iff
-        (recode (to_topological_space-inf {α = α}))) { to_partial_order = partial_order }
-
-pub from GroupTopology use semilattice_inf as GroupTopology-semilattice_inf
-
-pub mod AddGroupTopology where
-  instance abbrev pub inhabited {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → Inhabited (AddGroupTopology α)
-  inhabited = record { default = ⊤ }
-
-pub from AddGroupTopology use inhabited as AddGroupTopology-inhabited
-
-pub mod GroupTopology where
-  instance abbrev pub inhabited {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → Inhabited (GroupTopology α)
-  inhabited = record { default = ⊤ }
-
-  -- Infimum of a collection of group topologies.
-  instance abbrev pub inf_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → InfSet (GroupTopology α)
-  inf_set = record {
-    s_inf = λ S. record {
-      to_topological_space = s_inf ((λ a. a.to_topological_space) '' S);
-      to_is_topological_group' =
-          unfold law in
-          IsTopologicalGroup.s_inf (Set.forall_mem-image.1 λ t _. t.to_is_topological_group');
-    };
-  }
-
-pub from GroupTopology use inhabited as GroupTopology-inhabited, inf_set as GroupTopology-inf_set
-
-pub mod AddGroupTopology where
-  -- Infimum of a collection of additive group topologies
-  instance abbrev pub inf_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → InfSet (AddGroupTopology α)
-  inf_set {α} = record {
-    s_inf = λ S. record {
-      to_topological_space = s_inf ((λ a. a.to_topological_space) '' S);
-      to_is_topological_add_group' =
-          unfold Set.Unwrapᵖ Set.image ◌∈ᵖ◌ in
-          IsTopologicalAddGroup.s_inf λ t ht. obtain (out_ex ht) λ x hx.
-            subst (λ s. let instance s' = s in IsTopologicalAddGroup α) (out_eq (out_and hx).1)
-              x.to_is_topological_add_group';
-    };
-  }
-
-  pub to_topological_space-s_inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ (s : Set (AddGroupTopology α))
-      → (s_inf s).to_topological_space ≡ s_inf ((λ a. a.to_topological_space) '' s)
-  to_topological_space-s_inf s = refl
-
-pub from AddGroupTopology use inf_set as AddGroupTopology-inf_set
-
-pub mod GroupTopology where
-  pub to_topological_space-s_inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ (s : Set (GroupTopology α))
-      → (s_inf s).to_topological_space ≡ s_inf ((λ a. a.to_topological_space) '' s)
-  to_topological_space-s_inf s = refl
-
-pub mod AddGroupTopology where
-  pub to_topological_space-i_inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (s : ι → AddGroupTopology α)
-      → (⨅ s).to_topological_space ≡ ⨅ λ (i : ι). (s i).to_topological_space
-  unfolding i_inf
-  to_topological_space-i_inf s =
-      ap s_inf (sym (Set.range-comp AddGroupTopology.to_topological_space s))
-
-pub mod GroupTopology where
-  pub to_topological_space-i_inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (s : ι → GroupTopology α)
-      → (⨅ s).to_topological_space ≡ ⨅ λ (i : ι). (s i).to_topological_space
-  unfolding i_inf
-  to_topological_space-i_inf s =
-      ap s_inf (sym (Set.range-comp GroupTopology.to_topological_space s))
-
-  -- Group topologies on `γ` form a complete lattice, with `⊥ₒ` the discrete topology and `⊤` the
-  -- indiscrete topology.
-  --
-  -- The infimum of a collection of group topologies is the topology generated by all their open
-  -- sets (which is a group topology).
-  --
-  -- The supremum of two group topologies `s` and `t` is the infimum of the family of all group
-  -- topologies contained in the intersection of `s` and `t`.
-  instance abbrev pub complete_semilattice_inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → CompleteSemilatticeInf (GroupTopology α)
-  complete_semilattice_inf = record {
-    to_partial_order = partial_order;
-    to_inf_set = inf_set;
-    is_glb_s_inf' =
-        unfold law in
-        λ x.
-          IsGlb.of_image (λ _ _. to_topological_space-le)
-            (IsGlb.s_inf ((λ x. x.to_topological_space) '' x));
-  }
-
-pub from GroupTopology use complete_semilattice_inf as GroupTopology-complete_semilattice_inf
-
-pub mod AddGroupTopology where
-  -- Group topologies on `γ` form a complete lattice, with `⊥ₒ` the discrete topology and
-  -- `⊤` the indiscrete topology.
-  --
-  -- The infimum of a collection of group topologies is the topology generated by all their open
-  -- sets (which is a group topology).
-  --
-  -- The supremum of two group topologies `s` and `t` is the infimum of the family of all group
-  -- topologies contained in the intersection of `s` and `t`.
-  instance abbrev pub complete_semilattice_inf {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → CompleteSemilatticeInf (AddGroupTopology α)
-  complete_semilattice_inf = record {
-    to_partial_order = partial_order;
-    to_inf_set = inf_set;
-    is_glb_s_inf' =
-        unfold law in
-        λ x.
-          IsGlb.of_image (λ _ _. to_topological_space-le)
-            (IsGlb.s_inf ((λ x. x.to_topological_space) '' x));
-  }
-
-pub from AddGroupTopology use complete_semilattice_inf as AddGroupTopology-complete_semilattice_inf
-
-pub mod GroupTopology where
-  instance abbrev pub complete_lattice {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ → CompleteLattice (GroupTopology α)
-  complete_lattice {α} = record (complete_lattice_of_complete_semilattice_inf (GroupTopology α)) {
-    to_lattice = record {
-      to_semilattice_sup = record {
-        to_partial_order = partial_order;
-        sup = (complete_lattice_of_complete_semilattice_inf (GroupTopology α)).sup;
-        le_sup_left' =
-            (complete_lattice_of_complete_semilattice_inf (GroupTopology α)).le_sup_left';
-        le_sup_right' =
-            (complete_lattice_of_complete_semilattice_inf (GroupTopology α)).le_sup_right';
-        sup_le' = (complete_lattice_of_complete_semilattice_inf (GroupTopology α)).sup_le';
-      };
-      inf = ◌⊓◌;
-      inf_le_left' = semilattice_inf.inf_le_left';
-      inf_le_right' = semilattice_inf.inf_le_right';
-      le_inf' = semilattice_inf.le_inf';
-    };
-    is_lub_s_sup' = (complete_lattice_of_complete_semilattice_inf (GroupTopology α)).is_lub_s_sup';
-    is_glb_s_inf' = complete_semilattice_inf.is_glb_s_inf';
-    to_bounded_order = bounded_order;
-  }
-
-pub from GroupTopology use complete_lattice as GroupTopology-complete_lattice
-
-pub mod AddGroupTopology where
-  instance abbrev pub complete_lattice {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ → CompleteLattice (AddGroupTopology α)
-  complete_lattice {α} =
-      record (complete_lattice_of_complete_semilattice_inf (AddGroupTopology α)) {
-        to_lattice = record {
-          to_semilattice_sup = record {
-            to_partial_order = partial_order;
-            sup = (complete_lattice_of_complete_semilattice_inf (AddGroupTopology α)).sup;
-            le_sup_left' =
-                (complete_lattice_of_complete_semilattice_inf (AddGroupTopology α)).le_sup_left';
-            le_sup_right' =
-                (complete_lattice_of_complete_semilattice_inf (AddGroupTopology α)).le_sup_right';
-            sup_le' = (complete_lattice_of_complete_semilattice_inf (AddGroupTopology α)).sup_le';
-          };
-          inf = ◌⊓◌;
-          inf_le_left' = semilattice_inf.inf_le_left';
-          inf_le_right' = semilattice_inf.inf_le_right';
-          le_inf' = semilattice_inf.le_inf';
-        };
-        is_lub_s_sup' =
-            (complete_lattice_of_complete_semilattice_inf (AddGroupTopology α)).is_lub_s_sup';
-        is_glb_s_inf' = complete_semilattice_inf.is_glb_s_inf';
-        to_bounded_order = bounded_order;
-      }
-
-pub from AddGroupTopology use complete_lattice as AddGroupTopology-complete_lattice
-
-pub mod GroupTopology where
-  -- Given `f : α → β` and a topology on `α`, the coinduced group topology on `β` is the finest
-  -- topology such that `f` is continuous and `β` is a topological group.
-  unfoldable pub coinduced {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃t : TopologicalSpace α⦄ ⦃gβ : Group β⦄ (f : α → β)
-      → GroupTopology β
-  coinduced ⦃t⦄ f = s_inf (set_of λ b. TopologicalSpace.coinduced f t ≤ᵖ b.to_topological_space)
-
-pub mod AddGroupTopology where
-  -- Given `f : α → β` and a topology on `α`, the coinduced additive group topology on `β`
-  -- is the finest topology such that `f` is continuous and `β` is a topological additive group.
-  unfoldable pub coinduced {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃t : TopologicalSpace α⦄ ⦃gβ : AddGroup β⦄
-      (f : α → β)
-      → AddGroupTopology β
-  coinduced ⦃t⦄ f = s_inf (set_of λ b. TopologicalSpace.coinduced f t ≤ᵖ b.to_topological_space)
-
-pub mod GroupTopology where
-  pub coinduced-Continuous {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃t : TopologicalSpace α⦄
-      ⦃gβ : Group β⦄ (f : α → β)
-      → Continuous ⦃tY = (coinduced f).to_topological_space⦄ f
-  unfolding coinduced Set Set.image ◌∈ᵖ◌
-  coinduced-Continuous ⦃t⦄ f = Continuous.s_inf_rng.1 λ t ht.
-      obtain (out_ex ht)
-        λ t' h. rw (sym (out_eq (h ⬝₁))) ((Continuous.iff_coinduced-le ⦃t₂ = _⦄).1 (h ⬝₀))
-
-pub mod AddGroupTopology where
-  pub coinduced-Continuous {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃t : TopologicalSpace α⦄
-      ⦃gβ : AddGroup β⦄ (f : α → β)
-      → Continuous ⦃tY = (coinduced f).to_topological_space⦄ f
-  unfolding coinduced Set.Unwrapᵖ Set.image ◌∈ᵖ◌
-  coinduced-Continuous f = Continuous.s_inf_rng.1 λ t' h. obtain (out_ex h) λ a ha.
-      subst (λ s. Continuous ⦃tY = s⦄ f) (out_eq (out_and ha).1)
-        ((Continuous.iff_coinduced-le ⦃t₂ = a.to_topological_space⦄).1 (out_and ha).0)
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, continuous-smul
+use mathlib.Topology.Defs.Basic.TopologicalSpace
+use mathlib.Topology.Defs.Induced.Subtype
+from mathlib.Topology.Instances.Matrix use
+    Matrix-continuous_mul, Matrix-discrete_topology, Matrix-t2_space, Matrix-topological_space
+use mathlib.Topology.Separation.Basic.T1Space
+use mathlib.Topology.Separation.Hausdorff.T2Space
+from mathlib.Topology.Separation.Regular use t3_space_of_regular_space
+use mathlib.Topology.Separation.Regular.T25Space
+use mathlib.Topology.Separation.Regular.T3Space
+pub mod Continuous where
+  pub from mathlib.Topology.Algebra.Algebra.Continuous use algebra_map_iff_smul
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-inv
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use Units-map
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Constructions.Continuous use apply
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id, id'
+  pub from mathlib.Topology.Instances.Matrix.Continuous use
+      Matrix-adjugate, Matrix-det, Matrix-map, matrix
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_dom, induced_rng
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use elim0
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+pub mod Gl where
+  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl use det·
+  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.FinTwo.Gl use
+      upper_right_hom, upper_right_hom_apply
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl use det, map
+mod IsClosed where
+  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
+  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
+pub mod IsClosedEmbedding where
+  pub from mathlib.Topology.Algebra.Group.Units.IsClosedEmbedding use Units-map
+  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use mk
+  pub from mathlib.Topology.Instances.Matrix.IsClosedEmbedding use Matrix-map
+  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use comp, is_embedding, of_comp
+pub mod IsEmbedding where
+  pub from mathlib.Topology.Algebra.Constructions.IsEmbedding use Units-map
+  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
+  pub from mathlib.Topology.Instances.Matrix.IsEmbedding use Matrix-map
+  pub from mathlib.Topology.Maps.Basic.IsEmbedding use comp, continuous, of_comp
+  pub from mathlib.Topology.Separation.Basic.IsEmbedding use t1_space
+pub mod IsInducing where
+  pub from mathlib.Topology.Algebra.Constructions.IsInducing use Units-map
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub from mathlib.Topology.Instances.Matrix.IsInducing use Matrix-map
+  pub from mathlib.Topology.Maps.Basic.IsInducing use
+      Continuous-iff, comp, continuous, induced, of_comp
+mod Matrix where
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det
+  pub from mathlib.Topology.Instances.Matrix.Matrix use t2_space
+  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Matrix use SpecialLinearGroup
+pub mod Sl where
+  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use
+      range-to_gl-eq-ker-det, to_gl-Injective
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use map_gl, to_gl
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use map
+mod Units where
+  pub from mathlib.Algebra.Group.Prod.Units use embed_product, embed_product_apply
+  pub from mathlib.Topology.Algebra.Constructions.Units use
+      Continuous-coe-inv, Continuous-iff, Continuous-val
+
+-- ### Topology of the general linear group
+
+pub mod Gl where
+  pub Continuous-apply {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄
+      ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃tα : TopologicalSpace α⦄ (f : α → Gl n R) (hf : Continuous f) (i : n)
+      → Continuous λ (x : α). ⇓ (f x).val i
+  unfolding Matrix Set
+  Continuous-apply f hf i =
+      Continuous.comp' (Continuous.apply i) (Continuous.comp' Units.Continuous-val hf)
+
+pub mod Continuous where
+  pub GeneralLinearGroup-map {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {f : R →+* S} (hf : Continuous ⟦ f ⟧)
+      → Continuous ⟦ Gl.map {n = n} f ⟧
+  unfolding DFunLike.coe Gl.map RingHom.map_matrix
+  GeneralLinearGroup-map hf = Units-map _ (Matrix-map id hf)
+
+pub mod IsInducing where
+  pub GeneralLinearGroup-map {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {f : R →+* S} (hf : IsInducing ⟦ f ⟧)
+      → IsInducing ⟦ Gl.map {n = n} f ⟧
+  unfolding DFunLike.coe Gl.map RingHom.map_matrix
+  GeneralLinearGroup-map hf = Units-map (Matrix-map hf)
+
+pub mod IsEmbedding where
+  pub GeneralLinearGroup-map {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {f : R →+* S} (hf : IsEmbedding ⟦ f ⟧)
+      → IsEmbedding ⟦ Gl.map {n = n} f ⟧
+  unfolding DFunLike.coe Gl.map RingHom.map_matrix
+  GeneralLinearGroup-map hf = Units-map (Matrix-map hf)
+
+pub mod IsClosedEmbedding where
+  pub GeneralLinearGroup-map {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ ⦃trR : IsTopologicalRing R⦄ ⦃t0R : T0Space R⦄
+      {f : R →+* S} (hf : IsClosedEmbedding ⟦ f ⟧)
+      → IsClosedEmbedding ⟦ Gl.map {n = n} f ⟧
+  unfolding DFunLike.coe Gl.map RingHom.map_matrix
+  GeneralLinearGroup-map {R} ⦃t0R⦄ hf =
+      let instance i = t3_space_of_regular_space {X = R} ⦃t0X = t0R⦄ in Units-map (Matrix-map hf)
+
+pub mod Gl where
+  -- The determinant is continuous as a map from the general linear group to the units.
+  pub Continuous-det {ℓ κ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄
+      ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄
+      → Continuous (det· {n = n} {R = R})
+  unfolding DFunLike.coe det
+  Continuous-det =
+      Units.Continuous-iff.1
+        (Continuous.Matrix-det Units.Continuous-val, Continuous.Matrix-det Units.Continuous-coe-inv)
+
+  pub Continuous-upper_right_hom {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃trR : IsTopologicalRing R⦄
+      → Continuous ⟦ upper_right_hom {R = R} ⟧
+  unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+  Continuous-upper_right_hom {R} = Continuous.induced_rng.1 (
+      subst Continuous
+        (sym (
+          fun_ext λ x.
+            ap (DFunLike.coe ⦃i = _⦄ (Units.embed_product _)) (upper_right_hom_apply x)
+            ∙ Units.embed_product_apply _ _))
+        (continuous-prod_mk.1
+          (Continuous.matrix
+              λ i j. unfold DFunLike.coe Equiv.refl Matrix.of in H (λ a. a) Continuous.id' i j,
+            Continuous.induced_rng.1 (
+              Continuous.matrix λ i j.
+                unfold DFunLike.coe Equiv.refl Matrix.of MulOpposite in
+                H (λ a. - a) continuous-neg i j))))
+    where
+      R2 : (f g : R → R) (hf : Continuous f) (hg : Continuous g) (j : Fin 2)
+          → Continuous λ (a : R). (f a ::ᵥ g a ::ᵥ []ᵥ) j
+      R2 f g hf hg j =
+          Fin.cases {motive = λ j. Continuous λ (a : R). (f a ::ᵥ g a ::ᵥ []ᵥ) j} hf
+            (λ j.
+              Fin.cases {motive = λ j. Continuous λ (a : R). (g a ::ᵥ []ᵥ) j} hg (λ j. Fin.elim0 j)
+                j)
+            j
+
+      H : (c : R → R) (hc : Continuous c) (i j : Fin 2)
+          → Continuous λ (a : R). ((𝟙 ::ᵥ c a ::ᵥ []ᵥ) ::ᵥ (𝟘 ::ᵥ 𝟙 ::ᵥ []ᵥ) ::ᵥ []ᵥ) i j
+      H c hc i j =
+          Fin.cases
+            {motive = λ i.
+              Continuous λ (a : R). ((𝟙 ::ᵥ c a ::ᵥ []ᵥ) ::ᵥ (𝟘 ::ᵥ 𝟙 ::ᵥ []ᵥ) ::ᵥ []ᵥ) i j}
+            (R2 (λ _. 𝟙) c Continuous.const hc j)
+            (λ i.
+              Fin.cases {motive = λ i. Continuous λ (a : R). ((𝟘 ::ᵥ 𝟙 ::ᵥ []ᵥ) ::ᵥ []ᵥ) i j}
+                (R2 (λ _. 𝟘) (λ _. 𝟙) Continuous.const Continuous.const j) (λ i. Fin.elim0 i) i)
+            i
+
+pub mod Sl where
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ where
+    -- ### Topology of the special linear group
+
+    instance abbrev pub topological_space :
+        {dn : DecidableEq n} ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+        → TopologicalSpace (Sl n ⦃dn = dn⦄ R)
+    topological_space {dn} =
+        let instance idn = dn in
+        record {
+          IsOpen = λ a.
+              TopologicalSpace.IsOpenᵖ {X = Subtype λ (A : Matrix n n R). Matrix.det A ≡ᵖ 𝟙}
+                (⇑ λ a'. ⇓ a (⇑ a'));
+          is_open_univ' =
+              unfold Set Set.univ in
+              let instance idn' = dn in (Subtype.topological_space).is_open_univ';
+          is_open_inter' =
+              unfold Matrix.SpecialLinearGroup Set in
+              let instance idn' = dn in (Subtype.topological_space).is_open_inter';
+          is_open_s_union' =
+              unfold Matrix.SpecialLinearGroup Set in
+              let instance idn' = dn in (Subtype.topological_space).is_open_s_union';
+        }
+
+    pub Continuous-apply {μ} :
+        ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄ {α : Type μ} ⦃cα : Coded α⦄
+        ⦃tα : TopologicalSpace α⦄ (f : α → Sl n R) (hf : Continuous f) (i : n)
+        → Continuous λ (x : α). ⇓ (⇓ (f x)).0 i
+    unfolding Matrix Matrix.SpecialLinearGroup Set
+    Continuous-apply f hf i =
+        Continuous.comp' (Continuous.apply i) (Continuous.comp' continuous-Subtype-val hf)
+
+pub from Sl use topological_space as Sl-topological_space
+
+pub mod Continuous where
+  -- The topology on `Sl n R` is functorial in `R`.
+  pub SpecialLinearGroup-map {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {f : R →+* S} (hf : Continuous ⟦ f ⟧)
+      → Continuous ⟦ Sl.map {n = n} f ⟧
+  unfolding mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Matrix.SpecialLinearGroup DFunLike.coe
+      RingHom.map_matrix Sl.map Set ◌∈ᵖ◌
+  SpecialLinearGroup-map hf =
+      (IsInducing.Continuous-iff IsInducing.subtype_val).1
+        (comp (Matrix-map id hf) continuous-Subtype-val)
+
+pub mod IsInducing where
+  pub SpecialLinearGroup-map {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {f : R →+* S} (hf : IsInducing ⟦ f ⟧)
+      → IsInducing ⟦ Sl.map {n = n} f ⟧
+  unfolding DFunLike.coe RingHom.map_matrix Sl.map Set.Unwrapᵖ ◌∈ᵖ◌
+  SpecialLinearGroup-map hf =
+      of_comp (Continuous.SpecialLinearGroup-map (continuous hf)) continuous-Subtype-val
+        (comp (Matrix-map hf) subtype_val)
+
+pub mod IsEmbedding where
+  pub SpecialLinearGroup-map {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {f : R →+* S} (hf : IsEmbedding ⟦ f ⟧)
+      → IsEmbedding ⟦ Sl.map {n = n} f ⟧
+  unfolding DFunLike.coe RingHom.map_matrix Sl.map Set
+  SpecialLinearGroup-map hf =
+      of_comp (Continuous.SpecialLinearGroup-map (continuous hf)) continuous-Subtype-val
+        (comp (Matrix-map hf) subtype_val)
+
+pub mod Sl where
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ where
+    -- If `R` is a commutative ring with the discrete topology, then SL(n, R) has the discrete
+    -- topology.
+    instance pub discrete_topology :
+        {dn : DecidableEq n} ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄ ⦃dtR : DiscreteTopology R⦄
+        → DiscreteTopology (Sl n ⦃dn = dn⦄ R)
+    unfolding Matrix.SpecialLinearGroup Set
+    discrete_topology = discrete_topology_subtype
+
+    pub IsClosedEmbedding-val :
+        ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄
+        ⦃t1R : T1Space R⦄
+        → IsClosedEmbedding λ (a : Subtype λ (A : Matrix n n R). Matrix.det A ≡ᵖ 𝟙). a.0
+    unfolding Set Set.singleton ◌∈ᵖ◌
+    IsClosedEmbedding-val =
+        IsClosed.IsClosedEmbedding-subtype_val
+          (IsClosed.preimage (Continuous.Matrix-det Continuous.id) IsClosed.singleton)
+
+pub from Sl use discrete_topology as Sl-discrete_topology
+
+pub mod IsClosedEmbedding where
+  pub SpecialLinearGroup-map {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ ⦃trR : IsTopologicalRing R⦄ ⦃t1R : T1Space R⦄
+      {f : R →+* S} (hf : IsClosedEmbedding ⟦ f ⟧)
+      → IsClosedEmbedding ⟦ Sl.map {n = n} f ⟧
+  unfolding DFunLike.coe RingHom.map_matrix Sl.map Set
+  SpecialLinearGroup-map hf =
+      of_comp IsEmbedding.subtype_val (comp (Matrix-map hf) Sl.IsClosedEmbedding-val)
+
+pub mod Sl where
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ where
+    mod _ {dn : DecidableEq n} ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+        ⦃trR : IsTopologicalRing R⦄ where
+      instance pub t1_space : ⦃t1R : T1Space R⦄ → T1Space (Sl n ⦃dn = dn⦄ R)
+      unfolding Matrix.SpecialLinearGroup Set
+      t1_space =
+          IsEmbedding.t1_space
+            ⦃t1Y = T2Space.t1_space
+              ⦃t2X = Matrix.t2_space
+                ⦃t2R = T25Space.t2_space
+                  ⦃t25X = T3Space.t25_space
+                    ⦃t3X = t3_space_of_regular_space ⦃t0X = T1Space.t0_space⦄⦄⦄⦄⦄⦄
+            (IsClosedEmbedding.is_embedding (IsClosedEmbedding-val ⦃dn = dn⦄))
+
+      -- The special linear group over a topological ring is a topological group.
+      instance pub is_topological_group : IsTopologicalGroup (Sl n ⦃dn = dn⦄ R)
+      unfolding Matrix.SpecialLinearGroup Set
+      is_topological_group =
+          IsTopologicalGroup.mk
+            ⦃to_continuous_mul = ContinuousMul.mk (Continuous.induced_rng.1 (
+                Continuous.mul (Continuous.comp Continuous.induced_dom continuous-fst)
+                  (Continuous.comp Continuous.induced_dom continuous-snd)))⦄
+            ⦃to_continuous_inv = ContinuousInv.mk (Continuous.induced_rng.1
+                (Continuous.Matrix-adjugate ⦃dn = _⦄ Continuous.induced_dom))⦄
+
+    mod _ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+        ⦃trR : IsTopologicalRing R⦄ where
+      -- ### Mapping SL(n, R) to GL(n, R)
+
+      -- The natural map from `Sl n A` to `Gl n A` is continuous.
+      pub Continuous-to_gl : Continuous ⟦ to_gl {n = n} {R = R} ⟧
+      unfolding DFunLike.coe to_gl Set
+      Continuous-to_gl = Units.Continuous-iff.1 (continuous-Subtype-val,
+          Continuous.comp' continuous-Subtype-val (Continuous.fun-inv Continuous.id'))
+
+      -- The natural map from `Sl n A` to `Gl n A` is inducing, i.e. the topology on
+      -- `Sl n A` is the pullback of the topology from `Gl n A`.
+      pub IsInducing-to_gl : IsInducing ⟦ to_gl {n = n} {R = R} ⟧
+      unfolding DFunLike.coe to_gl Set
+      IsInducing-to_gl =
+          IsInducing.of_comp Continuous-to_gl Units.Continuous-val (IsInducing.induced _)
+
+      -- The natural map from `Sl n A` in `Gl n A` is an embedding, i.e. it is an injection and
+      -- the topology on `Sl n A` coincides with the subspace topology from `Gl n A`.
+      pub IsEmbedding-to_gl : IsEmbedding ⟦ to_gl {n = n} {R = R} ⟧
+      IsEmbedding-to_gl = search (IsInducing-to_gl, to_gl-Injective)
+
+      -- The natural inclusion of `Sl n R` in `Gl n R` is a closed embedding.
+      pub IsClosedEmbedding-to_gl : ⦃t0R : T0Space R⦄ → IsClosedEmbedding ⟦ to_gl {n = n} {R = R} ⟧
+      IsClosedEmbedding-to_gl ⦃t0R⦄ =
+          let instance t3 = t3_space_of_regular_space {X = R} ⦃t0X = t0R⦄ in
+          IsClosedEmbedding.mk IsEmbedding-to_gl (
+            rw (← MonoidHom.coe-range (to_gl {n = n} {R = R}),
+                range-to_gl-eq-ker-det {n = n} {R = R}, MonoidHom.coe-ker (Gl.det {n = n} {R = R}))
+              (IsClosed.preimage Gl.Continuous-det IsClosed.singleton))
+
+  mod _ {ℓ κ μ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ ⦃algRS : Algebra R S⦄
+      ⦃trS : IsTopologicalRing S⦄ where
+    -- ### Shortcuts for the composite SL(n, R) → GL(n, S)
+
+    pub Continuous-map_gl : ⦃csmRS : ContinuousSMul R S⦄ → Continuous ⟦ map_gl {n = n} {R = R} S ⟧
+    unfolding DFunLike.coe map_gl
+    Continuous-map_gl = Continuous.comp Continuous-to_gl (
+        Continuous.SpecialLinearGroup-map ((Continuous.algebra_map_iff_smul R S).1 continuous-smul))
+
+    pub IsInducing-map_gl :
+        (h : IsInducing ⟦ algebra_map R S ⟧) → IsInducing ⟦ map_gl {n = n} {R = R} S ⟧
+    unfolding DFunLike.coe map_gl
+    IsInducing-map_gl h = IsInducing.comp IsInducing-to_gl (IsInducing.SpecialLinearGroup-map h)
+
+    pub IsEmbedding-map_gl :
+        (h : IsEmbedding ⟦ algebra_map R S ⟧) → IsEmbedding ⟦ map_gl {n = n} {R = R} S ⟧
+    unfolding DFunLike.coe map_gl
+    IsEmbedding-map_gl h = IsEmbedding.comp IsEmbedding-to_gl (IsEmbedding.SpecialLinearGroup-map h)
+
+    pub IsClosedEmbedding-map_gl :
+        ⦃trR : IsTopologicalRing R⦄ ⦃t1R : T1Space R⦄ ⦃t1S : T1Space S⦄
+        (h : IsClosedEmbedding ⟦ algebra_map R S ⟧)
+        → IsClosedEmbedding ⟦ map_gl {n = n} {R = R} S ⟧
+    unfolding DFunLike.coe map_gl
+    IsClosedEmbedding-map_gl h =
+        IsClosedEmbedding.comp IsClosedEmbedding-to_gl (IsClosedEmbedding.SpecialLinearGroup-map h)
+
+pub from Sl use t1_space as Sl-t1_space, is_topological_group as Sl-is_topological_group
 
 -- ── rulesets
-pub ruleset simps = (GroupTopology.to_topological_space-le,
-    AddGroupTopology.to_topological_space-le, AddGroupTopology.to_topological_space-i_inf,
-    AddGroupTopology.to_topological_space-bot, GroupTopology.to_topological_space-i_inf,
-    GroupTopology.to_topological_space-bot)
+pub ruleset fun_prop = (Continuous.SpecialLinearGroup-map, Sl.Continuous-to_gl, Gl.Continuous-det,
+    Continuous.GeneralLinearGroup-map, Sl.Continuous-apply, Gl.Continuous-apply,
+    Gl.Continuous-upper_right_hom)
+
+pub ruleset continuity = (Gl.Continuous-det, Gl.Continuous-upper_right_hom)

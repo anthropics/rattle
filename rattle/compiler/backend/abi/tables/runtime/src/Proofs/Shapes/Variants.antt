@@ -1,481 +1,523 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The contracts of `Layouts/Variants.antt`.
+-- Making a witness's vtable.
 
-from Prim.Native.Nat use bit_and, max, min, suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleIntegers.Integer use modulo, negative_part, negsuc, pos, positive_part, ℤ
-from RattleLanguage.Layout.Rules use Case, Extent, round_up, takes_no_room
-from RattleLanguage.Options use all
-from RattleLanguage.Target use max_type_size, x86_64
-from RattleTableRuntime.Language use
-    Name, count_fields, count_variants, discriminant, end_of_fields, first_with_niche, front_tag,
-    has_values, in_field, largest_in_fields, last_with_niche, magnitude_if, missing_room,
-    niche_offset, rank_from_end, rank_from_start, rank_if_present, variant_align, variant_end,
-    variant_size
-from RattleTableRuntime.Layouts.Variants use largest_procedure
-from RattleTableRuntime.Meaning use Caller, HasWord, Memory, Postcondition
-from RattleTableRuntime.Procedures use procedure_named
-from RattleTableRuntime.Proofs.Rules use counts, enter
-from RattleTableRuntime.Proofs.Shapes.Cases use
-    align_by_fields, align_is_small, field_of, fields_are_small, first_align, first_align_is,
-    from_end, from_start, niche_at, niche_count, no_room_by_fields, no_values_by_fields,
-    number_count, size_by_fields
-from RattleTableRuntime.Proofs.Shapes.Enums use
-    IsEnum, end_from, is_empty, magnitude_of, present_rank, tag_among, values_in
-from RattleTableRuntime.Proofs.Shapes.Fields use
-    end_after, end_after_more, end_after_none, ends_ascend, round_up_is_capped
-from RattleTableRuntime.Proofs.Shapes.Most use flag, most, most_of_more, most_of_none
-from RattleTableRuntime.Proofs.Shapes.Numbers use Yields, aligned_spec, yields
-from RattleTableRuntime.Runtime use Calls, Enters, Tries
-from RattleTableRuntime.Scratch use
-    align_slot, item_frame, niche_count_slot, niche_offset_slot, size_slot, tag_offset_slot,
-    uninhabited_slot
-from RattleTables.Encoding use HasUnit, past
-from RattleTables.Format use align_unit, first_power, variant_count_unit
-from RattleTables.Metadata use IsWidth
-from RattleTables.Table use word_at
-from native.Bits use bit_and-two-pow-sub-one
-from native.Bool use eqb, ltb
-from native.Decide use ℕ_discrete
-from native.List use get_or, length
-from native.Nat use mod-eq_of_lt, mod-lt
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use bind, is_some
+from RattleLanguage.Types use
+    Concrete, a_const, array_of, instance_of, maybe_uninit_of, part_of, scalar, simd_of, witness_of
+from RattleTableRuntime.Contents use depth_limit, is_witness_value, method_word, part_word
+from RattleTableRuntime.Keys use
+    a_part, a_slot, count_above, count_below, head_for, key_count, unit_in
+from RattleTableRuntime.Language use intern, lay_out, share, vtable_of
+from RattleTableRuntime.Meaning use
+    Caller, Exchanges, InFunctionFrame, Memory, in_cache, in_scratch, with_scratch
+from RattleTableRuntime.Proofs.Changes use same_or_not
+from RattleTableRuntime.Proofs.Intern use intern_spec
+from RattleTableRuntime.Proofs.Methods use KeepsFunction, is_absent, method_entry_spec, no_more
+from RattleTableRuntime.Proofs.Rules use Returns, Since, counts, since
+from RattleTableRuntime.Proofs.Slots use begin
+from RattleTableRuntime.Proofs.Steps.Applying use HasKey, Makes, gives_key, keyed, one_run
+from RattleTableRuntime.Proofs.Steps.Decoding use same_inside
+from RattleTableRuntime.Proofs.Steps.Frames use
+    IsWordFor, below_frames, fill_spec, fills_word, grown, keeps_all, keeps_both, keeps_less, plays,
+    reads_word, unchanged, with_tables
+from RattleTableRuntime.Proofs.Steps.Lists use either_way
+from RattleTableRuntime.Proofs.Steps.Recipes use
+    WitnessAt, address_part, impl_units, moved_word, recipe_fits, witness_at
+from RattleTableRuntime.Proofs.Steps.Resolving use resolve_spec
+from RattleTableRuntime.Proofs.Steps.Witnesses use
+    has_impl, is_complete, is_witness_spec, lacks_parts, no_such_part
+from RattleTableRuntime.Proofs.Tables use table_fits
+from RattleTableRuntime.Protocol use Grows, HasPosition, IsCache, in_block
+from RattleTableRuntime.Runtime use trying
+from RattleTables.Encoding use IsLinked
+from RattleTables.Executable use Executable
+from RattleTables.Format use depth_unit, first_part, vtable_flag
+from RattleTables.Prepared use HasMethods, IsDyn, IsLaidOut, IsPart, KnowsLayout
+from RattleTables.Proofs.Growing use still_has_methods
+from RattleTables.Proofs.Lists use is_inside
+from RattleTables.Stored use Tables
+from RattleTables.Table use or_zero, slot_at, value_table, vtable, word_at
+from RattleTables.View use Extends, Represents, View
+from native.Bool use leb
+from native.List use get_elem?, length
+from std.Bool use Bool, false, not, true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none, none-ne-some, some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub masked_is : (n width : ℕ) → IsWidth width → bit_and n (256 ^ width - 1) ≡ n % 256 ^ width
-masked_is n width = elim [
-  | inl same ↦ rw same (bit_and-two-pow-sub-one 0 n)
-  | inr (inl same) ↦ rw same (bit_and-two-pow-sub-one 8 n)
-  | inr (inr (inl same)) ↦ rw same (bit_and-two-pow-sub-one 16 n)
-  | inr (inr (inr (inl same))) ↦ rw same (bit_and-two-pow-sub-one 32 n)
-  | inr (inr (inr (inr same))) ↦ rw same (bit_and-two-pow-sub-one 64 n)
-]
+vtable_counts : (executable : Executable) (recipe : ℕ)
+    → recipe < 2 ^ 47
+    → let head = recipe + vtable_flag in
+      (key_count executable head ≡ 1)
+      × (count_below executable head ≡ unit_in executable recipe 4)
+      × (count_above executable head ≡ 1 + unit_in executable recipe 3)
+vtable_counts _ recipe small =
+    let same : (recipe + vtable_flag) % depth_unit ≡ recipe = omega in
+    let large : leb vtable_flag (recipe + vtable_flag) ≡ true = grind_qf only small in
+    (grind_qf only large, grind_qf only (same, large), grind_qf only (same, large))
 
-abbrev pub extent_word : Extent → (slot : ℕ) → ℕ
-extent_word it index =
-    let gap = it.niche in
-    get_or [ 0, it.size, it.align, cond it.inhabited 0 1, gap.bytes.start, gap.bytes.size,
-        gap.numbers.start % 256 ^ gap.bytes.size, gap.numbers.size ]
-      index 0
+never_both : (b : Bool) → b ≡ true → ¬ (not b ≡ true)
+never_both _ one two = grind_qf only (one, two)
 
--- A table doesn't say where an empty niche is.
-abbrev pub IsKnown : Extent → (slot : ℕ) → Type 0
-IsKnown it index =
-    0 < index
-    × index < tag_offset_slot
-    × (index < niche_offset_slot ⊎ (index ≡ niche_count_slot) ⊎ 0 < it.niche.numbers.size)
+as_part : (executable : Executable) (view : View) (n : ℕ) (value : Concrete)
+    → (is_witness_value value ≡ true → HasMethods executable view n value)
+    → (is_witness_value value ≡ false → KnowsLayout executable view n value)
+    → IsPart executable view n value
+as_part _ _ _ (witness_of _ _) if_witness _ = if_witness refl
+as_part _ _ _ (scalar _) _ if_type = if_type refl
+as_part _ _ _ (array_of _ _) _ if_type = if_type refl
+as_part _ _ _ (simd_of _ _) _ if_type = if_type refl
+as_part _ _ _ (maybe_uninit_of _) _ if_type = if_type refl
+as_part _ _ _ (a_const _) _ if_type = if_type refl
+as_part _ _ _ (instance_of _ _) _ if_type = if_type refl
 
--- The word is this number in two's complement.
-abbrev pub IsWordFor : ℤ → (word : ℕ) → Type 0
-IsWordFor number n =
-    n < 2 ^ 64
-    × (positive_part number ≡ cond (ltb n (2 ^ 63)) n 0)
-    × (negative_part number ≡ cond (ltb n (2 ^ 63)) 0 (2 ^ 64 - n))
+abbrev pub CanLayOut : Type 1
+CanLayOut =
+    (caller : Caller) (room : ℕ) (memory : Memory) (table : ℕ) (ty : Concrete)
+    → 17 ≤ room
+    → caller.MayRunOut
+    → IsCache caller.is_linked memory.tables
+    → Represents memory.tables.view table ty
+    → (layout_of caller.executable.program.declarations ty ≡ none → caller.MayAbort)
+    → Returns caller room lay_out [ table ] memory λ _ after.
+      IsLaidOut caller.executable after.tables.view table ty × KeepsFunction caller memory after
 
--- A type's variants, as the rules see them.
-pub record Enum : Type 0 where
-  pub least : ℕ
-  pub cases : List Case
-  pub count : ℕ
-  pub at : ℕ → Case
-  pub is_enum : IsEnum least cases count at
+mod _ {executable : Executable} (linked : IsLinked executable) {view : View} {address : ℕ}
+    {witness : Concrete} (it : WitnessAt linked view address witness) where
+  vtable_head : head_for executable (vtable witness) ≡ some (address_part it.n + vtable_flag)
+  vtable_head = (λ i. head_for executable (vtable (it.is_witness i))) ∙ λ i.
+      bind (it.has_recipe i) λ recipe. some (recipe + vtable_flag)
 
--- The type is in the item frame.
-pub record HasEnum (caller : Caller) (memory : Memory) (table : ℕ) (enum : Enum) : Type 1 where
-  pub recipe : ℕ
-  pub has_recipe : HasWord caller memory (word_at caller.scratch_address (suc item_frame)) recipe
-  pub has_count : HasUnit caller.executable (past recipe variant_count_unit) enum.count
-  pub has_least :
-      (exponent : ℕ) × HasUnit caller.executable (past recipe align_unit) exponent
-      × HasWord caller memory
-          (word_at caller.executable.built_in_address (exponent + first_power))
-          enum.least
-      × 0 < enum.least
-  pub counts_fields : {room : ℕ} (v : ℕ)
-      → v < enum.count
-      → 0 < room
-      → Yields caller memory room count_fields [ table, v ] (length (enum.at v).extents)
-  pub reads_field : {room : ℕ} (v k index : ℕ)
-      → v < enum.count
-      → k < length (enum.at v).extents
-      → 1 < room × IsKnown (field_of (enum.at v) k) index
-      → Yields caller memory room in_field
-          [ table, k, v, index ]
-          (extent_word (field_of (enum.at v) k) index)
-  pub word_for : (variant : ℕ) → ℕ
-  pub is_word : (v : ℕ) → v < enum.count → IsWordFor (enum.at v).discriminant (word_for v)
-  pub reads_word : {room : ℕ} (v : ℕ)
-      → v < enum.count
-      → 1 < room
-      → Yields caller memory room discriminant [ recipe, v ] (word_for v)
-  pub if_too_large :
-      (v : ℕ) → v < enum.count → max_type_size x86_64 < end_from enum.at 0 v → caller.MayAbort
+  pub has_part_word : (index : ℕ)
+      → index < length it.at.impl.parts
+      → HasPosition linked (vtable witness) (a_part index)
+  has_part_word index inside =
+      let counted = vtable_counts executable _ (recipe_fits linked _ _ it.has_recipe).1 in
+      in_block _ vtable_head (subst⁻¹ (λ n. n ≤ 1 + index) counted.0 (omega only inside),
+          subst⁻¹ (λ n. 1 + index < n)
+            (counted.2 ∙ ap (λ found. 1 + or_zero found) (impl_units linked it.at).parts)
+            (omega only inside))
+        λ wrong. absurd (grind_qf only wrong)
 
-mod _ (caller : Caller) {memory : Memory} {table : ℕ} where
-  pub largest_spec : {room a b : ℕ} {name : Name} (counter measure : Name) (count : ℕ) (f : ℕ → ℕ)
-      → 0 < room
-      → procedure_named name ≡ largest_procedure counter measure
-      → Yields caller memory (room - 1) counter [ table, a ] count
-      → ((i : ℕ) → i < count → Yields caller memory (room - 1) measure [ table, i, a, b ] (f i))
-      → Yields caller memory room name [ table, a, b ] (most f count)
-  largest_spec {room} {a} {b} _ _ count f deep is_largest counted measured =
-      yields caller deep λ Then done.
-        subst⁻¹
-          (λ it.
-            Enters caller (Calls caller (room - 1)) (Tries caller (room - 1)) it [ table, a, b ]
-              memory Then)
-          is_largest (refl,
-            λ _ any_index any_value _. counted.next (
-              counts count (λ i. ℕ × (best : ℕ) × (best ≡ most f i))
-                (λ _ it. ([ table, a, b, count, any_index, it.0, it.1 ], memory))
-                (any_value, 0, sym (most_of_none f)) (λ _ _ _ limit. limit)
-                (λ i it inside _ again.
-                  (measured i inside).next
-                    (again (f i, max it.1 (f i), omega only (it.2, most_of_more f i))))
-                λ it. done _ it.2))
+mod _ (caller : Caller) where
+  mod _ {view : View} {address : ℕ} {witness : Concrete}
+      (it : WitnessAt caller.is_linked view address witness) where
+    method_at : {later : View} (table index : ℕ)
+        → later.table_at table ≡ some (vtable witness)
+        → index < length it.at.impl.methods
+        → IsWordFor caller later table (vtable witness) (a_slot index) (method_word witness index)
+    method_at _ index is_table inside = record {
+      is_table = is_table;
+      has_role = refl;
+      has_position =
+          in_block _ (vtable_head caller.is_linked it)
+            (subst⁻¹ (λ n. index < n)
+              ((vtable_counts caller.executable _
+                  (recipe_fits caller.is_linked _ _ it.has_recipe).1).1
+                ∙ ap or_zero (impl_units caller.is_linked it.at).methods)
+              inside)
+            λ wrong. absurd (grind_qf only wrong);
+    }
 
-mod _ {caller : Caller} {memory : Memory} {table : ℕ} {enum : Enum}
-    (known : HasEnum caller memory table enum) where
-  pub count_variants_spec :
-      {room a : ℕ} → 0 < room → Yields caller memory room count_variants [ table, a ] enum.count
-  count_variants_spec deep =
-      yields caller deep λ _ done. (refl, (_, known.has_recipe, (_, known.has_count, done _ refl)))
+    part_word_at : {later : View} (table index : ℕ)
+        → later.table_at table ≡ some (vtable witness)
+        → index < length it.at.impl.parts
+        → IsWordFor caller later table (vtable witness) (a_part index) (part_word witness index)
+    part_word_at _ index is_table inside = record {
+      is_table = is_table;
+      has_role = refl;
+      has_position = has_part_word caller.is_linked it index inside;
+    }
 
-  pub over_variants : {room a b : ℕ} {name : Name} (measure : Name) (f : ℕ → ℕ)
-      → 1 < room
-      → procedure_named name ≡ largest_procedure count_variants measure
-      → ((v : ℕ)
-          → v < enum.count
-          → Yields caller memory (room - 1) measure [ table, v, a, b ] (f v))
-      → Yields caller memory room name [ table, a, b ] (most f enum.count)
-  over_variants measure f deep is_largest =
-      largest_spec caller count_variants measure enum.count f (omega only deep) is_largest
-        (count_variants_spec (omega only deep))
-
-  mod _ (v : ℕ) (inside : v < enum.count) where
-    pub count_fields_spec : {room : ℕ}
-        → 0 < room
-        → Yields caller memory room count_fields [ table, v ] (length (enum.at v).extents)
-    count_fields_spec = known.counts_fields v inside
-
-    pub in_field_spec : {room : ℕ} (k index : ℕ)
-        → k < length (enum.at v).extents
-        → 1 < room × IsKnown (field_of (enum.at v) k) index
-        → Yields caller memory room in_field
-            [ table, k, v, index ]
-            (extent_word (field_of (enum.at v) k) index)
-    in_field_spec k index = known.reads_field v k index inside
-
-    pub largest_in_fields_spec : {room : ℕ} (index : ℕ)
-        → 2 < room × 0 < index × (index < niche_offset_slot ⊎ (index ≡ niche_count_slot))
-        → Yields caller memory room largest_in_fields
-            [ table, v, index ]
-            (most (λ k. extent_word (field_of (enum.at v) k) index) (length (enum.at v).extents))
-    largest_in_fields_spec index deep =
-        largest_spec caller count_fields in_field _
-          (λ k. extent_word (field_of (enum.at v) k) index) (omega only deep) refl
-          (count_fields_spec (omega only deep))
-          λ k within. in_field_spec k index within (omega only deep)
-
-    pub last_with_niche_spec : {room count : ℕ}
-        → 3 < room
-        → Yields caller memory room last_with_niche
-            [ table, v, count ]
-            (most (from_start (enum.at v) count) (length (enum.at v).extents))
-    last_with_niche_spec {count} deep =
-        largest_spec caller count_fields rank_from_start _ (from_start (enum.at v) count)
-          (omega only deep) refl (count_fields_spec (omega only deep))
-          λ k within. yields caller (omega only deep) λ _ done. (refl,
-            λ _.
-              (in_field_spec k niche_count_slot within (omega only deep)).next
-                (λ other. done _ (grind_qf only other), λ same. done _ (grind_qf only same)))
-
-    pub first_with_niche_spec : {room count : ℕ}
-        → 3 < room
-        → Yields caller memory room first_with_niche
-            [ table, v, count ]
-            (most (from_end (enum.at v) count) (length (enum.at v).extents))
-    first_with_niche_spec {count} deep =
-        largest_spec caller count_fields rank_from_end _ (from_end (enum.at v) count)
-          (omega only deep) refl (count_fields_spec (omega only deep))
-          λ k within. yields caller (omega only deep) λ _ done. (refl,
-            λ _.
-              (in_field_spec k niche_count_slot within (omega only deep)).next
-                (λ other. done _ (grind_qf only other),
-                  λ same. (omega only (within, (enum.is_enum.is_case v inside).is_small),
-                    done _ (grind_qf only same))))
-
-    pub end_of_fields_spec : {room : ℕ} (start count : ℕ)
-        → 2 < room × start ≤ 2 ^ 63 × count ≤ length (enum.at v).extents
-        → Yields caller memory room end_of_fields
-            [ table, v, start, count ]
-            (min (end_after (enum.at v).order (enum.at v).extents start count) (2 ^ 63))
-    end_of_fields_spec start count deep = yields caller (omega only deep) λ _ done.
-        let case = enum.at v in
-        (refl,
-          λ any_index any_n.
-            counts count
-              (λ i.
-                ℕ × (end : ℕ) × (end ≡ min (end_after case.order case.extents start i) (2 ^ 63)))
-              (λ _ it. ([ table, v, it.1, count, any_index, it.0 ], memory))
-              (any_n, start, omega only (deep, end_after_none case.order case.extents start))
-              (λ _ _ _ limit. limit)
-              (λ i it below _ again.
-                let within : i < length case.extents = omega only (deep, below) in
-                let field = field_of case i in
-                let bounded = (enum.is_enum.is_case v inside).is_bounded i within in
-                let small = bounded.is_small in
-                let step =
-                  capped it.1 _ _ field.align field.size it.2
-                    (end_after_more case.order case.extents start i) in
-                (in_field_spec i align_slot within (omega only deep)).next (
-                  (aligned_spec caller (omega only (deep, small, it.2))).next (
-                    (in_field_spec i size_slot within (omega only deep)).next
-                      (omega only (small,
-                          round_up_is_capped it.1 field.align bounded.is_power
-                            (omega only (small, it.2))),
-                        (λ over. again (field.size, 2 ^ 63, omega only (over, step)),
-                        λ under. again (field.size, round_up it.1 field.align + field.size,
-                          omega only (under, step)))))))
-              λ it. done _ it.2)
-      where
-        capped : (end real next align size : ℕ)
-            → end ≡ min real (2 ^ 63)
-            → next ≡ round_up real align + size
-            → min (round_up end align + size) (2 ^ 63) ≡ min next (2 ^ 63)
-        capped end real next align size is_end is_next = elim (ℕ_discrete end real) [
-          | yes same ↦ λ j. min ((ap (λ n. round_up n align + size) same ∙ sym is_next) j) (2 ^ 63)
-          | no other ↦ omega only (is_end, is_next, other)
+    no_part_beyond : (index : ℕ)
+        → length it.at.impl.parts ≤ index
+        → part_of caller.executable.program.declarations
+            (depth_limit caller.executable)
+            witness index
+          ≡ none
+    no_part_beyond index beyond =
+        elim (either_way (is_complete caller.executable.program.declarations witness)) [
+          | inl is_whole ↦ no_such_part caller it is_whole index beyond _
+          | inr partial ↦ lacks_parts caller.executable.program.declarations _ index witness partial
         ]
 
-    pub variant_end_spec : {room b : ℕ} (start : ℕ)
-        → 3 < room × start ≤ 2 ^ 63
-        → Yields caller memory room variant_end
-            [ table, v, start, b ]
-            (min (end_from enum.at start v) (2 ^ 63))
-    variant_end_spec start deep = yields caller (omega only deep) λ _ done. (refl,
-        λ _.
-          (count_fields_spec (omega only deep)).next
-            ((end_of_fields_spec start _ (omega only deep)).next (done _ refl)))
+  -- What a loop has done since `first`.
+  record Later (first memory : Memory) : Type 0 where
+    pub grown : Since caller.is_linked first.tables.view memory
+    pub kept : KeepsFunction caller first memory
 
-    pub variant_align_spec : {room a b : ℕ}
-        → 3 < room
-        → Yields caller memory room variant_align [ table, v, a, b ] (enum.at v).align
-    variant_align_spec deep = yields caller (omega only deep) λ _ done. (refl,
-        λ _. (largest_in_fields_spec align_slot (omega only deep)).next (_, known.has_recipe, (_,
-          known.has_least.1, (_, known.has_least.2,
-          done _
-            (omega only (known.has_least.3, align_by_fields (enum.is_enum.is_case v inside)))))))
+  then_later : {a b c : Memory}
+      → Later a b
+      → Since caller.is_linked b.tables.view c
+      → KeepsFunction caller b c
+      → Later a c
+  then_later first more kept = record {
+    grown = since caller.is_linked first.grown more;
+    kept = keeps_both first.kept kept;
+  }
 
-    -- This is where a type that is too large aborts.
-    pub variant_size_checks : {room a b : ℕ} {Then : Postcondition}
-        → 4 < room
-        → (end_from enum.at 0 v ≤ max_type_size x86_64 → Then (enum.at v).size memory)
-        → Calls caller room variant_size [ table, v, a, b ] memory Then
-    variant_size_checks {Then} deep done =
-        let is_case = enum.is_enum.is_case v inside in
-        enter caller (omega only deep) (refl,
-          λ _ _.
-            (variant_end_spec 0 (omega only deep)).next
-              (λ large. known.if_too_large v inside (omega only large),
-                λ small.
-                  let same : end_from enum.at 0 v ≡ min (end_from enum.at 0 v) (2 ^ 63) =
-                    omega only small in
-                  (variant_align_spec (omega only deep)).next (
-                    (aligned_spec caller (omega only (deep, small, align_is_small is_case))).next (
-                      subst (λ n. Then n memory)
-                        (size_by_fields is_case ∙ ap (λ n. round_up n (enum.at v).align) same)
-                        (done (omega only small))))))
+  then_grown : {a b : Memory} {tables : Tables}
+      → Later a b
+      → Grows caller.is_linked b.tables tables
+      → Later a (with_tables b tables)
+  then_grown first grows = record { grown = grown caller first.grown grows; kept = first.kept }
 
-    pub variant_size_spec : {room a b : ℕ}
-        → 4 < room
-        → Yields caller memory room variant_size [ table, v, a, b ] (enum.at v).size
-    variant_size_spec deep = record { next = λ done. variant_size_checks deep λ _. done }
+  recovered : {memory after : Memory}
+      → IsCache caller.is_linked after.tables
+      → Extends memory.tables.view after.tables.view
+      → ((index : ℕ) → InFunctionFrame index → after.scratch_word index ≡ memory.scratch_word index)
+      → Later memory after
+  recovered is_cache extends kept = record {
+    grown = record { is_cache = is_cache; extends = extends };
+    kept = record { same = λ at low high. kept at (low, high) };
+  }
 
-    pub niche_offset_spec : {room : ℕ} (k : ℕ)
-        → k < length (enum.at v).extents
-        → (3 < room × 0 < niche_count (enum.at v) k) × end_from enum.at 0 v ≤ max_type_size x86_64
-        → Yields caller memory room niche_offset
-            [ table, v, k ]
-            (niche_at (enum.at v) k).bytes.start
-    niche_offset_spec k within deep = yields caller (omega only deep) λ _ done.
-        let case = enum.at v in
-        let bounded = (enum.is_enum.is_case v inside).is_bounded k within in
-        let end = end_after case.order case.extents 0 k in
-        let low : end ≤ max_type_size x86_64 = omega only (deep,
-          ends_ascend case.order case.extents 0 k (length case.extents) (omega only within)) in
-        let same : min end (2 ^ 63) ≡ end = omega only low in
-        (refl,
-          λ _ _. (end_of_fields_spec 0 k (omega only (deep, within))).next (
-            (in_field_spec k align_slot within (omega only deep)).next (
-              (aligned_spec caller (omega only (deep, bounded.is_small))).next (
-                (in_field_spec k niche_offset_slot within (omega only deep)).next
-                  (omega only (bounded.is_small, bounded.has_niche.is_inside,
-                      round_up_is_capped (min end (2 ^ 63)) _ bounded.is_power
-                        (omega only bounded.is_small)),
-                    done _ (
-                      ap
-                        (λ n.
-                          round_up n (field_of case k).align + (field_of case k).niche.bytes.start)
-                        same))))))
+  vtable_of_spec : {room : ℕ} (memory : Memory) (address : ℕ) (witness : Concrete)
+      → 15 ≤ room
+      → caller.MayRunOut
+      → IsCache caller.is_linked memory.tables
+      → Represents memory.tables.view address witness
+      → is_witness_value witness ≡ true
+      → Returns caller room vtable_of [ address ] memory λ result after.
+        HasMethods caller.executable after.tables.view result witness
+        × KeepsFunction caller memory after
+  vtable_of_spec {room} memory address witness has_room runs_out is_cache is_table is_impl Then
+        goes_on =
+      let it = witness_at caller.is_linked is_cache witness is_table is_impl in
+      let head = address_part it.n + vtable_flag in
+      let count = length it.at.impl.methods in
+      let short =
+        keyed caller (with_scratch caller 26 address memory) 0 (caller.scratch_address + 208) 1 in
+      let has_key : HasKey caller short [ value_table witness ] =
+        one_run caller short _ refl refl (record {
+          is_short = omega only has_room;
+          each = λ index own found.
+              let is_first : index ≡ 0 =
+                omega only (is_inside [ value_table witness ] index found) in
+              inl (refl, address,
+                in_scratch 26 (record { is_below = omega only has_room }) (omega only is_first)
+                  refl,
+                is_table ∙ ap (get_elem? [ value_table witness ]) (sym is_first) ∙ found);
+        }) in
+      begin caller (omega only has_room) refl λ _ _ counter _. (it.n, in_cache it.has_word, (_,
+        (impl_units caller.is_linked it.at).methods, (below_frames caller omega,
+        (below_frames caller omega, (omega only caller.scratch_fits, (below_frames caller omega,
+        (below_frames caller omega, (below_frames caller omega,
+        (omega only (recipe_fits caller.is_linked _ _ it.has_recipe).1,
+        subst
+          (λ n.
+            Returns caller (room - 1) intern [ head, n, 0 ] short
+              (Makes caller short (vtable witness)))
+          (vtable_counts caller.executable _ (recipe_fits caller.is_linked _ _ it.has_recipe).1).0
+          (intern_spec caller (vtable witness) head 0 (omega only has_room) runs_out is_cache
+            (vtable_head caller.is_linked it) tt refl
+            (gives_key caller (vtable witness) _ runs_out refl has_key))
+          _
+          λ table first made_it made.
+            let before : Later memory first = record {
+              grown = made_it;
+              kept =
+                  keeps_both {b = short.scratch_word}
+                    (record { same = λ _ low high. grind_qf only (low, high) }) (keeps_all made.1);
+            } in
+            let AreFilled : (done : ℕ) → Memory → Type 0 = λ done now.
+              (index : ℕ)
+              → index < done
+              → (m : ℕ) × (now.tables.view.word (slot_at table index) ≡ some m) in
+            let ends : (last : Memory) → Later first last → AreFilled count last → Then table last =
+              λ last later are_filled.
+                let whole = then_later before later.grown later.kept in
+                goes_on table last whole.grown
+                  (record {
+                    is_vtable = later.grown.extends.table_at _ _ made.0;
+                    method = λ trait index has.
+                        let inside : index < count = grind_qf only (has, has_impl caller it) in
+                        let own = are_filled index inside in
+                        (own.0, own.1,
+                          (plays caller (method_at it table index made.0 inside) later.grown own.0
+                            own.1).1);
+                  },
+                    whole.kept) in
+            let start : Later first first = record {
+              grown = unchanged caller first made_it.is_cache;
+              kept = keeps_all refl;
+            } in
+            (λ is_none. ends first start λ _ inside. absurd (omega only (is_none, inside)),
+              λ any. (omega only any,
+                reads_word caller (method_at it table (count - 1) made.0 (omega only any)) first
+                  start.grown _ refl
+                  λ seen tables grows if_set.
+                    (λ _.
+                        counts count
+                          (λ done. (now : Memory) × ℕ × Later first now × AreFilled done now)
+                          (λ _ now. ([ address, table, count, counter, now.1 ], now.0))
+                          (with_tables first tables, seen, then_grown start grows,
+                            λ _ inside. absurd (omega only inside))
+                          (λ _ _ _ next. next)
+                          (λ index now inside Again again.
+                            method_entry_spec caller now.0 address index witness
+                              (omega only has_room) runs_out now.2.grown.is_cache
+                              (now.2.grown.extends.table_at _ _
+                                (made_it.extends.table_at _ _ is_table))
+                              (λ may_fail. no_more (trying caller may_fail)) _
+                              λ n next further found.
+                                let later = then_later now.2 further found.2 in
+                                fill_spec caller (method_at it table index made.0 inside) next
+                                  (omega only has_room) later.grown n (found.0, found.1,
+                                    λ earlier less.
+                                      let own = now.3 earlier less in
+                                      (own.0, further.extends.word _ _ own.1))
+                                  (λ _ _ wrong. absurd (omega only wrong.0)) refl _
+                                  λ result last more stored. again (last, result,
+                                    then_later later more (keeps_all stored.scratch),
+                                    λ other less. elim (same_or_not index other) [
+                                      | inl same ↦ (stored.n,
+                                          (λ i. last.tables.view.word (slot_at table (sym same i)))
+                                            ∙ stored.holds)
+                                      | inr differs ↦
+                                          stored.plays.2 other (omega only (less, differs))
+                                    ]))
+                          λ last. ends last.0 last.2 last.3,
+                      λ nonzero.
+                        let own = if_set (omega only nonzero) in
+                        ends _ (then_grown start grows) λ other less.
+                          elim (same_or_not (count - 1) other) [
+                            | inl same ↦
+                                (seen, (λ i. tables.view.word (slot_at table (sym same i))) ∙ own.0)
+                            | inr differs ↦ own.1.2 other (omega only (less, differs))
+                          ]))))))))))))
 
-    pub missing_room_spec : {room a b : ℕ}
-        → 2 < room
-        → Yields caller memory room missing_room [ table, v, a, b ] (32 - first_align (enum.at v))
-    missing_room_spec {a} {b} deep = yields caller (omega only deep) λ _ done.
-        let case = enum.at v in
-        let is_case = enum.is_enum.is_case v inside in
-        (refl,
-          λ _ any_index any_size any_align. (count_fields_spec (omega only deep)).next (
-            counts (length case.extents)
-              (λ i.
-                ℕ × ℕ × ((k : ℕ) → k < i → (field_of case k).size + (field_of case k).align ≡ 1))
-              (λ _ it. ([ table, v, a, b, length case.extents, any_index, it.0, it.1 ], memory))
-              (any_size, any_align, λ _ before. absurd (omega only before)) (λ _ _ _ limit. limit)
-              (λ i it within _ again. (in_field_spec i size_slot within (omega only deep)).next (
-                (in_field_spec i align_slot within (omega only deep)).next
-                  (omega only (is_case.is_bounded i within).is_small,
-                    (λ takes. (omega only deep,
-                      done _ (at_field i _ _ _ within (first_align_is is_case i it.2 λ _. takes))),
-                    λ empty. again ((field_of case i).size, (field_of case i).align,
-                      λ k before. elim (ℕ_discrete k i) [
-                        | yes same ↦
-                            ap (λ j. (field_of case j).size + (field_of case j).align) same ∙ empty
-                        | no other ↦ it.2 k (omega only (before, other))
-                      ])))))
-              λ it. done _ (
-                at_end (length case.extents) (field_of case (length case.extents)).align _ (
-                  first_align_is is_case (length case.extents) it.2
-                    λ beyond. absurd (omega only beyond)))))
-      where
-        at_field : (i count align found : ℕ)
-            → i < count
-            → found ≡ cond (ltb i count) align 32
-            → max 32 align - align ≡ 32 - found
-        at_field i count align found within same = grind_qf only (within, same)
-
-        at_end : (count align found : ℕ) → found ≡ cond (ltb count count) align 32 → 0 ≡ 32 - found
-        at_end count align found same = grind_qf only same
-
-    pub has_values_spec : {room a b : ℕ}
-        → 3 < room
-        → Yields caller memory room has_values [ table, v, a, b ] (values_in enum.at v)
-    has_values_spec deep = yields caller (omega only deep) λ _ done.
-        let (low, same) =
-          flipped (is_empty enum.at v) _ (no_values_by_fields (enum.is_enum.is_case v inside)) in
-        (refl,
-          λ _. (largest_in_fields_spec uninhabited_slot (omega only deep)).next (low, done _ same))
-      where
-        flipped : (empty : Bool) (n : ℕ) → n ≡ flag empty → n ≤ 1 × (1 - n ≡ cond empty 0 1)
-        flipped empty n same = grind_qf only same
-
-    pub rank_if_present_spec : {room except backwards : ℕ}
-        → 5 < room
-        → Yields caller memory room rank_if_present
-            [ table, v, except, backwards ]
-            (present_rank enum.at except backwards v)
-    rank_if_present_spec {except} {backwards} deep = yields caller (omega only deep) λ _ done.
-        let is_case = enum.is_enum.is_case v inside in
-        let case = enum.at v in
-        let rule =
-          by_sum (is_empty enum.at v) (all takes_no_room case.extents)
-            (most (λ k. (field_of case k).size) (length case.extents))
-            (max 1 (most (λ k. (field_of case k).align) (length case.extents))) (omega only deep)
-            (no_room_by_fields is_case) in
-        (refl,
-          λ _ _ _. (largest_in_fields_spec size_slot (omega only deep)).next (
-            (largest_in_fields_spec align_slot (omega only deep)).next (
-              (has_values_spec (omega only deep)).next
-                (omega only (rule.0, fields_are_small is_case), (λ absent. done _ (rule.1 absent),
-                  λ is_present. (λ same. done _ (rule.2 same),
-                    λ other.
-                      (λ forwards. (omega only (inside, enum.is_enum.are_few),
-                          done _ (rule.3 is_present other forwards)),
-                        λ reversed. (omega only (inside, enum.is_enum.are_few),
-                          done _ (rule.4 is_present other reversed)))))))))
-      where
-        by_sum : (empty no_room : Bool) (size align : ℕ)
-            → 0 < align
-            → no_room ≡ eqb (size + align) 1
-            → let values : ℕ = cond empty 0 1 in
-              let rank : ℕ =
-                cond
-                  (empty && no_room || eqb v except)
-                  0
-                  (cond (eqb backwards 0) (v + 1) (2 ^ 32 - v)) in
-              values ≤ 1
-              × (size + align + values ≡ 1 → 0 ≡ rank)
-              × (v ≡ except → 0 ≡ rank)
-              × (¬ (size + align + values ≡ 1) → ¬ (v ≡ except) → backwards ≡ 0 → v + 1 ≡ rank)
-              × (¬ (size + align + values ≡ 1)
-                  → ¬ (v ≡ except)
-                  → ¬ (backwards ≡ 0)
-                  → 2 ^ 32 - v ≡ rank)
-        by_sum empty no_room size align positive same = grind_qf only (positive, same)
-
-    pub magnitude_if_spec : {room b : ℕ} (wanted : ℕ)
-        → 4 < room × wanted < 2
-        → Yields caller memory room magnitude_if
-            [ table, v, wanted, b ]
-            (magnitude_of enum.at wanted v)
-    magnitude_if_spec wanted deep = yields caller (omega only deep) λ _ done.
-        let rule = by_word (known.word_for v) _ _ (is_empty enum.at v) (known.is_word v inside) in
-        (refl,
-          λ _. (has_values_spec (omega only deep)).next (λ empty. done _ (grind_qf only empty),
-            λ inhabited. (_, known.has_recipe,
-              (known.reads_word v inside (omega only deep)).next (omega only deep,
-                (λ other. done _ (rule.0 other),
-                λ same. (λ positive. done _ (rule.1 inhabited same positive),
-                  λ negative. (omega only (known.is_word v inside).0, (omega only (same, negative),
-                    done _ (rule.2 inhabited same negative)))))))))
-      where
-        by_word : (n above under : ℕ) (empty : Bool)
-            → n < 2 ^ 64
-              × (above ≡ cond (ltb n (2 ^ 63)) n 0)
-              × (under ≡ cond (ltb n (2 ^ 63)) 0 (2 ^ 64 - n))
-            → let size : ℕ = cond empty 0 (cond (eqb wanted 0) above under) in
-              let values : ℕ = cond empty 0 1 in
-              (¬ (n / 2 ^ 63 ≡ wanted) → 0 ≡ size)
-              × (¬ (values ≡ 0) → n / 2 ^ 63 ≡ wanted → wanted ≡ 0 → n ≡ size)
-              × (¬ (values ≡ 0)
-                  → n / 2 ^ 63 ≡ wanted
-                  → ¬ (wanted ≡ 0)
-                  → 0xFFFFFFFFFFFFFFFF - n + 1 ≡ size)
-        by_word n above under empty is_word = grind_qf only (is_word, deep.1)
-
-    pub front_tag_spec : {room b width : ℕ}
-        → 5 < room
-        → IsWidth width
-        → Yields caller memory room front_tag
-            [ table, v, 256 ^ width - 1, b ]
-            (cond (is_empty enum.at v) 0 (tag_among enum.at (256 ^ width) v))
-    front_tag_spec {width} deep is_width = yields caller (omega only deep) λ _ done.
-        let rule = by_sign (is_empty enum.at v) (enum.at v).discriminant in
-        (refl,
-          λ _.
-            (magnitude_if_spec 1 (omega only deep)).next
-              (λ negative. (omega only negative, ((rule.0 negative).0, done _ (rule.0 negative).1)),
-                λ positive.
-                  (magnitude_if_spec 0 (omega only deep)).next (done _ (rule.1 positive))))
-      where
-        by_sign : (empty : Bool) (n : ℤ)
-            → let below : ℕ = cond empty 0 (negative_part n) in
-              let mask = 256 ^ width - 1 in
-              let tag : ℕ = cond empty 0 (modulo n (256 ^ width)) in
-              (¬ (below ≡ 0)
-                → bit_and (below - 1) mask ≤ mask × (mask - bit_and (below - 1) mask ≡ tag))
-              × (below ≡ 0 → bit_and (cond empty 0 (positive_part n)) mask ≡ tag)
-        by_sign true _ = (λ negative. absurd (negative refl),
-            λ _. masked_is 0 width is_width ∙ mod-eq_of_lt (number_count width is_width).2)
-        by_sign false (pos n) =
-            (λ negative. absurd (negative refl), λ _. masked_is n width is_width)
-        by_sign false (negsuc n) =
-            let same : suc n - 1 ≡ n = omega only deep in
-            (λ _.
-                rw same (
-                  omega only
-                    (masked_is n width is_width, mod-lt n (number_count width is_width).2)),
-              λ positive. absurd (omega only positive))
+  pub share_spec : {room : ℕ} (memory : Memory) (address : ℕ) (witness : Concrete)
+      → CanLayOut
+      → 18 ≤ room
+      → caller.MayRunOut
+      → IsCache caller.is_linked memory.tables
+      → Represents memory.tables.view address witness
+      → Returns caller room share [ address ] memory λ result after.
+        IsDyn caller.executable after.tables.view result witness × KeepsFunction caller memory after
+  share_spec memory address witness lays has_room runs_out is_cache is_table Then goes_on =
+      begin caller (omega only has_room) refl λ _ _ counter unused _.
+        is_witness_spec caller memory is_cache address witness is_table (omega only has_room)
+          λ answer is_answer. (λ _. runs_out,
+            λ is_set.
+              let is_impl : is_witness_value witness ≡ true = grind_qf only (is_answer, is_set) in
+              let it = witness_at caller.is_linked is_cache witness is_table is_impl in
+              let count = length it.at.impl.parts in
+              vtable_of_spec memory address witness (omega only has_room) runs_out is_cache is_table
+                is_impl _
+                λ table first made_it made.
+                  let own_part =
+                    part_of caller.executable.program.declarations (depth_limit caller.executable)
+                      witness in
+                  let IsFilled : Memory → (index : ℕ) → Type 0 = λ now index.
+                    (value : Concrete)
+                    → own_part index ≡ some value
+                    → (m : ℕ) × (now.tables.view.word (word_at table (first_part + index))
+                        ≡ some m) in
+                  let ends : (last : Memory)
+                      → Later first last
+                      → ((index : ℕ) → index < count → IsFilled last index)
+                      → Then table last =
+                    λ last later are_filled.
+                      goes_on table last (since caller.is_linked made_it later.grown)
+                        (record {
+                          own = still_has_methods later.grown.extends caller.executable made.0;
+                          part = λ index value has.
+                              let within : ¬ (count ≤ index) = λ beyond.
+                                none-ne-some _ (sym (no_part_beyond it index beyond) ∙ has) in
+                              let inside : index < count = omega only within in
+                              let own = are_filled index inside value has in
+                              let role =
+                                (plays caller (part_word_at it table index made.0.is_vtable inside)
+                                  later.grown own.0 own.1).1 in
+                              (own.0, own.1,
+                                subst (IsPart caller.executable last.tables.view own.0)
+                                  (same_inside (sym role.1 ∙ has)) role.2);
+                        },
+                          keeps_both made.1 later.kept) in
+                  let start : Later first first = record {
+                    grown = unchanged caller first made_it.is_cache;
+                    kept = keeps_all refl;
+                  } in
+                  (it.n, in_cache (made_it.extends.word _ _ it.has_word), (_,
+                    (impl_units caller.is_linked it.at).parts,
+                    (λ is_none. ends first start λ _ inside. absurd (omega only (is_none, inside)),
+                    λ any. (omega only any,
+                      reads_word caller
+                        (part_word_at it table (count - 1) made.0.is_vtable (omega only any)) first
+                        start.grown _ (omega only any)
+                        λ seen tables grows if_set.
+                          (λ nonzero.
+                              let own = if_set (omega only nonzero) in
+                              ends _ (then_grown start grows) λ other less value has.
+                                elim (same_or_not (count - 1) other) [
+                                  | inl same ↦ (seen,
+                                      moved_word caller.is_linked grows.is_cache (omega only same)
+                                        own.0)
+                                  | inr differs ↦
+                                      own.1.2 other value (omega only (less, differs)) has
+                                ],
+                            λ _.
+                              counts count
+                                (λ done.
+                                  (now : Memory) × ℕ
+                                  × ℕ
+                                  × Later first now
+                                  × ((index : ℕ) → index < done → IsFilled now index))
+                                (λ _ now. ([ address, table, count, counter, now.1, now.2 ], now.0))
+                                (with_tables first tables, unused, seen, then_grown start grows,
+                                  λ _ inside. absurd (omega only inside))
+                                (λ _ _ _ next. next)
+                                (λ index now inside Again again.
+                                  let steps_on : (part n : ℕ) (last : Memory)
+                                      → Later now.0 last
+                                      → IsFilled last index
+                                      → Again [ address, table, count, index, part, n ] last =
+                                    λ part n last later is_filled. again (last, part, n,
+                                      then_later now.3 later.grown later.kept,
+                                      λ other less. elim (same_or_not index other) [
+                                        | inl same ↦ subst (IsFilled last) same is_filled
+                                        | inr differs ↦ λ value has.
+                                            let own =
+                                              now.4 other (omega only (less, differs)) value has in
+                                            (own.0, later.grown.extends.word _ _ own.1)
+                                      ]) in
+                                  record {
+                                    may_fail = not (is_some (own_part index));
+                                    is_cache = now.3.grown.is_cache;
+                                    recovers = λ fails after still extends kept.
+                                        (λ wrong. absurd (wrong refl),
+                                          λ _.
+                                            steps_on 0 now.2 after (recovered still extends kept)
+                                              λ _ has.
+                                                absurd
+                                                  (none-ne-some _ (sym (is_absent _ fails) ∙ has)));
+                                    runs =
+                                        resolve_spec
+                                          (trying caller (not (is_some (own_part index)))) now.0
+                                          (omega only has_room) runs_out address index witness
+                                          (λ lacks. ap (λ own. not (is_some own)) lacks)
+                                          now.3.grown.is_cache
+                                          (now.3.grown.extends.table_at _ _
+                                            (made_it.extends.table_at _ _ is_table))
+                                          _
+                                          λ result next further resolved.
+                                            let value = resolved.0 in
+                                            let so_far : Later now.0 next = record {
+                                              grown = further;
+                                              kept =
+                                                  keeps_less resolved.3.frames (omega only has_room)
+                                                    (omega only has_room);
+                                            } in
+                                            let is_positive : 0 < result = omega only (
+                                              table_fits caller.is_linked further.is_cache
+                                                resolved.2) in
+                                            let stores : (part : ℕ) (last : Memory)
+                                                → Later now.0 last
+                                                → 0 < part
+                                                → IsPart caller.executable last.tables.view part
+                                                    value
+                                                → Exchanges caller last
+                                                    (word_at table (index + first_part)) 0 part
+                                                    λ n.
+                                                      Again
+                                                        [ address, table, count, index, part, n ] =
+                                              λ part last later is_word is_part.
+                                                fills_word caller
+                                                  (part_word_at it table index made.0.is_vtable
+                                                    inside)
+                                                  last
+                                                  (since caller.is_linked now.3.grown later.grown) _
+                                                  part (omega only inside) (is_word,
+                                                    (value, resolved.1, is_part),
+                                                    λ earlier other less has.
+                                                      let own = now.4 earlier less other has in
+                                                      (own.0, later.grown.extends.word _ _ own.1))
+                                                  (λ _ _ wrong. absurd (omega only wrong.0))
+                                                  λ old n _ more has _.
+                                                    steps_on part old _ (then_grown later more)
+                                                      λ _ _. (n, has) in
+                                            (λ _.
+                                                is_witness_spec caller next further.is_cache result
+                                                  value resolved.2 (omega only has_room)
+                                                  λ kind is_kind.
+                                                    (λ is_one.
+                                                        let is_own : is_witness_value value ≡ true =
+                                                          grind_qf only (is_kind, is_one) in
+                                                        vtable_of_spec next result value
+                                                          (omega only has_room) runs_out
+                                                          further.is_cache resolved.2 is_own _
+                                                          λ part last more own.
+                                                            stores part last
+                                                            (then_later so_far more own.1)
+                                                            (omega only (
+                                                            table_fits caller.is_linked
+                                                            more.is_cache own.0.is_vtable))
+                                                            (as_part caller.executable _ part value
+                                                            (λ _. own.0)
+                                                            λ wrong.
+                                                            absurd (grind_qf only (is_own, wrong))),
+                                                      λ other.
+                                                        let is_type : is_witness_value value
+                                                            ≡ false =
+                                                          grind_qf only (is_kind, other) in
+                                                        let knows =
+                                                          λ (last : Memory)
+                                                            (later : Later next last)
+                                                            (if_any : is_some (
+                                                            layout_of
+                                                            caller.executable.program.declarations
+                                                            value)
+                                                            ≡ true
+                                                            → IsLaidOut caller.executable
+                                                            last.tables.view result value).
+                                                            stores result last
+                                                            (then_later so_far later.grown
+                                                            later.kept)
+                                                            is_positive
+                                                            (as_part caller.executable
+                                                            last.tables.view result value
+                                                            (λ wrong.
+                                                            absurd (grind_qf only (is_type, wrong)))
+                                                            λ _.
+                                                            (later.grown.extends.table_at _ _
+                                                            resolved.2,
+                                                            if_any)) in
+                                                        record {
+                                                          may_fail = not (is_some (
+                                                            layout_of
+                                                            caller.executable.program.declarations
+                                                            value));
+                                                          is_cache = further.is_cache;
+                                                          runs =
+                                                            lays
+                                                            (trying caller (
+                                                            not (is_some (
+                                                            layout_of
+                                                            caller.executable.program.declarations
+                                                            value))))
+                                                            _ next result value
+                                                            (omega only has_room) runs_out
+                                                            further.is_cache resolved.2
+                                                            (λ lacks.
+                                                            ap (λ own. not (is_some own)) lacks)
+                                                            _
+                                                            λ _ last more own.
+                                                            knows last
+                                                            (record { grown = more; kept = own.1 })
+                                                            λ _. own.0;
+                                                          recovers =
+                                                            λ fails after still extends kept.
+                                                            knows after
+                                                            (recovered still extends kept)
+                                                            λ has. absurd (never_both _ has fails);
+                                                        }),
+                                              λ is_none.
+                                                absurd (omega only (is_positive, is_none)));
+                                  })
+                                λ last. ends last.0 last.3 last.4))))))

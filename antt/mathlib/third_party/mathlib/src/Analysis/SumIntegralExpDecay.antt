@@ -1,226 +1,248 @@
--- Copyright (c) 2025 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2024 Michael Stoll. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Pietro Monticone
+-- Authors: Michael Stoll
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bounds for sums and integrals of `x ^ k * exp (- c * x)`
+-- # Sums over residue classes
 --
--- We bound the integral and sums of `x ^ k * exp (- c * x)` by `k ! / c ^ (k + 1)`,
--- using the Gamma function.
+-- We consider infinite sums over functions `f` on `ℕ`, restricted to a residue class mod `m`.
+--
+-- The main result is `Summable.indicator-mod_iff`, which states that when `f : ℕ → ℝ` is
+-- decreasing, then the sum over `f` restricted to any residue class
+-- mod `m ≢ 0` converges if and only if the sum over all of `ℕ` converges.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
-use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right
-from mathlib.Analysis.SumIntegralComparisons use sum-mul-Ico-le-integral_of_monotone_antitone
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Instances.Parts.Measure use
-    add_groups, basics, finsets, groups_with_zero, lattices, measures, naturals, normed_groups,
-    ordered_modules, ordered_rings, real_numbers
-use mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet
-from mathlib.MeasureTheory.Integral.Bochner.Basic use ∫∈, ∫∈∂
-use mathlib.MeasureTheory.Integral.Bochner.Basic.Integrable
-from mathlib.MeasureTheory.Integral.Bochner.Set use set_integral_mono_Set
-from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
-from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
-    interval_integral-integral-mul-const, interval_integral-integral_of_le, ∫⟨◌⋯◌⟩
-from mathlib.MeasureTheory.Measure.Restrict use ae-restrict-mem
-use mathlib.MeasureTheory.Measure.Restrict.Measure
-use mathlib.Order.Interval.Finset.Defs.Finset
-use mathlib.Order.Monotone.Defs.AntitoneOn
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.MonotoneOn
+use mathlib.Algebra.Arithmetic.FinLemmas as Fin
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Monotone
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Covariant
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Batteries.Tactic.Trans.Trans
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+use mathlib.Data.ZMod.Basic.ZMod
+from mathlib.Data.ZMod.Defs use ZMod
+from mathlib.Instances.Parts.Topology use
+    basics, cancel_orders, lattices, linear_ordered_monoids, metric_spaces, naturals,
+    ordered_monoids, real_line, rings, sets, topological_rings, zmods
+from mathlib.Order.Lattice.Nat use Nat-lattice
+use mathlib.Order.Monotone.Defs.Antitone
 from mathlib.Prelude.Algebra use
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_nat_cast, AddZero-to_add, CommRing-to_non_unital_comm_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_inv,
-    DivisionSemiring-to_group_with_zero, Field-to_semifield, MulZeroClass-to_mul,
-    MulZeroClass-to_smul_with_zero, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_group_with_one, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semigroup-to_mul, SubNegMonoid-to_add_monoid, add-sub_cancel_right, distrib_of_semiring,
-    div-eq-mul-inv, div-pos, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-pos,
-    mul_assoc, mul_comm, mul_nonneg, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
-    neg-le-neg_iff, one-mul, pow-le-pow_left₀, pow_nonneg, ℕ↑, ∑∈, #◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddZero-to_add,
+    AddZero-to_zero, CommRing-to_comm_semiring, CommRing-to_ring, CovariantClass-encodes,
+    Fin-inhabited, MulZeroClass-to_mul, Nat-add_cancel_comm_monoid, Nat-has_max,
+    Nat-is_cancel_mul_zero, Nat-mul_left_mono, NegZeroClass-to_zero, Pi-add_comm_monoid,
+    abs-pos_of_neg, abs_of_neg, add-zero, add_right_reflect_le_of_add_left_reflect_le,
+    is_right_cancel_add_of_add_right_reflect_le, le-add_iff_nonneg_leftᵖ, mul-eq-mul_left_iff,
+    neg-le-neg_iff, zero-add, zero-mul, zero_leᵖ, ℕ↑, ∑◌, ∣◌∣
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, InnerProductSpace-to_normed_space, NormedField-to_field,
-    RcLike-to_densely_normed_field, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    Real-normed_add_comm_group, ℝ
+    NormedAddCommGroup-to_seminormed_add_comm_group, Real-add_comm_group,
+    Real-normed_add_comm_group, SeminormedAddCommGroup-to_seminormed_add_group, dist-zero_right,
+    norm, ℝ
 from mathlib.Prelude.Base use
-    ap, fun_ext, in_all, le_of_le_of_eq, refl, subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
-    ◌^◌, ◌⁻¹, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤≡⟨◌⟩◌, ◌≤◌, ◌⬝₀
+    Coded, by_em, dec, enc_iff, fun_ext, in_true, logic, logicᵖ, max, obtain, of_true, out_iff,
+    propext, refl, subst, sym, ℕ, ↔-false, ∥∥₁_congr, ∨-false, 𝟘, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∉◌,
+    ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    SemilatticeInf-to_partial_order, Set, Set-has_membership, le_of_lt, ne_of_gt, ◌≤⟨◌⟩◌
-from mathlib.Prelude.Measure use ae, volume, ◌⊆ᵐ⟨◌⟩◌
-from mathlib.Prelude.Topology use EventuallyLeᵖ, Eventuallyᵖ, closed_iic_topology
-from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use zero
-
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
-
-  pub mod EventuallySubset where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallySubset use of_subset
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast_nonneg'
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
-  unfoldable pub from mathlib.Algebra.Arithmetic.Nat use blt
-
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
-
-mod Positivity where
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Positivity use log-pos_of_IsNat
-  pub from mathlib.Tactic.Positivity.Core.Positivity use pos_of_IsNat
-
-mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-Monotone, exp-add, exp_nonneg
-  pub from mathlib.Analysis.SpecialFunctions.Gamma.Basic.Real use
-      gamma, gamma-Nat-eq-factorial, gamma-pos_of_pos, integral-rpow-mul-exp-neg-mul-Ioi
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      exp-mul, inv-rpow, rpow-nat_cast, rpow-pos_of_pos, rpow_nonneg
+    Antitone, Equiv-equiv_like-coe, Finset-set_like, Iff-has_trans, Injective,
+    LinearOrder-to_partial_order, Set, ite-eq_left_of_eq-true, le_of_lt, le_trans, lt_of_le_of_lt,
+    lt_of_lt_of_le, nonempty_of_inhabited, not-le, not-lt, not-ltᵖ, not_forall, set_of, ◌∘◌
+from mathlib.Prelude.Topology use
+    CompleteSpace, IsTopologicalAddGroup, Real-is_uniform_add_group, T0Space, TopologicalSpace,
+    UniformSpace
+use mathlib.Tactic.Contrapose.Contrapose
+from mathlib.Topology.Algebra.InfiniteSum.Basic use summable-sum, tsum-Fintype
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, Summableᵘᵖ, ∑'◌
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+use std.Logic.Iff
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, symm
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use tsum-eq
+pub mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Injective use Summable-iff
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use add-le-add, le-add_left, le-add_right
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_right_cancel_iff, le-mul_of_pos_left
+  pub from mathlib.Algebra.Arithmetic.NatMinMax use le-max_left, le-max_right
+  pub from mathlib.Algebra.Arithmetic.NatPrelude.Le use refl as Le-refl
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.Nat use mul_left_mono
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
+  pub from mathlib.Data.ZMod.Basic.Nat use range-mul-add
+  unfoldable pub from mathlib.Data.ZMod.Basic.Nat use residue_classes_equiv
 
 mod Set where
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioi
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+      indicator-indicator, indicator_of_mem, mem_of_indicator-ne-zero
+  pub from mathlib.Data.Set.Basic.Set use inter_comm
+  pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
 
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use subset-Ioi_self
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use lt_nat
+    pub from mathlib.Topology.Algebra.InfiniteSum.Group.Set.Finite use Summable-compl_iffᵖ
 
-pub interval_integral-pow-mul-exp-neg-le : {k : ℕ} {M c : ℝ} (hM : 𝟘 ≤ M) (hc : 𝟘 < c)
-    → ∫⟨ 𝟘 ⋯ M ⟩ (λ x. x ^ k * Real.exp (- (c * x))) ≤ ℕ↑ (k !) / c ^ (k + 1)
-interval_integral-pow-mul-exp-neg-le {k} {M} {c} hM hc =
-    subst (λ y. y ≤ ℕ↑ (k !) / c ^ (k + 1)) (sym (interval_integral-integral_of_le hM))
-      (subst (λ g. ∫∈∂ (Set.Ioc 𝟘 M) volume g ≤ ℕ↑ (k !) / c ^ (k + 1)) E
-        (subst
-          (λ y.
-            ∫∈∂ (Set.Ioc 𝟘 M) volume (λ (t : ℝ). t ^ (ℕ↑ {R = ℝ} k + 𝟙 - 𝟙) * Real.exp (- (c * t)))
-            ≤ y)
-          (K ∙ F)
-          (set_integral_mono_Set I
-            (unfold EventuallyLeᵖ Eventuallyᵖ Set Set.Ioi ◌∈ᵖ◌ in
-              Filter.mp_mem {f = ae (Measure.restrict volume (Set.Ioi 𝟘))}
-                (ae-restrict-mem MeasurableSet.ioi)
-                (Filter.univ-mem' {f = ae (Measure.restrict volume (Set.Ioi 𝟘))} λ x.
-                  in_all λ hx. mul_nonneg (Real.rpow_nonneg (le_of_lt hx) _) (Real.exp_nonneg _)))
-            B)))
-  where
-    o : 𝟘 < 𝟙 {α = ℝ}
-    o = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ Nat.cast-one) refl
+pub mod Summable where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use subtype_iff_indicatorᵖ
+  pub from mathlib.Topology.Algebra.InfiniteSum.Constructions.Summable use tsum-prod
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use comp-Injective, indicator
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable use Tendsto-at_top-zero
 
-    q : 𝟘 < ℕ↑ {R = ℝ} k + 𝟙
-    q = Right.add-pos_of_nonneg_of_pos (Nat.cast_nonneg' k) o
+mod Root where
+  pub mod Iff where
+    pub from mathlib.Core.Core.Iff use has_trans
 
-    E :
-        ◌≡◌ {A = ℝ → ℝ}
-          (λ (t : ℝ). t ^ (ℕ↑ {R = ℝ} k + 𝟙 - 𝟙) * Real.exp (- (c * t)))
-          λ (t : ℝ). t ^ k * Real.exp (- (c * t))
-    E = fun_ext λ t.
-        ap (λ y. t ^ y * Real.exp (- (c * t))) (add-sub_cancel_right (ℕ↑ {R = ℝ} k) 𝟙)
-        ∙ ap (◌* Real.exp (- (c * t))) (Real.rpow-nat_cast t k)
+pub mod Finset where
+  pub sum-indicator-mod {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ (m : ℕ) ⦃nzm : NeZero m⦄ (f : ℕ → R)
+      → f ≡ ∑ λ (a : ZMod m). Set.indicator (set_of λ n. ℕ↑ n ≡ᵖ a) f
+  unfolding Set Set.indicator ◌∈ᵖ◌
+  sum-indicator-mod {R} m f = fun_ext λ n. sym (
+      sum_apply n univ _
+      ∙ rw (sum-ite-eq ⦃dι = λ x y. Classical.prop_decidable (x ≡ᵖ y)⦄ univ (ℕ↑ n) λ _. f n,
+            ite-eq_left_of_eq-true {α = R} _ _ (propext (λ _. in_true, λ _. mem-univ _)))
+          refl)
 
-    K :
-        ∫∈ (Set.Ioi 𝟘) (λ (t : ℝ). t ^ (ℕ↑ {R = ℝ} k + 𝟙 - 𝟙) * Real.exp (- (c * t)))
-        ≡ (𝟙 / c) ^ (ℕ↑ {R = ℝ} k + 𝟙) * Real.gamma (ℕ↑ k + 𝟙)
-    K = Real.integral-rpow-mul-exp-neg-mul-Ioi q hc
+pub mod Summable where
+  -- A sequence `f` with values in an additive topological group `R` is summable on the
+  -- residue class of `k` mod `m` if and only if `f (m * n + k)` is summable.
+  pub indicator-mod_iff_Summable {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddCommGroup R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃tagR : IsTopologicalAddGroup R⦄ (m : ℕ) ⦃hm : NeZero m⦄ (k : ℕ) (f : ℕ → R)
+      → Summableᵘ (Set.indicator (set_of λ n. ℕ↑ {R = ZMod m} n ≡ᵖ ℕ↑ k) f)
+        ↔ Summableᵘ λ (n : ℕ). f (m * n + k)
+  unfolding Set Set.inter ◌∈ᵖ◌
+  indicator-mod_iff_Summable m k f =
+      out_iff
+        let ind_f = Set.indicator (set_of λ n. ℕ↑ {R = ZMod m} n ≡ᵖ ℕ↑ k) f in
+          let ind_f_ge = Set.indicator (set_of λ n. ℕ↑ {R = ZMod m} n ≡ᵖ ℕ↑ k ∧ᵖ k ≤ᵖ n) f in
+          let summable_ge =
+            Summableᵘ (Set.indicator (set_of (k ≤ᵖ◌) ∩ set_of λ n. ℕ↑ {R = ZMod m} n ≡ᵖ ℕ↑ k) f) in
+          Trans.simple ⦃transr = Root.Iff.has_trans⦄ {a = Summableᵘᵖ ind_f}
+            {b = Summableᵘᵖ ind_f_ge} {c = Summableᵘᵖ λ (n : ℕ). f (m * n + k)}
+            (rw (← Set.Finite.Summable-compl_iffᵖ (Set.Finite.lt_nat k)) (
+              simp (subtype_iff_indicatorᵖ, not-ltᵖ {α = ℕ}, Set.indicator-indicator,
+                  Set.inter_comm (set_of λ (n : ℕ). ℕ↑ {R = ZMod m} n ≡ᵖ ℕ↑ k) (set_of (k ≤ᵖ◌)))
+                (enc_iff {P = summable_ge} {Q = summable_ge} Iff.rfl)))
+            let hg : Injective λ (n : ℕ). m * n + k = Injective.fold λ _ _ hmn.
+                simp (Nat.add_right_cancel_iff, mul-eq-mul_left_iff, ↔-false (NeZero.ne m), ∨-false,
+                    logic)
+                  at hmn in
+              let hg' : (n : ℕ)
+                  → n ∉ Set.range (λ (n : ℕ). m * n + k)
+                  → Set.indicator (set_of λ n. ℕ↑ {R = ZMod m} n ≡ᵖ ℕ↑ k ∧ᵖ k ≤ᵖ n) f n ≡ 𝟘 =
+                λ _.
+                  Contrapose.contrapose₂
+                    λ hn. rw Nat.range-mul-add (Set.mem_of_indicator-ne-zero hn) in
+              simp
+                (λ (x : ℕ).
+                  let a : f (m * x + k) ≡ (ind_f_ge ∘ λ n. m * n + k) x = rw (
+                    Set.indicator_of_mem {s = set_of λ n. ℕ↑ {R = ZMod m} n ≡ᵖ ℕ↑ k ∧ᵖ k ≤ᵖ n}
+                      {a = m * x + k}
+                      (of_true (
+                        simp (Nat.cast-add {R = ZMod m} _, Nat.cast-mul {α = ZMod m} _,
+                          CharP.cast-eq-zero (ZMod m) _, zero-mul {M₀ = ZMod m} _,
+                          zero-add {M = ZMod m} _,
+                          le-add_iff_nonneg_leftᵖ
+                            ⦃arrlα = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt ℕ
+                              ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
+                                ⦃arrlα = add_right_reflect_le_of_add_left_reflect_le ℕ⦄⦄⦄
+                            _,
+                          zero_leᵖ, logicᵖ)))
+                      f) in
+                  a)
+                (enc_iff (Iff.symm (Injective.Summable-iff hg hg')))
 
-    I :
-        IntegrableOn
-          (λ (t : ℝ). t ^ (ℕ↑ {R = ℝ} k + 𝟙 - 𝟙) * Real.exp (- (c * t)))
-          (Set.Ioi 𝟘)
-          volume
-    I =
-        unfold IntegrableOnᵖ in
-        Integrable.of_integral-ne-zero λ e.
-          ne_of_gt (mul-pos (Real.rpow-pos_of_pos (div-pos o hc) _) (Real.gamma-pos_of_pos q))
-            (sym K ∙ e)
+-- If `f : ℕ → ℝ` is decreasing and has a negative term, then `f` is not summable.
+pub not-Summable_of_Antitone_of_neg :
+    {f : ℕ → ℝ} (hf : Antitone f) {n : ℕ} (hn : f n < 𝟘) → ¬ Summableᵘ f
+unfolding norm
+not-Summable_of_Antitone_of_neg {f} hf {n} hn hs =
+    obtain (Metric.Tendsto-at_top.0 (Summable.Tendsto-at_top-zero hs) (∣ f n ∣) (abs-pos_of_neg hn))
+      λ N hN.
+        let H = Antitone.unfold hf n (max n N) (Nat.le-max_left n N) in
+        let h : (∣ f (max n N) ∣) < (∣ f n ∣) =
+          rw (dist-zero_right (f (max n N))) at (hN (max n N) (Nat.le-max_right n N)) in
+        not-lt.1 (neg-le-neg_iff.1 H) (rw (abs_of_neg hn, abs_of_neg (lt_of_le_of_lt H hn)) at h)
 
-    B : Set.Ioc 𝟘 M ⊆ᵐ⟨ volume {α = ℝ} ⟩ Set.Ioi 𝟘
-    B = Filter.EventuallySubset.of_subset Set.Ioc.subset-Ioi_self
+-- If `f : ℕ → ℝ` is decreasing and has a negative term, then `f` restricted to a residue
+-- class is not summable.
+pub not-Summable-indicator-mod_of_Antitone_of_neg :
+    {m : ℕ} ⦃hm : NeZero m⦄ {f : ℕ → ℝ} (hf : Antitone f) {n : ℕ} (hn : f n < 𝟘) (k : ZMod m)
+    → ¬ Summableᵘ (Set.indicator (set_of λ n. ℕ↑ n ≡ᵖ k) f)
+not-Summable-indicator-mod_of_Antitone_of_neg {m} hf {n} hn k = rw (← ZMod.nat_cast-ZMod-val k) (
+    simp (Summable.indicator-mod_iff_Summable _) (
+      not-Summable_of_Antitone_of_neg
+        (Antitone.comp-Monotone hf (
+          Monotone.add-const
+            (Covariant.Monotone-of_const {μ = ◌*◌} ⦃covM = dec Nat.mul_left_mono.out⦄ m)
+            (ZMod.val k)))
+        (lt_of_le_of_lt
+          (Antitone.unfold hf n (m * n + ZMod.val k)
+            (le_trans (Nat.le-mul_of_pos_left n Fin.pos') (Nat.le-add_right (m * n) (ZMod.val k))))
+          hn)))
 
-    F : (𝟙 / c) ^ (ℕ↑ {R = ℝ} k + 𝟙) * Real.gamma (ℕ↑ k + 𝟙) ≡ ℕ↑ (k !) / c ^ (k + 1)
-    F =
-        ap (λ y. (𝟙 / c) ^ (ℕ↑ {R = ℝ} k + 𝟙) * y) (Real.gamma-Nat-eq-factorial k)
-        ∙ ap (λ y. y ^ (ℕ↑ {R = ℝ} k + 𝟙) * ℕ↑ {R = ℝ} (k !)) (div-eq-mul-inv 𝟙 c ∙ one-mul (c ⁻¹))
-        ∙ ap (λ y. y * ℕ↑ {R = ℝ} (k !))
-            (Real.inv-rpow (le_of_lt hc) (ℕ↑ {R = ℝ} k + 𝟙)
-              ∙ ap (λ y. (c ^ y) ⁻¹)
-                  (ap (λ z. ℕ↑ {R = ℝ} k + z) (sym Nat.cast-one) ∙ sym (Nat.cast-add k 1))
-              ∙ ap (λ y. y ⁻¹) (Real.rpow-nat_cast c (k + 1)))
-        ∙ mul_comm ((c ^ (k + 1)) ⁻¹) (ℕ↑ {R = ℝ} (k !))
-        ∙ sym (div-eq-mul-inv (ℕ↑ {R = ℝ} (k !)) (c ^ (k + 1)))
+pub mod Summable where
+  -- If a decreasing sequence of real numbers is summable on one residue class
+  -- modulo `m`, then it is also summable on every other residue class mod `m`.
+  pub indicator-mod_iff_Summable-indicator-mod :
+      {m : ℕ} ⦃nzm : NeZero m⦄ {f : ℕ → ℝ} (hf : Antitone f) {k : ZMod m} (l : ZMod m)
+      (hs : Summableᵘ (Set.indicator (set_of λ n. ℕ↑ n ≡ᵖ k) f))
+      → Summableᵘ (Set.indicator (set_of λ n. ℕ↑ n ≡ᵖ l) f)
+  unfolding ◌≤ᵖ◌
+  indicator-mod_iff_Summable-indicator-mod {m} {f} hf {k} l hs =
+      by_em ((n : ℕ) → 𝟘 ≤ f n)
+        (λ hf₀.
+          let hl : ℕ↑ (ZMod.val l) + ℕ↑ m ≡ l = simp (ZMod.nat_cast-val {R = ZMod m} _,
+            ZMod.cast-id', CharP.cast-eq-zero (ZMod m) _, add-zero {M = ZMod m} _) in
+          rw (← hl, ← Nat.cast-add {R = ZMod m} (ZMod.val l) m)
+            ((indicator-mod_iff_Summable _ (ZMod.val l + m) _).1 (
+              of_nonneg_of_le (λ x. hf₀ (m * x + (ZMod.val l + m)))
+                (λ x. Antitone.unfold hf (m * x + ZMod.val k) (m * x + (ZMod.val l + m)) (
+                  Nat.add-le-add {a = m * x} {b = m * x} (dec (Nat.Le-refl {n = m * x}).out)
+                    (le_of_lt (lt_of_lt_of_le (ZMod.val-lt k) (Nat.le-add_left m (ZMod.val l))))))
+                ((indicator-mod_iff_Summable _ (ZMod.val k) _).0
+                  (rw (← ZMod.nat_cast-ZMod-val k) at hs)))))
+        λ hf₀.
+          obtain (simp (not_forall, not-le {α = ℝ} {a = _}, ∥∥₁_congr) at hf₀)
+            λ n hn. absurd (not-Summable-indicator-mod_of_Antitone_of_neg hf {n = n} hn k hs)
 
-pub sum-Ico-pow-mul-exp-neg-le : {k M : ℕ} {c : ℝ} (hc : 𝟘 < c)
-    → ∑∈ (Finset.Ico 0 M) (λ i. ℕ↑ i ^ k * Real.exp (- (c * ℕ↑ i)))
-      ≤ Real.exp c * ℕ↑ (k !) / c ^ (k + 1)
-unfolding Cut.zero Set Set.Icc ◌∈ᵖ◌
-sum-Ico-pow-mul-exp-neg-le {k} {M} {c} hc =
-    _
-    ≤⟨ sum-mul-Ico-le-integral_of_monotone_antitone (Nat.zero-le M)
-        (MonotoneOn.fold λ _ h _ _ e. pow-le-pow_left₀ (h ⬝₀) e k)
-        (AntitoneOn.fold λ _ _ _ _ e.
-          Monotone.unfold Real.exp-Monotone _ _
-            (neg-le-neg_iff.1 (mul-le-mul_of_nonneg_left e (le_of_lt hc))))
-        (pow_nonneg (Std.le_refl 𝟘) k) (Real.exp_nonneg _) ⟩
-      ∫⟨ ℕ↑ 0 ⋯ ℕ↑ M ⟩ (λ x. x ^ k * Real.exp (- (c * (x - 𝟙))))
-    ≤≡⟨ subst (λ f. ∫⟨ ℕ↑ 0 ⋯ ℕ↑ M ⟩ f ≤ ℕ↑ (k !) / c ^ (k + 1) * Real.exp c) (sym fe)
-        (rw (interval_integral-integral-mul-const {𝕜 = ℝ} _) (
-          mul-le-mul_of_nonneg_right (interval_integral-pow-mul-exp-neg-le (Nat.cast_nonneg M) hc)
-            (Real.exp_nonneg c))) ⟩
-      ℕ↑ (k !) / c ^ (k + 1) * Real.exp c
-    ≡⟨ by_field (reify terms) tt ⟩ Real.exp c * ℕ↑ (k !) / c ^ (k + 1) ∎
-  where
-    fe :
-        ◌≡◌ {A = ℝ → ℝ}
-          (λ (x : ℝ). x ^ k * Real.exp (- (c * (x - 𝟙))))
-          λ (x : ℝ). x ^ k * Real.exp (- (c * x)) * Real.exp c
-    fe = fun_ext λ x.
-        let r : - (c * (x - 𝟙)) ≡ - (c * x) + c = by_ring (reify terms) tt in
-        ap (x ^ k *◌) (ap Real.exp r ∙ Real.exp-add (- (c * x)) c)
-        ∙ sym (mul_assoc (x ^ k) (Real.exp (- (c * x))) (Real.exp c))
+  -- A decreasing sequence of real numbers is summable on a residue class
+  -- if and only if it is summable.
+  pub indicator-mod_iff : {m : ℕ} ⦃nzm : NeZero m⦄ {f : ℕ → ℝ} (hf : Antitone f) (k : ZMod m)
+      → Summableᵘ (Set.indicator (set_of λ n. ℕ↑ n ≡ᵖ k) f) ↔ Summableᵘ f
+  indicator-mod_iff {m} {f} hf k =
+      (λ H. rw (Finset.sum-indicator-mod m f) (
+          subst Summableᵘ
+            (sym (
+              fun_ext
+                λ b. Finset.sum_apply b Finset.univ λ a. Set.indicator (set_of λ n. ℕ↑ n ≡ᵖ a) f))
+            (summable-sum λ a _. indicator-mod_iff_Summable-indicator-mod hf a H)),
+        λ H. indicator H _)
 
-pub sum-Iic-pow-mul-exp-neg-le : {k M : ℕ} {c : ℝ} (hc : 𝟘 < c)
-    → ∑∈ (Finset.Iic M) (λ i. ℕ↑ i ^ k * Real.exp (- (c * ℕ↑ i)))
-      ≤ Real.exp c * ℕ↑ (k !) / c ^ (k + 1)
-unfolding Finset.Icc Finset.Ico Finset.Iic
-sum-Iic-pow-mul-exp-neg-le hc = sum-Ico-pow-mul-exp-neg-le hc
-
-pub sum-Iic-pow-mul-two-pow-neg-le : {k M : ℕ} {c : ℝ} (hc : 𝟘 < c)
-    → ∑∈ (Finset.Iic M) (λ i. ℕ↑ i ^ k * # 2 ^ (- (c * ℕ↑ i)))
-      ≤ # 2 ^ c * ℕ↑ (k !) / (Real.log (# 2) * c) ^ (k + 1)
-unfolding Nat.blt
-sum-Iic-pow-mul-two-pow-neg-le {k} {M} {c} hc = rw S (
-    le_of_le_of_eq (sum-Iic-pow-mul-exp-neg-le (mul-pos lp hc))
-      (rw (Real.exp-mul, Real.exp-log z2) refl))
-  where
-    z2 : 𝟘 {α = ℝ} < # 2
-    z2 = zero-lt-two ⦃h = NeZero.char_zero_one⦄
-
-    lp : 𝟘 < Real.log (# 2)
-    lp = Positivity.log-pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl
-
-    A : (i : ℕ) → # 2 ^ (- (c * ℕ↑ i)) ≡ Real.exp (- (Real.log (# 2) * c * ℕ↑ i))
-    A i =
-        let r : Real.log (# 2) * - (c * ℕ↑ i) ≡ - (Real.log (# 2) * c * ℕ↑ i) =
-          by_ring (reify terms) tt in
-        ap (λ x. x ^ (- (c * ℕ↑ i))) (sym (Real.exp-log z2))
-        ∙ sym (Real.exp-mul (Real.log (# 2)) (- (c * ℕ↑ i)))
-        ∙ ap Real.exp r
-
-    S :
-        ∑∈ (Finset.Iic M) (λ i. ℕ↑ i ^ k * # 2 ^ (- (c * ℕ↑ i)))
-        ≡ ∑∈ (Finset.Iic M) λ i. ℕ↑ i ^ k * Real.exp (- (Real.log (# 2) * c * ℕ↑ i))
-    S = ap (∑∈ (Finset.Iic M)) (fun_ext λ i. ap (λ y. ℕ↑ i ^ k * y) (A i))
+pub mod Nat where
+  -- If `f` is a summable function on `ℕ`, and `0 < N`, then we may compute `∑' λ (n : ℕ). f n` by
+  -- summing each residue class mod `N` separately.
+  pub sum_by_residue_classes {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddCommGroup R⦄ ⦃uR : UniformSpace R⦄
+      ⦃uagR : IsUniformAddGroup R⦄ ⦃cplR : CompleteSpace R⦄ ⦃t0R : T0Space R⦄ {f : ℕ → R}
+      (hf : Summableᵘ f) (N : ℕ) ⦃nzN : NeZero N⦄
+      → ∑' f ≡ ∑ λ (j : ZMod N). ∑' λ (m : ℕ). f (ZMod.val j + N * m)
+  unfolding residue_classes_equiv
+  sum_by_residue_classes {f} hf N =
+      rw (← Equiv.tsum-eq (Equiv.symm (residue_classes_equiv N)) f,
+          Summable.tsum-prod
+            (Summable.comp-Injective hf (Equiv.injective (Equiv.symm (residue_classes_equiv N)))),
+          tsum-Fintype
+            λ (b : ZMod N). ∑' λ (c : ℕ). f (⟦ Equiv.symm (residue_classes_equiv N) ⟧ (b, c)))
+        unfold DFunLike.coe in refl

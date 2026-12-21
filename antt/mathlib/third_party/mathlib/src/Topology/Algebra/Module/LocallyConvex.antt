@@ -1,491 +1,922 @@
--- Copyright (c) 2022 Anatole Dedecker. All rights reserved.
+-- Copyright (c) 2024 Kevin Buzzard. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anatole Dedecker
+-- Authors: Kevin Buzzard, Will Sawin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Locally convex topological modules
+-- # A "module topology" for modules over a topological ring
 --
--- A `LocallyConvexSpace` is a topological semimodule over an ordered semiring in which any point
--- admits a neighborhood basis made of convex sets, or equivalently, in which convex neighborhoods
--- of a point form a neighborhood basis at that point.
+-- If `R` is a topological ring acting on an additive abelian group `A`, we define the *module
+-- topology* to be the finest topology on `A` making both the maps • : R × A → A and + : A × A → A
+-- continuous (with all the products having the product topology). Note that - : A → A is also
+-- automatically continuous as it is `λ a. (- 𝟙) • a`.
 --
--- In a module, this is equivalent to `𝟘` satisfying such properties.
+-- This topology was suggested by Will Sawin [here](https://mathoverflow.net/a/477763/1384).
 --
--- ## Main results
+-- ## Mathematical details
 --
--- - `LocallyConvexSpace.iff_zero` : in a module, local convexity at zero gives
---   local convexity everywhere
+-- I don't know of any reference for this other than Sawin's mathoverflow answer, so I expand some
+-- of the details here.
+--
+-- First note that the definition makes sense in far more generality (for example `R` just needs to
+-- be a topological space acting on an additive monoid).
+--
+-- Next note that there *is* a finest topology with this property! Indeed, topologies on a fixed
+-- type form a complete lattice (infinite infs and sups exist). So if `τ` is the Inf of all the
+-- topologies on `A` which make `+` and `•` continuous, then the claim is that `+` and `•` are still
+-- continuous for `τ` (note that topologies are ordered so that finer topologies are smaller). To
+-- show `+ : A × A → A` is continuous we equivalently need to show that the pushforward of the
+-- product topology `τ × τ` along `+` is `≤ τ`, and because `τ` is the greatest lower bound of the
+-- topologies making `•` and `+` continuous, it suffices to show that it's `≤ σ` for any topology
+-- `σ` on `A` which makes `+` and `•` continuous. However pushforward and products are monotone, so
+-- `τ × τ ≤ σ × σ`, and the pushforward of `σ × σ` is `≤ σ` because that's precisely the statement
+-- that `+` is continuous for `σ`. The proof for `•` follows mutatis mutandis.
+--
+-- A *topological module* for a topological ring `R` is an `R`-module `A` with a topology making `+`
+-- and `•` continuous. The discussion so far has shown that the module topology makes an `R`-module
+-- `A` into a topological module, and moreover is the finest topology with this property.
+--
+-- A crucial observation is that if `M` is a topological `R`-module, if `A` is an `R`-module with no
+-- topology, and if `φ : A → M` is linear, then the pullback of `M`'s topology to `A` is a topology
+-- making `A` into a topological module. Let's for example check that `•` is continuous. If U ⊆ A is
+-- open then by definition of the pullback topology, `U ≡ φ ⁻¹' V` for some open V ⊆ M, and now the
+-- pullback of `U` under `•` is just the pullback along the continuous map id × φ : R × A → R × M of
+-- the preimage of `V` under the continuous map • : R × M → M, so it's open. The proof for `+` is
+-- similar.
+--
+-- As a consequence of this, we see that if `φ : A → M` is a linear map between topological
+-- `R`-modules modules and if `A` has the module topology, then `φ` is automatically continuous.
+-- Indeed the argument above shows that if `A → M` is linear then the module topology on `A` is `≤`
+-- the pullback of the module topology on `M` (because it's the inf of a set containing this
+-- topology) which is the definition of continuity.
+--
+-- We also deduce that the module topology is a functor from the category of `R`-modules
+-- (`R` a topological ring) to the category of topological `R`-modules, and it is perhaps
+-- unsurprising that this is an adjoint to the forgetful functor. Indeed, if `A` is an `R`-module
+-- and `M` is a topological `R`-module, then the previous paragraph shows that
+-- the linear maps `A → M` are precisely the continuous linear maps
+-- from (`A` with its module topology) to `M`, so the module topology is a left adjoint
+-- to the forgetful functor.
+--
+-- This file develops the theory of the module topology.
+--
+-- ## Main theorems
+--
+-- * `IsTopologicalSemiring.to_is_module_topology : IsModuleTopology R R`. The module
+--     topology on `R` is `R`'s topology.
+-- * `IsModuleTopology.iso : ⦃_ : IsModuleTopology R A⦄ (e : A ≃L⟨ R ⟩ B) → IsModuleTopology R B`.
+--   If `A` and `B` are `R`-modules with topologies, if `e` is a topological isomorphism between
+--   them, and if `A` has the module topology, then `B` has the module topology.
+-- * `IsModuleTopology.has_prod` : If `M` and `N` are `R`-modules each equipped with the module
+--   topology, then the product topology on `M × N` is the module topology.
+-- * `IsModuleTopology.has_pi` : Given a finite collection of `R`-modules each of which has
+--   the module topology, the product topology on the product module is the module topology.
+-- * `IsModuleTopology.is_topological_ring` : If `D` is an `R`-algebra equipped with the module
+--   topology, and `D` is finite as an `R`-module, then `D` is a topological ring (that is,
+--   addition, negation and multiplication are continuous).
+--
+-- Now say `φ : A →ₗ⟨ R ⟩ B` is an `R`-linear map between `R`-modules equipped with
+-- the module topology.
+--
+-- * `IsModuleTopology.Continuous-of_LinearMap φ` is the proof that `φ` is automatically
+--   continuous.
+-- * `IsModuleTopology.IsQuotientMap-of_Surjective` is the proof that if furthermore `φ` is
+--   surjective then it is a quotient map, that is, the module topology on `B` is the pushforward of
+--   the module topology on `A`.
+--
+-- Now say `ψ : A →ₗ⟨ R ⟩ B →ₗ⟨ R ⟩ C` is an `R`-bilinear map between `R`-modules equipped with
+-- the module topology.
+--
+-- * `IsModuleTopology.Continuous-bilinear_of_Finite_left` : If `A` is finite then `A × B → C`
+--   is continuous.
+-- * `IsModuleTopology.Continuous-bilinear_of_Finite_right` : If `B` is finite then `A × B → C`
+--   is continuous.
 
-from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add
-use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
-from mathlib.Analysis.Convex.Basic use Convex, Convexᵖ
-from mathlib.Analysis.Convex.Segment use ◌─⟨◌⟩◌
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, Algebra-to_smul, algebra_map
+use mathlib.Algebra.Algebra.Defs.Algebra
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑◌
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, SubNegMonoid-to_add_monoid
+use mathlib.Algebra.Group.Equiv.Basic.Equiv
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class, MonoidHom-fun_like-coe, map-add,
+    map-mul, ◌→*◌
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
+    CommMonoid-to_monoid, Monoid-to_mul_one_class, add-zero, mul-one, zero-add
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group, Pi-add_comm_monoid
+from mathlib.Algebra.Group.Prod use Prod-add_comm_group
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_zero_class
+from mathlib.Algebra.Module.Defs use Module
+use mathlib.Algebra.Module.Equiv.Basic.LinearEquiv
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-to_linear_map
+from mathlib.Algebra.Module.LinearMap.Defs use
+    SemilinearMapClass-to_add_hom_class, ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌, ⟦◌⟧₂
+use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
+from mathlib.Algebra.Module.Submodule.Defs use Submodule
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add, Pi-has_smul
+from mathlib.Algebra.Opposites use ◌ᵐᵒᵖ
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_comm_monoid, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_non_assoc_ring, Semiring,
+    Semiring-to_add_comm_monoid
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use Real-partial_order, Real-semiring, ℝ
-from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, fields, metric_spaces, modules, order_topologies, ordered_modules,
-    ordered_rings, pairs, product_spaces, sets, submodules, topological_groups
-from mathlib.Order.CompleteLattice.Lemmas use inf-eq-i_inf
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order, SemilatticeSup-is_directed_order
-use mathlib.Order.Directed.IsTop
-from mathlib.Order.Filter.Bases.Basic use Filter-HasBasis-encodes, Filter-HasBasis-mere
-from mathlib.Order.Max use no_top_order_of_no_max_order, not-IsTop
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, DivisionRing-to_ring, Field,
-    IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_no_max_order,
-    LinearMap-fun_like-coe, Module, NegZeroClass-to_zero, Pi-add_comm_monoid, Pi-has_module,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule, ZeroLeOneClass, sub-eq-neg-add,
-    ◌→ₗ⟨◌⟩◌
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subsingleton
+use mathlib.Data.Fintype.Basic.Nonempty
+from mathlib.GroupTheory.GroupAction.Hom use
+    DistribMulActionHom-add_monoid_hom_class, DistribMulActionHom-coded,
+    DistribMulActionHom-distrib_mul_action_semi_hom_class, DistribMulActionHom-fun_like,
+    DistribMulActionHom-fun_like-coe, DistribMulActionSemiHomClass-to_mul_action_semi_hom_class,
+    ◌→+⟨◌⟩◌, ◌→ₑ+⟨◌⟩◌
+use mathlib.GroupTheory.GroupAction.Hom.DistribMulActionHom
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, function_orders, linear_maps, opposites, orders, pairs, rings
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
+use mathlib.Logic.Equiv.Basic.Involutive
+use mathlib.Logic.Function.Defs.Function
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, by_prf, dec, enc, eqv, false, iff_by, in_all, in_all₃, in_and, mere,
-    obtain, obtain₂, or_elim, out_and, subst, true, via, witness₂, Ω, ∀ᵖ, ∃, ∃ᵖ, ∃₂, 𝟘, ↥◌, ◌+◌,
-    ◌-◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Add, Coded, Enc, Fin, Mere, SMul, ap, by_prf, dec, enc, fun_ext, in_and, in_eq, in_refl, mere,
+    nonempty_elim, obtain, obtain₂, out_and, refl, subst, sym, Ω, ∀ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌•◌, ◌∈ᵖ◌,
+    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, ConditionallyCompletePartialOrderInf-to_inf_set,
-    Disjoint, LinearOrder, PartialOrder, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
-    Set, cond, i_inf, i_inf-subtype'', id, le_refl, le_trans, s_inf, subset_rfl, ⋂∈, ◌''◌, ◌⁻¹'◌,
-    ◌⊆◌, ⨅◌
-from mathlib.Prelude.Topology use
-    Filter-coded, Filter-complete_lattice, Filter-has_membership, Iio-mem-nhds, Ioo-mem-nhds,
-    IsClosed, IsCompact, IsInducing, IsOpen, IsOpenᵖ, IsTopologicalAddGroup, OrderTopology,
-    Real-pseudo_metric_space, SeparatelyContinuousAdd-to_continuous_vadd, TopologicalSpace,
-    interior, interior-subset, mem-interior_iff_mem-nhds, mem-nhds-Subtype, mem_of_mem-nhds,
-    nhds-basis-Ioo', nhds-bot-basis, nhds-induced, nhds-s_inf, ∀ᶠ, 𝓝◌, 𝓝⟨◌⟩, 𝓝⟬◌⟭
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
-from mathlib.Topology.Algebra.Group.Neighborhood use map-add_left_nhds-zero
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use
-    IsUniformAddGroup-is_right_uniform_add_group, uniformity-eq-comap-nhds-zero
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsTopologicalAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrderInf-to_inf_set, DecidableEq, Fin-fintype, Finite,
+    Finite-of_fintype, Fintype, Set, Subsingleton, Surjective, Unique-subsingleton, id, le_antisymm,
+    s_inf, s_inf-le, set_of, if◌then◌else◌
+from mathlib.Topology.Algebra.Constructions use MulOpposite-topological_space
+from mathlib.Topology.Algebra.Group.Defs use ContinuousNeg, IsTopologicalAddGroup
+use mathlib.Topology.Algebra.Group.Defs.ContinuousNeg
+use mathlib.Topology.Algebra.Group.Defs.IsTopologicalAddGroup
+use mathlib.Topology.Algebra.Group.Neighborhood.AddMonoidHom
 use mathlib.Topology.Algebra.Module as Up
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul
-from mathlib.Topology.Connected.LocallyPathConnected use LocallyPathConnectedSpace
-use mathlib.Topology.Connected.LocallyPathConnected.LocallyPathConnectedSpace
-from mathlib.Topology.Connected.PathConnected use IsPathConnected
-use mathlib.Topology.Connected.PathConnected.IsPathConnected
-use mathlib.Topology.Defs.Induced.TopologicalSpace
-use mathlib.Topology.NhdsWithin.Eventually
-use mathlib.Topology.UniformSpace.Defs.UniformSpace
-mod ContinuousAt where
-  pub from mathlib.Topology.Constructions.ContinuousAt use Subtype-val
-  pub from mathlib.Topology.Continuous.ContinuousAt use preimage-mem-nhds
-pub mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use
-      add, i_inter, iio, inter, ioo, linear_preimage, segment-subset, singleton, translate
-  pub from mathlib.Analysis.Convex.PathConnected.Convex use is_path_connected
-  pub from mathlib.Analysis.Convex.Topology.Convex use interior
-pub mod Disjoint where
-  pub from mathlib.Topology.UniformSpace.Compact.Disjoint use exists_uniform_thickening_of_basis
-
-mod Filter where
-  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis, HasBasisᵖ
-  pub from mathlib.Order.Filter.Defs.Filter use mem_of_superset
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use
-        Eventually-iff, Set-index-subset, comap, index, intro, map, mem_iff, mem_of_mem,
-        property_index, selfᵖ, to_HasBasis, to_HasBasis'
-    pub from mathlib.Order.Filter.Bases.Finite.Filter.HasBasis use i_inf'
-
-mod IsBot where
-  pub from mathlib.Order.Directed.IsBot use or_exists_lt
-  pub from mathlib.Order.BoundedOrder.Basic.IsBot use rec
-
-pub mod IsInducing where
-  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
-  pub from mathlib.Topology.Defs.Induced.IsInducing use eq-induced
-
-mod IsOpen where
-  pub from mathlib.Topology.Algebra.Group.Pointwise.IsOpen use add_left
-  pub from mathlib.Topology.Closure.IsOpen use interior
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-
+from mathlib.Topology.Algebra.Module.Basic use QuotientModule-Quotient-topological_space
+from mathlib.Topology.Algebra.Module.Equiv.Basic use
+    ContinuousLinearEquiv, ContinuousLinearEquiv-coded, ContinuousLinearEquiv-equiv_like,
+    ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌, ◌≃SL⟨◌，◌⟩◌
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousSemilinearEquivClass
+use mathlib.Topology.Algebra.Module.Equiv.Basic.MulOpposite
+from mathlib.Topology.Algebra.Monoid use
+    ContinuousMul-to_continuous_smul, Prod-continuous_add, continuous_add-induced
+from mathlib.Topology.Algebra.Monoid.Defs use
+    ContinuousAdd, ContinuousAdd-encodes, ContinuousAddᵖ, continuous-add
+use mathlib.Topology.Algebra.Monoid.Defs.ContinuousMul
+from mathlib.Topology.Algebra.MulAction use
+    ContinuousSMul, ContinuousSMul-encodes, ContinuousSMulᵖ, Prod-continuous_smul, continuous-smul
+from mathlib.Topology.Algebra.Ring.Basic use
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing,
+    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring,
+    IsTopologicalSemiring-to_continuous_mul, IsTopologicalSemiring-to_is_semitopological_semiring,
+    MulOpposite-is_topological_semiring
+use mathlib.Topology.Algebra.Ring.Basic.IsTopologicalRing
+from mathlib.Topology.Constructions use Pi-topological_space
+from mathlib.Topology.Constructions.SumProd use
+    Prod-topological_space, continuous-fst, continuous-snd
+from mathlib.Topology.Defs.Basic use
+    Continuous, Continuous-mere, IsOpenMap, IsOpenQuotientMap, TopologicalSpace,
+    TopologicalSpace-coded
+use mathlib.Topology.Defs.Basic.IsOpenMap
+from mathlib.Topology.Defs.Induced use IsQuotientMap
+use mathlib.Topology.Defs.Induced.IsCoinducing
+use mathlib.Topology.Defs.Induced.IsInducing
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+from mathlib.Topology.Order.Defs use
+    Subsingleton-unique_topological_space, TopologicalSpace-complete_lattice,
+    TopologicalSpace-partial_order, induced-id, induced-s_inf, induced_compose
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use finset_sum
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Algebra.MulAction.Continuous use fun-smul
+  pub from mathlib.Topology.Constructions.Continuous use apply
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, snd
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id, id'
+  pub from mathlib.Topology.Order.Defs.Continuous use id_iff_le, iff_coinduced-le, iff_le-induced
+mod ContinuousAdd where
+  pub from mathlib.Topology.Algebra.Monoid.ContinuousAdd use s_inf
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAdd use mk
+mod ContinuousSMul where
+  pub from mathlib.Topology.Algebra.Module.Basic.ContinuousSMul use inducedₛₗ
+  pub from mathlib.Topology.Algebra.MulAction.ContinuousSMul use mk, s_inf
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply, univ-sum-single
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod IsOpenQuotientMap where
+  pub from mathlib.Topology.Constructions.SumProd.IsOpenQuotientMap use prod_map
+  pub from mathlib.Topology.Defs.Basic.IsOpenQuotientMap use continuous, is_open_map
+  pub from mathlib.Topology.Maps.OpenQuotient.IsOpenQuotientMap use
+      Continuous-comp_iff, id, is_quotient_map
+mod IsQuotientMap where
+  pub from mathlib.Topology.Defs.Induced.IsQuotientMap use is_coinducing, mk
+  pub from mathlib.Topology.Maps.Basic.IsQuotientMap use Continuous-iff
+pub mod IsTopologicalSemiring where
+  pub from mathlib.Topology.Algebra.Ring.Basic.IsTopologicalSemiring use mk
 mod LinearMap where
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use proj
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, snd
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp, id, map-smulₛₗ, smul_apply
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use coe-sum
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, flip_apply
+  pub from mathlib.LinearAlgebra.Pi.LinearMap use pi_apply_eq-sum-univ, single, single_apply
+  pub from mathlib.LinearAlgebra.Prod.LinearMap use inl, inl_apply, inr, inr_apply
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_distrib_mul_action_hom
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, prod, prod_map, snd
 
-mod Set where
-  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-add_left, subset-add_left
-  pub from mathlib.Algebra.Group.Pointwise.Set.Lattice.Set use i_union-add_left_image
-  pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
-  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, mem-inter
-  pub from mathlib.Data.Set.Image.Set use preimage_mono
-  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
-  pub from mathlib.Order.Interval.Set.Defs.Set use Iio, Ioo
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_left
+mod Module where
+  pub from mathlib.Algebra.Module.RingHom.Module use comp_hom
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
-    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
+    pub from mathlib.RingTheory.Finiteness.Cardinality.Module.Finite use exists_Fin'
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use of_mem
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+mod Pi where
+  pub from mathlib.Topology.Algebra.Monoid.Pi use continuous_add
+  pub from mathlib.Topology.Algebra.MulAction.Pi use continuous_smul
+  pub from mathlib.Topology.Constructions.Pi use topological_space
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+mod Prod where
+  pub from mathlib.Core.Ext.Prod use ext
+  pub from mathlib.Topology.Algebra.Monoid.Prod use continuous_add
+  pub from mathlib.Topology.Algebra.MulAction.Prod use continuous_smul
+  pub from mathlib.Topology.Constructions.SumProd.Prod use topological_space
 
-pub mod Subtype where
-  pub from mathlib.Data.Set.Image.Subtype use preimage-coe_self_inter
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+
+mod Submodule where
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q-Surjective
+  pub from mathlib.Topology.Algebra.Module.Basic.Submodule use IsOpenQuotientMap-mk_q
+
+mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use fold
+  pub from mathlib.Data.Prod.Basic.Surjective use prod_map
+
+mod TopologicalSpace where
+  pub from mathlib.Topology.Defs.Induced.TopologicalSpace use coinduced, induced
+  pub from mathlib.Topology.Order.Defs.TopologicalSpace use le_def
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
-  pub from mathlib.Prelude.Basic use s_inf
 
--- A `LocallyConvexSpace` is a topological semimodule over an ordered semiring in which convex
--- neighborhoods of a point form a neighborhood basis at that point.
-pub record LocallyConvexSpace {ℓ κ} (𝕜 : Type ℓ) (E : Type κ) ⦃s𝕜 : Semiring 𝕜⦄
-    ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-    : Type κ where
-  pub convex_basis' : (x : E) → Filter.HasBasis (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id
+-- The module topology, for a module `A` over a topological ring `R`. It's the finest topology
+-- making addition and the `R`-action continuous, or equivalently the finest topology making `A`
+-- into a topological `R`-module. More precisely it's the Inf of the set of topologies with these
+-- properties; theorems `ModuleTopology.continuous_smul` and `ModuleTopology.continuous_add` show
+-- that the module topology also has these properties.
+abbrev pub module_topology {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃addA : Add A⦄
+    ⦃smulRA : SMul R A⦄
+    → TopologicalSpace A
+module_topology R A = s_inf (set_of λ t. ContinuousSMulᵖ R A ⦃tX = t⦄ ∧ᵖ ContinuousAddᵖ A ⦃tM = t⦄)
 
-abbrev pub LocallyConvexSpaceᵖ {ℓ κ} :
-    (𝕜 : Type ℓ) (E : Type κ) ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
-    ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
+-- A class asserting that the topology on a module over a topological ring `R` is
+-- the module topology. See `module_topology` for more discussion of the module topology.
+pub record IsModuleTopology {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ (A : Type κ)
+    ⦃cA : Coded A⦄ ⦃addA : Add A⦄ ⦃smulRA : SMul R A⦄ ⦃τA : TopologicalSpace A⦄ : Type 0 where
+  pub eq_module_topology'' : τA ≐ module_topology R A
+
+abbrev pub IsModuleTopologyᵖ {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃addA : Add A⦄
+    ⦃smulRA : SMul R A⦄ ⦃τA : TopologicalSpace A⦄
     → Ω
-LocallyConvexSpaceᵖ 𝕜 E = ⟪ LocallyConvexSpace 𝕜 E ⟫
+IsModuleTopologyᵖ R A = ⟪ IsModuleTopology R A ⟫
 
-pub mod LocallyConvexSpace where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} {E : Type κ} ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ where
-    instance abbrev pub encodes : Enc (LocallyConvexSpace 𝕜 E)
+pub mod IsModuleTopology where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ {A : Type κ} ⦃cA : Coded A⦄
+      ⦃addA : Add A⦄ ⦃smulRA : SMul R A⦄ ⦃τA : TopologicalSpace A⦄ where
+    instance abbrev pub encodes : Enc (IsModuleTopology R A)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (LocallyConvexSpace 𝕜 E)
+    instance pub mere : Mere (IsModuleTopology R A)
     mere = Root.mere λ x _ _. x
 
-    pub mk :
-        (convex_basis : (x : E) → Filter.HasBasis (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id)
-        → LocallyConvexSpace 𝕜 E
-    mk convex_basis = record { convex_basis' = convex_basis }
+    pub mk : (eq_module_topology' : τA ≐ module_topology R A) → IsModuleTopology R A
+    mk eq_module_topology' = record { eq_module_topology'' = eq_module_topology' }
 
-  pub Convex-basis {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃i : LocallyConvexSpace 𝕜 E⦄ (x : E)
-      → Filter.HasBasis (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id
-  Convex-basis ⦃i⦄ = i.convex_basis'
+    pub eq-module_topology' : ⦃i : IsModuleTopology R A⦄ → τA ≡ module_topology R A
+    eq-module_topology' ⦃i⦄ = dec i.eq_module_topology''
 
-  mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ where
-    mod _ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄ where
-      pub iff :
-          LocallyConvexSpace 𝕜 E
-          ↔ ((x : E) → Filter.HasBasis (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id)
-      iff = (λ l. Convex-basis ⦃i = l⦄, λ h. mk (dec (in_all λ x. enc (h x))))
+    pub intro : (eq_module_topology' : τA ≡ module_topology R A) → IsModuleTopology R A
+    intro eq_module_topology' = mk (in_eq eq_module_topology')
 
-      iffᵖ :
-          LocallyConvexSpaceᵖ 𝕜 E
-          ≡ ∀ᵖ λ (x : E). Filter.HasBasisᵖ (𝓝 x) (λ (s : Set E). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 s) id
-      iffᵖ = eqv iff
+pub from IsModuleTopology use encodes as IsModuleTopology-encodes, mere as IsModuleTopology-mere
 
-      pub of_bases {μ} :
-          {ι : Type μ} ⦃cι : Coded ι⦄ (b : E → ι → Set E) (p : E → ι → Ω)
-          (hbasis : (x : E) → Filter.HasBasis (𝓝 x) (p x) (b x))
-          (hconvex : (x : E) (i : ι) → El (p x i) → Convex 𝕜 (b x i))
-          → LocallyConvexSpace 𝕜 E
-      of_bases b p hbasis hconvex = mk λ x.
-          Filter.HasBasis.to_HasBasis (hbasis x)
-            (λ i hi. ∣ (b x i, (in_and (Filter.HasBasis.mem_of_mem (hbasis x) hi) (hconvex x i hi),
-              le_refl (b x i))) ∣₁)
-            λ s hs. ∣ ((Filter.HasBasis.index (hbasis x) s (hs ⬝₀)).0,
-              (Filter.HasBasis.property_index (hbasis x) (hs ⬝₀),
-              Filter.HasBasis.Set-index-subset (hbasis x) (hs ⬝₀))) ∣₁
+pub eq-module_topology {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃addA : Add A⦄
+    ⦃smulRA : SMul R A⦄ ⦃τA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄
+    → τA ≡ module_topology R A
+eq-module_topology R A = IsModuleTopology.eq-module_topology'
 
-      pub Convex-basis-zero : ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄
-          → Filter.HasBasis (𝓝 (𝟘 {α = E})) (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ Convexᵖ 𝕜 s) id
-      Convex-basis-zero = Convex-basis _
+instance pub is_module_topology {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃addA : Add A⦄
+    ⦃smulRA : SMul R A⦄
+    → IsModuleTopology R A ⦃τA = module_topology R A⦄
+is_module_topology {R} {A} = IsModuleTopology.mk ⦃τA = module_topology R A⦄ in_refl
 
-      pub iff_exists_Convex-subset :
-          LocallyConvexSpace 𝕜 E
-          ↔ ((x : E) (U : Set E) → U ∈ 𝓝 x → ∃ λ (S : Set E). S ∈ 𝓝 x × (Convex 𝕜 S × S ⊆ U))
-      iff_exists_Convex-subset =
-          iff_by (simp (Up.LocallyConvex.LocallyConvexSpace.iffᵖ, Filter.HasBasis.selfᵖ))
+pub mod ModuleTopology where
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ (A : Type κ) ⦃cA : Coded A⦄
+      ⦃addA : Add A⦄ ⦃smulRA : SMul R A⦄ where
+    -- Scalar multiplication `• : R × A → A` is continuous if `R` is a topological
+    -- ring, and `A` is an `R` module with the module topology.
+    pub continuous_smul : ContinuousSMul R A ⦃tX = module_topology R A⦄
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+    continuous_smul = ContinuousSMul.s_inf λ t h. dec (out_and h).0
 
-    mod _ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃tagE : IsTopologicalAddGroup E⦄ where
-      pub of_basis_zero {μ} :
-          {ι : Type μ} ⦃cι : Coded ι⦄ (b : ι → Set E) (p : ι → Ω)
-          (hbasis : Filter.HasBasis (𝓝 𝟘) p b) (hconvex : (i : ι) → El (p i) → Convex 𝕜 (b i))
-          → LocallyConvexSpace 𝕜 E
-      of_basis_zero b p hbasis hconvex =
-          of_bases (λ x i. (λ y. x + y) '' b i) (λ z. p)
-            (λ x. rw (← map-add_left_nhds-zero x) (Filter.HasBasis.map (λ y. x + y) hbasis))
-            λ x i hi. Convex.translate (hconvex i hi) x
+    -- Addition `+ : A × A → A` is continuous if `R` is a topological
+    -- ring, and `A` is an `R` module with the module topology.
+    pub continuous_add : ContinuousAdd A ⦃tM = module_topology R A⦄
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+    continuous_add = ContinuousAdd.s_inf λ t h. dec (out_and h).1
 
-      pub iff_zero :
-          LocallyConvexSpace 𝕜 E
-          ↔ Filter.HasBasis (𝓝 (𝟘 {α = E})) (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ Convexᵖ 𝕜 s) id
-      iff_zero = (λ l. Convex-basis ⦃i = l⦄ 𝟘, λ h. of_basis_zero id _ h λ _ hp. (out_and hp).1)
+pub mod IsModuleTopology where
+  instance pub to_continuous_smul {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ (A : Type κ) ⦃cA : Coded A⦄
+      ⦃addA : Add A⦄ ⦃smulRA : SMul R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄
+      → ContinuousSMul R A
+  to_continuous_smul R A =
+      subst (λ t. ContinuousSMul R A ⦃tX = t⦄) (sym (eq-module_topology R A))
+        (ModuleTopology.continuous_smul R A)
 
-      iff_zeroᵖ :
-          LocallyConvexSpaceᵖ 𝕜 E
-          ≡ Filter.HasBasisᵖ (𝓝 𝟘) (λ (s : Set E). s ∈ᵖ 𝓝 (𝟘 {α = E}) ∧ᵖ Convexᵖ 𝕜 s) id
-      iff_zeroᵖ = eqv iff_zero
+  pub to_continuous_add {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ (A : Type κ) ⦃cA : Coded A⦄
+      ⦃addA : Add A⦄ ⦃smulRA : SMul R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄
+      → ContinuousAdd A
+  to_continuous_add R A =
+      subst (λ t. ContinuousAdd A ⦃tM = t⦄) (sym (eq-module_topology R A))
+        (ModuleTopology.continuous_add R A)
 
-      pub iff_exists_Convex-subset-zero : LocallyConvexSpace 𝕜 E ↔ (
-          (U : Set E)
-          → U ∈ 𝓝 (𝟘 {α = E})
-          → ∃ λ (S : Set E). S ∈ 𝓝 (𝟘 {α = E}) × (Convex 𝕜 S × S ⊆ U))
-      iff_exists_Convex-subset-zero =
-          iff_by (simp (Up.LocallyConvex.LocallyConvexSpace.iff_zeroᵖ, Filter.HasBasis.selfᵖ))
+pub from IsModuleTopology use to_continuous_smul as IsModuleTopology-to_continuous_smul
 
-  instance pub to_locally_path_connected_space {ℓ} :
-      (E : Type ℓ) ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃csmE : ContinuousSMul ℝ E⦄
-      ⦃lcE : LocallyConvexSpace ℝ E⦄
-      → LocallyPathConnectedSpace E
-  to_locally_path_connected_space E = LocallyPathConnectedSpace.of_bases Convex-basis λ x s hs.
-      let a = out_and hs in
-      let m : s ∈ 𝓝 x = a.0 in
-      let c : Convex ℝ s = a.1 in
-      Convex.is_path_connected c (Set.Nonempty.of_mem (mem_of_mem-nhds m))
+-- The module topology is `≤` any topology making `A` into a topological module.
+pub module_topology-le {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃addA : Add A⦄
+    ⦃smulRA : SMul R A⦄ ⦃τA : TopologicalSpace A⦄ ⦃csmRA : ContinuousSMul R A⦄
+    ⦃caA : ContinuousAdd A⦄
+    → module_topology R A ≤ τA
+unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+module_topology-le R A ⦃csmRA⦄ ⦃caA⦄ = s_inf-le (in_and (enc csmRA) (enc caA))
 
-pub from LocallyConvexSpace use
-    encodes as LocallyConvexSpace-encodes, mere as LocallyConvexSpace-mere,
-    to_locally_path_connected_space as LocallyConvexSpace-to_locally_path_connected_space
+pub mod IsModuleTopology where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ} ⦃tR : TopologicalSpace R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃addA : Add A⦄
+        ⦃smulRA : SMul R A⦄ ⦃τA : TopologicalSpace A⦄ where
+      -- If `A` is a topological `R`-module and the identity map from (`A` with its given
+      -- topology) to (`A` with the module topology) is continuous, then the topology on `A` is
+      -- the module topology.
+      pub of_Continuous-id :
+          ⦃caA : ContinuousAdd A⦄ ⦃csmRA : ContinuousSMul R A⦄
+          (h : Continuous ⦃tY = module_topology R A⦄ id)
+          → IsModuleTopology R A
+      of_Continuous-id h =
+          mk (in_eq (le_antisymm (Continuous.id_iff_le.0 h) (module_topology-le R A)))
 
-pub mod Convex where
-  -- Convex subsets of locally convex spaces are locally path-connected.
-  pub locally_path_connected_space {ℓ} :
-      (E : Type ℓ) ⦃cE : Coded E⦄ ⦃gE : AddCommGroup E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃modE : Module ℝ E⦄ ⦃csmE : ContinuousSMul ℝ E⦄
-      ⦃lcE : LocallyConvexSpace ℝ E⦄ {S : Set E} (hS : Convex ℝ S)
-      → LocallyPathConnectedSpace (↥ S)
-  locally_path_connected_space E {S} hS = LocallyPathConnectedSpace.mk λ x.
-      Filter.HasBasis.intro λ s.
-        (λ hs. obtain ((mem-nhds-Subtype S x s).0 hs) λ t ht.
-            obtain ((Filter.HasBasis.mem_iff (LocallyConvexSpace.Convex-basis x.0)).0 ht.0)
-              λ t' ht'.
-                let pc : IsPathConnected ((λ (a : ↥ S). a.0) ⁻¹' t') =
-                  rw (← Subtype.preimage-coe_self_inter S t') (
-                    IsPathConnected.preimage-coe
-                      (is_path_connected (inter hS (ht'.0 ⬝₁)) (
-                        Set.Nonempty.fold
-                          (∣ (x.0, Set.mem-inter x.1 (mem_of_mem-nhds (ht'.0 ⬝₀))) ∣₁)))
-                      Set.inter-subset_left) in
-                ∣ ((λ (a : ↥ S). a.0) ⁻¹' t',
-                  (in_and (ContinuousAt.preimage-mem-nhds ContinuousAt.Subtype-val (ht'.0 ⬝₀)) pc,
-                  le_trans (Set.preimage_mono ht'.1) ht.1)) ∣₁,
-          λ p. obtain p λ t ht. Filter.mem_of_superset (ht.0 ⬝₀) ht.1)
+      -- The zero module has the module topology.
+      instance pub has_subsingleton : ⦃ssA : Subsingleton A⦄ → IsModuleTopology R A
+      has_subsingleton = mk (in_eq (Subsingleton.elim _ _))
 
-pub mod LocallyConvexSpace where
-  pub Convex-IsOpen-basis-zero {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄
-      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄
-      → Filter.HasBasis
-          (𝓝 (𝟘 {α = E}))
-          (λ (s : Set E). 𝟘 {α = E} ∈ᵖ s ∧ᵖ IsOpenᵖ s ∧ᵖ Convexᵖ 𝕜 s)
-          id
-  Convex-IsOpen-basis-zero 𝕜 E =
-      Filter.HasBasis.to_HasBasis (Convex-basis-zero 𝕜 E)
-        (λ s hs. ∣ (interior s,
-          (in_and (mem-interior_iff_mem-nhds.1 (hs ⬝₀))
-            (in_and IsOpen.interior (Convex.interior (hs ⬝₁))),
-          interior-subset)) ∣₁)
-        λ s hs. ∣ (s, (in_and (IsOpen.mem-nhds (hs ⬝₁ ⬝₀) (hs ⬝₀)) (hs ⬝₁ ⬝₁), subset_rfl)) ∣₁
+    -- If `A` and `B` are modules, homeomorphic via a semilinear homeomorphism, and if
+    -- `A` has the module topology, then so does `B`.
+    pub isoₛₗ {κ μ ν} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃τR : TopologicalSpace R⦄ ⦃τS : TopologicalSpace S⦄
+        ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddCommMonoid A⦄
+        ⦃modRA : Module R A⦄ ⦃τA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B' : Type ν}
+        ⦃cB' : Coded B'⦄ ⦃mB' : AddCommMonoid B'⦄ ⦃modSB' : Module S B'⦄ ⦃tB' : TopologicalSpace B'⦄
+        {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+        (hσ : Continuous ⟦ σ ⟧) (hσ' : Continuous ⟦ σ' ⟧) (e : A ≃SL⟨ σ ， σ' ⟩ B')
+        → IsModuleTopology S B'
+    unfolding ContinuousLinearEquiv.to_homeomorph DFunLike.coe Set.Unwrapᵖ ◌∈ᵖ◌
+    isoₛₗ {A} {B'} {σ} {σ'} hσ hσ' e = mk (in_eq (
+          IsInducing.eq-induced (Homeomorph.is_inducing k)
+          ∙ ap (TopologicalSpace.induced ⟦ k ⟧) (eq-module_topology R A)
+          ∙ induced-s_inf
+          ∙ ap s_inf (
+              Set.ext λ τ.
+                (λ hm. obtain ((Set.mem-image _ _ _).0 hm) λ ρ hx. rw (← hx.1) (
+                    in_and
+                      (enc (
+                        ContinuousSMul.inducedₛₗ ⦃t' = ρ⦄ ⦃csmSM₂' = dec (out_and hx.0).0⦄
+                          ⦃mashF' = DistribMulActionSemiHomClass-to_mul_action_semi_hom_class
+                            ⦃i = SemilinearMapClass.distrib_mul_action_semi_hom_class
+                              (ContinuousLinearEquiv σ' σ B' A)
+                              ⦃smF = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousSemilinearMapClass-to_semilinear_map_class
+                                ⦃i = ContinuousSemilinearEquivClass.continuous_semilinear_map_class
+                                  (ContinuousLinearEquiv σ' σ B' A) σ' {σ' = σ} B' A
+                                  ⦃s = ContinuousLinearEquiv.continuous_semilinear_equiv_class⦄⦄⦄⦄⦄
+                          (ContinuousLinearEquiv.symm e) hσ'))
+                      (enc (
+                        continuous_add-induced
+                          ⦃ahF = SemilinearMapClass-to_add_hom_class
+                            ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousSemilinearMapClass-to_semilinear_map_class
+                              ⦃i = ContinuousSemilinearEquivClass.continuous_semilinear_map_class
+                                (ContinuousLinearEquiv σ' σ B' A) σ' {σ' = σ} B' A
+                                ⦃s = ContinuousLinearEquiv.continuous_semilinear_equiv_class⦄⦄⦄⦄
+                          ⦃tN = ρ⦄ ⦃caN = dec (out_and hx.0).1⦄ (ContinuousLinearEquiv.symm e)))),
+                  λ hm. (Set.mem-image _ _ _).1 (
+                    ∣ (TopologicalSpace.induced ⟦ e ⟧ τ,
+                      (in_and
+                        (enc (
+                          ContinuousSMul.inducedₛₗ ⦃t' = τ⦄ ⦃csmSM₂' = dec (out_and hm).0⦄
+                            ⦃mashF' = DistribMulActionSemiHomClass-to_mul_action_semi_hom_class
+                              ⦃i = SemilinearMapClass.distrib_mul_action_semi_hom_class
+                                (ContinuousLinearEquiv σ σ' A B')
+                                ⦃smF = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousSemilinearMapClass-to_semilinear_map_class
+                                  ⦃i = ContinuousSemilinearEquivClass.continuous_semilinear_map_class
+                                    (ContinuousLinearEquiv σ σ' A B') σ {σ' = σ'} A B'
+                                    ⦃s = ContinuousLinearEquiv.continuous_semilinear_equiv_class⦄⦄⦄⦄⦄
+                            e hσ))
+                        (enc (
+                          continuous_add-induced
+                            ⦃ahF = SemilinearMapClass-to_add_hom_class
+                              ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousSemilinearMapClass-to_semilinear_map_class
+                                ⦃i = ContinuousSemilinearEquivClass.continuous_semilinear_map_class
+                                  (ContinuousLinearEquiv σ σ' A B') σ {σ' = σ'} A B'
+                                  ⦃s = ContinuousLinearEquiv.continuous_semilinear_equiv_class⦄⦄⦄⦄
+                            ⦃tN = τ⦄ ⦃caN = dec (out_and hm).1⦄ e)),
+                      induced_compose
+                        ∙ ap (λ f. TopologicalSpace.induced f τ)
+                            (ContinuousLinearEquiv.self_comp_symm e)
+                        ∙ induced-id ⦃t = _⦄)) ∣₁)))))
+      where
+        k : B' ≃ₜ A
+        k = ContinuousLinearEquiv.to_homeomorph (ContinuousLinearEquiv.symm e)
 
-pub mod Disjoint where
-  -- In a locally convex space, every two disjoint convex sets such that one is compact and the
-  -- other is closed admit disjoint convex open neighborhoods.
-  pub exists_IsOpen_convexes {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄
-      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ {s t : Set E} (disj : Disjoint s t) (hs₁ : Convex 𝕜 s)
-      (hs₂ : IsCompact s) (ht₁ : Convex 𝕜 t) (ht₂ : IsClosed t)
-      → ∃₂ λ (u v : Set E).
-        IsOpen u × (IsOpen v × (Convex 𝕜 u × (Convex 𝕜 v × (s ⊆ u × (t ⊆ v × Disjoint u v)))))
-  unfolding Set UniformSpace.ball ◌∈ᵖ◌
-  exists_IsOpen_convexes {𝕜} {E} {s} {t} disj hs₁ hs₂ ht₁ ht₂ =
-      let instance itagE = IsTopologicalAddGroup.right_uniform_space E in
-      let this = IsUniformAddGroup.of_AddCommGroup {G = E} in
-      let this' =
-        Filter.HasBasis.comap (λ (x : E × E). x.1 - x.0)
-          (LocallyConvexSpace.Convex-IsOpen-basis-zero 𝕜 E) in
-      obtain
-        (exists_uniform_thickening_of_basis
-          (rw
-            (← uniformity-eq-comap-nhds-zero E
-              ⦃ruagGᵣ = IsUniformAddGroup.is_right_uniform_add_group E ⦃uagα = this⦄⦄)
-            at this')
-          hs₂ ht₂ disj)
-        λ V (left, hV).
-          let (hV0, right) = out_and left in
-          let (h_vopen, h_vconvex) = out_and right in
-          witness₂ (s + V) (t + V) (IsOpen.add_left {s = s} h_vopen,
-            (IsOpen.add_left {s = t} h_vopen, (Convex.add hs₁ h_vconvex, (Convex.add ht₁ h_vconvex,
-            (Set.subset-add_left s {t = V} hV0, (Set.subset-add_left t {t = V} hV0,
-            rw (← Set.i_union-add_left_image {s = s} {t = V}, ← Set.i_union-add_left_image)
-              (via hV (simp (Set.image-add_left, sub-eq-neg-add {α = E} _)))))))))
+    -- If `A` and `B` are `R`-modules, homeomorphic via an `R`-linear homeomorphism, and if
+    -- `A` has the module topology, then so does `B`.
+    -- See `isoₛₗ` for the generalization to a semilinear homeomorphism.
+    pub iso {κ μ} :
+        ⦃τR : TopologicalSpace R⦄ ⦃sR : Semiring R⦄ {A : Type κ} ⦃cA : Coded A⦄
+        ⦃mA : AddCommMonoid A⦄ ⦃modRA : Module R A⦄ ⦃τA : TopologicalSpace A⦄
+        ⦃mtRA : IsModuleTopology R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃mB : AddCommMonoid B⦄
+        ⦃modRB : Module R B⦄ ⦃τB : TopologicalSpace B⦄ (e : A ≃L⟨ R ⟩ B)
+        → IsModuleTopology R B
+    unfolding DFunLike.coe
+    iso e = isoₛₗ Continuous.id Continuous.id e
 
--- In a locally convex space, every point `x` and closed convex set `s` with `x ∉ s` admit disjoint
--- convex open neighborhoods.
-pub exists_IsOpen-Convex_of_not_mem {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-    ⦃zlo𝕜 : ZeroLeOneClass 𝕜⦄ ⦃gE : AddCommGroup E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-    ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsm𝕜E : ContinuousConstSMul 𝕜 E⦄
-    ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ {s : Set E} {x : E} (hx : x ∉ s) (hsconv : Convex 𝕜 s)
-    (hsclosed : IsClosed s)
-    → ∃₂ λ (U V : Set E).
-      IsOpen U × (IsOpen V × (Convex 𝕜 U × (Convex 𝕜 V × (x ∈ U × (s ⊆ V × Disjoint U V)))))
-exists_IsOpen-Convex_of_not_mem {x} hx hsconv hsclosed =
-    obtain₂
-      (Disjoint.exists_IsOpen_convexes (Set.Disjoint.singleton_left.1 hx) (Convex.singleton x)
-        (Set.Finite.is_compact (Set.Finite.singleton x)) hsconv hsclosed)
-      λ U V h. witness₂ U V (h.0, (h.1.0, (h.1.1.0, (h.1.1.1.0,
-        (Set.singleton-subset_iff.0 h.1.1.1.1.0, h.1.1.1.1.1)))))
+pub from IsModuleTopology use has_subsingleton as IsModuleTopology-has_subsingleton
 
-pub mod LocallyConvexSpace where
-  pub s_inf {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      {ts : Set (TopologicalSpace E)}
-      (h : (t : TopologicalSpace E) → let instance t' = t in t ∈ ts → LocallyConvexSpace 𝕜 E)
-      → LocallyConvexSpace 𝕜 E ⦃tE = Root.s_inf ts⦄
-  s_inf {𝕜} {E} {ts} h =
-      of_bases 𝕜 E ⦃tE = Root.s_inf ts⦄ (λ _ (If : Set (↥ ts) × (↥ ts → Set E)). ⋂∈ If.0 If.1)
-        (λ x If.
-          Set.Finiteᵖ If.0
-          ∧ᵖ ∀ᵖ λ (i : ↥ ts).
-            let instance ii = i.0 in i ∈ᵖ If.0 →ᵖ If.1 i ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ 𝕜 (If.1 i))
-        (λ x.
-          rw (nhds-s_inf, ← i_inf-subtype'' ts λ t. 𝓝⟬ t ⟭ x)
-            (Filter.HasBasis.i_inf' λ i. let instance ii = i.0 in (iff 𝕜 E).0 (h i.0 i.1) x))
-        λ _ _ hif. Convex.i_inter λ i. Convex.i_inter λ hi. hif ⬝₁ ⬝ i ⬝ hi ⬝₁
+-- We now fix once and for all a topological semiring `R`.
+--
+-- We first prove that the module topology on `R` considered as a module over itself,
+-- is `R`'s topology.
 
-  pub i_inf {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃ts' : ι → TopologicalSpace E⦄ (h' : (i : ι) → LocallyConvexSpace 𝕜 E ⦃tE = ts' i⦄)
-      → LocallyConvexSpace 𝕜 E ⦃tE = ⨅ ts'⦄
-  unfolding mathlib.Prelude.Basic.i_inf Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
-  i_inf {ι} {𝕜} {E} ⦃ts'⦄ h' = s_inf λ t m.
-      let e : ∥ ((y : ι) × ts' y ≡ t) ∥₁ = dec m in
-      obtain e λ y q. subst (λ τ. LocallyConvexSpace 𝕜 E ⦃tE = τ⦄) q (h' y)
+pub mod IsTopologicalSemiring where
+  -- The topology on a topological semiring `R` agrees with the module topology when considering
+  -- `R` as an `R`-module in the obvious way (i.e., via `Semiring.to_module`).
+  instance pub to_is_module_topology {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃τR : TopologicalSpace R⦄
+      ⦃tsR : IsTopologicalSemiring R⦄
+      → IsModuleTopology R R
+  to_is_module_topology R = IsModuleTopology.of_Continuous-id (
+      subst (Continuous ⦃tY = module_topology R R⦄) (fun_ext mul-one) (
+        Continuous.comp ⦃tY = _⦄ ⦃tZ = module_topology R R⦄
+          (continuous-smul ⦃tX = module_topology R R⦄)
+          (Continuous.prod_mk ⦃tY = module_topology R R⦄ Continuous.id
+            (Continuous.const ⦃tY = _⦄))))
 
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    pub inf :
-        ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-        {t₁ t₂ : TopologicalSpace E} (h₁ : LocallyConvexSpace 𝕜 E ⦃tE = t₁⦄)
-        (h₂ : LocallyConvexSpace 𝕜 E ⦃tE = t₂⦄)
-        → LocallyConvexSpace 𝕜 E ⦃tE = t₁ ⊓ t₂⦄
-    inf {t₁} {t₂} h₁ h₂ = rw (inf-eq-i_inf t₁ t₂) (
-        i_inf ⦃ts' = λ b. cond b t₁ t₂⦄ λ b.
-          elim b as (λ c. LocallyConvexSpace 𝕜 E ⦃tE = cond c t₁ t₂⦄) [ false ↦ h₂ | true ↦ h₁ ])
+  -- The module topology coming from the action of the topological ring `R ᵐᵒᵖ` on `R` (via
+  -- `Semiring.to_opposite_module`, i.e. via `m <• r ≡ m * r`) is `R`'s topology.
+  instance pub to_opposite_is_module_topology {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃τR : TopologicalSpace R⦄
+      ⦃tsR : IsTopologicalSemiring R⦄
+      → IsModuleTopology (R ᵐᵒᵖ) R
+  to_opposite_is_module_topology R = IsModuleTopology.iso (ContinuousLinearEquiv.symm (
+      MulOpposite.op_continuous_linear_equiv (R ᵐᵒᵖ)))
 
-    pub induced {μ} :
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃t : TopologicalSpace F⦄
-        ⦃lc𝕜F : LocallyConvexSpace 𝕜 F⦄ (f : E →ₗ⟨ 𝕜 ⟩ F)
-        → LocallyConvexSpace 𝕜 E ⦃tE = TopologicalSpace.induced ⟦ f ⟧ t⦄
-    induced f =
-        of_bases 𝕜 E ⦃tE = _⦄ (λ _ s. ⟦ f ⟧ ⁻¹' s) (λ x s. s ∈ᵖ 𝓝 (⟦ f ⟧ x) ∧ᵖ Convexᵖ 𝕜 s)
-          (λ x. rw (nhds-induced ⟦ f ⟧ x) (Filter.HasBasis.comap ⟦ f ⟧ (Convex-basis (⟦ f ⟧ x))))
-          λ x s hs. Convex.linear_preimage (out_and hs).1 f
+pub from IsTopologicalSemiring use
+    to_is_module_topology as IsTopologicalSemiring-to_is_module_topology,
+    to_opposite_is_module_topology as IsTopologicalSemiring-to_opposite_is_module_topology
 
-pub mod IsInducing where
-  pub locally_convex_space {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃lc𝕜F : LocallyConvexSpace 𝕜 F⦄ ⦃tE : TopologicalSpace E⦄ {f : E →ₗ⟨ 𝕜 ⟩ F}
-      (hf : IsInducing ⟦ f ⟧)
-      → LocallyConvexSpace 𝕜 E
-  locally_convex_space {f} hf = rw (eq-induced hf) (LocallyConvexSpace.induced f)
+pub mod IsModuleTopology where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    -- Every semilinear map between two topological modules, where the source has the module
+    -- topology, is continuous.
+    pub Continuous-of_DistribMulActionHomₑ {κ μ ν} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃τR : TopologicalSpace R⦄ ⦃τS : TopologicalSpace S⦄
+        ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddCommMonoid A⦄
+        ⦃modRA : Module R A⦄ ⦃aA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B' : Type ν}
+        ⦃cB' : Coded B'⦄ ⦃mB' : AddCommMonoid B'⦄ ⦃modSB' : Module S B'⦄ ⦃tB' : TopologicalSpace B'⦄
+        ⦃caB' : ContinuousAdd B'⦄ ⦃csmSB' : ContinuousSMul S B'⦄ {σ : R →* S}
+        (hσ : Continuous ⟦ σ ⟧) (φ : A →ₑ+⟨ σ ⟩ B')
+        → Continuous ⟦ φ ⟧
+    unfolding Set ◌∈ᵖ◌
+    Continuous-of_DistribMulActionHomₑ {A} ⦃tB'⦄ hσ φ = rw (eq-module_topology R A) (
+        (Continuous.iff_le-induced ⦃t₁ = module_topology R A⦄).1 (
+          s_inf-le (
+            in_and (enc (ContinuousSMul.inducedₛₗ {M₁ = A} ⦃t' = tB'⦄ φ hσ))
+              (enc (continuous_add-induced {M = A} ⦃tN = tB'⦄ φ)))))
 
-pub mod Subtype where
-  instance pub locally_convex_space {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃s𝕜 : Semiring 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ {S : Submodule 𝕜 E}
-      → LocallyConvexSpace 𝕜 (↥ S)
-  unfolding DFunLike.coe Set Submodule.subtype ◌∈ᵖ◌
-  locally_convex_space {S} =
-      IsInducing.locally_convex_space {f = Submodule.subtype S} IsInducing.subtype_val
+    -- Every `R`-linear map between two topological `R`-modules, where the source has the module
+    -- topology, is continuous.
+    pub Continuous-of_DistribMulActionHom {κ μ} :
+        ⦃τR : TopologicalSpace R⦄ ⦃sR : Semiring R⦄ {A : Type κ} ⦃cA : Coded A⦄
+        ⦃mA : AddCommMonoid A⦄ ⦃modRA : Module R A⦄ ⦃aA : TopologicalSpace A⦄
+        ⦃mtRA : IsModuleTopology R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃mB : AddCommMonoid B⦄
+        ⦃modRB : Module R B⦄ ⦃aB : TopologicalSpace B⦄ ⦃caB : ContinuousAdd B⦄
+        ⦃csmRB : ContinuousSMul R B⦄ (φ : A →+⟨ R ⟩ B)
+        → Continuous ⟦ φ ⟧
+    unfolding DFunLike.coe
+    Continuous-of_DistribMulActionHom φ = Continuous-of_DistribMulActionHomₑ Continuous.id φ
 
-pub from Subtype use locally_convex_space as Subtype-locally_convex_space
+    -- Every semilinear map between two topological modules, where the source has the module
+    -- topology, is continuous.
+    pub Continuous-of_LinearMapₛₗ {κ μ ν} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃τR : TopologicalSpace R⦄ ⦃τS : TopologicalSpace S⦄
+        ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddCommMonoid A⦄
+        ⦃modRA : Module R A⦄ ⦃aA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B' : Type ν}
+        ⦃cB' : Coded B'⦄ ⦃mB' : AddCommMonoid B'⦄ ⦃modSB' : Module S B'⦄ ⦃tB' : TopologicalSpace B'⦄
+        ⦃caB' : ContinuousAdd B'⦄ ⦃csmSB' : ContinuousSMul S B'⦄ {σ : R →+* S}
+        (hσ : Continuous ⟦ σ ⟧) (φ : A →ₛₗ⟨ σ ⟩ B')
+        → Continuous ⟦ φ ⟧
+    unfolding DFunLike.coe LinearMap.to_distrib_mul_action_hom
+    Continuous-of_LinearMapₛₗ hσ φ =
+        Continuous-of_DistribMulActionHomₑ hσ (LinearMap.to_distrib_mul_action_hom φ)
 
-pub mod Pi where
-  instance pub locally_convex_space {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ {ι : Type κ}
-      ⦃cι : Coded ι⦄ {X : ι → Type μ} ⦃cX : (a : ι) → Coded (X a)⦄
-      ⦃mX : (i : ι) → AddCommMonoid (X i)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
-      ⦃mod𝕜X : (i : ι) → Module 𝕜 (X i)⦄ ⦃lc𝕜X : (i : ι) → LocallyConvexSpace 𝕜 (X i)⦄
-      → LocallyConvexSpace 𝕜 ((i : ι) → X i)
-  unfolding DFunLike.coe LinearMap.proj
-  locally_convex_space =
-      LocallyConvexSpace.i_inf ⦃ts' = _⦄ λ i. LocallyConvexSpace.induced (LinearMap.proj i)
+    -- Every `R`-linear map between two topological `R`-modules, where the source has the module
+    -- topology, is continuous.
+    pub Continuous-of_LinearMap {κ μ} :
+        ⦃τR : TopologicalSpace R⦄ ⦃sR : Semiring R⦄ {A : Type κ} ⦃cA : Coded A⦄
+        ⦃mA : AddCommMonoid A⦄ ⦃modRA : Module R A⦄ ⦃aA : TopologicalSpace A⦄
+        ⦃mtRA : IsModuleTopology R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃mB : AddCommMonoid B⦄
+        ⦃modRB : Module R B⦄ ⦃aB : TopologicalSpace B⦄ ⦃caB : ContinuousAdd B⦄
+        ⦃csmRB : ContinuousSMul R B⦄ (φ : A →ₗ⟨ R ⟩ B)
+        → Continuous ⟦ φ ⟧
+    unfolding DistribMulActionHom.fun_like-cast LinearMap.to_distrib_mul_action_hom
+    Continuous-of_LinearMap φ =
+        Continuous-of_DistribMulActionHom (LinearMap.to_distrib_mul_action_hom φ)
 
-pub from Pi use locally_convex_space as Pi-locally_convex_space
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃τR : TopologicalSpace R⦄ ⦃sR : Semiring R⦄ (C : Type κ)
+      ⦃cC : Coded C⦄ ⦃gC : AddCommGroup C⦄ ⦃modRC : Module R C⦄ ⦃tC : TopologicalSpace C⦄
+      ⦃mtRC : IsModuleTopology R C⦄ where
+    pub Continuous-neg : Continuous λ (a : C). - a
+    unfolding DFunLike.coe Equiv.neg Involutive.to_perm LinearEquiv.neg
+    Continuous-neg =
+        Continuous-of_LinearMap ⦃caB = to_continuous_add R C⦄
+          (LinearEquiv-to_linear_map (LinearEquiv.neg R))
 
-pub mod Prod where
-  instance pub locally_convex_space {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄
-      ⦃mF : AddCommMonoid F⦄ ⦃mod𝕜F : Module 𝕜 F⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tF : TopologicalSpace F⦄ ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ ⦃lc𝕜F : LocallyConvexSpace 𝕜 F⦄
-      → LocallyConvexSpace 𝕜 (E × F)
-  unfolding DFunLike.coe LinearMap.fst LinearMap.snd
-  locally_convex_space {𝕜} {E} {F} =
-      LocallyConvexSpace.inf (LocallyConvexSpace.induced (LinearMap.fst 𝕜 E F))
-        (LocallyConvexSpace.induced (LinearMap.snd 𝕜 E F))
+    pub continuous_neg : ContinuousNeg C
+    continuous_neg = search Up.ModuleTopology.IsModuleTopology.Continuous-neg
 
-pub from Prod use locally_convex_space as Prod-locally_convex_space
+    pub is_topological_add_group : IsTopologicalAddGroup C
+    is_topological_add_group =
+        IsTopologicalAddGroup.mk ⦃to_continuous_add = to_continuous_add R C⦄
+          ⦃to_continuous_neg = ContinuousNeg.mk Continuous-neg⦄
 
-pub mod LinearOrderedSemiring where
-  -- A linear ordered semiring is a locally convex space over itself.
-  instance pub to_locally_convex_space {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃sR : Semiring R⦄ ⦃oR : LinearOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ ⦃otR : OrderTopology R⦄
-      → LocallyConvexSpace R R
-  to_locally_convex_space {R} = LocallyConvexSpace.mk λ x.
-      or_elim (IsBot.or_exists_lt x)
-        (IsBot.rec
-          {motive = λ x _. Filter.HasBasis (𝓝 x) (λ (s : Set R). s ∈ᵖ 𝓝 x ∧ᵖ Convexᵖ R s) id}
-          (λ i.
-            Filter.HasBasis.to_HasBasis' (nhds-bot-basis ⦃oα' = i⦄)
-              (λ i a. ∣ (Set.Iio i, (in_and (Iio-mem-nhds a) (Convex.iio i), Set.Subset.rfl)) ∣₁)
-              λ _ a. a ⬝₀)
-          x)
-        λ hl.
-          or_elim (IsTop.or_exists_gt x) (λ hu. absurd (not-IsTop x hu))
-            λ hu.
-              Filter.HasBasis.to_HasBasis' (nhds-basis-Ioo' hl hu)
-                (λ i a. ∣ (Set.Ioo i.0 i.1, (in_and (Ioo-mem-nhds (a ⬝₀) (a ⬝₁)) (Convex.ioo _ _),
-                  Set.Subset.rfl)) ∣₁)
-                λ _ a. a ⬝₀
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub Continuous-of_RingHom {κ μ} :
+        {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄
+        ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄ ⦃tR : TopologicalSpace R⦄
+        ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ ⦃tB : TopologicalSpace B⦄
+        ⦃tsB : IsTopologicalSemiring B⦄ (φ : A →+* B)
+        (hφ : Continuous ⟦ RingHom.comp φ (algebra_map R A) ⟧)
+        → Continuous ⟦ φ ⟧
+    unfolding DFunLike.coe
+    Continuous-of_RingHom {A} {B} φ hφ =
+        let instance inst : Module R B = Module.comp_hom B (RingHom.comp φ (algebra_map R A)) in
+        let instance c : ContinuousSMul R B =
+          ContinuousSMul.mk (Continuous.mul (Continuous.comp hφ continuous-fst) continuous-snd) in
+        Continuous-of_LinearMap (record {
+          to_add_hom = record { to_fun = ⟦ φ ⟧; map_add'' = λ x y. in_eq (map-add φ x y) };
+          map_smul'' = in_all₂ λ m x. in_eq (
+              rw (Algebra.smul_def m x,
+                  map-mul {M = A} {N = B} {F = A →+* B} φ (⟦ algebra_map R A ⟧ m) x)
+                refl);
+        })
 
-pub from LinearOrderedSemiring use
-    to_locally_convex_space as LinearOrderedSemiring-to_locally_convex_space
+    -- A semilinear surjection between modules with the module topology is a quotient map.
+    -- Equivalently, the pushforward of the module topology along a surjective semilinear map is
+    -- again the module topology.
+    pub IsQuotientMap-of_Surjectiveₛₗ {κ μ ν} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃τR : TopologicalSpace R⦄ ⦃τS : TopologicalSpace S⦄
+        ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄
+        ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B' : Type ν}
+        ⦃cB' : Coded B'⦄ ⦃gB' : AddCommGroup B'⦄ ⦃modSB' : Module S B'⦄ ⦃τB : TopologicalSpace B'⦄
+        ⦃mtSB' : IsModuleTopology S B'⦄ {σ : R →+* S} (hσ : IsOpenQuotientMap ⟦ σ ⟧)
+        (φ : A →ₛₗ⟨ σ ⟩ B') (hφ : Surjective ⟦ φ ⟧)
+        → IsQuotientMap ⟦ φ ⟧
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+    IsQuotientMap-of_Surjectiveₛₗ {S} {A} ⦃tA⦄ {B'} hσ φ hφ =
+        IsQuotientMap.mk
+          (IsCoinducing.mk (in_eq (
+              le_antisymm
+                (subst (λ t. t ≤ c) (sym (eq-module_topology S B'))
+                  (s_inf-le (in_and (enc CS) (enc CA))))
+                (Continuous.iff_coinduced-le.0 (
+                  Continuous-of_LinearMapₛₗ ⦃caB' = to_continuous_add S B'⦄
+                    (IsOpenQuotientMap.continuous hσ) φ)))))
+          hφ
+      where
+        c : TopologicalSpace B'
+        c = TopologicalSpace.coinduced ⟦ φ ⟧ tA
 
-pub mod Convex where
-  pub Eventually-nhds_within-segment {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃s𝕜 : Semiring 𝕜⦄
-      ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃lc𝕜E : LocallyConvexSpace 𝕜 E⦄ {s : Set E} (hs : Convex 𝕜 s) {x₀ : E} (hx₀s : x₀ ∈ s)
-      {p : E → Ω} (h : ∀ᶠ (𝓝⟨ s ⟩ x₀) p)
-      → ∀ᶠ (𝓝⟨ s ⟩ x₀) λ x. ∀ᵖ λ (y : E). y ∈ᵖ x₀ ─⟨ 𝕜 ⟩ x →ᵖ p y
-  unfolding ◌≤ᵖ◌
-  Eventually-nhds_within-segment hs {x₀} hx₀s h = Eventually.nhds_within_iff.1 (
-      (Filter.HasBasis.Eventually-iff (LocallyConvexSpace.Convex-basis x₀)).1 (
-        obtain
-          ((Filter.HasBasis.Eventually-iff (LocallyConvexSpace.Convex-basis x₀)).0
-            (Eventually.nhds_within_iff.0 h))
-          λ u (left, h'').
-            let (hu_nhds, hu_convex) = out_and left in
-            ∣ (u, (in_and hu_nhds hu_convex,
-              λ _ hxu. in_all₃ λ hxs y hy.
-                h'' y (
-                  let this = segment-subset hu_convex (mem_of_mem-nhds hu_nhds) hxu in
-                  Set.Subset.unfold this y hy)
-                ⬝ Set.Subset.unfold (segment-subset hs hx₀s hxs) y hy)) ∣₁))
+        hφo : IsOpenQuotientMap ⦃tY = c⦄ ⟦ φ ⟧
+        hφo =
+            AddMonoidHom.IsOpenQuotientMap-of_IsQuotientMap ⦃caA = to_continuous_add R A⦄ ⦃tB = c⦄
+              (IsQuotientMap.mk ⦃tY = c⦄ (IsCoinducing.mk ⦃tY = c⦄ in_refl) hφ)
+
+        CS : ContinuousSMul S B' ⦃tX = c⦄
+        CS = ContinuousSMul.mk ⦃tX = c⦄ (
+            (IsOpenQuotientMap.Continuous-comp_iff ⦃tY = _⦄ ⦃tZ = _⦄
+                (IsOpenQuotientMap.prod_map ⦃tW = _⦄ hσ hφo)).0
+              (subst (Continuous ⦃tY = c⦄) (fun_ext λ (p : R × A). LinearMap.map-smulₛₗ φ p.0 p.1) (
+                Continuous.comp ⦃tZ = _⦄ (IsOpenQuotientMap.continuous ⦃tY = _⦄ hφo)
+                  (to_continuous_smul R A).continuous_smul')))
+
+        CA : ContinuousAdd B' ⦃tM = c⦄
+        CA = ContinuousAdd.mk ⦃tM = c⦄ (
+            (IsOpenQuotientMap.Continuous-comp_iff ⦃tY = _⦄ ⦃tZ = _⦄
+                (IsOpenQuotientMap.prod_map ⦃tY = _⦄ ⦃tW = _⦄ hφo hφo)).0
+              (subst (Continuous ⦃tY = c⦄) (fun_ext λ (p : A × A). map-add φ p.0 p.1) (
+                Continuous.comp ⦃tZ = _⦄ (IsOpenQuotientMap.continuous ⦃tY = _⦄ hφo)
+                  (to_continuous_add R A).continuous_add')))
+
+    -- A linear surjection between modules with the module topology is a quotient map.
+    -- Equivalently, the pushforward of the module topology along a surjective linear map is
+    -- again the module topology.
+    pub IsQuotientMap-of_Surjective {κ μ} :
+        ⦃τR : TopologicalSpace R⦄ ⦃rR : Ring R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄
+        ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B : Type μ}
+        ⦃cB : Coded B⦄ ⦃gB : AddCommGroup B⦄ ⦃modRB : Module R B⦄ ⦃τB : TopologicalSpace B⦄
+        ⦃mtRB : IsModuleTopology R B⦄ {φ : A →ₗ⟨ R ⟩ B} (hφ : Surjective ⟦ φ ⟧)
+        → IsQuotientMap ⟦ φ ⟧
+    unfolding DFunLike.coe
+    IsQuotientMap-of_Surjective hφ = search (IsQuotientMap-of_Surjectiveₛₗ, IsOpenQuotientMap.id)
+
+    -- A semilinear surjection between modules with the module topology is an open quotient map.
+    pub IsOpenQuotientMap-of_Surjectiveₛₗ {κ μ ν} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃τR : TopologicalSpace R⦄ ⦃τS : TopologicalSpace S⦄
+        ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄
+        ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B' : Type ν}
+        ⦃cB' : Coded B'⦄ ⦃gB' : AddCommGroup B'⦄ ⦃modSB' : Module S B'⦄ ⦃tB' : TopologicalSpace B'⦄
+        ⦃mtSB' : IsModuleTopology S B'⦄ {σ : R →+* S} (hσ : IsOpenQuotientMap ⟦ σ ⟧)
+        (φ : A →ₛₗ⟨ σ ⟩ B') (hφ : Surjective ⟦ φ ⟧)
+        → IsOpenQuotientMap ⟦ φ ⟧
+    IsOpenQuotientMap-of_Surjectiveₛₗ {A} hσ φ hφ =
+        let this = to_continuous_add R A in
+        AddMonoidHom.IsOpenQuotientMap-of_IsQuotientMap ⦃caA = this⦄
+          (IsQuotientMap-of_Surjectiveₛₗ hσ φ hφ)
+
+    -- A linear surjection between modules with the module topology is an open quotient map.
+    pub IsOpenQuotientMap-of_Surjective {κ μ} :
+        ⦃τR : TopologicalSpace R⦄ ⦃rR : Ring R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄
+        ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B : Type μ}
+        ⦃cB : Coded B⦄ ⦃gB : AddCommGroup B⦄ ⦃modRB : Module R B⦄ ⦃tB : TopologicalSpace B⦄
+        ⦃mtRB : IsModuleTopology R B⦄ {φ : A →ₗ⟨ R ⟩ B} (hφ : Surjective ⟦ φ ⟧)
+        → IsOpenQuotientMap ⟦ φ ⟧
+    unfolding DFunLike.coe
+    IsOpenQuotientMap-of_Surjective hφ =
+        search (IsOpenQuotientMap-of_Surjectiveₛₗ, IsOpenQuotientMap.id)
+
+    -- A semilinear surjection to a module with the module topology is open.
+    pub IsOpenMap-of_Surjectiveₛₗ {κ μ ν} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃τR : TopologicalSpace R⦄ ⦃τS : TopologicalSpace S⦄
+        ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄
+        ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄ {B' : Type ν} ⦃cB' : Coded B'⦄
+        ⦃gB' : AddCommGroup B'⦄ ⦃modSB' : Module S B'⦄ ⦃tB' : TopologicalSpace B'⦄
+        ⦃mtSB' : IsModuleTopology S B'⦄ ⦃caA : ContinuousAdd A⦄ ⦃csmRA : ContinuousSMul R A⦄
+        {σ : R →+* S} (hσ : IsOpenQuotientMap ⟦ σ ⟧) (φ : A →ₛₗ⟨ σ ⟩ B') (hφ : Surjective ⟦ φ ⟧)
+        → IsOpenMap ⟦ φ ⟧
+    unfolding ∀ᵖ ◌≤ᵖ◌
+    IsOpenMap-of_Surjectiveₛₗ {A} ⦃tA⦄ hσ φ hφ = IsOpenMap.fold λ U hU.
+        IsOpenMap.unfold ⦃tX = _⦄
+          (IsOpenQuotientMap.is_open_map ⦃tX = module_topology R A⦄ (
+            IsOpenQuotientMap-of_Surjectiveₛₗ ⦃tA = module_topology R A⦄
+              ⦃mtRA = mk ⦃τA = _⦄ in_refl⦄ hσ φ hφ))
+          U (TopologicalSpace.le_def.0 (module_topology-le R A) ⬝ U ⬝ hU)
+
+    -- A linear surjection to a module with the module topology is open.
+    pub IsOpenMap-of_Surjective {κ μ} :
+        ⦃τR : TopologicalSpace R⦄ ⦃rR : Ring R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄
+        ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄ {B : Type μ} ⦃cB : Coded B⦄
+        ⦃gB : AddCommGroup B⦄ ⦃modRB : Module R B⦄ ⦃tB : TopologicalSpace B⦄
+        ⦃mtRB : IsModuleTopology R B⦄ ⦃caA : ContinuousAdd A⦄ ⦃csmRA : ContinuousSMul R A⦄
+        {φ : A →ₗ⟨ R ⟩ B} (hφ : Surjective ⟦ φ ⟧)
+        → IsOpenMap ⟦ φ ⟧
+    unfolding DFunLike.coe
+    IsOpenMap-of_Surjective hφ = search (IsOpenMap-of_Surjectiveₛₗ, IsOpenQuotientMap.id)
+
+pub mod ModuleTopology where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub eq-coinduced_of_Surjectiveₛₗ {κ μ ν} :
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃τR : TopologicalSpace R⦄ ⦃τS : TopologicalSpace S⦄
+        ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄
+        ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B' : Type ν}
+        ⦃cB' : Coded B'⦄ ⦃gB' : AddCommGroup B'⦄ ⦃modSB' : Module S B'⦄ {σ : R →+* S}
+        (hσ : IsOpenQuotientMap ⟦ σ ⟧) (φ : A →ₛₗ⟨ σ ⟩ B') (hφ : Surjective ⟦ φ ⟧)
+        → module_topology S B' ≡ TopologicalSpace.coinduced ⟦ φ ⟧ tA
+    eq-coinduced_of_Surjectiveₛₗ {S} {B'} hσ φ hφ = IsCoinducing.eq-coinduced ⦃tY = _⦄ (
+        IsQuotientMap.is_coinducing ⦃tY = _⦄ (
+          IsModuleTopology.IsQuotientMap-of_Surjectiveₛₗ ⦃τB = module_topology S B'⦄
+            ⦃mtSB' = IsModuleTopology.mk ⦃τA = module_topology S B'⦄ in_refl⦄ hσ φ hφ))
+
+    pub eq-coinduced_of_Surjective {κ μ} :
+        ⦃τR : TopologicalSpace R⦄ ⦃rR : Ring R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄
+        ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄ ⦃mtRA : IsModuleTopology R A⦄ {B : Type μ}
+        ⦃cB : Coded B⦄ ⦃gB : AddCommGroup B⦄ ⦃modRB : Module R B⦄ {φ : A →ₗ⟨ R ⟩ B}
+        (hφ : Surjective ⟦ φ ⟧)
+        → module_topology R B ≡ TopologicalSpace.coinduced ⟦ φ ⟧ tA
+    unfolding DFunLike.coe
+    eq-coinduced_of_Surjective hφ = search (eq-coinduced_of_Surjectiveₛₗ, IsOpenQuotientMap.id)
+
+pub mod IsModuleTopology where
+  instance pub has_quot {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃τR : TopologicalSpace R⦄ ⦃rR : Ring R⦄ {A : Type κ}
+      ⦃cA : Coded A⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄ ⦃tA : TopologicalSpace A⦄
+      ⦃mtRA : IsModuleTopology R A⦄ (S : Submodule R A)
+      → IsModuleTopology R (A ⧸ S)
+  has_quot {R} {A} S = mk (in_eq (
+        IsCoinducing.eq-coinduced (IsQuotientMap.is_coinducing (IsOpenQuotientMap.is_quotient_map
+          (Submodule.IsOpenQuotientMap-mk_q S ⦃caM = to_continuous_add R A⦄)))
+        ∙ sym (ModuleTopology.eq-coinduced_of_Surjective (Submodule.mk_q-Surjective S))))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ where
+    -- The product of the module topologies for two modules over a topological ring
+    -- is the module topology.
+    instance pub has_prod {κ μ} :
+        ⦃sR : Semiring R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+        ⦃tM : TopologicalSpace M⦄ ⦃mtRM : IsModuleTopology R M⦄ {N : Type μ} ⦃cN : Coded N⦄
+        ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ ⦃tN : TopologicalSpace N⦄
+        ⦃mtRN : IsModuleTopology R N⦄
+        → IsModuleTopology R (M × N)
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+    has_prod {M} ⦃tM⦄ {N} = mk (in_eq (
+          le_antisymm f (
+            s_inf-le (
+              in_and (enc (Prod.continuous_smul {M = R} {X = M} {Y = N})) (
+                enc (
+                  Prod.continuous_add ⦃caM = to_continuous_add R M⦄
+                    ⦃caN = to_continuous_add R N⦄))))))
+      where
+        f : Prod.topological_space ≤ module_topology R (M × N)
+        f =
+            let mt = module_topology R (M × N) in
+            let ca = ModuleTopology.continuous_add R (M × N) in
+            let e : (λ (p : M × N). ⟦ LinearMap.inl R M N ⟧ p.0 + ⟦ LinearMap.inr R M N ⟧ p.1)
+                ≡ id =
+              fun_ext λ p.
+                rw (LinearMap.inl_apply p.0, LinearMap.inr_apply p.1)
+                  (Prod.ext (add-zero p.0) (zero-add p.1)) in
+            Continuous.id_iff_le.0 (
+              subst (Continuous ⦃tY = mt⦄) e (
+                Continuous.comp' ⦃tY = Prod.topological_space ⦃t₁ = mt⦄ ⦃t₂ = mt⦄⦄ ⦃tZ = _⦄
+                  (continuous-add ⦃tM = mt⦄ ⦃caM = ca⦄)
+                  (Continuous.prod_mk ⦃tX = mt⦄ ⦃tY = mt⦄
+                    (Continuous.comp' ⦃tZ = _⦄
+                      (Continuous-of_LinearMap ⦃aB = mt⦄ ⦃caB = ca⦄ (LinearMap.inl R M N))
+                      (Continuous.fst Continuous.id'))
+                    (Continuous.comp' ⦃tZ = _⦄
+                      (Continuous-of_LinearMap ⦃aB = mt⦄ ⦃caB = ca⦄ (LinearMap.inr R M N))
+                      (Continuous.snd Continuous.id')))))
+
+    -- The product of the module topologies for a finite family of modules over a topological ring
+    -- is the module topology.
+    instance pub has_pi {κ μ} :
+        ⦃sR : Semiring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {A : ι → Type μ}
+        ⦃cA : (a : ι) → Coded (A a)⦄ ⦃mA : (i : ι) → AddCommMonoid (A i)⦄
+        ⦃modRA : (i : ι) → Module R (A i)⦄ ⦃tA : (i : ι) → TopologicalSpace (A i)⦄
+        ⦃mtRA : (i : ι) → IsModuleTopology R (A i)⦄
+        → IsModuleTopology R ((i : ι) → A i)
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+    has_pi {ι} {A} ⦃tA⦄ = nonempty_elim (Nonempty.fintype ι) λ fι.
+        let instance ifι : Fintype ι = fι in
+        let instance dι : DecidableEq ι = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
+        let mt : TopologicalSpace ((i : ι) → A i) = module_topology R ((i : ι) → A i) in
+        let ca : ContinuousAdd ((i : ι) → A i) ⦃tM = mt⦄ =
+          ModuleTopology.continuous_add R ((i : ι) → A i) in
+        let c : Continuous ⦃tY = mt⦄
+            (λ (p : (i : ι) → A i). ∑ λ (i : ι). ⟦ LinearMap.single R A i ⟧ (p i)) =
+          Continuous.finset_sum ⦃tM = mt⦄ ⦃caM = ca⦄ Finset.univ λ i _.
+            Continuous.comp' ⦃tZ = _⦄
+              (Continuous-of_LinearMap ⦃aB = mt⦄ ⦃caB = ca⦄ (LinearMap.single R A i))
+              (Continuous.apply i) in
+        let e : (λ (p : (i : ι) → A i). ∑ λ (i : ι). ⟦ LinearMap.single R A i ⟧ (p i)) ≡ id =
+          fun_ext λ p.
+            Finset.sum_congr refl (λ i _. LinearMap.single_apply R A (p i))
+            ∙ Finset.univ-sum-single p in
+        let f : Pi.topological_space ≤ mt =
+          Continuous.id_iff_le.0 (subst (Continuous ⦃tY = mt⦄) e c) in
+        mk (in_eq (
+          le_antisymm f (
+            s_inf-le (
+              in_and (enc (Pi.continuous_smul ⦃csmMγ = λ i. to_continuous_smul R (A i)⦄))
+                (enc (Pi.continuous_add ⦃caC = λ i. to_continuous_add R (A i)⦄))))))
+
+    -- If `n` is finite and `B`,`C` are `R`-modules with the module topology, then any bilinear map
+    -- Rⁿ × B → C is automatically continuous.
+    --
+    -- Note that while this result works for semirings, for rings this result is superseded
+    -- by `IsModuleTopology.Continuous-bilinear_of_Finite_left`.
+    pub Continuous-bilinear_of_pi_fintype {κ μ ν} :
+        ⦃sR : CommSemiring R⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mB : AddCommMonoid B⦄
+        ⦃modRB : Module R B⦄ ⦃tB : TopologicalSpace B⦄ ⦃mtRB : IsModuleTopology R B⦄ {C : Type μ}
+        ⦃cC : Coded C⦄ ⦃mC : AddCommMonoid C⦄ ⦃modRC : Module R C⦄ ⦃tC : TopologicalSpace C⦄
+        ⦃mtRC : IsModuleTopology R C⦄ (ι : Type ν) ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
+        (bil : (ι → R) →ₗ⟨ R ⟩ B →ₗ⟨ R ⟩ C)
+        → Continuous λ (ab : (ι → R) × B). ⟦ bil ⟧₂ ab.0 ab.1
+    Continuous-bilinear_of_pi_fintype {B} {C} ι bil = nonempty_elim (Nonempty.fintype ι) λ fι.
+        let instance ifι : Fintype ι = fι in
+        let instance dι : DecidableEq ι = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
+        let instance hC : ContinuousAdd C = to_continuous_add R C in
+        let K : Continuous (λ (ab : (ι → R) × B).
+          ∑ λ (i : ι). ab.0 i • ⟦ ⟦ bil ⟧ (λ j. if i ≡ᵖ j then 𝟙 else 𝟘) ⟧ ab.1) =
+          Continuous.finset_sum Finset.univ λ i _.
+            Continuous.fun-smul
+              (Continuous.comp' (Continuous.apply i) (Continuous.fst Continuous.id'))
+              (Continuous.comp' (Continuous-of_LinearMap (⟦ bil ⟧ λ j. if i ≡ᵖ j then 𝟙 else 𝟘))
+                (Continuous.snd Continuous.id')) in
+        let e : (λ (ab : (ι → R) × B).
+          ∑ λ (i : ι). ab.0 i • ⟦ ⟦ bil ⟧ (λ j. if i ≡ᵖ j then 𝟙 else 𝟘) ⟧ ab.1)
+            ≡ (λ (ab : (ι → R) × B). ⟦ bil ⟧₂ ab.0 ab.1) =
+          fun_ext λ ab. sym (
+            rw (LinearMap.pi_apply_eq-sum-univ bil ab.0, LinearMap.coe-sum, Finset.sum_apply)
+              (Finset.sum_congr refl λ i _.
+                LinearMap.smul_apply (ab.0 i) (⟦ bil ⟧ λ j. if i ≡ᵖ j then 𝟙 else 𝟘) ab.1)) in
+        subst Continuous e K
+
+    -- If `A`, `B` and `C` have the module topology, and if furthermore `A` is a finite `R`-module,
+    -- then any bilinear map `A × B → C` is automatically continuous
+    pub Continuous-bilinear_of_Finite_left {κ μ ν} :
+        ⦃rR : CommRing R⦄ ⦃trR : IsTopologicalRing R⦄ {A : Type κ} ⦃cA : Coded A⦄
+        ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄ ⦃aA : TopologicalSpace A⦄
+        ⦃mtRA : IsModuleTopology R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃gB : AddCommGroup B⦄
+        ⦃modRB : Module R B⦄ ⦃aB : TopologicalSpace B⦄ ⦃mtRB : IsModuleTopology R B⦄ {C : Type ν}
+        ⦃cC : Coded C⦄ ⦃gC : AddCommGroup C⦄ ⦃modRC : Module R C⦄ ⦃aC : TopologicalSpace C⦄
+        ⦃mtRC : IsModuleTopology R C⦄ ⦃finRA : Module.Finite R A⦄ (bil : A →ₗ⟨ R ⟩ B →ₗ⟨ R ⟩ C)
+        → Continuous λ (ab : A × B). ⟦ bil ⟧₂ ab.0 ab.1
+    unfolding DFunLike.coe Function.prod LinearMap.fst LinearMap.prod LinearMap.prod_map
+        LinearMap.snd
+    Continuous-bilinear_of_Finite_left {A} bil = obtain₂ (Module.Finite.exists_Fin' R A) λ m f hf.
+        (IsQuotientMap.Continuous-iff (
+            IsQuotientMap-of_Surjective {φ = LinearMap.prod_map f LinearMap.id}
+              (Surjective.prod_map hf (Surjective.fold λ b. ∣ (b, refl) ∣₁)))).1
+          (Continuous-bilinear_of_pi_fintype (Fin m)
+            (LinearMap.comp ⦃rhctσ₁₂ = RingHomInvPair.triples⦄ bil f))
+
+    -- If `A`, `B` and `C` have the module topology, and if furthermore `B` is a finite `R`-module,
+    -- then any bilinear map `A × B → C` is automatically continuous
+    pub Continuous-bilinear_of_Finite_right {κ μ ν} :
+        ⦃rR : CommRing R⦄ ⦃trR : IsTopologicalRing R⦄ {A : Type κ} ⦃cA : Coded A⦄
+        ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄ ⦃aA : TopologicalSpace A⦄
+        ⦃mtRA : IsModuleTopology R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃gB : AddCommGroup B⦄
+        ⦃modRB : Module R B⦄ ⦃aB : TopologicalSpace B⦄ ⦃mtRB : IsModuleTopology R B⦄ {C : Type ν}
+        ⦃cC : Coded C⦄ ⦃gC : AddCommGroup C⦄ ⦃modRC : Module R C⦄ ⦃aC : TopologicalSpace C⦄
+        ⦃mtRC : IsModuleTopology R C⦄ ⦃finRB : Module.Finite R B⦄ (bil : A →ₗ⟨ R ⟩ B →ₗ⟨ R ⟩ C)
+        → Continuous λ (ab : A × B). ⟦ bil ⟧₂ ab.0 ab.1
+    Continuous-bilinear_of_Finite_right bil =
+        let h : Continuous (λ ab. ⟦ ⟦ LinearMap.flip bil ⟧ ab.1 ⟧ ab.0) =
+          Continuous.comp' (Continuous-bilinear_of_Finite_left (LinearMap.flip bil))
+            (Continuous.prod_mk (Continuous.snd Continuous.id') (Continuous.fst Continuous.id')) in
+        simp LinearMap.flip_apply at h
+
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃trR : IsTopologicalRing R⦄ (D : Type κ) ⦃cD : Coded D⦄ ⦃rD : Ring D⦄ ⦃algRD : Algebra R D⦄
+      ⦃finRD : Module.Finite R D⦄ ⦃tD : TopologicalSpace D⦄ ⦃mtRD : IsModuleTopology R D⦄ where
+    -- If `D` is an `R`-algebra, finite as an `R`-module, and if `D` has the module topology,
+    -- then multiplication on `D` is automatically continuous.
+    pub Continuous-mul_of_Finite : Continuous λ (ab : D × D). ab.0 * ab.1
+    unfolding DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+    Continuous-mul_of_Finite = Continuous-bilinear_of_Finite_left (LinearMap.mul R D)
+
+    -- If `R` is a topological ring and `D` is an `R`-algebra, finite as an `R`-module,
+    -- and if `D` is given the module topology, then `D` is a topological ring.
+    pub is_topological_ring : IsTopologicalRing D
+    is_topological_ring =
+        IsTopologicalRing.mk
+          ⦃to_is_topological_semiring = IsTopologicalSemiring.mk
+            ⦃to_continuous_add = to_continuous_add R D⦄
+            ⦃to_continuous_mul = ContinuousMul.mk Continuous-mul_of_Finite⦄⦄
+          ⦃to_continuous_neg = ContinuousNeg.mk (Continuous-neg R D)⦄
+
+pub from IsModuleTopology use
+    has_quot as IsModuleTopology-has_quot, has_prod as IsModuleTopology-has_prod,
+    has_pi as IsModuleTopology-has_pi
+
+-- ── rulesets
+pub ruleset continuity_of_module_module_topology =
+    (IsModuleTopology.Continuous-of_DistribMulActionHomₑ,
+      IsModuleTopology.Continuous-of_LinearMapₛₗ,
+      IsModuleTopology.Continuous-bilinear_of_Finite_left,
+      IsModuleTopology.Continuous-mul_of_Finite, IsModuleTopology.Continuous-of_RingHom,
+      IsModuleTopology.Continuous-bilinear_of_Finite_right)
+
+pub ruleset fun_prop = (IsModuleTopology.Continuous-of_DistribMulActionHom,
+    IsModuleTopology.Continuous-of_LinearMap, IsModuleTopology.Continuous-bilinear_of_Finite_left,
+    IsModuleTopology.Continuous-mul_of_Finite, IsModuleTopology.Continuous-of_RingHom,
+    IsModuleTopology.Continuous-bilinear_of_Finite_right)

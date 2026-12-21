@@ -1,35 +1,35 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a borrowed value doesn't live long enough
+  --> inside.rs:12:1
+   |
+12 | }
+   | ^
+note: the borrow is at inside.rs:11:10
+   |
+11 |     vec![&number]
+   |          ^^^^^^^
 
-// Each of these is a mistake.
+error: a lifetime may not live long enough
+  --> inside.rs:15:5
+   |
+15 |     vec![number]
+   |     ^^^^^^^^^^^^
 
-use std::iter::Peekable;
-use std::rc::Rc;
+error: a lifetime may not live long enough
+  --> inside.rs:19:5
+   |
+19 |     (first, second)
+   |     ^^^^^^^^^^^^^^^
 
-fn holds_a_local() -> Vec<impl Copy> {
-    let number = 1u8;
-    vec![&number]
-}
+error: a lifetime may not live long enough
+  --> inside.rs:23:5
+   |
+23 |     all.iter().peekable()
+   |     ^^^^^^^^^^
 
-fn holds_what_it_leaves_out(number: &u8) -> Vec<impl Copy + use<>> {
-    vec![number]
-}
+error: this holds a value from `pair`, but `Rc<u8>` doesn't implement `Send`
+  --> inside.rs:34:10
+   |
+34 |     send(pair().1);
+   |          ^^^^^^^^
 
-fn is_beside_another<'a>(first: &'a u8, second: &u8) -> (impl Copy, &'a u8) {
-    (first, second)
-}
-
-fn promises_too_much(all: &[u8]) -> Peekable<impl Iterator<Item = &'static u8>> {
-    all.iter().peekable()
-}
-
-fn pair() -> (impl Sized, impl Sized) {
-    (1u8, Rc::new(1u8))
-}
-
-fn send<T: Send>(_: T) {}
-
-fn sends_the_second() {
-    send(pair().0);
-    send(pair().1);
-}
+found 5 errors

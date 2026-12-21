@@ -3,6 +3,9 @@
 
 //= valid
 
-fn g<T: Send>() {}
-fn h<T: Sync, U: Send>() { g::<(&T, &mut U, [U; 2], fn(*mut u8))>(); }
+trait A {
+    type X;
+}
+trait B: A<X = u8> {}
+fn h<T: B>(x: T::X) -> u8 { x }
 fn main() -> u8 { 0 }

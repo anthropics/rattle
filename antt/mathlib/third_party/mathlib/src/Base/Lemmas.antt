@@ -2,115 +2,193 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Short lemmas of Lean's core on equations, orders and truth values.
-from Prim.Axiom use lem
-from mathlib.Base.Codes use U-set, ⟨◌⟩
-from mathlib.Base.Logic use ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌≡ᵖ◌, ◌≢ᵖ◌
-from mathlib.Base.Notation use Le, Lt, ◌<◌, ◌≤◌
-from mathlib.Base.Primitives use HEqᵖ', HEqᵖ-elim, HEqᵖ-intro, Point, both_hold
-from mathlib.Base.Prop use El, El-prop, propext, Ω
-from mathlib.Base.Quot use Quot
+-- The connectives on Ω. A proposition in a value's place is built from these, so that its code is
+-- stable under substitution.
+from mathlib.Base.Codes use is_set
+from mathlib.Base.HEq use HEq
+from mathlib.Base.Prop use El, El-prop, prf, Ω, ⟪◌⟫
 from mathlib.Base.Sets.Iter use Coded
-from mathlib.Base.Steps use in_false, in_refl, in_true, out_all, out_false
-from std.Logic use ◌↔◌, ◌∨₁◌
-use std.Logic.Dec
-from std.Path use PathP, refl, subst, sym, ◌≡◌
-pub mod False where
-  pub from mathlib.Base.Primitives.False use rec
-pub mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind, mk
+from std.HLevel use Unit-prop, ×_prop, Π_prop, →_prop, ⊥_prop
+from std.Logic use ◌↔◌, ◌∨₁◌, ◌⊎◌
+from std.Path use ◌≡◌
+mod HEq where
+  pub from mathlib.Base.HEq.HEq use prop
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use of_trunc, out, trunc
 
-pub eq_comm {ℓ} : {α : Type ℓ} {a b : α} → (a ≡ b) ↔ (b ≡ a)
-eq_comm = (sym, sym)
+infix 4 ◌≐◌
+infix 50 ◌≡ᵖ◌ ◌≢ᵖ◌
+infix 40 ¬ᵖ◌
+infixr 35 ◌∧ᵖ◌
+infixr 30 ◌∨ᵖ◌
+infixr 25 ◌→ᵖ◌
+infix 20 ◌↔ᵖ◌
+unfoldable pub ⊤ᵖ : Ω
+⊤ᵖ = ⟪ Unit {0} ⟫
 
-pub mod Ne where
-  pub symm {ℓ} : {α : Type ℓ} {a b : α} (h : ¬ (a ≡ b)) → ¬ (b ≡ a)
-  symm h = λ e. h (sym e)
+unfoldable pub ⊥ᵖ : Ω
+⊥ᵖ = ⟪ ⊥ ⟫
 
-pub ne-eq {ℓ} : {α : Type ℓ} (a b : α) → (a ≢ᵖ b) ≡ ¬ᵖ (a ≡ᵖ b)
-ne-eq a b = refl
+unfoldable pub ∀ᵖ {ℓ} : {α : Type ℓ} → (α → Ω) → Ω
+∀ᵖ {α} p = ⟪ ((x : α) → El (p x)) ⟫
 
-pub eq_of_heq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a a' : α} (h : El (HEqᵖ' α cα a α cα a')) → a ≡ a'
-eq_of_heq {α} ⦃cα⦄ {a} {a'} h =
-    let p : Path Point (⟨ α ⟩, a) (⟨ α ⟩, a') = HEqᵖ-elim α cα a α cα a' h in
-    subst {A = ⟨ α ⟩ ≡ ⟨ α ⟩} (λ q. PathP (λ i. (q i).carrier) a a') (U-set _ _ (λ i. (p i).0) refl)
-      λ i. (p i).1
+unfoldable pub ∃ᵖ {ℓ} : {α : Type ℓ} → (α → Ω) → Ω
+∃ᵖ {α} p = ⟪ ((x : α) × El (p x)) ⟫
 
-pub heq_of_eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a a' : α} (h : a ≡ a') → El (HEqᵖ' α cα a α cα a')
-heq_of_eq {α} ⦃cα⦄ {a} {a'} h = HEqᵖ-intro α cα a α cα a' λ i. (⟨ α ⟩, h i)
+-- The same as a type.
+abbrev pub ∃ {ℓ κ} : {α : Type ℓ} → (α → Type κ) → Type (ℓ ⊔ κ)
+∃ {α} p = ∥ ((x : α) × p x) ∥₁
 
-pub of_eq-true : {p : Ω} (h : p ≡ ⊤ᵖ) → El p
-of_eq-true h = coe 1 0 (i. El (h i)) in_true
+-- Several binders at once: `∀₂ᵖ λ (x y : α). p x y`.
+abbrev pub ∀₂ᵖ {ℓ κ} : {α : Type ℓ} {β : (x : α) → Type κ} → ((x : α) (y : β x) → Ω) → Ω
+∀₂ᵖ p = ∀ᵖ λ x. ∀ᵖ λ y. p x y
 
-pub eq-true : {p : Ω} (h : El p) → p ≡ ⊤ᵖ
-eq-true {p} h = both_hold p ⊤ᵖ h in_true
+abbrev pub ∀₃ᵖ {ℓ κ μ} : {α : Type ℓ} {β : (x : α) → Type κ} {γ : (x : α) (y : β x) → Type μ}
+    → ((x : α) (y : β x) (z : γ x y) → Ω)
+    → Ω
+∀₃ᵖ p = ∀ᵖ λ x. ∀ᵖ λ y. ∀ᵖ λ z. p x y z
 
-pub eq-false : {p : Ω} (h : ¬ El p) → p ≡ ⊥ᵖ
-eq-false h = propext (λ x. in_false (h x), λ x. absurd (out_false x))
+abbrev pub ∀₄ᵖ {ℓ κ μ ν} :
+    {α : Type ℓ} {β : (x : α) → Type κ} {γ : (x : α) (y : β x) → Type μ}
+    {δ : (x : α) (y : β x) (z : γ x y) → Type ν}
+    → ((x : α) (y : β x) (z : γ x y) (w : δ x y z) → Ω)
+    → Ω
+∀₄ᵖ p = ∀ᵖ λ x. ∀ᵖ λ y. ∀ᵖ λ z. ∀ᵖ λ w. p x y z w
 
-pub of_eq-false : {p : Ω} (h : p ≡ ⊥ᵖ) → ¬ El p
-of_eq-false h = λ x. out_false (coe 0 1 (i. El (h i)) x)
+abbrev pub ∀₅ᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {α : Type ℓ₁} {β : (x : α) → Type ℓ₂} {γ : (x : α) (y : β x) → Type ℓ₃}
+    {δ : (x : α) (y : β x) (z : γ x y) → Type ℓ₄}
+    {ε : (x : α) (y : β x) (z : γ x y) (w : δ x y z) → Type ℓ₅}
+    → ((x : α) (y : β x) (z : γ x y) (w : δ x y z) (s : ε x y z w) → Ω)
+    → Ω
+∀₅ᵖ p = ∀ᵖ λ x. ∀ᵖ λ y. ∀ᵖ λ z. ∀ᵖ λ w. ∀ᵖ λ s. p x y z w s
 
-pub eq_self {ℓ} : {α : Type ℓ} (a : α) → a ≡ᵖ a ≡ ⊤ᵖ
-eq_self {α} a = eq-true in_refl
+abbrev pub ∀₆ᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+    {α : Type ℓ₁} {β : (x : α) → Type ℓ₂} {γ : (x : α) (y : β x) → Type ℓ₃}
+    {δ : (x : α) (y : β x) (z : γ x y) → Type ℓ₄}
+    {ε : (x : α) (y : β x) (z : γ x y) (w : δ x y z) → Type ℓ₅}
+    {ζ : (x : α) (y : β x) (z : γ x y) (w : δ x y z) (s : ε x y z w) → Type ℓ₆}
+    → ((x : α) (y : β x) (z : γ x y) (w : δ x y z) (s : ε x y z w) (t : ζ x y z w s) → Ω)
+    → Ω
+∀₆ᵖ p = ∀ᵖ λ x. ∀ᵖ λ y. ∀ᵖ λ z. ∀ᵖ λ w. ∀ᵖ λ s. ∀ᵖ λ t. p x y z w s t
 
-pub mod False where
-  abbrev pub «elim» {ℓ} : {C : Type ℓ} (h : El ⊥ᵖ) → C
-  «elim» {C} h = rec (λ _. C) h
+abbrev pub ∃₂ᵖ {ℓ κ} : {α : Type ℓ} {β : (x : α) → Type κ} → ((x : α) (y : β x) → Ω) → Ω
+∃₂ᵖ p = ∃ᵖ λ x. ∃ᵖ λ y. p x y
 
-abbrev pub absurd' {ℓ} : {a : Ω} {b : Type ℓ} (h₁ : El a) (h₂ : El (¬ᵖ a)) → b
-absurd' {a} {b} h₁ h₂ = False.rec (λ _. b) (out_all h₂ h₁)
+abbrev pub ∃₃ᵖ {ℓ κ μ} : {α : Type ℓ} {β : (x : α) → Type κ} {γ : (x : α) (y : β x) → Type μ}
+    → ((x : α) (y : β x) (z : γ x y) → Ω)
+    → Ω
+∃₃ᵖ p = ∃ᵖ λ x. ∃ᵖ λ y. ∃ᵖ λ z. p x y z
 
-pub le_of_le_of_eq {ℓ} : {α : Type ℓ} {a b c : α} ⦃i : Le α⦄ (h₁ : a ≤ b) (h₂ : b ≡ c) → a ≤ c
-le_of_le_of_eq {a} h₁ h₂ = coe 0 1 (k. a ≤ h₂ k) h₁
+abbrev pub ∃₄ᵖ {ℓ κ μ ν} :
+    {α : Type ℓ} {β : (x : α) → Type κ} {γ : (x : α) (y : β x) → Type μ}
+    {δ : (x : α) (y : β x) (z : γ x y) → Type ν}
+    → ((x : α) (y : β x) (z : γ x y) (w : δ x y z) → Ω)
+    → Ω
+∃₄ᵖ p = ∃ᵖ λ x. ∃ᵖ λ y. ∃ᵖ λ z. ∃ᵖ λ w. p x y z w
 
-pub le_of_eq_of_le {ℓ} : {α : Type ℓ} {a b c : α} ⦃i : Le α⦄ (h₁ : a ≡ b) (h₂ : b ≤ c) → a ≤ c
-le_of_eq_of_le {c} h₁ h₂ = coe 1 0 (k. h₁ k ≤ c) h₂
+abbrev pub ∃₂ {ℓ κ μ} :
+    {α : Type ℓ} {β : (x : α) → Type κ} → ((x : α) (y : β x) → Type μ) → Type (ℓ ⊔ κ ⊔ μ)
+∃₂ p = ∃ λ x. ∃ λ y. p x y
 
-pub lt_of_lt_of_eq {ℓ} : {α : Type ℓ} {a b c : α} ⦃i : Lt α⦄ (h₁ : a < b) (h₂ : b ≡ c) → a < c
-lt_of_lt_of_eq {a} h₁ h₂ = coe 0 1 (k. a < h₂ k) h₁
+abbrev pub ∃₃ {ℓ κ μ ν} : {α : Type ℓ} {β : (x : α) → Type κ} {γ : (x : α) (y : β x) → Type μ}
+    → ((x : α) (y : β x) (z : γ x y) → Type ν)
+    → Type (ℓ ⊔ κ ⊔ μ ⊔ ν)
+∃₃ p = ∃ λ x. ∃ λ y. ∃ λ z. p x y z
 
-pub lt_of_eq_of_lt {ℓ} : {α : Type ℓ} {a b c : α} ⦃i : Lt α⦄ (h₁ : a ≡ b) (h₂ : b < c) → a < c
-lt_of_eq_of_lt {c} h₁ h₂ = coe 1 0 (k. h₁ k < c) h₂
+abbrev pub ∃₄ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    {α : Type ℓ₁} {β : (x : α) → Type ℓ₂} {γ : (x : α) (y : β x) → Type ℓ₃}
+    {δ : (x : α) (y : β x) (z : γ x y) → Type ℓ₄}
+    → ((x : α) (y : β x) (z : γ x y) (w : δ x y z) → Type ℓ₅)
+    → Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅)
+∃₄ p = ∃ λ x. ∃ λ y. ∃ λ z. ∃ λ w. p x y z w
 
--- Lean's `calc`: a step names its own relation, then that of the rest if it is another
-infixr 2 ◌≡≤⟨◌⟩◌ ◌≡<⟨◌⟩◌ ◌≤≡⟨◌⟩◌ ◌<≡⟨◌⟩◌
-infix 3 ◌≤∎⟨◌⟩ ◌<∎⟨◌⟩
-pub ◌≡≤⟨◌⟩◌ {ℓ} : {α : Type ℓ} ⦃i : Le α⦄ (a : α) {b c : α} → a ≡ b → b ≤ c → a ≤ c
-a ≡≤⟨ p ⟩ q = le_of_eq_of_le p q
+unfoldable pub ◌∧ᵖ◌ : Ω → Ω → Ω
+p ∧ᵖ q = ⟪ El p × El q ⟫
 
-pub ◌≡<⟨◌⟩◌ {ℓ} : {α : Type ℓ} ⦃i : Lt α⦄ (a : α) {b c : α} → a ≡ b → b < c → a < c
-a ≡<⟨ p ⟩ q = lt_of_eq_of_lt p q
+unfoldable pub ◌∨ᵖ◌ : Ω → Ω → Ω
+p ∨ᵖ q = ⟪ El p ⊎ El q ⟫
 
-pub ◌≤≡⟨◌⟩◌ {ℓ} : {α : Type ℓ} ⦃i : Le α⦄ (a : α) {b c : α} → a ≤ b → b ≡ c → a ≤ c
-a ≤≡⟨ p ⟩ q = le_of_le_of_eq p q
+-- As in Lean, `→` is `∀`, and `¬ p` unfolds to `p → False`.
+abbrev pub ◌→ᵖ◌ : Ω → Ω → Ω
+p →ᵖ q = ∀ᵖ λ (_ : El p). q
 
-pub ◌<≡⟨◌⟩◌ {ℓ} : {α : Type ℓ} ⦃i : Lt α⦄ (a : α) {b c : α} → a < b → b ≡ c → a < c
-a <≡⟨ p ⟩ q = lt_of_lt_of_eq p q
+abbrev pub ¬ᵖ◌ : Ω → Ω
+¬ᵖ p = p →ᵖ ⊥ᵖ
 
-pub ◌≤∎⟨◌⟩ {ℓ} : {α : Type ℓ} ⦃i : Le α⦄ (a : α) {c : α} → a ≤ c → a ≤ c
-a ≤∎⟨ p ⟩ = p
+unfoldable pub ◌↔ᵖ◌ : Ω → Ω → Ω
+p ↔ᵖ q = ⟪ (El p ↔ El q) ⟫
 
-pub ◌<∎⟨◌⟩ {ℓ} : {α : Type ℓ} ⦃i : Lt α⦄ (a : α) {c : α} → a < c → a < c
-a <∎⟨ p ⟩ = p
+unfoldable pub ◌≡ᵖ◌ {ℓ} : {A : Type ℓ} → A → A → Ω
+a ≡ᵖ b = ⟪ a ≡ b ⟫
 
-pub congr_arg₂ {ℓ κ μ} :
-    {α : Type ℓ} {β : Type κ} {γ : Type μ} (f : α → β → γ) {x x' : α} {y y' : β} (hx : x ≡ x')
-    (hy : y ≡ y')
-    → f x y ≡ f x' y'
-congr_arg₂ f hx hy = λ i. f (hx i) (hy i)
+-- An equation as a law: any two proofs are equal by η.
+abbrev pub ◌≐◌ {ℓ} : {A : Type ℓ} → A → A → Type 0
+a ≐ b = El (a ≡ᵖ b)
 
-pub funext_iff {ℓ κ} :
-    {α : Type ℓ} {β : α → Type κ} {f g : (x : α) → β x} → (f ≡ g) ↔ ((x : α) → f x ≡ g x)
-funext_iff = (λ h x i. h i x, λ h i x. h x i)
+abbrev pub ◌≢ᵖ◌ {ℓ} : {A : Type ℓ} → A → A → Ω
+a ≢ᵖ b = ¬ᵖ (a ≡ᵖ b)
 
-pub mod Quot where
-  pub induction_on {ℓ} :
-      {α : Type ℓ} {r : α → α → Ω} {motive : Quot r → Ω} (q : Quot r)
-      (h : (a : α) → El (motive (mk r a)))
-      → El (motive q)
-  induction_on {motive} q h = ind {β = motive} h q
+infix 4 ◌≭◌
+abbrev pub ◌≭◌ {ℓ} : {A : Type ℓ} → A → A → Type 0
+a ≭ b = El (¬ᵖ (a ≡ᵖ b))
 
-pub mod Classical where
-  pub em : (p : Ω) → El p ∨₁ ¬ El p
-  em p = Dec.em (lem (El p) (El-prop p))
+infix 0 ◌⟺◌
+abbrev pub ◌⟺◌ : Ω → Ω → Type 0
+p ⟺ q = El (p ↔ᵖ q)
+
+unfoldable pub HEqᵖ {ℓ} : {α : Type ℓ} ⦃c : Coded α⦄ (a : α) {β : Type ℓ} ⦃d : Coded β⦄ (b : β) → Ω
+HEqᵖ a b = ⟪ HEq a b ⟫
+
+unfoldable pub Nonemptyᵖ {ℓ} : Type ℓ → Ω
+Nonemptyᵖ α = ⟪ α ⟫
+
+abbrev pub Nonempty {ℓ} : Type ℓ → Type 0
+Nonempty α = El (Nonemptyᵖ α)
+
+pub El-true : El ⊤ᵖ ↔ Unit {0}
+unfolding ⊤ᵖ
+El-true = (Prf.out Unit-prop, prf)
+
+pub El-false : El ⊥ᵖ ↔ ⊥
+unfolding ⊥ᵖ
+El-false = (Prf.out ⊥_prop, prf)
+
+pub El-all {ℓ} : {α : Type ℓ} {p : α → Ω} → El (∀ᵖ p) ↔ ((x : α) → El (p x))
+unfolding ∀ᵖ
+El-all {p} = (Prf.out (Π_prop λ x. El-prop (p x)), prf)
+
+pub El-ex {ℓ} : {α : Type ℓ} {p : α → Ω} → El (∃ᵖ p) ↔ ∥ ((x : α) × El (p x)) ∥₁
+unfolding ∃ᵖ
+El-ex = (Prf.trunc, Prf.of_trunc)
+
+pub El-and : {p q : Ω} → El (p ∧ᵖ q) ↔ (El p × El q)
+unfolding ◌∧ᵖ◌
+El-and {p} {q} = (Prf.out (×_prop (El-prop p) (El-prop q)), prf)
+
+pub El-or : {p q : Ω} → El (p ∨ᵖ q) ↔ (El p ∨₁ El q)
+unfolding ◌∨ᵖ◌
+El-or = (Prf.trunc, Prf.of_trunc)
+
+pub El-imp : {p q : Ω} → El (p →ᵖ q) ↔ (El p → El q)
+El-imp = El-all
+
+pub El-not : {p : Ω} → El (¬ᵖ p) ↔ (¬ El p)
+El-not = (λ h x. El-false.0 (El-imp.0 h x), λ n. El-imp.1 λ x. absurd (n x))
+
+pub El-iff : {p q : Ω} → El (p ↔ᵖ q) ↔ (El p ↔ El q)
+unfolding ◌↔ᵖ◌
+El-iff {p} {q} = (Prf.out (×_prop (→_prop (El-prop q)) (→_prop (El-prop p))), prf)
+
+pub El-eq {ℓ} : {A : Type ℓ} ⦃c : Coded A⦄ {a b : A} → El (a ≡ᵖ b) ↔ (a ≡ b)
+unfolding ◌≡ᵖ◌
+El-eq {A} {a} {b} = (Prf.out (is_set A a b), prf)
+
+pub El-heq {ℓ} :
+    {α β : Type ℓ} ⦃c : Coded α⦄ ⦃d : Coded β⦄ {a : α} {b : β} → El (HEqᵖ a b) ↔ HEq a b
+unfolding HEqᵖ
+El-heq {a} {b} = (Prf.out (HEq.prop a b), prf)
+
+pub El-nonempty {ℓ} : {α : Type ℓ} → El (Nonemptyᵖ α) ↔ ∥ α ∥₁
+unfolding Nonemptyᵖ
+El-nonempty = (Prf.trunc, Prf.of_trunc)

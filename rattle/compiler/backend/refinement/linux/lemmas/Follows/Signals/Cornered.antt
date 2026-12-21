@@ -1,336 +1,424 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A thread dies of any signal that it finds. If it is the only one, no other can take the signal
--- first, so a call that was cut short never starts again.
---
--- This restates a few lines of the model's `Linux/Return.antt`.
+-- What the kernel does when one thread exits, or all of them.
 
-from Prim.Native.Nat use suc, ℕ
-from Rattle.linux.specs.Executable use Subscription
-from Rattle.linux.specs.Lemmas.Follows.Calls use Never
-from Rattle.linux.specs.Lemmas.Follows.Follows use Becomes, Stay, Then, Wp
+from Prim.Native.Nat use ℕ
+from Rattle.linux.specs.Executable use Subscription, has_sent
+from Rattle.linux.specs.Lemmas.Follows.Follows use
+    Becomes, Ends, IsFinal, Stay, Then, Wp, is_farewell, with_notice
 from Rattle.linux.specs.Lemmas.Follows.Group use
-    Feels, IsGroup, Mood, cornered, dying, has_signal, is_deadly, is_threatened, is_trap_for,
-    listing, struck
+    Feels, IsPlainTask, Mood, dying, is_from_outside, listing, struck, unaware
 from Rattle.linux.specs.Lemmas.Follows.Rules use
-    unchanged, wp_bind, wp_get, wp_get_modify, wp_if, wp_pure
-from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup, sleeps_on
-from Rattle.linux.specs.Lemmas.Follows.Signals.Exit use wp_exit_group
-from Rattle.linux.specs.Lemmas.Follows.Signals.Held use deadly_kills
-from Rattle.linux.specs.Lemmas.Follows.Signals.Lists use updated, updated_own
-from Rattle.linux.specs.Lemmas.Follows.Signals.Quiet use has_to_deliver
-from Rattle.linux.specs.Lemmas.Follows.Signals.Remove use task_is_plain
-from Rattle.linux.specs.Lemmas.Follows.Signals.Return use
-    any_loop_dies, delivery_dies, exit_leaving_dies, exiting_dies, last_pass, leaving_dies,
-    restored, restores_mask, restoring_dies, wp_deliver, wp_deliver_or_leave, wp_refresh,
-    wp_restart, wp_unless_ending
-from Rattle.linux.specs.Lemmas.Follows.Signals.Steps use changes_group, learns, seating_group
-from Rattle.linux.specs.Lemmas.Follows.Signals.Taking use
-    next_is_fatal, next_is_pending, spared_if_none, taking_is_group, taking_keeps
+    logs, own_task, unchanged, wp_bind, wp_chance, wp_get, wp_get_modify, wp_if, wp_modify, wp_pure,
+    wp_request, wp_same, wp_when
+from Rattle.linux.specs.Lemmas.Follows.Scene use
+    AsksToEnd, IsPlain, Local, Scene, Sees, Setup, ends_with, processor_of, sleeps_on
+from Rattle.linux.specs.Lemmas.Follows.Signals.Held use known_once_ending
+from Rattle.linux.specs.Lemmas.Follows.Signals.Lists use
+    contains_without, none_or_some, removed, removed_other, the_value
+from Rattle.linux.specs.Lemmas.Follows.Signals.Remove use
+    MayLeave, main_is_elsewhere, removes_task, task_is_plain, thread_leaves
+from Rattle.linux.specs.Lemmas.Follows.Signals.Steps use
+    changes_group, feels_as, learns, not_alive, seating_group
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Unseen use alike, ignores
+from Rattle.linux.specs.Observe use status_of
 from RattleLanguage.Options use is_some
-from X86.Base.Bits use toNat
-use X86.Base.Table
-from X86.Init use Option, eqBits, eqNat, if◌then◌else◌, ◌!=◌, ◌#◌, ◌==◌
-from X86.Proofs.Basics use by_option
-from X86.State.Regs use UserRegs, eqGpr, rax
+from X86.Init use eqBits, eqNat, if◌then◌else◌, ◌!=◌, ◌#◌
+from X86.Proofs.Basics use by_cases, by_option, false_of_not
+use X86.Std.List
 use X86.Std.Option
-from X86User.Abi.Errno use ERESTART_RESTARTBLOCK
-from X86User.Linux.Interface use ExitStatus, SigInfo
-from X86User.Linux.Monad use M, errnoOf, void
-from X86User.Linux.Return use
-    Resume, State-deliverable, asksToRepeat, deliver, deliverLoop, deliverOrLeave, deliverSignal,
-    dequeueForDelivery, exitOrDeliver, handleRestart, lookUpAction, restoreMaskThen, spendHandler,
-    timedWait
-from X86User.Linux.Rseq use refreshRseq
-from X86User.Linux.Signal.Pending use
-    Disposition, State-checked, State-effectiveDisposition, State-mustDeliver, State-nextSignal,
-    checkTimer, dequeueSignal, timerOf
+from X86User.Abi.Signal use Signo
+from X86User.Linux.Children use State-familyWithout
+from X86User.Linux.Exit use
+    State-exitObservable, endProcess, exitGroup, exitThread, processEnd, releaseThreadMemory,
+    removeTask, syncAndExit, syncFiles, threadEnd, unpinAndDrain
+from X86User.Linux.Interface use ExitStatus, ExitStatus-nextProgram, Notice, interface
+from X86User.Linux.Mm.FileMap use MmState-writesFiles, writesThrough
+from X86User.Linux.Monad use M, drain, inAnyOrder, notify, when
+from X86User.Linux.Robust use exitRobustList, releasePiLocks
 use X86User.Linux.State
-from X86User.Linux.State use KernelTask, ProcessState, State
-from X86User.Machine.Interface use U64
-use X86User.Machine.KernelProg
-from X86User.Proofs.Basics use any_of_mem, of_find?
-from std.Bool use Bool, false, false≢true, true, ◌&&◌, ◌||◌
-from std.List use [], ◌∷◌
-from std.Logic use inr
-from std.Option use none, some
+from X86User.Linux.State use KernelTask, ProcessState, SeccompFilter, State, setGroupExit
+from X86User.Machine.AddressSpace use Buffer
+from X86User.Machine.KernelOps use get
+from X86User.Machine.KernelProg use KernelExit, KernelReq, ThreadEnd, exit, pure, ◌>>◌
+from std.Bool use Bool, false, false≢true, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub not_so : {A : Type 0} {test : Bool} → test ≡ false → test ≡ true → A
-not_so off on = absurd (false≢true (sym off ∙ on))
+-- The process may end itself with this status.
+abbrev pub IsOwn : ExitStatus → Type 0
+IsOwn status = (ExitStatus-nextProgram status ≡ none) × (is_from_outside (some status) ≡ false)
 
-abbrev pub turns : (slot : ℕ) → Resume → (left : ℕ) → M UserRegs
-turns slot = deliverLoop slot [] true (last_pass slot [])
+pub dying_is_ending : {world : Subscription} (slot : ℕ) (mood : Mood) (group : ProcessState)
+    → mood ≡ dying
+    → Feels world slot mood group
+    → is_some group.groupExit ≡ true
+unfolding Feels
+dying_is_ending {world} slot _ group same = subst (λ mood. Feels world slot mood group) same
 
-abbrev pub restarts : UserRegs → (result : U64) → Bool
-restarts context result =
-    asksToRepeat (errnoOf result) || errnoOf result == ERESTART_RESTARTBLOCK && timedWait context
+-- The thread asks to end the process like this, or has taken the world's signal.
+abbrev pub HasReason : {setup : Setup} → Local setup → ExitStatus → Type 0
+HasReason local status =
+    (IsOwn status × (ends_with local.task ≡ some (status_of (some status) false)))
+    ⊎ ((signo : Signo) × (ExitStatus.killed signo ≡ status) × (local.mood ≡ struck signo))
 
--- The test of `restoreMaskThen`.
-abbrev pub looks_again : (slot : ℕ) → State → Bool
-looks_again slot kernel =
-    let own = State.task kernel slot in
-    Option.any (λ (mask : U64). mask != own.blocked) own.savedMask || State-mustDeliver kernel slot
+record IsJustified {setup : Setup} (now : Scene setup) (status : ExitStatus) : Type 0 where
+  is_last : ExitStatus-nextProgram status ≡ none
+  was_sent :
+      is_from_outside (some status) ≡ true → has_sent now.world now.kernel.pid (some status) ≡ true
+  was_asked : is_from_outside (some status) ≡ false → AsksToEnd now.process.tasks status
 
--- What `syscallReturn` does once it has read the kernel's state.
-abbrev pub way_out : (slot : ℕ) → UserRegs → (result : U64) (waited : Bool) → State → M UserRegs
-way_out slot context result waited kernel =
-    if (State.task kernel slot).sigpending && restarts context result
-    then handleRestart slot context (errnoOf result)
-    else KernelProg.bind (refreshRseq slot kernel) λ _.
-      exitOrDeliver slot (record context { gpr = Table.set context.gpr rax result }) waited kernel
+-- The thread's mood says that it may end.
+abbrev pub IsFreeToLeave : {setup : Setup} (slot : ℕ) → Local setup → Type 0
+IsFreeToLeave slot local =
+    (sleeps_on local.task ≡ none)
+    × ((world : Subscription) (group : ProcessState)
+        → Feels world slot local.mood group
+        → MayLeave local.task group)
 
-pub way_out_dies :
-    {setup : Setup} {slot : ℕ} {stay : Stay setup} {Returns : UserRegs → Stay setup → Type 0}
-    → sleeps_on stay.local.task ≡ none
-    → stay.local.mood ≡ dying
-    → (kernel : State) → (State.task kernel slot).rseq ≡ 0 # 64
-    → (context : UserRegs) (result : U64) (waited : Bool)
-    → Wp slot Returns Never (way_out slot context result waited kernel) stay
-way_out_dies {slot} awake is_dying kernel no_area context result waited =
-    wp_if ((State.task kernel slot).sigpending && restarts context result) _ _
-      (λ _. wp_restart context _ (leaving_dies awake is_dying))
-      λ _. wp_refresh kernel _ no_area (exiting_dies awake is_dying _ waited kernel)
+pub doomed_may_leave : {setup : Setup} (slot : ℕ) (local : Local setup)
+    → sleeps_on local.task ≡ none
+    → local.mood ≡ dying
+    → IsFreeToLeave slot local
+doomed_may_leave slot local awake doomed = (awake,
+    λ _ group feels. not_alive group.groupExit (dying_is_ending slot local.mood group doomed feels))
 
-mod _ {world : Subscription} (kernel : State) (slot : ℕ)
-    (group : IsGroup world kernel.current) where
-  abbrev next : Option SigInfo
-  next = State-nextSignal kernel slot (State-deliverable kernel slot true)
+pub is_alone : {filter : SeccompFilter} {limit : ℕ} (kernel : State)
+    → IsPlain filter limit kernel
+    → State.alone kernel ≡ true
+unfolding State.alone
+is_alone _ plain = λ i. List.isEmpty (plain.0 i) && List.isEmpty (plain.1 i)
 
-  abbrev pub dequeued : State
-  dequeued = dequeueSignal slot (State-deliverable kernel slot true) kernel
+when_empty : {A : Type 0} (items : List A) → List.isEmpty items ≡ true → items ≡ []
+when_empty [] _ = refl
+when_empty (_ ∷ _) never = absurd (false≢true never)
 
-  pub when_restored : (own : KernelTask)
-      → listing kernel.tasks slot ≡ some own
-      → (listing (updated slot restored kernel.tasks) slot ≡ some (restored own))
-        × (is_threatened kernel.pending (restored own) ≡ is_threatened kernel.pending own)
-  when_restored own found =
-      let unsaved = (group.masks own (of_find? _ kernel.tasks found).0).0 in
-      (updated_own slot restored (λ _. refl) kernel.tasks ∙ ap (Option.map restored) found,
-        λ i. is_threatened kernel.pending (restored (record own { savedMask = unsaved i })))
+mod _ {setup : Setup} {slot : ℕ} (stay : Stay setup) {now : Scene setup}
+    (sees : Sees slot stay.local now) where
+  ends_all : (last : ThreadEnd interface State) (status : ExitStatus)
+      → last.status ≡ some status
+      → List.all (with_notice slot [] last.notice) is_farewell ≡ true
+      → IsFinal now status
+      → Ends slot stay.local now last
+  ends_all _ status found ordinary cause =
+      (λ never. absurd (none-ne-some status (sym never ∙ found)),
+        λ final same.
+          (ordinary, subst (IsFinal now) (some-injective status final (sym found ∙ same)) cause))
 
-  keeps_handler :
-      (it : SigInfo) → is_deadly world kernel.pid it.signo ≡ true → spendHandler it kernel ≡ kernel
-  unfolding spendHandler
-  keeps_handler it deadly = simp (deadly_kills kernel group it.signo deadly).1
+  as_it_stands : (status : ExitStatus) → now.kernel.groupExit ≡ some status → IsFinal now status
+  as_it_stands status ending unsent = sees.scene.seating.has_cause status ending (
+      false_of_not _ λ on. false≢true (
+        sym (ap (has_sent now.world now.kernel.pid) ending ∙ unsent)
+        ∙ sees.scene.group.was_sent (ap is_from_outside ending ∙ on)))
 
-mod _ {world : Subscription} (kernel : State) (slot : ℕ) (group : IsGroup world kernel.current)
-    (own : KernelTask) (found : listing kernel.tasks slot ≡ some own)
-    (no_trap : has_signal kernel.pending (toNat own.tid) ≡ false) where
-  next_is_deadly :
-      (it : SigInfo) → next kernel slot group ≡ some it → is_deadly world kernel.pid it.signo ≡ true
-  next_is_deadly it is_next = grind_qf only (no_trap,
-      (next_is_fatal kernel slot group own found it is_next).0,
-      any_of_mem (is_trap_for (toNat own.tid))
-        (next_is_pending kernel slot group own found it is_next))
+  process_ends : (kernel : State) (status final : ExitStatus)
+      → kernel.isRoot && State.alone kernel ≡ true
+      → (setGroupExit status kernel).groupExit ≡ some final
+      → IsFinal now final
+      → Ends slot stay.local now (processEnd slot status kernel)
+  process_ends kernel status final lone found cause =
+      let last : ThreadEnd interface State = record {
+        state = kernel;
+        notice = none;
+        status = (setGroupExit status kernel).groupExit;
+      } in
+      let same : processEnd slot status kernel ≡ last = unfold processEnd in rw lone in
+      subst (Ends slot stay.local now) (sym same) (ends_all last final found refl cause)
 
-  only_dequeues : dequeueForDelivery slot true kernel ≡ dequeued kernel slot group
-  unfolding dequeueForDelivery
-  only_dequeues =
-      by_option (next kernel slot group) (λ nothing. simp (nothing, group.is_usual.2))
-        λ it is_next.
-          let deadly = next_is_deadly it is_next in
-          let after = dequeued kernel slot group in
-          let kept : spendHandler it after ≡ after =
-            unfold dequeueSignal in
-            keeps_handler after slot (taking_is_group kernel slot group own found) it deadly in
-          simp (is_next, group.is_usual.2, (deadly_kills kernel group it.signo deadly).2)
-            (by_option (timerOf it) (λ untimed. simp (untimed, kept)) λ _ timed. simp timed)
+  is_lone_root : (ending : Option ExitStatus)
+      → now.kernel.isRoot && State.alone (record now.kernel { groupExit = ending }) ≡ true
+  is_lone_root ending = λ i.
+      sees.scene.group.is_usual.0 i
+      && is_alone (record now.kernel { groupExit = ending }) sees.scene.plain i
 
-mod _ {setup : Setup} {slot : ℕ} (stay : Stay setup)
-    (awake : sleeps_on stay.local.task ≡ none) where
-  abbrev feeling : Mood → Stay setup
-  feeling mood = record stay { local.mood = mood }
+  ending_process_ends : (status : ExitStatus)
+      → is_some now.kernel.groupExit ≡ true
+      → Ends slot stay.local now (processEnd slot status now.kernel)
+  unfolding setGroupExit
+  ending_process_ends status ending =
+      let final = the_value now.kernel.groupExit ending in
+      process_ends now.kernel status final.0 (is_lone_root now.kernel.groupExit)
+        (grind_qf only (final.1, sees.scene.group.is_not_replaced)) (as_it_stands final.0 final.1)
 
-  abbrev doomed : Stay setup
-  doomed = feeling dying
-
-  abbrev IsUntrapped : ProcessState → Type 0
-  IsUntrapped group =
-      (it : KernelTask) × (listing group.tasks slot ≡ some it)
-      × (has_signal group.pending (toNat it.tid) ≡ false)
-
-  dequeues : (old new : Mood) (now : Scene setup) (sees : Sees slot (feeling old).local now)
-      → IsUntrapped now.kernel.current
-      → Feels now.world slot new (dequeued now.kernel slot sees.scene.group).current
-      → Becomes slot
-          (feeling old)
-          now
-          (dequeueForDelivery slot true now.kernel)
+  starts_ending : (status : ExitStatus)
+      → now.kernel.groupExit ≡ none
+      → IsJustified now status
+      → Becomes slot stay now
+          (setGroupExit status now.kernel)
           now.events
-          (feeling new).local
-  unfolding dequeueSignal
-  dequeues old new now sees (own, found, no_trap) feels =
-      let group = sees.scene.group in
-      let after = (dequeued now.kernel slot group).current in
-      subst (λ it. Becomes slot (feeling old) now it now.events (feeling new).local)
-        (sym (only_dequeues now.kernel slot group own found no_trap))
-        (changes_group (feeling old) sees after new
-          (taking_is_group now.kernel slot group own found)
-          (taking_keeps now.kernel slot group own found)
-          (seating_group sees.scene.seating after refl (λ alive. alive) (λ _ _ _ _ _ listed. listed)
-            sees.scene.seating.has_cause)
-          feels)
+          (record stay.local { mood = dying })
+  unfolding setGroupExit Feels
+  starts_ending status alive why =
+      let new = record now.kernel.current { groupExit = some status } in
+      let old = sees.scene.group in
+      subst
+        (λ ending.
+          Becomes slot stay now (setGroupExit status (record now.kernel { groupExit = ending }))
+            now.events (record stay.local { mood = dying }))
+        (sym alive)
+        (changes_group stay sees new dying
+          (record {
+            is_usual = old.is_usual;
+            are_default = old.are_default;
+            is_killable = old.is_killable;
+            was_sent = why.was_sent;
+            orders_once = old.orders_once;
+            is_single = old.is_single;
+            pipe_can_change = old.pipe_can_change;
+            blocks_pipe = old.blocks_pipe;
+            masks = old.masks;
+            has_no_handler = old.has_no_handler;
+            is_not_replaced = ap Option.isNone why.is_last;
+            listed = old.listed;
+            only_known = known_once_ending old (some status) λ _. refl;
+            has_targets = old.has_targets;
+          })
+          (record {
+            entries = λ _ _ _ found. (found, λ _. refl);
+            threats = λ _ _ _ _ _. refl;
+            woken = λ _ _ _ _ _ it. it;
+            ending = λ _. refl;
+            fatal = λ _ it. it;
+            filter = λ _ _ it. it;
+            held = λ _ it. it;
+            given = refl;
+            table = refl;
+            pipe = λ it. it;
+          })
+          (seating_group sees.scene.seating new refl (λ _. alive) (λ _ _ _ _ _ it. it)
+            λ _ same is_own.
+              let cause = why.was_asked (ap is_from_outside same ∙ is_own) in
+              (cause.0, cause.1 ∙ ap (λ it. some (status_of it false)) same))
+          refl)
 
-  mod _ (it : SigInfo) where
-    abbrev has_taken : Stay setup
-    has_taken = feeling (struck it.signo)
+  justified : (status : ExitStatus)
+      → sleeps_on stay.local.task ≡ none
+      → HasReason stay.local status
+      → IsJustified now status
+  unfolding Feels ExitStatus-nextProgram
+  justified _ awake (inl (is_own, asks)) = record {
+    is_last = is_own.0;
+    was_sent = λ on. absurd (false≢true (sym is_own.1 ∙ on));
+    was_asked = λ _. (stay.local.id,
+        ap (ends_with {processor = processor_of setup}) (own_task sees awake) ∙ asks);
+  }
+  justified _ _ (inr (signo, same, is_struck)) =
+      let deadly = feels_as sees.knows (struck signo) is_struck in
+      subst (IsJustified now) same (record {
+        is_last = refl;
+        was_sent = λ _. grind_qf only deadly;
+        was_asked = λ never. absurd (grind_qf only (never, deadly));
+      })
 
-    wp_check_timer : {Returns : Option SigInfo → Stay setup → Type 0}
-        → Returns (some it) has_taken
-        → Wp slot Returns Never (checkTimer it) has_taken
-    unfolding checkTimer
-    wp_check_timer {Returns} holds =
-        wp_if (Option.isSome (timerOf it)) _ _
-          (λ _. wp_bind _ _ (
-            wp_get λ now sees.
-              let is_fresh : State-checked now.kernel it ≡ some it =
-                unfold State-checked Table.get Table.const in
-                by_option (timerOf it) (λ untimed. simp untimed)
-                  λ _ timed. simp (timed, sees.scene.group.is_usual.3) in
-              wp_pure (subst (λ found. Returns found has_taken) (sym is_fresh) holds)))
-          λ _. wp_pure holds
+  thread_ends : (status : ExitStatus)
+      → IsFreeToLeave slot stay.local
+      → Ends slot stay.local now (threadEnd slot status now.kernel)
+  thread_ends status free =
+      let why = free.1 now.world now.kernel.current sees.knows.mood in
+      let rest = List.filter (◌!= slot) now.kernel.threads in
+      let last = threadEnd slot status now.kernel in
+      by_cases (List.isEmpty rest)
+        (λ empty. elim (none_or_some now.kernel.groupExit) [
+          | inl alive ↦
+              let main = main_is_elsewhere stay sees free.0 why alive in
+              absurd (
+                grind_qf only (main.1, main.2,
+                  ap (λ (threads : List ℕ). List.contains threads main.0)
+                      (sym (when_empty rest empty))
+                    ∙ contains_without slot main.0 now.kernel.threads))
+          | inr ending ↦
+              let final = the_value now.kernel.groupExit ending in
+              ends_all last final.0
+                (unfold threadEnd in
+                  rw (empty, is_alone now.kernel sees.scene.plain, sees.scene.group.is_usual.0,
+                    final.1))
+                (unfold threadEnd in rw empty) (as_it_stands final.0 final.1)
+        ])
+        λ filled.
+          let same : last ≡ record {
+            state = record (removeTask slot now.kernel) {
+              threads = rest;
+              family = State-familyWithout now.kernel slot;
+            };
+            notice = some Notice.threadExited;
+            status = none;
+          } =
+            unfold threadEnd in rw filled in
+          subst (Ends slot stay.local now) (sym same)
+            (λ _ _.
+                thread_leaves stay sees free.0 why
+                  λ empty. false≢true (sym filled ∙ ap List.isEmpty empty),
+              λ final never. absurd (none-ne-some final never))
 
-    wp_look_up : {Returns : State → Stay setup → Type 0} (kernel : State)
-        → State-effectiveDisposition kernel it.signo ≡ Disposition.kill
-        → ((seen : State)
-            → State-effectiveDisposition seen it.signo ≡ Disposition.kill
-            → Returns seen has_taken)
-        → Wp slot Returns Never (lookUpAction it kernel) has_taken
-    unfolding lookUpAction Feels
-    wp_look_up kernel kills holds =
-        wp_if (Option.isSome (timerOf it)) _ _
-          (λ _. wp_get_modify _ λ now sees. (has_taken.local,
-            subst (λ after. Becomes slot has_taken now after now.events has_taken.local)
-              (sym (keeps_handler now.kernel slot sees.scene.group it sees.knows.mood))
-              (unchanged sees),
-            holds now.kernel (deadly_kills now.kernel sees.scene.group it.signo sees.knows.mood).2))
-          λ _. wp_pure (holds kernel kills)
+mod _ {setup : Setup} {slot : ℕ} {Fails : ℕ → Stay setup → Type 0} where
+  wp_unpin_and_drain : {Returns : Unit {0} → Stay setup → Type 0} {stay : Stay setup}
+      → ((pins : List Buffer) → Returns tt (record stay { pins = pins; local.is_drained = true }))
+      → Wp slot Returns Fails unpinAndDrain stay
+  unfolding unpinAndDrain drain
+  wp_unpin_and_drain h =
+      wp_bind _ _ (wp_request (KernelReq.unpin λ _. false) (wp_request KernelReq.drain (h _)))
 
-  mod _ {Returns : UserRegs → Stay setup → Type 0} where
-    -- It dies of any signal that it finds.
-    pub looks : (regs : Resume) (mood : Mood) (left : ℕ)
-        → ((now : Scene setup) (sees : Sees slot (feeling mood).local now)
-            → IsUntrapped now.kernel.current
-              × (next now.kernel slot sees.scene.group ≡ none
-                  → (later : Mood) × Feels now.world slot later
-                      (dequeued now.kernel slot sees.scene.group).current
-                    × Wp slot Returns Never
-                        (restoreMaskThen slot (regs none) (turns slot (λ _. regs none) left))
-                        (feeling later)))
-        → Wp slot Returns Never (turns slot regs (suc left)) (feeling mood)
-    unfolding deliverLoop void Feels
-    looks _ mood _ each = wp_bind _ _ (
+  wp_release_locks : {Returns : Unit {0} → Stay setup → Type 0} {stay : Stay setup} (owner : ℕ)
+      → Returns tt stay
+      → Wp slot Returns Fails (releasePiLocks owner) stay
+  unfolding releasePiLocks inAnyOrder
+  wp_release_locks {stay} _ h = wp_bind _ _ (
+      wp_get λ _ first. wp_bind _ _ (
+        wp_same (pure tt) (rw first.scene.plain.5) (
+          wp_pure (
+            wp_modify _ λ now sees. (stay.local,
+              ignores {old = now.kernel} (alike (rw sees.scene.plain.5) refl) (unchanged sees),
+              h)))))
+
+  wp_release :
+      {Returns : Unit {0} → Stay setup → Type 0} {stay : Stay setup} (it : KernelTask)
+      (is_dying : Bool)
+      → IsPlainTask it
+      → Returns tt stay
+      → Wp slot Returns Fails (releaseThreadMemory it is_dying) stay
+  unfolding releaseThreadMemory exitRobustList
+  wp_release {Returns} {stay} it _ plain h =
+      let rest : (body : M (Unit {0}))
+          → Wp slot Returns Fails (when (it.clearChildTid != 0 # 64) body) stay =
+        λ _. wp_when _ _ (λ on. absurd (grind_qf only (on, plain.0))) λ _. h in
+      wp_bind _ _ (
+        wp_when _ _ (λ on. absurd (grind_qf only (on, plain.1)))
+          λ _. wp_bind _ _ (wp_when _ _ (λ _. wp_release_locks it.thread (rest _)) λ _. rest _))
+
+  wp_may_tell :
+      {Returns : Unit {0} → Stay setup → Type 0} {stay : Stay setup} (heard : Bool)
+      (status : Option ExitStatus)
+      → Returns tt stay
+      → Wp slot Returns Fails (when heard (notify (Notice.ending status))) stay
+  unfolding notify
+  wp_may_tell {stay} heard status h =
+      wp_when heard _
+        (λ _.
+          wp_request (KernelReq.notify (Notice.ending status))
+            λ _ sees. (stay.local, logs sees _ refl refl refl, h))
+        λ _. h
+
+  mod _ {A : Type 0} {Returns : A → Stay setup → Type 0} (status : ExitStatus) where
+    wp_sync_and_exit : (stay : Stay setup)
+        → stay.local.mood ≡ dying
+        → Wp slot Returns Fails (syncAndExit slot status) stay
+    unfolding syncAndExit syncFiles MmState-writesFiles
+    wp_sync_and_exit stay doomed = wp_bind _ _ (
         wp_bind _ _ (
-          wp_unless_ending {stay = feeling mood} awake λ _ _ _. wp_pure (
-            wp_bind _ _ (
-              wp_get_modify _ λ now sees.
-                let group = sees.scene.group in
-                let (h, if_none) = each now sees in
-                by_option (next now.kernel slot group)
-                  (λ nothing.
-                    let (later, feels, goes_on) = if_none nothing in
-                    ((feeling later).local, dequeues mood later now sees h feels,
-                      simp (group.is_usual.2, nothing) goes_on))
-                  λ it is_next.
-                    let deadly = next_is_deadly now.kernel slot group h.0 h.1 h.2 it is_next in
-                    ((has_taken it).local,
-                      dequeues mood (struck it.signo) now sees h unfold dequeueSignal in deadly,
-                      simp (group.is_usual.2, is_next)
-                        (wp_bind _ _ (
-                          wp_check_timer it (
-                            wp_bind _ _ (
-                              wp_look_up it now.kernel
-                                (deadly_kills now.kernel group it.signo deadly).2
-                                λ _ kills. simp kills (
-                                  wp_exit_group (ExitStatus.killed it.signo) {stay = has_taken it}
-                                    awake (inr (it.signo, refl, refl))))))))))))
+          wp_get λ _ sees.
+            wp_when _ _
+              (λ on. absurd (false≢true (
+                  ap (λ files. List.any files λ it. writesThrough it) (sym sees.scene.plain.2)
+                  ∙ on)))
+              λ _. record {
+                holds = λ later still. ending_process_ends stay still status (
+                    dying_is_ending slot stay.local.mood later.kernel.current doomed
+                      still.knows.mood);
+              }))
 
-    pub takes_in_turn : (regs : Resume) (left : ℕ)
-        → Wp slot Returns Never (turns slot regs (suc left)) (feeling cornered)
-    unfolding dequeueSignal Feels
-    takes_in_turn regs left = looks regs cornered left λ now sees.
-        let h = sees.knows.mood in
-        ((h.0, h.1, h.2),
-          λ nothing. (dying,
+    wp_thread_end : (stay : Stay setup)
+        → IsFreeToLeave slot stay.local
+        → Wp slot Returns Fails (exit (KernelExit.thread (threadEnd slot status))) stay
+    wp_thread_end stay free = record { holds = λ _ sees. thread_ends stay sees status free }
+
+    pub wp_exit_thread : {stay : Stay setup}
+        → IsFreeToLeave slot stay.local
+        → Wp slot Returns Fails (exitThread slot status) stay
+    unfolding exitThread removeTask Feels
+    wp_exit_thread {stay} free = wp_bind _ _ (
+        wp_unpin_and_drain λ pins. wp_bind _ _ (
+          wp_get_modify _ λ now sees.
+            let drained = record stay { pins = pins; local.is_drained = true } in
+            let why = free.1 now.world now.kernel.current sees.knows.mood in
+            let plain = task_is_plain now.kernel slot sees.scene.group in
+            elim (none_or_some now.kernel.groupExit) [
+              | inr ending ↦ (_, removes_task drained sees free.0 why dying ending,
+                  wp_bind _ _ (
+                    wp_release _ _ plain (
+                      wp_if (List.isEmpty (removed slot now.kernel.tasks)) _ _
+                        (λ _. wp_sync_and_exit _ refl)
+                        λ _. wp_thread_end _ (
+                          doomed_may_leave slot (record drained.local { mood = dying }) free.0
+                            refl))))
+              | inl alive ↦ (_, removes_task drained sees free.0 why unaware tt,
+                  wp_bind _ _ (
+                    wp_release _ _ plain (
+                      wp_if (List.isEmpty (removed slot now.kernel.tasks)) _ _
+                        (λ empty.
+                          let main = main_is_elsewhere drained sees free.0 why alive in
+                          let none_left = when_empty (removed slot now.kernel.tasks) empty in
+                          absurd (false≢true (
+                            ap is_some (
+                              ap (λ tasks. listing tasks main.0) (sym none_left)
+                              ∙ removed_other slot main.0 main.1 now.kernel.tasks)
+                            ∙ main.3)))
+                        λ _. wp_thread_end _ (free.0, λ _ _ _ _. why alive))))
+            ]))
+
+    mod _ {stay : Stay setup} (awake : sleeps_on stay.local.task ≡ none)
+        (asks : HasReason stay.local status) where
+      joins_ending : (now : Scene setup)
+          → Sees slot stay.local now
+          → is_some now.kernel.groupExit ≡ true
+          → Then slot stay now now.kernel now.events
+              (Wp slot Returns Fails (exitThread slot status))
+      unfolding Feels
+      joins_ending _ sees ending = (_, learns stay sees dying ending,
+          wp_exit_thread (doomed_may_leave slot (record stay.local { mood = dying }) awake refl))
+
+      starts_or_joins : (now : Scene setup)
+          → Sees slot stay.local now
+          → (ending : Option ExitStatus) → now.kernel.groupExit ≡ ending
+          → Then slot stay now
+              (if Option.isSome ending then now.kernel else setGroupExit status now.kernel)
+              now.events
+              (Wp slot Returns Fails (
+                if Option.isSome ending then exitThread slot status else do
+                  releaseThreadMemory (State.task now.kernel slot) true
+                  syncAndExit slot status))
+      starts_or_joins now sees (some _) ending = joins_ending now sees (ap is_some ending)
+      starts_or_joins now sees none alive = (_,
+          starts_ending stay sees status alive (justified stay sees status awake asks),
+          wp_bind _ _ (
+            wp_release _ _ (task_is_plain now.kernel slot sees.scene.group)
+              (wp_sync_and_exit _ refl)))
+
+    wp_end_process : {stay : Stay setup}
+        → sleeps_on stay.local.task ≡ none
+        → HasReason stay.local status
+        → Wp slot Returns Fails (endProcess slot status) stay
+    unfolding endProcess
+    wp_end_process {stay} awake asks = wp_bind _ _ (
+        wp_unpin_and_drain λ pins. wp_bind _ _ (
+          wp_chance _ λ heard. wp_bind _ _ (
+            wp_may_tell heard (some status) (
+              wp_bind _ _ (
+                wp_get_modify _ λ now sees.
+                  starts_or_joins {stay = record stay { pins = pins; local.is_drained = true }}
+                    awake asks now sees now.kernel.groupExit refl)))))
+
+    pub wp_exit_group : {stay : Stay setup}
+        → sleeps_on stay.local.task ≡ none
+        → HasReason stay.local status
+        → Wp slot Returns Fails (exitGroup slot status) stay
+    unfolding exitGroup get
+    wp_exit_group {stay} awake asks = wp_bind _ _ (
+        wp_get_modify (λ it. it)
+          λ now sees.
             by_option now.kernel.groupExit
-              (λ alive.
-                not_so (spared_if_none now.kernel slot sees.scene.group h.0 h.1 nothing alive)
-                  (h.3 alive).1)
-              λ _. ap is_some,
-            restoring_dies {stay = doomed} awake refl (regs none) _
-              (any_loop_dies {stay = doomed} awake refl [] (λ _. regs none) left)))
-
-    takes : (regs : Resume) → Wp slot Returns Never (deliver slot [] regs) (feeling cornered)
-    takes regs = wp_deliver _ _ λ left. takes_in_turn regs (suc left)
-
-    takes_after_restoring : (context : UserRegs)
-        → Wp slot Returns Never
-            (restoreMaskThen slot context (deliverSignal slot context))
-            (feeling cornered)
-    unfolding restoreMaskThen deliverSignal Feels
-    takes_after_restoring context = wp_bind _ _ (
-        wp_get_modify _ λ now sees.
-          let h = sees.knows.mood in
-          let no_area = (task_is_plain now.kernel slot sees.scene.group).2 in
-          by_option now.kernel.groupExit
-            (λ (alive : now.kernel.groupExit ≡ none).
-              let (alone, threatened) = h.3 alive in
-              let must : State-mustDeliver now.kernel slot ≡ true =
-                has_to_deliver now.kernel slot sees.scene.group h.0 h.1 alone threatened in
-              let (listed, same) = when_restored now.kernel slot sees.scene.group h.0 h.1 in
-              ((feeling cornered).local,
-                restores_mask (feeling cornered) sees cornered
-                  (restored h.0, listed, h.2, λ _. (alone, same ∙ threatened)),
-                wp_if (looks_again slot now.kernel) _ _
-                  (λ _. wp_refresh now.kernel _ no_area (takes λ _. context))
-                  λ never. absurd (grind_qf only (never, must))))
-            λ _ ending. (doomed.local,
-              restores_mask (feeling cornered) sees dying (ap is_some ending),
-              wp_if (looks_again slot now.kernel) _ _
-                (λ _.
-                  wp_refresh now.kernel _ no_area
-                    (delivery_dies {stay = doomed} awake refl context))
-                λ _. exit_leaving_dies {stay = doomed} awake refl context))
-
-    cannot_leave : (kernel : State) (regs : Resume)
-        → Wp slot Returns Never (deliverOrLeave slot kernel regs) (feeling cornered)
-    cannot_leave kernel regs =
-        wp_deliver_or_leave kernel regs (takes_after_restoring _) (takes regs)
-
-    pub never_returns : {now : Scene setup}
-        → Sees slot stay.local now
-        → Feels now.world slot cornered now.kernel.current
-        → (context : UserRegs) (result : U64) (waited : Bool)
-        → Then slot stay now now.kernel now.events
-            (Wp slot Returns Never (way_out slot context result waited now.kernel))
-    unfolding exitOrDeliver deliverSignal Feels
-    never_returns {now} sees h context result waited =
-        let is_cut = (State.task now.kernel slot).sigpending in
-        let no_area = (task_is_plain now.kernel slot sees.scene.group).2 in
-        by_option now.kernel.groupExit
-          (λ (alive : now.kernel.groupExit ≡ none).
-            let must : State-mustDeliver now.kernel slot ≡ true =
-              has_to_deliver now.kernel slot sees.scene.group h.0 h.1 (h.3 alive).0 (h.3 alive).1 in
-            ((feeling cornered).local, learns stay sees cornered h,
-              wp_if (is_cut && restarts context result) _ _ (λ _. wp_restart context _ cannot_leave)
-                λ _. wp_refresh now.kernel _ no_area (
-                  wp_if (is_cut && waited) _ _ (λ _. cannot_leave now.kernel _)
-                    λ _.
-                      wp_if (is_cut || State-mustDeliver now.kernel slot) _ _ (λ _. takes _)
-                        λ never. absurd (grind_qf only (never, must)))))
-          λ _ ending. (doomed.local, learns stay sees dying (ap is_some ending),
-            way_out_dies {stay = doomed} awake refl now.kernel no_area context result waited)
-
-pub takes_its_signal :
-    {setup : Setup} {slot : ℕ} {stay : Stay setup} {Returns : UserRegs → Stay setup → Type 0}
-    → sleeps_on stay.local.task ≡ none
-    → stay.local.mood ≡ cornered
-    → (context : UserRegs) → Wp slot Returns Never (deliverSignal slot context) stay
-unfolding deliverSignal
-takes_its_signal {slot} {stay} {Returns} awake is_cornered context =
-    subst
-      (λ mood.
-        Wp slot Returns Never (deliverSignal slot context) (record stay { local.mood = mood }))
-      (sym is_cornered) (takes stay awake λ _. context)
+              (λ alive. (stay.local, unchanged sees,
+                simp alive (
+                  wp_if (State-exitObservable now.kernel) _ _ (λ _. wp_end_process awake asks)
+                    λ _. record {
+                      holds = λ later still.
+                          process_ends stay still (record later.kernel { groupExit = none }) status
+                            status (is_lone_root stay still none) (unfold setGroupExit in refl)
+                            λ unsent.
+                              let why = justified stay still status awake asks in
+                              why.was_asked
+                                (false_of_not _ λ on. false≢true (sym unsent ∙ why.was_sent on));
+                    })))
+              λ _ ending. simp ending (joins_ending awake asks now sees (ap is_some ending)))

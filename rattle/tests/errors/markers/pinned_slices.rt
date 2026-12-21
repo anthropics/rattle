@@ -1,74 +1,61 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
+  --> pinned_slices.rt:17:11
+   |
+17 |     &mut *all
+   |           ^^^
 
-//! A pinned slice's elements can't be moved, and only pinned elements make one.
+error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
+  --> pinned_slices.rt:21:5
+   |
+21 |     all.swap(0, all.len() - 1);
+   |     ^^^
 
-#![dialect(Rust)]
+error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
+  --> pinned_slices.rt:25:10
+   |
+25 |     swap(&mut all[0], other);
+   |          ^^^^^^^^^^^
 
-use core::mem::swap;
+error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
+  --> pinned_slices.rt:29:15
+   |
+29 |     swap(&mut all[1..][0], other);
+   |               ^^^
 
-struct Fixed(u8);
+error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
+  --> pinned_slices.rt:33:12
+   |
+33 |     if let [ref mut first, ref mut second] = *rows[0] {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-impl !Unpin for Fixed {}
+error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
+  --> pinned_slices.rt:39:14
+   |
+39 |     (move || all.reverse())();
+   |              ^^^
 
-fn keep(_: &pin mut [Fixed]) {}
+error: a pinned value can't be moved or borrowed as `&mut`
+  --> pinned_slices.rt:44:5
+   |
+44 |     all
+   |     ^^^
 
-fn lent(all: &pin mut [Fixed]) -> &mut [Fixed] {
-    &mut *all
-}
+error: `Fixed` doesn't implement `Unpin`
+  --> pinned_slices.rt:48:10
+   |
+48 |     keep(&pin mut *all);
+   |          ^^^^^^^^^^^^^
 
-fn by_a_method(all: &pin mut [Fixed]) {
-    all.swap(0, all.len() - 1);
-}
+error: expected `&pin mut [Fixed]`, found `&pin mut Vec<Fixed, Global>`
+  --> pinned_slices.rt:52:10
+   |
+52 |     keep(all);
+   |          ^^^
 
-fn by_an_index(all: &pin mut [Fixed], other: &mut Fixed) {
-    swap(&mut all[0], other);
-}
+error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
+  --> pinned_slices.rt:73:7
+   |
+73 |     (*all)[Last] = 1;
+   |       ^^^
 
-fn by_a_range(all: &pin mut [Fixed], other: &mut Fixed) {
-    swap(&mut all[1..][0], other);
-}
-
-fn by_a_pattern(mut rows: [&pin mut [Fixed]; 1]) {
-    if let [ref mut first, ref mut second] = *rows[0] {
-        swap(first, second);
-    }
-}
-
-fn in_a_closure(all: &pin mut [Fixed]) {
-    (move || all.reverse())();
-}
-
-fn with_its_array(mut all: [Fixed; 2]) -> [Fixed; 2] {
-    keep(&pin mut all);
-    all
-}
-
-fn never_pinned(all: &mut [Fixed]) {
-    keep(&pin mut *all);
-}
-
-fn behind_a_pinned_list(all: &pin mut Vec<Fixed>) {
-    keep(all);
-}
-
-struct Last;
-
-impl core::ops::Index<Last> for &mut [Fixed] {
-    type Output = u8;
-
-    fn index(&self, _: Last) -> &u8 {
-        &0
-    }
-}
-
-impl core::ops::IndexMut<Last> for &mut [Fixed] {
-    fn index_mut(&mut self, _: Last) -> &mut u8 {
-        self.reverse();
-        &mut self[0].0
-    }
-}
-
-fn by_an_operator(mut all: &pin mut [Fixed]) {
-    (*all)[Last] = 1;
-}
+found 10 errors

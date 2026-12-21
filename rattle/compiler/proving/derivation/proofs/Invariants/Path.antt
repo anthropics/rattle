@@ -2,46 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Path {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Set {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
 use Rattle.derivation.crate.given {𝓁} as goal
-from Rattle.derivation.specs.Handles.Tables use HasPath, IsPathTable
+from Rattle.derivation.specs.Handles.Sizes use IsBelow
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Options use IfSome
-from native.List use length
-from std.Path use ◌≡◌
+from RattleLemmas.Quantifiers use All
 
-abbrev pub path-impl-Paths-2-find_child : goal.path-impl-Paths-2-find_child-given {0}
-path-impl-Paths-2-find_child = record {
-  loop-next = λ now. IfSome now.next (HasPath now.args.self.now);
+abbrev pub set-impl-Set-Variable-difference : goal.set-impl-Set-Variable-difference-given {0}
+set-impl-Set-Variable-difference = record {
+  loop-word = λ now.
+      loops.Ranged now.word-initial (λ at. now.word-initial ≤ now.word-end → at ≤ now.word-end)
+        now.word λ word-at. All (λ it. it.field-0 < now.self.now) now.members;
 }
 
-abbrev pub path-impl-Paths-2-new : goal.path-impl-Paths-2-new-given {0}
-path-impl-Paths-2-new = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (length now.entries ≡ index-at)
-          × IsPathTable
-              (record { variables = index-at; places = now.count; routes = 0; len = index-at })
-              now.entries;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-2-at.
-          (now.paths.variables ≡ now.paths-initial.variables)
-          × (now.paths.places ≡ now.paths-initial.places)
-          × (now.paths.routes ≡ index-2-at);
+abbrev pub set-impl-Set-Variable-push_members : goal.set-impl-Set-Variable-push_members-given {0}
+set-impl-Set-Variable-push_members = record {
+  loop-rest = λ now.
+      IsBelow now.word now.rest now.self.now
+      × All (λ it. it.field-0 < now.self.now) now.members.old;
 }
-
-abbrev pub path-impl-Paths-is_indexed_by : goal.path-impl-Paths-is_indexed_by-given {0}
-path-impl-Paths-is_indexed_by = record { loop-self = λ now. HasPath now.self.now now.rest }
-
-abbrev pub path-impl-Paths-known_prefix : goal.path-impl-Paths-known_prefix-given {0}
-path-impl-Paths-known_prefix = record {
-  loop-self = λ now. HasPath now.self.now now.prefix × HasPath now.self.now now.rest;
-}
-
-abbrev pub path-impl-Paths-may_contain : goal.path-impl-Paths-may_contain-given {0}
-path-impl-Paths-may_contain = record { loop-path = λ now. HasPath now.self.now now.path }

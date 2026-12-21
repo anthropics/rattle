@@ -1,26 +1,54 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
+//! A program that is proved to end, though it calls through a function pointer. The function allocates, so a
+//! destructor that points to it has to declare that it uses the heap.
 
-from Prim.Native.Nat use ℕ, ◌/◌
-from RattleDescriptions.Calls use panic
-from RattleDescriptions.Mode use panics_only_if
-from RattleGenerated.Logic.Types.Pointers use PointerMembers
-from RattleOwnership.Model use Model
-from std.Logic use Lift
-from std.Path use ◌≡◌
+use access::thread_local;
+use std::alloc::Global;
 
-abbrev pub Step {𝓁} : Type (𝓁 + 1)
-Step = PointerMembers {𝓁, 𝓁} ℕ ℕ
-
-abbrev pub halving {𝓁} : Step {𝓁}
-halving = record {
-  pre = λ _ _. Unit;
-  post = λ _ value result. Lift {0, 𝓁} (result ≡ value / 2);
-  allows = λ _ _. panics_only_if (Lift {0, 𝓁} ⊥);
+fn once(step: fn(u8) -> u8, value: u8) -> u8
+    requires { specs.Halves step-fn step }
+    ensures { result ≡ value / 2 }
+    total_if { step-fn-is_total ≡ true }
+    panics_only_if { ⊥ }
+{
+    step(value)
 }
 
-pub record Halves {𝓁} (contract : Step {𝓁}) (step : Model) : Type 𝓁 where
-  pub takes_any : (value : ℕ) → contract.pre step value
-  pub gives_half : (value result : ℕ) → contract.post step value result → result ≡ value / 2
-  pub never_panics : (value : ℕ) → contract.allows step value panic → ⊥
+#[total]
+fn twice(step: fn(u8) -> u8, value: u8) -> u8
+    requires halves { specs.Halves step-fn step }
+    requires ends { step-fn-is_total ≡ true }
+    ensures { result ≡ value / 2 / 2 }
+{
+    once(step, once(step, value))
+}
+
+#[total]
+fn halve(value: u8) -> u8
+    ensures { result ≡ value / 2 }
+{
+    Box::into_inner(Box::new(value / 2))
+}
+
+struct Last(u8);
+
+impl Drop for Last {
+    #[total]
+    fn drop(&mut self) {
+        twice(halve, self.0);
+    }
+}
+
+thread_local! {
+    #[uses(Global)]
+    static LAST: Option<Last> = None;
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 3 }
+{
+    twice(halve, 12)
+}

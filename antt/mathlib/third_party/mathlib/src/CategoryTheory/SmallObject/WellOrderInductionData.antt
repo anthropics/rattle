@@ -1,1190 +1,426 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Limits of inverse systems indexed by well-ordered types
+-- # Representatives of small categories
 --
--- Given a functor `F : 𝒥 ᵒᵖᶜ ⥤ Type κ` where `J` is a well-ordered type,
--- we introduce a structure `Functor.WellOrderInductionData F` which allows
--- to show that the map `Functor.sections F → F.obj (op ⊥ₒ)` is surjective.
+-- Given a type `Ω₀ : Type μ`, we construct a structure `SmallCategoryOfSet Ω₀ : Type μ`
+-- which consists of the data and axioms that allows to define a category
+-- structure such that the type of objects and morphisms identify to subtypes of `Ω₀`.
 --
--- The data and properties in `Functor.WellOrderInductionData F` consist of a
--- section to the maps `F.obj (op (Order.succ j)) → F.obj (op j)` when `j` is not maximal,
--- and, when `j` is limit, a section to the canonical map from `F.obj (op j)`
--- to the type of compatible families of elements in `F.obj (op i)` for `i < j`.
+-- This allows to define a small family of small categories
+-- `SmallCategoryOfSet.CategoryFamily : SmallCategoryOfSet Ω₀ → Type μ`
+-- which, up to equivalence, represents all categories such that
+-- types of objects and morphisms have cardinalities less than or equal to
+-- that of `Ω₀` (see `SmallCategoryOfSet.exists_Equivalence`).
 --
--- In other words, from `val₀ : F.obj (op ⊥ₒ)`, a term `d : Functor.WellOrderInductionData F`
--- allows the construction, by transfinite induction, of a section of `F`
--- which restricts to `val₀`.
+-- Given a cardinal `κ : Cardinal {μ}`, we also provide a small family of categories
+-- `SmallCategoryCardinalLt.CategoryFamily κ` which represents (up to isomorphism)
+-- any category `C` such that `HasCardinalLt C κ` holds.
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Opposite.Opposite
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, hom_of_le-comp
-use mathlib.CategoryTheory.Category.Preorder.Preorder
-use mathlib.CategoryTheory.Category.Preorder.Quiver
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-use mathlib.Core.Core.Subsingleton
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Comma.Arrow use Arrow
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom-map
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Order.BoundedOrder.Basic.IsMin
-use mathlib.Order.Defs.Lattice.Lattice
-use mathlib.Order.Hom.Basic.OrderHom
-from mathlib.Order.Max use IsMax, IsMaxᵖ, IsMin, not-IsMax_iff
-from mathlib.Order.SuccPred.Basic use SuccOrder
-from mathlib.Order.SuccPred.Limit use Order-IsSuccLimit-encodes
-use mathlib.Order.SuccPred.Limit.SuccOrder
+use mathlib.Core.Prelude.Subtype
+from mathlib.Instances.Parts.Category use basics, categories, equivs, sets
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Logic.Small.Defs use Shrink-coded
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Subtype, U, ap, by_fields, codes, conn_and, dec, enc, fun_ext, in_all,
-    in_all₃, in_eq, in_not, in_refl, or_elim, out_eq, out_not, refl, subst, sym, ¬ᵖ_intro,
-    Π_encodes, Π_proof_encodes, Σ_coded, ⇓, ∀₂ᵖ, ∀₃ᵖ, ∃ᵖ, ¬ᵖ◌, ↥◌, ◌<ᵖ⟬◌⟭◌, ◌<◌, ◌<⟬◌⟭◌, ◌∈ᵖ◌,
-    ◌∈ᵖ⟬◌⟭◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Nonempty, Subtype, ap, codes, in_and, in_eq, in_ex, law, obtain, obtain₂, out_eq,
+    refl, subst, sym, ⇑, ⇓, ∃, ↥◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    LinearOrder, Opposite, Opposite-coded, OrderBot, OrderBot-to_bot, OrderHom-fun_like-coe,
-    PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_partial_order, Set, Set-Elem-sort,
-    Set-has_membership, Subsingleton, Subsingleton-encodes, Subsingletonᵖ, Subtype-preorder,
-    Surjective, Unique, Unique-inhabited, WellFoundedLt, bot-le, default,
-    distrib_lattice_of_linear_order, le-bot_iff, le_of_lt, le_refl, le_trans, lt-or-eq_of_le,
-    lt_of_lt_of_le, lt_trans, not-lt-bot, unique_of_subsingleton, ⊥ₒ, ◌ᵒᵖ, ◌ᵒᵖ₀, ◌∘◌, ⟦◌⟧⟨◌⟩, ⟮◌，◌⟯
+    Bijectiveᵖ, Embedding-coded, EquivLike-to_fun_like, PartialOrder-to_preorder, Set, le_of_lt,
+    ◌↪◌, ⟮◌，◌⟯
 from mathlib.Prelude.Category use
-    Category-opposite, CategoryStruct-comp, CategoryStruct-id, CategoryStruct-opposite,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category,
-    TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like, TypeCat-Fun-fun_like-coe, op-comp,
-    types, types-comp_apply, types-id_apply, types_congr_hom, hom⟨◌⟩, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
-    ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶ₛ◌, ◌⥤◌, 𝟙⟨◌⟩
-from std.Fin use val
-mod Exists where
-  pub from mathlib.Base.Primitives.Exists use intro
-  pub from mathlib.Core.Classical.Exists use choose, choose_spec
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.Types.Basic.Functor use map-comp_apply, sections_ext_iff
-  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Functor use sections
-mod Monotone where
-  pub from mathlib.CategoryTheory.Category.Preorder.Monotone use functor
-  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
+    Category, CategoryStruct-comp, CategoryStruct-id, SmallCategory, 𝟙ₛ, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≌◌, ◌≫◌,
+    ◌≫⟨◌⟩◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+from mathlib.SetTheory.Cardinal.Defs use Cardinal, Cardinal-coded, ♯ᶜ◌
+from mathlib.SetTheory.Cardinal.HasCardinalLt use HasCardinalLt, HasCardinalLtᵖ
+use mathlib.SetTheory.Cardinal.HasCardinalLt.HasCardinalLt
+from mathlib.SetTheory.Cardinal.Order use Cardinal-has_le, Cardinal-partial_order
+use mathlib.SetTheory.Ordinal.Basic.Ordinal
+from std.Equiv use ◌≃◌
+mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-mk-le'
+  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use card-ord, mk-ToType, ord
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      apply_symm_apply, coded, injective, of_bijective, surjective, symm, symm_apply_apply
+  pub from mathlib.Logic.Equiv.Set.Equiv use of_injective
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use FullyFaithful
+  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
+
+  pub mod EssSurj where
+    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mk
+
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
+        faithful, full, map_injective
+
+  pub mod IsEquivalence where
+    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
+
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
   pub from mathlib.Basic.Nonempty.Nonempty use some
 
-mod Order where
-  pub from mathlib.Order.SuccPred.Basic.Order use
-      le-succ, lt-succ_iff_of_not-IsMax, lt-succ_of_not-IsMax, succ, succ-le_of_lt
-  pub from mathlib.Order.SuccPred.Limit.Order use IsSuccLimit, IsSuccLimitᵖ
-
-  pub mod IsSuccLimit where
-    pub from mathlib.Order.SuccPred.Limit.Order.IsSuccLimit use
-        bot-lt, enc, is_max, not-IsMin, succ-lt_iff
-
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use has_membership
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio
+  pub from mathlib.Data.Set.Defs.Set use coded
+  pub from mathlib.Data.Set.Operations.Set use range
 
   pub mod Elem where
-    pub from mathlib.Data.Set.CoeSort.Set.Elem use sort
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use coded
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Order.Basic.Subtype use preorder
+-- Structure which allows to construct a category whose types
+-- of objects and morphisms are subtypes of a fixed type `Ω₀`.
+pub record SmallCategoryOfSet {ℓ} (Ω₀ : Type ℓ) : Type ℓ where
+  -- objects
+  pub obj : Set Ω₀
+  -- morphisms
+  pub hom : ↥ obj → ↥ obj → Set Ω₀
+  -- identity morphisms
+  pub id : (X : ↥ obj) → ↥ (hom X X)
+  -- the composition of morphisms
+  pub comp : (X Y Z : ↥ obj) → ↥ (hom X Y) → ↥ (hom Y Z) → ↥ (hom X Z)
+  pub id_comp' : (X Y : ↥ obj) (f : ↥ (hom X Y)) → comp X X Y (id X) f ≐ f
+  pub comp_id' : (X Y : ↥ obj) (f : ↥ (hom X Y)) → comp X Y Y f (id Y) ≐ f
+  pub assoc' : (X Y Z T : ↥ obj) (f : ↥ (hom X Y)) (g : ↥ (hom Y Z)) (h : ↥ (hom Z T))
+      → comp X Z T (comp X Y Z f g) h ≐ comp X Y T f (comp Y Z T g h)
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, fun_like
+pub mod SmallCategoryOfSet where
+  instance pub coded {ℓ} : {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ → Coded (SmallCategoryOfSet Ω₀)
+  coded = hlevel (codes, Set.coded, Subtype.coded)
 
-pub mod Functor where
-  pub mod WellOrderInductionData where
-    pub mem-Iio {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ (j i : J) (hi : i < j) → i ∈ Set.Iio j
-    unfolding Set Set.Iio ◌∈ᵖ◌
-    mem-Iio j i hi = hi
+pub from SmallCategoryOfSet use coded as SmallCategoryOfSet-coded
 
-  pub obj-cast_set-mem-Iio {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {b c : α} {h : c < b} → c ∈ Set.Iio b
-  unfolding Set Set.Iio ◌∈ᵖ◌
-  obj-cast_set-mem-Iio {h} = h
+abbrev pub SmallCategoryOfSet-comp {ℓ} :
+    {Ω₀ : Type ℓ} (s : SmallCategoryOfSet Ω₀) {X Y Z : ↥ s.obj} (f : ↥ (s.hom X Y))
+    (g : ↥ (s.hom Y Z))
+    → ↥ (s.hom X Z)
+SmallCategoryOfSet-comp s {X} {Y} {Z} f g = s.comp X Y Z f g
 
-  unfoldable abbrev pub obj-cast_set {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄
-      {a : ⌜ α ⌝ₛ ᵒᵖᶜ ⥤ mathlib.CategoryTheory.Types.Basic.types {κ}} {b c : α} {h : c < b}
-      (x : ((op (Monotone.functor (OrderHom.monotone
-              (OrderHom.Subtype-val λ (x : α). x ∈ᵖ Set.Iio b)))
-          ⋙ a).obj
-        ((c, obj-cast_set-mem-Iio {ℓ, κ} {h = h}) ᵒᵖ₀)).carrier)
-      → (a.obj (c ᵒᵖ₀)).carrier
-  unfolding DFunLike.coe OrderHom.Subtype-val
-  obj-cast_set x = x
+pub mod SmallCategoryOfSet where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ (s : SmallCategoryOfSet Ω₀) {X Y : ↥ s.obj} where
+    pub id-comp : (f : ↥ (s.hom X Y)) → SmallCategoryOfSet-comp s (s.id X) f ≡ f
+    id-comp f = out_eq (s.id_comp' X Y f)
 
-  -- Given a functor `F : 𝒥 ᵒᵖᶜ ⥤ Type κ` where `J` is a well-ordered type, this data
-  -- allows to construct a section of `F` from an element in `F.obj (op ⊥ₒ)`,
-  -- see `Functor.WellOrderInductionData.sections_mk`.
-  pub record WellOrderInductionData {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
-      ⦃oJ' : SuccOrder J
-        ⦃oα = (Lattice.to_semilattice_inf
-          ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄⦄
-      (F : ◌ᵒᵖᶜ ⦃cC = cJ⦄ (
-          Preorder.small_category J ⦃cα = cJ⦄
-            ⦃oα = (Lattice.to_semilattice_inf
-              ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄)
-        ⥤ types {κ})
-      : Type (ℓ ⊔ κ) where
-    -- A section `F.obj (op j) → F.obj (op (Order.succ j))` to the restriction
-    -- `F.obj (op (Order.succ j)) → F.obj (op j)` when `j` is not maximal.
-    pub succ : (j : J)
-        → El (
-            ¬ᵖ IsMaxᵖ
-              ⦃leα = (Lattice.to_semilattice_inf
-                ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_le⦄
-              j)
-        → (F.obj (j ᵒᵖ₀)).carrier
-        → (F.obj (
-            (Order.succ
-              ⦃oα = (Lattice.to_semilattice_inf
-                ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-              ⦃oα' = oJ'⦄ j) ᵒᵖ₀)).carrier
-    pub map_succ' :
-        (j : J)
-        (hj : ¬ IsMax
-          ⦃leα = (Lattice.to_semilattice_inf
-            ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_le⦄
-          j)
-        (x : (F.obj (j ᵒᵖ₀)).carrier)
-        → ⟦ hom⟨ TypeCat.Fun.concrete_category {κ} ⟩ (
-              F
-              $₁ ◌ᵒᵖ₁ ⦃cV = cJ⦄ (
-                  hom_of_le ⦃cX = cJ⦄
-                    ⦃oX = (Lattice.to_semilattice_inf
-                      ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                        ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                    (Order.le-succ ⦃cα = cJ⦄
-                      ⦃oα = (Lattice.to_semilattice_inf
-                        ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                          ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                      ⦃oα' = oJ'⦄ j))) ⟧⟨ TypeCat.Fun.fun_like
-                        ⦃cX = (F.obj (
-                          (Order.succ
-                            ⦃oα = (Lattice.to_semilattice_inf
-                              ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                                ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                            ⦃oα' = oJ'⦄ j) ᵒᵖ₀)).coded⦄
-                        ⦃cY = (F.obj (j ᵒᵖ₀)).coded⦄ ⟩
-            (succ j
-              (¬ᵖ_intro
-                (IsMaxᵖ
-                  ⦃leα = (Lattice.to_semilattice_inf
-                    ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_le⦄
-                  j)
-                hj)
-              x)
-          ≐ x
-    -- When `j` is a limit element, and `x` is a compatible family of elements
-    -- in `F.obj (op i)` for all `i < j`, this is a lifting to `F.obj (op j)`.
-    pub lift :
-        let to_preorder₁ =
-          (Lattice.to_semilattice_inf
-            ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_preorder in
-        (j : J)
-        → El (Order.IsSuccLimitᵖ ⦃oα = to_preorder₁⦄ j)
-        → (let iio₁ = Set.Iio ⦃oα = to_preorder₁⦄ j in
-            let subtype₁ = Subtype λ (x : J). x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁ in
-            let coded₁ =
-              Subtype.coded ⦃cα = cJ⦄ {p = λ x. x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁} in
-            let preorder₁ =
-              Subtype.preorder ⦃oα = to_preorder₁⦄ λ x. x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁ in
-            let small_category₁ = Preorder.small_category subtype₁ ⦃cα = coded₁⦄ ⦃oα = preorder₁⦄ in
-            let s₁ =
-              op ⦃cC = coded₁⦄ ⦃𝒞 = small_category₁⦄ ⦃cD = cJ⦄
-                ⦃𝒟 = Preorder.small_category J ⦃cα = cJ⦄ ⦃oα = to_preorder₁⦄⦄
-                (Monotone.functor ⦃cX = coded₁⦄ ⦃cY = cJ⦄ ⦃oX = preorder₁⦄ ⦃oY = to_preorder₁⦄ (
-                  OrderHom.monotone ⦃cα = coded₁⦄ ⦃cβ = cJ⦄ ⦃oα = preorder₁⦄ ⦃oβ = to_preorder₁⦄ (
-                    OrderHom.Subtype-val ⦃oα = to_preorder₁⦄
-                      λ x. x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁)))
-              ⋙ F in
-            ↥◌ ⦃d = Set.Elem.sort {α = (j' : subtype₁ ᵒᵖ) → (s₁.obj j').carrier}⦄
-              (sections ⦃𝒥 = ◌ᵒᵖᶜ ⦃cC = coded₁⦄ small_category₁⦄ s₁))
-        → (F.obj (j ᵒᵖ₀)).carrier
-    pub map_lift' :
-        let s₁ =
-          Lattice.to_semilattice_inf
-            ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄ in
-        let to_preorder₁ = s₁.to_preorder in
-        (j : J)
-        → let iio₁ = Set.Iio ⦃oα = to_preorder₁⦄ j in
-          (hj : Order.IsSuccLimit ⦃oα = to_preorder₁⦄ j)
-          (x : let subtype₁ = Subtype λ (x : J). x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁ in
-            let coded₁ =
-              Subtype.coded ⦃cα = cJ⦄ {p = λ x. x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁} in
-            let preorder₁ =
-              Subtype.preorder ⦃oα = to_preorder₁⦄ λ x. x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁ in
-            let small_category₁ = Preorder.small_category subtype₁ ⦃cα = coded₁⦄ ⦃oα = preorder₁⦄ in
-            let restr =
-              op ⦃cC = coded₁⦄ ⦃𝒞 = small_category₁⦄ ⦃cD = cJ⦄
-                ⦃𝒟 = Preorder.small_category J ⦃cα = cJ⦄ ⦃oα = to_preorder₁⦄⦄
-                (Monotone.functor ⦃cX = coded₁⦄ ⦃cY = cJ⦄ ⦃oX = preorder₁⦄ ⦃oY = to_preorder₁⦄ (
-                  OrderHom.monotone ⦃cα = coded₁⦄ ⦃cβ = cJ⦄ ⦃oα = preorder₁⦄ ⦃oβ = to_preorder₁⦄ (
-                    OrderHom.Subtype-val ⦃oα = to_preorder₁⦄
-                      λ x. x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁)))
-              ⋙ F in
-            ↥◌ ⦃d = Set.Elem.sort {α = (j' : subtype₁ ᵒᵖ) → (restr.obj j').carrier}⦄
-              (sections ⦃𝒥 = ◌ᵒᵖᶜ ⦃cC = coded₁⦄ small_category₁⦄ restr))
-          (i : J) (hi : i <⟬ s₁.to_lt ⟭ j)
-          → ⟦ hom⟨ TypeCat.Fun.concrete_category {κ} ⟩ (
-                F
-                $₁ ◌ᵒᵖ₁ ⦃cV = cJ⦄ {X = i} {Y = j} (
-                    hom_of_le ⦃cX = cJ⦄ ⦃oX = to_preorder₁⦄
-                      (le_of_lt ⦃cα = cJ⦄ ⦃oα = to_preorder₁⦄ hi))) ⟧⟨ TypeCat.Fun.fun_like
-                        ⦃cX = (F.obj (j ᵒᵖ₀)).coded⦄ ⦃cY = (F.obj (i ᵒᵖ₀)).coded⦄ ⟩
-              (lift j (Order.IsSuccLimit.enc ⦃oα = to_preorder₁⦄ j hj) x)
-            ≐ obj-cast_set ⦃cα = cJ⦄ ⦃oα = oJ⦄ {a = F} {h = hi} (
-                x.0 (
-                  (⟮◌，◌⟯ {p = λ x. x ∈ᵖ⟬ Set.has_membership {α = J} ⟭ iio₁} i
-                    (WellOrderInductionData.mem-Iio {ℓ, κ} ⦃cJ = cJ⦄ ⦃oJ = oJ⦄ j i hi)) ᵒᵖ₀))
+    pub comp-id : (f : ↥ (s.hom X Y)) → SmallCategoryOfSet-comp s f (s.id Y) ≡ f
+    comp-id f = out_eq (s.comp_id' X Y f)
 
-  pub mod WellOrderInductionData where
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄
-        {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} where
-      instance pub coded : Coded (WellOrderInductionData F)
-      coded = hlevel (codes, Subtype.coded, Opposite.coded)
+    pub assoc : {Z T : ↥ s.obj} (f : ↥ (s.hom X Y)) (g : ↥ (s.hom Y Z)) (h : ↥ (s.hom Z T))
+        → SmallCategoryOfSet-comp s (SmallCategoryOfSet-comp s f g) h
+          ≡ SmallCategoryOfSet-comp s f (SmallCategoryOfSet-comp s g h)
+    assoc {Z} {T} f g h = out_eq (s.assoc' X Y Z T f g h)
 
-      pub map-succ :
-          (s : WellOrderInductionData F) (j : J) (hj : ¬ IsMax j) (x : (F.obj (j ᵒᵖ₀)).carrier)
-          → ⟦ F $₁ (hom_of_le (Order.le-succ j)) ᵒᵖ₁ ⟧ (s.succ j (in_not hj) x) ≡ x
-      map-succ s j hj x = let instance cj = (F.obj (j ᵒᵖ₀)).coded in dec (s.map_succ' j hj x)
+  abbrev pub small_category_elem_obj {ℓ} :
+      (Ω₀ : Type ℓ) ⦃cΩ₀ : Coded Ω₀⦄ (S : SmallCategoryOfSet Ω₀) → SmallCategory (↥ S.obj)
+  small_category_elem_obj Ω₀ S = record {
+    to_category_struct = record {
+      to_quiver = record { Hom = λ X Y. ⟨ ↥ S.hom X Y ⟩ };
+      id = λ X. ⇑ (S.id X);
+      comp = λ X Y Z a a'. ⇑ (SmallCategoryOfSet-comp S (⇓ a) (⇓ a'));
+    };
+    id_comp' = unfold CategoryStruct-comp CategoryStruct-id in λ _ _ f. in_eq (ap ⇑ (rw id-comp));
+    comp_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _ _ f. in_eq (ap ⇑ (rw comp-id));
+    assoc' = unfold CategoryStruct-comp in λ _ _ _ _ f g h. in_eq (ap ⇑ (rw assoc));
+  }
 
-      pub map-lift :
-          (s : WellOrderInductionData F) (j : J) (hj : Order.IsSuccLimit j)
-          (x : ↥ (
-            sections (
-              op (Monotone.functor (OrderHom.monotone
-                (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio j)))
-              ⋙ F)))
-          (i : J) (hi : i < j)
-          → ⟦ F $₁ (hom_of_le (le_of_lt hi)) ᵒᵖ₁ ⟧ (s.lift j (enc hj) x)
-            ≡ obj-cast_set {a = F} {h = hi} (x.0 ((i, unfold Set Set.Iio ◌∈ᵖ◌ in hi) ᵒᵖ₀))
-      map-lift s j hj x i hi =
-          let instance code₁ = (F.obj (Opposite.op i)).coded in out_eq (s.map_lift' j hj x i hi)
+  pub id_def {ℓ} : (Ω₀ : Type ℓ) ⦃cΩ₀ : Coded Ω₀⦄ (S : SmallCategoryOfSet Ω₀) (X : ↥ S.obj)
+      → let instance iS = small_category_elem_obj Ω₀ S in ⇓ (𝟙ₛ X) ≡ S.id X
+  unfolding CategoryStruct-id
+  id_def Ω S X = refl
 
-    -- Given a functor `F : 𝒥 ᵒᵖᶜ ⥤ Type κ` where `J` is a well-ordered type,
-    -- this is a constructor for `WellOrderInductionData F` which does not take
-    -- data as inputs but proofs of the existence of certain elements.
-    unfoldable pub of_exists {ℓ κ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄
-        {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
-        (h₁ : (j : J) → ¬ IsMax j → Surjective ⟦ F $₁ (hom_of_le (Order.le-succ j)) ᵒᵖ₁ ⟧)
-        (h₂ : (j : J)
-          → Order.IsSuccLimit j
-          → (x : ↥ (
-              sections (
-                op (Monotone.functor (OrderHom.monotone
-                  (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio j)))
-                ⋙ F)))
-          → El (
-              ∃ᵖ λ (y : (F.obj (j ᵒᵖ₀)).carrier). ∀₂ᵖ λ (i : J) (hi : i < j).
-                ⟦ F $₁ (hom_of_le (le_of_lt hi)) ᵒᵖ₁ ⟧ y
-                ≡ᵖ obj-cast_set {a = F} {h = hi} (x.0 ((i, mem-Iio {ℓ, κ} j i hi) ᵒᵖ₀))))
-        → WellOrderInductionData F
-    unfolding DFunLike.coe OrderHom.Subtype-val Set Set.Iio ◌∈ᵖ◌
-    of_exists {F} h₁ h₂ = record {
-      succ = λ j.
-          let instance cj = (F.obj (record { unop = Order.succ j })).coded in
-          let instance cj' = (F.obj (record { unop = j })).coded in
-          λ hj x. Exists.choose (enc (Surjective.unfold (h₁ j (out_not hj)) x));
-      map_succ' = λ j.
-          let instance cj = (F.obj (j ᵒᵖ₀)).coded in
-          let instance cj' = (F.obj (Order.succ j ᵒᵖ₀)).coded in
-          λ hj x. Exists.choose_spec (enc (Surjective.unfold (h₁ j hj) x));
-      lift = λ j hj x. Exists.choose ⦃cα = (F.obj (record { unop = j })).coded⦄ (h₂ j (dec hj) x);
-      map_lift' = λ j.
-          let instance cj = (F.obj (j ᵒᵖ₀)).coded in
-          λ hj x. dec ⦃d = Π_encodes ⦃a = λ _. Π_proof_encodes⦄⦄ (Exists.choose_spec (h₂ j hj x));
+  pub comp_def {ℓ} :
+      (Ω₀ : Type ℓ) ⦃cΩ₀ : Coded Ω₀⦄ (S : SmallCategoryOfSet Ω₀) {X Y Z : ↥ S.obj}
+      (f : ↥ (S.hom X Y)) (g : ↥ (S.hom Y Z))
+      → let instance iS = small_category_elem_obj Ω₀ S in
+        ⇓ (⇑ {F = X ⟶ₛ Y} f ≫ ⇑ {F = Y ⟶ₛ Z} g) ≡ SmallCategoryOfSet-comp S f g
+  unfolding CategoryStruct-comp
+  comp_def Ω S f g = refl
+
+  -- The family of all categories such that the types of objects and
+  -- morphisms are subtypes of a given type `Ω₀`.
+  abbrev pub CategoryFamily {ℓ} : (Ω₀ : Type ℓ) → SmallCategoryOfSet Ω₀ → Type ℓ
+  CategoryFamily Ω₀ a = ↥ a.obj
+
+  pub mod CategoryFamily where
+    abbrev pub coded {ℓ} :
+        {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {a : SmallCategoryOfSet Ω₀} → Coded (CategoryFamily Ω₀ a)
+    coded = Set.Elem.coded
+
+-- Helper structure for the construction of a term in `SmallCategoryOfSet`. This involves the choice
+-- of bijections between types of objects and morphisms in a category `𝒞` and subtypes of a type
+-- `Ω₀`.
+pub record CoreSmallCategoryOfSet {ℓ κ μ} (Ω₀ : Type ℓ) ⦃cΩ₀ : Coded Ω₀⦄ {C : Type κ} ⦃cC : Coded C⦄
+    (𝒞 : Category {κ, μ} C) : Type (κ ⊔ μ ⊔ ℓ) where
+  -- objects
+  pub obj : Set Ω₀
+  -- morphisms
+  pub hom : ↥ obj → ↥ obj → Set Ω₀
+  -- a bijection between the types of objects
+  pub obj_equiv : ↥ obj ≃ C
+  -- a bijection between the types of morphisms
+  pub hom_equiv : (X Y : ↥ obj) → ↥ (hom X Y) ≃ ⟦ obj_equiv ⟧ X ⟶⟨ 𝒞 ⟩ ⟦ obj_equiv ⟧ Y
+
+pub mod CoreSmallCategoryOfSet where
+  instance pub coded {ℓ κ μ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {C : Type κ} ⦃cC : Coded C⦄ {𝒞 : Category {κ, μ} C}
+      → Coded (CoreSmallCategoryOfSet Ω₀ 𝒞)
+  coded = hlevel (codes, Set.coded, Subtype.coded, Equiv.coded, Quiver.Hom-coded)
+
+  abbrev pub mk {ℓ κ μ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+      (obj : Set Ω₀) (hom : ↥ obj → ↥ obj → Set Ω₀) (obj_equiv : ↥ obj ≃ C)
+      (hom_equiv : (X Y : ↥ obj) → ↥ (hom X Y) ≃ ⟦ obj_equiv ⟧ X ⟶⟨ 𝒞 ⟩ ⟦ obj_equiv ⟧ Y)
+      → CoreSmallCategoryOfSet Ω₀ 𝒞
+  mk obj hom obj_equiv hom_equiv = record {
+    obj = obj;
+    hom = hom;
+    obj_equiv = obj_equiv;
+    hom_equiv = hom_equiv;
+  }
+
+pub from CoreSmallCategoryOfSet use coded as CoreSmallCategoryOfSet-coded
+
+abbrev pub CoreSmallCategoryOfSet-hom_equiv {ℓ κ μ} :
+    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+    (s : CoreSmallCategoryOfSet Ω₀ 𝒞) {X Y : ↥ s.obj}
+    → ↥ (s.hom X Y) ≃ ⟦ s.obj_equiv ⟧ X ⟶⟨ 𝒞 ⟩ ⟦ s.obj_equiv ⟧ Y
+CoreSmallCategoryOfSet-hom_equiv s {X} {Y} = s.hom_equiv X Y
+
+pub mod CoreSmallCategoryOfSet where
+  mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+      (h : CoreSmallCategoryOfSet Ω₀ 𝒞) where
+    -- The `SmallCategoryOfSet` structure induced by a
+    -- `CoreSmallCategoryOfSet` structure.
+    abbrev pub small_category_of_set : SmallCategoryOfSet Ω₀
+    small_category_of_set = record {
+      obj = h.obj;
+      hom = h.hom;
+      id = λ X.
+          ⟦ Equiv.symm (CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = X}) ⟧
+            (𝟙⟨ 𝒞 ⟩ (⟦ h.obj_equiv ⟧ X));
+      comp = λ X Y Z f g. ⟦ Equiv.symm (CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = Z}) ⟧ (
+          ⟦ CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = Y} ⟧ f
+          ≫ ⟦ CoreSmallCategoryOfSet-hom_equiv h {X = Y} {Y = Z} ⟧ g);
+      id_comp' =
+          unfold law in
+          λ _ _ _. in_eq (simp (Equiv.apply_symm_apply, Category.id-comp, Equiv.symm_apply_apply));
+      comp_id' =
+          unfold law in
+          λ _ _ _. in_eq (simp (Equiv.apply_symm_apply, Category.comp-id, Equiv.symm_apply_apply));
+      assoc' = unfold law in λ _ _ _ _ _ _ _. in_eq (simp (Equiv.apply_symm_apply, Category.assoc));
     }
 
-    pub mod Extension where
-      mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ where
-        abbrev pub cases_op {κ} :
-            (i : J) (motive : (Subtype λ (x : J). x ∈ᵖ Set.Iio i) ᵒᵖ → Type κ)
-            (x : (Subtype λ (x : J). x ∈ᵖ Set.Iio i) ᵒᵖ)
-            (h₁ : (k : J) (hk : k ∈ Set.Iio i) → motive ((k, hk) ᵒᵖ₀))
-            → motive x
-        cases_op i motive x h₁ = h₁ x.unop.0 x.unop.1
+    pub small_category_of_set-id : (X : ↥ h.obj)
+        → small_category_of_set.id X
+          ≡ ⟦ Equiv.symm (CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = X}) ⟧
+              (𝟙⟨ 𝒞 ⟩ (⟦ h.obj_equiv ⟧ X))
+    small_category_of_set-id X = refl
 
-        pub le_of_mem-Iio {κ} : (j i : J) (hij : i ≤ j) (k : J) (hk : k ∈ Set.Iio i) → k ≤ j
-        unfolding Set Set.Iio ◌∈ᵖ◌
-        le_of_mem-Iio j i hij k hk = le_trans (le_of_lt hk) hij
+    pub small_category_of_set-comp : {X Y Z : ↥ h.obj} (f : ↥ (h.hom X Y)) (g : ↥ (h.hom Y Z))
+        → SmallCategoryOfSet-comp small_category_of_set f g
+          ≡ ⟦ Equiv.symm (CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = Z}) ⟧ (
+              ⟦ CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = Y} ⟧ f
+              ≫ ⟦ CoreSmallCategoryOfSet-hom_equiv h {X = Y} {Y = Z} ⟧ g)
+    small_category_of_set-comp f g = refl
 
-  from WellOrderInductionData use coded as WellOrderInductionData-coded
+    pub small_category_of_set-obj : small_category_of_set.obj ≡ h.obj
+    small_category_of_set-obj = refl
 
-  unfoldable abbrev pub obj-cast_set_iio {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄
-      {a : ⌜ α ⌝ₛ ᵒᵖᶜ ⥤ mathlib.CategoryTheory.Types.Basic.types {κ}} {b c : α} {h : c ∈ Set.Iio b}
-      (x : (a.obj (c ᵒᵖ₀)).carrier)
-      → ((op (Monotone.functor (OrderHom.monotone (OrderHom.Subtype-val λ (x : α). x ∈ᵖ Set.Iio b)))
-            ⋙ a).obj
-          ((c, h) ᵒᵖ₀)).carrier
-  unfolding DFunLike.coe OrderHom.Subtype-val
-  obj-cast_set_iio x = x
+    pub small_category_of_set-hom : (X Y : ↥ h.obj) → small_category_of_set.hom X Y ≡ h.hom X Y
+    small_category_of_set-hom X Y = refl
 
-  pub mod WellOrderInductionData where
-    pub mod Extension where
-      pub restrict-mem_sections {ℓ κ} :
-          {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ (F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) (j : J)
-          (val : (F.obj (j ᵒᵖ₀)).carrier) (i : J) (hij : i ≤ j)
-          → ◌∈◌
-              {α = (j : (Subtype λ (x : J). x ∈ᵖ Set.Iio i) ᵒᵖ)
-                → ((op (Monotone.functor (OrderHom.monotone
-                          (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                      ⋙ F).obj
-                    j).carrier}
-              (λ x.
-                cases_op i
-                  (λ x.
-                    ((op (Monotone.functor (OrderHom.monotone
-                            (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                        ⋙ F).obj
-                      x).carrier)
-                  x
-                  λ k hk. obj-cast_set_iio {a = F} (
-                    ⟦ F
-                        $₁ (hom_of_le {x = k} {y = j}
-                            unfold Set Set.Iio ◌∈ᵖ◌ in le_trans (le_of_lt hk) hij) ᵒᵖ₁ ⟧
-                      val))
-              (sections (
-                op (Monotone.functor (OrderHom.monotone
-                  (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                ⋙ F))
-      unfolding DFunLike.coe sections OrderHom.Subtype-val Set Set.Iio ◌∈ᵖ◌
-      restrict-mem_sections F j val i hij =
-          let h = OrderHom.monotone (OrderHom.Subtype-val λ x. x ∈ᵖ Set.Iio i) in
-          in_all λ j.
-            let h' = le_trans (le_of_lt j.unop.1) hij in
-            in_all λ j'. in_all λ f.
-              rw
-                (← CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category⦄ (F $₁ hom_of_le h' ᵒᵖ₁)
-                    (F $₁ (Monotone.functor h $₁ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f) ᵒᵖ₁) val,
-                  ← map-comp F (hom_of_le h' ᵒᵖ₁) ((Monotone.functor h $₁ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f) ᵒᵖ₁))
-                in_refl
+  mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+      (h : CoreSmallCategoryOfSet Ω₀ 𝒞) where
+    -- Given `h : CoreSmallCategoryOfSet Ω₀ 𝒞`, this is the obvious functor
+    -- `SmallCategoryOfSet.small_category_elem_obj Ω₀ (small_category_of_set h)
+    -- ⥤ 𝒞`.
+    abbrev pub functor : SmallCategoryOfSet.small_category_elem_obj Ω₀ (small_category_of_set h) ⥤ 𝒞
+    functor = record {
+      obj = ⟦ h.obj_equiv ⟧;
+      map = λ X Y a. ⟦ CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = Y} ⟧ (⇓ a);
+      map_id' =
+          unfold law in
+          λ x.
+            rw (SmallCategoryOfSet.id_def _ (small_category_of_set h))
+              (in_eq (Equiv.apply_symm_apply (CoreSmallCategoryOfSet-hom_equiv h) _));
+      map_comp' =
+          unfold law in
+          λ X Y Z x x'.
+            rw (SmallCategoryOfSet.comp_def _ (small_category_of_set h) (⇓ x) (⇓ x'))
+              (in_eq (simp (small_category_of_set-comp, Equiv.apply_symm_apply)));
+    }
 
-    -- Given `d : WellOrderInductionData F`, `val₀ : F.obj (⊥ₒ ᵒᵖ₀)` and `j : J`, this is the
-    -- data of an element `val : F.obj (j ᵒᵖ₀)` such that the induced compatible family of elements
-    -- in all `F.obj (i ᵒᵖ₀)` for `i ≤ j` is determined by `val₀` and the choice of "liftings" given
-    -- by `d`.
-    pub record Extension {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
-        ⦃oJ' : SuccOrder J
-          ⦃oα = (Lattice.to_semilattice_inf
-            ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄⦄
-        {F : ◌ᵒᵖᶜ ⦃cC = cJ⦄ (
-            Preorder.small_category J ⦃cα = cJ⦄
-              ⦃oα = (Lattice.to_semilattice_inf
-                ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                  ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄)
-          ⥤ types {κ}}
-        (d : WellOrderInductionData ⦃cJ = cJ⦄ ⦃oJ = oJ⦄ ⦃oJ' = oJ'⦄ F)
-        ⦃oJ'' : OrderBot J
-          ⦃leα = (Lattice.to_semilattice_inf
-            ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄).to_le⦄⦄
-        (val₀ : (F.obj ((⊥ₒ ⦃botα = oJ''.to_bot⦄) ᵒᵖ₀)).carrier) (j : J) : Type κ where
-      -- An element in `F.obj (op j)`, which, by restriction, induces elements
-      -- in `F.obj (op i)` for all `i ≤ j`.
-      pub val : (F.obj (j ᵒᵖ₀)).carrier
-      pub map_zero' :
-          ⟦ hom⟨ TypeCat.Fun.concrete_category {κ} ⟩ (
-              F
-              $₁ ◌ᵒᵖ₁ ⦃cV = cJ⦄ (
-                  hom_of_le ⦃cX = cJ⦄
-                    ⦃oX = (Lattice.to_semilattice_inf
-                      ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                        ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                    (bot-le ⦃cα = cJ⦄
-                      ⦃leα = (Lattice.to_semilattice_inf
-                        ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                          ⦃oα = oJ⦄).to_lattice⦄).to_le⦄
-                      ⦃oα = oJ''⦄ {a = j}))) ⟧⟨ TypeCat.Fun.fun_like ⦃cX = (F.obj (j ᵒᵖ₀)).coded⦄
-                        ⦃cY = (F.obj ((⊥ₒ ⦃botα = oJ''.to_bot⦄) ᵒᵖ₀)).coded⦄ ⟩
-            val
-          ≐ val₀
-      pub map_succ' : El (
-          ∀₂ᵖ
-            λ (i : J)
-                (hi : i
-                  <⟬ (Lattice.to_semilattice_inf
-                      ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                        ⦃oα = oJ⦄).to_lattice⦄).to_lt ⟭
-                    j).
-              ⟦ hom⟨ TypeCat.Fun.concrete_category {κ} ⟩ (
-                  F
-                  $₁ ◌ᵒᵖ₁ ⦃cV = cJ⦄
-                      {X = Order.succ
-                        ⦃oα = (Lattice.to_semilattice_inf
-                          ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                            ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                        ⦃oα' = oJ'⦄ i}
-                      {Y = j}
-                      (hom_of_le ⦃cX = cJ⦄
-                        ⦃oX = (Lattice.to_semilattice_inf
-                          ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                            ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                        (Order.succ-le_of_lt {α = J} ⦃cα = cJ⦄
-                          ⦃oα = (Lattice.to_semilattice_inf
-                            ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                              ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                          ⦃oα' = oJ'⦄ hi))) ⟧⟨ TypeCat.Fun.fun_like ⦃cX = (F.obj (j ᵒᵖ₀)).coded⦄
-                            ⦃cY = (F.obj (
-                              (Order.succ
-                                ⦃oα = (Lattice.to_semilattice_inf
-                                  ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                                    ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                                ⦃oα' = oJ'⦄ i) ᵒᵖ₀)).coded⦄ ⟩
-                val
-              ≡ᵖ d.succ i
-                  (¬ᵖ_intro
-                    (IsMaxᵖ
-                      ⦃leα = (Lattice.to_semilattice_inf
-                        ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                          ⦃oα = oJ⦄).to_lattice⦄).to_le⦄
-                      i)
-                    ((not-IsMax_iff ⦃cα = cJ⦄
-                        ⦃oα = (Lattice.to_semilattice_inf
-                          ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                            ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                        {a = i}).1
-                      (Exists.intro
-                        {p = λ b.
-                          i
-                          <ᵖ⟬ (Lattice.to_semilattice_inf
-                              ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                                ⦃oα = oJ⦄).to_lattice⦄).to_lt ⟭
-                            b}
-                        j hi)))
-                  (⟦ hom⟨ TypeCat.Fun.concrete_category {κ} ⟩ (
-                      F
-                      $₁ ◌ᵒᵖ₁ ⦃cV = cJ⦄ (
-                          hom_of_le ⦃cX = cJ⦄
-                            ⦃oX = (Lattice.to_semilattice_inf
-                              ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                                ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                            (le_of_lt ⦃cα = cJ⦄
-                              ⦃oα = (Lattice.to_semilattice_inf
-                                ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄
-                                  ⦃oα = oJ⦄).to_lattice⦄).to_preorder⦄
-                              hi))) ⟧⟨ TypeCat.Fun.fun_like ⦃cX = (F.obj (j ᵒᵖ₀)).coded⦄
-                                ⦃cY = (F.obj (i ᵒᵖ₀)).coded⦄ ⟩
-                    val))
-      pub map_limit' :
-          El
-            let s₁ =
-                Lattice.to_semilattice_inf
-                  ⦃i = (distrib_lattice_of_linear_order ⦃cα = cJ⦄ ⦃oα = oJ⦄).to_lattice⦄ in
-              let to_preorder₁ = s₁.to_preorder in
-              ∀₃ᵖ
-                λ (i : J) (hi : El (Order.IsSuccLimitᵖ ⦃oα = to_preorder₁⦄ i))
-                    (hij : i ≤⟬ s₁.to_le ⟭ j).
-                  let coded₁ = (F.obj (j ᵒᵖ₀)).coded in
-                  ⟦ hom⟨ TypeCat.Fun.concrete_category {κ} ⟩ (
-                      F
-                      $₁ ◌ᵒᵖ₁ ⦃cV = cJ⦄
-                          (hom_of_le ⦃cX = cJ⦄ ⦃oX = to_preorder₁⦄ hij)) ⟧⟨ TypeCat.Fun.fun_like
-                            ⦃cX = coded₁⦄ ⦃cY = (F.obj (i ᵒᵖ₀)).coded⦄ ⟩
-                    val
-                  ≡ᵖ d.lift i hi
-                      let inst_membership₁ = Set.has_membership {α = J} in
-                        let iio₁ = Set.Iio ⦃oα = to_preorder₁⦄ i in
-                        let subtype₁ = Subtype λ (x : J). x ∈ᵖ⟬ inst_membership₁ ⟭ iio₁ in
-                        let coded₂ =
-                          Subtype.coded ⦃cα = cJ⦄ {p = λ x. x ∈ᵖ⟬ inst_membership₁ ⟭ iio₁} in
-                        let preorder₁ =
-                          Subtype.preorder ⦃oα = to_preorder₁⦄ λ x. x ∈ᵖ⟬ inst_membership₁ ⟭ iio₁ in
-                        let small_category₁ =
-                          Preorder.small_category subtype₁ ⦃cα = coded₂⦄ ⦃oα = preorder₁⦄ in
-                        let s₂ =
-                          op ⦃cC = coded₂⦄ ⦃𝒞 = small_category₁⦄ ⦃cD = cJ⦄
-                            ⦃𝒟 = Preorder.small_category J ⦃cα = cJ⦄ ⦃oα = to_preorder₁⦄⦄
-                            (Monotone.functor ⦃cX = coded₂⦄ ⦃cY = cJ⦄ ⦃oX = preorder₁⦄
-                              ⦃oY = to_preorder₁⦄
-                              (OrderHom.monotone ⦃cα = coded₂⦄ ⦃cβ = cJ⦄ ⦃oα = preorder₁⦄
-                                ⦃oβ = to_preorder₁⦄
-                                (OrderHom.Subtype-val ⦃oα = to_preorder₁⦄
-                                  λ x. x ∈ᵖ⟬ inst_membership₁ ⟭ iio₁)))
-                          ⋙ F in
-                        let obj₁ = s₂.obj in
-                        let T₁ = (j : subtype₁ ᵒᵖ) → (obj₁ j).carrier in
-                        ⟮◌，◌⟯ {α = T₁}
-                          {p = λ x.
-                            x ∈ᵖ⟬ Set.has_membership {α = T₁} ⟭
-                              sections ⦃𝒥 = ◌ᵒᵖᶜ ⦃cC = coded₂⦄ small_category₁⦄ s₂}
-                          (λ x.
-                            Extension.cases_op ⦃cJ = cJ⦄ ⦃oJ = oJ⦄ i
-                              (λ x. (obj₁ x).carrier)
-                              x
-                              λ k hk. obj-cast_set_iio ⦃cα = cJ⦄ ⦃oα = oJ⦄ {a = F} {h = hk} (
-                                ⟦ hom⟨ TypeCat.Fun.concrete_category {κ} ⟩ (
-                                    F
-                                    $₁ ◌ᵒᵖ₁ ⦃cV = cJ⦄ (
-                                        hom_of_le ⦃cX = cJ⦄ ⦃oX = to_preorder₁⦄ (
-                                          Extension.le_of_mem-Iio {ℓ, κ} ⦃cJ = cJ⦄ ⦃oJ = oJ⦄ j i hij
-                                            k hk))) ⟧⟨ TypeCat.Fun.fun_like ⦃cX = coded₁⦄
-                                              ⦃cY = (F.obj (k ᵒᵖ₀)).coded⦄ ⟩
-                                  val))
-                          (Extension.restrict-mem_sections ⦃cJ = cJ⦄ ⦃oJ = oJ⦄ F j val i hij)
+    pub functor-map : {X Y : ↥ (small_category_of_set h).obj} (a : ↥ (h.hom X Y))
+        → functor $₁ ⇑ a ≡ ⟦ CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = Y} ⟧ a
+    functor-map a = refl
 
-    pub mod Extension where
-      mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ where
-        instance abbrev pub coded {κ} :
-            {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} {d : WellOrderInductionData F} ⦃oJ'' : OrderBot J⦄
-            {val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier} {j : J}
-            → Coded (Extension d val₀ j)
-        coded {F} {j} =
-            by_fields (_ × (_ × (_ × _))) (λ s. (s.val, (s.map_zero', (s.map_succ', s.map_limit'))))
-              (λ t. record {
-                val = t.0;
-                map_zero' = t.1.0;
-                map_succ' = t.1.1.0;
-                map_limit' = t.1.1.1;
-              })
-              (λ _. Id.refl) ⦃c = Σ_coded ⦃a = (F.obj (record { unop = j })).coded⦄⦄
+    pub functor-obj : (a : ↥ h.obj) → functor.obj a ≡ ⟦ h.obj_equiv ⟧ a
+    functor-obj a = refl
 
-        mod _ {κ} ⦃oJ'' : OrderBot J⦄ {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
-            {d : WellOrderInductionData F} where
-          mod _ {val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier} {j : J} (e : Extension d val₀ j) where
-            pub map-zero : ⟦ F $₁ (hom_of_le (bot-le {a = j})) ᵒᵖ₁ ⟧ e.val ≡ val₀
-            map-zero =
-                let instance code₁ = (F.obj (Opposite.op oJ''.to_bot.bot)).coded in
-                out_eq e.map_zero'
+    -- Given `h : CoreSmallCategoryOfSet Ω₀ 𝒞`, the obvious functor
+    -- `SmallCategoryOfSet.small_category_elem_obj Ω₀ (small_category_of_set h)
+    -- ⥤ 𝒞` is fully faithful.
+    unfoldable pub fully_faithful_functor : Functor.FullyFaithful ⦃𝒞 = _⦄ functor
+    fully_faithful_functor = record {
+      preimage = λ X Y f. ⇑ (⟦ Equiv.symm (CoreSmallCategoryOfSet-hom_equiv h {X = X} {Y = Y}) ⟧ f);
+      map_preimage' = λ _ _ _. in_eq (simp Equiv.apply_symm_apply);
+      preimage_map' = λ _ _ _. in_eq (simp Equiv.symm_apply_apply);
+    }
 
-            pub map-succ : (i : J) (hi : i < j)
-                → ⟦ F $₁ (hom_of_le (Order.succ-le_of_lt hi)) ᵒᵖ₁ ⟧ e.val
-                  ≡ d.succ i
-                      (in_not (not-IsMax_iff.1 (∣ (j, hi) ∣₁)))
-                      (⟦ F $₁ (hom_of_le (le_of_lt hi)) ᵒᵖ₁ ⟧ e.val)
-            map-succ i hi =
-                let instance ci = (F.obj (Order.succ i ᵒᵖ₀)).coded in dec (e.map_succ' ⬝ i ⬝ hi)
+  mod _ {ℓ κ μ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+      (h : CoreSmallCategoryOfSet Ω₀ 𝒞) where
+    pub is_equivalence_elem_obj_small_category : Functor.IsEquivalence ⦃𝒞 = _⦄ (functor h)
+    unfolding Functor.ess_image
+    is_equivalence_elem_obj_small_category =
+        Functor.IsEquivalence.mk ⦃𝒞 = _⦄
+          (Functor.FullyFaithful.faithful ⦃𝒞 = _⦄ (fully_faithful_functor h))
+          (Functor.FullyFaithful.full ⦃𝒞 = _⦄ (fully_faithful_functor h))
+          (Functor.EssSurj.mk ⦃𝒞 = _⦄ λ Y.
+            obtain (Surjective.unfold (Equiv.surjective h.obj_equiv) Y) λ X e.
+              subst (λ y. El (Functor.ess_image ⦃𝒞 = _⦄ (functor h) y)) e
+                (in_ex X (Nonempty.intro (Iso.refl _ _))))
 
-            pub map-limit-restrict-mem_sections : (i : J) (hij : i ≤ j)
-                → ◌∈◌
-                    {α = (j : (Subtype λ (x : J). x ∈ᵖ Set.Iio i) ᵒᵖ)
-                      → ((op (Monotone.functor (OrderHom.monotone
-                                (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                            ⋙ F).obj
-                          j).carrier}
-                    (λ x.
-                      cases_op i
-                        (λ x.
-                          ((op (Monotone.functor (OrderHom.monotone
-                                  (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                              ⋙ F).obj
-                            x).carrier)
-                        x
-                        λ k hk. obj-cast_set_iio {a = F} (
-                          ⟦ F
-                              $₁ (hom_of_le {x = k} {y = j}
-                                  unfold Set Set.Iio ◌∈ᵖ◌ in le_trans (le_of_lt hk) hij) ᵒᵖ₁ ⟧
-                            e.val))
-                    (sections (
-                      op (Monotone.functor (OrderHom.monotone
-                        (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                      ⋙ F))
-            unfolding obj-cast_set_iio sections Set ◌∈ᵖ◌
-            map-limit-restrict-mem_sections i hij = in_all₃ λ a b f. in_eq (
-                rw
-                  (← map-comp_apply F _ _ ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃c_carrier = λ X. X.coded⦄ ⦃a = _⦄)
-                  refl)
+    -- Given `h : CoreSmallCategoryOfSet Ω₀ 𝒞`, the obvious functor
+    -- `SmallCategoryOfSet.small_category_elem_obj Ω₀ (small_category_of_set h)
+    -- ⥤ 𝒞` is an equivalence.
+    unfoldable pub equivalence :
+        SmallCategoryOfSet.small_category_elem_obj Ω₀ (small_category_of_set h) ≌ 𝒞
+    equivalence =
+        Functor.as_equivalence ⦃𝒞 = _⦄ (functor h) ⦃equF = is_equivalence_elem_obj_small_category⦄
 
-          pub map-limit :
-              {val₀ : (F.obj (record { unop = ⊥ₒ })).carrier} {j : J} (e : Extension d val₀ j)
-              (i : J) (hi : Order.IsSuccLimit i) (hij : i ≤ j)
-              → let instance cj = (F.obj (record { unop = j })).coded in
-                ⟦ F $₁ (hom_of_le hij) ᵒᵖ₁ ⟧ e.val
-                ≡ d.lift i
-                    (enc hi)
-                    (λ x.
-                        let instance cx = (F.obj (record { unop = x.unop.0 })).coded in
-                        obj-cast_set_iio {a = F} {h = x.unop.1} (
-                          ⟦ (TypeCat.Fun.concrete_category {κ}).hom
-                              (F.obj (record { unop = j }))
-                              (F.obj (record { unop = x.unop.0 }))
-                              (F.map
-                                (record { unop = j })
-                                (record { unop = x.unop.0 })
-                                ((hom_of_le
-                                  unfold Set Set.Iio ◌∈ᵖ◌ in
-                                    le_trans (le_of_lt x.unop.1) hij) ᵒᵖ₁)) ⟧
-                            e.val),
-                      map-limit-restrict-mem_sections e i hij)
-          map-limit e i hi hij =
-              let instance code₁ = (F.obj (i ᵒᵖ₀)).coded in out_eq (e.map_limit' ⬝ i ⬝ enc hi ⬝ hij)
+    -- Given `h : CoreSmallCategoryOfSet Ω₀ 𝒞`, the equivalence of categories
+    -- `SmallCategoryOfSet.small_category_elem_obj Ω₀ (small_category_of_set h)
+    -- ≌ 𝒞` is actually an isomorphism: it induces a bijection on the type of arrows.
+    unfoldable pub arrow_equiv :
+        Arrow (SmallCategoryOfSet.small_category_elem_obj Ω₀ (small_category_of_set h)) ≃ Arrow 𝒞
+    unfolding Bijectiveᵖ ◌∧ᵖ◌
+    arrow_equiv =
+        let instance ih = SmallCategoryOfSet.small_category_elem_obj Ω₀ (small_category_of_set h) in
+        let F = functor h in
+        Equiv.of_bijective (Functor.map_arrow F).obj (
+          in_and
+            (Injective.fold λ a b e.
+              obtain₂ ((Arrow.mk-eq-mk_iff (F $₁ Arrow.hom a) (F $₁ Arrow.hom b)).0 e) λ hX hY hf.
+                Arrow.ext
+                  (in_eq (Injective.unfold (Equiv.injective h.obj_equiv) _ _ (ap Arrow.left e)))
+                  (Injective.unfold (Equiv.injective h.obj_equiv) _ _ (ap Arrow.right e))
+                  (Functor.FullyFaithful.map_injective (fully_faithful_functor h) (
+                    rw (Functor.map-comp F, Functor.map-comp F, eq_to_hom-map F, eq_to_hom-map F)
+                      hf)))
+            (Surjective.fold λ b.
+              ∣ (Arrow.mk (⇑ (
+                    ⟦ Equiv.symm (
+                        CoreSmallCategoryOfSet-hom_equiv h
+                          {X = ⟦ Equiv.symm h.obj_equiv ⟧ (Arrow.left b)}
+                          {Y = ⟦ Equiv.symm h.obj_equiv ⟧ (Arrow.right b)}) ⟧
+                      (eq_to_hom (𝒞 ˢᵗ) (in_eq (Equiv.apply_symm_apply h.obj_equiv (Arrow.left b)))
+                        ≫ Arrow.hom b
+                        ≫ eq_to_hom (𝒞 ˢᵗ)
+                            (in_eq (sym (Equiv.apply_symm_apply h.obj_equiv (Arrow.right b))))))),
+                Arrow.ext (in_eq (Equiv.apply_symm_apply h.obj_equiv _))
+                  (Equiv.apply_symm_apply h.obj_equiv _)
+                  (Equiv.apply_symm_apply (CoreSmallCategoryOfSet-hom_equiv h) _)) ∣₁))
 
-          mod _ {val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier} {j : J} (e : Extension d val₀ j) {i : J}
-              (hij : i ≤ j) where
-            pub of_le-restrict-mem_sections : (i' : J) (hij' : i' ≤ i)
-                → ◌∈◌
-                    {α = (j : (Subtype λ (x : J). x ∈ᵖ Set.Iio i') ᵒᵖ)
-                      → ((op (Monotone.functor (OrderHom.monotone
-                                (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i')))
-                            ⋙ F).obj
-                          j).carrier}
-                    (λ x.
-                      cases_op i'
-                        (λ x.
-                          ((op (Monotone.functor (OrderHom.monotone
-                                  (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i')))
-                              ⋙ F).obj
-                            x).carrier)
-                        x
-                        λ k hk. obj-cast_set_iio {a = F} (
-                          ⟦ F
-                              $₁ (hom_of_le {x = k} {y = i}
-                                  unfold Set Set.Iio ◌∈ᵖ◌ in le_trans (le_of_lt hk) hij') ᵒᵖ₁ ⟧
-                            (⟦ F $₁ (hom_of_le hij) ᵒᵖ₁ ⟧ e.val)))
-                    (sections (
-                      op (Monotone.functor (OrderHom.monotone
-                        (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i')))
-                      ⋙ F))
-            unfolding obj-cast_set_iio sections Set ◌∈ᵖ◌
-            of_le-restrict-mem_sections i' hij' = in_all₃ λ a b f. in_eq (
-                rw
-                  (← map-comp_apply F _ _ ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃c_carrier = λ X. X.coded⦄ ⦃a = _⦄,
-                    ← map-comp_apply F _ _ ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃c_carrier = λ X. X.coded⦄ ⦃a = _⦄,
-                    ← map-comp_apply F _ _ ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃c_carrier = λ X. X.coded⦄ ⦃a = _⦄)
-                  refl)
+pub mod SmallCategoryOfSet where
+  pub exists_Equivalence {ℓ κ μ} :
+      (Ω₀ : Type ℓ) ⦃cΩ₀ : Coded Ω₀⦄ (C : Type κ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+      (h₁ : Cardinal.lift {κ, ℓ} (♯ᶜ C) ≤ Cardinal.lift {ℓ, κ} (♯ᶜ Ω₀))
+      (h₂ : (X Y : C) → Cardinal.lift {μ, ℓ} (♯ᶜ (X ⟶⟨ 𝒞 ⟩ Y)) ≤ Cardinal.lift {ℓ, μ} (♯ᶜ Ω₀))
+      → ∃ λ (h : SmallCategoryOfSet Ω₀). Nonempty (small_category_elem_obj Ω₀ h ≌ 𝒞)
+  exists_Equivalence Ω₀ C ⦃𝒞⦄ h₁ h₂ =
+      let f = Nonempty.some (Cardinal.lift-mk-le'.0 h₁) in
+      let e = Equiv.symm (Equiv.of_injective ⟦ f ⟧ (Embedding.injective f)) in
+      let g : (X Y : ↥ Set.range ⟦ f ⟧) → (⟦ e ⟧ X ⟶⟨ 𝒞 ⟩ ⟦ e ⟧ Y) ↪ Ω₀ =
+        λ X Y. Nonempty.some (Cardinal.lift-mk-le'.0 (h₂ (⟦ e ⟧ X) (⟦ e ⟧ Y))) in
+      let c : CoreSmallCategoryOfSet Ω₀ 𝒞 = record {
+        obj = Set.range ⟦ f ⟧;
+        hom = λ X Y. Set.range ⟦ g X Y ⟧;
+        obj_equiv = e;
+        hom_equiv = λ x y. Equiv.symm (Equiv.of_injective ⟦ g x y ⟧ (Embedding.injective (g x y)));
+      } in
+      ∣ (CoreSmallCategoryOfSet.small_category_of_set c,
+        Nonempty.intro (CoreSmallCategoryOfSet.equivalence c)) ∣₁
 
-            pub of_le-map-limit : El (
-                ∀₃ᵖ λ (k : J) (hi : El (Order.IsSuccLimitᵖ k)) (hij' : k ≤ i).
-                  ⟦ F $₁ (hom_of_le hij') ᵒᵖ₁ ⟧ (⟦ F $₁ (hom_of_le hij) ᵒᵖ₁ ⟧ e.val)
-                  ≡ᵖ d.lift k hi
-                      (λ x.
-                          cases_op k
-                            (λ x.
-                              ((op (Monotone.functor (OrderHom.monotone
-                                      (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio k)))
-                                  ⋙ F).obj
-                                x).carrier)
-                            x
-                            λ k hk. obj-cast_set_iio {a = F} (
-                              ⟦ F
-                                  $₁ (hom_of_le {x = k} {y = i}
-                                      unfold Set Set.Iio ◌∈ᵖ◌ in le_trans (le_of_lt hk) hij') ᵒᵖ₁ ⟧
-                                (⟦ F $₁ (hom_of_le hij) ᵒᵖ₁ ⟧ e.val)),
-                        of_le-restrict-mem_sections k hij'))
-            of_le-map-limit = in_all₃ λ k hk hki. in_eq (
-                sym (cap hij hki e.val)
-                ∙ out_eq ⦃c = (F.obj (k ᵒᵖ₀)).coded⦄ (e.map_limit' ⬝ k ⬝ hk ⬝ le_trans hki hij)
-                ∙ ap (d.lift k hk)
-                    let instance ci = cf k in
-                      Subtype.ext (
-                        fun_ext λ x. ap (obj-cast_set_iio {a = F}) (
-                          cap hij (le_trans (le_of_lt unfold Set Set.Iio ◌∈ᵖ◌ in x.unop.1) hki)
-                            e.val)))
-              where
-                cf : (i : J) (x : ◌ᵒᵖ (Subtype λ (x : J). x ∈ᵖ Set.Iio i))
-                    → Coded
-                        ((op (Monotone.functor (OrderHom.monotone
-                                (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                            ⋙ F).obj
-                          x).carrier
-                cf i x =
-                    ((op (Monotone.functor (OrderHom.monotone
-                            (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                        ⋙ F).obj
-                      x).coded
+-- Index set of a representative set of all categories `C` which satisfy
+-- `HasCardinalLt C κ`, see `SmallCategoryCardinalLt.CategoryFamily`.
+-- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+abbrev pub SmallCategoryCardinalLt {ℓ} : (κ : Cardinal {ℓ}) → Type ℓ
+SmallCategoryCardinalLt κ = Subtype λ (S : SmallCategoryOfSet (Ordinal.ToType (Cardinal.ord κ))).
+    let instance iS =
+      SmallCategoryOfSet.small_category_elem_obj (Ordinal.ToType (Cardinal.ord κ)) S in
+    HasCardinalLtᵖ (Arrow ⌜ ↥ S.obj ⌝ₛ) κ
 
-                cap : {a b c : J} (p : b ≤ a) (q : c ≤ b) (x : (F.obj (a ᵒᵖ₀)).carrier)
-                    → ⟦ F $₁ hom_of_le (le_trans q p) ᵒᵖ₁ ⟧ x
-                      ≡ ⟦ F $₁ hom_of_le q ᵒᵖ₁ ⟧ (⟦ F $₁ hom_of_le p ᵒᵖ₁ ⟧ x)
-                cap p q x =
-                    unfold CategoryStruct-comp DFunLike.coe in
-                    ap (λ f. ⟦ f ⟧ x) (map-comp F (hom_of_le p ᵒᵖ₁) (hom_of_le q ᵒᵖ₁))
+pub mod SmallCategoryCardinalLt where
+  abbrev pub coded {ℓ} : {κ : Cardinal {ℓ}} → Coded (SmallCategoryCardinalLt κ)
+  coded = Subtype.coded
 
-            -- An element in `Extension d val₀ j` induces an element in
-            -- `Extension d val₀ i` when `i ≤ j`.
-            unfoldable pub of_le : Extension d val₀ i
-            of_le = record {
-              val = ⟦ F $₁ hom_of_le hij ᵒᵖ₁ ⟧ e.val;
-              map_zero' =
-                  let instance code₁ =
-                    (F.obj (
-                      ⊥ₒ {α = J}
-                        ⦃botα = OrderBot-to_bot {α = J}
-                          ⦃leα = Preorder-to_le {α = J}
-                            ⦃i = PartialOrder-to_preorder {α = J}
-                              ⦃i = oJ.to_partial_order⦄⦄⦄⦄ ᵒᵖ₀)).coded in
-                  in_eq (rw comp (out_eq e.map_zero'));
-              map_succ' = in_all₂ λ k hk. in_eq (
-                  comp
-                  ∙ out_eq
-                      ⦃c = (F.obj (
-                        Order.succ ⦃oα = PartialOrder-to_preorder {α = J} ⦃i = oJ.to_partial_order⦄⦄
-                          k ᵒᵖ₀)).coded⦄
-                      (e.map_succ' ⬝ k ⬝ lt_of_lt_of_le hk hij)
-                  ∙ ap (d.succ k _) (sym comp));
-              map_limit' = of_le-map-limit;
-            }
-              where
-                comp : {a b c : J} {h1 : a ≤ b} {h2 : b ≤ c} {x : (F.obj (c ᵒᵖ₀)).carrier}
-                    → ⟦ F $₁ hom_of_le h1 ᵒᵖ₁ ⟧ (⟦ F $₁ hom_of_le h2 ᵒᵖ₁ ⟧ x)
-                      ≡ ⟦ F $₁ hom_of_le (le_trans h1 h2) ᵒᵖ₁ ⟧ x
-                comp {h1} {h2} {x} =
-                    rw
-                      (← types-comp_apply ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = _⦄ (F $₁ hom_of_le h2 ᵒᵖ₁)
-                          (F $₁ hom_of_le h1 ᵒᵖ₁) x,
-                        ← map-comp F, ← op-comp, hom_of_le-comp h1 h2)
+  -- Given a cardinal `κ`, this is a representative family of all categories `C`
+  -- such that `HasCardinalLt C κ`.
+  abbrev pub CategoryFamily {ℓ} : (κ : Cardinal {ℓ}) (S : SmallCategoryCardinalLt κ) → Type ℓ
+  CategoryFamily κ S = ↥ S.0.obj
 
-            pub of_le-val : of_le.val ≡ ⟦ F $₁ (hom_of_le hij) ᵒᵖ₁ ⟧ e.val
-            unfolding DFunLike.coe of_le
-            of_le-val = refl
+  pub mod CategoryFamily where
+    abbrev pub coded {ℓ} :
+        {κ : Cardinal {ℓ}} {S : SmallCategoryCardinalLt κ} → Coded (CategoryFamily κ S)
+    coded = Set.Elem.coded
 
-          pub val_injective :
-              {val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier} {j : J} {e e' : Extension d val₀ j}
-              (h : e.val ≡ e'.val)
-              → e ≡ e'
-          val_injective {val₀} {j} {e} h = λ i. mk (h i) λ k. conn_and h i k
-            where
-              mk : (v' : (F.obj (Opposite.op j)).carrier) → e.val ≡ v' → Extension d val₀ j
-              mk v' p = record {
-                val = v';
-                map_zero' = rw (← p) e.map_zero';
-                map_succ' = rw (← p) e.map_succ';
-                map_limit' = grind only (p, e.map_limit');
-              }
+  pub has_cardinal_lt {ℓ} : (κ : Cardinal {ℓ}) (S : SmallCategoryCardinalLt κ)
+      → let instance iS =
+          SmallCategoryOfSet.small_category_elem_obj (Ordinal.ToType (Cardinal.ord κ)) S.0 in
+        HasCardinalLt (Arrow ⌜ CategoryFamily κ S ⌝ₛ) κ
+  has_cardinal_lt κ S = S.1
 
-      mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄
-          ⦃oJ'' : OrderBot J⦄ ⦃wflJ : WellFoundedLt J⦄ {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
-          {d : WellOrderInductionData F} {val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier} where
-        instance pub subsingleton : (j : J) → Subsingleton (Extension d val₀ j)
-        unfolding CategoryStruct-id DFunLike.coe of_le obj-cast_set_iio Set Set.Iio ◌∈ᵖ◌
-        subsingleton j = dec (
-            SuccOrder.limit_rec_on j {motive = λ k. El (Subsingletonᵖ (Extension d val₀ k))}
-              (λ a ha. enc (
-                subst (λ k. Subsingleton (Extension d val₀ k)) (sym (IsMin.iff_eq-bot.0 ha))
-                  (Subsingleton.intro λ p q. in_eq (val_injective (z p ∙ sym (z q))))))
-              (λ a ha ih. enc (s a ha (dec ih))) λ a ha ih. enc (l a ha λ b hb. dec (ih b hb)))
-          where
-            i : {k : J} (h : k ≤ k) (x : (F.obj (k ᵒᵖ₀)).carrier) → ⟦ F $₁ hom_of_le h ᵒᵖ₁ ⟧ x ≡ x
-            i {k} h x =
-                let instance c = (F.obj (k ᵒᵖ₀)).coded in
-                types_congr_hom (map-id F (k ᵒᵖ₀)) x ∙ types-id_apply _ x
-
-            z : (e : Extension d val₀ ⊥ₒ) → e.val ≡ val₀
-            z e = sym (i bot-le e.val) ∙ map-zero e
-
-            v : {b k : J} (h : b ≤ k)
-                → Subsingleton (Extension d val₀ b)
-                → (p q : Extension d val₀ k)
-                → ⟦ F $₁ hom_of_le h ᵒᵖ₁ ⟧ p.val ≡ ⟦ F $₁ hom_of_le h ᵒᵖ₁ ⟧ q.val
-            v h t p q = ap (λ e. e.val) (out_eq (t.all_eq' (of_le p h) (of_le q h)))
-
-            s : (a : J)
-                → El (¬ᵖ IsMaxᵖ a)
-                → Subsingleton (Extension d val₀ a)
-                → Subsingleton (Extension d val₀ (Order.succ a))
-            s a ha ih =
-                let hi = Order.lt-succ_of_not-IsMax (out_not ha) in
-                Subsingleton.intro λ p q. in_eq (val_injective (
-                    sym (i _ p.val)
-                    ∙ map-succ p a hi
-                    ∙ ap (d.succ a _) (v (le_of_lt hi) ih p q)
-                    ∙ sym (map-succ q a hi)
-                    ∙ i _ q.val))
-
-            l : (a : J)
-                → El (Order.IsSuccLimitᵖ a)
-                → ((b : J) → b < a → Subsingleton (Extension d val₀ b))
-                → Subsingleton (Extension d val₀ a)
-            l a ha ih = Subsingleton.intro λ p q. in_eq (val_injective (
-                  sym (i _ p.val)
-                  ∙ map-limit p a (dec ha) (le_refl a)
-                  ∙ ap (d.lift a _) (
-                      sections_ext_iff.1
-                        λ x. let h : x.unop.0 < a = x.unop.1 in v (le_of_lt h) (ih _ h) p q)
-                  ∙ sym (map-limit q a (dec ha) (le_refl a))
-                  ∙ i _ q.val))
-
-        pub compatibility :
-            {j : J} (e : Extension d val₀ j) {i : J} (e' : Extension d val₀ i) (h : i ≤ j)
-            → ⟦ F $₁ (hom_of_le h) ᵒᵖ₁ ⟧ e.val ≡ e'.val
-        unfolding of_le
-        compatibility e e' h = rw (Subsingleton.elim e' (of_le e h))
-
-    from Extension use coded as Extension-coded, subsingleton as Extension-subsingleton
-
-    pub mod Extension where
-      -- The obvious element in `Extension d val₀ ⊥ₒ`.
-      unfoldable pub zero {ℓ κ} :
-          {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄
-          {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (d : WellOrderInductionData F) ⦃oJ'' : OrderBot J⦄
-          (val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier)
-          → Extension d val₀ ⊥ₒ
-      zero {F} d val₀ = record {
-        val = val₀;
-        map_zero' =
-            let instance coJ' = (F.obj (⊥ₒ ᵒᵖ₀)).coded in
-            in_eq (
-              types_congr_hom (map-id F (⊥ₒ ᵒᵖ₀)) val₀
-              ∙ CategoryTheory.id_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category {κ}⦄ {X = F.obj (⊥ₒ ᵒᵖ₀)} val₀);
-        map_succ' = in_all₂ λ i hi. absurd (not-lt-bot hi);
-        map_limit' = in_all₃ λ i hi hij. absurd (
-            Order.IsSuccLimit.not-IsMin (dec hi)
-              (subst (λ x. IsMin x) (sym ((le-bot_iff).0 hij)) IsMin.bot));
-      }
-
-      mod _ {ℓ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ where
-        pub zero-val {κ} :
-            {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (d : WellOrderInductionData F) ⦃oJ'' : OrderBot J⦄
-            (val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier)
-            → (zero d val₀).val ≡ val₀
-        unfolding zero
-        zero-val d val₀ = refl
-
-        mod _ {κ} ⦃oJ'' : OrderBot J⦄ {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} {d : WellOrderInductionData F}
-            {val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier} {j : J} (e : Extension d val₀ j)
-            (hj : ¬ IsMax j) where
-          pub succ-map-succ : (i : J) (hi : i < Order.succ j)
-              → ⟦ F $₁ (hom_of_le (Order.succ-le_of_lt hi)) ᵒᵖ₁ ⟧ (d.succ j (in_not hj) e.val)
-                ≐ d.succ i
-                    (in_not (not-IsMax_iff.1 (∣ (Order.succ j, hi) ∣₁)))
-                    (⟦ F $₁ (hom_of_le (le_of_lt hi)) ᵒᵖ₁ ⟧ (d.succ j (in_not hj) e.val))
-          unfolding DFunLike.coe
-          succ-map-succ i hi =
-              let instance ci = (F.obj (Order.succ i ᵒᵖ₀)).coded in
-              let s = d.succ j (in_not hj) e.val in
-              or_elim (lt-or-eq_of_le ((Order.lt-succ_iff_of_not-IsMax hj).0 hi))
-                (λ hij. in_eq (
-                  c (Order.succ-le_of_lt hij) (Order.succ-le_of_lt hi)
-                  ∙ map-succ e i hij
-                  ∙ ap (d.succ i _) (sym (c (le_of_lt hij) (le_of_lt hi)))))
-                λ h.
-                  let x : (p : i < Order.succ j)
-                      → ⟦ F $₁ hom_of_le (Order.succ-le_of_lt p) ᵒᵖ₁ ⟧ s
-                        ≡ d.succ i (in_not (not-IsMax_iff.1 (∣ (Order.succ j, p) ∣₁)))
-                            (⟦ F $₁ hom_of_le (le_of_lt p) ᵒᵖ₁ ⟧ s) =
-                    rw h λ p.
-                      idm _ s
-                      ∙ sym (
-                          ap (d.succ j _) (Functor.WellOrderInductionData.map-succ d j hj e.val)) in
-                  in_eq (x hi)
-            where
-              c : {x : J} (h : x ≤ j) (l : x ≤ Order.succ j)
-                  → let instance ci = (F.obj (x ᵒᵖ₀)).coded in
-                    ⟦ F $₁ hom_of_le l ᵒᵖ₁ ⟧ (d.succ j (in_not hj) e.val)
-                    ≡ ⟦ F $₁ hom_of_le h ᵒᵖ₁ ⟧ e.val
-              c h l =
-                  let instance ioJ = (Preorder.small_category J).to_category_struct in
-                  let k = Order.le-succ j in
-                  let p : hom_of_le l ≡ hom_of_le h ≫ hom_of_le k = sym (hom_of_le-comp h k) in
-                  rw (p, op-comp {f = hom_of_le h} {g = hom_of_le k}, map-comp _)
-                    unfold CategoryStruct-comp in
-                      ap (λ y. ⟦ F $₁ hom_of_le h ᵒᵖ₁ ⟧ y)
-                        (Functor.WellOrderInductionData.map-succ d j hj e.val)
-
-              idm :
-                  {k : J} (h : k ≤ k) (x : (F.obj (k ᵒᵖ₀)).carrier) → ⟦ F $₁ hom_of_le h ᵒᵖ₁ ⟧ x ≡ x
-              idm {k} h x =
-                  let instance c₁ = (F.obj (k ᵒᵖ₀)).coded in
-                  unfold CategoryStruct-id in types_congr_hom (map-id F _) x
-
-          pub succ-restrict-succ-mem_sections : (i : J) (hij : i ≤ Order.succ j)
-              → ◌∈◌
-                  {α = (j : (Subtype λ (x : J). x ∈ᵖ Set.Iio i) ᵒᵖ)
-                    → ((op (Monotone.functor (OrderHom.monotone
-                              (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                          ⋙ F).obj
-                        j).carrier}
-                  (λ x.
-                    cases_op i
-                      (λ x.
-                        ((op (Monotone.functor (OrderHom.monotone
-                                (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                            ⋙ F).obj
-                          x).carrier)
-                      x
-                      λ k hk. obj-cast_set_iio {a = F} (
-                        ⟦ F
-                            $₁ (hom_of_le {x = k} {y = Order.succ j}
-                                unfold Set Set.Iio ◌∈ᵖ◌ in le_trans (le_of_lt hk) hij) ᵒᵖ₁ ⟧
-                          (d.succ j (in_not hj) e.val)))
-                  (sections (
-                    op (Monotone.functor (OrderHom.monotone
-                      (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                    ⋙ F))
-          unfolding obj-cast_set_iio sections Set ◌∈ᵖ◌
-          succ-restrict-succ-mem_sections i hij = in_all₃ λ a b f. in_eq (
-              rw
-                (← map-comp_apply F _ _ ⦃cF = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃c_carrier = λ X. X.coded⦄ ⦃a = _⦄)
-                refl)
-
-          pub succ-map-limit : El (
-              ∀₃ᵖ λ (i : J) (hi : El (Order.IsSuccLimitᵖ i)) (hij : i ≤ Order.succ j).
-                ⟦ F $₁ (hom_of_le hij) ᵒᵖ₁ ⟧ (d.succ j (in_not hj) e.val)
-                ≡ᵖ d.lift i hi
-                    (λ x.
-                        cases_op i
-                          (λ x.
-                            ((op (Monotone.functor (OrderHom.monotone
-                                    (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                                ⋙ F).obj
-                              x).carrier)
-                          x
-                          λ k hk. obj-cast_set_iio {a = F} (
-                            ⟦ F
-                                $₁ (hom_of_le {x = k} {y = Order.succ j}
-                                    unfold Set Set.Iio ◌∈ᵖ◌ in le_trans (le_of_lt hk) hij) ᵒᵖ₁ ⟧
-                              (d.succ j (in_not hj) e.val)),
-                      succ-restrict-succ-mem_sections i hij))
-          succ-map-limit = in_all₃ λ i hi hij.
-              let h' : i ≤ j =
-                or_elim (lt-or-eq_of_le hij) (Order.lt-succ_iff_of_not-IsMax hj).0 λ p.
-                  absurd (hj (Order.IsSuccLimit.is_max (subst Order.IsSuccLimit p (dec hi)))) in
-              in_eq (
-                sc h'
-                ∙ out_eq ⦃c = (F.obj (i ᵒᵖ₀)).coded⦄ (e.map_limit' ⬝ i ⬝ hi ⬝ h')
-                ∙ ap (d.lift i hi)
-                    let instance ci = cf i in
-                      Subtype.ext (
-                        fun_ext λ x.
-                          ap (obj-cast_set_iio {a = F}) (
-                            sym (sc (le_trans (le_of_lt unfold Set Set.Iio ◌∈ᵖ◌ in x.unop.1) h')))))
-            where
-              cf : (i : J) (x : ◌ᵒᵖ (Subtype λ (x : J). x ∈ᵖ Set.Iio i))
-                  → Coded
-                      ((op (Monotone.functor (OrderHom.monotone
-                              (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                          ⋙ F).obj
-                        x).carrier
-              cf i x =
-                  ((op (Monotone.functor (OrderHom.monotone
-                          (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                      ⋙ F).obj
-                    x).coded
-
-              ms : ⟦ F $₁ hom_of_le (Order.le-succ j) ᵒᵖ₁ ⟧ (d.succ j (in_not hj) e.val) ≡ e.val
-              ms = out_eq ⦃c = (F.obj (j ᵒᵖ₀)).coded⦄ (d.map_succ' j hj e.val)
-
-              cap : {a b c : J} (p : b ≤ a) (q : c ≤ b) (x : (F.obj (a ᵒᵖ₀)).carrier)
-                  → ⟦ F $₁ hom_of_le (le_trans q p) ᵒᵖ₁ ⟧ x
-                    ≡ ⟦ F $₁ hom_of_le q ᵒᵖ₁ ⟧ (⟦ F $₁ hom_of_le p ᵒᵖ₁ ⟧ x)
-              cap p q x =
-                  unfold CategoryStruct-comp DFunLike.coe in
-                  ap (λ f. ⟦ f ⟧ x) (map-comp F (hom_of_le p ᵒᵖ₁) (hom_of_le q ᵒᵖ₁))
-
-              sc : {c : J} (q : c ≤ j)
-                  → ⟦ F $₁ hom_of_le (le_trans q (Order.le-succ j)) ᵒᵖ₁ ⟧
-                      (d.succ j (in_not hj) e.val)
-                    ≡ ⟦ F $₁ hom_of_le q ᵒᵖ₁ ⟧ e.val
-              sc q =
-                  cap (Order.le-succ j) q (d.succ j (in_not hj) e.val)
-                  ∙ ap (λ y. ⟦ F $₁ hom_of_le q ᵒᵖ₁ ⟧ y) ms
-
-          -- The element in `Extension d val₀ (Order.succ j)` obtained by
-          -- extending an element in `Extension d val₀ j` when `j` is not
-          -- maximal.
-          unfoldable pub succ : Extension d val₀ (Order.succ j)
-          succ = record {
-            val = d.succ j (in_not hj) e.val;
-            map_zero' =
-                let instance code₂ =
-                  (F.obj (
-                    ⊥ₒ {α = J}
-                      ⦃botα = OrderBot-to_bot {α = J}
-                        ⦃leα = Preorder-to_le {α = J}
-                          ⦃i = PartialOrder-to_preorder {α = J}
-                            ⦃i = oJ.to_partial_order⦄⦄⦄⦄ ᵒᵖ₀)).coded in
-                let instance code₁ = (F.obj (j ᵒᵖ₀)).coded in
-                in_eq (
-                  rw (← types-comp_apply, ← map-comp F, ← op-comp, hom_of_le-comp) at
-                    (ap ⟦ F $₁ hom_of_le (bot-le {a = j}) ᵒᵖ₁ ⟧ (out_eq (d.map_succ' j hj e.val))
-                      ∙ out_eq e.map_zero'));
-            map_succ' = enc ⦃d = Π_encodes ⦃a = λ _. Π_proof_encodes⦄⦄ succ-map-succ;
-            map_limit' = succ-map-limit;
-          }
-
-      unfoldable abbrev pub limit-cast {ℓ κ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄
-          {a : ⌜ α ⌝ₛ ᵒᵖᶜ ⥤ mathlib.CategoryTheory.Types.Basic.types {κ}} {b c : α}
-          {h : c ∈ Set.Iio b} (x : (a.obj (c ᵒᵖ₀)).carrier)
-          → ((op (Monotone.functor (OrderHom.monotone
-                    (OrderHom.Subtype-val λ (x : α). x ∈ᵖ Set.Iio b)))
-                ⋙ a).obj
-              ((c, h) ᵒᵖ₀)).carrier
-      unfolding DFunLike.coe OrderHom.Subtype-val
-      limit-cast x = x
-
-      pub limit-cast-val-compatible {ℓ κ} :
-          {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ ⦃oJ'' : OrderBot J⦄
-          ⦃wflJ : WellFoundedLt J⦄ {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} {d : WellOrderInductionData F}
-          {val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier} (j : J) (e : (i : J) → i < j → Extension d val₀ i)
-          (j' j'' : (Subtype λ (x : J). x ∈ᵖ Set.Iio j) ᵒᵖ) (f : j' ⟶ₛ j'')
-          → ⟦ (op (Monotone.functor (OrderHom.monotone
-                      (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio j)))
-                  ⋙ F)
-                $₁ f ⟧
-              (limit-cast {a = F} (e j'.unop.0 unfold Set Set.Iio ◌∈ᵖ◌ in j'.unop.1).val)
-            ≐ limit-cast {a = F} (e j''.unop.0 unfold Set Set.Iio ◌∈ᵖ◌ in j''.unop.1).val
-      unfolding DFunLike.coe OrderHom.Subtype-val Set Set.Iio ◌∈ᵖ◌
-      limit-cast-val-compatible {J} j e j' j'' f = in_eq (
-          compatibility (e j'.unop.0 j'.unop.1) (e j''.unop.0 j''.unop.1) (
-            Monotone.unfold (OrderHom.monotone (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio j))
-              j''.unop j'.unop (Quiver.Hom-le (◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f))))
-
-      unfoldable abbrev pub limit-cast_obj {ℓ κ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a : ⌜ α ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} {b c : α}
-          {h : c ∈ Set.Iio b} (x : (a.obj (c ᵒᵖ₀)).carrier)
-          → ((op (Monotone.functor (OrderHom.monotone (OrderHom.Subtype-val (◌∈ᵖ Set.Iio b))))
-                ⋙ a).obj
-              ((c, h) ᵒᵖ₀)).carrier
-      unfolding DFunLike.coe OrderHom.Subtype-val
-      limit-cast_obj x = x
-
-      mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄
-          ⦃oJ'' : OrderBot J⦄ ⦃wflJ : WellFoundedLt J⦄ {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
-          {d : WellOrderInductionData F} {val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier} where
-        pub limit-map_refl :
-            (k : J) (h : k ≤ k) (x : (F.obj (k ᵒᵖ₀)).carrier) → ⟦ F $₁ (hom_of_le h) ᵒᵖ₁ ⟧ x ≡ x
-        unfolding CategoryStruct-id DFunLike.coe
-        limit-map_refl k h x =
-            let instance c = (F.obj (k ᵒᵖ₀)).coded in
-            let p : F $₁ hom_of_le h ᵒᵖ₁ ≡ F $₁ 𝟙⟨ ⌜ J ⌝ₛ ᵒᵖᶜ ⟩ (k ᵒᵖ₀) = refl in
-            types_congr_hom (p ∙ map-id F (k ᵒᵖ₀)) x
-
-        -- `d.lift` agrees on sections that agree pointwise
-        pub limit-lift_congr :
-            (i : J) (hi : El (Order.IsSuccLimitᵖ i))
-            (x y : ↥ (
-              sections (
-                op (Monotone.functor (OrderHom.monotone
-                  (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio i)))
-                ⋙ F)))
-            → ((k : (Subtype λ (x : J). x ∈ᵖ Set.Iio i) ᵒᵖ) → x.0 k ≡ y.0 k)
-            → d.lift i hi x ≡ d.lift i hi y
-        limit-lift_congr i hi x y h = ap (d.lift i hi) (sections_ext_iff.1 h)
-
-        -- When `j` is a limit element, this is the extension to
-        -- `Extension d val₀ j` of a family of elements in
-        -- `Extension d val₀ i` for all `i < j`.
-        unfoldable pub limit :
-            (j : J) (hj : Order.IsSuccLimit j) (e : (i : J) → i < j → Extension d val₀ i)
-            → Extension d val₀ j
-        unfolding DFunLike.coe obj-cast_set sections OrderHom.Subtype-val Set Set.Iio ◌∈ᵖ◌
-        limit j hj e = record {
-          val =
-              d.lift j (enc hj)
-                (λ x.
-                    limit-cast_obj {a = F} {b = j} {c = x.unop.0} {h = x.unop.1}
-                      (e x.unop.0 x.unop.1).val,
-                  enc (limit-cast-val-compatible j e));
-          map_zero' =
-              let hb = Order.IsSuccLimit.bot-lt hj in
-              in_eq (
-                map-lift d j hj _ ⊥ₒ hb
-                ∙ sym (limit-map_refl ⊥ₒ (le_refl _) (e ⊥ₒ hb).val)
-                ∙ map-zero (e ⊥ₒ hb));
-          map_succ' = in_all₂ λ i hi.
-              let hs = (Order.IsSuccLimit.succ-lt_iff hj).1 hi in
-              in_eq (
-                map-lift d j hj _ (Order.succ i) hs
-                ∙ sym (limit-map_refl (Order.succ i) (le_refl _) (e (Order.succ i) hs).val)
-                ∙ out_eq ⦃c = (F.obj (Order.succ i ᵒᵖ₀)).coded⦄ (
-                    (e (Order.succ i) hs).map_succ'
-                    ⬝ i
-                    ⬝ Order.lt-succ_of_not-IsMax (not-IsMax_iff.1 (∣ (j, hi) ∣₁)))
-                ∙ ap (d.succ i _) (
-                    compatibility (e (Order.succ i) hs) (e i hi) (Order.le-succ i)
-                    ∙ sym (map-lift d j hj _ i hi)));
-          map_limit' =
-              let L =
-                d.lift j (enc hj)
-                  (λ x.
-                      limit-cast_obj {a = F} {b = j} {c = x.unop.0} {h = x.unop.1}
-                        (e x.unop.0 x.unop.1).val,
-                    enc (limit-cast-val-compatible j e)) in
-              in_all₃ λ i hi hij.
-                or_elim (lt-or-eq_of_le hij)
-                  (λ hlt. in_eq (
-                    map-lift d j hj _ i hlt
-                    ∙ sym (limit-map_refl i (le_refl i) (e i hlt).val)
-                    ∙ out_eq ⦃c = (F.obj (i ᵒᵖ₀)).coded⦄ ((e i hlt).map_limit' ⬝ i ⬝ hi ⬝ le_refl i)
-                    ∙ (limit-lift_congr i hi _ _ λ x.
-                        compatibility (e i hlt) (e x.unop.0 (lt_trans x.unop.1 hlt))
-                          (le_of_lt x.unop.1)
-                        ∙ sym (map-lift d j hj _ x.unop.0 (lt_trans x.unop.1 hlt)))))
-                  -- the case i = j: prove it at j and transport along i ≡ j
-                  λ h. in_eq (
-                    subst
-                      (λ (k : J).
-                        (hk : El (Order.IsSuccLimitᵖ k)) (hkj : k ≤ j)
-                        → ⟦ F $₁ (hom_of_le hkj) ᵒᵖ₁ ⟧ L
-                          ≡ d.lift k hk
-                              (λ x. ⟦ F $₁ (hom_of_le (le_trans (le_of_lt x.unop.1) hkj)) ᵒᵖ₁ ⟧ L,
-                                restrict-mem_sections F j L k hkj))
-                      (sym h)
-                      (λ hk hkj.
-                        limit-map_refl j hkj L
-                        ∙ (limit-lift_congr j hk _ _
-                            λ x. sym (map-lift d j hj _ x.unop.0 x.unop.1)))
-                      hi hij);
-        }
-
-        instance pub nonempty : (j : J) → Nonempty (Extension d val₀ j)
-        nonempty j =
-            SuccOrder.limit_rec_on j {motive = λ k. Nonempty (Extension d val₀ k)}
-              (λ i hi. rw (IsMin.iff_eq-bot.0 hi) (Nonempty.intro (zero d val₀)))
-              (λ i hi h. Nonempty.intro (succ (Nonempty.some h) (out_not hi)))
-              λ i hi h. Nonempty.intro (limit i (dec hi) λ l hl. Nonempty.some (h l hl))
-
-        instance abbrev pub unique : (j : J) → Unique (Extension d val₀ j)
-        unique j = unique_of_subsingleton (Nonempty.some (nonempty j))
-
-    from Extension use nonempty as Extension-nonempty, unique as Extension-unique
-
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄
-        {F : ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (d : WellOrderInductionData F) ⦃oJ'' : OrderBot J⦄
-        ⦃wflJ : WellFoundedLt J⦄ where
-      -- When `J` is a well-ordered type, `F : 𝒥 ᵒᵖᶜ ⥤ Type κ`, and
-      -- `d : WellOrderInductionData F`, this is the section of `F` that is determined by
-      -- `val₀ : F.obj (op ⊥ₒ)`
-      unfoldable pub sections_mk : (val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier) → ↥ (sections F)
-      sections_mk val₀ = (λ j. (default {α = Extension d val₀ j.unop}).val,
-          unfold sections Set ◌∈ᵖ◌ in
-            in_all₃ λ _ _ f. in_eq (
-              Extension.compatibility {d = d} {val₀ = val₀} default default
-                (⇓ (⇓ f).unop).lower.down))
-
-      pub sections_mk-val-op-bot :
-          (val₀ : (F.obj (⊥ₒ ᵒᵖ₀)).carrier) → (sections_mk val₀).0 (⊥ₒ ᵒᵖ₀) ≡ val₀
-      unfolding CategoryStruct-id DFunLike.coe sections_mk
-      sections_mk-val-op-bot val₀ =
-          let instance c = (F.obj (⊥ₒ ᵒᵖ₀)).coded in
-          let e = default {α = Extension d val₀ ⊥ₒ} in
-          sym (types_congr_hom (map-id F (⊥ₒ ᵒᵖ₀)) e.val) ∙ Extension.map-zero e
-
-      pub surjective :
-          Surjective
-            ((λ (s : (j : J ᵒᵖ) → (F.obj j).carrier). s (⊥ₒ ᵒᵖ₀)) ∘ λ (s : ↥ (sections F)). s.0)
-      surjective =
-          let instance code₁ : (x : Opposite J) → Coded (F.obj x).carrier = λ x. (F.obj x).coded in
-          Surjective.fold λ v'. ∣ (sections_mk v', sections_mk-val-op-bot v') ∣₁
-
-  from WellOrderInductionData.Extension use
-      coded as WellOrderInductionData-Extension-coded,
-      subsingleton as WellOrderInductionData-Extension-subsingleton,
-      nonempty as WellOrderInductionData-Extension-nonempty,
-      unique as WellOrderInductionData-Extension-unique
-
-pub from Functor.WellOrderInductionData use coded as Functor-WellOrderInductionData-coded
-pub from Functor.WellOrderInductionData.Extension use
-    coded as Functor-WellOrderInductionData-Extension-coded,
-    subsingleton as Functor-WellOrderInductionData-Extension-subsingleton,
-    nonempty as Functor-WellOrderInductionData-Extension-nonempty,
-    unique as Functor-WellOrderInductionData-Extension-unique
+  pub exists_Equivalence {ℓ₁ ℓ₂ ℓ₃} :
+      (κ : Cardinal {ℓ₁}) (C : Type ℓ₂) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₂, ℓ₃} C⦄
+      (hC : HasCardinalLt (Arrow 𝒞) κ)
+      → ∃ λ (S : SmallCategoryCardinalLt κ).
+        Nonempty
+          (SmallCategoryOfSet.small_category_elem_obj (Ordinal.ToType (Cardinal.ord κ)) S.0 ≌ 𝒞)
+  unfolding HasCardinalLtᵖ
+  exists_Equivalence κ C ⦃𝒞⦄ hC =
+      let O = Ordinal.ToType (Cardinal.ord κ) in
+      let ι =
+        Nonempty.some
+          ((Cardinal.lift-mk-le').0 (simp (Cardinal.mk-ToType, Cardinal.card-ord) (le_of_lt hC))) in
+      let a = λ (X : C). Arrow.mk (𝟙⟨ 𝒞 ⟩ X) in
+      let f₁ =
+        Embedding.trans (Embedding.mk a (Injective.fold λ (X Y : C). ap (Arrow.left_func 𝒞).obj))
+          ι in
+      let f₂ = λ (X Y : C). Embedding.trans (Embedding.mk Arrow.mk (Arrow.mk-Injective X Y)) ι in
+      let s = Equiv.symm (Equiv.of_injective ⟦ f₁ ⟧ (Embedding.injective f₁)) in
+      let H =
+        CoreSmallCategoryOfSet.mk (Set.range ⟦ f₁ ⟧) (λ X Y. Set.range ⟦ f₂ (⟦ s ⟧ X) (⟦ s ⟧ Y) ⟧) s
+          λ x y. Equiv.symm (
+            Equiv.of_injective ⟦ f₂ (⟦ s ⟧ x) (⟦ s ⟧ y) ⟧
+              (Embedding.injective (f₂ (⟦ s ⟧ x) (⟦ s ⟧ y)))) in
+      let S = CoreSmallCategoryOfSet.small_category_of_set H in
+      let h : HasCardinalLt
+          (Arrow (⌜◌⌝ₛ (↥ S.obj) ⦃i = SmallCategoryOfSet.small_category_elem_obj O S⦄)) κ =
+        (HasCardinalLt.iff_of_equiv (CoreSmallCategoryOfSet.arrow_equiv H) _).1 hC in
+      ∣ (⟮◌，◌⟯
+          {p = λ S.
+            let instance iS = SmallCategoryOfSet.small_category_elem_obj O S in
+            HasCardinalLtᵖ (Arrow ⌜ ↥ S.obj ⌝ₛ) κ}
+          S h,
+        Nonempty.intro (CoreSmallCategoryOfSet.equivalence H)) ∣₁
 
 -- ── rulesets
-pub ruleset simps = (Functor.WellOrderInductionData.Extension.of_le-val)
+pub ruleset simps = (SmallCategoryOfSet.id-comp, SmallCategoryOfSet.comp-id,
+    SmallCategoryOfSet.assoc, SmallCategoryOfSet.id_def, SmallCategoryOfSet.comp_def)
+
+pub ruleset unmarked = (SmallCategoryOfSet.small_category_elem_obj,
+    CoreSmallCategoryOfSet.is_equivalence_elem_obj_small_category)

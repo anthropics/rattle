@@ -2,926 +2,218 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rename {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod ImplRenamerPlacePhis
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod ImplRenamerPlacePhis {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.ids.types as ids-types
-from Rattle.mid.specs.Graph use end_of, line_of
-from Rattle.mid.specs.Grown use IsOpen, RowsGrew, block_row
-from Rattle.mid.specs.Lemmas.Growing use grew_then, still_open
-from Rattle.mid.specs.Shape use TermRuns, end_regs, line_reads
-from Rattle.mid.specs.TheConstants use REGS
-use Rattle.mid.types as mid-types
-from Rattle.mid.types use Block-Type as Block
-from Rattle.mid_flow.specs.Crossing use NextBelow
+from Rattle.ids.types use Label
+from Rattle.mid.specs.TheConstants use BLOCKS
 use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Ssa use Renaming, phi_at
-from Rattle.simplify.specs.Lemmas.Checking.DeadMarks use below_more
-from Rattle.simplify.specs.Lemmas.Checking.HoistRows use Link-up, rank_falls
-from Rattle.simplify.specs.Lemmas.Editing.Edited use
-    block_Within, end_Below, many_Below, params-Below, term_runs
-from Rattle.simplify.specs.Lemmas.Editing.ReadsKept use Call-back
-from Rattle.simplify.specs.Lemmas.Editing.SsaLists use
-    Renaming-params, Renaming-role, depth_low, order_row
-from Rattle.simplify.specs.Lemmas.Walking.Steps.TryRows use below_at
-from Rattle.simplify.specs.Renaming use name_of
+from Rattle.simplify.specs.Bounds.Ssa use Lists, by_id, link_in, listed_at, unmarked
+from Rattle.simplify.specs.Lemmas.Editing.SsaLists use Link-up
 use Rattle.simplify.types as simplify-types
-from Rattle.simplify.types use ssa-roles-Role as Role
-from Rattle.support.types use bitset-Next as Next
+from Rattle.simplify.types use link-Link as Link, ssa-Mark as Mark, ssa-Tables as Tables
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from native.List use length, length-set, set
-from std.List use [], ◌∷◌
+from native.Decide use ℕ_discrete as dec_eq
+from native.List use get_or, get_or-set_same, length, length-set, set
+from std.Bool use Bool, cond, false, not, true, true≢false
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub ssa-rename-impl-Renamer-add_phi-returns : goal.ssa-rename-impl-Renamer-add_phi-returns-goal
-ssa-rename-impl-Renamer-add_phi-returns known =
+abbrev pub link_size : Link → ℕ
+link_size Link.End = 0
+link_size (Link.Row r) = r + 1
+
+abbrev pub no_label : Label
+no_label = record { id = 0 }
+
+abbrev pub Q : ℕ → List Mark → List Label → ℕ → ℕ → Type 0
+Q N qd qe n id =
+    (length qd ≡ BLOCKS)
+    × (length qe ≡ BLOCKS)
+    × (n + unmarked qd id ≤ BLOCKS)
+    × ((i : ℕ) → i < n → (get_or qe i no_label).id < N)
+
+size_less : (l : Link) (r : ℕ) → link_in l r → link_size l < r + 1
+size_less Link.End r h = omega
+size_less (Link.Row x) r h = omega h
+
+-- what a mark on one block takes from the blocks that have none
+unmark_set : (ms : List Mark) (b : ℕ) (m : Mark) (id : ℕ)
+    → b < length ms
+    → by_id m id ≡ true
+    → unmarked (set ms b m) id + cond (by_id (get_or ms b Mark.None) id) 0 1 ≡ unmarked ms id
+unmark_set [] b m id l e = absurd (omega l)
+unmark_set (x ∷ xs) zero m id l e = go (by_id x id) refl
+  where
+    go : (c : Bool)
+        → by_id x id ≡ c
+        → unmarked (set (x ∷ xs) zero m) id + cond (by_id (get_or (x ∷ xs) zero Mark.None) id) 0 1
+          ≡ unmarked (x ∷ xs) id
+    go true q = rw (e, q) omega
+    go false q = rw (e, q) omega
+unmark_set (x ∷ xs) (suc b) m id l e = go (unmark_set xs b m id (omega l) e) (by_id x id) refl
+  where
+    go :
+        unmarked (set xs b m) id + cond (by_id (get_or xs b Mark.None) id) 0 1 ≡ unmarked xs id
+        → (c : Bool) → by_id x id ≡ c
+        → unmarked (set (x ∷ xs) (suc b) m) id
+            + cond (by_id (get_or (x ∷ xs) (suc b) Mark.None) id) 0 1
+          ≡ unmarked (x ∷ xs) id
+    go h true q = rw q h
+    go h false q = rw q (omega h)
+
+unmarked_most : (ms : List Mark) (id : ℕ) → unmarked ms id ≤ length ms
+unmarked_most [] id = omega
+unmarked_most (x ∷ xs) id = go (unmarked_most xs id) (by_id x id) refl
+  where
+    go :
+        unmarked xs id ≤ length xs
+        → (c : Bool) → by_id x id ≡ c
+        → unmarked (x ∷ xs) id ≤ length (x ∷ xs)
+    go h true q = rw q (omega h)
+    go h false q = rw q (omega h)
+
+-- room on the queue for a block with no mark yet
+q_room : (N : ℕ) (qd : List Mark) (qe : List Label) (n id b : ℕ) (m : Mark)
+    → Q N qd qe n id
+    → b < BLOCKS
+    → by_id m id ≡ true
+    → by_id (get_or qd b Mark.None) id ≡ false
+    → n < BLOCKS
+q_room N qd qe n id b m q l e old =
+    let u = unmark_set qd b m id (omega (q.0, l)) e in
+    let fall : unmarked (set qd b m) id + 1 ≡ unmarked qd id = rw old at u in omega (q.2, fall)
+
+q_pop : (N : ℕ) (qd : List Mark) (qe : List Label) (n id : ℕ)
+    → Q N qd qe n id
+    → 0 < n
+    → Q N qd qe (n - 1) id
+q_pop N qd qe n id q l = (q.0, q.1, omega (q.2, l), λ i il. q.3 i (omega (il, l)))
+
+-- what set_mark says of a row that was tested
+mark_was : (r b : Bool) → r ≡ not b → r ≡ true → b ≡ false
+mark_was true true e t = absurd (true≢false e)
+mark_was true false e t = refl
+mark_was false b e t = absurd (true≢false (sym t))
+
+mark_had : (r b : Bool) → r ≡ not b → r ≡ false → b ≡ true
+mark_had false true e t = refl
+mark_had false false e t = absurd (true≢false (sym e))
+mark_had true b e t = absurd (true≢false t)
+
+-- what a list does not read can change
+Lists-aside : (t t' : Tables) (nb nr nw : ℕ)
+    → Lists t nb nr nw
+    → t'.nlisted ≡ t.nlisted
+    → t'.nphis ≡ t.nphis
+    → t'.nlog ≡ t.nlog
+    → t'.listed ≡ t.listed
+    → t'.frontier ≡ t.frontier
+    → t'.writers ≡ t.writers
+    → t'.phis ≡ t.phis
+    → t'.phis_of ≡ t.phis_of
+    → t'.log ≡ t.log
+    → length t'.queued ≡ BLOCKS
+    → length t'.queue ≡ BLOCKS
+    → Lists t' nb nr nw
+Lists-aside t t' nb nr nw l nl np ng li fr wr ph po lg qd qe = record {
+  nlisted = rw nl l.nlisted;
+  nphis = rw np l.nphis;
+  nlog = rw ng l.nlog;
+  listed = λ i h. rw li (l.listed i (rw nl at h));
+  frontier = λ b h. rw (fr, nl) (l.frontier b h);
+  writers = λ r h. rw (wr, nl) (l.writers r h);
+  phis = λ i h. rw ph (l.phis i (rw np at h));
+  phis_of = λ b h. rw (po, np) (l.phis_of b h);
+  log = λ i h. rw lg (l.log i (rw ng at h));
+  queued_long = qd;
+  queue_long = qe;
+}
+
+-- a block that had its mark
+q_keep : (N : ℕ) (qd : List Mark) (qe : List Label) (n id b : ℕ) (m : Mark)
+    → Q N qd qe n id
+    → b < BLOCKS
+    → by_id m id ≡ true
+    → by_id (get_or qd b Mark.None) id ≡ true
+    → Q N (set qd b m) qe n id × (unmarked (set qd b m) id ≡ unmarked qd id)
+q_keep N qd qe n id b m q l e old =
+    let u = unmark_set qd b m id (omega (q.0, l)) e in
+    let u₁ = rw old at u in
+    let same : unmarked (set qd b m) id ≡ unmarked qd id = omega u₁ in
+    ((rw (length-set _ _ _) q.0, q.1, rw same q.2, q.3), same)
+
+-- a block that gets its mark, and goes on the queue
+q_add : (N : ℕ) (qd : List Mark) (qe : List Label) (n id b : ℕ) (m : Mark) (x : Label)
+    → Q N qd qe n id
+    → b < BLOCKS
+    → by_id m id ≡ true
+    → by_id (get_or qd b Mark.None) id ≡ false
+    → x.id < N
+    → Q N (set qd b m) (set qe n x) (n + 1) id × (unmarked (set qd b m) id + 1 ≡ unmarked qd id)
+q_add N qd qe n id b m x q l e old xl =
+    let u = unmark_set qd b m id (omega (q.0, l)) e in
+    let fall : unmarked (set qd b m) id + 1 ≡ unmarked qd id = rw old at u in
+    let room : n < length qe = omega (q.1, q.2, fall) in
+    ((rw (length-set _ _ _) q.0, rw (length-set _ _ _) q.1, omega (q.2, fall),
+        λ i il. elim (dec_eq i n) [
+          | yes y ↦ rw (y, ap (λ (z : Label). z.id) (get_or-set_same qe n x no_label room)) xl
+          | no y ↦
+              rw (ap (λ (z : Label). z.id) (get_or-set_other qe n i x no_label y))
+                (q.3 i (omega (il, y)))
+        ]),
+      fall)
+
+pub ssa-rename-impl-Renamer-place_phis-loop-link-init :
+    goal.ssa-rename-impl-Renamer-place_phis-loop-link-init-goal
+ssa-rename-impl-Renamer-place_phis-loop-link-init known =
+    let same_0 = sym (
+      bridge.element_is known.args.self.old.t.old.writers known.args.number
+        known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
+    let r₀ = known.args.self.old in
+    let T₀ = r₀.t.old in
+    bridge.but known.element-self-t-writers.value (
+      simp same_0 ((known.requires.0, refl, (known.requires.0.lists.queued_long,
+            known.requires.0.lists.queue_long,
+            omega (unmarked_most T₀.queued known.args.old.id, known.requires.0.lists.queued_long),
+            λ i l. absurd (omega l)),
+          known.requires.0.lists.writers known.args.number known.requires.2, known.requires.1, refl,
+          refl, refl, refl),
+        refl))
+
+pub ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queued :
+    goal.ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queued-goal
+ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queued known =
     first_of
       (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 
-pub ssa-rename-impl-Renamer-enter_block-in_bounds-self-t-names :
-    goal.ssa-rename-impl-Renamer-enter_block-in_bounds-self-t-names-goal
-ssa-rename-impl-Renamer-enter_block-in_bounds-self-t-names known =
+pub ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queue :
+    goal.ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queue-goal
+ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queue known =
     let same_0 = sym (
-      bridge.element_is known.args.self.old.analyses.now.dom.depth known.args.b.id
-        known.element-self-analyses-dom-depth.value 0 known.element-self-analyses-dom-depth.is) in
-    let same_2 = sym (
-      bridge.element_is known.args.self.old.t.old.log_at_depth (known.depth.result - 1)
-        known.element-self-t-log_at_depth.value 0 known.element-self-t-log_at_depth.is) in
-    let same_3 = sym (
-      bridge.element_is known.args.self.old.t.old.log (known.loop-self.self-t-nlog - 1)
-        known.element-self-t-log.value (record { old = record { id = 0 }; was = record { id = 0 } })
-        known.element-self-t-log.is) in
-    let p = known.requires in
-    let R₀ = p.0 in
-    let f₀ = known.args.self.old.f.now in
-    let a₀ = known.args.self.old.analyses.now in
-    let b = known.args.b in
-    let row = order_row f₀ a₀ R₀.analyzed R₀.live b.id p.1 in
-    let nb = R₀.good.0.nblocks in
-    let dl = depth_low f₀ a₀ R₀.analyzed R₀.good.0 b.id p.1 in
-    bridge.but known.element-self-analyses-dom-depth.value
-      (simp (same_0, known.depth.is, same_2, same_3) (omega, refl))
-
-pub ssa-rename-impl-Renamer-enter_block-loop-link-init :
-    goal.ssa-rename-impl-Renamer-enter_block-loop-link-init-goal
-ssa-rename-impl-Renamer-enter_block-loop-link-init known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.analyses.now.dom.depth known.args.b.id
-        known.element-self-analyses-dom-depth.value 0 known.element-self-analyses-dom-depth.is) in
-    let same_2 = sym (
-      bridge.element_is known.if-depth-eq0.self.t.old.phis_of known.args.b.id
-        known.element-self-t-phis_of.value simplify-types.End known.element-self-t-phis_of.is) in
-    let p = known.requires in
-    let R₀ = p.0 in
-    let f₀ = known.args.self.old.f.now in
-    let a₀ = known.args.self.old.analyses.now in
-    let b = known.args.b in
-    let row = order_row f₀ a₀ R₀.analyzed R₀.live b.id p.1 in
-    let Q : Renaming known.if-depth-eq0.self.f.now known.if-depth-eq0.self.out.old
-          known.if-depth-eq0.self.analyses.now known.if-depth-eq0.self.t.old
-          known.if-depth-eq0.self.roles.old
-        × (known.if-depth-eq0.self.f.now ≡ f₀)
-        × (known.if-depth-eq0.self.analyses.now ≡ a₀)
-        × (known.if-depth-eq0.self.out.new ≡ known.args.self.old.out.new)
-        × (known.if-depth-eq0.self.roles.new ≡ known.args.self.old.roles.new)
-        × (known.if-depth-eq0.self.t.new ≡ known.args.self.old.t.new) =
-      elim (known).if-depth-eq0.branch [
-        | inl v11 ↦
-            let e =
-              (simp (same_0, known.depth.is, same_2) at
-                (bridge.beside known.element-self-analyses-dom-depth.value
-                  v11.havoc_live_in.ensures.value)).0 in
-            rw
-              ((simp (same_0, known.depth.is, same_2) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              (e.0, e.1, e.2, e.3, e.4, e.5)
-        | inr v11 ↦
-            let v = v11.loop-self.invariant in
-            let W = v.0 in
-            rw
-              ((simp (same_0, known.depth.is, same_2) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              (record {
-                good = W.good;
-                sized = W.sized;
-                analyzed = W.analyzed;
-                live = W.live;
-                lists = W.lists;
-                roles = W.roles;
-              },
-                v.1, v.4, v.5, v.6, v.7)
-      ] in
-    let blk : b.id < known.if-depth-eq0.self.f.now.nblocks = rw Q.1 row.0 in
-    let is_open : IsOpen known.if-depth-eq0.self.out.old b.id = elim (known).if-depth-eq0.branch [
-      | inl v11 ↦
-          rw
-            ((simp (same_0, known.depth.is, same_2) at
-              (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-            (still_open _ known.start.ensures.value.2 (
-              (simp (same_0, known.depth.is, same_2) at
-                (bridge.beside known.element-self-analyses-dom-depth.value
-                  v11.havoc_live_in.ensures.value.6)).0))
-      | inr v11 ↦
-          rw
-            ((simp (same_0, known.depth.is, same_2) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0,
-              v11.loop-self.invariant.8)
-            known.start.ensures.value.2
-    ] in
-    bridge.but known.element-self-analyses-dom-depth.value (
-      simp (same_0, known.depth.is, same_2)
-        ((Q.0, refl, Q.0.lists.phis_of b.id blk, refl, refl, refl, refl, is_open), refl))
-
-pub ssa-rename-impl-Renamer-enter_block-set_name-requires :
-    goal.ssa-rename-impl-Renamer-enter_block-set_name-requires-goal
-ssa-rename-impl-Renamer-enter_block-set_name-requires known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.analyses.now.dom.depth known.args.b.id
-        known.element-self-analyses-dom-depth.value 0 known.element-self-analyses-dom-depth.is) in
-    let same_2 = sym (
-      bridge.element_is known.if-depth-eq0.self.t.old.phis_of known.args.b.id
-        known.element-self-t-phis_of.value simplify-types.End known.element-self-t-phis_of.is) in
-    let same_3 = sym (
-      bridge.element_is known.loop-link.self-t.phis known.in-Row.row known.element-self-t-phis.value
-        (record { next = simplify-types.End; old = record { id = 0 }; reg = record { id = 0 } })
-        known.element-self-t-phis.is) in
-    bridge.but known.element-self-analyses-dom-depth.value (
-      simp (same_0, known.depth.is, same_2, same_3)
-        (first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-            grind (usual, elements)),
-          refl))
-
-pub ssa-rename-impl-Renamer-enter_block-loop-link-preserved :
-    goal.ssa-rename-impl-Renamer-enter_block-loop-link-preserved-goal
-ssa-rename-impl-Renamer-enter_block-loop-link-preserved known =
-    let inv = known.loop-link.invariant in
-    let R = inv.0 in
-    let t = known.loop-link.self-t in
-    let row = known.in-Row.row in
-    let below : row < t.nphis = rw known.in-Row.is at inv.2 in
-    let most = R.lists.nphis in
-    let N = known.set_name.ensures.value in
-    let is_phi : phi_at t row ≡ known.element-self-t-phis.value = grind usual in
-    let ph = rw is_phi at (R.lists.phis row below) in
-    (record {
-      good = R.good;
-      sized = R.sized;
-      analyzed = R.analyzed;
-      live = R.live;
-      lists = N.0 _ _ _ R.lists ph.1;
-      roles = R.roles;
-    },
-      inv.1, rw N.1 (Link-up known.element-self-t-phis.value.next row t.nphis ph.0 omega), inv.3,
-      inv.4, inv.5, inv.6, inv.7)
-
-pub ssa-rename-impl-Renamer-enter_block-loop-link-smaller :
-    goal.ssa-rename-impl-Renamer-enter_block-loop-link-smaller-goal
-ssa-rename-impl-Renamer-enter_block-loop-link-smaller known =
-    let inv = known.loop-link.invariant in
-    let t = known.loop-link.self-t in
-    let row = known.in-Row.row in
-    let phi = known.element-self-t-phis in
-    let below : row < t.nphis = rw known.in-Row.is at inv.2 in
-    let is_phi : phi_at t row ≡ phi.value = bridge.element_is t.phis row phi.value _ phi.is in
-    rw known.in-Row.is (rank_falls phi.value.next row (rw is_phi at (inv.0.lists.phis row below)).0)
-
-pub ssa-rename-impl-Renamer-fresh_name-returns :
-    goal.ssa-rename-impl-Renamer-fresh_name-returns-goal
-ssa-rename-impl-Renamer-fresh_name-returns known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.f.now.classes known.args.old.id
-        known.element-self-f-classes.value ids-types.Int known.element-self-f-classes.is) in
+      bridge.element_is known.args.self.old.t.old.writers known.args.number
+        known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
     let same_1 = sym (
-      bridge.element_is known.args.self.old.roles.old.of known.fresh-new.result.id
-        known.element-self-roles-of.value simplify-types.Value known.element-self-roles-of.is) in
+      bridge.element_is known.args.self.old.t.old.listed known.in-Row.row
+        known.element-self-t-listed.value
+        (record { next = simplify-types.End; block = record { id = 0 } })
+        known.element-self-t-listed.is) in
     let same_2 = sym (
-      bridge.element_is known.args.self.old.analyses.now.live.crosses known.args.old.id
-        known.element-self-analyses-live-crosses.value bridge.no
-        known.element-self-analyses-live-crosses.is) in
-    let p = known.requires in
-    let R = p.0 in
-    let F =
-      (simp (same_0, same_1, same_2, known.end-self) at
-        (bridge.beside known.element-self-f-classes.value known.fresh-new.ensures.value)).0 in
-    let N =
-      (simp (same_0, same_1, same_2, known.end-self) at
-        (bridge.beside known.element-self-f-classes.value known.set_name.ensures.value)).0 in
-    bridge.but known.element-self-f-classes.value (
-      simp (same_0, same_1, same_2, known.end-self)
-        ((record {
-          good = R.good;
-          sized = F.0.0;
-          analyzed = R.analyzed;
-          live = R.live;
-          lists = N.0 _ _ _ R.lists p.1;
-          roles =
-              length-set known.args.self.old.roles.old.of known.fresh-new.result.id Role.Value
-              ∙ R.roles;
-        },
-            refl, F.7, N.1, refl, refl, refl, refl, (F.8.0, omega only F.4)),
-          refl))
-
-pub ssa-rename-impl-Renamer-fresh_names-fresh_name-new-requires :
-    goal.ssa-rename-impl-Renamer-fresh_names-fresh_name-new-requires-goal
-ssa-rename-impl-Renamer-fresh_names-fresh_name-new-requires known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let k-starts = k-loop.starts in
-    let k-stays = k-loop.stays in
-    let same_0 = sym (
-      bridge.element_is known.loop-k.self.f.now.results (known.args.results.first + known.loop-k.k)
-        known.element-self-f-results.value (record { id = 0 }) known.element-self-f-results.is) in
-    let p = known.requires in
-    let less : known.loop-k.k < known.args.results.len = known.loop-k-test.is in
-    bridge.but known.element-self-f-results.value (
-      simp same_0
-        ((((simp same_0 at (bridge.beside known.element-self-f-results.value k-holds)).0).1,
-            rw ((simp same_0 at (bridge.beside known.element-self-f-results.value k-holds)).0).3
-              (p.2 known.loop-k.k less)),
-          refl))
-
-pub ssa-rename-impl-Renamer-havoc_live_in-fresh_name-dst-requires :
-    goal.ssa-rename-impl-Renamer-havoc_live_in-fresh_name-dst-requires-goal
-ssa-rename-impl-Renamer-havoc_live_in-fresh_name-dst-requires known =
-    let same_0 = sym (
-      bridge.element_is known.loop-self.self.analyses.now.live.numbered known.in-Member.x
-        known.element-self-analyses-live-numbered.value (record { id = 0 })
-        known.element-self-analyses-live-numbered.is) in
-    let p = known.loop-self.invariant.1 in
-    let a = known.loop-self.self.analyses.now in
-    let found =
-      subst (λ (n : Next). NextBelow n known.loop-self.from a.live.count) known.in-Member.is
-        known.next_live_in.ensures.value in
-    let below = found.1 in
-    let most : a.live.count ≤ REGS = p.live.numbers.0 in
-    bridge.but known.element-self-analyses-live-numbered.value
-      (simp same_0 ((p, p.live.named known.in-Member.x below), refl))
-
-pub ssa-rename-impl-Renamer-read_phis-fresh_name-result-requires :
-    goal.ssa-rename-impl-Renamer-read_phis-fresh_name-result-requires-goal
-ssa-rename-impl-Renamer-read_phis-fresh_name-result-requires known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.t.old.phis_of known.args.block.id
-        known.element-self-t-phis_of.value simplify-types.End known.element-self-t-phis_of.is) in
-    let same_1 = sym (
-      bridge.element_is known.loop-link.self.t.old.phis known.in-Row.row
-        known.element-self-t-phis.value
-        (record { next = simplify-types.End; old = record { id = 0 }; reg = record { id = 0 } })
-        known.element-self-t-phis.is) in
-    bridge.but known.element-self-t-phis_of.value (
-      simp (same_0, same_1)
-        (((simp (same_0, same_1) at
-              (bridge.beside known.element-self-t-phis_of.value known.loop-link.invariant.0)).0,
-            (((simp (same_0, same_1) at
-                (bridge.beside known.element-self-t-phis_of.value
-                  known.loop-link.invariant.0.lists.phis)).0)
-              known.in-Row.row
-              (rw known.in-Row.is at (
-                (simp (same_0, same_1) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.loop-link.invariant.2)).0))).1),
-          refl))
-
-pub ssa-rename-impl-Renamer-read_phis-in_bounds-self-roles-of :
-    goal.ssa-rename-impl-Renamer-read_phis-in_bounds-self-roles-of-goal
-ssa-rename-impl-Renamer-read_phis-in_bounds-self-roles-of known =
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub ssa-rename-impl-Renamer-read_phis-loop-link-preserved :
-    goal.ssa-rename-impl-Renamer-read_phis-loop-link-preserved-goal
-ssa-rename-impl-Renamer-read_phis-loop-link-preserved known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.t.old.phis_of known.args.block.id
-        known.element-self-t-phis_of.value simplify-types.End known.element-self-t-phis_of.is) in
-    let same_1 = sym (
-      bridge.element_is known.loop-link.self.t.old.phis known.in-Row.row
-        known.element-self-t-phis.value
-        (record { next = simplify-types.End; old = record { id = 0 }; reg = record { id = 0 } })
-        known.element-self-t-phis.is) in
-    let same_2 = sym (
-      bridge.element_is known.borrow-fresh_name.new.roles.old.of
-        known.element-self-t-phis.value.reg.id known.element-self-roles-of.value
-        simplify-types.Value known.element-self-roles-of.is) in
-    let R₁ =
+      bridge.element_is known.loop-link.self-t-queued known.element-self-t-listed.value.block.id
+        known.element-self-t-queued.value simplify-types.None known.element-self-t-queued.is) in
+    let inv =
       (simp (same_0, same_1, same_2) at
-        (bridge.beside known.element-self-t-phis_of.value
-          known.fresh_name-result.ensures.value.0)).0 in
-    bridge.but known.element-self-t-phis_of.value (
-      simp (same_0, same_1, same_2)
-        ((Renaming-role _ _ _ _ _ _ _ _ _ R₁
-              ((simp (same_0, same_1, same_2) at
-                (bridge.beside known.element-self-t-phis_of.value known.push.ensures.value.0)).0)
-              refl,
-            ((simp (same_0, same_1, same_2) at
-                (bridge.beside known.element-self-t-phis_of.value
-                  known.fresh_name-result.ensures.value.1)).0)
-              ∙ ((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.loop-link.invariant.1)).0),
-            Link-up (phi_at known.loop-link.self.t.old known.in-Row.row).next known.in-Row.row _
-              (((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.loop-link.invariant.0.lists.phis)).0)
-                known.in-Row.row
-                (rw known.in-Row.is at (
-                  (simp (same_0, same_1, same_2) at
-                    (bridge.beside known.element-self-t-phis_of.value
-                      known.loop-link.invariant.2)).0))).0
-              (omega
-                (rw known.in-Row.is at (
-                    (simp (same_0, same_1, same_2) at
-                      (bridge.beside known.element-self-t-phis_of.value
-                        known.loop-link.invariant.2)).0),
-                  (simp (same_0, same_1, same_2) at
-                    (bridge.beside known.element-self-t-phis_of.value
-                      known.fresh_name-result.ensures.value.3)).0)),
-            ((simp (same_0, same_1, same_2) at
-                (bridge.beside known.element-self-t-phis_of.value
-                  known.fresh_name-result.ensures.value.5)).0)
-              ∙ ((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.loop-link.invariant.3)).0),
-            ((simp (same_0, same_1, same_2) at
-                (bridge.beside known.element-self-t-phis_of.value
-                  known.fresh_name-result.ensures.value.6)).0)
-              ∙ ((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.loop-link.invariant.4)).0),
-            ((simp (same_0, same_1, same_2) at
-                (bridge.beside known.element-self-t-phis_of.value
-                  known.fresh_name-result.ensures.value.7)).0)
-              ∙ ((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.loop-link.invariant.5)).0),
-            ((simp (same_0, same_1, same_2) at
-                (bridge.beside known.element-self-t-phis_of.value
-                  known.fresh_name-result.ensures.value.4)).0)
-              ∙ ((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.loop-link.invariant.6)).0),
-            grew_then
-              (grew_then
-                ((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value known.loop-link.invariant.7)).0)
-                ((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.fresh_name-result.ensures.value.8)).0))
-              ((simp (same_0, same_1, same_2) at
-                (bridge.beside known.element-self-t-phis_of.value known.push.ensures.value.10)).0)),
-          refl))
-
-pub ssa-rename-impl-Renamer-read_phis-loop-link-smaller :
-    goal.ssa-rename-impl-Renamer-read_phis-loop-link-smaller-goal
-ssa-rename-impl-Renamer-read_phis-loop-link-smaller known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.t.old.phis_of known.args.block.id
-        known.element-self-t-phis_of.value simplify-types.End known.element-self-t-phis_of.is) in
-    let same_1 = sym (
-      bridge.element_is known.loop-link.self.t.old.phis known.in-Row.row
-        known.element-self-t-phis.value
-        (record { next = simplify-types.End; old = record { id = 0 }; reg = record { id = 0 } })
-        known.element-self-t-phis.is) in
-    let same_2 = sym (
-      bridge.element_is known.borrow-fresh_name.new.roles.old.of
-        known.element-self-t-phis.value.reg.id known.element-self-roles-of.value
-        simplify-types.Value known.element-self-roles-of.is) in
-    bridge.but known.element-self-t-phis_of.value (
-      simp (same_0, same_1, same_2)
-        (rw known.in-Row.is (
-            rank_falls (phi_at known.loop-link.self.t.old known.in-Row.row).next known.in-Row.row
-              (((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-t-phis_of.value
-                    known.loop-link.invariant.0.lists.phis)).0)
-                known.in-Row.row
-                (rw known.in-Row.is at (
-                  (simp (same_0, same_1, same_2) at
-                    (bridge.beside known.element-self-t-phis_of.value
-                      known.loop-link.invariant.2)).0))).0),
-          refl))
-
-pub ssa-rename-impl-Renamer-rename_block-fresh_names-params-requires :
-    goal.ssa-rename-impl-Renamer-rename_block-fresh_names-params-requires-goal
-ssa-rename-impl-Renamer-rename_block-fresh_names-params-requires known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.analyses.now.dom.depth known.args.b.id
-        known.element-self-analyses-dom-depth.value 0 known.element-self-analyses-dom-depth.is) in
-    let p = known.requires in
-    let R₀ = p.0 in
-    let f₀ = known.args.self.old.f.now in
-    let nb = R₀.good.0.nblocks in
-    bridge.but known.element-self-analyses-dom-depth.value (
-      simp (same_0, known.depth.is)
-        ((R₀, R₀.good.1.param_run.1, params-Below f₀ R₀.good.0 R₀.good.1), refl))
-
-pub ssa-rename-impl-Renamer-rename_block-read_phis-requires :
-    goal.ssa-rename-impl-Renamer-rename_block-read_phis-requires-goal
-ssa-rename-impl-Renamer-rename_block-read_phis-requires known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.analyses.now.dom.depth known.args.b.id
-        known.element-self-analyses-dom-depth.value 0 known.element-self-analyses-dom-depth.is) in
-    let p = known.requires in
-    let R₀ = p.0 in
-    let f₀ = known.args.self.old.f.now in
-    let a₀ = known.args.self.old.analyses.now in
-    let b = known.args.b in
-    let row = order_row f₀ a₀ R₀.analyzed R₀.live b.id p.1 in
-    let R₁ : Renaming (known).if-id-id.self.f.now (known).if-id-id.self.out.old
-          (known).if-id-id.self.analyses.now (known).if-id-id.self.t.old
-          (known).if-id-id.self.roles.old
-        × ((known).if-id-id.self.f.now ≡ f₀) =
-      elim (known).if-id-id.branch [
-        | inl v11 ↦
-            rw
-              ((simp (same_0, known.depth.is) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              (Renaming-params _ _ _ _ _ _
-                  ((simp (same_0, known.depth.is) at
-                    (bridge.beside known.element-self-analyses-dom-depth.value
-                      v11.fresh_names-params.ensures.value.0)).0)
-                  let z =
-                      (simp (same_0, known.depth.is) at
-                        (bridge.beside known.element-self-analyses-dom-depth.value
-                          v11.fresh_names-params.ensures.value.0.sized)).0 in
-                    record {
-                      blocks = z.blocks;
-                      insts = z.insts;
-                      operands = z.operands;
-                      results = z.results;
-                      cases = z.cases;
-                      classes = z.classes;
-                      nblocks = z.nblocks;
-                      ninsts = z.ninsts;
-                      noperands = z.noperands;
-                      nresults = z.nresults;
-                      ncases = z.ncases;
-                      nregs = z.nregs;
-                    },
-                (simp (same_0, known.depth.is) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value
-                    v11.fresh_names-params.ensures.value.1)).0)
-        | inr v11 ↦
-            rw
-              ((simp (same_0, known.depth.is) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              (R₀, refl)
-      ] in
-    bridge.but known.element-self-analyses-dom-depth.value
-      (simp (same_0, known.depth.is) ((R₁.0, rw R₁.1 row.0), refl))
-
-pub ssa-rename-impl-Renamer-rename_block-rename_inst-requires :
-    goal.ssa-rename-impl-Renamer-rename_block-rename_inst-requires-goal
-ssa-rename-impl-Renamer-rename_block-rename_inst-requires known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let k-starts = k-loop.starts in
-    let k-stays = k-loop.stays in
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.analyses.now.dom.depth known.args.b.id
-        known.element-self-analyses-dom-depth.value 0 known.element-self-analyses-dom-depth.is) in
-    let same_2 = sym (
-      bridge.element_is known.borrow-read_phis.new.f.now.blocks known.args.b.id
-        known.element-self-f-blocks.value
-        (record {
-          insts = record { first = 0; len = 0 };
-          term = mid-types.Jump (record { id = 0 });
-        })
-        known.element-self-f-blocks.is) in
-    let same_3 = sym (
-      bridge.element_is known.loop-k.self.f.now.insts
-        (known.element-self-f-blocks.value.insts.first + known.loop-k.k) known.element-f-insts.value
-        mid-types.Nop known.element-f-insts.is) in
-    let inv =
-      (simp (same_0, known.depth.is, same_2, same_3) at
-        (bridge.beside known.element-self-analyses-dom-depth.value k-holds)).0 in
+        (bridge.beside known.element-self-t-writers.value known.loop-link.invariant)).0 in
     let R = inv.0 in
-    let f = known.loop-k.self.f.now in
-    let good = R.good in
-    let bid = known.args.b.id in
-    let be = inv.2 in
-    let wi = block_Within f good bid inv.4 in
-    let wj = subst (λ (z : Block). z.insts.first + z.insts.len ≤ f.ninsts) (sym be) wi in
-    let most = good.0.ninsts in
-    let kl =
-      (simp (same_0, known.depth.is, same_2, same_3) at
-        (bridge.beside known.element-self-analyses-dom-depth.value known.loop-k-test.is)).0 in
-    bridge.but known.element-self-analyses-dom-depth.value
-      (simp (same_0, known.depth.is, same_2, same_3) ((R, good.1.rows _ omega), refl))
-
-pub ssa-rename-impl-Renamer-rename_block-renamed_term-term-requires :
-    goal.ssa-rename-impl-Renamer-rename_block-renamed_term-term-requires-goal
-ssa-rename-impl-Renamer-rename_block-renamed_term-term-requires known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let k-starts = k-loop.starts in
-    let k-stays = k-loop.stays in
-    let k-2-loop = known.loop-k-2.invariant in
-    let k-2-holds = k-2-loop.holds in
-    let k-2-starts = k-2-loop.starts in
-    let k-2-stays = k-2-loop.stays in
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.analyses.now.dom.depth known.args.b.id
-        known.element-self-analyses-dom-depth.value 0 known.element-self-analyses-dom-depth.is) in
-    let same_2 = sym (
-      bridge.element_is known.borrow-read_phis.new.f.now.blocks known.args.b.id
-        known.element-self-f-blocks.value
-        (record {
-          insts = record { first = 0; len = 0 };
-          term = mid-types.Jump (record { id = 0 });
-        })
-        known.element-self-f-blocks.is) in
-    let inv =
-      (simp (same_0, known.depth.is, same_2) at
-        (bridge.beside known.element-self-analyses-dom-depth.value k-2-holds)).0 in
-    let R = inv.0 in
-    let f = known.loop-k-2.self.f.now in
-    let good = R.good in
-    let bid = known.args.b.id in
-    let be = inv.2 in
-    let T₀ = (block_row f bid).term in
-    let tr₀ = term_runs f good bid inv.4 in
-    let tr = subst (λ (z : Block). TermRuns f z.term) (sym be) tr₀ in
-    bridge.but known.element-self-analyses-dom-depth.value (
-      simp (same_0, known.depth.is, same_2) ((good.0, tr, R.sized,
-            rw be (
-              below_at (end_regs (end_of f T₀)) (first_of (grind_qf, grind usual)) (
-                below_more f.nregs REGS (end_regs (end_of f T₀)) good.0.nregs
-                  (end_Below f good.0 good.1 bid inv.4)))),
-          refl))
-
-pub ssa-rename-impl-Renamer-rename_block-returns :
-    goal.ssa-rename-impl-Renamer-rename_block-returns-goal
-ssa-rename-impl-Renamer-rename_block-returns known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let k-starts = k-loop.starts in
-    let k-stays = k-loop.stays in
-    let k-2-loop = known.loop-k-2.invariant in
-    let k-2-holds = k-2-loop.holds in
-    let k-2-starts = k-2-loop.starts in
-    let k-2-stays = k-2-loop.stays in
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.analyses.now.dom.depth known.args.b.id
-        known.element-self-analyses-dom-depth.value 0 known.element-self-analyses-dom-depth.is) in
-    let same_2 = sym (
-      bridge.element_is known.borrow-read_phis.new.f.now.blocks known.args.b.id
-        known.element-self-f-blocks.value
-        (record {
-          insts = record { first = 0; len = 0 };
-          term = mid-types.Jump (record { id = 0 });
-        })
-        known.element-self-f-blocks.is) in
-    let same_3 = sym (
-      bridge.element_is known.loop-k-2.self.t.old.log_at_depth known.depth.result
-        known.element-self-t-log_at_depth.value 0 known.element-self-t-log_at_depth.is) in
-    let fe : (known).if-id-id.self.f.now ≡ known.args.self.old.f.now =
-      elim (known).if-id-id.branch [
-        | inl v11 ↦
-            rw
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                (bridge.beside known.element-self-analyses-dom-depth.value
-                  v11.fresh_names-params.ensures.value.1)).0)
-        | inr v11 ↦
-            rw
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              refl
-      ] in
-    let ne : ((known).if-id-id.self.out.new ≡ known.args.self.old.out.new)
-        × ((known).if-id-id.self.roles.new ≡ known.args.self.old.roles.new)
-        × ((known).if-id-id.self.t.new ≡ known.args.self.old.t.new) =
-      elim (known).if-id-id.branch [
-        | inl v11 ↦
-            rw
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value
-                    v11.fresh_names-params.ensures.value.2)).0,
-                (simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value
-                    v11.fresh_names-params.ensures.value.3)).0,
-                (simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value
-                    v11.fresh_names-params.ensures.value.4)).0)
-        | inr v11 ↦
-            rw
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              (refl, refl, refl)
-      ] in
-    let na : (known).if-id-id.self.analyses.now ≡ known.args.self.old.analyses.now =
-      elim (known).if-id-id.branch [
-        | inl v11 ↦
-            rw
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                (bridge.beside known.element-self-analyses-dom-depth.value
-                  v11.fresh_names-params.ensures.value.5)).0)
-        | inr v11 ↦
-            rw
-              ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                (bridge.beside known.element-self-analyses-dom-depth.value v11.self-is)).0)
-              refl
-      ] in
-    let inv =
-      (simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-        (bridge.beside known.element-self-analyses-dom-depth.value k-2-holds)).0 in
-    let R = inv.0 in
-    let h = R.lists in
-    bridge.but known.element-self-analyses-dom-depth.value (
-      simp (same_0, known.depth.is, same_2, same_3, known.end-self)
-        ((record {
-          good = R.good;
-          sized = known.end.ensures.value.0;
-          analyzed = R.analyzed;
-          live = R.live;
-          lists = record {
-            nlisted = h.nlisted;
-            nphis = h.nphis;
-            nlog = h.nlog;
-            listed = h.listed;
-            frontier = h.frontier;
-            writers = h.writers;
-            phis = h.phis;
-            phis_of = h.phis_of;
-            log = h.log;
-            queued_long = h.queued_long;
-            queue_long = h.queue_long;
-          };
-          roles = R.roles;
-        },
-            inv.1
-              ∙ ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value k-holds)).0
-                ).1
-              ∙ known.read_phis.ensures.value.1
-              ∙ fe,
-            inv.6
-              ∙ ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value k-holds)).0
-                ).6
-              ∙ known.read_phis.ensures.value.2
-              ∙ ne.0,
-            inv.7
-              ∙ ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value k-holds)).0
-                ).7
-              ∙ known.read_phis.ensures.value.3
-              ∙ ne.1,
-            inv.9
-              ∙ ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value k-holds)).0
-                ).8
-              ∙ known.read_phis.ensures.value.4
-              ∙ ne.2,
-            inv.10
-              ∙ ((simp (same_0, known.depth.is, same_2, same_3, known.end-self) at
-                  (bridge.beside known.element-self-analyses-dom-depth.value k-holds)).0
-                ).9
-              ∙ known.read_phis.ensures.value.5
-              ∙ na),
-          refl))
-
-pub ssa-rename-impl-Renamer-rename_inst-returns :
-    goal.ssa-rename-impl-Renamer-rename_inst-returns-goal
-ssa-rename-impl-Renamer-rename_inst-returns known = elim known.match-inst.branch [
-  | inl way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inl way) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inr (inl way)) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inr (inr (inl way))) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inr (inr (inr (inl way)))) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inr (inr (inr (inr (inl way))))) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inr (inr (inr (inr (inr (inr way)))))) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-]
-
-pub ssa-rename-impl-Renamer-rename_move-returns-then-not-is_left_out :
-    goal.ssa-rename-impl-Renamer-rename_move-returns-then-not-is_left_out-goal
-ssa-rename-impl-Renamer-rename_move-returns-then-not-is_left_out known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.f.now.classes known.args.dst.id
-        known.element-self-f-classes.value ids-types.Int known.element-self-f-classes.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.self.old.f.now.classes known.in-Reg.reg.id
-        known.element-self-f-classes-2.value ids-types.Int known.element-self-f-classes-2.is) in
-    let same_2 = sym (
-      bridge.element_is known.args.self.old.t.old.names known.in-Reg.reg.id
-        known.element-self-t-names.value (record { id = 0 }) known.element-self-t-names.is) in
-    let same_3 = sym (
-      bridge.element_is known.args.self.old.analyses.now.live.crosses known.args.dst.id
-        known.element-self-analyses-live-crosses.value bridge.no
-        known.element-self-analyses-live-crosses.is) in
-    let A = known.requires.0 in
-    let F = rw known.in-Reg.is at known.requires.1 in
-    let N =
-      (simp (same_0, same_1, same_2, same_3, known.end-self) at
-        (bridge.beside known.element-self-f-classes.value known.set_name.ensures.value)).0 in
-    bridge.but known.element-self-f-classes.value (
-      simp (same_0, same_1, same_2, same_3, known.end-self)
-        ((record {
-          good = A.good;
-          sized = A.sized;
-          analyzed = A.analyzed;
-          live = A.live;
-          lists = N.0 _ _ _ A.lists F.2.0;
-          roles = A.roles;
-        },
-            refl, refl, refl, refl, refl, (refl, omega)),
-          refl))
-
-pub ssa-rename-impl-Renamer-rename_other-with_reads_renamed-renamed-requires :
-    goal.ssa-rename-impl-Renamer-rename_other-with_reads_renamed-renamed-requires-goal
-ssa-rename-impl-Renamer-rename_other-with_reads_renamed-renamed-requires known =
-    let A = known.requires.0 in
-    let F = known.requires.1 in
-    (A.good.0, F.0, A.sized,
-      below_at (line_reads (line_of known.args.self.old.f.now known.args.inst))
-        (first_of (grind_qf, grind usual))
-        (below_more known.args.self.old.f.now.nregs REGS
-          (line_reads (line_of known.args.self.old.f.now known.args.inst)) A.good.0.nregs F.1))
-
-pub ssa-rename-impl-Renamer-rename_other-fresh_names-results-requires :
-    goal.ssa-rename-impl-Renamer-rename_other-fresh_names-results-requires-goal
-ssa-rename-impl-Renamer-rename_other-fresh_names-results-requires known =
-    let A = known.requires.0 in
-    let Fx = known.requires.1 in
-    let cb =
-      Call-back (name_of known.args.self.old.t.old.names) known.args.self.old.f.now
-        known.args.self.old.out.old known.borrow-with_reads_renamed.new known.args.inst
-        known.with_reads_renamed-renamed.result known.in-Call.callee known.in-Call.args
-        known.in-Call.results known.with_reads_renamed-renamed.ensures.value.1 known.in-Call.is in
-    let R = rw cb.2 at Fx.0 in
-    let len = A.good.0.results in
-    let fit : known.in-Call.results.first + known.in-Call.results.len
-        ≤ length known.args.self.old.f.now.results =
-      omega R.1.1 in
-    (record {
-      good = A.good;
-      sized = known.with_reads_renamed-renamed.ensures.value.0;
-      analyzed = A.analyzed;
-      live = A.live;
-      lists = A.lists;
-      roles = A.roles;
-    },
-      R.1.1,
-      λ i l.
-        many_Below known.args.self.old.f.now known.args.inst known.args.self.old.f.now.nregs
-          known.in-Call.results i (record { id = 0 }) Fx.2 (rw cb.2 refl) l fit)
-
-pub ssa-rename-impl-Renamer-rename_other-returns :
-    goal.ssa-rename-impl-Renamer-rename_other-returns-goal
-ssa-rename-impl-Renamer-rename_other-returns known =
-    let A = known.requires.0 in
-    let J : Renaming (known).after-match-renamed.self.f.now (known).after-match-renamed.self.out.old
-          (known).after-match-renamed.self.analyses.now (known).after-match-renamed.self.t.old
-          (known).after-match-renamed.self.roles.old
-        × ((known).after-match-renamed.self.f.now ≡ known.args.self.old.f.now)
-        × ((known).after-match-renamed.self.out.new ≡ known.args.self.old.out.new)
-        × ((known).after-match-renamed.self.roles.new ≡ known.args.self.old.roles.new)
-        × ((known).after-match-renamed.self.t.new ≡ known.args.self.old.t.new)
-        × ((known).after-match-renamed.self.analyses.now ≡ known.args.self.old.analyses.now) =
-      elim (known).after-match-renamed.branch [
-        | inl v11 ↦
-            rw ((simp known.end-self at (bridge.beside known.args.self.new v11.self-is)).0)
-              ((simp known.end-self at
-                  (bridge.beside known.args.self.new v11.fresh_names-results.ensures.value.0)).0,
-                (simp known.end-self at
-                  (bridge.beside known.args.self.new v11.fresh_names-results.ensures.value.1)).0,
-                (simp known.end-self at
-                  (bridge.beside known.args.self.new v11.fresh_names-results.ensures.value.2)).0,
-                (simp known.end-self at
-                  (bridge.beside known.args.self.new v11.fresh_names-results.ensures.value.3)).0,
-                (simp known.end-self at
-                  (bridge.beside known.args.self.new v11.fresh_names-results.ensures.value.4)).0,
-                (simp known.end-self at
-                  (bridge.beside known.args.self.new v11.fresh_names-results.ensures.value.5)).0)
-        | inr v11 ↦ elim v11.after-match-written_by.branch [
-          | inl v12 ↦
-              rw ((simp known.end-self at (bridge.beside known.args.self.new v11.self-is)).0,
-                  (simp known.end-self at (bridge.beside known.args.self.new v12.self-is)).0)
-                ((simp known.end-self at
-                    (bridge.beside known.args.self.new v12.fresh_name-new.ensures.value.0)).0,
-                  (simp known.end-self at
-                    (bridge.beside known.args.self.new v12.fresh_name-new.ensures.value.1)).0,
-                  (simp known.end-self at
-                    (bridge.beside known.args.self.new v12.fresh_name-new.ensures.value.5)).0,
-                  (simp known.end-self at
-                    (bridge.beside known.args.self.new v12.fresh_name-new.ensures.value.6)).0,
-                  (simp known.end-self at
-                    (bridge.beside known.args.self.new v12.fresh_name-new.ensures.value.7)).0,
-                  (simp known.end-self at
-                    (bridge.beside known.args.self.new v12.fresh_name-new.ensures.value.4)).0)
-          | inr v12 ↦
-              rw ((simp known.end-self at (bridge.beside known.args.self.new v11.self-is)).0,
-                  (simp known.end-self at (bridge.beside known.args.self.new v12.self-is)).0)
-                (record {
-                  good = A.good;
-                  sized =
-                      (simp known.end-self at (
-                        bridge.beside known.args.self.new
-                          known.with_reads_renamed-renamed.ensures.value.0)).0;
-                  analyzed = A.analyzed;
-                  live = A.live;
-                  lists = A.lists;
-                  roles = A.roles;
-                },
-                  refl, refl, refl, refl, refl)
-        ]
-      ] in
-    let listed : RowsGrew known.borrow-with_reads_renamed.new
-        (known).after-match-renamed.self.out.old =
-      elim (known).after-match-renamed.branch [
-        | inl v11 ↦
-            rw ((simp known.end-self at (bridge.beside known.args.self.new v11.self-is)).0) (
-              (simp known.end-self at
-                (bridge.beside known.args.self.new v11.fresh_names-results.ensures.value.6)).0)
-        | inr v11 ↦ elim v11.after-match-written_by.branch [
-          | inl v12 ↦
-              rw ((simp known.end-self at (bridge.beside known.args.self.new v11.self-is)).0,
-                  (simp known.end-self at (bridge.beside known.args.self.new v12.self-is)).0)
-                ((simp known.end-self at
-                  (bridge.beside known.args.self.new v12.fresh_name-new.ensures.value.8)).0)
-          | inr v12 ↦
-              rw ((simp known.end-self at (bridge.beside known.args.self.new v11.self-is)).0,
-                  (simp known.end-self at (bridge.beside known.args.self.new v12.self-is)).0)
-                (refl, omega)
-        ]
-      ] in
-    let R = J.0 in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        ((record {
-          good = R.good;
-          sized = known.push.ensures.value.0;
-          analyzed = R.analyzed;
-          live = R.live;
-          lists = R.lists;
-          roles = R.roles;
-        },
-            J.1, J.2, J.3, J.4, J.5,
-            grew_then
-              (grew_then
-                ((simp known.end-self at (
-                  bridge.beside known.args.self.new
-                    known.with_reads_renamed-renamed.ensures.value.2)).0)
-                listed)
-              known.push.ensures.value.10),
-          refl))
-
-pub ssa-rename-impl-Renamer-write_phi_inputs-in_bounds-self-t-names :
-    goal.ssa-rename-impl-Renamer-write_phi_inputs-in_bounds-self-t-names-goal
-ssa-rename-impl-Renamer-write_phi_inputs-in_bounds-self-t-names known =
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub ssa-rename-impl-Renamer-write_phi_inputs-loop-link-preserved :
-    goal.ssa-rename-impl-Renamer-write_phi_inputs-loop-link-preserved-goal
-ssa-rename-impl-Renamer-write_phi_inputs-loop-link-preserved known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.t.old.fed known.args.to.id
-        known.element-self-t-fed.value simplify-types.None known.element-self-t-fed.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.self.old.t.old.phis_of known.args.to.id
-        known.element-self-t-phis_of.value simplify-types.End known.element-self-t-phis_of.is) in
-    let same_2 = sym (
-      bridge.element_is known.args.self.old.t.old.phis known.in-Row.row
-        known.element-self-t-phis.value
-        (record { next = simplify-types.End; old = record { id = 0 }; reg = record { id = 0 } })
-        known.element-self-t-phis.is) in
-    let same_3 = sym (
-      bridge.element_is known.args.self.old.t.old.names known.element-self-t-phis.value.old.id
-        known.element-self-t-names.value (record { id = 0 }) known.element-self-t-names.is) in
-    let i =
-      (simp (same_0, same_1, same_2, same_3) at
-        (bridge.beside known.element-self-t-fed.value known.loop-link.invariant)).0 in
-    let R = i.0 in
-    let t₀ =
+    let low = rw known.in-Row.is at inv.3 in
+    let row = R.lists.listed known.in-Row.row low in
+    let T₁ =
       (record known.args.self.old {
         f = known.args.self.old.f;
-        out = record { old = known.loop-link.self-out; new = known.args.self.old.out.new };
+        out = known.args.self.old.out;
         analyses = known.args.self.old.analyses;
         t = record {
           old = record {
@@ -933,9 +225,9 @@ ssa-rename-impl-Renamer-write_phi_inputs-loop-link-preserved known =
             nphis = known.args.self.old.t.old.nphis;
             phis_of = known.args.self.old.t.old.phis_of;
             has_phi = known.args.self.old.t.old.has_phi;
-            queued = known.args.self.old.t.old.queued;
-            queue = known.args.self.old.t.old.queue;
-            fed = set known.args.self.old.t.old.fed known.args.to.id known.borrow-set_mark.new;
+            queued = known.loop-link.self-t-queued;
+            queue = known.loop-link.self-t-queue;
+            fed = known.args.self.old.t.old.fed;
             names = known.args.self.old.t.old.names;
             log = known.args.self.old.t.old.log;
             nlog = known.args.self.old.t.old.nlog;
@@ -947,90 +239,847 @@ ssa-rename-impl-Renamer-write_phi_inputs-loop-link-preserved known =
         };
         roles = known.args.self.old.roles;
       }).t.old in
-    let row₀ : known.in-Row.row < t₀.nphis = rw known.in-Row.is at i.2 in
-    let ph = R.lists.phis known.in-Row.row row₀ in
-    bridge.but known.element-self-t-fed.value (
-      simp (same_0, same_1, same_2, same_3)
-        ((record {
-          good = R.good;
-          sized =
-              (simp (same_0, same_1, same_2, same_3) at
-                (bridge.beside known.element-self-t-fed.value known.push.ensures.value.0)).0;
-          analyzed = R.analyzed;
-          live = R.live;
-          lists = R.lists;
-          roles = R.roles;
-        },
-            i.1, Link-up (phi_at t₀ known.in-Row.row).next known.in-Row.row t₀.nphis ph.0 omega,
-            i.3, i.4, i.5, i.6,
-            grew_then i.7 (
-              (simp (same_0, same_1, same_2, same_3) at
-                (bridge.beside known.element-self-t-fed.value known.push.ensures.value.10)).0)),
+    let BK = (listed_at T₁ known.in-Row.row).block in
+    let bl : BK.id < BLOCKS = omega (row.1, R.good.0.nblocks) in
+    let fresh =
+      mark_was known.set_mark.result _
+        ((simp (same_0, same_1, same_2) at
+          (bridge.beside known.element-self-t-writers.value known.set_mark.ensures.value.1)).0)
+        known.if-set_mark.is in
+    bridge.but known.element-self-t-writers.value (
+      simp (same_0, same_1, same_2)
+        (q_room
+            (record known.args.self.old {
+              f = known.args.self.old.f;
+              out = known.args.self.old.out;
+              analyses = known.args.self.old.analyses;
+              t = record {
+                old = record {
+                  listed = known.args.self.old.t.old.listed;
+                  nlisted = known.args.self.old.t.old.nlisted;
+                  frontier = known.args.self.old.t.old.frontier;
+                  writers = known.args.self.old.t.old.writers;
+                  phis = known.args.self.old.t.old.phis;
+                  nphis = known.args.self.old.t.old.nphis;
+                  phis_of = known.args.self.old.t.old.phis_of;
+                  has_phi = known.args.self.old.t.old.has_phi;
+                  queued = known.loop-link.self-t-queued;
+                  queue = known.loop-link.self-t-queue;
+                  fed = known.args.self.old.t.old.fed;
+                  names = known.args.self.old.t.old.names;
+                  log = known.args.self.old.t.old.log;
+                  nlog = known.args.self.old.t.old.nlog;
+                  log_at_depth = known.args.self.old.t.old.log_at_depth;
+                  full = known.args.self.old.t.old.full;
+                  steady = known.args.self.old.t.old.steady;
+                };
+                new = known.args.self.old.t.new;
+              };
+              roles = known.args.self.old.roles;
+            }).f.now.nblocks
+            T₁.queued T₁.queue known.loop-link.n known.args.old.id BK.id known.borrow-set_mark.new
+            inv.2 bl
+            ((simp (same_0, same_1, same_2) at
+              (bridge.beside known.element-self-t-writers.value known.set_mark.ensures.value.0)).0)
+            fresh,
           refl))
 
-pub ssa-rename-impl-Renamer-write_phi_inputs-loop-link-smaller :
-    goal.ssa-rename-impl-Renamer-write_phi_inputs-loop-link-smaller-goal
-ssa-rename-impl-Renamer-write_phi_inputs-loop-link-smaller known =
+pub ssa-rename-impl-Renamer-place_phis-loop-link-preserved :
+    goal.ssa-rename-impl-Renamer-place_phis-loop-link-preserved-goal
+ssa-rename-impl-Renamer-place_phis-loop-link-preserved known = elim known.if-set_mark.branch [
+  | inl way ↦
+      let same_0 = sym (
+        bridge.element_is known.args.self.old.t.old.writers known.args.number
+          known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
+      let same_1 = sym (
+        bridge.element_is known.args.self.old.t.old.listed known.in-Row.row
+          known.element-self-t-listed.value
+          (record { next = simplify-types.End; block = record { id = 0 } })
+          known.element-self-t-listed.is) in
+      let same_2 = sym (
+        bridge.element_is known.loop-link.self-t-queued known.element-self-t-listed.value.block.id
+          known.element-self-t-queued.value simplify-types.None known.element-self-t-queued.is) in
+      let same_3 = sym (
+        bridge.element_is known.loop-link.self-t-queue known.loop-link.n
+          way.element-self-t-queue.value (record { id = 0 }) way.element-self-t-queue.is) in
+      let inv =
+        (simp (same_0, same_1, same_2, same_3, way.n.is, way.n-is) at
+          (bridge.beside known.element-self-t-writers.value known.loop-link.invariant)).0 in
+      let R = inv.0 in
+      let low = rw known.in-Row.is at inv.3 in
+      let row = R.lists.listed known.in-Row.row low in
+      let T₁ =
+        (record known.args.self.old {
+          f = known.args.self.old.f;
+          out = known.args.self.old.out;
+          analyses = known.args.self.old.analyses;
+          t = record {
+            old = record {
+              listed = known.args.self.old.t.old.listed;
+              nlisted = known.args.self.old.t.old.nlisted;
+              frontier = known.args.self.old.t.old.frontier;
+              writers = known.args.self.old.t.old.writers;
+              phis = known.args.self.old.t.old.phis;
+              nphis = known.args.self.old.t.old.nphis;
+              phis_of = known.args.self.old.t.old.phis_of;
+              has_phi = known.args.self.old.t.old.has_phi;
+              queued = known.loop-link.self-t-queued;
+              queue = known.loop-link.self-t-queue;
+              fed = known.args.self.old.t.old.fed;
+              names = known.args.self.old.t.old.names;
+              log = known.args.self.old.t.old.log;
+              nlog = known.args.self.old.t.old.nlog;
+              log_at_depth = known.args.self.old.t.old.log_at_depth;
+              full = known.args.self.old.t.old.full;
+              steady = known.args.self.old.t.old.steady;
+            };
+            new = known.args.self.old.t.new;
+          };
+          roles = known.args.self.old.roles;
+        }).t.old in
+      let BK = (listed_at T₁ known.in-Row.row).block in
+      let bl : BK.id < BLOCKS = omega (row.1, R.good.0.nblocks) in
+      let NX = (listed_at T₁ known.in-Row.row).next in
+      let next = Link-up NX known.in-Row.row T₁.nlisted (omega low) row.0 in
+      let fresh =
+        mark_was known.set_mark.result _
+          ((simp (same_0, same_1, same_2, same_3, way.n.is, way.n-is) at
+            (bridge.beside known.element-self-t-writers.value known.set_mark.ensures.value.1)).0)
+          way.if-set_mark.is in
+      let q₁ =
+        (q_add
+          (record known.args.self.old {
+            f = known.args.self.old.f;
+            out = known.args.self.old.out;
+            analyses = known.args.self.old.analyses;
+            t = record {
+              old = record {
+                listed = known.args.self.old.t.old.listed;
+                nlisted = known.args.self.old.t.old.nlisted;
+                frontier = known.args.self.old.t.old.frontier;
+                writers = known.args.self.old.t.old.writers;
+                phis = known.args.self.old.t.old.phis;
+                nphis = known.args.self.old.t.old.nphis;
+                phis_of = known.args.self.old.t.old.phis_of;
+                has_phi = known.args.self.old.t.old.has_phi;
+                queued = known.loop-link.self-t-queued;
+                queue = known.loop-link.self-t-queue;
+                fed = known.args.self.old.t.old.fed;
+                names = known.args.self.old.t.old.names;
+                log = known.args.self.old.t.old.log;
+                nlog = known.args.self.old.t.old.nlog;
+                log_at_depth = known.args.self.old.t.old.log_at_depth;
+                full = known.args.self.old.t.old.full;
+                steady = known.args.self.old.t.old.steady;
+              };
+              new = known.args.self.old.t.new;
+            };
+            roles = known.args.self.old.roles;
+          }).f.now.nblocks
+          T₁.queued T₁.queue known.loop-link.n known.args.old.id BK.id known.borrow-set_mark.new BK
+          inv.2 bl
+          ((simp (same_0, same_1, same_2, same_3, way.n.is, way.n-is) at
+            (bridge.beside known.element-self-t-writers.value known.set_mark.ensures.value.0)).0)
+          fresh row.1).0 in
+      bridge.but known.element-self-t-writers.value (
+        simp (same_0, same_1, same_2, same_3, way.n.is, way.n-is)
+          (rw
+              ((simp (same_0, same_1, same_2, same_3, way.n.is, way.n-is) at
+                (bridge.beside known.element-self-t-writers.value way.self-t-queue-is)).0)
+              (record {
+                good = R.good;
+                sized = R.sized;
+                analyzed = R.analyzed;
+                live = R.live;
+                lists =
+                    Lists-aside _ _ _ _ _ R.lists refl refl refl refl refl refl refl refl refl q₁.0
+                      q₁.1;
+                roles = R.roles;
+              },
+                inv.1, q₁, next, inv.4, inv.5, inv.6, inv.7, inv.8),
+            refl))
+  | inr way ↦
+      let same_0 = sym (
+        bridge.element_is known.args.self.old.t.old.writers known.args.number
+          known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
+      let same_1 = sym (
+        bridge.element_is known.args.self.old.t.old.listed known.in-Row.row
+          known.element-self-t-listed.value
+          (record { next = simplify-types.End; block = record { id = 0 } })
+          known.element-self-t-listed.is) in
+      let same_2 = sym (
+        bridge.element_is known.loop-link.self-t-queued known.element-self-t-listed.value.block.id
+          known.element-self-t-queued.value simplify-types.None known.element-self-t-queued.is) in
+      let inv =
+        (simp (same_0, same_1, same_2, way.n-is) at
+          (bridge.beside known.element-self-t-writers.value known.loop-link.invariant)).0 in
+      let R = inv.0 in
+      let low = rw known.in-Row.is at inv.3 in
+      let row = R.lists.listed known.in-Row.row low in
+      let T₁ =
+        (record known.args.self.old {
+          f = known.args.self.old.f;
+          out = known.args.self.old.out;
+          analyses = known.args.self.old.analyses;
+          t = record {
+            old = record {
+              listed = known.args.self.old.t.old.listed;
+              nlisted = known.args.self.old.t.old.nlisted;
+              frontier = known.args.self.old.t.old.frontier;
+              writers = known.args.self.old.t.old.writers;
+              phis = known.args.self.old.t.old.phis;
+              nphis = known.args.self.old.t.old.nphis;
+              phis_of = known.args.self.old.t.old.phis_of;
+              has_phi = known.args.self.old.t.old.has_phi;
+              queued = known.loop-link.self-t-queued;
+              queue = known.loop-link.self-t-queue;
+              fed = known.args.self.old.t.old.fed;
+              names = known.args.self.old.t.old.names;
+              log = known.args.self.old.t.old.log;
+              nlog = known.args.self.old.t.old.nlog;
+              log_at_depth = known.args.self.old.t.old.log_at_depth;
+              full = known.args.self.old.t.old.full;
+              steady = known.args.self.old.t.old.steady;
+            };
+            new = known.args.self.old.t.new;
+          };
+          roles = known.args.self.old.roles;
+        }).t.old in
+      let BK = (listed_at T₁ known.in-Row.row).block in
+      let bl : BK.id < BLOCKS = omega (row.1, R.good.0.nblocks) in
+      let NX = (listed_at T₁ known.in-Row.row).next in
+      let next = Link-up NX known.in-Row.row T₁.nlisted (omega low) row.0 in
+      let had =
+        mark_had known.set_mark.result _
+          ((simp (same_0, same_1, same_2, way.n-is) at
+            (bridge.beside known.element-self-t-writers.value known.set_mark.ensures.value.1)).0)
+          way.if-set_mark.is in
+      let q₁ =
+        (q_keep
+          (record known.args.self.old {
+            f = known.args.self.old.f;
+            out = known.args.self.old.out;
+            analyses = known.args.self.old.analyses;
+            t = record {
+              old = record {
+                listed = known.args.self.old.t.old.listed;
+                nlisted = known.args.self.old.t.old.nlisted;
+                frontier = known.args.self.old.t.old.frontier;
+                writers = known.args.self.old.t.old.writers;
+                phis = known.args.self.old.t.old.phis;
+                nphis = known.args.self.old.t.old.nphis;
+                phis_of = known.args.self.old.t.old.phis_of;
+                has_phi = known.args.self.old.t.old.has_phi;
+                queued = known.loop-link.self-t-queued;
+                queue = known.loop-link.self-t-queue;
+                fed = known.args.self.old.t.old.fed;
+                names = known.args.self.old.t.old.names;
+                log = known.args.self.old.t.old.log;
+                nlog = known.args.self.old.t.old.nlog;
+                log_at_depth = known.args.self.old.t.old.log_at_depth;
+                full = known.args.self.old.t.old.full;
+                steady = known.args.self.old.t.old.steady;
+              };
+              new = known.args.self.old.t.new;
+            };
+            roles = known.args.self.old.roles;
+          }).f.now.nblocks
+          T₁.queued T₁.queue known.loop-link.n known.args.old.id BK.id known.borrow-set_mark.new
+          inv.2 bl
+          ((simp (same_0, same_1, same_2, way.n-is) at
+            (bridge.beside known.element-self-t-writers.value known.set_mark.ensures.value.0)).0)
+          had).0 in
+      bridge.but known.element-self-t-writers.value (
+        simp (same_0, same_1, same_2, way.n-is)
+          (rw way.self-t-queue-is
+              (record {
+                good = R.good;
+                sized = R.sized;
+                analyzed = R.analyzed;
+                live = R.live;
+                lists =
+                    Lists-aside _ _ _ _ _ R.lists refl refl refl refl refl refl refl refl refl q₁.0
+                      q₁.1;
+                roles = R.roles;
+              },
+                inv.1, q₁, next, inv.4, inv.5, inv.6, inv.7, inv.8),
+            refl))
+]
+
+pub ssa-rename-impl-Renamer-place_phis-loop-link-smaller :
+    goal.ssa-rename-impl-Renamer-place_phis-loop-link-smaller-goal
+ssa-rename-impl-Renamer-place_phis-loop-link-smaller known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+
+pub ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-frontier :
+    goal.ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-frontier-goal
+ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-frontier known =
     let same_0 = sym (
-      bridge.element_is known.args.self.old.t.old.fed known.args.to.id
-        known.element-self-t-fed.value simplify-types.None known.element-self-t-fed.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.self.old.t.old.phis_of known.args.to.id
-        known.element-self-t-phis_of.value simplify-types.End known.element-self-t-phis_of.is) in
+      bridge.element_is known.args.self.old.t.old.writers known.args.number
+        known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
     let same_2 = sym (
-      bridge.element_is known.args.self.old.t.old.phis known.in-Row.row
-        known.element-self-t-phis.value
-        (record { next = simplify-types.End; old = record { id = 0 }; reg = record { id = 0 } })
-        known.element-self-t-phis.is) in
+      bridge.element_is known.loop-n.self.t.old.queue known.n.result
+        known.element-self-t-queue.value (record { id = 0 }) known.element-self-t-queue.is) in
+    let inv =
+      (simp (same_0, known.n.is, same_2) at
+        (bridge.beside known.element-self-t-writers.value known.loop-link.invariant)).0 in
+    let R = inv.0 in
+    let low = rw known.in-End.is at inv.3 in
+    bridge.but known.element-self-t-writers.value
+      (simp (same_0, known.n.is, same_2) (omega (low, R.lists.nlisted), refl))
+
+pub ssa-rename-impl-Renamer-place_phis-loop-link-2-init :
+    goal.ssa-rename-impl-Renamer-place_phis-loop-link-2-init-goal
+ssa-rename-impl-Renamer-place_phis-loop-link-2-init known =
+    let same_0 = sym (
+      bridge.element_is known.args.self.old.t.old.writers known.args.number
+        known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
+    let same_2 = sym (
+      bridge.element_is known.loop-n.self.t.old.queue known.n.result
+        known.element-self-t-queue.value (record { id = 0 }) known.element-self-t-queue.is) in
     let same_3 = sym (
-      bridge.element_is known.args.self.old.t.old.names known.element-self-t-phis.value.old.id
-        known.element-self-t-names.value (record { id = 0 }) known.element-self-t-names.is) in
-    bridge.but known.element-self-t-fed.value (
-      simp (same_0, same_1, same_2, same_3)
-        (rw known.in-Row.is (
-            rank_falls
-              (phi_at
-                (record known.args.self.old {
-                  f = known.args.self.old.f;
-                  out = record {
-                    old = known.loop-link.self-out;
-                    new = known.args.self.old.out.new;
-                  };
-                  analyses = known.args.self.old.analyses;
-                  t = record {
-                    old = record {
-                      listed = known.args.self.old.t.old.listed;
-                      nlisted = known.args.self.old.t.old.nlisted;
-                      frontier = known.args.self.old.t.old.frontier;
-                      writers = known.args.self.old.t.old.writers;
-                      phis = known.args.self.old.t.old.phis;
-                      nphis = known.args.self.old.t.old.nphis;
-                      phis_of = known.args.self.old.t.old.phis_of;
-                      has_phi = known.args.self.old.t.old.has_phi;
-                      queued = known.args.self.old.t.old.queued;
-                      queue = known.args.self.old.t.old.queue;
-                      fed =
-                          set known.args.self.old.t.old.fed known.args.to.id
-                            known.borrow-set_mark.new;
-                      names = known.args.self.old.t.old.names;
-                      log = known.args.self.old.t.old.log;
-                      nlog = known.args.self.old.t.old.nlog;
-                      log_at_depth = known.args.self.old.t.old.log_at_depth;
-                      full = known.args.self.old.t.old.full;
-                      steady = known.args.self.old.t.old.steady;
-                    };
-                    new = known.args.self.old.t.new;
-                  };
-                  roles = known.args.self.old.roles;
-                }).t.old
-                known.in-Row.row).next
-              known.in-Row.row
-              (((simp (same_0, same_1, same_2, same_3) at
-                  (bridge.beside known.element-self-t-fed.value
-                    known.loop-link.invariant.0.lists.phis)).0)
-                known.in-Row.row
-                (rw known.in-Row.is at (
-                  (simp (same_0, same_1, same_2, same_3) at
-                    (bridge.beside known.element-self-t-fed.value
-                      known.loop-link.invariant.2)).0))).0),
+      bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+        known.element-self-t-frontier.value simplify-types.End known.element-self-t-frontier.is) in
+    let inv = known.loop-n.invariant in
+    let R = inv.0 in
+    let pos = known.loop-n-test.is in
+    let b = inv.2.3 (known.loop-n.n - 1) (omega pos) in
+    bridge.but known.element-self-t-writers.value (
+      simp (same_0, known.n.is, same_2, same_3) ((R, refl,
+            q_pop known.loop-n.self.f.now.nblocks known.loop-n.self.t.old.queued
+              known.loop-n.self.t.old.queue known.loop-n.n known.args.old.id inv.2 pos,
+            R.lists.frontier (get_or known.loop-n.self.t.old.queue (known.loop-n.n - 1) no_label).id
+              b,
+            omega, inv.3, refl, refl, refl, refl),
           refl))
+
+pub ssa-rename-impl-Renamer-place_phis-in_bounds-self-analyses-graph-reached :
+    goal.ssa-rename-impl-Renamer-place_phis-in_bounds-self-analyses-graph-reached-goal
+ssa-rename-impl-Renamer-place_phis-in_bounds-self-analyses-graph-reached known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+
+pub ssa-rename-impl-Renamer-place_phis-is_live_in-requires :
+    goal.ssa-rename-impl-Renamer-place_phis-is_live_in-requires-goal
+ssa-rename-impl-Renamer-place_phis-is_live_in-requires known =
+    let same_0 = sym (
+      bridge.element_is known.args.self.old.t.old.writers known.args.number
+        known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
+    let same_2 = sym (
+      bridge.element_is known.loop-n.self.t.old.queue known.n.result
+        known.element-self-t-queue.value (record { id = 0 }) known.element-self-t-queue.is) in
+    let same_3 = sym (
+      bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+        known.element-self-t-frontier.value simplify-types.End known.element-self-t-frontier.is) in
+    let same_4 = sym (
+      bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+        known.element-self-t-listed.value
+        (record { next = simplify-types.End; block = record { id = 0 } })
+        known.element-self-t-listed.is) in
+    let same_5 = sym (
+      bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+        known.element-self-t-listed.value.block.id known.element-self-analyses-graph-reached.value
+        bridge.no known.element-self-analyses-graph-reached.is) in
+    let inv =
+      (simp (same_0, known.n.is, same_2, same_3, same_4, same_5) at
+        (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+    let R = inv.0 in
+    let low = rw known.in-Row-link.is at inv.3 in
+    let row = R.lists.listed known.in-Row-link.row low in
+    let found = R.analyzed.0.0.found _ row.1 (
+      rw
+        ((simp (same_0, known.n.is, same_2, same_3, same_4, same_5) at
+          (bridge.beside known.element-self-t-writers.value known.if-reached.is)).0)
+        tt) in
+    bridge.but known.element-self-t-writers.value (
+      simp (same_0, known.n.is, same_2, same_3, same_4, same_5)
+        ((omega (row.1, R.good.0.nblocks), R.live.rows, found.0), refl))
+
+pub ssa-rename-impl-Renamer-place_phis-add_phi-requires :
+    goal.ssa-rename-impl-Renamer-place_phis-add_phi-requires-goal
+ssa-rename-impl-Renamer-place_phis-add_phi-requires known =
+    let same_0 = sym (
+      bridge.element_is known.args.self.old.t.old.writers known.args.number
+        known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
+    let same_2 = sym (
+      bridge.element_is known.loop-n.self.t.old.queue known.n.result
+        known.element-self-t-queue.value (record { id = 0 }) known.element-self-t-queue.is) in
+    let same_3 = sym (
+      bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+        known.element-self-t-frontier.value simplify-types.End known.element-self-t-frontier.is) in
+    let same_4 = sym (
+      bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+        known.element-self-t-listed.value
+        (record { next = simplify-types.End; block = record { id = 0 } })
+        known.element-self-t-listed.is) in
+    let same_5 = sym (
+      bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+        known.element-self-t-listed.value.block.id known.element-self-analyses-graph-reached.value
+        bridge.no known.element-self-analyses-graph-reached.is) in
+    let same_6 = sym (
+      bridge.element_is known.loop-link-2.self.t.old.has_phi
+        known.element-self-t-listed.value.block.id known.element-self-t-has_phi.value
+        simplify-types.None known.element-self-t-has_phi.is) in
+    let inv =
+      (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6) at
+        (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+    let R = inv.0 in
+    let low = rw known.in-Row-link.is at inv.3 in
+    let row = R.lists.listed known.in-Row-link.row low in
+    bridge.but known.element-self-t-writers.value (
+      simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6)
+        ((record {
+          good = R.good;
+          sized = R.sized;
+          analyzed = R.analyzed;
+          live = R.live;
+          lists =
+              Lists-aside _ _ _ _ _ R.lists refl refl refl refl refl refl refl refl refl
+                R.lists.queued_long R.lists.queue_long;
+          roles = R.roles;
+        },
+            row.1, inv.5),
+          refl))
+
+pub ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queue-3 :
+    goal.ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queue-3-goal
+ssa-rename-impl-Renamer-place_phis-in_bounds-self-t-queue-3 known =
+    let same_0 = sym (
+      bridge.element_is known.args.self.old.t.old.writers known.args.number
+        known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
+    let same_2 = sym (
+      bridge.element_is known.loop-n.self.t.old.queue known.n.result
+        known.element-self-t-queue.value (record { id = 0 }) known.element-self-t-queue.is) in
+    let same_3 = sym (
+      bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+        known.element-self-t-frontier.value simplify-types.End known.element-self-t-frontier.is) in
+    let same_4 = sym (
+      bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+        known.element-self-t-listed.value
+        (record { next = simplify-types.End; block = record { id = 0 } })
+        known.element-self-t-listed.is) in
+    let same_5 = sym (
+      bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+        known.element-self-t-listed.value.block.id known.element-self-analyses-graph-reached.value
+        bridge.no known.element-self-analyses-graph-reached.is) in
+    let same_6 = sym (
+      bridge.element_is known.loop-link-2.self.t.old.has_phi
+        known.element-self-t-listed.value.block.id known.element-self-t-has_phi.value
+        simplify-types.None known.element-self-t-has_phi.is) in
+    let same_7 = sym (
+      bridge.element_is known.borrow-add_phi.new.t.old.queued
+        known.element-self-t-listed.value.block.id known.element-self-t-queued.value
+        simplify-types.None known.element-self-t-queued.is) in
+    let inv =
+      (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7) at
+        (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+    let R = inv.0 in
+    let low = rw known.in-Row-link.is at inv.3 in
+    let row = R.lists.listed known.in-Row-link.row low in
+    let T₁ = known.loop-link-2.self.t.old in
+    let BK = (listed_at T₁ known.in-Row-link.row).block in
+    let bl : BK.id < BLOCKS = omega (row.1, R.good.0.nblocks) in
+    let ap =
+      (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7) at
+        (bridge.beside known.element-self-t-writers.value known.add_phi.ensures.value)).0 in
+    let fresh =
+      mark_was known.set_mark-then-set_mark.result
+        (by_id (get_or T₁.queued BK.id Mark.None) known.args.old.id)
+        (rw ap.7 at (
+          (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7) at
+            (bridge.beside known.element-self-t-writers.value
+              known.set_mark-then-set_mark.ensures.value.1)).0))
+        known.if-set_mark-then-set_mark.is in
+    bridge.but known.element-self-t-writers.value (
+      simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7)
+        (q_room known.loop-link-2.self.f.now.nblocks T₁.queued T₁.queue known.loop-link-2.n
+            known.args.old.id BK.id known.borrow-set_mark-then-set_mark.new inv.2 bl
+            ((simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7) at
+              (bridge.beside known.element-self-t-writers.value
+                known.set_mark-then-set_mark.ensures.value.0)).0)
+            fresh,
+          refl))
+
+pub ssa-rename-impl-Renamer-place_phis-loop-link-2-preserved :
+    goal.ssa-rename-impl-Renamer-place_phis-loop-link-2-preserved-goal
+ssa-rename-impl-Renamer-place_phis-loop-link-2-preserved known =
+    elim known.after-if-reached.branch [
+      | inl way ↦ elim way.if-set_mark-then-set_mark.branch [
+        | inl way_2 ↦
+            let same_0 = sym (
+              bridge.element_is known.args.self.old.t.old.writers known.args.number
+                known.element-self-t-writers.value simplify-types.End
+                known.element-self-t-writers.is) in
+            let same_2 = sym (
+              bridge.element_is known.loop-n.self.t.old.queue known.n.result
+                known.element-self-t-queue.value (record { id = 0 })
+                known.element-self-t-queue.is) in
+            let same_3 = sym (
+              bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+                known.element-self-t-frontier.value simplify-types.End
+                known.element-self-t-frontier.is) in
+            let same_4 = sym (
+              bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+                known.element-self-t-listed.value
+                (record { next = simplify-types.End; block = record { id = 0 } })
+                known.element-self-t-listed.is) in
+            let same_5 = sym (
+              bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+                known.element-self-t-listed.value.block.id
+                known.element-self-analyses-graph-reached.value bridge.no
+                known.element-self-analyses-graph-reached.is) in
+            let same_6 = sym (
+              bridge.element_is known.loop-link-2.self.t.old.has_phi
+                known.element-self-t-listed.value.block.id way.element-self-t-has_phi.value
+                simplify-types.None way.element-self-t-has_phi.is) in
+            let same_7 = sym (
+              bridge.element_is way.borrow-add_phi.new.t.old.queued
+                known.element-self-t-listed.value.block.id way.element-self-t-queued.value
+                simplify-types.None way.element-self-t-queued.is) in
+            let same_11 = sym (
+              bridge.element_is way.borrow-add_phi.new.t.old.queue known.loop-link-2.n
+                way_2.element-self-t-queue-2.value (record { id = 0 })
+                way_2.element-self-t-queue-2.is) in
+            let inv =
+              (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7,
+                  way.self-is, way.n-is, way_2.n-is, same_11, way_2.n-2.is, way_2.self-t-queue-is)
+                at
+                (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+            let R = inv.0 in
+            let low = rw known.in-Row-link.is at inv.3 in
+            let row = R.lists.listed known.in-Row-link.row low in
+            let T₁ = known.loop-link-2.self.t.old in
+            let BK = (listed_at T₁ known.in-Row-link.row).block in
+            let bl : BK.id < BLOCKS = omega (row.1, R.good.0.nblocks) in
+            let NX = (listed_at T₁ known.in-Row-link.row).next in
+            let next = Link-up NX known.in-Row-link.row T₁.nlisted (omega low) row.0 in
+            let ap =
+              (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7,
+                  way.self-is, way.n-is, way_2.n-is, same_11, way_2.n-2.is, way_2.self-t-queue-is)
+                at
+                (bridge.beside known.element-self-t-writers.value way.add_phi.ensures.value)).0 in
+            let R₂ = ap.0 in
+            let fresh =
+              mark_was way.set_mark-then-set_mark.result
+                (by_id (get_or T₁.queued BK.id Mark.None) known.args.old.id)
+                (rw ap.7 at (
+                  (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7,
+                      way.self-is, way.n-is, way_2.n-is, same_11, way_2.n-2.is,
+                      way_2.self-t-queue-is)
+                    at
+                    (bridge.beside known.element-self-t-writers.value
+                      way.set_mark-then-set_mark.ensures.value.1)).0))
+                way_2.if-set_mark-then-set_mark.is in
+            let qa =
+              q_add known.loop-link-2.self.f.now.nblocks T₁.queued T₁.queue known.loop-link-2.n
+                known.args.old.id BK.id way.borrow-set_mark-then-set_mark.new BK inv.2 bl
+                ((simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7,
+                    way.self-is, way.n-is, way_2.n-is, same_11, way_2.n-2.is, way_2.self-t-queue-is)
+                  at
+                  (bridge.beside known.element-self-t-writers.value
+                    way.set_mark-then-set_mark.ensures.value.0)).0)
+                fresh row.1 in
+            bridge.but known.element-self-t-writers.value (
+              simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7, way.self-is,
+                  way.n-is, way_2.n-is, same_11, way_2.n-2.is, way_2.self-t-queue-is)
+                ((record {
+                  good = R₂.good;
+                  sized = R₂.sized;
+                  analyzed = R₂.analyzed;
+                  live = R₂.live;
+                  lists =
+                      Lists-aside _ _ _ _ _ R₂.lists refl refl refl refl refl refl refl refl refl
+                        (rw ap.7 qa.0.0) (rw ap.8 qa.0.1);
+                  roles = R₂.roles;
+                },
+                    ap.1 ∙ inv.1, rw (ap.7, ap.8, ap.1) qa.0, rw ap.4 next,
+                    rw ap.7 (omega (inv.4, qa.1)), rw ap.1 inv.5, ap.2 ∙ inv.6, ap.3 ∙ inv.7,
+                    ap.9 ∙ inv.8, ap.10 ∙ inv.9),
+                  refl))
+        | inr way_2 ↦
+            let same_0 = sym (
+              bridge.element_is known.args.self.old.t.old.writers known.args.number
+                known.element-self-t-writers.value simplify-types.End
+                known.element-self-t-writers.is) in
+            let same_2 = sym (
+              bridge.element_is known.loop-n.self.t.old.queue known.n.result
+                known.element-self-t-queue.value (record { id = 0 })
+                known.element-self-t-queue.is) in
+            let same_3 = sym (
+              bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+                known.element-self-t-frontier.value simplify-types.End
+                known.element-self-t-frontier.is) in
+            let same_4 = sym (
+              bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+                known.element-self-t-listed.value
+                (record { next = simplify-types.End; block = record { id = 0 } })
+                known.element-self-t-listed.is) in
+            let same_5 = sym (
+              bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+                known.element-self-t-listed.value.block.id
+                known.element-self-analyses-graph-reached.value bridge.no
+                known.element-self-analyses-graph-reached.is) in
+            let same_6 = sym (
+              bridge.element_is known.loop-link-2.self.t.old.has_phi
+                known.element-self-t-listed.value.block.id way.element-self-t-has_phi.value
+                simplify-types.None way.element-self-t-has_phi.is) in
+            let same_7 = sym (
+              bridge.element_is way.borrow-add_phi.new.t.old.queued
+                known.element-self-t-listed.value.block.id way.element-self-t-queued.value
+                simplify-types.None way.element-self-t-queued.is) in
+            let inv =
+              (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7,
+                  way.self-is, way.n-is, way_2.n-is, way_2.self-t-queue-is)
+                at
+                (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+            let R = inv.0 in
+            let low = rw known.in-Row-link.is at inv.3 in
+            let row = R.lists.listed known.in-Row-link.row low in
+            let T₁ = known.loop-link-2.self.t.old in
+            let BK = (listed_at T₁ known.in-Row-link.row).block in
+            let bl : BK.id < BLOCKS = omega (row.1, R.good.0.nblocks) in
+            let NX = (listed_at T₁ known.in-Row-link.row).next in
+            let next = Link-up NX known.in-Row-link.row T₁.nlisted (omega low) row.0 in
+            let ap =
+              (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7,
+                  way.self-is, way.n-is, way_2.n-is, way_2.self-t-queue-is)
+                at
+                (bridge.beside known.element-self-t-writers.value way.add_phi.ensures.value)).0 in
+            let R₂ = ap.0 in
+            let had =
+              mark_had way.set_mark-then-set_mark.result
+                (by_id (get_or T₁.queued BK.id Mark.None) known.args.old.id)
+                (rw ap.7 at (
+                  (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7,
+                      way.self-is, way.n-is, way_2.n-is, way_2.self-t-queue-is)
+                    at
+                    (bridge.beside known.element-self-t-writers.value
+                      way.set_mark-then-set_mark.ensures.value.1)).0))
+                way_2.if-set_mark-then-set_mark.is in
+            let qa =
+              q_keep known.loop-link-2.self.f.now.nblocks T₁.queued T₁.queue known.loop-link-2.n
+                known.args.old.id BK.id way.borrow-set_mark-then-set_mark.new inv.2 bl
+                ((simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7,
+                    way.self-is, way.n-is, way_2.n-is, way_2.self-t-queue-is)
+                  at
+                  (bridge.beside known.element-self-t-writers.value
+                    way.set_mark-then-set_mark.ensures.value.0)).0)
+                had in
+            bridge.but known.element-self-t-writers.value (
+              simp (same_0, known.n.is, same_2, same_3, same_4, same_5, same_6, same_7, way.self-is,
+                  way.n-is, way_2.n-is, way_2.self-t-queue-is)
+                ((record {
+                  good = R₂.good;
+                  sized = R₂.sized;
+                  analyzed = R₂.analyzed;
+                  live = R₂.live;
+                  lists =
+                      Lists-aside _ _ _ _ _ R₂.lists refl refl refl refl refl refl refl refl refl
+                        (rw ap.7 qa.0.0) (rw ap.8 qa.0.1);
+                  roles = R₂.roles;
+                },
+                    ap.1 ∙ inv.1, rw (ap.7, ap.8, ap.1) qa.0, rw ap.4 next,
+                    rw ap.7 (omega (inv.4, qa.1)), rw ap.1 inv.5, ap.2 ∙ inv.6, ap.3 ∙ inv.7,
+                    ap.9 ∙ inv.8, ap.10 ∙ inv.9),
+                  refl))
+      ]
+      | inr way ↦ elim way.not-then-reached.branch [
+        | inl way_2 ↦
+            let same_0 = sym (
+              bridge.element_is known.args.self.old.t.old.writers known.args.number
+                known.element-self-t-writers.value simplify-types.End
+                known.element-self-t-writers.is) in
+            let same_2 = sym (
+              bridge.element_is known.loop-n.self.t.old.queue known.n.result
+                known.element-self-t-queue.value (record { id = 0 })
+                known.element-self-t-queue.is) in
+            let same_3 = sym (
+              bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+                known.element-self-t-frontier.value simplify-types.End
+                known.element-self-t-frontier.is) in
+            let same_4 = sym (
+              bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+                known.element-self-t-listed.value
+                (record { next = simplify-types.End; block = record { id = 0 } })
+                known.element-self-t-listed.is) in
+            let same_5 = sym (
+              bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+                known.element-self-t-listed.value.block.id
+                known.element-self-analyses-graph-reached.value bridge.no
+                known.element-self-analyses-graph-reached.is) in
+            let inv =
+              (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is,
+                  way_2.self-t-has_phi-is)
+                at
+                (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+            let R = inv.0 in
+            let low = rw known.in-Row-link.is at inv.3 in
+            let row = R.lists.listed known.in-Row-link.row low in
+            let T₁ = known.loop-link-2.self.t.old in
+            let NX = (listed_at T₁ known.in-Row-link.row).next in
+            let next = Link-up NX known.in-Row-link.row T₁.nlisted (omega low) row.0 in
+            bridge.but known.element-self-t-writers.value (
+              simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is,
+                  way_2.self-t-has_phi-is)
+                (rw
+                    ((simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is,
+                        way_2.self-t-has_phi-is)
+                      at (bridge.beside known.element-self-t-writers.value way.self-is)).0)
+                    (record {
+                      good = R.good;
+                      sized = R.sized;
+                      analyzed = R.analyzed;
+                      live = R.live;
+                      lists =
+                          Lists-aside _ _ _ _ _ R.lists refl refl refl refl refl refl refl refl refl
+                            R.lists.queued_long R.lists.queue_long;
+                      roles = R.roles;
+                    },
+                      inv.1, inv.2, next, inv.4, inv.5, inv.6, inv.7, inv.8, inv.9),
+                  refl))
+        | inr (inl way_2) ↦
+            let same_0 = sym (
+              bridge.element_is known.args.self.old.t.old.writers known.args.number
+                known.element-self-t-writers.value simplify-types.End
+                known.element-self-t-writers.is) in
+            let same_2 = sym (
+              bridge.element_is known.loop-n.self.t.old.queue known.n.result
+                known.element-self-t-queue.value (record { id = 0 })
+                known.element-self-t-queue.is) in
+            let same_3 = sym (
+              bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+                known.element-self-t-frontier.value simplify-types.End
+                known.element-self-t-frontier.is) in
+            let same_4 = sym (
+              bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+                known.element-self-t-listed.value
+                (record { next = simplify-types.End; block = record { id = 0 } })
+                known.element-self-t-listed.is) in
+            let same_5 = sym (
+              bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+                known.element-self-t-listed.value.block.id
+                known.element-self-analyses-graph-reached.value bridge.no
+                known.element-self-analyses-graph-reached.is) in
+            let inv =
+              (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is,
+                  way_2.self-t-has_phi-is)
+                at
+                (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+            let R = inv.0 in
+            let low = rw known.in-Row-link.is at inv.3 in
+            let row = R.lists.listed known.in-Row-link.row low in
+            let T₁ = known.loop-link-2.self.t.old in
+            let NX = (listed_at T₁ known.in-Row-link.row).next in
+            let next = Link-up NX known.in-Row-link.row T₁.nlisted (omega low) row.0 in
+            bridge.but known.element-self-t-writers.value (
+              simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is,
+                  way_2.self-t-has_phi-is)
+                (rw
+                    ((simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is,
+                        way_2.self-t-has_phi-is)
+                      at (bridge.beside known.element-self-t-writers.value way.self-is)).0)
+                    (record {
+                      good = R.good;
+                      sized = R.sized;
+                      analyzed = R.analyzed;
+                      live = R.live;
+                      lists =
+                          Lists-aside _ _ _ _ _ R.lists refl refl refl refl refl refl refl refl refl
+                            R.lists.queued_long R.lists.queue_long;
+                      roles = R.roles;
+                    },
+                      inv.1, inv.2, next, inv.4, inv.5, inv.6, inv.7, inv.8, inv.9),
+                  refl))
+        | inr (inr way_2) ↦
+            let same_0 = sym (
+              bridge.element_is known.args.self.old.t.old.writers known.args.number
+                known.element-self-t-writers.value simplify-types.End
+                known.element-self-t-writers.is) in
+            let same_2 = sym (
+              bridge.element_is known.loop-n.self.t.old.queue known.n.result
+                known.element-self-t-queue.value (record { id = 0 })
+                known.element-self-t-queue.is) in
+            let same_3 = sym (
+              bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+                known.element-self-t-frontier.value simplify-types.End
+                known.element-self-t-frontier.is) in
+            let same_4 = sym (
+              bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+                known.element-self-t-listed.value
+                (record { next = simplify-types.End; block = record { id = 0 } })
+                known.element-self-t-listed.is) in
+            let same_5 = sym (
+              bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+                known.element-self-t-listed.value.block.id
+                known.element-self-analyses-graph-reached.value bridge.no
+                known.element-self-analyses-graph-reached.is) in
+            let same_8 = sym (
+              bridge.element_is known.loop-link-2.self.t.old.has_phi
+                known.element-self-t-listed.value.block.id way_2.element-self-t-has_phi.value
+                simplify-types.None way_2.element-self-t-has_phi.is) in
+            let inv =
+              (simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is, same_8,
+                  way_2.self-t-has_phi-is)
+                at
+                (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+            let R = inv.0 in
+            let low = rw known.in-Row-link.is at inv.3 in
+            let row = R.lists.listed known.in-Row-link.row low in
+            let T₁ = known.loop-link-2.self.t.old in
+            let NX = (listed_at T₁ known.in-Row-link.row).next in
+            let next = Link-up NX known.in-Row-link.row T₁.nlisted (omega low) row.0 in
+            bridge.but known.element-self-t-writers.value (
+              simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is, same_8,
+                  way_2.self-t-has_phi-is)
+                (rw
+                    ((simp (same_0, known.n.is, same_2, same_3, same_4, same_5, way.n-is, same_8,
+                        way_2.self-t-has_phi-is)
+                      at (bridge.beside known.element-self-t-writers.value way.self-is)).0)
+                    (record {
+                      good = R.good;
+                      sized = R.sized;
+                      analyzed = R.analyzed;
+                      live = R.live;
+                      lists =
+                          Lists-aside _ _ _ _ _ R.lists refl refl refl refl refl refl refl refl refl
+                            R.lists.queued_long R.lists.queue_long;
+                      roles = R.roles;
+                    },
+                      inv.1, inv.2, next, inv.4, inv.5, inv.6, inv.7, inv.8, inv.9),
+                  refl))
+      ]
+    ]
+
+pub ssa-rename-impl-Renamer-place_phis-loop-link-2-smaller :
+    goal.ssa-rename-impl-Renamer-place_phis-loop-link-2-smaller-goal
+ssa-rename-impl-Renamer-place_phis-loop-link-2-smaller known =
+    let same_0 = sym (
+      bridge.element_is known.args.self.old.t.old.writers known.args.number
+        known.element-self-t-writers.value simplify-types.End known.element-self-t-writers.is) in
+    let same_2 = sym (
+      bridge.element_is known.loop-n.self.t.old.queue known.n.result
+        known.element-self-t-queue.value (record { id = 0 }) known.element-self-t-queue.is) in
+    let same_3 = sym (
+      bridge.element_is known.loop-n.self.t.old.frontier known.element-self-t-queue.value.id
+        known.element-self-t-frontier.value simplify-types.End known.element-self-t-frontier.is) in
+    let same_4 = sym (
+      bridge.element_is known.loop-link-2.self.t.old.listed known.in-Row-link.row
+        known.element-self-t-listed.value
+        (record { next = simplify-types.End; block = record { id = 0 } })
+        known.element-self-t-listed.is) in
+    let same_5 = sym (
+      bridge.element_is known.loop-link-2.self.analyses.now.graph.reached
+        known.element-self-t-listed.value.block.id known.element-self-analyses-graph-reached.value
+        bridge.no known.element-self-analyses-graph-reached.is) in
+    let inv =
+      (simp (same_0, known.n.is, same_2, same_3, same_4, same_5) at
+        (bridge.beside known.element-self-t-writers.value known.loop-link-2.invariant)).0 in
+    let R = inv.0 in
+    let low = rw known.in-Row-link.is at inv.3 in
+    let row = R.lists.listed known.in-Row-link.row low in
+    let T₁ = known.loop-link-2.self.t.old in
+    let NX = (listed_at T₁ known.in-Row-link.row).next in
+    bridge.but known.element-self-t-writers.value (
+      simp (same_0, known.n.is, same_2, same_3, same_4, same_5)
+        (rw known.in-Row-link.is (size_less NX known.in-Row-link.row row.0), refl))

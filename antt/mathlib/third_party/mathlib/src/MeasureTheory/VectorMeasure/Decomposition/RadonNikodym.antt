@@ -1,133 +1,139 @@
 -- Copyright (c) 2021 Kexing Ying. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kexing Ying, Thomas Zhu
+-- Authors: Kexing Ying
 -- Modified by Anthropic, 2026-12-13
 --
--- # Radon-Nikodym derivatives of vector measures
+-- # Vector-valued measures
 --
--- This file contains results about Radon-Nikodym derivatives of signed measures
--- that depend both on the Lebesgue decomposition of signed measures
--- and the theory of Radon-Nikodym derivatives of usual measures.
+-- This file defines vector-valued measures, which are σ-additive functions from a set to an
+-- additive monoid `M` such that it maps the empty set and non-measurable sets to zero. In the case
+-- that `M ≡ ℝ`, we called the vector measure a signed measure and write `SignedMeasure α`.
+-- Similarly, when `M ≡ ℂ`, we call the measure a complex measure and write `ComplexMeasure α`
+-- (defined in `mathlib.MeasureTheory.Measure.Complex`).
+--
+-- ## Main definitions
+--
+-- * `VectorMeasure` is a vector-valued, σ-additive function that maps the empty
+--   and non-measurable sets to zero.
+-- * `SignedMeasure` is a real-valued vector measure.
+--
+-- ## Implementation notes
+--
+-- We require all non-measurable sets to be mapped to zero in order for the extensionality lemma
+-- to only compare the underlying functions for measurable sets.
+--
+-- We use `HasSum` instead of `tsum` in the definition of vector measures in comparison to `Measure`
+-- since this provides summability.
+--
+-- ## Tags
+--
+-- vector measure, signed measure, complex measure
 
-from mathlib.Algebra.Group.IsApply use sub_apply
-from mathlib.Base.Std.Equivs use equiv_right
-use mathlib.Basic.EnnReal.Basic.EnnReal
-from mathlib.Instances.Parts.Measure use
-    add_groups, basics, measures, modules, normed_groups, orders, real_numbers
-use mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral.HasFiniteIntegral
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-sub, ∫∈∂
-from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn, IntegrableOnᵖ
-from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪◌
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite
-from mathlib.MeasureTheory.VectorMeasure.Basic use VectorMeasure-has_sub, VectorMeasure-is_sub_apply
-from mathlib.MeasureTheory.VectorMeasure.Decomposition.Jordan use
-    JordanDecomposition-neg_part_finite, JordanDecomposition-pos_part_finite
-use mathlib.MeasureTheory.VectorMeasure.Decomposition.Jordan.JordanDecomposition
-from mathlib.MeasureTheory.VectorMeasure.Defs use
-    SignedMeasure, VectorMeasure-coded, VectorMeasure-fun_like, VectorMeasure-fun_like-coe
-from mathlib.MeasureTheory.VectorMeasure.WithDensity use
-    with_densityᵥ-smul-eq-with_densityᵥ-with_density', with_densityᵥ_apply
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddZero-to_zero,
-    SMulZeroClass-to_smul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
-from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid, EnnReal-coded, EnnReal-partial_order,
-    InnerProductSpace-to_normed_space, NormedAddCommGroup, NormedSpace, NormedSpace-to_module,
-    Real-normed_add_comm_group, Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
-from mathlib.Prelude.Base use
-    Coded, ap, ap₂, in_and, out_eq, subst, sym, -◌, ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set, ne_of_lt
-from mathlib.Prelude.Measure use MeasurableSpace, Measure
-from mathlib.Prelude.Topology use EMetricSpace-to_pseudo_emetric_space
-from mathlib.Topology.Order.Real use EnnReal-topological_space
-mod Integrable where
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use integrable_on
-  pub from mathlib.MeasureTheory.Measure.Decomposition.RadonNikodym.Integrable use rn_deriv-smul_iff
-mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Measurable use
-      aestrongly_measurable
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Decomposition.Lebesgue.Measure use
-      HaveLebesgueDecomposition, Measurable-rn_deriv, lintegral-rn_deriv-lt-top, rn_deriv,
-      rn_deriv-lt-top
-  pub from mathlib.MeasureTheory.Measure.Decomposition.RadonNikodym.Measure use
-      set_integral-to_real-rn_deriv, with_density-rn_deriv-eq
-  pub from mathlib.MeasureTheory.VectorMeasure.Operations.Measure use
-      to_enn_real_vector_measure, to_signed_measure, to_signed_measure_apply_measurable
-  pub from mathlib.MeasureTheory.VectorMeasure.WithDensity.Measure use
-      with_densityᵥ, with_densityᵥ-AbsolutelyContinuous
+from mathlib.Algebra.Group.Monoid use AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Real.Basic use Real-add_comm_monoid, ℝ
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Topology use
+    add_monoids, basics, complete_lattices, metric_spaces, sets
+from mathlib.MeasureTheory.MeasurableSpace.Defs use MeasurableSet, MeasurableSpace
+from mathlib.Prelude.Base use Coded, CoeFun, back, codes, dec, out_eq, refl, ℕ, ∅, 𝟘, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    ConditionallyCompletePartialOrderSup-to_partial_order, Disjointᵖ, FunLike, Injective, Pairwise,
+    Set, ⋃◌, ◌on◌
+from mathlib.Prelude.Topology use Real-pseudo_metric_space, TopologicalSpace
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
+
+-- A vector measure on a measurable space `α` is a σ-additive `M`-valued function (for some `M`
+-- an additive monoid) such that the empty set and non-measurable sets are mapped to zero.
+pub record VectorMeasure {ℓ κ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (M : Type κ)
+    ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ : Type (ℓ ⊔ κ) where
+  -- The measure of sets
+  pub measure_of' : Set α → M
+  -- The empty set has measure zero
+  pub empty'' : measure_of' ∅ ≐ 𝟘
+  -- Non-measurable sets have measure zero
+  pub not_measurable'' : (i : Set α) → ¬ MeasurableSet i → measure_of' i ≐ 𝟘
+  -- The measure is σ-additive
+  pub m_i_union'' : (f : ℕ → Set α)
+      → ((i : ℕ) → MeasurableSet (f i))
+      → Pairwise {α = ℕ} (Disjointᵖ on f)
+      → HasSumᵘ (λ (i : ℕ). measure_of' (f i)) (measure_of' (⋃ f))
+
+pub mod VectorMeasure where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
+    instance pub coded : Coded (VectorMeasure α M)
+    coded = hlevel (codes, Set.coded)
+
+    abbrev pub mk :
+        (measure_of' : Set α → M) (empty' : measure_of' ∅ ≐ 𝟘)
+        (not_measurable' : (i : Set α) → ¬ MeasurableSet i → measure_of' i ≐ 𝟘)
+        (m_i_union' : (f : ℕ → Set α)
+          → ((i : ℕ) → MeasurableSet (f i))
+          → Pairwise (Disjointᵖ on f)
+          → HasSumᵘ (λ (i : ℕ). measure_of' (f i)) (measure_of' (⋃ f)))
+        → VectorMeasure α M
+    mk measure_of' empty' not_measurable' m_i_union' = record {
+      measure_of' = measure_of';
+      empty'' = empty';
+      not_measurable'' = not_measurable';
+      m_i_union'' = m_i_union';
+    }
+
+    pub not_measurable' :
+        (s : VectorMeasure α M) {i : Set α} → ¬ MeasurableSet i → s.measure_of' i ≡ 𝟘
+    not_measurable' s {i} h = out_eq (s.not_measurable'' i h)
+
+    pub empty' : (s : VectorMeasure α M) → s.measure_of' ∅ ≡ 𝟘
+    empty' s = dec s.empty''
+
+    pub m-i_union' : (s : VectorMeasure α M) {f : ℕ → Set α}
+        → ((i : ℕ) → MeasurableSet (f i))
+        → Pairwise (Disjointᵖ on f)
+        → HasSumᵘ (λ (i : ℕ). s.measure_of' (f i)) (s.measure_of' (⋃ f))
+    m-i_union' s {f} = s.m_i_union'' f
+
+pub from VectorMeasure use coded as VectorMeasure-coded
+
+-- A `SignedMeasure` is an `ℝ`-vector measure.
+abbrev pub SignedMeasure {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ → Type ℓ
+SignedMeasure α = VectorMeasure α ℝ
+
 pub mod SignedMeasure where
-  pub from mathlib.MeasureTheory.VectorMeasure.Decomposition.Jordan.SignedMeasure use
-      AbsolutelyContinuous-EnnReal_iff, to_jordan_decomposition,
-      to_signed_measure-to_jordan_decomposition, total_variation-AbsolutelyContinuous_iff
-  pub from mathlib.MeasureTheory.VectorMeasure.Decomposition.Lebesgue.SignedMeasure use
-      Integrable-rn_deriv, rn_deriv, rn_deriv_def
-mod VectorMeasure where
-  pub from mathlib.MeasureTheory.VectorMeasure.Basic.VectorMeasure use ext
-  pub from mathlib.MeasureTheory.VectorMeasure.Relations.VectorMeasure use AbsolutelyContinuous
-  unfoldable pub from mathlib.MeasureTheory.VectorMeasure.Operations.VectorMeasure use equiv_measure
+  abbrev pub coded {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ → Coded (SignedMeasure α)
+  coded = VectorMeasure.coded
 
-pub mod SignedMeasure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (s : SignedMeasure α)
-      (μ : Measure α) ⦃sfμ : SigmaFinite μ⦄ where
-    pub with_densityᵥ-rn_deriv-eq :
-        (h : VectorMeasure.AbsolutelyContinuous s (Measure.to_enn_real_vector_measure μ))
-        → Measure.with_densityᵥ μ (rn_deriv s μ) ≡ s
-    unfolding IntegrableOnᵖ Integrableᵖ JordanDecomposition.to_signed_measure
-        VectorMeasure.equiv_measure
-    with_densityᵥ-rn_deriv-eq h =
-        let j = to_jordan_decomposition s in
-        let instance a = JordanDecomposition-pos_part_finite j in
-        let instance b = JordanDecomposition-neg_part_finite j in
-        let k = simp total_variation-AbsolutelyContinuous_iff at (
-          rw (out_eq (equiv_right VectorMeasure.equiv_measure ⬝ μ)) at
-            (simp AbsolutelyContinuous-EnnReal_iff at h)) in
-        VectorMeasure.ext λ t ht.
-          let q =
-            sub_apply (Measure.to_signed_measure j.pos_part) (Measure.to_signed_measure j.neg_part)
-              t
-            ∙ ap₂ (λ a b. a - b) (Measure.to_signed_measure_apply_measurable ht)
-                (Measure.to_signed_measure_apply_measurable ht) in
-          with_densityᵥ_apply (Integrable-rn_deriv s μ) ht
-          ∙ ap (∫∈∂ t μ) (rn_deriv_def s μ)
-          ∙ integral-sub (g j.pos_part t) (g j.neg_part t)
-          ∙ ap₂ (λ a b. a - b) (Measure.set_integral-to_real-rn_deriv k.0 t)
-              (Measure.set_integral-to_real-rn_deriv k.1 t)
-          ∙ sym q
-          ∙ ap (λ z. ⟦ z ⟧ t) (to_signed_measure-to_jordan_decomposition s)
-      where
-        g : (ν : Measure α) ⦃f : IsFiniteMeasure ν⦄ (t : Set α)
-            → IntegrableOn (λ x. EnnReal.to_real (Measure.rn_deriv ν μ x)) t μ
-        g ν t = Integrable.integrable_on (
-            in_and
-              (Measurable.aestrongly_measurable (Measurable.EnnReal-to_real
-                  (Measure.Measurable-rn_deriv ν μ)))
-              (HasFiniteIntegral.to_real_of_lintegral-ne-top (ne_of_lt
-                  (Measure.lintegral-rn_deriv-lt-top ν μ))))
+pub mod VectorMeasure where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
+    pub fun_like-coe-Injective : Injective λ (a : VectorMeasure α M). a.measure_of'
+    fun_like-coe-Injective = Injective.fold λ v _ h i. record {
+      measure_of' = h i;
+      empty'' = rw (back h i) v.empty'';
+      not_measurable'' = rw (back h i) v.not_measurable'';
+      m_i_union'' = rw (back h i) v.m_i_union'';
+    }
 
-    -- The Radon-Nikodym theorem for signed measures.
-    pub AbsolutelyContinuous-iff_with_densityᵥ-rn_deriv-eq :
-        VectorMeasure.AbsolutelyContinuous s (Measure.to_enn_real_vector_measure μ)
-        ↔ Measure.with_densityᵥ μ (rn_deriv s μ) ≡ s
-    AbsolutelyContinuous-iff_with_densityᵥ-rn_deriv-eq = (with_densityᵥ-rn_deriv-eq,
-        λ h.
-          subst (λ t. VectorMeasure.AbsolutelyContinuous t (Measure.to_enn_real_vector_measure μ)) h
-            (Measure.with_densityᵥ-AbsolutelyContinuous μ (rn_deriv s μ)))
+    instance abbrev pub fun_like : FunLike (VectorMeasure α M) (Set α) M
+    fun_like = record { coe' = λ a. a.measure_of'; coe_injective' = fun_like-coe-Injective }
 
-pub with_densityᵥ-rn_deriv-smul {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {E : Type κ} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {μ ν : Measure α}
-    ⦃hldμν : Measure.HaveLebesgueDecomposition μ ν⦄ ⦃sfμ : SigmaFinite μ⦄ {f : α → E} (hμν : μ ≪ ν)
-    (hf : Integrable f μ)
-    → Measure.with_densityᵥ ν (λ x. EnnReal.to_real (Measure.rn_deriv μ ν x) • f x)
-      ≡ Measure.with_densityᵥ μ f
-with_densityᵥ-rn_deriv-smul {μ} {ν} hμν hf =
-    rw
-      (with_densityᵥ-smul-eq-with_densityᵥ-with_density'
-          (Measurable.aemeasurable (Measure.Measurable-rn_deriv μ ν)) (Measure.rn_deriv-lt-top μ ν)
-          ((Integrable.rn_deriv-smul_iff hμν).1 hf),
-        Measure.with_density-rn_deriv-eq μ ν hμν)
+    instance abbrev pub fun_like-coe : CoeFun (VectorMeasure α M)
+    fun_like-coe = record { Arrow = Set α → M; fn = DFunLike.coe {β = λ _. M} }
+
+    pub coe-mk :
+        (v : Set α → M) (h₁ : v ∅ ≐ 𝟘) (h₂ : (i : Set α) → ¬ MeasurableSet i → v i ≐ 𝟘)
+        (h₃ : (f : ℕ → Set α)
+          → ((i : ℕ) → MeasurableSet (f i))
+          → Pairwise (Disjointᵖ on f)
+          → HasSumᵘ (λ (i : ℕ). v (f i)) (v (⋃ f)))
+        → ⟦ mk v h₁ h₂ h₃ ⟧ ≡ v
+    unfolding DFunLike.coe
+    coe-mk v h₁ h₂ h₃ = refl
+
+pub from VectorMeasure use
+    fun_like as VectorMeasure-fun_like, fun_like-coe as VectorMeasure-fun_like-coe
+
+-- ── rulesets
+pub ruleset simps = (VectorMeasure.coe-mk)

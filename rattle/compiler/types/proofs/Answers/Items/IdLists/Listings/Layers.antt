@@ -2,259 +2,298 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Layers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.encoding.specs.Keys use position_of
-from Rattle.encoding.specs.Lemmas.Finding use has_key
+mod Writing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.encoding.specs.Keys use NeverFall
+from Rattle.encoding.specs.Numbers use Holds
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.types.crate.needs {𝓁} as goal
-from Rattle.types.specs.Internal.Layered use
-    AreToJoin, AreUnfiled, IsJoined, all_pairs, filed, joined, pairs_at, pairs_in
-from Rattle.types.specs.Internal.Relisted use part
-from Rattle.types.specs.Lemmas.Layered use
-    are_to_join, filed_is_marked, is_joined, is_listed, joined_is_marked, joins, joins_all,
-    now_taken, unfiled_kept, unfiled_left
+from Rattle.types.specs.Internal.Listed use found_at, id_at, start_of
+from Rattle.types.specs.Internal.Relisted use
+    AreDistinct, AreGrouped, ArePlaced, StayAt, Stored, lists_of, numbers_for
+from Rattle.types.specs.Lemmas.Relisted use
+    distinct_kept, distinct_skipped, grouped_with_last, grouped_with_new, is_from_pair, is_numbered,
+    map_next, none_grouped, read_back
 from RattleLanguage.Target use address_space
 from RattleLemmas.Proofs.Lists.Appending use get_or-push, length-push
-from RattleLemmas.Proofs.Lists.Maps use append-flat_map-push
-from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
+from RattleLemmas.Proofs.Quantifiers use All-Contains
 from RattleLemmas.Proofs.Rules use common_steps, elements
-from native.List use drop-take, get_or, get_or-append, get_or-eq_default, length, take
-from std.List use [], ◌++◌, ◌∷◌
+from RattleLemmas.Proofs.Sorting use Contains-permutation, IsPermutation-sym, length-permutation
+from RattleLemmas.Sorting use IsPermutation
+from native.List use
+    get_elem?, get_elem?-eq-get_or, get_or, get_or-append, get_or-eq_default, get_or_irrel, length,
+    length-map, take-length
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some as Some
-from std.Path use ◌∙◌, ◌≡◌
+from std.Path use sym, ◌∙◌, ◌≡◌
 
-pub items-id_lists-listings-layers-impl-Layers-of-invariant_of-result :
-    goal.items-id_lists-listings-layers-impl-Layers-of-invariant_of-result-goal
-items-id_lists-listings-layers-impl-Layers-of-invariant_of-result known = record {
-  has_marks = (known.mark_all-3.ensures.marked.0,
-    λ at inside.
-      let first = known.mark_all.ensures.marked.1 at (grind usual) in
-      let later = known.mark_all-3.ensures.keeps _ 1 omega
-        (known.mark_all-2.ensures.keeps _ 1 omega first) in
-      grind only (usual, later, known.deref-longest.ensures.value),
-    λ at inside.
-      let first = known.mark_all-2.ensures.marked.1 at (grind usual) in
-      let later = known.mark_all-3.ensures.keeps _ 2 omega first in
-      grind usual,
-    known.mark_all-3.ensures.marked.1);
-}
-
-pub items-id_lists-listings-layers-impl-Layers-of-returns :
-    goal.items-id_lists-listings-layers-impl-Layers-of-returns-goal
-items-id_lists-listings-layers-impl-Layers-of-returns known =
-    let pairs = known.to_join.result in
-    let all = all_pairs known.args.others.now in
-    let others = known.unfiled-unfiled.result in
-    let left : AreUnfiled known.args.longest known.args.second all others (length all) =
-      let it = known.unfiled-unfiled.ensures.value in grind usual in
-    let are : AreToJoin known.args.longest known.args.second others pairs =
-      let it = known.to_join.ensures.value in grind usual in
-    let is : IsJoined known.of-others.result pairs =
-      let it = known.of-others.ensures.value in grind usual in
-    joins_all _ _ _ all others left (joins _ others pairs are is)
-
-pub items-id_lists-listings-layers-impl-Layers-get-returns :
-    goal.items-id_lists-listings-layers-impl-Layers-get-returns-goal
-items-id_lists-listings-layers-impl-Layers-get-returns known =
-    let it = known.args.self.now in
-    let marks = known.ranges.self-invariant.has_marks in
-    let first = filed_is_marked it.longest it.marks 1 known.args.key marks.1 in
-    let second = filed_is_marked it.second it.marks 2 known.args.key marks.2 in
-    let others = joined_is_marked it.others it.marks known.args.key marks.3 in
-    grind (usual, elements)
-
-pub items-id_lists-listings-layers-impl-Layers-get_from_any-returns :
-    goal.items-id_lists-listings-layers-impl-Layers-get_from_any-returns-goal
-items-id_lists-listings-layers-impl-Layers-get_from_any-returns known =
-    grind usual
-
-pub items-id_lists-listings-layers-mark_all-loop-position-preserved :
-    goal.items-id_lists-listings-layers-mark_all-loop-position-preserved-goal
-items-id_lists-listings-layers-mark_all-loop-position-preserved known =
-    let at = known.loop-position.position in
-    let next : (at + 1) % address_space known.target ≡ at + 1 = grind usual in
-    let was = known.loop-position.invariant in
-    rw next (grind (usual, elements),
-      λ other inside. let had = was.1 other in grind (usual, elements),
-      λ other mark some allows. let had = was.2 other mark some allows in grind (usual, elements))
-
-pub items-id_lists-listings-layers-pairs_of-loop-index-preserved :
-    goal.items-id_lists-listings-layers-pairs_of-loop-index-preserved-goal
-items-id_lists-listings-layers-pairs_of-loop-index-preserved known =
+pub items-id_lists-listings-writing-numbered-loop-index-preserved :
+    goal.items-id_lists-listings-writing-numbered-loop-index-preserved-goal
+items-id_lists-listings-writing-numbered-loop-index-preserved known =
     let at = known.loop-index.index in
     let next : (at + 1) % address_space known.target ≡ at + 1 = grind usual in
-    let all = known.args.all.now in
-    let one = known.element-all.value in
-    let is : get_or all at one ≡ one = grind (usual, elements) in
-    let more = append-flat_map-push (λ it. pairs_in it.now) [] (take at all) one in
-    rw (next, take_next-get_or all at one (grind usual), is) (grind usual)
+    let more = map_next (λ it. it.0 * 2 ^ 64 + it.1) known.args.pairs.now at
+      known.element-pairs.value known.element-pairs.is in
+    rw next (grind usual, grind (usual, elements))
 
-pub items-id_lists-listings-layers-pairs_of-returns :
-    goal.items-id_lists-listings-layers-pairs_of-returns-goal
-items-id_lists-listings-layers-pairs_of-returns known =
+pub items-id_lists-listings-writing-numbered-returns :
+    goal.items-id_lists-listings-writing-numbered-returns-goal
+items-id_lists-listings-writing-numbered-returns known =
     grind (usual, common_steps)
 
-pub items-id_lists-listings-layers-to_join-others-init :
-    goal.items-id_lists-listings-layers-to_join-others-init-goal
-items-id_lists-listings-layers-to_join-others-init known =
-    (record {
-      has_others = λ key id listed. grind (usual, common_steps);
-      has_both = λ key taken. absurd (taken (known.new-2.ensures.value key));
-      has_only = λ key id listed. inr (grind (usual, common_steps));
-    }, λ at default from inside. absurd (omega only inside))
-
-pub items-id_lists-listings-layers-to_join-second-preserved :
-    goal.items-id_lists-listings-layers-to_join-second-preserved-goal
-unfolding filed
-items-id_lists-listings-layers-to_join-second-preserved known =
-    let at = known.second.position in
-    let next : (at + 1) % address_space known.target ≡ at + 1 = grind usual in
-    let was = known.second.invariant in
-    let keys = known.args.second.now.keys.keys in
-    let marked = filed_is_marked known.args.longest.now known.args.marks.now 1 (get_or keys at 0)
-      known.requires.1 in
-    rw next (grind usual,
-      λ index default from inside. let had = was.1 index default from inside in grind usual,
-      λ index inside some. let had = was.2 index in grind (usual, elements))
-
-pub items-id_lists-listings-layers-to_join-returns :
-    goal.items-id_lists-listings-layers-to_join-returns-goal
-items-id_lists-listings-layers-to_join-returns known =
-    let was = known.second.invariant in
-    are_to_join _ _ _ _ _ was.0 was.1 λ at inside. was.2 at (grind usual)
-
-pub items-id_lists-listings-layers-take-returns-clause-taken :
-    goal.items-id_lists-listings-layers-take-returns-clause-taken-goal
-items-id_lists-listings-layers-take-returns-clause-taken known =
-    elim known.if-is_none.branch [
-      | inl way ↦
-          let old = known.args.pairs.old in
-          let key = known.args.key in
-          let pairs : known.args.pairs.new
-                ≡ (old ++ pairs_at known.args.longest.now key) ++ pairs_at known.args.second.now key =
-            grind usual in
-          let updated = way.insert.ensures.value in
-          rw pairs (now_taken _ _ _ old known.args.taken.old _ key known.requires
-            (grind (usual, updated key)) (λ other was. grind (usual, updated other))
-            λ other is. grind (usual, updated other))
-      | inr way ↦ grind usual
-    ]
-
-pub items-id_lists-listings-layers-push_pairs-returns :
-    goal.items-id_lists-listings-layers-push_pairs-returns-goal
-unfolding filed
-items-id_lists-listings-layers-push_pairs-returns known =
-    let keys = known.args.table.now.keys in
-    let found = has_key keys.keys keys.starts known.args.key in
-    grind (usual, common_steps)
-
-pub items-id_lists-listings-layers-impl-Joined-of-invariant_of-result :
-    goal.items-id_lists-listings-layers-impl-Joined-of-invariant_of-result-goal
-items-id_lists-listings-layers-impl-Joined-of-invariant_of-result known =
-    let columns = known.in_columns-keys.ensures.value in
-    let starts = known.in_columns-keys.result.1 in
-    let ids = known.in_columns-keys.result.2 in
-    let pushed : known.borrow-push.new ≡ starts ++ [ length ids ] = grind usual in
-    let groups = columns.groups in
-    let long = length-push starts (length ids) in
-    let same : (at : ℕ) → get_or (starts ++ [ length ids ]) at (length ids) ≡ get_or starts at (length ids) =
-      λ at.
-        let which : (at < length starts) ⊎ ((length starts ≡ at) ⊎ (length starts < at)) = omega in
-        elim which [
-          | inl early ↦ get_or-append starts [ length ids ] (length ids) at early
-          | inr later ↦ elim later [
-              | inl last ↦ rw (get_or-push starts (length ids) (length ids) at last,
-                  get_or-eq_default starts (length ids) {n = at} omega)
-              | inr past ↦ rw (get_or-eq_default starts (length ids) {n = at} omega,
-                  get_or-eq_default (starts ++ [ length ids ]) (length ids) {n = at} omega)
-            ]
-        ] in
-    record {
-      has_lists = rw pushed (grind (usual, groups.has_starts), λ at.
-        let which : (at < length starts) ⊎ (length starts ≤ at) = omega in
-        rw (same at, same (at + 1), groups.has_ids) (elim which [
-          | inl early ↦ omega only (groups.climb at (rw (← groups.has_starts) early))
-          | inr past ↦ rw (get_or-eq_default starts (length columns.order) past,
-              get_or-eq_default starts (length columns.order) {n = at + 1} omega) omega
-        ], groups.inside at));
-    }
-
-pub items-id_lists-listings-layers-impl-Joined-of-returns :
-    goal.items-id_lists-listings-layers-impl-Joined-of-returns-goal
-items-id_lists-listings-layers-impl-Joined-of-returns known =
-    let columns = known.in_columns-keys.ensures.value in
-    let starts = known.in_columns-keys.result.1 in
-    let ids = known.in_columns-keys.result.2 in
-    let pushed : known.borrow-push.new ≡ starts ++ [ length ids ] = grind usual in
-    is_joined _ _ starts ids columns _ (grind usual) pushed (grind usual) known.keys_of.ensures.value.1
-
-pub items-id_lists-listings-layers-impl-Joined-list-returns-in_err-position :
-    goal.items-id_lists-listings-layers-impl-Joined-list-returns-in_err-position-goal
-unfolding joined
-items-id_lists-listings-layers-impl-Joined-list-returns-in_err-position known =
-    grind usual
-
-pub items-id_lists-listings-layers-impl-Joined-list-index-requires :
-    goal.items-id_lists-listings-layers-impl-Joined-list-index-requires-goal
-items-id_lists-listings-layers-impl-Joined-list-index-requires known =
-    let it = known.args.self.now in
-    let at = known.in_ok-position.field-0 in
-    let start : known.element-value.value ≡ get_or it.starts at (length it.ids) =
-      grind (usual, elements) in
-    let end : known.element-value-2.value ≡ get_or it.starts (at + 1) (length it.ids) =
-      grind (usual, elements) in
-    let lists = known.ranges.self-invariant.has_lists.1 in
-    grind (usual, lists at, lists (at + 1))
-
-pub items-id_lists-listings-layers-impl-Joined-list-returns :
-    goal.items-id_lists-listings-layers-impl-Joined-list-returns-goal
-unfolding joined
-items-id_lists-listings-layers-impl-Joined-list-returns known =
-    let it = known.args.self.now in
-    let at = known.in_ok-position.field-0 in
-    let start : known.element-value.value ≡ get_or it.starts at (length it.ids) =
-      grind (usual, elements) in
-    let end : known.element-value-2.value ≡ get_or it.starts (at + 1) (length it.ids) =
-      grind (usual, elements) in
-    let ids : known.deref-3.result.now ≡ it.ids = grind usual in
-    let found : position_of it.keys.keys it.keys.starts known.args.key ≡ Some at = grind usual in
-    let is : known.index.result.now ≡ part it.starts it.ids at = rw (← start, ← end, ← ids)
-      (known.index.ensures.value ∙ drop-take known.element-value.value known.element-value-2.value
-        known.deref-3.result.now) in
-    rw (found, ← is)
-
-pub items-id_lists-listings-layers-unfiled-loop-index-preserved :
-    goal.items-id_lists-listings-layers-unfiled-loop-index-preserved-goal
-items-id_lists-listings-layers-unfiled-loop-index-preserved known =
-    let at = known.loop-index.index in
-    let next : (at + 1) % address_space known.target ≡ at + 1 = grind usual in
-    let pair = known.element-pairs.value in
-    let pairs = known.args.pairs.now in
-    let was = known.loop-index.invariant in
-    let inside : at < length pairs = grind usual in
-    let is : get_or pairs at pair ≡ pair = grind (usual, elements) in
-    rw next (elim known.after-if-not-files.branch [
-      | inl way ↦ rw (way.kept-is, way.push.ensures.value)
-          (unfiled_kept _ _ pairs _ at pair was inside is)
-      | inr way ↦ rw way.kept-is (unfiled_left _ _ pairs _ at pair was inside is
-          (elim way.not-then-not-files.branch [
-            | inl last ↦ inr (known.files.ensures.value last.if-not-files.is)
-            | inr first ↦
-                inl (first.files-then-not-files.ensures.value first.if-not-files-then-not-files.is)
-          ]))
+pub items-id_lists-listings-writing-sorted-returns-clause-sorted :
+    goal.items-id_lists-listings-writing-sorted-returns-clause-sorted-goal
+items-id_lists-listings-writing-sorted-returns-clause-sorted known = λ i j before inside.
+    let new = known.deref_mut.result.new in
+    let same : known.borrow-deref_mut.new ≡ new = grind usual in
+    let within : j < length new = rw (← same) inside in
+    let which : (i ≡ j) ⊎ (i < j) = omega only before in
+    rw same (elim which [
+      | inl equal ↦ rw equal omega
+      | inr less ↦
+          let ordered =
+            known.sort_unstable.ensures.sorts i j (get_or new i 0) (get_or new j 0) less
+              (get_elem?-eq-get_or new 0 (omega only (less, within)))
+              (get_elem?-eq-get_or new 0 within) in
+          grind usual
     ])
 
-pub items-id_lists-listings-layers-files-returns-then-eq :
-    goal.items-id_lists-listings-layers-files-returns-then-eq-goal
-unfolding filed
-items-id_lists-listings-layers-files-returns-then-eq known = λ _.
-    let table = known.args.table.now in
-    let start = known.start.result in
-    let found : position_of table.keys.keys table.keys.starts known.args.key
-          ≡ Some known.in-Some.field-0 =
-      grind usual in
-    let listed = is_listed table.lists start (known.start-2.result - start) known.middle.result
-      known.args.id (grind usual) (grind usual) (grind usual) in
-    rw (found, ← known.start.ensures.value, ← known.start-2.ensures.value) listed
+pub items-id_lists-listings-writing-distinct-loop-index-preserved :
+    goal.items-id_lists-listings-writing-distinct-loop-index-preserved-goal
+items-id_lists-listings-writing-distinct-loop-index-preserved known =
+    let at = known.loop-index.index in
+    let next : (at + 1) % address_space known.target ≡ at + 1 = grind usual in
+    let sorted = known.args.sorted.now in
+    let was = known.loop-index in
+    rw next (elim known.after-if-index-eq0.branch [
+      | inl way ↦
+          let kept : known.after-if-index-eq0.kept ≡ was.kept ++ [ get_or sorted at 0 ] =
+            grind (usual, elements) in
+          rw kept (distinct_kept sorted was.kept at known.requires (grind usual) was.invariant
+            (grind (usual, elements)))
+      | inr way ↦ rw way.kept-is
+          (distinct_skipped sorted was.kept at (grind usual) was.invariant (grind (usual, elements)))
+    ])
+
+pub items-id_lists-listings-writing-columns_of-loop-index-init :
+    goal.items-id_lists-listings-writing-columns_of-loop-index-init-goal
+items-id_lists-listings-writing-columns_of-loop-index-init known =
+    let none = none_grouped known.args.order.now in
+    grind usual
+
+pub items-id_lists-listings-writing-columns_of-loop-index-preserved :
+    goal.items-id_lists-listings-writing-columns_of-loop-index-preserved-goal
+items-id_lists-listings-writing-columns_of-loop-index-preserved known =
+    let at = known.loop-index.index in
+    let next : (at + 1) % address_space known.target ≡ at + 1 = grind usual in
+    let order = known.args.order.now in
+    let was = known.loop-index in
+    let both = known.element-order.value in
+    let is : get_or order at 0 ≡ both = grind (usual, elements) in
+    let ids : known.borrow-push-2.new ≡ was.ids ++ [ both % 2 ^ 64 ] = grind usual in
+    rw (next, ids) (elim known.after-if-index-eq0.branch [
+      | inl way ↦
+          let keys : known.after-if-index-eq0.keys ≡ was.keys ++ [ both / 2 ^ 64 ] = grind usual in
+          let starts : known.after-if-index-eq0.starts ≡ was.starts ++ [ at ] = grind usual in
+          rw (keys, starts) (grouped_with_new order _ _ _ at both was.invariant
+            known.element-order.is is λ later.
+              let rises = known.requires (at - 1) at omega (grind usual) in
+              let differs : ¬ (get_or order (at - 1) 0 / 2 ^ 64 ≡ both / 2 ^ 64) =
+                grind (usual, elements) in
+              omega only (rises, differs, is))
+      | inr way ↦ rw (way.keys-is, way.starts-is) (grouped_with_last order _ _ _ at both
+          was.invariant known.element-order.is is (grind usual) (grind (usual, elements)))
+    ])
+
+found_stays : (known old new : List ℕ) (position id : ℕ)
+    → StayAt old new
+    → found_at known old position ≡ Some id
+    → found_at known new position ≡ Some id
+found_stays known old new position id stay found =
+    let kept = stay (position - length known) id in
+    grind usual
+
+placed_next : (known old new ids listed : List ℕ) (count position : ℕ)
+    → ArePlaced known old ids listed count
+    → StayAt old new
+    → found_at known new position ≡ Some (get_or ids count 0)
+    → ArePlaced known new ids (listed ++ [ position ]) (count + 1)
+placed_next known old new ids listed count position were stay found =
+    (omega only (were.0, length-push listed position), λ at inside.
+      let which : (at < count) ⊎ (at ≡ count) = omega only inside in
+      elim which [
+        | inl early ↦ rw (get_or-append listed [ position ] 0 at (omega only (early, were.0)))
+            (found_stays known old new _ _ stay (were.1 at early))
+        | inr last ↦ rw (last, get_or-push listed position 0 count were.0) found
+      ])
+
+found_later : (known others : List ℕ) (position id : ℕ)
+    → get_elem? others position ≡ Some id
+    → found_at known others (length known + position) ≡ Some id
+found_later known others position id found =
+    let same : length known + position - length known ≡ position = omega in
+    grind usual
+
+pub items-id_lists-listings-writing-positions_of-loop-index-preserved :
+    goal.items-id_lists-listings-writing-positions_of-loop-index-preserved-goal
+items-id_lists-listings-writing-positions_of-loop-index-preserved known =
+    let at = known.loop-index.index in
+    let next : (at + 1) % address_space known.target ≡ at + 1 = grind usual in
+    let was = known.loop-index in
+    let now = known.match-find in
+    let id : get_or known.args.ids.now at 0 ≡ known.element-ids.value = grind (usual, elements) in
+    let listed : known.borrow-push.new ≡ was.listed ++ [ now.position ] = grind usual in
+    rw (next, listed) λ rises.
+      let finds = known.find.ensures.value rises in
+      elim now.branch [
+        | inl way ↦ placed_next _ was.others.ids now.others-ids _ _ at now.position
+            (was.invariant rises) (λ _ _ there. rw way.others-ids-is there) (grind (usual, elements))
+        | inr way ↦
+            let later = found_later known.args.known.now way.borrow-position_of.new.ids
+              way.position_of.result known.element-ids.value (grind (usual, elements)) in
+            placed_next _ was.others.ids now.others-ids _ _ at now.position (was.invariant rises)
+              (rw way.others-ids-is way.position_of.ensures.keeps) (grind usual)
+      ]
+
+pub items-id_lists-listings-writing-find-returns :
+    goal.items-id_lists-listings-writing-find-returns-goal
+items-id_lists-listings-writing-find-returns known = λ rises.
+    let all = known.args.known.now in
+    let finds = known.binary_search.ensures.finds λ i j x y before first second.
+      let inside : j < length all = grind (usual, elements) in
+      let ordered = rises i j omega inside in
+      grind (usual, elements) in
+    grind usual
+
+pub items-id_lists-listings-writing-impl-Others-position_of-returns-in-Some-clause-small :
+    goal.items-id_lists-listings-writing-impl-Others-position_of-returns-in-Some-clause-small-goal
+items-id_lists-listings-writing-impl-Others-position_of-returns-in-Some-clause-small known =
+    let found = known.ranges.self-invariant.is_indexed known.args.id known.in-Some.field-0 (grind usual) in
+    grind (usual, elements)
+
+pub items-id_lists-listings-writing-impl-Others-position_of-invariant_of-self :
+    goal.items-id_lists-listings-writing-impl-Others-position_of-invariant_of-self-goal
+items-id_lists-listings-writing-impl-Others-position_of-invariant_of-self known =
+    record {
+      is_indexed = λ id at found.
+        let updated = known.insert.ensures.value id in
+        let was = known.ranges.self-invariant.is_indexed id at in
+        grind (usual, common_steps, elements);
+    }
+
+pub items-id_lists-listings-writing-impl-Others-position_of-returns-clause-found :
+    goal.items-id_lists-listings-writing-impl-Others-position_of-returns-clause-found-goal
+items-id_lists-listings-writing-impl-Others-position_of-returns-clause-found known =
+    grind (usual, common_steps, elements)
+
+pub items-id_lists-listings-writing-impl-Others-position_of-returns-clause-keeps :
+    goal.items-id_lists-listings-writing-impl-Others-position_of-returns-clause-keeps-goal
+items-id_lists-listings-writing-impl-Others-position_of-returns-clause-keeps known = λ at id found. grind (usual, common_steps, elements)
+
+pub items-id_lists-listings-writing-impl-Others-position_of-returns-clause-small :
+    goal.items-id_lists-listings-writing-impl-Others-position_of-returns-clause-small-goal
+items-id_lists-listings-writing-impl-Others-position_of-returns-clause-small known =
+    grind usual
+
+mod _ (stored : Stored) (known : List ℕ) where
+  start_read : (starts listed : List ℕ) (at : ℕ)
+      → (stored.0.1.0 ≡ length starts) × Holds stored.0.1.1.0 stored.0.1.1.1 starts
+      → (stored.1.0.0 ≡ length listed) × Holds stored.1.0.1.0 stored.1.0.1.1 listed
+      → get_or starts at (length listed) ≤ length listed
+      → start_of (lists_of stored known) at ≡ get_or starts at (length listed)
+  unfolding start_of
+  start_read starts listed at first second inside =
+      let which : (at < length starts) ⊎ (length starts ≤ at) = omega in
+      elim which [
+        | inl early ↦
+            let number = first.1.1 at (omega only (early, first.1.0)) in
+            let same = get_or_irrel starts (length listed) 0 early in
+            grind usual
+        | inr past ↦ let same = get_or-eq_default starts (length listed) past in grind usual
+      ]
+
+  id_read : (listed : List ℕ) (at id : ℕ)
+      → Holds stored.1.0.1.0 stored.1.0.1.1 listed
+      → at < length listed
+      → found_at known stored.1.1 (get_or listed at 0) ≡ Some id
+      → id_at (lists_of stored known) at ≡ Some id
+  unfolding id_at
+  id_read listed at id holds inside found = rw (holds.1 at (omega only (inside, holds.0))) found
+
+pub items-id_lists-listings-writing-stored-returns :
+    goal.items-id_lists-listings-writing-stored-returns-goal
+items-id_lists-listings-writing-stored-returns known = λ rises few.
+    let columns = known.in_columns-keys.ensures.value in
+    let order = columns.order in
+    let keys = known.in_columns-keys.result.0 in
+    let starts = known.in_columns-keys.result.1 in
+    let ids = known.in_columns-keys.result.2 in
+    let listed = known.positions_of-listed.result.0 in
+    let others = known.positions_of-listed.result.1 in
+    let stored : Stored =
+      ((known.columns.result, known.columns-2.result), (known.columns-3.result, known.of.result)) in
+    let groups = columns.groups in
+    let placed : ArePlaced known.args.known.now others ids listed (length ids) =
+      let it = known.positions_of-listed.ensures.value rises in grind usual in
+    let small : length order < 2 ^ 32 = omega only (few, columns.few) in
+    let same_keys : known.deref-2.result.now ≡ keys = grind usual in
+    let same_starts : known.deref-3.result.now ≡ starts = grind usual in
+    let same_listed : known.deref-4.result.now ≡ listed = grind usual in
+    let same_others : known.of.result ≡ others = grind usual in
+    let first = (rw same_starts at known.columns-2.ensures.value)
+      (omega only (small, groups.few, groups.has_starts)) in
+    let second = (rw same_listed at known.columns-3.ensures.value)
+      (omega only (small, groups.has_ids, placed.0)) in
+    let has_keys : known.columns.result.0 ≡ keys = known.columns.ensures.keys ∙ same_keys in
+    let never_fall : NeverFall keys = λ i j before inside.
+      let which : (i ≡ j) ⊎ (i < j) = omega only before in
+      elim which [
+        | inl equal ↦ rw equal omega
+        | inr less ↦ omega only (groups.rises i j less inside)
+      ] in
+    let found = (rw same_keys at known.columns.ensures.starts)
+      (omega only (small, groups.few)) never_fall in
+    let inside : (at : ℕ) → get_or starts at (length ids) ≤ length ids = λ at.
+      rw groups.has_ids (groups.inside at) in
+    let read = read_back (lists_of stored known.args.known.now) keys starts ids (length keys)
+      (λ at. rw (← placed.0) (start_read stored _ starts listed at first second
+        (rw placed.0 (inside at))))
+      inside
+      (λ at early. id_read stored _ listed at _ second.1 (rw placed.0 early)
+        (rw same_others (placed.1 at early))) in
+    record {
+      order = order;
+      rises = columns.rises;
+      has_each = columns.has_each;
+      has_only = columns.has_only;
+      finds = rw has_keys (groups.rises, found);
+      gives = rw has_keys (read ∙ groups.gives ∙ rw (take-length order));
+    }
+
+pub items-id_lists-listings-writing-in_columns-returns :
+    goal.items-id_lists-listings-writing-in_columns-returns-goal
+items-id_lists-listings-writing-in_columns-returns known =
+    let pairs = known.args.pairs.now in
+    let sorted = known.sorted.result in
+    let order = known.distinct.result in
+    let columns = known.columns_of.result in
+    let moved : IsPermutation (numbers_for pairs) sorted =
+      rw (← known.numbered.ensures.value) known.sorted.ensures.moved in
+    let distinct : AreDistinct sorted order (length sorted) = grind usual in
+    record {
+      order = order;
+      few = omega only (distinct.few, length-permutation _ _ moved,
+        length-map pairs (λ it. it.0 * 2 ^ 64 + it.1));
+      rises = distinct.rises;
+      has_each = λ key id listed.
+        let (at, within, is) =
+          Contains-permutation _ _ _ moved (is_numbered pairs key id listed) in
+        let there : get_or sorted at 0 ≡ key * 2 ^ 64 + id = get_or_irrel sorted 0 _ within ∙ is in
+        rw (← there) (distinct.has_each at within);
+      has_only = λ number listed. is_from_pair pairs number known.numbered.ensures.fit
+        (Contains-permutation _ _ _ (IsPermutation-sym moved) (distinct.has_only number listed));
+      fit = λ key id listed. All-Contains (λ it. it.1 < 2 ^ 64) pairs (key, id)
+        known.numbered.ensures.fit listed;
+      groups = let it = known.columns_of.ensures.value in grind usual;
+    }

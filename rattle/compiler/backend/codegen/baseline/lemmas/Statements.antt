@@ -1,246 +1,401 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas for the proofs of `src/statement.rt` and `src/statement/coroutine.rt`.
+-- The steps of writing a static.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from Rattle.assembler.specs.Assembler use Binds, Fragment, Label, Placement, RefersToLabel, ◌▹◌
-from Rattle.assembler.types use
-    instruction-Register as Register, instruction-RelativeOp as RelativeOp
-from Rattle.x64_backend.specs.Emits use Adds, Agrees, EmitsUsing, Writes
-from Rattle.x64_backend.specs.Lemmas.Moves use
-    adds, assuming, frees, pointwise, same_scopes, stays, uses, weaker, writes, ◌▷∘◌, ◌▷◌
-from Rattle.x64_backend.specs.Statements.Forms use IsOnResult
-from Rattle.x64_backend.specs.Statements.Scopes use
-    BindsPoints, CompilesArms, CompilesBody, CompilesKeyed, CompilesStatement, HasPoints, Moves,
-    RestoreFrom, ResumesAt, Scopes, flatten, or_zero, point_at, target_from
-from Rattle.x64_backend.specs.Types.Codegen use Codegen
-from Rattle.x64_backend.types use scopes-Target as Target
-from Rattle.x64_refinement.specs.Internal.Frame use Plan, below, is_kept, is_lent
-from Rattle.x64_refinement.specs.Internal.Nesting use
-    Nesting, RestoreRsp, ResumeHere, past_body, past_statement
-from Rattle.x64_refinement.specs.Internal.Statement use BodyCode, StatementCode
-from Rattle.x64_refinement.specs.Internal.Statement.Placed use OnResult
-from RattleDenotation.Coroutine use first_of, from_label, inside
-from RattleLanguage.Options use bind, is_some, only_if
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Body, Statement
-from RattleLemmas.Options use IsSome
-from RattleLists.Ends use map_next
-from native.Bool use ltb
-from native.List use get_elem?, get_elem? as slice_get, length, length-append
-from std.Bool use cond, false
-from std.List use List, [], map, reverse, reverse_aux, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-use std.Option as Maybe
-from std.Option use Option, none, none as None, some, some as Some
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Lemmas.Bytes use stored_writes
+from Rattle.assembler.specs.Machine use stored
+from Rattle.layout.specs.Shape use multiples
+from Rattle.mir.specs.Parts use fields_before, parts_before
+from Rattle.object.types use contents-Pointer as Pointer
+from Rattle.x64_backend.specs.Statics use
+    Finishes, IsNumberFor, IsRow, Shows, Writes, WritesAlike, WritesFrom, copied_bytes, copies,
+    fields_of, low_bytes, stored_copies, with_copies, with_numbers, with_pointers, with_tag,
+    written_of
+from Rattle.x64_backend.types use
+    statics-Aggregate as Aggregate, statics-Number as Number, statics-Writer as Writer
+from Rattle.x64_refinement.specs.Internal.Frame use ShapeId, Shapes
+from Rattle.x64_refinement.specs.Internal.Statics use
+    AreZero, Holder, IsZero, Reference, WritesConstant, WritesEach, WritesFields, Written,
+    write_number
+from RattleLanguage.Syntax use
+    Constant, Constants, Ty, aggregate_constant, next_constant, no_constants, repeat_constant,
+    scalar_constant
+from RattleLemmas.Proofs.Lists.Appending use get_or-append_from
+from RattleLemmas.Proofs.Quantifiers use
+    All-cons, All-head, All-nil, All-pop, All-push, All-tail, All_weaken
+from RattleLemmas.Proofs.Sorting use All-permutation, IsPermutation-sym
+from RattleLemmas.Quantifiers use All
+from RattleLemmas.Sorting use IsPermutation
+from native.List use
+    get_elem?, get_or, get_or-append, get_or-eq_default, get_or-replicate, length, length-append,
+    length-replicate, replicate
+from native.Nat use suc-mul, zero-mul
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, some, some as Some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (point : Maybe.Option Label) where
-  pub past_both : (first second : Maybe.Option Body)
-      → cond (is_some second) none (cond (is_some first) none point)
-        ≡ cond (is_some (first_of first second)) none point
-  past_both (some _) (some _) = refl
-  past_both (some _) none = refl
-  past_both none _ = refl
+-- ## Bytes
 
-  pub past_inner : (found : Maybe.Option Body) (f : Body → Body)
-      → cond (is_some found) none point
-        ≡ cond (is_some (bind found λ part. some (f part))) none point
-  past_inner (some _) _ = refl
-  past_inner none _ = refl
+length-low_bytes : (count n : ℕ) → length (low_bytes count n) ≡ count
+unfolding low_bytes
+length-low_bytes zero _ = refl
+length-low_bytes (suc count) n = ap suc (length-low_bytes count (n / 256))
 
-  past_seq : (first second : Maybe.Option Body) (f : Body → Body)
-      → cond (is_some second) none (cond (is_some first) none point)
-        ≡ cond (is_some (first_of (bind first λ part. some (f part)) second)) none point
-  past_seq (some _) (some _) _ = refl
-  past_seq (some _) none _ = refl
-  past_seq none _ _ = refl
+stored-low_bytes : (count offset n : ℕ) (earlier : ℕ → ℕ) (i j : ℕ)
+    → j < count
+    → i ≡ offset + j
+    → stored count offset n earlier i ≡ get_or (low_bytes count n) j 0
+unfolding stored low_bytes
+stored-low_bytes zero _ _ _ _ _ inside _ = absurd omega
+stored-low_bytes (suc count) offset n earlier i zero _ at = grind_qf only at
+stored-low_bytes (suc count) offset n earlier i (suc j) inside at =
+    grind_qf only (at, stored-low_bytes count (offset + 1) (n / 256) earlier i j omega omega)
 
-pub no_statements : {scopes : Scopes} {pass : Codegen} → CompilesBody scopes pass pass Mir.skip
-no_statements = record { moves = λ _ _ _. stays }
+length-copied_bytes : (size bits count : ℕ) → length (copied_bytes size bits count) ≡ count * size
+unfolding copied_bytes
+length-copied_bytes size _ zero = sym (zero-mul size)
+length-copied_bytes size bits (suc count) =
+    omega only (length-append (copied_bytes size bits count) (low_bytes size bits),
+      length-copied_bytes size bits count, length-low_bytes size bits, suc-mul count size)
 
-pub then_body : {scopes : Scopes} {a b c : Codegen} {first : Statement} {rest : Body}
-    → CompilesStatement scopes a b first
-    → CompilesBody scopes b c rest
-    → CompilesBody scopes a c (Mir.seq first rest)
-then_body {first} {rest} one others = record {
-  moves = λ plan nesting are.
-      let later = past_statement first nesting in
-      pointwise
-        (weaker
-          (one.moves plan nesting are
-            ▷ others.moves plan later (same_scopes are later refl refl refl))
-          λ _ _ _ code. inl code)
-        (past_body (Mir.seq first rest) nesting)
-        λ number.
-          past_seq (nesting.resume_points number) (inside number first) (from_label number rest) _;
+mod _ (size offset bits : ℕ) (earlier : ℕ → ℕ) where
+  copies_keep : (count i : ℕ)
+      → (i < offset) ⊎ (offset + count * size ≤ i)
+      → stored_copies size offset bits count earlier i ≡ earlier i
+  unfolding stored_copies
+  copies_keep zero _ _ = refl
+  copies_keep (suc count) i outside =
+      (stored_writes size (offset + count * size) bits _).keeps i
+        (omega only (outside, suc-mul count size))
+      ∙ copies_keep count i (omega only (outside, suc-mul count size))
+
+  stored-copied_bytes : (count i j : ℕ)
+      → j < count * size
+      → i ≡ offset + j
+      → stored_copies size offset bits count earlier i ≡ get_or (copied_bytes size bits count) j 0
+  unfolding stored_copies copied_bytes
+  stored-copied_bytes zero _ _ inside _ = absurd (omega only (inside, zero-mul size))
+  stored-copied_bytes (suc count) i j inside at =
+      let front = copied_bytes size bits count in
+      let has_length = length-copied_bytes size bits count in
+      let cases : (j < count * size) ⊎ (count * size ≤ j) = omega only in
+      elim cases [
+        | inl before ↦
+            (stored_writes size (offset + count * size) bits _).keeps i (omega only (before, at))
+            ∙ stored-copied_bytes count i j before at
+            ∙ sym (get_or-append front _ 0 j (omega only (before, has_length)))
+        | inr past ↦
+            stored-low_bytes size (offset + count * size) bits _ i (j - count * size)
+              (omega only (inside, past, suc-mul count size)) (omega only (past, at))
+            ∙ sym (get_or-append_from front _ (count * size) j 0 has_length past)
+      ]
+
+zeros_are_zero : (count i : ℕ) → get_or {A = ℕ} (replicate count 0) i 0 ≡ 0
+zeros_are_zero count i =
+    let cases : (i < count) ⊎ (count ≤ i) = omega in
+    elim cases [
+      | inl inside ↦ get_or-replicate 0 0 {i = i} count inside
+      | inr past ↦
+          get_or-eq_default _ 0 {n = i} (omega only (past, length-replicate {A = ℕ} count 0))
+    ]
+
+abbrev Misses : (i : ℕ) → Number → Type 0
+Misses i it = (i < it.offset) ⊎ (it.offset + it.count * it.size ≤ i)
+
+record IsIn (bytes : List ℕ) (it : Number) : Type 0 where
+  fits : it.offset + it.count * it.size ≤ length bytes
+  each : (earlier : ℕ → ℕ) (i : ℕ)
+      → it.offset ≤ i
+      → i < it.offset + it.count * it.size
+      → stored_copies it.size it.offset it.bits it.count earlier i ≡ get_or bytes i 0
+
+-- Unlike `Shows`, this doesn't depend on the numbers' order.
+pub record HasOnly (numbers : List Number) (bytes : List ℕ) : Type 0 where
+  has_each : All (IsIn bytes) numbers
+  has_zeros : (i : ℕ) → All (Misses i) numbers → get_or bytes i 0 ≡ 0
+
+still_in : (bytes more : List ℕ) (numbers : List Number)
+    → All (IsIn bytes) numbers
+    → All (IsIn (bytes ++ more)) numbers
+still_in bytes more = All_weaken (IsIn bytes) (IsIn (bytes ++ more)) λ _ was. record {
+  fits = omega only (was.fits, length-append bytes more);
+  each = λ earlier i low high.
+      was.each earlier i low high
+      ∙ sym (get_or-append bytes more 0 i (omega only (high, was.fits)));
 }
 
-pub keyed_then_body :
-    {scopes : Scopes} {a b c : Codegen} (key : ℕ) {rvalue : Mir.Rvalue} {arms : Mir.Arms}
-    {rest : Body}
-    → ((plan : Plan) → Agrees plan a → (is_kept plan key ≡ false) × (is_lent plan key ≡ false))
-    → CompilesKeyed scopes a b rvalue arms
-    → CompilesBody scopes b c rest
-    → CompilesBody scopes a c
-        (Mir.seq (Mir.assign key rvalue) (Mir.seq (Mir.switch (Mir.copy key) arms) rest))
-keyed_then_body key {rvalue} {arms} {rest} is_elided one others = record {
-  moves = λ plan nesting are. assuming λ is_in.
-      let second = Mir.switch (Mir.copy key) arms in
-      let later = past_statement second nesting in
-      pointwise
-        (weaker
-          (one.moves plan nesting are
-            ▷ others.moves plan later (same_scopes are later refl refl refl))
-          λ _ _ _ code. inr (inl (record {
-            fact = ((is_elided plan is_in.agrees).0, refl, (is_elided plan is_in.agrees).1);
-            code = code;
-          })))
-        (past_body (Mir.seq (Mir.assign key rvalue) (Mir.seq second rest)) nesting)
-        λ number.
-          past_seq (nesting.resume_points number) (inside number second) (from_label number rest) _;
+pub has_none : HasOnly [] []
+has_none = record { has_each = All-nil (IsIn []); has_zeros = λ _ _. refl }
+
+pub has_more_zeros : {numbers : List Number} {bytes : List ℕ} (count : ℕ)
+    → HasOnly numbers bytes
+    → HasOnly numbers (bytes ++ replicate count 0)
+has_more_zeros {numbers} {bytes} count was = record {
+  has_each = still_in bytes (replicate count 0) numbers was.has_each;
+  has_zeros = λ i misses.
+      let cases : (i < length bytes) ⊎ (length bytes ≤ i) = omega in
+      elim cases [
+        | inl inside ↦ get_or-append bytes _ 0 i inside ∙ was.has_zeros i misses
+        | inr past ↦ get_or-append_from bytes _ _ i 0 refl past ∙ zeros_are_zero count _
+      ];
 }
 
-pub placed_then_body :
-    {scopes : Scopes} {a b c d : Codegen} {whole rest : Body} (Build : Plan → ℕ → Fragment)
-    → EmitsUsing a b (λ plan. Build plan a.depth)
-    → c ≡ record b { depth = a.depth }
-    → CompilesBody scopes c d rest
-    → ((plan : Plan) (nesting : Nesting) (at : Placement) (from to : ℕ)
-        → (Build plan nesting.depth ▹ BodyCode plan nesting rest) at from to
-        → BodyCode plan nesting whole at from to)
-    → ((nesting : Nesting) → past_body whole nesting ≡ past_body rest nesting)
-    → CompilesBody scopes a d whole
-placed_then_body {a} {b} {c} Build step restores others is_pair is_past = record {
-  moves = λ plan nesting are. assuming λ is_in.
-      let builds : Moves plan nesting nesting a c (Build plan nesting.depth) =
-        subst
-          (λ depth. Moves plan nesting (record nesting { depth = depth }) a c (Build plan depth))
-          is_in.depth (uses {old = a} {new = b} step ▷∘ frees {old = b} restores) in
-      rw (is_past nesting) (weaker (builds ▷ others.moves plan nesting are) (is_pair plan nesting));
+pub has_one_more : {numbers : List Number} {bytes : List ℕ} (it : Number)
+    → length bytes ≡ it.offset
+    → HasOnly numbers bytes
+    → HasOnly (numbers ++ [ it ]) (bytes ++ copied_bytes it.size it.bits it.count)
+has_one_more {numbers} {bytes} it is_next was =
+    let more = copied_bytes it.size it.bits it.count in
+    let size : length (bytes ++ more) ≡ it.offset + it.count * it.size =
+      omega only
+        (is_next, length-append bytes more, length-copied_bytes it.size it.bits it.count) in
+    record {
+      has_each =
+          All-push (IsIn (bytes ++ more)) numbers it (still_in bytes more numbers was.has_each)
+            (record {
+              fits = omega only size;
+              each = λ earlier i low high.
+                  stored-copied_bytes it.size it.offset it.bits earlier it.count i (i - it.offset)
+                    (omega only (low, high)) (omega only low)
+                  ∙ sym (get_or-append_from bytes more it.offset i 0 is_next low);
+            });
+      has_zeros = λ i misses.
+          let (earlier, last) =
+            All-pop (Misses i) (numbers ++ [ it ]) numbers (Some it) refl misses in
+          elim last [
+            | inl before ↦
+                get_or-append bytes more 0 i (omega only (before, is_next))
+                ∙ was.has_zeros i earlier
+            | inr past ↦ get_or-eq_default _ 0 {n = i} (omega only (past, size))
+          ];
+    }
+
+shows_over : (bytes : List ℕ) (i : ℕ) (numbers : List Number) (earlier : ℕ → ℕ)
+    → All (IsIn bytes) numbers
+    → (All (Misses i) numbers → earlier i ≡ get_or bytes i 0)
+    → with_numbers numbers earlier i ≡ get_or bytes i 0
+shows_over _ i [] _ _ otherwise = otherwise (All-nil (Misses i))
+shows_over bytes i (it ∷ rest) earlier each otherwise =
+    let cases : Misses i it ⊎ ((it.offset ≤ i) × (i < it.offset + it.count * it.size)) = omega in
+    shows_over bytes i rest (stored_copies it.size it.offset it.bits it.count earlier)
+      (All-tail (IsIn bytes) it rest each)
+      λ misses. elim cases [
+        | inl outside ↦
+            copies_keep it.size it.offset it.bits earlier it.count i outside
+            ∙ otherwise (All-cons (Misses i) it rest outside misses)
+        | inr inside ↦ (All-head (IsIn bytes) it rest each).each earlier i inside.0 inside.1
+      ]
+
+pub shows : {numbers sorted : List Number} {bytes : List ℕ}
+    → IsPermutation numbers sorted
+    → HasOnly sorted bytes
+    → Shows numbers bytes
+shows {numbers} {sorted} {bytes} same has = record {
+  each = λ i. sym (
+      shows_over bytes i numbers (λ _. 0)
+        (All-permutation (IsIn bytes) sorted numbers (IsPermutation-sym same) has.has_each)
+        λ misses. sym (has.has_zeros i (All-permutation (Misses i) numbers sorted same misses)));
 }
 
-pub sole_then_body : {scopes : Scopes} {a b c d : Codegen} (first : Statement) {rest : Body}
-    → IsOnResult first
-    → EmitsUsing a b (λ plan. OnResult plan a.depth first)
-    → c ≡ record b { depth = a.depth }
-    → CompilesBody scopes c d rest
-    → CompilesBody scopes a d (Mir.seq first rest)
-sole_then_body (Mir.assign local rvalue) _ step restores others =
-    placed_then_body (λ plan depth. OnResult plan depth (Mir.assign local rvalue)) step restores
-      others (λ _ _ _ _ _ code. inr (inr code)) λ _. refl
-sole_then_body (Mir.call local callee arguments) _ step restores others =
-    placed_then_body (λ plan depth. OnResult plan depth (Mir.call local callee arguments)) step
-      restores others (λ _ _ _ _ _ code. inr (inr code)) λ _. refl
-sole_then_body (Mir.return source) _ step restores others =
-    placed_then_body (λ plan depth. OnResult plan depth (Mir.return source)) step restores others
-      (λ _ _ _ _ _ code. inr (inr code)) λ _. refl
-sole_then_body _ never _ _ _ = absurd never
+one_more_number : (numbers : List Number) (last : Number) (earlier : ℕ → ℕ)
+    → with_numbers (numbers ++ [ last ]) earlier
+      ≡ stored_copies last.size last.offset last.bits last.count (with_numbers numbers earlier)
+one_more_number [] _ _ = refl
+one_more_number (_ ∷ rest) last _ = one_more_number rest last _
 
-pub only_otherwise :
-    {scopes : Scopes} {a b c : Codegen} {default done : Label} {body : Body} {labels : List Label}
-    → Writes a b (Binds default)
-    → CompilesBody scopes b c body
-    → CompilesArms scopes a c default done (Mir.otherwise body) labels
-only_otherwise binds compiles = record {
-  moves = λ plan nesting are. writes binds ▷ compiles.moves plan nesting are;
-}
+pub no_copy_writes : (numbers : List Number) (last : Number)
+    → last.count ≡ 0
+    → WritesAlike (numbers ++ [ last ]) numbers
+unfolding stored_copies
+no_copy_writes numbers last none = record { same = rw (one_more_number numbers last, none) }
 
--- Temporaries last only as long as their statement.
-pub with_temporaries : {plan : Plan} {a b c : Codegen} (nesting : Nesting) (statement : Statement)
-    → EmitsUsing a b (λ own. StatementCode own (record nesting { depth = a.depth }) statement)
-    → c ≡ record b { depth = a.depth }
-    → Moves plan nesting nesting a c (StatementCode plan nesting statement)
-with_temporaries {plan} {a} {b} {c} nesting statement step restores = assuming λ is_in.
-    subst
-      (λ depth.
-        Moves plan nesting (record nesting { depth = depth }) a c
-          (StatementCode plan (record nesting { depth = depth }) statement))
-      is_in.depth (uses {old = a} {new = b} step ▷∘ frees {old = b} restores)
+pub one_more_copy : (numbers : List Number) (last : Number) (earlier : ℕ → ℕ)
+    → with_numbers (numbers ++ [ record last { count = last.count + 1 } ]) earlier
+      ≡ stored last.size
+          (last.offset + last.count * last.size)
+          last.bits
+          (with_numbers (numbers ++ [ last ]) earlier)
+unfolding stored_copies
+one_more_copy numbers last _ =
+    let more : last.count + 1 ≡ suc last.count = omega in
+    rw (one_more_number numbers (record last { count = last.count + 1 }),
+      one_more_number numbers last, more)
 
-get_elem-map : {A B : Type 0} (f : A → B) (xs : List A) (i : ℕ) {x : A}
-    → slice_get xs i ≡ Some x
-    → get_elem? (map f xs) i ≡ some (f x)
-get_elem-map f [] _ is_there = cc only is_there
-get_elem-map f (_ ∷ _) zero is_there = cc only is_there
-get_elem-map f (_ ∷ rest) (suc i) is_there = get_elem-map f rest i is_there
+pub one_more_pointer : (pointers : List Pointer) (last : Pointer) (earlier : List Reference)
+    → with_pointers (pointers ++ [ last ]) earlier
+      ≡ record { offset = last.offset; target = last.target; addend = last.addend }
+        ∷ with_pointers pointers earlier
+one_more_pointer [] _ _ = refl
+one_more_pointer (_ ∷ rest) last _ = one_more_pointer rest last _
 
-reverse-map : {A B : Type 0} (f : A → B) (xs done : List A)
-    → reverse_aux (map f xs) (map f done) ≡ map f (reverse_aux xs done)
-reverse-map f [] done = refl
-reverse-map f (first ∷ rest) done = reverse-map f rest (first ∷ done)
+-- ## Constants
 
-restores_rsp : (depths : List ℕ) (i : ℕ) (at : _) (from to : ℕ)
-    → RestoreFrom (slice_get (map (below Register.Rbp) depths) i) at from to
-    → RestoreRsp (get_elem? depths i) at from to
-restores_rsp [] _ _ _ _ code = code
-restores_rsp (_ ∷ _) zero _ _ _ code = code
-restores_rsp (_ ∷ rest) (suc i) at from to code = restores_rsp rest i at from to code
+pub one_copy_less : (count less : ℕ) (element : Constant)
+    → count ≡ suc less
+    → copies count element ≡ next_constant element (copies less element)
+unfolding copies
+one_copy_less _ _ element is_more = ap (λ n. copies n element) is_more
 
-pub exits : {scopes : Scopes} {a b c : Codegen} {count : ℕ} {target : Target}
-    → slice_get (reverse scopes.0) count ≡ Some target
-    → Adds a b (RestoreFrom (slice_get scopes.1 target.allocations))
-    → Adds b c (RefersToLabel RelativeOp.Jump target.label)
-    → CompilesStatement scopes a c (Mir.exit count)
-exits {scopes} {count} {target} is_target restores jumps = record {
-  moves = λ plan nesting are. weaker (adds restores ▷ adds jumps) λ at from to code.
-      (target_from target,
-        ap (λ all. get_elem? all count) (sym are.targets ∙ reverse-map target_from scopes.0 [])
-          ∙ get_elem-map target_from _ count is_target,
-        record {
-          middle = code.middle;
-          first = restores_rsp nesting.allocations target.allocations at from code.middle (
-              subst (λ saved. RestoreFrom (slice_get saved target.allocations) at from code.middle)
-                are.allocations code.first);
-          rest = code.rest;
-        });
-}
+pub no_copies : (count : ℕ) (element : Constant) → count ≡ 0 → copies count element ≡ no_constants
+unfolding copies
+no_copies _ element is_zero = ap (λ n. copies n element) is_zero
 
-all_points : (labels : List Label) (number : ℕ)
-    → point_at (map Some labels) number
-      ≡ only_if (ltb number (length labels)) (or_zero (point_at (map Some labels) number))
-all_points [] number = grind_qf
-all_points (_ ∷ _) zero = grind_qf
-all_points (_ ∷ rest) (suc number) = grind_qf only (all_points rest number)
+mod _ (shapes : Shapes) where
+  mutual
+    pub zero_by_parts : (it : Constant) (later : Constants)
+        → AreZero shapes (parts_before it later)
+        → IsZero shapes it × AreZero shapes later
+    zero_by_parts (aggregate_constant _ _ fields) later (outside, parts) =
+        let inside = zero_by_fields fields later parts in ((outside.0, inside.0), inside.1)
+    zero_by_parts (repeat_constant _ _ element) later (outside, parts) =
+        let inside = zero_by_parts element later parts in ((outside.0, inside.0), inside.1)
+    zero_by_parts _ _ parts = parts
 
-pub has_points : {points : List (Option Label)} {count : ℕ}
-    → HasPoints points count
-    → (number : ℕ)
-    → point_at points number ≡ only_if (ltb number count) (or_zero (point_at points number))
-has_points it number = rw (it.are_all, ← it.has_count) (all_points it.labels number)
+    zero_by_fields : (fields later : Constants)
+        → AreZero shapes (fields_before fields later)
+        → AreZero shapes fields × AreZero shapes later
+    zero_by_fields no_constants _ parts = (tt, parts)
+    zero_by_fields (next_constant first rest) later parts =
+        let one = zero_by_parts first (fields_before rest later) parts in
+        let others = zero_by_fields rest later one.1 in ((one.0, others.0), others.1)
 
-pub finds_point : {points : List (Option Label)} {count : ℕ}
-    → HasPoints points count
-    → (number : ℕ) → number < count
-    → (found : Option Label) → flatten (Some found) ≡ point_at points number
-    → IsSome found
-finds_point _ _ _ (Some _) _ = refl
-finds_point it number is_counted None same =
-    absurd (grind_qf only (same, is_counted, has_points it number))
+  writes_each :
+      (holder : Holder) (element : Constant) (count : ℕ) (offsets : ℕ → Option ℕ) (offset : ℕ)
+      (old new : Written)
+      → WritesFields shapes holder (copies count element) offsets offset old new
+      → WritesEach (WritesConstant shapes holder element) count offsets offset old new
+  unfolding copies
+  writes_each _ _ zero _ _ _ _ same = same
+  writes_each holder element (suc count) offsets offset _ new
+        (inner, middle, has_inner, first, rest) =
+      (inner, middle, has_inner, first,
+        writes_each holder element count (λ index. offsets (suc index)) offset middle new rest)
 
-pub one_more_point : {points : List (Option Label)} {count : ℕ}
-    → HasPoints points count
-    → (label : Label) → HasPoints (points ++ [ Some label ]) (count + 1)
-one_more_point it label = record {
-  labels = it.labels ++ [ label ];
-  are_all = rw (it.are_all, map_next);
-  has_count = omega only (it.has_count, length-append it.labels [ label ]);
-}
+mod _ {shapes : Shapes} {holder : Holder} where
+  pub writes_zero : {it : Writer} {ty : Ty} {bits offset : ℕ}
+      → bits ≡ 0
+      → Writes shapes holder it it (scalar_constant ty bits) offset
+  writes_zero is_zero = record { writes = inl (is_zero, refl) }
 
-pub binds_next : {a b c : Codegen} {count : ℕ}
-    → BindsPoints a b count
-    → ResumesAt b c count
-    → BindsPoints a c (suc count)
-binds_next {count} earlier last = record {
-  moves = λ plan nesting.
-      let without : ℕ → Nesting = λ bound. record nesting {
-        resume_points = λ number. cond (ltb number bound) none (nesting.resume_points number);
-      } in
-      let is_left : (without count).resume_points count ≡ nesting.resume_points count = grind_qf in
-      pointwise
-        (earlier.moves plan nesting
-          ▷ weaker (last.moves plan (without count))
-              λ at from to. subst (λ point. ResumeHere point at from to) is_left)
-        (without (suc count)) λ _. grind_qf;
-}
+  mod _ {old new : Writer} {offset : ℕ} where
+    pub writes_scalar : {ty : Ty} {bits : ℕ} (shape : ShapeId) (size : ℕ)
+        → shapes.shape ty ≡ some shape
+        → size ≡ shapes.size shape
+        → written_of new ≡ write_number offset size (some bits) (written_of old)
+        → Writes shapes holder old new (scalar_constant ty bits) offset
+    writes_scalar {bits} shape size has_shape is_size wrote = record {
+      writes = inr (shape, has_shape,
+          ap (λ n. write_number offset n (some bits) (written_of old)) (sym is_size) ∙ sym wrote);
+    }
+
+    writes_next :
+        {middle : Writer} {first : Constant} {rest : Constants} {shape : ShapeId}
+        {variant place next : ℕ} (index inner : ℕ)
+        → shapes.offset shape variant index ≡ some inner
+        → place ≡ offset + inner
+        → next ≡ index + 1
+        → Writes shapes holder old middle first place
+        → WritesFrom shapes holder middle new rest offset shape variant next
+        → WritesFrom shapes holder old new (next_constant first rest) offset shape variant index
+    writes_next {middle} {first} index inner has_offset is_place is_next one others = record {
+      writes = λ _ are_offsets. (inner, written_of middle, are_offsets 0 index omega ∙ has_offset,
+          subst (λ at. WritesConstant shapes holder first at (written_of old) (written_of middle))
+            is_place one.writes,
+          others.writes _ λ more other at. are_offsets (suc more) other (omega only (at, is_next)));
+    }
+
+  writes_none : {it : Writer} {offset variant index : ℕ} {shape : ShapeId}
+      → WritesFrom shapes holder it it no_constants offset shape variant index
+  writes_none = record { writes = λ _ _. refl }
+
+  pub writes_repeat : {old new : Writer} {it : Aggregate} {ty : Ty} {count : ℕ} {element : Constant}
+      → Finishes shapes holder old new it
+      → shapes.shape ty ≡ some it.shape
+      → (it.variant ≡ 0) × (it.index ≡ 0) × (fields_of it.fields ≡ copies count element)
+      → Writes shapes holder old new (repeat_constant ty count element) it.offset
+  writes_repeat {it} {count} {element} finishes has_shape (variant, index, are_copies) = record {
+    writes = inr (it.shape, written_of finishes.untagged, has_shape,
+        writes_each shapes holder element count _ _ _ _ (
+          (rw (are_copies, variant, index) at finishes.fields).writes _ λ more other at.
+            let is_more : more ≡ other = omega only at in ap (shapes.offset it.shape 0) is_more),
+        sym (rw variant at finishes.tag));
+  }
+
+  pub finishes_with_tag : {old new : Writer} (it : Aggregate)
+      → fields_of it.fields ≡ no_constants
+      → written_of new ≡ with_tag shapes it.shape it.variant it.offset (written_of old)
+      → Finishes shapes holder old new it
+  finishes_with_tag {old} _ is_empty wrote = record {
+    untagged = old;
+    fields = rw is_empty writes_none;
+    tag = wrote;
+  }
+
+  pub finishes_after_field :
+      {old middle new : Writer} {first : Constant} {place : ℕ} (it : Aggregate) (rest : _)
+      (inner next : ℕ)
+      → fields_of it.fields ≡ next_constant first (fields_of rest)
+      → shapes.offset it.shape it.variant it.index ≡ some inner
+      → place ≡ it.offset + inner
+      → next ≡ it.index + 1
+      → Writes shapes holder old middle first place
+      → Finishes shapes holder middle new (record it { index = next; fields = rest })
+      → Finishes shapes holder old new it
+  finishes_after_field it _ inner _ is_next has_offset is_place is_index one others = record {
+    untagged = others.untagged;
+    fields = rw is_next (writes_next it.index inner has_offset is_place is_index one others.fields);
+    tag = others.tag;
+  }
+
+-- ## An array of one scalar
+
+pub with_last : (numbers : List Number) (last : Number) (earlier : ℕ → ℕ)
+    → with_numbers (numbers ++ [ last ]) earlier
+      ≡ stored_copies last.size last.offset last.bits last.count (with_numbers numbers earlier)
+with_last [] _ _ = refl
+with_last (_ ∷ rest) last _ = with_last rest last _
+
+mod _ (it : Number) (Each : (offset : ℕ) (before after : Written) → Type 0)
+    (writes_one : (offset : ℕ) (before : Written)
+      → Each offset before (write_number offset it.size (some it.bits) before)) where
+  writes_copies : (before : Written) (count done start : ℕ) (offsets : ℕ → Option ℕ)
+      → (done + count ≡ it.count) × (start ≡ done * it.size)
+      → ((index : ℕ) → offsets index ≡ get_elem? (multiples it.size start count) index)
+      → WritesEach Each count offsets it.offset
+          (with_copies it done before)
+          (with_copies it it.count before)
+  unfolding stored_copies
+  writes_copies before zero done _ _ so_far _ =
+      ap (λ n. with_copies it n before) {x = done} {y = it.count} (omega only so_far.0)
+  writes_copies before (suc count) done start offsets so_far are_these = (done * it.size,
+      with_copies it (suc done) before, are_these 0 ∙ ap some so_far.1,
+      writes_one (it.offset + done * it.size) (with_copies it done before),
+      writes_copies before count (suc done) (start + it.size) (λ index. offsets (suc index))
+        (omega only (so_far, suc-mul done it.size)) λ index. are_these (suc index))
+
+pub is_number_for :
+    {shapes : Shapes} {ty scalar : Ty} {shape own : ShapeId} {size count : ℕ} (it : Number)
+    → shapes.shape ty ≡ some shape
+    → shapes.shape scalar ≡ some own
+    → IsRow shapes shape size count
+    → (size ≡ shapes.size own) × (size ≡ it.size) × (count ≡ it.count)
+    → IsNumberFor shapes (repeat_constant ty count (scalar_constant scalar it.bits)) it.offset it
+unfolding stored_copies
+is_number_for {shapes} {scalar = scalar} {shape = shape} {own = own} {count = count} it has_shape
+      has_own row same =
+    record {
+      writes = λ holder before.
+          let after = with_copies it it.count before in
+          let tag = shapes.tag shape in
+          inr (shape, after, has_shape,
+            writes_copies it (WritesConstant shapes holder (scalar_constant scalar it.bits))
+              (λ offset old. inr (own, has_own,
+                ap (λ n. write_number offset n (some it.bits) old) (sym same.0 ∙ same.1)))
+              before count 0 0 (shapes.offset shape 0) (omega only (same.2, zero-mul it.size))
+              λ index. row.offsets index ∙ ap (λ n. get_elem? (multiples n 0 count) index) same.1,
+            ap (λ number. write_number (it.offset + tag.start) tag.size number after)
+              row.has_no_tag);
+    }

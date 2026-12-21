@@ -1,360 +1,252 @@
--- Copyright (c) 2024 Yaël Dillies, Patrick Luo, Eric Rodriguez. All rights reserved.
+-- Copyright (c) 2024 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Patrick Luo, Eric Rodriguez
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Linear lower bound on the growth of a generating set
+-- # Growth in the quotient and intersection with a subgroup
 --
--- This file proves that the growth of a set generating an infinite group is at least linear.
+-- For a group `G` and a subgroup `H ≤ G`, this file gives upper and lower bounds on the growth of a
+-- finset by its growth in `H` and `G ⧸ H`.
 
-use mathlib.Algebra.Group.Action.Defs as GroupAction
-use mathlib.Algebra.Group.Action.Defs.AddMonoid
-use mathlib.Algebra.Group.Action.Defs.Monoid
-from mathlib.Algebra.Group.Action.Pointwise.Finset use Finset-mul_action_finset
+use mathlib.Algebra.Arithmetic.NatPrelude as Nat
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
 from mathlib.Algebra.Group.Pointwise.Finset.Basic use
-    Finset-add_monoid, Finset-monoid, Finset-npow, Finset-nsmul
-from mathlib.Algebra.Group.Pointwise.Finset.Scalar use Finset-vadd_finset
-from mathlib.Algebra.Group.Pointwise.Set.Basic use
-    Set-add, Set-add_monoid, Set-monoid, Set-mul, Set-one
-from mathlib.Algebra.Group.Subgroup.Pointwise use coe-Set-eq-one, coe-Set-eq-zero
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Finset.Defs use Finset-has_ssubset_sign, Finset-has_subset_sign
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Order.Interval.Set.Defs.OrdConnected
-use mathlib.Order.Monotone.Defs.StrictMono
-from mathlib.Order.SuccPred.Nat use Nat-is_succ_archimedean, Nat-succ_add_order
+    Finset-add, Finset-add_monoid, Finset-inv, Finset-monoid, Finset-mul, Finset-neg
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
+use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
+from mathlib.Base.Data use ℕ_coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Data.Set.Function.Function
+use mathlib.Data.Set.Operations.InjOn
+use mathlib.Data.Set.Operations.Set
+from mathlib.GroupTheory.Coset.Defs use
+    QuotientAddGroup-decidable_eq_quotient_add_subgroup, QuotientAddGroup-has_quotient_add_subgroup,
+    QuotientGroup-decidable_eq_quotient_subgroup, QuotientGroup-has_quotient_subgroup
+from mathlib.GroupTheory.QuotientGroup.Defs use
+    QuotientAddGroup-Quotient-add_group, QuotientGroup-Quotient-group
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
 from mathlib.Prelude.Algebra use
-    AddAction, AddGroup, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddSemigroup-to_add, AddSubgroup,
-    AddSubgroup-set_like-coe, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
-    Group, Group-to_div_inv_monoid, Group-to_division_monoid, InvOneClass-to_inv,
-    InvOneClass-to_one, Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
-    NPow-to_pow, NSMul-to_smul, Nat-has_add, Nat-has_le, Nat-has_lt, Nat-has_one, Nat-has_sub,
-    NegZeroClass-to_zero, SemigroupAction-to_smul, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_neg_zero_class, Subgroup, Subgroup-coded, Subgroup-set_like,
-    Subgroup-set_like-coe, SubtractionMonoid-to_sub_neg_zero_monoid, add-neg_cancel, add-nsmul,
-    eq-inv-smul_iff, eq-neg-vadd_iff, mul-inv_cancel, one-nsmul, pow-add, pow-one, pow-zero,
-    smul-eq-mul, zero-nsmul
+    AddCancelMonoid-to_add_left_cancel_monoid, AddGroup, AddGroup-to_add_cancel_monoid,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class, AddSemigroup-to_add, AddSubgroup,
+    AddSubgroup-set_like, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CancelMonoid-to_left_cancel_monoid, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionMonoid-to_involutive_inv, Group,
+    Group-to_cancel_monoid, Group-to_div_inv_monoid, Group-to_division_monoid,
+    HasQuotient-Quotient-coded, InvOneClass-to_one, InvolutiveInv-to_inv, InvolutiveNeg-to_neg,
+    IsOrderedAddMonoid-to_add_left_mono, LeftCancelMonoid-to_left_cancel_semigroup,
+    LeftCancelSemigroup-to_is_left_cancel_mul, Monoid-to_mul_one_class, Monoid-to_npow,
+    Monoid-to_semigroup, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
+    MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class, MulOne-to_mul,
+    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, Nat-add_comm_monoid, Nat-has_add,
+    Nat-has_le, Nat-has_mul, Nat-is_ordered_add_monoid, NegZeroClass-to_zero, One-nonempty,
+    Semigroup-to_mul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegZeroMonoid-to_neg_zero_class, Subgroup, Subgroup-set_like,
+    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, Zero-nonempty, add-neg_cancel, add-nsmul, add-zero,
+    add_right_inj, inv-inv, map-add, map-inv, map-mul, map-neg, mul-inv_cancel, mul-one,
+    mul_right_inj, neg-neg, pow-add, sq, two-nsmul, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, Neg, VAdd, ap, dec, in_all, in_eq, is_false, or_elim, out_and,
-    out_eq, refl, subst, suc, sym, zero, Π_coded, Ω_coded, ℕ, →_encodes, ↔-false, ∀ᵖ, ≡_encodes,
-    ⊥_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≢ᵖ◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-mere, ap, ap₂, in_refl, le_of_le_of_eq, obtain, out_eq, refl, subst,
+    sym, Σ_coded, ℕ, ℕ#, ∃, ∥∥₁_map, ≡_mere, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌,
+    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, DecidableEq, Finset, Finset-coded,
-    Finset-partial_order, Finset-set_like, Finset-set_like-coe, Le-le-refl, Nat-partial_order,
-    Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set, Set-coded,
-    Set-complete_atomic_boolean_algebra, SetLike-has_membership, StrictMono, StrictMonoOn, eq-or-ne,
-    ge_of_eq, le_antisymm, le_trans, lt_of_le_of_lt, not-false-eq-true, set_of,
-    ssubset_iff_subset-not-subset, subset_rfl, ◌⊂◌, ◌⊆◌, ♯◌
-from mathlib.Solve.Omega use nat_arith
-mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use
-      closure, closure-eq-bot_iff, closure-le, closure-singleton-zero, subset-closure
-  pub from mathlib.Algebra.Group.Subgroup.Pointwise.AddSubgroup use closure-nsmul
+    DecidableEq, DecidablePred, Finset, Finset-coded, Finset-partial_order, Finset-set_like,
+    Finset-set_like-coe, InjOn, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le,
+    Set-has_membership, SetLike-has_membership, ◌×ˢ◌, ♯◌
 
 pub mod Finset where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Finset.Finset use
-      card-smul-Finset, card-vadd-Finset, mem-inv-smul-Finset_iff, mem-neg-vadd-Finset_iff,
-      smul-Finset-subset-mul, vadd-Finset-subset-add
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use card-eq-sum-card-image
   pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use
-      add-mem-add, card-one, card-zero, coe-nsmul, coe-pow, mul-mem-mul, nsmul-subset-nsmul_right,
-      one-mem-pow, one-subset, pow-subset-pow_right, zero-mem-nsmul, zero-subset
-  pub from mathlib.Data.Finset.Card.Finset use card-lt-card, eq_of_subset_of_card-le
+      add-mem-add, add-subset_iff, card-add_iff, card-le-card-add_left, card-le-card-mul_left,
+      card-mul_iff, mem-inv', mem-neg', mul-mem-mul, mul-subset_iff
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-card-nsmul
+  pub from mathlib.Data.Finset.Card.Finset use card-image_of_InjOn, card-le-card
   pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Insert.Finset use
-      Nontrivial, coe-singleton, eq-singleton-or-Nontrivial
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use coe-image, forall_mem-image, image, mem-image
 
   pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use to_set
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
 
-  pub mod Nontrivial where
-    pub from mathlib.Data.Finset.Insert.Finset.Nontrivial use «coe», nonempty, not-subset-singleton
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos, le-add_right
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-mod Set where
-  pub from mathlib.Algebra.Group.Subgroup.Pointwise.Set use
-      nsmul-add-add_subgroup_closure, pow-mul-subgroup_closure
-  pub from mathlib.Basic.Finite.Defs.Set use Infinite
-  pub from mathlib.Data.Set.Defs.Set use Subset
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, univ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-
-  pub mod Finite where
-    pub from mathlib.Basic.Finite.Defs.Set.Finite use not-Infinite
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
-
-  pub mod Nontrivial where
-    pub from mathlib.Data.Set.Subsingleton.Set.Nontrivial use not-subset-singleton
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod StrictMonoOn where
-  pub from mathlib.Algebra.Order.SuccPred.Basic.StrictMonoOn use of_lt-add-one
-  pub from mathlib.Order.Monotone.Defs.StrictMonoOn use univ
-
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use
-      closure, closure-eq-bot_iff, closure-le, closure-singleton-one, subset-closure
-  pub from mathlib.Algebra.Group.Subgroup.Pointwise.Subgroup use closure-pow
+mod QuotientGroup where
+  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use mk
+  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use eq-one_iff
+  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use mk'
 
 pub mod Finset where
   mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub pow-ssubset-pow-succ_of_pow-ne-closure :
-        ⦃gG : Group G⦄ ⦃dG : DecidableEq G⦄ {X : Finset G} {n : ℕ} (hX₁ : 𝟙 {α = G} ∈ X)
-        (hX : Nontrivial X) (h_xclosure : ⟦ X ⟧ ^ n ≢ ⟦ Subgroup.closure ⟦ X ⟧ ⟧)
-        → X ^ n ⊂ X ^ (n + 1)
-    pow-ssubset-pow-succ_of_pow-ne-closure {X} {n} hX₁ hX h_xclosure =
-        or_elim (eq-or-ne n 0)
-          (λ h0.
-            rw (h0, pow-zero X, pow-one X)
-              (ssubset_iff_subset-not-subset.1
-                (one-subset.1 hX₁, Nontrivial.not-subset-singleton hX)))
-          λ hn.
-            let s = pow-subset-pow_right hX₁ (Nat.le-add_right n 1) in
-            ssubset_iff_subset-not-subset.1 (s,
-              λ hsub. h_xclosure (
-                rw (coe-pow X n, Subgroup.closure-pow (mem-coe.1 hX₁) hn) at
-                  (key (X ^ n) (one-mem-pow hX₁)
-                    (sym (pow-add X n n) ∙ stab (le_antisymm s hsub) n))))
-      where
-        stab : X ^ n ≡ X ^ (n + 1) → (d : ℕ) → X ^ (n + d) ≡ X ^ n
-        stab h zero = refl
-        stab h (suc d) =
-            pow-add X (n + d) (suc 0)
-            ∙ ap (◌* X ^ suc 0) (stab h d)
-            ∙ sym (pow-add X n (suc 0))
-            ∙ sym h
+    pub card-pow-quotient-mul-pow-inter-Subgroup-le :
+        ⦃gG : Group G⦄ ⦃dG : DecidableEq G⦄ {H : Subgroup G} ⦃dGH : DecidablePred λ (x : G). x ∈ᵖ H⦄
+        ⦃norH : Subgroup.Normal H⦄ {A : Finset G} {m n : ℕ}
+        → ♯ (image ⟦ QuotientGroup.mk' H ⟧ (A ^ m)) * ♯ (filter (◌∈ᵖ H) (A ^ n)) ≤ ♯ (A ^ (m + n))
+    card-pow-quotient-mul-pow-inter-Subgroup-le {H} {A} {m} {n} =
+        let π : G → G ⧸ H = λ x. ⟦ QuotientGroup.mk' H ⟧ x in
+        let mk : (x : G) → π x ≡ QuotientGroup.mk x =
+          λ x. unfold DFunLike.coe MonoidHom.mk' QuotientGroup.mk' in refl in
+        let φ = Function.inv_fun_on π ⟦ A ^ m ⟧ in
+        let ex : (c : G ⧸ H) → c ∈ image π (A ^ m) → ∃ λ (a : G). a ∈ ⟦ A ^ m ⟧ × π a ≡ c =
+          λ c hc. ∥∥₁_map (mem-image.0 hc) λ (a, ha). (a, (mem-coe.1 ha.0, ha.1)) in
+        let hB : (x : G) → x ∈ image φ (image π (A ^ m)) → φ (π x) ≡ x = λ x hx.
+          obtain (mem-image.0 hx)
+            λ c ch. subst (λ z. φ (π z) ≡ z) ch.1 (ap φ (Function.inv_fun_on-eq (ex c ch.0))) in
+        let hπ : (x y : G) → y ∈ H → π (x * y) ≡ π x = λ x y hy.
+          map-mul (QuotientGroup.mk' H) x y
+          ∙ ap (π x *◌) (mk y ∙ (QuotientGroup.eq-one_iff y).1 hy)
+          ∙ mul-one (π x) in
+        let pr : G → G → G × G = λ a b. (a, b) in
+        subst (λ k. k ≤ ♯ (A ^ (m + n)))
+          (card-mul_iff.1 (
+              InjOn.fold λ p₁ h₁ p₂ h₂ e.
+                let (a₁, b₁) = Set.mem-prod.0 h₁ in
+                let (a₂, b₂) = Set.mem-prod.0 h₂ in
+                let a : p₁.0 ≡ p₂.0 =
+                  sym (hB p₁.0 (mem-coe.0 a₁))
+                  ∙ ap φ (
+                      sym (hπ p₁.0 p₁.1 (mem-filter.0 (mem-coe.0 b₁)).1)
+                      ∙ ap π e
+                      ∙ hπ p₂.0 p₂.1 (mem-filter.0 (mem-coe.0 b₂)).1)
+                  ∙ hB p₂.0 (mem-coe.0 a₂) in
+                ap₂ pr a ((mul_right_inj p₁.0).0 (e ∙ ap (◌* p₂.1) (sym a))))
+            ∙ ap (◌* ♯ (filter (◌∈ᵖ H) (A ^ n))) (
+                card-image_of_InjOn
+                  (subst (InjOn φ) (sym coe-image) (Function.inv_fun_on-InjOn-image π ⟦ A ^ m ⟧))))
+          (card-le-card (
+            mul-subset_iff.1 λ x hx y hy.
+              subst (λ Z. x * y ∈ Z) (sym (pow-add A m n))
+                (mul-mem-mul
+                  (obtain (mem-image.0 hx) λ c ch.
+                    subst (λ z. z ∈ A ^ m) ch.1 (mem-coe.0 (Function.inv_fun_on-mem (ex c ch.0))))
+                  (mem-filter.0 hy).0)))
 
-        key : (Y : Finset G) → 𝟙 {α = G} ∈ Y → Y * Y ≡ Y → ⟦ Y ⟧ ≡ ⟦ Subgroup.closure ⟦ Y ⟧ ⟧
-        key Y h1 hY =
-            let K : Subgroup G = record {
-              to_submonoid = record {
-                to_subsemigroup = record {
-                  carrier = ⟦ Y ⟧;
-                  mul_mem'' =
-                      λ a b ha hb. mem-coe.1 (rw hY at (mul-mem-mul (mem-coe.0 ha) (mem-coe.0 hb)));
-                };
-                one_mem'' = mem-coe.1 h1;
-              };
-              inv_mem'' = λ x hx.
-                  mem-coe.1
-                    let instance ma = Monoid.to_mul_action G in
-                      let e : x • Y ≡ Y =
-                        eq_of_subset_of_card-le
-                          (rw hY at (smul-Finset-subset-mul {t = Y} (mem-coe.0 hx)))
-                          (ge_of_eq (
-                            card-smul-Finset ⦃lcsmαβ = GroupAction.is_left_cancel_smul G G⦄ x Y)) in
-                      subst (λ Z. x ⁻¹ ∈ Z) (sym ((eq-inv-smul_iff {G = G}).1 e))
-                        ((mem-inv-smul-Finset_iff {a = x}).1
-                          (rw (smul-eq-mul x (x ⁻¹), mul-inv_cancel x) h1));
-            } in
-            let C = Subgroup.closure ⟦ Y ⟧ in
-            let hl = (Subgroup.closure-le K {k = ⟦ Y ⟧}).1 unfold SetLike.coe in subset_rfl in
-            let h2 : El (∀ᵖ λ (x : G). x ∈ᵖ C →ᵖ x ∈ᵖ K) = unfold ◌≤ᵖ◌ in hl in
-            let r : Set.Subset ⟦ C ⟧ ⟦ K ⟧ =
-              Set.Subset.fold λ x hx. SetLike.mem-coe.1 (h2 ⬝ x ⬝ SetLike.mem-coe.0 hx) in
-            let r' : ⟦ C ⟧ ⊆ ⟦ K ⟧ = unfold ◌≤ᵖ◌ in r in
-            le_antisymm Subgroup.subset-closure (le_trans r' unfold SetLike.coe in subset_rfl)
+    mod _ ⦃gG : AddGroup G⦄ ⦃dG : DecidableEq G⦄ {H : AddSubgroup G}
+        ⦃dGH : DecidablePred λ (x : G). x ∈ᵖ H⦄ ⦃norH : AddSubgroup.Normal H⦄ {A : Finset G} where
+      pub card-nsmul-quotient-add-nsmul-inter-AddSubgroup-le : {m n : ℕ}
+          → ♯ (image ⟦ QuotientAddGroup.mk' H ⟧ (m • A)) * ♯ (filter (◌∈ᵖ H) (n • A))
+            ≤ ♯ ((m + n) • A)
+      card-nsmul-quotient-add-nsmul-inter-AddSubgroup-le {m} {n} =
+          rw
+            (← card-image_of_InjOn (
+                rw (← coe-image) at
+                  (Function.inv_fun_on-InjOn-image ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧)),
+              ← card-add_iff.1 inj)
+            (card-le-card (
+              rw (add-nsmul A m n) (
+                add-subset_iff.1 λ x hx y hy.
+                  add-mem-add
+                    (obtain (mem-image.0 hx)
+                      λ a p. rw (← p.1) (mem-coe.0 (Function.inv_fun_on-mem (ex p.0))))
+                    (mem-filter.0 hy).0)))
+        where
+          ex : {a : G ⧸ H}
+              → a ∈ image ⟦ QuotientAddGroup.mk' H ⟧ (m • A)
+              → ∃ λ (b : G). b ∈ ⟦ m • A ⟧ × ⟦ QuotientAddGroup.mk' H ⟧ b ≡ a
+          ex {a} h =
+              (Set.mem-image ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧ a).0
+                (rw coe-image at (mem-coe.1 h))
 
-    pub nsmul-ssubset-nsmul-succ_of_nsmul-ne-closure :
-        ⦃gG : AddGroup G⦄ ⦃dG : DecidableEq G⦄ {X : Finset G} {n : ℕ} (hX₁ : 𝟘 {α = G} ∈ X)
-        (hX : Nontrivial X) (h_xclosure : n • ⟦ X ⟧ ≢ ⟦ AddSubgroup.closure ⟦ X ⟧ ⟧)
-        → n • X ⊂ (n + 1) • X
-    nsmul-ssubset-nsmul-succ_of_nsmul-ne-closure {X} {n} hX₁ hX h_xclosure =
-        or_elim (eq-or-ne n 0)
-          (λ h0. rw h0 (
-            subst (λ A. zero • X ⊂ A) (sym (one-nsmul X))
-              (subst (λ A. A ⊂ X) (sym (zero-nsmul X))
-                (ssubset_iff_subset-not-subset.1
-                  (zero-subset.1 hX₁, Nontrivial.not-subset-singleton hX)))))
-          λ hn.
-            let u = nsmul-subset-nsmul_right hX₁ (Nat.le-add_right n 1) in
-            ssubset_iff_subset-not-subset.1 (u,
-              λ h'. h_xclosure (
-                sym (coe-nsmul X n)
-                ∙ im (n • X) (zero-mem-nsmul hX₁) (sym (add-nsmul X n n) ∙ st (le_antisymm u h') n)
-                ∙ ap (λ (K : AddSubgroup G). ⟦ K ⟧)
-                    (ap AddSubgroup.closure (coe-nsmul X n)
-                      ∙ AddSubgroup.closure-nsmul (mem-coe.1 hX₁) hn)))
-      where
-        st : n • X ≡ (n + 1) • X → (d : ℕ) → (n + d) • X ≡ n • X
-        st e zero = refl
-        st e (suc d) =
-            add-nsmul X (n + d) 1 ∙ ap (λ Y. Y + suc zero • X) (st e d) ∙ sym (e ∙ add-nsmul X n 1)
+          fix : (x : G)
+              → x ∈ image
+                  (Function.inv_fun_on ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧)
+                  (image ⟦ QuotientAddGroup.mk' H ⟧ (m • A))
+              → Function.inv_fun_on
+                  ⟦ QuotientAddGroup.mk' H ⟧
+                  ⟦ m • A ⟧
+                  (⟦ QuotientAddGroup.mk' H ⟧ x)
+                ≡ x
+          fix x h = obtain (mem-image.0 h) λ a p. rw (← p.1, Function.inv_fun_on-eq (ex p.0))
 
-        nm : (Y : Finset G)
-            → 𝟘 {α = G} ∈ Y
-            → Y + Y ≡ Y
-            → (x : G) → x ∈ Y
-            → -◌ ⦃i = mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid-to_neg⦄ x ∈ Y
-        nm Y z e x hx =
-            let instance ng : Neg G = mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid-to_neg in
-            let instance va : VAdd G G = record { vadd = ◌+◌ } in
-            let instance act : AddAction G G = AddMonoid.to_add_action G in
-            let h2 : x +ᵥ Y ≡ Y =
-              eq_of_subset_of_card-le (subst (λ Z. x +ᵥ Y ⊆ Z) e (vadd-Finset-subset-add hx))
-                (ge_of_eq (card-vadd-Finset ⦃lcvaαβ = GroupAction.is_left_cancel_vadd G G⦄ x Y)) in
-            subst (λ Z. - x ∈ Z)
-              (sym (
-                (eq-neg-vadd_iff {G = G}
-                    ⦃actGα = mathlib.Algebra.Group.Action.Pointwise.Finset.Finset.add_action_finset⦄).1
-                  h2))
-              ((mem-neg-vadd-Finset_iff {α = G}).1 (subst (λ w. w ∈ Y) (sym (add-neg_cancel x)) z))
+          hz : (y : G) → y ∈ filter (◌∈ᵖ H) (n • A) → ⟦ QuotientAddGroup.mk' H ⟧ y ≡ 𝟘
+          hz y h =
+              unfold AddMonoidHom.mk' DFunLike.coe QuotientAddGroup.mk' in
+              (QuotientAddGroup.eq-zero_iff ⦃cG = cG⦄ y).1 ((mem-filter ⦃cα = cG⦄).0 h).1
 
-        im : (Y : Finset G) → 𝟘 {α = G} ∈ Y → Y + Y ≡ Y → ⟦ Y ⟧ ≡ ⟦ AddSubgroup.closure ⟦ Y ⟧ ⟧
-        im Y z e =
-            let K : AddSubgroup G = record {
-              to_add_submonoid = record {
-                to_add_subsemigroup = record {
-                  carrier = ⟦ Y ⟧;
-                  add_mem'' = λ a b ha hb.
-                      mem-coe.1
-                        (subst (λ Z. a + b ∈ Z) e (add-mem-add (mem-coe.0 ha) (mem-coe.0 hb)));
-                };
-                zero_mem'' = mem-coe.1 z;
-              };
-              neg_mem'' = λ x hx. mem-coe.1 (nm Y z e x (mem-coe.0 hx));
-            } in
-            let h6 : ⟦ Y ⟧ ⊆ ⟦ K ⟧ = unfold SetLike.coe in subset_rfl in
-            let h5 : ⟦ AddSubgroup.closure ⟦ Y ⟧ ⟧ ⊆ ⟦ K ⟧ =
-              unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in (AddSubgroup.closure-le K).1 h6 in
-            le_antisymm AddSubgroup.subset-closure unfold SetLike.coe in h5
+          inj :
+              InjOn
+                (λ (p : G × G). p.0 + p.1)
+                (⟦ image
+                    (Function.inv_fun_on ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧)
+                    (image ⟦ QuotientAddGroup.mk' H ⟧ (m • A)) ⟧
+                  ×ˢ ⟦ filter (◌∈ᵖ H) (n • A) ⟧)
+          inj = InjOn.fold λ p hp q hq e.
+              let h0 : p.0 ≡ q.0 =
+                sym (fix p.0 (mem-coe.0 (Set.mem-prod.0 hp).0))
+                ∙ ap (Function.inv_fun_on ⟦ QuotientAddGroup.mk' H ⟧ ⟦ m • A ⟧) (
+                    sym (add-zero _)
+                    ∙ ap (⟦ QuotientAddGroup.mk' H ⟧ p.0 +◌)
+                        (sym (hz p.1 (mem-coe.0 (Set.mem-prod.0 hp).1)))
+                    ∙ sym (map-add (QuotientAddGroup.mk' H) p.0 p.1)
+                    ∙ ap ⟦ QuotientAddGroup.mk' H ⟧ e
+                    ∙ map-add (QuotientAddGroup.mk' H) q.0 q.1
+                    ∙ ap (⟦ QuotientAddGroup.mk' H ⟧ q.0 +◌)
+                        (hz q.1 (mem-coe.0 (Set.mem-prod.0 hq).1))
+                    ∙ add-zero _)
+                ∙ fix q.0 (mem-coe.0 (Set.mem-prod.0 hq).0) in
+              let pr : G → G → G × G = λ a b. (a, b) in
+              ap₂ pr h0 ((add_right_inj p.0).0 (e ∙ ap (◌+ q.1) (sym h0)))
 
-    pub pow_right_StrictMonoOn :
-        ⦃gG : Group G⦄ ⦃dG : DecidableEq G⦄ {X : Finset G} (hX₁ : 𝟙 {α = G} ∈ X) (hX : Nontrivial X)
-        → StrictMonoOn
-            (λ (n : ℕ). X ^ n)
-            (set_of λ n. ⟦ X ⟧ ^ (n - 1) ≢ᵖ ⟦ Subgroup.closure ⟦ X ⟧ ⟧)
-    unfolding Nat.sub Set Set.Icc ◌∈ᵖ◌ ◌≤ᵖ◌
-    pow_right_StrictMonoOn {X} hX₁ hX =
-        StrictMonoOn.of_lt-add-one
-          (OrdConnected.mk λ _ _ n hn. dec (
-            Set.Subset.fold λ m a.
-              let (_, hmn) = out_and a in
-              dec (
-                in_all λ hm.
-                  hn
-                  ⬝ or_elim (Nat.eq-zero-or-pos m)
-                      (λ h. absurd (
-                        Set.Nontrivial.not-subset-singleton (Nontrivial.coe hX) (
-                          Subgroup.closure-eq-bot_iff.0 (coe-Set-eq-one.0
-                            (sym (out_eq (rw h at hm)) ∙ pow-zero _)))))
-                      λ hm₀.
-                        let e : n - 1 ≡ n - m + (m - 1) =
-                          omega only (nat_arith, dec {P = m ≤ n} hmn, hm₀) in
-                        in_eq (
-                          ap (◌^◌ ⟦ X ⟧) e
-                          ∙ pow-add _ (n - m) _
-                          ∙ ap (⟦ X ⟧ ^ (n - m) *◌) (out_eq hm)
-                          ∙ Set.pow-mul-subgroup_closure (Nonempty.to_set (Nontrivial.nonempty hX))
-                              _))))
-          λ n _ _ hn. pow-ssubset-pow-succ_of_pow-ne-closure hX₁ hX (dec hn)
+      pub le-card-quotient-add-sq-inter-AddSubgroup : (h_asymm : - A ≡ A)
+          → ♯ A ≤ ♯ (image ⟦ QuotientAddGroup.mk' H ⟧ A) * ♯ (filter (◌∈ᵖ H) (ℕ# 2 • A))
+      le-card-quotient-add-sq-inter-AddSubgroup h_asymm =
+          let m = QuotientAddGroup.mk' H in
+          let bound = ♯ (filter (◌∈ᵖ H) (ℕ# 2 • A)) in
+          subst (λ z. z ≤ ♯ (image ⟦ m ⟧ A) * bound) (sym (card-eq-sum-card-image ⟦ m ⟧ A))
+            (sum-le-card-nsmul _ (λ c. ♯ (filter (λ b. ⟦ m ⟧ b ≡ᵖ c) A)) bound
+              ((forall_mem-image {p = λ c. El (♯ (filter (λ b. ⟦ m ⟧ b ≡ᵖ c) A) ≤ᵖ bound)}
+                  {f = ⟦ m ⟧} {s = A}).1
+                λ a ha.
+                  let fiber = filter (λ b. ⟦ m ⟧ b ≡ᵖ ⟦ m ⟧ a) A in
+                  le_of_le_of_eq
+                    (Nat.le_trans
+                      (card-le-card-add_left {s = - fiber} (
+                        Nonempty.fold
+                          (∣ (- a, mem-neg'.1 (rw (neg-neg a) (mem-filter.1 (ha, in_refl)))) ∣₁)))
+                      (card-le-card (
+                        add-subset_iff.1 λ x hx y hy.
+                          let (h1, h2) = mem-filter.0 (mem-neg'.0 hx) in
+                          let (h3, h4) = mem-filter.0 hy in
+                          mem-filter.1 (add-mem-add (mem-neg'.1 h1) h3,
+                            let e : ⟦ m ⟧ (x + y) ≡ 𝟘 =
+                                map-add m x y
+                                ∙ ap (◌+◌ (⟦ m ⟧ x)) (out_eq h4 ∙ sym (out_eq h2) ∙ map-neg m x)
+                                ∙ add-neg_cancel (⟦ m ⟧ x) in
+                              (QuotientAddGroup.eq-zero_iff (x + y)).0
+                                unfold AddMonoidHom.mk' DFunLike.coe QuotientAddGroup.mk' in e))))
+                    (ap (λ B. ♯ (filter (◌∈ᵖ H) B)) (ap (◌+ A) h_asymm ∙ sym (two-nsmul A)))))
 
-    pub nsmul_right_StrictMonoOn :
-        ⦃gG : AddGroup G⦄ ⦃dG : DecidableEq G⦄ {X : Finset G} (hX₁ : 𝟘 {α = G} ∈ X)
-        (hX : Nontrivial X)
-        → StrictMonoOn
-            (λ (n : ℕ). n • X)
-            (set_of λ n. (n - 1) • ⟦ X ⟧ ≢ᵖ ⟦ AddSubgroup.closure ⟦ X ⟧ ⟧)
-    unfolding Nat.sub Set Set.Icc ◌∈ᵖ◌ ◌≤ᵖ◌
-    nsmul_right_StrictMonoOn {X} hX₁ hX =
-        StrictMonoOn.of_lt-add-one
-          (OrdConnected.mk λ _ _ n hn. dec (
-            Set.Subset.fold λ m a.
-              let (_, hmn) = out_and a in
-              dec (
-                in_all λ hm.
-                  hn
-                  ⬝ or_elim (Nat.eq-zero-or-pos m)
-                      (λ h. absurd (
-                        Set.Nontrivial.not-subset-singleton (Nontrivial.coe hX) (
-                          AddSubgroup.closure-eq-bot_iff.0 (coe-Set-eq-zero.0
-                            (sym (out_eq (rw h at hm)) ∙ zero-nsmul _)))))
-                      λ hm₀.
-                        let e : n - 1 ≡ n - m + (m - 1) =
-                          omega only (nat_arith, dec {P = m ≤ n} hmn, hm₀) in
-                        in_eq (
-                          ap (λ k. k • ⟦ X ⟧) e
-                          ∙ add-nsmul _ (n - m) _
-                          ∙ ap ((n - m) • ⟦ X ⟧ +◌) (out_eq hm)
-                          ∙ Set.nsmul-add-add_subgroup_closure
-                              (Nonempty.to_set (Nontrivial.nonempty hX)) _))))
-          λ n _ _ hn. nsmul-ssubset-nsmul-succ_of_nsmul-ne-closure hX₁ hX (dec hn)
-
-    pub pow_right_StrictMono :
-        ⦃gG : Group G⦄ ⦃dG : DecidableEq G⦄ {X : Finset G} (hX₁ : 𝟙 {α = G} ∈ X)
-        (h_xclosure : Set.Infinite ⟦ Subgroup.closure ⟦ X ⟧ ⟧)
-        → StrictMono λ (n : ℕ). X ^ n
-    unfolding Set.univ SetLike.coe
-    pow_right_StrictMono {X} hX₁ h_xclosure =
-        or_elim (eq-singleton-or-Nontrivial hX₁)
-          (λ h. absurd (
-            simp (coe-singleton, Subgroup.closure-singleton-one,
-                ↔-false (Set.Finite.not-Infinite (Set.Finite.singleton 𝟙)))
-              at (rw h at h_xclosure)))
-          λ hX.
-            let h : (n : ℕ) → ⟦ X ⟧ ^ (n - 1) ≢ ⟦ Subgroup.closure ⟦ X ⟧ ⟧ = λ n e.
-              Set.Finite.not-Infinite (Finite-to_set (X ^ (n - 1)))
-                (rw (← e, ← coe-pow) at h_xclosure) in
-            simp (λ (n : ℕ). is_false (h n), not-false-eq-true, StrictMonoOn.univ) at
-              (pow_right_StrictMonoOn hX₁ hX)
-
-    pub nsmul_right_StrictMono :
-        ⦃gG : AddGroup G⦄ ⦃dG : DecidableEq G⦄ {X : Finset G} (hX₁ : 𝟘 {α = G} ∈ X)
-        (h_xclosure : Set.Infinite ⟦ AddSubgroup.closure ⟦ X ⟧ ⟧)
-        → StrictMono λ (n : ℕ). n • X
-    unfolding Set.univ SetLike.coe
-    nsmul_right_StrictMono {X} hX₁ h_xclosure =
-        or_elim (eq-singleton-or-Nontrivial hX₁)
-          (λ h. absurd (
-            simp (coe-singleton, AddSubgroup.closure-singleton-zero,
-                ↔-false (Set.Finite.not-Infinite (Set.Finite.singleton 𝟘)))
-              at (rw h at h_xclosure)))
-          λ hX.
-            let h : (n : ℕ) → (n - 1) • ⟦ X ⟧ ≢ ⟦ AddSubgroup.closure ⟦ X ⟧ ⟧ = λ n e.
-              Set.Finite.not-Infinite (Finite-to_set ((n - 1) • X))
-                (rw (← e, ← coe-nsmul) at h_xclosure) in
-            simp (λ (n : ℕ). is_false (h n), not-false-eq-true, StrictMonoOn.univ) at
-              (nsmul_right_StrictMonoOn hX₁ hX)
-
-  -- The growth of a set generating an infinite group is at least linear.
-  pub add-one-le-card-pow {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃dG : DecidableEq G⦄ {X : Finset G}
-      (hX₁ : 𝟙 {α = G} ∈ X) (h_xclosure : Set.Infinite ⟦ Subgroup.closure ⟦ X ⟧ ⟧) (n : ℕ)
-      → n + 1 ≤ ♯ (X ^ n)
-  add-one-le-card-pow hX₁ h_xclosure zero = rw (pow-zero, card-one) (Std.le_refl 1)
-  add-one-le-card-pow {X} hX₁ h_xclosure (suc n) =
-      let h : n + 1 < ♯ (X ^ suc n) = lt_of_le_of_lt (add-one-le-card-pow hX₁ h_xclosure n) (
-        card-lt-card (
-          StrictMono.unfold (pow_right_StrictMono hX₁ h_xclosure) n (suc n)
-            (Nat.lt-succ_self n))) in
-      omega nat_arith
-
-  -- The growth of a set generating an infinite group is at least linear.
-  pub add_nonneg_card-nsmul {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃dG : DecidableEq G⦄ {X : Finset G}
-      (hX₁ : 𝟘 {α = G} ∈ X) (h_xclosure : Set.Infinite ⟦ AddSubgroup.closure ⟦ X ⟧ ⟧) (n : ℕ)
-      → n + 1 ≤ ♯ (n • X)
-  add_nonneg_card-nsmul hX₁ h_xclosure zero = rw (zero-nsmul, card-zero) (Std.le_refl 1)
-  add_nonneg_card-nsmul {X} hX₁ h_xclosure (suc n) =
-      let h : n + 1 < ♯ (suc n • X) = lt_of_le_of_lt (add_nonneg_card-nsmul hX₁ h_xclosure n) (
-        card-lt-card (
-          StrictMono.unfold (nsmul_right_StrictMono hX₁ h_xclosure) n (suc n)
-            (Nat.lt-succ_self n))) in
-      omega nat_arith
+    pub le-card-quotient-mul-sq-inter-Subgroup :
+        ⦃gG : Group G⦄ ⦃dG : DecidableEq G⦄ {H : Subgroup G} ⦃dGH : DecidablePred λ (x : G). x ∈ᵖ H⦄
+        ⦃norH : Subgroup.Normal H⦄ {A : Finset G} (h_asymm : A ⁻¹ ≡ A)
+        → ♯ A ≤ ♯ (image ⟦ QuotientGroup.mk' H ⟧ A) * ♯ (filter (◌∈ᵖ H) (A ^ₙ 2))
+    le-card-quotient-mul-sq-inter-Subgroup {H} {A} h_asymm =
+        let m = QuotientGroup.mk' H in
+        let mkap : (x : G) → ⟦ m ⟧ x ≡ QuotientGroup.mk x =
+          λ x. unfold DFunLike.coe MonoidHom.mk' QuotientGroup.mk' in refl in
+        let inter_card = ♯ (filter (◌∈ᵖ H) (A ^ₙ 2)) in
+        subst (λ z. z ≤ ♯ (image ⟦ m ⟧ A) * inter_card) (sym (card-eq-sum-card-image ⟦ m ⟧ A))
+          (sum-le-card-nsmul _ (λ c. ♯ (filter (λ b. ⟦ m ⟧ b ≡ᵖ c) A)) inter_card
+            ((forall_mem-image {p = λ c. El (♯ (filter (λ b. ⟦ m ⟧ b ≡ᵖ c) A) ≤ᵖ inter_card)}
+                {f = ⟦ m ⟧} {s = A}).1
+              λ a ha.
+                let fiber = filter (λ b. ⟦ m ⟧ b ≡ᵖ ⟦ m ⟧ a) A in
+                le_of_le_of_eq
+                  (Nat.le_trans
+                    (card-le-card-mul_left {s = fiber ⁻¹} (
+                      Nonempty.fold
+                        (∣ (a ⁻¹, mem-inv'.1 (rw (inv-inv a) (mem-filter.1 (ha, in_refl)))) ∣₁)))
+                    (card-le-card (
+                      mul-subset_iff.1 λ x hx y hy.
+                        let (h1, h2) = mem-filter.0 (mem-inv'.0 hx) in
+                        let (h3, h4) = mem-filter.0 hy in
+                        mem-filter.1 (mul-mem-mul (mem-inv'.1 h1) h3,
+                          (QuotientGroup.eq-one_iff (x * y)).0 (
+                            sym (mkap (x * y))
+                            ∙ map-mul m x y
+                            ∙ ap (◌*◌ (⟦ m ⟧ x)) (out_eq h4 ∙ sym (out_eq h2) ∙ map-inv m x)
+                            ∙ mul-inv_cancel (⟦ m ⟧ x))))))
+                  (ap (λ B. ♯ (filter (◌∈ᵖ H) B)) (ap (◌* A) h_asymm ∙ sym (sq A)))))

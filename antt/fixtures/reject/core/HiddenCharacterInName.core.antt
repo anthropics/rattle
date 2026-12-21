@@ -1,15 +1,8 @@
--- expect: reject [Parse]
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The last two lines declare a name spelled `A` followed by U+1D173 (MUSICAL SYMBOL BEGIN BEAM, a
--- format control that draws nothing). It would be a second name that reads as `A` and is another
--- type. No text may hold a character a reader cannot count on seeing,
--- so the file is refused at that
--- character and admits nothing. Twin: accept/core/HiddenCharacterInNameTwin.core.antt, where the
--- second name ends in a prime.
+-- An ill-typed let: the bound term must check against the stated type.
+-- Here `Type 0` is bound at type `Type 0`, but Type 0 : Type 1. Twin: IllTypedLetTwin.
 
-A : Type 1
-A = Type 0
-
-A𝅳 : Type 2
-A𝅳 = Type 1
+bad : Type 1
+bad = let T : Type 0 = Type 0 in T

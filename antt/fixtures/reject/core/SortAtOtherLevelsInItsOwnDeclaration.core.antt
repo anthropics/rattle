@@ -1,8 +1,11 @@
--- expect: reject [InvalidSignature] W
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The partner of accept/core/SortAtItsOwnLevelsByValue.core.antt: `ℓ + 1` is not `ℓ`, and a
--- declaration does not mention its own sort at other levels than its own.
+-- A projection has no white space around its dot, whether the field's name is quoted or not:
+-- `p."snd"` is one, `p ."snd"` is not, like `p .snd`.
 
-data W {ℓ} (A : Type ℓ) : Type (ℓ + 1) where
-  sup : A → W {ℓ + 1} (Type ℓ) → W A
+R : Type 1
+R = {fst : Type 0; snd : Type 0}
+
+q : R → Type 0
+q = λ p. p ."snd"

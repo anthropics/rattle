@@ -2,164 +2,186 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86Demo.ProofInfra.Proofs.Lent
-public import X86Demo.ProofInfra.Follows
+public import X86User.Linux.Execve.Loaded
+public import X86User.Proofs.Tidy
+public import X86Demo.ProofInfra.Proofs.Calls
 
-/-! Memory as the only agent with buffered stores sees it. -/
+/-! What the first thread of a loaded process owns and sees. -/
 
 @[expose] public section
 namespace X86.User
-variable {p : Profile} {f : Footprint} {m m' : Memory Nat} {i : Agent Nat}
-  {seen : Contents}
+open Linux
+variable {κ ω : Type} {space : AddressSpace} {kind : AccessKind} {la : Nat} {a : PAddr}
 
-theorem Footprint.Same.write {t : Contents} (same : f.Same seen t) (bytes : Bytes) :
-    f.Same (seen.write bytes) (t.write bytes) := by
-  intro a stable
-  rw [Contents.get_write, Contents.get_write, same a stable]
+/-- A byte that can be executed but not written. -/
+def AddressSpace.IsCode (space : AddressSpace) (a : PAddr) : Prop :=
+  (∃ la, space.lookup .execute la = some a) ∧ ∀ la, space.lookup .write la ≠ some a
 
-theorem Footprint.Valid.code_write (valid : f.Valid) {bytes : Bytes} (writes : f.Writes bytes.loc)
-    {a} (code : f.code a) : (seen.write bytes).get a = seen.get a := by
-  rw [Contents.get_write]
-  exact written_outside fun inside => (valid a code).2 (writes a inside)
+/-- The rights of a thread that is alone. -/
+def AddressSpace.footprint (space : AddressSpace) : Footprint where
+  stable _ := True
+  writable a := ¬ space.IsCode a
+  code := space.IsCode
 
-theorem AllCopies.drop {P} (all : AllCopies P m.prefetched) (drops) :
-    AllCopies P (dropPrefetched m drops).prefetched
-  | .processor _, x, held => all _ x (List.mem_filter.1 held).1
-  | .device _, x, held => all _ x held
+theorem AddressSpace.footprint_valid : space.footprint.Valid :=
+  fun _ code => ⟨trivial, fun other => other code⟩
 
-namespace Sees
-variable (sees : Sees f m i seen)
-include sees
+def UserMachine.view (s : UserMachine interface κ) : View interface κ :=
+  ⟨s.kernel, s.mem.contents, []⟩
 
-theorem internal {a} (step : m.Internal p a m') : Sees f m' i seen := by
-  have own : a = i := Decidable.byContradiction fun other =>
-    nomatch (busy_of_internal step).symm.trans (sees.drained a other)
-  subst own
-  have same := step.seenBy ▸ sees.same
-  have copies := AllCopies.internal sees.copies step
-  cases step with
-  | propagate older e newer queue =>
-    refine ⟨fun b other => ?_, fun e held => sees.buffered e ?_, same, copies⟩
-    · exact (drained_setQueue other).trans (sees.drained b other)
-    · rw [queue_setQueue, List.mem_append] at held
-      rw [queue, List.mem_append]
-      exact held.imp_right (.tail _)
-  | repeatStore => exact ⟨sees.drained, sees.buffered, same, copies⟩
+theorem sees_initial {f : Footprint} {m : Contents} {i : Agent Nat} :
+    Sees f (.initial m) i m where
+  drained _ _ := rfl
+  buffered := nofun
+  same _ _ := rfl
+  copies := nofun
 
-theorem setPrefetched {a copies}
-    (kept : ∀ x, x ∈ copies → x ∈ m.prefetched.get a) : Sees f (m.setPrefetched a copies) i seen :=
-  ⟨sees.drained, sees.buffered, sees.same,
-    AllCopies.set sees.copies fun x held => sees.copies a x (kept x held)⟩
+theorem AddressSpace.mapping_of_address (found : space.lookup kind la = some a) :
+    ∃ m, space.get (la / pageBytes) = some m ∧ m.frame * pageBytes + la % pageBytes = a :=
+  have ⟨m, mapped, e⟩ := Option.map_eq_some_iff.1 found
+  ⟨m, Option.eq_some_of_filter_eq_some mapped, e⟩
 
-theorem dropCopies {drops} : Sees f (dropPrefetched m drops) i seen :=
-  ⟨sees.drained, sees.buffered, sees.same, AllCopies.drop sees.copies drops⟩
+theorem AddressSpace.address_allowed {m : Mapping} (mapped : space.get (la / pageBytes) = some m)
+    (allowed : m.allows kind = true) :
+    space.lookup kind la = some (m.frame * pageBytes + la % pageBytes) := by
+  rw [lookup, mapped, Option.filter_some, if_pos allowed]
+  rfl
 
-theorem noteWrites (kind) (loc : Loc) : Sees f (m.noteWrites i kind loc) i seen :=
-  ⟨sees.drained, sees.buffered, sees.same, AllCopies.note sees.copies kind loc⟩
+theorem AddressSpace.address_refused {m : Mapping} (mapped : space.get (la / pageBytes) = some m)
+    (refused : m.allows kind = false) : space.lookup kind la = none := by
+  rw [lookup, mapped, Option.filter_some, refused]
+  rfl
 
-theorem load {w loc} {v : Bits w} (size : w = 8 * List.length loc)
-    (served : m.Serve p i (.load (Loc.place loc v)) m') :
-    v = (m.view i).read w loc ∧ Sees f m' i seen := by
-  cases served with
-  | load _ _ current => exact ⟨(Contents.holds_place size).1 current, sees⟩
+theorem AddressSpace.allows_write (found : space.lookup .write la = some a) :
+    space.footprint.allows .write a :=
+  ⟨trivial, fun code => code.2 la found⟩
 
-variable (valid : f.Valid)
-include valid
+theorem AddressSpace.allows_execute (apart : space.Apart)
+    (found : space.lookup .execute la = some a)
+    (fixed : space.lookup .write la = none) : space.footprint.allows .execute a := by
+  refine ⟨⟨la, found⟩, fun other written => ?_⟩
+  cases apart _ _ _ _ _ found written
+  cases fixed.symm.trans written
 
-/-- Every agent sees the same code. -/
-theorem code (a) {b} (code : f.code b) : (m.view a).get b = seen.get b := by
-  rw [← sees.same b (valid b code).1]
-  by_cases own : a = i
-  · rw [own]
-  · rw [Memory.seenBy_drained (sees.drained a own)]
-    exact (seenBy_free fun e held inside => (valid b code).2 (sees.buffered e held b inside)).symm
+namespace Linux
+variable {s : UserMachine interface State} {boot : Boot} {f : File} {e : Elf} {launch : Launch}
+  {i : Option Image} {x : ProcessImage}
 
-theorem free (a) {b} (code : f.code b) : ∀ e ∈ m.buffer.get a, b ∉ e.bytes.loc := by
-  by_cases own : a = i
-  · exact fun e held inside => (valid b code).2 (sees.buffered e (own ▸ held) b inside)
-  · rw [Memory.drained_iff.1 (sees.drained a own)]
-    nofun
+theorem WellFormed.spaceApart (w : WellFormed s) (alone : s.kernel.shared = .const false) :
+    s.kernel.space.Apart := by
+  intro kind kind' la la' a found found'
+  have ⟨m, mapped, e⟩ := AddressSpace.mapping_of_address found
+  have ⟨m', mapped', e'⟩ := AddressSpace.mapping_of_address found'
+  have ⟨y, held, _⟩ := State.held mapped
+  have ⟨y', held', _⟩ := State.held mapped'
+  unfold pageBytes at *
+  have page := (w.privateApart 0 0 _ _ y y' held held' (by omega)).resolve_right
+    (by simp [alone])
+  omega
 
-theorem addCopy {a b} : Sees f (m.addPrefetched a b) i seen :=
-  ⟨sees.drained, sees.buffered, sees.same, AllCopies.add sees.copies b
-    (fun code => (Memory.codeView_free (sees.free valid a code)).trans (sees.code valid a code))
-    fun _ => sees.code valid a⟩
+/-- The accesses we use in a segment with these flags. Writable code is not run. -/
+def usable (writable executable : Bool) : AccessKind → Bool
+  | .read => true
+  | .write => writable
+  | .execute => executable && !writable
+  | .shadowRead | .shadowWrite => false
 
-theorem fetch {loc b} (code : ∀ a, a ∈ loc → f.code a) (served : m.Serve p i (.fetch loc b) m') :
-    b = some (loc.map seen.get) ∧ Sees f m' i seen := by
-  obtain ⟨rfl, _, kept, rfl⟩ := served.fetch_fresh (fun x held y inside used =>
-    (sees.copies i x held y inside (code _ used)).trans (sees.code valid i (code _ used)).symm)
-    fun a used => sees.free valid i (code a used)
-  exact ⟨congrArg some (List.map_congr_left fun a x => sees.code valid i (code a x)),
-    sees.setPrefetched fun _ held => kept.subset held⟩
+theorem ProcessImage.MappedAs.address {writable executable : Bool}
+    (grants : x.MappedAs la writable executable) (apart : x.pages.space.Apart)
+    (use : usable writable executable kind = true) :
+    ∃ a, x.pages.space.lookup kind la = some a ∧ x.pages.space.footprint.allows kind a := by
+  have ⟨frame, mapped⟩ := grants
+  have mapped : x.pages.space.get _ = _ := congrArg (Option.map _) mapped
+  match kind with
+  | .read => exact ⟨_, AddressSpace.address_allowed mapped use, trivial⟩
+  | .write =>
+    have found := AddressSpace.address_allowed (kind := .write) mapped use
+    exact ⟨_, found, AddressSpace.allows_write found⟩
+  | .execute =>
+    have ⟨runs, fixed⟩ := Bool.and_eq_true_iff.1 use
+    have found := AddressSpace.address_allowed (kind := .execute) mapped runs
+    have refused := AddressSpace.address_refused (kind := .write) mapped (Bool.not_inj fixed)
+    exact ⟨_, found, AddressSpace.allows_execute apart found refused⟩
 
-theorem copies_write {bytes : Bytes} (writes : f.Writes bytes.loc) :
-    AllCopies (fun y => f.code y.1 → y.2 = (seen.write bytes).get y.1) m.prefetched :=
-  fun a x held y inside code => by
-    rw [valid.code_write writes code, sees.copies a x held y inside code]
+theorem Launch.InterpreterFor.static (links : launch.InterpreterFor e i)
+    (static : e.interpreter = none) :
+    i = none := by
+  cases i with
+  | none => rfl
+  | some _ => exact absurd links.1 (by simp [static])
 
-theorem enqueue {e : BufferEntry} (writes : f.Writes e.bytes.loc) :
-    Sees f (m.enqueue i e) i (seen.write e.bytes) where
-  drained a other := (drained_setQueue other).trans (sees.drained a other)
-  buffered := by
-    rw [Memory.enqueue, queue_setQueue]
-    exact List.forall_mem_append.2 ⟨sees.buffered, List.forall_mem_singleton.2 writes⟩
-  same := seenBy_enqueue (m := m) e ▸ sees.same.write e.bytes
-  copies := sees.copies_write valid writes
+namespace ProcessImage
 
-theorem enqueueAll {pieces : List BufferEntry} {seen' : Contents}
-    (writes : f.Writes (Bytes.loc (pieces.flatMap (·.bytes))))
-    (same : f.Same seen' ((m.view i).write (pieces.flatMap (·.bytes)))) :
-    Sees f (enqueueAll m i pieces) i seen' := by
-  induction pieces generalizing m seen with
-  | nil =>
-    exact ⟨sees.drained, sees.buffered, same, fun a x held y inside code =>
-      (sees.copies a x held y inside code).trans
-        ((sees.same _ (valid _ code).1).symm.trans (same _ (valid _ code).1))⟩
-  | cons e _ ih =>
-    rw [List.flatMap_cons] at writes same
-    rw [Contents.write, List.foldl_append, ← Contents.write, ← Contents.write,
-      ← seenBy_enqueue] at same
-    rw [Bytes.loc, List.map_append] at writes
-    have ⟨here, rest⟩ := List.forall_mem_append.1 writes
-    exact ih { sees.enqueue valid here with copies := (sees.copies_write valid here).missing _ }
-      rest same
+theorem ready : (x.machine boot launch).threads.get 0 = .ready x.regs := rfl
 
-theorem land {noticed} {bytes : Bytes} (writes : f.Writes bytes.loc)
-    (free : ∀ a, a ∈ bytes.loc → ∀ e, e ∈ m.buffer.get i → a ∉ e.bytes.loc) :
-    Sees f (m.land noticed bytes) i (seen.write bytes) where
-  drained := sees.drained
-  buffered := sees.buffered
-  same := show f.Same _ ((m.overwrite bytes).view i) from
-    seenBy_overwrite free ▸ sees.same.write bytes
-  copies := (sees.copies_write valid writes).land _ _
+theorem alone (y : Footprint) (w : ω) :
+    Alone y ⟨x.machine boot launch, w, []⟩ 0 (x.machine boot launch).view where
+  others _ other := Threads.get_past (Nat.pos_of_ne_zero other)
+  kernel := rfl
+  trace := rfl
+  running := rfl
+  mem := sees_initial
 
-theorem store {kind} {bytes : Bytes} (writes : f.Writes bytes.loc)
-    (served : m.Serve p i (.store kind bytes) m') : Sees f m' i (seen.write bytes) := by
-  cases served with
-  | store => exact (sees.enqueue valid (e := .write kind bytes) writes).noteWrites _ _
+theorem inherited (n : Nat) : (x.state boot launch).Inherits 0 n := by
+  unfold State.Inherits State.fdInfo
+  split <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
-theorem update {who} {loc : Loc} {old new : loc.Value} (writes : f.Writes loc)
-    (served : m.Serve p i (.rmw who (loc.change old new)) m') :
-    old = (m.view i).read _ loc ∧ Sees f m' i (seen.write (loc.place new)) := by
-  cases served with
-  | rmw _ _ ready current =>
-    have free := Memory.canUpdate_free ready
-    rw [← newBytes_loc, Loc.newBytes_change, Loc.place_loc] at free
-    rw [Loc.oldBytes_change, Contents.holds_place rfl] at current
-    rw [Loc.newBytes_change]
-    refine ⟨?_, (sees.land valid ?_ ?_).noteWrites _ _⟩
-    · rw [current, Contents.read_congr _ fun a inside => seenBy_free (free a inside)]
-    · rwa [Loc.place_loc]
-    · rwa [Loc.place_loc]
+theorem has {n} (given : n ∈ launch.descriptors) (small : n < 2 ^ 31) :
+    (x.state boot launch).Has 0 n := by
+  have live : (launch.descriptors.foldr (fun n t => t.set n FdState.live) (Table.const .free)).get n
+      = .live := by
+    generalize launch.descriptors = l at given
+    induction given <;> simp_all [Table.get_set]
+  simp [State.Has, State.since, State.fdState, state, FdTable.since, FdTable.of, FdTable.steady,
+    FdTable.finish, Table.get_ofFn, live, FdState.unless, small, FdTable.mayBeClosed,
+    FdTable.closers]
 
-theorem fence {x} (served : m.Serve p i (.fence x) m') : Sees f m' i seen := by
-  cases served with
-  | buffered k => exact sees.enqueue valid (e := .fence k) nofun
-  | lfence => exact sees
-  | drain => exact sees
-  | discardPrefetch => exact sees.setPrefetched nofun
-  | discardRewritten => exact sees.setPrefetched fun _ held => (List.mem_filter.1 held).1
+theorem plain (unfiltered : launch.seccomp.Passes .write ∧ launch.seccomp.Passes .exit_group)
+    (output : 1 ∈ launch.descriptors) :
+    (x.state boot launch).Plain 0 := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, fun k => ?_, nofun, rfl, rfl, rfl, unfiltered, rfl, rfl,
+    inherited, has output (by decide)⟩
+  have actions : (x.state boot launch).actions = launch.actions := rfl
+  simp only [State.disposition, actions, Launch.actions, Table.get_ofFn]
+  cases sigismember _ k <;> repeat' split
+  all_goals simp_all
 
-end Sees
+theorem Valid.holds (l : x.Valid boot f launch) (apart : x.pages.space.Apart)
+    (fixed : x.program.base = 0) {g : Elf.Segment} {bytes : List Byte}
+    (member : g ∈ x.program.elf.segments) (readable : g.readable = true)
+    (use : usable g.writable g.executable kind = true)
+    (part : ∀ k b, bytes[k]? = some b →
+      g.contains (la + k) = true ∧ g.byte x.program.file (la + k) = b) :
+    PointsTo x.pages.space x.pages.space.footprint x.contents kind la bytes := by
+  refine ⟨fun k b at_k => ?_⟩
+  have ⟨covered, value⟩ := part k b at_k
+  have ⟨_, mapped, held, _⟩ := l.segments g (la + k) member covered
+  rw [fixed, Nat.zero_add] at mapped held
+  rw [readable] at mapped
+  have ⟨a, found, allowed⟩ := MappedAs.address ⟨_, mapped⟩ apart use
+  have promised : x.pages.space.get _ = _ := congrArg (Option.map _) mapped
+  have found' := AddressSpace.address_allowed (kind := .read) promised rfl
+  cases AddressSpace.address_unique found found'
+  exact ⟨_, found, held.trans value, allowed⟩
+
+end ProcessImage
+end Linux
+
+/-! ## A file that is all code -/
+
+variable {f : File} {k : Nat}
+
+def codeSegment (f : File) : Elf.Segment := ⟨0x400000, f.size, 0, f.size, true, false, true⟩
+
+theorem covers_offset {g : Elf.Segment} (within : k < g.memSize) : g.contains (g.addr + k) =
+    true := by
+  rw [Elf.Segment.contains, Bool.and_eq_true, leb_iff, ltb_iff, Elf.Segment.pageStart,
+      Elf.Segment.pageEnd]
+  unfold pageBytes
+  exact ⟨by omega, by omega⟩
+
+theorem code_byte (within : k < f.size) : (codeSegment f).byte f (0x400000 + k) = f.get k := by
+  have filled : f.size ≠ 0 := by omega
+  simp [Elf.Segment.byte, codeSegment, filled]
+
 end X86.User

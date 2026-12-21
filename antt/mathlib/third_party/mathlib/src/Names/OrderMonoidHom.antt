@@ -1,56 +1,67 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `OrderMonoidHom`.
+-- What the library has under `OrderMonoidIso`.
 
-pub from mathlib.Algebra.Order.Hom.Monoid use OrderMonoidHom
-pub from mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom use
-    cancel_left, cancel_right, coded, coe-OrderHom, coe-comp, coe-comp-OrderHom, coe-copy, coe-id,
-    coe-mk, coe-mul, coe-one, coe-to_monoid_hom, comp-id, comp-mul, comp-one, comp_apply,
-    comp_assoc, copy-eq, ext, ext_iff, fun_like, has_mul, has_one, id-comp, inhabited, mk, mk-coe,
-    monoid_hom_class, monotone', mul-comp, mul_apply, one-comp, one_apply, order_hom_class,
-    to_fun-eq-coe, to_monoid_hom-Injective, to_monoid_hom-comp, to_monoid_hom-eq-coe,
-    to_order_hom-Injective, to_order_hom-eq-coe
-unfoldable pub from mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom use
-    comp, copy, id, mk', to_order_hom
-pub from mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom use
-    Commute-inl-inr, Commute-inlₗ-inrₗ, fst-comp-inl, fst-comp-inr, fst_apply, fstₗ-comp-inlₗ,
-    fstₗ_apply, inl-mul-inr-eq-mk, inl_apply, inlₗ-mul-inrₗ-eq-to_lex, inlₗ_apply, inr_apply,
-    inrₗ_apply, snd-comp-inl, snd-comp-inr, snd_apply
-unfoldable pub from mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom use
-    fst, fstₗ, inl, inlₗ, inr, inrₗ, snd
+pub from mathlib.Algebra.Order.Hom.Monoid use OrderMonoidIso
+pub from mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso use
+    StrictMono-symm, apply_symm_apply, cancel_left, cancel_right, coded, coe-MulEquiv, coe-OrderIso,
+    coe-mk, coe-to_equiv_symm, coe_refl, coe_trans, coe_trans_MulEquiv, coe_trans_OrderIso,
+    comp_symm_eq, eq-comp_symm, eq_symm_apply, eq_symm_comp, equiv_like, equiv_like-inv-eq_symm,
+    ext, ext_iff, inhabited, inv_fun-eq_symm, lt_symm_apply, map-le-map_iff', mk, mk-coe,
+    mul_equiv_class, order_iso_class, refl_symm, refl_trans, self_comp_symm, strict_mono,
+    symm_Bijective, symm_apply_apply, symm_apply_eq, symm_apply_lt, symm_comp-eq, symm_comp_self,
+    symm_symm, to_equiv_symm, to_fun-eq-coe, to_mul_equiv-Injective, to_mul_equiv-eq-coe,
+    to_order_iso-Injective, to_order_iso-eq-coe, trans_apply, trans_assoc, trans_refl
+unfoldable pub from mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso use
+    mk', refl, symm, to_order_iso, trans
+pub from mathlib.Algebra.Order.Hom.MonoidWithZero.OrderMonoidIso use
+    units_with_zero_apply, val-inv-units_with_zero_symm_apply, val-units_with_zero_symm_apply,
+    with_zero_apply_apply, with_zero_apply_symm_apply, with_zero_symm_apply_apply,
+    with_zero_symm_apply_symm_apply, with_zero_units_apply, with_zero_units_symm_apply
+unfoldable pub from mathlib.Algebra.Order.Hom.MonoidWithZero.OrderMonoidIso use
+    units_with_zero, with_zero, with_zero_units
+pub from mathlib.Algebra.Order.Hom.TypeTags.OrderMonoidIso use
+    to_additive_left, to_additive_right, unique
+unfoldable pub from mathlib.Algebra.Order.Hom.TypeTags.OrderMonoidIso use
+    to_additive, to_multiplicative_to_additive
+pub from mathlib.Algebra.Order.Hom.Units.OrderMonoidIso use
+    units_congr_symm_apply, val-inv-units_congr_apply, val-inv-units_congr_symm_apply,
+    val-units_congr_apply, val-units_congr_symm_apply
+unfoldable pub from mathlib.Algebra.Order.Hom.Units.OrderMonoidIso use units_congr
+pub from mathlib.GroupTheory.ArchimedeanDensely.OrderMonoidIso use mul_archimedean
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.cancel_left,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.cancel_right,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.coe-OrderHom,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.coe-comp,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.coe-copy,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.coe-id,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.coe-mk,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.coe-mul,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.coe-one,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.coe-to_monoid_hom,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.comp-id,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.comp-one,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.comp_apply,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.comp_assoc,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.id-comp,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.mk-coe,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.mul_apply,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.one-comp,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.one_apply,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.to_monoid_hom-eq-coe,
-    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidHom.to_order_hom-eq-coe,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.fst-comp-inl,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.fst-comp-inr,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.fst_apply,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.fstₗ-comp-inlₗ,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.fstₗ_apply,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.inl_apply,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.inlₗ_apply,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.inr_apply,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.inrₗ_apply,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.snd-comp-inl,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.snd-comp-inr,
-    mathlib.Algebra.Order.Monoid.Lex.OrderMonoidHom.snd_apply)
+pub ruleset simps = (mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.apply_symm_apply,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.cancel_left,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.cancel_right,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.coe-MulEquiv,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.coe-OrderIso,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.coe-mk,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.coe-to_equiv_symm,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.coe_refl,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.coe_trans,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.equiv_like-inv-eq_symm,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.mk-coe,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.refl_symm,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.refl_trans,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.self_comp_symm,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.symm_apply_apply,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.symm_comp_self,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.symm_symm,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.to_equiv_symm,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.to_mul_equiv-eq-coe,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.to_order_iso-eq-coe,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.trans_apply,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.trans_assoc,
+    mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso.trans_refl,
+    mathlib.Algebra.Order.Hom.MonoidWithZero.OrderMonoidIso.with_zero_apply_apply,
+    mathlib.Algebra.Order.Hom.MonoidWithZero.OrderMonoidIso.with_zero_apply_symm_apply,
+    mathlib.Algebra.Order.Hom.MonoidWithZero.OrderMonoidIso.with_zero_symm_apply_apply,
+    mathlib.Algebra.Order.Hom.MonoidWithZero.OrderMonoidIso.with_zero_symm_apply_symm_apply,
+    mathlib.Algebra.Order.Hom.MonoidWithZero.OrderMonoidIso.with_zero_units_apply,
+    mathlib.Algebra.Order.Hom.MonoidWithZero.OrderMonoidIso.with_zero_units_symm_apply,
+    mathlib.Algebra.Order.Hom.Units.OrderMonoidIso.val-inv-units_congr_apply,
+    mathlib.Algebra.Order.Hom.Units.OrderMonoidIso.val-inv-units_congr_symm_apply,
+    mathlib.Algebra.Order.Hom.Units.OrderMonoidIso.val-units_congr_apply,
+    mathlib.Algebra.Order.Hom.Units.OrderMonoidIso.val-units_congr_symm_apply)

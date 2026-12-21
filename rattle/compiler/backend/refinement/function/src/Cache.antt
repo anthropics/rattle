@@ -1,42 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The cache of witness tables. It has memory of its own, which MIR doesn't see.
---
--- Every write to it is a locked update, so all threads see one sequence of states.
+-- The calls and scopes that a thread is in. It only uses the cache inside a call.
 
 from Prim.Native.Nat use ℕ
-from RattleLanguage.Value use Callee, Provenance
-from std.Bool use Bool, true
-from std.Path use ◌≡◌
+from RattleDenotation.Operations use end_of_scope, for_scope, on_world, plain, reserve
+from RattleLanguage.MemoryOp use allocate_stack, free_stack
+from RattleMachine.Thread use Thread, at_node
+from RattleTrees.Node use op, ret
+from native.List use drop
+from std.List use List, ◌∷◌
+from std.Logic use inl, inr
 
--- Why a thread updates the cache: a function that it is running.
-pub record Purpose : Type 0 where
-  pub callee : Callee
+pub data Frame : Type 0 where
+  call_frame : Frame
+  storage_frame : (size align : ℕ) → Frame
 
-pub record Cache (Tables : Type 0) : Type 1 where
-  pub empty : Tables  -- before any update, though the linker may have filled some in
-  pub bytes : Tables → (address : ℕ) → ℕ
-  pub Update : Purpose → (before after : Tables) → Type 0
-  -- Code may read such a byte at any time.
-  pub is_fixed : Tables → (address : ℕ) → Bool
-  -- The pointer to a function or a table has what it should at its origin.
-  pub Describes : Tables → Provenance → Type 0
-  pub stays_fixed : (purpose : Purpose) (before after : Tables) (address : ℕ)
-      → Update purpose before after
-      → is_fixed before address ≡ true
-      → (is_fixed after address ≡ true) × (bytes after address ≡ bytes before address)
-  pub stays_described : (purpose : Purpose) (before after : Tables) (it : Provenance)
-      → Update purpose before after
-      → Describes before it
-      → Describes after it
-
--- Any number of updates, each for a purpose that passes the test.
-pub data Updates {Tables : Type 0} (cache : Cache Tables) (by : Purpose → Bool) (first : Tables)
-    : Tables → Type 0 where
-  no_updates : Updates cache by first first
-  then_update : {before after : Tables}
-      → Updates cache by first before
-      → (purpose : Purpose) → by purpose ≡ true
-      → cache.Update purpose before after
-      → Updates cache by first after
+-- What a thread has on its stack after its next step.
+abbrev pub frames_after : Thread → List Frame → List Frame
+frames_after (at_node (op (inr _) _) _) frames = call_frame ∷ frames
+frames_after (at_node (ret _) _) frames = drop 1 frames
+frames_after (at_node (op (inl (on_world (plain (allocate_stack size align)))) _) _) frames =
+    storage_frame size align ∷ frames
+frames_after (at_node (op (inl (on_world (plain (free_stack _ _)))) _) _) frames = drop 1 frames
+frames_after (at_node (op (inl (reserve (for_scope size))) _) _) frames =
+    storage_frame size 0 ∷ frames
+frames_after (at_node (op (inl (reserve end_of_scope)) _) _) frames = drop 1 frames
+frames_after _ frames = frames

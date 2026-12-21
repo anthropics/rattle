@@ -1,89 +1,73 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `NonUnitalRingHom`.
+-- What the library has under `NonUnitalStarAlgHom`.
 
-pub from mathlib.Algebra.Ring.Equiv.NonUnitalRingHom use inverse_apply
-unfoldable pub from mathlib.Algebra.Ring.Equiv.NonUnitalRingHom use inverse
-pub from mathlib.Algebra.Ring.Hom.Defs use NonUnitalRingHom
-pub from mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom use
-    cancel_left, cancel_right, coded, coe-MulHom-Injective, coe-MulHom-id, coe-MulHom-mk, coe-comp,
-    coe-comp-MulHom, coe-copy, coe-mul, coe-one, coe-to_add_monoid_hom, coe-to_mul_hom, coe-zero,
-    comp, comp-id, comp-zero, comp_apply, comp_assoc, copy-eq, ext, ext_iff, fun_like, has_zero, id,
-    id-comp, id_apply, inhabited, map-add', map-zero', mk, mk-coe, monoid_with_zero, mul_def,
-    non_unital_ring_hom_class, one_def, to_add_monoid_hom, to_add_monoid_hom-Injective,
-    to_add_monoid_hom-comp, to_add_monoid_hom-id, to_add_monoid_hom-mk, zero-comp, zero_apply
-unfoldable pub from mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom use copy
-pub from mathlib.Algebra.Ring.Opposite.NonUnitalRingHom use
-    from_opposite_apply, op_apply_apply, op_symm_apply_apply, to_opposite_apply
-unfoldable pub from mathlib.Algebra.Ring.Opposite.NonUnitalRingHom use
-    from_opposite, op, to_opposite, unop
-pub from mathlib.Algebra.Ring.Pi.NonUnitalRingHom use comp_left_apply, pi-Injective, pi_apply
-unfoldable pub from mathlib.Algebra.Ring.Pi.NonUnitalRingHom use comp_left, pi
-pub from mathlib.Algebra.Ring.Prod.NonUnitalRingHom use
-    coe-fst, coe-prod_map, coe-snd, fst-comp-prod, prod-comp-prod_map, prod_apply, prod_map_def,
-    prod_unique, snd-comp-prod
-unfoldable pub from mathlib.Algebra.Ring.Prod.NonUnitalRingHom use fst, prod, prod_map, snd
-pub from mathlib.RingTheory.NonUnitalSubring.Basic.NonUnitalRingHom use
-    EqOn-Set-closure, closure-preimage-le, coe-range, coe-range_restrict, eq_locus_same,
-    eq_of_EqOn-Set_dense, eq_of_EqOn_set_top, fintype_range, map-closure, map-range, mem-eq_locus,
-    mem-range, mem-range_self, range-eq-map, range-eq-top, range-eq-top_of_Surjective,
-    range_restrict-Surjective
-unfoldable pub from mathlib.RingTheory.NonUnitalSubring.Basic.NonUnitalRingHom use
-    eq_locus, range, range_restrict
-pub from mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalRingHom use
-    EqOn-sclosure, coe-srange, coe-srange_restrict, eq_of_EqOn_sdense, eq_of_EqOn_stop,
-    finite_srange, map-sclosure, map-srange, mem-srange, mem-srange_self, sclosure-preimage-le,
-    srange-eq-map, srange-eq-top_iff_Surjective, srange-eq-top_of_Surjective,
-    srange_restrict-Surjective
-unfoldable pub from mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalRingHom use
-    srange, srange_restrict
-unfoldable pub from mathlib.RingTheory.NonUnitalSubsemiring.Defs.NonUnitalRingHom use
-    cod_restrict, eq_slocus
+pub from mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom use
+    Injective-cod_restrict, coe-cod_restrict, coe-range, map-adjoin, map-adjoin-singleton,
+    mem-equalizer, mem-range, mem-range_self, range-comp, range-comp-le-range, range_restrict,
+    subsingleton, subtype-comp-cod_restrict
+unfoldable pub from mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom use
+    cod_restrict, equalizer, range
+pub from mathlib.Algebra.Star.StarAlgHom use NonUnitalStarAlgHom
+pub from mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom use
+    coded, coe-comp, coe-copy, coe-id, coe-inl, coe-inr, coe-mk, coe-mk', coe-of_class, coe-one,
+    coe-prod, coe-restrict_scalars, coe-restrict_scalars', coe-to_non_unital_alg_hom, coe-zero,
+    comp-id, comp_apply, comp_assoc, copy-eq, ext, ext_iff, fst-prod, fst_apply, fun_like, has_zero,
+    id-comp, inhabited, inl_apply, inr_apply, map-star', mk, mk-coe, monoid, monoid_with_zero,
+    non_unital_alg_hom_class, one_apply, prod-fst-snd, prod_apply, prod_equiv_apply,
+    prod_equiv_symm_apply, restrict_scalars-Injective, restrict_scalars_apply, snd-prod, snd_apply,
+    star_hom_class, zero_apply
+unfoldable pub from mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom use
+    comp, copy, fst, id, inl, inr, of_class, prod, prod_equiv, restrict_scalars, snd
+pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.NonUnitalStarAlgHom use
+    ext_ContinuousMap
+pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom use
+    Continuous-real_continuous_map_zero_of_nn_real, map-cfcₙ,
+    real_continuous_map_zero_of_nn_real-Injective, real_continuous_map_zero_of_nn_real-map-smul,
+    real_continuous_map_zero_of_nn_real_apply,
+    real_continuous_map_zero_of_nn_real_apply_comp-to_real
+unfoldable pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom use
+    real_continuous_map_zero_of_nn_real
+pub from mathlib.Analysis.CStarAlgebra.Hom.NonUnitalStarAlgHom use
+    isometry, map-le-map_iff, map-lt-map_iff, nnnorm-map, norm-map
+unfoldable pub from mathlib.Analysis.CStarAlgebra.Hom.NonUnitalStarAlgHom use to_order_embedding
+pub from mathlib.Analysis.CStarAlgebra.Spectrum.NonUnitalStarAlgHom use
+    continuous_linear_map_class_complex, nnnorm_apply_le, norm_apply_le
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Ring.Equiv.NonUnitalRingHom.inverse_apply,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.cancel_left,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.cancel_right,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-MulHom-id,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-MulHom-mk,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-comp,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-comp-MulHom,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-copy,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-mul,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-one,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-to_mul_hom,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.coe-zero,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.comp-id,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.comp-zero,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.comp_apply,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.id-comp,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.id_apply,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.mk-coe,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.to_add_monoid_hom-comp,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.to_add_monoid_hom-id,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.to_add_monoid_hom-mk,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.zero-comp,
-    mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom.zero_apply,
-    mathlib.Algebra.Ring.Opposite.NonUnitalRingHom.from_opposite_apply,
-    mathlib.Algebra.Ring.Opposite.NonUnitalRingHom.op_apply_apply,
-    mathlib.Algebra.Ring.Opposite.NonUnitalRingHom.op_symm_apply_apply,
-    mathlib.Algebra.Ring.Opposite.NonUnitalRingHom.to_opposite_apply,
-    mathlib.Algebra.Ring.Pi.NonUnitalRingHom.comp_left_apply,
-    mathlib.Algebra.Ring.Pi.NonUnitalRingHom.pi_apply,
-    mathlib.Algebra.Ring.Prod.NonUnitalRingHom.coe-fst,
-    mathlib.Algebra.Ring.Prod.NonUnitalRingHom.coe-prod_map,
-    mathlib.Algebra.Ring.Prod.NonUnitalRingHom.coe-snd,
-    mathlib.Algebra.Ring.Prod.NonUnitalRingHom.fst-comp-prod,
-    mathlib.Algebra.Ring.Prod.NonUnitalRingHom.prod_apply,
-    mathlib.Algebra.Ring.Prod.NonUnitalRingHom.snd-comp-prod,
-    mathlib.RingTheory.NonUnitalSubring.Basic.NonUnitalRingHom.coe-range,
-    mathlib.RingTheory.NonUnitalSubring.Basic.NonUnitalRingHom.coe-range_restrict,
-    mathlib.RingTheory.NonUnitalSubring.Basic.NonUnitalRingHom.eq_locus_same,
-    mathlib.RingTheory.NonUnitalSubring.Basic.NonUnitalRingHom.mem-eq_locus,
-    mathlib.RingTheory.NonUnitalSubring.Basic.NonUnitalRingHom.mem-range,
-    mathlib.RingTheory.NonUnitalSubring.Basic.NonUnitalRingHom.range-eq-top_of_Surjective,
-    mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalRingHom.coe-srange,
-    mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalRingHom.coe-srange_restrict,
-    mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalRingHom.mem-srange,
-    mathlib.RingTheory.NonUnitalSubsemiring.Basic.NonUnitalRingHom.srange-eq-top_of_Surjective)
+pub ruleset simps = (mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.coe-cod_restrict,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.coe-range,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.map-adjoin-singleton,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.mem-equalizer,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.mem-range,
+    mathlib.Algebra.Star.NonUnitalSubalgebra.NonUnitalStarAlgHom.subtype-comp-cod_restrict,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-comp,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-copy,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-id,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-inl,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-inr,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-mk',
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-of_class,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-one,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-to_non_unital_alg_hom,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.coe-zero,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.comp-id,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.comp_apply,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.comp_assoc,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.fst-prod,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.fst_apply,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.id-comp,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.mk-coe,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.prod-fst-snd,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.prod_apply,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.prod_equiv_apply,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.prod_equiv_symm_apply,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.restrict_scalars_apply,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.snd-prod,
+    mathlib.Algebra.Star.StarAlgHom.NonUnitalStarAlgHom.snd_apply,
+    mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom.real_continuous_map_zero_of_nn_real_apply,
+    mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom.real_continuous_map_zero_of_nn_real_apply_comp-to_real)
+
+pub ruleset fun_prop =
+    (mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unique.NonUnitalStarAlgHom.Continuous-real_continuous_map_zero_of_nn_real)

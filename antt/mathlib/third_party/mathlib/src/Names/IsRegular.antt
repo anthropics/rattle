@@ -1,42 +1,51 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsRegular`.
+-- What the library has under `IsRelPrime`.
 
-pub from mathlib.Algebra.Group.Semigroup.IsRegular use all
-pub from mathlib.Algebra.Group.TypeTags.Basic.IsRegular use of_add, to_mul
-pub from mathlib.Algebra.GroupWithZero.NonZeroDivisors.IsRegular use mem-non_zero_divisors
-pub from mathlib.Algebra.GroupWithZero.Regular.IsRegular use
-    iff_Subsingleton, iff_ne-zero, ne-zero, of_ne-zero, of_ne-zeroᵖ, subsingleton
-pub from mathlib.Algebra.Module.Torsion.Free.IsRegular use
-    is_smul_regular, nat_cast, smul-eq-zero_iff_right, smul-ne-zero_iff_right, smul_right_Injective,
-    smul_right_inj
-pub from mathlib.Algebra.MvPolynomial.Basic.IsRegular use monomial
-pub from mathlib.Algebra.Order.Group.Synonym.IsRegular use
-    of_colex, of_dual, of_lex, to_colex, to_dual, to_lex
-pub from mathlib.Algebra.Regular.Basic.IsRegular use
-    and_of_mul_of_mul, mul, mul-and-mul_iff, mul_iff, of_mul_left, of_mul_right, one, pow, pow_iff
-pub from mathlib.Algebra.Regular.Defs use IsRegular
-pub from mathlib.Algebra.Regular.Defs.IsRegular use encodes, iff, iffᵖ, left, mere, mk, right
-pub from mathlib.Algebra.Regular.Opposite.IsRegular use op, unop
-pub from mathlib.Algebra.Regular.Pow.IsRegular use prod
-pub from mathlib.Algebra.Regular.Prod.IsRegular use prod_mk
-pub from mathlib.Algebra.Ring.Basic.IsRegular use iff_eq-zero_of_mul
-pub from mathlib.Algebra.Ring.NonZeroDivisors.IsRegular use
-    iff_IsUnit_of_Finite, iff_mem-non_zero_divisors
-pub from mathlib.Algebra.Ring.Regular.IsRegular use iff_ne-zero', of_ne-zero'
-pub from mathlib.Algebra.Star.Basic.IsRegular use star, star_iff
+pub from mathlib.Algebra.Divisibility.Units use IsRelPrime
+pub from mathlib.Algebra.Divisibility.Units.IsRelPrime use
+    IsUnit-of_dvd, comm, dvd_of_dvd-mul_left, dvd_of_dvd-mul_left_of_IsPrimal, dvd_of_dvd-mul_right,
+    dvd_of_dvd-mul_right_of_IsPrimal, fold, mul-IsUnit_left, mul-IsUnit_left_left,
+    mul-IsUnit_left_right, mul-IsUnit_right, mul-IsUnit_right_left, mul-IsUnit_right_right, mul-dvd,
+    mul-dvd_of_left_IsPrimal, mul-dvd_of_right_IsPrimal, mul_left, mul_left_iff, mul_right,
+    mul_right_iff, of_dvd_left, of_dvd_right, of_mul_left_left, of_mul_left_right,
+    of_mul_right_left, of_mul_right_right, one_left, one_right, self, symm, «unfold»
+pub from mathlib.Algebra.GroupWithZero.Divisibility.IsRelPrime use
+    ne-zero-or-ne-zero, of_no_nonunits-factors, zero_left, zero_right, zero_rightᵖ
+pub from mathlib.Algebra.Prime.Lemmas.IsRelPrime use of_map
+pub from mathlib.Algebra.Squarefree.Basic.IsRelPrime use of_Squarefree-mul
+pub from mathlib.RingTheory.Coprime.Basic.IsRelPrime use
+    add-mul_left_left, add-mul_left_left_iff, add-mul_left_right, add-mul_left_right_iff,
+    add-mul_right_left, add-mul_right_left_iff, add-mul_right_right, add-mul_right_right_iff,
+    add-one-sub-one_of_two-dvd, add-one_left_of_dvd, add-one_right_of_dvd, mul-add_left_left,
+    mul-add_left_left_iff, mul-add_left_right, mul-add_left_right_iff, mul-add_right_left,
+    mul-add_right_left_iff, mul-add_right_right, mul-add_right_right_iff, mul-sub_left_left_iff,
+    mul-sub_left_right_iff, mul-sub_right_left_iff, mul-sub_right_right_iff, neg-neg, neg-neg_iff,
+    neg_left, neg_left_iff, neg_right, neg_right_iff, of_add-mul_left_left, of_add-mul_left_right,
+    of_add-mul_right_left, of_add-mul_right_right, of_mul-add_left_left, of_mul-add_left_right,
+    of_mul-add_right_left, of_mul-add_right_right, sub-mul_left_left_iff, sub-mul_left_right_iff,
+    sub-mul_right_left_iff, sub-mul_right_right_iff, sub-one_left_of_dvd, sub-one_right_of_dvd
+pub from mathlib.RingTheory.Coprime.Lemmas.IsRelPrime use
+    of_prod_left, of_prod_right, pow, pow_iff, pow_left, pow_left_iff, pow_right, pow_right_iff,
+    prod_left, prod_left_iff, prod_right, prod_right_iff
+pub from mathlib.RingTheory.PrincipalIdealDomain.IsRelPrime use iff_IsCoprime, is_coprime
+pub from mathlib.RingTheory.UniqueFactorizationDomain.Moebius.IsRelPrime use moebius-mul
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Group.TypeTags.Basic.IsRegular.of_add,
-    mathlib.Algebra.Group.TypeTags.Basic.IsRegular.to_mul,
-    mathlib.Algebra.Module.Torsion.Free.IsRegular.nat_cast,
-    mathlib.Algebra.Module.Torsion.Free.IsRegular.smul-eq-zero_iff_right,
-    mathlib.Algebra.Module.Torsion.Free.IsRegular.smul_right_inj,
-    mathlib.Algebra.Order.Group.Synonym.IsRegular.of_colex,
-    mathlib.Algebra.Order.Group.Synonym.IsRegular.of_dual,
-    mathlib.Algebra.Order.Group.Synonym.IsRegular.of_lex,
-    mathlib.Algebra.Order.Group.Synonym.IsRegular.to_colex,
-    mathlib.Algebra.Order.Group.Synonym.IsRegular.to_dual,
-    mathlib.Algebra.Order.Group.Synonym.IsRegular.to_lex,
-    mathlib.Algebra.Star.Basic.IsRegular.star_iff)
+pub ruleset simps = (mathlib.RingTheory.Coprime.Basic.IsRelPrime.add-mul_left_left_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.add-mul_left_right_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.add-mul_right_left_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.add-mul_right_right_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.mul-add_left_left_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.mul-add_left_right_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.mul-add_right_left_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.mul-add_right_right_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.mul-sub_left_left_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.mul-sub_left_right_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.mul-sub_right_left_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.mul-sub_right_right_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.sub-mul_left_left_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.sub-mul_left_right_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.sub-mul_right_left_iff,
+    mathlib.RingTheory.Coprime.Basic.IsRelPrime.sub-mul_right_right_iff)

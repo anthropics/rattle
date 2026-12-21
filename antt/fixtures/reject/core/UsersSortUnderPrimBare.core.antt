@@ -1,14 +1,18 @@
--- expect: reject [UnboundName] t
+-- expect: reject [BoundaryMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The kernel's three built-in definitions are shown unqualified, as the outermost scope, and
--- `Prim.x` is read as one of them (docs/kernel/universe.md, "The equivalence structure"). A name
--- that a text itself declares as `"Prim.foo"` is not one of the three: it is reached by that
--- spelling alone. The same holds of a sort: bare `S` is not in scope.
--- Twin: accept/core/UsersNameUnderPrimTwin.core.antt
+-- The first fields agree and the second do not.
+-- twin: accept/cube/FirstLeafUnderAJoin.core.antt; broken: the second field is a successor.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-data "Prim.S" : Type 0 where
-  c : "Prim.S"
+record R : Type 0 where
+  f1 : ℕ
+  f2 : ℕ
 
-t : Type 0
-t = S
+W : Type 1
+W = Ext (i j. Type 0) [j = 0 ↦ R | i = 1 ↦ R]
+
+t : (w : W) (r q : 𝕀) (x : w @ r q) → [r = 1 ∨ q = 0] → Path R (coe r 1 (i. w @ i q) x) (coe r 1 (i. w @ i q) (record {f1 = x.f1; f2 = suc x.f2}))
+t = λ w (r q : 𝕀) x. λ [r = 1 ∨ q = 0]. ⟨_⟩ coe r 1 (i. w @ i q) x

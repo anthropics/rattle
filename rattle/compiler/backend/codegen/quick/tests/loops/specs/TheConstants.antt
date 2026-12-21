@@ -1,13 +1,10 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
+//! No theorem says that short loops go away, so this test does.
 
-abbrev pub tests-LEFT : ℕ
-tests-LEFT = 2
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
 
-abbrev pub tests-TEST : ℕ
-tests-TEST = 3
-
-abbrev pub tests-RESULT : ℕ
-tests-RESULT = 4
+#[cfg(test)]
+mod tests;

@@ -1,21 +1,23 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An eliminator of an indexed family at its index alone is a function of the scrutinee.
+-- Twin of reject/evaluation/CallHidingAPathAtAnotherValueOnItsFace: under i = 0 the value is z.
 
 data N : Type 0 where
-  zero : N
-  suc : N → N
+  z : N
+  s : N → N
 
-data Vc : N → Type 0 where
-  vn : Vc zero
-  vc : (m : N) → Vc m → Vc (suc m)
+add : N → N → N
+add = λ x y. elim N {0} (λ u. N) y (λ m ih. s ih) x
 
-idv : (Vc (suc zero) → N) → Vc (suc zero) → N
-idv = λ f. f
+pow : N → N
+pow = λ x. elim N {0} (λ u. N) (s z) (λ m ih. add ih ih) x
 
-w : Vc (suc zero) → N
-w = λ v. idv (elim Vc {0} (λ _ _. N) zero (λ _ _ r. suc r) (suc zero)) v
+const : N → Path N z z
+const = λ x. elim N {0} (λ u. Path N z z) (⟨_⟩ z) (λ m ih. ih) x
 
-t : (P : N → Type 0) → P (w (vc zero vn)) → P ((suc zero))
-t = λ P p. p
+wrap : N → (i : 𝕀) → N
+wrap = λ x (i : 𝕀). const x @ i
+
+ok : (P : N → Type 0) (i : 𝕀) → P (wrap (pow (s (s (s z)))) i) → [i = 0] → P z
+ok = λ P (i : 𝕀) x. λ [i = 0]. x

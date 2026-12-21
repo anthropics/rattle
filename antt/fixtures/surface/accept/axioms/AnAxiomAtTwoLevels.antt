@@ -1,21 +1,23 @@
 -- expect: accept-with-axioms
--- message: low -> pick
--- message: high -> pick
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An axiom takes level parameters as a definition does, `axiom f {ℓ} : T` (docs/surface-syntax.md §2.2): `pick` is used at level 0
--- and at level 1. `low` and `high` leave the level to be found from the argument, and `given` writes it.
+-- message: uses -> inside
+-- message: out -> inside
+-- message: beside ->
+-- An axiom may stand in a `mod _` block, whose parameters then lead its type (docs/surface-syntax.md §2.2): inside the block it is
+-- written without them, after the block with them. A definition of the same block that does not name it rests on none.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-axiom pick {ℓ} : (A : Type ℓ) → A → A
+mod _ (n : ℕ) where
+  axiom inside : Id ℕ n n
 
-abbrev low : ℕ
-low = pick ℕ zero
+  abbrev uses : Id ℕ n n
+  uses = inside
 
-abbrev high : Type 0
-high = pick (Type 0) ℕ
+  abbrev beside : ℕ
+  beside = suc n
 
-abbrev given : ℕ
-given = pick {0} ℕ zero
+abbrev out : Id ℕ zero zero
+out = inside zero

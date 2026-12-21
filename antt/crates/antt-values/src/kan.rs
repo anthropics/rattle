@@ -1,877 +1,419 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The Kan operations at each type former.
-//!
-//! A rule's right side is a text (text.rs), after cubical.md, universe.md and kan-data.md. In the texts a line is a
-//! function of the dimension; a composition's tubes are one cofibration φ and one function N, which gives at j the
-//! first tube whose face holds; A and e of a V type are functions of `*`; dimensions, fields and indices come as tuples.
+//! What is found of items alone. It is found on a machine aside, so that no value or term of it is a task's. It is kept
+//! for the task, with what was read for it. Later tasks have what has read nothing, and what is [`Lasting`].
 
-use crate::cof::Subst;
-use crate::cube::{FIELDS, INDICES, SORTS};
-use crate::globals::{ConId, DataId, DefId, Globals};
-use crate::held::Held;
+use crate::globals::{DefId, Rows};
+use crate::hash::{Map, Set};
+use crate::held::{Held, Span};
+use crate::limit::{Limit, limit, narrow};
 use crate::machine::Machine;
-use crate::term::{DIM, Level, Levels, Name, Node, Pen, Tm, tag};
-use crate::value::*;
+use crate::view::{Stopped, catch};
+use std::mem::swap;
+use std::sync::{Arc, OnceLock};
 
-macro_rules! rules {
-    ($($name:ident $params:literal $text:literal)*) => {
-        #[derive(Clone, Copy)]
-        pub enum Rule { $($name),* }
-        const TEXTS: &[[&str; 2]] = &[$([$params, $text]),*];
+pub type Found = Option<[u64; 2]>;
+type Key = (u64, DefId, Held);
+
+/// The questions. Those of forced.rs lie from `WALKS` on.
+pub const KEYS: u64 = 64;
+pub const TYPE_OF_CON: u64 = 65;
+pub const PREMISES: u64 = 66;
+/// The types of an eliminator's parameters, motives and methods.
+pub const SHARED: u64 = 67;
+/// From here on, two for each row of the session's table.
+pub const ROWS: u64 = 68;
+const FACTS: u64 = 1 << 62;
+
+/// Question `k` of `of` about a row of the session's table; with `of` 0 it does not last. Its answer is a part of [`Kept::keys`],
+/// like that to `KEYS`. There is none where symbols open a seal that it met.
+pub fn fact(row: u32, k: usize, of: usize) -> Option<u64> {
+    (k.max(of) < 1 << 12).then_some(FACTS | u64::from(row) << 24 | (of << 12 | k) as u64)
+}
+
+/// An answer for all threads, to `KEYS` or to a [`fact`] where no symbol holds. It rests on items and on bodies that are never
+/// taken back, and on no other finding. Whoever takes it reads what it has read.
+pub(crate) struct Lasting {
+    what: u64,
+    words: Box<[u64]>,
+    reads: Box<[(u32, u32)]>,
+    /// of the sealed constants among them
+    faces: Box<[Held]>,
+}
+
+/// By the definition and the kind of question. They go when more bindings are taken in.
+pub(crate) type Lasted = Arc<Rows<Box<[OnceLock<Lasting>]>>>;
+
+/// `new`: it is made if it is not there.
+fn place_for(all: &Option<Lasted>, what: u64, d: DefId, new: bool) -> Option<&OnceLock<Lasting>> {
+    let (kind, of, k) = match what {
+        KEYS => (0, 1, 0),
+        FACTS..WALKS if what >> 12 & 0xfff > 0 => (1, what >> 12 & 0xfff, what & 0xfff),
+        _ => return None,
     };
+    let (all, id) = (all.as_ref()?, 2 * d.0 + kind);
+    if new && all.find(id).is_none() {
+        all.put(id, (0..of).map(|_| OnceLock::new()).collect());
+    }
+    all.find(id)?.get(k as usize)
 }
 
-rules! {
-    CoePi "r s P f A"
-        "(λ [x (coe r s [z:P (cod (P z) (coe s z [w:A (A w)] x))] (f (coe s r [w:A (A w)] x)))])"
-    CoeArrow "r s B f A"
-        "(λ [x (coe r s [z:B (B z)] (f (coe s r [w:A (A w)] x)))])"
-    HComPi "r s T φ N f"
-        "(λ [x (hcom r s (cod T x) (f x) φ [j:N (N j x)])])"
-    CoeExtFree "r s L e"
-        "(λ [i (coe r s [w:L (fam (L w) i)] (at (L r) e i))])"
-    CoeExt "r s L e"
-        "(λ [i (hcom r s (fam (L s) i) (coe r s [w:L (fam (L w) i)] (at (L r) e i))
-                 (face (L r) i) [z:L (coe z s [w:L (fam (L w) i)] (bdry (L z) i))])])"
-    HComExt "r s T φ N e"
-        "(λ [i (hcom r s (fam T i) (at T e i) (face T i) [_ (bdry T i)] φ [z:N (at T (N z) i)])])"
-    CoeVAlong "r s A B e u"
-        "(let (coe r s [z (B z)] (vproj r (A r *) (B r) (e r *) u)) [N
-          (let (λ [_ (hcom 1 0 (× (A s *) [a (Path (B s) (app (.0 (e s *)) a) N)]) (.0 (app (.1 (e s *)) N))
-                       (= r 0) [y (@ (app (.1 (app (.1 (e s *)) N)) (, u (⟨⟩ [_ N]))) y)]
-                       (= r 1) [y (.0 (app (.1 (e s *)) N))])]) [O
-           (vin s (A s *) (B s) (e s *) (.0 (O *))
-             (hcom 1 s (B s) N (= r 0) [y N] (= r s) [y N] (= s 0) [y (@ (.1 (O *)) y)]))])])"
-    // what CoeVAlong gives at s = 1
-    CoeVToOne "r s A B e u"
-        "(coe r s [z (B z)] (vproj r (A r *) (B r) (e r *) u))"
-    CoeVAcross "r s j A B e u"
-        "(vin j (A s *) (B s) (e s *) (coe r s [z (A z *)] u)
-           (hcom r s (B s) (coe r s [z (B z)] (vproj j (A r *) (B r) (e r *) u))
-             (= j 0) [z (coe z s [w (B w)] (app (.0 (e z *)) (coe r z [w (A w *)] u)))]
-             (= j 1) [z (coe z s [w (B w)] (coe r z [w (B w)] u))]))"
-    HComV "r s i A B e φ N b"
-        "(vin i (A *) B (e *) (hcom r s (A *) b φ [z (N z)])
-           (hcom r s B (vproj i (A *) B (e *) b)
-             φ [y (vproj i (A *) B (e *) (N y))]
-             (= i 0) [y (app (.0 (e *)) (hcom r y (A *) b φ [z (N z)]))]
-             (= i 1) [y (hcom r y B b φ [z (N z)])]))"
-    HComComposite "r r' s s' A φ B ψ N b"
-        "(box s s' A
-           (hcom r r' A (cap s s' A b φ [z (B z)])
-             ψ [y (cap s s' A (N y) φ [z (B z)])]
-             φ [y (coe s' s [z (B z)] (hcom r y (B s') b ψ [w (N w)]))]
-             (= s s') [y (hcom r y A b ψ [w (N w)])])
-           φ [z:B (B z)] (hcom r r' (B s') b ψ [w (N w)]))"
-    // ∀φ is ∀x.φ(x), and δ is ∀x.(S x = S' x)
-    // s, s', φ and C are the ends, faces and tubes at r; t, t', ψ and D those at r'
-    CoeComposite "r r' S S' A B ∀φ δ M s s' φ C t t' ψ D"
-        "(let (λ [z (hcom s' z (A r) (cap s s' (A r) M φ [z:C (C z)]) φ [v=z (coe v s [z:C (C z)] (coe s' v [z:C (C z)] M))])]) [O
-          (let (hcom r r' (A r') (coe r r' [y:A (A y)] (O s))
-                  ∀φ [x:A (coe x r' [y:A (A y)] (let (B x) [E (coe (S' x) (S x) [v:E (E v)] (coe r x [y:B (B y (S' y))] M))]))]
-                  δ [x:A (coe x r' [y:A (A y)] (coe r x [y:A (A y)] M))]) [P
-          (let (λ [z (hcom t z (D z) (coe t z [y:D (D y)] P)
-                       ∀φ [v=z (coe v z [y:D (D y)] (coe t' v [y:D (D y)] (coe r r' [x:B (B x (S' x))] M)))]
-                       (= r r') [v=z (coe v z [y:D (D y)] (coe t' v [y:D (D y)] M))])]) [Q
-           (box t t' (A r') (hcom t t' (A r') P ψ [v=z (coe v t [y:D (D y)] (Q v))] (= r r') [v=z (O v)]) ψ [y:D (D y)] (Q t'))])])])"
-    // entry k of a tuple in the telescope T: A is its type at the fillers of the earlier entries
-    FillHCom "r z φ N b A T k"
-        "(hcom r z (A z) (entry T k b) φ [j:N (entry T k (N j))])"
-    FillCom "r z φ N b A T k"
-        "(hcom r z (A z) (coe r z [w:A (A w)] (entry T k b)) φ [j:N (coe j z [w:A (A w)] (entry T k (N j)))])"
-    CoeData "r s D v"
-        "(fcoe r s [z:D (land D z s (indices (D z)))] (tcoe r s D (indices (D r)) v))"
-    TCoeFHCom "r s L e u v φ N w"
-        "(hcom u v (land L r s e) (tcoe r s L e w) φ [j:N (tcoe r s L e (N j))])"
-    TCoeFCoe "r s L u v F w"
-        "(fcoe u v [y:F (land L r s (indices (F y)))] (tcoe r s L (indices (F u)) w))"
-    // (stage L r x y): the constructor x, given at r, at the parameters and the fields' fillers at y
-    TCoePoint "r s L x"
-        "(fcoe s r [z:L (land L z s (target L r x z))] (stage L r x s))"
-    TCoePath "r s L e x ξ"
-        "(hcom s r (land L r s e) (fcoe s r [z:L (land L z s (target L r x z))] (stage L r x s))
-           ξ [y (fcoe y r [z:L (land L z s (target L r x z))] (tcoe y s L (target L r x y) (stage L r x y)))])"
-    TCoePathFree "r s L e x ξ"
-        "(hcom s r (land L r s e) (stage L r x s) ξ [y (tcoe y s L e (stage L r x y))])"
-    ElimFHCom "r s E T φ N b"
-        "(hcom r s (motive E T (hcom r s T b φ [k:N (N k)]))
-           (coe r s [l=j (motive E T (hcom r l T b φ [k:N (N k)]))] (elim E T b))
-           φ [j:N (coe j s [l=j (motive E T (hcom r l T b φ [k:N (N k)]))] (elim E T (N j)))])"
-    // the same where the motive does not read the scrutinee: P is the constant line
-    RecFHCom "r s E T φ N b P"
-        "(hcom r s (P s) (coe r s [l=j (P l)] (elim E T b)) φ [j:N (coe j s [l=j (P l)] (elim E T (N j)))])"
-    ElimFCoe "r s E L v"
-        "(coe r s [z=w (motive E (L z) (fcoe r z [w:L (L w)] v))] (elim E (L r) v))"
+#[derive(Default)]
+pub struct Kept {
+    /// how many bindings had been taken in, and bodies taken back
+    bindings: usize,
+    /// by question, definition and the symbols that hold: a place in `all`
+    rows: Map<Key, u32>,
+    all: Vec<Finding>,
+    /// Answers to questions from `ROWS` on for which nothing was read or paid. Question `ROWS + k` has slot `k % MOST[1]`,
+    /// which holds `k / MOST[1]`, the definition plus one, and the answer; a later one takes the slot.
+    of_rows: Vec<[u32; 4]>,
+    /// how many findings are under way, one for the other; they are too many
+    nested: u32,
+    too_deep: bool,
+    /// a walk is under way, and this one has to be made before it
+    walking: bool,
+    first: Option<Key>,
+    /// the steps of walks that the task has yet to pay
+    walked: u64,
+    reads: Vec<(u32, u32)>,
+    /// places in `all`; the same of the findings under way
+    asked: Vec<u32>,
+    asking: Vec<u32>,
+    /// whether these symbols open a seal that a finding met, or one that it asked for
+    opens: Map<(u32, Held), bool>,
+    span: (Held, Span),
+    /// for answers that are longer; the same of `KEYS`, which end with the task
+    pub words: Vec<u64>,
+    pub keys: Vec<u64>,
+    pub(crate) lasted: Option<Lasted>,
 }
 
-macro_rules! prims {
-    ($($name:ident $word:literal)*) => {
-        /// The operations that a text may name.
-        #[derive(Clone, Copy)]
-        pub enum Prim { $($name),* }
-        impl Prim {
-            const ALL: &[Prim] = &[$(Prim::$name),*];
-            pub const WORDS: &[&str] = &[$($word),*];
-        }
-    };
+/// An answer, its price, its own parts of `reads` and `asked`, and whether the task has read it.
+#[derive(Clone, Copy)]
+struct Finding {
+    found: Found,
+    price: u64,
+    parts: [[u32; 2]; 2],
+    read: bool,
 }
 
-prims! {
-    Cod "cod" Fam "fam" Face "face" Bdry "bdry" At "at" Entry "entry" Indices "indices" Motive "motive"
-    Elim "elim" Land "land" TCoe "tcoe" Target "target" Stage "stage"
+fn part<T>(all: &[T], [from, to]: [u32; 2]) -> &[T] {
+    &all[from as usize..to as usize]
 }
 
-// The functions of a dimension that are no text.
-/// (φ, tube)…
-const TUBES: u32 = 0;
-/// [function of the tuple, how many dimensions are to come], or [the one before, how many, the last dimension]
-const CUBE: u32 = 1;
-/// [line of types, telescope, entry, start, tuple]: the entry's type along the coercion of the tuple
-const MOVING: u32 = 2;
-/// [type, telescope, entry, r, φ, N, b]: the entry's type along the composition
-const FILLING: u32 = 3;
-/// [line, name]
-const CALLED: u32 = 4;
+/// The steps that one finding may take; how many words or reads, and how many answers about rows, are kept.
+const STEPS: u64 = 1 << 12;
+const MOST: [usize; 2] = [1 << 17, 1 << 14];
+/// A finding pays for those that it asks for, kept or not, and so much more that none stands on more than so many.
+const DEEP: u32 = 32;
+/// More stack than a finding takes in practice: 4 KiB a step. A task with less finds everything anew, so that the stack does not turn on other tasks.
+const ROOM: usize = (STEPS as usize) << 12;
+/// The questions from this number on are walks over texts, which compute nothing. They have no bound but the task's.
+pub(crate) const WALKS: u64 = 1 << 63;
 
-pub struct Rules {
-    texts: Vec<Tm>,
-    /// what the built-in definitions are made of lies below
-    from: Tm,
-    pub first: Name,
-    zero: Levels,
-}
-
-/// Puts the three built-in items into the table and makes the rules' terms.
-pub(crate) fn start(g: &Globals, pen: &mut Pen) -> Rules {
-    crate::text::put_built_in(g, pen);
-    let from = Tm(g.terms.build(pen).name(b"the rules").0);
-    let texts = TEXTS
-        .iter()
-        .map(|[params, text]| crate::text::read(g, pen, params, text))
-        .collect();
-    let mut b = g.terms.build(pen);
-    let zero = b.level_nat(0);
-    Rules {
-        texts,
-        from,
-        first: b.name(b"0"),
-        zero: b.levels(&[zero]),
-    }
-}
-
-fn number(v: Val) -> u32 {
-    v.as_nat().expect("a number") as u32
-}
-
-impl<'h> Machine<'h> {
-    pub fn rules(&self) -> &'h Rules {
-        self.g.rules.get().expect("the rules")
-    }
-
-    /// It is part of a rule's text.
-    pub fn is_of_a_rule(&self, t: Tm) -> bool {
-        self.rules().texts.last().is_some_and(|last| t <= *last)
-    }
-
-    /// Such a part that is no term of the theory as it stands: its lets have no types, its λs no classes, its faces may be ⊥.
-    pub(crate) fn is_run_alone(&self, t: Tm) -> bool {
-        let face = matches!(self.terms.tag(t), tag::ITYPE..=tag::PRF);
-        self.terms.flags(t) & DIM != 0 && self.is_of_a_rule(t) && t > self.rules().from && !face
-    }
-
-    /// Of the function that a Kan operation at a Π has come to: its domain.
-    pub(crate) fn domain_by_rule(&mut self, f: Val) -> Option<Val> {
-        let t = self.text_in(f);
-        let is = |rule: Rule| self.rules().texts[rule as usize] == t;
-        if is(Rule::HComPi) {
-            let pi = self.force(self.held_at(f, 3));
-            return Some(self.pi_dom(pi));
-        }
-        (is(Rule::CoePi) || is(Rule::CoeArrow)).then_some(())?;
-        Some(self.app(self.held_at(f, 0), self.held_at(f, 3)))
-    }
-
-    /// The line, with a name for its dimension if names are kept: a number, or a line that has it.
-    pub(crate) fn called(&mut self, line: Val, name: Val) -> Val {
-        match self.names_lines && line != name {
-            true => self.mk(Kind::Native, CALLED, [line, name]),
-            false => line,
-        }
-    }
-
-    /// Of the function under a `⟨i⟩` that a Kan operation has made: how many dimensions it takes.
-    pub fn dimensions_to_come(&self, f: Val) -> Option<u32> {
-        (self.kind(f) == Kind::Native && self.aux(f) == CUBE).then(|| number(self.part(f, 1)))
-    }
-
-    pub fn line_name(&mut self, mut line: Val) -> Name {
-        while let opened = self.open(line)
-            && self.kind_of(opened) == Some(Kind::Native)
+impl Kept {
+    /// For a task. False: `bindings` has grown, and all that was kept is dropped.
+    pub(crate) fn begin(&mut self, bindings: usize) -> bool {
+        (self.nested, self.too_deep) = (0, false);
+        (self.walking, self.first, self.walked) = (false, None, 0);
+        let same = self.bindings == bindings;
+        if !same
+            || [&self.words, &self.keys]
+                .iter()
+                .any(|it| it.len() > MOST[0])
+            || self.reads.len() > MOST[0]
         {
-            let parts = self.parts(opened);
-            line = match self.aux(opened) {
-                TUBES if !parts.is_empty() => Self::live(parts).unwrap_or(parts.get(1)),
-                MOVING => parts.get(0),
-                FILLING if parts.get(4) == Val::BOT => {
-                    return self.name(if number(parts.get(1)) == FIELDS {
-                        "z"
-                    } else {
-                        "j"
-                    });
-                }
-                FILLING => parts.get(5),
-                CALLED => parts.get(1),
-                _ => break,
-            };
+            *self = Kept::default();
+            self.bindings = bindings;
         }
-        let written = || {
-            self.written_lines
-                .get(&self.line_key(line))
-                .copied()
-                .unwrap_or_default()
-        };
-        line.as_nat().map_or_else(written, |n| Name(n as u32))
+        self.rows.clear();
+        self.opens.clear();
+        self.all.clear();
+        self.reads.clear();
+        self.asked.clear();
+        self.asking.clear();
+        self.keys.clear();
+        same
     }
 
-    pub fn rule(&mut self, rule: Rule, args: &[Val]) -> Val {
-        let mark = self.sp;
-        let env = self.frame(Lenv::NONE, args.iter().copied());
-        let v = self.eval(env, self.rules().texts[rule as usize]);
-        self.sp = mark;
-        v
+    pub(crate) fn is_given_up(&self) -> bool {
+        self.first.is_some()
     }
+}
 
-    /// The same as it is written, for types of this level.
-    pub fn equiv_at(&mut self, level: Level, a: Val, b: Val) -> Val {
-        let levels = self.levels(&[level]);
-        self.call_value(DefId(2), Lenv::new(levels, Held::NONE), &[a, b])
-    }
-
-    pub fn equiv_type(&mut self, a: Val, b: Val) -> Val {
-        let lv = Lenv::new(self.rules().zero, Held::NONE);
-        let args = self.raw([a, b]);
-        self.call(DefId(2), lv, args)
-    }
-
-    pub fn mk_tuple(&mut self, entries: impl IntoIterator<Item = Val>) -> Val {
-        self.mk(Kind::Rec, 0, entries)
-    }
-
-    /// φ and N of these tubes.
-    pub fn phi_n(&mut self, tubes: Run<'h>) -> [Val; 2] {
-        match tubes.len() {
-            2 => [tubes.get(0), tubes.get(1)],
-            _ => [
-                self.cof_any(tubes.iter().step_by(2)),
-                self.mk(Kind::Native, TUBES, tubes.iter()),
-            ],
+impl Machine<'_> {
+    /// A task reads what the finding has read, and those that it asked for; a finding notes that it asks.
+    fn takes(&mut self, it: u32) {
+        let kept = &mut self.of_items;
+        if kept.nested > 0 {
+            return kept.asking.push(it);
         }
-    }
-
-    fn at(&mut self, line: Val, r: Val) -> Val {
-        let v = self.app(line, r);
-        self.force(v)
-    }
-
-    /// ⟨ī⟩ f ī, for the extension type `ty`.
-    fn cube(&mut self, ty: Val, f: Val) -> Val {
-        let Node::Ext(n, ..) = self.terms.node(self.text_in(ty)) else {
-            unreachable!()
-        };
-        let f = self.mk(Kind::Native, CUBE, [f, Val::nat(n.into())]);
-        self.mk(Kind::ExtLam, 0, [f])
-    }
-
-    /// A native function may be given a dimension where it stands.
-    pub fn takes_a_dimension(&self, f: Val) -> bool {
-        self.aux(f) != TUBES || Self::live(self.parts(f)).is_some()
-    }
-
-    pub fn inst_native(&mut self, f: Val, r: Val) -> Val {
-        let parts = self.parts(f);
-        let p = |k| parts.get(k);
-        match self.aux(f) {
-            TUBES => self.app(Self::live(parts).expect("a face holds"), r),
-            CUBE if number(p(1)) == 1 => {
-                let (mut dims, mut first) = (vec![r], f);
-                while self.header(first).len() == 3 {
-                    self.tick();
-                    dims.push(self.part(first, 2));
-                    first = self.open(self.part(first, 0));
-                }
-                let dims = self.mk_tuple(dims.into_iter().rev());
-                self.app(self.part(first, 0), dims)
-            }
-            CUBE => {
-                let left = Val::nat(u64::from(number(p(1))) - 1);
-                let f = self.mk(Kind::Native, CUBE, [f, left, r]);
-                self.mk(Kind::ExtLam, 0, [f])
-            }
-            CALLED => self.app(p(0), r),
-            MOVING => {
-                let (ty, which, tuple) = (self.at(p(0), r), number(p(1)), self.open(p(4)));
-                let filler = |m: &mut Self, j| m.moved_entry(p(0), which, j, p(3), r, tuple);
-                self.entry_type(ty, which, number(p(2)) as usize, filler)
-            }
-            _ => {
-                let (ty, which) = (self.force(p(0)), number(p(1)));
-                let filler = |m: &mut Self, j| m.filler(ty, which, j, [p(3), r, p(4), p(5), p(6)]);
-                self.entry_type(ty, which, number(p(2)) as usize, filler)
+        let mut work = vec![it];
+        while let Some(it) = work.pop() {
+            let it = &mut kept.all[it as usize];
+            if !std::mem::replace(&mut it.read, true) {
+                self.reads.note_all(part(&kept.reads, it.parts[0]));
+                work.extend(part(&kept.asked, it.parts[1]));
             }
         }
     }
 
-    pub fn prim(&mut self, op: u32, args: Run<'h>) -> Val {
-        let op = Prim::ALL[op as usize];
-        let a = |k| args.get(k);
-        let (first, last) = (self.force(a(0)), a(args.len() - 1));
-        match op {
-            Prim::Cod => self.pi_cod(first, last),
-            Prim::Fam | Prim::Face | Prim::Bdry | Prim::At => {
-                let dims = self.force(last);
-                let dims = self.as_kind(dims, &[Kind::Rec]);
-                match op {
-                    Prim::Fam => self.family(first, dims),
-                    Prim::Face => {
-                        let boundary = self.boundary(first, dims);
-                        self.cof_any(boundary.iter().step_by(2))
-                    }
-                    Prim::Bdry => self.on_a_face(first, dims).expect("a face holds"),
-                    _ => self.ext_app(a(1), dims, first),
-                }
-            }
-            Prim::Entry if first.tag() == Tag::Data => {
-                let con = self.force(last);
-                self.as_con(con)
-                    .expect("a constructor")
-                    .1
-                    .get(number(a(1)) as usize)
-            }
-            Prim::Entry => self.proj(
-                last,
-                self.terms.labels(self.labels(first))[number(a(1)) as usize],
-            ),
-            Prim::Indices => self.mk_tuple(self.indices(first).iter()),
-            Prim::Motive | Prim::Elim => {
-                let ty = self.force(a(1));
-                self.as_kind(ty, SORTS);
-                let (sort, indices) = (
-                    number(self.as_kind(first, &[Kind::ElimPart]).get(1)),
-                    self.indices(ty),
-                );
-                match op {
-                    Prim::Motive => self.motive(first, sort, indices, last),
-                    _ => self.elim(sort, first, indices, last),
-                }
-            }
-            Prim::Land => {
-                let (r, s, indices) = (self.force(a(1)), self.force(a(2)), self.force(last));
-                self.tcoe_type(r, s, first, self.as_kind(indices, &[Kind::Rec]))
-            }
-            Prim::TCoe => {
-                let (s, indices) = (self.force(a(1)), self.force(a(3)));
-                self.tcoe(first, s, a(2), self.as_kind(indices, &[Kind::Rec]), last)
-            }
-            Prim::Target | Prim::Stage => {
-                let (r, x, y) = (self.force(a(1)), self.force(a(2)), self.force(last));
-                self.stage(first, r, x, y, matches!(op, Prim::Target))
-            }
+    /// With whether these symbols open a seal that it met.
+    fn has_lasted(&mut self, (what, d, held): Key) -> Option<(Found, bool)> {
+        let fact = (FACTS..WALKS).contains(&what);
+        (fact || what == KEYS).then_some(())?;
+        if self.of_items.nested > 0 {
+            return fact.then_some((None, false));
         }
+        self.meter.has_room(ROOM).then_some(())?;
+        let mut span = std::mem::take(&mut self.of_items.span);
+        let it = place_for(&self.of_items.lasted, what, d, false).and_then(OnceLock::get);
+        let it = it.filter(|it| it.what == what);
+        let mut faces = it.iter().flat_map(|it| &it.faces);
+        let opens = held != Held::NONE && faces.any(|&it| self.includes_by(&mut span, held, it));
+        self.of_items.span = span;
+        let (it, from) = (it?, self.of_items.keys.len());
+        self.reads.note_all(&it.reads);
+        self.of_items.keys.extend(&it.words);
+        let found = [from, self.of_items.keys.len()].map(|n| n as u64);
+        Some((Some(found), opens))
     }
 
-    /// An extension type's faces at these dimensions, each with its partial element.
-    pub fn boundary(&mut self, ty: Val, dims: Run<'h>) -> Run<'h> {
-        let mark = self.sp;
-        let (env, _, faces) = self.enter_ext(ty, dims);
-        let from = self.sp;
-        for &[face, body] in faces {
-            let (face, body) = (self.atomic(env, face), self.delay(env, body));
-            self.push(face);
-            self.push(body);
-        }
-        let all = self.mk_tuple(self.pushed(from).iter());
-        self.sp = mark;
-        self.parts(all)
-    }
-
-    /// Entry k of the coercion of a tuple along a line of telescopes (Cavallo and Harper's mcoe).
-    fn moved_entry(
-        &mut self,
-        line: Val,
-        which: u32,
-        k: usize,
-        from: Val,
-        to: Val,
-        tuple: Val,
-    ) -> Val {
-        // (the first entry's type reads nothing of the others)
-        let (start, all) = if k == 0 {
-            (Val::NONE, Val::NONE)
-        } else {
-            (from, tuple)
-        };
-        let parts = [line, Val::nat(which.into()), Val::nat(k as u64), start, all];
-        let types = self.mk(Kind::Native, MOVING, parts);
-        self.coe(from, to, types, self.part(tuple, k))
-    }
-
-    fn push_moved(&mut self, line: Val, which: u32, from: Val, to: Val, entries: Run<'h>) {
-        let tuple = self.mk_tuple(entries.iter());
-        for k in 0..entries.len() {
-            self.tick();
-            let entry = self.moved_entry(line, which, k, from, to, tuple);
-            self.push(entry);
-        }
-    }
-
-    /// Entry k of the composition of a tuple in a telescope, at [r, z, φ, N, b].
-    fn filler(&mut self, ty: Val, which: u32, k: usize, [r, z, phi, n, b]: [Val; 5]) -> Val {
-        let by_com = match which {
-            FIELDS => k > 0,
-            _ => {
-                self.as_kind(ty, SORTS);
-                self.data(DataId(self.aux(ty))).info().cons[which as usize].dependent[k]
-            }
-        };
-        let k = Val::nat(k as u64);
-        let types = self.mk(
-            Kind::Native,
-            FILLING,
-            [ty, Val::nat(which.into()), k, r, phi, n, b],
-        );
-        let rule = if by_com {
-            Rule::FillCom
-        } else {
-            Rule::FillHCom
-        };
-        self.rule(rule, &[r, z, phi, n, b, types, ty, k])
-    }
-
-    #[inline(never)]
-    pub fn compute_coe(&mut self, cell: Val) -> Val {
-        let parts = self.parts(cell);
-        let [r, s, line, arg] = [0, 1, 2, 3].map(|k| parts.get(k));
-        let z = self.fresh_for(line);
-        let ty = self.at(line, Val::dim(z));
-        let along = |m: &mut Self, v: Val| {
-            let part = m.dim_clo(z, v, Subst::ID);
-            if v.tag() == Tag::Dim || m.is_cof(v) {
-                part
-            } else {
-                m.called(part, line)
-            }
-        };
-        match self.kind_of(ty) {
-            None => {
-                assert!(matches!(ty.as_imm(), Some((Imm::Type, _))));
-                arg
-            }
-            Some(Kind::Data) if self.data(DataId(self.aux(ty))).info().closed => arg,
-            Some(Kind::Pi) => {
-                let dom = self.pi_dom(ty);
-                let dom = along(self, dom);
-                let (rule, rest) = match self.terms.node(self.text_in(ty)) {
-                    Node::Pi(_, b) if !self.names_inner(b, 1) => {
-                        (Rule::CoeArrow, self.pi_cod(ty, Val::NONE))
-                    }
-                    _ => (Rule::CoePi, ty),
-                };
-                let rest = along(self, rest);
-                self.rule(rule, &[r, s, rest, arg, dom])
-            }
-            Some(kind @ (Kind::Ext | Kind::Data)) => {
-                let args = [r, s, along(self, ty), arg];
-                match kind {
-                    Kind::Ext => {
-                        let free = matches!(self.terms.node(self.text_in(ty)), Node::Ext(_, _, []));
-                        let rule = if free { Rule::CoeExtFree } else { Rule::CoeExt };
-                        let f = self.rule(rule, &args);
-                        self.cube(ty, f)
-                    }
-                    _ if self.indices(ty).is_empty() => {
-                        self.compute_tcoe(r, s, args[2], Run::EMPTY, arg)
-                    }
-                    _ => self.rule(Rule::CoeData, &args),
-                }
-            }
-            Some(Kind::RecTy | Kind::Record) => {
-                let (line, labels, mark) = (along(self, ty), self.labels(ty), self.sp);
-                for &label in self.terms.labels(labels) {
-                    let field = self.proj(arg, label);
-                    self.push(field);
-                }
-                let (fields, from) = (self.pushed(mark), self.sp);
-                self.push_moved(line, FIELDS, r, s, fields);
-                self.mk(Kind::Rec, labels.0, self.pushed(from).iter())
-            }
-            Some(Kind::V) => {
-                let [a, b, e] = [1, 2, 3].map(|k| along(self, self.part(ty, k)));
-                match self.part(ty, 0) {
-                    j if j == Val::dim(z) => {
-                        let rule = if s == Val::ONE {
-                            Rule::CoeVToOne
-                        } else {
-                            Rule::CoeVAlong
-                        };
-                        self.rule(rule, &[r, s, a, b, e, arg])
-                    }
-                    j => self.rule(Rule::CoeVAcross, &[r, s, j, a, b, e, arg]),
-                }
-            }
-            Some(Kind::HComType) => {
-                let c = self.parts(ty);
-                let [phi, b] = self.phi_n(c.from(4));
-                let constant = c.get(0) != Val::dim(z) && c.get(1) != Val::dim(z);
-                let meet = if constant {
-                    self.cof_eq(c.get(0), c.get(1))
+    fn opens_a_seal(&mut self, it: u32, held: Held) -> bool {
+        // (each with how many of those that it asked for have been looked at)
+        let (mut path, mut found) = (vec![(it, 0)], false);
+        let mut span = std::mem::take(&mut self.of_items.span);
+        while let Some(&mut (it, ref mut next)) = path.last_mut() {
+            let [reads, asked] = self.of_items.all[it as usize].parts;
+            if *next == 0 && !found {
+                let known = self.of_items.opens.get(&(it, held)).copied();
+                let mut own = self.faces_among(part(&self.of_items.reads, reads));
+                found =
+                    known.unwrap_or_else(|| own.any(|it| self.includes_by(&mut span, held, it)));
+                drop(own);
+                *next = if known.is_some() {
+                    asked[1] - asked[0]
                 } else {
-                    Val::BOT
+                    0
                 };
-                let always = self.for_all(z, phi);
-                let [from, to, a, phi, b] =
-                    [c.get(0), c.get(1), c.get(3), phi, b].map(|v| along(self, v));
-                let at = [r, s].map(|end| [from, to, phi, b].map(|line| self.app(line, end)));
-                let args = [
-                    &[r, s, from, to, a, b, always, meet, arg],
-                    at.as_flattened(),
-                ]
-                .concat();
-                self.rule(Rule::CoeComposite, &args)
             }
-            _ => {
-                assert!(ty.stuck(), "a line of Kan types");
-                self.mk(Kind::StuckCoe, 0, parts.iter())
-            }
-        }
-    }
-
-    #[inline(never)]
-    pub fn compute_hcom(&mut self, cell: Val) -> Val {
-        let parts = self.parts(cell);
-        let (r, s, ty, cap) = (
-            parts.get(0),
-            parts.get(1),
-            self.force(parts.get(2)),
-            parts.get(3),
-        );
-        let formal = |m: &mut Self, kind| m.mk(kind, 0, parts.iter());
-        let Some(kind) = self.kind_of(ty) else {
-            assert!(matches!(ty.as_imm(), Some((Imm::Type, _))));
-            return formal(self, Kind::HComType);
-        };
-        if ty.stuck() {
-            return formal(self, Kind::StuckHCom);
-        }
-        if kind == Kind::Data {
-            return match self.data(DataId(self.aux(ty))).info().plain {
-                true => self
-                    .hcom_plain(cell, ty)
-                    .unwrap_or_else(|| formal(self, Kind::StuckHCom)),
-                false => formal(self, Kind::FHCom),
-            };
-        }
-        let [phi, n] = self.phi_n(parts.from(4));
-        let p = |m: &Self, k| m.part(ty, k);
-        match kind {
-            Kind::Pi => self.rule(Rule::HComPi, &[r, s, ty, phi, n, cap]),
-            Kind::Ext => {
-                let f = self.rule(Rule::HComExt, &[r, s, ty, phi, n, cap]);
-                self.cube(ty, f)
-            }
-            Kind::V => {
-                let args = [
-                    r,
-                    s,
-                    p(self, 0),
-                    p(self, 1),
-                    p(self, 2),
-                    p(self, 3),
-                    phi,
-                    n,
-                    cap,
-                ];
-                self.rule(Rule::HComV, &args)
-            }
-            Kind::HComType => {
-                let [faces, lines] = self.phi_n(self.parts(ty).from(4));
-                let args = [
-                    r,
-                    s,
-                    p(self, 0),
-                    p(self, 1),
-                    p(self, 3),
-                    faces,
-                    lines,
-                    phi,
-                    n,
-                    cap,
-                ];
-                self.rule(Rule::HComComposite, &args)
-            }
-            _ => {
-                let mark = self.sp;
-                for k in 0..self.tele(ty, FIELDS).len() {
-                    let entry = self.filler(ty, FIELDS, k, [r, s, phi, n, cap]);
-                    self.push(entry);
+            match part(&self.of_items.asked, asked).get(*next as usize) {
+                Some(&below) if !found => {
+                    *next += 1;
+                    path.push((below, 0));
                 }
-                self.mk(Kind::Rec, self.labels(ty).0, self.pushed(mark).iter())
-            }
-        }
-    }
-
-    /// The value as a tree of literals and constructors of plain declarations, if that shows within so many new nodes.
-    fn ground(&mut self, mut v: Val, nodes: &mut u32) -> Option<Val> {
-        self.meter.probe();
-        if self.conv.grounding {
-            v = self.force(v);
-        }
-        while v.waits() {
-            v = self.cell(v);
-        }
-        let plain = |m: &Self, c| m.data(m.con_ref(ConId(c)).data).info().plain;
-        let c = match v.tag() {
-            Tag::Con0 => return plain(self, v.payload() as u32).then_some(v),
-            Tag::Con => self.aux(v),
-            _ => return Self::is_literal(v).then_some(v),
-        };
-        if let Some(known) = self.conv.grounds.get(v, v) {
-            return Some(known);
-        }
-        self.tick();
-        *nodes = nodes.checked_sub(1)?;
-        if !plain(self, c) {
-            return None;
-        }
-        let mark = self.sp;
-        for field in self.parts(v).iter() {
-            let field = self.ground(field, nodes)?;
-            self.push(field);
-        }
-        let tree = self.con(ConId(c), self.pushed(mark));
-        self.sp = mark;
-        self.conv.grounds.put(v, v, tree);
-        Some(tree)
-    }
-
-    /// The same of a closed value, computed all the way down within an allowance. After a trial that was cut short
-    /// as much other work is done first, and the next may take twice as much.
-    fn computed_tree(&mut self, v: Val) -> Option<Val> {
-        self.meter.probe();
-        let (from, worth) = self.conv.trees;
-        if self.conv.grounding || self.meter.spent() < from {
-            return None;
-        }
-        let worth = worth.max(1 << 12);
-        self.conv.grounding = true;
-        let tree = self.trial(worth, |m| m.ground(v, &mut { u32::MAX }));
-        self.conv.grounding = false;
-        if tree.is_none() {
-            self.conv.trees = (self.meter.spent() + worth, (2 * worth).min(1 << 50));
-        }
-        tree?
-    }
-
-    /// At a plain declaration, where one constructor heads the cap and every tube wherever its face can hold.
-    fn hcom_plain(&mut self, cell: Val, ty: Val) -> Option<Val> {
-        let parts = self.parts(cell);
-        let (r, s, cap, tubes) = (
-            parts.get(0),
-            parts.get(1),
-            self.force(parts.get(3)),
-            parts.from(4),
-        );
-        let ((c, fields), j) = (self.as_con(cap)?, self.fresh_for(cell));
-        assert!(self.con_ref(c).data.0 == self.aux(ty));
-        // a ground tree that the cap and all tubes are is what the rule gives in the end
-        let mut nodes = match self.conv.grounding {
-            true => u32::MAX,
-            false => 512,
-        };
-        let mut tree = self.ground(cap, &mut nodes);
-        if tree.is_none() && tubes.is_empty() && cap.flags() & (OPEN | ATOMS) == 0 {
-            tree = self.computed_tree(cap);
-        }
-        let (mut found, mut gains) = (Vec::new(), false);
-        for k in (0..tubes.len()).step_by(2) {
-            for clause in self.clauses(tubes.get(k)) {
-                let line = self.subst(tubes.get(k + 1), clause);
-                let tube = self.at(line, Val::dim(j));
-                gains |= line != tubes.get(k + 1) && tube.flags() & (OPEN | clause.dom & SYM) != 0;
-                tree = tree.filter(|&tree| {
-                    self.ground(tube, &mut nodes)
-                        .is_some_and(|it| self.same_literal(it, tree))
-                });
-                found.push((
-                    clause,
-                    tube,
-                    self.as_con(tube).filter(|it| it.0 == c)?.1,
-                    line,
-                ));
-            }
-        }
-        if tree.is_some() {
-            return tree;
-        }
-        let (which, mark) = (self.con_ref(c).at, self.sp);
-        // (under its clause a tube may name variables at other types, or more symbols: then it stays as it is written)
-        if gains {
-            let [phi, n] = self.phi_n(tubes);
-            for k in 0..fields.len() {
-                let field = self.filler(ty, which, k, [r, s, phi, n, cap]);
-                self.push(field);
-            }
-            return Some(self.con(c, self.pushed(mark)));
-        }
-        let faces = Vec::from_iter(found.iter().map(|it| self.clause(it.0)));
-        let lines = |m: &mut Self, of: &dyn Fn(usize) -> Val| {
-            let from = m.sp;
-            for (k, &face) in faces.iter().enumerate() {
-                let line = m.dim_clo(j, of(k), Subst::ID);
-                let line = m.called(line, found[k].3);
-                m.frame(Lenv::NONE, [face, line]);
-            }
-            m.pushed(from)
-        };
-        for (k, &dependent) in self.data(DataId(self.aux(ty))).info().cons[which as usize]
-            .dependent
-            .iter()
-            .enumerate()
-        {
-            let field = if dependent {
-                let tubes = lines(self, &|at| found[at].1);
-                let [phi, n] = self.phi_n(tubes);
-                self.filler(ty, which, k, [r, s, phi, n, cap])
-            } else {
-                let entry = self.entry_type(ty, which, k, |_, _| Val::NONE);
-                let tubes = lines(self, &|at| found[at].2.get(k));
-                self.hcom(r, s, entry, fields.get(k), tubes)
-            };
-            self.sp = mark + k;
-            self.push(field);
-        }
-        Some(self.con(c, self.pushed(mark)))
-    }
-
-    /// The type of `tcoe r s (z. X (ps z)) ⟨ē⟩ t`: X (ps s) (mcoe r s ē). The line may give the sort with indices too.
-    pub fn tcoe_type(&mut self, r: Val, s: Val, line: Val, indices: Run<'h>) -> Val {
-        let (end, mark) = (self.at(line, s), self.sp);
-        let front = self.as_kind(end, SORTS).to(2 + self.params(end).len());
-        self.frame(Lenv::NONE, front.iter());
-        self.push_moved(line, INDICES, r, s, indices);
-        let own = end.flags() & (SYM | META);
-        let ty = self.make(
-            Kind::Data,
-            Tag::Data,
-            self.aux(end),
-            own,
-            self.pushed(mark).iter(),
-        );
-        self.sp = mark;
-        ty
-    }
-
-    /// The constructor x = [its number, fields at r…, dimensions…] at the parameters and the fillers of its fields at y; or its
-    /// target's indices there.
-    fn stage(&mut self, line: Val, r: Val, x: Val, y: Val, target: bool) -> Val {
-        let (ty, mark) = (self.at(line, y), self.sp);
-        self.as_kind(ty, SORTS);
-        let data = self.data(DataId(self.aux(ty)));
-        let x = self.as_kind(x, &[Kind::Rec]);
-        let (c, rest) = (ConId(number(x.get(0))), x.from(1));
-        let at = self.con_ref(c).at;
-        assert!(self.con_ref(c).data.0 == self.aux(ty));
-        let count = data.cons[at as usize].fields.len();
-        let (fields, dims) = (rest.to(count), rest.from(count));
-        let lv = Lenv::of(self.part(ty, 0));
-        self.frame(lv, self.params(ty).iter());
-        self.push_moved(line, at, r, y, fields);
-        let v = if target {
-            let env = Env { top: self.sp, lv };
-            let indices = self.values(crate::eval::Args::Terms(
-                env,
-                &data.info().cons[at as usize].target,
-            ));
-            self.mk_tuple(indices.iter())
-        } else if dims.is_empty() {
-            self.con(c, self.pushed(mark + data.params.len()))
-        } else {
-            self.frame(lv, dims.iter());
-            self.path_con(c, lv, self.pushed(mark))
-        };
-        self.sp = mark;
-        v
-    }
-
-    /// Total-space coercion (kan-data.md, "Coercion"), put off.
-    pub fn tcoe(&mut self, r: Val, s: Val, line: Val, indices: Run<'h>, arg: Val) -> Val {
-        if r == s || indices.is_empty() {
-            return self.coe(r, s, line, arg);
-        }
-        let parts = [r, s, line, arg].into_iter().chain(indices.iter());
-        self.mk(Kind::TCoe, 0, parts)
-    }
-
-    pub fn compute_tcoe(&mut self, r: Val, s: Val, line: Val, indices: Run<'h>, arg: Val) -> Val {
-        let x = self.force(arg);
-        if x.stuck() {
-            let kind = if indices.is_empty() {
-                Kind::StuckCoe
-            } else {
-                Kind::StuckTCoe
-            };
-            // (a reader is shown the call)
-            let x = if self.names_lines { arg } else { x };
-            return self.mk(kind, 0, [r, s, line, x].into_iter().chain(indices.iter()));
-        }
-        let e = self.mk_tuple(indices.iter());
-        match self.kind_of(x) {
-            Some(Kind::FHCom) => {
-                let c = self.parts(x);
-                let [phi, n] = self.phi_n(c.from(4));
-                self.rule(
-                    Rule::TCoeFHCom,
-                    &[r, s, line, e, c.get(0), c.get(1), phi, n, c.get(3)],
-                )
-            }
-            Some(Kind::FCoe) => {
-                let f = self.parts(x);
-                self.rule(
-                    Rule::TCoeFCoe,
-                    &[r, s, line, f.get(0), f.get(1), f.get(2), f.get(3)],
-                )
-            }
-            _ => {
-                let (mut cofs, mark) = (Vec::new(), self.sp);
-                let (c, fields, dims) = match self.as_con(x) {
-                    Some((c, fields)) => (c.0, fields, Run::EMPTY),
-                    None => {
-                        self.as_kind(x, &[Kind::PathCon]);
-                        let con = self.con_ref(ConId(self.aux(x)));
-                        let env =
-                            self.frame(Lenv::of(self.part(x, 0)), self.parts(x).from(1).iter());
-                        let faces = &self.data(con.data).cons[con.at as usize].boundary;
-                        cofs.extend(faces.iter().map(|f| self.atomic(env, f[0])));
-                        let (_, fields, dims) = self.path_parts(x);
-                        (self.aux(x), fields, dims)
-                    }
-                };
-                self.sp = mark;
-                let x = self.mk_tuple(
-                    [Val::nat(c.into())]
-                        .into_iter()
-                        .chain(fields.iter())
-                        .chain(dims.iter()),
-                );
-                let (point, xi) = (cofs.is_empty(), self.cof_any(cofs));
-                match (point, indices.is_empty()) {
-                    (true, true) => self.stage(line, r, x, s, false),
-                    (true, false) => self.rule(Rule::TCoePoint, &[r, s, line, x]),
-                    (false, true) => self.rule(Rule::TCoePathFree, &[r, s, line, e, x, xi]),
-                    (false, false) => self.rule(Rule::TCoePath, &[r, s, line, e, x, xi]),
+                _ => {
+                    self.of_items.opens.insert((it, held), found);
+                    path.pop();
                 }
             }
         }
+        self.of_items.span = span;
+        found
     }
+}
+
+/// What `find` gives where these symbols hold; none, if it met a limit. It is what it gives where none holds, unless they
+/// open a seal that it met there: `find` may look at symbols in no other way.
+pub fn of_item<'h, S>(
+    holder: &mut S,
+    machine: impl Fn(&mut S) -> &mut Machine<'h> + Copy,
+    (what, d, held): Key,
+    find: impl Fn(&mut S, Held) -> [u64; 2] + Copy,
+) -> Found {
+    let lasted = machine(holder).has_lasted((what, d, held));
+    if let Some((found, false)) = lasted {
+        return found;
+    }
+    if held != Held::NONE && lasted.is_none() {
+        let (found, it) = ask(holder, machine, (what, d, Held::NONE), find);
+        if !it.is_some_and(|it| machine(holder).opens_a_seal(it, held)) {
+            return found;
+        }
+    }
+    if held != Held::NONE && (FACTS..WALKS).contains(&what) {
+        return None;
+    }
+    ask(holder, machine, (what, d, held), find).0
+}
+
+/// A walk that needs another is given up, and made again after it, so that the stack does not turn on what is kept.
+fn ask<'h, S>(
+    holder: &mut S,
+    machine: impl Fn(&mut S) -> &mut Machine<'h> + Copy,
+    key: Key,
+    find: impl Fn(&mut S, Held) -> [u64; 2] + Copy,
+) -> (Found, Option<u32>) {
+    let (mut work, mut begun) = (Vec::new(), Set::default());
+    loop {
+        let found = match work.last() {
+            None => ask_once(holder, machine, (key, true), find),
+            Some(&(what, d, held)) => {
+                let walk = |m: &mut Machine, held| m.walk(what, d, held);
+                ask_once(machine(holder), |m| m, ((what, d, held), false), walk)
+            }
+        };
+        let kept = &mut machine(holder).of_items;
+        if kept.walking || !kept.is_given_up() && work.pop().is_none() {
+            return found;
+        }
+        if let Some(first) = kept.first.take() {
+            let new = first != key && begun.insert(first);
+            assert!(new, "a body leads back to its own definition");
+            work.push(first);
+        }
+    }
+}
+
+/// With its place, if it has read something. `asked`: by the machine, and not for a walk that was given up.
+fn ask_once<'h, S>(
+    holder: &mut S,
+    machine: impl Fn(&mut S) -> &mut Machine<'h> + Copy,
+    (key, asked): (Key, bool),
+    find: impl Fn(&mut S, Held) -> [u64; 2],
+) -> (Found, Option<u32>) {
+    let m = machine(holder);
+    let walks = key.0 >= WALKS;
+    let pay = |m: &mut Machine, price: u64| {
+        if m.of_items.nested > 0 && !walks {
+            m.meter.tick_steps(price + STEPS / u64::from(DEEP));
+        }
+    };
+    let most = MOST[1] as u64;
+    let row = (key.0.checked_sub(ROWS).filter(|_| key.0 < FACTS))
+        .map(|k| ((k % most) as usize, (k / most) as u32));
+    if let Some((k, of)) = row
+        && let Some(&[its, d, from, to]) = m.of_items.of_rows.get(k)
+        && [its, d] == [of, key.1.0 + 1]
+    {
+        pay(m, 0);
+        return (Some([from.into(), to.into()]), None);
+    }
+    if let Some(&it) = m.of_items.rows.get(&key) {
+        let Finding { found, price, .. } = m.of_items.all[it as usize];
+        m.takes(it);
+        pay(m, price);
+        return (found, Some(it));
+    }
+    // (a row is read off in place: it names, and does nothing that is counted or noted)
+    if let (Some((k, of)), 0) = (row, m.of_items.nested) {
+        let before = (m.meter.steps(), m.reads.noted().len());
+        let found = find(holder, key.2);
+        let m = machine(holder);
+        assert!(before == (m.meter.steps(), m.reads.noted().len()));
+        let rows = &mut m.of_items.of_rows;
+        rows.resize(rows.len().max(k + 1), [0; 4]);
+        let [from, to] = found.map(|n| narrow(n as usize));
+        rows[k] = [of, key.1.0 + 1, from, to];
+        return (Some(found), None);
+    }
+    if walks && m.of_items.walking {
+        m.of_items.first.get_or_insert(key);
+        return (Some([0; 2]), None);
+    }
+    if m.of_items.nested == DEEP && !walks {
+        m.of_items.too_deep = true;
+        limit(Limit::Steps)
+    }
+    let mut other = m.take_aside();
+    let lend = |m: &mut Machine<'h>, other: &mut Machine<'h>| {
+        swap(&mut m.of_items, &mut other.of_items);
+        swap(&mut m.need, &mut other.need);
+    };
+    other.begin(
+        if walks { u64::MAX } else { STEPS },
+        u64::MAX,
+        m.meter.floor(),
+    );
+    (m.of_items.nested, m.of_items.walking) = (m.of_items.nested + 1, walks);
+    let (from, told) = (m.of_items.asking.len(), m.need.told);
+    lend(m, &mut other);
+    let found = if walks {
+        catch(&mut *other, |m| m, |m| m.walk(key.0, key.1, key.2))
+    } else {
+        swap(m, &mut other);
+        let found = catch(holder, machine, |it| find(it, key.2));
+        swap(machine(holder), &mut other);
+        found
+    };
+    let m = machine(holder);
+    lend(m, &mut other);
+    let below = m.of_items.asking.split_off(from);
+    (m.of_items.nested, m.of_items.walking) = (m.of_items.nested - 1, false);
+    let found = found.and_then(|it| match m.of_items.too_deep {
+        true => Err(Stopped::Limit(Limit::Steps)),
+        false => Ok(it),
+    });
+    let price = if found.is_ok() {
+        other.meter.own_steps()
+    } else {
+        STEPS
+    };
+    m.of_items.walked += if walks { price } else { 0 };
+    if m.of_items.nested == 0 {
+        m.meter.steps_beside(std::mem::take(&mut m.of_items.walked));
+    }
+    // (of those under way, that is known of the first alone)
+    let known = m.of_items.nested == 0 || !m.of_items.too_deep;
+    m.of_items.too_deep &= !known;
+    let alone = told == m.need.told && below.is_empty() && key.2 == Held::NONE;
+    let alone = alone && (m.need.felt, other.recurring) == (None, None) && other.broke.is_empty();
+    m.broke.append(&mut other.broke);
+    m.audit.takes_from(&mut other.audit);
+    other.owed.clear();
+    m.recurring = other.recurring.or(m.recurring);
+    if found.is_ok() && m.of_items.is_given_up() {
+        m.aside = Some(other);
+        return (None, None);
+    }
+    let reads = other.reads.noted();
+    let found = match found {
+        Ok(it) => Some(it),
+        Err(Stopped::Limit(Limit::Steps | Limit::Rows)) if known => None,
+        Err(stopped) => {
+            m.reads.note_all(reads);
+            below.into_iter().for_each(|it| m.takes(it));
+            m.of_items.first = None;
+            m.aside = Some(other);
+            stopped.go_on()
+        }
+    };
+    if let (Some([from, to]), true) = (found, alone)
+        && let Some(place) = place_for(&m.of_items.lasted, key.0, key.1, true)
+    {
+        _ = place.set(Lasting {
+            what: key.0,
+            words: m.of_items.keys[from as usize..to as usize].into(),
+            reads: reads.into(),
+            faces: m.faces_among(reads).collect(),
+        });
+    }
+    let (kept, mut place) = (&mut m.of_items, None);
+    if let (Some((k, of)), Some([from, to]), [], [], 0) = (row, found, reads, &below[..], price) {
+        kept.of_rows.resize(kept.of_rows.len().max(k + 1), [0; 4]);
+        kept.of_rows[k] = [of, key.1.0 + 1, narrow(from as usize), narrow(to as usize)];
+    } else {
+        let ends = |it: &Kept| [it.reads.len(), it.asked.len()].map(narrow);
+        let (from, it) = (ends(kept), kept.all.len() as u32);
+        kept.reads.extend(reads);
+        kept.asked.extend(below);
+        let (to, read) = (ends(kept), false);
+        let parts = [0, 1].map(|k| [from[k], to[k]]);
+        (kept.all).push(Finding {
+            found,
+            price,
+            parts,
+            read,
+        });
+        kept.rows.insert(key, it);
+        place = Some(it);
+        if asked {
+            m.takes(it);
+        }
+    }
+    m.aside = Some(other);
+    pay(m, price);
+    (found, place)
 }

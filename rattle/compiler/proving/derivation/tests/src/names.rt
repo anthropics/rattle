@@ -1,172 +1,127 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The names of steps, and which edits keep them. `proof-terms` names goals and facts after these, but
-//! has its own for an index, an operator's result and a reference's end.
+//! Derives a function `test` with a given body, and describes its steps.
 
-use crate::outline::names;
+use base::Name;
+use body::Function;
+use derivation::Rule;
+use pipeline::Crate;
 
+const CORE: &str = "
+    #[lang = \"prelude\"]
+    pub mod prelude {
+        pub use crate::{Copy, Drop};
+        pub use crate::Option::{self, None, Some};
+    }
+
+    #[lang = \"copy\"] pub trait Copy {}
+    #[lang = \"unpin\"] pub trait Unpin {}
+    #[lang = \"drop\"] pub trait Drop { fn drop(&mut self); }
+    #[lang = \"option\"] pub enum Option<T> { None, Some(T) }
+
+    impl<T: Copy> Copy for Option<T> {}
+";
+
+const ITEMS: &str = "
+    struct Pair { left: u8, right: u8 }
+    struct Sorted { low: u8, high: u8, ghost in_order: { low ≤ high } }
+    struct Token(u8);
+
+    impl Drop for Token { fn drop(&mut self) {} }
+
+    fn get(n: u8) -> u8 { n }
+    fn bump(n: &mut u8) {}
+    fn find(n: u8) -> Option<u8> { None }
+    fn poll<T>(future: &pin mut T) {}
+    fn look(sorted: &Sorted) {}
+
+    fn test<'a, T: Copy>(
+        flag: bool, n: u8, i: usize, items: [u8; 4], raw: *mut u8,
+        pair: &'a mut Pair, sorted: &mut Sorted, opaque: T,
+        pairs: &mut [Pair; 2], ranges: &mut [Sorted; 2],
+    ) -> Option<&'a u8>
+";
+
+/// The names of all steps, but for the ends of the parameters.
 #[unconfined]
-#[test]
-fn a_call_has_its_callee_and_its_variable() {
-    check(
-        "let a = get(n); get(a); let b = get(a) + 1;",
-        "get-a get get-2 overflow_add-b returns",
-    );
+pub(crate) fn names(body: &str) -> String {
+    describe(body, false)
+}
+
+/// The same, with the ghost steps and proofs by hand in brackets.
+#[unconfined]
+pub(crate) fn outline(body: &str) -> String {
+    describe(body, true)
 }
 
 #[unconfined]
-#[test]
-fn an_operator_has_its_goal_and_its_destination() {
-    check(
-        "let a = n * n / 2; pair.left += items[i];",
-        "overflow_mul-a nonzero_div-a bounds-items-i overflow_add-left returns",
-    );
-}
+fn describe(body: &str, with_ghost_steps: bool) -> String {
+    let mut dependencies = Vec::new();
+    let core = Crate::from_text("core", CORE, &dependencies);
+    dependencies.push(core.interface());
 
-#[unconfined]
-#[test]
-fn a_borrow_has_its_variable_or_its_call() {
-    check(
-        "let p = &mut pair.left; bump(&mut pair.right); let q = &pair.left;",
-        "borrow-p end-p borrow-bump bump returns",
-    );
-}
+    let checked = Crate::from_text("test", &format!("{ITEMS} {{ {body} None }}"), &dependencies);
+    assert!(checked.rejected().is_empty(), "the source has an error");
 
-#[unconfined]
-#[test]
-fn a_loop_has_its_label_or_what_its_first_exit_tests() {
-    check(
-        "let mut t = 0; loop { t = 1; if flag { t = 2; } if n == 0 { break; } }",
-        "after-loop-n loop-n if-flag if-n-eq0 returns",
-    );
-    check(
-        "while let Some(a) = find(n) {}",
-        "after-loop-n loop-n after-match-find not-in-Some find match-find in-Some in-None returns",
-    );
-    check(
-        "let mut k = 0; while k < n { k += 1; }",
-        "after-loop-k loop-k loop-k-test overflow_add-k returns",
-    );
-    check(
-        "'search: while flag {}",
-        "after-search search search-test returns",
-    );
-    check(
-        "let mut k = 0; loop { let step = 1; if k == n { break; } k += step; }",
-        "after-loop-k loop-k if-k-n overflow_add-k returns",
-    );
-}
+    let function = checked.bodies().last().expect("the crate has a function");
+    let mut by_hand = Vec::new();
+    by_hand.push(Name::new("unusual"));
 
-#[unconfined]
-#[test]
-fn a_return_has_its_arm() {
-    check(
-        "if n < 5 { return None; }",
-        "if-n-lt5 returns-then-n-lt5 returns",
-    );
-    check(
-        "match find(n) { Some(_) => {} None => return None }",
-        "find match-find in-Some in-None returns-in-None returns",
-    );
-    check(
-        "if let Some(a) = find(n) { return None; }",
-        "after-match-find not-in-Some find match-find in-Some in-None returns-in-Some returns",
-    );
-    check(
-        "let Some(a) = find(n) else { return None; };",
-        "after-match-find not-in-Some find-a match-find in-Some in-None returns-else-find returns",
-    );
-    check(
-        "let a = find(n)?;",
-        "find-a try-a in_ok-a in_err-a returns-in_err-a returns",
-    );
-    check(
-        "if !flag { return None; }",
-        "if-not-flag returns-then-not-flag returns",
-    );
-    check(
-        "if flag || n == 0 { return None; }",
-        "after-if-flag not-then-n-eq0 after-if-flag-2 not-then-flag if-flag if-n-eq0 returns-then-n-eq0 returns",
-    );
-}
+    let derivation = match checked.derive(function, &by_hand) {
+        Ok(derivation) => derivation,
+        Err(cause) => {
+            return format!(
+                "[{:?}] {}",
+                cause.reason(),
+                cause.obstacle().unwrap_or("all by hand")
+            );
+        }
+    };
+    let parameter_count = checked.typed_body(function).function().parameter_count();
 
-#[unconfined]
-#[test]
-fn a_drop_has_its_arm() {
-    check(
-        "let token = Token(0); if flag { return None; }",
-        "if-flag drop-token-then-flag returns-then-flag drop-token returns",
-    );
-}
-
-#[unconfined]
-#[test]
-fn a_repeat_adds_its_arm_and_then_a_count() {
-    check(
-        "get(n); get(n); if flag { get(n); get(n); }",
-        "get get-2 if-flag get-then-flag get-then-flag-2 returns",
-    );
-}
-
-#[unconfined]
-#[test]
-fn no_name_is_another_steps_goal() {
-    check("get(n); let smaller = get(n);", "get get-smaller-1 returns");
-}
-
-#[unconfined]
-#[test]
-fn other_edits_keep_a_name() {
-    let body = "let a = get(n); if a < 5 { return None; } let b = a + 1;";
-    assert!(keeps(
-        body,
-        &format!("let z = get(0) + 1; if flag {{ return None; }} {body}")
-    ));
-    assert!(keeps(body, &format!("{body} {body}")));
-    assert!(keeps(body, &format!("while flag {{ {body} }}")));
-    assert!(keeps(
-        body,
-        "let b = n + 2; let a = get(get(b)); if a < 5 { get(a); return None; }"
-    ));
-    assert!(keeps(
-        body,
-        "let mut a = get(n); bump(&mut a); if a < 5 { return None; } let b = a + 1;"
-    ));
-}
-
-#[unconfined]
-#[test]
-fn a_new_variable_or_test_changes_a_name() {
-    assert!(!keeps("let a = get(n);", "let b = get(n);"));
-    assert!(!keeps(
-        "if n < 5 { return None; }",
-        "if n < 6 { return None; }"
-    ));
-}
-
-#[unconfined]
-#[test]
-fn an_earlier_step_takes_a_name() {
-    check("let a = get(0); find(a);", "get-a find returns");
-    check(
-        "find(0); let a = get(0); find(a);",
-        "find get-a find-2 returns",
-    );
-}
-
-#[unconfined]
-fn keeps(before: &str, after: &str) -> bool {
-    let (old, new) = (names(before), format!(" {} ", names(after)));
-    for name in old.split(" ") {
-        if !new.contains(format!(" {name} ").as_str()) {
-            return false;
+    let mut text = String::new();
+    for step in derivation.steps() {
+        if matches!(step.rule(), Rule::Discard(variable) if variable.index() < parameter_count) {
+            continue;
+        }
+        if with_ghost_steps {
+            text.push_str(&ghost_step(checked.typed_body(function).function(), step.rule()));
+        }
+        if let Some(name) = step.name() {
+            text.push_str(&format!("{name} "));
         }
     }
-    true
+    String::from(text.trim_end())
 }
 
 #[unconfined]
-fn check(body: &str, expected: &str) {
-    assert_eq!(names(body).as_str(), expected);
+fn ghost_step(function: &Function, rule: &Rule) -> String {
+    match rule {
+        Rule::BeginLifetime(local) => format!("[begin {}] ", local.index()),
+        Rule::EndLifetime(local) => format!("[end {}] ", local.index()),
+        Rule::GiveToCaller(local) => format!("[give {}] ", local.index()),
+        Rule::Pin(_) => String::from("[pin] "),
+        Rule::ByHand(cause, _) => format!("[{:?}] ", cause.reason()),
+        Rule::Borrow {
+            is_like_move: true,
+            ..
+        } => String::from("[like a move] "),
+        Rule::Loop(head, begun) => {
+            let ranged = body::Ranged::new(function).expect("it is in range");
+            assert!(ranged.has_names());
+
+            let mut text = String::new();
+            for part in head.changed() {
+                assert!(part.variable.index() < ranged.variable_count());
+                let name = ranged.name(ranged.declared_at(part.variable));
+                text.push_str(&format!("[changes {name}] "));
+            }
+            for local in begun {
+                text.push_str(&format!("[begins {}] ", local.index()));
+            }
+            text
+        }
+        _ => String::new(),
+    }
 }

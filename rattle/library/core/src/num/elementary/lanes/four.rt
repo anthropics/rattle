@@ -1,264 +1,161 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Vectors of four lanes. Their contracts are about each lane alone, so a caller's proof is that of scalar code.
+//! The main paths of `../trig.rt`, on four lanes. Unless all the angles are small, each takes both the
+//! path of a small angle and that of a large one.
 
-use crate::intrinsics::choose_bits;
-use crate::num::elementary::exact::Real;
-use crate::ops::{Add, BitAnd, Div, Mul, Shl, Shr, Sub};
-use crate::simd::casts::{reals_to_words, words_to_reals};
-use crate::simd::cmp::SimdPartialOrd;
-use crate::simd::num::SimdFloat;
-use crate::simd::{Select, Simd, StdFloat};
+use super::four::{Reals, Words, reals, words};
+use crate::num::MaybeNan;
+use crate::num::elementary::common::WHOLE;
+use crate::num::elementary::tables::sine::mark;
+use crate::num::elementary::trig::{CLOSE, SMALL, TINY};
 
 ghost {
-  from Rattle.core.specs.Numbers.Elementary.Models.Four use Are, Each, Marks, lane, real, word
+  from Rattle.core.specs.Numbers.Elementary.Models.Four use
+    Computes, Each, Marks, Passes, lane, real, word
 };
-ghost { from Rattle.core.specs.Numbers.Elementary.Models.Ops use abs, from_bits, mul_add, to_bits };
+ghost { from Rattle.core.specs.Numbers.Elementary.Models.Pairs use test_bit };
 
-#[derive(Clone, Copy)]
-pub(crate) struct Reals {
-    pub(super) lanes: Simd<f64, 4>,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct Words {
-    pub(super) lanes: Simd<u64, 4>,
-}
-
-#[inline]
-pub(super) fn reals(value: Real) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ value }
+/// A huge angle is found later, so that small ones don't pay for that test.
+#[inline(always)]
+pub(super) fn any_angle(x: Reals) -> u64
+    ensures { Passes specs.four.any_angle x.lanes result }
 {
-    Reals {
-        lanes: Simd::splat(choose_bits(value)),
-    }
+    0b1111
 }
 
-#[inline]
-pub(super) fn words(value: u64) -> Words
-    ensures { Each λ i. word result.lanes i ≡ value }
+#[inline(always)]
+pub(super) fn sin(x: Reals) -> (Reals, u64)
+    ensures { Computes specs.four.any_angle specs.trig_model.sin x.lanes result.0.lanes result.1 }
 {
-    Words {
-        lanes: Simd::splat(value),
-    }
+    let small = x
+        .abs()
+        .if_below(reals(MaybeNan::new(TINY)), x, small_sin(x));
+    unless_small(x, (x.to_bits() >> 63) << 6, small)
 }
 
-impl Reals {
-    #[inline]
-    pub(super) fn of(a: Real, b: Real, c: Real, d: Real) -> Reals
-        ensures { Are (real result.lanes) a b c d }
-    {
-        Reals {
-            lanes: Simd::from_array([
-                choose_bits(a),
-                choose_bits(b),
-                choose_bits(c),
-                choose_bits(d),
-            ]),
-        }
-    }
-
-    #[inline]
-    pub(super) fn from_bits(bits: Words) -> Reals
-        ensures { Each λ i. real result.lanes i ≡ from_bits (word bits.lanes i) }
-    {
-        Reals {
-            lanes: words_to_reals(bits.lanes),
-        }
-    }
-
-    #[inline]
-    pub(super) fn to_bits(self) -> Words
-        ensures { Each λ i. word result.lanes i ≡ to_bits (lane self.lanes i) }
-        ensures of_numbers {
-            Each λ i. specs.f64.NotNan (real self.lanes i) → word result.lanes i ≡ to_bits (real self.lanes i)
-        }
-    {
-        Words {
-            lanes: reals_to_words(self.lanes),
-        }
-    }
-
-    #[inline]
-    pub(super) fn abs(self) -> Reals
-        ensures { Each λ i. real result.lanes i ≡ abs (real self.lanes i) }
-    {
-        Reals {
-            lanes: self.lanes.abs(),
-        }
-    }
-
-    #[inline]
-    pub(super) fn sqrt(self) -> Reals
-        ensures { Each λ i. real result.lanes i ≡ specs.simd.f64.sqrt (real self.lanes i) }
-    {
-        Reals {
-            lanes: self.lanes.sqrt(),
-        }
-    }
-
-    #[inline]
-    pub(super) fn mul_add(self, factor: Reals, term: Reals) -> Reals
-        ensures {
-            Each λ i. real result.lanes i ≡ mul_add (real self.lanes i) (real factor.lanes i) (real term.lanes i)
-        }
-    {
-        Reals {
-            lanes: self.lanes.mul_add(factor.lanes, term.lanes),
-        }
-    }
-
-    #[inline]
-    pub(super) fn linear(self, factor: Real, term: Real) -> Reals
-        ensures { Each λ i. real result.lanes i ≡ mul_add (real self.lanes i) factor term }
-    {
-        self.mul_add(reals(factor), reals(term))
-    }
-
-    /// A bit for each lane that is below that of `other`.
-    #[inline]
-    pub(super) fn where_below(self, other: Reals) -> u64
-        ensures { Marks result λ i. specs.simd.f64.lt (real self.lanes i) (real other.lanes i) ≡ true }
-    {
-        self.lanes.simd_lt(other.lanes).to_bitmask()
-    }
-
-    #[inline]
-    pub(super) fn where_at_most(self, other: Reals) -> u64
-        ensures { Marks result λ i. specs.simd.f64.le (real self.lanes i) (real other.lanes i) ≡ true }
-    {
-        self.lanes.simd_le(other.lanes).to_bitmask()
-    }
-
-    /// `if self < other { yes } else { no }`, lane by lane.
-    #[inline]
-    pub(super) fn if_below(self, other: Reals, yes: Reals, no: Reals) -> Reals
-        ensures {
-            Each λ i.
-                real result.lanes i
-                ≡ cond (specs.simd.f64.lt (real self.lanes i) (real other.lanes i)) (real yes.lanes i) (real no.lanes i)
-        }
-    {
-        Reals {
-            lanes: self.lanes.simd_lt(other.lanes).select(yes.lanes, no.lanes),
-        }
-    }
-
-    #[inline]
-    pub(super) fn if_at_most(self, other: Reals, yes: Reals, no: Reals) -> Reals
-        ensures {
-            Each λ i.
-                real result.lanes i
-                ≡ cond (specs.simd.f64.le (real self.lanes i) (real other.lanes i)) (real yes.lanes i) (real no.lanes i)
-        }
-    {
-        Reals {
-            lanes: self.lanes.simd_le(other.lanes).select(yes.lanes, no.lanes),
-        }
-    }
+#[inline(always)]
+pub(super) fn cos(x: Reals) -> (Reals, u64)
+    ensures { Computes specs.four.any_angle specs.trig_model.cos x.lanes result.0.lanes result.1 }
+{
+    let small = x
+        .abs()
+        .if_below(reals(MaybeNan::new(TINY)), reals(1.0), small_cos(x));
+    unless_small(x, words(32), small)
 }
 
-impl Words {
-    #[inline]
-    pub(super) fn of(a: u64, b: u64, c: u64, d: u64) -> Words
-        ensures { Are (word result.lanes) a b c d }
-    {
-        Words {
-            lanes: Simd::from_array([a, b, c, d]),
-        }
-    }
-
-    #[inline]
-    pub(super) fn parts(self) -> (u64, u64, u64, u64)
-        ensures { Are (word self.lanes) result.0 result.1 result.2 result.3 }
-    {
-        let [a, b, c, d] = self.lanes.to_array();
-        (a, b, c, d)
-    }
-
-    #[inline]
-    pub(super) fn fraction(self) -> Words
-        ensures { Each λ i. word result.lanes i ≡ word self.lanes i % 2 ^ 52 }
-    {
-        Words {
-            lanes: self.lanes & Simd::splat(0xf_ffff_ffff_ffff),
-        }
-    }
-
-    #[inline]
-    pub(super) fn low_half(self) -> Words
-        ensures { Each λ i. word result.lanes i ≡ word self.lanes i % 2 ^ 32 }
-    {
-        Words {
-            lanes: self.lanes & Simd::splat(0xffff_ffff),
-        }
-    }
-
-    /// It stays in its place.
-    #[inline]
-    pub(super) fn high_half(self) -> Words
-        ensures { Each λ i. word result.lanes i ≡ word self.lanes i / 2 ^ 32 % 2 ^ 32 * 2 ^ 32 }
-    {
-        Words {
-            lanes: self.lanes & Simd::splat(0xffff_ffff_0000_0000),
-        }
-    }
-
-    #[inline]
-    pub(super) fn where_below(self, other: Words) -> u64
-        ensures { Marks result λ i. specs.simd.u64.lt (word self.lanes i) (word other.lanes i) ≡ true }
-    {
-        self.lanes.simd_lt(other.lanes).to_bitmask()
-    }
+#[inline(always)]
+fn small_sin(x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.trig_model.small_sin (real x.lanes i) }
+{
+    let square = x * x;
+    let fourth = square * square;
+    let lower = square.linear(0.008333333333331772, -0.16666666666666666);
+    let upper = fourth.mul_add(
+        reals(-2.5019276577712733e-8),
+        square.linear(2.7557293671674703e-6, -0.00019841269831944177),
+    );
+    (square * x).mul_add(fourth.mul_add(upper, lower), x)
 }
 
-macro_rules! arithmetic {
-    ($($Trait:ident $name:ident for $T:ident: $gives:path;)*) => {$(
-        impl $Trait for $T {
-            type Output = $T;
-
-            ghost gives = { λ a b result. $gives a.lanes b.lanes result.lanes };
-
-            #[inline]
-            fn $name(self, other: $T) -> $T {
-                $T { lanes: self.lanes.$name(other.lanes) }
-            }
-        }
-    )*};
+#[inline(always)]
+fn small_cos(x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.trig_model.small_cos (real x.lanes i) }
+{
+    let square = x * x;
+    let fourth = square * square;
+    let lower = square.linear(0.041666666666654695, -0.49999999999999994);
+    let upper = fourth.mul_add(
+        reals(-2.7518477437507335e-7),
+        square.linear(2.48015603127515e-5, -0.0013888888880327474),
+    );
+    square.mul_add(fourth.mul_add(upper, lower), reals(1.0))
 }
 
-arithmetic! {
-    Add add for Reals: specs::Numbers::Elementary::Models::Four::AreSums;
-    Sub sub for Reals: specs::Numbers::Elementary::Models::Four::AreDifferences;
-    Mul mul for Reals: specs::Numbers::Elementary::Models::Four::AreProducts;
-    Div div for Reals: specs::Numbers::Elementary::Models::Four::AreQuotients;
-    Add add for Words: specs::Numbers::Elementary::Models::Four::AreWrappedSums;
-    BitAnd bitand for Words: specs::Numbers::Elementary::Models::Four::AreMasked;
-}
-
-impl Shl<u64> for Words {
-    type Output = Words;
-
-    ghost gives = { λ a amount result. Each λ i. word result.lanes i ≡ specs.simd.u64.shl (word a.lanes i) amount };
-
-    #[inline]
-    fn shl(self, amount: u64) -> Words {
-        Words {
-            lanes: self.lanes << Simd::splat(amount),
-        }
+/// The sine of the angle's size plus `more` steps, or `small` where the angle is small.
+#[inline(always)]
+fn unless_small(x: Reals, more: Words, small: Reals) -> (Reals, u64)
+    ensures {
+        Marks result.1 λ i.
+            real result.0.lanes i ≡ specs.four.unless_small (lane x.lanes i) (word more.lanes i) (real small.lanes i)
     }
+{
+    let (size, limit) = (x.abs(), reals(MaybeNan::new(SMALL)));
+    let smalls = size.where_below(limit);
+    if smalls == 0b1111 {
+        return (small, smalls);
+    }
+
+    // A huge angle needs more of pi.
+    let moderate = size.where_below(reals(1e8));
+    if is_few(moderate) {
+        return (x, 0);
+    }
+
+    let shifted = size.linear(20.371832715762604, WHOLE);
+    let back = reals(WHOLE) - shifted;
+    let high = back.mul_add(reals(0.04908738521234052), size);
+
+    // So does one that is close to a quarter turn.
+    let steps = shifted.to_bits();
+    let usual = moderate & where_apart(smalls, steps, high);
+    if usual == 0 {
+        return (x, 0);
+    }
+
+    let large = sine(steps + more, high, back * reals(1.9135106236677394e-18));
+    (limit.if_at_most(size, large, small), usual)
 }
 
-impl Shr<u64> for Words {
-    type Output = Words;
+/// A single lane is quicker alone.
+#[inline(always)]
+fn is_few(lanes: u64) -> bool {
+    lanes.count_ones() < 2
+}
 
-    ghost gives = { λ a amount result. Each λ i. word result.lanes i ≡ specs.simd.u64.shr (word a.lanes i) amount };
-
-    #[inline]
-    fn shr(self, amount: u64) -> Words {
-        Words {
-            lanes: self.lanes >> Simd::splat(amount),
-        }
+/// The angles that are small, or far from their mark, or whose mark is no quarter turn, which is 32 steps.
+#[inline(always)]
+fn where_apart(smalls: u64, steps: Words, rest: Reals) -> u64
+    ensures {
+        Marks result λ i. specs.four.is_apart (test_bit smalls i) (word steps.lanes i) (real rest.lanes i) ≡ true
     }
+{
+    let apart = reals(CLOSE).where_at_most(rest.abs()) | smalls;
+    if apart == 0b1111 {
+        return apart;
+    }
+    apart | words(0).where_below(steps << 59)
+}
+
+#[inline(always)]
+fn sine(steps: Words, high: Reals, low: Reals) -> Reals
+    ensures {
+        Each λ i.
+            real result.lanes i
+            ≡ specs.trig_model.rounded (specs.trig_model.sine (word steps.lanes i, (real high.lanes i, real low.lanes i)))
+    }
+{
+    let (a, b, c, d) = steps.parts();
+    let (a, b, c, d) = (mark(a), mark(b), mark(c), mark(d));
+    let sin_high = Reals::of(a.0.high, b.0.high, c.0.high, d.0.high);
+    let sin_low = Reals::of(a.0.low, b.0.low, c.0.low, d.0.low);
+    let cos_high = Reals::of(a.1.high, b.1.high, c.1.high, d.1.high);
+    let cos_low = Reals::of(a.1.low, b.1.low, c.1.low, d.1.low);
+
+    let r = high + low;
+    let (rough, square) = (high * high, r * r);
+    let even = square.mul_add(
+        rough.linear(-0.001388859117542567, 0.04166666665588282),
+        reals(-0.4999999999999989),
+    );
+    let odd = square.mul_add(
+        rough.linear(-0.0001984094056255432, 0.008333333332149286),
+        reals(-0.16666666666666655),
+    );
+    let (even, odd) = (square * even, (square * r).mul_add(odd, low));
+
+    let head = cos_high.mul_add(high, sin_high);
+    let lost = cos_high.mul_add(high, sin_high - head);
+    let lows = cos_low.mul_add(high, sin_low);
+    head + (cos_high.mul_add(odd, lost) + sin_high.mul_add(even, lows))
 }

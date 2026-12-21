@@ -3,9 +3,10 @@
 
 //= invalid: a bound doesn't hold
 
-trait A {}
+struct W<T>(T);
+unsafe impl Send for W<u8> {}
 fn g<T: Send>() {}
 fn main() -> u8 {
-    g::<Box<dyn A>>();
+    g::<W<u16>>();
     0
 }

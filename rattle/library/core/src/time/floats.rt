@@ -1,151 +1,171 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A `Duration` as a float of seconds.
+//! The operators of `Duration`, which panic where its checked methods give `None`.
 
 use super::Duration;
-use super::seconds::nearest;
-use crate::intrinsics::{choose_bits, rounding_cast};
-use crate::num::MaybeNan;
+use crate::iter::Sum;
+use crate::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
 
-/// No `Duration` has that many seconds.
-#[derive(Clone, Drop, PartialEq, Eq)]
-pub struct TryFromFloatSecsError {
-    is_negative: bool,
-}
+impl Add for Duration {
+    type Output = Duration;
 
-impl TryFromFloatSecsError {
-    /// If not, the number was too large or a NaN.
-    pub fn is_negative(&self) -> bool
-        ensures { result ≡ self.now.is_negative }
+    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos a + specs.duration.nanos b };
+
+    #[inline]
+    fn add(self, other: Duration) -> Duration
+        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos self + specs.duration.nanos other }
     {
-        self.is_negative
+        self.checked_add(other).expect("overflow in a Duration")
     }
 }
 
-#[inline]
-fn widen(x: f32) -> f64
-    ensures { specs.f64.forget_nan_bits result ≡ specs.f64.forget_nan_bits x }
-{
-    choose_bits(rounding_cast::<f32, MaybeNan<f64>>(x))
+impl AddAssign for Duration {
+    ghost gives = { λ a b after. specs.duration.nanos after ≡ specs.duration.nanos a + specs.duration.nanos b };
+
+    #[inline]
+    fn add_assign(&mut self, other: Duration)
+        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos self.old + specs.duration.nanos other }
+    {
+        *self = self.add(other);
+    }
 }
 
-impl Duration {
-    /// It rounds to the nearest nanosecond, and a tie to an even one.
+impl Sub for Duration {
+    type Output = Duration;
+
+    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos a - specs.duration.nanos b };
+
     #[inline]
-    pub fn try_from_secs_f64(secs: f64) -> Result<Duration, TryFromFloatSecsError>
-        ensures { specs.duration.IsIfSeconds secs result }
+    fn sub(self, other: Duration) -> Duration
+        panics_only_if { specs.duration.nanos self < specs.duration.nanos other }
     {
-        if 0.0 <= secs && secs < 18_446_744_073_709_551_616.0 {
-            Ok(nearest(secs))
-        } else {
-            Err(TryFromFloatSecsError {
-                is_negative: secs < 0.0,
-            })
+        self.checked_sub(other).expect("overflow in a Duration")
+    }
+}
+
+impl SubAssign for Duration {
+    ghost gives = { λ a b after. specs.duration.nanos after ≡ specs.duration.nanos a - specs.duration.nanos b };
+
+    #[inline]
+    fn sub_assign(&mut self, other: Duration)
+        panics_only_if { specs.duration.nanos self.old < specs.duration.nanos other }
+    {
+        *self = self.sub(other);
+    }
+}
+
+impl Mul<u32> for Duration {
+    type Output = Duration;
+
+    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos a * b };
+
+    #[inline]
+    fn mul(self, other: u32) -> Duration
+        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos self * other }
+    {
+        self.checked_mul(other).expect("overflow in a Duration")
+    }
+}
+
+impl MulAssign<u32> for Duration {
+    ghost gives = { λ a b after. specs.duration.nanos after ≡ specs.duration.nanos a * b };
+
+    #[inline]
+    fn mul_assign(&mut self, other: u32)
+        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos self.old * other }
+    {
+        *self = self.mul(other);
+    }
+}
+
+impl Div<u32> for Duration {
+    type Output = Duration;
+
+    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos a / b };
+
+    #[inline]
+    fn div(self, other: u32) -> Duration
+        panics_only_if { other ≡ 0 }
+    {
+        self.checked_div(other).expect("overflow in a Duration")
+    }
+}
+
+impl DivAssign<u32> for Duration {
+    ghost gives = { λ a b after. specs.duration.nanos after ≡ specs.duration.nanos a / b };
+
+    #[inline]
+    fn div_assign(&mut self, other: u32)
+        panics_only_if { other ≡ 0 }
+    {
+        *self = self.div(other);
+    }
+}
+
+impl Mul<Duration> for u32 {
+    type Output = Duration;
+
+    ghost gives = { λ a b result. specs.duration.nanos result ≡ specs.duration.nanos b * a };
+
+    #[inline]
+    fn mul(self, other: Duration) -> Duration
+        panics_only_if { 2 ^ 64 * 10 ^ 9 ≤ specs.duration.nanos other * self }
+    {
+        other.mul(self)
+    }
+}
+
+impl Sum for Duration {
+    ghost start_gives = { λ it. elim it [ Some start ↦ specs.duration.nanos start ≡ 0 | None ↦ ⊥ ] };
+    ghost step_gives = {
+        λ total term goes_on after.
+            (goes_on ≡ true) × (specs.duration.nanos after ≡ specs.duration.nanos total + specs.duration.nanos term)
+    };
+
+    #[partial]
+    fn sum<I: Iterator<Item = Duration> + Drop>(terms: I) -> Duration {
+        let mut sum = Duration::ZERO;
+        for term in terms {
+            sum = sum.checked_add(term).expect("overflow in a Duration");
         }
-    }
-
-    pub fn try_from_secs_f32(secs: f32) -> Result<Duration, TryFromFloatSecsError>
-        ensures { specs.duration.IsIfSeconds secs result }
-    {
-        Duration::try_from_secs_f64(widen(secs))
+        sum
     }
 
     #[inline]
-    pub fn from_secs_f64(secs: f64) -> Duration
-        ensures { specs.duration.IsOfSeconds secs result }
-        panics_only_if { specs.duration.has_seconds secs ≡ false }
-    {
-        Duration::try_from_secs_f64(secs).expect("the seconds are negative, too many or NaN")
-    }
-
-    pub fn as_secs_f64(&self) -> f64
-        ensures { specs.f64.forget_nan_bits result ≡ specs.duration.in_seconds specs.floats.binary64 self.now }
-    {
-        choose_bits(self.seconds_f64())
+    fn start_sum() -> Option<Duration> {
+        Some(Duration::ZERO)
     }
 
     #[inline]
-    fn seconds_f64(self) -> MaybeNan<f64>
-        ensures { result ≡ specs.duration.in_seconds specs.floats.binary64 self }
-    {
-        let nanos: MaybeNan<f64> = rounding_cast(self.subsec_nanos());
-        rounding_cast::<u64, MaybeNan<f64>>(self.secs) + nanos / 1e9
+    #[partial]
+    fn sum_one(so_far: &mut Duration, term: Duration) -> bool {
+        *so_far = so_far.add(term);
+        true
+    }
+}
+
+impl<'a> Sum<&'a Duration> for Duration {
+    ghost start_gives = { λ it. elim it [ Some start ↦ specs.duration.nanos start ≡ 0 | None ↦ ⊥ ] };
+    ghost step_gives = {
+        λ total term goes_on after.
+            (goes_on ≡ true) × (specs.duration.nanos after ≡ specs.duration.nanos total + specs.duration.nanos term.now)
+    };
+
+    #[partial]
+    fn sum<I: Iterator<Item = &'a Duration> + Drop>(terms: I) -> Duration {
+        terms.copied().sum()
     }
 
     #[inline]
-    fn nanos_f64(self) -> MaybeNan<f64>
-        ensures { result ≡ specs.duration.in_nanos specs.floats.binary64 self }
-    {
-        rounding_cast::<u64, MaybeNan<f64>>(self.secs) * 1e9 + rounding_cast(self.subsec_nanos())
-    }
-
-    pub fn mul_f64(self, factor: f64) -> Duration
-        ensures { specs.duration.IsOfSeconds (specs.duration.times self factor) result }
-        panics_only_if { specs.duration.has_seconds (specs.duration.times self factor) ≡ false }
-    {
-        Duration::from_secs_f64(choose_bits(self.seconds_f64() * MaybeNan::new(factor)))
-    }
-
-    pub fn div_f64(self, divisor: f64) -> Duration
-        ensures { specs.duration.IsOfSeconds (specs.duration.over self divisor) result }
-        panics_only_if { specs.duration.has_seconds (specs.duration.over self divisor) ≡ false }
-    {
-        Duration::from_secs_f64(choose_bits(self.seconds_f64() / MaybeNan::new(divisor)))
-    }
-
-    pub fn div_duration_f64(self, other: Duration) -> f64
-        ensures { specs.f64.forget_nan_bits result ≡ specs.duration.ratio specs.floats.binary64 self other }
-    {
-        choose_bits(self.nanos_f64() / other.nanos_f64())
+    fn start_sum() -> Option<Duration> {
+        Some(Duration::ZERO)
     }
 
     #[inline]
-    pub fn from_secs_f32(secs: f32) -> Duration
-        ensures { specs.duration.IsOfSeconds secs result }
-        panics_only_if { specs.duration.has_seconds secs ≡ false }
-    {
-        Duration::try_from_secs_f32(secs).expect("the seconds are negative, too many or NaN")
-    }
-
-    pub fn as_secs_f32(&self) -> f32
-        ensures { specs.f64.forget_nan_bits result ≡ specs.duration.in_seconds specs.floats.binary32 self.now }
-    {
-        choose_bits(self.seconds_f32())
-    }
-
-    #[inline]
-    fn seconds_f32(self) -> MaybeNan<f32>
-        ensures { result ≡ specs.duration.in_seconds specs.floats.binary32 self }
-    {
-        let nanos: MaybeNan<f32> = rounding_cast(self.subsec_nanos());
-        rounding_cast::<u64, MaybeNan<f32>>(self.secs) + nanos / 1e9
-    }
-
-    #[inline]
-    fn nanos_f32(self) -> MaybeNan<f32>
-        ensures { result ≡ specs.duration.in_nanos specs.floats.binary32 self }
-    {
-        rounding_cast::<u64, MaybeNan<f32>>(self.secs) * 1e9 + rounding_cast(self.subsec_nanos())
-    }
-
-    pub fn mul_f32(self, factor: f32) -> Duration
-        ensures { specs.duration.IsOfSeconds (specs.duration.times self factor) result }
-        panics_only_if { specs.duration.has_seconds (specs.duration.times self factor) ≡ false }
-    {
-        self.mul_f64(widen(factor))
-    }
-
-    pub fn div_f32(self, divisor: f32) -> Duration
-        ensures { specs.duration.IsOfSeconds (specs.duration.over self divisor) result }
-        panics_only_if { specs.duration.has_seconds (specs.duration.over self divisor) ≡ false }
-    {
-        self.div_f64(widen(divisor))
-    }
-
-    pub fn div_duration_f32(self, other: Duration) -> f32
-        ensures { specs.f64.forget_nan_bits result ≡ specs.duration.ratio specs.floats.binary32 self other }
-    {
-        choose_bits(self.nanos_f32() / other.nanos_f32())
+    #[partial]
+    fn sum_one(so_far: &mut Duration, term: &'a Duration) -> bool {
+        *so_far = so_far.add(*term);
+        true
     }
 }

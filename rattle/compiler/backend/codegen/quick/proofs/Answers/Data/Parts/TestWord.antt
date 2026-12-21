@@ -2,143 +2,468 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod TestWord {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use min, ◌%◌, ◌-◌, ◌<◌, ◌^◌
+mod Variant {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Scalars use widened
-from Rattle.flat.specs.Internal.Types use is_signed
-from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, has_value, side_stays
-from Rattle.flat.specs.Lemmas.Fine.Parts use key_is_there
-from Rattle.flat.specs.Lemmas.Readers.Lookups.Branching use goes_by_branch
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use
-    of_scalar, scalar_side, signed_by_tag, tests_word
-from Rattle.flat.specs.Lemmas.Readers.Values.Digits use widened_is_word
-from Rattle.flat.specs.Lemmas.Readers.Values.Keys use tests_key, writes_flagged
-from Rattle.flat.specs.Tags.DataForm use the_tag as tag_of-data-Form
-from Rattle.flat_ir.specs.Lemmas.Numbers use by_width
+from Rattle.flat.specs.Internal.Aggregates use TakesPart
+from Rattle.flat.specs.Internal.Data use KeepsLists
+from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, has_value, refines_then, side_stays
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use same_lists, still_fit
+from Rattle.flat.specs.Lemmas.Readers.Values.Variants use
+    compared_width, counts_tags, has_one_variant, reads_tag, skips_untagged, still_read, sums_all,
+    sums_more, sums_none, sums_noted, tells_two_apart, untagged
+from Rattle.flat.types use builder-Builder as Builder, data-Form as Form, data-Lowerer as Lowerer
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from RattleLemmas.Proofs.Rules use bounds
-from RattleLists.Cases use by_test
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.LargeLoops as loops
+from Rattle.x64_backend.specs.Places use run_from
+from RattleLemmas.Proofs.Rules use bounds as rules
 from native.Bool use eqb
-from std.Bool use cond, false
+from native.Nat use pow-le-pow_right
+from std.Bool use cond, false, not
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, ◌∙◌, ◌≡◌
+from std.Option use get_or
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub data-parts-test_word-plain_key-word-requires :
-    goal.data-parts-test_word-plain_key-word-requires-goal
-data-parts-test_word-plain_key-word-requires known = grind_qf
+lists_stay :
+    {old new : Lowerer} (b : Builder) → KeepsLists old new → KeepsLists old (record new { b = b })
+lists_stay _ lists = record {
+  fields = lists.fields;
+  arguments = lists.arguments;
+  outgoing = lists.outgoing;
+}
 
-pub data-parts-test_word-constant-key-requires :
-    goal.data-parts-test_word-constant-key-requires-goal
-data-parts-test_word-constant-key-requires known = grind_qf
+pub data-parts-variant-constant-requires : goal.data-parts-variant-constant-requires-goal
+data-parts-variant-constant-requires known = grind_qf
 
-pub data-parts-test_word-branch-requires : goal.data-parts-test_word-branch-requires-goal
-data-parts-test_word-branch-requires known = search bounds
-
-pub data-parts-test_word-returns-clause-meaning :
-    goal.data-parts-test_word-returns-clause-meaning-goal
-data-parts-test_word-returns-clause-meaning known = bridge.but known.args.l.new (
+pub data-parts-variant-returns-then-size-eq0-clause-meaning :
+    goal.data-parts-variant-returns-then-size-eq0-clause-meaning-goal
+data-parts-variant-returns-then-size-eq0-clause-meaning known = bridge.but known.args.l.new (
     simp known.end-l
       (record {
-        was_supported = λ is_so. grind_qf only is_so;
-        claim = λ is_so fit (there, is_type) can exists.
-            let form = known.requires.1.1 in
-            let is_word = tests_word _ form can in
+        was_supported = λ is_so. is_so;
+        claim = λ _ fit _.
             let l = known.args.l.old in
-            let tested = known.args.tested in
-            let ty = tested.ty in
-            let key = known.args.key in
-            let is_last = known.args.is_last in
-            let first = known.borrow-constant.new in
-            let fits = (of_scalar ty.form ty.size form).width is_type in
-            let whole : min ty.size 8 ≡ ty.size = grind_qf only fits in
-            let width : known.width-width.result ≡ ty.size =
-              known.width-width.ensures.value ∙ whole in
-            let (small, low) : (key < 256 ^ ty.size) × (key % 18446744073709551616 ≡ key) =
-              by_width
-                (λ size.
-                  known.mask.result ≡ 256 ^ min size 8 - 1
-                  → (key < 256 ^ size) × (key % 18446744073709551616 ≡ key))
-                (λ mask. grind_qf only (mask, is_so)) (λ mask. grind_qf only (mask, is_so))
-                (λ mask. grind_qf only (mask, is_so)) (λ mask. grind_qf only (mask, is_so)) ty.size
-                fits (rw width at known.mask.ensures.value) in
-            let extends =
-              rw (width, low,
-                  let said : known.eq.result ≡ (
-                          eqb (tag_of-data-Form known.args.tested.ty.form) 2) =
-                      grind_qf only known.eq.ensures.value in
-                    said,
-                  signed_by_tag ty.form)
-                at known.extended-bits.ensures in
-            let bits : known.extended-bits.result ≡ widened ty key =
-              by_test (is_signed ty.form) (λ signed. rw signed (extends.signed signed fits))
-                λ unsigned. rw unsigned (rw whole at (extends.unsigned unsigned)) in
-            let chosen : (known.if-is_last.value-field-0 ≡ cond is_last 5 4)
-                × (known.if-is_last.value-field-1 ≡ cond is_last known.args.next known.args.taken) =
-              elim known.if-is_last.branch [
-                | inl way ↦ (way.value-field-0-is ∙ rw way.if-is_last.is,
-                    way.value-field-1-is ∙ rw way.if-is_last.is)
-                | inr way ↦ (way.value-field-0-is ∙ rw way.if-is_last.is,
-                    way.value-field-1-is ∙ rw way.if-is_last.is)
-              ] in
             let made =
-              ((simp known.end-l at
-                  (bridge.beside known.args.l.new known.constant-key.ensures.fine)).0)
+              ((simp known.end-l at (bridge.beside known.args.l.new known.constant.ensures.fine)).0)
                 fit.1 in
-            let finds =
-              (((simp known.end-l at
-                  (bridge.beside known.args.l.new known.constant-key.ensures.meaning)).0)
-                (has_value l.b 0 (any_side l.b fit.1 false).is_there)).0 in
-            let own = rw is_word at (scalar_side l tested form there) in
-            let plainly = known.plain_key-word.result in
-            let is_plain =
-              rw (known.max.ensures.value, width, bits) at
-                ((simp known.end-l at
-                  (bridge.beside known.args.l.new known.plain_key-word.ensures.meaning)).0) in
-            let (word, wide, short) =
-              key_is_there l.b tested.at _ _ plainly (fit.1, own)
-                (grind_qf only fits, widened_is_word ty key fits) is_plain in
-            let side = side_stays made.0 word in
-            let branches = rw (chosen.0, chosen.1) at known.branch.ensures in
-            let (reach, forks) =
-              goes_by_branch (record l { b = first }) _ _ _ _ known.borrow-branch.new _
-                (branches.meaning (has_value first _ side.is_there)
-                  (has_value first _ made.1.is_there))
-                (λ fine. branches.fine fine (record {
-                  is_condition = grind_qf only;
-                  sides = inl ((side, made.1),
-                      elim wide [
-                        | inl is_wide ↦ inl is_wide
-                        | inr byte ↦ inr (byte,
-                            (simp known.end-l at (
-                              bridge.beside known.args.l.new
-                                known.constant-key.ensures.bits.0)).0)
-                      ]);
-                }),
-                  rw finds.0 exists) in
-            (record { fields = refl; arguments = refl; outgoing = refl },
-              λ is. rw finds.0 at (reach is),
-              writes_flagged _ (grind_qf only is_so) (
-                tests_key l first known.borrow-branch.new tested key known.constant-key.result _
-                  is_last plainly (there, is_type) (form, is_word) (small, exists) (is_plain,
-                    has_value l.b _ own.is_there, word.is_there.0, grind_qf only wide, short)
-                  (finds, made) forks));
+            (same_lists l _ _, made.1,
+              has_one_variant known.args.shape.now l known.args.whole known.borrow-constant.new
+                known.only_variant.result _
+                (sym (rw known.tag.ensures.value at known.size.ensures.value)
+                    ∙ known.if-size-eq0.is,
+                  known.only_variant.range)
+                known.only_variant.ensures.value
+                ((((simp known.end-l at
+                      (bridge.beside known.args.l.new known.constant.ensures.meaning)).0)
+                    (has_value l.b 0 (any_side l.b fit.1 false).is_there)).0,
+                  made));
       },
         refl))
 
-pub data-parts-test_word-returns-clause-exists :
-    goal.data-parts-test_word-returns-clause-exists-goal
-data-parts-test_word-returns-clause-exists known = rw known.end-l (
-    grind_qf only (known.requires, known.width-width.ensures.value, known.mask.ensures.value,
-      known.eq.ensures.value, known.constant-key.ensures.exists, known.max.ensures.value,
-      known.branch.ensures.exists))
+pub data-parts-variant-returns-then-size-eq0-clause-exists :
+    goal.data-parts-variant-returns-then-size-eq0-clause-exists-goal
+data-parts-variant-returns-then-size-eq0-clause-exists known = rw known.end-l (
+    grind_qf only (known.requires, known.tag.ensures.value, known.variant_count.ensures.value,
+      known.size.ensures.value, known.if-size-eq0.is, known.constant.ensures.exists))
 
-pub data-parts-test_word-returns-clause-flows : goal.data-parts-test_word-returns-clause-flows-goal
-data-parts-test_word-returns-clause-flows known = rw known.end-l λ flow (to_taken, to_next) was.
-    known.branch.ensures.flows flow
-      (elim known.if-is_last.branch [
-        | inl way ↦ rw way.value-field-1-is to_next
-        | inr way ↦ rw way.value-field-1-is to_taken
-      ])
-      (known.constant-key.ensures.flows flow was)
+pub data-parts-variant-returns-then-not-is_readable-clause-exists :
+    goal.data-parts-variant-returns-then-not-is_readable-clause-exists-goal
+data-parts-variant-returns-then-not-is_readable-clause-exists known = grind_qf
+
+pub data-parts-variant-returns-then-is_too_long-clause-exists :
+    goal.data-parts-variant-returns-then-is_too_long-clause-exists-goal
+data-parts-variant-returns-then-is_too_long-clause-exists known = grind_qf
+
+pub data-parts-variant-part-requires : goal.data-parts-variant-part-requires-goal
+data-parts-variant-part-requires known = grind_qf
+
+pub data-parts-variant-count_tags-requires : goal.data-parts-variant-count_tags-requires-goal
+data-parts-variant-count_tags-requires known = grind_qf
+
+pub data-parts-variant-returns-in-Some-clause-meaning :
+    goal.data-parts-variant-returns-in-Some-clause-meaning-goal
+data-parts-variant-returns-in-Some-clause-meaning known =
+    let shape = known.args.shape.now in
+    let (near, fits) =
+      rw known.tag.ensures.value at
+        ((rw known.if-not-is_readable.is at known.is_readable.ensures.value) refl) in
+    let size : known.low.result ≡ shape.tag.size =
+      grind_qf only
+        (rw (known.size-2.ensures.value, known.tag.ensures.value) at known.low.ensures.value,
+          fits) in
+    let offset : known.low-2.result ≡ shape.tag.offset =
+      omega only
+        (rw (known.offset.ensures.value, known.tag.ensures.value) at known.low-2.ensures.value,
+          near) in
+    let reads = reads_tag shape known.args.l.old known.args.whole known.part.result fits (
+      subst
+        (λ (both : ℕ × ℕ).
+          TakesPart known.args.l.old known.borrow-part.new known.args.whole both.1
+            (record { form = Form.Unsigned; size = both.0 }) known.part.result)
+        (λ i. (size i, offset i))
+        ((simp known.end-l at (bridge.beside known.args.l.new known.part.ensures.meaning)).0)) in
+    bridge.but known.args.l.new (
+      simp known.end-l
+        (record {
+          was_supported = reads.was_supported;
+          claim = λ is_so fit there.
+              let (lists, read) = reads.claim is_so fit there in
+              let is_size : known.width-2.result ≡ shape.tag.size =
+                grind_qf only (known.width-2.ensures.value, size, fits) in
+              let (enough, short, is_run) =
+                (rw known.in-Some.is at known.run_of.ensures.value)
+                  (grind_qf only (is_size, fits)) in
+              let (side, finds) =
+                counts_tags shape known.args.l.old known.args.whole _ known.borrow-count_tags.new _
+                  (run_from known.in-Some.field-0.0) _ ((still_fit read.runs.writes fit).1, read)
+                  (pow-le-pow_right {n = 256} (omega only) (omega only (enough, is_size))) is_run
+                  (rw (← known.untagged.ensures.value)
+                    (known.count_tags.ensures.meaning (short, is_run.fits.0))) in
+              (lists_stay _ lists, side, finds);
+        },
+          refl))
+
+pub data-parts-variant-returns-in-Some-clause-exists :
+    goal.data-parts-variant-returns-in-Some-clause-exists-goal
+data-parts-variant-returns-in-Some-clause-exists known =
+    rw known.end-l (grind_qf only (known.part.ensures.exists.0, known.count_tags.ensures.exists))
+
+pub data-parts-variant-constant-found-requires :
+    goal.data-parts-variant-constant-found-requires-goal
+data-parts-variant-constant-found-requires known = grind_qf
+
+pub data-parts-variant-loop-variant-init : goal.data-parts-variant-loop-variant-init-goal
+data-parts-variant-loop-variant-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = record {
+    meaning =
+        let shape = known.args.shape.now in
+        let (near, fits) =
+          rw known.tag.ensures.value at
+            ((rw known.if-not-is_readable.is at known.is_readable.ensures.value) refl) in
+        let size : known.low.result ≡ shape.tag.size =
+          grind_qf only
+            (rw (known.size-2.ensures.value, known.tag.ensures.value) at known.low.ensures.value,
+              fits) in
+        let offset : known.low-2.result ≡ shape.tag.offset =
+          omega only
+            (rw (known.offset.ensures.value, known.tag.ensures.value) at known.low-2.ensures.value,
+              near) in
+        let reads = reads_tag shape known.args.l.old known.args.whole known.part.result fits (
+          subst
+            (λ (both : ℕ × ℕ).
+              TakesPart known.args.l.old known.borrow-part.new known.args.whole both.1
+                (record { form = Form.Unsigned; size = both.0 }) known.part.result)
+            (λ i. (size i, offset i)) known.part.ensures.meaning) in
+        record {
+          was_supported = reads.was_supported;
+          claim = λ is_so fit there.
+              let (lists, read) = reads.claim is_so fit there in
+              let fine = (still_fit read.runs.writes fit).1 in
+              let b = known.borrow-part.new.b in
+              let chosen : known.unwrap_or.result ≡ get_or known.untagged-2.result
+                    known.variant_count.result =
+                grind_qf only known.unwrap_or.ensures.chooses in
+              let start =
+                rw (known.untagged-2.ensures.value, known.variant_count.ensures.value) at chosen in
+              (lists_stay _ lists,
+                sums_none shape known.args.l.old known.args.whole _ known.borrow-constant-2.new _
+                  (rw start at known.unwrap_or.range) read
+                  (rw (known.otherwise.is, start) at
+                      (known.constant-found.ensures.meaning
+                        (has_value b 0 (any_side b fine false).is_there)).0,
+                    known.constant-found.ensures.fine fine));
+        };
+    flows = search rules;
+    exists = grind_qf only (known.part.ensures.exists.0, known.part.ensures.scalar refl,
+        known.constant-found.ensures.exists);
+  };
+}
+
+pub data-parts-variant-loop-variant-preserved : goal.data-parts-variant-loop-variant-preserved-goal
+data-parts-variant-loop-variant-preserved known =
+    let variant-loop = known.loop-variant.invariant in
+    let variant-holds = variant-loop.holds in
+    loops.ranged_at (known.loop-variant.variant + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds = bridge.but known.otherwise.result (
+          simp known.otherwise.is
+            (record {
+              meaning = record {
+                was_supported =
+                    ((simp known.otherwise.is at
+                      (bridge.beside known.otherwise.result variant-holds)).0
+                    ).meaning.was_supported;
+                claim = λ is_so fit there.
+                    let (lists, sums) =
+                      ((simp known.otherwise.is at
+                        (bridge.beside known.otherwise.result variant-holds)).0
+                      ).meaning.claim
+                        is_so fit there in
+                    (lists,
+                      skips_untagged known.args.shape.now known.args.l.old known.args.whole _
+                        known.loop-variant.variant
+                        (sym (
+                          rw known.in-None-tag_of_variant.is at
+                            known.tag_of_variant-number.ensures.value))
+                        sums);
+              };
+              flows = search rules;
+              exists =
+                  ((simp known.otherwise.is at
+                    (bridge.beside known.otherwise.result variant-holds)).0
+                  ).exists;
+            },
+              refl));
+    })
+
+pub data-parts-variant-constant-number-requires :
+    goal.data-parts-variant-constant-number-requires-goal
+data-parts-variant-constant-number-requires known = search rules
+
+pub data-parts-variant-compare-requires : goal.data-parts-variant-compare-requires-goal
+data-parts-variant-compare-requires known = search rules
+
+pub data-parts-variant-returns-then-count-eq2-clause-meaning :
+    goal.data-parts-variant-returns-then-count-eq2-clause-meaning-goal
+data-parts-variant-returns-then-count-eq2-clause-meaning known =
+    let variant-loop = known.loop-variant.invariant in
+    let variant-holds = variant-loop.holds in
+    bridge.but known.otherwise.result (
+      simp (known.otherwise.is, known.end-l)
+        (record {
+          was_supported =
+              ((simp (known.otherwise.is, known.end-l) at
+                (bridge.beside known.otherwise.result variant-holds)).0
+              ).meaning.was_supported;
+          claim = λ is_so fit there.
+              let shape = known.args.shape.now in
+              let tag = known.tag.ensures.value in
+              let fits =
+                rw tag at
+                  ((rw known.if-not-is_readable.is at known.is_readable.ensures.value) refl).1 in
+              let wide =
+                compared_width shape.tag.size _ _ _ fits
+                  (rw (← tag) (rw known.size-2.ensures.value at known.low.ensures.value),
+                    known.width.ensures.value, known.max.ensures.value) in
+              let (lists, sums) =
+                ((simp (known.otherwise.is, known.end-l) at
+                  (bridge.beside known.otherwise.result variant-holds)).0
+                ).meaning.claim
+                  is_so fit there in
+              let l = record known.args.l.old {
+                b = known.loop-variant.l-b;
+                words = known.borrow-part.new.words;
+                arguments = known.borrow-part.new.arguments;
+                outgoing = known.borrow-part.new.outgoing;
+                result = known.borrow-part.new.result;
+                result_address = known.borrow-part.new.result_address;
+                inner = known.borrow-part.new.inner;
+                is_supported = known.borrow-part.new.is_supported;
+                fields = known.borrow-part.new.fields;
+              } in
+              let variant = known.loop-variant.variant in
+              let fine = (still_fit sums.runs.writes fit).1 in
+              let key = known.constant-number.ensures.fine fine in
+              let word = side_stays key.0 sums.are_words.0 in
+              let two = sym known.variant_count.ensures.value ∙ known.if-count-eq2.is in
+              let how : (known).if-variant-eq1.value ≡ cond (not (eqb variant 1)) 5 4 =
+                elim (known).if-variant-eq1.branch [
+                  | inl v11 ↦ grind_qf only (v11.value-is, v11.if-variant-eq1.is)
+                  | inr v11 ↦ grind_qf only (v11.value-is, v11.if-variant-eq1.is)
+                ] in
+              let compares = rw how at known.compare.ensures in
+              let made = compares.fine key.0.are_fine (record {
+                is_condition = grind_qf only;
+                sides = inl ((word, key.1), inl (grind_qf only wide.0));
+              }) in
+              (lists_stay _ lists, made.1,
+                tells_two_apart shape known.args.l.old known.args.whole _
+                  known.borrow-constant-3.new known.borrow-compare.new variant
+                  known.in-Some-tag_of_variant.field-0 _ _ _ (not (eqb variant 1))
+                  (two, omega only (known.loop-variant-test.is, known.if-count-eq2.is), refl)
+                  (sym (
+                      rw known.in-Some-tag_of_variant.is at
+                        known.tag_of_variant-number.ensures.value),
+                    assumption)
+                  wide (still_read shape known.args.l.old known.args.whole _ sums)
+                  ((known.constant-number.ensures.meaning
+                      (has_value l.b 0 (any_side l.b fine false).is_there)).0,
+                    key)
+                  ((compares.meaning (has_value known.borrow-constant-3.new _ word.is_there)
+                      (has_value known.borrow-constant-3.new _ key.1.is_there)).0,
+                    made));
+        },
+          refl))
+
+pub data-parts-variant-returns-then-count-eq2-clause-exists :
+    goal.data-parts-variant-returns-then-count-eq2-clause-exists-goal
+data-parts-variant-returns-then-count-eq2-clause-exists known =
+    let variant-loop = known.loop-variant.invariant in
+    let variant-holds = variant-loop.holds in
+    bridge.but known.otherwise.result (
+      simp (known.otherwise.is, known.end-l)
+        (grind (usual,
+            ((simp (known.otherwise.is, known.end-l) at
+                (bridge.beside known.otherwise.result variant-holds)).0
+              ).exists),
+          refl))
+
+pub data-parts-variant-equals-matches-requires :
+    goal.data-parts-variant-equals-matches-requires-goal
+data-parts-variant-equals-matches-requires known = search rules
+
+pub data-parts-variant-constant-own-requires : goal.data-parts-variant-constant-own-requires-goal
+data-parts-variant-constant-own-requires known = search rules
+
+pub data-parts-variant-select-found-requires : goal.data-parts-variant-select-found-requires-goal
+data-parts-variant-select-found-requires known = search rules
+
+pub data-parts-variant-loop-variant-preserved-2 :
+    goal.data-parts-variant-loop-variant-preserved-2-goal
+data-parts-variant-loop-variant-preserved-2 known =
+    let variant-loop = known.loop-variant.invariant in
+    let variant-holds = variant-loop.holds in
+    loops.ranged_at (known.loop-variant.variant + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds = bridge.but known.otherwise.result (
+          simp known.otherwise.is
+            (record {
+              meaning = record {
+                was_supported =
+                    ((simp known.otherwise.is at
+                      (bridge.beside known.otherwise.result variant-holds)).0
+                    ).meaning.was_supported;
+                claim = λ is_so fit there.
+                    let shape = known.args.shape.now in
+                    let tag = known.tag.ensures.value in
+                    let fits =
+                      rw tag at
+                        ((rw known.if-not-is_readable.is at known.is_readable.ensures.value)
+                          refl).1 in
+                    let wide =
+                      compared_width shape.tag.size _ _ _ fits
+                        (rw (← tag) (rw known.size-2.ensures.value at known.low.ensures.value),
+                          known.width.ensures.value, known.max.ensures.value) in
+                    let (lists, sums) =
+                      ((simp known.otherwise.is at
+                        (bridge.beside known.otherwise.result variant-holds)).0
+                      ).meaning.claim
+                        is_so fit there in
+                    let l = record known.args.l.old {
+                      b = known.loop-variant.l-b;
+                      words = known.borrow-part.new.words;
+                      arguments = known.borrow-part.new.arguments;
+                      outgoing = known.borrow-part.new.outgoing;
+                      result = known.borrow-part.new.result;
+                      result_address = known.borrow-part.new.result_address;
+                      inner = known.borrow-part.new.inner;
+                      is_supported = known.borrow-part.new.is_supported;
+                      fields = known.borrow-part.new.fields;
+                    } in
+                    let variant = known.loop-variant.variant in
+                    let fine = (still_fit sums.runs.writes fit).1 in
+                    let first = known.borrow-constant-3.new in
+                    let second = known.borrow-equals.new in
+                    let third = known.borrow-constant-4.new in
+                    let key = known.constant-number.ensures.fine fine in
+                    let word = side_stays key.0 sums.are_words.0 in
+                    let matches = known.equals-matches.ensures.fine key.0.are_fine (record {
+                      is_condition = omega only;
+                      sides = inl ((word, key.1), inl (grind_qf only wide.0));
+                    }) in
+                    let own = known.constant-own.ensures.fine matches.0.are_fine in
+                    let found =
+                      side_stays (refines_then (refines_then key.0 matches.0) own.0)
+                        sums.are_words.1 in
+                    (lists_stay _ lists,
+                      sums_more shape known.args.l.old known.args.whole _ first second third
+                        known.borrow-select.new _ variant known.in-Some-tag_of_variant.field-0 _ _ _
+                        _ _ (omega only (known.loop-variant-test.is, known.variant_count.range))
+                        (sym (
+                            rw known.in-Some-tag_of_variant.is at
+                              known.tag_of_variant-number.ensures.value),
+                          assumption)
+                        wide sums
+                        ((known.constant-number.ensures.meaning
+                            (has_value l.b 0 (any_side l.b fine false).is_there)).0,
+                          key)
+                        ((known.equals-matches.ensures.meaning (has_value first _ word.is_there)
+                            (has_value first _ key.1.is_there)).0,
+                          matches)
+                        ((known.constant-own.ensures.meaning (
+                            has_value second 0
+                              (any_side second matches.0.are_fine false).is_there)).0,
+                          own)
+                        (known.select-found.ensures.meaning,
+                          has_value third 0 (any_side third own.0.are_fine false).is_there,
+                          known.select-found.ensures.fine own.0.are_fine
+                            (side_stays own.0 matches.1, (own.1, found))));
+              };
+              flows = λ flow was. known.select-found.ensures.flows flow (
+                  known.constant-own.ensures.flows flow (
+                    known.equals-matches.ensures.flows flow (
+                      known.constant-number.ensures.flows flow (
+                        ((simp known.otherwise.is at
+                          (bridge.beside known.otherwise.result variant-holds)).0
+                        ).flows
+                          flow was))));
+              exists =
+                  grind_qf only
+                    (((simp known.otherwise.is at
+                          (bridge.beside known.otherwise.result variant-holds)).0
+                        ).exists,
+                      known.constant-number.ensures.exists, known.equals-matches.ensures.exists,
+                      known.constant-own.ensures.exists, known.select-found.ensures.exists);
+            },
+              refl));
+    })
+
+pub data-parts-variant-note-requires : goal.data-parts-variant-note-requires-goal
+data-parts-variant-note-requires known = search rules
+
+pub data-parts-variant-returns-clause-meaning : goal.data-parts-variant-returns-clause-meaning-goal
+data-parts-variant-returns-clause-meaning known =
+    let variant-loop = known.loop-variant.invariant in
+    let variant-holds = variant-loop.holds in
+    bridge.but known.otherwise.result (
+      simp (known.otherwise.is, known.end-l)
+        (rw known.note.ensures.keeps (record {
+          was_supported =
+              ((simp (known.otherwise.is, known.end-l) at
+                (bridge.beside known.otherwise.result variant-holds)).0
+              ).meaning.was_supported;
+          claim = λ is_so fit there.
+              let (lists, sums) =
+                ((simp (known.otherwise.is, known.end-l) at
+                  (bridge.beside known.otherwise.result variant-holds)).0
+                ).meaning.claim
+                  is_so fit there in
+              let noted =
+                sums_noted known.args.shape.now known.args.l.old known.args.whole _
+                  known.borrow-note.new.links (still_fit sums.runs.writes fit).1 sums in
+              (lists_stay _ lists, noted.are_words.1,
+                sums_all known.args.shape.now known.args.l.old known.args.whole _
+                  known.loop-variant.variant
+                  (omega only (known.loop-variant-test.is, known.variant_count.ensures.value))
+                  noted);
+        }),
+          refl))
+
+pub data-parts-variant-returns-clause-exists : goal.data-parts-variant-returns-clause-exists-goal
+data-parts-variant-returns-clause-exists known =
+    let variant-loop = known.loop-variant.invariant in
+    let variant-holds = variant-loop.holds in
+    bridge.but known.otherwise.result (
+      simp (known.otherwise.is, known.end-l)
+        (grind_qf only
+            (((simp (known.otherwise.is, known.end-l) at
+                  (bridge.beside known.otherwise.result variant-holds)).0
+                ).exists,
+              known.note.ensures.exists, known.note.ensures.keeps),
+          refl))

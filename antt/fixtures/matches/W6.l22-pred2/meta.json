@@ -1,18 +1,11 @@
-{
- "functions": [
-  "down",
-  "pred'"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "7.5 case 2",
-  "7.7",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/l22-pred2/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Le', lrefl, lstep
+
+abbrev pub down : {m n : ℕ} → Le' (suc m) n → Le' m n
+down lrefl = lstep lrefl
+down (lstep p) = lstep (down p)
+abbrev pub pred' : {m n : ℕ} → Le' (suc m) (suc n) → Le' m n
+pred' lrefl = lrefl
+pred' (lstep p) = down p

@@ -2,44 +2,93 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod OnLanes {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Ordered {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Lanes use has_whole
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Long use adds_lanes
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Long use
+    then_on_it, then_with_first, then_with_second, turned
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from RattleLemmas.Proofs.Rules use bounds
+from std.Bool use false
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub lanes-on_lanes-lanes-requires : goal.lanes-on_lanes-lanes-requires-goal
-lanes-on_lanes-lanes-requires known = grind_qf
+pub lanes-ordered-on_lanes-requires : goal.lanes-ordered-on_lanes-requires-goal
+lanes-ordered-on_lanes-requires known = grind_qf
 
-pub lanes-on_lanes-returns-clause-meaning : goal.lanes-on_lanes-returns-clause-meaning-goal
-lanes-on_lanes-returns-clause-meaning known = elim known.if-has_lanes.branch [
-  | inl way ↦
-      let has = sym known.has_lanes.ensures.value ∙ way.if-has_lanes.is in
-      let (by, found) = has_whole known.args.code known.args.width has in
-      bridge.but known.args.l.new (
-        simp (way.end-l, way.value-is)
-          (record {
-            was_supported = λ is_so. is_so;
-            claim = λ _ fit (left, right).
-                adds_lanes known.args.l.old _ _
-                  (((simp (way.end-l, way.value-is) at
-                      (bridge.beside known.args.l.new way.lanes.ensures.fine)).0)
-                    fit.1 (left, right, has))
-                  _ _ _ _ by
-                  ((simp (way.end-l, way.value-is) at
-                    (bridge.beside known.args.l.new way.lanes.ensures.meaning)).0)
-                  found;
-          },
-            refl))
-  | inr way ↦ grind_qf
+pub lanes-ordered-on_lanes-below-requires : goal.lanes-ordered-on_lanes-below-requires-goal
+lanes-ordered-on_lanes-below-requires known = grind_qf
+
+pub lanes-ordered-flipped-requires : goal.lanes-ordered-flipped-requires-goal
+lanes-ordered-flipped-requires known = grind_qf
+
+pub lanes-ordered-on_lanes-most-requires : goal.lanes-ordered-on_lanes-most-requires-goal
+lanes-ordered-on_lanes-most-requires known = grind_qf
+
+pub lanes-ordered-on_lanes-not_above-requires : goal.lanes-ordered-on_lanes-not_above-requires-goal
+lanes-ordered-on_lanes-not_above-requires known = grind_qf
+
+pub lanes-ordered-flipped-then-is_strict-requires :
+    goal.lanes-ordered-flipped-then-is_strict-requires-goal
+lanes-ordered-flipped-then-is_strict-requires known = grind_qf
+
+pub lanes-ordered-on_lanes-most-else-is_strict-requires :
+    goal.lanes-ordered-on_lanes-most-else-is_strict-requires-goal
+lanes-ordered-on_lanes-most-else-is_strict-requires known = grind_qf
+
+pub lanes-ordered-on_lanes-else-is_strict-requires :
+    goal.lanes-ordered-on_lanes-else-is_strict-requires-goal
+lanes-ordered-on_lanes-else-is_strict-requires known = grind_qf
+
+pub lanes-ordered-returns-clause-meaning : goal.lanes-ordered-returns-clause-meaning-goal
+lanes-ordered-returns-clause-meaning known = elim known.after-if-is_signed.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (rw (← known.is_signed.ensures.value, way.if-is_signed.is, way.if-is_strict.is,
+              ← known.width-width.ensures.value)
+            way.on_lanes.ensures.meaning,
+          refl))
+  | inr way ↦ elim way.if-is_signed-else-is_signed.branch [
+    | inl way_2 ↦
+        let signed =
+          sym way.is_signed-else-is_signed.ensures.value ∙ way_2.if-is_signed-else-is_signed.is in
+        let loose : known.args.is_strict ≡ false = grind_qf in
+        bridge.but (way.value-is 0) (
+          simp (way.value-is, way_2.value-is)
+            (rw (signed, loose, ← known.width-width.ensures.value)
+                (then_on_it (turned way_2.on_lanes-below.ensures.meaning)
+                  way_2.flipped.ensures.meaning),
+              refl))
+    | inr way_2 ↦ elim way_2.if-is_strict-else-is_signed.branch [
+      | inl way_3 ↦ bridge.but (way.value-is 0) (
+          simp (way.value-is, way_2.value-is, way_3.value-is)
+            (rw (← way.is_signed-else-is_signed.ensures.value, way_2.if-is_signed-else-is_signed.is,
+                  way_3.if-is_strict-else-is_signed.is, ← known.width-width.ensures.value)
+                (then_on_it
+                  (then_with_second way_3.on_lanes-most.ensures.meaning
+                    way_3.on_lanes-not_above.ensures.meaning)
+                  way_3.flipped-then-is_strict.ensures.meaning),
+              refl))
+      | inr way_3 ↦ bridge.but (way.value-is 0) (
+          simp (way.value-is, way_2.value-is, way_3.value-is)
+            (rw (← way.is_signed-else-is_signed.ensures.value, way_2.if-is_signed-else-is_signed.is,
+                  way_3.if-is_strict-else-is_signed.is, ← known.width-width.ensures.value)
+                (then_with_first way_3.on_lanes-most-else-is_strict.ensures.meaning
+                  way_3.on_lanes-else-is_strict.ensures.meaning),
+              refl))
+    ]
+  ]
 ]
 
-pub lanes-on_lanes-returns-clause-exists : goal.lanes-on_lanes-returns-clause-exists-goal
-lanes-on_lanes-returns-clause-exists known = elim known.if-has_lanes.branch [
-  | inl way ↦ grind_qf
-  | inr way ↦ grind_qf
+pub lanes-ordered-returns-clause-exists : goal.lanes-ordered-returns-clause-exists-goal
+lanes-ordered-returns-clause-exists known = elim known.after-if-is_signed.branch [
+  | inl way ↦ search bounds
+  | inr way ↦ elim way.if-is_signed-else-is_signed.branch [
+    | inl way_2 ↦ search bounds
+    | inr way_2 ↦ elim way_2.if-is_strict-else-is_signed.branch [
+      | inl way_3 ↦ search bounds
+      | inr way_3 ↦ search bounds
+    ]
+  ]
 ]

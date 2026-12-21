@@ -1,697 +1,833 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2024 Bingyu Xia. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Bingyu Xia
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cotangent and localization away
+-- # Extension of Scalars for Algebra Extensions
 --
--- Let `R → S → T` be algebras such that `T` is the localization of `S` away from one
--- element, where `S` is generated over `R` by `P : R [X] → S` with kernel `I` and
--- Q : S[Y] → T is the canonical `S`-presentation of `T` with kernel `K`.
--- Denote by `J` the kernel of the composition R[X,Y] → T.
+-- This file provides APIs for extending the base ring of an algebra extension
+-- `P : Algebra.Extension R S` to its own extension ring `P.Ring`. We introduce canonical maps and
+-- isomorphisms between the cotangent spaces and the first homology of naive cotangent complex
+-- associated with `Algebra.Extension.extend_scalars P` and `P`. We provide commutativity results of
+-- these maps and isomorphisms. In particular, we show the boundary map of the Jacobi-Zariski
+-- sequence of `R → P.Ring → S` coincides with `Algebra.Extension.cotangent_complex P` via a
+-- canonical isomorphism `Algebra.Extension.H1Cotangent.Equiv-Cotangent P`.
 --
--- This file proves J/J² ≅ T ⊗_S (I/I²) × K/K² as `T`-modules. For this we establish the exact
--- sequence:
--- ```
--- 0 → T ⊗_S (I/I²) → J/J² → K/K² → 0
--- ```
--- and use that K/K² is free, so the sequence splits. The first part of the file
--- shows the exactness on the left and the rest of the file deduces the exact sequence
--- and the splitting from the Jacobi Zariski sequence.
+-- ## Main definitions and results
 --
--- ## Main results
---
--- - `Algebra.Generators.lift_base_change-Injective_of_is_localization_away`: T ⊗_S (I/I²) → J/J² is
---   injective if `T` is the localization of `S` away from an element.
--- - `Algebra.Generators.cotangent_comp_localization_away_equiv`: J/J² ≅ T ⊗_S (I/I²) × K/K² as
---   `T`-modules.
+-- - `Algebra.Extension.extend_scalars`: Views an extension P of S over R as an extension of S over
+--   the ring of P.
+-- - `Algebra.Extension.to_extend_scalars`: The canonical homomorphism from `P` to
+--   `Algebra.Extension.extend_scalars P` induced by the identity map on the underlying extension
+--   rings.
+-- - `Algebra.Extension.cotangent_extend_scalars_equiv` : The linear equivalence between the
+--   cotangent spaces of `Algebra.Extension.extend_scalars P` and `P` induced by the identity map.
+-- - `Algebra.Extension.h1_cotangent_extend_scalars_equiv`: `Algebra.Extension.extend_scalars P` can
+--   be used to compute the first homology of the naive cotangent complex of `S` over `P.Ring`.
+-- - `Algebra.Extension.h1_cotangent_equiv_of_surjective`: If `R → P.Ring` is surjective, this is
+--   the linear isomorphism induced by `Algebra.Extension.h1_cotangent_ι`.
+-- - `Algebra.Extension.H1Cotangent.Equiv-Cotangent`: This is the linear equivalence between the
+--   first homology of the naive cotangent complex of `S` over `P.Ring` and
+--   `Algebra.Extension.Cotangent P` defined by the composition of the inverse of
+--   `Algebra.Extension.h1_cotangent_extend_scalars_equiv`,
+--   `Algebra.Extension.h1_cotangent_equiv_of_surjective` and
+--   `Algebra.Extension.cotangent_extend_scalars_equiv`.
+-- - `Algebra.Extension.cotangent_complex-comp-H1Cotangent-Equiv-Cotangent`,
+--   `Algebra.Extension.H1Cotangent.Equiv-Cotangent-comp-map`: commutativity results.
 
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
-from mathlib.Algebra.Algebra.Operations use Submodule-idem_semiring, Submodule-mul
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule
-from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra-add_comm_group, AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_ring,
-    AddMonoidAlgebra-comm_semiring, AddMonoidAlgebra-has_mul, AddMonoidAlgebra-non_assoc_semiring,
-    AddMonoidAlgebra-ring, AddMonoidAlgebra-semiring, AddMonoidAlgebra-zero
+use mathlib.Algebra.Algebra.Hom.AlgHom
+use mathlib.Algebra.Module.TransferInstance.AddEquiv
+from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra-coded
+from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
+use mathlib.Algebra.MvPolynomial.Basic.MvPolynomial
+use mathlib.Algebra.Ring.Defs.CommRing
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Basic.Unique.Unique
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Core.Subtype
 use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-use mathlib.Data.Set.Image.Set
-use mathlib.GroupTheory.MonoidLocalization.Away.Localization
-from mathlib.GroupTheory.OreLocalization.Basic use
-    OreLocalization-coded, OreLocalization-has_one, OreLocalization-is_scalar_tower_base
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+use mathlib.Data.Set.Defs.Set
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
 from mathlib.Instances.Parts.Ring use
-    basics, complete_lattices, direct_sums, finsupps, idempotent_semirings, pairs
-use mathlib.LinearAlgebra.Basis.Defs.Basis
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+    algebras, basics, linear_maps, rings, submodules, tensor_products
 use mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group, AddMonoid-to_add_zero_class,
-    AddMonoidHomClass-to_zero_hom_class, AddZeroClass-to_add_zero, AlgHom-coded, AlgHom-fun_like,
-    AlgHom-fun_like-coe, AlgHom-ring_hom_class, Algebra, Algebra-id, Algebra-to_module,
-    Algebra-to_smul, Algebra-to_smul_comm_class, CommMonoid-to_monoid, CommRing,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing,
     CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action, Finsupp-add_monoid,
-    Finsupp-add_zero_class, HasQuotient-Quotient-coded, Ideal-is_two_sided, IsScalarTower,
-    IsScalarTower-left, IsScalarTower-right, IsScalarTower-to_smul_comm_class, LinearEquiv-coded,
-    LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_monoid,
-    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
-    LinearMap-has_module, LinearMap-semilinear_map_class, Module-to_distrib_mul_action,
-    Monoid-to_mul_action, Monoid-to_npow, Monoid-to_semigroup, MonoidHomClass-to_one_hom_class,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MonoidWithZeroHomClass-to_zero_hom_class,
-    MulAction-to_semigroup_action, MulOneClass-to_mul_one, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-add_comm_monoid, NegZeroClass-to_zero,
-    NonAssocSemiring-to_mul_zero_one_class, Pi-Function-has_module, Pi-add_comm_monoid,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded,
-    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, RingHomCompTriple-ids, RingHomInvPair-ids,
-    Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule-coded,
-    Submodule-complete_lattice, Submodule-has_module, Submodule-partial_order, Submodule-set_like,
-    Submodule-set_like-sort, Submonoid-set_like, Submonoid-set_like-sort,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module,
-    TensorProduct-left_module, TensorProduct-smul_comm_class_left, algebra_map, algebra_map_smul,
-    distrib_of_semiring, map-mul, map-one, map-pow, map-sub, map-zero, mul-zero,
-    mul_zero_class_of_semiring, one-smul, smul-eq-mul, smul_comm_class_self, sq, sub_self, zero-add,
-    zero-mul, ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ◌⧸◌
+    DistribMulAction-to_mul_action, IsScalarTower, SMulCommClass, SMulZeroClass-to_smul,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, Submodule-add_comm_group,
+    TensorProduct-unique_right, algebra_map, ◌→ₐ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, dec, in_eq, obtain, out_eq, refl, subst, sym, ℕ, ∃, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌^ₙ◌, ◌•◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌≐◌, ◌≡◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, ap, dec, in_all, in_eq, in_refl, obtain, refl, sym, 𝟘, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, EquivLike-to_fun_like, Injective, SetLike-has_membership, le-sup_left,
-    le_refl, sup-le, sup_assoc, sup_of_le_left, （◌，◌）, ｛◌｝ˢ
+    Finsupp-coded, Injective, Quotient, Set, Surjective, Unique-subsingleton, ⊥ₒ
+from mathlib.RingTheory.Derivation.Basic use Derivation-fun_like-coe
+use mathlib.RingTheory.Extension as Up
 from mathlib.RingTheory.Extension.Basic use
     Algebra-Extension-Cotangent-add_comm_group, Algebra-Extension-Cotangent-coded,
     Algebra-Extension-Cotangent-has_module_base, Algebra-Extension-is_scalar_tower_cotangent
-use mathlib.RingTheory.Extension.Cotangent as Up
+from mathlib.RingTheory.Extension.Cotangent.Basic use
+    Algebra-Extension-H1Cotangent-add_comm_group, Algebra-Extension-H1Cotangent-coded,
+    Algebra-Extension-H1Cotangent-has_module
 use mathlib.RingTheory.Ideal.Maps.RingHom
-from mathlib.RingTheory.Ideal.Quotient.Defs use
-    Ideal-Quotient-comm_ring, Ideal-Quotient-one, Ideal-Quotient-ring, Ideal-has_quotient_ring
-from mathlib.RingTheory.Ideal.Quotient.Operations use
-    Ideal-Quotient-is_scalar_tower, Ideal-algebra_quotient
-from mathlib.RingTheory.Localization.BaseChange use
-    IsLocalization-tensor_product_is_localized_module
-from mathlib.RingTheory.Localization.Defs use Localization-is_localization
-from mathlib.RingTheory.OreLocalization.Basic use OreLocalization-add_comm_group
-from mathlib.RingTheory.OreLocalization.Ring use
-    OreLocalization-algebra, OreLocalization-comm_semiring
+from mathlib.RingTheory.Kaehler.Basic use
+    KaehlerDifferential-add_comm_group, KaehlerDifferential-coded, KaehlerDifferential-has_module
+use mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential
+mod AddMonoidAlgebra where
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
+      coeff_equiv, single, single_add_hom, single_zero_ring_hom
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
+      coeff_linear_equiv, lsingle
 
 pub mod Algebra where
-  pub from mathlib.RingTheory.Extension.Generators.Algebra use Generators
+  pub from mathlib.Algebra.Algebra.Basic.Algebra use to_smul_comm_class
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use id
+  pub from mathlib.Algebra.Algebra.Hom.Algebra use ext_id
+  pub from mathlib.RingTheory.Extension.Basic.Algebra use Extension
+  pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra use H1Cotangent
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+  unfoldable pub from mathlib.RingTheory.Extension.Basic.Algebra.Extension use
+      Cotangent as Extension-Cotangent
+  unfoldable pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.Extension use
+      H1Cotangent as Extension-H1Cotangent
 
   pub mod Extension where
     pub from mathlib.RingTheory.Extension.Basic.Algebra.Extension use
-        Cotangent, is_scalar_tower_cotangent
+        Hom, is_scalar_tower_cotangent, is_scalar_tower_ring, is_scalar_tower_ring_base,
+        ring_of_is_scalar_tower
+    pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.Extension use
+        Exact-h_cotangent_ι-cotangent_complex, cotangent_complex, cotangent_complex-mk,
+        h1_cotangent_ι-Injective, h1_cotangent_ι_ext, h1_cotangent_ι_ext_iff
+    pub from mathlib.RingTheory.Extension.Generators.Algebra.Extension use default_hom
+    unfoldable pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.Extension use
+        h1_cotangent_ι, h1_cotangent_ι-cast
 
     pub mod Cotangent where
       pub from mathlib.RingTheory.Extension.Basic.Algebra.Extension.Cotangent use
-          add_comm_group, has_module_base, map, map-mk, mk, mk-Surjective, mk-eq-zero_iff
+          map-mk, mk-Surjective
+      pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.Extension.Cotangent use
+          map-comp-h1_cotangent_ι
+      unfoldable pub from mathlib.RingTheory.Extension.Basic.Algebra.Extension.Cotangent use
+          map, mk, of, val
+
+    pub mod H1Cotangent where
+      pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.Extension.H1Cotangent use
+          has_module, map-comp, map-eq
+      unfoldable pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.Extension.H1Cotangent use
+          equiv, map, map-cast, unwrap, wrap
 
     pub mod Hom where
-      unfoldable pub from mathlib.RingTheory.Extension.Basic.Algebra.Extension.Hom use to_alg_hom
+      unfoldable pub from mathlib.RingTheory.Extension.Basic.Algebra.Extension.Hom use
+          of_alg_hom, to_alg_hom
 
   pub mod Generators where
     pub from mathlib.RingTheory.Extension.Generators.Algebra.Generators use
-        Ring, aeval-val-σ, algebra_map_apply, algebra_ring, comp, ker, ker-comp-eq-sup,
-        localization_away, map-to_comp-ker, of_comp, of_comp-val, to_alg_hom-of_comp-Surjective,
-        to_alg_hom-of_comp-rename, to_comp, to_comp-to_alg_hom, to_extension, σ
-    pub from mathlib.RingTheory.Extension.Presentation.Basic.Algebra.Generators use
-        ker-localization_away
-    pub from mathlib.RingTheory.Kaehler.JacobiZariski.Algebra.Generators use Cotangent-exact
-    pub from mathlib.RingTheory.Smooth.StandardSmoothCotangent.Algebra.Generators use
-        basis_cotangent_away, basis_cotangent_away_apply, c_mul_x_sub_one_cotangent
+        Ring, default_hom, self, to_extension
+
+    pub mod H1Cotangent where
+      pub from mathlib.RingTheory.Kaehler.JacobiZariski.Algebra.Generators.H1Cotangent use δ-C
 
     pub mod Hom where
-      pub from mathlib.RingTheory.Extension.Generators.Algebra.Generators.Hom use
-          to_alg_hom, to_alg_hom-X
-      unfoldable pub from mathlib.RingTheory.Extension.Generators.Algebra.Generators.Hom use
-          to_extension_hom
+      pub from mathlib.RingTheory.Extension.Generators.Algebra.Generators.Hom use to_extension_hom
+
+  pub mod H1Cotangent where
+    pub from mathlib.RingTheory.Kaehler.JacobiZariski.Algebra.H1Cotangent use Exact-map-δ
+    unfoldable pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.H1Cotangent use map
+    unfoldable pub from mathlib.RingTheory.Kaehler.JacobiZariski.Algebra.H1Cotangent use δ
+
+mod Finsupp where
+  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
+  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
 
 mod Function where
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
-
   pub mod Exact where
-    unfoldable pub from mathlib.Algebra.Exact.Basic.Function.Exact use split_surjective_equiv
+    pub from mathlib.Algebra.Exact.Basic.Function.Exact use LinearMap-ker-eq
 
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
-      comap, comap-map_of_Surjective, map, map-le_iff_le-comap, map-mul, map-span, mem-comap
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use mul-le, mul-sup, sup-mul
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, span
-
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq-zero_iff_mem, mk
-    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use algebra_map-eq
-
-mod IsLocalization where
-  pub from mathlib.RingTheory.Localization.Away.Basic.IsLocalization use Away
-  pub from mathlib.RingTheory.Localization.Defs.IsLocalization use map-eq-zero_iff
-
-  pub mod Away where
-    pub from mathlib.RingTheory.Localization.Away.Basic.IsLocalization.Away use
-        inv_self, mul-inv_self
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, mem-comap
+  unfoldable pub from mathlib.RingTheory.Ideal.Cotangent.Ideal use map_cotangent, to_cotangent
 
 mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Defs.IsScalarTower use right
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
+  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-eq
+  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use left
   unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
 
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_bijective, of_injective, of_left_inverse, of_top
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      apply_symm_apply, comp-to_linear_map_symm_eq, symm, to_linear_map_symm_comp-eq
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearEquiv use ker
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
 
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use id, map-smul
-  pub from mathlib.LinearAlgebra.TensorProduct.Lift.LinearMap use
-      lift_base_change, lift_base_change-tmul
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, inl, prod, snd
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-bot
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range, range-comp, range-eq-top
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      restrict_scalars, to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
+      cod_restrict, dom_restrict, restrict
 
-  pub mod IsScalarTower where
-    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
-
-mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C·, X
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
-      aeval, aeval-X, aeval-X_left_apply, comp-aeval_apply
-  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use aeval-rename, rename·
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coe-smul
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
+      comap-comp, map, map-Injective_of_Injective, map-equiv-eq-comap_symm
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top
   unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
+      restrict_scalars
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use lift_q, map_q
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
 
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Membership.Submonoid use mem-powers_iff, powers
-  pub from mathlib.Algebra.Group.Submonoid.MulAction.Submonoid use smul_def
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Data.Sum.Basic.Sum use elim_inl
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
-
-mod Root where
-  pub mod Unit where
-    pub from mathlib.Core.Prelude.Unit use unit
+  pub mod Quotient where
+    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
 
 pub mod Algebra where
-  pub mod Generators where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-      pub comp-localization_away-ker {μ ν} :
-          {T : Type μ} ⦃cT : Coded T⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄
-          ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄
-          ⦃algST : Algebra S T⦄ ⦃stR : IsScalarTower R S T⦄ (g : S)
-          ⦃awaygT : IsLocalization.Away g T⦄ (P : Generators R S ι) (f : Ring P)
-          (h : ⟦ algebra_map (Ring P) S ⦃i = algebra_ring P⦄ ⟧ f ≡ g)
-          → ker (comp (localization_away T g) P)
-            ≡ Ideal.map (Hom.to_alg_hom (to_comp (localization_away T g) P)) (ker P)
-              ⊔ Ideal.span ｛ MvPolynomial.rename· Sum.inr f * MvPolynomial.X (Sum.inl tt) - 𝟙 ｝ˢ
-      comp-localization_away-ker {T} g P f h =
-          let loc_gens = localization_away T g in
-          let of_comp_hom = Hom.to_alg_hom (of_comp loc_gens P) in
-          let I =
-            Ideal.span
-              ｛ MvPolynomial.rename· Sum.inr f * MvPolynomial.X (Sum.inl Root.Unit.unit) - 𝟙 ｝ˢ in
-          let K = RingHom.ker (Ring loc_gens) of_comp_hom in
-          let M = Ideal.map (Hom.to_alg_hom (to_comp loc_gens P)) (ker P) in
-          let mk : M ≡ K = map-to_comp-ker loc_gens P in
-          ker-comp-eq-sup loc_gens P
-          ∙ ap (λ J. M ⊔ Ideal.comap of_comp_hom J) e
-          ∙ ap (λ J. M ⊔ J)
-              (Ideal.comap-map_of_Surjective of_comp_hom (to_alg_hom-of_comp-Surjective loc_gens P)
-                  I
-                ∙ ap (λ J. I ⊔ J) (sym (RingHom.ker-eq-comap-bot of_comp_hom)))
-          ∙ sym (sup_assoc M I K)
-          ∙ sup_of_le_left (subst (λ J. J ≤ M ⊔ I) mk le-sup_left)
+  pub mod Extension where
+    mod _ {ℓ κ μ} {R : Type ℓ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S) where
+      -- Given an extension `P` of `S` over `R`, `extend_scalars P` is the same
+      -- extension but viewed as an extension of `S` over `P.Ring`.
+      abbrev pub extend_scalars :
+          Extension {μ, κ, μ} P.Ring.carrier S ⦃rR = P.comm_ring⦄ ⦃algRS = P.algebra₂⦄
+      extend_scalars =
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          let instance cP = P.Ring.coded in
+          record {
+            Ring = P.Ring;
+            comm_ring = P.comm_ring;
+            algebra₁ = id P.Ring.carrier;
+            algebra₂ = P.algebra₂;
+            is_scalar_tower = IsScalarTower.left P.Ring.carrier;
+            σ = P.σ;
+            algebra_map_σ' = P.algebra_map_σ';
+          }
+
+      pub h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring_target :
+          let instance i = extend_scalars.comm_ring in
+          let instance iP'' = P.algebra₂ in IsScalarTower P.Ring.carrier P.Ring.carrier S
+      h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring_target =
+          let instance iP = P.comm_ring in
+          let instance cP = P.Ring.coded in
+          let instance iP' = P.algebra₂ in IsScalarTower.left P.Ring.carrier
+
+    unfoldable abbrev pub cotangent_extend_scalars_equiv-cast {ℓ κ μ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
+        ⦃rα₂ : CommRing α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ {a : Extension {ℓ, κ, μ} α₁ α₂}
+        (x : let instance ia = a.comm_ring in
+          let instance ia' = a.algebra₂ in
+          let instance ca = a.Ring.coded in
+          Extension-Cotangent (extend_scalars a) ≃ₗ⟨ α₂ ⟩ Extension-Cotangent (extend_scalars a))
+        → let instance ia = a.comm_ring in
+          let instance ia' = a.algebra₂ in
+          let instance ca = a.Ring.coded in
+          Extension-Cotangent (extend_scalars a) ≃ₗ⟨ α₂ ⟩ Extension-Cotangent a
+    unfolding Extension-Cotangent Cotangent.of Cotangent.val
+    cotangent_extend_scalars_equiv-cast x = x
+
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+        ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S) where
+      pub extend_scalars-Ring : (extend_scalars P).Ring ≡ P.Ring
+      extend_scalars-Ring = refl
+
+      pub extend_scalars-Algebra₁ :
+          let instance iP = P.comm_ring in
+          (extend_scalars P).algebra₁ ≡ id P.Ring.carrier ⦃cR = P.Ring.coded⦄
+      extend_scalars-Algebra₁ = refl
+
+      pub extend_scalars-comm_ring : (extend_scalars P).comm_ring ≡ P.comm_ring
+      extend_scalars-comm_ring = refl
+
+      pub extend_scalars-σ : (a : S) → (extend_scalars P).σ a ≡ P.σ a
+      extend_scalars-σ a = refl
+
+      pub extend_scalars-Algebra₂ : (extend_scalars P).algebra₂ ≡ P.algebra₂
+      extend_scalars-Algebra₂ = refl
+
+      pub cotangent_complex-comp-H1Cotangent-Equiv-Cotangent-is_scalar_tower :
+          IsScalarTower R P.Ring.carrier S ⦃smulMN = (ring_of_is_scalar_tower P).to_smul⦄
+            ⦃smulNα = P.algebra₂.to_smul⦄
+      cotangent_complex-comp-H1Cotangent-Equiv-Cotangent-is_scalar_tower = is_scalar_tower_ring P
+
+      -- The canonical homomorphism from `P` to `extend_scalars P` induced by the
+      -- identity map on the underlying extension rings.
+      unfoldable pub to_extend_scalars :
+          Hom P ⦃cR' = P.Ring.coded⦄ ⦃rR' = P.comm_ring⦄ ⦃algR'S' = _⦄
+            (extend_scalars P)
+            ⦃algRR' = ring_of_is_scalar_tower P⦄
+      unfolding AlgHom.comp DFunLike.coe IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
+      to_extend_scalars =
+          let instance cP = P.Ring.coded in
+          let instance iP = Extension.comm_ring P in
+          let instance iP' = Extension.algebra₂ P in
+          let instance iP'' = ring_of_is_scalar_tower P {R₀ = R} in
+          let instance iP₃ = is_scalar_tower_ring P {R₀ = R} in
+          Hom.of_alg_hom
+            (IsScalarTower.to_alg_hom R P.Ring.carrier (extend_scalars P).Ring.carrier
+              ⦃cA = (extend_scalars P).Ring.coded⦄
+              ⦃sA = (CommRing.to_comm_semiring
+                ⦃s = Extension.comm_ring (extend_scalars P)⦄).to_semiring⦄
+              ⦃algSA = ring_of_is_scalar_tower (extend_scalars P)⦄
+              ⦃algRA = ring_of_is_scalar_tower (extend_scalars P)⦄
+              ⦃stR = is_scalar_tower_ring_base (extend_scalars P)⦄)
+            in_refl
+
+      pub to_extend_scalars-to_ring_hom_apply :
+          (x : P.Ring.carrier) → ⟦ to_extend_scalars.to_ring_hom ⟧ x ≡ x
+      unfolding to_extend_scalars Hom.of_alg_hom DFunLike.coe IsScalarTower.to_alg_hom
+      to_extend_scalars-to_ring_hom_apply x = refl
+
+      -- `extend_scalars` does not change the cotangent space of an extension.
+      unfoldable pub cotangent_extend_scalars_equiv :
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          let instance cP = P.Ring.coded in
+          Extension-Cotangent (extend_scalars P) ≃ₗ⟨ S ⟩ Extension-Cotangent P
+      cotangent_extend_scalars_equiv =
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          let instance cP = P.Ring.coded in
+          cotangent_extend_scalars_equiv-cast
+            (LinearEquiv.refl S (Extension-Cotangent (extend_scalars P)))
+
+      pub cotangent_extend_scalars_equiv_symm_to_linear_map :
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          let instance cP = P.Ring.coded in
+          (LinearEquiv.symm cotangent_extend_scalars_equiv).to_linear_map
+          ≡ Cotangent.map ⦃algRR' = _⦄
+              ⦃stR = cotangent_complex-comp-H1Cotangent-Equiv-Cotangent-is_scalar_tower⦄
+              to_extend_scalars
+      cotangent_extend_scalars_equiv_symm_to_linear_map =
+          let instance code₁ = P.Ring.coded in
+          let instance iP = Extension.comm_ring P in
+          let instance iP' = Extension.algebra₂ P in
+          LinearMap.ext λ x. obtain (Surjective.unfold Cotangent.mk-Surjective x) λ y e.
+            rw (← e)
+              unfold cotangent_extend_scalars_equiv-cast Cotangent.map Cotangent.mk Hom.of_alg_hom
+                  Hom.to_alg_hom DFunLike.coe Equiv.refl Ideal.map_cotangent Ideal.to_cotangent
+                  IsScalarTower.to_alg_hom LinearEquiv.refl LinearMap.cod_restrict
+                  LinearMap.dom_restrict LinearMap.restrict LinearMap.to_add_monoid_hom Quotient
+                  Quotient.lift_on' Quotient.mk QuotientAddGroup.lift SetLike.coe
+                  Submodule.Quotient.mk Submodule.lift_q Submodule.map_q Submodule.mk_q
+                  Submodule.restrict_scalars Submodule.subtype
+                  Up.ExtendScalars.Algebra.Extension.cotangent_extend_scalars_equiv
+                  Up.ExtendScalars.Algebra.Extension.to_extend_scalars in
+                refl
+
+    pub h1_cotangent_extend_scalars_equiv-is_scalar_tower {ℓ κ μ} :
+        {R : Type ℓ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S)
+        → let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          IsScalarTower S S (Extension-Cotangent (extend_scalars P))
+    h1_cotangent_extend_scalars_equiv-is_scalar_tower P =
+        is_scalar_tower_cotangent ⦃cR = P.Ring.coded⦄ ⦃rR = P.comm_ring⦄ ⦃algRS = _⦄
+
+    pub mod H1Cotangent where
+      pub map-to_extend_scalars-Injective {ℓ κ μ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+          ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S)
+          → let instance cP = P.Ring.coded in
+            let instance iP = P.comm_ring in
+            let instance iP' = P.algebra₂ in
+            Injective
+              ⟦ map ⦃algRR' = _⦄
+                ⦃stR = cotangent_complex-comp-H1Cotangent-Equiv-Cotangent-is_scalar_tower P⦄
+                (to_extend_scalars P) ⟧
+      map-to_extend_scalars-Injective P =
+          let instance cP = P.Ring.coded in
+          let instance iP = Extension.comm_ring P in
+          let instance iP' = Extension.algebra₂ P in
+          let inj0 = LinearMap.ker-eq-bot.0 (LinearEquiv.ker (LinearEquiv.symm
+              (cotangent_extend_scalars_equiv P))) in
+          let inj = rw (cotangent_extend_scalars_equiv_symm_to_linear_map P) at inj0 in
+          Injective.fold λ x y e.
+            h1_cotangent_ι_ext x y
+              (Injective.unfold inj _ _ (sym (k x) ∙ h1_cotangent_ι_ext_iff.0 e ∙ k y))
         where
-          e :
-              ker (localization_away T g)
-              ≡ Ideal.map (Hom.to_alg_hom (of_comp (localization_away T g) P)) (
-                  Ideal.span
-                    ｛ MvPolynomial.rename· Sum.inr f * MvPolynomial.X (Sum.inl Root.Unit.unit)
-                      - 𝟙 ｝ˢ)
-          e =
-              ker-localization_away g
-              ∙ sym (
-                  Ideal.map-span (Hom.to_alg_hom (of_comp (localization_away T g) P)) _
-                  ∙ ap Ideal.span (
-                      Set.image-singleton
-                      ∙ ap (λ z. ｛ z ｝ˢ)
-                          (map-sub (Hom.to_alg_hom (of_comp (localization_away T g) P)) _ _
-                            ∙ ap₂ (λ a b. a - b)
-                                (map-mul (Hom.to_alg_hom (of_comp (localization_away T g) P)) _ _
-                                  ∙ ap₂ (λ a b. a * b)
-                                      (to_alg_hom-of_comp-rename (localization_away T g) P f
-                                        ∙ ap MvPolynomial.C· h)
-                                      (Hom.to_alg_hom-X (of_comp (localization_away T g) P) _
-                                        ∙ of_comp-val (localization_away T g) P _
-                                        ∙ Sum.elim_inl _ _ _))
-                                (map-one (Hom.to_alg_hom (of_comp (localization_away T g) P))))))
+          k : (x : Extension-H1Cotangent P)
+              → let instance cP = P.Ring.coded in
+                let instance iP = Extension.comm_ring P in
+                let instance iP' = Extension.algebra₂ P in
+                (unwrap
+                  (⟦ map ⦃algRR' = _⦄ ⦃stR = is_scalar_tower_ring P⦄ (to_extend_scalars P) ⟧ x)).0
+                ≡ ⟦ Cotangent.map ⦃algRR' = _⦄ ⦃stR = is_scalar_tower_ring P⦄
+                      (to_extend_scalars P) ⟧
+                    (unwrap x).0
+          k x =
+              unfold Extension-H1Cotangent map map-cast unwrap wrap LinearMap.cod_restrict
+                LinearMap.dom_restrict LinearMap.restrict SetLike.coe Submodule.lift_q
+                Submodule.restrict_scalars Submodule.subtype ◌∈ᵖ◌ in
+              refl
 
-      -- If `R [X] → S` generates `S`, `T` is the localization of `S` away from `g` and `f` is a
-      -- pre-image of `g` in `R [X]`, this is the `R`-algebra map R[X,Y] → (R[X]/I²)[1/f] defined
-      -- via mapping `Y` to 1/f.
-      unfoldable pub comp_localization_away_alg_hom {μ ν} :
-          (T : Type μ) ⦃cT : Coded T⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄
-          ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄
-          ⦃algST : Algebra S T⦄ ⦃stR : IsScalarTower R S T⦄ (g : S)
-          ⦃awaygT : IsLocalization.Away g T⦄ (P : Generators R S ι)
-          → Ring (comp (localization_away T g) P)
-            →ₐ⟨ R ⟩ Localization.Away (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g))
-      comp_localization_away_alg_hom T g P = MvPolynomial.aeval (
-          Sum.elim (λ _. IsLocalization.Away.inv_self (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g)))
-            λ i.
-              ⟦ algebra_map (Ring P)
-                  (Localization.Away (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g))) ⟧
-                (MvPolynomial.X i))
+    mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄ ⦃rα₂ : CommRing α₂⦄
+        ⦃algα₁α₂ : Algebra α₁ α₂⦄ where
+      pub h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring {μ} :
+          (a : Extension {ℓ, κ, μ} α₁ α₂)
+          → let instance ia = a.comm_ring in
+            let instance ia' = a.algebra₂ in IsScalarTower a.Ring.carrier a.Ring.carrier α₂
+      h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring a =
+          let instance ca = a.Ring.coded in
+          let instance ia = a.comm_ring in
+          let instance ia' = a.algebra₂ in IsScalarTower.left a.Ring.carrier
 
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ}
-        ⦃cT : Coded T⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄
-        ⦃stR : IsScalarTower R S T⦄ (g : S) ⦃awaygT : IsLocalization.Away g T⦄
-        (P : Generators R S ι) where
-      pub comp_localization_away_alg_hom-to_alg_hom-to_comp : (x : Ring P)
-          → ⟦ comp_localization_away_alg_hom T g P ⟧
-              (⟦ Hom.to_alg_hom (to_comp (localization_away T g) P) ⟧ x)
-            ≡ ⟦ algebra_map
-                  (Ring P)
-                  (Localization.Away (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g))) ⟧
-                x
-      unfolding comp_localization_away_alg_hom DFunLike.coe IsScalarTower.to_alg_hom Sum.elim
-      comp_localization_away_alg_hom-to_alg_hom-to_comp x =
-          let ker_sq = ker P ^ₙ 2 in
-          let tower_hom =
-            IsScalarTower.to_alg_hom R (Ring P)
-              (Localization.Away (⟦ Ideal.Quotient.mk ker_sq ⟧ (σ P g))) in
-          ap (λ F. ⟦ comp_localization_away_alg_hom T g P ⟧ (⟦ F ⟧ x))
-            (to_comp-to_alg_hom (localization_away T g) P)
-          ∙ MvPolynomial.aeval-rename Sum.inr _ x
-          ∙ sym (MvPolynomial.comp-aeval_apply MvPolynomial.X tower_hom x)
-          ∙ ap (λ y. ⟦ tower_hom ⟧ y) (MvPolynomial.aeval-X_left_apply x)
-
-      pub comp_localization_away_alg_hom-X-inl :
-          ⟦ comp_localization_away_alg_hom T g P ⟧ (MvPolynomial.X (Sum.inl tt))
-          ≡ IsLocalization.Away.inv_self (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g))
-      unfolding comp_localization_away_alg_hom Sum.elim
-      comp_localization_away_alg_hom-X-inl =
-          MvPolynomial.aeval-X _ (Sum.inl mathlib.Core.Prelude.Unit.unit)
-
-    pub comp_localization_away_alg_hom_relation_eq-zero {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-        ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄ ⦃stR : IsScalarTower R S T⦄
-        (g : S) ⦃awaygT : IsLocalization.Away g T⦄ (P : Generators R S ι)
-        → ⟦ comp_localization_away_alg_hom T g P ⟧
-            (MvPolynomial.rename· Sum.inr (σ P g) * MvPolynomial.X (Sum.inl tt) - 𝟙)
-          ≡ 𝟘
-    comp_localization_away_alg_hom_relation_eq-zero {T} g P =
-        map-sub (comp_localization_away_alg_hom T g P) _ _
-        ∙ ap₂ (λ a b. a - b)
-            (map-mul (comp_localization_away_alg_hom T g P) _ _
-              ∙ ap₂ (λ a b. a * b)
-                  (ap (λ φ. ⟦ comp_localization_away_alg_hom T g P ⟧ (⟦ φ ⟧ (σ P g)))
-                      (sym (to_comp-to_alg_hom (localization_away T g) P))
-                    ∙ comp_localization_away_alg_hom-to_alg_hom-to_comp g P (σ P g))
-                  (comp_localization_away_alg_hom-X-inl g P)
-              ∙ ap
-                  (λ a.
-                    a * IsLocalization.Away.inv_self (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g)))
-                  (IsScalarTower.algebra_map_apply (Ring P) (Ring P ⧸ ker P ^ₙ 2)
-                      (Localization.Away (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g))) (σ P g)
-                    ∙ ap
-                        (λ y.
-                          ⟦ algebra_map (Ring P ⧸ ker P ^ₙ 2)
-                              (Localization.Away (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g))) ⟧
-                            y)
-                        (ap (λ f. ⟦ f ⟧ (σ P g)) (Ideal.Quotient.algebra_map-eq (ker P ^ₙ 2))))
-              ∙ IsLocalization.Away.mul-inv_self (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g)))
-            (map-one (comp_localization_away_alg_hom T g P))
-        ∙ sub_self 𝟙
-
-    pub sq-ker-comp-le-ker-comp_localization_away_alg_hom {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-        ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄ ⦃stR : IsScalarTower R S T⦄
-        (g : S) ⦃awaygT : IsLocalization.Away g T⦄ (P : Generators R S ι)
-        → ker (comp (localization_away T g) P) ^ₙ 2
-          ≤ RingHom.ker
-              (Localization.Away (⟦ Ideal.Quotient.mk (ker P ^ₙ 2) ⟧ (σ P g)))
-              (comp_localization_away_alg_hom T g P)
-    unfolding ◌∣ᵖ◌
-    sq-ker-comp-le-ker-comp_localization_away_alg_hom {T} g P =
-        let k = ker P in
-        let σg = σ P g in
-        let φ = Hom.to_alg_hom (to_comp (localization_away T g) P) in
-        let A = Ideal.map φ k in
-        let B =
-          Ideal.span
-            ｛ MvPolynomial.rename· Sum.inr σg * MvPolynomial.X (Sum.inl Root.Unit.unit) - 𝟙 ｝ˢ in
-        let f = comp_localization_away_alg_hom T g P in
-        let K = RingHom.ker (Localization.Away (⟦ Ideal.Quotient.mk (k ^ₙ 2) ⟧ σg)) f in
-        subst (λ I. I ^ₙ 2 ≤ K)
-          (sym (comp-localization_away-ker g P σg (rw (algebra_map_apply P σg, aeval-val-σ P g))))
-          (subst (λ I. I ≤ K)
-            (sym (
-              sq (A ⊔ B)
-              ∙ Ideal.sup-mul A B (A ⊔ B)
-              ∙ ap₂ (λ U V. U ⊔ V) (Ideal.mul-sup A A B) (Ideal.mul-sup B A B)))
-            (sup-le
-              (sup-le
-                (subst (λ I. I ≤ K) (Ideal.map-mul φ k k)
-                  (Ideal.map-le_iff_le-comap.1 (
-                    (Ideal.mul-le {J = k}).1 λ x hx y hy. Ideal.mem-comap.1 (RingHom.mem-ker.1 (
-                        hA (x * y) (
-                          subst (λ J. x * y ∈ J) (sym (sq k))
-                            ((Ideal.mul-le {J = k}).0 (le_refl (k * k)) x hx y hy)))))))
-                ((Ideal.mul-le {J = B}).1 λ x hx y hy.
-                  RingHom.mem-ker.1
-                    (map-mul f x y ∙ ap (λ b. ⟦ f ⟧ x * b) (hsple y hy) ∙ mul-zero _)))
-              (sup-le ((Ideal.mul-le {J = A}).1 λ x hx y hy. RingHom.mem-ker.1 (hl x y hx))
-                ((Ideal.mul-le {J = B}).1 λ x hx y hy. RingHom.mem-ker.1 (hl x y hx)))))
-      where
-        hA : (z : Ring P)
-            → z ∈ ker P ^ₙ 2
-            → ⟦ comp_localization_away_alg_hom T g P ⟧
-                (⟦ Hom.to_alg_hom (to_comp (localization_away T g) P) ⟧ z)
-              ≡ 𝟘
-        hA z hz =
-            let Q = ker P ^ₙ 2 in
-            let L = Localization.Away (⟦ Ideal.Quotient.mk Q ⟧ (σ P g)) in
-            comp_localization_away_alg_hom-to_alg_hom-to_comp g P z
-            ∙ IsScalarTower.algebra_map_apply (Ring P) (Ring P ⧸ Q) L z
-            ∙ ap (λ f. ⟦ algebra_map (Ring P ⧸ Q) L ⟧ (⟦ f ⟧ z)) (Ideal.Quotient.algebra_map-eq Q)
-            ∙ ap (λ y. ⟦ algebra_map (Ring P ⧸ Q) L ⟧ y) (Ideal.Quotient.eq-zero_iff_mem.1 hz)
-            ∙ map-zero _
-
-        hsple : (x : Ring (comp (localization_away T g) P))
-            → x ∈ Ideal.span
-                ｛ MvPolynomial.rename· Sum.inr (σ P g) * MvPolynomial.X (Sum.inl Root.Unit.unit)
-                  - 𝟙 ｝ˢ
-            → ⟦ comp_localization_away_alg_hom T g P ⟧ x ≡ 𝟘
-        hsple x hx =
-            let d : ∃ λ c.
-              x ≡ (MvPolynomial.rename· Sum.inr (σ P g) * MvPolynomial.X (Sum.inl Root.Unit.unit)
-                  - 𝟙)
-                * c =
-              dec (Ideal.mem-span-singleton.0 hx) in
-            obtain d λ c hc.
-              subst (λ z. ⟦ comp_localization_away_alg_hom T g P ⟧ z ≡ 𝟘) (sym hc)
-                (map-mul (comp_localization_away_alg_hom T g P) _ c
-                  ∙ ap (λ a. a * ⟦ comp_localization_away_alg_hom T g P ⟧ c)
-                      (comp_localization_away_alg_hom_relation_eq-zero g P)
-                  ∙ zero-mul _)
-
-        hl : (x y : Ring (comp (localization_away T g) P))
-            → x ∈ Ideal.span
-                ｛ MvPolynomial.rename· Sum.inr (σ P g) * MvPolynomial.X (Sum.inl Root.Unit.unit)
-                  - 𝟙 ｝ˢ
-            → ⟦ comp_localization_away_alg_hom T g P ⟧ (x * y) ≡ 𝟘
-        hl x y hx =
-            map-mul (comp_localization_away_alg_hom T g P) x y
-            ∙ ap (λ a. a * ⟦ comp_localization_away_alg_hom T g P ⟧ y) (hsple x hx)
-            ∙ zero-mul _
-
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ}
-        ⦃cT : Coded T⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄
-        ⦃stR : IsScalarTower R S T⦄ (g : S) ⦃awaygT : IsLocalization.Away g T⦄
-        (P : Generators R S ι) where
-      -- Let `R → S → T` be algebras such that `T` is the localization of `S` away from one element,
-      -- where `S` is generated over `R` by `P` with kernel `I` and `Q` is the canonical
-      -- `S`-presentation of `T`. Denote by `J` the kernel of the composition R[X,Y] → T. Then T ⊗_S
-      -- (I/I²) → J/J² is injective.
-      pub lift_base_change-Injective_of_is_localization_away :
-          Injective
-            ⟦ LinearMap.lift_base_change T
-              (Extension.Cotangent.map (Hom.to_extension_hom (to_comp (localization_away T g) P))) ⟧
-      lift_base_change-Injective_of_is_localization_away =
-          let Q = localization_away T g in
-          let hom = Hom.to_extension_hom (to_comp Q P) in
-          let cm = Extension.Cotangent.map hom in
-          let L = LinearMap.lift_base_change T cm in
-          let o =
-            𝟙 {α = T}
-              ⦃i = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_one
-                ⦃i = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_add_monoid_with_one⦄⦄ in
-          let f1 = ⟦ TensorProduct.mk S T (Extension.Cotangent (to_extension P)) ⟧ o in
-          let mk = Extension.Cotangent.mk {P = to_extension P} in
-          let K = ker P ^ₙ 2 in
-          let q = Ideal.Quotient.mk K in
-          let sg = σ P g in
-          let w = ⟦ q ⟧ sg in
-          let step3 : (y : ↥ ker P) (n : ℕ) → sg ^ₙ n * y.0 ∈ K → ⟦ f1 ⟧ (⟦ mk ⟧ y) ≡ 𝟘 = λ y n hm.
-            (IsLocalizedModule.eq-zero_iff (Submonoid.powers g) f1).1
-              let s : ↥ Submonoid.powers g =
-                  (g ^ₙ n, (Submonoid.mem-powers_iff (g ^ₙ n) g).1 (∣ (n, refl) ∣₁)) in
-                ∣ (s,
-                  Submonoid.smul_def s (⟦ mk ⟧ y)
-                    ∙ ap (λ (c : S). c • ⟦ mk ⟧ y)
-                        (sym (
-                          map-pow (algebra_map (Ring P) S ⦃i = P.algebra⦄) sg n
-                          ∙ ap (◌^ₙ n) (algebra_map_apply P sg ∙ aeval-val-σ P g)))
-                    ∙ algebra_map_smul S ⦃algRA = P.algebra⦄
-                        ⦃modRM = Extension.Cotangent.has_module_base ⦃algR₀S = P.algebra⦄⦄
-                        ⦃stR = Extension.is_scalar_tower_cotangent ⦃algR₁S = P.algebra⦄
-                          ⦃algR₁R₂ = P.algebra⦄ ⦃stR₁ = IsScalarTower.right ⦃algRA = P.algebra⦄⦄⦄
-                        (sg ^ₙ n) (⟦ mk ⟧ y)
-                    ∙ sym (
-                        LinearMap.map-smul ⦃sR = _⦄ ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = _⦄ ⦃modRM₂ = _⦄ mk
-                          (sg ^ₙ n) y)
-                    ∙ (Extension.Cotangent.mk-eq-zero_iff _).1 (
-                        subst (λ z. z ∈ K)
-                          (sym (Submodule.coe-smul ⦃sR = _⦄ ⦃mM = _⦄ (sg ^ₙ n) y ∙ smul-eq-mul _ _))
-                          hm)) ∣₁ in
-          let step1 : (y : ↥ ker P)
-              → ⟦ L ⟧ (⟦ f1 ⟧ (⟦ mk ⟧ y)) ≡ 𝟘
-              → ⟦ algebra_map (Ring P) (Localization.Away w) ⟧ y.0 ≡ 𝟘 =
-            λ y h.
-              let m : ⟦ Hom.to_alg_hom (to_comp Q P) ⟧ y.0 ∈ ker (comp Q P) ^ₙ 2 =
-                unfold Extension.Hom.to_alg_hom Hom.to_extension_hom DFunLike.coe in
-                (Extension.Cotangent.mk-eq-zero_iff _).0 (
-                  sym (Extension.Cotangent.map-mk hom y)
-                  ∙ sym (one-smul T (⟦ cm ⟧ (⟦ mk ⟧ y)))
-                  ∙ sym (LinearMap.lift_base_change-tmul T cm (𝟙 ⦃i = _⦄) (⟦ mk ⟧ y))
-                  ∙ ap ⟦ L ⟧ (sym (TensorProduct.mk_apply {R = S} o (⟦ mk ⟧ y)))
-                  ∙ h) in
-              sym (comp_localization_away_alg_hom-to_alg_hom-to_comp g P y.0)
-              ∙ RingHom.mem-ker.0 (
-                  (IsConcreteLe.le_iff ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le _⦄).0
-                    (sq-ker-comp-le-ker-comp_localization_away_alg_hom g P) _ m) in
-          let step2 : (y : ↥ ker P)
-              → ⟦ algebra_map (Ring P) (Localization.Away w) ⟧ y.0 ≡ 𝟘
-              → ⟦ f1 ⟧ (⟦ mk ⟧ y) ≡ 𝟘 =
-            λ y h.
-              obtain
-                ((IsLocalization.map-eq-zero_iff (Submonoid.powers w) (Localization.Away w)
-                    (⟦ q ⟧ y.0)).0
-                  (sym (
-                      ap
-                        (λ (φ : Ring P →+* (Ring P ⧸ K)).
-                          ⟦ algebra_map (Ring P ⧸ K) (Localization.Away w) ⟧ (⟦ φ ⟧ y.0))
-                        (Ideal.Quotient.algebra_map-eq K))
-                    ∙ sym (
-                        IsScalarTower.algebra_map_apply (Ring P) (Ring P ⧸ K) (Localization.Away w)
-                          y.0)
-                    ∙ h))
-                λ m hm. obtain ((Submonoid.mem-powers_iff _ _).0 m.1) λ n e. step3 y n (
-                  Ideal.Quotient.eq-zero_iff_mem.0 (
-                    map-mul ⦃mhF = mathlib.Algebra.Group.Hom.Defs.MonoidHomClass-to_mul_hom_class⦄ q
-                      (sg ^ₙ n) y.0
-                    ∙ ap (λ (z : Ring P ⧸ K). z * ⟦ q ⟧ y.0) (map-pow q sg n ∙ e)
-                    ∙ hm)) in
-          let key : (z : Extension.Cotangent (to_extension P))
-              → ⟦ L ⟧ (⟦ f1 ⟧ z) ≡ 𝟘
-              → ⟦ f1 ⟧ z ≡ 𝟘 =
-            λ x hx. obtain (Surjective.unfold Extension.Cotangent.mk-Surjective x) λ y hy.
-              sym (ap ⟦ f1 ⟧ hy)
-              ∙ step2 y (
-                  step1 y (
-                    ap (λ (z : Extension.Cotangent (to_extension P)). ⟦ L ⟧ (⟦ f1 ⟧ z)) hy ∙ hx)) in
-          Injective.fold (
-            Injective.unfold {f = ⟦ L ⟧}
-              unfold DFunLike.coe LinearMap.restrict_scalars in
-                IsLocalizedModule.Injective-of_map-zero (Submonoid.powers g) f1
-                  {g = LinearMap.restrict_scalars S
-                    ⦃csmM = LinearMap.IsScalarTower.compatible_smul
-                      ⦃stR = TensorProduct.is_scalar_tower_left⦄⦄
-                    L}
-                  key)
-
-      -- In the notation of the introduction to this file: Since `T` is standard smooth of relative
-      -- dimension one over `S`, K/K² is free of rank one generated by the image of g X - 1. This is
-      -- the section K/K² → J/J² defined by sending the image of g X - 1 to x ∈ J/J².
-      unfoldable pub cotangent_comp_away_sec :
-          (x : Extension.Cotangent (to_extension (comp (localization_away T g) P)))
-          → Extension.Cotangent (to_extension (localization_away T g))
-            →ₗ⟨ T ⟩ Extension.Cotangent (to_extension (comp (localization_away T g) P))
-      cotangent_comp_away_sec x =
-          ⟦ Basis.constr {M' = Extension.Cotangent (to_extension (comp (localization_away T g) P))}
-              (basis_cotangent_away T g) T ⟧
-            λ _. x
-
-    -- By construction, the section `cotangent_comp_away_sec` sends `g * X - 𝟙` to
-    -- `x`.
-    pub cotangent_comp_away_sec_apply {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-        ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄ ⦃stR : IsScalarTower R S T⦄
-        (g : S) ⦃awaygT : IsLocalization.Away g T⦄ (P : Generators R S ι)
-        (x : Extension.Cotangent (to_extension (comp (localization_away T g) P)))
-        → ⟦ cotangent_comp_away_sec g P x ⟧ (c_mul_x_sub_one_cotangent T g) ≡ x
-    unfolding cotangent_comp_away_sec DFunLike.coe
-    cotangent_comp_away_sec_apply g P x =
-        subst (λ y. ⟦ cotangent_comp_away_sec g P x ⟧ y ≡ x) (basis_cotangent_away_apply g tt)
-          (Basis.constr-Basis _ _ _ tt)
-
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ}
-        ⦃cT : Coded T⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄
-        ⦃stR : IsScalarTower R S T⦄ (g : S) ⦃awaygT : IsLocalization.Away g T⦄
-        (P : Generators R S ι)
-        {x : Extension.Cotangent (to_extension (comp (localization_away T g) P))} where
-      -- The section `cotangent_comp_away_sec` is indeed a section of the canonical
-      -- map J/J² → K/K².
-      pub map-comp-cotangent_comp_away_sec :
-          (hx : ⟦ Extension.Cotangent.map (Hom.to_extension_hom
-                  (of_comp (localization_away T g) P)) ⟧
-              x
-            ≡ c_mul_x_sub_one_cotangent T g)
-          → Extension.Cotangent.map (Hom.to_extension_hom (of_comp (localization_away T g) P))
-              ∘ₗ cotangent_comp_away_sec g P x
-            ≡ LinearMap.id
+      unfoldable abbrev pub h1_cotangent_extend_scalars_equiv-cast_alg_hom_to_self {μ} :
+          {a : Extension {ℓ, κ, μ} α₁ α₂}
+          (x : let instance ca = a.Ring.coded in
+            let instance ia = a.comm_ring in
+            let instance ia' = a.algebra₂ in
+            ◌→ₐ⟨◌⟩◌ a.Ring.carrier a.Ring.carrier
+              (Generators.to_extension (Generators.self a.Ring.carrier α₂)).Ring.carrier
+              ⦃sB = _⦄
+              ⦃algRB = ring_of_is_scalar_tower
+                (Generators.to_extension (Generators.self a.Ring.carrier α₂))
+                ⦃stR₀ = h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring a⦄⦄)
+          → let instance ca = a.Ring.coded in
+            let instance ia = a.comm_ring in
+            let instance ia' = a.algebra₂ in
+            let instance i = h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring a in
+            ◌→ₐ⟨◌⟩◌
+              (extend_scalars a).Ring.carrier
+              ⦃sA = (CommRing.to_comm_semiring ⦃s = (extend_scalars a).comm_ring⦄).to_semiring⦄
+              a.Ring.carrier
+              ⦃algRA = ring_of_is_scalar_tower (extend_scalars a)⦄
+              (Generators.to_extension (Generators.self a.Ring.carrier α₂)).Ring.carrier
+              ⦃sB = _⦄
+              ⦃algRB = ring_of_is_scalar_tower (Generators.to_extension
+                  (Generators.self a.Ring.carrier α₂))⦄
       unfolding DFunLike.coe
-      map-comp-cotangent_comp_away_sec hx = Basis.ext (basis_cotangent_away T g) λ r.
-          ap
-            (λ y.
-              ⟦ Extension.Cotangent.map (Hom.to_extension_hom (of_comp (localization_away T g) P)) ⟧
-                (⟦ cotangent_comp_away_sec g P x ⟧ y))
-            (basis_cotangent_away_apply g r)
-          ∙ ap
-              (λ y.
-                ⟦ Extension.Cotangent.map (Hom.to_extension_hom
-                      (of_comp (localization_away T g) P)) ⟧
-                  y)
-              (cotangent_comp_away_sec_apply g P x)
-          ∙ hx
-          ∙ sym (basis_cotangent_away_apply g r)
+      h1_cotangent_extend_scalars_equiv-cast_alg_hom_to_self x = x
 
-      -- Let `S` be generated over `R` by `P : R [X] → S` with kernel `I` and let `T` be the
-      -- localization of `S` away from `g` generated over `S` by S[Y] → T with kernel `K`. Denote by
-      -- `J` the kernel of the induced R[X, Y] → T. Then J/J² ≅ T ⊗_S (I/I²) × (K/K²) as
-      -- `T`-modules.
-      --
-      -- This is the splitting characterized by `λ x. (𝟘, g * X - 𝟙)`.
-      unfoldable pub cotangent_comp_localization_away_equiv :
-          (hx : ⟦ Extension.Cotangent.map (Hom.to_extension_hom
-                  (of_comp (localization_away T g) P)) ⟧
-              x
-            ≐ c_mul_x_sub_one_cotangent T g)
-          → Extension.Cotangent (to_extension (comp (localization_away T g) P)) ≃ₗ⟨ T ⟩ (
-              T ⊗⟨ S ⟩ Extension.Cotangent (to_extension P)
-              × Extension.Cotangent (to_extension (localization_away T g)))
-      cotangent_comp_localization_away_equiv hx =
-          (⟦ Function.Exact.split_surjective_equiv (Cotangent-exact (localization_away T g) P)
-              (lift_base_change-Injective_of_is_localization_away g P) ⟧
-            (cotangent_comp_away_sec g P x, in_eq (map-comp-cotangent_comp_away_sec (dec hx)))).0
+    mod _ {ℓ κ μ} {R : Type ℓ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S) where
+      pub h1_cotangent_extend_scalars_equiv-is_scalar_tower_self_gen :
+          let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          IsScalarTower S S
+            (Extension-Cotangent (Generators.to_extension (Generators.self P.Ring.carrier S)))
+      h1_cotangent_extend_scalars_equiv-is_scalar_tower_self_gen =
+          let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in is_scalar_tower_cotangent
 
-    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ}
-        ⦃cT : Coded T⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ ⦃algST : Algebra S T⦄
-        ⦃stR : IsScalarTower R S T⦄ (g : S) ⦃awaygT : IsLocalization.Away g T⦄
-        (P : Generators R S ι)
-        {x : Extension.Cotangent (to_extension (comp (localization_away T g) P))}
-        (hx : ⟦ Extension.Cotangent.map (Hom.to_extension_hom (of_comp (localization_away T g) P)) ⟧
-            x
-          ≐ c_mul_x_sub_one_cotangent T g) where
-      pub cotangent_comp_localization_away_equiv_symm_inr :
-          ⟦ LinearEquiv.symm (cotangent_comp_localization_away_equiv g P hx) ⟧
-            （ 𝟘 ， c_mul_x_sub_one_cotangent T g ）
-          ≡ x
-      unfolding cotangent_comp_localization_away_equiv DFunLike.coe
-          Function.Exact.split_surjective_equiv LinearEquiv.of_bijective LinearEquiv.of_injective
-          LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
-          LinearMap.fst LinearMap.snd Submodule.subtype
-      cotangent_comp_localization_away_equiv_symm_inr =
-          let instance ag =
-            Extension.Cotangent.add_comm_group (to_extension (comp (localization_away T g) P)) in
-          let a = ag.to_add_group.to_sub_neg_monoid.to_add_monoid.to_add in
-          let c = c_mul_x_sub_one_cotangent T g in
-          let s = cotangent_comp_away_sec g P x in
-          let f =
-            LinearMap.lift_base_change T (
-              Extension.Cotangent.map (Hom.to_extension_hom (to_comp (localization_away T g) P))) in
-          let h : ◌+◌ ⦃i = a⦄ (⟦ f ⟧ 𝟘) (⟦ s ⟧ c) ≡ x =
-            ap (λ y. ◌+◌ ⦃i = a⦄ y (⟦ s ⟧ c))
-              (map-zero {M = T ⊗⟨ S ⟩ Extension.Cotangent (to_extension P)} f)
-            ∙ zero-add (⟦ s ⟧ c)
-            ∙ cotangent_comp_away_sec_apply g P x in
-          h
+      -- The first homology of the naive cotangent complex of `extend_scalars P` is
+      -- linearly equivalent to that of `S` over `P.Ring`.
+      unfoldable pub h1_cotangent_extend_scalars_equiv :
+          let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          ◌≃ₗ⟨◌⟩◌
+            (Extension-H1Cotangent (extend_scalars P))
+            S
+            ⦃modRM = H1Cotangent.has_module
+              ⦃stR₀ = h1_cotangent_extend_scalars_equiv-is_scalar_tower P⦄⦄
+            (Algebra.H1Cotangent P.Ring.carrier S)
+            ⦃modRN = H1Cotangent.has_module
+              ⦃stR₀ = h1_cotangent_extend_scalars_equiv-is_scalar_tower_self_gen⦄⦄
+      unfolding DFunLike.coe
+      h1_cotangent_extend_scalars_equiv =
+          let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          H1Cotangent.equiv
+            (Hom.of_alg_hom ⦃algRR' = _⦄
+              (h1_cotangent_extend_scalars_equiv-cast_alg_hom_to_self {a = P} (
+                of_id P.Ring.carrier
+                  (Generators.to_extension (Generators.self P.Ring.carrier S)).Ring.carrier ⦃sA = _⦄
+                  ⦃algRA = ring_of_is_scalar_tower
+                    (Generators.to_extension (Generators.self P.Ring.carrier S))
+                    ⦃algR₀R = id P.Ring.carrier⦄⦄))
+              (in_eq (ext_id _ ⦃sR = _⦄ ⦃sA = _⦄ ⦃algRA = _⦄ _ _)))
+            (default_hom P.Ring.carrier S (extend_scalars P))
 
-      pub cotangent_comp_localization_away_equiv_symm_comp-inl :
-          (LinearEquiv.symm (cotangent_comp_localization_away_equiv g P hx)).to_linear_map
-            ∘ₗ LinearMap.inl T
-                (T ⊗⟨ S ⟩ Extension.Cotangent (to_extension P))
-                (Extension.Cotangent (to_extension (localization_away T g)))
-          ≡ LinearMap.lift_base_change T
-              (Extension.Cotangent.map (Hom.to_extension_hom (to_comp (localization_away T g) P)))
-      unfolding cotangent_comp_localization_away_equiv
-      cotangent_comp_localization_away_equiv_symm_comp-inl = sym (dec (
-            (⟦ Function.Exact.split_surjective_equiv (Cotangent-exact (localization_away T g) P)
-                (lift_base_change-Injective_of_is_localization_away g P) ⟧
-              (cotangent_comp_away_sec g P x,
-                in_eq (map-comp-cotangent_comp_away_sec g P (out_eq hx)))).1 ⬝₀))
+    unfoldable abbrev pub h1_cotangent_extend_scalars_equiv-to_linear_map-cast {ℓ κ μ} :
+        {α₁ : Type ℓ} {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄ ⦃rα₂ : CommRing α₂⦄
+        ⦃algα₁α₂ : Algebra α₁ α₂⦄ {a : Extension {ℓ, κ, μ} α₁ α₂}
+        (x : let instance ca = a.Ring.coded in
+          let instance ia = a.comm_ring in
+          let instance ia' = a.algebra₂ in
+          ◌→ₐ⟨◌⟩◌ a.Ring.carrier a.Ring.carrier
+            (Generators.Ring (Generators.self a.Ring.carrier α₂))
+            ⦃sB = _⦄
+            ⦃algRB = ring_of_is_scalar_tower
+              (Generators.to_extension (Generators.self a.Ring.carrier α₂))
+              ⦃stR₀ = h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring a⦄⦄)
+        → let instance ca = a.Ring.coded in
+          let instance ia = a.comm_ring in
+          let instance ia' = a.algebra₂ in
+          let instance ia'' = h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring a in
+          ◌→ₐ⟨◌⟩◌
+            (extend_scalars a).Ring.carrier
+            ⦃sA = (CommRing.to_comm_semiring ⦃s = (extend_scalars a).comm_ring⦄).to_semiring⦄
+            a.Ring.carrier
+            ⦃algRA = ring_of_is_scalar_tower (extend_scalars a)⦄
+            (Generators.to_extension (Generators.self a.Ring.carrier α₂)).Ring.carrier
+            ⦃sB = _⦄
+            ⦃algRB = ring_of_is_scalar_tower (Generators.to_extension
+                (Generators.self a.Ring.carrier α₂))⦄
+    unfolding DFunLike.coe
+    h1_cotangent_extend_scalars_equiv-to_linear_map-cast x = x
 
-      pub cotangent_comp_localization_away_equiv_symm_inl :
-          (a : T ⊗⟨ S ⟩ Extension.Cotangent (to_extension P))
-          → ⟦ LinearEquiv.symm (cotangent_comp_localization_away_equiv g P hx) ⟧ （ a ， 𝟘 ）
-            ≡ ⟦ LinearMap.lift_base_change T (
-                  Extension.Cotangent.map (Hom.to_extension_hom
-                    (to_comp (localization_away T g) P))) ⟧
-                a
-      unfolding DFunLike.coe Function.prod LinearMap.inl LinearMap.prod
-      cotangent_comp_localization_away_equiv_symm_inl a =
-          ap (λ F. ⟦ F ⟧ a)
-            (Up.LocalizationAway.Algebra.Generators.cotangent_comp_localization_away_equiv_symm_comp-inl
-              g P hx)
+    pub h1_cotangent_extend_scalars_equiv-to_linear_map-AlgHom-comp-eq {ℓ κ μ} :
+        {R : Type ℓ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S)
+        → let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          let instance iP'' =
+            (Generators.to_extension (Generators.self P.Ring.carrier S)).comm_ring in
+          let instance iP₃ = (extend_scalars P).comm_ring in
+          let instance cP' = (extend_scalars P).Ring.coded in
+          let instance iP₄ = h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring_target P in
+          let l = ring_of_is_scalar_tower (extend_scalars P) ⦃algR₀R = id P.Ring.carrier⦄ in
+          let instance iP₅ =
+            ring_of_is_scalar_tower
+              (Generators.to_extension (Generators.self P.Ring.carrier S))
+              ⦃algR₀R = id P.Ring.carrier⦄ in
+          AlgHom.comp ⦃algRA = _⦄
+            (IsScalarTower.to_alg_hom P.Ring.carrier
+              (Generators.to_extension (Generators.self P.Ring.carrier S)).Ring.carrier
+              S
+              ⦃algSA = (Generators.to_extension (Generators.self P.Ring.carrier S)).algebra₂⦄
+              ⦃stR = is_scalar_tower_ring
+                (Generators.to_extension (Generators.self P.Ring.carrier S))
+                ⦃algR₀R = id P.Ring.carrier⦄⦄)
+            (h1_cotangent_extend_scalars_equiv-to_linear_map-cast {a = P}
+              (of_id P.Ring.carrier (Generators.Ring (Generators.self P.Ring.carrier S))))
+          ≐ AlgHom.comp ⦃algRA = _⦄ (IsScalarTower.to_alg_hom P.Ring.carrier S S) (
+              IsScalarTower.to_alg_hom P.Ring.carrier
+                (extend_scalars P).Ring.carrier
+                S
+                ⦃algRS = l⦄
+                ⦃algSA = (extend_scalars P).algebra₂⦄
+                ⦃stR = is_scalar_tower_ring (extend_scalars P) ⦃algR₀R = id P.Ring.carrier⦄⦄)
+    unfolding DFunLike.coe
+    h1_cotangent_extend_scalars_equiv-to_linear_map-AlgHom-comp-eq P =
+        let instance code₁ = P.Ring.coded in in_eq (ext_id _ ⦃sR = _⦄ ⦃algRA = _⦄ _ _)
 
-      pub snd-comp-cotangent_comp_localization_away_equiv :
-          LinearMap.snd T
-              (T ⊗⟨ S ⟩ Extension.Cotangent (to_extension P))
-              (Extension.Cotangent (to_extension (localization_away T g)))
-            ∘ₗ (cotangent_comp_localization_away_equiv g P hx).to_linear_map
-          ≡ Extension.Cotangent.map (Hom.to_extension_hom (of_comp (localization_away T g) P))
-      unfolding cotangent_comp_localization_away_equiv
-      snd-comp-cotangent_comp_localization_away_equiv =
-          let s = localization_away T g in
-          sym (dec (
-            (⟦ Function.Exact.split_surjective_equiv (Cotangent-exact s P)
-                (lift_base_change-Injective_of_is_localization_away g P) ⟧
-              (_, in_eq (map-comp-cotangent_comp_away_sec g P (out_eq hx)))).1 ⬝₁))
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+        ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S) where
+      pub h1_cotangent_extend_scalars_equiv-to_linear_map :
+          let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          let instance iP'' = h1_cotangent_extend_scalars_equiv-is_scalar_tower_ring_target P in
+          (h1_cotangent_extend_scalars_equiv P).to_linear_map
+          ≡ H1Cotangent.map (
+              Hom.of_alg_hom
+                (h1_cotangent_extend_scalars_equiv-to_linear_map-cast {a = P} (
+                  of_id P.Ring.carrier
+                    (Generators.Ring (Generators.self P.Ring.carrier S))
+                    ⦃sA = _⦄
+                    ⦃algRA = _⦄))
+                (h1_cotangent_extend_scalars_equiv-to_linear_map-AlgHom-comp-eq P))
+      unfolding h1_cotangent_extend_scalars_equiv
+          h1_cotangent_extend_scalars_equiv-cast_alg_hom_to_self H1Cotangent.equiv
+      h1_cotangent_extend_scalars_equiv-to_linear_map = refl
 
-      pub snd-cotangent_comp_localization_away_equiv :
-          (a : Extension.Cotangent (to_extension (comp (localization_away T g) P)))
-          → (⟦ cotangent_comp_localization_away_equiv g P hx ⟧ a).1
-            ≡ ⟦ Extension.Cotangent.map (Hom.to_extension_hom (of_comp (localization_away T g) P)) ⟧
-                a
-      unfolding DFunLike.coe LinearMap.snd
-      snd-cotangent_comp_localization_away_equiv a =
-          ap (λ f. ⟦ f ⟧ a)
-            (Up.LocalizationAway.Algebra.Generators.snd-comp-cotangent_comp_localization_away_equiv
-              g P hx)
+      pub h1_cotangent_extend_scalars_equiv_symm_to_linear_map :
+          let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          (LinearEquiv.symm ⦃module_M = _⦄ ⦃module_S_M₂ = _⦄
+            (h1_cotangent_extend_scalars_equiv P)).to_linear_map
+          ≡ H1Cotangent.map (default_hom P.Ring.carrier S (extend_scalars P))
+      unfolding h1_cotangent_extend_scalars_equiv H1Cotangent.equiv DFunLike.coe
+      h1_cotangent_extend_scalars_equiv_symm_to_linear_map = refl
+
+      pub h1_cotangent_equiv_of_surjective-mem-ker-cotangent_complex-smul_comm_class :
+          let instance iP = P.comm_ring in
+          let instance i = ring_of_is_scalar_tower P {R₀ = R} in
+          SMulCommClass R P.Ring.carrier P.Ring.carrier
+      h1_cotangent_equiv_of_surjective-mem-ker-cotangent_complex-smul_comm_class =
+          to_smul_comm_class ⦃cA = P.Ring.coded⦄
+            ⦃sA = (CommRing.to_comm_semiring ⦃s = P.comm_ring⦄).to_semiring⦄
+            ⦃algRA = ring_of_is_scalar_tower P⦄
+
+      pub h1_cotangent_equiv_of_surjective-mem-ker-cotangent_complex :
+          (h : let instance iP = P.comm_ring in
+            Surjective ⟦ algebra_map R P.Ring.carrier ⦃i = ring_of_is_scalar_tower P⦄ ⟧)
+          (x : Extension-Cotangent P)
+          → let instance iP = P.comm_ring in
+            let instance cP = P.Ring.coded in
+            let instance iP' = P.algebra₂ in
+            let instance k = ring_of_is_scalar_tower P {R₀ = R} in
+            x ∈ LinearMap.ker (cotangent_complex P)
+      unfolding LinearMap.ker Set Set.singleton SetLike.coe ◌∈ᵖ◌
+      h1_cotangent_equiv_of_surjective-mem-ker-cotangent_complex h x =
+          let instance cP = P.Ring.coded in
+          let instance iP = Extension.comm_ring P in
+          let instance iP' = ring_of_is_scalar_tower P {R₀ = R} in
+          let instance iP'' = Extension.algebra₂ P in
+          dec (in_eq (
+            Subsingleton.elim
+              ⦃h = Unique.subsingleton
+                ⦃uqα = TensorProduct.unique_right
+                  ⦃ssN = KaehlerDifferential.Subsingleton-of_Surjective R P.Ring.carrier h⦄⦄⦄
+              (⟦ cotangent_complex P ⟧ x) 𝟘))
+
+      -- Given an extension `P` of `S` over `R` such that `algebra_map R P.Ring` is surjective, this
+      -- is the equivalence induced by `Algebra.Extension.h1_cotangent_ι`.
+      unfoldable pub h1_cotangent_equiv_of_surjective :
+          (h : let instance iP = P.comm_ring in
+            Surjective ⟦ algebra_map R P.Ring.carrier ⦃i = ring_of_is_scalar_tower P⦄ ⟧)
+          → ◌≃ₗ⟨◌⟩◌
+              (Extension-H1Cotangent P)
+              S
+              ⦃modRM = H1Cotangent.has_module⦄
+              (Extension-Cotangent P)
+      h1_cotangent_equiv_of_surjective h = record {
+        to_linear_map = h1_cotangent_ι;
+        inv_fun = λ x.
+            H1Cotangent.wrap (x, h1_cotangent_equiv_of_surjective-mem-ker-cotangent_complex h x);
+        left_inv' =
+            unfold Extension-H1Cotangent h1_cotangent_ι LinearMap.ker Set Set.singleton SetLike.coe
+              Submodule.subtype ◌∈ᵖ◌ in
+            in_all λ _. in_refl;
+        right_inv' =
+            unfold Extension-H1Cotangent h1_cotangent_ι LinearMap.ker Set Set.singleton SetLike.coe
+              Submodule.subtype ◌∈ᵖ◌ in
+            in_all λ _. in_refl;
+      }
+
+      pub h1_cotangent_equiv_of_surjective-to_linear_map :
+          (h : let instance iP = P.comm_ring in
+            Surjective ⟦ algebra_map R P.Ring.carrier ⦃i = ring_of_is_scalar_tower P⦄ ⟧)
+          → (h1_cotangent_equiv_of_surjective h).to_linear_map ≡ h1_cotangent_ι
+      unfolding h1_cotangent_equiv_of_surjective
+      h1_cotangent_equiv_of_surjective-to_linear_map h = refl
+
+    pub mod H1Cotangent where
+      pub Equiv-Cotangent-algebra_map-Surjective {ℓ κ μ} :
+          {R : Type ℓ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+          ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S)
+          → let instance cP = P.Ring.coded in
+            let instance iP = P.comm_ring in
+            let instance iP' = P.algebra₂ in
+            Surjective
+              ⟦ algebra_map P.Ring.carrier
+                (extend_scalars P).Ring.carrier
+                ⦃i = ring_of_is_scalar_tower (extend_scalars P)⦄ ⟧
+      unfolding DFunLike.coe
+      Equiv-Cotangent-algebra_map-Surjective P = Surjective.id ⦃cα = P.Ring.coded⦄
+
+      -- Given an extension `P : Extension R S`, this is the linear equivalence between
+      -- the first homology of the naive cotangent complex of `S` over `P.Ring` and
+      -- the cotangent space of `P`.
+      unfoldable pub Equiv-Cotangent {ℓ κ μ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+          ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S)
+          → let instance cP = P.Ring.coded in
+            let instance iP = P.comm_ring in
+            let instance iP' = P.algebra₂ in
+            ◌≃ₗ⟨◌⟩◌
+              (Algebra.H1Cotangent P.Ring.carrier S)
+              S
+              ⦃modRM = has_module
+                ⦃stR₀ = h1_cotangent_extend_scalars_equiv-is_scalar_tower_self_gen P⦄⦄
+              (Extension-Cotangent P)
+      Equiv-Cotangent P =
+          let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          LinearEquiv.symm ⦃module_M = _⦄ ⦃module_S_M₂ = _⦄ (h1_cotangent_extend_scalars_equiv P)
+          ≪≫ₗ h1_cotangent_equiv_of_surjective (extend_scalars P)
+              (Equiv-Cotangent-algebra_map-Surjective P)
+          ≪≫ₗ cotangent_extend_scalars_equiv P
+
+    pub cotangent_complex-comp-H1Cotangent-Equiv-Cotangent {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S)
+        → let instance cP = P.Ring.coded in
+          let instance iP = P.comm_ring in
+          let instance iP' = P.algebra₂ in
+          let instance i = ring_of_is_scalar_tower P {R₀ = R} in
+          cotangent_complex P ∘ₗ (H1Cotangent.Equiv-Cotangent P).to_linear_map
+          ≡ Algebra.H1Cotangent.δ R P.Ring.carrier S
+              ⦃stR = cotangent_complex-comp-H1Cotangent-Equiv-Cotangent-is_scalar_tower P⦄
+    unfolding H1Cotangent.Equiv-Cotangent h1_cotangent_equiv_of_surjective Algebra.H1Cotangent.δ
+        DFunLike.coe LinearEquiv.trans
+    cotangent_complex-comp-H1Cotangent-Equiv-Cotangent {R} {S} ⦃algRS⦄ P =
+        let instance c = P.Ring.coded in
+        let instance i = P.comm_ring in
+        let instance i' = P.algebra₂ in
+        let instance i'' = ring_of_is_scalar_tower P {R₀ = R} in
+        LinearMap.ext ⦃sR = _⦄ ⦃sS = _⦄ ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄ λ x.
+          key _
+          ∙ ap (λ z. ⟦ Algebra.H1Cotangent.δ R P.Ring.carrier S ⦃stR = P.is_scalar_tower⦄ ⟧ z)
+              (LinearEquiv.apply_symm_apply ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃module_M = _⦄ ⦃module_S_M₂ = _⦄
+                (h1_cotangent_extend_scalars_equiv P) x)
+      where
+        key :
+            let instance cP = P.Ring.coded in
+            let instance iP = P.comm_ring in
+            let instance iP' = P.algebra₂ in
+            let instance iP'' = ring_of_is_scalar_tower P {R₀ = R} in
+            (y : Extension-H1Cotangent (extend_scalars P))
+            → ⟦ cotangent_complex P ⟧ (
+                ⟦ (cotangent_extend_scalars_equiv P).to_linear_map ⟧
+                  (⟦ h1_cotangent_ι {P = extend_scalars P} ⟧ y))
+              ≡ ⟦ Algebra.H1Cotangent.δ R P.Ring.carrier S ⦃stR = P.is_scalar_tower⦄ ⟧
+                  (⟦ (h1_cotangent_extend_scalars_equiv P).to_linear_map ⟧ y)
+        key y =
+            let instance cP = P.Ring.coded in
+            let instance iP = P.comm_ring in
+            let instance iP' = P.algebra₂ in
+            let instance iP'' = ring_of_is_scalar_tower P {R₀ = R} in
+            let A = P.Ring.carrier in
+            let E = extend_scalars P in
+            obtain
+              (Surjective.unfold (Cotangent.mk-Surjective {P = E})
+                unfold Extension-H1Cotangent in y.0)
+              λ a e.
+                let e' : ⟦ (cotangent_extend_scalars_equiv P).to_linear_map ⟧
+                      (⟦ h1_cotangent_ι {P = E} ⟧ y)
+                    ≡ ⟦ Cotangent.mk {P = P} ⟧ a =
+                  unfold cotangent_extend_scalars_equiv cotangent_extend_scalars_equiv-cast
+                    Extension-Cotangent Cotangent.mk Cotangent.of Extension-H1Cotangent
+                    h1_cotangent_ι h1_cotangent_ι-cast LinearEquiv.refl Submodule.subtype in
+                  sym e in
+                let G = Generators.self A S in
+                let Q = Generators.to_extension G in
+                let instance cQ = Q.Ring.coded in
+                let instance iQ = Q.comm_ring in
+                let instance aPQ = ring_of_is_scalar_tower Q in
+                let instance aQS = Q.algebra₂ in
+                let instance stQ = is_scalar_tower_ring Q ⦃algR₀R = id A⦄ in
+                let M = MvPolynomial S A in
+                let f = algebra_map A M in
+                let h1 : a.0 ∈ Ideal.comap f (RingHom.ker S (algebra_map M S)) =
+                  rw (RingHom.comap-ker (algebra_map M S) f, ← IsScalarTower.algebra_map-eq A M S)
+                    a.1 in
+                let ceq : ⟦ f ⟧ a.0 ≡ MvPolynomial.C· a.0 =
+                  unfold AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
+                    AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle
+                    AddMonoidAlgebra.single AddMonoidAlgebra.single_add_hom
+                    AddMonoidAlgebra.single_zero_ring_hom Finsupp.lsingle Finsupp.single
+                    Finsupp.single_add_hom MvPolynomial.C MvPolynomial.monomial in
+                  refl in
+                let g : Hom E Q =
+                  Hom.of_alg_hom
+                    (h1_cotangent_extend_scalars_equiv-to_linear_map-cast {a = P}
+                      (of_id A (Generators.Ring G) ⦃algRA = aPQ⦄))
+                    (h1_cotangent_extend_scalars_equiv-to_linear_map-AlgHom-comp-eq P) in
+                ap (λ z. ⟦ cotangent_complex P ⟧ z) e'
+                ∙ cotangent_complex-mk P a
+                ∙ sym (
+                    Generators.H1Cotangent.δ-C ⦃stR = P.is_scalar_tower⦄ G (Generators.self R A)
+                      {r = a.0} (rw ceq at ((Ideal.mem-comap {S = M} {f = f}).0 h1)))
+                ∙ ap (λ z. ⟦ Algebra.H1Cotangent.δ R A S ⦃stR = P.is_scalar_tower⦄ ⟧ z)
+                    (h1_cotangent_ι_ext _ _ (
+                        unfold Extension-H1Cotangent H1Cotangent.map H1Cotangent.map-cast
+                          LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
+                          Submodule.subtype in
+                        sym (
+                          ap (λ z. ⟦ Cotangent.map g ⟧ z) (sym e)
+                          ∙ Cotangent.map-mk g a
+                          ∙ ap (λ z. ⟦ Cotangent.mk {P = Q} ⟧ z)
+                              (Subtype.ext
+                                unfold h1_cotangent_extend_scalars_equiv-to_linear_map-cast
+                                    Hom.of_alg_hom Hom.to_alg_hom of_id in
+                                  ceq)))
+                      ∙ sym (ap (λ f. ⟦ f ⟧ y) (h1_cotangent_extend_scalars_equiv-to_linear_map P)))
+
+    pub mod H1Cotangent where
+      mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+          ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S) where
+        pub Equiv-Cotangent-comp-map :
+            let instance cP = P.Ring.coded in
+            let instance iP = P.comm_ring in
+            let instance iP' = P.algebra₂ in
+            (Equiv-Cotangent P).to_linear_map
+              ∘ₗ Algebra.H1Cotangent.map R P.Ring.carrier ⦃algRS = ring_of_is_scalar_tower P⦄ S S
+                  ⦃stR = cotangent_complex-comp-H1Cotangent-Equiv-Cotangent-is_scalar_tower P⦄
+            ≡ h1_cotangent_ι ∘ₗ map (default_hom R S P)
+        Equiv-Cotangent-comp-map =
+            let instance cP = P.Ring.coded in
+            let instance iP = P.comm_ring in
+            let instance iP' = P.algebra₂ in
+            let instance a1 = ring_of_is_scalar_tower P {R₀ = R} in
+            let instance a2 = is_scalar_tower_ring P {R₀ = R} in
+            let E = extend_scalars P in
+            let ι = h1_cotangent_ι {P = E} in
+            let tE = to_extend_scalars P in
+            let dP = default_hom R S P in
+            let Z = h1_cotangent_ι ∘ₗ map dP in
+            let W =
+              ι
+              ∘ₗ (map (default_hom P.Ring.carrier S E)
+                  ∘ₗ Algebra.H1Cotangent.map R P.Ring.carrier S S) in
+            let p = sym (
+              (LinearEquiv.to_linear_map_symm_comp-eq ⦃module_M₃ = _⦄
+                  {e₁₂ = cotangent_extend_scalars_equiv P} W Z).0
+                (sym
+                  unfold Algebra.H1Cotangent.map DFunLike.coe LinearMap.restrict_scalars in
+                    ap (ι ∘ₗ◌) (
+                      sym (
+                        map-comp
+                          (Generators.Hom.to_extension_hom (
+                            Generators.default_hom (Generators.self R S)
+                              (Generators.self P.Ring.carrier S)))
+                          (default_hom P.Ring.carrier S E))
+                      ∙ map-eq _ _
+                      ∙ map-comp dP tE)
+                    ∙ ap (◌∘ₗ map dP) (sym (Cotangent.map-comp-h1_cotangent_ι tE))
+                    ∙ ap (◌∘ₗ Z) (sym (cotangent_extend_scalars_equiv_symm_to_linear_map P)))) in
+            unfold Equiv-Cotangent h1_cotangent_equiv_of_surjective
+              h1_cotangent_extend_scalars_equiv equiv DFunLike.coe LinearEquiv.trans in
+            p
+
+        pub map-default_hom-Surjective : Surjective ⟦ map (default_hom R S P) ⟧
+        unfolding LinearMap.ker
+        map-default_hom-Surjective =
+            let instance cP = P.Ring.coded in
+            let instance iP = P.comm_ring in
+            let instance iP' = P.algebra₂ in
+            let instance i = ring_of_is_scalar_tower P {R₀ = R} in
+            let instance st = is_scalar_tower_ring P {R₀ = R} in
+            let e = Equiv-Cotangent P in
+            let δ = Algebra.H1Cotangent.δ R P.Ring.carrier S in
+            let ι = h1_cotangent_ι {P = P} in
+            (LinearMap.range-eq-top ⦃modRM = _⦄ ⦃modR₂M₂ = _⦄).0 (
+              (Injective.eq_iff (
+                  Submodule.map-Injective_of_Injective ⦃modRM = _⦄
+                    (h1_cotangent_ι-Injective {P = P}))).0
+                (sym (LinearMap.range-comp ⦃modRM = _⦄ ⦃modR₂M₂ = _⦄ (map (default_hom R S P)) ι)
+                  ∙ ap (LinearMap.range ⦃modRM = _⦄) (sym Equiv-Cotangent-comp-map)
+                  ∙ LinearMap.range-comp ⦃modRM = _⦄ ⦃modR₂M₂ = _⦄
+                      (Algebra.H1Cotangent.map R P.Ring.carrier S S) e.to_linear_map
+                  ∙ ap (Submodule.map ⦃modRM = _⦄ e.to_linear_map) (
+                      sym (
+                        Function.Exact.LinearMap-ker-eq ⦃modRM = _⦄ ⦃modRN = _⦄
+                          (Algebra.H1Cotangent.Exact-map-δ R P.Ring.carrier S)))
+                  ∙ Submodule.map-equiv-eq-comap_symm ⦃modRM = _⦄ e (LinearMap.ker ⦃modRM = _⦄ δ)
+                  ∙ sym (
+                      Submodule.comap-comp ⦃modRM = _⦄ ⦃modR₂M₂ = _⦄
+                        (LinearEquiv.symm ⦃module_M = _⦄ e).to_linear_map δ ⊥ₒ)
+                  ∙ ap (LinearMap.ker ⦃modRM = _⦄) (
+                      (LinearEquiv.comp-to_linear_map_symm_eq ⦃module_M₁ = _⦄ ⦃module_M₂ = _⦄
+                          (cotangent_complex P) δ).1
+                        (sym (cotangent_complex-comp-H1Cotangent-Equiv-Cotangent P)))
+                  ∙ Function.Exact.LinearMap-ker-eq ⦃modRM = _⦄ ⦃modRN = _⦄
+                      (Exact-h_cotangent_ι-cotangent_complex {P = P})
+                  ∙ sym (Submodule.map-top ⦃modRM = _⦄ ι)))
 
 -- ── rulesets
-pub ruleset simps = (Algebra.Generators.comp_localization_away_alg_hom-to_alg_hom-to_comp,
-    Algebra.Generators.comp_localization_away_alg_hom-X-inl,
-    Algebra.Generators.snd-cotangent_comp_localization_away_equiv,
-    Algebra.Generators.cotangent_comp_localization_away_equiv_symm_inl)
+pub ruleset simps = (Algebra.Extension.h1_cotangent_equiv_of_surjective-to_linear_map,
+    Algebra.Extension.h1_cotangent_extend_scalars_equiv-to_linear_map,
+    Algebra.Extension.to_extend_scalars-to_ring_hom_apply,
+    Algebra.Extension.h1_cotangent_extend_scalars_equiv_symm_to_linear_map,
+    Algebra.Extension.cotangent_extend_scalars_equiv_symm_to_linear_map)

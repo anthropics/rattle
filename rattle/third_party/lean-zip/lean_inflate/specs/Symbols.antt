@@ -1,93 +1,125 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Modified by Anthropic, 2026-12-13
 
--- How the decoder follows the format through a block.
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.common.specs.Codes use lengths_of
-from Rattle.common.specs.Output use Fails
-from Rattle.common.specs.Reading use Reads, next, position, unread
-from Rattle.common.types use bits-Bits as Bits
-from Rattle.format.specs.Deflate use copy_back
-from Rattle.format.specs.Tables use distance_bases, distance_extras, length_bases, length_extras
-from Rattle.lean_inflate.specs.Entries use Totals, number, root_at
-from Rattle.lean_inflate.types use
-    symbols-Next as Next, symbols-Place as Place, table-Entry as Entry, tables-Tables as Tables
-from Rattle.lemmas.specs.Chained.Deflate use Decoded
-from Rattle.lemmas.specs.Chained.Huffman use words
-from Rattle.lemmas.specs.Steps use coded, copied
-from native.List use length, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use none, some
-from std.Path use ◌≡◌
+//! The header of a dynamic block (RFC 1951, 3.2.7).
 
-mod _ (t : Tables) (input : List ℕ) where
-  -- what the rest of the block gives
-  abbrev pub rest : Bits → (out : List ℕ) → Decoded
-  rest b = coded (words (lengths_of t.main.code)) (words (lengths_of t.back.code)) (unread input b)
+use common::Bits;
+use crate::table::{Numbers, Table};
+use crate::tables::Tables;
 
-  abbrev pub Looked : Place → Type 0
-  Looked p = p.entry ≡ root_at t.main.root (next input p.bits)
+static ORDER: [u8; 19] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
+static RUN_BASES: [u16; 19] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 11];
+static RUN_EXTRAS: [u8; 19] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7];
 
-  pub record Loaded (p : Place) : Type 0 where
-    pub reads : Reads input p.bits 64
-    pub full : 56 ≤ p.bits.count ⊎ (p.bits.next ≡ length input)
-    pub looked : Looked p
+#[inline(always)]
+fn runs() -> Numbers
+    ensures first { result.first ≡ 0 }
+    ensures lists { (result.bases.now ≡ specs.run_bases) × (result.extras.now ≡ specs.run_extras) }
+{
+    Numbers {
+        first: 0,
+        bases: &RUN_BASES,
+        extras: &RUN_EXTRAS,
+    }
+}
 
-  -- It took `least` bits or more, if the block goes on.
-  abbrev pub Went : (least : ℕ) → Bits → (out window : List ℕ) → Next → Type 0
-  Went least b out window (Next.More p) =
-      Reads input p.bits 0
-      × Looked p
-      × (position b + least ≤ position p.bits × p.end ≤ length window)
-      × (rest b out ≡ rest p.bits (take p.end window))
-  Went least b out window (Next.End after end) =
-      Reads input after 0
-      × end ≤ length window
-      × (rest b out ≡ some (take end window, unread input after))
-  Went least b out window (Next.Failed e) = Fails (rest b out) (length window) e
+/// The lengths of the code length code.
+fn first_lengths(input: &[u8], mut bits: Bits, count: usize) -> Option<(Bits, [u8; 19])>
+    requires reads { specs.Reads input.now bits 0 }
+    requires few { count ≤ 19 }
+    ensures { specs.ReadsTriples input.now bits count result }
+{
+    let mut lengths = [0; 19];
+    let mut i = 0;
+    while i < count {
+        bits = bits.fill(input);
+        if bits.count < 3 {
+            return None;
+        }
+        lengths[ORDER[i] as usize] = (bits.word & 7) as u8;
+        bits = bits.skip(3);
+        i += 1;
+    }
+    Some((bits, lengths))
+}
 
-  mod _ (b : Bits) (out : List ℕ) where
-    -- The bits that the entry takes from a are there, and c follows them.
-    abbrev pub Skips : (a : Bits) → Entry → (c : Bits) → Type 0
-    Skips a e c = (position c ≡ position a + e.total) × (position c ≤ length input * 8)
+const ROOM: usize = 286 + 30 + 8;
 
-    -- What the block gives by the symbol at b.
-    pub record Starts (e : Entry) : Type 0 where
-      pub few : e.total ≤ 28
-      pub used : e.symbol ≤ 285 → 1 ≤ e.total × e.total ≤ 20 × Totals 257 length_extras e
-      pub cut : length input * 8 < position b + e.total → rest b out ≡ none
-      pub unused : 285 < e.symbol → rest b out ≡ none
-      pub literal :
-          (c : Bits) → Skips b e c → e.symbol < 256 → rest b out ≡ rest c (out ++ [ e.symbol ])
-      pub end : (c : Bits) → Skips b e c → e.symbol ≡ 256 → rest b out ≡ some (out, unread input c)
-      pub match : (c : Bits)
-          → Skips b e c
-          → 256 < e.symbol × e.symbol ≤ 285
-          → let run = number 257 length_bases length_extras e b.word in
-            run ≤ 258
-            × (rest b out
-                ≡ copied
-                    (words (lengths_of t.main.code))
-                    (words (lengths_of t.back.code))
-                    run
-                    (unread input c)
-                    out)
+/// Each run writes eight lengths. A longer one is of zeros, which are there already.
+fn read_lengths(
+    input: &[u8],
+    mut bits: Bits,
+    table: &Table,
+    total: usize,
+    lengths: &mut [u8; ROOM],
+) -> Option<Bits>
+    requires reads { specs.Reads input.now bits 0 }
+    requires table { specs.Filled table.now 0 specs.run_extras }
+    requires symbols { length (specs.lengths_of table.now.code) ≡ 19 }
+    requires few { total ≤ 286 + 30 }
+    requires zeros { specs.AllLe 0 lengths.old }
+    ensures { specs.ReadsLengths input.now bits (specs.lengths_of table.now.code) total (take total lengths.new) result }
+{
+    let mut filled = 0;
+    let mut last = 0;
+    while filled < total {
+        bits = bits.fill(input);
+        let entry = table.follow(table.look(bits), bits);
+        if entry.symbol > 18 {
+            return None;
+        }
+        let (symbol, taken, run) = (entry.symbol, entry.total, runs().number(entry, bits.word));
+        if taken as u64 > bits.count || (symbol == 16 && filled == 0) || run > total - filled {
+            return None;
+        }
+        bits = bits.skip(taken as u64);
+        last = if symbol < 16 {
+            symbol as u64
+        } else if symbol == 16 {
+            last
+        } else {
+            0
+        };
+        bytes::store64(lengths, filled, last * 0x0101_0101_0101_0101);
+        filled += run;
+    }
+    Some(bits)
+}
 
-    -- The same if it is a match's length, by the distance's symbol at a.
-    pub record Copies (a : Bits) (run : ℕ) (e : Entry) : Type 0 where
-      pub few : run ≤ 258 × e.total ≤ 28
-      pub used :
-          e.symbol ≤ 29
-          → 1 ≤ number 0 distance_bases distance_extras e a.word × Totals 0 distance_extras e
-      pub cut : length input * 8 < position a + e.total → rest b out ≡ none
-      pub unused : 29 < e.symbol → rest b out ≡ none
-      pub far :
-          e.symbol ≤ 29
-          → length out < number 0 distance_bases distance_extras e a.word
-          → rest b out ≡ none
-      pub near : (c : Bits)
-          → Skips a e c
-          → e.symbol ≤ 29
-          → let distance = number 0 distance_bases distance_extras e a.word in
-            distance ≤ length out → rest b out ≡ rest c (copy_back run distance out)
+pub fn header(input: &[u8], bits: Bits, tables: &mut Tables) -> Option<Bits>
+    requires reads { specs.Reads input.now bits 0 }
+    ensures read { specs.ReadsHeader input.now bits tables.new result }
+{
+    let bits = bits.fill(input);
+    if bits.count < 14 {
+        return None;
+    }
+    let literals = (bits.word & 31) as usize + 257;
+    let distances = (bits.word >> 5 & 31) as usize + 1;
+    if literals > 286 || distances > 30 {
+        return None;
+    }
+    let (bits, first) = first_lengths(input, bits.skip(14), (bits.word >> 10 & 15) as usize + 4)?;
+
+    tables.back.code.set(&first);
+    if !tables.back.code.is_whole() {
+        return None;
+    }
+    tables.back.fill(runs());
+    let mut lengths = [0; ROOM];
+    let bits = read_lengths(
+        input,
+        bits,
+        &tables.back,
+        literals + distances,
+        &mut lengths,
+    )?;
+
+    let (main, back) = lengths.split_at(literals + distances).0.split_at(literals);
+    if tables.set(main, back) {
+        Some(bits)
+    } else {
+        None
+    }
+}

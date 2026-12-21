@@ -2,149 +2,105 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.State.Regs
-public import X86User.Machine.AddressSpace
+public import X86User.Machine.Closed
 
-/-! Kernel code denotes a tree of requests, as an instruction does: each request is one step, and
-other threads run between steps. -/
+/-! The states about which the model makes a claim. -/
 
 @[expose] public section
 namespace X86.User
-variable {I : Interface} {κ α β : Type}
+variable {I : Interface} {κ ω : Type}
 
-/-- A new process, or a thread that starts in the kernel. -/
-structure ForkChild (I : Interface) (κ : Type) where
-  regs : UserRegs
-  /-- It runs in the model. Otherwise it is part of the world. -/
-  inModel : Bool
-  /-- Frames below this are copied, each to the frame that is this far above it. -/
-  copied : κ → Nat
-  /-- The state with the child, given its thread and that distance. -/
-  admit : (thread shift : Nat) → κ → Option κ
-  /-- What the world is told, given the thread of a child in the model. -/
-  notice : (thread : Option Nat) → κ → I.Notice
+/-- The record of the last restore is gone, is from user code, or has at most lost components. -/
+def RestoreKept (old : Option XrstorInfo) : Option XrstorInfo → Prop
+  | none => True
+  | some y => y.cpl = ring3 ∨ ∃ all, old = some { y with components := all } ∧
+    ∀ k, y.components.bit k → all.bit k
 
-abbrev ForkChild.join (child : ForkChild I κ) (thread : Nat) (x : κ) : Option κ :=
-  child.admit thread (child.copied x) x
+/-- What only the kernel sets is kept, as are the FS and GS bases unless user code may write them.
+The data segments are null. -/
+structure PrivilegedUnchanged (saved r : Regs) : Prop where
+  system : r.system = saved.system
+  hidden : NothingPending r.hidden ∧ RestoreKept saved.xrstorInfo r.xrstorInfo
+  segments : r.cs = saved.cs ∧ r.ss = saved.ss ∧ nullDataSegments r.user
+  flags : r.systemFlags.vm = saved.systemFlags.vm ∧ r.systemFlags.ie = saved.systemFlags.ie ∧
+    r.systemFlags.iopl = saved.systemFlags.iopl
+  bases : r.cr4.fsgsbase = false → r.fs.base = saved.fs.base ∧ r.gs.base = saved.gs.base
 
-/-- The requests of a kernel with state `κ`. -/
-inductive KernelReq (I : Interface) (κ : Type)
-  | choose (c : I.Choice)
-  /-- The answer is the old state. -/
-  | getModify (f : κ → κ)
-  /-- Change the state by the frames in which the thread sees more than zeros. -/
-  | scanNonzero (f : (used : Nat → Bool) → κ → κ)
-  /-- Read a buffer. It is pinned until it is unpinned or the thread leaves the kernel. -/
-  | pinRead (buffer : Buffer)
-  /-- Pin a buffer without reading it. -/
-  | pin (buffer : Buffer)
-  /-- Pin data that others may write meanwhile, and read it if it is input. -/
-  | pinLoose (buffer : Buffer)
-  /-- Unpin what is not kept. -/
-  | unpin (kept : Buffer → Bool)
-  /-- Read a few bytes at once, with no pin, if they are within reach and no call may be filling
-  them. The state comes with the answer. -/
-  | peek (buffer : Buffer)
-  /-- Load four bytes and change the state, in one step. -/
-  | load (a : U64) (f : Bits 32 → κ → κ)
-  /-- One atomic store. Pinned bytes may be stored in pieces instead (`KernelStep.copyOut`). -/
-  | store (a : U64) (bytes : List Byte)
-  /-- Change four bytes by a locked instruction, and the state. The answer has the old ones. -/
-  | rmw (a : U64) (f : Bits 32 × κ → Bits 32 × κ)
-  /-- Wait for the thread's stores to reach memory. -/
-  | drain
-  /-- Wait until another thread is outside an instruction and its stores have reached memory, as
-  after interrupting it. -/
-  | drainOther (thread : Nat)
-  /-- Drain, then have these threads drop the code they fetched early from these frames. -/
-  | flushCode (drops : κ → (thread frame : Nat) → Bool)
-  /-- Wait until the state is `ready`. -/
-  | block (ready : κ → Bool)
-  /-- Start a thread, asleep until `hold` is true if there is one, and tell the world. The answer is
-  false if it is not admitted. -/
-  | spawn (notice : (thread : Nat) → I.Notice) (admit : (thread : Nat) → κ → Option κ)
-      (child : UserRegs) (hold : Option (κ → Bool))
-  /-- Make a child. The answer is as for `spawn`. -/
-  | fork (child : ForkChild I κ)
-  /-- Load another program and tell the world. The answer is the registers it starts with. -/
-  | exec (g : I.Program) (notice : I.Notice)
-  | notify (what : I.Notice)
-  /-- Make a request and change the state, in one step. -/
-  | send (q : I.Request) (f : κ → κ)
-  /-- Wait for a reply that is admitted, which may change the state. Once the state is `ready` the
-  wait is sure to end, perhaps without one. -/
-  | receive (q : I.Request) (admit : I.Reply q → κ → Option κ) (ready : κ → Bool)
+/-- The requests of user code that the model covers. A fetch or write must still have its right.
+Supervisor and shadow-stack accesses, enclaves and withdrawing rights to key 0 are left out. -/
+def Req.Modelled (space : AddressSpace) (r : Regs) : Req → Prop
+  | .translate la acc =>
+    (acc.isUser && !acc.isShadow && r.pkru.slice 0 2 == 0#2 && Segmentation.canonical r la)
+  | .fetch loc => space.Permits .execute loc
+  | .store _ bytes => space.Permits .write bytes.loc
+  | .rmw _ loc _ => space.Permits .write loc
+  | .persist f => PrivilegedUnchanged r (f r)
+  | .changeTlb v => v = .dropFailedWalks
+  -- Only ENCLU reads this register in user mode.
+  | .platform (.readMsr index) => index.toNat ≠ Insn.IntelMsr.featureControl
+  | .platform .random | .platform .clock => True
+  | .platform _ | .readApic | .writeApic _ | .translatePhysical _ _ | .virt _ => False
+  | .any _ | .choice _ | .load _ | .fence _ => True
 
-abbrev KernelReq.Ans : KernelReq I κ → Type
-  | .choose c => I.Answer c
-  | .getModify _ => κ
-  | .pinRead _ | .pinLoose _ => List Byte
-  | .peek _ => Option (List Byte) × κ
-  | .load _ _ => Bits 32
-  | .rmw _ _ => Bits 32 × κ
-  | .spawn _ _ _ _ | .fork _ => Bool
-  | .exec _ _ => UserRegs
-  | .receive q _ _ => Option (I.Reply q)
-  | .pin _ | .unpin _ | .store _ _ | .drain | .drainOther _ | .flushCode _ | .block _ => Unit
-  | .scanNonzero _ | .notify _ | .send _ _ => Unit
+/-- INT3, INT 3 or IRET reads its table, under a kernel that intercepts this. -/
+def Req.isEmulatedAccess (K : Kernel I κ) (x : κ) : Req → Bool
+  | .translate la acc => (readsBreakpointGate la acc || readsUserCodeEntry la acc)
+    && K.unpromised x acc.kind la == .emulated
+  | _ => false
 
-/-- The bytes that a request uses. -/
-def KernelReq.ranges : KernelReq I κ → List Buffer
-  | .pinRead buffer | .pin buffer | .pinLoose buffer => [buffer]
-  | .load a _ => [.word32 a .read]
-  | .store a bytes => [.forStore a bytes]
-  | .rmw a _ => [.word32 a .write]
-  | _ => []
+/-- An instruction stays in user code, or is SYSCALL. -/
+def CommitsInModel (saved r : Regs) : (user : Bool) → Prop
+  | true => PrivilegedUnchanged saved r
+  | false => SyscallEntry saved r
 
-/-- The last step of a thread. -/
-structure ThreadEnd (I : Interface) (κ : Type) where
-  state : κ
-  notice : Option I.Notice
-  /-- With a status, every thread ends. -/
-  status : Option I.Status
+/-- The next step of the thread is defined, the kernel uses only bytes within its reach, and
+each pinned buffer still has the physical addresses it was pinned with. -/
+def Thread.Modelled (K : Kernel I κ) (x : κ) (i : Nat) : Thread I κ → Prop
+  | .absent | .ready _ | .running _ _ (.exit (.raise _)) => True
+  | .running _ _ (.exit _) => False
+  | .running r _ (.ask q _) => Req.Modelled (K.space x) r q ∨ Req.isEmulatedAccess K x q
+  | .running saved _ (.ret r) => CommitsInModel saved r r.inUserMode
+  | .inKernel _ (.exit (.fail _)) | .inKernel _ (.exit .unmodelled) => False
+  | .inKernel pins (.ask (.choose c) _) => (∃ a, I.allows c a) ∧ pins.intact (K.reach x)
+  | .inKernel pins (.ask (.exec g _) _) => (∃ y, K.Loads x i g y) ∧ pins.intact (K.reach x)
+  | .inKernel pins rest => (rest.ranges.all (·.accessible (K.reach x)) && pins.intact (K.reach x))
 
-inductive KernelExit (I : Interface) (κ : Type)
-  | thread (last : κ → ThreadEnd I κ)
-  /-- A call fails with an error number. Nothing is claimed unless `attempt` catches it. -/
-  | fail (error : Nat)
-  /-- Nothing is claimed about what happens next. -/
-  | unmodelled
+variable (K : Kernel I κ) (W : World I ω)
 
-/-- The free monad over `KernelReq`, with early exits. -/
-inductive KernelProg (I : Interface) (κ α : Type)
-  | ret (a : α)
-  | exit (x : KernelExit I κ)
-  | ask (q : KernelReq I κ) (k : q.Ans → KernelProg I κ α)
+/-- Each thread is modelled, and none races with the pinned buffers of another. -/
+structure UserMachine.Modelled (s : UserMachine I κ) : Prop where
+  threads : ∀ i, (s.threads.get i).Modelled K (s.seenBy K i).kernel i
+  raceFree : ∀ i j junk, i ≠ j → (s.threads.get i).pinned.any (s.racesWith K j junk) = false
 
-namespace KernelProg
+variable (s : Closed I κ ω)
 
-def bind : KernelProg I κ α → (α → KernelProg I κ β) → KernelProg I κ β
-  | .ret a, f => f a
-  | .exit x, _ => .exit x
-  | .ask q k, f => .ask q fun a => bind (k a) f
+/-- The world can give the replies it calls due, answer instructions, and take the steps it owes. -/
+structure Closed.KeepsPromises : Prop where
+  replies : ∀ i pins q admit ready k,
+    s.threads.get i = .inKernel pins (.ask (.receive q admit ready) k) →
+    ready (s.seenBy K i).kernel = false → W.willReply s.world i q →
+    ∃ a x w, admit a (s.seenBy K i).kernel = some x ∧ W.Replies s.world i q a w
+  samples : ∀ i r d (x : SampleSource) k,
+    s.threads.get i = .running r d (.ask (.platform x.req) k) →
+    ∃ a w, W.Samples s.world i x (x.value r a) w
+  acts : ∀ task, s.status = none → W.willMove s.world task →
+    ∃ a w, W.Moves s.world task a w ∧ a.all (s.accepts K)
 
-instance : Monad (KernelProg I κ) where
-  pure := .ret
-  bind := bind
+/-- The processes are modelled, and the world keeps to its part. -/
+structure Closed.Modelled : Prop where
+  machine : s.machine.Modelled K
+  /-- The world writes pinned bytes only under pins that yield. -/
+  worldRaceFree : ∀ i task a w, W.Moves s.world task (some a) w → s.accepts K a →
+    (s.threads.get i).pinned.any
+      (fun x => !s.yields x && overlap x.loc (K.effectOf s.kernel a).writes.loc) = false
+  /-- The world cannot leave the model. -/
+  defined : ∀ task a w, s.status = none → W.Moves s.world task (some a) w → I.modelled a
+  describes : ∀ i pins q admit ready k,
+    s.threads.get i = .inKernel pins (.ask (.receive q admit ready) k) →
+    W.describes s.world i q
+  /-- It also describes whatever a call may find after a race. -/
+  describesChange : ∀ i q input, s.disturbed i = some q →
+    W.describes s.world i (I.changed q input)
+  promises : s.KeepsPromises K W
 
-/-- Return an error instead of failing with it. -/
-def attempt : KernelProg I κ α → KernelProg I κ (OrError α)
-  | .ret a => .ret (.ok a)
-  | .exit (.fail error) => .ret (.error error)
-  | .exit x => .exit x
-  | .ask q k => .ask q fun a => attempt (k a)
-
-/-- Replace each request by a computation. -/
-def interpret (serve : (q : KernelReq I κ) → KernelProg I κ q.Ans) :
-    KernelProg I κ α → KernelProg I κ α
-  | .ret a => .ret a
-  | .exit x => .exit x
-  | .ask q k => do interpret serve (k (← serve q))
-
-/-- The bytes the next step uses. -/
-def ranges : KernelProg I κ UserRegs → List Buffer
-  | .ask q _ => q.ranges
-  | _ => []
-
-end KernelProg
 end X86.User

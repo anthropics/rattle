@@ -1,8 +1,10 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from std.List use List, [], ◌∷◌
+//! Checks that functions which run short of fuel share what they buy, and in any order buy the same.
 
-abbrev pub tests-FUEL : ℕ
-tests-FUEL = 4
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;

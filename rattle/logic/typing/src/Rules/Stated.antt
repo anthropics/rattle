@@ -1,102 +1,163 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Rules whose result is stated, and not left to antt.
-mod Stated {𝓁} where
+-- What proofs need about `generated/src/StatedFacts.antt`.
+mod StatedFacts {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, emp
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use whole
-from RattleIeee.Bits use top
-from RattleLanguage.Syntax use Body, Operand, Place, Statement, address_of, assign
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Value, ptr
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, freferent
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleDescriptions.Crate {𝓁} use AllHold, Every
+from RattleDescriptions.Use {𝓁} use HoldsGiven, Law, Use, a_law
+from RattleGenerated.Ranges {𝓁} use OwnedIn, SharedIn, TypeFacts
+from RattleGenerated.StatedFacts {𝓁} use
+    FactsLaw, FactsOf, HasFacts, IsShown, WithFacts, facts_use, of_decoded
+from RattleLanguage.Types use Declarations
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, name_at, name_count
+from RattleOwnership.Ends use Ends
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of
-from RattleOwnership.References use mut_name
+from RattleOwnership.Model use Model, left_of, right_of
+from RattleOwnership.Name {𝓁} use Name, args
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use IsPlace, bool_type, pointer_of
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place
-from RattleSep.Places.Typing use place_non_null
-from RattleSep.Statements.Control {𝓁} use Position, Stack, before_body
-from RattleSep.Statements.Effects {𝓁} use addressing_part
-from RattleSep.Statements.Steps {𝓁} use deciding
-from RattleSep.Statements.Symbolic use Assigned, operand_in
+from RattleOwnership.Source {𝓁} use SourceType
+from RattleSep.Script {𝓁} use ◌▸◌
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use Plain, by, exact, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Mutable {𝓁} use mut_in, mut_out
-from RattleTypes.Builtin.Shared {𝓁} use borrow_peek
-from RattleTyping.Context {𝓁} use
-    Before, Context, Derivation, Evaluated, Past, Typing, all_alive, going_on, with_atoms,
-    with_operand, with_operands
-from RattleTyping.Rules.Accesses {𝓁} use Addresses, push
-from RattleTyping.Rules.Variables {𝓁} use IsOnTop, by_coerce, pop
-from RattleTyping.Values {𝓁} use Later
-from std.Bool use Bool, cond
-from std.List use List, [], ◌∷◌
+from RattleSpecs.Markers {𝓁} use Markers
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself, mono
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>◌
+from RattleSpecs.Runtime {𝓁} use HasRuntime
+from RattleStatements.Linking.Finding {𝓁} use IfFound
+from RattleTypes.Observing use observed_from_both, observed_mono
+from RattleTypes.Rules.Ownership {𝓁} use shared_twice
+from RattleTyping.Givens {𝓁} use Givens, Uses, by_use, find_use, found_by_key, key_of_use
+from RattleTyping.Holders.Data {𝓁} use Datatype, IsDeclared
+from RattleTyping.Ranges {𝓁} use
+    OwnedFieldsIn, SharedFieldsIn, any_owned, any_shared, any_value, field_and, first_owned,
+    first_shared, others_owned, others_shared, struct_owned, struct_shared, valid_and
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use Lift
 from std.Option use some
-from std.Path use refl, ◌≡◌
+from std.Path use subst, sym, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {X : Typing} {Γ : Context} where
-  pub by_coerce_to :
-      {g : Assigned × Position} {T : Name} {r : Value} {v : Later} {rest : List Evaluated}
-      (U : Name)
-      → IsOnTop Γ T r v rest
-      → Subtype T U
-      → Plain (Derivation X (with_operand U r v (with_operands rest Γ)) g) (Derivation X Γ g)
-  by_coerce_to U top is_subtype = by_coerce top is_subtype
+abbrev pub NoFact : Type 0
+NoFact = Unit
 
-  mod _ {A : Assigned} {s : Stack} where
-    -- `&mut *r`, where r is the last operand and is never used again. The result is r itself.
-    pub by_passing_on :
-        {x : ℕ} {source : Place} {d : Concrete} {κ : Lifetime} {T : Name} {r : Value} {v : Later}
-        {rest : List Evaluated}
-        → IsOnTop Γ (Mut κ T) r v rest
-        → all_alive Γ ⊑ κ
-        → Addresses X.frame A x source d (concrete_of T) (pointer_of r)
-        → let p = ptr (pointer_of r) in
-          Plain
-            (Past X (with_operand (Mut κ T) p v (with_operands rest Γ)) ((x, (d, p)) ∷ A) s)
-            (Before X Γ A (assign x (address_of source)) s)
-    by_passing_on {κ} {T} {r} {v} top lasts code = record {
-      run = λ next. record {
-        it = λ ended. do
-          let σ = with_atoms Γ.live Γ.token
-          let p = pointer_of r
-          have [ "operands" ] [ "value", "operands" ] (pop top)
-          m ← obtain "value" itself
-          let referent = freferent T (mut_name m) p
-          have [ "value" ] [ "value", "same" ] (mono (mut_out κ T m r) itself)
-          have [ "value" ] [ "current", "borrow" ] itself
-          have [ "tools" ] [ "alive", "dead" ] itself
-          update [ "borrow", "alive" ] [ "found", "borrow", "alive" ] (
-              borrow_peek emp (truth (IsPlace (concrete_of T) p)) σ referent lasts (
-                by do
-                  from [ "referent" ]
-                  is_place ← learn [ "referent" ] (
-                      for_each λ y.
-                        first _ ⨾ for_each λ w. first _ ⨾ points_place (concrete_of T) whole p w)
-                  exact [ "referent" ] (alone ⨾ mono itself (give is_place))))
-          is_place ← obtain "found" itself
-          addressing_part (λ i. (code i).0) (λ i. (code i).1) (place_non_null is_place)
-          have [ "current", "borrow" ] [ "value" ] (mut_in κ T m (ptr p))
-          have [ "value", "same", "operands" ] [ "operands" ] (push (Mut κ T) (ptr p) v m _)
-          have [ "alive", "dead" ] [ "tools" ] itself
-          going_on next ended itself;
-      };
-    }
+abbrev pub BothFacts : Type 0 → Type 0 → Type 0
+BothFacts First Second = First × Second
 
-    pub by_known_flag : {source : Operand} {on_true on_false : Body} (flag : Bool)
-        → operand_in A source ≡ some (bool_type, Value.bool flag)
-        → Plain
-            (Past X Γ A (before_body (cond flag on_true on_false) s))
-            (Before X Γ A (Statement.cond source on_true on_false) s)
-    by_known_flag flag code = record {
-      run = λ next. record { it = λ ended. (deciding flag code refl).run (next.it ended) };
-    }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  pub from_facts : (ϝ : Lifetime) (T : SourceType) (Holds : FactsOf T.Value) (F : TypeFacts)
+      → OwnedIn ϝ T.name F
+      → SharedIn ϝ T.name F
+      → ((π : Ends) (m : Model) → F m π → Holds (T.decode π m))
+      → HasFacts ϝ (record { source = T; Holds = Holds })
+  from_facts ϝ T Holds F owned shared means =
+      let weaker = λ (m : Model).
+        observed_mono {P = F m} {Q = of_decoded T.Value T.decode Holds m}
+          λ π it. record { lower = means π m it } in
+      record {
+        owned = record {
+          it = λ m v typed σ lasts. owned.it m v typed σ lasts ▸ entailed (mono (weaker m) itself);
+        };
+        shared = record {
+          it = λ α m p σ lasts is_shared.
+              shared.it α m p σ lasts is_shared ▸ entailed (mono (weaker m) itself);
+        };
+      }
+
+  -- For a fact that every model's value has.
+  pub by_decoding : {ϝ : Lifetime} {it : WithFacts}
+      → ((π : Ends) (m : Model) → it.Holds (it.source.decode π m))
+      → HasFacts ϝ it
+  by_decoding {ϝ} {it} always =
+      from_facts ϝ it.source it.Holds any_value (any_owned it.source.name)
+        (any_shared it.source.name) λ π m _. always π m
+
+  -- For a fact that follows from those of a struct's first field. The equations are `refl`.
+  pub by_first_field :
+      {ϝ : Lifetime} {it : WithFacts} {d : Datatype} {T rest : Name} {F : TypeFacts}
+      → IsDeclared d
+      → d.name ≡ it.source.name
+      → name_count d.variants ≡ 1
+      → name_at d.variants 0 ≡ args T rest
+      → OwnedIn ϝ T F
+      → SharedIn ϝ T F
+      → ((π : Ends) (m : Model) → F (left_of (right_of m)) π → it.Holds (it.source.decode π m))
+      → HasFacts ϝ it
+  by_first_field {ϝ} {it} {d} {F = F} declared is_named is_struct is_first owned shared means =
+      let fields = field_and F any_value in
+      let whole = valid_and d.IsValid fields in
+      let of_owner = struct_owned declared is_struct (
+        subst (λ all. OwnedFieldsIn ϝ all fields) (sym is_first)
+          (first_owned owned others_owned)) in
+      let of_reader = struct_shared declared is_struct (
+        subst (λ all. SharedFieldsIn ϝ all fields) (sym is_first)
+          (first_shared shared others_shared)) in
+      from_facts ϝ it.source it.Holds whole (subst (λ name. OwnedIn ϝ name whole) is_named of_owner)
+        (subst (λ name. SharedIn ϝ name whole) is_named of_reader) λ π m all. means π m (all.1).0
+
+-- In a function's table, what a type states has the place of an invariant. So its fields' facts can follow.
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {ϝ : Lifetime} {T : Name}
+    (F : TypeFacts) where
+  pub stated_owned : OwnedIn ϝ T F → OwnedIn ϝ T (valid_and F any_value)
+  stated_owned law = record {
+    it = λ m v typed σ lasts.
+        law.it m v typed σ lasts
+        ▸ entailed
+            (mono (observed_mono {P = F m} {Q = valid_and F any_value m} λ _ it. (it, tt)) itself);
+  }
+
+  pub stated_shared : SharedIn ϝ T F → SharedIn ϝ T (valid_and F any_value)
+  stated_shared law = record {
+    it = λ α m p σ lasts is_shared.
+        law.it α m p σ lasts is_shared
+        ▸ entailed
+            (mono (observed_mono {P = F m} {Q = valid_and F any_value m} λ _ it. (it, tt)) itself);
+  }
+
+  pub opened_owned : (IsValid G : TypeFacts)
+      → OwnedIn ϝ T (valid_and IsValid G)
+      → OwnedIn ϝ T F
+      → OwnedIn ϝ T (valid_and F G)
+  opened_owned IsValid G fields law = record {
+    it = λ m v typed σ lasts. by do
+      begin [ "value", "alive" ]
+      update [ "value", "alive" ] [ "seen", "value", "alive" ] (law.it m v typed σ lasts)
+      update [ "value", "alive" ] [ "more", "value", "alive" ] (fields.it m v typed σ lasts)
+      have [ "seen", "more" ] [ "seen" ] (
+          observed_from_both {O = valid_and F G m} (F m) (valid_and IsValid G m)
+            λ _ it more. (it, more.1))
+      finish [ "seen", "value", "alive" ] itself;
+  }
+
+  pub opened_shared : (IsValid G : TypeFacts)
+      → SharedIn ϝ T (valid_and IsValid G)
+      → SharedIn ϝ T F
+      → SharedIn ϝ T (valid_and F G)
+  opened_shared IsValid G fields law = record {
+    it = λ α m p σ lasts is_shared. by do
+      begin [ "value", "alive" ]
+      have [ "value" ] [ "value", "copy" ] (shared_twice T α m p)
+      update [ "value", "alive" ] [ "seen", "alive" ] (law.it α m p σ lasts is_shared)
+      update [ "copy", "alive" ] [ "more", "alive" ] (fields.it α m p σ lasts is_shared)
+      have [ "seen", "more" ] [ "seen" ] (
+          observed_from_both {O = valid_and F G m} (F m) (valid_and IsValid G m)
+            λ _ it more. (it, more.1))
+      finish [ "seen", "alive" ] itself;
+  }
+
+-- For the proof of a law. The equation is `refl`.
+pub assumed_by :
+    ⦃R : Resources⦄ ⦃S : Setting⦄ (runtime : HasRuntime) (markers : Markers) (callees : ℕ)
+    (uses : List Use)
+    → AllHold runtime markers callees uses
+    → (one : Use) → find_use (key_of_use one) uses ≡ some one
+    → HoldsGiven markers runtime.globals.globals callees one
+assumed_by runtime markers callees uses hold one e =
+    let Holds = HoldsGiven markers runtime.globals.globals callees in
+    subst (IfFound Holds) e (found_by_key Holds (key_of_use one) uses hold)
+
+pub by_its_law :
+    ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (G : Givens) (id : ℕ) (each : FactsLaw)
+    → Uses G (facts_use id each)
+    → each S.declarations IsShown
+by_its_law ⦃R⦄ ⦃S⦄ ⦃B⦄ G id each used = by_use G (facts_use id each) used B

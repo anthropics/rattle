@@ -2,97 +2,100 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `NeZero` of 𝟙 at ℤ, ℚ and ℕ∞, of numerals at ℚ, ℚ≥0 and ℕ∞, of ⊤ and of a nonzero `a` in
--- `WithTop α`, and of a prime. Lean's instances for all types can't be marked here.
+-- `NeZero` of 𝟙 and of numerals at ℝ, ℂ, ℝ≥0 and ℝ≥0∞.
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.Rat use ℚ
 from mathlib.Algebra.CharZero.Defs.NeZero use char_zero as NeZero-char_zero
-from mathlib.Algebra.Group.Monoid use Monoid-to_one
-from mathlib.Algebra.GroupWithZero.Defs use MonoidWithZero-to_monoid, MulZeroClass-to_zero
+from mathlib.Algebra.Field.Defs use
+    DivisionRing-to_division_semiring, DivisionRing-to_nontrivial, DivisionRing-to_ring,
+    DivisionSemiring-to_semiring, Field-to_comm_ring
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use InvOneClass-to_one, NegZeroClass-to_zero
+from mathlib.Algebra.Group.Monoid use
+    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddMonoid-to_zero,
+    CommMonoid-to_monoid, Monoid-to_one
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid
+from mathlib.Algebra.GroupWithZero.Defs use
+    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_comm_monoid,
+    CommMonoidWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, MonoidWithZero-to_monoid,
+    MulZeroClass-to_zero
 from mathlib.Algebra.GroupWithZero.Defs.MonoidWithZero use
     to_mul_zero_one_class as MonoidWithZero-to_mul_zero_one_class
 from mathlib.Algebra.GroupWithZero.Defs.MulZeroOneClass use
     to_mul_zero_class as MulZeroOneClass-to_mul_zero_class
 from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one as NeZero-one
+from mathlib.Algebra.Order.Floor.Defs use FloorRing-to_floor_semiring, FloorSemiring-char_zero
 from mathlib.Algebra.Order.GroupWithZero.Canonical use
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
-from mathlib.Algebra.Order.IsBotOne.NeZero use of_gt' as NeZero-of_gt'
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-zero
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use
-    coe-ne-zero as WithTop-coe-ne-zero, top-ne-zero as WithTop-top-ne-zero
-from mathlib.Algebra.Ring.Defs use CommSemiring-to_semiring
+    LinearOrderedCommGroupWithZero-to_comm_group_with_zero
+from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing-to_char_zero
+from mathlib.Algebra.Ring.Defs use
+    CommRing-to_comm_semiring, CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid
 from mathlib.Algebra.Ring.Defs.Semiring use to_monoid_with_zero as Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Int.Defs.Int use semiring as Int-semiring
-from mathlib.Algebra.Ring.Rat.Rat use semiring as Rat-semiring
-from mathlib.Base.Int use ℤ, ℤ_coded
 from mathlib.Base.Notation use 𝟙
-from mathlib.Base.Rat.Fraction use ℚ_coded
-from mathlib.Basic.Logic.Basic use Fact
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Basic.Complex.Basic use ℂ
+from mathlib.Basic.Complex.Basic.Complex use
+    coded as Complex-coded, nontrivial as Complex-nontrivial, semiring as Complex-semiring
+from mathlib.Basic.EnnReal.Basic use ℝ≥0∞
+from mathlib.Basic.EnnReal.Basic.EnnReal use
+    coded as EnnReal-coded, comm_semiring as EnnReal-comm_semiring, nontrivial as EnnReal-nontrivial
+from mathlib.Basic.NnReal.Defs use ℝ≥0
+from mathlib.Basic.NnReal.Defs.NnReal use
+    coded as NnReal-coded, nontrivial as NnReal-nontrivial, semiring as NnReal-semiring
+from mathlib.Basic.Real.Basic use ℝ
+from mathlib.Basic.Real.Basic.Real use nontrivial as Real-nontrivial, semiring as Real-semiring
 from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
-from mathlib.Data.ENat.Basic use ENat-nontrivial
-from mathlib.Data.ENat.Basic.ENat use top-ne-zero as ENat-top-ne-zero
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Data.Int.Basic.Int use nontrivial as Int-nontrivial
-from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
-use mathlib.Data.Nat.Prime.Defs.Nat.Prime
-from mathlib.Data.NnRat.Defs use NnRat-char_zero
-from mathlib.Data.Rat.Defs.Rat use nontrivial as Rat-nontrivial
-from mathlib.Data.Rat.Init use ℚ≥0
-from mathlib.Instances.Parts.Data use basics, extended_naturals, fields, naturals, rationals
-from mathlib.Order.Notation use ⊤
-from mathlib.Order.TypeTags use WithTop, WithTop-top, ↑⊤◌
-from mathlib.Prelude.Base use Coded, Zero, ℕ
+from mathlib.Instances.Parts.Algebra use fields
+from mathlib.Instances.Parts.Ring use
+    complex_field, extended_real_basics, nonneg_real_basics, real_field
+from mathlib.Prelude.Base use ℕ
 
-pub mod Int where
-  instance pub one_ne_zero : NeZero (𝟙 {α = ℤ})
+pub mod Real where
+  instance pub one_ne_zero : NeZero (𝟙 {α = ℝ})
   one_ne_zero = NeZero-one
 
-pub from Int use one_ne_zero as Int-one_ne_zero
+pub from Real use one_ne_zero as Real-one_ne_zero
 
-pub mod Rat where
-  instance pub one_ne_zero : NeZero (𝟙 {α = ℚ})
+pub mod Complex where
+  instance pub one_ne_zero : NeZero (𝟙 {α = ℂ})
   one_ne_zero = NeZero-one
 
-  instance pub nat_cast_ne_zero : (n : ℕ) ⦃h : NeZero n⦄ → NeZero (ℕ↑ {R = ℚ} n)
-  nat_cast_ne_zero n = NeZero-char_zero
+pub from Complex use one_ne_zero as Complex-one_ne_zero
 
-pub from Rat use one_ne_zero as Rat-one_ne_zero
-pub from Rat use nat_cast_ne_zero as Rat-nat_cast_ne_zero
-
-pub mod NnRat where
-  instance pub nat_cast_ne_zero : (n : ℕ) ⦃h : NeZero n⦄ → NeZero (ℕ↑ {R = ℚ≥0} n)
-  nat_cast_ne_zero n = NeZero-char_zero
-
-pub from NnRat use nat_cast_ne_zero as NnRat-nat_cast_ne_zero
-
-pub mod ENat where
-  instance pub nat_cast_ne_zero : (n : ℕ) ⦃h : NeZero n⦄ → NeZero (ℕ↑ {R = ℕ∞} n)
-  nat_cast_ne_zero n = NeZero-char_zero
-
-  instance pub one_ne_zero : NeZero (𝟙 {α = ℕ∞})
+pub mod NnReal where
+  instance pub one_ne_zero : NeZero (𝟙 {α = ℝ≥0})
   one_ne_zero = NeZero-one
 
-  instance pub top_ne_zero : NeZero (⊤ {α = ℕ∞})
-  top_ne_zero = NeZero.mk ENat-top-ne-zero
+pub from NnReal use one_ne_zero as NnReal-one_ne_zero
 
-pub from ENat use nat_cast_ne_zero as ENat-nat_cast_ne_zero
-pub from ENat use one_ne_zero as ENat-one_ne_zero
-pub from ENat use top_ne_zero as ENat-top_ne_zero
+pub mod EnnReal where
+  instance pub one_ne_zero : NeZero (𝟙 {α = ℝ≥0∞})
+  one_ne_zero = NeZero-one
 
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zα : Zero α⦄ where
-    instance pub coe_ne_zero : (a : α) ⦃h : NeZero a⦄ → NeZero (↑⊤ a)
-    coe_ne_zero a = NeZero.mk (WithTop-coe-ne-zero.1 (NeZero.ne a))
+pub from EnnReal use one_ne_zero as EnnReal-one_ne_zero
 
-    instance pub top_ne_zero : NeZero (⊤ {α = WithTop α})
-    top_ne_zero = NeZero.mk WithTop-top-ne-zero
+pub mod Real where
+  instance pub nat_cast_ne_zero : (n : ℕ) ⦃h : NeZero n⦄ → NeZero (ℕ↑ {R = ℝ} n)
+  nat_cast_ne_zero n = NeZero-char_zero
 
-pub from WithTop use coe_ne_zero as WithTop-coe_ne_zero
-pub from WithTop use top_ne_zero as WithTop-top_ne_zero
+pub from Real use nat_cast_ne_zero as Real-nat_cast_ne_zero
 
-pub mod Nat where
-  instance abbrev pub ne_zero_of_fact_prime : (p : ℕ) ⦃hp : Fact (Primeᵖ p)⦄ → NeZero p
-  ne_zero_of_fact_prime p = NeZero-of_gt' ⦃ha = Prime.one_lt' p⦄
+pub mod Complex where
+  instance pub nat_cast_ne_zero : (n : ℕ) ⦃h : NeZero n⦄ → NeZero (ℕ↑ {R = ℂ} n)
+  nat_cast_ne_zero n = NeZero-char_zero
 
-pub from Nat use ne_zero_of_fact_prime as Nat-ne_zero_of_fact_prime
+pub from Complex use nat_cast_ne_zero as Complex-nat_cast_ne_zero
+
+pub mod NnReal where
+  instance pub nat_cast_ne_zero : (n : ℕ) ⦃h : NeZero n⦄ → NeZero (ℕ↑ {R = ℝ≥0} n)
+  nat_cast_ne_zero n = NeZero-char_zero
+
+pub from NnReal use nat_cast_ne_zero as NnReal-nat_cast_ne_zero
+
+pub mod EnnReal where
+  instance pub nat_cast_ne_zero : (n : ℕ) ⦃h : NeZero n⦄ → NeZero (ℕ↑ {R = ℝ≥0∞} n)
+  nat_cast_ne_zero n = NeZero-char_zero
+
+pub from EnnReal use nat_cast_ne_zero as EnnReal-nat_cast_ne_zero

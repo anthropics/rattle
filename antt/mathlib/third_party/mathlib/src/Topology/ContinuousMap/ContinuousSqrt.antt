@@ -1,111 +1,244 @@
--- Copyright (c) 2024 Jireh Loreaux. All rights reserved.
+-- Copyright (c) 2020 Nicolò Cavalleri. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jireh Loreaux
+-- Authors: Nicolò Cavalleri, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Instances of `ContinuousSqrt`
+-- # Continuous bundled maps
 --
--- This provides the instances of `ContinuousSqrt` for `ℝ`, `ℝ≥0`, and `ℂ`, thereby yielding
--- instances of `StarOrderedRing (α →ᶜ R)` and `StarOrderedRing (α →ᶜ₀ R)` for any topological space
--- `α` and `R` among `ℝ≥0`, `ℝ`, and `ℂ`.
+-- In this file we define the type `ContinuousMap` of continuous bundled maps.
+--
+-- We use the `DFunLike` design, so each type of morphisms has a companion class
+-- which is meant to be satisfied by itself and all stricter types.
 
-from mathlib.Algebra.Order.Star.Real use NnReal-star_ordered_ring
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
-from mathlib.Analysis.Complex.Basic use Complex-normed_field, Complex-rc_like
-from mathlib.Analysis.Complex.Order use Complex-partial_order
-use mathlib.Analysis.RcLike.Basic.RcLike
-from mathlib.Analysis.Real.Sqrt use √◌
-from mathlib.Base.Real use Real-coded
-from mathlib.Basic.NnReal.Star use NnReal-star_ring
-use mathlib.Core.Data.Prod.Prod
-from mathlib.Instances.Parts.Analysis use
-    fields, inner_product_spaces, linear_ordered_monoids, monoid_homs, nonneg_reals, orders,
-    star_rings
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddMonoid-to_add, AddMonoid-to_zero,
-    CommSemiring-to_non_unital_comm_semiring, DivisionRing-to_ring,
-    IsOrderedAddMonoid-to_add_right_mono, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_comm_group, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_sub, SubtractionMonoid-to_sub_neg_monoid, add-sub_cancel, map-sub, sub_nonneg,
-    zero-le
-from mathlib.Prelude.Analysis use
-    Complex-coded, DenselyNormedField-to_normed_field, NnReal-comm_semiring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
-    NormedAlgebra-to_normed_space, NormedField-to_field, RcLike, RcLike-to_is_ordered_add_monoid,
-    RcLike-to_partial_order, Real-add_comm_group, Real-has_le, Real-rc_like,
-    SeminormedRing-to_pseudo_metric_space, ℂ, ℝ, ℝ↑, ℝ≥0
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Core.Eq
+from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic.Function.Basic.Injective
 from mathlib.Prelude.Base use
-    Coded, decode, in_refl, law, logic, sym, Σ_coded, ℚ_coded, -◌, ◌-◌, ◌≤ᵖ◌, ⟦◌⟧
-from mathlib.Prelude.Basic use OrderIso-fun_like-coe, set_of, ◌∘◌
-from mathlib.Prelude.Topology use NnReal-continuous_sub, Prod-topological_space
-from mathlib.Topology.ContinuousMap.StarOrdered use ContinuousSqrt
-from mathlib.Topology.UniformSpace.Real use NnReal-topological_space
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Algebra.Continuous use algebra_map
-  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn'
-mod ContinuousOn where
-  pub from mathlib.Analysis.Real.Sqrt.ContinuousOn use sqrt
-  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousOn use fun-sub
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use fst, id', snd
-pub mod NnReal where
-  pub from mathlib.Analysis.Real.Sqrt.NnReal use Continuous-sqrt, mul_self_sqrt, sqrt
-pub mod Real where
-  pub from mathlib.Analysis.Real.Sqrt.Real use mul_self_sqrt, sqrt_nonneg
+    Coded, CoeFun, El, Enc, Mere, back, by_prf, codes, dec, enc, in_all, in_all₃, in_eq, in_refl,
+    out_eq, recode, refl, subst_law, Ω, ∀ᵖ, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use FunLike, Injective, Injectiveᵖ, IsEmpty, Subsingleton, ⟦◌⟧⟨◌⟩
+from mathlib.Topology.Defs.Basic use Continuous, Continuous-encodes, Continuousᵖ, TopologicalSpace
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-instance abbrev pub continuous_sqrt_rc_like {ℓ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ → ContinuousSqrt 𝕜
-continuous_sqrt_rc_like {𝕜} = record {
-  sqrt = ℝ↑ ∘ (λ (x : ℝ). √ x) ∘ RcLike.re· ∘ λ z. z.1 - z.0;
-  continuous_on_sqrt' =
-      unfold law in
-      Continuous.comp-ContinuousOn' (Continuous.algebra_map ℝ 𝕜) (
-        ContinuousOn.sqrt (
-          Continuous.comp-ContinuousOn' RcLike.Continuous-re (
-            ContinuousOn.fun-sub
-              (ContinuousOn.snd (ContinuousOn.id' (set_of λ (x : 𝕜 × 𝕜). x.0 ≤ᵖ x.1)))
-              (ContinuousOn.fst (ContinuousOn.id' (set_of λ (x : 𝕜 × 𝕜). x.0 ≤ᵖ x.1))))));
-  sqrt_nonneg' =
-      unfold law in
-      λ x _.
-        simp (map-sub _, RcLike.of_real_nonneg)
-          (Real.sqrt_nonneg (RcLike.re· x.1 - RcLike.re· x.0));
-  sqrt_mul_sqrt' =
-      unfold law in
-      λ _ hx.
-        rw (← RcLike.of_real-mul {K = 𝕜},
-            Real.mul_self_sqrt (RcLike.nonneg_iff.0 (sub_nonneg.1 hx)).0,
-            RcLike.conj-eq_iff_re.0
-              (RcLike.conj-eq_iff_im.1 (RcLike.nonneg_iff.0 (sub_nonneg.1 hx)).1),
-            add-sub_cancel _)
-          in_refl;
+-- The type of continuous maps from `X` to `Y`.
+pub record ContinuousMap {ℓ κ} (X : Type ℓ) (Y : Type κ) ⦃tX : TopologicalSpace X⦄
+    ⦃tY : TopologicalSpace Y⦄ : Type (ℓ ⊔ κ) where
+  -- The function `X → Y`
+  pub to_fun : X → Y
+  -- Proposition that `to_fun` is continuous
+  pub continuous_to_fun' : Continuous to_fun
+
+pub mod ContinuousMap where
+  instance pub coded {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄
+      → Coded (ContinuousMap X Y)
+  coded = hlevel codes
+
+  abbrev pub mk {ℓ κ} :
+      {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (to_fun : X → Y)
+      (continuous_to_fun : Continuous to_fun)
+      → ContinuousMap X Y
+  mk to_fun continuous_to_fun = record { to_fun = to_fun; continuous_to_fun' = continuous_to_fun }
+
+pub from ContinuousMap use coded as ContinuousMap-coded
+
+infixr 0 ◌→ᶜ◌
+abbrev pub ◌→ᶜ◌ {ℓ κ} :
+    (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ (Y : Type κ) ⦃tY : TopologicalSpace Y⦄ → Type (ℓ ⊔ κ)
+◌→ᶜ◌ X Y = ContinuousMap X Y
+
+pub mod ContinuousMap where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ where
+    mk-inj :
+        {to_fun₁ : X → Y} {continuous_to_fun₁ : Continuous to_fun₁} {to_fun₂ : X → Y}
+        {continuous_to_fun₂ : Continuous to_fun₂}
+        → mk to_fun₁ continuous_to_fun₁
+          ≡ record { to_fun = to_fun₂; continuous_to_fun' = continuous_to_fun₂ }
+        → to_fun₁ ≡ to_fun₂
+    mk-inj h i = (h i).to_fun
+
+    pub mk-inj_eq :
+        (to_fun₁ : X → Y) (continuous_to_fun₁ : Continuous to_fun₁) (to_fun₂ : X → Y)
+        (continuous_to_fun₂ : Continuous to_fun₂)
+        → mk to_fun₁ continuous_to_fun₁ ≡ᵖ ContinuousMap.mk to_fun₂ continuous_to_fun₂
+          ≡ to_fun₁ ≡ᵖ to_fun₂
+    mk-inj_eq to_fun₁ continuous_to_fun₁ to_fun₂ continuous_to_fun₂ =
+        Eq.prop_intro
+          (recode (
+            mk-inj {continuous_to_fun₁ = continuous_to_fun₁}
+              {continuous_to_fun₂ = continuous_to_fun₂}))
+          λ a.
+            in_eq
+              let e : to_fun₁ ≡ to_fun₂ = dec a in
+                λ i. record { to_fun = e i; continuous_to_fun' = rw (back e i) continuous_to_fun₁ }
+
+abbrev pub ContinuousMap-to_fun {ℓ κ} :
+    {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (f : X →ᶜ Y)
+    → X
+    → Y
+ContinuousMap-to_fun f a = f.to_fun a
+
+pub mod ContinuousMap where
+  pub Continuous-to_fun {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ (f : X →ᶜ Y)
+      → Continuous f.to_fun
+  Continuous-to_fun f = search
+
+-- `ContinuousMapClass F X Y` states that `F` is a type of continuous maps.
+pub record ContinuousMapClass {ℓ κ μ} (F : Type ℓ) (X : Type κ) (Y : Type μ)
+    ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃flF : FunLike F X Y⦄ : Type (ℓ ⊔ μ) where
+  -- Continuity
+  pub map_continuous' : (f : F) → Continuous ⟦ f ⟧⟨ flF ⟩
+
+abbrev pub ContinuousMapClassᵖ {ℓ κ μ} :
+    (F : Type ℓ) (X : Type κ) (Y : Type μ) ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+    ⦃flF : FunLike F X Y⦄
+    → Ω
+ContinuousMapClassᵖ F X Y = ⟪ ContinuousMapClass F X Y ⟫
+
+pub mod ContinuousMapClass {ℓ κ μ} {F : Type ℓ} {X : Type κ} {Y : Type μ} ⦃tX : TopologicalSpace X⦄
+    ⦃tY : TopologicalSpace Y⦄ ⦃flF : FunLike F X Y⦄ where
+  instance abbrev pub encodes : Enc (ContinuousMapClass F X Y)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere : Mere (ContinuousMapClass F X Y)
+  mere = Root.mere λ x _ _. x
+
+  pub mk : (map_continuous : (f : F) → Continuous ⟦ f ⟧⟨ flF ⟩) → ContinuousMapClass F X Y
+  mk map_continuous = record { map_continuous' = map_continuous }
+
+pub from ContinuousMapClass use
+    encodes as ContinuousMapClass-encodes, mere as ContinuousMapClass-mere
+
+pub map-Continuous {ℓ κ μ} :
+    {F : Type ℓ} ⦃cF : Coded F⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
+    ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃a : FunLike F X Y⦄
+    ⦃i : ContinuousMapClass F X Y⦄ (f : F)
+    → Continuous ⟦ f ⟧⟨ a ⟩
+map-Continuous ⦃i⦄ = i.map_continuous'
+
+-- Turn a bundled morphism with a `ContinuousMapClass` instance into a `ContinuousMap`.
+abbrev pub to_continuous_map {ℓ κ μ} :
+    {F : Type ℓ} {X : Type κ} {Y : Type μ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+    ⦃flF : FunLike F X Y⦄ ⦃cmF : ContinuousMapClass F X Y⦄ (f : F)
+    → X →ᶜ Y
+to_continuous_map ⦃flF⦄ ⦃cmF⦄ f = record {
+  to_fun = ⟦ f ⟧⟨ flF ⟩;
+  continuous_to_fun' = cmF.map_continuous' f;
 }
 
-pub mod Real where
-  instance abbrev pub continuous_sqrt : ContinuousSqrt ℝ
-  continuous_sqrt = continuous_sqrt_rc_like
+pub mod ContinuousMap where
+  mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ where
+    -- ### Continuous maps
 
-pub from Real use continuous_sqrt as Real-continuous_sqrt
+    pub fun_like-coe-Injective : Injective λ (a : X →ᶜ Y). a.to_fun
+    unfolding Injectiveᵖ
+    fun_like-coe-Injective = in_all₃ λ f g h.
+        subst_law
+          {p = λ x. ∀ᵖ λ (g1 : El (Continuousᵖ x)).
+            mk f.to_fun f.continuous_to_fun' ≡ᵖ record { to_fun = x; continuous_to_fun' = dec g1 }}
+          h (in_all λ _. in_refl)
+        ⬝ enc g.continuous_to_fun'
 
-pub mod Complex where
-  instance abbrev pub continuous_sqrt : ContinuousSqrt ℂ
-  continuous_sqrt = continuous_sqrt_rc_like
+    instance abbrev pub fun_like : FunLike (X →ᶜ Y) X Y
+    fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
 
-pub from Complex use continuous_sqrt as Complex-continuous_sqrt
+    instance pub continuous_map_class : ContinuousMapClass (X →ᶜ Y) X Y
+    unfolding DFunLike.coe
+    continuous_map_class = ContinuousMapClass.mk λ f. search
 
-pub mod NnReal where
-  instance abbrev pub continuous_sqrt : ContinuousSqrt ℝ≥0
-  continuous_sqrt = record {
-    sqrt = ⟦ sqrt ⟧ ∘ λ x. x.1 - x.0;
-    continuous_on_sqrt' =
-        unfold law in
-        Continuous.comp-ContinuousOn' Continuous-sqrt (
-          ContinuousOn.fun-sub
-            (ContinuousOn.snd (ContinuousOn.id' (set_of λ (x : ℝ≥0 × ℝ≥0). x.0 ≤ᵖ x.1)))
-            (ContinuousOn.fst (ContinuousOn.id' (set_of λ (x : ℝ≥0 × ℝ≥0). x.0 ≤ᵖ x.1))));
-    sqrt_nonneg' = unfold law in λ _. simp (zero-le, logic) tt;
-    sqrt_mul_sqrt' =
-        unfold law in
-        simp (mul_self_sqrt, Prod.forall, decode) λ _ _ h. sym (add-tsub_cancel_of_le h);
-  }
+    instance abbrev pub fun_like-coe : CoeFun (X →ᶜ Y)
+    fun_like-coe = record { Arrow = X → Y; fn = DFunLike.coe {β = λ _. Y} }
 
-pub from NnReal use continuous_sqrt as NnReal-continuous_sqrt
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ where
+    pub to_fun-eq-coe : {f : X →ᶜ Y} → f.to_fun ≡ ⟦ f ⟧
+    unfolding DFunLike.coe
+    to_fun-eq-coe = refl
+
+    pub coe-coe {μ} :
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F X Y⦄ ⦃cmF : ContinuousMapClass F X Y⦄ (f : F)
+        → ⟦ to_continuous_map {X = X} {Y = Y} f ⟧ ≡ ⟦ f ⟧⟨ flF ⟩
+    unfolding DFunLike.coe
+    coe-coe f = refl
+
+    pub coe_apply {μ} :
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F X Y⦄ ⦃cmF : ContinuousMapClass F X Y⦄ (f : F)
+        (x : X)
+        → ⟦ to_continuous_map {X = X} {Y = Y} f ⟧ x ≡ ⟦ f ⟧⟨ flF ⟩ x
+    unfolding DFunLike.coe
+    coe_apply f x = refl
+
+    -- The map `to_continuous_map` is injective.
+    --
+    -- The unprimed version `ContinuousMap.coe-Injective` is the statement for the
+    -- underlying-function map from `X →ᶜ Y` to `X → Y`.
+    pub coe-Injective' {μ} :
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F X Y⦄ ⦃cmF : ContinuousMapClass F X Y⦄
+        → Injective (to_continuous_map ⦃cmF = cmF⦄)
+    unfolding DFunLike.coe
+    coe-Injective' =
+        Injective.of_comp {f = DFunLike.coe {α = X} {β = λ _. Y}} DFunLike.coe-Injective
+
+    pub ext : {f g : X →ᶜ Y} (h : (a : X) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a) → f ≡ g
+    ext {f} {g} h = DFunLike.ext f g h
+
+    pub ext_iff : {f g : X →ᶜ Y} → f ≡ g ↔ ((a : X) → ⟦ f ⟧ a ≡ ⟦ g ⟧ a)
+    ext_iff = grind ext
+
+    -- Copy of a `ContinuousMap` with a new `to_fun` equal to the old one.
+    unfoldable pub copy : (f : X →ᶜ Y) (f' : X → Y) (h : f' ≐ ⟦ f ⟧) → X →ᶜ Y
+    copy f f' h = record {
+      to_fun = f';
+      continuous_to_fun' = unfold DFunLike.coe in rw (out_eq h) f.continuous_to_fun';
+    }
+
+    pub coe-copy : (f : X →ᶜ Y) (f' : X → Y) (h : f' ≐ ⟦ f ⟧) → ⟦ copy f f' h ⟧ ≡ f'
+    unfolding copy DFunLike.coe
+    coe-copy f f' h = refl
+
+    pub copy-eq : (f : X →ᶜ Y) (f' : X → Y) (h : f' ≐ ⟦ f ⟧) → copy f f' h ≡ f
+    unfolding copy DFunLike.coe
+    copy-eq f f' h = DFunLike.ext' (out_eq h)
+
+    pub continuous : (f : X →ᶜ Y) → Continuous ⟦ f ⟧
+    unfolding DFunLike.coe
+    continuous f = search
+
+    pub congr_fun : {f g : X →ᶜ Y} (H : f ≡ g) (x : X) → ⟦ f ⟧ x ≡ ⟦ g ⟧ x
+    congr_fun H x = search
+
+    pub congr_arg : (f : X →ᶜ Y) {x y : X} (h : x ≡ y) → ⟦ f ⟧ x ≡ ⟦ f ⟧ y
+    congr_arg f h = search
+
+    pub coe-Injective : Injective (⟦◌⟧ {F = X →ᶜ Y})
+    coe-Injective = DFunLike.coe-Injective
+
+    pub coe-mk : (f : X → Y) (h : Continuous f) → ⟦ mk f h ⟧ ≡ f
+    unfolding DFunLike.coe
+    coe-mk f h = refl
+
+    instance pub subsingleton_of_subsingleton : ⦃ssY : Subsingleton Y⦄ → Subsingleton (X →ᶜ Y)
+    subsingleton_of_subsingleton = DFunLike.Subsingleton-cod {α = X} {β = λ _. Y}
+
+    instance pub subsingleton : ⦃empX : IsEmpty X⦄ → Subsingleton (X →ᶜ Y)
+    subsingleton = DFunLike.Subsingleton-dom {α = X} {β = λ _. Y}
+
+pub from ContinuousMap use
+    fun_like as ContinuousMap-fun_like, continuous_map_class as ContinuousMap-continuous_map_class,
+    fun_like-coe as ContinuousMap-fun_like-coe,
+    subsingleton_of_subsingleton as ContinuousMap-subsingleton_of_subsingleton,
+    subsingleton as ContinuousMap-subsingleton
+
+-- ── rulesets
+pub ruleset fun_prop = (map-Continuous)
+
+pub ruleset continuity = (map-Continuous)
+
+pub ruleset simps = (ContinuousMap.coe-coe, ContinuousMap.to_fun-eq-coe, ContinuousMap.coe-copy,
+    ContinuousMap.coe-mk)

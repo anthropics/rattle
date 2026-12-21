@@ -2,54 +2,17 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Relating {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.levels.crate.needs {𝓁} as goal
 from std.List use ◌∷◌
 from std.Path use ◌≡◌
 
-pub relating-impl-Relating-s-a-follow_rule-loop-inner-preserved :
-    goal.relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-goal
-relating-impl-Relating-s-a-follow_rule-loop-inner-preserved known =
-    let inner-loop = known.loop-inner.invariant in
-    let inner-steps : known.loop-inner.inner-iterator ≡ known.in-Some-next.field-0.now
+pub has_huge_witness-loop-child-preserved : goal.has_huge_witness-loop-child-preserved-goal
+has_huge_witness-loop-child-preserved known =
+    let child-loop = known.loop-child.invariant in
+    let child-steps : known.loop-child.child-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step inner-loop inner-steps grind_qf
-
-pub relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-2 :
-    goal.relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-2-goal
-relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-2 known =
-    let inner-loop = known.loop-inner.invariant in
-    let inner-steps : known.loop-inner.inner-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step inner-loop inner-steps grind_qf
-
-pub relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-3 :
-    goal.relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-3-goal
-relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-3 known =
-    let inner-loop = known.loop-inner.invariant in
-    let inner-steps : known.loop-inner.inner-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step inner-loop inner-steps grind_qf
-
-pub relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-4 :
-    goal.relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-4-goal
-relating-impl-Relating-s-a-follow_rule-loop-inner-preserved-4 known =
-    let inner-loop = known.loop-inner.invariant in
-    let inner-steps : known.loop-inner.inner-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step inner-loop inner-steps grind_qf
-
-pub relating-impl-Relating-s-a-join-loop-lifetime-preserved :
-    goal.relating-impl-Relating-s-a-join-loop-lifetime-preserved-goal
-relating-impl-Relating-s-a-join-loop-lifetime-preserved known =
-    let lifetime-loop = known.loop-lifetime.invariant in
-    let lifetime-steps : known.loop-lifetime.lifetime-iterator ≡ known.in-Some-next-2.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next-2.is at known.next-2.ensures.value.lower in
-    loops.counted_step lifetime-loop lifetime-steps grind_qf
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step child-loop child-steps grind_qf

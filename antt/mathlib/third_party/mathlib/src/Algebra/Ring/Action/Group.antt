@@ -1,121 +1,130 @@
--- Copyright (c) 2020 Kenny Lau. All rights reserved.
+-- Copyright (c) 2021 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # If a group acts multiplicatively on a semiring, each group element acts by a ring automorphism.
+-- # Subrings invariant under an action
+--
+-- If a monoid acts on a ring via a `MulSemiringAction`, then `IsInvariantSubring` is
+-- a predicate on subrings asserting that the subring is fixed elementwise by the
+-- action.
 
-use mathlib.Algebra.Group.Action.Basic.MulDistribMulAction
-from mathlib.Algebra.Group.Action.Defs use
-    MulAction-to_semigroup_action, SemigroupAction-to_smul, mul-smul, one-smul
-from mathlib.Algebra.Group.Basic use DivisionMonoid-to_div_inv_one_monoid
-from mathlib.Algebra.Group.Defs use Group, Group-to_div_inv_monoid, Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, InvOneClass-to_inv
-from mathlib.Algebra.Group.Equiv.Defs use AddEquivClass-to_add_hom_class
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use
-    MonoidHom-fun_like-coe, MonoidHomClass-to_one_hom_class, map-add, map-mul, map-one, map-zero,
-    ◌→*◌
+from mathlib.Algebra.Group.Action.Defs use mul-smul, one-smul, smul-mul', smul-one
 use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+use mathlib.Algebra.Group.Hom.Defs.OneHom
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
-    MulOne-to_one, MulOneClass-to_mul_one
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Monoid, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one
 from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
-use mathlib.Algebra.GroupWithZero.Action.Basic.DistribMulAction
-from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribSMul
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_zero_hom_class
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-add, smul-zero
 from mathlib.Algebra.Ring.Action.Basic use
-    MulSemiringAction, MulSemiringAction-to_distrib_mul_action
-from mathlib.Algebra.Ring.Aut use RingAut-group
-use mathlib.Algebra.Ring.Aut.RingAut
+    MulSemiringAction, MulSemiringAction-to_distrib_mul_action,
+    MulSemiringAction-to_mul_distrib_mul_action
 from mathlib.Algebra.Ring.Defs use
-    Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Semiring, Semiring-to_non_assoc_semiring, distrib_of_semiring
-from mathlib.Algebra.Ring.Equiv use
-    RingEquiv-coded, RingEquiv-equiv_like, RingEquiv-equiv_like-coe, RingEquiv-ring_equiv_class,
-    RingEquivClass-to_add_equiv_class, RingEquivClass-to_non_unital_ring_hom_class,
-    RingEquivClass-to_ring_hom_class, ◌≃+*◌
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use
-    NonUnitalRingHomClass-to_mul_hom_class, RingHomClass-to_monoid_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class
+    NonAssocRing-to_non_assoc_semiring, NonAssocSemiring-to_mul_zero_one_class, Ring,
+    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring-to_add_comm_monoid
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Algebra.Ring.Subring.Defs use
+    Subring, Subring-coded, Subring-set_like, Subring-set_like-sort, Subring-subring_class,
+    Subring-to_ring, SubringClass-to_non_assoc_ring
+use mathlib.Algebra.Ring.Subring.Defs.Subring
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one
-from mathlib.Instances.Parts.Base use encodings
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Equiv.Defs.EquivLike
-from mathlib.Prelude.Base use Coded, in_eq, in_refl, law, recode, refl, ◌•◌, ◌⁻¹, ◌≡◌, ⟦◌⟧
-mod MulAction where
-  unfoldable pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm
-  unfoldable pub from mathlib.Algebra.Group.Action.End.MulAction use to_perm_hom
-pub mod MulSemiringAction where
-  unfoldable pub from mathlib.Algebra.Ring.Action.Basic.MulSemiringAction use to_ring_hom
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+use mathlib.Core.Core.Subtype
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
+from mathlib.GroupTheory.GroupAction.Hom use
+    MulSemiringActionHom-fun_like, MulSemiringActionHom-fun_like-coe,
+    MulSemiringActionHom-ring_hom_class, ◌→+*⟨◌⟩◌
+from mathlib.Instances.Parts.Algebra use actions, encodings, semirings
+from mathlib.Prelude.Base use
+    Coded, El-coded, Enc, Mere, by_prf, in_eq, in_refl, law, recode, refl, Σ_coded, Ω, ↥◌, ◌•◌, ◌∈◌,
+    ◌≡◌, ⟦◌⟧, ⟪◌⟫
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod MulSemiringAction where
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (R : Type κ) ⦃cR : Coded R⦄
-      ⦃sR : Semiring R⦄ ⦃actGR : MulSemiringAction G R⦄ where
-    -- Each element of the group defines a semiring isomorphism.
-    unfoldable pub to_ring_equiv : G →* (R ≃+* R)
-    to_ring_equiv = record {
-      to_one_hom = record {
-        to_fun = λ x. record {
-          to_equiv = (DistribMulAction.to_add_equiv R x).to_equiv;
-          map_mul'' =
-              unfold DistribMulAction.to_add_equiv DistribSMul.to_add_monoid_hom
-                MulDistribMulAction.to_monoid_hom to_ring_hom in
-              recode (MonoidHom.map-mul' (to_ring_hom G R x).to_monoid_hom);
-          map_add'' = recode (AddEquiv.map-add' (DistribMulAction.to_add_equiv R x));
+-- A class for subrings invariant under a `MulSemiringAction`.
+pub record IsInvariantSubring {ℓ κ} (M : Type ℓ) {R : Type κ} ⦃mM : Monoid M⦄ ⦃rR : Ring R⦄
+    ⦃actMR : MulSemiringAction M R⦄ (S : Subring R) : Type (ℓ ⊔ κ) where
+  pub smul_mem' : (m : M) (x : R) → x ∈ S → m • x ∈ S
+
+abbrev pub IsInvariantSubringᵖ {ℓ κ} :
+    (M : Type ℓ) {R : Type κ} ⦃mM : Monoid M⦄ ⦃rR : Ring R⦄ ⦃actMR : MulSemiringAction M R⦄
+    (S : Subring R)
+    → Ω
+IsInvariantSubringᵖ M S = ⟪ IsInvariantSubring M S ⟫
+
+pub mod IsInvariantSubring where
+  mod _ {ℓ κ} {M : Type ℓ} {R : Type κ} ⦃mM : Monoid M⦄ ⦃rR : Ring R⦄
+      ⦃actMR : MulSemiringAction M R⦄ {S : Subring R} where
+    instance abbrev pub encodes : Enc (IsInvariantSubring M S)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (IsInvariantSubring M S)
+    mere = Root.mere λ x _ _. x
+
+    pub mk : (smul_mem : (m : M) (x : R) → x ∈ S → m • x ∈ S) → IsInvariantSubring M S
+    mk smul_mem = record { smul_mem' = smul_mem }
+
+  pub smul-mem {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mM : Monoid M⦄ ⦃rR : Ring R⦄
+      ⦃actMR : MulSemiringAction M R⦄ {S : Subring R} ⦃i : IsInvariantSubring M S⦄ (m : M) {x : R}
+      → x ∈ S
+      → m • x ∈ S
+  smul-mem ⦃i⦄ = i.smul_mem'
+
+  instance abbrev pub to_mul_semiring_action {ℓ κ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mM : Monoid M⦄ ⦃rR : Ring R⦄
+      ⦃actMR : MulSemiringAction M R⦄ (S : Subring R) ⦃isMS : IsInvariantSubring M S⦄
+      → MulSemiringAction M (↥ S)
+  to_mul_semiring_action M S ⦃isMS⦄ = record {
+    to_distrib_mul_action = record {
+      to_mul_action = record {
+        to_semigroup_action = record {
+          to_smul = record { smul = λ m x. (m • x.0, unfold law in isMS.smul_mem' m x.0 x.1) };
+          mul_smul' = unfold law in λ m₁ m₂ s. in_eq (Subtype.ext (mul-smul m₁ m₂ s.0));
         };
-        map_one'' =
-            unfold DFunLike.coe DistribMulAction.to_add_equiv DistribSMul.to_add_monoid_hom
-              MulDistribMulAction.to_monoid_hom to_ring_hom in
-            in_eq (RingEquiv.ext λ _. simp (RingAut.one_apply, one-smul _));
+        one_smul' = unfold law in λ s. in_eq (Subtype.ext (one-smul M s.0));
       };
-      map_mul'' =
-          unfold DFunLike.coe DistribMulAction.to_add_equiv DistribSMul.to_add_monoid_hom
-            Equiv.trans EquivLike.to_equiv MulDistribMulAction.to_monoid_hom MulEquiv.trans
-            to_ring_hom RingEquiv.trans in
-          λ _ _. in_eq (RingEquiv.ext λ _. simp (mul-smul {α = G} {β = R} _));
+      smul_zero' = unfold law in λ m. in_eq (Subtype.ext (smul-zero m));
+      smul_add' = unfold law in λ m s₁ s₂. in_eq (Subtype.ext (smul-add m s₁.0 s₂.0));
+    };
+    smul_one' = unfold law in λ m. in_eq (Subtype.ext (smul-one m));
+    smul_mul' = unfold law in λ m s₁ s₂. in_eq (Subtype.ext (smul-mul' m s₁.0 s₂.0));
+  }
+
+  mod _ {ℓ κ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {R' : Type κ} ⦃cR' : Coded R'⦄
+      ⦃rR' : Ring R'⦄ ⦃actMR' : MulSemiringAction M R'⦄ (U : Subring R')
+      ⦃isMU : IsInvariantSubring M U⦄ where
+    -- The canonical inclusion from an invariant subring.
+    unfoldable pub subtype_hom : ↥ U →+*⟨ M ⟩ R'
+    unfolding DFunLike.coe Subring.subtype
+    subtype_hom = record {
+      to_distrib_mul_action_hom = record {
+        to_mul_action_hom = record {
+          to_fun = (Subring.subtype U).to_fun;
+          map_smul'' = in_all₂ λ _ _. in_refl;
+        };
+        map_zero'' = in_eq (RingHom.map-zero' (Subring.subtype U));
+        map_add'' = recode (RingHom.map-add' (Subring.subtype U));
+      };
+      map_one'' = in_eq (OneHom.map-one' (Subring.subtype U).to_one_hom);
+      map_mul'' = recode (MonoidHom.map-mul' (Subring.subtype U).to_monoid_hom);
     }
 
-    pub to_ring_equiv_apply_apply : (x : G) (a : R) → ⟦ ⟦ to_ring_equiv ⟧ x ⟧ a ≡ x • a
-    unfolding DFunLike.coe DistribMulAction.to_add_equiv DistribSMul.to_add_monoid_hom to_ring_equiv
-    to_ring_equiv_apply_apply x a = refl
+    pub coe-subtype_hom : ⟦ subtype_hom ⟧ ≡ λ a. a.0
+    unfolding DFunLike.coe subtype_hom Subring.subtype
+    coe-subtype_hom = refl
 
-    pub to_ring_equiv_apply_symm_apply :
-        (x : G) (a : R) → ⟦ RingEquiv.symm (⟦ to_ring_equiv ⟧ x) ⟧ a ≡ x ⁻¹ • a
-    unfolding DFunLike.coe DistribMulAction.to_add_equiv MulAction.to_perm MulAction.to_perm_hom
-        MulEquiv.symm to_ring_equiv RingEquiv.symm
-    to_ring_equiv_apply_symm_apply x a = refl
+    pub coe-subtype_hom' : RingHomClass.to_ring_hom subtype_hom ≡ Subring.subtype U
+    unfolding DFunLike.coe subtype_hom RingHomClass.to_ring_hom Subring.subtype
+    coe-subtype_hom' = refl
 
-instance abbrev pub mul_semiring_action_ring_equiv {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → MulSemiringAction (R ≃+* R) R
-mul_semiring_action_ring_equiv R = record {
-  to_distrib_mul_action = record {
-    to_mul_action = record {
-      to_semigroup_action = record {
-        to_smul = record { smul = λ x₁. ⟦ x₁ ⟧ };
-        mul_smul' =
-            unfold DFunLike.coe Equiv.trans MulEquiv.trans RingEquiv.trans in λ _ _ _. in_refl;
-      };
-      one_smul' = unfold DFunLike.coe Equiv.refl MulEquiv.refl RingEquiv.refl in λ _. in_refl;
-    };
-    smul_zero' = unfold law in recode (map-zero {M = R} {N = R} {F = R ≃+* R});
-    smul_add' = unfold law in recode (map-add {M = R} {N = R} {F = R ≃+* R});
-  };
-  smul_one' = unfold law in recode (map-one {M = R} {N = R} {F = R ≃+* R});
-  smul_mul' = unfold law in recode (map-mul {M = R} {N = R} {F = R ≃+* R});
-}
+pub from IsInvariantSubring use
+    encodes as IsInvariantSubring-encodes,
+    to_mul_semiring_action as IsInvariantSubring-to_mul_semiring_action,
+    mere as IsInvariantSubring-mere
 
 -- ── rulesets
-pub ruleset simps =
-    (MulSemiringAction.to_ring_equiv_apply_apply, MulSemiringAction.to_ring_equiv_apply_symm_apply)
+pub ruleset simps = (IsInvariantSubring.coe-subtype_hom, IsInvariantSubring.coe-subtype_hom')

@@ -1,35 +1,11 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A lift with η without any declared record: a structural record sits exactly at the join of its
--- fields (docs/kernel/core.md, "Universes"), and a field of the unit type (X : Type β) → {}, which is
--- in Type (β + 1), raises that join. Both round trips hold by conversion. So letting a DECLARED
--- record sit above its fields (accept/signatures/RecordAboveItsFields) adds no strength.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+-- η makes any two elements of a record without fields equal, and so of a record of such records (docs/kernel/core.md, "Π and
+-- records"), however many: here forty, at two variables. With one field more, in Bool: reject/core/ManyUnitFieldsAndOneThatIsNot.
 
-UpS : Type 1
-UpS = {lower : ℕ; pad : (X : Type 0) → {}}
+R : Type 0
+R = {u0 : {}; u1 : {}; u2 : {}; u3 : {}; u4 : {}; u5 : {}; u6 : {}; u7 : {}; u8 : {}; u9 : {}; u10 : {}; u11 : {}; u12 : {}; u13 : {}; u14 : {}; u15 : {}; u16 : {}; u17 : {}; u18 : {}; u19 : {}; u20 : {}; u21 : {}; u22 : {}; u23 : {}; u24 : {}; u25 : {}; u26 : {}; u27 : {}; u28 : {}; u29 : {}; u30 : {}; u31 : {}; u32 : {}; u33 : {}; u34 : {}; u35 : {}; u36 : {}; u37 : {}; u38 : {}; u39 : {}}
 
-up : ℕ → UpS
-up = λ n. record {lower = n; pad = λ X. record {}}
-
-down : UpS → ℕ
-down = λ x. x.lower
-
-rt1 : (P : ℕ → Type 0) → (n : ℕ) → P n → P (down (up n))
-rt1 = λ P n p. p
-
-rt2 : (P : UpS → Type 0) → (x : UpS) → P x → P (up (down x))
-rt2 = λ P x p. p
-
--- level-polymorphic: from α to α ⊔ (β + 1), which covers every closed target level above the source
-LiftS {α β} : Type α → Type (α ⊔ (β + 1))
-LiftS = λ A. {lower : A; pad : (X : Type β) → {}}
-
-upS {α β} : (A : Type α) → A → LiftS {α, β} A
-upS = λ A a. record {lower = a; pad = λ X. record {}}
-
-rt2S {α β} : (A : Type α) → (P : LiftS {α, β} A → Type 0) → (x : LiftS {α, β} A) → P x → P (upS {α, β} A (x.lower))
-rt2S = λ A P x p. p
+good : (P : R → Type 0) (x y : R) → P x → P y
+good = λ P x y p. p

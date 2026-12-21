@@ -1,118 +1,53 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Signals and track, whose parts only this crate can name.
+//! Constants and statics borrow what another crate builds, where its hidden parts can't change or be dropped.
 
 #![dialect(Rust)]
 
 use core::cell::Cell;
-use core::marker::PhantomData;
+use private::{Section, Signal, Speed, Yard};
 
-pub trait Speed {
-    fn limit(&self) -> u8;
-}
+struct Freight;
 
-impl Speed for u8 {
+struct Board(u8);
+
+impl Speed for Board {
     fn limit(&self) -> u8 {
-        *self
+        self.0
     }
 }
 
-enum Aspect<S> {
-    Stop,
-    Caution(S),
-    Clear,
+trait Route: Speed + Sized + 'static {
+    const SIGNALS: &'static [Signal<Self>];
 }
 
-pub struct Signal<S>(Aspect<S>);
-
-impl<S> Signal<S> {
-    pub const fn stop() -> Self {
-        Signal(Aspect::Stop)
-    }
-
-    pub const fn caution(speed: S) -> Self {
-        Signal(Aspect::Caution(speed))
-    }
-
-    pub const fn clear() -> Self {
-        Signal(Aspect::Clear)
-    }
+impl Route for Board {
+    const SIGNALS: &'static [Signal<Self>] = &[
+        Signal::caution(Board(4)),
+        Signal::stop(),
+        Signal::clear(),
+    ];
 }
 
-impl<S: Speed> Signal<S> {
-    /// How fast a train may pass it, on a line that allows `line`.
-    pub fn passing_speed(&self, line: u8) -> u8 {
-        match &self.0 {
-            Aspect::Stop => 0,
-            Aspect::Caution(speed) => speed.limit().min(line),
-            Aspect::Clear => line,
-        }
-    }
+static BRANCH: &Section<u8, Freight> = &Section::new(Signal::caution(6), 10);
+const DEPOT: &Yard<3> = &Yard::new([2, 1, 4]);
+const HOME: Signal<u8> = Signal::caution(3);
+const CLOSED: &Section<u8, Cell<u8>> = &Section::new(Signal::stop(), 15);
+
+fn home() -> &'static Signal<u8> {
+    const { &HOME }
 }
 
-/// The track between two signals. It names its traffic, and holds none.
-pub struct Section<S, Traffic> {
-    ends: [Signal<S>; 2],
-    line: u8,
-    traffic: PhantomData<Traffic>,
+fn speeds<R: Route>(line: u8) -> u8 {
+    let mut total = 0;
+    for signal in R::SIGNALS {
+        total += signal.passing_speed(line);
+    }
+    total
 }
 
-impl<S, Traffic> Section<S, Traffic> {
-    pub const fn new(entry: Signal<S>, line: u8) -> Self {
-        Section {
-            ends: [entry, Signal::clear()],
-            line,
-            traffic: PhantomData,
-        }
-    }
-}
-
-impl<S: Speed, Traffic> Section<S, Traffic> {
-    /// How much speed a train has to lose before it enters.
-    pub fn braking(&self) -> u8 {
-        self.line - self.ends[0].passing_speed(self.line)
-    }
-}
-
-/// The cars that stand on each track.
-pub struct Yard<const TRACKS: usize>([u8; TRACKS]);
-
-impl<const TRACKS: usize> Yard<TRACKS> {
-    pub const fn new(cars: [u8; TRACKS]) -> Self {
-        Yard(cars)
-    }
-
-    pub fn cars(&self) -> u8 {
-        let mut total = 0;
-        for standing in &self.0 {
-            total += standing;
-        }
-        total
-    }
-}
-
-struct Treadle {
-    axles: Cell<u8>,
-}
-
-pub struct Crossing {
-    treadle: Treadle,
-}
-
-impl Crossing {
-    pub const fn new() -> Self {
-        Crossing {
-            treadle: Treadle {
-                axles: Cell::new(0),
-            },
-        }
-    }
-
-    /// Counts one more axle, and says how many have passed.
-    pub fn count_axle(&self) -> u8 {
-        let axles = self.treadle.axles.get() + 1;
-        self.treadle.axles.set(axles);
-        axles
-    }
+fn main() -> u8 {
+    let speeds = speeds::<Board>(9) + home().passing_speed(20);
+    speeds + BRANCH.braking() + CLOSED.braking() + DEPOT.cars()
 }

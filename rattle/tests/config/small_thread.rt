@@ -1,13 +1,18 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The default stack would do, but the thread asks for less.
+//! Each call has a new type, and so builds a table.
 
-mod recursion;
+use core::mem::size_of;
 
-use recursion::descend;
-use std::thread;
+fn branch<T>(depth: u32) -> usize {
+    if depth == 0 {
+        size_of::<T>()
+    } else {
+        branch::<(u8, T)>(depth - 1) + branch::<(T, u8)>(depth - 1)
+    }
+}
 
 fn main() -> u8 {
-    thread::spawn_with_stack(512 << 10, || descend(40_000)).join()
+    if branch::<u8>(12) == 13 << 12 { 0 } else { 1 }
 }

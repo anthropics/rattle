@@ -1,282 +1,174 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a text can be searched for.
+//! A float's digits up to a given place. A tie goes to the even digit.
 
-use crate::slice::comparing::are_same;
-use crate::marker::Unconditional;
+use super::scaled::scaled;
+use super::{ONES, place_of};
+use crate::marker::Model;
+use crate::num::ten_to;
+use crate::str::parse_float::natural::Natural;
 
-#[lang = "pattern"]
-pub trait Pattern: Drop {
-    /// `OneChar` or `AnyText`.
-    type Match;
+/// No float has more digits than this, from its first to its last.
+pub const MOST_DIGITS: usize = 767;
 
-    ghost prefix_gives: { Self → specs.pattern.Matcher } = { λ _ _ _. ⊤ };
-    ghost suffix_gives: { Self → specs.pattern.Matcher } = { λ _ _ _. ⊤ };
-
-    /// The length of the match that the text starts with.
-    fn prefix_len(&mut self, text: &str) -> Option<usize>
-        ensures gives { prefix_gives self.old text.now result }
-        ensures fits { specs.pattern.FitsFront text.now result }
-        ensures keeps {
-            specs.pattern.Implies (prefix_gives self.new) (prefix_gives self.old)
-            × specs.pattern.Implies (suffix_gives self.new) (suffix_gives self.old)
-        };
-
-    /// The length of the match that it ends with.
-    fn suffix_len(&mut self, text: &str) -> Option<usize>
-        ensures gives { suffix_gives self.old text.now result }
-        ensures fits { specs.pattern.FitsBack text.now result }
-        ensures keeps {
-            specs.pattern.Implies (prefix_gives self.new) (prefix_gives self.old)
-            × specs.pattern.Implies (suffix_gives self.new) (suffix_gives self.old)
-        };
-
-    /// The one character that it matches, if it is that kind of pattern.
-    fn as_char(&self) -> Option<char>
-        ensures {
-            (c : ℕ)
-            → result ≡ Some c
-            → specs.pattern.Implies (specs.pattern.StartsWith (specs.utf8.encode c)) (prefix_gives self.now)
-              × specs.pattern.Implies (specs.pattern.EndsWith (specs.utf8.encode c)) (suffix_gives self.now)
-        };
-
-    /// The one text that it matches. Any other kind of pattern gives the empty text.
-    fn as_text(&self) -> &str
-        ensures {
-            0 < length result.now
-              → specs.pattern.Implies (specs.pattern.StartsWith result.now) (prefix_gives self.now)
-                × specs.pattern.Implies (specs.pattern.EndsWith result.now) (suffix_gives self.now)
-        };
+/// A finite float without its sign. A contract sees how many times `2^-1074` it is.
+#[derive(Clone, Copy)]
+pub struct Magnitude {
+    significand: u64,
+    twos: u64,
+    ghost fits: { (significand < 2 ^ 53) × (twos < 2047) },
 }
 
-/// Such matches can't overlap, so a search finds the same ones from either end.
-pub struct OneChar;
+impl Model for Magnitude {
+    ghost Value = { ℕ };
 
-pub struct AnyText;
+    ghost Magnitude = { λ significand twos. significand * 2 ^ twos };
+}
 
-/// A text that is shorter than this is compared a byte at a time.
-const SHORT: usize = 8;
-
-impl Pattern for &str {
-    type Match = AnyText;
-
-    ghost prefix_gives = { λ needle. specs.pattern.StartsWith needle.now };
-    ghost suffix_gives = { λ needle. specs.pattern.EndsWith needle.now };
-
+impl Magnitude {
     #[inline]
-    fn prefix_len(&mut self, text: &str) -> Option<usize> {
-        let len = self.len();
-        if len < SHORT {
-            return if text.bytes.starts_with(self.bytes) { Some(len) } else { None };
+    pub fn of(value: f64) -> Magnitude
+        ensures { result ≡ specs.float_places.magnitude_of (specs.f64.to_bits value) }
+    {
+        let bits = value.to_bits();
+        let (field, fraction) = (
+            bits % 0x8000_0000_0000_0000 / 0x10_0000_0000_0000,
+            bits % 0x10_0000_0000_0000,
+        );
+        if field == 0 {
+            return Magnitude {
+                significand: fraction,
+                twos: 0,
+            };
         }
-        if text.len() < len {
+        Magnitude {
+            significand: 0x10_0000_0000_0000 + fraction,
+            twos: field - 1,
+        }
+    }
+
+    pub fn first_place(self) -> usize
+        ensures { specs.float_places.IsFirstPlace self result }
+    {
+        if self.significand == 0 {
+            return ONES;
+        }
+        let place = place_of(self.twos);
+        let (whole, _) = scaled(4 * self.significand, self.twos, place);
+        place - whole.ilog10() as usize
+    }
+
+    /// That place, or an earlier one after which it has only zeros.
+    #[inline]
+    pub fn needed_place(self, place: usize) -> usize
+        ensures value { (result ≤ place) × (result < place → specs.float_places.EndsBy self result) }
+        ensures room { specs.float_places.HasRoom self result }
+        ensures bound { result ≤ 1383 }
+    {
+        // Each halving adds one digit.
+        let last = if self.significand == 0 {
+            ONES
+        } else {
+            ONES + 1074usize.saturating_sub(self.twos as usize)
+        };
+        if place <= last { place } else { last }
+    }
+
+    /// Its digits as a number. It may give up on more than 18, or on fewer for a subnormal float.
+    pub fn rounded_word(self, place: usize) -> Option<u64>
+        ensures { (digits : ℕ) → result ≡ Some digits → digits ≡ specs.float_places.rounded_at self place }
+    {
+        if self.significand == 0 {
+            return Some(0);
+        }
+        let known = finest_place(self.twos);
+        if place > known {
             return None;
         }
-        let (front, _) = text.bytes.split_at(len);
-        if are_same(front, self.bytes) { Some(len) } else { None }
-    }
-
-    #[inline]
-    fn suffix_len(&mut self, text: &str) -> Option<usize> {
-        let len = self.len();
-        if len < SHORT {
-            return if text.bytes.ends_with(self.bytes) { Some(len) } else { None };
+        let (halves, is_exact) = scaled(8 * self.significand, self.twos, known);
+        if known - place > 19 {
+            return Some(0);
         }
-        if text.len() < len {
-            return None;
+        let unit = ten_to((known - place) as u32);
+        let kept = halves / unit;
+        Some(halved(kept, is_exact & (kept * unit == halves)))
+    }
+
+    /// Writes its digits at the end of the buffer, and returns where they start.
+    pub fn spell_rounded(self, place: usize, buffer: &mut [u8; MOST_DIGITS]) -> usize
+        requires { specs.float_places.HasRoom self place }
+        ensures fits { result < 767 }
+        ensures spells { drop result buffer.new ≡ specs.decimal.of_natural (specs.float_places.rounded_at self place) }
+    {
+        // Whole limbs hold what is less than a half.
+        let limbs = (1073 + 63u64).saturating_sub(self.twos) / 64;
+        let mut number = Natural::of_word(
+            self.significand,
+            place.saturating_sub(ONES) as u64,
+            self.twos + 64 * limbs - 1073,
+        );
+        let is_exact = number.drop_limbs(limbs as usize)
+            & number.drop_digits(ONES.saturating_sub(place) as u64);
+        spell_halved(&mut number, is_exact, buffer)
+    }
+}
+
+/// The last place at which any significand's halves fit a word.
+#[inline]
+fn finest_place(twos: u64) -> usize
+    requires { twos < 2047 }
+    ensures { specs.float_steps.IsNearPlace twos result }
+{
+    // The table of powers ends at place 634.
+    let place = place_of(twos);
+    if place < 633 { place + 2 } else { place + 1 }
+}
+
+/// The whole number nearest to this many halves, or to a bit more if they aren't exact.
+#[inline]
+fn halved(halves: u64, is_exact: bool) -> u64
+    ensures { result ≡ specs.float_places.halved halves is_exact }
+{
+    let is_even_tie = is_exact & (halves % 4 == 1);
+    if is_even_tie {
+        halves / 2
+    } else {
+        halves - halves / 2
+    }
+}
+
+fn spell_halved(halves: &mut Natural, is_exact: bool, buffer: &mut [u8; MOST_DIGITS]) -> usize
+    requires { specs.float_places.halved halves.old.value is_exact < 10 ^ 767 }
+    ensures fits { result < 767 }
+    ensures spells {
+        drop result buffer.new ≡ specs.decimal.of_natural (specs.float_places.halved halves.old.value is_exact)
+    }
+{
+    // Only the last two bits decide how it rounds.
+    let last = halves.divide(4);
+    halves.multiply_add(2, halved(last, is_exact));
+    spell(halves, buffer)
+}
+
+fn spell(number: &mut Natural, buffer: &mut [u8; MOST_DIGITS]) -> usize
+    requires { number.old.value < 10 ^ 767 }
+    ensures fits { result < 767 }
+    ensures spells { drop result buffer.new ≡ specs.decimal.of_natural number.old.value }
+{
+    // Of the digits that are still to be written, `group` has the last `count`.
+    let (mut end, mut group, mut count) = (MOST_DIGITS, 0u64, 0u64);
+    loop {
+        if count == 0 {
+            group = number.divide(10_000_000_000_000_000_000);
+            count = 19;
         }
-        let (_, back) = text.bytes.split_at(text.len() - len);
-        if are_same(back, self.bytes) { Some(len) } else { None }
-    }
-
-    #[inline]
-    fn as_char(&self) -> Option<char> {
-        None
-    }
-
-    #[inline]
-    fn as_text(&self) -> &str {
-        *self
-    }
-}
-
-impl Pattern for &&str {
-    type Match = AnyText;
-
-    ghost prefix_gives = { λ needle. specs.pattern.StartsWith needle.now.now };
-    ghost suffix_gives = { λ needle. specs.pattern.EndsWith needle.now.now };
-
-    #[inline]
-    fn prefix_len(&mut self, text: &str) -> Option<usize> {
-        let mut needle = **self;
-        needle.prefix_len(text)
-    }
-
-    #[inline]
-    fn suffix_len(&mut self, text: &str) -> Option<usize> {
-        let mut needle = **self;
-        needle.suffix_len(text)
-    }
-
-    #[inline]
-    fn as_char(&self) -> Option<char> {
-        None
-    }
-
-    #[inline]
-    fn as_text(&self) -> &str {
-        **self
-    }
-}
-
-impl Pattern for char {
-    type Match = OneChar;
-
-    ghost prefix_gives = { λ c. specs.pattern.EndIs specs.utf8.IsFirst λ it. it ≡ c };
-    ghost suffix_gives = { λ c. specs.pattern.EndIs specs.utf8.IsLast λ it. it ≡ c };
-
-    #[inline]
-    fn prefix_len(&mut self, text: &str) -> Option<usize> {
-        let first = first_of(text)?;
-        len_if(first == *self, first)
-    }
-
-    #[inline]
-    fn suffix_len(&mut self, text: &str) -> Option<usize> {
-        let last = last_of(text)?;
-        len_if(last == *self, last)
-    }
-
-    #[inline]
-    fn as_char(&self) -> Option<char> {
-        Some(*self)
-    }
-
-    #[inline]
-    fn as_text(&self) -> &str {
-        ""
-    }
-}
-
-// A list of characters matches any one of them.
-
-impl<const N: usize> Pattern for [char; N] {
-    type Match = OneChar;
-
-    ghost prefix_gives = { λ it. specs.pattern.EndIs specs.utf8.IsFirst (specs.pattern.IsAmong it) };
-    ghost suffix_gives = { λ it. specs.pattern.EndIs specs.utf8.IsLast (specs.pattern.IsAmong it) };
-
-    #[inline]
-    fn prefix_len(&mut self, text: &str) -> Option<usize> {
-        let first = first_of(text)?;
-        len_if(self.contains(&first), first)
-    }
-
-    #[inline]
-    fn suffix_len(&mut self, text: &str) -> Option<usize> {
-        let last = last_of(text)?;
-        len_if(self.contains(&last), last)
-    }
-
-    #[inline]
-    fn as_char(&self) -> Option<char> {
-        None
-    }
-
-    #[inline]
-    fn as_text(&self) -> &str {
-        ""
-    }
-}
-
-macro_rules! any_of {
-    ([$($length:ident)?] $characters:ty) => {
-        impl<$(const $length: usize)?> Pattern for $characters {
-            type Match = OneChar;
-
-            ghost prefix_gives = { λ it. specs.pattern.EndIs specs.utf8.IsFirst (specs.pattern.IsAmong it.now) };
-            ghost suffix_gives = { λ it. specs.pattern.EndIs specs.utf8.IsLast (specs.pattern.IsAmong it.now) };
-
-            #[inline]
-            fn prefix_len(&mut self, text: &str) -> Option<usize> {
-                let first = first_of(text)?;
-                len_if(self.contains(&first), first)
-            }
-
-            #[inline]
-            fn suffix_len(&mut self, text: &str) -> Option<usize> {
-                let last = last_of(text)?;
-                len_if(self.contains(&last), last)
-            }
-
-            #[inline]
-            fn as_char(&self) -> Option<char> {
-                None
-            }
-
-            #[inline]
-            fn as_text(&self) -> &str {
-                ""
-            }
+        buffer[end - 1] = b'0' + (group % 10) as u8;
+        if group < 10 && number.is_zero() {
+            return end - 1;
         }
-    };
-}
-
-any_of!([] &[char]);
-any_of!([N] &[char; N]);
-
-/// This serves each type that has no impl of its own.
-#[lang = "pattern_for_closure"]
-impl<F: FnMut(char) -> bool + Unconditional + Drop> Pattern for F {
-    type Match = OneChar;
-
-    #[inline]
-    fn prefix_len(&mut self, text: &str) -> Option<usize> {
-        let first = first_of(text)?;
-        len_if(self(first), first)
+        group /= 10;
+        count -= 1;
+        end -= 1;
     }
-
-    #[inline]
-    fn suffix_len(&mut self, text: &str) -> Option<usize> {
-        let last = last_of(text)?;
-        len_if(self(last), last)
-    }
-
-    #[inline]
-    fn as_char(&self) -> Option<char> {
-        None
-    }
-
-    #[inline]
-    fn as_text(&self) -> &str {
-        ""
-    }
-}
-
-#[inline]
-fn first_of(text: &str) -> Option<char>
-    ensures takes { specs.utf8.Takes specs.utf8.IsFirst text.now result (drop (specs.utf8.width result) text.now) }
-    ensures only { (c : ℕ) (rest : List ℕ) → specs.utf8.IsFirst text.now c rest → result ≡ Some c }
-    ensures fits { (c : ℕ) → result ≡ Some c → specs.pattern.FitsFront text.now (Some (length (specs.utf8.encode c))) }
-{
-    text.first_char()
-}
-
-#[inline]
-fn last_of(text: &str) -> Option<char>
-    ensures takes {
-        specs.utf8.Takes specs.utf8.IsLast text.now result (specs.pattern.drop_last (specs.utf8.width result) text.now)
-    }
-    ensures only { (c : ℕ) (rest : List ℕ) → specs.utf8.IsLast text.now c rest → result ≡ Some c }
-    ensures fits { (c : ℕ) → result ≡ Some c → specs.pattern.FitsBack text.now (Some (length (specs.utf8.encode c))) }
-{
-    text.last_char()
-}
-
-#[inline]
-fn len_if(matches: bool, character: char) -> Option<usize>
-    ensures { result ≡ cond matches (Some (length (specs.utf8.encode character))) None }
-{
-    if matches { Some(character.len_utf8()) } else { None }
 }

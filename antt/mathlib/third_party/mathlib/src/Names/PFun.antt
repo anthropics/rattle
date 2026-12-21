@@ -1,54 +1,98 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `PFun`.
+-- What the library has under `PFunctor`.
 
-pub from mathlib.Computability.TuringDegree.PFun use is_preorder, preorder
-pub from mathlib.Data.PFun use PFun
-pub from mathlib.Data.PFun.PFun use
-    Disjoint-preimage_of_Disjoint, Dom-coe, Dom-comp, Dom-eq, Dom-iff_graph, Dom-map, Dom-mk,
-    Dom-of_mem-fix, Dom-prod_lift, Dom-prod_map, Dom-restrict, Dom-to_subtype,
-    Dom-to_subtype_apply_iff, Part-bind-comp, Preimage_def, as_subtype-eq_of_mem, bind_apply,
-    bind_defined, coded, coe-comp, coe-id, coe-preimage, coe-val, comp-id, comp_apply, comp_assoc,
-    compl-Dom-subset-core, core-eq, core-inter, core-res, core-restrict, core_def, core_mono, ext,
-    ext', ext_iff, fix_fwd, fix_fwd_eq, fix_induction'_fwd, fix_induction'_stop, fix_induction_spec,
-    fix_stop, fn_apply, get-prod_lift, get-prod_map, id-comp, id_apply, image-inter, image-map,
-    image-subset-ran, image-union, image_def, image_mono, inhabited, lawful_monad, lift-Injective,
-    lift-graph, mem-Dom, mem-core, mem-core-res, mem-fix_iff, mem-image, mem-map, mem-preimage,
-    mem-prod_lift, mem-prod_map, mem-res, mem-restrict, mem-to_subtype_iff, monad,
-    preimage-as_subtype, preimage-comp, preimage-empty, preimage-eq, preimage-inter, preimage-map,
-    preimage-restrict, preimage-subset-Dom, preimage-subset-core, preimage-union, preimage-univ,
-    preimage_mono, prod_lift-fst-comp-snd-comp, prod_lift_apply, prod_map-comp-comp, prod_map-id-id,
-    prod_map_apply, pure_defined, ran-coe, ran-eq-empty_iff_Dom-eq-empty, ran-map, ran-restrict,
-    res-univ, restrict-restrict, to_subtype_apply
-unfoldable pub from mathlib.Data.PFun.PFun use
-    Dom, as_subtype, bind, comp, core, equiv_subtype, eval_opt, fix, fix_induction, fix_induction',
-    fn, graph, graph', id, image, lift, map, preimage, prod_lift, prod_map, pure, ran, res,
-    restrict, to_subtype
+pub from mathlib.Data.PFunctor.Univariate.Basic use PFunctor
+pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor use
+    Idx, Liftp-iff, Liftp-iff', Liftr-iff, Obj, W, coded, comp, fst-map, id-map, iget-map,
+    inhabited, map-eq, map-eq-map, map-map, supp-eq
+unfoldable pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor use comp-get, comp-mk, map
+pub from mathlib.Data.PFunctor.Univariate.M.PFunctor use MIntl
+unfoldable pub from mathlib.Data.PFunctor.Univariate.M.PFunctor use M
+
+pub mod Approx where
+  pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx use
+      Agree, AllAgree, CofixA, P-corec, Path, approx_eta, head-succ', truncate-eq_of_Agree
+  unfoldable pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx use
+      Agreeᵖ, AllAgreeᵖ, children', head', s_corec, truncate
+
+  pub mod Agree where
+    pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx.Agree use
+        children, continu, encodes, fold, intro, mere, trivial, «unfold»
+
+  pub mod AllAgree where
+    pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx.AllAgree use fold, «unfold»
+
+  pub mod CofixA where
+    pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx.CofixA use
+        coded, eq-zero, inhabited, subsingleton
+    unfoldable pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx.CofixA use default
+
+  pub mod Path where
+    pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx.Path use coded, inhabited
+
+pub mod Idx where
+  pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor.Idx use coded, inhabited
+
+pub mod M where
+  pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.M use
+      Agree', Agree-iff_Agree', Approx-P-mk, IsBisimulation, IsBisimulationᵖ, IsPath, IsPathᴰ,
+      approx-mk, bisim, bisim', bisim_equiv, cases_mk, cases_on-mk, cases_on-mk', children-mk,
+      corec_def, corec_unique, default_consistent, dest-corec, dest-mk, eq_of_bisim, ext, ext',
+      ext_aux, head'-eq-head, head-eq-head', head-mk, head-succ, ichildren-mk, inhabited,
+      is_path-cons, iselect-cons, iselect-eq_default, iselect-nil, isubtree-cons, mk-dest, mk_inj,
+      nth_of_bisim, truncate-approx
+  unfoldable pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.M use
+      Agree'ᵖ, Approx-s_mk, IsPathᵖ, cases, cases_on, cases_on', children, coded, corec, corec',
+      corec_on, corec₁, dest, head, ichildren, iselect, isubtree, mk, unwrap, wrap
+
+  pub mod Agree' where
+    pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.M.Agree' use
+        encodes, fold, mere, refl, step, trivial, «unfold»
+
+  pub mod IsBisimulation where
+    pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.M.IsBisimulation use
+        encodes, head, intro, mere, mk, tail
+
+  pub mod IsPath where
+    pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.M.IsPath use
+        close, cons, cons', nil, «open», rec
+
+pub mod MIntl where
+  pub from mathlib.Data.PFunctor.Univariate.M.PFunctor.MIntl use coded, consistent, inhabited, mk
+
+pub mod Obj where
+  pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor.Obj use
+      coded, eta, fst, fst-mk, functor, inhabited, lawful_functor, mk, rec, rec_mk, snd, snd-mk
+  unfoldable pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor.Obj use iget
+
+pub mod W where
+  pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor.W use coded, dest-mk, mk-dest
+  unfoldable pub from mathlib.Data.PFunctor.Univariate.Basic.PFunctor.W use children, dest, head, mk
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Data.PFun.PFun.Dom-coe, mathlib.Data.PFun.PFun.Dom-comp,
-    mathlib.Data.PFun.PFun.Dom-map, mathlib.Data.PFun.PFun.Dom-mk,
-    mathlib.Data.PFun.PFun.Dom-prod_lift, mathlib.Data.PFun.PFun.Dom-prod_map,
-    mathlib.Data.PFun.PFun.Dom-restrict, mathlib.Data.PFun.PFun.Dom-to_subtype,
-    mathlib.Data.PFun.PFun.Part-bind-comp, mathlib.Data.PFun.PFun.bind_apply,
-    mathlib.Data.PFun.PFun.coe-id, mathlib.Data.PFun.PFun.coe-val, mathlib.Data.PFun.PFun.comp-id,
-    mathlib.Data.PFun.PFun.comp_apply, mathlib.Data.PFun.PFun.comp_assoc,
-    mathlib.Data.PFun.PFun.fn_apply, mathlib.Data.PFun.PFun.id-comp,
-    mathlib.Data.PFun.PFun.id_apply, mathlib.Data.PFun.PFun.image-map,
-    mathlib.Data.PFun.PFun.mem-Dom, mathlib.Data.PFun.PFun.mem-core,
-    mathlib.Data.PFun.PFun.mem-image, mathlib.Data.PFun.PFun.mem-map,
-    mathlib.Data.PFun.PFun.mem-preimage, mathlib.Data.PFun.PFun.mem-restrict,
-    mathlib.Data.PFun.PFun.preimage-comp, mathlib.Data.PFun.PFun.preimage-empty,
-    mathlib.Data.PFun.PFun.preimage-map, mathlib.Data.PFun.PFun.preimage-restrict,
-    mathlib.Data.PFun.PFun.preimage-subset-Dom, mathlib.Data.PFun.PFun.preimage-univ,
-    mathlib.Data.PFun.PFun.prod_lift-fst-comp-snd-comp, mathlib.Data.PFun.PFun.prod_lift_apply,
-    mathlib.Data.PFun.PFun.prod_map-comp-comp, mathlib.Data.PFun.PFun.prod_map-id-id,
-    mathlib.Data.PFun.PFun.prod_map_apply, mathlib.Data.PFun.PFun.ran-coe,
-    mathlib.Data.PFun.PFun.ran-eq-empty_iff_Dom-eq-empty, mathlib.Data.PFun.PFun.ran-map,
-    mathlib.Data.PFun.PFun.ran-restrict, mathlib.Data.PFun.PFun.restrict-restrict,
-    mathlib.Data.PFun.PFun.to_subtype_apply)
+pub ruleset unmarked = (mathlib.Data.PFunctor.Univariate.Basic.PFunctor.Idx.inhabited,
+    mathlib.Data.PFunctor.Univariate.Basic.PFunctor.Obj.functor,
+    mathlib.Data.PFunctor.Univariate.Basic.PFunctor.Obj.inhabited,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx.Path.inhabited)
 
-pub ruleset gcongr = (mathlib.Data.PFun.PFun.image_mono, mathlib.Data.PFun.PFun.preimage_mono)
-
-pub ruleset grw_rules = (mathlib.Data.PFun.PFun.image_mono, mathlib.Data.PFun.PFun.preimage_mono)
+pub ruleset simps = (mathlib.Data.PFunctor.Univariate.Basic.PFunctor.W.dest-mk,
+    mathlib.Data.PFunctor.Univariate.Basic.PFunctor.W.mk-dest,
+    mathlib.Data.PFunctor.Univariate.Basic.PFunctor.fst-map,
+    mathlib.Data.PFunctor.Univariate.Basic.PFunctor.id-map,
+    mathlib.Data.PFunctor.Univariate.Basic.PFunctor.iget-map,
+    mathlib.Data.PFunctor.Univariate.Basic.PFunctor.map-eq,
+    mathlib.Data.PFunctor.Univariate.Basic.PFunctor.map-map,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.Approx.Agree.trivial,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.Agree'.refl,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.cases_mk,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.cases_on-mk,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.cases_on-mk',
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.dest-mk,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.head-mk,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.ichildren-mk,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.iselect-cons,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.iselect-nil,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.isubtree-cons,
+    mathlib.Data.PFunctor.Univariate.M.PFunctor.M.mk-dest)

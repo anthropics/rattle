@@ -2,151 +2,200 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod RunFrom {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+mod Turns {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Writing
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌, ◌<◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Writing.Choosing.Ranges use has_named
-from Rattle.flat.specs.Lemmas.Writing.Choosing.Tables use scans_idle, scans_last, scans_test
-from Rattle.flat.specs.Lemmas.Writing.Choosing.Viewing use is_found, swept_at
-from Rattle.flat_ir.specs.Program use is_silent
-from Rattle.flat_ir.types use Kind
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.flat.specs.Internal.Writing.Emitting use setup_of
+from Rattle.flat.specs.Lemmas.Writing.Choosing.Heads use
+    looks_back, looks_no_further, more_labels, no_labels
+from Rattle.flat.specs.Lemmas.Writing.Choosing.Viewing use
+    is_found, loud_is_kept, swept_at, swept_count
+from Rattle.flat.specs.Swept use swept
+from Rattle.flat_ir.specs.Program use is_silent, op_at
+from Rattle.flat_machine.specs.Internal.Selected use labels_below
 use Rattle.goal_lemmas.specs.Loops as loops
+from RattleFunction.Proofs.Blocks use by_test
 from native.Numerals use add-one
-from std.List use [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some as Some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub emit-tables-run_from-loop-position-preserved :
-    goal.emit-tables-run_from-loop-position-preserved-goal
-emit-tables-run_from-loop-position-preserved known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let position-starts = position-loop.starts in
+pub emit-turns-first_mark-loop-position-init : goal.emit-turns-first_mark-loop-position-init-goal
+emit-turns-first_mark-loop-position-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = λ given. sym (no_labels (setup_of given));
+}
+
+pub emit-turns-first_mark-loop-position-preserved :
+    goal.emit-turns-first_mark-loop-position-preserved-goal
+emit-turns-first_mark-loop-position-preserved known =
     loops.ranged_at (known.loop-position.position + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
-      holds =
-          let e = known.args.e.now in
+      holds = λ given.
           let position = known.loop-position.position in
-          let op = known.op-op.result in
-          let can = known.requires.0 in
-          let found =
-            is_found e.b.now position op
-              (omega only (known.loop-position-test.is, can.is_sized.count))
-              known.op-op.ensures.value in
-          let test =
-            ap is_silent (swept_at e.b.now e.s.now position op found)
-            ∙ sym (
-                known.is_silent.ensures.value e.b.now e.s.now position
-                  (rw known.life.ensures.value refl)) in
-          let (so_far, small) = position-holds in
-          let inside : (0 < known.args.start) × (known.args.start ≤ position) =
-            (can.is_inside.0, position-starts) in
-          let other : ¬ (op.kind ≡ Kind.Frame) × ¬ (op.kind ≡ Kind.Set) =
-            elim (known).matches!match-kind.branch [
-              | inl v11 ↦ absurd (cc only (v11.value-is, known.if-matches.is))
-              | inr v11 ↦ (grind_qf, grind_qf)
-            ] in
-          (rw (add-one position) (
-              scans_idle e known.args.first known.args.start _ _ position op inside found so_far
-                (test ∙ known.if-is_silent.is) other),
-            small);
+          rw (add-one position, more_labels (setup_of given) position)
+            (grind_qf only (known.max-first.ensures.value, known.past_label.ensures.value,
+              known.loop-position.invariant.holds given));
     })
 
-pub emit-tables-run_from-returns-then-matches-2 :
-    goal.emit-tables-run_from-returns-then-matches-2-goal
-emit-tables-run_from-returns-then-matches-2 known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let position-starts = position-loop.starts in
+pub emit-turns-first_mark-returns : goal.emit-turns-first_mark-returns-goal
+emit-turns-first_mark-returns known = λ given.
     let e = known.args.e.now in
-    let position = known.loop-position.position in
-    let op = known.op-op.result in
-    let can = known.requires.0 in
-    let found =
-      is_found e.b.now position op (omega only (known.loop-position-test.is, can.is_sized.count))
-        known.op-op.ensures.value in
-    let test =
-      ap is_silent (swept_at e.b.now e.s.now position op found)
-      ∙ sym (
-          known.is_silent.ensures.value e.b.now e.s.now position
-            (rw known.life.ensures.value refl)) in
-    let (so_far, small) = position-holds in
-    let inside : (0 < known.args.start) × (known.args.start ≤ position) =
-      (can.is_inside.0, position-starts) in
-    let kind : (op.kind ≡ Kind.Jump) ⊎ (op.kind ≡ Kind.Label) =
-      elim (known).matches!match-kind-else-is_silent.branch [
-        | inl v11 ↦ let said = v11.matches!in-Jump.is in grind_qf
-        | inr v11 ↦ absurd (cc only (v11.value-is, known.if-matches-else-is_silent.is))
-      ] in
-    let (counted, is_run) =
-      scans_last e known.args.first known.args.start _ _ position op inside found so_far
-        (test ∙ known.if-is_silent.is) kind in
+    inl (grind_qf only known.if-latest_loop-eq0.is,
+      known.loop-position.invariant.holds given
+        ∙ ap (labels_below (setup_of given)) (
+            omega only (known.loop-position.invariant.stays, known.loop-position-test.is,
+              known.requires.1.count, swept_count e.b.now e.s.now)))
+
+pub emit-turns-first_other-overflow_add-start : goal.emit-turns-first_other-overflow_add-start-goal
+emit-turns-first_other-overflow_add-start known =
+    let (can, early) = known.requires in
+    let e = known.args.e.now in
+    omega only (early, can.is_inside, can.is_sized.count, can.given.is_shaped.is_small.0,
+      swept_count e.b.now e.s.now)
+
+pub emit-turns-first_other-loop-test-preserved :
+    goal.emit-turns-first_other-loop-test-preserved-goal
+emit-turns-first_other-loop-test-preserved known =
+    loops.ranged_at (known.loop-test.test + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds = λ position (after, before).
+          let test = known.loop-test.test in
+          let cases : (position < test) ⊎ (position ≡ test) = omega only before in
+          elim cases [
+            | inl earlier ↦ known.loop-test.invariant.holds position (after, earlier)
+            | inr same ↦
+                rw same (grind_qf only (known.may_repeat.ensures.value, known.if-not-may_repeat.is))
+          ];
+    })
+
+pub emit-turns-has_head-returns-then-not-may_repeat :
+    goal.emit-turns-has_head-returns-then-not-may_repeat-goal
+emit-turns-has_head-returns-then-not-may_repeat known = λ given.
+    let test = known.args.test in
+    let back = known.loop-back.back in
+    let near : (back < test) × (back < 16) =
+      omega only (known.loop-back-test.is, known.min.ensures.value) in
+    let reach : 16 - back ≡ suc (15 - back) = omega only near in
+    let place : test - back ≡ suc (test - 1 - back) = omega only near in
+    let looks = looks_back (setup_of given) (15 - back) (test - 1 - back) in
+    grind_qf only (rw (reach, place, looks) at (known.loop-back.invariant.holds given),
+      known.may_repeat.ensures.value, known.position.is, known.if-not-may_repeat.is,
+      known.is_kept.ensures.value)
+
+pub emit-turns-has_head-loop-back-preserved : goal.emit-turns-has_head-loop-back-preserved-goal
+emit-turns-has_head-loop-back-preserved known =
+    loops.ranged_at (known.loop-back.back + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds = λ given.
+          let test = known.args.test in
+          let back = known.loop-back.back in
+          let near : (back < test) × (back < 16) =
+            omega only (known.loop-back-test.is, known.min.ensures.value) in
+          let reach : 16 - back ≡ suc (15 - back) = omega only near in
+          let place : test - back ≡ suc (test - 1 - back) = omega only near in
+          let fewer : 16 - (back + 1) ≡ 15 - back = omega only in
+          let earlier : test - (back + 1) ≡ test - 1 - back = omega only in
+          let looks = looks_back (setup_of given) (15 - back) (test - 1 - back) in
+          rw (fewer, earlier)
+            (grind_qf only (rw (reach, place, looks) at (known.loop-back.invariant.holds given),
+              known.may_repeat.ensures.value, known.position.is, known.if-not-may_repeat.is));
+    })
+
+pub emit-turns-has_head-returns : goal.emit-turns-has_head-returns-goal
+emit-turns-has_head-returns known = λ given. sym (
+    known.loop-back.invariant.holds given
+    ∙ looks_no_further (setup_of given) _ _
+        (omega only (known.loop-back-test.is, known.min.ensures.value)))
+
+pub emit-turns-head_of-returns : goal.emit-turns-head_of-returns-goal
+emit-turns-head_of-returns known =
+    let (order, between) = rw known.in_ok-test.is at known.first_other-test.ensures.value in
+    let (kind, same) = known.is_kept.ensures.value.0 (grind_qf only known.if-not-is_kept.is) in
     record {
-      ends = (inside.1, known.loop-position-test.is);
-      sizes = (small, grind usual, counted);
-      is_run = is_run;
+      order = order;
+      is_bound = grind_qf only (known.is_used.ensures.value, known.if-not-is_used.is);
+      holds = λ given.
+          let (marked, label) =
+            known.label_after-label.ensures.found (grind_qf only known.if-label-eq4294967295.is)
+              given in
+          (grind_qf only (kind, same, known.op.ensures.value, known.if-c-c.is), between, marked,
+            label);
     }
 
-pub emit-tables-run_from-key_of-requires : goal.emit-tables-run_from-key_of-requires-goal
-emit-tables-run_from-key_of-requires known =
-    let position-loop = known.loop-position.invariant in
-    let position-starts = position-loop.starts in
+pub emit-turns-is_kept-returns : goal.emit-turns-is_kept-returns-goal
+emit-turns-is_kept-returns known =
+    let ((_, sized, below), kind) = known.requires in
     let e = known.args.e.now in
-    let position = known.loop-position.position in
+    let position = known.args.position in
     let op = known.op-op.result in
-    let can = known.requires.0 in
     let found =
-      is_found e.b.now position op (omega only (known.loop-position-test.is, can.is_sized.count))
-        known.op-op.ensures.value in
+      is_found e.b.now position op (omega only (below, sized.count)) known.op-op.ensures.value in
+    let own = op_at (swept e.b.now e.s.now) position in
     let test =
       ap is_silent (swept_at e.b.now e.s.now position op found)
       ∙ sym (
           known.is_silent.ensures.value e.b.now e.s.now position
             (rw known.life.ensures.value refl)) in
-    let named =
-      has_named can.given position op found (test ∙ known.if-is_silent.is) can.symbols
-        (omega only (can.is_inside.0, position-starts)) in
-    (named.first.exists, named.second.exists)
+    by_test (is_silent own) (λ silent. grind_qf only (silent, test, kind, known.eq.ensures.value))
+      λ loud.
+        let kept = loud_is_kept e.b.now e.s.now position op found loud in
+        (λ is.
+            rw (← known.op-op.ensures.value)
+              (grind_qf only (is, kept, kind, known.eq.ensures.value)),
+          λ is. grind_qf only (is, kept, loud, test, known.eq.ensures.value))
 
-pub emit-tables-run_from-loop-position-preserved-2 :
-    goal.emit-tables-run_from-loop-position-preserved-2-goal
-emit-tables-run_from-loop-position-preserved-2 known =
-    let position-loop = known.loop-position.invariant in
-    let position-holds = position-loop.holds in
-    let position-starts = position-loop.starts in
-    loops.ranged_at (known.loop-position.position + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let e = known.args.e.now in
-          let position = known.loop-position.position in
-          let op = known.op-op.result in
-          let can = known.requires.0 in
-          let found =
-            is_found e.b.now position op
-              (omega only (known.loop-position-test.is, can.is_sized.count))
-              known.op-op.ensures.value in
+pub emit-turns-may_repeat-returns : goal.emit-turns-may_repeat-returns-goal
+emit-turns-may_repeat-returns known =
+    let (_, sized, below) = known.requires in
+    let e = known.args.e.now in
+    let position = known.args.position in
+    let op = known.op-op.result in
+    let found =
+      is_found e.b.now position op (omega only (below, sized.count)) known.op-op.ensures.value in
+    let own = op_at (swept e.b.now e.s.now) position in
+    let test =
+      ap is_silent (swept_at e.b.now e.s.now position op found)
+      ∙ sym (
+          known.is_silent.ensures.value e.b.now e.s.now position
+            (rw known.life.ensures.value refl)) in
+    by_test (is_silent own) (λ silent. rw silent (grind_qf only (silent, test)))
+      λ loud.
+        rw (loud, (loud_is_kept e.b.now e.s.now position op found loud).0)
+          (grind_qf only (loud, test, known.is_repeated.ensures.value))
+
+pub emit-turns-past_label-returns : goal.emit-turns-past_label-returns-goal
+emit-turns-past_label-returns known =
+    let (_, sized, below) = known.requires in
+    let e = known.args.e.now in
+    let position = known.args.position in
+    let op = known.op-op.result in
+    let found =
+      is_found e.b.now position op (omega only (below, sized.count)) known.op-op.ensures.value in
+    let own = op_at (swept e.b.now e.s.now) position in
+    elim known.if-not-binds.branch [
+      | inl way ↦ rw way.value-is (
+          by_test (is_silent own) (λ silent. grind_qf only silent)
+            λ loud. grind_qf only ((loud_is_kept e.b.now e.s.now position op found loud).0,
+              known.binds.ensures.value.1, way.if-not-binds.is))
+      | inr way ↦
           let test =
             ap is_silent (swept_at e.b.now e.s.now position op found)
             ∙ sym (
-                known.is_silent.ensures.value e.b.now e.s.now position
-                  (rw known.life.ensures.value refl)) in
-          let (so_far, small) =
-            (simp known.count.is at (bridge.beside known.count.result position-holds)).0 in
-          let inside : (0 < known.args.start) × (known.args.start ≤ position) =
-            (can.is_inside.0, position-starts) in
-          let key : known.key_of.result ≡ Some
-                (known.in_ok-key.field-0 + known.loop-position.count) =
-            grind_qf in
-          bridge.but known.count.result (
-            simp known.count.is
-              ((rw (add-one position) (
-                    scans_test e known.args.first known.args.start _ _ position op inside found
-                      so_far (test ∙ known.if-is_silent.is) (rw key at known.key_of.ensures.value)),
-                  small),
-                refl));
-    })
+                way.is_silent.ensures.value e.b.now e.s.now position
+                  (rw way.life.ensures.value refl)) in
+          elim way.if-is_silent.branch [
+            | inl silent ↦
+                rw (way.value-is, silent.value-is) (grind_qf only (test ∙ silent.if-is_silent.is))
+            | inr loud ↦
+                let kept =
+                  loud_is_kept e.b.now e.s.now position op found (test ∙ loud.if-is_silent.is) in
+                let kind = known.binds.ensures.value.0 (grind_qf only way.if-not-binds.is) in
+                let same : own ≡ op = grind_qf only (kept, kind) in
+                rw (way.value-is, loud.value-is, same) (grind_qf only kind)
+          ]
+    ]

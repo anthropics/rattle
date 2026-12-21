@@ -1,180 +1,92 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What known words and indexes decide, and a step that two loops read.
+//! The greater of a double and a number, as `max` writes it: the number where it is above the
+//! double or the double is a NaN.
 
-use crate::lines::{
-    at, bin, branch, branches, done, give, jump, load, loads, local, open, set, store, words,
-};
-use crate::looping::iterators::{STRIDE, steps_after_load};
-use crate::{Run, memory};
-use ids::{Class, Label};
-use machine::Width;
+use crate::Run;
+use crate::floats::PLACE;
+use crate::lines::{at, bin, branch, branches, done, jump, load, local, open, set, store, words};
+use ids::Class;
+use machine::{Float, Width};
 use mid::{BinOp, Cond, FloatCond, Func, Inst, LaneOp, Reg, Test};
 use mid_func::operand::{imm, reg};
 use mid_func::{build, lanes};
 
-const PLACE: Reg = Reg { id: 0 };
-
-const END: Reg = Reg { id: 1 };
-
-fn on_lanes(f: &mut Func, op: LaneOp, w: Width, lhs: Reg, rhs: Reg) -> Reg {
-    let dst = build::fresh(f, Class::Float);
-    let (lhs, rhs) = (reg(lhs), reg(rhs));
-    let line = Inst::Lanes {
-        op,
-        w,
-        dst,
+fn flag(f: &mut Func, cond: FloatCond, lhs: Reg, rhs: Reg) -> Reg {
+    let dst = local(f);
+    let test = Test::Float {
+        cond,
+        f: Float::F64,
         lhs,
         rhs,
     };
-    build::push(f, line);
+    build::push(f, Inst::Set { test, dst });
     dst
 }
 
-fn number(f: &mut Func, bits: u64) -> Reg {
-    let dst = build::fresh(f, Class::Float);
-    set(f, dst, imm(bits));
-    dst
-}
-
-/// A branch on the sign of `!(bits == 0)`, taken in lanes of the width and moved to a general
-/// register.
-fn sign_of_test(f: &mut Func, w: Width, bits: u64) {
-    let entry = open(f, 1);
-    let (known, zero, flip) = (number(f, bits), number(f, 0), number(f, u64::MAX));
-    let test = on_lanes(f, LaneOp::Test { cond: Cond::Eq }, w, known, zero);
-    let flipped = on_lanes(f, LaneOp::Each { op: BinOp::Xor }, w, test, flip);
-    branch_on_sign(f, entry, w, flipped);
-}
-
-fn branch_on_sign(f: &mut Func, entry: Label, w: Width, mask: Reg) {
-    let word = local(f);
-    set(f, word, reg(mask));
-    let (held, other) = (build::label(f), build::label(f));
-    let (cond, lhs, rhs) = (Cond::Slt, reg(word), imm(0));
-    branch(f, entry, Test::Int { cond, w, lhs, rhs }, held, other);
-    build::start(f, held);
-    store(f, Width::W64, at(PLACE, 8), imm(1));
-    done(f, held);
-    build::start(f, other);
-    done(f, other);
-}
-
-/// The opposite of a mask of no lane is known, and that of a mask of some lanes is in the last
-/// walk.
-fn known_tests(r: &mut Run) {
-    for w in [Width::W32, Width::W64] {
-        sign_of_test(&mut r.f, w, lanes::units(w));
-        assert!(branches(r.simplified(false)) == 0);
+/// Takes the greater with each number in turn.
+fn raises(f: &mut Func, numbers: &[u64]) {
+    let mut from = open(f, 1);
+    let (x, number) = (build::fresh(f, Class::Float), build::fresh(f, Class::Float));
+    load(f, Width::W64, x, at(PLACE, 0));
+    for &bits in numbers {
+        let (taken, join) = (build::label(f), build::label(f));
+        set(f, number, imm(bits));
+        let (is_below, is_nan) = (
+            flag(f, FloatCond::Lt, x, number),
+            flag(f, FloatCond::Ne, x, x),
+        );
+        bin(f, BinOp::Or, is_below, reg(is_below), reg(is_nan));
+        branch(f, from, words(Cond::Ne, is_below, imm(0)), taken, join);
+        build::start(f, taken);
+        set(f, x, reg(number));
+        jump(f, taken, join);
+        build::start(f, join);
+        from = join;
     }
-    sign_of_test(&mut r.f, Width::W32, 1);
-    assert!(branches(r.simplified(false)) == 0);
+    store(f, Width::W64, at(PLACE, 0), reg(x));
+    done(f, from);
 }
 
-/// How many lines on lanes the blocks hold.
-fn lane_lines(f: &Func) -> u32 {
-    let mut count = 0;
-    for b in 0..f.nblocks {
-        let insts = f.blocks[b].insts;
-        for row in insts.first..insts.first + insts.len {
-            if let Inst::Lanes { .. } = f.insts[row as usize] {
-                count += 1;
+/// How many lines choose between two floats, and how many lines on lanes there are.
+fn choices(f: &Func) -> (u32, u32) {
+    let mut counts = (0, 0);
+    for k in 0..f.ninsts {
+        if let Inst::Lanes { op, .. } = f.insts[k] {
+            counts.1 += 1;
+            if let LaneOp::FloatChoose { .. } = op {
+                counts.0 += 1;
             }
         }
     }
-    count
+    counts
 }
 
-/// Stores the `Xor` of two words on lanes.
-fn store_xor(f: &mut Func, a: u64, b: u64) {
-    let entry = open(f, 1);
-    let (lhs, rhs) = (number(f, a), number(f, b));
-    let xor = on_lanes(f, LaneOp::Each { op: BinOp::Xor }, Width::W32, lhs, rhs);
-    store(f, Width::W64, at(PLACE, 8), reg(xor));
-    done(f, entry);
-}
+const ONE: u64 = 0x3ff0_0000_0000_0000;
 
-/// The last walk folds an `Xor` of two known words, which no earlier rule still looks for.
-fn known_xors(r: &mut Run) {
-    store_xor(&mut r.f, 0x0123_4567_89AB_CDEF, 0x8000_0000_8000_0000);
-    assert!(lane_lines(r.simplified(false)) == 0);
-}
+const TWO: u64 = 0x4000_0000_0000_0000;
 
-/// A branch on the sign of `bits == bits`, taken in lanes of floats.
-fn sign_of_self_test(f: &mut Func, w: Width, bits: u64) {
-    let entry = open(f, 1);
-    let (one, other) = (number(f, bits), number(f, bits));
-    let equal = LaneOp::FloatTest {
-        cond: FloatCond::Eq,
-    };
-    let test = on_lanes(f, equal, w, one, other);
-    branch_on_sign(f, entry, w, test);
-}
+const NAN: u64 = 0x7ff8_0000_0000_0000;
 
-/// Finite floats equal themselves, and a word with a NaN stays.
-fn known_float_tests(r: &mut Run) {
-    for w in [Width::W32, Width::W64] {
-        sign_of_self_test(&mut r.f, w, 0x3FF0_0000_3F80_0000);
-        assert!(branches(r.simplified(false)) == 0);
-    }
-    sign_of_self_test(&mut r.f, Width::W32, 0x7FC0_0000_3F80_0000);
-    assert!(branches(r.simplified(false)) == 1);
-    sign_of_self_test(&mut r.f, Width::W64, 0x7FF8_0000_0000_0000);
-    assert!(branches(r.simplified(false)) == 1);
-}
-
-/// A field outlasts a store to the array beside it, unless the index may reach the field.
-fn fields_beside_items(r: &mut Run) {
-    for (last, disp, count) in [(3, 32, 1), (7, 32, 2), (3, 24, 2), (3, -8, 1), (3, -4, 2)] {
-        memory::field_past_item(&mut r.f, last, disp);
-        assert!(loads(r.simplified(false), Width::W64).0 == count);
-    }
-}
-
-/// Sums words through a pointer that steps before the load, and goes on to a second loop from the
-/// place where the first one ended.
-fn stepped_into_next(f: &mut Func) {
-    let entry = open(f, 2);
-    let (place, next, sum, x) = (local(f), local(f), local(f), local(f));
-    let (second, y) = (local(f), local(f));
-    let (body, between, again, exit) = (
-        build::label(f),
-        build::label(f),
-        build::label(f),
-        build::label(f),
-    );
-    set(f, place, reg(PLACE));
-    set(f, sum, imm(0));
-    jump(f, entry, body);
-    build::start(f, body);
-    bin(f, BinOp::Add, next, reg(place), imm(STRIDE));
-    load(f, Width::W64, x, at(place, 0));
-    bin(f, BinOp::Add, sum, reg(sum), reg(x));
-    set(f, place, reg(next));
-    branch(f, body, words(Cond::Ult, place, reg(END)), body, between);
-    build::start(f, between);
-    set(f, second, reg(next));
-    jump(f, between, again);
-    build::start(f, again);
-    load(f, Width::W64, y, at(second, 0));
-    bin(f, BinOp::Xor, sum, reg(sum), reg(y));
-    bin(f, BinOp::Add, second, reg(second), imm(8));
-    branch(f, again, words(Cond::Ult, second, reg(END)), again, exit);
-    build::start(f, exit);
-    give(f, exit, reg(sum));
-}
-
-/// The move into the second loop leaves the step free to go below the load of the first.
-fn steps_before_loops(r: &mut Run) {
-    stepped_into_next(&mut r.f);
-    assert!(steps_after_load(r.simplified(false)));
-}
-
+/// The machine's choice would change the sign of a zero, so 0 takes a test and a mask. A NaN is
+/// above nothing, so beside it both tests stay.
 pub fn cases(r: &mut Run) {
-    known_tests(r);
-    known_xors(r);
-    known_float_tests(r);
-    fields_beside_items(r);
-    steps_before_loops(r);
+    let before = r.lanes;
+    for greater in [false, true] {
+        lanes::add(&mut r.lanes, LaneOp::FloatChoose { greater }, Width::W64);
+    }
+    for cond in [FloatCond::Lt, FloatCond::Le, FloatCond::Ne] {
+        lanes::add(&mut r.lanes, LaneOp::FloatTest { cond }, Width::W64);
+    }
+    raises(&mut r.f, &[ONE]);
+    assert!(choices(r.simplified(false)) == (1, 1));
+    raises(&mut r.f, &[ONE, TWO]);
+    let f = r.simplified(false);
+    assert!(choices(f) == (2, 2) && branches(f) == 0);
+    raises(&mut r.f, &[0]);
+    assert!(choices(r.simplified(false)) == (0, 2));
+    raises(&mut r.f, &[NAN]);
+    assert!(choices(r.simplified(false)).0 == 0);
+    r.lanes = before;
 }

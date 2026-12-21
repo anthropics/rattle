@@ -1,677 +1,443 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The machine as the core meets it: items as bytes of the wire (docs/kernel/wire.md), values, blanks, limits.
+//! Random contexts of variables and lets, with blanks that are pruned, moved and solved: whatever way a term goes from one context
+//! to another, and whenever its blanks are solved, it has the value that it had.
 
-use antt_judge::Kernel;
 use antt_values::{
-    At, Binder, Cx, Late, Lenv, Levels, Limit, Limits, Machine, Name, Node, Session, Source,
-    Stopped, Tm, Val, Worker, Writer,
-};
-use std::cell::RefCell;
-
-const NAT: u8 = 7;
-const DOUBLE: u8 = 9;
-const OWED: u8 = 11;
-const EMPTY: Cx = Cx::empty(Lenv::NONE);
-const NO_LIMIT: Limits = Limits {
-    steps: u64::MAX,
-    bytes: 1 << 30,
-    floor: 0,
+    At, Binder, BlankId, Cx, Entry, Exact, Late, Lenv, Levels, Limits, Machine, Name, Node, Ren,
+    Scope, Session, Source, Tm, Val, Worker,
 };
 
-/// data ℕ where zero : ℕ; suc : ℕ → ℕ
-fn naturals() -> Vec<u8> {
-    let one_sort = [2, NAT, 0, 0, 0, 0, 0, 1, 0];
-    let zero = [0, 0, 0, 0, 0];
-    let suc = [1, 1, 1, b'n', 0, 0, 0, 0, 0, 0, 0];
-    [&one_sort[..], &[2], &zero, &suc].concat()
-}
+/// data T where o : T; n : T → T → T
+const T: [&[u8]; 3] = [
+    &[2, 7, 0, 0, 0, 0, 0, 1, 0, 2],
+    &[0, 0, 0, 0, 0],
+    &[2, 1, 1, b'l', 0, 0, 0, 1, 1, b'r', 0, 0, 0, 0, 0, 0, 0],
+];
 
-/// double : ℕ → ℕ = λ n. elim ℕ (λ _. ℕ) zero (λ _ h. suc (suc h)) n
-fn double() -> Vec<u8> {
-    let nodes: [&[u8]; 15] = [
-        &[11, NAT, 0, 0],
-        &[5, 0, 1, b'x', 1, 1],
-        &[13, NAT, 0, 1, 0, 0, 0],
-        &[6, 0, 3],
-        &[7, 2, 1],
-        &[12, NAT, 0, 0],
-        &[7, 2, 1],
-        &[0, 0],
-        &[12, NAT, 1, 1, 1],
-        &[12, NAT, 1, 1, 1],
-        &[6, 0, 1],
-        &[6, 0, 1],
-        &[7, 6, 1],
-        &[7, 1, 6],
-        &[6, 0, 1],
-    ];
-    [
-        &[1, DOUBLE, 15],
-        &nodes.concat()[..],
-        &[0, DOUBLE, 0, 1, 14],
-    ]
-    .concat()
-}
+struct One(Vec<u8>);
 
-/// owed : ℕ, with no body yet
-fn owed() -> Vec<u8> {
-    vec![1, OWED, 1, 11, NAT, 0, 0, 0, OWED, 4, 0]
-}
-
-/// The three items, and which of them were asked for.
-struct Items {
-    all: [(u8, Vec<u8>); 3],
-    gift: Option<Vec<u8>>,
-    bound: Vec<Vec<u8>>,
-    asked: RefCell<Vec<u8>>,
-}
-
-impl Items {
-    fn new() -> Items {
-        Items {
-            all: [(NAT, naturals()), (DOUBLE, double()), (OWED, owed())],
-            gift: None,
-            bound: Vec::new(),
-            asked: RefCell::default(),
-        }
-    }
-}
-
-impl Source for Items {
+impl Source for One {
     fn has_holes(&self, _: u32) -> bool {
         false
     }
 
-    fn item(&self, _: u8, id: u32) -> &[u8] {
-        let it = self.all.iter().find(|it| u32::from(it.0) == id);
-        self.asked.borrow_mut().push(id as u8);
-        &it.expect("an item").1
+    fn item(&self, _: u8, _: u32) -> &[u8] {
+        &self.0
     }
 
     fn late(&self, _: u32) -> Late<'_> {
-        self.gift.as_deref().map_or(Late::NotYet, Late::Given)
+        Late::NotYet
     }
 
-    fn bindings(&self, from: usize) -> Vec<Vec<u8>> {
-        self.bound[from..].to_vec()
-    }
-}
-
-fn task<T>(limits: Limits, work: impl for<'h> FnOnce(&mut Machine<'h>) -> T) -> T {
-    Worker::new(&Session::new()).task(&Items::new(), limits, work)
-}
-
-fn nat_type(m: &mut Machine) -> Tm {
-    let d = m.data_id(NAT.into());
-    m.reference(Node::Data(d, 0, Levels::NONE))
-}
-
-fn def(m: &mut Machine, id: u8) -> Tm {
-    let d = m.def_id(id.into());
-    m.reference(Node::Def(d, Levels::NONE))
-}
-
-fn suc(m: &mut Machine, t: Tm) -> Tm {
-    let c = m.con_id(NAT.into(), 1);
-    m.out().mk(Node::Con(c, &[t]))
-}
-
-fn nat(m: &mut Machine, n: usize) -> Tm {
-    let c = m.con_id(NAT.into(), 0);
-    let zero = m.out().mk(Node::Con(c, &[]));
-    (0..n).fold(zero, |t, _| suc(m, t))
-}
-
-/// double (… (double t))
-fn doubled(m: &mut Machine, times: usize, t: Tm) -> Tm {
-    let f = def(m, DOUBLE);
-    (0..times).fold(t, |t, _| m.out().app(f, &[t]))
-}
-
-fn lam(m: &mut Machine, body: Tm) -> Tm {
-    m.out().lam(Name(0), Binder::Term, body)
-}
-
-fn function_type(m: &mut Machine) -> Tm {
-    let n = nat_type(m);
-    m.out().pi(Name(0), n, n)
-}
-
-fn equal(m: &mut Machine, cx: Cx, ty: Tm, a: Tm, b: Tm) -> bool {
-    let [ty, a, b] = [ty, a, b].map(|t| m.eval_in(cx.env, t));
-    let there = m.conv(cx.depth as usize, ty, a, b);
-    assert_eq!(there, m.conv(cx.depth as usize, ty, b, a));
-    there
-}
-
-/// The class of the kernel's answer: 0 yes, 1 they differ, 2 no.
-fn judged(kernel: &Kernel, part: &[u8]) -> u8 {
-    let (limits, mut answer) = ([0x80, 0x80, 0x40, 0x80, 0x80, 0x40], Vec::new());
-    let frame = [&limits, part].concat();
-    assert!(kernel.connect().exchange(&frame, 0, &mut answer));
-    answer[0]
-}
-
-#[test]
-fn no_width_is_seen_in_dimensions_or_arguments() {
-    task(NO_LIMIT, |m| {
-        let all = Vec::from_iter((0..5000).map(|_| m.fresh_variable(3, Val::INTERVAL).1));
-        let atoms = std::collections::BTreeSet::from_iter(all.iter().filter_map(|it| it.atom()));
-        assert!(atoms.len() == all.len() && atoms.iter().all(|&x| m.level_of_atom(x) == 3));
-        let [f, x] = [0, 1].map(|k| m.out().var(k));
-        let long = (0..200).fold(f, |f, _| m.out().app(f, &[x]));
-        assert!(matches!(m.terms.applied(long), (head, args) if head == f && args.len() == 200));
-    });
-}
-
-#[test]
-fn an_item_is_loaded_when_it_is_needed_and_once_a_session() {
-    let (session, items) = (Session::new(), Items::new());
-    let named = |m: &mut Machine| _ = def(m, DOUBLE);
-    Worker::new(&session).task(&items, NO_LIMIT, named);
-    assert_eq!(items.asked.take(), []);
-    for asked in [&[DOUBLE, NAT][..], &[]] {
-        let mut reads = Vec::new();
-        Worker::new(&session).task(&items, NO_LIMIT, |m| {
-            let (ty, two, four) = (nat_type(m), nat(m, 2), nat(m, 4));
-            let call = doubled(m, 1, two);
-            assert!(equal(m, EMPTY, ty, call, four));
-            m.reads_so_far(|what, id| reads.push((what, id as u8)));
-        });
-        let mut loaded = items.asked.take();
-        loaded.sort_unstable_by(|a, b| b.cmp(a));
-        assert_eq!(loaded, asked);
-        // the body of the definition, and the interface of the data type
-        assert!(reads.contains(&(1, DOUBLE)) && reads.contains(&(4, NAT)));
+    fn bindings(&self, _: usize) -> Vec<Vec<u8>> {
+        Vec::new()
     }
 }
 
-#[test]
-fn conversion_computes_and_tells_apart() {
-    task(NO_LIMIT, |m| {
-        let (ty, function) = (nat_type(m), function_type(m));
-        let (three, twelve, thirteen) = (nat(m, 3), nat(m, 12), nat(m, 13));
-        let call = doubled(m, 2, three);
-        assert!(equal(m, EMPTY, ty, call, twelve));
-        assert!(!equal(m, EMPTY, ty, call, thirteen));
-
-        let of_f = m.eval_in(EMPTY.env, function);
-        let (cx, _) = m.assume(EMPTY, of_f);
-        let [inner, outer] = [0, 1].map(|x| m.out().var(x));
-        let applied = m.out().app(outer, &[inner]);
-        let expanded = lam(m, applied);
-        assert!(equal(m, cx, function, expanded, inner));
-        let [a, b, c] = [call, twelve, thirteen].map(|t| m.out().app(inner, &[t]));
-        assert!(equal(m, cx, ty, a, b));
-        assert!(!equal(m, cx, ty, a, c));
-    });
+fn function(m: &mut Machine, ty: Tm, body: Tm) -> Tm {
+    let f = m.out().lam(Name(0), Binder::Term, body);
+    let of = m.out().pi(Name(0), ty, ty);
+    m.out().mk(Node::The(of, f))
 }
 
-#[test]
-fn a_long_numeral_or_text_is_kept_whole() {
-    task(NO_LIMIT, |m| {
-        let digits = vec![7; (1 << 22) + 5];
-        let [long, again, short] =
-            [&digits[..], &digits, &digits[..5]].map(|it| m.out().mk(Node::Big(it)));
-        assert!(long == again && long != short);
-        assert!(matches!(m.node(long), Node::Big(it) if it == digits));
-        let v = m.eval_in(EMPTY.env, long);
-        let v = m.force(v);
-        assert_eq!(m.quote(EMPTY, v), long);
-
-        let text = vec![b'a'; 30_000_000];
-        let name = m.out().name(&text);
-        assert!(m.terms.bytes(name) == text && m.out().name(&text) == name);
-
-        let more = vec![7; 1 << 23];
-        let said = m.catch(|m| _ = m.out().mk(Node::Big(&more)));
-        assert_eq!(said, Err(Stopped::Limit(Limit::Rows)));
-        let many = vec![long; 1 << 22];
-        let said = m.catch(|m| _ = m.out().mk(Node::Rec(antt_values::Labels(0), &many)));
-        assert_eq!(said, Err(Stopped::Limit(Limit::Rows)));
-    });
+fn line(m: &mut Machine, ty: Tm) -> Tm {
+    let interval = m.out().mk(Node::Interval);
+    m.out().pi(Name(0), interval, ty)
 }
 
-#[test]
-fn an_open_call_is_read_back_folded() {
-    task(NO_LIMIT, |m| {
-        let ty = nat_type(m);
-        let ty = m.eval_in(EMPTY.env, ty);
-        let (cx, _) = m.assume(EMPTY, ty);
-        let x = m.out().var(0);
-        let call = doubled(m, 2, x);
-        let v = m.eval_in(cx.env, call);
-        let read = m.quote(cx, v);
-        assert_eq!(m.show(read, 99), "(@ d9 (@ d9 #0))");
+/// p : 𝕀 → T, h : (φ : 𝔽) → ([φ] → T) → T, F : T → Type, mk : (t : T) → F t, ix : (t : T) → F t → T
+fn first(m: &mut Machine, ty: Tm) -> Cx {
+    let (p, phi) = (line(m, ty), m.out().var(0));
+    let proofs = m.out().mk(Node::PrfSort(phi));
+    let partial = m.out().pi(Name(0), proofs, ty);
+    let h = m.out().pi(Name(0), partial, ty);
+    let cofs = m.out().mk(Node::CofSort);
+    let h = m.out().pi(Name(0), cofs, h);
+    let zero = m.level_nat(0);
+    let universe = m.out().mk(Node::Type(zero));
+    let family = m.out().pi(Name(0), ty, universe);
+    let [near, far] = [1, 2].map(|f| {
+        let f = m.out().var(f);
+        m.out().app(f, &[phi])
     });
+    let mk = m.out().pi(Name(0), ty, near);
+    let ix = m.out().pi(Name(0), far, ty);
+    let ix = m.out().pi(Name(0), ty, ix);
+    let all = [p, h, family, mk, ix];
+    all.into_iter().fold(Cx::empty(Lenv::NONE), |cx, t| {
+        let of = m.eval_in(cx.env, t);
+        m.assume(cx, of).0
+    })
 }
 
-#[test]
-#[cfg(any(debug_assertions, antt_audit_read_back))]
-fn a_misplaced_variable_is_not_held() {
-    use antt_values::hold::Held::{Finished, Read};
-    task(NO_LIMIT, |m| {
-        let ty = nat_type(m);
-        let ty = m.eval_in(EMPTY.env, ty);
-        let (cx, _) = m.assume(EMPTY, ty);
-        let (cx, _) = m.assume(cx, ty);
-        let [right, wrong] = [0, 1].map(|x| m.out().var(x)).map(|x| doubled(m, 1, x));
-        let v = m.eval_in(cx.env, right);
-        for (t, held) in [(right, Some(0)), (wrong, None)] {
-            assert_eq!(m.are_held(vec![Read(cx, t, [v, ty])]), held);
-            let [new, old] = [t, right].map(|t| lam(m, t));
-            let (outer, function) = (m.outer(cx, 1), function_type(m));
-            let function = m.eval_in(EMPTY.env, function);
-            m.is_of_type(new, outer, Ok(function));
-            assert_eq!(m.are_held(vec![Finished(outer, new, old)]), held);
+const FIRST: u32 = 5;
+
+struct Made {
+    seed: u64,
+    ty: Tm,
+    /// with the text that is to solve each, in the context where it was made, and what it may lose first
+    owed: Vec<(BlankId, At, Vec<u32>)>,
+}
+
+impl Made {
+    fn roll(&mut self, n: u32) -> u32 {
+        self.seed = (self.seed.wrapping_mul(6364136223846793005)).wrapping_add(1442695040888963407);
+        (self.seed >> 33) as u32 % n
+    }
+
+    fn con(&mut self, m: &mut Machine, fields: &[Tm]) -> Tm {
+        let c = m.con_id(7, fields.len() as u32 / 2);
+        m.out().mk(Node::Con(c, fields))
+    }
+
+    fn more(&mut self, m: &mut Machine, cx: Cx, size: u32) -> (Cx, Option<Tm>) {
+        let of = m.eval_in(cx.env, self.ty);
+        if self.roll(2) == 0 {
+            return (m.assume(cx, of).0, None);
         }
-    });
-}
+        let t = self.term(m, cx, size, &|_| true);
+        let v = m.later_in(cx.env, t);
+        (m.define(cx, of, v), Some(t))
+    }
 
-#[test]
-fn a_long_record_type_is_held_in_one_pass() {
-    use antt_values::hold::Held::Finished;
-    let steps = 100_000;
-    task(Limits { steps, ..NO_LIMIT }, |m| {
-        let names = Vec::from_iter((0..2000).map(|k| m.name(&k.to_string())));
-        let labels = m.out().labels(&names);
-        let (nat, lowest) = (nat_type(m), m.level_nat(0));
-        let universe = m.out().mk(Node::Type(lowest));
-        let stated = m.out().mk(Node::The(universe, nat));
-        let [new, old] = [nat, stated].map(|it| m.out().mk(Node::RecTy(labels, &[it; 2000])));
-        assert_eq!(m.are_held(vec![Finished(EMPTY, new, old)]), Some(0));
-    });
-}
+    /// Of type T, naming the levels that `may` lets through.
+    fn term(&mut self, m: &mut Machine, cx: Cx, size: u32, may: &dyn Fn(u32) -> bool) -> Tm {
+        let dead = Vec::from_iter((0..cx.depth).filter(|&l| m.entry_at(cx, l) == Entry::Dead));
+        let (ty, all) = (self.ty, (0..cx.depth).all(|l| may(l) || dead.contains(&l)));
+        let term = |m: &Machine, l| m.entry_at(cx, l) <= Entry::Let;
+        let dim = |m: &Machine, l| m.type_at(cx, l) == Val::INTERVAL;
+        let dims = Vec::from_iter((0..cx.depth).filter(|&l| may(l) && dim(m, l)));
+        match self.roll(if size == 0 { 2 } else { 12 }) {
+            7 if !dims.is_empty() && may(0) => {
+                let i = dims[self.roll(dims.len() as u32) as usize];
+                let [p, i] = [0, i].map(|l| m.out().var(cx.depth - 1 - l));
+                m.out().app(p, &[i])
+            }
+            // h φ (λ [φ]. t)
+            8 if !dims.is_empty() && all => {
+                let i = dims[self.roll(dims.len() as u32) as usize];
+                let [h, i] = [1, i].map(|l| m.out().var(cx.depth - 1 - l));
+                let zero = m.out().mk(Node::Zero);
+                let face = m.out().mk(Node::Eq(i, zero));
+                let proofs = m.out().mk(Node::PrfSort(face));
+                let (phi, proofs) = (m.eval_in(cx.env, face), m.eval_in(cx.env, proofs));
+                let s = m.clauses(phi).next().expect("it is 0, or may be");
+                let inner = m.assume(cx, proofs).0;
+                let inner = m.under(inner, s);
+                let body = self.term(m, inner, size - 1, &|_| true);
+                let u = m.out().lam(Name(0), Binder::Proof(face), body);
+                m.out().app(h, &[face, u])
+            }
+            // ix t ?, where ? : F t is to be mk t
+            10 if all => {
+                let [family, mk, ix] = [2, 3, 4].map(|l| m.out().var(cx.depth - 1 - l));
+                let t = self.term(m, cx, size - 1, may);
+                let [of, tm] = [family, mk].map(|f| m.out().app(f, &[t]));
+                let of = m.eval_in(cx.env, of);
+                let (id, _) = m.new_blank(m.outer(cx, cx.bound), of, 0);
+                self.owed.push((id, At { tm, cx }, Vec::new()));
+                let node = m.blank_node(id, cx);
+                m.out().app(ix, &[t, node])
+            }
+            // a field of a blank that is split
+            11 if all => {
+                let names = ["l", "r"].map(|it| m.name(it));
+                let (home, labels) = (m.outer(cx, cx.bound), m.out().labels(&names));
+                let pair = m.out().mk(Node::RecTy(labels, &[ty; 2]));
+                let [pair, of] = [pair, ty].map(|t| m.eval_in(cx.env, t));
+                let whole = m.new_blank(home, pair, 0).0;
+                let parts = [0; 2].map(|_| {
+                    let (part, tm) = (
+                        m.new_blank(home, of, 0).0,
+                        self.term(m, home, size - 1, may),
+                    );
+                    self.owed.push((part, At { tm, cx: home }, Vec::new()));
+                    m.blank_node(part, home)
+                });
+                let tm = m.out().mk(Node::Rec(labels, &parts));
+                self.owed.push((whole, At { tm, cx: home }, Vec::new()));
+                let node = m.blank_node(whole, cx);
+                m.out().mk(Node::Proj(node, names[self.roll(2) as usize]))
+            }
+            // (λ i. t) 0, at its type
+            9 if all => {
+                let inner = m.assume(cx, Val::INTERVAL).0;
+                let body = self.term(m, inner, size - 1, &|_| true);
+                let f = m.out().lam(Name(0), Binder::Dim, body);
+                let (line, zero) = (line(m, ty), m.out().mk(Node::Zero));
+                let f = m.out().mk(Node::The(line, f));
+                m.out().app(f, &[zero])
+            }
+            0 | 1 => match (FIRST..cx.depth)
+                .filter(|&l| may(l) && term(m, l))
+                .nth(self.roll(6) as usize)
+            {
+                Some(l) => m.out().var(cx.depth - 1 - l),
+                None => self.con(m, &[]),
+            },
+            2 | 3 => {
+                let both = [0, 1].map(|_| self.term(m, cx, size - 1, may));
+                self.con(m, &both)
+            }
+            4 if all => {
+                let (inner, value) = self.more(m, cx, size - 1);
+                let body = self.term(m, inner, size - 1, &|_| true);
+                let Some(value) = value else {
+                    let (f, x) = (function(m, ty, body), self.term(m, cx, size - 1, may));
+                    return m.out().app(f, &[x]);
+                };
+                m.out().let_in(Name(0), ty, value, body)
+            }
+            5 | 6 if all => {
+                let (guard, of) = (self.roll(3) == 0, m.eval_in(cx.env, ty));
+                let home = if guard { cx } else { m.outer(cx, cx.bound) };
+                let (id, _) = m.new_blank(home, of, 0);
+                m.row_mut(id).guard = guard;
+                let node = m.blank_node(id, cx);
+                // what it loses, with every let that may rest on that
+                let from = self.roll(2 * home.depth + 1);
+                let from =
+                    if from >= FIRST && from < home.depth && m.entry_at(home, from) <= Entry::Let {
+                        from
+                    } else {
+                        home.depth
+                    };
+                let lost = |l: &u32| *l == from || *l > from && m.entry_at(home, *l) == Entry::Let;
+                let lost = Vec::from_iter((0..home.depth).filter(lost));
+                let tm = self.term(m, home, size - 1, &|l| !lost.contains(&l));
+                self.owed.push((id, At { tm, cx: home }, lost));
+                node
+            }
+            _ => self.con(m, &[]),
+        }
+    }
 
-#[test]
-#[cfg(antt_audit_read_back)]
-#[should_panic(expected = "audit: a reading is not what it was read from")]
-fn the_audit_tells_a_wrong_reading() {
-    task(NO_LIMIT, |m| {
-        let ty = nat_type(m);
-        let ty = m.eval_in(EMPTY.env, ty);
-        let (cx, x) = m.assume(EMPTY, ty);
-        let (cx, y) = m.assume(cx, ty);
-        m.audit("a reading", cx.depth, ty, |_| [x, y], &[]);
-    });
-}
-
-#[test]
-fn a_term_is_checked_against_its_type() {
-    task(NO_LIMIT, |m| {
-        let (ty, function, f) = (nat_type(m), function_type(m), def(m, DOUBLE));
-        let [ty, function] = [ty, function].map(|t| m.eval_in(EMPTY.env, t));
-        assert!(m.check_in(EMPTY, f, function).is_ok());
-        assert!(m.check_in(EMPTY, f, ty).is_err());
-    });
-}
-
-#[test]
-fn conversion_solves_no_blank() {
-    task(NO_LIMIT, |m| {
-        let (ty, two) = (nat_type(m), nat(m, 2));
-        let [ty, two] = [ty, two].map(|t| m.eval_in(EMPTY.env, t));
-        let (id, blank) = m.new_blank(EMPTY, ty, 0);
-        assert!(m.conv(0, ty, blank, blank));
-        assert!(!m.conv(0, ty, blank, two));
-        assert!(m.is_wanted(id));
-        assert_eq!(m.first_open(blank), Some(Ok(id)));
-    });
-}
-
-#[test]
-fn a_solution_holds_at_every_place_of_its_blank() {
-    task(NO_LIMIT, |m| {
-        let ty = nat_type(m);
-        let of_x = m.eval_in(EMPTY.env, ty);
-        let (cx, _) = m.assume(EMPTY, of_x);
-        let (id, _) = m.new_blank(cx, of_x, 0);
-        let node = m.blank_node(id, cx);
-        let (function, two, six) = (lam(m, node), nat(m, 2), nat(m, 6));
-        let of = function_type(m);
-        let typed = m.out().mk(Node::The(of, function));
-        let at_two = m.out().app(typed, &[two]);
-        let call = doubled(m, 1, at_two);
-        let stuck = m.eval_in(EMPTY.env, call);
-        let stuck = m.force(stuck);
-        assert_eq!(m.blocker(stuck), Some(id));
-
-        let x = m.out().var(0);
-        let tm = suc(m, x);
-        m.solve_by(id, At { tm, cx });
-        assert_eq!(m.open_blanks(), [0, 0]);
-        let six_value = m.eval_in(EMPTY.env, six);
-        assert!(m.conv(0, of_x, stuck, six_value));
-        assert!(equal(m, EMPTY, ty, call, six));
-        let finished = m.zonk(EMPTY, function);
-        assert_eq!(m.show(finished, 99), "(λ_ (c7.1 #0))");
-    });
-}
-
-#[test]
-fn a_solution_given_as_a_value_is_read_back() {
-    task(NO_LIMIT, |m| {
-        let ty = nat_type(m);
-        let ty = m.eval_in(EMPTY.env, ty);
-        let (cx, x) = m.assume(EMPTY, ty);
-        let (first, inner) = m.new_blank(cx, ty, 0);
-        let (second, _) = m.new_blank(cx, ty, 0);
-        let c = m.con_id(NAT.into(), 1);
-        let v = m.con_value(c, &[inner]);
-        m.solve(second, v, None);
-        assert_eq!(m.first_open(v), Some(Ok(first)));
-        m.solve(first, x, None);
-        let t = m.finished_term(second).tm;
-        assert_eq!(m.show(t, 99), "(c7.1 #0)");
-    });
-}
-
-#[test]
-fn a_blank_that_was_given_up_has_lost_what_was_pruned() {
-    task(NO_LIMIT, |m| {
-        let (ty, two) = (nat_type(m), nat(m, 2));
-        let [ty, two] = [ty, two].map(|t| m.eval_in(EMPTY.env, t));
-        let (outer, _) = m.assume(EMPTY, ty);
-        let (inner, _) = m.assume(outer, ty);
-        let (id, wide) = m.new_blank(inner, ty, 0);
-        m.prune_from(id, 1);
-        m.give_up_blank(id);
-        let t = m.quote(outer, wide);
-        assert_eq!(t, m.blank_node(id, outer));
-        let c = m.con_id(NAT.into(), 1);
-        let [above, three] = [wide, two].map(|it| m.con_value(c, &[it]));
-        assert!(!m.conv(1, ty, above, three));
-        m.take_up_blank(id, two);
-        assert_eq!(m.peek(wide), two);
-        assert!(m.conv(1, ty, above, three));
-        let function = function_type(m);
-        let function = m.eval_in(EMPTY.env, function);
-        let (id, wide) = m.new_blank(inner, function, 0);
-        let applied = m.app(wide, two);
-        m.prune_from(id, 1);
-        m.give_up_blank(id);
-        let (t, head, at) = (m.quote(outer, applied), m.blank_node(id, outer), nat(m, 2));
-        let wanted = m.out().app(head, &[at]);
-        assert_eq!(m.show(t, 99), m.show(wanted, 99));
-    });
-}
-
-#[test]
-fn what_the_writer_writes_the_kernel_judges() {
-    let kernel = Kernel::open();
-    assert_eq!(
-        [naturals(), double()].map(|it| judged(&kernel, &it)),
-        [0; 2]
-    );
-    let [right, wrong, same, apart] = task(NO_LIMIT, |m| {
-        let (ty, function, x) = (nat_type(m), function_type(m), m.out().var(0));
-        let body = doubled(m, 2, x);
-        let (body, mut w) = (lam(m, body), Writer::default());
-        let (one, four, five) = (nat(m, 1), nat(m, 4), nat(m, 5));
-        let call = doubled(m, 2, one);
-        [
-            w.def(m, 20, &[], 20, 0, function, Some(body)),
-            w.def(m, 21, &[], 21, 0, ty, Some(body)),
-            w.judge(m, &[], &[], 2, &[call, four, ty]),
-            w.judge(m, &[], &[], 2, &[call, five, ty]),
-        ]
-    });
-    let said = [&right, &wrong, &same, &apart].map(|it| judged(&kernel, it));
-    assert_eq!(said, [0, 2, 0, 1]);
-    task(NO_LIMIT, |m| {
-        m.install(&right).expect("an item");
-        let (ty, f, two, eight) = (nat_type(m), def(m, 20), nat(m, 2), nat(m, 8));
-        let call = m.out().app(f, &[two]);
-        assert!(equal(m, EMPTY, ty, call, eight));
-    });
-}
-
-#[test]
-fn bytes_that_are_cut_short_are_no_item() {
-    let whole = double();
-    for len in 0..whole.len() {
-        task(NO_LIMIT, |m| assert!(m.install(&whole[..len]).is_err()));
+    fn solve_some(&mut self, m: &mut Machine, all: bool) {
+        for (id, it, mut lost) in std::mem::take(&mut self.owed) {
+            if !lost.is_empty() && self.roll(2) == 0 {
+                let (first, depth) = (lost[0], it.cx.depth);
+                match first + lost.len() as u32 == depth && !m.row(id).guard {
+                    true => m.prune_from(id, first),
+                    false => m.prune(id, &lost),
+                }
+                lost.clear();
+            }
+            match self.roll(3) {
+                0 if !all => self.owed.push((id, it, lost)),
+                1 if !m.row(id).guard => {
+                    let v = m.later_in(it.cx.env, it.tm);
+                    m.solve(id, v, None)
+                }
+                _ => m.solve_by(id, it),
+            }
+        }
     }
 }
 
-#[test]
-fn a_body_that_is_owed_is_a_limit_until_it_is_given() {
-    let (session, mut items) = (Session::new(), Items::new());
-    let ask = |m: &mut Machine| {
-        let (ty, it, zero) = (nat_type(m), def(m, OWED), nat(m, 0));
-        m.catch(|m| equal(m, EMPTY, ty, it, zero))
-    };
-    let mut worker = Worker::new(&session);
-    let said = worker.task(&items, NO_LIMIT, ask);
-    assert_eq!(said, Err(Stopped::Limit(Limit::Body)));
-    items.gift = Some(vec![20, OWED, 1, 12, NAT, 0, 0, 0]);
-    assert_eq!(worker.task(&items, NO_LIMIT, ask), Ok(true));
-}
-
-/// Whether 2 ^ times is one more than itself, by computing it.
-fn long_question(m: &mut Machine, times: usize) -> Result<bool, Stopped> {
-    let (ty, one) = (nat_type(m), nat(m, 1));
-    let a = doubled(m, times, one);
-    let b = suc(m, a);
-    m.catch(|m| equal(m, EMPTY, ty, a, b))
-}
-
-#[test]
-fn steps_and_bytes_unwind_as_limits_and_the_worker_goes_on() {
-    let (mut worker, items) = (Worker::new(&Session::new()), Items::new());
-    let steps = Limits {
-        steps: 1000,
-        ..NO_LIMIT
-    };
-    let bytes = Limits {
-        bytes: 1 << 16,
-        ..NO_LIMIT
-    };
-    for (limits, met) in [(steps, Limit::Steps), (bytes, Limit::Bytes)] {
-        let said = worker.task(&items, limits, |m| long_question(m, 16));
-        assert_eq!(said, Err(Stopped::Limit(met)));
-        let said = worker.task(&items, limits, |m| long_question(m, 3));
-        assert_eq!(said, Ok(false));
-    }
-}
-
-#[test]
-fn what_is_written_for_each_of_many_terms_is_held() {
-    let written = |bytes| {
-        task(Limits { bytes, ..NO_LIMIT }, |m| {
-            let (ty, zero) = (nat_type(m), nat(m, 0));
-            let line = m.out().app(ty, &[zero; 1 << 13]);
-            let [r, s] = [Node::Zero, Node::One].map(|it| m.out().mk(it));
-            let one = |x, _| m.out().mk(Node::TCoe([r, s, line, x], &[]));
-            let all = (0..1 << 8).fold(zero, one);
-            let mut w = Writer::default();
-            // (questions, and nodes for a tactic, are dropped before the next are written)
-            let mut write = |m: &mut Machine| {
-                w.judge(m, &[], &[], 0, &[ty, all]);
-                Writer::default().term(m, all);
-            };
-            let met = m.catch(|m| (0..8).for_each(|_| write(m))).err();
-            (met, m.cost().1 >> 22)
-        })
-    };
-    // (it stops where the limit is passed, also on the way down)
-    assert_eq!(written(1 << 21), (Some(Stopped::Limit(Limit::Bytes)), 1));
-    assert!(matches!(written(1 << 25), (None, 2..=4)));
-}
-
-#[test]
-fn work_within_an_allowance_fails_alone() {
-    task(NO_LIMIT, |m| {
-        let (ty, one) = (nat_type(m), nat(m, 1));
-        let a = doubled(m, 12, one);
-        let b = suc(m, a);
-        assert_eq!(m.within(100, |m| equal(m, EMPTY, ty, a, b)), None);
-        assert!(!equal(m, EMPTY, ty, a, b));
-    });
-}
-
-#[test]
-fn work_for_a_reader_stops_alone_and_once() {
-    let limits = Limits {
-        steps: 1000,
-        ..NO_LIMIT
-    };
-    task(limits, |m| {
-        let ask = |m: &mut Machine, times| {
-            let ask = |m: &mut Machine| long_question(m, times).unwrap_or_else(|it| it.go_on());
-            antt_values::view::for_a_reader(m, |m| m, ask)
-        };
-        assert_eq!(ask(m, 3), Ok(false));
-        let left = m.meter.left();
-        assert_eq!(ask(m, 16), Err(Limit::Steps));
-        assert_eq!(m.meter.left(), left);
-        assert_eq!(ask(m, 3), Err(Limit::Steps));
-        assert_eq!(long_question(m, 4), Ok(false));
-    });
-}
-
-#[test]
-fn the_floor_of_the_stack_unwinds_as_a_limit() {
-    let here = 0u8;
-    let limits = Limits {
-        floor: (&raw const here).addr() - (1 << 19),
-        ..NO_LIMIT
-    };
-    task(limits, |m| {
-        let ty = nat_type(m);
-        let [shallow, deep] =
-            [8, 100_000].map(|n| (0..n).fold(ty, |t, _| m.out().pi(Name(0), t, ty)));
-        let mut sort = |t| m.catch(|m| m.sort_in(EMPTY, t).is_ok());
-        assert_eq!(sort(deep), Err(Stopped::Limit(Limit::Stack)));
-        assert_eq!(sort(shallow), Ok(true));
-    });
-}
-
-#[test]
-fn an_ill_typed_value_breaks_no_further_than_the_catch() {
-    task(NO_LIMIT, |m| {
-        let zero = nat(m, 0);
-        let zero = m.eval_in(EMPTY.env, zero);
-        let said = m.catch(|m| m.app(zero, Val::STAR));
-        assert_eq!(said.err(), Some(Stopped::Broke));
-        assert_eq!(long_question(m, 2), Ok(false));
-    });
-}
-
-#[test]
-fn a_definition_that_is_admitted_is_as_it_would_be_loaded() {
-    use antt_values::{Held, globals::Body};
-    const NEW: u8 = 13;
-    for size in [2, 40] {
-        let used = |session: &Session, items: &Items| {
-            Worker::new(session).task(items, NO_LIMIT, |m| {
-                let (ty, call, twice) = (nat_type(m), def(m, NEW), nat(m, 2 * size));
-                assert!(equal(m, EMPTY, ty, call, twice));
-                let (d, mut reads) = (m.def_id(NEW.into()), Vec::new());
-                let body = m.body_text(d, Held::NONE).expect("a body");
-                m.reads_so_far(|what, id| reads.push((what, id)));
-                reads.sort_unstable();
-                (m.show(body, 1000), m.rank_of(d), reads, m.cost())
-            })
-        };
-        let (admitted, mut items) = (Session::new(), Items::new());
-        items.all[2] = Worker::new(&admitted).task(&items, NO_LIMIT, |m| {
-            let (ty, n) = (nat_type(m), nat(m, size));
-            let body = doubled(m, 1, n);
-            m.admit(NEW.into(), 0, 20, ty, Body::Defined(body));
-            let part = Writer::default().def(m, NEW.into(), &[], 20, 0, ty, Some(body));
-            (NEW, part)
-        });
-        assert_eq!(used(&admitted, &items), used(&Session::new(), &items));
-    }
-}
-
-#[test]
-fn what_a_body_mentions_is_read_with_its_text_alone() {
-    use antt_values::Held;
-    const NEW: u8 = 13;
-    for size in [2, 40] {
-        let (session, mut items) = (Session::new(), Items::new());
-        items.bound.push(vec![6, 3, b'n', b'a', b't', NAT]);
-        // (on trust, at a type that does not name ℕ)
-        items.all[2] = task(NO_LIMIT, |m| {
-            let (ty, n) = (def(m, DOUBLE), nat(m, size));
-            let part = Writer::default().def(m, NEW.into(), &[], 20, 0, ty, Some(n));
-            (NEW, part)
-        });
-        let reads_the_sort = |text: bool| {
-            Worker::new(&session).task(&items, NO_LIMIT, |m| {
-                let (d, mut reads) = (m.def_id(NEW.into()), Vec::new());
-                assert!(m.unfolds(d, Held::NONE));
-                assert!(!text || m.body_text(d, Held::NONE).is_some());
-                m.reads_so_far(|what, id| reads.push((what, id as u8)));
-                reads.contains(&(4, NAT))
-            })
-        };
-        let asked = [false, true, false];
-        assert_eq!(asked.map(reads_the_sort), asked);
-    }
-}
-
-#[test]
-fn the_depth_of_a_context_has_a_limit() {
-    Worker::new(&Session::new()).task(&Items::new(), NO_LIMIT, |m| {
-        let deep = |m: &mut Machine| {
-            let ty = nat_type(m);
-            let ty = m.eval_in(EMPTY.env, ty);
-            (0..=1 << 20).fold(EMPTY, |cx, _| m.assume(cx, ty).0).depth
-        };
-        assert_eq!(m.catch(deep), Err(Stopped::Limit(Limit::Ids)));
-        assert_eq!((m.felt(), m.felt()), (Some(Limit::Ids), None));
-    });
-}
-
-#[test]
-fn what_is_kept_otherwise_than_it_was_put_is_seen() {
-    let (put, mut turned) = (double(), Vec::new());
-    // (another constructor, variable, argument, and rank)
-    for (at, to) in [(28, 1), (37, 0), (34, 1), (56, 8), (61, 8)] {
-        let mut kept = put.clone();
-        assert_ne!(std::mem::replace(&mut kept[at], to), to);
-        turned.push((kept, false));
-    }
-    for (kept, holds) in [(put.clone(), true)].into_iter().chain(turned) {
-        let mut items = Items::new();
-        items.all[1] = (DOUBLE, kept);
-        Worker::new(&Session::new()).task(&items, NO_LIMIT, |m| {
-            let [ty, body] = m.terms_from(&put[2..], &[1, 14]).expect("terms")[..] else {
-                unreachable!()
-            };
-            let stated = (0, DOUBLE.into(), 0, ty);
-            let is_kept = m.definition_is_kept(DOUBLE.into(), Some(stated), Some(body));
-            assert_eq!(is_kept, holds);
-        });
-    }
-}
-
-#[test]
-fn what_is_made_for_all_tasks_has_a_limit_of_its_own() {
-    // data D where c : Type 0 → … → D → … → D, with so many fields of each kind
-    let wide = |n: usize| {
-        let count = [(2 * n) as u8 | 128, (n >> 6) as u8 | 128, (n >> 13) as u8];
-        let head = [2, NAT, 1, 4, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1];
-        let (external, recursive) = ([0, 0, 0].repeat(n), [1, 0, 0, 0, 0].repeat(n));
-        [&head[..], &count, &external, &recursive, &[0, 0, 0, 0]].concat()
-    };
-    for (n, ends) in [(100, None), (20_000, Some(Limit::ForAll))] {
-        let (mut items, session) = (Items::new(), &Session::new());
-        items.all[0] = (NAT, wide(n));
-        for steps in [10, u64::MAX] {
-            let limits = Limits { steps, ..NO_LIMIT };
-            let found = Worker::new(session).task(&items, limits, |m| {
-                m.catch(|m| m.within(1000, |m| _ = m.data_id(NAT.into())))
+/// The ways from a context to another, each with the environment there in which the new term is to have the old value.
+fn moved(made: &mut Made, m: &mut Machine, it: At) -> (At, At) {
+    let (cx, depth) = (it.cx, it.cx.depth);
+    match made.roll(8) {
+        // past a new variable in the middle, and back
+        7 if depth > FIRST => {
+            let at = FIRST + made.roll(depth - FIRST);
+            let mut r = Ren::own(cx);
+            (r.prefix, r.dst, r.stamp) = (at, depth + 1, m.stamp());
+            r.extra = (at..depth).map(|l| (l, l + 1)).collect();
+            let tm = m
+                .relocate(it.tm, depth, &r, &mut Exact::new())
+                .expect("all go");
+            let back = |l: u32| (l != at).then(|| l - u32::from(l > at));
+            let tm = m
+                .renamed(tm, [depth + 1, depth], &back)
+                .expect("not the new one");
+            (it, At { tm, cx })
+        }
+        // under many more variables, and back
+        4 => {
+            let far = (0..70).fold(cx, |cx, k| match k % 9 {
+                0 => made.more(m, cx, 0).0,
+                _ => m.assume(cx, Val::INTERVAL).0,
             });
-            assert_eq!(
-                found,
-                ends.map_or(Ok(Some(())), |it| Err(Stopped::Limit(it)))
-            );
+            let tm = m.weaken(it, far);
+            let tm = m
+                .strengthen(At { tm, cx: far }, depth)
+                .expect("it names none of them");
+            (it, At { tm, cx })
         }
+        // with a variable put for itself
+        5 if depth > FIRST && m.entry_at(cx, depth - 1) == Entry::Var => {
+            let of = m.type_at(cx, depth - 1);
+            let more = m.assume(cx, of).0;
+            let swap = |l: u32| Some(if l == depth - 1 { depth } else { l });
+            let tm = m
+                .renamed(it.tm, [depth, more.depth], &swap)
+                .expect("all go");
+            let x = m.out().var(0);
+            (
+                it,
+                At {
+                    tm: m.put_for(tm, depth, &[x]),
+                    cx,
+                },
+            )
+        }
+        // written out, and shared again
+        6 => {
+            let tm = m.substitute(it.tm, &|m, x| m.out().var(x));
+            (
+                it,
+                At {
+                    tm: m.shared_again(tm, depth),
+                    cx,
+                },
+            )
+        }
+        0 => {
+            let cx = (0..made.roll(3)).fold(cx, |cx, _| made.more(m, cx, 1).0);
+            (
+                it,
+                At {
+                    tm: m.weaken(it, cx),
+                    cx,
+                },
+            )
+        }
+        1 => {
+            let v = m.eval_in(cx.env, it.tm);
+            (
+                it,
+                At {
+                    tm: m.quote(cx, v),
+                    cx,
+                },
+            )
+        }
+        // read where its lets are gone, under another variable
+        2 => {
+            let (v, of) = (m.later_in(cx.env, it.tm), m.eval_in(cx.env, made.ty));
+            let mut bound = m.bound_from(cx, 0);
+            bound.retain(|&l| m.entry_at(cx, l) != Entry::Dead);
+            let to = m.assume(Cx::empty(Lenv::NONE), of).0;
+            let to = (bound.iter()).fold(to, |to, _| m.assume(to, of).0);
+            let mut r = Ren::bare(cx);
+            (r.prefix, r.dst, r.stamp) = (0, to.depth, m.stamp());
+            r.extra = bound.iter().copied().zip(1..).collect();
+            let tm = m.read(&r, v).expect("all are taken");
+            let back = |m: &mut Machine, l: u32| {
+                Some(m.out().var(depth - 1 - bound[l.checked_sub(1)? as usize]))
+            };
+            let tm = m
+                .moved_by(tm, [to.depth, depth, 0], &back)
+                .expect("not the first");
+            (it, At { tm, cx })
+        }
+        // closed over its last variable, and applied again
+        _ if depth > FIRST && m.entry_at(cx, depth - 1) == Entry::Var => {
+            let (outer, tm) = (m.outer(cx, depth - 1), function(m, made.ty, it.tm));
+            let (f, x) = (m.weaken(At { tm, cx: outer }, cx), m.out().var(0));
+            (
+                it,
+                At {
+                    tm: m.out().app(f, &[x]),
+                    cx,
+                },
+            )
+        }
+        _ => (
+            it,
+            At {
+                tm: m.zonk(cx, it.tm),
+                cx,
+            },
+        ),
     }
+}
+
+#[test]
+fn a_term_keeps_its_value_wherever_it_goes() {
+    let limits = Limits {
+        steps: u64::MAX,
+        bytes: 1 << 30,
+        floor: 0,
+    };
+    let mut worker = Worker::new(&Session::new());
+    for seed in 0..30_000 {
+        worker.task(&One(T.concat()), limits, |m| {
+            let d = m.data_id(7);
+            let (ty, owed) = (m.reference(Node::Data(d, 0, Levels::NONE)), Vec::new());
+            let made = &mut Made { seed, ty, owed };
+            let cx = first(m, ty);
+            let cx = (0..made.roll(5)).fold(cx, |cx, _| match made.roll(4) {
+                0 => m.assume(cx, Val::INTERVAL).0,
+                _ => made.more(m, cx, 2).0,
+            });
+            // (a variable is left behind, with the lets after it)
+            let gone = FIRST + made.roll(9);
+            let left = |&l: &u32| l == gone || l > gone && m.entry_at(cx, l) == Entry::Let;
+            let left = Vec::from_iter((FIRST..cx.depth).filter(left));
+            let terms = left.iter().all(|&l| m.entry_at(cx, l) <= Entry::Let);
+            let cx = if terms { m.restate(cx, &left) } else { cx };
+            let size = 3 + made.roll(3);
+            let tm = made.term(m, cx, size, &|_| true);
+            let mut steps = vec![(At { tm, cx }, At { tm, cx })];
+            for _ in 0..4 {
+                made.solve_some(m, false);
+                steps.push(moved(made, m, steps[steps.len() - 1].1));
+            }
+            made.solve_some(m, true);
+            let (of, first) = (
+                m.eval_in(Scope::empty(Lenv::NONE), ty),
+                m.eval_in(cx.env, tm),
+            );
+            for (_, it) in steps {
+                let finished = m.zonk(it.cx, it.tm);
+                assert!(
+                    !m.terms.hole(finished),
+                    "{seed}: {} from {} open {:?}",
+                    m.show(finished, 400),
+                    m.show(it.tm, 400),
+                    m.open_blanks()
+                );
+                let both: [Val; 2] = [it.tm, finished].map(|t| m.eval_in(it.cx.env, t));
+                let same = both.map(|v| m.conv(it.cx.depth as usize, of, v, first));
+                assert_eq!(same, [true; 2], "{seed}: {}", m.show(it.tm, 400));
+                assert!(m.check_in(it.cx, finished, of).is_ok(), "{seed}");
+            }
+        });
+    }
+}
+
+#[test]
+fn another_contexts_variable_is_not_taken_for_a_let() {
+    let limits = Limits {
+        steps: u64::MAX,
+        bytes: 1 << 30,
+        floor: 0,
+    };
+    Worker::new(&Session::new()).task(&One(T.concat()), limits, |m| {
+        let d = m.data_id(7);
+        let (ty, owed) = (m.reference(Node::Data(d, 0, Levels::NONE)), Vec::new());
+        let (made, of) = (
+            &mut Made { seed: 0, ty, owed },
+            m.eval_in(Scope::empty(Lenv::NONE), ty),
+        );
+        let (outer, x) = m.assume(Cx::empty(Lenv::NONE), of);
+        let (c, [near, far]) = (m.con_id(7, 1), [0, 1].map(|x| m.out().var(x)));
+        let value = m.con_value(c, &[x, x]);
+        let home = m.define(outer, of, value);
+        let home = m.assume(home, of).0;
+        let (id, beside) = (m.new_blank(home, of, 0).0, m.assume(outer, of).0);
+        let mut r = Ren::bare(home);
+        (r.occurs, r.bars, r.stamp) = (Some(id), Some(Vec::new()), m.stamp());
+        // as a value, and in a closure
+        let body = made.con(m, &[near, far]);
+        let f = m.out().lam(Name(0), Binder::Term, body);
+        for t in [near, f] {
+            let v = m.eval_in(beside.env, t);
+            assert!(m.offends(&r, v, home.depth) && m.read(&r, v).is_err());
+        }
+    });
 }

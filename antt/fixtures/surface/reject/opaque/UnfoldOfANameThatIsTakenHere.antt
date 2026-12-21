@@ -1,60 +1,27 @@
--- expect: reject [Scope] in_its_clause
+-- expect: reject [TypeMismatch] two-is
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- also: [Scope] in_its_signature
--- also: [Scope] in_its_block
--- also: [Scope] above_an_open
--- code: not-in-scope in_its_clause
--- code: not-in-scope in_its_signature
--- code: not-in-scope in_its_block
--- code: not-in-scope above_an_open
--- docs/elaborator/s4 §4.14: a name to unfold is read as in a term, except that a variable hides nothing.
+-- docs/elaborator/s4 §4.14: `two` is not marked, but its body was read with `double` unfolded, so it equals its body only where
+-- `double` unfolds. Otherwise a term that is well typed only there would come out here (the paper's §2.2).
+-- twin: accept/opaque/UnfoldingIsTransitive.antt; its `two-is`; broken: the `unfolding` line is gone
 data ℕ : Type 0 where
   zero : ℕ
+  suc : ℕ → ℕ
 
-shut : ℕ
-shut = zero
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev Goal : Type 0
-Goal = Id ℕ shut zero
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
-in_its_clause : Goal
-in_its_clause = shut
-  where
-    shut : Goal
-    shut = unfold shut in refl
+double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
 
-in_its_signature : ℕ
-in_its_signature = zero
-  where
-    shut : (unfold shut in ℕ) → ℕ
-    shut n = zero
+abbrev two : ℕ
+unfolding double
+two = double (suc zero)
 
-in_its_block : Goal
-in_its_block = shut
-  where
-    shut : Goal
-    shut = inner
-      where
-        inner : Goal
-        inner = unfold shut in refl
-
-record Box : Type 0 where
-  shut : ℕ
-
-above_an_open : Box → Goal
-above_an_open b = inner
-  where
-    inner : Goal
-    inner = unfold shut in refl
-
-    open b use shut
-
-under_a_variable : ℕ → Goal
-under_a_variable = λ shut. unfold shut in refl
-
-on_the_line_above_the_block : Box → Goal
-unfolding shut
-on_the_line_above_the_block b = refl
-  where
-    open b use shut
+abbrev two-is : two ≡ suc (suc zero)
+two-is = refl

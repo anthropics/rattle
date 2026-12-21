@@ -3,11 +3,9 @@
 
 //= invalid: a bound doesn't hold
 
-fn g<T: Send + Copy>(_: T) {}
+trait A {}
+fn g<T: Send>() {}
 fn main() -> u8 {
-    let p = 0usize as *const u8;
-    g(move || {
-        let _q = p;
-    });
+    g::<Box<dyn A>>();
     0
 }

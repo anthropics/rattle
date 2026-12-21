@@ -1,61 +1,53 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `MultispanIndex`.
+-- What the library has under `MvPFunctor`.
 
-pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MultispanIndex use
-    map, map-fst, map-snd, map_left, map_right, multispan_map_iso-hom-app, multispan_map_iso-inv-app
-unfoldable pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MultispanIndex use
-    multispan_map_iso
-pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use MultispanIndex
-pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex use
-    SymmStruct, coded, fst_sigma_map, inj_fst_sigma_map_of_is_colimit,
-    inj_fst_sigma_map_of_is_colimit_assoc, inj_snd_sigma_map_of_is_colimit,
-    inj_snd_sigma_map_of_is_colimit_assoc, multicofork_equiv_sigma_cofork,
-    multicofork_equiv_sigma_cofork-counit_iso-hom-app-hom,
-    multicofork_equiv_sigma_cofork-counit_iso-inv-app-hom,
-    multicofork_equiv_sigma_cofork-functor-map-hom, multicofork_equiv_sigma_cofork-functor-obj-pt,
-    multicofork_equiv_sigma_cofork-functor-obj-ι-app,
-    multicofork_equiv_sigma_cofork-inverse-map-hom, multicofork_equiv_sigma_cofork-inverse-obj-pt,
-    multicofork_equiv_sigma_cofork-inverse-obj-ι-app,
-    multicofork_equiv_sigma_cofork-unit_iso-hom-app-hom,
-    multicofork_equiv_sigma_cofork-unit_iso-inv-app-hom,
-    multicofork_equiv_sigma_cofork_of_is_colimit,
-    multicofork_equiv_sigma_cofork_of_is_colimit-counit_iso,
-    multicofork_equiv_sigma_cofork_of_is_colimit-functor,
-    multicofork_equiv_sigma_cofork_of_is_colimit-inverse,
-    multicofork_equiv_sigma_cofork_of_is_colimit-unit_iso, multispan, multispan-map-fst,
-    multispan-map-snd, multispan-obj_left, multispan-obj_right, of_sigma_cofork_functor,
-    of_sigma_cofork_functor-map-hom, of_sigma_cofork_functor-obj, parallel_pair_diagram,
-    parallel_pair_diagram_of_is_colimit, parallel_pair_diagram_of_is_colimit-map,
-    parallel_pair_diagram_of_is_colimit-obj, snd_sigma_map, to_linear_order, to_linear_order-fst,
-    to_linear_order-snd, to_linear_order_left, to_linear_order_multispan_iso-hom-app,
-    to_linear_order_multispan_iso-inv-app, to_linear_order_right, to_sigma_cofork_functor,
-    to_sigma_cofork_functor-map-hom, to_sigma_cofork_functor-obj, ι-fst_sigma_map,
-    ι-fst_sigma_map_assoc, ι-snd_sigma_map, ι-snd_sigma_map_assoc
-unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex use
-    fst_sigma_map_of_is_colimit, snd_sigma_map_of_is_colimit, to_linear_order_multispan_iso
-pub mod SymmStruct where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.SymmStruct use
-      coded, fst-eq-snd, iso-hom-fst, iso-hom-fst_assoc, iso-hom-snd, iso-hom-snd_assoc, mk
+pub from mathlib.Data.PFunctor.Multivariate.Basic use MvPFunctor
+pub from mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor use
+    LiftP-iff, LiftP-iff', LiftR-iff, Obj, append_contents, coded, comp-get-map, comp-get-mk,
+    comp-map, comp-mk-get, const-get-map, const-get-mk, const-mk-get, drop, id-map, inhabited, last,
+    map-eq, supp-eq
+unfoldable pub from mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor use
+    comp, comp-get, comp-mk, const, const-get, const-mk, map
+pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor use inhabited_m, mp, mvfunctor_m
+unfoldable pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor use M, cast_drop_b, cast_last_b
+pub from mathlib.Data.PFunctor.Multivariate.W.MvPFunctor use
+    WPath, comp-w_path_cases_on, map-obj_append1, mvfunctor_w, obj_append1, w_dest'-w_mk,
+    w_dest'-w_mk', w_ind-w_mk, w_map-w_mk, w_mk-eq, w_path_cases_on_eta,
+    w_path_dest_left-w_path_cases_on, w_path_dest_right-w_path_cases_on, w_rec-eq, wp, wp_rec-eq
+unfoldable pub from mathlib.Data.PFunctor.Multivariate.W.MvPFunctor use
+    W, W-coded, W-unwrap, W-wrap, w_cases, w_dest', w_ind, w_map, w_mk, w_mk', w_path_cases_on,
+    w_path_dest_left, w_path_dest_right, w_rec, wp_ind, wp_mk, wp_rec
+
+pub mod M where
+  pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor.M use
+      Path, Path-Below, bisim, bisim', bisim_lemma, bisim₀, dest'-eq-dest', dest-corec, dest-corec',
+      dest-eq-dest', dest-map, map-dest
+  unfoldable pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor.M use
+      coded, corec, corec', corec_contents, corec_shape, dest, dest', mk, path_dest_left,
+      path_dest_right, unwrap, wrap
+
+  pub mod Path where
+    pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor.M.Path use
+        brec_on, brec_on-go, code, code_inj, coded, inhabited, inhabited-dest-eq
+
+pub mod Obj where
+  pub from mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.Obj use
+      coded, inhabited, lawful_mv_functor, mv_functor
+  pub from mathlib.Data.Qpf.Multivariate.Basic.MvPFunctor.Obj use mv_qpf
+
+pub mod WPath where
+  pub from mathlib.Data.PFunctor.Multivariate.W.MvPFunctor.WPath use coded, inhabited
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MultispanIndex.multispan_map_iso-hom-app,
-      mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MultispanIndex.multispan_map_iso-inv-app,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.inj_fst_sigma_map_of_is_colimit,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.inj_fst_sigma_map_of_is_colimit_assoc,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.inj_snd_sigma_map_of_is_colimit,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.inj_snd_sigma_map_of_is_colimit_assoc,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.multicofork_equiv_sigma_cofork-counit_iso-hom-app-hom,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.multicofork_equiv_sigma_cofork-counit_iso-inv-app-hom,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.multicofork_equiv_sigma_cofork-functor-obj-ι-app,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.multicofork_equiv_sigma_cofork-inverse-obj-ι-app,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.multicofork_equiv_sigma_cofork-unit_iso-hom-app-hom,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.multicofork_equiv_sigma_cofork-unit_iso-inv-app-hom,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.to_linear_order_multispan_iso-hom-app,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.to_linear_order_multispan_iso-inv-app,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.ι-fst_sigma_map,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.ι-fst_sigma_map_assoc,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.ι-snd_sigma_map,
-      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MultispanIndex.ι-snd_sigma_map_assoc)
+pub ruleset unmarked = (mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.Obj.inhabited,
+    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.Obj.mv_functor,
+    mathlib.Data.Qpf.Multivariate.Basic.MvPFunctor.Obj.mv_qpf)
+
+pub ruleset simps = (mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.comp-get-mk,
+    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.comp-mk-get,
+    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.const-get-map,
+    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.const-get-mk,
+    mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.const-mk-get,
+    mathlib.Data.PFunctor.Multivariate.W.MvPFunctor.w_ind-w_mk)

@@ -2,182 +2,87 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Encode.Portable
-public import X86Demo.Output
-public import X86User.Correct
+public import X86User.Linux.External.Marshal
+public import X86User.Machine.World
 
-/-! A compiler from expressions to Linux programs that compute and print their values. -/
+/-! What a program prints, and a world that always accepts it.
+A descriptor is only a number here, whatever it stands for at the time. -/
 
 @[expose] public section
-namespace X86.Demo
-open User Linux
+namespace X86.User.Linux
 
-/-! ## The language -/
+/-- The filter lets the call through, whatever its arguments. -/
+def SeccompFilter.Passes (filter : SeccompFilter) (call : Sysno) : Prop :=
+  ∀ args, filter call.number args = none
 
-inductive UnOp | neg | not
-inductive BinOp | add | sub | mul | and | or | xor
+def writeCalls : List Sysno := [.write, .writev]
 
-inductive Expr
-  | const (n : Int64)
-  | un (op : UnOp) (e : Expr)
-  | bin (op : BinOp) (left right : Expr)
+/-- One of these calls, on this descriptor. -/
+def isCallOn (calls : List Sysno) (fd : U64) : Request → Bool
+  | .syscall call (.value file :: _) _ => calls.contains call && file == fd
+  | _ => false
 
-def UnOp.eval : UnOp → Int64 → Int64
-  | neg => (-·)
-  | not => (~~~·)
+/-- As `isCallOn`, for at least one byte. -/
+def transfers (calls : List Sysno) (fd : U64) (q : Request) : Bool :=
+  match q with
+  | .syscall _ (_ :: .input contents :: _) _ => isCallOn calls fd q && contents.length != 0
+  | .syscall _ (_ :: .output size :: _) _ => isCallOn calls fd q && size != 0
+  | _ => false
 
-def BinOp.eval : BinOp → Int64 → Int64 → Int64
-  | add => (· + ·)
-  | sub => (· - ·)
-  | mul => (· * ·)
-  | and => (· &&& ·)
-  | or => (· ||| ·)
-  | xor => (· ^^^ ·)
+def isTransfer (calls : List Sysno) (fd : U64) : Event interface → Bool
+  | .request _ q | .reply _ q _ => transfers calls fd q
+  | _ => false
 
-def Expr.eval : Expr → Int64
-  | const n => n
-  | un op e => op.eval e.eval
-  | bin op left right => op.eval left.eval right.eval
+/-- A call returns zero or an error. -/
+def movedNothing : Event interface → Bool
+  | .reply _ (.syscall _ _ _) a => a.result == 0#64 || isErrno a.result
+  | _ => false
 
-/-! ## Instructions -/
+def raisedSignal : Event interface → Option Signo
+  | .reply _ (.syscall _ _ _) a => a.signal
+  | _ => none
 
-abbrev Code := List Instr
+/-- The bytes that a reply says were taken from a buffer. -/
+def bytesWritten (fd : U64) : Event interface → List Byte
+  | .reply _ (.syscall call (.value file :: .input contents :: _) _) a =>
+    if writeCalls.contains call && file == fd && !isErrno a.result then
+      contents.take a.result.toNat
+    else []
+  | _ => []
 
-/-- Bytes that every 64-bit processor decodes alike. All that the compiler emits has them. -/
-def assemble (code : Code) : List Byte :=
-  code.flatMap fun i => (encodePortably (Encode.baseline .long64 []) i).getD []
+/-- The bytes that `write` and `writev` wrote, in the order of the replies, if the trace has no
+`Request.changed`. -/
+def output (fd : U64) (trace : List (Event interface)) : List Byte :=
+  trace.flatMap (bytesWritten fd)
 
-def codeSize (code : Code) : U64 := .ofNat 64 (assemble code).length
+/-- The program has written `text` to standard output, shown nothing else, not even a sample, and
+exited with zero. -/
+def Prints (text : List Byte) (trace : List (Event interface)) (status : ExitStatus) : Prop :=
+  trace.all (isTransfer writeCalls 1#64) ∧ output 1#64 trace = text ∧ status = .exited 0#8
 
-def alu (op : Insn.AluOp) (dst src : Gpr) : Instr :=
-  .arithmetic (.alu op .b64 (.inPlace (.reg (.low dst) (.reg (.low src)))) .set)
+end Linux
+open Linux
+variable {I : Interface} {ω : Type}
 
-def UnOp.instr (r : Gpr) : UnOp → Instr
-  | neg => .arithmetic (.unary .neg .b64 (.inPlace (.reg (.low r))) .set)
-  | not => .arithmetic (.not .b64 (.inPlace (.reg (.low r))))
+/-- A world that never acts: signals come only with replies, and mapped files do not change. It
+describes only the requests that are `due`, which are sure to get a reply. Any sample may come. -/
+def World.ofReplies (first : ω) (Replies : ω → Nat → (q : I.Request) → I.Reply q → ω → Prop)
+    (due : I.Request → Bool) : World I ω where
+  Initial _ w := w = first
+  input w _ := w
+  describes _ _ := due
+  Replies := Replies
+  willReply _ _ := due
+  Samples w _ _ _ w' := w' = w
+  Moves _ _ _ _ := False
+  willMove _ _ := false
 
-def BinOp.instr (dst src : Gpr) : BinOp → Instr
-  | add => alu .add dst src
-  | sub => alu .sub dst src
-  | mul => .arithmetic (.imul .b64 (.inPlace dst) (.reg (.low src)) .set)
-  | and => alu .and dst src
-  | or => alu .or dst src
-  | xor => alu .xor dst src
+/-- Writes of some bytes to `fd` are sure to get a reply, which takes at least one byte and raises
+no signal. -/
+def World.reliableOutput (fd : U64) : World interface Unit :=
+  ofReplies ()
+    (fun _ i q a _ => transfers writeCalls fd q →
+      movedNothing (.reply i q a) = false ∧ raisedSignal (.reply i q a) = none)
+    (transfers writeCalls fd)
 
-def mov (dst src : Gpr) : Instr := .move (.mov .b64 (.reg (.low dst) (.reg (.low src))))
-def movImm (dst : Gpr) (n : U64) : Instr := .move (.mov .b64 (.reg (.low dst) (.imm n)))
-def div (src : Gpr) : Instr := .arithmetic (.div .unsigned .b64 (.reg (.low src)) .set)
-def test (r : Gpr) : Instr := .arithmetic (.test .b64 (.reg (.low r)) (.reg (.low r)))
-def push (r : Gpr) : Instr := .stack (.push .b64 (.reg (.low r)))
-def pop (r : Gpr) : Instr := .stack (.pop .b64 (.reg (.low r)))
-def jumpIf (cond : Insn.Cond) (offset : U64) : Instr := .branch (.jcc cond .b64 offset)
-def syscall : Instr := .far .syscall
-
-def ifNegative (r : Gpr) (body : Code) : Code :=
-  [test r, jumpIf .nonNegative (codeSize body)] ++ body
-
-/-- For short bodies, where the jump back takes two bytes. -/
-def repeatUntilZero (r : Gpr) (body : Code) : Code :=
-  let loop := body ++ [test r]
-  loop ++ [jumpIf .notEqual (-(codeSize loop + 2))]
-
-/-! ## The compiler -/
-
-open Gpr
-
-/-- Leaves the value in `rax`. -/
-def Expr.code : Expr → Code
-  | const n => [movImm rax n.toBitVec]
-  | un op e => e.code ++ [op.instr rax]
-  | bin op left right => right.code ++ [push rax] ++ left.code ++ [pop rcx, op.instr rax rcx]
-
-def movChar (dst : Gpr) (c : Char) : Instr := movImm dst (.ofNat 64 c.toNat)
-def pushChar (c : Char) : Code := [movChar rdx c, push rdx]
-
-/-- Divides `rax` by ten and pushes the digit that is left over. -/
-def pushDigit : Code :=
-  [movImm rdx 0, movImm rcx 10, div rcx, movChar rcx '0', alu .add rdx rcx, push rdx]
-
-/-- Pushes the characters of the signed number in `rax`, last first. -/
-def pushNumber : Code :=
-  [mov rbx rax] ++ ifNegative rbx [UnOp.neg.instr rax] ++
-  repeatUntilZero rax pushDigit ++ ifNegative rbx (pushChar '-')
-
-/-- The file has its own stack. It ends where Linux starts to place movable programs that have
-a dynamic linker. -/
-abbrev stackTop : Nat := ELF_ET_DYN_BASE
-
-def movSysno (call : Sysno) : Instr := movImm rax (.ofNat 64 call.number)
-
-/-- `exit_group(status)` -/
-def exit (status : U64) : Code := [movSysno .exit_group, movImm rdi status, syscall]
-
-/-- `write(1, rsp, 1)` -/
-def printTop : Code := [movSysno .write, movImm rdi 1, mov rsi rsp, movImm rdx 1, syscall]
-
-/-- Prints and pops characters until the stack is empty. Exits with 1 if a write returns less
-than its count, which is still in `rdx`. -/
-def printStack : Code :=
-  repeatUntilZero rax (printTop ++ [alu .sub rax rdx] ++ ifNegative rax (exit 1) ++
-    [pop rcx, movImm rax (.ofNat 64 stackTop), alu .sub rax rsp])
-
-def print : Code := pushChar '\n' ++ pushNumber ++ printStack
-
-def program (e : Expr) : Code := [movImm rsp (.ofNat 64 stackTop)] ++ e.code ++ print ++ exit 0
-
-/-! ## The file -/
-
-abbrev base : Nat := 0x400000
-abbrev headerSize : Nat := 64 + 2 * 56
-
-def ascii (s : String) : List Byte := s.toList.map fun c => .ofNat 8 c.toNat
-
-/-- Little-endian numbers, each `width` bytes long. -/
-def fields (width : Nat) (values : List Nat) : List Byte :=
-  values.flatMap fun v => (Bits.ofNat (8 * width) v).toBytes
-
-def segment (flags address fileSize memSize : Nat) : List Byte :=
-  fields 4 [PT_LOAD, flags] ++ fields 8 [0, address, address, fileSize, memSize, pageBytes]
-
-/-- Whole pages, with room for one push for each byte of the file. -/
-def stackSize (fileSize : Nat) : Nat := (8 * fileSize / pageBytes + 1) * pageBytes
-
-/-- The file ends below its stack. -/
-abbrev fits (fileSize : Nat) : Prop := base + fileSize + stackSize fileSize ≤ stackTop
-
-def header (size : Nat) : List Byte :=
-  0x7F :: ascii "ELF" ++ [2, 1, 1] ++ .replicate 9 0 ++  -- 64-bit, little-endian, version 1
-  fields 2 [ET_EXEC, EM_X86_64] ++ fields 4 [1] ++
-  fields 8 [base + headerSize, 64, 0] ++ fields 4 [0] ++  -- entry, where the segments are listed
-  fields 2 [64, 56, 2, 0, 0, 0] ++  -- sizes of headers, two segments
-  segment 0b101 base size size ++  -- the whole file: read and execute
-  segment 0b110 (stackTop - stackSize size) 0 (stackSize size)  -- the stack: read and write
-
-def elf (code : List Byte) : List Byte := header (headerSize + code.length) ++ code
-
-def executable (e : Expr) : List Byte := elf (assemble (program e))
-
-def compile (e : Expr) : File := .ofList (executable e)
-
-/-! ## The theorem -/
-
-/-- What the theorem assumes about Linux, how the program is started and the world around it. -/
-structure Ready (h : Host) (launch : Launch) (world : World interface Unit) : Prop where
-  settingsValid : h.settings.valid
-  launchValid : launch.valid
-  mayWrite : launch.seccomp.Passes .write
-  mayExit : launch.seccomp.Passes .exit_group
-  outputOpen : 1 ∈ launch.descriptors
-  /-- Writes to standard output never fail, and the world does nothing else, such as send a
-  signal. -/
-  writesSucceed : world = .reliableOutput 1#64
-
-/-- Every fair run of `file` prints `text`, does nothing else and exits with zero. -/
-def PrintsWhenRun (file : File) (text : String) : Prop :=
-  ∀ h launch world, Ready h launch world →
-    Correct x86Isa h .any .alone world file launch fun _ => Prints (ascii text)
-
-def CompilerCorrect : Prop :=
-  ∀ e, fits (compile e).size → PrintsWhenRun (compile e) s!"{e.eval}\n"
-
-end X86.Demo
+end X86.User

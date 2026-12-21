@@ -1,4 +1,16 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-pub from Rattle.table_listings.types use BUILT_IN, COUNT
+load("//bazel:antt.bzl", "antt_library")
+
+antt_library(
+    name = "model",
+    deps = [
+        "//compiler/backend/abi/layout/usable",
+        "//logic/semantics/denotation",
+        "//logic/semantics/ieee",
+        "//logic/semantics/integers",
+        "//logic/semantics/language",
+        "//logic/semantics/trees",
+    ],
+)

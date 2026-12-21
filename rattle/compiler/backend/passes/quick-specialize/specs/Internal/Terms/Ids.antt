@@ -1,89 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where the table's indices point.
+-- Looking into a type, step by step.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.specializer.specs.Internal.Terms.Meaning use names_item
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.specializer.specs.Internal.Terms.Shapes use
+    AllFit, AreBounded, HasNoShape, IsBoundedIf, IsShapeOf
+from Rattle.specializer.specs.Internal.Terms.Steps use HasMore, HasTable, Leaves, Steps, arity
+from Rattle.specializer.specs.Internal.Terms.Table use
+    FitsIf, HasFields, IsShape, IsSpan, graph_of, head_of, holds_first, no_index, within
+from Rattle.specializer.specs.Types.Terms use Terms
+from Rattle.specializer.specs.Types.TermsFieldsShapes use Shapes
 from Rattle.specializer.types use
-    table-Span as Span, terms-Kind as Kind, terms-Node as Node, terms-Recipe as Recipe,
-    terms-fields-Shape as Shape
-from RattleLemmas.Lists use count_by
-from RattleTables.Table use IsIn
-from native.Bool use eqb
-from native.List use get_elem?, get_or, length
-from std.Bool use false, true
+    terms-Kind as Kind, terms-Node as Node, terms-fields-Bound as Bound,
+    terms-fields-Shape as Shape, terms-fields-looking-Entry as Entry,
+    terms-fields-looking-Fields as Fields, terms-fields-looking-Found as Found,
+    terms-fields-looking-Frame as Frame, terms-fields-looking-Look as Look
+from Rattle.stack.specs.Machine use Contract, Goes, lifted
+from Rattle.stack.types use step-Step as Step
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Declarations
+from native.List use get_elem?, get_elem? as slice_get, length, take
+from std.Bool use true
 from std.List use List
-from std.Option use Option as Maybe, some, some as Some
+from std.Option use none as None, some, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub no_index : ℕ
-no_index = 2 ^ 32 - 1
+mod _ (terms : Terms) where
+  abbrev pub Bounds : (ty : ℕ) → Bound → Declarations → Type 0
+  Bounds ty bound declarations =
+      IsBoundedIf terms ty bound.height × FitsIf declarations (graph_of terms) ty bound
 
-abbrev pub IsInside : {A : Type 0} → Span → List A → Type 0
-IsInside span items = span.start + span.len ≤ length items
+  abbrev pub IsNamed : (ty : ℕ) → Type 0
+  IsNamed ty = (node : Node) × (slice_get terms.nodes ty ≡ Some node) × (node.kind ≡ Kind.Named)
 
-abbrev pub IsSpan : {A : Type 0} → Span → List A → Type 0
-IsSpan span items = IsInside span items × (span.start + span.len < 2 ^ 32)
+  -- It holds its first argument by value.
+  pub record Holds (ty : ℕ) : Type 0 where
+    pub node : Node
+    pub is_there : slice_get terms.nodes ty ≡ Some node
+    pub kind : holds_first node.kind ≡ true
+    pub has_arguments : arity node.kind ≤ node.arguments.len
 
-abbrev pub AreBelow : List ℕ → (count : ℕ) → Type 0
-AreBelow ids count = (id : ℕ) → IsIn id ids → id < count
+  abbrev pub IsInner : (ty inner : ℕ) → Type 0
+  IsInner ty inner = (it : Holds ty) × (get_elem? (head_of terms it.node).arguments 0 ≡ some inner)
 
-abbrev pub AreBelowIfSet : List ℕ → (count : ℕ) → Type 0
-AreBelowIfSet ids count = (id : ℕ) → IsIn id ids → ¬ (id ≡ no_index) → id < count
+  abbrev pub HasInner : (ty : ℕ) → Bound → Declarations → Type 0
+  HasInner ty bound declarations = (inner : ℕ) × IsInner ty inner × Bounds inner bound declarations
 
--- How many slots of a hash table have no term.
-unfoldable pub free : (slots : List ℕ) → ℕ
-free = count_by λ slot. eqb slot no_index
+  abbrev pub measured_in : Fields → List ℕ
+  measured_in it = take it.count (within terms.arguments it.shape.fields)
 
--- No term has two slots, and one has none.
-abbrev pub IsLoaded : (slots : List ℕ) (count : ℕ) → Type 0
-IsLoaded slots count = AreBelowIfSet slots count × (length slots < free slots + count)
+  pub record Measures (it : Fields) (declarations : Declarations) : Type 0 where
+    pub fields : HasFields declarations (graph_of terms) terms.arguments terms.variants it.shape
+    pub is_new : (it.shape.owner ≡ it.entry.look.ty) × (it.shape.handle ≡ None)
+    pub plain : it.is_plain ≡ true → fields.recipe.definition.repr ≡ Mir.default_repr
+    pub bounded : AreBounded terms (measured_in it)
+    pub fit :
+        ¬ (it.widest.room ≡ no_index)
+        → AllFit declarations (graph_of terms) (measured_in it) it.widest.height it.widest.room
 
--- A slot's tag is zero just if it has no term.
-abbrev pub AreTagged : (slots tags : List ℕ) → Type 0
-AreTagged slots tags =
-    (length tags ≡ length slots)
-    × ((slot : ℕ)
-        → slot < length slots
-        → (get_or tags slot 0 ≡ 0 → get_or slots slot 0 ≡ no_index)
-          × (get_or slots slot 0 ≡ no_index → get_or tags slot 0 ≡ 0))
+  abbrev pub IsNextField : Fields → (field : ℕ) → Declarations → Type 0
+  IsNextField it field declarations =
+      Measures it declarations
+      × (get_elem? (within terms.arguments it.shape.fields) it.count ≡ some field)
 
-abbrev pub AreBelowIfSome : List (Maybe ℕ) → (count : ℕ) → Type 0
-AreBelowIfSome ids count = (id : ℕ) → IsIn (Some id) ids → id < count
+  abbrev pub HasNextField : Fields → Bound → Declarations → Type 0
+  HasNextField it bound declarations =
+      (field : ℕ) × IsNextField it field declarations × Bounds field bound declarations
 
-pub record IsPlaced (arguments items : List ℕ) (node : Node) : Type 0 where
-  pub has_arguments : IsSpan node.arguments arguments
-  pub has_item : names_item node.kind ≡ true → node.payload < length items
-  pub fits : node.payload < 2 ^ 32
-  pub is_shallow : node.kind ≡ Kind.Function → node.arguments.len ≡ 0 → node.depth ≡ 0
+  abbrev pub IsFound : Entry → Shape → Declarations → Type 0
+  IsFound entry shape declarations =
+      (shape.owner ≡ entry.look.ty)
+      × IsSpan shape.variants terms.variants
+      × IsShape declarations (graph_of terms) terms.arguments terms.variants terms.shapes
+          terms.layouts shape
 
-abbrev pub ArePlaced : (arguments items : List ℕ) → List Node → Type 0
-ArePlaced arguments items nodes = (node : Node) → IsIn node nodes → IsPlaced arguments items node
+pub record CanLook (terms : Terms) (look : Look) : Type 0 where
+  pub is_new : HasNoShape terms.shapes look.ty
+  pub term : look.ty < length terms.nodes
+  pub table : HasTable terms
 
-abbrev pub HasScalarsFirst : List Node → Type 0
-HasScalarsFirst nodes =
-    (term : ℕ) (node : Node)
-    → get_elem? nodes term ≡ some node
-    → node.kind ≡ Kind.Scalar
-    → (term < 20) × (node.is_open ≡ false)
+pub record Looked (old : Terms) (look : Look) (new : Terms) (found : Found) : Type 0 where
+  pub steps : Steps old new λ declarations.
+      IsShapeOf new.shapes look.ty found.number × Bounds new look.ty found.bound declarations
+  pub leaves : Leaves old new
+  pub pending : new.pending ≡ old.pending
+  pub more : HasMore old new
 
--- What a new term may be.
-abbrev pub CanHead : Kind → (payload : ℕ) (items : List ℕ) → Type 0
-CanHead kind payload items =
-    ¬ (kind ≡ Kind.Scalar) × (names_item kind ≡ true → payload < length items)
+pub record IsBlank (shapes : Shapes) (entry : Entry) : Type 0 where
+  pub shape : Shape
+  pub is_there : get_elem? shapes.all entry.number ≡ some shape
+  pub is_own : shape.owner ≡ entry.look.ty
+  pub is_unknown : shape.bound.height ≡ no_index
+  pub is_numbered : get_elem? shapes.numbers entry.look.ty ≡ some (Some entry.number)
 
-abbrev pub IsBare : Kind → Type 0
-IsBare kind = ¬ (kind ≡ Kind.Scalar) × (names_item kind ≡ false)
+-- The entry was made since `old`, and `P` has been found out.
+pub record Opened (now : Terms) (entry : Entry) (P : Declarations → Type 0) : Type 0 where
+  pub old : Terms
+  pub ready : CanLook old entry.look
+  pub is_later : length old.shapes.all ≤ entry.number
+  pub is_blank : IsBlank now.shapes entry
+  pub steps : Steps old now P
+  pub leaves : Leaves old now
+  pub pending : now.pending ≡ old.pending
+  pub more : HasMore old now
 
-pub record IsStored (arguments : List ℕ) (variants : List Span) (recipe : Recipe) : Type 0 where
-  pub parts : recipe.is_type ≡ false → IsSpan recipe.first arguments
-  pub spans : recipe.is_type ≡ true → IsSpan recipe.first variants
-  pub second : IsSpan recipe.second arguments
+abbrev pub entry_of : Frame → Entry
+entry_of (Frame.Inner entry) = entry
+entry_of (Frame.Field fields) = fields.entry
 
-abbrev pub AreStored : List ℕ → List Span → List (Maybe Recipe) → Type 0
-AreStored arguments variants recipes =
-    (recipe : Recipe) → IsIn (Some recipe) recipes → IsStored arguments variants recipe
+abbrev pub WaitsFor : Terms → Frame → (ty : ℕ) → Declarations → Type 0
+WaitsFor terms (Frame.Inner entry) ty _ = IsInner terms entry.look.ty ty
+WaitsFor terms (Frame.Field fields) ty declarations = IsNextField terms fields ty declarations
 
-abbrev pub ListVariants : List Span → List Shape → Type 0
-ListVariants variants shapes = (shape : Shape) → IsIn shape shapes → IsSpan shape.variants variants
+abbrev pub looking : Contract {1} Terms Look Frame Found
+looking = lifted (record {
+  Pre = CanLook;
+  Post = Looked;
+  Awaits = λ frame old look middle inner.
+      (it : Opened middle (entry_of frame) (WaitsFor middle frame inner.ty)) × (old ≡ it.old)
+      × (look ≡ (entry_of frame).look);
+})
+
+abbrev pub Proceeds :
+    (now : Terms) → Entry → (Declarations → Type 0) → (new : Terms) → Step Look Frame Found → Type 1
+Proceeds now entry P new step = (it : Opened now entry P) → Goes looking it.old entry.look new step

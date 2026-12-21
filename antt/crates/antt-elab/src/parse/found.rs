@@ -1,255 +1,340 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the parser finds, as data: how a syntax error is made of a finding, and the data that such a finding holds of the text.
+//! The grammar of a `use` line's tree (docs/packaging.md §1.1). The parser reads a tree by it, and so does the lexer, which has to know
+//! what syntax a file's header brings before it can read on (`token::header`).
 
-use super::Parser;
-use crate::error::{SyntaxError, SyntaxErrorKind};
-use crate::matter::Quoted;
-use crate::matter::parse::{Finding, Note, Token, Wanted};
-use crate::message::{Message, Parts};
-use crate::span::Span;
-use crate::token::TokKind;
+use super::{PResult, Parser};
+use crate::cst::{UseIx, UseTree};
+use crate::matter::parse::{Finding, Wanted};
+use crate::token::{Rw, TokIx, TokKind};
 
-impl SyntaxError {
-    /// The error of `finding`, found at `span`: its words are the finding's. It takes the home's own type, so that the error's kind and the finding's agree whoever calls.
-    pub fn of(span: Span, finding: Finding) -> SyntaxError {
-        SyntaxError {
-            kind: SyntaxErrorKind::Parse,
-            span,
-            message: Message::of(finding),
+/// What the next token may be, for a lexer that has yet to read it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Next {
+    Name,
+    /// a name, dotted or not
+    Path,
+    /// a name, or a word and a pair, `quote {◌}`, which is one token
+    NameOfASyntax,
+    /// `as` or a sign of the tree's
+    Sign,
+    /// that, or the first token behind the tree, which is read with the imported syntax in force
+    Anything,
+    /// [`Next::Sign`] if the line goes on, else [`Next::Anything`]
+    BehindThePath,
+}
+
+/// What ends the arguments of a module.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Until {
+    /// the bracket that closes this one
+    Closer(TokIx),
+    /// the `use` of a `from` line
+    Use,
+    /// `as`, or the end of the line
+    NoneFollows,
+}
+
+/// What [`read`] gives: the fields of [`crate::cst::UseDecl`] by these names.
+pub(crate) struct Read {
+    pub(crate) tree: UseTree,
+    pub(crate) below: Vec<UseTree>,
+    pub(crate) from: Option<TokIx>,
+}
+
+/// Where the tokens of a tree come from.
+pub(crate) trait Source {
+    type Stop;
+    /// The kind of the next token.
+    fn next(&mut self, may_be: Next) -> TokKind;
+    /// Takes the token that [`Source::next`] has shown.
+    fn take(&mut self) -> TokIx;
+    fn written(&self, t: TokIx) -> &str;
+    /// The place of the next token.
+    fn ahead(&self) -> TokIx;
+    /// Whether the line has a further token, which is not read for the answer.
+    fn goes_on(&mut self) -> bool;
+    /// Whether an argument follows a path that has no parenthesis before it. A host's tree has none.
+    fn at_an_argument(&mut self) -> bool;
+    /// The refusal of the token `at`, the last that was taken or the next.
+    fn misplaced(&mut self, at: TokIx, finding: fn() -> Finding) -> Self::Stop;
+    fn name(&mut self, what: Wanted, form: Next) -> Result<TokIx, Self::Stop>;
+    /// The dot and the brace behind `path`, if a group opens there.
+    fn group(&mut self, path: TokIx, next: Next) -> Result<Option<(TokIx, TokIx)>, Self::Stop>;
+    fn close(&mut self, open: TokIx) -> Result<TokIx, Self::Stop>;
+    /// The arguments behind the path, and the bracket that closes them, if one does. Gives the last token that it took.
+    fn arguments(&mut self, until: Until) -> Result<TokIx, Self::Stop>;
+    /// A leaf that brings syntax has ended. `groups`: the paths of the groups around it, outermost first.
+    fn syntax(
+        &mut self,
+        groups: impl Iterator<Item = TokIx>,
+        name: TokIx,
+        alias: Option<TokIx>,
+    ) -> Result<(), Self::Stop>;
+}
+
+/// A group whose closing brace is still to come.
+struct Open {
+    path: TokIx,
+    dot: TokIx,
+    open: TokIx,
+    items: Vec<UseIx>,
+}
+
+/// `a.b.c [as d]`, `a.b.{tree, …}` or, in a group, `syntax ⟦◌⟧ [as ⟪◌⟫]`; and the trees inside its groups ([`crate::cst::UseDecl::below`]). The first path may be applied, `(a.b {ℓ} t)` or `(a.b ..)`,
+/// with no parentheses if no group follows. `from`: that word has been taken, and the rest of its line is read ([`behind_from`]).
+/// (A loop: groups nest as deep as the text likes, and a host calls `use_tree_end` with no stack budget.)
+// TODO: delete groups, `a.b.*` and the parentheses, once texts and hosts write `from … use`
+pub(crate) fn read<S: Source>(s: &mut S, from: bool) -> Result<Read, S::Stop> {
+    if from {
+        return behind_from(s);
+    }
+    let (mut around, mut below): (Vec<Open>, _) = (Vec::new(), Vec::new());
+    loop {
+        let mut whole = None;
+        if around.is_empty() || s.next(Next::Path) != TokKind::RBrace {
+            let applied = around.is_empty() && s.next(Next::Path) == TokKind::LParen;
+            let open = applied.then(|| s.take());
+            let first = s.name(Wanted::APath, Next::Path)?;
+            let close = (open.map(|open| s.arguments(Until::Closer(open)))).transpose()?;
+            let (syntax, path, form) = perhaps_marked(s, first, !around.is_empty());
+            let marked = syntax.is_some();
+            let next = match around.is_empty() {
+                true => Next::BehindThePath,
+                false => Next::Sign,
+            };
+            if !marked && let Some((dot, open)) = s.group(close.unwrap_or(path), next)? {
+                let items = Vec::new();
+                around.push(Open {
+                    path,
+                    dot,
+                    open,
+                    items,
+                });
+                continue;
+            }
+            if around.is_empty() && !applied && s.at_an_argument() {
+                s.arguments(Until::NoneFollows)?;
+            }
+            let alias = match s.next(next) {
+                TokKind::Rw(Rw::As) => Some((s.take(), s.name(Wanted::NameToBringItInAs, form)?)),
+                _ => None,
+            };
+            if marked && matches!(s.next(next), TokKind::Comma | TokKind::RBrace) {
+                let groups = around.iter().map(|group| group.path);
+                s.syntax(groups, path, alias.map(|(_, name)| name))?;
+            }
+            whole = Some(UseTree::Leaf {
+                syntax,
+                path,
+                alias,
+            });
+        }
+        // the group around the tree goes on behind a comma, or closes and is whole in its turn
+        while let Some(mut group) = around.pop() {
+            if let Some(tree) = whole {
+                group.items.push(UseIx(below.len() as u32));
+                below.push(tree);
+                if s.next(Next::Sign) == TokKind::Comma {
+                    s.take();
+                    around.push(group);
+                    whole = None;
+                    break;
+                }
+            }
+            whole = Some(UseTree::Group {
+                close: s.close(group.open)?,
+                path: group.path,
+                dot: group.dot,
+                open: group.open,
+                items: group.items,
+            });
+        }
+        if let Some(tree) = whole {
+            let from = None;
+            return Ok(Read { tree, below, from });
         }
     }
 }
 
-impl SyntaxError {
-    /// The error of the finding that the closure makes, at `span` ([`SyntaxError::of`]). The finding is made in here, out of line: the lexer's functions call one another as deep as plug-ins'
-    /// syntaxes nest, and a finding made in one of them would lie in its frame.
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn finds(span: Span, finding: impl FnOnce() -> Finding) -> SyntaxError {
-        SyntaxError::of(span, finding())
+/// The marker, if `first` is it; the item's name; and what its `as` name may be. (It is a word only `in_a_list` and before a name: alone, `syntax` is a name like any other.)
+fn perhaps_marked<S: Source>(
+    s: &mut S,
+    first: TokIx,
+    in_a_list: bool,
+) -> (Option<TokIx>, TokIx, Next) {
+    match in_a_list
+        && s.written(first) == crate::plugin::MARKER
+        && s.next(Next::NameOfASyntax) == TokKind::Name
+    {
+        true => (Some(first), s.take(), Next::NameOfASyntax),
+        false => (None, first, Next::Name),
     }
 }
 
-impl SyntaxError {
-    /// The layout pass's error of the finding that the closure makes, at `span`. (Out of line, as [`SyntaxError::finds`] is.)
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn of_the_layout_pass(
-        span: Span,
-        finding: impl FnOnce() -> crate::matter::layout::Finding,
-    ) -> SyntaxError {
-        SyntaxError {
-            kind: SyntaxErrorKind::Layout,
-            span,
-            message: Message::of(finding()),
+/// `a.b t̄ use c, d.e as f, syntax ⟦◌⟧`, as the tree of `(a.b t̄).{…}`; or `a.b use *`, as that of `a.b.*`.
+fn behind_from<S: Source>(s: &mut S) -> Result<Read, S::Stop> {
+    let module = s.name(Wanted::APath, Next::Path)?;
+    let applied = s.next(Next::Sign) != TokKind::Rw(Rw::Use);
+    if applied {
+        s.arguments(Until::Use)?;
+    }
+    let (word, mut below) = (s.take(), Vec::new());
+    while s.goes_on() {
+        if s.next(Next::Path) == TokKind::LBrace {
+            return Err(s.misplaced(s.ahead(), || Finding::BraceOnAFromLine));
         }
-    }
-}
-
-impl Parser<'_> {
-    /// [`Self::err`] of the finding that `finding` makes, at token `i`. It is handed the parser, so that a plain place's closure captures nothing; and the finding is made in here, out of line:
-    /// the parser's functions recurse as deep as the text nests, and a finding made in one of them would lie in its frame.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn finds(&self, i: usize, finding: impl FnOnce(&Self) -> Finding) -> SyntaxError {
-        self.finds_in(i, 0..0, finding)
-    }
-
-    /// [`Self::finds`] by [`Self::err_in`]: `context` is further tokens to look at for a note.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn finds_in(
-        &self,
-        i: usize,
-        context: std::ops::Range<usize>,
-        finding: impl FnOnce(&Self) -> Finding,
-    ) -> SyntaxError {
-        self.err_in(i, context, Message::of(finding(self)))
-    }
-
-    /// [`Self::finds`], with `note`, if there is one, after the finding's words and before whatever [`Self::err_in`] notes.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn finds_noting(
-        &self,
-        i: usize,
-        finding: impl FnOnce(&Self) -> Finding,
-        note: Option<Note>,
-    ) -> SyntaxError {
-        let mut message = Message::of(finding(self));
-        if let Some(note) = note {
-            noting(&mut message, note);
+        let first = s.name(Wanted::APath, Next::Path)?;
+        let glob = s.written(first) == "*";
+        if glob && (applied || !below.is_empty()) {
+            return Err(s.misplaced(first, || Finding::StarBesideMore));
         }
-        self.err(i, message)
-    }
-
-    /// The text of token `i`.
-    pub(super) fn quoted(&self, i: usize) -> Quoted {
-        Quoted::of_the_source(Some(self.text(i).into()))
-    }
-
-    /// Token `i`, as a sentence names it.
-    pub(super) fn token(&self, i: usize) -> Token {
-        // the run of block closes before end of file reads best as "end of file"
-        if self.kind(i) == TokKind::VClose
-            && self.toks.toks[i..]
-                .iter()
-                .all(|t| matches!(t.kind, TokKind::VClose | TokKind::Eof))
+        let more = s.goes_on();
+        let (syntax, path, form) = perhaps_marked(s, first, more);
+        if s.goes_on()
+            && s.next(Next::Sign) == TokKind::Dot
+            && s.group(path, Next::BehindThePath)?.is_some()
         {
-            return Token::EndOfFile;
+            let brace = TokIx(s.ahead().0 - 1);
+            return Err(s.misplaced(brace, || Finding::BraceOnAFromLine));
         }
-        // (of a term read by itself, [`super::parse_term`]: the text goes on after it)
-        if self.kind(i) == TokKind::Eof && (self.toks.toks[i].span.end as usize) < self.src.len() {
-            return Token::EndOfTheTerm;
+        let alias = match s.goes_on() && s.next(Next::Sign) == TokKind::Rw(Rw::As) {
+            true => Some((s.take(), s.name(Wanted::NameToBringItInAs, form)?)),
+            false => None,
+        };
+        let comma = s.goes_on() && s.next(Next::Sign) == TokKind::Comma;
+        if syntax.is_some() && (comma || !s.goes_on()) {
+            s.syntax([module].into_iter(), path, alias.map(|(_, name)| name))?;
         }
-        token_of(self.kind(i), self.text(i))
+        let path = if glob { module } else { path };
+        let leaf = UseTree::Leaf {
+            syntax,
+            path,
+            alias,
+        };
+        match (glob, comma) {
+            (true, true) => return Err(s.misplaced(first, || Finding::StarBesideMore)),
+            (true, false) => {
+                let (tree, from) = (leaf, Some(word));
+                return Ok(Read { tree, below, from });
+            }
+            (false, _) => below.push(leaf),
+        }
+        if !comma {
+            break;
+        }
+        s.take();
     }
-}
-
-/// What [`Parser::err_in`] asks of the message that it is handed, to choose its notes: whether this was wanted.
-#[derive(Clone, Copy)]
-pub(super) enum Asked {
-    /// an expression was wanted, and something else stands there
-    AnExpression,
-    /// the finding is that one thing was wanted where another stands, or that what stands there cannot go on with a block's item
-    SomethingElse,
-    /// a name was wanted, or a path or a binder that a name could be
-    AName,
-}
-
-/// The answer, by the message's matter.
-pub(super) fn asks(message: &Message, asked: Asked) -> bool {
-    let finding = match message.matter() {
-        Some(crate::matter::Matter::Parse(finding)) => Some(&**finding),
-        _ => None,
+    let tree = UseTree::Group {
+        path: module,
+        dot: word,
+        open: word,
+        items: (0..below.len() as u32).map(UseIx).collect(),
+        close: TokIx(s.ahead().0 - 1),
     };
-    match asked {
-        Asked::AnExpression => matches!(
-            finding,
-            Some(Finding::ExpectedAndFound {
-                expected: Wanted::AnExpression,
-                ..
-            })
-        ),
-        Asked::AName => matches!(
-            finding,
-            Some(
-                Finding::SignatureOfNoPlainName { .. }
-                    | Finding::UnfoldingTakesOnlyNames { .. }
-                    | Finding::ExpectedAndFound {
-                        expected: Wanted::AConstructorName
-                            | Wanted::ALambdaBinder
-                            | Wanted::ALambdaBinderOrTheDot
-                            | Wanted::APath
-                            | Wanted::BinderOfAField
-                            | Wanted::BoundDimension
-                            | Wanted::DimensionBinderOfALine
-                            | Wanted::DimensionBinderOfATube
-                            | Wanted::NameAfterLetInstance
-                            | Wanted::NameInInstanceBrackets
-                            | Wanted::NameOfAChildModule
-                            | Wanted::NameOfADataType
-                            | Wanted::NameOfARecord
-                            | Wanted::NameOfASet
-                            | Wanted::NameOfAnImplicit
-                            | Wanted::NameOfAnImplicitArgument
-                            | Wanted::NameToBind
-                            | Wanted::NameToBringItInAs
-                            | Wanted::NameToOpenItAs
-                            | Wanted::NamesOfAnImplicitBinder
-                            | Wanted::NamesOfTheDefinitionsToUnfold
-                            | Wanted::WhatALetBinds,
-                        ..
-                    }
-            )
-        ),
-        Asked::SomethingElse => matches!(
-            finding,
-            Some(
-                Finding::ExpectedAndFound { .. }
-                    | Finding::GroupNotClosed { .. }
-                    | Finding::GroupClosedByAnotherCloser { .. }
-                    | Finding::AtomicExpressionWantedHere
-                    | Finding::EqualsWantedInACofibration
-                    | Finding::CannotContinue { .. }
-            )
-        ),
+    let from = Some(word);
+    Ok(Read { tree, below, from })
+}
+
+impl Source for Parser<'_> {
+    type Stop = crate::error::SyntaxError;
+
+    fn next(&mut self, _: Next) -> TokKind {
+        self.peek()
     }
-}
 
-/// Puts `note` after `message`, and notes it as data ([`crate::matter::Added::NotedByTheParser`]).
-pub(crate) fn noting(message: &mut Message, note: Note) {
-    let words = note_in_words(&note);
-    message.adding(
-        || Some(crate::matter::Added::NotedByTheParser { note }),
-        |message| message.append(words),
-    );
-}
-
-/// A piece of the author's text, for a note.
-pub(crate) fn quoted(text: &str) -> Quoted {
-    Quoted::of_the_source(Some(text.into()))
-}
-
-/// A note's words, of its fields alone: what [`noting`] appends, and what the audit's replay appends again.
-pub(crate) fn note_in_words(note: &Note) -> Parts {
-    let text = |quoted: &Quoted| quoted.text().unwrap_or("…").to_string();
-    let way = |way: Option<&str>| format!(" (note: {})", way.expect("the table has it")).into();
-    match note {
-        Note::IfMeantAsAName { word } => format!(" (note: {})", word.if_meant_as_a_name()).into(),
-        Note::PartIsNoName { at, name } => crate::token::bad_part_note_of(*at, &text(name)),
-        Note::ReadAsOneName { name } => format!(
-            " (note: `{}` was read as one name — `[` and `]` are name characters; the brackets \
-             of lists, systems and `elim` cases need spaces inside, `[ a, b ]`; a tactic's list stands in parentheses)",
-            text(name)
-        )
-        .into(),
-        Note::ReadAsOneNameInShort { name } => format!(
-            " (note: `{}` was read as one name — the brackets of lists, systems and `elim` \
-             cases need spaces inside, `[ a, b ]`)",
-            text(name)
-        )
-        .into(),
-        Note::SemicolonEndedADoBlock { at } => crate::m![
-            " (note: the `;` at ",
-            *at,
-            " is the record's: the `do` block of the field before it has ended, and what follows the `;` is read as a field; to go on with a block after a `;` there, put the block in parentheses: `f = (do a; b);`)"
-        ],
-        Note::SlipOfForm { slip } => way(Some(crate::habits::of_a_slip(*slip))),
-        Note::StraySign { sign } => way(crate::habits::way_of_a_stray(&text(sign))),
-        Note::WrittenSoElsewhere { written } => way(crate::habits::way(&text(written))),
+    fn take(&mut self) -> TokIx {
+        self.bump()
     }
-}
 
-/// A token of kind `kind` whose text is `text`, as data. ([`Token`]'s wording names it as a sentence does: "numeral `12`", "the end of a block (a line indented less)".)
-pub(crate) fn token_of(kind: TokKind, text: &str) -> Token {
-    let text = || Quoted::of_the_source(Some(text.into()));
-    match kind {
-        TokKind::Name => Token::Name { text: text() },
-        TokKind::QName => Token::QualifiedName { text: text() },
-        TokKind::Numeral(_) | TokKind::BigNumeral => Token::Numeral { text: text() },
-        TokKind::Text => Token::QuotedText { text: text() },
-        TokKind::Rw(word) => Token::Word { word },
-        TokKind::ProjName | TokKind::ProjNum(_) => Token::Projection { text: text() },
-        TokKind::Dot => Token::Dot,
-        TokKind::Hole | TokKind::NamedHole => Token::Hole { text: text() },
-        TokKind::HoleOpen => Token::HoleOpen,
-        TokKind::HoleClose => Token::HoleClose,
-        TokKind::SyntaxOpen | TokKind::SyntaxClose => Token::SyntaxDelimiter { text: text() },
-        TokKind::SyntaxBody => Token::SyntaxBody,
-        TokKind::LParen => Token::LeftParenthesis,
-        TokKind::RParen => Token::RightParenthesis,
-        TokKind::LBrace => Token::LeftBrace,
-        TokKind::RBrace => Token::RightBrace,
-        TokKind::LInstance => Token::LeftInstanceBracket,
-        TokKind::RInstance => Token::RightInstanceBracket,
-        TokKind::Semi => Token::Semicolon,
-        TokKind::Comma => Token::Comma,
-        TokKind::VOpen => Token::BlockStart,
-        TokKind::VSep => Token::NewDeclaration,
-        TokKind::VClose => Token::BlockEnd,
-        TokKind::Eof => Token::EndOfFile,
+    fn written(&self, t: TokIx) -> &str {
+        self.text(self.pos_of(t))
+    }
+
+    fn ahead(&self) -> TokIx {
+        self.ix()
+    }
+
+    fn goes_on(&mut self) -> bool {
+        !self.at_the_end_of_an_item()
+    }
+
+    fn at_an_argument(&mut self) -> bool {
+        // (a file begins with a block, a host's line with its word, and a host's tree with a path)
+        let a_tree = matches!(self.kind(0), TokKind::Name | TokKind::QName);
+        !a_tree && (self.item_start() || self.at_rw(Rw::Rest))
+    }
+
+    fn misplaced(&mut self, at: TokIx, finding: fn() -> Finding) -> Self::Stop {
+        self.finds(self.pos_of(at), |_| finding())
+    }
+
+    fn name(&mut self, what: Wanted, form: Next) -> PResult<TokIx> {
+        self.name_in_the_header(what, form == Next::Path)
+    }
+
+    fn group(&mut self, path: TokIx, _: Next) -> PResult<Option<(TokIx, TokIx)>> {
+        let opens = self.at(TokKind::Dot)
+            && self.kind(self.pos + 1) == TokKind::LBrace
+            && self.at_a_tight_dot(path)?;
+        Ok(opens.then(|| (self.bump(), self.bump())))
+    }
+
+    fn close(&mut self, open: TokIx) -> PResult<TokIx> {
+        Parser::close(self, open)
+    }
+
+    fn arguments(&mut self, until: Until) -> PResult<TokIx> {
+        use crate::cst::{Expr, Item};
+        let (path, start) = (TokIx(self.ix().0 - 1), self.pos);
+        let head = match self.kind(start - 1) {
+            TokKind::QName => Item::QName(path),
+            _ => Item::Name(path),
+        };
+        let items = self.items(vec![head])?;
+        let rest = (items.len() == 1 && self.at_rw(Rw::Rest)).then(|| self.bump());
+        let none = items.len() == 1 && rest.is_none();
+        match until {
+            Until::Closer(_) if none || !self.at(TokKind::RParen) => {
+                return Err(self.finds(self.pos, |_| Finding::ModuleAppliedInAnotherForm));
+            }
+            _ if self.at_rw(Rw::Rest) => {
+                return Err(self.finds(self.pos, |_| Finding::ModuleAppliedInAnotherForm));
+            }
+            Until::Use if !self.at_rw(Rw::Use) => {
+                return Err(self.expected(Wanted::Word { word: Rw::Use }));
+            }
+            _ => {}
+        }
+        if let Some(hole) = self.a_hole_since(start) {
+            return Err(self.finds(hole, |_| Finding::HoleGivenToAModule));
+        }
+        let levels = match &items[1..] {
+            [Item::Levels { levels, .. }] => Some(levels.clone()),
+            [] => Some(Vec::new()),
+            _ => None,
+        };
+        let (open, close) = match until {
+            Until::Closer(open) => (open, self.bump()),
+            _ => (path, TokIx(self.ix().0 - 1)),
+        };
+        self.applied = Some(crate::cst::Applied {
+            open,
+            whole: self.cst.push_expr(Expr::Seq(items)),
+            levels,
+            rest,
+            close,
+        });
+        Ok(close)
+    }
+
+    fn syntax(
+        &mut self,
+        _: impl Iterator<Item = TokIx>,
+        _: TokIx,
+        _: Option<TokIx>,
+    ) -> PResult<()> {
+        Ok(())
     }
 }

@@ -1,556 +1,570 @@
--- Copyright (c) 2022 Bolton Bailey. All rights reserved.
+-- Copyright (c) 2023 Gareth Ma. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bolton Bailey, Patrick Stevens, Thomas Browning
+-- Authors: Gareth Ma
 -- Modified by Anthropic, 2026-12-13
 --
--- # Factorization of Binomial Coefficients
+-- # Lucas's theorem
 --
--- This file contains a few results on the multiplicity of prime factors within certain size
--- bounds in binomial coefficients. These include:
+-- This file contains a proof of [Lucas's theorem](https://en.wikipedia.org/wiki/Lucas's_theorem)
+-- about binomial coefficients, which says that for primes `p`, `n` choose `k` is congruent to
+-- product of n_i choose k_i modulo `p`, where n_i and k_i are the base-`p` digits of `n` and `k`,
+-- respectively.
 --
--- * `Nat.factorization-choose-le-log`: a logarithmic upper bound on the multiplicity of a prime in
---   a binomial coefficient.
--- * `Nat.factorization-choose-le-one`: Primes above `sqrt n` appear at most once
---   in the factorization of `n` choose `k`.
--- * `Nat.factorization-central_binom_of_two-mul_self_lt-three-mul`: Primes from `2 * n / 3` to `n`
---   do not appear in the factorization of the `n`th central binomial coefficient.
--- * `Nat.factorization-choose-eq-zero_of_lt`: Primes greater than `n` do not
---   appear in the factorization of `n` choose `k`.
+-- ## Main statements
 --
--- These results appear in the [Erdős proof of Bertrand's postulate][aigner1999proofs].
+-- * `Choose.lucas_theorem`: the binomial coefficient `Nat.choose n k` is congruent to the product
+--   of the binomial coefficients n_i choose k_i modulo `p`, where n_i and k_i are the base-`p`
+--   digits of `n` and `k`, respectively.
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast,
-    has_neg as Int-has_neg
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatDvd use decidable_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
-    has_mul as Nat-has_mul, has_sub as Nat-has_sub
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈
-from mathlib.Algebra.Divisibility.Basic use dvd-mul_right
-from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMonoid-to_add_comm_semigroup,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelMonoid-to_is_left_cancel_add,
-    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    Monoid-to_npow, MulOne-to_mul, MulOneClass-to_mul_one, NPow-to_pow, add-zero, pow-one, pow-zero,
-    sq, zero-add
-from mathlib.Algebra.Group.Nat.Defs use
-    Nat-add_cancel_comm_monoid, Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-add_monoid,
-    Nat-comm_monoid, Nat-has_one, Nat-monoid, Nat-mul_one_class, Nat-semigroup
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, add_comm, mul_assoc
-from mathlib.Algebra.GroupWithZero.Defs use MonoidWithZero-to_monoid, MulZeroClass-to_zero, mul-zero
-from mathlib.Algebra.GroupWithZero.Nat use Nat-monoid_with_zero, Nat-mul_zero_class
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Order.Group.Nat use
-    Nat-canonically_ordered_add, Nat-is_ordered_add_monoid, Nat-is_ordered_cancel_add_monoid,
-    Nat-ordered_sub
-from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, pow-pos, pow_right_mono₀
-from mathlib.Algebra.Order.GroupWithZero.Canonical use
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
-    LinearOrderedCommMonoidWithZero-to_is_ordered_monoid,
-    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono
-from mathlib.Algebra.Order.IsBotOne use ne-zero_of_lt, pos_iff_ne-zero, zero-le
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use
-    CanonicallyOrderedAdd-to_exists_add_of_le, is_bot_zero_class
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedCancelAddMonoid-to_add_left_reflect_le, IsOrderedMonoid-to_mul_right_mono
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    Nat-mul_left_mono, is_right_cancel_add_of_add_right_reflect_le, le-mul_of_one-le_right',
-    mul-le-mul'
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono-to_add_left_reflect_lt, IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
-    add_right_reflect_le_of_add_left_reflect_le
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing-to_is_ordered_ring
-from mathlib.Algebra.Order.Ring.Nat use
-    Nat-is_strict_ordered_ring, Nat-linear_ordered_comm_monoid_with_zero
-from mathlib.Algebra.Order.Sub.Basic use tsub-le_self, zero-tsub
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class
-from mathlib.Algebra.Ring.Nat use Nat-add_comm_monoid_with_one, Nat-non_assoc_semiring, Nat-semiring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
+from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
+from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
+from mathlib.Algebra.CharP.Lemmas use add-pow-eq-mul-pow-add-pow-div-char
+from mathlib.Algebra.GcdMonoid.Basic use normalized_gcd_monoid_of_strong
+from mathlib.Algebra.GcdMonoid.Nat use Nat-strong_normalized_gcd_monoid
+from mathlib.Algebra.IsPrimePow use IsPrimePow
+use mathlib.Algebra.IsPrimePow.IsPrimePow
+from mathlib.Algebra.Order.AddGroupWithTop use
+    LinearOrderedAddCommMonoidWithTop-to_add_comm_monoid,
+    LinearOrderedAddCommMonoidWithTop-to_is_ordered_add_monoid
+use mathlib.Algebra.Order.IsBotOne.NeZero
+from mathlib.Base.Codes use V⁰-coded, ℕ_coded
+from mathlib.Base.Data use Bool-coded
 from mathlib.Base.Notation use
     Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded, ◌≢◌
 from mathlib.Base.Rat.Fraction use Frac-coded
 from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere, nat_ops
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Logic.Basic use em', eq-or-ne
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Core.Prelude use Nat-dec_le, Nat-decidable_eq, Nat-has_mod, Or-decidable, ◌⊆◌
-from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign, Finset-partial_order, Finset-set_like
-from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
-from mathlib.Data.Finsupp.Defs use Finsupp-fun_like-coe
-from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-partial_order, Nat-preorder
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Order.Basic use eq-or-lt_of_le
-from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use LinearOrder-to_partial_order, le_of_not-gt, lt-or-ge, not-lt
-from mathlib.Order.Defs.PartialOrder use
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, le_antisymm, le_of_lt, le_refl,
-    le_trans, lt_of_le_of_lt, lt_of_le_of_ne, ne_of_gt
-from mathlib.Order.Disjoint use Disjoint
+from mathlib.Base.Solve use Below-encodes, Below-mere
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Basic.Unique.Unique
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Grind.Ordered.Int use Grind-lawful_order_lt_int, Grind-ordered_ring_int
+from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
+from mathlib.Core.GrindInstances.Ring.Int use Grind-comm_ring_int
+from mathlib.Data.ENat.Basic use ENat-has_lt, ENat-preorder, ENat-zero_le_one_class
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+from mathlib.Data.ENat.Monoid use
+    ENat-add_monoid_with_one, ENat-char_zero, ENat-linear_ordered_add_comm_monoid_with_top
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Data.Int.ModEq use Int-ModEq-is_equiv, ◌≡zmod⟨◌⟩◌
+from mathlib.Data.Int.Order.Basic use Int-preorder
+from mathlib.Data.Nat.Choose.Sum use add-pow
+from mathlib.Data.Nat.ModEq use ◌≡mod⟨◌⟩◌
+from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
+from mathlib.Data.ZMod.Basic use ZMod-char_p
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-comm_ring
 from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
-from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Order.Nat use Nat-no_max_order, Nat-order_bot
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
+from mathlib.Prelude.Algebra use
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMagma-to_add,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
+    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddLeftMono-to_add_left_reflect_lt, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one, AddZero-to_add, AddZeroClass-to_add_zero,
+    CanonicallyOrderedAdd-to_exists_add_of_le, CommMagma-to_mul,
+    CommMonoidWithZero-to_monoid_with_zero, CommRing-to_comm_semiring,
+    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
+    CommSemigroup-to_comm_magma, CommSemiring-to_comm_monoid,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_add,
+    Distrib-to_mul, Fin-inhabited, Int-char_zero, Int-comm_monoid, Int-comm_ring,
+    Int-comm_semigroup, Int-comm_semiring, Int-dec_le, Int-has_add, Int-has_int_cast, Int-has_le,
+    Int-has_lt, Int-has_mul, Int-has_nat_cast, Int-has_neg, Int-nat_pow, Int-ring, Int-semigroup,
+    Int-semiring, IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt,
+    IsOrderedAddMonoid-to_add_left_mono, IsStrictOrderedRing-no_zero_divisors,
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class, Monoid-to_npow, Monoid-to_semigroup,
+    MonoidWithZero-to_semigroup_with_zero, MulOne-to_mul, MulOneClass-to_mul_one,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-add_cancel_comm_monoid,
+    Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-add_monoid, Nat-canonically_ordered_add,
+    Nat-comm_monoid, Nat-comm_monoid_with_zero, Nat-comm_semiring, Nat-has_add, Nat-has_div,
+    Nat-has_dvd, Nat-has_le, Nat-has_lt, Nat-has_mul, Nat-has_one, Nat-has_sub,
+    Nat-is_cancel_mul_zero, Nat-is_ordered_add_monoid, Nat-is_strict_ordered_ring,
+    Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid, Nat-monoid_with_zero, Nat-mul_one_class,
+    Nat-mul_zero_class, Nat-semigroup, Nat-semiring, NeZero-of_gt',
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_semigroup_with_zero, Polynomial-coded, Polynomial-comm_ring,
+    Polynomial-comm_semiring, Polynomial-has_add, Polynomial-has_mul, Polynomial-has_one,
+    Polynomial-semiring, Ring-to_add_group_with_one, RingHom-coded, RingHom-fun_like,
+    RingHom-fun_like-coe, RingHom-ring_hom_class, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    add_right_reflect_le_of_add_left_reflect_le, distrib_of_semiring,
+    is_reduced_of_no_zero_divisors, is_right_cancel_add_of_add_right_reflect_le, ite-mul,
+    mul-mul-mul_comm, mul-one, mul_assoc, mul_comm, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, one-mul, one-pow, pow-add, pow-mul, pow-ne-zero, pow-one,
+    pow-succ, pow-zero, semigroup_dvd, zero-mul, ℕ↑, ∏∈, ∑∈, 𝐗, #◌, ↑ℤ◌, ∣◌∣, ◌[X]
 from mathlib.Prelude.Base use
     Add-coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
     Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, SameCode-refl, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, ap, ap₂, by_em, dec, enc, fun_ext⁻, le_of_le_of_eq, obtain, or_elim,
-    refl, suc, sym, zero, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ,
-    ℚ_coded, ℤ_coded, →_encodes, ↔_mp, ∃, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere,
-    ⊥_encodes, ⊥_mere, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌,
-    ◌∨ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
+    Zero-coded, absurd', ap, by_em, dec, enc, obtain, out_eq, out_ex, refl, subst, subst⁻¹, suc,
+    suppose_not, sym, via, witness₂, zero, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded,
+    Ω_coded, ℕ, ℕ#, ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes,
+    ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ↥◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈◌, ◌∙◌,
+    ◌∣ᵖ◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice,
+    DistribLattice-to_lattice, Fact, Finset-Subtype-fintype, Finset-set_like,
+    Finset-unique_subtype_mem_singleton, Finsupp-fun_like-coe, IsEquiv-to_is_preorder,
+    IsPreorder-to_is_trans, Lattice-to_semilattice_inf, Le-le-refl, Nat-decidable_eq, Nat-has_mod,
+    Nat-linear_order, Nat-nat_pow, Nat-partial_order, Nat-preorder, PartialOrder-to_preorder,
+    Preorder-to_le, Preorder-to_lt, Prod-decidable_eq, SemilatticeInf-to_partial_order,
+    SetLike-has_membership, Subtype-coded, default, distrib_lattice_of_linear_order, has_pow_nat,
+    if_congr, is_preorder, ite-eq_left, ite-eq_right, lt_of_le_of_lt, nonempty_of_inhabited, not-le,
+    not-lt, true-and, if◌then◌else◌, （◌，◌）, ｛◌｝ᶠ
+from mathlib.RingTheory.Multiplicity use
+    emultiplicity, emultiplicity-lt_iff_not-dvd, multiplicity, multiplicity-eq_of_dvd_of_not-dvd,
+    multiplicity-pow_self_of_Prime, pow-multiplicity-dvd
+use mathlib.RingTheory.Multiplicity.FiniteMultiplicity
+from mathlib.RingTheory.Polynomial.Basic use Polynomial-char_p_semiring
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-from std.Logic use ◌≢◌
 mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-subset, sum-add_distrib, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
-  pub from mathlib.Algebra.BigOperators.Intervals.Finset use
-      prod-Ico-id-eq-factorial, sum-Ico-add', sum-Ico-succ-top, sum-Ico_consecutive
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum_boole
-  pub from mathlib.Data.Finset.Basic.Finset use filter-union_right
-  pub from mathlib.Data.Finset.Card.Finset use
-      card, card-eq-zero, card-filter-le, card-union_of_Disjoint
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-right
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter-eq-empty_iff, mem-filter
+      prod-range-succ, prod-singleton, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-range-zero
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-product'
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use prod-nat_cast, sum-mul-sum
+  pub from mathlib.Algebra.GcdMonoid.Finset.Finset use dvd-gcd_iff, gcd, gcd-ne-zero_iff
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
+  pub from mathlib.Data.Finset.Defs.Finset use set_like-sort
+  pub from mathlib.Data.Finset.Insert.Finset use eq-singleton_iff_unique_mem
+  pub from mathlib.Data.Finset.Prod.Finset use mem-product
   pub from mathlib.Data.Finset.Range.Finset use mem-range, range
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ico, mem-Ico
-mod Finsupp where
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_apply, coe-add
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use coe-zero, mem-support_iff
-  pub from mathlib.Data.Finsupp.Order.Finsupp use coe-tsub
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc, mem-Icc, mem-Iccᵖ
 
-pub mod Nat where
+mod Int where
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.ModEq.Int use nat_cast-ModEq_iff
+
+  pub mod ModEq where
+    pub from mathlib.Data.Int.ModEq.Int.ModEq use mul, refl, symm, trans
+
+mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use
-      add_comm, add_right_cancel, le-add_left, lt-succ_iff, lt-succ_of_lt, lt_of_succ-lt,
-      pos_of_ne-zero, sub-add_cancel, succ-le_of_lt, succ-ne-zero, zero-ne-add-one
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-add-mod, mod-eq_of_lt, zero-div
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_iff_mod-eq-zero
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      add-sub_cancel_right, mul-ne-zero, ne-zero_of_mul-ne-zero_right, not-dvd_of_lt_of_lt-mul-succ,
-      one-le-div_iff, pow-lt-pow-succ
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, lt-add-one, lt-succ_self, zero-lt-succ
-  pub from mathlib.Algebra.Order.Ring.GeomSum.Nat use geom_sum-Ico-le
-  pub from mathlib.Core.Data.Nat.Div.Lemmas.Nat use add-div, succ-div
-  pub from mathlib.Core.Prelude.Nat use mod-lt
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-id
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use
-      add-one-mul-choose-eq, choose, choose-eq-factorial-div-factorial, choose-eq-zero_of_lt,
-      choose-mul-factorial-mul-factorial, choose-ne-zero, choose-pos,
-      factorial-mul-factorial-dvd-factorial
-  pub from mathlib.Data.Nat.Digits.Defs.Nat use digits
-  pub from mathlib.Data.Nat.Digits.Lemmas.Nat use sub-one-mul-sum-log-div-pow-eq-sub-sum-digits
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero, factorial-pos, factorial-succ
-  pub from mathlib.Data.Nat.Factorization.Basic.Nat use
-      factorization-div, factorization-eq-card-pow-dvd_of_lt, factorization-eq-zero_of_lt,
-      factorization-pow_self, factorization-prod_apply
-  pub from mathlib.Data.Nat.Factorization.Defs.Nat use
-      factorization-eq-zero_of_not-Prime, factorization-eq-zero_of_not-dvd, factorization-mul,
-      factorization-one, factorization-zero, prod-factorization-pow-eq_self
-  pub from mathlib.Data.Nat.Log.Nat use
-      log, log-lt_of_lt-pow, log-pow, log-zero_right, log_mono_right, lt-pow_of_log-lt,
-      pow-le_of_le-log
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime, Primeᵖ
-  pub from mathlib.Order.Interval.Finset.Nat.Nat use Ico-zero-eq-range, card-Ico
+      le-sub-one_of_lt, le-zero, lt-succ_iff, pow-le-pow_right, sub-one-lt_of_lt, zero-lt_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatDiv use
+      add-mul-div_left, add-mul-mod_self_left, div-div-eq-div-mul, div-eq_of_lt, div-one,
+      mod-add-div, mod-eq_of_lt, mul-div_right, mul-mod_right
+  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_iff_mod-eq-zero, le_of_dvd, mul-dvd-mul_left
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le-pow, pow-lt-pow_of_lt, pow-succ'
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_div, has_mul, sub-le
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-prod
+  pub from mathlib.Core.Prelude.Nat use has_mod, mod-lt
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose-eq-zero_of_lt, choose-one_right
+  pub from mathlib.Data.Nat.Factorization.Basic.Nat use prod-prime_factors-coe-pow-factorization
+  pub from mathlib.Data.Nat.Factorization.Defs.Nat use factorization, multiplicity-eq-factorization
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use
+      Primeᵖ, exists_Prime-and-dvd, min_fac, min_fac-Prime_iff, min_fac-dvd, min_fac-pos
+  pub from mathlib.Data.Nat.PrimeFin.Nat use mem-prime_factors, prime_factors
+  pub from mathlib.RingTheory.Multiplicity.Nat use FiniteMultiplicity-iff
   unfoldable pub from mathlib.Base.Nat.Nat use pow
-  unfoldable pub from mathlib.Data.Nat.Choose.Central.Nat use central_binom
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
-  unfoldable pub from mathlib.Data.Nat.Factorization.Defs.Nat use factorization
+  unfoldable pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
+
+  pub mod ModEq where
+    pub from mathlib.Data.Nat.ModEq.Nat.ModEq use «unfold», zero_iff_dvd
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Factorization.Basic.Nat.Prime use factorization_self
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use one-lt, pos, two-le
+    pub from mathlib.Data.Nat.Multiplicity.Nat.Prime use
+        dvd-choose-pow, emultiplicity-choose-Prime-pow
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_of_dvd-pow
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use
+        dvd-Prime_iff_eq, iff, ne-one, ne-zero, one-lt, pos
+    pub from mathlib.Data.Nat.PrimeFin.Nat.Prime use mem-prime_factors
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use
+      coeff-X-add-one-pow, coeff-X-pow, coeff-mul-nat_cast, finset_sum-coeff
 
-mod Root where
-  pub from mathlib.Algebra.Group.Semigroup use add_comm
+mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use int_cast-eq-int_cast_iff
+  pub from mathlib.Data.ZMod.Defs.ZMod use comm_ring
 
-pub mod Nat where
-  -- **Legendre's Theorem**
-  --
-  -- The multiplicity of a prime in `n !` is the sum of the quotients `n / p ^ i`. This sum is
-  -- expressed over the finset `Ico 1 b` where `b` is any bound greater than `log p n`.
-  pub factorization-factorial : {p : ℕ} (hp : Prime p) {n b : ℕ}
-      → log p n < b
-      → ⟦ factorization (n !) ⟧ p ≡ ∑∈ (Finset.Ico 1 b) λ i. n / p ^ i
-  unfolding factorial pow
-  factorization-factorial {p} hp {n} {b} h = go n h
+pub mod Choose where
+  mod _ {n k p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+    -- For primes `p`, `Nat.choose n k` is congruent to
+    -- `Nat.choose (n % p) (k % p) * Nat.choose (n / p) (k / p)` modulo `p`. Also see
+    -- `Choose.choose-ModEq-choose-mod-mul-choose-div_nat` for the version with congruence of
+    -- natural numbers.
+    pub choose-ModEq-choose-mod-mul-choose-div :
+        ↑ℤ (Nat.choose n k)
+        ≡zmod⟨ ↑ℤ p ⟩ ↑ℤ (Nat.choose (n % p) (k % p)) * ↑ℤ (Nat.choose (n / p) (k / p))
+    choose-ModEq-choose-mod-mul-choose-div =
+        (ZMod.int_cast-eq-int_cast_iff _ _ p).0
+          (simp (Int.cast-mul {α = ZMod p}, Int.cast-nat_cast {R = ZMod p}) main)
+      where
+        ppos : 0 < p
+        ppos = Nat.Prime.pos hp.out'
+
+        gt : {a b : ℕ} → ¬ (a < b + 1) → b < a
+        gt h = not-le.0 λ hle. h (Nat.lt-succ_iff.1 hle)
+
+        expand : (x : ZMod p [X]) (a : ℕ)
+            → (x + 𝟙) ^ a ≡ ∑∈ (Finset.range (a + 1)) λ i. x ^ i * ℕ↑ (Nat.choose a i)
+        expand x a = rw (add-pow x 𝟙 a) (simp (one-pow {M = ZMod p [X]}, mul-one {M = ZMod p [X]}))
+
+        term : (i j : ℕ)
+            → Path
+                (ZMod p [X])
+                (𝐗 ^ i * ℕ↑ (Nat.choose (n % p) i) * ((𝐗 ^ p) ^ j * ℕ↑ (Nat.choose (n / p) j)))
+                (𝐗 ^ (i + p * j) * ℕ↑ (Nat.choose (n % p) i * Nat.choose (n / p) j))
+        term i j =
+            rw (pow-add {M = ZMod p [X]} 𝐗 i (p * j), pow-mul {M = ZMod p [X]} 𝐗 p j,
+                Nat.cast-mul {α = ZMod p [X]} (Nat.choose (n % p) i) (Nat.choose (n / p) j))
+              (mul-mul-mul_comm _ _ _ _)
+
+        prod : Path (ZMod p [X]) ((𝐗 + 𝟙) ^ (n % p) * (𝐗 ^ p + 𝟙) ^ (n / p)) (
+            ∑∈
+              (Finset.range (n % p + 1) ×ˢᶠ Finset.range (n / p + 1))
+              λ x. 𝐗 ^ (x.0 + p * x.1) * ℕ↑ (Nat.choose (n % p) x.0 * Nat.choose (n / p) x.1))
+        prod =
+            rw (expand 𝐗 (n % p), expand (𝐗 ^ p) (n / p), Finset.sum-mul-sum,
+                Finset.sum-product' _ _
+                  λ i j. 𝐗 ^ (i + p * j) * ℕ↑ (Nat.choose (n % p) i * Nat.choose (n / p) j))
+              (Finset.sum_congr refl λ i _. Finset.sum_congr refl λ j _. term i j)
+
+        lt0 : (x : ℕ × ℕ) → x ∈ Finset.range (n % p + 1) ×ˢᶠ Finset.range (n / p + 1) → x.0 < p
+        lt0 x hx =
+            lt_of_le_of_lt (Nat.lt-succ_iff.0 (Finset.mem-range.0 (Finset.mem-product.0 hx).0))
+              (Nat.mod-lt n ppos)
+
+        fwd : (x : ℕ × ℕ)
+            → x ∈ Finset.range (n % p + 1) ×ˢᶠ Finset.range (n / p + 1)
+            → k ≡ x.0 + p * x.1
+            → Path (ℕ × ℕ) (k % p, k / p) x
+        fwd x hx h =
+            let e0 : k % p ≡ x.0 = rw (h, Nat.add-mul-mod_self_left, Nat.mod-eq_of_lt (lt0 x hx)) in
+            let e1 : k / p ≡ x.1 =
+              rw (h, Nat.add-mul-div_left x.0 x.1 ppos, Nat.div-eq_of_lt (lt0 x hx))
+                (omega nat_arith) in
+            rw (e0, e1)
+
+        bwd : (x : ℕ × ℕ) → Path (ℕ × ℕ) (k % p, k / p) x → k ≡ x.0 + p * x.1
+        bwd x e = rw (← e) (sym (Nat.mod-add-div k p))
+
+        hiff : (x : ℕ × ℕ)
+            → x ∈ Finset.range (n % p + 1) ×ˢᶠ Finset.range (n / p + 1)
+            → El (k ≡ᵖ x.0 + p * x.1) ↔ El ((k % p, k / p) ≡ᵖ x)
+        hiff x hx = (λ h. enc (fwd x hx (dec h)), λ h. enc (bwd x (dec h)))
+
+        step : (x : ℕ × ℕ)
+            → x ∈ Finset.range (n % p + 1) ×ˢᶠ Finset.range (n / p + 1)
+            → Path
+                (ZMod p)
+                (⟦ Polynomial.coeff {R = ZMod p}
+                    (𝐗 ^ (x.0 + p * x.1) * ℕ↑ (Nat.choose (n % p) x.0 * Nat.choose (n / p) x.1)) ⟧
+                  k)
+                (if (k % p, k / p) ≡ᵖ x
+                  then ℕ↑ (Nat.choose (n % p) x.0 * Nat.choose (n / p) x.1)
+                  else 𝟘)
+        step x hx =
+            rw (Polynomial.coeff-mul-nat_cast, Polynomial.coeff-X-pow, ite-mul {α = ZMod p},
+                one-mul {M = ZMod p}, zero-mul {M₀ = ZMod p})
+              (if_congr (hiff x hx) refl refl)
+
+        zeroprod :
+            ¬ (
+              ◌∈◌ {α = ℕ × ℕ}
+                (k % p, k / p)
+                (Finset.range (n % p + 1) ×ˢᶠ Finset.range (n / p + 1)))
+            → Nat.choose (n % p) (k % p) * Nat.choose (n / p) (k / p) ≡ 0
+        zeroprod h =
+            by_em (k % p < n % p + 1)
+              (λ h1.
+                by_em (k / p < n / p + 1)
+                  (λ h2.
+                    absurd' (Finset.mem-product.1 (Finset.mem-range.1 h1, Finset.mem-range.1 h2))
+                      (enc h))
+                  λ h2. rw (Nat.choose-eq-zero_of_lt (gt h2)) (omega nat_arith))
+              λ h1. rw (Nat.choose-eq-zero_of_lt (gt h1)) (omega nat_arith)
+
+        main :
+            Path
+              (ZMod p)
+              (ℕ↑ (Nat.choose n k))
+              (ℕ↑ (Nat.choose (n % p) (k % p)) * ℕ↑ (Nat.choose (n / p) (k / p)))
+        main =
+            rw (← Polynomial.coeff-X-add-one-pow (ZMod p) n k,
+                add-pow-eq-mul-pow-add-pow-div-char {R = ZMod p [X]} 𝐗 𝟙 p n,
+                one-pow {M = ZMod p [X]} p, prod, Polynomial.finset_sum-coeff,
+                Finset.sum_congr refl step, Finset.sum-ite-eq _ （ k % p ， k / p ） _)
+              (by_em
+                (◌∈◌ {α = ℕ × ℕ} (k % p, k / p)
+                  (Finset.range (n % p + 1) ×ˢᶠ Finset.range (n / p + 1)))
+                (λ h. rw (ite-eq_left h, Nat.cast-mul))
+                λ h. rw (ite-eq_right h, ← Nat.cast-mul, zeroprod h, Nat.cast-zero))
+
+    -- For primes `p`, `Nat.choose n k` is congruent to
+    -- `Nat.choose (n % p) (k % p) * Nat.choose (n / p) (k / p)` modulo `p`. Also see
+    -- `choose-ModEq-choose-mod-mul-choose-div` for the version with congruence of integers.
+    pub choose-ModEq-choose-mod-mul-choose-div_nat :
+        Nat.choose n k ≡mod⟨ p ⟩ Nat.choose (n % p) (k % p) * Nat.choose (n / p) (k / p)
+    choose-ModEq-choose-mod-mul-choose-div_nat = Int.nat_cast-ModEq_iff.0 (
+        rw (Nat.cast-mul (Nat.choose (n % p) (k % p)) (Nat.choose (n / p) (k / p)))
+          choose-ModEq-choose-mod-mul-choose-div)
+
+  -- For primes `p`, `choose n k` is congruent to the product of
+  -- `Nat.choose (n / p ^ i % p) (k / p ^ i % p)` over i < a, multiplied by
+  -- `Nat.choose (n / p ^ a) (k / p ^ a)`, modulo `p`.
+  pub choose-ModEq-choose-mul-prod-range-choose : {n k p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (a : ℕ)
+      → ↑ℤ (Nat.choose n k)
+        ≡zmod⟨ ↑ℤ p ⟩
+          ↑ℤ (Nat.choose (n / p ^ a) (k / p ^ a))
+          * ↑ℤ (∏∈ (Finset.range a) λ i. Nat.choose (n / p ^ i % p) (k / p ^ i % p))
+  unfolding Nat.pow
+  choose-ModEq-choose-mul-prod-range-choose {n} {k} {p} zero =
+      rw (Finset.prod-range-zero, Nat.cast-one {R = ℤ},
+          mul-one (ℕ↑ {R = ℤ} (Nat.choose (n / ◌^◌ {β = ℕ} p 0) (k / ◌^◌ {β = ℕ} p 0))),
+          Nat.div-one n, Nat.div-one k)
+        (Int.ModEq.refl _)
+  choose-ModEq-choose-mul-prod-range-choose {n} {k} {p} (suc a) =
+      Int.ModEq.trans (choose-ModEq-choose-mul-prod-range-choose a) (
+        subst
+          (λ x.
+            ℕ↑ {R = ℤ} (Nat.choose (n / p ^ a) (k / p ^ a)) * ℕ↑ (∏∈ (Finset.range a) f)
+            ≡zmod⟨ ℕ↑ p ⟩ x)
+          e (Int.ModEq.mul h (Int.ModEq.refl _)))
     where
-      R : (m : ℕ)
-          → ∑∈ (Finset.Ico 1 b) (λ i. (m + 1) / p ^ i)
-            ≡ ∑∈ (Finset.Ico 1 b) (λ i. m / p ^ i)
-              + Finset.card (Finset.filter (λ i. p ^ i ∣ᵖ m + 1) (Finset.Ico 1 b))
-      R m =
-          Finset.sum_congr refl (λ i _. succ-div)
-          ∙ Finset.sum-add_distrib
-          ∙ ap (λ s. ∑∈ (Finset.Ico 1 b) (λ i. m / p ^ i) + s)
-              (Finset.sum_boole (λ i. p ^ i ∣ᵖ m + 1) (Finset.Ico 1 b) ∙ cast-id _)
+      f : ℕ → ℕ
+      f i = Nat.choose (n / p ^ i % p) (k / p ^ i % p)
 
-      go : (m : ℕ) → log p m < b → ⟦ factorization (m !) ⟧ p ≡ ∑∈ (Finset.Ico 1 b) λ i. m / p ^ i
-      go zero _ =
-          let e : ⟦ factorization 1 ⟧ p ≡ 0 = factorization-pow_self hp in
-          e ∙ sym (Finset.sum_congr refl (λ i _. zero-div _) ∙ Finset.sum-const-zero)
-      go (suc m) hm =
-          ap (λ f. ⟦ f ⟧ p) (factorization-mul (Ne.symm (zero-ne-add-one m)) (factorial-ne-zero m))
-          ∙ fun_ext⁻ (Finsupp.coe-add (factorization (m + 1)) (factorization (m !))) p
-          ∙ Pi.add_apply ⟦ factorization (m + 1) ⟧ ⟦ factorization (m !) ⟧ p
-          ∙ ap₂ ◌+◌
-              (factorization-eq-card-pow-dvd_of_lt hp (zero-lt-succ m)
-                (lt-pow_of_log-lt (Prime.one-lt hp) hm))
-              (go m (lt_of_le_of_lt (log_mono_right (le-succ m)) hm))
-          ∙ add_comm (Finset.card (Finset.filter (λ i. p ^ i ∣ᵖ m + 1) (Finset.Ico 1 b)))
-              (∑∈ (Finset.Ico 1 b) λ i. m / p ^ i)
-          ∙ sym (R m)
+      e :
+          ℕ↑ {R = ℤ} (Nat.choose (n / p ^ suc a) (k / p ^ suc a))
+            * ℕ↑ (f a)
+            * ℕ↑ (∏∈ (Finset.range a) f)
+          ≡ ℕ↑ (Nat.choose (n / p ^ suc a) (k / p ^ suc a)) * ℕ↑ (∏∈ (Finset.range (a + 1)) f)
+      e =
+          mul_assoc _ _ _
+          ∙ ap (ℕ↑ {R = ℤ} (Nat.choose (n / p ^ suc a) (k / p ^ suc a)) *◌)
+              (sym (ap (ℕ↑ {R = ℤ}) (Finset.prod-range-succ f a) ∙ Nat.cast-mul _ _ ∙ mul_comm _ _))
 
-  -- For a prime number `p`, taking `(p - 1)` times the factorization of `p` in `n !` equals `n`
-  -- minus the sum of base `p` digits of `n`.
-  pub sub-one-mul-factorization-factorial :
-      {n p : ℕ} (hp : Prime p) → (p - 1) * ⟦ factorization (n !) ⟧ p ≡ n - List.sum (digits p n)
-  sub-one-mul-factorization-factorial {n} {p} hp =
-      rw (factorization-factorial hp (lt-succ_of_lt (lt-add-one (log p n))),
-          ← Finset.sum-Ico-add' (λ i. n / p ^ i) 0 (suc (log p n)) 1, Ico-zero-eq-range)
-        (sub-one-mul-sum-log-div-pow-eq-sub-sum-digits n)
+      h :
+          ℕ↑ (Nat.choose (n / p ^ a) (k / p ^ a))
+          ≡zmod⟨ ℕ↑ p ⟩ ℕ↑ (Nat.choose (n / p ^ suc a) (k / p ^ suc a)) * ℕ↑ (f a)
+      h =
+          rw (pow-succ p a, ← Nat.div-div-eq-div-mul, ← Nat.div-div-eq-div-mul,
+              mul_comm (ℕ↑ {R = ℤ} (Nat.choose (n / p ^ a / p) (k / p ^ a / p))))
+            (choose-ModEq-choose-mod-mul-choose-div {n = n / p ^ a} {k = k / p ^ a})
 
-  -- The factorization of `p` in `(p * (n + 1)) !` is one more than the sum of the factorizations of
-  -- `p` in `(p * n) !` and `n + 1`.
-  pub factorization-factorial-mul-succ : {n p : ℕ} (hp : Prime p)
-      → ⟦ factorization ((p * (n + 1)) !) ⟧ p
-        ≡ ⟦ factorization ((p * n) !) ⟧ p + ⟦ factorization (n + 1) ⟧ p + 1
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  factorization-factorial-mul-succ {n} {p} hp =
-      let h0 : 2 ≤ p = Prime.two-le hp in
-      let h1 : 1 ≤ p * n + 1 = le-add_left 1 (p * n) in
-      let h2 : p * n + 1 ≤ p * (n + 1) = simp nat_ops (omega only (nat_arith, h0)) in
-      let h3 : p * n + 1 ≤ p * (n + 1) + 1 = simp nat_ops (omega only nat_arith) in
-      let h4 : (m : ℕ) → m ∈ Finset.Ico (p * n + 1) (p * (n + 1)) → ⟦ factorization m ⟧ p ≡ 0 =
-        λ _ hm.
-          factorization-eq-zero_of_not-dvd
-            (not-dvd_of_lt_of_lt-mul-succ (Finset.mem-Ico.0 hm).0 (Finset.mem-Ico.0 hm).1) in
-      rw (← Finset.prod-Ico-id-eq-factorial (p * (n + 1)),
-        factorization-prod_apply {α = ℕ} λ _ hx. ne-zero_of_lt (↔_mp Finset.mem-Ico hx).0,
-        ← Finset.sum-Ico_consecutive {M = ℕ} _ h1 h3,
-        Finset.sum-Ico-succ-top {M = ℕ} h2 λ x. ⟦ factorization x ⟧ p,
-        ← Finset.prod-Ico-id-eq-factorial,
-        factorization-prod_apply {α = ℕ} λ _ hx. ne-zero_of_lt (↔_mp Finset.mem-Ico hx).0,
-        factorization-mul (ne-zero_of_lt h0) (Ne.symm (zero-ne-add-one n)),
-        Finsupp.coe-add (factorization p) (factorization (n + 1)), Prime.factorization_self hp,
-        Finset.sum_congr (refl) h4, Finset.sum-const-zero, zero-add {M = ℕ} _,
-        Root.add_comm {G = ℕ} 1 (⟦ factorization (n + 1) ⟧ p))
+  mod _ {n k p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {a : ℕ} (ha₁ : n < p ^ a) (ha₂ : k < p ^ a) where
+    -- **Lucas's Theorem**: For primes `p`, `choose n k` is congruent to the product of
+    -- `Nat.choose (n / p ^ i % p) (k / p ^ i % p)` over `i` modulo `p`.
+    pub choose-ModEq-prod-range-choose :
+        ↑ℤ (Nat.choose n k)
+        ≡zmod⟨ ↑ℤ p ⟩ ∏∈ (Finset.range a) λ i. ↑ℤ (Nat.choose (n / p ^ i % p) (k / p ^ i % p))
+    unfolding Nat.choose
+    choose-ModEq-prod-range-choose =
+        Int.ModEq.trans (choose-ModEq-choose-mul-prod-range-choose {k = k} a) (
+          rw (Nat.div-eq_of_lt ha₁, Nat.div-eq_of_lt ha₂, Nat.cast-one {R = ℤ}, one-mul {M = ℤ},
+              Nat.cast-prod {R = ℤ} {ι = ℕ})
+            (Int.ModEq.refl _))
 
-  -- The factorization of `p` in `(p * n) !` is `n` more than that of `n !`.
-  pub factorization-factorial-mul :
-      {n p : ℕ} (hp : Prime p) → ⟦ factorization ((p * n) !) ⟧ p ≡ ⟦ factorization (n !) ⟧ p + n
-  unfolding factorial
-  factorization-factorial-mul {n = zero} {p} hp = rw (mul-zero p) refl
-  factorization-factorial-mul {n = suc m} hp =
-      let e : (m + 1) ! ≡ (m + 1) * m ! = refl in
-      rw (factorization-factorial-mul-succ {n = m} hp, factorization-factorial-mul {n = m} hp, e,
-          factorization-mul (Ne.symm (zero-ne-add-one m)) (factorial-ne-zero m))
-        (grind (Finsupp.add_apply, nat_arith))
+    -- **Lucas's Theorem**: For primes `p`, `choose n k` is congruent to the product of
+    -- `Nat.choose (n / p ^ i % p) (k / p ^ i % p)` over `i` modulo `p`.
+    pub choose-ModEq-prod-range-choose_nat :
+        Nat.choose n k ≡mod⟨ p ⟩ ∏∈ (Finset.range a) λ i. Nat.choose (n / p ^ i % p) (k / p ^ i % p)
+    choose-ModEq-prod-range-choose_nat =
+        Int.nat_cast-ModEq_iff.0 (rw Finset.prod-nat_cast choose-ModEq-prod-range-choose)
 
-  pub factorization-factorial-le-div-pred :
-      {p : ℕ} (hp : Prime p) (n : ℕ) → ⟦ factorization (n !) ⟧ p ≤ n / (p - 1)
-  factorization-factorial-le-div-pred {p} hp n =
-      rw (factorization-factorial hp (lt-add-one (log p n))) (geom_sum-Ico-le (Prime.two-le hp) n _)
+    pub lucas_theorem :
+        ↑ℤ (Nat.choose n k)
+        ≡zmod⟨ ↑ℤ p ⟩ ∏∈ (Finset.range a) λ i. ↑ℤ (Nat.choose (n / p ^ i % p) (k / p ^ i % p))
+    lucas_theorem = choose-ModEq-prod-range-choose
 
-  pub multiplicity-choose_aux : {p n b k : ℕ} (hp : Prime p) (hkn : k ≤ n)
-      → ∑∈ (Finset.Ico 1 b) (λ i. n / p ^ i)
-        ≡ ∑∈ (Finset.Ico 1 b) (λ i. k / p ^ i)
-          + ∑∈ (Finset.Ico 1 b) (λ i. (n - k) / p ^ i)
-          + ♯ (Finset.filter (λ i. p ^ i ≤ᵖ k % p ^ i + (n - k) % p ^ i) (Finset.Ico 1 b))
-  multiplicity-choose_aux {p} {b} hp hkn =
-      ap (λ m. ∑∈ (Finset.Ico 1 b) λ i. m / p ^ i) (sym (add-tsub_cancel_of_le hkn))
-      ∙ Finset.sum_congr refl (λ i _. add-div (pow-pos (Prime.pos hp) i))
-      ∙ Finset.sum-add_distrib
-      ∙ ap₂ ◌+◌ Finset.sum-add_distrib (Finset.sum_boole _ _ ∙ cast-id _)
+    pub lucas_theorem_nat :
+        Nat.choose n k ≡mod⟨ p ⟩ ∏∈ (Finset.range a) λ i. Nat.choose (n / p ^ i % p) (k / p ^ i % p)
+    lucas_theorem_nat = choose-ModEq-prod-range-choose_nat
 
-  -- The factorization of `p` in `choose (n + k) k` is the number of carries when `k` and `n` are
-  -- added in base `p`. The set is expressed by filtering `Ico 1 b` where `b` is any bound greater
-  -- than `log p (n + k)`.
-  pub factorization-choose' : {p n k b : ℕ} (hp : Prime p) (hnb : log p (n + k) < b)
-      → ⟦ factorization (choose (n + k) k) ⟧ p
-        ≡ ♯ (Finset.filter (λ i. p ^ i ≤ᵖ k % p ^ i + n % p ^ i) (Finset.Ico 1 b))
-  factorization-choose' {p} {n} {k} {b} hp hnb =
-      let e : n + k - k ≡ n = omega nat_arith in
-      let h2 = rw e at (choose-mul-factorial-mul-factorial (le-add_left k n)) in
-      let a = rw e at (multiplicity-choose_aux {b = b} hp (le-add_left k n)) in
-      let s1 : ⟦ factorization (choose (n + k) k * (k ! * n !)) ⟧ p
-          ≡ ⟦ factorization (choose (n + k) k) ⟧ p + ⟦ factorization (k ! * n !) ⟧ p =
-        rw
-          (factorization-mul (ne_of_gt (choose-pos (le-add_left k n)))
-              (ne_of_gt (mul-pos (factorial-pos k) (factorial-pos n))),
-            Finsupp.coe-add, Pi.add_apply {ι = ℕ} {M = λ x. ℕ}) in
-      let s2 : ⟦ factorization (k ! * n !) ⟧ p
-          ≡ ⟦ factorization (k !) ⟧ p + ⟦ factorization (n !) ⟧ p =
-        rw (factorization-mul (factorial-ne-zero k) (factorial-ne-zero n), Finsupp.coe-add,
-          Pi.add_apply {ι = ℕ} {M = λ x. ℕ}) in
-      add_right_cancel (
-        sym s1
-        ∙ ap (λ x. ⟦ factorization x ⟧ p) (sym (mul_assoc (choose (n + k) k) (k !) (n !)) ∙ h2)
-        ∙ factorization-factorial hp hnb
-        ∙ a
-        ∙ add_comm (∑∈ (Finset.Ico 1 b) (λ i. k / p ^ i) + ∑∈ (Finset.Ico 1 b) λ i. n / p ^ i)
-            (Finset.card (Finset.filter (λ i. p ^ i ≤ᵖ k % p ^ i + n % p ^ i) (Finset.Ico 1 b)))
-        ∙ ap₂ ◌+◌ refl (
-            sym (
-              ap₂ ◌+◌
-                (factorization-factorial hp (lt_of_le_of_lt (log_mono_right (le-add_left k n)) hnb))
-                (factorization-factorial hp
-                  (lt_of_le_of_lt (log_mono_right (le-add_left n k)) (rw (add_comm n k) at hnb))))
-            ∙ sym s2))
+  mod _ {a b p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+    -- For primes `p`, `Nat.choose (p * a) (p * b)` is congruent to `Nat.choose a b` modulo `p`.
+    -- Also see `Choose.choose-mul-mul-ModEq-choose_nat` for the version with congruence of natural
+    -- numbers.
+    pub choose-mul-mul-ModEq-choose :
+        ↑ℤ (Nat.choose (p * a) (p * b)) ≡zmod⟨ ↑ℤ p ⟩ ↑ℤ (Nat.choose a b)
+    unfolding Nat.choose
+    choose-mul-mul-ModEq-choose =
+        Int.ModEq.trans (choose-ModEq-choose-mod-mul-choose-div {k = p * b}) (
+          rw (Nat.mul-mod_right p a, Nat.mul-mod_right p b, Nat.mul-div_right a (NeZero.pos p),
+              Nat.mul-div_right b (NeZero.pos p), Nat.cast-one, one-mul)
+            (Int.ModEq.refl _))
 
-  -- The factorization of `p` in `choose n k` is the number of carries when `k` and `n - k` are
-  -- added in base `p`. The set is expressed by filtering `Ico 1 b` where `b` is any bound greater
-  -- than `log p n`.
-  pub factorization-choose : {p n k b : ℕ} (hp : Prime p) (hkn : k ≤ n) (hnb : log p n < b)
-      → ⟦ factorization (choose n k) ⟧ p
-        ≡ ♯ (Finset.filter (λ i. p ^ i ≤ᵖ k % p ^ i + (n - k) % p ^ i) (Finset.Ico 1 b))
-  factorization-choose {n} {k} {b} hp hkn hnb =
-      rw (sub-add_cancel hkn) at
-        (factorization-choose' {n = n - k} {k = k} {b = b} hp (rw (sub-add_cancel hkn) hnb))
+    -- For primes `p`, `Nat.choose (p * a) (p * b)` is congruent to `Nat.choose a b` modulo `p`.
+    -- Also see `choose-mul-mul-ModEq-choose` for the version with congruence of integers.
+    pub choose-mul-mul-ModEq-choose_nat : Nat.choose (p * a) (p * b) ≡mod⟨ p ⟩ Nat.choose a b
+    choose-mul-mul-ModEq-choose_nat = Int.nat_cast-ModEq_iff.0 choose-mul-mul-ModEq-choose
 
-  -- Modified version of `emultiplicity-le-emultiplicity_of_dvd_right`
-  -- but for factorization.
-  pub factorization-le-factorization_of_dvd_right :
-      {a b c : ℕ} (h : b ∣ c) (hb : b ≢ 0) (hc : c ≢ 0)
-      → ⟦ factorization b ⟧ a ≤ ⟦ factorization c ⟧ a
-  unfolding ◌∣ᵖ◌
-  factorization-le-factorization_of_dvd_right {b} {c} h hb hc =
-      let h' : ∃ λ (k : ℕ). c ≡ b * k = dec h in
-      obtain h' λ k e.
-        rw (e, factorization-mul hb (ne-zero_of_mul-ne-zero_right (rw e at hc)), Finsupp.coe-add,
-            Pi.add_apply {ι = ℕ} {M = λ x. ℕ})
-          (omega nat_arith)
-
-  -- A lower bound on the factorization of `p` in `choose n k`.
-  pub factorization-le-factorization-choose-add : {p n k : ℕ}
-      → k ≤ n
-      → k ≢ 0
-      → ⟦ factorization n ⟧ p ≤ ⟦ factorization (choose n k) ⟧ p + ⟦ factorization k ⟧ p
-  factorization-le-factorization-choose-add {k = zero} h₁ h₂ = absurd (h₂ refl)
-  factorization-le-factorization-choose-add {n = zero} {k = suc k} h₁ h₂ =
-      let e : ⊥ = omega nat_arith in absurd e
-  factorization-le-factorization-choose-add {p} {n = suc n} {k = suc k} h₁ h₂ =
-      let hc = ne_of_gt (choose-pos h₁) in
-      let hk1 = Ne.symm (zero-ne-add-one k) in
-      let h =
-        factorization-le-factorization_of_dvd_right {a = p}
-          (rw (← add-one-mul-choose-eq n k) (dvd-mul_right _ _)) (Ne.symm (zero-ne-add-one n))
-          (mul-ne-zero hc hk1) in
-      rw (factorization-mul hc hk1, Finsupp.coe-add, Pi.add_apply {ι = ℕ} {M = λ x. ℕ}) at h
-
-  pub factorization-choose-Prime-pow-add-factorization :
-      {p n k : ℕ} (hp : Prime p) (hkn : k ≤ p ^ n) (hk0 : k ≢ 0)
-      → ⟦ factorization (choose (p ^ n) k) ⟧ p + ⟦ factorization k ⟧ p ≡ n
-  unfolding mathlib.Base.Nat.Nat.sub
-  factorization-choose-Prime-pow-add-factorization {p} {n} {k} hp hkn hk0 = le_antisymm le1 le2
+  -- For primes `p`, `Nat.choose (p ^ k * a) (p ^ k * b)` is congruent to `Nat.choose a b` modulo
+  -- `p`. Also see `Choose.choose-pow-mul-pow-mul-ModEq-choose_nat` for the version with congruence
+  -- of natural numbers.
+  pub choose-pow-mul-pow-mul-ModEq-choose : {k a b p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+      → ↑ℤ (Nat.choose (p ^ k * a) (p ^ k * b)) ≡zmod⟨ ↑ℤ p ⟩ ↑ℤ (Nat.choose a b)
+  unfolding Nat.pow
+  choose-pow-mul-pow-mul-ModEq-choose {k = zero} {a} {b} {p} = rw (e a, e b) (Int.ModEq.refl _)
     where
-      hl : log p (p ^ n) < n + 1
-      hl = rw (log-pow (Prime.one-lt hp) n) (lt-succ_self n)
+      e : (x : ℕ) → 1 * x ≡ x
+      e x = omega nat_arith
+  choose-pow-mul-pow-mul-ModEq-choose {k = suc k} {a} {b} {p} =
+      rw (Nat.pow-succ', mul_assoc p (p ^ k) a, mul_assoc p (p ^ k) b)
+        (Int.ModEq.trans choose-mul-mul-ModEq-choose choose-pow-mul-pow-mul-ModEq-choose)
 
-      hklt : k < p ^ (n + 1)
-      hklt = lt_of_le_of_lt hkn (pow-lt-pow-succ (Prime.one-lt hp))
+  -- For primes `p`, `Nat.choose (p ^ k * a) (p ^ k * b)` is congruent to `Nat.choose a b` modulo
+  -- `p`. Also see `choose-pow-mul-pow-mul-ModEq-choose` for the version with congruence of
+  -- integers.
+  pub choose-pow-mul-pow-mul-ModEq-choose_nat : {k a b p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
+      → Nat.choose (p ^ k * a) (p ^ k * b) ≡mod⟨ p ⟩ Nat.choose a b
+  choose-pow-mul-pow-mul-ModEq-choose_nat =
+      Int.nat_cast-ModEq_iff.0 choose-pow-mul-pow-mul-ModEq-choose
 
-      nd : (a : ℕ)
-          → a ∈ Finset.filter (λ i. p ^ i ∣ᵖ k) (Finset.Ico 1 (n + 1))
-          → a ∉ Finset.filter (λ i. p ^ i ≤ᵖ k % p ^ i + (p ^ n - k) % p ^ i) (Finset.Ico 1 (n + 1))
-      nd a ha hb =
-          let e : k % p ^ a ≡ 0 = dvd_iff_mod-eq-zero.0 (Finset.mem-filter.0 ha).1 in
-          let h' : p ^ a ≤ k % p ^ a + (p ^ n - k) % p ^ a = (Finset.mem-filter.0 hb).1 in
-          let m : k % p ^ a + (p ^ n - k) % p ^ a < p ^ a =
-            rw (e, zero-add ((p ^ n - k) % p ^ a)) (mod-lt _ (pow-pos (Prime.pos hp) a)) in
-          Linarith.lt_irrefl (lt_of_le_of_lt h' m)
+  mod _ {n p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ (hn : 0 < n) where
+    -- For primes `p` and positive integer `n`, assume that for all `i ∈ Finset.Icc 1 (n - 1)`,
+    -- `Nat.choose n i` congruent to `0` modulo `p`, then `n ≡ p ^ multiplicity p n`. Also see
+    -- `Choose.eq-pow-multiplicity_of_choose-ModEq-zero_nat` for the version with congruence of
+    -- natural numbers.
+    pub eq-pow-multiplicity_of_choose-ModEq-zero :
+        (h : (i : ℕ) → i ∈ Finset.Icc 1 (n - 1) → ↑ℤ (Nat.choose n i) ≡zmod⟨ ↑ℤ p ⟩ 𝟘)
+        → n ≡ p ^ multiplicity p n
+    unfolding ◌∣ᵖ◌
+    eq-pow-multiplicity_of_choose-ModEq-zero h = suppose_not λ h'.
+        obtain (out_ex (pow-multiplicity-dvd p n)) λ m hm.
+          let e : n ≡ p ^ multiplicity p n * m = out_eq hm in
+          let q0 : p ^ multiplicity p n ≢ 0 =
+            λ z. omega only (nat_arith, hn, rw (z, zero-mul m) at e) in
+          let hle = Nat.le_of_dvd hn (pow-multiplicity-dvd p n) in
+          let hq : 1 ≤ p ^ multiplicity p n × p ^ multiplicity p n ≤ n - 1 =
+            (omega only (nat_arith, q0), omega only (nat_arith, hle, h')) in
+          let c : ℕ↑ (Nat.choose (p ^ multiplicity p n * m) (p ^ multiplicity p n * 𝟙))
+              ≡zmod⟨ ℕ↑ p ⟩ # 0 =
+            rw (← e, mul-one (p ^ multiplicity p n)) (h _ (Finset.mem-Icc.1 hq)) in
+          let d : p ∣ m = Nat.dvd_iff_mod-eq-zero.1 (
+            Nat.ModEq.unfold {n = p} {m = m} {b = 0} (
+              Int.nat_cast-ModEq_iff.0 (
+                rw (Nat.choose-one_right m) at (
+                  Int.ModEq.trans
+                    (Int.ModEq.symm (
+                      choose-pow-mul-pow-mul-ModEq-choose {k = multiplicity p n} {a = m} {b = 𝟙}
+                        {p = p}))
+                    c)))) in
+          omega only (nat_arith,
+            (FiniteMultiplicity.pow-dvd_iff_le-multiplicity
+                ((Nat.FiniteMultiplicity-iff {a = p} {b = n}).1 (Nat.Prime.ne-one hp.out', hn))
+                {k = multiplicity p n + 1}).0
+              (rw (← e, ← pow-succ p (multiplicity p n)) at
+                (Nat.mul-dvd-mul_left (p ^ multiplicity p n) d)))
 
-      hdisj :
-          Disjoint
-            (Finset.filter (λ i. p ^ i ≤ᵖ k % p ^ i + (p ^ n - k) % p ^ i) (Finset.Ico 1 (n + 1)))
-            (Finset.filter (λ i. p ^ i ∣ᵖ k) (Finset.Ico 1 (n + 1)))
-      hdisj = Finset.Disjoint-right.1 nd
+    -- For primes `p` and positive integer `n`, assume that for all `i ∈ Finset.Icc 1 (n - 1)`,
+    -- `Nat.choose n i` congruent to `0` modulo `p`, then `n ≡ p ^ multiplicity p n`. Also see
+    -- `eq-pow-multiplicity_of_choose-ModEq-zero` for the version with congruence of integers.
+    pub eq-pow-multiplicity_of_choose-ModEq-zero_nat :
+        (h : (i : ℕ) → i ∈ Finset.Icc 1 (n - 1) → Nat.choose n i ≡mod⟨ p ⟩ 0)
+        → n ≡ p ^ multiplicity p n
+    eq-pow-multiplicity_of_choose-ModEq-zero_nat h =
+        eq-pow-multiplicity_of_choose-ModEq-zero λ i hi. Int.nat_cast-ModEq_iff.1 (h i hi)
 
-      le1 : ⟦ factorization (choose (p ^ n) k) ⟧ p + ⟦ factorization k ⟧ p ≤ n
-      le1 =
-          rw (factorization-choose hp hkn hl,
-              factorization-eq-card-pow-dvd_of_lt hp (pos_of_ne-zero hk0) hklt,
-              ← Finset.card-union_of_Disjoint hdisj,
-              Finset.filter-union_right (λ i. p ^ i ≤ᵖ k % p ^ i + (p ^ n - k) % p ^ i)
-                (λ i. p ^ i ∣ᵖ k) (Finset.Ico 1 (n + 1)))
-            (rw (card-Ico 1 (n + 1)) at (
-              Finset.card-filter-le (Finset.Ico 1 (n + 1))
-                λ x. p ^ x ≤ᵖ k % p ^ x + (p ^ n - k) % p ^ x ∨ᵖ p ^ x ∣ᵖ k))
+  mod _ {n : ℕ} (h : IsPrimePow n) where
+    -- For a prime power `n`, the minimal prime factor divides the greatest common divisor of
+    -- `Nat.choose n 1`, …, `Nat.choose n (n - 1)`.
+    pub min_fac-dvd-gcd-choose_of_IsPrimePow :
+        Nat.min_fac n ∣ Finset.gcd (Finset.Icc 1 (n - 1)) (Nat.choose n)
+    min_fac-dvd-gcd-choose_of_IsPrimePow =
+        obtain ((IsPrimePow.Nat_iff_bounded_log-min_fac n).0 h) λ k (hk, (kp, hn1)).
+          Finset.dvd-gcd_iff.1 λ i hi.
+            let hi' = Finset.mem-Icc.0 hi in
+            subst (λ m. Nat.min_fac n ∣ Nat.choose m i) (sym hn1)
+              (Nat.Prime.dvd-choose-pow (Nat.min_fac-Prime_iff.1 (IsPrimePow.ne-one h))
+                (λ e. omega nat_arith) λ e. omega nat_arith)
 
-      le2 : n ≤ ⟦ factorization (choose (p ^ n) k) ⟧ p + ⟦ factorization k ⟧ p
-      le2 =
-          rw (factorization-pow_self hp) at
-            (factorization-le-factorization-choose-add {p = p} hkn hk0)
+    pub min_fac-sq-ndvd-gcd-choose_of_IsPrimePow :
+        ¬ Nat.min_fac n ^ₙ 2 ∣ Finset.gcd (Finset.Icc 1 (n - 1)) (Nat.choose n)
+    min_fac-sq-ndvd-gcd-choose_of_IsPrimePow =
+        obtain ((IsPrimePow.Nat_iff_bounded_log-min_fac _).0 h) λ k (_, (kp, hn)).
+          let ip = Nat.min_fac-Prime_iff.1 (IsPrimePow.ne-one h) in
+          let p0 = Nat.min_fac-pos n in
+          λ d.
+            emultiplicity-lt_iff_not-dvd.0
+              (subst⁻¹
+                (λ x. emultiplicity (Nat.min_fac n) (Nat.choose x (Nat.min_fac n ^ (k - 1))) < ℕ↑ 2)
+                hn
+                (rw
+                  (Nat.Prime.emultiplicity-choose-Prime-pow ip
+                      (Nat.pow-le-pow_right p0 (Nat.sub-le k 1))
+                      (pow-ne-zero (k - 1) (Nat.Prime.ne-zero ip)),
+                    multiplicity-pow_self_of_Prime (Nat.Prime.iff.0 ip) (k - 1))
+                  (Nat.cast-lt.1 (omega nat_arith))))
+              (Finset.dvd-gcd_iff.0 d (Nat.min_fac n ^ (k - 1)) (
+                Finset.mem-Icc.1 (Nat.one-le-pow (k - 1) (Nat.min_fac n) p0,
+                  Nat.le-sub-one_of_lt (
+                    subst⁻¹ (Nat.min_fac n ^ (k - 1) <◌) hn
+                      (Nat.pow-lt-pow_of_lt (Nat.Prime.one-lt ip) (Nat.sub-one-lt_of_lt kp))))))
 
-  pub factorization-choose-Prime-pow : {p n k : ℕ} (hp : Prime p) (hkn : k ≤ p ^ n) (hk0 : k ≢ 0)
-      → ⟦ factorization (choose (p ^ n) k) ⟧ p ≡ n - ⟦ factorization k ⟧ p
-  factorization-choose-Prime-pow {p} {k} hp hkn hk0 =
-      sym (add-sub_cancel_right _ (⟦ factorization k ⟧ p))
-      ∙ ap (λ m. m - ⟦ factorization k ⟧ p)
-          (factorization-choose-Prime-pow-add-factorization hp hkn hk0)
+    pub prime_factors-gcd-choose_of_IsPrimePow :
+        Nat.prime_factors (Finset.gcd (Finset.Icc 1 (n - 1)) (Nat.choose n)) ≡ ｛ Nat.min_fac n ｝ᶠ
+    prime_factors-gcd-choose_of_IsPrimePow =
+        let q = Nat.min_fac-Prime_iff.1 (IsPrimePow.ne-one h) in
+        Finset.eq-singleton_iff_unique_mem.1
+          (Nat.Prime.mem-prime_factors q min_fac-dvd-gcd-choose_of_IsPrimePow (
+              Finset.gcd-ne-zero_iff.1 (
+                ∣ (1,
+                  via {Q = 1 ≤ n - 1 × n ≢ 0} (omega only (nat_arith, IsPrimePow.two-le h)) (
+                    simp
+                      (Finset.mem-Iccᵖ, Std.le_reflᵖ (ℕ# 1), true-and, Nat.choose-one_right))) ∣₁)),
+            λ p hp.
+              let (a, (b, _)) = Nat.mem-prime_factors.0 hp in
+              sym (
+                (Nat.Prime.dvd-Prime_iff_eq q a).0 (
+                  Nat.Prime.dvd_of_dvd-pow {n = multiplicity p n} q (
+                    rw
+                      (← eq-pow-multiplicity_of_choose-ModEq-zero_nat ⦃hp = Fact.mk a⦄
+                        (IsPrimePow.pos h)
+                        λ i hi. Nat.ModEq.zero_iff_dvd.1 (Finset.dvd-gcd_iff.0 b i hi))
+                      (Nat.min_fac-dvd n)))))
 
-  -- A logarithmic upper bound on the multiplicity of a prime in a binomial coefficient.
-  pub factorization-choose-le-log : {p n k : ℕ} → ⟦ factorization (choose n k) ⟧ p ≤ log p n
-  unfolding DFunLike.coe
-  factorization-choose-le-log {p} {n} {k} =
-      by_em (⟦ factorization (choose n k) ⟧ p ≡ 0) (λ h. rw h zero-le)
-        λ h.
-          by_em (Prime p)
-            (λ hp.
-              let hkn : k ≤ n =
-                le_of_not-gt λ hnk. h (rw (choose-eq-zero_of_lt hnk, factorization-zero) refl) in
-              rw (factorization-choose hp hkn (lt-add-one (log p n))) (
-                le_of_le_of_eq (Finset.card-filter-le _ _)
-                  (card-Ico 1 (log p n + 1) ∙ omega nat_arith)))
-            λ np. absurd (h (factorization-eq-zero_of_not-Prime (choose n k) np))
+    -- For a prime power `n`, the greatest common divisor of choose n 1, ⋯, choose n (n - 1)
+    -- is actually the minimal prime factor of `n`.
+    pub gcd-choose-eq-min_fac_of_IsPrimePow :
+        Finset.gcd (Finset.Icc 1 (n - 1)) (Nat.choose n) ≡ Nat.min_fac n
+    gcd-choose-eq-min_fac_of_IsPrimePow =
+        let instance i = Finset.set_like-sort {α = ℕ} in
+        let g = Finset.gcd (Finset.Icc 1 (n - 1)) (Nat.choose n) in
+        let m = Nat.min_fac n in
+        let t = IsPrimePow.two-le h in
+        let z : g ≢ 0 = Finset.gcd-ne-zero_iff.1 (
+          ∣ (1,
+            via {Q = 1 ≤ n - 1 × n ≢ 𝟘} (omega only (nat_arith, t), omega only (nat_arith, t))
+              (simp (Finset.mem-Iccᵖ, Std.le_reflᵖ, true-and, Nat.choose-one_right))) ∣₁) in
+        rw (Nat.prod-prime_factors-coe-pow-factorization z, prime_factors-gcd-choose_of_IsPrimePow)
+          (simp (Finset.univ-Unique,
+            Finset.prod-singleton (λ (p : ↥ ｛ m ｝ᶠ). p.0 ^ ⟦ Nat.factorization g ⟧ p.0)
+              (default ⦃i = Unique.inhabited⦄),
+            ← Nat.multiplicity-eq-factorization (Nat.min_fac-Prime_iff.1 (IsPrimePow.ne-one h)),
+            multiplicity-eq_of_dvd_of_not-dvd (rw (pow-one m) min_fac-dvd-gcd-choose_of_IsPrimePow)
+              min_fac-sq-ndvd-gcd-choose_of_IsPrimePow,
+            pow-one m))
 
-  -- A `pow` form of `factorization-choose-le-log`
-  pub pow-factorization-choose-le :
-      {p n k : ℕ} (hn : 0 < n) → p ^ ⟦ factorization (choose n k) ⟧ p ≤ n
-  pow-factorization-choose-le hn =
-      grind (nat_arith, factorization-choose-le-log, pow-le_of_le-log, ne_of_gt)
-
-  -- Primes greater than about `sqrt n` appear only to multiplicity 0 or 1
-  -- in the binomial coefficient.
-  pub factorization-choose-le-one :
-      {p n k : ℕ} (p_large : n < p ^ₙ 2) → ⟦ factorization (choose n k) ⟧ p ≤ 1
-  factorization-choose-le-one {p} {n} p_large =
-      let g : log p n ≤ 1 =
-        or_elim (eq-or-ne n 0) (λ e. rw (e, log-zero_right p) zero-le)
-          λ hn. lt-succ_iff.0 (log-lt_of_lt-pow hn p_large) in
-      le_trans factorization-choose-le-log g
-
-  pub factorization-choose_of_lt-three-mul :
-      {p n k : ℕ} (hp' : p ≢ 2) (hk : p ≤ k) (hk' : p ≤ n - k) (hn : n < 3 * p)
-      → ⟦ factorization (choose n k) ⟧ p ≡ 0
-  factorization-choose_of_lt-three-mul {p} {n} {k} hp' hk hk' hn =
-      or_elim (em' (El (Primeᵖ p))) (λ np. factorization-eq-zero_of_not-Prime (choose n k) np)
-        λ hp.
-          or_elim (lt-or-ge n k)
-            (λ hnk. rw (choose-eq-zero_of_lt hnk, factorization-zero) (fun_ext⁻ Finsupp.coe-zero p))
-            λ hkn. rw (factorization-choose hp hkn (lt-add-one (log p n))) (
-              Finset.card-eq-zero.1
-                (Finset.filter-eq-empty_iff.1 λ i hi hP. bad hp hkn i (Finset.mem-Ico.0 hi).0 hP))
-    where
-      one : Prime p → k ≤ n → p ≤ k % p + (n - k) % p → ⊥
-      one hp hkn h =
-          let a : p ≤ p * (k / p) =
-            le-mul_of_one-le_right' ((one-le-div_iff (Prime.pos hp)).1 hk) in
-          let b : p ≤ p * ((n - k) / p) =
-            le-mul_of_one-le_right' ((one-le-div_iff (Prime.pos hp)).1 hk') in
-          let c : p * (k / p) + k % p ≡ k = div-add-mod k p in
-          let d : p * ((n - k) / p) + (n - k) % p ≡ n - k = div-add-mod (n - k) p in omega nat_arith
-
-      two : Prime p → k ≤ n → (i : ℕ) → 1 < i → p ^ i ≤ k % p ^ i + (n - k) % p ^ i → ⊥
-      two hp hkn i lt h =
-          let t : 3 ≤ p = succ-le_of_lt (lt_of_le_of_ne (Prime.two-le hp) (Ne.symm hp')) in
-          let m3 : 3 * p ≤ p * p = mul-le-mul' t (le_refl p) in
-          let pm : ◌^◌ {β = ℕ} p 2 ≤ ◌^◌ {β = ℕ} p i =
-            Monotone.unfold (pow_right_mono₀ (le_of_lt (Prime.one-lt hp))) 2 i (succ-le_of_lt lt) in
-          let sq' : ◌^◌ {β = ℕ} p 2 ≡ p * p = sq p in
-          let nq : n < ◌^◌ {β = ℕ} p i = omega nat_arith in
-          let e1 : k % ◌^◌ {β = ℕ} p i ≡ k = mod-eq_of_lt (lt_of_le_of_lt hkn nq) in
-          let e2 : (n - k) % ◌^◌ {β = ℕ} p i ≡ n - k =
-            mod-eq_of_lt (lt_of_le_of_lt (tsub-le_self {a = n} {b = k}) nq) in
-          omega nat_arith
-
-      bad : Prime p → k ≤ n → (i : ℕ) → 1 ≤ i → p ^ i ≤ k % p ^ i + (n - k) % p ^ i → ⊥
-      bad hp hkn i hi h =
-          or_elim (eq-or-lt_of_le hi) (λ e. one hp hkn (rw (pow-one p) at (rw (← e) at h)))
-            λ lt. two hp hkn i lt h
-
-  -- Primes greater than about `2 * n / 3` and less than `n` do not appear in the factorization of
-  -- `Nat.central_binom n`.
-  pub factorization-central_binom_of_two-mul_self_lt-three-mul :
-      {p n : ℕ} (n_big : 2 < n) (p_le_n : p ≤ n) (big : 2 * n < 3 * p)
-      → ⟦ factorization (central_binom n) ⟧ p ≡ 0
-  unfolding central_binom
-  factorization-central_binom_of_two-mul_self_lt-three-mul n_big p_le_n big =
-      factorization-choose_of_lt-three-mul (λ e. omega nat_arith) p_le_n
-        (le_trans p_le_n (omega nat_arith)) big
-
-  pub factorization-factorial-eq-zero_of_lt : {p n : ℕ} (h : n < p) → ⟦ factorization (n !) ⟧ p ≡ 0
-  factorization-factorial-eq-zero_of_lt {n = zero} h =
-      unfold factorial in rw (factorization-one, Finsupp.coe-zero) refl
-  factorization-factorial-eq-zero_of_lt {n = suc n} h = rw (factorial-succ n,
-      factorization-mul (succ-ne-zero n) (factorial-ne-zero n), Finsupp.coe-add,
-      Pi.add_apply {ι = ℕ} {M = λ x. ℕ}, factorization-factorial-eq-zero_of_lt (lt_of_succ-lt h),
-      add-zero {M = ℕ}, factorization-eq-zero_of_lt h)
-
-  pub factorization-choose-eq-zero_of_lt :
-      {p n k : ℕ} (h : n < p) → ⟦ factorization (choose n k) ⟧ p ≡ 0
-  unfolding DFunLike.coe
-  factorization-choose-eq-zero_of_lt {n} {k} h =
-      by_em (n < k) (λ hnk. rw (choose-eq-zero_of_lt hnk, factorization-zero) refl)
-        λ hnk.
-          let hk : k ≤ n = not-lt.0 hnk in
-          rw (choose-eq-factorial-div-factorial hk,
-            factorization-div (factorial-mul-factorial-dvd-factorial hk), Finsupp.coe-tsub,
-            Pi.sub_apply {ι = ℕ} {G = λ x. ℕ}, factorization-factorial-eq-zero_of_lt h,
-            zero-tsub {α = ℕ})
-
-  -- If a prime `p` has positive multiplicity in the `n`th central binomial coefficient,
-  -- `p` is no more than `2 * n`
-  pub factorization-central_binom-eq-zero_of_two-mul-lt :
-      {p n : ℕ} (h : 2 * n < p) → ⟦ factorization (central_binom n) ⟧ p ≡ 0
-  unfolding central_binom factorization
-  factorization-central_binom-eq-zero_of_two-mul-lt h = simp factorization-choose-eq-zero_of_lt
-
-  -- Contrapositive form of `factorization-central_binom-eq-zero_of_two-mul-lt`
-  pub le-two-mul_of_factorization-central_binom-pos :
-      {p n : ℕ} (h_pos : 0 < ⟦ factorization (central_binom n) ⟧ p) → p ≤ 2 * n
-  le-two-mul_of_factorization-central_binom-pos h_pos =
-      grind (nat_arith, factorization-central_binom-eq-zero_of_two-mul-lt, pos_iff_ne-zero,
-        le_of_not-gt)
-
-  -- A binomial coefficient is the product of its prime factors, which are at most `n`.
-  pub prod-pow-factorization-choose : (n k : ℕ) (hkn : k ≤ n)
-      → ∏∈ (Finset.range (n + 1)) (λ p. p ^ ⟦ factorization (choose n k) ⟧ p) ≡ choose n k
-  unfolding Finsupp.prod ◌≤ᵖ◌
-  prod-pow-factorization-choose n k hkn =
-      sym (Finset.prod-subset sub hf) ∙ prod-factorization-pow-eq_self (choose-ne-zero hkn)
-    where
-      sub : (factorization (choose n k)).support ⊆ Finset.range (n + 1)
-      sub =
-          enc {P = (q : ℕ) → q ∈ (factorization (choose n k)).support → q ∈ Finset.range (n + 1)}
-            λ q hq. Finset.mem-range.1 (
-              lt_of_le_of_lt
-                (not-lt.0
-                  λ nh. Finsupp.mem-support_iff.0 hq (factorization-choose-eq-zero_of_lt nh))
-                (lt-add-one n))
-
-      hf : (x : ℕ)
-          → x ∈ Finset.range (n + 1)
-          → x ∉ (factorization (choose n k)).support
-          → x ^ ⟦ factorization (choose n k) ⟧ x ≡ 1
-      hf x _ hn =
-          by_em (⟦ factorization (choose n k) ⟧ x ≡ 0) (λ e. rw (e, pow-zero x) refl)
-            λ ne. absurd (hn (Finsupp.mem-support_iff.1 ne))
-
-  -- The `n`th central binomial coefficient is the product of its prime factors, which are at most
-  -- `2 * n`.
-  pub prod-pow-factorization-central_binom : (n : ℕ)
-      → ∏∈ (Finset.range (2 * n + 1)) (λ p. p ^ ⟦ factorization (central_binom n) ⟧ p)
-        ≡ central_binom n
-  unfolding central_binom
-  prod-pow-factorization-central_binom n = prod-pow-factorization-choose (2 * n) n (omega nat_arith)
+  -- For a natural number `n` greater than `1`, assume that `n` is not a prime power, then
+  -- the greatest common divisor of  choose n 1, ⋯, choose n (n - 1) is `1`.
+  pub gcd-choose-eq-one_of_not-IsPrimePow : {n : ℕ} (hn : 1 < n) (hpn : ¬ IsPrimePow n)
+      → Finset.gcd (Finset.Icc 1 (n - 1)) (Nat.choose n) ≡ 1
+  gcd-choose-eq-one_of_not-IsPrimePow {n} hn hpn = suppose_not λ ne.
+      obtain (Nat.exists_Prime-and-dvd ne) λ q (hq, hd).
+        let e =
+          eq-pow-multiplicity_of_choose-ModEq-zero_nat ⦃hp = Fact.mk hq⦄ (Nat.zero-lt_of_lt hn)
+            λ i hi. Nat.ModEq.zero_iff_dvd.1 (Finset.dvd-gcd_iff.0 hd i hi) in
+        let pos : 0 < multiplicity q n =
+          suppose_not
+            λ c. let e2 = rw (Nat.le-zero.0 (not-lt.0 c), pow-zero) at e in omega nat_arith in
+        hpn ((IsPrimePow.Nat_iff n).1 (witness₂ q (multiplicity q n) (hq, (pos, sym e))))

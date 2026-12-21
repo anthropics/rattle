@@ -1,486 +1,419 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Taking a pinned variable apart.
-mod Drops {𝓁} where
-from Prim.Native.Nat use suc, ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌
-from RattleAssertions.Shares use whole
+-- The steps at a pinned struct and at its `pin` fields.
+mod Fields {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
 from RattleChecker.Goals {𝓁} use
-    DropGoals, Exists, Models, PinGoals, VariantIs, argument_model, clauses_of, model_of, with_model
-from RattleChecker.Invariant {𝓁} use
-    Always, Around, Holds, IsSound, Keeps, World, ahead, context_of, full_depth, lifetime_in,
-    moment_of
-from RattleChecker.Lowering {𝓁} use pin_code, place_of
+    Exists, PathExists, model_along, model_of, put_along, with_model, with_value
+from RattleChecker.Invariant {𝓁} use Always, Around, Holds, IsSound, World, ahead, context_of
+from RattleChecker.Lowering {𝓁} use location_along, place_of, root_location
 from RattleChecker.Meaning {𝓁} use
-    Laws, Scene, all_variables, concrete_for, datatype_in, lifetimes_of, name_of, scheme_name
+    Laws, Scene, concrete_for, lifetime_of, lifetimes_of, name_of, scheme_name
 from RattleChecker.Places {𝓁} use
-    Access, Spot, accessed, binding_of, changed_along, changed_within, footprint_of, is_free,
-    marking, root_spot, spot_along, spot_of, with_each_case
-from RattleChecker.Places.Outlines {𝓁} use at_pointer
-from RattleChecker.Places.Pinned {𝓁} use
-    has_room_again, have_room_again, is_emptied, is_only_choice, marking_dropped, may_visit_pinned
-from RattleChecker.Proofs.Access {𝓁} use after_path, defining, pushing
-from RattleChecker.Proofs.Invariant {𝓁} use holds_kept, just_set, keeps_spare, this_local
-from RattleChecker.Proofs.Invariant.Stored {𝓁} use
-    holds_becoming, pinned_from_law, room_is_empty, stored_bare, stored_out, with_stored
-from RattleChecker.Proofs.Locking.Debts {𝓁} use
-    IsSettled, account_beside, account_here, claims_under, laws_of, settling
-from RattleChecker.Proofs.Operators {𝓁} use scalar_concrete
-from RattleChecker.Proofs.Paths {𝓁} use variant_count_is
-from RattleChecker.Proofs.Paths.Pinned {𝓁} use IsTypedIn, knowing_local
+    Access, Spot, accessed, binding_of, changed_along, changing, is_free, is_present, loans_along,
+    loans_past, may_follow, root_spot, sharing, spot_along, spot_of, spot_past
+from RattleChecker.Places.Pinned {𝓁} use is_or_pins, may_stay_pinned, may_visit_pinned
+from RattleChecker.Proofs.Access {𝓁} use after_path, defining, models_after
+from RattleChecker.Proofs.Invariant {𝓁} use standing
+from RattleChecker.Proofs.Invariant.Stored {𝓁} use pinned_from_law
+from RattleChecker.Proofs.Paths {𝓁} use Narrows, at_memory
+from RattleChecker.Proofs.Paths.Footprints {𝓁} use still_follows
+from RattleChecker.Proofs.Paths.Indices {𝓁} use projects
+from RattleChecker.Proofs.Paths.Pinned {𝓁} use
+    IsTypedIn, PinCursor, ReachedAt, behind_pin, inside_pinned, knowing_local, rooted_pinned,
+    still_pinned
 from RattleChecker.Proofs.Paths.Visits {𝓁} use context_beside
-from RattleChecker.Proofs.Planting {𝓁} use Bare, planted
 from RattleChecker.Proofs.Planting.Pinned {𝓁} use
-    field_bare, fields_bare, pinned_bare, pinned_struct, pinned_tree, plain_field_cell,
-    struct_fields, struct_is_declared, variant_is
-from RattleChecker.Proofs.Regions {𝓁} use address_local, live_of, type_laws, value_local
-from RattleChecker.Proofs.Steps.Calls {𝓁} use all_alive_means, meets_bounds, schemes_mean
-from RattleChecker.Proofs.Steps.Drops {𝓁} use only_kind
-from RattleChecker.Proofs.Steps.Moves {𝓁} use erased
-from RattleChecker.Proofs.Steps.Pins.Fields {𝓁} use
-    addressed, coded_spot, is_coded, visiting_pinned, world_with
-from RattleChecker.Proofs.Steps.Releases {𝓁} use WithAny
-from RattleChecker.Proofs.Tests {𝓁} use for_listed, is_itself
-from RattleChecker.Rules.StepRules {𝓁} use field_drop_rule, pin_rule
+    local_tree, pinned_bare, pinned_tree, referent_bare
+from RattleChecker.Proofs.Regions {𝓁} use
+    alive_means, pin_mut_erases, pin_mut_laws, scheme_name_is, value_local, within_means
+from RattleChecker.Proofs.Steps.Moves {𝓁} use loan_ends
+from RattleChecker.Proofs.Steps.Shared {𝓁} use as_shared, sets_as
+from RattleChecker.Proofs.Tests {𝓁} use kind_is, never_both, regions_are
 from RattleChecker.Steps {𝓁} use
-    Case, DropCall, State, Variable, Where, drop_pin_field, finish_pin_field, literal,
-    unpin_emptied, with_pin
+    Projection, State, Variable, Where, behind_mut, borrow_pinned_place, in_field, in_local,
+    index_of_field, release_pinning, share_pinned_place, variant_of_field, with_pin
 from RattleChecker.Tables {𝓁} use
-    Kind, Scheme, applied_to, callee, field_schemes, info, kind, pin_fields, shows_pins
-from RattleChecker.Tests use Passes
-from RattleDescriptions.Callable {𝓁} use Regions
-from RattleDescriptions.DataType {𝓁} use is_pin_in
+    Kind, Region, entered_region, field_scheme, info, is_pinned, is_pinned_as, referent_kind,
+    same_kind
+from RattleChecker.Tests use Passes, nth
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Value use Pointer, Value, ptr
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, concretes, field_names
+from RattleLanguage.Types use same_type
+from RattleLanguage.Value use Pointer, ptr
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Ref
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use Model, left_of, nil, pair, right_of
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Place {𝓁} use remainder, room
-from RattleOwnership.Place.Pin {𝓁} use pinned_place
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of
+from RattleOwnership.Place {𝓁} use room
+from RattleOwnership.Place.Pin {𝓁} use PinMut
 from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use variant_number
+from RattleOwnership.References use mut, mut_name, mut_now
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use HasType, field_pointer, non_null_type, or_else
-from RattleSep.Place {𝓁} use each_type
-from RattleSep.Places.Fields {𝓁} use rooms_room
-from RattleSep.Places.Typing use is_unit
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.Statements.Control {𝓁} use Position, Stack, before_body, settled, to_go_on
-from RattleSep.Statements.Operands {𝓁} use present
-from RattleSep.Statements.Symbolic use Assigned, Typed, local_value, place_in
+from RattleOwnership.Values use HasType, non_null_type
+from RattleSep.Statements.Control {𝓁} use
+    Position, Stack, about, before_body, settled, to_go_on, to_run
+from RattleSep.Statements.Effects {𝓁} use addressing_part
+from RattleSep.Statements.Symbolic use Assigned, local_type, place_in
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, along, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Owned {𝓁} use is_variant
+from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, ◌>>◌
+from RattleSpecs.Spec {𝓁} use leaves
 from RattleTypes.Name {𝓁} use sub_refl
-from RattleTypes.Observing use observed_both, observed_twice
-from RattleTyping.Context {𝓁} use
-    Derivation, atoms_of, going_by_names, going_on, held_by, outermost, with_atoms
-from RattleTyping.Cursor {𝓁} use Reached, scope_at, staying, to_read
-from RattleTyping.Holder {𝓁} use Cell, Steps, emptied, holding
-from RattleTyping.Holders.Pair {𝓁} use enter_pair
-from RattleTyping.Holders.Part {𝓁} use enter_part
-from RattleTyping.Holders.Pinned {𝓁} use dropped_in_place, dropped_room, enter_variant, pinned_part
-from RattleTyping.Holders.Shell {𝓁} use shell_rejoin
-from RattleTyping.Loans {𝓁} use Atoms, Loans, below, in_variant, left, marks, moved_out, right
-from RattleTyping.Proofs.Citations {𝓁} use only_variant
-from RattleTyping.Proofs.Holder {𝓁} use holding_in, holding_vacate, passing_tools
-from RattleTyping.Proofs.Loans {𝓁} use computed
-from RattleTyping.Rules.Accesses {𝓁} use put_empty, take_whole
-from RattleTyping.Rules.Places {𝓁} use IsAtVariant, leave
-from RattleTyping.Skeleton {𝓁} use holder_of
+from RattleTyping.Context {𝓁} use Context, Derivation, Evaluated, Shows, all_alive, held_by
+from RattleTyping.Cursor {𝓁} use Reached, Route
+from RattleTyping.Holder {𝓁} use Form, holding
+from RattleTyping.Holders.Pinned {𝓁} use
+    as_dropped, dropped_in_place, pin_field, pin_field_form, pinned_cell
+from RattleTyping.Loans {𝓁} use Atoms, Key, Loans, behind, below, lent_to, moved_out
+from RattleTyping.Rules.Lending.Pinned {𝓁} use lending_pinned, releasing_borrow, sharing_pinned
+from RattleTyping.Rules.Places {𝓁} use leave
+from RattleTyping.Skeleton {𝓁} use Skeleton, holder_of, undivided
 from RattleTyping.Values {𝓁} use Later, Scope
-from native.Bool use ltb
-from std.Bool use Bool, cond, false, not, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {Z : Scene} (laws : Laws Z) where
-  same_spot : (access : Access) (s : State) (w : Where)
-      → spot_of Z.tables (accessed access w s) w ≡ coded_spot laws s w
-  same_spot access s w =
-      let x = w.variable in
-      let b =
-        changed_within (footprint_of access w.path) (changed_along w.path access.change)
-          (binding_of s.variables x) in
-      (λ i.
-        spot_along Z.tables w.path
-          (record (root_spot Z.tables s w) { kind = (just_set x b s i).kind }))
-      ∙ is_coded laws s w
+  pub record PinnedForm (needs_a_field : Bool) (ϝ : Lifetime) (T : Name) (p : Pointer)
+      : Type (𝓁 + 1) where
+    pub form : Form (pinned_cell T p)
+    pub skeleton : Skeleton ϝ (pinned_cell T p) form
+    pub takes_room :
+        needs_a_field ≡ true
+        → (E : Atoms) (scope : Scope) (v : Later)
+        → room (concrete_of T) p ⊢ holding form E scope dropped_in_place v
 
-  -- The field's memory is beside the variables.
-  giving_room :
-      (s : State) (around : Around) (W : World) (w : Where) (t : Spot) (T : Name) (p : Pointer)
-      (A : Assigned) (position : Position) (Rest : Ends → Type 𝓁)
-      → Always W (λ π all. Exists w all (Rest π))
-      → spot_of Z.tables s w ≡ t
-      → T ≡ name_of Z W.atoms t.kind
-      → place_in Z.typing.frame W.assigned (place_of t.location)
-        ≡ some ((concrete_for Z.types t.kind.type, p), true)
-      → Holds laws s around W
-      → IsTypedIn W.assigned w.variable
-      → Passes (may_visit_pinned Z.tables s marking_dropped true w)
-      → Keeps Z (accessed marking_dropped w s) W.assigned A
-      → WithAny laws (accessed marking_dropped w s) around (record W { assigned = A }) position
-      → Derivation Z.typing
-          (context_beside Z s around
-            (("room", room (concrete_of T) p) ∷ (context_of Z s around W []).others)
-            W [])
-          (A, position)
-  giving_room s around W w t T p A position Rest exist same is_named found holds is_typed test keeps
-        next =
-      visiting_pinned laws true s around W marking_dropped _ [] w t (A, position) Rest same holds
-        is_typed test exist
-        λ visit. record {
-          it = λ ended spot. do
+  -- A cursor at a pinned T.
+  pub record AtPinned (needs_a_field : Bool) (W : World) (ϝ : Lifetime) (t : Spot)
+      : Type (𝓁 + 1) where
+    pub name : Name
+    pub is_named : name ≡ name_of Z W.atoms t.kind
+    pub pointer : Pointer
+    pub is_non_null : HasType non_null_type (ptr pointer)
+    pub tree : PinnedForm needs_a_field ϝ name pointer
+    pub is_at :
+        place_in Z.typing.frame W.assigned (place_of t.location)
+        ≡ some ((concrete_for Z.types t.kind.type, pointer), true)
+    pub route : Route
+    pub behind : lifetime_of Z W.atoms t.behind ⊑ route.behind
+
+  location_is : (path : List Projection) (t : Spot)
+      → (spot_along Z.tables path t).location ≡ location_along Z.tables path t.location
+  location_is [] _ = refl
+  location_is (p ∷ path) t = location_is path (spot_past Z.tables p t)
+
+  mod _ (needs_a_field : Bool) (s : State) (around : Around) (W : World) (access : Access) where
+    staying_pinned :
+        (Γ : Context) (g : Assigned × Position) (ϝ : Lifetime) (entered : Region)
+        (Rest : Ends → Type 𝓁)
+        → all_alive Γ ⊑ ϝ
+        → ϝ ⊑ lifetime_of Z W.atoms entered
+        → (path : List Projection) (t : Spot) (it : PinCursor laws W ϝ t) (L : Loans) (v : Later)
+        → Passes (may_stay_pinned Z.tables s access needs_a_field entered path t L)
+        → it.route.may_leave (changed_along path access.change L) ≡ true
+        → Shows Γ (λ π. PathExists (W.models π) path (v π) (Rest π))
+        → let K = loans_along path L in
+          ((inner : AtPinned needs_a_field W ϝ (spot_along Z.tables path t))
+            → Passes (access.allows K)
+            → Narrows it.route inner.route
+                (changed_along path access.change L)
+                (access.change K)
+                (λ w π. put_along (W.models π) path (w π) (v π))
+            → Reached Z.typing Γ access.purpose inner.route
+                (held_by inner.tree.skeleton K λ π. model_along (W.models π) path (v π))
+                g)
+          → Reached Z.typing Γ access.purpose it.route (held_by it.bare.skeleton L v) g
+    staying_pinned Γ g ϝ _ _ _ _ [] t it L v ((is_whole, is_stored), allowed) leaves _ next =
+        let type = t.kind.type in
+        let κ = lifetimes_of Z W.atoms t.kind.regions in
+        let p = it.pointer in
+        let tree = pinned_tree laws ϝ type κ p in
+        subst (λ b. ReachedAt laws s W Γ access ϝ g it.route b L v)
+          ((λ i.
+              cond (sym is_stored i) (pinned_bare laws ϝ type κ p)
+                (local_tree laws ϝ type κ (ptr p)).tree)
+            ∙ it.is)
+          (next
+            (record {
+              name = name_of Z W.atoms t.kind;
+              is_named = refl;
+              pointer = p;
+              is_non_null = it.is_non_null;
+              tree = record {
+                form = tree.form;
+                skeleton = tree.skeleton;
+                takes_room = never_both is_whole;
+              };
+              is_at = at_memory Z.typing.frame W.assigned _ (ptr p) p t.location is_stored it.is_at;
+              route = it.route;
+              behind = it.behind;
+            })
+            allowed (record { leaves = leaves; variables = λ _. refl }))
+    staying_pinned Γ g ϝ entered Rest in_use is_entered (behind_mut named ∷ path) t it L v
+          (this, later) leaves exist next =
+        behind_pin laws s W Γ access ϝ g entered named path t it L v in_use is_entered this leaves
+          λ cursor first.
+            staying_pinned Γ g ϝ entered Rest in_use is_entered path
+              (spot_past Z.tables (behind_mut named) t) cursor (below behind L) (λ π. mut_now (v π))
+              later first.leaves exist
+              λ last allowed second. next last allowed (record {
+                leaves = second.leaves;
+                variables = λ w.
+                    first.variables (λ π. put_along (W.models π) path (w π) (mut_now (v π)))
+                    ∙ second.variables w;
+              })
+    staying_pinned Γ g ϝ _ Rest _ _ [ in_field f ] t it L v (this, (is_pin, allowed)) leaves exist
+          next =
+        let own = field_scheme Z.tables t.kind.type (variant_of_field f) (index_of_field f) in
+        let T = scheme_name Z.types (lifetimes_of Z W.atoms t.kind.regions) own in
+        inside_pinned laws s W Γ access ϝ g f true t it L
+          (access.change (loans_past (in_field f) L)) v Rest this is_pin exist leaves
+          λ field.
+            next
+              (record {
+                name = T;
+                is_named = scheme_name_is laws W.atoms t.kind.regions own;
+                pointer = field.pointer;
+                is_non_null = field.is_non_null;
+                tree = record {
+                  form = pin_field_form T field.pointer;
+                  skeleton = undivided (pin_field ϝ T field.pointer);
+                  takes_room = λ _. as_dropped ϝ T field.pointer;
+                };
+                is_at = field.is_at;
+                route = field.route;
+                behind = field.behind;
+              })
+              allowed
+    staying_pinned _ _ _ _ _ _ _ _ _ _ _ _ e _ _ _ = never_both refl e
+
+    pub record PinVisit (w : Where) (t : Spot) : Type (𝓁 + 1) where
+      pub lifetime : Lifetime
+      pub in_use : all_alive (context_of Z s around W []) ⊑ lifetime
+      pub cursor : AtPinned needs_a_field W lifetime t
+      pub loans : Loans
+      pub allowed : Passes (access.allows loans)
+      pub leaves : cursor.route.may_leave (access.change loans) ≡ true
+      pub holds : (new : Later)
+          → Holds laws (accessed access w s) around (record W {
+            variables = cursor.route.variables (access.change loans) new;
+            models =
+                models_after access.purpose w.variable
+                  (λ π. put_along (W.models π) w.path (new π) (W.models π w.variable))
+                  W.models;
+          })
+
+    abbrev pub world_with : {w : Where} {t : Spot} → PinVisit w t → (new : Later) → World
+    world_with {w} it new = record W {
+      variables = it.cursor.route.variables (access.change it.loans) new;
+      models =
+          models_after access.purpose w.variable
+            (λ π. put_along (W.models π) w.path (new π) (W.models π w.variable)) W.models;
+    }
+
+    pub visiting_pinned :
+        (others : Hypotheses) (operands : List Evaluated) (w : Where) (t : Spot)
+        (g : Assigned × Position) (Rest : Ends → Type 𝓁)
+        → spot_of Z.tables s w ≡ t
+        → Holds laws s around W
+        → IsTypedIn W.assigned w.variable
+        → Passes (may_visit_pinned Z.tables s access needs_a_field w)
+        → Always W (λ π all. Exists w all (Rest π))
+        → let Γ = context_beside Z s around others W operands in
+          ((it : PinVisit w t)
+            → Reached Z.typing Γ access.purpose it.cursor.route
+                (held_by it.cursor.tree.skeleton it.loans λ π. model_of w (W.models π))
+                g)
+          → Derivation Z.typing Γ g
+    visiting_pinned others operands w _ g Rest same holds is_typed test exist =
+        let Γ = context_beside Z s around others W operands in
+        let start = root_spot Z.tables s w in
+        let v : Later = λ π. W.models π w.variable in
+        subst
+          (λ t.
+            ((it : PinVisit w t)
+              → Reached Z.typing Γ access.purpose it.cursor.route
+                  (held_by it.cursor.tree.skeleton it.loans λ π. model_of w (W.models π)) g)
+            → Derivation Z.typing Γ g)
+          same
+          λ next.
+            rooted_pinned laws s around W access others
+              (may_stay_pinned Z.tables s access needs_a_field) w operands g holds is_typed
+              (still_pinned Z.tables s access needs_a_field) test
+              λ root.
+                staying_pinned Γ g root.lifetime (entered_region Z.tables start.kind) Rest
+                  root.in_use root.is_entered w.path start root.cursor root.loans v root.allowed
+                  root.leaves exist
+                  λ cursor allowed narrows. next (record {
+                    lifetime = root.lifetime;
+                    in_use = root.in_use;
+                    cursor = cursor;
+                    loans = loans_along w.path root.loans;
+                    allowed = allowed;
+                    leaves = narrows.leaves;
+                    holds = λ new.
+                        let all : Later = λ π. put_along (W.models π) w.path (new π) (v π) in
+                        let models = models_after access.purpose w.variable all W.models in
+                        subst
+                          (λ variables.
+                            Holds laws (accessed access w s) around
+                              (record W { variables = variables; models = models }))
+                          (narrows.variables new) (root.holds all);
+                  })
+
+  -- With its location as the code has it.
+  abbrev pub coded_spot : State → Where → Spot
+  coded_spot s w = record (spot_of Z.tables s w) {
+    location = location_along Z.tables w.path (root_location Z.tables w);
+  }
+
+  pub is_coded : (s : State) (w : Where) → spot_of Z.tables s w ≡ coded_spot s w
+  is_coded s w i = record (spot_of Z.tables s w) {
+    location = location_is w.path (root_spot Z.tables s w) i;
+  }
+
+  -- The statement gives x the place's address.
+  pub addressed :
+      {needs_a_field : Bool} {W : World} {ϝ : Lifetime} {t : Spot}
+      (it : AtPinned needs_a_field W ϝ t) (Γ : Context) (x n : ℕ) (rest : Mir.Body) (stack : Stack)
+      → local_type Z.typing.frame x ≡ some non_null_type
+      → Derivation Z.typing Γ ((x, (non_null_type, ptr it.pointer)) ∷ W.assigned,
+          settled to_go_on (before_body rest stack))
+      → Derivation Z.typing Γ (W.assigned,
+          ahead n to_go_on (
+            before_body (Mir.seq (Mir.assign x (Mir.address_of (place_of t.location))) rest) stack))
+  addressed {W} {t} it Γ x n rest stack typed next =
+      standing (λ position. Derivation Z.typing Γ (W.assigned, position)) n
+        (about (to_run (Mir.assign x (Mir.address_of (place_of t.location))))
+          (before_body rest stack))
+        refl
+        (record {
+          it = λ ended.
+              (addressing_part {d = non_null_type} (λ i. (typed i, true)) it.is_at
+                  it.is_non_null).run
+                (next.it ended);
+        })
+
+  pub pinned_borrow_is_sound : (x : Variable) (it : Kind) (key : Key) (w : Where)
+      → IsSound laws (with_pin (borrow_pinned_place x it key w))
+  pinned_borrow_is_sound x it key w s around Next rest stack
+        ((test, ((is_reference, same_type), (within, ends))), is_its) next n W holds goal =
+      let access = changing is_free (lent_to key) in
+      let t = coded_spot s w in
+      let region = nth [] it.regions 0 in
+      let α = lifetime_of Z W.atoms region in
+      let v : Later = λ π. model_of w (W.models π) in
+      let Rest = λ (π : Ends).
+        (ε : ℕ) → Next π (with_model x (mut ε (v π)) (with_value w (π ε) (W.models π))) in
+      let is_pointer = pin_mut_erases laws it.type is_reference in
+      let law = pin_mut_laws laws it.type is_reference in
+      knowing_local W.assigned w.variable λ is_typed.
+        visiting_pinned false s around W access _ [] w t _ Rest (is_coded s w) holds is_typed test
+          goal
+          λ visit.
+            let there = visit.cursor in
+            let same_name : name_of Z W.atoms it ≡ PinMut α there.name =
+              law.1 (lifetimes_of Z W.atoms it.regions)
+              ∙ ap (PinMut α) (
+                  scheme_name_is laws W.atoms it.regions (info Z.tables it.type).referent
+                  ∙ sym (
+                      there.is_named
+                      ∙ ap (name_of Z W.atoms)
+                          (kind_is t.kind (referent_kind Z.tables it) same_type))) in
+            lending_pinned there.tree.skeleton key α visit.in_use
+              (⊑_trans (within_means laws W.atoms region t.behind within) there.behind)
+              (loan_ends laws W.atoms s key region ends) ⦃P = law.0⦄ visit.allowed
+              λ ε. do
+                leave visit.leaves
+                addressed there _ x n rest stack
+                    ((value_local laws x it.type is_its).0 ∙ ap some is_pointer)
+                    (defining laws (accessed access w s) around
+                      (world_with false s around W access visit λ π. π ε) x it (PinMut α there.name)
+                      (ptr there.pointer) (λ π. mut ε (v π)) _ Next _ (visit.holds λ π. π ε) is_its
+                      (subst (Subtype (PinMut α there.name)) (sym same_name) (sub_refl _))
+                      (sets_as laws x non_null_type _ (ptr there.pointer) W.assigned is_pointer)
+                      (λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts) ε)
+                      (next 31))
+
+  same_name : (atoms : Key → ℕ) (plain it : Kind)
+      → Passes (is_or_pins Z.tables plain it)
+      → name_of Z atoms it ≡ name_of Z atoms plain
+  same_name atoms plain it =
+      elim (is_pinned Z.tables it.type)
+        as (λ b.
+          Passes (cond b (is_pinned_as Z.tables plain it) (same_kind it plain))
+          → name_of Z atoms it ≡ name_of Z atoms plain) [
+            | true ↦ λ test i.
+                (pinned_from_law laws plain it test.0).1 i
+                  (lifetimes_of Z atoms (sym (regions_are plain.regions it.regions test.1) i))
+            | false ↦ λ test. ap (name_of Z atoms) (kind_is it plain test)
+          ]
+
+  pub pinned_share_is_sound : (x : Variable) (it : Kind) (key : Key) (w : Where)
+      → IsSound laws (with_pin (share_pinned_place x it key w))
+  pinned_share_is_sound x it key w s around Next rest stack
+        ((test, (same_type, (_, (refers, (lasts, ends))))), is_its) next n W holds goal =
+      let t = coded_spot s w in
+      let region = nth [] it.regions 0 in
+      let α = lifetime_of Z W.atoms region in
+      let v : Later = λ π. model_of w (W.models π) in
+      let Rest = λ (π : Ends). Next π (with_model x (v π) (W.models π)) in
+      let law = as_shared laws around W it (referent_kind Z.tables it) t.behind refers in
+      knowing_local W.assigned w.variable λ is_typed.
+        visiting_pinned false s around W (sharing key) _ [] w t _ Rest (is_coded s w) holds is_typed
+          test goal
+          λ visit. do
             let there = visit.cursor
-            let Γ = context_of Z s around W []
-            let v : Later = λ π. model_of w (W.models π)
-            let V = world_with laws true s around W marking_dropped visit v
-            let same_pointer : p ≡ there.pointer =
-                λ i. (or_else ((non_null_type, p), true) ((sym found ∙ there.is_at) i)).0.1
-            let same_name = is_named ∙ sym there.is_named
-            let rest : Reached Z.typing Γ to_read there.route
-                  (held_by there.tree.skeleton dropped_in_place v) (A, position) =
+            let is_named =
+                there.is_named ∙ same_name W.atoms (referent_kind Z.tables it) t.kind same_type
+            sharing_pinned there.tree.skeleton key α visit.in_use
+                (⊑_trans law.is_shorter there.behind) (loan_ends laws W.atoms s key region ends)
+                visit.allowed (alive_means laws W.atoms s region lasts)
                 do
                   leave visit.leaves
-                  next V.variables (
-                      holds_kept laws (accessed marking_dropped w s) around V A keeps
-                        (visit.holds v))
-            have [ "others" ] [ "room", "others" ] itself
-            have [ "room", "place" ] [ "place" ] (
-                mono
-                  (along (λ Q. Q) (λ i. room (concrete_of (same_name i)) (same_pointer i))
-                    ⨾ there.tree.takes_room refl (atoms_of Γ ended) (scope_at spot) v)
-                  (second _))
-            staying rest ended spot itself;
-        }
+                  addressed there _ x n rest stack
+                      ((value_local laws x it.type is_its).0 ∙ ap some law.is_pointer)
+                      (defining laws (accessed (sharing key) w s) around
+                        (world_with false s around W (sharing key) visit v) x it (Ref α there.name)
+                        (ptr there.pointer) v _ Next _ (visit.holds v) is_its
+                        (subst (λ T. Subtype (Ref α T) (name_of Z W.atoms it)) (sym is_named)
+                          law.is_subtype)
+                        (sets_as laws x non_null_type _ (ptr there.pointer) W.assigned
+                          law.is_pointer)
+                        (λ π facts. after_path (W.models π) w.path _ (Rest π) (goal π facts))
+                        (next 31))
 
-  dropping_field :
-      (account : Model) (w : Where) (it : DropCall) (s : State) (around : Around)
-      (Next : Ends → Models → Type 𝓁) (n : ℕ) (rest : Mir.Body) (stack : Stack) (W : World)
-      → IsSettled laws W account
-      → Holds laws s around W
-      → Passes (pin_rule Z.tables (drop_pin_field w it) s).test
-      → Always W
-          (λ π all. PinGoals (claims_under laws account) (drop_pin_field w it) π all (Next π))
-      → (let after = (field_drop_rule Z.tables w it s).after in
-          (V : World) (r : Value)
-          → local_value V.assigned it.result
-            ≡ some (concrete_for Z.types (callee Z.tables it.callee).result.type, r)
-          → Holds laws after around V
-          → Always V Next
-          → Derivation Z.typing
-              (context_of Z after around V [])
-              (V.assigned, settled to_go_on (before_body rest stack)))
-      → Derivation Z.typing (context_of Z s around W []) (W.assigned,
-          ahead n to_go_on (before_body (pin_code Z.tables (drop_pin_field w it) rest) stack))
-  dropping_field account w it s around Next n rest stack W is_settled holds ((may_take, may_mark),
-          ((takes_it, is_alone), ((is_address, is_result), (spare, ((lasts, (bounds, _)), (_,
-          has_them))))))
-        goal next =
-      let access = marking is_free λ _. moved_out in
-      let now = accessed access w s in
-      let after = accessed marking_dropped w now in
-      let t = coded_spot laws s w in
-      let f = callee Z.tables it.callee in
-      let clauses = clauses_of Z.claims account it.callee in
+  pub pinned_release_is_sound : (x : Variable) → IsSound laws (with_pin (release_pinning x))
+  pinned_release_is_sound x s around _ _ _ (test, (projects, within)) next n W holds goal =
+      let access = changing is_present moved_out in
+      let it = (binding_of s.variables x).kind in
+      let κ = lifetimes_of Z W.atoms it.regions in
+      let v : Later = λ π. W.models π x in
       let Γ = context_of Z s around W [] in
-      let v : Later = λ π. model_of w (W.models π) in
-      let call = Mir.seq (Mir.call it.result f.name [ Mir.copy it.address ]) rest in
-      let g : Assigned × Position = (W.assigned,
-        ahead n to_go_on (before_body (pin_code Z.tables (drop_pin_field w it) rest) stack)) in
-      let Rest = λ (π : Ends).
-        DropGoals (claims_under laws account) w it π (W.models π) (Next π (W.models π)) in
-      let shown = λ (π : Ends) (facts : W.Facts π).
-        after_path (W.models π) w.path _ (Rest π) (goal π facts) in
-      knowing_local W.assigned w.variable λ is_typed.
-        visiting_pinned laws true s around W access Γ.others [] w t g Rest (is_coded laws s w) holds
-          is_typed may_take goal
-          λ visit. record {
-            it = λ ended spot. do
-              let there = visit.cursor
-              let H = there.tree.skeleton
-              let E = atoms_of Γ ended
-              let scope = scope_at spot
-              update [ "tools", "place" ] [ "tools", "place" ] (
-                  take_whole H E scope spot.token visit.loans v (⊑_trans spot.extends visit.in_use)
-                    visit.allowed)
-              m ← obtain "place" itself
-              let Known = λ (π : Ends). W.Facts π × (v π ≡ m)
-              let V : World = record (world_with laws true s around W access visit v) {
-                Facts = Known;
-              }
-              let others = ("pinned", pinned_place there.name m there.pointer) ∷ Γ.others
-              let pointer : Typed = (non_null_type, ptr there.pointer)
-              let A : Assigned = (it.address, pointer) ∷ W.assigned
-              let parameters =
-                  ap (λ T. [ T ]) there.is_named
-                  ∙ ap (map (name_of Z W.atoms))
-                      (only_kind (map (applied_to it.regions) f.parameters) t.kind is_alone)
-                  ∙ schemes_mean laws W.atoms it.regions f.parameters
-              let calls : Derivation Z.typing (context_beside Z now around others V [])
-                    (A, settled to_go_on (before_body call stack)) =
-                  record {
-                    it = λ later. do
-                      have [ "others" ] [ "place", "others" ] itself
-                      going_by_names
-                          ((laws_of laws account it.callee).2 (lifetimes_of Z W.atoms it.regions)
-                            (moment_of Z now around V [])
-                            (all_variables Z.typing (context_of Z now around V []) later) A
-                            (before_body rest stack) it.result it.address there.name there.pointer m
-                            takes_it (all_alive_means laws W.atoms s it.regions lasts)
-                            (meets_bounds laws W.atoms it.regions f bounds)
-                            (ap field_names parameters)
-                            (value_local laws it.result f.result.type is_result).0
-                            (this_local W.assigned it.address pointer)
-                            (λ π facts.
-                              subst (λ k. clauses.Requires π (pair k nil)) facts.1
-                                (shown π facts.0).0)
-                            (account_beside laws now around V (visit.holds v) account has_them
-                              (λ π facts. is_settled π facts.0) later _)
-                            λ z. do
-                              let result : Typed = (concrete_for Z.types f.result.type, z.0)
-                              let U : World = record V {
-                                Facts = λ π. Known π × clauses.Ensures π (pair m nil) z.1;
-                              }
-                              have [ "place", "others" ] [ "others" ] itself
-                              going_on
-                                  (giving_room now around U w t there.name there.pointer
-                                    ((it.result, result) ∷ A) _ Rest (λ π facts. goal π facts.0.0)
-                                    (same_spot access s w) there.is_named there.is_at
-                                    (visit.holds v) is_typed may_mark
-                                    (keeps_spare laws after W.assigned A it.result result
-                                      (keeps_spare laws after W.assigned W.assigned it.address
-                                        pointer (λ _ _. refl) spare.0)
-                                      spare.1.0)
-                                    λ variables still.
-                                      next
-                                        (record U {
-                                          variables = variables;
-                                          assigned = (it.result, result) ∷ A;
-                                        })
-                                        z.0 (this_local A it.result result) still
-                                        λ π facts. (shown π facts.0.0).1 z.1 (
-                                          subst (λ k. clauses.Ensures π (pair k nil) z.1)
-                                            (sym facts.0.1) facts.1))
-                                  later itself)
-                          itself;
-                  }
-              let leaves : Reached Z.typing (record Γ { others = others; Facts = Known }) to_read
-                    there.route (held_by H moved_out v) g =
-                  do
-                    leave visit.leaves
-                    addressed laws there _ it.address n call stack
-                        (address_local laws it.address is_address).0 calls
-              have [ "place" ] [ "pinned", "same", "copy" ]
-                  (mono itself (observed_twice λ π. v π ≡ m))
-              have [ "facts", "copy" ] [ "facts" ] (observed_both W.Facts λ π. v π ≡ m)
-              have [ "pinned", "others" ] [ "others" ] itself
-              update [ "same" ] [ "place" ] (entailed add_emp ▸ put_empty H E scope v m)
-              staying leaves ended spot itself;
-          }
-
-  pub field_drop_is_sound :
-      (w : Where) (it : DropCall) → IsSound laws (with_pin (drop_pin_field w it))
-  field_drop_is_sound w it s around Next rest stack test next n W holds goal =
-      let (_, (_, (_, (_, (_, (may_read, _)))))) = test in
-      settling laws s around W holds (λ C π all. PinGoals C (drop_pin_field w it) π all (Next π)) _
-        may_read goal
-        λ account variables Facts is_settled still shown.
-          dropping_field account w it s around Next n rest stack
-            (record W { variables = variables; Facts = Facts }) is_settled still test shown
-            λ V _ _. next 31 V
-
-  pub field_finish_is_sound : (w : Where) (it : DropCall) (result : Kind)
-      → IsSound laws (with_pin (finish_pin_field w it result))
-  field_finish_is_sound w it result s around Next rest stack (test, (is_a_unit, is_its)) next n W
-        holds goal =
-      let (_, (_, ((_, is_result), (_, (_, (may_read, _)))))) = test in
-      let x = it.result in
-      let a = literal Mir.Ty.unit 0 in
-      let after = (field_drop_rule Z.tables w it s).after in
-      let returned = (callee Z.tables it.callee).result.type in
-      let Remains = λ (π : Ends) (all : Models). Next π (with_model x (argument_model a all) all) in
-      settling laws s around W holds (λ C π all. PinGoals C (drop_pin_field w it) π all (Remains π))
-        _ may_read goal
-        λ account variables Facts is_settled still shown.
-          dropping_field account w it s around Remains n rest stack
-            (record W { variables = variables; Facts = Facts }) is_settled still test shown
-            λ V r found now remains. knowing_local V.assigned x λ is_typed.
-              pushing laws after around V a result [] _ now is_a_unit λ own remaining is_own.
-                let c = concrete_for Z.types result.type in
-                let same : ◌≡◌ {A = Typed} (scalar_concrete Mir.Ty.unit, Value.unit) (c, own) =
-                  ap (or_else (c, own)) is_own ∙ λ i. (sym (erased laws V.atoms result) i, own) in
-                let is_scalar : concrete_for Z.types returned ≡ scalar_concrete Mir.Ty.unit =
-                  ap (or_else c) (
-                    sym (value_local laws x returned is_result).0
-                    ∙ (value_local laws x result.type is_its).0)
-                  ∙ λ i. (sym same i).0 in
-                let is_value : r ≡ Value.unit =
-                  sym (is_unit (subst (λ d. HasType d r) is_scalar (is_typed _ found))) in
-                defining laws after around (record V { variables = remaining.variables }) x result
-                  (name_of Z V.atoms result) own (λ π. argument_model a (V.models π)) V.assigned
-                  Next _ remaining.holds is_its (sub_refl _)
-                  (record {
-                    this = found ∙ (λ i. some (is_scalar i, is_value i)) ∙ ap some same;
-                    others = λ _ _. refl;
-                  })
-                  remains (next 31)
-
-  mod _ (ϝ : Lifetime) (κ : Regions) (E : Atoms) (σ : Token) (scope : Scope) where
-    field_room : (it : Scheme) (p : Pointer) (is_pin : Bool) (L : Loans) (v : Later)
-        → Passes (has_room_again is_pin L)
-        → Steps E σ
-            (holding (field_bare laws ϝ κ it p is_pin).form E scope L v)
-            (room (concrete_of (scheme_name Z.types κ it)) p)
-    field_room it p true L v test =
-        dropped_room ϝ (scheme_name Z.types κ it) p E σ scope L v test.0 test.1
-    field_room it p false L v test =
-        holding_vacate (holder_of (field_bare laws ϝ κ it p false).skeleton) E scope L σ v
-          (computed test)
-        ▸ entailed (along (λ (C : Cell). mean C.empty) (plain_field_cell laws ϝ κ it p))
-
-    all_rooms :
-        (last : Assertion) (all : List Scheme) (is_pin : ℕ → Bool) (address : ℕ → Pointer)
-        (L : Loans) (v : Later)
-        → Passes (have_room_again all is_pin L)
-        → Steps E σ (holding (fields_bare laws ϝ κ all is_pin address).form E scope L v ∗ last) (
-            each_type
-              (λ i c. room c (address i))
-              (concretes (field_names (map (scheme_name Z.types κ) all)))
-              last)
-    all_rooms _ [] _ _ _ _ _ = entailed (second _)
-    all_rooms last (it ∷ rest) is_pin address L v (present, (this, later)) = by do
-      begin [ "fields", "last" ]
-      update [ "fields" ] [ "fields", "_" ] (
-          enter_pair (holder_of (field_bare laws ϝ κ it (address 0) (is_pin 0)).skeleton)
-            (holder_of
-              (fields_bare laws ϝ κ rest (λ i. is_pin (suc i)) λ i. address (suc i)).skeleton)
-            E σ scope L v present)
-      have [ "fields" ] [ "first", "rest" ] itself
-      update [ "first" ] [ "first" ]
-          (field_room it (address 0) (is_pin 0) (below left L) (λ π. left_of (v π)) this)
-      update [ "rest", "last" ] [ "rest" ] (
-          all_rooms last rest (λ i. is_pin (suc i)) (λ i. address (suc i)) (below right L)
-            (λ π. right_of (v π)) later)
-      finish [ "first", "rest" ] itself
-
-    variant_room : (type k : ℕ) (p : Pointer) (L : Loans) (v : Later) (Facts : Ends → Type 𝓁)
-        → shows_pins (info Z.tables type).pinning ≡ true
-        → ((π : Ends) → Facts π → IsAtVariant (datatype_in Z type κ) k (v π))
-        → Passes (is_emptied (info Z.tables type) k L)
-        → Steps E σ
-            (observed Facts ∗ holding (pinned_bare laws ϝ type κ p).form E scope L v)
-            (observed Facts ∗ room (concrete_for Z.types type) p)
-    variant_room type k p L v Facts has_pins known ((present, unread), each) =
-        let d = pinned_struct laws ϝ type κ in
-        let c = concrete_of d.name in
-        let (opens, is_its) = (pinned_tree laws ϝ type κ p).if_apart has_pins in
-        entailed (mono itself (along (λ (b : Bare ϝ). holding b.form E scope L v) (sym is_its)))
-        ▸ by do
-          begin [ "facts", "place" ]
-          update [ "facts", "place" ] [ "facts", "place" ] (
-              enter_variant {forms = λ n. (struct_fields laws ϝ type κ p n).form} d p opens
-                (λ n. holder_of (struct_fields laws ϝ type κ p n).skeleton) E scope L v σ k Facts
-                present known)
-          found ← obtain "place" itself
-          have [ "place" ] [ "shell", "fields", "_" ] itself
-          update [ "shell" ] [ "shell" ]
-              (shell_rejoin ((pinned_part d p).shell k) E scope (marks L).readers σ unread)
-          have [ "shell" ] [ "padding" ] (for_each λ _. itself)
-          update [ "fields", "padding" ] [ "rooms" ] (
-              all_rooms (remainder c whole p k) (field_schemes Z.tables type k)
-                (is_pin_in (pin_fields (info Z.tables type).pinning) k) (λ i. field_pointer c k i p)
-                (in_variant k L) (λ π. right_of (v π)) each)
-          have [ "rooms" ] [ "room" ] (
-              along
-                (λ fields.
-                  each_type (λ i e. room e (field_pointer c k i p)) (concretes fields)
-                    (remainder c whole p k))
-                (variant_is laws ϝ (scheme_name Z.types κ) k (info Z.tables type).variants)
-              ⨾ rooms_room p (
-                  is_variant d.variants (struct_is_declared laws ϝ type κ has_pins).has_variants k
-                    found.0)
-              ⨾ along (λ e. room e p) ((type_laws laws type).erases κ))
-          finish [ "facts", "room" ] itself
-
-  its_variant : (type : ℕ) (κ : Regions) (variant : Option ℕ) (m : Model) (Rest : Type 𝓁)
-      → Passes (is_only_choice (info Z.tables type) variant)
-      → VariantIs variant m Rest
-      → IsAtVariant (datatype_in Z type κ) (or_else 0 variant) m × Rest
-  its_variant type κ none m _ is_one rest =
-      (λ in_range. only_variant (variant_number m) (
-          ap (ltb (variant_number m))
-            (sym (variant_count_is (scheme_name Z.types κ) (info Z.tables type).variants ∙ is_one))
-          ∙ in_range),
-        rest)
-  its_variant _ _ (some _) _ _ _ shown = (λ _. shown.0, shown.1)
-
-  pub emptied_is_sound : (x : Variable) (type : ℕ) (variant : Option ℕ)
-      → IsSound laws (with_pin (unpin_emptied x type variant))
-  emptied_is_sound x type variant s around Next _ _
-        ((is_there, is_its), ((has_pins, is_chosen), each_case)) next n W holds goal =
-      record {
-        it = λ ended. do
-          let b = binding_of s.variables x
-          let plain = kind type b.kind.regions
-          let κ = lifetimes_of Z W.atoms b.kind.regions
-          let ϝ = lifetime_in Z b.kind κ
-          let p = around.slots x
-          let E = atoms_of (context_of Z s around W []) ended
-          let σ = with_atoms (context_of Z s around W []).live Z.token
-          let here = outermost
-          let seat = (holds x is_there.0).seat
-          let L = seat.case.loans
-          let v : Later = λ π. W.models π x
-          let k = or_else 0 variant
-          let shown = λ (π : Ends) (facts : W.Facts π).
-              its_variant b.kind.type κ variant (v π) (Next π (with_model x (v π) (W.models π)))
-                is_chosen (goal π facts)
-          let test =
-              for_listed (λ (c : Case). is_emptied (info Z.tables b.kind.type) k c.loans) b.cases
-                seat.case each_case seat.listed
-          let law = pinned_from_law laws plain b.kind is_its.0
-          have [ "variables" ] [ "place", "variables" ]
-              (stored_out laws around W x s holds is_there E)
-          have [ "place" ] [ "place", "foreseen" ] (
-              mono
-                (along
-                  (λ c.
-                    holding
-                      (cond (not c)
-                        (planted laws ϝ (full_depth Z.tables) b.kind.type κ (at_pointer p)).0
-                        (pinned_bare laws ϝ b.kind.type κ p)).form
-                      E here L v)
-                  law.0)
-                itself)
-          update [ "tools", "facts", "place" ] [ "tools", "facts", "place" ] (
-              passing_tools E σ (
-                variant_room ϝ κ E σ here b.kind.type k p L v W.Facts has_pins
-                  (λ π facts. (shown π facts).0) test))
-          have [ "place", "foreseen" ] [ "place" ] (
-              mono
-                (along (λ (name : Regions → Name). room (concrete_of (name λ _. [])) p) law.1
-                  ⨾ room_is_empty laws around W x plain
-                  ⨾ give refl
-                  ⨾ holding_in (holder_of (stored_bare laws around W x plain).skeleton) E here
-                      moved_out (emptied v))
-                itself)
-          have [ "place", "variables" ] [ "variables" ] itself
-          going_on
-              (next n (with_stored laws around W x plain moved_out v)
-                (holds_becoming laws around W x s holds is_there plain moved_out v)
-                λ π facts. (shown π facts).1)
-              ended itself;
-      }
+      knowing_local W.assigned x λ is_typed.
+        rooted_pinned laws s around W access Γ.others
+          (λ entered. may_follow Z.tables s entered access) (in_local x []) [] _ holds is_typed
+          (λ entered. still_follows Z.tables s entered access) test
+          λ root.
+            let there = root.cursor in
+            let p = there.pointer in
+            let (borrows, outlives, is_its) =
+              (local_tree laws root.lifetime it.type κ (ptr p)).if_projected projects
+                (⊑_trans root.is_entered (
+                  within_means laws W.atoms (entered_region Z.tables it) (nth [] it.regions 0)
+                    within))
+                refl in
+            let after : World = record W {
+              variables = there.route.variables moved_out v;
+              Facts = λ π. W.Facts π × (π (mut_name (v π)) ≡ mut_now (v π));
+              models = λ π. with_model x (v π) (W.models π);
+            } in
+            subst (λ b. ReachedAt laws s W Γ access root.lifetime _ there.route b root.loans v)
+              (is_its ∙ there.is)
+              (releasing_borrow borrows
+                (holder_of (referent_bare laws root.lifetime it.type κ p).skeleton) outlives
+                root.allowed
+                do leave root.leaves; next n after (root.holds v) λ π facts. goal π facts.0 facts.1)

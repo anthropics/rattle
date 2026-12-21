@@ -1,47 +1,61 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One statement after another, and statements that leave.
+-- Blocks, loops and storage.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌
 from Rattle.specializer_rules.specs.Building use
-    CanRead, Condition, GoesOn, IsUnderWay, IsWorld, Scene, State, World, side_of
-from Rattle.specializer_rules.specs.Decoded use AreRead, IsAt, Point, Runs
-from Rattle.specializer_rules.specs.Decoding use Accepts, Ahead, Assigned, Behind, Visit
+    Condition, Expects, Foresees, GoesOn, IsUnderWay, IsWorld, Lasts, Scene, State, World,
+    can_be_read, is_lasting, no_index
+from Rattle.specializer_rules.specs.Decoded use ReadsBody
+from Rattle.specializer_rules.specs.Decoding use
+    Accepts, Ahead, Assigned, Assigns, Behind, HasAll, IsTypeTerm, Midway, Visit, is_known
 from Rattle.specializer_rules.specs.Following use Side, run
-from Rattle.specializer_rules.specs.Lemmas.Alike.Rows use operand_is_known
+from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use like_then
+from Rattle.specializer_rules.specs.Lemmas.Building.Nesting use
+    CanStore, block_opens, loop_closes, loop_opens, storage_closes, storage_opens
+from Rattle.specializer_rules.specs.Lemmas.Building.Reading use typed
 from Rattle.specializer_rules.specs.Lemmas.Building.Rows use here_weakens
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use goes_on_as
-from Rattle.specializer_rules.specs.Lemmas.Steps use same_abort
-from Rattle.specializer_rules.specs.Moves use AreReadyFor, Begins, Exited, Never, Stopped
-from Rattle.specializer_rules.specs.Open use row
-from RattleDenotation.Denotation use
-    Flow, aborting, and_then, exiting, normally, or_fault, returning
-from RattleDenotation.Expressions use Locals, read
-from RattleLanguage.Options use all, bind
-from RattleLanguage.Syntax use
-    AbortKind, Body, Operand, Statement, abort, exit, label, operand, return, skip, unreachable, ◌⨾◌
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Giving use fitting_has_type
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use
+    agree_later, is_same_type, row_at_end, stands_still
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Statements use is_set
+from Rattle.specializer_rules.specs.Lemmas.Open.Drafting use among_also, is_added, like_itself
+from Rattle.specializer_rules.specs.Lemmas.Open.Opening use open_in_order
+from Rattle.specializer_rules.specs.Lemmas.Open.Running use run-block
+from Rattle.specializer_rules.specs.Lemmas.Open.Shifting use mapped-bind
+from Rattle.specializer_rules.specs.Moves use
+    Awaits, Begins, Closed, ClosesLoop, Never, Next, OpensLoop, Sets, StaysKnown, freeing, in_block,
+    in_loop, in_storage, marker, opener, round, with_row
+from Rattle.specializer_rules.specs.Open use AreLike, IsLike, goes_on, row
+from RattleDenotation.Denotation use after_block, and_then
+from RattleLanguage.Options use all
+from RattleLanguage.Syntax use Body, Local, Ty, block, copy, loop, operand, skip, with_storage, ◌⨾◌
 use RattleLanguage.Value
-from RattleLists.Elements use at_below, is_below, mapped_at
-from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at
-from RattleMirOptimizer.Proofs.Hiding.Relation use Hides, Secrets
-from RattleMirOptimizer.Proofs.Locals.Simulation use run_body-append, run_single
-from RattleMirOptimizer.Proofs.Promote.Fields use some_found
-from RattleMirOptimizer.Proofs.Refinement use aborting-bind
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code
-from RattleSpecializer.Code use Instruction, Op
+from RattleLanguage.Value use ptr
+from RattleLists.Elements use at_below, at_end, at_front, is_below, mapped_from, or_is
+from RattleSpecializer.Code use Instruction, Op, blank
 use RattleSpecializer.Meaning
 from RattleSpecializer.Meaning use
-    AreAmong, Frame, IsOperand, Leaves, Ready, Target, at, operands_of
-from RattleTables.Table use IsIn
-from RattleTrees.Proofs.Tree use bind_assoc, pure-bind
+    AreAmong, Frame, IsType, Ready, Target, also, at, local_of, of_position
 from RattleTrees.Tree use ◌>>=◌
-from native.List use get_elem?, length, length-map
-from std.Bool use false
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
+from native.Bool use eqb, eqb-eq-true_iff
+from native.List use get_elem?, length
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub row_is_like : (state : State) (new : Instruction)
+    → AreLike (λ target. target) state.out (with_row state new).out 0 (length state.out)
+row_is_like state new position _ inside =
+    let (own, found) = at_below state.out position inside in
+    let same : row (state.out ++ [ new ]) position ≡ row state.out position =
+      or_is _ position blank (at_front state.out [ new ] position inside ∙ found)
+      ∙ sym (or_is state.out position blank found) in
+    (subst (IsLike (λ target. target) (row state.out position)) (sym same)
+        (like_itself state.out 0 (length state.out) position (omega only) inside).0,
+      refl)
 
 mod _ (scene : Scene) (is_world : IsWorld scene.world) (visit : Visit scene.Index) (labels : List ℕ)
     (accepts : Accepts scene visit labels) where
@@ -54,184 +68,279 @@ mod _ (scene : Scene) (is_world : IsWorld scene.world) (visit : Visit scene.Inde
   abbrev source : Side
   source = visit.old
 
-  -- ## Sequences
-
-  abbrev pub before_rest : Body → Visit scene.Index
-  before_rest body = record visit {
-    rest = λ i flow. and_then (run visit.old body) flow >>= visit.rest i;
-  }
-
-  pub still_accepts : (body : Body) → Accepts scene (before_rest body) labels
-  still_accepts _ = record {
-    is_source = accepts.is_source;
-    are_targets = accepts.are_targets;
-    counted = accepts.counted;
-    are_ready = accepts.are_ready;
-    lands = λ depth target sure i now l m p q h.
-        subst (scene.Lands target i now l) (sym (pure-bind (exiting depth m) (visit.rest i)))
-          (accepts.lands depth target sure i now l m p q h);
-    returns = λ i now value h.
-        subst (scene.Returns i now value) (sym (pure-bind (returning value) (visit.rest i)))
-          (accepts.returns i now value h);
-  }
-
-  mod _ {state : State} {ready : Ready} where
-    pub first_of : (before : Assigned) (s : Statement) (body : Body)
-        → IsUnderWay scene state ready (Ahead scene visit before (s ⨾ body))
-        → IsUnderWay scene state ready (Ahead scene (before_rest body) before (s ⨾ skip))
-    first_of _ s body = here_weakens scene is_world λ i _ _ _ (_, _, (m, midway, is)). (m, midway,
-        is
-          ∙ ap (λ code. code >>= visit.rest i)
-              (run_body-append source.context source.types (s ⨾ skip) body m)
-          ∙ bind_assoc _ _ (visit.rest i))
-
-    pub at_last : (before after : Assigned)
-        → AreAmong after before
-        → IsUnderWay scene state ready (Ahead scene visit before skip)
-        → IsUnderWay scene state ready (Behind scene visit after)
-    at_last _ _ among = here_weakens scene is_world λ i _ _ _ (_, _, (m, (agree, has, facts), is)).
-        (m, (agree, λ x p. has x (among x p), facts), is ∙ pure-bind (normally m) (visit.rest i))
-
-    pub past_label : (before after : Assigned) (n : ℕ)
-        → AreAmong after before
-        → IsUnderWay scene state ready (Ahead scene visit before (label n ⨾ skip))
-        → IsUnderWay scene state ready (Behind scene visit after)
-    past_label _ _ n among =
-        here_weakens scene is_world λ i _ _ _ (_, _, (m, (agree, has, facts), is)). (m,
-          (agree, λ x p. has x (among x p), facts),
-          is
-            ∙ ap (λ code. code >>= visit.rest i)
-                (run_single source.context source.types (label n) m)
-            ∙ pure-bind (normally m) (visit.rest i))
-
-  -- ## Leaving
-
-  mod _ {old new : State} where
-    pub never_ends : {ready : Ready} (Then : Condition scene.Index)
-        → GoesOn scene old new ready Never
-        → GoesOn scene old new ready Then
-    never_ends _ step =
-        goes_on_as scene is_world source accepts.is_source step
-          λ _ _ _ _ (_, _, never). absurd never
-
-    pub exited : (ready : Ready) (before : Assigned) (depth target : ℕ)
-        → Exited scene old new target
+  mod _ {start : State} {ready : Ready} {Here : Condition scene.Index}
+      (way : IsUnderWay scene start ready Here) where
+    is_outer : (depth target : ℕ)
         → get_elem? labels depth ≡ some target
-        → ((there : Assigned) → get_elem? visit.around depth ≡ some there → AreAmong there before)
-        → Begins scene old new ready (Ahead scene visit before (exit depth ⨾ skip))
-        → GoesOn scene old new ready Never
-    exited ready _ depth target step found among begins =
-        let inside = is_below labels depth found in
-        let (sure, has_sure) = at_below visit.around depth (omega only (inside, accepts.counted)) in
-        let (own, has_own) =
-          at_below scene.around depth (
-            rw (sym (length-map scene.around λ (it : Target). it.0), accepts.are_targets) inside) in
-        let same : own.0 ≡ target = some-injective own.0 target (
-          sym (mapped_at (λ (it : Target). it.0) scene.around depth has_own)
-          ∙ ap (λ all. get_elem? all depth) accepts.are_targets
-          ∙ found) in
-        step ready own.1 _ depth begins (has_own ∙ ap (λ first. some (first, own.1)) same,
-            λ value p.
-              begins.0.still_ready value (accepts.are_ready depth own.0 own.1 has_own value p))
-          λ i now l _ (_, _, (m, (agree, has, _), is)).
-            subst (scene.Lands target i now l)
-              (sym (
-                is
-                ∙ ap (λ code. code >>= visit.rest i)
-                    (run_single source.context source.types (exit depth) m)
-                ∙ pure-bind (exiting depth m) (visit.rest i)))
-              (accepts.lands depth target sure i now l m found has_sure
-                (agree, λ x p. has x (among sure has_sure x p)))
+        → eqb target (length start.out) ≡ false
+    is_outer depth target found =
+        let listed = ap (λ all. get_elem? all depth) accepts.are_targets ∙ found in
+        let (own, has, same) = mapped_from (λ (one : Target). one.0) scene.around depth listed in
+        grind_qf only ((way.targets depth own.0 own.1 has).0, open_in_order way.opened, same)
 
-    mod _ (stopped : Stopped scene old new) (row : Instruction)
-        (is_row : at it (length old.out) ≡ row) where
-      kept_and_ready : (ready : Ready) {s : Statement}
-          → Leaves it [] ready (length old.out) s
-          → (row.folds ≡ false) × AreReadyFor it ready row
-          → Leaves it [] ready (length old.out) s
-            × ((at it (length old.out)).folds ≡ false)
-            × AreReadyFor it ready (at it (length old.out))
-      kept_and_ready ready last (kept, are_ready) = (last,
-          ap (λ (own : Instruction). own.folds) is_row ∙ kept,
-          subst (AreReadyFor it ready) (sym is_row) are_ready)
+    ready_inside : (depth target : ℕ) (there : Ready)
+        → get_elem? ((length start.out, ready) ∷ scene.around) depth ≡ some (target, there)
+        → AreAmong there ready
+    ready_inside zero target there found value p =
+        (λ i. (some-injective (length start.out, ready) (target, there) found i).1 value) ∙ p
+    ready_inside (suc depth) target there found value p =
+        way.still_ready value (accepts.are_ready depth target there found value p)
 
-      no_operands : (ready : Ready) (op : Op)
-          → row.op ≡ op
-          → operands_of it (record row { op = op }) ≡ []
-          → AreReadyFor it ready row
-      no_operands _ _ is none_listed value listed = absurd (
-          subst (IsIn value) ((λ i. operands_of it (record row { op = is i })) ∙ none_listed)
-            listed)
+    like_around : (opened last : State)
+        → AreLike (λ target. target) start.out opened.out 0 (length start.out)
+        → AreLike (λ target. target) opened.out last.out 0 (suc (length start.out))
+        → AreLike (λ target. target) start.out last.out 0 (length start.out)
+    like_around opened last first second =
+        like_then start.out opened.out last.out (length start.out) first
+          λ position p q. second position p (omega only q)
 
-      pub returned : (point : Point scene.Index) (a : Operand)
-          → (row.op ≡ Op.return) × (row.folds ≡ false) × IsIn (row.a, a) point.facts
-          → IsAt scene source old point × Runs scene source visit.rest (return a) point × Unit {1}
-          → AreRead scene source point [ a ]
-          → GoesOn scene old new point.ready Never
-      returned point a (is, kept, listed) (here, runs, _) is_read =
-          let value = here.at_hand (row.a, a) listed in
-          stopped point.ready _ (return value.operand) (here.under_way, here.is_reachable, tt)
-            (kept_and_ready point.ready
-              (Meaning.returns (ap (λ (own : Instruction). own.op) is_row ∙ is) (
-                subst (λ (own : Instruction). IsOperand it own.a value.operand) (sym is_row)
-                  value.is_operand))
-              (kept,
-                λ other found.
-                  elim (subst (λ op. IsIn other (operands_of it (record row { op = op }))) is
-                    found) [
-                      | inl same ↦ subst (CanRead it point.ready) (sym same) value.is_ready
-                      | inr never ↦ absurd never
-                    ]))
-            λ i. record {
-              runs = λ next handles now l _ (_, _, (m, (agree, holds, facts), left)).
-                  let (x, has) =
-                    some_found (read source.context m a) (grind_qf only (is_read m holds)) in
-                  let gives_back =
-                    λ (side : Side) (locals : Locals) (b : Operand)
-                        (p : read side.context locals b ≡ some x) (k : Flow → Code Flow).
-                      ap (λ code. code >>= k)
-                        (run_single side.context side.types (return b) locals
-                          ∙ ap (λ found. or_fault (bind found λ own. some (returning own))) p)
-                      ∙ pure-bind (returning x) k in
-                  hides_at
-                    (gives_back (side_of it) l value.operand
-                      (facts (row.a, a) listed value.operand x value.is_operand has) next)
-                    (left ∙ runs i m ∙ gives_back source m a has (visit.rest i))
-                    (handles now _ _ (x, refl,
-                      accepts.returns i now x
-                        (operand_is_known now.known source.context m a x agree.are_known has)));
-            }
+  -- ## Blocks
 
-      pub aborted : (ready : Ready) (before : Assigned) (kind : AbortKind)
-          → (row.op ≡ Op.abort kind) × (row.folds ≡ false)
-          → Begins scene old new ready (Ahead scene visit before (abort kind ⨾ skip))
-          → GoesOn scene old new ready Never
-      aborted ready _ kind (is, kept) begins =
-          stopped ready _ (abort kind) begins
-            (kept_and_ready ready (Meaning.aborts (ap (λ (own : Instruction). own.op) is_row ∙ is))
-              (kept, no_operands ready (Op.abort kind) is refl))
-            λ i. record {
-              runs = λ next _ _ l _ (_, _, (m, _, left)).
-                  hides_at (aborts (side_of it) l next) (left ∙ aborts source m (visit.rest i))
-                    (same_abort kind);
-            }
-        where
-          aborts : (side : Side) (locals : Locals) (k : Flow → Code Flow)
-              → (run side (abort kind ⨾ skip) locals >>= k) ≡ aborting kind
-          aborts side locals k =
-              ap (λ code. code >>= k) (run_single side.context side.types (abort kind) locals)
-              ∙ aborting-bind kind k
+  mod _ (start last : State) (ready : Ready) (before after : Assigned) (body : Body) where
+    abbrev pub opened_block : State
+    opened_block = with_row start (opener Op.block no_index (length start.trail))
 
-      -- The old side is sure to fault.
-      pub faulted : (ready : Ready) (Here : Condition scene.Index)
-          → (row.op ≡ Op.unreachable) × (row.folds ≡ false)
-          → Begins scene old new ready Here
-          → ((i : scene.Index) (now : Secrets) (l : Locals) (left t : Code Flow)
-              → Here i now l left
-              → Hides scene.setting (scene.Last i) now t left)
-          → GoesOn scene old new ready Never
-      faulted ready _ (is, kept) begins doomed =
-          stopped ready _ unreachable begins
-            (kept_and_ready ready (Meaning.faults (ap (λ (own : Instruction). own.op) is_row ∙ is))
-              (kept, no_operands ready Op.unreachable is refl))
-            λ i. record { runs = λ _ _ now l left (_, _, here). doomed i now l left _ here }
+    abbrev pub block_scene : Scene
+    block_scene =
+        in_block scene start last ready ready (Ahead scene visit before (block body ⨾ skip))
+          (Behind scene visit after)
+
+    abbrev block_visit : Visit scene.Index
+    block_visit = record visit {
+      around = after ∷ visit.around;
+      rest = λ i flow. visit.rest i (after_block flow);
+    }
+
+    pub read_block : (new : State)
+        → Begins scene start new ready (Ahead scene visit before (block body ⨾ skip))
+        → Assigns visit.watched (after ∷ visit.around) before body after
+        → (last.floor ≡ start.floor)
+          × ((row last.out (length start.out)).a ≡ length start.trail)
+          × Lasts start last
+        → Foresees scene start × Foresees block_scene opened_block
+        → ReadsBody block_scene source visit.watched
+            (length start.out ∷ labels)
+            opened_block last body
+        → Closed scene last new (length start.out)
+        → GoesOn scene start new ready (Behind scene visit after)
+    read_block _ (way, alive, _) assigns (floor, mark, lasts) foreseen reads closes =
+        let inner =
+          reads block_visit ready before after (refl, refl, accepts_inside) assigns
+            (here_weakens block_scene is_world
+                (λ i _ _ _ (_, _, (m, midway, is)). (m, midway,
+                  is
+                    ∙ ap (λ code. code >>= visit.rest i)
+                        (run-block source.context source.types body m)
+                    ∙ mapped-bind after_block _ (visit.rest i)))
+                (block_opens scene is_world start last ready ready _ _ (way, alive, tt) floor
+                  foreseen),
+              alive, tt) in
+        (closes start ready ready inner.more _ _ _ (way, alive, tt) (refl, mark, floor, lasts,
+            like_around way opened_block last (row_is_like start _) inner.earlier)
+          (λ _ p. p, way.are_ready.closed,
+            λ _ value p. inner.under_way.are_ready.written value (inner.among value p))
+          inner.under_way λ _. (inner.among, λ _ _ _ _ (_, _, here). here)).0
+      where
+        accepts_inside : Accepts block_scene block_visit (length start.out ∷ labels)
+        accepts_inside = record {
+          is_source = accepts.is_source;
+          are_targets = ap (λ all. length start.out ∷ all) accepts.are_targets;
+          counted = omega only accepts.counted;
+          are_ready = ready_inside way;
+          lands = elim [
+            | zero ↦ λ target sure _ _ _ m p q (agree, has).
+                rw (sym (some-injective (length start.out) target p),
+                    (eqb-eq-true_iff (length start.out) (length start.out)).1 refl)
+                  (m, (agree, subst (λ own. HasAll own m) (sym (some-injective after sure q)) has,
+                      λ _ never. absurd never),
+                    refl)
+            | suc depth ↦ λ target sure i now l m p q h.
+                rw (is_outer way depth target p) (accepts.lands depth target sure i now l m p q h)
+          ];
+          returns = accepts.returns;
+        }
+
+  -- ## Loops
+
+  mod _ (start opened last : State) (ready : Ready) (before head : Assigned) (body : Body) where
+    abbrev turns : Next scene.Index
+    turns = record {
+      side = source;
+      Ghost = Unit;
+      rest = λ i _. visit.rest i;
+      Before = λ _ _. Midway world source (HasAll head) [];
+      used = λ m. m;
+    }
+
+    abbrev pub loop_scene : Scene
+    loop_scene = in_loop scene turns body start opened last ready
+
+    abbrev loop_visit : Visit loop_scene.Index
+    loop_visit = record {
+      old = source;
+      watched = visit.watched;
+      around = head ∷ visit.around;
+      rest = λ at. round (visit.rest at.0);
+    }
+
+    pub read_loop : (new : State)
+        → Begins scene start new ready (Ahead scene visit before (loop body ⨾ skip))
+        → Assigns visit.watched (head ∷ visit.around) head body head × AreAmong head before
+        → OpensLoop start opened × ClosesLoop last new (length start.out)
+        → (last.floor ≡ opened.floor) × StaysKnown opened last × Lasts opened last
+        → (Foresees scene start × Foresees loop_scene opened)
+          × (Foresees scene last × Expects world new)
+        → ReadsBody loop_scene source visit.watched (length start.out ∷ labels) opened last body
+        → GoesOn scene start new ready Never
+    read_loop new (way, alive, _) (assigns, among) (opens, closes) (floor, known, lasts)
+          (ahead, foreseen) reads =
+        let begins : Begins scene start opened ready (Awaits turns (loop body)) =
+          (here_weakens scene is_world
+              (λ _ _ _ _ (_, _, (m, (agree, has, facts), is)).
+                (tt, m, (agree, λ x p. has x (among x p), facts), is))
+              way,
+            alive, tt) in
+        let inner =
+          reads loop_visit ready head head (refl, refl, accepts_inside) assigns
+            (here_weakens loop_scene is_world (λ _ _ _ _ (_, _, here). here)
+                (loop_opens scene is_world turns body start opened last ready begins opens
+                  (ahead.0, ahead.1, floor)),
+              opens.is_reachable, tt) in
+        loop_closes scene is_world turns body start opened last ready new inner.more _ begins
+          (opens, closes) (floor, known) (lasts,
+            like_around way opened last
+              (subst (λ out. AreLike (λ target. target) start.out out 0 (length start.out))
+                (sym opens.out) (row_is_like start _))
+              inner.earlier)
+          (ahead.0, foreseen.0, foreseen.1) inner.under_way
+          λ _ _ _ _ (_, _, (m, midway, is)). (m, is, midway)
+      where
+        accepts_inside : Accepts loop_scene loop_visit (length start.out ∷ labels)
+        accepts_inside = record {
+          is_source = accepts.is_source;
+          are_targets = ap (λ all. length start.out ∷ all) accepts.are_targets;
+          counted = omega only accepts.counted;
+          are_ready = ready_inside way;
+          lands = elim [
+            | zero ↦ λ target sure _ _ _ m p q (agree, has).
+                rw (sym (some-injective (length start.out) target p),
+                    (eqb-eq-true_iff (length start.out) (length start.out)).1 refl)
+                  (m, refl, (agree,
+                    subst (λ own. HasAll own m) (sym (some-injective head sure q)) has,
+                    λ _ never. absurd never))
+            | suc depth ↦ λ target sure at now l m p q h.
+                rw (is_outer way depth target p)
+                  (_, refl, accepts.lands depth target sure at.0 now l m p q h)
+          ];
+          returns = λ at now value h. (_, refl, accepts.returns at.0 now value h);
+        }
+
+  -- ## Storage
+
+  mod _ (start : State) (new : Instruction) (ready : Ready) (before inside after : Assigned)
+      (target : Local) (own written : Ty) (body : Body) where
+    abbrev enters : Next scene.Index
+    enters = record {
+      side = source;
+      Ghost = Unit;
+      rest = λ i _. visit.rest i;
+      Before = λ _ _. Midway world source (HasAll before) [];
+      used = λ m. m;
+    }
+
+    abbrev pub storage_scene : Scene
+    storage_scene = in_storage scene written enters target body start ready
+
+    abbrev storage_visit : Visit storage_scene.Index
+    storage_visit = record {
+      old = source;
+      watched = visit.watched;
+      around = visit.around;
+      rest = λ at flow. freeing scene written at.1 (visit.rest at.0 flow);
+    }
+
+    pub read_storage : (middle last : State)
+        → let opened = with_row start new in
+          let closed = with_row last (marker Op.end_storage (length start.out)) in
+          Begins scene start closed ready
+            (Ahead scene visit before (with_storage target own body ⨾ skip))
+          → Assigns visit.watched visit.around inside body after
+            × AreAmong inside (also target before)
+          → (new.op ≡ Op.storage)
+            × (new.folds ≡ false)
+            × (get_elem? world.variables target ≡ some new.ty)
+            × IsTypeTerm world source own new.c
+            × IsType it new.c written
+          → Expects world opened × Expects world closed × Lasts opened last
+          → Sets storage_scene opened middle target (length start.out)
+            × (middle.is_reachable ≡ true)
+            × Unit {1}
+          → ReadsBody storage_scene source visit.watched labels middle last body
+          → GoesOn scene start closed ready (Behind scene visit after)
+    read_storage _ last (way, alive, _) (assigns, among) (is, kept, found, same_type, is_type)
+          (expects, expects_last, lasts) (sets, is_reachable, _) reads =
+        let position = length start.out in
+        let opened = with_row start new in
+        let can : CanStore scene is_world written enters target own body start new ready = record {
+          begins =
+              (here_weakens scene is_world
+                  (λ _ _ _ _ (_, _, (m, midway, left)). (tt, m, midway, left)) way,
+                alive, tt);
+          is_storage = (is, kept);
+          typed = (is_type, (accepts.is_source.types target new.ty found).2.1);
+          same_type =
+              is_same_type scene is_world source accepts.is_source own new.c written same_type
+                is_type;
+          same_program = accepts.is_source.same_program;
+          takes = λ pointer.
+              fitting_has_type scene is_world source accepts.is_source target new.ty (ptr pointer)
+                found;
+        } in
+        let is_row = row_at_end world start new expects (ap is_lasting is, cc only is) in
+        let (_, has_row, _) = expects.rows position new (at_end start.out new) (ap is_lasting is) in
+        let small : position < 2 ^ 31 =
+          omega only (is_below it.listing position has_row, is_world.is_small.0) in
+        let entered =
+          here_weakens storage_scene is_world
+            (λ at _ _ _ (_, _, (_, _, _, m, (agree, has, _), later, is_known, fit, held, left)). (m,
+              ptr at.1, agree_later scene is_world source accepts.is_source later m agree, has,
+              is_known, fit, held, left))
+            (storage_opens scene is_world written enters target own body start new ready can
+              expects) in
+        let set =
+          is_set storage_scene is_world source accepts.is_source (HasAll before)
+            (λ at flow. and_then (run source body) flow >>= storage_visit.rest at) before inside
+            target new.ty position
+            (record {
+              goes_on = stands_still storage_scene is_world source accepts.is_source entered;
+              at_hand = record {
+                is_ready = λ _. (is_added position ready,
+                    ap (λ (row : Instruction). can_be_read row.op) is_row ∙ ap can_be_read is);
+                operand = copy (local_of it position);
+                is_operand =
+                    of_position small (ap (λ (row : Instruction). row.folds) is_row ∙ kept);
+              };
+            })
+            (sets, alive, tt) found (λ _ p. p, among) in
+        let inner =
+          reads storage_visit set.more inside after (refl, refl, accepts_inside) assigns
+            (set.under_way, is_reachable, tt) in
+        (storage_closes scene is_world written enters target own body start new ready last
+          inner.more _ (Behind scene visit after) can (lasts,
+            like_around way opened last (row_is_like start new)
+              (like_then _ _ last.out (suc position) set.earlier inner.earlier))
+          expects_last inner.under_way
+          λ _ _ _ _ (_, _, (m, midway, left)). (_, left, (m, midway, refl))).0
+      where
+        accepts_inside : Accepts storage_scene storage_visit labels
+        accepts_inside = record {
+          is_source = accepts.is_source;
+          are_targets = accepts.are_targets;
+          counted = accepts.counted;
+          are_ready = λ depth other there p value q.
+              among_also (length start.out) ready value
+                (way.still_ready value (accepts.are_ready depth other there p value q));
+          lands = λ depth other sure at now l m p q h.
+              (_, refl, accepts.lands depth other sure at.0 now l m p q h);
+          returns = λ at now value h. (_, refl, accepts.returns at.0 now value h);
+        }

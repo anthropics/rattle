@@ -1,85 +1,190 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Sem.Prog's `Hoare`: the names of that namespace, written `Hoare.conseq`, `Hoare.frame`.
+-- seplogic.Sem.ProofMode — the proof mode's instances for specs and `wp`
 from seplogic.Bi.Basic use SepProp
 use seplogic.Bi.Basic.Entails
-from seplogic.Bi.Class use BiClass, BiUpdate
-from seplogic.Bi.Connectives use sep_mono_l
-from seplogic.Bi.FUpd use fupd, fupd_intro
+from seplogic.Bi.Class use BiUpdate-mono
+from seplogic.Bi.Connectives use sep, sep_comm, wand
+use seplogic.Bi.Derived.BiBase
+from seplogic.Bi.DerivedLaws use sep_mono_left, wand_elim_right
+from seplogic.Bi.DerivedLaws3 use bupd_frame_right, intuitionistically_if_elim
+from seplogic.Bi.FUpd use fupd_frame_right, fupd_mono
 use seplogic.Bi.Instance.SepProp
+from seplogic.Bi.Model use fupd⟪◌⟫, ⟨upd⟩⟪◌⟫◌
+from seplogic.ProofMode.Classes use ElimModal, Frame, FromModal
+from seplogic.ProofMode.Modalities use Modality-id
 from seplogic.Ra.Basic use to_pcs
-from seplogic.Ra.Pcs use Pcs
 from seplogic.Ra.Ura use Ura, to_ra
-use seplogic.Sem.Prog
-from seplogic.Sem.Prog use Hoare, Prog, wp, wp-bind, wp_frame_r, wp_mono, wp_of_fupd
+from seplogic.Sem.FUpd use
+    atomically, atomically-bupd, atomically-fupd, atomically-fupd_same, atomically_intro
+from seplogic.Sem.Prog use Prog, bupd-wp, fupd-wp, wp
 from seplogic.Sem.Wpt use Frameable, SWpt
-use seplogic.Sem.Wpt.OrdCont
-from std.Path use subst, sym, ◌≡◌
+from std.Bool use Bool, false
+
+mod _ {ℓ v} {M : Type ℓ} (𝓤 : Ura M) where
+  open 𝓤 use op as ◌·◌
+
+  infixl 70 ◌·◌
+  abbrev SProp : Type _
+  SProp = SepProp M ◌·◌
+
+  pub Frame-SWpt : {α : Type v} (p : Bool) (R : SProp) (w : SWpt ◌·◌ α)
+      → Frameable (to_pcs (to_ra 𝓤)) w
+      → (Φ Ψ : α → SProp) → ((a : α) → Frame (SepProp.inst_bi 𝓤) p R (Φ a) (Ψ a))
+      → Frame (SepProp.inst_bi 𝓤) p R (w.apply Φ) (w.apply Ψ)
+  Frame-SWpt {α} p R w hw Φ Ψ h =
+      Entails.trans ◌·◌ {P = sep (to_pcs (to_ra 𝓤)) Rᵖ (w.apply Ψ)} {R = w.apply Φ}
+        (sep_comm (to_pcs (to_ra 𝓤)) Rᵖ (w.apply Ψ))
+        (Entails.trans ◌·◌ {P = sep (to_pcs (to_ra 𝓤)) (w.apply Ψ) Rᵖ} {R = w.apply Φ} (hw Ψ Rᵖ) (
+          w.mono (λ (a : α). sep (to_pcs (to_ra 𝓤)) (Ψ a) Rᵖ) Φ
+            λ a.
+              Entails.trans ◌·◌ {P = sep (to_pcs (to_ra 𝓤)) (Ψ a) Rᵖ} {R = Φ a}
+                (sep_comm (to_pcs (to_ra 𝓤)) (Ψ a) Rᵖ) (h a)))
+    where
+      Rᵖ : SProp
+      Rᵖ = BiBase.intuitionistically_if (SepProp.inst_bi 𝓤).base p R
 
 mod _ {ℓ v ℓ'} {M : Type ℓ} (𝓤 : Ura M) {Ef : Type ℓ → Type v} {Mask : Type ℓ'}
     (Fr : Mask → SepProp M 𝓤.op) (wp_e : Mask → (β : Type ℓ) → Ef β → SWpt 𝓤.op β) (E : Mask) where
   open 𝓤 use op as ◌·◌
 
   infixl 70 ◌·◌
-  abbrev 𝓟 : Pcs M
-  𝓟 = to_pcs (to_ra 𝓤)
+  abbrev SPropʷ : Type _
+  SPropʷ = SepProp M ◌·◌
 
-  abbrev SProp : Type _
-  SProp = SepProp M ◌·◌
+  pub ElimModal-fupd-wp : {α : Type ℓ} (prog : Prog Ef α) (p : Bool) (P : SPropʷ) (Q : α → SPropʷ)
+      → ElimModal
+          (SepProp.inst_bi 𝓤)
+          Unit p false
+          (fupd⟪ 𝓤.is_ura ⟫ Fr E E P)
+          P
+          ((wp 𝓤 Fr wp_e E prog).apply Q)
+          ((wp 𝓤 Fr wp_e E prog).apply Q)
+  unfolding fupd⟪◌⟫
+  ElimModal-fupd-wp {α} prog p P Q = λ t.
+      Entails.trans ◌·◌
+        (sep_mono_left (SepProp.inst_bi 𝓤)
+          {Q = wand (to_pcs (to_ra 𝓤)) P ((wp 𝓤 Fr wp_e E prog).apply Q)}
+          (intuitionistically_if_elim (SepProp.inst_bi 𝓤) p {P = fupd⟪◌⟫ 𝓤.is_ura Fr E E P}))
+        (Entails.trans ◌·◌
+          (fupd_frame_right (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E} {E₂ = E}
+            {P = P} {R = wand (to_pcs (to_ra 𝓤)) P ((wp 𝓤 Fr wp_e E prog).apply Q)})
+          (Entails.trans ◌·◌
+            (fupd_mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E} {E₂ = E}
+              (wand_elim_right (SepProp.inst_bi 𝓤) {P = P} {Q = (wp 𝓤 Fr wp_e E prog).apply Q}))
+            (fupd-wp 𝓤 Fr wp_e E prog Q)))
 
-  abbrev 𝔅 : BiClass SProp
-  𝔅 = SepProp.inst_bi 𝓤
+  pub ElimModal-bupd-wp : {α : Type ℓ} (prog : Prog Ef α) (p : Bool) (P : SPropʷ) (Q : α → SPropʷ)
+      → ElimModal
+          (SepProp.inst_bi 𝓤)
+          Unit p false
+          (⟨upd⟩⟪ 𝓤.is_ura ⟫ P)
+          P
+          ((wp 𝓤 Fr wp_e E prog).apply Q)
+          ((wp 𝓤 Fr wp_e E prog).apply Q)
+  unfolding SepProp.inst_bi_update ⟨upd⟩⟪◌⟫◌
+  ElimModal-bupd-wp {α} prog p P Q = λ t.
+      Entails.trans ◌·◌
+        (sep_mono_left (SepProp.inst_bi 𝓤)
+          {Q = wand (to_pcs (to_ra 𝓤)) P ((wp 𝓤 Fr wp_e E prog).apply Q)}
+          (intuitionistically_if_elim (SepProp.inst_bi 𝓤) p {P = ⟨upd⟩⟪◌⟫◌ 𝓤.is_ura P}))
+        (Entails.trans ◌·◌
+          (bupd_frame_right (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) {P = P}
+            {Q = wand (to_pcs (to_ra 𝓤)) P ((wp 𝓤 Fr wp_e E prog).apply Q)})
+          (Entails.trans ◌·◌
+            (BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤)
+              (wand_elim_right (SepProp.inst_bi 𝓤) {P = P} {Q = (wp 𝓤 Fr wp_e E prog).apply Q}))
+            (bupd-wp 𝓤 Fr wp_e E prog Q)))
 
-  abbrev 𝔘 : BiUpdate 𝔅
-  𝔘 = SepProp.inst_bi_update 𝓤
+mod _ {ℓ} {M : Type ℓ} (𝓤 : Ura M) {Mask : Type ℓ} (Fr : Mask → SepProp M 𝓤.op) where
+  open 𝓤 use op as ◌·◌
 
-  from seplogic.Bi.Notation 𝓤 use ◌⊢◌, ◌∗◌
+  infixl 70 ◌·◌
+  abbrev SPropᵃ : Type _
+  SPropᵃ = SepProp M ◌·◌
 
-  abbrev ⟨E⟩◌ : SProp → SProp
-  ⟨E⟩ P = fupd 𝔅 𝔘 Fr E E P
+  pub ElimModal-fupd-atomically :
+      {α : Type ℓ} (E₁ E₂ : Mask) (w : SWpt ◌·◌ α) (Q : α → SPropᵃ) (p : Bool) (P : SPropᵃ)
+      → ElimModal
+          (SepProp.inst_bi 𝓤)
+          Unit p false
+          (fupd⟪ 𝓤.is_ura ⟫ Fr E₁ E₂ P)
+          P
+          ((atomically 𝓤 Fr E₁ w).apply Q)
+          ((atomically 𝓤 Fr E₂ w).apply λ (x : α). fupd⟪ 𝓤.is_ura ⟫ Fr E₂ E₁ (Q x))
+  unfolding fupd⟪◌⟫
+  ElimModal-fupd-atomically {α} E₁ E₂ w Q p P = λ t.
+      Entails.trans ◌·◌
+        (sep_mono_left (SepProp.inst_bi 𝓤)
+          {Q = wand (to_pcs (to_ra 𝓤)) P
+            ((atomically 𝓤 Fr E₂ w).apply λ (x : α). fupd⟪◌⟫ 𝓤.is_ura Fr E₂ E₁ (Q x))}
+          (intuitionistically_if_elim (SepProp.inst_bi 𝓤) p {P = fupd⟪◌⟫ 𝓤.is_ura Fr E₁ E₂ P}))
+        (Entails.trans ◌·◌
+          (fupd_frame_right (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E₁} {E₂ = E₂}
+            {P = P}
+            {R = wand (to_pcs (to_ra 𝓤)) P
+              ((atomically 𝓤 Fr E₂ w).apply λ (x : α). fupd⟪◌⟫ 𝓤.is_ura Fr E₂ E₁ (Q x))})
+          (Entails.trans ◌·◌
+            (fupd_mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E₁} {E₂ = E₂} (
+              wand_elim_right (SepProp.inst_bi 𝓤) {P = P}
+                {Q = (atomically 𝓤 Fr E₂ w).apply λ (x : α). fupd⟪◌⟫ 𝓤.is_ura Fr E₂ E₁ (Q x)}))
+            (atomically-fupd 𝓤 Fr E₁ E₂ w Q)))
 
-  abbrev W : Type ℓ → Type _
-  W α = SWpt ◌·◌ α
+  pub ElimModal-fupd_same_atomically :
+      {α : Type ℓ} (E₁ : Mask) (w : SWpt ◌·◌ α) (Q : α → SPropᵃ) (p : Bool) (P : SPropᵃ)
+      → ElimModal
+          (SepProp.inst_bi 𝓤)
+          Unit p false
+          (fupd⟪ 𝓤.is_ura ⟫ Fr E₁ E₁ P)
+          P
+          ((atomically 𝓤 Fr E₁ w).apply Q)
+          ((atomically 𝓤 Fr E₁ w).apply Q)
+  unfolding fupd⟪◌⟫
+  ElimModal-fupd_same_atomically {α} E₁ w Q p P = λ t.
+      Entails.trans ◌·◌
+        (sep_mono_left (SepProp.inst_bi 𝓤)
+          {Q = wand (to_pcs (to_ra 𝓤)) P ((atomically 𝓤 Fr E₁ w).apply Q)}
+          (intuitionistically_if_elim (SepProp.inst_bi 𝓤) p {P = fupd⟪◌⟫ 𝓤.is_ura Fr E₁ E₁ P}))
+        (Entails.trans ◌·◌
+          (fupd_frame_right (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E₁} {E₂ = E₁}
+            {P = P} {R = wand (to_pcs (to_ra 𝓤)) P ((atomically 𝓤 Fr E₁ w).apply Q)})
+          (Entails.trans ◌·◌
+            (fupd_mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) Fr {E₁ = E₁} {E₂ = E₁}
+              (wand_elim_right (SepProp.inst_bi 𝓤) {P = P} {Q = (atomically 𝓤 Fr E₁ w).apply Q}))
+            (atomically-fupd_same 𝓤 Fr E₁ w Q)))
 
-  abbrev Fbl : {α : Type ℓ} → W α → Type _
-  Fbl {α} w = Frameable 𝓟 w
+  pub ElimModal-bupd-atomically :
+      {α : Type ℓ} (E₁ : Mask) (w : SWpt ◌·◌ α) (Q : α → SPropᵃ) (p : Bool) (P : SPropᵃ)
+      → ElimModal
+          (SepProp.inst_bi 𝓤)
+          Unit p false
+          (⟨upd⟩⟪ 𝓤.is_ura ⟫ P)
+          P
+          ((atomically 𝓤 Fr E₁ w).apply Q)
+          ((atomically 𝓤 Fr E₁ w).apply Q)
+  unfolding SepProp.inst_bi_update ⟨upd⟩⟪◌⟫◌
+  ElimModal-bupd-atomically {α} E₁ w Q p P = λ t.
+      Entails.trans ◌·◌
+        (sep_mono_left (SepProp.inst_bi 𝓤)
+          {Q = wand (to_pcs (to_ra 𝓤)) P ((atomically 𝓤 Fr E₁ w).apply Q)}
+          (intuitionistically_if_elim (SepProp.inst_bi 𝓤) p {P = ⟨upd⟩⟪◌⟫◌ 𝓤.is_ura P}))
+        (Entails.trans ◌·◌
+          (bupd_frame_right (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤) {P = P}
+            {Q = wand (to_pcs (to_ra 𝓤)) P ((atomically 𝓤 Fr E₁ w).apply Q)})
+          (Entails.trans ◌·◌
+            (BiUpdate-mono (SepProp.inst_bi 𝓤) (SepProp.inst_bi_update 𝓤)
+              (wand_elim_right (SepProp.inst_bi 𝓤) {P = P} {Q = (atomically 𝓤 Fr E₁ w).apply Q}))
+            (atomically-bupd 𝓤 Fr E₁ w Q)))
 
-  infix 90 ⟨E⟩◌
-  pub conseq : {α : Type ℓ} {P P' : SProp} (p : Prog Ef α) {Q Q' : α → SProp}
-      → P ⊢ P'
-      → ((a : α) → Q' a ⊢ Q a)
-      → Hoare 𝓤 {Ef = Ef} Fr wp_e E P' p Q'
-      → Hoare 𝓤 {Ef = Ef} Fr wp_e E P p Q
-  conseq {α} {P} {P'} p {Q} {Q'} hP hQ h =
-      Entails.trans ◌·◌ hP (Entails.trans ◌·◌ h (wp_mono 𝓤 {Ef = Ef} Fr wp_e E p hQ))
-
-  pub frame :
-      (wp_e_frame : (β : Type ℓ) (e : Ef β) → Fbl (wp_e E β e)) {α : Type ℓ} {P : SProp}
-      (p : Prog Ef α) (Q : α → SProp) (R : SProp)
-      → Hoare 𝓤 {Ef = Ef} Fr wp_e E P p Q
-      → Hoare 𝓤 {Ef = Ef} Fr wp_e E (P ∗ R) p λ a. Q a ∗ R
-  frame wp_e_frame {α} {P} p Q R h =
-      Entails.trans ◌·◌ (sep_mono_l 𝓟 R h) (wp_frame_r 𝓤 {Ef = Ef} Fr wp_e E wp_e_frame p Q R)
-
-  pub bind :
-      {α β : Type ℓ} {P : SProp} (p : Prog Ef α) {Q : α → SProp} (k : α → Prog Ef β) (R : β → SProp)
-      → Hoare 𝓤 {Ef = Ef} Fr wp_e E P p Q
-      → ((a : α) → Hoare 𝓤 {Ef = Ef} Fr wp_e E (Q a) (k a) R)
-      → Hoare 𝓤 {Ef = Ef} Fr wp_e E P (Prog.bind p k) R
-  bind {α} {β} {P} p {Q} k R hp hk =
-      subst⁻ (λ (X : SProp). P ⊢ X) (wp-bind 𝓤 {Ef = Ef} Fr wp_e E p k R)
-        (Entails.trans ◌·◌ hp (wp_mono 𝓤 {Ef = Ef} Fr wp_e E p hk))
-    where
-      subst⁻ : (C : SProp → Type ℓ) {x y : SProp} → x ≡ y → C y → C x
-      subst⁻ C {x} {y} e cy = subst C (sym e) cy
-
-  pub ret : {α : Type ℓ} (Q : α → SProp) (a : α) → Hoare 𝓤 {Ef = Ef} Fr wp_e E (Q a) (Prog.ret a) Q
-  unfolding wp OrdCont.pure
-  ret Q a = fupd_intro 𝔅 𝔘 Fr {E = E} {P = Q a}
-
-  pub of_fupd : {α : Type ℓ} {P P' : SProp} (p : Prog Ef α) (Q : α → SProp)
-      → P ⊢ ⟨E⟩ P'
-      → Hoare 𝓤 {Ef = Ef} Fr wp_e E P' p Q
-      → Hoare 𝓤 {Ef = Ef} Fr wp_e E P p Q
-  of_fupd {α} {P} {P'} p Q hstep h = wp_of_fupd 𝓤 {Ef = Ef} Fr wp_e E p Q {P = P} {P' = P'} hstep h
+  pub FromModal-atomically : {α : Type ℓ} (E₁ : Mask) (w : SWpt ◌·◌ α) (Q : α → SPropᵃ)
+      → FromModal
+          (SepProp.inst_bi 𝓤)
+          (SepProp.inst_bi 𝓤)
+          Unit
+          (Modality-id (SepProp.inst_bi 𝓤))
+          ((atomically 𝓤 Fr E₁ w).apply Q)
+          ((atomically 𝓤 Fr E₁ w).apply Q)
+          (w.apply Q)
+  unfolding Modality-id
+  FromModal-atomically {α} E₁ w Q = λ t. atomically_intro 𝓤 Fr E₁ w Q

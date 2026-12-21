@@ -1,36 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: not supported yet: an impl of a trait for a `dyn`; write it for a pointer, such as `&dyn A` or `Box<dyn A>`
+  --> unsized_headers.rs:14:18
+   |
+14 | impl Watered for dyn Plant {
+   |                  ^^^^^^^^^
 
-//! A trait's impl can't be for a bare `dyn`, or give the trait a slice as its argument.
+error: not supported yet: `str`, a slice or a `dyn` as an argument of this trait
+  --> unsized_headers.rs:30:12
+   |
+30 | impl Holds<[Seed]> for Pot {
+   |            ^^^^^^
 
-trait Plant {
-    fn thirst(&self) -> u32;
-}
-
-trait Watered {
-    fn cups_per_week(&self) -> u32;
-}
-
-impl Watered for dyn Plant {
-    fn cups_per_week(&self) -> u32 {
-        self.thirst() * 7
-    }
-}
-
-struct Seed;
-
-struct Pot {
-    room: usize,
-}
-
-trait Holds<Load: ?Sized> {
-    fn holds(&self, load: &Load) -> bool;
-}
-
-impl Holds<[Seed]> for Pot {
-    fn holds(&self, load: &[Seed]) -> bool {
-        load.len() <= self.room
-    }
-}
-
-fn main() {}
+found 2 errors

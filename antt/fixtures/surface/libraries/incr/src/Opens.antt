@@ -1,25 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module Opens: `open o.mid.left use …` names no record. To elaborate it antt looks up `Outer` for `.mid`, `Middle` for
--- `.left` and `Inner` for the list. An `open` brings the kernel no item, so the elaborator's own look is the only read of them.
-from incr.Base use ℕ, zero, one, ◌+◌, Path
-from incr.Shapes use Outer
+-- Module Ops: an operator with a declared fixity. ParsesWith's statement depends on that
+-- fixity; NeverUses mentions the operator only as a name, so no fixity change can matter to it.
+from incr.Base use ℕ, ◌+◌
 
-mod _ (o : Outer) where
-  open o.mid.left use lo as low, hi
-
-  abbrev span : ℕ
-  span = low + hi
-
-abbrev sample : Outer
-sample = record {
-  mid = record {
-    left = record { lo = zero; hi = one };
-    right = record { lo = one; hi = one };
-  };
-  tag = zero;
-}
-
-abbrev span-sample : Path ℕ (span sample) one
-span-sample = λ i. one
+infixr 7 ◌⊕◌
+abbrev pub ◌⊕◌ : ℕ → ℕ → ℕ
+m ⊕ n = m + n

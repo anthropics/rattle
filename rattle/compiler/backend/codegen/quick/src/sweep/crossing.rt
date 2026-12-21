@@ -1,88 +1,193 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The variables that live across a call. The others may have registers that calls overwrite.
+//! How long values and variables live.
 
-ghost { from Rattle.flat.specs.Internal.Sweeping use HasCrossed, tables };
-ghost { from Rattle.flat.specs.Internal.Writing.Scan use Passes, positions };
-ghost { from Rattle.flat.specs.Sets use has_bit, live_in };
-ghost { from Rattle.flat.specs.Swept use AreDescending };
+ghost {
+  from Rattle.flat.specs.Internal.Sweeping use HasFirstRow, HasLives, extents, sizes_of, tables
+};
+ghost { from Rattle.flat_ir.specs.Meaning use changed };
+ghost { from Rattle.flat_sweeping.specs.Steps use needed_until, reaching, reaching_if, stretched };
+ghost { from RattleLemmas.Tests use IsTrue };
 
-use super::Sweeper;
-use crate::table::Table;
+use super::{Assigned, Life, Sweeper};
 use flat_ir::*;
 
-#[inline(always)]
-#[total]
-pub(super) fn has(crossed: &Table<u64>, number: u32) -> bool
-    ensures { result ≡ live_in crossed.now number }
-{
-    crossed.item_if_any(number / 64, 0) >> (number % 64) & 1 == 1
-}
-
-/// Marks those that are live after the call.
-pub(super) fn by_variables(s: &mut Sweeper)
-    ensures rest { s.new ≡ record s.old { crossed = s.new.crossed } }
-    ensures marks { live_in s.new.crossed ≡ λ n. live_in s.old.crossed n || (tables s.old).live n }
+/// Makes every live variable's life reach a position.
+pub(super) fn stretch(s: &mut Sweeper, count: u32, position: u32)
+    requires rows { HasFirstRow s.old }
+    requires lives { HasLives (sizes_of s.old) count × (position < 2 ^ 31) }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures stretches { tables s.new ≡ stretched count position (tables s.old) }
 {
     for index in 0..s.live.marked() {
-        let (word, bits) = s.live.marked_word(index);
-        include(&mut s.crossed, word, bits);
-    }
-}
-
-/// Marks those in whose place a value lives across a call.
-pub(super) fn by_values(s: &mut Sweeper, count: u32)
-    requires { count ≤ length s.old.lives }
-    ensures crosses { AreDescending (positions s.old.calls) → HasCrossed s.old s.new count count }
-    ensures rest { s.new ≡ record s.old { crossed = s.new.crossed } }
-{
-    let mut left = s.calls.len();
-    for position in 0..count {
-        let life = s.lives.item(position);
-        if life.shared >= count && next_call(&s.calls, &mut left, position) < life.end {
-            mark(&mut s.crossed, life.shared - count);
+        let (word, mut left) = s.live.marked_word(index);
+        while left != 0 {
+            let number = word * 64 + left.trailing_zeros();
+            left &= left - 1;
+            start_at(s, number, position);
+            reach(s, count + number, position + 1, 0);
         }
     }
 }
 
-/// The first call after this position, or `NONE`.
+/// Makes a life last until a position, and weigh more.
 #[inline(always)]
-fn next_call(calls: &Table<(u32, u32)>, left: &mut u32, position: u32) -> u32
-    requires { left.old ≤ length calls.now }
-    ensures fewer { left.new ≤ left.old }
-    ensures passes { Passes (positions calls.now) left.old left.new position result }
+pub(super) fn reach(s: &mut Sweeper, index: u32, position: u32, weight: u32)
+    requires { index < length s.old.lives }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures rest { s.new ≡ record s.old { lives = s.new.lives } }
+    ensures reaches {
+        tables s.new ≡ record (tables s.old) { end = reaching (tables s.old).end index position }
+    }
 {
-    while *left > 0 {
-        let call = calls.item(*left - 1).0;
-        if call > position {
-            return call;
+    let life = s.lives.item_mut(index);
+    life.end = life.end.max(position);
+    // A weight only ranks lives, so it may wrap.
+    life.weight = life.weight.wrapping_add(weight);
+}
+
+#[inline(always)]
+pub(super) fn end_at(s: &mut Sweeper, index: u32, position: u32)
+    requires { index < length s.old.lives }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures ends {
+        tables s.new ≡ record (tables s.old) { end = changed (tables s.old).end index position }
+    }
+{
+    s.lives.item_mut(index).end = position;
+}
+
+#[inline(always)]
+pub(super) fn share(s: &mut Sweeper, value: Value, index: u32)
+    requires { value < length s.old.lives }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures shares {
+        tables s.new ≡ record (tables s.old) { shared = changed (tables s.old).shared value index }
+    }
+{
+    s.lives.item_mut(value).shared = index;
+}
+
+#[inline(always)]
+pub(super) fn prefer(s: &mut Sweeper, index: u32, register: u8)
+    requires { index < length s.old.lives }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures prefers {
+        tables s.new
+        ≡ record (tables s.old) { register = changed (tables s.old).register index register }
+    }
+{
+    s.lives.item_mut(index).register = register;
+}
+
+#[inline(always)]
+pub(super) fn pair(s: &mut Sweeper, index: u32, partner: u32)
+    requires rows { HasFirstRow s.old }
+    requires lives { (index < length s.old.lives) × (partner < length s.old.lives) }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures same { tables s.new ≡ tables s.old }
+{
+    s.lives.item_mut(index).partner = partner;
+}
+
+/// A value from before a loop has to last for all of it.
+#[inline(always)]
+pub(super) fn needed_until(s: &Sweeper, value: Value, position: u32) -> u32
+    ensures { result ≡ needed_until (extents s.now.loops) value position }
+{
+    for index in 0..s.loops.len() {
+        let open = s.loops.item(index);
+        if open.start > value {
+            return position.max(open.end);
         }
-        *left -= 1;
     }
-    NONE
+    position
 }
 
 #[inline(always)]
-fn mark(crossed: &mut Table<u64>, number: u32)
-    ensures has { live_in crossed.new number ≡ true }
-    ensures more {
-        (other : ℕ) → live_in crossed.old other ≡ true → live_in crossed.new other ≡ true
+pub(super) fn read_if(s: &mut Sweeper, is_read: bool, value: Value, position: u32)
+    requires { IsTrue is_read → value < length s.old.lives }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures reads {
+        let old = tables s.old in
+        tables s.new ≡ record old {
+          end = reaching_if is_read old.end value (needed_until old.loops value position);
+        }
     }
 {
-    include(crossed, number / 64, 1 << (number % 64));
+    if is_read {
+        reach(s, value, needed_until(s, value, position), s.weight);
+    }
 }
 
 #[inline(always)]
-fn include(crossed: &mut Table<u64>, word: u32, bits: u64)
-    requires { word < 2 ^ 31 }
-    ensures {
-        (number : ℕ)
-        → live_in crossed.new number
-          ≡ (live_in crossed.old number || eqb word (number / 64) && has_bit bits number)
+pub(super) fn put_in_place(s: &mut Sweeper, count: u32, value: Value, index: u32, life: Life)
+    requires value { value < length s.old.lives }
+    requires lives { HasLives (sizes_of s.old) count }
+    requires index { (count ≤ index) × (index < length s.old.lives) }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures puts {
+        let old = tables s.old in
+        tables s.new ≡ record old {
+          end = reaching old.end index life.end;
+          shared = changed old.shared value index;
+          start = changed old.start (index - count) value;
+          next_set = changed old.next_set (index - count) value;
+        }
     }
 {
-    crossed.grow(word + 1, 0);
-    let old = crossed.item(word);
-    crossed.put(word, old | bits);
+    share(s, value, index);
+    start_at(s, index - count, value);
+    write_at(s, index - count, value);
+    reach(s, index, life.end, life.weight.wrapping_sub(s.weight));
+}
+
+#[inline(always)]
+pub(super) fn assign(s: &mut Sweeper, number: u32, start: u32, next_set: u32, is_float: bool)
+    requires { number < length s.old.assigned }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures assigns {
+        let old = tables s.old in
+        tables s.new ≡ record old {
+          start = changed old.start number start;
+          next_set = changed old.next_set number next_set;
+          is_float = changed old.is_float number is_float;
+        }
+    }
+{
+    s.assigned.put(
+        number,
+        Assigned {
+            start,
+            next_set,
+            is_float,
+        },
+    );
+}
+
+#[inline(always)]
+pub(super) fn start_at(s: &mut Sweeper, number: u32, position: u32)
+    requires { number < length s.old.assigned }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures rest { s.new ≡ record s.old { assigned = s.new.assigned } }
+    ensures starts {
+        tables s.new
+        ≡ record (tables s.old) { start = changed (tables s.old).start number position }
+    }
+{
+    s.assigned.item_mut(number).start = position;
+}
+
+#[inline(always)]
+fn write_at(s: &mut Sweeper, number: u32, position: u32)
+    requires { number < length s.old.assigned }
+    ensures sizes { sizes_of s.new ≡ sizes_of s.old }
+    ensures rest { s.new ≡ record s.old { assigned = s.new.assigned } }
+    ensures writes {
+        tables s.new
+        ≡ record (tables s.old) { next_set = changed (tables s.old).next_set number position }
+    }
+{
+    s.assigned.item_mut(number).next_set = position;
 }

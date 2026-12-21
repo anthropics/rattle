@@ -7,286 +7,183 @@
 -- ===----------------------------------------------------------------------===//
 -- Modified by Anthropic, 2026-12-14
 
--- Shifts of lanes, step by step.
+-- A choice by the bits of a word gives each lane what its bit names.
 
-from Prim.Native.Nat use min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.Internal.Operating.Lanes use WorksWhole
-from Rattle.flat.specs.Internal.Operating.Long use
-    OnNone, OnOne, OnThree, OnTwo, chosen, moved, on, spread
-from Rattle.flat.specs.Internal.Operating.Shifts use
-    IsShift, Shifts, ShiftsBy, ShiftsByBits, ShiftsIf, shifted
-from Rattle.flat.specs.Internal.Operating.Tops use IsSpreadOf
-from Rattle.flat.specs.Internal.Types use is_signed
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
-    fact_lasts, goes_keeping, goes_less, moves_here
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use runs_as
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use ends_before
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Lanes use long-lt, on-lt, selects, spreads
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Long use
-    any_how, lowers_so, on_made, one_then, picks_by, then_with_second, with_constant, works_on_two
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Shifted use
-    IsSmall, by_nothing, bytes_left, bytes_right, each_lane, low_counts, moved_lane, one_bit_more,
-    shifted-lt, signed_bytes_right, top_is_bit
-from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Tops use of_spread
-from Rattle.flat.types use data-Lowerer as Lowerer, data-Type as Written-Type, lanes-Work as Work
-from Rattle.flat_ir.specs.Lemmas.Numbers use by_width, width_is_few
+from Prim.Native.Nat use
+    bit_and, bit_and as Bits-bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Operating.Flags use Fits, Follows, bits_for, is_set, places_for
+from Rattle.flat.specs.Internal.Operating.Floating use TakesWhole
+from Rattle.flat.specs.Internal.Operating.Long use on
+from Rattle.flat.specs.Internal.Operating.Picks use HasBytes, picked_by
+from Rattle.flat.specs.Internal.Operating.Slow use DoesVector
+from Rattle.flat.specs.Internal.Operating.Vectors use Unpacks
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Floating use lane_is_small, same_scalar
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Lanes use both, equal
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Spreading use lane_bits
+from Rattle.flat.specs.Lemmas.Readers.Operating.Vectors.Threes use three_at_once
+from Rattle.flat.specs.Lemmas.Readers.Values.Sides use has_bit
+from Rattle.flat.types use
+    data-Datum as Datum, data-Lowerer as Lowerer, data-Type as Written-Type,
+    lanes-sides-Side as Side, lanes-tasks-Each as Each, lanes-tasks-Task as Task
+from Rattle.flat_ir.specs.Lemmas.Numbers use among_cases, by_width
 from Rattle.flat_ir.specs.Operators use is_width, lane_of
-from Rattle.flat_ir.specs.Program use is_among
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself
-from Rattle.flat_rules.specs.Reading.Moving use nothing
 from Rattle.lanes_theory.specs.Lane use lane
-from Rattle.lanes_theory.specs.Lemmas.Words use lane-lt
+from Rattle.lanes_theory.specs.Lemmas.Words use lane_whole
 from Rattle.machine.specs.Sizes use width
-from Rattle.mir.specs.Meaning use binary_op_of, mode_of
-from Rattle.mir.types use operator-BinaryOp as BinaryOp, operator-Mode as Mode
-from Rattle.o3_lanes.specs.Lemmas.Numbers use lane-lanewise
-use Rattle.o3_lanes.specs.Lemmas.Shifting as Shared
-use Rattle.o3_lanes.specs.Operators
-from Rattle.o3_tracking.specs.Numbers use int_type
-from RattleLanguage.Operators use binary_mode
-use RattleLanguage.Syntax as Mir
-from RattleLemmas.Lanes use lanewise
-from RattleLemmas.Proofs.Lanes.Joining use lanewise-lt
-from RattleLemmas.Widths use bits, bytes
+from Rattle.machine.types use Width
+from Rattle.o3_lanes.specs.Lanes use in_number
+from Rattle.o3_lanes.specs.Lemmas.Numbers use byte_in_number
+from Rattle.o3_rules.specs.Lemmas.Values.Numbers use same_number
+from Rattle.x64_refinement.specs.Convention use word_bytes
+from RattleLemmas.Lanes use ones_if
+from RattleLemmas.Widths use bytes
 from RattleLists.Cases use by_test
-from native.Bool use eqb
-from native.Nat use mod-eq_of_lt
+from native.Bits use bit_and-le_right, zero-bit_and
+from native.Bool use eq_of_all_below, eqb
+from native.Nat use div-eq_of_lt, mod-eq_of_lt, one-le-pow, pow-suc
 from std.Bool use cond, false, true
 from std.List use [], ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## By one amount
+-- ## Numbers
 
-pub at_once : {old new : Lowerer} (result operator size value amount : ℕ)
-    → IsShift operator × (is_width size ≡ true)
-    → OnOne old new result value (moved operator size amount)
-    → ShiftsBy old new result operator size value amount
-at_once _ operator size _ amount (shift, sized) moves = (_, moves,
-    λ x _ _.
-      (long-lt _, λ index inside. moved_lane size sized index inside operator amount x shift))
+same_and : (x y : ℕ) → Bits-bit_and x y ≡ bit_and x y
+same_and _ _ = refl
 
-mod _ {old first second new : Lowerer} {mask middle result value : ℕ} (amount : ℕ)
-    (few : amount < 8) where
-  pub goes_left :
-      OnNone old first mask (spread 8 (255 / 2 ^ amount * 0x0101010101010101))
-      → OnTwo first second middle value mask (on 13 1)
-      → OnOne second new result middle (moved 4 2 amount)
-      → ShiftsBy old new result 4 1 value amount
-  goes_left fills masks moves = (_, one_then (with_constant fills masks) moves,
-      λ x _ small. (long-lt _, λ index inside. bytes_left amount few x index small.0 inside))
+bit_in_byte : (x index : ℕ)
+    → index < 16
+    → word_bytes x (index / 8) / 2 ^ (index % 8) % 2 ≡ in_number Width.W64 x 0 / 2 ^ index % 2
+bit_in_byte x index inside =
+    let P = λ (i : ℕ). word_bytes x (i / 8) / 2 ^ (i % 8) % 2 ≡ x % 2 ^ 64 / 2 ^ i % 2 in
+    let low : in_number Width.W64 x 0 ≡ x % 2 ^ 64 = lane_whole x in
+    rw low (
+      among_cases P [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 ] (omega only,
+          (omega only, (omega only, (omega only, (omega only, (omega only, (omega only, (omega only,
+          (omega only, (omega only, (omega only, (omega only, (omega only, (omega only, (omega only,
+          (omega only, tt))))))))))))))))
+        index (grind_qf only inside))
 
-  pub goes_right :
-      OnOne old first middle value (moved 5 2 amount)
-      → OnNone first second mask (spread 8 (255 / 2 ^ amount * 0x0101010101010101))
-      → OnTwo second new result middle mask (on 13 1)
-      → ShiftsBy old new result 5 1 value amount
-  goes_right moves fills masks = (_, one_then moves (with_constant fills masks),
-      λ x _ _. (long-lt _, λ index inside. bytes_right amount few x index inside))
+abbrev HasTables : (size : ℕ) → Type 0
+HasTables size =
+    (bytes (width (lane_of size)) ≡ size)
+    × ((place : ℕ)
+        → place < 16
+        → word_bytes (places_for size) place ≡ cond (eqb (place % size) 0) (place / size / 8) 128)
+    × ((index : ℕ)
+        → index < 16 / size
+        → in_number (lane_of size) (bits_for size) index ≡ 2 ^ (index % 8))
+    × ((index i : ℕ)
+        → index < 16 / size
+        → i < size
+        → let place = index * size + i in
+          (place < 16) × (place / size ≡ index) × (place % size ≡ i))
+    × (bits_for size < 2 ^ 128)
+    × (256 ≤ 256 ^ size)
 
--- The second is a value that was there before the first step.
-after_both : {old first second new : Lowerer} {mask middle result value n : ℕ} {f g : ℕ → ℕ → ℕ}
-    → OnNone old first mask n
-    → OnTwo first second middle value mask f
-    → OnTwo second new result middle mask g
-    → OnOne old new result value λ x. g (f x n) n
-after_both fills one two = with_constant fills (then_with_second one two)
+has_tables : (size : ℕ) → is_width size ≡ true → HasTables size
+unfolding lane
+has_tables =
+    let places = λ (size : ℕ).
+      eq_of_all_below 16 (word_bytes (places_for size))
+        λ place. cond (eqb (place % size) 0) (place / size / 8) 128 in
+    let bits = λ (size : ℕ).
+      eq_of_all_below (16 / size) (in_number (lane_of size) (bits_for size))
+        λ index. 2 ^ (index % 8) in
+    by_width HasTables
+      (refl, places 1 refl, bits 1 refl, λ _ _ p q. omega only (p, q), omega only, omega only)
+      (refl, places 2 refl, bits 2 refl, λ _ _ p q. omega only (p, q), omega only, omega only)
+      (refl, places 4 refl, bits 4 refl, λ _ _ p q. omega only (p, q), omega only, omega only)
+      (refl, places 8 refl, bits 8 refl, λ _ _ p q. omega only (p, q), omega only, omega only)
 
-pub goes_right_signed :
-    {old first second third new : Lowerer} {far mask middle result value : ℕ} (amount : ℕ)
-    → amount < 8
-    → ShiftsBy old first far 5 1 value amount
-    → OnNone first second mask (spread 8 (128 / 2 ^ amount * 0x0101010101010101))
-    → OnTwo second third middle far mask (on 16 1)
-    → OnTwo third new result middle mask (on 1 1)
-    → ShiftsBy old new result 7 1 value amount
-goes_right_signed amount few (whole, moves, each) fills flips takes = (_,
-    one_then moves (after_both fills flips takes),
-    λ x y small. (long-lt _,
-      λ index inside.
-        signed_bytes_right amount few x (whole x) index (each x y small).0 inside
-          ((each x y small).1 index inside)))
+few_bits : (index : ℕ) → 2 ^ (index % 8) < 256
+few_bits index =
+    let P = λ (i : ℕ). 2 ^ i < 256 in
+    among_cases P [ 0, 1, 2, 3, 4, 5, 6, 7 ] (omega only, (omega only, (omega only, (omega only,
+        (omega only, (omega only, (omega only, (omega only, tt))))))))
+      (index % 8) (grind_qf only)
 
--- ## By the bits of each count
+one_byte : (byte i : ℕ) → byte < 256 → word_bytes byte i ≡ cond (eqb i 0) byte 0
+one_byte _ zero small = omega only small
+one_byte byte (suc i) small =
+    let later : eqb (suc i) 0 ≡ false = grind_qf only in
+    rw later (
+      ap (◌% 256) (div-eq_of_lt (omega only (small, pow-suc 256 i, one-le-pow i 256 (omega only)))))
 
-mod _ (operator size : ℕ) (shift : IsShift operator) (few : IsSmall size) where
-  sized : is_width size ≡ true
-  sized = grind_qf only few
+mod _ (size x picked index : ℕ) (sized : is_width size ≡ true) (inside : index < 16 / size)
+    (has : HasBytes picked (picked_by (places_for size) x)) where
+  has_byte : in_number (lane_of size) picked index ≡ word_bytes x (index / 8)
+  has_byte =
+      let (same, places, _, parts, _, room) = has_tables size sized in
+      let byte = word_bytes x (index / 8) in
+      let small : byte < 256 = omega only in
+      same_number size _ _
+        (subst (λ it. in_number (lane_of size) picked index < 256 ^ it) same
+          (lane_is_small (lane_of size) picked index))
+        (omega only (small, room))
+        λ i within.
+          let (below, lane, part) = parts index i inside within in
+          let near : (index / 8 < 128) × (index / 8 % 16 ≡ index / 8) =
+            grind_qf only (sized, inside) in
+          byte_in_number (lane_of size) picked index i (rw same within)
+          ∙ rw (same, one_byte byte i small)
+              (has (index * size + i) below
+                ∙ rw (places (index * size + i) below, lane, part)
+                    (by_test (eqb i 0) (λ first. rw first (grind_qf only near))
+                      λ later. rw later refl))
 
-  pub if_set : {old first second new : Lowerer} {mask other result value counts : ℕ} (bit : ℕ)
-      → bit < size + 2
-      → OnOne old first mask counts (moved 4 2 (8 * size - 1 - bit))
-      → ShiftsBy first second other operator size value (2 ^ bit)
-      → OnThree second new result mask other value (chosen size)
-      → ShiftsIf old new result operator size value counts bit
-  if_set bit early tests (whole, moves, each) picks = (_, picks_by tests moves picks,
-      λ x y small. (long-lt _,
-        λ index inside.
-          selects size sized index inside _ (whole x) x ((each x y small).0, small.0)
-          ∙ rw (top_is_bit size y bit index (few, early) inside, (each x y small).1 index inside)))
+  pub marks :
+      picked < 2 ^ 128
+      → let own = bits_for size in
+        in_number (lane_of size) (on 3 size (on 13 size picked own) own) index
+        ≡ ones_if (width (lane_of size)) (is_set x index)
+  marks long =
+      let (_, _, bits, _, short, room) = has_tables size sized in
+      let own = bits_for size in
+      let bit = 2 ^ (index % 8) in
+      let byte = word_bytes x (index / 8) in
+      let small : bit_and byte bit < 256 ^ size =
+        omega only (bit_and-le_right byte bit, few_bits index, room) in
+      let kept : in_number (lane_of size) (on 13 size picked own) index ≡ bit_and byte bit =
+        both size sized index inside picked own long short
+        ∙ rw (has_byte, bits index inside, same_and byte bit)
+            (mod-eq_of_lt (lane_bits size _ sized small)) in
+      equal size sized index inside (on 13 size picked own) own
+      ∙ ap (ones_if (width (lane_of size))) (
+          ap₂ eqb kept (bits index inside)
+          ∙ has_bit byte (index % 8)
+          ∙ ap (λ it. eqb it 1) (bit_in_byte x index (grind_qf only (sized, inside))))
 
-  pub first_bit : {old new : Lowerer} {result value counts : ℕ}
-      → ShiftsIf old new result operator size value counts 0
-      → ShiftsByBits old new result operator size value counts 1
-  first_bit (whole, steps, each) = (whole, steps,
-      λ x y small. ((each x y small).0,
-        λ index inside.
-          let own = lane (lane_of size) x index in
-          let count = lane (lane_of size) y index in
-          let fits = lane-lt (lane_of size) x index in
-          let none : count % 2 ^ 0 ≡ 0 = omega only in
-          (each x y small).1 index inside
-          ∙ rw (none, by_nothing size own few fits operator shift) at
-              (one_bit_more size own few fits operator count 0 shift refl)))
+-- ## The whole vector
 
-  pub next_bit : {old middle new : Lowerer} {so_far result value counts : ℕ} (bit : ℕ)
-      → is_among [ 0, 1, 2, 3 ] bit ≡ true
-      → ShiftsByBits old middle so_far operator size value counts bit
-      → ShiftsIf middle new result operator size so_far counts bit
-      → ShiftsByBits old new result operator size value counts (bit + 1)
-  next_bit bit among (early, before, had) (late, steps, each) = (_, then_with_second before steps,
-      λ x y small.
-        let (is_long, was) = had x y small in
-        let (also, now) = each (early x y) y (is_long, small.1) in
-        (also,
-          λ index inside.
-            now index inside
-            ∙ rw (was index inside) (
-                one_bit_more size _ few (lane-lt (lane_of size) x index) operator _ bit shift
-                  among)))
-
--- ## By each count at once
-
-pub by_lanes :
-    {old first second new : Lowerer} {most low result value counts : ℕ} (operator size : ℕ)
-    → IsShift operator × ((size ≡ 4) ⊎ (size ≡ 8))
-    → OnNone old first most (spread 8 (cond (eqb size 4) 0x1F0000001F 0x3F))
-    → OnTwo first second low counts most (on 13 size)
-    → OnTwo second new result value low
-        (on (cond (eqb operator 4) 34 (cond (eqb operator 5) 35 36)) size)
-    → Shifts old new result operator size value counts
-by_lanes operator size (shift, large) fills masks moves = (_,
-    on_made (with_constant fills masks) moves,
-    λ x y small.
-      (on-lt (cond (eqb operator 4) 34 (cond (eqb operator 5) 35 36)) size x
-          (on 13 size y (spread 8 (cond (eqb size 4) 0x1F0000001F 0x3F))),
-        λ index inside.
-          each_lane size (grind_qf only large) index inside operator x _ shift
-          ∙ ap (shifted operator size _) (low_counts size y index large small.1 inside)))
-
--- ## By a count that is known
-
-widths : (size : ℕ)
-    → is_width size ≡ true
-    → (bytes (width (lane_of size)) ≡ size)
-      × (bits (width (lane_of size)) ≡ 8 * size)
-      × ((n : ℕ) → n < 256 → (n % 256 ^ size ≡ n) × (n < 2 ^ bits (width (lane_of size))))
-widths =
-    by_width
-      (λ size.
-        (bytes (width (lane_of size)) ≡ size)
-        × (bits (width (lane_of size)) ≡ 8 * size)
-        × ((n : ℕ) → n < 256 → (n % 256 ^ size ≡ n) × (n < 2 ^ bits (width (lane_of size)))))
-      (refl, refl, λ _ small. omega only small) (refl, refl, λ _ small. omega only small)
-      (refl, refl, λ _ small. omega only small) (refl, refl, λ _ small. omega only small)
-
-knows_second : {old new : Lowerer} {result a b : ℕ} (size n : ℕ) {f : ℕ → ℕ} (other : ℕ → ℕ → ℕ)
-    → IsSpreadOf old.b b size n × (0 < n) × (n % 256 ^ size ≡ n)
-    → OnOne old new result a f
-    → OnTwo old new result a b λ x y. cond (eqb y (spread size n)) (f x) (other x y)
-knows_second {old} {b = b} size n _ (spread_of, positive, fits) moves =
-    lowers_so moves λ fit start (is_a, is_b).
-      let adds = start is_a in
-      record {
-        keeps = adds.keeps;
-        is_vector = adds.is_vector;
-        runs = runs_as adds.runs λ it _ _ ends going (x, y). moves_here it (
-            goes_less it (covers_itself it _ nothing)
-              (λ regs _ _ (here, (first, (second, _))).
-                let same =
-                  of_spread old fit.1 it regs (ends_before adds.runs.writes it.program ends).is_end
-                    here b size n y (is_b, spread_of) (positive, fits) second in
-                ((first, tt), grind_qf only same))
-              (goes_keeping it (fact_lasts it (eqb y (spread size n) ≡ true)) (going x))
-              λ _ _ _ (has, same). rw same has);
-      }
-
-pub by_known : {old new : Lowerer} {result value counts : ℕ} (operator size n : ℕ)
-    → IsShift operator × (is_width size ≡ true)
-    → IsSpreadOf old.b counts size n × (0 < n) × (n < 256)
-    → ShiftsBy old new result operator size value (n % (8 * size))
-    → Shifts old new result operator size value counts
-by_known operator size n (shift, sized) (spread_of, positive, small) (whole, moves, each) =
-    let w = lane_of size in
-    let (in_bytes, _, fits) = widths size sized in
-    let by_count = λ (x count : ℕ). shifted operator size x (count % (8 * size)) in
-    (_,
-      knows_second size n (lanewise 16 (width w) by_count) (spread_of, positive, (fits n small).0)
-        moves,
-      λ x y long.
-        by_test (eqb y (spread size n))
-          (λ same.
-            let is : y ≡ spread size n = grind_qf only same in
-            rw same ((each x y long).0,
-              λ index inside.
-                (each x y long).1 index inside
-                ∙ rw (is, spreads size sized index inside n (fits n small).1)))
-          λ other. rw other (lanewise-lt 16 (width w) by_count x y,
-            λ index inside.
-              lane-lanewise 16 w by_count x y index (rw in_bytes inside)
-              ∙ mod-eq_of_lt (shifted-lt size _ (lane-lt w x index) operator _ shift)))
-
--- ## As a work
-
-mod _ {old new : Lowerer} (own : Written-Type) (a b result : ℕ) where
-  works_by : (operator : BinaryOp) (code : ℕ)
-      → IsShift code × ¬ (binary_mode (binary_op_of operator) ≡ Mir.any_nan)
-      → Operators.Shifts
-          (lane_of own.size)
-          (is_signed own.form)
-          (binary_op_of operator)
-          (shifted code own.size)
-      → Shifts old new result code (min own.size 8) a b
-      → (c : ℕ) → WorksWhole old new (Work.Computes operator) own a b c result
-  works_by operator code (shift, plain) (_, shifts) (whole, steps, each) c =
-      let w = lane_of own.size in
-      works_on_two (Work.Computes operator) own a b c result
-        (record any_how {
-          computes = λ _ x count. shifted code own.size x (count % bits (width w));
-        })
-        (omega only) steps
-        λ (_, sized). ((plain, λ _. shifts (int_type w (is_signed own.form))),
-          λ x y _ small.
-            let (is_long, lanes) =
-              rw (width_is_few own.size sized) at (each x y (small.0, small.1)) in
-            (is_long,
-              λ index inside.
-                lanes index inside
-                ∙ rw (widths own.size sized).1 (
-                    sym (mod-eq_of_lt (
-                      rw (← (widths own.size sized).1)
-                        (shifted-lt own.size _ (lane-lt w x index) code _ shift))))))
-
-  mod _ (mode : Mode) where
-    pub works_left :
-        Shifts old new result 4 (min own.size 8) a b
-        → (c : ℕ) → WorksWhole old new (Work.Computes (BinaryOp.Shl mode)) own a b c result
-    works_left =
-        works_by (BinaryOp.Shl mode) 4 (grind_qf, λ never. cc only never)
-          (Shared.shifts_left _ _ (mode_of mode))
-
-    pub works_right :
-        is_signed own.form ≡ false
-        → Shifts old new result 5 (min own.size 8) a b
-        → (c : ℕ) → WorksWhole old new (Work.Computes (BinaryOp.Shr mode)) own a b c result
-    works_right plain_lanes =
-        works_by (BinaryOp.Shr mode) 5 (grind_qf, λ never. cc only never)
-          (rw plain_lanes (Shared.shifts_right _ (mode_of mode)))
-
-    pub works_right_signed :
-        is_signed own.form ≡ true
-        → Shifts old new result 7 (min own.size 8) a b
-        → (c : ℕ) → WorksWhole old new (Work.Computes (BinaryOp.Shr mode)) own a b c result
-    works_right_signed signed =
-        works_by (BinaryOp.Shr mode) 7 (grind_qf, λ never. cc only never)
-          (rw signed (Shared.shifts_right_signed _ (mode_of mode)))
+pub follows_at_once :
+    (old one two three four new : Lowerer) (made a b c : Side) (first second third whole : ℕ)
+    (result : Datum)
+    → TakesWhole old one a first
+    → TakesWhole one two b second
+    → TakesWhole two three c third
+    → Follows three four whole made.lane.size first second third
+    → Unpacks four new whole result
+    → (ty : Written-Type) → Fits made a b c
+    → DoesVector old new (Task.Builds Each.Follows) ty made a b c result
+follows_at_once old one two three four new made a b c first second third whole result takes also
+      lastly (f, operates, each) unpacks ty (wide, (alone, eight), beside, beside_too) =
+    let sized : is_width made.lane.size ≡ true = grind_qf only wide in
+    let counted : made.count ≡ 16 / made.lane.size = grind_qf only wide in
+    let two_at_least : 2 ≤ made.count = grind_qf only wide in
+    three_at_once Each.Follows f old one two three four new made a b c first second third whole
+      result takes also lastly operates unpacks ty
+      (wide, grind_qf only (alone, eight), grind_qf only (wide, beside),
+        grind_qf only (wide, beside_too))
+      (λ _ fair.
+        (λ index inside. (fair index (omega only (rw eight at inside, two_at_least))).0,
+          λ index inside. (fair index (rw counted (rw beside.1 at inside))).1,
+          λ index inside. (fair index (rw counted (rw beside_too.1 at inside))).2))
+      λ inputs fair x y z ((x_long, has_x), (y_long, has_y), (z_long, has_z)) index inside.
+        let within = rw counted at inside in
+        let flags : in_number Width.W64 x 0 ≡ inputs.x.bits index =
+          (rw eight at (has_x 0 (rw eight (omega only))))
+          ∙ same_scalar a inputs.x index (omega only alone) (fair 0 (omega only two_at_least)).0
+              (fair index inside).0 in
+        each x y z index (sized, within) (x_long, y_long, z_long)
+        ∙ rw (flags, rw beside.1 at (has_y index (rw beside.1 within)),
+            rw beside_too.1 at (has_z index (rw beside_too.1 within)))

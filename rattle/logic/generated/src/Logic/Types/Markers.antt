@@ -1,70 +1,69 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an impl of `Copy` claims of a type that has an `impl Owns`.
+-- The contract of a function pointer, at any level ℓ up to the logic's. A pointer's value is a model.
 
-mod Markers {𝓁} where
+mod Pointers {ℓ (𝓁 ≥ ℓ)} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleDescriptions.Crate {𝓁} use AllHold
-from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in
-from RattleDescriptions.Derived {𝓁} use arguments_of, field_at
-from RattleDescriptions.Heads use TypeHead
-from RattleDescriptions.Use {𝓁} use Use, copy_impl
-from RattleOwnership.Builtin {𝓁} use field_names
-from RattleOwnership.Name {𝓁} use
-    Name, a_witness, args, datum, elastic, fixed, item, nothing, region
-from RattleOwnership.References use reference
-from RattleOwnership.Setting {𝓁} use Setting
-from RattleSpecs.Markers {𝓁} use CopyImpl, CopyLaws, Markers, Preserves, unconditional
-from RattleSpecs.Runtime {𝓁} use HasRuntime
-from std.Bool use false, true
-from std.List use List, map, ◌∷◌
+from RattleDescriptions.Callable {𝓁} use Regions, callable
+from RattleDescriptions.Calls use as_a_value
+from RattleDescriptions.Mode {𝓁} use Effects, any_effects
+from RattleDescriptions.Pointers {𝓁} use fn_source
+from RattleDescriptions.Prototype {𝓁} use PointerMeasure, prototype
+from RattleGenerated.Logic.Types.Code {𝓁} use pointer_calling
+from RattleGenerated.Logic.Types.Signatures {𝓁} use curried, parameters_among, result_in, values_of
+from RattleGenerated.Logic.Types.Values use TupleOf
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model
+from RattleOwnership.Source {𝓁} use SourceType
+from std.Bool use Bool, cond
+from std.List use List
 from std.Logic use Lift
-from std.Path use ◌≡◌
 
-pub record CopyLaw : Type (𝓁 + 3) where
-  pub id : ℕ
-  pub owns : Use
-  pub condition : CopyImpl
+pub record PointerMembers (Arguments Output : Type 0) : Type (𝓁 + 1) where
+  pub pre : Model → Arguments → Type ℓ
+  pub post : Model → Arguments → Output → Type ℓ
+  pub allows : Model → Arguments → Effects
 
-abbrev pub copy_law_use : CopyLaw → Use
-copy_law_use law = copy_impl law.id λ _. law.condition
-
-abbrev pub bounded_in : TypeHead → (bounded : List ℕ) (arguments : Name) → Name
-bounded_in head bounded a = field_names (map (parameter_in head a) bounded)
-
-abbrev pub HasHead : TypeHead → Name → Type 0
-HasHead head (item c id a) = (false ≡ head.is_elastic) × ((fixed_in a).self ≡ c) × (head.id ≡ id)
-HasHead head (elastic c id a) = (true ≡ head.is_elastic) × ((fixed_in a).self ≡ c) × (head.id ≡ id)
-HasHead _ _ = ⊥
-
-abbrev pub copy_if : TypeHead → (bounded : List ℕ) → CopyImpl
-copy_if head bounded = record {
-  Covers = λ T. Lift {0, 𝓁} (HasHead head T);
-  Part = ℕ;
-  part = λ T. field_at (bounded_in head bounded (arguments_of T));
+abbrev pub promising_nothing : (Arguments Output : Type 0) → PointerMembers Arguments Output
+promising_nothing _ _ = record {
+  pre = λ _ _. Unit;
+  post = λ _ _ _. Unit;
+  allows = λ _ _. any_effects;
 }
 
-abbrev pub IsTable : (id : ℕ) → Name → Type 0
-IsTable id (item c own_id (args (fixed _) _)) = (reference ≡ c) × (id ≡ own_id)
-IsTable _ _ = ⊥
+-- A pointer's type has these, as a trait's method does.
+mod _ {Arguments Output : Type 0} (it : PointerMembers Arguments Output) (tag : Model) where
+  abbrev pub raised_pre : Arguments → Type 𝓁
+  raised_pre arguments = Lift {ℓ, 𝓁} (it.pre tag arguments)
 
-abbrev pub IsPointer : (id : ℕ) → Name → Type 0
-IsPointer id (item c own_id (args (datum (a_witness d)) (args (region _) (args _ nothing)))) =
-    (d ≡ c) × (id ≡ own_id)
-IsPointer _ _ = ⊥
+  abbrev pub raised_post : Arguments → Output → Type 𝓁
+  raised_post arguments result = Lift {ℓ, 𝓁} (it.post tag arguments result)
 
-abbrev pub copy_table : TypeHead → List ℕ → CopyImpl
-copy_table head _ = unconditional λ T. Lift {0, 𝓁} (IsTable head.id T)
-
-abbrev pub copy_dyn : TypeHead → List ℕ → CopyImpl
-copy_dyn head _ = unconditional λ T. Lift {0, 𝓁} (IsPointer head.id T)
-
--- `uses` has the type's layout, and all that is known of its fields' types.
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub CopyGoal : List Use → CopyLaw → Type (𝓁 + 1)
-  CopyGoal uses law =
-      (runtime : HasRuntime) (markers : Markers) (callees : ℕ)
-      → AllHold runtime markers callees (law.owns ∷ uses)
-      → Preserves CopyLaws law.condition
+-- A signature is the result and then the parameters. Each call shows the bounds that it implies
+-- on the lifetimes that the call picks.
+abbrev pub fn_with : (is_total : Bool)
+    → PointerMeasure
+    → (lifetime_count : ℕ) (implied : Regions → List (Lifetime × Lifetime))
+      (signature : Regions → List SourceType)
+    → ((κ : Regions)
+        → PointerMembers
+            (TupleOf (values_of (parameters_among (signature κ))))
+            (result_in (signature κ)).Value)
+    → SourceType
+fn_with is_total measure lifetime_count implied signature members =
+    let parameters = λ (κ : Regions). parameters_among (signature κ) in
+    let result = λ (κ : Regions). result_in (signature κ) in
+    fn_source (pointer_calling is_total measure) (
+      prototype lifetime_count
+        (λ tag.
+          callable as_a_value lifetime_count implied parameters result (Unit {𝓁})
+            λ κ _. record {
+              requires = λ _. curried (parameters κ) (Type 𝓁) (raised_pre (members κ) tag);
+              ensures = λ _.
+                  curried (parameters κ) ((result κ).Value → Type 𝓁) (raised_post (members κ) tag);
+              total_if = λ _.
+                  curried (parameters κ) (Type 𝓁) λ _. Lift {0, 𝓁} (cond is_total (Unit {0}) ⊥);
+              allows = λ _. curried (parameters κ) Effects ((members κ).allows tag);
+            })
+        λ _ κ. (κ, tt))

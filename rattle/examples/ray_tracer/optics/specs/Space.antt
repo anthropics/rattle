@@ -1,56 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Vectors of real numbers, and what a scene's integers stand for.
--- `whole` and `rat` make a real of a natural or a rational. `In a b` is the interval from a to b.
+-- Where a pixel's dice come from. The renderer picks a pattern, and the caller's noise shifts it.
 
-from Prim.Native.Nat use ℕ
-from Rattle.optics.types use Color, Point
-from RattleFloats.Proofs.Whole use int
-from RattleIntegers.Integer use ℤ
-pub from reals.Analysis.Sqrt use sqrt
-pub from reals.Dedekind use ℝ
-pub from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-pub from reals.Field.CompleteField use In, abs, max, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from reals.Rational.Rat use ◌//◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from native.List use get_or, length
+from std.List use List, Mem, []
+from std.Path use ◌≡◌
 
-infixl 65 ◌⊕◌ ◌⊖◌
-infixl 70 ◌/◌ ◌·◌ ◌⊛◌ ◌⊙◌
-abbrev pub ◌/◌ : ℝ → ℕ → ℝ
-x / n = x * rat (1 // n)
+-- The dice for one path: sixteen numbers of 16 bits each.
+abbrev pub Throw : Type 0
+Throw = List ℕ
 
-pub record Vec : Type 1 where
-  pub x : ℝ
-  pub y : ℝ
-  pub z : ℝ
+-- Which of so many equal ranges die i falls in.
+abbrev pub face : (sides : ℕ) → Throw → (i : ℕ) → ℕ
+face sides throw i = get_or throw i 0 * sides / 65536
 
-abbrev pub vec : ℝ → ℝ → ℝ → Vec
-vec x y z = record { x = x; y = y; z = z }
+-- Slack: any throws will do, if every pair of dice shows every pair of faces exactly once,
+-- and every die, cut into as many finer faces as there are throws, shows each exactly once.
+pub record Pattern : Type 0 where
+  pub sides : ℕ
+  pub throws : List Throw
+  pub enough : (16 ≤ sides) × (length throws ≡ sides * sides)
+  pub even : (i j a b : ℕ)
+      → (i < j) × (j < 16)
+      → (a < sides) × (b < sides)
+      → (throw : Throw) × Mem throw throws × (face sides throw i ≡ a) × (face sides throw j ≡ b)
+  pub fine : (i a : ℕ)
+      → (i < 16) × (a < sides * sides)
+      → (throw : Throw) × Mem throw throws × (face (sides * sides) throw i ≡ a)
 
-abbrev pub ◌⊕◌ : Vec → Vec → Vec
-u ⊕ v = vec (u.x + v.x) (u.y + v.y) (u.z + v.z)
-
-abbrev pub ◌⊖◌ : Vec → Vec → Vec
-u ⊖ v = vec (u.x - v.x) (u.y - v.y) (u.z - v.z)
-
-abbrev pub ◌⊙◌ : Vec → Vec → Vec
-u ⊙ v = vec (u.x * v.x) (u.y * v.y) (u.z * v.z)
-
-abbrev pub ◌⊛◌ : Vec → ℝ → Vec
-v ⊛ k = v ⊙ vec k k k
-
-abbrev pub ◌·◌ : Vec → Vec → ℝ
-u · v = u.x * v.x + u.y * v.y + u.z * v.z
-
-abbrev pub length : Vec → ℝ
-length v = sqrt (v · v)
-
--- An i16 stands for a number from -1 to 1.
-abbrev pub fixed : ℤ → ℝ
-fixed n = rat (int n) / 32768
-
-abbrev pub point : Point → Vec
-point p = vec (fixed p.x) (fixed p.y) (fixed p.z)
-
-abbrev pub color : Color → Vec
-color c = vec (whole c.red / 255) (whole c.green / 255) (whole c.blue / 255)
+-- A program names its pattern before it sees the noise, which then shifts it in each pixel.
+-- So no pattern can load the dice.
+unfoldable pub shifted : (noise : List Throw) (pixel : ℕ) → Throw → (i : ℕ) → ℕ
+shifted noise pixel throw i =
+    (get_or throw i 0 + get_or (get_or noise (pixel % length noise) []) i 0) % 65536

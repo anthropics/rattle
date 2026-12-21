@@ -1,33 +1,24 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What it means for one of the model's functions on words to be one of ours on numbers.
+-- Most vector instructions treat each block of 128 bits alike, and apart from the others.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
-from RattleLemmas.Lanes use ones_if
-from RattleLemmas.Widths use Width, bits
-from X86.Arith.Packed use IntPredicate-holds, PackedOp-apply, filled
+from Prim.Native.Nat use ℕ
+from RattleLemmas.Lanes use lanewise
+from RattleLemmas.Widths use w128
 from X86.Base.Bits use Bits, toNat
-from X86.Syntax.Simd use IntPredicate, PackedOp
-from std.Bool use Bool
+from X86.Insn.Simd.VecOperand use VecFn
+from X86.Syntax.Operand use Length
+from X86.Syntax.VecShape use Length-bits
 from std.Path use ◌≡◌
 
--- Ours needn't wrap, since joining lanes truncates each.
-abbrev pub Agrees : {n m : ℕ} → (Bits n → Bits m) → (ℕ → ℕ) → Type 0
-Agrees {n} {m} theirs ours = (x : Bits n) → toNat (theirs x) ≡ ours (toNat x) % 2 ^ m
+abbrev pub blockwise : Length → (on_block : ℕ → ℕ → ℕ) (a b : ℕ) → ℕ
+blockwise Length.v128 on_block = on_block
+blockwise Length.v256 on_block = lanewise 32 w128 on_block
+blockwise Length.v512 on_block = lanewise 64 w128 on_block
 
-abbrev pub Agrees2 : {n : ℕ} → (Bits n → Bits n → Bits n) → (ℕ → ℕ → ℕ) → Type 0
-Agrees2 {n} theirs ours = (x : Bits n) → Agrees (theirs x) (ours (toNat x))
-
-abbrev pub Agrees3 : {n : ℕ} → (Bits n → Bits n → Bits n → Bits n) → (ℕ → ℕ → ℕ → ℕ) → Type 0
-Agrees3 {n} theirs ours = (x : Bits n) → Agrees2 (theirs x) (ours (toNat x))
-
--- On lanes of `n` bits, the packed operation is this function of their numbers.
-abbrev pub Computes : (n : ℕ) → PackedOp → (ℕ → ℕ → ℕ) → Type 0
-Computes n op = Agrees2 λ (x y : Bits n). PackedOp-apply x y op
-
--- A comparison fills its lane with the answer.
-abbrev pub Compares : Width → IntPredicate → (ℕ → ℕ → Bool) → Type 0
-Compares w predicate test =
-    Agrees2 (λ (x y : Bits (bits w)). filled (bits w) (IntPredicate-holds x y predicate))
-      λ a b. ones_if w (test a b)
+-- At each length, the model's operation ignores the destination's old value and works by blocks.
+abbrev pub IsBlockwise : VecFn → (on_block : ℕ → ℕ → ℕ) → Type 0
+IsBlockwise operation on_block =
+    (length : Length) (old a b : Bits (Length-bits length))
+    → toNat (operation (Length-bits length) old a b) ≡ blockwise length on_block (toNat a) (toNat b)

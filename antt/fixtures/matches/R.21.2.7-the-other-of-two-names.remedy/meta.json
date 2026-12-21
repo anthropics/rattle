@@ -1,10 +1,10 @@
-{
- "functions": [
-  "h"
- ],
- "verdict": "admitted",
- "row": "21.2.7",
- "derivation": "The call descends at column 1: ind at the root, columns 2 and 3 in Δ₂.",
- "term_by": "none",
- "remedy_of": "R.21.2.7-the-other-of-two-names"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Pr, pc, pn
+
+abbrev pub h : (a b : ℕ) → Pr a b → ℕ
+h zero b r = zero
+h (suc u) zero r = zero
+h (suc u) (suc w) (pc _) = h u (suc w) (pn u (suc w))
+h (suc u) (suc w) (pn _ _) = zero

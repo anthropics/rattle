@@ -1,168 +1,76 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where the objects go in the frame.
+//! Which reloaded lives are saved before calls, and not at each write.
 
-ghost {
-  from Rattle.flat.specs.Internal.Writing.Objects use
-    AreLaid, AreNarrow, AreStacked, AreTidy, IsArea, IsEnough, LeavesNone
-};
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use IsTrue };
+ghost { from Rattle.flat.specs.Internal.Writing.Scan use AreSources, Frees, Keeps };
+ghost { from Rattle.flat.specs.Placed use IsPlaced, IsScanned };
+ghost { from RattleTables.Table use IsIn };
 
 use crate::allocate::Allocator;
-use crate::builder::Builder;
-use crate::table::Table;
+use crate::sweep::Sweeper;
 use flat_ir::*;
-use limits::MAX_OFFSET;
+use limits::MAX_COUNTED_SAVES;
 
-/// Objects whose scopes don't overlap share their bytes. There are three areas: for the objects in
-/// the function's scopes, for those under `SHARED`, and for the lasting ones.
-#[total]
-pub fn place(a: &mut Allocator, b: &Builder, calls: bool) -> bool
-    requires objects { (length a.old.offsets ≡ length b.now.objects) × AreTidy b.now.objects }
-    requires room { a.old.frame_size < 2 ^ 31 }
-    ensures { IsTrue result → AreLaid b.now.objects calls a.old a.new }
+pub fn choose(a: &mut Allocator, s: &mut Sweeper)
+    requires { (b : _) × IsScanned b s.old a.old }
+    ensures keeps { Keeps s.old s.new }
+    ensures placed { (b : _) → IsScanned b s.old a.old → IsPlaced b s.new a.new }
 {
-    if !are_narrow(&a.offsets, &b.objects) {
-        a.needs_padding = true;
-        return false;
-    }
-    let least = least_area(&a.offsets, &b.objects, calls);
-    let first = if least > 0 {
-        round_up(a.frame_size, 16)
-    } else {
-        a.frame_size
-    };
-    if least.saturating_add(first as u64) > MAX_OFFSET as u64 {
-        return false;
-    }
-    a.first = first;
-    a.frame_size = first + low(least);
-    let Some(left) = nest(a, &b.objects, first, false) else {
-        return false;
-    };
-    if left {
-        let Some(_) = nest(a, &b.objects, a.frame_size, true) else {
-            return false;
-        };
-    }
-
-    let end = stack(&mut a.offsets, &b.objects, round_up(a.frame_size, 8) as u64);
-    a.frame_size = low(end);
-    end <= MAX_OFFSET as u64
+    list_sources(a, s);
+    free_slots(a, s);
 }
 
-/// Whether the frame, which is aligned to 16, will do for each object that needs a place.
-#[total]
-fn are_narrow(offsets: &Table<u32>, objects: &Table<Room>) -> bool
-    requires { length offsets.now ≡ length objects.now }
-    ensures { IsTrue result → AreNarrow objects.now offsets.now (length objects.now) }
+fn list_sources(a: &mut Allocator, s: &Sweeper)
+    requires { (it : ℕ × ℕ) → IsIn it a.old.reloaded → it.0 < length s.now.lives }
+    ensures rest { a.new ≡ record a.old { sources = a.new.sources } }
+    ensures lists { AreSources s.now a.old.reloaded a.new.sources (length a.old.reloaded) }
 {
-    for index in 0..objects.len() {
-        if objects.item(index).align > 16 && offsets.item(index) != NONE {
-            return false;
-        }
+    a.sources.clear();
+    for index in 0..a.reloaded.len() {
+        let own = a.reloaded.item(index).0;
+        a.sources.push(s.lives.item(own).slot);
     }
-    true
 }
 
-/// The objects that have no place take addresses in the shadow of the others' area, which has
-/// 2^15 for each of its bytes.
-#[total]
-fn least_area(offsets: &Table<u32>, objects: &Table<Room>, calls: bool) -> u64
-    requires { (length offsets.now ≡ length objects.now) × AreTidy objects.now }
-    ensures { IsEnough objects.now offsets.now calls result }
+fn free_slots(a: &Allocator, s: &mut Sweeper)
+    requires { (it : ℕ × ℕ) → IsIn it a.now.reloaded → it.0 < length s.old.lives }
+    ensures { Frees s.old s.new }
 {
-    let (mut hidden, mut least) = (0u64, 0u64);
-    for index in 0..objects.len() {
-        if offsets.item(index) == NONE {
-            hidden += objects.item(index).size as u64 + 4096;
-        } else {
-            least = 1;
+    let mut left = a.calls.len();
+    for index in 0..a.reloaded.len() {
+        let (own, start) = a.reloaded.item(index);
+        left = calls_after(a, left, start);
+        let life = s.lives.item(own);
+        if life.register < XMM0 && saves(a, left, life.end) < a.survey.weight(own, 0) {
+            s.lives.item_mut(own).slot = NONE;
         }
     }
-    least.max(hidden.div_ceil(1 << 15).saturating_sub(!calls as u64))
 }
 
-/// Puts each object of one area after the one whose scope it is in. The area starts at `first`,
-/// and `aside` says that it is the one for what is under `SHARED`. Returns whether an object is
-/// left for the other area, if the frame is small enough.
-#[total]
-fn nest(a: &mut Allocator, objects: &Table<Room>, first: u32, aside: bool) -> Option<bool>
-    requires objects { (length a.old.offsets ≡ length objects.now) × AreTidy objects.now }
-    requires room { (first ≤ a.old.frame_size) × (a.old.frame_size < 2 ^ 31) }
-    ensures count { length a.new.offsets ≡ length a.old.offsets }
-    ensures rest {
-        a.new ≡ record a.old {
-          frame_size = a.new.frame_size;
-          offsets = a.new.offsets;
-          waiting = a.new.waiting;
-        }
-    }
-    ensures nests {
-        IfSome result λ left.
-          IsArea objects.now a.old.offsets aside first a.old.frame_size a.new.frame_size
-            a.new.offsets
-          × (left ≡ false → LeavesNone objects.now a.old.offsets aside (length objects.now))
-    }
-{
-    let mut left = false;
-    a.waiting.clear();
-    for index in 0..objects.len() {
-        let room = objects.item(index);
-        // `NONE` is for the other area.
-        let mut end = if room.outer < SHARED {
-            low(a.waiting.item(room.outer))
-        } else if (room.outer == SHARED) == aside {
-            first
-        } else {
-            NONE
-        };
-        if a.offsets.item(index) != NONE && room.outer != LASTING {
-            if end == NONE {
-                left = true;
-            } else {
-                let offset = round_up(end, room.align);
-                end = offset + room.size.max(1);
-                if end > MAX_OFFSET {
-                    return None;
-                }
-                a.offsets.put(index, offset);
-                a.frame_size = a.frame_size.max(end);
-            }
-        }
-        a.waiting.push(end as u64);
-    }
-    Some(left)
-}
-
-/// Puts the lasting objects one after another, and returns where the last ends.
-#[total]
-fn stack(offsets: &mut Table<u32>, objects: &Table<Room>, from: u64) -> u64
-    requires objects { (length offsets.old ≡ length objects.now) × AreTidy objects.now }
-    requires start { (from < 2 ^ 32) × (from % 8 ≡ 0) }
-    ensures {
-        result < 2 ^ 32
-        → AreStacked objects.now offsets.old from result offsets.new (length objects.now)
-    }
-{
-    let mut end = from;
-    for index in 0..objects.len() {
-        let room = objects.item(index);
-        if offsets.item(index) != NONE && room.outer == LASTING {
-            offsets.put(index, low(end));
-            end += room.size.max(8) as u64;
-        }
-    }
-    end
-}
-
+/// How many of the first `left` calls come after this position. The last call is first.
 #[inline(always)]
-#[total]
-fn round_up(offset: u32, align: u32) -> u32
-    requires { (0 < align) × (64 % align ≡ 0) × (offset + 64 < 2 ^ 32) }
-    ensures { (offset ≤ result) × (result < offset + align) × (result % align ≡ 0) }
+fn calls_after(a: &Allocator, mut left: u32, position: u32) -> u32
+    requires { left ≤ length a.now.calls }
+    ensures { result ≤ length a.now.calls }
 {
-    (offset + align - 1) & !(align - 1)
+    while left > 0 && a.calls.item(left - 1).0 <= position {
+        left -= 1;
+    }
+    left
+}
+
+/// How often a life that ends here would be saved. Any answer is right, so the sum may wrap.
+fn saves(a: &Allocator, left: u32, end: u32) -> u32
+    requires { left ≤ length a.now.calls }
+{
+    let mut sum: u32 = 0;
+    for earlier in 0..left.min(MAX_COUNTED_SAVES) {
+        let (position, often) = a.calls.item(left - 1 - earlier);
+        if position >= end {
+            break;
+        }
+        sum = sum.wrapping_add(a.survey.weight(position, often));
+    }
+    sum
 }

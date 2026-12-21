@@ -1,48 +1,52 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Comparisons of text and of lists, across their forms.
+//! Const parameters of each type, their defaults and inference, and impls that they choose.
 
 pub const RULES: &str = "
 part:
-    pub fn equal<X: PartialEq>(x: &X, y: &X) -> bool { x == y } $nothing*0 pub fn lists<X: PartialOrd + Clone>(x: X, y: X) { $generic*3 }
-generic:
-    show(&($list-parameter $relation $list-parameter));
-parameter: x.clone() y.clone()
+    pub type T = $favorite_type; pub const K: T = $value; $nothing*0 pub struct S<const N: T$default, const M: usize = 2>(pub [Loud; M]); $nothing*0 pub fn make<const N: T, const M: usize>() -> S<N, M> { S(std::array::from_fn(|_| loud(1))) } $nothing*0 pub trait A<const N: T> { $nothing*0 const C: T = N; $nothing*0 fn a(&self) -> (T, u32) { (N, $N) } } pub trait B { fn b(&self) -> u32; } $impl*5 pub fn h<const N: T>() { show(&N) } $function-g*1 $function-f*1
+favorite_type: usize usize u8 u8 i8 i8 i64 i64 bool bool char char u128 i128
+value: $value_@favorite_type
+value_usize: 0 1 3 usize::MAX
+value_u8: 0 1 255
+value_i8: 0 -1 -128 127
+value_i64: 0 -1 i64::MIN 1<<32
+value_u128: 0 1 1<<64 u128::MAX
+value_i128: 0 -1 1<<64 i128::MIN
+value_bool: true false
+value_char: 'a' '\\0' char::MAX
+argument: {$value} {$value} {$value} $value K {K}
+length: 0 1 2 {1+2}
+default: $nothing ={$value} =K
+impl:
+    impl<const N: T, const M: usize> A<N> for S<N, M> {}
+    impl A<$argument> for u8 { fn a(&self) -> (T, u32) { ($value, $N) } }
+    impl<const N: T> A<N> for u16 {}
+    impl<const M: usize> B for S<$argument, M> { fn b(&self) -> u32 { show(&M); $N } }
+    impl<const N: T> B for S<N, $length> { fn b(&self) -> u32 { show(&N); $N } }
+    impl<const M: usize> S<$argument, M> { pub fn b(&self) -> u32 { $N } }
+    impl<const N: T, const M: usize> S<N, M> { pub const D: (T, usize) = (N, M + 1); pub fn n(&self) -> T { N } }
+function:
+    pub fn ~<const N: T, const M: usize>() { $use-parameter*6 $below_~*1 }
+below_g:
+below_f: g::<$parameter,$parameter_length>();
+parameter: N N N {N} $argument
+parameter_length: M M $length
+argument_length: $length
 run:
-    let mut x = $side; $nothing*0 let mut y = $side; $statement*7 show(&x); $nothing*0 show(&y);
-statement: $compared $compared $compared lists($element,$element);
-    $assertion!($operand, $operand);
-    show(&(@around($operand) $relation @around($operand)));
-    show(&($operand).$method(&$operand));
-    show(&equal(&$operand, &$operand));
-    show(&[$operand].contains(&$operand));
-    { let f = $capture|| $operand $relation $operand; say($N); show(&f()); }
-    { let mut z = $open; show(&(z $relation $operand)); z = $side; show(&z); }
-    { let z = $open; show(&($operand $relation z)); show(&z); }
-compared:
-    show(&($operand $relation $operand));
-relation: == == == != != < >=
-assertion: assert_eq assert_ne assert_ne
-around: & Some Box::new
-method: eq ne lt cmp partial_cmp
-capture: $nothing move
-open: Vec::new() [] Default::default() \"a\".into() [$element].into_iter().collect()
-operand: x y $side $side $side &x &y *x x[..] y[1..] &x[..] &$operand note($N,$side) {x=$side;$side}
-    &mut y
-
-side: $favorite_side
-favorite_side: $text $text $list-element $list-element $list-element
-element: $favorite_element
-favorite_element: loud($small) loud($small) $small $number $text $list-small $float
-small: 1 1 1 2
-number: $small 1u8 300
-float: 0.0 -0.0 f64::NAN
-literal: \"a\" \"a\" \"ab\" \"\" \"é\"
-text: $literal $literal String::from($literal) String::from($literal) &String::from($literal) &$literal *$literal Box::new(String::from($literal))
-    &mut String::from($literal)
-elements: $~ $~,$~ $~,$~ $~,$~
-list: [$elements-~] vec![$elements-~] vec![$elements-~] &[$elements-~] &vec![$elements-~] &[$elements-~][..] [$elements-~][..] Box::new([$elements-~])
-    &mut [$elements-~]
-    &mut [$elements-~][..]
+    f::<$argument,$length>(); $nothing*0 f::<$argument,$length>(); $use-argument*4
+use: h::<$~>(); show(&make::<$~,$~_length>().$method()); show(&make::<$~,$~_length>().$method()); show(&S::<$~,$~_length>::D); show(&A::<$~>::a(&1$small_type)); show(&[7u8;$~_length]); show(&std::mem::size_of::<S<$~,$~_length>>());
+    show(&(|| -> T { $~ })());
+    show(&<$small_type as A<$~>>::C);
+    { let v: S<$~> = make(); show(&v.$method()); }
+    { let v: S = make(); show(&v.$method()); }
+    { let mut v = make(); v = make::<$~, $~_length>(); show(&v.$method()); }
+    { let v = make::<$~, _>(); let _: &[Loud; $~_length] = &v.0; show(&v.$method()); }
+    show(&(&make::<@~, $~_length>() as &dyn A<@~>).a());
+    show(&(Box::new(make::<$~, $~_length>()) as Box<dyn B>).b());
+    { let p: fn() = h::<$~>; p(); }
+    { let v: T = $~; show(&(v < $value, v as i128, matches!(v, K))); }
+method: a b b n
+small_type: u8 u16
 ";

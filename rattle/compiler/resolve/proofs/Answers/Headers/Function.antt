@@ -2,21 +2,22 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Function {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Impls {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.needs {𝓁} use
-    headers-function-assume_in_inputs-assume_pointers_unconditional-requires-clause-has-goal,
-    headers-function-assume_in_inputs-loop-ty-preserved-goal
+    headers-impls-are_parameters-loop-ty-preserved-goal,
+    headers-impls-are_parameters-matches!head-requires-goal,
+    headers-impls-mentions_item_of-loop-walk-preserved-goal
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 from std.List use ◌∷◌
 from std.Path use ◌≡◌
 
-pub headers-function-assume_in_inputs-assume_pointers_unconditional-requires-clause-has :
-    headers-function-assume_in_inputs-assume_pointers_unconditional-requires-clause-has-goal
-headers-function-assume_in_inputs-assume_pointers_unconditional-requires-clause-has known =
-    let ty-same : known.into_iter.result ≡ known.args.inputs.now = grind_qf in
+pub headers-impls-are_parameters-matches!head-requires :
+    headers-impls-are_parameters-matches!head-requires-goal
+headers-impls-are_parameters-matches!head-requires known =
+    let ty-same : known.into_iter.result ≡ known.args.list.now = grind_qf in
     let ty-loop = known.loop-ty.invariant in
     let ty-holds = ty-loop.holds in
     let ty-fits = loops.counted_fits ty-loop ty-same in
@@ -27,10 +28,10 @@ headers-function-assume_in_inputs-assume_pointers_unconditional-requires-clause-
     first_of
       (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
 
-pub headers-function-assume_in_inputs-loop-ty-preserved :
-    headers-function-assume_in_inputs-loop-ty-preserved-goal
-headers-function-assume_in_inputs-loop-ty-preserved known =
-    let ty-same : known.into_iter.result ≡ known.args.inputs.now = grind_qf in
+pub headers-impls-are_parameters-loop-ty-preserved :
+    headers-impls-are_parameters-loop-ty-preserved-goal
+headers-impls-are_parameters-loop-ty-preserved known =
+    let ty-same : known.into_iter.result ≡ known.args.list.now = grind_qf in
     let ty-loop = known.loop-ty.invariant in
     let ty-holds = ty-loop.holds in
     let ty-fits = loops.counted_fits ty-loop ty-same in
@@ -41,3 +42,9 @@ headers-function-assume_in_inputs-loop-ty-preserved known =
     loops.counted_step ty-loop ty-steps (
       first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
         grind (usual, elements)))
+
+pub headers-impls-mentions_item_of-loop-walk-preserved :
+    headers-impls-mentions_item_of-loop-walk-preserved-goal
+headers-impls-mentions_item_of-loop-walk-preserved known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))

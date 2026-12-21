@@ -1,189 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- A guest's accesses to its interrupt controller under AVIC. APM 2 Table 15-22 and 15.29.10.
+-- A guest's accesses to its APIC page go to the backing page instead. APM 2 15.29.3.
+use X86.Base.Address.{Bytes-loc, Loc, pageBytes}
 use X86.Base.Bits
-use X86.Base.Bits.{Bits}
 use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
-use X86.Config.Choice.Choice.{apicWriteKeepsBuffer, avicFree}
-use X86.Config.Config.{CpuModel-has}
-use X86.Config.Feature
+use X86.Config.Choice.{Choice}
 use X86.Init.{
-  Bool, Nat, Option, [], addNat, eqNat, false, modNat, mulNat, none, some, true, !◌, if◌then◌else◌,
-  ~~~◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌&&◌, ◌*◌, ◌+++◌, ◌+◌, ◌==◌, ◌||◌, ◌∷◌,
+  Bool, List, Option, [], addNat, eqNat, false, modNat, mulNat, none, some, true, if◌then◌else◌,
+  ◌!=◌, ◌%◌, ◌&&◌, ◌++◌, ◌+◌, ◌==◌, ◌||◌, ◌∷◌,
 }
-use X86.Machine.Memory.Fence.{drain}
-use X86.Machine.Request.{Req}
-use X86.Msr.ApicMsr
-use X86.Msr.ApicMsr.{ApicMsr}
-use X86.Msr.Icr
-use X86.Msr.Masks.{disturb}
-use X86.Msr.Msr
-use X86.Sem.Access.{fence}
-use X86.Sem.BusLock.{detectsBusLocks}
-use X86.Sem.Fault.{gp, gpIf, mayGpIf, stuckIf, stuckUnless}
+use X86.Machine.Guest.NestedEntry.{NestedFault-reachesApic}
+use X86.Machine.Prog
+use X86.Machine.Prog.{Prog}
+use X86.Machine.Prog.Exit.{stuck}
+use X86.Machine.Prog.Unmodelled.{system}
+use X86.Machine.Request.{Req, Req-Ans, VirtReq}
+use X86.Machine.Request.Req.{load, rmw, store, translate, virt}
+use X86.Sem.Breakpoint.{watchingAccesses}
 use X86.Sem.Sem
-use X86.Sem.Sem.{
-  Sem, anyBool, ask, cpu, maybe, pure, shows, showsIf, unlessShown, when, whenShown, whenShownIf,
-  ◌>>=◌, ◌>>◌,
-}
-use X86.State.Apic.{DeliveryMode-of, eqDeliveryMode, legalVector}
-use X86.State.Apic.DeliveryMode.{extInt, lowest, reserved}
-use X86.State.SvmExit
-use X86.State.SvmState.{SvmGuest}
-use X86.State.Virt.{VmExit}
-use X86.State.Vmcb
-use X86.State.Vmcb.{x2AvicEnable}
+use X86.Sem.Sem.{Sem, cpu, detach, lift, modifyRegs, pure, regs, ◌>>=◌, ◌>>◌}
+use X86.State.Translation.{PageFaultCause, Translation}
+use X86.State.Translation.Translation.{ok, pageFault}
 use X86.Std.List
-use X86.Std.Option
-use X86.Virt.Common.{Virt-vmExit}
-use X86.Virt.Svm.Avic.{
-  SvmGuest-accessInfo, SvmGuest-apic, SvmGuest-asMeasured, SvmGuest-avicNextRip, SvmGuest-send,
-  SvmGuest-trap, SvmGuest-writeEoi, SvmGuest-writeTpr,
-}
-use X86.Virt.Svm.AvicWindow.{Virt-throughApicPage}
-use X86.Virt.VirtualApic
-use X86.Virt.VirtualApic.{
-  Virt-ApicUse, apicId, apr, currentCount, divider, eoi, esr, extended, extendedLvt, icrHigh,
-  icrLow, isr, ofMsr, ppr, remoteRead, selfIpi, svr, timer, tpr, version, write,
-}
+use X86.Virt.VirtualApic.{Virt-ApicUse, Virt-apicWindow, VirtualApic}
 
--- `count` registers from `first` on.
-unfoldable pub SvmGuest-among : (first count register : Nat) → Bool
-SvmGuest-among first count register = first ≤ᵇ register && register <ᵇ first + 16 * count
+unfoldable pub Virt-toWindow : Translation → Translation
+Virt-toWindow (pageFault (PageFaultCause.nested f)) =
+    if NestedFault-reachesApic f
+    then ok (Virt-apicWindow + f.target.address % pageBytes)
+    else pageFault (PageFaultCause.nested f)
+Virt-toWindow a = a
 
-unfoldable pub SvmGuest-isExtendedLvt : Nat → Bool
-SvmGuest-isExtendedLvt = SvmGuest-among extendedLvt 8
+-- The place is in the window, but no register starts there. APM 2 16.3.2.
+unfoldable pub Virt-offRegister : Translation → Bool
+Virt-offRegister (ok a) = Virt-apicWindow ≤ᵇ a && (a % 16 != 0 || a % pageBytes == 0)
+Virt-offRegister _ = false
 
--- Extended LVT entries may fault even with the feature (AMD erratum 1458). Unused numbers
--- among the extended registers usually fault (against APM 2 15.29.8.1; from 580H, Table 15-22).
-unfoldable pub SvmGuest-faults : (register : Nat) (writes : Bool) → Sem Bool
-SvmGuest-faults register writes = do
-  if SvmGuest-isExtendedLvt register
-      then do if CpuModel-has (← cpu) Feature.avicExtendedLvt then anyBool else pure true
-      else if SvmGuest-among (extended + 0x30) 5 register || extendedLvt <ᵇ register
-      then do pure (! (← shows avicFree))
-      else pure (
-          List.contains [ apr, currentCount ] register
-          || extended ≤ᵇ register
-          || (writes
-              && (List.contains [ version, ppr ] register || SvmGuest-among isr 24 register)))
+unfoldable pub Virt-fromWindow : (page : VirtualApic) (loc : Loc) → Loc
+Virt-fromWindow page loc = List.map (λ x. x % pageBytes + page) loc
 
-unfoldable pub SvmGuest-traps : (register : Nat) → Bool
-SvmGuest-traps register =
-    List.contains [ apicId, esr, divider ] register
-    || SvmGuest-among remoteRead 4 register
-    || SvmGuest-among timer 7 register
-    || SvmGuest-isExtendedLvt register
+unfoldable pub Virt-windowUse :
+    {α : Type 0} (loc : Loc) (reads writes : Bool) (t : Prog α) → Option (Virt-ApicUse × Prog α)
+Virt-windowUse loc reads writes t =
+    if List.all loc (◌<ᵇ Virt-apicWindow)
+    then none
+    else some
+        (record {
+          offset = List.headD loc 0 % pageBytes;
+          size = List.length loc;
+          reads = reads;
+          writes = writes;
+          locks = reads && writes;
+        },
+          if List.all loc (Virt-apicWindow ≤ᵇ◌) then t else Prog.exit (stuck system))
 
-unfoldable pub SvmGuest-exitIfFaults : (register : Nat) (writes : Bool) → Sem Unit
-SvmGuest-exitIfFaults register writes = do
-  when (← SvmGuest-faults register writes) do
-    Virt-vmExit (VmExit.svm (record {
-      code = SvmExit.noAcceleration;
-      info1 = some (SvmGuest-accessInfo register writes);
-      info2 = none;
-      nextRip = (← SvmGuest-avicNextRip);
-      bytes = [];
-    }))
+-- The request, moved to `page`, if it names the window. A load may have been read ahead.
+unfoldable pub Virt-inWindow :
+    (page : VirtualApic) (q : Req) → Option (Virt-ApicUse × Prog (Req-Ans q))
+Virt-inWindow page (load loc) = Virt-windowUse loc true false (
+    Prog.ask (virt (VirtReq.isRam (List.headD (Virt-fromWindow page loc) 0)))
+      λ _. Prog.ask (load (Virt-fromWindow page loc)) λ v. Prog.ret (Bits.zext _ v))
+Virt-inWindow page (store kind bytes) =
+    Virt-windowUse (Bytes-loc bytes) false true
+      (Prog.request (store kind (List.map (λ x. (x.0 % pageBytes + page, x.1)) bytes)))
+Virt-inWindow page (rmw who loc f) = Virt-windowUse loc true true (
+    Prog.ask (rmw who (Virt-fromWindow page loc) λ x. Bits.zext _ (f (Bits.zext _ x)))
+      λ v. Prog.ret (Bits.zext _ v))
+Virt-inWindow page _ = none
 
--- The busy bit and reserved bits usually stay as written.
-unfoldable pub SvmGuest-tidyIcr : (g : SvmGuest) → Sem Unit
-SvmGuest-tidyIcr g = whenShown avicFree do
-  let x = Bits.zext 64 (← VirtualApic.read (SvmGuest-apic g) icrLow)
-  kept ← disturb (x &&& ~~~ Bits.setBit ApicMsr.icrBits 12 false) x
-  VirtualApic.write (SvmGuest-apic g) icrLow (Bits.zext 32 kept)
+-- Each access is put to `admit`. A fault after a write is not modelled.
+unfoldable pub Virt-redirected :
+    {α : Type 0} (page : VirtualApic) (admit : Virt-ApicUse → Prog Unit) (uses : List Virt-ApicUse)
+    → Prog α
+    → Prog (α × List Virt-ApicUse)
+Virt-redirected page admit uses (Prog.ret a) = Prog.ret (a, uses)
+Virt-redirected page admit uses (Prog.exit x) =
+    Prog.exit (if List.any uses (λ y. y.writes) then stuck system else x)
+Virt-redirected page admit uses (Prog.ask (translate la acc) k) = Prog.ask (translate la acc) λ a.
+    elim (Virt-offRegister (Virt-toWindow a)) [
+      | true ↦ Prog.exit (stuck system)
+      | false ↦ Virt-redirected page admit uses (k (Virt-toWindow a))
+    ]
+Virt-redirected page admit uses (Prog.ask q k) = elim (Virt-inWindow page q) [
+  | some x ↦
+      Prog.bind (admit x.0)
+        λ _. Prog.bind x.1 λ a. Virt-redirected page admit (uses ++ [ x.0 ]) (k a)
+  | none ↦ Prog.ask q λ a. Virt-redirected page admit uses (k a)
+]
 
--- What follows a write that has reached the page.
-unfoldable pub SvmGuest-afterWrite : (g : SvmGuest) (register : Nat) → Sem Unit
-SvmGuest-afterWrite g register = do
-  if register == tpr
-      then do SvmGuest-writeTpr g (Bits.field (← VirtualApic.read (SvmGuest-apic g) tpr) 4 4)
-      else if register == eoi then SvmGuest-writeEoi g
-      else if register == icrLow
-      then do
-        SvmGuest-tidyIcr g
-        SvmGuest-send g (
-            (← VirtualApic.read (SvmGuest-apic g) icrHigh)
-            +++ (← VirtualApic.read (SvmGuest-apic g) icrLow))
-      else when (SvmGuest-traps register)
-          (SvmGuest-trap g SvmExit.noAcceleration (SvmGuest-accessInfo register true) none)
-
--- Other accesses are undefined (APM 2 16.3.2). An exchange is usually refused as a write. Whether
--- it counts as a bus lock is not modelled.
-unfoldable pub SvmGuest-admit : (g : SvmGuest) (x : Virt-ApicUse) → Sem Unit
-SvmGuest-admit g x = do
-  stuckUnless (x.offset % 16 == 0 && x.size == 4)
-  when x.locks do stuckIf (Vmcb.intercepts g.vmcb SvmExit.busLock || (← detectsBusLocks))
-  whenShownIf avicFree x.locks (SvmGuest-exitIfFaults x.offset false)
-  SvmGuest-exitIfFaults x.offset x.writes
-
--- A write that has no other effect is a plain store. Others act once they have reached the page,
--- which may be before older non-temporal stores.
-unfoldable pub SvmGuest-throughAvic : (g : SvmGuest) (m : Sem Unit) → Sem Unit
-SvmGuest-throughAvic g m = do
-  uses ← Virt-throughApicPage (SvmGuest-apic g) (SvmGuest-admit g) m
-  Sem.forM
-      (λ x. do
-        waits ← anyBool
-        if waits then fence drain else VirtualApic.awaitWrite (SvmGuest-apic g) x.offset
-        SvmGuest-afterWrite g x.offset
-        when (! waits) (fence drain))
-      (List.filter
-        (λ x. x.writes && (List.contains [ tpr, eoi, icrLow ] x.offset || SvmGuest-traps x.offset))
-        uses)
-
-unfoldable pub SvmGuest-isVirtualMsr : (g : SvmGuest) (index : Bits 32) → Bool
-SvmGuest-isVirtualMsr g index = Vmcb.flag g.vmcb x2AvicEnable && ApicMsr.inRange index
-
--- The checks of x2APIC mode come first. The host must be in that mode.
-unfoldable pub SvmGuest-msrRegister : (index : Bits 32) → Sem Nat
-SvmGuest-msrRegister index = do
-  stuckUnless (← ask Req.readApic).x2Mode
-  Msr.checkPresent (Msr.ofIndex index)
-  pure (ofMsr index)
-
-unfoldable pub SvmGuest-readApicMsr : (g : SvmGuest) (index : Bits 32) → Sem (Bits 64)
-SvmGuest-readApicMsr g index = do
-  register ← SvmGuest-msrRegister index
-  gpIf (register == selfIpi)
-  when (register == eoi) (unlessShown avicFree gp)
-  SvmGuest-exitIfFaults register false
-  high ← if register == icrLow then VirtualApic.read (SvmGuest-apic g) icrHigh else pure (0 # 32)
-  pure (high +++ (← VirtualApic.read (SvmGuest-apic g) register))
-
--- A write to a read-only register may exit as the table says.
-unfoldable pub SvmGuest-checkedValue : (index : Bits 32) (v : Bits 64) → Sem (Bits 64)
-SvmGuest-checkedValue index v = do
+-- Run an instruction whose accesses to the controller go to `page`, and return them.
+unfoldable pub Virt-throughApicPage :
+    (page : VirtualApic) (admit : Virt-ApicUse → Sem Unit) (m : Sem Unit) → Sem (List Virt-ApicUse)
+Virt-throughApicPage page admit m = do
+  prog ← detach do watchingAccesses Choice.debugTrapsInexact m; regs
   c ← cpu
-  let masks : ApicMsr → Option (Bits 64) × Bits 64 =
-      λ reg. (ApicMsr.writable c reg, ApicMsr.doubtful c reg)
-  elim (Option.map masks (ApicMsr.ofIndex index)) [
-    | some (some bits, doubtful) ↦ do gpIf (! Bits.subsetOf v bits); ApicMsr.keptOf v doubtful
-    | some (none, _) ↦ do unlessShown avicFree gp; pure v
-    | none ↦ do maybe gp; pure v
-  ]
-
--- EOI need not reach the page.
-unfoldable pub SvmGuest-writeApicMsr : (g : SvmGuest) (index : Bits 32) (v : Bits 64) → Sem Unit
-SvmGuest-writeApicMsr g index v = do
-  register ← SvmGuest-msrRegister index
-  kept ← SvmGuest-checkedValue index v
-  gpIf
-      (← showsIf avicFree (
-        (register == svr && ApicMsr.suppressesEoi v)
-        || (register == icrLow && List.contains [ lowest, reserved, extInt ] (DeliveryMode-of v))))
-  mayGpIf (register == timer && Bits.field v 8 5 != 0)
-  SvmGuest-exitIfFaults register true
-  unlessShown apicWriteKeepsBuffer (fence drain)
-  if register == selfIpi
-      then do
-        whenShown avicFree (VirtualApic.write (SvmGuest-apic g) selfIpi (Bits.slice kept 0 32))
-        SvmGuest-asMeasured (! legalVector (Bits.slice kept 0 8))
-        SvmGuest-send g (Icr.toSelf kept)
-      else do
-        when (register == icrLow)
-            (VirtualApic.write (SvmGuest-apic g) icrHigh (Bits.slice kept 32 32))
-        let write = VirtualApic.write (SvmGuest-apic g) register (Bits.slice kept 0 32)
-        if register == eoi then maybe write else write
-        SvmGuest-afterWrite g register
+  r ← regs
+  let ask : Virt-ApicUse → Prog Unit = λ x. Prog.bind (Sem.run (admit x) c r) λ _. Prog.ret tt
+  x ← lift (Virt-redirected page ask [] prog)
+  modifyRegs λ _. x.0
+  pure x.1

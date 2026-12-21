@@ -19,33 +19,27 @@
 --   limitations under the License.
 -- Modified by Anthropic, 2026-12-13
 -- Mirrors the Lean file of the same name.
--- Forms of far transfers, software interrupts and system calls.
+-- Forms of flag control.
 --
 -- Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE).
 use X86.Config.Feature
-use X86.Decode.Line.When.{amd, digit, has, not64, only64}
-use X86.Encode.Field.{imm8, mem, opSize, opSize16or32, regGpr, unsigned}
-use X86.Encode.Form.{Form, onlyIf, op}
-use X86.Encode.GeneralField.{farConstant}
-use X86.Init.{List, [], eqBits, ◌#◌, ◌++◌, ◌==◌, ◌∷◌}
-use X86.Syntax.General.{FarInstr, FarPointer}
-use X86.Syntax.General.FarInstr.{
-  bound, callFar, int, int1, int3, into, iret, jmpFar, retFar, syscall, sysenter,
-}
+use X86.Decode.Line.When.{has, not64}
+use X86.Encode.Field.{stackOpSize}
+use X86.Encode.Form.{Form, op}
+use X86.Init.{List, [], ◌++◌, ◌∷◌}
+use X86.Syntax.General.{FlagInstr}
+use X86.Syntax.General.FlagInstr.{clc, cld, cli, cmc, lahf, popf, pushf, sahf, salc, stc, std, sti}
 
-unfoldable pub farForms : FarInstr → List Form
-farForms (jmpFar sz (FarPointer.mem target)) = op 0xFF [ digit 5 ] [ opSize sz, mem target ]
-farForms (jmpFar sz target) = op 0xEA [ not64 ] [ opSize sz, farConstant target ]
-farForms (callFar sz (FarPointer.mem target)) = op 0xFF [ digit 3 ] [ opSize sz, mem target ]
-farForms (callFar sz target) = op 0x9A [ not64 ] [ opSize sz, farConstant target ]
-farForms (retFar sz popBytes) =
-    onlyIf (popBytes == 0 # 16) (op 0xCB [] [ opSize sz ])
-    ++ op 0xCA [] [ opSize sz, unsigned popBytes ]
-farForms (int n) = op 0xCD [] [ imm8 n ]
-farForms int3 = op 0xCC [] []
-farForms int1 = op 0xF1 [] []
-farForms into = op 0xCE [ not64 ] []
-farForms (bound sz index bounds) = op 0x62 [ not64 ] [ opSize16or32 sz, regGpr index, mem bounds ]
-farForms (iret sz) = op 0xCF [] [ opSize sz ]
-farForms syscall = op 0x0F05 [ only64 ] [] ++ op 0x0F05 [ amd ] []
-farForms sysenter = op 0x0F34 [ has Feature.sep ] []
+unfoldable pub flagForms : FlagInstr → List Form
+flagForms clc = op 0xF8 [] []
+flagForms stc = op 0xF9 [] []
+flagForms cmc = op 0xF5 [] []
+flagForms cld = op 0xFC [] []
+flagForms std = op 0xFD [] []
+flagForms cli = op 0xFA [] []
+flagForms sti = op 0xFB [] []
+flagForms lahf = op 0x9F [ has Feature.lahf ] [] ++ op 0x9F [ not64 ] []
+flagForms sahf = op 0x9E [ has Feature.lahf ] [] ++ op 0x9E [ not64 ] []
+flagForms salc = op 0xD6 [ not64 ] []
+flagForms (pushf sz) = op 0x9C [] [ stackOpSize sz ]
+flagForms (popf sz) = op 0x9D [] [ stackOpSize sz ]

@@ -1,16 +1,12 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module StandsUnder, beneath StandsF. It stands two modules high (over Base), so StandsF stands three high, lower than
--- StandsQ, which stands four high (over Mid, over Defs, over Base). The cache oracle's `held-text-added` edit
--- (crates/antt/tests/incremental_oracle.rs) removes the marks from the three lines marked `(text to add)`. This module then stands four high and
--- StandsF five, over StandsQ. Nothing that this module's importers read of it changes by that. The oracle's `use-line-added` edit adds
--- the line alone: nothing uses it, so no module's height moves.
-from incr.Base use ℕ, one
--- (a line to add) from incr.Mid use g
--- (text to add) from incr.Mid use g
--- (text to add) abbrev leans : ℕ
--- (text to add) leans = g
+-- Module Top, the head of the VIA chain: `p` unfolds `Mid.g` and, through g's body,
+-- `Defs.double` — a definition this file never names. A change to double's body must
+-- re-elaborate `p` even if Mid itself is reused unchanged (its own check read only double's
+-- type): the read list of p, not Mid's validity, is what must carry the dependency.
+from incr.Base use ℕ, two, Path
+from incr.Mid use g
 
-abbrev pub under : ℕ
-under = one
+abbrev p : Path ℕ g two
+p = λ i. two

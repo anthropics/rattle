@@ -1,18 +1,20 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `pick (n + 1) y` names `y` only until `n` is known. So the comparison waits for the next argument.
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+-- A goal can show what is not yet decided applied to a literal. Pasted back, the whole
+-- is read as `_` is. A literal takes its meaning from the type expected of it, here the type of the blank's parameter, which the text does not show. So it is passed
+-- over as a variable is.
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
 
-data Eq {A : Type 0} (x : A) : A → Type 0 where
-  rf : Eq x x
+data Tag : ℕ → Type 0 where
+  tag : (n : ℕ) → Tag n
 
-abbrev pick : ℕ → ℕ → ℕ
-pick zero y = y
-pick (suc n) y = zero
+data Named : String → Type 0 where
+  named : (s : String) → Named s
 
-abbrev by : (x n : ℕ) → ((y : ℕ) → Eq x (pick (n + 1) y)) → Eq n 0 → ℕ
-by x n k e = x
+abbrev a-large-numeral : (k : ℕ) → Tag k → Tag k
+a-large-numeral k t = let h : Tag (?0 k 18446744073709551610) = t in h
 
-abbrev t : ℕ
-t = by _ _ (λ y. rf) rf
+abbrev a-quoted-text : (s : String) → Named s → Named s
+a-quoted-text s n = let h : Named (?0 s "ab") = n in h

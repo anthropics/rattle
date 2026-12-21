@@ -1,18 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> rs_macro_marks.rs:14:1
+   |
+14 | builds!(by_name unconfined);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-// A macro can't put together a mark that a `.rs` file may not spell.
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> rs_macro_marks.rs:15:1
+   |
+15 | builds!(by_pound #);
+   | ^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! builds {
-    (by_name $mark:ident) => { #[$mark] fn by_name() {} };
-    (by_pound $pound:tt) => { $pound[unconfined] fn by_pound() {} };
-    (by_nothing $($none:tt)*) => { #[$($none)* unconfined] fn by_nothing() {} };
-    (by_condition) => { #[cfg_attr(all(), unconfined)] fn by_condition() {} };
-    (by_itself) => { builds!(by_name unconfined); };
-}
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> rs_macro_marks.rs:16:1
+   |
+16 | builds!(by_nothing);
+   | ^^^^^^^^^^^^^^^^^^^^
 
-builds!(by_name unconfined);
-builds!(by_pound #);
-builds!(by_nothing);
-builds!(by_condition);
-builds!(by_itself);
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> rs_macro_marks.rs:17:1
+   |
+17 | builds!(by_condition);
+   | ^^^^^^^^^^^^^^^^^^^^^^
+
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> rs_macro_marks.rs:18:1
+   |
+18 | builds!(by_itself);
+   | ^^^^^^^^^^^^^^^^^^^
+
+found 5 errors

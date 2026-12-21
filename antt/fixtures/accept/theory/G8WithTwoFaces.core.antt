@@ -1,20 +1,12 @@
 -- expect: accept
--- theory: G8, G5
+-- theory: H1, H4.2, H5.2, H5.3, H6, D20, R5, T6
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G8 with G5: the rebuilt constructor, corrected by a backward
--- composite with one tube for each face.
+-- docs/kernel/theory.md, row H1: cap and tubes are ONE partial element a(i) on i = r ∨ φ, here
+-- with φ = φ₁ ∨ φ₂ given as two tubes (D20), and the result lies in {A ∣ r = s ∨ φ ↪ a(s)}. So
+-- hcom is its cap where r = s and its tube where a face holds (H5). φ₁ and φ₂ are any cofibrations
+-- (H6).
 
-data Tr (A : Type 0) : Type 0 where
-  inc : A → Tr A
-  sq : (x y : Tr A) (i : 𝕀) → Tr A [i = 0 ↦ x | i = 1 ↦ y]
-  ln : (a : A) (i : 𝕀) → Tr A
-  half : (a : A) (i : 𝕀) → Tr A [i = 0 ↦ inc a]
-
-row : (A : 𝕀 → Type 0) (r s : 𝕀) (x y : Tr (A r)) (i : 𝕀) → Path (Tr (A s))
-  (coe r s (z. Tr (A z)) (sq (A r) x y i))
-  (hcom s r (Tr (A s))
-    [i = 0 ↦ v. coe v s (z. Tr (A z)) (coe r v (z. Tr (A z)) x)
-      | i = 1 ↦ v. coe v s (z. Tr (A z)) (coe r v (z. Tr (A z)) y)]
-    (sq (A s) (coe r s (z. Tr (A z)) x) (coe r s (z. Tr (A z)) y) i))
-row = λ A (r s : 𝕀) x y (i : 𝕀). ⟨_⟩ coe r s (z. Tr (A z)) (sq (A r) x y i)
+row {α} : (r s : 𝕀) (φ₁ φ₂ : 𝔽) (A : Type α) (a : (i : 𝕀) → [i = r ∨ φ₁ ∨ φ₂] → A) →
+  Sub A [r = s ∨ φ₁ ∨ φ₂ ↦ a s *]
+row = λ (r s : 𝕀) (φ₁ φ₂ : 𝔽) A a. in_s (hcom r s A [φ₁ ↦ i. a i * | φ₂ ↦ i. a i *] (a r *))

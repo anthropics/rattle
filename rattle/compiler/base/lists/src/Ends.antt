@@ -1,47 +1,82 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lists that are empty, filled with one item, or one item longer.
+-- The greatest size among a list's items.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleLanguage.Options use repeat
-from native.List use get_or, length, replicate
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Path use ap, refl, ◌≡◌
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌<◌, ◌≤◌
+from native.List use get_elem?, get_or, length, replicate, set, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
 
-mod _ {A : Type 0} where
-  pub is_empty : (xs : List A) → length xs ≡ 0 → xs ≡ []
-  is_empty [] _ = refl
-  is_empty (_ ∷ _) never = absurd (omega only never)
+unfoldable pub greatest : {A : Type 0} → (A → ℕ) → List A → ℕ
+greatest _ [] = 0
+greatest size (first ∷ rest) = max (size first) (greatest size rest)
 
-  pub or_filled : (count : ℕ) (a : A) (i : ℕ) → get_or (replicate count a) i a ≡ a
-  unfolding replicate
-  or_filled zero _ _ = refl
-  or_filled (suc _) _ zero = refl
-  or_filled (suc count) a (suc i) = or_filled count a i
+mod _ {A : Type 0} (size : A → ℕ) where
+  pub nothing_is_needed : greatest size [] ≡ 0
+  unfolding greatest
+  nothing_is_needed = refl
 
-  pub length-repeat : (count : ℕ) (a : A) → length (repeat count a) ≡ count
-  length-repeat zero _ = refl
-  length-repeat (suc count) a = ap suc (length-repeat count a)
+  pub greatest-first : (first : A) (rest : List A)
+      → greatest size (first ∷ rest) ≡ max (size first) (greatest size rest)
+  unfolding greatest
+  greatest-first _ _ = refl
 
-  pub repeat_next : (count : ℕ) (a : A) → repeat count a ++ [ a ] ≡ repeat (suc count) a
-  repeat_next zero _ = refl
-  repeat_next (suc count) a = ap (λ rest. a ∷ rest) (repeat_next count a)
+  pub found_is_within : (items : List A) (index : ℕ) (item : A)
+      → get_elem? items index ≡ some item
+      → size item ≤ greatest size items
+  unfolding greatest
+  found_is_within [] _ _ never = absurd (cc only never)
+  found_is_within (first ∷ _) zero item found =
+      let same : first ≡ item = cc only found in rw same (omega only)
+  found_is_within (_ ∷ rest) (suc index) item found =
+      omega only (found_is_within rest index item found)
 
-  pub same_ends : (xs ys : List A) (a b : A) → xs ++ [ a ] ≡ ys ++ [ b ] → (xs ≡ ys) × (a ≡ b)
-  same_ends [] [] _ _ same = (refl, cc only same)
-  same_ends [] [ _ ] _ _ never = absurd (cc only never)
-  same_ends [] (_ ∷ _ ∷ _) _ _ never = absurd (cc only never)
-  same_ends [ _ ] [] _ _ never = absurd (cc only never)
-  same_ends (_ ∷ _ ∷ _) [] _ _ never = absurd (cc only never)
-  same_ends (_ ∷ xs) (_ ∷ ys) a b same =
-      let (front, last) = same_ends xs ys a b (cc only same) in (cc only (same, front), last)
+  pub or_is_within : (items : List A) (index : ℕ) (other : A)
+      → index < length items
+      → size (get_or items index other) ≤ greatest size items
+  unfolding greatest
+  or_is_within [] _ _ never = absurd (omega only never)
+  or_is_within (_ ∷ _) zero _ _ = omega only
+  or_is_within (_ ∷ rest) (suc index) other inside =
+      omega only (or_is_within rest index other (omega only inside))
 
-  pub length_next : (xs : List A) (a : A) → length (xs ++ [ a ]) ≡ suc (length xs)
-  length_next [] _ = refl
-  length_next (_ ∷ rest) a = omega only (length_next rest a)
+  pub greatest-append : (front back : List A)
+      → greatest size (front ++ back) ≡ max (greatest size front) (greatest size back)
+  unfolding greatest
+  greatest-append [] _ = omega only
+  greatest-append (_ ∷ rest) back = omega only (greatest-append rest back)
 
-  pub map_next :
-      {B : Type 0} (f : A → B) (xs : List A) (a : A) → map f (xs ++ [ a ]) ≡ map f xs ++ [ f a ]
-  map_next _ [] _ = refl
-  map_next f (x ∷ rest) a = ap (λ more. f x ∷ more) (map_next f rest a)
+  pub greatest-push : (items : List A) (item : A)
+      → greatest size (items ++ [ item ]) ≡ max (greatest size items) (size item)
+  unfolding greatest
+  greatest-push [] _ = omega only
+  greatest-push (_ ∷ rest) item = omega only (greatest-push rest item)
+
+  pub greatest-set : (items : List A) (index : ℕ) (item : A)
+      → greatest size (set items index item) ≤ max (greatest size items) (size item)
+  unfolding greatest
+  greatest-set [] _ _ = omega only
+  greatest-set (_ ∷ _) zero _ = omega only
+  greatest-set (_ ∷ rest) (suc index) item = omega only (greatest-set rest index item)
+
+  pub greatest-take :
+      (count : ℕ) (items : List A) → greatest size (take count items) ≤ greatest size items
+  unfolding greatest
+  greatest-take zero _ = omega only
+  greatest-take (suc _) [] = omega only
+  greatest-take (suc count) (_ ∷ rest) = omega only (greatest-take count rest)
+
+  pub greatest-replicate : (count : ℕ) (item : A) → greatest size (replicate count item) ≤ size item
+  unfolding greatest replicate
+  greatest-replicate zero _ = omega only
+  greatest-replicate (suc count) item = omega only (greatest-replicate count item)
+
+  pub within_if_each : (items : List A) (bound : ℕ)
+      → ((index : ℕ) (item : A) → get_elem? items index ≡ some item → size item ≤ bound)
+      → greatest size items ≤ bound
+  unfolding greatest
+  within_if_each [] _ _ = omega only
+  within_if_each (first ∷ rest) bound each =
+      omega only (each 0 first refl, within_if_each rest bound λ index. each (suc index))

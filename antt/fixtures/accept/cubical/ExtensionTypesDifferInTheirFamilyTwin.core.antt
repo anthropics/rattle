@@ -1,7 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The two families are equal once the identity function is applied.
+-- Both types have p on the second face.
 
-ok : (A B : Type 0) (X : Path (Type 0) A B) (a : A) → Ext (i. X @ i) [i = 0 ↦ a] → Ext (i. (the (Type 0 → Type 0) (λ X. X)) (X @ i)) [i = 0 ↦ a]
-ok = λ A B X a s. s
+ok : (A : Type 0) (x : A) (p q : Path A x x)
+  → Ext (i j. A) [i = 1 ↦ x | j = 0 ↦ p @ i] → Ext (i j. A) [i = 1 ↦ x | j = 0 ↦ p @ i]
+ok = λ A x p q s. s

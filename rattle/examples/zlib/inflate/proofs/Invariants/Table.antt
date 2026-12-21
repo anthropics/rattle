@@ -2,24 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Table {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
-from Rattle.common.specs.Codes use lengths_of
-from Rattle.inflate.crate.given {𝓁} use table-impl-Table-fill-given
-from Rattle.inflate.specs.Entries use HasNumbers, Numbered, SameCode, Sound
+mod Tables {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.common.specs.Codes use EndsLiterals, lengths_of
+from Rattle.inflate.crate.given {𝓁} use tables-fill-given
+from Rattle.inflate.specs.Entries use AreRuns, Entry, HasEntries, SameCode, Sound
 from native.List use get_or
 
-abbrev pub table-impl-Table-fill : table-impl-Table-fill-given
-table-impl-Table-fill = record {
+abbrev pub tables-fill : tables-fill-given
+tables-fill = record {
   levels = λ now.
-      HasNumbers now.self.old now.numbers.bases.now now.numbers.extras.now
-      × SameCode now.args.self.old now.self.old;
-  levels-measure = λ now. now.bits - now.self.bits;
-  symbols = λ now.
-      let t = now.self.old in
-      Sound (Numbered now.numbers.bases.now now.numbers.extras.now (lengths_of t.code) 0) t.bits
-        t.steps t.totals
-      × SameCode now.args.self.old t
-      × get_or t.code.first t.bits 0 ≤ now.k;
-  symbols-measure = λ now. get_or now.self.code.first (now.self.bits + 1) 0 - now.k;
+      let t = now.main.old in
+      HasEntries t (lengths_of now.back.now)
+      × SameCode now.args.main.old t
+      × AreRuns (lengths_of t.code) now.runs now.count
+      × ((l : ℕ) → 1 ≤ l → l ≤ t.bits → EndsLiterals t.code l (get_or now.ends l 0));
+  levels-measure = λ now. now.most - now.main.bits;
+  pairs = λ now.
+      let t = now.main.old in
+      Sound (Entry (lengths_of t.code) (lengths_of now.back.now)) t.bits now.steps.old
+        now.totals.old
+      × 1 ≤ now.a;
+  pairs-measure = λ now. now.bits - now.a;
+  matches = λ now.
+      let t = now.main.old in
+      Sound (Entry (lengths_of t.code) (lengths_of now.back.now)) t.bits now.steps.old
+        now.totals.old;
+  matches-measure = λ now. now.count - now.n;
 }

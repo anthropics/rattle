@@ -1,33 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lists in which the last entry for a local counts.
+-- A test that each statement of a walk passes holds throughout the body.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.recursion.specs.Views use last_entry
-from RattleLemmas.Proofs.Lists.Hints use take_next_hint
-from native.Bool use eqb
-from native.List use get_or, length, take
-from std.Bool use cond
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from Rattle.mir.specs.Walks use Tagged, in_arms, in_body, in_statement
+from RattleGenerated.Prelude use ⊤
+from RattleLanguage.Syntax use
+    Arms, Body, Statement, arm, block, loop, otherwise, skip, switch, with_storage, with_witness,
+    ◌⨾◌
+from RattleRecursion.Turning use every_in_arms, every_in_body, every_inside
+from std.Bool use Bool, true, ◌&&◌
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
-mod _ {A : Type 0} where
-  pub last_entry-append : (entries : List (ℕ × A)) (entry : ℕ × A) (otherwise : A) (local : ℕ)
-      → last_entry (entries ++ entry ∷ []) otherwise local
-        ≡ cond (eqb local entry.0) entry.1 (last_entry entries otherwise local)
-  last_entry-append [] _ _ _ = refl
-  last_entry-append (first ∷ rest) entry otherwise local =
-      last_entry-append rest entry (cond (eqb local first.0) first.1 otherwise) local
+mod _ (test : Statement → Bool) where
+  abbrev pub every_left : Tagged ⊤ → Bool
+  every_left [] = true
+  every_left (first ∷ rest) = test first.0 && (every_inside test first.0 && every_left rest)
 
-  pub last_entry_more :
-      (entries : List (ℕ × A)) (index : ℕ) (default : ℕ × A) (otherwise : A) (local : ℕ)
-      → index < length entries
-      → last_entry (take (index + 1) entries) otherwise local
-        ≡ cond
-            (eqb local (get_or entries index default).0)
-            (get_or entries index default).1
-            (last_entry (take index entries) otherwise local)
-  last_entry_more entries index default otherwise local within =
-      ap (λ it. last_entry it otherwise local) (take_next_hint entries index default within).1
-      ∙ last_entry-append (take index entries) (get_or entries index default) otherwise local
+  left_in_body : (body : Body) (after : Tagged ⊤)
+      → every_left (in_body tt body after) ≡ every_in_body test body && every_left after
+  left_in_body skip _ = refl
+  left_in_body (_ ⨾ rest) after = grind_qf only (left_in_body rest after)
+
+  left_in_arms : (arms : Arms) (after : Tagged ⊤)
+      → every_left (in_arms tt arms after) ≡ every_in_arms test arms && every_left after
+  left_in_arms (arm _ body rest) after =
+      grind_qf only (left_in_body body (in_arms tt rest after), left_in_arms rest after)
+  left_in_arms (otherwise body) after = left_in_body body after
+
+  pub left_in_statement : (it : Statement) (after : Tagged ⊤)
+      → every_left (in_statement tt it after) ≡ every_inside test it && every_left after
+  left_in_statement (with_storage _ _ body) after = left_in_body body after
+  left_in_statement (with_witness _ _ _ _ body) after = left_in_body body after
+  left_in_statement (Statement.cond _ on_true on_false) after =
+      left_in_arms (arm [] on_true (otherwise on_false)) after
+  left_in_statement (switch _ arms) after = left_in_arms arms after
+  left_in_statement (block body) after = left_in_body body after
+  left_in_statement (loop body) after = left_in_body body after
+  left_in_statement _ _ = refl

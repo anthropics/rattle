@@ -1,159 +1,131 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Ids that are below the length of their table.
+-- Taking a leaf apart, and putting it together again.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.specializer.specs.Internal.Terms.Ids use no_index
-pub from Rattle.specializer.specs.Internal.Terms.Ids use AreBelow
-from Rattle.specializer.specs.Types.PolicyExposedShopper use Shopper
-from Rattle.specializer.types use
-    finish-Visit as Visit, graph-Edge as Edge, graph-Plan as Plan, graph-Record as Record,
-    policy-exposed-questions-Head as Head, policy-exposed-questions-Question as Question,
-    policy-exposed-shopper-Basket as Basket, policy-exposed-shopper-Need as Need,
-    policy-ledger-Offer as Offer, policy-ledger-Purchase as Purchase, policy-ledger-Share as Share,
-    policy-survey-Mark as Mark, policy-survey-Step as Step, targets-choices-Call as Call,
-    targets-choices-Choice as Choice
-from RattleLemmas.Options use IfSome
-from RattleLemmas.Quantifiers use All
-from RattleTables.Table use IsIn
-from native.List use get_elem?, length
-from std.Bool use true
-from std.List use List, []
-from std.Logic use ◌⊎◌
-from std.Option use Option as Maybe, none as None, some
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.mir.specs.Bodies use Body
+from Rattle.mir.specs.Meaning use operand_of, ty_of
+from Rattle.mir.types use ty-Ty as Written-Ty
+from Rattle.specializer.specs.Internal.Nested.Writing use Appends
+from Rattle.specializer.specs.Types.MappingMentions use Mentions
+from Rattle.specializer.specs.Types.MappingReplay use Replay
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use
+    Operand, Rvalue, Statement, Ty, align_from, assign, function_pointer, generic, is_same,
+    size_from, table_pointer, vector
+from RattleSpecializer.Leaves use
+    Mention, Parts, leaf_parts, of_term, of_type, rvalue_parts, target_of
+from native.List use length
+from std.Bool use Bool, false, true
+from std.List use List, map, reverse, ◌++◌
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub JoinBelow : List Edge → (count : ℕ) → Type 0
-JoinBelow edges count =
-    (edge : Edge) → IsIn edge edges → (edge.callee < count) × (edge.target < count)
+abbrev pub IsLeafValue : Rvalue → Type 0
+IsLeafValue it = is_some (rvalue_parts it) ≡ true
 
-abbrev pub VisitBelow : List Visit → (count : ℕ) → Type 0
-VisitBelow visits count = (visit : Visit) → IsIn visit visits → visit.«record» < count
+abbrev pub IsLeaf : Statement → Type 0
+IsLeaf it = is_some (leaf_parts it) ≡ true
 
-abbrev pub EndBelow : List Plan → (count : ℕ) → Type 0
-EndBelow plans count = (plan : Plan) → IsIn plan plans → plan.edges.start + plan.edges.len ≤ count
+-- A leaf mentions only terms, or only types.
+abbrev pub rvalue_has_terms : Rvalue → Bool
+rvalue_has_terms (size_from _) = true
+rvalue_has_terms (align_from _) = true
+rvalue_has_terms (is_same _ _) = true
+rvalue_has_terms (table_pointer _) = true
+rvalue_has_terms (function_pointer _) = true
+rvalue_has_terms _ = false
 
-abbrev pub IsLink : (index count : ℕ) → Type 0
-IsLink index count = ¬ (index ≡ no_index) → index < count
+abbrev pub has_terms : Statement → Bool
+has_terms (assign _ rvalue) = rvalue_has_terms rvalue
+has_terms (vector _ _) = false
+has_terms _ = true
 
-abbrev pub Calls : List Edge → (index callee : ℕ) → Type 0
-Calls edges index callee =
-    (index < length edges)
-    × ((edge : Edge) → get_elem? edges index ≡ some edge → edge.callee ≡ callee)
+-- ## Listing
 
--- Each record's link, if it has one, is an edge to it.
-abbrev pub LeadToOwn : (links : List ℕ) → List Edge → Type 0
-LeadToOwn links edges =
-    (id link : ℕ) → get_elem? links id ≡ some link → ¬ (link ≡ no_index) → Calls edges link id
+abbrev pub as_type : Mention → Ty
+as_type (of_type ty) = ty
+as_type (of_term index) = generic index
 
--- ## The ledger
+pub record Adds (old new : Mentions) (operands : List Operand) (mentions : List Mention)
+    : Type 0 where
+  pub has_operands : map operand_of new.operands ≡ map operand_of old.operands ++ operands
+  pub has_types : map ty_of new.types ≡ map ty_of old.types ++ map as_type mentions
 
-abbrev pub IsOffer : (count offers : ℕ) → Offer → Type 0
-IsOffer count offers it = (it.instance < count) × IsLink it.caller offers
+abbrev pub ListsRvalue : (old new : Mentions) → Rvalue → Type 0
+ListsRvalue old new it =
+    (parts : Parts Rvalue) × (rvalue_parts it ≡ some parts)
+    × Adds old new parts.operands parts.mentions
 
-abbrev pub AreOffers : List Offer → (count : ℕ) → Type 0
-AreOffers offers count = (it : Offer) → IsIn it offers → IsOffer count (length offers) it
+abbrev pub ListsLeaf : (old new : Mentions) → Statement → Type 0
+ListsLeaf old new it =
+    (parts : Parts Statement) × (leaf_parts it ≡ some parts)
+    × Adds old new parts.operands parts.mentions
 
-abbrev pub offer_in : (key : ℕ) → ℕ
-offer_in key = (2 ^ 64 - 1 - key) % 2 ^ 32
+abbrev pub Lists : {A : Type 0} (old new : Mentions) → Option (Parts A) → Type 0
+Lists old new (some parts) = Adds old new parts.operands parts.mentions
+Lists _ _ none = Unit
 
-abbrev pub NameOffers : (keys : List ℕ) (offers : ℕ) → Type 0
-NameOffers keys offers = All (λ key. offer_in key < offers) keys
+-- ## Replaying
 
-abbrev pub AreShares : List Share → (count : ℕ) → Type 0
-AreShares shares count =
-    (it : Share) → IsIn it shares → (it.instance < count) × (it.purchase.buyer < count)
+abbrev pub as_mention : (is_term : Bool) → Written-Ty × ℕ → Mention
+as_mention true it = of_term it.1
+as_mention false it = of_type (ty_of it.0)
 
-abbrev pub ArePurchases : List Purchase → (count : ℕ) → Type 0
-ArePurchases purchases count = (it : Purchase) → IsIn it purchases → it.buyer < count
+abbrev pub next_operands : Replay → List Operand
+next_operands it = map operand_of (reverse it.operands)
 
--- ## The survey
+abbrev pub next_mentions : (are_terms : Bool) → Replay → List Mention
+next_mentions are_terms it = map (as_mention are_terms) (reverse it.terms)
 
-abbrev pub AreMarks : List Mark → Type 0
-AreMarks marks = (it : Mark) → IsIn it marks → IsLink it.leader (length marks)
+pub record Gives (are_terms : Bool) (old new : Replay) (operands : List Operand)
+    (mentions : List Mention) : Type 0 where
+  pub has_operands : next_operands old ≡ operands ++ next_operands new
+  pub has_mentions : next_mentions are_terms old ≡ mentions ++ next_mentions are_terms new
+  pub same_target : new.target ≡ old.target
+  pub counts :
+      (length old.operands ≡ length operands + length new.operands)
+      × (length old.terms ≡ length mentions + length new.terms)
 
-abbrev pub IsGraph : List Plan → List Edge → (count : ℕ) → Type 0
-IsGraph plans edges count =
-    (length plans ≡ count) × EndBelow plans (length edges) × JoinBelow edges count
+abbrev pub Holds : Replay → (operands mentions : ℕ) → Type 0
+Holds it operands mentions = (operands ≤ length it.operands) × (mentions ≤ length it.terms)
 
-abbrev pub StepBelow : List Step → (count : ℕ) → Type 0
-StepBelow steps count = (it : Step) → IsIn it steps → it.id < count
+abbrev pub HoldsParts : {A : Type 0} → Replay → Parts A → Type 0
+HoldsParts it parts = Holds it (length parts.operands) (length parts.mentions)
 
--- ## Choices
+-- It has enough for these parts.
+abbrev pub CanRemake : {A : Type 0} → Replay → Option (Parts A) → Type 0
+CanRemake it (some parts) = HoldsParts it parts
+CanRemake _ none = ⊥
 
-abbrev pub AreCalls : List Call → (count : ℕ) → Type 0
-AreCalls calls count =
-    (index : ℕ) (it : Call)
-    → get_elem? calls index ≡ some it
-    → (it.caller < count) × (it.callee < count) × IsLink it.earlier index
+pub record Remakes {A : Type 0} (are_terms : Bool) (old new : Replay) (source made : Parts A)
+    : Type 0 where
+  pub same_form : made.left ≡ source.left
+  pub gives : Gives are_terms old new made.operands made.mentions
+  pub same_counts :
+      (length made.operands ≡ length source.operands)
+      × (length made.mentions ≡ length source.mentions)
 
--- Each instance that has calls starts at one of its own.
-abbrev pub HeadCalls : List Choice → List Call → Type 0
-HeadCalls choices calls =
-    (id : ℕ) (it : Choice)
-    → get_elem? choices id ≡ some it
-    → ¬ (it.calls ≡ no_index)
-    → (it.calls < length calls)
-      × ((call : Call) → get_elem? calls it.calls ≡ some call → call.callee ≡ id)
+pub record Remade {A : Type 0} (old new : Replay) (source made : Option (Parts A)) : Type 0 where
+  pub old_parts : Parts A
+  pub new_parts : Parts A
+  pub are_parts : (source ≡ some old_parts) × (made ≡ some new_parts)
+  pub remakes : Remakes false old new old_parts new_parts
 
--- ## The shopper
+pub record ReplaysRvalue (old new : Replay) (before after : Body) (it : Rvalue) : Type 0 where
+  pub made : Rvalue
+  pub old_parts : Parts Rvalue
+  pub new_parts : Parts Rvalue
+  pub are_parts : (rvalue_parts it ≡ some old_parts) × (rvalue_parts made ≡ some new_parts)
+  pub remakes : Remakes (rvalue_has_terms it) old new old_parts new_parts
+  pub appends : Appends before after (assign old.target made)
 
-abbrev pub IsHead : (terms : ℕ) → Head → Type 0
-IsHead terms (Head.Witness term) = term < terms
-IsHead _ _ = Unit
-
-pub record IsQuestion (terms : ℕ) (it : Question) : Type 0 where
-  pub head : IsHead terms it.head
-  pub arguments : AreBelow it.arguments terms
-  pub instance : it.origin.instance < terms
-
-abbrev pub AreQuestions : List Question → (terms : ℕ) → Type 0
-AreQuestions all terms = (it : Question) → IsIn it all → IsQuestion terms it
-
-abbrev pub IsNeed : (records terms : ℕ) → Need → Type 0
-IsNeed records _ (Need.Callees id) = id < records
-IsNeed _ terms (Need.Answer question) = IsQuestion terms question
-
-pub record HoldsRecords (it : Shopper) (records : ℕ) : Type 0 where
-  pub pending : AreBelow it.pending records
-  pub items : AreBelow it.items records
-  pub are_marked : AreBelow it.items (length it.paid)
-  pub basket : IfSome it.basket λ own. own.wanted < records
-  pub have_basket : it.basket ≡ None → it.items ≡ []
-
-pub record HoldsTerms (it : Shopper) (terms : ℕ) : Type 0 where
-  pub questions : AreQuestions it.questions terms
-  pub members : AreQuestions it.members terms
-
-abbrev pub Knows : Shopper → (records terms : ℕ) → Type 0
-Knows it records terms = HoldsRecords it records × HoldsTerms it terms
-
-abbrev pub IsExplored : List Record → (id : ℕ) → Type 0
-IsExplored records id =
-    (own : Record) × (get_elem? records id ≡ some own) × (own.is_explored ≡ true)
-
-abbrev pub WantsExplored : Maybe Basket → List Record → Type 0
-WantsExplored basket records = IfSome basket λ own. IsExplored records own.wanted
-
-abbrev pub MayGiveUp : (old new : Maybe Basket) → Type 0
-MayGiveUp old new = (new ≡ old) ⊎ (new ≡ None)
-
-abbrev pub HasNoBasket : Shopper → Type 0
-HasNoBasket it = (it.pending ≡ []) × (it.items ≡ []) × (it.basket ≡ None)
-
-abbrev pub HasNoQuestion : Shopper → Type 0
-HasNoQuestion it = (it.questions ≡ []) × (it.members ≡ [])
-
-abbrev pub IsAtHome : Shopper → Type 0
-IsAtHome it = HasNoBasket it × HasNoQuestion it
-
-pub record SameRecords (old new : Shopper) : Type 0 where
-  pub pending : new.pending ≡ old.pending
-  pub items : new.items ≡ old.items
-  pub paid : new.paid ≡ old.paid
-  pub basket : new.basket ≡ old.basket
-
-pub record SameQuestions (old new : Shopper) : Type 0 where
-  pub questions : new.questions ≡ old.questions
-  pub members : new.members ≡ old.members
+pub record ReplaysLeaf (old new : Replay) (before after : Body) (it : Statement) : Type 0 where
+  pub made : Statement
+  pub old_parts : Parts Statement
+  pub new_parts : Parts Statement
+  pub are_parts : (leaf_parts it ≡ some old_parts) × (leaf_parts made ≡ some new_parts)
+  pub remakes : Remakes (has_terms it) old new old_parts new_parts
+  pub has_target : target_of made ≡ old.target
+  pub appends : Appends before after made

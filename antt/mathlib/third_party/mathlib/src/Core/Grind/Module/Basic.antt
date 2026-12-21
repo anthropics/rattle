@@ -1,348 +1,374 @@
--- Copyright (c) 2025 Lean FRO, LLC. or its affiliates. All Rights Reserved.
+-- Copyright (c) 2025 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
+--
+-- Embedding theorems
 
 from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast,
-    has_neg as Int-has_neg, ↑ℤ◌, ◌•ℤ◌
+    dec_lt as Int-dec_lt, has_add as Int-has_add, has_lt as Int-has_lt,
+    has_nat_cast as Int-has_nat_cast
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Core.Core.Nat
-from mathlib.Core.Prelude use ◌•⟨◌⟩◌
+from mathlib.Base.Steps use in_all₂
+from mathlib.Core.Core use ite-eq_left, ite-eq_right
+use mathlib.Core.Core.Std
+from mathlib.Core.Grind.Module.Basic use
+    Grind-AddCommMonoid-to_add, Grind-AddCommMonoid-to_zero, Grind-NatModule-nsmul,
+    Grind-NatModule-to_add_comm_monoid
+from mathlib.Core.Prelude use if◌then◌else◌, （◌，◌）
+from mathlib.Core.PropLemmas use forall_exists_index, forall_exists_indexᵖ
 from mathlib.Prelude.Base use
-    Add, Coded, El-encodes, Neg, SMul, SameCode-refl, Sub, Zero, ap, in_eq, in_refl, law, recode,
-    refl, suc, zero, Π_encodes, ℕ, ℕ#, ℤ, ℤ_coded, →_encodes, ≡_encodes, ⊥_encodes, 𝟘, -◌, ◌*◌, ◌+◌,
-    ◌-◌, ◌•◌, ◌↔◌, ◌≐◌, ◌≡◌
-from std.Logic use ◌≢◌
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use nat_cast-add, nat_cast-add-one, nat_cast-one
-  pub from mathlib.Base.Int.Laws.Int use add-mul, add_left_neg, neg-mul, one-mul, zero-mul
-  unfoldable pub from mathlib.Base.Int.Int use computes
+    Coded, El, El-coded, El-encodes, El-mere, Mere, Quot, Quot-coded, SameCode-refl, ap, by_em, dec,
+    enc, in_all, in_all₄, in_eq, in_ex, obtain, out_eq, out_ex, prf, quot_ind, recode, refl, sym,
+    unbox, via, Π_encodes, Σ_coded, Ω, ℕ, ℤ, →_encodes, ∃, ∃_encodes, ∃ᵖ, ≡_encodes, ≡_mere, 𝟘, ◌+◌,
+    ◌<ᵖ◌, ◌<◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
+from mathlib.Solve.Int use int_arith
+from mathlib.Solve.Omega use nat_arith
 
 pub mod Grind where
-  -- A type where addition is right-cancellative, i.e. `a + c ≡ b + c` implies `a ≡ b`.
-  pub record AddRightCancel {ℓ} (M : Type ℓ) ⦃addM : Add M⦄ : Type ℓ where
-    -- Addition is right-cancellative.
-    pub add_right_cancel' : (a b c : M) → a + c ≡ b + c → a ≐ b
-
-  pub mod AddRightCancel where
-    pub mk {ℓ} :
-        {M : Type ℓ} ⦃addM : Add M⦄ (add_right_cancel : (a b c : M) → a + c ≡ b + c → a ≐ b)
-        → AddRightCancel M
-    mk add_right_cancel = record { add_right_cancel' = add_right_cancel }
-
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ where
-      pub intro : (add_right_cancel : (a b c : M) → a + c ≡ b + c → a ≡ b) → AddRightCancel M
-      intro add_right_cancel = mk (recode add_right_cancel)
-
-      pub add_right_cancel : ⦃i : AddRightCancel M⦄ (a b c : M) → a + c ≡ b + c → a ≡ b
-      add_right_cancel ⦃i⦄ = recode i.add_right_cancel'
-
-  -- A type with zero and addition,
-  -- where addition is commutative and associative,
-  -- and the zero is the right identity for addition.
-  pub record AddCommMonoid {ℓ} (M : Type ℓ) : Type ℓ where
-    pub to_zero : Zero M
-    pub open to_zero use *
-    pub to_add : Add M
-    pub open to_add use *
-    -- Zero is the right identity for addition.
-    pub add_zero' : let instance i = to_zero in let instance j = to_add in (a : M) → a + 𝟘 ≐ a
-    -- Addition is commutative.
-    pub add_comm' : let instance i = to_add in (a b : M) → a + b ≐ b + a
-    -- Addition is associative.
-    pub add_assoc' : let instance i = to_add in (a b c : M) → a + b + c ≐ a + (b + c)
-
-  mod _ {ℓ} {M : Type ℓ} ⦃i : AddCommMonoid M⦄ where
-    instance abbrev pub AddCommMonoid-to_add : Add M
-    AddCommMonoid-to_add = i.to_add
-
-    instance abbrev pub AddCommMonoid-to_zero : Zero M
-    AddCommMonoid-to_zero = i.to_zero
+  pub from mathlib.Core.Grind.Module.Basic.Grind use IntModule, NatModule
 
   pub mod AddCommMonoid where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃i : AddCommMonoid M⦄ where
-      pub add-zero : (a : M) → a + 𝟘 ≡ a
-      add-zero = recode i.add_zero'
-
-      pub add_comm : (a b : M) → a + b ≡ b + a
-      add_comm = recode i.add_comm'
-
-      pub add_assoc : (a b c : M) → a + b + c ≡ a + (b + c)
-      add_assoc = recode i.add_assoc'
-
-  -- A type with zero, addition, negation, and subtraction,
-  -- where addition is commutative and associative,
-  -- and negation is the left inverse of addition.
-  pub record AddCommGroup {ℓ} (M : Type ℓ) : Type ℓ where
-    pub to_add_comm_monoid : AddCommMonoid M
-    pub open to_add_comm_monoid use *
-    pub to_neg : Neg M
-    pub open to_neg use *
-    pub to_sub : Sub M
-    pub open to_sub use *
-    -- Negation is the left inverse of addition.
-    pub neg_add_cancel' :
-        let instance i = to_add_comm_monoid in let instance j = to_neg in (a : M) → - a + a ≐ 𝟘
-    -- Subtraction is addition of the negative.
-    pub sub_eq_add_neg' :
-        let instance i = to_add_comm_monoid in
-        let instance j = to_neg in let instance k = to_sub in (a b : M) → a - b ≐ a + - b
-
-  mod _ {ℓ} {M : Type ℓ} ⦃i : AddCommGroup M⦄ where
-    instance abbrev pub AddCommGroup-to_add_comm_monoid : AddCommMonoid M
-    AddCommGroup-to_add_comm_monoid = i.to_add_comm_monoid
-
-    instance abbrev pub AddCommGroup-to_neg : Neg M
-    AddCommGroup-to_neg = i.to_neg
-
-    instance abbrev pub AddCommGroup-to_sub : Sub M
-    AddCommGroup-to_sub = i.to_sub
-
-  pub mod AddCommGroup where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃i : AddCommGroup M⦄ where
-      pub neg-add_cancel : (a : M) → - a + a ≡ 𝟘
-      neg-add_cancel = recode i.neg_add_cancel'
-
-      pub sub-eq-add-neg : (a b : M) → a - b ≡ a + - b
-      sub-eq-add-neg = recode i.sub_eq_add_neg'
-
-  -- A module over the natural numbers, i.e. a type with zero, addition, and scalar multiplication
-  -- by natural numbers, satisfying appropriate compatibilities.
-  --
-  -- Equivalently, an additive commutative monoid.
-  --
-  -- Use `Grind.IntModule` if the type has negation.
-  pub record NatModule {ℓ} (M : Type ℓ) : Type ℓ where
-    pub to_add_comm_monoid : AddCommMonoid M
-    pub open to_add_comm_monoid use *
-    -- Scalar multiplication by natural numbers.
-    pub nsmul : SMul ℕ M
-    -- Scalar multiplication by zero is zero.
-    pub zero_nsmul' :
-        let instance i = to_add_comm_monoid in let instance j = nsmul in (a : M) → ℕ# 0 • a ≐ 𝟘
-    -- Scalar multiplication by a successor.
-    pub add_one_nsmul' :
-        let instance i = to_add_comm_monoid in
-        let instance j = nsmul in (n : ℕ) (a : M) → (n + 1) • a ≐ n • a + a
-
-  mod _ {ℓ} {M : Type ℓ} ⦃i : NatModule M⦄ where
-    instance abbrev pub NatModule-to_add_comm_monoid : AddCommMonoid M
-    NatModule-to_add_comm_monoid = i.to_add_comm_monoid
-
-    instance abbrev pub NatModule-nsmul : SMul ℕ M
-    NatModule-nsmul = i.nsmul
+    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommMonoid use add-zero, add_assoc, add_comm
 
   pub mod NatModule where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃i : NatModule M⦄ where
-      pub zero-nsmul : (a : M) → ℕ# 0 • a ≡ 𝟘
-      zero-nsmul = recode i.zero_nsmul'
+    pub from mathlib.Core.Grind.Module.Basic.Grind.NatModule use
+        add-nsmul, nsmul-add, one-nsmul, zero-nsmul
 
-      pub add-one-nsmul : (n : ℕ) (a : M) → (n + 1) • a ≡ n • a + a
-      add-one-nsmul = recode i.add_one_nsmul'
+mod Int where
+  pub from mathlib.Base.Int.Int use nat_abs
+  unfoldable pub from mathlib.Base.Int.Int use computes
 
-  -- A module over the integers, i.e. a type with zero, addition, negation, subtraction, and scalar
-  -- multiplication by integers, satisfying appropriate compatibilities.
-  --
-  -- Equivalently, an additive commutative group.
-  pub record IntModule {ℓ} (M : Type ℓ) : Type ℓ where
-    pub to_add_comm_group : AddCommGroup M
-    pub open to_add_comm_group use *
-    -- Scalar multiplication by natural numbers.
-    pub nsmul : SMul ℕ M
-    -- Scalar multiplication by integers.
-    pub zsmul : SMul ℤ M
-    -- Scalar multiplication by zero is zero.
-    pub zero_zsmul' :
-        let instance i = to_add_comm_group in let instance j = zsmul in (a : M) → # 0 •ℤ a ≐ 𝟘
-    -- Scalar multiplication by one is the identity.
-    pub one_zsmul' : let instance i = zsmul in (a : M) → # 1 •ℤ a ≐ a
-    -- Scalar multiplication is distributive over addition in the integers.
-    pub add_zsmul' :
-        let instance i = to_add_comm_group in
-        let instance j = zsmul in (n m : ℤ) (a : M) → (n + m) • a ≐ n • a + m • a
-    -- Scalar multiplication by natural numbers is consistent with scalar multiplication by
-    -- integers.
-    pub zsmul_nat_cast_eq_nsmul' :
-        let instance i = nsmul in let instance j = zsmul in (n : ℕ) (a : M) → ↑ℤ n • a ≐ n • a
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use ind, lift, mk, sound
+  pub from mathlib.Core.Prelude.Quot use lift_on
 
-  mod _ {ℓ} {M : Type ℓ} ⦃i : IntModule M⦄ where
-    instance abbrev pub IntModule-to_add_comm_group : AddCommGroup M
-    IntModule-to_add_comm_group = i.to_add_comm_group
-
-    abbrev pub IntModule-nsmul : SMul ℕ M
-    IntModule-nsmul = i.nsmul
-
-    instance abbrev pub IntModule-zsmul : SMul ℤ M
-    IntModule-zsmul = i.zsmul
-
+pub mod Grind where
   pub mod IntModule where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃i : IntModule M⦄ where
-      pub zero-zsmul : (a : M) → # 0 •ℤ a ≡ 𝟘
-      zero-zsmul = recode i.zero_zsmul'
+    pub mod OfNatModule where
+      mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ where
+        pub associative_add : Std.Associative λ (x₁ x₂ : α). x₁ + x₂
+        associative_add = search AddCommMonoid.add_assoc
 
-      pub one-zsmul : (a : M) → # 1 •ℤ a ≡ a
-      one-zsmul = recode i.one_zsmul'
+        pub commutative_add : Std.Commutative λ (x₁ x₂ : α). x₁ + x₂
+        commutative_add = search AddCommMonoid.add_comm
 
-      pub add-zsmul : (n m : ℤ) (a : M) → (n + m) • a ≡ n • a + m • a
-      add-zsmul = recode i.add_zsmul'
+      mod _ {ℓ} (α : Type ℓ) ⦃modα : NatModule α⦄ where
+        unfoldable pub Rᵖ : α × α → α × α → Ω
+        Rᵖ a b = ∃ᵖ λ (k : α). a.0 + b.1 + k ≡ᵖ a.1 + b.0 + k
 
-      pub zsmul-nat_cast-eq-nsmul : (n : ℕ) (a : M) → ↑ℤ n • a ≡ n •⟨ IntModule-nsmul ⟩ a
-      zsmul-nat_cast-eq-nsmul = recode i.zsmul_nat_cast_eq_nsmul'
+        abbrev pub R : α × α → α × α → Type 0
+        R a b = El (Rᵖ a b)
 
-    instance abbrev pub to_nat_module {ℓ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ ⦃I : IntModule M⦄ → NatModule M
-    to_nat_module {M} ⦃I⦄ = record {
-      to_add_comm_monoid = I.to_add_comm_monoid;
-      nsmul = IntModule-nsmul;
-      zero_nsmul' = unfold law in λ a. rw (← zsmul-nat_cast-eq-nsmul) (in_eq (zero-zsmul a));
-      add_one_nsmul' =
-          unfold law in
-          λ n a.
-            rw (← zsmul-nat_cast-eq-nsmul (n + 1) a, Int.nat_cast-add-one, add-zsmul {M = M},
-                zsmul-nat_cast-eq-nsmul {M = M}, one-zsmul {M = M})
-              in_refl;
-    }
+        abbrev pub Q : Type ℓ
+        Q = Quot Rᵖ
 
-  from IntModule use to_nat_module as IntModule-to_nat_module
+      pub mod R where
+        mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ {a b : α × α} where
+          pub fold : (h : ∃ λ (k : α). a.0 + b.1 + k ≡ a.1 + b.0 + k) → R α a b
+          unfolding Rᵖ
+          fold h = enc h
 
-  pub mod AddCommMonoid where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (a : M) where
-      pub zero-add : 𝟘 + a ≡ a
-      zero-add = rw (add_comm 𝟘 a, add-zero a)
+          pub «unfold» : (h : R α a b) → ∃ λ (k : α). a.0 + b.1 + k ≡ a.1 + b.0 + k
+          unfolding Rᵖ
+          «unfold» h = dec h
 
-      pub add_left_comm : (b c : M) → a + (b + c) ≡ b + (a + c)
-      add_left_comm b c = rw (← add_assoc a b c, ← add_assoc b a c, add_comm a b)
+        pub rfl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ (a : α × α) → R α a a
+        unfolding Rᵖ
+        rfl a = in_ex 𝟘 (in_eq (ap (◌+ 𝟘) (AddCommMonoid.add_comm a.0 a.1)))
 
-  pub mod AddCommGroup where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ where
-      pub add-neg_cancel : (a : M) → a + - a ≡ 𝟘
-      add-neg_cancel a = rw (AddCommMonoid.add_comm a (- a), neg-add_cancel a)
+      pub mod Q where
+        unfoldable pub mk {ℓ} : {α : Type ℓ} ⦃modα : NatModule α⦄ (p : α × α) → Q α
+        mk {α} p = Quot.mk (Rᵖ α) p
 
-      pub add_left_inj : {a b : M} (c : M) → a + c ≡ b + c ↔ a ≡ b
-      add_left_inj {a} {b} c =
-          (λ h.
-              rw (AddCommMonoid.add_assoc a c (- c), add-neg_cancel c, AddCommMonoid.add-zero a,
-                  AddCommMonoid.add_assoc b c (- c), add-neg_cancel c, AddCommMonoid.add-zero b)
-                at (ap (◌+ - c) h),
-            λ g. ap (◌+ c) g)
+        mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ where
+          pub lift_on₂-wd_right {κ} :
+              {β : Type κ} (f : α × α → α × α → β)
+              (h : (a₁ b₁ a₂ b₂ : α × α) → R α a₁ a₂ → R α b₁ b₂ → f a₁ b₁ ≐ f a₂ b₂)
+              (a₁ a b : α × α)
+              → R α a b
+              → f a₁ a ≐ f a₁ b
+          lift_on₂-wd_right f h a₁ = λ a b.
+              h a₁ a a₁ b
+                unfold Rᵖ in in_ex 𝟘 (in_eq (ap (◌+ 𝟘) (AddCommMonoid.add_comm a₁.0 a₁.1)))
 
-      pub neg-zero : - 𝟘 {α = M} ≡ 𝟘
-      neg-zero = (add_left_inj 𝟘).0 (rw (neg-add_cancel 𝟘, AddCommMonoid.add-zero 𝟘))
+          unfoldable pub lift_on₂ {κ} :
+              {β : Type κ} ⦃cβ : Coded β⦄ (q₁ q₂ : Q α) (f : α × α → α × α → β)
+              (h : (a₁ b₁ a₂ b₂ : α × α) → R α a₁ a₂ → R α b₁ b₂ → f a₁ b₁ ≐ f a₂ b₂)
+              → β
+          lift_on₂ q₁ q₂ f h =
+              Quot.lift
+                (λ a₁. Quot.lift (f a₁) (in_all₂ λ a b. in_all (lift_on₂-wd_right f h a₁ a b)) q₂)
+                (in_all₂ λ a b. in_all λ a'. in_eq (
+                  quot_ind
+                    {β = λ q₂.
+                      Quot.lift (f a) (in_all₂ λ a'' b. in_all (h a a'' a b (R.rfl a))) q₂
+                      ≡ Quot.lift (f b) (in_all₂ λ a b'. in_all (h b a b b' (R.rfl b))) q₂}
+                    (λ a''. dec (h a a'' b a'' a' (R.rfl a''))) q₂))
+                q₁
 
-      pub neg-neg : (a : M) → - - a ≡ a
-      neg-neg a = (add_left_inj (- a)).0 (rw (neg-add_cancel (- a), add-neg_cancel a))
+          pub ind {κ} :
+              {β : Q α → Type κ} ⦃mβ : (a : Q α) → Mere (β a)⦄
+              (mk : (a : α × α) → β (Grind.IntModule.OfNatModule.Q.mk a)) (q : Q α)
+              → β q
+          unfolding Grind.IntModule.OfNatModule.Q.mk
+          ind {β} mk q = unbox (Quot.ind {β = λ q. ⟪ β q ⟫} (λ a. prf (mk a)) q)
 
-      pub neg-add : (a b : M) → - (a + b) ≡ - a + - b
-      neg-add a b = (add_left_inj (a + b)).0 (
-          rw (neg-add_cancel (a + b), AddCommMonoid.add_assoc (- a) (- b) (a + b),
-            AddCommMonoid.add_comm a b, ← AddCommMonoid.add_assoc (- b) b a, neg-add_cancel b,
-            AddCommMonoid.zero-add a, neg-add_cancel a))
+      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ where
+        unfoldable pub nsmul : (n : ℕ) (q : Q α) → Q α
+        unfolding Q.mk Rᵖ
+        nsmul n q =
+            Quot.lift_on q (λ x. Q.mk (n • x.0, n • x.1))
+              λ (a₁, b₁) (a₂, b₂). recode (
+                (forall_exists_index {p = λ x. a₁ + b₂ + x ≡ᵖ b₁ + a₂ + x}
+                    {q = λ _. Quot.mk (Rᵖ α) (n • a₁, n • b₁) ≡ Quot.mk (Rᵖ α) (n • a₂, n • b₂)}).1
+                  λ k h. Quot.sound {r = Rᵖ α} {a = (n • a₁, n • b₁)} {b = (n • a₂, n • b₂)} (
+                    in_ex (n • k)
+                      let h₃ = ap (λ (x : α). n • x) (out_eq h) in
+                        via h₃ (simp NatModule.nsmul-add)))
 
-      pub neg-sub : (a b : M) → - (a - b) ≡ b - a
-      neg-sub a b = rw (sub-eq-add-neg a b, neg-add a (- b), neg-neg b, sub-eq-add-neg b a,
-          AddCommMonoid.add_comm (- a) b)
+        pub zsmul-wd : (n : ℤ) (h b : α × α)
+            → R α h b
+            → (if n <ᵖ # 0
+                then Q.mk （ Int.nat_abs n • h.1 ， Int.nat_abs n • h.0 ）
+                else Q.mk (Int.nat_abs n • h.0, Int.nat_abs n • h.1))
+              ≐ (if n <ᵖ # 0
+                  then Q.mk (Int.nat_abs n • b.1, Int.nat_abs n • b.0)
+                  else Q.mk (Int.nat_abs n • b.0, Int.nat_abs n • b.1))
+        unfolding Q.mk Rᵖ
+        zsmul-wd n = λ (a₁, b₁) (a₂, b₂) h. in_eq (
+            obtain (out_ex h) λ k e.
+              let e' = ap (Int.nat_abs n •◌) (out_eq e) in
+              by_em (n < # 0)
+                (λ p.
+                  rw (ite-eq_left p, ite-eq_left p)
+                    (Quot.sound
+                      (in_ex (Int.nat_abs n • k) (via (sym e') (simp NatModule.nsmul-add)))))
+                λ p.
+                  rw (ite-eq_right p, ite-eq_right p)
+                    (Quot.sound (in_ex (Int.nat_abs n • k) (via e' (simp NatModule.nsmul-add)))))
 
-      pub sub_self : (a : M) → a - a ≡ 𝟘
-      sub_self a = rw (sub-eq-add-neg a a, add-neg_cancel a)
+        unfoldable pub zsmul : (n : ℤ) (q : Q α) → Q α
+        zsmul n q =
+            Quot.lift_on q
+              (λ x.
+                if n <ᵖ # 0
+                then Q.mk (Int.nat_abs n • x.1, Int.nat_abs n • x.0)
+                else Q.mk (Int.nat_abs n • x.0, Int.nat_abs n • x.1))
+              (zsmul-wd n)
 
-      sub-eq_iff : {a b c : M} → a - b ≡ c ↔ a ≡ c + b
-      sub-eq_iff {a} {b} {c} =
-          rw (sub-eq-add-neg a b)
-            (λ h.
-                rw (← h, AddCommMonoid.add_assoc a (- b) b, neg-add_cancel b,
-                    AddCommMonoid.add-zero a)
-                  refl,
-              λ h.
-                rw (h, AddCommMonoid.add_assoc c b (- b), AddCommMonoid.add_comm b (- b),
-                    neg-add_cancel b, AddCommMonoid.add-zero c)
-                  refl)
+        unfoldable pub sub : (q₁ q₂ : Q α) → Q α
+        unfolding Q.mk Rᵖ
+        sub q₁ q₂ =
+            Q.lift_on₂ q₁ q₂ (λ x x'. Q.mk (x.0 + x'.1, x'.0 + x.1))
+              let C : (a b : α) → a + b ≡ b + a = λ a b. out_eq ((commutative_add α).comm' a b) in
+                let A : (a b c : α) → a + b + c ≡ a + (b + c) =
+                  λ a b c. out_eq ((associative_add α).assoc' a b c) in
+                let N4 : (a b c d : α) → (a + b) + (c + d) ≡ (a + c) + (b + d) = λ a b c d.
+                  A a b (c + d)
+                  ∙ ap (a +◌) (sym (A b c d) ∙ ap (◌+ d) (C b c) ∙ A c b d)
+                  ∙ sym (A a c (b + d)) in
+                let L : (x y z w u v : α)
+                    → (x + y) + (z + w) + (u + v) ≡ (x + w + u) + (y + z + v) =
+                  λ x y z w u v. rw (C z w, N4 x y w z, N4 (x + w) (y + z) u v) refl in
+                λ (a₁, b₁) (a₂, b₂) (a₃, b₃) (a₄, b₄). dec (
+                  simp forall_exists_indexᵖ (
+                    in_all₄ λ k₁ h₁ k₂ h₂. in_eq (Quot.sound (
+                        in_ex (k₁ + k₂) (
+                          in_eq (
+                            rw (L a₁ b₂ a₄ b₃ k₁ k₂, out_eq h₁, ← out_eq h₂, C a₂ b₁, C a₃ b₄,
+                                L b₁ a₂ b₄ a₃ k₁ k₂)
+                              refl))))))
 
-      pub sub-eq-zero_iff : {a b : M} → a - b ≡ 𝟘 ↔ a ≡ b
-      sub-eq-zero_iff {a} {b} =
-          rw (AddCommMonoid.zero-add b) at (sub-eq_iff {a = a} {b = b} {c = 𝟘})
+        pub add-wd : (h b₁ a₂ b₂ : α × α)
+            → R α h a₂
+            → R α b₁ b₂
+            → Q.mk （ h.0 + b₁.0 ， h.1 + b₁.1 ） ≐ Q.mk (a₂.0 + b₂.0, a₂.1 + b₂.1)
+        unfolding Q.mk Rᵖ
+        add-wd = λ (a₁, b₁) (a₂, b₂) (a₃, b₃) (a₄, b₄). dec (
+            simp forall_exists_indexᵖ (
+              in_all₄ λ k₁ h₁ k₂ h₂. in_eq (Quot.sound (
+                  in_ex (k₁ + k₂) (
+                    in_eq (
+                      rw (N4 a₁ a₂ b₃ b₄, N4 (a₁ + b₃) (a₂ + b₄) k₁ k₂, out_eq h₁, out_eq h₂,
+                          N4 b₁ b₂ a₃ a₄, N4 (b₁ + a₃) (b₂ + a₄) k₁ k₂)
+                        refl))))))
+          where
+            C : (a b : α) → a + b ≡ b + a
+            C a b = out_eq ((commutative_add α).comm' a b)
 
-      pub sub-add_cancel : {a b : M} → a - b + b ≡ a
-      sub-add_cancel {a} {b} = rw (sub-eq-add-neg a b, AddCommMonoid.add_assoc a (- b) b,
-          neg-add_cancel b, AddCommMonoid.add-zero a)
+            A : (a b c : α) → a + b + c ≡ a + (b + c)
+            A a b c = out_eq ((associative_add α).assoc' a b c)
 
-  pub mod NatModule where
-    pub one-nsmul {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃modM : NatModule M⦄ (a : M) → ℕ# 1 • a ≡ a
-    one-nsmul a = rw (add-one-nsmul 0 a, zero-nsmul a, AddCommMonoid.zero-add a)
+            N4 : (a b c d : α) → (a + b) + (c + d) ≡ (a + c) + (b + d)
+            N4 a b c d =
+                A a b (c + d)
+                ∙ ap (a +◌) (sym (A b c d) ∙ ap (◌+ d) (C b c) ∙ A c b d)
+                ∙ sym (A a c (b + d))
 
-    pub add-nsmul {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃modM : NatModule M⦄ (n m : ℕ) (a : M)
-        → (n + m) • a ≡ n • a + m • a
-    add-nsmul ⦃modM = mM⦄ n zero a =
-        rw (Nat.add-zero n, zero-nsmul a, AddCommMonoid.add-zero (n • a))
-    add-nsmul ⦃modM = mM⦄ n (suc m) a = rw (add-one-nsmul (n + m) a, add-one-nsmul m a,
-        add-nsmul n m a, AddCommMonoid.add_assoc (n • a) (m • a) a)
+        unfoldable pub add : (q₁ q₂ : Q α) → Q α
+        add q₁ q₂ = Q.lift_on₂ q₁ q₂ (λ x x'. Q.mk (x.0 + x'.0, x.1 + x'.1)) add-wd
 
-    pub nsmul-add {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃modM : NatModule M⦄ (n : ℕ) (a b : M)
-        → n • (a + b) ≡ n • a + n • b
-    nsmul-add ⦃modM = mM⦄ zero a b =
-        rw (zero-nsmul (a + b), zero-nsmul a, zero-nsmul b, AddCommMonoid.zero-add 𝟘)
-    nsmul-add ⦃modM = mM⦄ (suc n) a b = rw (add-one-nsmul n (a + b), add-one-nsmul n a,
-        add-one-nsmul n b, nsmul-add n a b, AddCommMonoid.add_assoc (n • a) (n • b) (a + b),
-        AddCommMonoid.add_left_comm (n • b) a b, AddCommMonoid.add_assoc (n • a) a (n • b + b))
+        unfoldable pub neg : (q : Q α) → Q α
+        unfolding Q.mk Rᵖ
+        neg q =
+            Quot.lift_on q (λ x. Q.mk (x.1, x.0))
+              λ (a₁, b₁) (a₂, b₂). recode (
+                (forall_exists_index {p = λ x. a₁ + b₂ + x ≡ᵖ b₁ + a₂ + x}
+                    {q = λ _. Quot.mk (Rᵖ α) (b₁, a₁) ≡ Quot.mk (Rᵖ α) (b₂, a₂)}).1
+                  λ k h.
+                    Quot.sound {r = Rᵖ α} {a = (b₁, a₁)} {b = (b₂, a₂)}
+                      (in_ex k (in_eq (sym (dec h)))))
 
-  pub mod IntModule where
-    mul-zsmul_aux {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃modM : IntModule M⦄ (n : ℕ) (m : ℤ) (a : M)
-        → (↑ℤ n * m) • a ≡ ↑ℤ n • m • a
-    mul-zsmul_aux ⦃modM = mM⦄ zero m a = rw (Int.zero-mul m, zero-zsmul a, zero-zsmul (m • a))
-    mul-zsmul_aux ⦃modM = mM⦄ (suc n) m a = rw (Int.nat_cast-add n 1, Int.add-mul (ℕ↑ n) (ℕ↑ 1) m,
-        add-zsmul, add-zsmul, Int.nat_cast-one, Int.one-mul, one-zsmul (m • a), mul-zsmul_aux n m a)
+      unfoldable pub zero {ℓ} : {α : Type ℓ} ⦃modα : NatModule α⦄ → OfNatModule.Q α
+      zero = OfNatModule.Q.mk (𝟘, 𝟘)
 
-    pub mul-zsmul {ℓ} :
-        {M : Type ℓ} ⦃cM : Coded M⦄ ⦃modM : IntModule M⦄ (n m : ℤ) (a : M) → (n * m) • a ≡ n • m • a
-    unfolding Int.computes
-    mul-zsmul {M} n m a =
-        let f = mul-zsmul_aux in
-        let g : (n : ℤ) (a : M) → - n • a ≡ - (n • a) = λ n a.
-          (AddCommGroup.add_left_inj (n • a)).0 (
-            rw (← add-zsmul (- n) n a, Int.add_left_neg n, zero-zsmul a,
-              AddCommGroup.neg-add_cancel (n • a))) in
-        Int.cases_on {motive = λ n. (n * m) • a ≡ n • m • a} n (λ k. f k m a)
-          λ k. rw (Int.neg-mul (ℕ↑ (k + 1)), g _ a, f _ m a, ← g)
+      pub of_nat_module-add_comm {ℓ} :
+          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ (a b : Q α) → add a b ≡ add b a
+      unfolding Q.lift_on₂ Q.mk add
+      of_nat_module-add_comm a b = out_eq (
+          Quot.ind {β = λ q. add q b ≡ᵖ add b q}
+            (λ x.
+              Quot.ind {β = λ r. add (Quot.mk _ x) r ≡ᵖ add r (Quot.mk _ x)}
+                (λ y. in_eq (rw (AddCommMonoid.add_comm x.0 y.0, AddCommMonoid.add_comm x.1 y.1)))
+                b)
+            a)
 
-  -- We say a module has no natural number zero divisors if `k ≢ 0` and `k • a ≡ k • b` implies
-  -- `a ≡ b` (here `k` is a natural number and `a` and `b` are element of the module).
-  --
-  -- For a module over the integers this is equivalent to `k ≢ 𝟘` and `k • a ≡ 𝟘` implies `a ≡ 𝟘`.
-  pub record NoNatZeroDivisors {ℓ} (α : Type ℓ) ⦃modα : NatModule α⦄ : Type ℓ where
-    -- If `k • a ≢ k • b` then `k ≢ 0` or `a ≢ b`.
-    pub no_nat_zero_divisors' : (k : ℕ) (a b : α) → k ≢ 0 → k • a ≡ k • b → a ≐ b
+      instance abbrev pub of_nat_module {ℓ} :
+          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ → IntModule (Q α)
+      of_nat_module {α} = record {
+        to_add_comm_group = record {
+          to_add_comm_monoid = record {
+            to_zero = record { zero = zero };
+            to_add = record { add = add };
+            add_zero' =
+                unfold Q.lift_on₂ Q.mk add zero in
+                Quot.ind {β = λ q. add q zero ≡ᵖ q} λ x. in_eq (simp AddCommMonoid.add-zero);
+            add_comm' = λ a b. in_eq (of_nat_module-add_comm a b);
+            add_assoc' =
+                unfold Q.lift_on₂ Q.mk add in
+                λ a b c.
+                  Quot.ind {β = λ p. add (add p b) c ≡ᵖ add p (add b c)}
+                    (λ x.
+                      Quot.ind {β = λ q. add (add (Quot.mk _ x) q) c ≡ᵖ add (Quot.mk _ x) (add q c)}
+                        (λ y.
+                          Quot.ind
+                            {β = λ r.
+                              add (add (Quot.mk _ x) (Quot.mk _ y)) r
+                              ≡ᵖ add (Quot.mk _ x) (add (Quot.mk _ y) r)}
+                            (λ z. in_eq (simp AddCommMonoid.add_assoc)) c)
+                        b)
+                    a;
+          };
+          to_neg = record { neg = neg };
+          to_sub = record { sub = sub };
+          neg_add_cancel' =
+              unfold Q.lift_on₂ Q.mk Rᵖ add neg zero in
+              Quot.ind {β = λ q. add (neg q) q ≡ᵖ zero}
+                λ x. in_eq (Quot.sound (in_ex 𝟘 (in_eq (ap (λ t. t + 𝟘 + 𝟘) (ac x.1 x.0)))));
+          sub_eq_add_neg' =
+              unfold Q.lift_on₂ Q.mk add neg sub in
+              λ a b.
+                Quot.ind {β = λ q. sub q b ≡ᵖ add q (neg b)}
+                  (λ x.
+                    Quot.ind {β = λ r. sub (Quot.mk _ x) r ≡ᵖ add (Quot.mk _ x) (neg r)}
+                      (λ y. in_eq (rw (ac y.0 x.1))) b)
+                  a;
+        };
+        nsmul = record { smul = nsmul };
+        zsmul = record { smul = zsmul };
+        zero_zsmul' =
+            unfold zero zsmul Int.computes in
+            Quot.ind {β = λ q. zsmul (# 0) q ≡ᵖ zero} λ x. in_eq (simp NatModule.zero-nsmul);
+        one_zsmul' =
+            unfold Q.mk zsmul Int.computes in
+            Quot.ind {β = λ q. zsmul (# 1) q ≡ᵖ q} λ x. in_eq (simp NatModule.one-nsmul);
+        add_zsmul' =
+            unfold Q.lift_on₂ Q.mk Rᵖ add zsmul in
+            λ n m a.
+              in_eq
+                let shift : (k p : ℕ) (x y : α)
+                      → Q.mk (k • x, k • y)
+                        ≡ add (Q.mk ((k + p) • x, (k + p) • y)) (Q.mk (p • y, p • x)) =
+                    λ k p x y. Quot.sound (
+                      in_ex (k • x) (
+                        in_eq (
+                          ap (λ t. t + k • x)
+                            (simp NatModule.add-nsmul (
+                              ap (k • x +◌) (ac (k • y + p • y) _)
+                              ∙ sym (AddCommMonoid.add_assoc _ _ _)
+                              ∙ ac _ _
+                              ∙ AddCommMonoid.add_assoc _ _ _
+                              ∙ ap (k • y +◌) (ac _ _)))))) in
+                  let below : (k : ℤ) (x y : α)
+                      → k < # 0
+                      → zsmul k (Q.mk (x, y)) ≡ Q.mk (Int.nat_abs k • y, Int.nat_abs k • x) =
+                    λ k x y h. rw (ite-eq_left h) in
+                  let above : (k : ℤ) (x y : α)
+                      → ¬ k < # 0
+                      → zsmul k (Q.mk (x, y)) ≡ Q.mk (Int.nat_abs k • x, Int.nat_abs k • y) =
+                    λ k x y h. rw (ite-eq_right h) in
+                  let mixed : (a b : ℤ) (x y : α)
+                      → a < # 0
+                      → ¬ b < # 0
+                      → zsmul (a + b) (Q.mk (x, y))
+                        ≡ add (zsmul a (Q.mk (x, y))) (zsmul b (Q.mk (x, y))) =
+                    λ a b x y ha hb.
+                      by_em (a + b < # 0)
+                        (λ h.
+                          let e : Int.nat_abs a ≡ Int.nat_abs (a + b) + Int.nat_abs b =
+                            omega (nat_arith, int_arith) in
+                          rw (below _ x y h, below _ x y ha, above _ x y hb, e) (shift _ _ y x))
+                        λ h.
+                          let e : Int.nat_abs b ≡ Int.nat_abs (a + b) + Int.nat_abs a =
+                            omega (nat_arith, int_arith) in
+                          let k = Int.nat_abs (a + b) in
+                          let p = Int.nat_abs a in
+                          rw (above _ x y h, below _ x y ha, above _ x y hb, e)
+                            (shift k p x y
+                              ∙ of_nat_module-add_comm (Q.mk ((k + p) • x, (k + p) • y))
+                                  (Q.mk (p • y, p • x))) in
+                  Q.ind {β = λ q. zsmul (n + m) q ≡ add (zsmul n q) (zsmul m q)}
+                    (λ (x, y).
+                      by_em (n < # 0)
+                        (λ hn.
+                          by_em (m < # 0)
+                            (λ hm.
+                              let e : Int.nat_abs (n + m) ≡ Int.nat_abs n + Int.nat_abs m =
+                                omega (nat_arith, int_arith) in
+                              rw (below (n + m) x y (omega (nat_arith, int_arith)), below _ x y hn,
+                                  below _ x y hm, e)
+                                (simp NatModule.add-nsmul))
+                            λ hm. mixed n m x y hn hm)
+                        λ hn.
+                          by_em (m < # 0)
+                            (λ hm.
+                              let e : n + m ≡ m + n = omega (nat_arith, int_arith) in
+                              rw e (
+                                mixed m n x y hm hn
+                                ∙ of_nat_module-add_comm (zsmul m (Q.mk (x, y)))
+                                    (zsmul n (Q.mk (x, y)))))
+                            λ hm.
+                              let e : Int.nat_abs (n + m) ≡ Int.nat_abs n + Int.nat_abs m =
+                                omega (nat_arith, int_arith) in
+                              rw (above (n + m) x y (omega (nat_arith, int_arith)), above _ x y hn,
+                                  above _ x y hm, e)
+                                (simp NatModule.add-nsmul))
+                    a;
+        zsmul_nat_cast_eq_nsmul' =
+            unfold Q.mk nsmul zsmul Int.computes in
+            λ n.
+              let nn : ¬ ◌<◌ {α = ℤ} (ℕ↑ n) (# 0) = omega int_arith in
+              Quot.ind {β = λ q. zsmul (ℕ↑ n) q ≡ᵖ nsmul n q}
+                λ x. in_eq (ite-eq_right nn {t = Q.mk （ n • x.1 ， n • x.0 ）});
+      }
+        where
+          ac : (u v : α) → u + v ≡ v + u
+          ac = AddCommMonoid.add_comm
 
-  pub mod NoNatZeroDivisors where
-    pub mk {ℓ} :
-        {α : Type ℓ} ⦃modα : NatModule α⦄
-        (no_nat_zero_divisors : (k : ℕ) (a b : α) → k ≢ 0 → k • a ≡ k • b → a ≐ b)
-        → NoNatZeroDivisors α
-    mk no_nat_zero_divisors = record { no_nat_zero_divisors' = no_nat_zero_divisors }
+    from OfNatModule use of_nat_module as OfNatModule-of_nat_module
 
-    pub intro {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄
-        (no_nat_zero_divisors : (k : ℕ) (a b : α) → k ≢ 0 → k • a ≡ k • b → a ≡ b)
-        → NoNatZeroDivisors α
-    intro no_nat_zero_divisors = mk (recode no_nat_zero_divisors)
+  from IntModule.OfNatModule use of_nat_module as IntModule-OfNatModule-of_nat_module
 
-  pub no_Nat-zero-divisors {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ ⦃i : NoNatZeroDivisors α⦄ (k : ℕ) (a b : α)
-      → k ≢ 0
-      → k • a ≡ k • b
-      → a ≡ b
-  no_Nat-zero-divisors ⦃i⦄ = recode i.no_nat_zero_divisors'
-
-pub from Grind use
-    AddCommMonoid-to_add as Grind-AddCommMonoid-to_add,
-    AddCommMonoid-to_zero as Grind-AddCommMonoid-to_zero,
-    AddCommGroup-to_add_comm_monoid as Grind-AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_neg as Grind-AddCommGroup-to_neg,
-    AddCommGroup-to_sub as Grind-AddCommGroup-to_sub,
-    NatModule-to_add_comm_monoid as Grind-NatModule-to_add_comm_monoid,
-    NatModule-nsmul as Grind-NatModule-nsmul,
-    IntModule-to_add_comm_group as Grind-IntModule-to_add_comm_group,
-    IntModule-zsmul as Grind-IntModule-zsmul
-pub from Grind.IntModule use to_nat_module as Grind-IntModule-to_nat_module
+pub from Grind.IntModule.OfNatModule use of_nat_module as Grind-IntModule-OfNatModule-of_nat_module

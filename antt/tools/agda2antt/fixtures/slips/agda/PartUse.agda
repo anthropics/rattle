@@ -1,31 +1,45 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-module PartUse where
+-- A function that is a chain of field projections short of the last field's hidden binder:
+-- 'Str.pick r' is 'Ops.pick (Str.ops r)', short of n. antt's fields have no hidden binders, so
+-- the converter writes n explicit in Ops and must pass it on in Str.pick's clause.
+module ProjChain where
 
 open import Base
-import PartName
 
--- antt reads a bare 'then' beside 'if_then_else_' as the operator's name part ("`then` is a name
--- part of `if_then_else_` and cannot stand here"), so an imported name spelled like one is
--- written qualified, as the Agda source has it here: 'PartName.then', and a data constructor in a
--- pattern too: 'PartName.else'
-if_then_else_ : Bool → ℕ → ℕ → ℕ
-if true then x else y = x
-if false then x else y = y
+data Vec (A : Set) : ℕ → Set where
+  nil  : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-e : ℕ
-e = PartName.then (if true then zero else suc zero)
+record Ops (A : Set) : Set where
+  field
+    pick : {n : ℕ} → Vec A (suc n) → A
+    size : ℕ
 
-e-it : e ≡ suc zero
-e-it = refl
+-- the fields of a field, opened publicly inside the record
+record Str (A : Set) : Set where
+  field
+    ops : Ops A
+  open Ops ops public
 
-pick : PartName.D → ℕ
-pick PartName.else  = zero
-pick PartName.other = suc zero
+head : {A : Set} {n : ℕ} → Vec A (suc n) → A
+head (cons x _) = x
 
-pick-it : pick PartName.else ≡ zero
-pick-it = refl
+headOps : (A : Set) → Ops A
+headOps A = record { pick = head ; size = zero }
 
-pick-it′ : pick PartName.other ≡ suc zero
-pick-it′ = refl
+str : Str ℕ
+str = record { ops = headOps ℕ }
+
+one : ℕ
+one = Str.pick str (cons (suc zero) nil)
+
+none : ℕ
+none = Str.size str
+
+one-is : one ≡ suc zero
+one-is = refl
+
+none-is : none ≡ zero
+none-is = refl

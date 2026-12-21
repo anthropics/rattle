@@ -1,716 +1,626 @@
--- Copyright (c) 2019 Riccardo Brasca. All rights reserved.
+-- Copyright (c) 2023 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Riccardo Brasca, Paul Lezeau, Junyan Xu
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Minimal polynomials over a GCD monoid
+-- # Results about `minpoly R x /ₘ (𝐗 - 𝐂 x)`
 --
--- This file specializes the theory of minpoly to the case of an algebra over a GCD monoid.
+-- ## Main definition
+-- - `minpoly_div`: The polynomial `minpoly R x /ₘ (𝐗 - 𝐂 x)`.
+--
+-- We used the contents of this file to describe the dual basis of a power basis under the trace
+-- form.
 --
 -- ## Main results
---
--- * `minpoly-IsIntegrallyClosed-eq-Field-fractions`: For integrally closed domains, the minimal
---   polynomial over the ring is the same as the minimal polynomial over the fraction field.
---
--- * `minpoly-IsIntegrallyClosed-dvd`: For integrally closed domains, the minimal polynomial divides
---   any primitive polynomial that has the integral element as root.
---
--- * `IsIntegrallyClosed.minpoly-unique`: The minimal polynomial of an element `x` is uniquely
---   characterized by its defining property: if there is another monic polynomial of minimal degree
---   that has `x` as a root, then this polynomial is equal to the minimal polynomial of `x`.
+-- - `span-coeff-minpoly_div`: The coefficients of `minpoly_div` span R<x>.
 
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra-algebra, Subalgebra-coded, Subalgebra-set_like, Subalgebra-set_like-sort,
-    Subalgebra-subsemiring_class, Subalgebra-to_comm_ring, Subalgebra-to_ring,
-    Subalgebra-to_semiring
-from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
-from mathlib.Algebra.Algebra.Subalgebra.Tower use IsScalarTower-subalgebra'
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, of_Irreducible-mul
-from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-is_scalar_tower_subtype_mem
-use mathlib.Algebra.Group.Submonoid.MulAction.Submonoid
-use mathlib.Algebra.GroupWithZero.Associated.Associated
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use eq-zero_of_ne-zero_of_mul_left_eq-zero
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero, map-inv₀
-use mathlib.Algebra.Module.Torsion.Free.Module
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Div use ◌%ₘ◌
-from mathlib.Algebra.Prime.Defs use Prime
-use mathlib.Algebra.Prime.Defs.Prime
-from mathlib.Algebra.Ring.Divisibility.Basic use dvd-sub
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.Arithmetic.NatMinMax use commutative_max
+from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem, mul-mem
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀
+use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+from mathlib.Algebra.Polynomial.Div use ◌/ₘ◌
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Subring.Defs use
-    Subring, Subring-coded, Subring-is_domain_subtype_mem, Subring-set_like, Subring-set_like-sort,
-    Subring-subring_class, Subring-to_comm_ring, SubringClass-to_subsemiring_class
-use mathlib.Algebra.Ring.Subring.Defs.Subring
-from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-to_comm_semiring
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
 from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Basic.Unique.Unique
 use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Prelude.Or
-use mathlib.Data.Nat.Cast.Order.Basic.Nat
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Data.Fintype.Card.Fintype
+use mathlib.Data.Set.Operations.EqOn
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
 use mathlib.FieldTheory.Minpoly as Up
 from mathlib.FieldTheory.Minpoly.Basic use
-    minpoly, minpoly-aeval, minpoly-algebra_map-eq, minpoly-degree-pos, minpoly-irreducible,
-    minpoly-min, minpoly-monic, minpoly-ne-zero, minpoly-ne-zero_iff, minpoly-not-IsUnit
-from mathlib.FieldTheory.Minpoly.Field use minpoly-dvd, minpoly-eq_of_Irreducible_of_Monic
-use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
-from mathlib.Instances.Parts.Ring use
-    basics, localizations, naturals, polynomials, set_like, with_ends
-from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-faithful_smul, Module-Free-self
-use mathlib.Logic.Equiv.Defs.Equiv
+    minpoly, minpoly-aeval, minpoly-eq-zero, minpoly-monic, minpoly-subsingleton
+from mathlib.FieldTheory.Minpoly.Field use minpoly-AlgHom-fintype
+from mathlib.FieldTheory.Minpoly.Finite use minpoly-nat_degree-le
+from mathlib.FieldTheory.Minpoly.IsIntegrallyClosed use
+    minpoly-IsIntegrallyClosed-eq-Field-fractions'
+from mathlib.FieldTheory.Separable use Algebra-IsSeparable-is_algebraic, IsSeparableᵖ
+from mathlib.Instances.Parts.CommutativeAlgebra use
+    algebra_homs, algebras, basics, commutative_algebra, domains, equivs, fields, naturals, orders,
+    polynomials, sets, subalgebras, submodules
+use mathlib.LinearAlgebra.Dimension.Finite.Module
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
 from mathlib.Prelude.Algebra use
-    AddCancelMonoid-to_is_cancel_add, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_add_cancel_monoid, AddGroupWithOne-to_add_group, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddSemigroup-to_add,
-    AddSubmonoidClass-to_add_zero_class, AddSubmonoidClass-to_zero_mem_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, AlgEquiv-fun_like-coe, AlgHom-coded, AlgHom-fun_like,
-    AlgHom-fun_like-coe, Algebra, Algebra-id, Algebra-of_subsemiring, Algebra-to_module,
-    Algebra-to_smul, CommMonoid-to_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
-    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_comm_monoid_with_zero,
-    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_mul_action,
-    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    GroupWithZero-to_division_monoid, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv,
-    IsCancelMulZero-to_is_left_cancel_mul_zero, IsDomain, IsDomain-to_is_cancel_mul_zero,
-    IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedCancelAddMonoid-to_add_left_reflect_le, IsScalarTower, IsScalarTower-left,
-    IsScalarTower-right, IsUnit, IsUnitᵖ, Module-IsTorsionFree-to_faithful_smul,
-    Module-to_distrib_mul_action, Monoid-to_mul_action, Monoid-to_semigroup, MonoidHom-coded,
-    MonoidHom-fun_like, MonoidHom-monoid_hom_class, MonoidWithZero-to_mul_zero_one_class,
-    MonoidWithZero-to_semigroup_with_zero, MonoidWithZeroHomClass-to_zero_hom_class,
-    MulAction-to_semigroup_action, MulOne-to_one, MulOneClass-to_mul_one, MulZeroClass-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommRing-to_non_unital_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalRingHomClass-to_mul_hom_class,
-    Polynomial-is_left_cancel_mul_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_semiring, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class,
-    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule-set_like,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid, Units-has_inv,
-    add-zero, algebra_map, distrib_of_semiring, dvd-mul_of_dvd_left, dvd_refl, eq_of_sub-eq-zero,
-    inv-eq-zero, inv-mul_cancel_left₀, is_domain_of_semifield, map-mul, map-zero, mul-eq_left₀,
-    mul-inv_cancel₀, mul_comm, mul_zero_class_of_semiring, one-mul, one-smul, right_ne-zero_of_mul,
-    semigroup_dvd, smul-smul, sub_self, zero-eq-mul, ∣◌∣, ◌[X], ◌≃ₐ⟨◌⟩◌, 𝐂◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid,
+    AddZero-to_add, AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, DivisionRing-to_div_inv_monoid,
+    DivisionRing-to_ring, Field, Field-to_comm_ring, IsDomain, IsDomain-to_no_zero_divisors,
+    IsScalarTower, MulZeroClass-to_mul, Nat-has_max, Nat-mul_one_class, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_add_comm_group,
+    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule,
+    Submodule-unique, add-sub_assoc, algebra_map, distrib_smul_self, div-mul_cancel₀,
+    map-eq-zero_iff, map-pow, map-zero, mul-eq-zero, mul-ite, mul-one, mul-sub, mul-zero, mul_comm,
+    pow-succ, pow-zero, sub-add_cancel, sub-eq-zero, sub-mul, sub-zero, sub_self, zero-add,
+    zero-mem, zero-mul, 𝐗, ∑◌, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, SMul, ap, by_em, dec, eq-false, in_and, in_eq, in_ex, in_or, obtain, or_elim, or_inl,
-    or_inr, out_eq, out_ex, refl, subst, sym, ↔_mp, ∃, 𝟘, ↥◌, ◌*◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∣ᵖ◌,
-    ◌∣◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, ap, ap₂, by_em, dec, in_and, in_eq, in_ex, obtain, or_elim, out_eq, out_ex, propext,
+    refl, subst, suc, sym, via, zero, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bijectiveᵖ, BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_lattice, Finsupp-fun_like-coe, Injective, Lattice-to_semilattice_sup,
-    Nontrivial, OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, Quotient,
-    SemilatticeSup-to_partial_order, bot-le, dite-eq_right_of_eq-false, le_antisymm, le_trans,
-    ne_of_lt, not-lt_of_ge, not-not, smul_of_mul, ⊤, ｛◌｝ˢ
-from mathlib.RingTheory.AdjoinRoot use
-    AdjoinRoot, AdjoinRoot-algebra, AdjoinRoot-coded, AdjoinRoot-comm_ring
-use mathlib.RingTheory.AdjoinRoot.AdjoinRoot
-from mathlib.RingTheory.IntegralClosure.Algebra.Basic use integral_closure
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, DecidableEq, Finset-set_like,
+    Finsupp-fun_like-coe, Injective, Nontrivial, OrderTop-to_top, Set, Unique-subsingleton,
+    classical_eq, ite-eq_left, ite-eq_right, ite_congr, le_antisymm, le_trans, lt_of_le_of_lt,
+    lt_of_lt_of_le, lt_trans, max-lt, mem_of_le_of_mem, ⊤, if◌then◌else◌, ◌''◌, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
+from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-is_integral
 from mathlib.RingTheory.IntegralClosure.IntegrallyClosed use IsIntegrallyClosed
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic use is_integral-algebra_map
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral, IsIntegralᵖ
-from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic use
-    Subtype-is_domain, integral_closure-is_integral_closure
-use mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegralClosure
-use mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.Subtype
-from mathlib.RingTheory.Localization.FractionRing use
-    FractionRing, FractionRing-faithful_smul, FractionRing-field, FractionRing-is_scalar_tower,
-    FractionRing-lift_algebra, IsFractionRing
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
-from mathlib.RingTheory.OreLocalization.NonZeroDivisors use OreLocalization-group_with_zero
-from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
-from mathlib.RingTheory.PowerBasis use PowerBasis
-use std.Logic.Iff
-pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Basic.Algebra use of_subsemiring
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
-      adjoin, self_mem-adjoin-singleton, subset-adjoin
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
+from mathlib.Solve.Omega use nat_arith
+use mathlib.Tactic.Nontriviality.Core.Nontriviality
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp-algebra_map
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.AlgHom use ext_of_adjoin-eq-top
+  pub from mathlib.FieldTheory.PrimitiveElement.AlgHom use card
+
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, self_mem-adjoin-singleton
+  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
   unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
 
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Defs.Ideal use ext
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, span
+  pub mod IsIntegral where
+    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
 
-  pub mod Quotient where
-    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use lift, mk
+  pub mod IsSeparable where
+    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use is_separable
 
-mod Injective where
-  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq'
+  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
+  pub from mathlib.Data.Finset.Fold.Finset use fold-max-lt
+  pub from mathlib.Data.Finset.Image.Finset use coe-image
+  pub from mathlib.Data.Finset.Range.Finset use coe-range
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Finset.Fold.Finset use fold
+  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup
+  unfoldable pub from mathlib.Data.Finset.Max.Finset use max
 
-mod IsIntegral where
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral use mul, smul
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use algebra_map, tower_top
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral use
-      leading_coeff-smul
+mod Multiset where
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.Fold.Multiset use fold
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
-mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Tower.IsScalarTower use subalgebra'
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-eq, algebra_map_apply
-
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use fold, unit, val-inv-mul
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use mk0
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use add-lt_of_lt-sub, lt-succ_iffᵖ
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, lt-succ_self, zero-lt-succ
+  pub from mathlib.Core.Wf.Nat use strong_rec_on
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval-C, aeval-Subalgebra-coe, aeval-eq-zero_of_dvd-aeval-eq-zero, aeval-mul, aeval-sub,
-      aeval·, coe-aeval-mk_apply, map-aeval-eq-aeval-map
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, eval-map-algebra_map
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, coeff-sub
+  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use nat_degree-sum-le
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-mul-C, coeff-mul-X
   pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      Monic, degree-eq-nat_degree, degree-ne-bot, degree-sub-lt_left, degree-zero, leading_coeff,
-      leading_coeff-C, leading_coeff-eq-zero
-  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use
-      eq-zero_of_dvd_of_degree-lt, nat_degree-le_of_dvd
-  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use degree-C-mul
+      Monic, leading_coeff-eq-zero, nat_degree-X, nat_degree-one, nat_degree-sub-le
+  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use nat_degree-pow
   pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      degree-le-zero_iff, degree-mul, leading_coeff-mul
-  pub from mathlib.Algebra.Polynomial.Degree.Units.Polynomial use degree-eq-zero_of_IsUnit
+      coeff-eq-zero_of_nat_degree-lt, leading_coeff-X-sub-C, leading_coeff-mul', nat_degree-mul',
+      nat_degree-smul-le, nat_degree-sub-C, nat_degree_of_Subsingleton
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
+      derivative-C, derivative-X, derivative-map, derivative-mul, derivative-sub, derivative·
   pub from mathlib.Algebra.Polynomial.Div.Polynomial use
-      degree-mod_by_monic-lt, map-dvd-map, map-mod_by_monic, mod_by_monic-eq-sub-mul-div,
-      mod_by_monic-eq-zero_iff_dvd
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-Injective
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map
-  pub from mathlib.Algebra.Polynomial.Monic.Polynomial use eq_of_Monic_of_Associated
-  pub from mathlib.RingTheory.Polynomial.ScaleRoots.Polynomial use
-      map-scale_roots, scale_roots, scale_roots-aeval-eq-zero, scale_roots-dvd_iff, scale_roots-mul,
-      scale_roots-one
-  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use
-      aeval-algebra_map_apply, aeval-map-algebra_map
+      div_by_monic, mul-div_by_monic-eq_iff_IsRoot, zero-div_by_monic
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use
+      coeff-map, eval₂-hom, eval₂-map, map-map
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      eval, eval-C, eval-X, eval-X-pow, eval-add, eval-eq_1, eval-finset_sum, eval-map, eval-mul,
+      eval-sub, eval₂, eval₂-C, eval₂-X, eval₂-mul, eval₂-sub, map, map-zero
+  pub from mathlib.Algebra.Polynomial.Eval.Degree.Polynomial use nat_degree-map-le
+  pub from mathlib.Algebra.Polynomial.Eval.SMul.Polynomial use eval-smul, map-smul
+  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use
+      eq-zero_of_nat_degree-lt-card_of_eval-eq-zero
   unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
       aeval, aeval_equiv, eval₂_alg_hom
+  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use support
   unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      Monicᵖ, degree, nat_degree
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use leading_coeff_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval₂_add_monoid_hom, eval₂_ring_hom, eval₂_ring_hom'
+      Monicᵖ, degree, leading_coeff, nat_degree
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use IsRootᵖ, eval₂_ring_hom'
 
   pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use
-        fold, leading_coeff, ne-zero
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use map
-    pub from mathlib.RingTheory.Polynomial.GaussLemma.Polynomial.Monic use
-        Irreducible-iff_Irreducible-map_fraction_map
-    pub from mathlib.RingTheory.Polynomial.ScaleRoots.Polynomial.Monic use scale_roots_iff
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use leading_coeff, ne-zero
+    pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial.Monic use of_Subsingleton
+    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use map, nat_degree-map
 
-pub mod PowerBasis where
-  pub from mathlib.RingTheory.PowerBasis.PowerBasis use map-gen
-  unfoldable pub from mathlib.RingTheory.PowerBasis.PowerBasis use map
-
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+  pub mod Separable where
+    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use aeval-derivative-ne-zero
 
 mod RingHom where
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
-
-  pub mod IsIntegralElem where
-    pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom.IsIntegralElem use fold
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
 
 mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mul-singleton
+  pub from mathlib.Data.Set.Image.Set use image-image, image-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-range_self
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iio
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
-      algebra, coe-eq-zero, equiv_of_eq, equiv_of_eq_apply, to_algebra, to_comm_ring
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subalgebra use top_equiv, top_equiv_apply
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use algebra_map-mem, to_submodule
 
 mod Submodule where
-  pub mod Quotient where
-    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
+  pub from mathlib.Algebra.Algebra.Operations.Submodule use mul-mem-mul, span-mul-span
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem, sub-mem_iff_right
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use unique
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
+      mem-span-singleton_self, span, span-le, span_mono, subset-span
+  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.Submodule use
+      span-range-nat_degree-eq-adjoin
 
 mod WithBot where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use le_of_add-le-add_left
   unfoldable pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
   unfoldable pub from mathlib.Order.WithBot.WithBot use unbot_d
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-    ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ where
-  mod _ {μ} (K : Type μ) ⦃cK : Coded K⦄ where
-    -- For integrally closed domains, the minimal polynomial over the ring is the same as the
-    -- minimal polynomial over the fraction field. See
-    -- `minpoly-IsIntegrallyClosed-eq-Field-fractions'` if `S` is already a `K`-algebra.
-    pub minpoly-IsIntegrallyClosed-eq-Field-fractions {ν} :
-        (L : Type ν) ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃rL : CommRing L⦄
-        ⦃ntL : Nontrivial L⦄ ⦃algRL : Algebra R L⦄ ⦃algSL : Algebra S L⦄ ⦃algKL : Algebra K L⦄
-        ⦃stR : IsScalarTower R K L⦄ ⦃stR' : IsScalarTower R S L⦄ ⦃icR : IsIntegrallyClosed R⦄
-        ⦃domS : IsDomain S⦄ ⦃frRK : IsFractionRing R K⦄ {s : S} (hs : IsIntegral R s)
-        → minpoly K (⟦ algebra_map S L ⟧ s) ≡ Polynomial.map (algebra_map R K) (minpoly R s)
-    minpoly-IsIntegrallyClosed-eq-Field-fractions L ⦃stR⦄ {s} hs = sym (
-        minpoly-eq_of_Irreducible_of_Monic
-          ((Polynomial.Monic.Irreducible-iff_Irreducible-map_fraction_map (minpoly-monic hs)).0
-            (minpoly-irreducible hs))
-          (rw
-            (Polynomial.aeval-map-algebra_map K ⦃stR = stR⦄ ((⟦ algebra_map S L ⟧) s) (minpoly R s),
-              Polynomial.aeval-algebra_map_apply L s (minpoly R s), minpoly-aeval R s, map-zero))
-          (Polynomial.Monic.map (algebra_map R K) (minpoly-monic hs)))
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+    ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (x : S) where
+  -- `minpoly_div R x : S [X]` for `x : S` is the polynomial `minpoly R x /ₘ (𝐗 - 𝐂 x)`.
+  unfoldable pub minpoly_div : S [X]
+  minpoly_div = Polynomial.map (algebra_map R S) (minpoly R x) /ₘ (𝐗 - 𝐂 x)
 
-    -- For integrally closed domains, the minimal polynomial over the ring is the same as the
-    -- minimal polynomial over the fraction field. Compared to
-    -- `minpoly-IsIntegrallyClosed-eq-Field-fractions`, this version is useful if the element is in
-    -- a ring that is already a `K`-algebra.
-    pub minpoly-IsIntegrallyClosed-eq-Field-fractions' :
-        ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄
-        ⦃algKS : Algebra K S⦄ ⦃stR : IsScalarTower R K S⦄ ⦃frRK : IsFractionRing R K⦄ {s : S}
-        (hs : IsIntegral R s)
-        → minpoly K s ≡ Polynomial.map (algebra_map R K) (minpoly R s)
-    minpoly-IsIntegrallyClosed-eq-Field-fractions' ⦃fK⦄ {s} hs =
+  pub minpoly_div_spec : minpoly_div * (𝐗 - 𝐂 x) ≡ Polynomial.map (algebra_map R S) (minpoly R x)
+  unfolding Polynomial.IsRootᵖ minpoly_div ◌≡ᵖ◌
+  minpoly_div_spec = rw (mul_comm minpoly_div) (
+      Polynomial.mul-div_by_monic-eq_iff_IsRoot.1 (in_eq
+        (Polynomial.eval-map-algebra_map (minpoly R x) x ∙ minpoly-aeval R x)))
+
+  pub coeff-minpoly_div : (i : ℕ)
+      → ⟦ Polynomial.coeff minpoly_div ⟧ i
+        ≡ ⟦ algebra_map R S ⟧ (⟦ Polynomial.coeff (minpoly R x) ⟧ (i + 1))
+          + ⟦ Polynomial.coeff minpoly_div ⟧ (i + 1) * x
+  coeff-minpoly_div i =
+      rw (← Polynomial.coeff-map, ← Up.MinpolyDiv.minpoly_div_spec _)
+        (simp (mul-sub {α = S [X]} _, Polynomial.coeff-sub, Polynomial.coeff-mul-X,
+          Polynomial.coeff-mul-C, sub-add_cancel {G = S} _))
+
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
+    ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ where
+  pub minpoly_div-eq-zero : {x : S} (hx : ¬ IsIntegral R x) → minpoly_div R x ≡ 𝟘
+  unfolding minpoly_div
+  minpoly_div-eq-zero hx =
+      rw (minpoly-eq-zero hx, Polynomial.map-zero, Polynomial.zero-div_by_monic)
+
+  pub eval-minpoly_div_self : {x : S}
+      → Polynomial.eval x (minpoly_div R x)
+        ≡ Polynomial.aeval· x (Polynomial.derivative· (minpoly R x))
+  eval-minpoly_div_self {x} =
+      sym p1
+      ∙ ap (λ p. Polynomial.eval x (Polynomial.derivative· p)) (minpoly_div_spec R x)
+      ∙ ap (Polynomial.eval x) (Polynomial.derivative-map (minpoly R x) (algebra_map R S))
+      ∙ Polynomial.eval-map-algebra_map _ x
+    where
+      d : Polynomial.derivative· (𝐗 - 𝐂 x) ≡ 𝟙
+      d =
+          Polynomial.derivative-sub
+          ∙ ap₂ ◌-◌ Polynomial.derivative-X Polynomial.derivative-C
+          ∙ sub-zero 𝟙
+
+      ev : Polynomial.eval x (𝐗 - 𝐂 x) ≡ 𝟘
+      ev = Polynomial.eval-sub 𝐗 (𝐂 x) x ∙ ap₂ ◌-◌ Polynomial.eval-X Polynomial.eval-C ∙ sub_self x
+
+      p1 :
+          Polynomial.eval x (Polynomial.derivative· (minpoly_div R x * (𝐗 - 𝐂 x)))
+          ≡ Polynomial.eval x (minpoly_div R x)
+      p1 =
+          ap (Polynomial.eval x) (
+            Polynomial.derivative-mul
+            ∙ ap₂ ◌+◌ refl (ap (minpoly_div R x *◌) d ∙ mul-one (minpoly_div R x)))
+          ∙ Polynomial.eval-add
+          ∙ ap₂ ◌+◌
+              (Polynomial.eval-mul
+                ∙ ap (Polynomial.eval x (Polynomial.derivative· (minpoly_div R x)) *◌) ev
+                ∙ mul-zero _)
+              refl
+          ∙ zero-add _
+
+  pub minpoly_div-eval-eq-zero_of_ne_of_aeval-eq-zero :
+      ⦃domS : IsDomain S⦄ {x y : S} (hxy : y ≢ x) (hy : Polynomial.aeval· y (minpoly R x) ≡ 𝟘)
+      → Polynomial.eval y (minpoly_div R x) ≡ 𝟘
+  minpoly_div-eval-eq-zero_of_ne_of_aeval-eq-zero {x} {y} hxy hy =
+      let h =
         rw
-          (← Up.IsIntegrallyClosed.minpoly-IsIntegrallyClosed-eq-Field-fractions _ (FractionRing S)
-              hs,
-            minpoly-algebra_map-eq {A = K} (IsFractionRing.injective S (FractionRing S)) s)
+          (Polynomial.eval-mul, Polynomial.eval-sub 𝐗 (𝐂 x) y, Polynomial.eval-X, Polynomial.eval-C)
+          at
+          (rw (← Polynomial.eval-map-algebra_map (minpoly R x) y, ← minpoly_div_spec R x) at hy) in
+      or_elim (mul-eq-zero.0 h) (λ a. a) λ b. absurd (hxy (sub-eq-zero.0 b))
 
-  mod _ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ where
-    -- For integrally closed rings, the minimal polynomial divides any polynomial that has the
-    -- integral element as root. See also `minpoly-dvd` which relaxes the assumptions on `S`
-    -- in exchange for stronger assumptions on `R`.
-    pub minpoly-IsIntegrallyClosed-dvd :
-        {s : S} (hs : IsIntegral R s) {p : R [X]} (hp : Polynomial.aeval· s p ≡ 𝟘) → minpoly R s ∣ p
-    minpoly-IsIntegrallyClosed-dvd {s} hs {p} hp =
-        let this : minpoly (FractionRing R) (⟦ algebra_map S (FractionRing S) ⟧ s)
-            ∣ Polynomial.map (algebra_map R (FractionRing R)) (p %ₘ minpoly R s) =
-          rw (Polynomial.map-mod_by_monic _ (minpoly-monic hs),
-              Polynomial.mod_by_monic-eq-sub-mul-div)
-            (dvd-sub
-              (minpoly-dvd _ _ (
-                rw
-                  (← Polynomial.map-aeval-eq-aeval-map {R = R} {S = S} {T = FractionRing R}
-                      {U = FractionRing S}
-                      (rw (← IsScalarTower.algebra_map-eq R (FractionRing R) (FractionRing S),
-                        ← IsScalarTower.algebra_map-eq R S (FractionRing S)))
-                      p s,
-                    hp, map-zero)))
-              (dvd-mul_of_dvd_left
-                (rw
-                  (minpoly-IsIntegrallyClosed-eq-Field-fractions (FractionRing R) (FractionRing S)
-                    hs)
-                  (dvd_refl _))
-                _)) in
-        simp (← Polynomial.mod_by_monic-eq-zero_iff_dvd (minpoly-monic hs)) (
-          Polynomial.eq-zero_of_dvd_of_degree-lt
-            (simp
-              (Polynomial.map-dvd-map _ (IsFractionRing.injective R (FractionRing R))
-                (minpoly-monic hs))
-              at
-              (rw
-                (minpoly-IsIntegrallyClosed-eq-Field-fractions (FractionRing R) (FractionRing S) hs)
-                at this))
-            (Polynomial.degree-mod_by_monic-lt p (minpoly-monic hs)))
+  pub eval₂-minpoly_div_of_eval₂-eq-zero {μ} :
+      {T : Type μ} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃domT : IsDomain T⦄ ⦃dT : DecidableEq T⦄ {x : S}
+      {y : T} (σ : S →+* T)
+      (hy : Polynomial.eval₂ (RingHom.comp σ (algebra_map R S)) y (minpoly R x) ≡ 𝟘)
+      → Polynomial.eval₂ σ y (minpoly_div R x) ≡ (
+          if ⟦ σ ⟧ x ≡ᵖ y
+          then ⟦ σ ⟧ (Polynomial.aeval· x (Polynomial.derivative· (minpoly R x)))
+          else 𝟘)
+  eval₂-minpoly_div_of_eval₂-eq-zero {T} {x} {y} σ hy =
+      by_em (⟦ σ ⟧ x ≡ y)
+        (λ h.
+          rw (ite-eq_left (in_eq h) {α = T}, ← h, Polynomial.eval₂-hom σ x, eval-minpoly_div_self)
+            refl)
+        λ n.
+          rw (ite-eq_right λ e. n (out_eq e))
+            let h2 =
+                rw (← Polynomial.eval₂-map (algebra_map R S) σ y, ← minpoly_div_spec R {S = S} x,
+                    Polynomial.eval₂-mul {p = minpoly_div R x} σ y,
+                    Polynomial.eval₂-sub {R = S} {S = T} {p = 𝐗} {q = 𝐂 x} σ {x = y},
+                    Polynomial.eval₂-X σ y, Polynomial.eval₂-C {R = S} {S = T} σ y)
+                  at hy in
+              or_elim (mul-eq-zero.0 h2) (λ a. a) λ b. absurd (n (sym (sub-eq-zero.0 b)))
 
-    pub minpoly-IsIntegrallyClosed-dvd_iff :
-        {s : S} (hs : IsIntegral R s) (p : R [X]) → Polynomial.aeval· s p ≡ 𝟘 ↔ minpoly R s ∣ p
-    minpoly-IsIntegrallyClosed-dvd_iff {s} hs p = (minpoly-IsIntegrallyClosed-dvd hs,
-        λ hp. Polynomial.aeval-eq-zero_of_dvd-aeval-eq-zero hp (minpoly-aeval R s))
+  pub eval₂-minpoly_div_self {μ} :
+      {T : Type μ} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ ⦃domT : IsDomain T⦄
+      ⦃dT : DecidableEq T⦄ (x : S) (σ₁ σ₂ : S →ₐ⟨ R ⟩ T)
+      → Polynomial.eval₂ (RingHomClass.to_ring_hom σ₁) (⟦ σ₂ ⟧ x) (minpoly_div R x) ≡ (
+          if ⟦ σ₁ ⟧ x ≡ᵖ ⟦ σ₂ ⟧ x
+          then ⟦ σ₁ ⟧ (Polynomial.aeval· x (Polynomial.derivative· (minpoly R x)))
+          else 𝟘)
+  unfolding DFunLike.coe RingHomClass.to_ring_hom
+  eval₂-minpoly_div_self x σ₁ σ₂ = eval₂-minpoly_div_of_eval₂-eq-zero _ (
+      rw (AlgHom.comp-algebra_map σ₁, ← AlgHom.comp-algebra_map σ₂, ← Polynomial.eval₂-map,
+          Polynomial.eval₂-hom (RingHomClass.to_ring_hom σ₂) x, Polynomial.eval-map-algebra_map,
+          minpoly-aeval _)
+        (map-zero {M = S} σ₂))
 
-    pub minpoly-ker-eval : {s : S} (hs : IsIntegral R s)
-        → RingHom.ker· (Polynomial.aeval s).to_ring_hom ≡ Ideal.span ｛ minpoly R s ｝ˢ
-    unfolding DFunLike.coe
-    minpoly-ker-eval hs = Ideal.ext λ p.
-        Iff.trans RingHom.mem-ker
-          (Iff.trans (minpoly-IsIntegrallyClosed-dvd_iff hs p) (Iff.symm Ideal.mem-span-singleton))
-
-    -- If an element `x` is a root of a nonzero polynomial `p`, then the degree of `p` is at least
-    -- the degree of the minimal polynomial of `x`. See also `minpoly-degree-le_of_ne-zero` which
-    -- relaxes the assumptions on `S` in exchange for stronger assumptions on `R`.
-    pub minpoly-IsIntegrallyClosed-degree-le_of_ne-zero :
-        {s : S} {p : R [X]} (hp0 : p ≢ 𝟘) (hp : Polynomial.aeval· s p ≡ 𝟘)
-        → Polynomial.degree (minpoly R s) ≤ Polynomial.degree p
-    unfolding minpoly
-    minpoly-IsIntegrallyClosed-degree-le_of_ne-zero {s} hp0 hp =
-        by_em (¬ IsIntegral R s)
-          (λ hs. simp (dite-eq_right_of_eq-false (eq-false hs), Polynomial.degree-zero) bot-le)
-          λ hs.
-            rw (Polynomial.degree-eq-nat_degree (minpoly-ne-zero (simp not-not at hs)),
-                Polynomial.degree-eq-nat_degree hp0)
-              (Nat.cast-le.1 (
-                Polynomial.nat_degree-le_of_dvd
-                  ((minpoly-IsIntegrallyClosed-dvd_iff (simp not-not at hs) _).0 hp) hp0))
-
-    -- If `x` is a root of an irreducible polynomial `p`, then `x` is integral
-    -- iff the leading coefficient of `p` is a unit.
-    pub minpoly-IsIntegrallyClosed-IsIntegral-iff_IsUnit-leading_coeff :
-        {x : S} {p : R [X]} (hirr : Irreducible p) (hp : Polynomial.aeval· x p ≡ 𝟘)
-        → IsIntegral R x ↔ IsUnit (Polynomial.leading_coeff p)
-    unfolding DFunLike.coe IsUnitᵖ Polynomial.Monicᵖ Polynomial.leading_coeff_hom ◌∣ᵖ◌
-    minpoly-IsIntegrallyClosed-IsIntegral-iff_IsUnit-leading_coeff {x} {p} hirr hp =
-        (λ int_x. obtain (out_ex (minpoly-IsIntegrallyClosed-dvd int_x {p = p} hp)) λ p h.
-            rw (out_eq h, Polynomial.leading_coeff-mul, out_eq (minpoly-monic int_x),
-                one-mul (Polynomial.leading_coeff p))
-              (IsUnit.map {N = R} (Polynomial.leading_coeff_hom {R = R}) {x = p} (
-                IsUnit.fold (
-                  Or.resolve_left (dec (in_or (of_Irreducible-mul (rw (out_eq h) at hirr))))
-                    (minpoly-not-IsUnit R x)))),
-          λ is_unit.
-            simp (smul-smul {M = R} {α = S} _, IsUnit.val-inv-mul is_unit, one-smul R {α = S} _) at
-              (IsIntegral.smul (IsUnit.unit is_unit ⁻¹).val (IsIntegral.leading_coeff-smul p x hp)))
-
-pub mod IsIntegrallyClosed where
-  -- The minimal polynomial of an element `x` is uniquely characterized by its defining property: if
-  -- there is another monic polynomial of minimal degree that has `x` as a root, then this
-  -- polynomial is equal to the minimal polynomial of `x`. See also `minpoly-unique` which relaxes
-  -- the assumptions on `S` in exchange for stronger assumptions on `R`.
-  pub minpoly-unique {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄
-      ⦃tfRS : Module.IsTorsionFree R S⦄ {s : S} {P : R [X]} (hmo : Polynomial.Monic P)
-      (hP : Polynomial.aeval· s P ≡ 𝟘)
-      (Pmin : (Q : R [X])
-        → Polynomial.Monic Q
-        → Polynomial.aeval· s Q ≡ 𝟘
-        → Polynomial.degree P ≤ Polynomial.degree Q)
-      → P ≡ minpoly R s
-  unfolding Algebra.of_id DFunLike.coe IsIntegralᵖ Polynomial.aeval Polynomial.aeval_equiv
+  pub eval-minpoly_div_of_aeval-eq-zero :
+      ⦃domS : IsDomain S⦄ ⦃dS : DecidableEq S⦄ {x y : S}
+      (hy : Polynomial.aeval· y (minpoly R x) ≡ 𝟘)
+      → Polynomial.eval y (minpoly_div R x)
+        ≡ (if x ≡ᵖ y then Polynomial.aeval· x (Polynomial.derivative· (minpoly R x)) else 𝟘)
+  unfolding Algebra.of_id DFunLike.coe Polynomial.aeval Polynomial.aeval_equiv
       Polynomial.eval₂_alg_hom Polynomial.eval₂_ring_hom' RingHomClass.to_ring_hom
-  minpoly-unique {R} {S} {s} {P} hmo hP Pmin =
-      let hs : IsIntegral R s = RingHom.IsIntegralElem.fold (∣ (P, (hmo, hP)) ∣₁) in
-      sym (eq_of_sub-eq-zero (
-        Classical.by_contradiction λ hnz.
-          not-lt_of_ge
-            (minpoly-IsIntegrallyClosed-degree-le_of_ne-zero {s = s} hnz
-              (simp (Polynomial.aeval-sub, minpoly-aeval _, hP, sub_self {G = S} _)))
-            (Polynomial.degree-sub-lt_left
-              (le_antisymm (minpoly-min R s hmo hP)
-                (Pmin (minpoly R s) (minpoly-monic hs) (minpoly-aeval R s)))
-              (minpoly-ne-zero hs)
-              (rw (Polynomial.Monic.leading_coeff (minpoly-monic hs),
-                Polynomial.Monic.leading_coeff hmo)))))
+  eval-minpoly_div_of_aeval-eq-zero hy =
+      rw (Polynomial.eval-eq_1, eval₂-minpoly_div_of_eval₂-eq-zero _ hy)
+
+  pub coeff-minpoly_div-mem-adjoin :
+      (x : S) (i : ℕ) → ⟦ Polynomial.coeff (minpoly_div R x) ⟧ i ∈ Algebra.adjoin R ｛ x ｝ˢ
+  coeff-minpoly_div-mem-adjoin x i = Classical.by_contradiction λ H.
+      let this : (j : ℕ)
+          → ⟦ Polynomial.coeff (minpoly_div R x) ⟧ (i + j) ∉ Algebra.adjoin R ｛ x ｝ˢ =
+        elim [
+          | zero ↦ H
+          | suc (j → IH) ↦ λ H. IH (
+              rw (coeff-minpoly_div _) (
+                add-mem
+                  (Subalgebra.algebra_map-mem (Algebra.adjoin R ｛ x ｝ˢ)
+                    (⟦ Polynomial.coeff (minpoly R x) ⟧ (i + j + 1)))
+                  (mul-mem H (Algebra.self_mem-adjoin-singleton R x))))
+        ] in
+      this (Polynomial.nat_degree (minpoly_div R x) + 1) (
+        rw (Polynomial.coeff-eq-zero_of_nat_degree-lt (omega only nat_arith))
+          (zero-mem (Algebra.adjoin R ｛ x ｝ˢ)))
+
+  pub minpoly_div-ne-zero : {x : S} (hx : IsIntegral R x) ⦃ntS : Nontrivial S⦄ → minpoly_div R x ≢ 𝟘
+  minpoly_div-ne-zero {x} hx e =
+      Polynomial.Monic.ne-zero (Polynomial.Monic.map (algebra_map R S) (minpoly-monic hx))
+        (sym (sym (zero-mul _) ∙ rw e at (minpoly_div_spec R x)))
+
+  pub minpoly_div-Monic : {x : S} (hx : IsIntegral R x) → Polynomial.Monic (minpoly_div R x)
+  unfolding Polynomial.Monicᵖ
+  minpoly_div-Monic {x} hx =
+      Nontriviality.Subsingleton-or-Nontrivial_elim
+        (λ hs. Polynomial.Monic.of_Subsingleton ⦃ssR = hs⦄ (minpoly_div R x))
+        λ hn.
+          in_eq
+            let ne : Polynomial.leading_coeff (minpoly_div R x) * Polynomial.leading_coeff (𝐗 - 𝐂 x)
+                  ≢ 𝟘 =
+                λ e. minpoly_div-ne-zero hx ⦃ntS = hn⦄ (
+                  Polynomial.leading_coeff-eq-zero.0
+                    (rw (Polynomial.leading_coeff-X-sub-C x, mul-one) at e)) in
+              let t =
+                ap Polynomial.leading_coeff (minpoly_div_spec R x)
+                ∙ Polynomial.Monic.leading_coeff
+                    (Polynomial.Monic.map (algebra_map R S) (minpoly-monic hx)) in
+              rw (Polynomial.leading_coeff-mul' ne, Polynomial.leading_coeff-X-sub-C x, mul-one) at
+                t
+
+  pub nat_degree-minpoly_div-succ : {x : S} (hx : IsIntegral R x) ⦃ntS : Nontrivial S⦄
+      → Polynomial.nat_degree (minpoly_div R x) + 1 ≡ Polynomial.nat_degree (minpoly R x)
+  nat_degree-minpoly_div-succ {x} hx =
+      let ne : Polynomial.leading_coeff (minpoly_div R x) * Polynomial.leading_coeff (𝐗 - 𝐂 x) ≢ 𝟘 =
+        λ e. minpoly_div-ne-zero hx (
+          Polynomial.leading_coeff-eq-zero.0 (
+            rw (Polynomial.leading_coeff-X-sub-C x,
+                mul-one (Polynomial.leading_coeff (minpoly_div R x)))
+              at e)) in
+      rw (← Polynomial.Monic.nat_degree-map (minpoly-monic hx) (algebra_map R S),
+          ← minpoly_div_spec R x, Polynomial.nat_degree-mul' ne, Polynomial.nat_degree-sub-C,
+          Polynomial.nat_degree-X)
+        refl
+
+  pub nat_degree-minpoly_div-lt : {x : S} (hx : IsIntegral R x) ⦃ntS : Nontrivial S⦄
+      → Polynomial.nat_degree (minpoly_div R x) < Polynomial.nat_degree (minpoly R x)
+  nat_degree-minpoly_div-lt hx = rw (← nat_degree-minpoly_div-succ hx) (Nat.lt-succ_self _)
+
+pub minpoly_div-eq_of_IsIntegrallyClosed {ℓ κ μ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ (K : Type κ) ⦃cK : Coded K⦄ {S : Type μ} ⦃cS : Coded S⦄
+    ⦃rR : CommRing R⦄ ⦃fK : Field K⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {x : S}
+    (hx : IsIntegral R x) ⦃domR : IsDomain R⦄ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄
+    ⦃algRK : Algebra R K⦄ ⦃algKS : Algebra K S⦄ ⦃stR : IsScalarTower R K S⦄
+    ⦃frRK : IsFractionRing R K⦄
+    → minpoly_div R x ≡ minpoly_div K x
+unfolding minpoly_div
+minpoly_div-eq_of_IsIntegrallyClosed {R} K {S} {x} hx =
+    ap (λ p. Polynomial.div_by_monic p (𝐗 - 𝐂 x))
+      (ap (λ f. Polynomial.map f (minpoly R x)) (IsScalarTower.algebra_map-eq R K S)
+        ∙ sym (Polynomial.map-map (algebra_map R K) (algebra_map K S) (minpoly R x))
+        ∙ ap (Polynomial.map (algebra_map K S))
+            (sym (minpoly-IsIntegrallyClosed-eq-Field-fractions' K hx)))
+
+pub coeff-minpoly_div-sub-pow-mem-span {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+    ⦃algRS : Algebra R S⦄ {x : S} (hx : IsIntegral R x) {i : ℕ}
+    (hi : i ≤ Polynomial.nat_degree (minpoly_div R x))
+    → ⟦ Polynomial.coeff (minpoly_div R x) ⟧ (Polynomial.nat_degree (minpoly_div R x) - i) - x ^ i
+      ∈ Submodule.span R ((x ^◌) '' Set.Iio i)
+unfolding Nat.sub Polynomial.leading_coeff Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+coeff-minpoly_div-sub-pow-mem-span {R} {S} {x} hx {i = zero} hi =
+    subst (λ y. y ∈ Submodule.span R ((x ^◌) '' Set.Iio zero))
+      (sym (
+        ap (◌- (◌^◌ x zero)) (Polynomial.Monic.leading_coeff (minpoly_div-Monic hx))
+        ∙ ap (λ y. 𝟙 - y) (pow-zero x)
+        ∙ sub_self 𝟙))
+      (zero-mem _)
+coeff-minpoly_div-sub-pow-mem-span {R} {S} {x} hx {i = suc i} hi =
+    subst (λ y. y ∈ Submodule.span R ((x ^◌) '' Set.Iio (suc i)))
+      (sym (
+        ap (◌- (x ^ suc i)) (coeff-minpoly_div R x _)
+        ∙ add-sub_assoc _ _ _
+        ∙ ap₂ ◌+◌ (Algebra.algebra_map-eq-smul-one _) q))
+      (add-mem (Submodule.smul-mem _ _ one_mem) (
+        mem_of_le_of_mem {A = Submodule R S} {B = S} le (
+          Submodule.mul-mem-mul
+            (coeff-minpoly_div-sub-pow-mem-span hx (le_trans {α = ℕ} (Nat.le-succ i) hi))
+            (Submodule.mem-span-singleton_self x))))
+  where
+    k :
+        Polynomial.nat_degree (minpoly_div R x) - suc i + 1
+        ≡ Polynomial.nat_degree (minpoly_div R x) - i
+    k = omega nat_arith
+
+    q :
+        ⟦ Polynomial.coeff (minpoly_div R x) ⟧ (Polynomial.nat_degree (minpoly_div R x) - suc i + 1)
+            * x
+          - x ^ suc i
+        ≡ (⟦ Polynomial.coeff (minpoly_div R x) ⟧ (Polynomial.nat_degree (minpoly_div R x) - i)
+            - x ^ i)
+          * x
+    q = rw k (
+        ap
+          (◌-◌ (
+            ⟦ Polynomial.coeff (minpoly_div R x) ⟧ (Polynomial.nat_degree (minpoly_div R x) - i)
+            * x))
+          (pow-succ x i)
+        ∙ sym (sub-mul _ _ _))
+
+    mem1 : ◌∈◌ {α = S} 𝟙 ((x ^◌) '' Set.Iio (suc i))
+    mem1 = unfold Set in in_ex 0 (in_and (Set.mem-Iio.1 (Nat.zero-lt-succ i)) (in_eq (pow-zero x)))
+
+    one_mem : ◌∈◌ {α = S} 𝟙 (Submodule.span R ((x ^◌) '' Set.Iio (suc i)))
+    one_mem = SetLike.mem-coe.0 (Set.Subset.unfold Submodule.subset-span 𝟙 mem1)
+
+    le :
+        Submodule.span R ((x ^◌) '' Set.Iio i) * Submodule.span R ｛ x ｝ˢ
+        ≤ Submodule.span R ((x ^◌) '' Set.Iio (suc i))
+    le =
+        subst (λ T. T ≤ Submodule.span R ((x ^◌) '' Set.Iio (suc i)))
+          (sym (
+            Submodule.span-mul-span R _ _
+            ∙ ap (Submodule.span R)
+                (Set.mul-singleton ∙ Set.image-image (◌* x) (x ^◌) (Set.Iio i))))
+          (Submodule.span_mono (
+            Set.Subset.fold λ y hy.
+              unfold Set in
+              obtain (out_ex hy) λ j hj. in_ex (j + 1) (
+                in_and (Set.mem-Iio.1 (Nat.add-lt_of_lt-sub {b = 1} (Set.mem-Iio.0 (hj ⬝₀))))
+                  (in_eq (pow-succ x j ∙ out_eq (hj ⬝₁))))))
 
 mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-    ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄
-    ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ where
-  pub minpoly-IsIntegrallyClosed-unique_of_degree-le-degree-minpoly :
-      {s : S} {p : R [X]} (hmo : Polynomial.Monic p) (hp : Polynomial.aeval· s p ≡ 𝟘)
-      (pmin : Polynomial.degree p ≤ Polynomial.degree (minpoly R s))
-      → p ≡ minpoly R s
-  minpoly-IsIntegrallyClosed-unique_of_degree-le-degree-minpoly hmo hp pmin =
-      search (IsIntegrallyClosed.minpoly-unique, minpoly-min, le_trans)
+    ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {x : S} where
+  pub span-coeff-minpoly_div : (hx : IsIntegral R x)
+      → Submodule.span R (Set.range ⟦ Polynomial.coeff (minpoly_div R x) ⟧)
+        ≡ ⟦ Subalgebra.to_submodule {R = R} {A = S} ⟧ (Algebra.adjoin R ｛ x ｝ˢ)
+  unfolding DFunLike.coe Set.Iio Set.Unwrapᵖ Set.range SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+  span-coeff-minpoly_div hx = dec (
+      Nontriviality.Subsingleton-or-Nontrivial_elim
+        (λ a. (Unique.subsingleton ⦃uqα = Submodule.unique ⦃ssM = a⦄⦄).all_eq' _ _)
+        λ a.
+          in_eq
+            let c = ⟦ Polynomial.coeff (minpoly_div R x) ⟧ in
+              let M = Submodule.span R (Set.range c) in
+              let n = Polynomial.nat_degree (minpoly R x) in
+              let d = Polynomial.nat_degree (minpoly_div R x) in
+              let A = ⟦ Subalgebra.to_submodule ⦃algRA = algRS⦄ ⟧ (Algebra.adjoin R ｛ x ｝ˢ) in
+              le_antisymm
+                ((Submodule.span-le {p = A}).1 (
+                  dec (
+                    Set.Subset.fold λ a m. obtain (out_ex m) λ i h.
+                      subst (λ a. a ∈ ⟦ A ⟧) (out_eq h) (dec (coeff-minpoly_div-mem-adjoin x i)))))
+                (subst (λ T. T ≤ M)
+                  (Submodule.span-range-nat_degree-eq-adjoin (minpoly-monic hx) (minpoly-aeval R x))
+                  ((Submodule.span-le {p = M}).1 (
+                    subst (λ T. T ⊆ ⟦ M ⟧)
+                      (sym (
+                        Finset.coe-image ⦃dβ = classical_eq⦄
+                        ∙ ap (λ t. (x ^◌) '' t) (Finset.coe-range n)))
+                      (Set.image-subset_iff.1 (dec (
+                          Set.Subset.fold λ i.
+                            Nat.strong_rec_on
+                              {motive = λ i. i ∈ Set.Iio n → i ∈ (λ (e : ℕ). x ^ e) ⁻¹' ⟦ M ⟧} i
+                              λ i hi k.
+                                let h : c (d - i) ∈ M = dec (
+                                  Set.Subset.unfold Submodule.subset-span _
+                                    (Set.mem-range_self (d - i))) in
+                                (Submodule.sub-mem_iff_right M h).0 (
+                                  mem_of_le_of_mem {B = S}
+                                    {S = Submodule.span R ((x ^◌) '' Set.Iio i)}
+                                    {T = Submodule.span R
+                                      (Set.range (⟦◌⟧ (Polynomial.coeff (minpoly_div R x))))}
+                                    ((Submodule.span-le {p = M}).1 (
+                                      Set.image-subset_iff.1 (dec
+                                        (Set.Subset.fold λ j hj. hi j hj (lt_trans hj k)))))
+                                    (coeff-minpoly_div-sub-pow-mem-span hx (
+                                      via (rw (← nat_degree-minpoly_div-succ hx ⦃ntS = a⦄) at k)
+                                        (simp Nat.lt-succ_iffᵖ)))))))))))
 
-  pub minpoly-IsIntegrallyClosed-IsIntegral-iff_leading_coeff-dvd :
-      {s : S} {p : R [X]} (hp : Polynomial.aeval· s p ≡ 𝟘) (h₀ : p ≢ 𝟘)
-      (pmin : (q : R [X])
-        → Polynomial.Monic q
-        → Polynomial.aeval· s q ≡ 𝟘
-        → Polynomial.degree p ≤ Polynomial.degree q)
-      → IsIntegral R s ↔ 𝐂 (Polynomial.leading_coeff p) ∣ p
-  unfolding ◌∣ᵖ◌
-  minpoly-IsIntegrallyClosed-IsIntegral-iff_leading_coeff-dvd {s} {p} hp h₀ pmin =
-      (λ hI.
-          obtain (dec {P = ∃ λ q. p ≡ minpoly R s * q} (minpoly-IsIntegrallyClosed-dvd hI hp))
-            λ q hq.
-              let hm = minpoly-monic hI in
-              let hc = Polynomial.degree-le-zero_iff.0 (
-                WithBot.le_of_add-le-add_left (Polynomial.degree-ne-bot.1 (minpoly-ne-zero hI))
-                  (rw (add-zero, ← Polynomial.degree-mul, ← hq) (pmin _ hm (minpoly-aeval R s)))) in
-              let hl : Polynomial.leading_coeff p ≡ ⟦ Polynomial.coeff q ⟧ 0 =
-                rw (hq, Polynomial.leading_coeff-mul (minpoly R s) q,
-                    Polynomial.Monic.leading_coeff hm, one-mul)
-                  (ap Polynomial.leading_coeff hc ∙ Polynomial.leading_coeff-C _) in
-              in_ex (minpoly R s)
-                (in_eq (hq ∙ mul_comm _ _ ∙ ap (◌* minpoly R s) (hc ∙ ap (λ z. 𝐂 z) (sym hl)))),
-        λ h. obtain (dec {P = ∃ λ q. p ≡ 𝐂 (Polynomial.leading_coeff p) * q} h) λ q hq.
-          let a0 : Polynomial.leading_coeff p ≢ 𝟘 =
-            λ e. h₀ (Polynomial.leading_coeff-eq-zero.0 e) in
-          minpoly-ne-zero_iff.0 (
-            rw
-              (← IsIntegrallyClosed.minpoly-unique
-                (Polynomial.Monic.fold (
-                  (mul-eq_left₀ a0).0 (
-                    sym (
-                      ap Polynomial.leading_coeff hq
-                      ∙ Polynomial.leading_coeff-mul _ _
-                      ∙ ap (◌* Polynomial.leading_coeff q) (Polynomial.leading_coeff-C _)))))
-                (or_elim
-                  (zero-eq-mul.0 (
-                    sym hp
-                    ∙ ap (Polynomial.aeval· s) hq
-                    ∙ map-mul _ _ _
-                    ∙ ap (◌* Polynomial.aeval· s q) (Polynomial.aeval-C s _)))
-                  (λ e. absurd (a0 ((FaithfulSMul.algebra_map-eq-zero_iff R S).0 e))) λ e. e)
-                λ Q m a. rw (← Polynomial.degree-C-mul a0, ← hq) (pmin Q m a))
-              (right_ne-zero_of_mul {a = 𝐂 (Polynomial.leading_coeff p)} (rw (← hq) h₀))))
+  pub nat_degree-minpoly_div :
+      Polynomial.nat_degree (minpoly_div R x) ≡ Polynomial.nat_degree (minpoly R x) - 1
+  unfolding AddMonoidAlgebra.coeff_equiv Finset.empty Finset.fold Finset.max Finset.sup List.foldr
+      Multiset.fold Multiset.foldr Multiset.map Multiset.of_list Multiset.zero Nat.sub
+      Polynomial.degree Polynomial.nat_degree Polynomial.support WithBot.rec_bot_coe WithBot.unbot_d
+  nat_degree-minpoly_div = dec (
+      Nontriviality.Subsingleton-or-Nontrivial_elim
+        (λ a. in_eq (
+          rw (Polynomial.nat_degree_of_Subsingleton ⦃ssR = a⦄, minpoly-subsingleton R x ⦃ssB = a⦄,
+              Polynomial.nat_degree-one)
+            refl))
+        λ a.
+          by_em (IsIntegral R x)
+            (λ hx. in_eq (rw (← nat_degree-minpoly_div-succ hx ⦃ntS = a⦄) refl))
+            λ hx. in_eq (rw (minpoly_div-eq-zero hx, minpoly-eq-zero hx) refl))
 
-  pub minpoly-Prime-of_IsIntegrallyClosed : {x : S} (hx : IsIntegral R x) → Prime (minpoly R x)
-  minpoly-Prime-of_IsIntegrallyClosed {x} hx =
-      Prime.fold (Polynomial.Monic.ne-zero (minpoly-monic hx),
-        (λ hu. ne_of_lt (minpoly-degree-pos hx) (sym (Polynomial.degree-eq-zero_of_IsUnit hu)),
-        λ a b h. by_em (minpoly R x ∣ a) or_inl λ n. or_inr (
-          (minpoly-IsIntegrallyClosed-dvd_iff hx b).0 (
-            eq-zero_of_ne-zero_of_mul_left_eq-zero
-              (λ e. n ((minpoly-IsIntegrallyClosed-dvd_iff hx a).0 e))
-              (sym (Polynomial.aeval-mul x)
-                ∙ (minpoly-IsIntegrallyClosed-dvd_iff hx (a * b)).1 h)))))
+pub sum-smul-minpoly_div-eq-X-pow {ℓ κ μ} :
+    {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
+    ⦃algKL : Algebra K L⦄ (E : Type μ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algKE : Algebra K E⦄
+    ⦃acE : IsAlgClosed E⦄ ⦃fdKL : FiniteDimensional K L⦄ ⦃sepKL : Algebra.IsSeparable K L⦄ {x : L}
+    (hxL : Algebra.adjoin K ｛ x ｝ˢ ≡ ⊤) {r : ℕ} (hr : r < finrank K L)
+    → ∑◌ {M = E [X]} (λ (σ : L →ₐ⟨ K ⟩ E).
+      Polynomial.map
+        (RingHomClass.to_ring_hom σ)
+        ((x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x))) • minpoly_div K x))
+      ≡ 𝐗 ^ r
+sum-smul-minpoly_div-eq-X-pow {K} {L} E {x} hxL {r} hr = sub-eq-zero.0 (
+    Polynomial.eq-zero_of_nat_degree-lt-card_of_eval-eq-zero _ inj heval
+      (lt_of_le_of_lt (Polynomial.nat_degree-sub-le _ _) (max-lt h1 h2)))
+  where
+    inj : Injective λ (σ : L →ₐ⟨ K ⟩ E). ⟦ σ ⟧ x
+    inj = Injective.fold λ a b h.
+        AlgHom.ext_of_adjoin-eq-top hxL
+          (EqOn.fold λ y hy. subst (λ z. ⟦ a ⟧ z ≡ ⟦ b ⟧ z) (sym (Set.mem-singleton_iff.0 hy)) h)
 
-pub mod IsIntegrallyClosed where
-  pub minpoly-smul {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄ ⦃domS : IsDomain S⦄
-      ⦃tfRS : Module.IsTorsionFree R S⦄ {r : R} (hr : r ≢ 𝟘) {s : S} (hs : IsIntegral R s)
-      → minpoly R (r • s) ≡ Polynomial.scale_roots (minpoly R s) r
-  minpoly-smul {R} {S} {r} hr {s} hs =
-      Injective.unfold
-        (Polynomial.map-Injective _ (FaithfulSMul.algebra_map-Injective R (FractionRing R))) _ _
-        main
-    where
-      ha : ⟦ algebra_map R (FractionRing R) ⟧ r ≢ 𝟘
-      ha e = hr ((FaithfulSMul.algebra_map-eq-zero_iff R (FractionRing R)).0 e)
+    hco : (τ : L →ₐ⟨ K ⟩ E) (a : L) → ⟦ RingHomClass.to_ring_hom {α = L} {β = E} τ ⟧ a ≡ ⟦ τ ⟧ a
+    hco τ a = unfold DFunLike.coe RingHomClass.to_ring_hom in refl
 
-      lc : ⟦ algebra_map R (FractionRing R) ⟧ (Polynomial.leading_coeff (minpoly R s)) ≢ 𝟘
-      lc e = minpoly-ne-zero_iff.1 hs (
-          Polynomial.leading_coeff-eq-zero.0
-            ((FaithfulSMul.algebra_map-eq-zero_iff R (FractionRing R)).0 e))
+    hd : (τ : L →ₐ⟨ K ⟩ E) → ⟦ τ ⟧ (Polynomial.aeval· x (Polynomial.derivative· (minpoly K x))) ≢ 𝟘
+    hd τ h =
+        Polynomial.Separable.aeval-derivative-ne-zero
+          (unfold IsSeparableᵖ in Algebra.IsSeparable.is_separable K x) (minpoly-aeval K x)
+          ((map-eq-zero_iff (RingHomClass.to_ring_hom τ) (RingHom.injective _)).0 (hco τ _ ∙ h))
 
-      e0 : {c : FractionRing R} (hc : c ≢ 𝟘) (x : FractionRing S)
-          → Polynomial.aeval· x (
-              Polynomial.scale_roots
-                (minpoly (FractionRing R) (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x))
-                (c ⁻¹))
-            ≡ 𝟘
-      e0 {c} hc x =
-          subst
-            (λ y.
-              Polynomial.aeval· y (
-                Polynomial.scale_roots
-                  (minpoly (FractionRing R)
-                    (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x))
-                  (c ⁻¹))
-              ≡ 𝟘)
-            (ap (◌* (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x))
-                (map-inv₀ (algebra_map (FractionRing R) (FractionRing S)) c)
-              ∙ inv-mul_cancel_left₀
-                  (λ e. hc ((map-eq-zero (algebra_map (FractionRing R) (FractionRing S))).0 e)) x)
-            (Polynomial.scale_roots-aeval-eq-zero (
-              minpoly-aeval (FractionRing R)
-                (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x)))
+    hmain : (τ : L →ₐ⟨ K ⟩ E)
+        → ⟦ RingHomClass.to_ring_hom {α = L} {β = E} τ ⟧
+              (x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x)))
+            * ⟦ τ ⟧ (Polynomial.aeval· x (Polynomial.derivative· (minpoly K x)))
+          ≡ ⟦ τ ⟧ (x ^ r)
+    hmain τ =
+        ap (◌* ⟦ τ ⟧ (Polynomial.aeval· x (Polynomial.derivative· (minpoly K x)))) (
+          hco τ (x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x)))
+          ∙ map-div₀ τ (x ^ r) (Polynomial.aeval· x (Polynomial.derivative· (minpoly K x))))
+        ∙ div-mul_cancel₀ _ (hd τ)
 
-      d2 : {c : FractionRing R} (hc : c ≢ 𝟘) (x : FractionRing S)
-          → Polynomial.scale_roots (minpoly (FractionRing R) x) c
-            ∣ minpoly (FractionRing R) (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x)
-      d2 {c} hc x =
-          (Polynomial.scale_roots-dvd_iff _ _ (IsUnit.mk0 (c ⁻¹) λ e. hc (inv-eq-zero.0 e))).0 (
-            subst
-              (λ p.
-                p ∣ Polynomial.scale_roots
-                  (minpoly (FractionRing R)
-                    (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x))
-                  (c ⁻¹))
-              (sym (
-                sym (Polynomial.scale_roots-mul (minpoly (FractionRing R) x) c (c ⁻¹))
-                ∙ ap (Polynomial.scale_roots (minpoly (FractionRing R) x)) (mul-inv_cancel₀ hc)
-                ∙ Polynomial.scale_roots-one (minpoly (FractionRing R) x)))
-              (minpoly-dvd (FractionRing R) x (e0 hc x)))
+    hterm : ⦃dA : DecidableEq (L →ₐ⟨ K ⟩ E)⦄ (σ τ : L →ₐ⟨ K ⟩ E)
+        → Polynomial.eval (⟦ σ ⟧ x) (
+            Polynomial.map (RingHomClass.to_ring_hom τ) (
+              (x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x)))
+              • minpoly_div K x))
+          ≡ (if τ ≡ᵖ σ then ⟦ τ ⟧ (x ^ r) else 𝟘)
+    hterm σ τ =
+        let instance dE = classical_eq {α = E} in
+        ap (Polynomial.eval (⟦ σ ⟧ x)) (
+          Polynomial.map-smul (RingHomClass.to_ring_hom τ)
+            (x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x))))
+        ∙ Polynomial.eval-smul {S = E} _ _ (⟦ σ ⟧ x)
+        ∙ ap
+            (λ q.
+              ⟦ RingHomClass.to_ring_hom {α = L} {β = E} τ ⟧
+                (x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x)))
+              * q)
+            (Polynomial.eval-map (RingHomClass.to_ring_hom τ) (⟦ σ ⟧ x)
+              ∙ eval₂-minpoly_div_self x τ σ)
+        ∙ mul-ite (⟦ τ ⟧ x ≡ᵖ ⟦ σ ⟧ x)
+            (⟦ RingHomClass.to_ring_hom {α = L} {β = E} τ ⟧
+              (x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x))))
+            (⟦ τ ⟧ (Polynomial.aeval· x (Polynomial.derivative· (minpoly K x)))) 𝟘
+        ∙ ite_congr
+            (propext (λ e. in_eq (Injective.unfold inj _ _ (out_eq e)),
+              λ e. in_eq (ap (λ s. ⟦ s ⟧ x) (out_eq e))))
+            (λ _. hmain τ) λ _. mul-zero _
 
-      key :
-          {c : FractionRing R} (hc : c ≢ 𝟘) {x : FractionRing S}
-          (hx : IsIntegral (FractionRing R) x)
-          → minpoly (FractionRing R) (⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ c * x)
-            ≡ Polynomial.scale_roots (minpoly (FractionRing R) x) c
-      key {c} hc {x} hx =
-          Polynomial.eq_of_Monic_of_Associated
-            (minpoly-monic (IsIntegral.mul is_integral-algebra_map hx))
-            ((Polynomial.Monic.scale_roots_iff c).1 (minpoly-monic hx))
-            (Associated.of_dvd-dvd
-              (minpoly-dvd (FractionRing R) _
-                (Polynomial.scale_roots-aeval-eq-zero (minpoly-aeval (FractionRing R) x)))
-              (d2 hc x))
+    heval : (σ : L →ₐ⟨ K ⟩ E)
+        → Polynomial.eval (⟦ σ ⟧ x) (
+            ∑◌ (λ (σ : L →ₐ⟨ K ⟩ E). Polynomial.map (RingHomClass.to_ring_hom σ) (
+              (x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x)))
+              • minpoly_div K x))
+            - 𝐗 ^ r)
+          ≡ 𝟘
+    heval σ =
+        let instance dA = classical_eq {α = L →ₐ⟨ K ⟩ E} in
+        let ep : if◌then◌else◌ (σ ∈ᵖ Finset.univ) ⦃dc = Finset.decidable_mem σ Finset.univ⦄
+              (⟦ σ ⟧ (x ^ r)) 𝟘
+            ≡ ⟦ σ ⟧ (x ^ r) =
+          ite-eq_left {h = Finset.decidable_mem σ Finset.univ} (Finset.mem-univ σ) in
+        Polynomial.eval-sub _ _ _
+        ∙ sub-eq-zero.1 (
+            Polynomial.eval-finset_sum _ _ _
+            ∙ Finset.sum_congr refl (λ τ _. hterm σ τ)
+            ∙ Finset.sum-ite-eq' Finset.univ σ (λ τ. ⟦ τ ⟧ (x ^ r))
+            ∙ ep
+            ∙ map-pow σ x r
+            ∙ sym (Polynomial.eval-X-pow r))
 
-      int_k : IsIntegral (FractionRing R) (⟦ algebra_map S (FractionRing S) ⟧ s)
-      int_k = IsIntegral.tower_top (IsIntegral.algebra_map hs)
+    h1 :
+        Polynomial.nat_degree (
+          ∑◌ {M = E [X]} λ (σ : L →ₐ⟨ K ⟩ E). Polynomial.map (RingHomClass.to_ring_hom σ) (
+            (x ^ r / Polynomial.aeval· x (Polynomial.derivative· (minpoly K x))) • minpoly_div K x))
+        < Fintype.card (L →ₐ⟨ K ⟩ E)
+    h1 = lt_of_le_of_lt (Polynomial.nat_degree-sum-le _ _) (
+        (Finset.fold-max-lt _).1 (subst (λ n. 0 < n) (sym (AlgHom.card K L E)) Module.finrank-pos,
+          λ σ _.
+            lt_of_le_of_lt
+              (le_trans Polynomial.nat_degree-map-le (Polynomial.nat_degree-smul-le {S = L} _ _))
+              (lt_of_lt_of_le (nat_degree-minpoly_div-lt (Algebra.IsIntegral.is_integral x)) (
+                subst (λ n. Polynomial.nat_degree (minpoly K x) ≤ n) (sym (AlgHom.card K L E))
+                  (minpoly-nat_degree-le x)))))
 
-      step :
-          ⟦ algebra_map S (FractionRing S) ⟧ (r • s)
-          ≡ ⟦ algebra_map (FractionRing R) (FractionRing S) ⟧ (⟦ algebra_map R (FractionRing R) ⟧ r)
-            * ⟦ algebra_map S (FractionRing S) ⟧ s
-      step =
-          ap (λ y. ⟦ algebra_map S (FractionRing S) ⟧ y) (Algebra.smul_def r s)
-          ∙ map-mul (algebra_map S (FractionRing S)) _ _
-          ∙ ap (◌* ⟦ algebra_map S (FractionRing S) ⟧ s) (
-              sym (IsScalarTower.algebra_map_apply R S (FractionRing S) r)
-              ∙ IsScalarTower.algebra_map_apply R (FractionRing R) (FractionRing S) r)
-
-      main :
-          Polynomial.map (algebra_map R (FractionRing R)) (minpoly R (r • s))
-          ≡ Polynomial.map (algebra_map R (FractionRing R)) (Polynomial.scale_roots (minpoly R s) r)
-      main =
-          sym (
-            minpoly-IsIntegrallyClosed-eq-Field-fractions (FractionRing R) (FractionRing S)
-              (IsIntegral.smul r hs))
-          ∙ ap (minpoly (FractionRing R)) step
-          ∙ key ha int_k
-          ∙ ap (λ p. Polynomial.scale_roots p (⟦ algebra_map R (FractionRing R) ⟧ r))
-              (minpoly-IsIntegrallyClosed-eq-Field-fractions (FractionRing R) (FractionRing S) hs)
-          ∙ sym (Polynomial.map-scale_roots _ _ _ lc)
-
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-    ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄
-    ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} (hx : IsIntegral R x) where
-  pub minpoly-ToAdjoin-injective : Injective ⟦ AdjoinRoot.Minpoly.to_adjoin R x ⟧
-  minpoly-ToAdjoin-injective =
-      (Injective.iff_map-eq-zero (AdjoinRoot.Minpoly.to_adjoin R x)).1 λ P₁ hP₁.
-        obtain (Surjective.unfold AdjoinRoot.mk-Surjective P₁) λ P e. rw (← e) (
-          AdjoinRoot.mk-eq-zero.1
-            ((minpoly-IsIntegrallyClosed-dvd_iff hx P).0 (key P (grind only (e, hP₁)))))
-    where
-      eqn : (P : R [X])
-          → ⟦ AdjoinRoot.Minpoly.to_adjoin R x ⟧ (⟦ AdjoinRoot.mk (minpoly R x) ⟧ P)
-            ≡ Polynomial.aeval· (x, Algebra.self_mem-adjoin-singleton R x) P
-      eqn P =
-          unfold AdjoinRoot.Minpoly.to_adjoin AdjoinRoot.lift AdjoinRoot.lift_alg_hom AdjoinRoot.mk
-            DFunLike.coe Ideal.Quotient.lift Ideal.Quotient.mk Polynomial.aeval
-            Polynomial.aeval_equiv Polynomial.eval₂_add_monoid_hom Polynomial.eval₂_alg_hom
-            Polynomial.eval₂_ring_hom Polynomial.eval₂_ring_hom' Quotient Quotient.lift_on'
-            Quotient.mk QuotientAddGroup.lift RingHomClass.to_ring_hom Submodule.Quotient.mk in
-          refl
-
-      key : (P : R [X])
-          → ⟦ AdjoinRoot.Minpoly.to_adjoin R x ⟧ (⟦ AdjoinRoot.mk (minpoly R x) ⟧ P) ≡ 𝟘
-          → Polynomial.aeval· x P ≡ 𝟘
-      key P h =
-          sym (Polynomial.coe-aeval-mk_apply x (Algebra.self_mem-adjoin-singleton R x))
-          ∙ (Subalgebra.coe-eq-zero (Algebra.adjoin R ｛ x ｝ˢ)).1 (sym (eqn P) ∙ h)
-
-  -- The algebra isomorphism `AdjoinRoot (minpoly R x) ≃ₐ⟨ R ⟩ adjoin R x`
-  unfoldable pub minpoly-equiv_adjoin : AdjoinRoot (minpoly R x) ≃ₐ⟨ R ⟩ ↥ (Algebra.adjoin R ｛ x ｝ˢ)
-  unfolding Bijectiveᵖ
-  minpoly-equiv_adjoin =
-      AlgEquiv.of_bijective (AdjoinRoot.Minpoly.to_adjoin R x)
-        (in_and minpoly-ToAdjoin-injective (AdjoinRoot.Minpoly.to_adjoin-surjective R x))
-
-  pub minpoly-equiv_adjoin-to_alg_hom :
-      AlgEquiv.to_alg_hom minpoly-equiv_adjoin ≡ AdjoinRoot.Minpoly.to_adjoin R x
-  unfolding AlgEquiv.of_bijective AlgEquiv.to_alg_hom DFunLike.coe RingEquiv.of_bijective
-      RingHomClass.to_ring_hom minpoly-equiv_adjoin
-  minpoly-equiv_adjoin-to_alg_hom = refl
-
-  pub minpoly-coe-equiv_adjoin : ⟦ minpoly-equiv_adjoin ⟧ ≡ ⟦ AdjoinRoot.Minpoly.to_adjoin R x ⟧
-  unfolding AlgEquiv.of_bijective DFunLike.coe RingEquiv.of_bijective RingHomClass.to_ring_hom
-      minpoly-equiv_adjoin
-  minpoly-coe-equiv_adjoin = refl
-
-pub mod Algebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-      ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄
-      ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} (hx : IsIntegral R x) where
-    -- The `PowerBasis` of `adjoin R ｛ x ｝` given by `x`. See `Algebra.adjoin-power_basis` for a
-    -- version over a field.
-    unfoldable pub adjoin-power_basis' : PowerBasis R (↥ (adjoin R ｛ x ｝ˢ))
-    adjoin-power_basis' =
-        PowerBasis.map (AdjoinRoot.power_basis' (minpoly-monic hx)) (minpoly-equiv_adjoin hx)
-
-    pub adjoin-power_basis'-dim : adjoin-power_basis'.dim ≡ Polynomial.nat_degree (minpoly R x)
-    unfolding AdjoinRoot.power_basis' adjoin-power_basis' Polynomial.nat_degree PowerBasis.map
-        WithBot.rec_bot_coe WithBot.unbot_d
-    adjoin-power_basis'-dim = refl
-
-    pub adjoin-power_basis'-eq_1 :
-        adjoin-power_basis' ≡ PowerBasis.map
-          (AdjoinRoot.power_basis' (minpoly-monic hx))
-          (minpoly-equiv_adjoin hx)
-    unfolding adjoin-power_basis'
-    adjoin-power_basis'-eq_1 = refl
-
-    pub adjoin-power_basis'-gen : (adjoin-power_basis').gen ≡ (x,
-        unfold ◌≤ᵖ◌ in
-          ↔_mp SetLike.mem-coe (Set.Subset.unfold subset-adjoin x (Set.mem-singleton x)))
-    unfolding AdjoinRoot.Minpoly.to_adjoin adjoin-power_basis' DFunLike.coe Polynomial.aeval
-        Polynomial.aeval_equiv Polynomial.eval₂_alg_hom Polynomial.eval₂_ring_hom'
-        minpoly-equiv_adjoin
-    adjoin-power_basis'-gen =
-        let y : ↥ (adjoin R ｛ x ｝ˢ) = (x, self_mem-adjoin-singleton R x) in
-        PowerBasis.map-gen (AdjoinRoot.power_basis' (minpoly-monic hx)) (minpoly-equiv_adjoin hx)
-        ∙ ap (λ z. ⟦ minpoly-equiv_adjoin hx ⟧ z) (AdjoinRoot.power_basis'-gen (minpoly-monic hx))
-        ∙ AlgEquiv.of_bijective_apply (AdjoinRoot.Minpoly.to_adjoin R x)
-            (in_and (minpoly-ToAdjoin-injective hx) (AdjoinRoot.Minpoly.to_adjoin-surjective R x))
-            (AdjoinRoot.root (minpoly R x))
-        ∙ AdjoinRoot.lift_alg_hom-root (minpoly R x) (of_id R _) y (
-            in_eq (
-              (Subalgebra.coe-eq-zero (adjoin R ｛ x ｝ˢ)).0
-                (Polynomial.aeval-Subalgebra-coe (minpoly R x) _ y ∙ minpoly-aeval R x)))
-
-pub mod PowerBasis where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-      ⦃rS : CommRing S⦄ ⦃domR : IsDomain R⦄ ⦃algRS : Algebra R S⦄ ⦃icR : IsIntegrallyClosed R⦄
-      ⦃domS : IsDomain S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄ {x : S} (hx : IsIntegral R x)
-      (hx' : Algebra.adjoin R ｛ x ｝ˢ ≐ ⊤) where
-    -- If `x` generates `S` over `R` and is integral over `R`, then it defines a power basis.
-    -- See `PowerBasis.of_adjoin_eq_top` for a version over a field.
-    unfoldable pub of_adjoin_eq_top' : PowerBasis R S
-    of_adjoin_eq_top' = map (Algebra.adjoin-power_basis' hx) (
-        AlgEquiv.trans (Subalgebra.equiv_of_eq (Algebra.adjoin R ｛ x ｝ˢ) ⊤ hx')
-          Subalgebra.top_equiv)
-
-    pub of_adjoin_eq_top'-dim : of_adjoin_eq_top'.dim ≡ Polynomial.nat_degree (minpoly R x)
-    unfolding AdjoinRoot.power_basis' Algebra.adjoin-power_basis' Polynomial.degree
-        Polynomial.nat_degree of_adjoin_eq_top' map WithBot.rec_bot_coe WithBot.unbot_d
-    of_adjoin_eq_top'-dim = refl
-
-    pub of_adjoin_eq_top'-gen : of_adjoin_eq_top'.gen ≡ x
-    unfolding AlgEquiv.trans DFunLike.coe Equiv.trans MulEquiv.trans of_adjoin_eq_top'
-        RingEquiv.trans
-    of_adjoin_eq_top'-gen =
-        map-gen _ _
-        ∙ Subalgebra.top_equiv_apply _
-        ∙ ap (λ y. y.0) (Subalgebra.equiv_of_eq_apply _ _ hx' _)
-        ∙ ap (λ y. y.0) (Algebra.adjoin-power_basis'-gen hx)
-
-mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ where
-  instance abbrev pub minpoly-algebra_subtype_mem :
-      (A : Subring K) → Algebra (↥ A) (↥ (integral_closure (↥ A) L))
-  minpoly-algebra_subtype_mem A = Subalgebra.algebra (integral_closure (↥ A) L)
-
-  instance abbrev pub minpoly-has_smul_subtype_mem :
-      (A : Subring K) → SMul (↥ A) (↥ (integral_closure (↥ A) L))
-  minpoly-has_smul_subtype_mem A = Algebra-to_smul
-
-  instance pub minpoly-is_scalar_tower_subtype_mem :
-      (A : Subring K) → IsScalarTower (↥ A) (↥ (integral_closure (↥ A) L)) L
-  minpoly-is_scalar_tower_subtype_mem A =
-      IsScalarTower.subalgebra' (↥ A) L L (integral_closure (↥ A) L)
-
-  -- The minimal polynomial of `x : L` over `K` agrees with its minimal polynomial over the
-  -- integrally closed subring `A`.
-  pub minpoly-of_subring :
-      (A : Subring K) ⦃icKA : IsIntegrallyClosed (↥ A)⦄ ⦃frKA : IsFractionRing (↥ A) K⦄
-      (x : ↥ (integral_closure (↥ A) L))
-      → Polynomial.map (algebra_map (↥ A) K) (minpoly (↥ A) x) ≡ minpoly K x.0
-  unfolding DFunLike.coe SetLike.coe Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
-  minpoly-of_subring A ⦃frKA⦄ x =
-      let l'' = Subring.to_comm_ring A in
-      let l₄ = minpoly-algebra_subtype_mem A in
-      let l₅ = minpoly-is_scalar_tower_subtype_mem A in
-      let l₆ = Algebra.of_subsemiring A in
-      let int_closure = integral_closure (↥ A) L ⦃rR = l''⦄ ⦃algRA = l₆⦄ in
-      let closure_ring = Subalgebra.to_comm_ring ⦃rR = l''⦄ ⦃algRA = _⦄ int_closure in
-      sym (
-        minpoly-IsIntegrallyClosed-eq-Field-fractions ⦃rR = _⦄ ⦃rS = closure_ring⦄ ⦃algRS = _⦄ K L
-          ⦃algRK = _⦄ ⦃algRL = l₆⦄ ⦃algSL = Subalgebra.to_algebra ⦃sR = _⦄ ⦃algRA = _⦄ int_closure⦄
-          ⦃stR = Submonoid.is_scalar_tower_subtype_mem A⦄ ⦃stR' = l₅⦄
-          ⦃domS = Subtype.is_domain ⦃rR = l''⦄ ⦃algRS = l₆⦄⦄ ⦃frRK = frKA⦄
-          (IsIntegralClosure.is_integral (↥ A) L ⦃rR = _⦄ ⦃rA = closure_ring⦄ ⦃algRB = _⦄
-            ⦃algAB = _⦄ ⦃icA = integral_closure-is_integral_closure (↥ A) L ⦃rR = l''⦄ ⦃algRA = l₆⦄⦄
-            ⦃algRA = l₄⦄ ⦃stR = l₅⦄ x))
-
--- ── rulesets
-pub ruleset simps = (minpoly-equiv_adjoin-to_alg_hom, Algebra.adjoin-power_basis'-gen,
-    PowerBasis.of_adjoin_eq_top'-gen, minpoly-coe-equiv_adjoin, PowerBasis.of_adjoin_eq_top'-dim,
-    Algebra.adjoin-power_basis'-dim)
+    h2 : Polynomial.nat_degree (𝐗 {R = E} ^ r) < Fintype.card (L →ₐ⟨ K ⟩ E)
+    h2 =
+        subst (λ n. Polynomial.nat_degree (𝐗 {R = E} ^ r) < n) (sym (AlgHom.card K L E))
+          (subst (λ m. m < finrank K L)
+            (sym (Polynomial.nat_degree-pow 𝐗 r ∙ ap (r *◌) Polynomial.nat_degree-X ∙ mul-one r))
+            hr)

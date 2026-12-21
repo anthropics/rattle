@@ -1,523 +1,462 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! How the arena keeps a term. A slot owns a share of each slot and each text that it mentions.
+//! Goals as text, for their author. Nothing reads it back.
 
-ghost { from Rattle.proof_terms.specs.Internal.Keys use same_keys };
-ghost { from RattleLemmas.Tests use ◌==◌ };
+mod futures;
+pub(crate) mod known;
+mod locks;
 
-use std::marker::Model;
-use crate::certificate::known::Entry;
-use crate::terms::expr::{Binder, Braces, Expr, Field, Hole, Node};
-use crate::terms::repeats::Extent;
-use crate::terms::rows::{Key, mix};
-use base::{ItemId, ItemPath};
-use std::sync::Arc;
-use types::Level;
+use crate::builder::Builder;
+use crate::handles::{Point, Statement};
+use crate::items::Callable;
+use crate::terms::expr::{Braces, Expr, Field, Node, Word};
+use crate::terms::refusals::Flaw;
+use crate::terms::text::Piece::{Atom, Fixed, Term, Words};
+use crate::terms::text::futures::is_opaque_method;
+use crate::terms::text::known::Printed;
+use crate::walks::Pending;
+use crate::{Goal, Unsupported};
 
-/// What a `Word` points to.
-#[derive(Clone, Drop)]
-pub(crate) struct Spelled {
-    number: u32,
-    text: Arc<String>,
-}
+const REORDERED_LOCK: &str = "  -- a join found no common order for this guard and another
+  -- assign the guards in the same order on each branch, and put a branch that takes both first
+";
 
-impl PartialEq for Spelled {
-    ghost eq = { λ a b. a.number == b.number };
+const EARLY_INVARIANT: &str = "  -- a join or a loop's head can't leave this invariant broken
+  -- if it is mended only later, borrow the element or the variant's fields before the branch or the loop
+";
 
-    ghost laws = { same_keys λ (it : Self). it.number };
+const NARROW_WORDS: &str =
+    "  -- a `usize` may have 32 bits here, unless the crate has #![targets(\"x86_64-linux\")]\n";
 
-    #[total]
-    fn eq(&self, other: &Self) -> bool {
-        self.number == other.number
-    }
-}
+const INFIX: [(&str, &str); 23] = [
+    ("Either", "⊎"),
+    ("Both", "×"),
+    ("Besides", "×"),
+    ("Entails", "→"),
+    ("Less", "<"),
+    ("NaturalLess", "<"),
+    ("NaturalAtMost", "≤"),
+    ("IntegerLess", "<ℤ"),
+    ("IntegerAtMost", "≤ℤ"),
+    ("natural_add", "+"),
+    ("natural_sub", "-"),
+    ("natural_mul", "*"),
+    ("natural_div", "/"),
+    ("natural_rem", "%"),
+    ("natural_power", "^"),
+    ("integer_add", "+ℤ"),
+    ("integer_sub", "-ℤ"),
+    ("integer_mul", "*ℤ"),
+    ("integer_div", "/ℤ"),
+    ("integer_rem", "%ℤ"),
+    ("boolean_and", "&&"),
+    ("boolean_or", "||"),
+    ("cons", "∷"),
+];
 
-impl Spelled {
-    pub(super) fn new(number: u32, text: &str) -> Self {
-        Spelled {
-            number,
-            text: Arc::new(String::from(text)),
-        }
-    }
+/// What an author calls each of these.
+const SPELLINGS: [(&str, &str); 20] = [
+    ("Trivial", "⊤"),
+    ("Never", "⊥"),
+    ("Empty", "⊥"),
+    ("Natural", "ℕ"),
+    ("Integer", "ℤ"),
+    ("Boolean", "Bool"),
+    ("ListOf", "List"),
+    ("empty_list", "[]"),
+    ("list_length", "length"),
+    ("list_with", "set"),
+    ("negation", "not"),
+    ("boolean_eq", "beq"),
+    ("integer_of_natural", "pos"),
+    ("integer_neg", "neg_ℤ"),
+    ("natural_eq", "eqb"),
+    ("natural_lt", "ltb"),
+    ("natural_le", "leb"),
+    ("natural_and", "bit_and"),
+    ("natural_or", "bit_or"),
+    ("natural_xor", "bit_xor"),
+];
 
-    pub(crate) fn number(&self) -> u32 {
-        self.number
-    }
-
-    pub(crate) fn as_str(&self) -> &str {
-        self.text.as_str()
-    }
-}
-
-impl Key<Spelled> for &str {
-    fn hash(&self) -> u64 {
-        let mut hash = 0;
-        for byte in self.as_bytes() {
-            hash = mix(hash, *byte as u64);
-        }
-        hash
-    }
-
-    fn is_of(&self, row: &Spelled) -> bool {
-        *self == row.as_str()
-    }
-}
-
-/// What a `ModuleRef` points to.
-#[derive(Clone, Drop)]
-pub(crate) struct Module {
-    id: u64,
-    path: Arc<ItemPath>,
-}
-
-impl PartialEq for Module {
-    ghost eq = { λ a b. a.id == b.id };
-
-    ghost laws = { same_keys λ (it : Self). it.id };
-
-    #[total]
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-    }
-}
-
-impl Module {
-    pub(super) fn new(path: &ItemPath) -> Self {
-        Module {
-            id: path.id().to_bits(),
-            path: Arc::new(path.clone()),
-        }
-    }
-
-    pub(super) fn path(&self) -> &ItemPath {
-        &self.path
-    }
-}
-
-impl Key<Module> for ItemId {
-    fn hash(&self) -> u64 {
-        mix(0, self.to_bits())
-    }
-
-    fn is_of(&self, row: &Module) -> bool {
-        self.to_bits() == row.id
-    }
-}
-
-/// What a `LevelList` points to.
-#[derive(Clone, Drop)]
-pub(crate) struct Listed {
-    number: u32,
-    levels: Arc<Vec<Level>>,
-}
-
-impl PartialEq for Listed {
-    ghost eq = { λ a b. a.number == b.number };
-
-    ghost laws = { same_keys λ (it : Self). it.number };
-
-    #[total]
-    fn eq(&self, other: &Self) -> bool {
-        self.number == other.number
-    }
-}
-
-impl Listed {
-    pub(super) fn new(number: u32, levels: &[Level]) -> Self {
-        Listed {
-            number,
-            levels: Arc::new(levels.to_vec()),
-        }
-    }
-
-    pub(crate) fn as_slice(&self) -> &[Level] {
-        self.levels.as_slice()
-    }
-}
-
-impl Key<Listed> for &[Level] {
-    fn hash(&self) -> u64 {
-        let mut hash = 0;
-        for level in self.iter() {
-            hash = mix(hash, 1 + level.constant() as u64);
-        }
-        hash
-    }
-
-    fn is_of(&self, row: &Listed) -> bool {
-        *self == row.as_slice()
-    }
-}
-
-/// A `Binder`.
 #[derive(Drop)]
-struct Named {
-    name: Spelled,
-    number: u32,
+enum Piece<'a> {
+    Fixed(&'static str),
+    Words(String),
+    Term(Expr<'a>),
+    /// A term in brackets, if it needs them.
+    Atom(Expr<'a>),
 }
 
-impl Named {
-    fn new(binder: Binder<'_>) -> Self {
-        Named {
-            name: Spelled::clone(binder.name),
-            number: binder.number,
+fn spelled(name: &str) -> &str {
+    for (cited, written) in SPELLINGS {
+        if cited == name {
+            return written;
         }
     }
+    name
+}
 
-    fn binder(&self) -> Binder<'_> {
-        Binder {
-            name: &self.name,
-            number: self.number,
+impl<'a> Builder<'a> {
+    pub(crate) fn given_text(&self) -> String {
+        let (x, mut text) = (self.exprs, self.closures_text());
+        for (name, ty) in &self.asked.givens {
+            text.push_str(&format!(
+                "given {} : {}\n",
+                x.text(name.name),
+                self.text(*ty)
+            ));
         }
-    }
-}
-
-/// What an `Expr` points to. Equal terms have the same number.
-#[derive(Clone, Drop)]
-pub(crate) struct Part {
-    pub(super) number: u32,
-    pub(super) extent: Extent,
-    slot: Arc<Slot>,
-}
-
-impl PartialEq for Part {
-    ghost eq = { λ a b. a.number == b.number };
-
-    ghost laws = { same_keys λ (it : Self). it.number };
-
-    #[total]
-    fn eq(&self, other: &Self) -> bool {
-        self.number == other.number
-    }
-}
-
-impl Part {
-    pub(super) fn new(number: u32, node: Node<'_>) -> Self {
-        Part {
-            number,
-            extent: Extent::of(node),
-            slot: Arc::new(Slot::Of(Stored::new(node))),
+        for &(name, record) in &self.asked.given_records {
+            text.push_str(&format!("  -- {} is {}\n", self.text(name), self.text(record)));
         }
-    }
-
-    pub(crate) fn number(&self) -> u32 {
-        self.number
-    }
-
-    pub(super) fn node(&self) -> Node<'_> {
-        self.slot.node()
-    }
-}
-
-/// A derived drop would overflow the stack on a deeply nested term. It is an enum so that a contract
-/// can name the fields of `Part`.
-enum Slot {
-    Of(Stored),
-}
-
-/// A `Node`.
-#[derive(Drop)]
-enum Stored {
-    Global(Module, Spelled),
-    GlobalAt(Module, Spelled, Listed),
-    UniverseAt(Level),
-    LevelNumber(Level),
-    Number(u64),
-    WideNumber(types::WideBits),
-    Universe(u32),
-    UniverseAboveLevel(u32),
-    UniverseOfBody,
-    OwnUniverse,
-    UniverseAboveBothLevels,
-    Bound(Named),
-    Apply(Part, Part),
-    Lambda(Named, Part),
-    Pi(Named, Part, Part),
-    InstancePi(Named, Part, Part),
-    Pair(Part, Part),
-    Project(Part, Spelled),
-    EmptyRecord(Braces),
-    Record(Braces, Named, Part, Part),
-    Opened(Part),
-    Cases(Module, Part),
-    Let(Named, Part, Part),
-    LetInstance(Part, Part),
-    Snippet(Spelled, u32, u32, Spelled),
-    Given(Named, Part, Part),
-    Hole(Hole),
-    HigherRanked(u32, u32),
-    Entry(u32, Named),
-    Part(u32, Named, Named),
-    LemmaProof(u32, Part),
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        let mut pending = Vec::new();
-        self.let_go(&mut pending);
-        while let Some(mut slot) = pending.pop() {
-            slot.let_go(&mut pending);
+        if !self.asked.givens.is_empty() && self.has_trivial_invariants() {
+            text.push_str("  -- each loop's invariant is ⊤ until Invariants.antt gives these\n");
         }
-    }
-}
-
-fn release(part: Part, pending: &mut Vec<Slot>) {
-    let Part { slot, .. } = part;
-    if let Some(last_use) = Arc::into_inner(slot) {
-        pending.push(last_use);
-    }
-}
-
-pub(super) fn share(expr: Expr<'_>) -> Part {
-    Part {
-        number: expr.number,
-        extent: expr.extent,
-        slot: expr.slot.clone(),
-    }
-}
-
-impl Slot {
-    fn node(&self) -> Node<'_> {
-        let Slot::Of(node) = self;
-        node.node()
+        text.push_str(&self.missing_measures_text());
+        text.push_str(&self.forgotten_text());
+        text
     }
 
-    /// Adds each part that nothing else has to `pending`.
-    fn let_go(&mut self, pending: &mut Vec<Slot>) {
-        let Slot::Of(node) = self;
-        match std::mem::replace(node, Stored::OwnUniverse) {
-            Stored::Apply(a, b)
-            | Stored::Pi(_, a, b)
-            | Stored::InstancePi(_, a, b)
-            | Stored::Pair(a, b)
-            | Stored::Record(_, _, a, b)
-            | Stored::Let(_, a, b)
-            | Stored::LetInstance(a, b)
-            | Stored::Given(_, a, b) => {
-                release(a, pending);
-                release(b, pending);
+    /// Each goal comes after the entries that the goal before it lacks, and the names of those that it loses.
+    pub(crate) fn goals_text(&self, goals: &[Goal]) -> String {
+        let mut text = self.given_text();
+        for goal in goals {
+            text.push_str(&goal.known_text);
+            text.push_str(&goal.text);
+        }
+        text.push_str(&self.hands_text());
+        text
+    }
+
+    pub(crate) fn each_goal(&self) -> Result<Vec<Goal>, Unsupported> {
+        let (x, mut goals, mut printed) = (self.exprs, Vec::new(), Printed::new());
+        for goal in &self.asked.goals {
+            let (name, whole) = (goal.binder, goal.claim);
+            let (mut claim, mut known_text) = (whole, String::new());
+            if let Some(record) = &goal.known
+                && let Node::Pi(_, _, inside) = x.node(claim)
+            {
+                known_text = self.changes_text(&mut printed, &record.entries_after(None));
+                claim = inside;
             }
-            Stored::Lambda(_, a)
-            | Stored::Project(a, _)
-            | Stored::Opened(a)
-            | Stored::Cases(_, a)
-            | Stored::LemmaProof(_, a) => release(a, pending),
-            Stored::Global(_, _)
-            | Stored::GlobalAt(_, _, _)
-            | Stored::UniverseAt(_)
-            | Stored::LevelNumber(_)
-            | Stored::Number(_)
-            | Stored::WideNumber(_)
-            | Stored::Universe(_)
-            | Stored::UniverseAboveLevel(_)
-            | Stored::UniverseOfBody
-            | Stored::OwnUniverse
-            | Stored::UniverseAboveBothLevels
-            | Stored::Bound(_)
-            | Stored::EmptyRecord(_)
-            | Stored::Snippet(_, _, _, _)
-            | Stored::Hole(_)
-            | Stored::HigherRanked(_, _)
-            | Stored::Entry(_, _)
-            | Stored::Part(_, _, _) => {}
-        }
-    }
-}
 
-impl Stored {
-    fn new(node: Node<'_>) -> Self {
-        match node {
-            Node::Global(module, name) => Stored::Global(
-                Module::clone(module),
-                Spelled::clone(name),
-            ),
-            Node::GlobalAt(module, name, levels) => Stored::GlobalAt(
-                Module::clone(module),
-                Spelled::clone(name),
-                Listed::clone(levels),
-            ),
-            Node::UniverseAt(level) => Stored::UniverseAt(level),
-            Node::LevelNumber(level) => Stored::LevelNumber(level),
-            Node::Number(value) => Stored::Number(value),
-            Node::WideNumber(value) => Stored::WideNumber(value),
-            Node::Universe(level) => Stored::Universe(level),
-            Node::UniverseAboveLevel(steps) => Stored::UniverseAboveLevel(steps),
-            Node::UniverseOfBody => Stored::UniverseOfBody,
-            Node::OwnUniverse => Stored::OwnUniverse,
-            Node::UniverseAboveBothLevels => Stored::UniverseAboveBothLevels,
-            Node::Bound(binder) => Stored::Bound(Named::new(binder)),
-            Node::Apply(a, b) => Stored::Apply(share(a), share(b)),
-            Node::Lambda(binder, a) => Stored::Lambda(Named::new(binder), share(a)),
-            Node::Pi(binder, a, b) => Stored::Pi(Named::new(binder), share(a), share(b)),
-            Node::InstancePi(binder, a, b) => Stored::InstancePi(
-                Named::new(binder),
-                share(a),
-                share(b),
-            ),
-            Node::Pair(a, b) => Stored::Pair(share(a), share(b)),
-            Node::Project(a, name) => Stored::Project(share(a), Spelled::clone(name)),
-            Node::Record(braces, None) => Stored::EmptyRecord(braces),
-            Node::Record(braces, Some(it)) => Stored::Record(
-                braces,
-                Named::new(it.binder),
-                share(it.value),
-                share(it.rest),
-            ),
-            Node::Opened(a) => Stored::Opened(share(a)),
-            Node::Cases(module, a) => Stored::Cases(Module::clone(module), share(a)),
-            Node::Let(binder, a, b) => Stored::Let(Named::new(binder), share(a), share(b)),
-            Node::LetInstance(a, b) => Stored::LetInstance(share(a), share(b)),
-            Node::Snippet(text, file, start, level) => Stored::Snippet(
-                Spelled::clone(text),
-                file,
-                start,
-                Spelled::clone(level),
-            ),
-            Node::Given(binder, a, b) => Stored::Given(Named::new(binder), share(a), share(b)),
-            Node::Hole(hole) => Stored::Hole(hole),
-            Node::HigherRanked(depth, index) => Stored::HigherRanked(depth, index),
-            Node::Known(entry, None) => Stored::Entry(entry.number, Named::new(entry.binder)),
-            Node::Known(entry, Some(part)) => Stored::Part(
-                entry.number,
-                Named::new(entry.binder),
-                Named::new(part),
-            ),
-            Node::LemmaProof(first, a) => Stored::LemmaProof(first, share(a)),
+            let line = self.line_text(goal.point)?;
+            let mut hint = match &goal.known {
+                Some(_) => self.passed_guard_text(&x.text(name.name))?,
+                None => self.bound_text(&x.text(name.name)),
+            };
+            hint.push_str(&self.finite_text(&x.text(name.name)));
+            if self.is_of_reordered_lock(&x.text(name.name)) {
+                hint.push_str(REORDERED_LOCK);
+            }
+            hint.push_str(&goal.advice);
+            if goal.is_early {
+                hint.push_str(EARLY_INVARIANT);
+            }
+            let text = self.text(claim);
+            if !self.knows_wide_words() && mentions(&text, "address_space") {
+                hint.push_str(NARROW_WORDS);
+            }
+            let exported = self.export(self.for_any_generics(whole))?;
+            let by_default = match goal.by_default {
+                Some(it) => Some(self.export(it)?),
+                None => None,
+            };
+            goals.push(Goal {
+                name: x.text(name.name),
+                claim: exported,
+                has_record: claim != whole,
+                by_default,
+                known_text,
+                text: format!("goal {}{line} : {text}\n{hint}", x.text(name.name)),
+            });
+        }
+        Ok(goals)
+    }
+
+    fn passed_guard_text(&self, goal: &str) -> Result<String, Unsupported> {
+        let mut text = String::new();
+        if let Some(call) = self.call_given_guard(goal) {
+            text.push_str("  -- the guard goes to another function");
+            text.push_str(&self.line_text(call)?);
+            text.push_str(", which can't pay the lock's debt\n");
+            text.push_str("  -- if the lock has a level, call `unlock()` on the guard, ");
+            text.push_str("or let it go out of scope\n");
+        }
+        Ok(text)
+    }
+
+    fn is_of_reordered_lock(&self, goal: &str) -> bool {
+        let reordered = &self.resources.lock_tables.reordered;
+        match goal.split_once("-owes_nothing") {
+            Some((lock, _)) => reordered.contains(&String::from(lock)),
+            None => false,
         }
     }
 
-    fn node(&self) -> Node<'_> {
-        match self {
-            Stored::Global(module, name) => Node::Global(module, name),
-            Stored::GlobalAt(module, name, levels) => Node::GlobalAt(module, name, levels),
-            Stored::UniverseAt(level) => Node::UniverseAt(*level),
-            Stored::LevelNumber(level) => Node::LevelNumber(*level),
-            Stored::Number(value) => Node::Number(*value),
-            Stored::WideNumber(value) => Node::WideNumber(*value),
-            Stored::Universe(level) => Node::Universe(*level),
-            Stored::UniverseAboveLevel(steps) => Node::UniverseAboveLevel(*steps),
-            Stored::UniverseOfBody => Node::UniverseOfBody,
-            Stored::OwnUniverse => Node::OwnUniverse,
-            Stored::UniverseAboveBothLevels => Node::UniverseAboveBothLevels,
-            Stored::Bound(named) => Node::Bound(named.binder()),
-            Stored::Apply(a, b) => Node::Apply(a, b),
-            Stored::Lambda(named, a) => Node::Lambda(named.binder(), a),
-            Stored::Pi(named, a, b) => Node::Pi(named.binder(), a, b),
-            Stored::InstancePi(named, a, b) => Node::InstancePi(named.binder(), a, b),
-            Stored::Pair(a, b) => Node::Pair(a, b),
-            Stored::Project(a, name) => Node::Project(a, name),
-            Stored::EmptyRecord(braces) => Node::Record(*braces, None),
-            Stored::Record(braces, named, value, rest) => Node::Record(
-                *braces,
-                Some(Field {
-                    binder: named.binder(),
-                    value,
-                    rest,
-                }),
-            ),
-            Stored::Opened(a) => Node::Opened(a),
-            Stored::Cases(module, a) => Node::Cases(module, a),
-            Stored::Let(named, a, b) => Node::Let(named.binder(), a, b),
-            Stored::LetInstance(a, b) => Node::LetInstance(a, b),
-            Stored::Snippet(text, file, start, level) => Node::Snippet(text, *file, *start, level),
-            Stored::Given(named, a, b) => Node::Given(named.binder(), a, b),
-            Stored::Hole(hole) => Node::Hole(*hole),
-            Stored::HigherRanked(depth, index) => Node::HigherRanked(*depth, *index),
-            Stored::Entry(number, named) => Node::Known(entry(*number, named), None),
-            Stored::Part(number, named, part) => Node::Known(
-                entry(*number, named),
-                Some(part.binder()),
-            ),
-            Stored::LemmaProof(first, a) => Node::LemmaProof(*first, a),
-        }
-    }
-}
-
-fn entry(number: u32, named: &Named) -> Entry<'_> {
-    Entry {
-        number,
-        binder: named.binder(),
-    }
-}
-
-fn hash_of(kind: u64, numbers: &[u32]) -> u64 {
-    let mut hash = mix(0, kind);
-    for number in numbers {
-        hash = mix(hash, *number as u64);
-    }
-    hash
-}
-
-impl Key<u32> for Binder<'_> {
-    fn hash(&self) -> u64 {
-        mix(0, self.number as u64)
-    }
-
-    fn is_of(&self, row: &u32) -> bool {
-        self.number == *row
-    }
-}
-
-impl Key<Part> for Node<'_> {
-    fn hash(&self) -> u64 {
-        match *self {
-            Node::Global(module, name) => mix(hash_of(1, &[name.number]), module.id),
-            Node::GlobalAt(module, name, levels) => mix(
-                hash_of(28, &[name.number, levels.number]),
-                module.id,
-            ),
-            Node::UniverseAt(level) => hash_of(29, &[level.constant()]),
-            Node::LevelNumber(level) => hash_of(30, &[level.constant()]),
-            Node::Number(value) => mix(hash_of(2, &[]), value),
-            Node::WideNumber(value) => mix(hash_of(3, &[]), (value.get() % 0x1_0000_0000) as u64),
-            Node::Universe(level) => hash_of(4, &[level]),
-            Node::UniverseAboveLevel(steps) => hash_of(5, &[steps]),
-            Node::UniverseOfBody => hash_of(25, &[]),
-            Node::OwnUniverse => hash_of(26, &[]),
-            Node::UniverseAboveBothLevels => hash_of(27, &[]),
-            Node::Bound(it) => hash_of(6, &[it.name.number, it.number]),
-            Node::Apply(a, b) => hash_of(7, &[a.number, b.number]),
-            Node::Lambda(it, a) => hash_of(8, &[it.name.number, it.number, a.number]),
-            Node::Pi(it, a, b) => hash_of(9, &[it.name.number, it.number, a.number, b.number]),
-            Node::InstancePi(it, a, b) => hash_of(
-                10,
-                &[it.name.number, it.number, a.number, b.number],
-            ),
-            Node::Pair(a, b) => hash_of(11, &[a.number, b.number]),
-            Node::Project(a, name) => hash_of(12, &[a.number, name.number]),
-            Node::Record(braces, None) => hash_of(13, &[braces as u32]),
-            Node::Record(_, Some(it)) => hash_of(
-                14,
-                &[
-                    it.binder.name.number,
-                    it.binder.number,
-                    it.value.number,
-                    it.rest.number,
-                ],
-            ),
-            Node::Opened(a) => hash_of(15, &[a.number]),
-            Node::Cases(_, a) => hash_of(31, &[a.number]),
-            Node::Let(it, a, b) => hash_of(16, &[it.name.number, it.number, a.number, b.number]),
-            Node::LetInstance(a, b) => hash_of(17, &[a.number, b.number]),
-            Node::Snippet(text, file, start, _) => hash_of(18, &[text.number, file, start]),
-            Node::Given(it, a, b) => hash_of(19, &[it.name.number, it.number, a.number, b.number]),
-            Node::Hole(hole) => hash_of(20, &[hole.0]),
-            Node::HigherRanked(depth, index) => hash_of(21, &[depth, index]),
-            Node::Known(it, None) => hash_of(22, &[it.number, it.binder.number]),
-            Node::Known(it, Some(part)) => hash_of(23, &[it.number, it.binder.number, part.number]),
-            Node::LemmaProof(first, a) => hash_of(24, &[first, a.number]),
+    pub(crate) fn line_text(&self, point: Point<'a>) -> Result<String, Unsupported> {
+        // A derived function's statements have no place.
+        let span = self.function.site(point).span();
+        match self.written {
+            Some(it) if span.start() != 0 => {
+                let below = match self.function.statement(point) {
+                    Statement::Return(_) => lines_to_tail(self.found(
+                        it.file.find_snippet(0, span),
+                        Flaw::NoText,
+                    )?),
+                    _ => 0,
+                };
+                Ok(format!(", line {}", it.line_below(span, below)))
+            }
+            _ => Ok(String::new()),
         }
     }
 
-    fn is_of(&self, row: &Part) -> bool {
-        *self == row.node()
+    pub(crate) fn text(&self, expr: Expr<'a>) -> String {
+        let (mut text, mut pending) = (String::new(), Pending::of(Term(expr)));
+        while let Some(piece) = pending.next() {
+            match piece {
+                Fixed(words) => text.push_str(words),
+                Words(words) => text.push_str(&words),
+                Term(it) => pending.enter(self.term_pieces(it)),
+                Atom(it) => pending.enter(self.atom_pieces(it)),
+            }
+        }
+        text
+    }
+
+    /// A contract's clause as it is written, and then the value of each parameter that it mentions.
+    fn clause_pieces(&self, expr: Expr<'a>) -> Option<Vec<Piece<'a>>> {
+        let (x, mut head, mut values) = (self.exprs, expr, Vec::new());
+        while self.clause_at(head).is_none() {
+            let Node::Apply(function, argument) = x.node(head) else {
+                return None;
+            };
+            values.push(argument);
+            head = function;
+        }
+
+        let this_call = values.pop()?;
+        values.reverse();
+        let (function, part) = self.clause_at(head)?;
+        if part == x.word("ensures") && function.signature().is_async() {
+            return self.promise_pieces(function, this_call, &values);
+        }
+        self.written_pieces(function, part, this_call, &values)
+    }
+
+    fn written_pieces(
+        &self,
+        function: Callable<'a>,
+        part: Word<'a>,
+        this_call: Expr<'a>,
+        values: &[Expr<'a>],
+    ) -> Option<Vec<Piece<'a>>> {
+        let (x, inherited) = (self.exprs, function.clauses());
+        let own = if is_opaque_method(function) {
+            inherited
+        } else {
+            function.summary()
+        };
+        let wording = own
+            .wordings
+            .iter()
+            .chain(inherited.wordings.iter())
+            .find(|it| x.word(it.part.as_str()) == part)?;
+
+        // A closure's clause names its captures and its parameters, which are inside these values.
+        let is_a_closures = own.parameters.is_empty()
+            && own
+                .wordings
+                .iter()
+                .any(|it| it.part.as_str() != "allowance");
+
+        // An impl's own clause has its names for the parameters, and not its trait's.
+        let is_own = own
+            .wordings
+            .iter()
+            .any(|it| x.word(it.part.as_str()) == part);
+        let names = if is_own && !is_a_closures {
+            &own.parameters
+        } else {
+            &inherited.parameters
+        };
+        let (mut pieces, mut before) = (
+            vec![Words(format!("⟦{}⟧", wording.text.as_str()))],
+            " where",
+        );
+        if this_call != self.state.this_call.typed.term
+            && wording.text.as_str().contains("this-call")
+        {
+            pieces.push(Fixed(" where this-call = "));
+            pieces.push(Term(this_call));
+            before = ",";
+        }
+        for (index, value) in values.iter().enumerate() {
+            let name = match names.get(index) {
+                Some(it) => it.as_str(),
+                None if index.saturating_add(1) == values.len() => "result",
+                // No clause can name the caller's location.
+                None => continue,
+            };
+            if is_a_closures || mentions(wording.text.as_str(), name) {
+                pieces.push(Words(format!("{before} {name} = ")));
+                pieces.push(Term(*value));
+                before = ",";
+            }
+        }
+        Some(pieces)
+    }
+
+    /// The forms that have a shorter reading than their definition.
+    fn special_pieces(&self, expr: Expr<'a>) -> Option<Vec<Piece<'a>>> {
+        let x = self.exprs;
+        let Node::Apply(function, last) = x.node(expr) else {
+            return None;
+        };
+        if let Some((_, left)) = x.split(function, "Unequal") {
+            return Some(vec![
+                Fixed("¬ ("),
+                Term(left),
+                Fixed(" ≡ "),
+                Term(last),
+                Fixed(")"),
+            ]);
+        }
+        if let Node::Apply(typed, mir) = x.node(function)
+            && x.split(typed, "static_value").is_some()
+        {
+            return Some(vec![Fixed("&"), Term(mir)]);
+        }
+        if let Some((_, all)) = x.split(expr, "length_in") {
+            return Some(vec![Fixed("length "), Atom(all)]);
+        }
+        if let Node::Apply(head, index) = x.node(function)
+            && let Some((_, all)) = x.split(head, "IsItem")
+        {
+            return Some(vec![
+                Fixed("get_elem? "),
+                Atom(all),
+                Fixed(" "),
+                Atom(index),
+                Fixed(" ≡ Some "),
+                Atom(last),
+            ]);
+        }
+        if let Some((ty, first)) = x.split(function, "SomeFields")
+            && let (Node::Lambda(fields, is_built), Node::Lambda(_, rest)) = (
+                x.node(first),
+                x.node(last),
+            )
+        {
+            return Some(vec![
+                Words(format!("({} : ", x.text(fields.name))),
+                Term(ty),
+                Fixed(") × "),
+                Atom(is_built),
+                Fixed(" × "),
+                Atom(rest),
+            ]);
+        }
+        self.clause_pieces(expr)
+    }
+
+    fn term_pieces(&self, expr: Expr<'a>) -> Vec<Piece<'a>> {
+        let x = self.exprs;
+        if let Some(pieces) = self.special_pieces(expr) {
+            return pieces;
+        }
+        for (name, symbol) in INFIX {
+            if let Some((left, right)) = x.split(expr, name) {
+                return vec![Atom(left), Words(format!(" {symbol} ")), Atom(right)];
+            }
+        }
+        match x.node(expr) {
+            Node::Apply(function, right) => match x.split(function, "Equal") {
+                Some((_, left)) => vec![Term(left), Fixed(" ≡ "), Term(right)],
+                None => vec![Term(function), Fixed(" "), Atom(right)],
+            },
+            Node::Lambda(binder, body) =>
+                vec![Words(format!("λ {}. ", x.text(binder.name))), Term(body),],
+            Node::Pi(binder, domain, body) if binder.name != x.word("unused") => vec![
+                Words(format!("({} : ", x.text(binder.name))),
+                Term(domain),
+                Fixed(") → "),
+                Term(body),
+            ],
+            Node::Pi(_, domain, body) => vec![Atom(domain), Fixed(" → "), Term(body)],
+            Node::Universe(level) => vec![Words(format!("Type {level}"))],
+            Node::UniverseAboveLevel(steps) => vec![Words(format!("Type (𝓁 + {steps})"))],
+            Node::UniverseOfBody | Node::UniverseAt(_) => vec![Fixed("Type _")],
+            Node::OwnUniverse => vec![Fixed("Type κ")],
+            Node::UniverseAboveBothLevels => vec![Fixed("Type ((κ ⊔ 𝓁) + 1)")],
+            _ => self.atom_pieces(expr),
+        }
+    }
+
+    fn atom_pieces(&self, expr: Expr<'a>) -> Vec<Piece<'a>> {
+        let x = self.exprs;
+        match x.node(expr) {
+            Node::Global(_, name) | Node::GlobalAt(_, name, _) =>
+                vec![Words(String::from(spelled(&x.text(name))))],
+            Node::Bound(binder) => vec![Words(x.text(binder.name))],
+            Node::Number(value) => vec![Words(format!("{value}"))],
+            Node::WideNumber(value) => vec![Words(format!("{}", value.get()))],
+            Node::Pair(first, second) => vec![
+                Fixed("("),
+                Term(first),
+                Fixed(", "),
+                Term(second),
+                Fixed(")"),
+            ],
+            Node::Project(record, name) => vec![Atom(record), Fixed("."), Words(x.text(name))],
+            Node::Record(braces, first) => self.record_pieces(braces, first),
+            Node::Known(entry, Some(part)) => vec![Words(format!(
+                "{}.{}",
+                x.text(entry.binder.name),
+                x.text(part.name)
+            ))],
+            Node::Known(entry, None) => vec![Words(x.text(entry.binder.name))],
+            Node::Apply(..) | Node::Lambda(..) | Node::Pi(..) | Node::Universe(_) =>
+                vec![Fixed("("), Term(expr), Fixed(")"),],
+            _ => vec![Fixed("_")],
+        }
+    }
+
+    fn record_pieces(&self, braces: Braces, first: Option<Field<'a>>) -> Vec<Piece<'a>> {
+        let between = if braces == Braces::Value { "=" } else { ":" };
+        let (x, mut pieces, mut next) = (self.exprs, vec![Fixed("{")], first);
+        while let Some(it) = next {
+            pieces.push(Words(format!(" {} {between} ", x.text(it.binder.name))));
+            pieces.push(Term(it.value));
+            pieces.push(Fixed(";"));
+            next = x.first_field(it.rest);
+        }
+        pieces.push(Fixed(" }"));
+        pieces
     }
 }
 
-/// It recurs through an `Arc`, so without this no clause could have it in its signature. None reads it.
-impl Model for Slot {
-    ghost Value = { Unit };
-    ghost Of = { λ _. tt };
-    ghost any = { tt };
+/// Only messages depend on it. A parse doesn't show fields, or what is under an operator.
+pub(crate) fn mentions(text: &str, name: &str) -> bool {
+    let mut word = String::new();
+    for character in text.chars() {
+        if character.is_ascii_alphanumeric() || character == '_' {
+            word.push(character);
+        } else if word.as_str() == name {
+            return true;
+        } else {
+            word = String::new();
+        }
+    }
+    word.as_str() == name
+}
+
+/// The return at a body's end has the whole body as its place. This finds where the last expression ends.
+fn lines_to_tail(text: &str) -> usize {
+    match text.strip_suffix("}") {
+        Some(open) if open.starts_with("{") => open.trim_end().lines().count().saturating_sub(1),
+        _ => 0,
+    }
 }

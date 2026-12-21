@@ -1,9 +1,10 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+//! Copying another crate's struct, whose fields in MIR don't compute.
 
-rattle_library(
-    name = "copies",
-    deps = ["//compiler/proving/proof-terms/tests/examples/markers/points"],
-)
+use points::{Curve, Point};
+
+pub fn copy<C: Curve>(point: &Option<Point<C>>) -> Option<Point<C>> {
+    *point
+}

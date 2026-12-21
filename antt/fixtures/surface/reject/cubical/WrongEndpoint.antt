@@ -1,15 +1,46 @@
--- expect: reject [BoundaryMismatch] wrong
--- message: this λ's body is `true`, but the extension (path) type requires `false` there
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A λ into a path type must have the type's endpoints: the elaborator compares the body at 0 and
--- 1 with them itself (docs/elaborator s4 §4.4 as built; the kernel re-checks, docs/kernel/
--- cubical.md), so the mismatch is its own BoundaryMismatch, located at the λ's body.
-data Bool : Type 0 where
-  true false : Bool
 
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev wrong : Path {0} Bool true false
-wrong = λ i. true
+mod ACallInAFaceCannotWaitForALaterFace
+mod ACaseIsNotComparedPastASiblingsCaseThatWaits
+mod AClashBesideAProbeIsTheDeclarationsError
+mod AFacesValueIsComparedUnderItsFace
+mod APathCaseUnderAnotherCubeWaitsForItsOwnBoundary
+mod APathConstructorIsNotPutOnAFaceWhileItsTypeWaits
+mod APatternAtAPathConstructorThatTheIndicesDecided
+mod ARecursionVariableWhoseTypeIsStuckAtTheRoot
+mod ATermOfACallWhoseBoundaryWaitsIsNotTakenForABlankTwin
+mod ATuplePatternBesideAFaceThatIsNotMetAtAStepsCopy
+mod BlankOnlyAnotherClausesFaceFills
+mod BlankThatAFaceFillsBesideABlankForALastTry
+mod BlankThatAFaceFillsBesideACallThatWaitedForIt
+mod BoundaryRefusalTooLargeToPrint
+mod CoeInFace
+mod ComInFace
+mod CornersDisagree
+mod CovaryingHypothesisOwedByCube
+mod DefinitionInFace
+mod DimensionInTargetIndex
+mod ElimBoundaryMismatch
+mod ElimOnARecursiveFieldInABoundary
+mod ElimWithAMotiveOnARecursiveFieldInABoundary
+mod ElimWithNestedPathPatternsInABoundaryMismatch
+mod EmptyOwedArgumentBeneathPendingCube
+mod FaultOnlyTheKernelSeesInAPathCaseBeneathARecursiveMatch
+mod FieldSplitBeneathCubeUnderDeterminedIndexMismatch
+mod FieldSplitUnderPathConstructorMismatch
+mod IndexEquationSplitBeneathCubeMismatch
+mod IndexedFamilyFieldSplitUnderPathConstructorMismatch
+mod IndexedFieldSplitBeneathPendingCubeMismatch
+mod LevelThatAFaceFillsAfterACaseThatWasLeftOpen
+mod OwedSplitAtCommutedCube
+mod OwedSplitAtCommutedCubeMismatch
+mod PathCaseAtAFixedIndexWrongValue
+mod PathCaseSlipBeneathALaterIndexedMatch
+mod PathConstructorFaceArity
+mod PathSpellingBehindALetOneEndpointUnread
+mod PathSpellingIndexed
+mod PathSpellingUniverse
+mod RecursionThroughSiblingBeneathPendingCube
+mod StuckIndexedFieldBeneathPendingCube
+mod UnfinishedCaseDefiniteClash

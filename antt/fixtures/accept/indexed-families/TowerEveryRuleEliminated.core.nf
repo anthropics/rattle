@@ -1,1 +1,21 @@
-λ A a n m q r. λ (j : 𝕀) (k : 𝕀). coe 0 1 (w. A 1) (coe 0 1 (w. A 1) (hcom 0 1 (A 1) [j = 0 ↦ w. coe w 1 (j'. A 1) (coe 0 1 (w'. A 1) (hcom 1 0 (A 1) [k = 0 ↦ y. coe y 0 (j'. A 1) (coe y 0 (w'. A 1) (coe 1 y (w'. A 1) (coe y 1 (z. A z) (coe 0 y (z. A z) a)))) | k = 1 ↦ y. coe y 0 (j'. A 1) (coe y 0 (w'. A 1) (coe 1 y (w'. A 1) (coe y 1 (z. A z) (coe 0 y (z. A z) a))))] (coe 1 0 (j'. A 1) (coe 1 0 (w'. A 1) (coe 0 1 (z. A z) a)))))] (coe 0 1 (j'. A 1) (coe 0 1 (w. A 1) (hcom 1 0 (A 1) [k = 0 ↦ y. coe y 0 (j'. A 1) (coe y 0 (w. A 1) (coe 1 y (w. A 1) (coe y 1 (z. A z) (coe 0 y (z. A z) a)))) | k = 1 ↦ y. coe y 0 (j'. A 1) (coe y 0 (w. A 1) (coe 1 y (w. A 1) (coe y 1 (z. A z) (coe 0 y (z. A z) a))))] (coe 1 0 (j'. A 1) (coe 1 0 (w. A 1) (coe 0 1 (z. A z) a))))))))
+-- expect: accept
+-- nf: thriceVar
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Three coercions at an indexed family over a variable: each walk goes through the fcoe layers the
+-- earlier ones left (rule 2) and is stuck at the bottom, where the stuck tcoe's index tuple is the
+-- one read off the innermost fcoe's line.
+
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vnil  : Vec A zero
+  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
+
+one : ℕ
+one = suc zero
+
+thriceVar : (A : 𝕀 → Type 0) (n : ℕ) (v : Vec (A 0) n) → Vec (A 1) n
+thriceVar = λ A n v. coe 0 1 (z. Vec (A z) n) (coe 1 0 (z. Vec (A z) n) (coe 0 1 (z. Vec (A z) n) v))

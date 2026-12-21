@@ -1,75 +1,18 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a dependent sees of globs, impls in bodies and macros.
+//! The root's `extern crate` gives this module `library` and `count!`.
 
-mod numbers {
-    pub fn one() -> u8 {
-        1
-    }
-
-    pub fn hidden() -> u8 {
-        0
-    }
-
-    pub trait Twice {
-        fn twice(&self) -> u8;
-    }
-
-    impl Twice for u8 {
-        fn twice(&self) -> u8 {
-            *self * 2
-        }
-    }
+macro_rules! function {
+    ($name:ident $body:block) => { fn $name() -> u8 $body };
 }
 
-mod unnamed {
-    pub use crate::numbers::Twice as _;
-}
+function!(from_block {
+    const FIRST: u8 = 1;
+    assert!(FIRST == library::one());
+    FIRST
+});
 
-pub mod prelude {
-    pub use crate::unnamed::*;
-}
-
-pub use numbers::*;
-
-pub fn hidden() -> u8 {
-    2
-}
-
-pub struct Book;
-
-const _: () = {
-    impl Book {
-        pub fn pages(&self) -> u8 {
-            3
-        }
-    }
-};
-
-#[macro_export]
-macro_rules! inner {
-    () => { $crate::one() };
-}
-
-#[macro_export(local_inner_macros)]
-macro_rules! outer {
-    () => { inner!() };
-}
-
-#[macro_export]
-macro_rules! count {
-    ($($name:ident)*) => {{
-        enum Names { $($name,)* End }
-        Names::End as u8
-    }};
-}
-
-#[macro_export]
-macro_rules! needing {
-    (requires $value:expr) => {{
-        let ghost = 7;
-        ghost + $value
-    }};
-    ($other:ident $value:expr) => { 0 };
+pub fn check() {
+    assert!(from_block() == count!(A));
 }

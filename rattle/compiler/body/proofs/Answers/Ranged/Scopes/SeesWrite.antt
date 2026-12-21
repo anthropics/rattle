@@ -2,28 +2,34 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod SeesWrite {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Unmark {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.body.crate.needs {𝓁} as goal
-from Rattle.body.specs.Internal.Scoping use IsMarked
-from Rattle.body.specs.Lemmas.Accepting use front_fails, front_passes
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+from RattleLemmas.Proofs.Rules use common_steps
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
 
-pub ranged-scopes-sees_write-returns : goal.ranged-scopes-sees_write-returns-goal
-ranged-scopes-sees_write-returns known = elim known.after-if-sees_place.branch [
-  | inl way ↦ λ world. rw way.value-is (
-      front_passes (IsMarked known.args.marks.now) _ _
-        (rw way.if-sees_place.is at (known.sees_place.ensures.value world))
-        (rw way.if-sees_operand.is at (way.sees_operand.ensures.value world)))
-  | inr way ↦ elim way.not-then-sees_place.branch [
-    | inl way_2 ↦ λ world. rw way.value-is (
-        front_fails (IsMarked known.args.marks.now) _ _ refl
-          (rw way_2.if-sees_place.is at (known.sees_place.ensures.value world)))
-    | inr way_2 ↦ λ world. rw way.value-is (
-        front_passes (IsMarked known.args.marks.now) _ _
-          (rw way_2.if-sees_place.is at (known.sees_place.ensures.value world))
-          (rw way_2.if-sees_operand.is at (way_2.sees_operand.ensures.value world)))
-  ]
-]
+pub ranged-scopes-unmark-in_bounds-marks : goal.ranged-scopes-unmark-in_bounds-marks-goal
+ranged-scopes-unmark-in_bounds-marks known =
+    let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
+    let variable-loop = known.loop-variable.invariant in
+    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let variable-item =
+      loops.counted_item variable-loop variable-same variable-steps known.in-Some.field-0.now in
+    grind usual
+
+pub ranged-scopes-unmark-loop-variable-preserved :
+    goal.ranged-scopes-unmark-loop-variable-preserved-goal
+ranged-scopes-unmark-loop-variable-preserved known =
+    let variable-same : known.into_iter.result ≡ known.args.variables.now = grind_qf in
+    let variable-loop = known.loop-variable.invariant in
+    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let variable-item =
+      loops.counted_item variable-loop variable-same variable-steps known.in-Some.field-0.now in
+    loops.counted_step variable-loop variable-steps (grind (usual, common_steps))

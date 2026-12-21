@@ -1,170 +1,117 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A triple says which operations its code may perform: `partial allows pre run post`. A
--- caller may ban whatever `allows` leaves out. A ban in the program's claim holds on every run of
--- the machine, and so does one on a call whose every row gives one that keeps to it. It covers
--- panics, the heap abort, threads, system calls, mapping pages and futexes.
-mod Tour {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp
-from RattleAssertions.Quantifiers use truth
-from RattleContracts.Limits {𝓁} use IsLimitedCall, StaysWithin
-from RattleContracts.Main {𝓁} use IsAdequate, program_for
-from RattleContracts.Spec {𝓁} use partial, triple_that
-from RattleContracts.Theorem {𝓁} use FromExports
-from RattleContractsTests.Effects.Allocating {𝓁} use
-    IsAddressed, Pool, allocates, both_calls, is_not_limited, no_effects, small_does_nothing
-from RattleContractsTests.Effects.Bare {𝓁} use MainOnlyExits, main_exits, stops
-from RattleContractsTests.Effects.Call {𝓁} use
-    JobStaysWithin, child_strays, forgetting_is_sound, job_stays_within, to_default, with_logger
-from RattleContractsTests.Effects.Exit {𝓁} use
-    QuitsMeets, exits_by_key, key_is_no_help, unlimited, with_key
-from RattleContractsTests.Effects.Generic {𝓁} use
-    DoesNothing, other_call_exits, quiet_call_does_nothing
-from RattleContractsTests.Effects.Log {𝓁} use
-    IsLogger, WritesTo, as_written, log_header, log_proved, logging_to, logs_seven, twin_is_refused,
-    writes_to
-from RattleContractsTests.Effects.Quiet {𝓁} use
-    NeverAsks, logging_is_something, never_asks, nothing, quiet
-from RattleContractsTests.Effects.Trace {𝓁} use logs_correctly, only_logs, printing_is_seen
-from RattleContractsTests.Effects.Twice {𝓁} use library, library_proved, under
-from RattleContractsTests.Effects.Unwrap {𝓁} use PanicsOnlyIf, as_only, as_only_when, measured
-from RattleContractsTests.Effects.Witnesses {𝓁} use
-    Breaks, default_closure, drop_is_counted, logging_object, logging_on_drop, quiet_closure,
-    running
-from RattleContractsTests.Specs.Library {𝓁} use by_id
-from RattleContractsTests.Specs.Panics {𝓁} use only_when
+-- A limit on system calls reaches `IsCorrect`. `Log`'s `main` has the permission to do any IO, and
+-- its claim says that it only writes to descriptor 2.
+mod Trace {𝓁} where
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from RattleSep.Proofs.Fold use unless_it_panics
+from RattleContracts.Main {𝓁} use guarantee_for, main_call, program_for
+from RattleContractsTests.Effects.Log {𝓁} use logs_seven, writes_only_to_2, writes_to
+from RattleContractsTests.Effects.Straying use Stops, at_operation, until_each
+from RattleContractsTests.Support.CallNames use are_same
 from RattleContractsTests.Support.Targets use Chip, little64
-from RattleContractsTests.Termination.ClosureCode use give_one_id
-from RattleGuarantees.Guarantee use IsCorrect
-from RattleLanguage.Value use Value, ptr
-from RattleOwnership.Setting {𝓁} use Setting, the_base
-from RattleOwnership.Values use raw_pointer_type
-from RattleSpecs.Forms.Header {0, 𝓁} use says
-from RattleSpecs.Spec {𝓁} use Run, partially
-from RattleSpecs.Weakening {𝓁} use IsSound
-from RattleTriples.Fold use allowing
-from RattleTriples.Measure use Measure
-from std.List use [], ◌∷◌
-from std.Option use Option
-from std.Path use ◌≡◌
+from RattleContractsTests.Support.Turns use beginning, begins_there, both_true
+from RattleDenotation.Operations use await_reply, on_world, system_call
+from RattleDenotation.Platform use Event, Footprint, SystemRequest, requested
+from RattleGuarantees.Guarantee use AnyIo, Claim, IsCorrect
+from RattleIntegers.Integer use pos
+from RattleLanguage.Value use Value, int, ptr
+from RattleMachineTests.Linux use linux, same_name, transfer
+from RattleSep.Proofs.Claim use keeps_claim
+from RattleSep.Proofs.Requests use AsksWithin, keeps_limit
+from native.Bool use eqb
+from std.Bool use false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ∥∥₁_elim
+from std.Option use none, none-ne-some, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- fn log(x: u8) -> u8 { write(2, &x, 1); x }
+abbrev pub IsWriteTo2 : SystemRequest → Type 0
+IsWriteTo2 it = (it.name ≡ "write") × (size : ℕ) × ([ 2, size ] ≡ it.arguments)
 
--- Its signature may exit and do any IO, and its spec allows one operation.
-log_says : ⦃R : Resources⦄ ⦃S : Setting⦄ (x : Value) (run : Run Value)
-    → says log_header.conjuncts x run
-    → partial (WritesTo 2) emp run λ result. truth (result ≡ x)
-log_says = as_written
+abbrev pub OnlyWritesTo2 : List Event → Type 0
+OnlyWritesTo2 [] = Unit {0}
+OnlyWritesTo2 (requested _ it ∷ rest) = IsWriteTo2 it × OnlyWritesTo2 rest
+OnlyWritesTo2 (_ ∷ rest) = OnlyWritesTo2 rest
 
-log_is_accepted : IsLogger (logging_to 2)
-log_is_accepted = log_proved
+abbrev any_io : Claim {0, 0}
+any_io = record {
+  always = AnyIo;
+  ensures = λ _ _. Unit {0};
+  may_panic = false;
+  total = none;
+  detaches = false;
+  limit = none;
+}
 
--- With `write(1, …)` there is no proof of that spec.
-printing_is_refused : ¬ (IsLogger (logging_to 1))
-printing_is_refused = twin_is_refused
+abbrev pub only_logs : Claim
+only_logs = record any_io { always = OnlyWritesTo2 }
 
--- ---- fn main() -> u8 only { ⊥ } { let x = 7; *&x }
+by_operands : (name : String) (operands : List Value) (it : Footprint)
+    → writes_to 2 (system_call name operands) ≡ true
+    → ((name ≡ "write") → transfer true operands ≡ some it)
+    → (name ≡ "write") × (size : ℕ) × ([ 2, size ] ≡ it.arguments)
+by_operands name (int ty (pos file) ∷ rest) it allowed found =
+    let (named, to_2) = both_true (same_name name "write") (eqb file 2) allowed in
+    let is_write = are_same name "write" named in
+    let (size, arguments) = transfers rest (found is_write) (grind only to_2) in
+    (is_write, size, arguments)
+  where
+    transfers : (more : List Value)
+        → transfer true (int ty (pos file) ∷ more) ≡ some it
+        → 2 ≡ file
+        → (size : ℕ) × ([ 2, size ] ≡ it.arguments)
+    transfers [ ptr _, int _ (pos size) ] e same =
+        (size, (λ i. [ same i, size ]) ∙ λ i. (some-injective _ it e i).arguments)
+    transfers _ e _ = absurd (none-ne-some it e)
+by_operands _ _ _ never _ = absurd (false≢true never)
 
--- `IsAdequate` says that no awake thread is ever about to do what the claim's fold bans. `main` is
--- called by a row within that fold.
-main_makes_no_system_call : (chip : Chip) → NeverAsks (quiet chip)
-main_makes_no_system_call = never_asks
+mod _ (chip : Chip) where
+  abbrev Asks : List Event → Type 0
+  Asks = AsksWithin linux (guarantee_for (logs_seven 2 (writes_to 2) chip)).fold
 
-main_may_not_log : ¬ (IsAdequate (logs_seven 2 nothing little64))
-main_may_not_log = logging_is_something
+  only_writes : (calls : List Event) → Asks calls → OnlyWritesTo2 calls
+  only_writes [] _ = tt
+  only_writes (requested _ it ∷ rest) (asked, more) =
+      let found =
+        by_operands it.name asked.operands asked.footprint
+          (unless_it_panics (guarantee_for (logs_seven 2 (writes_to 2) chip)).fold it.name
+            asked.operands refl asked.allowed)
+          λ is_write.
+            let same = some-injective _ asked.row (ap linux (sym is_write) ∙ asked.listed) in
+            (λ i. (same i).footprint asked.header asked.list asked.operands)
+            ∙ asked.has_footprint in
+      ((found.0, found.1, found.2 ∙ asked.arguments), only_writes rest more)
+  only_writes (_ ∷ rest) more = only_writes rest more
 
--- ---- fn main() -> u8 only { write to 2 } { log(7) }
+  pub logs_correctly : IsCorrect (program_for (logs_seven 2 (writes_to 2) chip)) 0 only_logs
+  logs_correctly =
+      let e = logs_seven 2 (writes_to 2) chip in
+      let adequate = writes_only_to_2 chip in
+      keeps_limit (guarantee_for e) (program_for e) 0 any_io OnlyWritesTo2 adequate.keeps
+        (λ calls _. only_writes calls)
+        (keeps_claim (guarantee_for e) any_io (program_for e)
+          (record {
+            always = λ _ _. tt;
+            returns = λ _ _ _ is_seven. (7, omega, sym is_seven.lower, tt);
+            exits = λ _ _ _ _. tt;
+            panics = λ may. may;
+            terminates = λ it claimed. absurd (none-ne-some it claimed);
+            joins = λ _. refl;
+          })
+          0 adequate.starts adequate.keeps)
 
--- A ban on system calls shows in the trace, so `IsCorrect` can state it.
-main_only_logs :
-    (chip : Chip) → IsCorrect (program_for (logs_seven 2 (writes_to 2) chip)) 0 only_logs
-main_only_logs = logs_correctly
+-- ---- The twin that writes to descriptor 1
 
-printing_breaks_it : ¬ (IsCorrect (program_for (logs_seven 1 (writes_to 2) little64)) 0 only_logs)
-printing_breaks_it = printing_is_seen
+abbrev until_asked : Stops
+until_asked = [ (0, at_operation (elim [ on_world (await_reply _) ↦ true | _ ↦ false ])) ]
 
--- ---- fn quits() -> u8 ensures { result ≡ 7 } { exit(0) }
-
--- A static's type can hold the permission to exit, which the spec doesn't show.
-quits_by_a_static : IsAdequate (with_key unlimited)
-quits_by_a_static = exits_by_key
-
--- A limit is in the triple, so no resource gets round it.
-cannot_quit : ¬ (QuitsMeets (allowing nothing unlimited))
-cannot_quit = key_is_no_help
-
--- ---- fn job() only { spawn worker, write to 2 } { spawn(worker) }, and main() { job(); exit(0) }
-
--- `main` has no limit, and calls `job` by the default row.
-job_has_the_default_row : ⦃R : Resources⦄ ⦃S : Setting⦄ → IsSound to_default
-job_has_the_default_row = forgetting_is_sound
-
--- Until `job` returns, its thread and those that it starts keep to its limit all the same.
-job_keeps_to_it : (chip : Chip) → JobStaysWithin (with_logger 2 chip)
-job_keeps_to_it = job_stays_within
-
--- That is false once the worker prints.
-worker_is_counted : ¬ (JobStaysWithin (with_logger 1 little64))
-worker_is_counted = child_strays
-
--- ---- fn twice<F: Fn + Drop>(f: F) only { λ o. F::call allows o ⊎ F::drop allows o } { f(); f() }
-
-one_proof : FromExports [] library
-one_proof = library_proved
-
-at_a_quiet_closure : (chip : Chip) → IsAdequate (running 770 (under nothing) chip)
-at_a_quiet_closure = quiet_closure
-
-at_a_default_closure : (chip : Chip) → IsAdequate (running 773 partially chip)
-at_a_default_closure = default_closure
-
-at_a_drop_that_logs : (chip : Chip) → IsAdequate (running 772 (under (writes_to 2)) chip)
-at_a_drop_that_logs = logging_on_drop
-
-that_drop_is_counted : Breaks 772 nothing
-that_drop_is_counted = drop_is_counted
-
--- Under a `main` with no limit, the call at the quiet closure does nothing, and the other exits.
-one_call_is_quiet : (chip : Chip) → DoesNothing give_one_id chip
-one_call_is_quiet = quiet_call_does_nothing
-
-the_other_is_not : ¬ (DoesNothing 763 little64)
-the_other_is_not = other_call_exits
-
--- A `dyn`'s name has a limit.
-through_a_dyn : (chip : Chip) → IsAdequate (running 775 (under (writes_to 2)) chip)
-through_a_dyn = logging_object
-
--- ---- fn try_allocate(n) { if n > *left { mmap(n) } else { spare } }, with two triples
-
--- `small` calls it by the triple that asks for enough room and allows nothing.
-small_never_maps : (chip : Chip) (pool : Pool)
-    → IsAddressed (program_for (allocates chip)).declarations pool
-    → StaysWithin
-        (allocates chip)
-        no_effects
-        (by_id 922)
-        [ ptr pool.left, ptr pool.spare ]
-        raw_pointer_type
-small_never_maps = small_does_nothing
-
--- The theorem is about that caller. Another calls by the default triple, and does map.
-try_allocate_may_map :
-    ¬ (IsLimitedCall (allocates little64) no_effects (by_id 921) both_calls raw_pointer_type)
-try_allocate_may_map = is_not_limited
-
--- ---- A condition on panics is a special case.
-
-only_when_is_only :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ {Out : Type 0} (m : Option Measure) (C : Type 0) (pre : Assertion)
-    (run : Run Out) (post : Out → Assertion)
-    → let old = only_when (measured m) C pre run post in
-      let new = triple_that (measured m) (PanicsOnlyIf C) pre run post in (old → new) × (new → old)
-only_when_is_only m C pre run post = (as_only m C pre run post, as_only_when m C pre run post)
-
--- ---- fn main() -> u8 spec { performs_only Exits } { stop() }
-
--- The bare predicate is about the closed tree, as `terminates` is, and reaches `main`'s thread.
-main_only_exits : (chip : Chip) → MainOnlyExits (stops chip)
-main_only_exits = main_exits
+pub printing_is_seen : ¬ (IsCorrect (program_for (logs_seven 1 (writes_to 2) little64)) 0 only_logs)
+printing_is_seen correct =
+    let e = logs_seven 1 (writes_to 2) little64 in
+    let program = program_for e in
+    let run = until_each program until_asked (beginning program (main_call e)) in
+    ∥∥₁_elim (correct.always _ (_, _, begins_there program (main_call e) refl, run.1 tt, refl))
+      hlevel λ only. let clash : [ 2, only.0.1 ] ≡ [ 1, 1 ] = (only.0).2 in cc only clash

@@ -2,52 +2,30 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# Run the cross-system benchmarks (bench/cross/README.md): the conversion/evaluation cases (gen.py)
-# and the elaboration files (gen_elab.py).
+# Run the negPath benchmark (bench/cross/README.md) on antt, cctt and cubical Agda.
 #
-#   run.sh CASE_DIR OUT_TSV REPS [case …]
+#   run_negpath.sh CASE_DIR CCTT_BENCH_DIR OUT_TSV REPS [n …]      (n defaults to 1000 10000 100000 1000000)
 #
-# CASE_DIR is gen.py's or gen_elab.py's output directory. Systems are taken from the environment — set the ones
-# to run, by absolute path: ANTT=…/antt  LEAN=…/lean  AGDA=…/agda  SMALLTT=…/smalltt-load.sh
-# (the wrapper beside this script, with SMALLTT_BIN exported — smalltt itself is interactive).
-# LEAN_FLAGS and AGDA_FLAGS are passed through (e.g. LEAN_FLAGS=--tstack=16000000: Lean's default
-# thread stack is too small for NatConv); ANTT_FLAGS too, defaulting to a lifted step limit
-# (--no-cache --step-limit 1000000000000): the larger cases are tens to hundreds of millions of kernel steps
-# by design, many of them past the checker's default of fifty million.
-# Every (system, case) is run REPS times, round-robin over cases so that drift on the machine is
-# spread across cases rather than loaded onto one; each run is a fresh process under
-# /usr/bin/time, appended to OUT_TSV as
-#   system  case  rep  wall_s  user_s  sys_s  maxrss_kb  exit  load1  detail
-# (load1 = the 1-minute load average just before the run, so that runs taken while the shared
-# machine was busy can be told apart)
-# where exit 124 means the run hit TIMEOUT (seconds, default 600), MEMCAP_GB (if set) caps each
-# benchmarked process's resident memory (rsscap.sh; a capped run exits 137), and detail is the system's own
-# summary line when it prints one. This is whole-process time: start-up, prelude, the one test
-# definition, and whatever the system does afterward (Agda serializes an interface; Lean compiles
-# definitions); the cost of the test definition is this minus the same for base.*. Agda's
-# interface directory is removed before each of its runs so that every run type-checks rather
-# than reloads a cached interface.
+# Binaries from the environment, absolute paths: ANTT=… CCTT=… AGDA=…  (unset = skip that system).
+# ANTT_FLAGS as in run.sh (default: the step limit lifted — the transport at n = 10⁴ is already
+# about a million kernel steps, at 10⁶ a hundred million, past the checker's default of fifty million).
+# Rows as run.sh's, with case = <form>_<n>: antt_nf (antt nf FILE tN), antt_conv (check a file
+# whose last definition decides the answer by conversion), cctt_nf (cctt FILE nf test: its
+# "Normalized in" line is the detail), cctt_elab (cctt FILE on ‹test := val N›: elaboration only,
+# which computes nothing — recorded to show that), cctt_conv (cctt FILE on ‹test : val N = false
+# := refl›), agda_conv (BoolBenchN.agda: test = refl), and the bases (antt_base: the nf file
+# merely checked; cctt_base; agda_base).
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-[[ $# -ge 3 ]] || { sed -n '2,22p' "$0"; exit 2; }
-# absolute, because the Agda runs cd into the case directory before appending their row
-CASE_DIR=$(realpath -e "$1") || exit 2; OUT=$(realpath -m "$2"); REPS=$3; shift 3
+[[ $# -ge 4 ]] || { sed -n '2,12p' "$0"; exit 2; }
+# absolute, because the cctt and Agda runs cd into their directories before appending their row
+CASE_DIR=$(realpath -e "$1") || exit 2; CCTT_BENCH=$(realpath -e "$2") || exit 2; OUT=$(realpath -m "$3"); REPS=$4; shift 4
 TIMEOUT=${TIMEOUT:-600}
 # (--no-cache: --step-limit alone leaves the cache on, and a repetition would time a warm one)
 read -r -a antt_flags <<< "${ANTT_FLAGS---no-cache --step-limit 1000000000000}"
-read -r -a lean_flags <<< "${LEAN_FLAGS:-}"; read -r -a agda_flags <<< "${AGDA_FLAGS:-}"
-cases=("$@")
-if [[ ${#cases[@]} -eq 0 ]]; then
-  # every case any system has a file for (base first); a system without a file for a case skips it
-  mapfile -t cases < <(echo base; cd "$CASE_DIR" && find . -maxdepth 2 -type f \( -name '*.antt' -o -name '*.lean' -o -name '*.agda' -o -name '*.stt' \) -printf '%f\n' \
-               | sed -E 's/\.(core\.antt|antt|lean|agda|stt)$//' | grep -vE '^(base|all|Lib)$|_rfl$|^negpath|^BoolBench' | sort -uV)
-  # (Lean's `rfl` spelling of ForceTree, forcetN_rfl, runs for minutes a case: name those cases
-  # explicitly to run them)
-fi
-# the main-thread stack limit, lifted for every system alike (Kovács ran Lean this way); antt's
-# kernel thread and Lean's --tstack workers size their own stacks regardless
-ulimit -s unlimited 2>/dev/null || true
-trap 'exit 130' INT   # ^C stops the loop after the current run (timeout shields the run itself)
+sizes=("$@"); [[ ${#sizes[@]} -eq 0 ]] && sizes=(1000 10000 100000 1000000)
+ulimit -s unlimited 2>/dev/null || true   # as run.sh: the same main-thread stack for every system
+trap 'exit 130' INT
 tmp=$(mktemp)
 [[ -s "$OUT" ]] || printf 'system\tcase\trep\twall_s\tuser_s\tsys_s\tmaxrss_kb\texit\tload1\tdetail\n' > "$OUT"
 
@@ -60,27 +38,33 @@ one() { # system case rep -- cmd…
   local cap=(); [[ -n "${MEMCAP_GB:-}" ]] && cap=(bash "$HERE/rsscap.sh" "$MEMCAP_GB")
   /usr/bin/time -f '%e\t%U\t%S\t%M' -o "$tmp" timeout -k 30 "$TIMEOUT" "${cap[@]}" "$@" > "$log" 2>&1
   local ec=$?
-  local detail; detail=$(grep -m1 -E 'µs of admission|declaration\(s\) admitted|elaborated in|elaboration time|Total ' "$log" | tr '\t' ' ' | head -c 200)
-  # a run that was supposed to accept and did not is recorded, loudly
+  local detail; detail=$(grep -E 'Normalized in|elaboration time|^λ c\. |^(true|false)$' "$log" | tr '\n\t' '  ' | head -c 200)
   if [[ $ec -ne 0 ]] && [[ $ec -ne 124 ]]; then detail="FAILED: $(tail -3 "$log" | tr '\n\t' '  ' | head -c 300)"; fi
-  # time -o writes a leading "Command exited with non-zero status" line on failure; keep the last line
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$sys" "$c" "$rep" "$(tail -1 "$tmp")" "$ec" "$load1" "$detail" >> "$OUT"
   rm -f "$log"
 }
 
 for rep in $(seq 1 "$REPS"); do
-  for c in "${cases[@]}"; do
-    # antt: a core-format case (conv_eval) or a surface one (the elaboration benchmarks)
-    for f in "$CASE_DIR/antt/$c.core.antt" "$CASE_DIR/antt/$c.antt"; do
-      if [[ -n "${ANTT:-}" ]] && [[ -f "$f" ]]; then one antt "$c" "$rep" "$ANTT" check "${antt_flags[@]}" "$f"; break; fi
-    done
-    if [[ -n "${SMALLTT:-}" ]] && [[ -f "$CASE_DIR/smalltt/$c.stt" ]]; then
-      one smalltt "$c" "$rep" "$SMALLTT" "$CASE_DIR/smalltt/$c.stt"; fi
-    if [[ -n "${LEAN:-}" ]] && [[ -f "$CASE_DIR/lean/$c.lean" ]]; then
-      one lean "$c" "$rep" "$LEAN" "${lean_flags[@]}" "$CASE_DIR/lean/$c.lean"; fi
-    if [[ -n "${AGDA:-}" ]] && [[ -f "$CASE_DIR/agda/$c.agda" ]]; then
-      rm -rf "$CASE_DIR/agda/_build" "$CASE_DIR/agda/$c.agdai"   # 2.8 writes FILE.agdai beside a project-less file
-      (cd "$CASE_DIR/agda" && one agda "$c" "$rep" "$AGDA" "${agda_flags[@]}" "$c.agda")
+  if [[ -n "${ANTT:-}" ]]; then one antt antt_base "$rep" "$ANTT" check "${antt_flags[@]}" "$CASE_DIR/antt/negpath_1000_nf.core.antt"; fi
+  if [[ -n "${CCTT:-}" ]]; then (cd "$CCTT_BENCH" && one cctt cctt_base "$rep" "$CCTT" negPath_base.cctt); fi
+  if [[ -n "${AGDA:-}" ]]; then (cd "$CASE_DIR/agda-cubical" && rm -rf _build && one agda agda_base "$rep" "$AGDA" BoolBenchBase.agda); fi
+  for n in "${sizes[@]}"; do
+    if [[ -n "${ANTT:-}" ]]; then
+      one antt "antt_nf_$n"   "$rep" "$ANTT" nf    "${antt_flags[@]}" "$CASE_DIR/antt/negpath_${n}_nf.core.antt" "t$n"
+      one antt "antt_conv_$n" "$rep" "$ANTT" check "${antt_flags[@]}" "$CASE_DIR/antt/negpath_${n}_conv.core.antt"
+    fi
+    if [[ -n "${CCTT:-}" ]]; then
+      (cd "$CCTT_BENCH" && one cctt "cctt_nf_$n" "$rep" "$CCTT" "negPath_${n}_nf.cctt" nf test \
+                        && one cctt "cctt_elab_$n" "$rep" "$CCTT" "negPath_${n}_nf.cctt")
+      # cctt's conversion spelling took about a minute and ≈60 GB resident at n = 10⁴
+      # and was killed at a 256 GiB limit at 10⁵: CCTT_CONV_MAX_N (default 10⁴ — lower it, or set
+      # MEMCAP_GB, on a machine with less memory than that) caps it rather than the OOM killer
+      if [[ "$n" -le "${CCTT_CONV_MAX_N:-10000}" ]]; then (cd "$CCTT_BENCH" && one cctt "cctt_conv_$n" "$rep" "$CCTT" "negPath_${n}_conv.cctt"); fi
+    fi
+    # AGDA_MAX_N caps Agda's sizes (its larger ones run for many minutes); _build holds only these
+    # files' interfaces — the cubical library's are prebuilt and read-only in the store
+    if [[ -n "${AGDA:-}" ]] && [[ "$n" -le "${AGDA_MAX_N:-1000000}" ]]; then
+      (cd "$CASE_DIR/agda-cubical" && rm -rf _build && one agda "agda_conv_$n" "$rep" "$AGDA" "BoolBench$n.agda")
     fi
   done
 done

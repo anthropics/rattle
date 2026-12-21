@@ -1,8 +1,8 @@
 -- expect: accept
--- theory: J0.6a, J0.6b, C7.1, C7.2
+-- theory: J0.5b, J0.5c, C6.2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J0's sixth rule: i = 0 ∨ i = 1 is true where i = 0 is.
+-- docs/kernel/theory.md, J0's fifth rule with row C6: where φ ∧ ψ is true, φ is and ψ is.
 
-row : (i : 𝕀) (A : Type 0) → ([i = 0 ∨ i = 1] → A) → [i = 0] → A
-row = λ (i : 𝕀) A u. λ [i = 0]. u *
+row : (φ ψ : 𝔽) (A : Type 0) → ([φ] → A) → ([ψ] → A) → [φ ∧ ψ] → A × A
+row = λ (φ ψ : 𝔽) A u v. λ [φ ∧ ψ]. record {0 = u *; 1 = v *}

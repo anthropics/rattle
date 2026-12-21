@@ -1,124 +1,114 @@
--- Copyright (c) 2022 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson, Leonardo de Moura
+-- Authors: Jeremy Avigad, Leonardo de Moura, Johannes Hölzl, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Indicator function valued in bool
+-- # Sets are a complete atomic Boolean algebra.
 --
--- See also `Set.indicator` and `Set.piecewise`.
+-- This file contains only the definition of the complete atomic Boolean algebra structure on `Set`.
+-- Indexed union/intersection are defined in `mathlib.Order.SetNotation`; lemmas are available in
+-- `mathlib.Data.Set.Lattice`.
+--
+-- ## Main declarations
+--
+-- * `Set.complete_atomic_boolean_algebra`: `Set α` is a `CompleteAtomicBooleanAlgebra` with ≤ = ⊆,
+--   < = ⊂, ⊓ = ∩, ⊔ = ∪, ⨅ = ⋂, ⨆ = ⋃ and `∖` as the set difference. See `Set.boolean_algebra`.
 
-from mathlib.Base.Data use Bool-coded
-use mathlib.Data.Set as Up
+from mathlib.Base.Steps use in_all₂
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Set.Basic use Set-bounded_order
+from mathlib.Data.Set.Defs use Set, Set-coded, Set-has_le, Set-has_membership
+from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
+from mathlib.Order.BoundedOrder.Basic use BoundedOrder-to_order_top, OrderTop
+from mathlib.Order.Bounds.Defs use
+    IsGlb, IsGlbᵖ, IsGreatestᵖ, IsLeastᵖ, IsLub, IsLubᵖ, lower_bounds, s_inf, s_sup, upper_bounds
+from mathlib.Order.CompleteBooleanAlgebra use CompleteAtomicBooleanAlgebra
+from mathlib.Order.SetNotation use Set-inf_set, Set-sup_set, ⨅◌, ⨆◌
 from mathlib.Prelude.Base use
-    Bool, Coded, El, El-coded, El-encodes, El-mere, by_em, dec, eqv, false, iff_by, logic, subst,
-    sym, true, Π_encodes, ∅, ≡_encodes, ⊥_encodes, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∨₁◌, ◌∪◌, ◌≡◌
-from mathlib.Prelude.Basic use
-    Set, Set-coded, Set-has_compl, Set-has_empty_collection, Set-has_membership, Set-has_union,
-    classical, ite-eq_left, ite-eq_right, ifᶜ◌then◌else◌, ◌ᶜ, ◌⁻¹'◌, ｛◌｝ˢ
-use std.Logic.Iff
-pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-union, mem-empty_iff_false, union-empty, union_self, univ-eq-empty_iff
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-preimage, mem-univ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-empty_iff, compl-univ_iff, union-compl_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+    Coded, El-encodes, El-mere, U, U-coded, dec, enc, iff_by, in_and, in_eq, in_ex, law, obtain,
+    ×_encodes, Π_coded, Π_coded', Π_encodes, ∃_encodes, ◌∈ᵖ◌, ◌∈◌, ◌≐◌, ◌≤ᵖ◌, ◌⬝◌
 
 pub mod Set where
-  -- `bool_indicator` maps `x` to `true` if `x ∈ s`, else to `false`
-  unfoldable pub bool_indicator {ℓ} : {α : Type ℓ} (s : Set α) (x : α) → Bool
-  bool_indicator s x = ifᶜ x ∈ᵖ s then true else false
+  pub from mathlib.Data.Set.Basic.Set use bounded_order
+  pub from mathlib.Data.Set.Defs.Set use coded, ext, univ
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use boolean_algebra
+  pub from mathlib.Order.SetNotation.Set use inf_set, mem-i_interᵖ, mem-i_unionᵖ, sup_set
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (s : Set α) where
-    pub mem_iff_bool_indicator : (x : α) → x ∈ s ↔ bool_indicator s x ≡ true
-    unfolding bool_indicator
-    mem_iff_bool_indicator x =
-        by_em (El (x ∈ᵖ s)) (λ h. (λ _. ite-eq_left h {e = false}, λ _. h))
-          λ n. (λ m. absurd (n m),
-            λ e. absurd (subst T (sym (ite-eq_right n {t = true} {e = false}) ∙ e) tt))
-      where
-        T : Bool → Type 0
-        T false = Unit
-        T true = ⊥
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-    pub not_mem_iff_bool_indicator : (x : α) → x ∉ s ↔ bool_indicator s x ≡ false
-    unfolding bool_indicator
-    not_mem_iff_bool_indicator x =
-        by_em (El (x ∈ᵖ s))
-          (λ h. (λ m. absurd (m h),
-            λ e. absurd (subst T (sym e ∙ ite-eq_left h {t = true} {e = false}) tt)))
-          λ n. (λ _. ite-eq_right n {t = true}, λ _. n)
-      where
-        T : Bool → Type 0
-        T false = Unit
-        T true = ⊥
+-- ### Complete lattice and complete Boolean algebra instances
 
-    pub preimage-bool_indicator-true : bool_indicator s ⁻¹' ｛ true ｝ˢ ≡ s
-    preimage-bool_indicator-true = ext λ x.
-        Iff.trans (Iff.trans mem-preimage mem-singleton_iff) (Iff.symm (mem_iff_bool_indicator x))
+pub mod Set where
+  pub complete_atomic_boolean_algebra-i_inf-i_sup-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (ι : U {ℓ}) (κ : ι.carrier → U {ℓ})
+      (f : (a : ι.carrier) → (κ a).carrier → Set α)
+      → ⨅ (λ (a : ι.carrier). ⨆ (f a))
+        ≐ ⨆ λ (g : (a : ι.carrier) → (κ a).carrier). ⨅ λ (a : ι.carrier). f a (g a)
+  unfolding i_inter i_union
+  complete_atomic_boolean_algebra-i_inf-i_sup-eq ι κ f =
+      let instance c = ι.coded in
+      in_eq (
+        ext λ x. iff_by (
+          simp (mem-i_interᵖ, λ (i : ι.carrier). mem-i_unionᵖ ⦃cι = (κ i).coded⦄ {x = x} {s = f i},
+            Classical.skolemᵖ ⦃cb = λ a. (κ a).coded⦄,
+            mem-i_unionᵖ ⦃cι = Π_coded' ι.carrier (λ a. (κ a).carrier) c λ a. (κ a).coded⦄,
+            λ (g : (a : ι.carrier) → (κ a).carrier). mem-i_interᵖ {x = x} {s = λ a. f a (g a)})))
 
-    pub preimage-bool_indicator-false : bool_indicator s ⁻¹' ｛ false ｝ˢ ≡ s ᶜ
-    unfolding Set singleton ◌∈ᵖ◌
-    preimage-bool_indicator-false = ext λ x. Iff.symm (iff_by (eqv (not_mem_iff_bool_indicator x)))
+  pub complete_atomic_boolean_algebra-IsLub-s_sup {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (s : Set (Set α)) → IsLub s (s_sup s)
+  unfolding IsLeastᵖ IsLubᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+  complete_atomic_boolean_algebra-IsLub-s_sup {α} x =
+      in_and (in_all₂ λ s hs. Subset.fold λ _ hx. in_ex s (in_and hs hx)) (
+        in_all₂ λ _ h. Subset.fold λ x' x''.
+          obtain {P = λ w. w ∈ x × x' ∈ w} (dec x'')
+            λ (w : Set α) (hs, hx). Subset.unfold (h ⬝ w ⬝ hs) x' hx)
 
-    pub preimage-bool_indicator-eq-union : (t : Set Bool)
-        → bool_indicator s ⁻¹' t
-          ≡ (ifᶜ (true ∈ᵖ t) then s else ∅) ∪ (ifᶜ (false ∈ᵖ t) then s ᶜ else ∅)
-    unfolding bool_indicator
-    preimage-bool_indicator-eq-union t =
-        by_em (true ∈ t)
-          (λ hA.
-            by_em (false ∈ t)
-              (λ hB.
-                rw (ite-eq_left hA {α = Set α}, ite-eq_left hB {α = Set α}, union-compl_self)
-                  (g (λ x _. (λ _. mem-univ x, λ _. hA)) λ x _. (λ _. mem-univ x, λ _. hB)))
-              λ hB.
-                rw (ite-eq_left hA {α = Set α}, ite-eq_right (λ y. hB (dec y)) {α = Set α},
-                    union-empty)
-                  (g (λ x h. (λ _. h, λ _. hA)) λ x h. (λ f. absurd (hB f), λ m. absurd (h m))))
-          λ hA.
-            by_em (false ∈ t)
-              (λ hB.
-                rw (ite-eq_right (λ y. hA (dec y)) {α = Set α}, ite-eq_left hB {α = Set α},
-                    empty-union)
-                  (g (λ x h. (λ f. absurd (hA f), λ m. absurd ((mem-compl_iff s x).0 m h)))
-                    λ x h. (λ _. (mem-compl_iff s x).1 h, λ _. hB)))
-              λ hB.
-                rw (ite-eq_right (λ y. hA (dec y)) {α = Set α},
-                    ite-eq_right (λ y. hB (dec y)) {α = Set α}, union_self)
-                  (g (λ x h. (λ f. absurd (hA f), λ m. absurd ((mem-empty_iff_false x).0 m)))
-                    λ x h. (λ f. absurd (hB f), λ m. absurd ((mem-empty_iff_false x).0 m)))
-      where
-        g : {r : Set α}
-            → ((x : α) → x ∈ s → true ∈ t ↔ x ∈ r)
-            → ((x : α) → ¬ (x ∈ s) → false ∈ t ↔ x ∈ r)
-            → bool_indicator s ⁻¹' t ≡ r
-        g p q = ext λ x. simp mem-preimage (
-            by_em (x ∈ s)
-              (λ h.
-                rw (ite-eq_left {c = x ∈ᵖ s} {h = classical} h {α = Bool} {t = true} {e = false})
-                  (p x h))
-              λ h.
-                rw
-                  (ite-eq_right {c = El-encodes.code} {h = classical} (λ y. h (dec y)) {α = Bool}
-                    {t = true} {e = false})
-                  (q x h))
+  pub complete_atomic_boolean_algebra-IsGlb-s_inf {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (s : Set (Set α)) → IsGlb s (s_inf s)
+  unfolding IsGlbᵖ IsGreatestᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+  complete_atomic_boolean_algebra-IsGlb-s_inf _ =
+      in_and (in_all₂ λ x hs. Subset.fold λ _ hx. hx ⬝ x ⬝ hs)
+        (in_all₂ λ _ h. Subset.fold λ x hx. in_all₂ λ x' hs. Subset.unfold (h ⬝ x' ⬝ hs) x hx)
 
-    pub preimage-bool_indicator : (t : Set Bool)
-        → bool_indicator s ⁻¹' t ≡ univ
-          ∨₁ bool_indicator s ⁻¹' t ≡ s
-          ∨₁ bool_indicator s ⁻¹' t ≡ s ᶜ
-          ∨₁ bool_indicator s ⁻¹' t ≡ ∅
-    preimage-bool_indicator t = rw Up.BoolIndicator.Set.preimage-bool_indicator-eq-union (
-        by_em (◌∈◌ {α = Bool} true t)
-          (λ h. rw (ite-eq_left h) (
-            by_em (◌∈◌ {α = Bool} false t)
-              (λ h. rw (ite-eq_left h) (simp (union-compl_self, univ-eq-empty_iff, logic) tt))
-              λ h. rw (ite-eq_right h) (simp (union-empty, logic) tt)))
-          λ h. rw (ite-eq_right h) (
-            by_em (◌∈◌ {α = Bool} false t)
-              (λ h.
-                rw (ite-eq_left h) (simp (empty-union, compl-univ_iff, compl-empty_iff, logic) tt))
-              λ h. rw (ite-eq_right h) (simp (union_self, logic) tt)))
+  instance abbrev pub complete_atomic_boolean_algebra {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ → CompleteAtomicBooleanAlgebra (Set α)
+  complete_atomic_boolean_algebra {α} = record {
+    to_complete_boolean_algebra = record {
+      to_complete_lattice = record {
+        to_lattice = (boolean_algebra {α = α}).to_lattice;
+        to_sup_set = sup_set;
+        is_lub_s_sup' = complete_atomic_boolean_algebra-IsLub-s_sup;
+        to_inf_set = inf_set;
+        is_glb_s_inf' = complete_atomic_boolean_algebra-IsGlb-s_inf;
+        to_bounded_order = bounded_order;
+      };
+      le_sup_inf' = (boolean_algebra {α = α}).le_sup_inf';
+      to_compl = (boolean_algebra {α = α}).to_compl;
+      to_sdiff = (boolean_algebra {α = α}).to_sdiff;
+      to_himp = (boolean_algebra {α = α}).to_himp;
+      inf_compl_le_bot' = (boolean_algebra {α = α}).inf_compl_le_bot';
+      top_le_sup_compl' = (boolean_algebra {α = α}).top_le_sup_compl';
+      sdiff_eq' = (boolean_algebra {α = α}).sdiff_eq';
+      himp_eq' = (boolean_algebra {α = α}).himp_eq';
+    };
+    i_inf_i_sup_eq' =
+        unfold law in
+        enc
+          ⦃d = Π_encodes
+            ⦃a = λ ι.
+              Π_encodes ⦃c = Π_coded' ι.carrier (λ _. U {ℓ}) ι.coded λ _. U-coded {ℓ}⦄
+                ⦃a = λ κ.
+                  Π_encodes
+                    ⦃c = Π_coded' ι.carrier (λ a. (κ a).carrier → Set α) ι.coded
+                      λ a. Π_coded' (κ a).carrier (λ _. Set α) (κ a).coded λ _. coded⦄⦄⦄⦄
+          (complete_atomic_boolean_algebra-i_inf-i_sup-eq {α = α});
+  }
+
+  instance abbrev pub order_top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → OrderTop (Set α)
+  order_top = record { to_top = record { top = univ }; le_top' = BoundedOrder-to_order_top.le_top' }
+
+pub from Set use
+    complete_atomic_boolean_algebra as Set-complete_atomic_boolean_algebra,
+    order_top as Set-order_top

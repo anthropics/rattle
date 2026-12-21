@@ -1,23 +1,19 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Workers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.pool.crate.given {𝓁} as goal
-
-abbrev pub workers-impl-Workers-grow : goal.workers-impl-Workers-grow-given {0}
-workers-impl-Workers-grow = record { loop-self = λ now. Unit }
-
-abbrev pub workers-share_jobs-closure-2-FnOnce-call_once :
-    (generics : _) → goal.workers-share_jobs-closure-2-FnOnce-call_once-given {0} generics
-workers-share_jobs-closure-2-FnOnce-call_once generics = record {
-  loop-helpers = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ helpers-at. Unit;
-}
-
-abbrev pub workers-take_jobs : (generics : _) → goal.workers-take_jobs-given {0} generics
-workers-take_jobs generics = record { loop-helper = λ now. Unit }
+mod proofs {𝓁} where
+pub mod Lists
+pub mod Snapshot
+pub mod Task
+pub mod Workers
+pub from Rattle.pool.crate.proofs.Snapshot {𝓁} use
+    snapshot-impl-Now-is_current-by_hand, snapshot-impl-Now-new-by_hand,
+    snapshot-impl-Snapshot-of-by_hand
+pub from Rattle.pool.crate.proofs.Task {𝓁} use
+    task-run_all, task-run_as_of, task-impl-Slot-K-T-U-into_output, task-run_known, task-make_slots,
+    task-collect_outputs, task-run_aside, task-run_aside_as_of, task-run_known_aside
+pub from Rattle.pool.crate.proofs.Workers {𝓁} use
+    queue-impl-Helper-new, queue-impl-Helper-run, queue-impl-Drop-for-Helper-drop,
+    workers-impl-Workers-start
+pub mod Answers
+pub from Rattle.goal_lemmas.specs.Bridge use usual as default_tactic

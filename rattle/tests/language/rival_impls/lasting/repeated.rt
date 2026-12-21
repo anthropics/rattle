@@ -1,11 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this impl applies to some of the same types as `low::impl-Lasting-for-T`
+ --> repeated.rt:9:1
+  |
+9 | impl low::Lasting for Loan<'_> {}
+  | ^
 
-// Another crate may repeat only an impl that asks nothing.
-
-struct Loan<'a>(&'a u8);
-
-impl low::Noted for Loan<'_> {}
-impl low::Lasting for Loan<'_> {}
-
-fn main() {}
+found 1 error

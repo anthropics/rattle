@@ -1,111 +1,147 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a tag, or an arm of a switch on one, says of the enum. Generated proofs cite these.
-mod Tags {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleChecker.Operators {𝓁} use HasVariantAt, IsTagged
-from RattleLanguage.Syntax use u32
-from RattleOwnership.Lifetime use Among
-from RattleOwnership.Model use Model
-from RattleOwnership.References use variant_number
-from RattleTyping.Proofs.Scalars {𝓁} use one_key
-from RattleTyping.Rules.Switches {𝓁} use is_other, not_listed
-from RattleTyping.Scalars {𝓁} use IsNoneOf, IsOneOf, int_sort
+-- Reading tests and lists.
+mod Tests {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from RattleChecker.Meaning {𝓁} use ForEachBelow, When
+from RattleChecker.Places {𝓁} use same_housing, same_resident, same_residents
+from RattleChecker.Steps {𝓁} use Housing, Resident, in_slot, passed_in, resident
+from RattleChecker.Tables {𝓁} use Kind, Region, kind, same_kind, same_region, same_regions
+from RattleChecker.Tests use
+    Passes, Test, always, at_number, equal, for_every, is, isn't, nth, passes, refusal, ◌&◌
+from RattleLanguage.Options use is_some
+from RattleTyping.Proofs.Integers {𝓁} use when_true
+from RattleTyping.Proofs.Loans {𝓁} use each_of, not_both
+from native.Bool use eqb, eqb-eq-true_iff, ltb, ltb-eq-true_iff
 from native.List use length
-from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub HasVariantIn : (counts : List ℕ) → Model → (variants : List ℕ) → Type 0
-HasVariantIn _ _ [] = ⊥
-HasVariantIn counts m [ k ] = HasVariantAt counts m k
-HasVariantIn counts m (k ∷ next ∷ rest) =
-    HasVariantAt counts m k ⊎ HasVariantIn counts m (next ∷ rest)
+pub never_both {ℓ} : {A : Type ℓ} {b : Bool} → b ≡ false → b ≡ true → A
+never_both is_false is_true = absurd (not_both is_false is_true)
 
-pub is_listed : (counts keys : List ℕ) (m : Model)
-    → IsTagged counts m
-    → IsOneOf (int_sort u32) keys (variant_number m)
-    → HasVariantIn counts m keys
-is_listed _ [] _ _ found = found
-is_listed counts [ _ ] m tagged e = subst (HasVariantAt counts m) e tagged.has_variant
-is_listed counts (_ ∷ _ ∷ _) m tagged (inl e) =
-    inl (subst (HasVariantAt counts m) e tagged.has_variant)
-is_listed counts (_ ∷ next ∷ rest) m tagged (inr found) =
-    inr (is_listed counts (next ∷ rest) m tagged found)
+pub neither_of : (a b : Bool) → (a || b) ≡ false → (a ≡ false) × (b ≡ false)
+neither_of true _ e = never_both e refl
+neither_of false _ e = (refl, e)
 
-not_among : (keys : List ℕ) (k : ℕ) → IsNoneOf (int_sort u32) keys k → ¬ (Among k keys)
-not_among [] _ _ found = found
-not_among (_ ∷ _) _ h (inl e) = h.0 e
-not_among (_ ∷ rest) k h (inr found) = not_among rest k h.1 found
+pub same_number : (m n : ℕ) → eqb m n ≡ true → m ≡ n
+same_number m n = (eqb-eq-true_iff m n).0
 
--- The keys are those of all the other arms. The rest are passed, since a type that computed them
--- would take exponential time to write out.
-pub is_unlisted : (counts keys rest : List ℕ)
-    → not_listed keys 0 (length counts) ≡ rest
-    → (m : Model) → IsTagged counts m
-    → IsNoneOf (int_sort u32) keys (variant_number m)
-    → HasVariantIn counts m rest
-is_unlisted counts keys rest is_rest m tagged h =
-    let k = variant_number m in
-    let found = is_other keys (length counts) k tagged.in_range (not_among keys k h) in
-    is_listed counts rest m tagged
-      (one_key (int_sort u32) k k rest refl (subst (Among k) is_rest found))
+pub is_itself : (n : ℕ) → eqb n n ≡ true
+is_itself n = (eqb-eq-true_iff n n).1 refl
 
-abbrev pub AnyOf : List (Type 0) → Type 0
-AnyOf [] = ⊥
-AnyOf [ Claim ] = Claim
-AnyOf (Claim ∷ Next ∷ rest) = Claim ⊎ AnyOf (Next ∷ rest)
+pub is_less : (m n : ℕ) → ltb m n ≡ true → m < n
+is_less m n = (ltb-eq-true_iff m n).0
 
-abbrev pub EachShows : (counts : List ℕ) → Model → (variants : List ℕ) → List (Type 0) → Type 0
-EachShows _ _ [] _ = Unit {0}
-EachShows _ _ (_ ∷ _) [] = ⊥
-EachShows counts m (k ∷ others) (Claim ∷ rest) =
-    (HasVariantAt counts m k → Claim) × EachShows counts m others rest
+pub by_truth {ℓ} :
+    (b : Bool) (P : Bool → Type ℓ) → (b ≡ true → P true) → (b ≡ false → P false) → P b
+by_truth true P when_true _ = when_true refl
+by_truth false P _ when_false = when_false refl
 
--- It takes every variant at once, since a step for each would have to state all the later ones.
-pub by_variant : (counts : List ℕ) (m : Model) (variants : List ℕ) (claims : List (Type 0))
-    → EachShows counts m variants claims
-    → HasVariantIn counts m variants
-    → AnyOf claims
-by_variant _ _ [] _ _ found = absurd found
-by_variant _ _ (_ ∷ _) [] each _ = absurd each
-by_variant _ _ [ _ ] [ _ ] each found = each.0 found
-by_variant _ _ [ _ ] (_ ∷ _ ∷ _) each found = inl (each.0 found)
-by_variant _ _ (_ ∷ _ ∷ _) [ _ ] each _ = absurd each.1
-by_variant _ _ (_ ∷ _ ∷ _) (_ ∷ _ ∷ _) each (inl found) = inl (each.0 found)
-by_variant counts m (_ ∷ k ∷ others) (_ ∷ Next ∷ rest) each (inr found) =
-    inr (by_variant counts m (k ∷ others) (Next ∷ rest) each.1 found)
+pub passed : (t : Test) → passes t ≡ true → Passes t
+passed always _ = tt
+passed (is b) e = e
+passed (isn't true) e = sym e
+passed (isn't false) _ = refl
+passed (equal m n) e = same_number m n e
+passed (t & u) e = let each = each_of (passes t) (passes u) e in (passed t each.0, passed u each.1)
+passed (at_number _ t) e = passed t e
 
--- ---- A tag in a variable
+was_true : (n : ℕ) (b : Bool) → cond {A = Option ℕ} b none (some n) ≡ none → b ≡ true
+was_true n true _ = refl
+was_true n false e = sym (ap is_some e)
 
-abbrev pub ForEach : (Claim : ℕ → Type 0) → List ℕ → Type 0
-ForEach _ [] = Unit {0}
-ForEach Claim (k ∷ rest) = Claim k × ForEach Claim rest
+pub not_refused : (n : ℕ) (t : Test) → refusal n t ≡ none → Passes t
+not_refused n (t & u) e =
+    elim (refusal n t)
+        as (λ o.
+          (o ≡ none → Passes t)
+          → elim o as (λ _. Option ℕ) [ none ↦ refusal n u | some k ↦ some k ] ≡ none
+          → Passes t × Passes u) [
+            | none ↦ λ first second. (first refl, not_refused n u second)
+            | some k ↦ λ _ wrong. never_both (ap is_some wrong) refl
+          ]
+      (not_refused n t) e
+not_refused _ (at_number n t) e = not_refused n t e
+not_refused _ always _ = tt
+not_refused n (is b) e = passed (is b) (was_true n b e)
+not_refused n (isn't b) e = passed (isn't b) (was_true n (not b) e)
+not_refused n (equal j k) e = passed (equal j k) (was_true n (eqb j k) e)
 
-at_tag :
-    (Claim : ℕ → Type 0) (all : List ℕ) (tag : ℕ) → ForEach Claim all → Among tag all → Claim tag
-at_tag _ [] _ _ found = absurd found
-at_tag Claim (_ ∷ _) _ each (inl e) = subst Claim (sym e) each.0
-at_tag Claim (_ ∷ rest) tag each (inr found) = at_tag Claim rest tag each.1 found
+abbrev pub Listed : {A : Type 0} → A → List A → Type 0
+Listed _ [] = ⊥
+Listed x (y ∷ rest) = (y ≡ x) ⊎ Listed x rest
 
-pub for_each_tag : (count : ℕ) (all : List ℕ)
-    → not_listed [] 0 count ≡ all
-    → (Claim : ℕ → Type 0) → ForEach Claim all
-    → (tag : ℕ) → tag < count
-    → Claim tag
-for_each_tag count all is_all Claim each tag in_range =
-    at_tag Claim all tag each
-      (subst (Among tag) is_all (is_other [] count tag in_range λ found. found))
+pub for_listed : {A : Type 0} (test : A → Test) (all : List A) (x : A)
+    → Passes (for_every test all)
+    → Listed x all
+    → Passes (test x)
+for_listed test [] x _ found = absurd found
+for_listed test (_ ∷ _) x h (inl e) = subst (λ y. Passes (test y)) e h.0
+for_listed test (_ ∷ rest) x h (inr found) = for_listed test rest x h.1 found
 
--- An arm of a switch on one enum knows the variant of another that has the same tag.
-pub same_variant : (counts : List ℕ) (m other : Model) (tag other_tag k : ℕ)
-    → HasVariantAt counts m tag
-    → HasVariantAt counts other other_tag
-    → tag ≡ other_tag
-    → HasVariantAt counts m k
-    → HasVariantAt counts other k
-same_variant counts m other tag _ k own theirs same found =
-    let is_tag : variant_number m ≡ tag = ap variant_number own in
-    let is_key : variant_number m ≡ k = ap variant_number found in
-    subst (HasVariantAt counts other) (sym same ∙ sym is_tag ∙ is_key) theirs
+pub listed_map :
+    {A C : Type 0} (f : A → C) (all : List A) (x : A) → Listed x all → Listed (f x) (map f all)
+listed_map f [] x found = found
+listed_map f (_ ∷ _) x (inl e) = inl (ap f e)
+listed_map f (_ ∷ rest) x (inr found) = inr (listed_map f rest x found)
+
+pub when_so {ℓ} : {b : Bool} (A : Type ℓ) → b ≡ true → When b A → A
+when_so A e = subst (λ b. When b A) e
+
+pub fewer : (k n : ℕ) → suc k < suc n → k < n
+fewer k n h = omega
+
+pub none_fewer {ℓ} : {A : Type ℓ} (k : ℕ) → k < 0 → A
+none_fewer k h = let wrong : ⊥ = omega in absurd wrong
+
+pub one_below {ℓ} :
+    (count : ℕ) (Law : ℕ → Type ℓ) → ForEachBelow count Law → (i : ℕ) → i < count → Law i
+one_below zero Law _ i h = none_fewer i h
+one_below (suc _) Law each zero _ = each.0
+one_below (suc count) Law each (suc i) h =
+    one_below count (λ j. Law (suc j)) each.1 i (fewer i count h)
+
+pub in_or_beyond {ℓ} : {A : Type ℓ} (default : A) (all : List A) (i : ℕ)
+    → i < length all ⊎ (length all ≤ i × (default ≡ nth default all i))
+in_or_beyond default [] i = inr (omega, refl)
+in_or_beyond default (_ ∷ rest) zero = inl omega
+in_or_beyond default (_ ∷ rest) (suc i) = elim (in_or_beyond default rest i) [
+  | inl h ↦ inl omega
+  | inr h ↦ inr (omega h.0, h.1)
+]
+
+pub region_is : (a b : Region) → Passes (same_region a b) → a ≡ b
+region_is [] [] _ = refl
+region_is (j ∷ these) (k ∷ those) h = λ i. h.0 i ∷ region_is these those h.1 i
+region_is [] (_ ∷ _) h = never_both refl h
+region_is (_ ∷ _) [] h = never_both refl h
+
+pub regions_are : (a b : List Region) → Passes (same_regions a b) → a ≡ b
+regions_are [] [] _ = refl
+regions_are (a ∷ these) (b ∷ those) h = λ i. region_is a b h.0 i ∷ regions_are these those h.1 i
+regions_are [] (_ ∷ _) h = never_both refl h
+regions_are (_ ∷ _) [] h = never_both refl h
+
+pub kind_is : (a b : Kind) → Passes (same_kind a b) → a ≡ b
+kind_is a b h = λ i. kind (h.0 i) (regions_are a.regions b.regions h.1 i)
+
+-- ---- Variables
+
+housing_is : (a b : Housing) → Passes (same_housing a b) → a ≡ b
+housing_is (in_slot _) (in_slot _) e = ap in_slot e
+housing_is passed_in passed_in _ = refl
+housing_is _ _ e = never_both refl e
+
+pub resident_is : (a b : Resident) → Passes (same_resident a b) → a ≡ b
+resident_is a b e i = resident (e.0 i) (e.1.0 i) (housing_is a.housing b.housing e.1.1 i)
+
+pub residents_are : (a b : List Resident) → Passes (same_residents a b) → a ≡ b
+residents_are [] [] _ = refl
+residents_are (a ∷ these) (b ∷ those) e =
+    λ i. resident_is a b e.0 i ∷ residents_are these those e.1 i
+residents_are _ _ e = never_both refl e

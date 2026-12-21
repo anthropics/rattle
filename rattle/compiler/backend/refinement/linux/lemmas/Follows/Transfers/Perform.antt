@@ -1,252 +1,181 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a call does before and after it asks the world.
+-- The middle machine's steps in a transfer.
 
-from Prim.Native.Nat use max, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ
 from Rattle.linux.specs.Executable use is_at_most_sigpipe
-from Rattle.linux.specs.Lemmas.Follows.Calls use Never
-from Rattle.linux.specs.Lemmas.Follows.Follows use
-    Always, Guards, Stay, Then, Wp, is_steady, range_of
-from Rattle.linux.specs.Lemmas.Follows.Relation use steady_is_present
+from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult
+from Rattle.linux.specs.Lemmas.Follows.Follows use Becomes, Guards, Stay
+from Rattle.linux.specs.Lemmas.Follows.Group use Feels, Mood, calm, is_doomed
 from Rattle.linux.specs.Lemmas.Follows.Rules use
-    own_task, wp_bind, wp_fail, wp_get_modify, wp_if, wp_pure, wp_same, wp_weaken, wp_when
-from Rattle.linux.specs.Lemmas.Follows.Scene use Local, Scene, Sees, Setup, pages_in, sleeps_on
-from Rattle.linux.specs.Lemmas.Follows.Signals.Pipe use is_transfer, wp_raise_pipe
-from Rattle.linux.specs.Lemmas.Follows.Space use frame_for, in_task_size, layout_has_pages
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use negated_twice
-from Rattle.x86_processor.specs.Lemmas.User.Matches use has_right
-from RattleLanguage.Bytes use in_range
-from RattleThreads.Runs use is_being_filled, is_pinned
+    as_last_step, assigned_own, own_moves, own_task, ◌◁◌
+from Rattle.linux.specs.Lemmas.Follows.Scene use
+    Accounts, Scene, Sees, Setup, ends_with, host_of, is_leaving, processor_of, sleeps_on
+from Rattle.linux.specs.Lemmas.Follows.Signals.Pipe use is_transfer
+from Rattle.linux.specs.Lemmas.Follows.Table use Duty, is_checked, with_trace
+from Rattle.linux.specs.Observe use LinuxEvent, add_event, is_ordinary
+from Rattle.x86_processor.specs.Instruction use Registers
+from RattleDenotation.Platform use Event
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use from_bits
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use Holds, IsWithin, Patch, no_patch, seen_by
+from RattleThreads.Kernel use Transfer, in_ranges, kernel_writes, transfers
+use RattleThreads.Machine as Middle
+from RattleThreads.Machine use
+    Phase, Task, answered, by_kernel, copying, has_copied, in_kernel, with_task
+from RattleThreads.Runs use ProcessSteps, is_being_filled, stays, then_steps
 from X86.Base.Bits use toNat
-use X86.Base.Table
-from X86.Init use eqNat, ◌!=◌
-from X86.Proofs.Basics use by_cases
-from X86.State.Translation use AccessKind
+from X86.Init use ◌∈◌
 use X86.Std.List
-use X86.Std.Option
-from X86User.Abi.Limits use taskSize
-from X86User.Abi.Signal use Signo
-from X86User.Abi.Sysno use Sysno
-from X86User.Linux.External.Marshal use
-    Result-allows, Signature-invoke, Signature-perform, Signature-words, State-argMustFault,
-    demandUserStart, external, marshalArg
-from X86User.Linux.External.Rows use Signature-find
-from X86User.Linux.External.Signature use Signature
-from X86User.Linux.Mm.FileMap use MmState-writesFiles
-from X86User.Linux.Mm.Freed use MmState-freedUnder, MmState-lazyFree, pagesUnder
-use X86User.Linux.Mm.PageRange
-from X86User.Linux.Mm.Pages use MmState-bufferMustFault, MmState-mustFault
-from X86User.Linux.Monad use errnoOf, forM, isErrno, negErrno, ofWord, orUnmodelled
-from X86User.Linux.Signal.Pending use raiseOnSelf
-use X86User.Linux.State
-from X86User.Linux.State use MmState, PageMap-space, UserPage-promised
-from X86User.Machine.AddressSpace use Buffer, Mapping-allows, lookup
+from X86User.Linux.Interface use SyscallReply
+from X86User.Machine.AddressSpace use Buffer
 from X86User.Machine.Interface use U64
-from X86User.Machine.KernelOps use get, getModifyState
-use X86User.Machine.KernelProg
-from X86User.Machine.KernelProg use pure
-from native.Bool use eqb, ltb
-from std.Bool use Bool, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, []
+from std.Bool use Bool, false, false≢true, true, ◌&&◌
+from std.List use List, [], foldl
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use none, none-ne-some, some
+from std.Path use ap, refl, sym, ◌≡◌
 
-pub granted_never_faults : (memory : MmState) (buffer : Buffer) (place : ℕ)
-    → lookup (PageMap-space memory.pages) buffer.kind (toNat buffer.start) ≡ some place
-    → MmState-bufferMustFault memory buffer ≡ false
-unfolding MmState-bufferMustFault MmState-mustFault
-granted_never_faults _ buffer _ found = rw found (and_false (buffer.size != 0))
-  where
-    and_false : (test : Bool) → test && false ≡ false
-    and_false true = refl
-    and_false false = refl
+pub record Caller : Type 0 where
+  pub slot : ℕ
+  pub id : ThreadId
+  pub registers : Registers
+  pub wants : Transfer
+  pub pins : List Buffer
+  pub duty : Duty
 
-pub wp_user_start :
-    {setup : Setup} {slot : ℕ} {Returns : Unit {0} → Stay setup → Type 0}
-    {Fails : ℕ → Stay setup → Type 0} {stay : Stay setup} (buffer : Buffer)
-    → toNat buffer.start ≤ taskSize
-    → Returns tt stay
-    → Wp slot Returns Fails (demandUserStart buffer) stay
-unfolding demandUserStart
-wp_user_start _ is_low h = wp_when _ _ (λ is_high. absurd (grind_qf only (is_high, is_low))) λ _. h
+pub filled_is_written : (it : Transfer) (address : ℕ)
+    → in_ranges it.filled address ≡ true
+    → kernel_writes (transfers it) address ≡ true
+filled_is_written _ _ inside = grind_qf only inside
 
--- Only a page in its normal state promises an access.
-pub granted_is_not_freed : (memory : MmState) (kind : AccessKind) (page frame : ℕ)
-    → frame_for kind (Table.get memory.pages page) ≡ some frame
-    → MmState-lazyFree memory page ≡ false
-unfolding MmState-lazyFree frame_for UserPage-promised Mapping-allows
-granted_is_not_freed _ _ _ _ found = grind_qf
+mod _ (setup : Setup) (caller : Caller) where
+  abbrev pub task_in : Phase → Task (processor_of setup)
+  task_in phase = in_kernel caller.registers (transfers caller.wants) phase
 
--- Each page under a buffer holds one of its bytes.
-byte_in_page : (buffer : Buffer) (page : ℕ)
-    → (pagesUnder buffer).first ≤ page
-    → page < (pagesUnder buffer).first + (pagesUnder buffer).count
-    → (address : ℕ) × (in_range (range_of buffer) address ≡ true) × (address / 4096 ≡ page)
-unfolding pagesUnder PageRange.around PageRange.pagesFor PageRange.nowhere
-byte_in_page buffer page above below = (max (toNat buffer.start) (page * 4096), grind_qf, grind_qf)
+  abbrev pub during : Phase → Mood → (is_drained : Bool) → Patch → Stay setup
+  during phase mood is_drained seen = record {
+    local = record {
+      id = caller.id;
+      task = task_in phase;
+      mood = mood;
+      reserved = none;
+      duty = caller.duty;
+      is_drained = is_drained;
+      seen = seen;
+    };
+    pins = caller.pins;
+    may_have_stored = true;
+    is_returning = false;
+  }
 
-keeps_none_between : (test : ℕ → Bool) (first count : ℕ)
-    → ((n : ℕ) → first ≤ n → n < first + count → test n ≡ false)
-    → List.filter test (List.range' first count) ≡ []
-keeps_none_between _ _ zero _ = refl
-keeps_none_between test first (suc count) fails =
-    rw (fails first omega omega) (
-      keeps_none_between test (suc first) count
-        λ n above below. fails n (omega above) (omega below))
+  abbrev pub IsReply : SyscallReply → Stay setup → Type 0
+  IsReply given stay =
+      (is_transfer stay.local.task && is_at_most_sigpipe given.signal ≡ true)
+      × HasResult caller.slot caller.registers (transfers caller.wants) given.result stay
 
-mod _ {setup : Setup} {slot : ℕ} {local : Local setup} {now : Scene setup}
-    (sees : Sees slot local now) where
-  pub is_unshared : MmState-writesFiles now.kernel.mm || not (State.alone now.kernel) ≡ false
-  unfolding MmState-writesFiles State.alone
-  is_unshared = rw (sees.scene.plain.0, sees.scene.plain.1, sees.scene.plain.2)
+  mod _ (phase : Phase) (mood : Mood) (is_drained : Bool) (seen : Patch) {now : Scene setup}
+      (sees : Sees caller.slot (during phase mood is_drained seen).local now) where
+    pub enters_phase :
+        (next : Phase) (new_mood : Mood) (new_seen : Patch) (pins : List Buffer)
+        (trace : List Event) (events : List LinuxEvent) {labels : List Middle.Label}
+        → (now.process.tasks caller.id ≡ task_in phase
+            → ProcessSteps
+                (host_of setup)
+                now.process labels
+                (record (with_task now.process caller.id (task_in next)) { trace = trace }))
+        → List.all events is_ordinary ≡ true
+        → trace ≡ foldl add_event [] events
+        → (is_checked caller.duty ≡ true → now.process.trace ≡ trace)
+        → Accounts now.process.ledger events now.kernel.allocHistory
+        → Feels now.world caller.slot new_mood now.kernel.current
+        → IsWithin new_seen (is_being_filled (task_in next))
+          × Holds (seen_by now.process.memory caller.id) new_seen
+        → ((buffer : Buffer)
+            → buffer ∈ pins
+            → Guards setup (task_in phase) buffer
+            → Guards setup (task_in next) buffer)
+        → Becomes caller.slot
+            (record (during phase mood is_drained seen) { pins = pins })
+            now now.kernel events
+            (during next new_mood is_drained new_seen).local
+    enters_phase next _ _ _ trace events steps ordinary same_trace if_checked more feels knows_bytes
+          guards =
+        let is_own = own_task sees refl in
+        record {
+          process = record (with_task now.process caller.id (task_in next)) { trace = trace };
+          reserved = now.reserved;
+          moves =
+              own_moves sees (task_in next) trace now.process.ledger events (steps is_own)
+                (ap (sleeps_on {processor = processor_of setup}) (sym is_own))
+                (ap (ends_with {processor = processor_of setup}) is_own)
+                (ap (is_leaving {processor = processor_of setup}) is_own) ordinary same_trace more;
+          knows = record {
+            seat = sees.knows.seat;
+            task = inl (assigned_own now.process.tasks caller.id (task_in next));
+            mood = feels;
+            reserved = sees.knows.reserved;
+            drained = sees.knows.drained;
+            seen = knows_bytes;
+          };
+          same_count = refl;
+          table = with_trace if_checked;
+          opens = λ _ _ _ found. inl found;
+          keeps_window = λ _ _ never. absurd (false≢true never);
+          guards = guards;
+        }
 
-  has_guarded_byte :
-      sleeps_on local.task ≡ none
-      → (kind : AccessKind) (address : ℕ)
-      → ((kind ≡ AccessKind.read) × (is_steady setup local.task address ≡ true))
-        ⊎ ((kind ≡ AccessKind.write) × (is_being_filled local.task address ≡ true))
-      → (has_right (pages_in now) kind address ≡ true) × ((pages_in now).is_present address ≡ true)
-  has_guarded_byte awake _ address (inl (is_read, inside)) =
-      let holds =
-        steady_is_present now local.id address
-          (ap (λ task. is_steady setup task address) (own_task sees awake) ∙ inside) sees.sound in
-      (ap (λ kind. has_right (pages_in now) kind address) is_read ∙ holds, holds)
-  has_guarded_byte awake _ address (inr (is_write, inside)) =
-      let holds =
-        ((sees.sound local.id).fills address
-          (ap (λ task. is_being_filled task address) (own_task sees awake) ∙ inside)).is_mapped in
-      (ap (λ kind. has_right (pages_in now) kind address) is_write ∙ holds,
-        (layout_has_pages sees.scene.layout).are_valid.writable_is_present address holds)
+pub knows_nothing :
+    (area : ℕ → Bool) (bytes : ℕ → ℕ) → IsWithin no_patch area × Holds bytes no_patch
+knows_nothing _ _ =
+    (λ _ never. absurd (false≢true never), λ _ n never. absurd (none-ne-some n never))
 
-  pub is_usable :
-      sleeps_on local.task ≡ none
-      → (buffer : Buffer) → Guards setup local.task buffer
-      → 0 < buffer.size
-      → (MmState-bufferMustFault now.kernel.mm buffer ≡ false)
-        × (toNat buffer.start ≤ taskSize × buffer.size < 2 ^ 63)
-  unfolding taskSize
-  is_usable awake buffer guards has_bytes =
-      let has_pages = layout_has_pages sees.scene.layout in
-      let first = toNat buffer.start in
-      let last = first + buffer.size - 1 in
-      let is_low =
-        in_task_size sees.scene.layout last
-          (has_guarded_byte awake buffer.kind last (guards.1 last (grind_qf only has_bytes))).1 in
-      (granted_never_faults now.kernel.mm buffer _ (
-          has_pages.looks_up buffer.kind first
-            (has_guarded_byte awake buffer.kind first
-              (guards.1 first (grind_qf only has_bytes))).0),
-        (omega (is_low, has_bytes), omega is_low))
+mod _ (setup : Setup) (caller : Caller) (is_drained : Bool) (seen : Patch) where
+  -- A step with no event, after which the thread knows nothing of its buffer.
+  pub moves_on : (phase next : Phase) (mood : Mood) (pins : List Buffer) (now : Scene setup)
+      → Sees caller.slot (during setup caller phase mood is_drained seen).local now
+      → Middle.KernelStep
+          (host_of setup)
+          now.process caller.id caller.registers
+          (transfers caller.wants)
+          phase next now.process
+      → ((buffer : Buffer)
+          → buffer ∈ pins
+          → Guards setup (task_in setup caller phase) buffer
+          → Guards setup (task_in setup caller next) buffer)
+      → Becomes caller.slot
+          (record (during setup caller phase mood is_drained seen) { pins = pins })
+          now now.kernel now.events
+          (during setup caller next mood is_drained no_patch).local
+  moves_on phase next mood pins now sees step guards =
+      enters_phase setup caller phase mood is_drained seen sees next mood no_patch pins
+        now.process.trace now.events
+        (λ is_own. then_steps caller.id sees.scene.is_running (by_kernel is_own step) stays)
+        sees.scene.ordinary sees.scene.trace (λ _. refl) sees.scene.ledger sees.knows.mood
+        (knows_nothing (is_being_filled (task_in setup caller next))
+          (seen_by now.process.memory caller.id))
+        guards
 
-  pub is_usable_or_empty :
-      sleeps_on local.task ≡ none
-      → (buffer : Buffer) → Guards setup local.task buffer
-      → eqb (toNat buffer.start) 1 || ltb 0 buffer.size ≡ true
-      → (MmState-bufferMustFault now.kernel.mm buffer ≡ false)
-        × (toNat buffer.start ≤ taskSize × buffer.size < 2 ^ 63)
-  unfolding taskSize MmState-bufferMustFault
-  is_usable_or_empty awake buffer guards holds =
-      by_cases (ltb 0 buffer.size)
-        (λ has_bytes. is_usable awake buffer guards (grind_qf only has_bytes))
-        λ is_empty.
-          let same : buffer.size ≡ 0 = grind_qf only is_empty in
-          (rw same, (grind_qf only (holds, is_empty), omega only same))
-
-  pub pinned_is_low :
-      sleeps_on local.task ≡ none
-      → (address : ℕ) → is_pinned local.task address ≡ true
-      → 0 < address × address + 4096 < 2 ^ 47
-  pinned_is_low awake address pinned =
-      let present =
-        (has_guarded_byte awake AccessKind.read address (inl (refl, grind_qf only pinned))).1 in
-      (omega ((layout_has_pages sees.scene.layout).are_valid.in_user_space address present).0,
-        in_task_size sees.scene.layout address present)
-
-  pub none_is_freed : (buffer : Buffer)
-      → Guards setup local.task buffer
-      → MmState-freedUnder now.kernel.mm buffer ≡ []
-  unfolding MmState-freedUnder
-  none_is_freed buffer guards = keeps_none_between _ _ _ λ page above below.
-      let byte = byte_in_page buffer page above (omega below) in
-      let granted = (has_guarded_byte guards.0 buffer.kind byte.0 (guards.1 byte.0 byte.1)).0 in
-      ap (MmState-lazyFree now.kernel.mm) (sym byte.2)
-      ∙ granted_is_not_freed now.kernel.mm buffer.kind _ _
-          (sees.scene.layout.rights buffer.kind byte.0 granted)
-
-mod _ {setup : Setup} {slot : ℕ} {stay : Stay setup} (Gives : U64 → Stay setup → Type 0) where
-  pub raises_harmlessly : (may_raise : Signo → Bool) (signal : Option Signo) (result : U64)
-      → is_transfer stay.local.task && is_at_most_sigpipe signal ≡ true
-      → Gives result stay
-      → Wp slot Gives Never
-          (KernelProg.bind
-            (forM (raiseOnSelf slot none) (List.ofOption (Option.filter may_raise signal)))
-            λ _. pure result)
-          stay
-  unfolding forM
-  raises_harmlessly _ none _ _ holds = wp_bind _ _ (wp_pure (wp_pure holds))
-  raises_harmlessly may_raise (some signal) _ is_pipe holds =
-      by_cases (may_raise signal)
-        (λ on. simp on (
-          wp_bind _ _ (
-            wp_bind _ _ (
-              wp_raise_pipe signal (grind_qf only is_pipe) (grind_qf only is_pipe)
-                (wp_pure (wp_pure holds))))))
-        λ off. simp off (wp_bind _ _ (wp_pure (wp_pure holds)))
-
-  pub splits_result : (result : U64)
-      → Gives result stay
-      → Wp slot Gives (λ code. Gives (negErrno code)) (ofWord result) stay
-  unfolding ofWord
-  splits_result result holds =
-      wp_if (isErrno result) _ _
-        (λ _.
-          wp_fail (errnoOf result)
-            (subst (λ word. Gives word stay) (sym (negated_twice result)) holds))
-        λ _. wp_pure holds
-
-pub performs :
-    {setup : Setup} {slot : ℕ} {stay : Stay setup} {Gives Returns : U64 → Stay setup → Type 0}
-    {Fails : ℕ → Stay setup → Type 0}
-    → ((result : U64) (last : Stay setup)
-        → Gives result last
-        → Wp slot Returns Fails (ofWord result) last)
-    → (number : Sysno) (given words : List U64) (row : Signature)
-    → Signature-find number given ≡ some row
-    → words ≡ Signature-words row given
-    → Always slot stay (λ now.
-      (List.any (List.zip row.params words) (State-argMustFault now.kernel words) ≡ false)
-      × Then slot stay now now.kernel now.events (
-          Wp slot Gives Never (
-            Signature-invoke row slot now.kernel words
-              (λ result. Result-allows words result row.result)
-              (marshalArg words))))
-    → Wp slot Returns Fails (external slot number given) stay
-unfolding external orUnmodelled Signature-perform
-performs {slot} {stay} {Gives} splits _ given _ row found same_words invokes =
-    let words = Signature-words row given in
-    wp_bind _ _ (
-      wp_same (pure row) (ap (orUnmodelled {α = Signature}) found) (
-        wp_pure (
-          wp_bind _ _ (
-            wp_bind _ _ (
-              wp_same (getModifyState λ kernel. kernel) (unfold get in refl) (
-                wp_get_modify _ λ now sees.
-                  let it =
-                    subst
-                      (λ (some_words : List U64).
-                        (List.any (List.zip row.params some_words)
-                            (State-argMustFault now.kernel some_words)
-                          ≡ false)
-                        × Then slot stay now now.kernel now.events (
-                            Wp slot Gives Never (
-                              Signature-invoke row slot now.kernel some_words
-                                (λ result. Result-allows some_words result row.result)
-                                (marshalArg some_words))))
-                      same_words (invokes now sees) in
-                  (it.1.0, it.1.1,
-                    wp_if
-                      (List.any (List.zip row.params words) (State-argMustFault now.kernel words)) _
-                      _ (λ must_fault. absurd (false≢true (sym it.0 ∙ must_fault)))
-                      λ _. wp_weaken it.1.2 splits λ _ _ never. absurd never)))))))
+  pub is_copied : (mood : Mood) (wanted : ℕ → ℕ) (result : U64)
+      → (is_doomed mood ≡ true) ⊎ (mood ≡ calm)
+      → ((address : ℕ)
+          → in_ranges caller.wants.filled address ≡ true
+          → seen address ≡ some (wanted address))
+      → HasResult caller.slot caller.registers
+          (transfers caller.wants)
+          result
+          (during setup caller (copying wanted (from_bits i64 (toNat result))) mood is_drained seen)
+  is_copied _ _ _ (inl is_hurried) _ = (refl, inl is_hurried)
+  is_copied mood wanted result (inr no_race) has_all =
+      let number = from_bits i64 (toNat result) in
+      (refl,
+        inr (no_race,
+          λ now sees. ((during setup caller (answered number) mood is_drained no_patch).local,
+            as_last_step
+              ◁ moves_on (copying wanted number) (answered number) mood [] now sees
+                  (has_copied λ address inside.
+                    sees.knows.seen.1 address (wanted address) (has_all address inside))
+                  λ _ member. elim member [ ],
+            (refl, no_race))))

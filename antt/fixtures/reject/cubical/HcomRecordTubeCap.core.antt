@@ -1,13 +1,11 @@
--- expect: reject [BoundaryMismatch] h
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- hcom at a record: the tube must agree with the cap at r on every field (cubical.md hcom rule).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+-- The tubes of a composition agree PAIRWISE, each pair where both faces hold (docs/kernel/theory.md, H1). Each of the
+-- three is the cap at 0. The first never holds with the second (j = 1, j = 0) or the third (k = 1, k = 0). The second
+-- and third differ where j = 0 and k = 0 (p @ z, q @ z).
+-- Accepted with tubes that are one where j = 0 and k = 0: accept/cubical/HcomSecondAndThirdTubesDisagreeTwin.core.antt.
 
-P : Type 0
-P = {fst : ℕ; snd : ℕ}
-
-h : (k : 𝕀) → P
-h = λ (k : 𝕀). hcom 0 1 P [ k = 0 ↦ j. record {fst = zero; snd = suc zero} ] (record {fst = zero; snd = zero})
+bad : (A : Type 0) (a b c : A) (p : Path A a b) (q : Path A a c) (i j k : 𝕀) → A
+bad = λ A a b c p q (i j k : 𝕀). hcom 0 1 A [i = 0 ∧ j = 1 ∧ k = 1 ↦ _. a
+  | j = 0 ↦ z. p @ z | k = 0 ↦ z. q @ z] a

@@ -1,48 +1,33 @@
--- expect: reject [TypeMismatch] line
+-- expect: reject [BoundaryMismatch] f
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: `loop` without all its arguments has only the type that its declaration gives it
--- also: [TypeMismatch] one_face
--- also: [TypeMismatch] more_faces
--- also: [TypeMismatch] index
--- also: [TypeMismatch] parameter
--- also: [BoundaryMismatch] missing_field
--- A function of the same signature is refused at these types too. A λ passes at each.
+-- accept/cubical/APathConstructorOverTwoCubesWaitsForItsInnerBoundary.antt with `n` decided as `suc zero`: `sel (suc zero) x` is `suc x`, and the inner cube's ends are `pt (suc x)`, not `pt x`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-  half : (i : 𝕀) → S¹ [ i = 0 ↦ base ]
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-line : 𝕀 → S¹
-line = loop
+data Tg (A : Type 0) : A → Type 0 where
+  tg : (a : A) → Tg A a
 
-one_face : (i : 𝕀) → S¹ [ i = 0 ↦ base ]
-one_face = loop
+abbrev keep : (A : Type 0) {a : A} → Tg A a → ℕ
+keep A t = zero
 
-more_faces : Path S¹ base (half 1)
-more_faces = half
+abbrev sel : ℕ → ℕ → ℕ
+sel zero x = x
+sel (suc n) x = suc x
 
-data X : ℕ → Type 0 where
-  d : (n : ℕ) → X n
-  p : (n : ℕ) (i : 𝕀) → X n [ i = 0 ↦ d n | i = 1 ↦ d n ]
+abbrev Path : (A : Type 0) → A → A → Type 0
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-data O : Type 0 where
-  o : ℕ → O
-  e : (a b : ℕ) (i : 𝕀) → O [ i = 0 ↦ o a | i = 1 ↦ o b ]
+data T2 : Type 0 where
+  pt : ℕ → T2
+  sq : (k : ℕ) (i j : 𝕀) → T2 [ i = 0 ↦ pt k | i = 1 ↦ pt k | j = 0 ↦ pt k | j = 1 ↦ pt k ]
 
-missing_field : (x : ℕ) → Path O (o x) (o x)
-missing_field = e _
+abbrev SqT : ℕ → Type 0
+SqT x = (i : 𝕀) → Path T2 (pt x) (pt x) [ i = 0 ↦ λ j. pt x | i = 1 ↦ λ j. pt x ]
 
-index : (r : Path ℕ zero zero) → (i : 𝕀) → X (r i) [ i = 0 ↦ d zero | i = 1 ↦ d zero ]
-index r = p _
-
-data Susp (A : Type 0) : Type 0 where
-  north south : Susp A
-  across : (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-
-parameter : (r : Path (Type 0) ℕ ℕ) → (i : 𝕀) → Susp (r i) [ i = 0 ↦ north | i = 1 ↦ south ]
-parameter r = across
+abbrev f : ℕ → ℕ
+f x = let n : ℕ = _ in let r : ℕ = keep (SqT x) (tg (sq (sel n x))) in let q : Eq ℕ n (suc zero) = rfl in r

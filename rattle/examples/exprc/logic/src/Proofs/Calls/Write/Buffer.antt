@@ -1,76 +1,146 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The kernel finds the bytes that the program asks it to write.
+-- What Linux's table-driven code for external calls comes to for `write`.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
-from RattleX86Thread.Instructions use AsksToWrite
-from RattleX86Thread.Setup use Setup
-from RattleX86Thread.Thread use Shows
-from X86.Base.Address use Contents, PAddr
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleX86Thread.Instructions use IsSent
+from RattleX86Thread.Proofs.Calls.Returning use decode-callNumber, numbering, requests
+from RattleX86Thread.Proofs.Calls.Write.Buffer use source
+from RattleX86Thread.Setup use IsInherited, IsSettled
+use X86.Base.Bits
 from X86.Base.Bits use Byte
+from X86.Base.Prelude use leb_iff
 use X86.Base.Table
-from X86.Base.Table use Table
-from X86.Init use List, Option, [], false, refl, some, true, ◌∷◌, ◌≡◌
-from X86.State.Regs use Gpr, eqGpr
-from X86.State.Translation use AccessKind
-use X86.Std.BitVec
+from X86.Init use Bool, List, [], eqNat, none, refl, some, true, ◌#◌, ◌++◌, ◌↔◌, ◌∷◌, ◌≡◌
+from X86.Proofs.Basics use eq_of_beq
+from X86.State.Regs use Gpr, UserRegs, eqGpr
 use X86.Std.List
 use X86.Std.Option
-from X86User.Linux.Mm.Pages use MmState-bufferMustFault, MmState-mustFault
-use X86User.Linux.State
-from X86User.Linux.State use State
-use X86User.Machine.AddressSpace
-from X86User.Machine.AddressSpace use Buffer, Buffer-accessible, Buffer-addresses, Buffer-loc
+from X86User.Abi.Limits use taskSize
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.Descriptors use State-notFound
+from X86User.Linux.External.AttrUses use CallView-uses
+from X86User.Linux.External.FdPromises use
+    FdInfo-lacks, FdNeed-refusal, FdNeed-takesPath, FdUse-closesOne, Param-fdRefusal, Param-goodFd,
+    Signature-fdPromises, Signature-success, Signature-transferPromises, State-goodFd,
+    keepingPromises
+from X86User.Linux.External.Marshal use
+    FdUse-around, FdUse-placing, Locking-drains, Marshalled, Param-buffer, Param-lacks,
+    Param-marshal, Param-needs, Param-nullable, Param-readsLate, Param-refusals, Raise-allows,
+    Result-allows, Result-refusable, Signature-admits, Signature-ask, Signature-invoke,
+    Signature-mayRaise, Signature-onFiles, Signature-onTable, Signature-perform, Signature-refusals,
+    argNat, attrsAround, demandUserStart, drainThenSend, external, keepingRule, marshalArg,
+    marshalIn, outputs, pinData, pinOutputs, wellFormedReply
+from X86User.Linux.External.OpenFiles use FileUse
+from X86User.Linux.External.Replies use replyRule
+use X86User.Linux.External.Rows
+from X86User.Linux.External.Rows use Signature-external, Signature-find
+use X86User.Linux.External.Signature
+from X86User.Linux.External.Signature use
+    FdNeed, FdUse, Locking, Param, Param-accepts, Param-truncate, Raise, Result, Signature
+from X86User.Linux.Interface use Arg, SyscallReply
+from X86User.Linux.Kernel use dispatch
+use X86User.Linux.Mm.Allocator
+from X86User.Linux.Mm.Freed use fillingFreed
+from X86User.Linux.Monad use M, forM, ofWord, orUnmodelled, syscallArgs, toWord
+from X86User.Linux.Return use syscallReturn
+from X86User.Linux.Signal.Pending use raiseOnSelf
+from X86User.Linux.State use Scope-alone, State
+from X86User.Linux.Syscalls use doSyscall
 from X86User.Machine.Interface use U64
-from native.Nat use add-zero
-from std.Path use sym, ◌∙◌
+use X86User.Machine.KernelProg
+from X86User.Machine.KernelProg use KernelProg, KernelReq
+from X86User.Proofs.Basics use all_of_forall
+from std.Path use ap
 
-abbrev pub source : (start : U64) (size : ℕ) → Buffer
-source start size = record { start = start; size = size; kind = AccessKind.read }
+abbrev pub row : Signature
+row = record {
+  call = Sysno.write;
+  result = Result.wide;
+  params = [ Signature.fd FdNeed.writable, Param.inCounted 2, Param.long ];
+  locks = Locking.always;
+  raises = [ Raise.sigpipe, Raise.sigxfsz ];
+  fds = FdUse.writes;
+}
 
-mod _ (find : ℕ → Option PAddr) (memory : Contents) where
-  abbrev Finds : (first : ℕ) → List Byte → Type 0
-  Finds first text =
-      (index : ℕ) (byte : Byte)
-      → List.get? text index ≡ some byte
-      → (place : PAddr) × (find (first + index) ≡ some place) × (Table.get memory place ≡ byte)
+abbrev pub any_result : U64 → Bool
+any_result _ = true
 
-  finds_all : (text : List Byte) (first : ℕ)
-      → Finds first text
-      → let places = List.map find (List.range' first (List.length text)) in
-        (List.all places Option.isSome ≡ true)
-        × (List.map (Table.get memory) (List.filterMap (λ it. it) places) ≡ text)
-  finds_all [] _ _ = (refl, refl)
-  finds_all (byte ∷ rest) first finds =
-      let (_, found, value) = rw add-zero at (finds 0 byte refl) in
-      let (all, values) = finds_all rest (suc first) λ index it at.
-        let shift : suc first + index ≡ first + suc index = omega in
-        rw shift (finds (suc index) it at) in
-      rw found (all, rw (value, values))
+abbrev pub arguments : (fd : U64) (text : List Byte) (size : ℕ) (count : U64) → List Marshalled
+arguments fd text size count = [
+  record { arg = Arg.value fd; out = none; maxResult = none },
+  record { arg = Arg.input text; out = none; maxResult = some size },
+  record { arg = Arg.value count; out = none; maxResult = none },
+]
 
-never_faults : (state : State) (start : U64) (size : ℕ)
-    → Buffer-accessible (source start size) (State.space state) ≡ true
-    → MmState-bufferMustFault state.mm (source start size) ≡ false
-unfolding MmState-bufferMustFault MmState-mustFault Buffer-accessible Buffer-addresses
-never_faults _ _ zero _ = refl
-never_faults _ _ (suc _) accessible = grind_qf accessible
+unfoldable pub result_of : SyscallReply → M U64
+result_of reply =
+    KernelProg.bind
+      (forM (raiseOnSelf 0 none)
+        (List.ofOption (Option.filter (Signature-mayRaise row []) reply.signal)))
+      λ _. KernelProg.ret reply.result
 
-pub finds_text :
-    {setup : Setup} {memory : Contents} {bytes : ℕ → ℕ} {gpr : Table Gpr U64} {fd : U64}
-    {text : List Byte}
-    → Shows setup memory bytes
-    → AsksToWrite setup gpr bytes fd text
-    → let buffer = source (Table.get gpr Gpr.rsi) (List.length text) in
-      (MmState-bufferMustFault setup.kernel.mm buffer ≡ false)
-      × (Buffer-accessible buffer (State.space setup.kernel) ≡ true)
-      × (List.map (Table.get memory) (Buffer-loc buffer (State.space setup.kernel)) ≡ text)
-unfolding Buffer-accessible Buffer-addresses Buffer-loc
-finds_text {setup} {memory} {text} shows asks =
-    let (accessible, values) =
-      finds_all (AddressSpace.lookup (State.space setup.kernel) AccessKind.read) memory text _
-        λ index byte at.
-          let (readable, value) = asks.in_memory index byte at in
-          (_, setup.is_mapped AccessKind.read _ readable,
-            BitVec.ext _ _ (shows _ readable ∙ sym value)) in
-    (never_faults setup.kernel _ _ accessible, accessible, values)
+pub result_of_quiet :
+    (reply : SyscallReply) → reply.signal ≡ none → result_of reply ≡ KernelProg.ret reply.result
+unfolding result_of requests
+result_of_quiet _ quiet = rw quiet
+
+pub dispatch-write : (user : UserRegs)
+    → Table.get user.gpr Gpr.rax ≡ 1 # 64
+    → dispatch Allocator.any Scope-alone 0 user
+      ≡ KernelProg.bind
+          (toWord (KernelProg.bind (Signature-perform row 0 (syscallArgs user)) ofWord))
+          (syscallReturn 0 user)
+unfolding dispatch doSyscall external Signature-find Signature-external Signature.accepts
+    Signature.locking Signature.raising Signature.onFds Signature.fd Rows.transfers Param-accepts
+    Signature-perform syscallArgs orUnmodelled requests
+dispatch-write user call =
+    rw (decode-callNumber user Sysno.write call unfold numbering in refl, dispatch)
+
+mod _ (fd start count : U64) (state : State) where
+  abbrev pub words : List U64
+  words = [ fd, start, count ]
+
+  abbrev pub on_table : List Marshalled → M SyscallReply
+  on_table lent = Signature-onTable row 0 state words lent (drainThenSend 0 row any_result lent)
+
+  -- It reads the buffer, and then asks the world.
+  pub invoke-write :
+      Bits.toNat start ≤ taskSize
+      → Signature-invoke row 0 state words any_result (marshalArg words)
+        ≡ KernelProg.ask (KernelReq.pinLoose (source start (Bits.toNat count))) λ text.
+          KernelProg.bind (on_table (arguments fd (text ++ []) (Bits.toNat count) count)) result_of
+  unfolding Signature-invoke Signature-ask Signature-admits Signature-refusals Signature-mayRaise
+      Signature.fd Locking-drains Raise-allows Result-allows Result-refusable Param-readsLate
+      Param-truncate Param-nullable Param-marshal Param-buffer Param-refusals Param-lacks
+      Param-needs marshalArg marshalIn pinData pinOutputs outputs demandUserStart argNat attrsAround
+      CallView-uses keepingRule replyRule fillingFreed result_of requests
+  invoke-write low = rw ((leb_iff _ _).1 low)
+
+  -- The table of descriptors promises nothing about an inherited one.
+  pub on_table_inherited : (lent : List Marshalled)
+      → IsSettled state
+      → IsInherited state (Bits.toNat fd)
+      → on_table lent ≡ drainThenSend 0 row any_result lent
+  unfolding Signature-onTable Signature-onFiles Signature-fdPromises Signature-transferPromises
+      Signature-success Signature.fd keepingPromises Param-fdRefusal Param-goodFd State-goodFd
+      State-notFound FdNeed-refusal FdNeed-takesPath FdInfo-lacks FdUse-around FdUse-placing
+      FdUse-closesOne argNat Table.get Table.const
+  on_table_inherited lent settled inherited =
+      let single : List.length state.tasks ≡ 1 = ap List.length settled.one_task in
+      let each = λ (uses : List FileUse). all_of_forall (λ _. true) uses λ _ _. refl in
+      rw (inherited.is_held, inherited.any_kind, inherited.any_access, single,
+          settled.opened_nothing, each)
+        grind_qf
+
+pub wellFormedReply-write : (fd count : U64) (text : List Byte) (size : ℕ) (reply : SyscallReply)
+    → wellFormedReply any_result (arguments fd text size count) reply ≡ true ↔ IsSent size reply
+unfolding wellFormedReply
+wellFormedReply-write fd count text size reply = with_outputs reply.outputs
+  where
+    with_outputs : (filled : List (List Byte))
+        → let it = record reply { outputs = filled } in
+          wellFormedReply any_result (arguments fd text size count) it ≡ true ↔ IsSent size it
+    with_outputs [] = grind_qf (leb_iff (Bits.toNat reply.result) size)
+    with_outputs more = grind_qf (eq_of_beq 0 (List.length more))

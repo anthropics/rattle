@@ -1,282 +1,461 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! All that a group learns of other declarations, and its door to the kernel. Each look lists its own read for the cache, unless
-//! it says "no read". What a verdict, a term, or a reason to decline hangs on comes through here and nowhere else.
-//! Tags, kinds and tables are those of docs/kernel/wire.md. The copy is the core's own evaluator, which loads the items that it needs.
+//! What a group is asked for, what it puts to the kernel, and what it gives back.
 
-use crate::finding::Limit;
-use crate::ids::{Con, Item, Ref, Sort, Table};
-use crate::made::{Answer, Part};
-use crate::rows::{Block, Derived, Kernel, Listed, Row};
+use crate::Name;
+use crate::call::{self, No, Task};
+use crate::finding::parts::Sortless;
+use crate::finding::{
+    Blank, BlankOrigin, Finding, KernelKind, Limit, Said, Shown, Sym, Thing, Told, Unsolved,
+};
+use crate::ids::{Item, Level, Place};
+use crate::rows::{Fixity, How, Implicit, Kernel};
+use crate::syntax::{TmId, Var};
 
-/// What comes of asking for the body of a definition that was loaded without one.
-pub enum Late<'a> {
-    /// a part of tag 20
-    Given(&'a [u8]),
-    /// it is an axiom from now on
-    Never,
-    /// the group stops at [`Limit::Body`], with this among its reads
-    NotYet,
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mode {
+    pub ask: Ask,
+    /// a declaration with holes stands by its signature
+    pub allow_holes: bool,
+    /// [`Made::hovers`] are wanted
+    pub hovers: bool,
+    /// a tactic that refuses may try more, to add advice to its words
+    pub advice: bool,
+    pub asked: Asked,
+    /// The run tries a probe `{! e !}`: the tree has `e` where the probe stood, at this place. `true`: only the notes of the tactics in
+    /// `e` are wanted.
+    pub probe: Option<(Place, bool)>,
+    /// the limits of the group's task: steps, bytes of values, the lowest address of the stack
+    pub steps: u64,
+    pub bytes: u64,
+    pub floor: usize,
 }
 
-/// The prelude's items that terms are built from; others by [`Looks::built_in`].
+/// What else an editor asks, where hovers are wanted, or a host.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Asked {
+    /// types only of what lies inside this stretch
+    pub within: Option<Place>,
+    /// the terms of the nodes that cover this stretch ([`Shows::Term`])
+    pub terms_over: Option<Place>,
+    /// [`Made::filled`], and no types; a term is read only if its place touches this stretch
+    pub fillings: Option<Place>,
+    /// the expected types around a refusal, and with hovers around a hole, of which the host wants parts ([`Shows::Goal`])
+    pub goals: bool,
+    /// the work that reading one type back may take, if more than a message's term gets
+    pub work: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Prim {
-    pub id: Sort,
-    pub refl: Con,
-    pub j: u32,
-    pub j_sym: u32,
-    pub tr: u32,
-    pub coerced: u32,
-    /// a record
-    pub unit: u32,
-    pub dec: Sort,
+pub enum Ask {
+    Whole,
+    /// An abstract function by its signature: the symbol, the holder with no body yet, the constant. The body is not read.
+    Statement,
+    /// Up to the `open` line at which the tree is cut off, for [`Made::opened`]. Nothing is put.
+    UpToTheOpen,
+    /// What is derived from the tree's data declaration, which was admitted under this id before the prelude was whole.
+    Derived(u32),
 }
 
-/// Where the group stands. No read: it is in the group's key.
+/// One part for the kernel (docs/kernel/wire.md).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub what: What,
+    /// whether a refusal is to say more than its kind
+    pub worded: bool,
+    /// the item's whole name; empty for a question
+    pub name: String,
+    /// a part of tag 1, 2, 3 or 5 (docs/kernel/wire.md), whose names and levels count from 0
+    pub bytes: Vec<u8>,
+    /// where a refusal of it stands, unless it names one of these nodes
+    pub place: Place,
+    pub places: Vec<(u32, Place)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    Def(Role),
+    /// the whole names of the sorts and of the constructors
+    Data(Vec<String>, Vec<String>),
+    Record,
+    Question(About),
+}
+
+/// Names and shapes: s4 §4.12, §4.14, §4.15; Appendix B.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// what the row stands for: a definition, an axiom, a sealed constant
+    Declared,
+    /// a declaration with holes, by its type alone
+    Assumed,
+    Symbol,
+    /// `f.@unfolding`
+    Holder,
+    Twin,
+    Where,
+    Call,
+    Shared,
+    /// `x.@unfold-k`, and what holds its body
+    Form,
+    HolderOfAForm,
+    /// `R.f`
+    Projection,
+    /// s6 §6.7
+    Derived,
+    /// `h.@clauses`
+    Clauses,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum About {
+    /// a written clause, or a case of an `elim`, computes as written
+    Clause,
+    /// text that was read and is in no term
+    Dropped,
+    /// a tactic's proof, which it writes another way after a no
+    Proof,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Answer {
+    Yes,
+    /// of a question: the sides differ
+    Differ,
+    /// the session keeps the words under that number
+    No(KernelKind, Said, Option<Place>),
+    Limit(Limit, Said),
+}
+
+#[derive(Debug, Default)]
+pub struct Made {
+    /// Refused, declined or at a limit. `None`: admitted, or with holes or open blanks.
+    pub stop: Option<Finding>,
+    /// One for each name, in order: a function; a block's members; a record, then its fields; each sort, then its constructors; what an
+    /// `open` defines.
+    /// Empty where the group stopped before it knew: all are then unadmitted.
+    pub rows: Vec<Declared>,
+    /// Of a data declaration. If one of these, or a record's projection, is refused, `stop` says so and `rows` still name the type, which
+    /// stays.
+    pub derived: Vec<(crate::ids::Sort, crate::rows::Derived)>,
+    /// of an `open`: what each listed name is
+    pub opened: Option<Vec<Opened>>,
+    /// Of functions with holes or open blanks: what their bodies have put lies after this mark and goes once all is told. The signatures
+    /// that were put last stay.
+    pub lifted: Option<crate::looks::Mark>,
+    /// how far the signature got by itself
+    pub signature: Signature,
+    pub holes: Vec<Hole>,
+    /// blanks that nothing determined
+    pub unsolved: Vec<Unsolved>,
+    pub notes: Vec<Note>,
+    pub hovers: Vec<Hover>,
+    pub filled: Vec<Filled>,
+    /// by the blank of a hole
+    pub found_again: Vec<(Blank, FoundAgain)>,
+    /// What tactics have said, by the numbers in `Matter::ByATactic` and `NoteKind::Tactic`, each with the number of its task if it shows
+    /// terms.
+    pub nos: Vec<(No, Option<u32>)>,
+    pub remarks: Vec<(call::Note, Option<u32>)>,
+    pub tasks: Vec<Task>,
+    /// what the handles of all these stand for; a term is the number of a node of `shown`
+    pub told: Told<u32, Level>,
+    /// nodes as on the wire, whose names and levels count from 0, and one form more, which no kernel reads: a blank is tag 51, its number,
+    /// how many of the first variables it shares, how many it skips, and the terms for the rest of its context; level blank k is parameter
+    /// 65536 + k
+    pub shown: Vec<u8>,
+    /// Filling in `told` and `shown` stopped, at this limit or on a fault: they are empty.
+    pub untold: Option<Option<Limit>>,
+    /// of a definition in blocks: which of their parameters it uses
+    pub uses: Option<Vec<bool>>,
+    /// the holes that a group may hold though it is admitted: those of a term in reserve that was never read
+    pub holes_spared: Vec<crate::syntax::TmId>,
+    /// what was said where the core's code broke, in any run
+    pub broke: Vec<String>,
+    /// some of that was before the verdict, and not where words were made
+    pub broke_deciding: bool,
+    pub steps: u64,
+    /// if a limit stopped the search for what determines implicit arguments: whose they are, and their names
+    pub examined: Option<(Thing, Vec<String>)>,
+    /// if a single charge was larger than the limit: the steps before it
+    pub one_charge: Option<u64>,
+    /// those of the run that took most
+    pub largest: u64,
+    /// the most work beside evaluation that a run did, five units to a step
+    pub beside: u64,
+    /// Each time a tactic was run, with the steps of its task; a note's `@making` is a number here. One that is no case of the call (it
+    /// waited, or is of an earlier run) has no call.
+    pub calls: Vec<(Option<crate::syntax::TmId>, u64)>,
+    /// `steps`, by [`Phase`]
+    pub phases: [u64; 6],
+    /// a run that has guessed what is left open, and ended with nothing open: its `told.fits`
+    pub guessed: Option<Box<Made>>,
+    pub peak_bytes: u64,
+    /// how many terms cost too much to be compared with what they were made from
+    pub unheld: u32,
+    /// the words of a panic while terms were compared with what they were made from, which moves no verdict
+    pub hold_broke: Option<String>,
+    /// of a run of many steps: the definitions that it unfolded, with how often
+    pub unfolded: Vec<(u32, u64)>,
+    /// the longest first
+    pub solved_late: Vec<SolvedLate>,
+    /// of a run of many steps: the solutions that took long to write out, the largest first
+    pub large: Vec<SolvedLate>,
+    /// the most steps first
+    pub own_work: Vec<OwnWork>,
+    /// blanks made and solved
+    pub blanks: (u32, u32),
+    /// clauses whose right side was carried over from the compiled case (s6 §6.8): by a rule of the text, and since it could not be read
+    /// apart
+    pub carried: (u32, u32),
+}
+
+/// A blank with its place, its origin and its binder's name (s7 §7.1). `steps`: in `solved_late`, how long comparisons went on without
+/// it; in `large`, how long writing its solution took.
+#[derive(Clone, Debug)]
+pub struct SolvedLate {
+    pub at: Place,
+    pub origin: BlankOrigin,
+    pub binder: Option<(Sym, String)>,
+    pub steps: u64,
+}
+
+/// Work that no text asks for by name, where it took many steps (s7 §7.1).
+#[derive(Clone, Debug)]
+pub struct OwnWork {
+    pub doing: Doing,
+    pub whose: Option<LeftOut>,
+    pub steps: u64,
+    /// of the term that it made: its nodes as a graph, and as a tree if that could be counted
+    pub term: Option<(u64, Option<u64>)>,
+}
+
+/// Where the text leaves something out, what, and the name of its binder.
+pub type LeftOut = (Place, BlankOrigin, Option<(Sym, String)>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Doing {
+    Universe,
+    OneElement,
+    Cutting,
+    WritingOut,
+    Retrying,
+    ReadingBack,
+}
+
+/// What steps are spent on.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Phase {
+    #[default]
+    Signature,
+    Terms,
+    Unification,
+    Clauses,
+    Confirmation,
+    Zonking,
+}
+
+/// The part of a new row that elaboration decides; the session adds what the text says. Of a constructor, `telescope` has its fields, and
+/// `determined` its fields and then its type's parameters.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Declared {
+    /// of its name
+    pub place: Place,
+    pub kernel: Kernel,
+    pub telescope: Vec<Option<Implicit>>,
+    pub determined: Vec<Option<How>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opened {
+    /// the field's row; none for a label of a record type with no name
+    pub row: Option<Item>,
+    /// the projections by which the kernel comes to it; empty: as written
+    pub labels: Vec<String>,
+    pub fixity: Option<Fixity>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Signature {
+    #[default]
+    Rejected,
+    HasHoles,
+    Admitted,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hole {
+    pub place: Place,
+    pub name: Option<Name>,
+    pub is: HoleIs,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum HoleIs {
+    /// The blank that stands for it has the goal's type and context. `boundary`: what a filling must be on each face that is carried to
+    /// it; with a face of a path constructor's case, the call that it is. `probe`: `{! e !}`, and whether `e` gave the type.
+    Goal {
+        blank: Blank,
+        boundary: Vec<(Shown, Shown, Option<Shown>)>,
+        probe: Option<bool>,
+        /// the signature's implicit binders that lie ahead, past an explicit one
+        ahead: Vec<Thing>,
+    },
+    /// under this face, which cannot hold
+    Unreachable(Shown),
+}
+
+/// The instances that a look-up at a hole would find: a print of its goal may leave them out.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Around {
-    /// what the kernel names of the module's items begin with, `Data.Nat.`
-    pub prefix: String,
-    /// the blocks around the group
-    pub blocks: Vec<Block>,
+pub struct FoundAgain {
+    /// instance variables
+    pub levels: Vec<u32>,
+    /// Chains of calls `f ⦃g ⦃… x⦄⦄`: the ids of the instances `f`, `g`, …, and of `x` its level (`Ok`) or, if it is an instance, its id.
+    pub calls: Vec<(Vec<u32>, Result<u32, u32>)>,
 }
 
-/// How much had been put ([`Looks::mark`]).
-#[derive(Clone, Copy, Debug)]
-pub struct Mark(pub u32);
-
-/// The record or data type at the end of an instance's type as it is written, and whether all modules may name it.
-pub type Glance = (Option<Kernel>, bool);
-
-pub trait Looks {
-    fn around(&self) -> &Around;
-
-    fn row(&self, g: Item) -> &Row;
-    /// The first row that stands for it; a definition is found whether its row says `Def`, `Sealed` or `Field`. A miss reads the item's
-    /// interface.
-    fn row_of(&self, it: Kernel) -> Option<Item>;
-    /// The rows of a sort's constructors, in order; each is looked at.
-    fn constructors(&self, sort: Item) -> &[Item];
-    /// The constructor of that bare name: one look, at the sort's row.
-    fn constructor_named(&self, sort: Item, name: &str) -> Option<Item>;
-    /// Whether a pattern's variable of this name may have been meant for a constructor of the data type; `near`: also one that is spelled
-    /// nearly so.
-    fn may_be_meant(&self, _sort: Sort, _name: &str, _near: bool) -> bool {
-        false
-    }
-    /// The row of field `k`.
-    fn field(&self, record: u32, k: u32) -> Option<Item>;
-    fn derived(&self, sort: Sort) -> Option<&Derived>;
-    /// Whether this module is the one that declares the row's item, or below it.
-    fn at_home(&self, g: Item) -> bool;
-    /// A look-up goes through the instances in scope, which the tree lists: at the group, or above its block number k.
-    fn instances_are_read(&self, above_block: Option<u32>);
-    /// Of each of these instances. It is no read of its own.
-    fn at_a_glance(&self, instances: &[Item]) -> Vec<Glance> {
-        vec![(None, false); instances.len()]
-    }
-    /// Whether the definition has no body because its declaration has holes; reads the body.
-    fn stands_by_its_signature(&self, def: u32) -> bool;
-
-    /// The whole kernel name (of a data declaration, its first sort's); reads the interface.
-    fn name_of(&self, it: Ref) -> &str;
-    fn name_taken(&self, whole: &str) -> bool;
-    /// The definition `h.@clauses` of the definition `h`; reads whether that name is taken, and its interface.
-    fn clauses_of(&self, _h: u32) -> Option<u32> {
-        None
-    }
-    /// Whether a host has built the group, in place of a text.
-    fn is_built(&self) -> bool {
-        false
-    }
-    /// The number of the session's refusal that stands unless no form in the body is one that other modules may have to open; and what the
-    /// forms list beyond the line as it is written; and whether this run has added to the line.
-    fn refusal_for_a_form(&self) -> Option<(u32, Vec<Item>, bool)> {
-        None
-    }
-    /// Whether this module declares the item at its top or in a block, or has made it for such a one. No read: the name says it.
-    fn is_declared_here(&self, _it: Ref) -> bool {
-        false
-    }
-    /// The rows of the definitions that the symbol seals, if this module declares them.
-    fn sealed_by(&self, _symbol: u32) -> Vec<Item> {
-        Vec::new()
-    }
-    /// Whether the host wants arguments of a goal that it heads; `sort`: of a data declaration. No read.
-    fn parts_are_wanted(&self, _of: Ref, _sort: u32) -> bool {
-        false
-    }
-    /// A definition of `Prim` or below it, by its whole name. No read.
-    fn built_in(&self, whole: &str) -> Option<u32>;
-    /// `None` while the prelude is checked. No read.
-    fn prim(&self) -> Option<Prim>;
-    /// The sort that the literals of `nat`, `char` or `string` inhabit, if that is enabled. No read.
-    fn literals(&self, extension: &str) -> Option<Sort>;
-
-    /// One part on trust (tag 0, 17, 18 or 19), whose names and levels count from 0. What it mentions is asked for in turn.
-    /// No read, here and in the next two: what evaluation reads of them comes by `has_read`.
-    fn item(&self, it: Ref) -> &[u8];
-    fn late(&self, def: u32) -> Late<'_>;
-    /// The bindings so far from number `from` on, parts of tag 6 or 7 with the item that each names. They only grow.
-    fn bindings(&self, from: usize) -> Vec<(Ref, Vec<u8>)>;
-    /// The reads of evaluation (table × 4 + kind, id): handed in when a run ends, however it ends.
-    /// `false`: among them is a body that this group does not see yet, and it stops at [`Limit::Body`].
-    fn has_read(&self, reads: &[(u8, u32)]) -> bool;
-    /// A tactic's own work in a call took so many of the steps in which its bounds are stated.
-    fn a_call_took(&self, _steps: u64) {}
-    /// Something turned on how much was left before a limit, so the group is not cached.
-    fn felt(&self, limit: Limit);
-    /// Across crates `cfg(test)` does not carry, so a host's own tests come in here. Any other build of it answers by default.
-    fn for_a_test(&self, _asked: ForATest) -> Option<u64> {
-        None
-    }
-
-    /// The id of a new item of that whole name, spent whatever comes of it, and its rank if it is the next definition to be put. No read.
-    fn new_item(&self, table: Table, whole: &str) -> (u32, u128);
-    /// Puts a part to the kernel. After a yes the item is there for `item`, and for the parts that follow. All that was put goes if the
-    /// group is not admitted. The host lists what the kernel read to answer.
-    fn put(&self, part: &Part) -> Answer;
-    /// No read.
-    fn mark(&self) -> Mark;
-    /// Withdraws what was put since the mark. Marks nest.
-    fn back_to(&self, mark: Mark);
+/// In the order of reading: of two at one place, in one branch of one copy, the later counts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hover {
+    pub at: Hovered,
+    pub is: Shows,
+    /// which reading of a clause's text it comes from; 0 outside matches
+    pub copy: u32,
 }
 
-/// Sees nothing.
-struct Blind;
-
-macro_rules! blind {
-    ($(fn $look:ident($($of:ty),*) $(-> $gives:ty)?;)*) => {
-        impl Looks for Blind {
-            $(fn $look(&self, $(_: $of),*) $(-> $gives)? {
-                unreachable!("the session was asked while a finding for other groups was made")
-            })*
-        }
-    };
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Hovered {
+    Node(TmId),
+    /// The name that heads this application, section or call, or that the node is; of an operator, each part.
+    Head(TmId),
+    Binder(Var),
+    /// the label of this projection
+    LabelOf(TmId),
+    /// the label, or the `_` of a pattern, that is written here
+    Token(Place),
+    Formula(Place),
 }
 
-blind! {
-    fn around() -> &Around;
-    fn row(Item) -> &Row;
-    fn row_of(Kernel) -> Option<Item>;
-    fn constructors(Item) -> &[Item];
-    fn constructor_named(Item, &str) -> Option<Item>;
-    fn may_be_meant(Sort, &str, bool) -> bool;
-    fn field(u32, u32) -> Option<Item>;
-    fn derived(Sort) -> Option<&Derived>;
-    fn at_home(Item) -> bool;
-    fn instances_are_read(Option<u32>);
-    fn stands_by_its_signature(u32) -> bool;
-    fn name_of(Ref) -> &str;
-    fn name_taken(&str) -> bool;
-    fn clauses_of(u32) -> Option<u32>;
-    fn is_built() -> bool;
-    fn refusal_for_a_form() -> Option<(u32, Vec<Item>, bool)>;
-    fn is_declared_here(Ref) -> bool;
-    fn sealed_by(u32) -> Vec<Item>;
-    fn parts_are_wanted(Ref, u32) -> bool;
-    fn built_in(&str) -> Option<u32>;
-    fn prim() -> Option<Prim>;
-    fn literals(&str) -> Option<Sort>;
-    fn item(Ref) -> &[u8];
-    fn late(u32) -> Late<'_>;
-    fn bindings(usize) -> Vec<(Ref, Vec<u8>)>;
-    fn has_read(&[(u8, u32)]) -> bool;
-    fn felt(Limit);
-    fn new_item(Table, &str) -> (u32, u128);
-    fn put(&Part) -> Answer;
-    fn mark() -> Mark;
-    fn back_to(Mark);
+#[derive(Clone, Debug, PartialEq)]
+pub enum Shows {
+    /// a name's type
+    Name(Shown),
+    Checked(Shown),
+    Synthesized(Shown),
+    /// of a head: the types of its explicit arguments, then that of the application
+    AtItsUse(Vec<Shown>),
+    /// of a binder: the type that the context of this handle has for it
+    Bound(Shown),
+    /// a type in no universe
+    Sortless(Sortless),
+    Dimension,
+    Cofibration,
+    /// field `k` of a declared record; `given`: in a record term
+    Field {
+        record: u32,
+        k: u32,
+        given: bool,
+    },
+    /// the node's term, and its type unless it is a pretype
+    Term(Shown, Option<Shown>),
+    /// what the node is checked against
+    Goal(Shown),
+    /// a tactic's account of its call, by its number in [`Made::remarks`]
+    Account(u32),
 }
 
-/// `work` finds what is kept for other groups. It takes no look, since that would not be listed for them.
-pub fn blindly<'a, S, T>(
-    holder: &mut S,
-    looks: impl Fn(&mut S) -> &mut &'a dyn Looks,
-    work: impl FnOnce(&mut S) -> T,
-) -> T {
-    let seeing = std::mem::replace(looks(holder), &Blind);
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(holder)));
-    *looks(holder) = seeing;
-    done.unwrap_or_else(|it| std::panic::resume_unwind(it))
-}
-
-/// What a host's own tests may set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ForATest {
-    /// a panic here
-    Passes(Door),
-    /// the equations of recursive clauses are not put as definitions (s6 §6.8)
-    NoClausesKept,
-    /// `item` and `late` do not give what was put
-    KeepsOtherwise,
-    /// the index of equations is set aside, which must change nothing but the cost
-    EveryEquation,
-    /// the steps of `search` for building records and for the parts of a goal, so that a small text meets these counts
-    StepsForRecords,
-    StepsForParts,
-}
-
-impl dyn Looks + '_ {
-    pub fn passes(&self, door: Door) {
-        self.for_a_test(ForATest::Passes(door));
-    }
-}
-
-/// The places of a run at which a test may plant a panic.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Door {
-    Task,
-    Telling,
-    Showing,
-    Reread,
-    /// work that a run does for a reader alone
-    ForAReader,
-    /// where nothing of the core's catches
-    Out,
-}
-
-/// Whether the module of that prefix declares the item `whole`, declared as `own`, or stands below the one that does.
-pub fn at_home(whole: &str, own: &str, prefix: &str) -> bool {
-    (whole.strip_suffix(own))
-        .is_some_and(|home| home == prefix || (!home.is_empty() && prefix.starts_with(home)))
-}
-
-impl dyn Looks + '_ {
-    /// Field `k` cannot be named here, nor a value of the record made.
-    pub fn field_is_hidden(&self, record: u32, k: u32) -> bool {
-        use crate::rows::Kind::Field;
-        match self.field(record, k).map(|f| self.row(f).kind) {
-            Some(Field { record, public, .. }) => !public && !self.at_home(record),
-            _ => false,
-        }
-    }
-
-    /// If an `open` line stands under field `k`: whether it is in force for this module.
-    pub fn field_is_opened(&self, record: u32, k: u32) -> Option<bool> {
-        self.line_under(record, k).map(|it| it.0)
-    }
-
-    /// The same, with the names that the line lists.
-    pub fn line_under(&self, record: u32, k: u32) -> Option<(bool, &[Listed])> {
-        let row = self.row(self.field(record, k)?);
-        let crate::rows::Kind::Field { record, opened, .. } = row.kind else {
-            return None;
+impl Hover {
+    pub fn shown(&self) -> impl Iterator<Item = Shown> {
+        let (one, more) = match &self.is {
+            Shows::Name(it) | Shows::Checked(it) | Shows::Synthesized(it) | Shows::Bound(it) => {
+                ([Some(*it), None], &[][..])
+            }
+            Shows::Goal(it) => ([Some(*it), None], &[][..]),
+            Shows::Term(t, ty) => ([Some(*t), *ty], &[][..]),
+            Shows::AtItsUse(all) => ([None; 2], &all[..]),
+            _ => ([None; 2], &[][..]),
         };
-        opened.map(|public| (public || self.at_home(record), &row.lends[..]))
+        one.into_iter().flatten().chain(more.iter().copied())
     }
+}
 
-    /// Whether the projection `r.wanted` may mean `r.f.wanted`, where `f` is field `k`. `None`: whether that holds of every name.
-    pub fn looks_through(&self, record: u32, k: u32, wanted: Option<&str>) -> bool {
-        self.line_under(record, k).is_some_and(|(in_force, only)| {
-            let lent = |l: &Listed| Some(&*l.name) == wanted && l.way == [&*l.name];
-            in_force && (only.is_empty() || only.iter().any(lent))
-        })
-    }
+/// A written `_`, or an implicit argument or field that is left out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Filled {
+    /// the `_`, or the application up to the argument that is written next
+    pub at: Place,
+    /// `Written`, `Implicit` or `Field`
+    pub origin: BlankOrigin,
+    /// the application
+    pub of: Option<TmId>,
+    /// what stands there; if it is not `read`, only its context counts
+    pub term: Shown,
+    pub read: bool,
+}
 
-    pub fn is_an_axiom(&self, def: u32) -> bool {
-        (self.row_of(Kernel::Def(def))).is_some_and(|g| self.row(g).axiom)
-    }
+/// Said beside a verdict, whatever it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub place: Place,
+    pub kind: NoteKind,
+    pub of: Vec<Thing>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfACall {
+    /// at the call: its last argument is refused against this type
+    Left(Shown),
+    /// at the blank, which the tactic has solved by its own choice
+    Decided(Blank),
+    /// at a call that `first_of` went past, which could not use its list or goal
+    PassedOver,
+    /// at a refused call in an entry, the rest of which is not read
+    NotRead,
+    /// at a refused call whose text names a variable, the second of `of`, that is bound to a hole
+    BoundToAHole,
+}
+
+/// What is passed over under a face that can never hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dead {
+    /// the body of a face or tube, the sides of a pair, the type after `[φ] →`
+    Term,
+    /// what a `V`, `vin` or `vproj` has where its dimension is 0
+    InAV,
+    /// a term that is checked at `[φ] → A`
+    AtAPartialType,
+    Section,
+    /// the body of a λ, with the binders after the hypothesis
+    Binders,
+    /// the body of a clause, with the patterns after the hypothesis, and perhaps a `where` block
+    Patterns {
+        block: bool,
+    },
+    /// the rest of a telescope
+    Telescope,
+    /// a tube in the face of a path constructor
+    TubeInAFace,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteKind {
+    /// a pattern's variable may be spelled like a constructor of its type, which is a data type
+    VariableLikeAConstructor {
+        var: Var,
+        sort: crate::ids::Sort,
+        in_a_match: bool,
+    },
+    /// the same is not known, since the variable's type takes too long to compute
+    VariableAtADearType(Var),
+    /// this text stands under this face, which can never hold, and is neither checked nor used
+    NeverHolds(Shown, TmId, Dead),
+    /// a name on an `unfolding` line or in `unfold … in` that unfolds nothing
+    UnfoldsNothing,
+    SignatureNotAdmitted,
+    /// the cases of this `elim` were not put to the kernel, since too many others nest in it (s6 §6.8)
+    NestNotChecked,
+    /// a tactic's, by its number in [`Made::remarks`]
+    Tactic(u32),
+    /// of a call; `of` names its tactic first
+    Call(OfACall),
 }

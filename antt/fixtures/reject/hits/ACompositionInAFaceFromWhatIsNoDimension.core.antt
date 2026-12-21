@@ -1,8 +1,8 @@
--- expect: reject [InvalidSignature] D
+-- expect: reject [InvalidSignature]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In a boundary term a dimension is 0, 1 or a variable (docs/kernel/signatures.md, R2). `b` is a constructor.
-
-data D : Type 0 where
-  b : D
-  p : (i : 𝕀) → D [i = 0 ↦ hcom b 1 D [i = 0 ↦ _. b] b | i = 1 ↦ b]
+-- In a constructor's face stands a boundary term (docs/kernel/theory-data.md, 17.3). `(leaf) leaf` is the constructor `leaf`, which has no field, applied to `leaf`
+-- (docs/listing.md, "What a name means in core text"), and that is none.
+data W : Type 0 where
+  leaf : W
+  seg  : (i : 𝕀) → W [i = 0 ↦ (leaf) leaf | i = 1 ↦ leaf]

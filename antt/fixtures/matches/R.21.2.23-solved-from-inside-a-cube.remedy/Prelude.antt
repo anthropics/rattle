@@ -1,11 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data S¹ : Type 0 where
-  pt : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ pt | i = 1 ↦ pt ]
-pub data Z0 : ℕ → Type 0 where
-  z0 : Z0 zero
+from fx.Prelude use ℕ, zero, S¹, pt, loop, Z0, z0
+from fx.src use fz0
+from fx.hand use fz0·hand
+
+agree : (n : ℕ) (z : Z0 n) (s : S¹) → Id ℕ (fz0 n z s) (fz0·hand n z s)
+agree n z s = refl

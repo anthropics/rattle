@@ -1,33 +1,36 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two `TypeId`s are equal just if they are the same witness.
+-- That a comparison serves the items that a sort starts with.
+from Prim.Native.Nat use suc, ℕ
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Sequences.Sort use IsAmong
+from Rattle.core.specs.Sequences.Sorting use Each, IsWithin, Serves, ServesAny, ServesFrom, Serving
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none
+from std.Path use refl, subst, sym, ◌≡◌
 
-use Rattle.core.specs.Traits.Cmp as cmp
-from RattleLanguage.Types use Concrete, same_type
-from RattleSep.Places.Typing use same_type_equal, same_type_itself
-from std.Bool use Bool, false, true
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+mod _ {A : Type 0} where
+  pub are_unlimited : (list : List A) → Each (IsWithin none) list
+  are_unlimited [] = tt
+  are_unlimited (_ ∷ rest) = (tt, are_unlimited rest)
 
-when_same : (x y z : Concrete) → same_type x y ≡ true → same_type x z ≡ same_type y z
-when_same x y z e = ap (λ it. same_type it z) (same_type_equal x y e)
+  each_found : (all list : List A)
+      → ((i : ℕ) (x : A) → HasAt list i x → IsAmong all x)
+      → Each (IsAmong all) list
+  each_found _ [] _ = tt
+  each_found all (x ∷ rest) among = (among 0 x refl, each_found all rest λ i. among (suc i))
 
-flipped : (x y : Concrete) → same_type x y ≡ true → same_type y x ≡ true
-flipped x y e = sym (when_same x y x e) ∙ same_type_itself x
+  pub are_among : {all list : List A} → all ≡ list → Each (IsAmong all) list
+  are_among {all} {list} same =
+      each_found all list λ i x found. subst (λ it. IsAmong it x) (sym same) (i, found)
 
-both_ways : (a b : Bool) → (a ≡ true → b ≡ true) → (b ≡ true → a ≡ true) → a ≡ b
-both_ways true _ there _ = sym (there refl)
-both_ways false true _ back = back refl
-both_ways false false _ _ = refl
+mod _ {𝓁} {O A : Type 0} (serving : Serving {𝓁} O A) {order : O} where
+  pub serves_any : ServesAny serving order → (list : List A) → Serves serving order list
+  serves_any any list =
+      (any.0, subst (λ it. Each (IsWithin it) list) (sym any.1) (are_unlimited list))
 
-is_symmetric : (x y : Concrete) → same_type x y ≡ same_type y x
-is_symmetric x y = both_ways _ _ (flipped x y) (flipped y x)
-
-pub partly_equal : cmp.IsPartialEquivalence same_type
-partly_equal = record {
-  symm = is_symmetric;
-  trans = λ x y z one other. when_same x y z one ∙ other;
-}
-
-pub equal : cmp.IsEquivalence same_type
-equal = record { refl = same_type_itself; symm = is_symmetric; congr = when_same }
+  pub serves_any_from :
+      ServesAny serving order
+      → (slots : List (Option A)) (start : ℕ) → ServesFrom serving order slots start
+  serves_any_from any _ _ = (any.0, λ _ x _ _. subst (λ it. IsWithin it x) (sym any.1) tt)

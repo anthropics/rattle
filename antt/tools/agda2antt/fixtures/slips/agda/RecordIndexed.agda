@@ -1,47 +1,65 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-{-# OPTIONS --no-projection-like #-}
--- (the option: without it the converter's summary counted calls of this module whose leading
--- argument Agda leaves out, which is another fixture's matter: Dropped)
---
--- A data family indexed by a RECORD (with η) that has a parameter, whose constructors' indices
--- are applications of DEFINED functions that build the record. For such a clause Agda 2.8.0
--- stores the dotted index '.(wS n a)' not as a dot pattern but as the record's constructor
--- pattern with a dot for each field (for a record without parameters it kept the dot pattern). Such a record pattern binds nothing; it is printed as '_', and antt instantiates the
--- position with the constructor's own index. (Guards against the
--- converter giving up the clause: "a clause whose patterns have no antt spelling".)
-module RecordIndexed where
-
+-- Inline pattern-matching λs over a declared record's constructor, 'λ { (a , b) → … }': antt's
+-- records have η, so the converter binds one name and reads the fields by projections, as it
+-- does for a clause's record pattern (RecordPat).
+module RecordLam where
 open import Base
 
-record W (n : ℕ) : Set where
-  constructor mkW
+infixr 4 _,_
+record Σ′ (A : Set) (B : A → Set) : Set where
+  constructor _,_
   field
-    val : ℕ
-    ok  : val ≡ val
+    fst : A
+    snd : B fst
+open Σ′
 
-w0 : (n : ℕ) → W n
-w0 n = mkW zero refl
+_×′_ : Set → Set → Set
+A ×′ B = Σ′ A (λ _ → B)
 
-wS : (n : ℕ) → W n → W (suc n)
-wS n w = mkW (suc (W.val w)) refl
+infixr 5 _∷_
+data List (A : Set) : Set where
+  []  : List A
+  _∷_ : A → List A → List A
 
-data V : ∀ {n} → W n → W n → Set where
-  v-bot : ∀ {n} {x : W n} → V (w0 n) x
-  v-suc : ∀ {n} {a b : W n} → V a b → V (wS n a) (wS n b)
+map : {A B : Set} → (A → B) → List A → List B
+map f []       = []
+map f (x ∷ xs) = f x ∷ map f xs
 
-fold : ∀ {n} (m a : W n) → V m a → ℕ
-fold .(w0 _) a v-bot = W.val a
-fold .(wS n a) .(wS n b) (v-suc {n} {a} {b} h) = suc (fold a b h)
+plus : ℕ → ℕ → ℕ
+plus zero    n = n
+plus (suc m) n = suc (plus m n)
 
-fold-is : fold (wS zero (w0 zero)) (wS zero (w0 zero)) (v-suc {zero} {w0 zero} {w0 zero} v-bot) ≡ suc zero
-fold-is = refl
+-- an inline pattern-matching λ over a declared record's constructor
+sums : List (ℕ ×′ ℕ) → List ℕ
+sums = map (λ { (a , b) → plus a b })
 
--- the same with nothing written at the index positions
-fold′ : ∀ {n} (m a : W n) → V m a → ℕ
-fold′ _ a v-bot = W.val a
-fold′ _ _ (v-suc h) = suc (fold′ _ _ h)
+-- a nested pattern, in a λ whose body also uses a variable of the enclosing clause
+sums3 : ℕ → List (ℕ ×′ (ℕ ×′ ℕ)) → List ℕ
+sums3 k = map (λ { (a , b , c) → plus k (plus a (plus b c)) })
 
-fold′-is : fold′ (wS zero (w0 zero)) (wS zero (w0 zero)) (v-suc {zero} {w0 zero} {w0 zero} v-bot) ≡ suc zero
-fold′-is = refl
+swap : {A B : Set} → A ×′ B → B ×′ A
+swap = λ { (a , b) → b , a }
+
+sums-it : sums ((suc zero , suc zero) ∷ (zero , suc zero) ∷ []) ≡ (suc (suc zero) ∷ suc zero ∷ [])
+sums-it = refl
+
+sums3-it : sums3 (suc zero) ((suc zero , zero , suc zero) ∷ []) ≡ (suc (suc (suc zero)) ∷ [])
+sums3-it = refl
+
+-- such a λ inside a where-helper that is put back under a clause which binds a record pattern
+-- itself: the λ's binder must keep off the clause's (Capture)
+_++_ : {A : Set} → List A → List A → List A
+[]       ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+capl : ℕ ×′ ℕ → List (ℕ ×′ ℕ) → List ℕ
+capl (a , b) [] = []
+capl (a , b) (x ∷ xs) = go x
+  where
+  go : ℕ ×′ ℕ → List ℕ
+  go y = map (λ { (c , d) → plus a (plus c d) }) (y ∷ []) ++ capl (a , b) xs
+
+capl-it : capl (suc zero , zero) ((zero , zero) ∷ []) ≡ (suc zero ∷ [])
+capl-it = refl

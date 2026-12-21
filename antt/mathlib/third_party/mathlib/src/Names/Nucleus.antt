@@ -1,42 +1,45 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Nucleus`.
+-- What the library has under `NullMeasurableSet`.
 
-pub from mathlib.Order.Nucleus use Nucleus
-pub from mathlib.Order.Nucleus.Nucleus use
-    bot_apply, bounded_order, coded, coe-bot, coe-inf, coe-le-coe, coe-lt-coe, coe-mk,
-    coe-to_inf_hom, coe-top, comp-eq_right_iff_le, complete_lattice,
-    complete_lattice_elem_range_coe, complete_semilattice_inf, ext, ext_iff, frame,
-    frame_elem_range_coe, fun_like, has_himp, has_min, has_top, heyting_algebra, himp_apply,
-    i_inf_apply, idempotent, idempotent', inf_apply, inf_set, le_apply, le_apply', map-himp-le,
-    map-himp_apply, map-inf, mem-range, mk, mk-le-mk, mk-le-mk-gcongr, monotone, nucleus_class,
-    order_bot, partial_order, range-subset-range, restrict-to_fun, s_inf_apply, semilattice_inf,
-    to_fun-eq-coe, top_apply, top_hom_class
-unfoldable pub from mathlib.Order.Nucleus.Nucleus use
-    gi_aux, gi_restrict, restrict, to_closure_operator
-pub from mathlib.Order.Sublocale.Nucleus use
-    Iso-Sublocale-eq-to_sublocale, Iso-Sublocale-symm_eq-to_nucleus, coe-to_sublocale,
-    mem-to_sublocale, restrict-to_sublocale, to_sublocale-le-to_sublocale,
-    to_sublocale-le-to_sublocale-gcongr
-unfoldable pub from mathlib.Order.Sublocale.Nucleus use Iso-Sublocale, to_sublocale
+pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.NullMeasurableSet use of_null_frontier
+pub from mathlib.MeasureTheory.Constructions.BorelSpace.Metrizable.NullMeasurableSet use
+    of_tendsto_indicator
+pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.NullMeasurableSet use
+    icc, ici, ico, iic, iio, ioc, ioi, ioo, le, lt, lt'
+pub from mathlib.MeasureTheory.Group.Action.NullMeasurableSet use smul, vadd
+pub from mathlib.MeasureTheory.Group.FundamentalDomain.NullMeasurableSet use
+    add_fundamental_frontier, add_fundamental_interior, fundamental_frontier, fundamental_interior
+pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.NullMeasurableSet use mono_ac
+pub from mathlib.MeasureTheory.Measure.AeMeasurable.NullMeasurableSet use eq-fun, mem, set_of_pred
+pub from mathlib.MeasureTheory.Measure.Filter.NullMeasurableSet use
+    mono, smul-measure, smul-measure_iff
+pub from mathlib.MeasureTheory.Measure.Lebesgue.Basic.NullMeasurableSet use
+    region_between, region_between_cc, region_between_co, region_between_oc
+pub from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
+pub from mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet use
+    bi_inter, bi_union, compl, compl-to_measurable-compl-ae-eq, compl_iff, congr, const, diff,
+    disjointed, empty, eq, exists_measurable_subset-ae-eq, exists_measurable_superset-ae-eq, fold,
+    i_inter, i_union, iff_EventuallyMeasurableSet, insert, inter, measurable_of_complete,
+    measurable_singleton_class, of_Subsingleton, of_compl, of_null, s_inter, s_union, singleton,
+    symm_diff, to_measurable, to_measurable-ae-eq, «unfold», union, union_null, univ
+pub from mathlib.MeasureTheory.Measure.Prod.NullMeasurableSet use
+    left_of_prod, of_preimage-fst, of_preimage-snd, prod, right_of_prod
+pub from mathlib.MeasureTheory.Measure.QuasiMeasurePreserving.NullMeasurableSet use preimage
+pub from mathlib.MeasureTheory.Measure.Regular.NullMeasurableSet use exists_IsOpen-symm_diff-lt
+pub from mathlib.MeasureTheory.Measure.Restrict.NullMeasurableSet use restrict, restrict_of_subset
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Nucleus.Nucleus.bot_apply, mathlib.Order.Nucleus.Nucleus.coe-bot,
-    mathlib.Order.Nucleus.Nucleus.coe-inf, mathlib.Order.Nucleus.Nucleus.coe-le-coe,
-    mathlib.Order.Nucleus.Nucleus.coe-lt-coe, mathlib.Order.Nucleus.Nucleus.coe-mk,
-    mathlib.Order.Nucleus.Nucleus.coe-to_inf_hom, mathlib.Order.Nucleus.Nucleus.coe-top,
-    mathlib.Order.Nucleus.Nucleus.himp_apply, mathlib.Order.Nucleus.Nucleus.i_inf_apply,
-    mathlib.Order.Nucleus.Nucleus.idempotent, mathlib.Order.Nucleus.Nucleus.inf_apply,
-    mathlib.Order.Nucleus.Nucleus.mk-le-mk, mathlib.Order.Nucleus.Nucleus.range-subset-range,
-    mathlib.Order.Nucleus.Nucleus.restrict-to_fun, mathlib.Order.Nucleus.Nucleus.s_inf_apply,
-    mathlib.Order.Nucleus.Nucleus.to_fun-eq-coe, mathlib.Order.Nucleus.Nucleus.top_apply,
-    mathlib.Order.Sublocale.Nucleus.coe-to_sublocale,
-    mathlib.Order.Sublocale.Nucleus.mem-to_sublocale,
-    mathlib.Order.Sublocale.Nucleus.restrict-to_sublocale,
-    mathlib.Order.Sublocale.Nucleus.to_sublocale-le-to_sublocale)
+pub ruleset fun_prop = (mathlib.MeasureTheory.Measure.AeMeasurable.NullMeasurableSet.mem)
 
-pub ruleset gcongr = (mathlib.Order.Nucleus.Nucleus.mk-le-mk-gcongr,
-    mathlib.Order.Sublocale.Nucleus.to_sublocale-le-to_sublocale-gcongr)
+pub ruleset simps = (mathlib.MeasureTheory.Measure.AeMeasurable.NullMeasurableSet.set_of_pred,
+    mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet.compl_iff,
+    mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet.diff,
+    mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet.disjointed,
+    mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet.inter,
+    mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet.symm_diff,
+    mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet.union)
 
-pub ruleset grw_rules = (mathlib.Order.Sublocale.Nucleus.to_sublocale-le-to_sublocale-gcongr)
+pub ruleset measurability = (mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet.i_inter,
+    mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet.i_union)

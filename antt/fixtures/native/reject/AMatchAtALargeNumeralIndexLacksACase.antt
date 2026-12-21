@@ -1,14 +1,20 @@
--- expect: reject [MissingCases] k
+-- expect: reject [MissingCases] pasted
+-- message: write the clause `pasted (suc _) d2 = …`
+-- code: match-missing-case pasted
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Coverage at a native numeral index of 10^12 is decided as at a small one, and at no cost that grows with the
--- numeral: `fs` is possible at `Fin 1000000000000`, and no clause has it.
--- twin: accept/AMatchAtALargeNumeralIndex.antt; its `isZero`; broken: the clause for `fs` is left out
+-- A missing clause is proposed as text to paste (matches §4.8, §18.3). Under `suc` the argument is determined to be the literal 1, and a numeral
+-- cannot stand in a pattern: it is proposed as `_` (formerly: `pasted (suc (suc zero)) d2 = ?`). The case `pasted
+-- zero x` has its absurd clause, so that the clause for `d2` is the one that is missing.
+-- twin: accept/ALiteralIsTheFormThatItAbbreviates.antt; its `pasted`; broken: the clause for `d2` is left out
 from Prim.Native.Nat use ℕ, zero, suc
 
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
+data D : ℕ → Type 0 where
+  d2 : D (suc (suc zero))
+  d3 : (k : ℕ) → D (suc (suc k))
+  d4 : D (suc (suc zero)) → D (suc (suc zero))
 
-abbrev k : Fin 1000000000000 → ℕ
-k fz = 0
+abbrev pasted : (m : ℕ) → D m → ℕ
+pasted zero x = elim x [ ]
+pasted (suc x) (d3 k) = 0
+pasted (suc x) (d4 y) = 0

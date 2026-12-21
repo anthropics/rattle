@@ -1,1159 +1,1025 @@
--- Copyright (c) 2024 Amelia Livingston. All rights reserved.
+-- Copyright (c) 2023 Scott Carnahan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Amelia Livingston, Andrew Yang
+-- Authors: Scott Carnahan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Tensor products of bialgebras
+-- # Binomial rings
 --
--- We define the data in the monoidal structure on the category of bialgebras - e.g. the bialgebra
--- structure on a tensor product of bialgebras, and the tensor product of two `BialgHom`s as a
--- `BialgHom`. This is done by combining the corresponding API for coalgebras and algebras.
+-- In this file we introduce the binomial property as a mixin, and define the `Ring.multichoose` and
+-- `Ring.choose` functions generalizing binomial coefficients.
+--
+-- According to our main reference [elliott2006binomial] (which lists many equivalent conditions), a
+-- binomial ring is a torsion-free commutative ring `R` such that for any `x ∈ R` and any `k ∈ ℕ`,
+-- the product x(x-1)⋯(x-k+1) is divisible by `k !`. The torsion-free condition lets us divide by
+-- `k !` unambiguously, so we get uniquely defined binomial coefficients.
+--
+-- The defining condition doesn't require commutativity or associativity, and we get a theory with
+-- essentially the same power by replacing subtraction with addition. Thus, we consider any additive
+-- commutative monoid with a notion of natural number exponents in which multiplication by positive
+-- integers is injective, and demand that the evaluation of the ascending Pochhammer polynomial
+-- X(X+1)⋯(X+(k-1)) at any element is divisible by `k !`. The quotient is called `multichoose r k`,
+-- because for `r` a natural number, it is the number of multisets of cardinality `k` taken from a
+-- type of cardinality `n`.
+--
+-- ## Definitions
+--
+-- * `BinomialRing`: a mixin class specifying a suitable `multichoose` function.
+-- * `Ring.multichoose`: the quotient of an ascending Pochhammer evaluation by a factorial.
+-- * `Ring.choose`: the quotient of a descending Pochhammer evaluation by a factorial.
+--
+-- ## Results
+--
+-- * Basic results with choose and multichoose, e.g., `Ring.choose-zero_right`
+-- * Relations between choose and multichoose, negated input.
+-- * Fundamental recursion: `Ring.choose-succ-succ`
+-- * Chu-Vandermonde identity: `Ring.add-choose-eq`
+-- * Pochhammer API
+--
+-- ## References
+--
+-- * [J. Elliott, *Binomial rings, integer-valued polynomials, and λ-rings*][elliott2006binomial]
 
-from mathlib.Algebra.Algebra.Basic use
-    Algebra-to_smul_comm_class, IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class'
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
-from mathlib.Algebra.Algebra.Equiv use AlgEquiv-coded, AlgEquiv-fun_like, AlgEquiv-fun_like-coe
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Hom use AlgHom-coded, AlgHom-fun_like, AlgHom-ring_hom_class, ◌→ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    AlgEquiv-mul_hom_class, AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
-use mathlib.Algebra.Algebra.Tower.IsScalarTower
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, IsScalarTower-left, smul-eq-mul, smul_comm_class_self
-use mathlib.Algebra.Group.Equiv.Defs.AddEquivClass
-from mathlib.Algebra.Group.Hom.Defs use map-mul, map-one
-use mathlib.Algebra.Group.Hom.Defs.AddHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Hom.Defs.OneHom
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommMonoid-to_monoid, MulOne-to_mul, MulOne-to_one
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, mul_comm
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-coded, LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_monoid, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, LinearMap-has_module, ◌∘ₗ◌
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommSemiring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Ring, Ring-to_semiring, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    distrib_of_semiring, mul_zero_one_class_of_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Field.Rat use NnRat-has_inv
+from mathlib.Algebra.Group.NatPowAssoc use Monoid-nat_pow_assoc, NatPowAssoc, npow-one, npow-zero
+use mathlib.Algebra.Group.Semigroup.Commute
+from mathlib.Algebra.Group.Torsion use nsmul_right_inj
+from mathlib.Algebra.GroupWithZero.Action.Units use Units-distrib_smul_units, inv-smul-smul₀
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.Module.Rat.HasUniqueDiv
+use mathlib.Algebra.Module.RingHom.RingHom
+from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
+use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
+from mathlib.Algebra.Order.Field.Rat use NnRat-linear_ordered_comm_group_with_zero
+from mathlib.Algebra.Order.Ring.NnRat use NnRat-is_strict_ordered_ring
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Codes use Bool-coded, ℕ_coded
 from mathlib.Base.Encode use the
-from mathlib.Base.Real.Cut use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Core.Subsingleton
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.List
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one
+from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Data.NnRat.Defs use NnRat-comm_semiring, NnRat-linear_order
+from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
+from mathlib.GroupTheory.GroupAction.Ring use
+    NonUnitalNonAssocRing-int_is_scalar_tower, NonUnitalNonAssocSemiring-nat_is_scalar_tower,
+    NonUnitalNonAssocSemiring-to_distrib_smul
 from mathlib.Instances.Parts.Ring use
-    class_codes, direct_sums, encodings, mere_types, monoids_with_zero, ring_homs
-from mathlib.LinearAlgebra.DFinsupp use LinearEquiv-add_monoid_hom_class
-from mathlib.LinearAlgebra.TensorProduct.Defs use
-    TensorProduct, TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module,
-    TensorProduct-is_scalar_tower, TensorProduct-is_scalar_tower_left, TensorProduct-left_module,
-    TensorProduct-smul_comm_class_left, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Equiv.Defs.EquivLike
+    algebras, basics, fields, integers, lattices, linear_ordered_monoids, naturals, number_algebras,
+    ordered_rings, polynomials, ring_homs, units
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommGroupWithOne,
+    AddCommGroupWithOne-to_add_comm_monoid_with_one, AddCommMagma-to_add, AddCommMonoid,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_comm_monoid,
+    AddGroup-int_smul_comm_class, AddGroupWithOne-to_add_group, AddMonoid-nat_smul_comm_class,
+    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, Algebra-to_module, CharZero,
+    CommSemiring-to_non_unital_comm_semiring, Commute, DivisionRing-to_ring, Field,
+    Field-to_comm_ring, GroupWithZero-to_nontrivial, HasUniqueDiv, Int-add_comm_group,
+    Int-comm_ring, Int-has_add, Int-has_unique_div, Int-monoid, Int-semigroup, InvOneClass-to_inv,
+    IsOrderedRing-to_is_ordered_add_monoid, IsScalarTower, IsStrictOrderedRing-to_zero_le_one_class,
+    Module, Monoid-to_mul_action, Monoid-to_mul_one_class, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_action_with_zero, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
+    MulOneClass, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NSMul-nsmul, NSMul-to_smul,
+    Nat-comm_semiring, Nat-has_unique_div, Nat-semigroup, Nat-unique_ring_hom, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring, NonAssocRing,
+    NonAssocRing-to_non_assoc_semiring, NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class, Ring,
+    Ring-to_non_assoc_ring, RingHomClass, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring, Semiring-to_monoid_with_zero,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_sub_neg_monoid, Units-monoid, ZSMul-to_smul, add-mul, add-nsmul, add-smul,
+    add-sub_cancel_right, add-zero, add_assoc, add_comm, map-add, map-nat_cast, map-nsmul, map-one,
+    map-sub, mul-add, mul-inv_cancel₀, mul-nsmul', mul-one, mul-smul, mul-zero, mul_assoc, mul_comm,
+    nat_cast-zsmul, neg-add, neg-add_cancel, neg-add_cancel_comm, neg-add_cancel_right, neg-add_rev,
+    neg-mul, neg-mul_comm, neg-neg, nsmul-eq-mul, nsmul-one, nsmul_left_comm, nsmul_right_Injective,
+    one-mul, one-nsmul, one-smul, pow-one, pow-zero, smul-add, smul-mul-smul_comm, smul-mul_assoc,
+    smul-smul, smul-zero, smul_comm, sub-add, sub-add_cancel, sub-eq-add-neg, sub-mul, sub-zero,
+    succ-nsmul, zero-add, zero-mul, zero-sub, zsmul-one, ℕ↑, ℤ#, ∑∈, 𝐗, #◌, #⟨◌⟩, -#◌, ↑ℤ◌, ◌ˣ, 𝐂◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, Quot-coded, U-coded, ap, ap₂, enc, fun_ext, fun_ext⁻, in_eq, recode, refl, sym,
-    Π_coded, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, 𝟙, ◌*◌, ◌+◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Injectiveᵖ, Quotient
-from mathlib.RingTheory.Bialgebra.Basic use
-    Bialgebra, Bialgebra-to_algebra, Bialgebra-to_coalgebra, CommSemiring-to_bialgebra
-from mathlib.RingTheory.Bialgebra.Equiv use
-    BialgEquiv-bialg_equiv_class, BialgEquiv-coded, BialgEquiv-equiv_like, BialgEquiv-fun_like-coe,
-    BialgEquivClass-to_coalg_equiv_class, ◌≃ₐc⟨◌⟩◌
-use mathlib.RingTheory.Bialgebra.Equiv.BialgEquiv
-from mathlib.RingTheory.Bialgebra.Hom use
-    BialgHom-bialg_hom_class, BialgHom-coded, BialgHom-fun_like, BialgHom-fun_like-coe,
-    BialgHomClass-to_coalg_hom_class, ◌→ₐc⟨◌⟩◌
-from mathlib.RingTheory.Coalgebra.Basic use Coalgebra-to_coalgebra_struct, CommSemiring-to_coalgebra
-from mathlib.RingTheory.Coalgebra.Equiv use CoalgEquiv-fun_like-coe, ◌≃ₗc⟨◌⟩◌
-use mathlib.RingTheory.Coalgebra.Equiv.CoalgEquiv
-from mathlib.RingTheory.Coalgebra.Hom use
-    CoalgHom-coalg_hom_class, CoalgHom-coded, CoalgHom-fun_like, CoalgHom-fun_like-coe,
-    CoalgHomClass-to_semilinear_map_class, ◌→ₗc⟨◌⟩◌
-use mathlib.RingTheory.Coalgebra.Hom.CoalgHom
-from mathlib.RingTheory.Coalgebra.TensorProduct use
-    TensorProduct-coalgebra, TensorProduct-coalgebra_struct
-from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-add_comm_monoid_with_one, Algebra-TensorProduct-algebra,
-    Algebra-TensorProduct-comm_semiring, Algebra-TensorProduct-has_mul,
-    Algebra-TensorProduct-has_one, Algebra-TensorProduct-left_algebra,
-    Algebra-TensorProduct-non_assoc_semiring, Algebra-TensorProduct-non_unital_non_assoc_semiring,
-    Algebra-TensorProduct-semiring
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use
-      comp_apply, ext, fun_like, fun_like-coe, to_linear_map_apply
-  pub from mathlib.Algebra.Algebra.Tower.AlgHom use comp-algebra_map_of_tower
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, of_linear_map, to_linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
-
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map-eq-smul-one
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.Algebra use lsmul
-
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        ext', include_right_apply, one_def, tmul-mul-tmul
-    pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        comm_tmul, map-tmul, map_ring_hom, map_ring_hom-tmul
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        include_right
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        alg_equiv_of_linear_equiv_tensor_product, alg_hom_of_linear_map_tensor_product, assoc, comm,
-        lid, lmul', lmul'', map, rid, tensor_tensor_tensor_comm
-
-pub mod BialgHom where
-  pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use ext, id
-  unfoldable pub from mathlib.RingTheory.Bialgebra.Hom.BialgHom use comp, to_alg_hom
-
-pub mod Bialgebra where
-  pub from mathlib.RingTheory.Bialgebra.Basic.Bialgebra use
-      comul-mul, comul-one, comul_alg_hom_apply, counit-mul, counit_alg_hom_apply, mk'
-  unfoldable pub from mathlib.RingTheory.Bialgebra.Basic.Bialgebra use comul_alg_hom, counit_alg_hom
-
-pub mod Coalgebra where
-  pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra use
-      IsCocomm, Repr, comm_comul, comul, counit
-  unfoldable pub from mathlib.RingTheory.Coalgebra.TensorProduct.Coalgebra use comul_coalg_hom
-
-  pub mod Repr where
-    pub from mathlib.RingTheory.Coalgebra.Basic.Coalgebra.Repr use arbitrary, eq
-    unfoldable pub from mathlib.RingTheory.Coalgebra.Hom.Coalgebra.Repr use induced
-
-  pub mod TensorProduct where
-    unfoldable pub from mathlib.RingTheory.Coalgebra.TensorProduct.Coalgebra.TensorProduct use
-        assoc, lid, map, rid
-
+    Coded, Pow, ap, ap₂, by_em, codes, dec, enc, in_eq, in_refl, law, refl, subst, suc, sym, zero,
+    ℕ, ℕ#, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∎, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌,
+    ◌≤◌
+from mathlib.Prelude.Basic use
+    FunLike, SemilatticeInf-to_partial_order, Unique-subsingleton, ne_of_gt, not-lt, if◌then◌else◌,
+    ⟦◌⟧⟨◌⟩, ｛◌｝ᶠ
+from mathlib.RingTheory.Polynomial.Pochhammer use
+    asc_pochhammer, asc_pochhammer-Nat-eq-desc_factorial, asc_pochhammer-one,
+    asc_pochhammer-succ_left, asc_pochhammer-succ_right, asc_pochhammer-zero, desc_pochhammer,
+    desc_pochhammer-eq-asc_pochhammer, desc_pochhammer-mul, desc_pochhammer-succ_left,
+    desc_pochhammer-succ_right, desc_pochhammer-zero
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.SolverAdapter.Vectors use vectors
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-product'
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul-sum
-  unfoldable pub from mathlib.Data.Finset.Prod.Finset use product
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-add_distrib, sum-singleton, sum_congr
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Nat.Choose.Sum.Finset use sum-antidiagonal-choose-succ-mul
+pub mod Int where
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on, cast
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use nat_cast-add, nat_cast-one, neg-of_nat-succ
+  pub from mathlib.Algebra.Group.Int.Defs.Int use has_unique_div
+  pub from mathlib.Algebra.Ring.NegOnePow.Int use neg_one_pow, neg_one_pow-succ, neg_one_pow-zero
+  pub from mathlib.Base.Int.Int use rec
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-zero
+  unfoldable pub from mathlib.Base.Int.Int use computes
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-sub_cancel, le-add_left, sub-add_cancel, succ-pred-eq_of_pos
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Algebra.Group.Nat.Defs.Nat use has_unique_div
+  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
+  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast_comm
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-succ, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-pos'
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use
+      choose, choose-mul-factorial-mul-factorial, choose_self, choose_symm_of_eq-add,
+      desc_factorial-eq-factorial-mul-choose, multichoose, multichoose-eq
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
+      desc_factorial, desc_factorial-eq-zero_iff_lt, desc_factorial-succ, desc_factorial-zero,
+      factorial-ne-zero, factorial-one, factorial-pos, factorial-succ
+  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C-eq-nat_cast, X-mul
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use hom-eval₂
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use comp, eval, eval₂
+  pub from mathlib.Algebra.Polynomial.Smeval.Polynomial use
+      eval-eq-smeval, eval₂-smul_one_hom-eq-smeval, smeval-C, smeval-C-mul, smeval-Commute,
+      smeval-X, smeval-X-mul, smeval-add, smeval-comp, smeval-mul, smeval-mul-X, smeval-nat_cast,
+      smeval-neg, smeval-neg_nat, smeval-one, smeval-sub, smeval_at_nat_cast
+  unfoldable pub from mathlib.Algebra.Polynomial.Smeval.Polynomial use smeval
+mod Units where
+  pub from mathlib.Algebra.Group.Action.Units.Units use smul_def
+  pub from mathlib.Algebra.Module.Basic.Units use neg-smul
 
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use map-add
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
+-- A binomial ring is a ring for which ascending Pochhammer evaluations are uniquely divisible by
+-- suitable factorials. We define this notion as a mixin for additive commutative monoids with
+-- natural number powers, but retain the ring name. We introduce `Ring.multichoose` as the uniquely
+-- defined quotient.
+pub record BinomialRing {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄
+    : Type ℓ where
+  pub to_has_unique_div' : HasUniqueDiv R
+  pub open to_has_unique_div' use *
+  -- A multichoose function, giving the quotient of Pochhammer evaluations by factorials.
+  pub multichoose : R → ℕ → R
+  -- The `n`th ascending Pochhammer polynomial evaluated at any element is divisible by `n !`
+  pub factorial_nsmul_multichoose' :
+      (r : R) (n : ℕ) → n ! • multichoose r n ≐ Polynomial.smeval (asc_pochhammer ℕ n) r
 
-mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul'_apply
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp_apply, ext, map-smul', mk
-  unfoldable pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul'
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      of_class, restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compr₂ₛₗ, flip, lcompₛₗ, llcomp, lsmul, mk₂, mk₂', mk₂'ₛₗ
+pub mod BinomialRing where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄ where
+    instance pub coded : Coded (BinomialRing R)
+    coded = hlevel codes
 
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+    instance pub to_has_unique_div : ⦃i : BinomialRing R⦄ → HasUniqueDiv R
+    to_has_unique_div ⦃i⦄ = i.to_has_unique_div'
 
-pub mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use ext'
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
-      add-tmul, induction_on, sum-tmul, tmul-add, tmul-sum
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map, map-tmul
-  pub from mathlib.RingTheory.Coalgebra.TensorProduct.TensorProduct use comul-tmul, counit-tmul
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use lid
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use coded, mk, tmul
+pub from BinomialRing use
+    coded as BinomialRing-coded, to_has_unique_div as BinomialRing-to_has_unique_div
 
-  pub mod AlgebraTensorModule where
-    pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        curry-Injective, tensor_tensor_tensor_comm, tensor_tensor_tensor_comm-tmul
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        assoc, curry, lcurry, lift, map, mk, rid, uncurry
+abbrev pub BinomialRing-multichoose {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄ ⦃i : BinomialRing R⦄
+    → R
+    → ℕ
+    → R
+BinomialRing-multichoose ⦃i⦄ a n = i.multichoose a n
 
-mod Root where
-  pub mod TensorProduct where
-    pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-        lift-equiv, lift_add_hom, lift_aux, ext'
-    pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
-        mk, tmul, induction_on, tmul-add, add-tmul, sum-tmul, tmul-sum
-    pub from mathlib.RingTheory.Coalgebra.TensorProduct.TensorProduct use comul-tmul
-    pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map, map-tmul
+pub mod BinomialRing where
+  pub factorial-nsmul-multichoose {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄ ⦃i : BinomialRing R⦄
+      (r : R) (n : ℕ)
+      → n ! • BinomialRing-multichoose r n ≡ Polynomial.smeval (asc_pochhammer ℕ n) r
+  factorial-nsmul-multichoose ⦃i⦄ = dec (enc i.factorial_nsmul_multichoose')
 
-    pub mod AlgebraTensorModule where
-      pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-          tensor_tensor_tensor_comm, tensor_tensor_tensor_comm-tmul, curry-Injective
+pub mod Ring where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄
+      ⦃rR : BinomialRing R⦄ where
+    -- The multichoose function is the quotient of ascending Pochhammer evaluation by the
+    -- corresponding factorial. When applied to natural numbers, `multichoose k n` describes
+    -- choosing a multiset of `n` items from a type of size `k`, i.e., choosing with replacement.
+    unfoldable pub multichoose : (r : R) (n : ℕ) → R
+    multichoose r n = BinomialRing-multichoose r n
 
-pub mod Bialgebra where
-  pub mod TensorProduct where
-    mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (A : Type μ)
-        ⦃cA : Coded A⦄ (B : Type ν) ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄
-        ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaSA : Bialgebra S A⦄ ⦃biaRB : Bialgebra R B⦄
-        ⦃algRA : Algebra R A⦄ ⦃algRS : Algebra R S⦄ ⦃stR : IsScalarTower R S A⦄ where
-      pub counit-eq-AlgHom-to_linear_map :
-          Coalgebra.counit ≡ AlgHom.to_linear_map (
-            AlgHom.comp
-              (AlgEquiv.to_alg_hom (Algebra.TensorProduct.rid R S S))
-              (Algebra.TensorProduct.map (counit_alg_hom S A) (counit_alg_hom R B)))
-      unfolding AlgEquiv.to_alg_hom AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
-          Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
-          Algebra.TensorProduct.rid counit_alg_hom DFunLike.coe RingHomClass.to_ring_hom
-      counit-eq-AlgHom-to_linear_map = refl
+    pub multichoose-eq-multichoose :
+        (r : R) (n : ℕ) → BinomialRing-multichoose r n ≡ multichoose r n
+    unfolding multichoose
+    multichoose-eq-multichoose r n = refl
 
-      pub comul-eq-AlgHom-to_linear_map :
-          Coalgebra.comul ≡ AlgHom.to_linear_map (
-            AlgHom.comp
-              (AlgEquiv.to_alg_hom
-                (Algebra.TensorProduct.tensor_tensor_tensor_comm R S R S A A B B))
-              (Algebra.TensorProduct.map (comul_alg_hom S A) (comul_alg_hom R B)))
-      unfolding AlgEquiv.of_linear_equiv AlgEquiv.to_alg_hom AlgHom.comp AlgHom.of_linear_map
-          AlgHom.to_linear_map Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product
-          Algebra.TensorProduct.map Algebra.TensorProduct.tensor_tensor_tensor_comm comul_alg_hom
-          DFunLike.coe RingHomClass.to_ring_hom
-      comul-eq-AlgHom-to_linear_map = refl
+    pub factorial-nsmul-multichoose-eq-asc_pochhammer :
+        (r : R) (n : ℕ) → n ! • multichoose r n ≡ Polynomial.smeval (asc_pochhammer ℕ n) r
+    unfolding Polynomial.smeval multichoose
+    factorial-nsmul-multichoose-eq-asc_pochhammer r n =
+        simp (BinomialRing.factorial-nsmul-multichoose {R = R})
 
-pub mod TensorProduct where
-  instance abbrev pub bialgebra {ℓ κ μ ν} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (A : Type μ) ⦃cA : Coded A⦄
-      (B : Type ν) ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄
-      ⦃sB : Semiring B⦄ ⦃biaSA : Bialgebra S A⦄ ⦃biaRB : Bialgebra R B⦄ ⦃algRA : Algebra R A⦄
-      ⦃algRS : Algebra R S⦄ ⦃stR : IsScalarTower R S A⦄
-      → Bialgebra S (A ⊗⟨ R ⟩ B)
-  bialgebra R S A B =
-      Bialgebra.mk' S (A ⊗⟨ R ⟩ B)
-        (let e = Bialgebra.TensorProduct.counit-eq-AlgHom-to_linear_map R S A B in
-          in_eq (
-            ap (λ g. ⟦ g ⟧ 𝟙) e
-            ∙ AlgHom.to_linear_map_apply _ _
-            ∙ map-one ⦃flF = AlgHom.fun_like {R = S} {A = A ⊗⟨ R ⟩ B} {B = S}⦄ _))
-        (λ x y.
-          let e = Bialgebra.TensorProduct.counit-eq-AlgHom-to_linear_map R S A B in
-          in_eq (
-            ap (λ g. ⟦ g ⟧ (x * y)) e
-            ∙ AlgHom.to_linear_map_apply _ _
-            ∙ map-mul ⦃flF = AlgHom.fun_like {R = S} {A = A ⊗⟨ R ⟩ B} {B = S}⦄ _ x y
-            ∙ sym (
-                ap₂ (◌*◌) (ap (λ g. ⟦ g ⟧ x) e ∙ AlgHom.to_linear_map_apply _ _)
-                  (ap (λ g. ⟦ g ⟧ y) e ∙ AlgHom.to_linear_map_apply _ _))))
-        (let e = Bialgebra.TensorProduct.comul-eq-AlgHom-to_linear_map R S A B in
-          in_eq (
-            ap (λ g. ⟦ g ⟧ 𝟙) e
-            ∙ AlgHom.to_linear_map_apply _ _
-            ∙ map-one
-                ⦃flF = AlgHom.fun_like {R = S} {A = A ⊗⟨ R ⟩ B}
-                  {B = A ⊗⟨ R ⟩ B ⊗⟨ S ⟩ (A ⊗⟨ R ⟩ B)}⦄
-                _))
-        λ x y.
-          let e = Bialgebra.TensorProduct.comul-eq-AlgHom-to_linear_map R S A B in
-          in_eq (
-            ap (λ g. ⟦ g ⟧ (x * y)) e
-            ∙ AlgHom.to_linear_map_apply _ _
-            ∙ map-mul
-                ⦃flF = AlgHom.fun_like {R = S} {A = A ⊗⟨ R ⟩ B}
-                  {B = A ⊗⟨ R ⟩ B ⊗⟨ S ⟩ (A ⊗⟨ R ⟩ B)}⦄
-                _ x y
-            ∙ sym (
-                ap₂ (◌*◌) (ap (λ g. ⟦ g ⟧ x) e ∙ AlgHom.to_linear_map_apply _ _)
-                  (ap (λ g. ⟦ g ⟧ y) e ∙ AlgHom.to_linear_map_apply _ _)))
+    pub multichoose-zero_right' : (r : R) → multichoose r 0 ≡ r ^ₙ 0
+    unfolding Nat.factorial
+    multichoose-zero_right' r = (nsmul_right_inj (Nat.factorial-ne-zero 0)).0 (
+        rw (factorial-nsmul-multichoose-eq-asc_pochhammer r 0, asc_pochhammer-zero ℕ,
+            Polynomial.smeval-one ℕ r)
+          refl)
 
-pub from TensorProduct use bialgebra as TensorProduct-bialgebra
+    pub multichoose-zero_right :
+        ⦃moR : MulOneClass R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) → multichoose r 0 ≡ 𝟙
+    multichoose-zero_right r = multichoose-zero_right' r ∙ npow-zero r
 
-pub mod Bialgebra where
-  pub mod TensorProduct where
-    mod _ {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (A : Type μ)
-        ⦃cA : Coded A⦄ (B : Type ν) ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄
-        ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃biaSA : Bialgebra S A⦄ ⦃biaRB : Bialgebra R B⦄
-        ⦃algRA : Algebra R A⦄ ⦃algRS : Algebra R S⦄ ⦃stR : IsScalarTower R S A⦄ where
-      pub counit_alg_hom_def :
-          counit_alg_hom S (A ⊗⟨ R ⟩ B)
-          ≡ AlgHom.comp
-              (AlgEquiv.to_alg_hom (Algebra.TensorProduct.rid R S S))
-              (Algebra.TensorProduct.map (counit_alg_hom S A) (counit_alg_hom R B))
-      unfolding AlgEquiv.to_alg_hom AlgHom.comp AlgHom.of_linear_map AlgHom.to_linear_map
-          Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
-          Algebra.TensorProduct.rid counit_alg_hom DFunLike.coe RingHomClass.to_ring_hom
-      counit_alg_hom_def = refl
+    pub multichoose-one_right' : (r : R) → multichoose r 1 ≡ r ^ₙ 1
+    multichoose-one_right' r = (nsmul_right_inj (Nat.factorial-ne-zero 1)).0 (
+        rw (factorial-nsmul-multichoose-eq-asc_pochhammer, asc_pochhammer-one, Polynomial.smeval-X,
+          Nat.factorial-one, one-smul ℕ))
 
-      pub comul_alg_hom_def :
-          comul_alg_hom S (A ⊗⟨ R ⟩ B)
-          ≡ AlgHom.comp
-              (AlgEquiv.to_alg_hom
-                (Algebra.TensorProduct.tensor_tensor_tensor_comm R S R S A A B B))
-              (Algebra.TensorProduct.map (comul_alg_hom S A) (comul_alg_hom R B))
-      unfolding AlgEquiv.of_linear_equiv AlgEquiv.to_alg_hom AlgHom.comp AlgHom.of_linear_map
-          AlgHom.to_linear_map Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product
-          Algebra.TensorProduct.map Algebra.TensorProduct.tensor_tensor_tensor_comm comul_alg_hom
-          DFunLike.coe RingHomClass.to_ring_hom
-      comul_alg_hom_def = refl
+    pub multichoose-one_right :
+        ⦃moR : MulOneClass R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) → multichoose r 1 ≡ r
+    multichoose-one_right r = multichoose-one_right' r ∙ npow-one r
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄
-        {A : Type ℓ₃} ⦃cA : Coded A⦄ {B : Type ℓ₄} ⦃cB : Coded B⦄ {C : Type ℓ₅} ⦃cC : Coded C⦄
-        {D : Type ℓ₆} ⦃cD : Coded D⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄
-        ⦃sB : Semiring B⦄ ⦃biaSA : Bialgebra S A⦄ ⦃biaRB : Bialgebra R B⦄ ⦃algRA : Algebra R A⦄
-        ⦃algRS : Algebra R S⦄ ⦃stR : IsScalarTower R S A⦄ ⦃sC : Semiring C⦄ ⦃sD : Semiring D⦄
-        ⦃biaSC : Bialgebra S C⦄ ⦃biaRD : Bialgebra R D⦄ ⦃algRC : Algebra R C⦄
-        ⦃stR' : IsScalarTower R S C⦄ (f : A →ₐc⟨ S ⟩ C) (g : B →ₐc⟨ R ⟩ D) where
-      -- The tensor product of two bialgebra morphisms as a bialgebra morphism.
-      unfoldable pub map : A ⊗⟨ R ⟩ B →ₐc⟨ S ⟩ C ⊗⟨ R ⟩ D
-      unfolding AlgHom.of_linear_map AlgHom.to_linear_map
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
-          BialgHom.to_alg_hom CoalgHom.of_class Coalgebra.TensorProduct.map DFunLike.coe
-      map = record {
-        to_coalg_hom = Coalgebra.TensorProduct.map (CoalgHom.of_class f) (CoalgHom.of_class g);
-        map_one'' = in_eq (
-            OneHom.map-one'
-              (Algebra.TensorProduct.map (BialgHom.to_alg_hom f)
-                (BialgHom.to_alg_hom g)).to_one_hom);
-        map_mul'' = recode (
-            MonoidHom.map-mul'
-              (Algebra.TensorProduct.map (BialgHom.to_alg_hom f)
-                (BialgHom.to_alg_hom g)).to_monoid_hom);
-      }
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃powR : Pow R ℕ⦄
+      ⦃npaR : NatPowAssoc R⦄ ⦃rR : BinomialRing R⦄ where
+    pub multichoose-zero-succ : (k : ℕ) → multichoose {R = R} 𝟘 (k + 1) ≡ 𝟘
+    multichoose-zero-succ k = (nsmul_right_inj (Nat.factorial-ne-zero (k + 1))).0 (
+        rw (factorial-nsmul-multichoose-eq-asc_pochhammer {R = R}, asc_pochhammer-succ_left,
+          Polynomial.smeval-X-mul, zero-mul {M₀ = R}, nsmul-eq-mul {α = R}, mul-zero {M₀ = R}))
 
-      pub map-tmul : (x : A) (y : B) → ⟦ map ⟧ (x ⊗ₜ⟨ R ⟩ y) ≡ ⟦ f ⟧ x ⊗ₜ⟨ R ⟩ ⟦ g ⟧ y
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.to_quotient map CoalgHom.of_class
-          Coalgebra.TensorProduct.map DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.mk₂
-          LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
-          LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.map
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.mk
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      map-tmul x y = refl
-
-      pub map-to_coalg_hom :
-          CoalgHom.of_class {R = S} {A = A ⊗⟨ R ⟩ B} {B = C ⊗⟨ R ⟩ D} map
-          ≡ Coalgebra.TensorProduct.map (CoalgHom.of_class f) (CoalgHom.of_class g)
-      unfolding AddCon.lift map CoalgHom.of_class DFunLike.coe
-      map-to_coalg_hom = refl
-
-      pub map-to_alg_hom :
-          BialgHom.to_alg_hom map
-          ≡ Algebra.TensorProduct.map (BialgHom.to_alg_hom f) (BialgHom.to_alg_hom g)
-      unfolding AlgHom.of_linear_map AlgHom.to_linear_map
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.map
-          BialgHom.to_alg_hom map CoalgHom.of_class Coalgebra.TensorProduct.map DFunLike.coe
-      map-to_alg_hom = refl
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (R : Type ℓ₁) ⦃cR : Coded R⦄ (S : Type ℓ₂) ⦃cS : Coded S⦄ (A : Type ℓ₃)
-        ⦃cA : Coded A⦄ (C : Type ℓ₄) ⦃cC : Coded C⦄ (D : Type ℓ₅) ⦃cD : Coded D⦄
-        ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄ ⦃biaSA : Bialgebra S A⦄
-        ⦃algRA : Algebra R A⦄ ⦃algRS : Algebra R S⦄ ⦃stR : IsScalarTower R S A⦄ ⦃sC : Semiring C⦄
-        ⦃sD : Semiring D⦄ ⦃biaSC : Bialgebra S C⦄ ⦃biaRD : Bialgebra R D⦄ ⦃algRC : Algebra R C⦄
-        ⦃stR' : IsScalarTower R S C⦄ where
-      pub assoc-map_mul : (x y : A ⊗⟨ S ⟩ C ⊗⟨ R ⟩ D)
-          → (Coalgebra.TensorProduct.assoc R S A C D).to_fun (x * y)
-            ≐ (Coalgebra.TensorProduct.assoc R S A C D).to_fun x
-              * (Coalgebra.TensorProduct.assoc R S A C D).to_fun y
-      unfolding AlgEquiv.of_linear_equiv Algebra.TensorProduct.assoc Coalgebra.TensorProduct.assoc
-          DFunLike.coe
-      assoc-map_mul = recode (AlgEquiv.map-mul' (Algebra.TensorProduct.assoc R S S A C D))
-
-      -- The associator for tensor products of R-bialgebras, as a bialgebra equivalence.
-      unfoldable pub assoc : (A ⊗⟨ S ⟩ C ⊗⟨ R ⟩ D) ≃ₐc⟨ S ⟩ (A ⊗⟨ S ⟩ (C ⊗⟨ R ⟩ D))
-      assoc = record {
-        to_coalg_equiv = Coalgebra.TensorProduct.assoc R S A C D;
-        map_mul'' = assoc-map_mul;
-      }
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {A : Type ℓ₃}
-        ⦃cA : Coded A⦄ {C : Type ℓ₄} ⦃cC : Coded C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-        ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄ ⦃biaSA : Bialgebra S A⦄
-        ⦃algRA : Algebra R A⦄ ⦃algRS : Algebra R S⦄ ⦃stR : IsScalarTower R S A⦄ ⦃sC : Semiring C⦄
-        ⦃sD : Semiring D⦄ ⦃biaSC : Bialgebra S C⦄ ⦃biaRD : Bialgebra R D⦄ ⦃algRC : Algebra R C⦄
-        ⦃stR' : IsScalarTower R S C⦄ where
-      pub assoc_tmul : (x : A) (y : C) (z : D)
-          → ⟦ assoc R S A C D ⟧ (x ⊗ₜ⟨ S ⟩ y ⊗ₜ⟨ R ⟩ z) ≡ x ⊗ₜ⟨ S ⟩ (y ⊗ₜ⟨ R ⟩ z)
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.to_quotient assoc
-          Coalgebra.TensorProduct.assoc DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-          LinearEquiv.of_linear_map LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ
-          LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-          LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
-          Quotient.mk
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.assoc
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.curry
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lcurry
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.curry
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lcurry
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift-equiv
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.mk
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      assoc_tmul x y z = refl
-
-      pub assoc_symm_tmul : (x : A) (y : C) (z : D)
-          → ⟦ BialgEquiv.symm (assoc R S A C D) ⟧ (x ⊗ₜ⟨ S ⟩ (y ⊗ₜ⟨ R ⟩ z)) ≡ x ⊗ₜ⟨ S ⟩ y ⊗ₜ⟨ R ⟩ z
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.to_quotient AddEquivClass.to_add_equiv
-          BialgEquiv.symm assoc CoalgEquiv.of_class CoalgEquiv.symm Coalgebra.TensorProduct.assoc
-          DFunLike.coe Equiv.refl EquivLike.to_equiv FreeAddMonoid.lift FreeAddMonoid.of
-          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-          LinearEquiv.of_linear_map LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ
-          LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-          LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
-          Quotient.mk SemilinearEquivClass.semilinear_equiv
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.assoc
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.curry
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.uncurry
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.curry
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lcurry
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift Root.TensorProduct.lift-equiv
-          Root.TensorProduct.lift_add_hom Root.TensorProduct.lift_aux Root.TensorProduct.mk
-          Root.TensorProduct.tmul
-      assoc_symm_tmul x y z = refl
-
-      pub assoc_to_coalg_equiv :
-          CoalgEquiv.of_class (assoc R S A C D) ≡ Coalgebra.TensorProduct.assoc R S A C D
-      unfolding AddEquivClass.to_add_equiv assoc CoalgEquiv.of_class CoalgHom.of_class DFunLike.coe
-          EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-      assoc_to_coalg_equiv = refl
-
-      pub assoc_to_alg_equiv :
-          BialgEquiv.to_alg_equiv (assoc R S A C D) ≡ Algebra.TensorProduct.assoc R S S A C D
-      unfolding AlgEquiv.of_linear_equiv Algebra.TensorProduct.assoc BialgEquiv.to_alg_equiv assoc
-          Coalgebra.TensorProduct.assoc DFunLike.coe
-      assoc_to_alg_equiv = refl
-
-    -- The base ring is a left identity for the tensor product of bialgebras, up to
-    -- bialgebra equivalence.
-    unfoldable pub lid {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (B : Type κ) ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄
-        ⦃sB : Semiring B⦄ ⦃biaRB : Bialgebra R B⦄
-        → R ⊗⟨ R ⟩ B ≃ₐc⟨ R ⟩ B
-    lid R B = record {
-      to_coalg_equiv = Coalgebra.TensorProduct.lid R B;
-      map_mul'' =
-          unfold AlgHom.of_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-            Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lid
-            Coalgebra.TensorProduct.lid DFunLike.coe in
-          recode (AlgEquiv.map-mul' (Algebra.TensorProduct.lid R B));
-    }
-
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄
-        ⦃sB : Semiring B⦄ ⦃biaRB : Bialgebra R B⦄ where
-      pub lid-to_coalg_equiv : CoalgEquiv.of_class (lid R B) ≡ Coalgebra.TensorProduct.lid R B
-      unfolding AddCon.lift AddCon.lift_on AddEquivClass.to_add_equiv lid CoalgEquiv.of_class
-          CoalgHom.of_class Coalgebra.TensorProduct.lid DFunLike.coe EquivLike.to_equiv
-          LinearEquiv.of_linear_map SemilinearEquivClass.semilinear_equiv
-          mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct.lid
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-      lid-to_coalg_equiv = refl
-
-      pub lid-to_alg_equiv : BialgEquiv.to_alg_equiv (lid R B) ≡ Algebra.TensorProduct.lid R B
-      unfolding AlgHom.of_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lid
-          BialgEquiv.to_alg_equiv lid Coalgebra.TensorProduct.lid DFunLike.coe
-          mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct.lid
-      lid-to_alg_equiv = refl
-
-      pub lid-tmul : (r : R) (a : B) → ⟦ lid R B ⟧ (r ⊗ₜ⟨ R ⟩ a) ≡ r • a
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient lid
-          Coalgebra.TensorProduct.lid DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-          LinearEquiv.of_linear_map LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-          LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient
-          Quotient.lift_on' Quotient.mk
-          mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct.lid
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      lid-tmul r a = refl
-
-      pub lid_symm_apply : (a : B) → ⟦ BialgEquiv.symm (lid R B) ⟧ a ≡ 𝟙 ⊗ₜ⟨ R ⟩ a
-      unfolding AddCon.mk' AddEquivClass.to_add_equiv BialgEquiv.symm lid CoalgEquiv.of_class
-          CoalgEquiv.symm Coalgebra.TensorProduct.lid DFunLike.coe EquivLike.to_equiv
-          LinearEquiv.of_linear_map LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-          SemilinearEquivClass.semilinear_equiv
-          mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct.lid
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.mk
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      lid_symm_apply a = refl
-
-    pub coalgebra-rid-eq-Algebra-rid_apply {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {A : Type μ} ⦃cA : Coded A⦄
-        ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄ ⦃biaSA : Bialgebra S A⦄
-        ⦃algRA : Algebra R A⦄ ⦃algRS : Algebra R S⦄ ⦃stR : IsScalarTower R S A⦄ (x : A ⊗⟨ R ⟩ R)
-        → ⟦ Coalgebra.TensorProduct.rid R S A ⟧ x ≡ ⟦ Algebra.TensorProduct.rid R R A ⟧ x
-    unfolding AlgHom.of_linear_map AlgHom.to_linear_map
-        Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.rid
-        Algebra.lsmul Coalgebra.TensorProduct.rid DFunLike.coe DistribSMul.to_linear_map
-        LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.rid
-    coalgebra-rid-eq-Algebra-rid_apply x = refl
-
-    mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ (A : Type μ)
-        ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄
-        ⦃biaSA : Bialgebra S A⦄ ⦃algRA : Algebra R A⦄ ⦃algRS : Algebra R S⦄
-        ⦃stR : IsScalarTower R S A⦄ where
-      pub rid-map-mul' : (x y : A ⊗⟨ R ⟩ R)
-          → (Coalgebra.TensorProduct.rid R S A).to_fun (x * y)
-            ≐ (Coalgebra.TensorProduct.rid R S A).to_fun x
-              * (Coalgebra.TensorProduct.rid R S A).to_fun y
-      unfolding AlgHom.of_linear_map AlgHom.to_linear_map
-          Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.rid
-          Algebra.lsmul Coalgebra.TensorProduct.rid DFunLike.coe DistribSMul.to_linear_map
-          LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.rid
-      rid-map-mul' x y = in_eq (map-mul (Algebra.TensorProduct.rid R R A) x y)
-
-      -- The base ring is a right identity for the tensor product of bialgebras, up to
-      -- bialgebra equivalence.
-      unfoldable pub rid : A ⊗⟨ R ⟩ R ≃ₐc⟨ S ⟩ A
-      rid =
-          let x : A ⊗⟨ R ⟩ R ≃ₗc⟨ S ⟩ A = Coalgebra.TensorProduct.rid R S A in
-          record { to_coalg_equiv = x; map_mul'' = rid-map-mul' }
-
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {A : Type μ}
-        ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄
-        ⦃biaSA : Bialgebra S A⦄ ⦃algRA : Algebra R A⦄ ⦃algRS : Algebra R S⦄
-        ⦃stR : IsScalarTower R S A⦄ where
-      pub rid-to_coalg_equiv : CoalgEquiv.of_class (rid R S A) ≡ Coalgebra.TensorProduct.rid R S A
-      unfolding AddCon.lift AddCon.lift_on AddEquivClass.to_add_equiv rid CoalgEquiv.of_class
-          CoalgHom.of_class DFunLike.coe EquivLike.to_equiv SemilinearEquivClass.semilinear_equiv
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-      rid-to_coalg_equiv = refl
-
-      pub rid-to_alg_equiv : BialgEquiv.to_alg_equiv (rid R S A) ≡ Algebra.TensorProduct.rid R S A
-      unfolding AlgHom.of_linear_map AlgHom.to_linear_map
-          Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.rid
-          Algebra.lsmul BialgEquiv.to_alg_equiv rid DFunLike.coe DistribSMul.to_linear_map
-          LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.rid
-      rid-to_alg_equiv = AlgEquiv.ext coalgebra-rid-eq-Algebra-rid_apply
-
-      pub rid-tmul : (r : R) (a : A) → ⟦ rid R S A ⟧ (a ⊗ₜ⟨ R ⟩ r) ≡ r • a
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
-          AlgHom.to_linear_map Algebra.lsmul rid Coalgebra.TensorProduct.rid DFunLike.coe
-          DistribSMul.to_linear_map Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-          LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-          LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient
-          Quotient.lift_on' Quotient.mk
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.rid
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      rid-tmul r a = refl
-
-      pub rid_symm_apply : (a : A) → ⟦ BialgEquiv.symm (rid R S A) ⟧ a ≡ a ⊗ₜ⟨ R ⟩ 𝟙
-      unfolding AddEquivClass.to_add_equiv BialgEquiv.symm rid CoalgEquiv.of_class CoalgEquiv.symm
-          Coalgebra.TensorProduct.rid DFunLike.coe EquivLike.to_equiv LinearEquiv.of_linear_map
-          LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-          SemilinearEquivClass.semilinear_equiv
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.rid
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.mk
-      rid_symm_apply a = refl
-
-    mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ (B : Type μ)
-        ⦃cB : Coded B⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄
-        ⦃biaRA : Bialgebra R A⦄ ⦃biaRB : Bialgebra R B⦄ where
-      pub comm-map-comp-comul :
-          AlgHom.comp
-            (Algebra.TensorProduct.map
-              (AlgEquiv.to_alg_hom (Algebra.TensorProduct.comm R A B))
-              (AlgEquiv.to_alg_hom (Algebra.TensorProduct.comm R A B)))
-            (comul_alg_hom R (A ⊗⟨ R ⟩ B))
-          ≐ AlgHom.comp
-              (comul_alg_hom R (B ⊗⟨ R ⟩ A))
-              (AlgEquiv.to_alg_hom (Algebra.TensorProduct.comm R A B))
-      comm-map-comp-comul =
-          let cm = Algebra.TensorProduct.comm R A B in
-          let e = AlgEquiv.to_alg_hom cm in
-          let φ = Algebra.TensorProduct.map e e in
-          let CA = comul_alg_hom R (A ⊗⟨ R ⟩ B) in
-          let CB = comul_alg_hom R (B ⊗⟨ R ⟩ A) in
-          in_eq (
-            AlgHom.ext ⦃sR = _⦄ ⦃sA = _⦄ ⦃sB = _⦄ ⦃algRA = _⦄ ⦃algRB = _⦄ λ z.
-              AlgHom.comp_apply ⦃sR = _⦄ ⦃sA = _⦄ ⦃sB = _⦄ ⦃sC = _⦄ ⦃algRA = _⦄ ⦃algRB = _⦄
-                ⦃algRC = _⦄ φ CA z
-              ∙ K (λ w. ⟦◌⟧ ⦃d = AlgHom.fun_like-coe⦄ φ w) (λ w. ⟦◌⟧ ⦃d = AlgHom.fun_like-coe⦄ CA w)
-                  (λ w. ⟦◌⟧ ⦃d = AlgHom.fun_like-coe⦄ CB w) (λ w. ⟦◌⟧ ⦃d = AlgHom.fun_like-coe⦄ e w)
-                  (λ w.
-                    ⟦ Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm R R R R A A B
-                        B ⟧
-                      w)
-                  (λ w.
-                    ⟦ Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm R R R R B B A
-                        A ⟧
-                      w)
-                  (λ u v. ah ⦃sX = _⦄ ⦃sY = _⦄ ⦃aX = _⦄ ⦃aY = _⦄ φ u v)
-                  (λ u v. ah ⦃sX = _⦄ ⦃sY = _⦄ ⦃aX = _⦄ ⦃aY = _⦄ CA u v)
-                  (λ u v. ah ⦃sX = _⦄ ⦃sY = _⦄ ⦃aX = _⦄ ⦃aY = _⦄ CB u v)
-                  (λ u v. ah ⦃sX = _⦄ ⦃sY = _⦄ ⦃aX = _⦄ ⦃aY = _⦄ e u v)
-                  (λ u v. LinearEquiv.map-add _ u v) (λ u v. LinearEquiv.map-add _ u v)
-                  (λ x y.
-                    comul_alg_hom_apply R (A ⊗⟨ R ⟩ B) (x ⊗ₜ⟨ R ⟩ y)
-                    ∙ Root.TensorProduct.comul-tmul {R = R} {S = R} x y)
-                  (λ y x.
-                    comul_alg_hom_apply R (B ⊗⟨ R ⟩ A) (y ⊗ₜ⟨ R ⟩ x)
-                    ∙ Root.TensorProduct.comul-tmul {R = R} {S = R} y x)
-                  (λ x y.
-                    AlgEquiv.to_alg_hom_apply cm (x ⊗ₜ⟨ R ⟩ y)
-                    ∙ Algebra.TensorProduct.comm_tmul R x y)
-                  (λ u v. Algebra.TensorProduct.map-tmul e e u v)
-                  (λ a1 a2 b1 b2.
-                    Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm-tmul R R R R a1
-                      a2 b1 b2)
-                  (λ b1 b2 a1 a2.
-                    Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm-tmul R R R R b1
-                      b2 a1 a2)
-                  z
-              ∙ sym (
-                  AlgHom.comp_apply ⦃sR = _⦄ ⦃sA = _⦄ ⦃sB = _⦄ ⦃sC = _⦄ ⦃algRA = _⦄ ⦃algRB = _⦄
-                    ⦃algRC = _⦄ CB e z))
-        where
-          ah :
-              {X : Type (κ ⊔ μ)} ⦃cX : Coded X⦄ {Y : Type (κ ⊔ μ)} ⦃cY : Coded Y⦄ ⦃sX : Semiring X⦄
-              ⦃sY : Semiring Y⦄ ⦃aX : Algebra R X⦄ ⦃aY : Algebra R Y⦄ (φ : X →ₐ⟨ R ⟩ Y) (u v : X)
-              → ⟦◌⟧ ⦃d = AlgHom.fun_like-coe⦄ φ (u + v)
-                ≡ ⟦◌⟧ ⦃d = AlgHom.fun_like-coe⦄ φ u + ⟦◌⟧ ⦃d = AlgHom.fun_like-coe⦄ φ v
-          ah φ u v = unfold DFunLike.coe in RingHom.map-add φ.to_ring_hom u v
-
-          K :
-              {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄ ⦃mX : AddCommMonoid X⦄
-              ⦃modX : Module R X⦄ ⦃mY : AddCommMonoid Y⦄ ⦃modY : Module R Y⦄ {da : X → X ⊗⟨ R ⟩ X}
-              {db : Y → Y ⊗⟨ R ⟩ Y}
-              (M : (X ⊗⟨ R ⟩ Y) ⊗⟨ R ⟩ (X ⊗⟨ R ⟩ Y) → (Y ⊗⟨ R ⟩ X) ⊗⟨ R ⟩ (Y ⊗⟨ R ⟩ X))
-              (C1 : X ⊗⟨ R ⟩ Y → (X ⊗⟨ R ⟩ Y) ⊗⟨ R ⟩ (X ⊗⟨ R ⟩ Y))
-              (C2 : Y ⊗⟨ R ⟩ X → (Y ⊗⟨ R ⟩ X) ⊗⟨ R ⟩ (Y ⊗⟨ R ⟩ X)) (Ef : X ⊗⟨ R ⟩ Y → Y ⊗⟨ R ⟩ X)
-              (t1 : (X ⊗⟨ R ⟩ X) ⊗⟨ R ⟩ (Y ⊗⟨ R ⟩ Y) → (X ⊗⟨ R ⟩ Y) ⊗⟨ R ⟩ (X ⊗⟨ R ⟩ Y))
-              (t2 : (Y ⊗⟨ R ⟩ Y) ⊗⟨ R ⟩ (X ⊗⟨ R ⟩ X) → (Y ⊗⟨ R ⟩ X) ⊗⟨ R ⟩ (Y ⊗⟨ R ⟩ X))
-              → ((u v : (X ⊗⟨ R ⟩ Y) ⊗⟨ R ⟩ (X ⊗⟨ R ⟩ Y)) → M (u + v) ≡ M u + M v)
-              → ((u v : X ⊗⟨ R ⟩ Y) → C1 (u + v) ≡ C1 u + C1 v)
-              → ((u v : Y ⊗⟨ R ⟩ X) → C2 (u + v) ≡ C2 u + C2 v)
-              → ((u v : X ⊗⟨ R ⟩ Y) → Ef (u + v) ≡ Ef u + Ef v)
-              → ((u v : (X ⊗⟨ R ⟩ X) ⊗⟨ R ⟩ (Y ⊗⟨ R ⟩ Y)) → t1 (u + v) ≡ t1 u + t1 v)
-              → ((u v : (Y ⊗⟨ R ⟩ Y) ⊗⟨ R ⟩ (X ⊗⟨ R ⟩ X)) → t2 (u + v) ≡ t2 u + t2 v)
-              → ((x : X) (y : Y) → C1 (x ⊗ₜ⟨ R ⟩ y) ≡ t1 (da x ⊗ₜ⟨ R ⟩ db y))
-              → ((y : Y) (x : X) → C2 (y ⊗ₜ⟨ R ⟩ x) ≡ t2 (db y ⊗ₜ⟨ R ⟩ da x))
-              → ((x : X) (y : Y) → Ef (x ⊗ₜ⟨ R ⟩ y) ≡ y ⊗ₜ⟨ R ⟩ x)
-              → ((u v : X ⊗⟨ R ⟩ Y) → M (u ⊗ₜ⟨ R ⟩ v) ≡ Ef u ⊗ₜ⟨ R ⟩ Ef v)
-              → ((a1 a2 : X) (b1 b2 : Y)
-                  → t1 ((a1 ⊗ₜ⟨ R ⟩ a2) ⊗ₜ⟨ R ⟩ (b1 ⊗ₜ⟨ R ⟩ b2))
-                    ≡ (a1 ⊗ₜ⟨ R ⟩ b1) ⊗ₜ⟨ R ⟩ (a2 ⊗ₜ⟨ R ⟩ b2))
-              → ((b1 b2 : Y) (a1 a2 : X)
-                  → t2 ((b1 ⊗ₜ⟨ R ⟩ b2) ⊗ₜ⟨ R ⟩ (a1 ⊗ₜ⟨ R ⟩ a2))
-                    ≡ (b1 ⊗ₜ⟨ R ⟩ a1) ⊗ₜ⟨ R ⟩ (b2 ⊗ₜ⟨ R ⟩ a2))
-              → (z : X ⊗⟨ R ⟩ Y) → M (C1 z) ≡ C2 (Ef z)
-          K {X} {Y} {da} {db} M C1 C2 Ef t1 t2 aM aC1 aC2 aE ad1 ad2 eC1 eC2 hE hM e1 e2 z =
-              let D : (p : X ⊗⟨ R ⟩ X) (q : Y ⊗⟨ R ⟩ Y) → M (t1 (p ⊗ₜ⟨ R ⟩ q)) ≡ t2 (q ⊗ₜ⟨ R ⟩ p) =
-                λ p q.
-                  Root.TensorProduct.induction_on
-                    {motive = λ w. M (t1 (w ⊗ₜ⟨ R ⟩ q)) ≡ t2 (q ⊗ₜ⟨ R ⟩ w)} p
-                    (λ a1 a2.
-                      Root.TensorProduct.induction_on
-                        {motive = λ w.
-                          M (t1 ((a1 ⊗ₜ⟨ R ⟩ a2) ⊗ₜ⟨ R ⟩ w)) ≡ t2 (w ⊗ₜ⟨ R ⟩ (a1 ⊗ₜ⟨ R ⟩ a2))}
-                        q
-                        (λ b1 b2.
-                          ap M (e1 a1 a2 b1 b2)
-                          ∙ hM (a1 ⊗ₜ⟨ R ⟩ b1) (a2 ⊗ₜ⟨ R ⟩ b2)
-                          ∙ ap₂ (λ u v. u ⊗ₜ⟨ R ⟩ v) (hE a1 b1) (hE a2 b2)
-                          ∙ sym (e2 b1 b2 a1 a2))
-                        λ q1 q2 k1 k2.
-                          ap (λ w. M (t1 w)) (Root.TensorProduct.tmul-add (a1 ⊗ₜ⟨ R ⟩ a2) q1 q2)
-                          ∙ ap M (ad1 ((a1 ⊗ₜ⟨ R ⟩ a2) ⊗ₜ⟨ R ⟩ q1) ((a1 ⊗ₜ⟨ R ⟩ a2) ⊗ₜ⟨ R ⟩ q2))
-                          ∙ aM (t1 ((a1 ⊗ₜ⟨ R ⟩ a2) ⊗ₜ⟨ R ⟩ q1)) (t1 ((a1 ⊗ₜ⟨ R ⟩ a2) ⊗ₜ⟨ R ⟩ q2))
-                          ∙ ap₂ ◌+◌ k1 k2
-                          ∙ sym (
-                              ap t2 (Root.TensorProduct.add-tmul q1 q2 (a1 ⊗ₜ⟨ R ⟩ a2))
-                              ∙ ad2 (q1 ⊗ₜ⟨ R ⟩ (a1 ⊗ₜ⟨ R ⟩ a2)) (q2 ⊗ₜ⟨ R ⟩ (a1 ⊗ₜ⟨ R ⟩ a2))))
-                    λ p1 p2 k1 k2.
-                      ap (λ w. M (t1 w)) (Root.TensorProduct.add-tmul p1 p2 q)
-                      ∙ ap M (ad1 (p1 ⊗ₜ⟨ R ⟩ q) (p2 ⊗ₜ⟨ R ⟩ q))
-                      ∙ aM (t1 (p1 ⊗ₜ⟨ R ⟩ q)) (t1 (p2 ⊗ₜ⟨ R ⟩ q))
-                      ∙ ap₂ ◌+◌ k1 k2
-                      ∙ sym (
-                          ap t2 (Root.TensorProduct.tmul-add q p1 p2)
-                          ∙ ad2 (q ⊗ₜ⟨ R ⟩ p1) (q ⊗ₜ⟨ R ⟩ p2)) in
-              Root.TensorProduct.induction_on {motive = λ w. M (C1 w) ≡ C2 (Ef w)} z
-                (λ x y. ap M (eC1 x y) ∙ D (da x) (db y) ∙ sym (ap C2 (hE x y) ∙ eC2 y x))
-                λ z1 z2 k1 k2.
-                  ap M (aC1 z1 z2)
-                  ∙ aM (C1 z1) (C1 z2)
-                  ∙ ap₂ ◌+◌ k1 k2
-                  ∙ sym (ap C2 (aE z1 z2) ∙ aC2 (Ef z1) (Ef z2))
-
-      -- The tensor product of `R`-bialgebras is commutative, up to bialgebra isomorphism.
-      unfoldable pub comm : A ⊗⟨ R ⟩ B ≃ₐc⟨ R ⟩ B ⊗⟨ R ⟩ A
-      unfolding AlgEquiv.to_alg_hom counit_alg_hom DFunLike.coe
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.coded
-          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      comm =
-          BialgEquiv.of_alg_equiv (Algebra.TensorProduct.comm R A B)
-            (in_eq (
-              Algebra.TensorProduct.ext' λ a b.
-                rw (AlgHom.comp_apply, Algebra.TensorProduct.comm_tmul R a b,
-                    counit_alg_hom_apply R, counit_alg_hom_apply R,
-                    mathlib.RingTheory.Coalgebra.TensorProduct.TensorProduct.counit-tmul,
-                    mathlib.RingTheory.Coalgebra.TensorProduct.TensorProduct.counit-tmul,
-                    smul-eq-mul {α = R}, smul-eq-mul {α = R})
-                  (mul_comm _ _)))
-            comm-map-comp-comul
-
-pub mod BialgHom where
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ {B : Type μ}
-      ⦃cB : Coded B⦄ {C : Type ν} ⦃cC : Coded C⦄ ⦃rR : CommRing R⦄ ⦃rA : Ring A⦄ ⦃rB : Ring B⦄
-      ⦃rC : Ring C⦄ ⦃biaRA : Bialgebra R A⦄ ⦃biaRB : Bialgebra R B⦄ ⦃biaRC : Bialgebra R C⦄
-      (f : B →ₐc⟨ R ⟩ C) where
-    -- `l_tensor A f : A ⊗⟨ R ⟩ B →ₐc⟨ R ⟩ A ⊗⟨ R ⟩ C` is the natural bialgebra morphism
-    -- induced by `f : B →ₐc⟨ R ⟩ C`.
-    abbrev pub l_tensor : A ⊗⟨ R ⟩ B →ₐc⟨ R ⟩ A ⊗⟨ R ⟩ C
-    l_tensor = Bialgebra.TensorProduct.map (id R A) f
-
-    -- `r_tensor A f : B ⊗⟨ R ⟩ A →ₐc⟨ R ⟩ C ⊗⟨ R ⟩ A` is the natural bialgebra morphism
-    -- induced by `f : B →ₐc⟨ R ⟩ C`.
-    abbrev pub r_tensor : B ⊗⟨ R ⟩ A →ₐc⟨ R ⟩ C ⊗⟨ R ⟩ A
-    r_tensor = Bialgebra.TensorProduct.map f (id R A)
-
-pub mod Bialgebra where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄ where
-    pub comul_bialg_hom-map-add' : (x y : A)
-        → (comul_alg_hom R A).to_fun (x + y)
-          ≐ (comul_alg_hom R A).to_fun x + (comul_alg_hom R A).to_fun y
-    comul_bialg_hom-map-add' = recode (RingHom.map-add' (comul_alg_hom R A).to_ring_hom)
-
-    pub comul_bialg_hom-map-comp-comul : ⦃cocRA : Coalgebra.IsCocomm R A⦄
-        → Root.TensorProduct.map
-              (LinearMap.mk {σ = RingHom.id R}
-                (AddHom.mk (comul_alg_hom R A).to_fun comul_bialg_hom-map-add')
-                unfold AlgHom.of_linear_map comul_alg_hom Coalgebra.comul_coalg_hom DFunLike.coe in
-                  enc (LinearMap.map-smul' (Coalgebra.comul_coalg_hom R A).to_linear_map))
-              (LinearMap.mk
-                (record {
-                  to_fun = (comul_alg_hom R A).to_fun;
-                  map_add'' = comul_bialg_hom-map-add';
-                })
-                unfold AlgHom.of_linear_map comul_alg_hom Coalgebra.comul_coalg_hom DFunLike.coe in
-                  enc (LinearMap.map-smul' (Coalgebra.comul_coalg_hom R A).to_linear_map))
-            ∘ₗ Coalgebra.comul
-          ≐ Coalgebra.comul {A = A ⊗⟨ R ⟩ A} ∘ₗ record {
-            to_add_hom = record {
-              to_fun = (comul_alg_hom R A).to_fun;
-              map_add'' = comul_bialg_hom-map-add';
-            };
-            map_smul'' =
-                unfold AlgHom.of_linear_map comul_alg_hom Coalgebra.comul_coalg_hom DFunLike.coe in
-                enc (LinearMap.map-smul' (Coalgebra.comul_coalg_hom R A).to_linear_map);
-          }
-    unfolding AlgHom.of_linear_map comul_alg_hom Coalgebra.comul_coalg_hom DFunLike.coe
-    comul_bialg_hom-map-comp-comul = in_eq (CoalgHom.map-comp-comul (Coalgebra.comul_coalg_hom R A))
-
-    -- Comultiplication as a bialgebra hom.
-    unfoldable pub comul_bialg_hom : ⦃cocRA : Coalgebra.IsCocomm R A⦄ → A →ₐc⟨ R ⟩ A ⊗⟨ R ⟩ A
-    comul_bialg_hom = record {
-      to_coalg_hom = record {
-        to_linear_map = record {
-          to_add_hom = record {
-            to_fun = (comul_alg_hom R A).to_fun;
-            map_add'' = recode (RingHom.map-add' (comul_alg_hom R A).to_ring_hom);
-          };
-          map_smul'' =
-              unfold AlgHom.of_linear_map comul_alg_hom Coalgebra.comul_coalg_hom DFunLike.coe in
-              enc (LinearMap.map-smul' (Coalgebra.comul_coalg_hom R A).to_linear_map);
-        };
-        counit_comp' =
-            unfold AlgHom.of_linear_map comul_alg_hom Coalgebra.comul_coalg_hom DFunLike.coe in
-            in_eq (CoalgHom.counit-comp (Coalgebra.comul_coalg_hom R A));
-        map_comp_comul' = comul_bialg_hom-map-comp-comul;
-      };
-      map_one'' = in_eq (OneHom.map-one' (comul_alg_hom R A).to_one_hom);
-      map_mul'' = recode (MonoidHom.map-mul' (comul_alg_hom R A).to_monoid_hom);
-    }
-
-    pub mul_coalg_hom-counit-comp : Coalgebra.counit ∘ₗ LinearMap.mul' R A ≐ Coalgebra.counit
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.to_linear_map Algebra.lsmul DFunLike.coe
-        DistribSMul.to_linear_map Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-        FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list Injectiveᵖ
-        LinearEquiv.of_linear_map LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ
-        LinearMap.llcomp LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.mul'
-        LinearMap.restrict_scalars LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
-        List.foldl Quotient.lift_on' Quotient.mk
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.curry
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.map
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.rid
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.curry
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lcurry
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift-equiv
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-        mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.mk
-        mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-    mul_coalg_hom-counit-comp = in_eq (
-        Injective.unfold Root.TensorProduct.AlgebraTensorModule.curry-Injective _ _
-          (LinearMap.ext λ x. LinearMap.ext λ y. counit-mul x y ∙ mul_comm _ _))
-
-    pub mul_coalg_hom-map-comp-comul :
-        Root.TensorProduct.map (LinearMap.mul' R A) (LinearMap.mul' R A)
-          ∘ₗ Coalgebra.comul {R = R} {A = A ⊗⟨ R ⟩ A}
-        ≐ Coalgebra.comul ∘ₗ LinearMap.mul' R A
-    mul_coalg_hom-map-comp-comul = in_eq (
-        Root.TensorProduct.ext' λ x y.
-          let e : ⟦ Coalgebra.comul {R = R} {A = A ⊗⟨ R ⟩ A} ⟧ (x ⊗ₜ⟨ R ⟩ y) ≡ _ =
-            Root.TensorProduct.comul-tmul {R = R} {S = R} x y
-            ∙ ap
-                (DFunLike.coe (
-                  Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm R R R R A A A A))
-                (ap₂ (λ u v. u ⊗ₜ⟨ R ⟩ v) (sym (Coalgebra.Repr.eq (ρ x)))
-                    (sym (Coalgebra.Repr.eq (ρ y)))
-                  ∙ Root.TensorProduct.sum-tmul _ _ _
-                  ∙ ap (λ f. ∑∈ (ρ x).index f) (fun_ext λ i. Root.TensorProduct.tmul-sum _ _ _)) in
-          LinearMap.comp_apply _ _ (x ⊗ₜ⟨ R ⟩ y)
-          ∙ ap (λ z. ⟦ Root.TensorProduct.map (LinearMap.mul' R A) (LinearMap.mul' R A) ⟧ z)
-              (e
-                ∙ map-sum _ _ _
-                ∙ ap (λ f. ∑∈ (ρ x).index f)
-                    (fun_ext λ i.
-                      map-sum _ _ _
-                      ∙ ap (λ f. ∑∈ (ρ y).index f)
-                          (fun_ext λ j.
-                            Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm-tmul R
-                              R R R _ _ _ _)))
-          ∙ map-sum _ _ _
-          ∙ ap (λ f. ∑∈ (ρ x).index f)
-              (fun_ext λ i.
-                map-sum _ _ _
-                ∙ ap (λ f. ∑∈ (ρ y).index f)
-                    (fun_ext λ j.
-                      Root.TensorProduct.map-tmul _ _ _ _
-                      ∙ ap₂ (λ u v. u ⊗ₜ⟨ R ⟩ v) LinearMap.mul'_apply LinearMap.mul'_apply))
-          ∙ sym (
-              LinearMap.comp_apply _ _ (x ⊗ₜ⟨ R ⟩ y)
-              ∙ ap (λ z. ⟦ Coalgebra.comul {R = R} {A = A} ⟧ z) LinearMap.mul'_apply
-              ∙ comul-mul x y
-              ∙ r x y))
+    pub asc_pochhammer-succ-succ : (r : R) (k : ℕ)
+        → Polynomial.smeval (asc_pochhammer ℕ (k + 1)) (r + 𝟙)
+          ≡ (k + 1) ! • multichoose (r + 𝟙) k + Polynomial.smeval (asc_pochhammer ℕ (k + 1)) r
+    unfolding Nat.factorial
+    asc_pochhammer-succ-succ r k =
+        lhs
+        ∙ alg (Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙))
+        ∙ sym (ap₂ (λ a b. a + b) rh1 rh2)
       where
-        ρ : (a : A) → Coalgebra.Repr R a (A × A)
-        ρ a = Coalgebra.Repr.arbitrary R a
+        sx : (x : R) → Polynomial.smeval {R = ℕ} (𝐗 + ℕ↑ k) x ≡ x + k • 𝟙
+        sx x =
+            Polynomial.smeval-add ℕ 𝐗 (ℕ↑ k) x
+            ∙ ap₂ (λ a b. a + b) (Polynomial.smeval-X ℕ x ∙ npow-one x)
+                (ap (λ p. Polynomial.smeval p x) (sym (Polynomial.C-eq-nat_cast k))
+                  ∙ Polynomial.smeval-C k x
+                  ∙ ap (λ y. k • y) (npow-zero x))
 
-        r : (x y : A)
-            → ⟦ Coalgebra.comul {R = R} {A = A} ⟧ x * ⟦ Coalgebra.comul {R = R} {A = A} ⟧ y
-              ≡ ∑∈ (ρ x).index λ i.
-                ∑∈
-                  (ρ y).index
-                  λ j. ((ρ x).left i * (ρ y).left j) ⊗ₜ⟨ R ⟩ ((ρ x).right i * (ρ y).right j)
-        r x y =
-            ap₂ (λ u v. u * v) (sym (Coalgebra.Repr.eq (ρ x))) (sym (Coalgebra.Repr.eq (ρ y)))
-            ∙ Finset.sum-mul-sum _ _ _ _
-            ∙ ap (λ f. ∑∈ (ρ x).index f)
-                (fun_ext λ i.
-                  ap (λ f. ∑∈ (ρ y).index f)
-                    (fun_ext λ j. Algebra.TensorProduct.tmul-mul-tmul _ _ _ _))
+        lhs :
+            Polynomial.smeval (asc_pochhammer ℕ (k + 1)) (r + 𝟙)
+            ≡ (r + 𝟙 + k • 𝟙) * Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙)
+        lhs =
+            ap (λ p. Polynomial.smeval p (r + 𝟙))
+              (asc_pochhammer-succ_right ℕ k ∙ mul_comm (asc_pochhammer ℕ k) (𝐗 + ℕ↑ k))
+            ∙ Polynomial.smeval-mul ℕ _ _ (r + 𝟙)
+            ∙ ap (λ y. y * Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙)) (sx (r + 𝟙))
 
-    -- Multiplication on a bialgebra as a coalgebra hom.
-    unfoldable pub mul_coalg_hom : A ⊗⟨ R ⟩ A →ₗc⟨ R ⟩ A
-    mul_coalg_hom = record {
-      to_linear_map = LinearMap.mul' R A;
-      counit_comp' = mul_coalg_hom-counit-comp;
-      map_comp_comul' = mul_coalg_hom-map-comp-comul;
-    }
+        alg : (Q : R) → (r + 𝟙 + k • 𝟙) * Q ≡ (k + 1) • Q + r * Q
+        alg Q =
+            add-mul (r + 𝟙) (k • 𝟙) Q
+            ∙ ap₂ (λ a b. a + b) (add-mul r 𝟙 Q ∙ ap (λ y. r * Q + y) (one-mul Q))
+                (ap (λ y. y * Q) (nsmul-one k) ∙ sym (nsmul-eq-mul k Q))
+            ∙ add_comm (r * Q + Q) (k • Q)
+            ∙ ap (λ y. k • Q + y) (add_comm (r * Q) Q)
+            ∙ sym (add_assoc (k • Q) Q (r * Q))
+            ∙ ap (λ y. y + r * Q) (sym (succ-nsmul Q k))
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄ where
-    pub comm_comp-comul_bialg_hom : ⦃cocRA : Coalgebra.IsCocomm R A⦄
-        → BialgHom.comp (BialgEquiv.to_bialg_hom (TensorProduct.comm R A A)) (comul_bialg_hom R A)
-          ≡ comul_bialg_hom R A
-    unfolding AlgHom.of_linear_map Algebra.TensorProduct.alg_equiv_of_linear_equiv_tensor_product
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.comm
-        BialgEquiv.of_alg_equiv BialgEquiv.to_bialg_hom BialgHom.comp TensorProduct.comm
-        comul_bialg_hom comul_alg_hom CoalgHom.comp CoalgHom.of_class DFunLike.coe
-        LinearMap.of_class
-    comm_comp-comul_bialg_hom = BialgHom.ext (Coalgebra.comm_comul R)
+        rh1 :
+            (k + 1) ! • multichoose (r + 𝟙) k
+            ≡ (k + 1) • Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙)
+        rh1 =
+            mul-smul (k + 1) (k !) _
+            ∙ ap (λ y. (k + 1) • y) (factorial-nsmul-multichoose-eq-asc_pochhammer (r + 𝟙) k)
 
-    pub to_linear_map-mul_coalg_hom : LinearMap.of_class (mul_coalg_hom R A) ≡ LinearMap.mul' R A
-    unfolding mul_coalg_hom DFunLike.coe LinearMap.of_class
-    to_linear_map-mul_coalg_hom = refl
+        o : Polynomial.smeval {R = ℕ} 𝟙 r ≡ 𝟙
+        o = rw (Polynomial.smeval-one ℕ, npow-zero, one-smul ℕ (𝟙 {α = R})) refl
 
-    pub coe-mul_coalg_hom : ⟦ mul_coalg_hom R A ⟧ ≡ ⟦ LinearMap.mul' R A ⟧
-    unfolding mul_coalg_hom DFunLike.coe
-    coe-mul_coalg_hom = refl
+        rh2 :
+            Polynomial.smeval (asc_pochhammer ℕ (k + 1)) r
+            ≡ r * Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙)
+        rh2 =
+            ap (λ p. Polynomial.smeval p r) (asc_pochhammer-succ_left ℕ k)
+            ∙ Polynomial.smeval-mul ℕ _ _ r
+            ∙ ap₂ (λ a b. a * b) (Polynomial.smeval-X ℕ r ∙ npow-one r)
+                (Polynomial.smeval-comp ℕ _ _ r
+                  ∙ ap (Polynomial.smeval (asc_pochhammer ℕ k)) (
+                      Polynomial.smeval-add ℕ 𝐗 𝟙 r
+                      ∙ ap₂ (λ a b. a + b) (Polynomial.smeval-X ℕ r ∙ npow-one r) o))
 
-pub mod Coalgebra where
-  pub mod Repr where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {B : Type ℓ₃}
-        ⦃cB : Coded B⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {κ : Type ℓ₅} ⦃cκ : Coded κ⦄
-        ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄ ⦃sB : Semiring B⦄
-        ⦃biaRB : Bialgebra R B⦄ {a : A} {b : B} (ℛa : Repr R a ι) (ℛb : Repr R b κ) where
-      -- Representations of `a` and `b` yield a representation of `a ⊗ b`.
-      unfoldable pub tmul : Repr R (a ⊗ₜ⟨ R ⟩ b) (ι × κ)
-      tmul = record {
-        index = ℛa.index ×ˢᶠ ℛb.index;
-        left = λ i. ℛa.left i.0 ⊗ₜ⟨ R ⟩ ℛb.left i.1;
-        right = λ i. ℛa.right i.0 ⊗ₜ⟨ R ⟩ ℛb.right i.1;
-        eq' = in_eq (
-            Finset.sum_congr refl (λ p _. sym (
-              Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm-tmul R R R R
-                (ℛa.left p.0) (ℛa.right p.0) (ℛb.left p.1) (ℛb.right p.1)))
-            ∙ sym (
-                map-sum
-                  (Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm R R R R A A B B)
-                  (λ p. ℛa.left p.0 ⊗ₜ⟨ R ⟩ ℛa.right p.0 ⊗ₜ⟨ R ⟩ (ℛb.left p.1 ⊗ₜ⟨ R ⟩ ℛb.right p.1))
-                  (ℛa.index ×ˢᶠ ℛb.index))
-            ∙ ap
-                (DFunLike.coe (
-                  Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm R R R R A A B B))
-                (Finset.sum-product' ℛa.index ℛb.index
-                    (λ x y. ℛa.left x ⊗ₜ⟨ R ⟩ ℛa.right x ⊗ₜ⟨ R ⟩ (ℛb.left y ⊗ₜ⟨ R ⟩ ℛb.right y))
-                  ∙ Finset.sum_congr refl (λ i _. sym (
-                      Root.TensorProduct.tmul-sum (ℛa.left i ⊗ₜ⟨ R ⟩ ℛa.right i) ℛb.index
-                        λ j. ℛb.left j ⊗ₜ⟨ R ⟩ ℛb.right j))
-                  ∙ sym (
-                      Root.TensorProduct.sum-tmul ℛa.index (λ i. ℛa.left i ⊗ₜ⟨ R ⟩ ℛa.right i)
-                        (∑∈ ℛb.index λ j. ℛb.left j ⊗ₜ⟨ R ⟩ ℛb.right j))
-                  ∙ ap₂ (λ x y. x ⊗ₜ⟨ R ⟩ y) (eq ℛa) (eq ℛb))
-            ∙ sym (Root.TensorProduct.comul-tmul a b));
-      }
+    pub multichoose-succ-succ : (r : R) (k : ℕ)
+        → multichoose (r + 𝟙) (k + 1) ≡ multichoose r (k + 1) + multichoose (r + 𝟙) k
+    multichoose-succ-succ r k = (nsmul_right_inj (Nat.factorial-ne-zero (k + 1))).0 (
+        factorial-nsmul-multichoose-eq-asc_pochhammer (r + 𝟙) (k + 1)
+        ∙ asc_pochhammer-succ-succ r k
+        ∙ add_comm _ _
+        ∙ ap₂ ◌+◌ (sym (factorial-nsmul-multichoose-eq-asc_pochhammer r (k + 1))) refl
+        ∙ sym (smul-add ((k + 1) !) _ _))
 
-      pub tmul_right : (i : ι × κ) → tmul.right i ≡ ℛa.right i.0 ⊗ₜ⟨ R ⟩ ℛb.right i.1
-      unfolding tmul mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      tmul_right i = refl
+  pub multichoose-one {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
+      ⦃rR : BinomialRing R⦄ (k : ℕ)
+      → multichoose {R = R} 𝟙 k ≡ 𝟙
+  multichoose-one zero = multichoose-zero_right 𝟙
+  multichoose-one {R} (suc n) = rw (← zero-add {M = R} 𝟙, multichoose-succ-succ,
+      multichoose-zero-succ, zero-add {M = R}, zero-add {M = R}, multichoose-one n)
 
-      pub tmul-index : tmul.index ≡ ℛa.index ×ˢᶠ ℛb.index
-      unfolding tmul Finset.product
-      tmul-index = refl
+  pub multichoose-two {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
+      ⦃rR : BinomialRing R⦄ (k : ℕ)
+      → multichoose (#⟨ R ⟩ 2) k ≡ ℕ↑ k + 𝟙
+  multichoose-two zero = rw (multichoose-zero_right, Nat.cast-zero, zero-add)
+  multichoose-two {R} (suc n) =
+      let ih' = rw (Nat.cast-succ 1, Nat.cast-one) at (multichoose-two {R = R} n) in
+      rw (Nat.cast-succ {R = R} 1, Nat.cast-one {R = R}, multichoose-succ-succ,
+        multichoose-one {R = R}, ih', Nat.cast-succ {R = R} n, add_comm {G = R} 𝟙)
 
-      pub tmul_left : (i : ι × κ) → tmul.left i ≡ ℛa.left i.0 ⊗ₜ⟨ R ⟩ ℛb.left i.1
-      unfolding tmul mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-      tmul_left i = refl
+  pub map-multichoose {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ ⦃rR' : BinomialRing R⦄ ⦃rS' : BinomialRing S⦄
+      ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄ (f : F) (a : R) (n : ℕ)
+      → ⟦ f ⟧⟨ flF ⟩ (multichoose a n) ≡ multichoose (⟦ f ⟧⟨ flF ⟩ a) n
+  unfolding DFunLike.coe RingHomClass.to_ring_hom
+  map-multichoose ⦃flF⦄ f a n =
+      Injective.unfold (nsmul_right_Injective (Nat.factorial-ne-zero n)) _ _ (
+        sym (map-nsmul f _ (multichoose a n))
+        ∙ ap (λ x. ⟦ f ⟧⟨ flF ⟩ x)
+            (factorial-nsmul-multichoose-eq-asc_pochhammer a n
+              ∙ sym (Polynomial.eval₂-smul_one_hom-eq-smeval ℕ (asc_pochhammer ℕ n) a))
+        ∙ Polynomial.hom-eval₂ (asc_pochhammer ℕ n) RingHom.smul_one_hom
+            (RingHomClass.to_ring_hom f) a
+        ∙ ap (λ g. Polynomial.eval₂ g (⟦ f ⟧⟨ flF ⟩ a) (asc_pochhammer ℕ n)) (Subsingleton.elim _ _)
+        ∙ Polynomial.eval₂-smul_one_hom-eq-smeval ℕ (asc_pochhammer ℕ n) (⟦ f ⟧⟨ flF ⟩ a)
+        ∙ sym (factorial-nsmul-multichoose-eq-asc_pochhammer (⟦ f ⟧⟨ flF ⟩ a) n))
 
-    -- Representations of `a` and `b` yield a representation of `a * b`.
-    unfoldable pub mul {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-        {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-        {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃biaRA : Bialgebra R A⦄
-        {a b : A} (ℛ₁ : Repr R a ι) (ℛ₂ : Repr R b κ)
-        → Repr R (a * b) (ι × κ)
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
-        Bialgebra.mul_coalg_hom DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-        FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.mk₂
-        LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.mul' LinearMap.to_add_monoid_hom
-        LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on' Quotient.mk
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-        mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-    mul {R} {A} ℛ₁ ℛ₂ = induced (tmul ℛ₁ ℛ₂) (Bialgebra.mul_coalg_hom R A)
+pub mod Polynomial where
+  pub asc_pochhammer-smeval-cast {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
+      ⦃sS : NonAssocSemiring S⦄ ⦃powS : Pow S ℕ⦄ ⦃modRS : Module R S⦄ ⦃stR : IsScalarTower R S S⦄
+      ⦃npaS : NatPowAssoc S⦄ (x : S) (n : ℕ)
+      → smeval (asc_pochhammer R n) x ≡ smeval (asc_pochhammer ℕ n) x
+  unfolding asc_pochhammer
+  asc_pochhammer-smeval-cast R x zero = smeval-one R x ∙ sym (smeval-one ℕ x)
+  asc_pochhammer-smeval-cast R x (suc n) =
+      let A = asc_pochhammer R n in
+      let B = asc_pochhammer ℕ n in
+      let a : smeval (A * (𝐗 + ℕ↑ n)) x ≡ smeval A x * x + n • smeval A x =
+        ap (λ p. smeval p x)
+          (mul-add A 𝐗 (ℕ↑ n)
+            ∙ ap (λ q. A * 𝐗 + q)
+                (sym (Nat.cast_comm n A) ∙ ap (λ c. c * A) (sym (C-eq-nat_cast n))))
+        ∙ smeval-add R (A * 𝐗) (𝐂 (ℕ↑ n) * A) x
+        ∙ ap₂ ◌+◌ (smeval-mul-X R A x)
+            (smeval-C-mul R (ℕ↑ n) A x ∙ Nat.cast-smul-eq-nsmul R n (smeval A x)) in
+      let b : smeval (B * (𝐗 + ℕ↑ n)) x ≡ smeval B x * x + n • smeval B x =
+        ap (λ p. smeval p x)
+          (mul-add B 𝐗 (ℕ↑ n)
+            ∙ ap (λ q. B * 𝐗 + q)
+                (sym (Nat.cast_comm n B) ∙ ap (λ c. c * B) (sym (C-eq-nat_cast n))))
+        ∙ smeval-add ℕ (B * 𝐗) (𝐂 (ℕ↑ n) * B) x
+        ∙ ap₂ ◌+◌ (smeval-mul-X ℕ B x)
+            (smeval-C-mul ℕ (ℕ↑ n) B x ∙ Nat.cast-smul-eq-nsmul ℕ n (smeval B x)) in
+      ap (λ p. smeval p x) (asc_pochhammer-succ_right R n)
+      ∙ a
+      ∙ ap (λ s. s * x + n • s) (asc_pochhammer-smeval-cast R x n)
+      ∙ sym b
+      ∙ sym (ap (λ p. smeval p x) (asc_pochhammer-succ_right ℕ n))
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {ι : Type ℓ₃}
-        ⦃cι : Coded ι⦄ {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-        ⦃biaRA : Bialgebra R A⦄ where
-      pub mul_right : {a₁ b : A} (ℛ₁ : Repr R a₁ ι) (ℛ₂ : Repr R b κ) (a₂ : ι × κ)
-          → (mul ℛ₁ ℛ₂).right a₂ ≡ ℛ₁.right a₂.0 * ℛ₂.right a₂.1
-      unfolding mul tmul induced
-      mul_right ℛ₁ ℛ₂ a₂ = refl
+  pub asc_pochhammer-smeval-eq-eval {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (r : R) (n : ℕ)
+      → smeval (asc_pochhammer ℕ n) r ≡ eval r (asc_pochhammer R n)
+  asc_pochhammer-smeval-eq-eval {R} r n =
+      sym (eval-eq-smeval r (asc_pochhammer R n) ∙ asc_pochhammer-smeval-cast R r n)
 
-      pub mul_left : {a₁ b : A} (ℛ₁ : Repr R a₁ ι) (ℛ₂ : Repr R b κ) (a₂ : ι × κ)
-          → (mul ℛ₁ ℛ₂).left a₂ ≡ ℛ₁.left a₂.0 * ℛ₂.left a₂.1
-      unfolding mul tmul induced
-      mul_left ℛ₁ ℛ₂ a₂ = refl
+  pub desc_pochhammer-smeval-eq-asc_pochhammer {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
+      (r : R) (n : ℕ)
+      → smeval (desc_pochhammer ℤ n) r ≡ smeval (asc_pochhammer ℕ n) (r - ℕ↑ n + 𝟙)
+  unfolding asc_pochhammer desc_pochhammer
+  desc_pochhammer-smeval-eq-asc_pochhammer r zero =
+      smeval-one ℤ r
+      ∙ one-nsmul (r ^ₙ 0)
+      ∙ npow-zero r
+      ∙ sym (
+          smeval-one ℕ (r - ℕ↑ 0 + 𝟙) ∙ ap (NSMul-nsmul 1) (npow-zero (r - ℕ↑ 0 + 𝟙)) ∙ one-nsmul 𝟙)
+  desc_pochhammer-smeval-eq-asc_pochhammer {R} r (suc n) =
+      ap (λ p. smeval p r) (desc_pochhammer-succ_right ℤ n)
+      ∙ smeval-mul ℤ (desc_pochhammer ℤ n) (𝐗 - ℕ↑ n) r
+      ∙ ap₂ ◌*◌ (desc_pochhammer-smeval-eq-asc_pochhammer r n) (
+          smeval-sub ℤ 𝐗 (ℕ↑ n) r
+          ∙ ap₂ ◌-◌ (smeval-X ℤ r ∙ npow-one r) (
+              ap (λ p. smeval p r) (sym (C-eq-nat_cast {R = ℤ} n))
+              ∙ smeval-C (ℕ↑ n) r
+              ∙ ap (λ z. (↑ℤ n) • z) (npow-zero r)
+              ∙ zsmul-one (↑ℤ n)
+              ∙ Int.cast-nat_cast n))
+      ∙ sym (
+          ap (λ p. smeval p (r - ℕ↑ n)) (asc_pochhammer-succ_left ℕ n ∙ X-mul)
+          ∙ smeval-mul-X ℕ (comp (asc_pochhammer ℕ n) (𝐗 + 𝟙)) (r - ℕ↑ n)
+          ∙ ap (◌* (r - ℕ↑ n)) (
+              smeval-comp ℕ (asc_pochhammer ℕ n) (𝐗 + 𝟙) (r - ℕ↑ n)
+              ∙ ap (smeval (asc_pochhammer ℕ n)) (
+                  smeval-add ℕ 𝐗 𝟙 (r - ℕ↑ n)
+                  ∙ ap₂ ◌+◌ (smeval-X ℕ (r - ℕ↑ n) ∙ npow-one (r - ℕ↑ n)) (
+                      smeval-one ℕ (r - ℕ↑ n)
+                      ∙ ap (NSMul-nsmul 1) (npow-zero (r - ℕ↑ n))
+                      ∙ one-nsmul 𝟙))))
+      ∙ sym (
+          ap (smeval (asc_pochhammer ℕ (suc n))) (
+            ap (λ z. r - z + 𝟙) (Nat.cast-succ n)
+            ∙ sub-add r (ℕ↑ n + 𝟙) 𝟙
+            ∙ ap (λ z. r - z) (add-sub_cancel_right (ℕ↑ n) 𝟙)))
 
-      pub mul-index :
-          {a b : A} (ℛ₁ : Repr R a ι) (ℛ₂ : Repr R b κ) → (mul ℛ₁ ℛ₂).index ≡ ℛ₁.index ×ˢᶠ ℛ₂.index
-      unfolding mul tmul induced Finset.product
-      mul-index ℛ₁ ℛ₂ = refl
+  pub desc_pochhammer-smeval-eq-desc_factorial {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
+      (n k : ℕ)
+      → smeval (desc_pochhammer ℤ k) (ℕ↑ {R = R} n) ≡ ℕ↑ (Nat.desc_factorial n k)
+  desc_pochhammer-smeval-eq-desc_factorial {R} n zero = rw (desc_pochhammer-zero,
+      Nat.desc_factorial-zero, Nat.cast-one {R = R}, smeval-one _, npow-zero,
+      one-smul ℕ (𝟙 {α = R}))
+  desc_pochhammer-smeval-eq-desc_factorial {R} n (suc k') =
+      rw (desc_pochhammer-succ_right, Nat.desc_factorial-succ, smeval-mul ℤ _ _ {S = R} _,
+          desc_pochhammer-smeval-eq-desc_factorial {R = R} n k',
+          mul_comm (n - k') (Nat.desc_factorial n k'), Nat.cast-mul {α = R} _,
+          smeval-sub ℤ {S = R} _, smeval-X _, smeval-nat_cast ℤ (ℕ↑ {R = R} n) k')
+        (_
+          ≡⟨ (λ i.
+              ℕ↑ (Nat.desc_factorial n k')
+              * (let a : ℕ↑ {R = R} n ^ₙ 1 - k' • ℕ↑ n ^ₙ 0 ≡ ℕ↑ n - ℕ↑ k' =
+                      rw (npow-one, npow-zero, nsmul-one {A = R} k') in
+                    a)
+                  i) ⟩
+            ℕ↑ (Nat.desc_factorial n k') * (ℕ↑ n - ℕ↑ k')
+          ≡⟨ by_em (n < k')
+              (λ h. simp (Nat.desc_factorial-eq-zero_iff_lt.1 h, the (Nat.cast-zero {R = R}),
+                zero-mul {M₀ = R} _))
+              (λ h. rw (Nat.cast-sub {R = R} (simp (not-lt {α = ℕ} {a = _}) at h))) ⟩
+            _ ∎)
 
-pub mod Bialgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ where
-    pub counit_alg_hom-comp-include_right :
-        ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄ ⦃biaRB : Bialgebra R B⦄
-        → AlgHom.comp
-            (AlgHom.restrict_scalars R (counit_alg_hom A (A ⊗⟨ R ⟩ B)))
-            Algebra.TensorProduct.include_right
-          ≡ AlgHom.comp (Algebra.of_id R A) (counit_alg_hom R B)
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.comp AlgHom.of_linear_map
-        AlgHom.restrict_scalars AlgHom.to_linear_map Algebra.TensorProduct.include_right
-        Algebra.lsmul Algebra.of_id counit_alg_hom DFunLike.coe DistribSMul.to_linear_map Equiv.refl
-        FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
-        FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.flip LinearMap.mk₂ LinearMap.mk₂'
-        LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
-        LinearMap.to_add_monoid_hom' List.foldl Quotient Quotient.lift_on' Quotient.mk
-        RingHomClass.to_ring_hom
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.map
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.mk
-        mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.rid
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-        mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-        mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.mk
-        mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
-    counit_alg_hom-comp-include_right =
-        AlgHom.ext
-          λ x. sym (Algebra.algebra_map-eq-smul-one (⟦ Coalgebra.counit {R = R} {A = B} ⟧ x))
+  pub asc_pochhammer-smeval-neg-eq-desc_pochhammer {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
+      (r : R) (k : ℕ)
+      → smeval (asc_pochhammer ℕ k) (- r) ≡ Int.neg_one_pow (↑ℤ k) • smeval (desc_pochhammer ℤ k) r
+  asc_pochhammer-smeval-neg-eq-desc_pochhammer r zero =
+      let a : smeval (asc_pochhammer ℕ 0) (- r) ≡ 𝟙 =
+        rw (asc_pochhammer-zero ℕ, smeval-one ℕ (- r), npow-zero (- r), one-nsmul) refl in
+      let b : smeval (desc_pochhammer ℤ 0) r ≡ 𝟙 =
+        rw (desc_pochhammer-zero ℤ, smeval-one ℤ r, npow-zero r, one-nsmul) refl in
+      a
+      ∙ sym (
+          ap₂ (λ u x. u • x) (ap Int.neg_one_pow Nat.cast-zero ∙ Int.neg_one_pow-zero) b
+          ∙ one-smul (ℤ ˣ) 𝟙)
+  asc_pochhammer-smeval-neg-eq-desc_pochhammer {R} r (suc k) =
+      let U = Int.neg_one_pow (ℕ↑ k) in
+      let D = smeval (desc_pochhammer ℤ k) r in
+      let W = smeval {R = ℤ} (𝐗 + - ℕ↑ k) r in
+      let h : smeval {R = ℕ} (𝐗 + ℕ↑ k) (- r) ≡ - W =
+        smeval-add ℕ 𝐗 (ℕ↑ k) (- r)
+        ∙ ap₂ ◌+◌ (smeval-X ℕ (- r) ∙ npow-one (- r))
+            (smeval-nat_cast ℕ (- r) k ∙ ap (λ z. k • z) (npow-zero (- r)))
+        ∙ add_comm (- r) (k • 𝟙)
+        ∙ ap (λ z. z + - r) (sym (neg-neg (k • 𝟙)))
+        ∙ sym (neg-add_rev r (- (k • 𝟙)))
+        ∙ ap (λ z. - z)
+            (sym (
+              smeval-add ℤ 𝐗 (- ℕ↑ k) r
+              ∙ ap₂ ◌+◌ (smeval-X ℤ r ∙ npow-one r) (
+                  smeval-neg ℤ (ℕ↑ k) r
+                  ∙ ap (λ z. - z) (smeval-nat_cast ℤ r k ∙ ap (λ z. k • z) (npow-zero r))))) in
+      let m : smeval (asc_pochhammer ℕ k) (- r) * smeval {R = ℕ} (𝐗 + ℕ↑ k) (- r) ≡ U • D * - W =
+        ap₂ ◌*◌ (asc_pochhammer-smeval-neg-eq-desc_pochhammer r k) h in
+      let e : Int.neg_one_pow (ℕ↑ (k + 1)) • smeval (desc_pochhammer ℤ (k + 1)) r
+          ≡ - (U.val • (D * W)) =
+        ap₂ (λ a b. a • b)
+          (ap Int.neg_one_pow (Int.nat_cast-add k 1 ∙ ap (λ z. ℕ↑ k + z) Int.nat_cast-one)
+            ∙ Int.neg_one_pow-succ (ℕ↑ k))
+          (ap (λ p. smeval p r)
+              (desc_pochhammer-succ_right ℤ k
+                ∙ ap (λ q. desc_pochhammer ℤ k * q) (sub-eq-add-neg 𝐗 (ℕ↑ k)))
+            ∙ smeval-mul ℤ (desc_pochhammer ℤ k) (𝐗 + - ℕ↑ k) r)
+        ∙ Units.neg-smul U (D * W)
+        ∙ ap (λ z. - z) (Units.smul_def U (D * W)) in
+      ap (λ p. smeval p (- r)) (asc_pochhammer-succ_right ℕ k)
+      ∙ smeval-mul ℕ (asc_pochhammer ℕ k) (𝐗 + ℕ↑ k) (- r)
+      ∙ m
+      ∙ sym (neg-mul_comm (U • D) W)
+      ∙ ap (λ z. - z * W) (Units.smul_def U D)
+      ∙ neg-mul (U.val • D) W
+      ∙ ap (λ z. - z) (smul-mul_assoc U.val D W)
+      ∙ sym e
 
-    pub comul-include_right-algebra_map-comp-eq :
-        ⦃sB : CommSemiring B⦄ ⦃biaRB : Bialgebra R B⦄ ⦃algRA : Algebra R A⦄
-        → RingHom.comp
-            (RingHomClass.to_ring_hom (Algebra.TensorProduct.include_right {R = R} {A = A} {B = B}))
-            (algebra_map R B)
-          ≐ RingHom.comp (algebra_map A (A ⊗⟨ R ⟩ B)) (algebra_map R A)
-    comul-include_right-algebra_map-comp-eq = in_eq (
-        simp (AlgHom.comp-algebra_map_of_tower _,
-          ← the (IsScalarTower.algebra_map-eq R A (A ⊗⟨ R ⟩ B))))
+pub mod Nat where
+  pub binomial_ring-factorial-nsmul-multichoose :
+      (r n : ℕ) → n ! • multichoose r n ≐ Polynomial.smeval (asc_pochhammer ℕ n) r
+  binomial_ring-factorial-nsmul-multichoose _ _ =
+      rw (multichoose-eq, ← desc_factorial-eq-factorial-mul-choose, ← Polynomial.eval-eq-smeval,
+          asc_pochhammer-Nat-eq-desc_factorial)
+        in_refl
 
-    pub comul-include_right : ⦃sB : CommSemiring B⦄ ⦃biaRB : Bialgebra R B⦄ ⦃algRA : Algebra R A⦄
-        → RingHom.comp {α = B}
-            (RingHomClass.to_ring_hom {α = A ⊗⟨ R ⟩ B} {β = A ⊗⟨ R ⟩ B ⊗⟨ A ⟩ (A ⊗⟨ R ⟩ B)}
-              (comul_alg_hom A (A ⊗⟨ R ⟩ B)))
-            (RingHomClass.to_ring_hom (Algebra.TensorProduct.include_right {R = R} {A = A} {B = B}))
-          ≡ RingHom.comp {β = B ⊗⟨ R ⟩ B}
-              (Algebra.TensorProduct.map_ring_hom
-                (algebra_map R A)
-                (RingHomClass.to_ring_hom
-                  (Algebra.TensorProduct.include_right {R = R} {A = A} {B = B}))
-                (RingHomClass.to_ring_hom
-                  (Algebra.TensorProduct.include_right {R = R} {A = A} {B = B}))
-                comul-include_right-algebra_map-comp-eq comul-include_right-algebra_map-comp-eq)
-              (RingHomClass.to_ring_hom (comul_alg_hom R B))
-    comul-include_right = RingHom.ext λ x.
-        let r = Coalgebra.Repr.arbitrary R x in
-        let T = Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm R A R A A A B B in
-        let J = Algebra.TensorProduct.include_right in
-        let I = RingHomClass.to_ring_hom J in
-        let hs : RingHom.comp I (algebra_map R B)
-            ≡ RingHom.comp (algebra_map A (A ⊗⟨ R ⟩ B)) (algebra_map R A) =
-          AlgHom.comp-algebra_map_of_tower R J ∙ IsScalarTower.algebra_map-eq R A (A ⊗⟨ R ⟩ B) in
-        let M = Algebra.TensorProduct.map_ring_hom (algebra_map R A) I I (in_eq hs) (in_eq hs) in
-        (fun_ext⁻ (RingHom.coe-comp _ _) x
-          ∙ fun_ext⁻ (RingHom.coe-coe _) _
-          ∙ ap (DFunLike.coe (comul_alg_hom A (A ⊗⟨ R ⟩ B)))
-              (fun_ext⁻ (RingHom.coe-coe _) x ∙ Algebra.TensorProduct.include_right_apply x)
-          ∙ comul_alg_hom_apply A (A ⊗⟨ R ⟩ B) _
-          ∙ Root.TensorProduct.comul-tmul 𝟙 x
-          ∙ ap₂ (λ c d. ⟦ T ⟧ (c ⊗ₜ⟨ R ⟩ d)) (comul-one ∙ Algebra.TensorProduct.one_def)
-              (sym (Coalgebra.Repr.eq r))
-          ∙ ap (DFunLike.coe T) (Root.TensorProduct.tmul-sum _ _ _)
-          ∙ map-sum T _ _
-          ∙ ap (Finset.sum r.index) (
-              fun_ext λ i.
-                Root.TensorProduct.AlgebraTensorModule.tensor_tensor_tensor_comm-tmul R A R A _ _ _
-                  _))
-        ∙ sym (
-            fun_ext⁻ (RingHom.coe-comp _ _) x
-            ∙ ap (DFunLike.coe M) (
-                fun_ext⁻ (RingHom.coe-coe _) x
-                ∙ comul_alg_hom_apply R B x
-                ∙ sym (Coalgebra.Repr.eq r))
-            ∙ map-sum M _ _
-            ∙ ap (Finset.sum r.index) (
-                fun_ext λ i.
-                  Algebra.TensorProduct.map_ring_hom-tmul (algebra_map R A) I I (in_eq hs)
-                    (in_eq hs) (r.left i) (r.right i)
-                  ∙ ap₂ (λ a b. a ⊗ₜ⟨ A ⟩ b)
-                      (fun_ext⁻ (RingHom.coe-coe _) _ ∙ Algebra.TensorProduct.include_right_apply _)
-                      (fun_ext⁻ (RingHom.coe-coe _) _
-                        ∙ Algebra.TensorProduct.include_right_apply _)))
-
-  pub mul_bialg_hom-map_mul {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : CommSemiring A⦄ ⦃biaRA : Bialgebra R A⦄ (x y : A ⊗⟨ R ⟩ A)
-      → (mul_coalg_hom R A).to_fun (x * y)
-        ≐ (mul_coalg_hom R A).to_fun x * (mul_coalg_hom R A).to_fun y
-  unfolding AlgHom.of_linear_map AlgHom.restrict_scalars
-      Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
-      Algebra.TensorProduct.lmul'' mul_coalg_hom DFunLike.coe RingHomClass.to_ring_hom
-  mul_bialg_hom-map_mul R A =
-      recode (MonoidHom.map-mul' (Algebra.TensorProduct.lmul' R {S = A}).to_monoid_hom)
-
-  -- Multiplication on a commutative bialgebra as a bialgebra hom.
-  unfoldable pub mul_bialg_hom {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : CommSemiring A⦄ ⦃biaRA : Bialgebra R A⦄
-      → A ⊗⟨ R ⟩ A →ₐc⟨ R ⟩ A
-  mul_bialg_hom R A = record {
-    to_coalg_hom = mul_coalg_hom R A;
-    map_one'' =
-        unfold AlgHom.of_linear_map AlgHom.restrict_scalars
-          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
-          Algebra.TensorProduct.lmul'' mul_coalg_hom DFunLike.coe RingHomClass.to_ring_hom in
-        in_eq (OneHom.map-one' (Algebra.TensorProduct.lmul' R {S = A}).to_one_hom);
-    map_mul'' = mul_bialg_hom-map_mul R A;
+  instance abbrev pub binomial_ring : BinomialRing ℕ
+  binomial_ring = record {
+    to_has_unique_div' = has_unique_div;
+    multichoose = multichoose;
+    factorial_nsmul_multichoose' = binomial_ring-factorial-nsmul-multichoose;
   }
 
-  pub to_coalg_hom-mul_bialg_hom {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : CommSemiring A⦄ ⦃biaRA : Bialgebra R A⦄
-      → (mul_bialg_hom R A).to_coalg_hom ≡ mul_coalg_hom R A
-  unfolding mul_bialg_hom mul_coalg_hom
-  to_coalg_hom-mul_bialg_hom R A = refl
+pub from Nat use binomial_ring as Nat-binomial_ring
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
-      ⦃sA : CommSemiring A⦄ ⦃biaRA : Bialgebra R A⦄ where
-    pub mul_bialg_hom-to_alg_hom :
-        BialgHom.to_alg_hom (mul_bialg_hom R A) ≡ Algebra.TensorProduct.lmul' R
-    unfolding AlgHom.of_linear_map AlgHom.restrict_scalars
-        Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lmul'
-        Algebra.TensorProduct.lmul'' BialgHom.to_alg_hom mul_bialg_hom mul_coalg_hom DFunLike.coe
-        RingHomClass.to_ring_hom
-    mul_bialg_hom-to_alg_hom = refl
+pub mod Int where
+  -- The multichoose function for integers.
+  unfoldable pub multichoose : (n : ℤ) (k : ℕ) → ℤ
+  multichoose n k =
+      cases_on {motive = λ _. ℤ} n (λ a. ↑ℤ (Nat.choose (a + k - 1) k))
+        λ a. (neg_one_pow (↑ℤ k)).val * ↑ℤ (Nat.choose (a + 1) k)
 
-    pub coe-mul_bialg_hom : ⟦ mul_bialg_hom R A ⟧ ≡ ⟦ LinearMap.mul' R A ⟧
-    unfolding mul_bialg_hom mul_coalg_hom DFunLike.coe
-    coe-mul_bialg_hom = refl
+  instance abbrev pub binomial_ring : BinomialRing ℤ
+  binomial_ring = record {
+    to_has_unique_div' = has_unique_div;
+    multichoose = multichoose;
+    factorial_nsmul_multichoose' =
+        unfold multichoose computes in
+        λ r k. in_eq (
+          rec {motive = λ r. k ! • multichoose r k ≡ Polynomial.smeval (asc_pochhammer ℕ k) r}
+            (λ n.
+              nsmul-eq-mul (k !) (Nat.cast (Nat.choose (n + k - 1) k))
+              ∙ sym (Nat.cast-mul (k !) (Nat.choose (n + k - 1) k))
+              ∙ ap Nat.cast (
+                  sym (Nat.desc_factorial-eq-factorial-mul-choose (n + k - 1) k)
+                  ∙ sym (asc_pochhammer-Nat-eq-desc_factorial n k)
+                  ∙ Polynomial.eval-eq-smeval n (asc_pochhammer ℕ k))
+              ∙ sym (Polynomial.smeval_at_nat_cast (asc_pochhammer ℕ k) n))
+            (λ n.
+              let q =
+                ap (Polynomial.smeval (asc_pochhammer ℕ k)) (sym (neg-of_nat-succ n))
+                ∙ Polynomial.asc_pochhammer-smeval-neg-eq-desc_pochhammer (ℕ↑ (suc n)) k
+                ∙ ap (neg_one_pow (↑ℤ k) •◌) (
+                    Polynomial.desc_pochhammer-smeval-eq-desc_factorial (suc n) k
+                    ∙ ap Nat.cast (Nat.desc_factorial-eq-factorial-mul-choose (suc n) k)
+                    ∙ Nat.cast-mul (k !) (Nat.choose (suc n) k)) in
+              nsmul-eq-mul (k !) ((neg_one_pow (↑ℤ k)).val * Nat.cast (Nat.choose (suc n) k))
+              ∙ sym (
+                  mul_assoc (Nat.cast (k !)) (neg_one_pow (↑ℤ k)).val
+                    (Nat.cast (Nat.choose (suc n) k)))
+              ∙ ap (◌* Nat.cast (Nat.choose (suc n) k))
+                  (mul_comm (Nat.cast (k !)) (neg_one_pow (↑ℤ k)).val)
+              ∙ mul_assoc (neg_one_pow (↑ℤ k)).val (Nat.cast (k !))
+                  (Nat.cast (Nat.choose (suc n) k))
+              ∙ sym q)
+            r);
+  }
+
+pub from Int use binomial_ring as Int-binomial_ring
+
+instance abbrev pub binomial_ring_of_module_nn_rat {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃modR : Module ℚ≥0 R⦄ ⦃powR : Pow R ℕ⦄
+    → BinomialRing R
+binomial_ring_of_module_nn_rat {R} = record {
+  to_has_unique_div' = HasUniqueDiv.of_Module_nn_rat R;
+  multichoose = λ r n. (ℕ↑ {R = ℚ≥0} (n !)) ⁻¹ • Polynomial.smeval (asc_pochhammer ℕ n) r;
+  factorial_nsmul_multichoose' =
+      unfold law in
+      λ r n. in_eq (
+        rw (← Nat.cast-smul-eq-nsmul ℚ≥0 {M = R}, smul-smul,
+          mul-inv_cancel₀ (ne_of_gt
+              ((Nat.cast-pos' {α = ℚ≥0} ⦃h = NeZero.one {M₀ = ℚ≥0}⦄).1 (Nat.factorial-pos n))),
+          one-smul ℚ≥0 (Polynomial.smeval (asc_pochhammer ℕ n) r)));
+}
+
+pub mod Ring where
+  pub smeval-asc_pochhammer_self_neg :
+      (n : ℕ) → Polynomial.smeval (asc_pochhammer ℕ n) (- ↑ℤ n) ≡ (-# 1) ^ n * ↑ℤ (n !)
+  unfolding Nat.factorial
+  smeval-asc_pochhammer_self_neg zero = rw (asc_pochhammer-zero ℕ, Polynomial.smeval-one ℕ,
+      pow-zero {M = ℤ} (- ℕ↑ {R = ℤ} 0), pow-zero {M = ℤ} (- # 1), Nat.cast-one {R = ℤ},
+      one-mul {M = ℤ} 𝟙)
+  smeval-asc_pochhammer_self_neg (suc n) =
+      ap (λ p. Polynomial.smeval p (- ℕ↑ {R = ℤ} (suc n))) (asc_pochhammer-succ_left ℕ n)
+      ∙ Polynomial.smeval-X-mul ℕ _ _
+      ∙ ap (λ y. - ℕ↑ {R = ℤ} (suc n) * y)
+          (Polynomial.smeval-comp ℕ _ _ _
+            ∙ ap (Polynomial.smeval (asc_pochhammer ℕ n)) q
+            ∙ smeval-asc_pochhammer_self_neg n)
+      ∙ fin
+    where
+      q : Polynomial.smeval {R = ℕ} (𝐗 + 𝟙) (- ℕ↑ {R = ℤ} (suc n)) ≡ - ℕ↑ n
+      q =
+          Polynomial.smeval-add ℕ 𝐗 𝟙 _
+          ∙ ap₂ (λ a b. a + b) (Polynomial.smeval-X ℕ _ ∙ pow-one _)
+              (Polynomial.smeval-one ℕ _ ∙ ap (λ y. ℕ# 1 • y) (pow-zero _) ∙ one-smul ℕ (𝟙 {α = ℤ}))
+          ∙ ap (λ y. - y + 𝟙) (Nat.cast-succ n)
+          ∙ ap (λ y. y + 𝟙) (neg-add_rev (ℕ↑ n) 𝟙)
+          ∙ neg-add_cancel_comm 𝟙 (- ℕ↑ n)
+
+      fin : - ℕ↑ {R = ℤ} (suc n) * ((-# 1) ^ n * ↑ℤ n !) ≡ (-# 1) ^ (suc n) * ↑ℤ (suc n) !
+      fin = rw (Nat.cast-mul {α = ℤ} (suc n) (n !)) (by_ring (reify terms) tt)
+
+  pub smeval-asc_pochhammer-succ-neg :
+      (n : ℕ) → Polynomial.smeval (asc_pochhammer ℕ (n + 1)) (- ↑ℤ n) ≡ 𝟘
+  smeval-asc_pochhammer-succ-neg n = rw (asc_pochhammer-succ_right ℕ n,
+      Polynomial.smeval-mul ℕ (asc_pochhammer ℕ n) _ {S = ℤ} (- (↑ℤ n)),
+      Polynomial.smeval-add ℕ 𝐗 (ℕ↑ n) (- ↑ℤ n), Polynomial.smeval-X ℕ (- (↑ℤ n)),
+      ← Polynomial.C-eq-nat_cast {R = ℕ} n, Polynomial.smeval-C (ℕ↑ n) (- (↑ℤ n)),
+      pow-zero {M = ℤ} (- ↑ℤ n), pow-one {M = ℤ} (- ↑ℤ n), mul-one {M = ℤ} (ℕ↑ {R = ℤ} n),
+      neg-add_cancel {G = ℤ} (↑ℤ n), mul-zero {M₀ = ℤ} _)
+
+  pub smeval-asc_pochhammer-neg-add :
+      (n k : ℕ) → Polynomial.smeval (asc_pochhammer ℕ (n + k + 1)) (- ↑ℤ n) ≡ 𝟘
+  smeval-asc_pochhammer-neg-add n zero = rw (add-zero n) (smeval-asc_pochhammer-succ-neg n)
+  smeval-asc_pochhammer-neg-add n (suc k) = rw (asc_pochhammer-succ_right ℕ,
+      Polynomial.smeval-mul ℕ, smeval-asc_pochhammer-neg-add n k, zero-mul {M₀ = ℤ})
+
+  pub smeval-asc_pochhammer-neg_of_lt :
+      {n k : ℕ} (h : n < k) → Polynomial.smeval (asc_pochhammer ℕ k) (- ↑ℤ n) ≡ 𝟘
+  smeval-asc_pochhammer-neg_of_lt {n} {k} h =
+      let e : k ≡ n + (k - n - 1) + 1 = omega nat_arith in
+      subst (λ m. Polynomial.smeval (asc_pochhammer ℕ m) (- ℕ↑ n) ≡ ℤ# 0) (sym e)
+        (smeval-asc_pochhammer-neg-add n (k - n - 1))
+
+  pub smeval-asc_pochhammer-Nat-cast {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
+      (n k : ℕ)
+      → Polynomial.smeval (asc_pochhammer ℕ k) (ℕ↑ {R = R} n)
+        ≡ ℕ↑ (Polynomial.smeval (asc_pochhammer ℕ k) n)
+  smeval-asc_pochhammer-Nat-cast n k = Polynomial.smeval_at_nat_cast _ _
+
+  pub multichoose-neg_self : (n : ℕ) → multichoose (- ↑ℤ n) n ≡ (-# 1) ^ n
+  multichoose-neg_self n = (nsmul_right_inj (Nat.factorial-ne-zero n)).0 (
+      factorial-nsmul-multichoose-eq-asc_pochhammer _ _
+      ∙ smeval-asc_pochhammer_self_neg n
+      ∙ sym (Nat.cast_comm _ _)
+      ∙ sym (nsmul-eq-mul _ _))
+
+  pub multichoose-neg-succ : (n : ℕ) → multichoose (- ↑ℤ n) (n + 1) ≡ 𝟘
+  multichoose-neg-succ n = (nsmul_right_inj (Nat.factorial-ne-zero (n + 1))).0 (
+      factorial-nsmul-multichoose-eq-asc_pochhammer _ _
+      ∙ smeval-asc_pochhammer-succ-neg n
+      ∙ sym (smul-zero {M = ℕ} _))
+
+  pub multichoose-neg-add : (n k : ℕ) → multichoose (- ↑ℤ n) (n + k + 1) ≡ 𝟘
+  multichoose-neg-add n k = (nsmul_right_inj (Nat.factorial-ne-zero (n + k + 1))).0 (
+      factorial-nsmul-multichoose-eq-asc_pochhammer _ _
+      ∙ smeval-asc_pochhammer-neg-add n k
+      ∙ sym (smul-zero {M = ℕ} _))
+
+  pub multichoose-neg_of_lt : (n k : ℕ) (h : n < k) → multichoose (- ↑ℤ n) k ≡ 𝟘
+  multichoose-neg_of_lt n k h = (nsmul_right_inj (Nat.factorial-ne-zero k)).0 (
+      factorial-nsmul-multichoose-eq-asc_pochhammer _ _
+      ∙ smeval-asc_pochhammer-neg_of_lt h
+      ∙ sym (smul-zero {M = ℕ} _))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ where
+      pub multichoose-succ-neg-nat_cast : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (n : ℕ)
+          → multichoose (- ℕ↑ {R = R} n) (n + 1) ≡ 𝟘
+      multichoose-succ-neg-nat_cast n = (nsmul_right_inj (Nat.factorial-ne-zero (n + 1))).0 (
+          factorial-nsmul-multichoose-eq-asc_pochhammer _ _
+          ∙ Polynomial.smeval-neg_nat R _ n
+          ∙ ap (Int.cast ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄)
+              (smeval-asc_pochhammer-succ-neg n)
+          ∙ Int.cast-zero
+          ∙ sym (smul-zero {M = ℕ} _))
+
+      pub smeval-asc_pochhammer-Int-of_nat : ⦃npaR : NatPowAssoc R⦄ (r : R) (n : ℕ)
+          → Polynomial.smeval (asc_pochhammer ℤ n) r ≡ Polynomial.smeval (asc_pochhammer ℕ n) r
+      smeval-asc_pochhammer-Int-of_nat r zero = simp (asc_pochhammer-zero, Polynomial.smeval-one _)
+      smeval-asc_pochhammer-Int-of_nat r (suc n') =
+          simp (asc_pochhammer-succ_right, Polynomial.smeval-mul ℤ _ _ {S = R} _,
+              Polynomial.smeval-mul ℕ _ _ {S = R} _)
+            (rw (smeval-asc_pochhammer-Int-of_nat r n') (
+              simp (← Polynomial.C-eq-nat_cast, Polynomial.smeval-add ℤ _ _ {S = R} _,
+                Polynomial.smeval-X _, Polynomial.smeval-C _, nat_cast-zsmul {G = R} _,
+                nsmul-eq-mul {α = R} _, Polynomial.smeval-add ℕ _ _ {S = R} _)))
+
+    -- The binomial coefficient `choose r n` generalizes the natural number `Nat.choose`
+    -- function, interpreted in terms of choosing without replacement.
+    unfoldable pub choose :
+        ⦃gR : AddCommGroupWithOne R⦄ ⦃powR : Pow R ℕ⦄ ⦃rR : BinomialRing R⦄ (r : R) (n : ℕ) → R
+    choose r n = multichoose (r - ℕ↑ n + 𝟙) n
+
+    mod _ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ ⦃rR' : BinomialRing R⦄ where
+      pub multichoose-eq : (r : R) (n : ℕ) → multichoose r n ≡ choose (r + ℕ↑ n - 𝟙) n
+      unfolding choose
+      multichoose-eq r n = ap (λ x. multichoose x n) (by_abel (reify vectors) tt)
+
+      pub desc_pochhammer-eq-factorial-smul-choose : ⦃npaR : NatPowAssoc R⦄ (r : R) (n : ℕ)
+          → Polynomial.smeval (desc_pochhammer ℤ n) r ≡ n ! • choose r n
+      desc_pochhammer-eq-factorial-smul-choose r n =
+          let h : Polynomial.smeval (𝐗 {R = ℤ} - ℕ↑ n + 𝟙) r ≡ r - ℕ↑ n + 𝟙 =
+            rw (Polynomial.smeval-add ℤ (𝐗 - ℕ↑ n) 𝟙 r, Polynomial.smeval-sub ℤ 𝐗 (ℕ↑ n) r,
+              Polynomial.smeval-X ℤ r, npow-one r, ← Polynomial.C-eq-nat_cast {R = ℤ} n,
+              Polynomial.smeval-C (ℕ↑ {R = ℤ} n) r, Polynomial.smeval-one ℤ r, npow-zero r,
+              zsmul-one {R = R} (ℕ↑ n), Int.cast-nat_cast {R = R} n, one-smul ℕ (𝟙 {α = R})) in
+          rw (desc_pochhammer-eq-asc_pochhammer n,
+              Polynomial.smeval-comp ℤ (asc_pochhammer ℤ n) (𝐗 - ℕ↑ n + 𝟙) r, h,
+              smeval-asc_pochhammer-Int-of_nat (r - ℕ↑ n + 𝟙) n,
+              ← factorial-nsmul-multichoose-eq-asc_pochhammer (r - ℕ↑ n + 𝟙) n)
+            unfold choose in refl
+
+      pub choose-nat_cast :
+          ⦃npaR : NatPowAssoc R⦄ (n k : ℕ) → choose (ℕ↑ {R = R} n) k ≡ ℕ↑ (Nat.choose n k)
+      choose-nat_cast n k =
+          (nsmul_right_inj {M = R} ⦃udM = BinomialRing.to_has_unique_div ⦃i = rR'⦄⦄
+              (Nat.factorial-ne-zero k)).0
+            (sym (desc_pochhammer-eq-factorial-smul-choose (ℕ↑ n) k)
+              ∙ Polynomial.desc_pochhammer-smeval-eq-desc_factorial n k
+              ∙ rw (Nat.desc_factorial-eq-factorial-mul-choose n k,
+                    Nat.cast-mul {α = R} (k !) (Nat.choose n k),
+                    nsmul-eq-mul {α = R} (k !) (ℕ↑ (Nat.choose n k)))
+                  refl)
+
+      pub choose-zero_right' : (r : R) → choose r 0 ≡ (r + 𝟙) ^ₙ 0
+      unfolding Nat.factorial choose
+      choose-zero_right' r =
+          (nsmul_right_inj (Nat.factorial-ne-zero 0)).0
+            (rw (multichoose-zero_right', Nat.cast-zero {R = R}, sub-zero {G = R}))
+
+      pub choose-zero_right : ⦃npaR : NatPowAssoc R⦄ (r : R) → choose r 0 ≡ 𝟙
+      choose-zero_right r = rw (choose-zero_right', npow-zero)
+
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄
+      ⦃npaR : NatPowAssoc R⦄ ⦃rR' : BinomialRing R⦄ where
+    pub choose-zero-succ : (n : ℕ) → choose {R = R} 𝟘 (n + 1) ≡ 𝟘
+    unfolding choose
+    choose-zero-succ n = rw (Nat.cast-succ {R = R}, zero-sub {G = R}, neg-add {α = R},
+        neg-add_cancel_right {G = R}, multichoose-succ-neg-nat_cast {R = R})
+
+    pub choose-zero-pos : {k : ℕ} (h_pos : 0 < k) → choose {R = R} 𝟘 k ≡ 𝟘
+    choose-zero-pos h_pos = rw (← Nat.succ-pred-eq_of_pos h_pos, choose-zero-succ)
+
+    pub choose-zero-ite : (k : ℕ) → choose {R = R} 𝟘 k ≡ (if k ≡ᵖ 0 then 𝟙 else 𝟘)
+    choose-zero-ite zero = choose-zero_right 𝟘
+    choose-zero-ite (suc k) = choose-zero-succ k
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ where
+    pub choose-one_right' : ⦃rR' : BinomialRing R⦄ (r : R) → choose r 1 ≡ r ^ₙ 1
+    unfolding choose
+    choose-one_right' r = rw (Nat.cast-one, sub-add_cancel, multichoose-one_right')
+
+    pub choose-one_right : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) → choose r 1 ≡ r
+    choose-one_right r = rw (choose-one_right', npow-one)
+
+    pub choose-neg : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) (n : ℕ)
+        → choose (- r) n ≡ Int.neg_one_pow (↑ℤ n) • choose (r + ℕ↑ n - 𝟙) n
+    choose-neg r n = (nsmul_right_inj (Nat.factorial-ne-zero n)).0 (
+        rw (← desc_pochhammer-eq-factorial-smul-choose {R = R},
+          smul_comm {M = ℕ} {N = ℤ ˣ} {α = R} _, ← desc_pochhammer-eq-factorial-smul-choose {R = R},
+          Polynomial.desc_pochhammer-smeval-eq-asc_pochhammer (- r) n,
+          by_abel {M = R} {s = - r - ℕ↑ n + 𝟙} {t = - (r + ℕ↑ n - 𝟙)} (reify vectors) tt,
+          Polynomial.asc_pochhammer-smeval-neg-eq-desc_pochhammer {R = R}))
+
+    pub choose-neg' : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) (n : ℕ)
+        → choose (- r) n ≡ Int.neg_one_pow (↑ℤ n) • multichoose r n
+    choose-neg' r n = rw (choose-neg, multichoose-eq)
+
+    pub desc_pochhammer-succ-succ-smeval : ⦃npaR : NatPowAssoc R⦄ (r : R) (k : ℕ)
+        → Polynomial.smeval (desc_pochhammer ℤ (k + 1)) (r + 𝟙)
+          ≡ (k + 1) • Polynomial.smeval (desc_pochhammer ℤ k) r
+            + Polynomial.smeval (desc_pochhammer ℤ (k + 1)) r
+    desc_pochhammer-succ-succ-smeval r k =
+        let D = desc_pochhammer ℤ k in
+        let s = Polynomial.smeval D r in
+        let hA : Polynomial.smeval (desc_pochhammer ℤ (k + 1)) (r + 𝟙) ≡ (r + 𝟙) * s =
+          rw (desc_pochhammer-succ_left ℤ k,
+              Polynomial.smeval-mul ℤ 𝐗 (Polynomial.comp D (𝐗 - 𝟙)) (r + 𝟙),
+              Polynomial.smeval-X ℤ (r + 𝟙), npow-one (r + 𝟙),
+              Polynomial.smeval-comp ℤ D (𝐗 - 𝟙) (r + 𝟙), Polynomial.smeval-sub ℤ 𝐗 𝟙 (r + 𝟙),
+              Polynomial.smeval-X ℤ (r + 𝟙), npow-one (r + 𝟙), Polynomial.smeval-one ℤ (r + 𝟙),
+              npow-zero (r + 𝟙), one-smul ℕ (𝟙 {α = R}), add-sub_cancel_right r 𝟙)
+            refl in
+        let hB : Polynomial.smeval (desc_pochhammer ℤ (k + 1)) r ≡ r * s - ℕ↑ k * s =
+          rw (desc_pochhammer-succ_right ℤ k, mul_comm D (𝐗 - ℕ↑ k), sub-mul 𝐗 (ℕ↑ k) D,
+              Polynomial.smeval-sub ℤ (𝐗 * D) (ℕ↑ k * D) r, Polynomial.smeval-mul ℤ 𝐗 D r,
+              Polynomial.smeval-X ℤ r, npow-one r, Polynomial.smeval-mul ℤ (ℕ↑ k) D r,
+              ← Polynomial.C-eq-nat_cast {R = ℤ} k, Polynomial.smeval-C _ r, npow-zero r,
+              zsmul-one {R = R} (ℕ↑ k), Int.cast-nat_cast {R = R} k)
+            refl in
+        rw (hA, hB, add-mul r 𝟙 s, one-mul s, add-smul k 1 s, one-smul ℕ s, nsmul-eq-mul k s)
+          (by_abel (reify vectors) tt)
+
+    pub choose-succ-succ : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) (k : ℕ)
+        → choose (r + 𝟙) (k + 1) ≡ choose r k + choose r (k + 1)
+    choose-succ-succ r k = (nsmul_right_inj (Nat.factorial-ne-zero (k + 1))).0 (
+        simp (← desc_pochhammer-eq-factorial-smul-choose {R = R}, smul-add {M = ℕ} {A = R} _)
+          (rw (Nat.factorial-succ, mul-smul {α = ℕ} {β = R} _,
+            ← desc_pochhammer-eq-factorial-smul-choose {R = R}, desc_pochhammer-succ-succ-smeval)))
+
+    pub choose-smul-choose :
+        ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) {n k : ℕ} (hkn : k ≤ n)
+        → Nat.choose n k • choose r n ≡ choose r k * choose (r - ℕ↑ k) (n - k)
+    choose-smul-choose r {n} {k} hkn =
+        let d = desc_pochhammer-eq-factorial-smul-choose {R = R} in
+        (nsmul_right_inj (Nat.factorial-ne-zero n)).0 (
+          rw (nsmul_left_comm {M = R}, ← d, ← Nat.choose-mul-factorial-mul-factorial hkn,
+              ← smul-mul-smul_comm {α = ℕ} {β = R}, ← d, mul-nsmul' {M = R}, ← d,
+              smul-mul_assoc {α = ℕ} {β = R})
+            (ap (Nat.choose n k •◌) (
+              subst
+                (λ x.
+                  Polynomial.smeval (desc_pochhammer ℤ x) r
+                  ≡ Polynomial.smeval (desc_pochhammer ℤ k) r
+                    * Polynomial.smeval (desc_pochhammer ℤ (n - k)) (r - ℕ↑ k))
+                (Nat.sub-add_cancel hkn)
+                (rw (add_comm {G = ℕ} (n - k) k, ← desc_pochhammer-mul,
+                  Polynomial.smeval-mul ℤ (desc_pochhammer ℤ k) _ r,
+                  Polynomial.smeval-comp ℤ (desc_pochhammer ℤ (n - k)) _ r,
+                  Polynomial.smeval-sub ℤ 𝐗 (ℕ↑ k) r, Polynomial.smeval-X ℤ r,
+                  ← Polynomial.C-eq-nat_cast {R = ℤ} k, Polynomial.smeval-C (ℕ↑ k) r,
+                  npow-one {M = R} r, npow-zero {M = R} r, zsmul-one {R = R} (ℕ↑ k),
+                  Int.cast-nat_cast {R = R} k)))))
+
+    pub choose-add-smul-choose : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) (n k : ℕ)
+        → Nat.choose (n + k) k • choose (r + ℕ↑ k) (n + k) ≡ choose (r + ℕ↑ k) k * choose r n
+    choose-add-smul-choose r n k = rw (choose-smul-choose (r + ℕ↑ k) (Nat.le-add_left k n),
+        Nat.add-sub_cancel, add-sub_cancel_right {G = R})
+
+  pub choose-eq-smul {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃czR : CharZero R⦄ {a : R} {n : ℕ}
+      → choose a n ≡ (ℕ↑ {R = R} (n !)) ⁻¹ • Polynomial.smeval (desc_pochhammer ℤ n) a
+  choose-eq-smul {R} {a} {n} =
+      sym (
+        inv-smul-smul₀ (λ e. Nat.factorial-ne-zero n ((Nat.cast-eq-zero {R = R}).0 e)) (choose a n))
+      ∙ ap (λ x. ℕ↑ {R = R} (n !) ⁻¹ • x)
+          (Nat.cast-smul-eq-nsmul R (n !) (choose a n)
+            ∙ sym (desc_pochhammer-eq-factorial-smul-choose a n))
+
+  -- Pochhammer version of Chu-Vandermonde identity
+  pub desc_pochhammer-smeval-add {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {r s : R} (k : ℕ) (h : Commute r s)
+      → Polynomial.smeval (desc_pochhammer ℤ k) (r + s)
+        ≡ ∑∈ (antidiagonal k) λ ij.
+          ℕ↑ (Nat.choose k ij.0)
+          * (Polynomial.smeval (desc_pochhammer ℤ ij.0) r
+              * Polynomial.smeval (desc_pochhammer ℤ ij.1) s)
+  desc_pochhammer-smeval-add {R} {r} {s} zero h =
+      z
+      ∙ sym (
+          ap
+            (λ t. ∑∈ t λ ij.
+              ℕ↑ (Nat.choose 0 ij.0)
+              * (Polynomial.smeval (desc_pochhammer ℤ ij.0) r
+                  * Polynomial.smeval (desc_pochhammer ℤ ij.1) s))
+            e
+          ∙ Finset.sum-singleton _ (0, 0))
+    where
+      e : antidiagonal {A = ℕ} 0 ≡ ｛ (0, 0) ｝ᶠ
+      e = HasAntidiagonal.antidiagonal-zero
+
+      e0 : (x : R) → Polynomial.smeval (desc_pochhammer ℤ 0) x ≡ 𝟙
+      e0 x =
+          ap (λ p. Polynomial.smeval p x) (desc_pochhammer-zero ℤ)
+          ∙ Polynomial.smeval-one ℤ x
+          ∙ ap (λ y. ℕ# 1 • y) (pow-zero x)
+          ∙ one-nsmul 𝟙
+
+      z :
+          Polynomial.smeval (desc_pochhammer ℤ 0) (r + s)
+          ≡ ℕ↑ (Nat.choose 0 0)
+            * (Polynomial.smeval (desc_pochhammer ℤ 0) r
+                * Polynomial.smeval (desc_pochhammer ℤ 0) s)
+      z =
+          e0 (r + s)
+          ∙ sym (
+              ap₂ (λ a b. ℕ↑ (Nat.choose 0 0) * (a * b)) (e0 r) (e0 s)
+              ∙ ap (λ m. ℕ↑ m * (𝟙 * 𝟙)) (Nat.choose_self 0)
+              ∙ ap (λ y. y * (𝟙 * 𝟙)) Nat.cast-one
+              ∙ one-mul _
+              ∙ mul-one 𝟙)
+  desc_pochhammer-smeval-add {R} {r} {s} (suc k) h =
+      sm k (r + s)
+      ∙ ap (λ x. Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s) * x) (desc_pochhammer-smeval-add k h)
+      ∙ Finset.mul-sum _ _ _
+      ∙ Finset.sum_congr refl (λ ij hij. term ij.0 ij.1 (HasAntidiagonal.mem-antidiagonal.0 hij))
+      ∙ Finset.sum-add_distrib
+      ∙ sym (
+          Finset.sum-antidiagonal-choose-succ-mul
+            (λ i j.
+              Polynomial.smeval (desc_pochhammer ℤ i) r * Polynomial.smeval (desc_pochhammer ℤ j) s)
+            k)
+    where
+      sm : (n : ℕ) (x : R)
+          → Polynomial.smeval (desc_pochhammer ℤ (n + 1)) x
+            ≡ Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ n) x * Polynomial.smeval (desc_pochhammer ℤ n) x
+      sm n x =
+          ap (λ p. Polynomial.smeval p x)
+            (desc_pochhammer-succ_right ℤ n ∙ mul_comm (desc_pochhammer ℤ n) (𝐗 - ℕ↑ n))
+          ∙ Polynomial.smeval-mul ℤ _ _ x
+
+      hdx : (i j : ℕ)
+          → Polynomial.smeval (desc_pochhammer ℤ i) r * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s
+            ≡ Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s * Polynomial.smeval (desc_pochhammer ℤ i) r
+      hdx i j =
+          (Commute.iff_eq _ _).0 (Polynomial.smeval-Commute ℤ (desc_pochhammer ℤ i) (𝐗 - ℕ↑ j) h)
+
+      ab : (a b c d : R) → a + b - (c + d) ≡ b - d + (a - c)
+      ab a b c d = by_abel (reify vectors) tt
+
+      sx : (n : ℕ) (x : R) → Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ n) x ≡ x - n • 𝟙
+      sx n x =
+          Polynomial.smeval-sub ℤ 𝐗 (ℕ↑ n) x
+          ∙ ap₂ (λ a b. a - b) (Polynomial.smeval-X ℤ x ∙ pow-one x)
+              (Polynomial.smeval-nat_cast ℤ x n ∙ ap (λ y. n • y) (pow-zero x))
+
+      ts : (i j : ℕ)
+          → i + j ≡ k
+          → Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s)
+            ≡ Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s + Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ i) r
+      ts i j e =
+          sx k (r + s)
+          ∙ ap (λ m. r + s - m • 𝟙) (sym e)
+          ∙ rw (add-nsmul 𝟙 i j) (ab r s _ _)
+          ∙ sym (ap₂ (λ a b. a + b) (sx j s) (sx i r))
+
+      hl : (i j : ℕ)
+          → i + j ≡ k
+          → Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s) * ℕ↑ (Nat.choose k i)
+            ≡ ℕ↑ (Nat.choose k i) * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s
+              + ℕ↑ (Nat.choose k j) * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ i) r
+      hl i j e =
+          sym (Nat.cast_comm (Nat.choose k i) (Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s)))
+          ∙ ap (λ x. ℕ↑ (Nat.choose k i) * x) (ts i j e)
+          ∙ mul-add _ _ _
+          ∙ ap
+              (λ m.
+                ℕ↑ (Nat.choose k i) * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s
+                + ℕ↑ m * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ i) r)
+              (Nat.choose_symm_of_eq-add (sym e))
+
+      alg : (T C D A B Sj Ri B' A' : R)
+          → A * Sj ≡ Sj * A
+          → T * C ≡ C * Sj + D * Ri
+          → B' ≡ Sj * B
+          → A' ≡ Ri * A
+          → T * (C * (A * B)) ≡ C * (A * B') + D * (A' * B)
+      alg T C D A B Sj Ri B' A' hd hc hB hA =
+          sym (mul_assoc T C (A * B))
+          ∙ ap (λ x. x * (A * B)) hc
+          ∙ add-mul _ _ _
+          ∙ ap₂ (λ a b. a + b)
+              (mul_assoc C Sj (A * B)
+                ∙ ap (λ x. C * x)
+                    (sym (mul_assoc Sj A B) ∙ ap (λ x. x * B) (sym hd) ∙ mul_assoc A Sj B)
+                ∙ ap (λ m. C * (A * m)) (sym hB))
+              (mul_assoc D Ri (A * B)
+                ∙ ap (λ x. D * x) (sym (mul_assoc Ri A B))
+                ∙ ap (λ m. D * (m * B)) (sym hA))
+
+      term : (i j : ℕ)
+          → i + j ≡ k
+          → Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s)
+              * (ℕ↑ (Nat.choose k i)
+                  * (Polynomial.smeval (desc_pochhammer ℤ i) r
+                      * Polynomial.smeval (desc_pochhammer ℤ j) s))
+            ≡ ℕ↑ (Nat.choose k i)
+                * (Polynomial.smeval (desc_pochhammer ℤ i) r
+                    * Polynomial.smeval (desc_pochhammer ℤ (j + 1)) s)
+              + ℕ↑ (Nat.choose k j)
+                * (Polynomial.smeval (desc_pochhammer ℤ (i + 1)) r
+                    * Polynomial.smeval (desc_pochhammer ℤ j) s)
+      term i j e = alg _ _ _ _ _ _ _ _ _ (hdx i j) (hl i j e) (sm j s) (sm i r)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    -- The Chu-Vandermonde identity for binomial rings
+    pub add-choose-eq : ⦃rR : Ring R⦄ ⦃rR' : BinomialRing R⦄ {r s : R} (k : ℕ) (h : Commute r s)
+        → choose (r + s) k ≡ ∑∈ (antidiagonal k) λ ij. choose r ij.0 * choose s ij.1
+    add-choose-eq {r} {s} k h =
+        (nsmul_right_inj ⦃udM = BinomialRing.to_has_unique_div⦄ (Nat.factorial-ne-zero k)).0 (
+          sym (desc_pochhammer-eq-factorial-smul-choose {R = R} (r + s) k)
+          ∙ desc_pochhammer-smeval-add k h
+          ∙ Finset.sum_congr refl (λ x hx.
+            let m : x.0 + x.1 ≡ k = HasAntidiagonal.mem-antidiagonal.0 hx in
+            let e : k - x.0 ≡ x.1 = rw (← m) (omega nat_arith) in
+            ap₂ (λ a b. ℕ↑ (Nat.choose k x.0) * (a * b))
+              (desc_pochhammer-eq-factorial-smul-choose {R = R} r x.0)
+              (desc_pochhammer-eq-factorial-smul-choose {R = R} s x.1)
+            ∙ alg (Nat.choose k x.0) (x.0 !) (x.1 !) (choose r x.0) (choose s x.1)
+            ∙ ap (λ n. n • (choose r x.0 * choose s x.1))
+                (ap (λ t. Nat.choose k x.0 * x.0 ! * t !) (sym e)
+                  ∙ Nat.choose-mul-factorial-mul-factorial
+                      (HasAntidiagonal.antidiagonal-fst-le hx)))
+          ∙ sym (Finset.smul-sum {M = ℕ}))
+      where
+        alg : (c a b : ℕ) (A B : R) → ℕ↑ c * (a • A * (b • B)) ≡ (c * a * b) • (A * B)
+        alg c a b A B =
+            rw (nsmul-eq-mul a A, nsmul-eq-mul b B, nsmul-eq-mul (c * a * b) (A * B),
+                Nat.cast-mul {α = R} (c * a) b, Nat.cast-mul {α = R} c a)
+              (simp (mul_assoc {G = R})
+                (rw (← mul_assoc A (ℕ↑ b) B, ← Nat.cast_comm b A, mul_assoc (ℕ↑ {R = R} b) A B)))
+
+    pub map-choose {κ μ} :
+        {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃rR : Ring R⦄ ⦃rS : Ring S⦄
+        ⦃rR' : BinomialRing R⦄ ⦃rS' : BinomialRing S⦄ ⦃flF : FunLike F R S⦄
+        ⦃rhF : RingHomClass F R S⦄ (f : F) (a : R) (n : ℕ)
+        → ⟦ f ⟧⟨ flF ⟩ (choose a n) ≡ choose (⟦ f ⟧⟨ flF ⟩ a) n
+    unfolding choose
+    map-choose f a n =
+        map-multichoose f (a - ℕ↑ n + 𝟙) n
+        ∙ ap (λ x. multichoose x n)
+            (map-add f (a - ℕ↑ n) 𝟙
+              ∙ ap₂ ◌+◌ (map-sub f a (ℕ↑ n) ∙ ap (λ y. DFunLike.coe f a - y) (map-nat_cast f n))
+                  (map-one f))
 
 -- ── rulesets
-pub ruleset simps = (Coalgebra.Repr.mul_right, Bialgebra.mul_bialg_hom-to_alg_hom,
-    Bialgebra.TensorProduct.assoc_tmul, Bialgebra.TensorProduct.map-tmul, Coalgebra.Repr.tmul_right,
-    Bialgebra.TensorProduct.lid-to_alg_equiv, Bialgebra.coe-mul_coalg_hom,
-    Bialgebra.TensorProduct.lid_symm_apply, Coalgebra.Repr.tmul-index,
-    Bialgebra.TensorProduct.rid-tmul, Bialgebra.TensorProduct.map-to_coalg_hom,
-    Bialgebra.TensorProduct.assoc_symm_tmul, Bialgebra.TensorProduct.map-to_alg_hom,
-    Coalgebra.Repr.mul_left, Bialgebra.TensorProduct.rid-to_coalg_equiv,
-    Bialgebra.to_coalg_hom-mul_bialg_hom, Bialgebra.TensorProduct.lid-to_coalg_equiv,
-    Bialgebra.TensorProduct.rid_symm_apply, Bialgebra.counit_alg_hom-comp-include_right,
-    Coalgebra.Repr.mul-index, Bialgebra.TensorProduct.lid-tmul,
-    Bialgebra.TensorProduct.assoc_to_coalg_equiv, Bialgebra.TensorProduct.rid-to_alg_equiv,
-    Coalgebra.Repr.tmul_left, Bialgebra.coe-mul_bialg_hom, Bialgebra.to_linear_map-mul_coalg_hom,
-    Bialgebra.TensorProduct.assoc_to_alg_equiv)
+pub ruleset simps = (Polynomial.asc_pochhammer-smeval-cast, Ring.smeval-asc_pochhammer-succ-neg,
+    Ring.smeval-asc_pochhammer_self_neg, Ring.multichoose-one_right', Ring.choose-zero-succ,
+    Ring.multichoose-eq-multichoose, Ring.multichoose-zero_right', Ring.multichoose-zero-succ,
+    Ring.multichoose-one, Ring.smeval-asc_pochhammer-neg_of_lt, Ring.multichoose-neg_of_lt,
+    Ring.choose-one_right', Ring.multichoose-neg-succ, Ring.choose-zero_right')

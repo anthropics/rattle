@@ -1,2634 +1,1283 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What an error says, as data: a list of typed parts, which whoever shows the
-//! error spells in its own syntax. [`antt_syntax`] is antt's. A part is English words, a term, a term of which only the beginning is shown, a place
-//! in the text, an import that is advised, the refusal of an import, a notion of antt's syntax that a sentence names, a clause about antt's own print of two terms, a string not yet split into parts, or such a string that gives a hint.
-//! A part has no `Display`: a term stays a term until its message is spelled.
+//! The names another front end hands antt, with the places in that front end's own source text
+//! they stand at.
+//!
+//! In the scoped tree ([`crate::scope::Scoped`], [`crate::ast`]) a name is a [`TokIx`], an index
+//! into one file's token stream, and its text is never stored: it is sliced from the file by the
+//! token's span. antt's own scoper gets its tokens from antt's lexer. A front end that reads
+//! another language has a file of its own and no such tokens, so it mints them here, each at the
+//! name's own place in its file (as a rule one for each occurrence of a name; [`NameRef`] says
+//! when more). Every error place and every name
+//! in a message then points into that file.
+//!
+//! A name need not stand in the text ([`Origin`]). It then has an anchor, the place that messages
+//! about it point at, and a word on who made it.
+//!
+//! A GIVEN name ([`NameTable::given`]) is a name like a written one in all but that it stands
+//! nowhere: a generated module's export, a generated term's label.
+//!
+//! A GENERATED name is what a front end makes up as it translates: a variable for a hoisted
+//! subterm, the λ of a generated term, a helper declaration. Its spelling is only a hint to show.
+//! No text names it, the front end's or antt's, whatever that text spells: the table finds no name
+//! by its spelling, and a generated name is mentioned only through the handle that minting it
+//! gave ([`crate::build::Var::generated`] for a binder, [`NameTable::generated`] for a declared
+//! name). Neither handle is a [`NameRef`], which is what the builder takes for a LABEL, a name that
+//! is found by its spelling (a projected field, a named argument, a level parameter). Two kinds
+//! of name are a binder and a label in one: a record's field where it is declared, and an implicit binder.
+//! There the builder refuses a generated binder as a misuse.
+//!
+//! The table belongs to the front end. It lends it to the session when it submits a group, as
+//! antt's scope checker lends [`crate::scope::Toks`]; nothing here is global.
+//!
+//! A name is a number in its table, so read in another table it would be another name. The compiler
+//! rules that out. A table is made from a [`Brand`], whose lifetime `'t` no other table has. The table, its
+//! names and all that is built of them have `'t` in their types, and so has the
+//! [`crate::session::entry::Entry`] that reads them. Where things of two tables meet, in one call or in two
+//! calls of one entry, the program does not compile. A table may serve several
+//! entries.
 
-use crate::span::{Handle, LineMap, Span};
+pub use crate::matter::names::WhyNoName;
+use crate::scope::Toks;
+use crate::span::{Handle, Placed, Span};
+use crate::token::{
+    ESCAPE_CLOSE, ESCAPE_OPEN, GeneratedTok, Rw, TokIx, TokKind, Token, Tokens, lex,
+};
+use antt_text::atoms;
+use std::borrow::Cow;
+use std::marker::PhantomData;
 
-/// One part of what an error says.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Part {
-    /// English and its punctuation, backticks included, with no syntax of any language in it
-    Words(std::borrow::Cow<'static, str>),
-    /// A term or a type, copied out of the arena with its names chosen
-    Term(std::sync::Arc<antt_text::show::Term>),
-    /// A term of which the sentence wants a reminder and not the whole: antt's own spelling shows at most so many bytes of its print, and then `…`.
-    /// The part holds the whole term: a front end cuts its own print as it sees fit, and the report lists the term whole.
-    Clipped(std::sync::Arc<antt_text::show::Term>, u32),
-    /// A place in the same text as the error's own span: for an error in a module's report, the
-    /// module's text
-    Place(Place),
-    /// A line that the message advises to add to the file, which brings in a module or some of its names ([`Import`]). antt spells it as a `use` line. A front end whose
-    /// files import otherwise spells it its own way ([`antt_syntax::message_spelling`]), or says that the module cannot be imported there. (Boxed: see below.)
-    Import(Box<Import>),
-    /// The refusal of an import: the sentence that says why a module which a `use` line or a host's import line names cannot be had, or does not give what the line asks of it
-    /// ([`ImportRefused`]). antt spells it in its own words, which speak of libraries, `mod` lines and plug-ins. A front end whose authors know none of those goes by the data, and says it
-    /// in their terms ([`antt_syntax::message_spelling`]). (Boxed: see below.)
-    ImportRefused(Box<ImportRefused>),
-    /// A module that stands in the way of a path in a term, or on a line that names a thing by a path, with why the file cannot have it ([`NotHad`]). (Boxed: see below.)
-    NotHad(Box<NotHad>),
-    /// A thing of antt's own syntax that the sentence names in passing, as "a `use` line" ([`Notion`]). antt spells it in its own words. A front end whose files have another thing in
-    /// its place spells that ([`antt_syntax::message_spelling`]), and need not look for antt's words in a sentence.
-    Notion(Notion),
-    /// A clause about antt's own print of two terms: where the two first differ as printed, or what
-    /// they compute to. It quotes pieces of that print, so a front end that prints terms its own way
-    /// leaves it out.
-    AsPrinted(String),
-    /// Words and antt's syntax in one string, from code not yet split into parts
-    Unsorted(String),
-    /// A hint that says what to write or do, kept among what was found and not set apart with [`Message::advise`], so that the one line
-    /// stays as it was. One string of words and antt's syntax. It is printed where it stands on one line, and first in lines
-    /// ([`crate::report::laid_out`]).
-    ToDo(String),
-    /// A hint that may not bear on this refusal: it names something that the text mentions, that the printed terms show, or that a type is stuck on. In lines it comes
-    /// after what is known. (Boxed: see below.)
-    MayDo(Box<MayDo>),
+/// Which table a name is a name of, as a part of its type: an invariant phantom lifetime, as the kernel
+/// marks a task's values in `crates/antt-terms/src/store/table.rs`. (The kernel calls this marker `Brand`;
+/// here [`Brand`] is what a table is made from.) It takes no room. Every type that holds a name's number
+/// has the parameter `'t`, through a field of this type or through a field that has one.
+pub(crate) type Mark<'t> = PhantomData<fn(&'t ()) -> &'t ()>;
+
+/// What one [`NameTable`] is made from ([`NameTable::new`] consumes it), and what gives the table, its
+/// names and all that is built of them their `'t`. Only [`branded`] makes one. It has no `Clone`,
+/// `Copy` or `Default`, so no two tables have one `'t`:
+/// ```compile_fail,E0382
+/// antt_elab::names::branded(|brand| {
+///     let first = antt_elab::names::NameTable::new("x", brand);
+///     let second = antt_elab::names::NameTable::new("x", brand);
+/// });
+/// ```
+pub struct Brand<'t>(Mark<'t>);
+
+/// Call `f` with a new [`Brand`]. `f` is written for every `'t`, so inside it `'t` is equal to no other
+/// lifetime, another call's `'t` included, and nothing whose type mentions `'t` leaves it (Haskell's
+/// `runST`). A front end with several tables nests one call in another.
+pub fn branded<R>(f: impl for<'t> FnOnce(Brand<'t>) -> R) -> R {
+    f(Brand(PhantomData))
 }
 
-/// [`Part::Notion`]: what is named. The article or the word before it ("a", "no", "this") stands in the words around the part.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[non_exhaustive]
-pub enum Notion {
-    /// A line of a file that imports: antt's "`use` line", or with `plural` "`use` lines".
-    ImportLine { plural: bool },
-}
-
-impl Notion {
-    /// one line that imports
-    pub const IMPORT_LINE: Notion = Notion::ImportLine { plural: false };
-    /// lines that import
-    pub const IMPORT_LINES: Notion = Notion::ImportLine { plural: true };
-
-    /// antt's own words for it.
-    pub fn words(self) -> &'static str {
-        match self {
-            Notion::ImportLine { plural: false } => "`use` line",
-            Notion::ImportLine { plural: true } => "`use` lines",
-        }
-    }
-}
-
-impl From<Notion> for Part {
-    fn from(notion: Notion) -> Part {
-        Part::Notion(notion)
-    }
-}
-
-impl From<Notion> for Parts {
-    fn from(notion: Notion) -> Parts {
-        Part::from(notion).into()
+/// Whether antt's lexer reads `text` as exactly one name, with nothing around it.
+fn is_one_name(text: &str) -> bool {
+    match crate::token::is_a_plain_word(text) {
+        true => crate::token::Rw::lookup(text).is_none(),
+        false => lexes_as_one_name(text),
     }
 }
 
-/// [`Part::Import`]'s line.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Import {
-    /// the module's whole path, as the session names the module. (Where a text that a front end hands over names a path that no line brings, antt does not know the module:
-    /// it is then that path.)
-    pub module: String,
-    /// the path by which antt's line names the module, from a library's name on: the whole path, or that of a row which passes the module on
-    pub path: String,
-    /// antt's line writes `package.` before `path`: in the file that the line is advised for, something nearer than the libraries is spelled like the path's first name.
-    /// Whoever makes an import leaves it false, but for a host's leaf behind `package.` and a line that a print supposes: it is settled in one place, when the file has been read (`Message::spell_the_imports`)
-    pub behind_package: bool,
-    /// `path` is text as an author wrote it, with whatever marks it has, and antt's line repeats it as it is. It may apply the module, `(a.b {ℓ} t)`, or be `(a.b …)`, where the author is to
-    /// write the arguments: the line drops these parentheses. (For antt's own line; a front end goes by `module`.)
-    pub path_is_text: bool,
-    /// the names that the line brings in, `from M use a`, each as the module's table spells it ([`crate::names::Name::of_canonical`] reads it; a front end that pastes it into antt's
-    /// text writes it by [`crate::names::written`], which escapes `in`). One may be a path of such names, `N.s`: the member `s` of the item `N`, which is brought in as `s`; it is cut at its
-    /// dots. None: the line brings in the module itself, `use M`
-    pub names: Vec<String>,
-    /// `use M as X`: the name under which the line brings the module in. It is a stand-in, `X` or `…`: the sentence around it says that the author chooses a name that is free
-    pub renamed: Option<String>,
-    /// The name under which the line brings the module in, where antt states that: a name, as the leaf that was refused has it, and no stand-in. antt's line says `as N` unless that is the last name of
-    /// `path` already: `use L.Mid.AA`, where `L.Mid` passes `L.A` on as `AA`, has `AA` here. `None`: the line brings names, or says no more than its path. (Never beside `renamed`.)
-    pub module_as: Option<String>,
-    /// `from M use a as b`: the new name of the one name that the line brings in, as a table spells it
-    pub name_as: Option<String>,
-    /// the line is marked `pub`
-    pub public: bool,
-    /// the line is marked `unfoldable`
-    pub unfoldable: bool,
+fn lexes_as_one_name(text: &str) -> bool {
+    lex(text).is_ok_and(|ts| {
+        matches!(ts.toks.as_slice(), [one, eof]
+            if one.kind == TokKind::Name
+                && eof.kind == TokKind::Eof
+                && one.span == Span::new(0, text.len()))
+    })
 }
 
-impl Import {
-    /// `from module use name`
-    pub fn of(module: &str, name: &str) -> Import {
-        Import {
-            names: vec![name.to_string()],
-            ..Import::module(module)
-        }
-    }
-
-    /// `use module`
-    pub fn module(module: &str) -> Import {
-        Import {
-            module: module.to_string(),
-            path: module.to_string(),
-            behind_package: false,
-            path_is_text: false,
-            names: Vec::new(),
-            renamed: None,
-            module_as: None,
-            name_as: None,
-            public: false,
-            unfoldable: false,
-        }
-    }
-
-    /// `from path use names` or `from path {levels} use names`: a line that a print supposes.
-    pub(crate) fn supposed(
-        path: &str,
-        levels: Option<&str>,
-        behind_package: bool,
-        names: Vec<String>,
-    ) -> Import {
-        let line = Import {
-            names,
-            behind_package,
-            ..Import::module(path)
-        };
-        let written = match behind_package {
-            true => crate::names::written_behind_package(path),
-            false => crate::names::written(path).into_owned(),
-        };
-        match levels {
-            Some(levels) => line
-                .by_the_path_as_written(&format!("({written} {})", crate::names::braces(levels))),
-            None => line,
-        }
-    }
-
-    /// With the module named by `path` in antt's line ([`Self::path`]).
-    #[must_use]
-    pub fn by_the_path(mut self, path: &str) -> Import {
-        self.path = path.to_string();
-        self
-    }
-
-    /// [`Self::by_the_path`] for a path as an author wrote it ([`Self::path_is_text`]).
-    #[must_use]
-    pub fn by_the_path_as_written(mut self, text: &str) -> Import {
-        self.path_is_text = true;
-        self.by_the_path(text)
-    }
-
-    /// `use module as name`, for a stand-in ([`Self::renamed`])
-    #[must_use]
-    pub fn renamed(mut self, name: &str) -> Import {
-        self.renamed = Some(name.to_string());
-        self
-    }
-
-    /// The line brings the module in under `name`, a name ([`Self::module_as`])
-    #[must_use]
-    pub fn module_as(mut self, name: &str) -> Import {
-        self.module_as = Some(name.to_string());
-        self
-    }
-
-    /// `from module use name as new` ([`Self::name_as`])
-    #[must_use]
-    pub fn name_as(mut self, new: &str) -> Import {
-        self.name_as = Some(new.to_string());
-        self
-    }
-
-    /// `[unfoldable] [pub] use …`
-    #[must_use]
-    pub fn marked(mut self, public: bool, unfoldable: bool) -> Import {
-        (self.public, self.unfoldable) = (public, unfoldable);
-        self
-    }
-}
-
-/// The names at the top of a module's own scope, as its text shows them: its children, the names that the leaves of its header bring, and what it declares. At the head of a `use` path
-/// such a name means no library: the loader reads it in the module's scope (`session::tree::Tree::find_all`), and a declaration spelled like the first name of a line that means a
-/// library is refused. It answers the one question that is asked of a `use` line which antt itself proposes for the text ([`OwnScope::spell`]).
-/// (Public because [`crate::scope::Admit`] is handed one. Only antt makes and asks it.)
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct OwnScope(Vec<String>, antt_text::show::Mounts);
-
-impl OwnScope {
-    /// That has the names `names`, each plain, as a module's name is kept.
-    pub(crate) fn of(names: impl IntoIterator<Item = String>) -> OwnScope {
-        let mut names: Vec<String> = names.into_iter().collect();
-        names.sort_unstable();
-        names.dedup();
-        OwnScope(names, Default::default())
-    }
-
-    /// For a text for which libraries stand at `mounts`.
-    pub(crate) fn among(self, mounts: &antt_text::show::Mounts) -> OwnScope {
-        OwnScope(self.0, mounts.clone())
-    }
-
-    fn placed(&self, path: &str) -> String {
-        self.1.written(path).into_owned()
-    }
-
-    /// `path` as the text writes it, if it goes through a named block of the text, whose whole name is among the names: from the block's name on.
-    fn begun_at_a_block(&self, path: &str) -> Option<String> {
-        let ends = path.match_indices('.').map(|it| it.0).chain([path.len()]);
-        let is_one =
-            |end: &usize| (self.0.binary_search_by(|it| it.as_str().cmp(&path[..*end]))).is_ok();
-        let name = path[..ends.skip(1).find(is_one)?].rfind('.')? + 1;
-        Some(crate::names::written(&path[name..]).into_owned())
-    }
-
-    /// Whether `first`, as the first name of a `use` path of the text with no `package.` before it, would not be read among the libraries.
-    /// (`first` may come with the marks of an escape, as a text writes it; the names are kept without them.)
-    pub(crate) fn covers(&self, first: &str) -> bool {
-        let first = antt_text::atoms::canonical(first);
-        (self.0.binary_search_by(|name| name.as_str().cmp(&first))).is_ok()
-    }
-
-    /// The path `path`, from a library's name on, as a new `use` line of the text writes it: behind `package.` exactly where the text's own scope covers its first name.
-    pub(crate) fn written(&self, path: &str) -> String {
-        if let Some(short) = self.begun_at_a_block(path) {
-            return short;
-        }
-        let path = &self.placed(path);
-        match self.covers(path.split('.').next().unwrap_or(path)) {
-            true => crate::names::written_behind_package(path),
-            false => crate::names::written(path).into_owned(),
-        }
-    }
-
-    /// Has the refusal `why` of a path of the text say how the module is written there, where it says that ([`WhyNot::AtTheTop`]).
-    pub(crate) fn spell_refusal(&self, why: &mut WhyNot) {
-        if let WhyNot::AtTheTop {
-            library,
-            came: PathCame::Plain,
-            behind_package,
-            ..
-        } = why
-        {
-            *behind_package = self.covers(antt_text::show::first_name(&self.placed(library)));
-        }
-    }
-
-    /// Has antt's line for `import` written so. (A path that is an author's own text is repeated as it is.)
-    pub(crate) fn spell(&self, import: &mut Import) {
-        if let Some(short) = (self.begun_at_a_block(&import.path)).filter(|_| !import.path_is_text)
-        {
-            (import.path, import.path_is_text) = (short, true);
-        }
-        if !import.path_is_text {
-            import.path = self.placed(&import.path);
-        }
-        let first = import.path.split('.').next().unwrap_or(&import.path);
-        import.behind_package = !import.path_is_text && self.covers(first);
-    }
-}
-
-impl From<Import> for Part {
-    fn from(import: Import) -> Part {
-        Part::Import(Box::new(import))
-    }
-}
-
-impl From<Import> for Parts {
-    fn from(import: Import) -> Parts {
-        Part::from(import).into()
-    }
-}
-
-/// [`Part::NotHad`]: the loader looked for `module` because a text holds a path through it, and the file cannot have it. No `use` line is refused: the path is.
+/// `name`, qualified or not, as antt's own text writes it, so that it reads back as that one name:
+/// a segment that would not is written escaped, `«in»`, `M.«--x»` (§2.1). Every printer
+/// that prints into the surface language writes names through this.
 ///
-/// An error whose message holds one is marked by the reason, where that says nothing against any text (`From<ScopeError> for ElabError`): with the limit that stopped the module, or as a bug
-/// of antt's. So a right text that names such a module is not judged.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct NotHad {
-    /// the module's whole name
-    pub module: String,
-    pub why: WhyNot,
-    pub said: SaidOfAModule,
-    /// as [`ImportRefused::mounts`]
-    pub mounts: antt_text::show::Mounts,
-}
-
-/// How antt's sentence tells of a [`NotHad`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SaidOfAModule {
-    /// "the module `M` cannot be had: …"
-    CannotBeHad,
-    /// "module `M` is private to …", "module `M`: …" ([`WhyNot::said_of`])
-    ByItsName,
-}
-
-impl NotHad {
-    /// antt's words.
-    pub fn words(&self) -> String {
-        let (module, why) = (self.mounts.written(&self.module), self.why.by(&self.mounts));
-        match self.said {
-            SaidOfAModule::CannotBeHad => format!(
-                "the module `{}` cannot be had: {}",
-                crate::names::written(&module),
-                why.words()
-            ),
-            SaidOfAModule::ByItsName => why.said_of(&module),
-        }
+/// `name` is a name in its canonical spelling ([`antt_text::atoms`]). A name that is one atom needs the escape if bare it would lex as something else (a reserved word, a
+/// numeral, the start of a comment), `«in»`, or if it is `←`, which bare is read as a nested action's or a statement's arrow. (`'` has it wherever it stands.) As a segment of a qualified name any other name needs it only if the
+/// lexer would refuse it there (`--`) or take it for a numeral (`0x1`; behind a dot `3` is read as the name that it spells), or, as the first segment, would take it for the keyword `package`: a qualified name's segments are
+/// held to nothing else. A segment that holds what no escape may hold (white space, a parenthesis, holes that make no operator's name) has no written form, and is written as it is.
+pub fn written(name: &str) -> Cow<'_, str> {
+    // (no name begins with `?`: so antt writes a hole, a metavariable `?3`, a level metavariable
+    // `?ℓ3`, which stand in printed terms where names do. Lean's printer leaves them alone too)
+    if name.starts_with('?') {
+        return Cow::Borrowed(name);
     }
-}
-
-impl From<NotHad> for Part {
-    fn from(not_had: NotHad) -> Part {
-        Part::NotHad(Box::new(not_had))
-    }
-}
-
-impl From<NotHad> for Parts {
-    fn from(not_had: NotHad) -> Parts {
-        Part::from(not_had).into()
-    }
-}
-
-/// [`Part::ImportRefused`]'s refusal: of a `use` line, or of an import line that a host states as data.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct ImportRefused {
-    /// the module as the line names it: the beginning of the `use` path at which the walk down the tree of modules ended, or the name that a host's line states. It may be short
-    /// (`A.B` for `lib.A.B` in the library `lib`), and has no marks of an escape (`esc.of` for `esc.«of»`). With [`WhyNot::NoSuchName`] it goes on through the rows that denote modules, up to
-    /// the module that has no such name. For the whole path, as far as antt knows it: [`WhyNot::module`]
-    pub written: String,
-    /// the module that the line stands in, by its whole name. `None`: a text that was given no name; and the lexer's and the formatter's refusal, which are not told it
-    pub from: Option<String>,
-    pub why: WhyNot,
-    /// where libraries are mounted for that module: antt's words write each module as its text does
-    pub mounts: antt_text::show::Mounts,
-}
-
-impl ImportRefused {
-    /// A maker, for whoever builds one outside antt: see [`WhyNot::private`] and the makers beside it.
-    pub fn new(written: &str, from: Option<&str>, why: WhyNot) -> ImportRefused {
-        ImportRefused {
-            written: written.to_string(),
-            from: from.map(str::to_string),
-            why,
-            mounts: Default::default(),
-        }
-    }
-
-    /// antt's sentence.
-    pub fn words(&self) -> String {
-        match &self.why {
-            WhyNot::NoSuchBeginning { first, .. } if self.mounts.hide(first) => format!(
-                "module `{}`: that library is mounted here, at `{}`, so its name cannot be written",
-                crate::names::shown(first),
-                crate::names::shown(&self.mounts.written(first))
-            ),
-            why => why.by(&self.mounts).with_the_remedy(self.finding()),
-        }
-    }
-
-    /// antt's sentence without what it advises ([`WhyNot::remedy`]): for a front end that gives its own advice after it. (Not [`Message::finding`], which is all that a message found, this
-    /// sentence's advice too.)
-    pub fn finding(&self) -> String {
-        let why = self.why.by(&self.mounts);
-        let finding = why.finding();
-        match &why {
-            // (These two are said of the module that was had, and go on from its name. The first names it as the line does: its own path may be private.)
-            // (the first is a part of a finding, which states each name with its escape)
-            WhyNot::NoSuchName { .. } => {
-                let written = self.mounts.written(&self.written);
-                format!("module `{}` {finding}", crate::names::shown(&written))
+    // (A proposition symbol is named after the set of definitions that unfold under it, `lib.M.@{double}`, `lib.M.@{even,odd}`.
+    // No text can write one. It is shown as the one definition, or as the set: `Υ lib.M.double`,
+    // `Υ lib.M.{even, odd}`. A term that is laid out in the surface syntax does not come here for it: it writes each definition as the place can,
+    // `Υ double`, `Υ {even, odd}`.)
+    if let Some((home, members)) = crate::elab::symbol_members(name) {
+        return Cow::Owned(match members[..] {
+            [one] => written_plainly(&format!("{home}{one}")).into_owned(),
+            _ => {
+                let all: Vec<_> = members.iter().map(|m| written_plainly(m)).collect();
+                let home = match home.trim_end_matches('.') {
+                    "" => String::new(),
+                    module => format!("{}.", written_plainly(module)),
+                };
+                format!("{home}{}", braces(all.join(", ")))
             }
-            WhyNot::NotPassedOn { module, .. } => {
-                format!("module `{}` {finding}", crate::names::shown(module))
+        });
+    }
+    written_plainly(name)
+}
+
+/// Whether `name` looks like a variable's: `x`, `β₁`, `A'`; not `ℕ` or `S¹`.
+pub(crate) fn like_a_variable(name: &str) -> bool {
+    name.chars().next().is_some_and(|first| {
+        first.is_alphabetic()
+            && !name[first.len_utf8()..].contains(char::is_alphabetic)
+            && (first.is_lowercase() || name.is_ascii())
+    })
+}
+
+/// [`written`] for a record's label, where a number may stand bare: `record {0 = a}`, `p.0`.
+pub fn label(name: &str) -> Cow<'_, str> {
+    match atoms::as_a_place(name) {
+        Some(_) => Cow::Borrowed(name),
+        None => written(name),
+    }
+}
+
+/// `record { x = p; y = q }`, of labels and parts that are written already; with `rest`, `record { x = p; .. }`.
+pub(crate) fn record_pattern(fields: impl Iterator<Item = (String, String)>, rest: bool) -> String {
+    let rest = rest.then(|| " ..".to_string());
+    let fields: Vec<String> = (fields.map(|(f, p)| format!(" {f} = {p}")).chain(rest)).collect();
+    ["record {", &fields.join(";"), " }"].concat()
+}
+
+/// [`label`] behind the dot of a projection, where a reserved word is read as a label too.
+pub(crate) fn projected(name: &str) -> Cow<'_, str> {
+    match name.chars().all(char::is_alphabetic) {
+        true => Cow::Borrowed(name),
+        false => label(name),
+    }
+}
+
+/// The projections `labels` from the printed term `head`, as a print has them. `bare`: a dot behind `head` projects from it. If not, it is put in parentheses, unless it has them.
+pub(crate) fn chain(head: &str, bare: bool, labels: &[impl AsRef<str>]) -> String {
+    use antt_text::show::Chain;
+    let mut text = match bare || begins_with_its_parentheses(head) {
+        true => head.to_string(),
+        false => format!("({head})"),
+    };
+    // (the labels with which `head` ends count too)
+    let own = text[text.rfind(')').unwrap_or(0)..].split('.').skip(1);
+    let mut chain = own.fold(Chain::default(), |chain, label| chain.then(label).0);
+    for label in labels.iter().map(AsRef::as_ref) {
+        let anew;
+        (chain, anew) = chain.then(label);
+        if anew {
+            text = format!("({text})");
+        }
+        text.push('.');
+        text.push_str(&projected(label));
+    }
+    text
+}
+
+/// Whether `text` is a term in parentheses, or projections from one: `(g x)`, `(g x).f`.
+fn begins_with_its_parentheses(text: &str) -> bool {
+    let mut depth = 0;
+    let closed = text.char_indices().find(|(_, c)| {
+        depth += i32::from(*c == '(') - i32::from(*c == ')');
+        depth == 0
+    });
+    matches!(closed, Some((at, ')')) if !text[at..].contains([' ', '"']))
+}
+
+/// [`written`] for a name that is no proposition symbol's, hole's or metavariable's.
+fn written_plainly(name: &str) -> Cow<'_, str> {
+    let qualified = name.contains('.');
+    let escaped = |text: &str| format!("{ESCAPE_OPEN}{text}{ESCAPE_CLOSE}");
+    let escapable = |text: &str| text.chars().all(crate::token::is_name_char);
+    // (the segment as it is written, if not as it stands)
+    let otherwise = |(place, seg): (usize, &str)| -> Option<String> {
+        if seg == "_" || (place > 0 && atoms::as_a_place(seg).is_some()) {
+            return None;
+        }
+        // (behind the name `b'` and a space or a delimiter it would close a byte literal, `b' '`)
+        if seg == "'" {
+            return Some(escaped(seg));
+        }
+        if qualified {
+            let surprising = seg.starts_with("--")
+                || crate::token::Numeral::read(seg).is_some()
+                || (place == 0 && Rw::lookup(seg) == Some(Rw::Package));
+            return (surprising && escapable(seg)).then(|| escaped(seg));
+        }
+        // (`←` is a name, but `(← x)` is a nested action and `a ← e` a statement of a `do` block. Escaped it is the name wherever it stands alone; behind a qualifier, `M.←`, it stays bare.)
+        let surprising = crate::token::not_a_name(seg).is_some() || seg == "←";
+        (surprising && escapable(seg)).then(|| escaped(seg))
+    };
+    if !name
+        .split('.')
+        .enumerate()
+        .any(|seg| otherwise(seg).is_some())
+    {
+        return Cow::Borrowed(name);
+    }
+    let segments: Vec<Cow<'_, str>> = (name.split('.').enumerate())
+        .map(|(place, seg)| otherwise((place, seg)).map_or(Cow::Borrowed(seg), Cow::Owned))
+        .collect();
+    Cow::Owned(segments.join("."))
+}
+
+/// The whole name `path` of an item, [`written`] behind the keyword: `package.lib.M.x`, whose `lib` is read among the libraries alone, so that
+/// nothing hides it.
+pub(crate) fn written_behind_package(path: &str) -> String {
+    format!("{}.{}", Rw::Package.spelling(), written(path))
+}
+
+/// The byte at which the word ends that says which definition antt derives for a data type under `name`: `ap` in `ap_c`, `tail` in `tail'_c_0`, `below` in `below'`.
+fn its_word_ends(name: &str) -> usize {
+    let begins = |word: &&str| {
+        (name.strip_prefix(word)).is_some_and(|rest| rest.trim_start_matches('\'').starts_with('_'))
+    };
+    (["ap", "tail"].into_iter().find(begins))
+        .map_or(name.trim_end_matches('\'').len(), |word| word.len())
+}
+
+/// How a text names, behind a data type, the definition that antt derives for it as `plain`. A constructor has its name first (`taken`), and the definition's word is primed until no
+/// constructor has it: `below'`, `ap'_c`. (The word, and not the end: `ap_c'` is the name for a constructor `c'`.)
+pub(crate) fn given_way(plain: &str, taken: impl Fn(&str) -> bool) -> String {
+    let (mut name, at) = (plain.to_string(), its_word_ends(plain));
+    while taken(&name) {
+        name.insert(at, '\'');
+    }
+    name
+}
+
+/// `name` without the primes that [`given_way`] puts behind its word.
+pub(crate) fn before_it_gave_way(name: &str) -> String {
+    let (word, rest) = name.split_at(its_word_ends(name));
+    format!("{word}{}", rest.trim_start_matches('\''))
+}
+
+/// The operator's name or section that `name` would be with a hole for each `_`, if it looks as if it was meant so: `◌+◌` of `_+_`, but nothing of `max_len` or `_x`.
+pub(crate) fn with_holes(name: &str) -> Option<String> {
+    let meant = name.replace('_', &atoms::HOLE.to_string());
+    let ends = [name.starts_with('_'), name.ends_with('_')];
+    let signs = !name.contains(char::is_alphanumeric);
+    let looks_so = signs || (ends.contains(&true) && atoms::holes(&meant) > 1);
+    (looks_so && meant != name && crate::fixity::is_operator_name(&meant)).then_some(meant)
+}
+
+/// Why `name` cannot be a level parameter's, if it cannot: `+`, `⊔` and `≥` are the signs of level
+/// expressions, where a parameter so named could not be told from them, written or printed.
+pub(crate) fn no_level_name(name: &str) -> Option<crate::message::Message> {
+    // (out of line, so that the callers' frames hold no finding)
+    #[cold]
+    #[inline(never)]
+    fn told(name: &str) -> crate::message::Message {
+        crate::message::Message::of(
+            crate::matter::scope::Finding::SignOfLevelsAsALevelParameter { name: quoted(name) },
+        )
+    }
+    matches!(name, "+" | "⊔" | "≥").then(|| told(name))
+}
+
+/// [`written`] of a name held any way a string is held: how a message states a name in its prose,
+/// `` format!("`{}` is not in scope", shown(&name)) ``.
+pub fn shown<S: AsRef<str> + ?Sized>(name: &S) -> Cow<'_, str> {
+    written(name.as_ref())
+}
+
+/// `{inside}`, for text that is read back. `{-` opens a comment and `{!` a probe, and `-}` and `!}` close them, so a space separates a brace from a
+/// `-` or `!` that would touch it. A slot `▢` or an ellipsis `…` right after the opening brace gets a space on both sides, because the reader may write
+/// such a name there: `K { ▢ }`. At the end of a group it gets none, `f {x = ▢}`: there a name is misread only inside a comment or a probe.
+pub(crate) fn braces(inside: impl std::fmt::Display) -> String {
+    let inside = inside.to_string();
+    let (open, close) = brace_pair(&inside);
+    format!("{open}{inside}{close}")
+}
+
+/// The two braces of [`braces`] around `inside`, for a message that is built of parts.
+pub(crate) fn brace_pair(inside: &str) -> (&'static str, &'static str) {
+    use antt_text::show::{close_brace_needs_a_space_after, open_brace_needs_a_space_before};
+    let to_be_written = inside.starts_with(['▢', '…']);
+    let open = if to_be_written || inside.starts_with(open_brace_needs_a_space_before) {
+        "{ "
+    } else {
+        "{"
+    };
+    let close = if to_be_written || inside.ends_with(close_brace_needs_a_space_after) {
+        " }"
+    } else {
+        "}"
+    };
+    (open, close)
+}
+
+/// [`braces`] around `name` as a message states it ([`shown`]): how a message mentions an implicit binder or field, `{A}`, `{ -A}`.
+/// A reader may copy a mention into a file too. (Public for a tactic that is written outside this crate.)
+pub fn braced<S: AsRef<str> + ?Sized>(name: &S) -> String {
+    braces(shown(name))
+}
+
+/// `⦃inside⦄` for an instance argument, else [`braces`].
+pub(crate) fn brackets(instance: bool, inside: impl std::fmt::Display) -> String {
+    let inside = inside.to_string();
+    let (open, close) = bracket_pair(instance, &inside);
+    format!("{open}{inside}{close}")
+}
+
+/// The two brackets of [`brackets`], as [`brace_pair`] gives braces.
+pub(crate) fn bracket_pair(instance: bool, inside: &str) -> (&'static str, &'static str) {
+    match instance {
+        true => ("⦃", "⦄"),
+        false => brace_pair(inside),
+    }
+}
+
+impl From<&crate::ast::ImplicitBinder> for antt_text::show::ImplicitName {
+    fn from(binder: &crate::ast::ImplicitBinder) -> Self {
+        antt_text::show::ImplicitName {
+            name: binder.name.as_str().into(),
+            instance: binder.instance,
+        }
+    }
+}
+
+impl crate::ast::ImplicitBinder {
+    /// [`braced`], in the binder's own brackets: `{A}`, `⦃o⦄`.
+    pub fn shown(&self) -> String {
+        brackets(self.instance, shown(&self.name))
+    }
+
+    /// The argument given as `value`: `{A = value}`, `⦃o = value⦄`.
+    pub fn given(&self, value: impl std::fmt::Display) -> String {
+        brackets(
+            self.instance,
+            format_args!("{} = {value}", shown(&self.name)),
+        )
+    }
+}
+
+/// `name`, as [`written`] gives it, for the list of a `from` or `open` line: a bare `*` is a glob there, and so it is behind a dot.
+pub(crate) fn in_a_list(name: &str) -> Cow<'_, str> {
+    match name.strip_suffix('*') {
+        Some(path) if path.is_empty() || path.ends_with('.') => {
+            format!("{path}{ESCAPE_OPEN}*{ESCAPE_CLOSE}").into()
+        }
+        _ => name.into(),
+    }
+}
+
+/// `a.b t` of `(a.b t)`, a module with its arguments ([`crate::message::Import::path_is_text`]); any other path as it is.
+pub(crate) fn without_parentheses(path: &str) -> &str {
+    let inside = || path.strip_prefix('(')?.strip_suffix(')');
+    inside().map_or(path, str::trim)
+}
+
+/// `import` as antt writes it, with no newline: `from module use name`, `from module use name as new`, `use module`, `use module as X`, with its marks before it, `unfoldable pub use …`; each name
+/// spelled by [`written`].
+pub(crate) fn use_line(import: &crate::message::Import) -> String {
+    let module = match (import.path_is_text, import.behind_package) {
+        (true, _) => Cow::Borrowed(without_parentheses(&import.path)),
+        (false, true) => written_behind_package(&import.path).into(),
+        (false, false) => written(&import.path),
+    };
+    let name = |it: &String| in_a_list(&written(it)).into_owned();
+    let names = Vec::from_iter(import.names.iter().map(name));
+    let names = match &import.name_as {
+        Some(new) => format!("{} as {}", names.join(", "), written(new)),
+        None => names.join(", "),
+    };
+    let marks = match (import.unfoldable, import.public) {
+        (true, true) => "unfoldable pub ",
+        (true, false) => "unfoldable ",
+        (false, true) => "pub ",
+        (false, false) => "",
+    };
+    let line = match names {
+        names if names.is_empty() => format!("{marks}use {module}"),
+        names => format!("{marks}from {module} use {names}"),
+    };
+    match (&import.renamed, &import.module_as) {
+        // (a stand-in, and no name: `X`, `…`)
+        (Some(name), _) => format!("{line} as {name}"),
+        // (The last name of the path is the name that a line with no `as` gives. The two are held to each other without the marks of an escape, which a path that is text has.)
+        (None, Some(name))
+            if (import.path.rsplit('.').next())
+                .is_some_and(|last| atoms::canonical(last) == atoms::canonical(name)) =>
+        {
+            line
+        }
+        (None, Some(name)) => format!("{line} as {}", written(name)),
+        (None, None) => line,
+    }
+}
+
+/// A name of the surface language: a sequence of atoms and holes. It is what a host hands antt wherever antt takes a
+/// name. A host makes one from what it knows: [`Name::atom`] from the characters of a name of its own, [`Name::of`] from an operator's pieces,
+/// [`Name::read`] from a stretch of text that is written in antt's own notation. A host itself never writes or reads a `«` or a `»`.
+///
+/// ```
+/// use antt_elab::names::{Name, Piece};
+/// let max_len = Name::atom("max_len").unwrap();
+/// assert_eq!(max_len.characters(), Some("max_len"));
+/// assert_eq!(max_len.to_string(), "max_len");
+/// assert_eq!(Name::atom("in").unwrap().to_string(), "«in»");
+/// let plus = Name::of([Piece::Hole, Piece::Atom("+"), Piece::Hole]).unwrap();
+/// assert_eq!(plus, Name::read("◌+◌").unwrap());
+/// assert_eq!(max_len, Name::read("max_len").unwrap());
+/// ```
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Name {
+    /// its canonical spelling ([`antt_text::atoms`])
+    canonical: Box<str>,
+}
+
+/// One piece of a [`Name`].
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum Piece<'n> {
+    /// an argument's place
+    Hole,
+    /// an atom, by its characters: `max_len`, with no mark around it
+    Atom(&'n str),
+}
+
+/// Why a [`Name`] was not made. Its `Display` says it in words. (`why` is boxed so that a `Result` which holds this stays small: the makers' callers stand on a text's nest.)
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NotAName {
+    pub why: Box<WhyNoName>,
+}
+
+impl std::fmt::Display for NotAName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&said(&self.why))
+    }
+}
+
+/// The message of the error that is made of such a refusal: its matter is [`crate::matter::scope::Finding::NameRefused`].
+impl From<Box<WhyNoName>> for crate::message::Message {
+    fn from(why: Box<WhyNoName>) -> crate::message::Message {
+        crate::message::Message::of(crate::matter::scope::Finding::NameRefused { why })
+    }
+}
+
+/// The refusal `why` as a message that another refusal holds.
+pub(crate) fn held(why: Box<WhyNoName>) -> crate::matter::HeldMessage {
+    let message = crate::message::Message::from(why);
+    let kind = message.matter().expect("it is made of one").kind();
+    crate::matter::HeldMessage::of(kind, message)
+}
+
+/// What `why` says.
+fn said(why: &WhyNoName) -> String {
+    crate::message::Message::from(Box::new(why.clone())).to_string()
+}
+
+/// A string that was handed over, or a piece of the text, as a sentence quotes it.
+fn quoted(text: &str) -> crate::matter::Quoted {
+    crate::parse::quoted(text)
+}
+
+impl std::error::Error for NotAName {}
+
+impl NotAName {
+    /// The same refusal for a door that reports a place.
+    pub fn at(self, at: Span) -> NameRefused {
+        NameRefused { at, why: self.why }
+    }
+}
+
+impl Name {
+    /// The name that is the one atom of these characters, whatever they spell: `max_len`, `in`, `--x`.
+    /// Refused: what no escape can hold (nothing at all, white space, one of `( ) { } ⦃ ⦄ . ; , @ "`, `«`, `»` or `◌`), a lone `_`, what
+    /// begins with `?`, and `deriving`.
+    pub fn atom(characters: &str) -> Result<Name, NotAName> {
+        let nowhere = Span::new(0, 0);
+        if characters.contains([ESCAPE_OPEN, ESCAPE_CLOSE, atoms::HOLE]) {
+            let why = Box::new(WhyNoName::HoldsAMarkOfTheEscape {
+                characters: quoted(characters),
+            });
+            return Err(NotAName { why });
+        }
+        spells_a_name(characters, nowhere).map_err(|refused| NotAName { why: refused.why })?;
+        Ok(Name {
+            canonical: characters.into(),
+        })
+    }
+
+    /// The name that is made of these pieces: an operator's. Holes and atoms alternate, with at least one of each. Each atom is held to what
+    /// [`Name::atom`] asks, and none is a reserved word: `if`, hole, `then`, hole is a name, and hole, `in`, hole is not.
+    pub fn of<'p>(pieces: impl IntoIterator<Item = Piece<'p>>) -> Result<Name, NotAName> {
+        let mut canonical = String::new();
+        for piece in pieces {
+            match piece {
+                Piece::Hole => canonical.push(antt_text::atoms::HOLE),
+                Piece::Atom(characters) => canonical.push_str(&Name::atom(characters)?.canonical),
             }
-            // (these two repeat a first name as it was written)
-            WhyNot::NoSuchBeginning { .. } | WhyNot::AtTheTop { .. } => {
-                format!("module `{}`: {finding}", crate::names::shown(&self.written))
+        }
+        if !atoms::alternates(&canonical) {
+            let why = Box::new(WhyNoName::PiecesDoNotAlternate {
+                spelled: quoted(&canonical),
+            });
+            return Err(NotAName { why });
+        }
+        if let Some((_, atom, _)) = crate::token::part_not_a_name(&canonical) {
+            let why = Box::new(WhyNoName::AtomOfAnOperatorIsNoName {
+                atom: quoted(atom),
+                operator: quoted(&canonical),
+                read_alone_as: crate::token::read_alone(atom).expect("it is no name"),
+            });
+            return Err(NotAName { why });
+        }
+        Ok(Name {
+            canonical: canonical.into(),
+        })
+    }
+
+    /// The name that `text` spells in antt's own notation, as a file writes it and as antt prints it: `◌+◌` is the operator, `max_len` and `«in»` are
+    /// atoms. Refused: what antt's lexer does not read as exactly one undotted name.
+    pub fn read(text: &str) -> Result<Name, NotAName> {
+        match is_one_name(text) {
+            // (the lexer takes any word that holds an escape for a name: `?◌«x»`. What it spells is held to what every name is held to)
+            true => Name::of_canonical(&crate::token::name_spelled(text)),
+            false => {
+                // (what is no name either way has its own words; a reserved word is a name only as an atom)
+                let why = match spells_a_name(text, Span::new(0, 0)) {
+                    Err(refused) => refused.why,
+                    Ok(()) => Box::new(WhyNoName::WrittenOtherwiseInAText {
+                        text: quoted(text),
+                        written: quoted(&written(text)),
+                    }),
+                };
+                Err(NotAName { why })
+            }
+        }
+    }
+
+    /// The name of this canonical spelling: what antt's doors out give for a name ([`crate::token::Tokens::text`], [`NameTable::text`], a report's name, a
+    /// row's spelling). It differs from what antt's text writes in this: every atom stands bare in it, also one that a text must
+    /// escape, `in` or `--x`. Refused: what is no name's canonical spelling, such as `f.g`, `_` or `copy◌in`.
+    pub fn of_canonical(spelling: &str) -> Result<Name, NotAName> {
+        // (the caller did not choose this string, so the message does not ask for another name)
+        if atoms::has_a_hole(spelling)
+            && let Some((_, atom, _)) = crate::token::part_not_a_name(spelling)
+        {
+            let why = Box::new(WhyNoName::CanonicalSpellingWouldHoldNoName {
+                spelling: quoted(spelling),
+                atom: quoted(atom),
+                read_alone_as: crate::token::read_alone(atom).expect("it is no name"),
+            });
+            return Err(NotAName { why });
+        }
+        let pieces = atoms::pieces(spelling).map(|piece| match piece {
+            atoms::Piece::Hole => Piece::Hole,
+            atoms::Piece::Atom(atom) => Piece::Atom(atom),
+        });
+        let name = match atoms::has_a_hole(spelling) {
+            true => Name::of(pieces),
+            false => Name::atom(spelling),
+        };
+        name.map_err(|e| NotAName {
+            why: Box::new(WhyNoName::NoCanonicalSpelling {
+                spelling: quoted(spelling),
+                why: held(e.why),
+            }),
+        })
+    }
+
+    /// [`Name::read`], for a word of antt's own notation that BINDS or declares the name. A word with a hole that is no operator's name, `count◌0`, is refused in the words that a file gets.
+    pub fn read_to_bind(text: &str) -> Result<Name, NotAName> {
+        let as_written = atoms::canonical(text);
+        if atoms::has_a_hole(&as_written) && as_written.chars().all(crate::token::is_name_char) {
+            if let Some((_, part, _)) = crate::token::part_not_a_name(&as_written) {
+                let why = Box::new(WhyNoName::PartIsNoName {
+                    name: quoted(&as_written),
+                    part: quoted(part),
+                    read_alone_as: crate::token::read_alone(part).expect("it is no name"),
+                });
+                return Err(NotAName { why });
+            }
+            if !crate::fixity::is_operator_name(&as_written) {
+                let why = Box::new(WhyNoName::HolesAndPartsDoNotAlternate {
+                    name: quoted(&as_written),
+                });
+                return Err(NotAName { why });
+            }
+        }
+        Name::read(text)
+    }
+
+    /// Its pieces, in order, each atom by its characters.
+    pub fn pieces(&self) -> impl Iterator<Item = Piece<'_>> + Clone {
+        atoms::pieces(&self.canonical).map(|piece| match piece {
+            atoms::Piece::Hole => Piece::Hole,
+            atoms::Piece::Atom(atom) => Piece::Atom(atom),
+        })
+    }
+
+    /// The characters of a name that is one atom. `None`: it has a hole.
+    pub fn characters(&self) -> Option<&str> {
+        (!atoms::has_a_hole(&self.canonical)).then_some(&*self.canonical)
+    }
+
+    /// As antt's own text writes it, so that it reads back as this name: `max_len`, `«in»`, `◌+◌`, `x`. [`std::fmt::Display`] gives the same.
+    pub fn written(&self) -> Cow<'_, str> {
+        written(&self.canonical)
+    }
+
+    /// Its canonical spelling: what antt keeps a name as, and what its doors out give ([`crate::token::Tokens::text`], a report's name).
+    pub fn canonical(&self) -> &str {
+        &self.canonical
+    }
+}
+
+impl std::fmt::Display for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.written())
+    }
+}
+
+/// The name that `text` spells, `text` being a name as antt's own text writes it or as antt prints
+/// it ([`written`]'s inverse; [`crate::token::name_spelled`]).
+pub fn spelled(text: &str) -> Cow<'_, str> {
+    crate::token::name_spelled(text)
+}
+
+/// A name minted at one place of a [`NameTable`]'s source text. Mint one per binder's name,
+/// declared name, field or use. Minting twice at one place gives two different `NameRef`s, and each
+/// declaration needs one of its own. (The pun `{n}`, a field's name that is also the variable it
+/// binds, is one `NameRef`.) In the scoped tree a binder whose name is written is known by the place
+/// of its name, `ast::BinderId`, not by its `NameRef`: two such binders at one place cannot be told
+/// apart, so neither may stand in the other's scope.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+pub struct NameRef<'t> {
+    tok: TokIx,
+    /// a written `_`: a binder that takes a slot and has no usable name
+    underscore: bool,
+    table: Mark<'t>,
+}
+
+impl<'t> NameRef<'t> {
+    /// The token it is in the table's token stream: what the scoped tree stores.
+    pub fn tok(self) -> TokIx {
+        self.tok
+    }
+
+    /// Whether this is a written `_`. No front end holds such an occurrence ([`crate::build::Blank::at`] gives it the binder).
+    pub fn is_underscore(self) -> bool {
+        self.underscore
+    }
+
+    /// The `NameRef` of a token of a file's own token stream that names something (a name, a
+    /// `?name` hole, a `.f` projection: only the token's number is kept): antt's own scope checker
+    /// has the file's tokens and no [`NameTable`] (whose `from_toks` copies every token). The caller
+    /// must not pass a written `_` ([`NameRef::of_underscore_tok`]).
+    pub(crate) fn of_name_tok(tok: TokIx) -> NameRef<'t> {
+        NameRef {
+            tok,
+            underscore: false,
+            table: PhantomData,
+        }
+    }
+
+    /// (tests) The same number as a name of any table. The toy plug-in of the crate's tests keeps names
+    /// from one call of `Plugin::build` to another, and each call has a `'t` of its own.
+    #[cfg(test)]
+    pub(crate) fn of_any_table<'u>(self) -> NameRef<'u> {
+        NameRef {
+            tok: self.tok,
+            underscore: self.underscore,
+            table: PhantomData,
+        }
+    }
+
+    /// The `NameRef` of a written `_` token of a file's own token stream.
+    pub(crate) fn of_underscore_tok(tok: TokIx) -> NameRef<'t> {
+        NameRef {
+            tok,
+            underscore: true,
+            table: PhantomData,
+        }
+    }
+}
+
+/// A name that a front end generated to DECLARE something by ([`NameTable::generated`]): a function
+/// or a `where`-function. It is no [`NameRef`], so it cannot stand where a name is found by its
+/// spelling. One declaration needs one of its own, as with a [`NameRef`].
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+pub struct GeneratedRef<'t> {
+    tok: TokIx,
+    table: Mark<'t>,
+}
+
+impl GeneratedRef<'_> {
+    /// The token it is in the table's token stream: what the scoped tree stores.
+    pub(crate) fn tok(self) -> TokIx {
+        self.tok
+    }
+}
+
+/// Where a name of a [`NameTable`] comes from.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum Origin<'a> {
+    /// It stands in the front end's text, at this place.
+    Written(Span),
+    /// The front end gave it, and it stands in no text. In everything else it is a name like a
+    /// written one: text may cite it by its spelling.
+    Given {
+        /// the name itself
+        name: &'a str,
+        /// who gave it: a noun phrase of the maker's choosing ("Rattle's plug-in"), for messages
+        by: &'a str,
+        /// the place that messages about it point at; nothing is read there
+        anchor: Span,
+    },
+    /// The front end made it up, it stands in no text, and no text names it.
+    Generated {
+        /// what antt shows for it; where two names in scope would read alike, antt tells them
+        /// apart as it does for any two binders (`x`, `x'`)
+        hint: &'a str,
+        /// who made it: a noun phrase of the maker's choosing ("Rattle's plug-in"), for messages
+        by: &'a str,
+        /// the place in the front end's text that messages about the name point at. Nothing is
+        /// read there, and any number of generated names may share one.
+        anchor: Span,
+    },
+}
+
+/// Why [`NameTable::name`] refused a name: where, and why. A spelling antt cannot read as a name
+/// may be the user's doing (their language may allow it); a place that is outside the text, or
+/// that holds other text, is a bug in the front end, and the words say so.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NameRefused {
+    pub at: Span,
+    pub why: Box<WhyNoName>,
+}
+
+impl std::fmt::Display for NameRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&said(&self.why))
+    }
+}
+
+impl std::error::Error for NameRefused {}
+
+/// A front end's source text and the name occurrences minted over it so far.
+///
+/// A name is a number in its table, and `'t` in a name's type says which table ([`Brand`]). The table has
+/// no `Clone`: a copy would have the same `'t`, and the two would grow apart and give one number to two
+/// names.
+/// ```compile_fail,E0277
+/// fn has<T: Clone>() {}
+/// has::<antt_elab::names::NameTable<'static, 'static>>();
+/// ```
+pub struct NameTable<'src, 't> {
+    src: &'src str,
+    /// of the [`Brand`] that it was made from: no other table has its `'t`
+    table: Mark<'t>,
+    toks: GivenBack,
+    lines: crate::span::LineMap,
+    /// where a name that has a hole was minted as the text that stands there ([`NameTable::spelling`])
+    as_they_stand: crate::hash::Set<u32>,
+}
+
+/// Where a table's tokens go when it is dropped.
+pub(crate) type Back = std::sync::Arc<std::sync::Mutex<Tokens>>;
+
+struct GivenBack(Tokens, Option<Back>);
+
+impl std::ops::Deref for GivenBack {
+    type Target = Tokens;
+    fn deref(&self) -> &Tokens {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for GivenBack {
+    fn deref_mut(&mut self) -> &mut Tokens {
+        &mut self.0
+    }
+}
+
+impl Drop for GivenBack {
+    fn drop(&mut self) {
+        if let Some(Ok(mut back)) = self.1.as_ref().map(|back| back.lock()) {
+            *back = std::mem::take(&mut self.0);
+        }
+    }
+}
+
+impl<'src, 't> NameTable<'src, 't> {
+    pub(crate) fn gives_back(&self) -> bool {
+        self.toks.1.is_some()
+    }
+
+    pub(crate) fn gives_back_to(&mut self, back: &Back) {
+        self.toks.1 = Some(back.clone());
+    }
+
+    /// An empty table over `source`: every span handed to this table and to the builder is a byte range of that text, or a ticket of this
+    /// table ([`NameTable::place`]).
+    ///
+    /// # Panics
+    /// If `source` is 2 GiB or larger: spans cannot say its places.
+    pub fn new(source: &'src str, brand: Brand<'t>) -> NameTable<'src, 't> {
+        assert!(
+            Span::reaches(source.len()),
+            "a name table over a text of 2 GiB or more"
+        );
+        NameTable {
+            src: source,
+            table: brand.0,
+            toks: GivenBack(
+                Tokens {
+                    minted: true,
+                    ..Tokens::default()
+                },
+                None,
+            ),
+            lines: crate::span::LineMap::new(source),
+            as_they_stand: Default::default(),
+        }
+    }
+
+    /// (tests) An empty table over `source` that shares its `'t` with every other table made so: for the
+    /// crate's tests of what is checked as the program runs, which hand one table's names to another.
+    #[cfg(test)]
+    pub(crate) fn unbranded(source: &'src str) -> NameTable<'src, 'static> {
+        NameTable::new(source, Brand(PhantomData))
+    }
+
+    /// The table of a file antt's own lexer read: each of its tokens is a [`NameRef`] already
+    /// ([`NameTable::of_token`]). For the crate's own use (its tests drive the entry with antt's
+    /// scope checker this way): a front end mints its names through [`NameTable::name`], the one
+    /// place a spelling is checked.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the tests drive the entry with antt's own scope checker"
+        )
+    )]
+    pub(crate) fn from_toks(toks: Toks<'src>) -> NameTable<'src, 't> {
+        NameTable {
+            src: toks.src(),
+            table: PhantomData,
+            toks: GivenBack(toks.tokens().clone(), None),
+            lines: crate::span::LineMap::new(toks.src()),
+            as_they_stand: Default::default(),
+        }
+    }
+
+    /// One occurrence of `name` at `at`. (A written `_` is no name: it is a binder alone, [`crate::build::Blank::at`].) Refused unless `at` is a range of the
+    /// source on character boundaries that holds the name's characters: for the atom `in` the text `in`, as the host's language
+    /// writes it, or `«in»`, as antt's does. Refused too if another name was minted at that place before: one place has one name.
+    pub fn name(&mut self, name: &Name, at: Span) -> Result<NameRef<'t>, NameRefused> {
+        stands_at(self.src, name, at)?;
+        self.spelling(at, name)?;
+        Ok(NameRef::of_name_tok(self.push(TokKind::Name, at)))
+    }
+
+    /// The token at `at` spells `name`: noted if that is not the text that stands there ([`Tokens::spelled_otherwise`]). What a token spells is
+    /// found by where it starts, so one place has one name: a second mint there that spells another is refused.
+    fn spelling(&mut self, at: Span, name: &Name) -> Result<(), NameRefused> {
+        // (a text with no hole and no escape is one atom, and is its canonical spelling)
+        if !at.text(self.src).contains([ESCAPE_OPEN, atoms::HOLE]) {
+            return Ok(());
+        }
+        let name = match name.canonical() == at.text(self.src) {
+            true => Cow::Borrowed(name.canonical()),
+            false => Cow::Owned(name.canonical().to_string()),
+        };
+        let table = &mut self.toks.spelled_otherwise;
+        let found = table.binary_search_by_key(&at.start, |entry| entry.0);
+        let before = match found {
+            Ok(k) => Some(&*table[k].1),
+            Err(_) if self.as_they_stand.contains(&at.start) => Some(at.text(self.src)),
+            Err(_) => None,
+        };
+        if let Some(before) = before.filter(|before| **before != *name) {
+            let why = Box::new(WhyNoName::MadeOtherwiseBefore {
+                before: quoted(before),
+                now: quoted(&name),
+            });
+            return Err(NameRefused { at, why });
+        }
+        match (found, name) {
+            (Err(place), Cow::Owned(name)) => table.insert(place, (at.start, name.into(), true)),
+            (_, Cow::Borrowed(_)) => drop(self.as_they_stand.insert(at.start)),
+            (Ok(_), Cow::Owned(_)) => {}
+        }
+        Ok(())
+    }
+
+    /// One occurrence of the name `name` that stands nowhere in the text ([`Origin::Given`]): what
+    /// a generated module exports, the label of a generated projection or named argument, an
+    /// implicit binder of a generated signature. Refused unless `anchor` is a range of the source on character boundaries or a ticket of this table.
+    /// `by` names who gave it, as for a generated name.
+    ///
+    /// It is a [`NameRef`], and goes wherever a written occurrence goes. What it declares is
+    /// entered and exported under `name`, so a written declaration of the same spelling in the module is a
+    /// duplicate. As a binder it is known by its number in this table, not by its anchor, so two
+    /// at one anchor may stand in each other's scope; a goal lists it as in scope.
+    pub fn given(
+        &mut self,
+        name: &Name,
+        by: &str,
+        anchor: Span,
+    ) -> Result<NameRef<'t>, NameRefused> {
+        self.may_generate(name.canonical(), anchor)?;
+        let tok = self.push_generated(name, name.canonical(), by, anchor, true);
+        Ok(NameRef::of_name_tok(tok))
+    }
+
+    /// One occurrence of the numbered LABEL `k`, as `0` in `record { 0 = a }`, that stands nowhere in the text. `by` and `anchor` are as for [`NameTable::given`].
+    ///
+    /// This goes where a record's label goes and nowhere else: a field of a declared record or of a record type with no name (through [`crate::build::Var::of`]:
+    /// the later fields' types may mention that binder, as a text does by `«0»`), a field of a record's value, a part of a record's pattern. (`e.k` is [`crate::build::Group::proj_n`].)
+    pub fn numbered(&mut self, k: u32, by: &str, anchor: Span) -> Result<NameRef<'t>, NameRefused> {
+        let text = k.to_string();
+        self.may_generate(&text, anchor)?;
+        let tok = self.push(TokKind::Numeral(k), anchor);
+        self.toks.generated.push(GeneratedTok {
+            tok,
+            given: true,
+            hint_len: text.len() as u32,
+            text: text.into(),
+            by: by.into(),
+        });
+        Ok(NameRef::of_name_tok(tok))
+    }
+
+    /// A new generated name to DECLARE a function or a `where`-function by ([`Origin::Generated`]).
+    /// Refused unless `anchor` is a range of the source on character boundaries or a ticket of this table.
+    ///
+    /// antt enters the declaration as `hint.@generated`: that is its name in reports, and in module `M`
+    /// its kernel name is `M.hint.@generated`. No text can declare or cite that
+    /// ([`GeneratedTok::text`]), a written `hint` stands beside it, and the module does not export
+    /// it: a later group mentions it by the id that
+    /// [`crate::session::entry::Submitted::generated`] gives. The module and the hint are all that
+    /// identifies a function so declared, from run to run too. So two functions of one hint in one
+    /// module are a duplicate definition, as two of one written name are: a front end that
+    /// generates several numbers its hints, counting anew each time that it makes the module
+    /// ([`crate::plugin::Plugin::fill`] may be called again). (A `where`-function is named under its function, as a
+    /// written one is: `f.@where.hint.@generated`, with `.@again-2` behind it under a second clause.)
+    ///
+    /// A report is tied to its kernel item by its name and its place
+    /// ([`crate::session::entry::Entry::kernel_views`]). So declarations of different hints may share
+    /// an anchor, and two of one hint, in two modules of one entry, are to have an anchor each.
+    pub fn generated(
+        &mut self,
+        hint: &Name,
+        by: &str,
+        anchor: Span,
+    ) -> Result<GeneratedRef<'t>, NameRefused> {
+        self.may_generate(hint.canonical(), anchor)?;
+        let text = antt_text::names::Made::Generated.below(hint.canonical());
+        let tok = self.push_generated(hint, &text, by, anchor, false);
+        Ok(GeneratedRef {
+            tok,
+            table: PhantomData,
+        })
+    }
+
+    /// A new generated name for a BINDER ([`crate::build::Var::generated`], which is how a front
+    /// end reaches this).
+    pub(crate) fn generated_binder(
+        &mut self,
+        hint: &Name,
+        by: &str,
+        anchor: Span,
+    ) -> Result<TokIx, NameRefused> {
+        self.may_generate(hint.canonical(), anchor)?;
+        Ok(self.push_generated(hint, hint.canonical(), by, anchor, false))
+    }
+
+    /// [`may_generate`], but that the anchor may also be a ticket of this table.
+    fn may_generate(&self, hint: &str, anchor: Span) -> Result<(), NameRefused> {
+        match anchor.placed() {
+            // (that the hint is a name, its type says)
+            Placed::Ticket(_) if self.toks().is_a_place(anchor) => Ok(()),
+            _ => may_generate(self.src, hint, anchor),
+        }
+    }
+
+    /// A place for what stands in no text: a ticket, which goes wherever a place in the source text goes that nothing is read at: a node's
+    /// `at`, the anchor of a given or a generated name, the place of a refusal. `handle` is the host's own name for what it builds there.
+    /// antt keeps it, and hands it back with whatever it reports at the ticket ([`crate::session::ModuleReport::placed`]).
+    ///
+    /// Each call gives a new ticket. One ticket may serve many nodes. Two things that a person is to tell apart in a report get one each.
+    /// (Four questions antt still answers by whether one place lies in, or before, another: a known fault.) antt's own texts, built again at tickets, check as they do as texts, with a
+    /// ticket for each place of the text and with one for each group: the tests `tickets::the_accepted_texts_check_alike_…` hold that, and
+    /// say what they leave in the text.
+    ///
+    /// A ticket lies in itself alone, and before or after nothing in the text.
+    ///
+    /// # Panics
+    /// If the table has given out 2³¹ tickets.
+    pub fn place(&mut self, handle: Handle) -> Span {
+        let ticket = Span::ticket(self.toks.handles.len()).expect("a table has tickets enough");
+        self.toks.handles.push(handle);
+        ticket
+    }
+
+    fn push_generated(
+        &mut self,
+        hint: &Name,
+        text: &str,
+        by: &str,
+        anchor: Span,
+        given: bool,
+    ) -> TokIx {
+        let tok = self.push(TokKind::Name, anchor);
+        let hint = hint.canonical();
+        // (one maker as a rule makes many names)
+        let by = match self.toks.generated.last() {
+            Some(last) if &*last.by == by => std::sync::Arc::clone(&last.by),
+            _ => by.into(),
+        };
+        self.toks.generated.push(GeneratedTok {
+            tok,
+            given,
+            text: text.into(),
+            hint_len: hint.len() as u32,
+            by,
+        });
+        tok
+    }
+
+    /// What `n` was generated with: an [`Origin::Generated`].
+    pub fn origin(&self, n: GeneratedRef<'t>) -> Origin<'_> {
+        self.toks().origin(n.tok)
+    }
+
+    /// A written `_` at `at`: a binder that takes a slot and has no usable name. The source must
+    /// have a `_` there (text is sliced from it, and the elaborator knows such a binder by that
+    /// text). A front end comes by one as a [`crate::build::Blank`] alone, which only binders take: so none declares an item by it, which no text can do
+    /// either.
+    pub(crate) fn underscore(&mut self, at: Span) -> Result<NameRef<'t>, NameRefused> {
+        in_source(self.src, "_", at)?;
+        Ok(NameRef::of_underscore_tok(
+            self.push(TokKind::Rw(Rw::Underscore), at),
+        ))
+    }
+
+    /// The occurrence a token of this table is. The caller must not pass a generated name's
+    /// ([`NameTable::generated_ref`] tells).
+    ///
+    /// # Panics
+    /// If `tok` is not a token of this table, or is a generated name's.
+    pub(crate) fn of_token(&self, tok: TokIx) -> NameRef<'t> {
+        assert!(
+            self.generated_ref(tok).is_none(),
+            "asked for the occurrence of a generated name, which stands in no text"
+        );
+        match self.toks.kind(tok) == TokKind::Rw(Rw::Underscore) {
+            true => NameRef::of_underscore_tok(tok),
+            false => NameRef::of_name_tok(tok),
+        }
+    }
+
+    /// The generated name a token of this table is, if it is one.
+    pub(crate) fn generated_ref(&self, tok: TokIx) -> Option<GeneratedRef<'t>> {
+        (self.toks.generated(tok).filter(|(_, g)| !g.given)).map(|_| GeneratedRef {
+            tok,
+            table: PhantomData,
+        })
+    }
+
+    /// What `n` spells.
+    pub fn text(&self, n: NameRef<'t>) -> &str {
+        // (what it spells. A minted token's text is the name itself; one that antt read for
+        // `crate::session::entry::Entry::term` may be written with an escape)
+        self.toks.text(self.src, n.tok)
+    }
+
+    /// Where `n` stands; for a given name, its anchor.
+    pub fn span(&self, n: NameRef<'t>) -> Span {
+        self.toks.span(n.tok)
+    }
+
+    /// The source text the table is over.
+    pub fn source(&self) -> &'src str {
+        self.src
+    }
+
+    /// Whether `at` is a range of the source on character boundaries: what text may be sliced at.
+    pub fn holds(&self, at: Span) -> bool {
+        self.toks().holds(at)
+    }
+
+    /// Whether `at` is such a range or a ticket of this table ([`NameTable::place`]): what the session asks of every span of a submitted
+    /// group.
+    pub fn is_a_place(&self, at: Span) -> bool {
+        self.toks().is_a_place(at)
+    }
+
+    /// The table's own tokens and its line map, for [`crate::session::entry::Entry::term`], which has antt's lexer add the
+    /// tokens of a stretch of the text.
+    pub(crate) fn tokens_and_lines(&mut self) -> (&mut Tokens, &crate::span::LineMap) {
+        (&mut self.toks, &self.lines)
+    }
+
+    pub(crate) fn tokens_mut(&mut self) -> &mut Tokens {
+        &mut self.toks
+    }
+
+    /// What the session and the elaborator read names through.
+    pub fn toks(&self) -> Toks<'_> {
+        Toks::new(self.src, &self.toks)
+    }
+
+    fn push(&mut self, kind: TokKind, at: Span) -> TokIx {
+        // (line and column as the lexer counts them: 0-based, columns in code points; a ticket stands on no line)
+        let (line, col) = match at.placed() {
+            Placed::Ticket(_) => (1, 1),
+            Placed::Written | Placed::Nowhere => self.lines.line_col(self.src, at.start),
+        };
+        let ix = TokIx(self.toks.toks.len() as u32);
+        assert!(!ix.is_inserted(), "a number below the mark");
+        self.toks.toks.push(Token {
+            kind,
+            span: at,
+            line: line as u32 - 1,
+            col: col as u32 - 1,
+            leading: (0, 0),
+            trailing: (0, 0),
+        });
+        ix
+    }
+}
+
+// What is asked before a name is made, of a text alone: antt's own scope checker, which makes names
+// for a plug-in (`crate::plugin::Scope`), has the file's text and tokens and no table.
+
+/// What [`NameTable::name`] asks before it mints `name` at `at` of `src`: that the place holds the name's characters, with or without marks.
+pub(crate) fn stands_at(src: &str, name: &Name, at: Span) -> Result<(), NameRefused> {
+    in_source(src, name.canonical(), at)
+}
+
+/// Whether `text` is what antt's lexer reads as one name, bare or escaped; `at` is the place
+/// that a refusal gives.
+pub(crate) fn spells_a_name(text: &str, at: Span) -> Result<(), NameRefused> {
+    let refuse = |why: WhyNoName| {
+        Err(NameRefused {
+            at,
+            why: Box::new(why),
+        })
+    };
+    if text.is_empty() {
+        return refuse(WhyNoName::Empty);
+    }
+    if text == "_" {
+        return refuse(WhyNoName::Underscore);
+    }
+    // (an escape takes every plain word but `deriving`, so the lexer need not be asked)
+    if crate::token::is_a_plain_word(text) && text != "deriving" {
+        return Ok(());
+    }
+    // (what antt's text writes escaped is a name too: `«in»`, `«--x»`)
+    if !text.contains([ESCAPE_OPEN, ESCAPE_CLOSE])
+        && is_one_name(&format!("{ESCAPE_OPEN}{text}{ESCAPE_CLOSE}"))
+    {
+        return Ok(());
+    }
+    // (no name, then: what follows finds the words for why)
+    match lex(text) {
+        Ok(ts) => match ts.toks.as_slice() {
+            [one, eof] if one.kind == TokKind::Name && eof.kind == TokKind::Eof => {
+                if one.span != Span::new(0, text.len()) {
+                    return refuse(WhyNoName::SpaceOrACommentAround { text: quoted(text) });
+                }
+                if ts.is_escaped(TokIx(0)) {
+                    return refuse(WhyNoName::HandedOverEscaped { text: quoted(text) });
+                }
+            }
+            [eof] if eof.kind == TokKind::Eof => {
+                return refuse(WhyNoName::NothingButSpaceOrAComment { text: quoted(text) });
+            }
+            [one, eof] if eof.kind == TokKind::Eof => {
+                return match one.kind {
+                    // (`deriving`, a reserved word that no escape makes a name of)
+                    TokKind::Rw(rw) => refuse(WhyNoName::ReservedWord {
+                        text: quoted(text),
+                        word: rw,
+                    }),
+                    k => refuse(WhyNoName::ReadAs {
+                        text: quoted(text),
+                        token: crate::parse::token_of(k, one.span.text(text)),
+                    }),
+                };
             }
             _ => {
-                let written = self.mounts.written(&self.written);
-                format!("module `{}`: {finding}", crate::names::shown(&written))
+                return refuse(WhyNoName::MoreThanOneWord { text: quoted(text) });
             }
-        }
-    }
-}
-
-impl From<ImportRefused> for Part {
-    fn from(refused: ImportRefused) -> Part {
-        Part::ImportRefused(Box::new(refused))
-    }
-}
-
-impl From<ImportRefused> for Parts {
-    fn from(refused: ImportRefused) -> Parts {
-        Part::from(refused).into()
-    }
-}
-
-/// The message that is this refusal and no more. It comes with its matter, `matter::scope::Finding::ImportRefused`, whoever makes it.
-impl From<ImportRefused> for Message {
-    fn from(refused: ImportRefused) -> Message {
-        Message::of(crate::matter::scope::Finding::ImportRefused {
-            refused: Box::new(refused),
-            by_a_glob: None,
-        })
-    }
-}
-
-/// Why a module cannot be had by whoever names it, or does not give what a line asks of it. The loader finds most of these out ([`crate::session::Modules::resolve`], the tree
-/// of modules, the graph of imports) and hands them to the scope checker ([`crate::scope::Available`]); the scope checker finds the rest at the line. Each field that holds a path holds it whole, as the
-/// session names the module. [`WhyNot::words`] has antt's words for each, and [`WhyNot::goes_on`] says how they join the module's name.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum WhyNot {
-    /// The module `parent.child` is there, and is private to `parent` and the modules below it.
-    Private {
-        parent: String,
-        child: String,
-        /// the module from which the words say that it is to be named. `None`: they say "from elsewhere", as of an import that a host states
-        named_from: Option<String>,
-        /// the host gives the children of `parent` ([`crate::session::Modules::children_given`]), so there is no `mod` line to mark `pub`
-        children_given: bool,
-    },
-    /// `parent` has no child `child`. Said of a module that is named whole, as a host names one.
-    NoSuchChild {
-        parent: String,
-        child: String,
-        /// as [`WhyNot::Private`]'s
-        children_given: bool,
-    },
-    /// The path's first name is nothing in the importer's own scope (a child of it, a module that a `use` line of it brings), no module at the top of `library`, the importer's own
-    /// library, which would be told otherwise, and no library that the importer may name: its own, or one that its library declares as a dependency.
-    NoSuchBeginning {
-        first: String,
-        library: String,
-        /// the host gives the children of the library's root
-        children_given: bool,
-        /// the text writes `package.` before the path, so that the importer's own scope was not asked
-        behind_package: bool,
-    },
-    /// The path's first name is `first`, a module at the top of `library`, the importer's own library. It is in scope in the text of that library's root alone, whose child it is: a first
-    /// name is read in the importer's own scope and then among the libraries. From the importer the module is `library.first`.
-    AtTheTop {
-        first: String,
-        library: String,
-        /// how the path came to antt, by which antt's words go
-        came: PathCame,
-        /// In the importer's text something nearer than the libraries is spelled like `library`, so that from there the module is written `package.library.first`. It is settled
-        /// where an advised line's is ([`Import::behind_package`]): when the text has been read. Until then, and of a path that came as data, which meets no scope: false
-        behind_package: bool,
-    },
-    /// The path names a module that no library can have, for the reason `why` ([`crate::project::Project::usable_module`]): so `c.c.M`, a module at the top of `c` that is spelled like
-    /// `c` itself.
-    NotUsable { why: String },
-    /// `parent` is a module with children and no text, and the path goes on below it with `child`. That is no child of it that can be had, and no name of it either: a module with no
-    /// text has none.
-    NeitherChildNorName {
-        parent: String,
-        child: String,
-        /// why `parent.child` cannot be read, in the resolver's or the plug-in's own words. `None`: `parent` has no such child
-        of_the_child: Option<String>,
-        /// why `parent` has no text, in the resolver's or the plug-in's own words
-        of_the_parent: String,
-    },
-    /// The line brings syntax from `parent.child`, and `parent` has no such child.
-    NoChildToGiveSyntax { parent: String, child: String },
-    /// The line brings syntax, and no plug-in is registered for `root`, the first name of the path as it is written.
-    NoPlugin { root: String },
-    /// To import `module` here would close a cycle of imports. `on` has the modules on it, by their whole names, each before the one that it imports: the first is `module`, and the last is
-    /// the importer, whose import of `module` would close the cycle. None stands twice. Where `module` reaches the importer by several ways, `on` is one of them. `words` name all of
-    /// them, or the two ends alone.
-    Cycle {
-        module: String,
-        words: String,
-        on: Vec<String>,
-        /// `module` alone is on the cycle, and its header declares its children: a path to a child that has no `mod` line ends in such a cycle
-        may_lack_a_mod_line: bool,
-    },
-    /// `module` was found, and its check stopped before its end: at an error of its own, or at an import whose check had stopped. `bottom` says where it began. However long the chain of
-    /// imports between the two, the reason holds the error once, and every importer on the chain shares it. So a refusal for this reason always passes on the error
-    /// of another module than the one that it stands in: `bottom.module()`, whose own report has it.
-    Stopped {
-        module: String,
-        by: StoppedBy,
-        bottom: std::sync::Arc<Bottom>,
-    },
-    /// `module` was had, and has no `name` that the importer can name. It need not be the module that the line's path begins with: the path may go on through a row that denotes a
-    /// module (`pub use lib.B as BB`). `name` is as antt keeps a name: [`crate::names::written`] writes it as a text does.
-    NoSuchName { module: String, name: String },
-    /// A `pub use` line names `module`, which is `parent.child` and private to `parent`.
-    NotPassedOn {
-        module: String,
-        parent: String,
-        child: String,
-    },
-    /// antt met a limit of the run on its way to `module`, and does not know whether it can be had. Nothing is found wrong with the line or with any text: a file that stops here was
-    /// not judged, and neither was what imports it.
-    AtALimit {
-        module: String,
-        limit: crate::elab::error::Limit,
-        words: String,
-    },
-    /// Any other reason, in words alone: antt's own, or those of a resolver or a plug-in ([`WhyNot::in_the_words_of_a_resolver`]).
-    InWords {
-        /// the module's whole name, where the resolver gave the path one
-        module: Option<String>,
-        words: String,
-        /// [`WhyNot::goes_on`]
-        goes_on: bool,
-    },
-}
-
-/// How a path came to antt ([`WhyNot::AtTheTop`]).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum PathCame {
-    /// in a text, with nothing before it: `use Top.{x}`
-    Plain,
-    /// in a text, behind `package.`: `use package.Top.{x}`
-    BehindPackage,
-    /// as data, from a host or a plug-in: a stated `use` line or import
-    AsData,
-}
-
-/// Where a chain of stopped imports began ([`WhyNot::Stopped`]): the module, and the error that stopped it. That is an error of its own, or a cause of its own beside a stopped import
-/// (`session::not_importable`).
-///
-/// An error holds a message, a message may hold the refusal of an import or a module that bars a path ([`NotHad`]), and the reason of either holds a `Bottom`. So that this goes two levels deep and no deeper, whoever builds the values
-/// (with no `unsafe`), the fields are private and [`Bottom::new`] alone fills them (`tools/recursion-audit/allowed.txt` rests on that). To write one by hand does not compile:
-/// ```compile_fail,E0451
-/// # fn f(b: antt_elab::message::Bottom) {
-/// let _ = antt_elab::message::Bottom { module: String::new(), ..b };
-/// # }
-/// ```
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Bottom {
-    module: String,
-    error: crate::elab::error::ElabError,
-}
-
-impl Bottom {
-    /// The chain of stops began in `module`, with `stopped`. The held error is a fresh one, which keeps of `stopped` its kind, its place, the limit that raised it and its message (a host's handle with it), and
-    /// nothing else in which a part can stand. In the message each refusal of an import that was itself stopped is put into antt's words, and so is each stopped module that bars a path. (Such a
-    /// refusal stands there where the module has a cause of its own beside it.) The held message has no matter ([`Message::matter`]), since a matter can hold parts. By the three together the held error holds no `Bottom` in its turn. All else that `stopped` has, the module's own report has.
-    pub fn new(module: &str, stopped: &crate::elab::error::ElabError) -> Bottom {
-        let message = stopped.message.with_stopped_imports_in_words();
-        let error = crate::elab::error::ElabError::new(stopped.kind.clone(), stopped.span, message);
-        Bottom {
-            module: module.to_string(),
-            error: error.limited_by(stopped.limit),
-        }
-    }
-
-    /// The module's whole name.
-    pub fn module(&self) -> &str {
-        &self.module
-    }
-
-    /// The error that stopped it ([`Bottom::new`] says what of it). Its span is a place in that module's text.
-    pub fn error(&self) -> &crate::elab::error::ElabError {
-        &self.error
-    }
-
-    /// [`ElabError::words`](crate::elab::error::ElabError::words) of the error. (A function of its own, and not written out in [`WhyNot::finding`]: it is the one step in the cycle of
-    /// the functions that render words which `tools/recursion-audit/allowed.txt` can name by itself.)
-    fn words(&self) -> String {
-        self.error.words().into_owned()
-    }
-}
-
-/// What stopped the check of a module ([`WhyNot::Stopped`]).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum StoppedBy {
-    /// an error in its text, or in an import of it
-    Errors,
-    /// a limit of the run: nothing was found wrong
-    ALimit,
-    /// a bug of antt's
-    ABug,
-}
-
-impl StoppedBy {
-    /// What stopped a module whose check ended at the error `stopped`, by that error's marks: a limit, if it names one (`ElabError::limit`); else a bug of antt's, if its kind is one that
-    /// only a bug produces ([`ElabError::blames_antt`](crate::elab::error::ElabError::blames_antt)); else errors.
-    pub fn of(stopped: &crate::elab::error::ElabError) -> StoppedBy {
-        match stopped.limit {
-            Some(_) => StoppedBy::ALimit,
-            None if stopped.blames_antt() => StoppedBy::ABug,
-            None => StoppedBy::Errors,
-        }
-    }
-}
-
-/// Whether `words`, which a resolver or a plug-in hands over as a string, finish a sentence that a module's name begins: "is …", "has …" and "not found …" do. Of antt's own reasons
-/// each variant knows ([`WhyNot::goes_on`]); only of words from outside is the first word asked, and only here.
-fn begin_with_a_verb(words: &str) -> bool {
-    ["is ", "has ", "not found"]
-        .iter()
-        .any(|verb| words.starts_with(verb))
-}
-
-/// What the child `child` of the module `parent` wants, to be one that everybody can name. `children_given`: as [`WhyNot::Private`]'s.
-pub(crate) fn wants_pub(parent: &str, child: &str, children_given: bool) -> String {
-    let parent = crate::names::written(parent);
-    match children_given {
-        // (there is no header to mend)
-        true => format!(
-            "it must be given as a `pub` child of `{parent}`, whose children are not declared by `mod` lines: the program that embeds antt gives them (`Plugin::children`)"
-        ),
-        false => format!(
-            "it wants `pub mod {}` in `{parent}`",
-            crate::names::written(child)
-        ),
-    }
-}
-
-/// Makers, for whoever builds a reason outside antt, as a front end's tests do. A maker keeps its signature when its variant gains a field, so a caller still compiles, where a literal
-/// that names every field would not.
-impl WhyNot {
-    /// [`OwnScope::spell_refusal`], by the scope that `scope` gives, which is asked for only if the refusal says how the module is written.
-    pub(crate) fn spell_for<'s>(&mut self, scope: &dyn Fn() -> &'s OwnScope) {
-        if matches!(self, WhyNot::AtTheTop { .. }) {
-            scope().spell_refusal(self);
-        }
-    }
-
-    /// [`WhyNot::Private`]
-    pub fn private(
-        parent: &str,
-        child: &str,
-        named_from: Option<&str>,
-        children_given: bool,
-    ) -> WhyNot {
-        WhyNot::Private {
-            parent: parent.to_string(),
-            child: child.to_string(),
-            named_from: named_from.map(str::to_string),
-            children_given,
-        }
-    }
-
-    /// [`WhyNot::NoSuchBeginning`]
-    pub fn no_such_beginning(first: &str, library: &str, children_given: bool) -> WhyNot {
-        WhyNot::NoSuchBeginning {
-            first: first.to_string(),
-            library: library.to_string(),
-            children_given,
-            behind_package: false,
-        }
-    }
-
-    /// [`WhyNot::AtTheTop`]
-    pub fn at_the_top(first: &str, library: &str, came: PathCame) -> WhyNot {
-        WhyNot::AtTheTop {
-            first: first.to_string(),
-            library: library.to_string(),
-            came,
-            behind_package: false,
-        }
-    }
-
-    /// [`WhyNot::NotUsable`]
-    pub fn not_usable(why: &str) -> WhyNot {
-        WhyNot::NotUsable {
-            why: why.to_string(),
-        }
-    }
-
-    /// [`WhyNot::NoChildToGiveSyntax`]
-    pub fn no_child_to_give_syntax(parent: &str, child: &str) -> WhyNot {
-        WhyNot::NoChildToGiveSyntax {
-            parent: parent.to_string(),
-            child: child.to_string(),
-        }
-    }
-
-    /// [`WhyNot::NoPlugin`]
-    pub fn no_plugin(root: &str) -> WhyNot {
-        WhyNot::NoPlugin {
-            root: root.to_string(),
-        }
-    }
-
-    /// [`WhyNot::NoSuchName`]
-    pub fn no_such_name(module: &str, name: &str) -> WhyNot {
-        WhyNot::NoSuchName {
-            module: module.to_string(),
-            name: name.to_string(),
-        }
-    }
-
-    /// [`WhyNot::Stopped`], with `by` worked out from `bottom`'s error ([`StoppedBy::of`]). antt's own reasons always agree with that: a module hands its import's `bottom` up only where the
-    /// same cause stopped both.
-    pub fn stopped(module: &str, bottom: std::sync::Arc<Bottom>) -> WhyNot {
-        WhyNot::Stopped {
-            module: module.to_string(),
-            by: StoppedBy::of(bottom.error()),
-            bottom,
-        }
-    }
-
-    /// Whether a checked file is held to this reason, by what it states of the paths that failed (`not-had`). A reason that is not listed here stops a text that goes on from it.
-    /// `InWords` is listed though one such reason, that a module has not had its turn yet, is not so held; no path of a text is known to meet it.
-    pub(crate) fn a_file_is_held_to_it(&self) -> bool {
-        matches!(
-            self,
-            WhyNot::Private { .. }
-                | WhyNot::NoSuchChild { .. }
-                | WhyNot::NoSuchBeginning { .. }
-                | WhyNot::AtTheTop { .. }
-                | WhyNot::NotUsable { .. }
-                | WhyNot::NeitherChildNorName { .. }
-                | WhyNot::Cycle { .. }
-                | WhyNot::InWords { .. }
-        )
-    }
-
-    /// [`WhyNot::NotPassedOn`]
-    pub fn not_passed_on(module: &str, parent: &str, child: &str) -> WhyNot {
-        WhyNot::NotPassedOn {
-            module: module.to_string(),
-            parent: parent.to_string(),
-            child: child.to_string(),
-        }
-    }
-}
-
-impl WhyNot {
-    /// This reason, with each module as a text writes it for which libraries are mounted so. It is for words: [`WhyNot::words`] of it says what antt says.
-    pub fn by(&self, mounts: &antt_text::show::Mounts) -> WhyNot {
-        let mut why = self.clone();
-        if mounts.is_empty() {
-            return why;
-        }
-        let modules = match &mut why {
-            WhyNot::Private {
-                parent, named_from, ..
-            } => [Some(parent), named_from.as_mut()],
-            WhyNot::NoSuchChild { parent, .. }
-            | WhyNot::NeitherChildNorName { parent, .. }
-            | WhyNot::NoChildToGiveSyntax { parent, .. } => [Some(parent), None],
-            WhyNot::AtTheTop { library, .. } => [Some(library), None],
-            WhyNot::NoSuchName { module, .. } => [Some(module), None],
-            WhyNot::NotPassedOn { module, parent, .. } => [Some(module), Some(parent)],
-            WhyNot::Stopped { module, bottom, .. } => {
-                let below = &mut std::sync::Arc::make_mut(bottom).module;
-                [Some(module), Some(below)]
-            }
-            WhyNot::Cycle {
-                module, words, on, ..
-            } => {
-                let written = |it: &String| crate::names::written(&mounts.written(it)).to_string();
-                let all = Vec::from_iter(on.iter().chain([&*module]).map(written));
-                *words = format!("{}{}", crate::session::A_CYCLE, all.join(" → "));
-                [None, None]
-            }
-            // (these name no module, or name it in a resolver's words)
-            WhyNot::NoSuchBeginning { .. }
-            | WhyNot::NotUsable { .. }
-            | WhyNot::NoPlugin { .. }
-            | WhyNot::AtALimit { .. }
-            | WhyNot::InWords { .. } => [None, None],
-        };
-        for module in modules.into_iter().flatten() {
-            *module = mounts.written(module).into_owned();
-        }
-        why
-    }
-
-    /// A reason of antt's own that is a sentence by itself.
-    pub(crate) fn whole(words: impl Into<String>) -> WhyNot {
-        WhyNot::InWords {
-            module: None,
-            words: words.into(),
-            goes_on: false,
-        }
-    }
-
-    /// A reason in the words of a resolver or of a plug-in, of the module `module` if the path was given a name. They come as a string ([`crate::session::Modules::read`],
-    /// [`crate::plugin::Plugin::module`]), so how they join the module's name is not known, and goes by their first word ([`begin_with_a_verb`]).
-    pub fn in_the_words_of_a_resolver(module: Option<&str>, words: String) -> WhyNot {
-        WhyNot::InWords {
-            module: module.map(str::to_string),
-            goes_on: begin_with_a_verb(&words),
-            words,
-        }
-    }
-
-    /// antt's words for the reason, as they stand after "module `M`: ": what is wrong ([`WhyNot::finding`]) and then what to do about it ([`WhyNot::remedy`]).
-    pub fn words(&self) -> String {
-        self.with_the_remedy(self.finding())
-    }
-
-    /// `finding`, which says what is wrong, and then [`WhyNot::remedy`], if there is one: after a colon, but in [`WhyNot::NoPlugin`]'s sentence after a semicolon, as it was always written.
-    fn with_the_remedy(&self, finding: String) -> String {
-        let joint = match self {
-            WhyNot::NoPlugin { .. } => "; ",
-            _ => ": ",
-        };
-        match self.remedy() {
-            Some(remedy) => format!("{finding}{joint}{remedy}"),
-            None => finding,
-        }
-    }
-
-    /// What antt advises to do about it, where its words set that apart. It speaks of `mod` lines, or of the program that embeds antt: a front end whose authors know neither gives
-    /// its own advice after [`WhyNot::finding`].
-    pub fn remedy(&self) -> Option<String> {
-        match self {
-            WhyNot::Private {
-                parent,
-                child,
-                named_from,
-                children_given,
-            } => {
-                let from = match named_from {
-                    Some(from) => format!("`{}`", crate::names::written(from)),
-                    None => "elsewhere".to_string(),
-                };
-                let wants = wants_pub(parent, child, *children_given);
-                Some(format!("to be named from {from} {wants}"))
-            }
-            WhyNot::NoSuchChild {
-                parent,
-                child,
-                children_given,
-            } => Some(wants_pub(parent, child, *children_given)),
-            WhyNot::NotPassedOn { parent, child, .. } => Some(format!(
-                "{}, or `use` here without `pub`",
-                wants_pub(parent, child, false)
-            )),
-            WhyNot::Cycle {
-                may_lack_a_mod_line: true,
-                ..
-            } => Some(
-                "the path leads back to the module that writes it. If it names a child, add that child's `mod` line to that module's header; the module's own items need no `use` line".to_string(),
-            ),
-            WhyNot::NoPlugin { .. } => Some(
-                "check or format this file with the program that embeds antt together with that plug-in (antt's docs/surface-syntax.md, on imported syntax)".to_string(),
-            ),
-            _ => None,
-        }
-    }
-
-    /// What is wrong, in antt's words, without [`WhyNot::remedy`].
-    pub fn finding(&self) -> String {
-        // (A module's name is stated as a text must write it: one spelled like a keyword has its marks, `«package»`.)
-        let written = |name: &str| crate::names::written(name).into_owned();
-        match self {
-            WhyNot::Private { parent, .. } => {
-                format!(
-                    "is private to `{}` and the modules below it",
-                    written(parent)
-                )
-            }
-            WhyNot::NoSuchChild {
-                parent,
-                child,
-                children_given: true,
-            } => format!(
-                "module `{}` has no child `{}`, so it is no module",
-                written(parent),
-                written(child)
-            ),
-            WhyNot::NoSuchChild { .. } => "no `mod` line names it, so it is no module".to_string(),
-            WhyNot::NoSuchBeginning {
-                first,
-                behind_package: true,
-                ..
-            } => format!(
-                "not found: `package.` must be followed by a library's name, and `{}` is neither this library's name nor that of a library that it declares as a dependency. For a child of this module, or a module that a `use` line of it brings, leave `package.` out",
-                written(first)
-            ),
-            WhyNot::NoSuchBeginning { first, .. } => format!(
-                "not found: `{}` is no child of the module that writes it and no module that a `use` line of it brings, and it is neither this library's name nor that of a library that it declares as a dependency",
-                written(first)
-            ),
-            WhyNot::AtTheTop {
-                first,
-                library: own,
-                came,
-                behind_package,
-            } => {
-                let whole = format!("{own}.{first}");
-                let (first, own) = (written(first), written(own));
-                match came {
-                    PathCame::Plain => format!(
-                        "`{first}` is a module at the top of the library `{own}`, and is not in scope here: a path's first name is read among this module's own `mod` children and what its `use` lines bring, and then among the libraries. From here it is `{}`",
-                        match behind_package {
-                            true => crate::names::written_behind_package(&whole),
-                            false => written(&whole),
-                        }
-                    ),
-                    PathCame::BehindPackage => format!(
-                        "`package.` must be followed by a library's name, and `{first}` is neither `{own}` nor a library that `{own}` declares as a dependency. The module `{first}` of `{own}` is written `{}`",
-                        crate::names::written_behind_package(&whole)
-                    ),
-                    PathCame::AsData => format!(
-                        "a path that is handed over as data begins at the libraries, and `{first}` is none that `{own}` may name: its own name, or a library that it declares as a dependency. The module `{first}` of `{own}` itself is `{}`",
-                        written(&whole)
-                    ),
-                }
-            }
-            WhyNot::NotUsable { why } => format!("is not a usable module — {why}"),
-            WhyNot::NeitherChildNorName {
-                parent,
-                child,
-                of_the_child,
-                of_the_parent,
-            } => {
-                let (parent, child) = (written(parent), written(child));
-                let no_child = match of_the_child {
-                    Some(why) => why.clone(),
-                    None => format!("`{parent}` has no such child"),
-                };
-                format!(
-                    "{no_child}; nor is `{child}` a name of module `{parent}`, which has no text: {of_the_parent}"
-                )
-            }
-            WhyNot::NoChildToGiveSyntax { parent, child } => format!(
-                "module `{}` has no child `{}`, and only a module has syntax to give",
-                written(parent),
-                written(child)
-            ),
-            WhyNot::NoPlugin { root } => format!(
-                "this import brings syntax, which only a plug-in's module exports, and no plug-in is registered for `{}` here",
-                written(root)
-            ),
-            WhyNot::Stopped { module, by, bottom } => {
-                let words = bottom.words();
-                let stopped = match by {
-                    StoppedBy::Errors => format!("has errors ({words})"),
-                    StoppedBy::ALimit => {
-                        format!("could not be checked, because a limit was met ({words})")
-                    }
-                    StoppedBy::ABug => {
-                        format!("could not be checked, because of a bug in antt ({words})")
-                    }
-                };
-                match *module == bottom.module {
-                    true => stopped,
-                    false => format!(
-                        "rests on module `{}`, which {stopped}",
-                        written(&bottom.module)
-                    ),
-                }
-            }
-            WhyNot::NoSuchName { name, .. } => format!(
-                "has no `{}` that can be named from here",
-                crate::names::shown(name)
-            ),
-            WhyNot::NotPassedOn { parent, .. } => format!(
-                "is private to `{}` and the modules below it, so `pub use` cannot pass it on",
-                written(parent)
-            ),
-            WhyNot::Cycle { words, .. }
-            | WhyNot::AtALimit { words, .. }
-            | WhyNot::InWords { words, .. } => words.clone(),
-        }
-    }
-
-    /// Whether the words finish a sentence that the module's name begins, "module `M` is private to …", and so can follow the name with no colon. Else they are a sentence by
-    /// themselves. (The sentence of a `use` line keeps its colon all the same: [`ImportRefused::finding`].)
-    pub fn goes_on(&self) -> bool {
-        match self {
-            WhyNot::Private { .. }
-            | WhyNot::NoSuchBeginning { .. }
-            | WhyNot::NotUsable { .. }
-            | WhyNot::NoSuchName { .. }
-            | WhyNot::NotPassedOn { .. } => true,
-            WhyNot::NoSuchChild { .. }
-            | WhyNot::AtTheTop { .. }
-            | WhyNot::NoChildToGiveSyntax { .. }
-            | WhyNot::NoPlugin { .. }
-            | WhyNot::Cycle { .. }
-            | WhyNot::AtALimit { .. } => false,
-            WhyNot::Stopped { module, by, bottom } => {
-                *by == StoppedBy::Errors && *module == bottom.module
-            }
-            // (it begins with the resolver's words, where it has them)
-            WhyNot::NeitherChildNorName { of_the_child, .. } => {
-                of_the_child.as_deref().is_some_and(begin_with_a_verb)
-            }
-            WhyNot::InWords { goes_on, .. } => *goes_on,
-        }
-    }
-
-    /// "module `M` is private to …", or "module `M`: import cycle: …" ([`WhyNot::goes_on`]).
-    pub fn said_of(&self, module: &str) -> String {
-        let join = if self.goes_on() { " " } else { ": " };
-        format!(
-            "module `{}`{join}{}",
-            crate::names::written(module),
-            self.words()
-        )
-    }
-
-    /// The whole path of the module that is meant, as far as antt knows it. Where the module is not there, it is the path that it would have.
-    pub fn module(&self) -> Option<String> {
-        match self {
-            WhyNot::AtTheTop { first, library, .. } => Some(format!("{library}.{first}")),
-            WhyNot::Private { parent, child, .. }
-            | WhyNot::NoSuchChild { parent, child, .. }
-            | WhyNot::NeitherChildNorName { parent, child, .. }
-            | WhyNot::NoChildToGiveSyntax { parent, child } => Some(format!("{parent}.{child}")),
-            WhyNot::Cycle { module, .. }
-            | WhyNot::AtALimit { module, .. }
-            | WhyNot::Stopped { module, .. }
-            | WhyNot::NoSuchName { module, .. }
-            | WhyNot::NotPassedOn { module, .. } => Some(module.clone()),
-            WhyNot::InWords { module, .. } => module.clone(),
-            WhyNot::NoSuchBeginning { .. } | WhyNot::NotUsable { .. } | WhyNot::NoPlugin { .. } => {
-                None
-            }
-        }
-    }
-
-    /// The limit of the run for want of which the module cannot be had, if that is the reason: antt met it on the way to the module, or it stopped the module or one that it rests on.
-    /// Nothing is then found wrong with any text.
-    pub fn limit(&self) -> Option<crate::elab::error::Limit> {
-        match self {
-            WhyNot::AtALimit { limit, .. } => Some(*limit),
-            WhyNot::Stopped {
-                by: StoppedBy::ALimit,
-                bottom,
-                ..
-            } => bottom.error().limit,
-            _ => None,
-        }
-    }
-
-    /// Whether a bug of antt's stopped the module, or one that it rests on.
-    pub fn is_a_bug_of_antts(&self) -> bool {
-        matches!(
-            self,
-            WhyNot::Stopped {
-                by: StoppedBy::ABug,
-                ..
-            }
-        )
-    }
-
-    /// The report's name for the kind of reason (s7 §7.2).
-    pub fn name(&self) -> &'static str {
-        match self {
-            WhyNot::Private { .. } => "private",
-            WhyNot::NoSuchChild { .. } => "no-such-child",
-            WhyNot::NoSuchBeginning { .. } => "no-such-beginning",
-            WhyNot::AtTheTop { .. } => "at-the-top",
-            WhyNot::NotUsable { .. } => "not-usable",
-            WhyNot::NeitherChildNorName { .. } => "neither-child-nor-name",
-            WhyNot::NoChildToGiveSyntax { .. } => "no-child-to-give-syntax",
-            WhyNot::NoPlugin { .. } => "no-plugin",
-            WhyNot::Cycle { .. } => "cycle",
-            WhyNot::AtALimit { .. } => "limit",
-            WhyNot::Stopped { .. } => "stopped",
-            WhyNot::NoSuchName { .. } => "no-such-name",
-            WhyNot::NotPassedOn { .. } => "not-passed-on",
-            WhyNot::InWords { .. } => "in-words",
-        }
-    }
-}
-
-/// [`Part::MayDo`]'s hint.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct MayDo {
-    /// one string of words and antt's syntax, as [`Part::ToDo`]'s
-    pub hint: String,
-    /// the definitions, by their whole names, that the hint advises to unfold, which a trial run can test
-    /// ([`Message::a_trial_bore_the_hint_out`]); none, if it advises something else
-    pub unfolds: Vec<String>,
-    /// the hint says of definitions that they do not unfold where the refusal was made, or goes by that (the one on `omega`'s proofs). It is taken out again where that is found not to bear on
-    /// the refusal, or where a note says the same ([`Message::drop_the_hints_on_unfolding`])
-    pub on_unfolding: bool,
-    /// this is `Clause::DoNotUnfold`'s hint on native operations, which can go alone ([`Message::drop_the_hint_on_native_operations`])
-    pub on_natives: bool,
-}
-
-// Parts are built in stack frames before they go into a list. A variant that needs more than a string is boxed.
-const _: () = assert!(size_of::<Part>() <= 4 * size_of::<usize>());
-// (what a message holds beside what was found lies behind one pointer)
-const _: () = assert!(size_of::<Message>() <= 4 * size_of::<usize>());
-
-impl Part {
-    /// [`antt_text::show::Term::shows_a_call_that_was_read`], of a term.
-    pub fn shows_a_call_that_was_read(&self) -> bool {
-        matches!(self, Part::Term(t) | Part::Clipped(t, _) if t.shows_a_call_that_was_read())
-    }
-
-    /// [`antt_text::show::Term::plain`], of a term: for whoever reads the print in the term's stead.
-    #[must_use]
-    pub fn plain(&self) -> Part {
-        match self {
-            Part::Term(t) if t.reads_otherwise_plainly() => Part::Term(t.plain().clone().into()),
-            Part::Clipped(t, most) if t.reads_otherwise_plainly() => {
-                Part::Clipped(t.plain().clone().into(), *most)
-            }
-            other => other.clone(),
-        }
-    }
-
-    /// For a note, under which no `use` line stands: [`Self::plain`], if the term supposes one.
-    #[must_use]
-    pub fn with_whole_paths(&self) -> Part {
-        match self {
-            Part::Term(t) | Part::Clipped(t, _) if t.supposes_a_line() => self.plain(),
-            other => other.clone(),
-        }
-    }
-
-    /// The text of this part in a note: [`Self::with_whole_paths`], spelled.
-    pub fn in_a_note(&self) -> String {
-        antt_syntax::part(&self.with_whole_paths()).into_owned()
-    }
-
-    /// This part as a reminder of at most `most` bytes: a term as a [`Part::Clipped`]; words that stand for a term which is not shown, cut here and now.
-    #[must_use]
-    pub fn clipped(self, most: u32) -> Part {
-        let cut = |text: &str| antt_syntax::clipped(text, most as usize);
-        match self {
-            Part::Term(term) => Part::Clipped(term, most),
-            Part::Words(text) => Part::Words(cut(&text).into()),
-            Part::Unsorted(text) => Part::Unsorted(cut(&text)),
-            other => other,
-        }
-    }
-
-    /// The term that this part quotes, unclipped. None of one that is clipped to less than a line: that only reminds of what was written, as in `cc`'s list of equations.
-    pub(crate) fn quoted_whole(&self) -> Option<Part> {
-        match self {
-            Part::Term(_) => Some(self.clone()),
-            Part::Clipped(term, most) if *most as usize > crate::report::BY_SHAPE.width => {
-                Some(Part::Term(term.clone()))
-            }
-            _ => None,
-        }
-    }
-
-    /// antt's own print of this part, for antt to look at ([`Print`]).
-    pub fn print(&self) -> Print {
-        Print(match self {
-            Part::Term(t) | Part::Clipped(t, _) if t.reads_otherwise_plainly() => {
-                antt_syntax::part(&self.plain()).into_owned()
-            }
-            _ => antt_syntax::part(self).into_owned(),
-        })
-    }
-}
-
-/// antt's own print of a part, for antt itself to look at: to measure it, to hold it against another print, to look into it.
-///
-/// It is no piece of a message. It has no `Display` and is no [`Parts`], and neither has a [`Part`] a `Display`: so a `format!` that is handed a term does not
-/// compile, and what a message quotes stays a part until the message is spelled ([`m!`](crate::m) keeps it). A term that was made into a string on the way is one that no front end can
-/// spell in its own syntax and no report can list. (This stops an accidental `format!`. A `String` is still a part, and
-/// a whole [`Message`] still has a `Display`.)
-///
-/// It is the PLAIN print ([`Part::plain`]). antt holds prints against each other, measures them and looks into them to choose its words, and
-/// what it chooses so must not hang on how a stuck eliminator is displayed. A part that stays a part until its message is spelled ([`antt_syntax::parts`]) shows the call.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Print(String);
-
-impl std::ops::Deref for Print {
-    type Target = str;
-    fn deref(&self) -> &str {
-        &self.0
-    }
-}
-
-impl Print {
-    /// The print as a string, for what holds strings and is no error's message: a note, a key of the report.
-    pub fn into_text(self) -> String {
-        self.0
-    }
-}
-
-/// What a tactic that looked for a call in vain says where the goal, as printed, shows a call that the term does not hold.
-pub const A_CALL_THAT_WAS_READ: &str = ". (A clause has fired here, so the recursive call that it left is really the function's eliminator. It is printed as the call, but this tactic does not see a call there. Give the lemma its arguments)";
-
-/// [`A_CALL_THAT_WAS_READ`] where every lemma has its arguments already.
-pub const A_CALL_THAT_WAS_READ_NO_ADVICE: &str = ". (A clause has fired here, so the recursive call that it left is really the function's eliminator. It is printed as the call, but this tactic does not see a call there)";
-
-/// A place in a text. antt prints it as a line and a column. A front end that handed antt an excerpt
-/// of a larger file can map the range ([`Place::at`]) back and print the place in that file.
-///
-/// Or the place of what a host built, which stands in no text: a ticket ([`crate::names::NameTable::place`]). antt invents no line and column
-/// for it. The host knows it by its own handle ([`crate::session::ModuleReport::placed`] of [`Place::at`]), and prints it in its own way
-/// ([`antt_syntax::message_placing`]).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Place {
-    at: Span,
-    /// the line of the range's start, counted from 1; 0 for a ticket
-    line: u32,
-    /// its column, counted from 1 in code points
-    column: u32,
-}
-
-impl Place {
-    /// The place `at`, a range of `src` on character boundaries, or a ticket; `lines` is `src`'s map.
-    pub fn new(src: &str, lines: &LineMap, at: Span) -> Place {
-        let (line, column) = match at.placed() {
-            crate::span::Placed::Ticket(_) => (0, 0),
-            _ => lines.line_col(src, at.start),
-        };
-        Place {
-            at,
-            line: line as u32,
-            column: column as u32,
-        }
-    }
-
-    /// Where `token` stands.
-    pub(crate) fn of(token: &crate::token::Token) -> Place {
-        Place {
-            at: token.span,
-            line: token.line + 1,
-            column: token.col + 1,
-        }
-    }
-
-    /// The range, in bytes of the text.
-    pub fn at(&self) -> Span {
-        self.at
-    }
-
-    /// The range `at` of `src`, which antt writes `3:1–3:20`: two places with a dash between. The first has the whole range; the second
-    /// is empty and stands at the range's end, one past its last character.
-    /// A ticket is one place.
-    pub fn range(src: &str, lines: &LineMap, at: Span) -> Parts {
-        if let crate::span::Placed::Ticket(_) = at.placed() {
-            return crate::m![Place::new(src, lines, at)];
-        }
-        let end = Span {
-            start: at.end,
-            end: at.end,
-        };
-        crate::m![Place::new(src, lines, at), "–", Place::new(src, lines, end)]
-    }
-}
-
-impl Part {
-    /// This part, a term that is shown because it did not pass its check, with nothing left out that the surface language can write
-    /// (`antt_text::show::Term::in_full_with_whole_operators_kept`).
-    #[must_use]
-    pub fn of_a_term_that_failed_its_check(self) -> Part {
-        match self {
-            Part::Term(term) => Part::Term(term.in_full_with_whole_operators_kept().into()),
-            other => other,
-        }
-    }
-
-    /// This part, if it is a term, with nothing left out that the surface language can write (`antt_text::show::Term::with_every_implicit_written`).
-    #[must_use]
-    pub fn with_every_implicit_written(self) -> Part {
-        match self {
-            Part::Term(term) => Part::Term(term.with_every_implicit_written().into()),
-            other => other,
-        }
-    }
-
-    /// [`Self::with_every_implicit_written`], and with no fold (`antt_text::show::Term::with_no_fold`).
-    #[must_use]
-    pub(crate) fn in_full(self) -> Part {
-        match self {
-            Part::Term(term) => {
-                Part::Term(term.with_every_implicit_written().with_no_fold().into())
-            }
-            other => other,
-        }
-    }
-
-    /// The net under the rules by which a print leaves something out. `one` and
-    /// `other` are held against each other in one message, and `alike` says whether two prints fail to show the difference that the
-    /// message is about. If the two are alike as they are, and are not alike in full, they are replaced by those fuller prints: so two
-    /// constructors of one spelling come out behind their types. If a rule has a hole, the reader gets a longer message in place of two
-    /// texts that read alike. The net does not reach what an exception leaves out: a full print leaves
-    /// that out as well, since the surface language cannot write it.
-    pub fn tell_apart(one: &mut Part, other: &mut Part, alike: impl Fn(&Part, &Part) -> bool) {
-        if !alike(one, other) {
-            return;
-        }
-        let full = [&*one, &*other].map(|part| part.clone().in_full());
-        if !alike(&full[0], &full[1]) {
-            [*one, *other] = full;
-        }
-    }
-}
-
-impl From<String> for Part {
-    fn from(unsorted: String) -> Part {
-        Part::Unsorted(unsorted)
-    }
-}
-
-impl From<antt_text::show::Term> for Part {
-    fn from(term: antt_text::show::Term) -> Part {
-        Part::Term(term.into())
-    }
-}
-
-impl From<Place> for Part {
-    fn from(place: Place) -> Part {
-        Part::Place(place)
-    }
-}
-
-/// A run of parts: what [`m!`](crate::m) makes.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct Parts(Vec<Part>);
-
-impl Parts {
-    pub fn as_slice(&self) -> &[Part] {
-        &self.0
-    }
-
-    /// [`Message::spell_the_imports`], of these parts.
-    pub(crate) fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s OwnScope) {
-        use crate::matter::Datum;
-        for part in &mut self.0 {
-            match part {
-                Part::Import(import) => import.spell_the_imports(scope),
-                Part::ImportRefused(refused) => refused.spell_the_imports(scope),
-                Part::NotHad(not_had) => not_had.why.spell_for(scope),
-                _ => {}
-            }
-        }
-    }
-
-    pub fn push(&mut self, more: impl Into<Parts>) {
-        self.0.extend(more.into().0);
-    }
-
-    /// Whether these print as nothing: there is no part, or each is an empty string.
-    pub fn is_empty(&self) -> bool {
-        self.0.iter().all(|part| match part {
-            Part::Words(text) => text.is_empty(),
-            Part::AsPrinted(text) | Part::Unsorted(text) | Part::ToDo(text) => text.is_empty(),
-            Part::MayDo(may) => may.hint.is_empty(),
-            Part::Term(_)
-            | Part::Clipped(..)
-            | Part::Place(_)
-            | Part::Import(_)
-            | Part::ImportRefused(_)
-            | Part::NotHad(_)
-            | Part::Notion(_) => false,
-        })
-    }
-
-    /// `items` with `between` between each two: what `join` is for strings.
-    pub fn joined(items: impl IntoIterator<Item = Parts>, between: &str) -> Parts {
-        let mut all = Parts::default();
-        for (k, item) in items.into_iter().enumerate() {
-            if k > 0 {
-                all.push(between);
-            }
-            all.push(item);
-        }
-        all
-    }
-
-    /// These, with each run of strings not yet split made one string, and empty ones left out: for a comparison of what two runs of parts say, to which it is nothing where one
-    /// such string ends and the next begins. No other class of part is joined.
-    pub(crate) fn with_strings_joined(&self) -> Parts {
-        let mut joined: Vec<Part> = Vec::new();
-        for part in &self.0 {
-            match (joined.last_mut(), part) {
-                (_, Part::Unsorted(more)) if more.is_empty() => {}
-                (Some(Part::Unsorted(text)), Part::Unsorted(more)) => text.push_str(more),
-                _ => joined.push(part.clone()),
-            }
-        }
-        Parts(joined)
-    }
-
-    /// These without `prefix`, if the first of them is a string not yet split, or one that gives a hint, that begins with it. It looks at
-    /// the first part alone. So unlike a string's `strip_prefix` it gives `None` for an empty run and for one that begins with a term or a
-    /// place, whatever `prefix` is.
-    pub(crate) fn strip_prefix(&self, prefix: &str) -> Option<Parts> {
-        let (first, rest) = self.0.split_first()?;
-        let first = match first {
-            Part::Unsorted(first) => Part::Unsorted(first.strip_prefix(prefix)?.to_string()),
-            Part::ToDo(first) => Part::ToDo(first.strip_prefix(prefix)?.to_string()),
-            Part::MayDo(may) => Part::MayDo(Box::new(MayDo {
-                hint: may.hint.strip_prefix(prefix)?.to_string(),
-                unfolds: may.unfolds.clone(),
-                on_unfolding: may.on_unfolding,
-                on_natives: may.on_natives,
-            })),
-            _ => return None,
-        };
-        let mut left = Parts::from(first);
-        left.0.extend_from_slice(rest);
-        Some(left)
-    }
-}
-
-impl From<Part> for Parts {
-    fn from(part: Part) -> Parts {
-        Parts(vec![part])
-    }
-}
-
-impl From<Place> for Parts {
-    fn from(place: Place) -> Parts {
-        Part::Place(place).into()
-    }
-}
-
-impl From<&Part> for Parts {
-    fn from(part: &Part) -> Parts {
-        part.clone().into()
-    }
-}
-
-impl From<&Parts> for Parts {
-    fn from(parts: &Parts) -> Parts {
-        parts.clone()
-    }
-}
-
-impl From<String> for Parts {
-    fn from(unsorted: String) -> Parts {
-        Part::Unsorted(unsorted).into()
-    }
-}
-
-impl From<&str> for Parts {
-    fn from(unsorted: &str) -> Parts {
-        unsorted.to_string().into()
-    }
-}
-
-/// What stands between one piece of advice and the next ([`Message::advise`]).
-pub(crate) fn then() -> Part {
-    words(antt_syntax::THEN)
-}
-
-/// `text` as words: for English made at run time, and for a front end's own message.
-pub fn words(text: impl Into<std::borrow::Cow<'static, str>>) -> Part {
-    Part::Words(text.into())
-}
-
-/// The pieces given, in order, as [`Parts`](crate::message::Parts): what `format!` is for a string. A piece
-/// is a part, a reference to one, a run of parts, or a string, which is not yet split into parts.
-#[macro_export]
-macro_rules! m {
-    ($($piece:expr),+ $(,)?) => {{
-        let mut parts = $crate::message::Parts::default();
-        $(parts.push($piece);)+
-        parts
-    }};
-}
-
-/// A limit of the run that whoever runs antt may set. The limit's own sentence calls it by its name, "the step limit" or "the memory
-/// limit", and names no flag: how it is set is for the program that runs antt to say.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum RunLimit {
-    Steps,
-    Memory,
-}
-
-impl RunLimit {
-    pub const ALL: [RunLimit; 2] = [RunLimit::Steps, RunLimit::Memory];
-}
-
-/// What an error says: what was found and, apart from it, what to write instead;
-/// and which limits of the run it speaks of raising. A host's own refusal may hold the host's name for
-/// it as well ([`Message::hosts`]).
-#[derive(Clone, Debug, Default)]
-pub struct Message {
-    found: Parts,
-    /// (boxed to keep every error that holds a message small)
-    more: Option<Box<More>>,
-}
-
-/// Two messages are equal if they say the same. The host's handle says nothing: antt "never compares, orders or hashes one" ([`Handle`]), so a refusal is the same
-/// refusal with a handle, with another, and with none. It follows that a message which holds nothing beside what was found is the same whether it has an empty box or no box.
-impl PartialEq for Message {
-    fn eq(&self, other: &Message) -> bool {
-        let nothing = More::default();
-        let [mine, theirs] = [self, other].map(|m| m.more.as_deref().unwrap_or(&nothing));
-        // (each field is named, so that one which is added later has to be looked at here)
-        let More {
-            plainly,
-            advice,
-            perhaps,
-            raising,
-            host: _,
-            typed: _,
-        } = mine;
-        self.found == other.found
-            && *plainly == theirs.plainly
-            && *advice == theirs.advice
-            && *perhaps == theirs.perhaps
-            && *raising == theirs.raising
-    }
-}
-
-impl Eq for Message {}
-
-/// What a message holds beside what was found. (It has no equality of its own: [`Message`]'s leaves the handle out.)
-#[derive(Clone, Debug, Default)]
-struct More {
-    /// the strings among the parts that were made of prints in which eliminators are shown as calls, each with what it reads with none shown
-    /// ([`Message::plain`]); an empty reading: the string is left out
-    plainly: Vec<(String, String)>,
-    advice: Option<Parts>,
-    /// [`Message::advice_may_not_bear`]
-    perhaps: bool,
-    /// [`Message::raising`], by [`RunLimit::ALL`]'s order
-    raising: [bool; 2],
-    /// [`Message::hosts`]
-    host: Option<Handle>,
-    typed: Typed,
-}
-
-/// How many LOOKS [`Message::audit`] has taken in this process (one for each spelling of a message that it holds to its matter: a message that is spelled thrice counts
-/// thrice), and how many of those at a message with something added: so that its silence can be told from its not having looked.
-pub(crate) static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-pub(crate) static LOOKS_WITH_AN_ADDITION: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
-
-/// Whether [`Message::audit`] looks: only with debug assertions, as for antt's other audits (`evacuate.rs`). It is a check of
-/// antt's own conversion and not of a text, and it words each message that it looks at a second time: no release build pays for it, and none can panic by it.
-/// Four more audits go by it: `ElabError::audit`, `ElabError::of_checked`, `Legend::of_checked` and `Legend::into_reason` (docs/elaborator/messages-as-data.md, section 7).
-/// Each panics where two things that should be equal are not.
-pub(crate) const AUDITED: bool = cfg!(debug_assertions);
-
-/// One line for a look of one of the audits, at the end of the file that `ANTT_AUDIT_MATTER_LOG` names, if it names one: so that an audit's reach is a count. The line goes out by one
-/// write, since many test processes write to one file.
-pub(crate) fn note_an_audit(line: std::fmt::Arguments<'_>) {
-    if let Some(log) = std::env::var_os("ANTT_AUDIT_MATTER_LOG")
-        && let Ok(mut log) = std::fs::OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(log)
-    {
-        use std::io::Write;
-        let _ = log.write_all(format!("{line}\n").as_bytes());
-    }
-}
-
-/// [`Message::matter`], and whether the message was changed after it was made of that.
-///
-/// It counts for nothing in `==`: two messages are equal if they say the same, whichever code made them ([`Message`]'s own `==` leaves it out). And of its inside it shows
-/// nothing in `{:?}`, which prints `typed: _`: `report::metavariables_shown_within` reads an error's `Debug` form for what its WORDS show.
-#[derive(Clone, Default)]
-struct Typed {
-    matter: Option<crate::matter::Matter>,
-    /// what was done to the message since, as data, in order
-    added: Vec<crate::matter::Added>,
-    /// what was done to it that `added` does not hold: by which calls, in order
-    touched: Vec<Door>,
-}
-
-/// A call that changes a finished message in a way that is not (yet) data. (The list changes as such calls become data.) `ATrialBoreTheHintOut` and `DropTheHintsOnUnfolding` never reach
-/// [`Message::changed_by`]: their callers always note the change as data ([`Message::adding`]). `AddComputed` reaches it only where the clause could not be noted.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[non_exhaustive]
-pub enum Door {
-    Prepend,
-    Append,
-    Advise,
-    AddAside,
-    AddAsPrinted,
-    AddComputed,
-    HintBeforeTheOthers,
-    ReadsPlainly,
-    SpeaksOfRaising,
-    /// a hint was borne out by a trial: what may help became what to do
-    ATrialBoreTheHintOut,
-    /// hints were taken out again
-    DropTheHintsOnUnfolding,
-    /// a term gave way to the same term computed
-    ShowInstead,
-    /// the plain reading: the words show no call, the matter's terms may
-    Plain,
-    /// the message without what it advises, which the matter still holds
-    WithoutTheAdvice,
-}
-
-impl Door {
-    /// Whether what it does only ADDS to what the message said. The others take something back or say it otherwise.
-    fn only_adds(self) -> bool {
-        !matches!(
-            self,
-            Door::ATrialBoreTheHintOut
-                | Door::ShowInstead
-                | Door::DropTheHintsOnUnfolding
-                | Door::Plain
-                | Door::WithoutTheAdvice
-        )
-    }
-}
-
-/// How a message's words stand to its matter ([`Message::since`]).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Since {
-    /// The words are what the matter and [`Message::added`] say, and no more. An entry of `added` can take something of the matter back
-    /// ([`crate::matter::Added::HintsOnUnfoldingDropped`]), so the two are read together.
-    Whole,
-    /// Words were added that are not data: the matter is true, and is not all.
-    SaysMore,
-    /// Something that the matter holds was taken back or is said otherwise, and no entry of [`Message::added`] says so: the words go before the matter.
-    SaysOther,
-}
-
-impl std::fmt::Debug for Typed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("_")
-    }
-}
-
-impl From<Parts> for Message {
-    fn from(found: Parts) -> Message {
-        Message {
-            found,
-            ..Message::default()
-        }
-    }
-}
-
-impl From<Part> for Message {
-    fn from(found: Part) -> Message {
-        Parts::from(found).into()
-    }
-}
-
-impl From<String> for Message {
-    fn from(unsorted: String) -> Message {
-        Parts::from(unsorted).into()
-    }
-}
-
-impl From<&str> for Message {
-    fn from(unsorted: &str) -> Message {
-        Parts::from(unsorted).into()
-    }
-}
-
-/// The message in antt's syntax ([`antt_syntax::message`]), for a reader that wants one string of it; for
-/// what was found alone, [`Message::finding`]. A front end with a syntax of its own spells the parts
-/// instead.
-impl std::fmt::Display for Message {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // (`pad`, as for a `str`: a width or a precision in the format string counts)
-        f.pad(&antt_syntax::message(self))
-    }
-}
-
-impl From<Message> for String {
-    fn from(message: Message) -> String {
-        antt_syntax::message(&message)
-    }
-}
-
-impl Message {
-    /// The message as it reads where no eliminator is shown as a call: each of its terms [`Part::plain`], and each string that was made of
-    /// shown prints replaced by its plain reading ([`Message::reads_plainly`]). (A string that was made of a part's print, [`Part::print`], is plain
-    /// already.) For holding two messages against each other by what they are about, and for a note that quotes a refusal and may stay with what is
-    /// saved.
-    #[must_use]
-    pub fn plain(&self) -> Message {
-        let none = Vec::new();
-        let plainly = self.more.as_ref().map_or(&none, |more| &more.plainly);
-        // (Two strings of one message may read alike as shown, two empty ones above all: their plain readings are taken in the order in which they were given, which is
-        // the order in which the strings stand.)
-        let taken = std::cell::RefCell::new(vec![false; plainly.len()]);
-        let reading_of = |text: &String| {
-            let mut taken = taken.borrow_mut();
-            let k = (0..plainly.len()).find(|k| !taken[*k] && plainly[*k].0 == *text)?;
-            taken[k] = true;
-            Some(&plainly[k])
-        };
-        let plain = |parts: &Parts| {
-            Parts(
-                (parts.0.iter())
-                    .filter_map(|part| match part {
-                        Part::AsPrinted(text) | Part::Unsorted(text) => {
-                            match (reading_of(text), part) {
-                                (None, _) => Some(part.clone()),
-                                (Some((_, plain)), _) if plain.is_empty() => None,
-                                (Some((_, plain)), Part::AsPrinted(_)) => {
-                                    Some(Part::AsPrinted(plain.clone()))
-                                }
-                                (Some((_, plain)), _) => Some(Part::Unsorted(plain.clone())),
-                            }
-                        }
-                        Part::ToDo(text) if reading_of(text).is_some_and(|it| it.1.is_empty()) => {
-                            None
-                        }
-                        part => Some(part.plain()),
-                    })
-                    .collect(),
-            )
-        };
-        let mut message = self.clone();
-        message.found = plain(&self.found);
-        if let Some(more) = &mut message.more {
-            more.plainly.clear();
-            if let Some(advice) = &mut more.advice {
-                *advice = plain(advice);
-            }
-        }
-        // (a message that shows no call reads plainly as it reads: nothing has changed, and nothing is marked)
-        if message != *self {
-            message.touch(Door::Plain);
-        }
-        message
-    }
-
-    /// A trial run with the definitions `unfolded` added to the `unfolding` line was refused no more. A hint of this message that advises to
-    /// unfold all of those, and perhaps others, is borne out: to follow it is to do what the run did, or more. It becomes a [`Part::ToDo`]. Any other hint stays as it is:
-    /// one that names too few, since to follow it is not what was tried, and one on something else, since the run showed nothing of it.
-    /// Printed as one string the message reads as before: only the order of its lines changes.
-    pub(crate) fn a_trial_bore_the_hint_out(&mut self, unfolded: &[&str]) {
-        let mut changed = false;
-        for part in &mut self.found.0 {
-            if let Part::MayDo(may) = part
-                && !unfolded.is_empty()
-                && (unfolded.iter()).all(|tried| may.unfolds.iter().any(|named| named == tried))
-            {
-                *part = Part::ToDo(std::mem::take(&mut may.hint));
-                changed = true;
-            }
-        }
-        // (a call that changes nothing marks nothing: else every message that passes here would say that it holds more than its matter)
-        if changed {
-            self.touch(Door::ATrialBoreTheHintOut);
-        }
-    }
-
-    /// Whether its own advice speaks of an `unfolding` line.
-    pub(crate) fn advises_an_unfolding_line(&self) -> bool {
-        let advice = self.advice().filter(|_| !self.advice_may_not_bear());
-        (advice.into_iter().flatten()).any(|part| antt_syntax::part(part).contains("`unfolding"))
-    }
-
-    /// The definitions, by their whole names and each once, that this message's hints advise to unfold ([`MayDo::unfolds`]).
-    pub(crate) fn advised_to_unfold(&self) -> Vec<&str> {
-        let mut named: Vec<&str> = Vec::new();
-        for part in &self.found.0 {
-            if let Part::MayDo(may) = part {
-                for name in &may.unfolds {
-                    if !named.contains(&&**name) {
-                        named.push(name);
-                    }
-                }
-            }
-        }
-        named
-    }
-
-    /// Puts `hint` into what was found, before the first hint that stands there, or at the end.
-    pub(crate) fn hint_before_the_others(&mut self, hint: Parts) {
-        if !hint.0.is_empty() {
-            self.touch(Door::HintBeforeTheOthers);
-        }
-        let is_a_hint = |part: &Part| matches!(part, Part::ToDo(_) | Part::MayDo(_));
-        let at = (self.found.0.iter().position(is_a_hint)).unwrap_or(self.found.0.len());
-        self.found.0.splice(at..at, hint.0);
-    }
-
-    /// Takes out each hint that says of definitions that they do not unfold here ([`MayDo::on_unfolding`]).
-    pub(crate) fn drop_the_hints_on_unfolding(&mut self) {
-        self.drop_the_hints(|may| may.on_unfolding);
-    }
-
-    /// Takes out only the hint that native operations do not unfold here ([`MayDo::on_natives`]).
-    pub(crate) fn drop_the_hint_on_native_operations(&mut self) {
-        self.drop_the_hints(|may| may.on_natives);
-    }
-
-    fn drop_the_hints(&mut self, which: fn(&MayDo) -> bool) {
-        let goes = |part: &Part| matches!(part, Part::MayDo(may) if which(may));
-        if !self.found.0.iter().any(goes) {
-            return;
-        }
-        for part in std::mem::take(&mut self.found.0) {
-            if !goes(&part) {
-                self.found.0.push(part);
-            } else if let Some(Part::Unsorted(before)) = self.found.0.last_mut()
-                && matches!(&part, Part::MayDo(may) if !may.hint.starts_with(" — "))
-                && before.ends_with("; ")
-            {
-                // (a hint with no dash of its own was led by a semicolon, which goes with it)
-                before.truncate(before.len() - "; ".len());
-                (self.found.0).pop_if(|it| matches!(it, Part::Unsorted(it) if it.is_empty()));
-            }
-        }
-        self.touch(Door::DropTheHintsOnUnfolding);
-    }
-
-    /// The part `shown`, a string of this message, was made of prints in which eliminators are shown as calls. With none shown it reads
-    /// `plain`; empty: it is not there.
-    pub(crate) fn reads_plainly(&mut self, shown: String, plain: String) {
-        self.touch(Door::ReadsPlainly);
-        self.more
-            .get_or_insert_default()
-            .plainly
-            .push((shown, plain));
-    }
-
-    /// [`Message::of`]'s message: what [`crate::matter::Wording::done`] gave, and the matter that it was made of.
-    /// `plainly`, `raising`: what a message that the matter holds has brought ([`crate::matter::Wording::held`]); in `raising` also what the wording itself has noted
-    /// ([`crate::matter::Wording::speaks_of_raising`]).
-    pub(crate) fn worded(
-        (found, advice, perhaps): (Vec<Part>, Option<Vec<Part>>, bool),
-        (plainly, raising): (Vec<(String, String)>, [bool; 2]),
-        matter: crate::matter::Matter,
-    ) -> Message {
-        Message {
-            found: Parts(found),
-            more: Some(Box::new(More {
-                plainly,
-                raising,
-                advice: advice.map(Parts),
-                perhaps,
-                typed: Typed {
-                    matter: Some(matter),
-                    added: Vec::new(),
-                    touched: Vec::new(),
-                },
-                ..More::default()
-            })),
-        }
-    }
-
-    /// [`crate::elab::error::ElabError::in_the_call_of`].
-    pub(crate) fn in_the_call_of(&mut self, tactic: impl FnOnce() -> crate::matter::NamedItem) {
-        if let Some(more) = &mut self.more
-            && let Some(crate::matter::Matter::ByATactic(by)) = &mut more.typed.matter
-        {
-            by.in_the_call_of(tactic);
-        }
-    }
-
-    /// What the message says, as data: what was found, where it was found. `None`: the code that made the message is not converted yet (`crate::matter`); or the message is
-    /// the one that a [`Bottom`] holds; or it is held by a finding with its words alone ([`crate::matter::HeldMessage`]); or a place in `elab/shows/matches_sem` tells the error as antt's own fault. Later code may have added to the words, or taken
-    /// something back: [`Message::added`] has what of that is data, and is read with the matter; [`Message::since`] tells whether that is all.
-    pub fn matter(&self) -> Option<&crate::matter::Matter> {
-        self.more.as_ref()?.typed.matter.as_ref()
-    }
-
-    /// [`Parts::with_strings_joined`] of what was found and of the advice. A message in which some string has a plain reading is given as it is: [`Message::plain`] knows such a
-    /// string again as a WHOLE part, so there it does matter where a string ends.
-    pub(crate) fn with_strings_joined(&self) -> Message {
-        let mut message = self.clone();
-        if (message.more.as_ref()).is_some_and(|more| !more.plainly.is_empty()) {
-            return message;
-        }
-        message.found = message.found.with_strings_joined();
-        if let Some(more) = &mut message.more
-            && let Some(advice) = &mut more.advice
-        {
-            *advice = advice.with_strings_joined();
-        }
-        message
-    }
-
-    /// Takes the matter away, with what was noted of it since: for a message that is held and whose matter
-    /// holds a message in its turn ([`crate::matter::HeldMessage`]). The words stay.
-    pub(crate) fn forget_its_matter(&mut self) {
-        if let Some(more) = &mut self.more {
-            more.typed = Typed::default();
-        }
-    }
-
-    /// How the words stand to the matter now. (Of a message with no matter: [`Since::Whole`], of nothing.)
-    pub fn since(&self) -> Since {
-        let doors = self.changed_by();
-        match (doors.is_empty(), doors.iter().all(|door| door.only_adds())) {
-            (true, _) => Since::Whole,
-            (false, true) => Since::SaysMore,
-            (false, false) => Since::SaysOther,
-        }
-    }
-
-    /// The calls that have changed the message since it was made of its matter, in ways that are not data, in order.
-    pub fn changed_by(&self) -> &[Door] {
-        (self.more.as_ref())
-            .filter(|more| more.typed.matter.is_some())
-            .map_or(&[], |more| &more.typed.touched)
-    }
-
-    /// What was done to the message after it was made of its matter, as data, in order.
-    pub fn added(&self) -> &[crate::matter::Added] {
-        (self.more.as_ref()).map_or(&[], |more| &more.typed.added)
-    }
-
-    /// Each entry of [`Message::added`], for code that has come to know more of a datum in it THAT NO WORD IS MADE OF: the audit replays the entries, and holds the words to them.
-    pub(crate) fn each_added(&mut self, anew: &mut dyn FnMut(&mut crate::matter::Added)) {
-        if let Some(more) = &mut self.more {
-            more.typed.added.iter_mut().for_each(anew);
-        }
-    }
-
-    /// A line of antt's own print after what was found. It rests on reads that no record lists, so a note that quotes the refusal leaves it out.
-    pub(crate) fn add_a_line(&mut self, line: String) {
-        self.append(Part::AsPrinted(line.clone()));
-        self.reads_plainly(line, String::new());
-    }
-
-    /// [`Self::add_a_line`] of a remark, which begins with a dash and stands before any further line.
-    pub(crate) fn add_a_remark(&mut self, remark: String) {
-        let begins_a_line = |part: &Part| matches!(part, Part::AsPrinted(text) | Part::Unsorted(text) if text.starts_with('\n'));
-        let at = (self.found.0.iter().position(begins_a_line)).unwrap_or(self.found.0.len());
-        self.found.0.insert(at, Part::AsPrinted(remark.clone()));
-        self.reads_plainly(remark, String::new());
-    }
-
-    /// [`Self::add_a_line`] of a clause (no end punctuation) that goes before what was found.
-    pub(crate) fn lead_with(&mut self, clause: String) {
-        let follows = crate::report::begins_with_a_clause(&self.finding());
-        let clause = format!("{clause}{} ", if follows { ';' } else { ':' });
-        self.begin_as_printed(clause, String::new());
-    }
-
-    /// Does `change`, and notes it as `added`, so that its calls do not count as unseen changes. Where `change` changed nothing, nothing is noted; where `added` gives `None`,
-    /// what was done cannot be said as data, and the message stays marked. On a message that an earlier change has marked the addition is noted all the same: it is true, and the mark
-    /// stays. (Of a message with no matter nothing is noted.)
-    pub(crate) fn adding<T>(
-        &mut self,
-        added: impl FnOnce() -> Option<crate::matter::Added>,
-        change: impl FnOnce(&mut Message) -> T,
-    ) -> T {
-        let before = (self.more.as_ref())
-            .filter(|more| more.typed.matter.is_some())
-            .map(|more| more.typed.touched.len());
-        let done = change(self);
-        if let (Some(more), Some(before)) = (&mut self.more, before)
-            && more.typed.touched.len() > before
-            && let Some(added) = added()
-        {
-            // (an addition after an unseen change cannot be replayed in its place: the message is marked already, and stays so)
-            more.typed.touched.truncate(before);
-            more.typed.added.push(added);
-        }
-        done
-    }
-
-    /// Every call that changes a finished message says so by this. A call that can turn out to change nothing (nothing was given; there was no hint to take out; the plain reading
-    /// is the reading) says so only where it has changed something. `advise`, `reads_plainly`, `add_as_printed` and `add_computed` always change something.
-    fn touch(&mut self, by: Door) {
-        if let Some(more) = &mut self.more
-            && more.typed.matter.is_some()
-        {
-            more.typed.touched.push(by);
-        }
-    }
-
-    /// For a test of the audit: changes the words as no call of this file does, without [`Self::touch`].
-    #[cfg(test)]
-    pub(crate) fn change_unseen(&mut self) {
-        self.found.push("!");
-    }
-
-    /// Where [`AUDITED`], wherever a whole message is spelled (`antt_syntax::message_spelling`; not [`Message::finding`]): a message that was made of a matter, and changed since only in ways that are data ([`Message::added`]), is made again
-    /// of the matter and of those, and the two must be EQUAL: parts, plain readings, advice, whether it may not bear, the limits spoken of.
-    ///
-    /// WHAT IT CATCHES: a call that changes a message and does not say so; words that are not repeatable; an addition whose replay differs from what was done.
-    /// WHAT IT CANNOT: A WRONG FIELD. The words are held to the very value that they were made of. That a field is right is held where it shows in the words, by old words
-    /// against new ([`crate::elab::error::ElabError::of_checked`]); and for a field that no word shows, by a test of that variant alone.
-    pub(crate) fn audit(&self) {
-        if !AUDITED {
-            return;
-        }
-        let Some(more) = &self.more else { return };
-        let Some(matter) = &more.typed.matter else {
-            return;
-        };
-        if !more.typed.touched.is_empty() {
-            // (passed over, and counted: so that the share of such messages is a figure)
-            note_an_audit(format_args!(
-                "{} PASSED-OVER {:?}",
-                matter.code(),
-                more.typed.touched
-            ));
-            return;
-        }
-        LOOKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        LOOKS_WITH_AN_ADDITION.fetch_add(
-            usize::from(!more.typed.added.is_empty()),
-            std::sync::atomic::Ordering::Relaxed,
-        );
-        // (which variants were looked at, and with how much added: one line for each look, for whoever measures how far a set of texts reaches)
-        note_an_audit(format_args!(
-            "{} +{}",
-            matter.code(),
-            more.typed.added.len()
-        ));
-        let mut again = Message::of(matter.clone());
-        for added in &more.typed.added {
-            added.apply(&mut again);
-        }
-        assert_eq!(
-            *self,
-            again,
-            "a message says other than its matter, {}",
-            matter.code()
-        );
-    }
-
-    /// What was found.
-    pub fn found(&self) -> &[Part] {
-        self.found.as_slice()
-    }
-
-    /// The strings among the parts that read otherwise plainly, each with that reading ([`Message::reads_plainly`]).
-    pub(crate) fn plain_readings(&self) -> &[(String, String)] {
-        self.more.as_ref().map_or(&[], |more| &more.plainly)
-    }
-
-    /// What to write instead, if the error advises anything.
-    pub fn advice(&self) -> Option<&[Part]> {
-        let advice = self.more.as_ref()?.advice.as_ref()?;
-        Some(advice.as_slice())
-    }
-
-    /// The advice may not bear on what was found ([`Message::advise_perhaps`]). In lines it then comes after what is known, as a [`Part::MayDo`] does.
-    pub(crate) fn advice_may_not_bear(&self) -> bool {
-        self.more.as_ref().is_some_and(|more| more.perhaps)
-    }
-
-    /// The limits of the run that the message speaks of raising. The `antt` command names its flag for each after the message
-    /// ([`antt_syntax::the_commands_flags`]). Another program that runs antt says how its user sets them, or nothing.
-    pub fn raising(&self) -> impl Iterator<Item = RunLimit> + '_ {
-        let raising = self.more.as_ref().map_or([false; 2], |more| more.raising);
-        (RunLimit::ALL.into_iter().zip(raising))
-            .filter_map(|(limit, spoken_of)| spoken_of.then_some(limit))
-    }
-
-    /// Notes that the message speaks of raising `limit`.
-    pub fn speaks_of_raising(&mut self, limit: RunLimit) {
-        if !self.raising().any(|spoken_of| spoken_of == limit) {
-            self.touch(Door::SpeaksOfRaising);
-        }
-        self.more.get_or_insert_default().raising[limit as usize] = true;
-    }
-
-    /// The host's own name for this refusal, if the host gave it one ([`Message::of_the_hosts`]): whatever the host knows of the refusal that its words do not say as data, an
-    /// error code, the thing that it is about. antt stores the handle and hands it back with the message, wherever the message goes whole, and does nothing else with it: no
-    /// word, verdict, key or record hangs on it, and two messages that differ in it alone are equal. An error that has one is not kept in the cache, nor handed from one
-    /// process to another, so the handle need mean something in this run only.
-    pub fn hosts(&self) -> Option<Handle> {
-        self.more.as_ref()?.host
-    }
-
-    /// From here on the message is known to its host as `handle` ([`Message::hosts`]), whatever it was known as before. A plug-in gives the handle with its refusal
-    /// ([`crate::plugin::Refusal::with`]).
-    pub fn of_the_hosts(&mut self, handle: Handle) {
-        self.more.get_or_insert_default().host = Some(handle);
-    }
-
-    /// Puts `parts` before what was found.
-    pub fn prepend(&mut self, parts: impl Into<Parts>) {
-        let parts = parts.into();
-        if !parts.0.is_empty() {
-            self.touch(Door::Prepend);
-        }
-        self.found.0.splice(0..0, parts.0);
-    }
-
-    /// Puts before what was found a clause about antt's own print of two terms (`report::where_they_differ`). `shown`: the clause made of the two prints as the sentence shows them;
-    /// `plain`: made of the plain prints, which is what the message reads plainly ([`Message::plain`]). Where both are empty, nothing is done.
-    pub(crate) fn begin_as_printed(&mut self, shown: String, plain: String) {
-        if shown != plain {
-            self.reads_plainly(shown.clone(), plain);
-            self.prepend(Part::AsPrinted(shown));
-        } else if !shown.is_empty() {
-            self.prepend(Part::AsPrinted(shown));
-        }
-    }
-
-    /// Puts `shown`, a clause as for [`Self::begin_as_printed`], in the place of the one that what was found begins with, or before what was found. The plain reading stays.
-    pub(crate) fn begin_otherwise_as_printed(&mut self, shown: String) {
-        if self.begins_as_printed().is_none() {
-            return self.begin_as_printed(shown, String::new());
-        }
-        self.touch(Door::ShowInstead);
-        let Some(Part::AsPrinted(had)) = self.found.0.first_mut() else {
-            return;
-        };
-        let had = std::mem::replace(had, shown.clone());
-        let plainly = &mut self.more.get_or_insert_default().plainly;
-        match plainly.iter_mut().find(|(was, _)| *was == had) {
-            Some(its_own) => its_own.0 = shown,
-            None => plainly.insert(0, (shown, had)),
-        }
-    }
-
-    /// Puts `instead` wherever `part` stands in what was found.
-    pub(crate) fn show_instead(&mut self, part: &Part, instead: &Part) {
-        self.touch(Door::ShowInstead);
-        for stands in self.found.0.iter_mut().filter(|stands| *stands == part) {
-            *stands = instead.clone();
-        }
-    }
-
-    /// Puts `parts` after what was found.
-    pub fn append(&mut self, parts: impl Into<Parts>) {
-        let parts = parts.into();
-        if !parts.0.is_empty() {
-            self.touch(Door::Append);
-        }
-        self.found.push(parts);
-    }
-
-    /// Adds `advice`: an imperative clause with no capital and no full stop, such as "use a typed
-    /// `let`". It comes after any advice there already is.
-    pub fn advise(&mut self, advice: impl Into<Parts>) {
-        self.touch(Door::Advise);
-        match &mut self.more.get_or_insert_default().advice {
-            Some(had) => {
-                had.0.push(then());
-                had.push(advice);
-            }
-            none => *none = Some(advice.into()),
-        }
-    }
-
-    /// [`Message::advise`] with advice that may not bear on what was found; it may be put as a question. Where the message has advice already, that
-    /// leads as before, and this follows it.
-    pub fn advise_perhaps(&mut self, advice: impl Into<Parts>) {
-        let first = self.advice().is_none();
-        self.advise(advice);
-        self.more.get_or_insert_default().perhaps |= first;
-    }
-
-    /// Puts `advice` before the advice that there is, and marks all of it as advice that may not bear on what was found.
-    pub(crate) fn advise_first(&mut self, advice: Vec<Part>) {
-        let had = self.more.get_or_insert_default().advice.take();
-        self.advise_perhaps(Parts(advice));
-        had.into_iter().for_each(|had| self.advise(had));
-    }
-
-    /// Puts `aside` on a line of its own after everything else: after the advice if there is any,
-    /// otherwise after what was found. Does nothing if either already ends with `aside`.
-    pub(crate) fn add_aside(&mut self, aside: &str) {
-        let ends_so = |parts: &Parts| antt_syntax::parts(parts.as_slice()).ends_with(aside);
-        let advised = self.more.as_ref().and_then(|more| more.advice.as_ref());
-        if ends_so(&self.found) || advised.is_some_and(ends_so) {
-            return;
-        }
-        self.touch(Door::AddAside);
-        let last = match self.more.as_mut().and_then(|more| more.advice.as_mut()) {
-            Some(advice) => advice,
-            None => &mut self.found,
-        };
-        // (a part of its own, which begins with the newline: [`Message::without_the_advice`] knows an aside by that)
-        last.push(format!("\n{aside}"));
-    }
-
-    /// This message without what it advises ([`Message::advice`]): what was found, the hints that stand in it among that, and all else that the message holds. For a front end
-    /// that tells of several refusals which advise the same, and wants to say that once: it lays each out without the advice
-    /// ([`crate::elab::error::ElabError::lines_of_what_was_found`]), and holds the pieces of advice against each other by `==`. An aside that was put after the advice
-    /// ([`Message::add_aside`]) is no advice: it stays, after what was found, where it stands in a message that advises nothing. [`Message::advice`] holds it as well: so two pieces of
-    /// advice may differ in an aside alone, and whoever prints both this and the advice prints the aside twice.
-    #[must_use]
-    pub fn without_the_advice(&self) -> Message {
-        let mut message = self.clone();
-        if let Some(more) = &mut message.more {
-            more.perhaps = false;
-            let advice = more.advice.take().unwrap_or_default();
-            let is_an_aside =
-                |part: &Part| matches!(part, Part::Unsorted(text) if text.starts_with('\n'));
-            (message.found.0).extend(advice.0.into_iter().filter(is_an_aside));
-        }
-        if message != *self {
-            message.touch(Door::WithoutTheAdvice);
-        }
-        message
-    }
-
-    /// Puts the clause `said` (no end punctuation) at the front of what was found. If what was found
-    /// begins with the part `AsPrinted(first)` (`first` ends in ": "), `said` goes right after it
-    /// instead, the two joined by "; ".
-    pub(crate) fn add_as_printed(&mut self, first: &str, said: &str) {
-        self.touch(Door::AddAsPrinted);
-        let said = Part::AsPrinted(format!("{said}: "));
-        let at = self.another_clause_follows(first);
-        self.found.0.insert(at, said);
-    }
-
-    /// [`Self::add_as_printed`] of a clause of which nothing is shown.
-    pub(crate) fn add_to_the_plain_reading(&mut self, first: &str, plain: &str) {
-        let shown = match self.found.0.first() {
-            Some(Part::AsPrinted(shown)) => shown.clone(),
-            _ => String::new(),
-        };
-        let at = self.another_clause_follows(first);
-        if at == 1 {
-            self.begin_otherwise_as_printed(shown);
-        }
-        self.found.0.insert(at, Part::AsPrinted(String::new()));
-        self.reads_plainly(String::new(), format!("{plain}: "));
-    }
-
-    /// If what was found begins with the part `AsPrinted(first)`, which ends in ": " to stand before the sentence: it now ends in "; ", since another clause is to follow
-    /// it, and so does its plain reading, if it has one of its own ([`Self::reads_plainly`]). Where the other clause goes.
-    fn another_clause_follows(&mut self, first: &str) -> usize {
-        let followed = |clause: &mut String| {
-            if !clause.is_empty() {
-                clause.truncate(clause.len() - 2);
-                clause.push_str("; ");
-            }
-        };
-        let Some(Part::AsPrinted(had)) = self.found.0.first_mut() else {
-            return 0;
-        };
-        let its_own = (self.more.iter_mut())
-            .flat_map(|more| &mut more.plainly)
-            .find(|(shown, _)| shown == had);
-        // (`first` is the clause as it is shown; or as it reads plainly, where nothing is shown of it)
-        match its_own {
-            Some((shown, plain)) if had == first || (had.is_empty() && plain == first) => {
-                [had, shown, plain].into_iter().for_each(followed);
-            }
-            None if had == first => followed(had),
-            _ => return 0,
-        }
-        1
-    }
-
-    /// The clause about antt's own print of two terms that what was found begins with, if it begins with one (`report::where_they_differ`).
-    pub(crate) fn begins_as_printed(&self) -> Option<String> {
-        let Some(Part::AsPrinted(had)) = self.found.0.first() else {
-            return None;
-        };
-        // (where nothing is shown of it, the clause as it reads plainly: [`Self::another_clause_follows`] knows it by that)
-        let plainly = self.more.iter().flat_map(|more| &more.plainly);
-        let clause = match had.is_empty() {
-            true => &{ plainly }.find(|(shown, _)| shown.is_empty())?.1,
-            false => had,
-        };
-        (clause.starts_with(crate::report::AS_PRINTED)).then(|| clause.clone())
-    }
-
-    /// [`Message::add_as_printed`] for a clause `said` that is made of words and terms, which every front end shows.
-    pub(crate) fn add_computed(&mut self, first: &str, mut said: Parts) {
-        self.touch(Door::AddComputed);
-        said.push(words(": "));
-        let at = self.another_clause_follows(first);
-        self.found.0.splice(at..at, said.0);
-    }
-
-    /// What was found, in antt's syntax.
-    pub fn finding(&self) -> String {
-        antt_syntax::parts(self.found())
-    }
-
-    /// The reasons for which modules on the paths of a text cannot be had ([`Part::NotHad`]), in what was found and in the advice.
-    pub(crate) fn not_had(&self) -> impl Iterator<Item = &WhyNot> {
-        let parts = self.found().iter().chain(self.advice().unwrap_or(&[]));
-        parts.filter_map(|part| match part {
-            Part::NotHad(not_had) => Some(&not_had.why),
-            _ => None,
-        })
-    }
-
-    /// Each `use` line that the message advises, and each path that a refusal of an import says to write, is spelled for the text whose own scope is `scope` ([`OwnScope::spell`],
-    /// [`OwnScope::spell_refusal`]), which is asked for only if there is one. A line's spelling is kept in the line ([`Import::behind_package`]) and is settled here, late, because what the
-    /// text covers is known only when all of it has been read. So the advised lines that the matter and its entries hold are spelled here too, by the same functions as the
-    /// parts that were made of them: the data say what the words say.
-    pub(crate) fn spell_the_imports<'s>(&mut self, scope: &dyn Fn() -> &'s OwnScope) {
-        use crate::matter::{Added, Datum};
-        self.found.spell_the_imports(scope);
-        let Some(more) = &mut self.more else { return };
-        if let Some(advice) = &mut more.advice {
-            advice.spell_the_imports(scope);
-        }
-        if let Some(matter) = &mut more.typed.matter {
-            matter.spell_the_imports(scope);
-        }
-        // (not the lines that prints suppose: their words are fixed text already)
-        let advised = |added: &&mut Added| !matches!(added, Added::NamesAsWithTheseLines { .. });
-        (more.typed.added.iter_mut().filter(advised)).for_each(|it| it.spell_the_imports(scope));
-    }
-
-    /// This message, with each refusal of an import that was itself stopped ([`WhyNot::Stopped`]), and each such module that bars a path, as one string of antt's words: it reads the same, and
-    /// holds no [`Bottom`].
-    fn with_stopped_imports_in_words(&self) -> Message {
-        let in_words = |parts: &Parts| {
-            let one = |part: &Part| match part {
-                Part::ImportRefused(refused) if matches!(refused.why, WhyNot::Stopped { .. }) => {
-                    Part::Unsorted(refused.words())
-                }
-                Part::NotHad(not_had) if matches!(not_had.why, WhyNot::Stopped { .. }) => {
-                    Part::Unsorted(not_had.words())
-                }
-                part => part.clone(),
+        },
+        Err(e) => {
+            let kind = crate::elab::error::ElabError::from(e.clone()).kind;
+            // (A place that the message names is a place of `text`, and a report would look it up in the module's text: such a message is held in words alone.)
+            let names_a_place = (e.message.found().iter())
+                .any(|part| matches!(part, crate::message::Part::Place(_)));
+            let message = match names_a_place {
+                true => e.message.finding().into(),
+                false => e.message,
             };
-            Parts(parts.0.iter().map(one).collect())
-        };
-        // (each field by name: one that is added later, and may hold a part, does not pass through unseen)
-        let more = |more: &More| {
-            let More {
-                plainly,
-                advice,
-                perhaps,
-                raising,
-                host,
-                // (A matter can hold parts, in a clause that is not converted yet, and so a refused import with a [`Bottom`] of its own. The message that is held has NO matter:
-                // `None` is honest, and the nesting stays two levels deep whatever a matter holds.)
-                typed: _,
-            } = more;
-            More {
-                plainly: plainly.clone(),
-                advice: advice.as_ref().map(in_words),
-                perhaps: *perhaps,
-                raising: *raising,
-                host: *host,
-                typed: Typed::default(),
-            }
-        };
-        Message {
-            found: in_words(&self.found),
-            more: self.more.as_deref().map(more).map(Box::new),
+            let refused = crate::matter::HeldMessage::of(kind, message);
+            return refuse(WhyNoName::NotLexed {
+                text: quoted(text),
+                refused,
+            });
         }
     }
+    Ok(())
 }
 
-/// antt's own spelling of a message: what `antt check`, `antt report` and the language server print.
-pub mod antt_syntax {
-    use super::{Message, Part};
-    use antt_text::show::{NameWriter, Syntax::Surface};
-
-    /// What goes between what was found and the advice, and between two pieces of advice.
-    pub(super) const THEN: &str = "; ";
-
-    /// How a term's names are written, and its records' labels.
-    pub(crate) const NAMES: Option<NameWriter> = Some(crate::names::written);
-    pub(crate) const LABELS: Option<NameWriter> = Some(crate::names::label);
-
-    /// A term, in the core text format with names, projections, tuples and implicit arguments written as the surface language
-    /// writes them; an implicit argument or a level group that the rest of the text determines is left out,
-    /// and so is what a path constructor or a λ over dimensions has from the type that is expected of it.
-    pub fn term(term: &antt_text::show::Term) -> String {
-        antt_text::show::layout_as(Surface, term, NAMES, LABELS)
-    }
-
-    /// Whether `term` is a function type or a product, so that [`lines_by_shape`] has something to lay out.
-    pub fn has_a_shape(term: &antt_text::show::Term) -> bool {
-        use antt_text::show::Node;
-        matches!(
-            term.node(term.root()),
-            Node::Pi(..) | Node::ImplicitPi(..) | Node::Times(_)
-        )
-    }
-
-    /// [`term`]'s text laid out by the shape of the type's proofs, if it is a function type or a product, or too wide for a line and can be broken whole
-    /// (`antt_text::show::lines_by_shape`).
-    pub fn lines_by_shape(
-        term: &antt_text::show::Term,
-        room: antt_text::show::Room,
-    ) -> Option<antt_text::show::ByShape> {
-        antt_text::show::lines_by_shape(Surface, term, NAMES, LABELS, room)
-    }
-
-    /// [`term`]'s text filled over lines, if nothing is left out of it and it fits the room so (`antt_text::show::lines_filled`).
-    pub fn lines_filled(
-        term: &antt_text::show::Term,
-        room: antt_text::show::Room,
-        around: (usize, usize),
-    ) -> Option<Vec<String>> {
-        antt_text::show::lines_filled(Surface, term, NAMES, LABELS, room, around)
-    }
-
-    /// Whether the text of `part` is the text of a part of `whole`: of one of its nodes, and not of a run of bytes that only reads like
-    /// one (`g x` in `f g x`; `n` in `{n = 0}`). Both must have been printed by one assignment of names.
-    pub fn shows(whole: &Part, part: &Part) -> bool {
-        let (Part::Term(whole), Part::Term(part)) = (whole, part) else {
-            return false;
+/// What is asked before a name that stands in no text is made over `src`, given or generated: that `anchor` is a place.
+pub(crate) fn may_generate(src: &str, hint: &str, anchor: Span) -> Result<(), NameRefused> {
+    if !anchor.holds_in(src) {
+        let in_the_text = anchor.start <= anchor.end && anchor.end as usize <= src.len();
+        use crate::matter::names::{FaultOfAnAnchor as Fault, GivenAsAnAnchor as Given};
+        let fault = match (anchor.placed(), in_the_text) {
+            (Placed::Ticket(_), _) => Fault::NoTicketOfTheTable,
+            (_, true) => Fault::NotBetweenCharacters,
+            (_, false) => Fault::OutsideTheText { bytes: src.len() },
         };
-        let (text, parts) = antt_text::show::layout_noting_parts(Surface, whole, NAMES, LABELS);
-        let wanted = term(part);
-        parts.into_iter().any(|at| text[at] == *wanted)
+        return Err(NameRefused {
+            at: anchor,
+            why: Box::new(WhyNoName::AnchorIsNoPlace {
+                name: quoted(hint),
+                anchor: match anchor.placed() {
+                    Placed::Ticket(number) => Given::Ticket { number },
+                    Placed::Written | Placed::Nowhere => Given::Bytes {
+                        start: anchor.start,
+                        end: anchor.end,
+                    },
+                },
+                fault,
+            }),
+        });
     }
-
-    /// [`term`] with each number written out in its constructors, as `antt nf` and `antt type` show a term.
-    pub fn term_in_constructors(term: &antt_text::show::Term) -> String {
-        self::term(&term.with_numerals_written_out())
-    }
-
-    /// What antt itself writes for the place of what a host built ([`super::Place`]).
-    pub const A_HOSTS_PLACE: &str = "a place that the front end knows";
-
-    /// [`term`], for a term of a message. One that was written out only so far (`elab::read_back_as_far_as_it_goes`) is printed up to the first part that was not reached,
-    /// and the mark for that: what follows would be brackets and more such marks.
-    pub(super) fn as_far_as_it_was_reached(t: &antt_text::show::Term) -> String {
-        let (mut text, mark) = (term(t), antt_text::show::NOT_REACHED);
-        // (by the term and not by its text alone: a string can hold the mark's words)
-        if holds_what_was_not_reached(t)
-            && let Some(at) = text.find(mark)
-        {
-            text.truncate(at + mark.len());
-        }
-        text
-    }
-
-    /// Whether a part of `t` was left out by a read-back whose steps were spent (`antt_terms::quote::LEFT_OUT`).
-    pub(crate) fn holds_what_was_not_reached(t: &antt_text::show::Term) -> bool {
-        let left_out = antt_terms::quote::LEFT_OUT.0;
-        t.nodes()
-            .any(|node| matches!(node, antt_text::show::Node::Meta(m) if *m == left_out))
-    }
-
-    /// `text` cut after at most `most` bytes, at a character boundary, with `…` for the rest.
-    pub fn clipped(text: &str, most: usize) -> String {
-        if text.len() <= most {
-            return text.to_string();
-        }
-        let mut end = most;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        format!("{}…", &text[..end])
-    }
-
-    pub fn part(part: &Part) -> std::borrow::Cow<'_, str> {
-        match part {
-            Part::Words(text) => (&**text).into(),
-            Part::Term(t) => as_far_as_it_was_reached(t).into(),
-            Part::Clipped(t, most) => clipped(&as_far_as_it_was_reached(t), *most as usize).into(),
-            Part::Place(p) if p.line == 0 => A_HOSTS_PLACE.into(),
-            Part::Place(p) => format!("{}:{}", p.line, p.column).into(),
-            Part::Import(import) => crate::names::use_line(import).into(),
-            Part::ImportRefused(refused) => refused.words().into(),
-            Part::NotHad(not_had) => not_had.words().into(),
-            Part::Notion(notion) => notion.words().into(),
-            Part::AsPrinted(text) | Part::Unsorted(text) | Part::ToDo(text) => text.into(),
-            Part::MayDo(may) => (&may.hint).into(),
-        }
-    }
-
-    pub fn parts(parts: &[Part]) -> String {
-        parts.iter().map(part).collect()
-    }
-
-    /// What was found and then the advice.
-    pub fn message(message: &Message) -> String {
-        message_placing(message, &|place| part(&Part::Place(*place)).into_owned())
-    }
-
-    /// The `antt` command's flag for each limit that `message` speaks of raising ([`Message::raising`]), to stand after the message's first line:
-    /// "; `--step-limit N` sets the step limit", or nothing. A limit's own sentence names no flag. The command says this itself, after
-    /// a message that it may have cut short.
-    pub fn the_commands_flags(message: &Message) -> String {
-        (message.raising())
-            .map(|limit| {
-                let resource = match limit {
-                    super::RunLimit::Steps => antt_terms::store::Resource::Steps,
-                    super::RunLimit::Memory => antt_terms::store::Resource::StoreBytes,
-                };
-                let flag = antt_text::words::the_commands_flag(resource).expect("each has a flag");
-                format!("{THEN}{flag}")
-            })
-            .collect()
-    }
-
-    /// [`message`] with each place written as `written` writes it. For a front end that made the text from a file of its user's:
-    /// antt's line and column are those of the text that it was handed, and the front end can carry the range
-    /// ([`super::Place::at`]) back to that file.
-    pub fn message_placing(message: &Message, written: &dyn Fn(&super::Place) -> String) -> String {
-        message_spelling(message, &|part| match part {
-            Part::Place(place) => Some(written(place)),
-            _ => None,
-        })
-    }
-
-    /// [`message`] with each part spelled as `spelled` spells it, and as antt does where that gives `None`. For a front end that writes a place ([`message_placing`]), an advised
-    /// import ([`Part::Import`]), the refusal of an import ([`Part::ImportRefused`]), a thing of antt's syntax that a sentence names ([`Part::Notion`]) or a term otherwise than antt.
-    pub fn message_spelling(
-        message: &Message,
-        spelled: &dyn Fn(&Part) -> Option<String>,
-    ) -> String {
-        message.audit();
-        let parts = |parts: &[Part]| -> String {
-            (parts.iter())
-                .map(|p| spelled(p).map_or_else(|| part(p), Into::into))
-                .collect()
-        };
-        // (the advice goes on the sentence, before the lines that were added under it)
-        let found = message.found();
-        let a_line = |part: &Part| matches!(part, Part::AsPrinted(text) if text.starts_with('\n'));
-        let (sentence, lines) =
-            found.split_at(found.iter().position(a_line).unwrap_or(found.len()));
-        let mut text = parts(sentence);
-        if let Some(advice) = message.advice() {
-            text.push_str(THEN);
-            text.push_str(&parts(advice));
-        }
-        text + &parts(lines)
-    }
+    Ok(())
 }
 
-crate::wire!(struct Message { found, more });
-/// A message that has a host's own name is not carried: the handle need mean something only where it was given ([`Message::hosts`]).
-impl crate::wire::Wire for More {
-    fn put(&self, to: &mut crate::wire::Out) -> Option<()> {
-        let More {
-            plainly,
-            advice,
-            perhaps,
-            raising,
-            host: None,
-            typed,
-        } = self
-        else {
-            return None;
-        };
-        plainly.put(to)?;
-        advice.put(to)?;
-        perhaps.put(to)?;
-        raising.put(to)?;
-        typed.put(to)
+fn in_source(src: &str, text: &str, at: Span) -> Result<(), NameRefused> {
+    if !at.holds_in(src) {
+        return Err(NameRefused {
+            at,
+            why: Box::new(WhyNoName::PlaceIsNoPieceOfTheText {
+                name: quoted(text),
+                start: at.start,
+                end: at.end,
+            }),
+        });
     }
-
-    fn take(from: &mut crate::wire::In<'_>) -> Option<More> {
-        use crate::wire::Wire;
-        Some(More {
-            plainly: Wire::take(from)?,
-            advice: Wire::take(from)?,
-            perhaps: Wire::take(from)?,
-            raising: Wire::take(from)?,
-            host: None,
-            typed: Wire::take(from)?,
-        })
+    let there = at.text(src);
+    // (a host's language writes `in` for the atom that antt's text writes `«in»`)
+    if atoms::canonical(there) != text {
+        return Err(NameRefused {
+            at,
+            why: Box::new(WhyNoName::PlaceHoldsOtherText {
+                name: quoted(text),
+                there: quoted(there),
+            }),
+        });
     }
+    Ok(())
 }
-crate::wire!(struct Typed { matter, added, touched });
-crate::wire!(struct Parts(parts));
-crate::wire!(
-    enum Part {
-        Words(a),
-        Term(a),
-        Clipped(a, b),
-        Place(a),
-        Import(a),
-        ImportRefused(a),
-        NotHad(a),
-        Notion(a),
-        AsPrinted(a),
-        Unsorted(a),
-        ToDo(a),
-        MayDo(a),
-    }
-);
-crate::wire!(struct Place { at, line, column });
-crate::wire!(enum Notion { ImportLine { plural } });
-crate::wire!(struct Import { module, path, behind_package, path_is_text, names, renamed, module_as, name_as, public, unfoldable });
-crate::wire!(struct OwnScope(names, mounts));
-crate::wire!(struct ImportRefused { written, from, why, mounts });
-crate::wire!(struct NotHad { module, why, said, mounts });
-crate::wire!(
-    enum SaidOfAModule {
-        CannotBeHad,
-        ByItsName,
-    }
-);
-crate::wire!(enum WhyNot {
-    Private { parent, child, named_from, children_given },
-    NoSuchChild { parent, child, children_given },
-    NoSuchBeginning { first, library, children_given, behind_package },
-    AtTheTop { first, library, came, behind_package },
-    NotUsable { why },
-    NeitherChildNorName { parent, child, of_the_child, of_the_parent },
-    NoChildToGiveSyntax { parent, child },
-    NoPlugin { root },
-    Cycle { module, words, on, may_lack_a_mod_line },
-    Stopped { module, by, bottom },
-    NoSuchName { module, name },
-    NotPassedOn { module, parent, child },
-    AtALimit { module, limit, words },
-    InWords { module, words, goes_on },
-});
-crate::wire!(
-    enum PathCame {
-        Plain,
-        BehindPackage,
-        AsData,
-    }
-);
-crate::wire!(
-    enum StoppedBy {
-        Errors,
-        ALimit,
-        ABug,
-    }
-);
-crate::wire!(struct Bottom { module, error });
-crate::wire!(struct MayDo { hint, unfolds, on_unfolding, on_natives });
-crate::wire!(
-    enum Door {
-        Prepend,
-        Append,
-        Advise,
-        AddAside,
-        AddAsPrinted,
-        AddComputed,
-        HintBeforeTheOthers,
-        ReadsPlainly,
-        SpeaksOfRaising,
-        ATrialBoreTheHintOut,
-        DropTheHintsOnUnfolding,
-        ShowInstead,
-        Plain,
-        WithoutTheAdvice,
-    }
-);

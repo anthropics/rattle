@@ -1,482 +1,357 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A ring is the types that reach each other through their fields, or one type that reaches itself.
+//! A member's data type, and the copies that its fields are the first to need. For a copy `Node-list`:
 //!
-//! Its values are one block of antt's data types. A `Box` is its content. Each `Vec`, array, `Option` or pair on the
-//! way to a member is a copy, which is one more data type of the block.
+//! | Name | What it is |
+//! |---|---|
+//! | `Node-list-nil`, `Node-list-cons` | Its constructors. An option has `none` and `some`, and a pair `make`. |
+//! | `Node-list-view` | From the copy to the list. |
+//! | `Node-list-back` | The way back. |
+//! | `Node-list-view-back` | That the first undoes the second. |
 
-mod copies;
-mod sizes;
+use crate::Error;
+use crate::data::Data;
+use crate::data::rings::{Constructor, Content, Copied, CopyName, Held, Ring};
+use crate::data::values::{declared_part, field_name, locals};
+use crate::names::{Library, Named, apply_all};
+use crate::stating::Stated;
+use antt::Term;
+use base::{ItemPath, Name};
+use types::{Field, ItemRef};
 
-use crate::data::phantoms::held_arguments;
-use crate::data::values::own_types_reached;
-use crate::data::{is_among, types_held};
-use crate::names::name_of;
-use base::ItemId;
-pub(crate) use copies::{InBlock, rings};
-use std::collections::{BTreeMap, BTreeSet};
-use types::{DataRef, Field, Head, HeadRef, LangItem, ProofView, TypeRef, Variant};
-
-#[derive(Clone, Drop)]
-pub struct Ring<'a> {
-    /// The first in the order of their paths, which has the definitions that they share.
-    pub leader: DataRef<'a>,
-    pub members: Vec<Member<'a>>,
-    /// Each comes after those inside it.
-    pub copies: Vec<Copied<'a>>,
-    /// The parts of their fields that hold no member.
-    pub leaves: Vec<Mention<'a>>,
-    /// One mention of each member, by its id.
-    pub mentions: BTreeMap<ItemId, Mention<'a>>,
+/// The arguments of a type's declaration: the first variables, and then these types' values.
+#[derive(Drop)]
+pub(crate) struct InBlock<'a> {
+    pub variables: usize,
+    pub described: Vec<ItemRef<'a>>,
 }
 
-/// A type in the fields of `holder`.
-#[derive(Clone, Copy)]
-pub struct Mention<'a> {
-    pub holder: DataRef<'a>,
-    pub ty: TypeRef<'a>,
+impl InBlock<'_> {
+    pub fn given_to(&self, head: Term) -> Term {
+        let mut term = apply_all(head, locals(0, self.variables));
+        for item in &self.described {
+            term = term.apply(Library::Contracts.cite(item.path(), "Value"));
+        }
+        term
+    }
 }
 
-#[derive(Clone, Drop)]
-pub struct Member<'a> {
-    pub ty: DataRef<'a>,
-    pub constructors: Vec<Constructor<'a>>,
-    /// The position of a variant that makes a finite value, if each other member's does.
-    pub smallest: usize,
+pub(crate) fn rings(name: &str) -> Term {
+    quote::cite("RattleGlue", "Rings", name)
 }
 
-#[derive(Clone, Drop)]
-pub struct Constructor<'a> {
-    pub variant: &'a Variant,
-    /// The variant's, or `make` for a struct. If two members share that, it is like `Expr::Block`.
-    pub name: String,
-    /// In written order.
-    pub fields: Vec<(&'a Field, Held<'a>)>,
-    /// As the variant's maker takes them.
-    pub parameters: Vec<(&'a Field, TypeRef<'a>)>,
+pub(super) fn variable(name: &str) -> Term {
+    Term::Variable(Name::new(name))
 }
 
-#[derive(Clone, Drop)]
-pub enum Held<'a> {
-    /// These two have their position in the ring's list.
-    Leaf(usize, TypeRef<'a>),
-    Member(usize, DataRef<'a>),
-    Copy(CopyName<'a>),
+/// A field's own name may be a constructor's, which no pattern can bind.
+pub(super) fn pattern_name(field: &Field) -> String {
+    format!("this-field-{}", field.position())
 }
 
-/// Like `Node-list`, or `Json-Object-pair` for a pair in that variant.
-#[derive(Clone, Drop)]
-pub struct CopyName<'a> {
-    pub owner: DataRef<'a>,
-    pub part: String,
+/// `λ this-i. body`, as a path.
+pub(super) fn path(body: Term) -> Term {
+    rings("along").apply(Term::lambda("this-i", body))
 }
 
-#[derive(Clone, Drop)]
-pub struct Copied<'a> {
-    pub name: CopyName<'a>,
-    pub original: Mention<'a>,
-    pub content: Content<'a>,
+pub(super) fn equation(left: Term, right: Term) -> Term {
+    quote::cite("std", "Path", "◌≡◌").apply(left).apply(right)
 }
 
-#[derive(Clone, Drop)]
-pub enum Content<'a> {
-    List(Held<'a>),
-    Option(Held<'a>),
-    Pair(Held<'a>, Held<'a>),
-}
-
-/// A field's type is a list of these, each before its arguments.
-#[derive(Clone, Copy)]
-pub(super) enum Piece<'a> {
-    Leaf,
-    Member(usize, DataRef<'a>),
-    List,
-    Option,
-    Pair,
+pub(super) fn two(body: Term) -> Term {
+    Term::lambda("this-first", Term::lambda("this-second", body))
 }
 
 impl CopyName<'_> {
-    pub fn in_full(&self) -> String {
-        format!("{}-{}", name_of(self.owner.item().path()), self.part)
+    /// The copy itself, or one of its definitions.
+    pub(super) fn cite(&self, library: Library, suffix: &str) -> Term {
+        library.cite(self.owner.item().path(), &format!("{}{suffix}", self.part))
     }
 }
 
-impl<'a> Ring<'a> {
-    /// This is `None` if the type doesn't recur. It is also if a member has a model or a ghost field, holds one
-    /// in any other way, or has no finite value, and if the ring is too large.
-    pub fn of(ty: DataRef<'a>) -> Option<Self> {
-        let types = reaching_each_other(ty);
-        let ids: Vec<ItemId> = types.iter().map(|it| it.id()).collect();
-        let mut ring = Ring {
-            leader: *types.first()?,
-            members: Vec::new(),
-            copies: Vec::new(),
-            leaves: Vec::new(),
-            mentions: BTreeMap::new(),
-        };
-
-        let smallest = smallest_variants(&types, &ids)?;
-        for &member in &types {
-            if member.get().proof_view() != ProofView::Plain {
-                return None;
-            }
-            let mut constructors = Vec::new();
-            for (variant, fields) in member.variants_with_fields() {
-                let plain = plain_name(member, variant);
-                constructors.push(Constructor {
-                    variant,
-                    name: if is_shared(&types, member, plain) {
-                        format!("{}::{plain}", name_of(member.item().path()))
-                    } else {
-                        String::from(plain)
-                    },
-                    parameters: fields.clone(),
-                    fields: ring.add_fields(&ids, member, variant, fields)?,
-                });
-            }
-            ring.members.push(Member {
-                ty: member,
-                constructors,
-                smallest: *smallest.get(&member.id())?,
-            });
+impl Held<'_> {
+    /// Applies a copy's `-view` or `-back`. `at` is the block's arguments.
+    pub(super) fn through(&self, suffix: &str, at: &InBlock<'_>, value: Term) -> Term {
+        match self {
+            Held::Copy(name) => at.given_to(name.cite(Library::Values, suffix)).apply(value),
+            _ => value,
         }
-        if ring.size() > limits::MAX_RING_SIZE
-            || !ring.copies.is_empty() && holds_a_model_with_levels(ty)
-        {
-            return None;
+    }
+
+    /// Along `this-i`, from the view of the value's copy to the value.
+    pub(super) fn undone(&self, at: &InBlock<'_>, value: Term) -> Term {
+        match self {
+            Held::Copy(_) => self
+                .through("-view-back", at, value)
+                .apply(variable("this-i")),
+            _ => value,
         }
-        Some(ring)
-    }
-
-    fn size(&self) -> usize {
-        let mut constructors = self.copies.len().saturating_mul(2);
-        for member in &self.members {
-            constructors = constructors.saturating_add(member.constructors.len());
-        }
-        constructors.saturating_mul(self.members.len().saturating_add(self.copies.len()))
-    }
-
-    pub fn ids(&self) -> Vec<ItemId> {
-        self.members.iter().map(|it| it.ty.id()).collect()
-    }
-
-    pub fn position(&self, id: ItemId) -> Option<usize> {
-        self.members.iter().position(|it| it.ty.id() == id)
-    }
-
-    pub fn member(&self, id: ItemId) -> Option<&Member<'a>> {
-        self.members.get(self.position(id)?)
-    }
-
-    fn add_fields(
-        &mut self,
-        ids: &[ItemId],
-        holder: DataRef<'a>,
-        variant: &Variant,
-        mut fields: Vec<(&'a Field, TypeRef<'a>)>,
-    ) -> Option<Vec<(&'a Field, Held<'a>)>> {
-        fields.sort_by_key(|it| it.0.position());
-
-        let (mut all, mut pairs) = (Vec::new(), 0u32);
-        for (field, whole) in fields {
-            let (mut pieces, mut done) = (pieces_of(ids, whole)?, Vec::new());
-            while let Some((piece, ty)) = pieces.pop() {
-                let original = Mention { holder, ty };
-                let held = match piece {
-                    Piece::Leaf => {
-                        let position = self.leaves.len();
-                        self.leaves.push(original);
-                        Held::Leaf(position, ty)
-                    }
-                    Piece::Member(position, member) => {
-                        self.mentions.insert(member.id(), original);
-                        Held::Member(position, member)
-                    }
-                    Piece::List => {
-                        let inner = done.pop()?;
-                        self.add_copy(around(&inner, "list")?, original, Content::List(inner))
-                    }
-                    Piece::Option => {
-                        let inner = done.pop()?;
-                        self.add_copy(around(&inner, "option")?, original, Content::Option(inner))
-                    }
-                    Piece::Pair => {
-                        pairs = pairs.saturating_add(1);
-                        let content = Content::Pair(done.pop()?, done.pop()?);
-                        self.add_copy(pair_name(holder, variant, pairs), original, content)
-                    }
-                };
-                done.push(held);
-            }
-            all.push((field, done.pop()?));
-        }
-        Some(all)
-    }
-
-    fn add_copy(
-        &mut self,
-        name: CopyName<'a>,
-        original: Mention<'a>,
-        content: Content<'a>,
-    ) -> Held<'a> {
-        if self.copy_position(&name).is_none() {
-            self.copies.push(Copied {
-                name: name.clone(),
-                original,
-                content,
-            });
-        }
-        Held::Copy(name)
-    }
-
-    fn copy_position(&self, name: &CopyName<'a>) -> Option<usize> {
-        let (owner, part) = (name.owner.id(), name.part.as_str());
-        self.copies.iter().position(|it| it.name.owner.id() == owner
-            && it.name.part.as_str() == part)
     }
 }
 
 impl Constructor<'_> {
-    pub fn has_copy(&self) -> bool {
-        self.fields.iter().any(|it| matches!(it.1, Held::Copy(_)))
+    /// Its fields' values are the variables of their names.
+    pub(crate) fn applied(&self, krate: &str, at: &InBlock<'_>) -> Term {
+        let mut made = Term::global(&Library::Values.path(krate), &self.name);
+        for (field, held) in &self.fields {
+            made = made.apply(held.through("-back", at, variable(&field_name(*field))));
+        }
+        made
+    }
+
+    pub(super) fn lambdas(&self, mut body: Term) -> Term {
+        for (field, _) in self.fields.iter().rev() {
+            body = Term::lambda(&pattern_name(*field), body);
+        }
+        body
     }
 }
 
-fn around<'a>(inner: &Held<'a>, word: &str) -> Option<CopyName<'a>> {
-    match inner {
-        Held::Leaf(..) => None,
-        Held::Member(_, member) => Some(CopyName {
-            owner: *member,
-            part: String::from(word),
-        }),
-        Held::Copy(name) => Some(CopyName {
-            owner: name.owner,
-            part: format!("{}-{word}", name.part),
-        }),
+impl Copied<'_> {
+    /// A function on the copy. `full` sees `this-first`, and for a list or a pair `this-second`.
+    pub(super) fn by_cases(&self, empty: Term, full: Term) -> Term {
+        let name = self.name.in_full();
+        let cases = match &self.content {
+            Content::List(_) => Named::new()
+                .with(&format!("{name}-nil"), empty)
+                .with(&format!("{name}-cons"), two(full)),
+            Content::Option(_) => Named::new()
+                .with(&format!("{name}-none"), empty)
+                .with(&format!("{name}-some"), Term::lambda("this-first", full)),
+            Content::Pair(..) => Named::new().with(&format!("{name}-make"), two(full)),
+        };
+        let module = Library::Values.path(self.name.owner.item().krate());
+        Term::Cases(module, Box::new(cases.into_fields()))
+    }
+
+    /// The same on what it is a copy of.
+    fn by_original(&self, empty: Term, full: Term) -> Term {
+        let (module, cases) = match &self.content {
+            Content::List(_) => (
+                "List",
+                Named::new().with("[]", empty).with("◌∷◌", two(full)),
+            ),
+            Content::Option(_) => {
+                let present = Term::lambda("this-first", full);
+                (
+                    "Option",
+                    Named::new().with("none", empty).with("some", present),
+                )
+            }
+            Content::Pair(..) => {
+                let halves = Named::new()
+                    .with("this-first", Term::project(variable("this-pair"), "0"))
+                    .with("this-second", Term::project(variable("this-pair"), "1"));
+                return Term::lambda("this-pair", halves.into_lets(full));
+            }
+        };
+        Term::Cases(
+            ItemPath::root("std").child(module),
+            Box::new(cases.into_fields()),
+        )
+    }
+
+    /// What its last constructor holds, and the variable for each.
+    pub(super) fn parts(&self) -> Vec<(Held<'_>, &'static str)> {
+        let (first, second) = ("this-first", "this-second");
+        match &self.content {
+            Content::List(inner) => vec![
+                (inner.clone(), first),
+                (Held::Copy(self.name.clone()), second)
+            ],
+            Content::Option(inner) => vec![(inner.clone(), first)],
+            Content::Pair(left, right) => vec![(left.clone(), first), (right.clone(), second)],
+        }
+    }
+
+    /// The empty one, which a pair doesn't use, and the other.
+    fn constructors(&self) -> (Term, Term) {
+        let own = |suffix: &str| self.name.cite(Library::Values, suffix);
+        match &self.content {
+            Content::List(_) => (own("-nil"), own("-cons")),
+            Content::Option(_) => (own("-none"), own("-some")),
+            Content::Pair(..) => (quote::none(), own("-make")),
+        }
+    }
+
+    /// The same of what it is a copy of.
+    fn of_original(&self) -> (Term, Term) {
+        match &self.content {
+            Content::List(_) => (
+                quote::cite("std", "List", "[]"),
+                quote::cite("std", "List", "◌∷◌"),
+            ),
+            Content::Option(_) => (quote::none(), quote::cite("std", "Option", "some")),
+            Content::Pair(..) => (quote::none(), rings("pair_of")),
+        }
     }
 }
 
-fn pair_name<'a>(owner: DataRef<'a>, variant: &Variant, number: u32) -> CopyName<'a> {
-    let mut part = String::from("pair");
-    if number > 1 {
-        part = format!("pair-{number}");
-    }
-    if owner.get().is_enum() {
-        part = format!("{}-{part}", variant.name());
-    }
-    CopyName { owner, part }
-}
+impl<'w, 'a> Data<'w, 'a> {
+    pub(crate) fn declare_in_ring(
+        &mut self,
+        ring: &Ring<'a>,
+        stated: &mut Stated,
+    ) -> Result<(), Error> {
+        let (binders, mut constructors) = (self.declared_binders()?, Named::new());
+        let at = InBlock {
+            variables: binders.len(),
+            described: Vec::new(),
+        };
 
-pub(super) fn plain_name<'v>(ty: DataRef<'_>, variant: &'v Variant) -> &'v str {
-    if ty.get().is_enum() {
-        variant.name()
-    } else {
-        "make"
-    }
-}
-
-/// A copy's functions take that type's values, and nothing says at which levels.
-fn holds_a_model_with_levels(ty: DataRef<'_>) -> bool {
-    for held in own_types_reached(ty) {
-        if held.get().proof_view() != ProofView::Plain
-            && !held.item().generics().levels().is_empty()
+        for constructor in &ring
+            .member(self.id())
+            .ok_or(Error::NeedsModel)?
+            .constructors
         {
-            return true;
+            let mut fields = Named::new();
+            for (field, held) in &constructor.fields {
+                fields.push(&field_name(*field), self.type_in_block(held, &at)?);
+            }
+            let own = self.type_in_block(&Held::Member(0, self.ty), &at)?;
+            constructors.push(&constructor.name, fields.into_pis(own));
         }
-    }
-    false
-}
 
-/// The constructors of a block need different names.
-fn is_shared(types: &[DataRef<'_>], own: DataRef<'_>, name: &str) -> bool {
-    for &other in types {
-        for variant in other.get().variants() {
-            if other.id() != own.id() && plain_name(other, variant) == name {
-                return true;
+        let (part, data) = (
+            declared_part(self.written.item),
+            Term::Data(Box::new(constructors.into_fields())),
+        );
+        self.written.define(
+            stated,
+            Library::Values,
+            part,
+            binders,
+            Term::Universe(0),
+            data,
+        );
+
+        for copy in &ring.copies {
+            if copy.original.holder.id() == self.id() {
+                self.declare_copy(copy, &at, stated)?;
+                self.define_views(copy, &at, stated)?;
             }
         }
+        Ok(())
     }
-    false
-}
 
-/// Both are empty if it is in no ring.
-pub(super) fn tied_and_between<'a>(
-    ty: DataRef<'a>,
-    has_data_types: bool,
-) -> (Vec<DataRef<'a>>, Vec<DataRef<'a>>) {
-    let (mut tied, mut between) = (Vec::new(), Vec::new());
-    if has_data_types || is_cut_by_models(ty) {
-        for member in reaching_each_other(ty) {
-            if has_data_types || member.get().proof_view() != ProofView::Plain {
-                tied.push(member);
-            } else {
-                between.push(member);
+    fn type_in_block(&mut self, held: &Held<'a>, at: &InBlock<'_>) -> Result<Term, Error> {
+        let head = match held {
+            Held::Leaf(_, ty) => {
+                let value = self.field_type(*ty)?;
+                return self
+                    .terms
+                    .value_type_in(&value, Some(self.written.item.krate()));
             }
-        }
+            Held::Member(_, member) => Library::Values.cite(
+                member.item().path(),
+                declared_part(member.item()),
+            ),
+            Held::Copy(name) => name.cite(Library::Values, ""),
+        };
+        Ok(at.given_to(head))
     }
-    (tied, between)
-}
 
-/// Whether it recurs through other types, and each way round passes one with a model. Their values then don't
-/// recur, and only their readers do.
-pub(super) fn is_cut_by_models(ty: DataRef<'_>) -> bool {
-    let mut plain = reaching_each_other(ty);
-    let (count, parameters) = (plain.len(), ty.item().generics().parameters().len());
-    if plain
-        .iter()
-        .any(|it| it.item().generics().parameters().len() != parameters)
-    {
-        return false;
-    }
-    plain.retain(|it| it.get().proof_view() == ProofView::Plain);
+    fn declare_copy(
+        &mut self,
+        copy: &Copied<'a>,
+        at: &InBlock<'_>,
+        stated: &mut Stated,
+    ) -> Result<(), Error> {
+        let (name, own) = (
+            copy.name.in_full(),
+            || { at.given_to(copy.name.cite(Library::Values, "")) },
+        );
 
-    // Each round removes those that hold none of the rest.
-    for _ in 0..count {
-        let rest = plain.clone();
-        plain.retain(|it| types_held(*it).iter().any(|held| is_among(*held, &rest)));
-        if plain.len() == rest.len() {
-            break;
-        }
-    }
-    count > 1 && plain.is_empty()
-}
-
-/// In the order of their paths. There are none if the type doesn't recur.
-pub(super) fn reaching_each_other<'a>(ty: DataRef<'a>) -> Vec<DataRef<'a>> {
-    let mut edges = Vec::new();
-    for holder in own_types_reached(ty) {
-        if holder.get().proof_view() != ProofView::Custom {
-            for held in types_held(holder) {
-                edges.push((holder, held.id()));
+        let (mut constructors, mut fields) = (Named::new(), Named::new());
+        let last = match &copy.content {
+            Content::List(inner) => {
+                constructors.push(&format!("{name}-nil"), own());
+                fields.push("_", self.type_in_block(inner, at)?);
+                fields.push("_", own());
+                "cons"
             }
-        }
+            Content::Option(inner) => {
+                constructors.push(&format!("{name}-none"), own());
+                fields.push("_", self.type_in_block(inner, at)?);
+                "some"
+            }
+            Content::Pair(left, right) => {
+                fields.push("_", self.type_in_block(left, at)?);
+                fields.push("_", self.type_in_block(right, at)?);
+                "make"
+            }
+        };
+        constructors.push(&format!("{name}-{last}"), fields.into_pis(own()));
+
+        let data = Term::Data(Box::new(constructors.into_fields()));
+        let owner = self.written.for_item(copy.name.owner.item());
+        owner.define(
+            stated,
+            Library::Values,
+            &copy.name.part,
+            self.declared_binders()?,
+            Term::Universe(0),
+            data,
+        );
+        Ok(())
     }
 
-    let (mut found, mut seen, mut pending) = (BTreeMap::new(), BTreeSet::new(), vec![ty.id()]);
-    while let Some(next) = pending.pop() {
-        for &(holder, held) in &edges {
-            if held == next && seen.insert(holder.id()) {
-                found.insert(String::from(holder.item().path().as_str()), holder);
-                pending.push(holder.id());
-            }
+    fn define_views(
+        &mut self,
+        copy: &Copied<'a>,
+        at: &InBlock<'_>,
+        stated: &mut Stated,
+    ) -> Result<(), Error> {
+        let (itself, original) = (
+            Held::Copy(copy.name.clone()),
+            Held::Leaf(0, copy.original.ty),
+        );
+        let own = || at.given_to(copy.name.cite(Library::Values, ""));
+
+        let ((nothing, mut viewed), (empty, mut copied)) = (
+            copy.of_original(),
+            copy.constructors(),
+        );
+        let (_nothing, mut undone) = copy.of_original();
+        for (held, value) in &copy.parts() {
+            viewed = viewed.apply(held.through("-view", at, variable(value)));
+            copied = copied.apply(held.through("-back", at, variable(value)));
+            undone = undone.apply(held.undone(at, variable(value)));
         }
+
+        let there = itself.through("-back", at, variable("this-value"));
+        let claim = equation(itself.through("-view", at, there), variable("this-value"));
+        let proof = copy.by_original(quote::cite("std", "Path", "refl"), path(undone));
+
+        let owner = self.written.for_item(copy.name.owner.item());
+        for (suffix, ty, body) in [
+            (
+                "view",
+                Term::pi("_", own(), self.type_in_block(&original, at)?),
+                copy.by_cases(nothing, viewed),
+            ),
+            (
+                "back",
+                Term::pi("_", self.type_in_block(&original, at)?, own()),
+                copy.by_original(empty, copied),
+            ),
+            (
+                "view-back",
+                Term::pi("this-value", self.type_in_block(&original, at)?, claim),
+                proof,
+            ),
+        ] {
+            let part = format!("{}-{suffix}", copy.name.part);
+            owner.define(
+                stated,
+                Library::Values,
+                &part,
+                self.declared_binders()?,
+                ty,
+                body,
+            );
+        }
+        Ok(())
     }
-    found.values().copied().collect()
-}
-
-/// Each round finds the members with a variant that needs only those of earlier rounds.
-fn smallest_variants(types: &[DataRef<'_>], ids: &[ItemId]) -> Option<BTreeMap<ItemId, usize>> {
-    let mut smallest = BTreeMap::new();
-    for _ in types {
-        for &member in types {
-            let mut position = 0usize;
-            for (_, fields) in member.variants() {
-                if !smallest.contains_key(&member.id()) && needs_only(ids, &fields, &smallest)? {
-                    smallest.insert(member.id(), position);
-                }
-                position = position.saturating_add(1);
-            }
-        }
-    }
-    Some(smallest)
-}
-
-fn needs_only(
-    ids: &[ItemId],
-    fields: &[TypeRef<'_>],
-    known: &BTreeMap<ItemId, usize>,
-) -> Option<bool> {
-    for &field in fields {
-        let (mut pieces, mut answers) = (pieces_of(ids, field)?, Vec::new());
-        while let Some((piece, _)) = pieces.pop() {
-            let answer = match piece {
-                Piece::Leaf => true,
-                Piece::Member(_, member) => known.contains_key(&member.id()),
-                Piece::List | Piece::Option => {
-                    answers.pop()?;
-                    true
-                }
-                Piece::Pair => {
-                    let (left, right) = (answers.pop()?, answers.pop()?);
-                    left && right
-                }
-            };
-            answers.push(answer);
-        }
-        if !answers.pop()? {
-            return Some(false);
-        }
-    }
-    Some(true)
-}
-
-/// Gives nothing if the field holds a member in any other way.
-pub(super) fn pieces_of<'a>(
-    ids: &[ItemId],
-    field: TypeRef<'a>,
-) -> Option<Vec<(Piece<'a>, TypeRef<'a>)>> {
-    let (mut pieces, mut pending) = (Vec::new(), vec![field]);
-    while let Some(ty) = pending.pop() {
-        if !holds_any(ty, ids) {
-            pieces.push((Piece::Leaf, ty));
-            continue;
-        }
-
-        let mut children = ty.children();
-        match ty.head_ref() {
-            HeadRef::Named(it) if ids.contains(&it.id()) && has_own_parameters(ty) => {
-                let position = ids.iter().position(|id| *id == it.id())?;
-                pieces.push((Piece::Member(position, it), ty));
-            }
-            HeadRef::Named(it) if is_of_alloc(it, "Box") => pending.push(children.next()?),
-            HeadRef::Named(it) if is_of_alloc(it, "Vec") => {
-                pieces.push((Piece::List, ty));
-                pending.push(children.next()?);
-            }
-            HeadRef::Named(it) if it.item().lang() == Some(LangItem::Option) => {
-                pieces.push((Piece::Option, ty));
-                pending.push(children.next()?);
-            }
-            HeadRef::Plain(Head::Array) => {
-                pieces.push((Piece::List, ty));
-                pending.push(children.next()?);
-            }
-            HeadRef::Plain(Head::Tuple) if children.len() == 2 => {
-                let (left, right) = (children.next()?, children.next()?);
-                pieces.push((Piece::Pair, ty));
-                pending.push(right);
-                pending.push(left);
-            }
-            _ => return None,
-        }
-    }
-    Some(pieces)
-}
-
-pub(super) fn is_of_alloc(ty: DataRef<'_>, name: &str) -> bool {
-    ty.item().krate() == "alloc" && ty.item().name() == name
-}
-
-/// Whether its arguments are all of its holder's parameters, in order.
-fn has_own_parameters(ty: TypeRef<'_>) -> bool {
-    let mut index = 0u32;
-    for argument in ty.children() {
-        if argument.head() != Head::Parameter(index) {
-            return false;
-        }
-        index = index.saturating_add(1);
-    }
-    index as usize == ty.item().generics().parameters().len()
-}
-
-fn holds_any(ty: TypeRef<'_>, ids: &[ItemId]) -> bool {
-    let mut pending = vec![ty];
-    while let Some(part) = pending.pop() {
-        if matches!(part.head(), Head::Named(id) if ids.contains(&id)) {
-            return true;
-        }
-        pending.append(&mut held_arguments(part));
-    }
-    false
 }

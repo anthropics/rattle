@@ -2,1254 +2,920 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Plans for `Cone`: signs of terms, orders between terms of one shape, equations, denominators,
--- and products of facts. The entries are `cheap`, `equal`, `fair` and `dear`.
--- Nothing is proved of them.
-from Prim.Native.Nat use Ordering, log2, max, min, pred, suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌^◌
-use mathlib.SolverAdapter.ByReal.Cone
-from mathlib.SolverAdapter.ByReal.Cone use
-    Fact, Own, Plan, Rule, Rules, Sign, Term, Terms, also, any, anything, by_own, cancel, cast_exps,
-    clear, close, constant, cut, deep, denial, derive, divide, divisor, else, fact, fail,
-    first_mono, follows, given, gives, grow, inverse, is_eq, is_false, is_nil, is_nonneg,
-    is_nonzero, is_null, is_pos, law, lead, meet, minus, natural, no_rule, no_term, nonneg, nonzero,
-    null, number, one, own, plus, poly, pos, power, raise, recast, reduce, reduce_all, reduced,
-    rule, same, scale, shrink, sign_add, sign_mul, sign_number, square, sub, times, when
+-- The checker of `by_real`'s arithmetic, in any ordered field.
+-- A fact gives the sign of a polynomial,
+-- a term derives a fact from others, and a plan refutes a list of facts.
+-- Plans are not trusted: `run` computes each fact itself.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use Ordering, suc, zero as naught, ℕ
 use mathlib.SolverAdapter.ByReal.Numbers
-from mathlib.SolverAdapter.ByReal.Shape use
-    Hints, Shape, add, alike, all_of, app, as_poly, atoms_in, base_of, codes, coefficient, copies,
-    degree, denominators, factors, factors_in, filter, form, half, if_so, inv, is_empty, is_even,
-    is_inv, is_leaf, is_number, is_plain, is_sum, joined, kind, leaf, literal, matched, meets,
-    monic, mono_degree, monomials, mul, multiplied, neg, occurs, once, only, opened, pairs, pow,
-    pushed, same_mono, shape, shape_mono, shared, single, size, some_of, summands, zip
-from mathlib.SolverAdapter.ByReal.Tableau use
-    Model, Tableau, assert, clash, empty, evaluate, fits, holds_at, look, model, order, product,
-    settle_within, tired
-from native.Bool use eqb, ltb
-from native.List use drop, length, take
-from solver.Exponent use at
+from native.Decide use dec_le
+from solver.Algebra use Cast, Field, Holds, IsEq, semifield
+from solver.Exponent use at, exp, exps, exps-nat, of_compare
+from solver.FieldSimp use cast_pos
 use solver.Groebner
+use solver.Inverse
+use solver.Laws
 use solver.Numbers.Q
-from solver.Numbers.Q use Q, frac
-use solver.Numbers.Z
-from solver.Numbers.Z use Z
+from solver.Numbers.Q use Q
+use solver.OrderFieldLaws
+use solver.OrderLaws
+from solver.OrderSearch use All
+from solver.Ordered use Ordered, char_zero, sub_nonneg, sub_pos
 use solver.Poly
-from solver.Poly use Base, Exp, Exps, Mono, Poly, cast, factor, nil, recip, sum, term, unit
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
+from solver.Poly use
+    Base, Exp, Exps, Mono, Poly, atom, by_order, cast, exps_nat, factor, nil, recip, sum, term, unit
+from solver.Ring use Setting, atoms, ring
+use solver.RingLaws
+from solver.Settings use of_ring, value-minus
+use solver.Value
+from solver.Value use base, mono, value
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
 from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- a derivation, and the fact that it gives
-abbrev pub Known : Type 0 → Type 0
-Known X = Term X × Fact
+abbrev pub when {ℓ} : {A : Type ℓ} → Bool → (Unit {0} → A) → (Unit {0} → A) → A
+when true f g = f tt
+when false f g = g tt
 
--- a fact on p if the Boolean is true, and else on − p
-abbrev pub Signed : Type 0 → Type 0
-Signed X = Bool × Known X
+pub data Sign : Type 0 where
+  pos nonneg null nonzero any : Sign
 
--- an equation as a `Rule`
-abbrev pub Oriented : Type 0 → Type 0
-Oriented X = Q × Mono Q × Known X
+abbrev pub Fact : Type 0
+Fact = Sign × Poly Q
 
--- a law: its step, its premises and its conclusion
-abbrev pub Claim : Type 0 → Type 0
-Claim X = (Terms X → Term X) × (List Fact × Fact)
+abbrev pub add : Poly Q → Poly Q → Poly Q
+add = Poly.add Q.numbers
 
--- The facts of the tableau in their order, the rules that have reduced them, the facts p ≢ 𝟘, and
--- values at which the tableau holds.
-pub record Store (X : Type 0) : Type 0 where
-  pub known : List (Known X)
-  pub tab : Tableau
-  pub rs : Rules X
-  pub rl : List Rule
-  pub apart : List (Known X)
-  pub values : Model
+abbrev pub mul : Poly Q → Poly Q → Poly Q
+mul p q = Numbers.tidy (Poly.mul Q.numbers p q)
 
-pub record Tools (H X : Type 0) : Type 0 where
-  pub signed : Shape H → Signed X
-  pub below : Bool → Shape H → Shape H → Known X
+abbrev pub constant : Q → Poly Q
+constant = Poly.constant Q.numbers
 
-abbrev pub rank : Sign → ℕ
-rank any = 0
-rank nonzero = 1
-rank nonneg = 2
-rank pos = 3
-rank null = 4
+abbrev pub scale : Q → Poly Q → Poly Q
+scale c = Poly.times Q.numbers c unit
 
-abbrev pub is_order : Sign → Bool
-is_order s = is_nonneg s && not (is_null s)
+abbrev pub minus : Poly Q → Poly Q
+minus = scale Q.minus_one
 
-abbrev pub level : Q → Ordering
-level c = order c (Q.of_nat 0)
+abbrev pub sub : Poly Q → Poly Q → Poly Q
+sub p q = add p (minus q)
 
-abbrev pub size_of : Q → Q
-size_of c = cond (Q.is_pos c) c (Q.neg c)
+abbrev pub invert : Poly Q → Poly Q
+invert = Inverse.inverse Q.numbers Q.inv
 
--- the first list that is not empty
-abbrev pub earliest : {A : Type 0} → List (Unit {0} → List A) → List A
-earliest [] = []
-earliest (f ∷ l) = elim (f tt) [ [] ↦ earliest l | r ↦ r ]
+abbrev pub alone : Base Q → Poly Q
+alone b = Poly.of_base Q.numbers b [] 0
 
-abbrev pub by₁ : {X : Type 0} → (Term X → Term X) → Known X → Known X
-by₁ c a = (c a.0, fact (λ _. ([], a.1)) [ a.1 ] (c (given 0)))
+abbrev pub is_eq : Ordering → Bool
+is_eq o = by_order o false true false
 
-abbrev pub by₂ : {X : Type 0} → (Term X → Term X → Term X) → Known X → Known X → Known X
-by₂ c a b = (c a.0 b.0, fact (λ _. ([], a.1)) [ a.1, b.1 ] (c (given 0) (given 1)))
+abbrev pub same : Poly Q → Poly Q → Bool
+same p q = is_eq (Poly.order_poly Q.numbers p q)
 
-infixl 65 ◌⊕◌
-abbrev pub ◌⊕◌ : {X : Type 0} → Known X → Known X → Known X
-◌⊕◌ = by₂ plus
+abbrev pub is_nil : Poly Q → Bool
+is_nil nil = true
+is_nil (term c m p) = false
 
-infixl 70 ◌⊗◌
-abbrev pub ◌⊗◌ : {X : Type 0} → Known X → Known X → Known X
-◌⊗◌ = by₂ times
+-- ---- signs
+abbrev pub is_nonneg : Sign → Bool
+is_nonneg pos = true
+is_nonneg nonneg = true
+is_nonneg null = true
+is_nonneg s = false
 
-mod _ {X : Type 0} where
-  abbrev pub unknown : Poly Q → Known X
-  unknown p = (poly p, (any, p))
+abbrev pub is_nonzero : Sign → Bool
+is_nonzero pos = true
+is_nonzero nonzero = true
+is_nonzero s = false
 
-  abbrev pub provided : Bool → Poly Q → (Unit {0} → Known X) → Known X
-  provided b p k = when b k λ _. unknown p
+abbrev pub is_pos : Sign → Bool
+is_pos pos = true
+is_pos s = false
 
-  abbrev pub numeral : Q → Known X
-  numeral c = (number c, Cone.fact_number c)
+abbrev pub is_null : Sign → Bool
+is_null null = true
+is_null s = false
 
-  abbrev pub as_terms : List (Known X) → Terms X
-  as_terms [] = no_term
-  as_terms (k ∷ l) = also k.0 (as_terms l)
+-- whether the first sign implies the second
+abbrev pub gives : Sign → Sign → Bool
+gives s pos = is_pos s
+gives s nonneg = is_nonneg s
+gives s null = is_null s
+gives s nonzero = is_nonzero s
+gives s any = true
 
-  abbrev pub applied : Claim X → List (Known X) → Known X
-  applied c ks = (c.0 (as_terms ks), follows (map (λ k. k.1) ks) c.1)
+abbrev pub sign_add : Sign → Sign → Sign
+sign_add null t = t
+sign_add s null = s
+sign_add pos pos = pos
+sign_add pos nonneg = pos
+sign_add nonneg pos = pos
+sign_add nonneg nonneg = nonneg
+sign_add s t = any
 
-  abbrev pub mine : Own → Claim X
-  mine o = (by_own o, own o)
+abbrev pub sign_mul : Sign → Sign → Sign
+sign_mul null t = null
+sign_mul s null = null
+sign_mul pos t = t
+sign_mul s pos = s
+sign_mul nonneg nonneg = nonneg
+sign_mul nonzero nonzero = nonzero
+sign_mul s t = any
 
-  abbrev pub canceled : Known X → Known X
-  canceled k = applied (mine (cancel k.1.1)) [ k ]
+abbrev pub sign_square : Sign → Sign
+sign_square s = cond (is_nonzero s) pos nonneg
 
-  abbrev pub holds : Known X → Bool
-  holds k = is_nonneg k.1.0
+abbrev pub sign_power : Sign → Sign
+sign_power null = nonneg
+sign_power s = s
 
-  -- an order or an equation that the values break
-  abbrev pub broken : Store X → Known X → Bool
-  broken S k = holds k && not (holds_at S.values k.1)
+abbrev pub sign_number : Q → Sign
+sign_number c = cond (Q.is_pos c) pos (cond (Q.is_zero c) null nonzero)
 
-  abbrev pub is_apart : Known X → Bool
-  is_apart k = eqb (rank k.1.0) 1
+abbrev pub denial : Fact → Fact
+denial (pos, p) = (nonneg, minus p)
+denial (nonneg, p) = (pos, minus p)
+denial (null, p) = (nonzero, p)
+denial (nonzero, p) = (null, p)
+denial (any, p) = (any, p)
 
-  abbrev pub has_content : Known X → Bool
-  has_content k = ltb 0 (rank k.1.0) && not (is_number k.1.1)
+-- ---- reduction by equations
+-- The rule `(c, m, e)`, where e is 𝟘, adds c * d * w * e to a term d * w * m.
+abbrev pub Rule : Type 0
+Rule = Q × Mono Q × Poly Q
 
-  abbrev pub evident_factor : Base Q → Exp → ℕ → Option (Term X)
-  evident_factor (cast i) e k = some (power (natural i) [ (k, e) ])
-  evident_factor b e k =
-      cond (is_even k) none (some (square (poly (Poly.of_base Q.numbers b e (k / 2)))))
+abbrev pub divide : Mono Q → Mono Q → Option (Mono Q)
+divide = Groebner.divide Q.numbers minus λ c d. (c, d)
 
-  abbrev pub evident : Mono Q → Option (Term X)
-  evident unit = some (number Q.one)
-  evident (factor b e k m) = elim (evident_factor b e k) [
-    | none ↦ none
-    | some t ↦ elim (evident m) [ none ↦ none | some u ↦ some (times t u) ]
-  ]
+-- what the first rule that fits adds to the term d * n
+abbrev pub rewrite : Q → Mono Q → List Rule → Poly Q
+rewrite d n [] = nil
+rewrite d n (r ∷ rs) = elim (divide n r.1) [
+  | none ↦ rewrite d n rs
+  | some w ↦ Poly.times Q.numbers (Q.mul d r.0) w r.2
+]
 
-  -- that squares and casts are not negative, for the monomials from column j on
-  abbrev pub evident_from : ℕ → List (Mono Q × ℕ) → List (Known X)
-  evident_from j = joined λ n. elim (cond (ltb n.1 j) none (evident n.0)) [
-    | none ↦ []
-    | some t ↦ [ (t, (nonneg, single n.0)) ]
-  ]
+abbrev pub after : Poly Q → (Poly Q → Poly Q) → Q → Mono Q → Poly Q → Poly Q
+after nil k d n q = add (term d n nil) (k q)
+after e k d n q = k (add (term d n q) e)
 
-  abbrev pub entered : List (Known X) → Store X → Store X
-  entered [] S = S
-  entered (k ∷ l) S = entered l (record S { known = S.known ++ [ k ]; tab = assert k.1 S.tab })
+abbrev pub reduce_for : ℕ → List Rule → Poly Q → Poly Q
+reduce_for naught rs p = p
+reduce_for (suc f) rs nil = nil
+reduce_for (suc f) rs (term d n q) = after (rewrite d n rs) (λ x. reduce_for f rs x) d n q
 
-  -- The fact must be reduced by the rules of the store.
-  abbrev pub tell : Known X → Store X → Store X
-  tell k S = elim k.1.0 [
-    | any ↦ S
-    | nonzero ↦ record S { apart = k ∷ S.apart }
-    | _ ↦ let U = entered [ k ] S in entered (evident_from (3 * S.tab.fresh) U.tab.names) U
-  ]
+abbrev pub reduce : List Rule → Poly Q → Poly Q
+reduce [] p = p
+reduce (r ∷ rs) p = reduce_for 3000 (r ∷ rs) p
 
-  abbrev pub tell_all : List (Known X) → Store X → Store X
-  tell_all [] S = S
-  tell_all (k ∷ l) S = tell_all l (tell k S)
+-- the polynomial with f applied to each base, also under inverses and exponents
+mod _ (f : Poly Q → Poly Q) where
+  abbrev mutual
+    pub inside : Poly Q → Poly Q
+    inside nil = nil
+    inside (term c m p) = add (scale c (inside_mono m)) (inside p)
 
-  abbrev pub as_rules : List (Oriented X) → Rules X
-  as_rules [] = no_rule
-  as_rules (r ∷ l) = rule r.0 r.1 r.2.0 (as_rules l)
+    pub inside_mono : Mono Q → Poly Q
+    inside_mono unit = constant Q.one
+    inside_mono (factor b e k m) = mul (Poly.poly_to Q.numbers (inside_base b) e k) (inside_mono m)
 
-  abbrev pub as_list : List (Oriented X) → List Rule
-  as_list = map λ r. (r.0, r.1, r.2.1.1)
+    pub inside_base : Base Q → Poly Q
+    inside_base (atom i) = f (alone (atom i))
+    inside_base (cast i) = f (alone (cast i))
+    inside_base (sum p) = f (inside p)
+    inside_base (recip b) = invert (inside_base b)
 
-  abbrev pub store : List (Oriented X) → List (Known X) → Store X
-  store rs ks = tell_all ks (record {
-    known = [];
-    tab = empty;
-    rs = as_rules rs;
-    rl = as_list rs;
-    apart = [];
-    values = [];
-  })
+-- the cast of an exponent
+abbrev pub cast_exp : Exp → Poly Q
+cast_exp [] = constant Q.one
+cast_exp (i ∷ e) = mul (alone (cast i)) (cast_exp e)
 
-  abbrev pub oriented : Q × Mono Q → Known X → Oriented X
-  oriented x k = (Q.neg (Q.inv x.0), x.1, k)
+abbrev pub cast_exps : Exps → Poly Q
+cast_exps [] = nil
+cast_exps (x ∷ s) = add (mul (cast_exp x.1) (constant (Q.of_nat (suc x.0)))) (cast_exps s)
 
-  abbrev pub by_lead : Known X → Oriented X
-  by_lead k = oriented (lead k.1.1, first_mono k.1.1) k
+abbrev pub pow : Poly Q → Exps → Poly Q
+pow = Numbers.power
 
-  abbrev pub by_rules : Store X → Known X → Known X
-  by_rules S k = cond (is_empty S.rl) k (deep S.rs k.0, (k.1.0, reduce_all S.rl k.1.1))
+abbrev pub one : Poly Q
+one = constant Q.one
 
-  abbrev pub lowered : Rules X → List Rule → Known X → Known X
-  lowered rs rl k = let p = reduce rl k.1.1 in cond (same p k.1.1) k (reduced rs k.0, (k.1.0, p))
+-- ---- derivations
+-- The checker's own laws. The Boolean says whether the orders are strict.
+pub data Own : Type 0 where
+  cancel meet squeeze : Poly Q → Own
+  divisor : Poly Q → Poly Q → Own
+  raise : Bool → Poly Q → Poly Q → Exps → Own
+  grow shrink : Bool → Poly Q → Exps → Exps → Own
 
-  -- the sum of the facts times their multipliers, less c, without fact g − 1; and its multiplier
-  abbrev pub gather : (ℕ → Known X) → ℕ → List (ℕ × Z) → Z → Term X × Sign × Z
-  gather known g [] c = let d = Q.of_int (Z.neg c) in (number d, sign_number d, Z.pos 0)
-  gather known g (x ∷ l) c =
-      let r = gather known g l c in
-      let k = known x.0 in
-      let d = Q.of_int x.1 in
-      cond (eqb g (suc x.0)) (r.0, r.1, x.1)
-        (plus (times (number d) k.0) r.0, sign_add (sign_mul (sign_number d) k.1.0) r.1, r.2)
+abbrev pub above : Bool → Sign
+above k = cond k pos nonneg
 
-  -- for a tableau whose facts are those given to `Cone.run`, in their order
-  abbrev pub refutation : List (ℕ × Z) → Z → Term X
-  refutation ks c = (gather (λ i. (given i, (any, nil))) 0 ks c).0
+abbrev pub own : Own → List Fact × Fact
+own (cancel p) = ([ (nonzero, p) ], (null, sub (mul p (invert p)) one))
+own (meet p) = ([ (nonneg, p), (nonzero, p) ], (pos, p))
+own (squeeze p) = ([ (nonneg, p), (nonneg, minus p) ], (null, p))
+own (divisor p q) = ([ (nonzero, mul p q) ], (nonzero, p))
+own (raise k a b s) = ([ (nonneg, a), (above k, sub b a), (cond k pos any, cast_exps s) ], (above k,
+    sub (pow b s) (pow a s)))
+own (grow k a s t) = ([ (above k, sub a one), (above k, sub (cast_exps t) (cast_exps s)) ],
+    (above k, sub (pow a t) (pow a s)))
+own (shrink k a s t) =
+    ([ (above k, a), (above k, sub one a), (above k, sub (cast_exps t) (cast_exps s)) ], (above k,
+      sub (pow a s) (pow a t)))
 
-  abbrev pub attempt : Store X → (Store X → Plan X) → Plan X
-  attempt S k = elim (settle_within 4000 S.tab) [
-    | clash ks c ↦ close (gather (at (unknown nil) S.known) 0 ks c).0
-    | fits T ↦ k (record S { tab = T; values = model T })
-    | tired ↦ fail
-  ]
+-- `X` names the caller's laws.
+mutual
+  pub data Term (X : Type 0) : Type 0 where
+    given natural : ℕ → Term X
+    poly : Poly Q → Term X
+    number : Q → Term X
+    plus times : Term X → Term X → Term X
+    square inverse : Term X → Term X
+    power : Term X → Exps → Term X
+    -- `clear d k p` is p * d ^ k with d⁻¹ canceled
+    clear : Term X → ℕ → Term X → Term X
+    -- `deep` also reduces under inverses and exponents
+    reduced deep : Rules X → Term X → Term X
+    -- the sign of the term, stated of p, if the rules make the two equal
+    recast : Rules X → Term X → Poly Q → Term X
+    by_own : Own → Terms X → Term X
+    law : X → Terms X → Term X
+    -- any fact, from one that is false
+    anything : Term X → Fact → Term X
 
-  abbrev pub with_new : List (Known X) → Store X → (Store X → Plan X) → (Store X → Plan X) → Plan X
-  with_new [] S go other = other S
-  with_new l S go other = attempt (tell_all l S) go
+  pub data Rules (X : Type 0) : Type 0 where
+    no_rule : Rules X
+    rule : Q → Mono Q → Term X → Rules X → Rules X
 
-  -- 𝟘 < q or 𝟘 ≤ q by linear arithmetic, for a q that is reduced
-  abbrev pub prove : Store X → Bool → Poly Q → Known X
-  prove S strict q =
-      let U = tell (poly nil, denial (cond strict pos nonneg, q)) S in
-      elim (settle_within 400 U.tab) [
-        | clash ks c ↦
-            let t = gather (at (unknown nil) U.known) (suc S.tab.count) ks c in
-            cond (Z.is_pos t.2) (times (number (Q.inv (Q.of_int t.2))) t.0, (t.1, q))
-              (anything t.0 (pos, q), (pos, q))
-        | _ ↦ unknown q
-      ]
+  pub data Terms (X : Type 0) : Type 0 where
+    no_term : Terms X
+    also : Term X → Terms X → Terms X
 
-  abbrev pub enough : Bool → Known X → Bool
-  enough want k = cond want (is_pos k.1.0) (holds k)
+-- `cut f p k` goes on with f if p refutes its denial, and else without it. New facts go last.
+pub data Plan (X : Type 0) : Type 0 where
+  fail : Plan X
+  close : Term X → Plan X
+  derive : Term X → (Fact → Plan X) → Plan X
+  cut : Fact → Plan X → (Bool → Plan X) → Plan X
+  else : Plan X → (Unit {0} → Plan X) → Plan X
 
-  abbrev pub or_best : Bool → Known X → (Unit {0} → Known X) → Known X
-  or_best want a f =
-      when (enough want a) (λ _. a)
-        λ _. let b = f tt in cond (enough want b || ltb (rank a.1.0) (rank b.1.0)) b a
+abbrev pub nth : List Fact → ℕ → Fact
+nth = at (any, nil)
 
-  abbrev pub prove_best : Store X → Bool → Poly Q → Known X
-  prove_best S want q = or_best false (provided want q λ _. prove S true q) λ _. prove S false q
+abbrev pub fact_add : Fact → Fact → Fact
+fact_add f g = (sign_add f.0 g.0, add f.1 g.1)
 
-  -- a fact on the reduced form of p, stated of p
-  abbrev pub back : Store X → Poly Q → Known X → Known X
-  back S p k = cond (is_empty S.rl || same p k.1.1) k (recast S.rs k.0 p, (k.1.0, p))
+abbrev pub fact_number : Q → Fact
+fact_number c = (sign_number c, constant c)
 
-  abbrev pub is_named : Store X → Mono Q → Bool
-  is_named S m = elim (look m S.values) [
-    | some _ ↦ true
-    | none ↦ elim (evident m) [ none ↦ false | some _ ↦ true ]
-  ]
+abbrev pub has : Fact → Fact → Bool
+has f g = gives f.0 g.0 && same f.1 g.1
 
-  -- the best that two facts on one polynomial give
-  abbrev pub met : Known X → Known X → Known X
-  met a b =
-      cond (holds a && (not (is_pos a.1.0) && is_nonzero b.1.0))
-        (applied (mine (meet a.1.1)) [ a, b ]) (cond (ltb (rank a.1.0) (rank b.1.0)) b a)
+abbrev pub have : List Fact → List Fact → Bool
+have fs [] = true
+have [] (g ∷ gs) = false
+have (f ∷ fs) (g ∷ gs) = has f g && have fs gs
 
-  abbrev pub sharpened : List (Known X) → Known X → Known X
-  sharpened [] k = k
-  sharpened (a ∷ l) k = elim (ltb (rank k.1.0) 3 && same (monic k.1.1) (monic a.1.1)) [
-    | true ↦ met k (numeral (Q.mul (lead k.1.1) (Q.inv (lead a.1.1))) ⊗ a)
-    | false ↦ sharpened l k
-  ]
+abbrev pub reduce_all : List Rule → Poly Q → Poly Q
+reduce_all [] p = p
+reduce_all (r ∷ rs) p = reduce (r ∷ rs) (inside (reduce (r ∷ rs)) p)
 
-  -- 𝟘 ≤ p by linear arithmetic in a settled store, or 𝟘 < p if that is wanted
-  abbrev pub ask_up : Store X → Bool → Poly Q → Known X
-  ask_up S want p =
-      let q = reduce_all S.rl p in
-      let k : Known X =
-        when (is_number q) (λ _. numeral (lead q))
-          λ _. elim (level (evaluate S.values q)) [
-            | Ordering.lt ↦ unknown q
-            | o ↦
-                provided (all_of (is_named S) (monomials q)) q
-                  λ _. prove_best S (want && not (is_eq o)) q
-          ] in
-      back S p (cond want (sharpened S.apart k) k)
+-- the conclusion of a law, if the facts give its premises
+abbrev pub follows : List Fact → List Fact × Fact → Fact
+follows fs l = (cond (have fs l.0) l.1.0 any, l.1.1)
 
-  abbrev pub ask : Store X → Poly Q → Signed X
-  ask S p =
-      let k = ask_up S true p in
-      when (holds k) (λ _. (true, k))
-        λ _. let l = ask_up S true (minus p) in cond (holds l) (false, l) (true, k)
+-- the terms that m does not divide, and the quotients of the others
+abbrev pub parted : Mono Q → Poly Q → Poly Q × Poly Q
+parted m nil = (nil, nil)
+parted m (term c n p) =
+    let w : Mono Q = elim (divide n m) [ none ↦ unit | some u ↦ u ] in
+    let r = parted m p in
+    cond (is_eq (Poly.order Q.numbers (Poly.mul_mono Q.numbers w m) n)) (r.0, term c w r.1)
+      (term c n r.0, r.1)
 
-  -- the fact stated of p, or of − p
-  abbrev pub toward : Bool → Signed X → Known X
-  toward u s = cond (cond u s.0 (not s.0)) s.1 (numeral Q.minus_one ⊗ s.1)
+-- p * d ^ k, where m * d is c
+abbrev pub lifted : Poly Q → Q → Mono Q → ℕ → Poly Q → Poly Q
+lifted d c m naught p = p
+lifted d c m (suc k) p =
+    let r = parted m p in add (mul r.0 (pow d (exps_nat (suc k)))) (lifted d c m k (scale c r.1))
 
-  -- The second is tried unless the first is strict or an equation.
-  abbrev pub or_better : Signed X → (Unit {0} → Signed X) → Signed X
-  or_better a f =
-      when (ltb 2 (rank a.1.1.0)) (λ _. a)
+abbrev pub lead : Poly Q → Q
+lead nil = Q.of_nat 0
+lead (term c m p) = c
+
+abbrev pub first_mono : Poly Q → Mono Q
+first_mono nil = unit
+first_mono (term c m p) = m
+
+abbrev pub cleared : Fact → ℕ → Fact → Fact
+cleared d k f =
+    let e = invert d.1 in
+    let c = Q.inv (lead e) in
+    let m = first_mono e in
+    (cond (is_nonzero d.0 && same (scale c e) (term Q.one m nil))
+        (sign_mul f.0 (cond (is_eq (N.compare (k N.% 2) 0)) pos (sign_power d.0))) any,
+      lifted d.1 c m k f.1)
+
+abbrev pub is_false : Fact → Bool
+is_false f = let g = fact_add f (fact_number (Q.neg (lead f.1))) in is_nonzero g.0 && is_nil g.1
+
+mod _ {X : Type 0} (laws : X → List Fact × Fact) where
+  abbrev mutual
+    pub fact : List Fact → Term X → Fact
+    fact fs (given i) = nth fs i
+    fact fs (natural i) = (nonneg, alone (cast i))
+    fact fs (poly p) = (any, p)
+    fact fs (number c) = fact_number c
+    fact fs (plus t u) = fact_add (fact fs t) (fact fs u)
+    fact fs (times t u) = let f = fact fs t in let g = fact fs u in (sign_mul f.0 g.0, mul f.1 g.1)
+    fact fs (square t) = let f = fact fs t in (sign_square f.0, mul f.1 f.1)
+    fact fs (inverse t) = let f = fact fs t in (f.0, invert f.1)
+    fact fs (power t s) = let f = fact fs t in (sign_power f.0, pow f.1 s)
+    fact fs (clear d k t) = cleared (fact fs d) k (fact fs t)
+    fact fs (reduced rs t) = let f = fact fs t in (f.0, reduce (rules fs rs) f.1)
+    fact fs (deep rs t) = let f = fact fs t in (f.0, reduce_all (rules fs rs) f.1)
+    fact fs (recast rs t p) =
+        let f = fact fs t in (cond (is_nil (reduce_all (rules fs rs) (sub p f.1))) f.0 any, p)
+    fact fs (by_own x ts) = follows (facts fs ts) (own x)
+    fact fs (law x ts) = follows (facts fs ts) (laws x)
+    fact fs (anything t f) = (cond (is_false (fact fs t)) f.0 any, f.1)
+
+    pub rules : List Fact → Rules X → List Rule
+    rules fs no_rule = []
+    rules fs (rule c m t rs) = let f = fact fs t in (c, m, cond (is_null f.0) f.1 nil) ∷ rules fs rs
+
+    pub facts : List Fact → Terms X → List Fact
+    facts fs no_term = []
+    facts fs (also t ts) = fact fs t ∷ facts fs ts
+
+  abbrev pub run : Plan X → List Fact → Bool
+  run fail fs = false
+  run (close t) fs = is_false (fact fs t)
+  run (derive t k) fs = let f = fact fs t in run (k f) (fs ++ [ f ])
+  run (cut f p k) fs =
+      when (run p (fs ++ [ denial f ])) (λ _. run (k true) (fs ++ [ f ])) λ _. run (k false) fs
+  run (else p k) fs = when (run p fs) (λ _. true) λ _. run (k tt) fs
+
+-- ---- what they mean
+pub halves : (a b : Bool) → Holds (a && b) → Holds a × Holds b
+halves true b t = (tt, t)
+halves false b t = absurd t
+
+pub by_test {ℓ} : {A : Type 0} (P : A → Type ℓ) (b : Bool) {x y : A}
+    → (Holds b → P x)
+    → (¬ Holds b → P y)
+    → P (cond b x y)
+by_test P true h k = h tt
+by_test P false h k = k λ t. t
+
+pub of_is_eq : (o : Ordering) → Holds (is_eq o) → IsEq o
+of_is_eq Ordering.lt t = absurd t
+of_is_eq Ordering.eq t = tt
+of_is_eq Ordering.gt t = absurd t
+
+pub by_when {ℓ κ} : {A : Type ℓ} (P : A → Type κ) (b : Bool) {f g : Unit {0} → A}
+    → (Holds b → P (f tt))
+    → (¬ Holds b → P (g tt))
+    → P (when b f g)
+by_when P true h k = h tt
+by_when P false h k = k λ t. t
+
+mod _ {κ} {A : Type 0} (Q : A → Type κ) where
+  pub All-at : (d : A) (l : List A) (i : ℕ) → Q d → All Q l → Q (at d l i)
+  All-at d [] i h k = h
+  All-at d (x ∷ l) naught h k = k.0
+  All-at d (x ∷ l) (suc i) h k = All-at d l i h k.1
+
+  pub All-append : (l r : List A) → All Q l → All Q r → All Q (l ++ r)
+  All-append [] r h k = k
+  All-append (x ∷ l) r h k = (h.0, All-append l r h.1 k)
+
+mod _ {ℓ κ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, κ} F.ring) where
+  infixl 65 ◌+◌ ◌-◌
+  infixl 70 ◌*◌
+  infixr 75 ◌^◌
+  infix 50 ◌≤◌ ◌<◌
+  open F use
+      ring.{
+        neg,
+        ◌-◌,
+        semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat, nat-zero, add-zero, mul-one, mul-zero, recip as inv},
+      }
+  open O use ◌≤◌, ◌<◌, le_antisymm, le_of_not_lt, lt_of_not_le, not_le_of_lt
+  from Laws F.ring.semiring use nat-add, nat-mul, nat-one, one-mul, pow-add, zero-add, zero-mul
+  from OrderFieldLaws F O use recip_ne_zero, recip_nonneg, recip_pos
+  from OrderLaws O use
+      add_nonneg, add_pos_of_nonneg_of_pos, add_pos_of_pos_of_nonneg, even_pow_pos, le_of_lt,
+      le_of_sub_nonneg, le_refl, lt_of_le_of_ne, lt_of_lt_of_le, lt_of_sub_pos, mul_ne_zero,
+      mul_nonneg, mul_pos, mul_self_nonneg, mul_self_pos, nat_lt_nat, nat_nonneg, ne_of_gt,
+      neg_nonneg, neg_pos, pow_le_pow_left, pow_lt_pow_left, pow_ne_zero, pow_nonneg, pow_pos,
+      zero_lt_one
+
+  instance abbrev setting : Setting R
+  setting = of_ring F.ring
+
+  abbrev pub φ : Cast F.ring.semiring Q.numbers
+  φ = Q.casts F (char_zero O)
+
+  abbrev pub Null : R → Type κ
+  Null x = (𝟘 ≤ x) × (x ≤ 𝟘)
+
+  abbrev pub Means : Sign → R → Type κ
+  Means pos x = 𝟘 < x
+  Means nonneg x = 𝟘 ≤ x
+  Means null x = Null x
+  Means nonzero x = ¬ Null x
+  Means any x = Unit
+
+  pub eq_of_Null : {x : R} → Null x → x ≡ 𝟘
+  eq_of_Null {x} h = le_antisymm x 𝟘 h.1 h.0
+
+  pub null_of_eq : {x : R} → x ≡ 𝟘 → Null x
+  null_of_eq e = subst⁻¹ Null e (le_refl 𝟘, le_refl 𝟘)
+
+  apart : {x : R} → x ≢ 𝟘 → ¬ Null x
+  apart h n = h (eq_of_Null n)
+
+  of_nonneg : (s : Sign) {x : R} → Holds (is_nonneg s) → Means s x → 𝟘 ≤ x
+  of_nonneg pos t h = le_of_lt h
+  of_nonneg nonneg t h = h
+  of_nonneg null t h = h.0
+  of_nonneg s t h = absurd t
+
+  of_nonzero : (s : Sign) {x : R} → Holds (is_nonzero s) → Means s x → x ≢ 𝟘
+  of_nonzero pos t h = ne_of_gt h
+  of_nonzero nonzero t h = λ e. h (null_of_eq e)
+  of_nonzero s t h = absurd t
+
+  of_pos : (s : Sign) {x : R} → Holds (is_pos s) → Means s x → 𝟘 < x
+  of_pos pos t h = h
+  of_pos s t h = absurd t
+
+  of_null : (s : Sign) {x : R} → Holds (is_null s) → Means s x → Null x
+  of_null null t h = h
+  of_null s t h = absurd t
+
+  pub of_gives : (s t : Sign) {x : R} → Holds (gives s t) → Means s x → Means t x
+  of_gives s pos u h = of_pos s u h
+  of_gives s nonneg u h = of_nonneg s u h
+  of_gives s null u h = of_null s u h
+  of_gives s nonzero u h = apart (of_nonzero s u h)
+  of_gives s any u h = tt
+
+  pub Means-add : (s t : Sign) {x y : R} → Means s x → Means t y → Means (sign_add s t) (x + y)
+  Means-add null t {x} {y} h k = subst⁻¹ (Means t) (ap (◌+ y) (eq_of_Null h) ∙ zero-add y) k
+  Means-add s null {x} {y} h k = subst⁻¹ (Means s) (ap (x +◌) (eq_of_Null k) ∙ add-zero x) h
+  Means-add pos pos h k = add_pos_of_pos_of_nonneg h (le_of_lt k)
+  Means-add pos nonneg h k = add_pos_of_pos_of_nonneg h k
+  Means-add nonneg pos h k = add_pos_of_nonneg_of_pos h k
+  Means-add nonneg nonneg h k = add_nonneg h k
+  Means-add s t h k = tt
+
+  pub Means-mul : (s t : Sign) {x y : R} → Means s x → Means t y → Means (sign_mul s t) (x * y)
+  Means-mul null t {x} {y} h k = null_of_eq (ap (◌* y) (eq_of_Null h) ∙ zero-mul y)
+  Means-mul s null {x} {y} h k = null_of_eq (ap (x *◌) (eq_of_Null k) ∙ mul-zero x)
+  Means-mul pos pos h k = mul_pos h k
+  Means-mul pos nonneg h k = mul_nonneg (le_of_lt h) k
+  Means-mul nonneg pos h k = mul_nonneg h (le_of_lt k)
+  Means-mul nonneg nonneg h k = mul_nonneg h k
+  Means-mul pos nonzero h k = apart (mul_ne_zero (ne_of_gt h) (of_nonzero nonzero tt k))
+  Means-mul nonzero pos h k = apart (mul_ne_zero (of_nonzero nonzero tt h) (ne_of_gt k))
+  Means-mul nonzero nonzero h k =
+      apart (mul_ne_zero (of_nonzero nonzero tt h) (of_nonzero nonzero tt k))
+  Means-mul s t h k = tt
+
+  Means-square : (s : Sign) {x : R} → Means s x → Means (sign_square s) (x * x)
+  Means-square s {x} h =
+      by_test (λ t. Means t (x * x)) (is_nonzero s) (λ t. mul_self_pos (of_nonzero s t h))
+        λ _. mul_self_nonneg x
+
+  pub Means-inv : (s : Sign) {x : R} → Means s x → Means s (inv x)
+  Means-inv pos h = recip_pos h
+  Means-inv nonneg h = recip_nonneg h
+  Means-inv null h = null_of_eq (ap inv (eq_of_Null h) ∙ F.recip-zero)
+  Means-inv nonzero h = apart (recip_ne_zero (of_nonzero nonzero tt h))
+  Means-inv any h = tt
+
+  pub Means-pow : (s : Sign) {x : R} (n : ℕ) → Means s x → Means (sign_power s) (x ^ n)
+  Means-pow pos n h = pow_pos h n
+  Means-pow nonneg n h = pow_nonneg h n
+  Means-pow null n h = pow_nonneg h.0 n
+  Means-pow nonzero n h = apart (pow_ne_zero (of_nonzero nonzero tt h) n)
+  Means-pow any n h = tt
+
+  pub Means-number : (c : Q) → Means (sign_number c) (Q.cast F c)
+  Means-number c =
+      by_test (λ s. Means s (Q.cast F c)) (Q.is_pos c) (cast_pos F O c)
         λ _.
-          let b = f tt in
-          let c : Signed X × Signed X = cond (holds a.1 || not (holds b.1)) (a, b) (b, a) in
-          (c.0.0, met c.0.1 (toward c.0.0 c.1))
+          by_test (λ s. Means s (Q.cast F c)) (Q.is_zero c) (λ t. null_of_eq (Q.of_is_zero F c t))
+            λ t. apart (Q.cast-ne-zero F (char_zero O) c t)
 
-  abbrev pub signed_pow : Signed X → Exps → Signed X
-  signed_pow a [] = (true, numeral Q.one)
-  signed_pow a s = elim (cond (a.0 && holds a.1) none (half s)) [
-    | some h ↦ (true, by₁ (λ t. square (power t h)) a.1)
-    | none ↦ elim (literal s) [
-      | some n ↦ (a.0, by₁ (λ t. power t s) a.1)
-      | none ↦ (true, by₁ (λ t. power t s) (toward true a))
-    ]
+  times_above :
+      (k : Bool) {x y : R} → Means (above k) x → Means (above k) y → Means (above k) (x * y)
+  times_above true = mul_pos
+  times_above false = mul_nonneg
+
+  pow_above : (k : Bool) {x : R} (n : ℕ) → Means (above k) x → Means (above k) (x ^ n)
+  pow_above true n h = pow_pos h n
+  pow_above false n h = pow_nonneg h n
+
+  weaker : (k : Bool) {x : R} → Means (above k) x → 𝟘 ≤ x
+  weaker true h = le_of_lt h
+  weaker false h = h
+
+  pow_gap : (k : Bool) {x y : R} (n : ℕ)
+      → 𝟘 ≤ x
+      → Means (above k) (y - x)
+      → Means (cond k pos any) (nat n)
+      → Means (above k) (y ^ n - x ^ n)
+  pow_gap false n h g l = sub_nonneg O _ _ (pow_le_pow_left (le_of_sub_nonneg _ _ g) h n)
+  pow_gap true naught h g l = absurd (ne_of_gt l nat-zero)
+  pow_gap true (suc n) h g l = sub_pos O _ _ (pow_lt_pow_left (lt_of_sub_pos _ _ g) h (suc n) omega)
+
+  -- n − m, as an exponent
+  excess : (k : Bool) (m n : ℕ)
+      → Means (above k) (nat n - nat m)
+      → (d : ℕ) × ((a : R) → a ^ n ≡ a ^ m * a ^ d) × Means (cond k pos any) (nat d)
+  excess k m n h = elim (dec_le m n) [
+    | no l ↦
+        absurd
+          (not_le_of_lt _ _ (nat_lt_nat {m = n} {n = m} omega) (le_of_sub_nonneg _ _ (weaker k h)))
+    | yes l ↦
+        let d = n N.- m in
+        let e : n ≡ m N.+ d = omega in
+        let gap : nat n - nat m ≡ nat d = ap (λ j. nat j - nat m) e ∙ ring (reify atoms) tt in
+        (d, λ a. ap (a ^◌) e ∙ pow-add a m d,
+          (elim k as (λ j. Means (above j) (nat d) → Means (cond j pos any) (nat d)) [
+            | true ↦ λ u. u
+            | false ↦ λ _. tt
+          ])
+            (subst (Means (above k)) gap h))
   ]
 
-mod _ {H X : Type 0} (laws : X → List Fact × Fact) (hints : Hints H X) where
-  abbrev pub unfolded : Poly Q → Shape H
-  unfolded = shape hints.expand
+  mod _ (ρ : List R) (σ : List ℕ) where
+    abbrev pub v : Poly Q → R
+    v = value φ ρ σ
 
-  abbrev pub theirs : List X → List (Claim X)
-  theirs = map λ x. (law x, laws x)
+    abbrev pub True : Fact → Type κ
+    True f = Means f.0 (v f.1)
 
-  abbrev pub arguments : Shape H → List (Shape H)
-  arguments (app h x y z r) = filter (λ a. not (is_nil (form a))) [ x, y, z ]
-  arguments a = []
+    abbrev pub AllTrue : List Fact → Type κ
+    AllTrue = All True
 
-  mod _ (S : Store X) (T : Tools H X) where
-    abbrev pub up : Shape H → Known X
-    up a = toward true (T.signed a)
+    pub v-add : (p q : Poly Q) → v (add p q) ≡ v p + v q
+    v-add = Value.value-add φ ρ σ
 
-    -- a premise of a law, as an order between two of these terms where it is one
-    abbrev pub premise : List (Shape H) → Fact → Known X
-    premise l (any, p) = unknown p
-    premise l (s, p) =
-        let all : List (Shape H × Poly Q) = map (λ a. (a, form a)) (leaf nil ∷ leaf one ∷ l) in
-        let fit : Shape H × Poly Q → List (Shape H × Shape H) =
-          λ a. map (λ b. (a.0, b.0)) (filter (λ b. same (Cone.add p a.1) b.1) all) in
-        elim (joined fit all) [ x ∷ _ ↦ T.below (is_pos s) x.0 x.1 | [] ↦ up (unfolded p) ]
+    pub v-constant : (c : Q) → v (constant c) ≡ φ.cast c
+    v-constant = Value.value-constant φ ρ σ
 
-    -- the best that these laws give of p
-    abbrev pub by_laws : Bool → List (Shape H) → Poly Q → List (Claim X) → Known X
-    by_laws want l p [] = unknown p
-    by_laws want l p (c ∷ cs) =
-        or_best want (provided (same c.1.1.1 p) p λ _. applied c (map (premise l) c.1.0))
-          λ _. by_laws want l p cs
+    pub v-scale : (c : Q) (p : Poly Q) → v (scale c p) ≡ φ.cast c * v p
+    v-scale c p = Value.value-times φ ρ σ c unit p ∙ ap (◌* v p) (mul-one _)
 
-    -- the product of the second terms less that of the first
-    abbrev pub chain : Bool → List (Shape H × Shape H) → Known X
-    chain want [] = numeral (Q.of_nat 0)
-    chain want [ x ] = T.below want x.0 x.1
-    chain want (x ∷ l) =
-        let g = T.below want x.0 x.1 in
-        let rest = chain want l in
-        let b = or_best true (up x.1) λ _. up x.0 ⊕ g in
-        provided (when (holds g) (λ _. holds rest) λ _. false) nil
-          λ _. g ⊗ up (multiplied (map (λ z. z.0) l)) ⊕ b ⊗ rest
+    abbrev w : Mono Q → R
+    w = mono φ ρ σ
 
-    abbrev pub powers : Bool → Shape H → Exps → Shape H → Exps → Poly Q → Known X
-    powers want a s b t p =
-        let all : Bool → List Own =
-          λ k. [ raise k (form a) (form b) s, grow k (form a) s t, shrink k (form a) t s ] in
-        or_best want
-          (by_laws want [ a, b ] p (
-            map mine (cond want (all true) [] ++ all false)
-            ++ theirs (hints.between (pow a s) (pow b t))))
-          λ _.
-            provided (not (alike a b || same (cast_exps s) (cast_exps t))) p
-              λ _. T.below want (pow a s) (pow b s) ⊕ T.below want (pow b s) (pow b t)
+    v-pow : (p : Poly Q) (s : Exps) → v (pow p s) ≡ v p ^ exps σ s
+    v-pow = Numbers.value-power F O ρ σ
 
-    -- two terms that are no products
-    abbrev pub single_gap : Bool → Shape H → Shape H → Poly Q → Known X
-    single_gap want (pow a s) (pow b t) p = powers want a s b t p
-    single_gap want (pow a s) b p = powers want a s b (cond (alike a b) [ (0, []) ] s) p
-    single_gap want a (pow b t) p = powers want a (cond (alike a b) [ (0, []) ] t) b t p
-    single_gap want a b p = by_laws want (arguments a ++ arguments b) p (theirs (hints.between a b))
+    pub v-minus : (p : Poly Q) → v (minus p) ≡ neg (v p)
+    v-minus = value-minus F.ring φ Q.minus_one (Q.cast-minus_one F) ρ σ
 
-    -- the first inverse among the factors, as its base and exponent, and the others
-    abbrev pub first_inverse : List (Shape H) → Option (Shape H × Exps × List (Shape H))
-    first_inverse [] = none
-    first_inverse (inv a ∷ l) = some (a, [ (0, []) ], l)
-    first_inverse (pow (inv a) s ∷ l) = some (a, s, l)
-    first_inverse (a ∷ l) = elim (first_inverse l) [
-      | none ↦ none
-      | some x ↦ some (x.0, x.1, a ∷ x.2)
-    ]
+    pub v-mul : (p q : Poly Q) → v (mul p q) ≡ v p * v q
+    v-mul p q = Numbers.value-tidy F O ρ σ _ ∙ Value.value-mul φ ρ σ p q
 
-    -- the sign of p, where p * d ^ s is the product of r less that of l
-    abbrev pub crossed : Bool → Shape H → Exps → List (Shape H) → List (Shape H) → Poly Q → Known X
-    crossed want d s l r p =
-        let c = T.signed d in
-        let k = signed_pow c s in
-        let e = canceled (elim (literal s) [ some _ ↦ c.1 | none ↦ k.1 ]) in
-        let g = T.below want (multiplied (cond k.0 l r)) (multiplied (cond k.0 r l)) in
-        let over = (signed_pow (c.0, by₁ inverse c.1) s).1 in
-        provided (is_pos k.1.1.0) p
-          λ _. (recast (as_rules [ by_lead e ]) (times g.0 over.0) p, (g.1.0, p))
+    pub v-sub : (p q : Poly Q) → v (sub p q) ≡ v p - v q
+    v-sub p q = v-add p (minus q) ∙ ap (v p +◌) (v-minus q) ∙ sym (F.ring.sub-eq _ _)
 
-    abbrev pub across_by : Bool → List (Shape H) → List (Shape H) → Known X
-    across_by want l r =
-        let p = sub (form (multiplied r)) (form (multiplied l)) in
-        elim (first_inverse l) [
-          | some x ↦ crossed want x.0 x.1 x.2 (pow x.0 x.1 ∷ r) p
-          | none ↦ elim (first_inverse r) [
-            | some x ↦ crossed want x.0 x.1 (pow x.0 x.1 ∷ l) x.2 p
-            | none ↦ unknown p
-          ]
+    pub v-one : v (constant Q.one) ≡ 𝟙
+    v-one = v-constant Q.one ∙ φ.cast-one
+
+    pub v-invert : (p : Poly Q) → v (invert p) ≡ inv (v p)
+    v-invert =
+        Inverse.value-inverse (semifield F) φ ρ σ Q.inv (Q.cast-inv F (char_zero O))
+          (Q.cast-ne-zero F (char_zero O))
+
+    along : (s : Sign) {x y : R} → x ≡ y → Means s y → Means s x
+    along s = subst⁻¹ (Means s)
+
+    pub of_same : (p q : Poly Q) → Holds (same p q) → v p ≡ v q
+    of_same p q t = Value.of_order_poly φ ρ σ p q (of_is_eq _ t)
+
+    pub of_is_nil : (p : Poly Q) → Holds (is_nil p) → v p ≡ 𝟘
+    of_is_nil nil t = refl
+    of_is_nil (term c m p) t = absurd t
+
+    pub of_has : (f g : Fact) → Holds (has f g) → True f → True g
+    of_has f g t h =
+        let u = halves (gives f.0 g.0) _ t in
+        subst (Means g.0) (of_same f.1 g.1 u.1) (of_gives f.0 g.0 u.0 h)
+
+    pub True-nth : (fs : List Fact) (i : ℕ) → AllTrue fs → True (nth fs i)
+    True-nth fs i = All-at True (any, nil) fs i tt
+
+    of_have : (fs gs : List Fact) → AllTrue fs → Holds (have fs gs) → AllTrue gs
+    of_have fs [] h t = tt
+    of_have [] (g ∷ gs) h t = absurd t
+    of_have (f ∷ fs) (g ∷ gs) h t =
+        let u = halves (has f g) _ t in (of_has f g u.0 h.0, of_have fs gs h.1 u.1)
+
+    pub AllTrue-last : (fs : List Fact) (f : Fact) → AllTrue fs → True f → AllTrue (fs ++ [ f ])
+    AllTrue-last fs f h k = All-append True fs [ f ] h (k, tt)
+
+    abbrev pub Vanish : List Rule → Type κ
+    Vanish = All λ r. Null (v r.2)
+
+    v-rewrite : (d : Q) (n : Mono Q) (rs : List Rule) → Vanish rs → v (rewrite d n rs) ≡ 𝟘
+    v-rewrite d n [] h = refl
+    v-rewrite d n (r ∷ rs) h =
+        let times = λ (u : Mono Q). Poly.times Q.numbers (Q.mul d r.0) u r.2 in
+        elim (divide n r.1) as (λ o. v (elim o [ none ↦ rewrite d n rs | some u ↦ times u ]) ≡ 𝟘) [
+          | none ↦ v-rewrite d n rs h.1
+          | some u ↦
+              Value.value-times φ ρ σ (Q.mul d r.0) u r.2
+              ∙ ap (φ.cast (Q.mul d r.0) * w u *◌) (eq_of_Null h.0)
+              ∙ mul-zero _
         ]
 
-    abbrev pub by_factors : Bool → Shape H → Shape H → Known X
-    by_factors want a b =
-        let p = sub (form b) (form a) in
-        let f = factors a (Q.one, []) in
-        let g = factors b (Q.one, []) in
-        let even = is_eq (Q.compare f.0 g.0) in
-        let o = shared f.1 g.1 in
-        let l = cond even o.1 (leaf (constant f.0) ∷ o.1) in
-        let r = cond even o.2 (leaf (constant g.0) ∷ o.2) in
-        let whole = is_empty o.0 && (not even || is_eq (Q.compare f.0 Q.one)) in
-        let c = T.signed (mul (leaf (cond even (constant f.0) one)) (multiplied o.0)) in
-        let x = cond c.0 l r in
-        let y = cond c.0 r l in
-        let matches =
-          matched (filter (λ z. not (is_inv z)) x) (filter (λ z. not (is_inv z)) y)
-          ++ matched (filter is_inv x) (filter is_inv y) in
-        let chained : Known X = elim matches [
-          | [ z ] ↦ when whole (λ _. single_gap want z.0 z.1 p) λ _. T.below want z.0 z.1
-          | zs ↦ chain want zs
-        ] in
-        let k = c.1 ⊗ or_best want chained λ _. across_by want x y in
-        provided (holds c.1) p λ _. cond (holds k && same p k.1.1) k (unknown p)
-
-    abbrev pub all_but_one : List (Shape H) → List (Shape H) → List (Shape H)
-    all_but_one seen [] = []
-    all_but_one seen (a ∷ l) =
-        only (not (is_leaf a)) (multiplied (seen ++ l)) ++ all_but_one (a ∷ seen) l
-
-    -- a ≤ b by linear arithmetic from orders between the terms of the two sums, and their signs
-    abbrev pub by_summands : Bool → Shape H → Shape H → Known X
-    by_summands want a b =
-        let p = sub (form b) (form a) in
-        let s = summands true a (summands false b []) in
-        let o = shared (joined (λ x. only x.0 x.1) s) (joined (λ x. only (not x.0) x.1) s) in
-        let lesser = λ (x : Shape H). take 3 (all_but_one [] (factors x (Q.one, [])).1) in
-        let akin = λ (x : Shape H). filter (λ y. eqb (kind x) (kind y)) o.2 in
-        let ks = filter holds (
-          joined (λ x. map (by_factors want x) (lesser x)) (take 2 o.1)
-          ++ joined (λ x. map (λ y. by_factors want y x) (lesser x)) (take 2 o.2)
-          ++ map (λ x. T.below want x.0 x.1) (drop 2 (take 8 (zip o.1 o.2)))
-          ++ take 6 (joined (λ x. map (T.below want x) (akin x)) o.1)
-          ++ map (λ x. (T.signed x).1) (o.1 ++ o.2)) in
-        provided (not (is_empty ks)) p
-          λ _. back S p (prove_best (tell_all (map (by_rules S) ks) S) want (reduce_all S.rl p))
-
-    abbrev pub summed : Shape H → Signed X
-    summed (add a b) =
-        let x = summed a in
-        let y = summed b in let u = cond (is_null x.1.1.0) y.0 x.0 in (u, toward u x ⊕ toward u y)
-    summed a = T.signed a
-
-    abbrev pub signed : Shape H → Signed X
-    signed (leaf p) = when (is_leaf (unfolded p)) (λ _. ask S p) λ _. T.signed (unfolded p)
-    signed (add a b) = or_better (or_better (summed (add a b)) λ _. ask S (form (add a b))) λ _.
-        let k = by_summands true (leaf nil) (add a b) in
-        when (holds k) (λ _. (true, k)) λ _. (false, by_summands true (add a b) (leaf nil))
-    signed (mul a b) =
-        let x = T.signed a in
-        let y = T.signed b in
-        cond (alike a b) (true, by₁ square x.1) (cond x.0 y.0 (not y.0), x.1 ⊗ y.1)
-    signed (neg a) = let s = T.signed a in (not s.0, s.1)
-    signed (inv a) = let s = T.signed a in (s.0, by₁ inverse s.1)
-    signed (pow a s) = or_better (signed_pow (T.signed a) s) λ _. ask S (form (pow a s))
-    signed (app h x y z r) =
-        let l = arguments (app h x y z r) in
-        let cs = theirs (hints.signs (app h x y z r)) in
-        or_better (or_better (ask S r) λ _. (true, by_laws true l r cs))
-          λ _. (false, by_laws true l (minus r) cs)
-
-    abbrev pub below : Bool → Shape H → Shape H → Known X
-    below want a b =
-        let p = sub (form b) (form a) in
-        let x = opened hints.expand a in
-        let y = opened hints.expand b in
-        or_best want (ask_up S want p) λ _.
-          when (is_nil (form a)) (λ _. up b)
-            λ _.
-              when (is_nil (form b)) (λ _. up (neg a))
-                λ _.
-                  or_best want (provided (not (is_sum x && is_sum y)) p λ _. by_factors want x y)
-                    λ _. provided (is_sum x || is_sum y) p λ _. by_summands want x y
-
-  abbrev pub tools_for : ℕ → Store X → Tools H X
-  tools_for zero S = record {
-    signed = λ a. (true, unknown (form a));
-    below = λ want a b. unknown (sub (form b) (form a));
-  }
-  tools_for (suc n) S =
-      let T = tools_for n S in
-      record { signed = λ a. signed S T a; below = λ u a b. below S T u a b }
-
-  abbrev pub tools : Store X → Tools H X
-  tools = tools_for 14
-
--- ---- equations and denominators
--- the factors b ^ e of a denominator, and its sign
-abbrev pub Denominator : Type 0 → Type 0
-Denominator X = List (Mono Q) × Known X
-
-abbrev pub is_atom : Base Q → Bool
-is_atom b = elim b [ cast i ↦ false | _ ↦ true ]
-
-abbrev pub is_compound : Mono Q → Bool
-is_compound m = not (is_plain m)
-
-abbrev pub turned : Mono Q → List (Mono Q)
-turned (factor (recip b) e k m) = [ factor b e k m ]
-turned m = []
-
-abbrev pub inverses : Poly Q → List (Mono Q)
-inverses p = joined turned (joined atoms_in (monomials p))
-
--- the sum of these and of the denominators inside them, which sorts them
-abbrev pub nested : ℕ → List (Mono Q) → Poly Q
-nested zero l = nil
-nested (suc n) [] = nil
-nested (suc n) (m ∷ l) = Cone.add (single m) (nested n (l ++ inverses (as_poly (base_of m))))
-
--- the highest power of the inverse of one of these
-abbrev pub times_in : List (Mono Q) → Mono Q → ℕ
-times_in l unit = 0
-times_in l (factor (recip b) e k m) =
-    max (cond (some_of (same_mono (factor b e 0 unit)) l) (suc k) 0) (times_in l m)
-times_in l (factor b e k m) = times_in l m
-
-abbrev pub most : List (Mono Q) → Poly Q → ℕ
-most l nil = 0
-most l (term c m p) = max (times_in l m) (most l p)
-
--- the terms c * x for an unknown x that is in no other term
-abbrev pub solvable : Poly Q → Poly Q → List (Q × Mono Q)
-solvable all nil = []
-solvable all (term c m p) =
-    if_so (is_plain m) (λ _. only (not (occurs (base_of m) (sub all (term c m nil)))) (c, m))
-    ++ solvable all p
-
--- the products whose value is not the product of the values of their factors
-abbrev pub astray : Model → List (Mono Q)
-astray M =
-    joined (λ x. if_so (not (is_plain x.0)) λ _. only (not (is_eq (order x.1 (product M x.0)))) x.0)
-      M
-
--- a polynomial with the unknowns of all
-abbrev pub sum_of : List (Poly Q) → Poly Q
-sum_of [] = nil
-sum_of (p ∷ l) = term Q.one (factor (sum p) [] 0 unit) (sum_of l)
-
-abbrev pub within : Poly Q → Poly Q → Bool
-within b t = let l = codes b [] in all_of (λ i. meets [ i ] l) (codes t [])
-
--- what rounds a number with a long denominator up to a multiple of 10 ^ −24
-abbrev pub excess : Q → Q
-excess (frac a d) = elim (ltb 200 (log2 d)) [
-  | false ↦ Q.of_nat 0
-  | true ↦
-      let n = 10 ^ 24 in
-      Numbers.sub (frac (Numbers.ceil (frac (Z.mul a (Z.pos n)) d)) (pred n)) (frac a d)
-]
-
-abbrev pub highest : List (Poly Q) → ℕ
-highest [] = 2
-highest (p ∷ l) = max (degree p) (highest l)
-
--- the factors, each as often as its exponent says, if that is at most 16
-abbrev pub spread : Mono Q → List (Mono Q)
-spread unit = []
-spread (factor b e k m) =
-    cond (ltb k 16) (copies (factor b e 0 unit) (suc (min k 16)) (spread m)) [ factor b e k m ]
-
-abbrev pub root_of : Mono Q → Option (Mono Q)
-root_of unit = some unit
-root_of (factor b e k m) = elim (cond (is_even k) none (root_of m)) [
-  | none ↦ none
-  | some r ↦ some (factor b e (k / 2) r)
-]
-
--- the quotients by u of the terms of p, where the quotient is 1 or its square is in the list
-abbrev pub across : List (Mono Q) → Mono Q → Poly Q → Poly Q
-across ms u nil = nil
-across ms u (term c m p) = elim (divide m u) [
-  | none ↦ across ms u p
-  | some w ↦
-      let fits = is_number (single w) || some_of (same_mono (Poly.mul_mono Q.numbers w w)) ms in
-      Cone.add (cond fits (term c w nil) nil) (across ms u p)
-]
-
--- a square term of p with a positive number, and its root
-abbrev pub square_term : Poly Q → Option (Q × Mono Q)
-square_term nil = none
-square_term (term c unit p) = none
-square_term (term c m p) = elim (cond (Q.is_pos c) (root_of m) none) [
-  | none ↦ square_term p
-  | some u ↦ some (c, u)
-]
-
--- the terms whose squares complete the squares in p, by the monomials of p and those in ms
-abbrev pub completed : List (Mono Q) → ℕ → Poly Q → List (Poly Q)
-completed ms zero p = []
-completed ms (suc fuel) p = elim (square_term p) [
-  | none ↦ []
-  | some x ↦
-      let rest = sub p (term x.0 (Poly.mul_mono Q.numbers x.1 x.1) nil) in
-      let l = across (monomials rest ++ ms) x.1 rest in
-      let r = Cone.add (single x.1) (scale (Q.inv (Q.add x.0 x.0)) l) in
-      only (not (is_nil l)) r ++ completed ms fuel (sub p (scale x.0 (Cone.mul r r)))
-]
-
-abbrev pub both_signs : Mono Q → Mono Q → List (Poly Q)
-both_signs u v =
-    cond (same_mono u v) [] [ monic (sub (single u) (single v)), Cone.add (single u) (single v) ]
-
--- u − v and u + v, for the ways to write a monomial as u * v of one degree
-abbrev pub halves_of : List (Mono Q) → List (Poly Q)
-halves_of [ a, b ] = both_signs a b
-halves_of [ a, b, c, d ] =
-    let m = Poly.mul_mono Q.numbers in
-    both_signs (m a b) (m c d) ++ both_signs (m a c) (m b d) ++ both_signs (m a d) (m b c)
-halves_of l = []
-
-mod _ {X : Type 0} where
-  abbrev pub numbered : ℕ → List Fact → List (Known X)
-  numbered n [] = []
-  numbered n (f ∷ l) = (given n, f) ∷ numbered (suc n) l
-
-  abbrev pub commit : Term X → ℕ → (Known X → ℕ → Plan X) → Plan X
-  commit t n k = derive t λ f. when (is_false f) (λ _. close (given n)) λ _. k (given n, f) (suc n)
-
-  abbrev pub commit_all : List (Known X) → ℕ → (List (Known X) → ℕ → Plan X) → Plan X
-  commit_all [] n k = k [] n
-  commit_all ((given i, f) ∷ l) n k = commit_all l n λ r j. k ((given i, f) ∷ r) j
-  commit_all (x ∷ l) n k = commit x.0 n λ y i. commit_all l i λ r j. k (y ∷ r) j
-
-  abbrev pub is_number_of : ℕ → Known X → Bool
-  is_number_of n k = elim k.0 [ given i ↦ eqb i n | _ ↦ false ]
-
-  -- the facts by their distance from the unknowns in `seen`, counted through shared unknowns
-  abbrev pub reached : ℕ → List ℕ → List (List ℕ × Known X) → List (Known X)
-  reached zero seen l = map (λ y. y.1) l
-  reached (suc fuel) seen l = elim (map (λ y. y.1) (filter (λ x. meets x.0 seen) l)) [
-    | [] ↦ map (λ y. y.1) l
-    | new ↦
-        new
-        ++ reached fuel (codes (sum_of (map (λ k. k.1.1) new)) seen)
-            (filter (λ y. not (meets y.0 seen)) l)
-  ]
-
-  abbrev pub is_linear : Known X → Bool
-  is_linear k = all_of is_plain (monomials k.1.1)
-
-  -- at most m facts that are linear, and n others
-  abbrev pub at_most : ℕ → ℕ → List (Known X) → List (Known X)
-  at_most m n [] = []
-  at_most m n (k ∷ l) = elim (is_linear k) [
-    | true ↦ only (ltb 0 m) k ++ at_most (pred m) n l
-    | false ↦ only (ltb 0 n) k ++ at_most m (pred n) l
-  ]
-
-  -- an equation that can be solved for an unknown, and the other facts
-  abbrev pub solved : List (Known X) → List (Known X) → Option (Oriented X × List (Known X))
-  solved seen [] = none
-  solved seen (k ∷ l) =
-      elim (filter (λ x. is_null k.1.0 && is_atom (base_of x.1)) (solvable k.1.1 k.1.1)) [
-        | [] ↦ solved (seen ++ [ k ]) l
-        | x ∷ _ ↦ some (oriented x k, seen ++ l)
-      ]
-
-  abbrev pub Then : Type 0
-  Then = List (Oriented X) → List (Known X) → ℕ → Plan X
-
-  abbrev pub eliminate : ℕ → Then → Then
-  eliminate zero go rs ks n = go rs ks n
-  eliminate (suc fuel) go rs ks n = elim (solved [] ks) [
-    | none ↦ go rs ks n
-    | some x ↦
-        let put = λ (k : Known X).
-          cond (occurs (base_of x.0.1) k.1.1) (deep (as_rules [ x.0 ]) k.0, k.1) k in
-        commit_all (map put x.1) n λ l. eliminate fuel go (rs ++ [ x.0 ]) (filter has_content l)
-  ]
-
-  abbrev pub critical : Known X → Oriented X → List (Known X)
-  critical k r =
-      let m = first_mono k.1.1 in
-      let beyond = Groebner.beyond Q.numbers minus λ c d. (c, d) in
-      let u = beyond r.1 m in
-      only (not (same_mono u r.1)) (
-        unknown (term (Q.inv (lead k.1.1)) u nil) ⊗ k ⊕ unknown (term r.0 (beyond m r.1) nil) ⊗ r.2)
-
-  -- Buchberger's algorithm with fuel: an equation in `todo` is reduced and, unless it is then 𝟘 or
-  -- of size over 24, joins the rules in `live`, which reduce the facts p ≢ 𝟘.
-  abbrev pub complete : ℕ → List (Oriented X) → List (Known X) → Then → Then
-  complete zero fixed todo go live apart n = go live apart n
-  complete (suc fuel) fixed [] go live apart n = go live apart n
-  complete (suc fuel) fixed (k ∷ todo) go live apart n =
-      commit (reduced (as_rules (fixed ++ live)) k.0) n λ e j.
-        when (is_nil e.1.1 || ltb 24 (size e.1.1)) (λ _. complete fuel fixed todo go live apart j)
-          λ _.
-            let more = live ++ [ by_lead e ] in
-            let over = λ (r : Oriented X). is_nil (Cone.parted (first_mono e.1.1) (single r.1)).0 in
-            let matches = joined (critical e) (cond (is_empty apart) (filter over live) live) in
-            commit_all (map (lowered (as_rules more) (as_list more)) apart) j
-              (complete fuel fixed (todo ++ matches) go more)
-
-  -- the equation, and its multiples by the powers (−1) ^ n that occur in it
-  abbrev pub with_signs : Known X → List (Known X)
-  with_signs k =
-      let is_sign = λ (m : Mono Q). same (as_poly (base_of m)) (minus one) in
-      let signs = once same_mono (filter is_sign (joined atoms_in (monomials k.1.1))) in
-      k ∷ map (λ m. unknown (single m) ⊗ k) signs
-
-  -- An order is multiplied by an even power of a denominator that is not known to be positive.
-  abbrev pub cleared : List (Denominator X) → Known X → Known X
-  cleared [] k = k
-  cleared (u ∷ l) k = elim (most u.0 k.1.1) [
-    | zero ↦ cleared l k
-    | suc j ↦
-        let n = cond (is_pos u.1.1.0 || not (is_order k.1.0)) (suc j) (j / 2 * 2 + 2) in
-        cleared l (by₂ (λ d f. clear d n f) u.1 k)
-  ]
-
-  -- that each factor is not 𝟘, if k says so of their product
-  abbrev pub divisors : {H : Type 0} → Known X → List (Shape H) → List (Shape H) → List (Known X)
-  divisors k seen [] = []
-  divisors {H} k seen (a ∷ l) =
-      let b : Shape H × Poly Q = elim a [
-        | pow c [ (suc j, []) ] ↦ (c, Cone.pow (form c) [ (j, []) ])
-        | c ↦ (c, one)
-      ] in
-      let q = Cone.mul b.1 (form (multiplied (seen ++ l))) in
-      let c = Q.mul (lead k.1.1) (Q.inv (lead (Cone.mul (form b.0) q))) in
-      only (not (is_number q)) (applied (mine (divisor (form b.0) (scale c q))) [ k ])
-      ++ divisors k (a ∷ seen) l
-
-  -- the terms t with x ≤ t among the facts, or with t ≤ x
-  abbrev pub bounds : Bool → Mono Q → List (Known X) → List (Poly Q)
-  bounds u m = joined λ k.
-      let fit = λ (x : Q × Mono Q). same_mono m x.1 && cond u (not (Q.is_pos x.0)) (Q.is_pos x.0) in
-      if_so (is_order k.1.0 && ltb (size k.1.1) 4)
-        λ _. map (λ x. sub (single m) (scale (Q.inv x.0) k.1.1)) (filter fit (solvable k.1.1 k.1.1))
-
-  -- ---- products
-  abbrev pub couples : List (Known X) → List (Known X × Known X)
-  couples l = map (λ k. (k, k)) l ++ pairs (λ k f. [ (k, f) ]) l
-
-  abbrev pub product_of : Store X → Known X × Known X → Known X
-  product_of S x = lowered S.rs S.rl (x.0 ⊗ x.1)
-
-  abbrev pub square_of : Store X → Poly Q → Known X
-  square_of S p = lowered S.rs S.rl (by₁ square (unknown p))
-
-  abbrev pub same_fact : Known X → Known X → Bool
-  same_fact k l =
-      gives k.1.0 l.1.0
-      && same (scale (size_of (lead l.1.1)) k.1.1) (scale (size_of (lead k.1.1)) l.1.1)
-
-  abbrev pub is_closed : Store X → Known X → Bool
-  is_closed S k = all_of (is_named S) (monomials k.1.1)
-
-  -- Fourier–Motzkin elimination of each m, unless it makes many more facts
-  abbrev pub without : List (Mono Q) → List (Known X) → List (Known X)
-  without [] ks = ks
-  without (m ∷ ms) ks =
-      let at_m = λ (k : Known X). coefficient m k.1.1 in
-      let unit_of = λ (k : Known X). numeral (Q.inv (size_of (at_m k))) ⊗ k in
-      let lower = map unit_of (filter (λ k. Q.is_pos (at_m k)) ks) in
-      let upper = map unit_of (filter (λ k. Q.is_pos (Q.neg (at_m k))) ks) in
-      without ms (
-        cond (ltb (length lower + length upper + 2) (length lower * length upper)) ks
-          (joined (λ k. map (k ⊕◌) upper) lower ++ filter (λ k. Q.is_zero (at_m k)) ks))
-
-  -- t, with 𝟘 ≤ t − x and 𝟘 ≤ t + x
-  abbrev pub Within : Type 0
-  Within = Poly Q × Known X × Known X
-
-  -- a bound from the facts, and ± x itself if s gives its sign
-  abbrev pub within_of : Store X → List (Known X) → Known X → Mono Q → List Within
-  within_of S ks s m =
-      let x = single m in
-      let ts = filter (λ t. ltb (size t) 3) (bounds true m ks ++ map minus (bounds false m ks)) in
-      let both : Poly Q → Within =
-        λ t. (t, ask_up S false (sub t x), ask_up S false (Cone.add t x)) in
-      let o = numeral (Q.of_nat 0) in
-      take 1 (filter (λ w. holds w.1 && holds w.2) (map both (take 4 (once same ts))))
-      ++ only (holds s) (cond (same s.1.1 x) (x, o, s ⊕ s) (minus x, s ⊕ s, o))
-
-  -- Two bounds for the first factor and one for each other. From the third on, 1 replaces a smaller
-  -- number, to keep the numbers short.
-  abbrev pub within_all : ℕ → List (Mono Q × List Within) → List (Mono Q) → List Within
-  within_all n known [] = []
-  within_all n known (m ∷ l) =
-      let wide : Within → Within = λ w.
-        let d = numeral (Numbers.sub Q.one (lead w.0)) in
-        cond (is_number w.0 && (eqb n 0 && is_pos d.1.0)) (one, w.1 ⊕ d, w.2 ⊕ d) w in
-      let here =
-        map wide (take (max n 1) (joined (λ x. x.1) (filter (λ x. same_mono m x.0) known))) in
-      let half_of = λ (k : Known X). numeral (Q.inv (Q.of_nat 2)) ⊗ k in
-      let by : Within → Within → Within = λ v w.
-        (Cone.mul v.0 w.0, half_of (v.1 ⊗ w.2 ⊕ v.2 ⊗ w.1), half_of (v.1 ⊗ w.1 ⊕ v.2 ⊗ w.2)) in
-      when (is_empty l) (λ _. here) λ _. joined (λ v. map (by v) (within_all (pred n) known l)) here
-
-  -- bounds on a monomial, as products of the bounds of its factors
-  abbrev pub magnitudes : Store X → (Mono Q → Known X) → List (Known X) → Mono Q → List (Known X)
-  magnitudes S sign ks =
-      let parts = once same_mono (joined (λ x. atoms_in x.0) S.values) in
-      let known = map (λ m. (m, within_of S ks (sign m) m)) parts in
-      λ m. map (by_rules S) (joined (λ w. [ w.1, w.2 ]) (within_all 2 known (spread m)))
-
-  abbrev pub squares_for : Store X → List (Known X) → List (Known X)
-  squares_for S ks =
-      let ms = filter is_compound (map (λ x. x.0) S.values) in
-      map (square_of S) (joined (λ k. completed ms 3 (minus k.1.1)) ks)
-
-mod _ {H X : Type 0} (laws : X → List Fact × Fact) (hints : Hints H X) where
-  abbrev pub sides : List (ℕ × Shape H × Shape H)
-  sides = map (λ x. (x.0, pushed true x.1, pushed true x.2)) hints.sides
-
-  -- the goal's denial with its sides, preferring sides whose difference it states exactly
-  abbrev pub aim : List (Known X) → List (Known X × Shape H × Shape H)
-  aim ks =
-      let all = map (λ x. (at (unknown nil) ks x.0, x.1, x.2)) sides in
-      let exact = λ (x : Known X × Shape H × Shape H).
-        same (monic x.0.1.1) (monic (sub (form x.1) (form x.2))) in
-      take 1 (filter exact (take 2 all) ++ all)
-
-  abbrev pub sign_of : Store X → Tools H X → Mono Q → Known X
-  sign_of S T m = by_rules S (T.signed (shape_mono hints.expand m)).1
-
-  abbrev pub is_call : Mono Q → Bool
-  is_call m = is_plain m && not (is_leaf (hints.expand (base_of m)))
-
-  -- the signs of monomials
-  abbrev pub signs : ℕ → Store X → (Store X → Plan X) → Plan X
-  signs zero S go = go S
-  signs (suc fuel) S go =
-      let T = tools laws hints S in
-      let l = map (sign_of S T) (take 16 (astray S.values)) in
-      with_new (filter (broken S) l) S (λ U. signs fuel U go) go
-
-  -- a product that is 𝟘, less what the signs of its factors say of it
-  abbrev pub vanishing : Store X → Known X → Known X
-  vanishing S k =
-      let t = sign_of S (tools laws hints S) (first_mono k.1.1) in
-      k ⊕ numeral (Q.neg (Q.mul (lead k.1.1) (Q.inv (lead t.1.1)))) ⊗ t
-
-  -- linear arithmetic, products that are 𝟘, orders that inequations make strict, and signs
-  abbrev pub easy : Store X → (Store X → Plan X) → Plan X
-  easy S go = attempt S λ U.
-      let is_zero = λ (k : Known X). is_null k.1.0 && (eqb (size k.1.1) 1 && not (is_linear k)) in
-      let strict = filter (λ k. is_pos k.1.0) (map (λ k. (ask U k.1.1).1) (take 6 U.apart)) in
-      let then = λ (V : Store X). signs 3 V go in
-      elim (filter (λ k. is_false k.1) (map (vanishing U) (filter is_zero U.known))) [
-        | k ∷ _ ↦ close k.0
-        | [] ↦ with_new (map (by_rules U) strict) U then then
-      ]
-
-  -- a bound on the unknown p in the unknowns of b, directly or through a bound on a bound
-  abbrev pub bound : ℕ → Store X → Poly Q → Bool → Poly Q → Poly Q
-  bound zero S b u p = p
-  bound (suc fuel) S b u p =
-      let m = first_mono p in
-      let l = bounds u m S.known in
-      when (is_plain m && (same p (single m) && not (occurs (base_of m) b)))
-        (λ _. at p (filter (within b) (l ++ map (λ t. bound fuel S b u t) l)) 0) λ _. p
-
-  abbrev pub bounded : Store X → Poly Q → Bool → Shape H → Shape H
-  bounded S b u (leaf p) = leaf (bound 2 S b u p)
-  bounded S b u (add x y) = add (bounded S b u x) (bounded S b u y)
-  bounded S b u (mul x y) = mul (bounded S b u x) (bounded S b u y)
-  bounded S b u (neg x) = neg (bounded S b (not u) x)
-  bounded S b u (inv x) = inv (bounded S b (not u) x)
-  bounded S b u (pow x s) = pow (bounded S b u x) s
-  bounded S b u (app h x y z r) =
-      let t = bound 2 S b u r in cond (same t r) (app h x y z r) (leaf t)
-
-  -- It compares the sides of the goal part by part, also with the equations put in. Failing that
-  -- it hands on the denial with bounds put in for the unknowns of a side whose degree is not the
-  -- lower, where the other side lacks them, and the denial for the squares of the sides.
-  abbrev pub congruent : List (Known X) → Store X → (List (Known X) → Store X → Plan X) → Plan X
-  congruent ks S go = elim (aim ks) [
-    | [] ↦ go [] S
-    | x ∷ _ ↦
-        let g = x.0 in
-        let T = tools laws hints S in
-        let flip = is_number (sub g.1.1 (sub (form x.2) (form x.1))) in
-        let a = cond flip x.2 x.1 in
-        let b = cond flip x.1 x.2 in
-        let with_less : Shape H → Shape H → Poly Q = λ y z.
-          let s = summands true z [] in
-          let less = if_so (some_of (λ w. w.0) s) λ _. filter (λ w. not w.0) s in
-          sum_of (form y ∷ map (λ w. form w.1) less) in
-        let above = bounded S (with_less b a) true a in
-        let under = bounded S (with_less a b) false b in
-        let m = degree (form a) in
-        let n = degree (form b) in
-        let squares = λ (k : Known X).
-          is_null k.1.0 && (eqb (degree k.1.1) 2 && meets (codes k.1.1 []) (codes (form b) [])) in
-        let l = map (by_rules S) (
-          filter holds
-            [ provided (not (ltb m n || alike a above)) nil λ _. g ⊕ T.below false a above,
-              provided (not (ltb n m || alike b under)) nil λ _. g ⊕ T.below false under b,
-              provided (ltb m n && some_of squares ks) nil
-                λ _. g ⊗ (g ⊕ numeral (Q.of_nat 2) ⊗ toward true (T.signed b)) ]) in
-        when (is_order g.1.0)
-          (λ _.
-            let then = λ (U : Store X). with_new l U (go l) (go l) in
-            let gap = λ (y z : Shape H). by_rules S (T.below (not (is_pos g.1.0)) y z) in
-            let put = λ (y : Shape H). unfolded laws hints (reduce_all S.rl (form y)) in
-            let k = or_best (not (is_pos g.1.0)) (gap a b) λ _.
-              provided (not (alike a (put a) && alike b (put b))) nil λ _. gap (put a) (put b) in
-            with_new (filter holds [ k ]) S then then)
-          λ _. go [] S
-  ]
-
-  -- What can be shown against the facts that compare two products, powers or calls, and how
-  -- their products stand to those of the goal.
-  abbrev pub reversed : List (Known X) → Store X → List (Known X)
-  reversed ks S =
-      let below = (tools laws hints S).below in
-      let turn = λ (x : ℕ × Shape H × Shape H).
-        let g = at (unknown nil) ks x.0 in
-        let flip = is_number (sub g.1.1 (sub (form x.2) (form x.1))) in
-        below (not (is_pos g.1.0)) (cond flip x.2 x.1) (cond flip x.1 x.2)
-        ∷ if_so (is_null g.1.0) λ _. [ below true (cond flip x.1 x.2) (cond flip x.2 x.1) ] in
-      let is_part = λ (a : Shape H). let b = opened hints.expand a in not (is_leaf b || is_sum b) in
-      let fits = λ (x : ℕ × Shape H × Shape H).
-        holds (at (unknown nil) ks x.0) && (is_part x.1 && is_part x.2) in
-      let first = filter (λ x. is_null (at (unknown nil) ks x.0).1.0) (take 1 sides) in
-      let is_product = λ (a : Shape H). is_part a && eqb (kind (opened hints.expand a)) 0 in
-      let parts = filter is_product (joined (λ x. [ x.1, x.2 ]) (drop 1 sides)) in
-      let beside = λ (x : ℕ × Shape H × Shape H) (y : Shape H).
-        joined (λ z. if_so (is_product z) λ _. [ below false z y, below false y z ]) [ x.1, x.2 ] in
-      map (by_rules S) (
-        filter holds (
-          joined turn (take 3 (filter fits (first ++ drop 1 sides)))
-          ++ joined (λ x. joined (beside x) (take 3 parts)) (take 1 sides)))
-
-  -- each fact times the monomial that makes one of its terms m
-  abbrev pub multiples : Store X → Tools H X → List (Known X) → Mono Q → List (Known X)
-  multiples S T pool m =
-      let by : Known X → Mono Q → List (Known X) = λ k n. elim (divide m n) [
-        | none ↦ []
-        | some w ↦ if_so (ltb 1 (mono_degree w)) λ _. [ product_of S (sign_of S T w, k) ]
-      ] in
-      joined (λ k. joined (by k) (monomials k.1.1)) pool
-
-  -- Each round adds candidates that the values break: bounds on the monomials that are astray, else
-  -- those with no new monomial, else any. `more` makes new candidates of those taken.
-  abbrev pub multiply :
-      ℕ
-      → ℕ
-      → (sizes near : Mono Q → List (Known X)) → (List (Known X) → List (Known X))
-      → List (Known X)
-      → Store X
-      → Plan X
-  multiply zero limit sizes near more l S = fail
-  multiply (suc fuel) limit sizes near more l S =
-      let wrong = filter (broken S) in
-      let lost = take 12 (astray S.values) in
-      let bad = wrong l in
-      let next_to = wrong (joined near lost) in
-      let ways : List (Unit {0} → List (Known X)) = [ λ _. take 12 (wrong (joined sizes lost)),
-        λ _. take 8 (filter (is_closed S) bad) ++ take 4 (filter (is_closed S) next_to),
-        λ _. take 6 next_to, λ _. take 6 bad ] in
-      let ks = earliest ways in
-      let next = when (ltb fuel 6) (λ _. l) λ _. take 200 (l ++ more ks) in
-      when (ltb limit S.tab.work) (λ _. fail)
-        λ _. with_new ks S (multiply fuel limit sizes near more next) λ _. fail
-
-  -- the orders, without the calls of functions that are in none of these products
-  abbrev pub projected : List (Mono Q) → List (Known X) → List (Known X)
-  projected compound ks =
-      let orders = filter (λ k. is_order k.1.0) ks in
-      let inside = joined atoms_in compound in
-      let free =
-        λ (m : Mono Q). is_call m && not (some_of (λ n. occurs (base_of m) (single n)) inside) in
-      let ms = once same_mono (filter free (joined (λ k. monomials k.1.1) orders)) in
-      filter has_content (without (take 8 ms) orders)
-
-  -- x ^ k against t ^ k, for the bounds t of x
-  abbrev pub power_bounds : Tools H X → List (Known X) → Mono Q → List (Known X)
-  power_bounds T ks (factor b e (suc k) m) =
-      let x = factor b e 0 unit in
-      let to = λ (p : Poly Q). pow (unfolded laws hints p) [ (suc k, []) ] in
-      let some_by = λ (u : Bool). take 2 (filter (λ t. eqb (size t) 1) (bounds u x ks)) in
-      map (λ t. T.below true (to (single x)) (to t)) (some_by true)
-      ++ map (λ t. T.below true (to t) (to (single x))) (some_by false)
-  power_bounds T ks m = []
-
-  abbrev pub products : ℕ → List (Known X) → Store X → Plan X
-  products fuel facts S =
-      let T = tools laws hints S in
-      let compound = filter is_compound (map (λ x. x.0) S.values) in
-      let parts = once same_mono (joined atoms_in compound) in
-      let ks = projected compound facts in
-      let powers = take 4 (filter is_compound (once same_mono (joined factors_in compound))) in
-      let known = map (sign_of S T) parts ++ map (by_rules S) (joined (power_bounds T ks) powers) in
-      let fit = λ (k : Known X). is_order k.1.0 && (has_content k && ltb (size k.1.1) 9) in
-      let pool = take 16 (once same_fact (filter fit (ks ++ known))) in
-      let top = highest (map (λ k. k.1.1) pool) in
-      let high = λ (x : Known X × Known X). ltb top (degree x.0.1.1 + degree x.1.1.1) in
-      let linear = take (cond (ltb 2 top) 8 0) (filter (λ k. eqb (degree k.1.1) 1) pool) in
-      let by_linear = joined λ (k : Known X). map (λ f. product_of S (k, f)) linear in
-      let latent =
-        map (square_of S) (pairs (λ p q. [ sub p q ]) (map single (take 4 parts) ++ [ one ])) in
-      let halving : List (Mono Q) → List (Known X) =
-        λ l. map (square_of S) (take 24 (once same (joined (λ m. halves_of (spread m)) l))) in
-      multiply fuel (S.tab.work + 220 * fuel) (magnitudes S (sign_of S T) ks) (multiples S T pool)
-        (λ l.
-          squares_for S (filter (λ k. ltb (size k.1.1) 7) l)
-          ++ halving (filter (λ m. not (is_named S m)) (joined (λ k. monomials k.1.1) l))
-          ++ by_linear (filter (λ k. ltb (degree k.1.1) top) l))
-        (squares_for S (take 2 ks)
-          ++ halving compound
-          ++ map (product_of S)
-              (filter (λ x. not (high x)) (couples pool) ++ filter high (couples (take 6 pool)))
-          ++ if_so (not (is_empty linear)) λ _. latent ++ by_linear latent)
-        S
-
-  -- the cases p < 𝟘 and 𝟘 ≤ p
-  abbrev pub split : Poly Q → List (Known X) → Store X → ℕ → Plan X
-  split p ks S n =
-      let way : Known X → Plan X = λ k. attempt (tell k S) λ U. signs 2 U (products 7 (k ∷ ks)) in
-      cut (nonneg, p) (way (given n, denial (nonneg, p)))
-        λ b. when b (λ _. way (sharpened S.apart (given n, (nonneg, p)))) λ _. fail
-
-  -- products, and failing that the two cases of an unknown of unknown sign
-  abbrev pub by_cases : List (Known X) → Store X → ℕ → Plan X
-  by_cases ks S n = else (products 14 ks S) λ _.
-      let T = tools laws hints S in
-      let is_open = λ (m : Mono Q). is_plain m && not (holds (sign_of S T m)) in
-      elim (filter is_open (joined factors_in (filter is_compound (map (λ x. x.0) S.values)))) [
-        | [] ↦ fail
-        | m ∷ _ ↦ split (single m) ks S n
-      ]
-
-  -- the sign of the denominator x, by its terms or as a statement writes it
-  abbrev pub sign_below : Store X → Tools H X → Mono Q → Known X
-  sign_below S T x =
-      let k = sign_of S T x in
-      let fits = λ (a : Shape H). same (monic (reduce_all S.rl (form a))) (as_poly (base_of x)) in
-      when (is_nonzero k.1.0 || is_plain x) (λ _. k)
-        λ _. elim (filter fits (joined (λ y. denominators y.1 (denominators y.2 [])) sides)) [
-          | [] ↦ k
-          | a ∷ _ ↦
-              let w = by_rules S (T.signed a).1 in
-              cond (is_nonzero w.1.0) (numeral (Q.inv (size_of (lead w.1.1))) ⊗ w) k
-        ]
-
-  -- k, or if k isn't known to be nonzero, the product of two of these nonzero facts whose
-  -- polynomial is that of k up to a number
-  abbrev pub or_product : List (Known X) → Known X → Known X
-  or_product l k =
-      let fits = λ (t : Known X). same (monic t.1.1) (monic k.1.1) in
-      when (is_nonzero k.1.0 || ltb (degree k.1.1) 2) (λ _. k)
-        λ _. elim (filter fits (map (λ x. x.0 ⊗ x.1) (couples (take 6 l)))) [
-          | [] ↦ k
-          | t ∷ _ ↦ numeral (Q.inv (size_of (lead t.1.1))) ⊗ t
-        ]
-
-  -- an equation without the factors that are in each term and are not 𝟘
-  abbrev pub thinned : Store X → Tools H X → List (Mono Q) → Known X → Known X
-  thinned S T [] k = k
-  thinned S T (x ∷ l) k =
-      let parts = Cone.parted x k.1.1 in
-      when (is_null k.1.0 && (is_nil parts.0 && is_plain x))
-        (λ _.
-          let u = sign_of S T x in
-          let q = scale (Q.inv (lead u.1.1)) parts.1 in
-          let t = recast (as_rules [ by_lead (canceled u) ]) (times k.0 (inverse u.0)) q in
-          thinned S T l (cond (is_nonzero u.1.0 && eqb (size u.1.1) 1) (t, (null, q)) k))
-        λ _. thinned S T l k
-
-  -- The denominators that are not 𝟘, the inner ones first. One with denominators of its own is
-  -- cleared of them. If `hard`, products of facts may show the sign of one, and an atom is not 𝟘
-  -- if the facts are refuted where it is.
-  abbrev pub denominated :
-      Bool
-      → List (Oriented X)
-      → List (Known X)
-      → Store X
-      → Tools H X
-      → List (Mono Q)
-      → ℕ
-      → (List (Denominator X) → ℕ → Plan X)
-      → Plan X
-  denominated hard rs ks S T [] n go = go [] n
-  denominated hard rs ks S T (x ∷ l) n go = denominated hard rs ks S T l n λ r i.
-      let k = or_product (map (λ u. u.1) r ++ S.apart) (sign_below S T x) in
-      let p = cond (Q.is_pos (evaluate S.values k.1.1)) k.1.1 (minus k.1.1) in
-      let shown : Bool → Fact → (q other : Unit {0} → Plan X) → Plan X = λ b f q other.
-        when b (λ _. cut f (q tt) λ c. when c (λ _. go (([ x ], (given i, f)) ∷ r) (suc i)) other)
-          other in
-      let null_at = cleared r (given i, (null, p)) in
-      let low = cleared r (given i, denial (pos, p)) in
-      let at_zero = λ (f : Known X). cleared r (by_rules (store [ by_lead null_at ] []) f) in
-      let others = λ (d : Known X). d ∷ filter (λ f. is_empty (inverses f.1.1)) ks in
-      when (is_nonzero k.1.0) (λ _. commit k.0 i λ d. go (([ x ], d) ∷ r))
-        λ _.
-          shown (not (is_empty (inverses p))) (nonzero, p)
-            (λ _. close (null_at ⊕ toward false (T.signed (unfolded laws hints null_at.1.1))).0)
-            λ _.
-              shown (hard && (ltb 1 (degree p) && is_empty (inverses low.1.1))) (pos, p)
-                (λ _.
-                  commit low.0 (suc i) λ d j.
-                    attempt (store rs (others d)) λ U. signs 2 U λ V. by_cases (others d) V j)
-                λ _.
-                  shown (hard && (is_plain x && is_atom (base_of x))) (nonzero, p)
-                    (λ _.
-                      commit_all (map at_zero ks) (suc i)
-                        λ cs _. easy (store rs (filter has_content cs)) λ _. fail)
-                    λ _. go r i
-
-  -- the denominators x * y that are positive though the sign of x or y is not known
-  abbrev pub joint : Store X → List (Known X)
-  joint S =
-      let T = tools laws hints S in
-      let fit = λ (m : Mono Q).
-        is_compound m
-        && (all_of is_plain (spread m)
-            && some_of (λ n. not (is_pos (sign_of S T n).1.0)) (atoms_in m)) in
-      let raw = joined (λ x. denominators x.1 (denominators x.2 [])) hints.sides in
-      let ps = filter (λ p. eqb (size p) 1) (map (λ a. reduce_all S.rl (form a)) raw) in
-      filter (λ k. is_pos k.1.0)
-        (map (λ m. (ask S (single m)).1) (take 3 (once same_mono (filter fit (map first_mono ps)))))
-
-  -- Denominators, equations and their signs, then products: none at effort 0, a few at 1, and all
-  -- above.
-  abbrev pub in_turn : ℕ → Store X → Then {X = X}
-  in_turn effort R rs ks n =
-      let js = joint R in
-      let S =
-        tell_all
-          (joined (λ k. divisors k [] (factors (unfolded laws hints k.1.1) (Q.one, [])).1) js) R in
-      let keys = monomials (nested 12 (once same_mono (joined (λ k. inverses k.1.1) ks))) in
-      let T = tools laws hints S in
-      let thin = λ (k : Known X). thinned S T (spread (first_mono k.1.1)) k in
-      denominated (ltb 1 effort) rs ks S T keys n λ each i.
-        commit_all
-          (map (λ k. thin (cleared (map (λ j. (atoms_in (first_mono j.1.1), j)) js ++ each) k)) ks)
-          i
-          λ cs.
-            let ds = filter has_content cs in
-            let last : Then {X = X} = λ live apart o.
-              let all = rs ++ live in
-              let orders =
-                map (lowered (as_rules all) (as_list all)) (filter (λ k. is_order k.1.0) ds) in
-              let saturated =
-                complete 16 rs (map canceled (take 4 apart)) (λ _ _ _. fail) live apart o in
-              let against = λ (r : Oriented X).
-                let k = thin r.2 in k ⊕ toward false (T.signed (unfolded laws hints k.1.1)) in
-              let short =
-                filter (λ r. ltb (size r.2.1.1) 7) (if_so (not (is_empty apart)) λ _. live) in
-              else (when (is_empty live) (λ _. fail) λ _. saturated) λ _.
-                else (close (at (unknown one) (filter (λ k. is_false k.1) (map against short)) 0).0)
-                  λ _.
-                    when (eqb effort 0) (λ _. fail)
-                      λ _. commit_all orders o λ es p.
-                        let l = filter has_content es in
-                        easy (store all (es ++ apart)) λ V. elim (take 1 ds) [
-                          | [ (t, (nonzero, q)) ] ↦ split (reduce (as_list all) q) l V p
-                          | _ ↦ when (eqb effort 1) (λ _. products 4 l V) λ _. by_cases l V p
-                        ] in
-            complete 12 rs (joined with_signs (filter (λ k. is_null k.1.0) ds)) last []
-              (filter is_apart ds)
-
-  abbrev pub is_goal : Known X → Bool
-  is_goal k = elim hints.sides [ [] ↦ false | x ∷ _ ↦ is_number_of x.0 k ]
-
-  -- the goal's denial, the last fact, and the nearest m linear and n other facts
-  abbrev pub chosen : ℕ → ℕ → List (Known X) → List (Known X)
-  chosen m n ks =
-      let divided : ℕ × Shape H × Shape H → List (Known X) = λ x.
-        let k = at (unknown nil) ks x.0 in
-        if_so (is_nonzero k.1.0 && (is_nil (form x.1) || is_nil (form x.2)))
-          λ _. divisors k [] (factors (cond (is_nil (form x.1)) x.2 x.1) (Q.one, [])).1 in
-      let is_last = is_number_of (pred (length ks)) in
-      let all = filter has_content (ks ++ joined divided sides) in
-      let focus = filter is_goal all ++ filter (λ k. is_last k && not (is_goal k)) all in
-      let rest = filter (λ k. not (is_goal k || is_last k)) all in
-      let near =
-        reached 12 (codes (sum_of (map (λ k. k.1.1) focus)) [])
-          (map (λ k. (codes k.1.1 [], k)) rest) in
-      focus ++ at_most m n near
-
-  -- products of two short facts in the unknowns of g, and bounds on its monomials
-  abbrev pub few_products : List (Known X) → Store X → Known X → Plan X
-  few_products ks S g =
-      let compound = filter is_compound (monomials g.1.1) in
-      let orders = projected compound ks in
-      let fit = λ (k : Known X). is_linear k && (ltb (size k.1.1) 4 && within g.1.1 k.1.1) in
-      let pool = take 6 (once same_fact (filter fit orders)) in
-      let sizes = joined (magnitudes S (λ m. unknown nil) orders) (take 12 compound) in
-      let l = squares_for S [ g ] ++ sizes ++ map (product_of S) (couples pool) in
-      when (is_empty compound || not (is_order g.1.0)) (λ _. fail)
-        λ _. multiply 2 (S.tab.work + 300) (λ _. []) (λ _. []) (λ _. []) (filter (is_closed S) l) S
-
-  abbrev pub cheap : List Fact → Plan X
-  cheap fs =
-      let ks = numbered 0 fs in
-      let l = chosen 24 6 ks in
-      easy (store [] l) λ S.
-        else (few_products l S (at (unknown nil) l 1)) λ _. few_products l S (at (unknown nil) l 0)
-
-  -- each new fact with the facts in its unknowns alone
-  abbrev pub narrowed : ℕ → List (Known X) → Then {X = X}
-  narrowed effort [] rs ks n = fail
-  narrowed effort (k ∷ more) rs ks n =
-      let l = k ∷ filter (λ f. within k.1.1 f.1.1) ks in
-      else (attempt (store rs l) λ S. in_turn effort S rs l n) λ _. narrowed effort more rs ks n
-
-  abbrev pub from_facts : ℕ → List (Known X) → List (Known X) → ℕ → Plan X
-  from_facts effort ks l n =
-      let g = at (unknown nil) l 0 in
-      let is_equation = some_of (λ k. is_apart k && same (monic k.1.1) (monic g.1.1)) l in
-      let go : Then {X = X} = λ rs r j.
-        let turn = λ (then : Store X → Plan X) (S : Store X).
-          with_new (if_so (ltb 1 effort) λ _. reversed ks S) S then then in
-        when is_equation (λ _. attempt (store rs r) (turn λ S. in_turn effort S rs r j))
-          λ _. easy (store rs r) λ S.
-            congruent ks S
-              λ more. turn λ U. else (narrowed effort more rs r j) λ _. in_turn effort U rs r j in
-      commit_all l n (eliminate 10 go [])
-
-  -- It first tries with long constants rounded up.
-  abbrev pub at_effort : ℕ → List Fact → Plan X
-  at_effort effort fs =
-      let ks = numbered 0 fs in
-      let l = chosen 30 14 ks in
-      let over =
-        λ (k : Known X). cond (is_order k.1.0) (excess (coefficient unit k.1.1)) (Q.of_nat 0) in
-      let rounded = map (λ k. cond (Q.is_zero (over k)) k (k ⊕ numeral (over k))) l in
-      let short = all_of (λ k. Q.is_zero (over k)) l in
-      else (when short (λ _. fail) λ _. from_facts effort ks rounded (length fs))
-        λ _. from_facts effort ks l (length fs)
-
-  -- for an equation, before it is split into two orders
-  abbrev pub equal : List Fact → Plan X
-  equal = at_effort 0
-
-  abbrev pub fair : List Fact → Plan X
-  fair = at_effort 1
-
-  abbrev pub dear : List Fact → Plan X
-  dear = at_effort 2
+    v-after : (e : Poly Q) (k : Poly Q → Poly Q) (d : Q) (n : Mono Q) (q : Poly Q)
+        → v e ≡ 𝟘
+        → ((p : Poly Q) → v (k p) ≡ v p)
+        → v (after e k d n q) ≡ v (term d n q)
+    v-after nil k d n q h g = v-add (term d n nil) (k q) ∙ ap₂ ◌+◌ (add-zero _) (g q)
+    v-after e k d n q h g = g _ ∙ v-add (term d n q) e ∙ ap (v (term d n q) +◌) h ∙ add-zero _
+
+    v-reduce_for : (f : ℕ) (rs : List Rule) (p : Poly Q) → Vanish rs → v (reduce_for f rs p) ≡ v p
+    v-reduce_for naught rs p h = refl
+    v-reduce_for (suc f) rs nil h = refl
+    v-reduce_for (suc f) rs (term d n q) h =
+        v-after (rewrite d n rs) (λ x. reduce_for f rs x) d n q (v-rewrite d n rs h)
+          λ x. v-reduce_for f rs x h
+
+    v-reduce : (rs : List Rule) → Vanish rs → (p : Poly Q) → v (reduce rs p) ≡ v p
+    v-reduce [] h p = refl
+    v-reduce (r ∷ rs) h p = v-reduce_for 3000 (r ∷ rs) p h
+
+    mod _ (f : Poly Q → Poly Q) (keeps : (p : Poly Q) → v (f p) ≡ v p) where
+      mutual
+        v-inside : (p : Poly Q) → v (inside f p) ≡ v p
+        v-inside nil = refl
+        v-inside (term c m p) =
+            v-add (scale c (inside_mono f m)) (inside f p)
+            ∙ ap₂ ◌+◌
+                (Value.value-times φ ρ σ c unit (inside_mono f m)
+                  ∙ ap₂ ◌*◌ (mul-one _) (v-inside_mono m))
+                (v-inside p)
+
+        v-inside_mono : (m : Mono Q) → v (inside_mono f m) ≡ w m
+        v-inside_mono unit = v-one
+        v-inside_mono (factor b e k m) =
+            v-mul (Poly.poly_to Q.numbers (inside_base f b) e k) (inside_mono f m)
+            ∙ ap₂ ◌*◌
+                (Value.poly-to φ ρ σ (inside_base f b) e k
+                  ∙ ap (λ x. (x ^ exp σ e) ^ suc k) (v-inside_base b))
+                (v-inside_mono m)
+
+        v-inside_base : (b : Base Q) → v (inside_base f b) ≡ base φ ρ σ b
+        v-inside_base (atom i) = keeps _ ∙ Value.value-atom φ ρ σ (atom i)
+        v-inside_base (cast i) = keeps _ ∙ Value.value-atom φ ρ σ (cast i)
+        v-inside_base (sum p) = keeps _ ∙ v-inside p
+        v-inside_base (recip b) = v-invert _ ∙ ap inv (v-inside_base b)
+
+    v-reduce_all : (rs : List Rule) → Vanish rs → (p : Poly Q) → v (reduce_all rs p) ≡ v p
+    v-reduce_all [] h p = refl
+    v-reduce_all (r ∷ rs) h p =
+        let keeps = v-reduce (r ∷ rs) h in keeps _ ∙ v-inside (reduce (r ∷ rs)) keeps p
+
+    v-cast_exp : (e : Exp) → v (cast_exp e) ≡ nat (exp σ e)
+    v-cast_exp [] = v-one ∙ sym nat-one
+    v-cast_exp (i ∷ e) =
+        v-mul (alone (cast i)) (cast_exp e)
+        ∙ ap₂ ◌*◌ (Value.value-atom φ ρ σ (cast i)) (v-cast_exp e)
+        ∙ sym (nat-mul _ _)
+
+    pub v-cast_exps : (s : Exps) → v (cast_exps s) ≡ nat (exps σ s)
+    v-cast_exps [] = sym F.ring.semiring.nat-zero
+    v-cast_exps (x ∷ s) =
+        let c = constant (Q.of_nat (suc x.0)) in
+        v-add (mul (cast_exp x.1) c) (cast_exps s)
+        ∙ ap₂ ◌+◌
+            (v-mul (cast_exp x.1) c
+              ∙ ap₂ ◌*◌ (v-cast_exp x.1) (v-constant (Q.of_nat (suc x.0)) ∙ φ.cast-nat (suc x.0))
+              ∙ sym (nat-mul _ _))
+            (v-cast_exps s)
+        ∙ sym (nat-add _ _)
+
+    v-gap : (s t : Exps) → v (sub (cast_exps t) (cast_exps s)) ≡ nat (exps σ t) - nat (exps σ s)
+    v-gap s t = v-sub (cast_exps t) (cast_exps s) ∙ ap₂ ◌-◌ (v-cast_exps t) (v-cast_exps s)
+
+    v-powers :
+        (p q : Poly Q) (s t : Exps) → v (sub (pow p s) (pow q t)) ≡ v p ^ exps σ s - v q ^ exps σ t
+    v-powers p q s t = v-sub (pow p s) (pow q t) ∙ ap₂ ◌-◌ (v-pow p s) (v-pow q t)
+
+    pub True-add : (f g : Fact) → True f → True g → True (fact_add f g)
+    True-add f g h k = along (sign_add f.0 g.0) (v-add f.1 g.1) (Means-add f.0 g.0 h k)
+
+    pub True-number : (c : Q) → True (fact_number c)
+    True-number c = along (sign_number c) (v-constant c) (Means-number c)
+
+    v-parted : (m : Mono Q) (p : Poly Q) → v p ≡ v (parted m p).0 + v (parted m p).1 * w m
+    v-parted m nil = ring (reify atoms) tt
+    v-parted m (term c n p) =
+        let u : Mono Q = elim (divide n m) [ none ↦ unit | some x ↦ x ] in
+        by_test (λ (s : Poly Q × Poly Q). v (term c n p) ≡ v s.0 + v s.1 * w m)
+          (is_eq (Poly.order Q.numbers (Poly.mul_mono Q.numbers u m) n))
+          (λ e.
+            ap₂ (λ y z. φ.cast c * y + z)
+              (sym (Value.of_order φ ρ σ _ n (of_is_eq _ e)) ∙ Value.mono-mul φ ρ σ u m)
+              (v-parted m p)
+            ∙ ring (reify atoms) tt)
+          λ _. ap (φ.cast c * w n +◌) (v-parted m p) ∙ ring (reify atoms) tt
+
+    v-lifted : (d : Poly Q) (c : Q) (m : Mono Q)
+        → w m * v d ≡ φ.cast c
+        → (k : ℕ) (p : Poly Q) → v (lifted d c m k p) ≡ v p * v d ^ k
+    v-lifted d c m h naught p = ring (reify atoms) tt
+    v-lifted d c m h (suc k) p =
+        let r = parted m p in
+        let s = exps_nat (suc k) in
+        let q = scale c r.1 in
+        let e : v r.0 * v d ^ suc k + w m * v d * 𝟙 * v r.1 * v d ^ k
+            ≡ (v r.0 + v r.1 * w m) * v d ^ suc k =
+          ring (reify atoms) tt in
+        v-add (mul r.0 (pow d s)) (lifted d c m k q)
+        ∙ ap₂ ◌+◌
+            (v-mul r.0 (pow d s) ∙ ap (v r.0 *◌) (v-pow d s ∙ ap (v d ^◌) (exps-nat σ (suc k))))
+            (v-lifted d c m h k q
+              ∙ ap (◌* v d ^ k)
+                  (Value.value-times φ ρ σ c unit r.1 ∙ ap (λ y. y * 𝟙 * v r.1) (sym h)))
+        ∙ e
+        ∙ ap (◌* v d ^ suc k) (sym (v-parted m p))
+
+    True-cleared : (d : Fact) (k : ℕ) (f : Fact) → True d → True f → True (cleared d k f)
+    True-cleared d k f g h =
+        let e = invert d.1 in
+        let c = Q.inv (lead e) in
+        let m = first_mono e in
+        let even = is_eq (N.compare (k N.% 2) 0) in
+        by_test (λ s. Means s (v (lifted d.1 c m k f.1)))
+          (is_nonzero d.0 && same (scale c e) (term Q.one m nil))
+          (λ t.
+            let u = halves (is_nonzero d.0) _ t in
+            let n = of_nonzero d.0 u.0 g in
+            let one : w m ≡ φ.cast c * 𝟙 * inv (v d.1) =
+              sym (add-zero _ ∙ ap (◌* w m) φ.cast-one ∙ one-mul _)
+              ∙ sym (of_same (scale c e) (term Q.one m nil) u.1)
+              ∙ Value.value-times φ ρ σ c unit e
+              ∙ ap (φ.cast c * 𝟙 *◌) (v-invert d.1) in
+            let turn : φ.cast c * 𝟙 * inv (v d.1) * v d.1 ≡ φ.cast c * (v d.1 * inv (v d.1)) =
+              ring (reify atoms) tt in
+            along (sign_mul f.0 (cond even pos (sign_power d.0)))
+              (v-lifted d.1 c m
+                (ap (◌* v d.1) one ∙ turn ∙ ap (φ.cast c *◌) (F.mul-recip _ n) ∙ mul-one _) k f.1)
+              (Means-mul f.0 (cond even pos (sign_power d.0)) h (
+                by_test (λ s. Means s (v d.1 ^ k)) even
+                  (λ x. even_pow_pos n k (of_compare _ 0 (of_is_eq _ x))) λ _. Means-pow d.0 k g)))
+          λ _. tt
+
+    True-own : (x : Own) → AllTrue (own x).0 → True (own x).1
+    True-own (cancel p) h = null_of_eq (
+        v-sub (mul p (invert p)) one
+        ∙ ap₂ ◌-◌
+            (v-mul p (invert p)
+              ∙ ap (v p *◌) (v-invert p)
+              ∙ F.mul-recip _ (of_nonzero nonzero tt h.0))
+            v-one
+        ∙ RingLaws.sub_self F.ring 𝟙)
+    True-own (meet p) h = lt_of_le_of_ne h.0 (of_nonzero nonzero tt h.1.0)
+    True-own (squeeze p) h =
+        (h.0, le_of_sub_nonneg _ _ (subst (𝟘 ≤◌) (v-minus p ∙ ring (reify atoms) tt) h.1.0))
+    True-own (divisor p q) h =
+        λ n. h.0 (null_of_eq (v-mul p q ∙ ap (◌* v q) (eq_of_Null n) ∙ zero-mul (v q)))
+    True-own (raise k a b s) h = along (above k) (v-powers b a s s) (
+        pow_gap k _ h.0 (along (above k) (sym (v-sub b a)) h.1.0)
+          (along (cond k pos any) (sym (v-cast_exps s)) h.1.1.0))
+    True-own (grow k a s t) h =
+        let (d, e, l) = excess k _ _ (along (above k) (sym (v-gap s t)) h.1.0) in
+        let g = along (above k) (sym (v-sub a one ∙ ap (v a -◌) v-one)) h.0 in
+        let up : 𝟘 < v a = lt_of_lt_of_le zero_lt_one (le_of_sub_nonneg _ _ (weaker k g)) in
+        let x = v a ^ exps σ s in
+        let turn : x * v a ^ d - x ≡ x * (v a ^ d - 𝟙 ^ d) = ring (reify atoms) tt in
+        along (above k) (v-powers a a t s ∙ ap (◌- x) (e (v a)) ∙ turn) (
+          times_above k
+            (of_gives pos (above k)
+              (elim k as (λ j. Holds (gives pos (above j))) [ true ↦ tt | false ↦ tt ])
+              (pow_pos up _))
+            (pow_gap k d (le_of_lt zero_lt_one) g l))
+    True-own (shrink k a s t) h =
+        let (d, e, l) = excess k _ _ (along (above k) (sym (v-gap s t)) h.1.1.0) in
+        let g = along (above k) (sym (v-sub one a ∙ ap (◌- v a) v-one)) h.1.0 in
+        let x = v a ^ exps σ s in
+        let turn : x - x * v a ^ d ≡ x * (𝟙 ^ d - v a ^ d) = ring (reify atoms) tt in
+        along (above k) (v-powers a a s t ∙ ap (x -◌) (e (v a)) ∙ turn)
+          (times_above k (pow_above k _ h.0) (pow_gap k d (weaker k h.0) g l))
+
+    True-follows : (fs : List Fact) (l : List Fact × Fact)
+        → (AllTrue l.0 → True l.1)
+        → AllTrue fs
+        → True (follows fs l)
+    True-follows fs l k h =
+        by_test (λ s. Means s (v l.1.1)) (have fs l.0) (λ u. k (of_have fs l.0 h u)) λ _. tt
+
+    pub not-True : (f : Fact) → Holds (is_false f) → ¬ True f
+    not-True f t h =
+        let n = fact_number (Q.neg (lead f.1)) in
+        let g = fact_add f n in
+        let u = halves (is_nonzero g.0) _ t in
+        of_nonzero g.0 u.0 (True-add f n h (True-number (Q.neg (lead f.1)))) (of_is_nil g.1 u.1)
+
+    pub of_denial : (f : Fact) → ¬ True (denial f) → True f
+    of_denial (pos, p) n = lt_of_not_le _ _ λ h. n (subst⁻¹ (𝟘 ≤◌) (v-minus p) (neg_nonneg h))
+    of_denial (nonneg, p) n = le_of_not_lt _ _ λ h. n (subst⁻¹ (𝟘 <◌) (v-minus p) (neg_pos h))
+    of_denial (null, p) n = (le_of_not_lt _ _ λ h. n λ k. not_le_of_lt _ _ h k.0,
+        le_of_not_lt _ _ λ h. n λ k. not_le_of_lt _ _ h k.1)
+    of_denial (nonzero, p) n = n
+    of_denial (any, p) n = tt
+
+    mod _ {X : Type 0} (laws : X → List Fact × Fact)
+        (sound : (x : X) → AllTrue (laws x).0 → True (laws x).1) where
+      mutual
+        pub True-fact : (fs : List Fact) (t : Term X) → AllTrue fs → True (fact laws fs t)
+        True-fact fs (given i) h = True-nth fs i h
+        True-fact fs (natural i) h = subst⁻¹ (𝟘 ≤◌) (Value.value-atom φ ρ σ (cast i)) (nat_nonneg _)
+        True-fact fs (poly p) h = tt
+        True-fact fs (number c) h = True-number c
+        True-fact fs (plus t u) h =
+            True-add (fact laws fs t) (fact laws fs u) (True-fact fs t h) (True-fact fs u h)
+        True-fact fs (times t u) h =
+            let f = fact laws fs t in
+            let g = fact laws fs u in
+            along (sign_mul f.0 g.0) (v-mul f.1 g.1)
+              (Means-mul f.0 g.0 (True-fact fs t h) (True-fact fs u h))
+        True-fact fs (square t) h =
+            let f = fact laws fs t in
+            along (sign_square f.0) (v-mul f.1 f.1) (Means-square f.0 (True-fact fs t h))
+        True-fact fs (inverse t) h =
+            let f = fact laws fs t in along f.0 (v-invert f.1) (Means-inv f.0 (True-fact fs t h))
+        True-fact fs (power t s) h =
+            let f = fact laws fs t in
+            along (sign_power f.0) (v-pow f.1 s) (Means-pow f.0 _ (True-fact fs t h))
+        True-fact fs (clear d k t) h =
+            True-cleared (fact laws fs d) k (fact laws fs t) (True-fact fs d h) (True-fact fs t h)
+        True-fact fs (reduced rs t) h =
+            let f = fact laws fs t in
+            along f.0 (v-reduce (rules laws fs rs) (Vanish-rules fs rs h) f.1) (True-fact fs t h)
+        True-fact fs (deep rs t) h =
+            let f = fact laws fs t in
+            along f.0 (v-reduce_all (rules laws fs rs) (Vanish-rules fs rs h) f.1)
+              (True-fact fs t h)
+        True-fact fs (recast rs t p) h =
+            let f = fact laws fs t in
+            let d = reduce_all (rules laws fs rs) (sub p f.1) in
+            by_test (λ s. Means s (v p)) (is_nil d)
+              (λ u.
+                along f.0
+                  (RingLaws.eq_of_sub-eq-zero F.ring (
+                    sym (v-reduce_all (rules laws fs rs) (Vanish-rules fs rs h) _ ∙ v-sub p f.1)
+                    ∙ of_is_nil d u))
+                  (True-fact fs t h))
+              λ _. tt
+        True-fact fs (by_own x ts) h =
+            True-follows (facts laws fs ts) (own x) (True-own x) (True-facts fs ts h)
+        True-fact fs (law x ts) h =
+            True-follows (facts laws fs ts) (laws x) (sound x) (True-facts fs ts h)
+        True-fact fs (anything t f) h =
+            by_test (λ s. Means s (v f.1)) (is_false (fact laws fs t))
+              (λ u. absurd (not-True (fact laws fs t) u (True-fact fs t h))) λ _. tt
+
+        pub Vanish-rules : (fs : List Fact) (rs : Rules X) → AllTrue fs → Vanish (rules laws fs rs)
+        Vanish-rules fs no_rule h = tt
+        Vanish-rules fs (rule c m t rs) h =
+            let f = fact laws fs t in
+            (by_test (λ p. Null (v p)) (is_null f.0) (λ u. of_null f.0 u (True-fact fs t h))
+                λ _. null_of_eq refl,
+              Vanish-rules fs rs h)
+
+        pub True-facts : (fs : List Fact) (ts : Terms X) → AllTrue fs → AllTrue (facts laws fs ts)
+        True-facts fs no_term h = tt
+        True-facts fs (also t ts) h = (True-fact fs t h, True-facts fs ts h)
+
+      pub refuted : (p : Plan X) (fs : List Fact) → Holds (run laws p fs) → ¬ AllTrue fs
+      refuted fail fs t h = t
+      refuted (close u) fs t h = not-True (fact laws fs u) t (True-fact fs u h)
+      refuted (derive u k) fs t h =
+          let f = fact laws fs u in
+          refuted (k f) (fs ++ [ f ]) t (AllTrue-last fs f h (True-fact fs u h))
+      refuted (cut f p k) fs t h =
+          by_when (λ b. ¬ Holds b) (run laws p (fs ++ [ denial f ]))
+            (λ u x. refuted (k true) (fs ++ [ f ]) x (
+              AllTrue-last fs f h (
+                of_denial f
+                  λ n. refuted p (fs ++ [ denial f ]) u (AllTrue-last fs (denial f) h n))))
+            (λ _ x. refuted (k false) fs x h) t
+      refuted (else p k) fs t h =
+          by_when (λ b. ¬ Holds b) (run laws p fs) (λ u _. refuted p fs u h)
+            (λ _ x. refuted (k tt) fs x h) t

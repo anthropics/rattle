@@ -1,985 +1,1608 @@
--- Copyright (c) 2025 Etienne Marion. All rights reserved.
+-- Copyright (c) 2024 Etienne Marion. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Etienne Marion
 -- Modified by Anthropic, 2026-12-13
 --
--- # Consecutive composition of kernels
+-- # Ionescu-Tulcea theorem
 --
--- This file is the first step toward Ionescu-Tulcea theorem, which allows for instance to
--- construct the product of an infinite family of probability measures. The idea of the statement is
--- as follows: consider a family of kernels
--- `κ : (n : ℕ) → Kernel ((i : Finset.Iic n) → X i) (X (n + 1))`. One can interpret `κ n` as a
--- kernel which takes as an input the trajectory of a point started in `X 0` and moving X 0 → X 1 →
--- X 2 → ... → X n and which outputs the distribution of the next position of the point in
--- `X (n + 1)`. If `a b : ℕ` and `a < b`, we can compose the kernels, and κ a ⊗ₖ κ (a + 1) ⊗ₖ ... ⊗ₖ
--- κ b takes the trajectory up to time `a` as input and outputs the distribution of the trajectory
--- in X (a + 1) × ... × X (b + 1).
+-- This file proves the *Ionescu-Tulcea theorem*. The idea of the statement is as follows: consider
+-- a family of kernels `κ : (n : ℕ) → Kernel ((i : Finset.Iic n) → X i) (X (n + 1))`. One can
+-- interpret `κ n` as a kernel which takes as an input the trajectory of a point started in `X 0`
+-- and moving X 0 → X 1 → X 2 → ... → X n and which outputs the distribution of the next position of
+-- the point in `X (n + 1)`. If `a b : ℕ` and `a < b`, we can compose the kernels, and κ a ⊗ₖ κ (a +
+-- 1) ⊗ₖ ... ⊗ₖ κ b will take the trajectory up to time `a` as input and outputs the distribution of
+-- the trajectory on X (a + 1) × ... × X (b + 1).
 --
--- The Ionescu-Tulcea theorem then tells us that these compositions can be extended into a kernel
--- `η : Kernel ((i : Finset.Iic a) → X i) ((n : ℕ) → n > a → X n)` which given the trajectory up to
--- time `a` outputs the distribution of the infinite trajectory started in `X (a + 1)`. In other
--- words this theorem makes sense of composing infinitely many kernels together.
+-- The Ionescu-Tulcea theorem tells us that these compositions can be extended into a
+-- `Kernel ((i : Finset.Iic a) → X i) ((n : _) → n > a → X n)` which given the trajectory up to time
+-- `a` outputs the distribution of the infinite trajectory started in `X (a + 1)`. In other words
+-- this theorem makes sense of composing infinitely many kernels together.
 --
--- To be able to even state the theorem we want to take the composition-product
--- (see `Kernel.comp_prod`) of consecutive kernels.
--- This however is not straightforward.
+-- In this file we construct this "limit" kernel given the family `κ`. More precisely, for any
+-- `a : ℕ`, we construct the kernel `traj κ a : Kernel ((i : Finset.Iic a) → X i) ((n : _) → X n)`,
+-- which takes as input the trajectory in X 0 × ... × X a and outputs the distribution of the whole
+-- trajectory. The name `traj` thus stands for "trajectory". We build a kernel with output in
+-- `(n : _) → X n` instead of `(i : _) → i > a → X i` to make manipulations easier. The first
+-- coordinates are deterministic.
 --
--- Consider `n : ℕ`. We cannot write `(κ n) ⊗ₖ (κ (n + 1))` directly, we need to first introduce an
--- equivalence to see `κ (n + 1)` as a kernel with codomain
--- `((i : Finset.Iic n) → X i) × X (n + 1)`, and we get a
--- `Kernel ((i : Finset.Iic n) → X i) (X (n + 1) × X (n + 2))`. However we want to do multiple
--- composition at once, i.e. write (κ n) ⊗ₖ ... ⊗ₖ (κ m) for `n < m`. This requires even more
--- equivalences to make sense of, and at the end of the day we get kernels which still cannot be
--- composed together.
---
--- To tackle this issue, we decide here to only consider kernels of the form
--- `Kernel ((i : Finset.Iic a) → X i) ((i : Finset.Iic b) → X i)`. In other words these kernels take
--- as input a trajectory up to time `a` and output the distribution of the full trajectory up to
--- time `b`. This is captured in the definition `Kernel.partial_traj κ a b` (`Kernel.partial_traj`
--- stands for "partial trajectory").
--- The advantage of this approach is that it allows us to write for instance
--- `Kernel.partial_traj κ b c ∘ₖ Kernel.partial_traj κ a b ≡ Kernel.partial_traj κ a c` (see
--- `Kernel.partial_traj-comp-partial_traj`.)
---
--- In this file we therefore define this family of kernels and prove some properties of it. In
--- particular we provide at the end of the file some results to compute the integral of a function
--- against `Kernel.partial_traj κ a b`, taking inspiration from `lmarginal`.
+-- We also provide tools to compute integrals against `traj κ a` and an expression for the
+-- conditional expectation.
 --
 -- ## Main definitions
 --
--- * `Kernel.partial_traj κ a b`: Given the trajectory of a point up to time `a`, returns the
---   distribution of the trajectory up to time `b`.
--- * `Kernel.lmarginal_partial_traj κ a b f`: The integral of `f` against
---   `Kernel.partial_traj κ a b`. This is essentially the integral of `f` against κ (a + 1) ⊗ₖ ...
---   ⊗ₖ κ b but seen as depending on all the variables, mimicking `lmarginal`. This
---   allows to write
---   `Kernel.lmarginal_partial_traj κ b c (Kernel.lmarginal_partial_traj κ a b f)`.
+-- * `traj κ a`: a kernel from `(i : Finset.Iic a) → X i` to `(n : _) → X n` which takes as input a
+--   trajectory up to time `a` and outputs the distribution of the trajectory obtained by iterating
+--   the kernels `κ`. Its existence is given by the Ionescu-Tulcea theorem.
+-- * `Kernel.traj_measure μ₀ κ`: a measure on `(n : _) → X n` that corresponds to the distribution
+--   of the trajectory obtained by starting with the distribution `μ₀` and then iterating the
+--   kernels `κ`.
 --
 -- ## Main statements
 --
--- * `Kernel.partial_traj-comp-partial_traj`: if `a ≤ b` and `b ≤ c` then
---   `Kernel.partial_traj κ b c ∘ₖ Kernel.partial_traj κ a b ≡ Kernel.partial_traj κ a c`.
--- * `Kernel.map-partial_traj-succ_self a`: the pushforward of `Kernel.partial_traj κ a (a + 1)`
---   along the point at time `a + 1` is the kernel `κ a`.
--- * `Kernel.lmarginal_partial_traj_self` : if `a ≤ b` and `b ≤ c` then
---   `Kernel.lmarginal_partial_traj κ b c (Kernel.lmarginal_partial_traj κ a b f) ≡
---   Kernel.lmarginal_partial_traj κ a c f`.
+-- * `Kernel.map-traj-succ_self`: the pushforward of `Kernel.traj κ a` along the point at time
+--   `a + 1` is the kernel `κ a`.
+-- * `Kernel.eq-traj`: Uniqueness of `Kernel.traj`: to check that `η ≡ Kernel.traj κ a` it is enough
+--   to show that the restriction of `η` to variables `≤ b` is `Kernel.partial_traj κ a b`.
+-- * `Kernel.traj-comp-partial_traj`: Given the distribution up to time `a`,
+--   `Kernel.partial_traj κ a b` gives the distribution of the trajectory up to time `b`, and
+--   composing this with `traj κ b` gives the distribution of the whole trajectory.
+-- * `Kernel.cond_exp-traj`: If `a ≤ b`, the conditional expectation of `f` with respect to
+--   `traj κ a` given the information up to time `b` is obtained by integrating `f` against
+--   `traj κ b`.
+-- * `Kernel.cond_distrib-traj_measure`: a regular conditional probability distribution of the point
+--   at time `a + 1` given the trajectory up to time `a` corresponds to the kernel `κ a`.
+--
+-- ## Implementation notes
+--
+-- The kernel `traj κ a` is built using the Carathéodory extension theorem. First we build a
+-- projective family of measures using `induced_family` and `Kernel.partial_traj κ a`. Then we build
+-- a `AddContent` on `measurable_cylinders` called `Kernel.traj_content` using
+-- `projective_family_content`. Finally we prove `Kernel.traj_content-Tendsto-zero` which implies
+-- the `σ`-additivity of the content, allowing to turn it into a measure.
+--
+-- ## References
+--
+-- We follow the proof of Theorem 8.24 in
+-- [O. Kallenberg, *Foundations of Modern Probability*][kallenberg2021]. For a more detailed proof
+-- in the case of constant kernels (i.e. measures),
+-- see Proposition 10.6.1 in [D. L. Cohn, *Measure Theory*][cohn2013measure].
 --
 -- ## Tags
 --
--- Ionescu-Tulcea theorem, composition of kernels
+-- Ionescu-Tulcea theorem
 
-from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-has_le, ℝ≥0∞
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Order.Archimedean.Basic use Nat-archimedean, is_directed_order
+from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Decidable
-use mathlib.Core.Core.Prod
-from mathlib.Instances.Parts.Data use
-    add_monoids, basics, finsets, lattices, linear_ordered_monoids, naturals
-use mathlib.Logic.Equiv.Prod.Equiv
+use mathlib.Core.Prelude.HEq
+use mathlib.Core.Prelude.Subtype
+from mathlib.Instances.Parts.Topology use
+    add_groups, basics, extended_reals, finsets, linear_ordered_monoids, monoids_with_zero, orders,
+    separation, star_rings
 from mathlib.Logic.Function.DependsOn use DependsOn
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral, lintegral_mono, ∫⁻∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Countable use lintegral-eq-const
+from mathlib.MeasureTheory.Constructions.BorelSpace.Real use EnnReal-measurable_sub₂
+from mathlib.MeasureTheory.Constructions.Cylinders use
+    cylinder, cylinder-mem-measurable_cylinders, cylinder-univ, generate_from-measurable_cylinders,
+    measurable_cylinders, measurable_cylinders_nat, mem-cylinder
+from mathlib.MeasureTheory.Constructions.Polish.Basic use
+    StandardBorelSpace, StandardBorelSpace-measurable_eq, standard_borel_of_polish
+from mathlib.MeasureTheory.Constructions.Projective use IsProjectiveLimit, IsProjectiveMeasureFamily
+from mathlib.MeasureTheory.Constructions.ProjectiveFamilyContent use
+    projective_family_content, projective_family_content-cylinder, projective_family_content-ne-top,
+    projective_family_content_congr
+use mathlib.MeasureTheory.Constructions.ProjectiveFamilyContent.IsSetRing
+use mathlib.MeasureTheory.Constructions.ProjectiveFamilyContent.IsSetSemiring
+from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic use
+    ae-eq-cond_exp_of_forall_set_integral-eq, cond_exp
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
+    AeStronglyMeasurable, AeStronglyMeasurableᵖ
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+from mathlib.MeasureTheory.Group.Arithmetic use MeasurableSub₂-to_measurable_sub
+from mathlib.MeasureTheory.Integral.Average use exists_lintegral-le
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral, integral-map, ∫∂, ∫∈∂
+from mathlib.MeasureTheory.Integral.Bochner.Set use integral-indicator, set_integral-map
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+    lintegral, lintegral-const, lintegral-indicator-one, ∫⁻∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Countable use lintegral-le-const
+from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-map'
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    MeasurableSpace-pi, Prod-measurable_space, measurable-fst
-use mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSpace
+    MeasurableSpace-pi, Prod-measurable_space, measurable-snd,
+    measurable_singleton_class_of_measurable_eq
 from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Interval.Set.Defs.Set
-from mathlib.Prelude.Algebra use AddZero-to_zero, zero-le
+from mathlib.MeasureTheory.Measure.AddContent use
+    AddContent, AddContent-fun_like-coe, IsSigmaSubadditive-of_AddContent-i_union-eq-tsum
+from mathlib.MeasureTheory.Measure.AeMeasurable use Measure-sfinite_map
+from mathlib.MeasureTheory.Measure.Basic use measure-compl
+from mathlib.MeasureTheory.Measure.GiryMonad use Measure-measurable_space, ◌∘ₘ◌
+from mathlib.MeasureTheory.Measure.Map use ae_of_ae-map
+from mathlib.MeasureTheory.Measure.NullMeasurable use measure-i_union
+from mathlib.MeasureTheory.Measure.Trim use is_finite_measure_trim
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+    IsFiniteMeasure, Measure-is_finite_measure_map, measure-ne-top
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
+    IsProbabilityMeasure, IsZeroOrProbabilityMeasure,
+    IsZeroOrProbabilityMeasure-to_is_finite_measure, is_probability_measure_map,
+    is_zero_or_probability_measure_map, is_zero_or_probability_measure_of_probability, measure-univ
+use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsProbabilityMeasure
+use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsZeroOrProbabilityMeasure
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
+    IsFiniteMeasure-to_sigma_finite, SFinite, sfinite_of_sigma_finite
+use mathlib.MeasureTheory.Measure.Typeclasses.SFinite.IsFiniteMeasure
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty
+use mathlib.Order.Filter.AtTopBot.Tendsto.Filter
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Basic.EventuallyEq
+from mathlib.Order.Interval.Finset.Nat use
+    Nat-locally_finite_order, Nat-unique_subtype_mem_finset_iic
+from mathlib.Order.Nat use Nat-order_bot
+from mathlib.Prelude.Algebra use
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommSemiring-to_semiring,
+    Nat-comm_semiring, Nat-has_add, Nat-has_le, Nat-has_lt,
+    Nat-linear_ordered_comm_monoid_with_zero, Nat-mul_zero_class, Nat-star_ring,
+    NegZeroClass-to_zero, Pi-has_one, bot-eq-zero', mul-one, mul_zero_one_class_of_semiring, zero-le
+from mathlib.Prelude.Analysis use
+    ESeminormedAddMonoid-to_continuous_enorm, EnnReal-add_comm_monoid, EnnReal-comm_semiring,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedSpace, Real-normed_field,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_eseminormed_add_monoid, ℝ, ℝ≥0∞, ∞
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, dec, enc, fun_ext, fun_ext⁻, in_all, in_eq, or_elim, out_eq, out_false,
-    out_not, propext, refl, subst, suc, sym, zero, ℕ, ¬ᵖ◌, ↥◌, ◌+◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌,
-    ⟦◌⟧
+    Coded, El, Nonempty, U, U-coded, ap, ap₂, by_em, dec, enc, fun_ext, fun_ext⁻, iff_by, in_all,
+    in_and, in_eq, in_ex, in_exists, in_not, max, nonempty_elim, obtain, obtain₂, or_elim, or_inr,
+    out_eq, refl, subst, suc, sym, zero, Ω, ℕ, ℕ#, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_map, 𝟘, 𝟙, ¬ᵖ◌, ↥◌, ◌+◌, ◌<ᵖ◌,
+    ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set-has_membership, dite,
-    dite-eq_left, dite-eq_right, dite-eq_right_of_eq-false, eq-or-lt_of_le, id, infer_instance,
-    ite_self, le-or-gt, le_of_lt, le_rfl, le_total, le_trans, not-le, ◌∘◌
+    Antitone, ChainCompletePartialOrder-of_complete_lattice,
+    ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Decidable, DistribLattice-to_lattice,
+    Finset, InvImage, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
+    LinearOrder-to_decidable_eq, LinearOrder-to_max, LinearOrder-to_partial_order, Nat-countable,
+    Nat-dec_le, Nat-decidable_eq, Nat-inhabited, Nat-linear_order, Nat-partial_order, Nat-preorder,
+    OrderBot-to_bot, Pi-preorder, SemilatticeInf-to_partial_order, SemilatticeSup-to_partial_order,
+    Set, Set-Elem-sort, Set-complete_atomic_boolean_algebra, Set-has_empty_collection,
+    Set-has_membership, Unique-inhabited, cast, cast-eq, distrib_lattice_of_linear_order, dite,
+    dite-eq_left, dite-eq_left_of_eq-true, dite-eq_right, dite_congr, exists_propᵖ, ge_of_eq, id,
+    le-max_left, le-max_right, le_of_lt, le_rfl, le_trans, lt_of_le_of_ne, lt_of_lt_of_le,
+    lt_trichotomy, mem_of_le_of_mem, ne-top_of_le-ne-top, ne_of_lt, nonempty_of_inhabited, ⊥ₒ, ⋂◌,
+    ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌, ◌≍◌, ◌⊆◌, （◌，◌）
 from mathlib.Prelude.Measure use
-    EnnReal-measurable_space, Measurable, MeasurableSpace, Measure-coded, Measure-fun_like,
-    Measure-outer_measure_class, ae_of_all
-from mathlib.Probability.Kernel.Basic use
-    Kernel-is_markov_kernel_deterministic, Kernel-is_markov_kernel_id
-from mathlib.Probability.Kernel.Composition.Comp use
-    Kernel-IsFiniteKernel-comp, Kernel-IsMarkovKernel-comp, Kernel-IsSFiniteKernel-comp,
-    Kernel-IsZeroOrMarkovKernel-comp, ◌∘ₖ◌
-from mathlib.Probability.Kernel.Composition.MapComap use
-    Kernel-IsFiniteKernel-map, Kernel-IsSFiniteKernel-comap, Kernel-IsSFiniteKernel-map,
-    Kernel-IsZeroOrMarkovKernel-map, Kernel-IsZeroOrMarkovKernel-snd,
-    Kernel-is_finite_kernel_of_is_finite_kernel_snd
-from mathlib.Probability.Kernel.Composition.Prod use
-    Kernel-IsFiniteKernel-prod, Kernel-IsMarkovKernel-prod, Kernel-IsSFiniteKernel-prod,
-    Kernel-IsZeroOrMarkovKernel-prod, ◌×ₖ◌
+    AeMeasurable, ContinuousAdd-measurable_mul₂, EnnReal-borel_space, EnnReal-measurable_space,
+    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, MeasurableSpace-coded,
+    MeasurableSpace-partial_order, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
+    Measure-outer_measure_class, ae_of_all, ∀ᵐ, ◌=ᵐ⟨◌⟩◌
+from mathlib.Prelude.Topology use
+    CompleteSpace, EMetricSpace-metrizable_space, EMetricSpace-to_pseudo_emetric_space,
+    EnnReal-continuous_add, EventuallyLeᵖ, Filter-at_top_ne_bot, MetricSpace-to_emetric_space,
+    OrderTopology-to_order_closed_topology, PseudoEMetricSpace-pseudo_metrizable_space,
+    PseudoMetricSpace-to_uniform_space, Tendsto, UniformSpace-to_topological_space, at_top,
+    closed_ici_topology, closed_iic_topology, ge_of_Tendsto, le_of_Tendsto', pure-le-nhds, 𝓝◌
+from mathlib.Probability.Kernel.Basic use Kernel-is_markov_kernel_id
+from mathlib.Probability.Kernel.Composition.Comp use ◌∘ₖ◌
+from mathlib.Probability.Kernel.Composition.MapComap use Kernel-IsSFiniteKernel-map
+from mathlib.Probability.Kernel.Composition.MeasureComp use
+    Measure-is_probability_measure_bind_coe_kernel
+from mathlib.Probability.Kernel.Composition.MeasureCompProd use ◌⊗ᵐ◌
+from mathlib.Probability.Kernel.Composition.Prod use ◌×ₖ◌
+from mathlib.Probability.Kernel.CondDistrib use
+    cond_distrib, cond_distrib-ae-eq_of_measure-eq-comp_prod_of_Measurable
 from mathlib.Probability.Kernel.Defs use
-    IsFiniteKernel, IsFiniteKernel-mere, IsMarkovKernel, IsMarkovKernel-encodes,
-    IsMarkovKernel-mere, IsMarkovKernelᵖ, IsSFiniteKernel, IsSFiniteKernel-mere,
-    IsZeroOrMarkovKernel, IsZeroOrMarkovKernel-is_finite_kernel, IsZeroOrMarkovKernel-mere, Kernel,
-    Kernel-IsFiniteKernel-is_sfinite_kernel, Kernel-coded, Kernel-fun_like-coe
+    IsFiniteKernel-is_finite_measure, IsMarkovKernel, IsMarkovKernel-is_probability_measure',
+    IsSFiniteKernel-sfinite, IsZeroOrMarkovKernel-is_finite_kernel, Kernel,
+    Kernel-IsFiniteKernel-is_sfinite_kernel, Kernel-fun_like-coe, ⟦◌⟧ᵏ
+use mathlib.Probability.Kernel.Defs.IsFiniteKernel
 from mathlib.Probability.Kernel.Defs.IsMarkovKernel use
     is_zero_or_markov_kernel as IsMarkovKernel-is_zero_or_markov_kernel
+use mathlib.Probability.Kernel.Defs.IsSFiniteKernel
 use mathlib.Probability.Kernel.Defs.IsZeroOrMarkovKernel
-from mathlib.Probability.Kernel.IonescuTulcea.Maps use
-    frestrict_le₂-comp-iic_prod_ioc, iic_prod_ioc, iic_prod_ioc-comp-restrict₂, iic_prod_ioc-le,
-    iic_prod_ioc_self, ioc_prod_ioc
-from mathlib.Solve.Omega use nat_arith
-pub mod DependsOn where
-  pub from mathlib.Data.Finset.Update.DependsOn use update_finset
-  pub from mathlib.Logic.Function.DependsOn.DependsOn use fold, «unfold»
+use mathlib.Probability.Kernel.IonescuTulcea as Up
+from mathlib.Probability.Kernel.IonescuTulcea.Maps use iic_prod_ioc
+from mathlib.Probability.Kernel.IonescuTulcea.PartialTraj use
+    Kernel-is_finite_kernel_forall_val, Kernel-is_markov_kernel_partial_traj,
+    Kernel-is_sfinite_kernel_forall_val
+use mathlib.Probability.Process.Filtration.Filtration
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+    SummationFilter-is_countably_generated_unconditional, SummationFilter-ne_bot_unconditional
+from mathlib.Topology.MetricSpace.Polish use
+    PolishSpace-enn_real, PolishSpace-to_is_completely_metrizable_space
+from mathlib.Topology.MetricSpace.ProperSpace.Real use EnnReal-second_countable_topology
+from mathlib.Topology.Metrizable.CompletelyMetrizable use
+    IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space
+from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
+use std.Logic.Iff
+mod AddContent where
+  pub from mathlib.MeasureTheory.Measure.AddContent.AddContent use
+      IsSigmaSubadditive, i_union-eq-sum_of_Tendsto-zero
+  pub from mathlib.MeasureTheory.OuterMeasure.OfAddContent.AddContent use measure, measure-eq
+mod AeMeasurable where
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use prod_mk
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use id
+mod AeStronglyMeasurable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.AeMeasurable.AeStronglyMeasurable use
+      comp-ae_measurable'
+  pub from mathlib.Probability.Kernel.Composition.IntegralCompProd.AeStronglyMeasurable use comp
+mod Antitone where
+  pub from mathlib.Order.Monotone.Defs.Antitone use fold, «unfold»
+  pub from mathlib.Topology.Order.MonotoneConvergence.Antitone use le_of_Tendsto
+mod Classical where
+  pub from mathlib.Core.Classical.Classical use by_contradiction, choose, choose_spec
+  pub from mathlib.Core.Prelude.Classical use of_nonempty
+mod DependsOn where
+  pub from mathlib.Logic.Function.DependsOn.DependsOn use «unfold»
+  pub from mathlib.MeasureTheory.Constructions.Cylinders.DependsOn use cylinder-indicator-const
+  pub from mathlib.Probability.Kernel.IonescuTulcea.PartialTraj.DependsOn use
+      DependsOn-lmarginal_partial_traj, lmarginal_partial_traj-const_right,
+      lmarginal_partial_traj_of_le
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use one-ne-top
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.EnnReal use Measurable-of_Tendsto
 mod Eq where
-  pub from mathlib.Base.Primitives.Eq use ndrec
+  pub from mathlib.Base.Primitives.Eq use rec_refl
+  pub from mathlib.Core.SimpLemmas.Eq use mpr_prop
 mod Finset where
   pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.SDiff.Finset use coe-sdiff
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Finset use Measurable-restrict₂
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup, sup_mono
+  pub from mathlib.Data.Finset.Pi.Finset use restrict₂-comp-restrict, restrict₂-comp-restrict₂
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Finset use
+      Measurable-restrict, Measurable-restrict₂
   pub from mathlib.Order.Interval.Finset.Basic.Finset use
-      Iic-sdiff-Ioc_self_of_le, Iic-subset-Iic, Ioc-subset-Iic_self
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, Ioc, coe-Iic, mem-Iic, mem-Ioc
+      Iic-subset-Iic, Ioc-subset-Iic_self, subset-Iic-sup-id, sup-Iic
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, Ioc, mem-Iic, mem-Iicᵖ, mem-Ioc
   unfoldable pub from mathlib.Data.Finset.Pi.Finset use restrict, restrict₂
 mod Function where
-  pub from mathlib.Data.Finset.Update.Function use
-      restrict-update_finset, update_finset-update_finset_of_subset
+  pub from mathlib.Logic.Function.Basic.Function use update-eq_self
   unfoldable pub from mathlib.Core.Data.Function.Function use uncurry
   unfoldable pub from mathlib.Data.Finset.Update.Function use update_finset
   unfoldable pub from mathlib.Logic.Function.Basic.Function use update
+mod Integrable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.Integrable use cond_exp
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+      aestrongly_measurable, comp-AeMeasurable, comp-Measurable
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use indicator, integrable_on
+  pub from mathlib.Probability.Kernel.Composition.IntegralCompProd.Integrable use
+      comp_iff, integral-comp
 mod IsMarkovKernel where
-  pub from mathlib.Probability.Kernel.Defs.IsMarkovKernel use
-      is_probability_measure, is_zero_or_markov_kernel
+  pub from mathlib.Probability.Kernel.Defs.IsMarkovKernel use is_zero_or_markov_kernel, mk
+mod IsPiSystem where
+  pub from mathlib.MeasureTheory.Constructions.Cylinders.IsPiSystem use measurable_cylinders
+pub mod IsProjectiveLimit where
+  pub from mathlib.MeasureTheory.Constructions.Projective.IsProjectiveLimit use
+      fold, «unfold», unique
+pub mod IsProjectiveMeasureFamily where
+  pub from mathlib.MeasureTheory.Constructions.Projective.IsProjectiveMeasureFamily use
+      fold, «unfold»
 
 pub mod Kernel where
-  pub from mathlib.Probability.Kernel.Basic.Kernel use
-      deterministic, deterministic_congr, is_markov_kernel_deterministic, is_markov_kernel_id,
-      lintegral-deterministic'
-  pub from mathlib.Probability.Kernel.Composition.Comp.Kernel use
-      comp, comp-id, comp_apply', comp_assoc, id-comp, lintegral-comp
-  pub from mathlib.Probability.Kernel.Composition.CompMap.Kernel use
-      comp-deterministic-eq-comap, comp-map, deterministic-comp-deterministic,
-      deterministic-comp-eq-map, map-comp
+  pub from mathlib.Probability.Kernel.Basic.Kernel use deterministic, id, id_apply
+  pub from mathlib.Probability.Kernel.Composition.Comp.Kernel use comp, comp_apply, comp_apply'
+  pub from mathlib.Probability.Kernel.Composition.CompMap.Kernel use map-comp
   pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use
-      comap-map_comm, deterministic-map, fst-eq, id-comap, id-map, lintegral-map, map,
-      map-comp_right, map-id, map_apply, snd-eq
-  pub from mathlib.Probability.Kernel.Composition.Prod.Kernel use
-      comap-prod, deterministic-prod_apply', fst-prod, id-prod-eq, id-prod_apply',
-      lintegral-id-prod, map-prod-eq, map-prod-map, prod, prod_assoc-prod, snd-prod
-  pub from mathlib.Probability.Kernel.Defs.Kernel use Measurable-coe, ext
-  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use id
-  unfoldable pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use comap
+      map, map-comp_right, map-id, map_apply
+  pub from mathlib.Probability.Kernel.Composition.Prod.Kernel use map-prod-map, prod, prod_apply
+  pub from mathlib.Probability.Kernel.Defs.Kernel use ext, measurable
+  pub from mathlib.Probability.Kernel.IonescuTulcea.PartialTraj.Kernel use
+      Measurable-lmarginal_partial_traj, is_finite_kernel_forall_val, is_markov_kernel_partial_traj,
+      is_sfinite_kernel_forall_val, lmarginal_partial_traj-le, lmarginal_partial_traj-succ,
+      lmarginal_partial_traj_mono, lmarginal_partial_traj_self, map-partial_traj-succ_self,
+      partial_traj, partial_traj-comp-partial_traj', partial_traj-eq-prod, partial_traj-le,
+      partial_traj-map-frestrict_le₂_apply
+  pub from mathlib.Probability.Kernel.SetIntegral.Kernel use integral-integral-indicator
+  unfoldable pub from mathlib.Probability.Kernel.IonescuTulcea.PartialTraj.Kernel use
+      lmarginal_partial_traj
 
   pub mod IsFiniteKernel where
-    pub from mathlib.Probability.Kernel.Composition.Comp.Kernel.IsFiniteKernel use comp
-    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsFiniteKernel use map
-    pub from mathlib.Probability.Kernel.Composition.Prod.Kernel.IsFiniteKernel use prod
     pub from mathlib.Probability.Kernel.Defs.Kernel.IsFiniteKernel use is_sfinite_kernel
 
-  pub mod IsMarkovKernel where
-    pub from mathlib.Probability.Kernel.Composition.Comp.Kernel.IsMarkovKernel use comp
-    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsMarkovKernel use map
-    pub from mathlib.Probability.Kernel.Composition.Prod.Kernel.IsMarkovKernel use prod
-
   pub mod IsSFiniteKernel where
-    pub from mathlib.Probability.Kernel.Composition.Comp.Kernel.IsSFiniteKernel use comp
-    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsSFiniteKernel use comap, map
-    pub from mathlib.Probability.Kernel.Composition.Prod.Kernel.IsSFiniteKernel use prod
-
-  pub mod IsZeroOrMarkovKernel where
-    pub from mathlib.Probability.Kernel.Composition.Comp.Kernel.IsZeroOrMarkovKernel use comp
-    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsZeroOrMarkovKernel use map
+    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsSFiniteKernel use map
 
 mod Measurable where
+  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.Measurable use tsum
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use const-sub
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use indicator-const_iff
   pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      fst, pi_apply, prod_map, prod_mk, prod_mk_left, snd, update_finset, update_finset'
+      of_eval, pi_apply, prod_map, prod_mk, update_finset, update_finset_left
   pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use
-      comp, const, fun-comp, id, id', «unfold»
-  pub from mathlib.Probability.Kernel.IonescuTulcea.Maps.Measurable use iic_prod_ioc, ioc_prod_ioc
-  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Measurable use lintegral-Kernel-prod_left
+      comp, const, fun-comp, id', «unfold»
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
+  pub from mathlib.Probability.Kernel.IonescuTulcea.Maps.Measurable use iic_prod_ioc
 
 mod MeasurableEquiv where
   pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv use
-      measurable, symm_comp_self
-  unfoldable pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv use
-      prod_assoc, symm
-  unfoldable pub from mathlib.Probability.Kernel.IonescuTulcea.Maps.MeasurableEquiv use pi_singleton
+      measurable, pi_unique, symm
+  unfoldable pub from mathlib.Probability.Kernel.IonescuTulcea.Maps.MeasurableEquiv use iic_prod_ioi
+
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.Constructions.Cylinders.MeasurableSet use cylinder
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSet use preimage
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use prod
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use univ
+
+mod MeasurableSpace where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSpace use pi
+  pub from mathlib.MeasureTheory.PiSystem.MeasurableSpace use induction_on_inter
 
 mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.Measure use sfinite_map
+  pub from mathlib.MeasureTheory.Measure.GiryMonad.Measure use
+      Measurable-map, Measurable-measure, Measurable-of_Measurable-coe
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map-id, map-map, map_apply
   pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
+  pub from mathlib.MeasureTheory.Measure.Prod.Measure use dirac-prod
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Measure use is_finite_measure_map
+  pub from mathlib.Probability.Kernel.Composition.IntegralCompProd.Measure use integral-comp_prod
+  pub from mathlib.Probability.Kernel.Composition.Lemmas.Measure use comp_prod-map
+  pub from mathlib.Probability.Kernel.Composition.MeasureComp.Measure use
+      comp_assoc, comp_prod-eq-comp-prod, is_probability_measure_bind_coe_kernel, map-comp,
+      snd-comp_prod
+  pub from mathlib.Probability.Kernel.Composition.MeasureCompProd.Measure use comp_prod_apply
+  unfoldable pub from mathlib.MeasureTheory.Measure.Prod.Measure use snd
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le_of_not-ge, succ-le_of_lt
   pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      le-succ, le-succ_of_le, le_refl, lt-succ_self, zero-le
-  pub from mathlib.Base.Nat.Nat use ble
-  pub from mathlib.Core.Prelude.Nat use dec_le
-  pub from mathlib.Data.Nat.Init.Nat use le_induction, le_rec, le_rec-succ, le_rec_self
+      le-succ, le_of_lt-succ, le_refl, lt-succ_of_le, not-succ-le_self
+  pub from mathlib.Data.Nat.Init.Nat use le_induction
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Order.BoundedOrder.Basic.Ne use bot-lt
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Probability.Nonempty use
+      of_IsProbabilityMeasure
 
 mod Preorder where
   pub from mathlib.MeasureTheory.MeasurableSpace.PreorderRestrict.Preorder use
       Measurable-frestrict_le, Measurable-frestrict_le₂
-  pub from mathlib.Order.Restriction.Preorder use frestrict_le₂-comp-frestrict_le₂
+  pub from mathlib.Order.Restriction.Preorder use
+      frestrict_le-update_finset, update_finset-frestrict_le
   unfoldable pub from mathlib.Order.Restriction.Preorder use frestrict_le, frestrict_le₂
 
+mod Set where
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+      indicator-comp_right, indicator-const-eq-indicator-const, indicator_of_mem,
+      indicator_of_not_mem, mem_of_indicator-ne-zero
+  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator-le
+  pub from mathlib.Basic.SetLike.Basic.Set use is_concrete_le
+  pub from mathlib.Data.Set.Basic.Set use not_mem-empty
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, mem-singleton_iffᵖ
+  pub from mathlib.Data.Set.Operations.Set use mem-prod, mem-univ
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Set use Measurable-restrict
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Iic, mem-Ioi
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union, mem-i_unionᵖ
+  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
+
+mod StronglyMeasurable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.StronglyMeasurable use
+      cond_exp
+  pub from mathlib.MeasureTheory.Function.FactorsThrough.StronglyMeasurable use DependsOn-of_pi_le
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable use
+      aestrongly_measurable
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
+      comp-Measurable, mono
+
+mod Tendsto where
+  pub from mathlib.MeasureTheory.Integral.Lebesgue.DominatedConvergence.Tendsto use
+      lintegral_of_dominated_convergence
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use mono_right
+  pub from mathlib.Topology.Constructions.Tendsto use pi-nhds
+  pub from mathlib.Topology.Order.MonotoneConvergence.Tendsto use at_top_of_Antitone
+
+mod WellFounded where
+  pub mod Nat where
+    pub from mathlib.Core.Wf.WellFounded.Nat use fix, fix-eq
+
 mod Root where
-  pub from mathlib.Probability.Kernel.Defs use
-      IsSFiniteKernel, IsFiniteKernel, IsZeroOrMarkovKernel, IsMarkovKernel
   pub from mathlib.Prelude.Basic use id
 
-  pub mod IsMarkovKernel where
-    pub from mathlib.Probability.Kernel.Defs.IsMarkovKernel use is_zero_or_markov_kernel
+  pub mod IsSFiniteKernel where
+    pub from mathlib.Probability.Kernel.Defs.IsSFiniteKernel use sfinite
 
-  pub mod IsZeroOrMarkovKernel where
-    pub from mathlib.Probability.Kernel.Defs.IsZeroOrMarkovKernel use is_finite_kernel
+mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ where
+  Iic-pi-eq : {a b : ℕ} (h : a ≡ b)
+      → ⟨ ((i : ↥ (Finset.Iic a)) → X i.0) ⟩ ≡ ⟨ ((i : ↥ (Finset.Iic b)) → X i.0) ⟩
+  Iic-pi-eq h = ap (λ n. ⟨ ((i : ↥ (Finset.Iic n)) → X i.0) ⟩) h
 
--- ### Definition of `Kernel.partial_traj`
+  cast-pi : {s t : Set ℕ} (h : s ≡ t) (x : (i : ↥ s) → X i.0) (i : ↥ t)
+      → cast (in_eq (ap (λ u. ⟨ ((i : ↥ u) → X i.0) ⟩) h)) x i ≡ x (i.0, coe 1 0 (j. i.0 ∈ h j) i.1)
+  cast-pi {s} {t} h x i =
+      let y : (h : s ≡ t) (i : ↥ t)
+          → cast (in_eq (ap (λ u. ⟨ ((i : ↥ u) → X i.0) ⟩) h)) x i ≡ x (i.0, rw h i.1) =
+        rw (← h) λ h. fun_ext⁻ (cast-eq (in_eq (ap (λ u. ⟨ ((i : ↥ u) → X i.0) ⟩) h)) x) in
+      y h i
+
+mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+    {a b : ℕ} (h : a ≡ b) where
+  measure-cast : (μ : (n : ℕ) → Measure ((i : ↥ (Finset.Iic n)) → X i.0))
+      → Measure.map (cast (in_eq (Iic-pi-eq h))) (μ a) ≡ μ b
+  measure-cast μ =
+      subst (λ c. (e : a ≡ c) → Measure.map (cast (in_eq (Iic-pi-eq e))) (μ a) ≡ μ c) h
+        (λ e.
+          ap (λ f. Measure.map f (μ a))
+            (fun_ext λ y.
+              Eq.rec_refl U U-coded ⟨ ((i : ↥ (Finset.Iic a)) → X i.0) ⟩ (λ (x : U) _. x.carrier) y
+                (in_eq (Iic-pi-eq e)))
+          ∙ Measure.map-id)
+        h
+
+  heq-MeasurableSpace-Iic-pi :
+      MeasurableSpace.pi {δ = ↥ (Finset.Iic a)} {X = λ i. X i.0}
+      ≍ MeasurableSpace.pi {δ = ↥ (Finset.Iic b)} {X = λ i. X i.0}
+  heq-MeasurableSpace-Iic-pi =
+      subst (λ c. MeasurableSpace.pi ≍ MeasurableSpace.pi {δ = ↥ Finset.Iic c} {X = λ i. X i.0}) h
+        HEq.rfl
+
+pub iterate_induction-zero-mem-Iic : {a : ℕ} → ℕ# 0 ∈ Finset.Iic a
+iterate_induction-zero-mem-Iic = Finset.mem-Iic.1 zero-le
+
+pub iterate_induction-mem-Iic : {a : ℕ} (k : ℕ) (h : k + 1 ≤ a) → k + 1 ∈ Finset.Iic a
+iterate_induction-mem-Iic k h = Finset.mem-Iic.1 h
+
+pub iterate_induction-decreasing :
+    (k : ℕ) (i : ↥ (Finset.Iic k)) → InvImage ◌<ᵖ◌ (λ x. x) i.0 (suc k)
+iterate_induction-decreasing k i = Nat.lt-succ_of_le (Finset.mem-Iic.0 i.1)
+
+mod _ {ℓ} {X : ℕ → Type ℓ} {a : ℕ} (x : (i : ↥ (Finset.Iic a)) → X i.0)
+    (ind : (n : ℕ) → ((i : ↥ (Finset.Iic n)) → X i.0) → X (n + 1)) where
+  abbrev pub iterate_induction-step : (n : ℕ) → ((y : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) y n → X y) → X n
+  iterate_induction-step zero _ = x (0, iterate_induction-zero-mem-Iic)
+  iterate_induction-step (suc k) ih =
+      dite (k + 1 ≤ᵖ a) (λ h. x (k + 1, iterate_induction-mem-Iic k h))
+        λ _. ind k λ i. ih i.0 (iterate_induction-decreasing k i)
+
+  -- This function takes as input a tuple (x_₀, ..., x_ₐ) and `ind` a function which given (y_₀,
+  -- ..., y_ₙ) outputs x_{n+1} ∈ X (n + 1), and it builds an element of `(n : _) → X n` by starting
+  -- with (x_₀, ..., x_ₐ) and then iterating `ind`.
+  unfoldable pub iterate_induction : (n : ℕ) → X n
+  iterate_induction n = WellFounded.Nat.fix (λ x. x) iterate_induction-step n
+
+pub frestrict_le-iterate_induction {ℓ} :
+    {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ {a : ℕ} (x : (i : ↥ (Finset.Iic a)) → X i.0)
+    (ind : (n : ℕ) → ((i : ↥ (Finset.Iic n)) → X i.0) → X (n + 1))
+    → Preorder.frestrict_le a (iterate_induction x ind) ≡ x
+unfolding Finset.restrict Preorder.frestrict_le iterate_induction
+frestrict_le-iterate_induction {a} x ind = fun_ext λ i. g i.0 (dec i.1)
+  where
+    g : (n : ℕ) (h : n ∈ Finset.Iic a) → iterate_induction x ind n ≡ x (n, h)
+    g zero _ = rw WellFounded.Nat.fix-eq refl
+    g (suc j) h = rw (WellFounded.Nat.fix-eq, dite-eq_left (Finset.mem-Iic.0 h)) refl
+
+-- ### Projective families indexed by `Finset ℕ`
+
+pub mod IsProjectiveLimit where
+  -- To check that a measure `ν` is the projective limit of a projective family of measures indexed
+  -- by `Finset ℕ`, it is enough to check on intervals of the form `Iic n`, where `n` is larger than
+  -- a given integer.
+  pub Nat_iff' {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {μ : (I : Finset ℕ) → Measure ((i : ↥ I) → X i.0)} (hμ : IsProjectiveMeasureFamily μ)
+      (ν : Measure ((n : ℕ) → X n)) (a : ℕ)
+      → IsProjectiveLimit ν μ
+        ↔ ((n : ℕ) → a ≤ n → Measure.map (Preorder.frestrict_le n) ν ≡ μ (Finset.Iic n))
+  unfolding Preorder.frestrict_le
+  Nat_iff' hμ ν a = (λ h n _. IsProjectiveLimit.unfold h (Finset.Iic n),
+      λ h. fold λ I.
+        let hs : I ⊆ Finset.Iic (max (Finset.sup I id) a) =
+          le_trans (Finset.subset-Iic-sup-id I)
+            (Finset.Iic-subset-Iic.1 (le-max_left (Finset.sup I id) a)) in
+        rw (← Finset.restrict₂-comp-restrict hs,
+            ← Measure.map-map (Finset.Measurable-restrict₂ hs)
+              (Finset.Measurable-restrict (Finset.Iic (max (Finset.sup I id) a))))
+          (rw (h (max (Finset.sup I id) a) (le-max_right (Finset.sup I id) a)) (
+            sym (IsProjectiveMeasureFamily.unfold hμ (Finset.Iic (max (Finset.sup I id) a)) I hs))))
+
+  -- To check that a measure `ν` is the projective limit of a projective family of measures indexed
+  -- by `Finset ℕ`, it is enough to check on intervals of the form `Iic n`.
+  pub Nat_iff {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {μ : (I : Finset ℕ) → Measure ((i : ↥ I) → X i.0)} (hμ : IsProjectiveMeasureFamily μ)
+      (ν : Measure ((n : ℕ) → X n))
+      → IsProjectiveLimit ν μ
+        ↔ ((n : ℕ) → Measure.map (Preorder.frestrict_le n) ν ≡ μ (Finset.Iic n))
+  Nat_iff hμ ν = Iff.trans (Nat_iff' hμ ν 0) (λ h n. h n zero-le, λ h n _. h n)
+
+-- Given a family of measures `μ : (n : ℕ) → Measure ((i : Iic n) → X i)`, we can define a family
+-- of measures indexed by `Finset ℕ` by projecting the measures.
+unfoldable pub induced_family {ℓ} :
+    {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+    (μ : (n : ℕ) → Measure ((i : ↥ (Finset.Iic n)) → X i.0)) (S : Finset ℕ)
+    → Measure ((k : ↥ S) → X k.0)
+induced_family {X} μ S =
+    Measure.map (Finset.restrict₂ {π = X} (Finset.subset-Iic-sup-id S)) (μ (Finset.sup S id))
+
+mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄
+    ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄ where
+  instance pub sfinite_induced_family :
+      (μ : (n : ℕ) → Measure ((i : ↥ (Finset.Iic n)) → X i.0)) ⦃sfμ : (n : ℕ) → SFinite (μ n)⦄
+      (I : Finset ℕ)
+      → SFinite (induced_family μ I)
+  unfolding induced_family
+  sfinite_induced_family μ I = Measure.sfinite_map _ _
+
+  instance pub is_finite_measure_induced_family :
+      (μ : (n : ℕ) → Measure ((i : ↥ (Finset.Iic n)) → X i.0))
+      ⦃fmμ : (n : ℕ) → IsFiniteMeasure (μ n)⦄ (I : Finset ℕ)
+      → IsFiniteMeasure (induced_family μ I)
+  unfolding induced_family
+  is_finite_measure_induced_family μ I = Measure.is_finite_measure_map _ _
+
+  instance pub is_zero_or_probability_measure_induced :
+      (μ : (n : ℕ) → Measure ((i : ↥ (Finset.Iic n)) → X i.0))
+      ⦃zopmμ : (n : ℕ) → IsZeroOrProbabilityMeasure (μ n)⦄ (I : Finset ℕ)
+      → IsZeroOrProbabilityMeasure (induced_family μ I)
+  unfolding induced_family
+  is_zero_or_probability_measure_induced μ I = is_zero_or_probability_measure_map
+
+  instance pub is_probability_measure_induced_family :
+      (μ : (n : ℕ) → Measure ((i : ↥ (Finset.Iic n)) → X i.0))
+      ⦃pmμ : (n : ℕ) → IsProbabilityMeasure (μ n)⦄ (I : Finset ℕ)
+      → IsProbabilityMeasure (induced_family μ I)
+  unfolding induced_family
+  is_probability_measure_induced_family μ I = is_probability_measure_map
+
+  -- Given a family of measures `μ : (n : ℕ) → Measure ((i : Iic n) → X i)`, the induced family
+  -- equals `μ` over the intervals `Iic n`.
+  pub induced_family-Iic : (μ : (n : ℕ) → Measure ((i : ↥ (Finset.Iic n)) → X i.0)) (n : ℕ)
+      → induced_family μ (Finset.Iic n) ≡ μ n
+  unfolding Finset.restrict₂ induced_family ◌∈ᵖ◌
+  induced_family-Iic μ n = rw (← measure-cast (Finset.sup-Iic n) μ) (
+      ap (λ f. Measure.map f (μ (Finset.sup (Finset.Iic n) id)))
+        (fun_ext λ x. fun_ext λ i.
+          let e : cast (in_eq (Iic-pi-eq (Finset.sup-Iic n))) x i ≡ _ =
+            cast-pi (rw Finset.sup-Iic) x i in
+          sym e))
+
+pub mod IsProjectiveMeasureFamily where
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄
+      ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄ where
+    -- Given a family of measures `μ : (n : ℕ) → Measure ((i : Iic n) → X i)`, the induced family
+    -- will be projective only if `μ` is projective, in the sense that if `a ≤ b`, then projecting
+    -- `μ b` gives `μ a`.
+    pub induced_family :
+        (μ : (n : ℕ) → Measure ((i : ↥ (Finset.Iic n)) → X i.0))
+        (h : (a b : ℕ) (hab : a ≤ b) → Measure.map (Preorder.frestrict_le₂ hab) (μ b) ≡ μ a)
+        → IsProjectiveMeasureFamily (Up.Traj.induced_family μ)
+    unfolding Preorder.frestrict_le₂ Up.Traj.induced_family
+    induced_family μ h = IsProjectiveMeasureFamily.fold λ I J hJI.
+        ap (Measure.map _) (sym (h _ _ (Finset.sup_mono hJI)))
+        ∙ Measure.map-map (Finset.Measurable-restrict₂ _) (Finset.Measurable-restrict₂ _)
+        ∙ ap (λ g. Measure.map g (μ (Finset.sup I id)))
+            (Finset.restrict₂-comp-restrict₂ _ _ ∙ sym (Finset.restrict₂-comp-restrict₂ _ _))
+        ∙ sym (Measure.map-map (Finset.Measurable-restrict₂ _) (Finset.Measurable-restrict₂ _))
 
 pub mod Kernel where
-  -- Given a family of kernels `κ n` from X 0 × ... × X n to `X (n + 1)` for all `n`,
-  -- construct a kernel from X 0 × ... × X a to X 0 × ... × X b by iterating `κ`.
-  --
-  -- The idea is that the input is some trajectory up to time `a`, and the output is the
-  -- distribution of the trajectory up to time `b`. In particular if `b ≤ a`, this is just a
-  -- deterministic kernel (see `Kernel.partial_traj-le`). The name `partial_traj` stands for
-  -- "partial trajectory".
-  --
-  -- This kernel can be extended into a kernel with codomain `(n : _) → X n` via the Ionescu-Tulcea
-  -- theorem.
-  unfoldable pub partial_traj {ℓ} :
-      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄
-      (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))) (a b : ℕ)
-      → Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((i : ↥ (Finset.Iic b)) → X i.0)
-  partial_traj {X} κ a b =
-      dite (b ≤ᵖ a)
-        (λ h.
-          deterministic (Preorder.frestrict_le₂ {π = X} h) (Preorder.Measurable-frestrict_le₂ h))
-        λ h.
-          Nat.le_rec
-            {motive = λ b _.
-              Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((i : ↥ (Finset.Iic b)) → X i.0)}
-            id
-            (λ k _ κ_k.
-              map (id ×ₖ map (κ k) ⟦ MeasurableEquiv.pi_singleton {X = X} k ⟧ ∘ₖ κ_k)
-                (iic_prod_ioc {X = X} k (k + 1)))
-            (Nat.le_of_not-ge (out_not h))
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1)))
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a : ℕ} (x₀ : (i : ↥ (Finset.Iic a)) → X i.0) where
+    -- ### Definition and basic properties of `Kernel.traj`
 
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄
-      ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄ where
-    -- If `b ≤ a`, given the trajectory up to time `a`, the trajectory up to time `b` is
-    -- deterministic and is equal to the restriction of the trajectory up to time `a`.
-    pub partial_traj-le :
-        {a b : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} (hba : b ≤ a)
-        → partial_traj κ a b
-          ≡ deterministic (Preorder.frestrict_le₂ hba) (Preorder.Measurable-frestrict_le₂ hba)
-    unfolding partial_traj
-    partial_traj-le {a} {b} hba =
-        dite-eq_left
-          {h = record {
-            decide = Nat.ble b a;
-            reflects_decide' = (Nat.dec_le b a).reflects_decide';
-          }}
-          hba
+    pub IsProjectiveMeasureFamily-partial_traj :
+        IsProjectiveMeasureFamily (induced_family λ b. ⟦ partial_traj κ a b ⟧ x₀)
+    IsProjectiveMeasureFamily-partial_traj =
+        IsProjectiveMeasureFamily.induced_family _ λ _ _. partial_traj-map-frestrict_le₂_apply x₀
 
-    pub partial_traj_self :
-        {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} (a : ℕ)
-        → partial_traj κ a a ≡ id
-    unfolding Finset.restrict₂ id Preorder.frestrict_le₂
-    partial_traj_self {κ} a = rw (partial_traj-le {κ = κ} (le_rfl {a = a})) refl
+    -- Given a family of kernels `κ : (n : ℕ) → Kernel ((i : Iic n) → X i) (X (n + 1))`, and the
+    -- trajectory up to time `a` we can construct an additive content over cylinders. It corresponds
+    -- to composing the kernels, starting at time `a + 1`.
+    unfoldable pub traj_content : AddContent ℝ≥0∞ (measurable_cylinders X)
+    traj_content = projective_family_content IsProjectiveMeasureFamily-partial_traj
 
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄
-      {a : ℕ} where
-    pub partial_traj-zero : {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        → partial_traj κ a 0
-          ≡ deterministic
-              (Preorder.frestrict_le₂ zero-le)
-              (Preorder.Measurable-frestrict_le₂ zero-le)
-    partial_traj-zero = partial_traj-le zero-le
-
-    pub partial_traj-le_def :
-        {b : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} (hab : a ≤ b)
-        → partial_traj κ a b
-          ≡ Nat.le_rec
-              {motive = λ b _.
-                Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((i : ↥ (Finset.Iic b)) → X i.0)}
-              id
-              (λ k _ κ_k.
-                map
-                  (id ×ₖ map (κ k) ⟦ MeasurableEquiv.pi_singleton {X = X} k ⟧ ∘ₖ κ_k)
-                  (iic_prod_ioc k (k + 1)))
-              hab
-    unfolding partial_traj
-    partial_traj-le_def {b} {κ} hab =
-        or_elim (eq-or-lt_of_le hab) (λ h. g b h hab)
-          λ h.
-            dite-eq_right
-              {h = record {
-                decide = Nat.ble b a;
-                reflects_decide' = (Nat.dec_le b a).reflects_decide';
-              }}
-              (not-le.1 h)
-      where
-        g : (c : ℕ)
-            → a ≡ c
-            → (e : a ≤ c)
-            → partial_traj κ a c
-              ≡ Nat.le_rec
-                  {motive = λ m _.
-                    Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((i : ↥ (Finset.Iic m)) → X i.0)}
-                  id
-                  (λ k _ κ_k.
-                    map
-                      (id ×ₖ map (κ k) ⟦ MeasurableEquiv.pi_singleton {X = X} k ⟧ ∘ₖ κ_k)
-                      (iic_prod_ioc k (k + 1)))
-                  e
-        g c h =
-            subst
-              (λ c.
-                (e : a ≤ c)
-                → partial_traj κ a c
-                  ≡ Nat.le_rec
-                      {motive = λ m _.
-                        Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((i : ↥ (Finset.Iic m)) → X i.0)}
-                      id
-                      (λ k _ κ_k.
-                        map (id ×ₖ map (κ k) ⟦ MeasurableEquiv.pi_singleton {X = X} k ⟧ ∘ₖ κ_k)
-                          (iic_prod_ioc k (k + 1)))
-                      e)
-              h
-              λ e.
-                partial_traj_self a
-                ∙ sym (
-                    Nat.le_rec_self
-                      {motive = λ m _.
-                        Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((i : ↥ (Finset.Iic m)) → X i.0)}
-                      _ _)
-
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄
-      ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄ where
-    pub partial_traj-succ_of_le :
-        {a b : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} (hab : a ≤ b)
-        → partial_traj κ a (b + 1)
-          ≡ map
-              (id ×ₖ map (κ b) ⟦ MeasurableEquiv.pi_singleton {X = X} b ⟧ ∘ₖ partial_traj κ a b)
-              (iic_prod_ioc b (b + 1))
-    partial_traj-succ_of_le {κ} hab = rw (partial_traj-le_def {κ = κ} (Nat.le-succ_of_le hab),
-        Nat.le_rec-succ _ _ hab, ← partial_traj-le_def {κ = κ} hab)
-
-    mod _ {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} where
-      instance pub is_sfinite_kernel_forall_val :
-          (a b : ℕ) → Root.IsSFiniteKernel (partial_traj κ a b)
-      is_sfinite_kernel_forall_val a b = go b
-        where
-          go : (b : ℕ) → Root.IsSFiniteKernel (partial_traj κ a b)
-          go zero = rw (partial_traj-le (Nat.zero-le a)) IsFiniteKernel.is_sfinite_kernel
-          go (suc k) =
-              let I = id in
-              let M = map (κ k) ⟦ MeasurableEquiv.pi_singleton {X = X} k ⟧ in
-              or_elim (le-or-gt a k)
-                (λ h. rw (partial_traj-succ_of_le h) (
-                  Kernel.IsSFiniteKernel.map _
-                    ⦃sfkκ = Kernel.IsSFiniteKernel.comp (I ×ₖ M)
-                      ⦃sfkη = Kernel.IsSFiniteKernel.prod I M⦄ _ ⦃sfkκ = go k⦄⦄
-                    _))
-                λ h. rw (partial_traj-le (Nat.succ-le_of_lt h)) IsFiniteKernel.is_sfinite_kernel
-
-      instance pub is_finite_kernel_forall_val :
-          ⦃fkκ : (n : ℕ) → Root.IsFiniteKernel (κ n)⦄ (a b : ℕ)
-          → Root.IsFiniteKernel (partial_traj κ a b)
-      is_finite_kernel_forall_val a b = go b
-        where
-          go : (b : ℕ) → Root.IsFiniteKernel (partial_traj κ a b)
-          go zero = rw (partial_traj-le (Nat.zero-le a)) Root.IsZeroOrMarkovKernel.is_finite_kernel
-          go (suc k) =
-              let I = id in
-              let M = map (κ k) ⟦ MeasurableEquiv.pi_singleton {X = X} k ⟧ in
-              or_elim (le-or-gt a k)
-                (λ h. rw (partial_traj-succ_of_le h) (
-                  Kernel.IsFiniteKernel.map _
-                    ⦃fkκ = Kernel.IsFiniteKernel.comp (I ×ₖ M)
-                      ⦃fkη = Kernel.IsFiniteKernel.prod I M⦄ _ ⦃fkκ = go k⦄⦄
-                    _))
-                λ h.
-                  rw (partial_traj-le (Nat.succ-le_of_lt h))
-                    Root.IsZeroOrMarkovKernel.is_finite_kernel
-
-      instance pub is_zero_or_markov_kernel_forall_val :
-          ⦃zomkκ : (n : ℕ) → Root.IsZeroOrMarkovKernel (κ n)⦄ (a b : ℕ)
-          → Root.IsZeroOrMarkovKernel (partial_traj κ a b)
-      is_zero_or_markov_kernel_forall_val a b = go b
-        where
-          go : (b : ℕ) → Root.IsZeroOrMarkovKernel (partial_traj κ a b)
-          go zero =
-              rw (partial_traj-le (Nat.zero-le a)) Root.IsMarkovKernel.is_zero_or_markov_kernel
-          go (suc k) =
-              let I = id in
-              let M = map (κ k) ⟦ MeasurableEquiv.pi_singleton {X = X} k ⟧ in
-              or_elim (le-or-gt a k)
-                (λ h. rw (partial_traj-succ_of_le h) (
-                  Kernel.IsZeroOrMarkovKernel.map _
-                    ⦃zomkκ = Kernel.IsZeroOrMarkovKernel.comp _ ⦃zomkκ = go k⦄ (I ×ₖ M)⦄ _))
-                λ h.
-                  rw (partial_traj-le (Nat.succ-le_of_lt h))
-                    Root.IsMarkovKernel.is_zero_or_markov_kernel
-
-      instance pub is_markov_kernel_partial_traj :
-          ⦃mkκ : (n : ℕ) → Root.IsMarkovKernel (κ n)⦄ (a b : ℕ)
-          → Root.IsMarkovKernel (partial_traj κ a b)
-      is_markov_kernel_partial_traj a b =
-          or_elim (le_total a b)
-            (λ hab. dec (
-              Nat.le_induction {P = λ b _. El (IsMarkovKernelᵖ (partial_traj κ a b))}
-                (rw partial_traj_self (
-                  enc (
-                    is_markov_kernel_id {α = (i : ↥ (Finset.Iic a)) → X i.0}
-                      {mα = MeasurableSpace.pi})))
-                (λ k hak ih. rw (partial_traj-succ_of_le hak) (
-                  enc (
-                    Kernel.IsMarkovKernel.map
-                      (id
-                        ×ₖ map (κ k) ⟦ MeasurableEquiv.pi_singleton {X = X} k ⟧
-                        ∘ₖ partial_traj κ a k)
-                      ⦃mkκ = Kernel.IsMarkovKernel.comp _
-                        ⦃mkη = Kernel.IsMarkovKernel.prod id _
-                          ⦃mkη = Kernel.IsMarkovKernel.map (κ k) (MeasurableEquiv.measurable _)⦄⦄
-                        _ ⦃mkκ = dec ih⦄⦄
-                      Measurable.iic_prod_ioc)))
-                b hab))
-            λ hba. rw (partial_traj-le hba) (is_markov_kernel_deterministic _)
-
-      pub partial_traj-succ_self : (a : ℕ)
-          → partial_traj κ a (a + 1)
-            ≡ map
-                (id ×ₖ map (κ a) ⟦ MeasurableEquiv.pi_singleton {X = X} a ⟧)
-                (iic_prod_ioc a (a + 1))
-      partial_traj-succ_self a = rw (partial_traj-succ_of_le le_rfl, partial_traj_self, comp-id)
-
-    pub partial_traj-succ-eq-comp :
-        {a b : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} (hab : a ≤ b)
-        → partial_traj κ a (b + 1) ≡ partial_traj κ b (b + 1) ∘ₖ partial_traj κ a b
-    partial_traj-succ-eq-comp {b} hab =
-        rw (partial_traj-succ_self b, ← map-comp, partial_traj-succ_of_le hab)
-
-  -- Given the trajectory up to time `a`, `partial_traj κ a b` gives the distribution of
-  -- the trajectory up to time `b`. Then plugging this into `partial_traj κ b c` gives
-  -- the distribution of the trajectory up to time `c`.
-  pub partial_traj-comp-partial_traj {ℓ} :
-      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄
-      {a b c : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} (hab : a ≤ b)
-      (hbc : b ≤ c)
-      → partial_traj κ b c ∘ₖ partial_traj κ a b ≡ partial_traj κ a c
-  partial_traj-comp-partial_traj {a} {b} {c} {κ} hab hbc = out_eq (
-      Nat.le_induction
-        {P = λ c _. El (partial_traj κ b c ∘ₖ partial_traj κ a b ≡ᵖ partial_traj κ a c)}
-        (in_eq (rw (partial_traj_self b, id-comp) refl))
-        (λ k h hk. in_eq (
-          rw (partial_traj-succ-eq-comp h, comp_assoc, out_eq hk,
-              ← partial_traj-succ-eq-comp (le_trans hab h))
-            refl))
-        c hbc)
-
-  -- This is a specific lemma used in the proof of `Kernel.partial_traj-eq-prod`.
-  fst-prod-comp-id-prod {ℓ₁ ℓ₂ ℓ₃} :
-      {X : Type ℓ₁} ⦃cX : Coded X⦄ {Y : Type ℓ₂} ⦃cY : Coded Y⦄ {Z : Type ℓ₃} ⦃cZ : Coded Z⦄
-      ⦃mX : MeasurableSpace X⦄ ⦃mY : MeasurableSpace Y⦄ ⦃mZ : MeasurableSpace Z⦄ (κ : Kernel X Y)
-      ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (η : Kernel (X × Y) Z) ⦃sfkη : Root.IsSFiniteKernel η⦄
-      → deterministic (λ (a : X × Y). a.0) measurable-fst ×ₖ η ∘ₖ (id ×ₖ κ) ≡ id ×ₖ (η ∘ₖ (id ×ₖ κ))
-  fst-prod-comp-id-prod {Y} κ η = ext λ x. Measure.ext λ s ms.
-      let m = Measurable.unfold (Measurable.prod_mk_left {x = x}) s ms in
-      rw (comp_apply' _ _ _ ms, lintegral-id-prod (Measurable-coe _ ms))
-        (simp (deterministic-prod_apply' (measurable-fst {β = Y}) _ _ ms) (
-          rw
-            (id-prod_apply' _
-                ⦃sfkκ = Kernel.IsSFiniteKernel.comp _ _ ⦃sfkκ = Kernel.IsSFiniteKernel.prod _ _⦄⦄ x
-                ms,
-              comp_apply' _ _ _ m, lintegral-id-prod (Measurable-coe η m))))
-
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄
-      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} where
-    -- This is a technical lemma saying that `partial_traj κ a b` consists of two independent
-    -- parts, the first one being the identity. It allows to compute integrals.
-    pub partial_traj-eq-prod : ⦃sfkκ : (n : ℕ) → Root.IsSFiniteKernel (κ n)⦄ (a b : ℕ)
-        → partial_traj κ a b
-          ≡ map
-              (id ×ₖ map (partial_traj κ a b) (Finset.restrict₂ Finset.Ioc-subset-Iic_self))
-              (iic_prod_ioc a b)
-    partial_traj-eq-prod ⦃sfkκ⦄ a b =
-        or_elim (le_total b a)
-          (λ hba. sym (
-            ap₂ map
-              (ap₂ prod refl (
-                ap₂ map (partial_traj-le hba) refl
-                ∙ deterministic-map (Preorder.Measurable-frestrict_le₂ hba) (mR b)))
-              (iic_prod_ioc-le hba)
-            ∙ map-comp_right _ measurable-fst (Preorder.Measurable-frestrict_le₂ hba)
-            ∙ ap₂ map (sym (fst-eq _) ∙ fst-prod _ _) refl
-            ∙ id-map (Preorder.Measurable-frestrict_le₂ hba)
-            ∙ sym (partial_traj-le hba)))
-          (Nat.le_induction base step b)
-      where
-        mI : (m n : ℕ) → Measurable (iic_prod_ioc {X = X} m n)
-        mI m n = Measurable.iic_prod_ioc
-
-        mO : (m n p : ℕ) → Measurable (ioc_prod_ioc {X = X} m n p)
-        mO m n p = Measurable.ioc_prod_ioc
-
-        mR : (n : ℕ)
-            → Measurable (Finset.restrict₂ {π = X} (Finset.Ioc-subset-Iic_self {a = a} {b = n}))
-        mR n = Finset.Measurable-restrict₂ _
-
-        base :
-            partial_traj κ a a
-            ≡ map
-                (id ×ₖ map (partial_traj κ a a) (Finset.restrict₂ Finset.Ioc-subset-Iic_self))
-                (iic_prod_ioc a a)
-        base = sym (
-            ap₂ map (ap₂ prod refl (ap₂ map (partial_traj_self a) refl ∙ id-map (mR a)))
-              (iic_prod_ioc_self a)
-            ∙ sym (fst-eq _)
-            ∙ fst-prod _ _
-            ∙ sym (partial_traj_self a))
-
-        hthis : (k : ℕ)
-            → a ≤ k
-            → iic_prod_ioc {X = X} k (k + 1) ∘ Prod.map (iic_prod_ioc a k) Root.id
-              ≡ (iic_prod_ioc a (k + 1) ∘ Prod.map Root.id (ioc_prod_ioc a k (k + 1)))
-                ∘ ⟦ MeasurableEquiv.prod_assoc {α = (i : ↥ Finset.Iic a) → X i.0}
-                    {β = (i : ↥ Finset.Ioc a k) → X i.0}
-                    {γ = (i : ↥ Finset.Ioc k (k + 1)) → X i.0} ⟧
-        hthis k h =
-            unfold DFunLike.coe Equiv.prod_assoc iic_prod_ioc ioc_prod_ioc
-              MeasurableEquiv.prod_assoc in
-            fun_ext λ x. fun_ext λ i.
-              Decidable.by_cases {p = i.0 ≤ᵖ a}
-                (λ ha. simp (dite-eq_left (le_trans ha h), dite-eq_left ha) refl)
-                λ ha.
-                  Decidable.by_cases {p = i.0 ≤ᵖ k}
-                    (λ hk. simp (dite-eq_left hk, dite-eq_right (out_not ha)) refl)
-                    λ hk. simp (dite-eq_right (out_not hk), dite-eq_right (out_not ha)) refl
-
-        fn_eq : (k : ℕ)
-            → ioc_prod_ioc {X = X} a k (k + 1)
-                ∘ Prod.map (Finset.restrict₂ (Finset.Ioc-subset-Iic_self {a = a} {b = k})) Root.id
-              ≡ Finset.restrict₂ (Finset.Ioc-subset-Iic_self {a = a} {b = k + 1})
-                ∘ iic_prod_ioc k (k + 1)
-        fn_eq k = unfold Finset.restrict₂ iic_prod_ioc ioc_prod_ioc in refl
-
-        step :
-            (k : ℕ) (h : a ≤ k)
-            (hk : partial_traj κ a k
-              ≡ map
-                  (id ×ₖ map (partial_traj κ a k) (Finset.restrict₂ Finset.Ioc-subset-Iic_self))
-                  (iic_prod_ioc a k))
-            → partial_traj κ a (k + 1)
-              ≡ map
-                  (id
-                    ×ₖ map (partial_traj κ a (k + 1)) (Finset.restrict₂ Finset.Ioc-subset-Iic_self))
-                  (iic_prod_ioc a (k + 1))
-        step k h hk =
-            sym (partial_traj-comp-partial_traj h (Nat.le-succ k))
-            ∙ ap₂ comp (partial_traj-succ_self k) hk
-            ∙ comp-map _ _ (mI a k)
-            ∙ ap₂ comp
-                (comap-map_comm _ (mI a k) (mI k (k + 1))
-                  ∙ ap₂ map
-                      (comap-prod _ _ (mI a k)
-                        ∙ ap₂ prod (id-comap (mI a k) ∙ sym (id-map (mI a k))) refl
-                        ∙ map-prod-eq _ _ (mI a k))
-                      refl
-                  ∙ sym
-                      (map-comp_right _ (Measurable.prod_map (mI a k) Measurable.id) (mI k (k + 1)))
-                  ∙ ap₂ map refl (hthis k h)
-                  ∙ map-comp_right _ (MeasurableEquiv.measurable MeasurableEquiv.prod_assoc) (
-                      Measurable.comp (mI a (k + 1))
-                        (Measurable.prod_map Measurable.id (mO a k (k + 1))))
-                  ∙ ap₂ map (ap₂ map (ap₂ prod id-prod-eq refl) refl ∙ prod_assoc-prod _ _ _) refl
-                  ∙ map-comp_right _ (Measurable.prod_map Measurable.id (mO a k (k + 1)))
-                      (mI a (k + 1))
-                  ∙ ap₂ map
-                      (sym (
-                          map-prod-map _ _ ⦃sfkη = Kernel.IsSFiniteKernel.prod _ _⦄ Measurable.id
-                            (mO a k (k + 1)))
-                        ∙ ap₂ prod (map-id _) refl)
-                      refl)
-                refl
-            ∙ sym (map-comp _ _ _)
-            ∙ ap₂ map
-                (fst-prod-comp-id-prod _ _
-                    ⦃sfkη = Kernel.IsSFiniteKernel.map _ ⦃sfkκ = Kernel.IsSFiniteKernel.prod _ _⦄ _⦄
-                  ∙ ap₂ prod refl (
-                      sym (map-comp _ _ _)
-                      ∙ ap₂ map
-                          (ap₂ comp
-                              (ap₂ prod
-                                  (deterministic_congr (sym iic_prod_ioc-comp-restrict₂)
-                                    ∙ sym (deterministic-comp-deterministic (mI a k) (mR k))
-                                    ∙ comp-deterministic-eq-comap _ (mI a k))
-                                  refl
-                                ∙ sym (comap-prod _ _ (mI a k)))
-                              refl
-                            ∙ sym (comp-map _ _ (mI a k))
-                            ∙ ap₂ comp refl (sym hk))
-                          refl
-                      ∙ map-comp _ _ _
-                      ∙ ap₂ comp
-                          (ap₂ map (ap₂ prod (sym (id-map (mR k))) refl ∙ map-prod-eq _ _ (mR k))
-                              refl
-                            ∙ sym (
-                                map-comp_right _ (Measurable.prod_map (mR k) Measurable.id)
-                                  (mO a k (k + 1)))
-                            ∙ ap₂ map refl (fn_eq k)
-                            ∙ map-comp_right _ (mI k (k + 1)) (mR (k + 1)))
-                          refl
-                      ∙ sym (map-comp _ _ _)
-                      ∙ ap₂ map
-                          (ap₂ comp (sym (partial_traj-succ_self k)) refl
-                            ∙ partial_traj-comp-partial_traj h (Nat.le-succ k))
-                          refl))
-                refl
-
-    -- The pushforward of `partial_traj κ a (a + 1)` along the point at time `a + 1` is `κ a`.
-    pub map-partial_traj-succ_self : ⦃mkκ : (n : ℕ) → Root.IsMarkovKernel (κ n)⦄ (a : ℕ)
-        → map (partial_traj κ a (a + 1)) (λ x. x (a + 1, Finset.mem-Iic.1 le_rfl)) ≡ κ a
-    unfolding DFunLike.coe iic_prod_ioc MeasurableEquiv.pi_singleton MeasurableEquiv.symm
-    map-partial_traj-succ_self a =
-        let mem_succ = (Finset.mem-Iic {a = a + 1} {x = a + 1}).1 le_rfl in
-        let P = MeasurableEquiv.pi_singleton {X = X} a in
-        let I = id {α = (i : ↥ (Finset.Iic a)) → X i.0} in
-        let K = I ×ₖ map (κ a) ⟦ P ⟧ in
-        let s = MeasurableEquiv.measurable (MeasurableEquiv.symm P) in
-        let n : ¬ (a + 1 ≤ a) = not-le.1 (Nat.lt-succ_self a) in
-        let hp : (λ x. x (a + 1, mem_succ)) ∘ iic_prod_ioc {X = X} a (a + 1)
-            ≡ ⟦ MeasurableEquiv.symm P ⟧ ∘ (λ a. a.1) =
-          fun_ext λ x.
-            dite-eq_right_of_eq-false {dc = infer_instance}
-              (propext (λ h. absurd (n h), λ e. absurd (out_false e))) in
-        rw (partial_traj-succ_self,
-          ← map-comp_right K (Measurable.iic_prod_ioc ⦃msX = mX⦄ {m = a} {n = a + 1})
-            (Measurable.pi_apply {δ = ↥ (Finset.Iic (a + 1))} {X = λ i. X i.0} (a + 1, mem_succ)),
-          hp,
-          map-comp_right K {f = λ a. a.1}
-            (Measurable.snd {β = (i : ↥ (Finset.Iic a)) → X i.0} {f = λ a. a} Measurable.id') s,
-          ← snd-eq K, snd-prod I (map (κ a) ⟦ P ⟧) ⦃sfkη = IsSFiniteKernel.map (κ a) ⟦ P ⟧⦄,
-          ← map-comp_right _ (MeasurableEquiv.measurable P) s, MeasurableEquiv.symm_comp_self P,
-          map-id (κ a))
-
-    pub partial_traj-succ-map-frestrict_le₂ : ⦃mkκ : (n : ℕ) → Root.IsMarkovKernel (κ n)⦄ (a b : ℕ)
-        → map (partial_traj κ a (b + 1)) (Preorder.frestrict_le₂ (Nat.le-succ b))
-          ≡ partial_traj κ a b
-    unfolding Finset.restrict₂ Preorder.frestrict_le₂
-    partial_traj-succ-map-frestrict_le₂ a b =
-        or_elim (le-or-gt a b)
-          (λ hab.
-            let P = MeasurableEquiv.pi_singleton {X = X} b in
-            let K = id {α = (i : ↥ (Finset.Iic b)) → X i.0} ×ₖ map (κ b) ⟦ P ⟧ in
-            rw (partial_traj-succ-eq-comp hab, map-comp, partial_traj-succ_self,
-              ← map-comp_right K (Measurable.iic_prod_ioc ⦃msX = mX⦄ {m = b} {n = b + 1})
-                (Preorder.Measurable-frestrict_le₂ {X = X} (Nat.le-succ b)),
-              frestrict_le₂-comp-iic_prod_ioc {X = X} (Nat.le-succ b), ← fst-eq K,
-              fst-prod _ _ ⦃mkη = Kernel.IsMarkovKernel.map (κ b) (MeasurableEquiv.measurable P)⦄,
-              id-comp))
-          λ hba.
-            rw (partial_traj-le {X = X} {κ = κ} (Nat.succ-le_of_lt hba),
-                partial_traj-le (le_of_lt hba),
-                deterministic-map
-                  (Preorder.Measurable-frestrict_le₂ {X = X} (Nat.succ-le_of_lt hba))
-                  (Preorder.Measurable-frestrict_le₂ {X = X} (Nat.le-succ b)))
-              refl
-
-  -- If we restrict the distribution of the trajectory up to time `c` to times `≤ b` we get
-  -- the trajectory up to time `b`.
-  pub partial_traj-map-frestrict_le₂ {ℓ} :
-      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄ {b c : ℕ}
+  -- The `traj_content κ x₀` of a cylinder indexed by first coordinates is given by
+  -- `Kernel.partial_traj`.
+  pub traj_content-cylinder {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
       {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-      ⦃mkκ : (n : ℕ) → Root.IsMarkovKernel (κ n)⦄ (a : ℕ) (hbc : b ≤ c)
-      → map (partial_traj κ a c) (Preorder.frestrict_le₂ hbc) ≡ partial_traj κ a b
-  unfolding Finset.restrict₂ Preorder.frestrict_le₂
-  partial_traj-map-frestrict_le₂ {X} {b} {c} {κ} a hbc = out_eq (
-      Nat.le_induction
-        {P = λ c h. El (map (partial_traj κ a c) (Preorder.frestrict_le₂ h) ≡ᵖ partial_traj κ a b)}
-        (in_eq (map-id _))
-        (λ k h hk.
-          let e : Preorder.frestrict_le₂ {π = X} h ∘ Preorder.frestrict_le₂ (Nat.le-succ k)
-              ≡ Preorder.frestrict_le₂ (Nat.le-succ_of_le h) =
-            Preorder.frestrict_le₂-comp-frestrict_le₂ h (Nat.le-succ k) in
-          in_eq (
-            rw (← out_eq hk, ← e,
-                map-comp_right (partial_traj κ a (k + 1))
-                  (Preorder.Measurable-frestrict_le₂ (Nat.le-succ k))
-                  (Preorder.Measurable-frestrict_le₂ h),
-                partial_traj-succ-map-frestrict_le₂)
-              refl))
-        c hbc)
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b : ℕ} {S : Set ((i : ↥ (Finset.Iic b)) → X i.0)}
+      (mS : MeasurableSet S) (x₀ : (i : ↥ (Finset.Iic a)) → X i.0)
+      → ⟦ traj_content κ x₀ ⟧ (cylinder (Finset.Iic b) S) ≡ ⟦ partial_traj κ a b ⟧ᵏ x₀ S
+  unfolding traj_content
+  traj_content-cylinder {κ} {a} {b} {S} mS x₀ =
+      projective_family_content-cylinder _ mS
+      ∙ ap (λ m. ⟦ m ⟧ S) (induced_family-Iic (λ c. ⟦ partial_traj κ a c ⟧ x₀) b)
+
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ where
+    -- The `traj_content` of a cylinder is equal to the integral of its indicator function
+    -- against `Kernel.partial_traj`.
+    pub traj_content-eq-lmarginal_partial_traj :
+        {b : ℕ} {S : Set ((i : ↥ (Finset.Iic b)) → X i.0)} (mS : MeasurableSet S)
+        (x₀ : (n : ℕ) → X n) (a : ℕ)
+        → ⟦ traj_content κ (Preorder.frestrict_le a x₀) ⟧ (cylinder (Finset.Iic b) S)
+          ≡ lmarginal_partial_traj κ a b (Set.indicator (cylinder (Finset.Iic b) S) 𝟙) x₀
+    unfolding Finset.restrict Function.update_finset lmarginal_partial_traj
+    traj_content-eq-lmarginal_partial_traj {b} {S} mS x₀ a =
+        rw (traj_content-cylinder mS, ← lintegral-indicator-one mS)
+          let e : ◌≡◌ {A = ((i : ↥ (Finset.Iic b)) → X i.0) → ℝ≥0∞} (Set.indicator S 𝟙) λ z.
+                Set.indicator (cylinder (Finset.Iic b) S) 𝟙
+                  (Function.update_finset x₀ (Finset.Iic b) z) =
+              fun_ext λ x. Set.indicator-const-eq-indicator-const (
+                simp mem-cylinder (
+                  iff_by λ i.
+                    ◌∈ᵖ◌ {α = (i : ↥ (Finset.Iic b)) → X i.0}
+                      (λ j.
+                        (let p : x j
+                                ≡ Finset.restrict (Finset.Iic b)
+                                    (Function.update_finset x₀ (Finset.Iic b) x) j =
+                              rw
+                                (dite-eq_left_of_eq-true {α = X j.0} {t = λ hi. x (j.0, hi)}
+                                  {e = λ _. x₀ j.0} (Subtype.propertyᵖ j))
+                                refl in
+                            p)
+                          i)
+                      S)) in
+            rw e
+
+    pub traj_content-ne-top : {a : ℕ} {x : (i : ↥ (Finset.Iic a)) → X i.0} {s : Set ((n : ℕ) → X n)}
+        → ⟦ traj_content κ x ⟧ s ≢ ∞
+    unfolding traj_content
+    traj_content-ne-top {a} {x} =
+        projective_family_content-ne-top
+          ⦃fmP = is_finite_measure_induced_family (λ b. ⟦ partial_traj κ a b ⟧ x)
+            ⦃fmμ = λ n. IsZeroOrProbabilityMeasure.to_is_finite_measure (⟦ partial_traj κ a n ⟧ x)⦄⦄
+          (IsProjectiveMeasureFamily-partial_traj κ x)
+
+    -- This is an auxiliary result for `Kernel.traj_content-Tendsto-zero`. Consider `f` a sequence
+    -- of bounded measurable functions such that `f n` depends only on the first coordinates up to
+    -- `a n`. Assume that when integrating `f n` against `Kernel.partial_traj (k + 1) (a n)`, one
+    -- gets a non-increasing sequence of functions which converges to `l`.
+    -- Assume then that there exists `ε` and `y : (i : Iic k) → X i` such that when integrating
+    -- `f n` against `Kernel.partial_traj k (a n) y`, you get something at least `ε` for all `n`.
+    -- Then there exists `z` such that this remains true when integrating `f` against
+    -- `Kernel.partial_traj (k + 1) (a n) (update y (k + 1) z)`.
+    pub le-lmarginal_partial_traj-succ :
+        {f : ℕ → ((n : ℕ) → X n) → ℝ≥0∞} {a : ℕ → ℕ}
+        (hcte : (n : ℕ) → DependsOn (f n) ⟦ Finset.Iic (a n) ⟧) (mf : (n : ℕ) → Measurable (f n))
+        {bound : ℝ≥0∞} (fin_bound : bound ≢ ∞)
+        (le_bound : (n : ℕ) (x : (n : ℕ) → X n) → f n x ≤ bound) {k : ℕ}
+        (anti : (x : (n : ℕ) → X n)
+          → Antitone λ (n : ℕ). lmarginal_partial_traj κ (k + 1) (a n) (f n) x)
+        {l : ((n : ℕ) → X n) → ℝ≥0∞}
+        (htendsto : (x : (n : ℕ) → X n)
+          → Tendsto (λ (n : ℕ). lmarginal_partial_traj κ (k + 1) (a n) (f n) x) at_top (𝓝 (l x)))
+        (ε : ℝ≥0∞) (y : (i : ↥ (Finset.Iic k)) → X i.0)
+        (hpos : (x : (n : ℕ) → X n) (n : ℕ)
+          → ε ≤ lmarginal_partial_traj κ k (a n) (f n) (Function.update_finset x (Finset.Iic k) y))
+        → ∃ λ (z : X (k + 1)). (x : (n : ℕ) → X n) (n : ℕ)
+            → ε ≤ lmarginal_partial_traj κ
+                (k + 1)
+                (a n)
+                (f n)
+                (Function.update (Function.update_finset x (Finset.Iic k) y) (k + 1) z)
+    le-lmarginal_partial_traj-succ {f} {a} hcte mf {bound} fin_bound le_bound {k} anti {l} htendsto
+          ε y hpos =
+        by_em (Nonempty ((n : ℕ) → X n))
+          (λ h. nonempty_elim h λ x₀.
+            obtain
+              (exists_lintegral-le (
+                ne-top_of_le-ne-top fin_bound
+                  (lintegral-le-const (ae_of_all _ λ z. le_of_Tendsto' (htendsto _) λ n. B n _))))
+              λ z hz. ∣ (z,
+                λ x n.
+                  rw
+                    (DependsOn.unfold
+                      (DependsOn.DependsOn-lmarginal_partial_traj (k + 1) (hcte n) (mf n)) _ _
+                      (G x₀ x z))
+                    at
+                    (le_trans
+                      (le_trans
+                        (rw
+                          (lmarginal_partial_traj-succ k (
+                              EnnReal.Measurable-of_Tendsto
+                                (λ n. Measurable-lmarginal_partial_traj (k + 1) (a n) (mf n))
+                                (Tendsto.pi-nhds.1 htendsto)),
+                            Preorder.frestrict_le-update_finset)
+                          at (ge_of_Tendsto (T _) (Eventually.of_forall (hpos x₀))))
+                        hz)
+                      (Antitone.le_of_Tendsto (anti _) (htendsto _) n))) ∣₁)
+          λ nn.
+            nonempty_elim (Nonempty.of_IsProbabilityMeasure (⟦ κ k ⟧ y))
+              λ z. ∣ (z, λ x. absurd (nn (Nonempty.intro x))) ∣₁
+      where
+        B : (n : ℕ) (x : (n : ℕ) → X n) → lmarginal_partial_traj κ (k + 1) (a n) (f n) x ≤ bound
+        B n x = unfold lmarginal_partial_traj in lintegral-le-const (ae_of_all _ λ z. le_bound n _)
+
+        E : (n : ℕ) (x : (n : ℕ) → X n)
+            → lmarginal_partial_traj κ k (a n) (f n) x
+              ≡ lmarginal_partial_traj κ k (k + 1) (lmarginal_partial_traj κ (k + 1) (a n) (f n)) x
+        E n x =
+            or_elim (lt_trichotomy (a n) (k + 1))
+              (λ h.
+                let hk = Nat.le_of_lt-succ h in
+                rw (lmarginal_partial_traj-le κ hk (mf n),
+                  lmarginal_partial_traj-le κ (le_trans hk (Nat.le-succ k)) (mf n),
+                  DependsOn.lmarginal_partial_traj_of_le (k + 1) (mf n) (hcte n) hk))
+              λ h.
+                or_elim h (λ e. rw (e, lmarginal_partial_traj-le κ le_rfl (mf n)))
+                  λ h.
+                    fun_ext⁻ (sym (lmarginal_partial_traj_self (Nat.le-succ k) (le_of_lt h) (mf n)))
+                      x
+
+        T : (x : (n : ℕ) → X n)
+            → Tendsto
+                (λ n. lmarginal_partial_traj κ k (a n) (f n) x)
+                at_top
+                (𝓝 (lmarginal_partial_traj κ k (k + 1) l x))
+        T x =
+            simp E
+              unfold EventuallyLeᵖ lmarginal_partial_traj in
+                Tendsto.lintegral_of_dominated_convergence (λ _. bound)
+                  (λ n.
+                    Measurable.comp (Measurable-lmarginal_partial_traj (k + 1) (a n) (mf n))
+                      Measurable.update_finset)
+                  (λ n. ae_of_all _ λ z. B n _)
+                  (rw (lintegral-const, measure-univ, mul-one) fin_bound)
+                  (ae_of_all _ λ z. htendsto _)
+
+        G : (x₀ x : (n : ℕ) → X n) (z : X (k + 1)) (i : ℕ)
+            → i ∈ ⟦ Finset.Iic (k + 1) ⟧
+            → Function.update (Function.update_finset x₀ (Finset.Iic k) y) (k + 1) z i
+              ≡ Function.update (Function.update_finset x (Finset.Iic k) y) (k + 1) z i
+        G x₀ x z i hi =
+            by_em (i ≡ k + 1) (λ e. unfold Function.update in simp (dite-eq_left (enc e)) refl)
+              λ ne.
+                unfold Function.update Function.update_finset in
+                let nc : ¬ El (i ≡ᵖ k + 1) = λ h. ne (dec h) in
+                simp (dite-eq_right nc,
+                    dite-eq_left (Finset.mem-Iic.1 (Nat.le_of_lt-succ
+                        (lt_of_le_of_ne (Finset.mem-Iic.0 (Finset.mem-coe.0 hi)) ne))))
+                  refl
+
+  -- This is the key theorem to prove the existence of the `Kernel.traj`:
+  -- the `traj_content` of a decreasing sequence of cylinders with empty intersection
+  -- converges to `0`.
+  --
+  -- This implies the `σ`-additivity of `traj_content`
+  -- (see `AddContent.i_union-eq-sum_of_Tendsto-zero`),
+  -- which allows to extend it to the `σ`-algebra by Carathéodory's theorem.
+  pub traj_content-Tendsto-zero {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {A : ℕ → Set ((n : ℕ) → X n)}
+      (A_mem : (n : ℕ) → A n ∈ measurable_cylinders X) (A_anti : Antitone A) (A_inter : ⋂ A ≡ ∅)
+      {p : ℕ} (x₀ : (i : ↥ (Finset.Iic p)) → X i.0)
+      → Tendsto (λ (n : ℕ). ⟦ traj_content κ x₀ ⟧ (A n)) at_top (𝓝 𝟘)
+  traj_content-Tendsto-zero {X} {κ} {A} A_mem A_anti A_inter {p} x₀ =
+      let cyl : (n : ℕ)
+          → ∃ λ (b : ℕ). El (
+              ∃ᵖ λ (S : Set ((i : ↥ (Finset.Iic b)) → X i.0)).
+                MeasurableSetᵖ S ∧ᵖ A n ≡ᵖ cylinder (Finset.Iic b) S) =
+        λ n.
+          ∥∥₁_map
+            (Set.mem-i_union.0 (subst (λ T. A n ∈ T) (measurable_cylinders_nat {X = X}) (A_mem n)))
+            λ (b, h). (b,
+              obtain (Set.mem-i_union.0 h) λ S h.
+                obtain (Set.mem-i_union.0 h)
+                  λ mS h. in_ex S (in_and mS (in_eq (Set.mem-singleton_iff.0 h)))) in
+      let sp2 = λ (n : ℕ). Classical.choose_spec (Classical.choose_spec (in_exists (cyl n))) in
+      go (λ n. Classical.choose (in_exists (cyl n)))
+        (λ n. Classical.choose (Classical.choose_spec (in_exists (cyl n)))) (λ n. sp2 n ⬝₀)
+        λ n. out_eq (sp2 n ⬝₁)
+    where
+      fr : (k : ℕ) (w : (n : ℕ) → X n) (i : ↥ (Finset.Iic k)) → Preorder.frestrict_le k w i ≡ w i.0
+      fr k w i = unfold Finset.restrict Preorder.frestrict_le in refl
+
+      dl : {c : Ω} ⦃dc : Decidable c⦄ {n : ℕ} {t : El c → X n} {e : El (¬ᵖ c) → X n} (hc : El c)
+          → dite c ⦃h = dc⦄ t e ≡ t hc
+      dl ⦃dc⦄ hc = dite-eq_left {h = dc} hc
+
+      dr : {c : Ω} ⦃dc : Decidable c⦄ {n : ℕ} {t : El c → X n} {e : El (¬ᵖ c) → X n} (hnc : ¬ El c)
+          → dite c ⦃h = dc⦄ t e ≡ e (in_not hnc)
+      dr ⦃dc⦄ hnc = dite-eq_right {h = dc} hnc
+
+      ufin : (w : (n : ℕ) → X n) (s : Finset ℕ) (y : (i : ↥ s) → X i.0) (i : ℕ) (hi : i ∈ s)
+          → Function.update_finset w s y i ≡ y (i, hi)
+      ufin w s y i hi = unfold Function.update_finset in dl hi
+
+      itsucc : (ind : (n : ℕ) → ((i : ↥ (Finset.Iic n)) → X i.0) → X (n + 1)) (k : ℕ)
+          → ¬ (k + 1 ≤ p)
+          → iterate_induction x₀ ind (k + 1)
+            ≡ ind k (Preorder.frestrict_le k (iterate_induction x₀ ind))
+      itsucc ind k nle =
+          unfold Finset.restrict Preorder.frestrict_le iterate_induction in
+          WellFounded.Nat.fix-eq (λ x. x) (iterate_induction-step {X = X} x₀ ind) (k + 1) ∙ dr nle
+
+      go :
+          (a : ℕ → ℕ) (S : (n : ℕ) → Set ((i : ↥ (Finset.Iic (a n))) → X i.0))
+          (mS : (n : ℕ) → MeasurableSet (S n))
+          (A_eq : (n : ℕ) → A n ≡ cylinder (Finset.Iic (a n)) (S n))
+          → Tendsto (λ (n : ℕ). ⟦ traj_content κ x₀ ⟧ (A n)) at_top (𝓝 𝟘)
+      go a S mS A_eq =
+          let χ : ℕ → ((n : ℕ) → X n) → ℝ≥0∞ = λ n. Set.indicator (A n) λ _. 𝟙 {α = ℝ≥0∞} in
+          let mχ : (n : ℕ) → Measurable (χ n) = λ n.
+            subst (λ s. Measurable (Set.indicator s λ _. 𝟙 {α = ℝ≥0∞})) (sym (A_eq n))
+              ((Measurable.indicator-const_iff 𝟙 ⦃nzb = NeZero.char_zero_one⦄).1
+                (MeasurableSet.cylinder (Finset.Iic (a n)) (mS n))) in
+          let χ_dep : (n : ℕ) → DependsOn (χ n) ⟦ Finset.Iic (a n) ⟧ = λ n.
+            subst (λ s. DependsOn (Set.indicator s λ _. 𝟙 {α = ℝ≥0∞}) ⟦ Finset.Iic (a n) ⟧)
+              (sym (A_eq n)) (DependsOn.cylinder-indicator-const {α = X} (S n) 𝟙) in
+          let χ_anti : (m n : ℕ) → m ≤ n → χ n ≤ χ m = λ m n hmn.
+            Set.indicator-le {f = λ _. 𝟙 {α = ℝ≥0∞}} λ y hy.
+              subst (λ v. 𝟙 {α = ℝ≥0∞} ≤ v)
+                (sym (
+                  Set.indicator_of_mem
+                    (mem_of_le_of_mem ⦃i = Set.is_concrete_le ((n : ℕ) → X n)⦄
+                      (Antitone.unfold A_anti m n hmn) hy)
+                    λ _. 𝟙 {α = ℝ≥0∞}))
+                (le_rfl {α = ℝ≥0∞}) in
+          let χ_le : (n : ℕ) (x : (n : ℕ) → X n) → χ n x ≤ 𝟙 = λ n x.
+            unfold ◌≤ᵖ◌ in
+            (Set.indicator-le {f = λ _. 𝟙 {α = ℝ≥0∞}} λ _ _. le_rfl {α = ℝ≥0∞}) ⬝ x in
+          let ec : (k M j : ℕ)
+              → a j ≤ M
+              → lmarginal_partial_traj κ k M (χ j) ≡ lmarginal_partial_traj κ k (a j) (χ j) =
+            λ k M j h.
+              DependsOn.lmarginal_partial_traj-const_right (mχ j) (χ_dep j) h (le_rfl {α = ℕ}) in
+          let anti : (k : ℕ) (x : (n : ℕ) → X n)
+              → Antitone λ (n : ℕ). lmarginal_partial_traj κ k (a n) (χ n) x =
+            λ k x. Antitone.fold λ m n hmn.
+              subst (λ u. u ≤ lmarginal_partial_traj κ k (a m) (χ m) x)
+                (fun_ext⁻ (ec k (max (a n) (a m)) n (le-max_left (a n) (a m))) x)
+                (subst (λ v. lmarginal_partial_traj κ k (max (a n) (a m)) (χ n) x ≤ v)
+                  (fun_ext⁻ (ec k (max (a n) (a m)) m (le-max_right (a n) (a m))) x)
+                  (lmarginal_partial_traj_mono k (max (a n) (a m)) (χ_anti m n hmn) x)) in
+          let lim : (k : ℕ) (x : (n : ℕ) → X n)
+              → ∃ λ (c : ℝ≥0∞).
+                Tendsto (λ (n : ℕ). lmarginal_partial_traj κ k (a n) (χ n) x) at_top (𝓝 c) =
+            λ k x.
+              or_elim (Tendsto.at_top_of_Antitone {ι = ℕ} {α = ℝ≥0∞} (anti k x))
+                (λ h. ∣ (⊥ₒ,
+                  Tendsto.mono_right
+                    (subst (Tendsto (λ (n : ℕ). lmarginal_partial_traj κ k (a n) (χ n) x) at_top)
+                      (Filter.OrderBot-at_bot-eq ℝ≥0∞) h)
+                    unfold ◌≤ᵖ◌ in pure-le-nhds ⬝ ⊥ₒ) ∣₁)
+                λ h. h in
+          let auxf : (n : ℕ) (x : (n : ℕ) → X n)
+              → ⟦ traj_content κ x₀ ⟧ (A n)
+                ≡ lmarginal_partial_traj κ p (a n) (χ n)
+                    (Function.update_finset x (Finset.Iic p) x₀) =
+            λ n x.
+              ap (λ r. ⟦ traj_content κ {a = p} r ⟧ (A n))
+                (sym (Preorder.frestrict_le-update_finset x x₀))
+              ∙ ap
+                  (λ s.
+                    ⟦ traj_content κ
+                        (Preorder.frestrict_le p (Function.update_finset x (Finset.Iic p) x₀)) ⟧
+                      s)
+                  (A_eq n)
+              ∙ traj_content-eq-lmarginal_partial_traj (mS n)
+                  (Function.update_finset x (Finset.Iic p) x₀) p
+              ∙ ap
+                  (λ s.
+                    lmarginal_partial_traj κ p (a n) (Set.indicator s λ _. 𝟙 {α = ℝ≥0∞})
+                      (Function.update_finset x (Finset.Iic p) x₀))
+                  (sym (A_eq n)) in
+          let l : ℕ → ((n : ℕ) → X n) → ℝ≥0∞ = λ k x. Classical.choose (in_exists (lim k x)) in
+          let hl : (k : ℕ) (x : (n : ℕ) → X n)
+              → Tendsto (λ (n : ℕ). lmarginal_partial_traj κ k (a n) (χ n) x) at_top (𝓝 (l k x)) =
+            λ k x. Classical.choose_spec (in_exists (lim k x)) in
+          let x1 : (n : ℕ) → X n =
+            iterate_induction x₀
+              λ k y. Classical.of_nonempty ⦃neα = Nonempty.of_IsProbabilityMeasure (⟦ κ k ⟧ y)⦄ in
+          let x1' : (n : ℕ) → X n = Function.update_finset x1 (Finset.Iic p) x₀ in
+          let ε : ℝ≥0∞ = l p x1' in
+          let cond : (k : ℕ) → ((i : ↥ (Finset.Iic k)) → X i.0) → Ω = λ k y.
+            ∀ᵖ λ (x : (j : ℕ) → X j). ∀ᵖ λ (n : ℕ).
+              ε ≤ᵖ lmarginal_partial_traj κ k (a n) (χ n)
+                (Function.update_finset x (Finset.Iic k) y) in
+          let hpos : El (cond p x₀) = in_all λ x. in_all λ n.
+            subst (λ v. ε ≤ v) (sym (auxf n x1) ∙ auxf n x)
+              (Antitone.le_of_Tendsto {α = ℝ≥0∞} {β = ℕ} (anti p x1') (hl p x1') n) in
+          let Pc : (k : ℕ) → ((i : ↥ (Finset.Iic k)) → X i.0) → X (k + 1) → Ω = λ k y z.
+            cond k y
+            →ᵖ ∀ᵖ λ (x : (j : ℕ) → X j). ∀ᵖ λ (n : ℕ).
+              ε ≤ᵖ lmarginal_partial_traj κ (k + 1) (a n) (χ n)
+                (Function.update (Function.update_finset x (Finset.Iic k) y) (k + 1) z) in
+          let exz : (k : ℕ) (y : (i : ↥ (Finset.Iic k)) → X i.0)
+              → ∃ λ (z : X (k + 1)). El (Pc k y z) =
+            λ k y.
+              by_em (El (cond k y))
+                (λ h.
+                  ∥∥₁_map
+                    (le-lmarginal_partial_traj-succ {a = a} χ_dep mχ EnnReal.one-ne-top χ_le
+                      (anti (k + 1)) (hl (k + 1)) ε y λ x n. h ⬝ x ⬝ n)
+                    λ (z, hz). (z, in_all λ _. in_all λ x. in_all (hz x)))
+                λ nh.
+                  nonempty_elim (Nonempty.of_IsProbabilityMeasure (⟦ κ k ⟧ y))
+                    λ z. ∣ (z, in_all λ h. Classical.by_contradiction λ _. nh h) ∣₁ in
+          let ind : (n : ℕ) → ((i : ↥ (Finset.Iic n)) → X i.0) → X (n + 1) =
+            λ k y. Classical.choose (in_exists (exz k y)) in
+          let z : (n : ℕ) → X n = iterate_induction x₀ ind in
+          let step : (k : ℕ)
+              → p ≤ k
+              → El (cond k (Preorder.frestrict_le k z))
+              → El (cond (k + 1) (Preorder.frestrict_le (k + 1) z)) =
+            λ k hk ih. in_all λ x. in_all λ n.
+              let q : (j : ℕ) → X j =
+                Function.update_finset x (Finset.Iic (k + 1)) (Preorder.frestrict_le (k + 1) z) in
+              let mk : (i : ↥ (Finset.Iic k)) → i.0 ∈ Finset.Iic (k + 1) =
+                λ i. Finset.mem-Iic.1 (le_trans (Finset.mem-Iic.0 i.1) (Nat.le-succ k)) in
+              let e1 : Preorder.frestrict_le k z ≡ Preorder.frestrict_le k q = fun_ext λ i.
+                fr k z i
+                ∙ sym (
+                    ufin x (Finset.Iic (k + 1)) (Preorder.frestrict_le (k + 1) z) i.0 (mk i)
+                    ∙ fr (k + 1) z (i.0, mk i))
+                ∙ sym (fr k q i) in
+              let mkk : k + 1 ∈ Finset.Iic (k + 1) = Finset.mem-Iic.1 (Nat.le_refl (k + 1)) in
+              let e3 : q (k + 1) ≡ ind k (Preorder.frestrict_le k z) =
+                ufin x (Finset.Iic (k + 1)) (Preorder.frestrict_le (k + 1) z) (k + 1) mkk
+                ∙ fr (k + 1) z (k + 1, mkk)
+                ∙ itsucc ind k λ h. Nat.not-succ-le_self k (le_trans h hk) in
+              subst (λ r. El (ε ≤ᵖ lmarginal_partial_traj κ (k + 1) (a n) (χ n) r))
+                (ap (λ r. Function.update r (k + 1) (ind k (Preorder.frestrict_le k z)))
+                    (ap (Function.update_finset q (Finset.Iic k)) e1
+                      ∙ Preorder.update_finset-frestrict_le k q)
+                  ∙ ap (Function.update q (k + 1)) (sym e3)
+                  ∙ Function.update-eq_self (k + 1) q)
+                (Classical.choose_spec (in_exists (exz k (Preorder.frestrict_le k z)))
+                  ⬝ ih
+                  ⬝ q
+                  ⬝ n) in
+          let main : (k : ℕ) → p ≤ k → El (cond k (Preorder.frestrict_le k z)) = λ k.
+            Nat.le_induction
+              (subst (λ y. El (cond p y)) (sym (frestrict_le-iterate_induction x₀ ind)) hpos) step
+              k in
+          let le1 : (n : ℕ) → ε ≤ χ n z = λ n.
+            subst (λ g. ε ≤ g z) (lmarginal_partial_traj-le κ (le-max_right p (a n)) (mχ n))
+              (subst (λ w. ε ≤ lmarginal_partial_traj κ (max p (a n)) (a n) (χ n) w)
+                (Preorder.update_finset-frestrict_le (max p (a n)) z)
+                (main (max p (a n)) (le-max_left p (a n)) ⬝ z ⬝ n)) in
+          let ε0 : ε ≡ 𝟘 = Classical.by_contradiction λ ne. Set.not_mem-empty z (
+            subst (λ s. z ∈ s) A_inter
+              (Set.mem-i_inter.1 λ n. Set.mem_of_indicator-ne-zero {s = A n} (
+                Ne.symm (
+                  ne_of_lt {α = ℝ≥0∞} (
+                    lt_of_lt_of_le {α = ℝ≥0∞}
+                      (subst (λ b. b < ε) bot-eq-zero'
+                        (Ne.bot-lt {α = ℝ≥0∞} λ e. ne (e ∙ bot-eq-zero')))
+                      (le1 n)))))) in
+          subst (λ e. Tendsto (λ (n : ℕ). ⟦ traj_content κ x₀ ⟧ (A n)) at_top (𝓝 e)) ε0
+            (subst (λ g. Tendsto g at_top (𝓝 ε)) (sym (fun_ext λ n. auxf n x1)) (hl p x1'))
+
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1)))
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ where
+    -- The `traj_content` is sigma-subadditive.
+    pub IsSigmaSubadditive-traj_content : {a : ℕ} (x₀ : (i : ↥ (Finset.Iic a)) → X i.0)
+        → AddContent.IsSigmaSubadditive (traj_content κ x₀)
+    IsSigmaSubadditive-traj_content x₀ =
+        IsSigmaSubadditive-of_AddContent-i_union-eq-tsum IsSetRing.measurable_cylinders λ f.
+          AddContent.i_union-eq-sum_of_Tendsto-zero IsSetRing.measurable_cylinders _
+            (λ _ _. traj_content-ne-top) λ s hs an int. traj_content-Tendsto-zero hs an int x₀
+
+    -- This function is the kernel given by the Ionescu-Tulcea theorem. It is shown below that it
+    -- is measurable and turned into a true kernel in `Kernel.traj`.
+    unfoldable pub traj_fun :
+        (a : ℕ) (x₀ : (i : ↥ (Finset.Iic a)) → X i.0) → Measure ((n : ℕ) → X n)
+    traj_fun a x₀ =
+        AddContent.measure (traj_content {X = X} κ x₀) IsSetSemiring.measurable_cylinders
+          (ge_of_eq generate_from-measurable_cylinders) (IsSigmaSubadditive-traj_content x₀)
+
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1)))
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ (a : ℕ) (x₀ : (i : ↥ (Finset.Iic a)) → X i.0) where
+    pub IsProbabilityMeasure-traj_fun : IsProbabilityMeasure (traj_fun κ a x₀)
+    unfolding traj_fun
+    IsProbabilityMeasure-traj_fun = IsProbabilityMeasure.intro (
+        rw (← cylinder-univ (Finset.Iic 0)) (
+          AddContent.measure-eq (traj_content κ x₀) IsSetSemiring.measurable_cylinders
+            (sym generate_from-measurable_cylinders) (IsSigmaSubadditive-traj_content κ x₀)
+            (cylinder-mem-measurable_cylinders _ _ MeasurableSet.univ)
+          ∙ traj_content-cylinder MeasurableSet.univ x₀
+          ∙ measure-univ))
+
+    pub IsProjectiveLimit-traj_fun :
+        IsProjectiveLimit (traj_fun κ a x₀) (induced_family λ n. ⟦ partial_traj κ a n ⟧ x₀)
+    unfolding traj_content traj_fun cylinder Preorder.frestrict_le
+    IsProjectiveLimit-traj_fun =
+        (IsProjectiveLimit.Nat_iff (IsProjectiveMeasureFamily-partial_traj κ x₀) _).1 λ n.
+          Measure.ext λ s ms.
+            let e : ⟦ traj_fun κ a x₀ ⟧ (Preorder.frestrict_le n ⁻¹' s) ≡ _ =
+              AddContent.measure-eq (traj_content κ x₀) IsSetSemiring.measurable_cylinders
+                (sym generate_from-measurable_cylinders) (IsSigmaSubadditive-traj_content κ x₀)
+                (cylinder-mem-measurable_cylinders (Finset.Iic n) s ms) in
+            rw (Measure.map_apply (Preorder.Measurable-frestrict_le n) ms, e,
+              projective_family_content_congr (IsProjectiveMeasureFamily-partial_traj κ x₀)
+                (Preorder.frestrict_le n ⁻¹' s) refl ms)
 
   mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄
-      ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄ where
-    pub partial_traj-map-frestrict_le₂_apply :
-        {a b c : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        ⦃mkκ : (n : ℕ) → Root.IsMarkovKernel (κ n)⦄ (x₀ : (i : ↥ (Finset.Iic a)) → X i.0)
-        (hbc : b ≤ c)
-        → Measure.map (Preorder.frestrict_le₂ hbc) (⟦ partial_traj κ a c ⟧ x₀)
-          ≡ ⟦ partial_traj κ a b ⟧ x₀
-    partial_traj-map-frestrict_le₂_apply {a} {c} {κ} x₀ hbc =
-        rw (← map_apply (partial_traj κ a c) (Preorder.Measurable-frestrict_le₂ hbc) x₀,
-            partial_traj-map-frestrict_le₂ a hbc)
-          refl
-
-    -- Same as `partial_traj-comp-partial_traj` but only assuming `a ≤ b`. It requires Markov
-    -- kernels.
-    pub partial_traj-comp-partial_traj' :
-        {a b : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        ⦃mkκ : (n : ℕ) → Root.IsMarkovKernel (κ n)⦄ (c : ℕ) (hab : a ≤ b)
-        → partial_traj κ b c ∘ₖ partial_traj κ a b ≡ partial_traj κ a c
-    partial_traj-comp-partial_traj' {a} {b} c hab =
-        or_elim (le_total b c) (partial_traj-comp-partial_traj hab) λ h.
-          rw (partial_traj-le h, deterministic-comp-eq-map, partial_traj-map-frestrict_le₂ a h) refl
-
-    -- Same as `partial_traj-comp-partial_traj` but only assuming `c ≤ b`. It requires Markov
-    -- kernels.
-    pub partial_traj-comp-partial_traj'' :
-        {a : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        ⦃mkκ : (n : ℕ) → Root.IsMarkovKernel (κ n)⦄ {b c : ℕ} (hcb : c ≤ b)
-        → partial_traj κ b c ∘ₖ partial_traj κ a b ≡ partial_traj κ a c
-    partial_traj-comp-partial_traj'' {a} hcb =
-        rw (partial_traj-le hcb, deterministic-comp-eq-map, partial_traj-map-frestrict_le₂ a hcb)
-          refl
-
-    -- ### Integrating against `partial_traj`
-
-    -- This function computes the integral of a function `f` against `partial_traj`,
-    -- and allows to view it as a function depending on all the variables.
-    --
-    -- This is inspired by `lmarginal`, to be able to write
-    -- `lmarginal_partial_traj κ b c (lmarginal_partial_traj κ a b f) ≡ lmarginal_partial_traj κ a
-    -- c`.
-    unfoldable pub lmarginal_partial_traj :
-        (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1)))
-        → ℕ
-        → (b : ℕ) (f : ((n : ℕ) → X n) → ℝ≥0∞) (x₀ : (n : ℕ) → X n) → ℝ≥0∞
-    lmarginal_partial_traj κ n b f x₀ =
-        ∫⁻∂ (⟦ partial_traj {X = X} κ n b ⟧ (Preorder.frestrict_le n x₀))
-          λ z. f (Function.update_finset x₀ (Finset.Iic b) z)
-
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄
-      ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄ where
-    -- If `b ≤ a`, then integrating `f` against `partial_traj κ a b` does nothing.
-    pub lmarginal_partial_traj-le :
-        {a b : ℕ} (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))) (hba : b ≤ a)
-        {f : ((n : ℕ) → X n) → ℝ≥0∞} (mf : Measurable f)
-        → lmarginal_partial_traj κ a b f ≡ f
-    unfolding Finset.restrict Finset.restrict₂ Function.update_finset lmarginal_partial_traj
-        Preorder.frestrict_le Preorder.frestrict_le₂
-    lmarginal_partial_traj-le κ hba {f} mf = fun_ext λ x₀.
-        rw (partial_traj-le hba,
-            lintegral-deterministic' (Preorder.Measurable-frestrict_le₂ hba)
-              (Measurable.fun-comp mf Measurable.update_finset))
-          (ap f (fun_ext λ i. ite_self (x₀ i)))
-
-    pub lmarginal_partial_traj_mono :
-        {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} (a b : ℕ)
-        {f g : ((n : ℕ) → X n) → ℝ≥0∞} (hfg : f ≤ g) (x₀ : (n : ℕ) → X n)
-        → lmarginal_partial_traj κ a b f x₀ ≤ lmarginal_partial_traj κ a b g x₀
-    unfolding lmarginal_partial_traj ◌≤ᵖ◌
-    lmarginal_partial_traj_mono a b hfg x₀ = lintegral_mono (in_all λ z. hfg ⬝ _)
-
-    -- Integrating `f` against `partial_traj κ a b x` is the same as integrating only over the
-    -- variables from x_{a+1} to x_b.
-    pub lmarginal_partial_traj-eq-lintegral-map :
-        {a b : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        ⦃sfkκ : (n : ℕ) → Root.IsSFiniteKernel (κ n)⦄ {f : ((n : ℕ) → X n) → ℝ≥0∞}
-        (mf : Measurable f) (x₀ : (n : ℕ) → X n)
-        → lmarginal_partial_traj κ a b f x₀
-          ≡ ∫⁻∂
-              (⟦ map (partial_traj κ a b) (Finset.restrict₂ (Finset.Ioc-subset-Iic_self {a = a})) ⟧
-                (Preorder.frestrict_le a x₀))
-              λ x. f (Function.update_finset x₀ (Finset.Ioc a b) x)
-    unfolding Finset.restrict Function.update_finset iic_prod_ioc lmarginal_partial_traj
-        Preorder.frestrict_le
-    lmarginal_partial_traj-eq-lintegral-map {a} {b} {κ} ⦃sfkκ⦄ {f} mf x₀ =
-        ap
-          (λ K.
-            ∫⁻∂ (⟦ K ⟧ (Preorder.frestrict_le a x₀))
-              λ z. f (Function.update_finset x₀ (Finset.Iic b) z))
-          (partial_traj-eq-prod {κ = κ} a b)
-        ∙ lintegral-map _ Measurable.iic_prod_ioc _
-            (Measurable.fun-comp mf Measurable.update_finset)
-        ∙ lintegral-id-prod
-            (Measurable.fun-comp mf
-              (Measurable.fun-comp Measurable.update_finset Measurable.iic_prod_ioc))
-            _ ⦃sfkκ = Kernel.IsSFiniteKernel.map _ ⦃sfkκ = is_sfinite_kernel_forall_val a b⦄ _⦄ _
-        ∙ ap (lintegral _) (
-            fun_ext λ y. ap f (
-              fun_ext λ i.
-                dite (i ≤ᵖ b)
-                  (λ hb.
-                    dite (i ≤ᵖ a)
-                      (λ ha.
-                        rw (dite-eq_left (Finset.mem-Iic.1 hb) {α = X i}, dite-eq_left ha {α = X i},
-                            dite-eq_right λ m. not-le.1 (Finset.mem-Ioc.0 m).0 ha)
-                          refl)
-                      λ na.
-                        rw (dite-eq_left (Finset.mem-Iic.1 hb) {α = X i},
-                            dite-eq_right (out_not na) {α = X i},
-                            dite-eq_left (Finset.mem-Ioc.1 (not-le.0 (out_not na), hb)) {α = X i})
-                          refl)
-                  λ nb.
-                    rw (dite-eq_right λ m. out_not nb (Finset.mem-Iic.0 m),
-                        dite-eq_right λ m. out_not nb (Finset.mem-Ioc.0 m).1)
-                      refl))
-
-    -- Integrating `f` against `partial_traj κ a (a + 1)` is the same as integrating against
-    -- `κ a`.
-    pub lmarginal_partial_traj-succ :
+      ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄ where
+    pub Measurable-traj_fun :
         {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        ⦃sfkκ : (n : ℕ) → Root.IsSFiniteKernel (κ n)⦄ (a : ℕ) {f : ((n : ℕ) → X n) → ℝ≥0∞}
-        (mf : Measurable f) (x₀ : (n : ℕ) → X n)
-        → lmarginal_partial_traj κ a (a + 1) f x₀
-          ≡ ∫⁻∂ (⟦ κ a ⟧ (Preorder.frestrict_le a x₀)) λ x. f (Function.update x₀ (a + 1) x)
-    unfolding DFunLike.coe Finset.restrict Function.update Function.update_finset iic_prod_ioc
-        lmarginal_partial_traj MeasurableEquiv.pi_singleton Preorder.frestrict_le
-    lmarginal_partial_traj-succ a {f} mf x₀ =
-        let M = MeasurableEquiv.pi_singleton {X = X} a in
-        let R = Preorder.frestrict_le a x₀ in
-        let U = Measurable.fun-comp mf (Measurable.update_finset {x = x₀}) in
-        let P = Measurable.iic_prod_ioc in
-        let V = Measurable.fun-comp U P in
-        ap (λ K. ∫⁻∂ (⟦ K ⟧ R) λ z. f (Function.update_finset x₀ (Finset.Iic (a + 1)) z))
-          (partial_traj-succ_self {X = X} a)
-        ∙ lintegral-map _ P _ U
-        ∙ lintegral-id-prod V _ _
-        ∙ lintegral-map _ (MeasurableEquiv.measurable M) _
-            (Measurable.fun-comp V (Measurable.prod_mk (Measurable.const {a = R}) Measurable.id'))
-        ∙ ap (lintegral _) (
-            fun_ext λ z. ap f (
-              fun_ext λ i.
-                let I = Finset.mem-Iic in
-                let c = x₀ i in
-                let G = iic_prod_ioc a (a + 1) (R, ⟦ M ⟧ z) in
-                let Q : El (i ≡ᵖ a + 1) → X i =
-                  λ x. Eq.ndrec {motive = X} z (in_eq (sym (out_eq x))) in
-                let E : i ≤ a + 1 → El (¬ᵖ i ≤ᵖ a) → X i =
-                  λ p y. ⟦ M ⟧ z (i, Finset.mem-Ioc.1 (omega (nat_arith, out_not y), p)) in
-                dite (i ≡ᵖ a + 1)
-                  (λ q.
-                    dite-eq_left (I.1 (omega (nat_arith, out_eq q))) {t = λ y. G (i, y)}
-                      {e = λ _. c}
-                    ∙ dite-eq_right (λ (y : i ≤ a). omega (nat_arith, y, out_eq q)) {t = λ _. c}
-                        {e = E (omega (nat_arith, out_eq q))}
-                    ∙ sym (dite-eq_left q {t = Q} {e = λ _. c}))
-                  λ n.
-                    dite (i ≤ᵖ a)
-                      (λ y.
-                        dite-eq_left (I.1 (omega (nat_arith, y))) {t = λ y. G (i, y)} {e = λ _. c}
-                        ∙ dite-eq_left y {e = E (omega (nat_arith, y))})
-                      (λ m.
-                        dite-eq_right (λ y. out_not n (in_eq (omega (nat_arith, I.0 y, out_not m))))
-                          {t = λ y. G (i, y)} {e = λ _. c})
-                    ∙ sym (dite-eq_right (out_not n) {t = Q} {e = λ _. c})))
+        ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ (a : ℕ)
+        → Measurable (traj_fun κ a)
+    unfolding traj_content traj_fun induced_family
+    Measurable-traj_fun {κ} a =
+        let Y = (i : ↥ (Finset.Iic a)) → X i.0 in
+        let E = sym generate_from-measurable_cylinders in
+        Measure.Measurable-of_Measurable-coe _ (
+          MeasurableSpace.induction_on_inter E IsPiSystem.measurable_cylinders
+            (subst Measurable (sym (fun_ext λ (x : Y). measure-empty)) Measurable.const)
+            (λ t ht.
+              obtain₂
+                {P = λ N (S : Set ((i : ↥ (Finset.Iic N)) → X i.0)).
+                  MeasurableSet S × t ≡ cylinder (Finset.Iic N) S}
+                (dec (
+                  simp (measurable_cylinders_nat, Set.mem-i_unionᵖ, Set.mem-singleton_iffᵖ,
+                      exists_propᵖ)
+                    at (enc ht)))
+                λ N S (mS, e).
+                  subst Measurable
+                    (sym (
+                      fun_ext λ (x : Y).
+                        AddContent.measure-eq (traj_content κ x) IsSetSemiring.measurable_cylinders
+                          E (IsSigmaSubadditive-traj_content κ x) ht
+                        ∙ projective_family_content_congr
+                            (IsProjectiveMeasureFamily-partial_traj κ x) t e mS))
+                    let h = Finset.subset-Iic-sup-id (Finset.Iic N) in
+                      let k = partial_traj κ a (Finset.sup (Finset.Iic N) Root.id) in
+                      Measure.Measurable-measure.0
+                        (Measurable.comp (Measure.Measurable-map _ (Finset.Measurable-restrict₂ h))
+                          (measurable k))
+                        S mS)
+            (λ t mt ht.
+              let P = IsProbabilityMeasure-traj_fun κ a in
+              simp
+                (λ (x : Y).
+                    let instance i = P x in measure-compl mt (measure-ne-top (traj_fun κ a x) t),
+                  λ (x : Y). measure-univ ⦃i = P x⦄)
+                (Measurable.const-sub ht 𝟙))
+            λ _ d m f. simp (measure-i_union d m) (Measurable.tsum f))
 
-    pub Measurable-lmarginal_partial_traj :
-        {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))} (a b : ℕ)
-        {f : ((n : ℕ) → X n) → ℝ≥0∞} (hf : Measurable f)
-        → Measurable (lmarginal_partial_traj κ a b f)
-    unfolding DFunLike.coe Function.uncurry lmarginal_partial_traj comap
-    Measurable-lmarginal_partial_traj {κ} a b hf =
-        Measurable.lintegral-Kernel-prod_left
-          ⦃sfkκ = IsSFiniteKernel.comap (partial_traj κ a b)
-            ⦃sfkκ = is_sfinite_kernel_forall_val a b⦄ (Preorder.Measurable-frestrict_le a)⦄
-          (Measurable.fun-comp hf (
-            Measurable.fun-comp Measurable.update_finset'
-              (Measurable.prod_mk (Measurable.snd Measurable.id') (Measurable.fst Measurable.id'))))
+    -- *Ionescu-Tulcea Theorem* : Given a family of kernels `κ n` taking variables in `Iic n` with
+    -- value in `X (n + 1)`, the kernel `traj κ a` takes a variable `x` depending on the
+    -- variables `i ≤ a` and associates to it a kernel on trajectories depending on all variables,
+    -- where the entries with index `≤ a` are those of `x`, and then one follows iteratively the
+    -- kernels `κ a`, then `κ (a + 1)`, and so on.
+    --
+    -- The fact that such a kernel exists on infinite trajectories is not obvious, and is the
+    -- content of the Ionescu-Tulcea theorem.
+    unfoldable pub traj :
+        (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1)))
+        ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ (a : ℕ)
+        → Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((n : ℕ) → X n)
+    traj κ a = record { to_fun = traj_fun κ a; measurable'' = Measurable-traj_fun a }
 
-    -- Integrating `f` against `partial_traj κ a b` and then against
-    -- `partial_traj κ b c` is the same as integrating `f` against `partial_traj κ a c`.
-    pub lmarginal_partial_traj_self :
-        {a b c : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        (hab : a ≤ b) (hbc : b ≤ c) {f : ((n : ℕ) → X n) → ℝ≥0∞} (hf : Measurable f)
-        → lmarginal_partial_traj κ a b (lmarginal_partial_traj κ b c f)
-          ≡ lmarginal_partial_traj κ a c f
-    unfolding lmarginal_partial_traj Preorder.frestrict_le
-    lmarginal_partial_traj_self {b} hab hbc hf = fun_ext λ x₀.
-        let r : (z : (i : ↥ (Finset.Iic b)) → X i.0)
-            → Preorder.frestrict_le b (Function.update_finset x₀ (Finset.Iic b) z) ≡ z =
-          λ z. fun_ext (fun_ext⁻ (Function.restrict-update_finset x₀ z)) in
-        simp (r, Function.update_finset-update_finset_of_subset (Finset.Iic-subset-Iic.1 hbc))
-          (rw (← partial_traj-comp-partial_traj hab hbc,
-            lintegral-comp _ _ _ (Measurable.fun-comp hf Measurable.update_finset)))
+  pub traj_apply {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ (a : ℕ) (x : (i : ↥ (Finset.Iic a)) → X i.0)
+      → ⟦ traj κ a ⟧ x ≡ traj_fun κ a x
+  unfolding DFunLike.coe traj
+  traj_apply a x = refl
+
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ where
+    instance pub is_markov_kernel_traj : (a : ℕ) → IsMarkovKernel (traj κ a)
+    is_markov_kernel_traj a =
+        IsMarkovKernel.mk λ x. rw (traj_apply a x) (IsProbabilityMeasure-traj_fun κ a x)
+
+    pub traj-map-frestrict_le :
+        (a b : ℕ) → map (traj {X = X} κ a) (Preorder.frestrict_le b) ≡ partial_traj {X = X} κ a b
+    traj-map-frestrict_le a b = ext λ x.
+        rw (map_apply _ (Preorder.Measurable-frestrict_le b) x, traj_apply a x)
+          ((IsProjectiveLimit.Nat_iff (IsProjectiveMeasureFamily-partial_traj κ x) _).0
+              (IsProjectiveLimit-traj_fun κ a x) b
+            ∙ induced_family-Iic _ b)
+
+    pub traj-map-frestrict_le_apply : (a b : ℕ) (x : (i : ↥ (Finset.Iic a)) → X i.0)
+        → Measure.map (Preorder.frestrict_le b) (⟦ traj κ a ⟧ x) ≡ ⟦ partial_traj κ a b ⟧ x
+    traj-map-frestrict_le_apply a b x =
+        rw (← map_apply _ (Preorder.Measurable-frestrict_le b) x, traj-map-frestrict_le a b)
+
+    pub traj-map-frestrict_le_of_le : {a b : ℕ} (hab : a ≤ b)
+        → map (traj κ b) (Preorder.frestrict_le a)
+          ≡ deterministic (Preorder.frestrict_le₂ hab) (Preorder.Measurable-frestrict_le₂ hab)
+    traj-map-frestrict_le_of_le {a} {b} hab = rw (traj-map-frestrict_le b a, partial_traj-le hab)
+
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄
+      ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄ where
+    -- The pushforward of `traj κ a` along the point at time `a + 1` is the kernel `κ a`.
+    pub map-traj-succ_self :
+        {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+        ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a : ℕ}
+        → map (traj κ a) (λ (x : (n : ℕ) → X n). x (a + 1)) ≡ κ a
+    unfolding Finset.restrict Preorder.frestrict_le
+    map-traj-succ_self {κ} {a} =
+        ap (map (traj κ a)) refl
+        ∙ map-comp_right (traj κ a) (Preorder.Measurable-frestrict_le (a + 1))
+            (Measurable.pi_apply (a + 1, Finset.mem-Iic.1 le_rfl))
+        ∙ ap (λ k. map k λ x. x (a + 1, Finset.mem-Iic.1 le_rfl)) (traj-map-frestrict_le a (a + 1))
+        ∙ map-partial_traj-succ_self a
+
+    -- To check that `η ≡ traj κ a` it is enough to show that the restriction of `η` to
+    -- variables `≤ b` is `Kernel.partial_traj κ a b` for any `b ≥ n`.
+    pub eq-traj' :
+        (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1)))
+        ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a : ℕ} (n : ℕ)
+        (η : Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((n : ℕ) → X n))
+        (hη : (b : ℕ) → b ≥ n → map η (Preorder.frestrict_le b) ≡ partial_traj κ a b)
+        → η ≡ traj κ a
+    unfolding DFunLike.coe traj
+    eq-traj' κ {a} n η hη = ext λ x.
+        IsProjectiveLimit.unique
+          ⦃fmP = is_finite_measure_induced_family (λ k. ⟦ partial_traj κ a k ⟧ x)
+            ⦃fmμ = λ k.
+              mathlib.Probability.Kernel.Defs.IsFiniteKernel.is_finite_measure
+                ⦃fkκ = is_finite_kernel_forall_val a k⦄ x⦄⦄
+          ((IsProjectiveLimit.Nat_iff' (IsProjectiveMeasureFamily-partial_traj κ x) _ n).1 λ k hk.
+            rw (induced_family-Iic, ← map_apply _ (Preorder.Measurable-frestrict_le k), hη k hk))
+          (IsProjectiveLimit-traj_fun κ a x)
+
+  -- To check that `η ≡ traj κ a` it is enough to show that the restriction of `η` to variables
+  -- `≤ b` is `Kernel.partial_traj κ a b`.
+  pub eq-traj {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1)))
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a : ℕ}
+      (η : Kernel ((i : ↥ (Finset.Iic a)) → X i.0) ((n : ℕ) → X n))
+      (hη : (b : ℕ) → map η (Preorder.frestrict_le b) ≡ partial_traj κ a b)
+      → η ≡ traj κ a
+  eq-traj κ η hη = eq-traj' κ 0 η λ b _. hη b
+
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ where
+    -- Given the distribution up to time `a`, `Kernel.partial_traj κ a b` gives the distribution of
+    -- the trajectory up to time `b`, and composing this with `traj κ b` gives the distribution
+    -- of the whole trajectory.
+    pub traj-comp-partial_traj : {a b : ℕ} (hab : a ≤ b) → traj κ b ∘ₖ partial_traj κ a b ≡ traj κ a
+    traj-comp-partial_traj hab =
+        eq-traj κ _ λ n. rw (map-comp, traj-map-frestrict_le, partial_traj-comp-partial_traj' n hab)
+
+    -- This theorem shows that `traj κ n` is, up to an equivalence, the product of
+    -- a deterministic kernel with another kernel. This is an intermediate result to compute
+    -- integrals with respect to this kernel.
+    pub traj-eq-prod : (a : ℕ)
+        → traj κ a
+          ≡ map
+              (id ×ₖ map (traj κ a) (Set.dom_restrict (Set.Ioi a)))
+              ⟦ MeasurableEquiv.iic_prod_ioi {X = X} a ⟧
+    unfolding DFunLike.coe Finset.restrict iic_prod_ioc MeasurableEquiv.iic_prod_ioi
+        Preorder.frestrict_le Set.dom_restrict
+    traj-eq-prod a = sym (
+        eq-traj' κ (a + 1) _ λ b _.
+          sym (
+            map-comp_right _ (MeasurableEquiv.measurable (MeasurableEquiv.iic_prod_ioi a))
+              (Preorder.Measurable-frestrict_le b))
+          ∙ map-comp_right _ (Measurable.prod_map Measurable.id' m) Measurable.iic_prod_ioc
+          ∙ ap (λ k. map k (iic_prod_ioc a b))
+              (sym (map-prod-map _ _ ⦃sfkη = IsSFiniteKernel.map _ _⦄ Measurable.id' m)
+                ∙ ap₂ (λ k l. k ×ₖ l) (map-id _)
+                    (sym (map-comp_right _ (Set.Measurable-restrict (Set.Ioi a)) m)
+                      ∙ ap (map (traj κ a))
+                          (sym (Finset.restrict₂-comp-restrict Finset.Ioc-subset-Iic_self))
+                      ∙ map-comp_right _ (Preorder.Measurable-frestrict_le b)
+                          (Finset.Measurable-restrict₂ {X = X} Finset.Ioc-subset-Iic_self)
+                      ∙ ap (λ k. map k (Finset.restrict₂ Finset.Ioc-subset-Iic_self))
+                          (traj-map-frestrict_le a b)))
+          ∙ sym (partial_traj-eq-prod a b))
+      where
+        m : {b : ℕ}
+            → Measurable {α = (i : ↥ (Set.Ioi a)) → X i.0} {β = (i : ↥ (Finset.Ioc a b)) → X i.0}
+                λ x i. x (i.0, Set.mem-Ioi.1 ((Finset.mem-Ioc {b = b}).0 (dec i.1)).0)
+        m = Measurable.of_eval λ i. Measurable.pi_apply _
+
+    pub traj-map-update_finset : {n : ℕ} (x : (i : ↥ (Finset.Iic n)) → X i.0)
+        → Measure.map (λ x'. Function.update_finset x' (Finset.Iic n) x) (⟦ traj κ n ⟧ x)
+          ≡ ⟦ traj κ n ⟧ x
+    unfolding DFunLike.coe Function.update_finset MeasurableEquiv.iic_prod_ioi Set.dom_restrict
+    traj-map-update_finset {n} x =
+        let l = MeasurableSpace.pi in
+        let e = MeasurableEquiv.iic_prod_ioi n in
+        let r = Set.dom_restrict (Set.Ioi n) in
+        let he = MeasurableEquiv.measurable e in
+        let hp = Measurable.prod_mk Measurable.const Measurable.id' in
+        let this : (λ y. Function.update_finset y (Finset.Iic n) x) ≡ ⟦ e ⟧ ∘ （◌，◌） x ∘ r =
+          fun_ext λ y. fun_ext λ i.
+            simp
+              (dite_congr {x = λ h. x (i, h)} {u = λ h. x (i, Eq.mpr_prop Finset.mem-Iicᵖ h)}
+                {y = λ _. y i} {v = λ _. y i} Finset.mem-Iicᵖ (λ _. refl) λ _. refl)
+              refl in
+        rw (this,
+          ← Measure.map-map (Measurable.fun-comp ⦃mγ = l⦄ {f = λ a. (x, a)} he hp)
+            (Set.Measurable-restrict (Set.Ioi n)),
+          ← Measure.map-map he hp,
+          ← Measure.dirac-prod
+            ⦃hν = Measure.sfinite_map (⟦ traj κ n ⟧ x) r
+              ⦃sfμ = mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite {κ = traj κ n} x⦄⦄
+            x,
+          ← id_apply x, ← map_apply (traj κ n) (Set.Measurable-restrict (Set.Ioi n)) x,
+          ← prod_apply id (map (traj κ n) r) x, ← map_apply _ he x, ← traj-eq-prod n)
+
+  -- ### Integrals and `traj`
+
+  pub lintegral-traj₀ {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a : ℕ} (x₀ : (i : ↥ (Finset.Iic a)) → X i.0)
+      {f : ((n : ℕ) → X n) → ℝ≥0∞} (mf : AeMeasurable f (⟦ traj κ a ⟧ x₀))
+      → ∫⁻∂ (⟦ traj κ a ⟧ x₀) f
+        ≡ ∫⁻∂ (⟦ traj κ a ⟧ x₀) λ x. f (Function.update_finset x (Finset.Iic a) x₀)
+  lintegral-traj₀ x₀ {f} mf = rw (← ap (λ μ. ∫⁻∂ μ f) (traj-map-update_finset x₀),
+      lintegral-map' (rw (traj-map-update_finset x₀) mf)
+        (Measurable.aemeasurable Measurable.update_finset_left))
+
+  pub lintegral-traj {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a : ℕ} (x₀ : (i : ↥ (Finset.Iic a)) → X i.0)
+      {f : ((n : ℕ) → X n) → ℝ≥0∞} (mf : Measurable f)
+      → ∫⁻∂ (⟦ traj κ a ⟧ x₀) f
+        ≡ ∫⁻∂ (⟦ traj κ a ⟧ x₀) λ x. f (Function.update_finset x (Finset.Iic a) x₀)
+  lintegral-traj x₀ mf = lintegral-traj₀ x₀ (Measurable.aemeasurable mf)
+
+  mod _ {ℓ₁ ℓ₂} {X : ℕ → Type ℓ₁} ⦃cX : (a : ℕ) → Coded (X a)⦄
+      ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ where
+    mod _ {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+        ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b : ℕ} (hab : a ≤ b)
+        {f : ((n : ℕ) → X n) → E} where
+      pub Integrable-traj :
+          (x₀ : (i : ↥ (Finset.Iic a)) → X i.0) (i_f : Integrable f (⟦ traj κ a ⟧ x₀))
+          → ∀ᵐ
+              (⟦ traj κ a ⟧ x₀)
+              λ (x : (n : ℕ) → X n). Integrableᵖ f (⟦ traj κ b ⟧ (Preorder.frestrict_le b x))
+      Integrable-traj x₀ i_f =
+          let h = rw (← traj-comp-partial_traj hab) at i_f in
+          ae_of_ae-map (Measurable.aemeasurable (Preorder.Measurable-frestrict_le b))
+            {p = λ y. Integrableᵖ f (⟦ traj κ b ⟧ y)}
+            (rw (← map_apply (traj κ a) (Preorder.Measurable-frestrict_le b) x₀,
+                traj-map-frestrict_le)
+              ((Integrable.comp_iff (Integrable.aestrongly_measurable h)).0 h).0)
+
+      pub AeStronglyMeasurable-traj :
+          {x₀ : (i : ↥ (Finset.Iic a)) → X i.0} (hf : AeStronglyMeasurable f (⟦ traj κ a ⟧ x₀))
+          → ∀ᵐ
+              (⟦ partial_traj κ a b ⟧ x₀)
+              λ (x : (i : ↥ (Finset.Iic b)) → X i.0). AeStronglyMeasurableᵖ f (⟦ traj κ b ⟧ x)
+      AeStronglyMeasurable-traj hf = AeStronglyMeasurable.comp (rw (traj-comp-partial_traj hab) hf)
+
+    -- When computing `∫∂ (⟦ traj κ n ⟧ x₀) λ x. f x`, because the trajectory up to time `n` is
+    -- determined by `x₀` we can replace `x` by `Function.update_finset x (Iic a) x₀`.
+    pub integral-traj :
+        ⦃nE : NormedSpace ℝ E⦄ {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+        ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a : ℕ} (x₀ : (i : ↥ (Finset.Iic a)) → X i.0)
+        {f : ((n : ℕ) → X n) → E} (mf : AeStronglyMeasurable f (⟦ traj κ a ⟧ x₀))
+        → ∫∂ (⟦ traj κ a ⟧ x₀) f
+          ≡ ∫∂ (⟦ traj κ a ⟧ x₀) λ x. f (Function.update_finset x (Finset.Iic a) x₀)
+    integral-traj x₀ {f} mf = rw (← ap (λ μ. ∫∂ μ f) (traj-map-update_finset x₀),
+        integral-map (Measurable.aemeasurable Measurable.update_finset_left)
+          (rw (traj-map-update_finset x₀) mf))
+
+  pub partial_traj-comp_prod-traj {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b : ℕ} (hab : a ≤ b)
+      (u : (i : ↥ (Finset.Iic a)) → X i.0)
+      → ⟦ partial_traj κ a b ⟧ u ⊗ᵐ traj κ b
+        ≡ Measure.map (λ x. (Preorder.frestrict_le b x, x)) (⟦ traj κ a ⟧ u)
+  unfolding Set ◌∈ᵖ◌
+  partial_traj-comp_prod-traj {κ} {a} {b} hab u = Measure.ext λ s ms.
+      rw
+        (Measure.map_apply (Measurable.prod_mk (Preorder.Measurable-frestrict_le b) Measurable.id')
+            ms,
+          Measure.comp_prod_apply
+            ⦃sfμ = Root.IsSFiniteKernel.sfinite
+              ⦃sfkκ = IsFiniteKernel.is_sfinite_kernel
+                ⦃h = IsZeroOrMarkovKernel.is_finite_kernel
+                  ⦃h = IsMarkovKernel.is_zero_or_markov_kernel
+                    ⦃h = is_markov_kernel_partial_traj a b⦄⦄⦄⦄
+              u⦄
+            ms,
+          ← traj-comp-partial_traj hab,
+          comp_apply' _ _ u (
+            MeasurableSet.preimage ms
+              (Measurable.prod_mk (Preorder.Measurable-frestrict_le b) Measurable.id')))
+        (ap (lintegral _) (
+          fun_ext λ x.
+            rw (← traj-map-update_finset x,
+                Measure.map_apply Measurable.update_finset_left
+                  (MeasurableSet.preimage ms (Measurable.prod_mk Measurable.const Measurable.id')),
+                Measure.map_apply Measurable.update_finset_left (
+                  MeasurableSet.preimage ms
+                    (Measurable.prod_mk (Preorder.Measurable-frestrict_le b) Measurable.id')))
+              (ap (λ g. ⟦ ⟦ traj κ b ⟧ x ⟧ (g ⁻¹' s))
+                (fun_ext λ y.
+                  ap (λ z. (z, Function.update_finset y (Finset.Iic b) x))
+                    (sym (Preorder.frestrict_le-update_finset y x))))))
+
+  pub partial_traj-comp_prod-eq-map-traj {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b : ℕ} (hab : a ≤ b)
+      {x₀ : (n : ↥ (Finset.Iic a)) → X n.0}
+      → ⟦ partial_traj κ a b ⟧ x₀ ⊗ᵐ κ b
+        ≡ Measure.map (λ x. (Preorder.frestrict_le b x, x (b + 1))) (⟦ traj κ a ⟧ x₀)
+  partial_traj-comp_prod-eq-map-traj {X} {κ} {a} {b} hab {x₀} =
+      ap (λ k. ⟦ partial_traj κ a b ⟧ x₀ ⊗ᵐ k) (sym (map-traj-succ_self {κ = κ} {a = b}))
+      ∙ Measure.comp_prod-map
+          ⦃sfμ = Root.IsSFiniteKernel.sfinite ⦃sfkκ = is_sfinite_kernel_forall_val {κ = κ} a b⦄ x₀⦄
+          (Measurable.pi_apply {X = X} (b + 1))
+      ∙ rw (partial_traj-comp_prod-traj hab x₀,
+          Measure.map-map (Measurable.prod_map Measurable.id' (Measurable.pi_apply {X = X} (b + 1)))
+            (Measurable.prod_mk (Preorder.Measurable-frestrict_le b) Measurable.id'))
+
+  pub integral-traj-partial_traj' {ℓ₁ ℓ₂} :
+      {X : ℕ → Type ℓ₁} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b : ℕ} (hab : a ≤ b)
+      {x₀ : (i : ↥ (Finset.Iic a)) → X i.0}
+      {f : ((i : ↥ (Finset.Iic b)) → X i.0) → ((n : ℕ) → X n) → E}
+      (hf : Integrable (Function.uncurry f) (⟦ partial_traj κ a b ⟧ x₀ ⊗ᵐ traj κ b))
+      → ∫∂ (⟦ partial_traj κ a b ⟧ x₀) (λ x. ∫∂ (⟦ traj κ b ⟧ x) (f x))
+        ≡ ∫∂ (⟦ traj κ a ⟧ x₀) λ x. f (Preorder.frestrict_le b x) x
+  unfolding Function.uncurry Integrableᵖ
+  integral-traj-partial_traj' ⦃msX⦄ {κ} {b} hab {x₀} hf =
+      let e = partial_traj-comp_prod-traj {κ = κ} hab x₀ in
+      rw
+        (← Measure.integral-comp_prod
+            ⦃sfμ = Root.IsSFiniteKernel.sfinite ⦃sfkκ = is_sfinite_kernel_forall_val {κ = κ} _ b⦄
+              x₀⦄
+            hf,
+          e)
+        (integral-map
+          (AeMeasurable.prod_mk ⦃msγ = MeasurableSpace.pi ⦃m = msX⦄⦄
+            (Measurable.aemeasurable (Preorder.Measurable-frestrict_le b)) AeMeasurable.id)
+          ((rw e at hf) ⬝₀))
+
+  mod _ {ℓ₁ ℓ₂} {X : ℕ → Type ℓ₁} ⦃cX : (a : ℕ) → Coded (X a)⦄
+      ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b : ℕ} (hab : a ≤ b) where
+    pub integral-traj-partial_traj :
+        {x₀ : (i : ↥ (Finset.Iic a)) → X i.0} {f : ((n : ℕ) → X n) → E}
+        (hf : Integrable f (⟦ traj κ a ⟧ x₀))
+        → ∫∂ (⟦ partial_traj κ a b ⟧ x₀) (λ x. ∫∂ (⟦ traj κ b ⟧ x) f) ≡ ∫∂ (⟦ traj κ a ⟧ x₀) f
+    unfolding Function.uncurry Measure.snd
+    integral-traj-partial_traj {x₀} {f} hf = integral-traj-partial_traj' hab {f = λ _. f} (
+        Integrable.comp-Measurable
+          (subst (Integrable f)
+            (sym (
+              Measure.snd-comp_prod (⟦ partial_traj κ a b ⟧ x₀)
+                ⦃sfμ = mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite
+                  ⦃sfkκ = is_sfinite_kernel_forall_val {κ = κ} a b⦄ x₀⦄
+                (traj κ b)
+              ∙ sym (comp_apply (traj κ b) (partial_traj κ a b) x₀)
+              ∙ ap (λ k. ⟦ k ⟧ x₀) (traj-comp-partial_traj {X = X} {κ = κ} hab)))
+            hf)
+          measurable-snd)
+
+    pub set_integral-traj-partial_traj' :
+        {u : (i : ↥ (Finset.Iic a)) → X i.0}
+        {f : ((i : ↥ (Finset.Iic b)) → X i.0) → ((n : ℕ) → X n) → E}
+        (hf : Integrable (Function.uncurry f) (⟦ partial_traj κ a b ⟧ u ⊗ᵐ traj κ b))
+        {A : Set ((i : ↥ (Finset.Iic b)) → X i.0)} (hA : MeasurableSet A)
+        → ∫∈∂ A (⟦ partial_traj κ a b ⟧ u) (λ x. ∫∂ (⟦ traj κ b ⟧ x) (f x))
+          ≡ ∫∈∂
+              (Preorder.frestrict_le b ⁻¹' A)
+              (⟦ traj κ a ⟧ u)
+              λ y. f (Preorder.frestrict_le b y) y
+    unfolding Function.uncurry Set.indicator
+    set_integral-traj-partial_traj' {u} {f} hf {A} hA =
+        sym (integral-integral-indicator (traj κ b) (⟦ partial_traj κ a b ⟧ u) f hA)
+        ∙ integral-traj-partial_traj' hab hf2
+        ∙ ap (∫∂ (⟦ traj κ a ⟧ u))
+            (fun_ext λ y. sym (Set.indicator-comp_right (Preorder.frestrict_le b) {g = λ x. f x y}))
+        ∙ integral-indicator (Measurable.unfold (Preorder.Measurable-frestrict_le b) A hA)
+      where
+        e :
+            Set.indicator (A ×ˢ Set.univ) (Function.uncurry f)
+            ≡ Function.uncurry λ x y. Set.indicator A (λ x. f x y) x
+        e = fun_ext λ p.
+            by_em (p.0 ∈ A)
+              (λ h.
+                Set.indicator_of_mem (Set.mem-prod.1 (h, Set.mem-univ p.1)) (Function.uncurry f)
+                ∙ sym (Set.indicator_of_mem h λ x. f x p.1))
+              λ n.
+                Set.indicator_of_not_mem (λ m. n (Set.mem-prod.0 m).0) (Function.uncurry f)
+                ∙ sym (Set.indicator_of_not_mem n λ x. f x p.1)
+
+        hf2 :
+            Integrable
+              (Function.uncurry λ x y. Set.indicator A (λ x. f x y) x)
+              (⟦ partial_traj κ a b ⟧ u ⊗ᵐ traj κ b)
+        hf2 =
+            subst (λ g. Integrable g (⟦ partial_traj κ a b ⟧ u ⊗ᵐ traj κ b)) e
+              (Integrable.indicator hf (MeasurableSet.prod hA MeasurableSet.univ))
+
+  pub set_integral-traj-partial_traj {ℓ₁ ℓ₂} :
+      {X : ℕ → Type ℓ₁} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b : ℕ} (hab : a ≤ b)
+      {x₀ : (i : ↥ (Finset.Iic a)) → X i.0} {f : ((n : ℕ) → X n) → E}
+      (hf : Integrable f (⟦ traj κ a ⟧ x₀)) {A : Set ((i : ↥ (Finset.Iic b)) → X i.0)}
+      (hA : MeasurableSet A)
+      → ∫∈∂ A (⟦ partial_traj κ a b ⟧ x₀) (λ x. ∫∂ (⟦ traj κ b ⟧ x) f)
+        ≡ ∫∈∂ (Preorder.frestrict_le b ⁻¹' A) (⟦ traj κ a ⟧ x₀) f
+  unfolding Function.uncurry Measure.snd
+  set_integral-traj-partial_traj {κ} {a} {b} hab {x₀} {f} hf hA =
+      set_integral-traj-partial_traj' hab
+        (Integrable.comp-Measurable
+          (subst (Integrable f)
+            (sym (
+              Measure.snd-comp_prod (⟦ partial_traj κ a b ⟧ x₀)
+                ⦃sfμ = Root.IsSFiniteKernel.sfinite
+                  ⦃sfkκ = is_sfinite_kernel_forall_val {κ = κ} a b⦄ x₀⦄
+                (traj κ b)
+              ∙ sym (comp_apply (traj κ b) (partial_traj κ a b) x₀)
+              ∙ ap (λ k. ⟦ k ⟧ x₀) (traj-comp-partial_traj {κ = κ} hab)))
+            hf)
+          measurable-snd)
+        hA
+
+  pub cond_exp-traj {ℓ₁ ℓ₂} :
+      {X : ℕ → Type ℓ₁} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b : ℕ} (hab : a ≤ b)
+      {x₀ : (i : ↥ (Finset.Iic a)) → X i.0} {f : ((n : ℕ) → X n) → E}
+      (i_f : Integrable f (⟦ traj κ a ⟧ x₀))
+      → cond_exp (Filtration.pi_le.seq b) (⟦ traj κ a ⟧ x₀) f
+        =ᵐ⟨ ⟦ traj κ a ⟧ x₀ ⟩ λ x. ∫∂ (⟦ traj κ b ⟧ (Preorder.frestrict_le b x)) f
+  unfolding Integrableᵖ MeasurableSetᵖ
+  cond_exp-traj {κ} {a} {b} hab {x₀} {f} i_f =
+      let hr = Preorder.Measurable-frestrict_le b in
+      let ha = Measurable.aemeasurable hr in
+      let q = map_apply (traj κ a) hr x₀ in
+      let hle = Filtration.le Filtration.pi_le b in
+      let i_f' : Integrable (λ x. ∫∂ (⟦ traj κ b ⟧ x) f)
+          (Measure.map (Preorder.frestrict_le b) (⟦ traj κ a ⟧ x₀)) =
+        rw (← q, traj-map-frestrict_le)
+          (Integrable.integral-comp (rw (← traj-comp-partial_traj hab) at i_f)) in
+      EventuallyEq.symm (
+        ae-eq-cond_exp_of_forall_set_integral-eq hle i_f
+          (λ _ _ _. Integrable.integrable_on (Integrable.comp-AeMeasurable i_f' ha))
+          (rw Filtration.pi_le-eq-comap-frestrict_le λ s a'.
+            obtain {P = λ t. MeasurableSet t × Preorder.frestrict_le b ⁻¹' t ≡ s} (dec a')
+              λ t (mt, p). rw (← p) λ _.
+                rw (← set_integral-map mt (i_f' ⬝₀) ha, ← q, traj-map-frestrict_le)
+                  (set_integral-traj-partial_traj hab i_f mt))
+          (rw Filtration.pi_le-eq-comap-frestrict_le
+            (AeStronglyMeasurable.comp-ae_measurable' (i_f' ⬝₀) ha)))
+
+  pub cond_exp-traj' {ℓ₁ ℓ₂} :
+      {X : ℕ → Type ℓ₁} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃cplE : CompleteSpace E⦄ {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {a b c : ℕ} (hab : a ≤ b) (hbc : b ≤ c)
+      (x₀ : (i : ↥ (Finset.Iic a)) → X i.0) (f : ((n : ℕ) → X n) → E)
+      → cond_exp (Filtration.pi_le.seq b) (⟦ traj κ a ⟧ x₀) f =ᵐ⟨ ⟦ traj κ a ⟧ x₀ ⟩ λ x.
+          ∫∂ (⟦ partial_traj κ b c ⟧ (Preorder.frestrict_le b x)) λ y.
+            cond_exp
+              (Filtration.pi_le.seq c)
+              (⟦ traj κ a ⟧ x₀)
+              f
+              (Function.update_finset x (Finset.Iic c) y)
+  unfolding Finset.restrict Function.update_finset Preorder.frestrict_le
+  cond_exp-traj' {κ} {a} {b} {c} hab hbc x₀ f =
+      let g = cond_exp (Filtration.pi_le.seq c) (⟦ traj κ a ⟧ x₀) f in
+      let mcf : StronglyMeasurable g =
+        StronglyMeasurable.mono StronglyMeasurable.cond_exp (Filtration.le Filtration.pi_le c) in
+      let hd = StronglyMeasurable.DependsOn-of_pi_le StronglyMeasurable.cond_exp in
+      EventuallyEq.trans (EventuallyEq.symm (Filtration.cond_exp-cond_exp f Filtration.pi_le hbc)) (
+        EventuallyEq.trans (cond_exp-traj hab Integrable.cond_exp) (
+          EventuallyEq.of_eq (
+            fun_ext λ x.
+              rw (← traj-map-frestrict_le b c,
+                  map_apply (traj κ b) (Preorder.Measurable-frestrict_le c)
+                    (Preorder.frestrict_le b x),
+                  integral-map (Measurable.aemeasurable (Preorder.Measurable-frestrict_le c)) (
+                    StronglyMeasurable.aestrongly_measurable
+                      (StronglyMeasurable.comp-Measurable mcf Measurable.update_finset)))
+                (ap (integral (⟦ traj κ b ⟧ (Preorder.frestrict_le b x))) (
+                  fun_ext λ w.
+                    DependsOn.unfold hd w _ λ i hi.
+                      sym (rw (dite-eq_left (Finset.mem-Iic.1 (Set.mem-Iic.0 hi))) refl))))))
+
+  -- Distribution of the trajectory obtained by starting with `μ₀` and iterating the kernels `κ`.
+  unfoldable pub traj_measure {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      (μ₀ : Measure (X 0)) (κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1)))
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄
+      → Measure ((n : ℕ) → X n)
+  traj_measure {X} μ₀ κ =
+      ⟦ traj {X = X} κ 0 ⟧
+      ∘ₘ Measure.map
+          ⟦ MeasurableEquiv.symm (MeasurableEquiv.pi_unique λ (i : ↥ (Finset.Iic (ℕ# 0))). X i.0) ⟧
+          μ₀
+
+  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {μ₀ : Measure (X 0)}
+      ⦃pmμ₀ : IsProbabilityMeasure μ₀⦄ where
+    instance pub is_probability_measure_forall_traj_measure :
+        IsProbabilityMeasure (traj_measure μ₀ κ)
+    unfolding traj_measure
+    is_probability_measure_forall_traj_measure = Measure.is_probability_measure_bind_coe_kernel
+
+    pub map-frestrict_le-traj_measure-comp_prod-eq-map-traj_measure : {a : ℕ}
+        → Measure.map (Preorder.frestrict_le a) (traj_measure μ₀ κ) ⊗ᵐ κ a
+          ≡ Measure.map
+              (λ (x : (i : ℕ) → X i). (Preorder.frestrict_le a x, x (a + 1)))
+              (traj_measure μ₀ κ)
+    unfolding traj_measure
+    map-frestrict_le-traj_measure-comp_prod-eq-map-traj_measure {a} =
+        rw
+          (Measure.comp_prod-eq-comp-prod
+              (Measure.map (Preorder.frestrict_le {π = X} a) (traj_measure μ₀ κ))
+              ⦃sfμ = Measure.sfinite_map (traj_measure μ₀ κ) (Preorder.frestrict_le a)
+                ⦃sfμ = fin _⦄⦄
+              (κ a),
+            e, Measure.map-comp _ _ (Preorder.Measurable-frestrict_le {X = X} a),
+            traj-map-frestrict_le, Measure.comp_assoc, Measure.map-comp _ _ hg, K)
+      where
+        e :
+            traj_measure μ₀ κ
+            ≡ ⟦ traj κ 0 ⟧
+              ∘ₘ Measure.map
+                  ⟦ MeasurableEquiv.symm
+                    (MeasurableEquiv.pi_unique λ (i : ↥ (Finset.Iic {α = ℕ} 0)). X i.0) ⟧
+                  μ₀
+        e = refl
+
+        hg :
+            Measurable {β = ((i : ↥ (Finset.Iic a)) → X i.0) × X (a + 1)}
+              λ (x : (i : ℕ) → X i). (Preorder.frestrict_le a x, x (a + 1))
+        hg = Measurable.prod_mk (Preorder.Measurable-frestrict_le a) (Measurable.pi_apply (a + 1))
+
+        fin :
+            {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃m : MeasurableSpace Y⦄ (μ : Measure Y)
+            ⦃p : IsProbabilityMeasure μ⦄
+            → SFinite μ
+        fin μ ⦃p⦄ =
+            sfinite_of_sigma_finite
+              ⦃sfμ = IsFiniteMeasure.to_sigma_finite μ
+                ⦃fmμ = IsZeroOrProbabilityMeasure.to_is_finite_measure μ
+                  ⦃zopmμ = IsZeroOrProbabilityMeasure.intro (or_inr (out_eq p.measure_univ'))⦄⦄⦄
+
+        K :
+            comp (prod id (κ a)) (partial_traj κ 0 a)
+            ≡ map (traj κ 0) λ (x : (i : ℕ) → X i). (Preorder.frestrict_le a x, x (a + 1))
+        K = ext λ x.
+            rw (comp_apply,
+                ← Measure.comp_prod-eq-comp-prod (⟦ partial_traj κ 0 a ⟧ x)
+                  ⦃sfμ = fin _
+                    ⦃p = (is_markov_kernel_partial_traj {X = X} {κ = κ} 0 a).is_probability_measure'
+                      x⦄⦄
+                  (κ a),
+                map_apply _ hg)
+              (partial_traj-comp_prod-eq-map-traj zero-le)
+
+  -- A regular conditional probability distribution of the point at time `a + 1` given the
+  -- trajectory up to time `a` corresponds to the kernel `κ a`.
+  pub cond_distrib-traj_measure {ℓ} :
+      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃msX : (n : ℕ) → MeasurableSpace (X n)⦄
+      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
+      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {μ₀ : Measure (X 0)} ⦃pmμ₀ : IsProbabilityMeasure μ₀⦄
+      {a : ℕ} ⦃sbXa : StandardBorelSpace (X (a + 1))⦄ ⦃neXa : Nonempty (X (a + 1))⦄
+      → ⟦ cond_distrib
+          (λ (x : (i : ℕ) → X i). x (a + 1))
+          (Preorder.frestrict_le a)
+          (traj_measure μ₀ κ) ⟧
+        =ᵐ⟨ Measure.map (Preorder.frestrict_le a) (traj_measure μ₀ κ) ⟩ ⟦ κ a ⟧
+  cond_distrib-traj_measure {a} =
+      cond_distrib-ae-eq_of_measure-eq-comp_prod_of_Measurable (Preorder.Measurable-frestrict_le a)
+        (Measurable.pi_apply (a + 1))
+        (sym map-frestrict_le-traj_measure-comp_prod-eq-map-traj_measure)
 
 pub from Kernel use
-    is_sfinite_kernel_forall_val as Kernel-is_sfinite_kernel_forall_val,
-    is_finite_kernel_forall_val as Kernel-is_finite_kernel_forall_val,
-    is_zero_or_markov_kernel_forall_val as Kernel-is_zero_or_markov_kernel_forall_val,
-    is_markov_kernel_partial_traj as Kernel-is_markov_kernel_partial_traj
-
--- ### Lemmas about `Kernel.lmarginal_partial_traj` and `DependsOn`
-
-pub mod DependsOn where
-  -- If `f` only depends on the variables up to rank `a` and `a ≤ b`, integrating `f` against
-  -- `Kernel.partial_traj κ b c` does nothing.
-  pub lmarginal_partial_traj_of_le {ℓ} :
-      {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄ ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄ {a b : ℕ}
-      {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-      ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ (c : ℕ) {f : ((n : ℕ) → X n) → ℝ≥0∞}
-      (mf : Measurable f) (hf : DependsOn f ⟦ Finset.Iic a ⟧) (hab : a ≤ b)
-      → Kernel.lmarginal_partial_traj κ b c f ≡ f
-  unfolding Function.update_finset
-  lmarginal_partial_traj_of_le {a} c mf hf hab = fun_ext λ x.
-      Kernel.lmarginal_partial_traj-eq-lintegral-map mf x
-      ∙ lintegral-eq-const
-          ⦃pmμ = IsMarkovKernel.is_probability_measure
-            ⦃i = Kernel.IsMarkovKernel.map _
-              (Finset.Measurable-restrict₂ Finset.Ioc-subset-Iic_self)⦄
-            _⦄
-          (ae_of_all _ λ y. in_eq (
-            DependsOn.unfold hf _ _ λ i hi.
-              dite-eq_right
-                (λ m.
-                  not-le.1 (Finset.mem-Ioc.0 m).0
-                    (le_trans (Set.mem-Iic.0 (rw (Finset.coe-Iic a) at hi)) hab))
-                {t = λ x'. y (i, x')} {e = λ x'. x i}))
-
-  mod _ {ℓ} {X : ℕ → Type ℓ} ⦃cX : (a : ℕ) → Coded (X a)⦄
-      ⦃mX : (n : ℕ) → MeasurableSpace (X n)⦄ where
-    -- If `f` only depends on the variables up to rank `a`, integrating beyond rank `a` is the same
-    -- as integrating up to rank `a`.
-    pub lmarginal_partial_traj-const_right :
-        {a b c : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        ⦃mkκ : (n : ℕ) → IsMarkovKernel (κ n)⦄ {d : ℕ} {f : ((n : ℕ) → X n) → ℝ≥0∞}
-        (mf : Measurable f) (hf : DependsOn f ⟦ Finset.Iic a ⟧) (hac : a ≤ c) (had : a ≤ d)
-        → Kernel.lmarginal_partial_traj κ b c f ≡ Kernel.lmarginal_partial_traj κ b d f
-    lmarginal_partial_traj-const_right {a} {b} {c} {d} mf hf hac had =
-        or_elim (le_total a b)
-          (λ h. rw (lmarginal_partial_traj_of_le c mf hf h, lmarginal_partial_traj_of_le d mf hf h))
-          λ h. rw (← Kernel.lmarginal_partial_traj_self h hac mf,
-            lmarginal_partial_traj_of_le c mf hf (Nat.le_refl a),
-            ← Kernel.lmarginal_partial_traj_self h had mf,
-            lmarginal_partial_traj_of_le d mf hf (Nat.le_refl a))
-
-    -- If `f` only depends on variables up to rank `b`, its integral from `a` to `b` only depends on
-    -- variables up to rank `a`.
-    pub DependsOn-lmarginal_partial_traj :
-        {b : ℕ} {κ : (n : ℕ) → Kernel ((i : ↥ (Finset.Iic n)) → X i.0) (X (n + 1))}
-        ⦃sfkκ : (n : ℕ) → IsSFiniteKernel (κ n)⦄ (a : ℕ) {f : ((n : ℕ) → X n) → ℝ≥0∞}
-        (hf : DependsOn f ⟦ Finset.Iic b ⟧) (mf : Measurable f)
-        → DependsOn (Kernel.lmarginal_partial_traj κ a b f) ⟦ Finset.Iic a ⟧
-    unfolding Finset.restrict Preorder.frestrict_le
-    DependsOn-lmarginal_partial_traj {b} {κ} a hf mf = fold λ x y hxy.
-        or_elim (le_total b a)
-          (λ hba.
-            fun_ext⁻ (Kernel.lmarginal_partial_traj-le κ hba mf) x
-            ∙ DependsOn.unfold hf x y (λ i hi. hxy i (
-                Finset.mem-coe.1
-                  unfold ◌≤ᵖ◌ in Finset.Iic-subset-Iic.1 hba ⬝ i ⬝ Finset.mem-coe.0 hi))
-            ∙ sym (fun_ext⁻ (Kernel.lmarginal_partial_traj-le κ hba mf) y))
-          λ hab.
-            Kernel.lmarginal_partial_traj-eq-lintegral-map mf x
-            ∙ ap₂
-                (λ u. lintegral (
-                  ⟦ Kernel.map (Kernel.partial_traj κ a b)
-                      (Finset.restrict₂ (Finset.Ioc-subset-Iic_self {a = a})) ⟧
-                    u))
-                (fun_ext λ i. hxy i.0 (Finset.mem-coe.1 i.1))
-                (fun_ext λ z. DependsOn.unfold (update_finset hf z) x y λ i hi. hxy i (
-                  rw (← Finset.coe-sdiff (Finset.Iic b) (Finset.Ioc a b),
-                      Finset.Iic-sdiff-Ioc_self_of_le hab)
-                    at hi))
-            ∙ sym (Kernel.lmarginal_partial_traj-eq-lintegral-map mf y)
-
--- ── rulesets
-pub ruleset simps = (Kernel.partial_traj_self, Kernel.partial_traj-zero)
-
-pub ruleset fun_prop = (Kernel.Measurable-lmarginal_partial_traj)
+    is_markov_kernel_traj as Kernel-is_markov_kernel_traj,
+    is_probability_measure_forall_traj_measure as Kernel-is_probability_measure_forall_traj_measure

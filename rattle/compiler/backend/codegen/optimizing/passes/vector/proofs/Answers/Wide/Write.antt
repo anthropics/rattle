@@ -2,244 +2,123 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Write {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.expand_theory.specs.Lemmas.Running use Begun-Lines
-from Rattle.expand_theory.specs.Lemmas.Steps use step_so
+mod Widths {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Signed
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.lower_build.specs.Emits use Whole
-from Rattle.mid.specs.Grown use opened
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.machine.specs.Tags.Float use the_tag
+from Rattle.machine.types use Float, Width
+use Rattle.mid.types as mid-types
+from Rattle.mid.types use BinOp, Inst, Operand
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Groups use Steady, out_of, regs_of
-from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-none, Whole-back, regs_up
-from Rattle.vector.specs.Lemmas.Gathering.Summing use sums_grown
-from Rattle.vector.specs.Lemmas.RowLines.Moments use set_grown
-from Rattle.vector.specs.Lemmas.WideLoop.Beginning use
-    all_grown, blocks, left_grown, restorable, same_out, scene_on, shut_grown
-from Rattle.vector.specs.Lemmas.WideLoop.Trying use Named, written
-from Rattle.vector.specs.Turns.Moment use Scene
-from Rattle.vector_theory.specs.Lemmas.Guards use gives_so, guards_Whole
+from Rattle.vector.specs.Lemmas.Planning.Shifts use Shifted-by, Some-Reg, Some-Upper
+from Rattle.vector.specs.View use row_at
+from Rattle.vector.specs.Widths use Scales
+use Rattle.vector.types as vector-types
+from Rattle.vector_theory.specs.Lemmas.Carrying.Rows use Precise
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 from std.List use [], ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub wide-write-write-requires : goal.wide-write-write-requires-goal
-wide-write-write-requires known =
-    let b = known.args.b.old in
+pub widths-impl-Widths-fill-sum-requires : goal.widths-impl-Widths-fill-sum-requires-goal
+widths-impl-Widths-fill-sum-requires known =
+    let same_1 = sym (
+      bridge.element_is known.args.r.now.of known.row.result known.element-r-of.value
+        (vector-types.Step (mid-types.Reg (record { id = 0 })) 0) known.element-r-of.is) in
+    bridge.but known.row.result (simp (known.row.is, same_1) (grind usual, refl))
+
+single : (f : Float) → the_tag f ≡ 0 → Precise f Width.W32
+single Float.F32 e = Precise.singles
+single Float.F64 e = absurd omega
+
+double : (f : Float) → the_tag f ≡ 1 → Precise f Width.W64
+double Float.F32 e = absurd omega
+double Float.F64 e = Precise.doubles
+
+pub widths-of_float-returns : goal.widths-of_float-returns-goal
+widths-of_float-returns known = elim known.match-f.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (simp way.value-is (single known.args.f grind_qf, refl))
+  | inr way ↦ bridge.but (way.value-is 0) (simp way.value-is (double known.args.f grind_qf, refl))
+]
+
+pub widths-of_ints-returns : goal.widths-of_ints-returns-goal
+widths-of_ints-returns known = elim known.match-of_difference.branch [
+  | inl way ↦ elim way.narrower.ensures.value [
+    | inl kept ↦ grind_qf
+    | inr took ↦
+        rw (way.value-is, took.0)
+          (inr (inl (known.of_difference.ensures.value way.in-Some.field-0 way.in-Some.is)))
+  ]
+  | inr way ↦
+      first_of
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+]
+
+pub widths-scaled-returns-then-count-ge16 : goal.widths-scaled-returns-then-count-ge16-goal
+widths-scaled-returns-then-count-ge16 known =
     let f = known.args.f.now in
     let t = known.args.t.now in
-    let tables = known.args.tables.now in
-    let w = known.args.w in
-    let y = known.args.y in
-    let begun = known.requires in
-    let h = known.names-held.result in
-    let named = known.names-held.ensures.value in
-    let b₁ = known.borrow-names.new in
-    let rowed = known.rows.ensures.value in
-    let b₂ = known.borrow-rows.new in
-    let e₃ = known.borrow-rows.new.e in
-    let e₄ = known.borrow-close_loop.new in
-    let needed = Added-none known.borrow-rows.new.e known.rows.ensures.value.0.ready in
-    let steady = known.close_loop.ensures.value.0 in
-    let shut = known.close_loop.ensures.value.1 in
-    let (on, more) =
-      shut_grown b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut in
-    record {
-      set = set_grown b₂ e₄ on more rowed.0;
-      sums = sums_grown b₂ e₄ h rowed.2 on more;
-      labels = (begun.labels.1, begun.tail_labels.0, begun.tail_labels.1);
-      joined = begun.no_tail;
-      begun = known.close_loop.ensures.value.2;
-      all = λ whole.
-          let (w₂, up) = more whole in
-          let w₁ = Whole-back b₁.e b₂.e _ rowed.4 w₂ in
-          let w₀ = Whole-back b.e b₁.e [] named.added w₁ in
-          let (under, three, room, before, order, tail_order) = begun.under w₀ in
-          subst (λ (σ : Scene). σ.trip.all.id < regs_of e₄)
-            (sym (scene_on b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut))
-            (omega (regs_up b₁.e b₂.e _ rowed.4 w₂, regs_up b.e b₁.e [] named.added w₁));
-      tipped = λ fine. (rowed.5 ((more fine.0).0, on.3 fine.1)).0;
-      none = λ yes.
-          ap (λ (σ : Scene). σ.p.roles.nsums)
-            (scene_on b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut)
-          ∙ (begun.tail yes).0.no_sums;
-    }
-
-pub wide-write-leave-requires : goal.wide-write-leave-requires-goal
-wide-write-leave-requires known =
-    let b = known.args.b.old in
-    let f = known.args.f.now in
-    let t = known.args.t.now in
-    let tables = known.args.tables.now in
-    let w = known.args.w in
-    let y = known.args.y in
-    let begun = known.requires in
-    let plain = begun.plain in
-    let h = known.names-held.result in
-    let named = known.names-held.ensures.value in
-    let b₁ = known.borrow-names.new in
-    let rowed = known.rows.ensures.value in
-    let b₂ = known.borrow-rows.new in
-    let e₃ = known.borrow-rows.new.e in
-    let e₄ = known.borrow-close_loop.new in
-    let needed = Added-none known.borrow-rows.new.e known.rows.ensures.value.0.ready in
-    let steady = known.close_loop.ensures.value.0 in
-    let shut = known.close_loop.ensures.value.1 in
-    let b₅ = known.borrow-totals.new in
-    let sums = known.totals.result in
-    let summed = known.totals.ensures.value in
-    (summed.0.ready, begun.tail_labels.1,
-      Begun-Lines _ _ _ _ summed.5.1.1 known.write.ensures.value.begun, plain.found, plain.sized,
-      plain.noted, plain.few,
-      restorable b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-        known.borrow-write.new known.write.ensures.value b₅ sums summed)
-
-pub wide-write-returns-then-not-ok : goal.wide-write-returns-then-not-ok-goal
-wide-write-returns-then-not-ok known =
-    let b = known.args.b.old in
-    let f = known.args.f.now in
-    let t = known.args.t.now in
-    let tables = known.args.tables.now in
-    let w = known.args.w in
-    let y = known.args.y in
-    let begun = known.requires in
-    let h = known.names-held.result in
-    let named =
-      (simp known.end-b at (bridge.beside known.args.b.new known.names-held.ensures.value)).0 in
-    let b₁ = known.borrow-names.new in
-    let rowed = known.rows.ensures.value in
-    let b₂ = known.borrow-rows.new in
-    let e₃ = known.borrow-rows.new.e in
-    let e₄ = known.borrow-close_loop.new in
-    let needed = Added-none known.borrow-rows.new.e known.rows.ensures.value.0.ready in
-    let steady = known.close_loop.ensures.value.0 in
-    let shut = known.close_loop.ensures.value.1 in
-    let b₅ = known.borrow-totals.new in
-    let sums = known.totals.result in
-    let summed = known.totals.ensures.value in
-    let e₆ = known.borrow-leave.new in
-    let leaving = known.leave.ensures.value.0 in
-    let left = known.leave.ensures.value.1 in
-    let made =
-      blocks b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-        known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left in
-    let same =
-      same_out b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-        known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left in
-    bridge.but known.args.b.new (
-      simp known.end-b
-        (let under : Whole (out_of e₆) → Named f t tables w y (regs_of e₆) = λ whole.
-              let (back, more) =
-                all_grown b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-                  known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left
-                  whole in
-              let x = begun.under back in (x.0, x.1, omega x.2) in
-            (leaving.0.0, same, step_so _ _ _ _ _ _ made λ v u pre p. p.0),
+    let b = known.args.b.now in
+    let product = known.args.product in
+    let count = known.args.count in
+    let i = known.row-x.result in
+    let s = known.in-Bin.s in
+    let d = known.in-Bin.dst in
+    let x = known.in-Bin.lhs in
+    let y = known.in-Bin.rhs in
+    let e : i ≡ Inst.Bin BinOp.Mul s d x y = cc in
+    let r = known.in-Reg.reg in
+    let named : product ≡ Operand.Reg r = known.in-Reg.is in
+    let u = known.in_ok-writer.field-0 in
+    let w = rw known.in_ok-writer.is at known.writer.ensures.value in
+    let at : row_at f t u ≡ Inst.Bin BinOp.Mul s d x y = sym known.row-x.ensures.value ∙ e in
+    let same : d ≡ r = Some-Reg d r (rw at at w.1) in
+    let under : count < 32 = known.if-count-ge32.is in
+    bridge.but known.rest.result (
+      simp known.rest.is
+        (λ u' is. subst (Scales f t b product count) (Some-Upper is) (u, s, d, y, w.0,
+            rw same named, at, known.of.result, known.of.ensures.value, known.if-of-gt65535.is,
+            known.of-else-of-gt65535.result, known.of-else-of-gt65535.ensures.value,
+            known.if-of-gt65535-else-of-gt65535.is, under, inl (refl, omega)),
           refl))
 
-pub wide-write-start-requires : goal.wide-write-start-requires-goal
-wide-write-start-requires known =
-    let b = known.args.b.old in
+pub widths-scaled-returns : goal.widths-scaled-returns-goal
+widths-scaled-returns known =
     let f = known.args.f.now in
     let t = known.args.t.now in
-    let tables = known.args.tables.now in
-    let w = known.args.w in
-    let y = known.args.y in
-    let begun = known.requires in
-    let h = known.names-held.result in
-    let named = known.names-held.ensures.value in
-    let b₁ = known.borrow-names.new in
-    let rowed = known.rows.ensures.value in
-    let b₂ = known.borrow-rows.new in
-    let e₃ = known.borrow-rows.new.e in
-    let e₄ = known.borrow-close_loop.new in
-    let needed = Added-none known.borrow-rows.new.e known.rows.ensures.value.0.ready in
-    let steady = known.close_loop.ensures.value.0 in
-    let shut = known.close_loop.ensures.value.1 in
-    let b₅ = known.borrow-totals.new in
-    let sums = known.totals.result in
-    let summed = known.totals.ensures.value in
-    let e₆ = known.borrow-leave.new in
-    let leaving = known.leave.ensures.value.0 in
-    let left = known.leave.ensures.value.1 in
-    let made =
-      blocks b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-        known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left in
-    let same =
-      same_out b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-        known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left in
-    let under : Whole (out_of e₆) → Named f t tables w y (regs_of e₆) = λ whole.
-      let (back, more) =
-        all_grown b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-          known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left whole in
-      let x = begun.under back in (x.0, x.1, omega x.2) in
-    let e₇ = known.borrow-require_all.new in
-    let tested = known.require_all-here.ensures.value in
-    let on : Steady b₅.e e₇ = (tested.0.0, tested.0.1 ∙ leaving.1, tested.0.2 ∙ leaving.2,
-      λ ok. leaving.3 (tested.0.3 ok)) in
-    let more : Whole (out_of e₇) → Whole (out_of b₅.e) × (regs_of b₅.e ≤ regs_of e₇) = λ whole.
-      let (back, up) = guards_Whole _ (opened (out_of e₆) y.tests.id) _ _ _ _ _ tested.2 whole in
-      let (w₅, up₅) =
-        left_grown b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-          known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left back in
-      (w₅, omega) in
-    (set_grown b₅ e₇ on more summed.0, sums_grown b₅ e₇ h summed.3 on more)
-
-pub wide-write-returns : goal.wide-write-returns-goal
-wide-write-returns known =
-    let b = known.args.b.old in
-    let f = known.args.f.now in
-    let t = known.args.t.now in
-    let tables = known.args.tables.now in
-    let w = known.args.w in
-    let y = known.args.y in
-    let begun = known.requires in
-    let plain = begun.plain in
-    let h = known.names-held.result in
-    let named =
-      (simp known.end-b at (bridge.beside known.args.b.new known.names-held.ensures.value)).0 in
-    let b₁ = known.borrow-names.new in
-    let rowed = known.rows.ensures.value in
-    let b₂ = known.borrow-rows.new in
-    let e₃ = known.borrow-rows.new.e in
-    let e₄ = known.borrow-close_loop.new in
-    let needed = Added-none known.borrow-rows.new.e known.rows.ensures.value.0.ready in
-    let steady = known.close_loop.ensures.value.0 in
-    let shut = known.close_loop.ensures.value.1 in
-    let b₅ = known.borrow-totals.new in
-    let sums = known.totals.result in
-    let summed = known.totals.ensures.value in
-    let e₆ = known.borrow-leave.new in
-    let leaving = known.leave.ensures.value.0 in
-    let left = known.leave.ensures.value.1 in
-    let made =
-      blocks b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-        known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left in
-    let same =
-      same_out b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-        known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left in
-    bridge.but known.args.b.new (
-      simp known.end-b
-        (let under : Whole (out_of e₆) → Named f t tables w y (regs_of e₆) = λ whole.
-              let (back, more) =
-                all_grown b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut
-                  known.borrow-write.new known.write.ensures.value b₅ sums summed e₆ leaving left
-                  whole in
-              let x = begun.under back in (x.0, x.1, omega x.2) in
-            let tested = known.require_all-here.ensures.value in
-            let started = known.start.ensures.value in
-            let entered = known.enter.ensures.value in
-            let e₈ = known.borrow-start.new.e in
-            let scene =
-              summed.1
-              ∙ known.write.ensures.value.scene
-              ∙ scene_on b b₁ b₂ e₃ e₄ f t tables h w y begun named rowed needed steady shut in
-            let all : b₅.trip.all.id + 1 ≡ w.trip.all.id + 1 =
-              ap (λ (σ : Scene). σ.trip.all.id + 1) scene in
-            (entered.0.0.0, entered.0.2 ∙ started.2.2 ∙ tested.0.2 ∙ same,
-              written f t tables h w y plain begun.turns begun.way _ (out_of e₆) _ (out_of e₈) _
-                known.require_all-here.result e₈.ok under
-                (step_so _ _ _ _ _ _ made λ v u pre p. (p.0, p.1 known.if-not-ok.is)) tested.2
-                (gives_so _ _ _ _ _ _ started.3 (λ whole. omega)
-                  λ whole area ρ ρ' below p ok. p ok _ (sym scene))
-                entered.1),
+    let b = known.args.b.now in
+    let product = known.args.product in
+    let count = known.args.count in
+    let i = known.row-x.result in
+    let s = known.in-Bin.s in
+    let d = known.in-Bin.dst in
+    let x = known.in-Bin.lhs in
+    let y = known.in-Bin.rhs in
+    let e : i ≡ Inst.Bin BinOp.Mul s d x y = cc in
+    let r = known.in-Reg.reg in
+    let named : product ≡ Operand.Reg r = known.in-Reg.is in
+    let u = known.in_ok-writer.field-0 in
+    let w = rw known.in_ok-writer.is at known.writer.ensures.value in
+    let at : row_at f t u ≡ Inst.Bin BinOp.Mul s d x y = sym known.row-x.ensures.value ∙ e in
+    let same : d ≡ r = Some-Reg d r (rw at at w.1) in
+    let under : count < 32 = known.if-count-ge32.is in
+    let n = known.in-Imm-y.bits in
+    let few : n ≤ 65535 = known.if-bits-gt65535.is in
+    let few_count : count < 16 = known.if-count-ge16.is in
+    let moved = Shifted-by n count few few_count in
+    bridge.but known.by.result (
+      simp known.by.is
+        (λ u' is. subst (Scales f t b product count) (Some-Upper is) (u, s, d, y, w.0,
+            rw same named, at, known.of.result, known.of.ensures.value, known.if-of-gt65535.is,
+            known.of-else-of-gt65535.result, known.of-else-of-gt65535.ensures.value,
+            known.if-of-gt65535-else-of-gt65535.is, under,
+            inr (n, known.in-Imm-y.is,
+              rw moved at
+                ((simp known.by.is at (bridge.beside known.by.result known.imm.ensures.value)).0),
+              few,
+              rw moved at
+                ((simp known.by.is at (bridge.beside known.by.result known.if-by-gt65535.is)).0),
+              refl, few_count)),
           refl))

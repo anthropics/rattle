@@ -1,13 +1,17 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, D2, d0, d1
-abbrev pub gd-id·hand : (x : ℕ) → D2 x → ℕ
-gd-id·hand x y = (elim y as (λ i _. (x° : ℕ) (q : Id ℕ i x°) → ℕ)
-  [ d0 m ↦ λ x° q. J ℕ m (λ x' _. ℕ) zero x° q
-  | d1 m (t → h) ↦ λ x° q. J ℕ m (λ x' _. ℕ) (suc (h m refl)) x° q ]) x refl
--- the clauses, stated of the hand-written term
-abbrev id-c1 : (m : ℕ) → Id ℕ (gd-id·hand m (d0 m)) zero
-id-c1 m = refl
-abbrev id-c2 : (m : ℕ) (t : D2 m) → Id ℕ (gd-id·hand m (d1 m t)) (suc (gd-id·hand m t))
-id-c2 m t = refl
+{
+ "functions": [
+  "gd-id"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2 with a reach",
+  "7.5 case 1",
+  "7.6",
+  "7.9 J",
+  "9.4"
+ ],
+ "derivation": "ind node on y with reach x (copy x°). d0: m , x° , q : Id ℕ m x°: Field case 1 passes to Binder, x° ≔ m by J, Ξ empty. d1: m , t , h , x° , q: the same Binder step, Ξ empty, fields and hypothesis left alone; rest suc (h m refl).",
+ "term_by": "a hand",
+ "note": "The clauses come from the stated id-c1 and id-c2; the forced first column is written '_'. Section 11 (the choice of reach) is not in the digest; the reach is read from the motive and 5.2. The same text also holds gd-0; no law is stated between the two."
+}

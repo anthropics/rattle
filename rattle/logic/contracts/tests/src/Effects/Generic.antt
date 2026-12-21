@@ -1,188 +1,294 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A call of generic code keeps to its witnesses' limit, though `main` has none.
+-- Logging under a lock also waits and wakes.
 --
---     fn main() -> u8 { twice(|| 1); twice(|| exit(3)) }
---
--- `twice` has a row for every bound on its closure, some of which allow everything. Each gives the
--- row with the tight bound, which the link shows. That needs the tight row's precondition, which is
--- free here, since the closure captures nothing.
-mod Generic {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
+--     static M: Mutex<()>;
+--     fn main() -> u8 only { WritesTo 2 or UsesFutex } { let _g = M.lock(); log(7) }
+mod Locking {𝓁} where
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
+from RattleAssertions.Quantifiers use exists
 from RattleContracts.Ambient {𝓁} use only_statics
-from RattleContracts.Bounds {𝓁} use satisfying
-from RattleContracts.Crate {𝓁} use declares
-from RattleContracts.Limits {𝓁} use StaysWithin, SuitsLimit, stays_within, switching
-from RattleContracts.Main {𝓁} use Executable, InExecutable, main_call, program_for, runtime
-from RattleContracts.Program {𝓁} use AnyDeclares, with_foreign
-from RattleContractsTests.Effects.Log {𝓁} use log_spec
-from RattleContractsTests.Effects.Quiet {𝓁} use nothing
-from RattleContractsTests.Effects.Straying use
-    Stops, after, at_call_of, at_system_call, awake_at, call_at, moves_on, strays_inside
-from RattleContractsTests.Effects.Twice {𝓁} use
-    Callable, bounds_of, twice_header, twice_of, twice_spec, under
-from RattleContractsTests.Effects.Witnesses {𝓁} use
-    AppDeclares, Nothing, both_closures, call_exits, calls_quietly, closure, drops_quietly, running
-from RattleContractsTests.Support.Targets use Chip, big64, little32, little64
-from RattleContractsTests.Termination.ClosureCode use give_one_id, quiet_drop_id
-from RattleContractsTests.Termination.Closures {𝓁} use NoCaptures, not_declared
-from RattleContractsTests.Termination.Twice {𝓁} use twice_declared
-from RattleDenotation.Operations use Invocation
-from RattleLanguage.Syntax use u8
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Callee, Value, aggregate, eqb_IntTy, fits, int, no_values
-from RattleMachineTests.Run use by_cases
-from RattleOwnership.Formula {𝓁} use Row
+from RattleContracts.Crate {𝓁} use Crate, Implements, Sees, crate, declares, known_from, no_exports
+from RattleContracts.Forms.Header {0, 𝓁} use a_triple_that_only
+from RattleContracts.Forms.RunsMain {0, 𝓁} use starting
+from RattleContracts.Main {𝓁} use
+    Executable, ExecutableProof, InExecutable, IsAdequate, guarantee_for, incorrect, is_granted,
+    main_call, marked_correct, program_for
+from RattleContracts.Proofs.Loading {𝓁} use can_load, static_points, statics_load
+from RattleContracts.Proofs.Marking {𝓁} use alike_by
+from RattleContracts.Proofs.Spec {0, 𝓁} use EachMeetsItsSpec, by_conjuncts, by_specs, with_specs
+from RattleContracts.Spec {𝓁} use limited_to
+from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
+from RattleContracts.Theorem {𝓁} use apart, apart_with_statics, no_more, ◌&◌
+from RattleContracts.Threads.Start {𝓁} use HasStatic, all_statics, static_begins
+from RattleContracts.Threads.Statics {𝓁} use finding_static
+from RattleContractsTests.Effects.Log {𝓁} use
+    WritesTo, has_write, log_contract, log_exports, log_proved, logging_to, may_log, writes_to
+from RattleContractsTests.Effects.Straying use at_operation, strays
+from RattleContractsTests.Queue.Mir.Ids use drop_for_u8_id, guard_drop_id, guard_type, mutex_lock_id
+from RattleContractsTests.Specs.Library {𝓁} use by_id, seven, to_byte
+from RattleContractsTests.Specs.LibraryProof {𝓁} use result_out
+from RattleContractsTests.Support.Harness {𝓁} use
+    HasARun, call_as_on_linux, chip_has_atomics, executable, may_call_below, plain_main
+from RattleContractsTests.Support.Hosted {𝓁} use hosted_on, is_hosted
+from RattleContractsTests.Support.Impls {𝓁} use are_followed, are_marked, rules_with, with_impls
+from RattleContractsTests.Support.Targets use Chip, big64, little32, little64, target_of
+from RattleContractsTests.Threads.Levels.Linking {𝓁} use mutex_linked
+from RattleContractsTests.Threads.Levels.Mutex {𝓁} use mutex_crate, plain_locks
+from RattleContractsTests.Threads.Levels.Refused {𝓁} use Nothing, Plain, any_glue, the_mutex
+from RattleContractsTests.Threads.Sent {𝓁} use lock_impls, lock_rules
+from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use
+    Guard, NoInvariant, a_u32, guarding, lock_declared, lock_exports, mutex_value, unlock_declared
+from RattleContractsTests.Threads.Sync.LockLemmas {𝓁} use mutex_in, no_invariant
+from RattleContractsTests.Types.Objects.Glue {𝓁} use glue, glue_proved
+from RattleDenotation.Operations use Builtin, on_world, wait, wake
+from RattleLanguage.Syntax use
+    Function, Statement, Ty, call, constant, copy, function, generic, impl_term, known, named_term,
+    non_null, return, skip, static_pointer, type_term, u8, with_storage, ◌⨾◌ as ◌⨟◌
+from RattleLanguage.Value use Callee, Value
+from RattleMachine.Statics use Placement
+from RattleMachineTests.Build use at, generic_fn, over, ◌≔◌
+from RattleOwnership.Formula {𝓁} use ftrue
+from RattleOwnership.Formula.Binders use ftruth
+from RattleOwnership.Model use nil
 from RattleOwnership.Name {𝓁} use concrete_of
 from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use variant
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use HasType, int_type, layout_for, layout_if_any
-from RattleSep.Proofs.Fold use allows_more
+from RattleOwnership.Stored.Setting {𝓁} use by_permission
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Values use int_type, unit_type
+from RattleSep.Places.Laws {𝓁} use points_lent
+from RattleSep.Proofs.Fold use allows_listed
+from RattleSep.State.Initial {𝓁} use statics_bytes
+from RattleSep.Statements.Accesses {𝓁} use releasing, reserving, storing
+from RattleSep.Statements.Steps {𝓁} use returning
+from RattleSpecs.Ambient {𝓁} use Globals, HasGlobals, fstatics, static_entry
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Header {0, 𝓁} use contract_at, read_change, read_off, row_for
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, forget, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepFold use includes_refl
+from RattleSpecs.Forms.Header {0, 𝓁} use Header, contract_at, header, read_off
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Loading {𝓁} use first_value
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_right
+from RattleSpecs.Proofs.SepObtaining use obtain
 from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
 from RattleSpecs.Spec {𝓁} use partially
-from RattleTriples.Fold use Fold, partial_fold
-from RattleTypes.Builtin.Owned {𝓁} use data_in
-from std.Bool use false≢true, true, ◌&&◌
+from RattleSpecs.Tables use AreCovered
+from RattleTriples.Memory {𝓁} use Granted, setbacks_at_most
+from RattleTriples.Permissions use usual_permissions
+from RattleTypes.Builtin.Owned {𝓁} use place_in, scalar_in
+from RattleTypes.Marking {𝓁} use FollowsEach
+from RattleTypes.Rules.Threadless {𝓁} use by_shape
+from std.Bool use Bool, false, false≢true, true, ◌||◌
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some
-from std.Path use refl, subst, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
-abbrev pub both : Chip → Executable
-both = running 776 partially
+abbrev pub uses_futex : Builtin → Bool
+uses_futex (on_world (wait _ _ _)) = true
+uses_futex (on_world (wake _ _)) = true
+uses_futex _ = false
 
-abbrev quiet : Callable
-quiet = closure quiet_drop_id give_one_id Nothing Nothing
+abbrev pub LogsUnderLock : Builtin → Type 0
+LogsUnderLock o = WritesTo 2 o ⊎ (uses_futex o ≡ true)
 
-abbrev pub twice_at : (fn_impl : ℕ) → Callee
-twice_at fn_impl = twice_of (closure quiet_drop_id fn_impl Nothing Nothing)
+abbrev main : Function
+main =
+    generic_fn
+      (over 0 [ type_term Ty.unit, named_term guard_type [ 0 ], impl_term drop_for_u8_id [] ]) []
+      (Ty.int u8) [ non_null, generic 1, non_null, Ty.int u8, Ty.unit ]
+      λ mutex locked guard x done.
+        mutex ≔ static_pointer 0
+        ⨟ call locked (function mutex_lock_id [ known 0, known 2 ]) [ copy mutex ]
+        ⨟ call x (function 910 []) [ constant (Ty.int u8) 7 ]
+        ⨟ with_storage guard (generic 1) (
+            Statement.store (at guard (generic 1)) (copy locked)
+            ⨟ call done (function guard_drop_id [ known 0, known 2 ]) [ copy guard ]
+            ⨟ skip)
+        ⨟ return (copy x)
+        ⨟ skip
 
-abbrev pub no_captures : Value
-no_captures = aggregate (concrete_of NoCaptures) 0 no_values
+abbrev main_header : Header
+main_header =
+    header (to_byte [] (Unit {0}) (λ _. []) λ _. ftrue)
+      [ a_triple_that_only (Unit {0}) (λ _ _. partially) (λ _ _. LogsUnderLock) (λ _ _. ftrue)
+          λ _ _ result. ftruth (result ≡ seven) ]
 
-abbrev pub no_effects : Fold
-no_effects = (under nothing).fold
+pub data AppSpecs : Callee → Header → Type (𝓁 + 1) where
+  main_spec : AppSpecs (by_id 720) main_header
 
-abbrev pub DoesNothing : (fn_impl : ℕ) → Chip → Type 0
-DoesNothing fn_impl chip =
-    StaysWithin (both chip) no_effects (twice_at fn_impl) [ no_captures ] (int_type u8)
+abbrev app : Crate
+app = record (crate (with_specs no_exports λ _. AppSpecs) [ (720, main) ]) {
+  statics = [ the_mutex ];
+}
 
-is_typed : (chip : Chip)
-    → HasType ⦃D = (program_for (both chip)).declarations⦄ (concrete_of NoCaptures) no_captures
-unfolding layout_for layout_if_any
-is_typed little32 = record { has_layout = record { found = refl }; bytes = _; encodes = refl }
-is_typed little64 = record { has_layout = record { found = refl }; bytes = _; encodes = refl }
-is_typed big64 = record { has_layout = record { found = refl }; bytes = _; encodes = refl }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ (locks : Sees lock_exports)
+    (logger : Sees log_exports) (listed : HasStatic 0 Plain nil) where
+  main_meets : Granted usual_permissions → Implements main [] (row_of (contract_at main_header 0))
+  main_meets granted =
+      implementing main [] (contract_at main_header 0) (known_from locks) refl refl λ g τ t _ suits.
+        do
+          let may = g.1.1
+          let fold = (limited_to may partially).fold
+          let clear : t.owes ≡ [] = suits.0
+          covered ← obtain "pre" (second _)
+          mutex ← finding_static t listed "mutex" refl
+          v ←
+              invoking τ t
+                (declares locks (
+                  lock_declared NoInvariant Nothing any_glue [] fold
+                    ⦃waits = λ p expected timed.
+                      covered (on_world (wait p expected timed)) (inr refl)⦄
+                    λ it. it))
+                mutex ⦃calm = clear⦄ [ "mutex" ] "value" refl ⊑_static clear (may_call_below fold)
+                itself
+          content ← obtain "value" itself
+          have [ "value" ] [ "value", "invariant" ] itself
+          _ ←
+              invoking {c = log_contract} _ _ (may_log logger granted) (seven, (tt, may))
+                ⦃calm = clear⦄ [] "x" refl ⊑_static suits (may_call_below fold)
+                (add_emp ⨾ mono itself (give λ o h. covered o (inl h)))
+          p ← reserving "guard" "storage" refl
+          storing "guard" refl itself
+          have [ "guard", "value" ] [ "guard" ]
+              (place_in (guarding content) p v (Guard [] NoInvariant Nothing))
+          _ ←
+              invoking τ t
+                (declares locks (
+                  unlock_declared NoInvariant Nothing any_glue [] fold
+                    ⦃wakes = λ address count. covered (on_world (wake address count)) (inr refl)⦄))
+                (p, content) ⦃calm = clear⦄ [ "guard", "invariant" ] "guard" refl ⊑_static tt
+                (may_call_below fold) itself
+          releasing "guard" "storage" refl itself
+          returning refl
+          leaving [ "x" ] refl itself
 
-elsewhere : ⦃D : Declarations⦄ (f : Callee) (s : Row) → AppDeclares f s → ¬ (f.id ≡ 760)
-elsewhere _ _ call_exits clash = omega only clash
-elsewhere _ _ _ clash = omega only clash
+  app_meets : EachMeetsItsSpec AppSpecs app.functions
+  app_meets _ _ main_spec = by_conjuncts main [] main_header (λ granted _. main_meets granted, tt)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip) (inside : InExecutable (both chip)) where
-  abbrev Suits : Row → Type (𝓁 + 1)
-  Suits = SuitsLimit no_effects (twice_at give_one_id) [ no_captures ] (int_type u8)
+-- ---- Linked
 
-  switches :
-      (f : Callable) → Suits (row_for (twice_header f).signature (contract_at (twice_header f) 0))
-  switches f =
-      let instance builtins = inside.builtins in
-      let closures = inside.sees.1.0 in
-      let tight = contract_at (twice_header quiet) 0 in
-      switching no_effects (twice_at give_one_id) [ no_captures ] (int_type u8) (bounds_of f)
-        (contract_at (twice_header f) 0) tight
-        (satisfying (bounds_of quiet) (row_of tight)
-          (declares inside.sees.1.1.1.0 (read_off (twice_spec quiet) 0 refl))
-          (drops_quietly closures, (calls_quietly closures, tt)))
-        refl
-        (subst (λ D. HasType ⦃D = D⦄ (concrete_of NoCaptures) no_captures) inside.declarations
-            (is_typed chip),
-          tt)
-        λ z.
-          forget
-          ⨾ choosing _ ((no_captures, (tt, nothing)), (refl, ⊑_static, z.suits,
-                includes_refl no_effects,
-                allows_more z.picked.1.1 nothing partial_fold partial_fold
-                  λ _ h. absurd (false≢true h)))
-              (add_emp
-                ⨾ mono (data_in NoCaptures (variant 0 []) no_captures refl)
-                    (give λ _. elim [ inl never ↦ absurd never | inr never ↦ absurd never ]))
+abbrev the_globals : Globals
+the_globals = only_statics [ (0, Plain, nil) ]
 
-  each_suits : (g : Callee) (s : Row)
-      → g.id ≡ 760
-      → AnyDeclares S.declarations
-          (with_foreign (both chip).platform (runtime (only_statics []) ∷ (both chip).crates))
-          g s
-      → Suits s
-  each_suits _ _ _ (inl h) = absurd h.lower
-  each_suits _ _ _ (inr (inl h)) = absurd h.lower
-  each_suits _ _ clash (inr (inr (inl (twice_declared _ _ _ _)))) = absurd (omega only clash)
-  each_suits g s clash (inr (inr (inr (inl it)))) =
-      absurd (not_declared _ g s it (omega only clash))
-  each_suits _ _ clash (inr (inr (inr (inr (inl (read_off log_spec _ _)))))) =
-      absurd (omega only clash)
-  each_suits _ _ _ (inr (inr (inr (inr (inr (inl (read_off (twice_spec f) zero found))))))) =
-      subst
-        (λ (o : Option Contract). Suits (
-          row_for (twice_header f).signature
-            (elim o as (λ _. Contract) [ some it ↦ it | none ↦ contract_at (twice_header f) 0 ])))
-        found (switches f)
-  each_suits _ _ _
-        (inr (inr (inr (inr (inr (inl (read_off {c = c} (twice_spec f) (suc _) found))))))) =
-      absurd (none-ne-some c found)
-  each_suits _ _ clash (inr (inr (inr (inr (inl (read_change log_spec _ _)))))) =
-      absurd (omega only clash)
-  each_suits _ _ _
-        (inr (inr (inr (inr (inr (inl (read_change {c = c} (twice_spec _) _ found))))))) =
-      absurd (none-ne-some c found)
-  each_suits g s clash (inr (inr (inr (inr (inr (inr (inl it))))))) =
-      absurd (elsewhere g s it clash)
-  each_suits _ _ _ (inr (inr (inr (inr (inr (inr (inr h))))))) = absurd h.lower
+abbrev pub locks_and_logs : (may : Builtin → Bool) → Chip → Executable
+locks_and_logs may chip =
+    with_impls lock_impls
+      (record (executable chip [ glue, mutex_crate, logging_to 2, app ] 720 (int_type u8)
+        (limited_to may partially).fold λ result. result ≡ seven) {
+          globals = the_globals;
+          permissions = usual_permissions;
+        })
 
-pub quiet_call_does_nothing : (chip : Chip) → DoesNothing give_one_id chip
-quiet_call_does_nothing chip =
-    stays_within (both chip) no_effects (twice_at give_one_id) [ no_captures ] (int_type u8)
-      (both_closures chip)
-      (record { each_spec = λ inside s. each_suits chip inside (twice_at give_one_id) s refl })
+abbrev pub logs_under_lock : Builtin → Bool
+logs_under_lock o = uses_futex o || writes_to 2 o
 
-abbrev calling : (fn_impl : ℕ) → Invocation
-calling fn_impl = Invocation.call (twice_at fn_impl) [ no_captures ] (int_type u8)
+both_covered : AreCovered LogsUnderLock logs_under_lock
+both_covered o (inl (_, is)) =
+    allows_listed logs_under_lock o (subst (λ it. logs_under_lock it ≡ true) (sym is) refl)
+both_covered o (inr is) = allows_listed logs_under_lock o (ap (λ b. b || writes_to 2 o) is)
 
--- The program makes that call.
-it_is_called :
-    let e = both little64 in
-    call_at
-      (program_for e)
-      (awake_at (program_for e) (after (program_for e) (main_call e) [ (0, at_call_of 760) ]) 0)
-    ≡ some (calling give_one_id)
-it_is_called = refl
+abbrev unlocked : Value
+unlocked = mutex_value unit_type (a_u32 0) Value.unit
 
-abbrev until_other_call : Stops
-until_other_call = [ (0, at_call_of 773), (0, at_call_of 760) ]
+evaluated : (chip : Chip) (placement : Placement (target_of chip))
+    → let program = program_for (locks_and_logs logs_under_lock chip) in
+      (can_load program placement ≡ true)
+      × (first_value program placement the_mutex ≡ some (concrete_of Plain, unlocked))
+evaluated little32 _ = (refl, refl)
+evaluated little64 _ = (refl, refl)
+evaluated big64 _ = (refl, refl)
 
--- The same is false of its other call.
-pub other_call_exits : ¬ (DoesNothing 763 little64)
-other_call_exits =
-    let e = both little64 in
-    strays_inside (program_for e) no_effects (calling 763) 0 0 (main_call e) until_other_call
-      [ (0, at_system_call) ] refl
-      (record { calls = refl; once = moves; inside = refl; heir = refl; banned = false≢true })
-  where
-    moves : (v : Value)
-        → let program = program_for (both little64) in
-          moves_on program
-            (awake_at program (after program (main_call (both little64)) until_other_call) 0)
-            v
-          ≡ true
-    moves (int ty n) =
-        by_cases (eqb_IntTy ty u8 && fits u8 n) (λ ok. rw (ok tt, ok tt) refl)
-          λ wrong. rw (wrong tt) refl
-    moves _ = refl
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (chip : Chip)
+    (inside : InExecutable (locks_and_logs logs_under_lock chip))
+    (each : FollowsEach S.mark lock_rules) where
+  abbrev e : Executable
+  e = locks_and_logs logs_under_lock chip
+
+  abbrev globals : HasGlobals
+  globals = record {
+    globals = the_globals;
+    defines = inside.ambient;
+    are_sync = alike_by lock_rules each (fstatics the_globals.statics) (search by_shape depth 60);
+  }
+
+  statics_begin : (placement : Placement (target_of chip))
+      → statics_bytes (program_for e) placement [ the_mutex ] ∗ exists setbacks_at_most
+        ⇛ all_statics ⦃G = globals⦄
+  statics_begin placement = by do
+    begin [ "statics", "_" ]
+    let locks = plain_locks inside.sees.1.0
+    have [ "statics" ] [ "static", "nothing" ] itself
+    p ← obtain "static" (
+        static_points (program_for e) placement the_mutex inside.declarations
+          (evaluated chip placement).1)
+    have [ "static" ] [ "at", "place" ] (mono itself (points_lent _ _ _))
+    have [] [ "value" ] (
+        add_emp
+        ⨾ mono (scalar_in ⦃B = inside.builtins⦄ Ty.unit Value.unit)
+            (no_invariant ⦃B = inside.builtins⦄ ⦃L = locks⦄ _ ⨾ on_right _)
+        ⨾ choosing _ (_, a_u32 0, Value.unit, refl) itself
+        ⨾ mutex_in ⦃B = inside.builtins⦄ ⦃L = locks⦄ nil NoInvariant Nothing unlocked)
+    update [ "at", "place", "value" ] [ "static" ]
+        (static_begins ⦃G = globals⦄ 0 Plain nil p unlocked)
+    finish [ "static", "nothing" ] itself
+
+  proof : ExecutableProof e
+  proof =
+      let (glues, (mutexes, (logger, (me, _)))) = inside.sees in
+      let os = is_hosted inside refl in
+      record {
+        each_crate =
+            (apart (glues & no_more) λ R S runtime glues.
+                glue_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ runtime.fn_pointers glues,
+              (mutex_linked os (chip_has_atomics inside chip refl) mutexes glues,
+              (hosted_on os has_write globals (call_as_on_linux inside "write" refl) no_more
+                log_proved,
+              (apart_with_statics (λ _ it _ _. static_entry it.statics 0 ≡ some (Plain, nil))
+                globals refl (plain_locks mutexes & logger & no_more)
+                λ R S runtime met locks logger.
+                  by_specs ⦃R = R⦄ ⦃S = S⦄ no_exports (λ _. AppSpecs) app.functions
+                    λ _.
+                      app_meets ⦃R = R⦄ ⦃S = S⦄ ⦃G = runtime.globals⦄ locks logger
+                        (record { listed = met.0 }),
+              tt))));
+        foreign = λ f s it. absurd it.lower;
+        globals = globals;
+        statics = statics_begin;
+        main = starting _ (
+            plain_main {c = contract_at main_header 0}
+              (by_permission usual_permissions (row_of (contract_at main_header 0))
+                (declares me (read_off main_spec 0 refl)) (is_granted e inside λ _ _. refl))
+              (λ _. (tt, (tt, logs_under_lock))) (λ _. refl)
+              (λ _. ((refl, tt), add_emp ⨾ mono itself (give both_covered)))
+              λ _. result_out λ result. result ≡ seven);
+      }
+
+pub is_correct : (chip : Chip) → IsAdequate (locks_and_logs logs_under_lock chip)
+is_correct chip =
+    marked_correct (locks_and_logs logs_under_lock chip) {rules = rules_with lock_impls} refl
+      (record {
+        marked = are_marked (locks_and_logs logs_under_lock chip) lock_impls (refl, refl);
+        no_clash = refl;
+        loads =
+            statics_load (program_for (locks_and_logs logs_under_lock chip))
+              λ placement. (evaluated chip placement).0;
+        may_be_silent = tt;
+        proof = λ ⦃R⦄ ⦃S⦄ inside marks.
+            proof chip inside
+              (are_followed (locks_and_logs logs_under_lock chip) lock_impls (refl, refl) marks);
+      })
+
+it_runs : HasARun (locks_and_logs logs_under_lock)
+it_runs = refl
+
+-- A twin whose limit forgets the lock.
+pub unlocking_wakes : ¬ (IsAdequate (locks_and_logs (writes_to 2) little64))
+unlocking_wakes =
+    let e = locks_and_logs (writes_to 2) little64 in
+    incorrect e (
+      strays (program_for e) (main_call e) (guarantee_for e) [ (0, at_operation uses_futex) ] 0 refl
+        false≢true)

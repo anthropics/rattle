@@ -1,130 +1,100 @@
--- Copyright (c) 2024 Florent Schaffhauser. All rights reserved.
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Florent Schaffhauser, Artie Khovanov
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Semireal rings
---
--- A semireal ring is a commutative ring (with unit) in which `- 𝟙` is *not* a sum of squares.
---
--- For instance, linearly ordered rings are semireal, because sums of squares are positive and `- 𝟙`
--- is not.
---
--- ## Main declaration
---
--- - `IsSemireal`: the predicate asserting that a commutative ring `R` is semireal.
---
--- ## References
---
--- - *An introduction to real algebra*, by T.Y. Lam. Rocky Mountain J. Math. 14(4): 767-814 (1984).
---   [lam_1984](https://doi.org/10.1216/RMJ-1984-14-4-767)
+-- # Transfer ring structures from `α` to `Shrink α`
 
-use mathlib.Algebra.CharZero.Defs.CharZero
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use ExistsAddOfLe
-from mathlib.Algebra.Ring.SumsOfSquares use IsSumSq
-use mathlib.Algebra.Ring.SumsOfSquares.IsSumSq
+from mathlib.Algebra.Group.Shrink use Shrink-has_add, Shrink-has_mul
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommSemiring, Distrib-to_add, Distrib-to_mul, IsDomain, NonAssocRing,
+    NonAssocSemiring, NonUnitalCommRing, NonUnitalCommSemiring, NonUnitalNonAssocRing,
+    NonUnitalNonAssocSemiring, NonUnitalRing, NonUnitalSemiring, Ring, Semiring, distrib_of_semiring
+from mathlib.Algebra.Ring.Equiv use ◌≃+*◌
 from mathlib.Base.Codes use ℕ_coded
-use mathlib.Data.Nat.Cast.Defs.Nat
-from mathlib.Instances.Parts.Data use add_groups, lattices, ordered_rings
-from mathlib.Prelude.Algebra use
-    AddCommGroupWithOne-to_add_group_with_one, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
-    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, CharZero, Distrib-to_mul,
-    IsDomain-to_nontrivial, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
-    IsStrictOrderedRing-is_domain, IsStrictOrderedRing-to_zero_le_one_class, Nat-add_comm_semigroup,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocRing,
-    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_assoc_semiring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Semiring, Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, add-eq-zero_iff_neg-eq, add-neg_cancel, add_comm,
-    distrib_of_semiring, le-add_of_nonneg_right, mul_zero_one_class_of_semiring, zero-le-one,
-    zero-ne-one', ℕ↑
-from mathlib.Prelude.Base use
-    Add, Coded, Enc, Mere, Mul, One, Zero, by_prf, le_of_le_of_eq, refl, suc, zero, Ω, ℕ, 𝟘, 𝟙, -◌,
-    ◌+◌, ◌↔◌, ◌≡◌, ⟪◌⟫
-from mathlib.Prelude.Basic use LinearOrder, SemilatticeInf-to_partial_order, le_antisymm
-from std.Logic use ◌≢◌
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, equiv_shrink
+from mathlib.Prelude.Base use Add, Coded, El-encodes, Mul, Π_encodes, ≡_encodes
+mod Equiv where
+  pub from mathlib.Algebra.Ring.TransferInstance.Equiv use
+      add_group_with_one, add_monoid_with_one, comm_ring, comm_semiring, is_domain, non_assoc_ring,
+      non_assoc_semiring, non_unital_comm_ring, non_unital_comm_semiring, non_unital_non_assoc_ring,
+      non_unital_non_assoc_semiring, non_unital_ring, non_unital_semiring, ring, ring_equiv,
+      semiring
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
 
--- A semireal ring is a commutative ring (with unit) in which `- 𝟙` is *not* a sum of
--- squares. We define the predicate `IsSemireal R` for structures `R` equipped with
--- a multiplication, an addition, a multiplicative unit and an additive unit.
-pub record IsSemireal {ℓ} (R : Type ℓ) ⦃addR : Add R⦄ ⦃mulR : Mul R⦄ ⦃oneR : One R⦄ ⦃zeroR : Zero R⦄
-    : Type ℓ where
-  pub one_add_ne_zero' : (s : R) → IsSumSq s → 𝟙 + s ≢ 𝟘
+pub mod Shrink where
+  -- Shrink `α` to a smaller universe preserves ring structure.
+  unfoldable pub ring_equiv {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ ⦃addα : Add α⦄ ⦃mulα : Mul α⦄
+      → Shrink {ℓ, κ} α ≃+* α
+  ring_equiv α = Equiv.ring_equiv (Equiv.symm (equiv_shrink α))
 
-abbrev pub IsSemirealᵖ {ℓ} :
-    (R : Type ℓ) ⦃addR : Add R⦄ ⦃mulR : Mul R⦄ ⦃oneR : One R⦄ ⦃zeroR : Zero R⦄ → Ω
-IsSemirealᵖ R = ⟪ IsSemireal R ⟫
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ where
+    instance abbrev pub non_unital_non_assoc_semiring :
+        ⦃sα : NonUnitalNonAssocSemiring α⦄ → NonUnitalNonAssocSemiring (Shrink {ℓ, κ} α)
+    non_unital_non_assoc_semiring =
+        Equiv.non_unital_non_assoc_semiring (Equiv.symm (equiv_shrink α))
 
-pub mod IsSemireal where
-  instance abbrev pub encodes {ℓ} :
-      {R : Type ℓ} ⦃addR : Add R⦄ ⦃mulR : Mul R⦄ ⦃oneR : One R⦄ ⦃zeroR : Zero R⦄
-      → Enc (IsSemireal R)
-  encodes = by_prf λ x _ _. x
+    instance abbrev pub non_unital_semiring :
+        ⦃sα : NonUnitalSemiring α⦄ → NonUnitalSemiring (Shrink {ℓ, κ} α)
+    non_unital_semiring = Equiv.non_unital_semiring (Equiv.symm (equiv_shrink α))
 
-  instance pub mere {ℓ} : {R : Type ℓ} ⦃addR : Add R⦄ ⦃mulR : Mul R⦄ ⦃oneR : One R⦄ ⦃zeroR : Zero R⦄
-      → Mere (IsSemireal R)
-  mere = Root.mere λ x _ _. x
+    instance abbrev pub add_monoid_with_one :
+        ⦃mα : AddMonoidWithOne α⦄ → AddMonoidWithOne (Shrink {ℓ, κ} α)
+    add_monoid_with_one = Equiv.add_monoid_with_one (Equiv.symm (equiv_shrink α))
 
-  pub mk {ℓ} :
-      {R : Type ℓ} ⦃addR : Add R⦄ ⦃mulR : Mul R⦄ ⦃oneR : One R⦄ ⦃zeroR : Zero R⦄
-      (one_add_ne_zero : (s : R) → IsSumSq s → 𝟙 + s ≢ 𝟘)
-      → IsSemireal R
-  mk one_add_ne_zero = record { one_add_ne_zero' = one_add_ne_zero }
+    instance abbrev pub add_group_with_one :
+        ⦃gα : AddGroupWithOne α⦄ → AddGroupWithOne (Shrink {ℓ, κ} α)
+    add_group_with_one = Equiv.add_group_with_one (Equiv.symm (equiv_shrink α))
 
-  pub one-add-ne-zero {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃mulR : Mul R⦄ ⦃oneR : One R⦄ ⦃zeroR : Zero R⦄
-      ⦃i : IsSemireal R⦄ {s : R} (hs : IsSumSq s)
-      → 𝟙 + s ≢ 𝟘
-  one-add-ne-zero ⦃i⦄ {s} hs = i.one_add_ne_zero' s hs
+    instance abbrev pub non_assoc_semiring :
+        ⦃sα : NonAssocSemiring α⦄ → NonAssocSemiring (Shrink {ℓ, κ} α)
+    non_assoc_semiring = Equiv.non_assoc_semiring (Equiv.symm (equiv_shrink α))
 
-  pub iff {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃mulR : Mul R⦄ ⦃oneR : One R⦄ ⦃zeroR : Zero R⦄
-      → IsSemireal R ↔ ((s : R) → IsSumSq s → 𝟙 + s ≢ 𝟘)
-  iff R = (λ i s. one-add-ne-zero ⦃i = i⦄, mk)
+    instance abbrev pub semiring : ⦃sα : Semiring α⦄ → Semiring (Shrink {ℓ, κ} α)
+    semiring = Equiv.semiring (Equiv.symm (equiv_shrink α))
 
-  -- In a semireal ring, `- 𝟙` is not a sum of squares.
-  pub not-IsSumSq-neg-one {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄ ⦃oneR : One R⦄ ⦃mulR : Mul R⦄
-      ⦃semR : IsSemireal R⦄
-      → ¬ IsSumSq {R = R} (- 𝟙)
-  not-IsSumSq-neg-one R = search (one-add-ne-zero, add-neg_cancel)
+    instance abbrev pub non_unital_comm_semiring :
+        ⦃sα : NonUnitalCommSemiring α⦄ → NonUnitalCommSemiring (Shrink {ℓ, κ} α)
+    non_unital_comm_semiring = Equiv.non_unital_comm_semiring (Equiv.symm (equiv_shrink α))
 
-  pub iff_not-IsSumSq-neg-one {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄ ⦃oneR : One R⦄ ⦃mulR : Mul R⦄
-      → IsSemireal R ↔ ¬ IsSumSq {R = R} (- 𝟙)
-  iff_not-IsSumSq-neg-one {R} = (λ i. not-IsSumSq-neg-one R ⦃semR = i⦄,
-      λ h. mk λ s hs e. h (rw (add-eq-zero_iff_neg-eq.0 e) hs))
+    instance abbrev pub comm_semiring : ⦃sα : CommSemiring α⦄ → CommSemiring (Shrink {ℓ, κ} α)
+    comm_semiring = Equiv.comm_semiring (Equiv.symm (equiv_shrink α))
 
-  pub of_not-IsSumSq-neg-one {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroup R⦄ ⦃oneR : One R⦄ ⦃mulR : Mul R⦄
-      → ¬ IsSumSq {R = R} (- 𝟙)
-      → IsSemireal R
-  of_not-IsSumSq-neg-one h = grind iff_not-IsSumSq-neg-one
+    instance abbrev pub non_unital_non_assoc_ring :
+        ⦃rα : NonUnitalNonAssocRing α⦄ → NonUnitalNonAssocRing (Shrink {ℓ, κ} α)
+    non_unital_non_assoc_ring = Equiv.non_unital_non_assoc_ring (Equiv.symm (equiv_shrink α))
 
-pub from IsSemireal use encodes as IsSemireal-encodes, mere as IsSemireal-mere
+    instance abbrev pub non_unital_ring : ⦃rα : NonUnitalRing α⦄ → NonUnitalRing (Shrink {ℓ, κ} α)
+    non_unital_ring = Equiv.non_unital_ring (Equiv.symm (equiv_shrink α))
 
--- Linearly ordered semirings with the property `a ≤ b → ∃ λ c. a + c ≡ b` (e.g. `ℕ`)
--- are semireal.
-instance pub is_semireal_of_is_strict_ordered_ring {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : LinearOrder R⦄
-    ⦃sorR : IsStrictOrderedRing R⦄ ⦃eaolR : ExistsAddOfLe R⦄
-    → IsSemireal R
-is_semireal_of_is_strict_ordered_ring R = IsSemireal.mk λ s hs amo.
-    zero-ne-one' R ⦃h = NeZero.one ⦃ntM₀ = IsDomain-to_nontrivial⦄⦄
-      (le_antisymm zero-le-one (le_of_le_of_eq (le-add_of_nonneg_right (IsSumSq.nonneg hs)) amo))
+    instance abbrev pub non_assoc_ring : ⦃rα : NonAssocRing α⦄ → NonAssocRing (Shrink {ℓ, κ} α)
+    non_assoc_ring = Equiv.non_assoc_ring (Equiv.symm (equiv_shrink α))
 
-instance pub char_zero_of_is_semireal {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃semR : IsSemireal R⦄ → CharZero R
-char_zero_of_is_semireal R = CharZero.of_inj_zero H
-  where
-    H : (n : ℕ) → ℕ↑ {R = R} n ≡ 𝟘 → n ≡ 0
-    H zero hn = refl
-    H (suc n) hn = absurd (
-        IsSemireal.one-add-ne-zero (IsSumSq.nat_cast {R = R} n)
-          (rw (← Nat.cast-one {R = R}, ← Nat.cast-add {R = R} 1 n, add_comm {G = ℕ} 1 n) hn))
+    instance abbrev pub ring : ⦃rα : Ring α⦄ → Ring (Shrink {ℓ, κ} α)
+    ring = Equiv.ring (Equiv.symm (equiv_shrink α))
+
+    instance abbrev pub non_unital_comm_ring :
+        ⦃rα : NonUnitalCommRing α⦄ → NonUnitalCommRing (Shrink {ℓ, κ} α)
+    non_unital_comm_ring = Equiv.non_unital_comm_ring (Equiv.symm (equiv_shrink α))
+
+    instance abbrev pub comm_ring : ⦃rα : CommRing α⦄ → CommRing (Shrink {ℓ, κ} α)
+    comm_ring = Equiv.comm_ring (Equiv.symm (equiv_shrink α))
+
+    instance pub is_domain : ⦃sα : Semiring α⦄ ⦃domα : IsDomain α⦄ → IsDomain (Shrink {ℓ, κ} α)
+    is_domain = search Equiv.is_domain
+
+pub from Shrink use
+    non_unital_non_assoc_semiring as Shrink-non_unital_non_assoc_semiring,
+    non_unital_semiring as Shrink-non_unital_semiring,
+    add_monoid_with_one as Shrink-add_monoid_with_one,
+    add_group_with_one as Shrink-add_group_with_one,
+    non_assoc_semiring as Shrink-non_assoc_semiring, semiring as Shrink-semiring,
+    non_unital_comm_semiring as Shrink-non_unital_comm_semiring,
+    comm_semiring as Shrink-comm_semiring,
+    non_unital_non_assoc_ring as Shrink-non_unital_non_assoc_ring,
+    non_unital_ring as Shrink-non_unital_ring, non_assoc_ring as Shrink-non_assoc_ring,
+    ring as Shrink-ring, non_unital_comm_ring as Shrink-non_unital_comm_ring,
+    comm_ring as Shrink-comm_ring, is_domain as Shrink-is_domain

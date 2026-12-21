@@ -1,30 +1,43 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- source: docs/listing.md ("Names"): between double quotes a character that cannot stand for itself is
---         written \u{H}, and "" is the empty name. Every string is a name to the kernel.
-"" : Type 1
-"" = Type 0
+-- `h a` and `h b` are not congruent, and η makes them equal all the same: at the record without
+-- fields, at a record whose one field is such a record, and under a binder at a pair of them. So a
+-- failed congruence of two neutrals decides nothing at a record type. `unread` has arguments that
+-- would take 2²⁴ steps to compare: η reads neither, and neither may the kernel. (A rule that compares
+-- the arguments first pays for that here.)
+-- (The number stands in `unread`'s type and is no definition's body: two of the gate's tests,
+-- normal_forms_recheck.rs and parallel_oracle.rs, normalize every definition of every fixture.)
 
-"a\u{22}b" : Type 1
-"a\u{22}b" = ""
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-"line\u{a}end" {"\u{5c}"} : Type ("\u{5c}" + 1)
-"line\u{a}end" = Type "\u{5c}"
+record One : Type 0 where
 
--- a binder, a label and a projection
-id : (A : Type 0) → A → A
-id = λ A "\u{0}". "\u{0}"
+record Wrap : Type 0 where
+  one : One
 
-R : Type 1
-R = {"\u{200b}" : Type 0; z : "\u{200b}"}
+t : (F : One → Type 0) (h : ℕ → One) (a b : ℕ) → F (h a) → F (h b)
+t = λ F h a b u. u
 
-w : (r : R) → r."\u{200b}"
-w = λ r. r.z
+wrapped : (F : Wrap → Type 0) (h : ℕ → Wrap) (a b : ℕ) → F (h a) → F (h b)
+wrapped = λ F h a b u. u
 
--- no binder that cannot be named answers to the empty name
-two : Type 1
-two = (x y : "") → ""
+deeper : (F : (ℕ → One × Wrap) → Type 0) (h : ℕ → ℕ → One × Wrap) (a b : ℕ) → F (h a) → F (h b)
+deeper = λ F h a b u. u
 
-refl : (A : Type 0) ("" : A) → Path A "" ""
-refl = λ A "". ⟨i⟩ ""
+double : ℕ → ℕ
+double = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
+
+pow2 : ℕ → ℕ
+pow2 = λ n. elim ℕ {0} (λ _. ℕ) (suc zero) (λ k ih. double ih) n
+
+eight : ℕ
+eight = suc (suc (suc (suc (suc (suc (suc (suc zero)))))))
+
+twentyFour : ℕ
+twentyFour = double (suc (suc (suc (suc eight))))
+
+unread : (F : Wrap → Type 0) (h : ℕ → Wrap) → F (h (pow2 twentyFour)) → F (h (suc (pow2 twentyFour)))
+unread = λ F h u. u

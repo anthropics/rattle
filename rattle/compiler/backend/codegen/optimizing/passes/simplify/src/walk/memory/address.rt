@@ -1,630 +1,804 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Folds the additions and shifts that compute an address into the addressing mode.
+//! The search for loads that would wait. A processor hands a load what a recent store wrote only
+//! where that one store holds all that the load reads. Else it waits. Nothing rests on the answer.
 
-ghost { from Rattle.machine.specs.Sizes use factor as factorOf };
-ghost { from Rattle.mid.types use Index, Inst, Operand };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS };
+ghost { from Rattle.mid_flow.specs.Flow use len_at };
+ghost { from Rattle.mid_flow.specs.Tree use InOrder };
+ghost { from Rattle.shallow.specs.Levels use Descends };
+ghost { from Rattle.simplify.specs.Bounds.Climbing use AreIn, Climbed };
 ghost {
-  from Rattle.simplify.specs.Rules.Addressing use
-    AddrLive, AddrPremise, Asked, BaseHomed, Computed, Eighth, Flowing, Folded, Homed, OffsetBy,
-    Reaches, StepRead, StepWalk, SumRead, Swapped, Turned, has_index, sum_of_bin
+  from Rattle.simplify.specs.TheConstants use
+    walk-memory-blocked-MAX_DEPTH as MAX_DEPTH, walk-memory-blocked-MAX_WAYS as MAX_WAYS,
+    walk-memory-blocked-WATCHED as WATCHED
 };
-ghost { from Rattle.simplify.specs.Walk.Known use Ordered, k_of };
-ghost {
-  from Rattle.simplify.specs.Walk.Told use
-    Aimed, Live, Readable as Readable_, Valued, WalkOk, inst_word, no_reg, out_of
-};
-ghost { from Rattle.simplify.specs.Walk.Values use ValuesOk };
-ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from Rattle.simplify.specs.Walk.Told use WalkOk };
+ghost { from Rattle.simplify.specs.Walk.Told.Seeing use Sees, comparing, depths };
+ghost { from Rattle.stack.specs.Machine use lifted };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Widths use FitsSigned as SFits, w32 };
 
-use crate::values::known;
-use crate::values::known::Known;
-use crate::walk::arith;
-use crate::walk::state::{Dest, Stage, Walk, in_reg};
-use crate::walk::tables::value_table::{Expr, Key};
-use crate::walk::tables::values::{Values, def, resolved};
-use ids::{Class, Label, STACK_WORDS};
-use machine::{Scale, Size, Width};
-use mid::{Addr, Base, BinOp, Func, Index, Inst, MAX_APART_COPY, Operand, Reg};
-use mid_flow::graph::Graph;
-use mid_flow::loops::{Loops, Within};
-use mid_func::operand::{imm, reg};
-use support::word;
+mod batches;
 
-pub fn factor(scale: Scale) -> u64
-    ensures { result ≡ factorOf scale }
-{
-    1 << (scale as u64)
-}
+use crate::analyses::Analyses;
+use crate::analyses::climb::Climb;
+use crate::blocks::{in_order, input_in};
+use crate::edit::{Written, written_by};
+use crate::link::Link;
+use crate::ssa::roles::{Role, Roles};
+use crate::walk::state::Walk;
+use crate::walk::tables::values::Values;
+use batches::{copy_waits, waiting_batch};
+use expand::parted::{ALL_BATCHES, Batches, MAX_PARTED};
+use ids::{Class, Label, Run};
+use mid::{Addr, BLOCKS, Base, Func, INSTS, Index, Inst, MAX_COPY, Operand, REGS, Reg, Term};
+use mid_func::operand::{imm, reg, same, same_addr, same_start};
+use shallow::{FixedStack, Nested};
+use stack::Step;
+use support::{run, word};
 
-fn scale_of(shift: u64) -> Scale
-    ensures { shift ≤ 3 → factorOf result ≡ 2 ^ shift }
-{
-    match shift {
-        0 => Scale::X1,
-        1 => Scale::X2,
-        2 => Scale::X4,
-        _ => Scale::X8,
-    }
-}
-
-/// How a register was computed.
+/// A function in SSA form, as far as a walk has written it, with what the walk knows of it.
 #[derive(Drop)]
-enum Sum {
-    Number { bits: u64 },
-    Offset { from: Reg, by: u64 },
-    Pair { a: Reg, b: Reg },
-    Shifted { from: Reg, by: u64 },
-    Address { addr: Addr },
-    Opaque,
+pub struct Sight<'a> {
+    pub f: &'a Func,
+    pub analyses: &'a Analyses,
+    pub roles: &'a Roles,
+    pub values: &'a Values,
+    pub walked: &'a [bool; BLOCKS],
+    /// How many registers and blocks those two tables know.
+    pub known: (usize, usize),
 }
 
-fn sum_of(out: &Func, v: &Values, r: Reg) -> Sum
-    requires { Readable_ out.now v.now × Live out.now (Operand.Reg r) }
-    ensures { SumRead out.now v.now r result }
+/// The `len` bytes from `addr` on.
+#[derive(Clone, Copy)]
+pub struct Range {
+    pub addr: Addr,
+    pub len: u32,
+}
+
+/// How much of a range the last write to it holds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// No recent write was found.
+    Unseen,
+    Part,
+    /// The same, by a loop that has ended.
+    PartByLoop,
+    Whole,
+}
+
+/// How many lines back a write counts as recent. A move counts as none and each block as one, and
+/// the ways into a join share what is left.
+const MAX_BEHIND: u32 = 64;
+
+/// The most rows of one block that are read, moves among them.
+const MAX_ROWS: u32 = 256;
+
+/// How many joins the search passes, and how many ways into each it follows.
+const MAX_JOINS: usize = 4;
+
+const MAX_WAYS: u32 = 4;
+
+/// How far two addresses are traced back to see whether they are computed alike.
+const MAX_DEPTH: usize = 5;
+
+/// The rows of a block that has been written, or none.
+fn rows_of(f: &Func, b: Label) -> Run
+    ensures { result.first + result.len ≤ INSTS }
 {
-    if let Operand::Imm { bits } = resolved(out, v, reg(r)) {
-        return Sum::Number { bits };
-    }
-    match def(out, v, reg(r)) {
-        Inst::Lea { addr, .. } => Sum::Address { addr },
-        Inst::Bin {
-            op,
-            s: Size::S64,
-            lhs: Operand::Reg { reg: a },
-            rhs,
-            ..
-        } => sum_of_bin(op, a, resolved(out, v, rhs)),
-        _ => Sum::Opaque,
+    let insts = f.blocks[b.id as usize % BLOCKS].insts;
+    if run::within(insts, INSTS) {
+        insts
+    } else {
+        run::EMPTY
     }
 }
 
-fn sum_of_bin(op: BinOp, a: Reg, rhs: Operand) -> Sum
-    ensures { result ≡ sum_of_bin op a rhs }
+impl Sight<'_> {
+    fn ways_into(&self, b: Label) -> u32
+        requires { Sees self.now }
+        ensures {
+            (result ≤ len_at self.now.analyses.now.graph b.id)
+            × (result ≤ MAX_WAYS)
+            × (0 < result → InOrder self.now.analyses.now.graph b.id)
+        }
+    {
+        if !in_order(&self.analyses.graph, b) {
+            return 0;
+        }
+        let ways = self.analyses.graph.npreds(b);
+        if ways < MAX_WAYS { ways } else { MAX_WAYS }
+    }
+
+    /// The instruction that wrote the operand, as `def` says. Rows may have moved since the walk,
+    /// and one past the last holds what another function left.
+    fn def_of(&self, x: Operand) -> Inst
+        requires { Sees self.now }
+    {
+        let Operand::Reg { reg } = x else {
+            return Inst::Nop;
+        };
+        if reg.id as usize >= REGS || reg.id as usize >= self.known.0 {
+            return Inst::Nop;
+        }
+        let Link::Row { row } = self.values.writer[reg.id as usize] else {
+            return Inst::Nop;
+        };
+        if row as usize >= self.f.ninsts {
+            return Inst::Nop;
+        }
+        let inst = self.f.insts[row as usize];
+        match written_by(&inst) {
+            Written::One { dst } if dst.id == reg.id => inst,
+            _ => Inst::Nop,
+        }
+    }
+
+    /// Whether the edge's source is written, and the edge does not close a loop.
+    fn is_way(&self, from: Label, to: Label) -> bool
+        requires {
+            Sees self.now
+            × InOrder self.now.analyses.now.graph from.id
+            × InOrder self.now.analyses.now.graph to.id
+        }
+    {
+        let at = from.id as usize;
+        at < self.known.1 && self.walked[at] && !self.analyses.dom.dominates(to, from)
+    }
+}
+
+/// Two values, and how far they may be traced back.
+#[derive(Clone, Copy)]
+pub struct Pair(Operand, Operand, usize);
+
+/// What else has to be alike, or the inputs of a phi register that may be instead.
+#[derive(Clone, Copy)]
+pub enum Rest {
+    And(Pair),
+    Or {
+        phi: Reg,
+        first: u32,
+        y: Operand,
+        depth: usize,
+    },
+}
+
+/// The bases and the indexes, which have to be alike. What both addresses lack counts as 0.
+fn starts(a: Addr, b: Addr, depth: usize) -> Option<(Pair, Pair)>
+    ensures { IfSome result λ it. (it.0.field-2 ≡ depth) × (it.1.field-2 ≡ depth) }
 {
-    match op {
-        BinOp::Add => match rhs {
-            Operand::Imm { bits } => Sum::Offset { from: a, by: bits },
-            Operand::Reg { reg: b } => Sum::Pair { a, b },
-        },
-        BinOp::Shl => match rhs {
-            Operand::Imm { bits } => Sum::Shifted {
-                from: a,
-                by: bits % 64,
-            },
-            Operand::Reg { .. } => Sum::Opaque,
-        },
-        _ => Sum::Opaque,
-    }
+    let bases = match (a.base, b.base) {
+        (Base::Area, Base::Area) => Pair(imm(0), imm(0), depth),
+        (Base::Reg { reg: x }, Base::Reg { reg: y }) => Pair(reg(x), reg(y), depth),
+        _ => return None,
+    };
+    let indexes = match (a.index, b.index) {
+        (Index::None, Index::None) => Pair(imm(0), imm(0), depth),
+        (Index::Scaled { reg: x, scale }, Index::Scaled { reg: y, scale: by }) if scale == by => {
+            Pair(reg(x), reg(y), depth)
+        }
+        _ => return None,
+    };
+    Some((bases, indexes))
 }
 
+/// Whether a way into its block, from `first` on, gives the phi register a value like `y`.
+fn takes_alike(s: &Sight, phi: Reg, first: u32, y: Operand, depth: usize) -> Step<Pair, Rest, bool>
+    requires { Sees s.now }
+    ensures { Descends depths (depth + 1) (MAX_WAYS - first) result }
+{
+    let Role::Phi { block, .. } = s.roles.of[phi.id as usize % REGS] else {
+        return Step::Done(false);
+    };
+    for nth in first..s.ways_into(block) {
+        let from = s.analyses.graph.pred(block, nth);
+        if !s.is_way(from, block) {
+            continue;
+        }
+        if let Some(input) = input_in(s.f, rows_of(s.f, from), phi) {
+            let others = Rest::Or {
+                phi,
+                first: nth + 1,
+                y,
+                depth,
+            };
+            return Step::Call(Pair(input, y, depth), others);
+        }
+    }
+    Step::Done(false)
+}
+
+/// The steps of `are_alike`.
 #[derive(Drop)]
-pub enum Step {
-    To { addr: Addr },
-    Done,
+pub struct Alike<'s, 'a>(&'s Sight<'a>);
+
+impl Nested<Pair> for Alike<'_, '_> {
+    type Frame = Rest;
+
+    type Value = bool;
+
+    ghost contract = { lifted comparing };
+
+    ghost levels = { depths };
+
+    #[inline]
+    fn start(&mut self, pair: Pair) -> Step<Pair, Rest, bool> {
+        let Pair(x, y, depth) = pair;
+        if same(x, y) {
+            return Step::Done(true);
+        }
+        if depth == 0 {
+            return Step::Done(false);
+        }
+        match (self.0.def_of(x), self.0.def_of(y)) {
+            (
+                Inst::Move {
+                    src: Operand::Reg { reg: phi },
+                    ..
+                },
+                _,
+            ) => takes_alike(self.0, phi, 0, y, depth - 1),
+            (
+                _,
+                Inst::Move {
+                    src: Operand::Reg { reg: phi },
+                    ..
+                },
+            ) => takes_alike(self.0, phi, 0, x, depth - 1),
+            (Inst::Lea { addr: a, .. }, Inst::Lea { addr: b, .. })
+            | (Inst::Load { addr: a, .. }, Inst::Load { addr: b, .. })
+                if a.disp == b.disp => {
+                match starts(a, b, depth - 1) {
+                    Some((bases, indexes)) => Step::Call(bases, Rest::And(indexes)),
+                    None => Step::Done(false),
+                }
+            }
+            (
+                Inst::Bin { op, lhs, rhs, .. },
+                Inst::Bin {
+                    op: other,
+                    lhs: left,
+                    rhs: right,
+                    ..
+                },
+            ) if op == other => {
+                Step::Call(
+                    Pair(lhs, left, depth - 1),
+                    Rest::And(Pair(rhs, right, depth - 1)),
+                )
+            }
+            _ => Step::Done(false),
+        }
+    }
+
+    #[inline]
+    fn resume(&mut self, rest: Rest, are_alike: bool) -> Step<Pair, Rest, bool> {
+        match rest {
+            Rest::And(pair) if are_alike => Step::Tail(pair),
+            Rest::Or {
+                phi,
+                first,
+                y,
+                depth,
+            } if !are_alike => takes_alike(self.0, phi, first, y, depth),
+            _ => Step::Done(are_alike),
+        }
+    }
 }
 
-/// Selection may add the length of a copy and the outgoing words below the area.
-const MAX_DISP: i64 = i32::MAX as i64 - MAX_APART_COPY as i64 - 8 * STACK_WORDS as i64;
-
-const MAX_STEPS: u32 = 12;
-
-pub fn offset_addr(base: Base, index: Index, disp: i32, by: u64) -> Step
-    ensures { OffsetBy base index disp by result }
+/// Whether the two look to hold one value: they are computed or loaded in the same way.
+fn are_alike(s: &Sight, pair: Pair) -> bool
+    requires { Sees s.now × (pair.field-2 ≤ MAX_DEPTH) }
 {
-    if !word::fits_i32(by) {
-        return Step::Done;
+    shallow::run(&mut Alike(s), pair, FixedStack::<_, MAX_DEPTH>::new())
+}
+
+/// Whether the two addresses look to differ in the displacement alone.
+fn start_alike(s: &Sight, a: Addr, b: Addr) -> bool
+    requires { Sees s.now }
+{
+    match starts(a, b, MAX_DEPTH) {
+        Some((bases, indexes)) => are_alike(s, bases) && are_alike(s, indexes),
+        None => false,
     }
-    let sum = disp as i64 + word::signed(by);
-    if sum < i32::MIN as i64 || sum > MAX_DISP {
-        return Step::Done;
+}
+
+/// The widest piece in which a copy moves the first of `left` bytes.
+pub fn piece_of(left: u32) -> u32
+    ensures { (1 ≤ result) × (result ≤ 16) × (0 < left → result ≤ left) }
+{
+    let mut piece = 16;
+    while piece > left && piece > 1 {
+        piece /= 2;
     }
-    Step::To {
-        addr: Addr {
-            base,
-            index,
-            disp: sum as i32,
+    piece
+}
+
+impl Range {
+    fn start(self) -> i64
+        ensures { SFits w32 result }
+    {
+        self.addr.disp as i64
+    }
+
+    fn end(self) -> i64 {
+        self.start() + self.len as i64
+    }
+
+    fn meets(self, other: Range) -> bool {
+        self.start() < other.end() && other.start() < self.end()
+    }
+
+    fn holds(self, other: Range) -> bool {
+        self.start() <= other.start() && other.end() <= self.end()
+    }
+
+    /// Whether one piece of a copy to this range holds the other. A long copy counts as one piece.
+    fn holds_in_a_piece(self, other: Range) -> bool {
+        if self.len > MAX_COPY {
+            return self.holds(other);
+        }
+        let mut done = 0;
+        while done < self.len {
+            let piece = piece_of(self.len - done);
+            let start = self.start() + done as i64;
+            if start <= other.start() && other.end() <= start + piece as i64 {
+                return true;
+            }
+            done += piece;
+        }
+        false
+    }
+}
+
+/// How much of the range the line writes at once.
+fn held_by(s: &Sight, inst: Inst, read: Range) -> Held
+    requires { Sees s.now }
+{
+    let written = match inst {
+        Inst::Store { w, addr, .. } => Range {
+            addr,
+            len: word::bytes(w),
+        },
+        Inst::Copy { dst, len, .. } => Range { addr: dst, len },
+        _ => return Held::Unseen,
+    };
+    if !written.meets(read) || !start_alike(s, read.addr, written.addr) {
+        Held::Unseen
+    } else if written.holds_in_a_piece(read) {
+        Held::Whole
+    } else {
+        Held::Part
+    }
+}
+
+/// How many lines a call counts as. It may be short, and stores to the frame still on their way.
+const CALL: u32 = 32;
+
+fn stores_number(inst: Inst) -> bool {
+    matches!(inst, Inst::Store { src: Operand::Imm { .. }, .. })
+}
+
+/// The last write to the range in the rows, unless the search goes on before them. Outside the
+/// frame it ends at a call. A callee is taken to write over numbers that were stored for it.
+fn last_row(s: &Sight, read: Range, insts: Run, lines: &mut u32) -> Option<Held>
+    requires { Sees s.now × (insts.first + insts.len ≤ INSTS) }
+    ensures { lines.new ≤ lines.old }
+{
+    let (mut left, in_frame) = (insts.len, matches!(read.addr.base, Base::Area));
+    let mut past_call = false;
+    while left > 0 && *lines > 0 {
+        if insts.len - left == MAX_ROWS {
+            return Some(Held::Unseen);
+        }
+        left -= 1;
+        let inst = s.f.insts[(insts.first + left) as usize];
+        match inst {
+            Inst::Nop | Inst::Move { .. } => continue,
+            Inst::Call { .. } if *lines > CALL && in_frame => {
+                (*lines, past_call) = (*lines - CALL, true);
+            }
+            Inst::Call { .. } => return Some(Held::Unseen),
+            _ => *lines -= 1,
+        }
+        let held = held_by(s, inst, read);
+        if held != Held::Unseen {
+            let is_blank = past_call && stores_number(inst);
+            return Some(if is_blank { Held::Unseen } else { held });
+        }
+    }
+    past_call.then_some(Held::Unseen)
+}
+
+/// The same in the rows, which begin block `b`, or on the way to them. At a join it adds the ways
+/// in, each with its share of the lines, if the search goes on. The load lies in `depth` loops.
+fn last_in(
+    s: &Sight,
+    read: Range,
+    b: Label,
+    insts: Run,
+    mut lines: u32,
+    depth: u8,
+    joins: &mut Climb<u32, MAX_JOINS>,
+) -> Held
+    requires {
+        Sees s.now
+        × (b.id < BLOCKS)
+        × (insts.first + insts.len ≤ INSTS)
+        × AreIn s.now.analyses.now.graph joins.old.joins
+    }
+    ensures {
+        Climbed s.now.analyses.now.graph joins.old.joins joins.old.left joins.new.joins
+          joins.new.left
+    }
+{
+    let mut at = b;
+    let mut rows = insts;
+    loop {
+        if let Some(held) = last_row(s, read, rows, &mut lines) {
+            if held == Held::Part && s.analyses.loops.depth[at.id as usize] > depth {
+                return Held::PartByLoop;
+            }
+            return held;
+        }
+        let ways = s.ways_into(at);
+        if lines == 0 || ways == 0 || (ways > 1 && !joins.may_enter()) {
+            return Held::Unseen;
+        }
+        // What was written before a loop has reached memory once the loop has run, so nothing waits.
+        if s.analyses.loops.is_head[at.id as usize] {
+            return Held::Whole;
+        }
+        lines = (lines - 1) / ways;
+        if ways > 1 {
+            joins.enter(at, ways, lines);
+            return Held::Unseen;
+        }
+        let from = s.analyses.graph.pred(at, 0);
+        if !s.is_way(from, at) {
+            return Held::Unseen;
+        }
+        at = from;
+        rows = rows_of(s.f, from);
+    }
+}
+
+/// Whether a load of the range after the rows, which begin block `b`, would wait. One way that
+/// wrote the range whole speaks for a loop that wrote it in parts, which is often the slow way or
+/// takes what is left. For less than a vector it speaks for all ways.
+pub fn waits(s: &Sight, read: Range, b: Label, insts: Run) -> bool
+    requires { Sees s.now × (b.id < BLOCKS) × (insts.first + insts.len ≤ INSTS) }
+{
+    let depth = s.analyses.loops.depth[b.id as usize];
+    let mut joins = Climb::new();
+    let mut held = last_in(s, read, b, insts, MAX_BEHIND, depth, &mut joins);
+    let (mut part, mut by_loop, mut whole) = (false, false, false);
+    loop {
+        part |= held == Held::Part;
+        by_loop |= held == Held::PartByLoop;
+        let Some(way) = joins.next(&s.analyses.graph) else {
+            return (part && (!whole || read.len >= VECTOR)) || (by_loop && !whole);
+        };
+        held = Held::Unseen;
+        if s.is_way(way.from, way.to) {
+            let rows = rows_of(s.f, way.from);
+            held = last_in(s, read, way.from, rows, way.value, depth, &mut joins);
+            whole |= held == Held::Whole;
+        }
+    }
+}
+
+/// The same where the walk stands.
+pub fn waits_now(w: &Walk, read: Range) -> bool
+    requires { WalkOk w.now }
+{
+    let s = Sight {
+        f: w.out,
+        analyses: w.analyses,
+        roles: w.roles,
+        values: &w.t.values,
+        walked: &w.t.edges.walked,
+        known: (REGS, BLOCKS),
+    };
+    let first = s.f.blocks[w.block.id as usize].insts.first as usize;
+    first <= s.f.ninsts && waits(&s, read, w.block, run::from(first, s.f.ninsts))
+}
+
+/// How many rows of a block are looked through for a read of what a copy wrote.
+const MAX_AHEAD: u32 = 24;
+
+/// A copy goes by words for such a read if it writes at most this many bytes, into the frame.
+const MAX_READ_COPY: u32 = 16;
+
+/// The bytes of a vector register.
+const VECTOR: u32 = 16;
+
+/// Whether a row before any call loads a part of the range into an integer register, or reads more
+/// than the range at once.
+fn reads(s: &Sight, to: Range, rows: Run) -> bool
+    requires { Sees s.now × (rows.first + rows.len ≤ INSTS) }
+{
+    for row in rows.first..rows.first + rows.len {
+        match s.f.insts[row as usize] {
+            Inst::Call { .. } => return false,
+            Inst::Load { w, dst, addr } => {
+                let read = Range {
+                    addr,
+                    len: word::bytes(w),
+                };
+                if to.holds(read)
+                    && (to.len < VECTOR || s.f.classes[dst.id as usize % REGS] == Class::Int)
+                    && same_start(addr, to.addr)
+                {
+                    return true;
+                }
+            }
+            Inst::Copy { src, len, .. } => {
+                let read = Range { addr: src, len };
+                if to.len < len && len <= MAX_COPY && read.holds(to) && same_start(src, to.addr) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// How many rows are looked through for the reads of a longer copy.
+const MAX_FAR_AHEAD: u32 = 64;
+
+/// Whether rows before any call load more than half of the range's words into integer registers.
+fn reads_most(s: &Sight, to: Range, rows: Run) -> bool
+    requires { Sees s.now × (rows.first + rows.len ≤ INSTS) }
+{
+    let mut read: u32 = 0;
+    for row in rows.first..rows.first + rows.len.min(MAX_FAR_AHEAD) {
+        match s.f.insts[row as usize] {
+            Inst::Call { .. } => break,
+            Inst::Load { dst, addr, .. } => {
+                let past = addr.disp as i64 - to.addr.disp as i64;
+                if 0 <= past
+                    && past < to.len as i64
+                    && s.f.classes[dst.id as usize % REGS] == Class::Int
+                    && same_start(addr, to.addr)
+                {
+                    read |= 1 << (past / 8 % 32);
+                }
+            }
+            _ => {}
+        }
+    }
+    16 * read.count_ones() > to.len
+}
+
+/// The first rows of the run, as many as `MAX_AHEAD` allows.
+fn ahead(rows: Run) -> Run
+    ensures { (result.first ≡ rows.first) × (result.len ≤ rows.len) }
+{
+    Run {
+        first: rows.first,
+        len: if rows.len < MAX_AHEAD {
+            rows.len
+        } else {
+            MAX_AHEAD
         },
     }
 }
 
-fn has_index(addr: Addr) -> bool
-    ensures { result ≡ has_index addr.index }
+/// Whether the rows `after` a copy to the range, which end block `b`, or the first rows of the next
+/// blocks read it. In words, the walk can hand the load what was stored.
+fn is_read_soon(s: &Sight, to: Range, b: Label, after: Run) -> bool
+    requires { Sees s.now × (b.id < BLOCKS) × (after.first + after.len ≤ INSTS) }
 {
-    match addr.index {
-        Index::None => false,
-        Index::Scaled { .. } => true,
+    if let Base::Reg { .. } = to.addr.base {
+        return false;
+    }
+    if to.len > MAX_READ_COPY {
+        return to.len <= MAX_EAGER && reads_most(s, to, after);
+    }
+    if reads(s, to, ahead(after)) {
+        return true;
+    }
+    if after.len >= MAX_AHEAD {
+        return false;
+    }
+    match s.f.blocks[b.id as usize].term {
+        Term::Jump { to: next } => reads(s, to, ahead(rows_of(s.f, next))),
+        Term::Branch { yes, no, .. } => {
+            reads(s, to, ahead(rows_of(s.f, yes))) || reads(s, to, ahead(rows_of(s.f, no)))
+        }
+        Term::Switch { .. } | Term::Return { .. } | Term::Stuck => false,
     }
 }
 
-fn scaled(reg: Reg, scale: Scale) -> Index
-    ensures { result ≡ Index.Scaled reg scale }
-{
-    Index::Scaled { reg, scale }
+fn copies_from(inst: Inst, from: Addr) -> bool {
+    match inst {
+        Inst::Copy { src, .. } => same_addr(src, from),
+        _ => false,
+    }
 }
 
-/// A loop invariant sum stays whole: one register holds it, where its parts would take two.
-fn fold_base(
-    out: &Func,
-    v: &Values,
-    loops: &Loops,
-    g: &Graph,
-    at: Label,
-    addr: Addr,
-    opens: bool,
-) -> Step
+/// Whether the copy in the row is a link of a chain that repeats a value's first bytes: the row
+/// before reads what it reads, or the row after does and it reads just below what it writes.
+/// `expand` makes a loop of a chain.
+fn repeats(f: &Func, rows: Run, row: usize) -> bool
     requires {
-        Readable_ out.now v.now × Asked loops.now g.now out.now v.now at × AddrLive out.now addr
+        (rows.first ≤ row) × (row < rows.first + rows.len) × (rows.first + rows.len ≤ INSTS)
     }
-    ensures { StepRead out.now v.now addr result }
 {
-    let Base::Reg { reg: base } = addr.base else {
-        return Step::Done;
+    let Inst::Copy { dst, src, len, .. } = f.insts[row] else {
+        return false;
     };
-    match sum_of(out, v, base) {
-        Sum::Offset { from, by } => {
-            return offset_addr(Base::Reg { reg: from }, addr.index, addr.disp, by);
+    let first = rows.first as usize;
+    if first < row && copies_from(f.insts[row - 1], src) {
+        return true;
+    }
+    same_start(src, dst)
+        && src.disp as i64 + len as i64 == dst.disp as i64
+        && row + 1 < first + rows.len as usize
+        && copies_from(f.insts[row + 1], src)
+}
+
+/// How many words of the frame are watched for stores.
+const WATCHED: usize = 1024;
+
+/// A copy of at most this many bytes costs little more by words than a wait would.
+const MAX_EAGER: u32 = 64;
+
+/// The word of the frame at which the address points, if it is watched.
+fn frame_word(addr: Addr) -> Option<usize>
+    ensures { IfSome result λ at. at < WATCHED }
+{
+    let (Base::Area, Index::None) = (addr.base, addr.index) else {
+        return None;
+    };
+    let at = word::unsigned(addr.disp as i64) / 8;
+    if at < WATCHED as u64 {
+        Some(at as usize)
+    } else {
+        None
+    }
+}
+
+/// Marks so many words of the frame from the address on, as far as they are watched.
+fn mark_words(stored: &mut [bool; WATCHED], addr: Addr, words: u32) {
+    if let Some(first) = frame_word(addr) {
+        for at in first..WATCHED.min(first + words as usize) {
+            stored[at] = true;
         }
-        Sum::Pair { a, b } => {
-            if !has_index(addr) && (opens || !is_invariant(loops, g, v, at, base)) {
-                return offset_addr(Base::Reg { reg: a }, scaled(b, Scale::X1), addr.disp, 0);
+    }
+}
+
+/// Marks the words of the frame to which some line stores a word or less, and those whose address
+/// is taken: a callee writes its result there.
+fn mark_stored(f: &Func, stored: &mut [bool; WATCHED])
+    requires { f.now.ninsts ≤ INSTS }
+{
+    for row in 0..f.ninsts {
+        match f.insts[row] {
+            Inst::Store { addr, .. } => mark_words(stored, addr, 1),
+            Inst::Lea { addr, .. } => mark_words(stored, addr, MAX_EAGER / 8),
+            _ => {}
+        }
+    }
+}
+
+/// Whether the copy is short, and begins at a word of the frame that is stored alone. How long ago
+/// is often out of sight, past a loop or a call that is seldom made.
+fn may_wait(stored: &[bool; WATCHED], src: Addr, len: u32, most: u32) -> bool {
+    match frame_word(src) {
+        Some(at) => len <= most && stored[at],
+        None => false,
+    }
+}
+
+/// The longest argument that is taken to be just built, word by word.
+const MAX_GIVEN: u32 = 32;
+
+/// Whether the first block copies a short value whose address the caller gave.
+fn is_given(s: &Sight, b: Label, src: Addr, len: u32) -> bool
+    requires { Sees s.now }
+{
+    let (Base::Reg { reg: given }, Index::None) = (src.base, src.index) else {
+        return false;
+    };
+    b.id == 0 && src.disp == 0 && len <= MAX_GIVEN && matches!(s.def_of(reg(given)), Inst::Nop)
+}
+
+/// How many lines after a call its last stores may still be on their way.
+const MAX_SINCE: u32 = 8;
+
+/// How many lines before a call may take the address that it is lent.
+const MAX_BEFORE: u32 = 24;
+
+/// The same as `MAX_EAGER`, just after a call that was lent the bytes.
+const MAX_FRESH: u32 = 128;
+
+/// Whether one of the last rows from `first` up to `end` takes the address.
+fn takes_address(f: &Func, first: u32, end: u32, at: Addr) -> bool
+    requires { end ≤ INSTS }
+{
+    for row in end.saturating_sub(MAX_BEFORE).max(first)..end {
+        if let Inst::Lea { addr, .. } = f.insts[row as usize]
+            && same_addr(addr, at)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// The longest copy after the rows that goes by words if it may wait.
+fn most_after(f: &Func, rows: Run, src: Addr) -> u32
+    requires { rows.first + rows.len ≤ INSTS }
+{
+    let end = rows.first + rows.len;
+    for row in end - rows.len.min(MAX_SINCE)..end {
+        if let Inst::Call { .. } = f.insts[row as usize]
+            && takes_address(f, rows.first, row, src)
+        {
+            return MAX_FRESH;
+        }
+    }
+    MAX_EAGER
+}
+
+fn mark_block(
+    s: &Sight,
+    stored: &mut [bool; WATCHED],
+    b: Label,
+    marks: &mut [Batches; INSTS],
+) -> bool
+    requires { Sees s.now × (b.id < BLOCKS) }
+{
+    let insts = rows_of(s.f, b);
+    let mut any = false;
+    for k in 0..insts.len {
+        let row = (insts.first + k) as usize;
+        if let Inst::Copy { dst, src, len, .. } = s.f.insts[row] {
+            let before = Run {
+                first: insts.first,
+                len: k,
+            };
+            let after = Run {
+                first: insts.first + k + 1,
+                len: insts.len - k - 1,
+            };
+            let is_link = repeats(s.f, insts, row);
+            let goes_whole = len <= MAX_PARTED
+                && !is_link
+                && (may_wait(stored, src, len, most_after(s.f, before, src))
+                    || is_given(s, b, src, len)
+                    || copy_waits(s, src, len, b, before)
+                    || is_read_soon(s, Range { addr: dst, len }, b, after));
+            if goes_whole {
+                marks[row] = ALL_BATCHES;
+                mark_words(stored, dst, len / 8);
+            } else if !is_link {
+                marks[row] = waiting_batch(s, src, len, b, before);
             }
-        }
-        Sum::Address { addr: inner } => {
-            let by = word::unsigned(inner.disp as i64);
-            if !has_index(inner) {
-                return offset_addr(inner.base, addr.index, addr.disp, by);
-            }
-            if !has_index(addr) && (opens || !is_invariant(loops, g, v, at, base)) {
-                return offset_addr(inner.base, inner.index, addr.disp, by);
-            }
-        }
-        Sum::Number { .. } | Sum::Shifted { .. } | Sum::Opaque => {}
-    }
-    Step::Done
-}
-
-fn fold_index(out: &Func, v: &Values, addr: Addr) -> Step
-    requires { Readable_ out.now v.now × AddrLive out.now addr }
-    ensures { StepRead out.now v.now addr result }
-{
-    let Index::Scaled { reg: index, scale } = addr.index else {
-        return Step::Done;
-    };
-    match sum_of(out, v, index) {
-        Sum::Number { bits } => {
-            return offset_addr(
-                addr.base,
-                Index::None,
-                addr.disp,
-                word::mul(bits, factor(scale)),
-            );
-        }
-        Sum::Offset { from, by } => {
-            return offset_addr(
-                addr.base,
-                scaled(from, scale),
-                addr.disp,
-                word::mul(by, factor(scale)),
-            );
-        }
-        Sum::Shifted { from, by } => {
-            if by + scale as u64 <= 3 {
-                return offset_addr(
-                    addr.base,
-                    scaled(from, scale_of(by + scale as u64)),
-                    addr.disp,
-                    0,
-                );
-            }
-        }
-        Sum::Pair { .. } | Sum::Address { .. } | Sum::Opaque => {}
-    }
-    Step::Done
-}
-
-/// The greatest scale, as a shift.
-const SCALE_BITS: u64 = 3;
-
-/// Whether the current block is in a loop, and the register is written outside the innermost one.
-fn is_invariant(loops: &Loops, g: &Graph, v: &Values, at: Label, r: Reg) -> bool
-    requires { Flowing loops.now g.now at × ValuesOk v.now × Homed g.now v.now r }
-{
-    match loops.innermost(at) {
-        Within::None => false,
-        Within::Loop { head } => !loops.contains(g, head, v.home[r.id as usize]),
-    }
-}
-
-fn base_is_invariant(loops: &Loops, g: &Graph, v: &Values, at: Label, base: Base) -> bool
-    requires { Flowing loops.now g.now at × ValuesOk v.now × BaseHomed g.now v.now base }
-{
-    match base {
-        Base::Reg { reg } => is_invariant(loops, g, v, at, reg),
-        Base::Area => true,
-    }
-}
-
-/// Rewrites `base + (a + b)` to `(base + a) + b` if the first sum is loop invariant.
-fn regroup(w: &mut Walk, addr: Addr) -> Step
-    requires { WalkOk w.old × AddrLive (out_of w.old) addr }
-    ensures { StepWalk w.old w.new addr result }
-{
-    let Index::Scaled { reg: index, scale } = addr.index else {
-        return Step::Done;
-    };
-    let Sum::Pair { a, b } = sum_of(w.out, &w.t.values, index) else {
-        return Step::Done;
-    };
-    let loops = &w.analyses.loops;
-    let g = &w.analyses.graph;
-    let a_is_fixed = is_invariant(loops, g, &w.t.values, w.block, a);
-    let b_is_fixed = is_invariant(loops, g, &w.t.values, w.block, b);
-    if a_is_fixed != b_is_fixed && base_is_invariant(loops, g, &w.t.values, w.block, addr.base) {
-        let start = Addr {
-            base: addr.base,
-            index: scaled(if a_is_fixed { a } else { b }, scale),
-            disp: 0,
-        };
-        let fixed = fold::<Never>(w, start);
-        let sum = computed(w, Dest::Fresh, fixed);
-        let base = Base::Reg {
-            reg: in_reg(w, Dest::Fresh, sum),
-        };
-        let moving = if a_is_fixed { b } else { a };
-        return offset_addr(base, scaled(moving, scale), addr.disp, 0);
-    }
-    Step::Done
-}
-
-/// Rewrites `base + (a - b)` to `(base - b) + a` if only `a` changes in the loop.
-fn regroup_difference(w: &mut Walk, addr: Addr) -> Step
-    requires { WalkOk w.old × AddrLive (out_of w.old) addr }
-    ensures { StepWalk w.old w.new addr result }
-{
-    let Index::Scaled { reg: index, scale } = addr.index else {
-        return Step::Done;
-    };
-    let Inst::Bin {
-        op: BinOp::Sub,
-        s: Size::S64,
-        lhs: Operand::Reg { reg: a },
-        rhs: Operand::Reg { reg: b },
-        ..
-    } = def(w.out, &w.t.values, reg(index))
-    else {
-        return Step::Done;
-    };
-    let loops = &w.analyses.loops;
-    let g = &w.analyses.graph;
-    if is_invariant(loops, g, &w.t.values, w.block, a)
-        || !is_invariant(loops, g, &w.t.values, w.block, b)
-        || !base_is_invariant(loops, g, &w.t.values, w.block, addr.base)
-    {
-        return Step::Done;
-    }
-    let negated = Expr::Bin {
-        op: BinOp::Sub,
-        s: Size::S64,
-        lhs: imm(0),
-        rhs: reg(b),
-    };
-    let less = w.value(Dest::Fresh, negated, known::ANY);
-    let start = Addr {
-        base: addr.base,
-        index: scaled(in_reg(w, Dest::Fresh, less), scale),
-        disp: 0,
-    };
-    let sum = computed(w, Dest::Fresh, start);
-    let base = Base::Reg {
-        reg: in_reg(w, Dest::Fresh, sum),
-    };
-    offset_addr(base, scaled(a, scale), addr.disp, 0)
-}
-
-/// Whether `fold` calls `regroup`. The sum that `regroup` takes out has only invariant parts, so
-/// folding it with `Never` loses nothing.
-trait Regroups {
-    fn regroup(w: &mut Walk, addr: Addr) -> Step
-        requires { WalkOk w.old × AddrLive (out_of w.old) addr }
-        ensures { StepWalk w.old w.new addr result };
-}
-
-struct Allowed;
-
-impl Regroups for Allowed {
-    fn regroup(w: &mut Walk, addr: Addr) -> Step {
-        regroup(w, addr)
-    }
-}
-
-struct Never;
-
-impl Regroups for Never {
-    fn regroup(_: &mut Walk, _: Addr) -> Step {
-        Step::Done
-    }
-}
-
-/// Rewrites `(base + a) + b` to `(base + b) + a` if only `a` changes in the loop.
-fn regroup_base(w: &mut Walk, addr: Addr) -> Step
-    requires { WalkOk w.old × AddrLive (out_of w.old) addr }
-    ensures { StepWalk w.old w.new addr result }
-{
-    let Index::Scaled { reg: index, scale } = addr.index else {
-        return Step::Done;
-    };
-    let Base::Reg { reg: base } = addr.base else {
-        return Step::Done;
-    };
-    let Sum::Address { addr: inner } = sum_of(w.out, &w.t.values, base) else {
-        return Step::Done;
-    };
-    let Index::Scaled {
-        reg: moving,
-        scale: by,
-    } = inner.index
-    else {
-        return Step::Done;
-    };
-    let loops = &w.analyses.loops;
-    let g = &w.analyses.graph;
-    if !is_invariant(loops, g, &w.t.values, w.block, index)
-        || is_invariant(loops, g, &w.t.values, w.block, moving)
-        || !base_is_invariant(loops, g, &w.t.values, w.block, inner.base)
-    {
-        return Step::Done;
-    }
-    let start = Addr {
-        base: inner.base,
-        index: scaled(index, scale),
-        disp: 0,
-    };
-    let sum = computed(w, Dest::Fresh, start);
-    let fixed = Base::Reg {
-        reg: in_reg(w, Dest::Fresh, sum),
-    };
-    offset_addr(
-        fixed,
-        scaled(moving, by),
-        addr.disp,
-        word::unsigned(inner.disp as i64),
-    )
-}
-
-/// Whether a word at hand was loaded from the address with its base taken apart.
-fn was_loaded(w: &Walk, at: Addr) -> bool
-    requires { WalkOk w.now × AddrLive (out_of w.now) at }
-{
-    let (Base::Reg { reg: base }, Index::None) = (at.base, at.index) else {
-        return false;
-    };
-    let a = w.analyses;
-    if !is_invariant(&a.loops, &a.graph, &w.t.values, w.block, base) {
-        return false;
-    }
-    let Inst::Lea { addr: inner, .. } = def(w.out, &w.t.values, reg(base)) else {
-        return false;
-    };
-    let key = Key::Load {
-        w: Width::W64,
-        addr: Addr {
-            disp: inner.disp.wrapping_add(at.disp),
-            ..inner
-        },
-        class: Class::Int,
-        version: w.version.nth,
-    };
-    w.t.table.find(&a.dom, &key, w.block).is_some()
-}
-
-#[inline(always)]
-fn fold_once<R: Regroups>(w: &mut Walk, at: Addr) -> Step
-    requires { WalkOk w.old × AddrLive (out_of w.old) at }
-    ensures { StepWalk w.old w.new at result }
-{
-    let opens = was_loaded(w, at);
-    let mut next = fold_base(
-        w.out,
-        &w.t.values,
-        &w.analyses.loops,
-        &w.analyses.graph,
-        w.block,
-        at,
-        opens,
-    );
-    if let Step::Done = next {
-        next = fold_index(w.out, &w.t.values, at);
-    }
-    if let Step::Done = next {
-        next = R::regroup(w, at);
-    }
-    if let Step::Done = next {
-        next = regroup_difference(w, at);
-    }
-    if let Step::Done = next {
-        next = regroup_base(w, at);
-    }
-    next
-}
-
-/// Swaps base and index if the scale is 1.
-fn swapped(addr: Addr) -> Step
-    ensures { Swapped addr result }
-{
-    let Base::Reg { reg: base } = addr.base else {
-        return Step::Done;
-    };
-    let Index::Scaled {
-        reg: index,
-        scale: Scale::X1,
-    } = addr.index
-    else {
-        return Step::Done;
-    };
-    offset_addr(
-        Base::Reg { reg: index },
-        scaled(base, Scale::X1),
-        addr.disp,
-        0,
-    )
-}
-
-/// The canonical order of a base and an unscaled index: the lower register is the base.
-fn ordered(addr: Addr) -> Addr
-    ensures { Turned addr result }
-{
-    let Base::Reg { reg: base } = addr.base else {
-        return addr;
-    };
-    let Index::Scaled {
-        reg: index,
-        scale: Scale::X1,
-    } = addr.index
-    else {
-        return addr;
-    };
-    if index.id < base.id {
-        let base_reg = Base::Reg { reg: index };
-        return Addr {
-            base: base_reg,
-            index: scaled(base, Scale::X1),
-            disp: addr.disp,
-        };
-    }
-    addr
-}
-
-#[inline(always)]
-fn fold<R: Regroups>(w: &mut Walk, addr: Addr) -> Addr
-    requires { WalkOk w.old × AddrLive (out_of w.old) addr }
-    ensures { Folded w.old w.new addr result }
-{
-    let mut at = addr;
-    for counter in 0..MAX_STEPS {
-        let mut next = fold_once::<R>(w, at);
-        if let Step::Done = next {
-            if let Step::To { addr: other } = swapped(at) {
-                next = fold_once::<R>(w, other);
-            }
-        }
-        match next {
-            Step::To { addr } => at = addr,
-            Step::Done => break,
+            any |= marks[row] != 0;
         }
     }
-    ordered(at)
+    any
 }
 
-/// Whether both are shifts of one register, `whole` by three bits more.
-fn is_eighth(out: &Func, v: &Values, whole: Reg, part: Reg) -> bool
-    requires {
-        Readable_ out.now v.now × Live out.now (Operand.Reg whole) × Live out.now (Operand.Reg part)
-    }
-    ensures { T result → Eighth out.now v.now whole part }
+/// Marks the row of each short copy that would wait, or whose bytes a load reads soon after.
+/// Returns whether it marked any.
+pub fn mark_copies(s: &Sight, marks: &mut [Batches; INSTS]) -> bool
+    requires { Sees s.now }
 {
-    let Sum::Shifted { from, by } = sum_of(out, v, whole) else {
-        return false;
-    };
-    let Sum::Shifted { from: of, by: less } = sum_of(out, v, part) else {
-        return false;
-    };
-    if from.id != of.id {
-        return false;
+    for row in 0..s.f.ninsts {
+        marks[row] = 0;
     }
-    by == less + SCALE_BITS
-}
-
-/// Takes three bits of a longer shift into the scale. What is left of it needs no copy of its
-/// operand. The steps on loops read whole shifts, so only the last walk does. A shift from outside
-/// the loop costs it nothing, and stays.
-fn rescaled(w: &mut Walk, addr: Addr) -> Step
-    requires { WalkOk w.old × AddrLive (out_of w.old) addr }
-    ensures { StepWalk w.old w.new addr result }
-{
-    let Index::Scaled {
-        reg: index,
-        scale: Scale::X1,
-    } = addr.index
-    else {
-        return Step::Done;
-    };
-    let Sum::Shifted { from, by } = sum_of(w.out, &w.t.values, index) else {
-        return Step::Done;
-    };
-    if by <= SCALE_BITS || by > 2 * SCALE_BITS {
-        return Step::Done;
+    let mut stored = [false; WATCHED];
+    mark_stored(s.f, &mut stored);
+    let mut any = false;
+    for i in 0..s.analyses.graph.norder {
+        any |= mark_block(s, &mut stored, s.analyses.graph.order[i], marks);
     }
-    let a = &w.analyses;
-    if is_invariant(&a.loops, &a.graph, &w.t.values, w.block, index) {
-        return Step::Done;
-    }
-    let less = arith::plain(
-        w,
-        Dest::Fresh,
-        BinOp::Shl,
-        Size::S64,
-        reg(from),
-        imm(by - SCALE_BITS),
-    );
-    let Operand::Reg { reg: part } = less else {
-        return Step::Done;
-    };
-    if !is_eighth(w.out, &w.t.values, index, part) {
-        return Step::Done;
-    }
-    offset_addr(addr.base, scaled(part, Scale::X8), addr.disp, 0)
-}
-
-pub fn folded(w: &mut Walk, addr: Addr) -> Addr
-    requires { WalkOk w.old × AddrLive (out_of w.old) addr }
-    ensures { Folded w.old w.new addr result }
-{
-    let at = fold::<Allowed>(w, addr);
-    if w.stage != Stage::Last {
-        return at;
-    }
-    if let Step::To { addr } = rescaled(w, at) {
-        return addr;
-    }
-    let Step::To { addr: other } = swapped(at) else {
-        return at;
-    };
-    match rescaled(w, other) {
-        Step::To { addr } => addr,
-        Step::Done => at,
-    }
-}
-
-/// An address in the area or above it is not null.
-fn reach_of(at: Addr) -> Known
-    ensures { Ordered (k_of result) × Reaches at result }
-{
-    let Base::Area = at.base else {
-        return known::ANY;
-    };
-    if has_index(at) || at.disp < 0 {
-        return known::ANY;
-    }
-    known::range(1, (1 << 63) + (1 << 31))
-}
-
-/// The folded address `at` as a value.
-fn computed(w: &mut Walk, dest: Dest, at: Addr) -> Operand
-    requires { WalkOk w.old × Aimed (out_of w.old) dest × AddrLive (out_of w.old) at }
-    ensures { Computed w.old w.new dest at result }
-{
-    match at.base {
-        Base::Reg { reg: base } if !has_index(at) && at.disp == 0 => reg(base),
-        _ => w.value(dest, Expr::Lea { addr: at }, reach_of(at)),
-    }
-}
-
-pub fn lea(w: &mut Walk, dest: Dest, addr: Addr) -> Operand
-    requires { WalkOk w.old × Aimed (out_of w.old) dest × AddrLive (out_of w.old) addr }
-    ensures { Valued w.old w.new dest (AddrPremise addr) (inst_word (Inst.Lea no_reg addr)) result }
-{
-    let at = folded(w, addr);
-    computed(w, dest, at)
+    any
 }

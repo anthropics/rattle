@@ -1,174 +1,125 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AddSubsemigroup`.
+-- What the library has under `AddUnits`.
 
-pub from mathlib.Algebra.Group.Subgroup.Even.AddSubsemigroup use coe-even, mem-even
-unfoldable pub from mathlib.Algebra.Group.Subgroup.Even.AddSubsemigroup use even
-pub from mathlib.Algebra.Group.Subgroup.Order.AddSubsemigroup use StrictMono-top_equiv
-pub from mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup use
-    closure-empty, closure-eq, closure-eq_of_le, closure-i_union, closure-le,
-    closure-singleton-le_iff_mem, closure-union, closure-univ, closure_induction,
-    closure_induction₂, closure_mono, coe-i_inf, coe-s_inf, complete_lattice, dense_induction,
-    i_sup-eq-closure, inf_set, mem-closure, mem-closure_of_mem, mem-i_inf, mem-i_sup, mem-s_inf,
-    not_mem_of_not_mem-closure, subset-closure
-unfoldable pub from mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup use closure, gi
-pub from mathlib.Algebra.Group.Subsemigroup.Defs use AddSubsemigroup
-pub from mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup use
-    Subsingleton-of_Subsingleton, add-mem, add-mem', add_mem_class, coded, coe-Set-mk, coe-bot,
-    coe-copy, coe-inf, coe-of_class, coe-top, copy-eq, ext, ext_iff, has_bot, has_min, has_top,
-    inhabited, mem-carrier, mem-carrierᵖ, mem-inf, mem-mk, mem-top, mk, mk-eq-bot, mk-eq-top,
-    mk-le-mk, nontrivial, not_mem-bot, partial_order, set_like
-unfoldable pub from mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup use copy, of_class
-pub from mathlib.Algebra.Group.Subsemigroup.Lemmas.AddSubsemigroup use
-    coe-i_sup-eq-i_union-Finset-coe-bi_sup
-pub from mathlib.Algebra.Group.Subsemigroup.Membership.AddSubsemigroup use
-    IsAddCommutative-i_sup, add-mem-sup, coe-i_sup_of_Directed, coe-s_sup_of_DirectedOn,
-    i_sup_induction, i_sup_induction', is_add_commutative_i_sup, mem-bi_sup_of_DirectedOn,
-    mem-i_sup_of_Directed, mem-i_sup_of_mem, mem-i_sup_prop, mem-s_sup_of_DirectedOn,
-    mem-s_sup_of_mem, mem-sup_left, mem-sup_right
-pub from mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup use
-    coe-op, coe-unop, equiv_op_apply_coe, equiv_op_symm_apply_coe, le-op_iff, mem-op, mem-unop,
-    op-Injective, op-bot, op-closure, op-eq-bot, op-eq-top, op-i_inf, op-i_sup, op-inf,
-    op-le-op_iff, op-le_iff, op-s_inf, op-s_sup, op-sup, op-top, op-unop, op_equiv_apply,
-    op_equiv_symm_apply, op_inj, unop-Injective, unop-bot, unop-closure, unop-eq-bot, unop-eq-top,
-    unop-i_inf, unop-i_sup, unop-inf, unop-le-unop_iff, unop-op, unop-s_inf, unop-s_sup, unop-sup,
-    unop-top, unop_inj
-unfoldable pub from mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup use
-    equiv_op, op, op_equiv, unop
-pub from mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup use
-    Monotone-comap, Monotone-map, apply_coe-mem-map, bot-prod-bot, closure-closure-coe-preimage,
-    coe-comap, coe-equiv_map_of_injective_apply, coe-map, coe-prod, coe-to_subsemigroup_apply,
-    coe-to_subsemigroup_symm_apply, comap-Injective_of_Surjective, comap-StrictMono_of_Surjective,
-    comap-Surjective_of_Injective, comap-comap, comap-equiv-eq-map_symm, comap-i_inf,
-    comap-i_inf-map_of_Injective, comap-i_sup-map_of_Injective, comap-id, comap-inf,
-    comap-inf-map_of_Injective, comap-le-comap_iff_of_Surjective, comap-map-comap,
-    comap-map-eq_of_Injective, comap-sup-map_of_Injective, comap-top, eq-top_iff', gc-map-comap,
-    le-comap-map, le-comap_of_map-le, le-prod_iff, map-Injective_of_Injective,
-    map-StrictMono_of_Injective, map-Surjective_of_Surjective, map-bot, map-comap-eq,
-    map-comap-eq_of_Surjective, map-comap-eq_self, map-comap-le, map-comap-map,
-    map-equiv-eq-comap_symm, map-equiv-top, map-i_inf, map-i_inf-comap_of_Surjective, map-i_sup,
-    map-i_sup-comap_of_Surjective, map-id, map-inf, map-inf-comap_of_Surjective,
-    map-le-map_iff_of_Injective, map-le_iff_le-comap, map-le_of_le-comap, map-map, map-sup,
-    map-sup-comap_of_Surjective, mem-comap, mem-map, mem-map-equiv, mem-map_iff_mem, mem-map_of_mem,
-    mem-prod, prod-eq-top_iff, prod-top, prod_mono, range-subtype, srange-fst, srange-snd,
-    to_subsemigroup', to_subsemigroup'-closure, to_subsemigroup-closure, top-prod, top-prod-top,
-    top_equiv-to_add_hom, top_equiv_apply, top_equiv_symm_apply_coe
-unfoldable pub from mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup use
-    comap, equiv_map_of_injective, gci_map_comap, gi_map_comap, inclusion, map, prod, prod_equiv,
-    to_subsemigroup, top_equiv
-pub from mathlib.Algebra.Ring.IsFormallyReal.AddSubsemigroup use
-    closure-mul_self, coe-sum_nonzero_sq, mem-sum_nonzero_sq
-unfoldable pub from mathlib.Algebra.Ring.IsFormallyReal.AddSubsemigroup use sum_nonzero_sq
-pub from mathlib.GroupTheory.Finiteness.AddSubsemigroup use
-    IsAddFg-iff, IsAddFg-iff_Finite, IsAddFg-top_iff, exists_Finite_of_IsAddFg, exists_of_IsAddFg,
-    is_add_fg_subtype_mem_map, is_add_fg_subtype_mem_top
-pub from mathlib.GroupTheory.Submonoid.Center.AddSubsemigroup use
-    center_congr_apply_coe, center_congr_symm_apply_coe, center_to_add_opposite_apply_coe,
-    center_to_add_opposite_symm_apply_coe
-unfoldable pub from mathlib.GroupTheory.Submonoid.Center.AddSubsemigroup use
-    center_congr, center_to_add_opposite
-pub from mathlib.GroupTheory.Subsemigroup.Center.AddSubsemigroup use
-    center-add_comm_semigroup, center-eq-top, decidable_mem_center, mem-center_iff
-unfoldable pub from mathlib.GroupTheory.Subsemigroup.Center.AddSubsemigroup use center
-pub from mathlib.GroupTheory.Subsemigroup.Centralizer.AddSubsemigroup use
-    IsAddCommutative-closure, center-le-centralizer, centralizer-eq-top_iff_subset, centralizer-le,
-    centralizer-univ, closure-le-centralizer-centralizer, coe-centralizer,
-    decidable_mem_centralizer, is_add_commutative_closure, mem-centralizer_iff
-unfoldable pub from mathlib.GroupTheory.Subsemigroup.Centralizer.AddSubsemigroup use centralizer
-pub from mathlib.GroupTheory.Subsemigroup.Lemmas.AddSubsemigroup use center-sum
-pub from mathlib.Topology.Algebra.Monoid.AddSubsemigroup use
-    IsClosed-topological_closure, coe-topological_closure, continuous_add,
-    is_add_commutative_topological_closure, le-topological_closure, separately_continuous_add,
-    top-closure-add_self_subset, topological_closure_minimal, topological_closure_mono
-unfoldable pub from mathlib.Topology.Algebra.Monoid.AddSubsemigroup use topological_closure
+pub from mathlib.Algebra.Group.Action.Units.AddUnits use
+    add_action, add_action', faithful_vadd, has_vadd, vadd-mk_apply, vadd-neg, vadd_assoc_class,
+    vadd_assoc_class', vadd_assoc_class'_left, vadd_comm_class', vadd_comm_class_left,
+    vadd_comm_class_right, vadd_def, val-vadd
+pub from mathlib.Algebra.Group.Commute.Units.AddUnits use
+    AddCommute-iff_add-neg_cancel, AddCommute-iff_add-neg_cancel_assoc,
+    AddCommute-iff_neg-add_cancel, AddCommute-iff_neg-add_cancel_assoc, nsmul-of_nsmul_eq_zero,
+    val-neg-of_nsmul_eq_zero, val-of_nsmul_eq_zero
+unfoldable pub from mathlib.Algebra.Group.Commute.Units.AddUnits use
+    left_of_add, of_nsmul, of_nsmul_eq_zero, right_of_add
+pub from mathlib.Algebra.Group.Prod.AddUnits use embed_product-Injective, embed_product_apply
+unfoldable pub from mathlib.Algebra.Group.Prod.AddUnits use embed_product
+pub from mathlib.Algebra.Group.Semiconj.Units.AddUnits use mk-AddSemiconjBy
+pub from mathlib.Algebra.Group.Units.Basic.AddUnits use
+    add-eq-zero_iff_eq-neg, add-eq-zero_iff_neg-eq, add-neg-eq-add-neg_iff, add-neg-eq-zero,
+    add-neg-eq_iff_eq-add, add-neg_cancel_right, add_left_inj, add_right_inj, can_lift,
+    eq-add-neg_iff_add-eq, eq-neg-add_iff_add-eq, eq-neg_of_add-eq-zero_left,
+    eq-neg_of_add-eq-zero_right, neg-add-eq-neg-add_iff, neg-add-eq-zero, neg-add_cancel_right,
+    neg-eq_of_add-eq-zero_left, neg-eq_of_add-eq-zero_right, neg_unique, unique, val-neg_inj
+pub from mathlib.Algebra.Group.Units.Defs use AddUnits
+pub from mathlib.Algebra.Group.Units.Defs.AddUnits use
+    AddCommute-coe-neg, AddCommute-neg-coe, IsAddUnit-AddUnits-add, IsAddUnit-add-AddUnits, add-neg,
+    add-neg_cancel_left, add-neg_of_eq, add_comm_group, add_group, add_monoid, add_zero_class,
+    coded, copy-eq, decidable_eq, eq-zero, ext, ext_iff, has_add, has_neg, has_sub, has_zero,
+    inhabited, is_add_unit, mk, mk-val, neg-add, neg-add-eq_iff_eq-add, neg-add_cancel_left,
+    neg-add_of_eq, neg-eq-val-neg, neg-mk, neg-nsmul-eq-nsmul-neg, neg-val, sub_neg_add_monoid,
+    val-Injective, val-add, val-copy, val-eq-zero, val-mk, val-mk_of_add_eq_zero, val-neg,
+    val-neg-copy, val-neg-eq-neg-val, val-nsmul-eq-nsmul-val, val-sub-eq-sub-val, val-zero, val_inj
+unfoldable pub from mathlib.Algebra.Group.Units.Defs.AddUnits use
+    add, computes, copy, mk_of_add_eq_zero, nsmul, sub
+pub from mathlib.Algebra.Group.Units.Equiv.AddUnits use
+    add_left-Bijective, add_left_apply, add_left_symm, add_right-Bijective, add_right_apply,
+    add_right_symm
+unfoldable pub from mathlib.Algebra.Group.Units.Equiv.AddUnits use add_left, add_right
+pub from mathlib.Algebra.Group.Units.Hom.AddUnits use
+    add-lift_right-neg, coe-lift_right, coe-map, coe-map-neg, coe_hom-Injective, coe_hom_apply,
+    lift_right-neg-add, map-Bijective, map-Injective, map-comp, map-id, map-mk,
+    val-zsmul-eq-zsmul-val
+unfoldable pub from mathlib.Algebra.Group.Units.Hom.AddUnits use coe_hom, lift_right, map
+pub from mathlib.Algebra.Group.Units.Opposite.AddUnits use coe-op_equiv_symm, coe-unop-op_equiv
+unfoldable pub from mathlib.Algebra.Group.Units.Opposite.AddUnits use op_equiv
+pub from mathlib.Algebra.Order.Archimedean.Basic.AddUnits use add_archimedean
+pub from mathlib.Algebra.Order.Group.Units.AddUnits use is_ordered_add_monoid
+pub from mathlib.Algebra.Order.Monoid.Units.AddUnits use
+    compare-val, has_max, has_min, has_ord, linear_order, max-val, min-val,
+    order_embedding_val_apply, partial_order, preorder, val-le-val, val-lt-val
+unfoldable pub from mathlib.Algebra.Order.Monoid.Units.AddUnits use order_embedding_val
+pub from mathlib.Algebra.Regular.Basic.AddUnits use is_add_regular
+pub from mathlib.Algebra.Regular.SMul.AddUnits use is_vadd_regular
+pub from mathlib.Algebra.Ring.Invertible.AddUnits use
+    neg-mul-eq-mul-neg, neg-mul-neg, neg-mul_left, neg-mul_right, val-mul_left, val-mul_right,
+    val-neg-mul_left, val-neg-mul_right
+unfoldable pub from mathlib.Algebra.Ring.Invertible.AddUnits use mul_left, mul_right
+pub from mathlib.GroupTheory.OrderOfElement.AddUnits use IsOfFinAddOrder-val
+pub from mathlib.Instances.Decidable.Algebra.AddUnits use decidable_eq'
+pub from mathlib.MeasureTheory.Group.Arithmetic.AddUnits use
+    measurable_const_vadd, measurable_space, measurable_vadd
+pub from mathlib.Topology.Algebra.ConstMulAction.AddUnits use continuous_const_vadd
+pub from mathlib.Topology.Algebra.Constructions.AddUnits use
+    Continuous-coe-neg, Continuous-embed_product, Continuous-iff, Continuous-map, Continuous-val,
+    IsEmbedding-embed_product, IsEmbedding-val-mk', IsInducing-embed_product, IsOpenMap-map,
+    discrete_topology, embedding-val-mk, t2_space, topological_space, topology-eq-inf
+pub from mathlib.Topology.Algebra.Group.Units.AddUnits use
+    IsClosedEmbedding-embed_product, IsEmbedding-val, compact_space, is_topological_add_group,
+    locally_compact_space, range-embed_product, weakly_locally_compact_space
+pub from mathlib.Topology.Algebra.Monoid.AddUnits use continuous_add
+pub from mathlib.Topology.Algebra.MulAction.AddUnits use continuous_vadd
+pub from mathlib.Topology.MetricSpace.IsometricSMul.AddUnits use is_isometric_vadd
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Group.Subgroup.Even.AddSubsemigroup.coe-even,
-    mathlib.Algebra.Group.Subgroup.Even.AddSubsemigroup.mem-even,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.closure-empty,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.closure-eq,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.closure-le,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.closure-univ,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.coe-i_inf,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.coe-s_inf,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.mem-i_inf,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.mem-s_inf,
-    mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.subset-closure,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.coe-Set-mk,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.coe-bot,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.coe-copy,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.coe-inf,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.coe-of_class,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.coe-top,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.mem-carrier,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.mem-carrierᵖ,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.mem-inf,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.mem-mk,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.mem-top,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.mk-eq-bot,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.mk-eq-top,
-    mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup.mk-le-mk,
-    mathlib.Algebra.Group.Subsemigroup.Membership.AddSubsemigroup.mem-i_sup_prop,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.coe-op,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.coe-unop,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.equiv_op_apply_coe,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.equiv_op_symm_apply_coe,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.mem-op,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.mem-unop,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op-bot,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op-eq-bot,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op-eq-top,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op-le-op_iff,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op-top,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op-unop,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op_equiv_apply,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op_equiv_symm_apply,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.op_inj,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.unop-bot,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.unop-eq-bot,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.unop-eq-top,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.unop-le-unop_iff,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.unop-op,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.unop-top,
-    mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup.unop_inj,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.closure-closure-coe-preimage,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.coe-comap,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.coe-equiv_map_of_injective_apply,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.coe-map,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.coe-to_subsemigroup_apply,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.coe-to_subsemigroup_symm_apply,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.comap-id,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.comap-map-comap,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.comap-top,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.map-bot,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.map-comap-map,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.map-equiv-top,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.map-id,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.mem-comap,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.mem-map,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.mem-map_iff_mem,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.range-subtype,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.srange-fst,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.srange-snd,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.top-prod-top,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.top_equiv-to_add_hom,
-    mathlib.Algebra.Group.Subsemigroup.Operations.AddSubsemigroup.top_equiv_apply,
-    mathlib.Algebra.Ring.IsFormallyReal.AddSubsemigroup.closure-mul_self,
-    mathlib.Algebra.Ring.IsFormallyReal.AddSubsemigroup.coe-sum_nonzero_sq,
-    mathlib.Algebra.Ring.IsFormallyReal.AddSubsemigroup.mem-sum_nonzero_sq,
-    mathlib.GroupTheory.Finiteness.AddSubsemigroup.IsAddFg-top_iff,
-    mathlib.GroupTheory.Submonoid.Center.AddSubsemigroup.center_congr_apply_coe,
-    mathlib.GroupTheory.Submonoid.Center.AddSubsemigroup.center_congr_symm_apply_coe,
-    mathlib.GroupTheory.Submonoid.Center.AddSubsemigroup.center_to_add_opposite_apply_coe,
-    mathlib.GroupTheory.Submonoid.Center.AddSubsemigroup.center_to_add_opposite_symm_apply_coe,
-    mathlib.GroupTheory.Subsemigroup.Center.AddSubsemigroup.center-eq-top,
-    mathlib.GroupTheory.Subsemigroup.Centralizer.AddSubsemigroup.centralizer-eq-top_iff_subset,
-    mathlib.GroupTheory.Subsemigroup.Centralizer.AddSubsemigroup.centralizer-univ,
-    mathlib.GroupTheory.Subsemigroup.Centralizer.AddSubsemigroup.coe-centralizer)
+pub ruleset simps = (mathlib.Algebra.Group.Action.Units.AddUnits.vadd-neg,
+    mathlib.Algebra.Group.Commute.Units.AddUnits.nsmul-of_nsmul_eq_zero,
+    mathlib.Algebra.Group.Commute.Units.AddUnits.val-neg-of_nsmul_eq_zero,
+    mathlib.Algebra.Group.Prod.AddUnits.embed_product_apply,
+    mathlib.Algebra.Group.Units.Basic.AddUnits.add-neg-eq-zero,
+    mathlib.Algebra.Group.Units.Basic.AddUnits.add-neg_cancel_right,
+    mathlib.Algebra.Group.Units.Basic.AddUnits.add_left_inj,
+    mathlib.Algebra.Group.Units.Basic.AddUnits.add_right_inj,
+    mathlib.Algebra.Group.Units.Basic.AddUnits.neg-add-eq-zero,
+    mathlib.Algebra.Group.Units.Basic.AddUnits.neg-add_cancel_right,
+    mathlib.Algebra.Group.Units.Basic.AddUnits.val-neg_inj,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.IsAddUnit-AddUnits-add,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.IsAddUnit-add-AddUnits,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.add-neg,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.add-neg_cancel_left,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.is_add_unit,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.mk-val,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.neg-add,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.neg-add_cancel_left,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.val-eq-zero,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.val-neg-eq-neg-val,
+    mathlib.Algebra.Group.Units.Defs.AddUnits.val-sub-eq-sub-val,
+    mathlib.Algebra.Group.Units.Equiv.AddUnits.add_left_apply,
+    mathlib.Algebra.Group.Units.Equiv.AddUnits.add_left_symm,
+    mathlib.Algebra.Group.Units.Equiv.AddUnits.add_right_apply,
+    mathlib.Algebra.Group.Units.Equiv.AddUnits.add_right_symm,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.add-lift_right-neg,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.coe-lift_right,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.coe-map,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.coe-map-neg,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.coe_hom_apply,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.lift_right-neg-add,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.map-comp,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.map-id,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.map-mk,
+    mathlib.Algebra.Group.Units.Hom.AddUnits.val-zsmul-eq-zsmul-val,
+    mathlib.Algebra.Group.Units.Opposite.AddUnits.coe-op_equiv_symm,
+    mathlib.Algebra.Group.Units.Opposite.AddUnits.coe-unop-op_equiv,
+    mathlib.Algebra.Order.Monoid.Units.AddUnits.max-val,
+    mathlib.Algebra.Order.Monoid.Units.AddUnits.min-val,
+    mathlib.Algebra.Order.Monoid.Units.AddUnits.order_embedding_val_apply,
+    mathlib.Algebra.Order.Monoid.Units.AddUnits.val-le-val,
+    mathlib.Algebra.Order.Monoid.Units.AddUnits.val-lt-val,
+    mathlib.Algebra.Ring.Invertible.AddUnits.val-mul_left,
+    mathlib.Algebra.Ring.Invertible.AddUnits.val-mul_right,
+    mathlib.Algebra.Ring.Invertible.AddUnits.val-neg-mul_left,
+    mathlib.Algebra.Ring.Invertible.AddUnits.val-neg-mul_right)
 
-pub ruleset gcongr = (mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.closure_mono,
-    mathlib.Topology.Algebra.Monoid.AddSubsemigroup.topological_closure_mono)
-
-pub ruleset grw_rules = (mathlib.Algebra.Group.Subsemigroup.Basic.AddSubsemigroup.closure_mono,
-    mathlib.Topology.Algebra.Monoid.AddSubsemigroup.topological_closure_mono)
+pub ruleset fun_prop = (mathlib.Topology.Algebra.Constructions.AddUnits.Continuous-coe-neg,
+    mathlib.Topology.Algebra.Constructions.AddUnits.Continuous-val)

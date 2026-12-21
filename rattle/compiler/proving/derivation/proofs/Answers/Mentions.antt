@@ -2,76 +2,65 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Mentions {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Names {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Taken
+pub mod Subjects
+pub mod Statements
+pub mod Loops
+pub mod Arms
 from Prim.Native.Nat use ◌-◌
-from Rattle.body.specs.Reading use read
+from Rattle.body.specs.Ranges use points_of
 use Rattle.derivation.crate.needs {𝓁} as goal
+from Rattle.derivation.specs.Handles.Reader use body_in
+from Rattle.derivation.specs.Handles.Steps use HasStep, IsStep
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use common_steps
+from Rattle.walk.specs.Lemmas.Walks use at_next
+from RattleLemmas.Proofs.Quantifiers use All-push
+from RattleLemmas.Proofs.Rules use bounds, common_steps
+from native.List use length
 from std.List use ◌∷◌
-from std.Path use ◌≡◌
+from std.Path use ap, refl, ◌≡◌
 
-pub mentions-mentioned_at-loop-mention-preserved :
-    goal.mentions-mentioned_at-loop-mention-preserved-goal
-mentions-mentioned_at-loop-mention-preserved known =
-    let mention-loop = known.loop-mention.invariant in
-    let mention-steps : known.loop-mention.mention-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
+pub names-impl-Namer-borrow_name-root-lender-requires :
+    goal.names-impl-Namer-borrow_name-root-lender-requires-goal
+names-impl-Namer-borrow_name-root-lender-requires known = grind (
+    rw known.in_ok-place_in.is at
+      (known.place_in.ensures.value (body_in known.args.source.now) grind))
+
+pub names-impl-Namer-loop_name-loop-known-init :
+    goal.names-impl-Namer-loop_name-loop-known-init-goal
+names-impl-Namer-loop_name-loop-known-init known = search bounds
+
+pub names-impl-Namer-loop_name-loop-known-preserved :
+    goal.names-impl-Namer-loop_name-loop-known-preserved-goal
+names-impl-Namer-loop_name-loop-known-preserved known = grind (usual, common_steps)
+
+pub names-impl-Namer-named-name-name-requires-clause-point :
+    goal.names-impl-Namer-named-name-name-requires-clause-point-goal
+unfolding IsStep
+names-impl-Namer-named-name-name-requires-clause-point known = known.requires.step.0
+
+pub names-impl-Namer-named-name-name-requires-clause-rule :
+    goal.names-impl-Namer-named-name-name-requires-clause-rule-goal
+unfolding IsStep
+names-impl-Namer-named-name-name-requires-clause-rule known = known.requires.step.1
+
+pub names-impl-Namer-named-returns-clause-step :
+    goal.names-impl-Namer-named-returns-clause-step-goal
+unfolding IsStep
+names-impl-Namer-named-returns-clause-step known = known.requires.step
+
+pub names-name_steps-loop-step-preserved : goal.names-name_steps-loop-step-preserved-goal
+names-name_steps-loop-step-preserved known =
+    let step-steps : known.loop-step.step-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step mention-loop mention-steps grind_qf
-
-pub mentions-push-returns : goal.mentions-push-returns-goal
-mentions-push-returns known = grind (usual, common_steps)
-
-pub mentions-push_mentions-push-in-Await-2-requires :
-    goal.mentions-push_mentions-push-in-Await-2-requires-goal
-mentions-push_mentions-push-in-Await-2-requires known =
-    let variable-same : known.into_iter.result ≡ known.variables.result.now = grind_qf in
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let variable-item =
-      loops.counted_item variable-loop variable-same variable-steps known.in-Some.field-0.now in
-    grind usual
-
-pub mentions-push_mentions-loop-variable-preserved :
-    goal.mentions-push_mentions-loop-variable-preserved-goal
-mentions-push_mentions-loop-variable-preserved known =
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step variable-loop variable-steps grind_qf
-
-pub mentions-push_operands-push_operand-requires :
-    goal.mentions-push_operands-push_operand-requires-goal
-mentions-push_operands-push_operand-requires known =
-    let operand-same : known.into_iter.result ≡ known.args.operands.now = grind_qf in
-    let operand-loop = known.loop-operand.invariant in
-    let operand-steps : known.loop-operand.operand-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let operand-item =
-      loops.counted_item operand-loop operand-same operand-steps known.in-Some.field-0.now in
-    grind usual
-
-pub mentions-push_operands-loop-operand-preserved :
-    goal.mentions-push_operands-loop-operand-preserved-goal
-mentions-push_operands-loop-operand-preserved known =
-    let operand-loop = known.loop-operand.invariant in
-    let operand-steps : known.loop-operand.operand-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step operand-loop operand-steps grind_qf
-
-pub mentions-push_value-push_place-requires : goal.mentions-push_value-push_place-requires-goal
-mentions-push_value-push_place-requires known = grind (
-    rw known.in-Some.is at (known.place_in.ensures.value (read known.args.function) known.requires))
-
-pub mentions-push_value-push_operand-in-Some-requires :
-    goal.mentions-push_value-push_operand-in-Some-requires-goal
-mentions-push_value-push_operand-in-Some-requires known = grind (
-    rw known.in-Some-2.is at
-      (known.first_operand.ensures.value (read known.args.function) known.requires))
+    let IsStep =
+      HasStep (points_of (body_in known.args.source.now)) known.args.derivation.old.paths in
+    let (_, so_far, left, room) = known.loop-step.invariant in
+    bridge.but known.len.result (
+      simp known.len.ensures.value ((known.named.ensures.namer,
+          rw known.push.ensures.value (All-push IsStep _ _ so_far known.named.ensures.step),
+          (at_next IsStep _ _ _ step-steps left).1,
+          omega only (room, known.named.ensures.taken, ap length step-steps)),
+        refl))

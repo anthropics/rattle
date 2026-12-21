@@ -2,27 +2,14 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
-from Rattle.promised.crate.given use exchange-given, receive-given, receive_locked-given
-from std.Bool use cond
-from std.Option use some
-from std.Path use ◌≡◌
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.promised.crate.needs as needs
+from RattleChecker.Proofs.Locking.Paying use accounts, may_take
 
-abbrev pub receive {𝓁} : (generics : _) → receive-given {𝓁, _} generics
-receive _ = record {
-  loop-is_set = λ now. now.waiter.level ≡ now.args.waiter.level;
-  loop-is_set-measure = λ now. cond now.waiter.has_waited 0 1;
-}
+pub ruleset default_tactic = (auto, accounts)
 
-abbrev pub receive_locked {𝓁} : (generics : _) → receive_locked-given {𝓁, _} generics
-receive_locked _ = record {
-  loop-waiter = λ now. now.waiter.level ≡ 1;
-  loop-waiter-measure = λ now. cond now.waiter.has_waited 0 1;
-}
-
-abbrev pub exchange {𝓁} :
-    (generics : _) → exchange-given {𝓁} generics
-exchange _ = record {
-  with_level-brand-ghosts = record { level = 1 };
-  with_level-slot-ghosts = record { level = some 0 };
-}
+pub exchange-closure-1-FnOnce-call_once-lock-guard-ends {𝓁} :
+    needs.exchange-closure-1-FnOnce-call_once-lock-guard-ends-goal {𝓁}
+exchange-closure-1-FnOnce-call_once-lock-guard-ends _ known _ =
+    may_take {𝓁, _} 0 known.account grind grind

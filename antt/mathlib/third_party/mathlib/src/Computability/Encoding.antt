@@ -1,461 +1,643 @@
--- Copyright (c) 2020 Pim Spelier, Daan van Gent. All rights reserved.
+-- Copyright (c) 2021 Fox Thomson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Pim Spelier, Daan van Gent
+-- Authors: Fox Thomson, Yaël Dillies, Anthony DeRossi
 -- Modified by Anthropic, 2026-12-13
 --
--- # Encodings
+-- # Epsilon Nondeterministic Finite Automata
 --
--- This file contains the definition of an encoding, a map from a type to
--- strings in an alphabet, used in defining computability by Turing machines.
--- It also contains several examples:
---
--- ## Examples
---
--- - `encoding_nat_bool`  : a binary encoding of `ℕ` in a simple alphabet.
--- - `encoding_nat_Γ'`    : a binary encoding of `ℕ` in the alphabet used for TM's.
--- - `unary_encoding_nat` : a unary encoding of `ℕ`
--- - `encoding_bool_bool` : an encoding of `Bool`.
--- - `encoding_list`     : an encoding of `List α` in the alphabet `α`.
--- - `encoding_prod`     : an encoding of `α × β` from encodings of `α` and `β`.
+-- This file contains the definition of an epsilon Nondeterministic Finite Automaton (`EpsilonNfa`),
+-- a state machine which determines whether a string (implemented as a list over an arbitrary
+-- alphabet) is in a regular set by evaluating the string over every possible path, also having
+-- access to ε-transitions, which can be followed without reading a character.
+-- Since this definition allows for automata with infinite states, a `Fintype` instance must be
+-- supplied for true `EpsilonNfa`'s.
 
-from mathlib.Base.Codes.Inductive use ind_nil, ind_tag, leaf, leaf_inj, tags_apart, untag
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Core.Data.Function.HasLeftInverse
-use mathlib.Core.Prelude.Bool
-use mathlib.Core.Prelude.PUnit
-use mathlib.Data.Fintype.OfMap.Fintype
-from mathlib.Data.Fintype.Sum use Sum-fintype
-from mathlib.Data.List.Monad use List-alternative_monad
-from mathlib.Data.Num.Basic use
-    Num, Num-coded, Num-has_add, Num-has_one, PosNum, PosNum-coded, cast_num, cast_pos_num
-from mathlib.Data.Num.Lemmas use Num-add_monoid_with_one
-use mathlib.Data.Num.Lemmas.Num
-use mathlib.Data.Num.Lemmas.PosNum
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Equiv.List use List-countable
-from mathlib.Prelude.Algebra use
-    AddMonoidWithOne-to_nat_cast, MulZeroClass-to_zero, Nat-has_add, Nat-has_one,
-    Nat-mul_zero_class, ℕ↑
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_le as Nat-has_le
+from mathlib.Algebra.Order.Kleene use ◌⋆
+use mathlib.Computability as Up
+from mathlib.Computability.Language use
+    Language, Language-complete_atomic_boolean_algebra, Language-has_membership, Language-has_mul,
+    Language-has_singleton, Language-k_star
+from mathlib.Computability.Nfa use Nfa
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Fintype.Powerset use Set-fintype
+from mathlib.Instances.Parts.Data use basics, complete_lattices, sets
 from mathlib.Prelude.Base use
-    Bool, Coded, List, Option, Prf, V⁰, ap, codes, dec, false, in_all, in_eq, in_ex, in_refl,
-    out_eq, refl, some, suc, sym, true, zero, ℕ, ◌++◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Coded, El, List, Mere, One, Option, Zero, ap, codes, dec, enc, fun_ext, in_and, in_ex, in_left,
+    in_refl, in_right, in_true, no_confusion_of_nat, none, obtain, obtain₂, obtain₃, or_elim,
+    out_eq, out_ex, out_false, prf, refl, some, subst, suc, sym, unbox, zero, Ω, ℕ, ∃, ∃ᵖ, ∃₃, ∃₃ᵖ,
+    ∅, ∥∥₁_congr, ⊤ᵖ, ⊥ᵖ, 𝟘, 𝟙, ◌*◌, ◌++◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟪◌⟫, ｛◌｝
 from mathlib.Prelude.Basic use
-    Bool-decidable_eq, Bool-fintype, Bool-inhabited, Countable, Decidable, DecidableEq, Fintype,
-    HasLeftInverseᵖ, Inhabited, Injective, LeftInverse, List-decidable_eq_nil, List-has_append,
-    PUnit-fintype, Unit', default, id, ite-eq_right, some-at, if◌then◌else◌, pure⟨◌⟩, （◌，◌）
-from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
-from mathlib.SetTheory.Cardinal.Order use Cardinal-has_le
-from std.Equiv use ◌≃◌
+    ConditionallyCompletePartialOrderSup-to_partial_order, Fintype, Inhabited, List-has_append, Set,
+    i_sup, le_antisymm, set_of, subset_rfl, ⋃∈, ◌⊆◌, ｛◌｝ˢ
 from std.List use [], ◌∷◌
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use mk-le-aleph0
-  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift
-  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-mk-le'
-mod DecidableEq where
-  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
-mod Injective where
-  pub from mathlib.Basic.Countable.Defs.Injective use countable
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use append-nil, filter_map
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      cons-ne-nil, filter_map-append, filter_map-map, filter_map-some, map-id-fun', map-map
-  pub from mathlib.Core.Prelude.List use coded, length, map
-  pub from mathlib.Data.List.Basic.List use filter_map-none
-  pub from mathlib.Data.List.Monad.List use alternative_monad
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Core.Data.List.Basic.List use concat-eq-append, foldl-cons, foldl-nil, replicate
+  pub from mathlib.Core.Data.List.Impl.List use reduce_option
+  pub from mathlib.Core.Data.List.Lemmas.List use foldl-append
+  pub from mathlib.Core.Prelude.List use length
+  pub from mathlib.Data.List.Basic.List use replicate-add
+  pub from mathlib.Data.List.Induction.List use reverse_rec_on
+  pub from mathlib.Data.List.ReduceOption.List use
+      reduce_option-append, reduce_option-cons_of_some, reduce_option-eq-concat_iff,
+      reduce_option-eq-nil_iff, reduce_option-replicate-none
+  unfoldable pub from mathlib.Core.Prelude.List use ctor_idx, foldl
+pub mod Nfa where
+  pub from mathlib.Computability.Nfa.Nfa use pumping_lemma
+  unfoldable pub from mathlib.Computability.Nfa.Nfa use accepts, eval, eval_from, step_set
 mod Option where
   pub from mathlib.Core.Prelude.Option use coded
-  pub from mathlib.Data.Option.Basic.Option use some-Injective
-  pub from mathlib.Data.Option.NAry.Option use map₂, map₂-coe_right
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use get_left?, get_right?
+  unfoldable pub from mathlib.Data.Option.Basic.Option use cases_on'
+mod Prf where
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
+  pub from mathlib.Base.Mere.Prf use «open»
+  pub from mathlib.Base.Prop.Prf use map
 
-mod Root where
-  pub mod Id where
-    pub from mathlib.Base.Codes.Inductive.Id use cong
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use
+      eq-univ_of_univ-subset, mem-empty_iff_false, subset-empty_iff
+  pub from mathlib.Data.Set.Defs.Set use coded, univ
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton, mem-singleton_iff
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-empty, i_union-false, mem-i_union₂
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, singleton
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
 
-  pub mod Unit where
-    pub from mathlib.Core.Prelude.Unit use unit
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
--- An encoding of a type in a certain alphabet, together with a decoding.
-pub record Encoding {ℓ κ} (α : Type ℓ) (Γ : Type κ) : Type (ℓ ⊔ κ) where
-  -- The encoding function
-  pub encode : α → List Γ
-  -- The decoding function
-  pub decode : List Γ → Option α
-  -- Decoding and encoding are inverses of each other.
-  pub decode_encode' : (x : α) → decode (encode x) ≐ some x
+-- An `EpsilonNfa` is a set of states (`σ`), a transition function from state to state labeled by
+-- the alphabet (`step`), a starting state (`start`) and a set of acceptance states (`accept`).
+-- Note the transition function sends a state to a `Set` of states and can make ε-transitions by
+-- inputting `none`.
+-- Since this definition allows for Automata with infinite states, a `Fintype` instance must be
+-- supplied for true `EpsilonNfa`'s.
+pub record EpsilonNfa {ℓ κ} (α : Type ℓ) (σ : Type κ) : Type (ℓ ⊔ κ) where
+  -- Transition function. The automaton is rendered non-deterministic by this transition function
+  -- returning `Set σ` (rather than `σ`), and ε-transitions are made possible by taking `Option α`
+  -- (rather than `α`).
+  pub step : σ → Option α → Set σ
+  -- Starting states.
+  pub start : Set σ
+  -- Set of acceptance states.
+  pub accept : Set σ
 
-pub mod Encoding where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ where
-    instance pub coded : Coded (Encoding α Γ)
-    coded = hlevel (codes, List.coded, Option.coded)
+pub mod EpsilonNfa where
+  instance pub coded {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ → Coded (EpsilonNfa α σ)
+  coded = hlevel (codes, Set.coded, Option.coded)
 
-    pub decode-encode : (e : Encoding α Γ) (x : α) → e.decode (e.encode x) ≡ some x
-    decode-encode e x = out_eq (e.decode_encode' x)
+  pub mod MemEpsilonClosure where
+    pub data MemEpsilonClosureᴰ {ℓ κ} {α : Type ℓ} {σ : Type κ} (M : EpsilonNfa α σ) (S : Set σ)
+        : σ → Type κ where
+      baseᴰ : (s : σ) → s ∈ S → MemEpsilonClosureᴰ M S s
+      stepᴰ : (s t : σ) → t ∈ M.step s none → MemEpsilonClosureᴰ M S s → MemEpsilonClosureᴰ M S t
 
-    pub encode-Injective : (e : Encoding α Γ) → Injective e.encode
-    encode-Injective e = Injective.fold λ a b h.
-        Injective.unfold (Option.some-Injective α) a b
-          (sym (decode-encode e a) ∙ ap e.decode h ∙ decode-encode e b)
+  pub from MemEpsilonClosure use MemEpsilonClosureᴰ
 
-pub from Encoding use coded as Encoding-coded
+  mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+    unfoldable pub MemEpsilonClosureᵖ : (M : EpsilonNfa α σ) (S : Set σ) → σ → Ω
+    MemEpsilonClosureᵖ M S a = ⟪ MemEpsilonClosureᴰ M S a ⟫
 
--- A standard Turing machine alphabet, consisting of blank,bit0,bit1,bra,ket,comma.
-pub data Γ' : Type 0 where
-  blank : Γ'
-  bit : Bool → Γ'
-  bra : Γ'
-  ket : Γ'
-  comma : Γ'
+  pub mod MemEpsilonClosure where
+    mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+      pub close : {M : EpsilonNfa α σ} {S : Set σ} {a : σ}
+          → MemEpsilonClosureᴰ M S a
+          → El (MemEpsilonClosureᵖ M S a)
+      unfolding MemEpsilonClosureᵖ
+      close = prf
 
-abbrev pub Γ'-code : Γ' → V⁰ {0}
-Γ'-code Γ'.blank = ind_tag 0 ind_nil
-Γ'-code (Γ'.bit b) = ind_tag 1 (leaf b)
-Γ'-code Γ'.bra = ind_tag 2 ind_nil
-Γ'-code Γ'.ket = ind_tag 3 ind_nil
-Γ'-code Γ'.comma = ind_tag 4 ind_nil
+      pub «open» {κ'} :
+          {M : EpsilonNfa α σ} {S : Set σ} {a : σ} {Goal : Type κ'} ⦃mGoal : Mere Goal⦄
+          → El (MemEpsilonClosureᵖ M S a)
+          → (MemEpsilonClosureᴰ M S a → Goal)
+          → Goal
+      unfolding MemEpsilonClosureᵖ
+      «open» = Prf.open
 
-abbrev pub Γ'-code_inj : (x y : Γ') → Prf (Γ'-code x ≡ Γ'-code y) → Id {0} Γ' x y
-Γ'-code_inj Γ'.blank Γ'.blank _ = Id.refl
-Γ'-code_inj (Γ'.bit _) (Γ'.bit _) p = Root.Id.cong Γ'.bit (leaf_inj (untag p))
-Γ'-code_inj Γ'.bra Γ'.bra _ = Id.refl
-Γ'-code_inj Γ'.ket Γ'.ket _ = Id.refl
-Γ'-code_inj Γ'.comma Γ'.comma _ = Id.refl
-Γ'-code_inj _ _ p = tags_apart p tt
+  mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+    -- Membership in the ε-closure of a set, namely reachability by taking a finite string of
+    -- ε-transitions from an element of the set.
+    abbrev pub MemEpsilonClosure : (M : EpsilonNfa α σ) (S : Set σ) → σ → Type 0
+    MemEpsilonClosure M S a = El (MemEpsilonClosureᵖ M S a)
 
-instance abbrev pub Γ'-coded : Coded Γ'
-Γ'-coded = record { code = Γ'-code; inj = Γ'-code_inj }
+  pub mod MemEpsilonClosure where
+    mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+      pub base : {M : EpsilonNfa α σ} {S : Set σ} (s : σ) → s ∈ S → MemEpsilonClosure M S s
+      unfolding MemEpsilonClosureᵖ
+      base s h = prf (baseᴰ s h)
 
-abbrev pub Γ'-fintype-cases {ℓ} :
-    (motive : Γ' → Type ℓ) (x : Γ') (h₁ : Unit {0} → motive Γ'.blank)
-    (h₂ : (a : Bool) → motive (Γ'.bit a)) (h₃ : Unit {0} → motive Γ'.bra)
-    (h₄ : Unit {0} → motive Γ'.ket) (h₅ : Unit {0} → motive Γ'.comma)
-    → motive x
-Γ'-fintype-cases motive x h₁ h₂ h₃ h₄ h₅ = elim x as motive [
-  | Γ'.blank ↦ h₁ tt
-  | Γ'.bit b ↦ h₂ b
-  | Γ'.bra ↦ h₃ tt
-  | Γ'.ket ↦ h₄ tt
-  | Γ'.comma ↦ h₅ tt
-]
+      pub step : {M : EpsilonNfa α σ} {S : Set σ} (s t : σ)
+          → t ∈ M.step s none
+          → MemEpsilonClosure M S s
+          → MemEpsilonClosure M S t
+      unfolding MemEpsilonClosureᵖ
+      step s t h₁ h₂ = Prf.map (stepᴰ s t h₁) h₂
 
-abbrev pub Γ'-fintype-cases_sum {ℓ} :
-    (motive : Unit {0} ⊎ Bool ⊎ Unit {0} ⊎ Unit {0} ⊎ Unit {0} → Type ℓ)
-    (x : Unit {0} ⊎ Bool ⊎ Unit {0} ⊎ Unit {0} ⊎ Unit {0})
-    (h₁ : Unit {0} → motive (Sum.inl PUnit.unit)) (h₂ : (a : Bool) → motive (Sum.inr (Sum.inl a)))
-    (h₃ : Unit {0} → motive (Sum.inr (Sum.inr (Sum.inl PUnit.unit))))
-    (h₄ : Unit {0} → motive (Sum.inr (Sum.inr (Sum.inr (Sum.inl PUnit.unit)))))
-    (h₅ : Unit {0} → motive (Sum.inr (Sum.inr (Sum.inr (Sum.inr PUnit.unit)))))
-    → motive x
-Γ'-fintype-cases_sum motive x h₁ h₂ h₃ h₄ h₅ = elim x as motive [
-  | Sum.inl _ ↦ h₁ tt
-  | Sum.inr val ↦ elim val as (λ x. motive (Sum.inr x)) [
-    | Sum.inl val ↦ h₂ val
-    | Sum.inr val ↦ elim val as (λ x. motive (Sum.inr (Sum.inr x))) [
-      | Sum.inl _ ↦ h₃ tt
-      | Sum.inr val ↦ elim val as (λ x. motive (Sum.inr (Sum.inr (Sum.inr x)))) [
-        | Sum.inl _ ↦ h₄ tt
-        | Sum.inr _ ↦ h₅ tt
-      ]
-    ]
-  ]
-]
+  mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+    -- The `EpsilonNfa.ε_closure` of a set is the set of states which can be reached by taking a
+    -- finite string of ε-transitions from an element of the set.
+    unfoldable pub ε_closure : (M : EpsilonNfa α σ) (S : Set σ) → Set σ
+    ε_closure M S = set_of λ s. MemEpsilonClosureᵖ M S s
 
-pub Γ'-fintype-left_inverse :
-    LeftInverse
-      (λ (x : Γ'). elim x as (λ _. Unit {0} ⊎ Bool ⊎ Unit {0} ⊎ Unit {0} ⊎ Unit {0}) [
-        | Γ'.blank ↦ Sum.inl tt
-        | Γ'.bit a ↦ Sum.inr (Sum.inl a)
-        | Γ'.bra ↦ Sum.inr (Sum.inr (Sum.inl tt))
-        | Γ'.ket ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inl tt)))
-        | Γ'.comma ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inr tt)))
-      ])
-      λ x. elim x as (λ _. Γ') [
-        | Sum.inl _ ↦ Γ'.blank
-        | Sum.inr val ↦ elim val [
-          | Sum.inl a ↦ Γ'.bit a
-          | Sum.inr val ↦ elim val [
-            | Sum.inl _ ↦ Γ'.bra
-            | Sum.inr val ↦ elim val [ Sum.inl _ ↦ Γ'.ket | Sum.inr _ ↦ Γ'.comma ]
-          ]
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : EpsilonNfa α σ) where
+    pub subset-ε_closure : (S : Set σ) → S ⊆ ε_closure M S
+    unfolding Set Set.Subsetᵖ ε_closure ◌∈ᵖ◌ ◌≤ᵖ◌
+    subset-ε_closure S =
+        dec (Set.Subset.fold λ x hx. enc (MemEpsilonClosure.base {M = M} {S = S} x hx))
+
+    pub mem-ε_closure_of_mem-step :
+        {S : Set σ} {s t : σ} (hts : t ∈ M.step s none) (hs : s ∈ ε_closure M S) → t ∈ ε_closure M S
+    unfolding Set ε_closure ◌∈ᵖ◌
+    mem-ε_closure_of_mem-step {S} {s} {t} hts hs =
+        enc (MemEpsilonClosure.step {M = M} {S = S} s t hts (dec hs))
+
+    -- An induction principle for membership of `EpsilonNfa.ε_closure M S`. If `motive` holds of all
+    -- elements of `S` and is preserved under ε-transitions, then it holds of all elements of
+    -- `EpsilonNfa.ε_closure M S`.
+    pub ε_closure_induction {μ} :
+        {S : Set σ} {motive : (x : σ) → x ∈ ε_closure M S → Type μ}
+        ⦃m_motive : (x : σ) (a : x ∈ ε_closure M S) → Mere (motive x a)⦄
+        (base : (x : σ) (hx : x ∈ S)
+          → motive x unfold ◌≤ᵖ◌ in Set.Subset.unfold (subset-ε_closure S) x hx)
+        (step : (x y : σ) (hyx : y ∈ M.step x none) (hx : x ∈ ε_closure M S)
+          → motive x hx
+          → motive y (mem-ε_closure_of_mem-step hyx hx))
+        {x : σ} (hx : x ∈ ε_closure M S)
+        → motive x hx
+    unfolding Set ε_closure ◌∈ᵖ◌
+    ε_closure_induction {motive} base step hx = MemEpsilonClosure.open hx λ d.
+        elim d as (λ x hx. motive x (MemEpsilonClosure.close hx)) [
+          | MemEpsilonClosure.baseᴰ s hx ↦ base s hx
+          | MemEpsilonClosure.stepᴰ s t hyx (a → ih) ↦ step s t hyx (MemEpsilonClosure.close a) ih
         ]
-      ]
-Γ'-fintype-left_inverse = dec (
-    in_all λ x. in_eq (
-      go
-        (λ x. elim x as (λ _. Unit' ⊎ Bool ⊎ Unit' ⊎ Unit' ⊎ Unit') [
-          | Γ'.blank ↦ Sum.inl Root.Unit.unit
-          | Γ'.bit a ↦ Sum.inr (Sum.inl a)
-          | Γ'.bra ↦ Sum.inr (Sum.inr (Sum.inl Root.Unit.unit))
-          | Γ'.ket ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inl Root.Unit.unit)))
-          | Γ'.comma ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inr Root.Unit.unit)))
-        ])
-        (λ x. elim x as (λ _. Γ') [
-          | Sum.inl _ ↦ Γ'.blank
-          | Sum.inr val ↦ elim val [
-            | Sum.inl a ↦ Γ'.bit a
-            | Sum.inr val ↦ elim val [
-              | Sum.inl _ ↦ Γ'.bra
-              | Sum.inr val ↦ elim val [ Sum.inl _ ↦ Γ'.ket | Sum.inr _ ↦ Γ'.comma ]
-            ]
-          ]
-        ])
-        refl (λ _. refl) refl refl refl x))
-  where
-    go :
-        (g : Γ' → Unit' ⊎ Bool ⊎ Unit' ⊎ Unit' ⊎ Unit')
-        (f : Unit' ⊎ Bool ⊎ Unit' ⊎ Unit' ⊎ Unit' → Γ')
-        → g (f (Sum.inl Root.Unit.unit)) ≡ Sum.inl Root.Unit.unit
-        → ((t : Bool) → g (f (Sum.inr (Sum.inl t))) ≡ Sum.inr (Sum.inl t))
-        → g (f (Sum.inr (Sum.inr (Sum.inl Root.Unit.unit))))
-          ≡ Sum.inr (Sum.inr (Sum.inl Root.Unit.unit))
-        → g (f (Sum.inr (Sum.inr (Sum.inr (Sum.inl Root.Unit.unit)))))
-          ≡ Sum.inr (Sum.inr (Sum.inr (Sum.inl Root.Unit.unit)))
-        → g (f (Sum.inr (Sum.inr (Sum.inr (Sum.inr Root.Unit.unit)))))
-          ≡ Sum.inr (Sum.inr (Sum.inr (Sum.inr Root.Unit.unit)))
-        → (x : Unit' ⊎ Bool ⊎ Unit' ⊎ Unit' ⊎ Unit') → g (f x) ≡ x
-    go g f a b c d e (Sum.inl _) = a
-    go g f a b c d e (Sum.inr (Sum.inl t)) = b t
-    go g f a b c d e (Sum.inr (Sum.inr (Sum.inl _))) = c
-    go g f a b c d e (Sum.inr (Sum.inr (Sum.inr (Sum.inl _)))) = d
-    go g f a b c d e (Sum.inr (Sum.inr (Sum.inr (Sum.inr _)))) = e
 
-abbrev pub Γ'-proxy_type_equiv : Unit {0} ⊎ Bool ⊎ Unit {0} ⊎ Unit {0} ⊎ Unit {0} ≃ Γ'
-Γ'-proxy_type_equiv =
-    Equiv.mk
-      (λ x. elim x as (λ _. Γ') [
-        | Sum.inl _ ↦ Γ'.blank
-        | Sum.inr val ↦ elim val [
-          | Sum.inl a ↦ Γ'.bit a
-          | Sum.inr val ↦ elim val [
-            | Sum.inl _ ↦ Γ'.bra
-            | Sum.inr val ↦ elim val [ Sum.inl _ ↦ Γ'.ket | Sum.inr _ ↦ Γ'.comma ]
-          ]
-        ]
-      ])
-      (λ x. elim x as (λ _. Unit ⊎ Bool ⊎ Unit ⊎ Unit ⊎ Unit) [
-        | Γ'.blank ↦ Sum.inl tt
-        | Γ'.bit a ↦ Sum.inr (Sum.inl a)
-        | Γ'.bra ↦ Sum.inr (Sum.inr (Sum.inl tt))
-        | Γ'.ket ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inl tt)))
-        | Γ'.comma ↦ Sum.inr (Sum.inr (Sum.inr (Sum.inr tt)))
-      ])
-      Γ'-fintype-left_inverse
-      (in_all λ x.
-        in_eq
-          (elim x
-            as (λ x.
-              Γ'-fintype-cases_sum (λ _. Γ')
-                (Γ'-fintype-cases (λ _. Unit ⊎ Bool ⊎ Unit ⊎ Unit ⊎ Unit) x (λ _. Sum.inl tt)
-                  (λ a. Sum.inr (Sum.inl a)) (λ _. Sum.inr (Sum.inr (Sum.inl tt)))
-                  (λ _. Sum.inr (Sum.inr (Sum.inr (Sum.inl tt))))
-                  λ _. Sum.inr (Sum.inr (Sum.inr (Sum.inr tt))))
-                (λ _. Γ'.blank) (λ a. Γ'.bit a) (λ _. Γ'.bra) (λ _. Γ'.ket) (λ _. Γ'.comma)
-              ≡ x) [
-                | Γ'.blank ↦ refl
-                | Γ'.bit _ ↦ refl
-                | Γ'.bra ↦ refl
-                | Γ'.ket ↦ refl
-                | Γ'.comma ↦ refl
-              ]))
+    -- `EpsilonNfa.ε_closure M S` is the smallest set containing `S` which is closed under
+    -- ε-transitions of `M`.
+    pub ε_closure-min :
+        {S T : Set σ} (hST : S ⊆ T) (hT : (x : σ) → x ∈ T → (y : σ) → y ∈ M.step x none → y ∈ T)
+        → ε_closure M S ⊆ T
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    ε_closure-min hST hT = dec (
+        Set.Subset.fold
+          λ x. ε_closure_induction (Set.Subset.unfold hST) λ a b hab ha ih. hT a ih b hab)
 
-unfoldable pub Γ'-decidable_eq-dec_eq : (x y : Γ') → Decidable (x ≡ᵖ y)
-Γ'-decidable_eq-dec_eq x y =
-    DecidableEq.of_discrete (hlevel (DecidableEq.discrete Bool.decidable_eq)) x y
+    pub ε_closure-empty : ε_closure M ∅ ≡ ∅
+    ε_closure-empty =
+        Set.subset-empty_iff.0
+          (ε_closure-min subset_rfl λ x hx. absurd ((Set.mem-empty_iff_false x).0 hx))
 
-instance abbrev pub Γ'-decidable_eq : DecidableEq Γ'
-Γ'-decidable_eq = Γ'-decidable_eq-dec_eq
+    pub ε_closure-univ : ε_closure M Set.univ ≡ Set.univ
+    ε_closure-univ = Set.eq-univ_of_univ-subset (subset-ε_closure Set.univ)
 
-instance abbrev pub Γ'-fintype : Fintype Γ'
-Γ'-fintype = Fintype.of_equiv _ Γ'-proxy_type_equiv
+    pub mem-ε_closure_iff_exists :
+        {S : Set σ} {s : σ} → s ∈ ε_closure M S ↔ ∃ λ (t : σ). t ∈ S × s ∈ ε_closure M ｛ t ｝ˢ
+    unfolding Set Set.singleton ε_closure ◌∈ᵖ◌
+    mem-ε_closure_iff_exists {S} {s} =
+        (λ h. dec (
+            ε_closure_induction (λ x e. in_ex x (in_and e (MemEpsilonClosure.base x (dec in_refl))))
+              (λ x _ y _ i. obtain (out_ex i) λ s p.
+                in_ex s (in_and (p ⬝₀) (mem-ε_closure_of_mem-step {S = ｛ s ｝ˢ} y (dec (p ⬝₁)))))
+              h),
+          λ h. obtain h λ t (l, r). dec (
+            ε_closure_induction (λ x e. MemEpsilonClosure.base x (rw (← out_eq e) at l))
+              (λ x _ y _ a. mem-ε_closure_of_mem-step {S = S} y (dec a)) r))
 
-pub mod Computability where
-  instance abbrev pub inhabited_Γ' : Inhabited Γ'
-  inhabited_Γ' = record { default = Γ'.blank }
+  -- `EpsilonNfa.step_set M S a` is the union of the ε-closure of `M.step s a` for all `s ∈ S`.
+  unfoldable pub step_set {ℓ κ} :
+      {α : Type ℓ} {σ : Type κ} (M : EpsilonNfa α σ) (S : Set σ) → α → Set σ
+  step_set {σ} M S a = ⋃∈ S λ (s : σ). ε_closure M (M.step s (some a))
 
-pub from Computability use inhabited_Γ' as Computability-inhabited_Γ'
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ {M : EpsilonNfa α σ} where
+    pub mem-step_set_iff : {S : Set σ} {s : σ} {a : α}
+        → s ∈ step_set M S a ↔ ∃ λ (t : σ). t ∈ S × s ∈ ε_closure M (M.step t (some a))
+    unfolding Set.Unwrapᵖ step_set ε_closure
+    mem-step_set_iff =
+        simp Set.mem-i_union₂ (λ h. obtain h λ x p. obtain p λ hx hs. ∣ (x, (hx, hs)) ∣₁,
+          λ h. obtain h λ t p. ∣ (t, ∣ (p.0, p.1) ∣₁) ∣₁)
 
--- The natural inclusion of `Bool` in `Γ'`.
-unfoldable pub inclusion_bool_Γ' : Bool → Γ'
-inclusion_bool_Γ' a = Γ'.bit a
+    pub step_set-empty : (a : α) → step_set M ∅ a ≡ ∅
+    unfolding Set Set.i_union i_sup step_set ∃ᵖ ⊥ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+    step_set-empty a = simp (Set.i_union-false, Set.i_union-empty) refl
 
--- An arbitrary section of the natural inclusion of `Bool` in `Γ'`.
-unfoldable pub section_Γ'_bool : Γ' → Bool
-section_Γ'_bool a = elim a [ Γ'.bit b ↦ b | _ ↦ default ]
+  mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} (M : EpsilonNfa α σ) where
+    -- `EpsilonNfa.eval_from M S x` computes all possible paths through `M` with input `x` starting
+    -- at an element of `S`.
+    unfoldable pub eval_from : (start : Set σ) → List α → Set σ
+    eval_from start l = List.foldl (step_set M) (ε_closure M start) l
 
-pub section_Γ'_bool-inclusion_bool_Γ' : {b : Bool} → section_Γ'_bool (inclusion_bool_Γ' b) ≡ b
-unfolding inclusion_bool_Γ' section_Γ'_bool
-section_Γ'_bool-inclusion_bool_Γ' = refl
+    -- `EpsilonNfa.eval M x` computes all possible paths through `M` with input `x` starting at an
+    -- element of `M.start`.
+    unfoldable pub eval : List α → Set σ
+    eval l = eval_from M.start l
 
-pub inclusion_bool_Γ'-Injective : Injective inclusion_bool_Γ'
-unfolding HasLeftInverseᵖ
-inclusion_bool_Γ'-Injective = HasLeftInverse.injective (dec
-      (in_ex section_Γ'_bool (in_all λ b. in_eq section_Γ'_bool-inclusion_bool_Γ')))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : EpsilonNfa α σ) where
+    pub eval_from-nil : (S : Set σ) → eval_from M S [] ≡ ε_closure M S
+    unfolding List.foldl eval_from
+    eval_from-nil S = refl
 
--- An encoding function of the positive binary numbers in `Bool`.
-unfoldable pub encode_pos_num : PosNum → List Bool
-encode_pos_num PosNum.one = [ true ]
-encode_pos_num (PosNum.bit1 n) = true ∷ encode_pos_num n
-encode_pos_num (PosNum.bit0 n) = false ∷ encode_pos_num n
+    pub eval_from-singleton :
+        (S : Set σ) (a : α) → eval_from M S [ a ] ≡ step_set M (ε_closure M S) a
+    unfolding List.foldl eval_from
+    eval_from-singleton S a = refl
 
--- An encoding function of the binary numbers in `Bool`.
-unfoldable pub encode_num : Num → List Bool
-encode_num a = elim a [ Num.zero ↦ [] | Num.pos n ↦ encode_pos_num n ]
+    pub eval_from-append-singleton : (S : Set σ) (x : List α) (a : α)
+        → eval_from M S (x ++ a ∷ []) ≡ step_set M (eval_from M S x) a
+    unfolding Set eval_from step_set
+    eval_from-append-singleton S x a = rw (List.foldl-append, List.foldl-cons, List.foldl-nil)
 
--- An encoding function of `ℕ` in `Bool`.
-unfoldable pub encode_nat : (n : ℕ) → List Bool
-encode_nat n = encode_num (ℕ↑ n)
+    pub eval_from-empty : (x : List α) → eval_from M ∅ x ≡ ∅
+    eval_from-empty x =
+        List.reverse_rec_on {motive = λ l. eval_from M ∅ l ≡ ∅} x
+          (rw (Up.EpsilonNfa.EpsilonNfa.eval_from-nil, ε_closure-empty))
+          λ l a ih. rw (Up.EpsilonNfa.EpsilonNfa.eval_from-append-singleton, ih, step_set-empty)
 
--- A decoding function from `List Bool` to the positive binary numbers.
-unfoldable pub decode_pos_num : List Bool → PosNum
-decode_pos_num [] = PosNum.one
-decode_pos_num (false ∷ l') = PosNum.bit0 (decode_pos_num l')
-decode_pos_num (true ∷ l') = if l' ≡ᵖ [] then PosNum.one else PosNum.bit1 (decode_pos_num l')
+    pub mem-eval_from_iff_exists : {s : σ} {S : Set σ} {x : List α}
+        → s ∈ eval_from M S x ↔ ∃ λ (t : σ). t ∈ S × s ∈ eval_from M ｛ t ｝ˢ x
+    unfolding List.foldl eval_from
+    mem-eval_from_iff_exists {s} {S} {x} =
+        List.reverse_rec_on
+          {motive = λ x.
+            (s : σ) → s ∈ eval_from M S x ↔ ∃ λ (t : σ). t ∈ S × s ∈ eval_from M ｛ t ｝ˢ x}
+          x (λ _. mem-ε_closure_iff_exists M)
+          (λ _ _ ih _. simp Up.EpsilonNfa.EpsilonNfa.eval_from-append-singleton (
+            simp (mem-step_set_iff, ∥∥₁_congr)
+              (simp (ih, ∥∥₁_congr)
+                (λ a. obtain a λ w (left, right).
+                    obtain left λ w' (left', right'). ∣ (w', (left', ∣ (w, (right', right)) ∣₁)) ∣₁,
+                  λ a. obtain a λ w (left, right).
+                    obtain right
+                      λ w' (left', right'). ∣ (w', (∣ (w, (left, left')) ∣₁, right')) ∣₁))))
+          s
 
--- A decoding function from `List Bool` to the binary numbers.
-unfoldable pub decode_num : List Bool → Num
-decode_num l = if l ≡ᵖ [] then Num.zero else cast_pos_num (decode_pos_num l)
+    pub eval-nil : eval M [] ≡ ε_closure M M.start
+    unfolding List.foldl eval eval_from
+    eval-nil = refl
 
--- A decoding function from `List Bool` to `ℕ`.
-unfoldable pub decode_nat : List Bool → ℕ
-decode_nat l = cast_num (decode_num l)
+    pub eval-singleton : (a : α) → eval M [ a ] ≡ step_set M (ε_closure M M.start) a
+    unfolding List.foldl eval eval_from
+    eval-singleton a = refl
 
-pub encode_pos_num_nonempty : (n : PosNum) → encode_pos_num n ≢ []
-unfolding encode_pos_num
-encode_pos_num_nonempty n = go n
-  where
-    go : (n : PosNum) → encode_pos_num n ≢ []
-    go PosNum.one = List.cons-ne-nil _ _
-    go (PosNum.bit1 m) = List.cons-ne-nil _ _
-    go (PosNum.bit0 m) = List.cons-ne-nil _ _
+    pub eval-append-singleton :
+        (x : List α) (a : α) → eval M (x ++ a ∷ []) ≡ step_set M (eval M x) a
+    unfolding eval
+    eval-append-singleton x a = eval_from-append-singleton M.start x a
 
-pub decode-encode_pos_num : (n : PosNum) → decode_pos_num (encode_pos_num n) ≡ n
-unfolding decode_pos_num encode_pos_num
-decode-encode_pos_num PosNum.one = refl
-decode-encode_pos_num (PosNum.bit1 m) =
-    rw (decode-encode_pos_num m)
-      (ite-eq_right (λ h. encode_pos_num_nonempty m (out_eq h)) {t = PosNum.one})
-decode-encode_pos_num (PosNum.bit0 m) = ap PosNum.bit0 (decode-encode_pos_num m)
+  -- `EpsilonNfa.accepts M` is the language of `x` such that there is an accept state in
+  -- `EpsilonNfa.eval M x`.
+  unfoldable pub accepts {ℓ κ} : {α : Type ℓ} {σ : Type κ} (M : EpsilonNfa α σ) → Language α
+  unfolding Language
+  accepts {σ} M = set_of λ x. ∃ᵖ λ (S : σ). S ∈ᵖ M.accept ∧ᵖ S ∈ᵖ eval M x
 
-pub decode-encode_num : (n : Num) → decode_num (encode_num n) ≡ n
-unfolding decode_num encode_num
-decode-encode_num n = elim n as (λ z. decode_num (encode_num z) ≡ z) [
-  | Num.zero ↦ refl
-  | Num.pos p ↦
-      rw (decode-encode_pos_num p, PosNum.cast_to_Num p)
-        (ite-eq_right (λ h. encode_pos_num_nonempty p (out_eq h)) {t = Num.zero})
-]
+  pub mod IsPath where
+    pub data IsPathᴰ {ℓ κ} {α : Type ℓ} {σ : Type κ} (M : EpsilonNfa α σ)
+        : σ → σ → List (Option α) → Type (ℓ ⊔ κ) where
+      nilᴰ : (s : σ) → IsPathᴰ M s s []
+      consᴰ : (t s u : σ) (a : Option α) (x : List (Option α))
+          → t ∈ M.step s a
+          → IsPathᴰ M t u x
+          → IsPathᴰ M s u (a ∷ x)
 
-pub decode-encode_nat : (n : ℕ) → decode_nat (encode_nat n) ≡ n
-unfolding decode_nat encode_nat
-decode-encode_nat n = ap cast_num (decode-encode_num (ℕ↑ n)) ∙ Num.to_of_nat n
+  pub from IsPath use IsPathᴰ
 
--- A binary `Encoding` of `ℕ` in `Bool`.
-unfoldable pub encoding_nat_bool : Encoding ℕ Bool
-encoding_nat_bool = record {
-  encode = encode_nat;
-  decode = λ n. some (decode_nat n);
-  decode_encode' = λ n. in_eq (ap some-at (decode-encode_nat n));
-}
+  mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+    unfoldable pub IsPathᵖ : (M : EpsilonNfa α σ) → σ → σ → List (Option α) → Ω
+    IsPathᵖ M a b l = ⟪ IsPathᴰ M a b l ⟫
 
-pub encoding_nat_Γ'-decode-encode_nat :
-    (x : ℕ) → decode_nat (List.map section_Γ'_bool (List.map inclusion_bool_Γ' (encode_nat x))) ≐ x
-encoding_nat_Γ'-decode-encode_nat x =
-    in_eq
-      (simp (List.map-map, section_Γ'_bool-inclusion_bool_Γ', List.map-id-fun', decode-encode_nat))
+    -- `EpsilonNfa.IsPath M` represents a traversal in `M` from a start state to an end state by
+    -- following a list of transitions in order.
+    abbrev pub IsPath : (M : EpsilonNfa α σ) → σ → σ → List (Option α) → Type 0
+    IsPath M a b l = El (IsPathᵖ M a b l)
 
--- A binary `Encoding` of `ℕ` in `Γ'`.
-unfoldable pub encoding_nat_Γ' : Encoding ℕ Γ'
-encoding_nat_Γ' = record {
-  encode = λ x. List.map inclusion_bool_Γ' (encode_nat x);
-  decode = λ x. some (decode_nat (List.map section_Γ'_bool x));
-  decode_encode' = λ x. in_eq λ i. some (out_eq (encoding_nat_Γ'-decode-encode_nat x) i);
-}
+  pub mod IsPath where
+    mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+      pub nil : {M : EpsilonNfa α σ} (s : σ) → IsPath M s s []
+      unfolding IsPathᵖ
+      nil s = prf (nilᴰ s)
 
--- A unary encoding function of `ℕ` in `Bool`.
-unfoldable pub unary_encode_nat : ℕ → List Bool
-unary_encode_nat zero = []
-unary_encode_nat (suc n') = true ∷ unary_encode_nat n'
+      pub cons : {M : EpsilonNfa α σ} (t s u : σ) (a : Option α) (x : List (Option α))
+          → t ∈ M.step s a
+          → IsPath M t u x
+          → IsPath M s u (a ∷ x)
+      unfolding IsPathᵖ
+      cons t s u a x h₁ h₂ = Prf.map (consᴰ t s u a x h₁) h₂
 
--- A unary decoding function from `List Bool` to `ℕ`.
-unfoldable pub unary_decode_nat : List Bool → ℕ
-unary_decode_nat l = List.length l
+      pub rec {μ} :
+          {M : EpsilonNfa α σ}
+          {motive : (a a' : σ) (a'' : List (Option α)) → IsPath M a a' a'' → Type μ}
+          ⦃m_motive : (a a' : σ) (a'' : List (Option α)) (t : IsPath M a a' a'')
+            → Mere (motive a a' a'' t)⦄
+          (nil' : (s : σ) → motive s s [] (nil s))
+          (cons' : (t s u : σ) (a : Option α) (x : List (Option α)) (a' : t ∈ M.step s a)
+              (a'' : IsPath M t u x)
+            → motive t u x a''
+            → motive s u (a ∷ x) (cons t s u a x a' a''))
+          {a b : σ} {c : List (Option α)} (t : IsPath M a b c)
+          → motive a b c t
+      unfolding IsPathᵖ
+      rec {M} {motive} nil' cons' {a} {b} {c} t = unbox (
+          Prf.ind
+            (λ (t : IsPathᴰ M a b c). elim t as (λ a a'' a₃ t. El ⟪ motive a a'' a₃ (prf t) ⟫) [
+              | nilᴰ s ↦ prf (nil' s)
+              | consᴰ t s u a x a'' (a₃ → a_ih) ↦ prf (cons' t s u a x a'' (prf a₃) (unbox a_ih))
+            ])
+            t)
 
-pub unary-decode-encode_nat : (n : ℕ) → unary_decode_nat (unary_encode_nat n) ≡ n
-unfolding unary_decode_nat unary_encode_nat
-unary-decode-encode_nat zero = refl
-unary-decode-encode_nat (suc n) = ap suc (unary-decode-encode_nat n)
+pub from EpsilonNfa use coded as EpsilonNfa-coded
 
--- A unary `Encoding` of `ℕ` in `Bool`.
-unfoldable pub unary_encoding_nat : Encoding ℕ Bool
-unary_encoding_nat = record {
-  encode = unary_encode_nat;
-  decode = λ n. some (unary_decode_nat n);
-  decode_encode' = λ n. in_eq (ap some-at (unary-decode-encode_nat n));
-}
+-- ### Conversions between `EpsilonNfa` and `Nfa`
 
--- An encoding function of `Bool` in `Bool`.
-abbrev pub encode_bool : Bool → List Bool
-encode_bool a = pure⟨ List.alternative_monad.to_pure ⟩ a
+pub mod EpsilonNfa where
+  mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+    -- `EpsilonNfa.to_nfa M` is an `Nfa` constructed from an `EpsilonNfa` `M`.
+    unfoldable pub to_nfa : (M : EpsilonNfa α σ) → Nfa α σ
+    to_nfa M = record {
+      step = λ S a. ε_closure M (M.step S (some a));
+      start = ε_closure M M.start;
+      accept = M.accept;
+    }
 
-pub mod Computability where
-  -- A decoding function from `List Bool` to `Bool`.
-  unfoldable pub decode_bool : List Bool → Bool
-  decode_bool l = elim l [ [] ↦ default | b ∷ _ ↦ b ]
+  pub mod IsPath where
+    mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} {M : EpsilonNfa α σ} {a b : σ} {l : List (Option α)} where
+      pub close : IsPathᴰ M a b l → IsPath M a b l
+      unfolding IsPathᵖ
+      close = prf
 
-pub decode-encode_bool : (b : Bool) → Computability.decode_bool (encode_bool b) ≡ b
-unfolding Computability.decode_bool
-decode-encode_bool b = refl
+      pub «open» {μ} :
+          {Goal : Type μ} ⦃mGoal : Mere Goal⦄ → IsPath M a b l → (IsPathᴰ M a b l → Goal) → Goal
+      unfolding IsPathᵖ
+      «open» = Prf.open
 
--- An `Encoding` of `Bool` in `Bool`.
-unfoldable pub encoding_bool_bool : Encoding Bool Bool
-encoding_bool_bool = record {
-  encode = encode_bool;
-  decode = λ x. some (Computability.decode_bool x);
-  decode_encode' = λ x. in_eq (ap some-at (decode-encode_bool x));
-}
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : EpsilonNfa α σ) where
+      pub iff : (a b : σ) (c : List (Option α))
+          → IsPath M a b c
+            ↔ b ≡ a × c ≡ []
+              ∨₁ ∃₃ λ (t : σ) (a' : Option α) (x : List (Option α)).
+                t ∈ M.step a a' × (IsPath M t b x × c ≡ a' ∷ x)
+      iff a b c =
+          (λ h. dec (
+              rec
+                {motive = λ x y l _. El (
+                  y ≡ᵖ x ∧ᵖ l ≡ᵖ []
+                  ∨ᵖ ∃₃ᵖ λ (t : σ) (a' : Option α) (x' : List (Option α)).
+                    t ∈ᵖ M.step x a' ∧ᵖ IsPathᵖ M t y x' ∧ᵖ l ≡ᵖ a' ∷ x')}
+                (λ _. in_left (in_and in_refl in_refl))
+                (λ t _ _ a' x hs hp _.
+                  in_right (in_ex t (in_ex a' (in_ex x (in_and hs (in_and hp in_refl))))))
+                h),
+            λ h.
+              or_elim h (λ (l, r). rw (← l, r) (nil b))
+                λ h. obtain₃ h λ w w' w'' (l, (l', r')). rw r' (cons w a b w' w'' l l'))
 
-instance abbrev pub inhabited_encoding : Inhabited (Encoding Bool Bool)
-inhabited_encoding = record { default = encoding_bool_bool }
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : EpsilonNfa α σ) where
+    pub is_path-nil : {s t : σ} → IsPath M s t [] ↔ s ≡ t
+    unfolding List.ctor_idx
+    is_path-nil {s} {t} =
+        (λ h.
+            or_elim (((IsPath.iff M) s t []).0 h) (λ p. sym p.0)
+              λ e. absurd (
+                obtain e λ x e1.
+                  obtain e1
+                    λ b e2. obtain e2 λ y q. out_false (no_confusion_of_nat List.ctor_idx q.1.1)),
+          λ e. subst (λ u'. IsPath M s u' []) e (IsPath.nil s))
 
-pub mod Encoding where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {Γ : Type κ} ⦃cΓ : Coded Γ⦄ (e : Encoding α Γ) where
-    pub card-le-card-List : Cardinal.lift {ℓ, κ} (♯ᶜ α) ≤ Cardinal.lift {κ, ℓ} (♯ᶜ (List Γ))
-    card-le-card-List = Cardinal.lift-mk-le'.1 (dec (Nonempty.intro
-          (record { to_fun = e.encode; inj'' = encode-Injective e })))
+  pub mod IsPath where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : EpsilonNfa α σ) where
+      pub eq_of_nil : {s t : σ} → IsPath M s t [] → s ≡ t
+      eq_of_nil h = (is_path-nil M).0 h
 
-    pub card-le-aleph0 : ⦃cntΓ : Countable Γ⦄ → ♯ᶜ α ≤ ℵ₀
-    card-le-aleph0 = Cardinal.mk-le-aleph0 ⦃cntα = Injective.countable (encode-Injective e)⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : EpsilonNfa α σ) where
+    pub is_path-singleton : {s t : σ} {a : Option α} → IsPath M s t [ a ] ↔ t ∈ M.step s a
+    is_path-singleton {s} {t} {a} =
+        (λ h.
+            or_elim (((IsPath.iff M) s t [ a ]).0 h) (λ e. absurd (subst N (sym e.1) tt))
+              λ e. obtain₃ e λ u' b x (hu, (hp, he)).
+                or_elim (((IsPath.iff M) u' t x).0 hp) (λ (p, q). rw (p, ap hd he) hu)
+                  λ e'. obtain₃ e' λ _ _ _ (_, (_, q)). absurd (subst N (ap tl he ∙ q) tt),
+          λ h. IsPath.cons t s t a [] h (IsPath.nil t))
+      where
+        hd : List (Option α) → Option α
+        hd [] = a
+        hd (c ∷ _) = c
 
--- An `Encoding` of a `List α` in alphabet `α`, encoded directly.
-unfoldable pub encoding_list : (α : Type 0) → Encoding (List α) α
-encoding_list α = record { encode = id; decode = some; decode_encode' = λ _. in_refl }
+        tl : List (Option α) → List (Option α)
+        tl [] = []
+        tl (_ ∷ l) = l
 
--- Given an `Encoding` of `α` and `β`, constructs an `Encoding` of `α × β` by concatenating the
--- encodings, mapping the symbols from the first encoding with `Sum.inl` and those from the second
--- with `Sum.inr`.
-unfoldable pub encoding_prod {ℓ κ μ ν} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {Γ₁ : Type μ} ⦃cΓ₁ : Coded Γ₁⦄
-    {Γ₂ : Type ν} ⦃cΓ₂ : Coded Γ₂⦄ (ea : Encoding α Γ₁) (eb : Encoding β Γ₂)
-    → Encoding (α × β) (Γ₁ ⊎ Γ₂)
-encoding_prod {Γ₁} {Γ₂} ea eb = record {
-  encode = λ x. List.map Sum.inl (ea.encode x.0) ++ List.map Sum.inr (eb.encode x.1);
-  decode = λ x.
-      Option.map₂ （◌，◌） (ea.decode (List.filter_map Sum.get_left? x))
-        (eb.decode (List.filter_map Sum.get_right? x));
-  -- get_left? ∘ inl computes to some, get_left? ∘ inr to λ _. none
-  decode_encode' =
-      unfold Sum.get_left? Sum.get_right? in
-      λ x. in_eq (
-        simp (List.filter_map-append, List.filter_map-map, List.filter_map-some,
-          List.filter_map-none, List.append-nil, Encoding.decode-encode, Option.map₂-coe_right));
-}
+        N : List (Option α) → Type 0
+        N [] = Unit
+        N (_ ∷ _) = ⊥
+
+  pub mod IsPath where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : EpsilonNfa α σ) where
+      pub singleton : {s t : σ} {a : Option α} → t ∈ M.step s a → IsPath M s t [ a ]
+      singleton {s} {t} {a} h = cons t s t a [] h (nil t)
+
+      pub append : {s u : σ} {x y : List (Option α)}
+          → IsPath M s u (x ++ y) ↔ ∃ λ (t : σ). IsPath M s t x × IsPath M t u y
+      append {s} {u} {x} {y} = (mp x s, λ h. obtain h λ t p. mpr x s p.0 p.1)
+        where
+          inv : σ → σ → List (Option α) → Ω
+          inv a b [] = ⊤ᵖ
+          inv a b (c ∷ l) = ∃ᵖ λ t. (t ∈ᵖ M.step a c) ∧ᵖ IsPathᵖ M t b l
+
+          iv : {a b : σ} {c : Option α} {l : List (Option α)}
+              → IsPath M a b (c ∷ l)
+              → El (inv a b (c ∷ l))
+          iv h =
+              rec {motive = λ a b l _. El (inv a b l)} (λ _. in_true)
+                (λ t a b c l m p _. in_ex t (in_and m p)) h
+
+          mp : (l : List (Option α)) (v : σ)
+              → IsPath M v u (l ++ y)
+              → ∃ λ (t : σ). IsPath M v t l × IsPath M t u y
+          mp [] v h = ∣ (v, (nil v, h)) ∣₁
+          mp (c ∷ l) v h =
+              obtain (out_ex (iv h))
+                λ t q. obtain (mp l t (q ⬝₁)) λ t' r. ∣ (t', (cons t v t' c l (q ⬝₀) r.0, r.1)) ∣₁
+
+          mpr : (l : List (Option α)) (v : σ) {w : σ}
+              → IsPath M v w l
+              → IsPath M w u y
+              → IsPath M v u (l ++ y)
+          mpr [] v hx hy = subst (λ z. IsPath M z u y) (sym ((eq_of_nil M) hx)) hy
+          mpr (c ∷ l) v hx hy =
+              obtain (out_ex (iv hx)) λ t' q. cons t' v u c (l ++ y) (q ⬝₀) (mpr l t' (q ⬝₁) hy)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : EpsilonNfa α σ) where
+    pub mem-ε_closure_iff_exists_IsPath :
+        {s₁ s₂ : σ} → s₂ ∈ ε_closure M ｛ s₁ ｝ˢ ↔ ∃ λ (n : ℕ). IsPath M s₁ s₂ (List.replicate n none)
+    unfolding Set ε_closure ◌∈ᵖ◌
+    mem-ε_closure_iff_exists_IsPath {s₁} {s₂} =
+        (λ h. dec (
+            ε_closure_induction M
+              (λ x hx.
+                in_ex 0 (
+                  subst (λ z. IsPath M s₁ z []) (sym (Set.mem-singleton_iff.0 hx)) (IsPath.nil s₁)))
+              (λ x y hyx hx ih. obtain (out_ex ih) λ n hn. in_ex (n + 1) (
+                subst (IsPath M s₁ y) (sym (List.replicate-add n 1 none)) (
+                  (IsPath.append M).1
+                    (∣ (x, (hn, IsPath.cons y x y none [] hyx (IsPath.nil y))) ∣₁))))
+              h),
+          λ h. obtain h λ n. go n s₂)
+      where
+        go : (n : ℕ) (t : σ) → IsPath M s₁ t (List.replicate n none) → t ∈ ε_closure M ｛ s₁ ｝ˢ
+        go zero t p =
+            subst (λ z. z ∈ ε_closure M ｛ s₁ ｝ˢ) ((IsPath.eq_of_nil M) p)
+              (MemEpsilonClosure.base s₁ (Set.mem-singleton s₁))
+        go (suc n) t p =
+            obtain ((IsPath.append M).0 (subst (IsPath M s₁ t) (List.replicate-add n 1 none) p))
+              λ u' q. mem-ε_closure_of_mem-step M ((is_path-singleton M).0 q.1) (go n u' q.0)
+
+    pub mem-eval_from_iff_exists_IsPath : {s₁ s₂ : σ} {x : List α}
+        → s₂ ∈ eval_from M ｛ s₁ ｝ˢ x
+          ↔ ∃ λ (x' : List (Option α)). List.reduce_option x' ≡ x × IsPath M s₁ s₂ x'
+    mem-eval_from_iff_exists_IsPath {s₁} {s₂} {x} =
+        List.reverse_rec_on
+          {motive = λ l.
+            (t : σ)
+            → t ∈ eval_from M ｛ s₁ ｝ˢ l ↔ ∃ λ x'. List.reduce_option x' ≡ l × IsPath M s₁ t x'}
+          x
+          (λ t. rw (eval_from-nil M) (
+            Iff.trans mem-ε_closure_iff_exists_IsPath
+              (λ h.
+                  obtain h
+                    λ n p. ∣ (List.replicate n none, (List.reduce_option-replicate-none, p)) ∣₁,
+                λ h. obtain h λ x' q.
+                  obtain ((List.reduce_option-eq-nil_iff x').0 q.0) λ n e. ∣ (n, rw e at q.1) ∣₁)))
+          (λ l a ih s. rw (eval_from-append-singleton M) (
+            Iff.trans mem-step_set_iff
+              (λ h. obtain h λ t p. obtain ((ih t).0 p.0) λ x' q.
+                  obtain ((mem-ε_closure_iff_exists M).0 p.1) λ u r.
+                    obtain ((mem-ε_closure_iff_exists_IsPath).0 r.1) λ n pn.
+                      ∣ (x' ++ some a ∷ List.replicate n none,
+                        (rw (List.reduce_option-append, List.reduce_option-cons_of_some,
+                            List.reduce_option-replicate-none, q.0)
+                          refl,
+                        (IsPath.append M).1 (∣ (t, (q.1, IsPath.cons _ _ _ _ _ r.0 pn)) ∣₁))) ∣₁,
+                λ h. obtain h λ x' q.
+                  obtain₂
+                    ((List.reduce_option-eq-concat_iff x' l a).0 (q.0 ∙ sym List.concat-eq-append))
+                    λ l₁ l₂ r. obtain ((List.reduce_option-eq-nil_iff l₂).0 r.1.1) λ n e.
+                      obtain ((IsPath.append M).0 (rw r.0 at q.1)) λ t w.
+                        obtain ((IsPath.append M {x = [ some a ]}).0 w.1) λ u v. ∣ (t,
+                          ((ih t).1 (∣ (l₁, (r.1.0, w.0)) ∣₁),
+                          (mem-ε_closure_iff_exists M).1 (
+                            ∣ (u, ((is_path-singleton M).0 v.0,
+                              (mem-ε_closure_iff_exists_IsPath).1
+                                (∣ (n, rw e at v.1) ∣₁))) ∣₁))) ∣₁)))
+          s₂
+
+    pub mem-accepts_iff_exists_IsPath : {x : List α}
+        → x ∈ accepts M
+          ↔ ∃₃ λ (s₁ s₂ : σ) (x' : List (Option α)).
+            s₁ ∈ M.start × (s₂ ∈ M.accept × (List.reduce_option x' ≡ x × IsPath M s₁ s₂ x'))
+    unfolding Set accepts eval ◌∈ᵖ◌
+    mem-accepts_iff_exists_IsPath =
+        (λ h. obtain (out_ex h) λ s₂ p. obtain ((mem-eval_from_iff_exists M).0 (dec (p ⬝₁))) λ s₁ q.
+            obtain ((mem-eval_from_iff_exists_IsPath).0 q.1)
+              λ x' r. ∣ (s₁, ∣ (s₂, ∣ (x', (q.0, (dec (p ⬝₀), r))) ∣₁) ∣₁) ∣₁,
+          λ h. obtain h λ s₁ h1. obtain h1 λ s₂ h2. obtain h2 λ x' p. in_ex s₂ (
+            in_and (enc p.1.0) (
+              enc (
+                (mem-eval_from_iff_exists M {S = M.start}).1
+                  (∣ (s₁, (p.0, (mem-eval_from_iff_exists_IsPath).1 (∣ (x', p.1.1) ∣₁))) ∣₁)))))
+
+    pub to_nfa-eval_from_match :
+        (start : Set σ) → Nfa.eval_from (to_nfa M) (ε_closure M start) ≡ eval_from M start
+    unfolding Nfa.eval_from Nfa.step_set eval_from step_set to_nfa
+    to_nfa-eval_from_match start = refl
+
+    pub to_nfa_correct : Nfa.accepts (to_nfa M) ≡ accepts M
+    unfolding Nfa.accepts Nfa.eval Nfa.eval_from Nfa.step_set accepts eval eval_from step_set to_nfa
+    to_nfa_correct = refl
+
+    pub pumping_lemma :
+        ⦃ftσ : Fintype σ⦄ {x : List α} (hx : x ∈ accepts M)
+        (hlen : Fintype.card (Set σ) ≤ List.length x)
+        → ∃₃ λ (a b c : List α).
+          x ≡ a ++ b ++ c
+          × (List.length a + List.length b ≤ Fintype.card (Set σ)
+              × (b ≢ [] × ｛ a ｝ * ｛ b ｝ ⋆ * ｛ c ｝ ≤ accepts M))
+    unfolding Nfa.accepts Nfa.eval Nfa.eval_from Nfa.step_set accepts eval eval_from step_set to_nfa
+    pumping_lemma hx hlen = Nfa.pumping_lemma hx hlen
+
+pub mod Nfa where
+  -- `to_ε_nfa M` is an `EpsilonNfa` constructed from an `Nfa` `M` by using the same start and
+  -- accept states and transition functions.
+  unfoldable pub to_ε_nfa {ℓ κ} : {α : Type ℓ} {σ : Type κ} (M : Nfa α σ) → EpsilonNfa α σ
+  to_ε_nfa M = record {
+    step = λ s a. Option.cases_on' a ∅ λ a. M.step s a;
+    start = M.start;
+    accept = M.accept;
+  }
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ (M : Nfa α σ) where
+    pub to_ε_nfa-ε_closure : (S : Set σ) → EpsilonNfa.ε_closure (to_ε_nfa M) S ≡ S
+    unfolding to_ε_nfa Option.cases_on'
+    to_ε_nfa-ε_closure S =
+        le_antisymm
+          (EpsilonNfa.ε_closure-min _ subset_rfl
+            λ x _ y hy. absurd ((Set.mem-empty_iff_false y).0 hy))
+          (EpsilonNfa.subset-ε_closure _ S)
+
+    pub to_ε_nfa-eval_from_match :
+        (start : Set σ) → EpsilonNfa.eval_from (to_ε_nfa M) start ≡ eval_from M start
+    unfolding eval_from Set EpsilonNfa.eval_from
+    to_ε_nfa-eval_from_match start = fun_ext λ l. rw (to_ε_nfa-ε_closure start, e) refl
+      where
+        e : EpsilonNfa.step_set (to_ε_nfa M) ≡ step_set M
+        e = fun_ext λ S. fun_ext λ a.
+            unfold to_ε_nfa step_set Option.cases_on' EpsilonNfa.step_set in
+            ap (λ f. ⋃∈ S λ (s : σ). f s) (fun_ext λ s. to_ε_nfa-ε_closure (M.step s a))
+
+    pub to_ε_nfa_correct : EpsilonNfa.accepts (to_ε_nfa M) ≡ accepts M
+    unfolding Language to_ε_nfa accepts eval EpsilonNfa.accepts EpsilonNfa.eval
+    to_ε_nfa_correct = rw to_ε_nfa-eval_from_match refl
+
+-- ### Regex-like operations
+
+pub mod EpsilonNfa where
+  mod _ {ℓ κ} {α : Type ℓ} {σ : Type κ} where
+    instance abbrev pub has_zero : Zero (EpsilonNfa α σ)
+    has_zero = record { zero = record { step = λ _ _. ∅; start = ∅; accept = ∅ } }
+
+    instance abbrev pub has_one : One (EpsilonNfa α σ)
+    has_one = record { one = record { step = λ _ _. ∅; start = Set.univ; accept = Set.univ } }
+
+    instance abbrev pub inhabited : Inhabited (EpsilonNfa α σ)
+    inhabited = record { default = 𝟘 }
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {σ : Type κ} ⦃cσ : Coded σ⦄ where
+    pub step-zero : (s : σ) (a : Option α) → (𝟘 {α = EpsilonNfa α σ}).step s a ≡ ∅
+    step-zero s a = refl
+
+    pub step-one : (s : σ) (a : Option α) → (𝟙 {α = EpsilonNfa α σ}).step s a ≡ ∅
+    step-one s a = refl
+
+    pub start-zero : (𝟘 {α = EpsilonNfa α σ}).start ≡ ∅
+    start-zero = refl
+
+    pub start-one : (𝟙 {α = EpsilonNfa α σ}).start ≡ Set.univ
+    start-one = refl
+
+    pub accept-zero : (𝟘 {α = EpsilonNfa α σ}).accept ≡ ∅
+    accept-zero = refl
+
+    pub accept-one : (𝟙 {α = EpsilonNfa α σ}).accept ≡ Set.univ
+    accept-one = refl
+
+pub from EpsilonNfa use has_zero as EpsilonNfa-has_zero
+pub from EpsilonNfa use has_one as EpsilonNfa-has_one
+pub from EpsilonNfa use inhabited as EpsilonNfa-inhabited
 
 -- ── rulesets
-pub ruleset simps = (Encoding.decode-encode, unary-decode-encode_nat, decode-encode_pos_num,
-    decode-encode_num, section_Γ'_bool-inclusion_bool_Γ', decode-encode_nat, decode-encode_bool)
+pub ruleset simps = (EpsilonNfa.subset-ε_closure, Nfa.to_ε_nfa-ε_closure,
+    Nfa.to_ε_nfa-eval_from_match, EpsilonNfa.is_path-nil, EpsilonNfa.eval_from-nil,
+    EpsilonNfa.ε_closure-empty, EpsilonNfa.eval_from-append-singleton, EpsilonNfa.step_set-empty,
+    EpsilonNfa.eval_from-empty, EpsilonNfa.is_path-singleton, EpsilonNfa.mem-step_set_iff,
+    EpsilonNfa.ε_closure-univ, EpsilonNfa.eval-singleton, EpsilonNfa.eval-nil, Nfa.to_ε_nfa_correct,
+    EpsilonNfa.to_nfa_correct, EpsilonNfa.eval-append-singleton, EpsilonNfa.eval_from-singleton,
+    EpsilonNfa.to_nfa-eval_from_match)

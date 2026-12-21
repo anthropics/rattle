@@ -1,8 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- T6 likewise, with more than the call in the `let`.
--- FAULTS: m3
+-- F1's `elim` as the value of a `let` that only the named term uses.
+-- FAULTS: m1t m1 m1p
 -- WATCH: f
 -- TRUE: ok
 
@@ -12,9 +12,9 @@ same i = ℕ
 abbrev i : ℕ → ℕ
 i m = m
 
-abbrev f : T → ℕ
-f lf = zero
-f (nd l r) = let y = suc (f l) in rw same (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (y)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+abbrev f : Bool → W → ℕ
+f true x = let k : ℕ = elim x [ w (mk a b) ↦ a ] in rw same (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (k)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+f false x = zero
 
-ok : Id ℕ (f (nd (nd lf lf) lf)) n2
+ok : Id ℕ (f true (w (mk zero n1))) zero
 ok = refl

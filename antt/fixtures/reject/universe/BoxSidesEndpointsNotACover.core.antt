@@ -1,14 +1,13 @@
--- expect: reject [AnnotationMismatch] bad
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Coverage of the composite type's tubes by a box's sides is entailment in the cofibration logic
--- (docs/kernel/cubical.md "The interval and the cofibration language"; docs/kernel/universe.md
--- "Formal composite types": a side on every tube φ): the tube j = 0 must entail the disjunction of
--- the side faces. Sides on j = 0 ∧ k = 0 and j = 0 ∧ k = 1 do not cover j = 0 — an interval is
--- not the union of its endpoints (k is a dimension variable, not a boolean) — so the box is
--- refused, although each side given is coherent with the cap: the composite it carries does not
--- agree with the expected one on a cover (docs/kernel/universe.md "Unstable formers as input": a box carries its composite type's data, which must form a type and BE the expected type — tube systems compared on a cover). (The honest refinements of a cover —
--- permuting, merging with ∨, padding with k = k — are accept/universe/CoversAndCofibrationVariables.core.antt.)
+-- EVERY side of a box coerces back along its tube to the cap (docs/kernel/theory.md, P7). The first and second do.
+-- The third is made from b, and the cap from a. It never holds with the other two (k = 0, k = 1), so no two sides
+-- disagree.
+-- Accepted with a in all three: accept/universe/BoxThirdSideOffTheCapTwin.core.antt.
 
-bad : (A : Type 0) (j k : 𝕀) (a : A) → hcom 0 1 (Type 0) [j = 0 ↦ z. A] A
-bad = λ A (j k : 𝕀) a. box 0 1 A [j = 0 ∧ k = 0 ↦ (z. A) a | j = 0 ∧ k = 1 ↦ (z. A) a] (coe 1 0 (z. A) a)
+bad : (A : Type 0) (a b : A) (i j k : 𝕀)
+  → hcom 0 1 (Type 0) [i = 0 ∧ k = 1 ↦ _. A | j = 0 ∧ k = 1 ↦ _. A | k = 0 ↦ _. A] A
+bad = λ A a b (i j k : 𝕀). box 0 1 A [i = 0 ∧ k = 1 ↦ (_. A) (coe 0 1 (_. A) a)
+  | j = 0 ∧ k = 1 ↦ (_. A) (coe 0 1 (_. A) a) | k = 0 ↦ (_. A) (coe 0 1 (_. A) b)]
+  (coe 1 0 (_. A) (coe 0 1 (_. A) a))

@@ -1,12 +1,12 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The declaration's own level parameters, in order.
+-- The constructor at the declaration's level parameter.
 
-data T {α β} (A : Type α) (B : Type β) : Type (α ⊔ β) where
-  pt : T A B
-  seg : (i : 𝕀) → T A B [i = 0 ↦ pt | i = 1 ↦ pt]
-  ln : (i : 𝕀) → T A B [i = 0 ↦ seg {α, β} A B i]
+data T {α} (A : Type α) : Type α where
+  pt : T A
+  seg : (i : 𝕀) → T A [i = 0 ↦ pt | i = 1 ↦ pt]
+  ln : (i : 𝕀) → T A [i = 0 ↦ seg {α} A i]
 
-use {α β} : (A : Type α) (B : Type β) → T {α, β} A B
-use = λ A B. pt
+use {α} : (A : Type α) → T {α} A
+use = λ A. pt

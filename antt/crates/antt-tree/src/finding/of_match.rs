@@ -1,308 +1,349 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The match compiler's refusals as findings (matches 18.2, 18.3).
+//! The types of findings' fields.
 
-use super::{Calls, ShownLevel, Sym};
-use super::{Finding, Held, Holds, KernelKind, Kind as K, Matter, Meta, Place, Shown};
-use crate::ids::{Con, Sort};
-use crate::syntax::DeclId;
-use antt_matches::judge::map::Taken;
-use antt_matches::sem::Types;
-use antt_matches::why::{EntryKind, Fault, Misfit, MutualWhy, StuckAt, Undesigned, Why};
+use super::{Blank, KernelKind, Limit, Meta, Place, Said, Shown, ShownLevel, Thing};
 
-/// The refusal with all that was in hand.
-pub fn whole(it: Refused, at: Place) -> Finding {
-    let (code, kind) = code_and_kind(&it.case.taken.why);
-    let whole = Some(Whole(std::rc::Rc::new(it)));
-    Finding::new(at, Matter::OfAMatch { kind, code, whole })
-}
+/// Binders that no text binds at the refusal's place, beneath which all its terms stand.
+pub type Beneath = Vec<UnwrittenBinder>;
 
-/// The compiler's data as a finding holds them. A binder is its level; a `PatVar` is the number of the tree's `Var`.
-pub struct Handed;
+/// The operator of a section, if it has a name.
+pub type Operator = Option<Thing>;
 
-impl Types for Handed {
-    type V = Shown;
-    type Cof = Shown;
-    type Sort = Sort;
-    type Con = Con;
-    type Record = u32;
-    type Field = Sym;
-    type Meta = Meta;
-    type At = Place;
-    type Clo = ();
-    type Lv = ShownLevel;
-    type Tm = ();
-    type Var = u32;
-    type Limit = ();
-    type Kernel = ();
-}
-
-/// One refusal of the compiler's, and a handle whose context is the one in which it was made.
-pub struct Case {
-    pub taken: Taken<Handed>,
-    pub here: Shown,
-    /// of a missing case: the binders at which an absurd split was admitted
-    pub empty: Vec<u32>,
-    pub calls: Option<Calls<Shown>>,
-}
-
-pub struct Refused {
-    pub case: Case,
-    /// the functions that are compiled together, with their types; none for an `elim`
-    pub members: Vec<(DeclId, Shown)>,
-    /// the place of the `elim`, or of the first function's name
-    pub at: Place,
-    /// a handle whose context is the one around the match
-    pub outer: Shown,
-    /// the level of the match's first own binder
-    pub base: u32,
-    /// under a written motive, the constructor whose cases are gone through
-    pub cases_of: Option<Con>,
-    /// where a call was being served: the number of the function that it calls
-    pub serving: Option<u32>,
-    /// all the missing cases, if they were sought
-    pub missing: Vec<Case>,
-    /// the search for them was broken off: how many more it had met
-    pub unlisted: Option<u32>,
-    /// the handles in all of this
-    pub holds: Vec<Held>,
-}
-
-#[derive(Clone)]
-pub struct Whole(pub std::rc::Rc<Refused>);
-
-impl PartialEq for Whole {
-    fn eq(&self, other: &Whole) -> bool {
-        std::rc::Rc::ptr_eq(&self.0, &other.0)
+super::shapes! {
+    /// A binder of a λ.
+    enum AtBinder {
+        /// a name, or `_`
+        Name { written: Thing },
+        /// a record's pattern
+        PatternOfARecord,
+        /// a tuple pattern
+        TuplePattern,
     }
-}
 
-impl Eq for Whole {}
-
-impl std::fmt::Debug for Whole {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0.case.taken.why.name())
+    /// One of the three sorts that may only be a binder's domain.
+    copy enum BinderSort {
+        /// `𝔽`, the cofibrations
+        Cofibrations,
+        /// `𝕀`, the interval
+        Interval,
+        /// `[φ]`, the proofs of a cofibration
+        Proofs,
     }
-}
 
-impl Holds for Whole {
-    fn each(&self, f: &mut dyn FnMut(Held)) {
-        self.0.holds.iter().copied().for_each(f)
+    /// A case of an `elim` on a variable.
+    struct Case {
+        /// the variable that the `elim` matches on
+        variable: Thing,
+        /// the head of the case's pattern
+        pattern: Place,
     }
-}
 
-pub fn code_and_kind<T: Types>(why: &Why<T>) -> (&'static str, K) {
-    match why {
-        Why::Arity { declared: None, .. } => (
-            "match-clauses-differ-in-their-number-of-patterns",
-            K::NotExactSplit,
-        ),
-        Why::Arity {
-            declared: Some(_), ..
-        } => ("pattern-at-no-function-type", K::ExpectedFunctionType),
-        Why::TooFewDimensions { .. } => {
-            ("clause-binds-too-few-dimensions", K::ExpectedFunctionType)
-        }
-        Why::NonLinear { .. } => ("match-name-bound-twice", K::Scope),
-        Why::Scope { .. } => ("match-hypothesis-named-in-a-clause", K::Scope),
-        Why::Overlap { .. } => ("match-overlap", K::OverlappingClauses),
-        Why::CoversNothing { .. } => ("match-clause-covers-nothing", K::UnreachableClause),
-        Why::NotExactSplit { .. } => ("match-not-exact-split", K::NotExactSplit),
-        Why::WrongConstructor { .. } => ("match-wrong-constructor", K::ConstructorOfWrongType),
-        Why::ConstructorOfTwoTypes { .. } => ("match-constructor-of-two-types", K::CannotInfer),
-        Why::ConstructorArity { .. } => ("match-constructor-arity", K::ConstructorArity),
-        Why::NoSuchField { .. } => ("match-no-such-implicit-field", K::ConstructorArity),
-        Why::FieldNamedAgain { .. } => ("implicit-named-again", K::TypeMismatch),
-        Why::NamedOutOfOrder { .. } => (
-            "match-implicit-field-named-out-of-order",
-            K::ConstructorArity,
-        ),
-        Why::Inaccessible { .. } => (
-            "match-constructor-pattern-at-a-decided-value",
-            K::TypeMismatch,
-        ),
-        Why::MissingCase { absurd: false, .. } => ("match-missing-case", K::MissingCases),
-        Why::MissingCase { absurd: true, .. } => (
-            "match-elim-with-no-cases-is-missing-a-case",
-            K::MissingCases,
-        ),
-        Why::CaseLeftOut { .. } => (
-            "match-no-case-for-a-constructor-under-a-written-motive",
-            K::MissingCases,
-        ),
-        Why::Unreachable { .. } => ("match-unreachable-clause", K::UnreachableClause),
-        Why::NotData { .. } => ("match-on-no-data-type", K::ExpectedDataType),
-        Why::ExpectedRecord { labeled, .. } => match labeled {
-            false => ("match-tuple-pattern-at-no-record", K::ExpectedRecord),
-            true => ("match-records-pattern-at-no-record", K::ExpectedRecord),
-        },
-        Why::LabelsDoNotFit { misfit, .. } => match misfit {
-            Misfit::Hidden(..) => ("pattern-of-a-record-with-private-fields", K::Scope),
-            Misfit::NamesAHiddenOne(..) => ("private-field", K::Scope),
-            Misfit::Twice(_) => ("field-twice-in-a-pattern", K::TypeMismatch),
-            Misfit::NoSuchField(_) => ("has-no-field", K::TypeMismatch),
-            Misfit::LeftOut(_) => ("pattern-of-a-record-leaves-out-a-field", K::TypeMismatch),
-            Misfit::TakesImplicits(_) => ("pattern-binds-a-field-with-implicits", K::TypeMismatch),
-        },
-        Why::ArgumentOfACallAtNoRecord { .. } => (
-            "match-argument-of-a-call-is-at-no-record-type",
-            K::ExpectedRecord,
-        ),
-        Why::TupleArity { .. } => ("tuple-pattern-of-another-length", K::TypeMismatch),
-        Why::GoalIsAPretype { .. } => ("match-goal-is-a-pretype", K::ExpectedType),
-        Why::StaysOver { .. } => (
-            "match-argument-at-a-pretype-depends-on-what-is-matched-on",
-            K::IndexEquationNotSolved,
-        ),
-        Why::SplitInsideACube { .. } => ("match-split-inside-a-cube", K::NotYetSupported),
-        Why::PatternAtAPretype { entry, .. } => match entry.kind {
-            EntryKind::Cube => ("match-pattern-at-a-dimension", K::TypeMismatch),
-            _ => ("match-pattern-at-a-pretype", K::Unsupported),
-        },
-        Why::NotDesigned { what, .. } => {
-            let code = match what {
-                Undesigned::Proof => "match-proof-among-the-arguments",
-                Undesigned::BroughtInThatStays => {
-                    "match-call-beside-a-dimension-or-an-argument-at-a-pretype"
-                }
-            };
-            (code, K::NotYetSupported)
-        }
-        Why::Stuck(stuck) => {
-            let code = match &stuck.at {
-                StuckAt::Stays { .. } => {
-                    "match-equation-changes-the-type-of-an-argument-at-a-pretype"
-                }
-                StuckAt::Field { near: Some(_), .. }
-                | StuckAt::BinderCrossing { near: Some(_), .. } => {
-                    "match-equation-sides-are-the-same"
-                }
-                StuckAt::Field { .. } => "match-equation-solves-a-field-by-what-stands-after-it",
-                StuckAt::LeftOut { .. } => {
-                    "match-solving-an-equation-leaves-behind-what-depends-on-it"
-                }
-                StuckAt::CrossesACube { .. } => {
-                    "match-equation-solves-across-a-dimension-with-faces"
-                }
-                StuckAt::BinderType { .. } => "match-type-of-an-equation-depends-on-what-it-solves",
-                StuckAt::BinderCrossing { .. } => {
-                    "match-equation-solves-a-variable-by-what-stands-after-it"
-                }
-                StuckAt::ASideMayBecomeAVariable { .. } => {
-                    "match-side-of-an-equation-at-a-record-type-may-become-a-variable"
-                }
-                StuckAt::NoStep { .. } => "match-no-step-solves-the-equation",
-            };
-            (code, K::IndexEquationNotSolved)
-        }
-        Why::NotStructural { .. } => ("match-not-structural", K::NotStructural),
-        Why::NoBelow { .. } => ("match-call-too-deep-for-its-type", K::NotStructural),
-        Why::ParametersInTheReach { .. } => (
-            "match-parameter-depends-on-what-the-recursion-generalizes",
-            K::NotStructural,
-        ),
-        Why::ReachNotMovable { .. } => (
-            "match-recursion-generalizes-a-dimension-or-an-argument-at-a-pretype",
-            K::NotStructural,
-        ),
-        Why::IndexLeaf { .. } => (
-            "match-index-of-the-recursion-is-neither-fixed-nor-a-variable",
-            K::NotStructural,
-        ),
-        Why::CallHasNoHead { .. } => (
-            "match-call-lacks-the-constructor-of-the-pattern",
-            K::NotStructural,
-        ),
-        Why::CallDiffers { .. } => (
-            "match-call-changes-an-argument-that-the-recursion-keeps",
-            K::NotStructural,
-        ),
-        Why::CallsEquationFails { .. } => ("match-equation-of-a-call-fails", K::NotStructural),
-        Why::NoRecursionVariable { .. } => (
-            "match-mutual-function-has-no-argument-to-recurse-on",
-            K::NotYetSupported,
-        ),
-        Why::NoChoiceServes { .. } => (
-            "match-no-choice-of-arguments-serves-the-calls",
-            K::NotStructural,
-        ),
-        Why::MutualBlock { which, .. } => match which {
-            MutualWhy::Signature => (
-                "match-mutual-functions-recurse-on-unrelated-types",
-                K::NotYetSupported,
-            ),
-            MutualWhy::Parameters(..) => (
-                "match-mutual-functions-differ-in-parameters",
-                K::NotYetSupported,
-            ),
-            MutualWhy::LevelArguments => (
-                "match-mutual-functions-differ-in-level-arguments",
-                K::NotYetSupported,
-            ),
-            MutualWhy::ParameterKinds { .. } => (
-                "match-mutual-functions-differ-in-the-kind-of-a-parameter",
-                K::NotYetSupported,
-            ),
-            MutualWhy::Stays(_) => (
-                "match-mutual-function-has-a-dimension-or-an-argument-at-a-pretype",
-                K::NotYetSupported,
-            ),
-            MutualWhy::Universes { .. } => {
-                ("mutual-functions-in-different-universes", K::TypeMismatch)
-            }
-        },
-        Why::NoExpectedType => ("match-no-expected-type", K::CannotInfer),
-        Why::GoalHasNoArgument { .. } => (
-            "match-goal-has-no-argument-to-match-on",
-            K::ExpectedFunctionType,
-        ),
-        Why::GoalIsNoFunction { .. } => ("match-goal-is-no-function", K::ExpectedFunctionType),
-        Why::HypothesisOnANestedPattern { .. } => {
-            ("match-hypothesis-on-a-nested-pattern", K::Scope)
-        }
-        Why::HypothesisOfNoRecursiveField { .. } => (
-            "match-hypothesis-of-no-recursive-field",
-            K::ConstructorArity,
-        ),
-        Why::HypothesisWhereNoMotiveIsWritten { .. } => (
-            "match-hypothesis-where-no-motive-is-written",
-            K::NotStructural,
-        ),
-        Why::HypothesisBlank { .. } => ("match-blank-of-a-hypothesis-undecided", K::CannotInfer),
-        Why::ClauseNotConfirmed { .. } => (
-            "match-clause-does-not-hold-by-computation",
-            K::ClauseNotConfirmed,
-        ),
-        Why::FaceNotMet { .. } => ("match-face-not-met", K::BoundaryMismatch),
-        Why::WaitsOn { .. } => ("match-needs-what-is-still-open", K::CannotInfer),
-        Why::Limit { .. } => (
-            "elaboration-met-a-limit",
-            K::KernelRejected(KernelKind::ResourceLimit),
-        ),
-        Why::RestsOn { .. } => (
-            "match-needs-derived-definitions-that-were-not-admitted",
-            K::DependsOnUnadmitted,
-        ),
-        Why::Internal(fault) => {
-            let code = match fault {
-                Fault::KernelRefused { .. } => "match-internal-rejected-by-the-kernel",
-                Fault::StateBroken { .. } => "match-internal-state-breaks-an-invariant",
-                Fault::NoWitness { .. } => "match-internal-no-witness-found",
-                Fault::WitnessNames { .. } => "match-internal-witness-names-what-it-avoids",
-                Fault::WitnessDiffers(_) => "match-internal-witness-differs-from-its-value",
-                Fault::IllTypedToAJudgment { .. } => "match-internal-value-ill-typed-at-a-judgment",
-                Fault::DerivedLacks { .. } => "match-internal-derived-definition-wanting",
-                Fault::WalkAndTreeDiffer { .. } => {
-                    "match-internal-statement-and-tree-differ-on-a-case"
-                }
-                Fault::LeafDiffers { .. } => {
-                    "match-internal-statement-and-term-differ-at-a-clauses-body"
-                }
-                Fault::NothingStopped => "match-internal-first-stop-asked-for-with-none",
-            };
-            (code, K::Internal)
-        }
-        Why::RefusedOutside => ("match-refused-outside", K::Internal),
+    /// A form that has no rule of synthesis, or none as it is written.
+    copy enum CheckedOnly {
+        /// `elim` without its scrutinee or its motive
+        Elim,
+        /// `record {}`
+        EmptyRecord,
+        /// `0` or `1`
+        Endpoint,
+        /// `hcom`
+        Hcom,
+        /// a λ
+        Lambda,
+        /// a numeral
+        Numeral,
+        /// a quoted text
+        QuotedText,
+        /// `record { … }` with fields
+        RecordValue,
+        /// a system
+        System,
+        /// a tuple
+        Tuple,
+        /// `unfold … in`
+        Unfold,
+        /// `vin`
+        Vin,
+    }
+
+    /// How the way back to a `data` declaration closes, where it is not by the declaration's own name.
+    struct ClosedByAConstructor {
+        /// the member of the block that names the constructor: the last on the way, or the function itself
+        named_by: Thing,
+        constructor: Thing,
+    }
+
+    /// What names a field of a record.
+    copy enum FieldNamedBy {
+        /// the list of an `open`
+        Open,
+        /// a record's pattern
+        PatternOfARecord,
+        /// a projection, `.f` or `.3`
+        Projection,
+    }
+
+    /// What has to be closed in the middle of a declaration.
+    enum ForTheKernel {
+        /// a type under a cofibration, in one of its branches
+        TypeInABranch,
+        /// the `B` of the V type that a `vproj` projects from
+        UniverseOfAType,
+        /// the parameters of the data type that an `elim … as` splits
+        ParametersOfAnElim,
+        /// the type that an `elim` must produce
+        GoalOfAnElim,
+        /// a value in the context of a recursive call
+        ValueAroundACall,
+        /// an entry of a tactic's list
+        Entry,
+        /// the body of a clause
+        Clause,
+        /// the type of an omitted `⦃binder⦄` of `head`, or of the variable `instance` that it may be
+        InstanceArgument { binder: Thing, head: Thing, instance: Option<Thing> },
+    }
+
+    /// The call whose explicit argument was refused by its own check: for hints alone.
+    struct InACall {
+        call: Place,
+        argument: Place,
+        head: Thing,
+        /// the type of what the argument is given to; `𝕀` if that is not known
+        ty: Shown,
+        /// the check solved something
+        solved: bool,
+    }
+
+    /// What a tube or a face was written under.
+    copy enum Former {
+        /// a `com`, whose parts are tubes
+        Com,
+        /// an extension type, whose parts are faces
+        ExtensionType,
+        /// an `hcom`, whose parts are tubes
+        Hcom,
+        /// no former: a term at `[φ ∨ ψ] → A`, which is elaborated once in each branch
+        PartialElement,
+        /// a cubical subtype, whose parts are faces
+        Subtype,
+        /// a system, whose parts are faces
+        System,
+    }
+
+    /// Why a text is read more than once.
+    copy enum ReadAgain {
+        /// names share it
+        ForEachName,
+        /// it stands under a face that splits
+        OnEachSide,
+        /// its clause covers several cases
+        InEachCase,
+    }
+
+    /// What is never inferred.
+    copy enum NeverInferred {
+        /// a cofibration
+        Cofibration,
+        /// a dimension: dimension arguments are always written
+        Dimension,
+        /// the proof of a cofibration, which is never written either
+        ProofOfACofibration,
+        /// a recursive field of a constructor, which no later field's type nor the target can mention
+        RecursiveField,
+    }
+
+    /// What stands where a dimension is read.
+    enum NoDimension {
+        /// any other form
+        AnotherForm,
+        /// `i ∧ j` or `i ∨ j`
+        Connection,
+        /// no explicit argument, in an application at an extension type. `nth`: which of the extension type's dimensions, counted from 1.
+        NoArgument { nth: u32, arity: u32 },
+        /// no explicit argument, among a section's operands
+        NoOperand,
+        /// a name that is no variable of the context here
+        NoVariableHere,
+        /// the numeral `0` or `1`, which only another front end makes
+        Number,
+        /// a variable whose type is not determined yet; whatever that becomes, it lies in a universe
+        VariableOfAnOpenType { waits_on: Blank },
+        /// a variable of another type
+        VariableOfAnotherType { actual: Shown },
+    }
+
+    /// Why a definition is no path-type definition, one that unfolds to `(i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]` over exactly its family `A`
+    /// and its endpoints `x` and `y`: the first thing in the way.
+    copy enum NoPathType {
+        /// what stands on a face is not one of the definition's arguments by itself
+        EndpointComputed,
+        /// an endpoint is not declared in the family, `(x : A)`
+        EndpointNotInTheFamily,
+        /// the line of the extension type is not one of the definition's arguments by itself: it is computed
+        FamilyComputed,
+        /// the family is not declared as `(A : Type ℓ)`
+        FamilyNotAType,
+        /// the definition takes an argument that is neither the family nor an endpoint
+        FurtherArguments,
+        /// it unfolds to something other than an extension type
+        NotAnExtensionType,
+        /// it, or a definition that it unfolds to, has no body to read: an axiom, say, or a declaration with holes that stands by its
+        /// signature
+        NotRead,
+        /// the extension type's faces are not `i = 0` and `i = 1`, one of each
+        NotTheTwoEndpoints,
+        /// the family's universe is compound, `Type (ℓ + 1)`, or the definition has a level parameter of its own beside the family's
+        OtherLevels,
+        /// it, or a definition that it unfolds to, is sealed: antt looks through no sealed definition here, whatever stands behind it
+        Sealed,
+        /// the extension type has several dimensions
+        SeveralDimensions,
+        /// it unfolds to an application that computes no further
+        StuckApplication,
+    }
+
+    /// How a binder is written that is not explicit.
+    copy enum NotExplicit {
+        /// `{x : A}`
+        Implicit,
+        /// `⦃x : A⦄`
+        Instance,
+        /// `[φ]`, the proofs of a cofibration
+        Proofs,
+    }
+
+    /// Why a look-up fills nothing.
+    enum NotFilled {
+        /// the goal does not show every argument of the instance
+        ArgumentLeftOpen { goal: Shown, instance: Thing },
+        /// the goal or the instance binds a dimension, a cofibration or a proof of one
+        BindsADimension { goal: Shown },
+        /// the goal is a function type, and the type of the instance is stuck on one of its arguments
+        EndsInAnArgument { goal: Shown, instance: Thing },
+        /// what the types say of the argument does not hold of the one instance that fits
+        DiffersFromTheTypes { found: Shown },
+        /// the goal says what stands for a premise of the instance, and the look-up finds another or none
+        GoalNamesAnother { instance: Thing, premise: Shown },
+        /// what fits holds a private instance, and other modules read the text; `holds`: the instance unfolds, to text that names this private item
+        IsPrivate { instance: Thing, holds: Option<Thing> },
+        /// the instance fits the goal, an enclosing `elim` with no motive takes it apart, and no other fit equals it
+        IsTakenApart { goal: Shown, instance: Thing },
+        /// no instance fits; `premise`: one would, but nothing fits this premise of it
+        NoneFits { premise: Option<Shown> },
+        /// the instance may fit a premise of `of` that can lead back to itself and need not get smaller, so its own premise is not looked up;
+        /// `ring`: the instances on that way, if none of them gets smaller, or else those on one shortest way from `premise` back to `of`; `fits`: another one fits the argument's type
+        PremiseNotFollowed { instance: Thing, premise: Shown, of: Thing, ring: Vec<Thing>, fits: Option<Shown> },
+        /// two fit, and they are not equal
+        TwoFit { goal: Shown, first: Shown, second: Shown },
+    }
+
+    /// The two sides of a comparison that had to wait, as the solver recorded them: either way round.
+    struct PairThatWaited {
+        /// the binders that conversion went under on its way to the pair, if one of them stands in the pair
+        beneath: Option<Box<Beneath>>,
+        sides: SidesThatWaited,
+    }
+
+    /// A refusal of the kernel's own.
+    struct Refused {
+        /// the kernel's kind, which is the error's too
+        kind: KernelKind,
+        /// the number of the kernel's answer
+        sentence: Said,
+        /// the limit that was met, if the refusal names one
+        limit: Option<Limit>,
+    }
+
+    /// What was compared.
+    enum SidesThatWaited {
+        /// two universe levels
+        Levels { left: ShownLevel, right: ShownLevel },
+        /// the universe of a metavariable's solution, and the universe that it must lie in. `of`: the metavariable.
+        Universe { of: Meta, level: ShownLevel },
+        /// two terms at `ty`, or two types
+        Values { left: Shown, right: Shown, ty: Option<Shown> },
+    }
+
+    /// Why the solver answered "different".
+    enum Solvers {
+        /// The kernel refuses the only candidate for `subject`.
+        CandidateRefused { subject: Blank, said: Said },
+        /// Two universe levels have no common solution.
+        Levels { one: ShownLevel, other: ShownLevel },
+        /// What was found for `subject` lies in no universe.
+        NoUniverse { subject: Blank, family: bool, found: Sortless },
+        /// The value of `subject` would have to contain itself.
+        Occurs { subject: Blank },
+        /// The only candidate for `subject`, a path, differs on a face from what the path's type states there.
+        OffItsBoundary { subject: Blank },
+        /// The value of `subject` would have to mention the variable of this level, which it cannot see.
+        OutOfScope { subject: Blank, level: u32 },
+        /// What was found for `subject` lies in another universe than the one that is wanted.
+        Universe { subject: Blank, family: bool, wants: ShownLevel, has: ShownLevel },
+    }
+
+    /// What lies in no universe.
+    copy enum Sortless {
+        /// `𝔽`
+        Cofibrations,
+        /// `𝕀`
+        Interval,
+        /// a pretype
+        Pretype,
+        /// a proof sort `[φ]`
+        Proofs,
+    }
+
+    /// In what a target's arguments differ from the declaration.
+    enum TargetsFault {
+        /// What stands after the parameters is not one plain term for each explicit index, with implicit ones by name among them.
+        Indices { given: u32, named: bool },
+        /// An explicit parameter is not written in its turn: nothing is left, or an argument given by a name stands there.
+        Parameter { nth: u32 },
+    }
+
+    /// What takes no level arguments.
+    copy enum Unleveled {
+        /// a constructor: they are its data type's
+        Constructor,
+        /// a hole
+        Hole,
+        /// a variable
+        Variable,
+        /// a `where`-bound function: it is at the enclosing declaration's own levels
+        WhereBoundFunction,
+    }
+
+    /// A binder that no text binds at the refusal's place.
+    struct UnwrittenBinder {
+        name: Thing,
+        /// whether it is a dimension
+        dimension: bool,
+    }
+
+    /// Why a definition at the head of a pattern is none.
+    enum NoPattern {
+        /// antt cannot read the type at which it stands
+        CannotBeHeld,
+        /// the explicit argument of this number, from 1, stands nowhere in it, or in implicit places alone
+        Leaves { argument: u32 },
+        /// written out, it matches this, which is no call of it
+        MatchesMore { matched: Shown },
+        /// it is abstract, or a member of a `mutual` block
+        NoAbbrevByItself,
+        /// it heads a case of `elim`, and comes to a tuple
+        NoConstructorForACase,
+        /// it stands at another type than it ends in
+        OfAnotherType { its: Shown, matched: Shown },
+        /// its call comes to this, which is no constructor or tuple, nor beneath one an argument
+        Stops { at: Shown },
+        /// its call comes to this literal of a native extension, or holds it
+        StopsAtALiteral { at: Shown },
+        /// the pattern gives it other arguments than its explicit ones, which are so many
+        Takes { arguments: u32 },
+        /// an argument stands in it again, and matching does not force that: written out, it matches this
+        Twice { matched: Shown },
     }
 }

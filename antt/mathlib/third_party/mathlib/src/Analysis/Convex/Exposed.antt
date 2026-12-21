@@ -1,430 +1,210 @@
--- Copyright (c) 2021 Yaël Dillies, Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2020 Frédéric Dupuis. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Bhavik Mehta
+-- Authors: Frédéric Dupuis
 -- Modified by Anthropic, 2026-12-13
 --
--- # Exposed sets
+-- # Minima and maxima of convex functions
 --
--- This file defines exposed sets and exposed points for sets in a real vector space.
---
--- An exposed subset of `A` is a subset of `A` that is the set of all maximal points of a functional
--- (a continuous linear map `E → 𝕜`) over `A`. By convention, `∅` is an exposed subset of all sets.
--- This allows for better functoriality of the definition (the intersection of two exposed subsets
--- is exposed, faces of a polytope form a bounded lattice).
--- This is an analytic notion of "being on the side of". It is stronger than being extreme (see
--- `IsExposed.is_extreme`), but weaker (for exposed points) than being a vertex.
---
--- An exposed set of `A` is sometimes called a "face of `A`", but we decided to reserve this
--- terminology to the more specific notion of a face of a polytope.
---
--- ## Main declarations
---
--- * `IsExposed 𝕜 A B`: States that `B` is an exposed set of `A` (in the literature, `A` is often
---   implicit).
--- * `IsExposed.is_extreme`: An exposed set is also extreme.
---
--- ## References
---
--- See chapter 8 of [Barry Simon, *Convexity*][simon2011]
+-- We show that if a function `f : E → β` is convex, then a local minimum is also
+-- a global minimum, and likewise for concave functions.
 
-from mathlib.Algebra.Group.IsApply use zero_apply
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.CharZero.Defs.NeZero
 use mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid
-from mathlib.Analysis.Convex.Basic use Convex
-use mathlib.Analysis.Convex.Basic.Convex
-from mathlib.Analysis.Convex.Extreme use IsExtreme
-use mathlib.Analysis.Convex.Extreme.IsExtreme
-use mathlib.Analysis.Convex.Function.ConcaveOn
+from mathlib.Algebra.Order.Group.Synonym use OrderDual-add_comm_group
+from mathlib.Algebra.Order.Module.Defs use
+    IsOrderedModule, IsOrderedModule-to_pos_smul_mono, IsStrictOrderedModule-to_is_ordered_module,
+    IsStrictOrderedRing-to_is_strict_ordered_module, OrderDual-is_ordered_module,
+    OrderDual-pos_smul_reflect_le, PosSMulReflectLe, smul-le-smul_iff_of_pos_left
+from mathlib.Algebra.Order.Module.Synonym use OrderDual-has_module
+from mathlib.Algebra.Order.Monoid.OrderDual use OrderDual-is_ordered_add_monoid
+from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
+from mathlib.Analysis.Convex.Function use ConcaveOn, ConcaveOnᵖ, ConvexOn, ConvexOnᵖ
 use mathlib.Analysis.Convex.Function.ConvexOn
-use mathlib.Analysis.Convex.Function.LinearMap
-use mathlib.Analysis.Convex.Star.StarConvex
+from mathlib.Analysis.Convex.Segment use segment-eq-image-line_map
+from mathlib.Base.Real use Real-coded
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Ring use
-    basics, cancel_orders, finsets, lattices, modules, ordered_modules, ordered_rings, readings,
-    rings, sets
+from mathlib.Basic.Real.Basic use
+    Real-add_comm_group, Real-field, Real-has_lt, Real-has_one, Real-is_ordered_add_monoid,
+    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-linear_order, Real-monoid_with_zero,
+    Real-nontrivial, Real-partial_order, Real-preorder, Real-zero_le_one_class, ℝ
+use mathlib.Data.Set.Function.MapsTo
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Defs.Filter
+from mathlib.Order.Filter.Extr use
+    IsMaxFilterᵖ, IsMaxOn, IsMaxOnᵖ, IsMinFilter, IsMinFilterᵖ, IsMinOn, IsMinOnᵖ
+use mathlib.Order.Filter.Extr.IsMinFilter
+use mathlib.Order.OrderDual.OrderDual
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
-    AddZero-to_add, AddZero-to_zero, IsOrderedCancelAddMonoid-to_add_left_reflect_lt, IsOrderedRing,
-    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing,
-    LinearMap-fun_like-coe, Module, MulZeroClass-to_smul_with_zero, Ring, Ring-to_add_comm_group,
-    SMulZeroClass-to_smul, Semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
-    add-le-add, add-le-add_iff_left, add_comm, zero-lt-one
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommGroup,
+    AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_one, AddZero-to_zero, AddZeroClass-to_add_zero, CommSemiring-to_semiring,
+    DistribMulAction-to_mul_action, DivisionRing-to_ring, Field-to_division_ring,
+    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
+    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt, IsOrderedAddMonoid,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedCancelAddMonoid-to_add_left_reflect_lt,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, LinearOrderedSemiField-to_densely_ordered, Module,
+    Module-to_distrib_mul_action, Monoid-to_semigroup, MulAction-to_semigroup_action,
+    MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, MulZeroClass-to_zero, NegZeroClass-to_zero,
+    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring,
+    Ring-to_add_group_with_one, Ring-to_semiring, Semifield-to_comm_semiring,
+    SemigroupAction-to_smul, Semiring-to_module, Semiring-to_monoid, SubNegMonoid-to_add_monoid,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-smul, distrib_of_semiring, le_of_add-le-add_left,
+    mul_zero_class_of_semiring, no_max_order_of_nontrivial, one-pos, one-smul, zero-le-one
 from mathlib.Prelude.Base use
-    Coded, El, code_of, dec, enc, eq_comm, in_all, in_and, in_eq, in_ex, obtain, obtain₂, or_elim,
-    out_and, out_ex, out_false, refl, sym, witness₂, Ω, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∅, 𝟘, 𝟙, ◌+◌, ◌→ᵖ◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-encodes, El-mere, dec, obtain, obtain₂, or_elim, subst, sym, ℚ_coded, ∀ᵖ, 𝟘, 𝟙,
+    ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
-    Finset, LinearOrder, Nontrivial, PartialOrder, Preorder, SemilatticeInf-to_partial_order, Set,
-    Set-decidable_eq, le_antisymm, le_refl, le_trans, not-le_of_gt, set_of, ⋂₀◌, ◌⊆◌, ｛◌｝ˢ
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, MapsTo, MapsToᵖ, OrderDual,
+    OrderDual-coded, OrderDual-partial_order, PartialOrder, PartialOrder-to_preorder,
+    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set, Set-has_le,
+    Set-has_membership, distrib_lattice_of_linear_order, eq-or-lt_of_le, le_of_lt, le_rfl, le_trans,
+    smul_of_mul
 from mathlib.Prelude.Topology use
-    ContinuousAdd, ContinuousLinearMap-add, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-is_zero_apply, ContinuousLinearMap-zero,
-    IsClosed, IsClosed-mere, IsCompact, OrderClosedTopology, StrongDual, T2Space, TopologicalSpace
+    Eventuallyᵖ, Ioc-mem-nhds_gt, IsTopologicalAddGroup, OrderTopology-to_order_closed_topology,
+    PseudoMetricSpace-to_uniform_space, Real-order_topology, Real-pseudo_metric_space,
+    TopologicalSpace, UniformSpace-to_topological_space, closed_ici_topology,
+    nhds_within-Icc-eq-nhds_ge, nhds_within_mono, ∀ᶠ, 𝓝>◌, 𝓝⟨◌⟩
+from mathlib.Topology.Algebra.Group.Torsor use is_topological_add_torsor
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
 use mathlib.Topology.ContinuousOn.Continuous
-use mathlib.Topology.ContinuousOn.ContinuousOn
-pub mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      continuous
-mod Finset where
-  pub from mathlib.Data.Finset.Empty.Finset use
-      Nonempty, Nonemptyᵖ, coe-empty, eq-empty-or-Nonempty, not-Nonempty-empty
-  pub from mathlib.Data.Finset.Insert.Finset use
-      coe-insert, induction, mem-insert_of_mem, mem-insert_self
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use empty
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use IsClosed-le
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use of_IsClosed-subset
-  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+from mathlib.Topology.Order.DenselyOrdered use nhds_gt_ne_bot
+from mathlib.Topology.Order.LocalExtr use
+    IsLocalMax, IsLocalMaxOn, IsLocalMaxOnᵖ, IsLocalMaxᵖ, IsLocalMin, IsLocalMinOn, IsLocalMinOnᵖ,
+    IsLocalMinᵖ
+use mathlib.Topology.Order.LocalExtr.IsLocalMin
+use mathlib.Topology.Order.LocalExtr.IsLocalMinOn
+mod AffineMap where
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use
+      line_map, line_map_apply_one, line_map_apply_zero
+  pub from mathlib.Topology.Algebra.Affine.AffineMap use line_map-Continuous
+mod Convex where
+  pub from mathlib.Analysis.Convex.Basic.Convex use icc, segment-subset
+  pub from mathlib.Analysis.Convex.Segment.Convex use mem-Ioc
 
-pub mod Set where
-  pub from mathlib.Analysis.Convex.Extreme.Set use extreme_points
-  pub from mathlib.Data.Set.Basic.Set use
-      eq-empty-or-Nonempty, eq-empty_iff_forall_not_mem, inter-univ, inter_comm, subset-empty_iff
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Insert.Set use eq-singleton_iff_unique_mem, mem-singleton
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_inter-empty, s_inter-insert
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
   pub from mathlib.Data.Set.Operations.Set use mem-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, inter
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+  pub from mathlib.Order.Interval.Set.Basic.Set use Ioi-subset-Ici_self, left_mem-Icc, right_mem-Icc
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod _ {ℓ κ} (𝕜 : Type ℓ) {E : Type κ} ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : Preorder 𝕜⦄
-    ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (A B : Set E) where
-  unfoldable pub IsExposedᵖ : Ω
-  IsExposedᵖ = code_of (
-      Set.Nonempty B
-      → ∃ λ (l : StrongDual 𝕜 E).
-        B ≡ set_of λ x. x ∈ᵖ A ∧ᵖ ∀ᵖ λ (y : E). y ∈ᵖ A →ᵖ ⟦ l ⟧ y ≤ᵖ ⟦ l ⟧ x)
+pub mod IsMinOn where
+  -- Helper lemma for the more general case: `IsMinOn.of_IsLocalMinOn_of_ConvexOn`.
+  pub of_IsLocalMinOn_of_ConvexOn-Icc {ℓ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃modβ : Module ℝ β⦄ ⦃omβ : IsOrderedModule ℝ β⦄
+      ⦃psmrlβ : PosSMulReflectLe ℝ β⦄ {f : ℝ → β} {a b : ℝ} (a_lt_b : a < b)
+      (h_local_min : IsLocalMinOn f (Set.Icc a b) a) (h_conv : ConvexOn ℝ (Set.Icc a b) f)
+      → IsMinOn f (Set.Icc a b) a
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌
+  of_IsLocalMinOn_of_ConvexOn-Icc {β} {f} {a} {b} l h g = unfold ◌≤ᵖ◌ in in_all₂ go
+    where
+      go : (c : ℝ) → El (Set.Icc a b c) → f a ≤ f c
+      go c hc =
+          or_elim (eq-or-lt_of_le unfold Set.Icc in hc ⬝₀) (λ e. subst (λ z. f a ≤ f z) e le_rfl)
+            λ lc.
+              let h1 : IsMinFilter f (𝓝⟨ Set.Icc a b ⟩ a) a = unfold IsLocalMinOnᵖ in h in
+              let H₁ : IsMinFilter f (𝓝> a) a =
+                IsMinFilter.Filter-mono
+                  (subst (λ F. IsMinFilter f F a) (nhds_within-Icc-eq-nhds_ge l) h1)
+                  (nhds_within_mono a Set.Ioi-subset-Ici_self) in
+              let H₁' : ∀ᶠ (𝓝> a) (λ y. f a ≤ᵖ f y) = H₁ in
+              let H₂ : ∀ᶠ (𝓝> a) (λ y. y ∈ᵖ Set.Ioc a c) = Ioc-mem-nhds_gt lc in
+              obtain (Eventually.exists {f = 𝓝> a} (Eventually.and {f = 𝓝> a} H₁' H₂)) λ y hy.
+                obtain₂ ((Convex.mem-Ioc lc).0 (hy ⬝₁)) λ p q hpq.
+                  (smul-le-smul_iff_of_pos_left hpq.1.0).0
+                    let instance oc = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid {α = β} in
+                      le_of_add-le-add_left (
+                        le_trans
+                          (le_trans (rw (← add-smul p q (f a), hpq.1.1.0, one-smul ℝ (f a)) le_rfl)
+                            (subst (λ z. f a ≤ f z) (sym hpq.1.1.1) (hy ⬝₀)))
+                          ((ConvexOn.unfold g).1 a (Set.left_mem-Icc.1 (le_of_lt l)) c hc p q hpq.0
+                            (le_of_lt hpq.1.0) hpq.1.1.0))
 
-  -- A set `B` is exposed with respect to `A` iff it maximizes some functional over `A` (and
-  -- contains all points maximizing it). Written `IsExposed 𝕜 A B`.
-  abbrev pub IsExposed : Type 0
-  IsExposed = El IsExposedᵖ
+  -- A local minimum of a convex function is a global minimum, restricted to a set `s`.
+  pub of_IsLocalMinOn_of_ConvexOn {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gE : AddCommGroup E⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃modE : Module ℝ E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
+      ⦃csmE : ContinuousSMul ℝ E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃modβ : Module ℝ β⦄ ⦃omβ : IsOrderedModule ℝ β⦄
+      ⦃psmrlβ : PosSMulReflectLe ℝ β⦄ {s : Set E} {f : E → β} {a : E} (a_in_s : a ∈ s)
+      (h_localmin : IsLocalMinOn f s a) (h_conv : ConvexOn ℝ s f)
+      → IsMinOn f s a
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  of_IsLocalMinOn_of_ConvexOn {E} ⦃modE⦄ ⦃oβ⦄ {s} {f} {a} a_in_s h_localmin h_conv =
+      Set.Subset.fold λ (x : E) x_in_s.
+        let g = AffineMap.line_map ⦃modkV1 = modE⦄ a x in
+        let hg0 : ⟦ g ⟧ᵃ 𝟘 ≡ a = AffineMap.line_map_apply_zero a x in
+        let hg1 : ⟦ g ⟧ᵃ 𝟙 ≡ x = AffineMap.line_map_apply_one a x in
+        let h_maps : MapsTo ⟦ g ⟧ᵃ (Set.Icc 𝟘 𝟙) s = MapsTo.iff_image-subset.1 (
+          rw (segment-eq-image-line_map ℝ a x) at
+            (Convex.segment-subset (ConvexOn.unfold h_conv).0 a_in_s x_in_s)) in
+        let m =
+          of_IsLocalMinOn_of_ConvexOn-Icc (one-pos ⦃h = NeZero.char_zero_one⦄)
+            (IsLocalMinOn.comp-ContinuousOn (rw (← hg0) at h_localmin) (dec h_maps)
+              (Continuous.continuous_on AffineMap.line_map-Continuous)
+              (Set.left_mem-Icc.1 (zero-le-one {α = ℝ})))
+            (ConvexOn.subset (ConvexOn.comp-AffineMap ⦃oβ = oβ⦄ g h_conv) (dec h_maps)
+              (Convex.icc 𝟘 𝟙)) in
+        dec (
+          coe 0 1 (i. f a ≤ f (hg1 i))
+            (dec (simp hg0 at (Set.Subset.unfold m 𝟙 (Set.right_mem-Icc.1 (zero-le-one {α = ℝ}))))))
 
-pub mod ContinuousLinearMap where
-  -- A useful way to build exposed sets from intersecting `A` with half-spaces (modeled by an
-  -- inequality with a functional).
-  unfoldable pub to_exposed {ℓ κ} :
-      {𝕜 : Type ℓ} {E : Type κ} ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (l : StrongDual 𝕜 E)
-      (A : Set E)
-      → Set E
-  to_exposed {E} l A = set_of λ x. x ∈ᵖ A ∧ᵖ ∀ᵖ λ (y : E). y ∈ᵖ A →ᵖ ⟦ l ⟧ y ≤ᵖ ⟦ l ⟧ x
+pub mod IsMaxOn where
+  -- A local maximum of a concave function is a global maximum, restricted to a set `s`.
+  pub of_IsLocalMaxOn_of_ConcaveOn {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gE : AddCommGroup E⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃modE : Module ℝ E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
+      ⦃csmE : ContinuousSMul ℝ E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃modβ : Module ℝ β⦄ ⦃omβ : IsOrderedModule ℝ β⦄
+      ⦃psmrlβ : PosSMulReflectLe ℝ β⦄ {s : Set E} {f : E → β} {a : E} (a_in_s : a ∈ s)
+      (h_localmax : IsLocalMaxOn f s a) (h_conc : ConcaveOn ℝ s f)
+      → IsMaxOn f s a
+  unfolding ConcaveOnᵖ ConvexOnᵖ IsLocalMaxOnᵖ IsLocalMinOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ
+      IsMinOnᵖ ◌≤ᵖ◌
+  of_IsLocalMaxOn_of_ConcaveOn {f} m h c =
+      let L = IsMinOn.of_IsLocalMinOn_of_ConvexOn {f = λ x. OrderDual.wrap (f x)} m in
+      unfold OrderDual in L h c
 
-pub mod IsExposed where
-  pub fold {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄
-      ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : Preorder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ {A B : Set E}
-      (h : Set.Nonempty B
-        → ∃ λ (l : StrongDual 𝕜 E).
-          B ≡ set_of λ x. x ∈ᵖ A ∧ᵖ ∀ᵖ λ (y : E). y ∈ᵖ A →ᵖ ⟦ l ⟧ y ≤ᵖ ⟦ l ⟧ x)
-      → IsExposed 𝕜 A B
-  unfolding IsExposedᵖ
-  fold h = enc h
+pub mod IsMinOn where
+  -- A local minimum of a convex function is a global minimum.
+  pub of_IsLocalMin_of_convex_univ {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gE : AddCommGroup E⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃modE : Module ℝ E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
+      ⦃csmE : ContinuousSMul ℝ E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃modβ : Module ℝ β⦄ ⦃omβ : IsOrderedModule ℝ β⦄
+      ⦃psmrlβ : PosSMulReflectLe ℝ β⦄ {f : E → β} {a : E} (h_local_min : IsLocalMin f a)
+      (h_conv : ConvexOn ℝ Set.univ f) (x : E)
+      → f a ≤ f x
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  of_IsLocalMin_of_convex_univ {a} h_local_min h_conv x =
+      of_IsLocalMinOn_of_ConvexOn (Set.mem-univ a) (IsLocalMin.is_local_min_on h_local_min Set.univ)
+        h_conv
+      ⬝ x
+      ⬝ Set.mem-univ x
 
-pub mod ContinuousLinearMap where
-  pub to_exposed-is_exposed {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄
-      ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ {l : StrongDual 𝕜 E} {A : Set E}
-      → IsExposed 𝕜 A (to_exposed l A)
-  unfolding to_exposed
-  to_exposed-is_exposed {l} = IsExposed.fold λ _. ∣ (l, refl) ∣₁
-
-pub mod IsExposed where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃t𝕜 : TopologicalSpace 𝕜⦄ where
-    pub empty :
-        ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ {A : Set E}
-        → IsExposed 𝕜 A ∅
-    unfolding Set ◌∈ᵖ◌
-    empty = fold λ h. obtain (Set.Nonempty.unfold h) λ x hx. absurd (out_false hx)
-
-    pub «unfold» :
-        ⦃s𝕜 : Semiring 𝕜⦄ ⦃o𝕜 : Preorder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ {A B : Set E} (h : IsExposed 𝕜 A B)
-        → Set.Nonempty B
-        → ∃ λ (l : StrongDual 𝕜 E).
-          B ≡ set_of λ x. x ∈ᵖ A ∧ᵖ ∀ᵖ λ (y : E). y ∈ᵖ A →ᵖ ⟦ l ⟧ y ≤ᵖ ⟦ l ⟧ x
-    unfolding IsExposedᵖ
-    «unfold» h = dec h
-
-    mod _ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄
-        ⦃mod𝕜E : Module 𝕜 E⦄ where
-      pub subset : {A B : Set E} (hAB : IsExposed 𝕜 A B) → B ⊆ A
-      unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      subset hAB = dec (
-          Set.Subset.fold
-            λ x hx. obtain («unfold» hAB (Set.Nonempty.fold (∣ (x, hx) ∣₁))) λ l e. (rw e at hx) ⬝₀)
-
-      pub refl : (A : Set E) → IsExposed 𝕜 A A
-      unfolding DFunLike.coe Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      refl A = fold λ _. ∣ (𝟘,
-          Set.Subset.antisymm
-            (dec (Set.Subset.fold λ _ hx. dec (in_and hx (in_all₂ λ _ _. le_refl (𝟘 {α = 𝕜})))))
-            (dec (Set.Subset.fold λ _ hx. dec (hx ⬝₀)))) ∣₁
-
-      pub antisymm : {A B : Set E} (hB : IsExposed 𝕜 A B) (hA : IsExposed 𝕜 B A) → A ≡ B
-      antisymm hB hA = Set.Subset.antisymm (subset hA) (subset hB)
-
-      -- `IsExposed` is *not* transitive: Consider a (topologically) open cube with vertices
-      -- A₀₀₀, ..., A₁₁₁ and add to it the triangle A₀₀₀A₀₀₁A₀₁₀. Then A₀₀₁A₀₁₀ is an exposed subset
-      -- of A₀₀₀A₀₀₁A₀₁₀ which is an exposed subset of the cube, but A₀₀₁A₀₁₀ is not itself an
-      -- exposed subset of the cube.
-
-      pub mono :
-          {A B C : Set E} (hC : IsExposed 𝕜 A C) (hBA : B ⊆ A) (hCB : C ⊆ B) → IsExposed 𝕜 B C
-      unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      mono hC hBA hCB = fold λ a. obtain (Set.Nonempty.unfold a) λ w hw.
-          obtain («unfold» hC a) λ l h.
-            rw h
-              let k = rw h at hCB in
-                ∣ (l,
-                  Set.Subset.antisymm
-                    (dec (
-                      in_all₂
-                        λ x hx. in_and (k ⬝ x ⬝ hx) (in_all₂ λ y hy. hx ⬝₁ ⬝ y ⬝ (hBA ⬝ y ⬝ hy))))
-                    (dec (
-                      in_all₂ λ x hx. in_and (hBA ⬝ x ⬝ (hx ⬝₀)) (
-                        in_all₂ λ y hy.
-                          le_trans {b = ⟦ l ⟧ w} (dec ((rw h at hw) ⬝₁ ⬝ y ⬝ hy))
-                            (dec (hx ⬝₁ ⬝ w ⬝ (hCB ⬝ w ⬝ hw))))))) ∣₁
-
-      -- If `B` is a nonempty exposed subset of `A`, then `B` is the intersection of `A` with some
-      -- closed half-space. The converse is *not* true. It would require that the corresponding open
-      -- half-space doesn't intersect `A`.
-      pub eq-inter-half_space' : {A B : Set E} (hAB : IsExposed 𝕜 A B) (hB : Set.Nonempty B)
-          → ∃₂ λ (l : StrongDual 𝕜 E) (a : 𝕜). B ≡ set_of λ x. x ∈ᵖ A ∧ᵖ a ≤ᵖ ⟦ l ⟧ x
-      unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      eq-inter-half_space' hAB hB = obtain (Set.Nonempty.unfold hB) λ w hw.
-          obtain («unfold» hAB hB) λ l h.
-            rw h
-              let q = rw h at hw in
-                witness₂ l (⟦ l ⟧ w) (
-                  Set.Subset.antisymm (dec (in_all₂ λ _ hx. in_and (hx ⬝₀) (hx ⬝₁ ⬝ w ⬝ (q ⬝₀)))) (
-                    dec (
-                      in_all₂ λ x hx. in_and (hx ⬝₀) (
-                        in_all₂
-                          λ y hy. le_trans {b = ⟦ l ⟧ w} (dec (q ⬝₁ ⬝ y ⬝ hy)) (dec (hx ⬝₁))))))
-
-      -- For nontrivial `𝕜`, if `B` is an exposed subset of `A`, then `B` is the intersection of `A`
-      -- with some closed half-space. The converse is *not* true. It would require that the
-      -- corresponding open half-space doesn't intersect `A`.
-      pub eq-inter-half_space :
-          ⦃or𝕜 : IsOrderedRing 𝕜⦄ ⦃nt𝕜 : Nontrivial 𝕜⦄ {A B : Set E} (hAB : IsExposed 𝕜 A B)
-          → ∃₂ λ (l : StrongDual 𝕜 E) (a : 𝕜). B ≡ set_of λ x. x ∈ᵖ A ∧ᵖ a ≤ᵖ ⟦ l ⟧ x
-      unfolding Set ◌∈ᵖ◌
-      eq-inter-half_space {B} hAB =
-          or_elim (Set.eq-empty-or-Nonempty B)
-            (λ h. rw h (
-              witness₂ 𝟘 𝟙 (
-                eq_comm.1 (
-                  Set.eq-empty_iff_forall_not_mem.1 λ x a.
-                    let (_, h) = out_and a in
-                    let this = not-le_of_gt (zero-lt-one {α = 𝕜} ⦃h = NeZero.one⦄) in
-                    this (rw (zero_apply {F = StrongDual 𝕜 E} {β = 𝕜} x) at h)))))
-            (eq-inter-half_space' hAB)
-
-      pub inter :
-          ⦃or𝕜 : IsOrderedRing 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ {A B C : Set E} (hB : IsExposed 𝕜 A B)
-          (hC : IsExposed 𝕜 A C)
-          → IsExposed 𝕜 A (B ∩ C)
-      unfolding DFunLike.coe Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-      inter hB hC =
-          let instance i = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid {α = 𝕜} in
-          fold λ a. obtain (Set.Nonempty.unfold a) λ w h.
-            let (u', v') = out_and h in
-            obtain («unfold» hB (Set.Nonempty.fold (∣ (w, dec u') ∣₁))) λ g e.
-              rw e
-                let b = rw e at u' in
-                  obtain («unfold» hC (Set.Nonempty.fold (∣ (w, dec v') ∣₁))) λ n f.
-                    rw f
-                      let c = rw f at v' in
-                        ∣ (g + n,
-                          Set.Subset.antisymm
-                            (dec (
-                              Set.Subset.fold λ x a.
-                                let (p, q) = out_and a in
-                                dec (
-                                  in_and (p ⬝₀) (
-                                    in_all₂
-                                      λ z hz. add-le-add {α = 𝕜} (p ⬝₁ ⬝ z ⬝ hz) (q ⬝₁ ⬝ z ⬝ hz)))))
-                            (dec (
-                              Set.Subset.fold λ x a.
-                                let (m, k) = out_and a in
-                                dec (
-                                  in_and
-                                    (in_and m (
-                                      in_all₂ λ y hy. (add-le-add_iff_left (⟦ n ⟧ x)).0 (
-                                        rw (add_comm (⟦ n ⟧ x) (⟦ g ⟧ y),
-                                            add_comm (⟦ n ⟧ x) (⟦ g ⟧ x))
-                                          (le_trans {c = ⟦ g ⟧ x + ⟦ n ⟧ x}
-                                            (add-le-add {α = 𝕜} (b ⬝₁ ⬝ y ⬝ hy) (c ⬝₁ ⬝ x ⬝ m))
-                                            (k ⬝ w ⬝ (b ⬝₀))))))
-                                    (in_and m (
-                                      in_all₂ λ y hy. (add-le-add_iff_left {α = 𝕜} _).0 (
-                                        le_trans {c = ⟦ g ⟧ x + ⟦ n ⟧ x}
-                                          (add-le-add {α = 𝕜} (b ⬝₁ ⬝ x ⬝ m) (c ⬝₁ ⬝ y ⬝ hy))
-                                          (k ⬝ w ⬝ (b ⬝₀))))))))) ∣₁
-
-      pub s_inter :
-          ⦃or𝕜 : IsOrderedRing 𝕜⦄ ⦃ca𝕜 : ContinuousAdd 𝕜⦄ {A : Set E} {F : Finset (Set E)}
-          (hF : Finset.Nonempty F) (hAF : (B : Set E) → B ∈ F → IsExposed 𝕜 A B)
-          → IsExposed 𝕜 A (⋂₀ ⟦ F ⟧)
-      s_inter {A} {F} hF hAF =
-          Finset.induction
-            {motive = λ F. El (
-              Finset.Nonemptyᵖ F
-              →ᵖ ∀ᵖ (λ B. B ∈ᵖ F →ᵖ IsExposedᵖ 𝕜 A B)
-              →ᵖ IsExposedᵖ 𝕜 A (⋂₀ ⟦ F ⟧))}
-            (in_all₂ λ h _. absurd (Finset.not-Nonempty-empty h))
-            (λ C G _ ih. in_all₂ λ _ k.
-              rw (Finset.coe-insert C G, Set.s_inter-insert)
-                (or_elim (Finset.eq-empty-or-Nonempty G)
-                  (λ e.
-                    rw (e, Finset.coe-empty, Set.s_inter-empty, Set.inter-univ)
-                      (k ⬝ C ⬝ Finset.mem-insert_self C G))
-                  λ n.
-                    inter (k ⬝ C ⬝ Finset.mem-insert_self C G)
-                      (ih ⬝ n ⬝ in_all₂ λ B hB. k ⬝ B ⬝ Finset.mem-insert_of_mem hB)))
-            F
-          ⬝ hF
-          ⬝ enc hAF
-
-      pub inter_left : {A B C : Set E} (hC : IsExposed 𝕜 A C) (hCB : C ⊆ B) → IsExposed 𝕜 (A ∩ B) C
-      unfolding Set Set.Subsetᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-      inter_left hC hCB = fold λ a. obtain (Set.Nonempty.unfold a) λ w hw.
-          obtain («unfold» hC a) λ l h.
-            rw h
-              let k = rw h at hCB in
-                ∣ (l,
-                  Set.Subset.antisymm
-                    (dec (
-                      in_all₂ λ x hx.
-                        in_and (in_and (hx ⬝₀) (k ⬝ x ⬝ hx)) (in_all₂ λ y hy. hx ⬝₁ ⬝ y ⬝ (hy ⬝₀))))
-                    (dec (
-                      in_all₂ λ x hx. in_and (hx ⬝₀ ⬝₀) (
-                        in_all₂ λ y hy.
-                          le_trans {b = ⟦ l ⟧ w} (dec ((rw h at hw) ⬝₁ ⬝ y ⬝ hy))
-                            (dec (hx ⬝₁ ⬝ w ⬝ in_and (subset hC ⬝ w ⬝ hw) (hCB ⬝ w ⬝ hw))))))) ∣₁
-
-      pub inter_right : {A B C : Set E} (hC : IsExposed 𝕜 B C) (hCA : C ⊆ A) → IsExposed 𝕜 (A ∩ B) C
-      inter_right {A} {B} hC hCA = rw (Set.inter_comm A B) (inter_left hC hCA)
-
-      pub is_closed :
-          ⦃oct𝕜 : OrderClosedTopology 𝕜⦄ {A B : Set E} (hAB : IsExposed 𝕜 A B) (hA : IsClosed A)
-          → IsClosed B
-      is_closed {B} hAB hA =
-          or_elim (Set.eq-empty-or-Nonempty B) (λ e. rw e IsClosed.empty)
-            λ hB. obtain₂ (eq-inter-half_space' hAB hB) λ l a e. rw e (
-              IsClosed.IsClosed-le hA ContinuousOn.const
-                (Continuous.continuous_on (ContinuousLinearMap.continuous l)))
-
-      pub is_compact :
-          ⦃oct𝕜 : OrderClosedTopology 𝕜⦄ ⦃t2E : T2Space E⦄ {A B : Set E} (hAB : IsExposed 𝕜 A B)
-          (hA : IsCompact A)
-          → IsCompact B
-      is_compact hAB hA =
-          IsCompact.of_IsClosed-subset hA (is_closed hAB (IsCompact.is_closed hA)) (subset hAB)
-
-pub mod Set where
-  -- A point is exposed with respect to `A` iff there exists a hyperplane whose intersection with
-  -- `A` is exactly that point.
-  unfoldable pub exposed_points {ℓ κ} :
-      (𝕜 : Type ℓ) {E : Type κ} ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄
-      ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ (A : Set E)
-      → Set E
-  exposed_points 𝕜 {E} A = set_of λ x.
-      x ∈ᵖ A
-      ∧ᵖ ∃ᵖ λ (l : StrongDual 𝕜 E).
-        ∀ᵖ λ (y : E). y ∈ᵖ A →ᵖ ⟦ l ⟧ y ≤ᵖ ⟦ l ⟧ x ∧ᵖ (⟦ l ⟧ x ≤ᵖ ⟦ l ⟧ y →ᵖ y ≡ᵖ x)
-
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄
-    ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : PartialOrder 𝕜⦄ ⦃mE : AddCommMonoid E⦄ ⦃tE : TopologicalSpace E⦄
-    ⦃mod𝕜E : Module 𝕜 E⦄ where
-  pub exposed_point_def : {A : Set E} {x : E}
-      → x ∈ Set.exposed_points 𝕜 A
-        ↔ x ∈ A
-          × ∃ λ (l : StrongDual 𝕜 E).
-            (y : E) → y ∈ A → ⟦ l ⟧ y ≤ ⟦ l ⟧ x × (⟦ l ⟧ x ≤ ⟦ l ⟧ y → y ≡ x)
-  unfolding Set Set.exposed_points ◌∈ᵖ◌
-  exposed_point_def = (dec, enc)
-
-  pub exposed_points-subset : {A : Set E} → Set.exposed_points 𝕜 A ⊆ A
-  unfolding Set Set.exposed_points ◌∈ᵖ◌ ◌≤ᵖ◌
-  exposed_points-subset = dec (Set.Subset.fold λ x hx. hx ⬝₀)
-
-  pub exposed_points-empty : Set.exposed_points 𝕜 {E = E} ∅ ≡ ∅
-  exposed_points-empty = Set.subset-empty_iff.0 exposed_points-subset
-
-  -- Exposed points exactly correspond to exposed singletons.
-  pub mem-exposed_points_iff_IsExposed-singleton :
-      {A : Set E} {x : E} → x ∈ Set.exposed_points 𝕜 A ↔ IsExposed 𝕜 A ｛ x ｝ˢ
-  unfolding Set Set.exposed_points ◌∈ᵖ◌
-  mem-exposed_points_iff_IsExposed-singleton {x} =
-      (λ h. IsExposed.fold λ _.
-          let (m, r) = out_and h in
-          obtain (out_ex r) λ l k. ∣ (l,
-            sym (
-              Set.eq-singleton_iff_unique_mem.1 (dec (in_and m (in_all₂ λ y hy. k ⬝ y ⬝ hy ⬝₀)),
-                λ z hz. dec (k ⬝ z ⬝ (hz ⬝₀) ⬝₁ ⬝ (hz ⬝₁ ⬝ x ⬝ m))))) ∣₁,
-        λ h. obtain (IsExposed.unfold h (Set.Nonempty.fold (∣ (x, Set.mem-singleton x) ∣₁))) λ l e.
-          let s = Set.eq-singleton_iff_unique_mem.0 (sym e) in
-          dec (
-            in_and (s.0 ⬝₀) (
-              in_ex l (
-                in_all₂ λ y hy. in_and (s.0 ⬝₁ ⬝ y ⬝ hy) (
-                  in_all λ t.
-                    in_eq
-                      (s.1 y (dec (in_and hy (in_all₂ λ z hz. le_trans (s.0 ⬝₁ ⬝ z ⬝ hz) t)))))))))
-
-pub mod IsExposed where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄
-      ⦃r𝕜 : Ring 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃mE : AddCommMonoid E⦄
-      ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {A B : Set E} (hAB : IsExposed 𝕜 A B) where
-    pub convex : (hA : Convex 𝕜 A) → Convex 𝕜 B
-    unfolding DFunLike.coe Set ◌∈ᵖ◌
-    convex hA =
-        or_elim (Set.eq-empty-or-Nonempty B) (λ h. rw h Convex.empty)
-          λ hB. obtain («unfold» hAB hB) λ l h. rw h (
-            Convex.fold λ x p. StarConvex.fold λ z q a b i j k. dec (
-              in_and (StarConvex.unfold (Convex.unfold hA x (dec (p ⬝₀))) z (dec (q ⬝₀)) a b i j k)
-                (in_all₂ λ y r.
-                  StarConvex.unfold
-                    (Convex.unfold
-                      (ConcaveOn.Convex-ge (LinearMap.concave_on l.to_linear_map Convex.univ)
-                        (⟦ l ⟧ y))
-                      x (dec (in_and (Set.mem-univ x) (p ⬝₁ ⬝ y ⬝ r))))
-                    z (dec (in_and (Set.mem-univ z) (q ⬝₁ ⬝ y ⬝ r))) a b i j k ⬝₁)))
-
-    pub is_extreme : IsExtreme 𝕜 A B
-    unfolding DFunLike.coe IsExposedᵖ Set Set.Nonemptyᵖ ◌∈ᵖ◌
-    is_extreme = IsExtreme.mk (subset hAB) λ x₁ hx₁ x₂ hx₂ x hxB hx.
-        obtain («unfold» hAB (in_ex x hxB)) λ l e.
-          let hB : El (x ∈ᵖ A ∧ᵖ ∀ᵖ λ y. y ∈ᵖ A →ᵖ ⟦ l ⟧ y ≤ᵖ ⟦ l ⟧ x) = rw e at hxB in
-          let q : ⟦ l ⟧ x₁ ≡ ⟦ l ⟧ x = le_antisymm (hB ⬝₁ ⬝ x₁ ⬝ hx₁) (
-            ConvexOn.le_left_of_right_le (LinearMap.convex_on l.to_linear_map Convex.univ)
-              (Set.mem-univ x₁) (Set.mem-univ x₂) hx (hB ⬝₁ ⬝ x₂ ⬝ hx₂)) in
-          rw e (in_and hx₁ (in_all₂ λ y hy. rw q (hB ⬝₁ ⬝ y ⬝ hy)))
-
-pub exposed_points-subset-extreme_points {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃t𝕜 : TopologicalSpace 𝕜⦄ ⦃r𝕜 : Ring 𝕜⦄
-    ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃mE : AddCommMonoid E⦄
-    ⦃tE : TopologicalSpace E⦄ ⦃mod𝕜E : Module 𝕜 E⦄ {A : Set E}
-    → Set.exposed_points 𝕜 A ⊆ Set.extreme_points 𝕜 A
-unfolding Set.Subsetᵖ ◌≤ᵖ◌
-exposed_points-subset-extreme_points = dec (
-    Set.Subset.fold λ x hx. IsExtreme.mem-extreme_points (IsExposed.is_extreme
-        (mem-exposed_points_iff_IsExposed-singleton.0 hx)))
-
--- ── rulesets
-pub ruleset simps = (exposed_points-empty)
+pub mod IsMaxOn where
+  -- A local maximum of a concave function is a global maximum.
+  pub of_IsLocalMax_of_convex_univ {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gE : AddCommGroup E⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃modE : Module ℝ E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
+      ⦃csmE : ContinuousSMul ℝ E⦄ ⦃gβ : AddCommGroup β⦄ ⦃oβ : PartialOrder β⦄
+      ⦃oamβ : IsOrderedAddMonoid β⦄ ⦃modβ : Module ℝ β⦄ ⦃omβ : IsOrderedModule ℝ β⦄
+      ⦃psmrlβ : PosSMulReflectLe ℝ β⦄ {f : E → β} {a : E} (h_local_max : IsLocalMax f a)
+      (h_conc : ConcaveOn ℝ Set.univ f) (x : E)
+      → f x ≤ f a
+  unfolding ConcaveOnᵖ ConvexOnᵖ IsLocalMaxᵖ IsLocalMinᵖ IsMaxFilterᵖ IsMinFilterᵖ ◌≤ᵖ◌
+  of_IsLocalMax_of_convex_univ {f} {a} h c x =
+      let L = IsMinOn.of_IsLocalMin_of_convex_univ {f = λ x. OrderDual.wrap (f x)} {a = a} in
+      unfold OrderDual in dec (L h c x)

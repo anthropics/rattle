@@ -2,14 +2,21 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Digests {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Instances {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.proof_terms.crate.given {𝓁} use terms-digests-impl-Digest-of-given
+from Rattle.proof_terms.crate.given {𝓁} use
+    terms-instances-impl-Builder-a-item_type-given,
+    terms-instances-impl-Builder-a-parameter_key-given
 
-abbrev pub terms-digests-impl-Digest-of : terms-digests-impl-Digest-of-given {0}
-terms-digests-impl-Digest-of = record {
+abbrev pub terms-instances-impl-Builder-a-item_type :
+    terms-instances-impl-Builder-a-item_type-given {0}
+terms-instances-impl-Builder-a-item_type = record {
+  loop-visit = λ now. Unit;
   loop-lifetime = λ now.
       loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
-  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
 }
+
+abbrev pub terms-instances-impl-Builder-a-parameter_key :
+    terms-instances-impl-Builder-a-parameter_key-given {0}
+terms-instances-impl-Builder-a-parameter_key = record { loop-other = λ now. Unit }

@@ -2,135 +2,203 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.Breakpoint
-public import X86.Delivery.Gate
+public import X86.Delivery.EventKind
+public import X86.Sem.ShadowFrame
+public import X86.Sem.SegmentLoad
 
-/-! Delivery with CR4.FRED set. Every event goes to one of two entry points, for user and for
-kernel code, and the frame says which event it was. SDM 3A 8.3. -/
+/-! What every mode of delivery shares: the table entry that names a handler, and the frame saved
+for it. -/
 
 @[expose] public section
 namespace X86
 open Sem
 
-def Sem.setFred (f : Fred → Fred) (r : Regs) : Regs := { r with fred := f r.fred }
+/-- An interrupt or trap gate: the IDT entry of a handler. -/
+structure Gate where
+  selector : Selector
+  target : Bits 64
+  /-- A trap gate leaves the interrupt flag as it was. -/
+  isTrap : Bool
+  /-- A dedicated stack from 1 to 7, only in long mode, or 0 for the usual one. -/
+  stack : Bits 3
 
-def Regs.fredSsp (r : Regs) (level : StackLevel) : Bits 64 :=
-  let own := [(1#2, r.fred.ssp1), (2#2, r.fred.ssp2), (3#2, r.fred.ssp3)]
-  (own.lookup level).getD (r.cet.plSsp.get ring0)
+def Gate.ofEntry (r : Regs) (g upper : Descriptor) : Gate :=
+  { selector := g.gateSelector, target := g.gateTarget r upper
+    isTrap := g.hasType r Descriptor.trapGate
+    stack := if r.efer.lma then g.bits.slice 32 3 else 0#3 }
 
-/-- The bits of DR6 for `cause` alone. -/
-def DebugCause.alone (cause : DebugCause) (hits : Bits 4) (busLock : Bool) : Bits 64 :=
-  let d := cause.record (.ofBits 0#64) hits
-  Bits.zext 64 d.hits ||| Bits.ofFlags 64 [(11, busLock), (13, d.bd), (14, d.bs)]
+/-- The level at which a handler runs when it is entered from level `cpl`. -/
+def Segment.handlerLevel (cs : Segment) (cpl : Bits 2) : Bits 2 :=
+  if cs.conforming then cpl else cs.dpl
 
-namespace Fred
+/-- What delivery saves and IRET restores. -/
+structure ReturnFrame where
+  rip : Bits 64
+  cs : Selector
+  rflags : Bits 64
+  rsp : Bits 64
+  ss : Selector
 
-def isCall : Interrupt → Bool
-  | .software .interrupt _ | .software .systemCall _ => true
-  | _ => false
+/-- Lowest address first. -/
+def ReturnFrame.words (f : ReturnFrame) : List (Bits 64) :=
+  [f.rip, Bits.zext 64 f.cs.toBits, f.rflags, f.rsp, Bits.zext 64 f.ss.toBits]
 
-def eventLevel (f : Fred) : Interrupt → StackLevel
-  | .external _ => f.config.interruptLevel
-  | e => if isCall e then 0#2 else f.stklvls.lane 2 e.vector.toNat
+/-- `r` with the saved return address, which differs only after a double fault. -/
+def ReturnFrame.interrupted (f : ReturnFrame) (r : Regs) : Regs :=
+  { r with rip := f.rip, cs.selector := f.cs }
 
-def debugData (cause : DebugCause) : Sem (Bits 64) := do
+def Sem.frameFault {α : Type} (code : ErrorCode) : Exception → Sem α
+  | .stackFault _ => raise (.stackFault code)
+  | e => raise (e.withExternal code.external)
+
+/-- For one push of a transfer to level `cpl` through a gate. CR4.SMAP bars the kernel from user
+pages unless the AC flag is set, and neither manual says whether the flag covers these pushes.
+It usually does, unless `ignoresAc`. -/
+def Sem.framePrivilege (ignoresAc : Bool) (cpl : Bits 2) : Sem Privilege := do
+  let r ← regs
+  if cpl == ring3 then pure .user
+  else if ← usuallyIf .gateRightsFree ignoresAc (r.cr4.smap && r.systemFlags.ac) then
+    pure .implicit
+  else pure (.supervisor r.systemFlags.ac)
+
+/-- The stack slot `i` places below the stack pointer, for a push through a gate. -/
+def Sem.frameSlot (ignoresAc : Bool) (n i : Nat) : Sem Loc := do
+  let r ← regs
+  let la ← linearAligned .ss (← stackOffset (-Bits.ofNat 64 (i * (n / 8)))) (n / 8) .write
+  lift (Physical.locate la (n / 8) ⟨.write, ← framePrivilege ignoresAc r.cpl, r.addressWidth⟩)
+
+/-- Push the frame of a transfer through a gate. A full stack reports `code`. After the old stack
+come `copied` parameters. -/
+def Sem.pushGateFrame {n : Nat} (code : ErrorCode) (copied : Nat)
+    (frame : List (Sem (MoveSource n))) (target : Bits 64) : Sem Unit := do
+  let inOrder ← shows .framePushedInOrder
+  let ignoresAc ← quirk .gateCopiesIgnoreAc
+  let slot := fun i =>
+    onFault (frameSlot (ignoresAc && 2 <ᵇ i && i ≤ᵇ 2 + copied) n i) (frameFault code)
+  onFault (pushTo inOrder slot frame (checkTarget target)) fun e =>
+    raise (e.withExternal code.external)
+
+namespace Delivery
+
+def reportsFetch (acc : Access) : Sem Bool := do
+  let r ← regs
+  if ← showsIf .fetchBitNeedsNxe (!(r.efer.nxe && r.cr4.pae)) then anyBool
+  else pure (acc.isFetch && ((r.efer.nxe && r.cr4.pae) || r.cr4.smep))
+
+/-- SDM 3A 5.7, APM 2 8.4.2. -/
+def pageFaultCode (acc : Access) (cause : PageFaultCause) : Sem (Bits 64) := do
+  pure (Bits.ofFlags 64
+    [(0, cause != .notPresent), (1, acc.stores), (2, acc.isUser), (3, cause == .reservedBit),
+     (4, ← reportsFetch acc), (5, cause == .protectionKey), (6, acc.isShadow),
+     (15, cause == .notEnclave)])
+
+def errorCode : Interrupt → Sem (Option (Bits 64))
+  | .exception (.invalidTss c) | .exception (.segmentNotPresent c) | .exception (.stackFault c)
+  | .exception (.generalProtection c) => pure (some c.toBits)
+  | .exception .doubleFault => pure (some 0#64)
+  | .injected x => pure (x.errorCode.map (Bits.zext 64))
+  | .exception (.alignmentCheck external) => pure (some (Bits.ofBool 64 external))
+  | .exception (.controlProtection cause) => pure (some cause.toBits)
+  | .exception (.pageFault _ acc cause) => do return some (← pageFaultCode acc cause)
+  | .exception .divideError | .exception (.debug _) | .exception .boundRange
+  | .exception .invalidOpcode | .exception .deviceNotAvailable | .exception (.xfd _)
+  | .exception .x87Error | .exception .simdError | .exception .virtualization
+  | .software _ _ | .external _ | .nmi _ => pure none
+
+/-- A fault that may come from receiving a user interrupt, which leaves RF as it is. `notified`
+says that the access to the descriptor could have raised it, `long` that 64-bit code was running. -/
+def mayKeepResumeFlag (r : Regs) (notified long : Bool) : Bool :=
+  r.cr4.uintr && (notified || (long && r.uintr.pending && r.uintr.uif && r.inUserMode))
+
+/-- A switch of tasks may have raised the fault in the new task. -/
+def mayBeInNewTask (r : Regs) : Bool := !r.efer.lma && r.cr0.ts && r.delivering.isSome
+
+def faultResumeFlag (mayClear notified : Bool) : Sem Bool := do
+  let r ← regs
   let start ← startRegs
-  let hits := (← currentHits start cause) &&& (← regs).debug.dr6.hits
-  pure (cause.alone hits start.busLockDue)
+  let mayKeep := mayBeInNewTask start || mayKeepResumeFlag r notified start.in64BitMode
+  if ← showsIf .faultClearsRf mayClear then pure false
+  else if mayKeep then anyOf true [r.systemFlags.rf] else pure true
 
-def eventData : Interrupt → Sem (Bits 64)
-  | .exception (.pageFault address _ _) => pure address
-  | .exception (.xfd components) => pure components
-  | .exception (.debug cause) => debugData cause
-  | .nmi sources => do return if (← cpu).has .nmiSource then Bits.zext 64 sources else 0#64
-  | _ => pure 0#64
+def usualResumeFlag (kept : Bool) : Sem Bool := do
+  if ← shows .trapResumeFlagFree then anyBool else do pure ((← regs).systemFlags.rf && kept)
 
-/-- Whether the frame records the delay after STI. SDM 3A 8.3.2.1 and 8.3.5 agree only on
-hardware exceptions. -/
-def followsSti (e : Interrupt) (nested : Bool) : Sem Bool := do
-  if (← startRegs).interruptShadow != .sti then pure false
-  else if (e.kind == .hardwareException && !nested) || (← regs).virt.injected.isSome then pure true
-  else if e.isNmi then usually .fredDropsStiDelay true
-  else anyBool
+/-- Faults save RF as 1. A double fault, a #GP, a page fault in a system table, or one that a switch
+of tasks may cause, may save 0. One in a new task, or from receiving a user interrupt, may keep RF.
+The manuals differ on traps. SDM 3B 20.3.1.1, APM 2 3.1.6. -/
+def savedResumeFlag : Interrupt → Sem Bool
+  | .exception .doubleFault => faultResumeFlag true true
+  | .exception (.invalidTss _) => faultResumeFlag true false
+  | .exception (.segmentNotPresent _) | .exception (.stackFault _)
+  | .exception (.alignmentCheck _) => do
+    faultResumeFlag (!(← regs).efer.lma) false
+  | .exception (.pageFault address acc _) => do
+    let mayClear := acc.privilege == .implicit || mayBeInNewTask (← startRegs)
+    faultResumeFlag mayClear (address >>> 4 == (← regs).uintr.upidAddr >>> 4)
+  | .exception (.generalProtection code) => faultResumeFlag true code.external
+  | .exception (.debug .memory) => do
+    if (← regs).systemFlags.rf then pure true else shows .trapResumeFlagFree
+  | .exception (.debug .taskSwitch) => do
+    if (← regs).systemFlags.rf then anyBool else shows .debugTrapsInexact
+  | .exception (.debug .registerAccess) => do usualResumeFlag (!(← shows .gdFaultClearsRf))
+  | .exception (.debug _) => usualResumeFlag true
+  | .exception _ => faultResumeFlag false false
+  | _ => do return (← regs).systemFlags.rf
 
-def marksNestedException (r : Regs) (e : Interrupt) (nested : Bool) : Bool :=
-  nested && (!e.isDoubleFault || r.virt.injected.isSome)
-
-/-- The bits saved above SS. The length is zero unless an instruction asked for the event. -/
-def eventInfo (e : Interrupt) (nested delayed : Bool) : Sem (Bits 48) := do
+/-- Under `doubleFaultFrameFree` a double fault saves any return address. -/
+def savedFrame (e : Interrupt) (cs : Selector) : Sem ReturnFrame := do
   let r ← regs
-  let length := Bits.zext 4 (r.rip - (← startRegs).rip)
-  let origin := Bits.ofFlags 8 [(5, r.in64BitMode), (6, marksNestedException r e nested)]
-  pure (length ++ origin ++ Bits.ofNat 4 e.kind.number ++ Bits.zext 16 e.vector ++
-    Bits.ofFlags 16 [(0, delayed), (1, isCall e), (2, e.kind == .nmi)])
+  let flags := { r.systemFlags with rf := ← savedResumeFlag e }
+  let frame : ReturnFrame :=
+    ⟨r.rip, cs, r.flags.toBits ||| flags.toBits, r.gpr.get .rsp, r.ss.selector⟩
+  match e with
+  | .exception .doubleFault => do
+    if ← shows .doubleFaultFrameFree then do
+      pure { frame with rip := ← anyBits 64, cs := .ofBits (← anyBits 16) }
+    else pure frame
+  | _ => pure frame
 
-/-- The bits saved above CS. -/
-def kernelInfo (r : Regs) : Bits 48 :=
-  if r.inUserMode then 0#48
-  else Bits.zext 48 (Bits.ofBool 1 r.awaitsEndbranch ++ r.fred.config.level)
+def writeWords (privilege : Sem Privilege) (refused : Sem Unit) (top : Bits 64)
+    (words : List (Bits 64)) (guard : Sem Unit) : Sem Unit := do
+  let slot := fun (k : Nat) => do
+    locateLinear (← regs) (top + Bits.ofNat 64 (8 * k)) 8 ⟨.write, ← privilege, .b64⟩ refused
+  storeFrame (← shows .framePushedInOrder)
+    (words.zipIdx.reverse.map fun x => do return ⟨.value x.1, ← slot x.2⟩) guard
 
-/-- The level of the stack to switch to, if any. -/
-def newStack (r : Regs) (e : Interrupt) (nested : Bool) : Option StackLevel :=
-  let level := r.fred.eventLevel e
-  if r.inUserMode then some (if nested || e.isDoubleFault then level else 0#2)
-  else if Bits.ult r.fred.config.level level then some level
-  else none
-
-/-- The new stack's pointer, or the current one less `skippedLines` and aligned down to 64. -/
-def stackTop (r : Regs) : Option StackLevel → Bits 64
-  | some level => r.fred.rsp.get level
-  | none => (r.gpr.get .rsp - Bits.zext 64 (r.fred.config.skippedLines ++ 0#6)) &&& ~~~63#64
-
-/-- SDM 3A 8.3.4 and 8.3.5 give different error codes for a misaligned shadow stack. -/
-def switchShadow (e : Interrupt) : Option StackLevel → Sem Unit
-  | some level => do
-    let ssp := (← regs).fredSsp level
-    when (ssp.bit 2) do raise (.generalProtection ⟨.none, e.setsExt && (← anyBool)⟩)
-    setSsp ssp
-  | none => do when (← regs).fred.config.skipsSlot (addSsp (-8#64))
-
-def saveShadow (old : Regs) (external : Bool) : Sem Unit :=
-  if old.inUserMode then saveUserSsp old
-  else onFault (pushShadowFrame old (kernelInfo old) false) fun e => raise (e.withExternal external)
-
-/-- Pending debug traps are dropped. -/
-def startHandler (rip rsp : Bits 64) (level : StackLevel) : Sem Unit := do
-  setGpr .rsp rsp
-  setRflags 0#64
-  setTracker .idle
-  modifyRegs (resetDue false)
-  modifyRegs (setFred (·.atLevel level))
-  modifyRegs fun r => { r with rip := rip, interruptShadow := .none, delivering := none }
-
-/-- Events in user code enter at the start of the handler page, others 256 bytes in. -/
-def enter (e : Interrupt) : Sem Unit := do
-  stuckUnless (← quirk .fredDocumented)
+/-- Check the first 8 bytes of an IDT entry. -/
+def admitGate (e : Interrupt) (code : ErrorCode) (g : Descriptor) : Sem Descriptor := do
   let r ← regs
-  let nested := ((← startRegs).delivering.isSome && !e.isNmi)
-    || r.virt.injected.any (·.nestedException)
-  let delayed ← followsSti e nested
-  let info ← eventInfo e nested delayed
-  persist fun s =>
-    { s with
-      interruptShadow := if delayed then .sti else .none, delivering := some e.exceptionClass }
-  let code := e.faultCode .none
-  let entry := r.fred.config.handlerPage ++ (if r.inUserMode then 0#12 else 0x100#12)
-  let stack := newStack r e nested
-  let top := stackTop r stack - 64#64
-  raiseIf (!Segmentation.canonical r entry) (.generalProtection code)
-  let frame ← Delivery.savedFrame e r.cs.selector
-  let data := (r.virt.injected.map (·.data)).getD (← eventData e)
-  when r.inUserMode (setCode (.flatCode64 r.star.kernel ring0) ring0)
-  when (← regs).shadowActive (switchShadow e stack)
-  Delivery.writeWords (pure .implicit) (raise (.stackFault code)) top
-    [(← Delivery.errorCode e).getD 0#64, frame.rip, kernelInfo r ++ frame.cs.toBits, frame.rflags,
-     ← gpr .rsp, info ++ frame.ss.toBits, data, 0#64]
-    (pure ())
-  when r.shadowActive (saveShadow (frame.interrupted r) code.external)
-  when r.inUserMode do
-    setSegment .ss (.flatData ((← regs).cs.selector.plus 1#13) ring0)
-    swapGs
-  startHandler entry top (stack.getD r.fred.config.level)
+  let handles := [Descriptor.interruptGate, Descriptor.trapGate].any (g.hasType r) || g.isTaskGate r
+  raiseIf (!handles || (e.isSoftware && Bits.ult g.dpl r.cpl)) (.generalProtection code)
+  raiseIf (!g.present) (.segmentNotPresent code)
+  pure g
 
-end Fred
+def mayMarkExternal {α : Type} (e : Interrupt) (m : Sem α) : Sem α :=
+  onFault m fun fault => do raise (fault.withExternal (e.setsExt && (← anyBool)))
+
+/-- `push` the frame and save it on the shadow stack. In long mode the pushes change no register,
+and the lookup of a `dedicated` shadow stack may come anywhere among them. A user-mode handler's
+shadow stack is not modelled in long mode. -/
+def saveFrames (e : Interrupt) (old : Regs) (size : Size) (dedicated : Sem (Option (Bits 64)))
+    (push : Sem Unit) : Sem Unit := do
+  let r ← regs
+  stuckIf (r.efer.lma && r.shadowActive && r.inUserMode)
+  let lookup := mayMarkExternal e dedicated
+  let shadow := fun stack => mayMarkExternal e (enterShadow old size stack)
+  if ← showsIf .shadowFrameFirst r.shadowActive then do
+    shadow (← lookup)
+    push
+  else if r.efer.lma && r.shadowActive then do shadow (← par (scratch push) lookup).2
+  else do
+    push
+    shadow none
+
+def startHandler (gate : Gate) : Sem Unit := do
+  setSystemFlags fun f =>
+    { f with tf := false, nt := false, rf := false, vm := false
+             ie := f.ie && gate.isTrap }
+  modifyRegs fun s => { s with rip := gate.target }
+  setTracker .waiting
+
+end Delivery
 end X86

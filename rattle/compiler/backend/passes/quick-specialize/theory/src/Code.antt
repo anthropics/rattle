@@ -1,133 +1,174 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The specializer's instructions, as `code.rt` lays them out.
+-- The statements that are only copied, and what they mention, in the order of `mapping.rt`.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌^◌
-from RattleLanguage.Syntax use AbortKind, BinaryOp, FunctionId, Statement, UnaryOp
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Callee
-from native.Bool use ltb
-from native.List use get_elem?, get_or
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, ◌∷◌
+from RattleLanguage.Syntax use
+    FunctionRef, GenericArg, Intrinsic, Local, Mask, Operand, Rvalue, Statement, TermIndex, Ty,
+    VectorOp, align_from, all_ones_if, assign, atomic_load, atomic_store, binary, bit_cast,
+    black_box, bulk, c_function_pointer, call, cast, choose_bits, compare_exchange, copy, deref,
+    each_lane, fetch, first_lanes, fold, from_array, from_table, function, function_pointer,
+    get_lane, indirect, indirect_c, intrinsic, is_same, known, lane_indices, load, method, mul_add,
+    operand, reinterpret, repeat, rounding_cast, saturating_cast, set_bits, set_lane, sha256_rounds,
+    sha256_schedule, shuffle, shuffle_by, size_from, static_pointer, swap, swizzle, table_part,
+    table_pointer, thread_local_pointer, to_array, to_bitmask, to_bools, top_bits, transmute,
+    true_lanes, truncating_cast, unaligned, unary, unit, vector, wide
+from RattleTables.Table use gather
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ◌≡◌
 
-pub data Op : Type 0 where
-  nothing parameter literal size_of align_of const_value get set : Op
-  unary : UnaryOp → Op
-  binary : BinaryOp → Op
-  cast truncating_cast addr with_addr construct extract variant_of : Op
-  field element further load variant_at store call other : Op
-  storage end_storage block end_block loop end_loop switch case end_switch : Op
-  exit return : Op
-  abort : AbortKind → Op
-  unreachable : Op
+pub data Mention : Type 0 where
+  of_type : Ty → Mention
+  of_term : TermIndex → Mention
 
-pub record Instruction : Type 0 where
-  pub op : Op
-  pub ty : ℕ
-  pub a : ℕ
-  pub b : ℕ
-  pub c : ℕ
-  pub folds : Bool  -- an address that is spelled out in each place that starts from it
+-- A statement taken apart. What is left has no operand, type, term or target of its own.
+pub record Parts (A : Type 0) : Type 0 where
+  pub left : A
+  pub operands : List Operand
+  pub mentions : List Mention
 
-pub record Span : Type 0 where
-  pub start : ℕ
-  pub len : ℕ
+abbrev pub parts : {A : Type 0} → A → List Operand → List Mention → Parts A
+parts left operands mentions = record { left = left; operands = operands; mentions = mentions }
 
-pub record Constant : Type 0 where
-  pub bits : ℕ
-  pub ty : ℕ
-  pub size_of : ℕ  -- the type whose size it is, if the builder noted one
+abbrev pub gap : Operand
+gap = copy 0
 
-pub record Other : Type 0 where
-  pub statement : Statement
-  pub term_count : ℕ
+abbrev pub argument_parts : GenericArg → Parts GenericArg
+argument_parts (known index) = parts (known 0) [] [ of_term index ]
+argument_parts (from_table table) = parts (from_table gap) [ table ] []
+argument_parts (table_part table index) = parts (table_part gap index) [ table ] []
 
-pub record Store : Type 0 where
-  pub instructions : List Instruction
-  pub lists : List ℕ
-  pub constants : List Constant
-  pub arms : List Span
-  pub keys : List ℕ
-  pub others : List Other
+abbrev pub arguments_parts : List GenericArg → Parts (List GenericArg)
+arguments_parts all =
+    parts (map (λ it. (argument_parts it).left) all)
+      (gather (λ it. (argument_parts it).operands) all)
+      (gather (λ it. (argument_parts it).mentions) all)
 
-pub record Code : Type 0 where
-  pub instructions : Span
-  pub variables : Span
-  pub parameter_count : ℕ
-  pub result : ℕ
+abbrev pub callee_parts : FunctionRef → Parts FunctionRef
+callee_parts (function id arguments) =
+    let more = arguments_parts arguments in
+    parts (function id more.left) more.operands more.mentions
+callee_parts (method witness trait index arguments) =
+    let first = argument_parts witness in
+    let more = arguments_parts arguments in
+    parts (method first.left trait index more.left) (first.operands ++ more.operands)
+      (first.mentions ++ more.mentions)
+callee_parts (indirect pointer) = parts (indirect gap) [ pointer ] []
+callee_parts (indirect_c pointer) = parts (indirect_c gap) [ pointer ] []
 
-abbrev pub indices : (start count : ℕ) → List ℕ
-indices _ zero = []
-indices start (suc count) = start ∷ indices (suc start) count
+abbrev pub intrinsic_parts : Intrinsic → Parts Intrinsic
+intrinsic_parts (wide op ty) = parts (wide op unit) [] [ of_type ty ]
+intrinsic_parts (Intrinsic.select ty) = parts (Intrinsic.select unit) [] [ of_type ty ]
+intrinsic_parts (repeat ty) = parts (repeat unit) [] [ of_type ty ]
+intrinsic_parts (black_box ty) = parts (black_box unit) [] [ of_type ty ]
+intrinsic_parts (transmute from to) = parts (transmute unit unit) [] [ of_type from, of_type to ]
+intrinsic_parts (atomic_load order ty) = parts (atomic_load order unit) [] [ of_type ty ]
+intrinsic_parts (atomic_store order ty) = parts (atomic_store order unit) [] [ of_type ty ]
+intrinsic_parts (swap order ty) = parts (swap order unit) [] [ of_type ty ]
+intrinsic_parts (compare_exchange order ty) = parts (compare_exchange order unit) [] [ of_type ty ]
+intrinsic_parts (fetch op order ty) = parts (fetch op order unit) [] [ of_type ty ]
+intrinsic_parts it = parts it [] []
 
-abbrev pub slice : List ℕ → (start count : ℕ) → List ℕ
-slice items start count = map (λ index. get_or items index 0) (indices start count)
+abbrev pub rvalue_parts : Rvalue → Option (Parts Rvalue)
+rvalue_parts (mul_add mode ty a b c) =
+    some (parts (mul_add mode unit gap gap gap) [ a, b, c ] [ of_type ty ])
+rvalue_parts (saturating_cast from to a) =
+    some (parts (saturating_cast unit unit gap) [ a ] [ of_type from, of_type to ])
+rvalue_parts (bit_cast from to a) =
+    some (parts (bit_cast unit unit gap) [ a ] [ of_type from, of_type to ])
+rvalue_parts (rounding_cast mode from to a) =
+    some (parts (rounding_cast mode unit unit gap) [ a ] [ of_type from, of_type to ])
+rvalue_parts (choose_bits format a) = some (parts (choose_bits format gap) [ a ] [])
+rvalue_parts (size_from a) =
+    let it = argument_parts a in some (parts (size_from it.left) it.operands it.mentions)
+rvalue_parts (align_from a) =
+    let it = argument_parts a in some (parts (align_from it.left) it.operands it.mentions)
+rvalue_parts (is_same a b) =
+    let first = argument_parts a in
+    let second = argument_parts b in
+    some (
+      parts (is_same first.left second.left) (first.operands ++ second.operands)
+        (first.mentions ++ second.mentions))
+rvalue_parts (c_function_pointer id) = some (parts (c_function_pointer id) [] [])
+rvalue_parts (table_pointer index) = some (parts (table_pointer 0) [] [ of_term index ])
+rvalue_parts (static_pointer id) = some (parts (static_pointer id) [] [])
+rvalue_parts (thread_local_pointer id) = some (parts (thread_local_pointer id) [] [])
+rvalue_parts (function_pointer callee) =
+    let it = callee_parts callee in some (parts (function_pointer it.left) it.operands it.mentions)
+rvalue_parts (intrinsic name operands) =
+    let it = intrinsic_parts name in some (parts (intrinsic it.left []) operands it.mentions)
+rvalue_parts (load (unaligned (deref a ty))) =
+    some (parts (load (unaligned (deref gap unit))) [ a ] [ of_type ty ])
+rvalue_parts _ = none
 
-abbrev pub blank : Instruction
-blank = record { op = nothing; ty = 0; a = 0; b = 0; c = 0; folds = false }
+abbrev pub lane_parts : Rvalue → Option (Parts Rvalue)
+lane_parts (operand a) = some (parts (operand gap) [ a ] [])
+lane_parts (unary op ty a) = some (parts (unary op unit gap) [ a ] [ of_type ty ])
+lane_parts (binary op ty a b) = some (parts (binary op unit gap gap) [ a, b ] [ of_type ty ])
+lane_parts (cast from to a) = some (parts (cast unit unit gap) [ a ] [ of_type from, of_type to ])
+lane_parts (truncating_cast from to a) =
+    some (parts (truncating_cast unit unit gap) [ a ] [ of_type from, of_type to ])
+lane_parts (mul_add mode ty a b c) = rvalue_parts (mul_add mode ty a b c)
+lane_parts (saturating_cast from to a) = rvalue_parts (saturating_cast from to a)
+lane_parts (bit_cast from to a) = rvalue_parts (bit_cast from to a)
+lane_parts (rounding_cast mode from to a) = rvalue_parts (rounding_cast mode from to a)
+lane_parts (choose_bits format a) = rvalue_parts (choose_bits format a)
+lane_parts (intrinsic name operands) = rvalue_parts (intrinsic name operands)
+lane_parts _ = none
 
--- All of a function but its variables and result. The builder's output is one too.
-abbrev pub Listing : Type 0
-Listing = List Instruction
+abbrev pub tested_by : Mask → Operand
+tested_by (true_lanes it) = it
+tested_by (top_bits it) = it
+tested_by (set_bits it) = it
+tested_by (first_lanes it) = it
 
-abbrev pub listing_of : Store → Code → Listing
-listing_of all code =
-    map (λ index. get_or all.instructions index blank)
-      (indices code.instructions.start code.instructions.len)
+abbrev pub mask_left : Mask → Mask
+mask_left (true_lanes _) = true_lanes gap
+mask_left (top_bits _) = top_bits gap
+mask_left (set_bits _) = set_bits gap
+mask_left (first_lanes _) = first_lanes gap
 
-abbrev pub constant_at : Store → (value : ℕ) → Option Constant
-constant_at all value = cond (ltb value (2 ^ 31)) none (get_elem? all.constants (value - 2 ^ 31))
+abbrev pub inside : {A B : Type 0} → (A → B) → Option (Parts A) → Option (Parts B)
+inside make (some it) = some (parts (make it.left) it.operands it.mentions)
+inside _ none = none
 
-abbrev pub is_address : Op → Bool
-is_address field = true
-is_address element = true
-is_address further = true
-is_address _ = false
+-- Those that reach memory have none: they may skip an operand, or act before they fault.
+abbrev pub vector_parts : VectorOp → Option (Parts VectorOp)
+vector_parts (each_lane value) = inside each_lane (lane_parts value)
+vector_parts (all_ones_if test) = inside all_ones_if (lane_parts test)
+vector_parts lane_indices = some (parts lane_indices [] [])
+vector_parts (VectorOp.select mask a b) =
+    some (parts (VectorOp.select (mask_left mask) gap gap) [ tested_by mask, a, b ] [])
+vector_parts (fold op a b) = some (parts (fold op gap gap) [ a, b ] [])
+vector_parts (get_lane a b) = some (parts (get_lane gap gap) [ a, b ] [])
+vector_parts (set_lane a b c) = some (parts (set_lane gap gap gap) [ a, b, c ] [])
+vector_parts (shuffle a b indices) = some (parts (shuffle gap gap indices) [ a, b ] [])
+vector_parts (shuffle_by a b c) = some (parts (shuffle_by gap gap gap) [ a, b, c ] [])
+vector_parts (swizzle block a b) = some (parts (swizzle block gap gap) [ a, b ] [])
+vector_parts (to_bools mask) = some (parts (to_bools (mask_left mask)) [ tested_by mask ] [])
+vector_parts (to_bitmask a) = some (parts (to_bitmask gap) [ a ] [])
+vector_parts (from_array a) = some (parts (from_array gap) [ a ] [])
+vector_parts (to_array a) = some (parts (to_array gap) [ a ] [])
+vector_parts (reinterpret a) = some (parts (reinterpret gap) [ a ] [])
+vector_parts (sha256_rounds a b) = some (parts (sha256_rounds gap gap) [ a, b ] [])
+vector_parts (sha256_schedule a) = some (parts (sha256_schedule gap) [ a ] [])
+vector_parts _ = none
 
-abbrev pub reads_b : Op → Bool
-reads_b (binary _) = true
-reads_b with_addr = true
-reads_b element = true
-reads_b further = true
-reads_b store = true
-reads_b _ = false
+abbrev pub leaf_parts : Statement → Option (Parts Statement)
+leaf_parts (assign _ rvalue) = elim (rvalue_parts rvalue) [
+  | some it ↦ some (parts (assign 0 it.left) it.operands it.mentions)
+  | none ↦ none
+]
+leaf_parts (bulk _ op operands) = some (parts (bulk 0 op []) operands [])
+leaf_parts (call _ callee operands) =
+    let it = callee_parts callee in
+    some (parts (call 0 it.left []) (it.operands ++ operands) it.mentions)
+leaf_parts (vector _ op) = inside (vector 0) (vector_parts op)
+leaf_parts _ = none
 
-abbrev pub reads_a : Op → Bool
-reads_a (unary _) = true
-reads_a cast = true
-reads_a truncating_cast = true
-reads_a addr = true
-reads_a extract = true
-reads_a variant_of = true
-reads_a field = true
-reads_a load = true
-reads_a variant_at = true
-reads_a set = true
-reads_a return = true
-reads_a switch = true
-reads_a op = reads_b op
-
--- How a call names its callee.
-pub data Name : Type 0 where
-  by_instance : FunctionId → Name
-  by_itself : Name
-
--- What the numbers of terms stand for.
-pub record Reading : Type 0 where
-  pub value : (term : ℕ) → Option Concrete
-  pub callee : (term : ℕ) → Option Callee
-  pub name : (term : ℕ) → Option Name
-  pub is_open : Bool  -- of a template, which may leave the type that an address reaches unnamed
-
-abbrev pub reached : ℕ
-reached = 2 ^ 32 - 2
-
-pub record Extends (old new : Reading) : Type 0 where
-  pub values : (term : ℕ) (it : Concrete) → old.value term ≡ some it → new.value term ≡ some it
-  pub callees : (term : ℕ) (it : Callee) → old.callee term ≡ some it → new.callee term ≡ some it
-  pub names : (term : ℕ) (it : Name) → old.name term ≡ some it → new.name term ≡ some it
-  pub still_open : old.is_open ≡ true → new.is_open ≡ true
+abbrev pub target_of : Statement → Local
+target_of (assign target _) = target
+target_of (bulk target _ _) = target
+target_of (call target _ _) = target
+target_of (vector target _) = target
+target_of _ = 0

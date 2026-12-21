@@ -1,182 +1,81 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Removing the elements that a function chooses.
+//! Moving many elements at once.
 
-use super::Vec;
-use super::gap::{Gap, replace_with};
+use super::buffer::make_room;
+use super::{Header, Vec, slot};
 use core::alloc::Allocator;
-use core::ops::DerefSliceMut;
+use core::{ptr, slice};
+use crate::intrinsics;
 
 impl<T, A: Allocator> Vec<T, A> {
-    pub fn pop_if<F>(&mut self, is_chosen: F) -> Option<T>
-    where
-        F: FnOnce(&mut T) -> bool + Unconditional + Drop,
-        ensures empty { length self.old ≡ 0 → (result ≡ None) × (self.new ≡ self.old) }
-        ensures last {
-            (test : T → Bool)
-            → specs.vec.Tests (F-FnOnce.post is_chosen) test
-            → specs.vec.PopsIf test self.old result self.new
+    #[inline]
+    pub(super) fn insert_at(&mut self, index: usize, value: T)
+        requires { index ≤ length self.old }
+        ensures { self.new ≡ take index self.old ++ value ∷ drop index self.old }
+    {
+        let header = self as *mut Vec<T, A> as *mut Header<T>;
+        unsafe {
+            make_room(header, &raw mut self.alloc, 1);
+            let len = (*header).len;
+            let place = slot((*header).buffer, index);
+            ptr::copy(place, slot((*header).buffer, index + 1), len - index);
+            intrinsics::store(place, value);
+            (*header).len = len + 1;
         }
-    {
-        if is_chosen(self.deref_mut().last_mut()?) { self.pop() } else { None }
     }
 
-    pub fn retain<F: FnMut(&T) -> bool + Unconditional + Drop>(&mut self, keep: F)
-    where
-        T: Drop,
-        ensures { specs.vec.Retains F-FnMut.post keep self.old self.new }
+    #[inline]
+    pub(super) fn remove_at(&mut self, index: usize) -> T
+        requires { index < length self.old }
+        ensures value { specs.vec.HasAt self.old index result }
+        ensures rest { self.new ≡ take index self.old ++ drop (index + 1) self.old }
+        total_if { ⊤ }
+        panics_only_if { ⊥ }
+        spec defaults { record { ends = λ _. tt; panics = λ cause. absurd cause } }
     {
-        replace_with(self, |elements: Vec<T, A>| -> Vec<T, A>
-            ensures { specs.vec.Retains F-FnMut.post keep elements result }
-        {
-            retained(elements, keep).0
-        });
-    }
-
-    pub fn retain_mut<F: FnMut(&mut T) -> bool + Unconditional + Drop>(&mut self, keep: F)
-    where
-        T: Drop,
-        ensures shorter { length self.new ≤ length self.old }
-        ensures value { specs.retaining.RetainsChanged F-FnMut.post keep self.old self.new }
-    {
-        replace_with(self, |elements: Vec<T, A>| -> Vec<T, A>
-            ensures shorter { length result ≤ length elements }
-            ensures retains { specs.retaining.RetainsChanged F-FnMut.post keep elements result }
-        {
-            retained_mut(elements, keep)
-        });
-    }
-
-    /// Keeps the first of each run of equal elements.
-    pub fn dedup(&mut self)
-    where
-        T: PartialEq + Drop,
-        ensures { self.new ≡ specs.lists.dedup_onto T-PartialEq.eq [] self.old }
-    {
-        replace_with(self, deduped);
-    }
-
-    pub fn dedup_by_key<K, F>(&mut self, mut key_of: F)
-    where
-        T: Drop,
-        K: PartialEq + Drop,
-        F: FnMut(&mut T) -> K + Unconditional + Drop,
-        ensures { length self.new ≤ length self.old }
-    {
-        self.dedup_by(|one: &mut T, other: &mut T| K::eq(&key_of(one), &key_of(other)));
-    }
-
-    /// `is_same` takes an element, and then the latest that was kept.
-    pub fn dedup_by<F>(&mut self, is_same: F)
-    where
-        T: Drop,
-        F: FnMut(&mut T, &mut T) -> bool + Unconditional + Drop,
-        ensures { length self.new ≤ length self.old }
-    {
-        replace_with(self, |elements: Vec<T, A>| -> Vec<T, A>
-            ensures { length result ≤ length elements }
-        {
-            deduped_by(elements, is_same)
-        });
-    }
-}
-
-// Nothing moves until an element is dropped, so each has a loop for before that and one for after.
-
-/// It also gives how many at the front stayed where they were.
-#[inline]
-pub fn retained<T: Drop, A: Allocator, F>(elements: Vec<T, A>, mut keep: F) -> (Vec<T, A>, usize)
-where
-    F: FnMut(&T) -> bool + Unconditional + Drop,
-    ensures retains { specs.vec.Retains F-FnMut.post keep elements result.0 }
-    ensures stayed { result.1 ≤ length result.0 × (take result.1 result.0 ≡ take result.1 elements) }
-{
-    let mut gap = Gap::tight(elements);
-    'tight: while !gap.is_empty() {
-        if !keep(gap.first()) {
-            gap.drop_first();
-            break;
+        let header = self as *mut Vec<T, A> as *mut Header<T>;
+        unsafe {
+            let len = (*header).len - 1;
+            let place = slot((*header).buffer, index);
+            let value = intrinsics::load(place);
+            ptr::copy(slot((*header).buffer, index + 1), place, len - index);
+            (*header).len = len;
+            value
         }
-        gap.pass_first();
     }
 
-    let stayed = gap.kept();
-    'loose: while !gap.is_empty() {
-        let is_kept = keep(gap.first());
-        gap.settle_first(is_kept);
-    }
-    (gap.close(), stayed)
-}
-
-#[inline]
-fn retained_mut<T: Drop, A: Allocator, F>(elements: Vec<T, A>, mut keep: F) -> Vec<T, A>
-where
-    F: FnMut(&mut T) -> bool + Unconditional + Drop,
-    ensures shorter { length result ≤ length elements }
-    ensures retains { specs.retaining.RetainsChanged F-FnMut.post keep elements result }
-{
-    let mut gap = Gap::tight(elements);
-    'tight: while !gap.is_empty() {
-        if !keep(gap.first_mut()) {
-            gap.drop_first();
-            break;
+    pub(super) fn move_tail_to(&mut self, start: usize, target: &mut Vec<T, A>)
+        requires { start ≤ length self.old }
+        ensures keeps { self.new ≡ take start self.old }
+        ensures gives { target.new ≡ target.old ++ drop start self.old }
+    {
+        let from = self as *mut Vec<T, A> as *mut Header<T>;
+        let to = target as *mut Vec<T, A> as *mut Header<T>;
+        unsafe {
+            let count = (*from).len - start;
+            make_room(to, &raw mut target.alloc, count);
+            let len = (*to).len;
+            ptr::copy_nonoverlapping(slot((*from).buffer, start), slot((*to).buffer, len), count);
+            (*from).len = start;
+            (*to).len = len + count;
         }
-        gap.pass_first();
     }
 
-    'loose: while !gap.is_empty() {
-        let is_kept = keep(gap.first_mut());
-        gap.settle_first(is_kept);
-    }
-    gap.close()
-}
-
-#[inline]
-fn deduped<T: PartialEq + Drop, A: Allocator>(elements: Vec<T, A>) -> Vec<T, A>
-    ensures { result ≡ specs.lists.dedup_onto T-PartialEq.eq [] elements }
-{
-    if elements.is_empty() {
-        return elements;
-    }
-    let mut gap = Gap::tight(elements);
-    gap.pass_first();
-    'tight: while !gap.is_empty() {
-        if T::eq(gap.first(), gap.last_kept()) {
-            gap.drop_first();
-            break;
+    #[inline]
+    pub(super) fn copy_in(&mut self, values: &[T], count: usize)
+    where
+        T: Copy,
+        requires { count ≡ length values.now }
+        ensures { self.new ≡ self.old ++ values.now }
+    {
+        let header = self as *mut Vec<T, A> as *mut Header<T>;
+        unsafe {
+            make_room(header, &raw mut self.alloc, count);
+            let len = (*header).len;
+            let place = slot((*header).buffer, len);
+            slice::copy_to_raw(values, place);
+            (*header).len = len + count;
         }
-        gap.pass_first();
     }
-
-    'loose: while !gap.is_empty() {
-        if T::eq(gap.first(), gap.last_kept()) { gap.drop_first() } else { gap.move_first() }
-    }
-    gap.close()
-}
-
-#[inline]
-fn deduped_by<T: Drop, A: Allocator, F>(elements: Vec<T, A>, mut is_same: F) -> Vec<T, A>
-where
-    F: FnMut(&mut T, &mut T) -> bool + Unconditional + Drop,
-    ensures { length result ≤ length elements }
-{
-    if elements.is_empty() {
-        return elements;
-    }
-    let mut gap = Gap::tight(elements);
-    gap.pass_first();
-    'tight: while !gap.is_empty() {
-        let (next, kept) = gap.neighbors_mut();
-        if is_same(next, kept) {
-            gap.drop_first();
-            break;
-        }
-        gap.pass_first();
-    }
-
-    'loose: while !gap.is_empty() {
-        let (next, kept) = gap.neighbors_mut();
-        if is_same(next, kept) { gap.drop_first() } else { gap.move_first() }
-    }
-    gap.close()
 }

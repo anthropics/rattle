@@ -1,226 +1,239 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a visit keeps.
+-- What a part of a witness shows, or a family that is applied.
 
-from Prim.Native.Nat use ℕ
-from Rattle.lower.specs.Internal.Erasures.Erasable use
-    GetsTerm, IsOn, IsSound, IsTerm, Matches, NamesTerm, OnlyMakes, StaysOn, Widens, shown_by
-from Rattle.lower.specs.Internal.Erasures.Erasing use HasEntry, IsVisited
-from Rattle.lower.specs.Internal.Erasures.Interning use KeepsSetup
-from Rattle.lower.specs.Internal.Ready use HasVisited, KnowsEntry, KnowsTerm, KnowsType
-from Rattle.lower.types use
-    context-Context as Context, erasure-Erased as Erased, erasure-Erasure as Erasure
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Table use Has
-from Rattle.types.types use item-Generics as Generics, table-Ty as Ty
-from RattleLemmas.Proofs.Quantifiers use All_weaken
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.body.specs.Admission use IsInView, IsSeen
+from Rattle.lower.specs.Internal.Erasures.Erasable use IsOn, shown_by
+from Rattle.lower.specs.Internal.Erasures.Erasing use known_by
+from Rattle.lower.specs.Internal.Ready use world_by
+use Rattle.lower.specs.Known as known
+from Rattle.lower.specs.Known use as_impl, bind, find_item, known_of
+from Rattle.lower.specs.Lemmas.Erasing.Order use children_come_before
+from Rattle.lower.specs.Lemmas.Erasing.Traits use part_by_item
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Forms use arguments_at, part_is_no_family
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Seen use
+    IsSeenTrait, bound_is_seen, each_is_part, family_is_seen, found_in_world
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Shown use shown_is, shown_is_seen, shown_step
+from Rattle.lower.types use context-Context as Context, erasure-Erasure as Erasure
+from Rattle.types.specs.Checks.Kinds use
+    IsKindedItem, IsPart, family_at, family_in, impl_shows, part_shows, trait_in
+from Rattle.types.specs.Checks.Tested use Follows, is_seen
+from Rattle.types.specs.Closure.Mentions use header_of, parts_of, sort_of
+from Rattle.types.specs.Layout.Lookup use item_at
+from Rattle.types.specs.Layout.Storage use Table, nodes
+from Rattle.types.specs.Lemmas.Closure.Closed use All-found
+from Rattle.types.specs.Table use ChildrenComeFirst, Has, node_at
+from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.types use
+    closed-Sort as Sort, head-Head as Head, item-ItemKind as ItemKind, item-Part as Part,
+    item-Trait as Trait, table-Ty as Ty
+from RattleLemmas.Options use IfSome, and_then
 from RattleLemmas.Quantifiers use All
-from native.List use length
+from RattleLists.Elements use is_below, or_is
+from native.List use get_elem?
+from std.Bool use Bool
 from std.List use List
-from std.Option use Option
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none as None, some as Some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub KeepsSetup-refl : (it : Erasure) → KeepsSetup it it
-KeepsSetup-refl _ = record {
-  parameter_count = refl;
-  parameters = refl;
-  first_sealed = refl;
-  non_null = refl;
-  table = refl;
-}
+abbrev pub listed_shows : Table → Option Part → Option ℕ
+listed_shows table (Some (Part.Witness bound)) = trait_in table bound
+listed_shows _ (Some (Part.Family id)) = Some id
+listed_shows _ _ = None
 
-pub KeepsSetup-trans : {first second third : Erasure}
-    → KeepsSetup first second
-    → KeepsSetup second third
-    → KeepsSetup first third
-KeepsSetup-trans one other = record {
-  parameter_count = other.parameter_count ∙ one.parameter_count;
-  parameters = other.parameters ∙ one.parameters;
-  first_sealed = other.first_sealed ∙ one.first_sealed;
-  non_null = other.non_null ∙ one.non_null;
-  table = other.table ∙ one.table;
-}
+as_trait : (kind : ItemKind) → sort_of kind ≡ Sort.Trait → (it : Trait) × (kind ≡ ItemKind.Trait it)
+as_trait (ItemKind.Trait it) _ = (it, refl)
+as_trait _ never = absurd (cc only never)
 
-pub Widens-refl : (it : Erasure) → Widens it it
-Widens-refl it = record {
-  setup = KeepsSetup-refl it;
-  terms = omega only;
-  types = λ _ known. known;
-  named = λ _ known. known;
-  visited = λ _ known. known;
-}
+pub same_trait : (table : Table) (bound : Ty) → known.trait_in table bound ≡ trait_in table bound
+same_trait table bound = by_head _ refl
+  where
+    by_head : (head : Head)
+        → (node_at table bound).head ≡ head
+        → known.trait_in table bound ≡ trait_in table bound
+    by_head _ is = rw is
 
-pub Widens-trans :
-    {first second third : Erasure} → Widens first second → Widens second third → Widens first third
-Widens-trans one other = record {
-  setup = KeepsSetup-trans one.setup other.setup;
-  terms = omega only (one.terms, other.terms);
-  types = λ ty known. other.types ty (one.types ty known);
-  named = λ ty known. other.named ty (one.named ty known);
-  visited = λ ty known. other.visited ty (one.visited ty known);
-}
+known_part : (cx : Context) (trait index : ℕ) (item : Header) (its : Trait)
+    → item_at cx.items.now trait ≡ Some item
+    → item.kind ≡ ItemKind.Trait its
+    → (known_by cx).part_shows trait index ≡ listed_shows item.table (get_elem? its.parts index)
+known_part cx trait index item its found kind =
+    part_by_item cx trait index its item (rw found kind) found ∙ by_part (get_elem? its.parts index)
+  where
+    by_part : (part : Option Part)
+        → elim part [
+          | Some (Part.Witness bound) ↦ known.trait_in item.table bound
+          | Some (Part.Family family) ↦ Some family
+          | _ ↦ None
+        ]
+          ≡ listed_shows item.table part
+    by_part (Some (Part.Witness bound)) = same_trait item.table bound
+    by_part (Some _) = refl
+    by_part None = refl
 
-pub OnlyMakes-refl : (it : Erasure) → OnlyMakes it it
-OnlyMakes-refl it = record { setup = KeepsSetup-refl it; entries = refl; terms = omega only }
+first_is_earlier : (table : Table)
+    → ChildrenComeFirst (nodes table)
+    → (ty first : Ty) → get_elem? (node_at table ty).children 0 ≡ Some first
+    → first.index < ty.index
+first_is_earlier table ordered ty first found =
+    let parts = (node_at table ty).children in
+    subst (λ (it : Ty). it.index < ty.index) (or_is parts 0 first {a = first} found)
+      (children_come_before table ordered ty 0 first (is_below parts 0 {a = first} found))
 
-pub OnlyMakes-trans : {first second third : Erasure}
-    → OnlyMakes first second
-    → OnlyMakes second third
-    → OnlyMakes first third
-OnlyMakes-trans one other = record {
-  setup = KeepsSetup-trans one.setup other.setup;
-  entries = other.entries ∙ one.entries;
-  terms = omega only (one.terms, other.terms);
-}
+mod _ (cx : Context) (table : Table) (it : Erasure) (ordered : ChildrenComeFirst (nodes table))
+    (ty whole : Ty) (index : ℕ) (first : get_elem? (node_at table ty).children 0 ≡ Some whole) where
+  by_part :
+      (node_at table ty).head ≡ Head.Part index
+      → shown_by cx table it ty
+        ≡ and_then (λ trait. part_shows (world_by cx) trait index) (shown_by cx table it whole)
+  by_part is =
+      shown_step (world_by cx) table it.parameters (first_is_earlier table ordered) ty
+      ∙ rw (is, first)
 
-pub same_entry : (old new : Erasure) (ty : Ty) (Holds : Erased → Type 0)
-    → new.entries ≡ old.entries
-    → HasEntry old ty Holds
-    → HasEntry new ty Holds
-same_entry _ _ _ _ same (erased, found, holds) = (erased, rw same found, holds)
+  by_family :
+      (node_at table ty).head ≡ Head.Apply index
+      → shown_by cx table it ty
+        ≡ and_then (λ trait. family_at (world_by cx) trait index) (shown_by cx table it whole)
+  by_family is =
+      shown_step (world_by cx) table it.parameters (first_is_earlier table ordered) ty
+      ∙ rw (is, first)
 
-pub makes_widens : {old new : Erasure} → OnlyMakes old new → Widens old new
-unfolding HasVisited KnowsTerm KnowsType
-makes_widens {old} {new} makes = record {
-  setup = makes.setup;
-  terms = makes.terms;
-  types = λ ty. same_entry old new ty _ makes.entries;
-  named = λ ty. same_entry old new ty _ makes.entries;
-  visited = λ ty. same_entry old new ty _ makes.entries;
-}
+  abbrev pub IsPartOrFamily : Type 0
+  IsPartOrFamily =
+      ((node_at table ty).head ≡ Head.Part index) ⊎ ((node_at table ty).head ≡ Head.Apply index)
 
-pub still_visited : {old new : Erasure} (types : List Ty)
-    → Widens old new
-    → All (HasVisited old) types
-    → All (HasVisited new) types
-still_visited types widens = All_weaken _ _ widens.visited types
+  whole_shows_nothing :
+      IsPartOrFamily → shown_by cx table it whole ≡ None → shown_by cx table it ty ≡ None
+  whole_shows_nothing (inl is) none = by_part is ∙ rw none
+  whole_shows_nothing (inr is) none = by_family is ∙ rw none
 
-pub still_terms : {old new : Erasure} (terms : List ℕ)
-    → Widens old new
-    → All (IsTerm old) terms
-    → All (IsTerm new) terms
-still_terms _ widens each index other inside = omega only (each index other inside, widens.terms)
+  mod _ (on : IsOn cx table it) (has : Has table ty) (trait : ℕ) (item : Header) (its : Trait)
+      (shows : shown_by cx table it whole ≡ Some trait) (found : world_by cx trait ≡ Some item)
+      (kind : item.kind ≡ ItemKind.Trait its) where
+    part_shown : (part : Option Part)
+        → get_elem? its.parts index ≡ part
+        → (node_at table ty).head ≡ Head.Part index
+        → shown_by cx table it ty ≡ listed_shows item.table part
+    part_shown (Some (Part.Family _)) listed is =
+        let none : shown_by cx table it ty ≡ None = by_part is ∙ rw (shows, found, kind, listed) in
+        let other =
+          All-found
+            (λ whole.
+              IfSome (shown_by cx table it whole)
+                λ trait. family_at (world_by cx) trait index ≡ None)
+            _ 0 whole (part_is_no_family cx table it on ty has (rw none) index is) first in
+        absurd (cc only (rw (shows, found, kind, listed) at other))
+    part_shown (Some _) listed is = by_part is ∙ rw (shows, found, kind, listed)
+    part_shown None listed is = by_part is ∙ rw (shows, found, kind, listed)
 
-pub still_names : {old new : Erasure} (erased : Erased)
-    → Widens old new
-    → NamesTerm old erased
-    → NamesTerm new erased
-still_names (Erased.Term _ _) widens names = omega only (names, widens.terms)
-still_names _ _ names = names
+    family_shown : (part : Option Part)
+        → get_elem? its.parts index ≡ part
+        → (node_at table ty).head ≡ Head.Apply index
+        → shown_by cx table it ty ≡ listed_shows item.table part
+    family_shown (Some (Part.Witness _)) listed is = absurd (
+        rw (first, ← shown_is (world_by cx) table on.generics it on.matches whole, shows, found,
+            kind, listed)
+          at (arguments_at cx table it on ty has _ is))
+    family_shown (Some _) listed is = by_family is ∙ rw (shows, found, kind, listed)
+    family_shown None listed is = by_family is ∙ rw (shows, found, kind, listed)
 
-pub still_matches : {old new : Erasure} (table : Table) (generics : Generics)
-    → KeepsSetup old new
-    → Matches table generics old
-    → Matches table generics new
-still_matches _ _ setup matches = record {
-  count = ap length setup.parameters ∙ matches.count;
-  shown = λ index row found. matches.shown index row (rw setup.parameters at found);
-}
+    shows_listed : (part : Option Part)
+        → get_elem? its.parts index ≡ part
+        → IsPartOrFamily
+        → shown_by cx table it ty ≡ listed_shows item.table part
+    shows_listed part listed (inl is) = part_shown part listed is
+    shows_listed part listed (inr is) = family_shown part listed is
 
-mod _ (cx : Context) (table : Table) where
-  pub same_shown : {old new : Erasure}
-      → KeepsSetup old new
-      → (ty : Ty) → shown_by cx table new ty ≡ shown_by cx table old ty
-  same_shown setup _ = rw setup.parameters
+  pub shows_part : (on : IsOn cx table it)
+      → Has table ty
+      → IsPartOrFamily
+      → shown_by cx table it ty
+        ≡ bind (shown_by cx table it whole) λ trait. (known_by cx).part_shows trait index
+  shows_part on has is = by_whole _ refl
+    where
+      by_whole : (shown : Option ℕ)
+          → shown_by cx table it whole ≡ shown
+          → shown_by cx table it ty ≡ bind shown λ trait. (known_by cx).part_shows trait index
+      by_whole None none = whole_shows_nothing is none
+      by_whole (Some trait) shows =
+          let seen = shown_is_seen cx table it on whole trait shows in
+          let (its, kind) = as_trait seen.item.kind seen.sort in
+          shows_listed on has trait seen.item its shows seen.found kind _ refl is
+          ∙ sym (
+              known_part cx trait index seen.item its
+                (on.can.view.seen.traits trait seen.item seen.found seen.sort) kind)
 
-  pub still_gets : {old new : Erasure}
-      → KeepsSetup old new
-      → (ty : Ty) → GetsTerm cx table old ty
-      → GetsTerm cx table new ty
-  still_gets setup ty gets = rw (same_shown setup ty) gets
+mod _ (cx : Context) (marks : List Bool) (view : IsInView cx.items.now marks cx.local.now) where
+  abbrev pub IsSeenHere : ℕ → Type 0
+  IsSeenHere = IsSeenTrait cx.items.now marks cx.local.now
 
-  pub got_before : {old new : Erasure}
-      → KeepsSetup old new
-      → (ty : Ty) → GetsTerm cx table new ty
-      → GetsTerm cx table old ty
-  got_before setup ty gets = rw (← same_shown setup ty) gets
+  listed_is_seen : (item : Header) (part : Option Part)
+      → IsKindedItem (world_by cx) item
+      → Follows (is_seen cx.items.now marks cx.local.now) (world_by cx) item
+      → ((found : Part) → part ≡ Some found → IsPart (world_by cx) item found)
+      → ((found : Part)
+          → part ≡ Some found
+          → IfSome (family_in found) (IsSeen cx.items.now marks cx.local.now))
+      → (trait : ℕ) → listed_shows item.table part ≡ Some trait
+      → IsSeenHere trait
+  listed_is_seen item (Some (Part.Witness bound)) is follows _ _ =
+      bound_is_seen _ marks _ item.table item.generics is.scope follows.table bound
+  listed_is_seen item (Some (Part.Family id)) _ _ is seen =
+      λ trait. family_is_seen _ marks _ view item (Part.Family id) trait (is _ refl) (seen _ refl)
+  listed_is_seen _ (Some _) _ _ _ _ = λ _ never. absurd (cc only never)
+  listed_is_seen _ None _ _ _ _ = λ _ never. absurd (cc only never)
 
-  pub still_on :
-      {old new : Erasure} → IsOn cx table old → OnlyMakes old new → IsSound new → IsOn cx table new
-  unfolding KnowsTerm KnowsType
-  still_on {old} {new} on makes sound =
-      let widens = makes_widens makes in
-      let back = sym makes.entries in
-      record {
-        generics = on.generics;
-        can = on.can;
-        matches = still_matches table on.generics makes.setup on.matches;
-        sound = sound;
-        parameters = rw makes.setup.parameters on.parameters;
-        entries = ap length makes.entries ∙ on.entries;
-        scalars = λ ty has scalar. widens.types ty (on.scalars ty has scalar);
-        plain = λ ty scalar. on.plain ty (same_entry new old ty _ back scalar);
-        markers = λ ty marker.
-            rw (same_shown makes.setup ty) (on.markers ty (same_entry new old ty _ back marker));
-        terms = λ ty known.
-            still_gets makes.setup ty (on.terms ty (same_entry new old ty _ back known));
-        reads = λ ty has known.
-            still_visited _ widens (on.reads ty has (same_entry new old ty _ back known));
-      }
+  pub part_is_seen : (whole index : ℕ) (shown : Option ℕ)
+      → IsSeenHere whole
+      → shown ≡ (known_by cx).part_shows whole index
+      → IfSome shown IsSeenHere
+  part_is_seen _ _ None _ _ = tt
+  part_is_seen whole index (Some trait) seen same =
+      let item = seen.item in
+      let (its, kind) = as_trait item.kind seen.sort in
+      let (is, follows) = view.seen.kinded whole item seen.found seen.seen in
+      listed_is_seen item (get_elem? its.parts index) is follows
+        (λ part. All-found (IsPart (world_by cx) item) its.parts index part (
+          subst (λ it. All (IsPart (world_by cx) item) (parts_of it)) kind
+            (each_is_part (world_by cx) item item.kind is.parts)))
+        (λ part.
+          All-found (λ it. IfSome (family_in it) (IsSeen cx.items.now marks cx.local.now)) its.parts
+            index part (rw kind at follows.families))
+        trait
+        (sym (
+          same
+          ∙ known_part cx whole index item its (view.seen.traits whole item seen.found seen.sort)
+              kind))
 
-  -- Only what is sealed differs.
-  pub sealed_is_on : (it : Erasure) (first : Option ℕ)
-      → IsOn cx table it
-      → IsOn cx table (record it { first_sealed = first })
-  unfolding HasVisited KnowsTerm KnowsType
-  sealed_is_on _ _ on = record {
-    generics = on.generics;
-    can = on.can;
-    matches = record { count = on.matches.count; shown = on.matches.shown };
-    sound = record {
-      room = on.sound.room;
-      chains = on.sound.chains;
-      latest = on.sound.latest;
-      known = λ index other inside.
-          let its = on.sound.known index other inside in
-          record { ordered = its.ordered; inside = its.inside; earlier = its.earlier };
-      arguments = on.sound.arguments;
-      entries = on.sound.entries;
-      parameters = on.sound.parameters;
-    };
-    parameters = on.parameters;
-    entries = on.entries;
-    scalars = on.scalars;
-    plain = on.plain;
-    markers = on.markers;
-    terms = on.terms;
-    reads = on.reads;
-  }
+  header_shows : (found : Option Header)
+      → bind found
+          (λ item. bind (as_impl item) λ it. bind it.implements (known.trait_in item.table))
+        ≡ and_then (λ (item : Header). and_then (trait_in item.table) (header_of item.kind)) found
+  header_shows None = refl
+  header_shows (Some item) = by_kind item.kind refl
+    where
+      by_header : (header : Option Ty)
+          → bind header (known.trait_in item.table) ≡ and_then (trait_in item.table) header
+      by_header None = refl
+      by_header (Some bound) = same_trait item.table bound
 
-  pub makes_stays : {old new : Erasure}
-      → IsOn cx table old
-      → OnlyMakes old new
-      → IsSound new
-      → StaysOn cx table old new
-  makes_stays on makes sound = (still_on on makes sound, makes_widens makes)
+      by_kind : (kind : ItemKind)
+          → item.kind ≡ kind
+          → bind (as_impl item) (λ it. bind it.implements (known.trait_in item.table))
+            ≡ and_then (trait_in item.table) (header_of item.kind)
+      by_kind (ItemKind.Impl it) is = rw is (by_header it.implements)
+      by_kind _ is = rw is
 
-  pub stays_then : {first second third : Erasure}
-      → StaysOn cx table first second
-      → StaysOn cx table second third
-      → StaysOn cx table first third
-  stays_then one other = (other.0, Widens-trans one.1 other.1)
+  pub known_impl : (id : ℕ) → (known_by cx).impl_shows id ≡ impl_shows (world_by cx) id
+  unfolding known_of
+  known_impl id =
+      rw (← found_in_world cx.items.now cx.local.now view.fresh id)
+        (header_shows (find_item (item_at cx.items.now) cx.local.now id))
 
-  pub knows_entry : {it : Erasure} → IsOn cx table it → (ty : Ty) → Has table ty → KnowsEntry it ty
-  unfolding KnowsEntry
-  knows_entry on _ has = omega only (on.entries, has)
-
-  is_term : {it : Erasure} (on : IsOn cx table it) (ty : Ty) (erased : Erased)
-      → GetsTerm cx table it ty
-      → HasEntry it ty (λ its. its ≡ erased)
-      → IsVisited erased
-      → KnowsTerm it ty × KnowsType it ty
-  unfolding KnowsTerm KnowsType
-  is_term _ _ (Erased.Term _ _) _ (its, found, is) _ = ((its, found, rw is), (its, found, rw is))
-  is_term on ty Erased.Marker gets marker _ = absurd (cc only (rw gets at (on.markers ty marker)))
-  is_term _ _ _ _ _ never = absurd never
-
-  -- A visited entry is a marker or has a term.
-  pub visited_has_term : {it : Erasure}
-      → IsOn cx table it
-      → (ty : Ty) → GetsTerm cx table it ty
-      → HasVisited it ty
-      → KnowsTerm it ty × KnowsType it ty
-  unfolding HasVisited
-  visited_has_term on ty gets (erased, found, visited) =
-      is_term on ty erased gets (erased, found, refl) visited
+abbrev pub ShowsSeen : Context → Option ℕ → Type 0
+ShowsSeen cx shown =
+    (marks : List Bool) × (view : IsInView cx.items.now marks cx.local.now) × IfSome shown
+      (IsSeenHere cx marks view)

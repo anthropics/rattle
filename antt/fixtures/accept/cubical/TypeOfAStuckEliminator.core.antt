@@ -1,37 +1,23 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/extension-types.md §12, "The type of a stuck term", the row `elim_X p̄ P̄ m̄ δ̄ n`: `P_X δ̄ n`, the sort's motive at the
--- indices and the scrutinee.
+-- docs/kernel/extension-types.md §12, "The type of a stuck term", the row `out_s n`: `A`, where `ty(n)` is `A [φ ↦ u]`; and the
+-- evaluation of `out_s t` itself, which takes the system of `ty(t)`.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+a-path-in-a-subtype : (A : Type 0) (a b : A) (φ : 𝔽) (q : Path A a b) (x : Sub (Path A a b) [φ ↦ q]) → Path A (out_s x @ 0) a
+a-path-in-a-subtype = λ A a b (φ : 𝔽) q x. ⟨_⟩ a
 
-data Vec (A : Type 0) : (n : ℕ) → Type 0 where
-  nil : Vec A zero
-  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
+on-its-face : (A : Type 0) (φ : 𝔽) (u : [φ] → A) (x : Sub A [φ ↦ u *]) → [φ] → Path A (out_s x) (u *)
+on-its-face = λ A (φ : 𝔽) u x. λ [φ]. ⟨_⟩ u *
 
-plain : (A : Type 0) (f : ℕ → A) (z : Path A (f zero) (f zero)) (s : (n : ℕ) → Path A (f n) (f n) → Path A (f (suc n)) (f (suc n))) (n : ℕ)
-  → Path A (elim ℕ {0} (λ n. Path A (f n) (f n)) z s n @ 0) (f n)
-plain = λ A f z s n. ⟨_⟩ f n
+where-the-face-is-true : (A : Type 0) (a : A) (x : Sub A [⊤ ↦ a]) → Path A (out_s x) a
+where-the-face-is-true = λ A a x. ⟨_⟩ a
 
-indexed : (A B : Type 0) (f : (n : ℕ) → Vec A n → B)
-  (z : Path B (f zero nil) (f zero nil))
-  (s : (n : ℕ) (a : A) (v : Vec A n) → Path B (f n v) (f n v) → Path B (f (suc n) (cons n a v)) (f (suc n) (cons n a v)))
-  (n : ℕ) (v : Vec A n)
-  → Path B (elim Vec {0} A (λ n v. Path B (f n v) (f n v)) z s n v @ 1) (f n v)
-indexed = λ A B f z s n v. ⟨_⟩ f n v
+later : (A : Type 0) (a : A) (i : 𝕀) (x : Sub A [i = 0 ↦ a]) → [i = 0] → Path A (out_s x) a
+later = λ A a (i : 𝕀) x. let v : A = out_s x in λ [i = 0]. ⟨_⟩ v
 
--- an induction hypothesis is applied at a dimension: the method's body, at a constructor and at a variable
-cong-suc : (n : ℕ) → Path ℕ n n
-cong-suc = λ n. elim ℕ {0} (λ n. Path ℕ n n) (⟨_⟩ zero) (λ n h. ⟨i⟩ suc (h @ i)) n
+twice : (A : Type 0) (a : A) (φ ψ : 𝔽) (x : Sub (Sub A [φ ↦ a]) [ψ ↦ in_s a]) → [φ] → Path A (out_s (out_s x)) a
+twice = λ A a (φ ψ : 𝔽) x. λ [φ]. ⟨_⟩ a
 
-at-two : Path (Path ℕ (suc (suc zero)) (suc (suc zero))) (cong-suc (suc (suc zero))) (⟨_⟩ suc (suc zero))
-at-two = ⟨_⟩ ⟨_⟩ suc (suc zero)
-
-at-a-successor : (n : ℕ) (i : 𝕀) → Path ℕ (cong-suc (suc n) @ i) (suc (cong-suc n @ i))
-at-a-successor = λ n (i : 𝕀). ⟨_⟩ suc (cong-suc n @ i)
-
-at-its-end : (n : ℕ) → Path ℕ (cong-suc n @ 0) n
-at-its-end = λ n. ⟨_⟩ n
+beta : (A : Type 0) (a : A) (φ : 𝔽) → Path A (out_s (the (Sub A [φ ↦ a]) (in_s a))) a
+beta = λ A a (φ : 𝔽). ⟨_⟩ a

@@ -1,13 +1,36 @@
-error: the field `0` of `Any` doesn't implement `Unpin`
-  --> unpin_impls.rt:12:1
-   |
-12 | impl<T> Unpin for Any<T> {}
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: the field `1` of `Held` doesn't implement `Unpin`
-  --> unpin_impls.rt:19:1
-   |
-19 | impl Unpin for Later {}
-   | ^
+//! `Outer` would move a pinned `Inner`, which is `Unpin` only at `'static`.
 
-found 2 errors
+use core::marker::PhantomPinned;
+
+#[derive(Drop)]
+struct Inner<'a>(&'a u8, PhantomPinned);
+
+impl Unpin for Inner<'static> {}
+
+#[derive(Drop)]
+struct Outer<'a>(pin Inner<'a>);
+
+impl<'a> Unpin for Outer<'a> {}
+
+impl<'a> Inner<'a> {
+    fn read(&pin mut self) -> u8 {
+        *self.0
+    }
+}
+
+impl<'a> Outer<'a> {
+    fn read(&pin mut self) -> u8 {
+        self.0.read()
+    }
+}
+
+fn main() -> u8 {
+    let byte = 7u8;
+    let mut first = Outer(Inner(&byte, PhantomPinned));
+    first.read();
+    let mut moved = first;
+    moved.read()
+}

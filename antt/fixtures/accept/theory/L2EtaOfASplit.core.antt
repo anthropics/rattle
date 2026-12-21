@@ -1,11 +1,10 @@
 -- expect: accept
--- theory: L2.2, J5.η
+-- theory: L2.1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row L2, the second equation: t = [φ₁ ↦ t ∣ … ∣ φₙ ↦ t], here with t =
--- u(*), under η for the partial element u (J5). A partial element is no element of a type, so the
--- two sides are compared through a function h into a type.
+-- docs/kernel/theory.md, row L2, the first of its three equations: the split equals tₖ where φₖ
+-- holds. Here at the second face, with the first one still open.
 
-row : (φ ψ : 𝔽) (A B : Type 0) (h : ([φ ∨ ψ] → A) → B) (u : [φ ∨ ψ] → A) →
-  Path B (h u) (h (λ [φ ∨ ψ]. [φ ↦ u * | ψ ↦ u *]))
-row = λ (φ ψ : 𝔽) A B h u. ⟨_⟩ h u
+row : (φ ψ : 𝔽) (A : Type 0) (u : [φ] → A) (v : [ψ] → Sub A [φ ↦ u *]) → [ψ] →
+  Path A [φ ↦ u * | ψ ↦ out_s (v *)] (out_s (v *))
+row = λ (φ ψ : 𝔽) A u v. λ [ψ]. ⟨_⟩ out_s (v *)

@@ -1,17 +1,8 @@
-{
- "functions": [
-  "form"
- ],
- "verdict": "admitted",
- "rules": [
-  "5.1",
-  "5.2",
-  "7.5 case 2",
-  "7.9 J'",
-  "9.2",
-  "9.3",
-  "9.4"
- ],
- "derivation": "ind x at D2 (g a), no reach, Δ₁ and Δ₂ empty; motive λ j x'. (q : Id ℕ j (g a)) → Q x̂. e0 m: Field case 2, m ≔ g a by J', Ξ empty, rest z. e1 m (r → h): Field case 2, m ≔ g a by J', Ξ = r , h, rest s r₁ (h₁ refl).",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, D2, e0, e1
+
+mod _ (g : ℕ → ℕ) (a : ℕ) (Q : D2 (g a) → Type 0) (z : Q (e0 (g a))) (s : (r : D2 (g a)) → Q r → Q (e1 (g a) r)) where
+  abbrev pub form : (x : D2 (g a)) → Q x
+  form = elim [ e0 m ↦ z | e1 m (r → h) ↦ s r h ]

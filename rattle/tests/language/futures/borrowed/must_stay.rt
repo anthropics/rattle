@@ -1,13 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `&mut PhantomPinned` doesn't implement `ToUnpin<Pinned = &pin mut PhantomPinned>`, since `PhantomPinned` doesn't implement `Unpin`
+ --> must_stay.rt:8:13
+  |
+8 |     let _ = Pin::new(&mut *one);
+  |             ^^^^^^^^^^^^^^^^^^^
 
-use std::marker::PhantomPinned;
-use std::pin::Pin;
+error: `&PhantomPinned` doesn't implement `ToUnpin<Pinned = &pin const PhantomPinned>`, since `PhantomPinned` doesn't implement `Unpin`
+ --> must_stay.rt:9:13
+  |
+9 |     let _ = Pin::new(&*one);
+  |             ^^^^^^^^^^^^^^^
 
-fn each(one: &mut PhantomPinned, many: &mut [PhantomPinned]) {
-    let _ = Pin::new(&mut *one);
-    let _ = Pin::new(&*one);
-    let _ = Pin::new(&mut *many);
-    let _ = Pin::new(&*many);
-    let _ = Pin::new(Box::new(PhantomPinned));
-}
+error: `&mut [PhantomPinned]` doesn't implement `ToUnpin<Pinned = &pin mut [PhantomPinned]>`, since `PhantomPinned` doesn't implement `Unpin`
+  --> must_stay.rt:10:13
+   |
+10 |     let _ = Pin::new(&mut *many);
+   |             ^^^^^^^^^^^^^^^^^^^^
+
+error: `&[PhantomPinned]` doesn't implement `ToUnpin<Pinned = &pin const [PhantomPinned]>`, since `PhantomPinned` doesn't implement `Unpin`
+  --> must_stay.rt:11:13
+   |
+11 |     let _ = Pin::new(&*many);
+   |             ^^^^^^^^^^^^^^^^
+
+error: `Box<PhantomPinned, Global>` doesn't implement `ToUnpin<Pinned = PinBox<PhantomPinned>>`, since `PhantomPinned` doesn't implement `Unpin`
+  --> must_stay.rt:12:13
+   |
+12 |     let _ = Pin::new(Box::new(PhantomPinned));
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+found 5 errors

@@ -1,215 +1,281 @@
--- Copyright (c) 2020 Damiano Testa. All rights reserved.
+-- Copyright (c) 2023 Kevin Buzzard. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa
+-- Authors: Kevin Buzzard, Richard M. Hill
 -- Modified by Anthropic, 2026-12-13
 --
--- # Denominators of evaluation of polynomials at ratios
+-- # Derivations of univariate polynomials
 --
--- Let `i : R → K` be a homomorphism of semirings. Assume that `K` is commutative. If `a` and `b`
--- are elements of `R` such that `i b ∈ K` is invertible, then for any polynomial `f ∈ R [X]` the
--- "mathematical" expression b ^ d * f (a / b) ∈ K, where d is the natural degree of `f`, is in the
--- image of the homomorphism `i`.
+-- In this file we prove that an `R`-derivation of `Polynomial R` is determined by its value on `𝐗`.
+-- We also provide a constructor `Polynomial.mk_derivation` that builds a derivation from its value
+-- on `𝐗`, and a linear equivalence `Polynomial.mk_derivation_equiv` between `A` and
+-- `Derivation (Polynomial R) A`.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Instances.Parts.Ring use
-    basics, cancel_orders, class_codes, groups, integers, lattices, naturals, ordered_rings,
-    polynomials, readings, ring_homs, rings
-from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddZero-to_add,
-    CommGroupWithZero-to_division_comm_monoid, CommMagma-to_mul, CommSemiring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid, Int-add_comm_group,
-    InvOneClass-to_one, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_char_zero, IsStrictOrderedRing-to_zero_le_one_class,
-    MonoidWithZero-to_monoid, MulOne-to_mul, MulOne-to_one, Nat-add_cancel_comm_monoid,
-    NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
+from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right
+from mathlib.Algebra.Algebra.Hom use
+    AlgHom-alg_hom_class, AlgHom-coded, AlgHom-fun_like, AlgHom-ring_hom_class
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Algebra.NonUnitalHom use
+    AlgHom-add_hom_class, AlgHom-mul_hom_class, AlgHom-non_unital_alg_hom_class,
+    NonUnitalAlgHomClass-linear_map_class
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-set_like-coe
+use mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, one-smul, smul_comm_class_self
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, add-zero
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, CommMagma-to_mul, add_comm, mul_comm
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, MulActionWithZero-to_smul_with_zero, SMulZeroClass-to_smul,
+    smul-add, smul-zero
+from mathlib.Algebra.Module.Defs use
+    Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Semiring-to_module
+from mathlib.Algebra.Module.Equiv.Defs use
+    LinearEquiv-coded, LinearEquiv-equiv_like-coe, LinearEquiv-semilinear_equiv_class, ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-fun_like-coe, SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Polynomial.Basic use 𝐗, ◌[X], 𝐂◌
+from mathlib.Algebra.Polynomial.Module.AEval use
+    Module-AEval-add_comm_monoid, Module-AEval-coded, Module-AEval-has_module, Module-has_aeval
+use mathlib.Algebra.Polynomial.Module.AEval.Module
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
     NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Ring-to_int_algebra,
-    Ring-to_non_assoc_ring, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, SemigroupWithZero-to_semigroup, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, abs-pos, abs_of_pos, algebra_map,
-    div-eq-mul-inv, eq-one-div_of_mul-eq-one_left, inv_unique,
-    is_right_cancel_add_of_add_right_reflect_le, lt-add_iff_pos_left, map-add, map-mul, map-pow,
-    map-zero, mul-add, mul-one, mul-zero, mul_comm, one-div, one-div-mul_cancel, one-pow, pow-add,
-    pow-pos, zero-eq-mul, ℤ↑, 𝐗, #◌, ∣◌∣, ◌[X], ◌→+*◌, 𝐂◌
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
+from mathlib.Instances.Parts.Ring use
+    basics, class_codes, direct_sums, polynomials, ring_homs, semirings
+from mathlib.LinearAlgebra.DFinsupp use
+    LinearEquiv-add_hom_class, LinearEquiv-add_monoid_hom_class, LinearEquiv-semilinear_map_class
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, code_of, dec, enc, obtain₂, or_elim, refl, subst, sym, witness₂, Ω, ℕ, ℤ,
-    ∃₂, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use LinearOrder, SemilatticeInf-to_partial_order, le_rfl, ne_of_lt
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_semiring
-from std.Logic use ◌≢◌
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use le_of_lt-add-one
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-le, cast-pos
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-one, cast-zero
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-ne-zero
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C-mul-X-pow-eq-monomial
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  pub from mathlib.Algebra.Polynomial.EraseLead.Polynomial use induction_with_nat_degree-le
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval, eval-C, eval-X, eval-add, eval-mul, eval-pow, eval-zero, map, map-add, map-monomial,
-      map-zero
+    Coded, ap, ap₂, enc, in_all, in_eq, in_refl, refl, sym, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌,
+    ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Set-has_membership
+from mathlib.RingTheory.Derivation.Basic use
+    Derivation, Derivation-add_comm_monoid, Derivation-add_monoid_hom_class, Derivation-coded,
+    Derivation-fun_like, Derivation-fun_like-coe, Derivation-has_module, Derivation-is_add_apply
+pub mod Derivation where
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use
+      EqOn-adjoin, ext, leibniz, map-add, map-aeval, map-algebra_map, map-one-eq-zero, map-smul
+mod EqOn where
+  pub from mathlib.Data.Set.Function.EqOn use singleton
+  pub from mathlib.Data.Set.Operations.EqOn use «unfold»
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃sR : Semiring R⦄
-    ⦃sK : CommSemiring K⦄ where
-  unfoldable pub DenomsClearableᵖ : R → (b : R) (N : ℕ) (f : R [X]) (i : R →+* K) → Ω
-  DenomsClearableᵖ a b N f i = code_of (
-      ∃₂ λ (D : R) (bi : K).
-        bi * ⟦ i ⟧ b ≡ 𝟙
-        × ⟦ i ⟧ D ≡ ⟦ i ⟧ b ^ N * Polynomial.eval (⟦ i ⟧ a * bi) (Polynomial.map i f))
+mod LinearMap where
+  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton_apply
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
+  unfoldable pub from mathlib.RingTheory.Derivation.Basic.LinearMap use comp_der
 
-  -- `DenomsClearable` formalizes the property that `b ^ N * f (a / b)`
-  -- does not have denominators, if the inequality `Polynomial.nat_degree f ≤ N` holds.
-  --
-  -- The definition asserts the existence of an element `D` of `R` and an
-  -- element `bi ≡ 𝟙 / i b` of `K` such that clearing the denominators of
-  -- the fraction equals `i D`.
-  abbrev pub DenomsClearable : R → (b : R) (N : ℕ) (f : R [X]) (i : R →+* K) → Type 0
-  DenomsClearable a b N f i = El (DenomsClearableᵖ a b N f i)
+  pub mod IsScalarTower where
+    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
 
-pub mod DenomsClearable where
-  pub fold {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃sR : Semiring R⦄
-      ⦃sK : CommSemiring K⦄ {a b : R} {N : ℕ} {f : R [X]} {i : R →+* K}
-      (h : ∃₂ λ (D : R) (bi : K).
-        bi * ⟦ i ⟧ b ≡ 𝟙
-        × ⟦ i ⟧ D ≡ ⟦ i ⟧ b ^ N * Polynomial.eval (⟦ i ⟧ a * bi) (Polynomial.map i f))
-      → DenomsClearable a b N f i
-  unfolding DenomsClearableᵖ
-  fold h = enc h
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+      aeval, aeval-add, aeval-mul, aeval-one, aeval·
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use C-mul'
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
+      derivative-X, derivative-add, derivative-mul, derivative-one, derivative-smul, derivative·
+  pub from mathlib.RingTheory.Adjoin.Polynomial.Basic.Polynomial use adjoin-X
+  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, X
+  unfoldable pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative
 
-  pub zero {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃sR : Semiring R⦄
-      ⦃sK : CommSemiring K⦄ {i : R →+* K} {b : R} {bi : K} (N : ℕ) (a : R) (bu : bi * ⟦ i ⟧ b ≡ 𝟙)
-      → DenomsClearable a b N 𝟘 i
-  zero {R} {K} {i} {bi} N a bu = DenomsClearable.fold (
-      witness₂ 𝟘 bi (bu,
-        rw (map-zero {M = R} {N = K} {F = R →+* K} i, Polynomial.map-zero i,
-            Polynomial.eval-zero {R = K}, mul-zero {M₀ = K})
-          refl))
+pub mod Polynomial where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
+    -- `Polynomial.derivative` as a derivation.
+    unfoldable pub derivative' : Derivation R (R [X]) (R [X])
+    derivative' = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = derivative·;
+          map_add'' = λ x x'. in_eq (derivative-add {f = x} {g = x'});
+        };
+        map_smul'' = unfold DFunLike.coe in enc (derivative-smul {R = R} {S = R});
+      };
+      map_one_eq_zero'' = unfold DFunLike.coe in in_eq derivative-one;
+      leibniz'' =
+          unfold DFunLike.coe in
+          λ f g.
+            in_eq
+              (rw (derivative-mul {f = f} {g = g}) (add_comm _ _ ∙ ap₂ ◌+◌ refl (mul_comm _ _)));
+    }
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃sR : Semiring R⦄
-      ⦃sK : CommSemiring K⦄ where
-    pub C-mul-X-pow :
-        {i : R →+* K} {b : R} {bi : K} {N : ℕ} (a : R) (bu : bi * ⟦ i ⟧ b ≡ 𝟙) {n : ℕ} (r : R)
-        (nN : n ≤ N)
-        → DenomsClearable a b N (𝐂 r * 𝐗 ^ n) i
-    C-mul-X-pow {i} {b} {bi} {N} a bu {n} r nN =
-        fold (witness₂ (r * a ^ n * b ^ (N - n)) bi (bu, h))
+    pub derivative'_apply : (a : R [X]) → ⟦ derivative' ⟧ a ≡ derivative· a
+    unfolding DFunLike.coe derivative'
+    derivative'_apply a = refl
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+      ⦃mA : AddCommMonoid A⦄ ⦃modRA : Module R A⦄ ⦃modRA' : Module (R [X]) A⦄ where
+    pub Derivation-C : (D : Derivation R (R [X]) A) (a : R) → ⟦ D ⟧ (𝐂 a) ≡ 𝟘
+    unfolding DFunLike.coe C
+    Derivation-C D a = Derivation.map-algebra_map D a
+
+    pub C-smul-Derivation_apply :
+        (D : Derivation R (R [X]) A) (a : R) (f : R [X]) → 𝐂 a • ⟦ D ⟧ f ≡ a • ⟦ D ⟧ f
+    C-smul-Derivation_apply D a f =
+        let e : ⟦ D ⟧ (𝐂 a * f) ≡ 𝐂 a • ⟦ D ⟧ f =
+          Derivation.leibniz D (𝐂 a) f
+          ∙ ap (λ z. 𝐂 a • ⟦ D ⟧ f + f • z) (Derivation-C D a)
+          ∙ ap (λ z. 𝐂 a • ⟦ D ⟧ f + z) (smul-zero f)
+          ∙ add-zero _ in
+        sym e ∙ ap (λ z. ⟦ D ⟧ z) (C-mul' a f) ∙ Derivation.map-smul D a f
+
+    pub Derivation-ext : {D₁ D₂ : Derivation R (R [X]) A} (h : ⟦ D₁ ⟧ 𝐗 ≡ ⟦ D₂ ⟧ 𝐗) → D₁ ≡ D₂
+    unfolding ◌∈ᵖ◌
+    Derivation-ext h = Derivation.ext λ f.
+        EqOn.unfold (Derivation.EqOn-adjoin (EqOn.singleton.1 h)) f
+          (Algebra.eq-top_iff.0 adjoin-X f)
+
+    pub Derivation-ext_iff : {D₁ D₂ : Derivation R (R [X]) A} → D₁ ≡ D₂ ↔ ⟦ D₁ ⟧ 𝐗 ≡ ⟦ D₂ ⟧ 𝐗
+    Derivation-ext_iff = (ap λ D. ⟦ D ⟧ 𝐗, Derivation-ext)
+
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
+    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃mA : AddCommMonoid A⦄
+        ⦃modRA : Module R A⦄ ⦃modRA' : Module (R [X]) A⦄ ⦃stR : IsScalarTower R (R [X]) A⦄ where
+      -- The derivation on `R [X]` that takes the value `a` on `X`.
+      unfoldable pub mk_derivation : A →ₗ⟨ R ⟩ Derivation R (R [X]) A
+      unfolding DFunLike.coe LinearMap.comp_der LinearMap.restrict_scalars
+      mk_derivation = record {
+        to_add_hom = record {
+          to_fun = λ a.
+              ⟦ LinearMap.comp_der {R = R} (LinearMap.to_span_singleton (R [X]) A a) ⟧ derivative';
+          map_add'' = λ _ _. in_eq (Derivation-ext (
+                simp (derivative'_apply, derivative-X, LinearMap.to_span_singleton_apply,
+                  smul-add {M = R [X]} {A = A} _, one-smul (R [X]) {α = A} _)));
+        };
+        map_smul'' = in_all₂ λ _ _. in_eq (Derivation-ext (
+              simp (derivative'_apply, derivative-X, LinearMap.to_span_singleton_apply,
+                one-smul (R [X]) {α = A} _)));
+      }
+
+      pub mk_derivation_apply : (a : A) (f : R [X]) → ⟦ ⟦ mk_derivation ⟧ a ⟧ f ≡ derivative· f • a
+      unfolding DFunLike.coe LinearMap.comp_der LinearMap.restrict_scalars LinearMap.smul_right
+          LinearMap.to_span_singleton derivative' mk_derivation derivative
+      mk_derivation_apply a f = refl
+
+      pub mk_derivation-X : (a : A) → ⟦ ⟦ mk_derivation ⟧ a ⟧ 𝐗 ≡ a
+      mk_derivation-X a = rw (mk_derivation_apply a 𝐗, derivative-X, one-smul (R [X]) a)
+
+    pub mk_derivation-one-eq-derivative' :
+        ⦃sR : CommSemiring R⦄ → ⟦ mk_derivation {A = R [X]} ⟧ 𝟙 ≡ derivative'
+    unfolding DFunLike.coe derivative'
+    mk_derivation-one-eq-derivative' = Derivation-ext (mk_derivation-X 𝟙 ∙ sym derivative-X)
+
+    pub mk_derivation-one-eq-derivative :
+        ⦃sR : CommSemiring R⦄ (f : R [X]) → ⟦ ⟦ mk_derivation {A = R [X]} ⟧ 𝟙 ⟧ f ≡ derivative· f
+    unfolding DFunLike.coe derivative'
+    mk_derivation-one-eq-derivative f = ap (λ D. ⟦ D ⟧ f) mk_derivation-one-eq-derivative'
+
+    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃mA : AddCommMonoid A⦄
+        ⦃modRA : Module R A⦄ ⦃modRA' : Module (R [X]) A⦄ ⦃stR : IsScalarTower R (R [X]) A⦄ where
+      -- `mk_derivation` as a linear equivalence.
+      unfoldable pub mk_derivation_equiv : A ≃ₗ⟨ R ⟩ Derivation R (R [X]) A
+      unfolding DFunLike.coe
+      mk_derivation_equiv = LinearEquiv.symm (record {
+        to_linear_map = record {
+          to_add_hom = record { to_fun = λ D. ⟦ D ⟧ 𝐗; map_add'' = λ _ _. in_refl };
+          map_smul'' = in_all₂ λ _ _. in_refl;
+        };
+        inv_fun = ⟦ mk_derivation {A = A} ⟧;
+        left_inv' = in_all λ x. in_eq (Derivation-ext (mk_derivation-X (⟦ x ⟧ 𝐗)));
+        right_inv' = in_all λ x. in_eq (mk_derivation-X x);
+      })
+
+      pub mk_derivation_equiv_apply :
+          (a : A) → ⟦ mk_derivation_equiv ⟧ a ≡ ⟦ mk_derivation {A = A} ⟧ a
+      unfolding DFunLike.coe mk_derivation mk_derivation_equiv
+      mk_derivation_equiv_apply a = refl
+
+      pub mk_derivation_equiv_symm_apply : (D : Derivation R (R [X]) A)
+          → DFunLike.coe (LinearEquiv.symm mk_derivation_equiv) D ≡ ⟦ D ⟧ 𝐗
+      unfolding DFunLike.coe mk_derivation_equiv X
+      mk_derivation_equiv_symm_apply D = refl
+
+pub mod Derivation where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modAM : Module A M⦄ ⦃modRM : Module R M⦄ ⦃stR : IsScalarTower R A M⦄ where
+    -- For a derivation `d : A → M` and an element `a : A`, `comp_aeval d a` is the
+    -- derivation of `R [X]` which takes a polynomial `f` to `d (Polynomial.aeval a f)`.
+    --
+    -- This derivation takes values in `Module.AEval R M a`, which is `M`, regarded as an
+    -- `R [X]`-module, with the action of a polynomial `f` defined by
+    -- `f • m ≡ (Polynomial.aeval a f) • m`.
+    unfoldable pub comp_aeval :
+        (d : Derivation R A M) (a : A) → Derivation R (R [X]) (Module.AEval R M a)
+    unfolding DFunLike.coe
+    comp_aeval d a = record {
+      to_linear_map = record {
+        to_add_hom = record {
+          to_fun = λ f. ⟦ Module.AEval.of R M a ⟧ (⟦ d ⟧ (Polynomial.aeval· a f));
+          map_add'' = λ x y. in_eq (
+              rw (Polynomial.aeval-add a, map-add d,
+                LinearEquiv.map-add (Module.AEval.of R M a) ((⟦ d ⟧) (Polynomial.aeval· a x))
+                  ((⟦ d ⟧) (Polynomial.aeval· a y))));
+        };
+        map_smul'' = in_all₂ λ m x. in_eq (
+            rw (s m x, map-smul d,
+              LinearEquiv.map-smul (Module.AEval.of R M a) m ((⟦ d ⟧) (Polynomial.aeval· a x)),
+              RingHom.id_apply m));
+      };
+      map_one_eq_zero'' = in_eq o;
+      leibniz'' = λ x y. in_eq (l x y);
+    }
       where
-        g : (x y z w : K) (m k : ℕ)
-            → w * z ≡ 𝟙
-            → x * y ^ k * z ^ m ≡ z ^ (m + k) * (x * (y * w) ^ k)
-        g x y z w m k e =
-            let h : z ^ m * z ^ k * (x * (y * w) ^ k) ≡ x * y ^ k * z ^ m * (w * z) ^ k =
-              by_semiring (reify terms) tt in
-            sym (rw (pow-add z m k, h, e, one-pow {M = K}, mul-one {M = K}) refl)
+        s : (m : R) (x : R [X]) → Polynomial.aeval· a (m • x) ≡ m • Polynomial.aeval· a x
+        s m x =
+            AlgHom.map-smul_of_tower (Polynomial.aeval a)
+              ⦃csmA = LinearMap.IsScalarTower.compatible_smul ⦃stR = IsScalarTower.left R⦄
+                ⦃stR' = IsScalarTower.left R⦄⦄
+              m x
 
-        h :
-            ⟦ i ⟧ (r * a ^ n * b ^ (N - n))
-            ≡ ⟦ i ⟧ b ^ N * Polynomial.eval (⟦ i ⟧ a * bi) (Polynomial.map i (𝐂 r * 𝐗 ^ n))
-        h =
-            rw (Polynomial.C-mul-X-pow-eq-monomial {R = R} {a = r} {n = n},
-                Polynomial.map-monomial i {n = n} {a = r},
-                ← Polynomial.C-mul-X-pow-eq-monomial {R = K} {a = ⟦ i ⟧ r} {n = n},
-                Polynomial.eval-mul, Polynomial.eval-pow, Polynomial.eval-C, Polynomial.eval-X,
-                map-mul i, map-mul i, map-pow i, map-pow i)
-              (rw (tsub-add_cancel_of_le nN) at (g (⟦ i ⟧ r) (⟦ i ⟧ a) (⟦ i ⟧ b) bi (N - n) n bu))
+        o : ⟦ Module.AEval.of R M a ⟧ (⟦ d ⟧ (Polynomial.aeval· {R = R} a 𝟙)) ≡ 𝟘
+        o = rw (Polynomial.aeval-one {R = R} {A = A} a, map-one-eq-zero d,
+            LinearEquiv.map-zero (Module.AEval.of R M a))
 
-    pub «unfold» : {a b : R} {N : ℕ} {f : R [X]} {i : R →+* K} (h : DenomsClearable a b N f i)
-        → ∃₂ λ (D : R) (bi : K).
-          bi * ⟦ i ⟧ b ≡ 𝟙
-          × ⟦ i ⟧ D ≡ ⟦ i ⟧ b ^ N * Polynomial.eval (⟦ i ⟧ a * bi) (Polynomial.map i f)
-    unfolding DenomsClearableᵖ
-    «unfold» h = dec h
+        l : (x y : R [X])
+            → ⟦ Module.AEval.of R M a ⟧ (⟦ d ⟧ (Polynomial.aeval· a (x * y)))
+              ≡ x • ⟦ Module.AEval.of R M a ⟧ (⟦ d ⟧ (Polynomial.aeval· a y))
+                + y • ⟦ Module.AEval.of R M a ⟧ (⟦ d ⟧ (Polynomial.aeval· a x))
+        l x y = rw (Polynomial.aeval-mul {R = R} {A = A} a, leibniz d,
+            LinearEquiv.map-add (Module.AEval.of R M a), Module.AEval.of_aeval-smul a x,
+            Module.AEval.of_aeval-smul a y)
 
-    pub add : {i : R →+* K} {a b : R} {N : ℕ} {f g : R [X]}
-        → DenomsClearable a b N f i
-        → DenomsClearable a b N g i
-        → DenomsClearable a b N (f + g) i
-    add {i} h₁ h₂ = obtain₂ («unfold» h₁) λ Df bf hf. obtain₂ («unfold» h₂) λ Dg bg hg.
-        let e : bg ≡ bf =
-          inv_unique (rw (mul_comm {G = K}) at hg.0) (rw (mul_comm {G = K}) at hf.0) in
-        fold (
-          witness₂ (Df + Dg) bf (hf.0,
-            rw (map-add {M = R} {N = K} {F = R →+* K} i Df Dg, Polynomial.map-add i,
-                Polynomial.eval-add, mul-add {R = K}, hf.1, hg.1, e)
-              refl))
+    pub comp_aeval_apply : (d : Derivation R A M) (a : A) (f : R [X])
+        → ⟦ comp_aeval d a ⟧ f ≡ ⟦ Module.AEval.of R M a ⟧ (⟦ d ⟧ (Polynomial.aeval· a f))
+    unfolding DFunLike.coe comp_aeval LinearEquiv.refl Module.AEval.of
+    comp_aeval_apply d a f = refl
 
-    pub of_nat_degree-le :
-        {i : R →+* K} {b : R} {bi : K} (N : ℕ) (a : R) (bu : bi * ⟦ i ⟧ b ≡ 𝟙) (f : R [X])
-        → Polynomial.nat_degree f ≤ N
-        → DenomsClearable a b N f i
-    of_nat_degree-le {i} {b} N a bu f h =
-        Polynomial.induction_with_nat_degree-le (λ f. El (DenomsClearableᵖ a b N f i)) N
-          (zero N a bu) (λ n r _. C-mul-X-pow a bu r) (λ f g _ _. add) f h
+    -- A form of the chain rule: if `f` is a polynomial over `R` and `d : A → M` is an
+    -- `R`-derivation then for all `a : A` we have d(f(a)) = f'(a) d a. The equation is in the
+    -- `R [X]`-module `Module.AEval R M a`. For the same equation in `M`, see
+    -- `Derivation.comp-aeval-eq`.
+    pub comp_aeval-eq : (a : A) (d : Derivation R A M) (f : R [X])
+        → ⟦ comp_aeval d a ⟧ f ≡ Polynomial.derivative· f • ⟦ Module.AEval.of R M a ⟧ (⟦ d ⟧ a)
+    comp_aeval-eq a d f =
+        rw (comp_aeval_apply, map-aeval)
+          (Module.AEval.of_aeval-smul a (Polynomial.derivative· f) (⟦ d ⟧ a))
 
-    -- If `i : R →+* K` is a ring homomorphism, `f` is a polynomial with coefficients in `R`, `a, b`
-    -- are elements of `R`, with `i b` invertible, then there is a `D ∈ R` such that
-    -- `b ^ Polynomial.nat_degree f * f (a / b)` equals `i D`.
-    pub nat_degree : {b : R} {bi : K} (i : R →+* K) (f : R [X]) (a : R) (bu : bi * ⟦ i ⟧ b ≡ 𝟙)
-        → DenomsClearable a b (Polynomial.nat_degree f) f i
-    nat_degree i f a bu = of_nat_degree-le (Polynomial.nat_degree f) a bu f le_rfl
+    -- A form of the chain rule: if `f` is a polynomial over `R` and `d : A → M` is an
+    -- `R`-derivation then for all `a : A` we have d(f(a)) = f'(a) d a. The equation is in `M`. For
+    -- the same equation in `Module.AEval R M a`, see `comp_aeval-eq`.
+    pub comp-aeval-eq : (a : A) (d : Derivation R A M) (f : R [X])
+        → ⟦ d ⟧ (Polynomial.aeval· a f) ≡ Polynomial.aeval· a (Polynomial.derivative· f) • ⟦ d ⟧ a
+    comp-aeval-eq a d f = map-aeval d f a
 
--- Evaluating a polynomial with integer coefficients at a rational number and clearing denominators,
--- yields a number greater than or equal to one. The target can be any linearly ordered field `K`.
--- The assumption on `K` could be weakened to a linearly ordered commutative ring assuming that the
--- image of the denominator is invertible in `K`.
-pub one-le-pow-mul-abs-eval-div {ℓ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄ ⦃sorK : IsStrictOrderedRing K⦄
-    {f : ℤ [X]} {a b : ℤ} (b0 : 𝟘 < b)
-    (fab : Polynomial.eval (ℤ↑ a / ℤ↑ b) (Polynomial.map (algebra_map ℤ K) f) ≢ 𝟘)
-    → 𝟙 ≤ ℤ↑ b ^ Polynomial.nat_degree f
-        * ∣ Polynomial.eval (ℤ↑ a / ℤ↑ b) (Polynomial.map (algebra_map ℤ K) f) ∣
-one-le-pow-mul-abs-eval-div {K} {f} {a} {b} b0 fab =
-    obtain₂ (DenomsClearable.unfold (DenomsClearable.nat_degree (algebra_map ℤ K) f a bu')) λ D c p.
-      let e : ⟦ algebra_map ℤ K ⟧ a * c ≡ ℤ↑ a / ℤ↑ b =
-        ap₂ ◌*◌ (eq-int_cast (algebra_map ℤ K) a) (
-          eq-one-div_of_mul-eq-one_left p.0
-          ∙ ap (λ x. 𝟙 / x) (eq-int_cast (algebra_map ℤ K) b)
-          ∙ one-div _)
-        ∙ sym (div-eq-mul-inv _ _) in
-      let hF : ℤ↑ D
-          ≡ ℤ↑ b ^ Polynomial.nat_degree f
-            * Polynomial.eval (ℤ↑ a / ℤ↑ b) (Polynomial.map (algebra_map ℤ K) f) =
-        sym (eq-int_cast (algebra_map ℤ K) D)
-        ∙ p.1
-        ∙ ap₂
-            (λ x y.
-              x ^ Polynomial.nat_degree f * Polynomial.eval y (Polynomial.map (algebra_map ℤ K) f))
-            (eq-int_cast (algebra_map ℤ K) b) e in
-      let pos =
-        pow-pos {M₀ = K} ((Int.cast-pos ⦃h = NeZero.char_zero_one⦄).1 b0)
-          (Polynomial.nat_degree f) in
-      let E : ℤ↑ (∣ D ∣)
-          ≡ ℤ↑ b ^ Polynomial.nat_degree f
-            * ∣ Polynomial.eval (ℤ↑ a / ℤ↑ b) (Polynomial.map (algebra_map ℤ K) f) ∣ =
-        Int.cast-abs
-        ∙ ap (λ x. ∣ x ∣) hF
-        ∙ abs-mul _ _
-        ∙ ap (λ x. x * ∣ Polynomial.eval (ℤ↑ a / ℤ↑ b) (Polynomial.map (algebra_map ℤ K) f) ∣)
-            (abs_of_pos pos) in
-      let q : 𝟘 < ∣ D ∣ = abs-pos.1 λ F0.
-        fab
-          let z : ℤ↑ D ≡ 𝟘 = rw F0 Int.cast-zero in
-            or_elim (zero-eq-mul.0 (sym z ∙ hF)) (λ h. absurd (ne_of_lt pos (sym h))) λ h. h in
-      let l : # 1 ≤ ∣ D ∣ = Int.le_of_lt-add-one ((lt-add_iff_pos_left (# 1)).1 q) in
-      subst (λ x. 𝟙 ≤ x) E
-        (subst (λ x. x ≤ ℤ↑ (∣ D ∣)) Int.cast-one ((Int.cast-le ⦃h = NeZero.char_zero_one⦄).1 l))
-  where
-    bu' : 𝟙 / ℤ↑ b * ⟦ algebra_map ℤ K ⟧ b ≡ 𝟙
-    bu' =
-        rw (eq-int_cast (algebra_map ℤ K) b)
-          (one-div-mul_cancel (Int.cast-ne-zero.1 (Ne.symm (ne_of_lt b0))))
+-- ── rulesets
+pub ruleset simps = (Polynomial.derivative'_apply, Polynomial.mk_derivation-X,
+    Derivation.comp_aeval_apply, Polynomial.Derivation-C, Polynomial.C-smul-Derivation_apply,
+    Polynomial.mk_derivation_equiv_apply, Polynomial.mk_derivation_equiv_symm_apply)

@@ -1,103 +1,97 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A path begins with no light and its whole weight, so its ray's radiance is its sample.
+-- Each step's floats are those that its lemma in `Stages` speaks of.
 
 from RattleGenerated.Prelude use ThisTarget
-mod Camera ⦃this_target : ThisTarget⦄ where
-use Prim.Native.Nat as Nat
-from Prim.Native.Nat use suc
+mod Paths ⦃this_target : ThisTarget⦄ where
 use Rattle.fast.crate.needs
-from Rattle.fast.crate.proofs.Light.Weights use gray
-from Rattle.fast.crate.proofs.Steps use check_all, quotient, steps
-from Rattle.fast.specs.Paths use AreFlying, AreSunward, Carries, dice_of, sun_of
-from Rattle.fast.specs.Refines use IsAt, triple, ε
-from Rattle.lanes.specs.Lanes use nought
-from Rattle.lemmas.specs.Integers use die
-from Rattle.lemmas.specs.Lengths use same_vec
-from Rattle.lemmas.specs.Linear use atom, follows, linear, multiple, of_≡, ◌&◌, ◌≤±◌, ◌✕◌
+from Rattle.fast.crate.proofs.Geometry.Units use cosine
+from Rattle.fast.crate.proofs.Light.Stages use basks, escapes, strikes
+from Rattle.fast.crate.proofs.Light.Tests use choose, split
+from Rattle.fast.crate.proofs.Light.Weights use adds, dims, ends
+from Rattle.fast.crate.proofs.Steps use check_all, steps
+from Rattle.fast.specs.Paths use
+    AreDone, AreFlying, AreLeaving, AreStriking, HaveFlown, HaveLanded, sample_of, scattered
+from Rattle.fast.specs.Refines use triple, ε
 from Rattle.lemmas.specs.Near use Near
-from Rattle.lemmas.specs.Pixels use one_over
-from Rattle.lemmas.specs.Prelude use whole-suc, whole_mono, whole_nonneg
-from Rattle.lemmas.specs.Reals use up_to
+from Rattle.lemmas.specs.Outcomes.Merely use ◌>>=◌
+from Rattle.lemmas.specs.Prelude use
+    atom, color, follows, inl, inr, linear, ℝ_field, 𝟙, ◌/◌, ◌·◌, ◌⊕◌, ◌⊙◌
 from Rattle.optics.specs.Light use black
-from Rattle.optics.specs.Picture use sample
-from Rattle.optics.specs.Solids use Ray
-from Rattle.optics.specs.Space use point, vec, whole, ℝ, ℝ_field, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌/◌, ◌⊕◌, ◌⊛◌
-from RattleFloats.Value use val
-from RattleIeee.Float use fin
-from RattleIntegers.Integer use pos
-from std.Bool use false
-from std.Logic use inr
-from std.Path use refl
+from Rattle.optics.specs.May use ◌∈◌
 
-pub camera-impl-View-a-new-returns {𝓁} : needs.camera-impl-View-a-new-returns-goal {𝓁}
-camera-impl-View-a-new-returns known = record {
-  eye = known.point.ensures.value;
-  corner = known.point-2.ensures.value;
-  right = (known.new.ensures.value.0, grind_qf);
-  down = (known.new-2.ensures.value.0, grind_qf);
-  sun_center = known.point-3.ensures.value;
-  sun_radius = known.fixed.ensures.value;
-  on_sun = grind_qf;
-}
+mod _ where
+  unfolding AreDone AreFlying AreLeaving AreStriking HaveFlown HaveLanded follows
 
-pub camera-impl-Ruler-a-offset-returns {𝓁} : needs.camera-impl-Ruler-a-offset-returns-goal {𝓁}
-unfolding follows
-camera-impl-Ruler-a-offset-returns known p x width face (ruler, is_die) i small =
-    let span = ruler.span i in
-    let roll = known.roll.ensures.value face is_die i small in
-    let place = whole x + die (face (32 Nat.* i Nat.+ known.args.packet)) in
-    let before = rw whole-suc at (whole_mono ℝ (suc x) width ruler.inside.0) in
-    let sizes = whole_nonneg ℝ x & before & up_to 65535 width ruler.inside.1 in
-    let inside : place ≤± whole width = linear (sizes & roll.1) (reify atom) in
-    let (sign, inverse) = one_over width (omega ruler.inside) in
-    check_all known.mul.result i (search (steps, quotient place (whole width) 𝟙 (ε / 80)) depth 16)
-      (linear (sizes & inside ✕ sign & of_≡ inverse & multiple place (of_≡ inverse)) (reify atom))
+  pub paths-impl-Paths-escape-returns {𝓁} : needs.paths-impl-Paths-escape-returns-goal {𝓁}
+  paths-impl-Paths-escape-returns known it b early stage sky =
+      let next : AreStriking it b known.args.self.new known.args.rays.now =
+        rw (known.end-self, known.add-light.ensures.value, known.mul.ensures.value,
+            known.only.ensures.value, known.escaped.ensures.value)
+          (λ i small. do
+            (finish, carries, flown) ← stage i small
+            let (_, seen, rest) =
+                escapes it b i early known.args.self.old _ (triple known.args.sky i)
+                  (λ light. finish light ∈ sample_of it i) (sky i) flown
+            ∣ (_, adds carries seen omega, rest) ∣₁) in
+      choose known.any.result (λ _. next)
+        λ none_left i small. do
+          (finish, carries, rest) ← next i small
+          let missed = (rw (none_left, known.hits.ensures.value) at known.any.ensures.value) i
+          ∣ (finish black, rw missed at rest, ends carries omega) ∣₁
 
-fresh : Carries 0 0 (gray nought) (gray (fin false 1 (pos 0))) λ light. light
-unfolding follows val
-fresh =
-    let dark : Near (whole 0) (whole 0 * whole 3 * ε / 20) nought 𝟘 =
-      (tt, linear tt (reify atom)) in
-    let full : Near 𝟙 (whole 0 * ε / 96) (fin false 1 (pos 0)) 𝟙 = (tt, linear tt (reify atom)) in
-    record {
-      light = black;
-      weight = vec 𝟙 𝟙 𝟙;
-      gathered = ((dark, dark, dark), linear tt (reify atom));
-      weighs = ((full, full, full), linear tt (reify atom));
-      is = λ _. same_vec (linear tt (reify atom));
-    }
+  pub paths-impl-Paths-strike-returns {𝓁} : needs.paths-impl-Paths-strike-returns-goal {𝓁}
+  paths-impl-Paths-strike-returns known it b early stage shows looks i small = do
+    (finish, carries, striking) ← stage i small
+    let hit = known.hits-hit.ensures.value
+    (c, tint, (glow, seen, rest)) ←
+        ∣ strikes it b i early known.args.self.new known.args.rays.old known.args.surfaces
+          known.land-point.result.point (known.args.die i) (λ light. finish light ∈ sample_of it i)
+          (rw (known.end-self, known.bitand-matte.ensures.value, known.below.ensures.value, hit))
+          (rw known.end-self (rw hit at known.land-point.ensures.value)) (looks i small)
+          (shows i small) striking ∣₁
+    ∣ (λ light. finish (glow ⊕ color c ⊙ light),
+        rw (known.end-self, known.add-light.ensures.value, known.mul.ensures.value,
+            known.only.ensures.value, known.mul-weight.ensures.value, hit)
+          (dims (adds carries seen omega) c tint omega),
+        rw (known.start.ensures.value, hit) rest) ∣₁
 
-pub camera-impl-View-a-start-returns {𝓁} : needs.camera-impl-View-a-start-returns-goal {𝓁}
-unfolding follows sample AreFlying AreSunward
-camera-impl-View-a-start-returns known it number view =
-    (λ i small.
-        let camera = it.scene.camera in
-        let eye = view.eye i in
-        let corner = view.corner i in
-        let right = rw (← number) at (known.offset.ensures.value _ _ _ _ view.right i small) in
-        let below = rw (← number) at (known.offset-2.ensures.value _ _ _ _ view.down i small) in
-        let target =
-          point camera.corner
-          ⊕ point camera.right
-            ⊛ ((whole (it.pixel Nat.% it.scene.width) + dice_of it i 0) / it.scene.width)
-          ⊕ point camera.down
-            ⊛ ((whole (it.pixel Nat./ it.scene.width) + dice_of it i 1) / it.scene.height) in
-        let (d, heads, aimed) =
-          known.aim.ensures.sighted i target
-            (check_all known.add-2.result i (search steps depth 16) (linear tt (reify atom))) in
-        let ray : Ray = record { from = point camera.eye; toward = d } in
-        let from : IsAt (triple known.args.self.now.eye i) ray.from =
-          check_all known.args.self.now.eye i (search steps) (linear tt (reify atom)) in
-        rw (known.end-paths, known.all-light.ensures.value, known.all-weight.ensures.value,
-            known.start.ensures.value, known.all.ensures.value)
-          (∣ (_, fresh,
-            inr (refl, (ray, record { from = from; heads = heads }, tt,
-              λ light way. (ray, aimed _, way)))) ∣₁),
-      λ i small.
-        let center = view.sun_center i in
-        let radius = view.sun_radius i in
-        let roll = rw (← number) at (known.roll.ensures.value _ _ view.on_sun i small) in
-        known.aim-2.ensures.value.0 i (sun_of it i)
-          (check_all known.add-3.result i (search steps depth 16) (linear tt (reify atom))))
+  pub paths-impl-Paths-bask-returns {𝓁} : needs.paths-impl-Paths-bask-returns-goal {𝓁}
+  paths-impl-Paths-bask-returns known it b rays early stage near looked =
+      rw (known.end-self, known.add-light.ensures.value, known.mul-2.ensures.value,
+          known.mul.ensures.value, known.only-cosine.ensures.value, known.escaped.ensures.value,
+          known.dot.ensures.value)
+        λ i small. do
+          (finish, carries, landed) ← stage i small
+          (_, seen, rest) ←
+              basks it b i known.args.self.old rays known.args.sun.now (triple known.args.color i)
+                (λ light. finish light ∈ sample_of it i) small (near i) looked landed
+          ∣ (_, adds carries seen omega, rest) ∣₁
+
+  pub paths-impl-Paths-scatter-returns {𝓁} : needs.paths-impl-Paths-scatter-returns-goal {𝓁}
+  paths-impl-Paths-scatter-returns known it b stage points i small = do
+    (finish, carries, leaves) ← stage i small
+    let (aimed, (from, t, _)) = known.aim.ensures.value
+    ∣ (finish, carries,
+        elim leaves [
+          | inl (idle, done) ↦ inl (rw t idle, done)
+          | inr (live, p, n, d, (spot, normal), toward, gives) ↦
+              let roll = points i small in
+              let slant : Near 𝟙 (ε / 16) (known.dot.result i) (d · n) =
+                rw known.dot.ensures.value (
+                  cosine {u = known.args.rays.old.toward} {v = known.args.self.now.normal} {i = i}
+                    toward normal) in
+              let (way, heads, aims) =
+                aimed i (scattered it b i (known.args.self.now.matte i) d n) (
+                  split (known.args.self.now.matte i)
+                    (λ is. rw is (
+                      check_all known.select.result i (search steps depth 16)
+                        (linear tt (reify atom))))
+                    λ is. rw is (
+                      check_all known.select.result i (search steps depth 20)
+                        (linear tt (reify atom)))) in
+              inr (rw t live, (record { from = p; toward = way },
+                record { from = rw from spot; heads = heads }, tt,
+                λ light later. gives light (_, aims p, later)))
+        ]) ∣₁

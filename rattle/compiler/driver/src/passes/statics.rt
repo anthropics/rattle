@@ -1,296 +1,257 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which constants need a static, and the order in which an item's statics are computed.
+//! Type checks the text of one body.
 
-ghost { from Rattle.body.specs.Ranges use HasArguments };
-ghost { from Rattle.driver.specs.Internal.Admitted use ArePromoted };
-ghost { from Rattle.driver.specs.Lowering use is_promoted };
-ghost { from Rattle.std_lemmas.specs.Maps use contains };
-ghost { from native.Bool use eqb as nat_eq };
+ghost { from Rattle.typeck.specs.Closed use CanSolve, CanWord, IsFinished };
+ghost { from RattleLemmas.Results use IfOk, OnOk };
 
-use super::{initializer, is_in_table};
-use crate::error::Error;
-use crate::evaluate::{Pending, Target};
+use crate::error::{Error, Failure};
+use crate::passes::Text;
+use crate::passes::arguments::Number;
+use crate::passes::made_up::Claim;
+use crate::passes::stages::Typed as Ready;
+use crate::scope::Scope;
 use crate::scratch::Scratch;
-use base::ItemId;
-use body::Ranged;
-use elaborate::Elaborated;
-use known::{Admission, Body};
-use std::collections::HashSet;
-use types::{Head, Initializer, Item, ItemKind, Items, LangItem, Scalar, Ty};
+use base::{Diagnostics, ItemId, Span};
+use resolve::{BodyScope, Numbers};
+use syntax::ParsedFile;
+use traits::Solver;
+use types::Scalar;
 
-/// The item's own value, if it has one, is last, since it may point to the promoted statics.
-pub(super) fn lower_statics(
+pub(super) type Typed = Result<(typeck::Closure, Diagnostics<typeck::Error>), Failure>;
+
+pub(super) fn check_text(
+    scope: &Scope,
     scratch: &mut Scratch,
-    admitted: &Admission<'_>,
-    promoted: &HashSet<ItemId>,
-    in_const_blocks: &[ItemId],
-    own: Option<ItemId>,
-) -> Result<Vec<Pending>, Error> {
-    // Only a declared static may read another's cell, since a constant's code can run again at each use.
-    let is_declared = matches!(admitted.bodies.first(), Some(&(id, _)) if own == Some(id));
-
-    let mut statics = Vec::new();
-    for &(id, body) in &admitted.bodies {
-        if promoted.contains(&id) {
-            let target = Target {
-                id,
-                writable: false,
-                may_read_cells: is_declared && !in_const_blocks.contains(&id),
+    solver: &Solver<'_>,
+    file: &ParsedFile,
+    id: ItemId,
+    text: Text<'_>,
+    numbers: Numbers,
+    reads: &mut Option<Vec<ItemId>>,
+) -> Typed
+    requires { CanSolve scope.now.definitions.items solver.now.inner scratch.old.inference.inner }
+    ensures errors {
+        IfOk result (λ it. CanWord scope.now.definitions.items id scratch.new.inference.inner it.1)
+    }
+    ensures solver {
+        OnOk result
+          (CanSolve scope.now.definitions.items solver.now.inner scratch.new.inference.inner)
+    }
+    ensures tree {
+        IfOk result λ it.
+          IsFinished scope.now.definitions.items scratch.new.inference.inner scratch.new.typeck.tree
+            it.0
+    }
+{
+    match &text {
+        Text::Function(function, written) => {
+            scratch.typeck.set_promoting(scratch.promoting_in(id));
+            check_function(
+                scope, scratch, solver, file, id, *function, *written, numbers, reads,
+            )
+        }
+        Text::Value(value) => {
+            scratch.typeck.set_promoting(scratch.promoting_in(id));
+            check_value(scope, scratch, solver, file, id, *value, numbers, reads)
+        }
+        &Text::Number(
+            Number {
+                span,
+                ty,
+                within,
+                ..
+            },
+        ) => {
+            let Some(written) = file.file().input().part(span) else {
+                return Err(Failure::at_item(id, Error::Resolve(resolve::Error::Internal)));
             };
-            statics.push(lower_static(scratch, target, body)?);
+            let (braced, start) = (
+                written.surrounded("{(", ")}"),
+                span.start().saturating_sub(2),
+            );
+            check_number(
+                scope,
+                scratch,
+                solver,
+                file,
+                id,
+                braced.input(),
+                start,
+                ty,
+                within,
+                numbers,
+                reads,
+            )
         }
     }
-    if let Some(id) = own
-        && let Some(&(_, body)) = admitted.bodies.first()
-    {
-        let target = Target {
-            id,
-            writable: is_declared && is_writable(admitted.view.items(), scratch, id),
-            may_read_cells: is_declared,
-        };
-        statics.push(lower_static(scratch, target, body)?);
-    }
-    Ok(statics)
 }
 
-fn lower_static(scratch: &mut Scratch, target: Target, body: Body<'_>) -> Result<Pending, Error> {
-    Pending::lower(&mut scratch.lower, target, initializer(body)?).map_err(|error| Error::Lower(
+fn check_function(
+    scope: &Scope,
+    scratch: &mut Scratch,
+    solver: &Solver<'_>,
+    file: &ParsedFile,
+    id: ItemId,
+    function: syntax::Function<'_>,
+    written: Option<syntax::BodyText<'_>>,
+    numbers: Numbers,
+    reads: &mut Option<Vec<ItemId>>,
+) -> Typed
+    requires { CanSolve scope.now.definitions.items solver.now.inner scratch.old.inference.inner }
+    ensures errors {
+        IfOk result (λ it. CanWord scope.now.definitions.items id scratch.new.inference.inner it.1)
+    }
+    ensures solver {
+        OnOk result
+          (CanSolve scope.now.definitions.items solver.now.inner scratch.new.inference.inner)
+    }
+    ensures tree {
+        IfOk result λ it.
+          IsFinished scope.now.definitions.items scratch.new.inference.inner scratch.new.typeck.tree
+            it.0
+    }
+{
+    let (inference, typed) = (&mut scratch.inference, &mut scratch.typeck);
+    let Some(mut names) = BodyScope::new(&scope.definitions, id, &mut inference.inner) else {
+        return Err(Failure::at_item(id, Error::Resolve(resolve::Error::Internal)));
+    };
+    names.lend_numbers(numbers);
+
+    let body = parsed_body(id, written, &mut scratch.syntax)?;
+    if body.has_calls() {
+        body.recycle(&mut scratch.syntax);
+        return Err(Failure::at_item(id, Error::Unexpanded));
+    }
+
+    lend_reads(&mut names, reads);
+    let checked = typeck::check(
+        names,
+        solver,
+        inference,
+        typed,
+        file.file().input(),
+        function,
+        body.block(),
+    );
+    body.recycle(&mut scratch.syntax);
+    Ok(checked)
+}
+
+/// A missing one is empty.
+fn parsed_body<'a>(
+    id: ItemId,
+    written: Option<syntax::BodyText<'a>>,
+    scratch: &mut syntax::Scratch,
+) -> Result<syntax::Body<'a>, Failure> {
+    let (start, parsed) = match written {
+        Some(text) => (text.span().start(), syntax::parse_body_text(text, scratch)),
+        None => (0, syntax::parse_body("{}")),
+    };
+    parsed.map_err(|(span, error)| syntax_failure(id, start, span, error))
+}
+
+fn check_value(
+    scope: &Scope,
+    scratch: &mut Scratch,
+    solver: &Solver<'_>,
+    file: &ParsedFile,
+    id: ItemId,
+    value: syntax::Expr<'_>,
+    numbers: Numbers,
+    reads: &mut Option<Vec<ItemId>>,
+) -> Typed
+    requires { CanSolve scope.now.definitions.items solver.now.inner scratch.old.inference.inner }
+    ensures errors {
+        IfOk result (λ it. CanWord scope.now.definitions.items id scratch.new.inference.inner it.1)
+    }
+    ensures solver {
+        OnOk result
+          (CanSolve scope.now.definitions.items solver.now.inner scratch.new.inference.inner)
+    }
+    ensures tree {
+        IfOk result λ it.
+          IsFinished scope.now.definitions.items scratch.new.inference.inner scratch.new.typeck.tree
+            it.0
+    }
+{
+    let (inference, typed) = (&mut scratch.inference, &mut scratch.typeck);
+    let Some(mut names) = BodyScope::new(&scope.definitions, id, &mut inference.inner) else {
+        return Err(Failure::at_item(id, Error::Resolve(resolve::Error::Internal)));
+    };
+    names.lend_numbers(numbers);
+
+    lend_reads(&mut names, reads);
+    Ok(typeck::check_value(names, solver, inference, typed, file.file().input(), value))
+}
+
+/// `braced` is the number's text as a body, which would begin at `start`.
+pub(super) fn check_number(
+    scope: &Scope,
+    scratch: &mut Scratch,
+    solver: &Solver<'_>,
+    file: &ParsedFile,
+    id: ItemId,
+    braced: syntax::Input<'_>,
+    start: u32,
+    ty: Scalar,
+    within: Option<ItemId>,
+    numbers: Numbers,
+    reads: &mut Option<Vec<ItemId>>,
+) -> Typed
+    requires { CanSolve scope.now.definitions.items solver.now.inner scratch.old.inference.inner }
+    ensures errors {
+        IfOk result (λ it. CanWord scope.now.definitions.items id scratch.new.inference.inner it.1)
+    }
+    ensures solver {
+        OnOk result
+          (CanSolve scope.now.definitions.items solver.now.inner scratch.new.inference.inner)
+    }
+    ensures tree {
+        IfOk result λ it.
+          IsFinished scope.now.definitions.items scratch.new.inference.inner scratch.new.typeck.tree
+            it.0
+    }
+{
+    let (inference, typed) = (&mut scratch.inference, &mut scratch.typeck);
+    let Some(mut names) = BodyScope::new(&scope.definitions, id, &mut inference.inner) else {
+        return Err(Failure::at_item(id, Error::Resolve(resolve::Error::Internal)));
+    };
+    names.lend_numbers(numbers);
+
+    let body = syntax::parse_body_input(braced, &mut scratch.syntax).map_err(|(
+        span,
         error,
-    ))
+    )| syntax_failure(id, start, span, error))?;
+    lend_reads(&mut names, reads);
+    names.start_number(within);
+    let checked = typeck::check_number(
+        names,
+        solver,
+        inference,
+        typed,
+        file.file().input(),
+        start,
+        body.block(),
+        ty,
+    );
+    body.recycle(&mut scratch.syntax);
+    Ok(checked)
 }
 
-/// For a static that was declared as one.
-fn is_writable(items: &Items, scratch: &mut Scratch, id: ItemId) -> bool {
-    if names_a_type(items, id) {
-        // The answer depends on the types inside that one, which its body may not name.
-        scratch.evaluation_reads.push(id);
-    }
-    !items.is_read_only(id)
-}
-
-/// Whether the item's header does, apart from lang items, whose fields are fixed.
-fn names_a_type(items: &Items, id: ItemId) -> bool {
-    let Some(item) = items.find(id) else {
-        return false;
-    };
-    let table = item.table();
-    for index in 0..table.len() {
-        if let Head::Named(named) = table.head_at(Ty::from_index(index))
-            && !matches!(items.find(named), Some(it) if it.lang().is_some())
-        {
-            return true;
-        }
-    }
-    false
-}
-
-/// The static that the item's own body is the value of. Unless it is being computed, a constant that
-/// does no work has none.
-pub(super) fn static_of(items: &Items, elaborated: &Elaborated, computes: bool) -> Option<ItemId> {
-    let Some((id, body)) = elaborated.bodies().first() else {
-        return None;
-    };
-    let Some(item) = items.find(*id) else {
-        return None;
-    };
-    if matches!(item.kind(), ItemKind::Static(_)) {
-        return Some(*id);
-    }
-    // A constant that is a method has promoted its value.
-    if matches!(item.kind(), ItemKind::Function(_)) && !computes {
-        return None;
-    }
-
-    if matches!(item.constant(), Some((_, Initializer::Written)))
-        && (computes
-            || is_in_table(items, item)
-            || items.is_read_in_place(item)
-            || does_work(items, body.ranged()))
-    {
-        Some(lower::value_id(*id))
-    } else {
-        None
-    }
-}
-
-/// Whether every step has to compute a constant. One with no static may still do work that fails. And
-/// a proof rules out its body's faults, but not a value that differs at each use.
-pub(super) fn needs_value(items: &Items, elaborated: &Elaborated) -> bool {
-    let Some((_, body)) = elaborated.bodies().first() else {
-        return false;
-    };
-    static_of(items, elaborated, false).is_some()
-        || does_work(items, body.ranged())
-        || may_drop(items, body.ranged())
-        || follows_a_raw_pointer(body.ranged())
-}
-
-fn may_drop(items: &Items, function: Ranged<'_>) -> bool {
-    use body::{Callee, Point, Statement};
-
-    for index in 0..function.body().end().index() {
-        match *function.statement(Point::from_index(index)) {
-            Statement::Call(_, callee, _) => {
-                if let Callee::Method { trait_id, .. } = function.callee(callee)
-                    && items.lang(LangItem::Drop) == Some(trait_id)
-                {
-                    return true;
-                }
-            }
-            Statement::Drop(..) | Statement::Replace(..) => return true,
-            _ => {}
-        }
-    }
-    false
-}
-
-fn follows_a_raw_pointer(function: Ranged<'_>) -> bool {
-    let places = function.places();
-    for index in 0..places.len() {
-        if let Some((parent, body::Step::Deref)) = places.split(body::Place::from_index(index))
-            && matches!(function.table().head_at(places.ty(parent)), Head::Pointer { .. })
-        {
-            return true;
-        }
-    }
-    false
-}
-
-/// Whether a constant only puts a compound value together, and needs no static.
-pub(super) fn is_inert(items: &Items, elaborated: &Elaborated) -> bool {
-    let [(_, body)] = elaborated.bodies() else {
-        return false;
-    };
-    let function = body.ranged();
-
-    for index in 0..function.body().end().index() {
-        if !only_builds(function.statement(body::Point::from_index(index))) {
-            return false;
-        }
-    }
-    let is_scalar = matches!(function.table().head_at(function.result()), Head::Scalar(_));
-    !is_scalar && static_of(items, elaborated, false).is_none()
-}
-
-fn only_builds(statement: &body::Statement) -> bool {
-    use body::Rvalue::{Construct, Operand, Repeat, Take};
-    use body::Statement::{Assign, Note, Return, Scope};
-
-    matches!(
-        statement,
-        Assign(_, Construct(..) | Operand(_) | Repeat(..) | Take(_))
-            | Note(_)
-            | Return(_)
-            | Scope(..)
+fn syntax_failure(id: ItemId, start: u32, span: Span, error: syntax::Error) -> Failure {
+    Failure::new(
+        id,
+        Span::new(start.saturating_add(span.start()), span.len()),
+        Error::Syntax(error),
     )
 }
 
-/// Whether it loops or calls a function.
-fn does_work(items: &Items, function: Ranged<'_>) -> bool {
-    use body::{Callee, Point, Statement};
-
-    for index in 0..function.body().end().index() {
-        match *function.statement(Point::from_index(index)) {
-            Statement::Call(_, callee, _) => {
-                if let Callee::Method { trait_id, .. } = function.callee(callee)
-                    && !matches!(
-                        items.find(trait_id).and_then(|it| it.lang()),
-                        Some(LangItem::Drop | LangItem::FromSized)
-                    )
-                {
-                    return true;
-                }
-                if let Callee::Function(id, arguments) = function.callee(callee)
-                    && let Some(item) = items.find(id)
-                    && !is_ready(item)
-                    && !casts_from_integer(item, function, arguments)
-                {
-                    return true;
-                }
-            }
-            Statement::Loop(_) => return true,
-            _ => {}
-        }
-    }
-    false
-}
-
-/// Whether a constant has no loop or closure, and calls only the library's functions and other constants.
-pub fn is_simple(items: &Items, elaborated: &Elaborated) -> bool {
-    use body::{Callee, Point, Statement};
-
-    let [(_, body)] = elaborated.bodies() else {
-        return false;
-    };
-    let function = body.ranged();
-    for index in 0..function.body().end().index() {
-        match *function.statement(Point::from_index(index)) {
-            Statement::Call(_, callee, _) => {
-                if let Callee::Function(id, _) = function.callee(callee)
-                    && let Some(item) = items.find(id)
-                    && (item.is_in_library() || matches!(item.kind(), ItemKind::Const(_)))
-                {
-                    continue;
-                }
-                return false;
-            }
-            Statement::Loop(_) => return false,
-            _ => {}
-        }
-    }
-    true
-}
-
-/// Whether it is a constant that has one value, whatever its parameters are.
-fn is_ready(item: &Item) -> bool {
-    matches!(item.kind(), ItemKind::Const(_))
-        && !matches!(item.constant(), Some((_, Initializer::AtEachUse)))
-}
-
-/// The Rust dialect writes a cast as a call, which becomes one operation of MIR. One from a float is
-/// work, since a proof of it would leave a goal.
-fn casts_from_integer(item: &Item, function: Ranged<'_>, arguments: body::Arguments) -> bool
-    requires { HasArguments function.function.now arguments }
+fn lend_reads(names: &mut BodyScope<'_>, reads: &mut Option<Vec<ItemId>>)
+    ensures { names.new ≡ names.old }
 {
-    let Some(&from) = function.terms(arguments).first() else {
-        return false;
-    };
-    matches!(
-        item.lang(),
-        Some(LangItem::TruncatingCast | LangItem::RoundingCast)
-    ) && !matches!(
-        function.table().head_at(from),
-        Head::Scalar(Scalar::Float(_))
-    )
-}
-
-pub(super) fn promoted_ids(local: &[Item]) -> HashSet<ItemId>
-    ensures { (items : _) → ArePromoted items local.now result }
-{
-    let mut ids = HashSet::new();
-    for item in local {
-        add_if_static(&mut ids, item);
+    if let Some(list) = reads.take() {
+        names.record_reads(list);
     }
-    ids
-}
-
-fn add_if_static(ids: &mut HashSet<ItemId>, item: &Item)
-    ensures {
-        (items : _) (id : _)
-        → contains nat_eq ids.new id
-          ≡ contains nat_eq ids.old id || is_promoted items [ item.now ] id
-    }
-{
-    if !is_static(item) {
-        return;
-    }
-    ids.insert(item.id());
-}
-
-fn is_static(item: &Item) -> bool
-    ensures { (items : _) → result ≡ is_promoted items [ item.now ] item.now.path.id }
-{
-    matches!(item.kind(), ItemKind::Static(_))
 }

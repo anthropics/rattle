@@ -1,50 +1,48 @@
 *Part of the AnTT elaborator specification; [`README.md`](README.md) in this directory is the entry and indexes the chapters.*
 
-## 6. Derived definitions
+### 6.8 What the kernel is asked beside a definition
 
-How clauses and `elim` expressions are compiled is [`matches/`](matches/README.md), which has its own numbering; what it asks of these definitions is `matches/` §9.6 and §18.6.
+Four things: that every written clause holds by computation; that text which is read and dropped is well typed (s4 §4.16), and a twin equal to what it stands for (s4 R4.12.11); whether two sides of a long comparison are equal (s4 R4.1.12); and, while a tactic runs, whether its proof has the goal's type.
+Code: `antt-refiner`'s `matches/clauses.rs`, `stated.rs`, `called.rs`, `again.rs`; `lift.rs`.
 
-### 6.7 Derived definitions per data type, and universe bookkeeping
+**Every written clause holds by `refl`** (matches §13).
+A clause `f p̄ = e` states an equation, and the function is admitted only if it holds of what was compiled.
+The check is a net under the compiler of matches: the kernel types the compiled term, and does not know the clauses.
 
-Code: `antt-refiner`'s `derived/`.
-They are closed terms, made from the admitted signature.
-A host may ask for none (`Built::derives_nothing`), since for many sorts they take long; what needs one is then refused.
-`ℓ̄` are the declaration's levels, `κ` one more, which comes last and is primed past `ℓ̄`; `ℓ_Y` is the signature's universe, `L = κ ⊔ ℓ_Y`, and `ps` the parameters.
+- R6.8.1 **By whose word.**
+  Once `f` is admitted the kernel is asked, from nothing, whether `λ Γ Δ. refl` has the type `(Γ Δ) → let f′ = f Γ in Id T (f′ p̄) e`.
+  If `T` is no Kan type, it is whether `f′ p̄` lies in `T [ ⊤ ↦ e ]`.
+  A clause that is asked by itself (R6.8.2) is the judgment `λ Γ Δ. f p̄ ≡ λ Γ Δ. e`.
+  For a sealed `f` stands `f.@unfolding *`, under the proofs of its line's symbols.
+  Nothing is asked beside a hole or an open blank.
+- R6.8.2 All clauses of a function are one question, over the variables that they have in common; if the answer is no yes, they are asked one by one, which places a no (`ClauseNotConfirmed` at the clause) and makes a limit a clause's.
+  The definitions through which the compiler computes (`rec_below`, `Below`, `no_confusion`) are handed along, to be unfolded first; that moves cost alone.
+- R6.8.3 **The left side** comes from the text and the declared type, by a walk that shares no reader with the compiler: a variable for each name, blank and omitted implicit; index equations in order, by first-order steps (equal; a variable; a record by its fields; one constructor; a field of a variable by η); what is stuck waits.
+  Δ is the variables that are left, in the order of dependence.
+  Where the indices stay stuck, the clause is stated over its leaf's own variables, and the text is held to what stands there.
+- R6.8.4 **The right side** is the clause's text, read a second time in Γ and Δ, with the functions as variables of their declared types, in a trial that is dropped.
+  It takes `where` functions, tactics' terms, inner forms and the constants of `unfold … in` from the first reading, carried over from the leaf, so what is nested is not read again for each level; the text under `unfold … in` is read again and held to its constant.
+  The leaf's variables are matched to the statement's by place; each argument, and what each name stood for where the body was read, must convert with the statement's.
+- R6.8.5 A catch-all states one equation for each case that it covers (the list is the compiler's), and no earlier clause may fit the case.
+  A clause whose body is `elim y [ ]` states none.
+- R6.8.6 A `where` function's clauses are held to its lifted definition as soon as that is admitted.
+- R6.8.7 **An `elim` expression** defines a function of its context, and each case is a clause of it; `(x → h)` is that function at `x`.
+  A bare `elim [ … ]` that is a definition's body is held to the admitted definition.
+  Not asked, with a note: one that is bare or not flat, and heads a nest of more than eight such, itself counted (the inner eight are).
+  A *flat* one (names and `_` under each constructor, and a motive or no index) is the kernel's own rule, and is held here: each case stands as the method of its constructor, or the elaborator's conversion says that its equation holds.
+- R6.8.8 **The equations are kept.**
+  Those of a function's clauses whose right side names a function of the block, at a Kan type that is no cube and under no dimension, with no `unfold … in`, no bare `elim` for a body and (in a block) no `where` function, are admitted as ONE definition `h.@clauses`, a record of their proofs over the binders that they share, `h` being the head of the left side.
+  A yes stands for their questions; `rw` reads it.
+- R6.8.9 **Where the text cannot be read so** (it is refused or left open there), the right side is the term that the leaf read, each recursive call as it is written and each hypothesis as its call.
+  The text is then read once more at the leaf, and must meet that term, unless it cannot be read by itself there either: then nothing holds the term to the text, and no report says so; so are the subject and motives of an `elim` outside all clauses.
+- R6.8.10 A clause that is read otherwise the second time, cannot be stated, has no leaf, has it at other arguments, or was noted and not asked is `Internal`.
 
-- R6.7.1 A signature with a path constructor has none; one with an index has the course-of-values equipment alone.
-  They are admitted right after the data type, all or none.
-  A refusal by the kernel is `Internal`, but for a limit and `LevelTooLarge` (they sit a level above the type); the sorts and constructors stay.
-- R6.7.2 A field is *dependent* iff a later type that names it differs, by conversion, from its copy at a new variable.
-  So `mk : (n : ℕ) → F n → T` has two plain equations if `F n` computes to `ℕ`.
-- R6.7.3 A text names them as the kernel does, `ℕ.no_confusion`, `ℕ.ap_suc`, with the type's parameters as the type takes them.
-  If `Y` has a constructor of that name, the word is primed until none has it: `Y.below'`, `Y.ap'_c`.
-  Binder order, component order and universes below are part of the surface.
+*What the check does not show.*
+It does not make the terms the text: both readings go by the same rules of §4, so a fault in those stands on both sides.
+Coverage and descent are the compiler's word: `f (suc n) = f (suc (suc n))` holds by `refl` of more than one total function.
+Where the calls descend and the clauses cover, no wrong resolution passes.
 
-**No confusion**, for each sort `Y` and constructor `c` with fields `Φ_c` of types `I_k`.
-The equations `Eqs(t̄; s̄)` are `e_k : Id I_k[s] s_k C_k`, where `C_k` is `t_k` moved along the equations of the dependent fields before it.
-- `Y.tail_c_d {ℓ̄}`, for each dependent field `d` with two or more after it: the tail after `d`, as one tuple, moved along `e_d` by `Prim.tr`; later `C_k` are its projections, so the statement is shared and not written out.
-  With one field after `d` the `tr` stands in place.
-- `Y.ap_c {ℓ̄} : (ps) → (s̄ t̄ : Φ_c) → (ē : Eqs(t̄; s̄)) → Id (Y ps) (c s̄) (c t̄)`, by one `J` a field; `Y.ap_c ps ā ā refl… ≡ refl`.
-- `Y.NoConfusion {ℓ̄ κ} : (ps) → (R : Type L) → (s t : Y ps) → Id (Y ps) s t → Type L`: at `(c s̄, c t̄, e)` the type `((ē : Eqs(t̄; s̄)) → Id _ e (Y.ap_c ps s̄ t̄ ē) → R) → R`, the equations curried; at distinct constructors `R`.
-  The padding `L` puts every case in one universe without cumulativity, since each field lies at or below `ℓ_Y`.
-  The term has size about n log n for n constructors: one inner elimination follows a way down a balanced tree.
-- `Y.diag ps R : (s : Y ps) → Y.NoConfusion ps R s s refl`, `diag (c ā) = λ k. k refl… refl`.
-- `Y.no_confusion ps R s t e = J (Y ps) s (λ t e. Y.NoConfusion ps R s t e) (Y.diag ps R s) t e`, so that it is `k refl… refl` at `(c ā, c ā, refl, k)`.
-
-A use at a goal `R : Type κ₀` passes `Unit {ℓ_Y} → R`, but for `Y` in `Type 0` (`matches/` §9.5).
-In a `mutual` signature each sort has its own; the other sorts get the motive `λ _. Unit` and trivial methods.
-
-**The course-of-values equipment** (Goguen–McBride–McKinna §4.2), over indices `īs` and a motive `P : (īs) → Y ps īs → Type κ`.
-- `Y.Below {ℓ̄ κ} ps P īs : Y ps īs → Type L`: at `c z̄` the product that lists, for each recursive field `y` in order, `P ē′ y` and `Y.Below ps P ē′ y` (under the binders of an infinitary field); `Unit` if there is none.
-- `Y.below ps P F īs x : Y.Below ps P īs x`, for `F : (īs) (x) → Y.Below ps P īs x → P īs x`, by the record `(…, F ē′ y b_y, b_y, …)`.
-- `Y.rec_below ps P F īs x = F īs x (Y.below ps P F īs x)`.
-
-By unfolding and record β alone, `(Y.below ps P F (c z̄)).2i ≡ Y.rec_below ps P F yᵢ`.
-In a `mutual` signature they take a motive for each sort, in order and in one `Type κ`, and a step for each sort, the sort's own last; the `Below`s are the fields of one hidden record `Y₀.@belows`.
-The compiler uses them for calls two or more constructors deep (`matches/` §11.7) and for the cycle step (§7.4).
-
-**Levels by fields**, for a signature with no index.
-`Y.set_by_fields {ℓ̄} : (ps) → IsSet E₁ → … → IsSet (Y ps)` has a premise for each constructor with a field that does not recur, among the sorts that `Y` reaches, in the order of declaration; `E` is the tuple of those fields.
-Nothing is asked of a field's type, so the statement is stable under conversion and substitution.
-`Y.discrete_by_fields` has `Discrete` for `IsSet`, computes, and exists if no recursive field that is reached is a function.
-Both are made of the lemmas of `Prim.Derive`.
+**The order of a group's parts**: the signature's dropped text and `elim` expressions, before the body is read; items as they are made; dropped text; the symbol; each member's holder and constant; the clauses; the `elim` expressions.
+The first part that is not answered yes refuses the group, and all is withdrawn; but for a tactic's question, that of a comparison (whose rule refuses in its own words), a question of several clauses (R6.8.2), `h.@clauses`, and what is derived (R6.7.1).
+In the run for words (s4 R4.1.13) a refusal of the kernel's is placed at the node that it names, or at the first clause whose body it refuses alike.
+Each part is a task under the same limits; its steps are reported with the kernel's, and its reads go to the group's for the cache.

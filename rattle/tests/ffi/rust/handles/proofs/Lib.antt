@@ -1,35 +1,28 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- A proof here knows that a box holds a handle, but not what that owns. So it can't make one.
--- Nor does it know that a `Text` owns such a box, so it can't pass one off as another type.
+//! A verdict for a program that holds a foreign value.
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.types {𝓁} use ffi-Handle-name, ffi-RustBox-name
-from Rattle.handles.crate.goals {𝓁} use main-uses
-from Rattle.handles.types {𝓁} use Text-name
-from RattleDescriptions.Use {𝓁} use Use, locally, ownership
-from RattleLanguage.Types use Concrete, instance_of
-from RattleOwnership.Name {𝓁} use concrete_of
-from native.Bool use eqb
-from std.Bool use Bool, false, true
-from std.List use any
-from std.Path use refl, ◌≡◌
+#[rust_path = "code"]
+extern "Rust" {
+    type Text: Drop + Send + Sync;
 
-abbrev defines : Concrete → Use → Bool
-defines (instance_of id _) (ownership other _) = eqb id other
-defines type (locally _ it) = defines type it
-defines _ _ = false
+    #[rust_name = "Text::default"]
+    fn new_text() -> Text;
 
-knows_the_box : any main-uses (defines (concrete_of ffi-RustBox-name)) ≡ true
-unfolding any
-knows_the_box = refl
+    #[rust_name = "Text::push"]
+    fn push(text: &mut Text, more: &str);
 
-lacks_the_handle : any main-uses (defines (concrete_of ffi-Handle-name)) ≡ false
-unfolding any
-lacks_the_handle = refl
+    #[rust_name = "Text::as_str"]
+    fn as_str(text: &Text) -> &str;
+}
 
-lacks_the_text : any main-uses (defines (concrete_of Text-name)) ≡ false
-unfolding any
-lacks_the_text = refl
+fn on_any_thread<T: Send + Sync>(it: T) -> T {
+    it
+}
+
+fn main() -> u8 {
+    let mut text = on_any_thread(new_text());
+    push(&mut text, "abc");
+    if as_str(&text).len() == 3 { 42 } else { 1 }
+}

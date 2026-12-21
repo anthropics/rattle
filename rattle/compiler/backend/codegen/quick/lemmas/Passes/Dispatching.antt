@@ -1,343 +1,272 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A program with searches put in refines the old one.
+-- A program with operations left out has the shape that later passes take for granted.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌
-from Rattle.flat.specs.Lemmas.Passes.Fitting use path_is_ahead, start_is_inside, widens
-from Rattle.flat.specs.Lemmas.Passes.Matching use
-    Alike, IsAt, Link, Near, beside, both_give_up, matches
-from Rattle.flat.specs.Lemmas.Passes.Operands use IsAs
-from Rattle.flat.specs.Lemmas.Passes.Searching use Holds, at, follows_path, searches
-from Rattle.flat.specs.Lemmas.Passes.Shifting use
-    apart, shift_any, shift_order, shift_same, still_lands
-from Rattle.flat.specs.Lemmas.Passes.Widening use is_shaped, mentions_less
-from Rattle.flat.specs.Passes.Inserting use Inserts, Search, Suits, base, exit, moved, search_at
-from Rattle.flat_ir.specs.Lemmas.Equations use branch_step, move_is_step, move_of_step
-from Rattle.flat_ir.specs.Lemmas.Positions use is_inside
-from Rattle.flat_ir.specs.Meaning use
-    Move, State, calls, copies, forbidden, goes, halts, is_empty, meaning, move, number, reads,
-    returns, step, takes_outgoing, test, value, writes
-from Rattle.flat_ir.specs.Operators use is_width
-from Rattle.flat_ir.specs.Program use IsShaped, Placement, Program, op_at
-from Rattle.flat_ir.specs.Words use Word
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.flat.specs.Passes.Pruning use Drops, may_go
+from Rattle.flat_ir.specs.Lemmas.Positions use
+    is_inside, listed_at, op_found, target_exists, target_is_bound
+from Rattle.flat_ir.specs.Program use
+    AreBetween, Binds, IsLoop, IsOperand, IsShaped, Program, has_right_sides, has_true_class,
+    is_frame_of, is_jump_to, is_label, is_loop, is_loop_end, kind_at, mentions, nothing, op_at,
+    target, third
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Lemmas.Lockstep use by_lockstep
-from Rattle.flat_rules.specs.Lemmas.Moving use
-    gives_up, is_past, or_halts, slides_then, steps as takes_step
-from Rattle.flat_rules.specs.Lockstep use Follows, Together, both_move, source_goes, source_halts
-from Rattle.flat_stages.specs.Building use Slides, stays, steps
-from Rattle.flat_stages.specs.Stages use Improves
-from Rattle.wide_run.specs.Run use ◌⊑◌
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Options use only_if
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from native.Bool use eqb, ltb
-from native.List use length
-from std.Bool use false, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.flat_sweeping.specs.Lemmas.Targets use lands_on
+from RattleFunction.Proofs.Blocks use any_at, any_found, by_test
+from native.Bool use ltb
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-has_none : (list : List (ℕ × Word)) → (is_empty list || false) ≡ true → list ≡ []
-has_none [] _ = refl
-has_none (_ ∷ _) never = absurd (cc only never)
+mod _ (old new : Program) (op : Op)
+    (classes : ((op_at new op.a).class ≡ (op_at old op.a).class)
+      × ((op_at new op.b).class ≡ (op_at old op.b).class)) where
+  pub same_class : (kind : Kind)
+      → let own = record op { kind = kind } in has_true_class new own ≡ has_true_class old own
+  same_class Kind.Extend = rw classes.0
+  same_class Kind.Shift = rw classes.0
+  same_class _ = refl
 
-mod _ {old new : Program} (shaped : IsShaped old) (it : Inserts old new) (placement : Placement)
-    (symbol : ℕ → ℕ) where
-  abbrev up : ℕ → ℕ
-  up = it.all.shift
+  pub same_sides : (kind : Kind)
+      → let own = record op { kind = kind } in
+        (op_at new (third own)).class ≡ (op_at old (third own)).class
+        → new.is_float op.c ≡ old.is_float op.c
+        → has_right_sides new own ≡ has_right_sides old own
+  -- The first clause only splits the cases.
+  same_sides Kind.Nothing _ _ = cc only (classes.0, classes.1)
+  same_sides _ last side = cc only (classes.0, classes.1, last, side)
 
-  -- The new program may still have a search before it.
-  abbrev link : Link
-  link = record {
-    renamed = up;
-    IsSeen = λ _. Unit;
-    IsKept = λ _. Unit;
-    IsPlaced = λ source target.
-        (target ≡ up source) ⊎ (0 < it.all.len source) × (target ≡ base it.all source);
+mod _ {old new : Program} (it : Drops old new) where
+  pub is_kept :
+      (position : ℕ) → it.is_dropped position ≡ false → op_at new position ≡ op_at old position
+  is_kept position kept = rw (it.ops position, kept)
+
+  pub is_gone : (position : ℕ) → it.is_dropped position ≡ true → op_at new position ≡ nothing
+  is_gone position dropped = rw (it.ops position, dropped)
+
+  pub stays : (position : ℕ)
+      → may_go (kind_at old position) ≡ false
+      → op_at new position ≡ op_at old position
+  stays position other =
+      by_test (it.is_dropped position)
+        (λ dropped. absurd (cc only (other, it.kinds position dropped))) (is_kept position)
+
+  pub was_there : (position : ℕ)
+      → ¬ (kind_at new position ≡ Kind.Nothing)
+      → op_at new position ≡ op_at old position
+  was_there position other =
+      by_test (it.is_dropped position)
+        (λ dropped. absurd (other (rw (is_gone position dropped) refl))) (is_kept position)
+
+  alike : (test : Op → Bool) (position : ℕ)
+      → test nothing ≡ false
+      → ((op : Op) → may_go op.kind ≡ true → test op ≡ false)
+      → test (op_at new position) ≡ test (op_at old position)
+  alike test position none_at others =
+      by_test (it.is_dropped position)
+        (λ dropped.
+          ap test (is_gone position dropped) ∙ none_at ∙ sym (others _ (it.kinds position dropped)))
+        λ kept. ap test (is_kept position kept)
+
+  mod _ (name position : ℕ) where
+    pub same_label : is_label name (op_at new position) ≡ is_label name (op_at old position)
+    same_label = alike (is_label name) position refl λ _ may. grind_qf only may
+
+    pub same_loop : is_loop name (op_at new position) ≡ is_loop name (op_at old position)
+    same_loop = alike (is_loop name) position refl λ _ may. grind_qf only may
+
+    pub same_end : is_loop_end name (op_at new position) ≡ is_loop_end name (op_at old position)
+    same_end = alike (is_loop_end name) position refl λ _ may. grind_qf only may
+
+    pub was_jump :
+        is_jump_to name (op_at new position) ≡ true → is_jump_to name (op_at old position) ≡ true
+    was_jump is_it = rw (was_there position λ never. cc only (rw never at is_it)) at is_it
+
+    was_bound : Binds new position name → Binds old position name
+    was_bound binds = rw (same_label, same_loop) at binds
+
+  pub was_loop : (name start end : ℕ) → IsLoop new name start end → IsLoop old name start end
+  was_loop name start end loop = record {
+    starts = sym (same_loop name start) ∙ loop.starts;
+    ends = sym (same_end name end) ∙ loop.ends;
   }
 
-  data Ahead : (rank : ℕ) (from to : State) → Type 0 where
-    there : {now : State} → Ahead 0 now now
-    further : {rank : ℕ} {now next last : State}
-        → move old placement now symbol ≡ goes (λ _. next)
-        → Ahead rank next last
-        → Ahead (suc rank) now last
+  pub is_still_loop : (name start end : ℕ) → IsLoop old name start end → IsLoop new name start end
+  is_still_loop name start end loop = record {
+    starts = same_loop name start ∙ loop.starts;
+    ends = same_end name end ∙ loop.ends;
+  }
 
-  -- Both are on their way to states that are alike.
-  record Related (rank : ℕ) (s t : State) : Type 0 where
-    last : State
-    ready : State
-    ahead : Ahead rank s last
-    slides : Slides new placement symbol t ready
-    alike : Alike link last ready
+  pub mentions_less : (object : ℕ) → mentions old object ≡ false → mentions new object ≡ false
+  mentions_less object unused =
+      by_test (mentions new object)
+        (λ named.
+          let (position, op, found, is_it) = any_found (is_frame_of object) new.ops named in
+          let is_op = op_found new position op found in
+          let kind : (op_at new position).kind ≡ Kind.Frame = rw is_op (grind_qf only is_it) in
+          let same = was_there position λ never. cc only (never, kind) in
+          absurd (
+            cc only (unused,
+              any_at (is_frame_of object) old.ops position (op_at old position)
+                (listed_at old position
+                  (is_inside old position λ never. cc only (never, rw same at kind)))
+                (rw (← same, is_op) is_it))))
+        λ other. other
 
-  counted :
-      {from to : State} → Slides old placement symbol from to → (rank : ℕ) × Ahead rank from to
-  counted stays = (0, there)
-  counted (steps is_move rest) =
-      let (rank, ahead) = counted rest in (suc rank, further is_move ahead)
+  mod _ (shaped : IsShaped old) where
+    pub same_operand :
+        (position index : ℕ) → IsOperand old position index → op_at new index ≡ op_at old index
+    same_operand _ index operand = stays index (grind_qf only operand.1)
 
-  already : (s t : State) → Alike link s t → (rank : ℕ) × Related rank s t
-  already s t alike =
-      (0, record { last = s; ready = t; ahead = there; slides = stays; alike = alike })
+    still_operand :
+        (position index : ℕ) → IsOperand old position index → IsOperand new position index
+    still_operand position index operand =
+        (operand.0, rw (same_operand position index operand) operand.1)
 
-  still_related : (mine theirs : Move)
-      → Together old new placement symbol (Near old new placement symbol link) mine theirs
-      → Together old new placement symbol Related mine theirs
-  still_related (goes _) (goes _) both =
-      λ mine. let (junk, (_, alike)) = both mine in (junk, already _ _ alike)
-  still_related (reads _ _ _) (reads _ _ _) (size, address, both) = (size, address,
-      λ bits s found. let (t, also, (_, alike)) = both bits s found in (t, also, already s t alike))
-  still_related (writes _ _ _ _) (writes _ _ _ _) (size, address, bits, (_, alike)) =
-      (size, address, bits, already _ _ alike)
-  still_related (copies _ _ _ _) (copies _ _ _ _) (size, from, to, (_, alike)) =
-      (size, from, to, already _ _ alike)
-  still_related (calls _ _ _) (calls _ _ _) (callee, words, both) =
-      (callee, words, λ results are_words. already _ _ (both results are_words).1)
-  still_related (returns _) (returns _) same = same
-  still_related _ _ never = absurd never
+    binds_once :
+        (name first second : ℕ) → Binds new first name → Binds new second name → first ≡ second
+    binds_once name first second one other =
+        shaped.binds_once name first second (was_bound name first one) (was_bound name second other)
 
-  ends_alike : link.IsPlaced (length old.ops) (length new.ops)
-  ends_alike = inl it.size.0
+    pub still_lands :
+        (from name to : ℕ) → target old from name ≡ some to → target new from name ≡ some to
+    still_lands from name to found =
+        let (other, also) =
+          target_exists new from name to
+            (rw (same_label name to, same_loop name to) (target_is_bound old from name to found)) in
+        let bound = λ (program : Program) (place : ℕ) (is : target program from name ≡ some place).
+          let result : Binds program place name = elim (lands_on program from name place is) [
+            | inl ahead ↦ inl ahead.1
+            | inr behind ↦ inr behind.1
+          ] in
+          result in
+        also
+        ∙ ap some (
+            shaped.binds_once name other to (was_bound name other (bound new other also))
+              (bound old to found))
 
-  abbrev Both : (s t : State) → Type 0
-  Both s t =
-      Together old new placement symbol Related (move old placement s symbol)
-        (move new placement t symbol)
+    any_stays : op_at new 0 ≡ op_at old 0
+    any_stays = stays 0 (rw (op_found old 0 _ shaped.starts_with_any) refl)
 
-  mod _ (s t : State) (alike : Alike link s (beside s t)) where
-    any : (index : ℕ) → eqb (up index) 0 ≡ eqb index 0
-    any = shift_any it.all it.room
+    has_any : (position : ℕ) → 0 < position → IsOperand new position 0
+    has_any _ positive =
+        (positive, inr (inl (rw (any_stays, op_found old 0 _ shaped.starts_with_any) refl)))
 
-    same_value : (index : ℕ) (kind : Kind)
-        → (op_at old index).kind ≡ kind
-        → value new placement (beside s t) (up index) ≡ value old placement s index
-    same_value index Kind.Constant same = rw (it.outside index, any index, same)
-    same_value index Kind.Frame same = rw (it.outside index, any index, same)
-    same_value index _ same = rw (it.outside index, any index, same, alike.values index tt)
+    same_classes : (position : ℕ)
+        → let op = op_at old position in
+          ((op_at new op.a).class ≡ (op_at old op.a).class)
+          × ((op_at new op.b).class ≡ (op_at old op.b).class)
+          × ((op_at new (third op)).class ≡ (op_at old (third op)).class)
+    same_classes position =
+        by_test (ltb 0 position)
+          (λ later.
+            let (a, b, c) = shaped.operands_come_first position (grind_qf only later) in
+            rw (same_operand position _ a, same_operand position _ b, same_operand position _ c)
+              (refl, refl, refl))
+          λ first.
+            let same : position ≡ 0 = grind_qf only first in
+            rw (same, op_found old 0 _ shaped.starts_with_any, any_stays) (refl, refl, refl)
 
-    is_as : (index : ℕ) → IsAs old new placement s (beside s t) index (up index)
-    is_as index = record {
-      has_value = same_value index _ refl;
-      has_class = rw (it.outside index);
-      is_any = any index;
+    still_between :
+        (kind : Kind) (from to : ℕ) → AreBetween old kind from to → AreBetween new kind from to
+    still_between _ _ _ among between after before =
+        by_test (it.is_dropped between) (λ dropped. rw (is_gone between dropped) (inl refl))
+          λ kept. rw (is_kept between kept) (among between after before)
+
+    pub is_shaped : IsShaped new
+    is_shaped = record {
+      is_small = (rw it.same_size.0 shaped.is_small.0, rw it.header.objects shaped.is_small.1,
+          rw it.header.stack_parameters shaped.is_small.2);
+      starts_with_any =
+          let found = op_found old 0 _ shaped.starts_with_any in
+          let some_ops = is_inside old 0 λ never. cc only (rw found at never) in
+          listed_at new 0 (rw it.same_size.0 some_ops) ∙ ap some (any_stays ∙ found);
+      operands_come_first = λ position later.
+          by_test (it.is_dropped position)
+            (λ dropped.
+              let any = has_any position later in rw (is_gone position dropped) (any, any, any))
+            λ kept.
+              let (a, b, c) = shaped.operands_come_first position later in
+              rw (is_kept position kept) (still_operand position _ a, still_operand position _ b,
+                still_operand position _ c);
+      are_valid = λ position later.
+          by_test (it.is_dropped position) (λ dropped. rw (is_gone position dropped) refl)
+            λ kept. rw (is_kept position kept) (shaped.are_valid position later);
+      bytes_meet_constants = λ position kind.
+          let same = was_there position λ never. grind_qf only (never, kind) in
+          rw same λ narrow.
+            let was = shaped.bytes_meet_constants position (rw same at kind) narrow in
+            rw (stays (op_at old position).b (rw was refl)) was;
+      classes_are_true = λ position.
+          by_test (it.is_dropped position) (λ dropped. rw (is_gone position dropped) refl)
+            λ kept.
+              let op = op_at old position in
+              let (a, b, _) = same_classes position in
+              rw (is_kept position kept)
+                (same_class old new op (a, b) op.kind ∙ shaped.classes_are_true position);
+      sides_are_right = λ position.
+          by_test (it.is_dropped position) (λ dropped. rw (is_gone position dropped) refl)
+            λ kept.
+              let op = op_at old position in
+              let (a, b, c) = same_classes position in
+              rw (is_kept position kept) (
+                same_sides old new op (a, b) op.kind c (ap (λ sides. sides op.c) it.same_size.1)
+                ∙ shaped.sides_are_right position);
+      frames_exist = λ position kind.
+          let same = was_there position λ never. cc only (never, kind) in
+          rw (same, it.header.objects) (shaped.frames_exist position (rw same at kind));
+      frames_point_inside = λ position kind.
+          let same = was_there position λ never. cc only (never, kind) in
+          rw (same, it.header.objects) (shaped.frames_point_inside position (rw same at kind));
+      words_come_first = λ position kind.
+          let same = was_there position λ never. cc only (never, kind) in
+          let (from, earlier, among, opens) = shaped.words_come_first position (rw same at kind) in
+          (from, earlier, still_between Kind.Incoming from position among,
+            elim opens [
+              | inl none_before ↦ inl none_before
+              | inr call ↦ inr (rw (stays from (rw call refl)) call)
+            ]);
+      words_go_last = λ position kind.
+          let same = was_there position λ never. cc only (never, kind) in
+          let (to, ahead, among, ends) = shaped.words_go_last position (rw same at kind) in
+          (to, ahead, still_between Kind.Outgoing position to among,
+            rw (stays to (grind_qf only ends)) ends);
+      keys_differ = λ one other earlier kinds among.
+          let first = was_there one λ never. cc only (never, kinds.0) in
+          let second = was_there other λ never. cc only (never, kinds.1) in
+          let (to, ahead, before, ends) = shaped.words_go_last one (rw first at kinds.0) in
+          let same = stays to (grind_qf only ends) in
+          let beyond : ¬ (to < other) =
+            λ inside. grind_qf only (rw same at (among to ahead inside), ends) in
+          rw (first, second)
+            (shaped.keys_differ one other earlier (rw first at kinds.0, rw second at kinds.1)
+              λ between after within. before between after (omega only (within, beyond)));
+      jumps_land = λ name from is_jump.
+          let (to, found) = shaped.jumps_land name from (was_jump name from is_jump) in
+          (to, still_lands from name to found);
+      loops_have_one_way_in = λ outer begin end name from to loop is_jump is_it.
+          shaped.loops_have_one_way_in outer begin end name from to (was_loop outer begin end loop)
+            (was_jump name from is_jump) (sym (same_label name to) ∙ is_it);
+      binds_once = binds_once;
+      loops_end = λ name begin is_it.
+          let (end, loop) = shaped.loops_end name begin (sym (same_loop name begin) ∙ is_it) in
+          (end, is_still_loop name begin end loop);
+      ends_once = λ name end is_it.
+          let (begin, loop, earlier, only) =
+            shaped.ends_once name end (sym (same_end name end) ∙ is_it) in
+          (begin, is_still_loop name begin end loop, earlier,
+            λ other also. only other (sym (same_end name other) ∙ also));
+      loops_nest = λ outer inner begin end inner_begin inner_end loop other.
+          shaped.loops_nest outer inner begin end inner_begin inner_end
+            (was_loop outer begin end loop) (was_loop inner inner_begin inner_end other);
+      jumps_stay_inside = λ name begin end from loop is_jump.
+          shaped.jumps_stay_inside name begin end from (was_loop name begin end loop)
+            (was_jump name from is_jump);
+      jumps_go_forward = λ name from to is_jump is_it.
+          shaped.jumps_go_forward name from to (was_jump name from is_jump)
+            (sym (same_label name to) ∙ is_it);
+      scopes_come_first = rw it.header.objects shaped.scopes_come_first;
+      are_aligned = rw it.header.objects shaped.are_aligned;
     }
-
-    still_takes : (op : Op) → takes_outgoing (moved it.all op) ≡ takes_outgoing op
-    still_takes op = grind_qf only (any op.a)
-
-    steps_alike :
-        t.position ≡ up s.position
-        → s.gives_up ≡ false
-        → (move old placement s symbol ≡ halts) ⊎ Both s (beside s t)
-    steps_alike place running =
-        by_test (ltb s.position (length old.ops))
-          (λ inside. elim (move_is_step old placement s symbol running) [
-            | inl stops ↦ inl stops
-            | inr found ↦
-                let op = op_at old s.position in
-                let here : IsAt old new placement symbol link s.position t.position =
-                  rw place (record {
-                    same = λ index. shift_same it.all it.room index s.position;
-                    earlier = λ index. shift_order it.all it.room index s.position;
-                    next = omega only (it.room.1 s.position);
-                  }) in
-                let (other, is_step, both) =
-                  (matches old new placement symbol link s t ends_alike alike here op (is_as op.a)
-                      (is_as op.b) it.header.objects it.floats op.kind (λ has. rw has (is_as op.c))
-                      (λ _. tt)
-                      λ _ to lands. (up to,
-                        rw place (still_lands shaped (widens shaped it) s.position op.c to lands),
-                        inl refl)).holds
-                    _ found.0 in
-                let is_op = ap (op_at new) place ∙ it.outside s.position in
-                inr (
-                  rw
-                    (move_of_step new placement (beside s t) symbol other
-                      (omega only (place, it.size,
-                        apart it.all it.room s.position (length old.ops) (grind_qf only inside)))
-                      running
-                      (rw (ap (op_at new) place ∙ it.outside s.position)
-                        (rw (still_takes op) found.1))
-                      (ap (step new placement (beside s t) symbol) is_op ∙ is_step))
-                    (still_related _ _ both))
-          ])
-          λ past. inl (is_past old placement symbol s running (grind_qf only past))
-
-  first_steps : {s t last ready : State}
-      → Slides old placement symbol s last
-      → Slides new placement symbol t ready
-      → ¬ (last.position ≡ s.position) × ¬ (ready.position ≡ t.position)
-      → Alike link last ready
-      → Both s t
-  first_steps stays _ moved _ = absurd (moved.0 refl)
-  first_steps (steps _ _) stays moved _ = absurd (moved.1 refl)
-  first_steps {last = last} {ready = ready} (steps is_move rest) (steps also slides) _ alike =
-      let (rank, ahead) = counted rest in
-      rw (is_move, also)
-        λ junk. (junk, (rank,
-          record { last = last; ready = ready; ahead = ahead; slides = slides; alike = alike }))
-
-  mod _ (s t : State) (alike : Alike link s (beside s t)) where
-    abbrev Goal : Type 0
-    Goal =
-        (move old placement s symbol ≡ halts)
-        ⊎ (ready : State) × Slides new placement symbol (beside s t) ready × Both s ready
-
-    abbrev search : Search
-    search = search_at it.all s.position
-
-    mod _ (here : (0 < search.len) × (t.position ≡ search.base)) (n : ℕ)
-        (holds : Holds old placement symbol s search.value search.width n) where
-      its : Suits search old
-      its = it.suits s.position here.0
-
-      also_holds : Holds new placement symbol (beside s t) search.new_value search.width n
-      also_holds =
-          let same = is_as s t alike search.value in
-          record {
-            runs = holds.runs;
-            is_width = holds.is_width;
-            is_word = rw (it.outside search.value) holds.is_word;
-            has_number = rw (same.has_value, same.has_class, same.is_any) holds.has_number;
-          }
-
-      -- A branch doesn't look at the words that have come in.
-      same_move :
-          move old placement s symbol ≡ move old placement (at s s.position λ _. none) symbol
-      same_move =
-          let inside = (start_is_inside shaped its).1 in
-          let kind = its.starts.kind in
-          let plain = at s s.position λ _. none in
-          takes_step old placement symbol s holds.runs.0 inside (rw holds.runs.1)
-          ∙ ap or_halts (
-              branch_step old placement s symbol _ kind
-              ∙ sym (branch_step old placement plain symbol _ kind))
-          ∙ sym (takes_step old placement symbol plain holds.runs.0 inside (rw holds.runs.1))
-
-      dispatches : Goal
-      dispatches =
-          let place = exit search n in
-          let (on_path, later, found) =
-            searches shaped it placement symbol n s.position here.0 (beside s t) also_holds in
-          let ready = at (beside s t) (up place) later in
-          let begun : at (beside s t) (search.base + 0) t.incoming ≡ beside s t =
-            ap (λ spot. at (beside s t) spot t.incoming) (omega only here.1) in
-          let slides = subst (λ from. Slides new placement symbol from ready) begun found in
-          let arrives = λ (spot : ℕ) (same : spot ≡ place).
-            let result : Alike link (at s spot λ _. none) ready = record {
-              is_beside = refl;
-              is_placed = inl (ap up (sym same));
-              values = alike.values;
-              variables = alike.variables;
-              arrived = λ _ _ never. absurd (cc only never);
-            } in
-            result in
-          by_test (eqb place s.position)
-            (λ falls.
-              let same : s.position ≡ place = grind_qf only falls in
-              elim (steps_alike (at s s.position λ _. none) ready (arrives s.position same)
-                (ap up (sym same)) holds.runs.0) [
-                  | inl stops ↦ inl (same_move ∙ stops)
-                  | inr both ↦ inr (ready, slides, rw same_move both)
-                ])
-            λ leaves.
-              let ahead : s.position < place =
-                grind_qf only (leaves, path_is_ahead shaped its on_path) in
-              let (incoming, path, cleared) =
-                follows_path shaped it placement symbol n s.position here.0 s holds on_path
-                  (omega only) in
-              inr (beside s t, stays,
-                first_steps (rw (cleared ahead) at path) slides
-                  (omega only (ahead, here, apart it.all it.room s.position place ahead))
-                  (arrives place refl))
-
-    at_start : (0 < search.len) × (t.position ≡ search.base) → s.gives_up ≡ false → Goal
-    at_start here running = elim (move_is_step old placement s symbol running) [
-      | inl stops ↦ inl stops
-      | inr found ↦
-          let op = op_at old s.position in
-          let its = it.suits s.position here.0 in
-          let starts = its.starts in
-          let (_, tested, _) =
-            bind_found (test old placement s op) _
-              (sym (branch_step old placement s symbol op starts.kind) ∙ found.0) in
-          let words : (eqb (op_at old op.a).class 16 || eqb (op_at old op.b).class 16) ≡ false =
-            rw starts.value.0 (grind_qf only (its.is_word, starts.key.2)) in
-          let (_, valid, both) =
-            bind_found (only_if (is_width op.width) tt) _ (rw words at tested) in
-          let (n, has_number, _) = bind_found (number old placement s op.width op.a) _ both in
-          dispatches here n (record {
-            runs = (running, has_none s.outgoing (rw starts.kind at found.1));
-            is_width = rw starts.value.1 at (only_if_found (is_width op.width) tt valid).0;
-            is_word = its.is_word;
-            has_number =
-                ap (λ width. number old placement s width search.value) (sym starts.value.1)
-                ∙ ap (number old placement s op.width) (sym starts.value.0)
-                ∙ has_number;
-          })
-    ]
-
-    moves : Goal
-    moves =
-        by_test s.gives_up
-          (λ does. inr (beside s t, stays,
-            rw (gives_up old placement symbol s does,
-                gives_up new placement symbol (beside s t) does)
-              (still_related (forbidden old placement s) (forbidden new placement (beside s t))
-                (both_give_up old new placement symbol link s t ends_alike alike))))
-          λ running. elim alike.is_placed [
-            | inl place ↦ elim (steps_alike s t alike place running) [
-              | inl stops ↦ inl stops
-              | inr both ↦ inr (beside s t, stays, both)
-            ]
-            | inr here ↦ at_start here running
-          ]
-
-  follows_ahead : (t ready : State) {rank : ℕ} {s last : State}
-      → Ahead rank s last
-      → Slides new placement symbol t ready
-      → Alike link last ready
-      → Follows old new placement symbol Related rank s t
-  follows_ahead t ready {s = s} there slides alike =
-      elim (moves s ready (subst (Alike link s) alike.is_beside alike)) [
-        | inl stops ↦ source_halts stops
-        | inr found ↦
-            both_move found.0
-              (slides_then _ _ _ (subst (Slides new placement symbol t) alike.is_beside slides)
-                found.1)
-              found.2
-      ]
-  follows_ahead t ready {last = last} (further {rank = less} {next = next} is_move ahead) slides
-        alike =
-      source_goes (λ _. next) (λ _. 0) t less is_move stays (omega only)
-        (record { last = last; ready = ready; ahead = ahead; slides = slides; alike = alike })
-
-  follows : (rank : ℕ) (s t : State)
-      → Related rank s t
-      → Follows old new placement symbol Related rank s t
-  follows _ _ t related = follows_ahead t related.ready related.ahead related.slides related.alike
-
-mod _ {old new : Program} (shaped : IsShaped old) (it : Inserts old new) where
-  refines : (placement : Placement) → meaning old placement ⊑ meaning new placement
-  refines placement =
-      by_lockstep old new placement (Related shaped it placement)
-        (λ symbol base words junk _. already shaped it placement symbol _ _ (record {
-          is_beside = refl;
-          is_placed = inl (sym it.room.0);
-          values = λ _ _. refl;
-          variables = λ _ _. refl;
-          arrived = λ _ _ came. rw it.header.stack_parameters came;
-        }))
-        (follows shaped it placement)
-
-  pub improves : Improves old new
-  improves = record {
-    header = it.header;
-    is_shaped = is_shaped shaped (widens shaped it);
-    mentions_less = mentions_less shaped (widens shaped it);
-    refines = λ placement _ _. refines placement;
-  }

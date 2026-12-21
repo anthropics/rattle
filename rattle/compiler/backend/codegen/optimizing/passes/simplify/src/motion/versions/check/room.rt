@@ -1,633 +1,347 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sums with room for what the turns add: the facts that a line gives, and the tests they decide.
+//! A load in a short arm of a loop's branch, of a part of a word that was read or written before
+//! the loop, as the second key of a pivot is. The word is loaded before the branch, the next walk
+//! takes the part from it, and the branch can be flattened.
 
-ghost { from Rattle.machine.specs.Sizes use size, width };
-ghost { from Rattle.mid.types use Operand, Reg-Type as Reg };
-ghost {
-  from Rattle.simplify.specs.Variants use a_fact_above, a_fact_flip, a_fact_most, a_fact_room
-};
-ghost { from Rattle.simplify.specs.Checks.Versions use Derived, Fits, Spaced, Summed, living };
-ghost { use Rattle.versions_theory.specs.Lemmas.Room as Told };
-ghost {
-  from Rattle.versions_theory.specs.Lemmas.Room use Decides, Most as Most_, NotAbove, Plain, is_low
-};
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use Passes as T };
-ghost { from RattleLemmas.Widths use bits, sign_place as hbits };
+ghost { from Rattle.mid.specs.Grown use RowsGrew, Sized };
+ghost { from Rattle.mid.specs.Shape use Within as Within_ };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
+ghost { from Rattle.simplify.specs.Kept use Good };
+ghost { from Rattle.simplify.specs.View use Analyzed };
 
-use crate::motion::versions::check::alike;
-use crate::motion::versions::check::facts::Alive;
-use crate::motion::versions::plan::{Fact, Plan, Space};
-use machine::{Size, Width};
-use mid::{BinOp, Cond, Inst, Operand, Reg, Test, UnOp};
-use mid_func::operand::{imm, reg, same};
+use crate::blocks::{rows_of, write_memory};
+use crate::motion::versions::abreast::{Search, hand_on, place_of, way_in};
+use crate::motion::versions::plan::{Claim, Fact, Place, Plan};
+use ids::{Class, Label, Run};
+use machine::Width;
+use mid::{Addr, Func, Index, Inst, Term};
+use mid_flow::loops::Within as Around;
+use mid_func::build;
+use mid_func::operand::same_start;
+use support::word;
 
-/// Two numbers up to this have a product that fits.
-pub const HALF: u64 = 0xffff_ffff;
+/// The most loads that rise in a function, rows of an arm, blocks above it that are passed, and
+/// ways into the block before which the word is loaded.
+const MOST: usize = 8;
 
-/// An addition of at most `part` to a sum.
+const MAX_ROWS: u32 = 6;
+
+const MAX_CLIMB: u32 = 3;
+
+const MAX_WAYS: u32 = 4;
+
+/// How many blocks above a loop are read, how many rows of each, and how often the facts go round.
+const MAX_ABOVE: u32 = 8;
+
+const MAX_BEHIND: u32 = 24;
+
+const MAX_ROUNDS: u32 = 6;
+
+/// The word at `at` is loaded on the ways into the block.
 #[derive(Clone, Copy)]
-pub struct Sum {
-    pub of: Reg,
-    pub space: Space,
-    pub part: u64,
+struct Early {
+    before: Label,
+    w: Width,
+    at: Addr,
 }
 
-fn most_at(a: &Alive, plan: &Plan, k: usize, x: Reg) -> Option<u64>
-    requires { Fits a.now × (k < a.now.set.len) }
-    ensures { IfSome result (Most_ (living plan.now a.now) (Operand.Reg x)) }
-{
-    let Fact::Most { of, top } = plan.facts[a.set.first as usize + k] else {
-        return None;
-    };
-    if !a.on[k] || of.id != x.id {
-        return None;
-    }
-    Some(top)
+#[derive(Drop)]
+pub struct Found {
+    all: [Option<Early>; MOST],
+    len: usize,
 }
 
-pub fn most_of(a: &Alive, plan: &Plan, x: Reg) -> Option<u64>
-    requires { Fits a.now }
-    ensures { IfSome result (Most_ (living plan.now a.now) (Operand.Reg x)) }
+/// The access among the block's last rows that covers the load.
+fn covering(f: &Func, b: Label, w: Width, at: Addr) -> Option<(Width, Addr)>
+    requires { Good f.now }
 {
-    for k in 0..a.set.len as usize {
-        if let Some(top) = most_at(a, plan, k, x) {
-            return Some(top);
+    let rows = rows_of(f, b);
+    let end = rows.first + rows.len;
+    for row in end - rows.len.min(MAX_BEHIND)..end {
+        let line = f.insts[row as usize];
+        if let Inst::Load { w: own, addr, .. } | Inst::Store { w: own, addr, .. } = line {
+            let from = at.disp as i64 - addr.disp as i64;
+            let fits = 0 <= from && from + word::bytes(w) as i64 <= word::bytes(own) as i64;
+            if fits && same_start(addr, at) {
+                return Some((own, addr));
+            }
         }
     }
     None
 }
 
-fn most(a: &Alive, plan: &Plan, x: Operand) -> Option<u64>
-    requires { Fits a.now }
-    ensures { IfSome result (Most_ (living plan.now a.now) x) }
+fn covering_above(s: &Search, head: Label, w: Width, at: Addr) -> Option<(Width, Addr)>
+    requires { Good s.now.f.now }
 {
-    match x {
-        Operand::Imm { bits } => Some(bits),
-        Operand::Reg { reg } => most_of(a, plan, reg),
-    }
-}
-
-fn room_at(a: &Alive, plan: &Plan, k: usize, x: Reg) -> Option<Space>
-    requires { Fits a.now × (k < a.now.set.len) }
-    ensures { IfSome result (Spaced plan.now a.now x) }
-{
-    let Fact::Room { of, space } = plan.facts[a.set.first as usize + k] else {
-        return None;
-    };
-    if !a.on[k] || of.id != x.id {
-        return None;
-    }
-    Some(space)
-}
-
-/// The first that holds, which the search makes the largest.
-fn room(a: &Alive, plan: &Plan, x: Reg) -> Option<Space>
-    requires { Fits a.now }
-    ensures { IfSome result (Spaced plan.now a.now x) }
-{
-    for k in 0..a.set.len as usize {
-        if let Some(space) = room_at(a, plan, k, x) {
-            return Some(space);
+    let mut b = head;
+    for counter in 0..MAX_ABOVE {
+        b = *s.a.dom.idom.get(b.id as usize)?;
+        if let Some(found) = covering(s.f, b, w, at) {
+            return Some(found);
         }
     }
     None
 }
 
-fn sum_first(a: &Alive, plan: &Plan, lhs: Operand, rhs: Operand) -> Option<Sum>
-    requires { Fits a.now }
-    ensures { IfSome result (Summed plan.now a.now lhs rhs) }
+/// The first block above the arm to which several ways lead, if none between writes memory.
+fn top_of(s: &Search, arm: Label) -> Option<Label>
+    requires { Good s.now.f.now × (arm.id < BLOCKS) }
 {
-    let Operand::Reg { reg: of } = lhs else {
-        return None;
-    };
-    let space = room(a, plan, of)?;
-    let part = most(a, plan, rhs)?;
-    Some(Sum { of, space, part })
-}
-
-fn sum(a: &Alive, plan: &Plan, lhs: Operand, rhs: Operand) -> Option<Sum>
-    requires { Fits a.now }
-    ensures { IfSome result (Summed plan.now a.now lhs rhs) }
-{
-    match sum_first(a, plan, lhs, rhs) {
-        Some(found) => Some(found),
-        None => sum_first(a, plan, rhs, lhs),
-    }
-}
-
-fn is_in_size(top: u64, s: Size) -> bool
-    ensures { T result → top < 2 ^ bits (size s) }
-{
-    match s {
-        Size::S32 => top <= HALF,
-        Size::S64 => true,
-    }
-}
-
-fn is_in_width(top: u64, w: Width) -> bool
-    ensures { T result → top < 2 ^ bits (width w) }
-{
-    match w {
-        Width::W8 => top <= 0xff,
-        Width::W16 => top <= 0xffff,
-        Width::W32 => top <= HALF,
-        Width::W64 => true,
-    }
-}
-
-fn is_in_half(top: u64, w: Width) -> bool
-    ensures { T result → top < 2 ^ hbits (width w) }
-{
-    match w {
-        Width::W8 => top <= 0x7f,
-        Width::W16 => top <= 0x7fff,
-        Width::W32 => top <= 0x7fff_ffff,
-        Width::W64 => top <= 0x7fff_ffff_ffff_ffff,
-    }
-}
-
-fn covers(top: u64, w: Width) -> bool
-    ensures { T result → 2 ^ bits (width w) ≤ top + 1 }
-{
-    match w {
-        Width::W8 => top >= 0xff,
-        Width::W16 => top >= 0xffff,
-        Width::W32 => top >= HALF,
-        Width::W64 => top == u64::MAX,
-    }
-}
-
-/// The most that a shift down leaves.
-pub fn shifted(s: Size, by: u64) -> Option<u64>
-    ensures {
-        IfSome result λ most. (by < bits (size s)) × (most ≡ (2 ^ bits (size s) - 1) / 2 ^ by)
-    }
-{
-    match s {
-        Size::S32 if by < 32 => Some(HALF >> by),
-        Size::S64 if by < 64 => Some(u64::MAX >> by),
-        _ => None,
-    }
-}
-
-fn covers_shifted(top: u64, s: Size, by: u64) -> bool
-    ensures { T result → (by < bits (size s)) × ((2 ^ bits (size s) - 1) / 2 ^ by ≤ top) }
-{
-    match shifted(s, by) {
-        Some(most) => most <= top,
-        None => false,
-    }
-}
-
-fn is_width(w: Width, s: Size) -> bool
-    ensures { T result → bits (width w) ≡ bits (size s) }
-{
-    matches!((w, s), (Width::W32, Size::S32) | (Width::W64, Size::S64))
-}
-
-pub fn product(x: u64, y: u64) -> Option<u64>
-    ensures { IfSome result λ p. p ≡ x * y }
-{
-    if x > HALF || y > HALF {
-        return None;
-    }
-    Some(x * y)
-}
-
-fn is_under(a: &Alive, plan: &Plan, x: Operand, top: u64) -> bool
-    requires { Fits a.now }
-    ensures { T result → Most_ (living plan.now a.now) x top }
-{
-    match most(a, plan, x) {
-        Some(found) => found <= top,
-        None => false,
-    }
-}
-
-fn are_under(a: &Alive, plan: &Plan, x: Operand, y: Operand, top: u64) -> bool
-    requires { Fits a.now }
-    ensures { T result → Most_ (living plan.now a.now) x top × Most_ (living plan.now a.now) y top }
-{
-    if !is_under(a, plan, x, top) {
-        return false;
-    }
-    is_under(a, plan, y, top)
-}
-
-fn bounds_product(a: &Alive, plan: &Plan, inst: &Inst, of: Reg, top: u64) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_most of top) }
-{
-    let Inst::Bin {
-        op: BinOp::Mul,
-        dst,
-        lhs,
-        rhs,
-        ..
-    } = *inst
-    else {
-        return false;
-    };
-    if dst.id != of.id {
-        return false;
-    }
-    let Some(x) = most(a, plan, lhs) else {
-        return false;
-    };
-    let Some(y) = most(a, plan, rhs) else {
-        return false;
-    };
-    match product(x, y) {
-        Some(both) => both <= top,
-        None => false,
-    }
-}
-
-fn bounds(a: &Alive, plan: &Plan, inst: &Inst, of: Reg, top: u64) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_most of top) }
-{
-    match *inst {
-        Inst::Move { dst, src } if dst.id == of.id => is_under(a, plan, src, top),
-        Inst::Load { w, dst, .. } if dst.id == of.id => covers(top, w),
-        Inst::Zext { from, dst, .. } if dst.id == of.id => covers(top, from),
-        Inst::Set { dst, .. } if dst.id == of.id => top >= 1,
-        Inst::Select { dst, yes, no, .. } if dst.id == of.id => are_under(a, plan, yes, no, top),
-        Inst::Bin {
-            op: BinOp::And,
-            dst,
-            rhs,
-            ..
-        } if dst.id == of.id => is_under(a, plan, rhs, top),
-        Inst::Un {
-            op: UnOp::CountOnes,
-            dst,
-            ..
-        } if dst.id == of.id => top >= 64,
-        Inst::Bin {
-            op: BinOp::Shr,
-            s,
-            dst,
-            rhs: Operand::Imm { bits },
-            ..
-        } if dst.id == of.id => covers_shifted(top, s, bits),
-        _ => bounds_product(a, plan, inst, of, top),
-    }
-}
-
-fn is_like(a: Space, b: Space) -> bool
-    ensures { T result → (a.turns ≡ b.turns) × (a.each ≡ b.each) × (a.top ≡ b.top) }
-{
-    a.turns.id == b.turns.id && a.each == b.each && a.top == b.top
-}
-
-fn moves_room(a: &Alive, plan: &Plan, inst: &Inst, of: Reg, space: Space) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_room of space) }
-{
-    let Inst::Move { dst, src } = *inst else {
-        return false;
-    };
-    if dst.id != of.id || dst.id == space.turns.id {
-        return false;
-    }
-    has_room(a, plan, src, space)
-}
-
-/// Whether the operand has at least this room.
-fn has_room(a: &Alive, plan: &Plan, x: Operand, space: Space) -> bool
-    requires { Fits a.now }
-    ensures { T result → (r : Reg) × (x ≡ Operand.Reg r) × Spaced plan.now a.now r space }
-{
-    let Operand::Reg { reg: from } = x else {
-        return false;
-    };
-    let Some(had) = room(a, plan, from) else {
-        return false;
-    };
-    if !is_like(had, space) {
-        return false;
-    }
-    space.extra <= had.extra
-}
-
-fn picks_room(a: &Alive, plan: &Plan, inst: &Inst, of: Reg, space: Space) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_room of space) }
-{
-    let Inst::Select { dst, yes, no, .. } = *inst else {
-        return false;
-    };
-    if dst.id != of.id || dst.id == space.turns.id || !has_room(a, plan, yes, space) {
-        return false;
-    }
-    has_room(a, plan, no, space)
-}
-
-fn adds_in_room(a: &Alive, plan: &Plan, inst: &Inst, of: Reg, space: Space) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_room of space) }
-{
-    let Inst::Bin {
-        op: BinOp::Add,
-        s,
-        dst,
-        lhs,
-        rhs,
-    } = *inst
-    else {
-        return false;
-    };
-    if dst.id != of.id || dst.id == space.turns.id || !is_in_size(space.top, s) {
-        return false;
-    }
-    let Some(made) = sum(a, plan, lhs, rhs) else {
-        return false;
-    };
-    if !is_like(made.space, space) || made.part > made.space.extra {
-        return false;
-    }
-    space.extra <= made.space.extra - made.part
-}
-
-fn low_at(a: &Alive, plan: &Plan, k: usize, x: Reg) -> Option<u64>
-    requires { Fits a.now × (k < a.now.set.len) }
-    ensures { IfSome result λ c. Decides (living plan.now a.now) (is_low x c) true }
-{
-    let Fact::Tested { test, out } = plan.facts[a.set.first as usize + k] else {
-        return None;
-    };
-    if !a.on[k] || !out {
-        return None;
-    }
-    match test {
-        Test::Int {
-            cond: Cond::Ule,
-            w: Width::W64,
-            lhs,
-            rhs: Operand::Imm { bits },
-        } if same(lhs, reg(x)) => Some(bits),
-        _ => None,
-    }
-}
-
-/// The number that a test showed the register not to pass.
-fn low(a: &Alive, plan: &Plan, x: Reg) -> Option<u64>
-    requires { Fits a.now }
-    ensures { IfSome result λ c. Decides (living plan.now a.now) (is_low x c) true }
-{
-    for k in 0..a.set.len as usize {
-        if let Some(c) = low_at(a, plan, k, x) {
-            return Some(c);
+    let mut b = arm;
+    for counter in 0..MAX_CLIMB {
+        b = way_in(s, b, 0);
+        if b.id as usize >= s.f.nblocks || write_memory(s.f, rows_of(s.f, b)) {
+            return None;
+        }
+        let ways = s.a.graph.npreds(b);
+        if ways > 1 {
+            return (ways <= MAX_WAYS).then_some(b);
         }
     }
     None
 }
 
-pub fn has_turns(turns: Reg) -> Test
-    ensures { result ≡ Told.has_turns turns }
+/// Whether the block is a short arm of a test in the loop, and both arms give a flag.
+fn is_arm(s: &Search, head: Label, b: Label) -> bool
+    requires { Good s.now.f.now × (b.id < s.now.f.now.nblocks) }
 {
-    Test::Int {
-        cond: Cond::Ne,
-        w: Width::W64,
-        lhs: reg(turns),
-        rhs: imm(0),
-    }
-}
-
-fn starts(a: &Alive, plan: &Plan, turns: u64, of: Reg, space: Space) -> bool
-    requires { Fits a.now × ¬ (of.id ≡ space.turns.id) }
-    ensures {
-        T result → Derived plan.now a.now (Told.counts space.turns turns) (a_fact_room of space)
-    }
-{
-    let Some(c) = low(a, plan, of) else {
+    let rows = rows_of(s.f, b);
+    let term = s.f.blocks[b.id as usize].term;
+    let Term::Jump { to } = term else {
         return false;
     };
-    let Some(all) = product(turns, space.each) else {
+    if rows.len > MAX_ROWS
+        || to.id == head.id
+        || s.a.graph.npreds(b) != 1
+        || write_memory(s.f, rows)
+    {
+        return false;
+    }
+    let above = s.f.blocks.get(way_in(s, b, 0).id as usize);
+    let Some(Term::Branch { yes, no, .. }) = above.map(|block| block.term) else {
         return false;
     };
-    if all > space.top || c > space.top - all {
-        return false;
-    }
-    space.extra <= space.top - all - c
+    only_flags(s.f, if yes.id == b.id { no } else { yes }, to) && sets_flag(s.f, rows)
 }
 
-fn spends(a: &Alive, plan: &Plan, of: Reg, space: Space) -> bool
-    requires { Fits a.now × ¬ (of.id ≡ space.turns.id) }
-    ensures { T result → Derived plan.now a.now (Told.spends space.turns) (a_fact_room of space) }
+/// Whether the rows give the outcome of a test.
+fn sets_flag(f: &Func, rows: Run) -> bool
+    requires { Good f.now × Within_ rows f.now.ninsts }
 {
-    let test = has_turns(space.turns);
-    if !a.finds(plan, Fact::Tested { test, out: true }) {
-        return false;
-    }
-    let Some(had) = room(a, plan, of) else {
-        return false;
-    };
-    if !is_like(had, space) {
-        return false;
-    }
-    space.extra <= space.each
-}
-
-fn counts_turns(a: &Alive, plan: &Plan, inst: &Inst, of: Reg, space: Space) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_room of space) }
-{
-    let Inst::Bin {
-        op: BinOp::Sub,
-        s: Size::S64,
-        dst,
-        lhs,
-        rhs,
-    } = *inst
-    else {
-        return false;
-    };
-    if dst.id != space.turns.id || of.id == dst.id {
-        return false;
-    }
-    match lhs {
-        Operand::Imm { bits } if same(rhs, imm(0)) => starts(a, plan, bits, of, space),
-        Operand::Reg { reg } if reg.id == dst.id && same(rhs, imm(1)) => spends(a, plan, of, space),
-        _ => false,
-    }
-}
-
-fn raises(a: &Alive, plan: &Plan, inst: &Inst, high: Reg, of: Reg) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_above high of) }
-{
-    let Inst::Bin {
-        op: BinOp::Add,
-        s,
-        dst,
-        lhs,
-        rhs,
-    } = *inst
-    else {
-        return false;
-    };
-    if dst.id != high.id || of.id == dst.id {
-        return false;
-    }
-    let Some(made) = sum(a, plan, lhs, rhs) else {
-        return false;
-    };
-    if made.of.id != of.id || made.part > made.space.extra {
-        return false;
-    }
-    is_in_size(made.space.top, s)
-}
-
-fn flips(a: &Alive, plan: &Plan, inst: &Inst, turned: Reg, of: Reg, size: Size) -> bool
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_flip turned of size) }
-{
-    match *inst {
-        Inst::Un {
-            op: UnOp::Not,
-            s,
-            dst,
-            src,
-        } if s == size && dst.id == turned.id && src.id == of.id => of.id != turned.id,
-        _ => false,
-    }
-}
-
-fn gives_room(a: &Alive, plan: &Plan, inst: &Inst, of: Reg, space: Space) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now (a_fact_room of space) }
-{
-    if moves_room(a, plan, inst, of, space) {
-        return true;
-    }
-    if adds_in_room(a, plan, inst, of, space) {
-        return true;
-    }
-    if picks_room(a, plan, inst, of, space) {
-        return true;
-    }
-    counts_turns(a, plan, inst, of, space)
-}
-
-/// Whether the line makes the fact true, by those that hold.
-pub fn derives(a: &Alive, plan: &Plan, inst: &Inst, fact: Fact) -> bool
-    requires { Fits a.now }
-    ensures { T result → Derived plan.now a.now inst.now fact }
-{
-    match fact {
-        Fact::Most { of, top } => bounds(a, plan, inst, of, top),
-        Fact::Room { of, space } => gives_room(a, plan, inst, of, space),
-        Fact::Flip { dst, of, s } => flips(a, plan, inst, dst, of, s),
-        Fact::Above { dst, of } => raises(a, plan, inst, dst, of),
-        Fact::Same { one, other } => alike::joins(a, plan, inst, one, other),
-        Fact::Is { of, bits } => alike::sets(a, plan, inst, of, bits),
-        Fact::Ahead { dst, of, s, by } => alike::steps(a, plan, inst, dst, of, s, by),
-        _ => false,
-    }
-}
-
-fn below_number(a: &Alive, plan: &Plan, w: Width, x: Reg, c: u64) -> bool
-    requires { Fits a.now }
-    ensures { T result → NotAbove (living plan.now a.now) w (Operand.Reg x) (Operand.Imm c) }
-{
-    let Some(space) = room(a, plan, x) else {
-        return false;
-    };
-    if !is_in_width(c, w) || space.extra > space.top {
-        return false;
-    }
-    space.top - space.extra <= c
-}
-
-fn below_flip_at(a: &Alive, plan: &Plan, k: usize, w: Width, x: Reg, high: Reg) -> bool
-    requires { Fits a.now × (k < a.now.set.len) }
-    ensures { T result → NotAbove (living plan.now a.now) w (Operand.Reg x) (Operand.Reg high) }
-{
-    let Fact::Flip { dst, of, s } = plan.facts[a.set.first as usize + k] else {
-        return false;
-    };
-    if !a.on[k] || dst.id != high.id || !is_width(w, s) {
-        return false;
-    }
-    let Some(made) = sum(a, plan, reg(x), reg(of)) else {
-        return false;
-    };
-    if made.part > made.space.extra {
-        return false;
-    }
-    is_in_size(made.space.top, s)
-}
-
-fn below_sum(a: &Alive, plan: &Plan, w: Width, x: Reg, high: Reg) -> bool
-    requires { Fits a.now }
-    ensures { T result → NotAbove (living plan.now a.now) w (Operand.Reg x) (Operand.Reg high) }
-{
-    if !a.finds(plan, Fact::Above { dst: high, of: x }) {
-        return false;
-    }
-    match room(a, plan, high) {
-        Some(space) => is_in_width(space.top, w),
-        None => false,
-    }
-}
-
-fn below_register(a: &Alive, plan: &Plan, w: Width, x: Reg, high: Reg) -> bool
-    requires { Fits a.now }
-    ensures { T result → NotAbove (living plan.now a.now) w (Operand.Reg x) (Operand.Reg high) }
-{
-    for k in 0..a.set.len as usize {
-        if below_flip_at(a, plan, k, w, x, high) {
+    for row in rows.first..rows.first + rows.len {
+        let line = f.insts[row as usize];
+        if let Inst::Set { .. } = line {
             return true;
         }
     }
-    below_sum(a, plan, w, x, high)
+    false
 }
 
-fn is_not_above(a: &Alive, plan: &Plan, w: Width, x: Operand, high: Operand) -> bool
-    requires { Fits a.now }
-    ensures { T result → NotAbove (living plan.now a.now) w x high }
+/// Whether the block gives a flag on the way to the join, and touches no memory.
+fn only_flags(f: &Func, b: Label, join: Label) -> bool
+    requires { Good f.now }
 {
-    let Operand::Reg { reg: low } = x else {
-        return false;
+    let rows = rows_of(f, b);
+    for row in rows.first..rows.first + rows.len {
+        let line = f.insts[row as usize];
+        if !matches!(line, Inst::Set { .. } | Inst::Move { .. } | Inst::Nop) {
+            return false;
+        }
+    }
+    let term = f.blocks.get(b.id as usize).map(|block| block.term);
+    matches!(term, Some(Term::Jump { to }) if to.id == join.id)
+}
+
+/// The word that was met before the loop and covers a load of the block.
+fn met_before(s: &Search, head: Label, b: Label) -> Option<(Width, Addr)>
+    requires { Good s.now.f.now }
+{
+    let rows = rows_of(s.f, b);
+    for row in rows.first..rows.first + rows.len.min(MAX_ROWS) {
+        let line = s.f.insts[row as usize];
+        if let Inst::Load { w, addr, .. } = line
+            && let Index::None = addr.index
+            && let Some(word) = covering_above(s, head, w, addr)
+        {
+            return Some(word);
+        }
+    }
+    None
+}
+
+pub fn find(s: &Search) -> Found
+    requires { Good s.now.f.now }
+{
+    let mut found = Found {
+        all: [None; MOST],
+        len: 0,
     };
-    match high {
-        Operand::Imm { bits } => below_number(a, plan, w, low, bits),
-        Operand::Reg { reg } => below_register(a, plan, w, low, reg),
+    for b in 0..s.f.nblocks {
+        if s.a.loops.depth[b] > 0 && found.len < MOST {
+            found.add_arm(s, Label { id: b as u32 });
+        }
+    }
+    found
+}
+
+/// Has the ways from the block to `old` lead to `new`.
+fn turn(out: &mut Func, from: Label, old: Label, new: Label)
+    requires { Sized out.old }
+    ensures { Sized out.new }
+{
+    if from.id as usize >= out.nblocks {
+        return;
+    }
+    let other = |to: Label| if to.id == old.id { new } else { to };
+    let term = out.blocks[from.id as usize].term;
+    out.blocks[from.id as usize].term = match term {
+        Term::Jump { to } => Term::Jump { to: other(to) },
+        Term::Branch { test, yes, no } => Term::Branch {
+            test,
+            yes: other(yes),
+            no: other(no),
+        },
+        _ => term,
+    };
+}
+
+impl Found {
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn add(&mut self, before: Label, word: Option<(Width, Addr)>) {
+        if let Some((w, at)) = word
+            && self.len < MOST
+        {
+            self.all[self.len] = Some(Early { before, w, at });
+            self.len += 1;
+        }
+    }
+
+    /// Adds the word that the arm reads, and that of the test above it, which a tie may lead to.
+    fn add_arm(&mut self, s: &Search, arm: Label)
+        requires { Good s.now.f.now × (arm.id < s.now.f.now.nblocks) }
+    {
+        let Around::Loop { head } = s.a.loops.innermost(arm) else {
+            return;
+        };
+        if !is_arm(s, head, arm) {
+            return;
+        }
+        let (Some(word), Some(before)) = (met_before(s, head, arm), top_of(s, arm)) else {
+            return;
+        };
+        self.add(before, Some(word));
+        let above = way_in(s, arm, 0);
+        if above.id != before.id {
+            self.add(before, met_before(s, head, above));
+        }
+    }
+
+    /// Loads the words that may be read before the block.
+    fn load(&self, out: &mut Func, before: Label, mask: u64)
+        requires { Sized out.old }
+        ensures { Sized out.new × RowsGrew out.old out.new }
+    {
+        for k in 0..MOST {
+            if let Some(Early { before: b, w, at }) = self.all[k]
+                && b.id == before.id
+                && mask >> k & 1 == 1
+            {
+                let (addr, dst) = (at, build::fresh(out, Class::Int));
+                build::push(out, Inst::Load { w, dst, addr });
+            }
+        }
+    }
+
+    /// Claims each word for each block but the first, and cuts the claims down to what holds.
+    fn settle(&self, s: &Search, plan: &mut Plan) -> bool
+        requires { Good s.now.f.now × Analyzed s.now.a.now s.now.f.now }
+    {
+        for k in 0..MOST {
+            plan.facts[k] = match self.all[k] {
+                Some(Early { w, at, .. }) => Fact::Readable { w, at },
+                None => Fact::Nothing,
+            };
+        }
+        let set = Run {
+            first: 0,
+            len: MOST as u32,
+        };
+        for b in 0..s.f.nblocks {
+            plan.claims[b] = Claim {
+                place: place_of(s, Label { id: b as u32 }),
+                set,
+                mask: if b == 0 { 0 } else { (1 << MOST) - 1 },
+                measures: None,
+            };
+        }
+        for counter in 0..MAX_ROUNDS {
+            let mut took = false;
+            for i in 0..s.a.graph.norder {
+                took |= hand_on(s, plan, set, s.a.graph.order[i]);
+            }
+            if !took {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Puts the loads in `out`, a copy of the function. Returns whether it put any.
+    pub fn write(&self, s: &Search, out: &mut Func, plan: &mut Plan) -> bool
+        requires { Good s.now.f.now × Analyzed s.now.a.now s.now.f.now × Sized out.old }
+        ensures { Sized out.new }
+    {
+        if !self.settle(s, plan) {
+            return false;
+        }
+        let mut any = false;
+        for k in 0..MOST {
+            if let Some(early) = self.all[k] {
+                any |= put(s, out, plan, self, early.before, k);
+            }
+        }
+        any
     }
 }
 
-fn is_plain(a: &Alive, plan: &Plan, w: Width, x: Operand) -> bool
-    requires { Fits a.now }
-    ensures { T result → Plain (living plan.now a.now) w x }
+/// Puts a block that loads the words on the ways into the block, if word `k` may be read there and
+/// no such block stands there yet.
+fn put(s: &Search, out: &mut Func, plan: &mut Plan, found: &Found, to: Label, k: usize) -> bool
+    requires { Good s.now.f.now × Sized out.old × (k < 8) }
+    ensures { Sized out.new }
 {
-    let Operand::Reg { reg } = x else {
+    if to.id as usize >= s.f.nblocks {
         return false;
-    };
-    match room(a, plan, reg) {
-        Some(space) => is_in_half(space.top, w),
-        None => false,
     }
+    let claim = plan.claims[to.id as usize];
+    if claim.mask >> k & 1 == 0 || !is_reached(s, out, to) {
+        return false;
+    }
+    let new = build::label(out);
+    build::start(out, new);
+    found.load(out, to, claim.mask);
+    build::end(out, new, Term::Jump { to });
+    for way in 0..s.a.graph.npreds(to) {
+        turn(out, way_in(s, to, way), to, new);
+    }
+    let place = Place::Before { block: to };
+    plan.claims[new.id as usize] = Claim { place, ..claim };
+    true
 }
 
-/// How the test comes out, if the facts tell.
-pub fn decides(a: &Alive, plan: &Plan, test: Test) -> Option<bool>
-    requires { Fits a.now }
-    ensures { IfSome result (Decides (living plan.now a.now) test) }
+/// Whether the first way into the block still leads there.
+fn is_reached(s: &Search, out: &Func, to: Label) -> bool
+    requires { to.id < BLOCKS }
 {
-    let Test::Int { cond, w, lhs, rhs } = test else {
-        return None;
-    };
-    match cond {
-        Cond::Ugt if is_not_above(a, plan, w, lhs, rhs) => Some(false),
-        Cond::Ule if is_not_above(a, plan, w, lhs, rhs) => Some(true),
-        Cond::Ult if is_not_above(a, plan, w, rhs, lhs) => Some(false),
-        Cond::Uge if is_not_above(a, plan, w, rhs, lhs) => Some(true),
-        Cond::Slt if is_plain(a, plan, w, lhs) && is_not_above(a, plan, w, rhs, lhs) => Some(false),
-        Cond::Sge if is_plain(a, plan, w, lhs) && is_not_above(a, plan, w, rhs, lhs) => Some(true),
-        _ => None,
+    let from = out.blocks.get(way_in(s, to, 0).id as usize);
+    match from.map(|block| block.term) {
+        Some(Term::Jump { to: next }) => next.id == to.id,
+        Some(Term::Branch { yes, no, .. }) => yes.id == to.id || no.id == to.id,
+        _ => false,
     }
 }

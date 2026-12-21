@@ -1,63 +1,57 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Dropping a guard releases its lock. A function that requires nothing is proved for every level.
-
-mod branches;
-mod calls;
-mod loops;
-mod plain;
-mod unleveled;
+//! A loop under a lock has to end only if the lock has a level.
 
 use std::sync::{Leveled, Mutex};
 
-pub fn touch(mutex: &Mutex<u8, Leveled>)
-    total_if { specs.MayLock mutex.now this-call.lock_limit }
+pub fn forever(mutex: &Mutex<u8, Leveled>, stays: bool)
+    requires { mutex.now ≡ None }
 {
-    let _guard = mutex.lock();
+    let guard = mutex.lock();
+    while stays {}
+    guard.unlock();
 }
 
-pub fn temporary(mutex: &Mutex<u8, Leveled>) {
-    *mutex.lock() = 1;
-}
-
-pub fn exchange<T>(mutex: &Mutex<T, Leveled>, value: T) -> T {
-    std::mem::replace(&mut *mutex.lock(), value)
-}
-
-pub fn leave_early(mutex: &Mutex<u8, Leveled>, value: Option<u8>) -> Option<u8> {
+#[unconfined]
+pub fn printing(mutex: &Mutex<u8, Leveled>)
+    requires { mutex.now ≡ None }
+{
     let mut guard = mutex.lock();
-    if *guard == 0 {
-        return None;
+    while *guard < 9 {
+        *guard = 9;
+        println!("{}", *guard);
     }
-    *guard = value?;
-    Some(*guard)
 }
 
-pub fn each_turn(mutex: &Mutex<u8, Leveled>) {
-    while *mutex.lock() < 9 {
-        let mut guard = mutex.lock();
-        match *guard {
-            0 => break,
-            1 => continue,
-            _ => *guard = 0,
+/// It gives an invariant, and no measure.
+pub fn last_small(mutex: &Mutex<u8, Leveled>) -> u8
+    requires { mutex.now ≡ None }
+    ensures { result < 9 }
+{
+    let (guard, mut last) = (mutex.lock(), 0);
+    while *guard != 0 {
+        last = 8;
+    }
+    last
+}
+
+/// It gives a measure, and no invariant. The outer loop is under no lock.
+pub fn pause_often<T>(mutex: &Mutex<T, Leveled>) {
+    loop {
+        let _guard = mutex.lock();
+        let mut left: u8 = 9;
+        while left > 0 {
+            left -= 1;
         }
     }
 }
 
-pub fn hand_over_hand(outer: &Mutex<u8, Leveled>, inner: &Mutex<u8, Leveled>)
-    requires { (outer.now ≡ Some 5) × (inner.now ≡ Some 3) }
-{
-    let mut guard = outer.lock();
-    *guard = 1;
-    guard = inner.lock();
-    *guard = 2;
-}
-
-pub fn oldest_first(outer: &Mutex<u8, Leveled>, inner: &Mutex<u8, Leveled>)
-    requires { (outer.now ≡ Some 5) × (inner.now ≡ Some 3) }
-{
-    let first = outer.lock();
-    let _second = inner.lock();
-    first.unlock();
+/// A loop that changes a guard has to keep its debt.
+pub fn count_down(mutex: &Mutex<u8, Leveled>, mut left: u8) {
+    let mut guard = mutex.lock();
+    while left > 0 {
+        left -= 1;
+        *guard = left;
+    }
 }

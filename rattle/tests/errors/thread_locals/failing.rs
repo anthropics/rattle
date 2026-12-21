@@ -1,12 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: computing this constant aborts, as an overflow or a bad index does, in `core::slice::out_of_bounds`, called from `core::slice::check_bound`, called from `app::at`
+  --> failing.rs:10:1
+   |
+10 | thread_local! {
+   | ^^^^^^^^^^^^^^^
 
-use std::cell::Cell;
-
-const fn at(index: usize) -> u8 {
-    [1, 2][index]
-}
-
-thread_local! {
-    static FAILS: Cell<u8> = const { Cell::new(at(2)) };
-}
+found 1 error

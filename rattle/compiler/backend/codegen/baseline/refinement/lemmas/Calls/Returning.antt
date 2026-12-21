@@ -1,202 +1,408 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The bytes in which a result comes back, and the types that each way suits.
+-- How a value is passed, by its type and by what the pass knows of that type.
 
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Lemmas.Running use register_number-injective
-from Rattle.assembler.specs.Machine use Core, register_number, set_register
+from Prim.Native.Nat use ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Loaded use Linked
 from Rattle.x64_refinement.specs.Convention use
-    Passing, Signature, by_address, bytes_from, in_float, in_many_words, in_two_words, padded,
-    passing_by_size, result_bytes, result_register, returning_by_size, word_bytes
-from Rattle.x64_refinement.specs.Instructions use Rax, Rbp, Rdx, Register, Rsp, Xmm0
-from Rattle.x64_refinement.specs.Internal.Call use Suits, SuitsResult
-from Rattle.x64_refinement.specs.Internal.Frame use Repr, ShapeId, a_float, fixed_repr, scalar_repr
-from Rattle.x64_refinement.specs.Lemmas.Invariant use kept
-from Rattle.x64_refinement.specs.Lemmas.Values use bytes_of_low_part
-from RattleFunction.Processor use Setting
+    by_address, direct_passing, direct_returning, in_word, not_passed, padded, passing_by_size,
+    returning_by_size, type_of, type_size, word_passing
+from Rattle.x64_refinement.specs.Internal.Call use IsClosed
+from Rattle.x64_refinement.specs.Internal.Frame use
+    IsHoused, Kind, Repr, ShapeId, fixed_repr, largest_fixed, local_repr, local_ty, long_repr,
+    no_repr, open_repr, passing_of, repr_of, repr_of_known, repr_of_scalar, repr_of_shape,
+    returning_of, scalar_kind, scalar_repr, source_repr, unit_repr
+from Rattle.x64_refinement.specs.Lemmas.Activation use Activation, the_context, the_declarations
+from Rattle.x64_refinement.specs.Lemmas.Calls.Returning use few_by_size
+from Rattle.x64_refinement.specs.Lemmas.Invariant use
+    Scope, buffer_size, housed_repr, lent_facts, local_place, repr_cases, same_passing, source_cases
+from Rattle.x64_refinement.specs.Lemmas.Values use own_layout
+from RattleDenotation.Context use concrete, has_type, type_layout
+from RattleFunction.Agreement use is_own
 from RattleFunction.Proofs.Blocks use by_test
-from RattleLists.Cases use of_cond
-from native.Bool use eqb, leb, ltb
-from native.List use get_or
-from std.Bool use cond, false, true
-from std.List use [], ◌∷◌
+from RattleIeee.Float use binary32, binary64
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Layout use layout_of, scalar_layout
+from RattleLanguage.Options use bind, is_some
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use
+    Local, TermIndex, Ty, generic, i128, i64, isize, non_null, raw_pointer, u128, u64, usize
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Concrete, Declarations, Environment, concrete_type, lookup, scalar
+from RattleLanguage.Value use Value
+from native.Bool use leb
+from std.Bool use cond, true
 from std.Logic use inl, inr
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- The registers for a result, one after the other.
-abbrev pub spread : Core → ℕ → ℕ
-spread s index = word_bytes (s.register (result_register (index / 8))) (index % 8)
+abbrev pub IsOfRepr : Declarations → Environment → Repr → Concrete → Type 0
+IsOfRepr declarations _ unit_repr ty =
+    (type_size declarations ty ≡ 0)
+    × (word_passing ty ≡ in_word)
+    × (direct_passing declarations ty ≡ not_passed)
+IsOfRepr declarations _ (scalar_repr kind) ty =
+    (type_size declarations ty ≤ 8)
+    × (word_passing ty ≡ in_word)
+    × (direct_passing declarations ty ≡ passing_of (scalar_repr kind))
+    × (0 < type_size declarations ty)
+IsOfRepr declarations _ (fixed_repr size _) ty =
+    (type_size declarations ty ≡ size) × (word_passing ty ≡ by_address)
+IsOfRepr _ environment (open_repr term) ty = lookup environment term ≡ some ty
+IsOfRepr _ _ no_repr _ = Unit
 
--- `result_bytes`, with the result's address given.
-abbrev pub result_in : Passing → (address : ℕ) → Core → ℕ → ℕ
-result_in by_address address s = bytes_from address s.bytes
-result_in in_float _ s = word_bytes (s.xmm Xmm0)
-result_in in_two_words _ s = word_bytes (s.register Rax + 2 ^ 64 * s.register Rdx)
-result_in (in_many_words _) _ s = spread s
-result_in _ _ s = word_bytes (s.register Rax)
+abbrev on_x86 : Declarations → Declarations
+on_x86 declarations = record declarations { target = x86_64 }
 
-abbrev pub result_position : Register → ℕ
-result_position r = get_or [ 0, 2, 1, 7, 7, 7, 3, 4, 5, 6 ] (register_number r) 7
+mod _ (declarations : Declarations) (environment : Environment) where
+  scalar_is_of_repr : (own : Ty)
+      → is_some (scalar_layout x86_64 own) ≡ true
+      → IsOfRepr (on_x86 declarations) environment (repr_of_scalar own) (scalar own)
+  scalar_is_of_repr Ty.unit _ = (refl, refl, refl)
+  scalar_is_of_repr Ty.bool _ = (omega only, refl, refl, omega only)
+  scalar_is_of_repr raw_pointer _ = (omega only, refl, refl, omega only)
+  scalar_is_of_repr non_null _ = (omega only, refl, refl, omega only)
+  scalar_is_of_repr (Ty.int u128) _ = tt
+  scalar_is_of_repr (Ty.int i128) _ = tt
+  scalar_is_of_repr (Ty.int _) _ = (omega only, refl, refl, omega only)
+  scalar_is_of_repr (Ty.float binary32) _ = (omega only, refl, refl, omega only)
+  scalar_is_of_repr (Ty.float binary64) _ = (omega only, refl, refl, omega only)
+  scalar_is_of_repr (Ty.maybe_nan binary32) _ = (omega only, refl, refl, omega only)
+  scalar_is_of_repr (Ty.maybe_nan binary64) _ = (omega only, refl, refl, omega only)
+  scalar_is_of_repr _ has_layout = absurd (cc only has_layout)
 
-pub position-result_register : (index : ℕ) → result_position (result_register index) ≡ min index 6
-position-result_register zero = refl
-position-result_register (suc zero) = refl
-position-result_register (suc (suc zero)) = refl
-position-result_register (suc (suc (suc zero))) = refl
-position-result_register (suc (suc (suc (suc zero)))) = refl
-position-result_register (suc (suc (suc (suc (suc zero))))) = refl
-position-result_register (suc (suc (suc (suc (suc (suc _)))))) = omega only
+  found_is_of_repr : (ty : Ty)
+      → is_some (scalar_layout x86_64 ty) ≡ true
+      → (own : Concrete) → Option.some (scalar ty) ≡ some own
+      → IsOfRepr (on_x86 declarations) environment (repr_of_scalar ty) own
+  found_is_of_repr ty has_layout own is_own =
+      let same : scalar ty ≡ own = cc only is_own in
+      subst (IsOfRepr (on_x86 declarations) environment (repr_of_scalar ty)) same
+        (scalar_is_of_repr ty has_layout)
 
-pub keeps_result : (r : Register) (word : ℕ) (s : Core) (index : ℕ)
-    → ¬ (min index 6 ≡ result_position r)
-    → (set_register r word s).register (result_register index) ≡ s.register (result_register index)
-keeps_result r word s index differs =
-    by_test (eqb (register_number (result_register index)) (register_number r))
-      (λ same. absurd (differs (
-          sym (position-result_register index)
-          ∙ ap result_position (register_number-injective (result_register index) r same))))
-      λ other. ap (λ b. cond b word (s.register (result_register index))) other
+  plain_is_of_repr : (ty : Ty) (own : Concrete)
+      → concrete_type x86_64 environment ty ≡ some own
+      → IsOfRepr (on_x86 declarations) environment (repr_of_scalar ty) own
+  plain_is_of_repr usize own is_own = found_is_of_repr (Ty.int u64) refl own is_own
+  plain_is_of_repr isize own is_own = found_is_of_repr (Ty.int i64) refl own is_own
+  plain_is_of_repr Ty.unit own is_own = found_is_of_repr Ty.unit refl own is_own
+  plain_is_of_repr Ty.bool own is_own = found_is_of_repr Ty.bool refl own is_own
+  plain_is_of_repr raw_pointer own is_own = found_is_of_repr raw_pointer refl own is_own
+  plain_is_of_repr non_null own is_own = found_is_of_repr non_null refl own is_own
+  plain_is_of_repr (Ty.int ty) own is_own = found_is_of_repr (Ty.int ty) refl own is_own
+  plain_is_of_repr (Ty.float format) own is_own = found_is_of_repr (Ty.float format) refl own is_own
+  plain_is_of_repr (Ty.maybe_nan format) own is_own =
+      found_is_of_repr (Ty.maybe_nan format) refl own is_own
+  plain_is_of_repr _ _ _ = tt
 
-pub spread_past : (r : Register) (word : ℕ) (s : Core) (i : ℕ)
-    → result_position r ≡ 7
-    → spread (set_register r word s) i ≡ spread s i
-spread_past r word s i is_other =
-    ap (λ it. word_bytes it (i % 8)) (keeps_result r word s (i / 8) (omega only is_other))
+by_size : (declarations : Declarations) (ty : Concrete)
+    → word_passing ty ≡ by_address
+    → direct_passing declarations ty ≡ passing_by_size (type_size declarations ty)
+by_size _ (scalar (Ty.int _)) _ = refl
+by_size _ (scalar _) is_address = absurd (cc only is_address)
+by_size _ _ _ = refl
 
-pub result_keeps_frame :
-    (index word : ℕ) (s : Core) → kept (set_register (result_register index) word s) ≡ kept s
-result_keeps_frame zero _ _ = refl
-result_keeps_frame (suc zero) _ _ = refl
-result_keeps_frame (suc (suc zero)) _ _ = refl
-result_keeps_frame (suc (suc (suc zero))) _ _ = refl
-result_keeps_frame (suc (suc (suc (suc zero)))) _ _ = refl
-result_keeps_frame (suc (suc (suc (suc (suc zero))))) _ _ = refl
-result_keeps_frame (suc (suc (suc (suc (suc (suc _)))))) _ _ = refl
+returns_by_size : (declarations : Declarations) (ty : Concrete)
+    → word_passing ty ≡ by_address
+    → direct_returning declarations ty ≡ returning_by_size (type_size declarations ty)
+returns_by_size _ (scalar (Ty.int _)) _ = refl
+returns_by_size _ (scalar _) is_address = absurd (cc only is_address)
+returns_by_size _ _ _ = refl
 
--- Leaving a frame moves no result.
-pub result_past_frame :
-    (setting : Setting) (signature : Signature) (start s : Core) (top base back i : ℕ)
-    → result_bytes setting signature start
-        (set_register Rsp back (set_register Rbp base (set_register Rsp top s)))
-        i
-      ≡ result_bytes setting signature start s i
-result_past_frame setting signature start s top base back i = by_way signature.result
+returns_as_passed : (declarations : Declarations) (ty : Concrete)
+    → type_size declarations ty ≤ 16
+    → direct_returning declarations ty ≡ direct_passing declarations ty
+returns_as_passed declarations ty is_small = by_form ty (grind_qf only is_small)
   where
-    by_way : (passing : Passing)
-        → result_bytes setting
-            (record signature { result = passing })
-            start
-            (set_register Rsp back (set_register Rbp base (set_register Rsp top s)))
-            i
-          ≡ result_bytes setting (record signature { result = passing }) start s i
-    by_way (in_many_words _) =
-        spread_past Rsp back (set_register Rbp base (set_register Rsp top s)) i refl
-        ∙ spread_past Rbp base (set_register Rsp top s) i refl
-        ∙ spread_past Rsp top s i refl
-    by_way _ = refl
+    by_form : (own : Concrete)
+        → leb (type_size declarations own) 16 ≡ true
+        → direct_returning declarations own ≡ direct_passing declarations own
+    by_form (scalar (Ty.float _)) _ = refl
+    by_form (scalar (Ty.maybe_nan _)) _ = refl
+    by_form (scalar own) fits = few_by_size (type_size declarations (scalar own)) fits
+    by_form own fits = few_by_size (type_size declarations own) fits
 
-first_word : (s : Core) (i : ℕ) → i < 8 → spread s i ≡ word_bytes (s.register Rax) i
-first_word s i is_first =
-    let index : i / 8 ≡ 0 = omega only is_first in
-    let byte : i % 8 ≡ i = omega only is_first in rw (index, byte)
+unless_scalar : (ty : Concrete) → ((own : Ty) → ¬ (ty ≡ scalar own)) → word_passing ty ≡ by_address
+unless_scalar (scalar own) is_not = absurd (is_not own refl)
+unless_scalar _ _ = refl
 
-pub two_word_bytes : (low high i : ℕ)
-    → low < 2 ^ 64
-    → word_bytes (low + 2 ^ 64 * high) i
-      ≡ cond (ltb i 8) (word_bytes low i) (word_bytes high (i - 8))
-two_word_bytes low high i small =
-    of_cond (λ n. word_bytes (low + 2 ^ 64 * high) i ≡ n) (ltb i 8) _ _
-      (λ is_low.
-        bytes_of_low_part 8 (low + 2 ^ 64 * high) low (omega only small) i (grind_qf only is_low))
-      λ is_high.
-        let place : i ≡ 8 + (i - 8) = grind_qf only is_high in
-        let power : 256 ^ i ≡ 2 ^ 64 * 256 ^ (i - 8) =
-          ap (256 ^◌) place ∙ native.Nat.pow-add 256 8 (i - 8) in
-        let quotient : (low + 2 ^ 64 * high) / 2 ^ 64 ≡ high = omega only small in
-        ap (◌% 256) (
-          ap ((low + 2 ^ 64 * high) /◌) power
-          ∙ sym (native.Nat.div-div-eq-div-mul (low + 2 ^ 64 * high) (2 ^ 64) (256 ^ (i - 8)))
-          ∙ ap (◌/ 256 ^ (i - 8)) quotient)
+mod _ {linked : Linked} (this : Activation linked) where
+  abbrev pub TypeHasRepr : Repr → Concrete → Type 0
+  TypeHasRepr = IsOfRepr (the_declarations this) this.environment
 
-two_words : (s : Core) (i : ℕ)
-    → (i < 16) × (s.register Rax < 2 ^ 64)
-    → spread s i ≡ word_bytes (s.register Rax + 2 ^ 64 * s.register Rdx) i
-two_words s i facts =
-    of_cond (λ n. spread s i ≡ n) (ltb i 8) _ _ (λ low. first_word s i (grind_qf only low))
-      (λ high.
-        let index : i / 8 ≡ 1 = grind_qf only (high, facts) in
-        let byte : i % 8 ≡ i - 8 = grind_qf only (high, facts) in rw (index, byte))
-    ∙ sym (two_word_bytes (s.register Rax) (s.register Rdx) i facts.1)
+  for_this : (repr : Repr) (ty : Concrete)
+      → IsOfRepr (on_x86 (the_declarations this)) this.environment repr ty
+      → TypeHasRepr repr ty
+  for_this repr ty =
+      subst⁻¹
+        (λ target.
+          IsOfRepr (record (the_declarations this) { target = target }) this.environment repr ty)
+        this.host.is_linked.is_for_x86
 
--- Up to seven words, the size alone says where each byte is.
-pub spread_by_size : (size address : ℕ) (s : Core) (i : ℕ)
-    → (i < size) × (size ≤ 56) × (s.register Rax < 2 ^ 64)
-    → spread s i ≡ result_in (returning_by_size size) address s i
-spread_by_size size address s i facts =
-    let not_empty : eqb size 0 ≡ false = grind_qf only facts in
-    let is_small : leb size 56 ≡ true = grind_qf only facts in
-    by_test (leb size 16)
-      (λ two.
-        by_test (leb size 8)
-          (λ one. rw (two, not_empty, one) (first_word s i (grind_qf only (facts, one))))
-          λ more. rw (two, not_empty, more) (two_words s i (grind_qf only (facts, two))))
-      λ many. rw (many, is_small)
+  -- An open type that has a shape is large.
+  abbrev IsLarge : Repr → Concrete → Type 0
+  IsLarge (open_repr term) ty =
+      IsClosed this.plan (open_repr term)
+      → (direct_passing (the_declarations this) ty ≡ by_address)
+        × (direct_returning (the_declarations this) ty ≡ by_address)
+        × (56 < type_size (the_declarations this) ty)
+  IsLarge _ _ = Unit
 
-pub word_by_size : (size address : ℕ) (s : Core)
-    → size ≤ 8
-    → result_in (returning_by_size size) address s ≡ word_bytes (s.register Rax)
-word_by_size size address s is_word =
-    let two : leb size 16 ≡ true = grind_qf only is_word in
-    let one : leb size 8 ≡ true = grind_qf only is_word in
-    by_test (eqb size 0) (λ empty. rw (two, empty)) λ not_empty. rw (two, not_empty, one)
+  of_long : (ty : Concrete) (found : Option ShapeId)
+      → (type_size (the_declarations this) ty ≡ 16) × (word_passing ty ≡ by_address)
+      → TypeHasRepr (long_repr found) ty × IsLarge (long_repr found) ty
+  of_long _ none _ = (tt, tt)
+  of_long _ (some _) facts = (facts, tt)
 
-pub few_by_size : (size : ℕ) → leb size 16 ≡ true → returning_by_size size ≡ passing_by_size size
-few_by_size size two =
-    ap
-      (λ b.
-        cond b (passing_by_size size)
-          (cond (leb size 56) (in_many_words ((size + 7) / 8)) by_address))
-      two
+  of_known : (own : Ty) (ty : Concrete)
+      → (is_some (scalar_layout x86_64 own) ≡ true → scalar own ≡ ty)
+      → TypeHasRepr (repr_of_scalar own) ty
+      → TypeHasRepr (repr_of_known this.plan.shapes own) ty
+        × IsLarge (repr_of_known this.plan.shapes own) ty
+  of_known (Ty.int u128) ty same _ = of_long ty _ (rw (← same refl) (refl, refl))
+  of_known (Ty.int i128) ty same _ = of_long ty _ (rw (← same refl) (refl, refl))
+  of_known (Ty.int _) _ _ is_plain = (is_plain, tt)
+  of_known _ _ _ is_plain = (is_plain, tt)
 
-pub address_by_size : (size : ℕ) → 56 < size → returning_by_size size ≡ by_address
-address_by_size size is_large = grind_qf only is_large
+  of_compound : (term : TermIndex) (id : ShapeId) (ty : Concrete)
+      → lookup this.environment term ≡ some ty
+      → this.Describes id ty
+      → ((own : Ty) → ¬ (this.plan.shapes.kind id ≡ scalar_kind own))
+      → let repr =
+          cond
+            (leb (this.plan.shapes.size id) largest_fixed)
+            (fixed_repr (this.plan.shapes.size id) id)
+            (open_repr term) in
+        TypeHasRepr repr ty × IsLarge repr ty
+  of_compound term id ty is_term describes is_compound =
+      let (layout, has_layout, has_size, _) = this.has_shapes.layout id ty describes in
+      let same_size : type_size (the_declarations this) ty ≡ this.plan.shapes.size id =
+        rw has_layout has_size in
+      let is_address = unless_scalar ty λ own is_scalar.
+        is_compound own ((this.has_shapes.scalar_kind id ty own describes).1 is_scalar) in
+      by_test (leb (this.plan.shapes.size id) largest_fixed)
+        (λ is_small. rw is_small ((same_size, is_address), tt))
+        λ is_large. rw is_large (is_term,
+          λ _.
+            (by_size (the_declarations this) ty is_address
+                ∙ ap passing_by_size same_size
+                ∙ grind_qf only is_large,
+              returns_by_size (the_declarations this) ty is_address
+                ∙ ap returning_by_size same_size
+                ∙ grind_qf only is_large,
+              grind_qf only (same_size, is_large)))
 
-pub large_by_address : (size : ℕ) → returning_by_size size ≡ by_address → 56 < size
-large_by_address size is_address = grind_qf only is_address
+  of_shape : (term : TermIndex) (ty : Concrete)
+      → lookup this.environment term ≡ some ty
+      → (shape : Option ShapeId) → this.plan.shapes.shape (generic term) ≡ shape
+      → TypeHasRepr (repr_of_shape this.plan.shapes term shape) ty
+        × IsLarge (repr_of_shape this.plan.shapes term shape) ty
+  of_shape term ty is_term none has_none =
+      (is_term, λ is_closed. absurd (cc only (has_none, is_closed.1)))
+  of_shape term ty is_term (some id) has_shape =
+      let (own, is_own, describes_own) = this.has_shapes.shape (generic term) id has_shape in
+      let same : own ≡ ty = cc only (is_own, is_term) in
+      let describes = subst (this.Describes id) same describes_own in
+      by_kind describes (this.plan.shapes.kind id) refl
+    where
+      by_kind :
+          this.Describes id ty
+          → (kind : Kind) → this.plan.shapes.kind id ≡ kind
+          → TypeHasRepr (repr_of_shape this.plan.shapes term (some id)) ty
+            × IsLarge (repr_of_shape this.plan.shapes term (some id)) ty
+      by_kind describes (scalar_kind own) has_kind =
+          let is_scalar = (this.has_shapes.scalar_kind id ty own describes).0 has_kind in
+          let has_layout : is_some (scalar_layout (the_declarations this).target own) ≡ true =
+            ap is_some (
+              ap (layout_of (the_declarations this)) (sym is_scalar)
+              ∙ (this.has_shapes.layout id ty describes).1) in
+          rw has_kind (
+            of_known own ty (λ _. sym is_scalar)
+              (subst⁻¹ (TypeHasRepr (repr_of_scalar own)) is_scalar (
+                for_this (repr_of_scalar own) (scalar own) (
+                  scalar_is_of_repr (the_declarations this) this.environment own (
+                    subst (λ target. is_some (scalar_layout target own) ≡ true)
+                      this.host.is_linked.is_for_x86 has_layout)))))
+      by_kind describes _ has_kind =
+          rw has_kind
+            (of_compound term id ty is_term describes λ _ is_scalar. cc only (has_kind, is_scalar))
 
-pub is_no_argument : (count : ℕ) (repr : Repr) → ¬ (Suits (in_many_words count) repr)
-is_no_argument _ (scalar_repr (a_float _)) suits = grind_qf only suits
-is_no_argument _ _ suits = grind_qf only suits
+  of_type : (ty : Ty) (own : Concrete)
+      → concrete (the_context this) ty ≡ some own
+      → TypeHasRepr (repr_of this.plan.shapes ty) own × IsLarge (repr_of this.plan.shapes ty) own
+  of_type ty own is_own = by_form ty is_own (
+      for_this (repr_of_scalar ty) own (
+        plain_is_of_repr (the_declarations this) this.environment ty own (
+          subst (λ target. concrete_type target this.environment ty ≡ some own)
+            this.host.is_linked.is_for_x86 is_own)))
+    where
+      by_form : (form : Ty)
+          → concrete (the_context this) form ≡ some own
+          → TypeHasRepr (repr_of_scalar form) own
+          → TypeHasRepr (repr_of this.plan.shapes form) own
+            × IsLarge (repr_of this.plan.shapes form) own
+      by_form (generic term) is_term _ = of_shape term own is_term _ refl
+      by_form (Ty.int form) is_int is_plain =
+          of_known (Ty.int form) own (λ _. cc only is_int) is_plain
+      by_form _ _ is_plain = (is_plain, tt)
 
--- A result that comes back in no more than two words does so as an argument would.
-pub suits_as_argument : (passing : Passing) (repr : Repr)
-    → ((count : ℕ) → ¬ (passing ≡ in_many_words count))
-    → SuitsResult passing repr
-    → Suits passing repr
-suits_as_argument _ _ _ (inl is_address) = inl is_address
-suits_as_argument passing (fixed_repr size _) is_few (inr same) =
-    by_test (leb size 16) (λ two. inr (same ∙ few_by_size size two))
-      λ more.
-        by_test (leb size 56) (λ many. absurd (is_few _ (rw (more, many) at same)))
-          λ large. inl (rw (more, large) at same)
-suits_as_argument _ _ _ (inr same) = inr same
+  pub type_has_repr : (ty : Ty) (own : Concrete)
+      → concrete (the_context this) ty ≡ some own
+      → TypeHasRepr (repr_of this.plan.shapes ty) own
+  type_has_repr ty own is_own = (of_type ty own is_own).0
 
-pub many_words_repr : (repr : Repr) (count : ℕ)
-    → SuitsResult (in_many_words count) repr
-    → (size : ℕ) × (shape : ShapeId) × (repr ≡ fixed_repr size shape)
-      × (padded size ≡ 8 * min count 7)
-      × (16 < size)
-many_words_repr _ _ (inl never) = absurd (cc only never)
-many_words_repr (fixed_repr size shape) count (inr same) =
-    by_test (leb size 16) (λ two. absurd (grind_qf only (two, same)))
-      λ more.
-        by_test (leb size 56)
-          (λ many.
-            let is : Passing.in_many_words count ≡ in_many_words ((size + 7) / 8) =
-              rw (more, many) at same in
-            let words : count ≡ (size + 7) / 8 = cc only is in
-            (size, shape, refl, grind_qf only (words, many), grind_qf only more))
-          λ large. absurd (cc only (rw (more, large) at same))
-many_words_repr (scalar_repr (a_float _)) _ (inr never) = absurd (cc only never)
-many_words_repr _ _ (inr never) = absurd (cc only never)
+  pub closed_passing : (ty : Ty) (own : Concrete)
+      → concrete (the_context this) ty ≡ some own
+      → IsClosed this.plan (repr_of this.plan.shapes ty)
+      → direct_passing (the_declarations this) own ≡ passing_of (repr_of this.plan.shapes ty)
+  closed_passing ty own is_own = by_repr (repr_of this.plan.shapes ty) (of_type ty own is_own)
+    where
+      by_repr : (repr : Repr)
+          → TypeHasRepr repr own × IsLarge repr own
+          → IsClosed this.plan repr
+          → direct_passing (the_declarations this) own ≡ passing_of repr
+      by_repr unit_repr facts _ = facts.0.2
+      by_repr (scalar_repr _) facts _ = facts.0.2
+      by_repr (fixed_repr _ _) facts _ =
+          by_size (the_declarations this) own facts.0.1 ∙ ap passing_by_size facts.0.0
+      by_repr (open_repr _) facts is_closed = (facts.1 is_closed).0
+      by_repr no_repr _ is_closed = absurd is_closed
+
+  pub closed_returning : (ty : Ty) (own : Concrete)
+      → concrete (the_context this) ty ≡ some own
+      → IsClosed this.plan (repr_of this.plan.shapes ty)
+      → direct_returning (the_declarations this) own ≡ returning_of (repr_of this.plan.shapes ty)
+  closed_returning ty own is_own = by_repr (repr_of this.plan.shapes ty) (of_type ty own is_own)
+    where
+      by_repr : (repr : Repr)
+          → TypeHasRepr repr own × IsLarge repr own
+          → IsClosed this.plan repr
+          → direct_returning (the_declarations this) own ≡ returning_of repr
+      by_repr unit_repr facts _ =
+          returns_as_passed (the_declarations this) own (omega only facts.0.0) ∙ facts.0.2
+      by_repr (scalar_repr _) facts _ =
+          returns_as_passed (the_declarations this) own (omega only facts.0.0) ∙ facts.0.2
+      by_repr (fixed_repr _ _) facts _ =
+          returns_by_size (the_declarations this) own facts.0.1 ∙ ap returning_by_size facts.0.0
+      by_repr (open_repr _) facts is_closed = (facts.1 is_closed).1
+      by_repr no_repr _ is_closed = absurd is_closed
+
+  pub shaped_is_large : (ty : Ty) (own : Concrete) (term : TermIndex)
+      → concrete (the_context this) ty ≡ some own
+      → repr_of this.plan.shapes ty ≡ open_repr term
+      → IsClosed this.plan (open_repr term)
+      → 56 < type_size (the_declarations this) own
+  shaped_is_large ty own term is_own is_open is_closed =
+      (subst (λ repr. IsLarge repr own) is_open (of_type ty own is_own).1 is_closed).2
+
+  pub needs_address : (repr : Repr) (ty : Concrete)
+      → TypeHasRepr repr ty
+      → returning_by_size (type_size (the_declarations this) ty) ≡ by_address
+      → returning_of repr ≡ by_address
+  needs_address unit_repr _ facts is_address = absurd (grind_qf only (facts.0, is_address))
+  needs_address (scalar_repr _) _ facts is_address = absurd (grind_qf only (facts.0, is_address))
+  needs_address (fixed_repr _ _) _ facts is_address = rw (← facts.0) is_address
+  needs_address _ _ _ _ = refl
+
+  pub local_has_repr : (local : Local) (ty : Concrete)
+      → concrete (the_context this) (local_ty this.plan local) ≡ some ty
+      → TypeHasRepr (local_repr this.plan local) ty
+  local_has_repr local ty is_own = elim (repr_cases this.plan local) [
+    | inl it ↦ rw it.1 (type_has_repr (local_ty this.plan local) ty is_own)
+    | inr it ↦ rw it.1 tt
+  ]
+
+  pub closed_is_housed :
+      (local : Local) → IsClosed this.plan (local_repr this.plan local) → IsHoused this.plan local
+  closed_is_housed _ is_closed has_none = rw has_none at is_closed
+
+  pub value_passing : (ty : Ty) (value : Value)
+      → has_type (the_context this) value ty ≡ true
+      → IsClosed this.plan (repr_of this.plan.shapes ty)
+      → direct_passing (the_declarations this) (type_of value)
+        ≡ passing_of (repr_of this.plan.shapes ty)
+  value_passing ty value is_typed is_closed = encoded _ refl is_typed
+    where
+      encoded : (found : Option Bytes)
+          → bind (type_layout (the_context this) ty) (λ layout. layout.encode 0 value) ≡ found
+          → is_some found ≡ true
+          → direct_passing (the_declarations this) (type_of value)
+            ≡ passing_of (repr_of this.plan.shapes ty)
+      encoded none _ is_found = absurd (cc only is_found)
+      encoded (some bytes) finds _ =
+          let (layout, has_layout, encodes) =
+            bind_found (type_layout (the_context this) ty) _ finds in
+          let (own, is_own, is_layout) = bind_found (concrete (the_context this) ty) _ has_layout in
+          let same : direct_passing (the_declarations this) (type_of value)
+              ≡ direct_passing (the_declarations this) own =
+            elim (own_layout (the_declarations this) own layout 0 value bytes is_layout encodes).4 [
+              | inl is_equal ↦ ap (direct_passing (the_declarations this)) is_equal
+              | inr pointers ↦
+                  ap (direct_passing (the_declarations this)) pointers.0
+                  ∙ ap (direct_passing (the_declarations this)) (sym pointers.1)
+            ] in
+          same ∙ closed_passing ty own is_own is_closed
+
+  pub source_passing : (local : Local) (value : Value)
+      → has_type (the_context this) value (local_ty this.plan local) ≡ true
+      → IsClosed this.plan (source_repr this.plan local)
+      → direct_passing (the_declarations this) (type_of value)
+        ≡ passing_of (local_repr this.plan local)
+  source_passing local value is_typed is_closed =
+      let typed = value_passing (local_ty this.plan local) value is_typed in
+      elim (source_cases this.plan local) [
+        | inl it ↦
+            typed (rw it.1 at is_closed)
+            ∙ sym (same_passing this.plan local (lent_facts this.plan local it.0).2)
+        | inr it ↦
+            let own = rw it.1 at is_closed in
+            let same = housed_repr this.plan local (closed_is_housed local own) in
+            typed (rw same at own) ∙ sym (ap passing_of same)
+      ]
+
+-- A local's place has room for any value of its type, and an open one's has room for a word.
+pub place_fits :
+    {linked : Linked} {this : Activation linked} (scope : Scope this) (local : Local)
+    (ty : Concrete)
+    → concrete (the_context this) (local_ty this.plan local) ≡ some ty
+    → IsHoused this.plan local
+    → padded (type_size (the_declarations this) ty) ≤ (local_place scope local).size
+unfolding local_place buffer_size
+place_fits {this} scope local ty is_own is_housed =
+    by_repr _ refl (local_has_repr this local ty is_own)
+  where
+    by_repr : (repr : Repr)
+        → local_repr this.plan local ≡ repr
+        → TypeHasRepr this repr ty
+        → padded (type_size (the_declarations this) ty) ≤ (local_place scope local).size
+    by_repr no_repr is_repr _ = absurd (is_housed is_repr)
+    by_repr (open_repr _) is_repr is_term = rw (is_repr, is_term) (omega only)
+    by_repr _ is_repr facts = rw is_repr (omega only facts.0)
+
+pub open_place :
+    {linked : Linked} {this : Activation linked} (scope : Scope this) (local : Local)
+    (term : TermIndex) (ty : Concrete)
+    → local_repr this.plan local ≡ open_repr term
+    → lookup this.environment term ≡ some ty
+    → 8 ≤ (local_place scope local).size
+unfolding local_place buffer_size
+open_place scope local term ty is_repr is_term = rw (is_repr, is_term) (omega only)
+
+pub word_is_small : {linked : Linked} (this : Activation linked) (ty : Concrete)
+    → word_passing ty ≡ in_word
+    → type_size (the_declarations this) ty ≤ 8
+word_is_small this (scalar own) is_word =
+    subst⁻¹
+      (λ target. type_size (record (the_declarations this) { target = target }) (scalar own) ≤ 8)
+      this.host.is_linked.is_for_x86 (each own is_word)
+  where
+    each : (ty : Ty)
+        → word_passing (scalar ty) ≡ in_word
+        → type_size (on_x86 (the_declarations this)) (scalar ty) ≤ 8
+    each (Ty.int u128) never = absurd (cc only never)
+    each (Ty.int i128) never = absurd (cc only never)
+    each (Ty.float binary32) _ = omega only
+    each (Ty.maybe_nan binary32) _ = omega only
+    each _ _ = omega only
+word_is_small _ _ is_word = absurd (cc only is_word)

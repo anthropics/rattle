@@ -1,90 +1,75 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a backend's own code may do before `main` is called.
+-- What the theorem needs of the runtime, and the sizes that it shares with Linux.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Follows use HasCode
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core
-from Rattle.assembler.specs.Running use Abi, Runner, processor_of, the_processor
-from Rattle.runtime.specs.Routines use StartsItems
-from Rattle.runtime_theory.specs.Lemmas.Bridge use At, Changes
-from Rattle.runtime_theory.specs.Lemmas.Regions use IsOnStack, Stack
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from Rattle.assembler.specs.Assembler use Fragment, HasFragment
+from Rattle.base.specs.Item use item_id
+from Rattle.linux.specs.Settings use largest_stack, stack_size_at
+from Rattle.object.specs.Object use Object
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbols
+from Rattle.runtime.specs.Launch use max_stack
+from Rattle.runtime.specs.Object use IsRuntime, Provides
+from Rattle.runtime_theory.specs.Built use entry_of
+from Rattle.runtime_theory.specs.Lemmas.Claiming use usual_size
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
+    Mapped, address_of, code_is_loaded, linked_of
+from Rattle.runtime_theory.specs.Lemmas.Memory.Lists use IsIn, index_is_in, part_is_in
 from Rattle.x64_refinement.specs.Convention use reserved_stack
-from RattleBehavior.Behavior use overflowed
-from RattleFunction.Agreement use IsWellFormed
-from RattleFunction.Cache use Updates
-from RattleFunction.Processor use Cpu, Processor, Setting, in_cache, overflow
-from RattleFunction.Simulation use HoldsTables, the_cache
-from RattleLanguage.Bytes use Range, end_of, in_range
-from RattleLanguage.Options use is_some
-from RattleThreads.Kernel use ends_process
-from RattleThreads.Machine use Host
-from RattleThreads.Start use HasSameCode, Prepares
-from std.Bool use Bool, true, ◌||◌
-from std.List use List, []
-from std.Logic use inl
-from std.Option use some
-from std.Path use refl, subst, ◌≡◌
+use RattleBehavior.Behavior
+from RattleDenotation.Operations use Builtin, call
+use RattleInstances.Behavior as Declared
+from RattleInstances.Calls use CallOnly
+from RattleInstances.Proofs.Calls.Trees use ForeignKeeps
+from RattleLanguage.Syntax use FunctionId, Ty, u8
+from RattleLanguage.Types use scalar
+from RattleLanguage.Value use Value
+from RattleLemmas.Text use codes
+from X86.Base.Bits use toNat
+from X86User.Abi.Limits use taskSize
+from X86User.Linux.Execve.Loaded use Launch
+from X86User.Linux.Settings use usual
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
-mod _ {processor : Processor} (host : Host processor) (pages : Range) (setting : Setting) where
-  pub record CanRunTables : Type 0 where
-    pub same_code : HasSameCode processor host.image setting.image
-    pub overflows : (registers : processor.Registers)
-        → setting.image.entry overflow ≡ some (processor.program_counter registers)
-        → host.kernel.service_at registers ≡ some (ends_process overflowed)
-    pub has_image :
-        (address : ℕ) → is_some (setting.image.bytes address) ≡ true → host.is_loaded address ≡ true
-    pub has_cache : (address : ℕ)
-        → in_cache setting.image address ≡ true
-        → (host.is_loaded address ≡ true) × (host.is_loaded_writable address ≡ true)
-    pub has_stack :
-        (address : ℕ) → in_range setting.stack address ≡ true → in_range pages address ≡ true
+-- The runtime is linked in, and calls `main`.
+pub record HasRuntime (source : Behavior.Source) (objects : List Object) : Type 0 where
+  pub main : FunctionId
+  pub by_thunk : Bool
+  pub has_main :
+      source.main ≡ call (record { id = main; generic_args = [] }) [] (scalar (Ty.int u8))
+  pub object : Object
+  pub is_linked : IsIn objects object
+  pub wanted : ℕ → Bool
+  pub names_calls : CallOnly (λ name. wanted (item_id [ codes name ])) source.program.functions
+  pub foreign : (may_call : String → Bool) → ForeignKeeps may_call source.program.foreign
+  pub is_runtime :
+      IsRuntime wanted (entry_of by_thunk main) source.config (reserved_stack source.program) object
 
--- All that the table runtime may write.
-abbrev pub is_scratch : Setting → (address : ℕ) → Bool
-is_scratch setting address = in_range setting.stack address || in_cache setting.image address
+pub has_fragment : (mapped : Mapped) {runtime : Object} {name : Runtime} {Code : Fragment}
+    → IsIn mapped.objects runtime
+    → Provides runtime name Code
+    → HasFragment (linked_of mapped) (address_of mapped (Symbols.Runtime name)) Code
+has_fragment mapped {runtime} is_linked (index, it, is_index, is_it, routine) =
+    let is_item =
+      part_is_in (λ (object : Object). object.definitions) mapped.objects is_linked
+        (rw is_it at (index_is_in runtime.definitions index it is_index)) in
+    routine.meets (linked_of mapped) _
+      (rw routine.has_symbol at (code_is_loaded mapped routine.code is_item routine.is_code))
 
-mod _ {linked : Linked} (runner : Runner linked) where
-  pub record HasTables (tables : runner.abi.Tables) (bytes : ℕ → ℕ) : Type 0 where
-    pub well_formed : IsWellFormed runner.setting [] bytes
-    pub is_reachable :
-        Updates
-          (the_cache (the_processor runner) runner.setting)
-          (λ _. true)
-          (the_cache (the_processor runner) runner.setting).empty
-          tables
-    pub holds_tables : HoldsTables (the_processor runner) runner.setting tables bytes
+pub same_size : (launch : Launch) (default : ℕ)
+    → usual_size (toNat launch.stackLimit) default ≡ stack_size_at launch default
+unfolding taskSize usual
+same_size _ _ = refl
 
-  abbrev first_tables : runner.abi.Tables
-  first_tables = (the_cache (the_processor runner) runner.setting).empty
+pub same_largest : max_stack ≡ largest_stack
+unfolding taskSize usual
+same_largest = refl
 
-  -- The start code gets past these items, and then `Started` holds of the tables.
-  abbrev pub CanStartItems : (ids : List ℕ) (Started : runner.abi.Tables → Type 0) → Type 1
-  CanStartItems ids Started =
-      (abi : Abi runner.chip) (host : Host (processor_of runner.chip abi))
-      → CanRunTables host runner.setting.stack runner.setting
-      → (Then : Range → Cpu runner.chip.Registers → Type 0)
-      → HasCode host.image linked × ((address n : ℕ) → host.image.bytes address ≡ some n → n < 256)
-      → (stack : Stack)
-      → (stack.base ≡ runner.setting.stack.start)
-        × (stack.top ≡ end_of runner.setting.stack)
-        × (stack.reserve ≡ reserved_stack runner.setting.program)
-      → (at : Placement) → at.image ≡ linked
-      → (from to : ℕ) → StartsItems ids at from to
-      → (s : Core) → IsOnStack linked stack s
-      → HasTables first_tables s.bytes
-      → ((later : runner.abi.Tables) (t : Core)
-          → Started later
-          → IsOnStack linked stack t
-          → HasTables later t.bytes
-          → Changes (is_scratch runner.setting) s.bytes t.bytes
-          → At runner.chip (Prepares host Then (some runner.setting.stack)) to t)
-      → At runner.chip (Prepares host Then (some runner.setting.stack)) from s
-
-  pub starts_no_items : CanStartItems [] λ _. Unit
-  starts_no_items _ host _ Then _ _ _ _ _ _ _ code s on_stack holds rest =
-      subst (λ address. At runner.chip (Prepares host Then (some runner.setting.stack)) address s)
-        code (rest first_tables s tt on_stack holds λ _. inl refl)
+abbrev pub ReadsClock : Declared.Source → Type 0
+ReadsClock source =
+    (operands : List Value) × Declared.MayReach source
+      (Builtin.system_call "clock_gettime" operands)

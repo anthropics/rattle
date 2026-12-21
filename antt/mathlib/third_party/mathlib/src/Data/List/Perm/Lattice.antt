@@ -3,129 +3,120 @@
 -- Authors: Leonardo de Moura, Jeremy Avigad, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # List Permutations and list lattice operations.
+-- # List Sub-permutations
 --
--- This file develops theory about the `List.Perm` relation and the lattice structure on lists.
+-- This file develops theory about the `List.Subperm` relation.
+--
+-- ## Notation
+--
+-- The notation `<+~` is used for sub-permutations.
 
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_sub as Nat-has_sub
-from mathlib.Batteries.Data.List.Basic use List-has_inter
+use mathlib.Algebra.Arithmetic.NatPrelude as Nat
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Batteries.Data.List.Basic use ◌<+~◌
 from mathlib.Core.Core use lawful_beq_of_decidable_eq
-from mathlib.Core.Data.List.Basic use List-Perm-encodes, List-has_append, List-has_membership, ◌~◌
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Data.List.Basic use ◌<+◌, ◌~◌
 from mathlib.Core.Prelude use DecidableEq, beq_of_decidable_eq
+from mathlib.Instances.Parts.Base use lists
 from mathlib.Prelude.Base use
-    Coded, El-mere, List, ap, by_em, logicᵖ, of_true, or_elim, or_inl, or_inr, subst, ℕ, ⊥_mere, -◌,
-    ◌++◌, ◌+◌, ◌-◌, ◌∈◌, ◌∩◌, ◌≡◌, ◌≤◌
-from mathlib.Solve.Omega use nat_arith
+    Coded, El-mere, List, by_em, obtain, or_elim, ∃, ∥∥₁_mere, ◌++◌, ◌↔◌, ◌∈◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ◌⊆ₗ◌
 from std.List use [], ◌∷◌
 
 pub mod List where
-  pub from mathlib.Batteries.Data.List.Basic.List use Disjoint, bag_inter, drop_slice
-  pub from mathlib.Core.Data.List.Basic.List use Nodup, drop, drop-eq-nil_of_le, reverse, take
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-append, reverse-reverse
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use take-reverse
-  pub from mathlib.Core.Data.List.Perm.List use
-      perm-cons, perm-cons-append-cons, perm_iff_count, perm_iff_countᵖ, reverse-perm
-  pub from mathlib.Core.Prelude.List use length
-  pub from mathlib.Data.List.Lattice.List use
-      cons-bag_inter_of_mem, cons-bag_inter_of_not_mem, count-bag_inter, inter-cons_of_mem,
-      inter-cons_of_not_mem, inter-nil', inter-reverse, nil-bag_inter
-  pub from mathlib.Data.List.TakeDrop.List use drop_slice-eq
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use inter
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use filter
+  pub from mathlib.Batteries.Data.List.Perm.List use
+      nil-subperm, subperm_cons, subperm_ext_iff, subperm_of_subset
+  pub from mathlib.Core.Data.List.Basic.List use Nodup, count
+  pub from mathlib.Core.Data.List.Count.List use count-eq-zero_of_not-mem
+  pub from mathlib.Core.Data.List.Perm.List use perm-singleton
+  pub from mathlib.Core.Data.List.Sublist.List use prefix-append, sublist-cons_self, sublist-map_iff
+  pub from mathlib.Core.Prelude.List use map
+  pub from mathlib.Data.List.Basic.List use sublist-singleton
+  pub from mathlib.Data.List.Perm.Basic.List use map-perm-map_iff
 
-  pub mod Disjoint where
-    pub from mathlib.Batteries.Data.List.Basic.List.Disjoint use «unfold»
-    pub from mathlib.Batteries.Data.List.Lemmas.List.Disjoint use take-drop
-
-  pub mod Nodup where
-    pub from mathlib.Data.List.Nodup.List.Nodup use take-eq-filter-mem
+  pub mod IsPrefix where
+    pub from mathlib.Core.Data.List.Sublist.List.IsPrefix use sublist
 
   pub mod Perm where
+    pub from mathlib.Batteries.Data.List.Perm.List.Perm use subperm
     pub from mathlib.Core.Data.List.Basic.List.Perm use trans
-    pub from mathlib.Core.Data.List.Perm.List.Perm use
-        Nodup-iff, append, count, erase, filter, mem_iff, refl, symm
+    pub from mathlib.Core.Data.List.Perm.List.Perm use append, append_right, map, refl, symm
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le-add_right
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-sub_self
-  pub from mathlib.Algebra.Arithmetic.NatMinMax use min_comm
+  pub mod Sublist where
+    pub from mathlib.Batteries.Data.List.Perm.List.Sublist use subperm
+    pub from mathlib.Core.Data.List.Perm.List.Sublist use exists_perm-append
+    pub from mathlib.Core.Data.List.Sublist.List.Sublist use append, map
+
+  pub mod Subperm where
+    pub from mathlib.Batteries.Data.List.Basic.List.Subperm use fold, «unfold»
+    pub from mathlib.Batteries.Data.List.Perm.List.Subperm use refl, trans
 
 pub mod List where
-  pub mod Perm where
-    pub bag_inter_right {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {l₁ l₂ : List α} (t : List α) (h : l₁ ~ l₂)
-        → List.bag_inter l₁ t ~ List.bag_inter l₂ t
-    bag_inter_right t h = perm_iff_count.1 λ a. rw (count-bag_inter, count-bag_inter, count h a)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- See also `List.subperm_ext_iff`.
+    pub subperm_iff_count :
+        ⦃dα : DecidableEq α⦄ {l₁ l₂ : List α} → l₁ <+~ l₂ ↔ ((a : α) → count a l₁ ≤ count a l₂)
+    subperm_iff_count {l₁} {l₂} =
+        (λ h a.
+            by_em (a ∈ l₁) (subperm_ext_iff.0 h a)
+              λ n. rw (count-eq-zero_of_not-mem n) (Nat.zero-le (count a l₂)),
+          λ h. subperm_ext_iff.1 λ x _. h x)
 
-    pub bag_inter_left {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (l : List α) {t₁ t₂ : List α} (p : t₁ ~ t₂)
-        → List.bag_inter l t₁ ≡ List.bag_inter l t₂
-    bag_inter_left [] {t₁} {t₂} p = rw (nil-bag_inter t₁, nil-bag_inter t₂)
-    bag_inter_left (a ∷ l) {t₁} p =
-        by_em (a ∈ t₁)
-          (λ h.
-            rw (cons-bag_inter_of_mem l h, cons-bag_inter_of_mem l ((mem_iff p).0 h))
-              (ap (◌∷◌ a) (bag_inter_left l (erase a p))))
-          λ n.
-            rw (cons-bag_inter_of_not_mem l n, cons-bag_inter_of_not_mem l λ h. n ((mem_iff p).1 h))
-              (bag_inter_left l p)
+    pub subperm_iff : {l₁ l₂ : List α} → l₁ <+~ l₂ ↔ ∃ λ (l : List α). l ~ l₂ × l₁ <+ l
+    subperm_iff {l₁} =
+        (λ h. obtain (Subperm.unfold h) λ l hs. obtain (Sublist.exists_perm-append hs.1) λ l' h3.
+            ∣ (l₁ ++ l', (Perm.symm (Perm.trans h3 (Perm.append_right l' hs.0)),
+              IsPrefix.sublist (prefix-append l₁ l'))) ∣₁,
+          λ p. obtain p λ l hs. Subperm.trans (Sublist.subperm hs.1) (Perm.subperm hs.0))
 
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-      pub bag_inter : {l₁ l₂ t₁ t₂ : List α} (hl : l₁ ~ l₂) (ht : t₁ ~ t₂)
-          → List.bag_inter l₁ t₁ ~ List.bag_inter l₂ t₂
-      bag_inter {l₂} {t₁} hl ht = rw (← bag_inter_left l₂ ht) (bag_inter_right t₁ hl)
+    pub subperm-singleton_iff : {l : List α} {a : α} → l <+~ a ∷ [] ↔ l ≡ [] ∨₁ l ≡ a ∷ []
+    subperm-singleton_iff =
+        (λ h.
+            obtain (subperm_iff.0 h) λ s p. sublist-singleton.0 (rw (perm-singleton.0 p.0) at p.1),
+          λ h. or_elim h (λ e. rw e nil-subperm) λ e. rw e (Subperm.refl _))
 
-      pub bag_inter_symm : (l₁ l₂ : List α) → List.bag_inter l₁ l₂ ~ List.bag_inter l₂ l₁
-      bag_inter_symm l₁ l₂ = of_true (simp (Nat.min_comm, perm_iff_countᵖ, count-bag_inter, logicᵖ))
+    pub subperm-cons_self : {l : List α} {a : α} → l <+~ a ∷ l
+    subperm-cons_self {l} {a} = Subperm.fold (∣ (l, (Perm.refl l, sublist-cons_self a l)) ∣₁)
 
-      pub inter-append : {l t₁ t₂ : List α} (h : Disjoint t₁ t₂) → l ∩ (t₁ ++ t₂) ~ l ∩ t₁ ++ l ∩ t₂
-      unfolding List.filter inter
-      inter-append {l} {t₁} {t₂} h = go l
-        where
-          go : (l : List α) → l ∩ (t₁ ++ t₂) ~ l ∩ t₁ ++ l ∩ t₂
-          go [] = refl []
-          go (x ∷ xs) =
-              by_em (x ∈ t₁)
-                (λ h₁.
-                  rw (inter-cons_of_mem xs (mem-append.1 (or_inl h₁)), inter-cons_of_mem xs h₁,
-                      inter-cons_of_not_mem xs (Disjoint.unfold h x h₁))
-                    ((perm-cons x).1 (go xs)))
-                λ n₁.
-                  by_em (x ∈ t₂)
-                    (λ h₂.
-                      rw (inter-cons_of_mem xs (mem-append.1 (or_inr h₂)),
-                          inter-cons_of_not_mem xs n₁, inter-cons_of_mem xs h₂)
-                        (perm-cons-append-cons x (go xs)))
-                    λ n₂.
-                      rw (inter-cons_of_not_mem xs λ m. or_elim (mem-append.0 m) n₁ n₂,
-                          inter-cons_of_not_mem xs n₁, inter-cons_of_not_mem xs n₂)
-                        (go xs)
+    pub subperm-of_cons : (a : α) {l₁ l₂ : List α} → a ∷ l₁ <+~ a ∷ l₂ → l₁ <+~ l₂
+    subperm-of_cons a h = grind subperm_cons
 
-      pub take-inter :
-          {xs ys : List α} (n : ℕ) (h : xs ~ ys) (h' : Nodup ys) → take n xs ~ ys ∩ take n xs
-      unfolding inter
-      take-inter {xs} n h h' =
-          trans
-            (subst (λ z. take n xs ~ z) (Nodup.take-eq-filter-mem ((Nodup-iff h).1 h')) (refl _))
-            (filter _ h)
+    pub subperm-cons : (a : α) {l₁ l₂ : List α} → l₁ <+~ l₂ → a ∷ l₁ <+~ a ∷ l₂
+    subperm-cons a h = grind subperm_cons
 
-      pub drop-inter :
-          {xs ys : List α} (n : ℕ) (h : xs ~ ys) (h' : Nodup ys) → drop n xs ~ ys ∩ drop n xs
-      drop-inter {xs} {ys} n h h' =
-          by_em (n ≤ length xs)
-            (λ hle.
-              let h₁ : drop n xs ≡ reverse (take (length xs - n) (reverse xs)) =
-                rw (take-reverse, reverse-reverse, Nat.sub-sub_self hle) in
-              rw h₁ (
-                trans (reverse-perm _)
-                  (rw inter-reverse (take-inter (length xs - n) (trans (reverse-perm xs) h) h'))))
-            λ nle.
-              let hl : length xs ≤ n = omega nat_arith in
-              rw (drop-eq-nil_of_le hl, inter-nil' ys) (refl [])
+  pub mod Subperm where
+    pub append {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ r₁ r₂ : List α}
+        → l₁ <+~ l₂
+        → r₁ <+~ r₂
+        → l₁ ++ r₁ <+~ l₂ ++ r₂
+    append h₁ h₂ = obtain (List.Subperm.unfold h₁) λ l hl.
+        obtain (List.Subperm.unfold h₂)
+          λ r hr. fold (∣ (l ++ r, (Perm.append hl.0 hr.0, Sublist.append hl.1 hr.1)) ∣₁)
 
-      pub drop_slice-inter : {xs ys : List α} (n m : ℕ) (h : xs ~ ys) (h' : Nodup ys)
-          → drop_slice n m xs ~ ys ∩ drop_slice n m xs
-      drop_slice-inter {xs} n m h h' = rw (drop_slice-eq xs n m) (
-          trans (append (take-inter n h h') (drop-inter (n + m) h h'))
-            (symm (inter-append (Disjoint.take-drop ((Nodup-iff h).1 h') (Nat.le-add_right n m)))))
+  pub map-subperm-map_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l₁ l₂ : List α} {f : α → β}
+      (hf : Injective f)
+      → map f l₁ <+~ map f l₂ ↔ l₁ <+~ l₂
+  map-subperm-map_iff {f} hf =
+      (λ a. obtain (Subperm.unfold a) λ w hw.
+          obtain (sublist-map_iff.0 hw.1)
+            λ x hx. Subperm.fold (∣ (x, ((map-perm-map_iff hf).0 (rw hx.1 at hw.0), hx.0)) ∣₁),
+        λ a.
+          obtain (Subperm.unfold a)
+            λ l hl. Subperm.fold (∣ (map f l, (Perm.map f hl.0, Sublist.map f hl.1)) ∣₁))
+
+  pub mod Subperm where
+    pub map {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l₁ l₂ : List α} {f : α → β}
+        (hf : Injective f)
+        → l₁ <+~ l₂
+        → List.map f l₁ <+~ List.map f l₂
+    map hf h = grind map-subperm-map_iff
+
+  pub mod Nodup where
+    pub subperm {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} (d : Nodup l₁) (H : l₁ ⊆ₗ l₂) → l₁ <+~ l₂
+    subperm d H = search subperm_of_subset
+
+-- ── rulesets
+pub ruleset simps = (List.subperm-singleton_iff)

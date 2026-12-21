@@ -1,149 +1,185 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writes the locals, operands and terms that a statement names.
+//! Writes loads, stores and addresses, with the places that they name.
 
+ghost { from Rattle.mir.specs.Meaning use project };
 ghost {
   from Rattle.specializer.specs.Internal.Homes use
-    AreAtHand, AreListedHoused, GivesHome, IsAtHand, IsHoused, folds_of
+    AreHoused, IsAtHand, IsHoused, IsHousedStep, usage_at
 };
 ghost {
   from Rattle.specializer.specs.Internal.Packing use
-    AreOperandsFor, CanWriteArguments, CanWriteListed, GivesLocal, IsOperandFor, StacksTerms,
-    WritesArguments
+    CanWriteRow, GoesOnTerms, HasPlace, IsAccessIn, IsSetOnTerms, IsStepFor, Stays, TellsFolded,
+    WritesPlace, WritesRow
 };
-ghost { from Rattle.specializer.specs.Internal.Terms.Steps use CanWrite };
-ghost { from std.List use reverse };
+ghost { from Rattle.specializer.specs.Internal.Tables use op_of };
+ghost { from Rattle.specializer.types use code-Op as Op };
+ghost { from Rattle.specializer_passes.specs.Packing use is_access };
+ghost { use RattleSpecializer.Code as Theory };
+ghost { from RattleSpecializer.Meaning use aligned_as };
 
-use crate::code::{CONSTANT, Store, Value};
-use crate::pack::homes::Homes;
-use crate::table::{NONE, Span, Table};
-use crate::terms::{SCALAR_COUNT, TermId, Terms, output, scalar_at};
-use mir::{GenericArg, Local, Operand, TermIndex, Ty};
-
-#[never_panics]
-pub(super) fn write_arguments<level l>(
-    terms: &mut Terms<'_>,
-    arguments: Span,
-    out: &mut Vec<GenericArg>,
-)
-where
-    l >= 1,
-    logic l
-    requires { CanWriteArguments terms.old arguments }
-    ensures { WritesArguments terms.old terms.new arguments arguments.len out.new }
-{
-    out.clear();
-    for index in 0..arguments.len {
-        let argument = terms.arguments.item(arguments.at(index));
-        out.push(GenericArg::Known(output::write(terms, argument)));
-    }
-}
+use crate::code::{ALIGNED, CONSTANT, Code, Instruction, Op, Store, Value};
+use crate::pack::Packer;
+use crate::pack::homes::{Homes, instruction_at};
+use crate::pack::operands::{local_for, operand_of};
+use crate::terms::{POINTER, Terms, output};
+use mir::{List, Operand, Place, Projection, Rvalue, Statement, Ty};
+use stack::Stack;
 
 #[never_panics]
-pub(super) fn stack_operands(store: &Store<'_>, homes: &Homes, list: Span, out: &mut Table<Operand>)
-    requires at_hand { AreAtHand store.now (length homes.now.values) list.start list.len }
-    requires housed { AreListedHoused store.now homes.now.values list.start list.len }
-    ensures { AreOperandsFor store.now homes.now.values list (reverse out.new) }
-{
-    out.clear();
-    for later in 0..list.len {
-        let value = store.lists.item(list.at(list.len - 1 - later));
-        out.push(operand_of(store, homes, value));
-    }
-}
-
-#[never_panics]
-pub(super) fn stack_terms<level l>(
+pub(super) fn write_access<level l>(
     store: &Store<'_>,
     terms: &mut Terms<'_>,
-    list: Span,
-    are_terms: bool,
-    out: &mut Table<(Ty, TermIndex)>,
+    p: &mut Packer,
+    it: Instruction,
+    own: u32,
 )
 where
     l >= 1,
     logic l
-    requires { CanWriteListed store.now terms.old list.start list.len }
-    ensures stacks { StacksTerms store.now terms.old terms.new list list.len are_terms out.new }
-    ensures count { length out.new ≡ list.len }
+    requires set { CanWriteRow store.now terms.old p.old it own }
+    requires kind { is_access (op_of it.op) ≡ true }
+    requires plain { (usage_at p.old.homes.values own).is_folded ≡ false }
+    requires housed { AreHoused store.now p.old.packing p.old.homes.values own }
+    ensures housed { AreHoused store.now p.new.packing p.new.homes.values (own + 1) }
+    ensures stays { Stays p.old p.new }
+    ensures writes {
+        (graph : _)
+        → WritesRow store.now terms.old terms.new graph graph p.old p.new it own λ _ _. Unit
+    }
 {
-    out.clear();
-    for later in 0..list.len {
-        let term = store.lists.item(list.at(list.len - 1 - later));
-        out.push(if are_terms {
-            (Ty::Unit, output::write(terms, term))
-        } else {
-            (output::write_type(terms, term), 0)
-        });
+    p.writer.projections.clear();
+    let (pointer, ty) = write_place(
+        store,
+        terms,
+        &p.homes,
+        &p.packing,
+        &mut p.writer.projections,
+        it,
+    );
+    let (mut target, mut stored) = (0, pointer);
+    match it.op {
+        Op::Store => stored = operand_of(store, &p.homes, it.b),
+        _ => {
+            target = local_for(
+                terms,
+                &mut p.homes,
+                &mut p.locals,
+                own,
+                if it.is_address() { POINTER } else { it.ty },
+            )
+        }
+    }
+
+    add_alignment(&mut p.writer.projections, it);
+    let place = Place {
+        pointer,
+        ty,
+        projections: List::new(&p.writer.projections),
+    };
+    match it.op {
+        Op::Store => p.writer.body.push(&Statement::Store(place, stored)),
+        Op::Load => p
+            .writer
+            .body
+            .push(&Statement::Assign(target, Rvalue::Load(place))),
+        Op::VariantAt => p
+            .writer
+            .body
+            .push(&Statement::Assign(target, Rvalue::VariantAt(place))),
+        _ => p
+            .writer
+            .body
+            .push(&Statement::Assign(target, Rvalue::AddressOf(place))),
     }
 }
 
-#[inline]
 #[never_panics]
-pub(super) fn add_operands(store: &Store<'_>, homes: &Homes, list: Span, out: &mut Vec<Operand>)
-    requires at_hand { AreAtHand store.now (length homes.now.values) list.start list.len }
-    requires housed { AreListedHoused store.now homes.now.values list.start list.len }
-    ensures { AreOperandsFor store.now homes.now.values list out.new }
+fn add_alignment(steps: &mut Vec<Projection>, it: Instruction)
+    ensures store {
+        it.op ≡ Op.Store
+        → (base : _)
+        → project base steps.new ≡ aligned_as (eqb it.ty 0) (project base steps.old)
+    }
+    ensures other { ¬ (it.op ≡ Op.Store) → steps.new ≡ steps.old }
 {
-    out.clear();
-    for index in 0..list.len {
-        let value = store.lists.item(list.at(index));
-        out.push(operand_of(store, homes, value));
+    if matches!(it.op, Op::Store) && it.ty != ALIGNED {
+        steps.push(Projection::Unaligned);
+    }
+}
+
+/// Adds the steps up to and including this one, and gives the place's pointer and type.
+#[never_panics]
+fn write_place<level l>(
+    store: &Store<'_>,
+    terms: &mut Terms<'_>,
+    homes: &Homes,
+    code: &Code,
+    steps: &mut Vec<Projection>,
+    it: Instruction,
+) -> (Operand, Ty)
+where
+    l >= 1,
+    logic l
+    requires row { IsAccessIn store.now code.now it }
+    requires set {
+        IsSetOnTerms store.now code.now terms.old homes.now.values λ frame. HasPlace frame it
+    }
+    requires housed { IsHousedStep store.now code.now homes.now.values it }
+    ensures {
+        GoesOnTerms store.now code.now homes.now.values terms.old terms.new
+          (λ frame. HasPlace frame it)
+          (WritesPlace steps.old steps.new it result)
+    }
+{
+    let (mut row, mut later) = (it, Stack::new());
+    'down: while is_folded(homes, row.a) {
+        later.push(row);
+        row = instruction_at(store, code, row.a);
+    }
+
+    let root = (
+        operand_of(store, homes, row.a),
+        output::write_type(terms, row.c),
+    );
+    'up: loop {
+        if let Some(step) = step_of(store, homes, row) {
+            // `Layouts` finds a field only if the function mentions its type.
+            if let Ty::Term(_) = root.1 {
+                output::write_type(terms, row.ty);
+            }
+            steps.push(step);
+        }
+        let Some(next) = later.pop() else {
+            return root;
+        };
+        row = next;
     }
 }
 
 #[inline(always)]
 #[never_panics]
-pub(super) fn operand_of(store: &Store<'_>, homes: &Homes, value: Value) -> Operand
-    requires at_hand { IsAtHand store.now (length homes.now.values) value }
-    requires housed { IsHoused homes.now.values value }
-    ensures { IsOperandFor store.now homes.now.values value result }
+fn is_folded(homes: &Homes, value: Value) -> bool
+    requires { value < 2 ^ 31 → value < length homes.now.values }
+    ensures { TellsFolded homes.now.values value result }
 {
-    if value < CONSTANT {
-        let home = homes.usage(value).home;
-        let holds = home != NONE;
-        prove! { holds ≡ true };
-        return Operand::Copy(home);
-    }
-    let constant = store.constants.item(value - CONSTANT);
-    Operand::Constant(scalar_at(constant.ty), constant.bits)
+    value < CONSTANT && homes.usage(value).is_folded
 }
 
-/// Values that aren't scalars take turns in a local, so that copies of a statement need only one.
-#[inline]
+#[inline(always)]
 #[never_panics]
-pub(super) fn local_for<level l>(
-    terms: &mut Terms<'_>,
-    homes: &mut Homes,
-    locals: &mut Table<Ty>,
-    value: Value,
-    ty: TermId,
-) -> Local
-where
-    l >= 1,
-    logic l
-    requires { (value < length homes.old.values) × CanWrite terms.old ty }
-    ensures folds { folds_of homes.new.values ≡ folds_of homes.old.values }
-    ensures housed { GivesHome homes.old.values homes.new.values value }
-    ensures gives {
-        GivesLocal terms.old terms.new homes.old.values homes.new.values locals.old locals.new value
-          ty result
+fn step_of(store: &Store<'_>, homes: &Homes, it: Instruction) -> Option<Projection>
+    requires at_hand {
+        Theory.reads_b (op_of it.op) ≡ true → IsAtHand store.now (length homes.now.values) it.b
     }
+    requires housed { Theory.reads_b (op_of it.op) ≡ true → IsHoused homes.now.values it.b }
+    ensures { IsStepFor store.now homes.now.values it (op_of it.op) result }
 {
-    let home = homes.usage(value).home;
-    if home != NONE {
-        return home;
+    match it.op {
+        Op::Field => Some(Projection::Field(it.b >> 16, it.b & 0xffff)),
+        Op::Element => Some(Projection::Element(operand_of(store, homes, it.b))),
+        Op::Further => Some(Projection::Further(operand_of(store, homes, it.b))),
+        _ => None,
     }
-    if ty >= SCALAR_COUNT {
-        if let Some(earlier) = homes.spares.exchange(&homes.values, value, ty) {
-            let spare = homes.take_from(earlier);
-            homes.give_own(value, spare, ty);
-            return spare;
-        }
-    }
-    let written = output::write_type(terms, ty);
-    let local = locals.push(written);
-    homes.give_own(value, local, ty);
-    local
 }

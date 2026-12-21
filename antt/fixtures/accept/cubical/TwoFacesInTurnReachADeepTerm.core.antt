@@ -1,21 +1,17 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Under i = 0 and then j = 1 a deep f i j is f 0 1.
+-- Twin of reject/cubical/TypeArgumentIs{ALine, AFunctionFromALine, AFunctionIntoALine}.core.antt:
+-- the same three programs with the type of lines, the extension type with no faces `Ext (i. A) []`
+-- (docs/kernel/extension-types.md §6), where those have a function from 𝕀.
+id : (X : Type 0) → X → X
+id = λ X x. x
 
-axiom A : Type 0
+ok1 : (A : Type 0) (f : Ext (i. A) []) → Ext (i. A) []
+ok1 = λ A f. id (Ext (i. A) []) f
 
-axiom s : A → A
+ok2 : (A : Type 0) (f : Ext (i. A) [] → A) → Ext (i. A) [] → A
+ok2 = λ A f. id (Ext (i. A) [] → A) f
 
-axiom f : (i j : 𝕀) → A
-
-axiom P : A → Type 0
-
-ida : A → A
-ida = λ x. x
-
-U : Type 0
-U = {}
-
-t : (i j : 𝕀) → P (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (f i j))))))))))))))))))))))))))))))))))))))))) → U
-t = λ (i j : 𝕀) x. let y : P (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (ida (f i j)))))))))))))))))))))))))))))))))))))))))) = x in let z : [i = 0] → [j = 1] → P (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (f 0 1))))))))))))))))))))))))))))))))))))))))) = λ [i = 0]. λ [j = 1]. x in record {}
+ok3 : (A : Type 0) (f : A → Ext (i. A) []) → A → Ext (i. A) []
+ok3 = λ A f. id (A → Ext (i. A) []) f

@@ -2,158 +2,379 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Widened {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Several {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Types use is_float, is_scalar
+from Rattle.flat.specs.Internal.Existing use ValueExists
+from Rattle.flat.specs.Internal.Operating.Vectors use part_of
+from Rattle.flat.specs.Lemmas.Existing.Holding use word_pushed
 from Rattle.flat.specs.Lemmas.Fine.Adding use has_value
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use of_scalar, scalar_side, word_is_there
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use folds_advance
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Gathering use finds_gathered, gathers_none
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_address, still_there
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use still_fit
-from Rattle.flat.specs.Lemmas.Readers.Values.Filling.Widening use
-    IsStride, begins_doubling, begins_in_words, doubles_again, fills_a_word, stays_narrow,
-    tiles_alike, tiles_from_float, tiles_twice
-from Rattle.flat.types use builder-Builder as Builder, data-Form as Form
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from RattleLemmas.Proofs.Rules use bounds as rules
-from RattleLists.Cases use by_test
-from std.Bool use true
+from Rattle.flat.specs.Lemmas.Readers.Values.Halves use
+    gathers_high, gathers_low, loads_both, part_is_there, reads_high, reads_low, stores_both
+from Rattle.flat.specs.Lemmas.Tables.Building use builds_extension
+use Rattle.goal_lemmas.specs.LargeLoops as loops
+from RattleLemmas.Proofs.Rules use bounds
+from native.List use length
 from std.Logic use inl, inr
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub data-parts-widened-returns-then-size-ne0-clause-meaning :
-    goal.data-parts-widened-returns-then-size-ne0-clause-meaning-goal
-data-parts-widened-returns-then-size-ne0-clause-meaning known =
-    bridge.but known.args.l.new (
-      simp known.end-l ((refl, λ _ (there, is_type, _). stays_narrow _ _ _ (there, is_type)), refl))
+pub data-several-joined-word-word-requires :
+    goal.data-several-joined-word-word-requires-goal
+data-several-joined-word-word-requires known =
+    let holds = known.loop-index.invariant.holds in
+    let (_, low, _) = known.requires.exist in
+    let typed = known.requires.typed.0 in
+    (holds.exists.0.0.0, (rw typed, rw typed (omega only known.if-index-count.is),
+        omega only (low.0.1, holds.exists.1)))
 
-pub data-parts-widened-returns-then-size-ne0-clause-exists :
-    goal.data-parts-widened-returns-then-size-ne0-clause-exists-goal
-data-parts-widened-returns-then-size-ne0-clause-exists known = grind_qf
+pub data-several-joined-word-word-else-index-count-requires :
+    goal.data-several-joined-word-word-else-index-count-requires-goal
+data-several-joined-word-word-else-index-count-requires known =
+    let holds = known.loop-index.invariant.holds in
+    let (_, _, high) = known.requires.exist in
+    let typed = known.requires.typed.1 in
+    (holds.exists.0.0.0, (rw typed,
+        rw typed (omega only (known.if-index-count.is, known.loop-index-test.is)),
+        omega only (high.0.1, holds.exists.1)))
 
-pub data-parts-widened-to_word-word-requires : goal.data-parts-widened-to_word-word-requires-goal
-data-parts-widened-to_word-word-requires known = grind_qf
+pub data-several-joined-loop-index-init : goal.data-several-joined-loop-index-init-goal
+data-several-joined-loop-index-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = record {
+    meaning = λ _ _. gathers_none _ _ _ _ _;
+    exists = grind_qf only known.requires.exist.0;
+  };
+}
 
-pub data-parts-widened-word-word-requires : goal.data-parts-widened-word-word-requires-goal
-data-parts-widened-word-word-requires known = grind_qf
+pub data-several-joined-loop-index-preserved : goal.data-several-joined-loop-index-preserved-goal
+data-several-joined-loop-index-preserved known =
+    let holds = known.loop-index.invariant.holds in
+    let index = known.loop-index.index in
+    let w = known.args.count in
+    let typed = known.requires.typed in
+    let small : length known.loop-index.l-words < 2 ^ 32 =
+      omega only (known.push.ensures.index, known.push.ensures.fits) in
+    loops.ranged_at (index + 1) (omega only (known.loop-index-test.is, typed.2)) (record {
+      starts = omega;
+      stays = grind_qf;
+      holds = record {
+        meaning = λ fit there.
+            let so_far = holds.meaning fit there in
+            let args = known.args in
+            elim known.if-index-count.branch [
+              | inl way ↦
+                  let few = way.if-index-count.is in
+                  let same =
+                    reads_low w args.l.old args.low args.high (typed.0, typed.1) there fit _
+                      known.borrow-push.new index few small so_far in
+                  gathers_low w args.l.old args.low args.high (typed.0, typed.1) there fit _ _ index
+                    few small so_far
+                    (rw (way.word-is, way.word-word.ensures.meaning, same) at
+                      known.push.ensures.items)
+              | inr way ↦
+                  let back : w + (index - w) ≡ index = omega only way.if-index-count.is in
+                  let few : index - w < w = omega only (back, known.loop-index-test.is) in
+                  let later = rw (← back) at so_far in
+                  let same =
+                    reads_high w args.l.old args.low args.high (typed.0, typed.1) there fit _
+                      known.borrow-push.new _ few small later in
+                  rw back at (
+                    gathers_high w args.l.old args.low args.high (typed.0, typed.1) there fit _ _ _
+                      few small later
+                      (rw (way.word-is, way.word-word-else-index-count.ensures.meaning, same) at
+                        known.push.ensures.items))
+            ];
+        exists =
+            let word : ValueExists known.args.l.old.b known.if-index-count.word =
+              elim known.if-index-count.branch [
+                | inl way ↦ rw way.word-is way.word-word.ensures.exists
+                | inr way ↦ rw way.word-is way.word-word-else-index-count.ensures.exists
+              ] in
+            grind_qf only (holds.exists, word, word_pushed _ _ known.push.ensures.items);
+      };
+    })
 
-pub data-parts-widened-loop-width-init : goal.data-parts-widened-loop-width-init-goal
-data-parts-widened-loop-width-init known =
-    let l = known.args.l.old in
-    let element = known.args.element in
-    let ty = element.ty in
-    let (forms, stride) = known.tiles_word.ensures.value (grind_qf only known.if-not-tiles_word.is) in
-    let width : known.width.result ≡ ty.size = grind_qf only (known.width.is, stride) in
-    elim known.if-is_scalar.branch [
-      | inl way ↦
-          let b = way.borrow-to_word.new in
-          let word = way.to_word-word.result in
-          let scalar : is_scalar ty.form ≡ true =
-            grind_qf only (known.is_scalar.ensures.value, way.if-is_scalar.is) in
-          let kind = of_scalar ty.form ty.size scalar in
-          rw (way.l-b-is, way.word-is) (record {
-            keeps = refl;
-            stride = rw width stride;
-            meaning = λ fit (there, has_bytes).
-                let side = scalar_side l element scalar there in
-                let (does, finds) =
-                  rw width at (way.to_word-word.ensures.meaning (has_value l.b _ side.is_there)) in
-                by_test (is_float ty.form)
-                  (λ float.
-                    let wide = kind.wide float known.requires.1.1 in
-                    let made =
-                      way.to_word-word.ensures.fine fit.1
-                        (inr (rw float at side, rw width (grind_qf only wide))) in
-                    (rw width (
-                        begins_doubling l _ element b word (scalar, stride, has_bytes)
-                          (rw float (tiles_from_float l b _ _ _ word does.0 made wide))),
-                      ap (λ (own : Builder). own.objects) does.0.0, made.1))
-                  λ other.
-                    let made =
-                      way.to_word-word.ensures.fine fit.1
-                        (inl (rw other at side, rw width (grind_qf only stride))) in
-                    (rw width (
-                        begins_doubling l _ element b word (scalar, stride, has_bytes)
-                          (rw other (tiles_alike l b _ element.at _ word finds made))),
-                      ap (λ (own : Builder). own.objects) finds.0, made.1);
-            exists = grind_qf only (known.requires.0, way.to_word-word.ensures.exists);
-            flows = way.to_word-word.ensures.flows;
-          })
-      | inr way ↦
-          let form : ty.form ≡ Form.Words =
-            grind_qf only (forms, known.is_scalar.ensures.value, way.if-is_scalar.is) in
-          let found = way.word-word.ensures in
-          rw (way.l-b-is, way.word-is) (record {
-            keeps = refl;
-            stride = rw width stride;
-            meaning = λ fit (there, has_bytes). rw (width, found.meaning) (
-                begins_in_words l _ element (form, stride, has_bytes) there, refl,
-                word_is_there l element form there 0 (grind_qf only stride) fit.1);
-            exists = grind_qf only (known.requires.0, found.exists);
-            flows = grind_qf;
-          })
-    ]
+pub data-several-joined-returns-clause-meaning :
+    goal.data-several-joined-returns-clause-meaning-goal
+data-several-joined-returns-clause-meaning known =
+    let twice : 16 * known.args.count ≡ 8 * known.args.count + 8 * known.args.count = omega only in
+    rw (known.end-l, known.at.ensures.value, known.words.ensures.value, twice,
+        known.len-first.ensures.value)
+      (record {
+        was_supported = λ is. is;
+        claim = λ _ fit there.
+            let all = known.loop-index.invariant.holds.meaning fit there in
+            (all.lists, refl,
+              finds_gathered _ _ _ _ _ known.loop-index.index (λ asked. asked.0)
+                (omega only known.loop-index-test.is) all);
+      })
 
-pub data-parts-widened-insert-word-requires-clause-exist :
-    goal.data-parts-widened-insert-word-requires-clause-exist-goal
-data-parts-widened-insert-word-requires-clause-exist known = search rules
+pub data-several-joined-returns-clause-exists :
+    goal.data-several-joined-returns-clause-exists-goal
+data-several-joined-returns-clause-exists known =
+    let twice : 16 * known.args.count ≡ 8 * known.args.count + 8 * known.args.count = omega only in
+    let (stays, more) = known.loop-index.invariant.holds.exists in
+    rw (known.end-l, known.at.ensures.value, known.words.ensures.value, twice,
+        known.len-first.ensures.value)
+      ((stays, grind_qf only (more, known.loop-index-test.is, known.requires.typed.2)), refl)
 
-pub data-parts-widened-loop-width-preserved : goal.data-parts-widened-loop-width-preserved-goal
-data-parts-widened-loop-width-preserved known =
-    let was = known.loop-width.invariant in
-    let middle = record known.args.l.old {
-      b = known.loop-width.l-b;
-      words = known.args.l.old.words;
-      arguments = known.args.l.old.arguments;
-      outgoing = known.args.l.old.outgoing;
-      result = known.args.l.old.result;
-      result_address = known.args.l.old.result_address;
-      inner = known.args.l.old.inner;
-      is_supported = known.args.l.old.is_supported;
-      fields = known.args.l.old.fields;
-    } in
-    let short = known.loop-width-test.is in
-    bridge.but known.width-2.result (
-      simp known.width-2.is
-        (record {
-          keeps = refl;
-          stride = grind_qf only (was.stride, short);
-          meaning = λ fit given.
-              let (so_far, objects, side) = was.meaning fit given in
-              let has = has_value middle.b _ side.is_there in
-              let does = (known.insert-word.ensures.meaning has has).0 in
-              let made =
-                known.insert-word.ensures.fine (still_fit so_far.writes fit).1
-                  ((side, side), grind_qf only (was.stride, short)) in
-              (doubles_again known.args.l.old known.args.size known.args.element middle
-                  known.borrow-insert.new known.loop-width.word known.insert-word.result
-                  known.loop-width.width so_far
-                  (tiles_twice middle _ known.args.size _ _ _ does made (was.stride, short)),
-                ap (λ (own : Builder). own.objects) does.0 ∙ objects, made.1);
-          exists = grind_qf only (was.exists, known.insert-word.ensures.exists);
-          flows = λ flow has. known.insert-word.ensures.flows flow (was.flows flow has);
-        },
-          refl))
+pub data-several-load_four-load_both-low-requires :
+    goal.data-several-load_four-load_both-low-requires-goal
+data-several-load_four-load_both-low-requires known = known.requires
 
-pub data-parts-widened-returns-clause-meaning : goal.data-parts-widened-returns-clause-meaning-goal
-data-parts-widened-returns-clause-meaning known =
-    let was = (simp known.end-l at (bridge.beside known.args.l.new known.loop-width.invariant)).0 in
-    let whole : known.loop-width.width ≡ 8 = grind_qf only (was.stride, known.loop-width-test.is) in
-    bridge.but known.args.l.new (
-      simp known.end-l
-        (rw (known.at.ensures.value, was.keeps) (refl,
-              λ fit (there, _, has_bytes).
-                let (doubles, objects, side) = was.meaning fit (there, has_bytes) in
-                fills_a_word known.args.l.old known.args.size known.args.element
-                  known.loop-width.l-b known.loop-width.word
-                  (omega only known.if-size-ne0.is, objects, side)
-                  (rw (whole, was.keeps) at doubles)),
-          refl))
+pub data-several-load_four-advance-next-requires :
+    goal.data-several-load_four-advance-next-requires-goal
+data-several-load_four-advance-next-requires known = search bounds
 
-pub data-parts-widened-returns-clause-exists : goal.data-parts-widened-returns-clause-exists-goal
-data-parts-widened-returns-clause-exists known = bridge.but known.args.l.new (
-    simp known.end-l
-      (rw known.at.ensures.value (
-          grind_qf only (
-            (simp known.end-l at
-              (bridge.beside known.args.l.new known.loop-width.invariant.exists)).0)),
-        refl))
+pub data-several-load_four-load_both-high-requires :
+    goal.data-several-load_four-load_both-high-requires-goal
+data-several-load_four-load_both-high-requires known = search bounds
+
+pub data-several-load_four-joined-requires-clause-exist :
+    goal.data-several-load_four-joined-requires-clause-exist-goal
+data-several-load_four-joined-requires-clause-exist known = search bounds
+
+pub data-several-load_four-returns-clause-loads :
+    goal.data-several-load_four-returns-clause-loads-goal
+data-several-load_four-returns-clause-loads known = record {
+  was_supported = λ is. known.load_both-low.ensures.loads.was_supported (
+      known.load_both-high.ensures.loads.was_supported
+        (known.joined.ensures.meaning.was_supported is));
+  claim = λ is fit (_, place).
+      let at_high = known.joined.ensures.meaning.was_supported is in
+      let first = known.borrow-load_both.new in
+      let (lists, _, early) =
+        known.load_both-low.ensures.loads.claim
+          (known.load_both-high.ensures.loads.was_supported at_high) fit
+          (refl, place) in
+      let still = still_fit early.runs.writes fit in
+      let here = still_address early.runs.writes.extends fit.1 place in
+      let (refines, next) = known.advance-next.ensures.fine still.1 here in
+      let found =
+        (known.advance-next.ensures.meaning (has_value first.b _ here.base.is_there)
+          (has_value first.b _ here.index.is_there)).0 in
+      let values =
+        (builds_extension first.b known.borrow-advance.new found.0 found.1.extends).values
+          still.0 in
+      let (also, _, late) =
+        known.load_both-high.ensures.loads.claim at_high (values, refines.are_fine) (refl, next) in
+      let joining =
+        known.joined.ensures.meaning.claim is
+          (still_fit late.runs.writes (values, refines.are_fine)) in
+      let stays = known.joined.ensures.exists.0.0 in
+      (record {
+        fields = known.joined.ensures.lists.0 ∙ also.fields ∙ lists.fields;
+        arguments = stays.1 ∙ also.arguments ∙ lists.arguments;
+        outgoing = stays.2 ∙ also.outgoing ∙ lists.outgoing;
+      },
+        known.joined.ensures.exists.1,
+        loads_both 32 (omega only) known.args.l.old first known.borrow-load_both-2.new _
+          known.borrow-advance.new
+          known.args.from known.advance-next.result known.load_both-low.result
+            known.load_both-high.result _
+          (fit, place) (early, known.load_both-high.ensures.exists.1) (found, refines, next) late
+          λ low. (joining (low, late.is_there)).2);
+}
+
+pub data-several-load_four-returns-clause-exists :
+    goal.data-several-load_four-returns-clause-exists-goal
+data-several-load_four-returns-clause-exists known = search bounds
+
+pub data-several-load_eight-load_four-low-requires :
+    goal.data-several-load_eight-load_four-low-requires-goal
+data-several-load_eight-load_four-low-requires known = known.requires
+
+pub data-several-load_eight-advance-next-requires :
+    goal.data-several-load_eight-advance-next-requires-goal
+data-several-load_eight-advance-next-requires known = search bounds
+
+pub data-several-load_eight-load_four-high-requires :
+    goal.data-several-load_eight-load_four-high-requires-goal
+data-several-load_eight-load_four-high-requires known = search bounds
+
+pub data-several-load_eight-joined-requires-clause-exist :
+    goal.data-several-load_eight-joined-requires-clause-exist-goal
+data-several-load_eight-joined-requires-clause-exist known = search bounds
+
+pub data-several-load_eight-returns-clause-loads :
+    goal.data-several-load_eight-returns-clause-loads-goal
+data-several-load_eight-returns-clause-loads known = record {
+  was_supported = λ is. known.load_four-low.ensures.loads.was_supported (
+      known.load_four-high.ensures.loads.was_supported
+        (known.joined.ensures.meaning.was_supported is));
+  claim = λ is fit (_, place).
+      let at_high = known.joined.ensures.meaning.was_supported is in
+      let first = known.borrow-load_four.new in
+      let (lists, _, early) =
+        known.load_four-low.ensures.loads.claim
+          (known.load_four-high.ensures.loads.was_supported at_high) fit
+          (refl, place) in
+      let still = still_fit early.runs.writes fit in
+      let here = still_address early.runs.writes.extends fit.1 place in
+      let (refines, next) = known.advance-next.ensures.fine still.1 here in
+      let found =
+        (known.advance-next.ensures.meaning (has_value first.b _ here.base.is_there)
+          (has_value first.b _ here.index.is_there)).0 in
+      let values =
+        (builds_extension first.b known.borrow-advance.new found.0 found.1.extends).values
+          still.0 in
+      let (also, _, late) =
+        known.load_four-high.ensures.loads.claim at_high (values, refines.are_fine) (refl, next) in
+      let joining =
+        known.joined.ensures.meaning.claim is
+          (still_fit late.runs.writes (values, refines.are_fine)) in
+      let stays = known.joined.ensures.exists.0.0 in
+      (record {
+        fields = known.joined.ensures.lists.0 ∙ also.fields ∙ lists.fields;
+        arguments = stays.1 ∙ also.arguments ∙ lists.arguments;
+        outgoing = stays.2 ∙ also.outgoing ∙ lists.outgoing;
+      },
+        known.joined.ensures.exists.1,
+        loads_both 64 (omega only) known.args.l.old first known.borrow-load_four-2.new _
+          known.borrow-advance.new
+          known.args.from known.advance-next.result known.load_four-low.result
+            known.load_four-high.result _
+          (fit, place) (early, known.load_four-high.ensures.exists.1) (found, refines, next) late
+          λ low. (joining (low, late.is_there)).2);
+}
+
+pub data-several-load_eight-returns-clause-exists :
+    goal.data-several-load_eight-returns-clause-exists-goal
+data-several-load_eight-returns-clause-exists known = search bounds
+
+pub data-several-store_four-store_both-requires-clause-exist :
+    goal.data-several-store_four-store_both-requires-clause-exist-goal
+data-several-store_four-store_both-requires-clause-exist known =
+    let (backed, place, there) = known.requires.exist in
+    rw (known.part.ensures.value, known.requires.typed)
+      (backed, place, grind_qf only (rw known.requires.typed at there.0.1))
+
+pub data-several-store_four-advance-next-requires :
+    goal.data-several-store_four-advance-next-requires-goal
+data-several-store_four-advance-next-requires known = search bounds
+
+pub data-several-store_four-store_both-2-requires-clause-exist :
+    goal.data-several-store_four-store_both-2-requires-clause-exist-goal
+data-several-store_four-store_both-2-requires-clause-exist known =
+    let (_, _, there) = known.requires.exist in
+    rw (known.part-2.ensures.value, known.requires.typed) (
+      grind_qf only (known.store_both.ensures.exists, known.advance-next.ensures.exists,
+        rw known.requires.typed at there.0.1))
+
+pub data-several-store_four-returns-clause-stores :
+    goal.data-several-store_four-returns-clause-stores-goal
+data-several-store_four-returns-clause-stores known = record {
+  was_supported = λ is.
+      known.store_both.ensures.stores.was_supported
+        (known.store_both-2.ensures.stores.was_supported is);
+  claim = λ is fit (place, there, _).
+      let l = known.args.l.old in
+      let first = known.borrow-store_both.new in
+      let high = part_of 4 known.args.value 1 in
+      let half = part_is_there 4 (omega only) l known.args.value known.requires.typed there in
+      let (lists, early) =
+        (rw (known.part.ensures.value, known.requires.typed) at
+          known.store_both.ensures.stores).claim
+          (known.store_both-2.ensures.stores.was_supported is) fit
+          (place, half 0 (omega only), refl) in
+      let still = still_fit early.writes fit in
+      let here = still_address early.writes.extends fit.1 place in
+      let (refines, next) = known.advance-next.ensures.fine still.1 here in
+      let found =
+        (known.advance-next.ensures.meaning (has_value first.b _ here.base.is_there)
+          (has_value first.b _ here.index.is_there)).0 in
+      let step =
+        folds_advance first known.borrow-advance.new known.args.to known.advance-next.result 32
+          found (refines, next) in
+      let (also, late) =
+        (rw (known.part-2.ensures.value, known.requires.typed) at
+          known.store_both-2.ensures.stores).claim is
+          (still_fit step.writes still) (next,
+            still_there step.writes.extends still.1 high
+              (still_there early.writes.extends fit.1 high (half 1 (omega only))),
+            refl) in
+      (record {
+        fields = also.fields ∙ lists.fields;
+        arguments = also.arguments ∙ lists.arguments;
+        outgoing = also.outgoing ∙ lists.outgoing;
+      },
+        stores_both 4 (omega only) l first _ known.borrow-advance.new known.args.to
+          known.advance-next.result
+          known.args.value known.requires.typed (fit, place, there) early (found, refines, next)
+          late);
+}
+
+pub data-several-store_four-returns-clause-exists :
+    goal.data-several-store_four-returns-clause-exists-goal
+data-several-store_four-returns-clause-exists known = search bounds
+
+pub data-several-store_eight-store_four-requires-clause-exist :
+    goal.data-several-store_eight-store_four-requires-clause-exist-goal
+data-several-store_eight-store_four-requires-clause-exist known =
+    let (backed, place, there) = known.requires.exist in
+    rw (known.part.ensures.value, known.requires.typed)
+      (backed, place, grind_qf only (rw known.requires.typed at there.0.1))
+
+pub data-several-store_eight-advance-next-requires :
+    goal.data-several-store_eight-advance-next-requires-goal
+data-several-store_eight-advance-next-requires known = search bounds
+
+pub data-several-store_eight-store_four-2-requires-clause-exist :
+    goal.data-several-store_eight-store_four-2-requires-clause-exist-goal
+data-several-store_eight-store_four-2-requires-clause-exist known =
+    let (_, _, there) = known.requires.exist in
+    rw (known.part-2.ensures.value, known.requires.typed) (
+      grind_qf only (known.store_four.ensures.exists, known.advance-next.ensures.exists,
+        rw known.requires.typed at there.0.1))
+
+pub data-several-store_eight-returns-clause-stores :
+    goal.data-several-store_eight-returns-clause-stores-goal
+data-several-store_eight-returns-clause-stores known = record {
+  was_supported = λ is.
+      known.store_four.ensures.stores.was_supported
+        (known.store_four-2.ensures.stores.was_supported is);
+  claim = λ is fit (place, there, _).
+      let l = known.args.l.old in
+      let first = known.borrow-store_four.new in
+      let high = part_of 8 known.args.value 1 in
+      let half = part_is_there 8 (omega only) l known.args.value known.requires.typed there in
+      let (lists, early) =
+        (rw (known.part.ensures.value, known.requires.typed) at
+          known.store_four.ensures.stores).claim
+          (known.store_four-2.ensures.stores.was_supported is) fit
+          (place, half 0 (omega only), refl) in
+      let still = still_fit early.writes fit in
+      let here = still_address early.writes.extends fit.1 place in
+      let (refines, next) = known.advance-next.ensures.fine still.1 here in
+      let found =
+        (known.advance-next.ensures.meaning (has_value first.b _ here.base.is_there)
+          (has_value first.b _ here.index.is_there)).0 in
+      let step =
+        folds_advance first known.borrow-advance.new known.args.to known.advance-next.result 64
+          found (refines, next) in
+      let (also, late) =
+        (rw (known.part-2.ensures.value, known.requires.typed) at
+          known.store_four-2.ensures.stores).claim is
+          (still_fit step.writes still) (next,
+            still_there step.writes.extends still.1 high
+              (still_there early.writes.extends fit.1 high (half 1 (omega only))),
+            refl) in
+      (record {
+        fields = also.fields ∙ lists.fields;
+        arguments = also.arguments ∙ lists.arguments;
+        outgoing = also.outgoing ∙ lists.outgoing;
+      },
+        stores_both 8 (omega only) l first _ known.borrow-advance.new known.args.to
+          known.advance-next.result
+          known.args.value known.requires.typed (fit, place, there) early (found, refines, next)
+          late);
+}
+
+pub data-several-store_eight-returns-clause-exists :
+    goal.data-several-store_eight-returns-clause-exists-goal
+data-several-store_eight-returns-clause-exists known = search bounds

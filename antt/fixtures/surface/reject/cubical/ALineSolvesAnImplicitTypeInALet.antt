@@ -3,7 +3,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- An implicit argument `{X : Type ℓ}` is never solved by a pretype, whatever `ℓ` turns out to be
--- (docs/elaborator/s5-metavariables.md §5.9, the sort step). Here `X` would be the line `𝕀 → ℕ`, in the type of a `let`.
+-- (docs/elaborator/s5-metavariables.md §5.9, the sort step). Here `X` would be the line `𝕀 → ℕ`, in the type of a `let` whose value does not fit it either.
 -- The refusal is the elaborator's, at the argument, and it must never be a crash: were the solution kept while
 -- `ℓ` is open, the unifier would go on to unfold `tr2` and to evaluate a `coe` at the pretype.
 -- Accepted with the type of lines, `(i : 𝕀) → ℕ [ ]`: accept/cubical/ALineSolvesAnImplicitTypeInALetTwin.antt.
@@ -20,5 +20,5 @@ abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
 refl {a = a} = λ _. a
 abbrev tr2 {ℓ} : {X Y : Type ℓ} → X → Y → X
 tr2 {X = X} x y = coe 0 1 (z. X) x
-abbrev t : (P : ℕ → Type 0) (f : 𝕀 → ℕ) (p : P (f 0)) → P (f 0)
-t P f p = let q : P (tr2 f zero 0) = p in q
+abbrev t : (P : ℕ → Type 0) (f : 𝕀 → ℕ) (p : P (f 1)) → P (f 1)
+t P f p = let q : P (tr2 f zero 0) = p in p

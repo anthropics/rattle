@@ -1,39 +1,42 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-#![dialect(Rust)]
-
-use std::f32::consts as single;
-use std::f64::consts as double;
-use std::num::FpCategory;
-
-const BYTES: [u8; 8] = 1.5f64.to_be_bytes();
-const NEXT: f32 = 1.0f32.next_up().midpoint(3.0).clamp(0.0, 4.0).algebraic_rem(5.0);
-
-macro_rules! show {
-    ($T:ident, $c:ident, $values:expr) => {
-        for x in $values {
-            println!("{:?} {} {} {:x} {:x}", x.classify(), x.is_normal(), x.is_subnormal(), x.next_up().to_bits(), x.next_down().to_bits());
-            assert_eq!(<$T>::from_be_bytes(x.to_be_bytes()).to_bits(), <$T>::from_le_bytes(x.to_ne_bytes()).to_bits());
-        }
-        for (x, y) in [(7.0, 2.0), (-7.5, 2.0), (-7.5, -2.0), (1.0, 0.0), (-1.0, <$T>::INFINITY)] {
-            println!("{:?} {:?} {:?} {:?}", <$T>::div_euclid(x, y), x.rem_euclid(y), x.midpoint(y), x.abs_sub(y));
-        }
-        assert_eq!(<$T>::MAX.midpoint(<$T>::MAX), <$T>::MAX);
-        println!("{:?}", [$c::PI, $c::TAU, $c::GOLDEN_RATIO, $c::EULER_GAMMA, $c::FRAC_PI_2, $c::FRAC_PI_3, $c::FRAC_PI_4, $c::FRAC_PI_6, $c::FRAC_PI_8].map(<$T>::to_bits));
-        println!("{:?}", [$c::FRAC_1_PI, $c::FRAC_2_PI, $c::FRAC_2_SQRT_PI, $c::SQRT_2, $c::FRAC_1_SQRT_2, $c::E, $c::LOG2_E, $c::LOG2_10].map(<$T>::to_bits));
-        println!("{:?}", [$c::LOG10_E, $c::LOG10_2, $c::LN_2, $c::LN_10].map(<$T>::to_bits));
-        println!("{:?} {:?}", [<$T>::RADIX, <$T>::MANTISSA_DIGITS, <$T>::DIGITS], [<$T>::MIN_EXP, <$T>::MAX_EXP, <$T>::MIN_10_EXP, <$T>::MAX_10_EXP]);
-        println!("{:?} {:?}", [std::$T::RADIX, std::$T::MANTISSA_DIGITS, std::$T::DIGITS], [std::$T::MIN_EXP, std::$T::MAX_EXP, std::$T::MIN_10_EXP, std::$T::MAX_10_EXP]);
-        println!("{:?}", [std::$T::MIN, std::$T::MAX, std::$T::MIN_POSITIVE, std::$T::EPSILON, std::$T::NAN, std::$T::INFINITY, std::$T::NEG_INFINITY].map(<$T>::to_bits));
-    };
-}
-
-fn main() {
-    show!(f64, double, [0.0, -0.0, 5e-324, -2.2250738585072014e-308, 2.0, f64::MAX, f64::NEG_INFINITY, f64::NAN]);
-    show!(f32, single, [0.0, -0.0, 1e-45, -1.1754944e-38, 2.0, f32::MAX, f32::NEG_INFINITY, f32::NAN]);
-    println!("{BYTES:?} {NEXT} {}", 0.0f64.classify() == FpCategory::Zero);
-    println!("{} {} {}", 5.0f32.clamp(0.0, 1.0), (-5.0f32).clamp(0.0, 1.0), f32::NAN.clamp(0.0, 1.0));
-    println!("{:?} {}", 1.5f32.to_be_bytes(), unsafe { (-2.5f64).to_int_unchecked::<i32>() });
-    println!("{} {} {} {} {}", 7.0f64.algebraic_add(2.0), 7.0f64.algebraic_sub(2.0), 7.0f64.algebraic_mul(2.0), 7.0f32.algebraic_div(2.0), 7.0f32.algebraic_rem(2.0));
-}
+Zero false false 1 8000000000000001
+Zero false false 1 8000000000000001
+Subnormal false true 2 0
+Normal true false 800fffffffffffff 8010000000000001
+Normal true false 4000000000000001 3fffffffffffffff
+Normal true false 7ff0000000000000 7feffffffffffffe
+Infinite false false ffefffffffffffff fff0000000000000
+Nan false false 7ff8000000000000 7ff8000000000000
+3.0 1.0 4.5 5.0
+-4.0 0.5 -2.75 0.0
+4.0 0.5 -4.75 0.0
+inf NaN 0.5 1.0
+-1.0 inf inf 0.0
+[4614256656552045848, 4618760256179416344, 4609965796441453736, 4603374316052002329, 4609753056924675352, 4607394977673999206, 4605249457297304856, 4602891378046628710, 4600745857669934360]
+[4599405781057128579, 4603909380684499075, 4607760587169110893, 4609047870845172685, 4604544271217802189, 4613303445314885481, 4609176140021203710, 4614662735865160561]
+[4601495173785380110, 4599094494223104511, 4604418534313441775, 4612367379483415830]
+[2, 53, 15] [-1021, 1024, -307, 308]
+[2, 53, 15] [-1021, 1024, -307, 308]
+[18442240474082181119, 9218868437227405311, 4503599627370496, 4372995238176751616, 9221120237041090560, 9218868437227405312, 18442240474082181120]
+Zero false false 1 80000001
+Zero false false 1 80000001
+Subnormal false true 2 0
+Normal true false 807fffff 80800001
+Normal true false 40000001 3fffffff
+Normal true false 7f800000 7f7ffffe
+Infinite false false ff7fffff ff800000
+Nan false false 7fc00000 7fc00000
+3.0 1.0 4.5 5.0
+-4.0 0.5 -2.75 0.0
+4.0 0.5 -4.75 0.0
+inf NaN 0.5 1.0
+-1.0 inf inf 0.0
+[1078530011, 1086918619, 1070537661, 1058260072, 1070141403, 1065749138, 1061752795, 1057360530, 1053364187]
+[1050868099, 1059256707, 1066430139, 1068827891, 1060439283, 1076754516, 1069066811, 1079286392]
+[1054759897, 1050288283, 1060205080, 1075010958]
+[2, 24, 6] [-125, 128, -37, 38]
+[2, 24, 6] [-125, 128, -37, 38]
+[4286578687, 2139095039, 8388608, 872415232, 2143289344, 2139095040, 4286578688]
+[63, 248, 0, 0, 0, 0, 0, 0] 2 true
+1 0 NaN
+[63, 192, 0, 0] -2
+9 5 14 3.5 1

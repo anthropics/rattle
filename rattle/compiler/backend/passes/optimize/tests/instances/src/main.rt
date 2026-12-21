@@ -1,211 +1,187 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Counts the instances that the optimizer makes. Nested data, long chains of calls and large traits
-//! get all of theirs, and polymorphic recursion gets three turns.
+//! One crate of functions that only call each other.
 
-mod program;
+use base::{ItemId, Name};
+use limits::CompilationConfig;
+use mir::{
+    BodyBuf, Declaration, Entry, Function, FunctionRef, Generics, Impl, IntTy, List, Method,
+    MethodBuf, Operand, PackedDeclaration, PackedFunction, Repr, Statement, Term, TermBuf, Ty,
+    TypeDefinition, VariantBuf,
+};
+use mir_library::{Bodies, Declared, Defined, Hint, Library, Source};
+use mir_optimizer::{Budget, rewrite};
+use pool::Pool;
+use rewritten::optimize;
 
-use mir::GenericArg::Known;
-use mir::{FunctionRef, IntTy, List, Rvalue, Statement, Term, TermBuf, Ty};
-use program::{Program, id};
-
-const BYTE: Ty = Ty::Int(IntTy::U8);
-
-fn main() {
-    for levels in [2, 3, 8, 40] {
-        println!("{levels} levels of data: {}", nested(levels).instances());
-    }
-    println!("a chain of 400: {}", chain(400, None).instances());
-    for length in [1, 2, 90, 300] {
-        let cycle = chain(length, Some("Left"));
-        println!("a growing cycle of {length}: {}", cycle.instances());
-    }
-    println!("growing two ways: {}", branching().instances());
-    println!("growing inside: {}", growing_inside().instances());
-    println!("doubling types: {}", doubling(24, false).instances());
-    println!("around them, a large callee stays: {}", doubling(24, true).calls_large());
-    println!("300 methods: {}", behind_dyn(300, 0).exposed());
-    println!("40 supertraits: {}", behind_dyn(1, 40).exposed());
-    println!("one hash, two terms: {}", one_hash(0).instances());
-    println!("one hash, in doubling terms: {}", one_hash(40).instances());
+#[derive(Drop)]
+pub struct Program {
+    functions: Vec<Defined>,
+    declarations: Vec<Declared>,
 }
 
-/// `visit` calls its witness's method, which visits the next level. The last is deeper than the others.
-fn nested(levels: u32) -> Program {
-    let mut program = Program::new();
-    let method = FunctionRef::Method(Known(0), id("Trait"), 0, List::empty());
-    program.function(
-        "visit",
-        1,
-        &TermBuf::new(),
-        &[Statement::Call(0, method, List::empty())],
-    );
+pub fn id(name: &str) -> ItemId {
+    ItemId::root("app").child(name)
+}
 
-    for level in 0..levels {
-        let mut terms = TermBuf::new();
-        terms.push(&Term::Named(id("Left"), List::new(&[0])));
-        if level + 1 < levels {
-            terms.push(&Term::Impl(id(&format!("impl{}", level + 1)), List::new(&[0])));
-        } else {
-            terms.push(&Term::Impl(id("last"), List::new(&[1])));
+impl Program {
+    /// It has the structs `Left<T>(T)` and `Right<T>(T)`.
+    pub fn new() -> Program {
+        let mut program = Program {
+            functions: Vec::new(),
+            declarations: Vec::new(),
+        };
+        for name in ["Left", "Right"] {
+            program.structure(name, &TermBuf::new(), &[Ty::Term(0)]);
         }
-        let method = format!("method{level}");
-        program.function(&method, 1, &terms, &[call("visit", &[Known(2)])]);
-        program.implementation(&format!("impl{level}"), &[method], &[]);
+        program
     }
-    program.function("leaf", 1, &TermBuf::new(), &[]);
-    program.implementation("last", &[String::from("leaf")], &[]);
 
-    let mut terms = TermBuf::new();
-    terms.push(&Term::Type(BYTE));
-    terms.push(&Term::Impl(id("impl0"), List::new(&[0])));
-    program.function("main", 0, &terms, &[call("visit", &[Known(1)])]);
-    program
-}
-
-/// Each function calls the next. The last may call the first, with its argument inside this type.
-fn chain(length: u32, around: Option<&str>) -> Program {
-    let mut program = Program::new();
-    for index in 1..length {
-        let (own, next) = (format!("link{}", index - 1), format!("link{index}"));
-        program.function(&own, 1, &TermBuf::new(), &[call(&next, &[Known(0)])]);
+    /// A struct with one parameter, whose fields are two of its terms.
+    pub fn pair(&mut self, name: &str, terms: &TermBuf, fields: [u32; 2]) {
+        self.structure(name, terms, &[Ty::Term(fields[0]), Ty::Term(fields[1])]);
     }
-    let (last, mut terms) = (format!("link{}", length.saturating_sub(1)), TermBuf::new());
-    match around {
-        Some(name) => {
-            terms.push(&Term::Named(id(name), List::new(&[0])));
-            program.function(&last, 1, &terms, &[call("link0", &[Known(1)])]);
-        }
-        None => program.function(&last, 1, &terms, &[]),
+
+    fn structure(&mut self, name: &str, terms: &TermBuf, fields: &[Ty]) {
+        let mut variants = VariantBuf::new();
+        variants.push(&List::new(fields));
+        let definition = TypeDefinition {
+            generics: generics(1, terms),
+            variants: variants.as_list(),
+            repr: Repr::default(),
+            hides_niche: false,
+        };
+        self.declare(name, &Declaration::Type(definition));
     }
-    start(&mut program, "link0");
-    program
-}
 
-fn branching() -> Program {
-    let (mut program, mut terms) = (Program::new(), TermBuf::new());
-    terms.push(&Term::Named(id("Left"), List::new(&[0])));
-    terms.push(&Term::Named(id("Right"), List::new(&[0])));
-    let calls = [call("grow", &[Known(1)]), call("grow", &[Known(2)])];
-    program.function("grow", 1, &terms, &calls);
-    start(&mut program, "grow");
-    program
-}
-
-/// `grow` goes from `Left<T>` to `Left<Right<T>>`, so no argument is a part of the next.
-fn growing_inside() -> Program {
-    let (mut program, mut terms) = (Program::new(), TermBuf::new());
-    terms.push(&Term::Named(id("Left"), List::new(&[0])));
-    terms.push(&Term::Impl(id("opens"), List::new(&[0])));
-    program.function("wrap", 1, &terms, &[call("grow", &[Known(1), Known(2)])]);
-
-    let method = FunctionRef::Method(Known(1), id("Trait"), 0, List::empty());
-    program.function(
-        "grow",
-        2,
-        &TermBuf::new(),
-        &[Statement::Call(0, method, List::empty())],
-    );
-
-    let mut terms = TermBuf::new();
-    terms.push(&Term::Named(id("Right"), List::new(&[0])));
-    terms.push(&Term::Named(id("Left"), List::new(&[1])));
-    terms.push(&Term::Impl(id("opens"), List::new(&[1])));
-    program.function("open", 1, &terms, &[call("grow", &[Known(2), Known(3)])]);
-    program.implementation("opens", &[String::from("open")], &[]);
-    start(&mut program, "wrap");
-    program
-}
-
-/// Each level holds the one below twice, at different arguments, and visits both.
-fn doubling(levels: u32, recurses: bool) -> Program {
-    let mut program = Program::new();
-    program.pair("Level0", &TermBuf::new(), [0, 0]);
-    let back = [call("main", &[])];
-    program.function("visit0", 1, &TermBuf::new(), &back[..recurses as usize]);
-    for level in 1..=levels {
-        let below = id(&format!("Level{}", level - 1));
-        let mut terms = TermBuf::new();
-        terms.push(&Term::Named(id("Left"), List::new(&[0])));
-        terms.push(&Term::Named(id("Right"), List::new(&[0])));
-        terms.push(&Term::Named(below, List::new(&[1])));
-        terms.push(&Term::Named(below, List::new(&[2])));
-        program.pair(&format!("Level{level}"), &terms, [3, 4]);
-
-        let next = format!("visit{}", level - 1);
-        let calls = [call(&next, &[Known(1)]), call(&next, &[Known(2)])];
-        program.function(&format!("visit{level}"), 1, &terms, &calls);
+    /// Its local 0 is a unit, and its local 1 a pointer. It is never inlined.
+    pub fn function(
+        &mut self,
+        name: &str,
+        parameter_count: u32,
+        terms: &TermBuf,
+        statements: &[Statement<'_>],
+    ) {
+        let generics = generics(parameter_count, terms);
+        self.define(name, generics, &[], statements, Hint::NEVER);
     }
-    let first = format!("visit{levels}");
-    if recurses {
-        let mut terms = TermBuf::new();
-        terms.push(&Term::Type(BYTE));
-        program.add_large();
-        program.function(
-            "main",
-            0,
-            &terms,
-            &[call("large", &[]), call(&first, &[Known(0)])],
+
+    /// `large` lends 2,000 bytes to a function that is never inlined.
+    pub fn add_large(&mut self) {
+        let (mut terms, mut inner) = (TermBuf::new(), BodyBuf::new());
+        let buffer = Ty::Term(terms.push(&Term::FixedArray(Ty::Int(IntTy::U8), 2000)));
+        let other = FunctionRef::Function(id("other"), List::empty());
+        inner.push(&Statement::Call(0, other, List::new(&[Operand::Copy(1)])));
+        let lends = [Statement::WithStorage(1, buffer, inner.as_body())];
+        self.define("large", generics(0, &terms), &[], &lends, Hint::UNMARKED);
+        let none = TermBuf::new();
+        self.define(
+            "other",
+            generics(0, &none),
+            &[Ty::NonNull],
+            &[],
+            Hint::NEVER,
         );
-    } else {
-        start(&mut program, &first);
     }
-    program
+
+    fn define(
+        &mut self,
+        name: &str,
+        generics: Generics<'_>,
+        parameters: &[Ty],
+        statements: &[Statement<'_>],
+        hint: Hint,
+    ) {
+        let mut body = BodyBuf::new();
+        for statement in statements {
+            body.push(statement);
+        }
+        body.push(&Statement::Return(Operand::Constant(Ty::Unit, 0)));
+        let function = PackedFunction::new(&Function {
+            generics,
+            parameters: List::new(parameters),
+            result: Ty::Unit,
+            variables: List::new(&[Ty::Unit, Ty::NonNull]),
+            entry: Entry::Start,
+            body: body.as_body(),
+        });
+        self.functions.push(Defined {
+            id: id(name),
+            name: Name::new(name),
+            header: None,
+            source: Some(Source::new(function, hint)),
+        });
+    }
+
+    /// It has one parameter, which is its `Self`, and which it passes to its methods and other parts.
+    pub fn implementation(&mut self, name: &str, methods: &[String], parts: &[String]) {
+        let (mut terms, mut own, mut indices) = (TermBuf::new(), MethodBuf::new(), vec![0]);
+        for part in parts {
+            let position = terms.push(&Term::Impl(id(part), List::new(&[0])));
+            indices.push(position.saturating_add(1));
+        }
+        for method in methods {
+            own.push(&Method {
+                function: id(method),
+                arguments: List::new(&[0]),
+            });
+        }
+        let declaration = Declaration::Impl(Impl {
+            trait_id: id("Trait"),
+            generics: generics(1, &terms),
+            parts: List::new(&indices),
+            constants: List::empty(),
+            methods: own.as_list(),
+        });
+        self.declare(name, &declaration);
+    }
+
+    fn declare(&mut self, name: &str, declaration: &Declaration<'_>) {
+        self.declarations.push(Declared {
+            id: id(name),
+            name: Name::new(name),
+            declaration: PackedDeclaration::new(declaration),
+        });
+    }
+
+    /// How many instances a table may lead to.
+    pub fn exposed(self) -> usize {
+        let crates = vec![Bodies::new(self.functions, self.declarations, Vec::new())];
+        let library = Library::new(&crates, CompilationConfig::default());
+        let (crate_id, lent, pool) = (ItemId::root("app"), library.lend(), Pool::new(1));
+        let rewritten = rewrite(crate_id, &crates[0], lent, lent, Budget::large(), &pool);
+        rewritten.exposed().len()
+    }
+
+    /// Whether `main` still calls `large`.
+    pub fn calls_large(self) -> bool {
+        let crates = vec![Bodies::new(self.functions, self.declarations, Vec::new())];
+        let library = Library::new(&crates, CompilationConfig::default());
+        let (crate_id, lent, pool) = (ItemId::root("app"), library.lend(), Pool::new(1));
+        let rewritten = rewrite(crate_id, &crates[0], lent, lent, Budget::large(), &pool);
+        let Some(main) = rewritten.changed().iter().find(|it| it.id() == id("main")) else {
+            return true;
+        };
+        main.item().get().body.into_iter().any(|statement| {
+            matches!(statement, Statement::Call(_, FunctionRef::Function(it, _), _) if it == id("large"))
+        })
+    }
+
+    /// How many functions the optimizer adds.
+    pub fn instances(self) -> usize {
+        let count = self.functions.len();
+        let crates = vec![Bodies::new(self.functions, self.declarations, Vec::new())];
+        let library = Library::new(&crates, CompilationConfig::default());
+        let (crate_id, pool) = (ItemId::root("app"), Pool::new(1));
+        let optimized = optimize(crate_id, &crates[0], &library, Budget::large(), &pool);
+        optimized.functions().len().saturating_sub(count)
+    }
 }
 
-/// Only a table leads to the methods. Each supertrait has one.
-fn behind_dyn(methods: u32, supertraits: u32) -> Program {
-    let (mut program, mut own, mut parts) = (Program::new(), Vec::new(), Vec::new());
-    for index in 0..methods {
-        let method = format!("method{index}");
-        program.function(&method, 1, &TermBuf::new(), &[]);
-        own.push(method);
+fn generics(parameter_count: u32, terms: &TermBuf) -> Generics<'_> {
+    Generics {
+        parameter_count,
+        terms: terms.as_list(),
     }
-    for index in 0..supertraits {
-        let (method, part) = (format!("inherited{index}"), format!("part{index}"));
-        program.function(&method, 1, &TermBuf::new(), &[]);
-        program.implementation(&part, &[method], &[]);
-        parts.push(part);
-    }
-    program.implementation("whole", &own, &parts);
-
-    let mut terms = TermBuf::new();
-    terms.push(&Term::Type(BYTE));
-    terms.push(&Term::Impl(id("whole"), List::new(&[0])));
-    program.function(
-        "main",
-        0,
-        &terms,
-        &[Statement::Assign(1, Rvalue::TablePointer(1))],
-    );
-    program
-}
-
-/// The number's term has the hash of `u8`'s. Each level holds the one below twice.
-fn one_hash(levels: u32) -> Program {
-    let (mut program, mut terms) = (Program::new(), TermBuf::new());
-    program.function("of_type", 1, &TermBuf::new(), &[]);
-    program.function("of_number", 1, &TermBuf::new(), &[]);
-    let mut of_type = terms.push(&Term::Type(BYTE));
-    let mut of_number = terms.push(&Term::Const(9196711142784896115));
-    for _level in 0..levels {
-        of_type = terms.push(&Term::Named(id("Both"), List::new(&[of_type, of_type])));
-        of_number = terms.push(&Term::Named(id("Both"), List::new(&[of_number, of_number])));
-    }
-    let (of_type, of_number) = ([Known(of_type)], [Known(of_number)]);
-    let calls = [call("of_type", &of_type), call("of_number", &of_number)];
-    program.function("main", 0, &terms, &calls);
-    program
-}
-
-fn start(program: &mut Program, first: &str) {
-    let mut terms = TermBuf::new();
-    terms.push(&Term::Type(BYTE));
-    program.function("main", 0, &terms, &[call(first, &[Known(0)])]);
-}
-
-fn call<'a>(callee: &str, arguments: &'a [mir::GenericArg]) -> Statement<'a> {
-    let name = FunctionRef::Function(id(callee), List::new(arguments));
-    Statement::Call(0, name, List::empty())
 }

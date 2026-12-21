@@ -1,24 +1,30 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The second `x` has the ends of the first.
+-- The nearby text that is well typed.
 
 data B : Type 0 where
-  t : B
-  f : B
+  tt : B
+  ff : B
 
 data N : Type 0 where
-  z : N
-  s : N → N
+  zero : N
+  suc : N → N
 
-data Pr : Type 0 where
-  mk : B → B → Pr
+xor : B → B → B
+xor = λ a b. elim B {0} (λ _. B) (elim B {0} (λ _. B) ff tt b) (elim B {0} (λ _. B) tt ff b) a
 
-d0 : B
-d0 = t
+odd : N → B
+odd = λ n. elim N {0} (λ _. B) ff (λ _ r. elim B {0} (λ _. B) ff tt r) n
 
-g : Ext (i. B) [] → B
-g = λ l. l @ 0
+g : N → N
+g = λ n. elim N {0} (λ _. N) zero (λ m _. elim B {0} (λ _. N) m m (odd (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))))))))))))))))))))) n
 
-q : (P : Pr → Type 0) → (w : B) → let F : B → B → Pr = (the (B → B → Pr) (elim N {0} (λ _. B → B → Pr) (λ y x. elim B {0} (λ _. Pr) (elim B {0} (λ _. Pr) (mk x t) (mk x f) x) (mk d0 w) y) (λ _ h y x. h y x) (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s z)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) in (K : ((x : Path B t t) → P (mk t t) → P (F t (g (⟨i⟩ x @ i)))) → B) → (Q : B → Type 0) → Q (K (λ x v. v)) → (x : Path B t t) → P (F t t) → P (mk (g (⟨i⟩ x @ i)) t)
-q = λ P w K Q u x v. v
+f : N → N
+f = λ n. elim N {0} (λ _. N) zero (λ m _. g (suc (suc m))) n
+
+w : N → N → B
+w = λ a b. xor (odd (f a)) (odd (f b))
+
+t : (P : (B) → Type 0) → P (w (suc (suc zero)) (suc (suc (suc zero)))) → P (tt)
+t = λ P p. p

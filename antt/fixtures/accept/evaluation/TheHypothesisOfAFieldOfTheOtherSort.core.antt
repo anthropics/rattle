@@ -1,25 +1,29 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The hypothesis of a field of the other sort is that sort's eliminator.
+-- The methods of a stuck eliminator deep in a term follow an equation.
 
-data N : Type 0 where
-  zero : N
-  suc : N → N
+data B : Type 0 where
+  tt : B
+  ff : B
 
-add : N → N → N
-add = λ a b. elim N {0} (λ _. N) b (λ _ r. suc r) a
+axiom A : Type 0
 
-data Ev | Od : Type 0 where
-  ez : Ev
-  es : Od → Ev
-  os : Ev → Od
-  oo : Od → Od
+axiom b : A
 
-axiom g : N → N
+axiom s : A → A
 
-f : Ev → N
-f = λ e. elim Ev {0} (λ _. N) (λ _. N) zero (λ _ h. g h) (λ _ h. add h (suc zero)) (λ _ h. add h (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))) e
+axiom f : (i j : 𝕀) → A
 
-t : (x : Od) → (P : (N) → Type 0) → P (f (es x)) → P (g (elim Od {0} (λ _. N) (λ _. N) zero (λ _ h. g h) (λ _ h. add h (suc zero)) (λ _ h. add h (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))) x))
-t = λ x P p. p
+axiom g : A → A → A
+
+axiom P : A → Type 0
+
+ida : A → A
+ida = λ x. x
+
+U : Type 0
+U = {}
+
+t : (i : 𝕀) → (v : B) → P (g (f i i) (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (elim B {0} (λ _. A) (f i 1) b v)))))))))))))))))))))))))))))))))) → U
+t = λ (i : 𝕀) v x. let y : P (g (f i i) (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (elim B {0} (λ _. A) (ida (f i 1)) b v)))))))))))))))))))))))))))))))))) = x in let z : [i = 0] → P (g (f i i) (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (elim B {0} (λ _. A) (f 0 1) b v)))))))))))))))))))))))))))))))))) = λ [i = 0]. x in record {}

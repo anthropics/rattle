@@ -1,228 +1,129 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2025 Jingting Wang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Jingting Wang, Nailin Guan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Properties satisfying faithfully flat descent for rings
+-- # Lemmas about `IsBaseChange` under exact sequences
 --
--- We show the following properties of ring homomorphisms descend under faithfully flat ring maps:
+-- In this file, we show that if `S` is a flat `R`-algebra, taking kernels commutes with base change
+-- of modules from `R` to `S`.
 --
--- - injective
--- - surjective
--- - bijective
+-- # Main Results
+--
+-- For `S` an `R`-algebra, consider the following commutative diagram with exact rows,
+-- `M₁` `M₂` `M₃` `R`-modules, `N₁` `N₂` `N₃` `S`-modules,
+-- `R`-linear maps `f₁` `f₂` `i₁` `i₂` `i₃` and `S`-linear maps `g₁` `g₂`.
+--
+-- M₁ --f₁--> M₂ --f₂--> M₃
+-- |          |          |
+-- i₁         i₂         i₃
+-- |          |          |
+-- v          v          v
+-- N₁ --g₁--> N₂ --g₂--> N₃
+--
+-- * `IsBaseChange.of_left_Exact` : If `S` is flat over `R`, `f₁` and `g₁` are injective,
+--   `i₂` and `i₃` is base change by `S`, then `i₁` is base change by `S`.
 
+from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class, Module-End-algebra
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Exact.Basic.Function
 use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, IsScalarTower-left, smul_comm_class_self
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommMonoid-to_monoid
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_monoid, LinearMap-coded,
+    LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-is_scalar_tower, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Module.LinearMap.End use Module-End-semiring
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_semiring, Distrib-to_mul, Ring-to_add_comm_group, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
 use mathlib.Core.Prelude.List
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+from mathlib.LinearAlgebra.TensorProduct.Defs use
+    TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module
 use mathlib.Logic.Equiv.Defs.Equiv
 use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddZero-to_zero, AddZeroClass-to_add_zero,
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, Algebra-to_smul_comm_class,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, IsScalarTower-left,
-    IsScalarTower-right, IsScalarTower-to_smul_comm_class, LinearEquiv-coded,
-    LinearEquiv-equiv_like, Module-to_distrib_mul_action, MonoidHomClass-to_one_hom_class,
-    MulOneClass-to_mul_one, MulZeroOneClass-to_mul_one_class,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    Ring-to_add_comm_group, Ring-to_add_group_with_one, RingHom-coded, RingHom-fun_like,
-    RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass-to_monoid_hom_class,
-    RingHomInvPair-ids, SMulZeroClass-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, TensorProduct-add_comm_monoid,
-    TensorProduct-coded, TensorProduct-has_add, TensorProduct-has_module, TensorProduct-left_module,
-    algebra_map, map-one, ◌⊗⟨◌⟩◌
-from mathlib.Prelude.Base use
-    Coded, ap, ap₂, obtain, sym, ∥∥₁_mere, ≡_mere, 𝟙, ◌+◌, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Bijective, Bijectiveᵖ, Injective, Injectiveᵖ, Quotient, Surjective, Surjectiveᵖ
-from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-left_algebra, Algebra-TensorProduct-semiring
+from mathlib.Prelude.Base use Coded, ap, sym, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Injective, smul_of_mul
+use mathlib.RingTheory.Flat.Basic.Module
+from mathlib.RingTheory.IsTensorProduct use IsBaseChange, IsBaseChangeᵖ, IsTensorProductᵖ
 mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
-
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use
-      algebra_map-eq-smul-one, algebra_map_self_apply, linear_map_apply
-  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.Algebra use lsmul
-
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use algebra_map_apply
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        include_left_ring_hom
-
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use map-add
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
-
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use fun_like, map-add
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor-tmul
+  pub from mathlib.Algebra.FiveLemma.LinearMap use Bijective-of_Bijective_of_Injective_of_left_Exact
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, map-smul
   unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
       restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
   unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
       compl₂, compr₂ₛₗ, flip, lcompₛₗ, llcomp, mk₂, mk₂', mk₂'ₛₗ
   unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor
-
-pub mod Module where
-  pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module use FaithfullyFlat
-
-  pub mod FaithfullyFlat where
-    pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module.FaithfullyFlat use
-        l_tensor-Injective_iff_Injective, l_tensor-Surjective_iff_Surjective
-
 mod Quotient where
   unfoldable pub from mathlib.Core.Core.Quotient use mk
   unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
-
-pub mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use map-add
-  pub from mathlib.RingTheory.RingHom.Injective.RingHom use Injective-RespectsIso
-  pub from mathlib.RingTheory.RingHom.Surjective.RingHom use Surjective-RespectsIso
-  pub from mathlib.RingTheory.RingHomProperties.RingHom use CodescendsAlong
-  unfoldable pub from mathlib.RingTheory.RingHom.FaithfullyFlat.RingHom use FaithfullyFlatᵖ
-  unfoldable pub from mathlib.RingTheory.RingHomProperties.RingHom use CodescendsAlongᵖ
-
-  pub mod CodescendsAlong where
-    pub from mathlib.RingTheory.RingHomProperties.RingHom.CodescendsAlong use and, mk
-
-  pub mod FaithfullyFlat where
-    pub from mathlib.RingTheory.RingHom.FaithfullyFlat.RingHom.FaithfullyFlat use algebra_map_iff
-
 mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use induction_on, smul-tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use curry-Injective
   unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
       curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux
   unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
   unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
 
-  pub mod AlgebraTensorModule where
-    pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        rid-tmul
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        lift, mk, rid
-
-  pub mod CompatibleSMul where
-    pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.CompatibleSMul use
-        is_scalar_tower
-
-pub mod Module where
-  pub mod FaithfullyFlat where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-        ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {T : Type μ} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄
-        ⦃algRT : Algebra R T⦄ ⦃ffRS : FaithfullyFlat R S⦄ where
-      pub Injective-of_TensorProduct :
-          (H : Injective ⟦ algebra_map S (S ⊗⟨ R ⟩ T) ⟧) → Injective ⟦ algebra_map R T ⟧
-      Injective-of_TensorProduct H = Injective.fold λ a b e.
-          Injective.unfold
-            ((l_tensor-Injective_iff_Injective R S (Algebra.linear_map R T)).0 (
-              Injective.fold λ x y e'.
-                Injective.unfold
-                  ((EquivLike.Injective-comp (TensorProduct.AlgebraTensorModule.rid R S S) _).1 H) x
-                  y (sym (pt x) ∙ e' ∙ pt y)))
-            a b (Algebra.linear_map_apply R T a ∙ e ∙ sym (Algebra.linear_map_apply R T b))
-        where
-          pt : (x : S ⊗⟨ R ⟩ R)
-              → ⟦ LinearMap.l_tensor S (Algebra.linear_map R T) ⟧ x
-                ≡ ⟦ algebra_map S (S ⊗⟨ R ⟩ T) ⟧ (⟦ TensorProduct.AlgebraTensorModule.rid R S S ⟧ x)
-          pt x =
-              TensorProduct.induction_on
-                {motive = λ z.
-                  ⟦ LinearMap.l_tensor S (Algebra.linear_map R T) ⟧ z
-                  ≡ ⟦ algebra_map S (S ⊗⟨ R ⟩ T) ⟧
-                      (⟦ TensorProduct.AlgebraTensorModule.rid R S S ⟧ z)}
-                x
-                (λ s r.
-                  LinearMap.l_tensor-tmul S _ s r
-                  ∙ ap (TensorProduct.tmul R s) (Algebra.linear_map_apply R T r)
-                  ∙ sym (
-                      ap ⟦ algebra_map S (S ⊗⟨ R ⟩ T) ⟧
-                        (TensorProduct.AlgebraTensorModule.rid-tmul S r s)
-                      ∙ Algebra.TensorProduct.algebra_map_apply (r • s)
-                      ∙ ap (λ z. TensorProduct.tmul R {N = T} z 𝟙)
-                          (Algebra.algebra_map_self_apply (r • s))
-                      ∙ TensorProduct.smul-tmul {N = T}
-                          ⦃csmR = TensorProduct.CompatibleSMul.is_scalar_tower⦄ r s 𝟙
-                      ∙ ap (TensorProduct.tmul R s)
-                          (sym (Algebra.algebra_map-eq-smul-one {A = T} r))))
-                λ x y hx hy.
-                  LinearMap.map-add _ x y
-                  ∙ ap₂ ◌+◌ hx hy
-                  ∙ sym (
-                      ap ⟦ algebra_map S (S ⊗⟨ R ⟩ T) ⟧ (LinearEquiv.map-add _ x y)
-                      ∙ RingHom.map-add _ _ _)
-
-      pub Surjective-of_TensorProduct :
-          (H : Surjective ⟦ algebra_map S (S ⊗⟨ R ⟩ T) ⟧) → Surjective ⟦ algebra_map R T ⟧
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' Algebra.TensorProduct.include_left_ring_hom
-          Algebra.linear_map Algebra.lsmul DFunLike.coe DistribSMul.to_linear_map Equiv.refl
-          FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
-          FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearMap.compl₂ LinearMap.compr₂ₛₗ
-          LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂
-          LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
-          LinearMap.to_add_monoid_hom' List.foldl Quotient Quotient.lift_on' Quotient.mk
-          TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.mk
-          TensorProduct.AlgebraTensorModule.rid TensorProduct.curry TensorProduct.lcurry
-          TensorProduct.lift TensorProduct.lift-equiv TensorProduct.lift_add_hom
-          TensorProduct.lift_aux TensorProduct.map TensorProduct.mk TensorProduct.tmul
-      Surjective-of_TensorProduct H = Surjective.fold λ t.
-          obtain
-            (Surjective.unfold
-              ((l_tensor-Surjective_iff_Surjective R S (Algebra.linear_map R T)).0 (
-                Surjective.fold λ y. obtain (Surjective.unfold H y) λ s e.
-                  ∣ (TensorProduct.tmul R s 𝟙,
-                    ap (TensorProduct.tmul R s) (map-one {M = R} (algebra_map R T)) ∙ e) ∣₁))
-              t)
-            λ a e. ∣ (a, e) ∣₁
-
-      pub Bijective-of_TensorProduct :
-          (H : Bijective ⟦ algebra_map S (S ⊗⟨ R ⟩ T) ⟧) → Bijective ⟦ algebra_map R T ⟧
-      Bijective-of_TensorProduct H =
-          Bijective.fold (Injective-of_TensorProduct (Bijective.unfold H).0,
-            Surjective-of_TensorProduct (Bijective.unfold H).1)
-
-pub mod RingHom where
-  pub mod FaithfullyFlat where
-    pub CodescendsAlong-Injective {ℓ} :
-        CodescendsAlong {ℓ}
-          (λ _ _ _ _ f. Injectiveᵖ ⟦ f ⟧)
-          λ R S i j. FaithfullyFlatᵖ ⦃cR = R.coded⦄ ⦃cS = S.coded⦄ ⦃rR = i⦄ ⦃rS = j⦄
-    CodescendsAlong-Injective = CodescendsAlong.mk _ Injective-RespectsIso λ R.
-        let instance cR = R.coded in
-        λ S.
-          let instance cS = S.coded in
-          λ T i j k l i₄ h.
-            Module.FaithfullyFlat.Injective-of_TensorProduct ⦃rR = i⦄ ⦃rS = j⦄ ⦃algRS = l⦄
-              ⦃cT = T.coded⦄ ⦃rT = k⦄ ⦃algRT = i₄⦄
-              ⦃ffRS = (algebra_map_iff ⦃rR = i⦄ ⦃rS = j⦄ ⦃algRS = l⦄).0 h⦄
-
-    pub CodescendsAlong-Surjective {ℓ} :
-        CodescendsAlong {ℓ}
-          (λ _ _ _ _ f. Surjectiveᵖ ⟦ f ⟧)
-          λ R S i j. FaithfullyFlatᵖ ⦃cR = R.coded⦄ ⦃cS = S.coded⦄ ⦃rR = i⦄ ⦃rS = j⦄
-    CodescendsAlong-Surjective = CodescendsAlong.mk _ Surjective-RespectsIso λ R.
-        let instance cR = R.coded in
-        λ S.
-          let instance cS = S.coded in
-          λ T i j k l i₄ h.
-            Module.FaithfullyFlat.Surjective-of_TensorProduct ⦃rR = i⦄ ⦃rS = j⦄ ⦃algRS = l⦄
-              ⦃cT = T.coded⦄ ⦃rT = k⦄ ⦃algRT = i₄⦄
-              ⦃ffRS = (algebra_map_iff ⦃rR = i⦄ ⦃rS = j⦄ ⦃algRS = l⦄).0 h⦄
-
-    pub CodescendsAlong-Bijective {ℓ} :
-        CodescendsAlong {ℓ}
-          (λ _ _ _ _ f. Bijectiveᵖ ⟦ f ⟧)
-          λ R S i j. FaithfullyFlatᵖ ⦃cR = R.coded⦄ ⦃cS = S.coded⦄ ⦃rR = i⦄ ⦃rS = j⦄
-    unfolding Bijectiveᵖ CodescendsAlongᵖ FaithfullyFlatᵖ
-    CodescendsAlong-Bijective =
-        search (CodescendsAlong-Injective, CodescendsAlong-Surjective, CodescendsAlong.and)
+pub mod IsBaseChange where
+  pub of_left_Exact {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (S : Type ℓ₂) ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+      ⦃algRS : Algebra R S⦄ {M₁ : Type ℓ₃} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₄} ⦃cM₂ : Coded M₂⦄
+      {M₃ : Type ℓ₅} ⦃cM₃ : Coded M₃⦄ {N₁ : Type ℓ₆} ⦃cN₁ : Coded N₁⦄ {N₂ : Type ℓ₇}
+      ⦃cN₂ : Coded N₂⦄ {N₃ : Type ℓ₈} ⦃cN₃ : Coded N₃⦄ ⦃gM₁ : AddCommGroup M₁⦄
+      ⦃gM₂ : AddCommGroup M₂⦄ ⦃gM₃ : AddCommGroup M₃⦄ ⦃gN₁ : AddCommGroup N₁⦄
+      ⦃gN₂ : AddCommGroup N₂⦄ ⦃gN₃ : AddCommGroup N₃⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
+      ⦃modRM₃ : Module R M₃⦄ ⦃modRN₁ : Module R N₁⦄ ⦃modRN₂ : Module R N₂⦄ ⦃modRN₃ : Module R N₃⦄
+      ⦃modSN₁ : Module S N₁⦄ ⦃modSN₂ : Module S N₂⦄ ⦃modSN₃ : Module S N₃⦄
+      ⦃stR : IsScalarTower R S N₁⦄ ⦃stR' : IsScalarTower R S N₂⦄ ⦃stR'' : IsScalarTower R S N₃⦄
+      (h₁ : M₁ →ₗ⟨ R ⟩ N₁) (h₂ : M₂ →ₗ⟨ R ⟩ N₂) (h₃ : M₃ →ₗ⟨ R ⟩ N₃) {f : M₁ →ₗ⟨ R ⟩ M₂}
+      {g : M₂ →ₗ⟨ R ⟩ M₃} {f' : N₁ →ₗ⟨ S ⟩ N₂} {g' : N₂ →ₗ⟨ S ⟩ N₃}
+      (comm₁ : h₂ ∘ₗ f ≡ LinearMap.restrict_scalars R f' ∘ₗ h₁)
+      (comm₂ : h₃ ∘ₗ g ≡ LinearMap.restrict_scalars R g' ∘ₗ h₂) ⦃flatRS : Module.Flat R S⦄
+      (isb₂ : IsBaseChange S h₂) (isb₃ : IsBaseChange S h₃) (exact₁ : Function.Exact ⟦ f ⟧ ⟦ g ⟧)
+      (inj₁ : Injective ⟦ f ⟧) (exact₂ : Function.Exact ⟦ f' ⟧ ⟦ g' ⟧) (inj₂ : Injective ⟦ f' ⟧)
+      → IsBaseChange S h₁
+  unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+      Algebra.linear_map Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+      FreeAddMonoid.sum_aux FreeAddMonoid.to_list IsBaseChangeᵖ IsTensorProductᵖ LinearMap.compl₂
+      LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.l_tensor LinearMap.lcompₛₗ LinearMap.llcomp
+      LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
+      LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient.lift_on'
+      Quotient.mk TensorProduct.curry TensorProduct.lcurry TensorProduct.lift
+      TensorProduct.lift-equiv TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map
+      TensorProduct.mk TensorProduct.tmul
+  of_left_Exact {R} S h₁ h₂ h₃ {f} {f'} {g'} comm₁ comm₂ isb₂ isb₃ exact₁ inj₁ exact₂ inj₂ =
+      LinearMap.Bijective-of_Bijective_of_Injective_of_left_Exact _ _
+        (LinearMap.restrict_scalars R f') (LinearMap.restrict_scalars R g') _ _ _
+        (Injective.unfold TensorProduct.curry-Injective _ _ (
+          LinearMap.ext λ s. LinearMap.ext λ m.
+            unfold DFunLike.coe in
+            LinearMap.map-smul f' s (⟦ h₁ ⟧ m) ∙ ap (λ φ. s • ⟦ φ ⟧ m) (sym comm₁)))
+        (Injective.unfold TensorProduct.curry-Injective _ _ (
+          LinearMap.ext λ s. LinearMap.ext λ m.
+            unfold DFunLike.coe in
+            LinearMap.map-smul g' s (⟦ h₂ ⟧ m) ∙ ap (λ φ. s • ⟦ φ ⟧ m) (sym comm₂)))
+        (Module.Flat.l_tensor-Exact S exact₁) (unfold DFunLike.coe in exact₂) isb₂
+        (Bijective.unfold isb₃).0 (Module.Flat.l_tensor_preserves_Injective-LinearMap f inj₁)
+        unfold DFunLike.coe in inj₂

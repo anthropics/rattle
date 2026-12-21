@@ -1,286 +1,93 @@
-# A Verified zlib in Rattle
+# Benchmark
 
-This example performs the [lean-zip experiment](https://leodemoura.github.io/static/etaps2026/#/1) in Rattle, implementing a compressor and decompressor for the `zlib` format (RFC 1950 and 1951) in Rattle and proven correct down to the x86 executable. The goal is not to release a better `zlib`, but to show that Rattle can enable verification of an implementation against a small specification, as well as that the implementation can be aggressively optimized to achieve high performance. We provide three implementations of the compressor and decompressor that all prove the same theorem: a translation of lean-zip's algorithm, a faster algorithm, and the faster algorithm with hand-written, inline AVX-512 assembly.
+`./run.sh [WORK]` downloads the compilers, the other codecs and the data, builds them, times every codec, and writes `WORK/results`: `report.md`, plots, each timing in `timings.csv`, and the machine's state in `machine.txt`.
 
-```sh
-bazel build //examples/zlib:programs --define=variant=faster  # or lean-zip, or assembly
-echo hello | bazel-bin/examples/zlib/compress/compress | bazel-bin/examples/zlib/decompress/decompress
-```
+It needs x86-64 Linux with AVX2, glibc 2.34 or later, `bash`, coreutils, the commands that `run.sh` checks for, transparent huge pages set to `madvise`, 25 GB of disk below a path without spaces, and 4 GB of memory for each core. The builds take a quarter of an hour on several cores, and the timings about 35 hours of one core. Our own programs also need [Rattle's build](../../../README.md#building-from-source), and `rattle-assembly` is left out on a processor that can't run it. A second run in `WORK` repeats only the timings.
 
-## The Top-Level Theorem
+| Variable | Meaning |
+|---|---|
+| `CORES` | The cores to time on, such as `4,12,20`. Choose idle ones that share no cache. The default is `1`. |
+| `REPEATS` | How many times everything is timed. The default is 5. |
+| `FILES` | A regular expression, such as `canterbury`, that chooses two or more files to time |
+| `MIRROR` | The URL of a folder that has each download under its own name |
+| `PROGRAMS` | A folder with our three drivers, built already |
+| `RUN_UNDER` | A command, such as a sandbox, that runs each step after the downloads. Give its full path. |
 
-We define the correctness of the encoder and decoder by implementing a compact and slow reference decoder, which is about 500 lines of ordinary Rattle code that follows the RFCs. Contracts refer to it through `twin`, a copy in AnTT that we discuss at the end. The decoder starts in [`format/src/zlib.rt`](format/src/zlib.rt).
+## Codecs
 
-```rattle
-pub fn decode(stream: &[u8]) -> Option<Vec<u8>>
-    ensures { result ≡ twin.decode stream.now }
-{
-    let &[cmf, flg, ..] = stream else { return None };
-    require(is_header(cmf, flg))?;
-    let mut rest = &stream[2..];
-    let out = inflate(&mut rest)?;
-    require(rest == adler32(&out).to_be_bytes().as_slice())?;
-    Some(out)
-}
-```
+`sources.txt` pins every download, and `build.sh` has the builds. The other codecs run with the machine's own C library.
 
-The core of the format is the loop in [`format/src/deflate.rt`](format/src/deflate.rt), where each symbol is a byte, the end of a block, or a copy of earlier output.
+| Codec | Calls | Build |
+|---|---|---|
+| `rattle-*`, the three variants | `zip::compress`, `zip::decompress` | O3, with a verdict |
+| libdeflate 1.26 | `libdeflate_zlib_compress`, `libdeflate_zlib_decompress` | GCC 16.2 and Clang 23.1, of which each result has the faster. `-O3 -march=native -flto`, with a profile of this benchmark on parts of Silesia. |
+| ISA-L 2.32.1 | `isal_deflate_stateless`, `isal_inflate_stateless` | As libdeflate, and NASM 3.02 |
+| zlib 1.4, zlib-ng 2.3.3 | `deflate`, `inflate`, with `Z_FINISH` | As libdeflate, and zlib-ng also by GCC without `-flto` |
+| zlib-rs 0.6.8 | As zlib | Compiler 1.98, with the matching options and profile, and the feature `avx512` |
+| miniz_oxide 0.9.1 | `deflate::core::compress`, `inflate::core::decompress` | The same, with the feature `simd` |
+| lean-zip 2f7a63f | `ZlibEncode.compress`, `ZlibDecode.decompress` | As it ships, by `lake build` with Lean 4.35.0-rc2, which uses Clang 23 and `-O3 -flto` |
+| `lean-zip-pgo` | As lean-zip | As libdeflate, on the C that Lean makes. Lean's own libraries come built. |
 
-```rattle
-fn symbols(literals: &Code, distances: &Code, mut out: Vec<u8>, input: &mut Bits) -> Option<Vec<u8>>
-    ensures { result leaving input.new ≡ twin.symbols literals.now distances.now out input.old }
-{
-    loop {
-        let s = literals.symbol(input)?;
-        if s < 256 {
-            out.push(s as u8);
-        } else if s == 256 {
-            return Some(out);
-        } else {
-            let len = match_length(s, input)?;
-            let distance = match_distance(distances.symbol(input)?, input)?;
-            require(distance <= out.len())?;
-            copy_back(len, distance, &mut out);
-        }
-    }
-}
-```
+We also time the raw format, which has no header or checksum, by the matching calls. There lean-zip's `inflateSized` is told the output's size. Compare with lean-zip in that format, as its own benchmark does. Its checksum and its decoder for the zlib format are slow, and `rattle-lean-zip` uses our checksum.
 
-The correctness theorem is then the contracts of `compress` and `decompress` in [`zip/src/lib.rt`](zip/src/lib.rt). As in zlib, both write into a buffer provided by the caller. `compress` writes a stream that the reference decodes to the input. `decompress` writes what the reference returns whenever that fits in the buffer, and returns an error otherwise: `TooSmall` if the buffer filled up before the stream ended, or `Invalid` if the stream is malformed. The contract also allows `TooSmall` for any malformed stream. The crate is marked `#![total]`, so both functions are additionally proven to terminate and to never panic. The only way for them to fail is to run out of heap or stack memory.
+We leave out other codecs, such as Zopfli, Wuffs and the forks of zlib by Chromium and Cloudflare.
 
-```rattle
-pub fn compress(data: &[u8], level: u8, out: &mut [u8]) -> usize
-    requires { twin.stored_size (length data.now) ≤ length out.old }
-    ensures decodes { twin.decode (take result out.new) ≡ Some data.now }
-    ensures short { result ≤ twin.stored_size (length data.now) }
-    ensures window { take 1 (take result out.new) ≡ [ 0x78 ] }
+## Method
 
-pub fn decompress(stream: &[u8], out: &mut [u8]) -> Result<usize, Error>
-    ensures {
-        elim result [
-          | Ok n ↦ (n ≤ length out.new) × (twin.decode stream.now ≡ Some (take n out.new))
-          | Err Error.Invalid ↦ twin.decode stream.now ≡ None
-          | Err Error.TooSmall ↦ (all : List ℕ) → twin.decode stream.now ≡ Some all → length out.new < length all
-        ]
-    }
-```
+A driver runs as `DRIVER TASK LEVEL [SIZE FILE]..`. It reads each file, times one call on it, and writes the output and the time. No process codes a file twice, since the branch predictor and the allocator would learn it, though it may code a file and a piece of it.
 
-The round-trip theorem in [`round_trip/src/main.rt`](round_trip/src/main.rt) follows from these two contracts, and needs no hand-written proof.
+- **Warm** processes time a batch of files of all sizes, about 60 MiB. They first code another batch's files under 12 MiB.
+- **Fresh** processes time one file, so the call pays for touching its output's pages. Starting the process isn't timed.
+- Every codec but lean-zip writes to one buffer of 64 MiB that its driver allocates, in small pages.
+- All codecs run on a batch one after the other, on one core. This is repeated five times, with other batches and in another order.
+- In each repeat, a task that takes under a second runs up to three times, so an input has 5 to 15 samples. Its speed is the median over repeats of their medians, and we report the geometric mean over inputs.
+- The output of every timed call is checked, and each decoder has to refuse a wrong checksum.
+- Decoders are timed on the streams of ten encoders and levels, which `codecs.js` lists.
+- Memory isn't measured.
 
-```rattle
-fn round_trip(data: &[u8], level: u8) -> Option<Vec<u8>>
-    ensures { result ≡ Some data.now }
-{
-    let mut stream = Vec::zeroed(compress_bound(data.len()));
-    let len = compress(data, level, &mut stream);
-    let mut back = Vec::zeroed(data.len());
-    let len = decompress(&stream[..len], &mut back).ok()?;
-    back.truncate(len);
-    Some(back)
-}
-```
+These differences are in favor of the other codecs.
 
-## Three Implementations
+- The libraries that `main.c` calls reuse their state, which is in huge pages. Our functions allocate theirs in each call.
+- `main.c` first calls a library on no data, so that it can examine the processor. That also loads some of its code. So fresh processes compare our set-up, and lean-zip's, with none. `rattle-assembly` examines nothing, and fails on the wrong processor.
+- Our builds have no profile, and only `rattle-assembly` is for a particular processor.
+- Our driver reads the clock with system calls, which adds the cost of one to each time. That matters only for the shortest inputs.
 
-Having defined the top-level theorem, we provide three implementations that all satisfy it, ordered below from the most direct to the most optimized. `compress` and `decompress` only handle the header and the checksum, so the implementations differ in `deflate` and `inflate`, whose contracts are defined once in [`common/specs/Claims.antt`](common/specs/Claims.antt).
+These are in ours.
 
-```antt
--- `stream` is a deflate stream for `content`, whatever follows it.
-abbrev pub Deflates : (content stream : List ℕ) → Type 0
-Deflates content stream = (rest : List ℕ) → inflate (stream ++ rest) ≡ some (content, rest)
+- We tuned our codec on an AMD Zen 5 processor, and on a mix of files like the held-out one. The other codecs' profiles see only the first MiB of each Silesia file.
+- lean-zip has to allocate each output, and `inflateSized` zeroes it. Its allocator is told to keep freed memory, and freeing isn't timed.
 
--- Stored blocks for n bytes take no more bytes than this.
-abbrev pub deflate_bound : ℕ → ℕ
-deflate_bound n = n + 5 * (n / 65535 + 1)
+## Data
 
--- The first n bytes of `out` are such a stream, which is no longer than stored blocks.
-abbrev pub Deflated : (content out : List ℕ) (n : ℕ) → Type 0
-Deflated content out n = Deflates content (take n out) × (n ≤ deflate_bound (length content))
+- **Held out:** 42 files from 36 public packages and data sets, cut at 32 MiB. Most are as published, some are unzipped or converted, and four join many files. `corpus.js` says how each is made. We didn't tune on them, though we timed most of them before the last changes to the codec and to this benchmark. One change came from those timings: our functions used to allocate their output, which made `decompress` slower than libdeflate. The mix of kinds is our choice, and copies an earlier set that we did tune on.
+- **Pieces** of 32 KiB and 4 KiB from those files.
+- **Silesia and Canterbury,** which we tuned on. lean-zip's own benchmark uses the same files.
 
--- An answer for the deflate stream at the start of `input`: the counts of bytes written and read.
-abbrev pub Inflates : (input out : List ℕ) → Result (ℕ × ℕ) Error → Type 0
-Inflates input out (Ok n) =
-    (inflate input ≡ some (take n.0 out, drop n.1 input)) × n.0 ≤ length out × n.1 ≤ length input
-Inflates input out (Err Error.Invalid) = inflate input ≡ none
-Inflates input out (Err Error.TooSmall) =
-    (all : List ℕ × List ℕ) → inflate input ≡ some all → length out < length all.0
-```
+## Results (preliminary)
 
-Each implementation declares these two functions with the same contracts.
+We ran this on two machines that other programs were using, on 12 cores of each.
 
-**1. lean-zip's algorithm.** [`variants/lean_zip`](variants/lean_zip/src/lib.rt) calls our Rattle version of lean-zip's [encoder](../../third_party/lean-zip/lean_deflate/src/lib.rt) ([proof](../../third_party/lean-zip/lean_deflate/proofs/Lib.antt)) and [decoder](../../third_party/lean-zip/lean_inflate/src/lib.rt) ([proof](../../third_party/lean-zip/lean_inflate/proofs/Blocks.antt)).
+- AMD EPYC 9R45 (Zen 5): four repeats, on one core for each L3 cache, with a load of 30 to 47 on 96 cores.
+- Intel Xeon 6975P-C: three repeats, with one L3 cache and two threads a core, and a load of 46 to 98 on 192 threads.
 
-```rattle
-pub fn deflate(data: &[u8], level: u8, out: &mut [u8]) -> usize
-    requires { deflate_bound (length data.now) ≤ length out.old }
-    ensures { Deflated data.now out.new result }
-{
-    lean_deflate::deflate(data, level, out)
-}
+Each cell has the speed of `rattle-lean-zip`, `rattle-faster` and `rattle-assembly`, as a multiple of the other codec's at the same level. It is for the raw format over `lean-zip-pgo`, and otherwise for the zlib format. Rows are for AMD and warm processes, unless they say otherwise.
 
-pub fn inflate(input: &[u8], out: &mut [u8]) -> Result<(usize, usize), Error>
-    ensures { Inflates input.now out.new result }
-{
-    lean_inflate::inflate(input, out)
-}
-```
+| | Level 6, over `lean-zip-pgo` | Decoding, over `lean-zip-pgo` | Level 6, over libdeflate | Decoding, over libdeflate | Level 1, over ISA-L |
+|---|---|---|---|---|---|
+| Held out | 2.80, 4.67, 5.76 | 2.51, 4.63, 4.63 | 1.02, 1.69, 2.10 | 0.85, 1.51, 1.56 | 0.60, 1.08, 1.26 |
+| Held out, fresh |  |  | 0.97, 1.55, 1.88 | 0.84, 1.28, 1.31 | 0.56, 0.98, 1.14 |
+| Silesia | 2.62, 4.44, 5.48 | 2.31, 4.48, 4.49 | 1.07, 1.80, 2.24 | 0.84, 1.59, 1.63 | 0.59, 1.12, 1.33 |
+| Canterbury | 3.14, 4.41, 5.17 | 3.10, 5.88, 5.88 | 0.90, 1.27, 1.48 | 0.86, 1.60, 1.63 | 0.57, 0.85, 1.00 |
+| Canterbury, fresh |  |  | 0.52, 0.80, 0.88 | 0.57, 0.91, 0.93 | 0.33, 0.59, 0.68 |
+| 32 KiB | 3.29, 4.41, 4.92 | 3.10, 5.32, 5.33 | 0.93, 1.23, 1.37 | 0.84, 1.42, 1.45 | 0.71, 0.95, 0.99 |
+| 32 KiB, fresh |  |  | 0.48, 0.62, 0.65 | 0.53, 0.76, 0.78 | 0.27, 0.37, 0.38 |
+| 4 KiB | 4.38, 6.04, 6.41 | 4.84, 6.54, 6.56 | 0.65, 0.90, 0.95 | 0.75, 1.01, 1.01 | 0.74, 1.17, 1.15 |
+| 4 KiB, fresh |  |  | 0.13, 0.21, 0.21 | 0.23, 0.35, 0.36 | 0.12, 0.30, 0.30 |
+| Intel: held out | 3.02, 4.69, 5.23 | 2.89, 5.16, 5.18 | 1.02, 1.58, 1.73 | 0.82, 1.41, 1.45 | 0.56, 0.98, 1.00 |
+| Intel: held out, fresh |  |  | 0.98, 1.46, 1.62 | 0.83, 1.25, 1.27 | 0.55, 0.93, 0.96 |
+| Intel: 32 KiB | 3.70, 4.40, 4.49 | 3.33, 5.57, 5.57 | 0.91, 1.11, 1.09 | 0.79, 1.29, 1.28 | 0.66, 0.81, 0.77 |
+| Intel: 4 KiB | 4.41, 5.94, 5.76 | 4.74, 6.64, 6.62 | 0.60, 0.82, 0.76 | 0.66, 0.92, 0.91 | 0.65, 1.00, 0.87 |
 
-**2. A faster algorithm.** [`variants/faster`](variants/faster/src/lib.rt) calls the faster [encoder](deflate/src/lib.rt) ([proof](deflate/proofs/Lib.antt)) and [decoder](inflate/src/lib.rt) ([proof](inflate/proofs/Blocks.antt)) that use a different algorithm than lean-zip, tuned mainly on lean-zip's benchmark set (Silesia and Canterbury).
-
-```rattle
-pub fn deflate(data: &[u8], level: u8, out: &mut [u8]) -> usize
-    requires { deflate_bound (length data.now) ≤ length out.old }
-    ensures { Deflated data.now out.new result }
-{
-    deflate::deflate(data, level, Kernels::None, out)
-}
-
-pub fn inflate(input: &[u8], out: &mut [u8]) -> Result<(usize, usize), Error>
-    ensures { Inflates input.now out.new result }
-{
-    inflate::inflate(input, out)
-}
-```
-
-**3. Inline assembly.** [`variants/assembly`](variants/assembly/src/lib.rt) calls the same two, but uses inline assembly for certain components of the implementation, which yields moderate speedup in some cases. Importantly, the inline x86 assembly is *still verified against the specification*!
-
-```rattle
-pub fn deflate(data: &[u8], level: u8, out: &mut [u8]) -> usize
-    requires { deflate_bound (length data.now) ≤ length out.old }
-    ensures { Deflated data.now out.new result }
-{
-    deflate::deflate(data, level, Kernels::Avx512, out)
-}
-
-pub fn inflate(input: &[u8], out: &mut [u8]) -> Result<(usize, usize), Error>
-    ensures { Inflates input.now out.new result }
-{
-    inflate::inflate(input, out)
-}
-```
-
-A caller only sees these contracts, so swapping implementations is a choice in [`BUILD.bazel`](BUILD.bazel), and no proof above them changes.
-
-## The Algorithms
-
-**Compression.** Most of a compressor is heuristics for finding repeated data, and these need no functional specification. The search can only emit output through [`Blocks`](blocks/src/lib.rt), whose contracts require each token to describe the next bytes of the input. A poor heuristic can then produce a larger stream, but never a wrong one.
-
-```rattle
-pub fn repeat(&mut self, distance: usize, len: usize)
-    requires room { 0 < self.old.room }
-    requires next { specs.IsMatch self.old.input self.old.at distance len }
-    ensures kept { specs.Keeps self.old self.new }
-    ensures moves { (self.new.at ≡ self.old.at + len) × (self.new.room + 1 ≡ self.old.room) }
-```
-
-lean-zip follows zlib at its middle levels: it [walks a chain](../../third_party/lean-zip/lean_matches/src/chains.rt) of earlier positions with the same hash, and [takes a match](../../third_party/lean-zip/lean_matches/src/lazy.rt) unless a better one starts just after it. From level 6 on, the faster algorithm instead works on 4 KiB of input at a time. It [links](deflate/src/links.rt) each position to an earlier candidate, and [`plan`](deflate/src/planned.rt) then walks backward, choosing at each position the step that makes the rest cheapest under [estimated prices](deflate/src/prices.rt). `plan` has no `ensures` clause at all. A final pass follows the plan and compares each match against the input, which is what the contract of `repeat` requires.
-
-```rattle
-'steps: while at < stop {
-    let step = steps[at - from];
-    let (len, distance) = ((step & 0x1ff) as usize, (step >> 16 & 0x7fff) as usize + 1);
-    if len >= 3 && distance <= at {
-        let len = checked(data, at, data.len() - at, distance, len);
-        if len >= 3 {
-            blocks.repeat(distance, len);
-            at += len;
-            continue;
-        }
-    }
-    blocks.literal(data[at]);
-    at += 1;
-}
-```
-
-**Decompression.** The reference decoder reads one symbol at a time. The faster decoder builds [tables](inflate/src/tables.rt) in which one entry can hold two literals or an entire match, and [its inner loop](inflate/src/symbols.rt) applies either kind without branching on which it is. Here nothing can be checked after the fact, so the proof is a simulation: [every entry](inflate/specs/Entries.antt) is shown to advance the reference decoder by the same bits and to produce the same bytes.
-
-## Inline Assembly
-
-The `assembly` variant adds six kernels written as [`asm fn`s](../../logic/assembly/README.md). It also restructures the search at levels 1, 2, 6 and 7 to suit them. Each kernel has a contract, machine code and a Rattle body, and both the machine code and the body are proven equal to [a twin](deflate/specs/Passes.antt). Callers only see the contract, so the theorems above cover the executable with the assembly linked in. The shortest kernel (abridged) hashes eight positions of the input per iteration, and its proof is in [`HashPass.antt`](deflate/proofs/HashPass.antt).
-
-```rattle
-asm fn hash_pass(data: &[u8], from: usize, key: u64, hashes: &mut [u64; STRETCH])
-    requires { from + types.STRETCH + 56 ≤ length data.now }
-    ensures { hashes.new ≡ specs.hash_pass data.now from key }
-    for "x86-64-v4+vbmi2+vnni+vpopcntdq" {
-        machine_code [
-            -- … setup …
-          label turn,
-            vpermb zmm0 zmm2 (indexed rdi rax 1 0),
-            vpmullq zmm0 zmm0 zmm3,
-            vpaddq zmm0 zmm0 zmm1,
-            vmovdqu64 (indexed r8 rax 8 0) zmm0,
-            vpaddq zmm1 zmm1 zmm4,
-            add rax (imm 8),
-            cmp rax (imm 1024),
-            jb turn,
-            vzeroupper,
-            ret
-        ]
-    }
-{
-    let mut i = 0;
-    'places: while i < STRETCH {
-        hashes[i] = hash(data, from + i, key);
-        i += 1;
-    }
-}
-```
-
-The kernels are in [`deflate/src/passes.rt`](deflate/src/passes.rt), [`deflate/src/wide_plan.rt`](deflate/src/wide_plan.rt), [`blocks/src/wide.rt`](blocks/src/wide.rt) and [`checksum/src/lib.rt`](../../third_party/adler2/checksum/src/lib.rt).
-
-## Performance (preliminary)
-
-Our evaluation follows lean-zip's: we run every compression level of each library, and plot compression speed against compressed size. We compare against lean-zip and six unverified libraries: zlib, zlib-ng, zlib-rs, miniz_oxide, libdeflate and Intel's ISA-L. As in lean-zip's benchmark, the graphs time raw deflate, since lean-zip's checksum is not tuned. We show lean-zip both as it ships and rebuilt with profile-guided optimization like the others (`lean-zip-pgo`). Unlike lean-zip's benchmark, no process sees the same file twice. The provided benchmarking scripts in [`benchmark`](benchmark/README.md) fetch the libraries and data and reproduce these results on an AMD EPYC 9R45 (Zen 5) processor. As stated above, these results are meant to demonstrate what is possible in Rattle, not to claim that this is the best zlib implementation. It was tuned on a single processor (AMD Zen 5), and lacks some features for a full zlib implementation (streaming and preset dictionaries).
-
-Since we tuned our faster implementations on lean-zip's benchmark set, we report results on a held-out set of 42 public files that we did not tune on. 
-
-![Compression on the held-out set](plots/compression.svg)
-
-![Decompression on the held-out set](plots/decompression.svg)
-
-## Connecting Rattle to AnTT
-
-As in the [compiler example](../exprc/README.md), contracts cannot yet call Rattle functions directly, so each function of the reference decoder has a *twin* in AnTT, such as this one in [`format/specs/Zlib.antt`](format/specs/Zlib.antt).
-
-```antt
-abbrev pub stream : ByteParser (List ℕ)
-stream = do
-  cmf ← next
-  flg ← next
-  require (is_header cmf flg)
-  out ← inflate
-  expect (trailer out)
-  pure out
-
-unfoldable pub decode : List ℕ → Option (List ℕ)
-decode = all_of stream
-```
-
-The twins do not need to be trusted. The contract of `decode` states that it returns `twin.decode`, so a twin that disagreed with the reference on any stream would fail to prove.
-
-## From Functions to Executables
-
-Finally, the command-line programs state their contracts over the system calls they make, and the Rattle compiler carries the contract of `main` down to the executable running on our x86 model. This is [`compress/src/main.rt`](compress/src/main.rt), where [`Compresses`](compress/specs/Lib.antt) is the contract of `compress` above. [`decompress/src/main.rt`](decompress/src/main.rt) is similar. It retries with a larger buffer until the data fits, and exits with status 2 on an invalid stream.
-
-```rattle
-fn main() -> u8
-    always io { Own (OnCourse specs.Compresses) io.log }
-    ensures io { Exits (λ input stream. (result ≡ 0) × specs.Compresses input stream) (all_calls io.log) result }
-{
-    let Some(input) = cli::read_input() else {
-        return cli::CALL_FAILED
-    };
-    cli::write_output(&encode(&input, level()))
-}
-```
-
-[`cli/specs/Filter.antt`](cli/specs/Filter.antt) defines both predicates. `OnCourse` holds at every point of an execution, even one that fails or aborts, and `Exits` holds when the program returns. We do not claim that the programs terminate, since a read or write may block forever.
-
-## What is Trusted
-
-To believe the theorem, a reader needs to read [`zip/src/lib.rt`](zip/src/lib.rt) and the reference decoder in [`format/src`](format/src/lib.rt). For the programs, they also need each `main`, [`compress/specs`](compress/specs/Lib.antt), [`Filter.antt`](cli/specs/Filter.antt) and the standard library's [`Io.antt`](../../library/std/specs/System/Io.antt). That the reference matches the format used in practice cannot be proven, so we [test it against zlib](tests/against_zlib.js) (this needs Bun and `libz.so.1`). It follows zlib where zlib differs from the RFCs, except that it refuses preset dictionaries and bytes after the stream.
-
-## Origin
-
-The specification of deflate, the decoder, the block writer, the checksum and many lemmas began from earlier crates of ours, and [`third_party`](../../third_party) keeps their notices. The search follows zlib, libdeflate and zstd in outline, and so does Adler-32's kernel. The checksum's was a port of the crate `adler2`. `third_party/lean-zip` follows the source of lean-zip (Apache 2.0), rewritten in Rattle. The other crates take only the outline of their theorems from it.
+- At level 1, ISA-L is as fast as our two faster variants or faster on Intel, on Canterbury, on 32 KiB pieces and on fresh pieces.
+- On fresh 4 KiB pieces, every codec but lean-zip is faster than all of ours.
+- Speeds moved by about 5% either way between repeats. Against an earlier run on AMD, the multiples on held-out files moved by under 4%.

@@ -1,160 +1,141 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The top bits of lanes of 16 bits, by way of a pack: saturation keeps each lane's sign.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lower_ops.specs.Lemmas.Wrap use to_z_cases
+-- Two lines of Mid on the words of one vector register as one instruction: a load of 16 bytes is
+-- two of 8, and a store of 16 bytes is two of 8.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.ids.types use Class
 from Rattle.machine.types use Width
-from Rattle.mid.types use LaneOp, VectorOp
-from Rattle.selected.specs.Lemmas.Compare use msb_no, msb_yes
-use Rattle.selected.specs.Lemmas.Lanes as Shared
-from Rattle.selected.specs.Lemmas.Lanes use upper
-from Rattle.x64.specs.Packed use packed_val
-from Rattle.x64.types use vector-PackedOp as PackedOp
-from Rattle.x64_select_theory.specs.Choices use choices
-from Rattle.x64_select_theory.specs.Lemmas.Rules.Lanes use word
-from Rattle.x64_theory.specs.Lemmas.Packed use packsswb_law
-from RattleDenotation.Vectors use bitmask
-from RattleIntegers.Integer use negsuc, pos
-from RattleLanguage.Proofs.Options use All
-from RattleLemmas.Digits use of_digits, to_digits
-from RattleLemmas.Lanes use Halves, join_lanes, lanes, saturate_signed, sign_mask
-from RattleLemmas.Proofs.Digits use bitmask-append
-from RattleLemmas.Proofs.Lanes.Halves use sign_mask_of_halves
-from RattleLemmas.Proofs.Lanes.Joining use length-lanes
-from RattleLemmas.Proofs.Tests use lt_of_Passes-ltb
-from RattleLemmas.Proofs.Widths use divides_vector as the-divides_vector
-from RattleLemmas.Widths use bits, sign_place, to_ℤ, w16, w8
-from RattleLemmas.Words use sign_bit, truncate
-from native.Bits use two-pow-pos
+from Rattle.mid.specs.Graph use Graph as MidGraph, Line
+use Rattle.mid.specs.Meaning as Mid
+from Rattle.mid.specs.Meaning use Effect, effect
+from Rattle.mid.types use Addr, Inst as MidInst, Operand, Reg-Type as Reg
+from Rattle.selected.specs.Lemmas.Kit use Keeps-here, stood
+from Rattle.selected.specs.Lemmas.Memory use
+    AddrNames, Load-Gives, address_same, guard_drop, load-some, load_gave, loaded_at, store_gave
+from Rattle.selected.specs.Lemmas.Neighbors use
+    Load-below, Next, Next-address, Store-below, load-two, store_two, write_two
+from Rattle.selected.specs.Lemmas.Pairs use free_mates, joined, without
+from Rattle.selected.specs.Lemmas.Registers use
+    Runs-none, held_High, held_Low, only_x_Keeps, put_only_x
+from Rattle.selected.specs.Selected use After, Joins, Live, Runs, Then
+from Rattle.wide_low.types use Inst
+from Rattle.wide_run.specs.Places use Places
+from Rattle.wide_run.specs.Run use load, perm_of, refill
+from Rattle.wide_x64_low.specs.Low use Graph
+use Rattle.x64.specs.State as X
+from Rattle.x64.types use Op-Type as Op
+from Rattle.x64_select_theory.specs.At use Choice
+from Rattle.x64_select_theory.specs.Lemmas.Addresses use AddrLive, spell, spell-address
+from Rattle.x64_select_theory.specs.Lemmas.At use vxmm
+from Rattle.x64_select_theory.specs.Lemmas.Rules.Copies use Chunk, load-Chunk, store_Chunk
+from RattleIntegers.Integer use pos, ◌+ℤ◌
+from RattleLemmas.Memory use allowed, can_write, store_bytes, update
+from RattleLemmas.Proofs.Memory use load_bytes-lt, store_bytes-lt, update_other, update_same
+from RattleLemmas.Tests use Passes
+from RattleLemmas.Widths use FitsSigned, w64
 from native.Bool use ltb
-from native.List use length, length-append, length-map
-from native.Nat use
-    add-mul-div_left, add-mul-mod_self_left, div-eq_of_lt, mod-eq_of_lt, mod-lt, zero-add
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-digits-number : (p : ℕ) (xs : List ℕ) (n : ℕ)
-    → 0 < p
-    → length xs ≡ n
-    → All (λ x. x < p) xs
-    → to_digits p n (of_digits p xs) ≡ xs
-digits-number p [] zero h e f = refl
-digits-number p [] (suc n) h e f = absurd (omega e)
-digits-number p (x ∷ xs) zero h e f = absurd (omega e)
-digits-number p (x ∷ xs) (suc n) h e f =
-    let m : (x + p * of_digits p xs) % p ≡ x = add-mul-mod_self_left x p _ ∙ mod-eq_of_lt f.0 in
-    let d : (x + p * of_digits p xs) / p ≡ of_digits p xs =
-      add-mul-div_left x _ h ∙ ap (λ (k : ℕ). k + of_digits p xs) (div-eq_of_lt f.0) ∙ zero-add _ in
-    rw (m, d, digits-number p xs n h (omega e) f.1)
+mod _ (π : ℕ → Places) (G : MidGraph) (L : Graph) (κ : Choice) where
+  -- ---- two loads of neighboring words into mates
+  pub load_pair : (past : List Line) (live after : Live) (dl dh : Reg) (a b : Addr)
+      → Next a b
+      → FitsSigned w64 a.disp
+      → FitsSigned w64 (a.disp +ℤ pos 8)
+      → dh.id ≡ dl.id + 1
+      → AddrLive κ live a L.outgoing
+      → ¬ (AddrNames b dl.id)
+      → κ.class dl.id ≡ Class.Low
+      → κ.class dh.id ≡ Class.High
+      → ((r : ℕ) → Passes (after r) → r ≢ dl.id → r ≢ dh.id → Passes (live r))
+      → Joins π G L κ past live
+          (MidInst.Load Width.W64 dl a)
+          (MidInst.Load Width.W64 dh b)
+          [ Inst.Op (Op.VecLoad (vxmm dl) (spell L.outgoing a)) ]
+          after
+  load_pair past live after dl dh a b next f g up h apart cl ch more =
+      joined π G L κ past live after _ _ (loaded_at Width.W64 a) (loaded_at Width.W64 b)
+        [ Inst.Op (Op.VecLoad (vxmm dl) (spell L.outgoing a)) ] dl.id dh.id
+        (Load-Gives Width.W64 dl a) (Load-Gives Width.W64 dh b) up more
+        λ area ρ m t first p st q q'.
+          let A = Mid.address area ρ a in
+          let x = loaded_at Width.W64 a area ρ m in
+          let ρ₁ = update ρ dl.id x in
+          let y = loaded_at Width.W64 b area ρ₁ m in
+          let low : load m 8 A ≡ some x = load_gave Width.W64 dl a area ρ m q in
+          let same : Mid.address area ρ₁ b ≡ A + 8 =
+            address_same b area ρ ρ₁
+              (λ r n. update_other ρ dl.id x r λ e. apart (subst (AddrNames b) e n))
+            ∙ Next-address area ρ a b next f g (Load-below area ρ m dl a _ q) in
+          let high : load m 8 (A + 8) ≡ some y =
+            subst (λ (z : ℕ). load m 8 z ≡ some y) same (load_gave Width.W64 dh b area ρ₁ m q') in
+          let v = x + 2 ^ 64 * y in
+          let fits : x < 2 ^ 64 = rw (← load-some m 8 A x low) (load_bytes-lt m.at st.bytes 8 A) in
+          let x₀ = vxmm dl in
+          load-Chunk (Chunk.vector x₀) (spell L.outgoing a) [] t m _ v
+            (rw (spell-address π G L κ a st h) (omega (Load-below area ρ₁ m dh b _ q', same)))
+            (rw (spell-address π G L κ a st h) (load-two m A x y low high)) st.bytes
+            (Runs-none _ _ _ (refl,
+              only_x_Keeps κ (without after dh.id) dl.id (32 + dl.id)
+                (free_mates κ after dl.id dh.id up) (put_only_x t x₀ v 0),
+              cl, ch, rw (update_same t.vec (32 + dl.id) v) omega,
+              rw (update_same t.vec (32 + dl.id) v) omega))
 
-digits-lt : (p n a : ℕ) → 0 < p → All (λ x. x < p) (to_digits p n a)
-digits-lt p zero a h = tt
-digits-lt p (suc n) a h = (mod-lt a h, digits-lt p n (a / p) h)
-
--- a lane's sign, through the pack
-pack-sign : (x : ℕ) → x < 2 ^ 16 → sign_bit w8 (truncate w8 (saturate_signed w8 x)) ≡ sign_bit w16 x
-pack-sign x f = by (to_z_cases w16 x)
-  where
-    by :
-        ((x < 2 ^ sign_place w16) × (to_ℤ w16 x ≡ pos x))
-          ⊎ ((2 ^ sign_place w16 ≤ x) × (to_ℤ w16 x ≡ negsuc (2 ^ bits w16 - suc x)))
-        → sign_bit w8 (truncate w8 (saturate_signed w8 x)) ≡ sign_bit w16 x
-    by (inl c) = rw (c.1, msb_no w16 x c.0) (low (ltb x 128) refl)
-      where
-        low : (b : Bool) → ltb x 128 ≡ b → sign_bit w8 (truncate w8 (cond b x 127)) ≡ false
-        low true e = msb_no w8 (truncate w8 x) (omega (lt_of_Passes-ltb x 128 (rw e tt)))
-        low false e = refl
-    by (inr c) = rw (c.1, msb_yes w16 x c.0) (high (ltb (2 ^ bits w16 - suc x) 128) refl)
-      where
-        high : (b : Bool)
-            → ltb (2 ^ bits w16 - suc x) 128 ≡ b
-            → sign_bit w8 (truncate w8 (cond b x 128)) ≡ true
-        high true e =
-            msb_yes w8 (truncate w8 x)
-              (omega (lt_of_Passes-ltb (2 ^ bits w16 - suc x) 128 (rw e tt), c.0, f))
-        high false e = refl
-
-signs-kept : (xs : List ℕ)
-    → All (λ x. x < 2 ^ 16) xs
-    → map (sign_bit w8) (map (truncate w8) (map (saturate_signed w8) xs)) ≡ map (sign_bit w16) xs
-signs-kept [] h = refl
-signs-kept (x ∷ xs) h =
-    ap₂ (λ (b : Bool) (r : List Bool). b ∷ r) (pack-sign x h.0) (signs-kept xs h.1)
-
-each-append : (p : ℕ) (xs ys : List ℕ)
-    → All (λ x. x < p) xs
-    → All (λ x. x < p) ys
-    → All (λ x. x < p) (xs ++ ys)
-each-append p [] ys h k = k
-each-append p (x ∷ xs) ys h k = (h.0, each-append p xs ys h.1 k)
-
-each-cut : (xs : List ℕ) → All (λ x. x < 2 ^ 8) (map (truncate w8) xs)
-each-cut [] = tt
-each-cut (x ∷ xs) = (omega, each-cut xs)
-
--- the top bits of two words of lanes of 16 bits are those of the pack of the two
-pub pack_tops : (a b : ℕ)
-    → sign_mask 16 w8 (packed_val PackedOp.Packsswb a b)
-      ≡ sign_mask 16 w16 a + 2 ^ 8 * sign_mask 16 w16 b
-unfolding lanes join_lanes
-pack_tops a b =
-    let A = lanes 16 w16 a in
-    let B = lanes 16 w16 b in
-    let all = map (saturate_signed w8) (A ++ B) in
-    let la : length A ≡ 8 = length-lanes 16 w16 a in
-    let lb : length B ≡ 8 = length-lanes 16 w16 b in
-    let size : length (map (truncate w8) all) ≡ 16 =
-      length-map all (truncate w8)
-      ∙ length-map (A ++ B) (saturate_signed w8)
-      ∙ length-append A B
-      ∙ omega (la, lb) in
-    let each : lanes 16 w8 (join_lanes w8 all) ≡ map (truncate w8) all =
-      digits-number (2 ^ 8) (map (truncate w8) all) 16 (two-pow-pos 8) size (each-cut all) in
-    let ok = signs-kept (A ++ B) (
-      each-append _ A B (digits-lt (2 ^ 16) 8 a (two-pow-pos 16))
-        (digits-lt (2 ^ 16) 8 b (two-pow-pos 16))) in
-    let count : length (map (sign_bit w16) A) ≡ 8 = length-map A (sign_bit w16) ∙ la in
-    let first : bitmask (map (sign_bit w8) (lanes 16 w8 (join_lanes w8 all)))
-        ≡ bitmask (map (sign_bit w8) (map (truncate w8) all)) =
-      ap (λ (l : List ℕ). bitmask (map (sign_bit w8) l)) each in
-    ap (sign_mask 16 w8) (packsswb_law a b)
-    ∙ first
-    ∙ ap bitmask (ok ∙ map-append (sign_bit w16) A B)
-    ∙ bitmask-append (map (sign_bit w16) A) (map (sign_bit w16) B)
-    ∙ ap (λ (k : ℕ). bitmask (map (sign_bit w16) A) + 2 ^ k * bitmask (map (sign_bit w16) B)) count
-
--- so are those of the whole of 256 bits that the two make up
-pub pack_whole : (x y : ℕ)
-    → x < 2 ^ 128
-    → y < 2 ^ 128
-    → sign_mask 16 w8 (packed_val PackedOp.Packsswb x y) ≡ sign_mask 32 w16 (x + 2 ^ 128 * y)
-pack_whole x y f g =
-    let v = x + 2 ^ 128 * y in
-    let low : v % 2 ^ 128 ≡ x = omega in
-    let top : v / 2 ^ 128 ≡ y = omega in
-    let high : v / 2 ^ 128 % 2 ^ 128 ≡ y = ap (λ (n : ℕ). n % 2 ^ 128) top ∙ mod-eq_of_lt g in
-    pack_tops x y
-    ∙ sym (sign_mask_of_halves 16 w16 v (the-divides_vector w16) ∙ rw (low, high) refl)
-
--- the top bits of the two words of X, by a pack with a register that holds 0
-pub pack_none : (X Y a b : ℕ)
-    → Halves X a b
-    → Halves Y 0 0
-    → Y < 2 ^ 128
-    → sign_mask 16 w8 (packed_val PackedOp.Packsswb X Y)
-      ≡ word (LaneOp.Vector VectorOp.Tops) Width.W16 a b
-unfolding lanes
-pack_none X Y a b h z f =
-    let none : Y ≡ 0 = omega (z.low, z.high) in
-    let empty : sign_mask 16 w16 0 ≡ 0 = refl in
-    let just : sign_mask 16 w16 X + 2 ^ 8 * sign_mask 16 w16 0 ≡ sign_mask 16 w16 X =
-      rw empty omega in
-    rw none (
-      pack_tops X 0
-      ∙ just
-      ∙ Shared.tops choices Width.W16 X
-      ∙ Shared.word_of_lem choices (LaneOp.Vector VectorOp.Tops) Width.W16 X (upper X) a b h.low
-          h.high)
+  -- ---- two stores of mates to neighboring words. d is a register that is not live after.
+  pub store_pair : (past : List Line) (live after : Live) (d : ℕ) (lo hi : Reg) (a b : Addr)
+      → Next a b
+      → FitsSigned w64 a.disp
+      → FitsSigned w64 (a.disp +ℤ pos 8)
+      → hi.id ≡ lo.id + 1
+      → AddrLive κ live a L.outgoing
+      → κ.class lo.id ≡ Class.Low
+      → κ.class hi.id ≡ Class.High
+      → Passes (live lo.id)
+      → Passes (live hi.id)
+      → ¬ (Passes (after d))
+      → ((r : ℕ) → Passes (after r) → Passes (live r))
+      → Joins π G L κ past live
+          (MidInst.Store Width.W64 a (Operand.Reg lo))
+          (MidInst.Store Width.W64 b (Operand.Reg hi))
+          [ Inst.Op (Op.VecStore (spell L.outgoing a) (vxmm lo)) ]
+          after
+  unfolding effect
+  store_pair past live after d lo hi a b next f g up h cl ch ll lh dead more area ρ m t first p st x
+        q =
+      let A = Mid.address area ρ a in
+      let B = Mid.address area ρ b in
+      let below = Store-below area ρ m a (Operand.Reg lo) x q in
+      let here : B ≡ A + 8 = Next-address area ρ a b next f g below in
+      let s₁ = store_gave m 8 A (ρ lo.id) x (guard_drop (ltb (A + 8) (2 ^ 64)) A _ x q) in
+      let m₁ = refill m (store_bytes m.at 8 A (ρ lo.id)) m.world in
+      let v = t.vec (32 + lo.id) in
+      let v_low : v % 2 ^ 64 ≡ ρ lo.id = held_Low π G L κ lo st ll cl in
+      let down : hi.id - 1 ≡ lo.id = omega in
+      let v_high : v / 2 ^ 64 ≡ ρ hi.id = rw down at (held_High π G L κ hi st lh ch (rw down cl)) in
+      let code = [ Inst.Op (Op.VecStore (spell L.outgoing a) (vxmm lo)) ] in
+      let at = X.address t.gpr (spell L.outgoing a) in
+      let at_is : at ≡ A = spell-address π G L κ a st h in
+      subst
+        (λ (z : Effect). Then ρ m z λ ρ₁ m₂.
+          (e' : Effect)
+          → effect area ρ₁ m₂ (MidInst.Store Width.W64 b (Operand.Reg hi)) ≡ some e'
+          → Runs code t m (After π G L κ after ρ₁ area m₂ e' first))
+        (sym s₁.1)
+        λ y q'.
+          let s₂ = store_gave m₁ 8 B (ρ hi.id) y (guard_drop (ltb (B + 8) (2 ^ 64)) B _ y q') in
+          let m₂ = refill m₁ (store_bytes m₁.at 8 B (ρ hi.id)) m₁.world in
+          let allow : Passes (allowed can_write (perm_of m) 16 at) =
+            rw at_is (write_two m A s₁.0 (rw here at s₂.0)) in
+          let bytes_same : store_bytes m.at 16 at v
+              ≡ store_bytes (store_bytes m.at 8 A (ρ lo.id)) 8 B (ρ hi.id) =
+            rw (at_is, here, ← v_low, ← v_high) (sym (store_two m.at A v)) in
+          subst (λ (z : Effect). Runs code t m (After π G L κ after ρ area m₁ z first)) (sym s₂.1)
+            (store_Chunk (Chunk.vector (vxmm lo)) (spell L.outgoing a) [] t m _
+              (rw at_is (omega (Store-below area ρ m₁ b (Operand.Reg hi) y q', here))) allow
+              (Runs-none _ _ _ (ap (λ (z : ℕ → ℕ). refill m z m.world) bytes_same,
+                stood π G L κ d st st.fit (store_bytes-lt m.at 16 at v st.bytes)
+                  (Keeps-here κ after d t) dead more)))

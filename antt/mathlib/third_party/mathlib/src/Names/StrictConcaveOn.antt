@@ -1,28 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `StrictConcaveOn`.
+-- What the library has under `StrictConvex`.
 
-pub from mathlib.Analysis.Convex.Deriv.StrictConcaveOn use
-    StrictAntiOn-deriv, StrictAntiOn-deriv_within, deriv-lt-slope, deriv_within-lt-slope,
-    left_deriv-lt-slope, lt-slope_of_HasDerivAt, lt-slope_of_HasDerivWithinAt,
-    lt-slope_of_HasDerivWithinAt-Iio, of_deriv2-neg, of_deriv2-neg', slope-lt-deriv,
-    slope-lt-deriv_within, slope-lt-right_deriv, slope-lt_of_HasDerivAt,
-    slope-lt_of_HasDerivWithinAt, slope-lt_of_HasDerivWithinAt-Ioi, univ_of_deriv2-neg
-pub from mathlib.Analysis.Convex.Function use StrictConcaveOn
-pub from mathlib.Analysis.Convex.Function.StrictConcaveOn use
-    Convex-gt, add, add-ConcaveOn, add-const, comp, comp-ConcaveOn, comp-ConvexOn,
-    comp-StrictConvexOn, concave_on, congr, dual, eq_of_IsMaxOn, fold, iff_div, inf,
-    lt_on_open_segment, lt_on_open_segment', neg, sub, sub-ConvexOn, subset, translate_left,
-    translate_right, «unfold»
-pub from mathlib.Analysis.Convex.Integral.StrictConcaveOn use ae-eq-const-or-lt-map-average
-pub from mathlib.Analysis.Convex.Jensen.StrictConcaveOn use
-    eq_of_map-sum-eq, lt-map-sum, lt-map-sum_iff_of_nonneg, lt-map-sum_iff_of_nonneg',
-    lt-map-sum_iff_of_pos, lt-map-sum_iff_of_pos', map-sum-eq_iff, map-sum-eq_iff',
-    map-sum-eq_iff_of_nonneg, map-sum-eq_iff_of_pos
-pub from mathlib.Analysis.Convex.Slope.StrictConcaveOn use
-    iff_slope-StrictAnti_adjacent, of_slope-StrictAnti_adjacent, secant_StrictMono,
-    slope_anti_adjacent
-pub from mathlib.Analysis.Convex.SpecificFunctions.Basic.StrictConcaveOn use log-Iio, log-Ioi
-pub from mathlib.Analysis.Convex.SpecificFunctions.Deriv.StrictConcaveOn use
-    cos-Icc, sin-Icc, sqrt-mul-log-Ioi
+pub from mathlib.Analysis.Convex.Integral.StrictConvex use ae-eq-const-or-average-mem-interior
+pub from mathlib.Analysis.Convex.LinearIsometry.StrictConvex use LinearIsometry-preimage
+pub from mathlib.Analysis.Convex.Strict use StrictConvex
+pub from mathlib.Analysis.Convex.Strict.Extreme.StrictConvex use
+    extreme_points-eq-sdiff-interior, sdiff-interior-subset-extreme_points
+pub from mathlib.Analysis.Convex.Strict.StrictConvex use
+    IsLinear-image, IsLinear-preimage, add, add-smul-mem, add-smul-sub-mem, add_left, add_right,
+    affine-image, affine-preimage, affinity, convex, empty, eq, eq_of_open_segment-subset-frontier,
+    fold, icc, ici, ico, iff_Convex, iff_OrdConnected, iff_div, iff_open_segment-subset, iic, iio,
+    inter, ioc, ioi, ioo, linear_image, linear_preimage, mem-smul_of_zero-mem, neg,
+    open_segment-subset, ord_connected, preimage-add_left, preimage-add_right, preimage-smul,
+    singleton, smul, smul-mem_of_zero-mem, sub, u_icc, u_ioc, «unfold», univ, vadd
+pub from mathlib.Analysis.Convex.StrictCombination.StrictConvex use
+    center_mass-mem-interior, sum-mem-interior
+pub from mathlib.Analysis.Convex.StrictConvexSpace.StrictConvex use closed_ball
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Analysis.Convex.Strict.StrictConvex.iff_Convex)

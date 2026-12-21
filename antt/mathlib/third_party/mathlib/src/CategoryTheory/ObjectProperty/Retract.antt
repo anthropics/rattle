@@ -1,71 +1,85 @@
--- Copyright (c) 2025 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Properties of objects which are stable under retracts
+-- # Properties of objects on categories equipped with shift
 --
--- Given a category `C` and `P : ObjectProperty C` (i.e. `P : C → Ω`),
--- this file introduces the class `ObjectProperty.IsStableUnderRetracts P`.
+-- Given a predicate `P : ObjectProperty C` on objects of a category equipped with a shift
+-- by `A`, we define shifted properties of objects `ObjectProperty.shift P a` for all `a : A`.
+-- We also introduce a class `ObjectProperty.IsStableUnderShift P A` to say that `P X`
+-- implies P (X⟦a⟧) for all `a : A`.
 
+from mathlib.Algebra.Group.Defs use
+    AddGroup, AddGroup-to_subtraction_monoid, add-neg_cancel, add-neg_cancel_left
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg
+from mathlib.Algebra.Group.Monoid use AddMonoid, AddZero-to_add, AddZero-to_zero
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
 from mathlib.Base.Steps use in_all₂
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Quiver-Hom-small
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    BinaryBicone, HasBinaryBiproduct, ◌⊞⟨◌⟩◌
-use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBicone
-use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.BinaryBiproduct
-from mathlib.CategoryTheory.Limits.Shapes.Biproducts use
-    Bicone, HasBiproduct, biproduct-bicone, ⨁ᶜ⟨◌⟩
-use mathlib.CategoryTheory.Limits.Shapes.Biproducts.Bicone
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, IsZero-encodes
 from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.CategoryTheory.ObjectProperty.Small use ObjectProperty-small
-from mathlib.CategoryTheory.Retract use Retract
-use mathlib.CategoryTheory.Retract.Retract
-use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Logic.Small.Basic use small_subtype
-from mathlib.Logic.Small.Defs use Small-encodes, small_sigma
+from mathlib.CategoryTheory.ObjectProperty.CompleteLattice use
+    ObjectProperty-is_closed_under_isomorphisms_bot,
+    ObjectProperty-is_closed_under_isomorphisms_i_sup,
+    ObjectProperty-is_closed_under_isomorphisms_top
+from mathlib.CategoryTheory.Shift.Basic use
+    HasShift, shift_functor, shift_functor_add, shift_functor_add', shift_functor_zero,
+    shift_shift_neg, ◌⇧⟨◌⟩◌
+use mathlib.CategoryTheory.Shift.CommShift.NatTrans
+from mathlib.Instances.Parts.Algebra use add_groups, basics
 from mathlib.Order.BooleanAlgebra.Defs use
     BooleanAlgebra-to_bot, BooleanAlgebra-to_top, Prop-boolean_algebra
 from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Nonempty, Nonemptyᵖ, Subtype, by_prf, dec, enc, in_all, in_eq, in_ex,
-    in_refl, in_true, nonempty_elim, obtain, obtain₂, out_eq, out_ex, Ω, ∃ᵖ, ∃₂, ∃₂ᵖ, ◌↔◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟪◌⟫
+    Coded, El, Enc, Mere, Nonempty, by_prf, dec, enc, fun_ext, in_all, in_all₄, in_and, in_eq,
+    in_ex, in_true, nonempty_elim, obtain, obtain₂, out_all, out_and, out_ex, out_false, propext,
+    subst, Ω, ∀ᵖ, ∃_congr, ∃₃, ∃₃ᵖ, ⊤ᵖ, 𝟘, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌,
+    ⟪◌⟫
 from mathlib.Prelude.Basic use
-    PartialOrder-to_preorder, Pi-has_bot, Pi-has_top, Pi-partial_order, Pi-preorder,
-    Prop-partial_order, Sigma, le_antisymm, le_refl, le_trans, ⊤, ⊥ₒ
+    CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Lattice-to_semilattice_inf,
+    Lattice-to_semilattice_sup, PartialOrder-to_preorder, Pi-complete_lattice, Pi-has_bot,
+    Pi-has_top, Pi-partial_order, Pi-preorder, Pi-sup_set, Prop-complete_lattice,
+    Prop-partial_order, SemilatticeInf-to_min, SemilatticeSup-to_max, le-i_sup, le_antisymm,
+    le_refl, le_trans, ⊤, ⊥ₒ, ⨆◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, HasZeroMorphisms, Quiver-Hom-coded, ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌≫◌,
-    ◌⟶⟨◌⟩◌
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use retract, zero
+    Category, Category-to_category_struct, FullSubcategoryᶜ, Functor-category, Iso-coded,
+    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
+    ObjectProperty-faithful_ι, ObjectProperty-full_ι, ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌⋙◌, ◌⥤◌
+use std.Logic.Iff
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use CommShift, comm_shift_iso
+
+  pub mod CommShift where
+    pub from mathlib.CategoryTheory.Shift.CommShift.Functor.CommShift use
+        comp, of_comp, of_comp_compatibility, of_has_shift_of_fully_faithful
+
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Shift.Basic.Functor.FullyFaithful use has_shift
+
 mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use symm
-  pub from mathlib.CategoryTheory.Retract.Iso use retract
+  pub from mathlib.CategoryTheory.Iso.Iso use symm, trans
+  pub from mathlib.CategoryTheory.NatIso.Iso use app
+
 mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
   pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use
-      Nonempty, of_obj, of_obj-mk, prop_arbitrary
+  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use Nonempty
   pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      IsClosedUnderIsomorphisms, le-iso_closure
-  pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty use ContainsZero
-  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty use EssentiallySmall, small
+      IsClosedUnderIsomorphisms, prop_iff_of_iso, prop_of_iso
+  pub from mathlib.CategoryTheory.ObjectProperty.CompleteLattice.ObjectProperty use
+      prop_i_sup_iff, prop_sup_iff
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+      FullSubcategory, fully_faithful_ι, lift, lift_comp_ι_iso, ι
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use inverse_image
   unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
       iso_closure
-
-  pub mod ContainsZero where
-    pub from mathlib.CategoryTheory.ObjectProperty.ContainsZero.ObjectProperty.ContainsZero use
-        intro
-
-  pub mod EssentiallySmall where
-    pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.EssentiallySmall use
-        exists_Small-le, mk
 
   pub mod IsClosedUnderIsomorphisms where
     pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
@@ -75,242 +89,460 @@ pub mod ObjectProperty where
     pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.Nonempty use mono
 
 mod Root where
-  pub from mathlib.Prelude.Base use Nonempty, mere
-
-  pub mod Nonempty where
-    pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Prelude.Base use mere
 
 pub mod ObjectProperty where
-  -- A predicate `C → Ω` on the objects of a category is stable under retracts
-  -- if whenever `P Y`, then all the objects `X` that are retracts of `Y` also satisfy `P X`.
-  pub record IsStableUnderRetracts {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
-      (P : ObjectProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
-    pub of_retract' : (X Y : C) → Retract 𝒞 X Y → El (P Y) → El (P X)
-
-  abbrev pub IsStableUnderRetractsᵖ {ℓ κ} :
-      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → Ω
-  IsStableUnderRetractsᵖ 𝒞 P = ⟪ IsStableUnderRetracts 𝒞 P ⟫
-
-  pub mod IsStableUnderRetracts where
-    instance abbrev pub encodes {ℓ κ} :
-        {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
-        → Enc (IsStableUnderRetracts 𝒞 P)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
-        → Mere (IsStableUnderRetracts 𝒞 P)
-    mere = Root.mere λ x _ _. x
-
-    pub mk {ℓ κ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-        (of_retract : (X Y : C) → Retract 𝒞 X Y → El (P Y) → El (P X))
-        → IsStableUnderRetracts 𝒞 P
-    mk of_retract = record { of_retract' = of_retract }
-
-    pub of_Retract {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-        ⦃i : IsStableUnderRetracts 𝒞 P⦄ {X Y : C} (x : Retract 𝒞 X Y)
-        → El (P Y)
-        → El (P X)
-    of_Retract ⦃i⦄ {X} {Y} x h = i.of_retract' X Y x h
-
-  from IsStableUnderRetracts use
-      encodes as IsStableUnderRetracts-encodes, mere as IsStableUnderRetracts-mere
-
-  pub prop_of_Retract {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-      ⦃surP : IsStableUnderRetracts 𝒞 P⦄ {X Y : C} (h : Retract 𝒞 X Y) (hY : El (P Y))
-      → El (P X)
-  prop_of_Retract P h hY = IsStableUnderRetracts.of_Retract {P = P} h hY
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    instance pub is_stable_under_retracts_bot : IsStableUnderRetracts 𝒞 ⊥ₒ
-    is_stable_under_retracts_bot = IsStableUnderRetracts.mk λ _ _ _ h. h
-
-    instance pub is_stable_under_retracts_top : IsStableUnderRetracts 𝒞 ⊤
-    is_stable_under_retracts_top = record { of_retract' = λ X Y r h. in_true }
-
-  pub mod IsStableUnderRetracts where
-    instance pub is_closed_under_isomorphisms {ℓ κ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-        ⦃surP : IsStableUnderRetracts 𝒞 P⦄
-        → IsClosedUnderIsomorphisms 𝒞 P
-    is_closed_under_isomorphisms P ⦃surP⦄ =
-        IsClosedUnderIsomorphisms.mk λ X Y i. surP.of_retract' Y X (Iso.retract (Iso.symm i))
-
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance pub contains_zero :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zoC : HasZeroObject 𝒞⦄ ⦃surP : IsStableUnderRetracts 𝒞 P⦄
-          ⦃neP : Nonempty (𝒞 ˢᵗ) P⦄
-          → ContainsZero 𝒞 P
-      contains_zero P = ContainsZero.intro (
-          ∣ (_, (IsZero.zero C,
-            of_Retract {P = P} (IsZero.retract _ (IsZero.zero C)) (prop_arbitrary {ℓ, κ} P))) ∣₁)
-
-      mod _ (P : ObjectProperty (𝒞 ˢᵗ)) ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-        mod _ ⦃surP : IsStableUnderRetracts 𝒞 P⦄ {X Y : C} where
-          pub of_BinaryBicone_left : (c : BinaryBicone 𝒞 X Y) (h : El (P c.pt)) → El (P X)
-          of_BinaryBicone_left c h = of_Retract {P = P} (BinaryBicone.retract_left c) h
-
-          pub of_BinaryBicone_right : (c : BinaryBicone 𝒞 X Y) (h : El (P c.pt)) → El (P Y)
-          of_BinaryBicone_right c h = of_Retract {P = P} (BinaryBicone.retract_right c) h
-
-          pub of_biprod_left :
-              ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄ (h : El (P (X ⊞⟨ 𝒞 ⟩ Y))) → El (P X)
-          of_biprod_left h = of_BinaryBicone_left (BinaryBiproduct.bicone 𝒞 X Y) h
-
-          pub of_biprod_right :
-              ⦃bbXY : HasBinaryBiproduct 𝒞 X Y⦄ (h : El (P (X ⊞⟨ 𝒞 ⟩ Y))) → El (P Y)
-          of_biprod_right h = of_BinaryBicone_right (BinaryBiproduct.bicone 𝒞 X Y) h
-
-        mod _ {μ} {J : Type μ} ⦃cJ : Coded J⦄ ⦃surP : IsStableUnderRetracts 𝒞 P⦄ (F : J → C) where
-          pub of_Bicone : (c : Bicone 𝒞 F) (h : El (P c.pt)) (j : J) → El (P (F j))
-          of_Bicone c h j = of_Retract {P = P} (Bicone.retract c j) h
-
-          pub of_biproduct :
-              ⦃bipF : HasBiproduct 𝒞 F⦄ (h : El (P (⨁ᶜ⟨ 𝒞 ⟩ F))) (j : J) → El (P (F j))
-          of_biproduct h j = of_Bicone (biproduct-bicone 𝒞 F) h j
-
-  from IsStableUnderRetracts use
-      is_closed_under_isomorphisms as IsStableUnderRetracts-is_closed_under_isomorphisms,
-      contains_zero as IsStableUnderRetracts-contains_zero
-
-  -- The closure by retracts of a predicate on objects in a category.
-  unfoldable pub retract_closure {ℓ κ} :
-      {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) → ObjectProperty (𝒞 ˢᵗ)
-  retract_closure {C} 𝒞 P X = ∃₂ᵖ λ (Y : C) (_ : El (P Y)). Nonemptyᵖ (Retract 𝒞 X Y)
+  -- Given a predicate `P : C → Ω` on objects of a category equipped with a shift by `A`,
+  -- this is the predicate which is satisfied by `X` if P (X⟦a⟧).
+  unfoldable pub shift {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ}
+      ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+      → A
+      → ObjectProperty (𝒞 ˢᵗ)
+  shift 𝒞 P ⦃shiftCA⦄ a X = P (X ⇧⟨ shiftCA ⟩ a)
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub prop_retract_closure_iff : (P : ObjectProperty (𝒞 ˢᵗ)) (X : C)
-        → El (retract_closure 𝒞 P X) ↔ ∃₂ λ (Y : C) (_ : El (P Y)). Root.Nonempty (Retract 𝒞 X Y)
-    unfolding retract_closure
-    prop_retract_closure_iff P X = (dec, enc)
+    pub prop_shift_iff {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a : A) (X : C)
+        → El (shift 𝒞 P a X) ↔ El (P (X ⇧⟨ shiftCA ⟩ a))
+    unfolding shift
+    prop_shift_iff P a X = Iff.rfl
 
-    pub prop_retract_closure :
-        {P : ObjectProperty (𝒞 ˢᵗ)} {X Y : C} (h : El (P Y)) (r : Retract 𝒞 X Y)
-        → El (retract_closure 𝒞 P X)
-    unfolding retract_closure
-    prop_retract_closure {Y} h r = in_ex Y (in_ex h (mathlib.Base.Primitives.Nonempty.intro r))
+    instance pub is_closed_under_isomorphisms_shift {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a : A) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
+        → IsClosedUnderIsomorphisms 𝒞 (shift 𝒞 P a)
+    unfolding shift
+    is_closed_under_isomorphisms_shift P a =
+        IsClosedUnderIsomorphisms.mk λ X Y e. prop_of_iso P (Functor.map_iso (shift_functor 𝒞 a) e)
 
-    pub le-retract_closure : (P : ObjectProperty (𝒞 ˢᵗ)) → P ≤ retract_closure 𝒞 P
-    unfolding retract_closure ◌≤ᵖ◌
-    le-retract_closure P =
-        in_all₂
-          λ X hX. in_ex X (in_ex hX (mathlib.Base.Primitives.Nonempty.intro (Retract.refl 𝒞 X)))
+    pub shift-zero {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) (A : Type μ) ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
+        → shift 𝒞 P {A = A} 𝟘 ≡ P
+    unfolding shift
+    shift-zero P A ⦃cuiP⦄ =
+        fun_ext λ X. propext (prop_iff_of_iso P ⦃cuiP = cuiP⦄ (Iso.app (shift_functor_zero A 𝒞) X))
 
-    instance pub nonempty_retract_closure : (P : ObjectProperty (𝒞 ˢᵗ)) ⦃neP : Nonempty (𝒞 ˢᵗ) P⦄
-        → Nonempty (𝒞 ˢᵗ) (retract_closure 𝒞 P)
-    nonempty_retract_closure P = search (le-retract_closure, Nonempty.mono)
+    pub shift-shift {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a b c : A) (h : a + b ≡ c) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
+        → shift 𝒞 (shift 𝒞 P b) a ≡ shift 𝒞 P c
+    unfolding shift
+    shift-shift P a b c h ⦃cuiP⦄ = fun_ext λ X. propext (
+        prop_iff_of_iso P ⦃cuiP = cuiP⦄
+          (Iso.app (Iso.symm (shift_functor_add' 𝒞 a b c (in_eq h))) X))
 
-    pub monotone_retract_closure :
-        {P Q : ObjectProperty (𝒞 ˢᵗ)} (h : P ≤ Q) → retract_closure 𝒞 P ≤ retract_closure 𝒞 Q
-    unfolding retract_closure ◌≤ᵖ◌
-    monotone_retract_closure {P} {Q} h = in_all λ X. enc (go X)
-      where
-        go : (X : C) → El (retract_closure 𝒞 P X) → El (retract_closure 𝒞 Q X)
-        go X hx =
-            obtain (out_ex hx) λ Y hY. obtain (out_ex hY) λ hp e. in_ex Y (in_ex (h ⬝ Y ⬝ hp) e)
+    pub shift-sup {μ} :
+        (P Q : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a : A)
+        → shift 𝒞 (P ⊔ Q) a ≡ shift 𝒞 P a ⊔ shift 𝒞 Q a
+    shift-sup P Q a = fun_ext λ X. propext (
+        Iff.trans (prop_shift_iff (P ⊔ Q) a X) (
+          Iff.trans (prop_sup_iff ⦃𝒞 = 𝒞⦄ P Q _) (
+            Iff.symm (
+              Iff.trans (prop_sup_iff ⦃𝒞 = 𝒞⦄ (shift 𝒞 P a) (shift 𝒞 Q a) X)
+                (Iff.or (prop_shift_iff P a X) (prop_shift_iff Q a X))))))
 
-    pub retract_closure-eq_self :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃surP : IsStableUnderRetracts 𝒞 P⦄ → retract_closure 𝒞 P ≡ P
-    unfolding retract_closure ◌≤ᵖ◌
-    retract_closure-eq_self P = le_antisymm (in_all λ X. enc (go X)) (le-retract_closure P)
-      where
-        go : (X : C) → El (retract_closure 𝒞 P X) → El (P X)
-        go X hx = obtain (out_ex hx) λ Y hY.
-            obtain (out_ex hY)
-              λ hp e. mathlib.Base.Exact.Aliases.Nonempty.cases_on e λ r. prop_of_Retract P r hp
+    pub shift-i_sup {μ ν} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ {ι : Type ν}
+        ⦃cι : Coded ι⦄ (P : ι → ObjectProperty (𝒞 ˢᵗ)) (a : A)
+        → shift 𝒞 (⨆ P) a ≡ ⨆ λ (i : ι). shift 𝒞 (P i) a
+    shift-i_sup P a = fun_ext λ X. propext (
+        Iff.trans (prop_shift_iff _ a X) (
+          Iff.trans (prop_i_sup_iff ⦃𝒞 = 𝒞⦄ P _) (
+            Iff.symm
+              (Iff.trans (prop_i_sup_iff ⦃𝒞 = 𝒞⦄ _ X) (∃_congr λ i. prop_shift_iff (P i) a X)))))
 
-    pub retract_closure-bot : retract_closure 𝒞 ⊥ₒ ≡ ⊥ₒ
-    retract_closure-bot = retract_closure-eq_self _
+  -- `P : ObjectProperty C` is stable under the shift by `a : A` if
+  -- `P X` implies P X⟦a⟧.
+  pub record IsStableUnderShiftBy {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+      (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+      ⦃shiftCA : HasShift A 𝒞⦄ (a : A) : Type 0 where
+    pub le_shift' : P ≤ shift 𝒞 P a
 
-    pub retract_closure-top : retract_closure 𝒞 ⊤ ≡ ⊤
-    retract_closure-top = retract_closure-eq_self _
+  abbrev pub IsStableUnderShiftByᵖ {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ}
+      ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+      → A
+      → Ω
+  IsStableUnderShiftByᵖ 𝒞 P a = ⟪ IsStableUnderShiftBy 𝒞 P a ⟫
 
-    pub retract_closure-le_iff : (P Q : ObjectProperty (𝒞 ˢᵗ)) ⦃surQ : IsStableUnderRetracts 𝒞 Q⦄
-        → retract_closure 𝒞 P ≤ Q ↔ P ≤ Q
-    retract_closure-le_iff P Q = (le_trans (le-retract_closure P),
-        λ h. le_trans (monotone_retract_closure h) (rw (retract_closure-eq_self Q) (le_refl Q)))
+  pub mod IsStableUnderShiftBy where
+    instance abbrev pub encodes {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} {A : Type μ}
+        ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ {a : A}
+        → Enc (IsStableUnderShiftBy 𝒞 P a)
+    encodes = by_prf λ x _ _. x
 
-    pub retract_closure-iso_closure :
-        (P : ObjectProperty (𝒞 ˢᵗ)) → retract_closure 𝒞 (iso_closure 𝒞 P) ≡ retract_closure 𝒞 P
-    unfolding retract_closure iso_closure ◌≤ᵖ◌
-    retract_closure-iso_closure P =
+    instance pub mere {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} {A : Type μ}
+        ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ {a : A}
+        → Mere (IsStableUnderShiftBy 𝒞 P a)
+    mere = Root.mere λ x _ _. x
+
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {A : Type μ} ⦃cA : Coded A⦄
+        ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ {P : ObjectProperty (𝒞 ˢᵗ)} {a : A} where
+      pub mk : (le_shift : P ≤ shift 𝒞 P a) → IsStableUnderShiftBy 𝒞 P a
+      mk le_shift = record { le_shift' = le_shift }
+
+      pub le-shift : ⦃i : IsStableUnderShiftBy 𝒞 P a⦄ → P ≤ shift 𝒞 P a
+      le-shift ⦃i⦄ = i.le_shift'
+
+  from IsStableUnderShiftBy use
+      encodes as IsStableUnderShiftBy-encodes, mere as IsStableUnderShiftBy-mere
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub le-shift {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a : A) ⦃susbPa : IsStableUnderShiftBy 𝒞 P a⦄
+        → P ≤ shift 𝒞 P a
+    le-shift P a = IsStableUnderShiftBy.le-shift
+
+    instance pub nonempty_shift {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a : A) ⦃susbPa : IsStableUnderShiftBy 𝒞 P a⦄
+        ⦃neP : Nonempty (𝒞 ˢᵗ) P⦄
+        → Nonempty (𝒞 ˢᵗ) (shift 𝒞 P a)
+    nonempty_shift P a = search (le-shift, Nonempty.mono)
+
+    instance pub is_stable_under_shift_by_bot {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ (a : A)
+        → IsStableUnderShiftBy 𝒞 ⊥ₒ a
+    unfolding ◌≤ᵖ◌
+    is_stable_under_shift_by_bot a = IsStableUnderShiftBy.mk (in_all₂ λ X h. absurd (out_false h))
+
+    instance pub is_stable_under_shift_by_top {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ (a : A)
+        → IsStableUnderShiftBy 𝒞 ⊤ a
+    unfolding shift ∀ᵖ ⊤ᵖ ◌≤ᵖ◌
+    is_stable_under_shift_by_top a = IsStableUnderShiftBy.mk (in_all₂ λ _ _. in_true)
+
+    instance pub is_stable_under_shift_by_iso_closure {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a : A) ⦃susbPa : IsStableUnderShiftBy 𝒞 P a⦄
+        → IsStableUnderShiftBy 𝒞 (iso_closure 𝒞 P) a
+    unfolding shift iso_closure ◌≤ᵖ◌
+    is_stable_under_shift_by_iso_closure P ⦃shiftCA⦄ a = IsStableUnderShiftBy.mk (
+        in_all₂ λ X a'.
+          obtain₂ {P = λ Y _. mathlib.Prelude.Base.Nonempty (X ≅⟨ 𝒞 ⟩ Y)} (dec a') λ Y hY h.
+            nonempty_elim h λ e. in_ex (Y ⇧⟨ shiftCA ⟩ a) (
+              in_ex (le-shift P a ⬝ Y ⬝ hY)
+                (mathlib.Base.Primitives.Nonempty.intro (Functor.map_iso (shift_functor 𝒞 a) e))))
+
+    instance pub is_stable_under_shift_by_min {μ} :
+        (P Q : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a : A) ⦃susbPa : IsStableUnderShiftBy 𝒞 P a⦄
+        ⦃susbQa : IsStableUnderShiftBy 𝒞 Q a⦄
+        → IsStableUnderShiftBy 𝒞 (P ⊓ Q) a
+    unfolding shift ◌≤ᵖ◌
+    is_stable_under_shift_by_min P Q a =
+        let hp = le-shift P a in
+        let hq = le-shift Q a in
+        IsStableUnderShiftBy.mk
+          (in_all₂ λ X hX. in_and (hp ⬝ X ⬝ (out_and hX).0) (hq ⬝ X ⬝ (out_and hX).1))
+
+  -- `P : ObjectProperty C` is stable under the shift by `A` if
+  -- `P X` implies P X⟦a⟧ for any `a : A`.
+  pub record IsStableUnderShift {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+      (P : ObjectProperty (𝒞 ˢᵗ)) (A : Type μ) ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+      ⦃shiftCA : HasShift A 𝒞⦄ : Type μ where
+    pub is_stable_under_shift_by : (a : A) → IsStableUnderShiftBy 𝒞 P a
+
+  abbrev pub IsStableUnderShiftᵖ {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) (A : Type μ)
+      ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+      → Ω
+  IsStableUnderShiftᵖ 𝒞 P A = ⟪ IsStableUnderShift 𝒞 P A ⟫
+
+  pub mod IsStableUnderShift where
+    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+      instance abbrev pub encodes {κ μ} :
+          {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)} {A : Type μ} ⦃cA : Coded A⦄
+          ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+          → Enc (IsStableUnderShift 𝒞 P A)
+      encodes = by_prf λ x _ _. x
+
+      pub mk {κ μ} :
+          ⦃𝒞 : Category {ℓ, κ} C⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+          ⦃shiftCA : HasShift A 𝒞⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
+          (is_stable_under_shift_by : (a : A) → IsStableUnderShiftBy 𝒞 P a)
+          → IsStableUnderShift 𝒞 P A
+      mk is_stable_under_shift_by = record { is_stable_under_shift_by = is_stable_under_shift_by }
+
+  from IsStableUnderShift use encodes as IsStableUnderShift-encodes
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    instance pub IsStableUnderShift-is_stable_under_shift_by {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+        {P : ObjectProperty (𝒞 ˢᵗ)} ⦃i : IsStableUnderShift 𝒞 P A⦄ (a : A)
+        → IsStableUnderShiftBy 𝒞 P a
+    IsStableUnderShift-is_stable_under_shift_by ⦃i⦄ a = dec (enc i.is_stable_under_shift_by ⬝ a)
+
+    instance pub is_stable_under_shift_iso_closure {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄
+        → IsStableUnderShift 𝒞 (iso_closure 𝒞 P) A
+    is_stable_under_shift_iso_closure P =
+        IsStableUnderShift.mk λ a. is_stable_under_shift_by_iso_closure P a
+
+    instance pub is_stable_under_shift_min {μ} :
+        (P Q : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄
+        ⦃susQA : IsStableUnderShift 𝒞 Q A⦄
+        → IsStableUnderShift 𝒞 (P ⊓ Q) A
+    is_stable_under_shift_min P Q = IsStableUnderShift.mk λ a. is_stable_under_shift_by_min P Q a
+
+    instance pub is_stable_under_shift_bot {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+        → IsStableUnderShift 𝒞 ⊥ₒ A
+    is_stable_under_shift_bot = IsStableUnderShift.mk is_stable_under_shift_by_bot
+
+    instance pub is_stable_under_shift_top {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+        → IsStableUnderShift 𝒞 ⊤ A
+    is_stable_under_shift_top = IsStableUnderShift.mk is_stable_under_shift_by_top
+
+    pub prop_shift_iff_of_IsStableUnderShift {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+        ⦃shiftCG : HasShift G 𝒞⦄ ⦃susPG : IsStableUnderShift 𝒞 P G⦄
+        ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄ (X : C) (g : G)
+        → El (P (X ⇧⟨ shiftCG ⟩ g)) ↔ El (P X)
+    unfolding shift ◌≤ᵖ◌
+    prop_shift_iff_of_IsStableUnderShift P {G} ⦃shiftCG⦄ ⦃cuiP⦄ X g =
+        (λ hX.
+            subst (λ x. El (x X))
+              (shift-shift P g (- g) 𝟘 (add-neg_cancel g) ⦃cuiP = cuiP⦄
+                ∙ shift-zero P G ⦃cuiP = cuiP⦄)
+              (le-shift ⦃𝒞 = 𝒞⦄ P (- g) ⬝ (X ⇧⟨ shiftCG ⟩ g) ⬝ hX),
+          out_all (le-shift ⦃𝒞 = 𝒞⦄ P g ⬝ X))
+
+  -- The closure by shifts and isomorphism of a predicate on objects in a category.
+  unfoldable pub shift_closure {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (P : ObjectProperty (𝒞 ˢᵗ)) (A : Type μ)
+      ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+      → ObjectProperty (𝒞 ˢᵗ)
+  shift_closure {C} 𝒞 P A ⦃shiftCA⦄ X = ∃₃ᵖ λ (Y : C) (a : A) (_ : X ≅⟨ 𝒞 ⟩ Y ⇧⟨ shiftCA ⟩ a). P Y
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub prop_shift_closure_iff {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (X : C)
+        → El (shift_closure 𝒞 P A X)
+          ↔ ∃₃ λ (Y : C) (a : A) (_ : X ≅⟨ 𝒞 ⟩ Y ⇧⟨ shiftCA ⟩ a). El (P Y)
+    unfolding shift_closure
+    prop_shift_closure_iff P X = (dec, enc)
+
+    pub le-shift_closure {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄
+        → P ≤ shift_closure 𝒞 P A
+    unfolding shift_closure ◌≤ᵖ◌
+    le-shift_closure P {A} =
+        in_all₂ λ X hX. in_ex X (in_ex 𝟘 (in_ex (Iso.app (Iso.symm (shift_functor_zero A 𝒞)) X) hX))
+
+    instance pub nonempty_shift_closure {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃neP : Nonempty (𝒞 ˢᵗ) P⦄
+        → Nonempty (𝒞 ˢᵗ) (shift_closure 𝒞 P A)
+    nonempty_shift_closure P = search (le-shift_closure, Nonempty.mono)
+
+    pub monotone_shift_closure {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+        {P Q : ObjectProperty (𝒞 ˢᵗ)} (h : P ≤ Q)
+        → shift_closure 𝒞 P A ≤ shift_closure 𝒞 Q A
+    unfolding shift_closure ◌≤ᵖ◌
+    monotone_shift_closure h = in_all₂ λ X hX. obtain (out_ex hX) λ Y r.
+        obtain (out_ex r)
+          λ a r2. obtain (out_ex r2) λ i hY. in_ex Y (in_ex a (in_ex i (h ⬝ Y ⬝ hY)))
+
+    pub shift_closure-eq_self {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
+        ⦃susPA : IsStableUnderShift 𝒞 P A⦄
+        → shift_closure 𝒞 P A ≡ P
+    unfolding shift shift_closure ◌≤ᵖ◌
+    shift_closure-eq_self P ⦃cuiP⦄ ⦃susPA⦄ =
         le_antisymm
-          (in_all₂ λ Y a.
-            obtain₂ {P = λ X _. mathlib.Prelude.Base.Nonempty (Retract 𝒞 Y X)} (dec a) λ X w h.
-              obtain₂ (dec w) λ X' hX' h'. nonempty_elim h' λ e. nonempty_elim h λ h. in_ex X' (
-                in_ex hX'
-                  (mathlib.Base.Primitives.Nonempty.intro (Retract.trans h (Retract.of_iso e)))))
-          (monotone_retract_closure (le-iso_closure P))
+          (in_all₂ λ X h. obtain (out_ex h) λ Y r. obtain (out_ex r) λ b r2.
+            obtain (out_ex r2) λ i hY.
+              prop_of_iso P ⦃cuiP = cuiP⦄ (Iso.symm i)
+                (le-shift P b ⦃susbPa = susPA.is_stable_under_shift_by b⦄ ⬝ Y ⬝ hY))
+          (le-shift_closure P)
 
-    instance pub is_stable_under_retracts_retract_closure :
-        (P : ObjectProperty (𝒞 ˢᵗ)) → IsStableUnderRetracts 𝒞 (retract_closure 𝒞 P)
-    unfolding retract_closure
-    is_stable_under_retracts_retract_closure P = IsStableUnderRetracts.mk λ _ Y r₁ x.
-        obtain₂ (dec x) λ Z hZ h.
-          nonempty_elim h
-            λ r₂. in_ex Z (in_ex hZ (mathlib.Base.Primitives.Nonempty.intro (Retract.trans r₁ r₂)))
+    pub shift_closure-bot {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+        → shift_closure 𝒞 ⊥ₒ A ≡ ⊥ₒ
+    shift_closure-bot = shift_closure-eq_self _
 
-    pub retract_closure-retract_closure :
-        (P : ObjectProperty (𝒞 ˢᵗ)) → retract_closure 𝒞 (retract_closure 𝒞 P) ≡ retract_closure 𝒞 P
-    retract_closure-retract_closure P = retract_closure-eq_self _
+    pub shift_closure-top {μ} :
+        {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+        → shift_closure 𝒞 ⊤ A ≡ ⊤
+    shift_closure-top = shift_closure-eq_self _
 
-    instance pub essentially_small_retract_closure {μ} :
-        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
-        ⦃esP : EssentiallySmall {ℓ, κ, μ} 𝒞 P⦄
-        → EssentiallySmall {ℓ, κ, μ} 𝒞 (retract_closure 𝒞 P)
-    essentially_small_retract_closure P ⦃esP⦄ = EssentiallySmall.mk (
-        obtain₂ (EssentiallySmall.exists_Small-le ⦃𝒞 = 𝒞⦄ P) λ Q hQ hh.
-          let R : (x : C) → (x ⟶⟨ 𝒞 ⟩ x) → Ω =
-            λ x p. ∃ᵖ λ (Z : C). Nonemptyᵖ (Subtype λ (k : Retract 𝒞 Z x). (k.r ≫ k.i) ≡ᵖ p) in
-          let S = Sigma λ (X : Subtype Q). Subtype (R X.0) in
-          let Y = λ (a : S). Classical.choose a.snd.1 in
-          in_ex (of_obj (𝒞 ˢᵗ) Y) (
-            in_ex
-              (enc (
-                small {ℓ, κ, ℓ ⊔ κ, μ} Y
-                  ⦃smallι = small_sigma _ ⦃smallα = dec hQ⦄
-                    ⦃smallβ = λ X. small_subtype _ (R X.0)⦄⦄))
-              (le_trans (monotone_retract_closure hh.1) (
-                rw (retract_closure-iso_closure Q)
-                  unfold retract_closure iso_closure ◌≤ᵖ◌ in
-                    in_all λ y. in_all λ hy. obtain (out_ex hy) λ x hx'.
-                      obtain (out_ex hx') λ hx hr. nonempty_elim hr λ k.
-                        let a : S = record {
-                          fst = (x, hx);
-                          snd = (k.r ≫ k.i, in_ex y (Root.Nonempty.intro (k, in_refl)));
-                        } in
-                        nonempty_elim (Classical.choose_spec a.snd.1) λ (k', e).
-                          in_ex (Y a)
-                            (in_ex (of_obj-mk a) (Root.Nonempty.intro (iso k k' (out_eq e))))))))
-      where
-        iso : {y x z : C} (k : Retract 𝒞 y x) (k' : Retract 𝒞 z x)
-            → k'.r ≫ k'.i ≡ k.r ≫ k.i
-            → y ≅⟨ 𝒞 ⟩ z
-        iso k k' e = record {
-          hom = k.i ≫ k'.r;
-          inv = k'.i ≫ k.r;
-          hom_inv_id' = in_eq (
-              rw (Category.assoc, ← Category.assoc k'.r, e, Category.assoc k.r,
-                Retract.Retract-assoc k, Retract.retract k));
-          inv_hom_id' = in_eq (
-              rw (Category.assoc, ← Category.assoc k.r, ← e, Category.assoc k'.r,
-                Retract.Retract-assoc k', Retract.retract k'));
-        }
+    pub shift_closure-le_iff {μ} :
+        (P Q : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃cuiQ : IsClosedUnderIsomorphisms 𝒞 Q⦄
+        ⦃susQA : IsStableUnderShift 𝒞 Q A⦄
+        → shift_closure 𝒞 P A ≤ Q ↔ P ≤ Q
+    shift_closure-le_iff P Q = (le_trans (le-shift_closure P),
+        λ h. le_trans (monotone_shift_closure h) (rw (shift_closure-eq_self Q) (le_refl Q)))
 
-pub from ObjectProperty.IsStableUnderRetracts use
-    encodes as ObjectProperty-IsStableUnderRetracts-encodes,
-    is_closed_under_isomorphisms as ObjectProperty-IsStableUnderRetracts-is_closed_under_isomorphisms,
-    contains_zero as ObjectProperty-IsStableUnderRetracts-contains_zero,
-    mere as ObjectProperty-IsStableUnderRetracts-mere
+    instance pub is_closed_under_isomorphisms_shift_closure {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄
+        → IsClosedUnderIsomorphisms 𝒞 (shift_closure 𝒞 P A)
+    unfolding shift_closure
+    is_closed_under_isomorphisms_shift_closure P = IsClosedUnderIsomorphisms.mk (dec (
+          in_all₄ λ X Y i h. obtain (out_ex h) λ Z r. obtain (out_ex r) λ a r2.
+            obtain (out_ex r2) λ i' hZ. in_ex Z (in_ex a (in_ex (Iso.trans (Iso.symm i) i') hZ))))
+
+    instance pub is_stable_under_shift_by_shift_closure {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ (a : A)
+        → IsStableUnderShiftBy 𝒞 (shift_closure 𝒞 P A) a
+    unfolding shift shift_closure ◌≤ᵖ◌
+    is_stable_under_shift_by_shift_closure P a = IsStableUnderShiftBy.mk (
+        in_all₂ λ X h. obtain (out_ex h) λ Y r. obtain (out_ex r) λ b r2. obtain (out_ex r2) λ i hY.
+          in_ex Y (
+            in_ex (b + a) (
+              in_ex
+                (Iso.trans (Functor.map_iso (shift_functor 𝒞 a) i)
+                  (Iso.app (Iso.symm (shift_functor_add 𝒞 b a)) Y))
+                hY)))
+
+    instance pub is_stable_under_shift_shift_closure {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄
+        → IsStableUnderShift 𝒞 (shift_closure 𝒞 P A) A
+    is_stable_under_shift_shift_closure P =
+        IsStableUnderShift.mk (is_stable_under_shift_by_shift_closure P)
+
+  pub mod IsStableUnderShift where
+    pub iff_shift_closure-eq_self {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ}
+        ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄
+        ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
+        → IsStableUnderShift 𝒞 P A ↔ shift_closure 𝒞 P A ≡ P
+    iff_shift_closure-eq_self P = (λ x. shift_closure-eq_self P ⦃susPA = x⦄,
+        λ h. rw (← h) (is_stable_under_shift_shift_closure P))
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    instance pub is_stable_under_shift_i_sup_shift {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄ (G : Type μ)
+        ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃shiftCG : HasShift G 𝒞⦄
+        → IsStableUnderShift 𝒞 (⨆ λ (a : G). shift 𝒞 P a) G
+    unfolding ◌≤ᵖ◌
+    is_stable_under_shift_i_sup_shift P G = IsStableUnderShift.mk λ a. IsStableUnderShiftBy.mk (
+        rw shift-i_sup (
+          in_all₂ λ _ hX. (prop_i_sup_iff ⦃𝒞 = 𝒞⦄ _ _).1 (
+            obtain ((prop_i_sup_iff ⦃𝒞 = 𝒞⦄ _ _).0 hX) λ b hb.
+              ∣ (- a + b, rw (shift-shift P a (- a + b) b (add-neg_cancel_left a b)) hb) ∣₁)))
+
+    pub shift_closure-eq-i_sup {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄ (G : Type μ)
+        ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃shiftCG : HasShift G 𝒞⦄
+        → shift_closure 𝒞 P G ≡ ⨆ λ (x : G). shift 𝒞 P x
+    shift_closure-eq-i_sup P G =
+        le_antisymm
+          ((shift_closure-le_iff P _).1 (rw (shift-zero P G) at (le-i_sup {ι = G} (shift 𝒞 P) 𝟘)))
+          unfold ◌≤ᵖ◌ in
+            in_all λ X. in_all λ hX.
+              obtain ((prop_i_sup_iff ⦃𝒞 = 𝒞⦄ (λ (x : G). shift 𝒞 P x) X).0 hX) λ a ha.
+                unfold shift shift_closure in
+                in_ex _ (in_ex (- a) (in_ex (Iso.symm (shift_shift_neg 𝒞 X a)) ha))
+
+    pub has_shift-lift-shift_prop {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄ (n : A)
+        (X : FullSubcategory 𝒞 P)
+        → El (P ((ι 𝒞 P ⋙ shift_functor 𝒞 n).obj X))
+    unfolding shift ◌≤ᵖ◌
+    has_shift-lift-shift_prop P n X = le-shift ⦃𝒞 = 𝒞⦄ P n ⬝ (ι 𝒞 P).obj X ⬝ X.property'
+
+    pub has_shift-lift-comp_ι-iso_prop {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄ (x : A)
+        (X : FullSubcategory 𝒞 P)
+        → El (P ((ι 𝒞 P ⋙ shift_functor 𝒞 x).obj X))
+    unfolding shift ◌≤ᵖ◌
+    has_shift-lift-comp_ι-iso_prop P x X = le-shift ⦃𝒞 = 𝒞⦄ P x ⬝ (ι 𝒞 P).obj X ⬝ X.property'
+
+    instance abbrev pub has_shift {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄
+        → HasShift A (FullSubcategoryᶜ 𝒞 P)
+    has_shift P =
+        Functor.FullyFaithful.has_shift (fully_faithful_ι 𝒞 P)
+          (λ n. lift P (ι 𝒞 P ⋙ shift_functor 𝒞 n) (has_shift-lift-shift_prop P n))
+          λ x. lift_comp_ι_iso P (ι 𝒞 P ⋙ shift_functor 𝒞 x) (has_shift-lift-comp_ι-iso_prop P x)
+
+    instance abbrev pub comm_shift_ι {μ} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type μ} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄
+        → Functor.CommShift (ι 𝒞 P) A
+    comm_shift_ι P =
+        Functor.CommShift.of_has_shift_of_fully_faithful (fully_faithful_ι 𝒞 P)
+          (λ n. lift P (ι 𝒞 P ⋙ shift_functor 𝒞 n) (has_shift-lift-shift_prop P n))
+          λ x. lift_comp_ι_iso P (ι 𝒞 P ⋙ shift_functor 𝒞 x) (has_shift-lift-comp_ι-iso_prop P x)
+
+  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
+    mod _ {ℓ₃ ℓ₄ ℓ₅} (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ {E : Type ℓ₄} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₄, ℓ₅} E⦄
+        ⦃shiftEA : HasShift A ℰ⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄ (F : ℰ ⥤ 𝒞)
+        (hF : (X : E) → El (P (F.obj X))) ⦃csFA : Functor.CommShift F A⦄ where
+      abbrev pub comm_shift_lift : Functor.CommShift (lift P F hF) A
+      comm_shift_lift = Functor.CommShift.of_comp {G = ι 𝒞 P} (lift_comp_ι_iso P F hF) A
+
+      pub comm_shift_lift_comp_ι_iso_hom :
+          NatTrans.CommShift
+            (lift_comp_ι_iso P F hF).hom
+            A
+            ⦃csF₁A = Functor.CommShift.comp (lift P F hF) (ι 𝒞 P) ⦃csFA = comm_shift_lift⦄⦄
+      comm_shift_lift_comp_ι_iso_hom = search Functor.CommShift.of_comp_compatibility
+
+    instance pub is_stable_under_shift_inverse_image {ℓ₃ ℓ₄ ℓ₅} :
+        (P : ObjectProperty (𝒞 ˢᵗ)) {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃mA : AddMonoid A⦄
+        ⦃shiftCA : HasShift A 𝒞⦄ {E : Type ℓ₄} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₄, ℓ₅} E⦄
+        ⦃shiftEA : HasShift A ℰ⦄ ⦃susPA : IsStableUnderShift 𝒞 P A⦄
+        ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄ (F : ℰ ⥤ 𝒞) ⦃csFA : Functor.CommShift F A⦄
+        → IsStableUnderShift ℰ (inverse_image P F) A
+    unfolding inverse_image ◌≤ᵖ◌
+    is_stable_under_shift_inverse_image P ⦃cuiP⦄ F = IsStableUnderShift.mk λ n.
+        IsStableUnderShiftBy.mk (
+          in_all₂ λ x hY.
+            unfold shift in
+            prop_of_iso P ⦃cuiP = cuiP⦄ (Iso.app (Iso.symm (Functor.comm_shift_iso F n)) x)
+              (le-shift ⦃𝒞 = 𝒞⦄ P n ⬝ F.obj x ⬝ hY))
+
 pub from ObjectProperty use
-    is_stable_under_retracts_bot as ObjectProperty-is_stable_under_retracts_bot,
-    is_stable_under_retracts_top as ObjectProperty-is_stable_under_retracts_top,
-    nonempty_retract_closure as ObjectProperty-nonempty_retract_closure,
-    is_stable_under_retracts_retract_closure as ObjectProperty-is_stable_under_retracts_retract_closure,
-    essentially_small_retract_closure as ObjectProperty-essentially_small_retract_closure
+    is_closed_under_isomorphisms_shift as ObjectProperty-is_closed_under_isomorphisms_shift,
+    nonempty_shift as ObjectProperty-nonempty_shift,
+    is_stable_under_shift_by_bot as ObjectProperty-is_stable_under_shift_by_bot,
+    is_stable_under_shift_by_top as ObjectProperty-is_stable_under_shift_by_top,
+    is_stable_under_shift_by_iso_closure as ObjectProperty-is_stable_under_shift_by_iso_closure,
+    is_stable_under_shift_by_min as ObjectProperty-is_stable_under_shift_by_min,
+    IsStableUnderShift-is_stable_under_shift_by as ObjectProperty-IsStableUnderShift-is_stable_under_shift_by,
+    is_stable_under_shift_iso_closure as ObjectProperty-is_stable_under_shift_iso_closure,
+    is_stable_under_shift_min as ObjectProperty-is_stable_under_shift_min,
+    is_stable_under_shift_bot as ObjectProperty-is_stable_under_shift_bot,
+    is_stable_under_shift_top as ObjectProperty-is_stable_under_shift_top,
+    nonempty_shift_closure as ObjectProperty-nonempty_shift_closure,
+    is_closed_under_isomorphisms_shift_closure as ObjectProperty-is_closed_under_isomorphisms_shift_closure,
+    is_stable_under_shift_by_shift_closure as ObjectProperty-is_stable_under_shift_by_shift_closure,
+    is_stable_under_shift_shift_closure as ObjectProperty-is_stable_under_shift_shift_closure,
+    is_stable_under_shift_i_sup_shift as ObjectProperty-is_stable_under_shift_i_sup_shift,
+    has_shift as ObjectProperty-has_shift, comm_shift_ι as ObjectProperty-comm_shift_ι,
+    is_stable_under_shift_inverse_image as ObjectProperty-is_stable_under_shift_inverse_image
+pub from ObjectProperty.IsStableUnderShiftBy use
+    encodes as ObjectProperty-IsStableUnderShiftBy-encodes,
+    mere as ObjectProperty-IsStableUnderShiftBy-mere
+pub from ObjectProperty.IsStableUnderShift use encodes as ObjectProperty-IsStableUnderShift-encodes
 
 -- ── rulesets
-pub ruleset simps = (ObjectProperty.retract_closure-retract_closure,
-    ObjectProperty.retract_closure-bot, ObjectProperty.retract_closure-top)
+pub ruleset simps =
+    (ObjectProperty.shift-zero, ObjectProperty.shift_closure-top, ObjectProperty.shift_closure-bot)
+
+pub ruleset unmarked =
+    (ObjectProperty.comm_shift_lift, ObjectProperty.comm_shift_lift_comp_ι_iso_hom)

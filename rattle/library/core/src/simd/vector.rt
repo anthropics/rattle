@@ -1,147 +1,64 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Making a vector, and reading its lanes.
+//! Borrowing a vector's lanes.
 
-use crate::convert::From;
+use crate::intrinsics;
+use crate::ops::{Index, IndexMut};
 use crate::simd::{LaneCount, Simd, SimdElement, SupportedLaneCount};
-use crate::slice::{chunk_at_mut, read_array};
+use crate::slice::{checked_index, checked_index_mut};
 
-/// The operations on `N` lanes of this type. Code that is generic in its lanes needs this bound.
-pub trait Lanes<const N: usize>: SimdElement
+impl<T: SimdElement, const N: usize> Simd<T, N>
 where
     LaneCount<N>: SupportedLaneCount,
 {
-    fn splat(value: Self) -> Simd<Self, N>
-        spec {
-            λ run. total (λ _ _. no_effects) (λ _ _. ⊤) run
-                (λ _ value result. result ≡ specs.simd.replicate N value)
-        };
-
-    fn from_array(array: [Self; N]) -> Simd<Self, N>
-        spec { λ run. total (λ _ _. no_effects) (λ _ _. ⊤) run (λ _ array result. result ≡ array) };
-
-    fn to_array(vector: Simd<Self, N>) -> [Self; N]
-        spec { λ run. total (λ _ _. no_effects) (λ _ _. ⊤) run (λ _ vector result. result ≡ vector) };
-
-    /// This and the next three give `None` where a lane at a time is as fast.
-    fn reverse_lanes(vector: Simd<Self, N>) -> Option<Simd<Self, N>>
-        spec {
-            λ run. total (λ _ _. no_effects) (λ _ _. ⊤) run
-                (λ _ vector result. specs.shuffles.IfSome result (specs.shuffles.Reverses N vector))
-        };
-
-    fn rotate_lanes(vector: Simd<Self, N>, by: usize, is_left: bool) -> Option<Simd<Self, N>>
-        spec {
-            λ run. total (λ _ _ _ _. no_effects) (λ _ _ _ _. ⊤) run (
-                λ _ vector by is_left result.
-                  specs.shuffles.IfSome result (specs.shuffles.Rotates N is_left vector by))
-        };
-
-    fn interleave_lanes(first: Simd<Self, N>, second: Simd<Self, N>) -> Option<(Simd<Self, N>, Simd<Self, N>)>
-        spec {
-            λ run. total (λ _ _ _. no_effects) (λ _ _ _. ⊤) run (
-                λ _ first second result.
-                  specs.shuffles.IfSome result λ it. specs.shuffles.Weaves N first second it.0 it.1)
-        };
-
-    fn deinterleave_lanes(first: Simd<Self, N>, second: Simd<Self, N>) -> Option<(Simd<Self, N>, Simd<Self, N>)>
-        spec {
-            λ run. total (λ _ _ _. no_effects) (λ _ _ _. ⊤) run (
-                λ _ first second result.
-                  specs.shuffles.IfSome result λ it. specs.shuffles.Alternates N first second it.0 it.1)
-        };
-}
-
-impl<T: Lanes<N>, const N: usize> Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-{
-    pub const LEN: usize = N;
-
     #[inline]
-    pub fn len(&self) -> usize
-        ensures { result ≡ N }
+    pub fn as_array(&self) -> &[T; N]
+        ensures { result.now ≡ self.now }
     {
-        N
+        unsafe { intrinsics::retype(self) }
     }
 
     #[inline]
-    pub fn splat(value: T) -> Self
-        ensures { result ≡ specs.simd.replicate N value }
+    pub fn as_mut_array(&mut self) -> &mut [T; N]
+        ensures value { result.old ≡ self.old }
+        ensures writes_back { self.new ≡ result.new }
     {
-        T::splat(value)
-    }
-
-    #[inline]
-    pub fn from_array(array: [T; N]) -> Self
-        ensures { result ≡ array }
-    {
-        T::from_array(array)
-    }
-
-    #[inline]
-    pub fn to_array(self) -> [T; N]
-        ensures { result ≡ self }
-    {
-        T::to_array(self)
-    }
-
-    /// Loads the slice's first `N` elements.
-    #[inline]
-    pub fn from_slice(slice: &[T]) -> Self
-        ensures { result ≡ take N slice.now }
-        panics_only_if { length slice.now < N }
-    {
-        if slice.len() < N {
-            abort();
-        }
-        T::from_array(read_array(slice.split_at(N).0))
-    }
-
-    /// Stores over the slice's first `N` elements.
-    #[inline]
-    pub fn copy_to_slice(self, slice: &mut [T])
-        ensures { slice.new ≡ self ++ drop N slice.old }
-        panics_only_if { length slice.old < N }
-    {
-        if slice.len() < N {
-            abort();
-        }
-        *chunk_at_mut(slice, 0) = T::to_array(self);
+        unsafe { intrinsics::retype(self) }
     }
 }
 
-impl<T: Lanes<N>, const N: usize> From<[T; N]> for Simd<T, N>
+impl<T: SimdElement, const N: usize> Index<usize> for Simd<T, N>
 where
     LaneCount<N>: SupportedLaneCount,
 {
-    ghost from_gives = { λ array vector. vector ≡ array };
+    type Output = T;
+
+    ghost index_gives = { λ lanes i found. specs.simd.get_elem? lanes i ≡ Some found };
 
     #[inline]
-    fn from(array: [T; N]) -> Self {
-        T::from_array(array)
+    fn index(&self, index: usize) -> &T
+        total_if { ⊤ }
+        panics_only_if { N ≤ index }
+    {
+        checked_index(self.as_array(), index)
     }
 }
 
-impl<T: Lanes<N>, const N: usize> From<Simd<T, N>> for [T; N]
+impl<T: SimdElement, const N: usize> IndexMut<usize> for Simd<T, N>
 where
     LaneCount<N>: SupportedLaneCount,
 {
-    ghost from_gives = { λ vector array. array ≡ vector };
+    ghost index_mut_gives = {
+        λ lanes i found last after.
+          (specs.simd.get_elem? lanes i ≡ Some found) × (after ≡ specs.simd.set lanes i last)
+    };
 
     #[inline]
-    fn from(vector: Simd<T, N>) -> Self {
-        T::to_array(vector)
-    }
-}
-
-impl<T: Lanes<N> + Default, const N: usize> Default for Simd<T, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-{
-    #[inline]
-    fn default() -> Self {
-        T::splat(T::default())
+    fn index_mut(&mut self, index: usize) -> &mut T
+        total_if { ⊤ }
+        panics_only_if { N ≤ index }
+    {
+        checked_index_mut(self.as_mut_array(), index)
     }
 }

@@ -3,452 +3,299 @@
 -- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Unramified locus of an algebra
+-- # Formal-unramification of finite products of rings
 --
--- ## Main results
--- - `Algebra.unramified_locus` : The set of primes that is unramified over the base.
--- - `Algebra.basic_open-subset-unramified_locus_iff` : D(f) is contained in the unramified locus if
---   and only if A_f is unramified over `R`.
--- - `Algebra.unramified_locus-eq-univ_iff` :
---   The unramified locus is the whole spectrum if and only if `A` is unramified over `R`.
--- - `Algebra.IsOpen-unramified_locus` :
---   If `A` is (essentially) of finite type over `R`, then the unramified locus is open.
--- - `Algebra.IsUnramifiedIn` :
---   A prime `𝔭` of `R` is unramified in `A` if every prime of `A` lying over `𝔭` is unramified.
+-- ## Main result
+--
+-- - `Algebra.FormallyUnramified.pi_iff`: If `I` is finite, `(i : I) → A i` is `R`-formally-smooth
+--   if and only if each `A i` is `R`-formally-smooth.
 
-from mathlib.Algebra.Algebra.Basic use Algebra-to_smul_comm_class
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, IsScalarTower-right, algebra_map
-from mathlib.Algebra.Algebra.Hom use AlgHom-coded, AlgHom-fun_like-coe, ◌→ₐ⟨◌⟩◌
 use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, IsScalarTower-left, Monoid-to_mul_action, MulAction-to_semigroup_action,
-    SemigroupAction-to_smul, smul_comm_class_self
-use mathlib.Algebra.Group.Commute.Defs.Commute
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_one_hom_class, map-one
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, CommMonoid-to_monoid, Monoid-to_semigroup, MulOneClass-to_mul_one,
-    one-mul
-use mathlib.Algebra.Group.Submonoid.Membership.Submonoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-use mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule
-from mathlib.Algebra.Module.Submodule.Defs use Submodule-set_like, Submodule-set_like-coe
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_top
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    distrib_of_semiring
-from mathlib.Algebra.Ring.Hom.Defs use
-    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_hom_class
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
+from mathlib.Algebra.Algebra.Pi use Pi-algebra
+from mathlib.Algebra.Group.Idempotent use IsIdempotentElem
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
+use mathlib.Algebra.Ring.Defs as AlgebraRing
+use mathlib.Algebra.Ring.Defs.Ring
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.Algebra.Ring.Pi use Pi-comm_ring
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Prelude.List
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.GroupTheory.Finiteness use Monoid-powers_fg
-from mathlib.GroupTheory.OreLocalization.Basic use
-    OreLocalization-coded, OreLocalization-is_scalar_tower_base, OreLocalization-smul_comm_class
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
-from mathlib.LinearAlgebra.TensorProduct.Defs use
-    TensorProduct-coded, TensorProduct-is_scalar_tower_left
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Core.Data.Function.Injective
+use mathlib.Logic.Function.Basic.Surjective
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddZero-to_zero, AddZeroClass-to_add_zero,
+    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, Algebra, Algebra-id, Algebra-to_module,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemigroup-to_comm_magma,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
+    HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided, LinearMap-fun_like-coe,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_comm_semigroup, NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalRingHomClass-to_mul_hom_class, NonUnitalSemiring-to_semigroup_with_zero,
+    Pi-add_comm_monoid, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_add_monoid_hom_class, RingHomClass-to_non_unital_ring_hom_class,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, Submodule-set_like,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, distrib_of_semiring, dvd_refl, map-mul, map-sub,
+    map-sum, mul-one, mul-sub, mul_assoc, mul_comm, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, one-mul, pow-two, sub-eq-zero, sub_self, zero-mul, ◌→ₐ⟨◌⟩◌,
+    ◌→ₗ⟨◌⟩◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, ap, dec, enc, eq_comm, eqv, iff_by, in_eq, obtain, out_eq,
-    out_ex, refl, subst, sym, ×_encodes, Π_coded, Π_encodes, Ω, Ω_coded, →_encodes, ∀₂ᵖ, ∃,
-    ∃_encodes, ∥∥₁_mere, ≡_encodes, ⊥_encodes, 𝟙, ◌*◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Set, Set-boolean_algebra, Set-coded, Set-has_compl, Set-has_empty_collection, Set-has_le,
-    Set-has_membership, SetLike-has_membership, Subsingleton, Subsingleton-encodes, Surjective,
-    compl-compl, compl-eq_comm, set_of, smul_of_mul, ⊤, ◌ᶜ, ◌⊆◌
-from mathlib.RingTheory.EssentialFiniteness use Algebra-EssFiniteType-of_finite_type
-from mathlib.RingTheory.Etale.Kaehler use KaehlerDifferential-is_localized_module_map
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Ideal.Over use Ideal-LiesOver-encodes
-from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes
-from mathlib.RingTheory.Kaehler.Basic use
-    KaehlerDifferential-add_comm_group, KaehlerDifferential-coded, KaehlerDifferential-finite,
-    KaehlerDifferential-has_module, Ω⟨◌⁄◌⟩
-use mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential
-from mathlib.RingTheory.LocalRing.ResidueField.Basic use IsLocalRing-ResidueField-algebra
-from mathlib.RingTheory.LocalRing.ResidueField.Defs use
-    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-comm_ring,
-    IsLocalRing-ResidueField-field
-from mathlib.RingTheory.Localization.AtPrime.Basic use
-    Localization-AtPrime-algebra_of_lies_over, Localization-AtPrime-is_local_ring,
-    Localization-AtPrime-is_scalar_tower, Localization-AtPrime-is_scalar_tower_base
-from mathlib.RingTheory.Localization.Defs use Localization-is_localization
-use mathlib.RingTheory.Localization.InvSubmonoid.IsLocalization
-from mathlib.RingTheory.OreLocalization.Basic use OreLocalization-add_comm_monoid
-from mathlib.RingTheory.OreLocalization.Ring use
-    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-comm_semiring,
-    OreLocalization-module_of_is_scalar_tower
-from mathlib.RingTheory.Spectrum.Prime.Defs use
-    PrimeSpectrum, PrimeSpectrum-coded, PrimeSpectrum-is_prime
-from mathlib.RingTheory.Spectrum.Prime.Topology use PrimeSpectrum-zariski_topology
-use mathlib.RingTheory.Spectrum.Prime.Topology.PrimeSpectrum
-use mathlib.RingTheory.Support.LocalizedModule
-use mathlib.RingTheory.Support.Module
-from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-comm_ring,
-    Algebra-TensorProduct-left_algebra, Algebra-TensorProduct-semiring
-from mathlib.RingTheory.Unramified.Basic use
-    Algebra-FormallyUnramified-base_change, Algebra-FormallyUnramified-encodes
-from mathlib.Topology.Bases use IsTopologicalBasis-encodes
-use mathlib.Topology.Bases.IsTopologicalBasis
-from mathlib.Topology.Defs.Basic use IsOpen
-use mathlib.Topology.Defs.Basic.IsClosed
-from mathlib.Topology.Sets.Opens use Opens, Opens-coded, Opens-set_like-coe
-use mathlib.Topology.Sets.Opens.Opens
-use std.Logic.Iff
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
+    Coded, El-encodes, El-mere, SameCode-refl, ap, ap₂, dec, in_eq, nonempty_elim, obtain, recode,
+    refl, subst, sym, Π_coded, Π_encodes, ∃, ∃_encodes, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌↔◌,
+    ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use DecidableEq, Finite, SetLike-has_membership, classical_eq, ｛◌｝ˢ
+from mathlib.RingTheory.Ideal.Quotient.Defs use
+    Ideal-Quotient-comm_ring, Ideal-Quotient-ring, Ideal-has_quotient_ring
+from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-Quotient-algebra
 
 pub mod Algebra where
-  pub from mathlib.RingTheory.EssentialFiniteness.Algebra use EssFiniteType
-  pub from mathlib.RingTheory.FiniteType.Algebra use FiniteType
-  pub from mathlib.RingTheory.Unramified.Basic.Algebra use
-      FormallyUnramified, FormallyUnramifiedᵖ, Unramified
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-
-  pub mod FiniteType where
-    pub from mathlib.RingTheory.FiniteType.Algebra.FiniteType use trans
+  pub from mathlib.RingTheory.Unramified.Basic.Algebra use FormallyUnramified
 
   pub mod FormallyUnramified where
     pub from mathlib.RingTheory.Unramified.Basic.Algebra.FormallyUnramified use
-        comp, iff, of_Surjective, of_restrict_scalars
+        comp-Injective, iff_comp-Injective, of_Surjective
 
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use include_right
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        alg_hom_of_linear_map_tensor_product, lift
-
-  pub mod Unramified where
-    pub from mathlib.RingTheory.Unramified.Basic.Algebra.Unramified use mk
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use univ-sum-single
 
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Over.Ideal use LiesOver, LiesOverᵖ, eq-top_iff_of_LiesOver
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, IsPrimeᵖ, prime_compl
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Fiber.Ideal use Fiber
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Ideal.Ideal use
-      ResidueField, SurjectiveOnStalks-ResidueField
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_left
+  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use mem-bot
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use map-bot, map-pow, mem-map_of_mem
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use pow-mem-pow
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use mem-span-singleton, span
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use map
 
-  pub mod IsPrime where
-    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use ne-top
+  pub mod Quotient where
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq-zero_iff_mem
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use mkₐ
+
+mod IsIdempotentElem where
+  pub from mathlib.Algebra.Group.Idempotent.IsIdempotentElem use eq, fold, map, mul
+  pub from mathlib.Algebra.Ring.Idempotent.IsIdempotentElem use one-sub
 
 mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      of_class, restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂, mk₂', mk₂'ₛₗ
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use single
 
-mod Localization where
-  pub from mathlib.GroupTheory.MonoidLocalization.Away.Localization use Away
-  pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization use AtPrime, local_ring_hom
-  unfoldable pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization use local_alg_hom
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Data.Fintype.Basic.Nonempty use fintype
 
-  pub mod AtPrime where
-    pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization.AtPrime use is_scalar_tower
-
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+mod Pi where
+  pub from mathlib.Algebra.GroupWithZero.Pi.Pi use single-mul
+  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single
+  unfoldable pub from mathlib.Algebra.Algebra.Pi.Pi use eval_alg_hom
+  unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.Pi use eval_monoid_hom
+  unfoldable pub from mathlib.Algebra.Ring.Pi.Pi use eval_ring_hom
 
 mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use ring_hom_class
-
-  pub mod SurjectiveOnStalks where
-    pub from mathlib.RingTheory.SurjectiveOnStalks.RingHom.SurjectiveOnStalks use
-        base_change', «unfold»
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-univ, subset-compl_comm
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold
-  pub from mathlib.Logic.Function.Basic.Surjective use forall
-
-mod TensorProduct where
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      lift, lift_add_hom, lift_aux
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul
-
-  pub mod AlgebraTensorModule where
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        lift
-
-mod Root where
-  pub mod TensorProduct where
-    pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use map-one
+  unfoldable pub from mathlib.Algebra.Ring.Pi.RingHom use pi
 
 pub mod Algebra where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ (q : Ideal A) ⦃primeq : Ideal.IsPrime q⦄ where
-    abbrev pub IsUnramifiedAtᵖ : Ω
-    IsUnramifiedAtᵖ = FormallyUnramifiedᵖ R (Localization.AtPrime q)
-
-    -- We say that an `R`-algebra `A` is unramified at a prime `q` of `A`
-    -- if A_q is formally unramified over `R`.
-    --
-    -- If `A` is of finite type over `R` and `q` is lying over `p`, then this is equivalent to
-    -- κ(q)/κ(p) being separable and pA_q = qA_q.
-    -- See `Algebra.IsUnramifiedAt.iff_map-eq` in `mathlib.RingTheory.Unramified.LocalRing`
-    abbrev pub IsUnramifiedAt : Type κ
-    IsUnramifiedAt = FormallyUnramified R (Localization.AtPrime q)
-
-  -- `unramified_locus R A` is the set of primes `p` of `A` that are unramified.
-  unfoldable pub unramified_locus {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-      ⦃algRA : Algebra R A⦄
-      → Set (PrimeSpectrum A)
-  unramified_locus R A = set_of λ p. IsUnramifiedAtᵖ R p.as_ideal ⦃primeq = p.is_prime⦄
-
-  pub mod IsUnramifiedAt where
-    pub comp {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-        ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algRA : Algebra R A⦄
-        ⦃algAB : Algebra A B⦄ ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R A B⦄ (p : Ideal A)
-        (P : Ideal B) ⦃loPp : Ideal.LiesOver P p⦄ ⦃primep : Ideal.IsPrime p⦄
-        ⦃primeP : Ideal.IsPrime P⦄ ⦃uaRp : IsUnramifiedAt R p⦄ ⦃uaAP : IsUnramifiedAt A P⦄
-        → IsUnramifiedAt R P
-    comp {R} {A} p P =
-        FormallyUnramified.comp R _ _ ⦃stR = Localization.AtPrime.is_scalar_tower p P⦄
-          ⦃fuAB = FormallyUnramified.of_restrict_scalars A _ _⦄
-
-    pub of_restrict_scalars {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-        ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃algRA : Algebra R A⦄
-        ⦃algAB : Algebra A B⦄ ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R A B⦄ (P : Ideal B)
-        ⦃primeP : Ideal.IsPrime P⦄ ⦃uaRP : IsUnramifiedAt R P⦄
-        → IsUnramifiedAt A P
-    of_restrict_scalars R {A} P =
-        FormallyUnramified.of_restrict_scalars R A (Localization.AtPrime P)
-
-  instance pub formally_unramified_at_prime {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-      ⦃algRA : Algebra R A⦄ (p : Ideal R) ⦃primep : Ideal.IsPrime p⦄ (q : Ideal A)
-      ⦃primeq : Ideal.IsPrime q⦄ ⦃uaRq : IsUnramifiedAt R q⦄
-      ⦃algpq : Algebra (Localization.AtPrime p) (Localization.AtPrime q)⦄
-      ⦃stR : IsScalarTower R (Localization.AtPrime p) (Localization.AtPrime q)⦄
-      → FormallyUnramified (Localization.AtPrime p) (Localization.AtPrime q)
-  formally_unramified_at_prime {R} p q ⦃stR⦄ =
-      FormallyUnramified.of_restrict_scalars R (Localization.AtPrime p) (Localization.AtPrime q)
-        ⦃stR = stR⦄
-
-  pub mod IsUnramifiedAt where
-    -- If `A` is an `R`-algebra unramified at `Q`, `P` is the prime of `R` lying under `Q`,
-    -- then `κ P ⊗ A` is unramified at `Q'` (the prime corresponding to `Q`) over `κ P`.
-    pub residue_field {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-        ⦃algRA : Algebra R A⦄ (P : Ideal R) ⦃primeP : Ideal.IsPrime P⦄ (Q : Ideal A)
-        ⦃primeQ : Ideal.IsPrime Q⦄ ⦃loQP : Ideal.LiesOver Q P⦄ ⦃uaRQ : IsUnramifiedAt R Q⦄
-        (Q' : Ideal (Ideal.Fiber P A)) ⦃primeQ' : Ideal.IsPrime Q'⦄
-        (hQ' : Q ≡ Ideal.comap Algebra.TensorProduct.include_right.to_ring_hom
-            ⦃rhF = RingHom.ring_hom_class⦄ Q')
-        → IsUnramifiedAt (Ideal.ResidueField P) Q'
-    residue_field {R} {A} P Q ⦃primeQ⦄ Q' ⦃primeQ'⦄ hQ' = FormallyUnramified.of_Surjective f (
-        Surjective.fold (
-          (Surjective.forall hf₀ {p = λ y. ∃ λ a. ⟦ f ⟧ a ≡ y}).1 λ x.
-            ∣ (Root.TensorProduct.tmul R 𝟙 x,
-              e x
-                ∙ ap (λ y. y * ⟦ f₀ ⟧ x)
-                    (map-one (algebra_map (Ideal.ResidueField P) (Localization.AtPrime Q')))
-                ∙ one-mul _) ∣₁))
-      where
-        inc : A →ₐ⟨ R ⟩ Ideal.Fiber P A
-        inc = Algebra.TensorProduct.include_right
-
-        f₀ : Localization.AtPrime Q →ₐ⟨ R ⟩ Localization.AtPrime Q'
-        f₀ = Localization.local_alg_hom Q Q' inc unfold DFunLike.coe Ideal.comap in in_eq hQ'
-
-        go :
-            (I : Ideal A) (pI : Ideal.IsPrime I) (e : Ideal.comap inc.to_ring_hom Q' ≡ I)
-            (h : El (I ≡ᵖ Ideal.comap inc.to_ring_hom Q'))
-            → Surjective ⟦ Localization.local_ring_hom I ⦃hI = pI⦄ Q' inc.to_ring_hom h ⟧
-        go I pI e h =
-            subst
-              (λ J.
-                (pJ : Ideal.IsPrime J) (h' : El (J ≡ᵖ Ideal.comap inc.to_ring_hom Q'))
-                → Surjective ⟦ Localization.local_ring_hom J ⦃hI = pJ⦄ Q' inc.to_ring_hom h' ⟧)
-              e
-              (λ _ _.
-                RingHom.SurjectiveOnStalks.unfold
-                  (RingHom.SurjectiveOnStalks.base_change'
-                    (Ideal.SurjectiveOnStalks-ResidueField P))
-                  Q' primeQ')
-              pI h
-
-        hf₀ : Surjective ⟦ f₀ ⟧
-        hf₀ = unfold DFunLike.coe Localization.local_alg_hom in go Q primeQ (sym hQ') (in_eq hQ')
-
-        f :
-            Ideal.Fiber P (Localization.AtPrime Q)
-            →ₐ⟨ Ideal.ResidueField P ⟩ Localization.AtPrime Q'
-        f = Algebra.TensorProduct.lift (of_id _ _) f₀ λ _ _. Commute.all _ _
-
-        e : (x : Localization.AtPrime Q)
-            → ⟦ f ⟧ (Root.TensorProduct.tmul R 𝟙 x)
-              ≡ ⟦ algebra_map (Ideal.ResidueField P) (Localization.AtPrime Q') ⟧ 𝟙 * ⟦ f₀ ⟧ x
-        e x =
-            unfold AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
-              AlgHom.of_linear_map AlgHom.to_linear_map
-              Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lift
-              of_id DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-              FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.flip
-              LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.of_class
-              LinearMap.restrict_scalars LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
-              List.foldl Quotient.lift_on' Quotient.mk
-              mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
-              mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
-              mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
-              mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
-              mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul in
-            refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (A : Type κ) ⦃cA : Coded A⦄
-      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ (𝔭 : Ideal R) where
-    unfoldable pub IsUnramifiedInᵖ : Ω
-    IsUnramifiedInᵖ = ∀₂ᵖ λ (𝔓 : Ideal A) (x : El (Ideal.IsPrimeᵖ 𝔓)).
-        Ideal.LiesOverᵖ 𝔓 𝔭 →ᵖ IsUnramifiedAtᵖ R 𝔓 ⦃primeq = dec x⦄
-
-    -- A prime `𝔭` of `R` is unramified in `A` if every prime ideal `𝔓` of `A` lying over `𝔭` is
-    -- unramified.
-    abbrev pub IsUnramifiedIn : Type 0
-    IsUnramifiedIn = El IsUnramifiedInᵖ
-
-  pub mod IsUnramifiedIn where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄
-          {𝔭 : Ideal R} where
-        pub «unfold» : (h : IsUnramifiedIn A 𝔭) (𝔓 : Ideal A) (x : Ideal.IsPrime 𝔓)
-            → let instance x' = x in Ideal.LiesOver 𝔓 𝔭 → IsUnramifiedAt R 𝔓
-        unfolding IsUnramifiedInᵖ
-        «unfold» h 𝔓 x = dec (h ⬝ 𝔓 ⬝ enc x)
-
-        pub fold :
-            (h : (𝔓 : Ideal A) (x : Ideal.IsPrime 𝔓)
-              → let instance x' = x in Ideal.LiesOver 𝔓 𝔭 → IsUnramifiedAt R 𝔓)
-            → IsUnramifiedIn A 𝔭
-        unfolding IsUnramifiedInᵖ
-        fold h = in_all₂ λ 𝔓 x. enc (h 𝔓 (dec x))
-
-      pub top {κ} : (A : Type κ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄
-          → IsUnramifiedIn {R = R} A ⊤
-      top A = fold λ P hP h.
-          absurd (Ideal.IsPrime.ne-top hP ((Ideal.eq-top_iff_of_LiesOver P ⊤ ⦃loPp = h⦄).1 refl))
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ where
-    pub unramified_locus-eq-compl-support : unramified_locus R A ≡ (Module.support A Ω⟨ A ⁄ R ⟩) ᶜ
-    unfolding unramified_locus Set ◌∈ᵖ◌
-    unramified_locus-eq-compl-support = Set.ext λ p.
-        let instance ip = PrimeSpectrum-is_prime p in
-        let L = Localization.AtPrime p.as_ideal in
-        simp Module.not_mem-support_iffᵖ (
-          Iff.trans {B = Subsingleton Ω⟨ L ⁄ R ⟩} (iff_by (eqv (FormallyUnramified.iff R L))) (
-            Iff.symm (iff_by (eqv (
-              Equiv.Subsingleton-congr
-                (LinearEquiv.to_add_equiv (
-                  IsLocalizedModule.iso (Ideal.prime_compl p.as_ideal)
-                    (KaehlerDifferential.map R R A L))).to_equiv)))))
-
-    pub basic_open-subset-unramified_locus_iff : {f : A}
-        → ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ unramified_locus R A
-          ↔ FormallyUnramified R (Localization.Away f)
-    basic_open-subset-unramified_locus_iff {f} = rw unramified_locus-eq-compl-support (
-        Iff.trans Set.subset-compl_comm (
-          rw (PrimeSpectrum.basic_open-eq-zero_locus-compl f,
-              compl-compl {α = Set (PrimeSpectrum A)} _)
-            (Iff.trans (Iff.symm LocalizedModule.Subsingleton-iff_support-subset) (
-              simp FormallyUnramified.iff (
-                Equiv.Subsingleton-congr
-                  (LinearEquiv.to_add_equiv (
-                    IsLocalizedModule.iso (Submonoid.powers f)
-                      (KaehlerDifferential.map R R A (Localization.Away f)))).to_equiv)))))
-
-    pub unramified_locus-eq-univ_iff : unramified_locus R A ≡ Set.univ ↔ FormallyUnramified R A
-    unramified_locus-eq-univ_iff =
-        subst (λ s. (s ≡ Set.univ) ↔ FormallyUnramified R A) (sym unramified_locus-eq-compl-support)
-          (Iff.trans compl-eq_comm (
-            subst (λ s. (s ≡ Module.support A Ω⟨ A ⁄ R ⟩) ↔ FormallyUnramified R A)
-              (sym Set.compl-univ)
-              (Iff.trans eq_comm
-                (Iff.trans Module.support-eq-empty_iff (Iff.symm (FormallyUnramified.iff R A))))))
-
   pub mod FormallyUnramified where
-    pub iff_forall {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-        ⦃algRA : Algebra R A⦄
-        → FormallyUnramified R A
-          ↔ ((q : PrimeSpectrum A) → IsUnramifiedAt R q.as_ideal ⦃primeq = q.is_prime⦄)
-    unfolding unramified_locus Set.Unwrapᵖ ◌∈ᵖ◌
-    iff_forall =
-        Iff.trans (Iff.symm unramified_locus-eq-univ_iff)
-          (Iff.trans Set.eq-univ_iff_forall (λ h q. dec (h q), λ h q. enc (h q)))
+    pi_iff-mul-sub {ℓ} :
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃iB : CommRing B⦄ (a b c : B) → a * (b - c) ≡ a * b - a * c
+    pi_iff-mul-sub ⦃iB⦄ a b c =
+        mul-sub
+          ⦃rα = AlgebraRing.NonAssocRing-to_non_unital_non_assoc_ring
+            ⦃i = Ring.to_non_assoc_ring ⦃rα = CommRing-to_ring ⦃i = iB⦄⦄⦄⦄
+          a b c
 
-  pub mod Unramified where
-    pub iff_forall {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-        ⦃algRA : Algebra R A⦄ ⦃ftRA : FiniteType R A⦄
-        → Unramified R A
-          ↔ ((q : PrimeSpectrum A) → IsUnramifiedAt R q.as_ideal ⦃primeq = q.is_prime⦄)
-    iff_forall ⦃ftRA⦄ =
-        Iff.trans (λ h. h.formally_unramified, λ h. mk h ftRA) FormallyUnramified.iff_forall
+    pi_iff-idem_mul {ℓ} : {B : Type ℓ} ⦃cB : Coded B⦄ ⦃iB : CommRing B⦄ (J : Ideal B)
+        → ((z : B) → z ∈ J → z * z ≡ 𝟘)
+        → (a b : B) → a * a ≡ a
+        → b * b ≡ b
+        → a - b ∈ J
+        → a * (𝟙 - b) ≡ 𝟘
+    pi_iff-idem_mul {B} ⦃iB⦄ J sq a b ha hb hab =
+        sym (IsIdempotentElem.eq (
+          IsIdempotentElem.mul (IsIdempotentElem.fold ha)
+            (IsIdempotentElem.one-sub ⦃rR = Ring.to_non_assoc_ring⦄ (IsIdempotentElem.fold hb))))
+        ∙ sq _ (
+            subst (λ (z : B). z ∈ J)
+              (pi_iff-mul-sub a a b
+                ∙ ap (◌- a * b) (ha ∙ sym (mul-one a))
+                ∙ sym (pi_iff-mul-sub a 𝟙 b))
+              (Ideal.mul-mem_left J a hab))
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
-      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ where
-    pub IsOpen-unramified_locus : ⦃eftRA : EssFiniteType R A⦄ → IsOpen (unramified_locus R A)
-    IsOpen-unramified_locus =
-        rw
-          (unramified_locus-eq-compl-support, Module.support-eq-zero_locus {R = A} {M = Ω⟨ A ⁄ R ⟩})
-          (IsClosed.IsOpen-compl ⦃i = PrimeSpectrum.IsClosed-zero_locus _⦄)
+    pi_iff-idem_eq {ℓ} :
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃iB : CommRing B⦄ (J : Ideal B)
+        (sq : (z : B) → z ∈ J → z * z ≡ 𝟘) (a b : B)
+        → a * a ≡ a
+        → b * b ≡ b
+        → a - b ∈ J
+        → b - a ∈ J
+        → a ≡ b
+    pi_iff-idem_eq J sq a b ha hb hab hba =
+        sym (mul-one a)
+        ∙ sub-eq-zero.0 (sym (pi_iff-mul-sub a 𝟙 b) ∙ pi_iff-idem_mul J sq a b ha hb hab)
+        ∙ mul_comm a b
+        ∙ sym (sub-eq-zero.0 (sym (pi_iff-mul-sub b 𝟙 a) ∙ pi_iff-idem_mul J sq b a hb ha hba))
+        ∙ mul-one b
 
-    pub exists_FormallyUnramified_of_IsUnramifiedAt :
-        ⦃eftRA : EssFiniteType R A⦄ (p : Ideal A) ⦃primep : Ideal.IsPrime p⦄
-        ⦃uaRp : IsUnramifiedAt R p⦄
-        → ∃ λ (f : A). f ∉ p × FormallyUnramified R (Localization.Away f)
-    unfolding unramified_locus Opens.IsBasisᵖ PrimeSpectrum.basic_open Set Set.image Set.range
-        SetLike.coe ◌∈ᵖ◌
-    exists_FormallyUnramified_of_IsUnramifiedAt ⦃eftRA⦄ p ⦃primep⦄ ⦃uaRp⦄ =
-        obtain
-          (IsTopologicalBasis.exists_subset_of_mem-IsOpen (dec PrimeSpectrum.IsBasis-basic-Opens)
-            {a = record { as_ideal = p; is_prime = primep }} (dec (enc uaRp))
-            (IsOpen-unramified_locus ⦃eftRA = eftRA⦄))
-          λ w (l, m).
-            obtain {P = λ U. U ∈ Set.range (PrimeSpectrum.basic_open {R = A}) × ⟦ U ⟧ ≡ w} (dec l)
-              λ (_ : Opens (PrimeSpectrum A)) (k, e). obtain (out_ex k) λ r h.
-                let e' = rw (← out_eq h) at e in
-                let (x, y) = rw (← e') at m in
-                ∣ (r, (dec x, basic_open-subset-unramified_locus_iff.0 y)) ∣₁
+    pi_iff-mk-eq-one {ℓ} : {B : Type ℓ} ⦃cB : Coded B⦄ ⦃iB : CommRing B⦄ (a : B)
+        → ⟦ Ideal.Quotient.mk (Ideal.span ｛ 𝟙 - a ｝ˢ) ⟧ a ≡ 𝟙
+    pi_iff-mk-eq-one {B} a =
+        let K = Ideal.span ｛ 𝟙 - a ｝ˢ in
+        let q = Ideal.Quotient.mk K in
+        sym (sub-eq-zero.0 (
+          sym (map-sub q 𝟙 a ∙ ap (◌- ⟦ q ⟧ a) (RingHom.map-one q))
+          ∙ Ideal.Quotient.eq-zero_iff_mem.1 (Ideal.mem-span-singleton.1
+              (dvd_refl ⦃mα = AlgebraRing.Semiring-to_monoid⦄ (𝟙 - a)))))
 
-    pub exists_Unramified_of_IsUnramifiedAt :
-        ⦃ftRA : FiniteType R A⦄ (p : Ideal A) ⦃primep : Ideal.IsPrime p⦄ ⦃uaRp : IsUnramifiedAt R p⦄
-        → ∃ λ (f : A). f ∉ p × Unramified R (Localization.Away f)
-    exists_Unramified_of_IsUnramifiedAt ⦃ftRA⦄ p =
-        obtain (exists_FormallyUnramified_of_IsUnramifiedAt p) λ f hfH. ∣ (f, (hfH.0,
-          Unramified.mk hfH.1 (
-            FiniteType.trans ftRA
-              (IsLocalization.FiniteType-of_monoid-Fg (Submonoid.powers f) _)))) ∣₁
+    pi_iff-eq_of_mem-span {ℓ} : {B : Type ℓ} ⦃cB : Coded B⦄ ⦃iB : CommRing B⦄ (a u v : B)
+        → a * u ≡ u
+        → a * v ≡ v
+        → a * a ≡ a
+        → u - v ∈ Ideal.span ｛ 𝟙 - a ｝ˢ
+        → u ≡ v
+    pi_iff-eq_of_mem-span {B} a u v hu hv ha h =
+        let dv : ∃ λ (c : B). u - v ≡ (𝟙 - a) * c =
+          dec unfold ◌∣ᵖ◌ in Ideal.mem-span-singleton.0 h in
+        obtain dv λ c hc. sub-eq-zero.0 (
+          sym (pi_iff-mul-sub a u v ∙ ap₂ ◌-◌ hu hv)
+          ∙ ap (a *◌) hc
+          ∙ sym (mul_assoc _ _ c)
+          ∙ ap (◌* c) (pi_iff-mul-sub a 𝟙 a ∙ ap₂ ◌-◌ (mul-one a) ha ∙ sub_self a)
+          ∙ zero-mul c)
 
-pub from Algebra use formally_unramified_at_prime as Algebra-formally_unramified_at_prime
+    pub pi_iff {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃finI : Finite I⦄ (f : I → Type μ)
+        ⦃cf : (a : I) → Coded (f a)⦄ ⦃rR : CommRing R⦄ ⦃rf : (i : I) → CommRing (f i)⦄
+        ⦃algRf : (i : I) → Algebra R (f i)⦄
+        → FormallyUnramified R ((i : I) → f i) ↔ ((i : I) → FormallyUnramified R (f i))
+    pi_iff {R} {I} ⦃cI⦄ f ⦃rR⦄ =
+        (λ H i.
+            of_Surjective ⦃fuRA = H⦄ (Pi.eval_alg_hom R f i)
+              unfold DFunLike.coe Pi.eval_alg_hom Pi.eval_monoid_hom Pi.eval_ring_hom RingHom.pi
+                  RingHomClass.to_ring_hom in
+                Surjective.eval {β = f} ⦃h = λ a. Nonempty.intro 𝟘⦄ i,
+          λ H. iff_comp-Injective.1 λ B iB aB J hJ.
+            let instance cB = B.coded in
+            let instance iB' = iB in
+            let instance aB' = aB in
+            nonempty_elim (Nonempty.fintype I ⦃cα = cI⦄) λ fI.
+              let instance fI' = fI in
+              let instance dI = classical_eq {α = I} in
+              Injective.fold λ f₁ f₂ e. AlgHom.ext λ g.
+                rw (← Finset.univ-sum-single g, map-sum f₁, map-sum f₂)
+                  (Finset.sum_congr refl λ x _.
+                    let P = Pi.single {M = f} x in
+                    let r = g x in
+                    let hf₁ = hm J f₁ f₂ e in
+                    let sq : (z : B.carrier) → z ∈ J → z * z ≡ 𝟘 = λ z hz.
+                      sym (pow-two ⦃mM = AlgebraRing.Semiring-to_monoid⦄ z)
+                      ∙ Ideal.mem-bot.0 (
+                          subst (λ (K : Ideal B.carrier). iB.npow 2 z ∈ K) hJ
+                            (Ideal.pow-mem-pow hz 2)) in
+                    let sm : (s : f x) → P 𝟙 * P s ≡ P s =
+                      λ s. sym (Pi.single-mul {α = f} x 𝟙 s) ∙ ap P (one-mul s) in
+                    let he : IsIdempotentElem (P 𝟙) = IsIdempotentElem.fold (sm 𝟙) in
+                    let a₁ = ⟦ f₁ ⟧ (P 𝟙) in
+                    let ha₁ = IsIdempotentElem.eq (IsIdempotentElem.map he f₁) in
+                    let ha₂ = IsIdempotentElem.eq (IsIdempotentElem.map he f₂) in
+                    let h₁₂ = pi_iff-idem_eq J sq a₁ _ ha₁ ha₂ (hf₁ _) (hm J f₂ f₁ (sym e) _) in
+                    let K = Ideal.span ｛ 𝟙 - a₁ ｝ˢ in
+                    let q = Ideal.Quotient.mk K in
+                    let M = Ideal.map {S = B.carrier ⧸ K} q J in
+                    let p₁ = mh x K f₁ (pi_iff-mk-eq-one a₁) in
+                    let p₂ =
+                      mh x K f₂
+                        (subst (λ (z : B.carrier). ⟦ q ⟧ z ≡ 𝟙) h₁₂ (pi_iff-mk-eq-one a₁)) in
+                    let pe : p₁.0 ≡ p₂.0 =
+                      Injective.unfold
+                        (comp-Injective M ⦃fuRA = H x⦄ (
+                          sym (Ideal.map-pow {S = B.carrier ⧸ K} q J 2)
+                          ∙ ap (Ideal.map {S = B.carrier ⧸ K} q) hJ
+                          ∙ Ideal.map-bot {S = B.carrier ⧸ K} {f = q}))
+                        _ _
+                        (ce x M _ _ λ t.
+                          subst (λ (z : B.carrier ⧸ K). z ∈ M)
+                            (map-sub q _ _ ∙ ap₂ ◌-◌ (sym (p₁.1 t)) (sym (p₂.1 t)))
+                            (Ideal.mem-map_of_mem {S = B.carrier ⧸ K} q (hf₁ (P t)))) in
+                    pi_iff-eq_of_mem-span a₁ (⟦ f₁ ⟧ (P r)) (⟦ f₂ ⟧ (P r))
+                      (sym (map-mul f₁ _ _) ∙ ap ⟦ f₁ ⟧ (sm r))
+                      (ap (◌* ⟦ f₂ ⟧ (P r)) h₁₂ ∙ sym (map-mul f₂ _ _) ∙ ap ⟦ f₂ ⟧ (sm r)) ha₁
+                      (Ideal.Quotient.eq-zero_iff_mem.0 (
+                        map-sub q _ _
+                        ∙ sub-eq-zero.1 (
+                            sym (p₁.1 r)
+                            ∙ ap (λ (ψ : f x →ₐ⟨ R ⟩ (B.carrier ⧸ K)). ⟦ ψ ⟧ r) pe
+                            ∙ p₂.1 r)))))
+      where
+        hm :
+            {B : Type (κ ⊔ μ)} ⦃cB : Coded B⦄ ⦃iB : CommRing B⦄ ⦃aB : Algebra R B⦄ (J : Ideal B)
+            (f₁ f₂ : ((i : I) → f i) →ₐ⟨ R ⟩ B)
+            → AlgHom.comp (Ideal.Quotient.mkₐ R J) f₁ ≡ AlgHom.comp (Ideal.Quotient.mkₐ R J) f₂
+            → (a : (i : I) → f i) → ⟦ f₁ ⟧ a - ⟦ f₂ ⟧ a ∈ J
+        hm {B} J f₁ f₂ e a =
+            let e' = ap (λ (φ : ((i : I) → f i) →ₐ⟨ R ⟩ (B ⧸ J)). ⟦ φ ⟧ a) e in
+            Ideal.Quotient.eq-zero_iff_mem.0 (
+              map-sub (Ideal.Quotient.mk J) _ _
+              ∙ sub-eq-zero.1
+                  unfold AlgHom.comp DFunLike.coe Ideal.Quotient.mk Ideal.Quotient.mkₐ
+                      RingHomClass.to_ring_hom in
+                    e')
+
+        mh :
+            ⦃dI : DecidableEq I⦄ {B : Type (κ ⊔ μ)} ⦃cB : Coded B⦄ ⦃iB : CommRing B⦄
+            ⦃aB : Algebra R B⦄ (x : I) (K : Ideal B) (φ : ((i : I) → f i) →ₐ⟨ R ⟩ B)
+            → ⟦ Ideal.Quotient.mk K ⟧ (⟦ φ ⟧ (Pi.single {M = f} x 𝟙)) ≡ 𝟙
+            → (ψ : f x →ₐ⟨ R ⟩ (B ⧸ K)) × ((r : f x)
+                → ⟦ ψ ⟧ r ≡ ⟦ Ideal.Quotient.mk K ⟧ (⟦ φ ⟧ (Pi.single {M = f} x r)))
+        mh {B} x K φ o =
+            let q = Ideal.Quotient.mk K in
+            let P = Pi.single {M = f} x in
+            let L : f x →ₗ⟨ R ⟩ (B ⧸ K) =
+              LinearMap.comp ⦃rhctσ₁₂ = RingHomCompTriple.ids⦄
+                (AlgHom.to_linear_map (AlgHom.comp (Ideal.Quotient.mkₐ R K) φ))
+                (LinearMap.single R f x) in
+            let la : (r : f x) → ⟦ L ⟧ r ≡ ⟦ q ⟧ (⟦ φ ⟧ (P r)) = λ r.
+              unfold AlgHom.comp AlgHom.to_linear_map DFunLike.coe Ideal.Quotient.mk
+                Ideal.Quotient.mkₐ LinearMap.single RingHomClass.to_ring_hom in
+              refl in
+            let m1 = la 𝟙 ∙ o in
+            let mm : (y z : f x) → ⟦ L ⟧ (y * z) ≡ ⟦ L ⟧ y * ⟦ L ⟧ z = λ y z.
+              la (y * z)
+              ∙ ap (λ w. ⟦ q ⟧ (⟦ φ ⟧ w)) (Pi.single-mul {α = f} x y z)
+              ∙ ap ⟦ q ⟧ (map-mul φ _ _)
+              ∙ map-mul q _ _
+              ∙ sym (ap₂ ◌*◌ (la y) (la z)) in
+            (AlgHom.of_linear_map L (in_eq m1) (recode ⦃e = _⦄ mm),
+              λ r. AlgHom.of_linear_map_apply L (in_eq m1) (recode mm) r ∙ la r)
+
+        ce :
+            {C : Type (κ ⊔ μ)} ⦃cC : Coded C⦄ ⦃iC : CommRing C⦄ ⦃aC : Algebra R C⦄ (x : I)
+            (I₀ : Ideal C) (p q : f x →ₐ⟨ R ⟩ C)
+            → ((t : f x) → ⟦ p ⟧ t - ⟦ q ⟧ t ∈ I₀)
+            → AlgHom.comp (Ideal.Quotient.mkₐ R I₀) p ≡ AlgHom.comp (Ideal.Quotient.mkₐ R I₀) q
+        ce x I₀ p q h = AlgHom.ext λ t.
+            let eq : ⟦ Ideal.Quotient.mk I₀ ⟧ (⟦ p ⟧ t) ≡ ⟦ Ideal.Quotient.mk I₀ ⟧ (⟦ q ⟧ t) =
+              sub-eq-zero.0 (
+                sym (map-sub (Ideal.Quotient.mk I₀) _ _)
+                ∙ Ideal.Quotient.eq-zero_iff_mem.1 (h t)) in
+            unfold AlgHom.comp DFunLike.coe Ideal.Quotient.mk Ideal.Quotient.mkₐ
+              RingHomClass.to_ring_hom in
+            eq
+
+    instance pub has_forall {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {I : Type κ} ⦃cI : Coded I⦄ ⦃finI : Finite I⦄ (f : I → Type μ)
+        ⦃cf : (a : I) → Coded (f a)⦄ ⦃rR : CommRing R⦄ ⦃rf : (i : I) → CommRing (f i)⦄
+        ⦃algRf : (i : I) → Algebra R (f i)⦄ ⦃fuRf : (i : I) → FormallyUnramified R (f i)⦄
+        → FormallyUnramified R ((i : I) → f i)
+    has_forall f ⦃fuRf⦄ = (pi_iff f).1 fuRf
+
+  from FormallyUnramified use has_forall as FormallyUnramified-has_forall
+
+pub from Algebra.FormallyUnramified use has_forall as Algebra-FormallyUnramified-has_forall

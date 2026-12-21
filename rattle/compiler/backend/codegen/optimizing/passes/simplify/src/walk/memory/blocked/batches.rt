@@ -1,65 +1,102 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! How much of a copy would wait.
+//! The loads that outlast a write to other bytes.
 
-ghost { from Rattle.simplify.specs.Walk.Told.Seeing use Sees };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS };
+ghost {
+  from Rattle.simplify.specs.Walk.Storing use Apart as Apart_, CopiesRow, CopiesSome, Lasted
+};
+ghost { from Rattle.simplify.specs.Walk.Table use IsIndexed };
+ghost { from Rattle.simplify.specs.Walk.Told use WalkOk, table_of };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use super::{Range, Sight, piece_of, waits};
-use expand::parted::{Batches, MAX_BATCH, MAX_BATCHED};
-use ids::{Label, Run};
-use mid::{Addr, Base};
+use crate::walk::memory::key_of;
+use crate::walk::memory::reach::stay_apart;
+use crate::walk::state::Walk;
+use crate::walk::tables::value_table::{ENTRIES, Loaded};
+use crate::walk::tables::values::{class, is_of_lanes};
+use ids::Class;
+use machine::Width;
+use mid::Addr;
+use mid_func::operand::same_addr;
+use support::word;
 
-/// Whether half or more of what a copy reads would wait.
-pub fn copy_waits(s: &Sight, src: Addr, len: u32, b: Label, before: Run) -> bool
-    requires { Sees s.now × (len ≤ 160) × (b.id < BLOCKS) × (before.first + before.len ≤ INSTS) }
+/// Whether the two ranges surely share no byte: they differ in the displacement alone, by enough.
+pub fn are_apart(w: Width, a: Addr, x: Width, b: Addr) -> bool
+    ensures { T result → Apart_ w a x b }
 {
-    let mut done = 0;
-    let mut waiting = 0;
-    while done < len {
-        let piece = piece_of(len - done);
-        let addr = Addr {
-            base: src.base,
-            index: src.index,
-            disp: src.disp.saturating_add(done as i32),
-        };
-        if waits(s, Range { addr, len: piece }, b, before) {
-            waiting += piece;
-        }
-        done += piece;
-    }
-    len <= 2 * waiting
+    let at_zero = Addr {
+        base: a.base,
+        index: a.index,
+        disp: b.disp,
+    };
+    let from = a.disp as i64;
+    let to = b.disp as i64;
+    same_addr(at_zero, b)
+        && (from + word::bytes(w) as i64 <= to || to + word::bytes(x) as i64 <= from)
 }
 
-/// The shortest copy of which one batch may go by words.
-const MIN_BATCHED: u32 = 128;
+/// How many of the newest rows a store looks at for loads that outlast it. A word's eight bytes are
+/// stored with a load between each two, and all must still be found.
+const MAX_RECENT: usize = 48;
 
-/// The one batch of a long copy that would wait, as after a field was set. More cost too much. A
-/// value that was built in the frame is often copied on, and the next copy would wait instead.
-pub fn waiting_batch(s: &Sight, src: Addr, len: u32, b: Label, before: Run) -> Batches
-    requires { Sees s.now × (b.id < BLOCKS) × (before.first + before.len ≤ INSTS) }
+/// The same for the words of vectors, which stores of other words often separate from their loads.
+const MAX_RECENT_VECTORS: usize = 200;
+
+/// Loads are carried only below this many rows, so that the table keeps room for new values.
+const CARRYING_LIMIT: usize = ENTRIES / 4 * 3;
+
+/// Fewer rows say too little of the rate at which the table fills.
+const MIN_ROWS_FOR_RATE: usize = 4096;
+
+/// Whether the table, at the rate so far, reaches `CARRYING_LIMIT` before the function ends. A
+/// store then looks at half as many rows, so that the later stores still carry some.
+fn fills_early(w: &Walk) -> bool
+    requires { WalkOk w.now }
 {
-    if len < MIN_BATCHED || len > MAX_BATCHED || matches!(src.base, Base::Area) {
-        return 0;
-    }
-    let (mut done, mut bit, mut found) = (0, 1, 0);
-    while done < len {
-        let addr = Addr {
-            base: src.base,
-            index: src.index,
-            disp: src.disp.saturating_add(done as i32),
-        };
-        let piece = (len - done).min(MAX_BATCH);
-        if waits(s, Range { addr, len: piece }, b, before) {
-            found |= bit;
-        }
-        bit <<= 1;
-        done += piece;
-    }
-    if Batches::count_ones(found) == 1 {
-        found
+    let rows = w.t.table.len();
+    rows > MIN_ROWS_FOR_RATE && rows * w.f.ninsts > CARRYING_LIMIT * w.out.ninsts
+}
+
+/// Gives the new version the recent loads of version `before` that the store did not touch.
+pub fn carry_loads(w: &mut Walk, before: u64, from: usize, width: Width, at: Addr)
+    requires { WalkOk w.old × IsIndexed at.index }
+    ensures { WalkOk w.new × Lasted w.old w.new (CopiesSome w.old before width at) }
+{
+    let end = w.t.table.len();
+    let (recent, vectors) = if fills_early(w) {
+        (MAX_RECENT / 2, MAX_RECENT_VECTORS / 2)
     } else {
-        0
+        (MAX_RECENT, MAX_RECENT_VECTORS)
+    };
+    let near = if end > recent { end - recent } else { 0 };
+    let last = if end > vectors { end - vectors } else { 0 };
+    let mut row = if from > last { from } else { last };
+    while row < end {
+        if w.t.table.len() >= CARRYING_LIMIT {
+            return;
+        }
+        carry_row(w, row, before, width, at, row >= near);
+        row += 1;
+    }
+}
+
+/// Gives the new version the load that the row records, if the store did not touch it.
+fn carry_row(w: &mut Walk, row: usize, before: u64, width: Width, at: Addr, near: bool)
+    requires { WalkOk w.old × (row < (table_of w.old).nentries) × IsIndexed at.index }
+    ensures { WalkOk w.new × Lasted w.old w.new (CopiesRow w.old before width at row) }
+{
+    if let Loaded::From {
+        w: read,
+        addr,
+        class,
+        value,
+    } = w.t.table.load_at(&w.analyses.dom, row, before, w.block)
+    {
+        if near || class == Class::Float || is_of_lanes(w.out, &w.t.values, value) {
+            if are_apart(width, at, read, addr) || stay_apart(&w.t.values, width, at, read, addr) {
+                w.remember(key_of(w.version.nth, class, read, addr), value);
+            }
+        }
     }
 }

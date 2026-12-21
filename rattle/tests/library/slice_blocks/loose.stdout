@@ -1,29 +1,38 @@
-u8: 83904 checks, 0 wrong
-i8: 83904 checks, 0 wrong
-bool: 83904 checks, 0 wrong
-u16: 83904 checks, 0 wrong
-i16: 83904 checks, 0 wrong
-u32: 83904 checks, 0 wrong
-i32: 83904 checks, 0 wrong
-char: 83904 checks, 0 wrong
-f32: 83904 checks, 0 wrong
-u64: 83904 checks, 0 wrong
-i64: 83904 checks, 0 wrong
-usize: 83904 checks, 0 wrong
-isize: 83904 checks, 0 wrong
-f64: 83904 checks, 0 wrong
-u128: 83904 checks, 0 wrong
-pair: 83904 checks, 0 wrong
-option: 83904 checks, 0 wrong
-reference: 83904 checks, 0 wrong
-true false false
-true false true
-true
-false true
-byte: (false, 21) (true, 200) (true, 21) (false, 200) (false, 21) (false, 11)
-u8: (false, 21) (true, 200) (true, 21) (false, 200) (false, 21) (false, 11)
-u16: (false, 21) (true, 200) (true, 21) (false, 200) (false, 21) (false, 11)
-u32: (false, 21) (true, 200) (true, 21) (false, 200) (false, 21) (false, 11)
-u64: (false, 21) (true, 200) (true, 21) (false, 200) (false, 21) (false, 11)
-reference: (false, 21) (true, 200) (true, 21) (false, 200) (false, 21) (false, 11)
-option: (false, 21) (true, 200) (true, 21) (false, 200) (false, 21) (false, 11)
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+//! A user's `eq` between a scalar and another type is called in turn, on either side.
+
+use std::cell::Cell;
+
+thread_local! {
+    static CALLS: Cell<usize> = Cell::new(0);
+}
+
+#[derive(Clone, Copy)]
+struct Mine(u8);
+
+impl PartialEq<Mine> for u8 {
+    fn eq(&self, other: &Mine) -> bool {
+        CALLS.with(|calls| calls.set(calls.get() + 1));
+        *self == other.0
+    }
+}
+
+impl PartialEq<u8> for Mine {
+    fn eq(&self, other: &u8) -> bool {
+        CALLS.with(|calls| calls.set(calls.get() + 1));
+        self.0 == *other
+    }
+}
+
+fn main() {
+    let (bytes, mut mine) = (vec![1u8; 200], vec![Mine(1); 200]);
+    mine[50] = Mine(2);
+    let calls = || CALLS.with(|calls| calls.replace(0));
+    println!("{} {}", bytes[..] == mine[..], calls());
+    println!("{} {}", mine[..] == bytes[..], calls());
+    println!("{} {}", bytes == mine, calls());
+}

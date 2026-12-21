@@ -3,184 +3,330 @@
 -- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # The explicit sheaf condition for light condensed sets
+-- # Functors from categories of topological spaces to light condensed sets
 --
--- We give an explicit description of light condensed sets:
+-- This file defines the embedding of the test objects (light profinite sets) into light condensed
+-- sets.
 --
--- * `LightCondensed.of_sheaf_light_profinite`: A finite-product-preserving presheaf on
---   `LightProfinite`, satisfying `regular_topology-EqualizerCondition`.
+-- ## Main definitions
 --
--- The property `regular_topology-EqualizerCondition` is defined in
--- `mathlib.CategoryTheory.Sites.Coherent.RegularSheaves` and it says that for any effective epi
--- `X ⟶ B` (in this case that is equivalent to being a continuous surjection), the presheaf `F`
--- exhibits F(B) as the equalizer of the two maps F(X) ⇉ F(X ×_B X).
---
--- We also give variants for light condensed objects in concrete categories whose forgetful functor
--- reflects finite limits (resp. products), where it is enough to check the sheaf condition after
--- postcomposing with the forgetful functor.
+-- * `light_profinite_to_light_cond_set : LightProfinite {ℓ} ⥤ LightCondSet {ℓ}`
+--   is the yoneda sheaf functor.
 
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-coded, ModuleCat-module_category
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
-from mathlib.CategoryTheory.EffectiveEpi.Basic use EffectiveEpi
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Nonempty.Nonempty
+from mathlib.Basic.UnivLe use UnivLe-self
+use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_shape
+from mathlib.CategoryTheory.Countable use CountableCategory, countable_category_of_fin_category
 from mathlib.CategoryTheory.Extensive use FinitaryExtensive-to_finitary_pre_extensive
+use mathlib.CategoryTheory.InducedCategory.InducedCategory
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Creates use
+    preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
 from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteProducts, ReflectsFiniteLimits
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullback, HasPullback-encodes
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+    PreservesFiniteCoproducts, PreservesFiniteLimits, preserves_finite_products_of_limits
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
+from mathlib.CategoryTheory.Limits.Shapes.Countable use
+    has_countable_limits_of_has_limits, has_countable_products_of_has_countable_limits,
+    has_limits_of_shape_of_countable, has_products_of_shape_of_countable
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use fintype_walking_pair
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limits_of_size
+from mathlib.CategoryTheory.Monad.Adjunction use
+    is_right_adjoint_of_monadic_right_adjoint, monadic_of_reflective
+from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use CartesianMonoidalCategory-full_subcategory
+from mathlib.CategoryTheory.Monoidal.Cartesian.FunctorCategory use
+    Functor-cartesian_monoidal_category
+from mathlib.CategoryTheory.Monoidal.Functor use Functor-Monoidal-coded
+use mathlib.CategoryTheory.NatIso.NatIso
+from mathlib.CategoryTheory.Sites.Canonical use
+    GrothendieckTopology-faithful_sheaf_type_yoneda, GrothendieckTopology-full_sheaf_type_yoneda
+use mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology
+from mathlib.CategoryTheory.Sites.Coherent.Basic use coherent_topology
+from mathlib.CategoryTheory.Sites.Coherent.CoherentSheaves use coherent_topology-subcanonical
 from mathlib.CategoryTheory.Sites.Coherent.Comparison use precoherent_of_finitary_pre_extensive
-from mathlib.CategoryTheory.Sites.Coherent.RegularSheaves use regular_topology-EqualizerCondition
-from mathlib.Condensed.Light.Basic use LightCondSet, LightCondensed
-from mathlib.Condensed.Light.Module use LightCondAb, LightCondMod
-from mathlib.Instances.Parts.Category use categories
-from mathlib.Instances.Parts.Topology use basics, product_spaces
-from mathlib.Prelude.Algebra use Int-ring, Ring
-from mathlib.Prelude.Base use Coded, U, recode, refl, ℤ, ↔_mpr, ↥₁◌, ↥◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use FunLike, Set-Elem-sort, set_of
+from mathlib.CategoryTheory.Sites.Limits use Sheaf-is_closed_under_limits_of_shape_is_sheaf
+from mathlib.CategoryTheory.Sites.PreservesLimits use preserves_finite_coproducts_sheaf_yoneda
+from mathlib.CategoryTheory.Sites.Sheaf use fully_faithful_sheaf_to_presheaf, sheaf_to_presheaf
+from mathlib.Condensed.Light.Basic use LightCondSet, LightCondSetᶜ
+use mathlib.Condensed.Light.TopCatAdjunction.LightCondSet
+from mathlib.Condensed.Light.TopComparison use top_cat_to_light_cond_set
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Limits use categories, monoidal_categories, type_categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use basics, continuous_maps, finiteness
+from mathlib.Prelude.Base use Coded, U, in_eq, in_refl, refl, ↔_mpr, ⇓, ↥₁◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use PEmpty-coded, Set, ◌ᵒᵖ
 from mathlib.Prelude.Category use
-    Category, ConcreteCategory, HasLimit-encodes, types, ⌜◌⌝, ◌ᵒᵖᶜ, ◌⋙◌, ◌⟶◌, ◌⥤◌
-from mathlib.Prelude.Topology use
-    TopologicalSpace-Subtype-second_countable_topology,
-    TopologicalSpace-second_countable_topology_prod
-from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike-HasProp-encodes, CompHausLike-category, CompHausLike-coded,
-    CompHausLike-concrete_category-coe
+    CategoryStruct-comp, CategoryStruct-id, PreservesLimitsOfShape, SmallCategory,
+    comp_preserves_limits_of_shape, 𝟙ˡ, hom⟨◌⟩, ↾◌, ⌜◌⌝, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⥤◌
+from mathlib.Topology.Category.CompHausLike.Basic use CompHausLike-category, CompHausLike-coded
+use mathlib.Topology.Category.CompHausLike.Basic.CompHausLike
 from mathlib.Topology.Category.CompHausLike.Limits use
-    CompHausLike-HasExplicitPullback-encodes, CompHausLike-finitary_extensive_of_explicit_pullbacks,
+    CompHausLike-finitary_extensive_of_explicit_pullbacks,
     CompHausLike-has_explicit_pullbacks_of_inclusions
-use mathlib.Topology.Category.CompHausLike.Limits.CompHausLike
-from mathlib.Topology.Category.LightProfinite.Basic use
-    LightProfinite, LightProfinite-has_prop_and_totally
-use mathlib.Topology.Category.LightProfinite.Basic.LightProfinite
+from mathlib.Topology.Category.LightProfinite.Basic use LightProfinite, light_to_profinite
+from mathlib.Topology.Category.LightProfinite.Cartesian use
+    LightProfinite-cartesian_monoidal_category
 from mathlib.Topology.Category.LightProfinite.EffectiveEpi use LightProfinite-preregular
 from mathlib.Topology.Category.LightProfinite.Limits use
     LightProfinite-has_explicit_finite_coproducts_and_totally,
     LightProfinite-has_explicit_pullbacks_and_totally
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-from mathlib.Topology.Connected.TotallyDisconnected use
-    Prod-totally_disconnected_space, Subtype-totally_disconnected_space
+from mathlib.Topology.Category.Profinite.Basic use
+    Profinite, Profinite-has_limits, Profinite-to_top_cat-reflective
+use mathlib.Topology.Category.Profinite.Basic.Profinite
+from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
+from mathlib.Topology.ContinuousMap.Defs use map-Continuous, ◌→ᶜ◌
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Adjunction.Limits.Functor use preserves_limits_of_shape
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, FullyFaithful
+  pub from mathlib.CategoryTheory.Monoidal.Functor.Functor use Monoidal
+
+  pub mod FullyFaithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use preimage_iso
+
+  pub mod Monoidal where
+    pub from mathlib.CategoryTheory.Monoidal.Cartesian.Basic.Functor.Monoidal use
+        Nonempty-Monoidal_iff_PreservesFiniteProducts
+
+pub mod LightProfinite where
+  pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use
+      creates_countable_limits, to_top_cat
 
 mod Presheaf where
-  pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf.IsSheaf use
-        coherent_of_HasPullbacks_of_comp, iff_PreservesFiniteProducts-and-EqualizerCondition
+  pub from mathlib.CategoryTheory.Sites.Coherent.SheafComparison.Presheaf use
+      preserves_finite_products_opposite_obj
+  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
 
-pub mod LightCondensed where
-  mod _ {ℓ κ μ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄
-      (F : ⌜ LightProfinite {μ} ⌝ ᵒᵖᶜ ⥤ 𝒜) ⦃pfpF : PreservesFiniteProducts F⦄
-      (hF : regular_topology-EqualizerCondition F) where
-    -- The light condensed object associated to a presheaf on `LightProfinite` which preserves
-    -- finite products and satisfies the equalizer condition.
-    unfoldable pub of_sheaf_light_profinite : LightCondensed {ℓ, κ, μ} 𝒜
-    of_sheaf_light_profinite = record {
-      obj = F;
-      property' =
-          ↔_mpr
-            (Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition _
-              ⦃h = λ Y.
-                let instance a = LightProfinite.totally_disconnected_space_carrier_to {X = Y} in
-                let instance b = LightProfinite.second_countable_topology_carrier_to {X = Y} in
-                λ _ f _. recode (
-                  CompHausLike.has_limit_walking_cospan_cospan f f
-                    ⦃epfg = recode (LightProfinite.has_prop_and_totally
-                        (↥ set_of λ (xy : ↥₁ Y.to_top × ↥₁ Y.to_top). ⟦ f ⟧ xy.0 ≡ᵖ ⟦ f ⟧ xy.1))⦄)⦄)
-            (pfpF, hF);
-    }
+pub mod TopCat where
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use
+      Hom, category, concrete_category, of, of_hom
 
-    pub of_sheaf_light_profinite-obj : of_sheaf_light_profinite.obj ≡ F
-    unfolding of_sheaf_light_profinite
-    of_sheaf_light_profinite-obj = refl
+  pub mod Hom where
+    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄ {FA : A → A → Type ℓ₃}
-      ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₄} ⦃cCA : (a : A) → Coded (CA a)⦄ where
-    -- The light condensed object associated to a presheaf on `LightProfinite` whose postcomposition
-    -- with the forgetful functor preserves finite products and satisfies the equalizer condition.
-    unfoldable pub of_sheaf_forget_light_profinite {ℓ₅} :
-        {flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)}
-        ⦃conAFA : ConcreteCategory 𝒜 FA CA ⦃flFC = flFA⦄⦄
-        ⦃rflA : ReflectsFiniteLimits forget⟨ conAFA ⟩⦄ (F : ⌜ LightProfinite {ℓ₅} ⌝ ᵒᵖᶜ ⥤ 𝒜)
-        ⦃pfpFA : PreservesFiniteProducts (F ⋙ forget⟨ conAFA ⟩)⦄
-        (hF : regular_topology-EqualizerCondition (F ⋙ forget⟨ conAFA ⟩))
-        → LightCondensed {ℓ₁, ℓ₂, ℓ₅} 𝒜
-    of_sheaf_forget_light_profinite ⦃conAFA⦄ F ⦃pfpFA⦄ hF = record {
-      obj = F;
-      property' =
-          let p : (Y X : LightProfinite) (f : Y ⟶ X) → EffectiveEpi f → HasPullback f f = λ Y.
-            let instance a = LightProfinite.totally_disconnected_space_carrier_to {X = Y} in
-            let instance b = LightProfinite.second_countable_topology_carrier_to {X = Y} in
-            λ _ f _. recode (
-              CompHausLike.has_limit_walking_cospan_cospan f f
-                ⦃epfg = recode (LightProfinite.has_prop_and_totally
-                    (↥ set_of λ (xy : ↥₁ Y.to_top × ↥₁ Y.to_top). ⟦ f ⟧ xy.0 ≡ᵖ ⟦ f ⟧ xy.1))⦄) in
-          Presheaf.IsSheaf.coherent_of_HasPullbacks_of_comp F forget⟨ conAFA ⟩ ⦃h = p⦄ (
-            ↔_mpr
-              (Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition ⦃𝒜 = types⦄ _
-                ⦃h = p⦄)
-              (pfpFA, hF));
-    }
+-- The functor from `LightProfinite {ℓ}` to `LightCondSet {ℓ}` given by the Yoneda sheaf.
+abbrev pub light_profinite_to_light_cond_set {ℓ} : ⌜ LightProfinite {ℓ} ⌝ ⥤ LightCondSetᶜ {ℓ}
+light_profinite_to_light_cond_set =
+    GrothendieckTopology.yoneda (coherent_topology ⌜ LightProfinite ⌝)
 
-    pub of_sheaf_forget_light_profinite-obj {ℓ₅} :
-        ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
-        ⦃rflA : ReflectsFiniteLimits forget⟨ conAFA ⟩⦄ (F : ⌜ LightProfinite {ℓ₅} ⌝ ᵒᵖᶜ ⥤ 𝒜)
-        ⦃pfpFA : PreservesFiniteProducts (F ⋙ forget⟨ conAFA ⟩)⦄
-        (hF : regular_topology-EqualizerCondition (F ⋙ forget⟨ conAFA ⟩))
-        → (of_sheaf_forget_light_profinite ⦃conAFA = conAFA⦄ F hF).obj ≡ F
-    unfolding of_sheaf_forget_light_profinite
-    of_sheaf_forget_light_profinite-obj F hF = refl
+pub mod LightProfinite where
+  -- The value of `light_profinite_to_light_cond_set`.
+  abbrev pub to_condensed {ℓ} : (S : LightProfinite {ℓ}) → LightCondSet {ℓ}
+  to_condensed S = light_profinite_to_light_cond_set.obj S
 
-  mod _ {ℓ κ μ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ, κ} A⦄
-      (X : LightCondensed {ℓ, κ, μ} 𝒜) where
-    -- A light condensed object satisfies the equalizer condition.
-    pub equalizer_condition : regular_topology-EqualizerCondition X.obj
-    equalizer_condition =
-        ((Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition _
-            ⦃h = λ Y _ f _.
-              let instance a = LightProfinite.totally_disconnected_space_carrier_to {X = Y} in
-              let instance b = LightProfinite.second_countable_topology_carrier_to {X = Y} in
-              recode (
-                CompHausLike.has_limit_walking_cospan_cospan f f
-                  ⦃epfg = recode (LightProfinite.has_prop_and_totally
-                      (↥ set_of λ (xy : ↥₁ Y.to_top × ↥₁ Y.to_top). ⟦ f ⟧ xy.0 ≡ᵖ ⟦ f ⟧ xy.1))⦄)⦄).0
-          X.property').1
+-- `light_profinite_to_light_cond_set` is fully faithful.
+abbrev pub light_profinite_to_light_cond_set_fully_faithful {ℓ} :
+    Functor.FullyFaithful (light_profinite_to_light_cond_set {ℓ})
+light_profinite_to_light_cond_set_fully_faithful =
+    GrothendieckTopology.yoneda_fully_faithful (coherent_topology ⌜ LightProfinite ⌝)
 
-    -- A light condensed object preserves finite products.
-    pub preserves_finite_products_opposite_light : PreservesFiniteProducts X.obj
-    preserves_finite_products_opposite_light =
-        ((Presheaf.IsSheaf.iff_PreservesFiniteProducts-and-EqualizerCondition _
-            ⦃h = λ Y.
-              let instance a = LightProfinite.totally_disconnected_space_carrier_to {X = Y} in
-              let instance b = LightProfinite.second_countable_topology_carrier_to {X = Y} in
-              λ _ f _. recode (
-                CompHausLike.has_limit_walking_cospan_cospan f f
-                  ⦃epfg = recode (LightProfinite.has_prop_and_totally
-                      (↥ set_of λ (xy : ↥₁ Y.to_top × ↥₁ Y.to_top). ⟦ f ⟧ xy.0 ≡ᵖ ⟦ f ⟧ xy.1))⦄)⦄).0
-          X.property').0
+instance pub full_light_profinite_to_light_cond_set {ℓ} :
+    Functor.Full (light_profinite_to_light_cond_set {ℓ})
+full_light_profinite_to_light_cond_set = GrothendieckTopology.full_sheaf_type_yoneda _
 
-pub mod LightCondSet where
-  -- A `LightCondSet` version of `LightCondensed.of_sheaf_light_profinite`.
-  abbrev pub of_sheaf_light_profinite {ℓ} :
-      (F : ⌜ LightProfinite {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝) ⦃pfpF : PreservesFiniteProducts F⦄
-      (hF : regular_topology-EqualizerCondition F)
-      → LightCondSet {ℓ}
-  of_sheaf_light_profinite F hF = LightCondensed.of_sheaf_light_profinite F hF
+instance pub faithful_light_profinite {ℓ} : Functor.Faithful (light_profinite_to_light_cond_set {ℓ})
+faithful_light_profinite = GrothendieckTopology.faithful_sheaf_type_yoneda _
 
-pub mod LightCondMod where
-  -- A `LightCondMod` version of `LightCondensed.of_sheaf_light_profinite`.
-  abbrev pub of_sheaf_light_profinite {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      (F : ⌜ LightProfinite {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ ModuleCat {ℓ, ℓ} R ⌝) ⦃pfpF : PreservesFiniteProducts F⦄
-      (hF : regular_topology-EqualizerCondition F)
-      → LightCondMod R
-  of_sheaf_light_profinite R F hF = LightCondensed.of_sheaf_light_profinite F hF
+unfoldable abbrev pub light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-cast {ℓ} :
+    {a : LightProfinite {ℓ}} {b : LightProfinite ᵒᵖ}
+    (x : TopCat.of ⟨ ↥₁ b.unop.to_top ⟩
+      ⟶ record { carrier = ⟨ ↥₁ a.to_top ⟩; str = TopCat-str a.to_top })
+    → b.unop.to_top ⟶ a.to_top
+unfolding Set TopCat-carrier
+light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-cast x = x
 
-pub mod LightCondAb where
-  -- A `LightCondAb` version of `LightCondensed.of_sheaf_light_profinite`.
-  abbrev pub of_sheaf_light_profinite :
-      (F : ⌜ LightProfinite {0} ⌝ ᵒᵖᶜ ⥤ ⌜ ModuleCat {0, 0} ℤ ⌝) ⦃pfpF : PreservesFiniteProducts F⦄
-      (hF : regular_topology-EqualizerCondition F)
-      → LightCondAb
-  of_sheaf_light_profinite F hF = LightCondMod.of_sheaf_light_profinite ℤ F hF
+pub light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-hom-inv-id {ℓ} :
+    (X : LightProfinite {ℓ}) (S : (LightProfinite {ℓ}) ᵒᵖ)
+    → ↾◌ (λ f. record {
+      to_fun = ⟦ (⇓ f).hom ⟧;
+      continuous_to_fun' = map-Continuous (hom⟨ TopCat.concrete_category ⟩ (⇓ f).hom);
+    })
+        ≫ ↾◌ (λ f. InducedCategory.hom_mk' {F = λ a. a.to_top} (
+            light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-cast {a = X} {b = S}
+              (TopCat.of_hom f)))
+      ≐ 𝟙ˡ (
+          ((sheaf_to_presheaf (coherent_topology ⌜ LightProfinite {ℓ} ⌝) ⌜ U {ℓ} ⌝).obj
+              (light_profinite_to_light_cond_set.obj X)).obj
+            S)
+light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-hom-inv-id X S =
+    unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe Set TopCat-carrier in in_refl
+
+pub light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-hom-id {ℓ} :
+    (X : LightProfinite {ℓ}) (S : (LightProfinite {ℓ}) ᵒᵖ)
+    → ↾◌
+          ⦃cX = (((sheaf_to_presheaf (coherent_topology ⌜ LightProfinite {ℓ} ⌝) ⌜ U {ℓ} ⌝).obj
+              ((LightProfinite.to_top_cat {ℓ} ⋙ top_cat_to_light_cond_set {ℓ}).obj X)).obj
+            S).coded⦄
+          ⦃cY = (((sheaf_to_presheaf (coherent_topology ⌜ LightProfinite {ℓ} ⌝) ⌜ U {ℓ} ⌝).obj
+              (light_profinite_to_light_cond_set.obj X)).obj
+            S).coded⦄
+          (λ f. InducedCategory.hom_mk' {F = λ a. a.to_top} (
+            light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-cast {a = X} {b = S}
+              (TopCat.of_hom f)))
+        ≫ ↾◌
+            ⦃cX = (((sheaf_to_presheaf (coherent_topology ⌜ LightProfinite {ℓ} ⌝) ⌜ U {ℓ} ⌝).obj
+                (light_profinite_to_light_cond_set.obj X)).obj
+              S).coded⦄
+            ⦃cY = (((sheaf_to_presheaf (coherent_topology ⌜ LightProfinite {ℓ} ⌝) ⌜ U {ℓ} ⌝).obj
+                ((LightProfinite.to_top_cat {ℓ} ⋙ top_cat_to_light_cond_set {ℓ}).obj X)).obj
+              S).coded⦄
+            (λ f. record {
+              to_fun = ⟦ (⇓ f).hom ⟧;
+              continuous_to_fun' = map-Continuous (hom⟨ TopCat.concrete_category ⟩ (⇓ f).hom);
+            })
+      ≐ 𝟙ˡ (
+          ((sheaf_to_presheaf (coherent_topology ⌜ LightProfinite {ℓ} ⌝) ⌜ U {ℓ} ⌝).obj
+              ((LightProfinite.to_top_cat {ℓ} ⋙ top_cat_to_light_cond_set {ℓ}).obj X)).obj
+            S)
+light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-hom-id X S =
+    unfold CategoryStruct-comp CategoryStruct-id DFunLike.coe Set TopCat-carrier in in_refl
+
+-- The functor from `LightProfinite` to `LightCondSet` factors through `TopCat`.
+unfoldable pub light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set {ℓ} :
+    light_profinite_to_light_cond_set {ℓ} ≅ᶠ LightProfinite.to_top_cat ⋙ top_cat_to_light_cond_set
+unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
+light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set =
+    NatIso.of_components
+      (λ X.
+        Functor.FullyFaithful.preimage_iso
+          (fully_faithful_sheaf_to_presheaf (coherent_topology ⌜ LightProfinite {ℓ} ⌝) ⌜ U ⌝)
+          (NatIso.of_components
+            (λ S.
+              let instance cS = ((light_profinite_to_light_cond_set.obj X).obj.obj S).coded in
+              let instance cS' =
+                ((top_cat_to_light_cond_set.obj (LightProfinite.to_top_cat.obj X)).obj.obj
+                  S).coded in
+              record {
+                hom = ↾ λ f. record {
+                  to_fun = ⟦ (⇓ f).hom ⟧;
+                  continuous_to_fun' = (TopCat.Hom.hom (⇓ (⇓ f).hom)).continuous_to_fun';
+                };
+                inv = ↾ λ f. InducedCategory.hom_mk' {F = λ a. a.to_top} (
+                    light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-cast {a = X}
+                      {b = S} (TopCat.of_hom f));
+                hom_inv_id' =
+                    light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-hom-inv-id X S;
+                inv_hom_id' =
+                    light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-hom-id X S;
+              })
+            λ _ _ _. in_eq refl))
+      λ _ _ _. in_refl
+
+pub light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-hom-app-hom-app-hom_apply_apply
+      {ℓ} :
+    (X₁ : LightProfinite {ℓ}) (X₂ : (LightProfinite {ℓ}) ᵒᵖ)
+    (f : (((light_profinite_to_light_cond_set).obj X₁).obj.obj X₂).carrier) (a : ↥₁ X₂.unop.to_top)
+    → ⟦ ⟦ (⇓
+              (⇓ (
+                (⇓ (light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set {ℓ}).hom).app
+                  X₁)).hom).app
+            X₂ ⟧
+          f ⟧
+        a
+      ≡ ⟦ (⇓ f).hom ⟧ a
+unfolding DFunLike.coe light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set
+light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-hom-app-hom-app-hom_apply_apply X₁
+      X₂ f a =
+    refl
+
+pub mod TopCat where
+  pub mod Hom where
+    unfoldable abbrev pub cast_unop_hom {ℓ} :
+        {a : LightProfinite {ℓ}} {b : (LightProfinite {ℓ}) ᵒᵖ} (x : ↥₁ b.unop.to_top →ᶜ ↥₁ a.to_top)
+        → ↥₁ (of ⟨ ↥₁ b.unop.to_top ⟩) →ᶜ ↥₁ (of ⟨ ↥₁ a.to_top ⟩)
+    unfolding Set TopCat-carrier
+    cast_unop_hom x = x
+
+    abbrev pub via_hom {ℓ} :
+        {a : LightProfinite {ℓ}} {b : LightProfinite ᵒᵖ}
+        (x : (category.Hom b.unop.to_top a.to_top).carrier)
+        → Hom
+            (of ⟨ ↥₁ b.unop.to_top ⟩)
+            (record { carrier = ⟨ ↥₁ a.to_top ⟩; str = TopCat-str a.to_top })
+    via_hom {a} {b} x = record { hom' = cast_unop_hom {a = a} {b = b} x.hom' }
+
+unfoldable abbrev pub light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-app-hom-app-hom_apply_hom-hom-cast
+      {ℓ} :
+    {a : LightProfinite {ℓ}} {b : (LightProfinite {ℓ}) ᵒᵖ}
+    (x : ↥₁ (TopCat.of ⟨ ↥₁ b.unop.to_top ⟩) →ᶜ ↥₁ (TopCat.of ⟨ ↥₁ a.to_top ⟩))
+    → (((top_cat_to_light_cond_set).obj ((LightProfinite.to_top_cat).obj a)).obj.obj b).carrier
+unfolding Set TopCat-carrier
+light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-app-hom-app-hom_apply_hom-hom-cast
+      x =
+    x
+
+pub light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-app-hom-app-hom_apply_hom-hom
+      {ℓ} :
+    (X₁ : LightProfinite {ℓ}) (X₂ : (LightProfinite {ℓ}) ᵒᵖ)
+    (f : (((top_cat_to_light_cond_set).obj ((LightProfinite.to_top_cat).obj X₁)).obj.obj
+      X₂).carrier)
+    → light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-app-hom-app-hom_apply_hom-hom-cast
+        {a = X₁} {b = X₂}
+        (TopCat.Hom.hom (
+          TopCat.Hom.via_hom {a = X₁} {b = X₂} (
+            ⇓
+              (⇓ (
+                ⟦ (⇓
+                      (⇓ (
+                        (⇓
+                            (light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set
+                              {ℓ}).inv).app
+                          X₁)).hom).app
+                    X₂ ⟧
+                  f)).hom)))
+      ≡ f
+unfolding DFunLike.coe Set Set.Unwrapᵖ TopCat-carrier
+    light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set
+    light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-cast
+    light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-app-hom-app-hom_apply_hom-hom-cast
+light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-app-hom-app-hom_apply_hom-hom X₁
+      X₂ f =
+    refl
+
+-- The functor from `LightProfinite` to `LightCondSet` preserves countable limits.
+instance pub preserves_limits_of_shape_light_profinite {ℓ} :
+    {J : Type 0} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃couJ : CountableCategory 𝒥⦄
+    → PreservesLimitsOfShape 𝒥 (light_profinite_to_light_cond_set {ℓ})
+preserves_limits_of_shape_light_profinite {J} ⦃cJ⦄ ⦃couJ⦄ =
+    PreservesLimitsOfShape.of_nat_iso
+      (Iso.symm (light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set {ℓ}))
+      ⦃plosJF = comp_preserves_limits_of_shape (LightProfinite.to_top_cat {ℓ})
+        top_cat_to_light_cond_set
+        ⦃plosJF = unfold Set TopCat-carrier in
+          comp_preserves_limits_of_shape ⦃cC = _⦄ ⦃cD = _⦄ ⦃cJ = cJ⦄ ⦃cE = _⦄ light_to_profinite
+            Profinite.to_top_cat
+            ⦃plosJF = preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape
+              ⦃cC = _⦄ ⦃cD = _⦄ ⦃cJ = cJ⦄ light_to_profinite
+              ⦃losJD = has_limits_of_shape_of_countable Profinite ⦃cC = CompHausLike.coded⦄ J
+                ⦃cJ = cJ⦄ ⦃couJ = couJ⦄⦄
+              ⦃closJF = LightProfinite.creates_countable_limits {0, ℓ} ⦃cJ = cJ⦄ ⦃couJ = couJ⦄⦄⦄⦄
+        ⦃plosJG = Functor.preserves_limits_of_shape top_cat_to_light_cond_set
+          ⦃raF = Adjunction.is_right_adjoint (LightCondSet.top_cat_adjunction {ℓ})⦄⦄⦄
+
+-- The functor from `LightProfinite` to `LightCondSet` preserves finite limits.
+instance pub preserves_finite_limits_light_profinite {ℓ} :
+    PreservesFiniteLimits (light_profinite_to_light_cond_set {ℓ})
+preserves_finite_limits_light_profinite = PreservesFiniteLimits.mk λ x i j.
+    preserves_limits_of_shape_light_profinite ⦃cJ = x.coded⦄ ⦃𝒥 = i⦄
+      ⦃couJ = countable_category_of_fin_category x.carrier ⦃cα = x.coded⦄ ⦃smallα = i⦄ ⦃finα = j⦄⦄
+
+-- The functor from `LightProfinite` to `LightCondSet` is monoidal with respect to the cartesian
+-- monoidal structure.
+instance abbrev pub monoidal_light_profinite_to_light_cond_set {ℓ} :
+    Functor.Monoidal (light_profinite_to_light_cond_set {ℓ})
+monoidal_light_profinite_to_light_cond_set = Nonempty.some (
+    ↔_mpr (Functor.Monoidal.Nonempty-Monoidal_iff_PreservesFiniteProducts _)
+      (preserves_finite_products_of_limits light_profinite_to_light_cond_set))
+
+instance pub preserves_finite_coproducts_light_profinite {ℓ} :
+    PreservesFiniteCoproducts (light_profinite_to_light_cond_set {ℓ})
+preserves_finite_coproducts_light_profinite =
+    preserves_finite_coproducts_sheaf_yoneda ⦃h = Presheaf.preserves_finite_products_opposite_obj⦄
 
 -- ── rulesets
-pub ruleset unmarked = (LightCondensed.preserves_finite_products_opposite_light)
+pub ruleset simps =
+    (light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-hom-app-hom-app-hom_apply_apply,
+      light_profinite_to_light_cond_set-Iso-top_cat_to_light_cond_set-inv-app-hom-app-hom_apply_hom-hom)

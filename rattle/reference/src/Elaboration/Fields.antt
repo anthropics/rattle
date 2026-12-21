@@ -1,110 +1,147 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Questions about a type and its fields.
+-- A whole function or coroutine, and its parameters.
 
+use Rattle.body.specs.Moves
 use Rattle.body.specs.Syntax as Code
 from Rattle.body.specs.Syntax use Variable
-use RattleLanguage.Syntax as Mir
-from RattleReference.Elaboration.Builder use Build, all_items, compute, constant, entry_of, type_key
+from RattleReference.Elaboration.Builder use
+    Build, Builder, Draft, DropScope, as_body, emit, end_of_body, entry_of, move_to, new_builder,
+    new_local, nowhere, store, to_body, variable_scope
+from RattleReference.Elaboration.Calls use poll_ty
+from RattleReference.Elaboration.Control use bind_place
+from RattleReference.Elaboration.Jumps use in_block, in_new
 from RattleReference.Elaboration.Places use
-    Place, all_but, body_variable, contents, deref, field, from_end, from_start, index, project,
-    source_variable, type_at
-from RattleReference.Names.Items use Field, a_data_type, item
-from RattleReference.Names.Queries use has_written_drop, lang_bound, variants_of
+    Place, Use, empties, root_key, same_place, source_variable
+from RattleReference.Elaboration.Temporaries use Elaborator, as_temporary_scope, ordinary
+from RattleReference.Elaboration.Uses use stands_for
 from RattleReference.Prelude use
-    Bool, List, String, [], false, filter, find, get, get_elem?, get_or, length, lift, map, modify,
-    none, not, numbered, pure, some, true, try_map, when, ℕ, if◌then◌else◌, ◌==◌, ◌>>=◌, ◌>>◌, ◌||◌,
-    ◌∷◌
-use RattleReference.Traits.Solving
-from RattleReference.Traits.Solving use normalize_fully
-from RattleReference.Tries use at, change
-from RattleReference.Types use
-    Ty, array_ty, head, mentions, of_closure, of_named, of_never, of_tuple, parts, same, substitute,
-    usize
+    Bool, List, Option, [], any, count_from, distinct, done, false, filter, filter_map, flat_map,
+    for_each, get, is_some, length, modify, no_fuel, none, not, numbered, only_if, pure, reverse,
+    same_list, skip, some, starting_from, suc, true, try_map, zero, zip, ℕ, if◌then◌else◌, ◌&&◌,
+    ◌++◌, ◌==◌, ◌>>=◌, ◌>>◌, ◌∷◌
+from RattleReference.Tries use Trie, at, change, empty, index_by
+from RattleReference.Types use Ty, fuel, same
+from RattleReference.Typing.Tree use Expr, Pattern, binding, by_value, wild
 
-abbrev pub has_trait : (name : String) → Ty → Build Bool
-has_trait name τ = get >>= λ now.
-    let bound = lang_bound now.env.items name [ τ ] in
-    elim (find (λ (it : Ty × Bool). same it.0 bound) (at now.answers (type_key bound))) [
-      | some it ↦ pure it.1
-      | none ↦ do
-        answer ← lift (Solving.holds now.env bound)
-        -- What a closure holds may not be known yet.
-        when (not (mentions (elim [ of_closure _ ↦ true | _ ↦ false ]) τ)) (
-            modify
-              λ it. record it { answers = change ((bound, answer) ∷◌) it.answers (type_key bound) })
-        pure answer
-    ]
+-- The parameters are the first variables.
+pub record FunctionPlan : Type 0 where
+  pub parameters : List Ty
+  pub result : Ty
+  pub body : DropScope → Build Variable
 
--- The types of each variant's fields that pass the test.
-abbrev pub variants_with : (Field → Bool) → Ty → Build (List (List Ty))
-variants_with test τ = get >>= λ now. elim (head τ) [
-  | of_tuple ↦ pure [ parts τ ]
-  | of_never ↦ pure []
-  | of_named id ↦ elim (item now.env.items id).kind [
-    | a_data_type _ variants ↦ try_map variants λ variant.
-        try_map (filter test variant.fields)
-          λ it. lift (normalize_fully now.env (substitute (parts τ) it.type))
-    | _ ↦ pure [ [] ]
+-- One pass over a body, which also learns what its closures hold.
+abbrev pub one_pass : FunctionPlan → Option Draft → Build Builder
+one_pass plan draft = do
+  now ← get
+  (_, after) ←
+      starting_from
+        (record (new_builder now.encoder now.env now.owner draft) { answers = now.answers })
+        do
+          try_map plan.parameters new_local
+          x ← new_local plan.result
+          in_block end_of_body x (in_new variable_scope plan.body >>= move_to x)
+          emit (Code.return (Code.move x))
+  modify λ it. record it { env = after.env; answers = after.answers }
+  pure after
+
+-- A drop depends on moves that come after it, and an `await` on variables that do. So each pass
+-- takes those from the last, until they stop changing.
+abbrev until_stable : (fuel : ℕ) → FunctionPlan → Option Draft → Build Builder
+until_stable zero _ _ = no_fuel
+until_stable (suc fuel) plan draft = do
+  latest ← one_pass plan draft
+  let moves = filter (λ (it : Place × Use). empties it.1) (reverse latest.uses)
+  let next : Draft = record {
+    variables = reverse latest.output.variables;
+    moves = moves;
+    moves_by_root = index_by (λ (it : Place × Use). root_key it.0) moves;
+  }
+  let is_stable : Bool = elim draft [
+    | some last ↦
+        same_list (λ a b. same_place a.0 b.0) last.moves next.moves
+        && same_list (λ a b. same a.type b.type) last.variables next.variables
+    | none ↦ false
   ]
-  | _ ↦ pure [ [] ]
+  if is_stable then pure latest else until_stable fuel plan (some next)
+
+abbrev build_then : {A : Type 0} → FunctionPlan → (finish : Build A) → Build A
+build_then plan finish = do
+  final ← until_stable fuel plan none
+  modify λ it. record it { output.closures = final.output.closures ++ it.output.closures }
+  pure (← starting_from final finish).0
+
+abbrev each_once : (seen : Trie Code.Place) → List Code.Place → List Code.Place
+each_once _ [] = []
+each_once seen (first ∷ rest) = elim (any (Moves.same_place first) (at seen (Code.root_of first))) [
+  | true ↦ each_once seen rest
+  | false ↦ first ∷ each_once (change (first ∷◌) seen (Code.root_of first)) rest
 ]
 
-abbrev pub variant_types : Ty → Build (List (List Ty))
-variant_types = variants_with λ _. true
+abbrev finish_function : FunctionPlan → Build Code.Function
+finish_function plan = do
+  let output = (← get).output
+  variables ← try_map (numbered (reverse output.variables)) λ (x, variable). do
+    let is_kept = any (any (x ==◌)) output.awaits
+    pure (record {
+      site = nowhere;
+      ty = (← entry_of variable.type);
+      is_mutable = true;
+      is_pinned = false;
+      home =
+          if is_kept then Code.in_frame
+          else if is_some variable.scope then Code.on_stack
+          else Code.in_local;
+    })
+  result ← entry_of plan.result
+  let locals =
+      filter_map (λ (x, it). only_if (not (is_some it.scope)) x)
+        (numbered (reverse output.variables))
+  pure (record {
+    table = (← get).output.table;
+    parameter_count = length plan.parameters;
+    result = result;
+    variables = variables;
+    flagged = each_once empty output.flagged;
+    must_move = [];
+    body =
+        to_body
+          [ Code.scope (skip (length plan.parameters) locals)
+              (to_body (reverse output.statements)) ];
+  })
 
-abbrev pub field_types : Ty → (variant : ℕ) → Build (List Ty)
-field_types τ which = get >>= λ now. elim (get_elem? (variants_of now.env.items τ) which) [
-  | some variant ↦
-      try_map variant.fields λ it. lift (normalize_fully now.env (substitute (parts τ) it.type))
-  | none ↦ do pure (get_or (← variant_types τ) which [])
-]
+abbrev pub build_function : FunctionPlan → Build Code.Function
+build_function plan = build_then plan (finish_function plan)
 
-abbrev pub variant_count : Ty → Build ℕ
-variant_count τ = all_items >>= λ items. pure (elim (head τ) [
-  | of_never ↦ 0
-  | of_named id ↦ elim (item items id).kind [ a_data_type _ variants ↦ length variants | _ ↦ 1 ]
-  | _ ↦ 1
-])
+-- If it is never polled, its parameters are dropped from first to last.
+abbrev pub build_coroutine : (frame : Ty) → FunctionPlan → Build Code.Coroutine
+build_coroutine frame plan = build_then plan do
+  on_cancel ← as_body (
+      in_new variable_scope
+        λ scope. for_each (reverse (numbered plan.parameters)) λ (x, τ). store scope τ x >> done)
+  frame_type ← entry_of frame
+  poll ← poll_ty plan.result >>= entry_of
+  let kept = distinct ◌==◌ (flat_map (λ it. it) (← get).output.awaits)
+  pure (record {
+    function = (← finish_function plan);
+    frame = frame_type;
+    poll = poll;
+    fields = count_from 0 (length plan.parameters) ++ kept;
+    shared = [];
+    is_linear = false;
+    on_cancel = on_cancel;
+  })
 
-abbrev pub fields_at : Place → (variant : ℕ) → Build (List Place)
-fields_at place variant = do
-  types ← field_types (type_at place) variant
-  pure (map (λ (number, τ). project place (field variant number) τ) (numbered types))
-
--- An enum, or a struct with a written `Drop`, is one piece until it is unpacked.
-abbrev pub needs_unpacking : Ty → Build Bool
-needs_unpacking τ = do pure (not ((← variant_count τ) == 1) || has_written_drop (← all_items) τ)
-
-abbrev field_at : (whole : Ty) → Code.Place → (variant number : ℕ) → Ty → Build Code.Place
-field_at σ whole variant number τ = do
-  type ← entry_of τ
-  is_payload ← needs_unpacking σ
-  pure (if is_payload then Code.payload whole variant number type else Code.field whole number type)
-
--- Of an array or a slice.
-abbrev pub length_at : Ty → Code.Place → Build Variable
-length_at (array_ty _ count) _ = do compute usize (Code.const_value (← entry_of count))
-length_at τ slice = do compute usize (Code.read (← field_at τ slice 0 1 usize))
-
-abbrev pub minus : ℕ → Variable → Build Variable
-minus n x = do
-  compute usize (Code.binary (Mir.sub Mir.strict) (Code.move x) (Code.move (← constant usize n)))
-
-abbrev pub code_place : Place → Build Code.Place
-code_place (source_variable _ _) = pure (Code.variable 0)  -- only in a closure's trial pass
-code_place (body_variable x _) = pure (Code.variable x)
-code_place (project base contents _) = code_place base
-code_place (project base deref τ) = do pure (Code.deref (← code_place base) (← entry_of τ))
-code_place (project base (index x) τ) = do
-  number ← compute usize (Code.read (Code.variable x))
-  pure (Code.element (← code_place base) number (← entry_of τ))
-code_place (project base (from_start n) τ) = do
-  pure (Code.element (← code_place base) (← constant usize n) (← entry_of τ))
-code_place (project base (from_end n) τ) = do
-  whole ← code_place base
-  pure (Code.element whole (← length_at (type_at base) whole >>= minus n) (← entry_of τ))
-code_place (project base (all_but _ _) _) = code_place base  -- see `Patterns.borrow_part`
-code_place (project base (field variant number) τ) = do
-  field_at (type_at base) (← code_place base) variant number τ
+-- What a parameter's pattern binds is dropped before the rest of that parameter.
+abbrev pub run_body : ⦃inner : Elaborator⦄
+    → List Pattern
+    → (arguments : List (Build Place)) → Expr
+    → DropScope
+    → Build Variable
+run_body patterns arguments body scope = do
+  for_each (zip patterns arguments) λ (wanted, argument). argument >>= λ place. elim wanted [
+    | binding τ x by_value (wild _) ↦ stands_for (source_variable x τ) place
+    | other ↦ bind_place scope other place
+  ]
+  as_temporary_scope ordinary body

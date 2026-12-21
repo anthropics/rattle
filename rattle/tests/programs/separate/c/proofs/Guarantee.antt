@@ -1,22 +1,19 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
-from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+-- Each cycle of calls ends because the tree gets smaller.
 
-from Rattle.c.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 42;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
-}
-its_claim = refl
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.c.specs use Tree, leaf, node
+from RattleOwnership.References use RefValue
+
+abbrev pub size : Tree → ℕ
+size (leaf _) = 0
+size (node left right) = size left + size right + 1
+
+abbrev pub Tree-impl-Drop-drop-size : Tree → ℕ
+Tree-impl-Drop-drop-size = size
+
+abbrev pub impl-Score-for-Tree-score-size : RefValue Tree → ℕ
+impl-Score-for-Tree-score-size self = size self.now

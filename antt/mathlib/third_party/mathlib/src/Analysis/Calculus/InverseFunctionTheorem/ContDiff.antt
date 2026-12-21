@@ -1,98 +1,103 @@
--- Copyright (c) 2020 Heather Macbeth. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Heather Macbeth
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Inverse function theorem, C^r case
+-- # Inverse function theorem, 1D case
 --
--- In this file we specialize the inverse function theorem to C^r-smooth functions.
+-- In this file we prove a version of the inverse function theorem for maps `f : 𝕜 → 𝕜`. We use
+-- `ContinuousLinearEquiv.Units-Equiv-aut` to translate `HasStrictDerivAt f f' a` and `f' ≢ 𝟘` into
+-- strict Fréchet differentiability of `f` at `a` with derivative a continuous linear equivalence
+-- `𝕜 ≃L⟨ 𝕜 ⟩ 𝕜`.
 
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-zero
-from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAt
-use mathlib.Analysis.Calculus.InverseFunctionTheorem.ApproximatesLinearOn.ApproximatesLinearOn
+use mathlib.Algebra.GroupWithZero.Units.Basic.Units
+from mathlib.Analysis.Calculus.Deriv.Basic use
+    HasDerivAtFilterᵖ, HasStrictDerivAt, HasStrictDerivAtᵖ
+from mathlib.Analysis.Calculus.FDeriv.Defs use HasStrictFDerivAtᵖ
 use mathlib.Analysis.Calculus.InverseFunctionTheorem.FDeriv.HasStrictFDerivAt
-from mathlib.Data.ENat.Basic use ENat-has_zero
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Instances.Parts.Analysis use inner_product_spaces
-use mathlib.Logic.Equiv.PartialEquiv.InjOn
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.LinearAlgebra.Span.Basic.LinearMap
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, CommSemiring-to_semiring, Field-to_semifield,
-    RingHomInvPair-ids, Semifield-to_comm_semiring
+    CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field-to_division_ring, Field-to_semifield, InvOneClass-to_inv, MulZeroClass-to_zero,
+    Ring-to_add_comm_group, RingHomInvPair-ids, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_monoid, Units-coded, mul_zero_class_of_semiring
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, NormedAddCommGroup, NormedField-to_field, NormedSpace,
-    RcLike, SeminormedAddCommGroup-to_pseudo_metric_space
-from mathlib.Prelude.Base use Coded, refl, subst, sym, 𝟘, ◌∈◌, ◌≡◌
-from mathlib.Prelude.Basic use Set-has_membership, WithTop
-from mathlib.Prelude.Topology use CompleteSpace
-from mathlib.Topology.Algebra.Module.Equiv.Basic use ◌≃L⟨◌⟩◌
+    NonUnitalNormedCommRing-to_non_unital_normed_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
+    NontriviallyNormedField-to_normed_field, NormedCommRing-to_non_unital_normed_comm_ring,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_space, PolynormableSpace-continuous_smul,
+    SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space, is_normable_space,
+    polynormable_space_of_is_normable_space
+from mathlib.Prelude.Base use Coded, 𝟘, ◌⁻¹, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, PartialOrder-to_preorder, ge_of_eq
+from mathlib.Prelude.Topology use
+    CompleteSpace, Filter-coded, Filter-partial_order, IsOpenMap,
+    PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space, ∀ᶠ, 𝓝◌
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-coded
 use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph, ⟦◌⟧ʰ
 from std.Logic use ◌≢◌
-pub mod ContDiffAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.RcLike.ContDiffAt use has_strict_fderiv_at'
-mod OpenPartialHomeomorph where
-  pub from mathlib.Analysis.Calculus.ContDiff.Operations.OpenPartialHomeomorph use ContDiffAt-symm
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use to_fun'
+pub mod HasStrictDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Inverse.HasStrictDerivAt use HasStrictFDerivAt-equiv
+pub mod IsOpenMap where
+  pub from mathlib.Topology.Maps.Basic.IsOpenMap use iff_nhds-le
 
-pub mod ContDiffAt where
-  mod _ {ℓ κ μ} {𝕂 : Type ℓ} ⦃c𝕂 : Coded 𝕂⦄ ⦃rc𝕂 : RcLike 𝕂⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕂E : NormedSpace 𝕂 E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕂F : NormedSpace 𝕂 F⦄ ⦃cplE : CompleteSpace E⦄ where
-    -- Given a `ContDiff` function over `𝕂` (which is `ℝ` or `ℂ`) with an invertible
-    -- derivative at `a`, returns an `OpenPartialHomeomorph` with `to_fun ≡ f` and `a ∈ source`.
-    unfoldable pub to_open_partial_homeomorph :
-        (f : E → F) {f' : E ≃L⟨ 𝕂 ⟩ F} {a : E} {n : WithTop ℕ∞} (hf : ContDiffAt 𝕂 n f a)
-        (hf' : HasFDerivAt f (ContinuousLinearEquiv.to_continuous_linear_map f') a) (hn : n ≢ 𝟘)
-        → OpenPartialHomeomorph E F
-    to_open_partial_homeomorph f hf hf' hn =
-        HasStrictFDerivAt.to_open_partial_homeomorph f (has_strict_fderiv_at' hf hf' hn)
+pub mod HasStrictDerivAt where
+  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃cpl𝕜 : CompleteSpace 𝕜⦄ where
+    -- A function that is inverse to `f` near `a`.
+    abbrev pub local_inverse :
+        (f : 𝕜 → 𝕜) (f' a : 𝕜) (hf : HasStrictDerivAt f f' a) (hf' : f' ≢ 𝟘) → 𝕜 → 𝕜
+    local_inverse f f' a hf hf' b =
+        HasStrictFDerivAt.local_inverse f
+          (⟦ ContinuousLinearEquiv.Units-Equiv-aut 𝕜 ⟧ (Units.mk0 f' hf')) a
+          (HasStrictFDerivAt-equiv hf hf') b
 
-    mod _ {f : E → F} {f' : E ≃L⟨ 𝕂 ⟩ F} {a : E} {n : WithTop ℕ∞} (hf : ContDiffAt 𝕂 n f a)
-        (hf' : HasFDerivAt f (ContinuousLinearEquiv.to_continuous_linear_map f') a)
-        (hn : n ≢ 𝟘) where
-      pub to_open_partial_homeomorph-coe : ⟦ to_open_partial_homeomorph f hf hf' hn ⟧ʰ ≡ f
-      unfolding ApproximatesLinearOn.to_open_partial_homeomorph to_open_partial_homeomorph
-          HasStrictFDerivAt.to_open_partial_homeomorph OpenPartialHomeomorph.to_fun'
-      to_open_partial_homeomorph-coe = refl
+    mod _ {f : 𝕜 → 𝕜} {f' a : 𝕜} (hf : HasStrictDerivAt f f' a) (hf' : f' ≢ 𝟘) where
+      pub Eventually-LeftInverse : ∀ᶠ (𝓝 a) λ x. local_inverse f f' a hf hf' (f x) ≡ᵖ x
+      Eventually-LeftInverse =
+          HasStrictFDerivAt.Eventually-LeftInverse (HasStrictFDerivAt-equiv hf hf')
 
-      pub mem-to_open_partial_homeomorph-source :
-          a ∈ (to_open_partial_homeomorph f hf hf' hn).source
-      unfolding to_open_partial_homeomorph
-      mem-to_open_partial_homeomorph-source =
-          search HasStrictFDerivAt.mem-to_open_partial_homeomorph-source
+      pub Eventually-RightInverse : ∀ᶠ (𝓝 (f a)) λ x. f (local_inverse f f' a hf hf' x) ≡ᵖ x
+      Eventually-RightInverse =
+          HasStrictFDerivAt.Eventually-RightInverse (HasStrictFDerivAt-equiv hf hf')
 
-      pub image-mem-to_open_partial_homeomorph-target :
-          f a ∈ (to_open_partial_homeomorph f hf hf' hn).target
-      unfolding to_open_partial_homeomorph
-      image-mem-to_open_partial_homeomorph-target =
-          HasStrictFDerivAt.image-mem-to_open_partial_homeomorph-target
-            (has_strict_fderiv_at' hf hf' hn)
+      pub map-nhds-eq : Filter.map f (𝓝 a) ≡ 𝓝 (f a)
+      map-nhds-eq = HasStrictFDerivAt.map-nhds-eq_of_equiv (HasStrictFDerivAt-equiv hf hf')
 
-      -- Given a `ContDiff` function over `𝕂` (which is `ℝ` or `ℂ`) with an invertible derivative
-      -- at `a`, returns a function that is locally inverse to `f`.
-      unfoldable pub local_inverse : F → E
-      local_inverse b = HasStrictFDerivAt.local_inverse f f' a (has_strict_fderiv_at' hf hf' hn) b
+      pub to_local_inverse : HasStrictDerivAt (local_inverse f f' a hf hf') (f' ⁻¹) (f a)
+      unfolding ContinuousLinearEquiv.Units-Equiv-aut ContinuousLinearEquiv.equiv_of_inverse
+          ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
+          ContinuousLinearMap.id ContinuousLinearMap.smul_right
+          ContinuousLinearMap.to_span_singleton DFunLike.coe HasDerivAtFilterᵖ HasStrictDerivAtᵖ
+          HasStrictFDerivAtᵖ LinearMap.to_span_singleton Units.mk0
+      to_local_inverse = HasStrictFDerivAt.to_local_inverse (HasStrictFDerivAt-equiv hf hf')
 
-      pub local_inverse_apply_image : local_inverse (f a) ≡ a
-      unfolding local_inverse
-      local_inverse_apply_image =
-          HasStrictFDerivAt.local_inverse_apply_image (has_strict_fderiv_at' hf hf' hn)
+      pub to_local_LeftInverse :
+          {g : 𝕜 → 𝕜} (hg : ∀ᶠ (𝓝 a) λ x. g (f x) ≡ᵖ x) → HasStrictDerivAt g (f' ⁻¹) (f a)
+      unfolding ContinuousLinearEquiv.Units-Equiv-aut ContinuousLinearEquiv.equiv_of_inverse
+          ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
+          ContinuousLinearMap.id ContinuousLinearMap.smul_right
+          ContinuousLinearMap.to_span_singleton DFunLike.coe HasDerivAtFilterᵖ HasStrictDerivAtᵖ
+          HasStrictFDerivAtᵖ LinearMap.to_span_singleton Units.mk0
+      to_local_LeftInverse hg =
+          HasStrictFDerivAt.to_local_LeftInverse
+            {f' = ⟦ ContinuousLinearEquiv.Units-Equiv-aut 𝕜 ⟧ (Units.mk0 f' hf')}
+            (HasStrictFDerivAt-equiv hf hf') hg
 
-      -- Given a `ContDiff` function over `𝕂` (which is `ℝ` or `ℂ`) with an invertible derivative at
-      -- `a`, the inverse function (produced by `to_open_partial_homeomorph`) is also
-      -- `ContDiff`.
-      pub to_local_inverse : ContDiffAt 𝕂 n local_inverse (f a)
-      unfolding ApproximatesLinearOn.to_open_partial_homeomorph local_inverse
-          to_open_partial_homeomorph HasStrictFDerivAt.local_inverse
-          HasStrictFDerivAt.to_open_partial_homeomorph InjOn.to_partial_equiv
-          OpenPartialHomeomorph.to_fun'
-      to_local_inverse =
-          let t = local_inverse_apply_image in
-          OpenPartialHomeomorph.ContDiffAt-symm (to_open_partial_homeomorph f hf hf' hn)
-            image-mem-to_open_partial_homeomorph-target
-            (subst (HasFDerivAt f (ContinuousLinearEquiv.to_continuous_linear_map f')) (sym t) hf')
-            (subst (ContDiffAt 𝕂 n f) (sym t) hf)
-
--- ── rulesets
-pub ruleset simps = (ContDiffAt.to_open_partial_homeomorph-coe)
+pub mod IsOpenMap where
+  -- If a function has a non-zero strict derivative at all points, then it is an open map.
+  pub of_HasStrictDerivAt {ℓ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃cpl𝕜 : CompleteSpace 𝕜⦄
+      {f f' : 𝕜 → 𝕜} (hf : (x : 𝕜) → HasStrictDerivAt f (f' x) x) (h0 : (x : 𝕜) → f' x ≢ 𝟘)
+      → IsOpenMap f
+  of_HasStrictDerivAt hf h0 =
+      iff_nhds-le.1 λ x. ge_of_eq (HasStrictDerivAt.map-nhds-eq (hf x) (h0 x))

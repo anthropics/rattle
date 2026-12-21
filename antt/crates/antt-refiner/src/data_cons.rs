@@ -1,693 +1,618 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The types of declared constructors: fields, targets, dimensions (s4 §4.9).
+//! The boundary of a path constructor, by the closed grammar of faces (s4 §4.9).
 
-use crate::data::{At, Con, Field, Sig, Tele, not_explicit};
-use crate::seal::First;
-use crate::skeleton::Implicit;
-use crate::unify::Compared;
-use crate::wait::{Late, Role, Site};
-use crate::{Called, Cx, El, Goal, Out, Res};
-use antt_tree::finding::parts::{NeverInferred, NoPathType, TargetsFault};
-use antt_tree::finding::{
-    BlankOrigin, CannotInfer, DependsOnUnadmitted, ExpectedType, ImplicitNotDetermined,
-    NestedRecursion, NotASignature, NotStrictlyPositive, Thing, TypeMismatch,
-};
-use antt_tree::rows::{Kernel, Kind};
-use antt_tree::syntax::{Arg, ArgKind, Binder, BinderKind, Label, Marks, Tm as Text, TmId, Var};
-use antt_tree::{Finding, Item, Place};
-use antt_values::{DefId, Held, Lenv, Level, Scope, Val, View};
+use crate::data::{At, Con, Field, Sig};
+use crate::rules::of_a_term;
+use crate::unify::Asked;
+use crate::wait::{Ending, Ends, Role};
+use crate::{Called, Cx, El, Goal, Named, Res};
+use antt_tree::finding::{ConstructorArity, KernelKind, Kind, NotASignature, Thing, TypeMismatch};
+use antt_tree::made::Dead;
+use antt_tree::syntax::{ArgKind, Coercion, Face, LamBinder, List, Tm as Text, TmId};
+use antt_tree::{Finding, Place};
+use antt_values::{BlankId, ConId, Name, Node, Open, Scope, Subst, Tm, Val};
 
-/// What a path type's definition has at its places.
-struct Shape {
-    family: usize,
-    ends: [usize; 2],
-    universe: Level,
+#[derive(Clone, Copy)]
+pub enum Faces {
+    Written(List<Face>),
+    /// the two ends of a path type
+    Ends(TmId, TmId),
+}
+
+/// The constructor whose faces are read.
+struct Of<'s> {
+    sig: &'s Sig,
+    con: &'s Con,
+    /// the parameters and the external fields
+    outside: Scope,
+}
+
+/// Where a face term stands: a sort at these indices.
+#[derive(Clone)]
+struct Position {
+    sort: u32,
+    indices: Vec<Val>,
 }
 
 impl El<'_, '_> {
-    /// An argument that the text leaves out.
-    pub fn left_out_here(
+    /// `fields`: where the fields were read.
+    pub fn boundary_of(
         &mut self,
-        cx: Cx,
-        ty: Val,
-        at: Place,
-        head: Thing,
-        place: crate::skeleton::Implicit,
-    ) -> Res<Out> {
-        let (binder, by_result) = (crate::call::binder(place.name, place.instance), false);
-        let origin = BlankOrigin::Implicit {
-            head,
-            binder,
-            by_result,
-        };
-        let out = match place.instance {
-            true => self.look_up(cx, ty, at, (head, place.name), None)?,
-            false => self.blank(cx, ty, at, origin, Role::Free).1,
-        };
-        let told = match head {
-            Thing::OwnCon(..) => BlankOrigin::Field {
-                con: head,
-                field: binder,
-            },
-            _ => origin,
-        };
-        self.hover(cx, || crate::hover::Noted::LeftOut(at, told, out.tm));
-        Ok(out)
-    }
-
-    /// The arguments, which are taken off `args`, for the places up to the first explicit one that has none. None: an implicit one is
-    /// left out.
-    pub fn assigned(
-        &mut self,
-        places: &[Option<Implicit>],
-        args: &mut &[Arg],
-    ) -> Vec<Option<TmId>> {
-        let each = |&place: &Option<Implicit>| {
-            let given = match (place, args.first().map(|a| a.kind)) {
-                (Some(place), Some(ArgKind::Named(it, e))) => {
-                    ((self.name(it.label.name), it.instance) == (place.name, place.instance))
-                        .then_some(e)
-                }
-                (Some(_), _) => None,
-                (None, Some(ArgKind::Explicit(e))) => Some(e),
-                _ => return None,
-            };
-            *args = &args[usize::from(given.is_some())..];
-            Some(given)
-        };
-        places.iter().map_while(each).collect()
-    }
-
-    /// `X p̄ ē`, where `X` is sort number `of` and the parameters are those of sort number `under` (s4 §4.9): the indices.
-    pub fn target(&mut self, sig: &Sig, cx: Cx, (under, of): (u32, u32), t: TmId) -> Res<Vec<Out>> {
-        let (mut args, at) = (&self.tree[self.head_and_args(t).1], self.tree.at(t));
-        let (it, own) = (&sig.sorts[of as usize], &sig.sorts[under as usize].params);
-        let (sort, indices) = (
-            Thing::Decl(it.d),
-            it.places.implicit.iter().filter(|p| p.is_none()).count() as u32,
+        (sig, fields): (&Sig, Cx),
+        con: &mut Con,
+        dims: &[Called],
+        faces: Faces,
+    ) -> Res {
+        let (params, again) = (
+            &sig.sorts[con.sort as usize].params,
+            self.ambient(fields).again,
         );
-        let wrong = |fault| {
-            NotASignature::TargetNotAsDeclared {
-                sort,
-                indices,
-                fault,
-            }
-            .at(at)
-        };
-        if let Some(arg) = args.iter().find(|a| matches!(a.kind, ArgKind::Levels(_))) {
-            return Err(NotASignature::TargetTakesNoLevels { sort }.at(arg.upto));
-        }
-        let shared = own.tele.len() - own.vars.len();
-        let params = self.assigned(&own.places.implicit[shared..], &mut args);
-        let (after, written) = (args, self.assigned(&it.places.implicit, &mut args));
-        if let Some(&Arg {
-            kind: ArgKind::Named(label, _),
-            ..
-        }) = args.first()
-        {
-            let (name, mut all) = (
-                self.name(label.label.name),
-                own.places
-                    .implicit
-                    .iter()
-                    .chain(&it.places.implicit)
-                    .flatten(),
-            );
-            if all.any(|p| p.name == name && p.instance != label.instance) {
-                let binder = crate::call::binder(name, !label.instance);
-                return Err(TypeMismatch::InOtherBrackets {
-                    binder,
-                    binds: false,
-                }
-                .at(label.label.at));
-            }
-        }
-        if params.len() < own.vars.len() {
-            return Err(wrong(TargetsFault::Parameter {
-                nth: (shared + params.len()) as u32 + 1,
-            }));
-        }
-        if written.len() < it.indices.len() || !args.is_empty() {
-            let named = after.iter().any(|a| matches!(a.kind, ArgKind::Named(..)));
-            return Err(wrong(TargetsFault::Indices {
-                given: after.len() as u32,
-                named,
-            }));
-        }
-        for ((&x, e), nth) in own.vars.iter().zip(params).zip(shared as u32 + 1..) {
-            let own = |e| matches!(self.tree[e], Text::Var(y) if y == x);
-            if let Some(e) = e.filter(|&e| !own(e) || self.built_as_a_dimension(e)) {
-                return Err(NotASignature::ParameterOfATargetNotUniform { nth }.at(self.tree.at(e)));
-            }
-            e.into_iter().for_each(|e| self.mark_read(e));
-        }
-        self.mark_read(t);
-        let list = self.m.cut(cx.k.env.list, own.tele.len() as u32);
-        let (mut scope, mut all) = (Scope { list, ..cx.k.env }, Vec::new());
-        let mut late = Vec::new();
-        for ((e, &(_, (_, ty))), &place) in written
-            .into_iter()
-            .zip(&it.indices)
-            .zip(&it.places.implicit)
-        {
-            let ty = self.m.eval_in(scope, ty);
-            let out = match (e, place) {
-                (Some(e), _) => self.check(cx, e, Goal::wanted(ty))?,
-                // (the later indices may tell its type)
-                (_, Some(it)) if it.instance && self.first_open(ty).is_some() => {
-                    let (b, out) = self.blank(cx, ty, at, BlankOrigin::StandIn, Role::Instance);
-                    late.push((b, ty, it.name));
-                    out
-                }
-                _ => self.left_out_here(cx, ty, at, sort, place.expect("implicit"))?,
+        let mut cx = self.with_ambient(params.cx, |it| it.again = again);
+        let (mut outside, mut dead) = (params.cx.k.env, Vec::new());
+        for (x, field) in &con.fields {
+            let ty = match *field {
+                Field::Ext((_, ty)) => self.m.eval_in(outside, ty),
+                Field::Rec { .. } => Val::STAR,
             };
-            scope = self.m.push_on(scope, out.val);
-            all.push(out);
-        }
-        for (b, ty, name) in late {
-            let found = self.look_up(cx, ty, at, (sort, name), self.m.solution(b))?;
-            if self.is_open(b) {
-                self.fill(b, found);
-                self.settle()?;
+            let (inner, v) = self.bind(cx, x.map_or(Called::Hint(Name(0)), Called::Var), ty);
+            match field {
+                Field::Ext(_) => outside = self.m.push_on(outside, v),
+                Field::Rec { .. } => dead.push(cx.depth()),
             }
+            cx = inner;
         }
-        Ok(all)
-    }
-
-    pub fn own_sort(&self, sig: &Sig, head: TmId) -> Option<u32> {
-        let found = |d| sig.sorts.iter().position(|s| s.d == d);
-        match self.tree[head] {
-            Text::Sibling(d) => found(d).map(|k| k as u32),
-            _ => None,
-        }
-    }
-
-    /// `(ȳ : B̄) → X p̄ ē`
-    fn recursive_field(
-        &mut self,
-        sig: &mut Sig,
-        mut cx: Cx,
-        under: u32,
-        mut t: TmId,
-    ) -> Res<Field> {
-        let mut doms = Tele::new();
-        while let Text::Pi(binders, cod) = self.tree[t] {
-            self.mark_read(t);
-            for &b in &self.tree[binders] {
-                let at = self.tree.at(b.ty);
-                if b.kind != BinderKind::Explicit {
-                    let (binder, written) = (
-                        self.names_of_binder(b)[0].map(Thing::Var),
-                        not_explicit(b.kind),
-                    );
-                    return Err(NotASignature::BinderOfARecursiveFieldNotExplicit {
-                        binder,
-                        written,
-                    }
-                    .at(at));
-                }
-                if self.names_a_member(b.ty) {
-                    return Err(NotStrictlyPositive::LeftOfAnArrow.at(at));
-                }
-                let refuse = |argument, argument_is, ty| {
-                    ExpectedType::ArgumentOfARecursiveFieldInNoUniverse {
-                        argument,
-                        argument_is,
-                        ty,
-                    }
-                };
-                doms.extend(self.kan_binder(&mut cx, b, sig, refuse)?);
-            }
-            t = cod;
-        }
-        let head = self.head_and_args(t).0;
-        if let Some(sort) = self.own_sort(sig, head) {
-            let indices = self
-                .target(sig, cx, (under, sort), t)?
-                .iter()
-                .map(|it| (cx.k, it.tm))
-                .collect();
-            return Ok(Field::Rec {
-                doms,
-                sort,
-                indices,
-            });
-        }
-        let negative = |t| match self.tree[t] {
-            Text::Pi(binders, _) => self.tree[binders]
-                .iter()
-                .find(|b| self.names_a_member(b.ty)),
-            _ => None,
+        let live = self.m.restate(cx.k, &dead);
+        cx = self.with_values(cx, live);
+        cx = dims
+            .iter()
+            .fold(cx, |cx, &i| self.bind(cx, i, Val::INTERVAL).0);
+        let at = Position {
+            sort: con.sort,
+            indices: self.values_in(outside, &con.indices),
         };
-        if let Some(b) = self
-            .find_text(t, |t| negative(t).is_some())
-            .and_then(negative)
-        {
-            return Err(NotStrictlyPositive::LeftOfAnArrow.at(self.tree.at(b.ty)));
-        }
-        let operator = self.tree.marks(t).has(Marks::OPERATOR);
-        let named = if operator { t } else { head };
-        let (written, at) = (self.tree.at(t), self.tree.at(named));
-        let a_type = match self.tree[head] {
-            Text::Global(g, _) | Text::FromOutside(g) => matches!(
-                self.looks.row(g).kernel,
-                Kernel::Sort(_) | Kernel::Record(_) | Kernel::Def(_) | Kernel::Sealed(_)
-            ),
-            it => matches!(
-                it,
-                Text::Var(_) | Text::Times(_) | Text::Ext(..) | Text::Sub(..)
-            ),
-        };
-        Err(match a_type {
-            true => (NestedRecursion::InsideAnotherType { written }.at(at)).in_text(Some(named)),
-            false => NotASignature::NotAFieldsForm { written }.at(at),
-        })
-    }
-
-    /// What is wrong with dimensions that stand in a telescope; `later`: the binders from the first dimension on.
-    fn misplaced_dimension(&self, later: &[Binder], cod: TmId) -> Finding {
-        use NotASignature::*;
-        let (first, dim) = (later[0], |b: &Binder| matches!(self.tree[b.ty], Text::I));
-        let names = |all: &[Var]| Vec::from_iter(all.iter().map(|&x| Thing::Var(x)));
-        let named = Vec::from_iter(later.iter().flat_map(|b| names(&self.tree[b.vars])));
-        let (dimension, dimension_at) = (
-            names(&self.tree[first.vars]).first().copied(),
-            (self.tree[first.vars].first()).map_or(self.tree.at(first.ty), |&i| self.tree[i].at),
-        );
-        if let Some(b) = later.iter().find(|b| b.kind != BinderKind::Explicit) {
-            let (binder, written) = (
-                names(&self.tree[b.vars]).first().copied(),
-                not_explicit(b.kind),
-            );
-            return DimensionNotExplicit {
-                binder,
-                written,
-                is_a_dimension: dim(b),
-            }
-            .at(self.tree.at(b.ty));
-        }
-        if let Some(b) = later.iter().find(|b| !dim(b)) {
-            return FieldAfterADimension {
-                dimension,
-                dimension_at,
-            }
-            .at(self.tree.at(b.ty));
-        }
-        match self.tree[cod] {
-            Text::Pi(..) => FieldAfterADimension {
-                dimension,
-                dimension_at,
-            },
-            _ if first.vars.is_empty() => DimensionNotNamed { dimension_at },
-            Text::Ext(inner, ..) => DimensionsInSeveralTelescopes {
-                outer: named,
-                inner: names(&self.tree[inner]),
-            },
-            Text::Sub(..) => BoundaryInParentheses { dimensions: named },
-            _ => DimensionsWithoutABoundary { dimensions: named },
-        }
-        .at(self.tree.at(cod))
-    }
-
-    pub fn constructor(
-        &mut self,
-        sig: &mut Sig,
-        mut cx: Cx,
-        sort: u32,
-        name: Label,
-        mut t: TmId,
-    ) -> Res<Con> {
-        let (places, fields, indices, dims, boundary, faces_at) = Default::default();
-        let mut con = Con {
-            name,
-            sort,
-            fields,
-            places,
-            indices,
-            dims,
-            boundary,
-            faces_at,
-        };
-        let declared = Thing::Decl(sig.sorts[sort as usize].d);
-        while let Text::Pi(binders, cod) = self.tree[t] {
-            self.mark_read(t);
-            for (k, &b) in self.tree[binders].iter().enumerate() {
-                if let Text::I = self.tree[b.ty] {
-                    return Err(self.misplaced_dimension(&self.tree[binders][k..], cod));
-                }
-                let (names, mut last) = (self.names_of_binder(b), None::<First>);
-                if !self.names_a_member(b.ty) {
-                    let refuse =
-                        |field, field_is, ty| ExpectedType::FieldOfAConstructorInNoUniverse {
-                            field,
-                            field_is,
-                            ty: Some(ty),
-                        };
-                    let all = self.kan_binder(&mut cx, b, sig, refuse)?;
-                    con.fields.extend(
-                        names
-                            .into_iter()
-                            .zip(all)
-                            .map(|(x, it)| (x, Field::Ext(it.1))),
-                    );
-                    continue;
-                }
-                for x in names {
-                    let field = match con
-                        .fields
-                        .last()
-                        .filter(|_| last.is_some_and(|it| it.serves))
-                    {
-                        Some(it) => it.1.clone(),
-                        None => {
-                            let (reading, mark) = (self.once_more(cx, last)?, self.mark());
-                            let field = self
-                                .until_it_ends(|el| el.recursive_field(sig, reading, sort, b.ty))?;
-                            self.type_ends(reading, mark)?;
-                            last = Some(self.first_reading(b.ty, reading, &field.terms(), mark));
-                            field
-                        }
+        let (of, mut all) = (Of { sig, con, outside }, Vec::new());
+        match faces {
+            Faces::Written(faces) => {
+                for face in &self.tree[faces] {
+                    let phi = self.cof(cx, face.cof, face.at)?;
+                    let inner = match self.branches(phi.val)[..] {
+                        [s] => self.assume(cx, s, [0, 1, 0]),
+                        _ => cx,
                     };
-                    con.fields.push((x, field));
-                    if let Some(x) = x.filter(|_| b.kind != BinderKind::Explicit) {
-                        let (of, it_is) = (declared, NeverInferred::RecursiveField);
-                        return Err(ImplicitNotDetermined::ArgumentThatIsNeverInferred {
-                            of,
-                            it_is,
-                        }
-                        .at(self.tree[x].at));
-                    }
+                    all.push([
+                        (cx.k, phi.tm),
+                        (inner.k, self.whole_face(&of, inner, face.body, &at)?),
+                    ]);
                 }
-                for &x in &self.tree[b.vars] {
-                    self.hover(cx, || crate::hover::Noted::Bound(x));
+            }
+            Faces::Ends(a, b) => {
+                let first = self.whole_face(&of, cx, a, &at)?;
+                let second = if a == b {
+                    first
+                } else {
+                    self.whole_face(&of, cx, b, &at)?
+                };
+                for (end, t) in [(Node::Zero, first), (Node::One, second)] {
+                    let (i, end) = (self.mk(Node::Var(0)), self.mk(end));
+                    all.push([(cx.k, self.mk(Node::Eq(i, end))), (cx.k, t)]);
                 }
-                cx = self.with_no_entry(cx, &self.tree[b.vars]);
             }
-            self.add_places(binders, &mut con.places);
-            t = cod;
         }
-        let (target, path) = match self.tree[t] {
-            Text::Ext(_, a, _) => (Some(a), true),
-            _ => match self.tree[self.head_and_args(t).0] {
-                Text::Global(g, _) | Text::FromOutside(g) => {
-                    return self.spelled_path(sig, cx, con, t, g);
-                }
-                _ => (Some(t), false),
-            },
+        con.boundary = all;
+        con.faces_at = match faces {
+            Faces::Written(faces) => self.tree[faces]
+                .iter()
+                .map(|it| self.tree.at(it.body))
+                .collect(),
+            Faces::Ends(a, b) => vec![self.tree.at(a), self.tree.at(b)],
         };
-        if let (Text::Ext(dims, a, _), Some(Text::Pi(..))) =
-            (self.tree[t], target.map(|a| self.tree[a]))
-        {
-            let first = self.tree[dims][0];
-            let (dimension, dimension_at) = (Some(Thing::Var(first)), self.tree[first].at);
-            return Err(NotASignature::FieldAfterADimension {
-                dimension,
-                dimension_at,
-            }
-            .at(self.tree.at(a)));
-        }
-        if let Text::Ext(dims, ..) = self.tree[t] {
-            cx = self.with_no_entry(cx, &self.tree[dims]);
-        }
-        self.lands(sig, cx, &mut con, target, path)?;
-        if let Text::Ext(dims, _, faces) = self.tree[t] {
-            self.mark_read(t);
-            let dims = Vec::from_iter(self.tree[dims].iter().map(|&i| Called::Var(i)));
-            self.boundary_of(
-                (sig, cx),
-                &mut con,
-                &dims,
-                crate::data_faces::Faces::Written(faces),
-            )?;
-        }
-        Ok(con)
-    }
-
-    /// The constructor's own target; none: the sort at its parameters.
-    fn lands(&mut self, sig: &Sig, cx: Cx, con: &mut Con, target: Option<TmId>, path: bool) -> Res {
-        use NotASignature::*;
-        let Some(t) = target else {
-            return Ok(());
-        };
-        let (head, at, declared) = (
-            self.head_and_args(t).0,
-            self.tree.at(t),
-            Thing::Decl(sig.sorts[con.sort as usize].d),
-        );
-        let mentions_a_declared_type = self.names_a_member(t);
-        Err(match (self.own_sort(sig, head), self.tree[head]) {
-            (Some(of), _) if of == con.sort => {
-                con.indices = self
-                    .target(sig, cx, (of, of), t)?
-                    .iter()
-                    .map(|it| (cx.k, it.tm))
-                    .collect::<Vec<At>>();
-                return Ok(());
-            }
-            (Some(of), _) => EndsInASibling {
-                declared_under: declared,
-                ends_in: Thing::Decl(sig.sorts[of as usize].d),
-            },
-            (_, Text::Section(operator, _)) => EndsInASection {
-                operator: Thing::Written(self.tree.at(operator)),
-                declared,
-            },
-            _ if path => PathInAnotherType {
-                declared,
-                mentions_a_declared_type,
-            },
-            _ => DoesNotEndInItsType {
-                declared,
-                mentions_a_declared_type,
-            },
-        }
-        .at(at))
-    }
-
-    /// Whether the definition's call at its own places comes to a path type over them. `given`: how many of its levels a use here does
-    /// not write.
-    fn path_shape(&mut self, d: DefId, places: usize, given: u32) -> Result<Shape, NoPathType> {
-        use NoPathType::*;
-        let levels = self.m.levels_of(d);
-        let lv = Lenv::new(self.m.out().identity(levels), Held::NONE);
-        let (mut ty, mut vars, mut doms) = (self.m.def_type(d, lv), Vec::new(), Vec::new());
-        for l in 0..places as u32 {
-            let dom = self.m.pi_dom(ty);
-            if matches!(self.m.view(dom), View::ProofSort(_)) {
-                return Err(FurtherArguments);
-            }
-            vars.push(self.m.variable(l, dom).1);
-            doms.push(self.m.force(dom));
-            ty = self.m.pi_cod(ty, vars[l as usize]);
-            ty = self.m.force(ty);
-        }
-        let it = self.m.call_value(d, lv, &vars);
-        let it = self.m.force(it);
-        match self.m.view(it) {
-            View::Ext(1, ..) => {}
-            View::Ext(..) => return Err(SeveralDimensions),
-            View::Rigid(d, ..) if self.m.is_sealed(d) => return Err(Sealed),
-            View::Rigid(..) => return Err(NotRead),
-            _ if it.stuck() && !vars.contains(&it) => return Err(StuckApplication),
-            _ => return Err(NotAnExtensionType),
-        }
-        let dims = self.m.new_dims(places as u32, it);
-        let (family, faces) = (self.m.family(it, dims), self.m.boundary(it, dims));
-        let place = |el: &mut Self, v| {
-            let v = el.m.force(v);
-            vars.iter().position(|&x| x == v)
-        };
-        let (family, mut ends) = (place(self, family).ok_or(FamilyComputed)?, [0; 2]);
-        for (end, r) in ends.iter_mut().zip([Val::ZERO, Val::ONE]) {
-            let face = self.m.cof_eq(dims.get(0), r);
-            let found = [0, 2]
-                .into_iter()
-                .find(|&k| faces.len() == 4 && faces.get(k) == face);
-            let (k, s) = (found.ok_or(NotTheTwoEndpoints)?, self.branches(face)[0]);
-            let u = self.on(faces.get(k + 1), s);
-            *end = place(self, u).ok_or(EndpointComputed)?;
-        }
-        if (0..places).any(|k| k != family && !ends.contains(&k)) {
-            return Err(FurtherArguments);
-        }
-        let universe = doms[family].as_universe().ok_or(FamilyNotAType)?;
-        if ends.iter().any(|&k| doms[k] != vars[family]) {
-            return Err(EndpointNotInTheFamily);
-        }
-        match levels == given
-            || levels == given + 1 && self.m.terms.atom(universe) == Some((given, 0))
-        {
-            true => Ok(Shape {
-                family,
-                ends,
-                universe,
-            }),
-            false => Err(OtherLevels),
-        }
-    }
-
-    /// A constructor's type ends in `h ā` (s4 §4.9).
-    fn spelled_path(&mut self, sig: &mut Sig, cx: Cx, mut con: Con, t: TmId, h: Item) -> Res<Con> {
-        let (row, at, path_type) = (self.looks.row(h), self.tree.at(t), Thing::Item(h));
-        let sort = &sig.sorts[con.sort as usize];
-        let declared = Thing::Decl(sort.d);
-        let (head, args) = self.head_and_args(t);
-        let (mut args, mut written_at) = (&self.tree[args], None);
-        let passes = match self.tree[head] {
-            Text::Global(_, passes) => Some(passes),
-            _ => None,
-        };
-        let shared = row
-            .shared_with(&self.looks.around().blocks)
-            .unwrap_or_default();
-        let silent = self.passed_silently(cx, h, shared, passes, at)?;
-        let mut levels = Vec::from_iter((0..silent.shared.0).map(|p| self.m.level_param(p)));
-        levels.extend(&silent.levels);
-        let shape = match row.kernel {
-            Kernel::Unadmitted => {
-                return Err(
-                    DependsOnUnadmitted::TypeOfAConstructorEndsInIt { item: path_type }.at(at),
-                );
-            }
-            Kernel::Def(id) | Kernel::Sealed(id) if row.kind == Kind::Def => {
-                let d = self.m.def_id(id);
-                self.path_shape(d, row.telescope.len(), levels.len() as u32)
-            }
-            _ => {
-                return Err(NotASignature::EndsInAnotherItem {
-                    head: path_type,
-                    declared,
-                }
-                .at(at));
-            }
-        };
-        let shape = shape.map_err(|why| {
-            NotASignature::EndsInADefinition {
-                definition: path_type,
-                declared,
-                why,
-            }
-            .at(at)
-        })?;
-        if silent.places > 0 {
-            return Err(TypeMismatch::PathTypeOverTheParametersOfABlock { path_type }.at(at));
-        }
-        let (takes, mut level) = ((row.level_names.len() - levels.len()) as u32, sig.universe);
-        if let Some(&Arg {
-            kind: ArgKind::Levels(ls),
-            upto,
-        }) = args.first()
-        {
-            if takes != ls.len() as u32 {
-                return Err(TypeMismatch::WrongNumberOfLevelArguments {
-                    of: path_type,
-                    takes,
-                    given: ls.len() as u32,
-                }
-                .at(upto));
-            }
-            let mut blank = None;
-            level = self.level_over(cx, self.tree[ls][0], upto, Some(&mut blank))?;
-            if blank.is_some() {
-                return Err(CannotInfer::LevelLeftBlank.at(upto));
-            }
-            (args, written_at) = (&args[1..], Some(upto));
-        }
-        if let Some(arg) = args.iter().find(|a| matches!(a.kind, ArgKind::Levels(_))) {
-            return Err(TypeMismatch::LevelArgumentsNotAfterTheName.at(arg.upto));
-        }
-        let skeleton = self.skeleton_of_row(h, 0);
-        let mut places = Vec::from_iter(self.places(skeleton));
-        places.resize(row.telescope.len(), None);
-        let written = self.assigned(&places, &mut args);
-        if let Some(ArgKind::Named(it, _)) = args.first().map(|a| a.kind) {
-            let (given, expected, applied) =
-                (Thing::Label(it.label.name, it.instance), Vec::new(), None);
-            return Err(TypeMismatch::NoImplicitArgumentOfThatName {
-                given,
-                expected,
-                applied,
-            }
-            .at(it.label.at));
-        }
-        if written.len() < places.len() {
-            return Err(TypeMismatch::PathTypeGivenTooFewArguments {
-                path_type,
-                nth: written.len() as u32 + 1,
-            }
-            .at(at));
-        }
-        if let Some(arg) = args.first() {
-            let place = match arg.kind {
-                ArgKind::Explicit(e) | ArgKind::Named(_, e) => self.tree.at(e),
-                ArgKind::Levels(_) => arg.upto,
-            };
-            return Err(TypeMismatch::PathTypeGivenTooManyArguments { path_type }.at(place));
-        }
-        let [Some(a), Some(b)] = shape.ends.map(|k| written[k]) else {
-            return Err(TypeMismatch::EndpointsOfAPathTypeLeftImplicit { path_type }.at(at));
-        };
-        if written[shape.family].is_none() && !sort.indices.is_empty() {
-            return Err(NotASignature::FamilyLeftImplicit {
-                declared,
-                indices: sort.indices.len() as u32,
-            }
-            .at(at));
-        }
-        levels.push(level);
-        let levels = self.m.levels(&levels);
-        let level = self.m.inst_level(shape.universe, levels);
-        sig.spelled.push((path_type, level, at, written_at));
-        if !self.m.terms.has_blank(sig.universe) {
-            self.families_lie_in(sig)?;
-        }
-        self.mark_read(t);
-        self.lands(sig, cx, &mut con, written[shape.family], true)?;
-        let i = Called::Hint(self.m.name("i"));
-        self.boundary_of(
-            (sig, cx),
-            &mut con,
-            &[i],
-            crate::data_faces::Faces::Ends(a, b),
-        )?;
-        Ok(con)
-    }
-
-    /// Each path type so far takes its family in the universe of the declaration.
-    pub fn families_lie_in(&mut self, sig: &mut Sig) -> Res {
-        for (path_type, l, at, written_at) in std::mem::take(&mut sig.spelled) {
-            let ([a, b], cx) = (
-                [l, sig.universe].map(|l| self.m.universe_at(l)),
-                sig.sorts[0].params.cx,
-            );
-            if let Compared::Differs(_) =
-                self.compare(Site::new(cx, at, Late::Types), None, a, b, false)?
-            {
-                let (declared, is_in, l) = (
-                    Thing::Decl(sig.sorts[0].d),
-                    self.show_level(sig.universe),
-                    self.show_level(l),
-                );
-                return Err(match written_at {
-                    Some(at) => TypeMismatch::LevelArgumentOfAPathTypeIsAnother {
-                        path_type,
-                        declared,
-                        is_in,
-                        given: l,
-                    }
-                    .at(at),
-                    None => TypeMismatch::FamilyOfAPathTypeInAnotherUniverse {
-                        path_type,
-                        takes_it_in: l,
-                        declared,
-                        is_in,
-                    }
-                    .at(at),
-                });
-            }
-        }
+        con.dims = dims.iter().map(|&i| self.binder_name(i)).collect();
         Ok(())
+    }
+
+    fn values_in(&mut self, at: Scope, all: &[At]) -> Vec<Val> {
+        all.iter().map(|it| self.m.eval_in(at, it.1)).collect()
+    }
+
+    /// A check waits to the end of its face.
+    fn whole_face(&mut self, of: &Of, cx: Cx, t: TmId, at: &Position) -> Res<Tm> {
+        let mark = self.mark();
+        let tm = self.face_term(of, cx, t, at, None)?;
+        self.horizon(mark, Ends::ItsOwn)?;
+        while self.a_last_word(mark, Ending::Text, false)? {
+            self.horizon(mark, Ends::ItsOwn)?;
+        }
+        Ok(tm)
+    }
+
+    /// While they or a blank are open, the indices at which a term lands are those of its position. A variable stands
+    /// for the sort.
+    fn lands_at(&mut self, of: &Of, cx: Cx, found: &Position, wanted: &Position, at: Place) -> Res {
+        if found.sort != wanted.sort || wanted.indices.is_empty() {
+            return Ok(());
+        }
+        let sort = &of.sig.sorts[wanted.sort as usize];
+        let zero = self.m.level_nat(0);
+        let family = (sort.indices.iter().rev()).fold(self.mk(Node::Type(zero)), |cod, it| {
+            self.m.out().pi(it.0, it.1.1, cod)
+        });
+        let list = self.m.cut(cx.k.env.list, sort.params.tele.len() as u32);
+        let family = self.m.eval_in(Scope { list, ..cx.k.env }, family);
+        let name = antt_tree::names::bare(self.tree.name(self.tree[sort.d].name.name));
+        let name = self.m.name(name);
+        let (cx, x) = self.bind(cx, Called::Hint(name), family);
+        let both = [found, wanted].map(|it| self.m.apps(x, it.indices.iter().copied()));
+        let mut blanks = (0..self.mark().blanks).map(BlankId);
+        let left = |b| self.is_open(b) && self.role(b) != Role::Hole;
+        if self.nothing_open()
+            || !blanks.any(left) && both.iter().all(|&it| self.m.open_in(it) == Open::Nothing)
+        {
+            self.decls.landings.push((cx, both, at));
+            return Ok(());
+        }
+        self.same_types(cx, at, both, false, of_a_term)
+    }
+
+    /// The kernel has refused the declaration. If the fault is in a face, the refusal stands there.
+    pub fn look_for_the_fault_in_a_face(&mut self, sig: &Sig, kind: Kind, part: Vec<u8>) {
+        let (params, wire) = (sig.sorts[0].params.cx, sig.wire);
+        let faces = Vec::from_iter(sig.cons.iter().map(|it| it.faces_at.clone()));
+        self.tell_later(move |el, made| {
+            let at = el.fault_in_a_face((params, wire), &faces, kind, part);
+            if let (Some(at), Some(no)) = (at, &mut made.stop) {
+                *no = Finding::new(at, no.matter.clone());
+            }
+        });
+    }
+
+    fn fault_in_a_face(
+        &mut self,
+        (params, wire): (Cx, u32),
+        faces: &[Vec<Place>],
+        kind: Kind,
+        mut part: Vec<u8>,
+    ) -> Option<Place> {
+        match kind {
+            Kind::KernelRejected(KernelKind::IndexMismatch | KernelKind::TypeMismatch) => {
+                let all = std::mem::take(&mut self.decls.landings);
+                return all
+                    .into_iter()
+                    .find(|&(cx, [a, b], _)| self.ask(cx, None, a, b) == Asked::No)
+                    .map(|it| it.2);
+            }
+            // (the refused declaration is loaded on trust, to find the face)
+            Kind::KernelRejected(KernelKind::BoundaryMismatch) => part[0] |= 16,
+            _ => return None,
+        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the group's own, for the words of its refusal"
+        )]
+        let loaded = self.m.install(&part);
+        loaded.ok()?;
+        let data = self.m.data_id(wire);
+        let data = self.m.data(data);
+        for ((con, info), faces) in data.cons.iter().zip(&data.info().cons).zip(faces) {
+            let mut cx = params;
+            for &field in &info.fields {
+                let ty = self.eval(cx, field);
+                cx = self.bind(cx, Called::Hint(Name(0)), ty).0;
+            }
+            cx = (0..con.dims).fold(cx, |cx, _| {
+                self.bind(cx, Called::Hint(Name(0)), Val::INTERVAL).0
+            });
+            for (k, &[phi, u]) in con.boundary.iter().enumerate() {
+                for (j, &[psi, v]) in con.boundary[..k].iter().enumerate() {
+                    let [phi, psi] = [phi, psi].map(|t| self.eval(cx, t));
+                    let both = self.m.cof_and(phi, psi);
+                    for s in self.branches(both) {
+                        let inner = self.face(cx, s);
+                        let [ty, u, v] =
+                            [info.path.as_ref()?.target, u, v].map(|t| self.eval(inner, t));
+                        if !self.m.conv(inner.depth() as usize, ty, u, v) {
+                            return Some(faces[j]);
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn own_params(&mut self, of: &Of, cx: Cx) -> Vec<Tm> {
+        (0..of.sig.sorts[0].params.tele.len() as u32)
+            .map(|l| self.mk(Node::Var(cx.index(l))))
+            .collect()
+    }
+
+    fn sort_at(&mut self, of: &Of, cx: Cx, sort: u32, indices: &[Tm]) -> Tm {
+        let levels = self.own_levels();
+        let (head, params) = (
+            self.mk(Node::Data(of.sig.own.0, sort, levels)),
+            self.own_params(of, cx),
+        );
+        self.m.out().app(head, &[&params, indices].concat())
+    }
+
+    /// `short`: it stands at a field of an earlier constructor, of whose arguments the λs around have bound too few.
+    fn face_term(
+        &mut self,
+        of: &Of,
+        cx: Cx,
+        t: TmId,
+        at: &Position,
+        short: Option<NotASignature>,
+    ) -> Res<Tm> {
+        let tm = self.face_form(of, cx, t, at, short)?;
+        self.mark_read(t);
+        self.stands_at(tm, self.tree.at(t));
+        Ok(tm)
+    }
+
+    fn face_form(
+        &mut self,
+        of: &Of,
+        cx: Cx,
+        t: TmId,
+        at: &Position,
+        short: Option<NotASignature>,
+    ) -> Res<Tm> {
+        use NotASignature::*;
+        self.m.deeper();
+        let ((head, args), place) = (self.head_and_args(t), self.tree.at(t));
+        let position = Thing::Decl(of.sig.sorts[at.sort as usize].d);
+        let recursive = |x| {
+            (of.con.fields.iter())
+                .position(|it| it.0 == Some(x) && matches!(it.1, Field::Rec { .. }))
+        };
+        Err(match self.tree[head] {
+            Text::Var(x) if recursive(x).is_some() && !self.built_as_a_dimension(head) => {
+                let k = recursive(x).expect("a field");
+                let Field::Rec {
+                    doms,
+                    sort,
+                    indices,
+                } = &of.con.fields[k].1
+                else {
+                    unreachable!()
+                };
+                let before = of.con.fields[k..]
+                    .iter()
+                    .filter(|it| matches!(it.1, Field::Ext(_)))
+                    .count() as u32;
+                let list = self
+                    .m
+                    .cut(of.outside.list, self.m.count(of.outside.list) - before);
+                let (mut scope, mut all) = (Scope { list, ..of.outside }, Vec::new());
+                for (k, arg) in self.tree[args].iter().enumerate() {
+                    let ArgKind::Explicit(e) = arg.kind else {
+                        return Err(TypeMismatch::RecursiveFieldInAFaceAppliedOtherwise {
+                            field: Thing::Var(x),
+                        }
+                        .at(place));
+                    };
+                    let Some(dom) = doms.get(k) else {
+                        all.push(self.synth(cx, e, false)?.0.tm);
+                        continue;
+                    };
+                    let ty = self.m.eval_in(scope, dom.1.1);
+                    let out = self.check(cx, e, Goal::wanted(ty))?;
+                    scope = self.m.push_on(scope, out.val);
+                    all.push(out.tm);
+                }
+                if all.len() == doms.len() {
+                    let found = Position {
+                        sort: *sort,
+                        indices: self.values_in(scope, indices),
+                    };
+                    self.lands_at(of, cx, &found, at, place)?;
+                }
+                let Some(Named::Level(l)) = self.named(cx, x) else {
+                    unreachable!("a field")
+                };
+                let x = self.mk(Node::Var(cx.index(l)));
+                return Ok(self.m.out().app(x, &all));
+            }
+            Text::OwnCon(d, k) => {
+                let sort = of.sig.sorts.iter().position(|s| s.d == d).expect("a sort") as u32;
+                let c = of.sig.cons.iter().take_while(|c| c.sort < sort).count() + k as usize;
+                if sort > of.con.sort || c >= of.sig.cons.len() {
+                    return Err(NotInTheGrammarOfFaces.at(place));
+                }
+                return self.earlier_constructor(of, cx, t, (c, Thing::OwnCon(d, k)), at);
+            }
+            Text::Coe { .. } if at.indices.is_empty() && short.is_none() => {
+                CoeWithoutIndices { position }
+            }
+            Text::Hcom { .. }
+            | Text::Coe {
+                kind: Coercion::Formal,
+                ..
+            } if !args.is_empty() => {
+                let coercion = matches!(self.tree[head], Text::Coe { .. });
+                CompositionAppliedInAFace {
+                    coercion,
+                    arguments: args.len() as u32,
+                }
+            }
+            Text::Hcom { .. }
+            | Text::Coe {
+                kind: Coercion::Formal,
+                ..
+            } if short.is_some() => short.expect("short"),
+            Text::Hcom { r, s, cap, tubes } => {
+                let (r, s) = (self.dim(cx, r)?.tm, self.dim(cx, s)?.tm);
+                let (cap, mut all, mut names) = (
+                    self.face_term(of, cx, cap, at, None)?,
+                    Vec::new(),
+                    Vec::new(),
+                );
+                for tube in &self.tree[tubes] {
+                    let phi = self.cof(cx, tube.cof, tube.at)?;
+                    let branches = self.branches(phi.val);
+                    let dead =
+                        branches
+                            .is_empty()
+                            .then_some((cx, phi.val, tube.at, Dead::TubeInAFace));
+                    self.visits(tube.body, dead);
+                    if dead.is_some() {
+                        self.holes_out_of_reach(cx, phi.val, tube.body);
+                    }
+                    let first = self.next_assumed();
+                    for (k, &s) in branches.iter().enumerate() {
+                        let clause = self.m.clause(s);
+                        let phi = if branches.len() == 1 {
+                            phi.tm
+                        } else {
+                            self.quote(cx, clause)
+                        };
+                        let (inner, there) = (
+                            self.assume(cx, s, [k, branches.len(), first]),
+                            self.position_under(at, s),
+                        );
+                        let inner = self.bind(inner, Called::Var(tube.dim), Val::INTERVAL).0;
+                        let body = self.face_term(of, inner, tube.body, &there, None)?;
+                        all.push([phi, body]);
+                        names.push(self.binder_name(Called::Var(tube.dim)));
+                    }
+                }
+                let read = |&v| {
+                    let v = self.m.to_call(v);
+                    self.quote(cx, v)
+                };
+                let indices = Vec::from_iter(at.indices.iter().map(read));
+                let ty = self.sort_at(of, cx, at.sort, &indices);
+                return Ok(self
+                    .m
+                    .out()
+                    .named(Node::HCom([r, s, ty, cap], &all), &names));
+            }
+            Text::Coe {
+                kind: Coercion::Formal,
+                r,
+                s,
+                dim,
+                line,
+                body,
+            } => {
+                let (r, s, inner) = (
+                    self.dim(cx, r)?,
+                    self.dim(cx, s)?,
+                    self.bind(cx, Called::Var(dim), Val::INTERVAL).0,
+                );
+                match self.own_sort(of.sig, self.head_and_args(line).0) {
+                    Some(sort) if sort == at.sort => {}
+                    Some(sort) => {
+                        let line_in = Thing::Decl(of.sig.sorts[sort as usize].d);
+                        return Err(CoeLeavesItsSort { position, line_in }.at(self.tree.at(line)));
+                    }
+                    None => return Err(CoeAlongAnotherType { position }.at(self.tree.at(line))),
+                }
+                let indices = Vec::from_iter(
+                    self.target(of.sig, inner, (of.con.sort, at.sort), line)?
+                        .iter()
+                        .map(|it| it.tm),
+                );
+                let [from, to] = [r.val, s.val].map(|r| Position {
+                    sort: at.sort,
+                    indices: indices
+                        .iter()
+                        .map(|&e| self.m.eval_with(cx.k.env, &[r], e))
+                        .collect(),
+                });
+                let body = self.face_term(of, cx, body, &from, None)?;
+                self.lands_at(of, cx, &to, at, place)?;
+                let line = self.sort_at(of, inner, at.sort, &indices);
+                let z = self.binder_name(Called::Var(dim));
+                return Ok(self
+                    .m
+                    .out()
+                    .named(Node::FCoe([r.tm, s.tm, line, body]), &[z]));
+            }
+            Text::Coe {
+                kind: Coercion::Coe,
+                ..
+            } => CoeInAFace,
+            Text::Coe { .. } => TcoeInAFace,
+            Text::Com { .. } => ComInAFace {
+                position,
+                indices: at.indices.len() as u32,
+            },
+            Text::Global(g, _) | Text::FromOutside(g) => DefinitionInAFace {
+                definition: Thing::Item(g),
+            },
+            Text::Con(_) => ConstructorOfAnotherTypeInAFace {
+                head: self.tree.at(head),
+            },
+            Text::Hole { .. } => HoleInAFace,
+            Text::Lam(..) => LambdaInAFace,
+            _ => NotInTheGrammarOfFaces,
+        }
+        .at(place))
+    }
+
+    fn position_under(&mut self, at: &Position, s: Subst) -> Position {
+        Position {
+            sort: at.sort,
+            indices: at.indices.iter().map(|&v| self.m.subst(v, s)).collect(),
+        }
+    }
+
+    fn earlier_constructor(
+        &mut self,
+        of: &Of,
+        cx: Cx,
+        t: TmId,
+        (c, constructor): (usize, Thing),
+        at: &Position,
+    ) -> Res<Tm> {
+        let (con, place, mut args) = (
+            &of.sig.cons[c],
+            self.tree.at(t),
+            &self.tree[self.head_and_args(t).1],
+        );
+        let (fields, given) = (
+            con.places.implicit.iter().filter(|p| p.is_none()).count() as u32,
+            args.len() as u32,
+        );
+        let list = self
+            .m
+            .cut(cx.k.env.list, of.sig.sorts[0].params.tele.len() as u32);
+        let (mut scope, mut all) = (Scope { list, ..cx.k.env }, Vec::new());
+        let written = self.assigned(&con.places.implicit, &mut args);
+        let short = written.len() < con.fields.len();
+        if short && args.is_empty() || !short && args.len() != con.dims.len() {
+            return Err(ConstructorArity::InAFace {
+                constructor,
+                fields,
+                dimensions: con.dims.len() as u32,
+                given,
+            }
+            .at(place));
+        }
+        if short {
+            let named = match args.first().map(|a| a.kind) {
+                Some(ArgKind::Named(it, _)) => Some(Thing::Label(it.label.name, it.instance)),
+                _ => None,
+            };
+            let nth_field = written.len() as u32 + 1;
+            return Err(TypeMismatch::NamedOrLevelArgumentInAFace {
+                constructor,
+                nth_field,
+                named,
+            }
+            .at(place));
+        }
+        let each = con.fields.iter().zip(&con.places.implicit).zip(written);
+        for ((((_, field), &hidden), written), nth_field) in each.zip(1..) {
+            match field {
+                &Field::Ext((_, ty)) => {
+                    let ty = self.m.eval_in(scope, ty);
+                    let out = match written {
+                        Some(e) => self.check(cx, e, Goal::wanted(ty))?,
+                        None => self.left_out_here(
+                            cx,
+                            ty,
+                            place,
+                            constructor,
+                            hidden.expect("implicit"),
+                        )?,
+                    };
+                    scope = self.m.push_on(scope, out.val);
+                    all.push(out.tm);
+                }
+                Field::Rec {
+                    doms,
+                    sort,
+                    indices,
+                } => {
+                    let (mut e, mut inner, mut scope, mut names) =
+                        (written.expect("explicit"), cx, scope, Vec::new());
+                    let arguments = doms.len() as u32;
+                    while let Text::Lam(binders, body) = self.tree[e] {
+                        self.mark_read(e);
+                        for &b in &self.tree[binders] {
+                            let bound = names.len() as u32 + 1;
+                            let Some(dom) = doms.get(names.len()) else {
+                                let found = ConstructorArity::InfinitaryFieldBindsTooMany {
+                                    constructor,
+                                    nth_field,
+                                    arguments,
+                                    bound,
+                                };
+                                return Err(found.at(self.tree.at(written.expect("explicit"))));
+                            };
+                            let LamBinder::Var(y) = b else {
+                                return Err(TypeMismatch::BinderOfAnInfinitaryFieldIsNoName {
+                                    nth_binder: bound,
+                                }
+                                .at(self.tree.at(e)));
+                            };
+                            let (ty, v);
+                            ty = self.m.eval_in(scope, dom.1.1);
+                            (inner, v) = self.bind(inner, Called::Var(y), ty);
+                            scope = self.m.push_on(scope, v);
+                            names.push(self.binder_name(Called::Var(y)));
+                        }
+                        e = body;
+                    }
+                    let bound = names.len() as u32;
+                    let short = NotASignature::CompositionShortOfTheArgumentsOfAField {
+                        constructor,
+                        nth_field,
+                        arguments,
+                        bound,
+                    };
+                    let there = match bound == arguments {
+                        true => Position {
+                            sort: *sort,
+                            indices: self.values_in(scope, indices),
+                        },
+                        false => Position {
+                            sort: *sort,
+                            indices: Vec::new(),
+                        },
+                    };
+                    let body =
+                        self.face_term(of, inner, e, &there, (bound < arguments).then_some(short))?;
+                    all.push(names.iter().rev().fold(body, |t, &y| {
+                        self.m.out().lam(y, antt_values::Binder::Term, t)
+                    }));
+                }
+            }
+        }
+        for arg in args {
+            let ArgKind::Explicit(e) = arg.kind else {
+                return Err(
+                    TypeMismatch::DimensionArgumentInAFaceNotPlain { constructor }.at(place),
+                );
+            };
+            if let Text::Var(x) = self.tree[e]
+                && (of.con.fields.iter())
+                    .any(|it| it.0 == Some(x) && matches!(it.1, Field::Rec { .. }))
+            {
+                let field = Thing::Var(x);
+                return Err(TypeMismatch::RecursiveFieldWhereADimensionIsExpected {
+                    constructor,
+                    field,
+                }
+                .at(self.tree.at(e)));
+            }
+            all.push(self.dim(cx, e)?.tm);
+        }
+        let found = Position {
+            sort: con.sort,
+            indices: self.values_in(scope, &con.indices),
+        };
+        self.lands_at(of, cx, &found, at, place)?;
+        let id = ConId(of.sig.own.1.0 + c as u32);
+        if con.dims.is_empty() {
+            return Ok(self.mk(Node::Con(id, &all)));
+        }
+        let levels = self.own_levels();
+        let (head, params) = (self.mk(Node::PathCon(id, levels)), self.own_params(of, cx));
+        Ok(self.m.out().app(head, &[params, all].concat()))
     }
 }

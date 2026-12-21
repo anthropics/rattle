@@ -1,22 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-#![dialect(Rust)]
-
-use std::fmt::{self, Display, Formatter, LowerExp, UpperExp};
-
-struct Both<T>(T);
-
-impl<T: LowerExp + UpperExp> Display for Both<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        LowerExp::fmt(&self.0, f)?;
-        f.write_str("|")?;
-        UpperExp::fmt(&self.0, f)
-    }
-}
-
-fn main() {
-    for value in [0.0, -0.0, 1.0, 2.5, 0.125, 999.99, -1200.0, 5e-324, f64::MAX, f64::NEG_INFINITY, f64::NAN] {
-        println!("{0} {0:.0} {0:+.2} {0:012.1} {1:<9}", Both(value), Both(value as f32));
-    }
-}
+0e0|0E0 0e0|0E0 +0.00e0|+0.00E0 00000000.0e0|00000000.0E0 0e0      |0E0      
+-0e0|-0E0 -0e0|-0E0 -0.00e0|-0.00E0 -0000000.0e0|-0000000.0E0 -0e0     |-0E0     
+1e0|1E0 1e0|1E0 +1.00e0|+1.00E0 00000001.0e0|00000001.0E0 1e0      |1E0      
+2.5e0|2.5E0 2e0|2E0 +2.50e0|+2.50E0 00000002.5e0|00000002.5E0 2.5e0    |2.5E0    
+1.25e-1|1.25E-1 1e-1|1E-1 +1.25e-1|+1.25E-1 0000001.2e-1|0000001.2E-1 1.25e-1  |1.25E-1  
+9.9999e2|9.9999E2 1e3|1E3 +1.00e3|+1.00E3 00000001.0e3|00000001.0E3 9.9999e2 |9.9999E2 
+-1.2e3|-1.2E3 -1e3|-1E3 -1.20e3|-1.20E3 -0000001.2e3|-0000001.2E3 -1.2e3   |-1.2E3   
+5e-324|5E-324 5e-324|5E-324 +4.94e-324|+4.94E-324 00004.9e-324|00004.9E-324 0e0      |0E0      
+1.7976931348623157e308|1.7976931348623157E308 2e308|2E308 +1.80e308|+1.80E308 000001.8e308|000001.8E308 inf      |inf      
+-inf|-inf -inf|-inf -inf|-inf -00000000inf|-00000000inf -inf     |-inf     
+NaN|NaN NaN|NaN NaN|NaN 000000000NaN|000000000NaN NaN      |NaN      

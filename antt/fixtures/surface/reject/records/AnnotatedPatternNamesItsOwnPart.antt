@@ -1,15 +1,14 @@
--- expect: reject [Scope] f
+-- expect: reject [Scope] el
+-- message: `tt` is not a constructor in scope here
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/surface-syntax.md §2.2 (a pattern with its type): the type stands under none of the pattern's names.
--- twin: accept/records/AnnotatedPatternAfterALambda.antt; its `dependent`; broken: the type means the pattern's `m`, where it must bind a name of its own
+-- Prim's Unit is the record with no fields and `tt` a DEFINITION naming its element,
+-- so there is no constructor to give a case for: an `elim` whose case is `tt`
+-- reads that name as a variable pattern and is refused, with a message that says to drop the
+-- `elim` (η makes the body alone suffice — UnitImplicits.antt's `constantOn`).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-f : (n : ℕ) × Vec ℕ n → ℕ
-f = λ ((m , _) : ℕ × Vec ℕ m). m
+abbrev el : Unit {0} → ℕ
+el u = elim u [ tt ↦ zero ]

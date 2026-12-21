@@ -1,346 +1,502 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The process asks the kernel for no more than MIR does, and MIR is refused no more than it is.
---
--- A thread maps pages a little before MIR's step, and a spawn's region is unmapped long after it.
+-- An instruction under way could be running alone, and what follows when it retires.
 
-from Prim.Native.Nat use max, min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from RattleBehavior.Behavior use Ledger, all_asks, at_most, refusals_in, takes_at_most
-from RattleBehavior.Budget use
-    Resource, RuntimeConfig, asks, bytes_for, mapped_bytes, new_threads, unmappings
-from RattleDenotation.Platform use Event, is_refusal, replied, requested
-from RattleFunction.Proofs.Blocks use by_equality
-from RattleLanguage.Proofs.Options use index_in_bounds
-from RattleMachine.Thread use Thread
-from RattleMemory.Memory use ThreadId
-from RattleThreads.Buffers use assigned
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Operations use Request, RequestAnswer, fence, on_world
+from RattleDenotation.Platform use Event
+from RattleFunction.Cache use no_updates, then_update
+from RattleFunction.Operations use
+    IsAtomic, at_builtin, is_atomic, is_fence, perform_atomic, resumed
+from RattleFunction.Processor use
+    Access, Cpu, Image, Processor, Rights, Setting, atomic, in_cache, plain, reads, updates, writes
+from RattleFunction.Proofs.Blocks use by_test
+from RattleFunction.Simulation use
+    Executes, IsValid, State, after_instruction, after_step, is_cache_word, plain_rights,
+    with_tables
+from RattleLanguage.Options use is_some
+from RattleMachine.Thread use Caller, Computation, Thread
+from RattleMachine.World use Sleeper, World
+from RattleMemory.Memory use Memory, ThreadId
+from RattleThreads.Buffers use
+    Action, Buffered, CanAct, IsPlain, IsWithin, Log, Permits, Replays, Store, after_action,
+    assigned, lets_read, lets_write, loads, locks, patched, read_by, replayed, stores, written_by
+from RattleThreads.Build use Region, setting_of
+from RattleThreads.Machine use Process, Task, executing
+from RattleThreads.Proofs.Foresight use Tags
 from RattleThreads.Proofs.Protocol use
-    Reserve, Spare, being_mapped, discarded, is_ahead, left_over, may_advise, no_spare, reserved
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+    CodeMove, Spare, atomically, clears, offers, on_cache, plainly, takes
+from RattleThreads.Proofs.SharingLaws use Local, cache_of, rights_of
+from RattleThreads.Proofs.Steps.Invariant use
+    Books, Core, Delay, Ghost, IsExecuting, IsIn, IsLiving, Premises, Scene, Slice, WereBuilt,
+    leaving, living, local_of, rights_for, scene_of, sequel_of, slice_of, unborn, whole_of,
+    with_bytes
+from RattleThreads.Proofs.Steps.Keeping use clears_alone, offers_alone, takes_alone
+from RattleThreads.Proofs.Steps.Mir use
+    IsNoReply, SleepersAfter, does_perform, keeps_the_rest, trace_after
+from RattleThreads.Proofs.Steps.Moves use
+    Inside, IsAwake, advance, assigned_here, changes_local, defined_of, plain_of, quietly, renews,
+    same_calls_of, same_refusals_of, seeing, sees_picture, sets_local, sync_of, valid_of
+from RattleThreads.Proofs.Steps.Outcomes use
+    Alone, NoOtherReads, is_also_readable, no_other_reads, or_left, same_tags
+from RattleThreads.Proofs.Steps.Sleepers use naps_of
+from native.List use length
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-refusals_of_both : (has_size counts_spawn : ℕ → Bool) (old new : List Event)
-    → refusals_in has_size counts_spawn (old ++ new)
-      ≡ refusals_in has_size counts_spawn old + refusals_in has_size counts_spawn new
-refusals_of_both _ _ [] _ = omega
-refusals_of_both has_size counts_spawn (_ ∷ rest) new =
-    omega (refusals_of_both has_size counts_spawn rest new)
+pub permits_writing : (rights : Rights) (action : Action)
+    → Permits rights action
+    → IsWithin (written_by action) (lets_write rights)
+permits_writing (plain _ _) _ permits = permits.1
+permits_writing (atomic (reads _)) (loads _) _ = λ _ never. never
+permits_writing (atomic (writes _)) (stores _) covers =
+    λ address found. sym (covers.0 address) ∙ found
+permits_writing (atomic (updates _)) (locks _ _) covers =
+    λ address found. sym (covers.1 address) ∙ found
+permits_writing (atomic _) _ never = absurd never
 
-pub record Excuses (config : RuntimeConfig) (ledger : Ledger) (events : List Event) : Type 0 where
-  pub maps : (has_size : ℕ → Bool)
-      → refusals_in has_size (λ _. false) events ≤ ledger.refused_maps has_size
-  pub both : (most : ℕ)
-      → refusals_in (at_most most) (takes_at_most config most) events
-        ≤ ledger.refused_maps (at_most most) + ledger.refused_threads
+pub permits_reading : (rights : Rights) (action : Action)
+    → Permits rights action
+    → IsWithin (read_by action) (lets_read rights)
+permits_reading (plain _ _) _ permits = permits.0
+permits_reading (atomic (reads _)) (loads _) covers = λ address found. sym (covers address) ∙ found
+permits_reading (atomic (writes _)) (stores _) _ = λ _ never. never
+permits_reading (atomic (updates _)) (locks _ _) covers =
+    λ address found. sym (covers.0 address) ∙ found
+permits_reading (atomic _) _ never = absurd never
 
-mod _ {config : RuntimeConfig} {old : Ledger} {events : List Event}
-    (it : Excuses config old events) where
-  pub excuses_more : (new : Ledger) (event : Event)
-      → ((has_size : ℕ → Bool)
-          → old.refused_maps has_size + refusals_in has_size (λ _. false) [ event ]
-            ≤ new.refused_maps has_size)
-      → ((most : ℕ)
-          → old.refused_maps (at_most most)
-              + old.refused_threads
-              + refusals_in (at_most most) (takes_at_most config most) [ event ]
-            ≤ new.refused_maps (at_most most) + new.refused_threads)
-      → Excuses config new (events ++ [ event ])
-  excuses_more _ event one other = record {
-    maps = λ has_size.
-        omega
-          (it.maps has_size, one has_size, refusals_of_both has_size (λ _. false) events [ event ]);
-    both = λ most. omega (it.both most, other most,
-        refusals_of_both (at_most most) (takes_at_most config most) events [ event ]);
-  }
+cache_word : (image : Image) (access : Access)
+    → is_cache_word image access ≡ true
+    → ((address : ℕ)
+        → lets_read (atomic access) address || lets_write (atomic access) address ≡ true
+        → in_cache image address ≡ true)
+      × ((memory : Buffered) (id : ThreadId) (action : Action)
+          → Permits (atomic access) action
+          → (after_action memory id action).buffers ≡ memory.buffers)
+cache_word _ (writes _) never = absurd (false≢true never)
+cache_word image (reads part) is_word =
+    (λ address inside. grind_qf, λ _ _. elim [ stores _ ↦ absurd | _ ↦ λ _. refl ])
+cache_word image (updates part) is_word =
+    (λ address inside. grind_qf, λ _ _. elim [ stores _ ↦ absurd | _ ↦ λ _. refl ])
 
-  pub excuses_call :
-      (event : Event) → is_refusal event ≡ false → Excuses config old (events ++ [ event ])
-  excuses_call (requested thread request) _ =
-      excuses_more old (requested thread request) (λ _. omega) λ _. omega
-  excuses_call (replied thread exchange) _ =
-      excuses_more old (replied thread exchange) (λ _. omega) λ _. omega
-  excuses_call _ never = absurd (false≢true (sym never))
+pub atomic_request : {setting : Setting} {memory : Memory} {thread : Thread} {access : Access}
+    → IsAtomic setting memory thread access
+    → (request : Request) × (next : RequestAnswer request → Computation) × (callers : List Caller)
+      × (thread ≡ at_builtin (on_world request) next callers)
+      × ((answer : RequestAnswer request) (trace : List Event)
+          → trace_after request answer trace ≡ trace)
+      × ((id : ThreadId) (before after : List Sleeper)
+          → SleepersAfter id request before after
+          → after ≡ before)
+      × IsNoReply request
+atomic_request (is_atomic {order} {o} {pointer} {size} {next} {callers} _ _ _) =
+    (Request.atomic order o pointer size, next, callers, refl, λ _ _. refl, λ _ _ _ same. same, tt)
+atomic_request (is_fence {next} {callers} _) =
+    (fence, next, callers, refl, λ _ _. refl, λ _ _ _ same. same, tt)
 
--- The stub asks for one byte where MIR asks for none.
-pub same_pages : (size : ℕ) → bytes_for (max 1 size) ≡ bytes_for size
-same_pages zero = refl
-same_pages (suc size) = let same : max 1 (suc size) ≡ suc size = omega in ap bytes_for same
+mod _ {processor : Processor} (given : Premises processor) (id : ThreadId) where
+  pub replays_last :
+      {scene : Scene} {ghost : Ghost processor} {region : Region} {spare : Spare}
+      {rank : given.protocol.Rank} {start : processor.Registers} {log : Log} {rights : Rights}
+      (alone : Alone given id scene ghost region spare rank start log rights) (last : Action)
+      → Permits rights last
+      → CanAct scene.real id last
+      → Replays (last ∷ log) alone.bytes
+  replays_last {rights} alone last permits can_act =
+      (λ address n found.
+          sym (alone.sees address (permits_reading rights last permits address (ap is_some found)))
+          ∙ can_act.finds address n found,
+        alone.replays)
 
-abbrev pub region_of : Spare → Option Reserve
-region_of (reserved part) = some part
-region_of (left_over part) = some part
-region_of _ = none
-
--- What a thread may have asked for already, towards MIR's next step. Its spare is `none` unless it
--- is alive.
-abbrev pub in_advance : RuntimeConfig → Option Thread → Option Spare → Resource → ℕ
-in_advance config (some thread) (some being_mapped) mapped_bytes = asks config thread mapped_bytes
-in_advance config (some thread) (some (reserved _)) mapped_bytes = asks config thread mapped_bytes
-in_advance _ _ _ _ = 0
-
--- What it has yet to ask for, from MIR's earlier steps. Only `main` keeps its own region.
-abbrev pub in_arrears : ThreadId → Option Spare → Resource → ℕ
-in_arrears id (some (left_over _)) unmappings = min id 1 + 1
-in_arrears id (some may_advise) unmappings = min id 1 + 1
-in_arrears id (some (discarded _)) unmappings = min id 1 + 1
-in_arrears id (some _) unmappings = min id 1
-in_arrears _ _ _ = 0
-
--- A region that waits in a slot has yet to be unmapped.
-abbrev pub owed_for : (kept : ℕ → Bool) → Resource → ℕ
-owed_for kept unmappings = cond (kept 0) 1 0 + cond (kept 1) 1 0
-owed_for _ _ = 0
-
-pub owed_once_set : (kept : ℕ → Bool) (index : ℕ) (is_full : Bool)
-    → index < 2
-    → owed_for (assigned kept index is_full) unmappings + cond (kept index) 1 0
-      ≡ owed_for kept unmappings + cond is_full 1 0
-owed_once_set _ zero _ _ = omega
-owed_once_set _ (suc zero) _ _ = omega
-owed_once_set _ (suc (suc _)) _ never = absurd (omega never)
-
-abbrev pub leftovers : Option Spare → ℕ
-leftovers (some (left_over _)) = 1
-leftovers _ = 0
-
-pub advance_is_asked :
-    (config : RuntimeConfig) (thread : Thread) (spare : Option Spare) (resource : Resource)
-    → in_advance config (some thread) spare resource ≤ asks config thread resource
-advance_is_asked _ _ (some being_mapped) mapped_bytes = omega
-advance_is_asked _ _ (some (reserved _)) mapped_bytes = omega
-advance_is_asked _ _ _ _ = omega
-
-abbrev pub IsAwakeIfAhead : (sleeps : Bool) → Option Spare → Type 0
-IsAwakeIfAhead sleeps found =
-    (spare : Spare) → found ≡ some spare → is_ahead spare ≡ true → sleeps ≡ false
-
-advance_is_awake :
-    (config : RuntimeConfig) (thread : Thread) (sleeps : Bool) (spare : Option Spare)
-    (resource : Resource)
-    → IsAwakeIfAhead sleeps spare
-    → in_advance config (some thread) spare resource ≤ cond sleeps 0 (asks config thread resource)
-advance_is_awake _ _ _ (some being_mapped) mapped_bytes awake =
-    rw (awake being_mapped refl refl) omega
-advance_is_awake _ _ _ (some (reserved part)) mapped_bytes awake =
-    rw (awake (reserved part) refl refl) omega
-advance_is_awake _ _ _ _ _ _ = omega
-
-pub never_unmaps_early : (config : RuntimeConfig) (thread : Thread) (spare : Spare)
-    → in_advance config (some thread) (some spare) unmappings ≡ 0
-never_unmaps_early _ _ no_spare = refl
-never_unmaps_early _ _ _ = refl
-
-abbrev pub total : (count : ℕ) → (ThreadId → ℕ) → ℕ
-total zero _ = 0
-total (suc count) each = each 0 + total count λ id. each (suc id)
-
-total_same : (count : ℕ) (old new : ThreadId → ℕ)
-    → ((id : ThreadId) → id < count → new id ≡ old id)
-    → total count new ≡ total count old
-total_same zero _ _ _ = refl
-total_same (suc count) old new same = omega (same 0 omega,
-    total_same count (λ id. old (suc id)) (λ id. new (suc id)) λ id below. same (suc id) omega)
-
-total_changes : (count : ℕ) (id : ThreadId) (old new : ThreadId → ℕ)
-    → id < count
-    → ((other : ThreadId) → ¬ (other ≡ id) → new other ≡ old other)
-    → total count new + old id ≡ total count old + new id
-total_changes zero _ _ _ below _ = absurd (omega below)
-total_changes (suc count) zero old new _ same = omega (
-    total_same count (λ id. old (suc id)) (λ id. new (suc id))
-      λ id _. same (suc id) λ never. omega never)
-total_changes (suc count) (suc id) old new below same = omega (same 0 λ never. omega never,
-    total_changes count id (λ it. old (suc it)) (λ it. new (suc it)) omega
-      λ other differs. same (suc other) λ equal. differs (omega equal))
-
-total_grows :
-    (count : ℕ) (each : ThreadId → ℕ) → total (suc count) each ≡ total count each + each count
-total_grows zero _ = omega
-total_grows (suc count) each = omega (total_grows count λ id. each (suc id))
-
-mod _ (config : RuntimeConfig) where
-  abbrev pub advances : List Thread → (ThreadId → Option Spare) → Resource → ThreadId → ℕ
-  advances threads spares resource id =
-      in_advance config (get_elem? threads id) (spares id) resource
-
-  pub record Balances (ledger : Ledger) (threads : List Thread) (used : Resource → ℕ)
-      (spares : ThreadId → Option Spare) (kept : ℕ → Bool) : Type 0 where
-    pub holds : (resource : Resource)
-        → ledger.asked resource
-            + owed_for kept resource
-            + total (length threads) (λ id. in_arrears id (spares id) resource)
-          ≤ used resource + total (length threads) (advances threads spares resource)
-    pub has_tried : (id : ThreadId)
-        → id < length threads
-        → leftovers (spares id) ≤ used new_threads + (length threads - 1)
-    pub has_spawned : (index : ℕ) → kept index ≡ true → 1 < length threads
-
-  advances_are_asked :
-      (threads : List Thread) (sleeps : ThreadId → Bool) (spares : ThreadId → Option Spare)
-      (resource : Resource)
-      → ((id : ThreadId) → IsAwakeIfAhead (sleeps id) (spares id))
-      → total (length threads) (advances threads spares resource)
-        ≤ all_asks config sleeps threads resource
-  advances_are_asked [] _ _ _ _ = omega
-  advances_are_asked (first ∷ rest) sleeps spares resource awake =
-      omega (advance_is_awake config first (sleeps 0) (spares 0) resource (awake 0),
-        advances_are_asked rest (λ id. sleeps (suc id)) (λ id. spares (suc id)) resource
-          λ id. awake (suc id))
-
-  mod _ {ledger : Ledger} {threads : List Thread} {used : Resource → ℕ}
-      {spares : ThreadId → Option Spare} {kept : ℕ → Bool}
-      (it : Balances ledger threads used spares kept) where
-    pub asks_no_more : (sleeps : ThreadId → Bool) (resource : Resource)
-        → ((id : ThreadId) → IsAwakeIfAhead (sleeps id) (spares id))
-        → ledger.asked resource ≤ used resource + all_asks config sleeps threads resource
-    asks_no_more sleeps resource awake =
-        omega (it.holds resource, advances_are_asked threads sleeps spares resource awake)
-
-    -- Only one thread's account changes.
-    pub still_balances :
-        (id : ThreadId) (old_thread : Thread) (old_spare new_spare : Option Spare)
-        (new_ledger : Ledger) (later_threads : List Thread) (new_used : Resource → ℕ)
-        (new_kept : ℕ → Bool)
-        → get_elem? threads id ≡ some old_thread
-        → spares id ≡ old_spare
-        → length later_threads ≡ length threads
-        → ((other : ThreadId)
-            → ¬ (other ≡ id)
-            → get_elem? later_threads other ≡ get_elem? threads other)
-        → ((resource : Resource)
-            → new_ledger.asked resource
-                + owed_for new_kept resource
-                + in_arrears id new_spare resource
-                + used resource
-                + in_advance config (some old_thread) old_spare resource
-              ≤ ledger.asked resource
-                + owed_for kept resource
-                + in_arrears id old_spare resource
-                + new_used resource
-                + in_advance config (get_elem? later_threads id) new_spare resource)
-        → used new_threads ≤ new_used new_threads
-        → leftovers new_spare
-          ≤ max (leftovers old_spare) (new_used new_threads + (length threads - 1))
-        → ((index : ℕ) → new_kept index ≡ true → 1 < length threads)
-        → Balances new_ledger later_threads new_used (assigned spares id new_spare) new_kept
-    still_balances id old_thread old_spare new_spare new_ledger later_threads new_used new_kept
-          found had same_count others affords rises tries has_spawned =
+  mod _ {scene : Scene} {ghost : Ghost processor} {region : Region} {spare : Spare}
+      (code mir : given.protocol.Rank) (now : State processor)
+      (awake : IsAwake given id ghost) where
+    plainly_alone : (log : Log)
+        → Inside given id scene ghost region spare (with_bytes now (replayed log now.cpu.bytes))
+        → IsValid processor (setting_of given.build region) now
+        → Replays log now.cpu.bytes
+        → Executes processor
+            (setting_of given.build region)
+            (plain_rights processor (setting_of given.build region) now)
+            now
+            (λ cpu.
+              (sequel_of given id region code mir).AfterCode spare
+                (after_instruction processor (setting_of given.build region) now cpu))
+        → Alone given id scene ghost region spare code now.cpu.registers log
+            (rights_of given.build id (local_of region spare now))
+    plainly_alone log inside valid replays executes =
+        let laws = plain_of given id inside in
         record {
-          has_spawned = λ index is_full. omega only (has_spawned index is_full, same_count);
-          has_tried = λ other below.
-              by_equality other id
-                (λ same.
-                  let is_new : assigned spares id new_spare other ≡ new_spare =
-                    grind_qf only same in
-                  omega only (ap leftovers is_new, ap leftovers had, rises, tries, same_count,
-                    it.has_tried id (index_in_bounds threads id old_thread found)))
-                λ differs.
-                  let is_old : assigned spares id new_spare other ≡ spares other =
-                    grind_qf only differs in
-                  omega only (ap leftovers is_old, rises, same_count,
-                    it.has_tried other (omega only (below, same_count)));
-          holds = λ resource.
-              let later = assigned spares id new_spare in
-              let is_new : later id ≡ new_spare = grind_qf only tt in
-              let is_old : (other : ThreadId) → ¬ (other ≡ id) → later other ≡ spares other =
-                λ other differs. grind_qf only differs in
-              let below = index_in_bounds threads id old_thread found in
-              let owed : total (length threads) (λ other. in_arrears other (later other) resource)
-                    + in_arrears id old_spare resource
-                  ≡ total (length threads) (λ other. in_arrears other (spares other) resource)
-                    + in_arrears id new_spare resource =
-                omega
-                  (total_changes (length threads) id
-                      (λ other. in_arrears other (spares other) resource)
-                      (λ other. in_arrears other (later other) resource) below
-                      λ other differs i. in_arrears other (is_old other differs i) resource,
-                    ap (λ spare. in_arrears id spare resource) had,
-                    ap (λ spare. in_arrears id spare resource) is_new) in
-              let early : total (length threads) (advances later_threads later resource)
-                    + in_advance config (some old_thread) old_spare resource
-                  ≡ total (length threads) (advances threads spares resource)
-                    + in_advance config (get_elem? later_threads id) new_spare resource =
-                omega
-                  (total_changes (length threads) id (advances threads spares resource)
-                      (advances later_threads later resource) below
-                      λ other differs i.
-                        in_advance config (others other differs i) (is_old other differs i)
-                          resource,
-                    ap₂ (λ thread spare. in_advance config thread spare resource) found had,
-                    ap (λ spare. in_advance config (get_elem? later_threads id) spare resource)
-                      is_new) in
-              subst
-                (λ count.
-                  new_ledger.asked resource
-                    + owed_for new_kept resource
-                    + total count (λ other. in_arrears other (later other) resource)
-                  ≤ new_used resource + total count (advances later_threads later resource))
-                (sym same_count) (omega (it.holds resource, owed, early, affords resource));
+          bytes = now.cpu.bytes;
+          may_run = executes.0;
+          reads_enough = λ address _ may.
+              or_left _ (
+                is_also_readable (setting_of given.build region) now.memory now.touched address
+                  may);
+          has_bytes = valid.0.has_bytes;
+          has_image = valid.0.has_image;
+          replays = replays;
+          is_mapped = (λ address may. (laws.has_rights.0 address may).0,
+              λ address may. (laws.has_rights.1 address may).0);
+          sees = laws.sees;
+          reads_alone = λ address may. (laws.has_rights.0 address may).1;
+          writes_alone = inl λ address may.
+              no_other_reads given id scene ghost address (laws.has_rights.1 address may);
+          is_delivered = λ address may. laws.rights_are_delivered address (
+              grind_qf only (may,
+                is_also_readable (setting_of given.build region) now.memory now.touched address));
+          retire = λ last registers tags permits can_act retags went.
+              let bytes = replayed (last ∷ log) now.cpu.bytes in
+              let next = executes.1 (record { registers = registers; bytes = bytes }) went in
+              let changed =
+                changes_local given id inside (after_action scene.real id last) tags scene.mapped
+                  bytes (laws.on_action last tags permits can_act retags) in
+              inl (record {
+                new_spare = spare;
+                later = changed.0;
+                moved = false;
+                next =
+                    after_instruction processor (setting_of given.build region) now
+                      (record { registers = registers; bytes = bytes });
+                code = next.0;
+                mir = next.1;
+                moves = changed.1;
+                inside = record {
+                  books = changed.2.books;
+                  shared = changed.2.shared;
+                  is_in = record {
+                    thread = changed.2.is_in.thread;
+                    own = changed.2.is_in.own;
+                    has_spare = changed.2.is_in.has_spare;
+                    frames = changed.2.is_in.frames;
+                  };
+                };
+                awake = ap (λ (it : World). naps_of id it.sleepers) changed.3 ∙ awake;
+                has_registers = refl;
+                obeys = next.3;
+                gets_on = inr next.2;
+              });
         }
 
-    -- A new thread takes over an unmapping that was held back for it.
-    pub balances_with_child :
-        (new_ledger : Ledger) (later_threads : List Thread) (later : ThreadId → Option Spare)
-        → length later_threads ≡ suc (length threads)
-        → later (length threads) ≡ some no_spare
-        → ((other : ThreadId)
-            → other < length threads
-            → (get_elem? later_threads other ≡ get_elem? threads other)
-              × (later other ≡ spares other))
-        → ((resource : Resource)
-            → new_ledger.asked resource + in_arrears (length threads) (some no_spare) resource
-              ≤ ledger.asked resource)
-        → Balances new_ledger later_threads used later kept
-    balances_with_child new_ledger later_threads later one_more is_new others held_back = record {
-      has_spawned = λ index is_full. omega only (it.has_spawned index is_full, one_more);
-      has_tried = λ other below.
-          by_equality other (length threads)
-            (λ same. omega only (ap leftovers (ap later same ∙ is_new)))
-            λ differs.
-              let is_old : other < length threads = omega only (below, one_more, differs) in
-              omega only
-                (it.has_tried other is_old, ap leftovers (others other is_old).1, one_more);
-      holds = λ resource.
-          let owed = λ (other : ThreadId). in_arrears other (later other) resource in
-          subst
-            (λ count.
-              new_ledger.asked resource + owed_for kept resource + total count owed
-              ≤ used resource + total count (advances later_threads later resource))
-            (sym one_more)
-            (omega (it.holds resource, held_back resource, total_grows (length threads) owed,
-              total_grows (length threads) (advances later_threads later resource),
-              ap (λ spare. in_arrears (length threads) spare resource) is_new,
-              total_same (length threads) (λ other. in_arrears other (spares other) resource) owed
-                λ other below i. in_arrears other ((others other below).1 i) resource,
-              total_same (length threads) (advances threads spares resource)
-                (advances later_threads later resource)
-                λ other below i.
-                  in_advance config ((others other below).0 i) ((others other below).1 i)
-                    resource));
-    }
+    pub move_alone :
+        (move : CodeMove given.build id region (sequel_of given id region code mir) spare now)
+        → Inside given id scene ghost region spare now
+        → Alone given id scene ghost region spare code now.cpu.registers []
+            (rights_for given id region spare _ now move)
+    move_alone (plainly executes) inside =
+        plainly_alone [] inside (valid_of given id inside) tt executes
+    move_alone (on_cache access callee _ next_of is_word _ body) inside =
+        let laws = plain_of given id inside in
+        let next = next_of ghost.tables laws.others_update in
+        let image = given.build.host.image in
+        let word = cache_word image access is_word in
+        let is_read : (address : ℕ)
+            → lets_read (atomic access) address ≡ true
+            → in_cache image address ≡ true =
+          λ address may. word.0 address (or_left _ may) in
+        let is_written : (address : ℕ)
+            → lets_write (atomic access) address ≡ true
+            → in_cache image address ≡ true =
+          λ address may. word.0 address (grind_qf only may) in
+        let unread : (address : ℕ)
+            → in_cache image address ≡ true
+            → NoOtherReads given id ghost address =
+          λ address cached other theirs found readable. absurd (false≢true (
+              sym
+                ((given.laws.plain_laws (whole_of scene ghost) other theirs inside.shared
+                    found).sees_cache
+                  address cached).4
+              ∙ readable)) in
+        let bytes =
+          (with_tables processor (setting_of given.build region) now ghost.tables).cpu.bytes in
+        let proved = body ghost.tables laws.others_update in
+        record {
+          bytes = bytes;
+          may_run = proved.1.0;
+          reads_enough = λ _ never. absurd never;
+          has_bytes = λ address.
+              by_test (in_cache image address)
+                (λ cached. rw cached (laws.sees_cache address cached).1)
+                λ outside. rw outside (laws.is_well_formed.has_bytes address);
+          has_image = λ address n found.
+              by_test (in_cache image address)
+                (λ cached. absurd (none-ne-some n (sym (laws.sees_cache address cached).2 ∙ found)))
+                λ outside. rw outside (laws.is_well_formed.has_image address n found);
+          replays = tt;
+          is_mapped =
+              (λ address may. grind_qf only (laws.sees_cache address (is_read address may)).3,
+                λ address may. grind_qf only (laws.sees_cache address (is_written address may)).3);
+          sees = λ address may.
+              (laws.sees_cache address (is_read address may)).0
+              ∙ sym (
+                  ap
+                    (λ test.
+                      cond test ((cache_of given.build).bytes ghost.tables address)
+                        (now.cpu.bytes address))
+                    (is_read address may));
+          reads_alone = λ address may other theirs found writable.
+              unread address (is_read address may) other theirs found (
+                is_also_readable (setting_of given.build theirs.region) theirs.memory theirs.touched
+                  address (or_left _ writable));
+          writes_alone = inl λ address may. unread address (is_written address may);
+          is_delivered = λ address may.
+              given.laws.outside_is_delivered (whole_of scene ghost) id address inside.shared
+                (grind_qf only (word.0 address may));
+          retire = λ last registers tags permits can_act retags went.
+              let cpu : Cpu processor.Registers = record {
+                registers = registers;
+                bytes = patched (written_by last) bytes;
+              } in
+              let result = proved.1.1 cpu went in
+              let state =
+                record (after_instruction processor (setting_of given.build region) now cpu) {
+                  tables = next;
+                } in
+              let own = local_of region spare state in
+              let built : WereBuilt given next = elim proved.0 [
+                | inl same ↦ subst (WereBuilt given) (sym same) inside.books.tables_built
+                | inr update ↦
+                    then_update inside.books.tables_built (record { callee = callee }) refl update
+              ] in
+              let changed =
+                sets_local given id inside.books scene.tags (some own) next built λ it same.
+                  subst (λ (it : Local processor). WereBuilt given it.tables)
+                    (some-injective own it same) built in
+              let later = record ghost {
+                locals = assigned ghost.locals id (some own);
+                tables = next;
+              } in
+              inl (record {
+                new_spare = spare;
+                later = later;
+                moved = false;
+                next = state;
+                code = result.1.0;
+                mir = result.1.1;
+                moves = changed.1;
+                inside = record {
+                  books = changed.0;
+                  shared =
+                      subst
+                        (λ it. given.Shared (
+                          whole_of
+                            (record scene { real = after_action scene.real id last; tags = it })
+                            later))
+                        (same_tags retags (
+                          ap (λ (it : ThreadId → List Store). length (it id))
+                            (word.1 scene.real id last permits)))
+                        (laws.on_cache_word access last (record { callee = callee }) next is_word
+                          permits can_act proved.0 result.0);
+                  is_in = record {
+                    thread = inside.is_in.thread;
+                    own = assigned_here ghost.locals id (some own);
+                    frames = inside.is_in.frames;
+                    has_spare = inside.is_in.has_spare;
+                  };
+                };
+                awake = awake;
+                has_registers = refl;
+                obeys = result.1.3;
+                gets_on = inr result.1.2;
+              });
+        }
+    move_alone (atomically access atomic_step in_sync body) inside =
+        let (request, next, callers, is_at, no_refusal, same_sleepers, no_reply) =
+          atomic_request atomic_step in
+        let (picture, answer, memory, well_formed, holds, performed, reads_alone, is_mapped,
+            writes_alone, sees, finishes) =
+          (sync_of given id inside in_sync).on_atomic request next callers access
+            (subst (λ it. IsAtomic (setting_of given.build region) now.memory it access) is_at
+              atomic_step)
+            (defined_of given id inside awake request next callers is_at) in
+        let before = seeing given id now picture in
+        let thread = resumed (next answer) callers in
+        let executes =
+          body before thread memory
+            (sees_picture given id inside.books region spare now picture
+              (plain_of given id inside).others_update well_formed holds)
+            (ap (λ it. perform_atomic it picture.memory) is_at ∙ performed) in
+        record {
+          bytes = picture.bytes;
+          may_run = executes.0;
+          reads_enough = λ _ never. absurd never;
+          has_bytes = well_formed.has_bytes;
+          has_image = well_formed.has_image;
+          replays = tt;
+          is_mapped = (λ address may. (reads_alone address may).0, is_mapped);
+          sees = sees;
+          reads_alone = λ address may. (reads_alone address may).1;
+          writes_alone = elim writes_alone [
+            | inl alone ↦
+                inl λ address may. no_other_reads given id scene ghost address (alone address may)
+            | inr unchanged ↦ inr (unchanged.0,
+                λ cpu address went. unchanged.1 cpu.bytes address (executes.1 cpu went).0)
+          ];
+          is_delivered =
+              (sync_of given id inside in_sync).atomic_is_delivered request next callers access
+                (subst (λ it. IsAtomic (setting_of given.build region) now.memory it access) is_at
+                  atomic_step)
+                (defined_of given id inside awake request next callers is_at);
+          retire = λ last registers tags permits can_act retags went.
+              let cpu : Cpu processor.Registers = record {
+                registers = registers;
+                bytes = patched (written_by last) picture.bytes;
+              } in
+              let result = executes.1 cpu went in
+              let (world, does, once) = finishes last tags permits can_act retags result.0 in
+              let kept =
+                keeps_the_rest id request no_reply does.0 ghost.world world answer does.1 in
+              let middle =
+                after_instruction processor (setting_of given.build region)
+                  (after_step processor (setting_of given.build region) before thread memory) cpu in
+              let after = record scene { real = after_action scene.real id last; tags = tags } in
+              let state = seeing given id middle once.0 in
+              let obeys = result.1 state (
+                renews given id inside.books region spare middle once.0 no_updates
+                  (whole_of after (record ghost { world = world })) once.1) in
+              let advanced =
+                advance given id inside awake after spare state is_at
+                  (does_perform request next callers does.0 answer world does.1 does.2) refl
+                  inside.books.tables_built refl
+                  (same_calls_of given id inside.books
+                    (kept.0 ∙ no_refusal answer ghost.world.trace))
+                  (same_refusals_of given id inside.books
+                    (kept.0 ∙ no_refusal answer ghost.world.trace))
+                  once.1 in
+              let quiet =
+                quietly given id inside advanced (λ _ same. same) (same_sleepers id _ _ kept.1)
+                  awake in
+              inl (record {
+                new_spare = spare;
+                later = advanced.later;
+                moved = true;
+                next = state;
+                code = obeys.0;
+                mir = obeys.1;
+                moves = quiet.0;
+                inside = advanced.is_inside;
+                awake = quiet.1;
+                has_registers = refl;
+                obeys = obeys.2;
+                gets_on = inl refl;
+              });
+        }
+    move_alone (takes index to_spawn below has_none body) inside =
+        takes_alone given id code mir now awake inside index below to_spawn has_none body
+    move_alone (clears part word is_spare within body) inside =
+        clears_alone given id code mir now awake inside part word is_spare within body
+    move_alone (offers index value below not_main is_at in_sync has_none owns has_size body)
+          inside =
+        offers_alone given id code mir now awake inside index below value not_main is_at in_sync
+          has_none owns has_size body
 
-  -- This step of MIR's pays for the change to the ledger, and to the thread's spare.
-  pub record Affords (id : ThreadId) (old new : Ledger) (events : List Event) (thread : Thread)
-      (spare new_spare : Spare) : Type 0 where
-    pub excused : Excuses config new events
-    pub paid : (resource : Resource)
-        → new.asked resource
-            + in_arrears id (some new_spare) resource
-            + in_advance config (some thread) (some spare) resource
-          ≤ old.asked resource + in_arrears id (some spare) resource + asks config thread resource
-    pub tries :
-        leftovers (some new_spare) ≤ max (leftovers (some spare)) (asks config thread new_threads)
+    any_alone :
+        (log : Log)
+        (move : CodeMove given.build id region (sequel_of given id region code mir) spare now)
+        → IsPlain (rights_for given id region spare _ now move) ⊎ (log ≡ [])
+        → IsValid processor (setting_of given.build region) now
+        → Replays log now.cpu.bytes
+        → Inside given id scene ghost region spare (with_bytes now (replayed log now.cpu.bytes))
+        → Alone given id scene ghost region spare code now.cpu.registers log
+            (rights_for given id region spare _ now move)
+    any_alone log (plainly executes) _ valid replays inside =
+        plainly_alone log inside valid replays executes
+    any_alone _ _ (inl never) _ _ _ = absurd never
+    any_alone log move (inr is_empty) _ _ inside =
+        subst
+          (λ it.
+            Alone given id scene ghost region spare code now.cpu.registers it
+              (rights_for given id region spare _ now move))
+          (sym is_empty)
+          (move_alone move (
+            subst
+              (λ it.
+                Inside given id scene ghost region spare
+                  (with_bytes now (replayed it now.cpu.bytes)))
+              is_empty inside))
 
-  pub affords_nothing :
-      {id : ThreadId} {ledger : Ledger} {events : List Event} {thread : Thread} {spare : Spare}
-      → Excuses config ledger events
-      → Affords id ledger ledger events thread spare spare
-  affords_nothing {thread} {spare} excused = record {
-    excused = excused;
-    paid = λ resource. omega (advance_is_asked config thread (some spare) resource);
-    tries = omega;
+  mod _ {delay : Delay given.protocol.Rank} {slice : Slice processor} {stable : ℕ → Bool}
+      {start : processor.Registers} {log : Log}
+      (it : IsExecuting given id delay slice stable start log) where
+    abbrev pub own_rights : Rights
+    own_rights = rights_for given id it.region it.spare _ it.now it.move
+
+    pub runs_alone : (scene : Scene) (ghost : Ghost processor)
+        → Books given scene.count scene.trace scene.ledger ghost
+        → given.Shared (whole_of scene ghost)
+        → slice_of ghost id ≡ slice
+        → Alone given id scene ghost it.region it.spare it.code start log own_rights
+    runs_alone scene ghost books shared same =
+        subst
+          (λ registers.
+            Alone given id scene ghost it.region it.spare it.code registers log own_rights)
+          it.has_registers
+          (any_alone {scene = scene} {ghost = ghost} it.code it.mir it.now
+            (ap (λ (own : Slice processor). own.naps) same ∙ it.awake) log it.move it.has_log
+            it.was_valid it.replays
+            (record {
+              books = books;
+              shared = shared;
+              is_in =
+                  subst
+                    (λ own.
+                      IsIn own it.region it.spare
+                        (with_bytes it.now (replayed log it.now.cpu.bytes)))
+                    (sym same) it.is_in;
+            }))
+
+mod _ {processor : Processor} (given : Premises processor) {now : Process processor} {tags : Tags}
+    {delays : ThreadId → Delay given.protocol.Rank} {ghost : Ghost processor}
+    (core : Core given now tags delays ghost) (gone : ℕ → Bool)
+    (is_gone : (address : ℕ) → gone address ≡ true → now.mapped address ≡ false) where
+  living_restricted : (id : ThreadId) (task : Task processor)
+      → IsLiving given id (delays id) (slice_of ghost id) (now.stable id) task
+      → IsLiving given id
+          (delays id)
+          (slice_of ghost id)
+          (λ address. not (gone address) && now.stable id address)
+          task
+  living_restricted id (executing _ _) it =
+      let mapped =
+        (runs_alone given id it (scene_of now tags) ghost core.books core.shared refl).is_mapped in
+      record {
+        region = it.region;
+        spare = it.spare;
+        now = it.now;
+        code = it.code;
+        mir = it.mir;
+        is_in = it.is_in;
+        awake = it.awake;
+        has_registers = it.has_registers;
+        has_delay = it.has_delay;
+        was_valid = it.was_valid;
+        move = it.move;
+        replays = it.replays;
+        has_log = it.has_log;
+        is_stable =
+            (λ address may.
+                grind_qf only (it.is_stable.0 address may, mapped.0 address may, is_gone address),
+              λ address may.
+                grind_qf only (it.is_stable.1 address may, mapped.1 address may, is_gone address));
+      }
+  living_restricted _ _ it = it
+
+  -- No instruction under way has a right to pages that are gone.
+  pub restrict_stable :
+      Core given
+        (record now { stable = λ other address. not (gone address) && now.stable other address })
+        tags delays ghost
+  restrict_stable = record {
+    books = core.books;
+    shared = core.shared;
+    owes = core.owes;
+    behaves = λ id. elim (core.behaves id) [
+      | living it ↦ living (living_restricted id (now.tasks id) it)
+      | leaving value a b c d ↦ leaving value a b c d
+      | unborn a b c d e f ↦ unborn a b c d e f
+    ];
   }

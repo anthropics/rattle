@@ -1,523 +1,632 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The source's side of a loop that copies or fills: what it has done after each turn, and when it
--- leaves.
+-- The pieces run: they write what the loop writes, and leave its registers.
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.expand_theory.specs.Expanded use Ahead, halts, runs
-from Rattle.expand_theory.specs.Lemmas.Bulk.Covered use Covered, May, May-more, bare, cover
+from Rattle.expand_theory.specs.Expanded use Agree, Flows, Moves, Stands, steps, there
+from Rattle.expand_theory.specs.Lemmas.Bulk.Covered use
+    Covered, Covered-same, May-part, bare, cover, same_perm
+from Rattle.expand_theory.specs.Lemmas.Bulk.Fills.Stated use Room
+from Rattle.expand_theory.specs.Lemmas.Bulk.Turns use
+    Apart, Last, Left, Read, len, start, stop, to, value
+from Rattle.expand_theory.specs.Lemmas.Bulk.Wide use
+    ByLength, Made, Span, Two, address-past, all_but_one, copied, copy-effect, filled, final_code,
+    leaving, line_code, load-effect, made_reg, past, readable, reload, round_code, sets, small,
+    wide, within_count, words, writes
+from Rattle.expand_theory.specs.Lemmas.Copies.Copy use then
 from Rattle.expand_theory.specs.Lemmas.Copies.Long use leaves
 from Rattle.expand_theory.specs.Lemmas.Copies.Moved use load_digit
-from Rattle.expand_theory.specs.Lemmas.Effects use bound, given_holds
+from Rattle.expand_theory.specs.Lemmas.Copies.Pieces use effect_of
+from Rattle.expand_theory.specs.Lemmas.Rules use Agree-fresh, Agree-update
 from Rattle.expand_theory.specs.Turning use
-    Kept, KeptBase, KeptIndex, Loop, NotLoaded, Same, Sound, Source, Sourced, again, byte, counts,
-    first, loaded, moves, repeats, size, turn
+    Loop, NotLoaded, Sound, Source, Sourced, again, byte, first, loaded, size
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use Code, End, Graph, plain
-from Rattle.mid.specs.Meaning use
-    Effect, Regs, State, address, apply, effect, finish, goto, operand, set, state, step, test,
-    write
+from Rattle.mid.specs.Graph use Code, Graph, branch, jump, plain
+from Rattle.mid.specs.Meaning use Regs, State, address, effect, operand, set, state, test, write
 from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use Addr, Base, Index, Inst, Operand, Reg-Type as Reg
-from Rattle.simplify_theory.specs.Lemmas.Uses use same_address
-from Rattle.simplify_theory.specs.Uses use base, index
-from Rattle.wide_run.specs.Run use AreBytes, Mem, go, load, perm_of, refill, store, stuck as halt
-from RattleLanguage.Options use only_if
+from Rattle.mid.types use Addr, BinOp, Cond, Inst, Operand, Reg-Type as Reg, Test-Type as Test
+from Rattle.simplify_theory.specs.Lemmas.Blocks use Goes-to
+from Rattle.wide_run.specs.Run use AreBytes, Mem, perm_of, refill
+from RattleIntegers.Integer use pos
 from RattleLemmas.Memory use allowed, can_read, can_write, load_bytes, store_bytes, update
-from RattleLemmas.Proofs.Memory use load_bytes_alike, update_other, update_same
-from RattleLemmas.Proofs.Tests use Passes-ltb, false_unless_Passes, lt_of_Passes-ltb, true_of_Passes
+from RattleLemmas.Proofs.Memory use update_other, update_same
+from RattleLemmas.Proofs.Tests use
+    Passes-leb, Passes-ltb, false_unless_Passes, le_of_Passes-leb, lt_of_Passes-ltb, true_of_Passes
 from RattleLemmas.Tests use Passes
 from RattleLemmas.Widths use bytes
-from native.Bool use ltb
-from native.Decide use dec_lt
+from native.Bool use leb, ltb
+from native.Decide use dec_lt, ℕ_discrete
 from native.List use get_elem?
-from std.Bool use Bool, cond, false
+from std.Bool use Bool, cond, false, true
 from std.List use [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some, some-injective
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- a load and a store that happened
-load_view : (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (d : Reg) (a : Addr) (e : Effect)
-    → effect area ρ m (Inst.Load w d a) ≡ some e
-    → (e ≡ set d.id (load_bytes m.at (bytes (width w)) (address area ρ a)))
-      × (address area ρ a + bytes (width w) < 2 ^ 64)
-      × Passes (allowed can_read (perm_of m) (bytes (width w)) (address area ρ a))
-unfolding effect load
-load_view area ρ m w d a e p =
-    let x = address area ρ a in
-    let n = bytes (width w) in
-    let (y, fits, rest) = bound (only_if (ltb (x + n) (2 ^ 64)) x) _ e p in
-    let (low, is) = given_holds (ltb (x + n) (2 ^ 64)) x y fits in
-    let (v, read, sets) = bound (load m n y) _ e rest in
-    let (can, got) = given_holds (allowed can_read (perm_of m) n y) (load_bytes m.at n y) v read in
-    (rw (is, got) (sym (some-injective _ _ sets)), lt_of_Passes-ltb _ _ (rw low tt),
-      rw (is, can) tt)
+mod _ (old : ℕ → Bool) (l : Loop) (area : ℕ) (ρ₀ : Regs) (m₀ : Mem) where
+  abbrev n : ℕ
+  n = len l area ρ₀ m₀
 
-pub store_view : (area : ℕ) (ρ : Regs) (m : Mem) (w : Width) (a : Addr) (v : Operand) (e : Effect)
-    → effect area ρ m (Inst.Store w a v) ≡ some e
-    → (e ≡ write
-          (refill m (store_bytes m.at (bytes (width w)) (address area ρ a) (operand ρ v)) m.world))
-      × (address area ρ a + bytes (width w) < 2 ^ 64)
-      × Passes (allowed can_write (perm_of m) (bytes (width w)) (address area ρ a))
-unfolding effect store
-store_view area ρ m w a v e p =
-    let x = address area ρ a in
-    let n = bytes (width w) in
-    let (y, fits, rest) = bound (only_if (ltb (x + n) (2 ^ 64)) x) _ e p in
-    let (low, is) = given_holds (ltb (x + n) (2 ^ 64)) x y fits in
-    let (m', wrote, writes) = bound (store m n y (operand ρ v)) _ e rest in
-    let (can, got) =
-      given_holds (allowed can_write (perm_of m) n y)
-        (refill m (store_bytes m.at n y (operand ρ v)) m.world) m' wrote in
-    (rw (is, got) (sym (some-injective _ _ writes)), lt_of_Passes-ltb _ _ (rw low tt),
-      rw (is, can) tt)
+  abbrev t₀ : ℕ
+  t₀ = to l area ρ₀ m₀
 
-pub one_more :
-    (w : Width) (j : ℕ) → (j + 1) * bytes (width w) ≡ j * bytes (width w) + bytes (width w)
-one_more Width.W8 j = omega
-one_more Width.W16 j = omega
-one_more Width.W32 j = omega
-one_more Width.W64 j = omega
+  abbrev val : ℕ → ℕ
+  val = value l area ρ₀ m₀ l.source
 
-pub more_bytes :
-    (w : Width) (j n : ℕ) → j < n → j * bytes (width w) + bytes (width w) ≤ n * bytes (width w)
-more_bytes Width.W8 j n l = omega
-more_bytes Width.W16 j n l = omega
-more_bytes Width.W32 j n l = omega
-more_bytes Width.W64 j n l = omega
+  -- the register of `made` holds what the pieces are made of
+  abbrev pub Makes : Source → Made → Regs → Type 0
+  Makes (loaded from d) (copied r) ρ = ρ r.id ≡ first l area ρ₀ from
+  Makes (loaded from d) (filled r) ρ = ⊥
+  Makes (byte v) (copied r) ρ = ⊥
+  Makes (byte v) (filled r) ρ = (k : ℕ) → k < 8 → ρ r.id / 256 ^ k % 256 ≡ operand ρ₀ v % 256
+  Makes (again from d) (copied r) ρ = ⊥
+  Makes (again from d) (filled r) ρ =
+      (k : ℕ) → k < 8 → ρ r.id / 256 ^ k % 256 ≡ m₀.at (address area ρ₀ from)
 
-mod _ (l : Loop) (area : ℕ) (ρ₀ : Regs) (m₀ : Mem) where
-  abbrev pub start : ℕ
-  start = ρ₀ l.phi.id % 2 ^ 64
+  -- the target leaves the loop's registers as the source does
+  mod _ (end : Reg) (G : Graph)
+      (kept : (area' : ℕ) (ρ ρ' : Regs)
+        → Agree old ρ ρ'
+        → address area' ρ l.to ≡ address area' ρ' l.to)
+      (sound : Sound l) (many : start l area ρ₀ m₀ < stop l area ρ₀ m₀) (ρ₁ : Regs) (m₁ : Mem)
+      (left : Left l area ρ₀ m₀ ρ₁ m₁) (P : State → Mem → Type 0) where
+    abbrev e : ℕ
+    e = stop l area ρ₀ m₀
 
-  abbrev pub stop : ℕ
-  stop = operand ρ₀ l.end % 2 ^ 64
+    -- ρ is ρ₀ with the loop's registers written
+    abbrev After : Source → Regs → Regs
+    After (loaded from d) ρ = update ρ d.id (load_bytes m₁.at (size l) (t₀ + n - size l))
+    After (byte v) ρ = ρ
+    After (again from d) ρ = update ρ d.id (load_bytes m₁.at (size l) (t₀ + n - size l))
 
-  abbrev pub to : ℕ
-  to = first l area ρ₀ l.to
+    abbrev ended : Regs → Regs
+    ended ρ = update (update (After l.source (update ρ l.at.id (e - 1))) l.sum.id e) l.phi.id e
 
-  abbrev pub len : ℕ
-  len = (stop - start) * size l
+    Agree-after : (s : Source) (ρ ρ' : Regs) → Agree old ρ ρ' → Agree old (After s ρ) (After s ρ')
+    Agree-after (loaded from d) ρ ρ' h = Agree-update old ρ ρ' _ _ h
+    Agree-after (byte v) ρ ρ' h = h
+    Agree-after (again from d) ρ ρ' h = Agree-update old ρ ρ' _ _ h
 
-  -- the byte that each place takes
-  abbrev pub value : Source → ℕ → ℕ
-  value (loaded from d) k = m₀.at (first l area ρ₀ from + k)
-  value (byte v) k = operand ρ₀ v % 256
-  value (again from d) k = m₀.at (address area ρ₀ from)
+    at_after : (s : Source) → Sourced l s → (ρ : Regs) → After s ρ l.at.id ≡ ρ l.at.id
+    at_after (loaded from d) h ρ = update_other ρ d.id _ _ λ q. h.1 (sym q)
+    at_after (byte v) h ρ = refl
+    at_after (again from d) h ρ = update_other ρ d.id _ _ λ q. h.1 (sym q)
 
-  abbrev pub Apart : Source → Type 0
-  Apart (loaded from d) = (to + len ≤ first l area ρ₀ from) ⊎ (first l area ρ₀ from + len ≤ to)
-  Apart (byte v) = Unit {0}
-  Apart (again from d) = Unit {0}
-
-  -- no turn reads what an earlier turn wrote
-  abbrev pub Unwritten : Source → Type 0
-  Unwritten (loaded from d) = (to ≤ first l area ρ₀ from) ⊎ (first l area ρ₀ from + len ≤ to)
-  Unwritten (byte v) = Unit {0}
-  Unwritten (again from d) = Unit {0}
-
-  pub Apart-Unwritten : (s : Source) → Apart s → Unwritten s
-  Apart-Unwritten (loaded from d) h = elim h [ inl up ↦ inl omega | inr down ↦ inr down ]
-  Apart-Unwritten (byte v) h = tt
-  Apart-Unwritten (again from d) h = tt
-
-  -- the first n bytes were read
-  abbrev pub Read : Source → ℕ → Type 0
-  Read (loaded from d) n =
-      (first l area ρ₀ from + n < 2 ^ 64) × May can_read m₀ (first l area ρ₀ from) n
-  Read (byte v) n = Unit {0}
-  Read (again from d) n =
-      0 < n
-      → (address area ρ₀ from + 1 < 2 ^ 64)
-        × Passes (allowed can_read (perm_of m₀) 1 (address area ρ₀ from))
-
-  -- The first n bytes were written. What they hold is known where the length is a word, since the
-  -- target's tests say nothing else.
-  pub record Wrote (n : ℕ) (m : Mem) : Type 0 where
-    pub perm : perm_of m ≡ perm_of m₀
-    pub fits : to + n < 2 ^ 64
-    pub may : May can_write m₀ to n
-    pub read : Read l.source n
-    pub covered : len < 2 ^ 64 → Covered m₀ (value l.source) to n m
-
-  -- what the last turn loaded
-  abbrev pub Last : Source → Regs → Mem → Type 0
-  Last (loaded from d) ρ m = len < 2 ^ 64 → ρ d.id ≡ load_bytes m.at (size l) (to + len - size l)
-  Last (byte v) ρ m = Unit {0}
-  Last (again from d) ρ m = len < 2 ^ 64 → ρ d.id ≡ load_bytes m.at (size l) (to + len - size l)
-
-  pub record Left (ρ : Regs) (m : Mem) : Type 0 where
-    pub same : Same l ρ₀ ρ
-    pub at : ρ l.at.id ≡ stop - 1
-    pub sum : ρ l.sum.id ≡ stop
-    pub phi : ρ l.phi.id ≡ stop
-    pub last : Last l.source ρ m
-    pub wrote : Wrote len m
-
-  stays : (a : Addr)
-      → KeptBase l a.base
-      → KeptIndex l a.index
-      → (ρ : Regs) → Same l ρ₀ ρ
-      → address area ρ a ≡ address area ρ₀ a
-  stays a p q ρ same = same_address area ρ ρ₀ a (bases a.base p) (indexes a.index q)
-    where
-      bases : (b : Base) → KeptBase l b → operand ρ (base b) ≡ operand ρ₀ (base b)
-      bases (Base.Reg r) h = same _ h
-      bases Base.Area h = refl
-
-      indexes : (i : Index) → KeptIndex l i → operand ρ (index i) ≡ operand ρ₀ (index i)
-      indexes (Index.Scaled r k) h = same _ h
-      indexes Index.None h = refl
-
-  same_update : (ρ : Regs) (d v : ℕ) → (Kept l d → ⊥) → Same l ρ₀ ρ → Same l ρ₀ (update ρ d v)
-  same_update ρ d v written h r kept =
-      update_other ρ d v r (λ e. written (rw (← e) kept)) ∙ h r kept
-
-  mod _ (old : ℕ → Bool) (G G' : Graph) (t : State) (n₀ : Mem) (sound : Sound l)
-      (apart : len < 2 ^ 64 → Unwritten l.source) where
-    abbrev On : Code → Regs → Mem → Type 0
-    On c ρ m = Ahead old G G' t n₀ (state c ρ area) m
-
-    does : (i : Inst) (c : Code) (ρ : Regs) (m : Mem)
-        → ((e : Effect) → effect area ρ m i ≡ some e → On (plain i ∷ c.0, c.1) ρ m)
-        → On (plain i ∷ c.0, c.1) ρ m
-    unfolding step
-    does i c ρ m k = by (effect area ρ m i) refl
-      where
-        by : (o : Option Effect) → effect area ρ m i ≡ o → On (plain i ∷ c.0, c.1) ρ m
-        by none p = halts (ap (apply c ρ area m) p)
-        by (some e) p = k e p
-
-    sets : (i : Inst) (c : Code) (ρ : Regs) (m : Mem) (d v : ℕ)
-        → effect area ρ m i ≡ some (set d v)
-        → On c (update ρ d v) m
-        → On (plain i ∷ c.0, c.1) ρ m
-    unfolding step
-    sets i c ρ m d v p k = runs _ m (ap (apply c ρ area m) p) k
-
-    writes : (i : Inst) (c : Code) (ρ : Regs) (m m' : Mem)
-        → effect area ρ m i ≡ some (write m')
-        → On c ρ m'
-        → On (plain i ∷ c.0, c.1) ρ m
-    unfolding step
-    writes i c ρ m m' p k = runs _ m' (ap (apply c ρ area m) p) k
-
-    -- The store of the turn j, of a word whose bytes are those that the places take.
-    stores : (j : ℕ) (c : Code) (ρ : Regs) (m : Mem) (v : Operand)
-        → Same l ρ₀ ρ
-        → ρ l.at.id % 2 ^ 64 ≡ start + j
-        → Wrote (j * size l) m
-        → Read l.source (j * size l + size l)
-        → (len < 2 ^ 64
-            → (k : ℕ) → k < size l
-            → operand ρ v / 256 ^ k % 256 ≡ value l.source (j * size l + k))
-        → ((m' : Mem) → Wrote (j * size l + size l) m' → On c ρ m')
-        → On (plain (Inst.Store l.w l.to v) ∷ c.0, c.1) ρ m
-    stores j c ρ m v same at h read digits k = does _ c ρ m λ e p.
-        let o = j * size l in
-        let fits = h.fits in
-        let place : address area ρ l.to ≡ to + o = sound.to area ρ₀ ρ j same at ∙ omega in
-        let (is, low, can) = store_view area ρ m l.w l.to v e p in
-        let m' = refill m (store_bytes m.at (size l) (to + o) (operand ρ v)) m.world in
-        writes _ c ρ m m' (p ∙ ap some (rw place at is)) (
-          k m' record {
-            perm = h.perm;
-            fits = omega (rw place at low);
-            may = May-more can_write m₀ to o (size l) h.may (rw (place, h.perm) at can);
-            read = read;
-            covered = λ word.
-                cover m₀ (value l.source) to o m o (size l) (operand ρ v) (h.covered word) omega
-                  omega (digits word);
-          })
-
-    -- what holds of the loaded register after the turn j
-    abbrev Got : Source → ℕ → Regs → Mem → Type 0
-    Got (loaded from d) j ρ m = len < 2 ^ 64 → ρ d.id ≡ load_bytes m.at (size l) (to + j * size l)
-    Got (byte v) j ρ m = Unit {0}
-    Got (again from d) j ρ m = len < 2 ^ 64 → ρ d.id ≡ load_bytes m.at (size l) (to + j * size l)
-
-    -- the lines that move the element of the turn j
-    moving : (s : Source)
+    -- a register that is not one of the three counts
+    other_After : (s : Source)
         → l.source ≡ s
-        → (j : ℕ) (e : End) (ρ : Regs) (m : Mem) → start + j < stop
-        → Same l ρ₀ ρ
-        → ρ l.at.id % 2 ^ 64 ≡ start + j
-        → Wrote (j * size l) m
-        → ((ρ₁ : Regs) (m' : Mem)
-            → Same l ρ₀ ρ₁
-            → ρ₁ l.at.id ≡ ρ l.at.id
-            → Got s j ρ₁ m'
-            → Wrote (j * size l + size l) m'
-            → On (counts l, e) ρ₁ m')
-        → On (moves l s, e) ρ m
-    moving (byte v) is j e ρ m below same at h k =
-        let (fixed, one) : Sourced l (byte v) = subst (Sourced l) is sound.source in
-        stores j (counts l, e) ρ m v same at h
-          (subst (λ (y : Source). Read y (j * size l + size l)) (sym is) tt)
-          (λ word x low.
-            one ρ x low
-            ∙ ap (λ (y : ℕ). y % 256) (fixed ρ₀ ρ same)
-            ∙ ap (λ (y : Source). value y (j * size l + x)) (sym is))
-          λ m' h'. k ρ m' same refl tt h'
-    moving (loaded from d) is j e ρ m below same at h k =
-        let (steps, d_at, d_phi, d_sum) : Sourced l (loaded from d) =
-          subst (Sourced l) is sound.source in
-        let o = j * size l in
-        let f = first l area ρ₀ from in
-        let (fits, may) : Read (loaded from d) o = subst (λ (y : Source). Read y o) is h.read in
-        let inside : o + size l ≤ len = more_bytes l.w j (stop - start) omega in
-        let place : address area ρ from ≡ f + o = steps area ρ₀ ρ j same at ∙ omega in
-        does _ (plain (Inst.Store l.w l.to (Operand.Reg d)) ∷ counts l, e) ρ m
-          λ x p.
-            let (got, low, can) = load_view area ρ m l.w d from x p in
-            let v = load_bytes m.at (size l) (f + o) in
-            let ρ₁ = update ρ d.id v in
-            let same₁ =
-              same_update ρ d.id v (λ kept. subst (λ (y : Source). NotLoaded y d.id) is kept.3 refl)
-                same in
-            let at₁ : ρ₁ l.at.id ≡ ρ l.at.id = update_other ρ d.id v _ λ q. d_at (sym q) in
-            let held : ρ₁ d.id ≡ v = update_same ρ d.id v in
-            let read : Read (loaded from d) (o + size l) = (omega (rw place at low),
-              May-more can_read m₀ f o (size l) may (rw (place, h.perm) at can)) in
-            let unwritten : len < 2 ^ 64
-                → (y : ℕ) → y < size l
-                → m.at (f + o + y) ≡ m₀.at (f + (o + y)) =
-              λ word y small.
-                let far : Unwritten (loaded from d) = subst Unwritten is (apart word) in
-                let sum : f + o + y ≡ f + (o + y) = omega in
-                (h.covered word).outside _ (elim far [ inl up ↦ inr omega | inr down ↦ inl omega ])
-                ∙ ap m₀.at sum in
-            sets _ _ ρ m d.id v (p ∙ ap some (rw place at got)) (
-              stores j (counts l, e) ρ₁ m (Operand.Reg d) same₁ (rw at₁ at) h
-                (subst (λ (y : Source). Read y (o + size l)) (sym is) read)
-                (λ word y small.
-                  ap (λ (z : ℕ). z / 256 ^ y % 256) held
-                  ∙ load_digit m.at (h.covered word).bytes (size l) (f + o) y small
-                  ∙ unwritten word y small
-                  ∙ ap (λ (z : Source). value z (o + y)) (sym is))
-                λ m' h'.
-                  k ρ₁ m' same₁ at₁
-                    (λ word.
-                      held
-                      ∙ load_bytes_alike m.at m'.at (size l) (f + o) (to + o) λ y small.
-                        let sum : to + (o + y) ≡ to + o + y = omega in
-                        unwritten word y small
-                        ∙ sym (
-                            ap m'.at (sym sum)
-                            ∙ (h'.covered word).inside (o + y) omega
-                            ∙ ap (λ (z : Source). value z (o + y)) is))
-                    h')
-    moving (again from d) is j e ρ m below same at h k =
-        let ((kept_base, kept_index, narrow), d_at, d_phi, d_sum) =
-          subst (Sourced l) is sound.source in
-        let one : size l ≡ 1 = ap (λ (w : Width). bytes (width w)) narrow in
-        let o = j * size l in
-        let f = address area ρ₀ from in
-        let place : address area ρ from ≡ f = stays from kept_base kept_index ρ same in
-        does _ (plain (Inst.Store l.w l.to (Operand.Reg d)) ∷ counts l, e) ρ m
-          λ x p.
-            let (got, low, can) = load_view area ρ m l.w d from x p in
-            let v = load_bytes m.at (size l) f in
-            let ρ₁ = update ρ d.id v in
-            let same₁ =
-              same_update ρ d.id v (λ kept. subst (λ (y : Source). NotLoaded y d.id) is kept.3 refl)
-                same in
-            let at₁ : ρ₁ l.at.id ≡ ρ l.at.id = update_other ρ d.id v _ λ q. d_at (sym q) in
-            let held : ρ₁ d.id ≡ v = update_same ρ d.id v in
-            let may : Passes (allowed can_read (perm_of m₀) (size l) f) =
-              rw (place, h.perm) at can in
-            let read : Read (again from d) (o + size l) = λ u. (omega (rw place at low),
-              subst (λ (y : ℕ). Passes (allowed can_read (perm_of m₀) y f)) one may) in
-            let kept : len < 2 ^ 64 → (y : ℕ) → y < size l → m.at (f + y) ≡ m₀.at f =
-              λ word y small.
-                let here : f + y ≡ f = omega in
-                ap m.at here ∙ elim (dec_lt f to) [
-                  | yes before ↦ (h.covered word).outside f (inl before)
-                  | no later ↦ elim (dec_lt f (to + o)) [
-                    | yes within ↦
-                        let back : f ≡ to + (f - to) = omega in
-                        ap m.at back
-                        ∙ (h.covered word).inside (f - to) omega
-                        ∙ ap (λ (z : Source). value z (f - to)) is
-                    | no after ↦ (h.covered word).outside f (inr omega)
-                  ]
-                ] in
-            sets _ _ ρ m d.id v (p ∙ ap some (rw place at got)) (
-              stores j (counts l, e) ρ₁ m (Operand.Reg d) same₁ (rw at₁ at) h
-                (subst (λ (y : Source). Read y (o + size l)) (sym is) read)
-                (λ word y small.
-                  ap (λ (z : ℕ). z / 256 ^ y % 256) held
-                  ∙ load_digit m.at (h.covered word).bytes (size l) f y small
-                  ∙ kept word y small
-                  ∙ ap (λ (z : Source). value z (o + y)) (sym is))
-                λ m' h'.
-                  k ρ₁ m' same₁ at₁
-                    (λ word.
-                      held
-                      ∙ load_bytes_alike m.at m'.at (size l) f (to + o) λ y small.
-                        let sum : to + (o + y) ≡ to + o + y = omega in
-                        kept word y small
-                        ∙ sym (
-                            ap m'.at (sym sum)
-                            ∙ (h'.covered word).inside (o + y) omega
-                            ∙ ap (λ (z : Source). value z (o + y)) is))
-                    h')
+        → (y₀ : ℕ) → y₀ ≢ l.at.id
+        → y₀ ≢ l.sum.id
+        → y₀ ≢ l.phi.id
+        → ρ₁ y₀ ≡ After s (update ρ₀ l.at.id (e - 1)) y₀
+    other_After (byte v) is y₀ a b c =
+        left.same y₀ (a, b, c, subst (λ (y : Source). NotLoaded y y₀) (sym is) tt)
+        ∙ sym (update_other ρ₀ _ _ y₀ a)
+    other_After (loaded from d) is y₀ a b c = elim (ℕ_discrete y₀ d.id) [
+      | yes same ↦
+          let fits = left.wrote.fits in
+          let got : Last l area ρ₀ m₀ (loaded from d) ρ₁ m₁ =
+            subst (λ (y : Source). Last l area ρ₀ m₀ y ρ₁ m₁) is left.last in
+          rw same (got omega ∙ sym (update_same _ d.id _))
+      | no other ↦
+          left.same y₀ (a, b, c, subst (λ (y : Source). NotLoaded y y₀) (sym is) other)
+          ∙ sym (update_other _ d.id _ y₀ other ∙ update_other ρ₀ _ _ y₀ a)
+    ]
+    other_After (again from d) is y₀ a b c = elim (ℕ_discrete y₀ d.id) [
+      | yes same ↦
+          let fits = left.wrote.fits in
+          let got : Last l area ρ₀ m₀ (again from d) ρ₁ m₁ =
+            subst (λ (y : Source). Last l area ρ₀ m₀ y ρ₁ m₁) is left.last in
+          rw same (got omega ∙ sym (update_same _ d.id _))
+      | no other ↦
+          left.same y₀ (a, b, c, subst (λ (y : Source). NotLoaded y y₀) (sym is) other)
+          ∙ sym (update_other _ d.id _ y₀ other ∙ update_other ρ₀ _ _ y₀ a)
+    ]
 
-    Got-kept : (s : Source)
-        → l.source ≡ s
-        → (j : ℕ) (ρ : Regs) (m : Mem) (x : ℕ) → Got s j ρ m
-        → Got s j (update (update ρ l.sum.id x) l.phi.id x) m
-    Got-kept (byte v) is j ρ m x h = tt
-    Got-kept (loaded from d) is j ρ m x h =
-        let (steps, d_at, d_phi, d_sum) : Sourced l (loaded from d) =
-          subst (Sourced l) is sound.source in
-        λ word. update_other _ l.phi.id x _ d_phi ∙ update_other ρ l.sum.id x _ d_sum ∙ h word
-    Got-kept (again from d) is j ρ m x h =
-        let (kept, d_at, d_phi, d_sum) = subst (Sourced l) is sound.source in
-        λ word. update_other _ l.phi.id x _ d_phi ∙ update_other ρ l.sum.id x _ d_sum ∙ h word
+    left_ended : (y₀ : ℕ) → ρ₁ y₀ ≡ ended ρ₀ y₀
+    left_ended y₀ = elim (ℕ_discrete y₀ l.phi.id) [
+      | yes is ↦ rw is (left.phi ∙ sym (update_same _ l.phi.id e))
+      | no c ↦ elim (ℕ_discrete y₀ l.sum.id) [
+        | yes is ↦
+            ap ρ₁ is
+            ∙ left.sum
+            ∙ sym (update_other _ l.phi.id e y₀ c ∙ rw is (update_same _ l.sum.id e))
+        | no b ↦ elim (ℕ_discrete y₀ l.at.id) [
+          | yes is ↦
+              ap ρ₁ is
+              ∙ left.at
+              ∙ sym (
+                  update_other _ l.phi.id e y₀ c
+                  ∙ update_other _ l.sum.id e y₀ b
+                  ∙ rw is (at_after l.source sound.source _ ∙ update_same ρ₀ l.at.id (e - 1)))
+          | no a ↦
+              other_After l.source refl y₀ a b c
+              ∙ sym (update_other _ l.phi.id e y₀ c ∙ update_other _ l.sum.id e y₀ b)
+        ]
+      ]
+    ]
 
-    Got-Last : (s : Source) (j : ℕ) (ρ : Regs) (m : Mem)
-        → j * size l + size l ≡ len
-        → Got s j ρ m
-        → Last s ρ m
-    Got-Last (byte v) j ρ m all h = tt
-    Got-Last (loaded from d) j ρ m all h = λ word.
-        let place : to + j * size l ≡ to + len - size l = omega in
-        h word ∙ ap (load_bytes m.at (size l)) place
-    Got-Last (again from d) j ρ m all h = λ word.
-        let place : to + j * size l ≡ to + len - size l = omega in
-        h word ∙ ap (load_bytes m.at (size l)) place
+    read_back : (d : Reg) (c : Code) (ρ : Regs)
+        → Agree old (update ρ₀ l.at.id (e - 1)) ρ
+        → Flows G P (state c (update ρ d.id (load_bytes m₁.at (size l) (t₀ + n - size l))) area) m₁
+        → Flows G P (state (plain (Inst.Load l.w d l.to) ∷ c.0, c.1) ρ area) m₁
+    read_back d c ρ agree k =
+        let fits = left.wrote.fits in
+        let ρ₂ = update ρ₀ l.at.id (e - 1) in
+        let p = start l area ρ₀ m₀ in
+        let some = within_count l.w (e - p) omega in
+        let inside : size l ≤ n = some in
+        let back : (e - p - 1) * size l ≡ n - size l = all_but_one l.w (e - p) omega in
+        let at : ρ₂ l.at.id % 2 ^ 64 ≡ p + (e - p - 1) =
+          rw (update_same ρ₀ l.at.id (e - 1)) omega in
+        let place : address area ρ l.to ≡ t₀ + n - size l =
+          sym (kept area ρ₂ ρ agree)
+          ∙ sound.to area ρ₀ ρ₂ (e - p - 1) (λ y kept. update_other ρ₀ _ _ y kept.0) at
+          ∙ omega in
+        let sum : t₀ + (n - size l) ≡ t₀ + n - size l = omega in
+        sets G area P _ c ρ m₁ d.id _
+          (load-effect area ρ m₁ l.w d l.to _ place omega (
+            rw (left.wrote.perm, ← sum)
+              (May-part can_read m₀ t₀ n (n - size l) (size l)
+                (λ y low. readable m₀ _ (left.wrote.may y low)) omega)))
+          k
 
-    -- one turn, up to the test at its end
-    turned : (j : ℕ) (ρ : Regs) (m : Mem)
-        → start + j < stop
-        → Same l ρ₀ ρ
-        → ρ l.phi.id % 2 ^ 64 ≡ start + j
-        → Wrote (j * size l) m
-        → ((ρ₁ : Regs) (m' : Mem)
-            → Same l ρ₀ ρ₁
-            → ρ₁ l.at.id ≡ ρ l.phi.id
-            → ρ₁ l.sum.id ≡ start + j + 1
-            → ρ₁ l.phi.id ≡ start + j + 1
-            → Got l.source j ρ₁ m'
-            → Wrote (j * size l + size l) m'
-            → On ([], (turn l).1) ρ₁ m')
-        → On (turn l) ρ m
-    unfolding effect bin
-    turned j ρ m below same phi h k =
-        let e = (turn l).1 in
-        let ρ₁ = update ρ l.at.id (ρ l.phi.id) in
-        let at₁ : ρ₁ l.at.id ≡ ρ l.phi.id = update_same ρ l.at.id _ in
-        sets _ (moves l l.source, e) ρ m l.at.id (ρ l.phi.id) refl
-          (moving l.source refl j e ρ₁ m below (same_update ρ _ _ (λ kept. kept.0 refl) same)
-            (rw at₁ phi) h
-            λ ρ₂ m' same₂ at₂ got h'.
-              let x = start + j + 1 in
-              let at₃ = at₂ ∙ at₁ in
-              let value : (ρ₂ l.at.id % 2 ^ 64 + 1 % 2 ^ 64) % 2 ^ 64 ≡ x = rw at₃ omega in
-              let ρ₃ = update ρ₂ l.sum.id x in
-              let held : ρ₃ l.sum.id ≡ x = update_same ρ₂ l.sum.id x in
-              let ρ₄ = update ρ₃ l.phi.id x in
-              sets _ ([ plain (Inst.Move l.phi (Operand.Reg l.sum)) ], e) ρ₂ m' l.sum.id x
-                (ap (λ (y : ℕ). some (set l.sum.id y)) value)
-                (sets _ ([], e) ρ₃ m' l.phi.id x (ap (λ (y : ℕ). some (set l.phi.id y)) held)
-                  (k ρ₄ m'
-                    (same_update ρ₃ _ x (λ kept. kept.2 refl)
-                      (same_update ρ₂ _ x (λ kept. kept.1 refl) same₂))
-                    (update_other ρ₃ l.phi.id x _ sound.at_phi
-                      ∙ update_other ρ₂ l.sum.id x _ sound.at_sum
-                      ∙ at₃)
-                    (update_other ρ₃ l.phi.id x _ (λ q. sound.phi-sum (sym q)) ∙ held)
-                    (update_same ρ₃ l.phi.id x) (Got-kept l.source refl j ρ₂ m' x got) h')))
+    reloads : (s : Source) (c : Code) (ρ : Regs)
+        → Agree old (update ρ₀ l.at.id (e - 1)) ρ
+        → Flows G P (state c (After s ρ) area) m₁
+        → Flows G P (state (reload l s c.0, c.1) ρ area) m₁
+    reloads (byte v) c ρ agree k = k
+    reloads (loaded from d) c ρ agree k = read_back d c ρ agree k
+    reloads (again from d) c ρ agree k = read_back d c ρ agree k
 
-    tested : (ρ : Regs) (x : ℕ)
-        → Same l ρ₀ ρ
-        → ρ l.sum.id ≡ x
-        → x < 2 ^ 64
-        → test ρ (repeats l) ≡ ltb x stop
-    unfolding compare
-    tested ρ x same is word = let low : x % 2 ^ 64 ≡ x = omega in rw (is, low, sound.end ρ₀ ρ same)
+    mod _ (b' : Code) (exit : get_elem? G.blocks l.exit ≡ some b')
+        (stands : (t : State) (m : Mem) → Moves G (Stands old b' ρ₁ area m₁) t m → P t m) where
+      pub leaves_loop : (ρ : Regs)
+          → Agree old ρ₀ ρ
+          → ρ end.id % 2 ^ 64 ≡ e
+          → Flows G P (state (leaving l end, jump l.exit) ρ area) m₁
+      unfolding effect bin
+      leaves_loop ρ agree held =
+          let less : (ρ end.id % 2 ^ 64 + 2 ^ 64 - 1 % 2 ^ 64) % 2 ^ 64 ≡ e - 1 = omega in
+          let ρ₂ = update ρ l.at.id (e - 1) in
+          let agree₂ = Agree-update old ρ₀ ρ l.at.id (e - 1) agree in
+          let ρ₃ = After l.source ρ₂ in
+          let at₃ : ρ₃ l.at.id ≡ e - 1 =
+            at_after l.source sound.source ρ₂ ∙ update_same ρ l.at.id (e - 1) in
+          let more : (ρ₃ l.at.id % 2 ^ 64 + 1 % 2 ^ 64) % 2 ^ 64 ≡ e = rw at₃ omega in
+          let ρ₄ = update ρ₃ l.sum.id e in
+          let move = [ plain (Inst.Move l.phi (Operand.Reg l.sum)) ] in
+          let rest = wide BinOp.Add l.sum l.at (Operand.Imm 1) ∷ move in
+          let agree₅ =
+            Agree-update old _ _ l.phi.id e
+              (Agree-update old _ _ l.sum.id e (Agree-after l.source _ ρ₂ agree₂)) in
+          sets G area P _ (reload l l.source rest, jump l.exit) ρ m₁ l.at.id (e - 1)
+            (ap (λ (y : ℕ). some (set l.at.id y)) less)
+            (reloads l.source (rest, jump l.exit) ρ₂ agree₂
+              (sets G area P _ (move, jump l.exit) ρ₃ m₁ l.sum.id e
+                (ap (λ (y : ℕ). some (set l.sum.id y)) more)
+                (sets G area P _ ([], jump l.exit) ρ₄ m₁ l.phi.id e
+                  (ap (λ (y : ℕ). some (set l.phi.id y)) (update_same ρ₃ l.sum.id e))
+                  (there (
+                    stands _ m₁ (
+                      Moves.steps _ m₁ (Goes-to G _ area m₁ (jump l.exit) l.exit b' refl exit)
+                        λ _. there (refl, refl, refl, λ y t. left_ended y ∙ agree₅ y t, refl)))))))
 
-    mod _ (here : get_elem? G.blocks l.head ≡ some (turn l))
-        (leave : (ρ : Regs) (m : Mem) (b : Code)
-          → Left ρ m
-          → get_elem? G.blocks l.exit ≡ some b
-          → On b ρ m) where
-      out : (ρ : Regs) (m : Mem) → test ρ (repeats l) ≡ false → Left ρ m → On ([], (turn l).1) ρ m
-      unfolding step finish
-      out ρ m stops left = by (get_elem? G.blocks l.exit) refl
-        where
-          by : (o : Option Code) → get_elem? G.blocks l.exit ≡ o → On ([], (turn l).1) ρ m
-          by none q = halts (
-              ap (λ (y : Bool). goto G ρ area m (some (cond y l.head l.exit))) stops
-              ∙ ap
-                  (λ (y : Option Code). elim y [
-                    | none ↦ halt
-                    | some c ↦ go (λ z. state c ρ area) m
-                  ])
-                  q)
-          by (some b) q =
-              runs _ m (leaves G (repeats l) l.head l.exit ρ area m l.exit b (rw stops refl) q)
-                (leave ρ m b left q)
+      -- the memory once all the bytes have gone at once
+      abbrev copied_all : Addr → Mem
+      copied_all from =
+          refill m₀ (store_bytes m₀.at n t₀ (load_bytes m₀.at n (first l area ρ₀ from))) m₀.world
 
-      -- from the turn j on, with k more to come after it
-      turns : (k j : ℕ) (ρ : Regs) (m : Mem)
-          → start + j + k + 1 ≡ stop
-          → Same l ρ₀ ρ
-          → ρ l.phi.id % 2 ^ 64 ≡ start + j
-          → (k ≡ 0 → ρ l.phi.id < 2 ^ 64)
-          → Wrote (j * size l) m
-          → On (turn l) ρ m
-      turns zero j ρ m count same phi word h =
-          turned j ρ m omega same phi h λ ρ₁ m' same₁ at sum phi₁ got h'.
-            let is : stop - start ≡ j + 1 = omega in
-            let all : j * size l + size l ≡ len =
-              sym (ap (λ (y : ℕ). y * size l) is ∙ one_more l.w j) in
-            let small = word refl in
-            let stops =
-              tested ρ₁ _ same₁ sum omega
-              ∙ false_unless_Passes _ λ q. let low = lt_of_Passes-ltb _ _ q in omega in
-            out ρ₁ m' stops record {
-              same = same₁;
-              at = at ∙ omega;
-              sum = sum ∙ omega;
-              phi = phi₁ ∙ omega;
-              last = Got-Last l.source j ρ₁ m' all got;
-              wrote = rw all at h';
-            }
-      turns (suc k) j ρ m count same phi word h =
-          turned j ρ m omega same phi h λ ρ₁ m' same₁ at sum phi₁ got h'.
-            let goes = tested ρ₁ _ same₁ sum omega ∙ true_of_Passes _ (Passes-ltb _ _ omega) in
-            runs _ m'
-              (leaves G (repeats l) l.head l.exit ρ₁ area m' l.head (turn l) (rw goes refl) here)
-              (turns k (j + 1) ρ₁ m' omega same₁ (rw phi₁ omega) (λ q. rw phi₁ omega)
-                (rw (one_more l.w j) h'))
-
-      Read-none : (s : Source) → Read s 0
-      unfolding address
-      Read-none (loaded from d) = (omega, λ k low. absurd omega)
-      Read-none (byte v) = tt
-      Read-none (again from d) = λ u. absurd omega
-
-      -- The source runs through the loop. A single turn leaves in `at` what `phi` held, so that has
-      -- to be a word.
-      pub through :
-          start < stop
-          → (start + 1 ≡ stop → ρ₀ l.phi.id < 2 ^ 64)
+      -- all the bytes go by the line i
+      by_line : (from : Addr) (d : Reg)
+          → l.source ≡ loaded from d
+          → (i : Inst) (ρ : Regs) → Agree old ρ₀ ρ
+          → ρ end.id % 2 ^ 64 ≡ e
           → AreBytes m₀.at
-          → On (turn l) ρ₀ m₀
-      unfolding address
-      through some_turn word small =
-          turns (stop - start - 1) 0 ρ₀ m₀ omega (λ r kept. refl) omega (λ q. word omega)
-            (subst (λ (y : ℕ). Wrote y m₀) omega nothing_yet)
-        where
-          nothing_yet : Wrote 0 m₀
-          nothing_yet = record {
-            perm = refl;
-            fits = omega;
-            may = λ k low. absurd omega;
-            read = Read-none l.source;
-            covered = λ word. bare m₀ (value l.source) to small;
-          }
+          → (first l area ρ₀ from + n < 2 ^ 64
+              → t₀ + n < 2 ^ 64
+              → allowed can_read (perm_of m₀) n (first l area ρ₀ from) ≡ true
+              → allowed can_write (perm_of m₀) n t₀ ≡ true
+              → effect area ρ m₀ i ≡ some (write (copied_all from)))
+          → Flows G P (state (plain i ∷ leaving l end, jump l.exit) ρ area) m₀
+      by_line from d is i ρ agree held bytes₀ does =
+          let f = first l area ρ₀ from in
+          let fits = left.wrote.fits in
+          let (source_fits, may) : Read l area ρ₀ m₀ (loaded from d) n =
+            subst (λ (y : Source). Read l area ρ₀ m₀ y n) is left.wrote.read in
+          let v = load_bytes m₀.at n f in
+          let m' = copied_all from in
+          let at_f : f + 0 ≡ f = omega in
+          let at_t : t₀ + 0 ≡ t₀ = omega in
+          let all : 0 + n ≡ n = omega in
+          let may_read : allowed can_read (perm_of m₀) n f ≡ true =
+            true_of_Passes _ (rw at_f at (May-part can_read m₀ f n 0 n may omega)) in
+          let may_write : allowed can_write (perm_of m₀) n t₀ ≡ true =
+            true_of_Passes _ (rw at_t at (May-part can_write m₀ t₀ n 0 n left.wrote.may omega)) in
+          let digits : (y : ℕ) → y < n → v / 256 ^ y % 256 ≡ val (0 + y) = λ y low.
+            let sum : f + y ≡ f + (0 + y) = omega in
+            load_digit m₀.at bytes₀ n f y low
+            ∙ ap m₀.at sum
+            ∙ ap (λ (z : Source). value l area ρ₀ m₀ z (0 + y)) (sym is) in
+          let covered : Covered m₀ val t₀ n m' =
+            rw (at_t, all) at
+              (cover m₀ val t₀ 0 m₀ 0 n v (bare m₀ val t₀ bytes₀) omega omega digits) in
+          writes G area P _ (leaving l end, jump l.exit) ρ m₀ m'
+            (does source_fits fits may_read may_write)
+            (subst (Flows G P (state (leaving l end, jump l.exit) ρ area))
+              (Covered-same m₀ val t₀ n m₁ m' (left.wrote.covered omega) covered)
+              (leaves_loop ρ agree held))
+
+      -- all the bytes go by one line that holds the length
+      pub in_line : (from : Addr) (d : Reg)
+          → l.source ≡ loaded from d
+          → (dst x : Reg) (ρ : Regs) → Agree old ρ₀ ρ
+          → ρ end.id % 2 ^ 64 ≡ e
+          → ρ dst.id ≡ t₀
+          → ρ x.id ≡ first l area ρ₀ from
+          → AreBytes m₀.at
+          → Flows G P (state (line_code l end dst x n) ρ area) m₀
+      in_line from d is dst x ρ agree held has_dst has_x bytes₀ =
+          by_line from d is _ ρ agree held bytes₀ λ source_fits fits may_read may_write.
+            copy-effect area ρ m₀ dst x n t₀ _ has_dst has_x fits source_fits may_read may_write
+
+  mod _ (end dst span last done : Reg) (made : Made) (r : ℕ) where
+    pub record Held (ρ : Regs) : Type 0 where
+      pub agree : Agree old ρ₀ ρ
+      pub has_end : ρ end.id % 2 ^ 64 ≡ stop l area ρ₀ m₀
+      pub has_dst : ρ dst.id ≡ t₀
+      pub has_span : ρ span.id ≡ n
+      pub has_last : 16 ≤ n → ρ last.id ≡ n - 16
+      pub makes : Makes l.source made ρ
+
+    -- the target's own registers, and the loop's
+    pub record Names : Type 0 where
+      pub own : Passes (old done.id) → ⊥
+      pub not_end : end.id ≢ done.id
+      pub not_dst : dst.id ≢ done.id
+      pub not_span : span.id ≢ done.id
+      pub not_last : last.id ≢ done.id
+      pub not_made : (made_reg made).id ≢ done.id
+      pub later : (x : ℕ)
+          → r ≤ x
+          → (Passes (old x) → ⊥)
+            × (end.id < x)
+            × (dst.id < x)
+            × (span.id < x)
+            × (last.id < x)
+            × ((made_reg made).id < x)
+      pub kept :
+          (area' : ℕ) (ρ ρ' : Regs) → Agree old ρ ρ' → address area' ρ l.to ≡ address area' ρ' l.to
+
+    Makes-kept : (s : Source) (x : Made) (ρ : Regs) (d v : ℕ)
+        → (made_reg x).id ≢ d
+        → Makes s x ρ
+        → Makes s x (update ρ d v)
+    Makes-kept (loaded from u) (copied x) ρ d v other h = update_other ρ d v _ other ∙ h
+    Makes-kept (loaded from u) (filled x) ρ d v other h = h
+    Makes-kept (byte u) (copied x) ρ d v other h = h
+    Makes-kept (byte u) (filled x) ρ d v other h =
+        λ k low. rw (update_other ρ d v _ other) (h k low)
+    Makes-kept (again from u) (copied x) ρ d v other h = h
+    Makes-kept (again from u) (filled x) ρ d v other h =
+        λ k low. rw (update_other ρ d v _ other) (h k low)
+
+    mod _ (G : Graph) (names : Names) (sound : Sound l) (apart : Apart l area ρ₀ m₀ l.source)
+        (enough : 4 ≤ n) (big : Bool) (wordy : big ≡ true → 16 ≤ n)
+        (many : start l area ρ₀ m₀ < stop l area ρ₀ m₀) (ρ₁ : Regs) (m₁ : Mem)
+        (left : Left l area ρ₀ m₀ ρ₁ m₁) (P : State → Mem → Type 0) where
+      abbrev Then : Code → Regs → ℕ → Type 0
+      Then c ρ hi = (m' : Mem) → Covered m₀ val t₀ hi m' → Flows G P (state c ρ area) m'
+
+      -- s bytes are copied, from the byte o on
+      put_copy : (from : Addr) (d : Reg)
+          → l.source ≡ loaded from d
+          → (x by : Reg) (s : ℕ) (c : Code) (ρ : Regs) (m : Mem) (o hi : ℕ)
+          → ρ x.id ≡ first l area ρ₀ from
+          → ρ dst.id ≡ t₀
+          → ρ by.id ≡ o
+          → o + s ≤ n
+          → o ≤ hi
+          → hi ≤ o + s
+          → Covered m₀ val t₀ hi m
+          → Then c ρ (o + s)
+          → Flows G P
+              (state
+                (plain (Inst.Copy (past dst by (pos 0)) (past x by (pos 0)) s true) ∷ c.0, c.1)
+                ρ area)
+              m
+      put_copy from d is x by s c ρ m o hi makes at off inside low high h k =
+          let f = first l area ρ₀ from in
+          let fits = left.wrote.fits in
+          let (source_fits, may) : Read l area ρ₀ m₀ (loaded from d) n =
+            subst (λ (y : Source). Read l area ρ₀ m₀ y n) is left.wrote.read in
+          let far : Apart l area ρ₀ m₀ (loaded from d) = subst (Apart l area ρ₀ m₀) is apart in
+          let perm = same_perm m₀ val t₀ hi m h in
+          let v = load_bytes m.at s (f + o) in
+          writes G area P _ c ρ m _
+            (effect_of area ρ m _ _ s true (t₀ + o) (f + o)
+              (address-past area ρ dst by 0 t₀ o at off omega omega ∙ omega)
+              (address-past area ρ x by 0 f o makes off omega omega ∙ omega) omega omega
+              (λ u. elim far [ inl up ↦ inl omega | inr down ↦ inr omega ])
+              (rw perm (May-part can_read m₀ f n o s may inside))
+              (rw perm (May-part can_write m₀ t₀ n o s left.wrote.may inside)))
+            (k _ (
+              cover m₀ val t₀ hi m o s v h low high λ y few.
+                let sum : f + o + y ≡ f + (o + y) = omega in
+                load_digit m.at h.bytes s (f + o) y few
+                ∙ h.outside _ (elim far [ inl up ↦ inr omega | inr down ↦ inl omega ])
+                ∙ ap m₀.at sum
+                ∙ ap (λ (z : Source). value l area ρ₀ m₀ z (o + y)) (sym is)))
+
+      -- one piece of k bytes, from the byte o on
+      put : (s : Source)
+          → l.source ≡ s
+          → (x by : Reg) (k : ℕ) (c : Code) (ρ : Regs) (m : Mem) (o hi : ℕ) → Makes s (copied x) ρ
+          → ρ dst.id ≡ t₀
+          → ρ by.id ≡ o
+          → o + k ≤ n
+          → o ≤ hi
+          → hi ≤ o + k
+          → Covered m₀ val t₀ hi m
+          → Then c ρ (o + k)
+          → Flows G P
+              (state
+                (plain (Inst.Copy (past dst by (pos 0)) (past x by (pos 0)) k true) ∷ c.0, c.1)
+                ρ area)
+              m
+      put (loaded from d) is x by k c ρ m o hi makes = put_copy from d is x by k c ρ m o hi makes
+      put (byte v) is x by k c ρ m o hi makes = absurd makes
+      put (again from d) is x by k c ρ m o hi makes = absurd makes
+
+      mod _ (b' : Code) (exit : get_elem? G.blocks l.exit ≡ some b')
+          (stands : (t : State) (m : Mem) → Moves G (Stands old b' ρ₁ area m₁) t m → P t m) where
+        leave : (ρ : Regs) → Held ρ → Flows G P (state (leaving l end, jump l.exit) ρ area) m₁
+        leave ρ h =
+            leaves_loop end G names.kept sound many ρ₁ m₁ left P b' exit stands ρ h.agree h.has_end
+
+        abbrev more : Test
+        more = words Cond.Ult done (Operand.Reg last)
+
+        abbrev regs : Span
+        regs = record { end = end; dst = dst; span = span; last = last; done = done }
+
+        -- a piece at each end
+        both_ends : (from : Reg)
+            → made ≡ copied from
+            → (w : Width) (c : Code) → Two l r regs from w G c
+            → (ρ : Regs) → Held ρ
+            → ρ done.id ≡ 0
+            → AreBytes m₀.at
+            → bytes (width w) ≤ n
+            → n ≤ bytes (width w) + bytes (width w)
+            → Flows G P (state c ρ area) m₀
+        unfolding effect bin
+        both_ends from so w c (x, fresh, is) ρ h zero_done bytes₀ low high =
+            let s = bytes (width w) in
+            let fits = left.wrote.fits in
+            let (new, a₁, a₂, a₃, a₄, a₅) = names.later x.id fresh in
+            let less : (ρ span.id % 2 ^ 64 + 2 ^ 64 - s % 2 ^ 64) % 2 ^ 64 ≡ n - s =
+              rw h.has_span omega in
+            let ρ₂ = update ρ x.id (n - s) in
+            let h₂ : Held ρ₂ = record {
+              agree = Agree-fresh old ρ₀ ρ _ (n - s) new h.agree;
+              has_end = rw (update_other ρ x.id (n - s) end.id λ q. omega) h.has_end;
+              has_dst = update_other ρ x.id (n - s) _ (λ q. omega) ∙ h.has_dst;
+              has_span = update_other ρ x.id (n - s) _ (λ q. omega) ∙ h.has_span;
+              has_last = λ u. update_other ρ x.id (n - s) _ (λ q. omega) ∙ h.has_last u;
+              makes = Makes-kept l.source made ρ x.id (n - s) (λ q. omega) h.makes;
+            } in
+            let out : Code = (leaving l end, jump l.exit) in
+            let second : Code = (small dst x from w ∷ out.0, out.1) in
+            let all : n - s + s ≡ n = omega in
+            subst (λ (y : Code). Flows G P (state y ρ area) m₀) (sym is)
+              (put l.source refl from done s
+                (wide BinOp.Sub x span (Operand.Imm s) ∷ second.0, second.1) ρ m₀ 0 0
+                (rw so at h.makes) h.has_dst zero_done omega omega omega (bare m₀ val t₀ bytes₀)
+                λ m' h'.
+                  sets G area P _ second ρ m' x.id (n - s) (ap (λ (y : ℕ). some (set x.id y)) less)
+                    (put l.source refl from x s out ρ₂ m' (n - s) (0 + s) (rw so at h₂.makes)
+                      h₂.has_dst (update_same ρ x.id (n - s)) omega omega omega h'
+                      λ m'' h''.
+                        subst (Flows G P (state out ρ₂ area))
+                          (Covered-same m₀ val t₀ n m₁ m'' (left.wrote.covered omega)
+                            (subst (λ (y : ℕ). Covered m₀ val t₀ y m'') all h''))
+                          (leave ρ₂ h₂)))
+
+        -- a test of the length against k
+        by_span : (k a b : ℕ) (ca cb : Code) (ρ : Regs)
+            → Held ρ
+            → k < 2 ^ 64
+            → get_elem? G.blocks a ≡ some ca
+            → get_elem? G.blocks b ≡ some cb
+            → (k ≤ n → Flows G P (state ca ρ area) m₀)
+            → (n < k → Flows G P (state cb ρ area) m₀)
+            → Flows G P (state ([], branch (words Cond.Uge span (Operand.Imm k)) a b) ρ area) m₀
+        unfolding compare
+        by_span k a b ca cb ρ h word at_a at_b yes_k no_k =
+            let fits = left.wrote.fits in
+            let t = words Cond.Uge span (Operand.Imm k) in
+            let told : test ρ t ≡ leb (k % 2 ^ 64) (n % 2 ^ 64) = rw h.has_span refl in
+            elim (dec_lt n k) [
+              | yes under ↦
+                  steps _ m₀
+                    (leaves G t a b ρ area m₀ b cb
+                      (rw (told,
+                          false_unless_Passes (leb (k % 2 ^ 64) (n % 2 ^ 64))
+                            λ q. let le = le_of_Passes-leb _ _ q in omega)
+                        refl)
+                      at_b)
+                    λ z. no_k under
+              | no over ↦
+                  steps _ m₀
+                    (leaves G t a b ρ area m₀ a ca
+                      (rw (told,
+                          true_of_Passes (leb (k % 2 ^ 64) (n % 2 ^ 64)) (Passes-leb _ _ omega))
+                        refl)
+                      at_a)
+                    λ z. yes_k omega
+            ]
+
+        mod _ (from : Reg) (so : made ≡ copied from) (long : 16 ≤ n) (body tail : ℕ)
+            (at_body : get_elem? G.blocks body ≡ some (round_code dst last done from body tail))
+            (at_tail : get_elem? G.blocks tail ≡ some (final_code l end dst last from)) where
+          abbrev round : Code
+          round = round_code dst last done from body tail
+
+          finish_off : (ρ : Regs) (m : Mem) (hi : ℕ)
+              → Held ρ
+              → n - 16 ≤ hi
+              → hi ≤ n
+              → Covered m₀ val t₀ hi m
+              → Flows G P (state (final_code l end dst last from) ρ area) m
+          finish_off ρ m hi h low high covered =
+              let fits = left.wrote.fits in
+              let all : n - 16 + 16 ≡ n = omega in
+              put l.source refl from last 16 (leaving l end, jump l.exit) ρ m (n - 16) hi
+                (rw so at h.makes) h.has_dst (h.has_last long) omega low omega covered
+                λ m' h'.
+                  subst (Flows G P (state (leaving l end, jump l.exit) ρ area))
+                    (Covered-same m₀ val t₀ n m₁ m' (left.wrote.covered omega)
+                      (subst (λ (y : ℕ). Covered m₀ val t₀ y m') all h'))
+                    (leave ρ h)
+
+          tested :
+              (ρ : Regs) (x : ℕ) → Held ρ → ρ done.id ≡ x → x ≤ n → test ρ more ≡ ltb x (n - 16)
+          unfolding compare
+          tested ρ x h is inside =
+              let fits = left.wrote.fits in
+              let low : x % 2 ^ 64 ≡ x = omega in
+              let high : (n - 16) % 2 ^ 64 ≡ n - 16 = omega in rw (is, h.has_last long, low, high)
+
+          -- at most k more rounds follow this one
+          rounds : (k o : ℕ) (ρ : Regs) (m : Mem)
+              → Held ρ
+              → ρ done.id ≡ o
+              → o + 16 ≤ n
+              → n ≤ o + k
+              → Covered m₀ val t₀ o m
+              → Flows G P (state round ρ area) m
+          unfolding effect bin
+          rounds zero o ρ m h is inside few covered = absurd omega
+          rounds (suc k) o ρ m h is inside few covered =
+              let fits = left.wrote.fits in
+              let x = o + 16 in
+              let value : (ρ done.id % 2 ^ 64 + 16 % 2 ^ 64) % 2 ^ 64 ≡ x = rw is omega in
+              let ρ₂ = update ρ done.id x in
+              let h₂ : Held ρ₂ = record {
+                agree = Agree-fresh old ρ₀ ρ _ x names.own h.agree;
+                has_end = rw (update_other ρ done.id x _ names.not_end) h.has_end;
+                has_dst = update_other ρ done.id x _ names.not_dst ∙ h.has_dst;
+                has_span = update_other ρ done.id x _ names.not_span ∙ h.has_span;
+                has_last = λ u. update_other ρ done.id x _ names.not_last ∙ h.has_last u;
+                makes = Makes-kept l.source made ρ done.id x names.not_made h.makes;
+              } in
+              let now = update_same ρ done.id x in
+              let told = tested ρ₂ x h₂ now inside in
+              put l.source refl from done 16
+                ([ wide BinOp.Add done done (Operand.Imm 16) ], round.1) ρ m o o (rw so at h.makes)
+                h.has_dst is inside omega omega covered
+                λ m' h'.
+                  sets G area P _ ([], round.1) ρ m' done.id x
+                    (ap (λ (y : ℕ). some (set done.id y)) value)
+                    (elim (dec_lt x (n - 16)) [
+                      | yes going ↦
+                          steps _ m'
+                            (leaves G more body tail ρ₂ area m' body round
+                              (rw (told, true_of_Passes (ltb x (n - 16)) (Passes-ltb _ _ going))
+                                refl)
+                              at_body)
+                            λ z. rounds k x ρ₂ m' h₂ now omega omega h'
+                      | no over ↦
+                          steps _ m'
+                            (leaves G more body tail ρ₂ area m' tail _
+                              (rw (told,
+                                  false_unless_Passes (ltb x (n - 16))
+                                    λ q. over (lt_of_Passes-ltb _ _ q))
+                                refl)
+                              at_tail)
+                            λ z. finish_off ρ₂ m' x h₂ omega inside h'
+                    ])
+
+        fewest : (x : Bool) → big ≡ x → cond x 16 4 ≤ n
+        fewest true is = wordy is
+        fewest false is = enough
+
+        -- the byte of a fill
+        one_byte : (s : Source)
+            → l.source ≡ s
+            → (x : Reg) (ρ : Regs) → Makes l.source (filled x) ρ
+            → (b : ℕ) × ((k : ℕ) → k < 8 → ρ x.id / 256 ^ k % 256 ≡ b) × (val ≡ λ k. b)
+        one_byte (loaded from d) is x ρ makes = absurd (rw is at makes)
+        one_byte (byte v) is x ρ makes =
+            (operand ρ₀ v % 256, rw is at makes, ap (value l area ρ₀ m₀) is)
+        one_byte (again from d) is x ρ makes =
+            (m₀.at (address area ρ₀ from), rw is at makes, ap (value l area ρ₀ m₀) is)
+
+        lengths : (y : Made)
+            → made ≡ y
+            → (b : ℕ) (c : Code) → get_elem? G.blocks b ≡ some c
+            → ByLength l r regs y big b G c
+            → (ρ : Regs) → Held ρ
+            → ρ done.id ≡ 0
+            → AreBytes m₀.at
+            → Flows G P (state c ρ area) m₀
+        lengths (copied from) so b c at (inl (other, (tail, e₁, at_tail))) ρ h zero_done bytes₀ =
+            subst (λ (y : Code). Flows G P (state y ρ area) m₀) (sym e₁)
+              (rounds from so (wordy other) b tail (at ∙ ap some e₁) at_tail n 0 ρ m₀ h zero_done
+                (wordy other) omega (bare m₀ val t₀ bytes₀))
+        lengths (filled x) so b c at (after, fills, at_after) ρ h zero_done bytes₀ =
+            let (new, a₁, a₂, a₃, a₄, a₅) = names.later r omega in
+            let fits = left.wrote.fits in
+            let (b, spread, same) = one_byte l.source refl x ρ (rw so at h.makes) in
+            let least : cond big 16 4 ≤ n = fewest big refl in
+            let room : Room m₀ t₀ n = record {
+              may = left.wrote.may;
+              target = fits;
+              bytes = bytes₀;
+            } in
+            then G _ P _ m₀
+              (fills (a₂, rw so at a₅, a₃) _ at_after area ρ m₀ b (rw h.has_span least)
+                (rw h.has_span omega) (rw (h.has_dst, h.has_span) room) spread tt)
+              λ t m' (lines, end_is, area_is, kept, done_all).
+                let is : state (leaving l end, jump l.exit) t.regs area ≡ t = λ i. record {
+                  lines = sym lines i;
+                  end = sym end_is i;
+                  regs = t.regs;
+                  area = sym area_is i;
+                } in
+                let covered : Covered m₀ val t₀ n m' =
+                  rw same (rw (h.has_dst, h.has_span) at done_all) in
+                let olds : (y : ℕ) → Passes (old y) → y < r = λ y known. elim (dec_lt y r) [
+                  | yes below ↦ below
+                  | no above ↦ absurd ((names.later y omega).0 known)
+                ] in
+                subst (λ (y : State). Flows G P y m') is
+                  (subst (Flows G P (state (leaving l end, jump l.exit) t.regs area))
+                    (Covered-same m₀ val t₀ n m₁ m' (left.wrote.covered omega) covered)
+                    (leaves_loop end G names.kept sound many ρ₁ m₁ left P b' exit stands t.regs
+                      (λ y known. h.agree y known ∙ sym (kept y (olds y known)))
+                      (rw (kept _ a₁) h.has_end)))
+        lengths (copied from) so b c at
+              (inr (many', few, is, (c₁, at₁, (tail, e₁, at_tail)), (c₂, at₂, (eight, four, e₂,
+                (c₃, at₃, two₃), (c₄, at₄, two₄)))))
+              ρ h zero_done bytes₀ =
+            subst (λ (y : Code). Flows G P (state y ρ area) m₀) (sym is)
+              (by_span 16 many' few _ _ ρ h omega (at₁ ∙ ap some e₁) (at₂ ∙ ap some e₂)
+                (λ long.
+                  rounds from so long many' tail (at₁ ∙ ap some e₁) at_tail n 0 ρ m₀ h zero_done
+                    omega omega (bare m₀ val t₀ bytes₀))
+                λ under.
+                  by_span 8 eight four c₃ c₄ ρ h omega at₃ at₄
+                    (λ over. both_ends from so Width.W64 c₃ two₃ ρ h zero_done bytes₀ omega omega)
+                    λ tiny. both_ends from so Width.W32 c₄ two₄ ρ h zero_done bytes₀ omega omega)
+
+        pub by_length : (b : ℕ) (c : Code)
+            → get_elem? G.blocks b ≡ some c
+            → ByLength l r regs made big b G c
+            → (ρ : Regs) → Held ρ
+            → ρ done.id ≡ 0
+            → AreBytes m₀.at
+            → Flows G P (state c ρ area) m₀
+        by_length = lengths made refl

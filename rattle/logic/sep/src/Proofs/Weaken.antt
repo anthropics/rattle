@@ -1,31 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rules of one fold imply those of every fold that claims less.
-mod Weaken {𝓁} where
-from RattleSep.Proofs.Fold use can_fall, can_jump, falls_or_jumps, falls_trans, total_callee
-from RattleSpecs.Proofs.SepFold use includes_trans
-from RattleSpecs.Weakening {𝓁} use ClaimsLess
-from RattleTriples.Fold use Fold, MayCall
-from std.Logic use inl, inr
+-- Lemmas about `assertions/src/Quantifiers.antt`.
+mod Quantifiers {κ (𝓁 ≥ κ)} where
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, exists₀, exists₁, ◌⊢◌
+from RattleAssertions.Quantifiers {κ, 𝓁} use given, truth
+from RattleSep.Assertion {𝓁} use learned₁
+from std.Logic use Lift, ∥∥₁_elim
 
-pub claims_less_trans : {a b c : Fold} → ClaimsLess a b → ClaimsLess b c → ClaimsLess a c
-claims_less_trans {a} {b} {c} p q = record {
-  includes = includes_trans a b c p.includes q.includes;
-  decreases = λ m h. p.decreases m (q.decreases m h);
-  is_total = λ h. q.is_total (p.is_total h);
-}
+mod _ ⦃R : Resources⦄ where
+  pub learned : {P : Assertion} (fact : Type κ) → P ⊢ truth fact → P ⊢ given fact P
+  unfolding exists₀
+  learned fact = learned₁ (Lift {𝓁, 𝓁 + 1} (Lift {κ, 𝓁} fact))
 
-callee_claims_more : (a b : Fold) → MayCall a b → ClaimsLess a b
-callee_claims_more a b may = record {
-  includes = may.0;
-  decreases = λ c can. elim (falls_or_jumps b c can) [
-    | inl falls ↦ can_fall a c (falls_trans a b c may.1 falls)
-    | inr h ↦ can_jump a c (λ total. h.0 (total_callee a b may.1 total)) h.1
-  ];
-  is_total = total_callee a b may.1;
-}
-
-pub claims_less_than_callee :
-    {a b : Fold} (c : Fold) → ClaimsLess a b → MayCall b c → ClaimsLess a c
-claims_less_than_callee {b} c less may = claims_less_trans less (callee_claims_more b c may)
+  -- Facts that each follow from P follow together.
+  pub for_all_facts : {X : Type 0} {P : Assertion} (fact : X → Type κ)
+      → ((x : X) → IsProp (fact x))
+      → ((x : X) → P ⊢ truth (fact x))
+      → P ⊢ truth ((x : X) → fact x)
+  unfolding exists₀ exists₁ emp
+  for_all_facts {X} fact prop e = record {
+    at_view = λ V. record {
+      apply = λ r h.
+          let each =
+            λ (x : X). ∥∥₁_elim (((e x).at_view V).apply r h) (prop x) λ t. t.0.lower.lower in
+          ∣ (record { lower = record { lower = each } }, tt) ∣₁;
+    };
+  }

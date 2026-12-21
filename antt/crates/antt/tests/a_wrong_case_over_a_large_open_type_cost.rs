@@ -1,43 +1,50 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard: an `elim` of a hypothesis whose type is small in memory and doubles, written out, through a blank that is solved later. The compiler of
-//! matches must come to the wrong case without writing that type out; else the declaration stops at the step limit, and its mistake is not told.
+//! Two towers of types that are equal by unfolding, over an implicit argument that only a later argument decides. Each level names the one below twice, so the
+//! comparison is short only if what held is remembered, though the unifier had to say yes at the bottom.
 
-use antt_elab::elab::error::ElabErrorKind;
-use antt_elab::session::{CheckOptions, check_file_with};
+use antt_elab::session::{DeclReport, Status, check_file};
 
-const TEXT: &str = "data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+/// The report on `t`, with towers of `height` levels, the second over `bottom`.
+fn report(height: usize, bottom: &str) -> DeclReport {
+    let tower = |name: &str, bottom: &str| {
+        let levels: String = (1..=height)
+            .map(|k| {
+                format!(
+                    "abbrev {name}{k} : Type 0 → Type 0\n{name}{k} M = {name}{0} M × {name}{0} M\n\n",
+                    k - 1
+                )
+            })
+            .collect();
+        format!("abbrev {name}0 : Type 0 → Type 0\n{name}0 M = {bottom}\n\n{levels}")
+    };
+    let text = format!(
+        "data ℕ : Type 0 where\n  zero : ℕ\n\nabbrev Same : Type 0 → Type 0\nSame A = A\n\n{}{}\
+         axiom uses : {{M : ℕ → Type 0}} → ((n : ℕ) → D{height} (M n) → E{height} (M n)) → ((n : ℕ) → M n) → ℕ\n\n\
+         t : ℕ\nt = uses (λ n x. x) (λ (n : ℕ). n)\n",
+        tower("D", "M → M"),
+        tower("E", bottom)
+    );
+    antt_terms::with_large_stack(move |stack| {
+        let c = check_file(&text, stack);
+        c.decls.into_iter().find(|d| d.name == "t").expect("t")
+    })
+}
 
-data Tr : Type 0 where
-  node : Tr → Tr → Tr
-
-data P : Tr → Type 0 where
-  mkP : (s : Tr) → P s
-
-data Pin : (Tr → Tr → Tr) → Type 0 where
-  pin : (f : Tr → Tr → Tr) → Pin f
-
-abbrev Tel : ℕ → (Tr → Tr → Tr) → Tr → Type 0
-Tel zero f s = ℕ
-Tel (suc n) f s = P s → Tel n f (f s s)
-
-via : {f : Tr → Tr → Tr} → (s : Tr) → (n : ℕ) → Tel n f s → Pin f → ℕ
-via s n h p = zero
-
-t : (s : Tr) → ℕ
-t s = via s 30 (λ BINDERS h. elim h [ zero ↦ zero ]) (pin node)
-";
-
+/// The second tower's bottom names the blank bare, then under a call.
 #[test]
-fn the_wrong_constructor_is_told() {
-    antt_terms::with_large_stack(|stack| {
-        let text = TEXT.replace("BINDERS", &"_ ".repeat(29));
-        let checked = check_file_with(&text, CheckOptions::on(stack));
-        let t = (checked.decls.iter().find(|d| d.name == "t")).expect("declared");
-        assert_eq!(t.errors[0].kind, ElabErrorKind::ConstructorOfWrongType);
-        assert!(t.steps.elaboration < 200_000, "{:?}", t.steps);
-    });
+fn what_held_beside_an_open_blank_is_not_compared_again() {
+    for bottom in ["M → M", "Same M → M"] {
+        let t = report(40, bottom);
+        assert_eq!(t.status, Status::Admitted, "{bottom}: {:?}", t.errors);
+        assert!(t.steps.elaboration < 20_000, "{bottom}: {:?}", t.steps);
+    }
+}
+
+/// The towers differ at the bottom.
+#[test]
+fn what_differs_beside_an_open_blank_is_refused() {
+    let t = report(40, "M → M → ℕ");
+    assert_eq!(t.status, Status::Rejected, "{:?}", t.steps);
 }

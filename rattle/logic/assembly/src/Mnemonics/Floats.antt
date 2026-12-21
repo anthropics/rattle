@@ -1,268 +1,336 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Instructions on floats. Those that only move lanes go by their names for integers, such as
--- `vpbroadcastd`, `vpermd`, `vpblendmd` and `vpcompressd`.
+-- Instructions on general registers, and jumps.
 
-use RattleAssembly.Floats as F
-from RattleAssembly.Machine use Instruction
+from Prim.Native.Nat use ℕ
+from RattleAssembly.Body use Body
+from RattleAssembly.Machine use Instruction, jump
+pub from RattleAssembly.Machine use label, ret
 from RattleAssembly.Mnemonics.Places use
-    Place, Three, Two, all_of, as_source, as_vector, at_length, mask, refused, three, to_mask,
-    vector
+    One, Place, Three, Two, as_address, as_general, as_operand, as_sized, as_word, at_width,
+    general, imm, memory, refused
 use RattleAssembly.Notation as N
-from RattleAssembly.Operands use Width, width32, width64
-from RattleAssembly.Vector use Length, bits128, bits256, bits512
-use RattleAssembly.WideNotation as W
-from RattleIeee.Arithmetic use Rounding
-pub from RattleIeee.Arithmetic use ties_even, toward_negative, toward_positive, toward_zero
-from std.Bool use false, true
+pub from RattleAssembly.Notation use minus
+use RattleAssembly.Operands as O
+from RattleAssembly.Operands use Operand, size_of
+use RattleAssembly.Scalar as S
+from RattleAssembly.State use Register, Size, bits, size16, size32, size64, size8
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List
+from std.Option use none, some
 
-abbrev packed : F.OnFloats → Width → Three
-packed o w = three (N.on_floats o w)
+-- Code that claims nothing beyond its contract.
+abbrev pub machine_code : List Instruction → Body
+machine_code code = record { code = code; Claims = Unit }
 
-abbrev comparing : F.Test → Width → Three
-comparing t w (mask to) = to_mask (W.vcmp t w) (mask to)
-comparing t w to = packed (F.test t) w to
+abbrev one : (Register → Instruction) → One
+one make it = as_word it λ w r. at_width w (make r)
 
-abbrev blending : Width → Place → Three
-blending w (vector length to) a b by =
-    as_vector length by λ signs. three (λ x y z. N.vblendv w x y z signs) (vector length to) a b
-blending _ _ _ _ _ = refused
+abbrev two : N.Two → Two
+two make to from = as_word to λ w r. as_operand (size_of w) from λ it. at_width w (make r it)
 
-abbrev half : Length → Length
-half bits512 = bits256
-half _ = bits128
+abbrev both : (Register → Register → Instruction) → Two
+both make a b = as_word a λ w r. as_general (size_of w) b λ other. at_width w (make r other)
 
-abbrev taking : (Length → Length) → F.OfFloat → Width → Two
-taking part o w (vector length to) from =
-    as_source (part length) from λ it. at_length length (N.of_floats o w to it)
-taking _ _ _ _ _ = refused
+abbrev three : (Register → N.Two) → Three
+three make to a b = as_word to λ w r.
+    as_general (size_of w) a λ other. as_operand (size_of w) b λ it. at_width w (make r other it)
 
-abbrev unary : F.OfFloat → Width → Two
-unary = taking λ length. length
+abbrev counting : (Register → Operand → Register → Instruction) → Three
+counting make to from count = three (λ r other it. make r it other) to count from
 
-abbrev rounding : Width → Place → Place → Rounding → Instruction
-rounding w to from way = unary (F.whole way) w to from
+abbrev either : N.Two → N.OnMemory → Two
+either _ on_memory (memory own a) (general size r) =
+    as_address size (memory own a) λ it. on_memory size it (O.reg r)
+either _ on_memory (memory (some size) a) (imm n) = on_memory size a (O.imm n)
+either make _ to from = two make to from
 
--- Only a register can give the source's length.
-abbrev halving : F.OfFloat → Two
-halving o to (vector length from) =
-    as_vector (half length) to λ it. at_length length (N.of_floats o width64 it (N.vreg from))
-halving _ _ _ = refused
+abbrev if_short : Size → Instruction → Instruction
+if_short size it = cond (ltb (bits size) 32) it refused
 
--- ## Arithmetic
+abbrev pub mov : Two
+mov (memory own a) (general size r) = as_address size (memory own a) λ it. N.store size it r
+mov (memory (some size) a) (imm n) = N.store_imm size a n
+mov to from = two N.mov to from
 
-abbrev pub vaddps : Three
-vaddps = three N.vaddps
+abbrev pub movzx : Two
+movzx to from = as_word to λ _ r. as_sized from λ size it. if_short size (N.movzx size r it)
 
-abbrev pub vaddpd : Three
-vaddpd = three N.vaddpd
+abbrev pub movsx : Two
+movsx to from = as_general size64 to λ r. as_sized from λ size it. if_short size (N.movsx size r it)
 
-abbrev pub vaddss : Three
-vaddss = all_of bits128 N.vaddss
+abbrev pub movsxd : Two
+movsxd to from = as_general size64 to λ r. as_operand size32 from (N.movsx size32 r)
 
-abbrev pub vaddsd : Three
-vaddsd = all_of bits128 N.vaddsd
+abbrev pub lea : Two
+lea (general size64 r) (memory none a) = N.lea r a
+lea _ _ = refused
 
-abbrev pub vsubps : Three
-vsubps = three N.vsubps
+abbrev pub cmp : Two
+cmp (general size8 r) from = as_operand size8 from (N.cmp_low size8 r)
+cmp (general size16 r) from = as_operand size16 from (N.cmp_low size16 r)
+cmp a b = either N.cmp N.cmp_mem a b
 
-abbrev pub vsubpd : Three
-vsubpd = three N.vsubpd
+abbrev pub test : Two
+test a (imm n) = as_sized a λ size it. N.test_imm size it n
+test a b = both N.test a b
 
-abbrev pub vsubss : Three
-vsubss = all_of bits128 N.vsubss
+abbrev pub mul : One
+mul from = as_operand size64 from N.mul
 
-abbrev pub vsubsd : Three
-vsubsd = all_of bits128 N.vsubsd
+abbrev pub mulx : Three
+mulx high low from = as_general size64 high λ _. three N.mulx high low from
 
-abbrev pub vmulps : Three
-vmulps = three N.vmulps
+-- `imul` with three operands.
+abbrev pub imul3 : Place → Place → ℕ → Instruction
+imul3 to from n = two (λ r it. N.imul_imm r it n) to from
 
-abbrev pub vmulpd : Three
-vmulpd = three N.vmulpd
+abbrev pub rorx : Place → Place → ℕ → Instruction
+rorx to from n = two (λ r it. N.rorx r it n) to from
 
-abbrev pub vmulss : Three
-vmulss = all_of bits128 N.vmulss
+abbrev pub prefetcht0 : One
+prefetcht0 a = as_address size8 a N.prefetcht0
 
-abbrev pub vmulsd : Three
-vmulsd = all_of bits128 N.vmulsd
+abbrev pub add : Two
+add = either N.add N.add_mem
 
-abbrev pub vdivps : Three
-vdivps = three N.vdivps
+abbrev pub sub : Two
+sub = either N.sub N.sub_mem
 
-abbrev pub vdivpd : Three
-vdivpd = three N.vdivpd
+abbrev pub and : Two
+and = either N.and N.and_mem
 
-abbrev pub vdivss : Three
-vdivss = all_of bits128 N.vdivss
+abbrev pub or : Two
+or = either N.or N.or_mem
 
-abbrev pub vdivsd : Three
-vdivsd = all_of bits128 N.vdivsd
+abbrev pub xor : Two
+xor = either N.xor N.xor_mem
 
-abbrev pub vfmadd231ss : Three
-vfmadd231ss = all_of bits128 N.vfmadd231ss
+abbrev pub adc : Two
+adc = two N.adc
 
-abbrev pub vfmadd231sd : Three
-vfmadd231sd = all_of bits128 N.vfmadd231sd
+abbrev pub sbb : Two
+sbb = two N.sbb
 
-abbrev pub vfmadd132ps : Three
-vfmadd132ps = packed (F.fused false false F.roles132) width32
+abbrev pub imul : Two
+imul = two N.imul
 
-abbrev pub vfmadd132pd : Three
-vfmadd132pd = packed (F.fused false false F.roles132) width64
+abbrev pub popcnt : Two
+popcnt = two N.popcnt
 
-abbrev pub vfmadd213ps : Three
-vfmadd213ps = packed (F.fused false false F.roles213) width32
+abbrev pub lzcnt : Two
+lzcnt = two N.lzcnt
 
-abbrev pub vfmadd213pd : Three
-vfmadd213pd = packed (F.fused false false F.roles213) width64
+abbrev pub tzcnt : Two
+tzcnt = two N.tzcnt
 
-abbrev pub vfmadd231ps : Three
-vfmadd231ps = packed (F.fused false false F.roles231) width32
+abbrev pub blsi : Two
+blsi = two N.blsi
 
-abbrev pub vfmadd231pd : Three
-vfmadd231pd = packed (F.fused false false F.roles231) width64
+abbrev pub blsr : Two
+blsr = two N.blsr
 
-abbrev pub vfmsub132ps : Three
-vfmsub132ps = packed (F.fused false true F.roles132) width32
+abbrev pub bt : Two
+bt = both N.bt
 
-abbrev pub vfmsub132pd : Three
-vfmsub132pd = packed (F.fused false true F.roles132) width64
+abbrev pub bts : Two
+bts = both N.bts
 
-abbrev pub vfmsub213ps : Three
-vfmsub213ps = packed (F.fused false true F.roles213) width32
+abbrev pub inc : One
+inc = one N.inc
 
-abbrev pub vfmsub213pd : Three
-vfmsub213pd = packed (F.fused false true F.roles213) width64
+abbrev pub dec : One
+dec = one N.dec
 
-abbrev pub vfmsub231ps : Three
-vfmsub231ps = packed (F.fused false true F.roles231) width32
+abbrev pub neg : One
+neg = one N.neg
 
-abbrev pub vfmsub231pd : Three
-vfmsub231pd = packed (F.fused false true F.roles231) width64
+abbrev pub not : One
+not = one N.not
 
-abbrev pub vfnmadd132ps : Three
-vfnmadd132ps = packed (F.fused true false F.roles132) width32
+abbrev pub bswap : One
+bswap = one N.bswap
 
-abbrev pub vfnmadd132pd : Three
-vfnmadd132pd = packed (F.fused true false F.roles132) width64
+abbrev pub shl : Place → ℕ → Instruction
+shl it count = one (λ r. N.shl r count) it
 
-abbrev pub vfnmadd213ps : Three
-vfnmadd213ps = packed (F.fused true false F.roles213) width32
+abbrev pub shr : Place → ℕ → Instruction
+shr it count = one (λ r. N.shr r count) it
 
-abbrev pub vfnmadd213pd : Three
-vfnmadd213pd = packed (F.fused true false F.roles213) width64
+abbrev pub sar : Place → ℕ → Instruction
+sar it count = one (λ r. N.sar r count) it
 
-abbrev pub vfnmadd231ps : Three
-vfnmadd231ps = packed (F.fused true false F.roles231) width32
+abbrev pub shlx : Three
+shlx = counting N.shlx
 
-abbrev pub vfnmadd231pd : Three
-vfnmadd231pd = packed (F.fused true false F.roles231) width64
+abbrev pub shrx : Three
+shrx = counting N.shrx
 
-abbrev pub vfnmsub132ps : Three
-vfnmsub132ps = packed (F.fused true true F.roles132) width32
+abbrev pub sarx : Three
+sarx = counting N.sarx
 
-abbrev pub vfnmsub132pd : Three
-vfnmsub132pd = packed (F.fused true true F.roles132) width64
+abbrev pub bzhi : Three
+bzhi = counting N.bzhi
 
-abbrev pub vfnmsub213ps : Three
-vfnmsub213ps = packed (F.fused true true F.roles213) width32
+abbrev pub andn : Three
+andn = three N.andn
 
-abbrev pub vfnmsub213pd : Three
-vfnmsub213pd = packed (F.fused true true F.roles213) width64
+abbrev pub pext : Three
+pext = three N.pext
 
-abbrev pub vfnmsub231ps : Three
-vfnmsub231ps = packed (F.fused true true F.roles231) width32
+abbrev pub pdep : Three
+pdep = three N.pdep
 
-abbrev pub vfnmsub231pd : Three
-vfnmsub231pd = packed (F.fused true true F.roles231) width64
+-- ## Conditions
 
-abbrev pub vsqrtps : Two
-vsqrtps = unary F.root width32
+abbrev setting : S.Condition → One
+setting c it = as_general size8 it (N.setcc c)
 
-abbrev pub vsqrtpd : Two
-vsqrtpd = unary F.root width64
+abbrev pub jmp : ℕ → Instruction
+jmp = jump
 
--- ## Comparing and choosing
+abbrev pub je : ℕ → Instruction
+je = N.jcc S.equal
 
-abbrev pub vminps : Three
-vminps = packed F.least width32
+abbrev pub cmove : Two
+cmove = two (N.cmov S.equal)
 
-abbrev pub vminpd : Three
-vminpd = packed F.least width64
+abbrev pub sete : One
+sete = setting S.equal
 
-abbrev pub vmaxps : Three
-vmaxps = packed F.greatest width32
+abbrev pub jz : ℕ → Instruction
+jz = N.jcc S.equal
 
-abbrev pub vmaxpd : Three
-vmaxpd = packed F.greatest width64
+abbrev pub cmovz : Two
+cmovz = two (N.cmov S.equal)
 
-abbrev pub vcmpeqps : Three
-vcmpeqps = comparing F.equal width32
+abbrev pub setz : One
+setz = setting S.equal
 
-abbrev pub vcmpeqpd : Three
-vcmpeqpd = comparing F.equal width64
+abbrev pub jne : ℕ → Instruction
+jne = N.jcc S.not_equal
 
-abbrev pub vcmpltps : Three
-vcmpltps = comparing F.less width32
+abbrev pub cmovne : Two
+cmovne = two (N.cmov S.not_equal)
 
-abbrev pub vcmpltpd : Three
-vcmpltpd = comparing F.less width64
+abbrev pub setne : One
+setne = setting S.not_equal
 
-abbrev pub vcmpleps : Three
-vcmpleps = comparing F.at_most width32
+abbrev pub jnz : ℕ → Instruction
+jnz = N.jcc S.not_equal
 
-abbrev pub vcmplepd : Three
-vcmplepd = comparing F.at_most width64
+abbrev pub cmovnz : Two
+cmovnz = two (N.cmov S.not_equal)
 
-abbrev pub vcmpneqps : Three
-vcmpneqps = comparing F.not_equal width32
+abbrev pub setnz : One
+setnz = setting S.not_equal
 
-abbrev pub vcmpneqpd : Three
-vcmpneqpd = comparing F.not_equal width64
+abbrev pub jb : ℕ → Instruction
+jb = N.jcc S.below
 
-abbrev pub vcmpnltps : Three
-vcmpnltps = comparing F.not_less width32
+abbrev pub cmovb : Two
+cmovb = two (N.cmov S.below)
 
-abbrev pub vcmpnltpd : Three
-vcmpnltpd = comparing F.not_less width64
+abbrev pub setb : One
+setb = setting S.below
 
-abbrev pub vcmpnleps : Three
-vcmpnleps = comparing F.not_at_most width32
+abbrev pub jc : ℕ → Instruction
+jc = N.jcc S.below
 
-abbrev pub vcmpnlepd : Three
-vcmpnlepd = comparing F.not_at_most width64
+abbrev pub cmovc : Two
+cmovc = two (N.cmov S.below)
 
-abbrev pub vblendvps : Place → Three
-vblendvps = blending width32
+abbrev pub setc : One
+setc = setting S.below
 
-abbrev pub vblendvpd : Place → Three
-vblendvpd = blending width64
+abbrev pub jbe : ℕ → Instruction
+jbe = N.jcc S.below_or_equal
 
--- ## Converting
+abbrev pub cmovbe : Two
+cmovbe = two (N.cmov S.below_or_equal)
 
--- On 512 bits these are `vrndscaleps` and `vrndscalepd`.
-abbrev pub vroundps : Place → Place → Rounding → Instruction
-vroundps = rounding width32
+abbrev pub setbe : One
+setbe = setting S.below_or_equal
 
-abbrev pub vroundpd : Place → Place → Rounding → Instruction
-vroundpd = rounding width64
+abbrev pub ja : ℕ → Instruction
+ja = N.jcc S.above
 
-abbrev pub vcvtdq2ps : Two
-vcvtdq2ps = unary F.from_integer width32
+abbrev pub cmova : Two
+cmova = two (N.cmov S.above)
 
-abbrev pub vcvttps2dq : Two
-vcvttps2dq = unary F.to_integer width32
+abbrev pub seta : One
+seta = setting S.above
 
-abbrev pub vcvtdq2pd : Two
-vcvtdq2pd = taking half F.from_integer width64
+abbrev pub jae : ℕ → Instruction
+jae = N.jcc S.above_or_equal
 
-abbrev pub vcvttpd2dq : Two
-vcvttpd2dq = halving F.to_integer
+abbrev pub cmovae : Two
+cmovae = two (N.cmov S.above_or_equal)
 
-abbrev pub vcvtps2pd : Two
-vcvtps2pd = taking half F.to_other_width width32
+abbrev pub setae : One
+setae = setting S.above_or_equal
 
-abbrev pub vcvtpd2ps : Two
-vcvtpd2ps = halving F.to_other_width
+abbrev pub jnc : ℕ → Instruction
+jnc = N.jcc S.above_or_equal
+
+abbrev pub cmovnc : Two
+cmovnc = two (N.cmov S.above_or_equal)
+
+abbrev pub setnc : One
+setnc = setting S.above_or_equal
+
+abbrev pub jl : ℕ → Instruction
+jl = N.jcc S.less
+
+abbrev pub cmovl : Two
+cmovl = two (N.cmov S.less)
+
+abbrev pub setl : One
+setl = setting S.less
+
+abbrev pub jle : ℕ → Instruction
+jle = N.jcc S.less_or_equal
+
+abbrev pub cmovle : Two
+cmovle = two (N.cmov S.less_or_equal)
+
+abbrev pub setle : One
+setle = setting S.less_or_equal
+
+abbrev pub jg : ℕ → Instruction
+jg = N.jcc S.greater
+
+abbrev pub cmovg : Two
+cmovg = two (N.cmov S.greater)
+
+abbrev pub setg : One
+setg = setting S.greater
+
+abbrev pub jge : ℕ → Instruction
+jge = N.jcc S.greater_or_equal
+
+abbrev pub cmovge : Two
+cmovge = two (N.cmov S.greater_or_equal)
+
+abbrev pub setge : One
+setge = setting S.greater_or_equal
+
+abbrev pub js : ℕ → Instruction
+js = N.jcc S.negative
+
+abbrev pub cmovs : Two
+cmovs = two (N.cmov S.negative)
+
+abbrev pub sets : One
+sets = setting S.negative
+
+abbrev pub jns : ℕ → Instruction
+jns = N.jcc S.not_negative
+
+abbrev pub cmovns : Two
+cmovns = two (N.cmov S.not_negative)
+
+abbrev pub setns : One
+setns = setting S.not_negative

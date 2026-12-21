@@ -2,26 +2,10 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# Fails if a compiler that writes only to its stage's folder can get a file out of it.
+# Cargo runs its compiler through this. It builds even build scripts for musl, since the toolchain has
+# that library and its linker. The machine's own would need a C compiler.
 
-set -euo pipefail
-cd "$(dirname "$0")/.."
-source bootstrap/steps.sh
+[[ " $* " != *" --emit="* || " $* " == *" --target"* ]] || set -- "$@" --target x86_64-unknown-linux-musl
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-export RUN_UNDER=bash
-
-# attempt COMMANDS: links with a compiler that runs them in its stage's folder.
-attempt() {
-  rm -rf "$work"/{stage,outside}
-  mkdir "$work"/{stage,outside}
-  touch "$work/outside/kept"
-  echo "cd $work/stage; $1" > "$work/compiler"
-  (link "$work/compiler" "$work/stage" program) 2> /dev/null || true
-  [ "$(ls "$work/outside")" = kept ] && [ ! -x "$work/outside/kept" ] || { echo "this got out: $1" >&2; exit 1; }
-}
-
-attempt 'ln -s ../outside program; mkdir program.link'
-attempt 'ln -s ../outside program; touch program.link'
-attempt 'ln -s ../outside/kept program.link'
+# antt words its linker option for a C compiler.
+exec "${@/#link-arg=-Wl,/link-arg=}" -Clinker=rust-lld

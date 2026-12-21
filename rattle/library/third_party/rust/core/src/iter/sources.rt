@@ -1,307 +1,281 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Iterators that come from no collection.
+//! The traits beside `Iterator`.
 
-use crate::intrinsics::wrapping_sub;
-use crate::iter::hints;
-use crate::marker::{Model, PhantomData};
-use crate::option;
+use crate::iter::Fallible;
+use crate::object::{DynIterator, MutDyn, RefDyn};
 
-pub type Once<T> = option::IntoIter<T>;
-
-pub fn once<T>(value: T) -> Once<T>
-    ensures { result ≡ [ value ] }
-{
-    Some(value).into_iter()
-}
-
-#[derive(Clone, Drop)]
-pub struct OnceWith<F> {
-    pub(super) function: Option<F>,
-}
-
-impl<F> Model for OnceWith<F> {
-    ghost Value = { Option F };
-    ghost OnceWith = { λ function. function };
-}
-
-pub fn once_with<T, F: FnOnce() -> T>(function: F) -> OnceWith<F>
-    ensures { result ≡ Some function }
-{
-    OnceWith { function: Some(function) }
-}
-
-impl<T, F: FnOnce() -> T + Unconditional> Iterator for OnceWith<F> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.CallsOnce F-FnOnce.post };
-    ghost remaining = { specs.remaining.calling_once F-FnOnce.post };
-
-    fn next(&mut self) -> Option<T> {
-        let function = self.function.take()?;
-        Some(function())
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        hints::exactly(if self.function.is_some() { 1 } else { 0 })
-    }
-}
-
-impl<T, F: FnOnce() -> T + Unconditional> DoubleEndedIterator for OnceWith<F> {
-    ghost next_back_gives = { specs.iter.CallsOnce F-FnOnce.post };
-    ghost remaining_back = { specs.remaining.calling_once F-FnOnce.post };
-
-    fn next_back(&mut self) -> Option<T> {
-        Self::next(self)
-    }
-}
-
-impl<T, F: FnOnce() -> T + Unconditional> ExactSizeIterator for OnceWith<F> {
-    ghost len_gives = { λ it len. len ≡ length (specs.iter.listed it) };
-
-    fn len(&self) -> usize {
-        if self.function.is_some() { 1 } else { 0 }
-    }
-}
-
-#[derive(Clone, Drop)]
-pub struct Repeat<T> {
-    pub(super) value: T,
-}
-
-impl<T> Model for Repeat<T> {
-    ghost Value = { T };
-    ghost Repeat = { λ value. value };
-}
-
-pub fn repeat<T: Clone>(value: T) -> Repeat<T>
-    ensures { result ≡ value }
-{
-    Repeat { value }
-}
-
-impl<T: Clone> Iterator for Repeat<T> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.Lifted (specs.iter.Repeats T-Clone.is_clone) };
-
-    fn next(&mut self) -> Option<T> {
-        Some(self.value.clone())
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        hints::endless()
-    }
-
-    fn nth(&mut self, _index: usize) -> Option<T> {
-        Self::next(self)
-    }
-}
-
-impl<T: Clone> DoubleEndedIterator for Repeat<T> {
-    ghost next_back_gives = { specs.iter.Lifted (specs.iter.Repeats T-Clone.is_clone) };
-
-    fn next_back(&mut self) -> Option<T> {
-        Some(self.value.clone())
-    }
-}
-
-// It is always `Send` and `Sync`. Without the raw pointer, proofs couldn't vary `T`'s lifetimes.
-pub struct Empty<T>(PhantomData<fn() -> *const T>);
-
-impl<T> Copy for Empty<T> {}
-
-impl<T> Default for Empty<T> {
-    fn default() -> Empty<T> {
-        empty()
-    }
-}
-
-pub fn empty<T>() -> Empty<T> {
-    Empty(PhantomData)
-}
-
-impl<T> Iterator for Empty<T> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.Lifted λ _ it _. it ≡ None };
-    ghost remaining = { specs.remaining.nothing };
-
-    fn next(&mut self) -> Option<T> {
-        None
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        hints::exactly(0)
-    }
-}
-
-impl<T> DoubleEndedIterator for Empty<T> {
-    ghost next_back_gives = { specs.iter.Lifted λ _ it _. it ≡ None };
-    ghost remaining_back = { specs.remaining.nothing };
-
-    fn next_back(&mut self) -> Option<T> {
-        None
-    }
-}
-
-impl<T> ExactSizeIterator for Empty<T> {
-    ghost len_gives = { λ _ len. len ≡ 0 };
-
-    fn len(&self) -> usize {
-        0
-    }
-}
-
-/// Its last item is the value itself, and the others are clones.
-#[derive(Clone, Drop)]
-pub struct RepeatN<T> {
-    pub(super) value: Option<T>,
-    pub(super) count: usize,
-}
-
-impl<T> Model for RepeatN<T> {
-    ghost Value = { specs.iter.Repeating T };
-    ghost RepeatN = { λ value count. record { value = value; count = count } };
-}
-
-pub fn repeat_n<T: Clone + Drop>(value: T, count: usize) -> RepeatN<T>
-    ensures { result ≡ record { value = cond (eqb count 0) None (Some value); count = count } }
-{
-    RepeatN { value: if count == 0 { None } else { Some(value) }, count }
-}
-
-impl<T: Clone> Iterator for RepeatN<T> {
-    type Item = T;
-
-    ghost next_gives = {
-        specs.iter.Lifted (specs.iter.RepeatsFor (specs.clone.or_itself T-Clone.is_clone))
+#[default_in_dyn]
+pub trait DoubleEndedIterator<level l>: Iterator<l> logic l {
+    ghost next_back_gives: { Self → Option Self-Item → Self → Type l } = { λ _ _ _. Unit {l} };
+    ghost remaining_back: { specs.ending.Remaining next_back_gives } = {
+        specs.remaining.unknown next_back_gives
     };
-    ghost remaining = { specs.remaining.repeating (specs.clone.or_itself T-Clone.is_clone) };
+    ghost nth_back_weakens: {
+        (v : Self × ℕ × Option Self-Item × Self)
+        → specs.iter.SkipsThenYields next_back_gives v.0 v.1 v.2 v.3
+        → specs.iter.SkipsThenYields (λ _ _ _. Unit {l}) v.0 v.1 v.2 v.3
+    } = { specs.skipping.skips_weaker next_back_gives };
 
-    fn next(&mut self) -> Option<T> {
-        if self.count <= 1 {
-            self.count = 0;
-            return self.value.take();
+    fn next_back(&mut self) -> Option<Self::Item>
+        ensures { next_back_gives self.old result self.new };
+
+    fn nth_back(&mut self, mut index: usize) -> Option<Self::Item>
+    where
+        Self::Item: Drop,
+        ensures { specs.iter.SkipsThenYields Self-DoubleEndedIterator.next_back_gives self.old index result self.new }
+    {
+        while index != 0 {
+            self.next_back()?;
+            index -= 1;
         }
-        self.count = wrapping_sub(self.count, 1);
-        self.value.clone()
+        self.next_back()
     }
 
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        hints::exactly(self.count)
+    #[partial]
+    #[never_panics]
+    final fn rfind<P>(&mut self, mut predicate: P) -> Option<Self::Item>
+    where
+        Self::Item: Drop,
+        P: FnMut(&Self::Item) -> bool + Drop,
+        requires {
+            (state : P) (item : Self-Item)
+            (_ : specs.iter.Reaches Self-DoubleEndedIterator.next_back_gives (specs.iter.Answers (specs.iter.AtRef P-FnMut.post) false)
+                self.old predicate tt state tt item)
+            → P-FnMut.pre state (record { now = item })
+        }
+        ensures {
+            specs.results.Finds Self-DoubleEndedIterator.next_back_gives (specs.iter.AtRef P-FnMut.post)
+                self.old predicate result self.new
+        }
+    {
+        loop {
+            let item = self.next_back()?;
+            if predicate(&item) {
+                return Some(item);
+            }
+        }
     }
 
-    fn last(self) -> Option<T> {
-        self.value
+    #[partial]
+    #[never_panics]
+    final fn try_rfold<B, F, R>(&mut self, start: B, mut function: F) -> R
+    where
+        F: FnMut(B, Self::Item) -> R + Drop,
+        R: Fallible<Success = B>,
+        requires {
+            (state : F) (kept : B) (item : Self-Item)
+            (_ : specs.iter.Reaches Self-DoubleEndedIterator.next_back_gives (specs.results.Continues F-FnMut.post R-Fallible.success_of_gives)
+                self.old function start state kept item)
+            → F-FnMut.pre state (kept, item)
+        }
+        ensures {
+            specs.results.TriesToFold Self-DoubleEndedIterator.next_back_gives F-FnMut.post R-Fallible.succeed_gives
+                R-Fallible.success_of_gives self.old function start result self.new
+        }
+    {
+        let mut so_far = start;
+        while let Some(item) = self.next_back() {
+            match R::success_of(function(so_far, item)) {
+                Ok(value) => so_far = value,
+                Err(failure) => return failure,
+            }
+        }
+        R::succeed(so_far)
+    }
+
+    #[partial]
+    #[never_panics]
+    final fn rfold<B, F>(mut self, start: B, mut function: F) -> B
+    where
+        Self: Drop,
+        F: FnMut(B, Self::Item) -> B + Drop,
+        requires {
+            (state : F) (kept : B) (item : Self-Item)
+            (_ : specs.iter.Reaches Self-DoubleEndedIterator.next_back_gives (specs.results.Combines F-FnMut.post)
+                self function start state kept item)
+            → F-FnMut.pre state (kept, item)
+        }
+        ensures {
+            specs.iter.Folds Self-DoubleEndedIterator.next_back_gives (specs.results.Combines F-FnMut.post)
+                self function start result
+        }
+    {
+        let mut so_far = start;
+        while let Some(item) = self.next_back() {
+            so_far = function(so_far, item);
+        }
+        so_far
     }
 }
 
-impl<T: Clone> DoubleEndedIterator for RepeatN<T> {
-    ghost next_back_gives = {
-        specs.iter.Lifted (specs.iter.RepeatsFor (specs.clone.or_itself T-Clone.is_clone))
+#[default_in_dyn]
+pub trait ExactSizeIterator: Iterator {
+    ghost len_gives: { Self → ℕ → Type 0 } = { λ _ _. ⊤ };
+
+    /// How many items are left. By default that is the hint, and it panics if the hint isn't exact.
+    #[partial]
+    fn len(&self) -> usize
+        ensures { len_gives self.now result }
+    {
+        match self.size_hint() {
+            (least, Some(most)) if least == most => least,
+            _ => abort(),
+        }
+    }
+}
+
+#[lang = "into_iterator"]
+#[default_in_dyn]
+pub trait IntoIterator {
+    type Item;
+    type IntoIter: Iterator<Item = Self::Item>;
+
+    /// How a value relates to the iterator that is made of it.
+    ghost into_iter_gives: { Self → Self-IntoIter → Type 0 } = { λ _ _. ⊤ };
+
+    /// How many items that iterator may have. `flatten` counts by it.
+    ghost sized: { specs.ending.Sized into_iter_gives Self-IntoIter-Iterator.remaining.at_most } = {
+        specs.remaining.unsized into_iter_gives Self-IntoIter-Iterator.remaining.at_most
     };
-    ghost remaining_back = { specs.remaining.repeating (specs.clone.or_itself T-Clone.is_clone) };
+
+    fn into_iter(self) -> Self::IntoIter
+        ensures { into_iter_gives self result };
+}
+
+#[lang = "into_iterator_for_iterator"]
+impl<T, I: Iterator<Item = T>> IntoIterator for I {
+    type Item = T;
+    type IntoIter = I;
+
+    ghost into_iter_gives = { λ it made. made ≡ it };
+    ghost sized = { specs.remaining.as_itself I-Iterator.remaining.at_most };
+
+    fn into_iter(self) -> I
+        total_if { ⊤ }
+        panics_only_if { ⊥ }
+        spec defaults { record { ends = λ _. tt; panics = λ cause. absurd cause } }
+    {
+        self
+    }
+}
+
+impl<T, I: Iterator<Item = T>> Iterator for &mut I {
+    type Item = T;
+
+    ghost next_gives = { specs.iter.Advances I-Iterator.next_gives };
+    ghost remaining = { specs.remaining.advancing I-Iterator.remaining };
+
+    fn next(&mut self) -> Option<T>
+        total_if { (new : I) → I-Iterator.next-total_if this-call (record { old = self.old.old; new = new }) }
+        panics_only_if { (it : _) × I-Iterator.next-allows this-call it panic }
+        spec defaults {
+            record {
+              ends = λ bounds. λ _. (bounds.0).0 _;
+              panics = λ cause. inl (inl cause);
+            }
+        }
+    {
+        I::next(*self)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>)
+        total_if { (it : _) → I-Iterator.size_hint-total_if this-call it }
+        panics_only_if { (it : _) × I-Iterator.size_hint-allows this-call it panic }
+        spec defaults { record { ends = λ bounds. (bounds.0).1.0; panics = λ cause. inl (inr (inl cause)) } }
+    {
+        I::size_hint(&**self)
+    }
+
+    fn nth(&mut self, index: usize) -> Option<T>
+    where
+        T: Drop,
+    {
+        I::nth(*self, index)
+    }
+}
+
+impl<T, I: Iterator<Item = T> + DoubleEndedIterator> DoubleEndedIterator for &mut I {
+    ghost next_back_gives = { specs.iter.Advances I-DoubleEndedIterator.next_back_gives };
+    ghost remaining_back = { specs.remaining.advancing I-DoubleEndedIterator.remaining_back };
 
     fn next_back(&mut self) -> Option<T> {
-        Self::next(self)
+        I::next_back(*self)
+    }
+
+    fn nth_back(&mut self, index: usize) -> Option<T>
+    where
+        T: Drop,
+    {
+        I::nth_back(*self, index)
     }
 }
 
-impl<T: Clone> ExactSizeIterator for RepeatN<T> {
-    ghost len_gives = { λ it len. len ≡ it.count };
+impl<T, I: Iterator<Item = T> + ExactSizeIterator> ExactSizeIterator for &mut I {
+    ghost len_gives = { λ it. I-ExactSizeIterator.len_gives it.old };
 
     fn len(&self) -> usize {
-        self.count
+        I::len(&**self)
     }
 }
 
-#[derive(Clone, Copy, Drop)]
-pub struct RepeatWith<F> {
-    function: F,
-}
+impl<D: DynIterator> Iterator for MutDyn<'_, D> {
+    type Item = D::Item;
 
-impl<F> Model for RepeatWith<F> {
-    ghost Value = { F };
-    ghost RepeatWith = { λ function. function };
-}
-
-pub fn repeat_with<T, F: FnMut() -> T>(function: F) -> RepeatWith<F>
-    ensures { result ≡ function }
-{
-    RepeatWith { function }
-}
-
-impl<T, F: FnMut() -> T + Unconditional> Iterator for RepeatWith<F> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.CallsEachTime F-FnMut.post };
-
-    fn next(&mut self) -> Option<T> {
-        Some((self.function)())
+    #[partial]
+    fn next(&mut self) -> Option<D::Item> {
+        D::next(*self)
     }
 
+    #[partial]
     fn size_hint(&self) -> (usize, Option<usize>) {
-        hints::endless()
+        D::size_hint(*self)
+    }
+
+    /// It takes single steps, since a call of a `dyn`'s generic method has no proof.
+    #[partial]
+    fn nth(&mut self, mut index: usize) -> Option<D::Item>
+    where
+        D::Item: Drop,
+    {
+        while index != 0 && D::next(*self).is_some() {
+            index -= 1;
+        }
+        if index == 0 { D::next(*self) } else { None }
     }
 }
 
-#[derive(Clone, Drop)]
-pub struct FromFn<F> {
-    function: F,
+pub trait DynDoubleEndedIterator {
+    type Item;
+
+    fn next_back(this: MutDyn<'_, Self>) -> Option<Self::Item>;
 }
 
-impl<F> Model for FromFn<F> {
-    ghost Value = { F };
-    ghost FromFn = { λ function. function };
-}
+impl<T, D: DynIterator<Item = T> + DynDoubleEndedIterator<Item = T>> DoubleEndedIterator for MutDyn<'_, D> {
+    #[partial]
+    fn next_back(&mut self) -> Option<T> {
+        D::next_back(*self)
+    }
 
-pub fn from_fn<T, F: FnMut() -> Option<T>>(function: F) -> FromFn<F>
-    ensures { result ≡ function }
-{
-    FromFn { function }
-}
-
-impl<T, F: FnMut() -> Option<T> + Unconditional> Iterator for FromFn<F> {
-    type Item = T;
-
-    ghost next_gives = { λ before. F-FnMut.post before tt };
-
-    fn next(&mut self) -> Option<T> {
-        (self.function)()
+    #[partial]
+    fn nth_back(&mut self, mut index: usize) -> Option<T>
+    where
+        T: Drop,
+    {
+        while index != 0 && D::next_back(*self).is_some() {
+            index -= 1;
+        }
+        if index == 0 { D::next_back(*self) } else { None }
     }
 }
 
-/// It computes an item's successor before it yields that item.
-#[derive(Clone, Drop)]
-pub struct Successors<T, F> {
-    pub(super) next: Option<T>,
-    function: F,
+pub trait DynExactSizeIterator {
+    fn len(this: RefDyn<'_, Self>) -> usize;
 }
 
-impl<T, F> Model for Successors<T, F> {
-    ghost Value = { specs.iter.Succeeding T F };
-    ghost Successors = { λ next function. record { next = next; function = function } };
-}
-
-pub fn successors<T, F: FnMut(&T) -> Option<T>>(first: Option<T>, function: F) -> Successors<T, F>
-    ensures { result ≡ record { next = first; function = function } }
-{
-    Successors { next: first, function }
-}
-
-impl<T: Drop, F: FnMut(&T) -> Option<T> + Unconditional> Iterator for Successors<T, F> {
-    type Item = T;
-
-    ghost next_gives = { specs.iter.Succeeds (specs.iter.AtRef F-FnMut.post) };
-
-    fn next(&mut self) -> Option<T> {
-        let item = self.next.take()?;
-        self.next = (self.function)(&item);
-        Some(item)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        if self.next.is_some() { (1, None) } else { hints::exactly(0) }
+impl<T, D: DynIterator<Item = T> + DynExactSizeIterator> ExactSizeIterator for MutDyn<'_, D> {
+    #[partial]
+    fn len(&self) -> usize {
+        D::len(*self)
     }
 }

@@ -1,53 +1,23 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `LABEL as NAME : A` names a field for the later fields' types.
+-- Where a level stands `ℓ` is the parameter, and where a term stands the field.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+data At {κ} (A : Type κ) : ℕ → Type κ where
+  at : (n : ℕ) → At A n
 
-record Sized : Type 0 where
-  pub 0 as n : ℕ
-  pub ok : Vec ℕ n
+record Declared {ℓ} (A : Type ℓ) : Type (ℓ + 1) where
+  ℓ : ℕ
+  B : Type ℓ
+  proof : At {ℓ} B ℓ
 
-one : Sized
-one = record { 0 = suc zero; ok = cons zero nil }
+declared {ℓ} : (A : Type ℓ) → Declared A
+declared A = record { ℓ = zero; B = A; proof = at zero }
 
-elements : (s : Sized) → Vec ℕ s.0
-elements s = s.ok
+abbrev Unnamed {ℓ} : Type ℓ → Type (ℓ + 1)
+Unnamed A = record { ℓ : ℕ; B : Type ℓ; proof : At B ℓ; point : A }
 
--- every label a number: a tuple is a value
-record Chain : Type 0 where
-  0 as s : Sized
-  1 as v : Vec ℕ s.0
-  2 : Prim.Id (Vec ℕ s.0) v s.ok
-
-chain : (s : Sized) → Chain
-chain s = (s, s.ok, Prim.refl)
-
--- with no name, in order, it is the dependent product
-product : Prim.Id (Type 0) (record { 0 as n : ℕ; 1 : Vec ℕ n }) ((n : ℕ) × Vec ℕ n)
-product = Prim.refl
-
-swapped : record { 1 as n : ℕ; 0 : Vec ℕ n } → ℕ
-swapped r = r.1
-
--- at any label; behind `as` the label binds nothing
-record Nest : Type 0 where
-  x as n : ℕ
-  inner : record { x as s : Sized; near : Vec ℕ s.0; far : Vec ℕ n }
-
-outer : ℕ → Type 0
-outer x = record { x as y : ℕ; e : Prim.Id ℕ x y }
-
--- an `open` line goes by the label
-record Opened : Type 0 where
-  0 : Sized
-  open 0 use 0 as n, ok
-  f as s : Sized
-  open f use ok as more
-  same : Prim.Id (Vec ℕ n × Vec ℕ s.0) (ok, more) (ok, s.ok)
+proof {ℓ} : (A : Type ℓ) → (r : Unnamed A) → At r.B r.ℓ
+proof A r = r.proof

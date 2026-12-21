@@ -1,447 +1,772 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What follows from a split in all its cases, and so is known with no branching: the one case that agrees with a match's known
-//! result, the constant to which both cases come, and bounds that each case yields.
+//! The goal taken apart by its form: functions, records, orders, and equations by their parts.
 
-use super::cases::{Shape, Step};
 use super::facts::From;
-use super::proof::{Of, P, Under};
+use super::matching::Top;
+use super::proof::{Of, P, Pf};
+use super::read::quoted;
 use super::says::{Says, St};
-use super::search::Goal;
+use super::search::{Goal, Run, Stand};
 use super::splits::Split;
-use super::terms::{Head, N};
-use super::told::OrBroken;
+use super::terms::{Code, Head, N};
+use super::told::{Count, Outside};
 use super::trail::kept;
+use super::witness::Inside;
 use super::{Search, Stop, Try};
+use crate::int::Int;
 use crate::omega::kit::K;
-use antt_values::{ConId, Set, Tag, Val, View};
+use antt_values::cube::FIELDS;
+use antt_values::{Binder, Map, Name, Node, Set, Tm, Val, View};
 use std::rc::Rc;
 
-/// The steps in which a case of a match has to show its head, and a case of a split the orders that it states.
-const A_LOOK: u64 = 500;
-/// Cases are gone through for bounds if so many sums are open, or more terms than that; so many bounds are tried for each split.
-const MANY: usize = 4;
-const BOUNDS: usize = 12;
-/// A split with more cases is not gone through.
-const CASES: usize = 6;
-/// The steps that the looks which find no bound may take in a search.
-const IN_VAIN: u64 = 8_000;
-/// The steps in which a bound has to follow in a case.
-const A_BOUND: u64 = 1_000;
+/// The steps in which a part is sought whole among the facts; and among the fields of shut records, or from lemmas by its name.
+const WHOLE: u64 = 30_000;
+const BY_NAME: u64 = 200_000;
+/// The steps that a search may lose on stuck goals that have computed and are still sought whole.
+const STAYS: u64 = 120_000;
+/// How many orders and equations of a sum are looked at.
+const PARTS: u32 = 64;
+/// How many parts of a goal are looked through for a law or a value, and in how many steps.
+const INSIDE: u32 = 2_000;
+const A_LOOK: u64 = 10_000;
+/// After each of so many first binders of a run, what is left is sought among the facts.
+const RESTS: usize = 8;
 
-/// What a match comes to at one constructor.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Branch {
-    Con(ConId),
-    Term(N),
-    Empty,
-    Untold,
-}
+/// How many parts may be proved one inside the other, so that the stack holds them.
+const NESTED_PARTS: u64 = 120_000;
 
 impl Search<'_, '_, '_> {
-    fn branches(&mut self, whole: N, of: N) -> Rc<[Branch]> {
-        kept!(self.of_splits.branches, whole, {
-            let (on, args) = (self.kid(of, 0), self.spine(whole).1);
-            let (ty, mut all) = (self.type_head(on), Vec::new());
-            let (frame, moves) = (self.node(of).val, self.is_leaned_on(of, 0));
-            let plain = self.has_plain_cases(on);
-            let (terms, args) = (&args, Vec::from_iter(args.iter().map(|&n| self.shown(n))));
-            let Some((data, sort)) = self.data_of(ty) else {
-                unreachable!("data")
-            };
-            for (con, k) in data.cons.iter().zip(0..).filter(|it| it.0.sort == sort) {
-                // (at another type the case would be computed, and the arguments put, at the wrong type)
-                if moves || !plain {
-                    all.push(Branch::Untold);
-                    continue;
-                }
-                let head = self.tc.a_look(A_LOOK, |tc| {
-                    let mut fields = Vec::new();
-                    for j in 0..con.fields.len() {
-                        let ty = tc.m.entry_type(ty, k, j, |_, i| fields[i]);
-                        fields.push(tc.rigid(ty).1);
-                    }
-                    let value = tc.m.con_value(ConId(data.first_con.0 + k), &fields);
-                    let it = tc.m.replay(frame, value);
-                    let it = tc.m.apps(it, args.iter().copied());
-                    tc.m.force(it)
-                });
-                let head = head.or_broken(&self.broken).unwrap_or(Val::NONE);
-                all.push(match self.view(head) {
-                    View::Con(c, _) => Branch::Con(c),
-                    View::Data(..) if self.tc.m.is_an_empty_type(head) => Branch::Empty,
-                    _ if let Some(&n) = terms.iter().find(|&&n| self.node(n).val == head) => {
-                        Branch::Term(n)
-                    }
-                    View::Nat(_) | View::Var(_) | View::Proj(..) if head.tag() != Tag::Flex => {
-                        let it = self.read(head, Val::NONE);
-                        match self.node(it).holes {
-                            true => Branch::Untold,
-                            false => Branch::Term(it),
-                        }
-                    }
-                    _ => Branch::Untold,
-                });
+    /// A proof of the statement, with all means.
+    pub fn prove(&mut self, it: St) -> Try<P> {
+        self.descend();
+        self.has_steps()?;
+        self.way.inside.0 += 1;
+        if self.way.inside.0 > NESTED_PARTS {
+            return Err(Stop::Count(Count::Nesting));
+        }
+        (self.witnesses.by_name.0, self.witnesses.stays.0) = (false, false);
+        if matches!(
+            self.says(it),
+            Says::Each | Says::Record | Says::Implies(..) | Says::ForAll
+        ) {
+            self.settle()?;
+            let since = self.breaks();
+            if let Some(no) = self.clash() {
+                return Ok(self.absurd(no, self.ty(it)));
+            } else if let Some(p) = self.as_a_whole(it)? {
+                return Ok(p);
+            } else if self.held_inside(it).a_value {
+                self.chooses_on(since)?;
             }
-            Rc::<[Branch]>::from(all)
+        }
+        let first = self.first_to_say(it);
+        let had = self.of_witnesses.proved.get(&first).copied();
+        if let Some(p) = had.filter(|&p| self.serves_here(p)) {
+            return Ok(p);
+        }
+        let p = self.prove_by_form(it)?;
+        if matches!(self.says(it), Says::Le(..) | Says::Eq(..)) {
+            self.of_witnesses.proved.insert(first, p);
+        }
+        Ok(p)
+    }
+
+    fn prove_by_form(&mut self, it: St) -> Try<P> {
+        let whole = Goal { is: it, part: it };
+        match self.says(it) {
+            Says::Implies(..) | Says::ForAll => self.entered(it),
+            Says::Cube => (self.at_hand(it)).ok_or(Stop::Outside(Outside::GoalOverTheInterval)),
+            Says::Each => self.by_fields(it),
+            Says::Record => self.with_values_for_fields(whole),
+            Says::Le(a, b) => self.by_the_contrary(whole, a, b),
+            Says::Data if let Some(p) = self.some_datum(it) => Ok(p),
+            _ => {
+                self.see_statement(it);
+                self.close(whole)
+            }
+        }
+    }
+
+    /// For a part that holds a law or a value: a proof from a hypothesis, a field of one, or a lemma that gives it whole.
+    fn as_a_whole(&mut self, it: St) -> Try<Option<P>> {
+        let (inside, whole) = (self.held_inside(it), Goal { is: it, part: it });
+        if !(inside.a_value || inside.a_law || inside.further_in) {
+            return Ok(None);
+        }
+        if let found @ Some(_) = self.at_hand_so(it, true) {
+            return Ok(found);
+        } else if self.witnesses.unopened.0 {
+            return Ok(None);
+        } else if self.witnesses.brief.0 {
+            return Ok(self.by_its_name(whole));
+        }
+        if inside.a_value && !self.ground && self.has_shut_hypotheses() {
+            let unopened = |s: &mut Self| {
+                (s.witnesses.unopened.0, s.witnesses.but_the_goals.0) = (true, true);
+                s.prove_by_form(it)
+            };
+            if let Ok(p) = self.a_try(WHOLE, unopened) {
+                return Ok(Some(p));
+            }
+        }
+        if self.has_shut_records()
+            && let found @ Some(_) = self.a_field_that_converts(it, BY_NAME)?
+        {
+            return Ok(found);
+        }
+        // (the arguments of a named record compute by the equations)
+        if self.predicate(it).is_some() {
+            let n = self.type_term(it);
+            self.see(n);
+            if let found @ Some(_) = self.at_hand_so(it, true) {
+                return Ok(found);
+            }
+        }
+        let until = self.steps() + WHOLE;
+        // (`grind_qf` has no lemma to give it by its name, but an implication may end in it)
+        let more = |s: &mut Self| {
+            Ok(s.open_a_layer()?
+                || s.ground
+                    && (s.all_implications()?
+                        || s.conclude_so(false)?
+                        || s.at_the_goals_variables(true)?))
+        };
+        while self.steps() < until && self.clash().is_none() && more(self)? {
+            // (equations and computing alone: the numbers wait)
+            self.follow()?;
+            while self.clash().is_none() && self.take_in_what_is_new()? {
+                self.follow()?;
+            }
+            if let found @ Some(_) = self.at_hand_so(it, true) {
+                return Ok(found);
+            }
+        }
+        if let found @ Some(_) = self.at_equal_records(it)? {
+            return Ok(found);
+        }
+        Ok(self.by_its_name(whole))
+    }
+
+    /// A named predicate from a lemma or an implication that gives it whole.
+    fn by_its_name(&mut self, whole: Goal) -> Option<P> {
+        let it = whole.is;
+        if self.ground || self.predicate(it).is_none() {
+            return None;
+        }
+        let steps = match self.may_come_whole(it, true) {
+            true => BY_NAME,
+            false if self.may_come_in_a_case(it) => WHOLE,
+            false => return None,
+        };
+        let by_name = |s: &mut Self| {
+            s.witnesses.by_name.0 = true;
+            s.see_statement(it);
+            s.close(whole)
+        };
+        let wanted = std::mem::take(&mut self.met.wants.wide);
+        let found = self.a_try(steps, by_name).ok();
+        self.met.a_name_waits |= found.is_none() && self.met.wants.wide;
+        self.met.wants.wide |= wanted;
+        found
+    }
+
+    pub fn held_inside(&mut self, whole: St) -> Inside {
+        kept!(self.of_witnesses.inside, whole, {
+            let cut = self.tc.met_a_bound;
+            let found = crate::tc::within(self, |s| s.tc, A_LOOK, |s| s.look_inside(whole));
+            self.tc.met_a_bound = cut;
+            found.unwrap_or(Inside {
+                a_law: true,
+                ..Inside::default()
+            })
         })
     }
 
-    /// A match whose result is known, or that is a type with an element at hand, tells the form of what it waits for. Whether a fact
-    /// was added.
-    pub fn invert_matches(&mut self) -> Try<bool> {
-        let mut found = false;
-        for &(whole, of) in self.waiting().iter() {
-            let (on, form) = (self.kid(of, 0), self.form(whole));
-            found |= form.is_none() && self.ground && self.all_cases_agree(whole, of)?;
-            if form.is_none() && !self.is_held(whole)
-                || self.form(on).is_some()
-                || self.splits.asked.contains(&whole)
-                || self.waits_its_turn(whole)
-                || !self.may_be_split(on)
-            {
-                continue;
+    fn look_inside(&mut self, whole: St) -> Inside {
+        let (mut todo, mut left, mut found) = (vec![(whole, true)], INSIDE, Inside::default());
+        let mut met = Vec::new();
+        while let Some((it, owed)) = todo
+            .pop()
+            .filter(|_| left > 0 && !(found.a_law && found.a_value))
+        {
+            left -= 1;
+            self.toil(1);
+            met.push(it);
+            let head = self.force(self.ty(it));
+            match self.view(head) {
+                View::Pi(..) | View::Record(..) | View::RecTy(..) => {}
+                View::Data(d, ..) if d != self.kit.le.0 => {}
+                _ => continue,
             }
-            let all = self.branches(whole, of);
-            let stays = |s: &Self, it| match (it, form) {
-                (Branch::Con(c), Some(form)) if c == s.kit.suc => {
-                    !s.numeral(form).is_some_and(|it| it.is_zero())
+            let says = self.says(it);
+            let law = self.predicate(it).is_some() || says == Says::ForAll;
+            found.further_in |= law || says == Says::Record;
+            found.a_law |= owed && law;
+            match says {
+                _ if !owed && found.further_in => {}
+                Says::Implies(premise, end) => todo.extend([(premise, false), (end, owed)]),
+                Says::Sum => todo.extend(self.inner(it).into_iter().map(|it| (it, false))),
+                Says::ForAll => {
+                    let pi = self.former(it);
+                    let dom = self.tc.m.pi_dom(pi);
+                    let end = self.end_at_a_variable(pi, dom);
+                    todo.push((self.stated(end), owed));
                 }
-                (Branch::Con(c), Some(form)) => {
-                    !matches!(s.head(form), Head::Con(d) if c != d && s.has_no_paths(c))
+                Says::Each => todo.extend(self.parts(it).iter().map(|&it| (it, owed))),
+                Says::Record => found.a_value |= owed,
+                _ => {}
+            }
+        }
+        // (what holds nothing need not be gone through again for each of its parts)
+        if !(found.a_law || found.a_value || found.further_in) {
+            met.truncate(if left > 0 { met.len() } else { met.len() / 2 });
+            (self.of_witnesses.inside).extend(met.into_iter().map(|it| (it, found)));
+        }
+        found
+    }
+
+    /// Enters a run of binders at one place, and takes the arguments as facts. What is left after a binder may be at hand.
+    fn entered(&mut self, it: St) -> Try<P> {
+        let whole = self.ty(it);
+        self.under(|s, place| {
+            let (mut vars, mut end, mut rests) = (Vec::new(), it, Map::default());
+            while matches!(s.says(end), Says::Implies(..) | Says::ForAll) {
+                s.way.depth.0 += 1;
+                let pi = s.former(end);
+                (rests.entry(s.tc.m.text_in(pi))).or_insert((vars.len(), end));
+                let (dom, name) = (s.tc.m.pi_dom(pi), s.tc.m.terms.binder(s.tc.m.text_in(pi)));
+                let (x, value) = s.assume(place, name, dom, From::Goal)?;
+                vars.push(x);
+                s.way.bound.push(x);
+                end = match s.says(end) {
+                    Says::Implies(_, end) => end,
+                    _ => {
+                        let cod = s.tc.m.pi_cod(pi, value);
+                        s.stated(cod)
+                    }
+                };
+                if vars.len() <= RESTS && s.says(end) == Says::ForAll {
+                    s.settle()?;
+                    if let Some(rest) = s.at_hand(end) {
+                        return Ok(s.lam(place, &vars, rest, Of::Type(whole)));
+                    }
                 }
-                (Branch::Term(n), Some(form)) => !s.forms_differ(n, form),
-                (Branch::Empty, None) => false,
-                _ => true,
+            }
+            let (all, had) = (vars.clone(), s.facts.functions.len());
+            let run = Run {
+                rests,
+                vars: all,
+                end,
+                had,
             };
-            let left = Vec::from_iter((0..all.len()).filter(|&k| stays(self, all[k])));
-            let compares = self.is_compare(on);
-            if left.len() > 1 + usize::from(compares) {
+            s.way.run.set(Some(Rc::new(run)));
+            let body = s.prove(end)?;
+            Ok(s.lam(place, &vars, body, Of::Type(whole)))
+        })
+    }
+
+    /// The end of a run of binders, from a function that has come since and states what was left before one of them.
+    fn by_the_run(&mut self, goal: Goal) -> Option<P> {
+        let run = self.way.run.get().clone().filter(|it| it.end == goal.is)?;
+        let new = self.facts.functions.get(run.had..)?.to_vec();
+        self.toil(new.len() as u64);
+        for law in new {
+            let pi = self.former(law.says);
+            let Some(&(k, rest)) = run.rests.get(&self.tc.m.text_in(pi)) else {
                 continue;
+            };
+            let (from, to) = (self.type_term(law.says), self.type_term(rest));
+            [from, to].into_iter().for_each(|n| self.add(n));
+            self.follow().ok()?;
+            if self.head(from) == self.head(to) {
+                // (a part that waits on a term whose value is known computes once it is in sight)
+                let parts = self.kids(from).iter().zip(self.kids(to));
+                let apart =
+                    Vec::from_iter(parts.filter(|it| !self.same(*it.0, *it.1)).map(|it| *it.1));
+                apart.into_iter().for_each(|n| self.see(n));
+                self.follow().ok()?;
             }
-            self.splits.asked.insert(whole);
-            let says = match left[..] {
-                [] => self.stated(self.kit.absurd),
-                [k] => match self.a_constant(on, k) {
-                    Some(it) => self.equation(on, it),
-                    None if self.is_recursive(on) && self.recurs(of) => continue,
-                    // (a value that a match on flat data gives is told whole by a split on that)
-                    None if matches!(self.head(on), Head::Elim(_))
-                        && self.is_flat(self.kid(on, 0)) =>
+            if self.same(from, to) {
+                let path = self.explain(from, to);
+                let f = self.moved(path, law.by, self.ty(rest));
+                let args = Vec::from_iter(run.vars[k..].iter().map(|&x| self.variable(x)));
+                return Some(self.app(f, &args, Of::Type(self.ty(goal.is))));
+            }
+        }
+        None
+    }
+
+    /// Proves each field from the same facts.
+    fn by_fields(&mut self, it: St) -> Try<P> {
+        // (a field may name only some of a predicate's arguments, and need a lemma that another one shows)
+        if !self.ground && self.predicate(it).is_some() {
+            let name = self.type_term(it);
+            (self.kids(name).to_vec().into_iter()).for_each(|n| self.see(n));
+        }
+        let parts = self.parts(it);
+        let (ty, head) = (self.ty(it), self.former(it));
+        let labels = self.tc.m.labels(head);
+        let whole = |s: &mut Self, all: Vec<P>| s.pf(Pf::Rec(labels, all.into()), Of::Type(ty));
+        self.part_by_part(
+            it,
+            parts.len(),
+            Vec::new(),
+            (&|s, k| s.prove(parts[k]), &whole),
+        )
+    }
+
+    /// `a ≤ b`, by refuting `b < a`.
+    fn by_the_contrary(&mut self, goal: Goal, a: N, b: N) -> Try<P> {
+        if let Some(p) = self.at_hand(goal.is) {
+            return Ok(p);
+        }
+        // (0 counts as met from here on, among the numbers that are tried as values)
+        self.numeral_term(&Int::ZERO);
+        self.under(|s, place| {
+            let contrary = s.below(b, a);
+            let (x, _) = s.assume(place, Name(0), s.ty(contrary), From::Goal)?;
+            let is = s.stated(s.kit.absurd);
+            let body = s.close(Goal { is, ..goal })?;
+            Ok(s.by_contra([a, b], (place, x), body))
+        })
+    }
+
+    /// `grind_qf` takes an element at hand before a constant, and a field of one after it.
+    pub fn some_datum(&mut self, it: St) -> Option<P> {
+        let head = self.former(it);
+        let plain =
+            self.ground && self.tc.m.kind_of(head).is_some() && self.tc.m.parts(head).len() == 2;
+        let first = (0..self.facts.all.len())
+            .filter(|_| plain)
+            .find(|&k| self.former(self.facts.all[k].says) == head);
+        let first = first.map(|k| self.facts.all[k].by);
+        let had = if self.ground {
+            first.or_else(|| self.at_hand(it))
+        } else {
+            None
+        };
+        let whole = had.filter(|&p| !matches!(self.proofs.row(p).is, Pf::Proj(..)));
+        whole.or_else(|| self.a_bare_constructor(it)).or(had)
+    }
+
+    /// The first constructor with no field, of data with no index and no path.
+    pub fn a_bare_constructor(&mut self, it: St) -> Option<P> {
+        let (ty, head) = (self.ty(it), self.former(it));
+        let value = *self.constants_of(head).first()?;
+        Some(self.val(value, ty))
+    }
+
+    /// Whether what is left of the goal holds by now.
+    pub fn test(&mut self, goal: Goal) -> Try<Stand> {
+        let it = goal.is;
+        match self.says(it) {
+            Says::Empty => return Ok(Stand::Open),
+            Says::Eq(a, b) if self.same(a, b) => return Ok(Stand::Proved(self.explain(a, b))),
+            Says::Eq(a, b) if self.is_a_number(a) => {
+                let may = self.value(a) == self.value(b);
+                let found = if may { self.follows_eq(a, b)? } else { None };
+                return Ok(found.map_or(Stand::Open, Stand::Proved));
+            }
+            Says::Eq(a, b) if let Some(p) = self.an_equation_at_hand(it, a, b) => {
+                return Ok(Stand::Proved(p));
+            }
+            Says::Opaque if let Some(stand) = self.as_it_stands(it)? => return Ok(stand),
+            Says::Opaque if let Some(p) = self.by_the_run(goal) => return Ok(Stand::Proved(p)),
+            Says::Opaque if let Some(p) = self.still_whole(goal) => return Ok(Stand::Proved(p)),
+            Says::Opaque if (self.ground || self.witnesses.stays.0) && self.a_law_may_give(it) => {
+                return Ok(match self.outright_or_tried(it, false, 0)? {
+                    Ok(p) => Stand::Proved(p),
+                    Err(split) => split.map_or(Stand::Open, Stand::Asks),
+                });
+            }
+            Says::Opaque if let Some(p) = self.as_computed(it)? => return Ok(Stand::Proved(p)),
+            Says::Opaque if self.holds_inside(it).is_none() => {}
+            Says::Sum | Says::Eq(..) => {}
+            _ => return Ok(self.at_hand(it).map_or(Stand::Open, Stand::Proved)),
+        }
+        self.witnesses.for_the_goal.0 = true;
+        let found = self.with_tries(it);
+        self.witnesses.for_the_goal.0 = false;
+        Ok(match found? {
+            Ok(p) => Stand::Proved(p),
+            Err(split) => {
+                (split.or_else(|| self.a_side_waits(it))).map_or(Stand::Open, Stand::Asks)
+            }
+        })
+    }
+
+    /// Where the term may be read, a proof that is moved along an equation to a numeral in the text of a λ yields to an implication that ends in just this type,
+    /// and waits for a reading in which that may serve.
+    fn as_it_stands(&mut self, it: St) -> Try<Option<Stand>> {
+        let moved = |s: &Self, p| {
+            let Pf::Moved(path, _) = s.proofs.row(p).is else {
+                return false;
+            };
+            let (mut todo, mut met) = (vec![s.ends_of(path)], Set::default());
+            while let Some((a, b)) = todo.pop() {
+                if a != b && s.head(a) == s.head(b) && met.insert((a, b)) {
+                    let written = |&n: &N| s.numeral(n).is_some();
+                    let differ = |(x, y)| written(x) != written(y);
+                    if matches!(s.head(a), Head::Code(Code::Lam, _))
+                        && s.kids(a).iter().zip(s.kids(b)).any(differ)
                     {
-                        continue;
+                        return true;
                     }
-                    None => {
-                        self.splits.forced.push(on);
-                        continue;
-                    }
-                },
-                _ => {
-                    let (a, b) = (self.kid(on, 0), self.kid(on, 1));
-                    if whole == of && left.iter().all(|&k| matches!(all[k], Branch::Con(_))) {
-                        self.splits.settled.insert(of);
-                    }
-                    match left[..] {
-                        [0, 1] => self.order(a, b),
-                        [1, 2] => self.order(b, a),
-                        _ => {
-                            let it = self.equation(a, b);
-                            self.denial(it)
-                        }
-                    }
+                    todo.extend(s.kids(a).iter().copied().zip(s.kids(b).iter().copied()));
                 }
-            };
-            let proved =
-                self.in_each_case(Split::Term(on), (says, true), &mut |s| s.at_sight(on, says));
-            if let Ok(p) = proved {
-                self.know(says, p, From::Case)?;
-                found = true;
             }
-            self.has_steps()?;
-        }
-        Ok(found)
-    }
-
-    /// A match on one of two constants, applied to arguments, is the constant to which both cases come. Whether that was new.
-    fn all_cases_agree(&mut self, whole: N, of: N) -> Try<bool> {
-        let on = self.kid(of, 0);
-        if whole == of || self.form(on).is_some() || !self.has_two_constants(on) {
-            return Ok(false);
-        }
-        let (c, to) = match self.branches(whole, of)[..] {
-            [Branch::Con(c), Branch::Term(n)] | [Branch::Term(n), Branch::Con(c)] => (c, n),
-            _ => return Ok(false),
+            false
         };
-        let constant = |&it: &N| self.head(it) == Head::Con(c) && self.kids(it).is_empty();
-        let Some(to) = self.form(to).filter(constant) else {
-            return Ok(false);
-        };
-        let says = self.equation(whole, to);
-        let proved = self.in_each_case(Split::Term(on), (says, false), &mut |s| {
-            s.follow()?;
-            match s.clash() {
-                Some(no) => Ok(s.absurd(no, s.ty(says))),
-                None if s.same(whole, to) => Ok(s.explain(whole, to)),
-                None => Err(Stop::Open(None)),
-            }
-        });
-        proved.map_or(Ok(false), |p| self.know(says, p, From::Case).map(|()| true))
-    }
-
-    /// Constructor number `k` of the term's type, if it has no field.
-    fn a_constant(&mut self, on: N, k: usize) -> Option<N> {
-        let ty = self.type_head(on);
-        let (data, sort) = self.data_of(ty)?;
-        let mut own = data.cons.iter().zip(0..).filter(|it| it.0.sort == sort);
-        let (_, at) = own.nth(k).filter(|it| it.0.fields.is_empty())?;
-        let value = self.tc.m.con_value(ConId(data.first_con.0 + at), &[]);
-        Some(self.read(value, ty))
-    }
-
-    /// Follows the equations and what they make of the facts, without the arithmetic.
-    fn follow_the_facts(&mut self) -> Try {
-        loop {
-            self.follow()?;
-            if self.clash().is_some() || !self.take_in_what_is_new()? {
-                return Ok(());
-            }
+        if self.tc.stands.unread || !self.at_hand(it).is_some_and(|p| moved(self, p)) {
+            return Ok(None);
         }
-    }
-
-    /// In a case of `on`: a proof of the statement from a clash, or from the form of `on`.
-    fn at_sight(&mut self, on: N, says: St) -> Try<P> {
-        self.follow_the_facts()?;
-        let ty = self.ty(says);
-        if let Some(no) = self.clash() {
-            return Ok(self.absurd(no, ty));
-        }
-        // (with the steps or the terms used up, the value of the case was not read)
-        let (form, said) = (self.form(on).ok_or(Stop::Open(None))?, self.says(says));
-        let is = self.explain(on, form);
-        match said {
-            Says::Eq(_, to) if to == form => return Ok(is),
-            Says::Le(..) | Says::Implies(..) => {}
-            _ => return Err(Stop::Open(None)),
-        }
-        let Head::Con(c) = self.head(form) else {
-            unreachable!("an answer of compare")
-        };
-        let [a, b] = [0, 1].map(|k| self.kid(on, k));
-        let [x, y] = [a, b].map(|n| self.term(n));
-        let answer = self.tc.m.con_ref(c).at as usize;
-        // (the answer that was left out has to clash)
-        let left_out = match said {
-            Says::Le(less, _) => a != b && answer == 2 * usize::from(less == a),
-            _ => answer == 1,
-        };
-        if left_out {
-            return Err(Stop::Open(None));
-        }
-        let told = [K::CompareLt, K::CompareEq, K::CompareGt][answer];
-        let told = self.by(told, &[x, y, is], Of::Untold);
-        let Says::Le(less, more) = said else {
-            return Ok(self.a_denial(answer / 2, [x, y], &[told], Of::Type(ty)));
-        };
-        let (contrary, up) = (self.below(more, less), less == a);
-        let no = self.assuming(contrary, &mut |s, p| {
-            let (which, proofs) = match (answer, up) {
-                (1, _) => (usize::from(up), [p, told]),
-                (_, true) => (2, [told, p]),
-                _ => (2, [p, told]),
-            };
-            s.a_denial(which, [x, y], &proofs, Of::Type(s.kit.absurd))
-        });
-        let sides = if up { [x, y, no] } else { [y, x, no] };
-        Ok(self.by(K::ByContra, &sides, Of::Type(ty)))
-    }
-
-    /// Where many splits are open: takes in the orders that one case of a split states and all its cases yield.
-    pub fn bound_all_cases(&mut self, goal: Goal, sums: &[usize], awaited: &[N]) -> Try<bool> {
-        if sums.len() < MANY && awaited.len() <= MANY || self.of_splits.in_vain > IN_VAIN {
-            return Ok(false);
-        }
-        let mut all = Vec::new();
-        for &(whole, of) in self.waiting().iter() {
-            let (n, it) = (self.kid(of, 0), Split::Term(self.kid(of, 0)));
-            self.toil(all.len() as u64 / 32);
-            if !(all.contains(&it) || self.of_splits.unbounded.contains(&it) || self.is_compare(n))
-                && (self.is_held(whole) || self.is_a_number(whole))
-                && self.is_flat(n)
+        let own = self.type_term(it);
+        for law in self.facts.functions.so_far() {
+            self.toil(1);
+            if let Says::Implies(premise, end) = self.says(law.says)
+                && self.says(end) == Says::Opaque
+                && self.type_term(end) == own
+                && let Ok(p) = self.outright_or_tried(premise, false, 0)?
             {
-                all.push(it);
+                let p = self.app(law.by, &[p], Of::Type(self.ty(it)));
+                return Ok(Some(Stand::Proved(p)));
             }
         }
-        all.truncate(all.len() * usize::from(all.len() > MANY));
-        let sums = sums
-            .iter()
-            .filter(|_| sums.len() >= MANY)
-            .map(|&k| self.facts.sums[k]);
-        all.splice(..0, sums.map(|(says, by)| Split::Sum(says, by)));
-        all.retain(|it| {
-            !self.splits.bounded.contains(it) && !self.of_splits.unbounded.contains(it)
-        });
-        all.retain(|&it| match it {
-            Split::Sum(says, _) => {
-                (self.sides_named(says).into_iter()).any(|n| self.is_a_number(n))
-            }
-            _ => true,
-        });
-        let (mut todo, mut found) = (Vec::from_iter(all.into_iter().rev()), false);
-        let mut failed = Vec::<(Split, Vec<N>)>::new();
-        while let Some(it) = (todo.pop()).filter(|_| self.of_splits.in_vain <= IN_VAIN) {
-            self.splits.bounded.insert(it);
-            let began = self.steps();
-            let (named, bounded) = self.bounds_of(it, goal)?;
-            if named.is_empty() {
-                self.of_splits.unbounded.insert(it);
-            }
-            self.of_splits.in_vain += u64::from(bounded.is_empty()) * (self.steps() - began);
-            // (a split may need the bound of another, whichever was met first)
-            let meets =
-                |s: &Self, its: &[N]| its.iter().any(|&n| bounded.iter().any(|&m| s.same(n, m)));
-            todo.extend(
-                failed
-                    .extract_if(.., |it| meets(self, &it.1))
-                    .map(|it| it.0),
-            );
-            self.toil((failed.len() * bounded.len()) as u64);
-            found |= !bounded.is_empty();
-            failed.extend(bounded.is_empty().then_some((it, named)));
-        }
-        Ok(found)
+        Ok(self.is_read_again().then_some(Stand::Open))
     }
 
-    /// The unknowns of these numbers.
-    fn unknowns(&self, of: impl Iterator<Item = (N, N)>) -> Vec<N> {
-        let (mut todo, mut all) = (Vec::from_iter(of.flat_map(|(a, b)| [a, b])), Vec::new());
+    /// For a sum with a side whose fields name each other: its type and those of its kind at hand come into sight, so that their
+    /// numbers are compared.
+    pub fn see_the_types_of_sums(&mut self, goal: Goal) -> bool {
+        if self.says(goal.is) != Says::Sum || self.sides(goal.is).iter().all(Option::is_some) {
+            return false;
+        }
+        let (own, seen) = (self.type_term(goal.is), self.equal.seen.len());
+        for (says, _) in self.facts.sums.so_far() {
+            let its = self.type_term(says);
+            if self.head(its) == self.head(own) {
+                self.see(its);
+                self.see(own);
+            }
+        }
+        self.equal.seen.len() > seen
+    }
+
+    /// A split on flat data on which a term in a side of the sum waits.
+    fn a_side_waits(&mut self, it: St) -> Option<Split> {
+        (self.says(it) == Says::Sum).then_some(())?;
+        let mut all = self.sides_named(it).into_iter();
+        all.find_map(|n| self.waits_for(n).filter(|&on| self.is_flat(on)))
+            .map(Split::Term)
+    }
+
+    /// For a stuck type that has computed: a proof at hand, else one of what it has come to.
+    pub fn as_computed(&mut self, it: St) -> Try<Option<P>> {
+        let n = self.type_term(it);
+        let Some(form) = self.form(n).filter(|&form| form != n) else {
+            return Ok(None);
+        };
+        if let found @ Some(_) = self.at_hand(it) {
+            return Ok(found);
+        }
+        // (an implication at hand may give it whole)
+        if self.implications_into(n)? && self.conclude()? {
+            self.settle()?;
+            if let found @ Some(_) = self.at_hand(it) {
+                return Ok(found);
+            }
+        }
+        let now = self.stated(self.shown(form));
+        // (a term of one field may bring what proves another)
+        self.see_statement(now);
+        let Some(p) = self.unless_met(form, |s| s.prove(now)).transpose()? else {
+            return Ok(None);
+        };
+        let path = self.explain(form, n);
+        Ok(Some(self.moved(path, p, self.ty(it))))
+    }
+
+    /// For a sum with a side that binds a variable or is a truncation, so that the values do not tell how it stands: a split on an order
+    /// or equation in it that is still open.
+    pub fn a_side_turns_on(&mut self, goal: Goal) -> Try<Option<Split>> {
+        let (mut todo, mut atoms, mut binds) = (vec![goal.is], Vec::new(), false);
         let mut met = Set::default();
-        while let Some(n) = todo.pop().filter(|_| all.len() < 64) {
-            match self.head(n) {
-                Head::Num(_) => {}
-                _ if !met.insert(n) => {}
-                Head::Suc | Head::Op(_) => todo.extend(self.kids(n)),
-                _ => all.push(n),
-            }
-        }
-        all
-    }
-
-    /// The unknowns in the orders that the cases state, and those for which a bound was found.
-    fn bounds_of(&mut self, it: Split, goal: Goal) -> Try<(Vec<N>, Vec<N>)> {
-        let bottom = self.stated(self.kit.absurd);
-        let (shape, mut wanted) = (self.shape(it, bottom), Vec::new());
-        for k in 0..shape.len() {
-            let look = |s: &mut Self| {
-                s.under(|s, at| s.stated_in((it, goal), &shape, (k, at), &mut wanted))
-            };
-            if shape.len() > CASES || !self.a_try(A_LOOK, look).unwrap_or(false) {
-                return Ok(Default::default());
-            }
-        }
-        wanted.retain(|&(a, b)| {
-            let says = self.order(a, b);
-            let here = [a, b].into_iter().all(|n| self.is_in_scope(self.shown(n)));
-            here && self.known(says).is_none()
-        });
-        wanted.truncate(BOUNDS);
-        let named = self.unknowns(wanted.iter().copied());
-        let mut proofs = vec![Some(Vec::<(Step, P)>::new()); wanted.len()];
-        for k in 0..shape.len() {
-            if proofs.iter().all(Option::is_none) {
-                return Ok((named, Vec::new()));
-            }
-            self.under(|s, place| {
-                let step = s.enter(it, &shape, k, place)?;
-                (wanted.iter()).for_each(|&(a, b)| [a, b].into_iter().for_each(|n| s.see(n)));
-                s.open_the_case()?;
-                s.settle()?;
-                for (&(a, b), so_far) in wanted.iter().zip(&mut proofs) {
-                    let says = s.order(a, b);
-                    let p = match s.clash() {
-                        _ if so_far.is_none() => continue,
-                        Some(no) => Some(s.absurd(no, s.ty(says))),
-                        None if s.value(a) <= s.value(b) => {
-                            (s.a_try(A_BOUND, |s| s.follows_le(a, b))).unwrap_or(None)
-                        }
-                        None => None,
-                    };
-                    match (p, so_far.as_mut()) {
-                        (Some(p), Some(all)) => all.push((step.clone(), p)),
-                        _ => *so_far = None,
-                    }
+        while let Some(it) = todo.pop().filter(|_| atoms.len() < PARTS as usize) {
+            self.toil(1);
+            match self.says(it) {
+                _ if !met.insert(it) => {}
+                Says::Sum | Says::Each | Says::Implies(..) => {
+                    todo.extend(self.inner(it).into_iter().rev())
                 }
-                Ok(())
-            })?;
+                Says::Record | Says::ForAll => binds = true,
+                Says::Opaque if let Some((inside, _)) = self.holds_inside(it) => {
+                    binds = true;
+                    todo.push(self.stated(inside));
+                }
+                says => atoms.push(says),
+            }
         }
-        let mut found = Vec::new();
-        for (&(a, b), each) in wanted.iter().zip(proofs) {
-            let (Some(each), says) = (each, self.order(a, b)) else {
-                continue;
+        for says in atoms.into_iter().filter(|_| binds) {
+            let open = match says {
+                Says::Le(a, b) => {
+                    let above = self.suc(b);
+                    let told =
+                        self.follows_le(a, b)?.is_some() || self.follows_le(above, a)?.is_some();
+                    (!told).then_some(Split::Order(a, b))
+                }
+                Says::Eq(a, b) if self.same(a, b) || self.is_denied(a, b) => None,
+                Says::Eq(a, b) if self.is_a_number(a) => Some(Split::Equal(a, b)),
+                Says::Eq(a, b) => ([a, b].into_iter())
+                    .find(|&n| self.form(n).is_none() && self.may_be_split(n))
+                    .map(Split::Term),
+                _ => None,
             };
-            let alone = each.iter().find(|it| !self.proofs.names(it.1, it.0.place));
-            let p = match alone {
-                Some(it) => it.1,
-                None => self.by_each_case(&shape, self.ty(says), each),
-            };
-            self.know(says, p, From::Case)?;
-            found.push((a, b));
+            if let open @ Some(_) = self.unless_made(open, goal) {
+                return Ok(open);
+            }
         }
-        Ok((named, self.unknowns(found.into_iter())))
+        Ok(None)
     }
 
-    fn open_the_case(&mut self) -> Try {
-        loop {
-            self.follow_the_facts()?;
-            if self.clash().is_some() || !self.open_a_layer()? {
-                return Ok(());
-            }
+    /// An equation of functions, records or values of one constructor, from the equations of the parts.
+    pub fn by_the_parts_of_an_equation(&mut self, goal: Goal) -> Try<Option<P>> {
+        let Says::Eq(a, b) = self.says(goal.is) else {
+            return Ok(None);
+        };
+        let (ty, place, outer) = (self.type_head(a), self.a_place(), self.whole.take());
+        let around = *self.way.whole.get();
+        self.way.whole.set(Some((a, b, place)));
+        let done = match self.view(ty) {
+            View::Pi(..) => self.at_a_new_variable(a, b, ty),
+            View::RecTy(..) | View::Record(..) => self.field_by_field(a, b, ty),
+            View::Data(..) => self.under_one_constructor(a, b),
+            _ => Ok(None),
+        };
+        self.way.whole.set(around);
+        // (work that was broken off may have left the proof of another equation)
+        let found = std::mem::replace(&mut self.whole, outer).filter(|it| it.0 == place);
+        found.map_or(done, |it| Ok(Some(it.1)))
+    }
+
+    /// If the two sides are joined while a part is being proved, by nothing that was bound since, that is the proof of the whole: it
+    /// may need none of the cases that showed the parts.
+    pub fn note_the_whole(&mut self) {
+        if let Some((a, b, place)) = *self.way.whole.get()
+            && self.whole.is_none_or(|it| it.0 != place)
+            && self.same(a, b)
+        {
+            let p = self.explain(a, b);
+            let innermost = self.proofs.places(self.proofs.row(p).needs).next();
+            self.whole = innermost.is_none_or(|it| it < place).then_some((place, p));
         }
     }
 
-    /// Adds to `to` the orders that the case states between terms from outside it, an equation as two. Whether it states any, or is absurd.
-    fn stated_in(
-        &mut self,
-        (it, goal): (Split, Goal),
-        shape: &Shape,
-        (k, place): (usize, Under),
-        to: &mut Vec<(N, N)>,
-    ) -> Try<bool> {
-        let (facts, joined) = (self.facts.all.len(), self.equal.joined.len());
-        self.enter(it, shape, k, place)?;
-        self.open_the_case()?;
-        if let Some(no) = self.clash() {
-            let no = self.absurd(no, self.ty(goal.is));
-            self.teaches(goal, no);
-            return Ok(true);
+    /// `t ≡ c`, where the type has just two constants: by a split on `t`.
+    pub fn by_the_other_constant(&mut self, goal: Goal) -> Try<Option<P>> {
+        let Says::Eq(a, b) = self.says(goal.is) else {
+            return Ok(None);
+        };
+        let t = match (self.form(a), self.form(b)) {
+            (None, Some(_)) => a,
+            (Some(_), None) => b,
+            _ => return Ok(None),
+        };
+        let may = self.has_two_constants(t) && self.may_be_split(t);
+        (may.then(|| self.split_so(Split::Term(t), goal, false))).transpose()
+    }
+
+    /// Its type has two constructors, both with no field.
+    pub fn has_two_constants(&mut self, n: N) -> bool {
+        let ty = self.type_head(n);
+        let of_one_sort = self.data_of(ty).filter(|it| it.0.sorts.len() == 1);
+        let cons = of_one_sort.map_or(&[][..], |it| &it.0.cons);
+        cons.len() == 2 && cons.iter().all(|c| c.fields.is_empty()) && self.has_plain_cases(n)
+    }
+
+    /// An equation of numbers, from the two orders.
+    pub fn by_two_orders(&mut self, goal: Goal) -> Try<Option<P>> {
+        let (a, b) = match self.says(goal.is) {
+            Says::Eq(a, b) if self.is_a_number(a) => (a, b),
+            _ => return Ok(None),
+        };
+        let [up, down] = [self.order(a, b), self.order(b, a)].map(|is| Goal { is, ..goal });
+        let up = self.by_the_contrary(up, a, b)?;
+        let down = self.by_the_contrary(down, b, a)?;
+        let [x, y] = [a, b].map(|n| self.term(n));
+        Ok(Some(self.by(
+            K::BothWays,
+            &[x, y, up, down],
+            Of::Path(a, b),
+        )))
+    }
+
+    /// The equation between these values of type `ty`, proved as a goal of its own.
+    fn an_equation(&mut self, [a, b]: [Val; 2], ty: Val) -> Try<P> {
+        let [a, b] = [a, b].map(|v| self.read(v, ty));
+        let it = self.equation(a, b);
+        let p = self.under(|s, _| s.prove(it))?;
+        Ok(self.as_path(p, a, b))
+    }
+
+    /// The path whose body stands under a variable for each of these proofs and the dimension, and names nothing else.
+    fn closed_line(&mut self, body: Tm, from: Vec<P>, a: N, b: N) -> P {
+        let line = Pf::Line(body, self.call.cx.depth, [].into(), from.into());
+        self.pf(line, Of::Path(a, b))
+    }
+
+    /// `f ≡ g`, from the equation of their results at a new variable.
+    pub fn at_a_new_variable(&mut self, f: N, g: N, pi: Val) -> Try<Option<P>> {
+        let Some((dom, _)) = self.tc.term_pi(pi) else {
+            return Ok(None);
+        };
+        let name = self.tc.m.terms.binder(self.tc.m.text_in(pi));
+        let each = self.under(|s, place| {
+            s.way.depth.0 += 1;
+            let outer = s.cx;
+            let (x, value) = s.assume(place, name, dom, From::Goal)?;
+            s.way.bound.push(x);
+            let sides = [f, g].map(|n| s.tc.m.app(s.shown(n), value));
+            let cod = s.tc.m.pi_cod(pi, value);
+            let body = s.an_equation(sides, cod)?;
+            let (a, b) = s.ends_of(body);
+            let end = s.equation(a, b);
+            let [dom, end] = [(outer, dom), (s.cx, s.ty(end))];
+            let inner = s.tc.m.outer(end.0, outer.depth + 1);
+            let both =
+                [(outer, dom.1), (inner, end.1)].map(|(cx, ty)| quoted(s.tc.m, cx, ty, Val::NONE));
+            let [Some(dom), Some(end)] = both else {
+                return Err(Stop::Outside(Outside::TypeNotTold));
+            };
+            let ty = s.tc.m.out().pi(name, dom, end);
+            let ty = s.tc.m.eval_in(outer.env, ty);
+            Ok(s.lam(place, &[x], body, Of::Type(ty)))
+        })?;
+        let [x, i, h] = [0, 1, 2].map(|k| self.tc.m.out().var(k));
+        let at = self.tc.app(h, &[x]);
+        let at = self.tc.mk(Node::ExtApp(at, &[i]));
+        let body = self.tc.m.out().lam(name, Binder::Term, at);
+        Ok(Some(self.closed_line(body, vec![each], f, g)))
+    }
+
+    fn field_by_field(&mut self, a: N, b: N, ty: Val) -> Try<Option<P>> {
+        let it = self.stated(ty);
+        let (tele, labels) = (self.tc.m.tele(ty, FIELDS), self.tc.m.labels(ty));
+        let names_another = |(k, &t): (usize, &Tm)| self.tc.m.terms.mentions(t, 0, k as u32);
+        if tele.iter().enumerate().any(names_another) || self.is_shut(it) {
+            return Ok(None);
         }
-        let mut pairs = Vec::new();
-        for k in facts..self.facts.all.len() {
-            if let Says::Le(a, b) = self.says(self.facts.all[k].says) {
-                pairs.push((a, b));
+        let (n, [x, y]) = (tele.len() as u32, [a, b].map(|n| self.shown(n)));
+        let (names, whole) = (self.tc.m.terms.labels(labels), self.equation(a, b));
+        let field = |s: &mut Self, k: usize| {
+            let sides = [x, y].map(|v| s.tc.m.proj(v, names[k]));
+            let field = s.tc.m.field_type(ty, x, k);
+            s.an_equation(sides, field)
+        };
+        let at = |k| {
+            let [i, p] = [0, n - k].map(|ix| self.tc.m.out().var(ix));
+            self.tc.mk(Node::ExtApp(p, &[i]))
+        };
+        let fields = Vec::from_iter((0..n).map(at));
+        let body = self.tc.mk(Node::Rec(labels, &fields));
+        let line = |s: &mut Self, paths| s.closed_line(body, paths, a, b);
+        let p = self.part_by_part(whole, n as usize, Vec::new(), (&field, &line))?;
+        Ok(Some(self.as_path(p, a, b)))
+    }
+
+    /// The record type has a field that the call's author could not write.
+    pub fn is_shut(&mut self, it: St) -> bool {
+        let head = self.former(it);
+        self.has_a_private_field(head)
+    }
+
+    /// Both sides are values of one constructor, and no type depends on the fields that differ.
+    fn under_one_constructor(&mut self, a: N, b: N) -> Try<Option<P>> {
+        let (Some(x), Some(y)) = (self.form(a), self.form(b)) else {
+            return Ok(None);
+        };
+        let like = matches!(self.head(x), Head::Con(_)) && self.head(x) == self.head(y);
+        if !like || !self.witnesses.by_fields.insert((x, y)) {
+            return Ok(None);
+        }
+        let pairs = self.side_by_side(x, y);
+        let fields = self.fields(x).len();
+        let differ = Vec::from_iter((0..pairs.len()).filter(|&k| pairs[k].0 != pairs[k].1));
+        if (differ.iter()).any(|&k| k >= fields || self.is_leaned_on(x, k)) {
+            return Ok(None);
+        }
+        let field = |s: &mut Self, j: usize| {
+            let (u, v) = pairs[differ[j]];
+            let it = s.equation(u, v);
+            s.prove(it).map(|p| s.as_path(p, u, v))
+        };
+        let across = |s: &mut Self, paths: Vec<P>| {
+            let paths = differ.iter().map(|&k| k as u32).zip(paths);
+            s.pf(Pf::Along(x, paths.collect(), y), Of::Path(x, y))
+        };
+        let whole = self.equation(x, y);
+        let work =
+            |s: &mut Self| s.part_by_part(whole, differ.len(), Vec::new(), (&field, &across));
+        // (a path constructor may join the two though their fields differ)
+        let across = match self.head(x) {
+            Head::Con(c) if !self.has_no_paths(c) => match self.a_try(WHOLE, work) {
+                Ok(p) => p,
+                Err(_) => return Ok(None),
+            },
+            _ => work(self)?,
+        };
+        let all = [
+            self.explain(a, x),
+            self.as_path(across, x, y),
+            self.explain(y, b),
+        ];
+        Ok(Some(self.trans(&all)))
+    }
+
+    /// The stuck type has computed, and a function at hand that binds a variable ends in a type with its head: for `grind_qf` it
+    /// stays the goal until no split is left.
+    fn a_law_may_give(&mut self, it: St) -> bool {
+        let n = self.type_term(it);
+        if self.form(n).is_none_or(|form| form == n) {
+            return false;
+        }
+        let top = self.top(n);
+        self.toil(self.facts.functions.len() as u64);
+        (0..self.facts.functions.len()).any(|k| {
+            let law = self.facts.functions[k].says;
+            kept!(self.of_witnesses.ends, law, self.stuck_end(law)) == Some(top)
+        })
+    }
+
+    /// `grind` seeks such a goal whole on a share.
+    fn still_whole(&mut self, goal: Goal) -> Option<P> {
+        let left = STAYS.saturating_sub(self.of_witnesses.stayed).min(WHOLE);
+        if self.ground || self.witnesses.stays.0 || left == 0 || !self.a_law_may_give(goal.is) {
+            return None;
+        }
+        let began = self.steps();
+        let found = self.a_try(left, |s| {
+            s.witnesses.stays.0 = true;
+            s.close(goal)
+        });
+        self.of_witnesses.stayed += u64::from(found.is_err()) * (self.steps() - began);
+        found.ok()
+    }
+
+    fn stuck_end(&mut self, law: St) -> Option<Top> {
+        (self.says(law) == Says::ForAll).then_some(())?;
+        let look = |s: &mut Self| {
+            let mut it = law;
+            while let Some((dom, pi)) = s.tc.term_pi(s.ty(it)) {
+                let end = s.end_at_a_variable(pi, dom);
+                it = s.stated(end);
             }
-        }
-        for k in joined..self.equal.joined.len() {
-            let (a, b) = self.equal.joined[k];
-            if self.is_a_number(a) {
-                pairs.extend([(a, b), (b, a)]);
-            }
-        }
-        let any = !pairs.is_empty();
-        for (a, b) in pairs {
-            let outside = |s: &Self, n| !s.proofs.has(s.needs(n), place);
-            let [a, b] = [a, b].map(|n| match outside(self, n) {
-                true => Some(n),
-                false => self.class(n).into_iter().find(|&m| outside(self, m)),
-            });
-            if let (Some(a), Some(b)) = (a, b)
-                && a != b
-                && !self.numeral(a).is_some_and(|it| it.is_zero())
-                && !to.contains(&(a, b))
-            {
-                to.push((a, b));
-            }
-        }
-        Ok(any)
+            (s.says(it) == Says::Opaque).then(|| {
+                let n = s.type_term(it);
+                s.top(n)
+            })
+        };
+        self.at_a_look(A_LOOK, look)?
     }
 }

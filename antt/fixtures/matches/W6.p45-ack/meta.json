@@ -1,14 +1,9 @@
-{
- "functions": [
-  "ack"
- ],
- "verdict": "admitted",
- "rules": [
-  "11.4 ind",
-  "11.5 empty reach",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/p45-ack/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub ack : ℕ → ℕ → ℕ
+ack zero n = suc n
+ack (suc m) zero = ack m (suc zero)
+ack (suc m) (suc n) = ack m (ack (suc m) n)

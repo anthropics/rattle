@@ -1,12 +1,14 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What an allocator is. The default one is in `heap`.
+use crate::intrinsics;
 
-mod allocator;
-mod layout;
-mod zeros;
-
-pub use allocator::{AllocError, Allocator};
-pub use layout::{Layout, LayoutError};
-pub use zeros::write_zeros;
+/// For an `allocate_zeroed` that can't tell what its block holds.
+#[inline]
+pub unsafe fn write_zeros(p: *mut u8, size: usize)
+    requires* { specs.bytes_at p size }
+    ensures* { specs.zeros_at p size }
+    spec { λ run. limited_to (λ _ _ _. no_effects) this-clauses run }
+{
+    unsafe { intrinsics::fill_bytes(p, 0, size) }
+}

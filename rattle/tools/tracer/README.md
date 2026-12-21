@@ -1,87 +1,73 @@
-# The tracer
+# The compiler's phases, with their crates.
 
-This shows what each thread of a Rattle program did, and what it waited for. It adds probes to a copy of the executable, so the program needs no rebuild, and isn't changed. **No theorem covers the copy.**
+# A loop's helpers work for whoever shared it. Both are given its `Indices`.
+zone pool::task::share
+offer pool::task::share 2
+zone pool::task::start_helpers
+offer pool::task::start_helpers 1
+task pool::task::drain
+join pool::task::drain 0
 
-```sh
-tracer instrument build/rattle traced /dev/shm/trace tools/tracer/probes/compiler.txt
-chmod +x traced
-./traced build ...                    # Each run overwrites /dev/shm/trace.
-tracer report /dev/shm/trace
-tracer json /dev/shm/trace > trace.json
-```
+phase pool::workers::impl-Workers::start as start workers
+phase pool::workers::impl-Workers::grow as start workers
+phase rattle::build::build_listed as schedule
+phase pool::workers::take_jobs as schedule
 
-The command is `//tools/tracer`. `report` prints 26 rows of each table, or a number that follows the path. `json` writes the Trace Event Format, for a viewer such as `chrome://tracing`. It leaves out zones under 10 microseconds, or under such a number.
+# A session is known by its address, and labeled with its crate's name.
+zone rattle::build::jobs::new_session
+label driver::session::impl-Session::with_tests 2
+offer rattle::build::jobs::new_session result
+join driver::modules::impl-Session::load 0
+join rattle::build::jobs::import 0
+join rattle::build::jobs::export 0
+join driver::bodies::impl-Session::bodies_in_program 0
+join driver::outputs::impl-Session::object 0
+join driver::session::Session::impl-Drop::drop 0
 
-## The report
+# The front end.
+phase rattle::build::jobs::open as open
+phase rattle::build::jobs::load_built as load interfaces
+phase rattle::build::jobs::read as read built crates
+phase cli::steps::read_*interfaces as load interfaces
+phase driver::modules::impl-Session::load as parse
+phase rattle::build::jobs::import as import
+phase rattle::build::jobs::export as interface
+phase driver::outputs::impl-Session::current_interface as interface
+phase driver::outputs::impl-Session::codegen_interface as codegen interface
+phase driver::scope::impl-Session::resolve as resolve
+phase driver::bodies::impl-Session::bodies as bodies
+phase driver::bodies::impl-Session::bodies_in_program as bodies
+phase driver::outputs::impl-Session::object as baseline code
+phase driver::session::Session::impl-Drop::drop as free a session
 
-A run lasts from the program's first instruction to its last event. That leaves out Linux's freeing of its memory at exit, which can be a tenth of a short run.
+# Queries.
+phase engine::engine::build as queries
+zone driver::query::impl-Queries-*::run as query
+zone driver::front::lower_group
+zone driver::back::layout
+zone driver::back::header
+zone driver::back::code
+zone driver::scope::resolve_round
 
-Time is charged to a thread's innermost *phase*. A thread is *busy* unless it waits, or spins for a lock.
+# A dev build.
+phase rattle::bodies::read_reached as read exports
+phase objects::specialize_program as shelves
+phase objects::compile_shelves as specialize
+phase objects::impl-Build-a::complete as complete
+zone specializer::session::schedule::queue::impl-Queue-T::next
 
-| Column | What it has |
-|---|---|
-| `wall` | The phase's share of the run. Each moment is split among the busy threads, so serial work stands out. A moment with none is in no phase. |
-| `threads` | How many were busy meanwhile. |
-| `alone` | The time when no other was. |
-| `busy` | The sum over its threads. |
-| `cpu` | The time that Linux ran them. If it is less than `busy`, they were preempted, or slept in a system call or a page fault. |
-| `kernel` | The part of `busy` in system calls. |
-| `locks` | The time spent getting a `Mutex` that another thread had. |
-| `faults` | The page faults that read no disk. Most are first touches. |
+# O3.
+phase backend::build as backend
+phase backend::passes::prune as prune MIR
+phase static_loads::program::fold_* as fold static loads
+phase backend::optimize::run as optimize
+phase mir_optimizer::waves::run as optimize in waves
+phase lanes::pieces::drafts as generate code
+phase lanes::pieces::finish as finish code
+phase codegen::linked::executable_beside as link
 
-Next come a timeline for each thread, and *the longest chain*. That goes back from the run's end, and at each wait moves to the thread that ended it. It stays on a thread that waited for a lock, or went straight from one job to another. `from` is when a part first joins it.
-
-A zone's `total` includes the zones in it, and its `own` doesn't. The heap's table has the `blocks` that each phase allocated, and the most that the whole program had `live` meanwhile. That is rough with several threads, since an allocation or a count is dated by its thread's last zone.
-
-## Probes
-
-A list has a line for each, `KIND PATTERN [WORD] [as NAME]`. The pattern is a function's name as `nm` prints it, without the `#` and hash of a copy, and `*` stands for any text. `WORD` is one of the six registers for arguments, from 0, or `result` if the function has a zone. A function gets its zone from the first line that has one for it.
-
-```
-phase app::parse as parse
-label app::parse 0
-zone app::lexer::*
-```
-
-| Kind | What each call does |
-|---|---|
-| `zone` | It is timed. |
-| `phase` | It is a zone, and a phase. |
-| `label` | The `&str` at `WORD` labels the innermost zone, and those that then start in it. |
-| `count`, `sum` | It adds 1, or `WORD`, to a counter. |
-| `allocate`, `free` | It takes or frees `WORD` bytes. |
-| `offer`, `join` | A zone that joins `WORD`, usually an address, takes the label of the last to offer it. |
-| `task` | It is a zone that takes the phase too when it joins. So a pool's work is charged to its caller. |
-
-[Every trace has](src/instrument/always.txt) `main`, threads, waits, locks and system calls. [`heap.txt`](probes/heap.txt) adds allocations, and [`compiler.txt`](probes/compiler.txt) the compiler's phases, crates, queries and pool.
-
-To mark a part of a function, use [the `trace` crate](trace/src/lib.rt). It is proved, so a proved program can keep its marks.
-
-```rattle
-let _zone = trace::zone("parse");
-trace::label(path);
-trace::count("tokens", count);
-```
-
-## Costs
-
-We measured these on a server where reading the processor's clock takes 13 ns.
-
-| Probe | Nanoseconds | Bytes |
-|---|---|---|
-| `zone`, which reads that clock twice | 36 | 16 |
-| `sum`, `count`, `allocate` or `free` | 5 | 8 |
-| `phase` or `task`, which makes four system calls | 750 | 48 |
-| `trace::zone` | 55, or 3 untraced | 48 or more |
-
-## Limits
-
-- **A probe misses the calls that were inlined.** `instrument` says so only if none is left. Add `#[inline(never)]`, or a mark. That goes for the allocator too. `heap.txt` sees all of a baseline build, and most of one at O3 a crate at a time, as the compiler is. Don't use it on others.
-- **A wrong `WORD` gives nonsense, and for a `label` it may crash the copy.**
-- A mark doesn't ask for `cpu` or `faults`, so those go to the phase around it. A phase that never ends may show 0 for them.
-- Foreign code's threads, waits and system calls aren't seen.
-- A thread that gets an ended one's stack goes on in its row. There may be 4,095 rows, and 16 GiB.
-- Zones that nest over 2,008 deep aren't recorded. A text is cut at 64 bytes, and a word at 48 bits.
-- The copy keeps a file descriptor, which the program mustn't close or replace.
-- The cores' clocks have to agree, as they do if Linux uses them for its own. If a trace has only a few thousand events, its times may be 1% off.
-- Two runs at once need two copies, with different paths.
+# Linking.
+phase cli::steps::link_inputs as link
+phase cli::stored::load_reached as read objects
+phase link_prune::prune as prune objects
+phase cli::disk::write_executable as write

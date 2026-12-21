@@ -1,367 +1,456 @@
--- Modified by Anthropic, 2026-12-14
+// Modified by Anthropic, 2026-12-14
 
--- The buffers and the adapters, in terms of the streams inside them.
+//! A value that is borrowed until it has to change.
 
-from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.std.specs.System.Io.Memory use Copies, Stays
-from Rattle.std.specs.System.Io.Seeking use GoesBy, Seeking
-from Rattle.std.specs.System.Io.Streams use
-    Answer, AsText, Consuming, Done, Giving, IsFailure, Reading, Received, Tries, WritesUpTo,
-    Writing, count_in, lacks
-from Rattle.std.types use io-seek-SeekFrom as SeekFrom
-from RattleGenerated.Prelude use Err, Ok, Result
-from RattleIntegers.Integer use pos, ℤ, ◌-ℤ◌
-from RattleOwnership.References use RefValue
-from native.Bool use eqb
-from native.List use drop, get_or, length, take
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+use core::cmp::Ordering;
+use core::hash::{Hash, Hasher};
+use core::ops::{Add, AddAssign, Deref, DerefSlice, DerefStr};
+use core::option::ToTarget;
+use crate::borrow::IntoOwned;
+use crate::boxed::{BoxSlice, BoxStr};
+use crate::fmt::{self, Debug, Display, Formatter};
+use crate::string::String;
+use crate::vec::Vec;
 
--- One step and then another, unless the first fails.
-abbrev pub Then : {S A B : Type 0} → Giving S A → (A → Giving S B) → Giving S B
-Then {S} {A} first next before result after =
-    ((value : A) × (middle : S) × first before (Ok value) middle × next value middle result after)
-    ⊎ ((error : ℕ) × first before (Err error) after × (result ≡ Err error))
+/// This lets a reference decide its owner. It has no associated type, so a `Cow` holds no witness.
+pub trait OwnedAs<O> {}
 
-abbrev pub Bytes : Type 0
-Bytes = RefValue (List ℕ)
+impl<R: IntoOwned<Owned = O>, O> OwnedAs<O> for R {}
 
-abbrev pub lent : List ℕ → Bytes
-lent bytes = record { now = bytes }
+/// Its parameters are the reference and the owner, since the text or the slice itself isn't a type.
+///
+/// A bound of `IntoOwned` would make a type that holds it invariant in the reference's lifetime.
+#[derive(Clone, Drop)]
+#[str_form(CowStr)]
+#[slice_form(CowSlice)]
+#[sized_form(CowSized)]
+pub enum Cow<R: OwnedAs<O>, O> {
+    Borrowed(R),
+    Owned(O),
+}
 
--- ---- `BufReader`
+pub type CowSized<'a, T> = Cow<&'a T, T>;
 
-pub record Reader (R : Type 0) : Type 0 where
-  pub inner : R
-  -- What the buffer still has of the bytes that were read.
-  pub behind : List ℕ
-  pub unread : List ℕ
-  pub capacity : ℕ
+pub type CowStr<'a> = Cow<&'a str, String>;
 
-mod _ {R : Type 0} where
-  abbrev pub holding : Reader R → (inner : R) (unread : List ℕ) → Reader R
-  holding it inner unread = record it { inner = inner; behind = []; unread = unread }
+pub type CowSlice<'a, T> = Cow<&'a [T], Vec<T>>;
 
-  abbrev pub consumed : Reader R → (count : ℕ) → Reader R
-  consumed it count = record it {
-    behind = it.behind ++ take count it.unread;
-    unread = drop count it.unread;
-  }
+impl<R: IntoOwned<Owned = O>, O> Cow<R, O> {
+    pub fn into_owned(self) -> O
+        ensures { specs.IsOwnerOf R-IntoOwned.into_owned_gives self result }
+    {
+        match self {
+            Cow::Borrowed(reference) => reference.into_owned(),
+            Cow::Owned(owned) => owned,
+        }
+    }
 
-  abbrev pub Consumes : Consuming (Reader R)
-  Consumes before count after = after ≡ consumed before count
+    pub fn to_mut(&mut self) -> &mut O
+    where
+        O: Drop,
+        ensures before { specs.IsOwnerOf R-IntoOwned.into_owned_gives self.old result.old }
+        ensures after { self.new ≡ specs.owned result.new }
+    {
+        if let Cow::Borrowed(reference) = *self {
+            *self = Cow::Owned(reference.into_owned());
+        }
+        match self {
+            Cow::Owned(owned) => owned,
+            Cow::Borrowed(_) => abort(),
+        }
+    }
+}
 
-  abbrev pub Refilled : Reading R ℕ → Giving (Reader R) (List ℕ)
-  Refilled reads before result after =
-      (0 < length before.unread × (result ≡ Ok before.unread) × (after ≡ before))
-      ⊎ ((old : List ℕ) × (new : List ℕ) × (answer : Answer ℕ) × (before.unread ≡ [])
-          × (length old ≡ before.capacity)
-          × (length new ≡ before.capacity)
-          × reads before.inner old new answer after.inner
-          × (after ≡ holding before after.inner (take (count_in answer) new))
-          × (result ≡ elim answer as (λ _. Answer (List ℕ)) [
-            | Ok _ ↦ Ok after.unread
-            | Err error ↦ Err error
-          ]))
+impl<R: IntoOwned<Owned = O>, O: Default> Default for Cow<R, O> {
+    ghost is_default = { specs.IsOwned O-Default.is_default };
 
-  abbrev pub Refills : Reading R ℕ → Giving (Reader R) Bytes
-  Refills reads before (Ok bytes) = Refilled reads before (Ok bytes.now)
-  Refills reads before (Err error) = Refilled reads before (Err error)
+    fn default() -> Self {
+        Cow::Owned(O::default())
+    }
+}
 
-  abbrev pub ReadsBuffered : Reading R ℕ → Reading (Reader R) ℕ
-  ReadsBuffered reads before old new result after =
-      ((before.unread ≡ [])
-        × before.capacity ≤ length old
-        × reads before.inner old new result after.inner
-        × (after ≡ holding before after.inner []))
-      ⊎ ((0 < length before.unread ⊎ length old < before.capacity)
-          × Then (Refilled reads)
-              (λ bytes middle result after.
-                Copies bytes old new result after.unread
-                × (after ≡ consumed middle (count_in result)))
-              before result after)
+impl<R: IntoOwned<Owned = O> + Debug, O: Debug> Debug for Cow<R, O> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Cow::Borrowed(reference) => R::fmt(reference, f),
+            Cow::Owned(owned) => O::fmt(owned, f),
+        }
+    }
+}
 
-  mod _ (empties : Reading R ℕ) where
-    abbrev pub EmptiesBuffered : Reading (Reader R) ℕ
-    EmptiesBuffered before old new result after =
-        (answer : Answer ℕ) × empties before.inner (old ++ before.unread) new answer after.inner
-        × (after ≡ holding before after.inner [])
-        × elim answer as (λ _. Type 0) [
-          | Ok more ↦ result ≡ Ok (length before.unread + more)
-          | Err error ↦ result ≡ Err error
-        ]
+impl<R: IntoOwned<Owned = O> + Display, O: Display> Display for Cow<R, O> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Cow::Borrowed(reference) => R::fmt(reference, f),
+            Cow::Owned(owned) => O::fmt(owned, f),
+        }
+    }
+}
 
-    -- On an error, only an empty text keeps what was read so far.
-    abbrev pub EmptiesBufferedText : Reading (Reader R) ℕ
-    EmptiesBufferedText before old new result after =
-        AsText EmptiesBuffered before old new result after
-        ⊎ ((bytes : List ℕ) × (error : ℕ) × EmptiesBuffered before [] bytes (Err error) after
-            × (result ≡ Err error)
-            × (new ≡ old))
+// ---- A plain reference
 
-  -- The buffer is dropped only if the call succeeds.
-  abbrev pub Discards : {A : Type 0} → Giving R A → Giving (Reader R) A
-  Discards moves before (Ok value) after =
-      moves before.inner (Ok value) after.inner × (after ≡ holding before after.inner [])
-  Discards moves before (Err error) after =
-      moves before.inner (Err error) after.inner × (after ≡ record before { inner = after.inner })
+impl<T: Clone> AsRef<T> for Cow<&T, T> {
+    fn as_ref(&self) -> &T {
+        &**self
+    }
+}
 
-  mod _ (seeks : Seeking R) where
-    abbrev pub SeeksInside : SeekFrom → Giving (Reader R) ℕ
-    SeeksInside position = Discards λ inner. seeks inner position
+impl<T: Clone> Deref for Cow<&T, T> {
+    type Target = T;
 
-    -- The inner reader is ahead by the unread bytes. It takes two calls if an `i64` can't hold the difference.
-    abbrev pub SeeksBuffered : Seeking (Reader R)
-    SeeksBuffered before (SeekFrom.Current offset) result after =
-        let ahead = pos (length before.unread) in
-        SeeksInside (SeekFrom.Current (offset -ℤ ahead)) before result after
-        ⊎ Then (SeeksInside (SeekFrom.Current (pos 0 -ℤ ahead)))
-            (λ _. SeeksInside (SeekFrom.Current offset)) before result after
-    SeeksBuffered before position result after = SeeksInside position before result after
+    ghost deref_gives = { λ it target. target ≡ specs.contents it };
 
-    abbrev pub MovesBy :
-        (before : Reader R) (offset : ℤ) → Answer (Unit {0}) → (after : Reader R) → Type 0
-    MovesBy before offset result after =
-        ((count : ℕ) × (offset ≡ pos count)
-          × count ≤ length before.unread
-          × (result ≡ Ok tt)
-          × (after ≡ consumed before count))
-        ⊎ ((count : ℕ) × (offset ≡ pos 0 -ℤ pos count)
-            × count ≤ length before.behind
-            × (result ≡ Ok tt)
-            × let kept = length before.behind - count in
-              after ≡ record before {
-                behind = take kept before.behind;
-                unread = drop kept before.behind ++ before.unread;
-              })
-        ⊎ GoesBy SeeksBuffered before offset result after
+    fn deref(&self) -> &T {
+        match self {
+            Cow::Borrowed(reference) => *reference,
+            Cow::Owned(value) => value,
+        }
+    }
+}
 
-  abbrev pub TellsBuffered : Giving R ℕ → Giving (Reader R) ℕ
-  TellsBuffered tells before result after =
-      (answer : Answer ℕ) × tells before.inner answer after.inner
-      × (after ≡ record before { inner = after.inner })
-      × elim answer as (λ _. Type 0) [
-        | Ok position ↦
-            length before.unread ≤ position × (result ≡ Ok (position - length before.unread))
-        | Err error ↦ result ≡ Err error
-      ]
+core::lang::rust::loose_like!([+ Clone] Cow<&T, T>, |it| &**it);
 
--- ---- `BufWriter` and `LineWriter`
+// ---- Text
 
-pub record Writer (W : Type 0) : Type 0 where
-  pub inner : W
-  pub pending : List ℕ
-  pub capacity : ℕ
+impl CowStr<'_> {
+    pub fn as_ref(&self) -> &str
+        ensures { result.now ≡ specs.contents self.now }
+    {
+        match self {
+            Cow::Borrowed(text) => *text,
+            Cow::Owned(text) => text.as_str(),
+        }
+    }
+}
 
--- `rest` is what follows the last line break.
-abbrev pub SplitsLines : (bytes lines rest : List ℕ) → Type 0
-SplitsLines bytes lines rest =
-    (bytes ≡ lines ++ rest)
-    × (lacks 10 rest ≡ true)
-    × ((lines ≡ []) ⊎ (get_or lines (length lines - 1) 0 ≡ 10))
+impl AsStr for CowStr<'_> {
+    ghost as_ref_gives = { λ it text. text ≡ specs.contents it };
 
-mod _ {W : Type 0} where
-  abbrev pub room : Writer W → ℕ
-  room it = it.capacity - length it.pending
+    #[inline]
+    fn as_ref(&self) -> &str {
+        self.as_ref()
+    }
+}
 
-  abbrev pub Inside : {A : Type 0} → Giving W A → Giving (Writer W) A
-  Inside moves before result after =
-      moves before.inner result after.inner × (after ≡ record before { inner = after.inner })
+impl DerefStr for CowStr<'_> {
+    ghost has_text = { λ it text. text ≡ specs.contents it };
 
-  mod _ (writes : Writing W ℕ) where
-    -- The buffer keeps what wasn't written.
-    abbrev pub Drains : Giving (Writer W) (Unit {0})
-    Drains before result after =
-        WritesUpTo writes after.pending before.inner before.pending result after.inner
-        × (after.capacity ≡ before.capacity)
+    #[inline]
+    fn deref(&self) -> &str {
+        self.as_ref()
+    }
+}
 
-    abbrev pub DrainsFor : {A : Type 0} → Giving W A → Giving (Writer W) A
-    DrainsFor moves = Then Drains λ _. Inside moves
+impl<'a, 'b: 'a> ToTarget for &'a CowStr<'b> {
+    type Target = &'a str;
 
-    abbrev pub SeeksDrained : Seeking W → Seeking (Writer W)
-    SeeksDrained seeks before position = DrainsFor (λ inner. seeks inner position) before
+    ghost to_target_gives = { λ it target. target.now ≡ specs.contents it.now };
 
-    abbrev pub Unwraps : Writer W → Result W (Writer W × ℕ) → Type 0
-    Unwraps before (Ok inner) =
-        Drains before (Ok tt) (record before { inner = inner; pending = [] })
-    Unwraps before (Err failed) = Drains before (Err failed.1) failed.0
+    fn to_target(it: &'a CowStr<'b>) -> &'a str {
+        it.as_ref()
+    }
+}
 
-    -- A drop writes what it can, and then drops the inner writer.
-    abbrev pub EndsDrained {κ} : (dropped : W → Type κ) (inner : W) (pending : List ℕ) → Type κ
-    EndsDrained dropped inner pending =
-        (left : List ℕ) × (result : Done) × (after : W) × WritesUpTo writes left inner pending
-          result after
-        × dropped after
+impl<'a> From<&'a str> for CowStr<'a> {
+    ghost from_gives = { λ text cow. specs.contents cow ≡ text.now };
 
-    abbrev pub MakesRoom : (count : ℕ) → Giving (Writer W) (Unit {0})
-    MakesRoom count before result after =
-        (count ≤ room before × Stays before result after)
-        ⊎ (room before < count × Drains before result after)
+    #[inline]
+    fn from(text: &'a str) -> Self {
+        Cow::Borrowed(text)
+    }
+}
 
-    -- Bytes that would fill the buffer skip it.
-    abbrev pub Gathers : {A : Type 0} (passes : Writing W A) (value : A) → Writing (Writer W) A
-    Gathers passes value before bytes =
-        Then (MakesRoom (length bytes))
-          (λ _ middle result after.
-            (middle.capacity ≤ length bytes
-              × Inside (λ inner. passes inner bytes) middle result after)
-            ⊎ (length bytes < middle.capacity
-                × (result ≡ Ok value)
-                × (after ≡ record middle { pending = middle.pending ++ bytes })))
-          before
+impl<'a> From<&'a String> for CowStr<'a> {
+    ghost from_gives = { λ text cow. specs.contents cow ≡ text.now };
 
-    abbrev pub WritesBuffered : Writing (Writer W) ℕ
-    WritesBuffered before bytes = Gathers writes (length bytes) before bytes
+    #[inline]
+    fn from(text: &'a String) -> Self {
+        Cow::Borrowed(text.as_str())
+    }
+}
 
-    -- Once every line is written, it keeps as much of the rest as fits.
-    abbrev pub KeepsRest : (lines rest : List ℕ) (written : ℕ) → Giving (Writer W) ℕ
-    KeepsRest lines rest written before result after =
-        (written < length lines × (result ≡ Ok written) × (after ≡ before))
-        ⊎ let kept = take (room before) rest in
-          length lines ≤ written
-          × (result ≡ Ok (written + length kept))
-          × (after ≡ record before { pending = before.pending ++ kept })
+impl From<String> for CowStr<'_> {
+    ghost from_gives = { λ text cow. specs.contents cow ≡ text };
 
-    abbrev pub WritesLines : Writing (Writer W) ℕ
-    WritesLines before bytes result after =
-        (lines : List ℕ) × (rest : List ℕ) × SplitsLines bytes lines rest
-        × (((lines ≡ []) × WritesBuffered before rest result after)
-            ⊎ (0 < length lines
-                × Then (DrainsFor λ inner. writes inner lines) (KeepsRest lines rest) before result
-                    after))
+    #[inline]
+    fn from(text: String) -> Self {
+        Cow::Owned(text)
+    }
+}
 
-    mod _ (writes_all : Writing W (Unit {0})) where
-      abbrev pub WritesAllBuffered : Writing (Writer W) (Unit {0})
-      WritesAllBuffered = Gathers writes_all tt
+impl<'a> From<CowStr<'a>> for String {
+    ghost from_gives = { λ cow text. text ≡ specs.contents cow };
 
-      abbrev pub PassesLines : Writing (Writer W) (Unit {0})
-      PassesLines before lines result after =
-          ((lines ≡ []) × Stays before result after)
-          ⊎ ((before.pending ≡ []) × Inside (λ inner. writes_all inner lines) before result after)
-          ⊎ Then (λ it. WritesAllBuffered it lines) (λ _. Drains) before result after
+    #[inline]
+    fn from(text: CowStr<'a>) -> String {
+        text.into_owned()
+    }
+}
 
-      abbrev pub WritesAllLines : Writing (Writer W) (Unit {0})
-      WritesAllLines before bytes result after =
-          (lines : List ℕ) × (rest : List ℕ) × SplitsLines bytes lines rest
-          × Then (λ it. PassesLines it lines) (λ _ it. WritesAllBuffered it rest) before result
-              after
+impl<'a> From<CowStr<'a>> for BoxStr {
+    ghost from_gives = { λ cow text. text ≡ specs.contents cow };
 
--- ---- `Take`
+    #[inline]
+    fn from(text: CowStr<'a>) -> BoxStr {
+        text.into_owned().into_boxed_str()
+    }
+}
 
-pub record Limited (R : Type 0) : Type 0 where
-  pub inner : R
-  pub limit : ℕ
+impl PartialEq for CowStr<'_> {
+    ghost eq = { λ x y. specs.cmp.text_eq (specs.contents x) (specs.contents y) };
 
-mod _ {R : Type 0} where
-  abbrev pub ReadsLimited : Reading R ℕ → Reading (Limited R) ℕ
-  ReadsLimited reads before old new result after =
-      ((before.limit ≡ 0) × (result ≡ Ok 0) × (new ≡ old) × (after ≡ before))
-      ⊎ ((front : List ℕ) × 0 < before.limit
-          × reads before.inner (take before.limit old) front result after.inner
-          × (length front ≡ min before.limit (length old))
-          × (new ≡ front ++ drop before.limit old)
-          × (after.limit + count_in result ≡ before.limit))
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.as_ref() == other.as_ref()
+    }
+}
 
-  abbrev pub ShowsLimited : Giving R Bytes → Giving (Limited R) Bytes
-  ShowsLimited fills before result after =
-      ((before.limit ≡ 0) × (result ≡ Ok (lent [])) × (after ≡ before))
-      ⊎ ((answer : Answer Bytes) × 0 < before.limit
-          × fills before.inner answer after.inner
-          × (after.limit ≡ before.limit)
-          × (result ≡ elim answer as (λ _. Answer Bytes) [
-            | Ok bytes ↦ Ok (lent (take before.limit bytes.now))
-            | Err error ↦ Err error
-          ]))
+impl Eq for CowStr<'_> {}
 
-  abbrev pub ConsumesLimited : Consuming R → Consuming (Limited R)
-  ConsumesLimited consumes before count after =
-      consumes before.inner (min count before.limit) after.inner
-      × (after.limit ≡ before.limit - count)
+impl PartialOrd for CowStr<'_> {
+    ghost partial_cmp = { λ x y. Some (specs.cmp.text_cmp (specs.contents x) (specs.contents y)) };
 
--- ---- `Chain`
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        self.as_ref().partial_cmp(&other.as_ref())
+    }
+}
 
-pub record Chained (A B : Type 0) : Type 0 where
-  pub first : A
-  pub second : B
-  pub is_first_done : Bool
+impl Ord for CowStr<'_> {
+    ghost cmp = { λ x y. specs.cmp.text_cmp (specs.contents x) (specs.contents y) };
 
-mod _ {A B : Type 0} where
-  abbrev pub InFirst : (A → A → Type 0) → (before after : Chained A B) → Type 0
-  InFirst moves before after =
-      (before.is_first_done ≡ false)
-      × moves before.first after.first
-      × (after ≡ record before { first = after.first })
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_ref().cmp(other.as_ref())
+    }
+}
 
-  abbrev pub InSecond : (B → B → Type 0) → (before after : Chained A B) → Type 0
-  InSecond moves before after =
-      (before.is_first_done ≡ true)
-      × moves before.second after.second
-      × (after ≡ record before { second = after.second })
+impl Hash for CowStr<'_> {
+    ghost hash = { λ x. specs.hash.text (specs.contents x) };
 
-  abbrev pub Crosses : (A → A → Type 0) → (B → B → Type 0) → (before after : Chained A B) → Type 0
-  Crosses ends begins before after =
-      (before.is_first_done ≡ false)
-      × ends before.first after.first
-      × begins before.second after.second
-      × (after.is_first_done ≡ true)
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_ref().hash(state);
+    }
+}
 
-  abbrev pub ReadsChained : Reading A ℕ → Reading B ℕ → Reading (Chained A B) ℕ
-  ReadsChained first second before old new result after =
-      (InFirst (λ it. first it old new result) before after × (result ≡ Ok 0 → length old ≡ 0))
-      ⊎ ((between : List ℕ) × 0 < length old
-          × (length between ≡ length old)
-          × Crosses (λ it. first it old between (Ok 0)) (λ it. second it between new result) before
-              after)
-      ⊎ InSecond (λ it. second it old new result) before after
+impl<'a> Add<&'a str> for CowStr<'a> {
+    type Output = Self;
 
-  abbrev pub ShowsChained :
-      Giving A Bytes → Giving B Bytes → Giving (Chained A B) Bytes
-  ShowsChained first second before result after =
-      (InFirst (λ it. first it result) before after × ¬ (result ≡ Ok (lent [])))
-      ⊎ Crosses (λ it. first it (Ok (lent []))) (λ it. second it result) before after
-      ⊎ InSecond (λ it. second it result) before after
+    ghost gives = { λ start text result. specs.contents result ≡ specs.contents start ++ text.now };
 
-  abbrev pub ConsumesChained : Consuming A → Consuming B → Consuming (Chained A B)
-  ConsumesChained first second before count after =
-      InFirst (λ it. first it count) before after ⊎ InSecond (λ it. second it count) before after
+    #[inline]
+    #[partial]
+    #[never_panics]
+    fn add(mut self, text: &'a str) -> Self {
+        self += text;
+        self
+    }
+}
 
--- ---- Iterators
+impl<'a> AddAssign<&'a str> for CowStr<'a> {
+    ghost gives = { λ start text after. specs.contents after ≡ specs.contents start ++ text.now };
 
--- Reads that were interrupted give nothing.
-abbrev pub YieldsByte :
-    {R : Type 0} → Reading R ℕ → (before : R) → Option (Answer ℕ) → (after : R) → Type 0
-YieldsByte reads before (some (Ok byte)) after = Received reads before [ byte ] after
-YieldsByte {R} reads before (some (Err error)) after =
-    (middle : R) × Received reads before [] middle
-    × Tries reads middle (Err error) after
-    × IsFailure error
-YieldsByte {R} reads before none after =
-    (middle : R) × Received reads before [] middle × Tries reads middle (Ok 0) after
+    #[partial]
+    #[never_panics]
+    fn add_assign(&mut self, text: &'a str) {
+        if self.is_empty() {
+            *self = Cow::Borrowed(text);
+        } else if !text.is_empty() {
+            self.to_mut().push_str(text);
+        }
+    }
+}
 
-abbrev pub ends_in : (byte : ℕ) → List ℕ → Bool
-ends_in _ [] = false
-ends_in byte (first ∷ rest) = eqb (get_or (first ∷ rest) (length rest) 0) byte
+impl<'a> Extend<CowStr<'a>> for String {
+    ghost extend_one_gives = { λ before item after. after ≡ before ++ specs.contents item };
 
-abbrev pub without_end : (byte : ℕ) → List ℕ → List ℕ
-without_end byte bytes = cond (ends_in byte bytes) (take (length bytes - 1) bytes) bytes
+    #[partial]
+    #[never_panics]
+    fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator<Item = CowStr<'a>> + Drop,
+        I::IntoIter: Drop,
+    {
+        for item in items {
+            self.push_str(item.as_ref());
+        }
+    }
 
-abbrev pub without_line_break : List ℕ → List ℕ
-without_line_break line = cond (ends_in 10 line) (without_end 13 (without_end 10 line)) line
+    #[inline]
+    fn extend_one(collection: &mut String, item: CowStr<'a>) {
+        collection.push_str(item.as_ref());
+    }
+}
 
-abbrev pub YieldsPart : {R : Type 0} (appends : Reading R ℕ) (trim : List ℕ → List ℕ) (before : R)
-    → Option (Answer (List ℕ))
-    → (after : R) → Type 0
-YieldsPart appends trim before (some (Ok part)) after =
-    (whole : List ℕ) × (count : ℕ) × 0 < count
-    × appends before [] whole (Ok count) after
-    × (part ≡ trim whole)
-YieldsPart appends _ before (some (Err error)) after =
-    (whole : List ℕ) × appends before [] whole (Err error) after
-YieldsPart appends _ before none after = (whole : List ℕ) × appends before [] whole (Ok 0) after
+impl<'a> FromIterator<CowStr<'a>> for String {
+    ghost start_gives = { λ it. it ≡ Some [] };
+    ghost collect_one_gives = { λ before item. specs.str.Appends before (specs.contents item) };
 
-pub record Splitting (R : Type 0) : Type 0 where
-  pub inner : R
-  pub delimiter : ℕ
+    #[partial]
+    #[never_panics]
+    fn from_iter<I>(items: I) -> String
+    where
+        I: IntoIterator<Item = CowStr<'a>> + Drop,
+        I::IntoIter: Drop,
+    {
+        let mut collected = String::new();
+        collected.extend(items);
+        collected
+    }
+
+    #[inline]
+    fn start_collecting() -> Option<String> {
+        Some(String::new())
+    }
+
+    #[inline]
+    fn collect_one(collected: &mut String, item: CowStr<'a>, _more: usize) -> bool {
+        collected.push_str(item.as_ref());
+        true
+    }
+}
+
+macro_rules! collected_from {
+    ($($Item:ty),*) => {$(
+        impl<'a> FromIterator<$Item> for CowStr<'_> {
+            #[partial]
+            fn from_iter<I>(items: I) -> Self
+            where
+                I: IntoIterator<Item = $Item> + Drop,
+                I::IntoIter: Drop,
+            {
+                CowStr::from(String::from_iter(items))
+            }
+        }
+    )*};
+}
+
+collected_from!(char, &'a str, String);
+
+// ---- Slices
+
+impl<T: Clone> CowSlice<'_, T> {
+    pub fn as_ref(&self) -> &[T]
+        ensures { result.now ≡ specs.contents self.now }
+    {
+        match self {
+            Cow::Borrowed(elements) => *elements,
+            Cow::Owned(elements) => elements.as_slice(),
+        }
+    }
+}
+
+impl<T: Clone> AsSlice<T> for CowSlice<'_, T> {
+    ghost as_ref_gives = { λ it items. items ≡ specs.contents it };
+
+    fn as_ref(&self) -> &[T] {
+        self.as_ref()
+    }
+}
+
+impl<T: Clone> DerefSlice for CowSlice<'_, T> {
+    type Elem = T;
+
+    ghost has_elements = { λ it elements. elements ≡ specs.contents it };
+
+    fn deref(&self) -> &[T] {
+        self.as_ref()
+    }
+}
+
+impl<'a, T: Clone> From<&'a [T]> for CowSlice<'a, T> {
+    ghost from_gives = { λ elements cow. specs.contents cow ≡ elements.now };
+
+    fn from(elements: &'a [T]) -> Self {
+        Cow::Borrowed(elements)
+    }
+}
+
+impl<'a, T: Clone> From<&'a Vec<T>> for CowSlice<'a, T> {
+    ghost from_gives = { λ elements cow. specs.contents cow ≡ elements.now };
+
+    fn from(elements: &'a Vec<T>) -> Self {
+        Cow::Borrowed(elements.as_slice())
+    }
+}
+
+impl<T: Clone> From<Vec<T>> for CowSlice<'_, T> {
+    ghost from_gives = { λ elements cow. specs.contents cow ≡ elements };
+
+    fn from(elements: Vec<T>) -> Self {
+        Cow::Owned(elements)
+    }
+}
+
+impl<'a, T: Clone, const N: usize> From<&'a [T; N]> for CowSlice<'a, T> {
+    ghost from_gives = { λ array cow. specs.contents cow ≡ array.now };
+
+    fn from(array: &'a [T; N]) -> Self {
+        Cow::Borrowed(array.as_slice())
+    }
+}
+
+impl<T: Clone> FromIterator<T> for CowSlice<'_, T> {
+    #[partial]
+    fn from_iter<I>(items: I) -> Self
+    where
+        I: IntoIterator<Item = T> + Drop,
+        I::IntoIter: Drop,
+    {
+        Cow::Owned(Vec::from_iter(items))
+    }
+}
+
+impl<'a, T: Clone> From<CowSlice<'a, T>> for BoxSlice<T> {
+    fn from(elements: CowSlice<'a, T>) -> BoxSlice<T> {
+        elements.into_owned().into_boxed_slice()
+    }
+}
+
+impl<'a, T: Clone> From<CowSlice<'a, T>> for Vec<T> {
+    ghost from_gives = {
+        λ cow elements. specs.clone.or_itself (specs.clone.AreClones T-Clone.is_clone) (specs.contents cow) elements
+    };
+
+    fn from(elements: CowSlice<'a, T>) -> Vec<T> {
+        elements.into_owned()
+    }
+}
+
+impl<T: Clone + PartialEq> PartialEq for CowSlice<'_, T> {
+    ghost eq = { λ x y. specs.cmp.list_eq T-PartialEq.eq (specs.contents x) (specs.contents y) };
+
+    fn eq(&self, other: &Self) -> bool {
+        self.as_ref() == other.as_ref()
+    }
+}
+
+impl<T: Clone + Eq> Eq for CowSlice<'_, T> {}
+
+impl<T: Clone + PartialOrd> PartialOrd for CowSlice<'_, T> {
+    ghost partial_cmp = {
+        λ x y. specs.cmp.list_partial_cmp T-PartialOrd.partial_cmp (specs.contents x) (specs.contents y)
+    };
+
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        self.as_ref().partial_cmp(&other.as_ref())
+    }
+}
+
+impl<T: Clone + Ord> Ord for CowSlice<'_, T> {
+    ghost cmp = { λ x y. specs.cmp.list_cmp T-Ord.cmp (specs.contents x) (specs.contents y) };
+
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_ref().cmp(&other.as_ref())
+    }
+}
+
+impl<T: Clone + Hash> Hash for CowSlice<'_, T> {
+    ghost hash = { λ x. specs.hash.slice T-Hash.is_byte T-Hash.hash (specs.contents x) };
+
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_ref().hash(state);
+    }
+}
+
+core::lang::rust::loose_like!([+ Clone] CowSlice<'_, T>, |it| &it.as_ref());

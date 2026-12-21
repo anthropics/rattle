@@ -1,29 +1,18 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- That two applications into a unit type are equal says nothing of their arguments.
+-- the A t ⇒ A has the premise that A is a type (docs/kernel/core.md, the ascription rule: Γ ⊢ A
+-- type, Γ ⊢ t ⇐ A). K Bool K is not: K's second argument must be a Bool and K is a function. K
+-- ignores that argument, so K Bool K EVALUATES to Bool and true checks against it; only typing
+-- the ascribed type itself sees the junk.
+-- Twin: accept/core/AscriptionAtAnIllTypedTypeTwin.core.antt.
 
-U : Type 0
-U = {}
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-axiom A : Type 0
+K : (A : Type 0) → Bool → Type 0
+K = λ A b. A
 
-axiom a : A
-
-axiom b : A
-
-ka : A
-ka = a
-
-kb : A
-kb = b
-
-axiom g : A → U
-
-axiom f : A → A → A → A → A → A → A → A → A → A → A → A
-
-ka2 : A
-ka2 = a
-
-t : (P : U → Type 0) (Q : A → Type 0) → P (g (f a a a a a a a a a a ka)) → Q (f a a a a a a a a a a ka) → P (g (f a a a a a a a a a a kb)) × Q (f a a a a a a a a a a kb)
-t = λ P Q x y. record {0 = x; 1 = y}
+bad : Bool
+bad = the (K Bool K) true

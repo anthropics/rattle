@@ -1,192 +1,177 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Showing a call's constraints, however deeply its impls nest.
---
--- The rules are constructors, so antt takes their constraint from the expected type. A function would have
--- it as an implicit argument, which antt writes out, and it grows with the witness.
-mod Evidence {𝓁} where
+-- Using and showing what a bound says of an associated type that takes types. The equations are `refl`.
+mod Families {𝓁} where
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Contracts {𝓁} use method_in
-from RattleChecker.Generics.GenericImpls {𝓁} use AreSame, HasHeight, Implementation, by_generic_impl
-from RattleChecker.Generics.GenericRules {𝓁} use IsGeneric
+from RattleChecker.Contracts {𝓁} use CalleeMeaning, bounds_under, fixed_callee
+from RattleChecker.Generics.GenericRules {𝓁} use
+    IsGeneric, as_method, at_picked, generic_in, nth_met, shown_generically
+from RattleChecker.Meaning {𝓁} use fixing
 from RattleContracts.Forms.Facts use by_fact
-from RattleContracts.Proofs.Parts {𝓁} use within_depth
-from RattleDenotation.Expressions use method_of
+from RattleDescriptions.Callable {𝓁} use AllOutlive, Callable, Regions
 from RattleDescriptions.Calls use Floor
 from RattleDescriptions.Function {𝓁} use
-    Constraint, FunctionContract, callee_at, method_is, part_is, relaxed
-from RattleDescriptions.Mode {𝓁} use IsBelow, Relaxation, relax
-from RattleLanguage.Types use part_of
+    Constraint, bound_at, lasts_the_call, method_is, other_bound, relaxed
+from RattleDescriptions.Generics.Family {𝓁} use FamilyMethod, IsGiven, WhenGiven, family_method
+from RattleDescriptions.Generics.GenericMethod {𝓁} use GenericMethod
+from RattleDescriptions.Generics.Picked {𝓁} use Picked, in_mir, stand_ins
+from RattleDescriptions.Mode {𝓁} use IsBelow, throughout
+from RattleLanguage.Types use Concrete, Declarations
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Statements.Known use known_part, known_parts
-from RattleStatements.Goal {𝓁} use IsMet, MayRoam
-from RattleStatements.Proofs.Calls {𝓁} use met_above
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations
+from RattleSep.Statements.Symbolic use CallTarget
+from RattleSpecs.Forms.Facts use fact_bound
+from RattleSpecs.Tables use PartIs
+from RattleStatements.Goal {𝓁} use IsMet
+from RattleStatements.Proofs.Calls {𝓁} use all_met_above, met_above
 from RattleStatements.Proofs.Floors {𝓁} use same_floor
-from RattleStatements.Use {𝓁} use calls_function, calls_partially
+from RattleTypes.Lifetime use meet_left, ⊑_meet, ⊑_refl
+from RattleTyping.Entry {𝓁} use Premises, Subject, own_bound
 from RattleTyping.Givens {𝓁} use
-    Calls, Givens, IsWantedTotal, Shown, and_constraints, constraint_at, floor_at, instance_at,
-    known_items, met_at, no_constraints
-from RattleTyping.Relaxed {𝓁} use
-    ShownAs, as_stated, during_in, floor_as_stated, from_stated, relaxed_method, relaxed_partially,
-    unrelaxed
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+    AnySize, Givens, IsWantedTotal, Shown, a_method_of, constraint_at, floor_at, instance_at
+from RattleTyping.Relaxed {𝓁} use all_met_inside
+from std.Bool use false, true
+from std.List use List, [], map, ◌∷◌
+from std.Path use refl, subst, sym, ◌≡◌
 
--- The outermost comes first.
-abbrev pub relaxations_of : Constraint → List Relaxation
-relaxations_of (relaxed how c) = how ∷ relaxations_of c
-relaxations_of _ = []
-
-abbrev pub relaxed_by : List Relaxation → Constraint → Constraint
-relaxed_by [] c = c
-relaxed_by (how ∷ rest) c = relaxed how (relaxed_by rest c)
-
--- How a nested impl's bounds are relaxed.
-pub data Relaxing : Type (𝓁 + 2) where
-  -- As the call's constraint at this position is.
-  as_asked : ℕ → Relaxing
-  -- And then as this function's constraint is.
-  and_as_asked : Relaxing → (f : FunctionContract) → f.Generics → ℕ → Relaxing
+for_less_time : {shorter : Lifetime} (floor : Floor)
+    → shorter ⊑ floor.during
+    → IsBelow floor (record floor { during = shorter })
+for_less_time floor within =
+    let same = same_floor floor in
+    record {
+      measure = same.measure;
+      generic = same.generic;
+      during = within;
+      alive = same.alive;
+      depth = same.depth;
+    }
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- How the caller reaches an impl's method.
-  pub data MethodUse (G : Givens) (f : FunctionContract) : Type (𝓁 + 3) where
-    a_lower_method : Calls G (calls_function f) → MethodUse G f
-    a_partial_method : (IsWantedTotal G → ⊥) → Calls G (calls_partially f) → MethodUse G f
+  -- ---- Parts
 
-  abbrev pub IsKnownPart : Givens → Constraint → Type 0
-  IsKnownPart G (part_is w index part) =
-      let known = known_items G in
-      AreSame (part_of (known_part known) known.depth w index) (some part)
-  IsKnownPart G (relaxed _ c) = IsKnownPart G c
-  IsKnownPart _ _ = ⊥
+  pub own_fact : {subject : Subject} (p : Premises subject) (position : ℕ)
+      → (bound_at p.basics.markers p.budget.wanted.is_total p.budget.witnesses
+          (constraint_at (instance_at subject.contract p.generics).constraints position)).Fact
+  own_fact p position = (own_bound p position refl).satisfied.fact
 
-  pub part_is_met : (G : Givens) (floor : Floor) (c : Constraint)
-      → IsKnownPart G c
-      → IsMet G.basics G.budget.wanted.is_total floor c
-  part_is_met G _ (part_is w index part) same = record {
-    satisfied =
-        by_fact (within_depth w index (known_parts (known_items G) w index part (same refl)));
-  }
-  part_is_met G floor (relaxed how c) has = record {
-    satisfied = (part_is_met G (relax how floor) c has).satisfied;
-  }
-  part_is_met _ _ _ never = absurd never
+  pub part_is_also : (w : Concrete) (index : ℕ) {one other : Concrete}
+      → one ≡ other
+      → PartIs w index one
+      → PartIs w index other
+  part_is_also w index = subst (PartIs w index)
 
-  -- Bounds that were shown outside a `for<'a>`, for use inside it.
-  pub record Kept (G : Givens) : Type (𝓁 + 3) where
-    pub during : Lifetime
-    pub constraints : List Constraint
-    pub shown : Shown G during constraints
+  abbrev pub has_that_fact : {G : Givens} {α : Lifetime} {fact : Type 0}
+      → fact
+      → Shown G α [ other_bound (fact_bound fact) ]
+  has_that_fact h = record { height = 0; met = (record { satisfied = by_fact h }, tt) }
 
-  abbrev pub keep_shown :
-      {G : Givens} {α : Lifetime} {all : List Constraint} → Shown G α all → Kept G
-  keep_shown {α = α} {all} shown = record { during = α; constraints = all; shown = shown }
+  -- ---- Methods
 
-  mod _ (G : Givens) (α : Lifetime) (c : Constraint) (kept : Kept G) (i : ℕ) where
-    abbrev pub EndsInTime : Type 0
-    EndsInTime =
-        during_in c (floor_at G α 0).during
-        ⊑ during_in (constraint_at kept.constraints i) (floor_at G kept.during 0).during
+  abbrev pub callable_of_family : {trait index : ℕ} {at : Declarations → Picked → FamilyMethod}
+      → IsGiven trait index at
+      → Picked
+      → Callable
+  callable_of_family {at} _ picked = (at S.declarations picked).callable
 
-    pub kept_is_met : unrelaxed (constraint_at kept.constraints i) ≡ unrelaxed c
-        → EndsInTime
-        → IsMet G.basics G.budget.wanted.is_total (floor_at G α kept.shown.height) c
-    kept_is_met same ends =
-        let is_total = G.budget.wanted.is_total in
-        let own = constraint_at kept.constraints i in
-        let long = floor_at G kept.during kept.shown.height in
-        let short = floor_at G α kept.shown.height in
-        let rest = same_floor long in
-        let below : IsBelow (floor_as_stated own long) (floor_as_stated c short) = record {
-          measure = rest.measure;
-          generic = rest.generic;
-          during = ends;
-          alive = rest.alive;
-          depth = rest.depth;
-        } in
-        let met = met_at G.basics is_total long kept.constraints kept.shown.met i in
-        from_stated G.basics is_total c (unrelaxed own) short same (
-          met_above G.basics is_total (unrelaxed own) below
-            (as_stated G.basics is_total own long met))
+  -- For a caller that never claims to end.
+  pub method_of_family :
+      {G : Givens} {α : Lifetime} {trait index : ℕ} {at : Declarations → Picked → FamilyMethod}
+      (law : IsGiven trait index at) (picked : Picked)
+      → let it = at S.declarations picked in
+        (IsWantedTotal G → ⊥)
+        → (at S.declarations (stand_ins (in_mir picked))).witness ≡ it.witness
+        → Shown G α (family_method S.declarations law ∷ it.given)
+        → Shown G α [ method_is it.witness trait index it.callable ]
+  method_of_family {G} {α} {trait} {index} {at} law picked never erases shown =
+      let it = at S.declarations picked in
+      let is_total = G.budget.wanted.is_total in
+      let floor = floor_at G α shown.height in
+      let Met = IsMet G.basics is_total floor in
+      let generic = generic_in (family_method S.declarations law) in
+      let met =
+        elim law.is_given
+          as (λ b. b ≡ law.is_given → Met (method_is it.witness trait index it.callable)) [
+            | true ↦ λ e.
+                subst Met
+                  (subst (WhenGiven trait index at law.position) (sym e) law.holds S.declarations
+                    picked)
+                  (nth_met G.basics is_total floor it.given shown.met.1 law.position)
+            | false ↦ λ e.
+                subst (λ w. Met (method_is w trait index it.callable)) erases
+                  (as_method is_total floor (record {
+                    rows = λ i.
+                        at_picked generic.0 generic.1 generic.2 picked tt it.given refl e shown
+                          i.0.is_total i.0.may i.1 i.2 λ wanted. never (i.3 wanted);
+                  }))
+          ] in
+      record { height = shown.height; met = (met refl, tt) }
 
-  pub data Evidence (G : Givens) (α : Lifetime) (c : Constraint) : Type (𝓁 + 3) where
-    from_rule : Shown G α [ c ] → Evidence G α c
-    from_part : IsKnownPart G c → Evidence G α c
-    from_method : (f : FunctionContract) (g : f.Generics)
-        → MethodUse G f
-        → AreSame
-            (method_is (method_in c).0 (method_in c).1 (method_in c).2 (instance_at f g).callable)
-            (unrelaxed c)
-        → AreSame
-            (method_of
-              (known_part (known_items G))
-              (method_in c).0
-              (method_in c).1
-              (method_in c).2
-              [])
-            (some (callee_at f S.declarations g))
-        → MayRoam f
-        → ShownAs G α (instance_at f g).constraints c
-        → Evidence G α c
-    from_generic_method : {height : ℕ}
-        → IsGeneric c
-        → (method : Implementation G α c) → HasHeight G α c method height
-        → Evidence G α c
-    from_kept : (kept : Kept G) (i : ℕ)
-        → AreSame (unrelaxed (constraint_at kept.constraints i)) (unrelaxed c)
-        → EndsInTime G α c kept i
-        → Evidence G α c
+  -- The same throughout β, which ends before the function's own bounds do.
+  pub family_throughout :
+      {G : Givens} {α β : Lifetime} {trait index : ℕ} {at : Declarations → Picked → FamilyMethod}
+      (law : IsGiven trait index at) (picked : Picked)
+      → let it = at S.declarations picked in
+        (IsWantedTotal G → ⊥)
+        → (at S.declarations (stand_ins (in_mir picked))).witness ≡ it.witness
+        → β ⊑ G.budget.witnesses.during
+        → Shown G α (map (relaxed (throughout β)) (family_method S.declarations law ∷ it.given))
+        → Shown G α [ relaxed (throughout β) (method_is it.witness trait index it.callable) ]
+  family_throughout {G} {α} {β} {at} law picked never erases within shown =
+      let is_total = G.budget.wanted.is_total in
+      let all = family_method S.declarations law ∷ (at S.declarations picked).given in
+      let whole = λ (height : ℕ). record (floor_at G α height) { during = β } in
+      let shorter : IsBelow (whole shown.height) (floor_at G β shown.height) =
+        for_less_time (whole shown.height) (meet_left β G.budget.witnesses.during) in
+      let inside = method_of_family {G = G} {α = β} law picked never erases (record {
+        height = shown.height;
+        met = all_met_above G.basics is_total all shorter (
+            all_met_inside G.basics is_total (relaxed (throughout β) (lasts_the_call [])) all
+              (floor_at G α shown.height) shown.met);
+      }) in
+      let longer : IsBelow (floor_at G β inside.height) (whole inside.height) =
+        for_less_time (floor_at G β inside.height) (⊑_meet ⊑_refl within) in
+      record {
+        height = inside.height;
+        met = (record { satisfied = (met_above G.basics is_total _ longer inside.met.0).satisfied },
+            tt);
+      }
 
-  abbrev pub by_evidence :
-      {G : Givens} {α : Lifetime} {c : Constraint} → Evidence G α c → Shown G α [ c ]
-  by_evidence (from_rule shown) = shown
-  by_evidence {G} {c = c} (from_part has) = record { height = 0; met = (part_is_met G _ c has, tt) }
-  by_evidence {G} {α} {c} (from_method f g (a_lower_method used) same found roams bounds) =
-      relaxed_method {G = G} {α = α} {c = c} f g (same refl) (found refl) used roams bounds
-  by_evidence {G} {α} {c} (from_method f g (a_partial_method never used) same found roams bounds) =
-      relaxed_partially {G = G} {α = α} {c = c} f g never (same refl) (found refl) used roams bounds
-  by_evidence {G} {α} {c} (from_generic_method {height} is_generic method has_height) =
-      by_generic_impl {G = G} {α = α} {c = c} {height = height} is_generic method has_height
-  by_evidence {G} {α} {c} (from_kept kept i same ends) =
-      record { height = kept.shown.height; met = (kept_is_met G α c kept i (same refl) ends, tt) }
+  abbrev pub family_callee :
+      ⦃B : HasBuiltins⦄ (G : Givens) {trait index : ℕ} {at : Declarations → Picked → FamilyMethod}
+      (law : IsGiven trait index at) (picked : Regions → Picked)
+      → let it = λ (κ : Regions). at S.declarations (picked κ) in
+        (ghost : (κ : Regions) → (it κ).callable.Ghost) (positions : List ℕ)
+        (own : List (ℕ × Lifetime)) (witness_bounds : List (ℕ × ℕ))
+        → ((κ : Regions) (α : Lifetime)
+            → ((i : ℕ) → α ⊑ κ i)
+            → AllOutlive (bounds_under (fixing own κ) witness_bounds)
+            → Shown G α [ method_is (it κ).witness trait index (it κ).callable ])
+        → CalleeMeaning G
+  family_callee G {trait} {index} {at} _ picked ghost positions own witness_bounds shown =
+      let it = λ (κ : Regions). at S.declarations (picked κ) in
+      fixed_callee G own (λ κ. CallTarget.a_method (it κ).witness trait index [])
+        (λ κ. (it κ).callable) AnySize ghost positions witness_bounds
+        λ κ α lasts outlive. a_method_of (it κ).callable (shown κ α lasts outlive)
 
-  abbrev pub ForEach : Givens → Lifetime → List Constraint → Type (𝓁 + 3)
-  ForEach _ _ [] = Unit {𝓁 + 3}
-  ForEach G α (c ∷ rest) = Evidence G α c × ForEach G α rest
+  pub never_needed : (it : GenericMethod) → true ≡ it.is_given → false ≡ it.is_given → ⊥
+  never_needed _ is_given is_needed = cc only (is_given, is_needed)
 
-  abbrev pub each_shown :
-      {G : Givens} {α : Lifetime} {all : List Constraint} → ForEach G α all → Shown G α all
-  each_shown {all = []} _ = no_constraints
-  each_shown {G} {α} {all = c ∷ rest} each =
-      and_constraints (by_evidence {G = G} {α = α} {c = c} each.0)
-        (each_shown {G = G} {α = α} {all = rest} each.1)
-
-  abbrev pub relaxations : List Constraint → Relaxing → List Relaxation
-  relaxations all (as_asked i) = relaxations_of (constraint_at all i)
-  relaxations all (and_as_asked outer f g i) =
-      relaxations all outer ++ relaxations_of (constraint_at (instance_at f g).constraints i)
-
-  abbrev pub nested_bounds :
-      List Constraint → Relaxing → (f : FunctionContract) → f.Generics → List Constraint
-  nested_bounds all how f g = map (relaxed_by (relaxations all how)) (instance_at f g).constraints
-
-  -- Each impl's bounds are shown once, for all that follow.
-  pub data ForAllOf (G : Givens) (α : Lifetime) (all : List Constraint) : Type (𝓁 + 3) where
-    for_each : ForEach G α all → ForAllOf G α all
-    after_bounds : (how : Relaxing) (f : FunctionContract) (g : f.Generics)
-        → ForEach G α (nested_bounds all how f g)
-        → (Shown G α (nested_bounds all how f g) → ForAllOf G α all)
-        → ForAllOf G α all
-
-  abbrev pub all_shown :
-      {G : Givens} {α : Lifetime} {all : List Constraint} → ForAllOf G α all → Shown G α all
-  all_shown {G} {α} {all} (for_each each) = each_shown {G = G} {α = α} {all = all} each
-  all_shown {G} {α} {all} (after_bounds how f g each rest) =
-      all_shown {G = G} {α = α} {all = all}
-        (rest (each_shown {G = G} {α = α} {all = nested_bounds all how f g} each))
+  -- An impl has nothing to show of a method that is given.
+  abbrev pub method_is_given : {G : Givens} {α : Lifetime} {c : Constraint}
+      → IsGeneric c
+      → true ≡ (generic_in c).0.is_given
+      → Shown G α [ c ]
+  method_is_given {G} {α} {c} is_generic is_given =
+      shown_generically {G = G} {α = α} {c = c} is_generic (record {
+        satisfied = record {
+          fact = record {
+            lower = λ is_needed. absurd (never_needed (generic_in c).0 is_given is_needed);
+          };
+          each = λ call. absurd (never_needed (generic_in c).0 is_given call.1.is_needed);
+          unpins = λ i. absurd i;
+        };
+      })

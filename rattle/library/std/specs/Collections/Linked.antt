@@ -1,96 +1,76 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a contract sees of a linked list's nodes.
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌
-from RattleLanguage.Value use Pointer, no_provenance
-from RattleOwnership.References use MutValue
-from native.List use drop, get_elem?, length, take
-from std.List use List, map, ◌++◌, ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
-pub mod Owning
+-- `Blocks` owns a value in a block for each entry of its model, which pairs an address with the value's.
+from Rattle.alloc.specs.Heap use allocation
+from Rattle.core.specs.Unsafe.Memory use value_at
+from Rattle.std.specs.Collections.Linked use Entry, Node, entry
+use Rattle.std.types as types
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer, ptr
+from RattleOwnership.Builtin use Mut
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Formula use Definition, Formula, fown, fshared, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven
+from RattleOwnership.Formula.Forms use ffalse
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model, left_of, right_of, unlisted
+from RattleOwnership.Name use Name, concrete_of
+from RattleOwnership.References use HasBlock, MutValue, decode_mut, pointer_from
+from RattleOwnership.Values use IsPlace, field_pointer
+from std.List use List, [], map, ◌∷◌
+from std.Option use none
 
--- ---- Blocks
+abbrev pub address_in : Model → Pointer
+address_in m = pointer_from (left_of m)
 
-pub record Entry (A : Type 0) : Type 0 where
-  pub address : Pointer
-  pub value : A
+abbrev pub read_entry : {A : Type 0} → (Model → A) → Model → Entry A
+read_entry read m = entry (address_in m) (read (right_of m))
 
-mod _ {A : Type 0} where
-  abbrev pub entry : Pointer → A → Entry A
-  entry address value = record { address = address; value = value }
+abbrev pub decode : {A : Type 0} → (Ends → Model → A) → Ends → Model → List (Entry A)
+decode inner π m = map (read_entry (inner π)) (unlisted m)
 
-  abbrev pub IsAt : List (Entry A) → (index : ℕ) → Pointer → Type 0
-  IsAt entries index address =
-      index < length entries
-      × ((it : Entry A) → get_elem? entries index ≡ some it → it.address ≡ address)
+abbrev pub decode_lent : {L A : Type 0} → (Ends → Model → L) → (Ends → Model → A)
+    → Ends → Model → Node L (MutValue A)
+decode_lent links value π m = record { links = links π (left_of m); value = decode_mut value π (right_of m) }
 
-  abbrev pub Has : List (Entry A) → (index : ℕ) → Pointer → A → Type 0
-  Has entries index address value = get_elem? entries index ≡ some (entry address value)
+abbrev pub feach {𝓁} : (Model → Formula {𝓁}) → List Model → Formula {𝓁}
+feach _ [] = ftrue
+feach P (m ∷ rest) = P m ⋆ feach P rest
 
-  abbrev pub without : List A → (index : ℕ) → List A
-  without list index = take index list ++ drop (suc index) list
+mod _ {𝓁} ⦃D : Declarations⦄ where
+  abbrev pub owned_block : Name {𝓁} → Model → Formula {𝓁}
+  owned_block T m =
+      let p = address_in m in
+      fgiven (HasBlock p) (value_at T p (right_of m) ⋆ allocation T p 1)
 
-  abbrev pub with_one : List A → (index : ℕ) → A → List A
-  with_one list index x = take index list ++ (x ∷ drop index list)
+  abbrev pub shared_block : Name {𝓁} → Lifetime → Model → Formula {𝓁}
+  shared_block T κ m =
+      let p = address_in m in
+      fgiven (HasBlock p × IsPlace (concrete_of T) p) (fshared T κ (right_of m) p)
 
--- ---- Nodes
+  abbrev pub definition : Name {𝓁} → Definition {𝓁}
+  definition T = record {
+    owned = λ m _. feach (owned_block T) (unlisted m);
+    lent = λ κ m _. feach (shared_block T κ) (unlisted m);
+    pinned = none;
+  }
 
-pub record Links : Type 0 where
-  pub previous : Pointer
-  pub next : Pointer
+  -- ---- `Lent` has a `&` to each node's links, and a `&mut` to its value.
 
-pub record Node (L A : Type 0) : Type 0 where
-  pub links : L
-  pub value : A
+  abbrev pub lent_node : Lifetime → Concrete → (L T : Name {𝓁}) → Model → Formula {𝓁}
+  lent_node κ c L T m =
+      let p = address_in m in
+      fgiven (HasBlock p × IsPlace c p) (
+        fshared L κ (left_of (right_of m)) (field_pointer c 0 0 p)
+        ⋆ fown (Mut κ T) (right_of (right_of m)) (ptr (field_pointer c 0 1 p)))
 
-mod _ {L A : Type 0} where
-  unfoldable pub links_of : List (Entry (Node L A)) → List (Entry L)
-  links_of nodes = map (λ (it : Entry (Node L A)). entry it.address it.value.links) nodes
+  abbrev pub node_name : (L T : Name {𝓁}) → Name {𝓁}
+  node_name L T = types.collections-linked_list-blocks-Node-name L T
 
-  unfoldable pub values_of : List (Entry (Node L A)) → List A
-  values_of nodes = map (λ (it : Entry (Node L A)). it.value.value) nodes
-
--- Nodes whose values are lent, as they are now and as they end.
-mod _ {L A : Type 0} where
-  abbrev pub seen_by : (MutValue A → A) → Entry (Node L (MutValue A)) → Entry (Node L A)
-  seen_by part it = entry it.address (record { links = it.value.links; value = part it.value.value })
-
-  unfoldable pub olds : List (Entry (Node L (MutValue A))) → List (Entry (Node L A))
-  olds nodes = map (seen_by λ it. it.old) nodes
-
-  unfoldable pub news : List (Entry (Node L (MutValue A))) → List (Entry (Node L A))
-  news nodes = map (seen_by λ it. it.new) nodes
-
-abbrev pub or_null : Option (Entry Links) → Entry Links
-or_null (some it) = it
-or_null none =
-    let null : Pointer = record { address = 0; provenance = no_provenance } in
-    entry null (record { previous = null; next = null })
-
-unfoldable pub node : List (Entry Links) → (index : ℕ) → Entry Links
-node nodes index = or_null (get_elem? nodes index)
-
--- Neighbors point to each other, except for the node at `gap` and the one before it.
-abbrev pub AreLinkedBut : List (Entry Links) → (gap : ℕ) → Type 0
-AreLinkedBut nodes gap =
-    (i j : ℕ) → j ≡ i + 1 → j < length nodes → j ≢ gap
-    → ((node nodes i).value.next ≡ (node nodes j).address)
-      × ((node nodes j).value.previous ≡ (node nodes i).address)
-
--- The first node's `previous` and the last one's `next` may be anything.
-abbrev pub AreLinked : List (Entry Links) → Type 0
-AreLinked nodes = AreLinkedBut nodes 0
-
--- `next` is the node at `start`, and `previous` is the one before `end`, unless there are none.
-abbrev pub AreEnds : List (Entry Links) → Links → (start end : ℕ) → Type 0
-AreEnds nodes ends start end =
-    start < end
-    → (ends.next ≡ (node nodes start).address) × (ends.previous ≡ (node nodes (end - 1)).address)
-
-abbrev pub AreAround : List (Entry Links) → Links → (index : ℕ) → Type 0
-AreAround nodes cut index =
-    (0 < index → cut.previous ≡ (node nodes (index - 1)).address)
-    × (index < length nodes → cut.next ≡ (node nodes index).address)
+  abbrev pub lent_definition : Lifetime → (L T : Name {𝓁}) → Definition {𝓁}
+  lent_definition κ L T = record {
+    owned = λ m _. feach (lent_node κ (concrete_of (node_name L T)) L T) (unlisted m);
+    lent = λ _ _ _. ffalse;
+    pinned = none;
+  }

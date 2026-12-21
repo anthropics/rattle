@@ -1,50 +1,69 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `try_from` gives between integers, and what a cast from a float does.
-
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Numbers.Int use Fits
-from RattleIeee.Convert use to_signed
-from RattleIeee.Float use Float
-from RattleIntegers.Integer use pos, positive_part, ℤ, ◌<ℤ◌, ◌≤ℤ◌
+-- A span of time as a number of nanoseconds. Adapted from the earlier Rattle's core.
+from Prim.Native.Nat use min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.types use
+    time-Duration as Duration, time-floats-TryFromFloatSecsError as SecondsError
+from RattleGenerated.Prelude use Err, Ok, Result
+from Rattle.core.specs.Numbers.F64 use from_bits, zero
+from RattleIeee.Arithmetic use add, div, mul
+from RattleIeee.Compare use le, lt
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use Float, Format, binary64, canonicalize, down, fin, up
+from RattleIntegers.Integer use pos
+from std.Bool use Bool, false, true, ◌&&◌
 from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- ---- One that may fail. The target has so many bits.
+abbrev pub nanos : Duration → ℕ
+nanos it = it.secs * 10 ^ 9 + it.nanos
 
-abbrev pub UnsignedAsUnsigned : (bits value : ℕ) → Option ℕ → Type 0
-UnsignedAsUnsigned bits value (some it) = (it ≡ value) × value < 2 ^ bits
-UnsignedAsUnsigned bits value none = 2 ^ bits ≤ value
+abbrev pub IsIfFits : Option Duration → (length : ℕ) → Type 0
+IsIfFits (some it) length = (nanos it ≡ length) × length < 2 ^ 64 * 10 ^ 9
+IsIfFits none length = 2 ^ 64 * 10 ^ 9 ≤ length
 
-abbrev pub SignedAsUnsigned : (bits : ℕ) (value : ℤ) → Option ℕ → Type 0
-SignedAsUnsigned bits value (some it) = (pos it ≡ value) × it < 2 ^ bits
-SignedAsUnsigned bits value none = value <ℤ pos 0 ⊎ pos (2 ^ bits) ≤ℤ value
+-- ---- From a float of seconds
 
-abbrev pub UnsignedAsSigned : (bits value : ℕ) → Option ℤ → Type 0
-UnsignedAsSigned bits value (some it) = (it ≡ pos value) × value < 2 ^ (bits - 1)
-UnsignedAsSigned bits value none = 2 ^ (bits - 1) ≤ value
+-- n is the whole number nearest to a / b, and the even one if two are.
+abbrev pub IsNearest : (n a b : ℕ) → Type 0
+IsNearest n a b =
+    (2 * (n * b) ≤ 2 * a + b)
+    × (2 * a ≤ 2 * (n * b) + b)
+    × ((2 * (n * b) ≡ 2 * a + b) ⊎ (2 * a ≡ 2 * (n * b) + b) → n % 2 ≡ 0)
 
-abbrev pub SignedAsSigned : (bits : ℕ) (value : ℤ) → Option ℤ → Type 0
-SignedAsSigned bits value (some it) = (it ≡ value) × Fits bits value
-SignedAsSigned bits value none = ¬ Fits bits value
+-- From 0 to below 2 ^ 64
+abbrev pub has_seconds : Float → Bool
+has_seconds secs = le zero secs && lt secs (from_bits 0x43f0000000000000)
 
--- ---- One that can't
+abbrev pub IsOfSize : Float → Duration → Type 0
+IsOfSize (fin _ m e) it = IsNearest (nanos it) (m * up e * 10 ^ 9) (down e)
+IsOfSize _ _ = ⊥
 
-abbrev pub unsigned : ℕ → ℕ
-unsigned value = value
+abbrev pub IsOfSeconds : Float → Duration → Type 0
+IsOfSeconds secs it = (has_seconds secs ≡ true) × IsOfSize secs it
 
-abbrev pub as_signed : ℕ → ℤ
-as_signed value = pos value
+abbrev pub IsIfSeconds : Float → Result Duration SecondsError → Type 0
+IsIfSeconds secs (Ok it) = IsOfSeconds secs it
+IsIfSeconds secs (Err error) = (has_seconds secs ≡ false) × (error.is_negative ≡ lt secs zero)
 
-abbrev pub signed : ℤ → ℤ
-signed value = value
+-- ---- As a float. Each step rounds.
 
--- ---- From a float. These round toward zero and stop at the ends of the range. A NaN gives 0.
+abbrev whole : Format → ℕ → Float
+whole f n = of_int f (pos n)
 
-abbrev pub float_as_unsigned : (bits : ℕ) → Float → ℕ
-float_as_unsigned bits value = positive_part (to_signed bits value)
+abbrev pub in_seconds : Format → Duration → Float
+in_seconds f it = add f (whole f (nanos it / 10 ^ 9)) (div f (whole f (nanos it % 10 ^ 9)) (whole f (10 ^ 9)))
 
-abbrev pub float_as_signed : (bits : ℕ) → Float → ℤ
-float_as_signed bits value = to_signed (bits - 1) value
+abbrev pub in_nanos : Format → Duration → Float
+in_nanos f it = add f (mul f (whole f (nanos it / 10 ^ 9)) (whole f (10 ^ 9))) (whole f (nanos it % 10 ^ 9))
+
+abbrev pub times : Duration → Float → Float
+times it factor = mul binary64 (in_seconds binary64 it) (canonicalize factor)
+
+abbrev pub over : Duration → Float → Float
+over it divisor = div binary64 (in_seconds binary64 it) (canonicalize divisor)
+
+abbrev pub ratio : Format → Duration → Duration → Float
+ratio f it other = div f (in_nanos f it) (in_nanos f other)

@@ -2,75 +2,60 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Arith.FloatArith
-public import X86.Arith.Packed
-public import X86.Syntax.LaneSize
+public import X86.Arith.Crypto.Polynomial
+public import X86.Syntax.Simd
 
-/-! Results of conversions between number formats. -/
+/-! AES, FIPS 197. The state is a 4 by 4 matrix of bytes; each 32-bit lane is a column. -/
 
 @[expose] public section
 namespace X86.Insn
+namespace Aes
+
 variable {n : Nat}
 
-def Conversion.reporting (encoded : Rounding) : Conversion → Rounding
-  | .toByte _ src _ => src.rounding encoded
-  | .float _ _ | .fromInt _ _ _ | .toInt _ _ _ _ | .toSaturated _ _ _ => encoded
+/-- Bytes are polynomials modulo `x ^ 8 + x ^ 4 + x ^ 3 + x + 1`. -/
+def modulus : Byte := 0x1B#8
 
-/-- The wider of source and result fills the vector length. -/
-def Conversion.count (k : Conversion) (bits : Nat) : Nat := bits / max k.source.bits k.target.bits
+def mul (a b : Byte) : Byte := Polynomial.mulReduce modulus a b
 
-def Fraction.control (c : Mxcsr) : Fraction → Mxcsr
-  | .rounded => c
-  | .truncated => { c with mode := .towardZero }
+def inverse (a : Byte) : Byte := Polynomial.inverse modulus a
 
-/-- The source format decides how denormals are read, and the target how they are written. -/
-def convertFloat (src dst : Precision) (c : Mxcsr) (x : Bits n) : FloatResult dst.format.width :=
-  Ieee.convert src.format dst.format
-    { src.control c with flushToZero := (dst.control c).flushToZero } (Bits.zext src.format.width x)
+/-- The rotations and the constant are the affine map of FIPS 197 5.1.1. -/
+def subBytes (x : Bits n) : Bits n :=
+  mapLanes 8 (fun b => xorLeftRotations [0, 1, 2, 3, 4] (inverse b) ^^^ 0x63#8) x
 
-def floatToInt (t : FloatFormat) (c : Mxcsr) (m : Nat) (x : Bits n) : Sign → FloatResult m
-  | .signed => Ieee.toSigned t c m (Bits.zext t.width x)
-  | .unsigned => Ieee.toUnsigned t c m (Bits.zext t.width x)
+def invSubBytes (x : Bits n) : Bits n :=
+  mapLanes 8 (fun b => inverse (xorLeftRotations [1, 3, 6] (b ^^^ 0x63#8))) x
 
-/-- The result for a number out of range. -/
-def Sign.limit (sign : Sign) (m : Nat) : FloatValue → Bits m
-  | .finite false _ | .infinity false => sign.saturate m (Int.ofNat (2 ^ m))
-  | .finite true _ | .infinity true => sign.saturate m (-Int.ofNat (2 ^ m))
-  | .nan _ => 0#m
+/-- Row `r` turns left by `r * step` columns. -/
+def turnRows (step : Nat) (x : Bits 128) : Bits 128 :=
+  Bits.ofLanes 128 8 fun i => x.lane 8 ((i + 4 * (i % 4 * step)) % 16)
 
-def floatToSaturated (t : FloatFormat) (c : Mxcsr) (m : Nat) (x : Bits n) (sign : Sign) :
-    FloatResult m :=
-  let r := floatToInt t c m x sign
-  let limit := sign.limit m (Ieee.unpack t c (Bits.zext t.width x))
-  ⟨if r.raised.contains .invalid then limit else r.value, r.raised⟩
+def shiftRows (x : Bits 128) : Bits 128 := turnRows 1 x
 
-/-- From a lane of `n` bits to one of `m` bits. An integer that overflows is also inexact.
-SDM 2 VCVTSI2SH. -/
-def Conversion.apply (c : Mxcsr) (m : Nat) (x : Bits n) : Conversion → FloatResult m
-  | .float src dst => (convertFloat src.precision dst.precision c x).resize m
-  | .fromInt sign _ dst =>
-    let r := (Ieee.ofInt dst.precision.format c (sign.toInt x)).resize m
-    if r.raised.contains .overflow then { r with raised := .inexact :: r.raised } else r
-  | .toInt fraction src sign _ =>
-    floatToInt src.precision.format (fraction.control (src.precision.control c)) m x sign
-  | .toSaturated src sign _ =>
-    floatToSaturated src.precision.format (Fraction.truncated.control c) m x sign
-  | .toByte fraction src sign =>
-    (floatToSaturated src.format (fraction.control (src.control c)) 8 x sign).resize m
+def invShiftRows (x : Bits 128) : Bits 128 := turnRows 3 x
 
-def toBfloat16 (x : Bits 32) : Bits 16 :=
-  (Ieee.convert Ieee.single Ieee.bfloat16 Mxcsr.flushing x).value
+/-- Multiply by the circulant matrix with the given first row. -/
+def circulant (row : List Byte) (column : Bits 32) : Bits 32 :=
+  xorAll (row.zipIdx.map fun c => mapLanes 8 (mul c.1) (rotateRight (8 * c.2) column))
 
-def toBfloat16Lanes (m : Nat) (x : Bits n) : Bits m :=
-  Bits.ofLanes m 16 fun i => toBfloat16 (x.lane 32 i)
+def mixColumns (x : Bits 128) : Bits 128 := mapLanes 32 (circulant [2#8, 3#8, 1#8, 1#8]) x
 
-/-- Widening a bfloat16 only appends zeros, so even a signaling NaN is kept. -/
-def Format16.toSingle (x : Bits 16) : Format16 → Bits 32
-  | .half => (Ieee.convert Ieee.half Ieee.single Mxcsr.initial x).value
-  | .bfloat16 => x ++ 0#16
+def invMixColumns (x : Bits 128) : Bits 128 := mapLanes 32 (circulant [14#8, 11#8, 13#8, 9#8]) x
 
-def Format16.ofSingle (x : Bits 32) : Format16 → Bits 16
-  | .half => (convertFloat .single .half Mxcsr.flushing x).value
-  | .bfloat16 => toBfloat16 x
+/-- The upper word substituted, and above it that word rotated, xor the round constant. -/
+def keyWords (roundConstant : Byte) (x : Bits 64) : Bits 64 :=
+  let word := subBytes (x.lane 32 1)
+  (rotateRight 8 word ^^^ Bits.zext 32 roundConstant) ++ word
+
+end Aes
+
+open Aes in
+/-- A round before its key is added. Decryption is the equivalent inverse cipher, FIPS 197 5.3.5. -/
+def AesRound.apply (state : Bits 128) : AesRound → Bits 128
+  | .aesenc => mixColumns (shiftRows (subBytes state))
+  | .aesenclast => shiftRows (subBytes state)
+  | .aesdec => invMixColumns (invShiftRows (invSubBytes state))
+  | .aesdeclast => invShiftRows (invSubBytes state)
 
 end X86.Insn

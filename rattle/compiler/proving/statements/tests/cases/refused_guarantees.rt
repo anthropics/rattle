@@ -1,790 +1,876 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sections as in `refused.rt`, about marks, `main` and a function's `spec`.
+//! Sections as in `refused.rt`, about what a name in a clause means.
 
-// ---- An assumed row would claim to do nothing: ForeignRows
+// ---- A ghost parameter would hide the result: AmbiguousName
 
-unsafe extern "C" {
-    pub unsafe fn flush()
-        spec rows { λ _ _. Unit };
-}
-
-// ---- A function offers one sort of rule: MixedTriples
-
-pub fn f()
-    spec {
-        λ run. partial (λ _. any_effects) (λ _. ⊤) run (λ _ _. ⊤)
-          × total_triple (λ _ _. panics_only_if ⊥) (λ _ _. ⊤) run (λ _ _ _ _. ⊤)
-    }
-{
-}
-
-// ---- The account comes before the parameters: MisplacedBinder
-
-pub fn f(n: u8)
-    spec { λ run. total_triple (λ _ _ _. panics_only_if ⊥) (λ _ n _. ⊤) run λ _ _ _ _ _. ⊤ }
-{
-}
-
-// ---- It does in the panic condition too: accepted
-
-pub fn f(a: u8, b: u8)
-    spec {
-        λ run. total_triple (λ _ _ a b. panics_only_if (Lift (a < b))) (λ _ _ a b. b < 9) run
-          λ _ _ _ _ _ _. ⊤
-    }
-{
-}
-
-// ---- A release's debt skips the call: MisplacedBinder
-
-pub fn f(a: u8, b: u8)
-    spec { λ run. releasing (λ _ _ _. no_effects) (λ a b. a) run }
-{
-}
-
-// ---- A trait's method can't bind the account: MisplacedSpec
-
-pub trait Run {
-    fn run(&self)
-        spec { λ run. total_triple (λ _ _ _. panics_only_if ⊥) (λ _ _ _. ⊤) run λ _ _ _ _ _. ⊤ };
-}
-
-// ---- Each impl says whether a method is total: GuaranteeOnTrait
-
-pub trait Run {
-    #[total]
-    fn run(&self);
-}
-
-// ---- A mark on an impl wouldn't reach its methods: Attribute
-
-pub struct Spinner;
-
-#[total]
-impl Spinner {
-    pub fn spin() {
-        loop {}
-    }
-}
-
-// ---- A mark on a module wouldn't reach its functions: Attribute
-
-#[total]
-pub mod inner {
-    pub fn spin() {
-        loop {}
-    }
-}
-
-// ---- Two conditions would both have to hold: GuaranteeTwice
-
-pub fn spin(x: u8)
-    total_if { x ≡ 0 }
-    total_if { x ≡ 1 }
-{
-    loop {}
-}
-
-// ---- The condition would override the mark: GuaranteeTwice
-
-#[total]
-pub fn spin()
-    total_if { 1 ≤ 0 }
-{
-    loop {}
-}
-
-// ---- The condition would allow what the mark forbids: GuaranteeTwice
-
-#[never_panics]
-pub fn fail()
-    panics_only_if { 0 ≤ 1 }
-{
-    abort()
-}
-
-// ---- Each impl has its own guarantee about panics: GuaranteeOnTrait
-
-pub trait Calm {
-    #[never_panics]
-    fn run(&self);
-}
-
-// ---- A pointer that may panic isn't taken for one that can't: allows
-
-pub fn apply(step: fn(u8) -> u8)
-    requires { let never : step-fn.allows step 0 panic → ⊥ = λ cause. cause in ⊤ }
-{
-}
-
-// ---- Nothing would prove a precondition of main: ClauseOnMain
-
-fn main() -> u8
-    requires { 1 ≤ 0 }
-{
-    1
-}
-
-// ---- The program's claim is about no particular call: has no field `lock_limit`
-
-fn main() -> u8
-    ensures { 0 < this-call.lock_limit → result ≡ 0 }
-{
-    1
-}
-
-// ---- Nor is its claim about IO: has no field `lock_limit`
-
-fn main() -> u8
-    always io { 0 < this-call.lock_limit → io.log ≡ io.log }
-{
-    1
-}
-
-// ---- Nor is it about a particular run: has no field `ends`
-
-fn main() -> u8
-    always io { this-call.ends 0 ≡ this-call.ends 2 → io.log ≡ io.log }
-{
-    1
-}
-
-// ---- Nor is what it ensures: has no field `ends`
-
-fn main() -> u8
-    ensures { this-call.ends 0 ≡ this-call.ends 2 → result ≡ 1 }
-{
-    1
-}
-
-// ---- It may name the program's inputs: accepted
-
-fn main() -> u8
-    always io { length io.old ≤ length this-call.inputs.environment }
-    ensures { result ≤ 1 + length this-call.inputs.arguments }
-{
-    1
-}
-
-// ---- It could do any IO and then never end: IoWithoutAlways
-
-fn main() -> u8
-    ensures io { io.log ≡ io.log }
-{
-    0
-}
-
-// ---- Any IO at all: accepted
-
-pub fn f()
-    always io { ⊤ }
-{
-}
-
-// ---- How a clause spells `io` doesn't matter: accepted
-
-fn main() -> u8
-    always io { let it = io in (it.log ≡ it.log) × (it.old ≡ []) }
-{
-    0
-}
-
-// ---- It has only the log: has no field `now`
-
-pub fn f()
-    always io { io.now ≡ io.old }
-{
-}
-
-// ---- Its own calls needn't be all of a program's: has no field `new`
-
-fn main() -> u8
-    always io { ⊤ }
-    ensures io { length io.new < 3 }
-{
-    0
-}
-
-// ---- An unconfined main may exit with any status: PromiseOfUnconfinedMain
-
-#[unconfined]
-fn main() -> u8
-    ensures { result ≡ 3 }
-{
-    3
-}
-
-// ---- A limit would read as if main did no IO: ClauseOnUnmarkedMain
-
-#![dialect(Rust)]
-
-macro_rules! entry {
-    () => {
-        fn main() -> u8
-            spec { λ run. limited_to (λ _. all_but panics) this-clauses run }
-        {
-            0
-        }
-    };
-}
-
-entry!();
-
-// ---- The mark says that it may: accepted
-
-#![dialect(Rust)]
-
-macro_rules! entry {
-    () => {
-        #[unconfined]
-        fn main() -> u8
-            spec { λ run. limited_to (λ _. all_but panics) this-clauses run }
-        {
-            0
-        }
-    };
-}
-
-entry!();
-
-// ---- A clause beside a spec would be dropped: SpecNotAlone
-
-pub fn f(x: u8) -> u8
+pub fn f() -> u8
+    ghost result: { ℕ }
     ensures { result ≡ 7 }
-    spec { λ run. terminates run }
 {
-    x
+    0
 }
 
-// ---- So would a mark: SpecNotAlone
-
-#[total]
-pub fn f(x: u8) -> u8
-    spec { λ run. partial (λ _ _. any_effects) (λ _ _. ⊤) run (λ _ x result. result ≡ x) }
-{
-    x
-}
-
-// ---- A bound can't hold a method's spec: MisplacedSpec
+// ---- A ghost member would hide a method's result: AmbiguousName
 
 pub trait Job {
+    ghost result: { ℕ };
+
     fn run(&self) -> u8
-        spec { λ run. terminates run };
+        ensures { result ≤ 9 };
 }
 
-// ---- The program's claim would leave out a spec: MisplacedSpec
+// ---- A parameter would hide the events: AmbiguousName
 
-fn main() -> u8
-    spec { λ run. terminates run }
+pub fn quiet(io: &mut u8)
+    ensures io { io.new ≡ io.old }
+{
+}
+
+// ---- A parameter hides the specs: accepted
+
+pub struct Limits {
+    pub limit: u8,
+}
+
+pub fn f(specs: Limits) -> u8
+    ensures { result ≤ specs.limit }
 {
     0
 }
 
-// ---- A program's claim holds only one triple: MisplacedSpec
+// ---- Fields have a module's name and the result's: accepted
 
-fn main() -> u8
-    spec { λ run. partial (λ _. any_effects) (λ _. ⊤) run (λ _ _. ⊤) × total (λ _. panics_only_if ⊥) (λ _. ⊤) run (λ _ _. ⊥) }
+pub struct Checked {
+    pub types: u8,
+    pub result: u8,
+    ghost is_ordered: { types ≤ result },
+}
+
+// ---- A ghost parameter would hide the specs: AmbiguousName
+
+pub fn f()
+    ghost specs: { ℕ }
+{
+}
+
+// ---- No clause has the name of a parameter called result: accepted
+
+pub fn f(result: u8, last_result: &mut u8)
+    ensures { last_result.new ≡ last_result.old }
+{
+}
+
+// ---- A clause could mean that parameter or the result: AmbiguousName
+
+pub fn f(result: (u8, u8)) -> (u8, u8)
+    ensures { result.0 ≡ 7 }
+{
+    (7, 7)
+}
+
+// ---- A ghost parameter would hide a constant: AmbiguousName
+
+pub fn f<const N: usize>() -> usize
+    ghost N: { ℕ }
+    ensures { result ≡ N }
 {
     0
 }
 
-// ---- An operator could rewrite main's triple: MoreThanTriple
+// ---- A method's ghost would hide its trait's: AmbiguousName
 
-fn main() -> u8
-    spec { λ run. total (λ _. panics_only_if ⊥) (λ _. ⊤) run (λ _ result. result ≡ 1) ⋀ ⊤ }
-{
-    0
+pub trait Capped {
+    ghost cap: { ℕ };
+
+    fn get(&self) -> u8
+        ghost cap: { ℕ }
+        ensures { result ≤ cap };
 }
 
-// ---- So could a word in the run's place: MoreThanTriple
+// ---- A law that cites a later member would get the prelude's: applied to an argument
 
-fn main() -> u8
-    spec { λ run. total (λ _. panics_only_if ⊥) (λ _. ⊤) run' (λ _ result. result ≡ 1) }
-{
-    0
+pub trait Order {
+    ghost law: { max 1 2 ≡ 2 };
+    ghost max: { ℕ → ℕ → ℕ };
 }
 
-// ---- A closure's clause would see a rewritten triple: MoreThanTriple
-// Described: a closure has no description to lack.
+// ---- Two pointers of one type share a contract: `f-fn
 
-fn f() -> u8 {
-    let g = || -> u8
-        spec { λ run. total (λ _. panics_only_if ⊥) (λ _. ⊤) run (λ _ result. result ≡ 1) also ⊤ }
-    {
-        0
-    };
+pub fn second(f: fn() -> u8, g: fn() -> u8)
+    requires { (n : ℕ) → f-fn.post f tt n → n ≡ 1 }
+{
+}
+
+// ---- A variant without `types.` would match everything: constructor
+
+pub enum Color {
+    Red,
+    Green,
+    Blue,
+}
+
+pub fn f() -> Color
+    ensures { elim result [ types.Red ↦ ⊥ | Green ↦ ⊤ ] }
+{
+    Color::Blue
+}
+
+// ---- A captured part would pass for its variable: s.len
+
+#[derive(Clone, Copy)]
+struct Part { len: u8 }
+
+#[derive(Clone, Copy)]
+struct Whole { len: u8, part: Part }
+
+fn size(part: Part) -> u8 {
+    part.len
+}
+
+fn f(s: Whole) -> u8 {
+    let g = move || -> u8 ensures { result ≡ s.len } { size(s.part) };
     g()
 }
 
-// ---- An operator could rewrite a trait's triple: MoreThanTriple
+// ---- Each captured part has its own name: accepted
 
-pub trait Job {
-    fn run(&self)
-        spec { λ run. partial (λ _ _. no_effects) (λ _ _. ⊤) run (λ _ _ _. ⊤) ⋀ ⊤ };
+#[derive(Clone, Copy)]
+struct Part { len: u8 }
+
+#[derive(Clone, Copy)]
+struct Whole { len: u8, part: Part }
+
+fn size(part: Part) -> u8 {
+    part.len
 }
 
-// ---- Or an impl's: MoreThanTriple
-
-pub trait Job {
-    fn run(&self);
+fn f(s: Whole) -> u8 {
+    let g = move || -> u8 ensures { result ≡ max s-len s-part.len } { if s.len < size(s.part) { size(s.part) } else { s.len } };
+    g()
 }
 
-impl Job for u8 {
-    fn run(&self)
-        spec { λ run. total (λ _ _. no_effects) (λ _ _. Unit) run (λ _ _ _. Unit) ⋀ ⊤ }
-    {
-    }
-}
-
-// ---- Nothing would prove the precondition of main's triple: RequiresNothing
-
-fn main() -> u8
-    spec { λ run. total (λ _. panics_only_if ⊥) (λ _. ⊥) run (λ _ result. result ≡ 3) }
-{
-    0
-}
-
-// ---- A program's claim has no condition for a panic: LimitsOnlyPanics
-
-fn main() -> u8
-    spec { λ run. partial (λ _. panics_only_if (1 < 2)) (λ _. ⊤) run (λ _ _. ⊤) }
-{
-    0
-}
-
-// ---- Nor any other limit, which no verdict would state: LimitsOnlyPanics
-
-fn main() -> u8
-    spec { λ run. partial (λ _. no_effects) (λ _. ⊤) run (λ _ _. ⊤) }
-{
-    0
-}
-
-// ---- The triple of main is about no particular call: lock_limit
-
-fn main() -> u8
-    spec { λ run. partial (λ _. panics_only_if ⊥) (λ _. ⊤) run (λ call result. result ≡ call.lock_limit) }
-{
-    0
-}
-
-// ---- An unconfined main may exit without meeting its triple: PromiseOfUnconfinedMain
-
-#[unconfined]
-fn main() -> u8
-    spec { λ run. partial (λ _. any_effects) (λ _. ⊤) run (λ _ result. result ≡ 0) }
-{
-    0
-}
-
-// ---- A closure may have one triple: accepted
-
-fn f() -> u8 {
-    let g = |x: u8| -> u8
-        spec { λ run. partial (λ _ _. any_effects) (λ _ _. ⊤) run (λ _ x result. result ≡ x) }
-    {
-        x
-    };
-    g(1)
-}
-
-// ---- A closure's clause would see only the first of two triples: MisplacedSpec
+// ---- A closure's clause would see a ghost in place of a partly captured variable: AmbiguousName
 // Described: a closure has no description to lack.
 
-fn f() -> u8 {
-    let g = |x: u8| -> u8
-        spec { λ run. partial (λ _ _. any_effects) (λ _ _. ⊤) run (λ _ x result. result ≡ x) × terminates run }
-    {
-        x
-    };
-    g(1)
+fn f(pair: (u8, u8)) -> u8
+    ghost s: { ℕ × ℕ }
+{
+    let s = pair;
+    let g = move || -> u8 ensures { result ≡ s.0 } { s.0 };
+    g()
 }
 
-// ---- A closure's clause would see nothing beside its spec: SpecNotAlone
+// ---- A name in a parameter's pattern would mean the prelude's: PatternBesideClause
+
+pub fn differ((min, max): (u8, u8)) -> bool
+    ensures { result ≡ true → min ≢ max }
+{
+    true
+}
+
+// ---- A closure's clause would see the prelude's item for a name in a pattern: PatternBesideClause
 // Described: a closure has no description to lack.
 
-fn f() -> u8 {
-    let g = |x: u8| -> u8
-        ensures { ⊥ }
-        spec { λ run. partial (λ _ _. any_effects) (λ _ _. ⊤) run (λ _ x result. result ≡ x) }
-    {
-        x
-    };
-    g(1)
+fn f() -> bool {
+    let differ = |(min, max): (u8, u8)| -> bool ensures { min ≢ max } { true };
+    differ((4, 4))
 }
 
-// ---- A closure's clause would see its parameters swapped: MisplacedBinder
-// Described: a closure has no description to lack.
+// ---- A spec would take a parameter for the prelude's item: `min` is not in scope
 
-fn f() -> u8 {
-    let g = |x: u8, y: u8| -> u8
-        spec { λ run. partial (λ _ _ _. any_effects) (λ _ _ _. ⊤) run (λ _ y x result. result ≡ y) }
-    {
-        x
-    };
-    g(1, 1)
-}
-
-// ---- A closure's clause would see its parameter under a capture's name: MisplacedBinder
-// Described: a closure has no description to lack.
-
-fn f(limit: u8) -> u8 {
-    let g = move |x: u8| -> u8
-        spec { λ run. partial (λ _ _. any_effects) (λ _ _. ⊤) run (λ _ limit result. result ≤ limit) }
-    {
-        if limit == 0 { 0 } else { x }
-    };
-    g(1)
-}
-
-// ---- A closure's triple is about no particular call: lock_limit
-
-fn f() -> u8 {
-    let g = |x: u8| -> u8
-        spec { λ run. partial (λ _ _. any_effects) (λ call _. 0 < call.lock_limit) run (λ _ _ _. ⊥) }
-    {
-        x
-    };
-    g(1)
-}
-
-// ---- Each form of spec: accepted
-
-pub trait Score {
-    ghost value: { Self → ℕ };
-
-    fn score(&self) -> u8;
-}
-
-pub fn generic<T: Score>(x: &mut T) -> u8
-    spec {
-        λ call. terminates call
-            × (total (λ _ _. panics_only_if (Lift ⊥)) (λ _ x. T-Score.value x.old < 9) call λ _ x _. x.new ≡ x.old)
-            × partial (λ _ _. any_effects) (λ _ _. ⊤) call λ _ x result. result ≡ T-Score.value x.old
-    }
+pub fn width(min: u8, max: u8) -> u8
+    spec { λ run. partial (λ _ _ _. any_effects) (λ _ _ _. min ≡ max) run (λ _ _ _ result. result ≡ 0) }
 {
-    0
+    7
 }
 
-pub fn no_triple(x: u8)
-    spec { λ run. terminates run }
-{
+// ---- An impl would take a supertrait's member for the prelude's item: `length` is not in scope
+
+pub trait Stack {
+    ghost length: { Self → ℕ };
 }
 
-pub fn no_product(x: u8) -> u8
-    spec { λ run. terminates run → partial (λ _ _. any_effects) (λ _ _. ⊤) run (λ _ x result. result ≡ x) }
-{
-    x
+pub trait Peek: Stack {
+    fn top(&self) -> u8;
 }
 
-// ---- A spec would cancel its crate's termination: SpecNotAlone
-
-#![total]
-
-pub fn f()
-    spec { λ run. ⊤ }
-{
-    loop {}
+impl Stack for [u8; 4] {
+    ghost length = { λ _. 0 };
 }
 
-// ---- A spec would cancel its crate's freedom from panics: SpecNotAlone
-
-#![never_panics]
-
-pub fn f()
-    spec { λ run. terminates run }
-{
-}
-
-// ---- A function may leave its crate's mark: accepted
-
-#![total]
-
-#[partial]
-pub fn f()
-    spec { λ run. terminates run }
-{
-}
-
-// ---- A condition swaps two parameters: MisplacedBinder
-
-pub fn f(x: u8, y: u8) -> u8
-    spec { λ run. total (λ _ _ _. panics_only_if ⊥) (λ _ _ _. ⊤) run (λ _ y x result. result ≡ x) }
-{
-    y
-}
-
-// ---- A condition calls a parameter the result: MisplacedBinder
-
-pub fn f(x: u8) -> u8
-    spec { λ run. partial (λ _ _. any_effects) (λ _ x. x < 5) run (λ _ result _. result < 5) }
-{
-    200
-}
-
-// ---- A total function would be allowed to panic: GuaranteeTwice
-
-#[total]
-pub fn f()
-    panics_only_if { ⊤ }
-{
-    abort()
-}
-
-// ---- A limit may stand beside other clauses: accepted
-
-pub fn f(x: u8) -> u8
-    ghost most: { ℕ }
-    requires { x ≤ most }
-    ensures { result ≤ most }
-    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
-{
-    x
-}
-
-// ---- A limit may stand beside a panics_only_if: accepted
-
-pub fn f()
-    panics_only_if { ⊥ }
-    spec { λ run. limited_to (λ _. any_effects) this-clauses run }
-{
-}
-
-// ---- A trait has one member for both: GuaranteeTwice
-// Described: the description has both.
-
-pub trait Get {
-    fn get(&self) -> u8;
-}
-
-impl Get for u8 {
-    fn get(&self) -> u8
-        panics_only_if { ⊥ }
-        spec { λ run. limited_to (λ _ _. any_effects) this-clauses run }
+impl Peek for [u8; 4] {
+    fn top(&self) -> u8
+        panics_only_if { length self.now ≢ 0 }
     {
         0
     }
 }
 
-// ---- A limit can say what its own mark does: GuaranteeTwice
+// ---- An impl would take its trait's parameter for the prelude's item: `min` is not in scope
 
-#[never_panics]
-pub fn f()
-    spec { λ run. limited_to (λ _. any_effects) this-clauses run }
-{
+pub trait Bounded {
+    fn width(&self, min: u8, max: u8) -> u8;
 }
 
-// ---- One of two limits would be ignored: DuplicateClauseName
-
-pub fn f()
-    spec { λ run. limited_to (λ _. any_effects) this-clauses run }
-    spec { λ run. limited_to (λ _. no_effects) this-clauses run }
-{
-}
-
-// ---- A function around a limit could change it: SpecNotAlone
-
-pub fn f()
-    spec { λ run. (λ it. it) (limited_to (λ _. no_effects) this-clauses run) }
-{
-}
-
-// ---- A ghost can't hide limited_to: AmbiguousName
-
-pub fn f()
-    ghost limited_to: { ℕ }
-    spec { λ run. limited_to (λ _. no_effects) this-clauses run }
-{
-}
-
-// ---- Each impl gives its own limit: GuaranteeOnTrait
-
-pub trait Quiet {
-    fn f(&self)
-        spec { λ run. limited_to (λ _ _. no_effects) this-clauses run };
-}
-
-// ---- A limit wouldn't cover the future: MisplacedSpec
-
-pub async fn f()
-    spec { λ run. limited_to (λ _. no_effects) this-clauses run }
-{
-}
-
-// ---- A program's claim may have a limit: accepted
-
-fn main() -> u8
-    spec { λ run. limited_to (λ _. no_effects) this-clauses run }
-{
-    0
-}
-
-// ---- Nothing passes main an argument: SignatureOfMain
-
-fn main(status: u8) -> u8 {
-    status
-}
-
-// ---- Nothing passes main a type: GenericMain
-
-fn main<T>() -> u8 {
-    0
-}
-
-// ---- A first clause with no name is called value: DuplicateClauseName
-// Described: antt refuses the description.
-
-pub fn f() -> u8
-    ensures { result ≡ 1 }
-    ensures value { result ≤ 1 }
-{
-    1
-}
-
-// ---- A spec names the other clauses: accepted
-
-pub fn f(n: u8) -> u8
-    requires { 0 < n }
-    ensures { result ≡ n }
-    spec { λ run. total (λ _ _. no_effects) requires run ensures }
-{
-    n
-}
-
-// ---- Such a spec has a second triple: NotOneTripleOfClauses
-
-pub fn f()
-    spec {
-        λ run. total (λ _. no_effects) requires run ensures
-          × partial (λ _. any_effects) requires run ensures
+impl Bounded for u8 {
+    fn width(&self, _: u8, _: u8) -> u8
+        panics_only_if { min ≢ max }
+    {
+        0
     }
-{
 }
 
-// ---- Such a spec has a premise: NotOneTripleOfClauses
+// ---- A closure would take an uncaptured variable for the prelude's item: `min` is not in scope
+
+pub fn f(a: u8) -> u8 {
+    let (min, max) = (a, a);
+    let g = || -> u8 requires { min ≢ max } { 0 };
+    g()
+}
+
+// ---- An invariant would take another variant's field for the prelude's item: `min` is not in scope
+
+pub enum Limits {
+    Both { min: u8, max: u8 },
+    One { it: u8, ghost apart: { min ≢ max } },
+}
+
+// ---- Another function's names, and a body's, leave a header the prelude's: accepted
+
+pub fn clamp(min: u8, max: u8) -> u8
+    requires { min ≤ max }
+{
+    min
+}
+
+pub fn larger(a: u8, b: u8) -> u8
+    ensures { result ≡ max a b }
+{
+    let max = if a < b { b } else { a };
+    max
+}
+
+// ---- A model would take a field for the prelude's item: `max` is not in scope
+
+pub struct Range { min: u8, max: u8 }
+
+impl core::marker::Model for Range {
+    ghost Value = { ℕ → ℕ → ℕ };
+    ghost Range = { λ _ _. max };
+}
+
+// ---- An inherited method's parameters leave its impl the prelude's: accepted
+
+pub trait Width {
+    fn width(&self) -> u8;
+
+    fn clamp(&self, min: u8, max: u8) -> u8 {
+        min
+    }
+}
+
+impl Width for u8 {
+    fn width(&self) -> u8
+        panics_only_if { min self.now 1 ≡ 0 }
+    {
+        0
+    }
+}
+
+// ---- A closure's clause would see a ghost in place of a variable that it doesn't capture: VariableHidesGhost
+// Described: a closure has no description to lack.
 
 pub fn f()
-    spec { λ run. ⊥ → total (λ _. no_effects) requires run ensures }
+    ghost s: { ℕ }
 {
+    let s = 5u8;
+    let _unused = || -> u8 requires { s ≡ 7 } { 1 };
 }
 
-// ---- Such a spec would weaken a mark: MarkBesideSpec
-
-#[total]
-pub fn f()
-    spec { λ run. partial (λ _. any_effects) requires run ensures }
-{
-}
-
-// ---- Such a spec would replace a clause: MarkBesideSpec
+// ---- A closure's clause would see that ghost by an escaped name: VariableHidesGhost
+// Described: a closure has no description to lack.
 
 pub fn f()
-    panics_only_if { ⊥ }
-    spec { λ run. partial (λ _. any_effects) requires run ensures }
+    ghost s: { ℕ }
+{
+    let s = 5u8;
+    let _unused = || -> u8 requires { «s» ≡ 7 } { 1 };
+}
+
+// ---- A word that only has the ghost's letters doesn't name it: accepted
+
+pub fn f()
+    ghost s: { ℕ }
+{
+    let s = 5u8;
+    let _unused = || -> u8 ensures { result ≡ 1 } { 1 };
+}
+
+// ---- A closure's clause would see a captured variable in place of its field after the call: CaptureHidesField
+// Described: a closure has no description to lack.
+
+#[derive(Clone, Copy)]
+pub struct Clock { pub now: u8 }
+
+fn read(clock: &Clock) -> u8 { clock.now }
+
+pub fn f(a: Clock, b: Clock) {
+    let mut n = 0u8;
+    let _unused = || -> bool ensures { after.a.now ≡ after.b.now } { n = 1; read(&a) == read(&b) };
+}
+
+// ---- `KT-Drop` is no mention of `T-Drop`: accepted
+
+pub trait Runner<KT: Drop> {
+    fn run<T: Drop>(&self, key: KT, other: T) -> u8
+        ensures { KT-Drop.dropped key };
+}
+
+// ---- A closure's clause would see a captured variable in place of its field: CaptureHidesField
+// Described: a closure has no description to lack.
+
+#[derive(Clone, Copy)]
+pub struct Clock { pub now: u8 }
+
+fn read(clock: &Clock) -> u8 {
+    clock.now
+}
+
+pub fn f(a: Clock, b: Clock) {
+    let _unused = || -> bool requires { a.now ≡ b.now } { read(&a) == read(&b) };
+}
+
+// ---- A tuple of one would pass for the pair inside it: SingleTuple
+
+pub fn f(t: ((u8, u8),))
+    requires { t.0 ≡ 1 }
 {
 }
 
-// ---- Such a spec swaps two parameters: MisplacedBinder
+// ---- So would one that is a 17th parameter: SingleTuple
 
-pub fn f(a: u8, b: u8)
-    spec { λ run. partial (λ _ b a. panics_only_if (Lift (a < b))) requires run ensures }
+pub fn f(
+    _a: u8, _b: u8, _c: u8, _d: u8, _e: u8, _f: u8, _g: u8, _h: u8,
+    _i: u8, _j: u8, _k: u8, _l: u8, _m: u8, _n: u8, _o: u8, _p: u8,
+    t: ((u8, u8),),
+)
+    requires { t.0 ≡ 1 }
 {
 }
 
-// ---- A parameter would hide a word of such a spec: AmbiguousName
+// ---- So would one in a field: SingleTuple
 
-pub fn f(any_effects: u8)
-    spec { λ run. partial (λ _ _. any_effects) requires run ensures }
+pub struct S { pub t: ((u8, u8),) }
+
+pub fn f(s: &S)
+    requires { (s.now.t).0 ≡ 1 }
 {
 }
 
-// ---- Such a spec is on a trait's method: MisplacedSpecOfClauses
+// ---- So would one in an associated type: SingleTuple
 
-pub trait Run {
-    fn run(&self)
-        spec { λ run. partial (λ _ _. any_effects) requires run ensures };
-}
+pub trait Tr { type Item; }
+impl Tr for u8 { type Item = ((u8, u8),); }
+pub struct S<T: Tr> { pub t: T::Item }
 
-// ---- Such a spec is on an async fn: MisplacedSpecOfClauses
-
-pub async fn f()
-    spec { λ run. partial (λ _. any_effects) requires run ensures }
+pub fn f(s: &S<u8>)
+    requires { (s.now.t).0 ≡ 1 }
 {
 }
 
-// ---- So is a whole spec, which its future's methods see too: MisplacedSpec
+// ---- So would one in an invariant: SingleTuple
 
-pub async fn f()
-    spec { λ run. partial (λ _. any_effects) (λ _. ⊤) run (λ _ _. ⊤) }
+pub struct S {
+    pub t: ((u8, u8),),
+    ghost is_one: { t.0 ≡ 1 },
+}
+
+// ---- So would one that a bound fixes: SingleTuple
+
+pub trait Source { type Item; }
+
+pub struct Slot<I: Source> { pub it: I::Item }
+
+pub fn f<I: Source<Item = ((u8, u8),)>>(s: &Slot<I>)
+    requires { s.now.it.0 ≡ 1 }
 {
 }
 
-// ---- Such a spec would be assumed: MisplacedSpecOfClauses
+// ---- A long signature's last parameter may be a pair: accepted
 
-unsafe extern "C" {
-    pub unsafe fn flush()
-        spec { λ run. partial (λ _. any_effects) requires run ensures };
-}
-
-// ---- Such a spec is on an unconfined main: MisplacedSpecOfClauses
-
-#[unconfined]
-fn main()
-    spec { λ run. partial (λ _. any_effects) requires run ensures }
+pub fn f(n: u8, g: fn(u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, (u8, u8)))
+    requires { n ≡ 1 }
 {
 }
 
-// ---- Such a spec lets main panic in a crate that never does: NotSpecOfMark
+// ---- So would one that a supertrait fixes: SingleTuple
 
-#![never_panics]
+pub trait Tr { type Item; }
+pub trait Sub: Tr<Item = ((u8, u8),)> {}
+pub struct S<T: Tr> { pub t: T::Item }
 
-fn main()
-    spec { λ run. partial (λ _. any_effects) requires run ensures }
+pub fn f<T: Sub>(s: &S<T>)
+    requires { s.now.t.0 ≡ 1 }
 {
 }
 
-// ---- Such a spec says more than a mark, on main: NotSpecOfMark
+// ---- So would a generic one at a pair: SingleTuple
 
-fn main()
-    spec { λ run. partial (λ _. no_effects) requires run ensures }
+pub struct S<T> { pub t: (T,) }
+
+pub fn f(s: &S<(u8, u8)>)
+    requires { s.now.t.0 ≡ 1 }
 {
 }
 
-// ---- Such a spec says more than a mark, on an impl of a generic method: NotSpecOfMark
+// ---- A clause with no numbered field can't misread one: accepted
 
-pub trait Take {
-    fn take<T>(&self, it: &T);
+pub fn f(t: ((u8, u8),), byte: u8)
+    requires { byte ≡ 1 }
+{
 }
 
-impl Take for u8 {
-    fn take<T>(&self, it: &T)
-        spec { λ run. total (λ _ _ _. no_effects) requires run ensures }
+// ---- A closure's one argument may be a pair: accepted
+
+pub fn f<F: Fn((u8, u8))>(g: &F, h: &dyn Fn((u8, u8)), pair: (u8, u8))
+    requires { pair.0 ≡ 1 }
+{
+}
+
+// ---- A precondition would read a last value: LastValueTooEarly
+
+pub fn f(x: &mut u8)
+    requires { x.new ≡ 5 }
+{
+}
+
+// ---- So would one that writes a name in marks: LastValueTooEarly
+
+pub fn f(data: &mut u8)
+    requires { «data».new ≡ 5 }
+{
+}
+
+// ---- So would one that writes the field in marks: LastValueTooEarly
+
+pub fn f(x: &mut u8)
+    requires { x.«new»≡ 5 }
+{
+}
+
+// ---- So would that of a function that is named like a closure: LastValueTooEarly
+
+pub type closure = u8;
+
+pub fn closure(x: &mut u8)
+    requires { x.new ≡ 5 }
+{
+}
+
+// ---- So would a guarantee, inside another type: LastValueTooEarly
+
+pub struct S<'a> { pub x: &'a mut u8 }
+
+pub fn f(s: &S<'_>)
+    panics_only_if { (s.now.x).new ≡ 5 }
+{
+}
+
+// ---- So would a precondition, in an associated type: LastValueTooEarly
+
+pub trait Tr { type Item; }
+impl<'a> Tr for &'a () { type Item = &'a mut u8; }
+pub struct S<T: Tr> { pub x: T::Item }
+
+pub fn f<'a>(s: &S<&'a ()>)
+    requires { (s.now.x).new ≡ 5 }
+{
+}
+
+// ---- So would one in a field whose type a bound fixes: LastValueTooEarly
+
+pub trait Source { type Item; }
+
+pub struct Peeking<I: Source> { pub held: I::Item }
+
+pub fn f<'a, I: Source<Item = &'a mut u8>>(p: &Peeking<I>)
+    requires { p.now.held.new ≡ 5 }
+{
+}
+
+// ---- So would a starred clause, in a static field: LastValueTooEarly
+
+pub struct S { pub x: &'static mut u8 }
+
+pub fn f(s: &S)
+    ensures* { s.now.x.new }
+{
+}
+
+// ---- A field may be called new: accepted
+
+pub struct Change { pub old: u8, pub new: u8 }
+
+pub fn f(change: &mut Change, other: &Change, byte: &mut u8)
+    requires same { change.old.new ≡ other.now.new }
+    requires applied { ((λ (_ : ℕ). other.now) byte.old).new ≡ 1 }
+{
+}
+
+// ---- That doesn't excuse a last value: LastValueTooEarly
+
+pub struct Change { pub old: u8, pub new: u8 }
+
+pub fn f(change: &mut Change)
+    requires { change.new.old ≡ 5 }
+{
+}
+
+// ---- Nor does another type's field: LastValueTooEarly
+
+pub struct Change { pub new: u8 }
+pub struct S<'a> { pub change: Change, pub x: &'a mut u8 }
+
+pub fn f(s: &S<'_>)
+    requires { s.now.x.new ≡ 5 }
+{
+}
+
+// ---- A field called new may be beside a reference, or in a generic type: accepted
+
+pub struct Change { pub new: u8 }
+pub struct S<'a> { pub change: Change, pub x: &'a mut u8 }
+pub struct W<T> { pub it: T }
+
+pub fn f(s: &S<'_>, w: &mut W<Change>, t: (&Change, &mut u8))
+    requires { s.now.change.new ≡ w.old.it.new + t.0.now.new }
+{
+}
+
+// ---- A written bound keeps its name from an earlier bound's supertrait: accepted
+
+mod base {
+    pub trait Shape {}
+}
+
+pub trait Solid: base::Shape {}
+
+pub trait Shape {
+    ghost size: { ℕ };
+}
+
+pub fn f<T: Solid + Shape>()
+    requires { T-Shape.size ≡ 2 }
+{
+}
+
+// ---- A supertrait would pass for a bound that is left out: K-Kit
+
+mod base {
+    pub trait Kit {
+        ghost size: { ℕ };
+    }
+}
+
+pub trait Set: base::Kit {}
+
+pub trait Kit: Set {
+    type Wheel: Part<Self>;
+    ghost size: { ℕ };
+}
+
+pub trait Part<K: Kit + Set> {
+    fn size(&self) -> u8
+        ensures { result ≡ K-Kit.size };
+}
+
+// ---- A written bound has the plain name, though a supertrait comes first: accepted
+
+pub trait Conv<A> {
+    ghost value: { A };
+}
+
+pub trait Bytes: Conv<u8> {}
+
+pub fn f<T: Bytes + Conv<bool>>()
+    requires { T-Conv.value ≡ true × T-Conv-2.value ≡ 1 }
+{
+}
+
+pub fn two_are_written<T: Bytes + Conv<bool> + Conv<()>>()
+    requires { T-Conv-2.value ≡ true × T-Conv-3.value ≡ tt × T-Conv-4.value ≡ 1 }
+{
+}
+
+pub struct Holder<T>(pub T);
+
+impl<T: Bytes> Holder<T> {
+    pub fn of_a_method()
+    where
+        T: Conv<bool>,
+        requires { T-Conv.value ≡ true × T-Conv-2.value ≡ 1 }
     {
     }
 }
 
-// ---- An operator follows a mark's limit there: NotSpecOfMark
+// ---- Two supertraits have other arguments: T-Conv
 
-pub trait Take {
-    fn take<T>(&self, it: &T);
+pub trait Conv<A> {
+    ghost value: { A };
 }
 
-impl Take for u8 {
-    fn take<T>(&self, it: &T)
-        spec {
-            λ run. partial (λ call _ _. panics_only_if (bounds-panic call) and_only no_effects)
-                requires run ensures
-        }
+pub trait Bytes: Conv<u8> {}
+
+pub trait Flags: Conv<bool> {}
+
+pub fn f<T: Bytes + Flags>()
+    requires { T-Conv.value ≡ 1 }
+{
+}
+
+// ---- Both of those have numbers, and two routes to one bound need none: accepted
+
+pub trait Conv<A> {
+    ghost value: { A };
+}
+
+pub trait Bytes: Conv<u8> {}
+
+pub trait Flags: Conv<bool> {}
+
+pub trait Octets: Conv<u8> {}
+
+pub fn numbered<T: Bytes + Flags>()
+    requires { T-Conv-2.value ≡ 1 × T-Conv-3.value ≡ true }
+{
+}
+
+pub fn plain<T: Bytes + Octets + Conv<u8>>()
+    requires { T-Conv.value ≡ 1 }
+{
+}
+
+// ---- A struct has a type parameter's name: accepted
+
+pub trait Conv<A> {
+    ghost value: { A };
+}
+
+pub mod other {
+    pub struct T;
+}
+
+pub fn f<T>()
+where
+    other::T: Conv<u8>,
+    T: Conv<bool>,
+    requires { T-Conv.value ≡ true × type-T-Conv.value ≡ 1 }
+{
+}
+
+// ---- Two bounds are written: T-Conv
+
+pub trait Conv<A> {
+    ghost value: { A };
+}
+
+pub fn f<T: Conv<u8> + Conv<bool>>()
+    requires { T-Conv.value ≡ 1 }
+{
+}
+
+// ---- Two associated types have one name: T-Out-Conv
+
+pub trait Conv<A> {
+    ghost value: { A };
+}
+
+pub trait First {
+    type Out: Conv<u8>;
+}
+
+pub trait Second {
+    type Out: Conv<u8>;
+}
+
+pub fn f<T: First + Second>()
+    requires { T-Out-Conv.value ≡ 1 }
+{
+}
+
+// ---- An associated type has two bounds of one trait: T-Out-Conv
+
+pub trait Conv<A> {
+    ghost value: { A };
+}
+
+pub trait Bytes: Conv<u8> {}
+
+pub trait Holder {
+    type Out: Bytes + Conv<bool>;
+}
+
+pub fn f<T: Holder>()
+    requires { T-Out-Conv.value ≡ 1 }
+{
+}
+
+// ---- A supertrait that differs only in a lifetime has the same members: accepted
+
+pub trait Tied<'a> {
+    ghost value: { ℕ };
+}
+
+pub trait Forever: Tied<'static> {}
+
+pub fn f<'a, T: Forever + Tied<'a>>()
+    requires { T-Tied.value ≡ 1 }
+{
+}
+
+// ---- The bounds of numbered types follow their numbers: accepted
+
+pub trait Conv<A> {
+    ghost value: { A };
+}
+
+pub trait First {
+    type Out: Conv<u8> + Conv<bool>;
+    type Of<A>: Conv<u8>;
+}
+
+pub trait Second {
+    type Out: Conv<()>;
+    type Of<A>: Conv<bool>;
+}
+
+pub fn f<T: First + Second>()
+    requires { T-Out-2-Conv-2.value ≡ 1 × T-Out-2-Conv-3.value ≡ true × T-Out-3-Conv.value ≡ tt }
+{
+}
+
+pub fn of_families<T: First + Second>()
+    requires { (decoders : _) → (T-Of-3-Conv.at ℕ decoders).value ≡ true }
+{
+}
+
+// ---- A bound in another's trait has its own members, and the written one has the name: accepted
+
+pub trait Conv<A> {
+    ghost value: { A };
+}
+
+pub trait Finds<K: Conv<u8>> {}
+
+pub fn f<K, Q: Finds<K>>()
+where
+    K: Conv<u8>,
+    requires { K-Conv.value ≡ K-Conv-2.value }
+{
+}
+
+// ---- A written bound and a supertrait each have the associated type: T-Out-Tag
+
+pub trait Tag<A> {
+    ghost value: { A };
+}
+
+pub trait Conv<A> {
+    type Out: Tag<A>;
+}
+
+pub trait Bytes: Conv<u8> {}
+
+pub fn f<T: Bytes + Conv<bool>>()
+    requires { T-Out-Tag.value ≡ 1 }
+{
+}
+
+// ---- A trait keeps its own name in a method that bounds `Self` again: accepted
+
+pub trait Conv<A> {
+    ghost value: { A };
+
+    final fn both(&self)
+    where
+        Self: Conv<bool>,
+        requires { (it : A) → Self-Conv.value ≡ it × Self-Conv-2.value ≡ true }
     {
     }
 }
 
-// ---- Such a spec starts from its ensures: NotOneTripleOfClauses
+// ---- A `dyn`'s supertrait would take a later `dyn`'s name: Namesakes
 
-pub fn f()
-    requires { ⊥ }
-    spec { λ run. total (λ _. let _ = requires in no_effects) ensures run ensures }
+pub mod flat {
+    pub trait Shape {
+        ghost sides: { ℕ } = { 3 };
+    }
+}
+
+pub mod deep {
+    pub trait Shape {
+        ghost faces: { ℕ } = { 4 };
+    }
+}
+
+pub trait Solid: deep::Shape {}
+
+pub fn f(solid: &dyn Solid, shape: &dyn flat::Shape)
+    requires { dyn-Shape.faces ≡ 4 }
 {
+}
+
+// ---- A written `dyn` comes before such a supertrait: accepted
+
+pub mod flat {
+    pub trait Shape {
+        ghost sides: { ℕ } = { 3 };
+    }
+}
+
+pub mod deep {
+    pub trait Shape {
+        ghost faces: { ℕ } = { 4 };
+    }
+}
+
+pub trait Solid: deep::Shape {}
+
+pub fn f(shape: &dyn flat::Shape, solid: &dyn Solid)
+    requires { dyn-Shape.sides ≡ 3 }
+{
+}
+
+// ---- A field has its type parameter's name: accepted
+
+pub struct Held<F> {
+    F: F,
+    other: F,
+}
+
+pub fn first<F>(held: Held<F>) -> F
+    ensures { result ≡ held.F }
+{
+    held.F
+}
+
+// ---- A ghost field could mean either by that name: AmbiguousName
+
+pub struct Counted<F> {
+    F: F,
+    count: u8,
+    ghost is_small: { count < 10 },
+}
+
+// ---- A spec that names its clauses would hide an import of that name: AmbiguousName
+
+ghost { from std.List use length as ensures };
+
+pub fn seven() -> u8
+    ensures { result ≡ 7 }
+    spec { λ run. partial (λ _. any_effects) requires run ensures }
+{
+    7
 }

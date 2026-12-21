@@ -1,6 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this type contains itself, or this `async fn` awaits itself
+ --> endless_future.rt:4:1
+  |
+4 | async fn forever() {
+  | ^
 
-async fn forever() {
-    forever().await
-}
+found 1 error

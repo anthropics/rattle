@@ -2,20 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Sizes {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Rules {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Impls
+pub mod Futures
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.statements.crate.given {𝓁} as goal
 
-abbrev pub data-rings-sizes-impl-Sizing-w-a-define_layer_of :
-    goal.data-rings-sizes-impl-Sizing-w-a-define_layer_of-given {0}
-data-rings-sizes-impl-Sizing-w-a-define_layer_of = record {
-  loop-field =
-      λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index. Unit;
-  loop-field-2 =
-      λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-2-index. Unit;
+abbrev pub data-rules-asked_within : goal.data-rules-asked_within-given {0}
+data-rules-asked_within = record {
+  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index. Unit;
+  loop-index = λ now. Unit;
 }
 
-abbrev pub data-rings-sizes-impl-Sizing-w-a-define_weights :
-    goal.data-rings-sizes-impl-Sizing-w-a-define_weights-given {0}
-data-rings-sizes-impl-Sizing-w-a-define_weights = record { loop-suffix = λ now. Unit }
+abbrev pub data-rules-by_fields : goal.data-rules-by_fields-given {0}
+data-rules-by_fields = record {
+  loop-fields = λ now. Unit;
+  loop-field = λ now. Unit;
+  loop-pending = λ now. Unit;
+}
+
+abbrev pub data-rules-needs_in_name : goal.data-rules-needs_in_name-given {0}
+data-rules-needs_in_name = record {
+  loop-index =
+      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
+}

@@ -1,570 +1,242 @@
--- Copyright (c) 2023 Kyle Miller. All rights reserved.
+-- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kyle Miller
+-- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Unordered tuples of elements of a list
+-- # Take and drop lemmas for lists
 --
--- Defines `List.sym` and the specialized `List.sym2` for computing lists of all unordered n-tuples
--- from a given list. These are list versions of `Nat.multichoose`.
---
--- ## Main declarations
---
--- * `List.sym`: `List.sym n xs` is a list of all unordered n-tuples of elements from `xs`,
---   with multiplicity. The list's values are in `Sym α n`.
--- * `List.sym2`: `List.sym2 xs` is a list of all unordered pairs of elements from `xs`,
---   with multiplicity. The list's values are in `Sym2 α`.
+-- This file provides lemmas about `List.take` and `List.drop` and related functions.
 
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_lt as Nat-has_lt
-from mathlib.Algebra.Arithmetic.NatSizeOf use has_size_of
-from mathlib.Algebra.Group.Monoid use AddZero-to_zero
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_semigroup, Nat-add_monoid, Nat-has_one
-from mathlib.Algebra.Group.Semigroup use add_comm
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class, zero-lt-one
-from mathlib.Base.Std.Pairs use PSigma
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Batteries.Data.List.Basic use ◌<+~◌
-use mathlib.Core.Core.PSigma
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.List.Basic use
-    List-Perm-mere, List-Sublist-encodes, List-Sublist-mere, ◌<+◌, ◌~◌
-from mathlib.Core.Prelude use DecidableEq
-from mathlib.Core.PropLemmas use forall_eq, forall_eq-or_imp
-from mathlib.Core.SimpLemmas use or_assoc
-from mathlib.Core.SizeOf use List-has_size_of, default-size_of, size_of_default
-from mathlib.Core.Wf use
-    Prod-well_founded_relation, WellFoundedRelation-rel, inv_image, size_of_wf_rel
-use mathlib.Core.Wf.Prod
-use mathlib.Core.Wf.WellFounded
-use mathlib.Core.Wf.WellFoundedRelation
-from mathlib.Data.Nat.Basic use Nat-partial_order
-use mathlib.Data.Quot.Quot
-from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
-from mathlib.Data.Sym.Basic use Sym, Sym-coded, Sym-has_membership
-use mathlib.Data.Sym.Basic.Sym
-from mathlib.Data.Sym.Sym2 use Sym2, Sym2-decidable_eq, Sym2-set_like, s⟨◌，◌⟩
-use mathlib.Data.Sym.Sym2.Sym2
-from mathlib.Instances.Parts.Algebra use add_monoids, basics, lists
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Core.Core use or_comm
+use mathlib.Core.Core.Eq
+from mathlib.Core.Data.List.Basic use List-has_append
+from mathlib.Core.GetElem use List-get_elem?, ◌⟬◌⟭'◌
+from mathlib.Core.Prelude use Inhabited, List-coded, Nat-dec_lt, Nat-has_min, default
+from mathlib.Core.SimpLemmas use ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
 from mathlib.Prelude.Base use
-    Coded, El, List, ap, ap₂, by_em, dec, eq_comm, fun_ext, in_all, in_iff, no_confusion_of_nat,
-    obtain, or_elim, or_inl, or_inr, out_false, out_iff, refl, subst, suc, sym, zero, Ω, ℕ, ℕ#, ∀ᵖ,
-    ∃, ∃_congr, ◌++◌, ◌+◌, ◌<◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+    Bool, Coded, Fin, List, ap, false, min, refl, subst, suc, sym, true, zero, ℕ, ◌++◌, ◌+◌, ◌-◌,
+    ◌<◌, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌
 from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_quotient_equiv_quotient_subtype
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use mk
 pub mod List where
-  pub from mathlib.Batteries.Data.List.Basic.List use Disjoint
-  pub from mathlib.Batteries.Data.List.Basic.List.Subperm use «unfold» as Subperm-unfold
   pub from mathlib.Core.Data.List.Basic.List use
-      Nodup, Sublistᵖ, length-append, length-cons, map-cons, map-nil, mem-append_left, nil-append
-  pub from mathlib.Core.Data.List.Basic.List.Sublist use «unfold» as Sublist-unfold
+      append-nil, append_assoc, drop-nil, drop_last, length-append, replicate, reverse-cons
   pub from mathlib.Core.Data.List.Lemmas.List use
-      length-map, map-append, map-eq-nil_iff, map-map, mem-append, mem-cons, mem-map, not-mem-nil,
-      singleton-append
-  pub from mathlib.Core.Data.List.Pairwise.List use nodup-cons
-  pub from mathlib.Core.Data.List.Perm.List.Perm use refl as Perm-refl
-  pub from mathlib.Core.Data.List.Perm.List use perm-append_comm_assoc
-  pub from mathlib.Core.Data.List.Sublist.List.Sublist use refl as Sublist-refl
-  pub from mathlib.Core.Data.List.Sublist.List use
-      nil-sublist, singleton-sublist, sublist-append_left, sublist-cons_self
-  pub from mathlib.Core.Prelude.List use length, map, nil-at
-  pub from mathlib.Core.SizeOf.List use has_size_of
-  pub from mathlib.Data.List.Dedup.List use
-      dedup-cons_of_mem, dedup-cons_of_not_mem, dedup-map_of_Injective
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
-  unfoldable pub from mathlib.Data.List.Defs.List use dedup
-
-  pub mod Disjoint where
-    pub from mathlib.Batteries.Data.List.Basic.List.Disjoint use fold
-    pub from mathlib.Data.List.Dedup.List.Disjoint use dedup-append
-
-  pub mod Nodup where
-    pub from mathlib.Core.Data.List.Pairwise.List.Nodup use nil
-    pub from mathlib.Data.List.Nodup.List.Nodup use append, map, of_cons
-
-  pub mod Perm where
-    pub from mathlib.Batteries.Data.List.Perm.List.Perm use subperm
-    pub from mathlib.Core.Data.List.Basic.List.Perm use cons, rec, swap, trans
-    pub from mathlib.Core.Data.List.Perm.List.Perm use append, map, symm
-
-  pub mod Sublist where
-    pub from mathlib.Batteries.Data.List.Perm.List.Sublist use subperm
-    pub from mathlib.Core.Data.List.Basic.List.Sublist use cons, cons_cons, rec, slnil
-    pub from mathlib.Core.Data.List.Sublist.List.Sublist use append, map, subset
-
-  pub mod Subperm where
-    pub from mathlib.Batteries.Data.List.Perm.List.Subperm use trans
-
-  pub mod Subset where
-    pub from mathlib.Data.List.Dedup.List.Subset use dedup-append_right
-
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
-
+      append_right_eq_self, cons-ne-nil, ext_get_elem?, get_elem?-drop_last, get_elem?-tail
+  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
+      get_elem?-drop, get_elem?-take, length-take, take-append
+  pub from mathlib.Core.Data.List.TakeDrop.List use
+      drop-drop, drop-eq-get_elem-cons, length-drop, take-append-drop, take-append-get_elem,
+      take-eq-nil_iff, take_left, take_of_length-le
+  pub from mathlib.Core.Prelude.List use get, length
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use drop_slice, take_d
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use
+      drop, drop_while, get_last, head_d, reverse, reverse_aux, span, span-loop, tail, take,
+      take_while
+  unfoldable pub from mathlib.Data.List.Defs.List use take_i
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use lt-add_left_iff_pos
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use
-      choose-one_right, choose-succ-succ, multichoose, multichoose-succ-succ, multichoose-zero-succ,
-      multichoose-zero_right
-  unfoldable pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Sym.Sym2.Set use mk-mem-sym2_iff, sym2
-
-mod Root where
-  pub from mathlib.Prelude.Base use sym
+  pub from mathlib.Algebra.Arithmetic.Nat use add_comm, le-add_right, min_def
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-eq-zero_iff_le
+  pub from mathlib.Algebra.Arithmetic.NatMinMax use min-le_left
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 
 pub mod List where
-  -- `sym2 xs` is a list of all unordered pairs of elements from `xs`.
-  -- If `xs` has no duplicates then neither does `sym2 xs`.
-  unfoldable pub sym2 {ℓ} : {α : Type ℓ} → List α → List (Sym2 α)
-  sym2 [] = []
-  sym2 (x ∷ xs) = map (λ y. s⟨ x ， y ⟩) (x ∷ xs) ++ sym2 xs
-
-  pub sym2-map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (xs : List α)
-      → sym2 (map f xs) ≡ map (Sym2.map f) (sym2 xs)
-  unfolding sym2 Quot.map Sym2.map
-  sym2-map f [] = refl
-  sym2-map f (x ∷ xs) =
-      ap₂ ◌++◌ (map-map {l = x ∷ xs} ∙ Root.sym (map-map {l = x ∷ xs})) (sym2-map f xs)
-      ∙ Root.sym (map-append {l₁ = map (λ y. s⟨ x ， y ⟩) (x ∷ xs)})
+  pub drop-length-sub-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} (h : l ≢ [])
+      → drop (length l - 1) l ≡ get_last l h ∷ []
+  unfolding drop get_last Nat.sub
+  drop-length-sub-one {l = []} h = absurd (h refl)
+  drop-length-sub-one {l = [ a ]} h = refl
+  drop-length-sub-one {l = a ∷ (b ∷ l)} h = drop-length-sub-one (cons-ne-nil b l)
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub mem-sym2-cons_iff : {x : α} {xs : List α} {z : Sym2 α}
-        → z ∈ sym2 (x ∷ xs)
-          ↔ z ≡ s⟨ x ， x ⟩ ∨₁ ∃ (λ (y : α). y ∈ xs × z ≡ s⟨ x ， y ⟩) ∨₁ z ∈ sym2 xs
-    unfolding sym2
-    mem-sym2-cons_iff = Iff.trans mem-append (
-        Iff.trans
-          (Iff.or
-            (Iff.trans mem-cons
-              (Iff.or Iff.rfl (Iff.trans mem-map (∃_congr λ a. Iff.and Iff.rfl eq_comm))))
-            Iff.rfl)
-          or_assoc)
+    -- ### take, drop
 
-    pub sym2-eq-nil_iff : {xs : List α} → sym2 xs ≡ [] ↔ xs ≡ []
-    unfolding sym2
-    sym2-eq-nil_iff {xs = []} = (λ _. refl, λ _. refl)
-    sym2-eq-nil_iff {xs = x ∷ xs} = (λ h. absurd (out_false (no_confusion_of_nat length h)),
-        λ h. absurd (out_false (no_confusion_of_nat length h)))
+    pub take-one-drop-eq_of_lt-length :
+        {l : List α} {n : ℕ} (h : n < length l) → take 1 (drop n l) ≡ get l (Fin.mk n h) ∷ []
+    unfolding take
+    take-one-drop-eq_of_lt-length h = rw (drop-eq-get_elem-cons h) refl
 
-  pub left_mem_of_mk-mem-sym2 {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} {a b : α} (h : s⟨ a ， b ⟩ ∈ sym2 xs) → a ∈ xs
-  unfolding sym2
-  left_mem_of_mk-mem-sym2 {xs = []} h = absurd (not-mem-nil h)
-  left_mem_of_mk-mem-sym2 {xs = x ∷ xs} h = mem-cons.1 (
-      or_elim (mem-sym2-cons_iff.0 h) (λ e. or_inl (or_elim (Sym2.eq_iff.0 e) (λ p. p.0) λ p. p.0))
-        λ r.
-          or_elim r
-            (λ ex.
-              obtain ex
-                λ c hc. or_elim (Sym2.eq_iff.0 hc.1) (λ p. or_inl p.0) λ p. or_inr (rw p.0 hc.0))
-            λ r2. or_inr (left_mem_of_mk-mem-sym2 r2))
+    pub take-eq_self_iff : (x : List α) {n : ℕ} → take n x ≡ x ↔ length x ≤ n
+    take-eq_self_iff x {n} =
+        (λ e. rw (← rw length-take at (ap length e)) (Nat.min-le_left n (length x)),
+          take_of_length-le)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} where
-    pub right_mem_of_mk-mem-sym2 : {a b : α} (h : s⟨ a ， b ⟩ ∈ sym2 xs) → b ∈ xs
-    right_mem_of_mk-mem-sym2 h = left_mem_of_mk-mem-sym2 (rw Sym2.eq-swap at h)
+    pub take_self_eq_iff : (x : List α) {n : ℕ} → x ≡ take n x ↔ length x ≤ n
+    take_self_eq_iff x = Iff.trans Eq.comm (take-eq_self_iff x)
 
-    pub mk-mem-sym2 : {a b : α} (ha : a ∈ xs) (hb : b ∈ xs) → s⟨ a ， b ⟩ ∈ sym2 xs
-    mk-mem-sym2 {a} {b} ha hb = go xs ha hb
+    pub take-eq_left_iff :
+        {x y : List α} {n : ℕ} → take n (x ++ y) ≡ take n x ↔ y ≡ [] ∨₁ n ≤ length x
+    take-eq_left_iff = rw take-append (
+        Iff.trans append_right_eq_self
+          (Iff.trans take-eq-nil_iff (Iff.trans (Iff.or Nat.sub-eq-zero_iff_le Iff.rfl) or_comm)))
+
+    pub left_eq-take_iff :
+        {x y : List α} {n : ℕ} → take n x ≡ take n (x ++ y) ↔ y ≡ [] ∨₁ n ≤ length x
+    left_eq-take_iff = Iff.trans Eq.comm take-eq_left_iff
+
+    pub drop-take-append-drop :
+        (x : List α) (m n : ℕ) → take n (drop m x) ++ drop (m + n) x ≡ drop m x
+    drop-take-append-drop x m n = grind (nat_arith, take-append-drop, drop-drop)
+
+    -- Compared to `drop-take-append-drop`, the order of summands is swapped.
+    pub drop-take-append-drop' :
+        (x : List α) (m n : ℕ) → take n (drop m x) ++ drop (n + m) x ≡ drop m x
+    drop-take-append-drop' x m n = simp (Nat.add_comm, drop-take-append-drop)
+
+    -- `List.take-concat-get`
+    pub take-concat-get' :
+        (l : List α) (i : ℕ) (h : i < length l) → take i l ++ l ⟬ i ⟭' h ∷ [] ≡ take (i + 1) l
+    take-concat-get' l i h = take-append-get_elem _
+
+    pub cons-get_elem-drop-succ :
+        {l : List α} {n : ℕ} {h : n < length l} → l ⟬ n ⟭' h ∷ drop (n + 1) l ≡ drop n l
+    cons-get_elem-drop-succ = grind (nat_arith, drop-eq-get_elem-cons)
+
+    pub cons-get-drop-succ :
+        {l : List α} {n : Fin (length l)} → get l n ∷ drop (n.val + 1) l ≡ drop n.val l
+    cons-get-drop-succ {n} = sym (drop-eq-get_elem-cons (Fin.is_lt n))
+
+    -- Applying `tail` to a list `n` times is equivalent to dropping `n` elements.
+    pub tail-iterate : (l : List α) (n : ℕ) → (tail ^⟨ n ⟩) l ≡ drop n l
+    unfolding drop tail Nat.iterate
+    tail-iterate l n = go l n
       where
-        go : (l : List α) → a ∈ l → b ∈ l → s⟨ a ， b ⟩ ∈ sym2 l
-        go [] h1 h2 = absurd (not-mem-nil h1)
-        go (x ∷ l) h1 h2 = mem-sym2-cons_iff.1 (
-            or_elim (mem-cons.0 h1)
-              (λ ea.
-                or_elim (mem-cons.0 h2) (λ eb. or_inl (ap₂ Sym2.mk ea eb))
-                  λ hb'. or_inr (or_inl (∣ (b, (hb', ap (λ z. s⟨ z ， b ⟩) ea)) ∣₁)))
-              λ ha'.
-                or_elim (mem-cons.0 h2)
-                  (λ eb. or_inr (or_inl (
-                      ∣ (a, (ha', Sym2.eq.1 (Sym2.Rel.iff'.1 (or_inr (ap (λ z. (a, z)) eb))))) ∣₁)))
-                  λ hb'. or_inr (or_inr (go l ha' hb')))
+        go : (l : List α) (n : ℕ) → (tail ^⟨ n ⟩) l ≡ drop n l
+        go l zero = refl
+        go [] (suc n) = go [] n ∙ drop-nil
+        go (a ∷ l) (suc n) = go l n
 
-    pub mk-mem-sym2_iff : {a b : α} → s⟨ a ， b ⟩ ∈ sym2 xs ↔ a ∈ xs × b ∈ xs
-    mk-mem-sym2_iff = (λ h. (left_mem_of_mk-mem-sym2 h, right_mem_of_mk-mem-sym2 h),
-        λ (ha, hb). mk-mem-sym2 ha hb)
+    pub tail-take-eq-take-tail : (l : List α) (n : ℕ) → tail (take n l) ≡ take (n - 1) (tail l)
+    unfolding tail take Nat.sub
+    tail-take-eq-take-tail l zero = refl
+    tail-take-eq-take-tail [] (suc zero) = refl
+    tail-take-eq-take-tail [] (suc (suc m)) = refl
+    tail-take-eq-take-tail (a ∷ xs) (suc m) = refl
 
-    pub mem-sym2_iff : {z : Sym2 α} → z ∈ sym2 xs ↔ ((y : α) → y ∈ z → y ∈ xs)
-    mem-sym2_iff {z} =
-        Sym2.ind {f = λ x. x ∈ sym2 xs ↔ ((y : α) → y ∈ x → y ∈ xs)}
-          (λ _ _. simp (mk-mem-sym2_iff, Sym2.mem_iff, forall_eq-or_imp, forall_eq) Iff.rfl) z
+    pub drop_last-take-eq-take-drop_last :
+        (l : List α) (n : ℕ) → drop_last (take n l) ≡ take (n - 1) (drop_last l)
+    drop_last-take-eq-take-drop_last l n = ext_get_elem? λ i. grind (get_elem?-drop_last,
+        get_elem?-take, length-take, Nat.min_def, ite-eq_left_of_eq-true, ite-eq_right_of_eq-false,
+        nat_arith)
 
-    pub set_of_pred-mem-sym2 : set_of (λ (z : Sym2 α). z ∈ᵖ sym2 xs) ≡ Set.sym2 (set_of (◌∈ᵖ xs))
-    unfolding Set ◌∈ᵖ◌
-    set_of_pred-mem-sym2 = Set.ext λ z.
-        let e =
-          Sym2.ind
-            {f = λ z. El (
-              (z ∈ᵖ set_of {α = Sym2 α} λ z. z ∈ᵖ sym2 xs)
-              ↔ᵖ (z ∈ᵖ Set.sym2 {α = α} (set_of λ x. x ∈ᵖ xs)))}
-            (λ a b.
-              in_iff (λ h. Set.mk-mem-sym2_iff.1 let (p, q) = mk-mem-sym2_iff.0 h in (p, q))
-                λ h. mk-mem-sym2_iff.1 let (p, q) = Set.mk-mem-sym2_iff.0 h in (p, q))
-            z in
-        out_iff e
+    pub tail-drop-eq-drop-tail : (l : List α) (n : ℕ) → tail (drop n l) ≡ drop n (tail l)
+    tail-drop-eq-drop-tail l n =
+        ext_get_elem? λ i. rw (get_elem?-tail, get_elem?-drop, get_elem?-drop, get_elem?-tail) refl
 
-  pub mod Nodup where
-    pub sym2 {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} (h : Nodup xs) → Nodup (List.sym2 xs)
-    unfolding List.sym2
-    sym2 {xs = []} h = nil
-    sym2 {xs = x ∷ xs} h =
-        append (map (Injective.fold λ a b e. or_elim (Sym2.eq_iff.0 e) (λ p. p.1) λ p. p.1 ∙ p.0) h)
-          (sym2 (of_cons h))
-          (Disjoint.fold λ z hz hz'.
-            obtain ((mem-map {l = x ∷ xs}).0 hz)
-              λ a (ha, e). (nodup-cons.0 h).0 (left_mem_of_mk-mem-sym2 (rw (← e) at hz')))
+    pub drop_last-drop-eq-drop-drop_last :
+        (l : List α) (n : ℕ) → drop_last (drop n l) ≡ drop n (drop_last l)
+    drop_last-drop-eq-drop-drop_last l n = ext_get_elem? λ i. grind (get_elem?-drop_last,
+        get_elem?-drop, length-drop, ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, nat_arith)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (x : α) (xs : List α) where
-    pub map-mk-sublist-sym2 : (h : x ∈ xs) → map (λ y. s⟨ x ， y ⟩) xs <+ sym2 xs
-    unfolding sym2
-    map-mk-sublist-sym2 h = go xs h
-      where
-        go : (l : List α) → x ∈ l → map (λ y. s⟨ x ， y ⟩) l <+ sym2 l
-        go [] m = nil-sublist _
-        go (x' ∷ l) m =
-            or_elim (mem-cons.0 m) (λ p. rw p (sublist-append_left _ _))
-              λ hm. Sublist.cons _ (
-                rw (← singleton-append) (
-                  Sublist.append (singleton-sublist.1 (mem-map.1 (∣ (x, (hm, Sym2.eq-swap)) ∣₁)))
-                    (go l hm)))
+  pub take_i-length {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃inhα : Inhabited α⦄ (n : ℕ) (l : List α)
+      → length (take_i n l) ≡ n
+  unfolding take_d take_i
+  take_i-length zero l = refl
+  take_i-length (suc n) l = ap suc (take_i-length n (tail l))
 
-    pub map-mk-Disjoint-sym2 : (h : x ∉ xs) → Disjoint (map (λ y. s⟨ x ， y ⟩) xs) (sym2 xs)
-    map-mk-Disjoint-sym2 h = Disjoint.fold λ a ha hb.
-        obtain (mem-map.0 ha)
-          λ y p. h (mk-mem-sym2_iff.0 (subst (λ z. z ∈ sym2 xs) (Root.sym p.1) hb)).0
+  pub take_i-nil {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃inhα : Inhabited α⦄ (n : ℕ)
+      → take_i {α = α} n [] ≡ replicate n default
+  unfolding head_d tail take_d take_i
+  take_i-nil zero = refl
+  take_i-nil (suc n) = ap (λ t. default ∷ t) (take_i-nil n)
 
-  pub dedup-sym2 {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (xs : List α)
-      → dedup (sym2 xs) ≡ sym2 (dedup xs)
-  unfolding DFunLike.coe sym2 dedup foldr pw_filter Sym2.mk_embedding
-  dedup-sym2 [] = refl
-  dedup-sym2 (x ∷ xs) =
-      by_em (x ∈ xs)
-        (λ hm. rw (dedup-cons_of_mem hm, ← dedup-sym2 xs,
-          dedup-cons_of_mem (
-            mem-append_left {as' = map (λ y. s⟨ x ， y ⟩) xs} (sym2 xs)
-              (mem-map.1 (∣ (x, (hm, refl)) ∣₁))),
-          Subset.dedup-append_right (Sublist.subset (map-mk-sublist-sym2 x xs hm))))
-        λ hm. rw (dedup-cons_of_not_mem hm, ← dedup-sym2 xs,
-          dedup-cons_of_not_mem λ hmem.
-            or_elim (mem-append.0 hmem)
-              (λ h1. obtain (mem-map.0 h1) λ a p.
-                or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 p.1))
-                  (λ q. hm (subst (λ z. z ∈ xs) (ap (λ r. r.1) q) p.0))
-                  λ q. hm (subst (λ z. z ∈ xs) (ap (λ r. r.1) q) p.0))
-              λ h2. hm (mem-sym2_iff.0 h2 x (Sym2.mem_iff.1 (or_inl refl))),
-          Disjoint.dedup-append (map-mk-Disjoint-sym2 x xs hm),
-          dedup-map_of_Injective (Embedding.injective (Sym2.mk_embedding x)))
+  pub take_i-eq-take {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃inhα : Inhabited α⦄ {n : ℕ} {l : List α}
+      → n ≤ length l
+      → take_i n l ≡ take n l
+  unfolding head_d tail take take_d take_i
+  take_i-eq-take {n = zero} h = refl
+  take_i-eq-take {n = suc n} {l = []} h = absurd (omega nat_arith)
+  take_i-eq-take {n = suc n} {l = a ∷ l} h =
+      ap (λ t. a ∷ t) (take_i-eq-take (Nat.le_of_succ-le-succ h))
 
-  pub mod Perm where
-    pub sym2 {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {xs ys : List α} (h : xs ~ ys) → List.sym2 xs ~ List.sym2 ys
-    unfolding List.sym2
-    sym2 {xs} {ys} h =
-        rec {motive = λ xs ys _. List.sym2 xs ~ List.sym2 ys} (Perm-refl [])
-          (λ x l₁ l₂ h. append (map (λ y. s⟨ x ， y ⟩) (cons x h)))
-          (λ x y xs.
-            subst
-              (λ z.
-                s⟨ y ， y ⟩ ∷ z ∷ (List.map (λ w. s⟨ y ， w ⟩) xs ++ List.sym2 (x ∷ xs))
-                ~ List.sym2 (x ∷ y ∷ xs))
-              Sym2.eq-swap
-              (trans (swap s⟨ x ， y ⟩ s⟨ y ， y ⟩ _) (
-                trans
-                  (cons s⟨ x ， y ⟩ (
-                    perm-append_comm_assoc (List.map (λ w. s⟨ y ， w ⟩) (y ∷ xs))
-                      (List.map (λ w. s⟨ x ， w ⟩) (x ∷ xs)) (List.sym2 xs)))
-                  (swap s⟨ x ， x ⟩ s⟨ x ， y ⟩ _))))
-          (λ l₁ l₂ l₃ _ _. trans) h
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃inhα : Inhabited α⦄ where
+    pub take_i_left : (l₁ l₂ : List α) → take_i (length l₁) (l₁ ++ l₂) ≡ l₁
+    take_i_left l₁ l₂ = search (take_left, length-append, Nat.le-add_right, take_i-eq-take)
 
-  pub mod Sublist where
-    pub sym2 {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {xs ys : List α} (h : xs <+ ys) → List.sym2 xs <+ List.sym2 ys
-    unfolding List.sym2
-    sym2 h =
-        rec {motive = λ xs ys _. List.sym2 xs <+ List.sym2 ys} slnil
-          (λ _ l₂ a _. append (nil-sublist (List.map (λ y. s⟨ a ， y ⟩) (a ∷ l₂))))
-          (λ _ _ a h ih. cons_cons s⟨ a ， a ⟩ (append (map (λ y. s⟨ a ， y ⟩) h) ih)) h
+    pub take_i_left' : {l₁ l₂ : List α} {n : ℕ} (h : length l₁ ≡ n) → take_i n (l₁ ++ l₂) ≡ l₁
+    take_i_left' {l₁} {l₂} h = subst (λ k. take_i k (l₁ ++ l₂) ≡ l₁) h (take_i_left l₁ l₂)
 
-  pub mod Subperm where
-    pub sym2 {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {xs ys : List α} (h : xs <+~ ys) → List.sym2 xs <+~ List.sym2 ys
-    sym2 h = obtain (Subperm-unfold h) λ l hp.
-        let (hx, hs) = hp in
-        trans (Perm.subperm (Perm.sym2 (Perm.symm hx))) (Sublist.subperm (Sublist.sym2 hs))
+  pub take_d-length {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (n : ℕ) (l : List α) (a : α) → length (take_d n l a) ≡ n
+  unfolding take_d
+  take_d-length zero l a = refl
+  take_d-length (suc n) l a = ap suc (take_d-length n (tail l) a)
 
-  pub length-sym2 {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} → length (sym2 xs) ≡ Nat.choose (length xs + 1) 2
-  unfolding sym2 Nat.choose
-  length-sym2 {xs = []} = refl
-  length-sym2 ⦃cα⦄ {xs = x ∷ xs} =
-      rw (length-append ⦃cα = Sym2.coded⦄, length-map ⦃cβ = Sym2.coded⦄, length-sym2 {xs = xs},
-          Nat.choose-succ-succ (length xs + 1) 1, Nat.choose-one_right)
-        refl
+  pub take_d-eq-take {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} {l : List α} (a : α)
+      → n ≤ length l
+      → take_d n l a ≡ take n l
+  unfolding head_d tail take take_d
+  take_d-eq-take {n = zero} a h = refl
+  take_d-eq-take {n = suc n} {l = []} a h = absurd (omega nat_arith)
+  take_d-eq-take {n = suc n} {l = x ∷ xs} a h =
+      ap (λ t. x ∷ t) (take_d-eq-take a (Nat.le_of_succ-le-succ h))
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sym-unary-decreasing_succ : (n : ℕ) (x : α) (xs : List α)
-        → WellFoundedRelation-rel
-            ⦃i = inv_image
-              (λ x. (x.0, x.1))
-              (Prod.well_founded_relation
-                ⦃hb = size_of_wf_rel ⦃sizeα = has_size_of α ⦃sizeα = size_of_default α⦄⦄⦄)⦄
-            (PSigma.mk (n + 1) xs)
-            (suc n, x ∷ xs)
-    unfolding default-size_of
-    sym-unary-decreasing_succ n x xs =
-        (Prod.Lex.right (n + 1) (simp Nat.lt-add_left_iff_pos zero-lt-one)).out
+    pub take_d_left : (l₁ l₂ : List α) (a : α) → take_d (length l₁) (l₁ ++ l₂) a ≡ l₁
+    take_d_left l₁ l₂ a = search (take_left, length-append, take_d-eq-take, Nat.le-add_right)
 
-    unfoldable pub sym-unary : (x : PSigma λ (_ : ℕ). List α) → List (Sym α x.0)
-    sym-unary x =
-        let instance iα = size_of_default α in
-        let instance icα =
-          inv_image (λ (x : PSigma λ (_ : ℕ). List α). (x.0, x.1)) Prod.well_founded_relation in
-        WellFounded.fix
-          (WellFoundedRelation.wf
-            ⦃i = inv_image (λ x. PSigma.cases_on x λ n a. (n, a))
-              (Prod.well_founded_relation
-                ⦃hb = size_of_wf_rel ⦃sizeα = has_size_of α ⦃sizeα = size_of_default α⦄⦄⦄)⦄)
-          (λ x a.
-            (elim x.0
-                as (λ x''.
-                  ((y : PSigma λ (_ : ℕ). List α)
-                    → WellFoundedRelation-rel y (x'', x.1)
-                    → List (Sym α y.0))
-                  → List (Sym α x'')) [
-                    | zero ↦ λ _. Sym.nil ∷ nil-at {α = Sym α (ℕ# 0)}
-                    | suc x'' ↦
-                        elim x.1
-                          as (λ x.
-                            ((y : PSigma λ (_ : ℕ). List α)
-                              → WellFoundedRelation-rel y (suc x'', x)
-                              → List (Sym α y.0))
-                            → List (Sym α (suc x''))) [
-                              | [] ↦ λ _. nil-at
-                              | x ∷ xs ↦ λ x₄.
-                                  map (λ p. Sym.cons x p)
-                                    (x₄ (x'', x ∷ xs)
-                                      let k : x'' < suc x'' = omega nat_arith in
-                                        (Prod.Lex.left (x ∷ xs) (x ∷ xs) k).out)
-                                  ++ x₄ (x'' + ℕ# 1, xs) (sym-unary-decreasing_succ x'' x xs)
-                            ]
-                  ])
-              a)
-          x
+    pub take_d_left' :
+        {l₁ l₂ : List α} {n : ℕ} {a : α} (h : length l₁ ≡ n) → take_d n (l₁ ++ l₂) a ≡ l₁
+    take_d_left' {l₁} {l₂} {a} h = subst (λ k. take_d k (l₁ ++ l₂) a ≡ l₁) h (take_d_left l₁ l₂ a)
 
-    -- `sym n xs` is all unordered `n`-tuples from the list `xs` in some order.
-    unfoldable pub sym : (n : ℕ) → List α → List (Sym α n)
-    sym n l = sym-unary (n, l)
+  -- ### filter
 
-  pub sym-one-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} → sym 1 xs ≡ map (λ x. Sym.cons x Sym.nil) xs
-  unfolding sym sym-unary
-  sym-one-eq {xs = []} = rw WellFounded.fix-eq
-  sym-one-eq {xs = x ∷ xs} = rw (← sym-one-eq {xs = xs}, WellFounded.fix-eq, WellFounded.fix-eq)
-
-  pub sym2-eq-sym-two {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} → map ⟦ Sym2.equiv_sym α ⟧ (sym2 xs) ≡ sym 2 xs
-  sym2-eq-sym-two {α} {xs = []} =
-      let instance ccα = Sym2.coded {α = α} in
-      rw sym_nil (map-eq-nil_iff.1 (sym2-eq-nil_iff.1 refl))
+  span-loop-eq-take-drop {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l₁ l₂ : List α)
+      → span-loop p l₁ l₂ ≡ (reverse l₂ ++ take_while p l₁, drop_while p l₁)
+  unfolding drop_while span-loop take_while
+  span-loop-eq-take-drop p [] l₂ = rw (append-nil (reverse l₂)) refl
+  span-loop-eq-take-drop p (a ∷ l) l₂ = go (p a) (span-loop-eq-take-drop p l (a ∷ l₂))
     where
-      sym_nil : sym {α = α} 2 [] ≡ []
-      sym_nil =
-          unfold sym sym-unary in
-          WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ y. List (Sym α y.0)} _ _ (2, [])
-  sym2-eq-sym-two {α} {xs = x ∷ xs} =
-      let instance ccα = Sym2.coded {α = α} in
-      rw (sym2_cons, map-append, map-map, sym2-eq-sym-two, sym_cons, sym-one-eq, map-map)
-        unfold DFunLike.coe Equiv.subtype_quotient_equiv_quotient_subtype Equiv.trans Multiset.cons
-            Multiset.zero Sym.Sym-Equiv-Sym' Sym.cons Sym.nil Sym2.Sym2-Equiv-Sym' Sym2.equiv_sym in
-          refl
-    where
-      sym2_cons : sym2 (x ∷ xs) ≡ map (λ y. s⟨ x ， y ⟩) (x ∷ xs) ++ sym2 xs
-      sym2_cons = unfold sym2 in refl
+      go : (b : Bool)
+          → span-loop p l (a ∷ l₂) ≡ (reverse (a ∷ l₂) ++ take_while p l, drop_while p l)
+          → elim b [ false ↦ (reverse l₂, a ∷ l) | true ↦ span-loop p l (a ∷ l₂) ]
+            ≡ (reverse l₂ ++ elim b [ false ↦ [] | true ↦ a ∷ take_while p l ],
+                elim b [ false ↦ a ∷ l | true ↦ drop_while p l ])
+      go false r = rw (append-nil (reverse l₂)) refl
+      go true r = r ∙ rw (reverse-cons, append_assoc) refl
 
-      sym_cons : sym 2 (x ∷ xs) ≡ map (Sym.cons x) (sym 1 (x ∷ xs)) ++ sym 2 xs
-      sym_cons =
-          unfold sym sym-unary in
-          WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ y. List (Sym α y.0)} _ _ (2, x ∷ xs)
+  pub span-eq-take_while-drop_while {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α)
+      → span p l ≡ (take_while p l, drop_while p l)
+  unfolding reverse reverse_aux span
+  span-eq-take_while-drop_while p l = span-loop-eq-take-drop p l []
 
-  pub sym-map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (n : ℕ) (xs : List α)
-      → sym n (map f xs) ≡ map (Sym.map f) (sym n xs)
-  unfolding sym sym-unary
-  sym-map {α} {β} f n xs = go n xs
-    where
-      hs : (k : ℕ)
-          → ((ys : List α) → sym k (map f ys) ≡ map (Sym.map f) (sym k ys))
-          → (xs : List α) → sym (suc k) (map f xs) ≡ map (Sym.map f) (sym (suc k) xs)
-      hs k ih [] =
-          ap (sym (suc k)) (map-nil {f = f})
-          ∙ WellFounded.fix-eq {α = PSigma λ (_ : ℕ). List β} {C = λ x. List (Sym β x.0)} _ _
-              (suc k, [])
-          ∙ Root.sym (
-              ap (map (Sym.map f)) (
-                WellFounded.fix-eq {α = PSigma λ (_ : ℕ). List α} {C = λ x. List (Sym α x.0)} _ _
-                  (suc k, []))
-              ∙ map-nil {f = Sym.map f})
-      hs k ih (x ∷ l) =
-          ap (sym (suc k)) (map-cons {f = f} {l = l})
-          ∙ WellFounded.fix-eq {α = PSigma λ (_ : ℕ). List β} {C = λ x. List (Sym β x.0)} _ _
-              (suc k, f x ∷ map f l)
-          ∙ ap₂ (λ a b. map (Sym.cons (f x)) a ++ b)
-              (ap (sym k) (Root.sym (map-cons {f = f} {l = l})) ∙ ih (x ∷ l)) (hs k ih l)
-          ∙ ap (λ a. a ++ map (Sym.map f) (sym (suc k) l))
-              (map-map {g = Sym.cons (f x)}
-                ∙ ap (λ g. map g (sym k (x ∷ l))) (fun_ext λ s. Root.sym (Sym.map-cons f x s))
-                ∙ Root.sym (map-map {g = Sym.map f}))
-          ∙ Root.sym (
-              ap (map (Sym.map f)) (
-                WellFounded.fix-eq {α = PSigma λ (_ : ℕ). List α} {C = λ x. List (Sym α x.0)} _ _
-                  (suc k, x ∷ l))
-              ∙ map-append)
+  -- ### Miscellaneous lemmas
 
-      go : (n : ℕ) (xs : List α) → sym n (map f xs) ≡ map (Sym.map f) (sym n xs)
-      go zero xs =
-          WellFounded.fix-eq {α = PSigma λ (_ : ℕ). List β} {C = λ x. List (Sym β x.0)} _ _
-            (0, map f xs)
-          ∙ ap (λ s. [ s ]) (Root.sym (Sym.eq-nil_of_card-zero (Sym.map f Sym.nil)))
-          ∙ Root.sym (
-              ap (map (Sym.map f)) (
-                WellFounded.fix-eq {α = PSigma λ (_ : ℕ). List α} {C = λ x. List (Sym α x.0)} _ _
-                  (0, xs))
-              ∙ map-cons {f = Sym.map f} {l = []}
-              ∙ ap (λ t. Sym.map f Sym.nil ∷ t) (map-nil {f = Sym.map f}))
-      go (suc k) xs = hs k (go k) xs
+  pub drop_slice-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (xs : List α) (n m : ℕ)
+      → drop_slice n m xs ≡ take n xs ++ drop (n + m) xs
+  unfolding drop drop_slice take
+  drop_slice-eq [] zero m = rw drop-nil refl
+  drop_slice-eq (x ∷ xs) zero m = let e : 0 + m ≡ m = omega nat_arith in rw e refl
+  drop_slice-eq [] (suc n) m = rw drop-nil refl
+  drop_slice-eq (x ∷ xs) (suc n) m =
+      let e : suc n + m ≡ suc (n + m) = omega nat_arith in
+      rw e (ap (λ t. x ∷ t) (drop_slice-eq xs n m))
 
-  pub mod Sublist where
-    pub sym {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (n : ℕ) {xs ys : List α} (h : xs <+ ys)
-        → List.sym n xs <+ List.sym n ys
-    unfolding List.sym sym-unary
-    sym {α} n {xs} {ys} h = dec (
-        (Sublist-unfold xs ys h.out P (in_all λ m. (Sublist-refl _).out)
-          (λ l₁ l₂ a ih. in_all λ m. (c2 l₁ l₂ a (λ k. dec (ih ⬝ k)) m).out)
-          λ l₁ l₂ a ih. in_all λ m. (c3 l₁ l₂ a (λ k. dec (ih ⬝ k)) m).out)
-        ⬝ n)
-      where
-        P : List α → List α → Ω
-        P l₁ l₂ = ∀ᵖ λ m. Sublistᵖ (List.sym m l₁) (List.sym m l₂)
+  pub length-drop_slice {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (i j : ℕ) (xs : List α)
+      → length (drop_slice i j xs) ≡ length xs - min j (length xs - i)
+  unfolding drop_slice
+  length-drop_slice zero j [] = omega nat_arith
+  length-drop_slice (suc i) j [] = omega nat_arith
+  length-drop_slice zero j (x ∷ xs) = rw length-drop (omega nat_arith)
+  length-drop_slice (suc i) j (x ∷ xs) = let ih = length-drop_slice i j xs in omega nat_arith
 
-        sym0 : (l : List α) → List.sym 0 l ≡ Sym.nil ∷ []
-        sym0 l = WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ y. List (Sym α y.0)} _ _ _
-
-        symcons : {k : ℕ} {x : α} {l : List α}
-            → List.sym (suc k) (x ∷ l)
-              ≡ List.map (Sym.cons x) (List.sym k (x ∷ l)) ++ List.sym (suc k) l
-        symcons = WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ y. List (Sym α y.0)} _ _ _
-
-        c2 : (l₁ l₂ : List α) (a : α)
-            → ((k : ℕ) → List.sym k l₁ <+ List.sym k l₂)
-            → (m : ℕ) → List.sym m l₁ <+ List.sym m (a ∷ l₂)
-        c2 l₁ l₂ a ih zero = rw (sym0 l₁, sym0 (a ∷ l₂)) (Sublist-refl _)
-        c2 l₁ l₂ a ih (suc k) =
-            rw (symcons, ← nil-append (List.sym (suc k) l₁)) (append (nil-sublist _) (ih (suc k)))
-
-        c3 : (l₁ l₂ : List α) (a : α)
-            → ((k : ℕ) → List.sym k l₁ <+ List.sym k l₂)
-            → (m : ℕ) → List.sym m (a ∷ l₁) <+ List.sym m (a ∷ l₂)
-        c3 l₁ l₂ a ih zero = rw (sym0 (a ∷ l₁), sym0 (a ∷ l₂)) (Sublist-refl _)
-        c3 l₁ l₂ a ih (suc k) =
-            rw (symcons, symcons) (append (map (Sym.cons a) (c3 l₁ l₂ a ih k)) (ih (suc k)))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sym-sublist-sym-cons : {xs : List α} {n : ℕ} {a : α} → sym n xs <+ sym n (a ∷ xs)
-    sym-sublist-sym-cons = search (sublist-cons_self, Sublist.sym)
-
-    pub mem_of_mem_of_mem-sym :
-        {n : ℕ} {xs : List α} {a : α} {z : Sym α n} (ha : a ∈ z) (hz : z ∈ sym n xs) → a ∈ xs
-    unfolding sym sym-unary
-    mem_of_mem_of_mem-sym {n} {xs} {a} {z} ha hz = go xs n z ha hz
-      where
-        symnil : {k : ℕ} → sym (suc k) (nil-at {α = α}) ≡ []
-        symnil = WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ y. List (Sym α y.0)} _ _ _
-
-        symcons : {k : ℕ} {x : α} {l : List α}
-            → sym (suc k) (x ∷ l) ≡ map (Sym.cons x) (sym k (x ∷ l)) ++ sym (suc k) l
-        symcons = WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ y. List (Sym α y.0)} _ _ _
-
-        go : (l : List α) (m : ℕ) (w : Sym α m) → a ∈ w → w ∈ sym m l → a ∈ l
-        go l zero w hw hl = absurd (Sym.not_mem-nil a (rw (Sym.eq-nil_of_card-zero w) at hw))
-        go [] (suc k) w hw hl = absurd (not-mem-nil (rw symnil at hl))
-        go (x ∷ l) (suc k) w hw hl =
-            or_elim (mem-append.0 (rw symcons at hl))
-              (λ h1. obtain (mem-map.0 h1) λ v hv.
-                or_elim (Sym.mem-cons.0 (rw (← hv.1) at hw)) (λ ea. mem-cons.1 (or_inl ea))
-                  λ ha'. go (x ∷ l) k v ha' hv.0)
-              λ h2. mem-cons.1 (or_inr (go l (suc k) w hw h2))
-
-    pub first_mem_of_cons-mem-sym :
-        {xs : List α} {n : ℕ} {a : α} {z : Sym α n} (h : Sym.cons a z ∈ sym (n + 1) xs) → a ∈ xs
-    first_mem_of_cons-mem-sym h = search (mem_of_mem_of_mem-sym, Sym.mem-cons_self)
-
-  pub mod Nodup where
-    pub sym {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ (n : ℕ) {xs : List α} (h : Nodup xs) → Nodup (List.sym n xs)
-    unfolding List.sym sym-unary
-    sym {α} n {xs} h = go n xs h
-      where
-        eq0 : (l : List α) → List.sym 0 l ≡ Sym.nil ∷ []
-        eq0 l = WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ x. List (Sym α x.0)} _ _ (0, l)
-
-        symnil : {k : ℕ} → List.sym (suc k) (nil-at {α = α}) ≡ []
-        symnil {k} =
-            WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ x. List (Sym α x.0)} _ _ (suc k, [])
-
-        symcons : {k : ℕ} {x : α} {l : List α}
-            → List.sym (suc k) (x ∷ l)
-              ≡ List.map (Sym.cons x) (List.sym k (x ∷ l)) ++ List.sym (suc k) l
-        symcons {k} {x} {l} =
-            WellFounded.fix-eq {α = PSigma λ _. List α} {C = λ x. List (Sym α x.0)} _ _
-              (suc k, x ∷ l)
-
-        go : (m : ℕ) (l : List α) → Nodup l → Nodup (List.sym m l)
-        go zero l hl = rw (eq0 l) (nodup-cons.1 (not-mem-nil, nil))
-        go (suc k) [] hl = rw symnil nil
-        go (suc k) (x ∷ l) hl = rw symcons (
-            append (map (Injective.fold λ a b. (Sym.cons_inj_right x a b).0) (go k (x ∷ l) hl))
-              (go (suc k) l (of_cons hl))
-              (Disjoint.fold λ z hz hz'. obtain (mem-map.0 hz) λ s hs. (nodup-cons.0 hl).0 (
-                first_mem_of_cons-mem-sym
-                  (subst (λ w. w ∈ List.sym (suc k) l) (Root.sym hs.1) hz'))))
-
-  pub length-sym {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} {xs : List α}
-      → length (sym n xs) ≡ Nat.multichoose (length xs) n
-  length-sym {α} {n} {xs} = go n xs
-    where
-      h : (k : ℕ)
-          → ((ys : List α) → length (sym k ys) ≡ Nat.multichoose (length ys) k)
-          → (ys : List α) → length (sym (suc k) ys) ≡ Nat.multichoose (length ys) (suc k)
-      h k ih [] =
-          let e : sym (suc k) (nil-at {α = α}) ≡ [] =
-            unfold sym sym-unary in rw WellFounded.fix-eq refl in
-          rw (e, Nat.multichoose-zero-succ) refl
-      h k ih (y ∷ ys) =
-          let e : sym (suc k) (y ∷ ys) ≡ map (Sym.cons y) (sym k (y ∷ ys)) ++ sym (suc k) ys =
-            unfold sym sym-unary in rw WellFounded.fix-eq refl in
-          rw (e, length-append, length-map, ih (y ∷ ys), h k ih ys, length-cons,
-              Nat.multichoose-succ-succ)
-            (add_comm (Nat.multichoose (length ys + (Nat.has_of_nat 1).of_nat) k)
-              (Nat.multichoose (length ys) (suc k)))
-
-      go : (k : ℕ) (ys : List α) → length (sym k ys) ≡ Nat.multichoose (length ys) k
-      go zero ys =
-          let e : sym 0 ys ≡ Sym.nil ∷ [] = unfold sym sym-unary in rw WellFounded.fix-eq refl in
-          rw (e, Nat.multichoose-zero_right) refl
-      go (suc k) ys = h k (go k) ys
+  pub length-drop_slice-lt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (i j : ℕ) (hj : 0 < j) (xs : List α) (hi : i < length xs)
+      → length (drop_slice i j xs) < length xs
+  length-drop_slice-lt i j hj xs hi = let e = length-drop_slice i j xs in omega nat_arith
 
 -- ── rulesets
-pub ruleset simps = (List.sym2-eq-nil_iff)
+pub ruleset simps = (List.take_d_left, List.take-eq_self_iff, List.take_i-nil,
+    List.take_self_eq_iff, List.take-eq_left_iff, List.take_i_left, List.length-drop_slice,
+    List.left_eq-take_iff, List.take_d-length, List.take_i-length, List.drop-take-append-drop,
+    List.drop-take-append-drop', List.span-eq-take_while-drop_while)

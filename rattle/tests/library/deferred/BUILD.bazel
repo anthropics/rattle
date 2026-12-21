@@ -1,9 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.deferred.crate.given use next-given
+from std.Bool use false
+from std.Path use ◌≡◌
 
-program_test(
-    name = "deferred",
-    deps = ["//library/std"],
-)
+abbrev pub next {𝓁} : next-given {𝓁, _}
+next = record { loop-inbox = λ now. now.inbox.debt.is_owed ≡ false }

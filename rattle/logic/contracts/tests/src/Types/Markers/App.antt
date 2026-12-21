@@ -1,194 +1,227 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The last crate. It declares no impl. It downcasts and copies the middle crate's padded struct with
--- the first crate's generic code.
-mod App {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, ◌⊢◌
-from RattleContracts.Crate {𝓁} use
-    Crate, Proved, Sees, crate, declares, known_from, no_exports, ◌and◌
-from RattleContracts.Forms.Facts use by_fact
-from RattleContracts.Markers {𝓁} use IsAny, Lists, scalar_is_copy
-from RattleContracts.Objects {𝓁} use dyn_ref_in
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
-from RattleContracts.Witness {𝓁} use partial_covers
-from RattleContractsTests.Support.Platform {𝓁} use any_trait
-from RattleContractsTests.Support.Targets use HasDepth
-from RattleContractsTests.Types.Markers.Code use copying
-from RattleContractsTests.Types.Markers.Pairs {𝓁} use
-    Pair, pair_exports, pair_impls, pair_is_any, pair_is_copy, pair_new_declared, second_declared
-from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use Byte, callee
-from RattleContractsTests.Types.Traits.Library {𝓁} use
-    AnyFor, DynAny, any_object, deref_declared, downcast_declared, dyn_ref, is_any_impl,
-    library_exports, simple
-from RattleDenotation.Expressions use as_witness
-from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use Ty, u32, u8
-from RattleLanguage.Types use Concrete, to_args, witness_of
-from RattleLanguage.Value use Callee, Pointer, Value, int, ptr
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar
-from RattleOwnership.Formula {𝓁} use Row, ftrue
-from RattleOwnership.Formula.Binders use ftruth
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use own, place, shared
-from RattleOwnership.Model use Model, number
-from RattleOwnership.Name {𝓁} use Name, a_witness, concrete_of, datum
-from RattleOwnership.Place {𝓁} use room
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use scalar_model, variant
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use int_type, pointer_of
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_room
-from RattleSep.Statements.Accesses {𝓁} use releasing, reserving, storing
-from RattleSep.Statements.Effects {𝓁} use pointing_to_table
-from RattleSep.Statements.Known use Known, known_parts, to_depth
-from RattleSep.Statements.Scalars use as_raw, typed_raw
-from RattleSep.Statements.Steps {𝓁} use assigning, returning, rewriting, typing
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleSpecs.Markers {𝓁} use IsCopy, Markers, builtin_impls
-from RattleSpecs.Objects {𝓁} use wide_pointer
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Owned {𝓁} use place_in, scalar_in, scalar_out
-from RattleTypes.Builtin.Shared {𝓁} use lend_shared, ref_out, shared_back
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime
-from std.List use [], ◌∷◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+-- The MIR of a crate that lies between `Traits/Library` and an app, and of the app.
+from RattleContractsTests.Memory.Cells.CellInterface {0} use cell_new_id
+from RattleContractsTests.Memory.Cells.RcInterface {0} use rc_clone_id, rc_deref_id, rc_new_id
+from RattleGuarantees.Crates use any_trait_id
+from RattleLanguage.Syntax use
+    Function, Impl, Intrinsic, Term, TypeDefinition, abort, address_of, bool, call, constant,
+    construct, copy, default_repr, extract, field_of, from_table, function, function_pointer,
+    generic, impl_term, int, intrinsic, known, load, method, named, named_term, non_null,
+    raw_pointer, return, skip, spawn, store, table_pointer, type_term, u32, u64, u8, unit,
+    user_abort, with_storage, ◌⨾◌
+from RattleMachineTests.Build use at, fn, generic_fn, over, ◌≔◌
+from std.Bool use false
+from std.List use List, [], ◌∷◌
 
-abbrev Word : Name
-Word = Scalar (Ty.int u32)
+-- #[derive(Copy)] struct Pair<A, B>(A, B);
+abbrev pub pair_definition : TypeDefinition
+pair_definition = record {
+  generics = over 2 [];
+  variants = [ [ generic 0, generic 1 ] ];
+  repr = default_repr;
+  hides_niche = false;
+}
 
-abbrev pub Padded : Name
-Padded = Pair Byte Word
+-- impl<A: Any, B: Any> Any for Pair<A, B>
+abbrev pub any_for_pair : Impl
+any_for_pair = record {
+  trait = any_trait_id;
+  generics = over 2 [ named_term 360 [ 0, 1 ] ];
+  parts = [ 2 ];
+  constants = [];
+  methods = [];
+}
 
-abbrev ending_in : ℕ → Model
-ending_in n = variant 0 [ number 1, number n ]
+-- fn new<A, B>(a: A, b: B) -> Pair<A, B>
+abbrev pub pair_new : Function
+pair_new =
+    generic_fn (over 2 [ named_term 360 [ 0, 1 ] ]) [ generic 0, generic 1 ] (generic 2)
+      [ generic 2 ]
+      λ a b result.
+        result ≔ construct (generic 2) 0 [ copy a, copy b ] ⨾ return (copy result) ⨾ skip
 
-abbrev pub copying_contract : Contract
-copying_contract =
-    simple [] (int_type u32) (Unit {0}) (λ _. []) [] (λ _. ftrue)
-      λ _ v. ftruth (scalar_model v ≡ number 7)
+-- fn second<A, B>(p: &Pair<A, B>) -> &B
+abbrev pub pair_second : Function
+pair_second =
+    generic_fn (over 2 [ named_term 360 [ 0, 1 ] ]) [ non_null ] non_null [ non_null ] λ p result.
+      result ≔ address_of (field_of (at p (generic 2)) 0 1) ⨾ return (copy result) ⨾ skip
 
-pub data CopyingDeclares : Callee → Row → Type (𝓁 + 1) where
-  copying_declared : CopyingDeclares (callee 370 []) (row_of copying_contract)
+-- fn copying() -> u32 {
+--     let (x, default) = (Pair::new(1u8, 7u32), Pair::new(1u8, 9u32));
+--     let y = deref(downcast_or(&x as &dyn Any, &default));
+--     deref(y.second())
+-- }
+abbrev pub copying : Function
+copying =
+    generic_fn
+      (over 0 [ type_term (int u8), type_term (int u32), named_term 360 [ 0, 1 ],
+        impl_term 360 [ 0, 1 ] ])
+      [] (int u32)
+      [ non_null, non_null, non_null, non_null, named 321, non_null, generic 2, int u32 ]
+      λ x default y table object found value result.
+        with_storage x (generic 2) (
+          with_storage default (generic 2) (
+            with_storage y (generic 2) (
+              call value (function 360 [ known 0, known 1 ])
+                [ constant (int u8) 1, constant (int u32) 7 ]
+              ⨾ store (at x (generic 2)) (copy value)
+              ⨾ call value (function 360 [ known 0, known 1 ])
+                  [ constant (int u8) 1, constant (int u32) 9 ]
+              ⨾ store (at default (generic 2)) (copy value)
+              ⨾ table ≔ table_pointer 3
+              ⨾ object ≔ construct (named 321) 0 [ copy x, copy table ]
+              ⨾ call found (function 324 [ known 2, known 3 ]) [ copy object, copy default ]
+              ⨾ call value (function 325 [ known 2 ]) [ copy found ]
+              ⨾ store (at y (generic 2)) (copy value)
+              ⨾ call found (function 361 [ known 0, known 1 ]) [ copy y ]
+              ⨾ call result (function 325 [ known 1 ]) [ copy found ]
+              ⨾ skip)
+            ⨾ skip)
+          ⨾ skip)
+        ⨾ return (copy result)
+        ⨾ skip
 
-abbrev pub copying_app : Crate
-copying_app =
-    crate (record no_exports { specs = one_triple_each CopyingDeclares }) [ (370, copying) ]
+-- ---- Sending a `&` to a `Sync` field of what an `Rc` holds
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (K : Markers)
-    (builtin : Lists K builtin_impls) (theirs : Lists K pair_impls)
-    (library : Sees (library_exports K)) (middle : Sees (pair_exports K))
-    (has_any : any_trait ≡ S.declarations.any_trait) (deep : HasDepth 1 S.declarations) where
-  abbrev in_view : Known
-  in_view = to_depth 1 deep (known_from middle and known_from library)
+-- fn sending() -> ! {
+--     let rc = Rc::new(Pair::new(Cell::new(1u8), 7u8));
+--     let byte: &u8 = Rc::deref(&rc).second();
+--     spawn(read, byte);
+--     read(byte);
+--     exit(0)
+-- }
+abbrev pub sending : Function
+sending =
+    generic_fn
+      (over 0
+        [ type_term (int u8), named_term 910 [ 0 ], named_term 360 [ 1, 0 ], named_term 914 [ 2 ] ])
+      [] unit [ non_null, generic 1, generic 2, generic 3, non_null, non_null, raw_pointer,
+        non_null, bool, unit ]
+      λ slot cell both rc content found byte entry started ignored.
+        with_storage slot (generic 3) (
+          call cell (function cell_new_id [ known 0 ]) [ constant (int u8) 1 ]
+          ⨾ call both (function 360 [ known 1, known 0 ]) [ copy cell, constant (int u8) 7 ]
+          ⨾ call rc (function rc_new_id [ known 2 ]) [ copy both ]
+          ⨾ store (at slot (generic 3)) (copy rc)
+          ⨾ call content (function rc_deref_id [ known 2 ]) [ copy slot ]
+          ⨾ call found (function 361 [ known 1, known 0 ]) [ copy content ]
+          ⨾ byte ≔ address_of (at found (int u8))
+          ⨾ entry ≔ function_pointer (function 372 [])
+          ⨾ started ≔ intrinsic spawn [ copy entry, copy byte, constant (int u64) 0 ]
+          ⨾ call ignored (function 372 []) [ copy byte ]
+          ⨾ ignored ≔ intrinsic (Intrinsic.system_call "exit_group") [ constant (int u8) 0 ]
+          ⨾ skip)
+        ⨾ skip
 
-  is_any : IsAny K Padded
-  is_any =
-      pair_is_any builtin theirs Byte Word (refl, refl, record { lower = refl })
-        (refl, refl, record { lower = refl })
+-- fn put<'a, T>(v: &mut &'a T, r: &'a Rc<T>) { *v = &**r }
+abbrev pub put : Function
+put = generic_fn (over 1 []) [ non_null, non_null ] unit [ non_null ] λ v r content.
+    call content (function rc_deref_id [ known 0 ]) [ copy r ]
+    ⨾ store (at v non_null) (copy content)
+    ⨾ return (constant unit 0)
+    ⨾ skip
 
-  is_copy : IsCopy K Padded
-  is_copy =
-      pair_is_copy builtin theirs Byte Word (scalar_is_copy builtin (Ty.int u8))
-        (scalar_is_copy builtin (Ty.int u32))
+-- fn putting() -> ! {
+--     let (x, rc) = (1u8, Rc::new(7u8));
+--     let mut byte = &x;
+--     put(&mut byte, &rc);
+--     spawn(read, byte);
+--     read(byte);
+--     exit(0)
+-- }
+abbrev pub putting : Function
+putting =
+    generic_fn (over 0 [ type_term (int u8), named_term 914 [ 0 ] ]) [] unit
+      [ non_null, non_null, non_null, generic 1, non_null, raw_pointer, non_null, bool, unit ]
+      λ x slot v rc found byte entry started ignored.
+        with_storage x (int u8) (
+          with_storage slot (generic 1) (
+            with_storage v non_null (
+              store (at x (int u8)) (constant (int u8) 1)
+              ⨾ call rc (function rc_new_id [ known 0 ]) [ constant (int u8) 7 ]
+              ⨾ store (at slot (generic 1)) (copy rc)
+              ⨾ store (at v non_null) (copy x)
+              ⨾ call ignored (function 376 [ known 0 ]) [ copy v, copy slot ]
+              ⨾ found ≔ load (at v non_null)
+              ⨾ byte ≔ address_of (at found (int u8))
+              ⨾ entry ≔ function_pointer (function 372 [])
+              ⨾ started ≔ intrinsic spawn [ copy entry, copy byte, constant (int u64) 0 ]
+              ⨾ call ignored (function 372 []) [ copy byte ]
+              ⨾ ignored ≔ intrinsic (Intrinsic.system_call "exit_group") [ constant (int u8) 0 ]
+              ⨾ skip)
+            ⨾ skip)
+          ⨾ skip)
+        ⨾ skip
 
-  abbrev any_witness : Concrete
-  any_witness = witness_of 360 (to_args [ int_type u8, int_type u32 ])
+abbrev pub read_byte : Function
+read_byte =
+    fn [ raw_pointer ] unit [ int u8 ]
+      λ p x. x ≔ load (at p (int u8)) ⨾ return (constant unit 0) ⨾ skip
 
-  padded_is_any : AnyFor K any_witness Padded
-  padded_is_any = record {
-    is_any = is_any_impl 360 _ _ (middle.has_impls 360 _ refl) has_any;
-    self = known_parts in_view any_witness 0 _ refl;
-    named = is_any;
-  }
+-- ---- Sending a `dyn` that hides an `Rc`
+--
+--     trait Job { fn run(&'static mut self); }
+--     impl Job for Rc<u8> { fn run(&'static mut self) { forget(self.clone()) } }
 
-  as_any : (κ : Lifetime) (m : Model) (p : Pointer) (table : Value)
-      → as_witness table ≡ some any_witness
-      → shared Padded κ m p ⊢ own (DynAny K κ any_witness) m (wide_pointer dyn_ref p table)
-  as_any κ m p table is_table =
-      dyn_ref_in (any_object K) (library.defines {id = 322} refl) κ (datum (a_witness any_witness))
-        m _
-        (record {
-          hidden = record { type = Padded; model = m; witness = any_witness; members = tt };
-          address = p;
-          table = table;
-          is_pair = refl;
-          is_table = is_table;
-        })
-        (by_fact (refl, padded_is_any, refl), tt)
+abbrev pub job_definition : TypeDefinition
+job_definition = record {
+  generics = over 0 [];
+  variants = [ [ non_null, non_null ] ];
+  repr = default_repr;
+  hides_niche = false;
+}
 
-  emptied : (m : Model) (p : Pointer) → place Padded m p ⊢ room (concrete_of Padded) p
-  emptied m p = for_each λ v. first _ ⨾ points_room _ _ _
+abbrev rc_terms : List Term
+rc_terms = [ type_term (int u8), named_term 914 [ 0 ] ]
 
-  pub copying_proved : Proved copying_app
-  copying_proved _ _ copying_declared =
-      implementing copying [] copying_contract in_view refl refl λ _ τ t _ offers. do
-        let instance calm : t.owes ≡ [] = offers.0
-        let new = declares middle (pair_new_declared Byte Word)
-        x ← reserving "x" "x block" refl
-        default ← reserving "default" "default block" refl
-        y ← reserving "y" "y block" refl
-        _ ←
-            invoking _ _ new (number 1, number 7, int u8 (pos 1), int u32 (pos 7)) [] "value" refl
-              ⊑_static offers partial_covers.fold
-              (add_emp ⨾ mono (scalar_in _ (int u8 (pos 1))) (scalar_in _ (int u32 (pos 7))))
-        storing "x" refl itself
-        have [ "x", "value" ] [ "x" ] (place_in _ _ _ Padded)
-        _ ←
-            invoking _ _ new (number 1, number 9, int u8 (pos 1), int u32 (pos 9)) [] "value" refl
-              ⊑_static offers partial_covers.fold
-              (add_emp ⨾ mono (scalar_in _ (int u8 (pos 1))) (scalar_in _ (int u32 (pos 9))))
-        storing "default" refl itself
-        have [ "default", "value" ] [ "default" ] (place_in _ _ _ Padded)
-        table ← pointing_to_table refl refl
-        assigning refl
-        update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
-        atom ← obtain "alive" itself
-        let κ = atom ∷ τ.lifetime
-        update [ "x" ] [ "x", "x lent" ] (lend_shared _ _ _ κ Padded)
-        update [ "default" ] [ "default", "default lent" ] (lend_shared _ _ _ κ Padded)
-        found ←
-            invoking _ _ (declares library (downcast_declared κ Padded any_witness padded_is_any))
-              (any_witness, ending_in 7, ending_in 9, _, default) [ "x", "default" ] "found" refl
-              ⊑_refl offers partial_covers.fold
-              (mono (as_any κ (ending_in 7) x (ptr table.0) table.1) itself)
-        typed ← typing 5 refl
-        rewriting 5 refl (typed_raw (as_raw typed)).0
-        _ ←
-            invoking _ _ (declares library (deref_declared κ Padded is_copy))
-              (ending_in 7, pointer_of found) [ "found" ] "value" refl ⊑_refl offers
-              partial_covers.fold itself
-        storing "y" refl itself
-        have [ "y", "value" ] [ "y" ] (place_in _ _ _ Padded)
-        update [ "y" ] [ "y", "y lent" ] (lend_shared _ _ _ κ Padded)
-        field ←
-            invoking _ _ (declares middle (second_declared Byte Word κ)) (number 1, number 7, y)
-              [ "y" ] "field" refl ⊑_refl offers partial_covers.fold itself
-        field_typed ← typing 5 refl
-        rewriting 5 refl (typed_raw (as_raw field_typed)).0
-        _ ←
-            invoking _ _
-              (declares library (deref_declared κ Word (scalar_is_copy builtin (Ty.int u32))))
-              (number 7, pointer_of field) [ "field" ] "result" refl ⊑_refl offers
-              partial_covers.fold (ref_out κ Word (number 7) field)
-        model ← learn [ "result" ] (scalar_out _ _ _)
-        update [ "alive" ] [ "alive", "dead" ] (end_lifetime atom τ)
-        update [ "y lent", "dead" ] [ "y", "dead" ] (shared_back _ κ Padded (ending_in 7) y)
-        update [ "default lent", "dead" ] [ "default", "dead" ]
-            (shared_back _ κ Padded (ending_in 9) default)
-        update [ "x lent", "dead" ] [ "x", "_" ] (shared_back _ κ Padded (ending_in 7) x)
-        releasing "y" "y block" refl (mono (emptied _ _) itself)
-        releasing "default" "default block" refl (mono (emptied _ _) itself)
-        releasing "x" "x block" refl (mono (emptied _ _) itself)
-        returning refl
-        leaving [] refl (give model)
+abbrev pub job_for_rc : Impl
+job_for_rc = record {
+  trait = 27;
+  generics = over 0 rc_terms;
+  parts = [ 1 ];
+  constants = [];
+  methods = [ (375, []) ];
+}
+
+abbrev pub run_rc : Function
+run_rc = generic_fn (over 0 rc_terms) [ non_null ] unit [ generic 1 ] λ this rc.
+    call rc (function rc_clone_id [ known 0 ]) [ copy this ] ⨾ return (constant unit 0) ⨾ skip
+
+-- fn work(job: *mut &'static mut (dyn Job + Send)) -> ! { (*job).run(); panic!() }
+abbrev pub work : Function
+work = fn [ raw_pointer ] unit [ named 362, non_null, non_null, unit ] λ p job target table ignored.
+    job ≔ load (at p (named 362))
+    ⨾ target ≔ extract (copy job) 0 0
+    ⨾ table ≔ extract (copy job) 0 1
+    ⨾ call ignored (method (from_table (copy table)) 27 0 []) [ copy target ]
+    ⨾ abort user_abort
+    ⨾ skip
+
+-- let a = Rc::new(1); let mut b = a.clone(); spawn(work, &mut b as &mut (dyn Job + Send));
+-- a.clone(); Rc::new(2); panic!()
+abbrev pub send_job : Function
+send_job =
+    generic_fn (over 0 [ type_term (int u8), named_term 914 [ 0 ], impl_term 362 [] ]) [] unit
+      [ non_null, non_null, raw_pointer, generic 1, non_null, named 362, non_null, bool ]
+      λ a b slot rc table job entry started.
+        with_storage a (generic 1) (
+          with_storage b (generic 1) (
+            with_storage slot (named 362) (
+              call rc (function rc_new_id [ known 0 ]) [ constant (int u8) 1 ]
+              ⨾ store (at a (generic 1)) (copy rc)
+              ⨾ call rc (function rc_clone_id [ known 0 ]) [ copy a ]
+              ⨾ store (at b (generic 1)) (copy rc)
+              ⨾ table ≔ table_pointer 2
+              ⨾ job ≔ construct (named 362) 0 [ copy b, copy table ]
+              ⨾ store (at slot (named 362)) (copy job)
+              ⨾ entry ≔ function_pointer (function 374 [])
+              ⨾ started ≔ intrinsic spawn [ copy entry, copy slot, constant (int u64) 0 ]
+              ⨾ call rc (function rc_clone_id [ known 0 ]) [ copy a ]
+              ⨾ call rc (function rc_new_id [ known 0 ]) [ constant (int u8) 2 ]
+              ⨾ abort user_abort
+              ⨾ skip)
+            ⨾ skip)
+          ⨾ skip)
+        ⨾ skip

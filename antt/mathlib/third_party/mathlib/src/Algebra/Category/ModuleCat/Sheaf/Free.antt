@@ -3,554 +3,686 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Free sheaves of modules
+-- # Generating sections of sheaves of modules
 --
--- In this file, we construct the functor
--- `SheafOfModules.free_functor : Type ℓ ⥤ SheafOfModules {_, _, _, ℓ} R` which sends
--- a type `I` to the coproduct of copies indexed by `I` of `unit R`.
+-- In this file, given a sheaf of modules `M` over a sheaf of rings `R`, we introduce
+-- the structure `SheafOfModules.GeneratingSections M` which consists of a family of (global)
+-- sections `s : I → SheafOfModules.Sections M` which generate `M`.
+--
+-- We also introduce the structure `SheafOfModules.LocalGeneratorsData M` which contains the data of
+-- a covering `X i` of the terminal object and the data of a
+-- `SheafOfModules.GeneratingSections (SheafOfModules.over M (X i))` for all `i`. This is used in
+-- order to define sheaves of modules of finite type.
+--
+-- ## References
+--
+-- * https://stacks.math.columbia.edu/tag/01B4
 
 from mathlib.Algebra.Category.Grp.Basic use
     AddCommGrpCat, AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-str
-from mathlib.Algebra.Category.ModuleCat.Presheaf.Colimits use
-    PresheafOfModules-has_colimits_of_shape
+from mathlib.Algebra.Category.ModuleCat.Basic use ModuleCat-carrier, ModuleCat-carrier-coded
+from mathlib.Algebra.Category.ModuleCat.Presheaf use PresheafOfModules-coded
 use mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules
 from mathlib.Algebra.Category.ModuleCat.Sheaf use
     SheafOfModules, SheafOfModules-category, SheafOfModules-coded, SheafOfModulesᶜ
-from mathlib.Algebra.Category.ModuleCat.Sheaf.Colimits use SheafOfModules-has_colimits_of_shape
-from mathlib.Algebra.Category.Ring.Basic use RingCat, RingCat-category, RingCat-coded
+from mathlib.Algebra.Category.ModuleCat.Sheaf.PushforwardContinuous use
+    SheafOfModules-is_left_adjoint_over_over
+from mathlib.Algebra.Category.Ring.Basic use
+    RingCat, RingCat-carrier-coded, RingCat-category, RingCat-coded
+use mathlib.Algebra.Category.Ring.Basic.RingCat
 from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group
 from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-coded
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Opposite.Opposite
-from mathlib.Basic.Opposite.Opposite use coded as Opposite-coded
-from mathlib.Basic.UnivLe use univ_le_of_max
-use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_colimits_of_size
+use mathlib.CategoryTheory.Comma.Basic.Comma
+from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Overᶜ
+use mathlib.CategoryTheory.Comma.Over.Basic.Over
 use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.FinCategory.Basic use fin_category_discrete_of_fintype
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteColimits-preserves_finite_colimits
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
-    map_is_colimit_of_preserves_of_is_colimit
-use mathlib.CategoryTheory.Limits.Preserves.SigmaConst
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, coprod-inl, coprod-inr, coprod_is_coprod, ◌⨿⟨◌⟩◌
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    Cofan, HasCoproducts-encodes, coproduct_is_coproduct, sigma_const, ∐⟨◌⟩
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-use mathlib.CategoryTheory.Limits.Types.Coproducts.Types
-from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
-from mathlib.CategoryTheory.Sites.Sheaf use Sheaf
+from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+use mathlib.CategoryTheory.EpiMono.Epi
+from mathlib.CategoryTheory.EqToHom use eq_to_hom
+use mathlib.CategoryTheory.Iso.IsIso
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+    preserves_epimorphisms_of_preserves_colimits_of_shape
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfSize
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use HasBinaryProducts
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use WalkingMulticospan-coded
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePushoutShape-category
+from mathlib.CategoryTheory.Sites.Grothendieck use
+    GrothendieckTopology, GrothendieckTopology-dfun_like-coe
+from mathlib.CategoryTheory.Sites.Over use GrothendieckTopology-is_continuous_over_forget_over
+use mathlib.CategoryTheory.Sites.Over.Sheaf
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ
+use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
 from mathlib.CategoryTheory.Sites.Sheafification use
     HasSheafify, HasWeakSheafify, has_weak_sheafify_of_has_sheafify
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Limits use
-    add_groups, basics, categories, limits, module_categories, type_categories
+use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Prelude.PUnit
+use mathlib.Core.Prelude.Subtype
+use mathlib.Data.Set.Operations.Set
+from mathlib.Instances.Parts.Limits use add_groups, basics, categories, module_categories, sets
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, U, ap, dec, enc, fun_ext, fun_ext⁻, in_all, in_eq, recode, refl, sym, Π_coded, Π_coded',
-    ◌∙◌, ◌≡◌, ◌⊎◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, ◌ᵒᵖ, ◌∘◌
+    Coded, El, Enc, Mere, U, ap_proof, by_prf, codes, dec, enc, in_all, in_all₃, in_eq, in_ex,
+    in_exists, in_refl, law, mere, nonempty_elim, obtain, out_eq, refl, subst, sym, Π_coded,
+    Π_coded', Ω, ∃, ∃ᵖ, ↥◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Finite, Set, id, ◌ᵒᵖ
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Discrete, IsColimit, PreservesColimitsOfShape,
-    PreservesColimitsOfSize, WalkingPair, has_colimit_of_has_colimits_of_shape,
-    is_colimit_of_preserves, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    Category, CategoryStruct-comp, CategoryStruct-id, Epi, Epi-encodes, Epiᵖ, FullSubcategoryᶜ,
+    IsIso, IsIso-comp_is_iso, PreservesColimitsOfSize,
+    PreservesColimitsOfSize-preserves_colimits_of_shape, epi_comp, epi_id, ⌜◌⌝, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ,
+    ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 from std.Equiv use ◌≃◌
 mod AddCommGrpCat where
-  pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use forget
+  pub from mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat use carrier-coded, coded, forget
   pub from mathlib.Algebra.Category.ModuleCat.Sheaf.AddCommGrpCat use WEqualsLocallyBijective
-
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-comp
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone
-
-  pub mod FullyFaithful where
-    unfoldable pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use
-        hom_equiv
-
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
-
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use ι, ι-comp-desc
-    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use map'
-
-pub mod SheafOfModules where
-  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules use
-      Sections, category, sections_map, unit
-  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.Colimits.SheafOfModules use
-      has_colimits_of_shape
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules use unit_hom_equiv
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_epi
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+mod GrothendieckTopology where
+  pub from mathlib.CategoryTheory.Sites.CoversTop.Basic.GrothendieckTopology use CoversTop
+  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use
+      covering_of_eq-top, superset_covering
+  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
+      WEqualsLocallyBijective
+  pub from mathlib.CategoryTheory.Sites.Over.GrothendieckTopology use over
+  unfoldable pub from mathlib.CategoryTheory.Sites.CoversTop.Basic.GrothendieckTopology use
+      CoversTopᵖ
+pub mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id, is_iso_hom, is_iso_inv, refl
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod SheafOfModules where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    mod _ {κ} (𝒞 : Category {ℓ, κ} C) where
-      -- The free sheaf of modules on a certain type `I`.
-      abbrev pub free {μ} :
-          {J : GrothendieckTopology 𝒞} {R : Sheaf ⦃𝒞 = 𝒞⦄ J ⌜ RingCat {μ} ⌝}
-          ⦃wsJ : HasWeakSheafify ⦃𝒞 = 𝒞⦄ J ⌜ AddCommGrpCat {μ} ⌝⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ J⦄ (I : Type μ)
-          ⦃cI : Coded I⦄
-          → SheafOfModules {ℓ, κ, μ, μ} ⦃𝒞 = 𝒞⦄ R
-      free {R} I = let instance i𝒞 = 𝒞 in ∐⟨ SheafOfModulesᶜ R ⟩ λ (_ : I). unit R
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules use Sections, sections_map, unit
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.Free.SheafOfModules use
+      free, free_hom_equiv, free_hom_equiv_symm_comp, map_free_iso
+  pub from mathlib.Algebra.Category.ModuleCat.Sheaf.PushforwardContinuous.SheafOfModules use
+      over, pushforward
 
-      -- The inclusions `unit R ⟶ free I`.
-      unfoldable pub ι_free {μ} :
-          {I : Type μ} ⦃cI : Coded I⦄ {J : GrothendieckTopology 𝒞}
-          {R : Sheaf ⦃𝒞 = 𝒞⦄ J ⌜ RingCat {μ} ⌝}
-          ⦃wsJ : HasWeakSheafify ⦃𝒞 = 𝒞⦄ J ⌜ AddCommGrpCat {μ} ⌝⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ J⦄ (i : I)
-          → let instance i𝒞 = 𝒞 in unit R ⟶⟨ SheafOfModulesᶜ R ⟩ free I
-      ι_free {R} i = let instance i𝒞 = 𝒞 in Limits.Sigma.ι (SheafOfModulesᶜ R) (λ _. unit R) i
+  pub mod Sections where
+    pub from mathlib.Algebra.Category.ModuleCat.Sheaf.SheafOfModules.Sections use coded
 
-      -- The tautological cofan with point `free I : SheafOfModules R`.
-      abbrev pub free_cofan {μ} :
-          {J : GrothendieckTopology 𝒞} {R : Sheaf ⦃𝒞 = 𝒞⦄ J ⌜ RingCat {μ} ⌝}
-          ⦃wsJ : HasWeakSheafify ⦃𝒞 = 𝒞⦄ J ⌜ AddCommGrpCat {μ} ⌝⦄
-          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ J⦄ (I : Type μ)
-          ⦃cI : Coded I⦄
-          → let instance i𝒞 = 𝒞 in Cofan (SheafOfModulesᶜ R) λ (_ : I). unit R
-      free_cofan {R} I = let instance i𝒞 = 𝒞 in Cofan.mk (free I) (ι_free {I = I} {R = R})
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-    pub free_cofan_inj {κ μ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄ {J : GrothendieckTopology 𝒞}
-        {R : Sheaf J ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄ (i : I)
-        → Cofan.inj {f = λ _. unit R} (free_cofan 𝒞 I) i ≡ ι_free 𝒞 i
-    free_cofan_inj i = refl
-
-    -- `free I` is the colimit of copies of `unit R` indexed by `I`.
-    unfoldable pub is_colimit_free_cofan {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {J : GrothendieckTopology 𝒞} {R : Sheaf ⦃𝒞 = 𝒞⦄ J ⌜ RingCat {μ} ⌝}
-        ⦃wsJ : HasWeakSheafify ⦃𝒞 = 𝒞⦄ J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ J⦄ (I : Type μ)
-        ⦃cI : Coded I⦄
-        → IsColimit (free_cofan 𝒞 {R = R} I)
-    unfolding ι_free
-    is_colimit_free_cofan 𝒞 {R} I =
-        let instance i𝒞 = 𝒞 in coproduct_is_coproduct (SheafOfModulesᶜ R) λ _. unit R
-
-    -- The data of a morphism `free I ⟶ M` from a free sheaf of modules is
-    -- equivalent to the data of a family `I → Sections M` of sections of `M`.
-    unfoldable pub free_hom_equiv {κ μ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {μ} ⌝}
-        ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄ (M : SheafOfModules R)
-        {I : Type μ} ⦃cI : Coded I⦄
-        → free 𝒞 I ⟶⟨ SheafOfModulesᶜ R ⟩ M ≃ (I → Sections M)
-    free_hom_equiv ⦃𝒞⦄ {R} M {I} =
+pub mod SheafOfModules where
+  -- The type of sections which generate a sheaf of modules.
+  pub record GeneratingSections {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {μ} ⌝}
+      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
+      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+      (M : SheafOfModules {ℓ, κ, μ, μ} R) : Type ((μ + 1) ⊔ ℓ) where
+    -- the index type for the sections
+    pub I : U {μ}
+    -- a family of sections which generate the sheaf of modules
+    pub s : I.carrier → Sections M
+    pub epi :
+        let instance cI = I.coded in
         let instance cM =
-          Π_coded
-            {β = λ j. ((PresheafOfModules.presheaf M.val ⋙ AddCommGrpCat.forget).obj j).carrier}
-            ⦃b = λ j. ((PresheafOfModules.presheaf M.val ⋙ AddCommGrpCat.forget).obj j).coded⦄ in
-        let hc = is_colimit_free_cofan 𝒞 I in
-        let e = unit_hom_equiv M in
-        Equiv.mk (λ f i. ⟦ e ⟧ (ι_free 𝒞 i ≫ f))
-          (λ s. Cofan.IsColimit.desc hc λ (i : I). ⟦ Equiv.symm e ⟧ (s i))
-          (in_all λ s. in_eq (
-            Cofan.IsColimit.hom_ext {F = λ _. unit R} hc _ s
-              λ i. rw (Cofan.IsColimit.fac hc _ i, Equiv.symm_apply_apply e ((ι_free 𝒞 i) ≫ s))))
-          (in_all λ f. in_eq (
-            fun_ext λ i. rw (Cofan.IsColimit.fac hc (λ i. ⟦ Equiv.symm e ⟧ (f i)) i,
-              Equiv.apply_symm_apply e (f i))))
+          Π_coded'
+            (C ᵒᵖ)
+            (λ j. ((PresheafOfModules.presheaf M.val ⋙ AddCommGrpCat.forget).obj j).carrier)
+            Opposite.coded
+            λ j. ((PresheafOfModules.presheaf M.val ⋙ AddCommGrpCat.forget).obj j).coded in
+        El (Epiᵖ (⟦ Equiv.symm (free_hom_equiv M {I = I.carrier}) ⟧ s))
 
-    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄ {J : GrothendieckTopology 𝒞}
-        {R : Sheaf J ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
-        {M N : SheafOfModules {ℓ, κ, μ, μ} R} where
-      pub free_hom_equiv-comp_apply :
-          (f : free 𝒞 I ⟶⟨ SheafOfModulesᶜ R ⟩ M) (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N) (i : I)
-          → ⟦ free_hom_equiv N {I = I} ⟧ (f ≫ p) i
-            ≡ sections_map p (⟦ free_hom_equiv M {I = I} ⟧ f i)
-      unfolding AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe Equiv.trans
-          Functor.FullyFaithful.hom_equiv PresheafOfModules.sections_map
-          PresheafOfModules.sections_mk PresheafOfModules.unit_hom_equiv free_hom_equiv
-          unit_hom_equiv
-      free_hom_equiv-comp_apply f p i = refl
+  pub mod GeneratingSections where
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄ where
+      instance pub coded :
+          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+          {M : SheafOfModules {ℓ, κ, μ, μ} R}
+          → Coded (GeneratingSections M)
+      coded = hlevel (codes, AddCommGrpCat.carrier-coded, AddMonoidHom.coded, AddCommGrpCat.coded,
+          Opposite.coded, Subtype.coded)
 
-      pub free_hom_equiv_symm_comp : (s : I → Sections M) (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N)
-          → ⟦ Equiv.symm (free_hom_equiv M {I = I}) ⟧ s ≫ p
-            ≡ ⟦ Equiv.symm (free_hom_equiv N {I = I}) ⟧ λ i. sections_map p (s i)
-      free_hom_equiv_symm_comp s p = Injective.unfold (Equiv.injective (free_hom_equiv N)) _ _ (
-          fun_ext λ i.
-            free_hom_equiv-comp_apply (⟦ Equiv.symm (free_hom_equiv M {I = I}) ⟧ s) p i
-            ∙ ap (sections_map p) (fun_ext⁻ (Equiv.apply_symm_apply (free_hom_equiv M) s) i)
-            ∙ sym
-                (fun_ext⁻ (Equiv.apply_symm_apply (free_hom_equiv N) λ i. sections_map p (s i)) i))
+      mod _ ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+          {M : SheafOfModules {ℓ, κ, μ, μ} R} where
+        -- The epimorphism `free σ.I ⟶ M` given by `σ : GeneratingSections M`.
+        abbrev pub π : (σ : GeneratingSections M)
+            → free 𝒞 σ.I.carrier ⦃cI = σ.I.coded⦄ ⟶⟨ SheafOfModulesᶜ R ⟩ M
+        π σ =
+            let instance cσ = σ.I.coded in
+            let instance cM =
+              Π_coded
+                {β = λ j. ((PresheafOfModules.presheaf M.val ⋙ AddCommGrpCat.forget).obj j).carrier}
+                ⦃b = λ j.
+                  ((PresheafOfModules.presheaf M.val ⋙ AddCommGrpCat.forget).obj j).coded⦄ in
+            ⟦ Equiv.symm (free_hom_equiv M {I = σ.I.carrier}) ⟧ σ.s
 
-    -- The tautological section of `free I : SheafOfModules R` corresponding to `i : I`.
-    abbrev pub free_section {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {I : Type μ} ⦃cI : Coded I⦄ {J : GrothendieckTopology 𝒞}
-        {R : Sheaf ⦃𝒞 = 𝒞⦄ J ⌜ RingCat {μ} ⌝}
-        ⦃wsJ : HasWeakSheafify ⦃𝒞 = 𝒞⦄ J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ J⦄ (i : I)
-        → Sections ⦃𝒞 = 𝒞⦄ (free 𝒞 {R = R} I)
-    free_section 𝒞 {I} {R} i =
-        let instance i𝒞 = 𝒞 in
-        let instance ccI =
-          Π_coded
-            {β = λ j.
-              ((PresheafOfModules.presheaf (free 𝒞 {R = R} I).val ⋙ AddCommGrpCat.forget).obj
-                j).carrier}
-            ⦃b = λ j.
-              ((PresheafOfModules.presheaf (free 𝒞 {R = R} I).val ⋙ AddCommGrpCat.forget).obj
-                j).coded⦄ in
-        ⟦ free_hom_equiv (free 𝒞 {R = R} I) {I = I} ⟧ (𝟙⟨ SheafOfModulesᶜ R ⟩ (free 𝒞 I)) i
+        pub of_epi-epi :
+            {N : SheafOfModules {ℓ, κ, μ, μ} R} (σ : GeneratingSections M)
+            (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N) ⦃epip : Epi p⦄
+            → let instance cσ = σ.I.coded in
+              Epi (⟦ Equiv.symm (free_hom_equiv N {I = σ.I.carrier}) ⟧ λ i. sections_map p (σ.s i))
+        of_epi-epi σ p =
+            let instance cσ = σ.I.coded in
+            rw (← free_hom_equiv_symm_comp σ.s p) (
+              epi_comp (⟦ Equiv.symm (free_hom_equiv M {I = σ.I.carrier}) ⟧ σ.s) ⦃epif = dec σ.epi⦄
+                p)
 
-    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄ {J : GrothendieckTopology 𝒞}
-        {R : Sheaf J ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
-        {M : SheafOfModules {ℓ, κ, μ, μ} R} (f : free 𝒞 I ⟶⟨ SheafOfModulesᶜ R ⟩ M) (i : I) where
-      pub free_hom_equiv_apply :
-          ⟦ free_hom_equiv M {I = I} ⟧ f i ≡ sections_map f (free_section 𝒞 i)
-      unfolding AddCommGrpCat-carrier CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.trans
-          Functor.FullyFaithful.hom_equiv PresheafOfModules.sections_map
-          PresheafOfModules.sections_mk PresheafOfModules.unit_hom_equiv free_hom_equiv ι_free
-          unit_hom_equiv
-      free_hom_equiv_apply = refl
+      mod _ ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄ where
+        -- If `M ⟶ N` is an epimorphism and that `M` is generated by some sections,
+        -- then `N` is generated by the images of these sections.
+        abbrev pub of_epi :
+            {M N : SheafOfModules R} (σ : GeneratingSections M) (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N)
+            ⦃epip : Epi p⦄
+            → GeneratingSections N
+        of_epi σ p = record {
+          I = σ.I;
+          s = λ i. sections_map p (σ.s i);
+          epi = unfold law in enc (of_epi-epi σ p);
+        }
 
-      pub unit_hom_equiv_symm_free_hom_equiv_apply :
-          ⟦ Equiv.symm (unit_hom_equiv M) ⟧ (⟦ free_hom_equiv M {I = I} ⟧ f i) ≡ ι_free 𝒞 i ≫ f
-      unfolding DFunLike.coe free_hom_equiv
-      unit_hom_equiv_symm_free_hom_equiv_apply =
-          Equiv.symm_apply_apply (unit_hom_equiv M) (ι_free _ i ≫ f)
+        pub of_epi-s :
+            {M N : SheafOfModules R} (σ : GeneratingSections M) (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N)
+            ⦃epip : Epi p⦄ (i : σ.I.carrier)
+            → (of_epi σ p).s i ≡ sections_map p (σ.s i)
+        of_epi-s σ p i = refl
 
-    -- The morphism of presheaves of `R`-modules `free I ⟶ free J`
-    -- induced by a map `f : I → J`.
-    unfoldable pub free_map {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {I : Type μ} ⦃cI : Coded I⦄ {J₂ : Type μ} ⦃cJ₂ : Coded J₂⦄
-        {J₁ : GrothendieckTopology 𝒞} {R : Sheaf ⦃𝒞 = _⦄ J₁ ⌜ RingCat {μ} ⌝}
-        ⦃wsJ₁ : HasWeakSheafify ⦃𝒞 = _⦄ J₁ ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} ⦃𝒞 = _⦄ J₁⦄ (f : I → J₂)
-        → free 𝒞 I ⟶⟨ SheafOfModulesᶜ ⦃𝒞 = _⦄ R ⟩ free 𝒞 J₂
-    free_map 𝒞 {I} {J₂} {R} f =
-        let instance i𝒞 = 𝒞 in
-        let instance ccJ₂ =
-          Π_coded
-            {β = λ j.
-              ((PresheafOfModules.presheaf (free 𝒞 {R = R} J₂).val ⋙ AddCommGrpCat.forget).obj
-                j).carrier}
-            ⦃b = λ j.
-              ((PresheafOfModules.presheaf (free 𝒞 {R = R} J₂).val ⋙ AddCommGrpCat.forget).obj
-                j).coded⦄ in
-        ⟦ Equiv.symm (free_hom_equiv (free 𝒞 {R = R} J₂) {I = I}) ⟧ λ i. free_section 𝒞 (f i)
+        pub of_epi-I :
+            {M N : SheafOfModules R} (σ : GeneratingSections M) (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N)
+            ⦃epip : Epi p⦄
+            → (of_epi σ p).I ≡ σ.I
+        of_epi-I σ p = refl
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ}
-      ⦃cI : Coded I⦄ where
-    mod _ {J₂ : Type μ} ⦃cJ₂ : Coded J₂⦄ {J₁ : GrothendieckTopology 𝒞}
-        {R : Sheaf J₁ ⌜ RingCat {μ} ⌝} ⦃wsJ₁ : HasWeakSheafify J₁ ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J₁⦄ (f : I → J₂) where
-      pub free_hom_equiv-free_map :
-          let instance ccJ₂ =
-            Π_coded'
-              (C ᵒᵖ)
-              (λ j.
-                ((PresheafOfModules.presheaf (free 𝒞 {R = R} J₂).val ⋙ AddCommGrpCat.forget).obj
-                  j).carrier)
-              Opposite.coded
-              λ j.
-                ((PresheafOfModules.presheaf (free 𝒞 {R = R} J₂).val ⋙ AddCommGrpCat.forget).obj
-                  j).coded in
-          ⟦ free_hom_equiv (free 𝒞 {R = R} J₂) {I = I} ⟧ (free_map 𝒞 f) ≡ free_section 𝒞 ∘ f
-      unfolding free_map
-      free_hom_equiv-free_map =
-          let instance ccJ₂ =
-            Π_coded' (C ᵒᵖ)
-              (λ j.
-                ((PresheafOfModules.presheaf (free 𝒞 {R = R} J₂).val ⋙ AddCommGrpCat.forget).obj
-                  j).carrier)
-              Opposite.coded
-              λ j.
-                ((PresheafOfModules.presheaf (free 𝒞 {R = R} J₂).val ⋙ AddCommGrpCat.forget).obj
-                  j).coded in
-          Injective.unfold
-            (Equiv.injective (Equiv.symm (free_hom_equiv (free 𝒞 {R = R} J₂) {I = I}))) _ _
-            (Equiv.symm_apply_apply (free_hom_equiv (free 𝒞 {R = R} J₂) {I = I}) _)
+        pub op_epi-id : {M : SheafOfModules R} (σ : GeneratingSections M)
+            → of_epi σ (𝟙⟨ SheafOfModulesᶜ R ⟩ M) ≡ σ
+        unfolding AddCommGrpCat-carrier CategoryStruct-id DFunLike.coe
+            PresheafOfModules.sections_map PresheafOfModules.sections_mk
+        op_epi-id σ = refl
 
-      pub section_map-free_map-free_section :
-          (i : I) → sections_map (free_map 𝒞 f) (free_section 𝒞 i) ≡ free_section 𝒞 {R = R} (f i)
-      unfolding CategoryStruct-comp DFunLike.coe Equiv.trans Functor.FullyFaithful.hom_equiv
-          PresheafOfModules.sections_map PresheafOfModules.sections_mk
-          PresheafOfModules.unit_hom_equiv free_hom_equiv unit_hom_equiv
-      section_map-free_map-free_section i =
-          let it =
-            let instance ccJ₂ =
-              Π_coded' (C ᵒᵖ)
-                (λ j.
-                  ((PresheafOfModules.presheaf (free 𝒞 {R = R} J₂).val ⋙ AddCommGrpCat.forget).obj
-                    j).carrier)
-                Opposite.coded
-                λ j.
-                  ((PresheafOfModules.presheaf (free 𝒞 {R = R} J₂).val ⋙ AddCommGrpCat.forget).obj
-                    j).coded in
-            ap (λ g. ⟦ free_hom_equiv (free 𝒞 {R = R} J₂) {I = I} ⟧ g i)
-              (Category.id-comp (free_map 𝒞 {R = R} f))
-            ∙ fun_ext⁻ free_hom_equiv-free_map i in
-          unfold AddCommGrpCat-carrier in it
+        pub op_epi-comp :
+            {M N P : SheafOfModules R} (σ : GeneratingSections M) (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N)
+            (q : N ⟶⟨ SheafOfModulesᶜ R ⟩ P) ⦃epip : Epi p⦄ ⦃epiq : Epi q⦄
+            → of_epi σ (p ≫ q) ≡ of_epi (of_epi σ p) q
+        unfolding AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe
+            PresheafOfModules.sections_map PresheafOfModules.sections_mk
+        op_epi-comp σ p q = refl
 
-    pub sections_map-free_hom_equiv_symm_free_section :
-        {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat ⌝}
-        ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄ {M : SheafOfModules R}
-        (f : I → Sections M) (i : I)
-        → sections_map (⟦ Equiv.symm (free_hom_equiv M {I = I}) ⟧ f) (free_section 𝒞 i) ≡ f i
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.trans
-        Functor.FullyFaithful.hom_equiv PresheafOfModules.sections_map PresheafOfModules.sections_mk
-        PresheafOfModules.unit_hom_equiv free_hom_equiv unit_hom_equiv
-    sections_map-free_hom_equiv_symm_free_section {M} f i =
-        let it = fun_ext⁻ (Equiv.apply_symm_apply (free_hom_equiv M) f) i in
-        unfold AddCommGrpCat-carrier in it
+        pub of_epi-π :
+            {M N : SheafOfModules R} (σ : GeneratingSections M) (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N)
+            ⦃epip : Epi p⦄
+            → π (of_epi σ p) ≡ π σ ≫ p
+        of_epi-π σ p = let instance code₁ = σ.I.coded in sym (free_hom_equiv_symm_comp σ.s p)
 
-    mod _ {J₂ : Type μ} ⦃cJ₂ : Coded J₂⦄ {J₁ : GrothendieckTopology 𝒞}
-        {R : Sheaf J₁ ⌜ RingCat {μ} ⌝} ⦃wsJ₁ : HasWeakSheafify J₁ ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J₁⦄ (f : I → J₂) (i : I) where
-      pub ι_free-free_map : ι_free 𝒞 i ≫ free_map 𝒞 {R = R} f ≡ ι_free 𝒞 (f i)
-      ι_free-free_map = rw (← unit_hom_equiv_symm_free_hom_equiv_apply,
-          free_hom_equiv-free_map {R = R} ⦃welbJ₁ = welbJ₁⦄ f,
-          unit_hom_equiv_symm_free_hom_equiv_apply,
-          Category.comp-id ⦃i = category {ℓ, κ, μ, μ} {R = R}⦄ {X = _} (ι_free 𝒞 (f i)))
+        -- Two isomorphic sheaves of modules have equivalent families of generating sections.
+        unfoldable pub equiv_of_iso : {M N : SheafOfModules R} (e : M ≅⟨ SheafOfModulesᶜ R ⟩ N)
+            → GeneratingSections M ≃ GeneratingSections N
+        equiv_of_iso e =
+            let instance ie = Iso.is_iso_hom e in
+            let instance ie' = Iso.is_iso_inv e in
+            Equiv.mk (λ σ. of_epi σ e.hom) (λ σ. of_epi σ e.inv)
+              (in_all λ σ. in_eq (
+                sym (op_epi-comp σ e.hom e.inv)
+                ∙ ap_proof (λ x x'. of_epi σ x ⦃epip = x'⦄) (Iso.hom-inv-id e)
+                    (epi_comp e.hom e.inv)
+                ∙ op_epi-id σ))
+              (in_all λ σ. in_eq (
+                sym (op_epi-comp σ e.inv e.hom)
+                ∙ ap_proof (λ x x'. of_epi σ x ⦃epip = x'⦄) (Iso.inv-hom-id e)
+                    (epi_comp e.inv e.hom)
+                ∙ op_epi-id σ))
 
-      pub ι_free-free_map_assoc : {Z : SheafOfModules R} (h : free 𝒞 J₂ ⟶⟨ SheafOfModulesᶜ R ⟩ Z)
-          → ι_free 𝒞 i ≫ free_map 𝒞 f ≫ h ≡ ι_free 𝒞 (f i) ≫ h
-      ι_free-free_map_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' ι_free-free_map h
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {I : Type ℓ₃}
-      ⦃cI : Coded I⦄ {J₂ : Type ℓ₃} ⦃cJ₂ : Coded J₂⦄ {J₁ : GrothendieckTopology 𝒞}
-      {R : Sheaf J₁ ⌜ RingCat {ℓ₃} ⌝} ⦃wsJ₁ : HasWeakSheafify J₁ ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
-      ⦃welbJ₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₃} J₁⦄ (f : I → J₂) (i : I)
-      {D : Type ℓ₄} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄
-      (F : SheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₃, ℓ₃} R ⥤ 𝒟) where
-    pub ι_free-free_map-map : F $₁ ι_free 𝒞 i ≫ F $₁ free_map 𝒞 f ≡ F $₁ ι_free 𝒞 (f i)
-    ι_free-free_map-map = sym (Functor.map-comp F _ _) ∙ Functor.congr_map F (ι_free-free_map f i)
-
-    pub ι_free-free_map-map_assoc : {Z : D} (h : F.obj (free 𝒞 J₂) ⟶⟨ 𝒟 ⟩ Z)
-        → F $₁ ι_free 𝒞 i ≫ F $₁ free_map 𝒞 f ≫ h ≡ F $₁ ι_free 𝒞 (f i) ≫ h
-    ι_free-free_map-map_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' ι_free-free_map-map h
-
-  -- The functor `Type μ ⥤ SheafOfModules {_, _, _, μ} R` which sends a type `I` to
-  -- `free I` which is a coproduct indexed by `I` of copies of `R` (thought of as a
-  -- presheaf of modules over itself).
-  abbrev pub free_functor {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category C) {J : GrothendieckTopology 𝒞}
-      {R : Sheaf ⦃𝒞 = 𝒞⦄ J ⌜ RingCat ⌝} ⦃wsJ : HasWeakSheafify ⦃𝒞 = 𝒞⦄ J ⌜ AddCommGrpCat {μ} ⌝⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ J⦄
-      → ⌜ U {μ} ⌝ ⥤ SheafOfModulesᶜ {ℓ, κ, μ, μ} ⦃𝒞 = 𝒞⦄ R
-  free_functor 𝒞 {R} ⦃wsJ⦄ =
-      let instance i𝒞 = 𝒞 in
-      (sigma_const (SheafOfModulesᶜ R)
-          ⦃copC = dec (
-            in_all λ J.
-              let instance cJ = J.coded in
-              enc (has_colimits_of_shape {ℓ, κ, μ, μ, μ, μ} R (Discrete J.carrier)))⦄).obj
-        (unit R)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub free_functor-obj {μ} :
+    -- `σ : GeneratingSections M` is finite type if the index type `σ.I` is finite.
+    pub record IsFiniteType {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
         {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {μ} ⌝}
         ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄ (X : Type μ) ⦃cX : Coded X⦄
-        → (free_functor 𝒞 {R = R}).obj ⟨ X ⟩ ≡ free 𝒞 X
-    free_functor-obj X = refl
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+        {M : SheafOfModules {ℓ, κ, μ, μ} R} (σ : GeneratingSections M) : Type 0 where
+      pub finite : Finite σ.I.carrier
 
-    pub free_functor-map {μ} :
-        {X : Type μ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄ {J : GrothendieckTopology 𝒞}
+    abbrev pub IsFiniteTypeᵖ {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
         {R : Sheaf J ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄ (f : ⟨ X ⟩ ⟶ ⟨ Y ⟩)
-        → free_functor 𝒞 {R = R} $₁ f ≡ free_map 𝒞 ⟦ f ⟧
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Limits.Sigma.map' ι_free
-    free_functor-map {X} {R} f =
-        Cofan.IsColimit.hom_ext (is_colimit_free_cofan 𝒞 X) _ _
-          λ i. Limits.Sigma.ι-comp-desc {f = λ _. unit R} _ _ ∙ sym (ι_free-free_map ⟦ f ⟧ i)
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+        {M : SheafOfModules {ℓ, κ, μ, μ} R} (σ : GeneratingSections M)
+        → Ω
+    IsFiniteTypeᵖ σ = ⟪ IsFiniteType σ ⟫
 
-  instance pub preserves_colimits_of_size_free_functor {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : GrothendieckTopology 𝒞}
-      {R : Sheaf J ⌜ RingCat {ℓ₃} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
-      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₃} J⦄
-      → PreservesColimitsOfSize {ℓ₃ + 1, ℓ₃, (ℓ₃ + 1) ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₁, ℓ₄, ℓ₅}
-          (free_functor 𝒞 {R = R})
-  preserves_colimits_of_size_free_functor {J} {R} =
-      SigmaConst.preserves_colimits_of_size_sigma_const
-        ⦃copC = dec (
-          in_all λ J.
-            let instance cJ = J.coded in
-            enc (has_colimits_of_shape {ℓ₁, ℓ₂, ℓ₃, ℓ₃, ℓ₃, ℓ₃} R (Discrete J.carrier)))⦄
-        _
+    pub mod IsFiniteType where
+      instance abbrev pub encodes {ℓ κ μ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+          {R : Sheaf J ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
+          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+          {M : SheafOfModules {ℓ, κ, μ, μ} R} {σ : GeneratingSections M}
+          → Enc (IsFiniteType σ)
+      encodes = by_prf λ x _ _. x
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub free_sum_iso-has_binary_coproduct {κ μ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ {J₁ : GrothendieckTopology 𝒞} (R : Sheaf J₁ ⌜ RingCat {μ} ⌝)
-        ⦃wsJ₁ : HasWeakSheafify J₁ ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J₁⦄ (I : Type μ) ⦃cI : Coded I⦄
-        (J₂ : Type μ) ⦃cJ₂ : Coded J₂⦄
-        → HasBinaryCoproduct (SheafOfModulesᶜ R) (free 𝒞 I) (free 𝒞 J₂)
-    free_sum_iso-has_binary_coproduct ⦃𝒞⦄ R I J₂ =
-        let instance i = univ_le_of_max {0, μ} in
-        recode (has_colimit_of_has_colimits_of_shape
-          (Limits.pair (category {R = R}) (free 𝒞 I) (free 𝒞 J₂)))
+      instance pub mere {ℓ κ μ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+          {R : Sheaf J ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
+          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+          {M : SheafOfModules {ℓ, κ, μ, μ} R} {σ : GeneratingSections M}
+          → Mere (IsFiniteType σ)
+      mere = Root.mere λ x _ _. x
 
-    -- A binary coproduct of free sheaves of modules is the free sheaf
-    -- of modules on the sum type.
-    unfoldable pub free_sum_iso {κ μ} :
-        (𝒞 : Category {ℓ, κ} C) {J₁ : GrothendieckTopology 𝒞} {R : Sheaf ⦃𝒞 = 𝒞⦄ J₁ ⌜ RingCat {μ} ⌝}
-        ⦃wsJ₁ : HasWeakSheafify ⦃𝒞 = 𝒞⦄ J₁ ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} ⦃𝒞 = 𝒞⦄ J₁⦄ (I : Type μ)
-        ⦃cI : Coded I⦄ (J₂ : Type μ) ⦃cJ₂ : Coded J₂⦄
-        → let instance i𝒞 = 𝒞 in
-          let instance b = free_sum_iso-has_binary_coproduct R I J₂ in
-          free 𝒞 I ⨿⟨ SheafOfModulesᶜ R ⟩ free 𝒞 J₂ ≅⟨ SheafOfModulesᶜ R ⟩ free 𝒞 (I ⊎ J₂)
-    free_sum_iso 𝒞 {R} ⦃wsJ₁⦄ I J₂ =
-        let instance i𝒞 = 𝒞 in
-        let instance icJ₂ = free_sum_iso-has_binary_coproduct R I J₂ in
-        IsColimit.cocone_point_unique_up_to_iso
-          (coprod_is_coprod (SheafOfModulesᶜ R) (free 𝒞 I) (free 𝒞 J₂))
-          (map_is_colimit_of_preserves_of_is_colimit (free_functor 𝒞) (↾ Sum.inl) (↾ Sum.inr)
-            (Types.binary_coproduct_colimit I J₂))
+      pub mk {ℓ κ μ} :
+          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+          {R : Sheaf J ⌜ RingCat {μ} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
+          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+          {M : SheafOfModules {ℓ, κ, μ, μ} R} {σ : GeneratingSections M}
+          (finite : Finite σ.I.carrier)
+          → IsFiniteType σ
+      mk finite = record { finite = finite }
 
-    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ {J₁ : GrothendieckTopology 𝒞} {R : Sheaf J₁ ⌜ RingCat {μ} ⌝}
-        ⦃wsJ₁ : HasWeakSheafify J₁ ⌜ AddCommGrpCat {μ} ⌝⦄
-        ⦃welbJ₁ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J₁⦄ (I : Type μ) ⦃cI : Coded I⦄
-        (J₂ : Type μ) ⦃cJ₂ : Coded J₂⦄ where
-      pub inl-free_sum_iso-hom :
-          coprod-inl (SheafOfModulesᶜ R) ⦃bcXY = _⦄ ≫ (free_sum_iso 𝒞 I J₂).hom
-          ≡ free_map 𝒞 (Sum.inl-at {α = I})
-      unfolding DFunLike.coe free_sum_iso
-      inl-free_sum_iso-hom =
-          IsColimit.comp-cocone_point_unique_up_to_iso-hom (coprod_is_coprod _ _ _ ⦃bcXY = _⦄)
-            (map_is_colimit_of_preserves_of_is_colimit (free_functor 𝒞) (↾ Sum.inl) (↾ Sum.inr)
-              (Types.binary_coproduct_colimit I J₂))
-            (Discrete.mk WalkingPair.left)
-          ∙ free_functor-map (↾ Sum.inl)
+    from IsFiniteType use encodes as IsFiniteType-encodes, mere as IsFiniteType-mere
 
-      pub inl-free_sum_iso-hom_assoc :
-          {Z : SheafOfModules R} (h : free 𝒞 (I ⊎ J₂) ⟶⟨ SheafOfModulesᶜ R ⟩ Z)
-          → coprod-inl (SheafOfModulesᶜ R) ⦃bcXY = _⦄ ≫ (free_sum_iso 𝒞 I J₂).hom ≫ h
-            ≡ free_map 𝒞 (Sum.inl-at {α = I}) ≫ h
-      inl-free_sum_iso-hom_assoc h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' inl-free_sum_iso-hom h
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {μ} ⌝} where
+      pub IsFiniteType-finite :
+          ⦃h : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
+          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄ {M : SheafOfModules R}
+          {σ : GeneratingSections M} ⦃i : IsFiniteType σ⦄
+          → Finite σ.I.carrier
+      IsFiniteType-finite ⦃i⦄ = i.finite
 
-      pub inr-free_sum_iso-hom :
-          coprod-inr (SheafOfModulesᶜ R) ⦃bcXY = _⦄ ≫ (free_sum_iso 𝒞 I J₂).hom
-          ≡ free_map 𝒞 Sum.inr-at
-      unfolding DFunLike.coe free_sum_iso
-      inr-free_sum_iso-hom =
-          IsColimit.comp-cocone_point_unique_up_to_iso-hom (coprod_is_coprod _ _ _ ⦃bcXY = _⦄)
-            (map_is_colimit_of_preserves_of_is_colimit (free_functor 𝒞) (↾ Sum.inl) (↾ Sum.inr)
-              (Types.binary_coproduct_colimit I J₂))
-            (Discrete.mk WalkingPair.right)
-          ∙ free_functor-map (↾ Sum.inr)
+      instance pub is_finite_type :
+          ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
+          ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄ {M N : SheafOfModules R}
+          (σ : GeneratingSections M) (p : M ⟶⟨ SheafOfModulesᶜ R ⟩ N) ⦃epip : Epi p⦄
+          ⦃ftσ : IsFiniteType σ⦄
+          → IsFiniteType (of_epi σ p)
+      is_finite_type σ p = search IsFiniteType-finite
 
-      pub inr-free_sum_iso-hom_assoc :
-          {Z : SheafOfModules R} (h : free 𝒞 (I ⊎ J₂) ⟶⟨ SheafOfModulesᶜ R ⟩ Z)
-          → coprod-inr (SheafOfModulesᶜ R) ⦃bcXY = _⦄ ≫ (free_sum_iso 𝒞 I J₂).hom ≫ h
-            ≡ free_map 𝒞 Sum.inr-at ≫ h
-      inr-free_sum_iso-hom_assoc h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' inr-free_sum_iso-hom h
+  from GeneratingSections use
+      coded as GeneratingSections-coded, is_finite_type as GeneratingSections-is_finite_type
+  from GeneratingSections.IsFiniteType use
+      encodes as GeneratingSections-IsFiniteType-encodes,
+      mere as GeneratingSections-IsFiniteType-mere
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {C' : Type ℓ₄}
-      ⦃cC' : Coded C'⦄ ⦃𝒞' : Category {ℓ₄, ℓ₅} C'⦄ {J : GrothendieckTopology 𝒞}
-      {R : Sheaf J ⌜ RingCat {ℓ₃} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
+  -- The data of generating sections of the restriction of a sheaf of modules
+  -- over a covering of the terminal object.
+  pub record LocalGeneratorsData {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {μ} ⌝} (M : SheafOfModules {ℓ, κ, μ, μ} R)
+      ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+      ⦃welbJ : (X : C)
+        → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+      : Type ((μ + 1) ⊔ ℓ ⊔ κ ⊔ (ν + 1)) where
+    -- the index type of the covering
+    pub I : U {ν}
+    -- a family of objects which cover the terminal object
+    pub X : I.carrier → C
+    pub covers_top' : GrothendieckTopology.CoversTop J X
+    -- the data of sections of `M` over `X i` which generate `SheafOfModules.over M (X i)`
+    pub generators : (i : I.carrier) → GeneratingSections (over M (X i))
+
+  pub mod LocalGeneratorsData where
+    instance pub coded {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {μ} ⌝} {M : SheafOfModules {ℓ, κ, μ, μ} R}
+        ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+        ⦃welbJ : (X : C)
+          → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+        → Coded (LocalGeneratorsData {ℓ, κ, μ, ν} M)
+    coded =
+        hlevel
+          (codes, RingCat.coded, PUnit.coded, Discrete.coded, Comma.coded, GeneratingSections.coded)
+
+    pub covers_top {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {μ} ⌝} {M : SheafOfModules {ℓ, κ, μ, μ} R}
+        ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+        ⦃welbJ : (X : C)
+          → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+        (s : LocalGeneratorsData {ℓ, κ, μ, ν} M)
+        → GrothendieckTopology.CoversTop J s.X
+    covers_top s = s.covers_top'
+
+    -- Shrink the indexing type of `LocalGeneratorsData` into the universe of the site.
+    unfoldable pub shrink {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {μ} ⌝}
+        ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+        ⦃welbJ : (X : C)
+          → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+        {M : SheafOfModules R} (q : LocalGeneratorsData {ℓ, κ, μ, ν} M)
+        → LocalGeneratorsData {ℓ, κ, μ, ℓ} M
+    unfolding GrothendieckTopology.CoversTopᵖ Set Set.range Sieve.of_objects ◌∈ᵖ◌ ◌≤ᵖ◌
+    shrink ⦃𝒞⦄ {J} {R} q =
+        let instance cq = q.I.coded in
+        record {
+          I = ⟨ ↥ Set.range q.X ⟩;
+          X = λ i. q.X (Exists.choose i.1);
+          covers_top' = in_all λ X.
+              GrothendieckTopology.superset_covering {S = Sieve.of_objects 𝒞 q.X X}
+                {R = Sieve.of_objects 𝒞 (λ (i : ↥ Set.range q.X). q.X (Exists.choose i.1)) X} J
+                (in_all₃ λ _ hY H. obtain ((Sieve.mem-of_objects_iff q.X hY).0 H) λ i h.
+                  nonempty_elim h λ hi.
+                    in_ex (q.X i, in_ex i in_refl)
+                      (Nonempty.intro (
+                        hi
+                        ≫ eq_to_hom (𝒞 ˢᵗ) (
+                            in_eq (sym (out_eq (
+                              Exists.choose_spec {p = λ y. q.X y ≡ᵖ q.X i}
+                                (in_exists (∣ (i, in_refl) ∣₁)))))))))
+                (q.covers_top' ⬝ X);
+          generators = λ i. q.generators (Exists.choose i.1);
+        }
+
+    -- The data of local generators of a sheaf of modules is finite type if
+    -- each family of generators is finite type.
+    pub record IsFiniteType {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+        {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {μ} ⌝}
+        {M : SheafOfModules {ℓ, κ, μ, μ} R}
+        ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+        ⦃welbJ : (X : C)
+          → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+        (p : LocalGeneratorsData {ℓ, κ, μ, ν} M) : Type ν where
+      pub is_finite_type' : (i : p.I.carrier) → GeneratingSections.IsFiniteType (p.generators i)
+
+    abbrev pub IsFiniteTypeᵖ {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {μ} ⌝} {M : SheafOfModules R}
+        ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+        ⦃welbJ : (X : C)
+          → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+        (p : LocalGeneratorsData {ℓ, κ, μ, ν} M)
+        → Ω
+    IsFiniteTypeᵖ p = ⟪ IsFiniteType p ⟫
+
+    pub mod IsFiniteType where
+      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+          {R : Sheaf J ⌜ RingCat {μ} ⌝} {M : SheafOfModules {ℓ, κ, μ, μ} R} where
+        instance abbrev pub encodes {ν} :
+            ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+            ⦃welbJ : (X : C)
+              → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+            {p : LocalGeneratorsData {ℓ, κ, μ, ν} M}
+            → Enc (IsFiniteType p)
+        encodes = by_prf λ x _ _. x
+
+        instance pub mere {ν} :
+            ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+            ⦃welbJ : (X : C)
+              → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+            {p : LocalGeneratorsData {ℓ, κ, μ, ν} M}
+            → Mere (IsFiniteType p)
+        mere = Root.mere λ x _ _. x
+
+        pub mk {ν} :
+            ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+            ⦃welbJ : (X : C)
+              → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+            {p : LocalGeneratorsData {ℓ, κ, μ, ν} M}
+            (is_finite_type : (i : p.I.carrier) → GeneratingSections.IsFiniteType (p.generators i))
+            → IsFiniteType p
+        mk is_finite_type = record { is_finite_type' = is_finite_type }
+
+        pub is_finite_type {ν} :
+            ⦃h : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+            ⦃welbJ : (X : C)
+              → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+            {p : LocalGeneratorsData {ℓ, κ, μ, ν} M} ⦃ftp : IsFiniteType p⦄ (i : p.I.carrier)
+            → GeneratingSections.IsFiniteType (p.generators i)
+        is_finite_type ⦃ftp⦄ i = ftp.is_finite_type' i
+
+    from IsFiniteType use encodes as IsFiniteType-encodes, mere as IsFiniteType-mere
+
+  from LocalGeneratorsData use coded as LocalGeneratorsData-coded
+  from LocalGeneratorsData.IsFiniteType use
+      encodes as LocalGeneratorsData-IsFiniteType-encodes,
+      mere as LocalGeneratorsData-IsFiniteType-mere
+
+  -- A sheaf of modules is of finite type if locally, it is generated by finitely
+  -- many sections.
+  pub record IsFiniteType {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {μ} ⌝}
+      ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+      ⦃welbJ : (X : C)
+        → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+      (M : SheafOfModules {ℓ, κ, μ, μ} R) : Type 0 where
+    pub exists_local_generators_data' :
+        El (∃ᵖ λ (σ : LocalGeneratorsData {ℓ, κ, μ, ℓ} M). LocalGeneratorsData.IsFiniteTypeᵖ σ)
+
+  abbrev pub IsFiniteTypeᵖ {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {R : Sheaf J ⌜ RingCat {μ} ⌝}
+      ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+      ⦃welbJ : (X : C)
+        → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+      (M : SheafOfModules {ℓ, κ, μ, μ} R)
+      → Ω
+  IsFiniteTypeᵖ M = ⟪ IsFiniteType M ⟫
+
+  pub mod IsFiniteType where
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {μ} ⌝} where
+      instance abbrev pub encodes :
+          ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+          ⦃welbJ : (X : C)
+            → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+          {M : SheafOfModules {ℓ, κ, μ, μ} R}
+          → Enc (IsFiniteType M)
+      encodes = by_prf λ x _ _. x
+
+      mod _ ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+          ⦃welbJ : (X : C)
+            → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+          {M : SheafOfModules {ℓ, κ, μ, μ} R} where
+        instance pub mere : Mere (IsFiniteType M)
+        mere = Root.mere λ x _ _. x
+
+        pub mk :
+            (exists_local_generators_data : El
+              (∃ᵖ λ (σ : LocalGeneratorsData {ℓ, κ, μ, ℓ} M). LocalGeneratorsData.IsFiniteTypeᵖ σ))
+            → IsFiniteType M
+        mk exists_local_generators_data = record {
+          exists_local_generators_data' = exists_local_generators_data;
+        }
+
+      pub exists_LocalGeneratorsData :
+          ⦃h : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+          ⦃welbJ : (X : C)
+            → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+          (M : SheafOfModules R) ⦃i : IsFiniteType M⦄
+          → ∃ λ (σ : LocalGeneratorsData {ℓ, κ, μ, ℓ} M). LocalGeneratorsData.IsFiniteType σ
+      exists_LocalGeneratorsData M ⦃i⦄ = dec i.exists_local_generators_data'
+
+  from IsFiniteType use encodes as IsFiniteType-encodes, mere as IsFiniteType-mere
+
+  pub preserves_colimits_of_size {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {C' : Type ℓ₄} ⦃cC' : Coded C'⦄
+      ⦃𝒞' : Category {ℓ₄, ℓ₅} C'⦄ {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {ℓ₃} ⌝}
+      {J' : GrothendieckTopology 𝒞'} {S : Sheaf J' ⌜ RingCat {ℓ₃} ⌝}
+      (F : SheafOfModulesᶜ R ⥤ SheafOfModulesᶜ S)
+      ⦃pcosF : PreservesColimitsOfSize
+        {(ℓ₃ + 1) ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₁, (ℓ₃ + 1) ⊔ ℓ₄ ⊔ ℓ₅, ℓ₃ ⊔ ℓ₄, ℓ₃, ℓ₃} F⦄
+      → PreservesColimitsOfSize {(ℓ₃ + 1) ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₁, (ℓ₃ + 1) ⊔ ℓ₄ ⊔ ℓ₅, ℓ₃ ⊔ ℓ₄, 0, 0} F
+  preserves_colimits_of_size F = search PreservesColimitsOfSize.shrink
+
+  pub mod GeneratingSections where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {C' : Type ℓ₄}
+        ⦃cC' : Coded C'⦄ ⦃𝒞' : Category {ℓ₄, ℓ₅} C'⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {ℓ₃} ⌝} ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₃} J⦄
+        {J' : GrothendieckTopology 𝒞'} {S : Sheaf J' ⌜ RingCat {ℓ₃} ⌝}
+        ⦃sheJ' : HasSheafify J' ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
+        ⦃welbJ' : AddCommGrpCat.WEqualsLocallyBijective {ℓ₄, ℓ₅, ℓ₃} J'⦄ {M : SheafOfModules R}
+        (G : GeneratingSections M) (F : SheafOfModulesᶜ R ⥤ SheafOfModulesᶜ S)
+        ⦃pcosF : PreservesColimitsOfSize
+          {(ℓ₃ + 1) ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₁, (ℓ₃ + 1) ⊔ ℓ₄ ⊔ ℓ₅, ℓ₃ ⊔ ℓ₄, ℓ₃, ℓ₃} F⦄ where
+      -- Let `F` be a functor from sheaf of `R`-module to sheaf of `S`-module, if `F` preserves
+      -- colimits and `F.obj (unit R) ≅ unit S`, given generating sections
+      -- `G : GeneratingSections M`, then we obtain a morphism `free G.I ⟶ F.obj M`.
+      unfoldable pub map_free_hom : (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R))
+          → free 𝒞' G.I.carrier ⦃cI = G.I.coded⦄ ⟶⟨ SheafOfModulesᶜ S ⟩ F.obj M
+      map_free_hom η = let instance cG = G.I.coded in (map_free_iso F G.I.carrier η).hom ≫ F $₁ π G
+
+      -- Let `F` be a functor from sheaf of `R`-module to sheaf of `S`-module, if `F` preserves
+      -- colimits and `F.obj (unit R) ≅ unit S`, given generating sections
+      -- `G : GeneratingSections M`, then we obtain generating sections of `F.obj M`.
+      abbrev pub map :
+          (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) → GeneratingSections (F.obj M)
+      map η =
+          let instance cG = G.I.coded in
+          record {
+            I = G.I;
+            s = ⟦ free_hom_equiv (F.obj M) {I = G.I.carrier} ⟧ (map_free_hom η);
+            epi =
+                unfold mathlib.Algebra.Category.ModuleCat.Sheaf.Generators.SheafOfModules.GeneratingSections.map_free_hom in
+                let instance ipcosF = preserves_colimits_of_size F in
+                let instance iG = dec {P = Epi (π G)} G.epi in
+                let instance iη = Iso.is_iso_hom (map_free_iso F G.I.carrier η) in
+                simp (Equiv.symm_apply_apply, Epi.comp_iff_of_Epiᵖ) (enc (Functor.map_epi F (π G)));
+          }
+
+      pub map-s : (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) (a : G.I.carrier)
+          → let instance cG = G.I.coded in
+            (map η).s a ≡ ⟦ free_hom_equiv (F.obj M) {I = G.I.carrier} ⟧ (map_free_hom η) a
+      map-s η a = refl
+
+      pub map-I : (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) → (map η).I ≡ G.I
+      map-I η = refl
+
+  pub is_finite_type_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {C' : Type ℓ₄} ⦃cC' : Coded C'⦄
+      ⦃𝒞' : Category {ℓ₄, ℓ₅} C'⦄ {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {ℓ₃} ⌝}
+      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
       ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₃} J⦄ {J' : GrothendieckTopology 𝒞'}
       {S : Sheaf J' ⌜ RingCat {ℓ₃} ⌝} ⦃sheJ' : HasSheafify J' ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
-      ⦃welbJ' : AddCommGrpCat.WEqualsLocallyBijective {ℓ₄, ℓ₅, ℓ₃} J'⦄
-      (F : SheafOfModulesᶜ {ℓ₁, ℓ₂, ℓ₃, ℓ₃} R ⥤ SheafOfModulesᶜ {ℓ₄, ℓ₅, ℓ₃, ℓ₃} S) (I : Type ℓ₃)
-      ⦃cI : Coded I⦄ where
-    -- Let `F` be a functor from the category of sheaves of `R`-modules to sheaves of `S`-modules.
-    -- Then a morphism `η : unit S ⟶ F.obj (unit R)` induces a morphism from
-    -- `free {R = S} I` to `F.obj (free I)`. See also
-    -- `SheafOfModules.map_free_iso` for the iso version.
-    unfoldable pub map_free : (η : unit S ⟶⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R))
-        → free 𝒞' I ⟶⟨ SheafOfModulesᶜ S ⟩ F.obj (free 𝒞 I)
-    map_free η =
-        IsColimit.map (is_colimit_free_cofan 𝒞' I) (Functor.map_cocone F (free_cofan 𝒞 I))
-          (Discrete.nat_trans λ _. η)
+      ⦃welbJ' : AddCommGrpCat.WEqualsLocallyBijective {ℓ₄, ℓ₅, ℓ₃} J'⦄ {M : SheafOfModules R}
+      (G : GeneratingSections M) (F : SheafOfModulesᶜ R ⥤ SheafOfModulesᶜ S)
+      ⦃pcosF : PreservesColimitsOfSize
+        {(ℓ₃ + 1) ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₁, (ℓ₃ + 1) ⊔ ℓ₄ ⊔ ℓ₅, ℓ₃ ⊔ ℓ₄, ℓ₃, ℓ₃} F⦄
+      (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) ⦃ftG : GeneratingSections.IsFiniteType G⦄
+      → GeneratingSections.IsFiniteType (GeneratingSections.map G F η)
+  is_finite_type_map G F η = search GeneratingSections.IsFiniteType-finite
 
-    pub ι_free-map_free : (η : unit S ⟶⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) (i : I)
-        → ι_free 𝒞' i ≫ map_free η ≡ η ≫ F $₁ ι_free 𝒞 i
-    unfolding map_free
-    ι_free-map_free η i =
-        IsColimit.ι-map (is_colimit_free_cofan 𝒞' I) (Functor.map_cocone F (free_cofan 𝒞 I))
-          (Discrete.nat_trans λ _. η) (Discrete.mk i)
-
-    pub ι_free-map_free_assoc :
-        (η : unit S ⟶⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) (i : I) {Z : SheafOfModules S}
-        (h : F.obj (free 𝒞 I) ⟶⟨ SheafOfModulesᶜ S ⟩ Z)
-        → ι_free 𝒞' i ≫ map_free η ≫ h ≡ η ≫ F $₁ ι_free 𝒞 i ≫ h
-    ι_free-map_free_assoc η i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (ι_free-map_free η i) h
-        ∙ Category.assoc _ _ h
-
-    -- Let `F` be a functor from the category of sheaves of `R`-modules to sheaves of `S`-modules.
-    -- If `F` preserves coproducts and `unit S ≅ F.obj (unit R)`, then `F` preserves free sheaves of
-    -- modules.
-    unfoldable pub map_free_iso :
-        ⦃pcosIF : PreservesColimitsOfShape ⌜ Discrete I ⌝ₛ F⦄
+  pub mod GeneratingSections where
+    pub map-π-eq {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {C' : Type ℓ₄} ⦃cC' : Coded C'⦄
+        ⦃𝒞' : Category {ℓ₄, ℓ₅} C'⦄ {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {ℓ₃} ⌝}
+        ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₃} J⦄
+        {J' : GrothendieckTopology 𝒞'} {S : Sheaf J' ⌜ RingCat {ℓ₃} ⌝}
+        ⦃sheJ' : HasSheafify J' ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
+        ⦃welbJ' : AddCommGrpCat.WEqualsLocallyBijective {ℓ₄, ℓ₅, ℓ₃} J'⦄ {M : SheafOfModules R}
+        (G : GeneratingSections M) (F : SheafOfModulesᶜ R ⥤ SheafOfModulesᶜ S)
+        ⦃pcosF : PreservesColimitsOfSize
+          {(ℓ₃ + 1) ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₁, (ℓ₃ + 1) ⊔ ℓ₄ ⊔ ℓ₅, ℓ₃ ⊔ ℓ₄, ℓ₃, ℓ₃} F⦄
         (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R))
-        → free 𝒞' I ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (free 𝒞 I)
-    map_free_iso η =
-        IsColimit.cocone_points_iso_of_nat_iso (is_colimit_free_cofan 𝒞' I)
-          (is_colimit_of_preserves F (is_colimit_free_cofan 𝒞 I)) (Discrete.nat_iso λ _. η)
+        → let instance cG = G.I.coded in
+          π (map G F η) ≡ (map_free_iso F G.I.carrier η).hom ≫ F $₁ π G
+    unfolding map_free_hom
+    map-π-eq {M} G F η =
+        (Equiv.symm_apply_eq ⦃cβ = Π_coded' _ _ G.I.coded λ _. Sections.coded {M = F.obj M}⦄ _).1
+          refl
 
-    pub map_free_iso-hom :
-        ⦃pcosIF : PreservesColimitsOfShape ⌜ Discrete I ⌝ₛ F⦄
-        (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R))
-        → (map_free_iso η).hom ≡ map_free η.hom
-    unfolding Discrete.nat_iso IsColimit.cocone_points_iso_of_nat_iso is_colimit_free_cofan map_free
-        map_free_iso
-    map_free_iso-hom η = refl
+  pub is_iso_π_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {C' : Type ℓ₄} ⦃cC' : Coded C'⦄
+      ⦃𝒞' : Category {ℓ₄, ℓ₅} C'⦄ {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {ℓ₃} ⌝}
+      ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
+      ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ₁, ℓ₂, ℓ₃} J⦄ {J' : GrothendieckTopology 𝒞'}
+      {S : Sheaf J' ⌜ RingCat {ℓ₃} ⌝} ⦃sheJ' : HasSheafify J' ⌜ AddCommGrpCat {ℓ₃} ⌝⦄
+      ⦃welbJ' : AddCommGrpCat.WEqualsLocallyBijective {ℓ₄, ℓ₅, ℓ₃} J'⦄ {M : SheafOfModules R}
+      (G : GeneratingSections M) (F : SheafOfModulesᶜ R ⥤ SheafOfModulesᶜ S)
+      ⦃pcosF : PreservesColimitsOfSize
+        {(ℓ₃ + 1) ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₁, (ℓ₃ + 1) ⊔ ℓ₄ ⊔ ℓ₅, ℓ₃ ⊔ ℓ₄, ℓ₃, ℓ₃} F⦄
+      (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) ⦃isoG : IsIso (GeneratingSections.π G)⦄
+      → IsIso (GeneratingSections.π (GeneratingSections.map G F η))
+  is_iso_π_map G F η =
+      let instance cG = G.I.coded in
+      subst (λ x. IsIso x) (sym (GeneratingSections.map-π-eq G F η))
+        (IsIso.comp_is_iso ⦃isof = Iso.is_iso_hom (map_free_iso F G.I.carrier η)⦄
+          ⦃isoh = Functor.map_is_iso F (GeneratingSections.π G)⦄)
 
-    pub ι_free-map_free_iso-hom :
-        ⦃pcosIF : PreservesColimitsOfShape ⌜ Discrete I ⌝ₛ F⦄
-        (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) (i : I)
-        → ι_free 𝒞' i ≫ (map_free_iso η).hom ≡ η.hom ≫ F $₁ ι_free 𝒞 i
-    unfolding Discrete.nat_iso IsColimit.cocone_points_iso_of_nat_iso map_free map_free_iso
-    ι_free-map_free_iso-hom η i = ι_free-map_free η.hom i
+pub from SheafOfModules.GeneratingSections use
+    coded as SheafOfModules-GeneratingSections-coded,
+    is_finite_type as SheafOfModules-GeneratingSections-is_finite_type
+pub from SheafOfModules.GeneratingSections.IsFiniteType use
+    encodes as SheafOfModules-GeneratingSections-IsFiniteType-encodes,
+    mere as SheafOfModules-GeneratingSections-IsFiniteType-mere
+pub from SheafOfModules.LocalGeneratorsData use coded as SheafOfModules-LocalGeneratorsData-coded
+pub from SheafOfModules.LocalGeneratorsData.IsFiniteType use
+    encodes as SheafOfModules-LocalGeneratorsData-IsFiniteType-encodes,
+    mere as SheafOfModules-LocalGeneratorsData-IsFiniteType-mere
 
-    pub ι_free-map_free_iso-hom_assoc :
-        ⦃pcosIF : PreservesColimitsOfShape ⌜ Discrete I ⌝ₛ F⦄
-        (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) (i : I) {Z : SheafOfModules S}
-        (h : F.obj (free 𝒞 I) ⟶⟨ SheafOfModulesᶜ S ⟩ Z)
-        → ι_free 𝒞' i ≫ (map_free_iso η).hom ≫ h ≡ η.hom ≫ F $₁ ι_free 𝒞 i ≫ h
-    ι_free-map_free_iso-hom_assoc η i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (ι_free-map_free_iso-hom η i) h
-        ∙ Category.assoc _ _ h
+pub mod SheafOfModules where
+  pub mod IsFiniteType where
+    pub intro {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        {R : Sheaf J ⌜ RingCat {μ} ⌝}
+        ⦃wsJ : (X : C) → HasWeakSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+        ⦃welbJ : (X : C)
+          → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+        {M : SheafOfModules {ℓ, κ, μ, μ} R}
+        (exists_local_generators_data : ∃
+          λ (σ : LocalGeneratorsData {ℓ, κ, μ, ℓ} M). LocalGeneratorsData.IsFiniteType σ)
+        → IsFiniteType M
+    intro exists_local_generators_data = record {
+      exists_local_generators_data' = enc exists_local_generators_data;
+    }
 
-    pub map-ι_free-map_free_iso-inv :
-        ⦃pcosIF : PreservesColimitsOfShape ⌜ Discrete I ⌝ₛ F⦄
-        (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) (i : I)
-        → F $₁ ι_free 𝒞 i ≫ (map_free_iso η).inv ≡ η.inv ≫ ι_free 𝒞' i
-    unfolding Discrete.nat_iso IsColimit.cocone_points_iso_of_nat_iso map_free_iso
-    map-ι_free-map_free_iso-inv η i =
-        IsColimit.ι-map (is_colimit_of_preserves F (is_colimit_free_cofan 𝒞 I)) (free_cofan 𝒞' I)
-          (Discrete.nat_trans λ _. η.inv) (Discrete.mk i)
+pub from SheafOfModules.IsFiniteType use
+    encodes as SheafOfModules-IsFiniteType-encodes, mere as SheafOfModules-IsFiniteType-mere
 
-    pub map-ι_free-map_free_iso-inv_assoc :
-        ⦃pcosIF : PreservesColimitsOfShape ⌜ Discrete I ⌝ₛ F⦄
-        (η : unit S ≅⟨ SheafOfModulesᶜ S ⟩ F.obj (unit R)) (i : I) {Z : SheafOfModules S}
-        (h : free 𝒞' I ⟶⟨ SheafOfModulesᶜ S ⟩ Z)
-        → F $₁ ι_free 𝒞 i ≫ (map_free_iso η).inv ≫ h ≡ η.inv ≫ ι_free 𝒞' i ≫ h
-    map-ι_free-map_free_iso-inv_assoc η i h =
-        sym (Category.assoc _ _ _)
-        ∙ Reassoc.eq-whisker' (map-ι_free-map_free_iso-inv η i) h
-        ∙ Category.assoc _ _ _
+pub mod Iso where
+  unfoldable abbrev pub cast_is_sheaf {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : GrothendieckTopology catα}
+      {b : Sheaf a ⌜ RingCat {μ} ⌝} {c : α}
+      (x : SheafOfModules.unit (Sheaf.over b c)
+        ≅⟨ SheafOfModulesᶜ (Sheaf.over b c) ⟩ SheafOfModules.unit (Sheaf.over b c))
+      → SheafOfModules.unit (Sheaf.over b c)
+        ≅⟨ SheafOfModulesᶜ (Sheaf.over b c) ⟩
+          (SheafOfModules.pushforward {F = Over.forget catα c}
+              (𝟙⟨ Sheafᶜ (GrothendieckTopology.over a c) ⌜ RingCat ⌝ ⟩ (Sheaf.over b c))).obj
+            (SheafOfModules.unit b)
+  unfolding CategoryStruct-id DFunLike.coe ModuleCat-carrier
+  cast_is_sheaf x = x
 
-pub from SheafOfModules use
-    preserves_colimits_of_size_free_functor as SheafOfModules-preserves_colimits_of_size_free_functor
+pub mod SheafOfModules where
+  pub mod GeneratingSections where
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃bpC : HasBinaryProducts 𝒞⦄
+        {J : GrothendieckTopology 𝒞} {R : Sheaf J ⌜ RingCat {μ} ⌝}
+        ⦃wsJ : HasWeakSheafify J ⌜ AddCommGrpCat {μ} ⌝⦄
+        ⦃welbJ : AddCommGrpCat.WEqualsLocallyBijective {ℓ, κ, μ} J⦄
+        ⦃sheJ : (X : C) → HasSheafify (GrothendieckTopology.over J X) ⌜ AddCommGrpCat {μ} ⌝⦄
+        ⦃welbJ' : (X : C)
+          → AddCommGrpCat.WEqualsLocallyBijective {ℓ ⊔ κ, κ, μ} (GrothendieckTopology.over J X)⦄
+        {M : SheafOfModules R} (G : GeneratingSections M) where
+      -- Given `G : GeneratingSections M`, we naturally obtain
+      -- `LocalGeneratorsData M` using the trivial cover of `C`.
+      abbrev pub local_generators_data : LocalGeneratorsData {ℓ, κ, μ, ℓ} M
+      local_generators_data = record {
+        I = ⟨ C ⟩;
+        X = id;
+        covers_top' =
+            unfold GrothendieckTopology.CoversTopᵖ in
+            in_all λ x. GrothendieckTopology.covering_of_eq-top J (Sieve.of_objects-id x);
+        generators = λ x.
+            map G
+              (pushforward {F = Over.forget 𝒞 x} (
+                𝟙⟨ FullSubcategoryᶜ ((Overᶜ 𝒞 x) ᵒᵖᶜ ⥤ᶜ ⌜ RingCat ⌝)
+                    (Presheaf.IsSheafᵖ (GrothendieckTopology.over J x)) ⟩
+                  (Sheaf.over R x)))
+              (Iso.cast_is_sheaf {b = R}
+                (Iso.refl (SheafOfModulesᶜ (Sheaf.over R x)) (unit (Sheaf.over R x))));
+      }
+
+      pub local_generators_data-I : local_generators_data.I ≡ ⟨ C ⟩
+      local_generators_data-I = refl
+
+      pub local_generators_data-generators : (x : C)
+          → local_generators_data.generators x
+            ≡ map G
+                (pushforward {F = Over.forget 𝒞 x}
+                  (𝟙⟨ Sheafᶜ (GrothendieckTopology.over J x) ⌜ RingCat ⌝ ⟩ (Sheaf.over R x)))
+                (Iso.cast_is_sheaf {b = R}
+                  (Iso.refl (SheafOfModulesᶜ (Sheaf.over R x)) (unit (Sheaf.over R x))))
+      local_generators_data-generators x = refl
+
+      pub local_generators_data-X : (a : C) → local_generators_data.X a ≡ a
+      local_generators_data-X a = refl
 
 -- ── rulesets
-pub ruleset simps = (SheafOfModules.free_hom_equiv-free_map, SheafOfModules.ι_free-free_map,
-    SheafOfModules.free_functor-map, SheafOfModules.inl-free_sum_iso-hom,
-    SheafOfModules.inl-free_sum_iso-hom_assoc, SheafOfModules.section_map-free_map-free_section,
-    SheafOfModules.inr-free_sum_iso-hom, SheafOfModules.inr-free_sum_iso-hom_assoc,
-    SheafOfModules.ι_free-map_free, SheafOfModules.ι_free-map_free_iso-hom,
-    SheafOfModules.map-ι_free-map_free_iso-inv, SheafOfModules.free_cofan_inj,
-    SheafOfModules.ι_free-free_map_assoc, SheafOfModules.ι_free-map_free_assoc,
-    SheafOfModules.ι_free-map_free_iso-hom_assoc, SheafOfModules.ι_free-free_map-map,
-    SheafOfModules.map-ι_free-map_free_iso-inv_assoc, SheafOfModules.ι_free-free_map-map_assoc)
+pub ruleset unmarked = (SheafOfModules.GeneratingSections.IsFiniteType-finite,
+    SheafOfModules.is_iso_π_map, SheafOfModules.is_finite_type_map)
+
+pub ruleset simps = (SheafOfModules.GeneratingSections.of_epi-π)

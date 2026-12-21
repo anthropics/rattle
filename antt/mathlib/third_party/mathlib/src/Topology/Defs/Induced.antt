@@ -1,466 +1,223 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2018 Jan-David Salchow. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Jeremy Avigad
+-- Authors: Jan-David Salchow, Patrick Massot, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Induced and coinduced topologies
+-- # Sequences in topological spaces
 --
--- In this file we define the induced and coinduced topologies,
--- as well as topology inducing maps, topological embeddings, and quotient maps.
+-- In this file we define sequential closure, continuity, compactness etc.
 --
 -- ## Main definitions
 --
--- * `TopologicalSpace.induced`: given `f : X → Y` and a topology on `Y`,
---   the induced topology on `X` is the collection of sets
---   that are preimages of some open set in `Y`.
---   This is the coarsest topology that makes `f` continuous.
+-- ### Set operation
+-- * `seq_closure s`: sequential closure of a set, the set of limits of sequences of points of `s`;
 --
--- * `TopologicalSpace.coinduced`: given `f : X → Y` and a topology on `X`,
---   the coinduced topology on `Y` is defined such that
---   `s : Set Y` is open if the preimage of `s` is open.
---   This is the finest topology that makes `f` continuous.
+-- ### Predicates
 --
--- * `IsInducing`: a map `f : X → Y` is called *inducing*,
---   if the topology on the domain is equal to the induced topology.
+-- * `IsSeqClosed s`: predicate saying that a set is sequentially closed, i.e., `seq_closure s ⊆ s`;
+-- * `SeqContinuous f`: predicate saying that a function is sequentially continuous, i.e.,
+--   for any sequence `u : ℕ → X` that converges to a point `x`, the sequence `f ∘ u` converges to
+--   `f x`;
+-- * `IsSeqCompact s`: predicate saying that a set is sequentially compact, i.e., every sequence
+--   taking values in `s` has a converging subsequence.
 --
--- * `IsCoinducing`: a map `f : X → Y` is called *coinducing*,
---   if the topology on the codomain is equal to the coinduced topology.
+-- ### Classes
 --
--- * `IsEmbedding`: a map `f : X → Y` is an *embedding*,
---   if it is a topology inducing map and it is injective.
+-- * `FrechetUrysohnSpace X`: a class saying that a topological space is a *Fréchet-Urysohn
+--   space*, i.e., the sequential closure of any set is equal to its closure.
+-- * `SequentialSpace X`: a class saying that a topological space is a *sequential space*, i.e.,
+--   any sequentially closed set in this space is closed. This condition is weaker than being a
+--   Fréchet-Urysohn space.
+-- * `SeqCompactSpace X`: a class saying that a topological space is sequentially compact, i.e.,
+--   every sequence in `X` has a converging subsequence.
 --
--- * `IsOpenEmbedding`: a map `f : X → Y` is an *open embedding*,
---   if it is an embedding and its range is open.
---   An open embedding is an open map.
+-- ## Tags
 --
--- * `IsClosedEmbedding`: a map `f : X → Y` is a *closed embedding*, if it is an embedding and its
---   range is closed. A closed embedding is a closed map.
---
--- * `IsQuotientMap`: a map `f : X → Y` is a *quotient map*,
---   if it is surjective
---   and the topology on the codomain is equal to the coinduced topology.
+-- sequentially closed, sequentially compact, sequential space
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Data use basics, readings, sets
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Subtype, ap_law, by_prf, dec, fun_ext, in_all, in_and, in_eq, in_ex,
-    in_refl, law, mere, obtain, out_eq, out_ex, propext, recode, refl, subst_law, sym_law,
-    trans_law, Π_encodes, Ω, →_encodes, ∃, ∃ᵖ, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀,
-    ◌⬝₁, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Injective, Set, Set-Elem-sort, Set-has_inter, Set-has_membership,
-    Surjective, set_of, ⋃₀◌, ◌⁻¹'◌
-from mathlib.Topology.Defs.Basic use
-    IsClosed, IsOpen, IsOpenᵖ, TopologicalSpace, TopologicalSpace-coded, WithTopology,
-    WithTopology-coded, IsOpenᵖ⟬◌⟭, IsOpen⟬◌⟭
-from std.Equiv use ◌≃◌
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use inter, univ
-  unfoldable pub from mathlib.Order.SetNotation.Set use s_union
-pub mod TopologicalSpace where
-  pub from mathlib.Topology.Defs.Basic.TopologicalSpace use IsOpenᵖ
-pub mod WithTopology where
-  pub from mathlib.Topology.Defs.Basic.WithTopology use to_topology
+    Coded, El, Enc, Mere, by_prf, code_of, dec, enc, mere, Π_encodes, Ω, ℕ, →_encodes, ∀ᵖ, ∃, ∃ᵖ,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌⬝◌, ⟪◌⟫
+from mathlib.Prelude.Basic use Nat-preorder, Set, StrictMono, set_of, ◌∘◌, ◌⊆◌
+from mathlib.Prelude.Topology use
+    IsClosed, IsClosed-encodes, Tendsto, Tendstoᵖ, TopologicalSpace, at_top, closure, 𝓝◌
 mod Root where
-  pub from mathlib.Topology.Defs.Basic use IsOpenᵖ
   pub from mathlib.Prelude.Base use mere
 
-pub mod TopologicalSpace where
-  mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} (f : X → Y) (t : TopologicalSpace Y) where
-    pub induced-IsOpen-univ : El (∃ᵖ λ (t' : Set Y). IsOpenᵖ⟬ t ⟭ t' ∧ᵖ f ⁻¹' t' ≡ᵖ Set.univ)
-    unfolding mathlib.Topology.Defs.Basic.IsOpenᵖ Set Set.univ ◌∈ᵖ◌
-    induced-IsOpen-univ = in_ex Set.univ (in_and t.is_open_univ' in_refl)
+mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (s : Set X) where
+  -- The sequential closure of a set `s : Set X` in a topological space `X` is the set of all
+  -- `a : X` which arise as limit of sequences in `s`. Note that the sequential closure of a set is
+  -- not guaranteed to be sequentially closed.
+  unfoldable pub seq_closure : Set X
+  seq_closure = set_of λ a. ∃ᵖ λ (x : ℕ → X). ∀ᵖ (λ (n : ℕ). x n ∈ᵖ s) ∧ᵖ Tendstoᵖ x at_top (𝓝 a)
 
-    pub induced-IsOpen-inter :
-        let instance it = t in
-        (s t : Set X)
-        → ∃ (λ (t : Set Y). IsOpen t × f ⁻¹' t ≡ s)
-        → ∃ (λ (t'' : Set Y). IsOpen t'' × f ⁻¹' t'' ≡ t)
-        → El (∃ᵖ λ (t'' : Set Y). Root.IsOpenᵖ t'' ∧ᵖ f ⁻¹' t'' ≡ᵖ s ∩ t)
-    unfolding mathlib.Topology.Defs.Basic.IsOpenᵖ Set Set.inter ◌∈ᵖ◌
-    induced-IsOpen-inter s _ h k = obtain h λ a h. obtain k λ b k. in_ex (a ∩ b) (
-        in_and (t.is_open_inter' a b h.0 k.0)
-          (trans_law (ap_law (◌∩ f ⁻¹' b) (in_eq h.1)) (ap_law (s ∩◌) (in_eq k.1))))
+  unfoldable pub IsSeqClosedᵖ : Ω
+  IsSeqClosedᵖ =
+      code_of ((x : ℕ → X) (p : X) → El (∀ᵖ λ (n : ℕ). x n ∈ᵖ s) → Tendsto x at_top (𝓝 p) → p ∈ s)
 
-    pub induced-IsOpen-s_union : (S : Set (Set X))
-        → ((t' : Set X) → t' ∈ S → ∃ λ (t'' : Set Y). IsOpen⟬ t ⟭ t'' × f ⁻¹' t'' ≡ t')
-        → El (∃ᵖ λ (t' : Set Y). IsOpenᵖ⟬ t ⟭ t' ∧ᵖ f ⁻¹' t' ≡ᵖ ⋃₀ S)
-    unfolding mathlib.Topology.Defs.Basic.IsOpenᵖ Set Set.s_union ◌∈ᵖ◌
-    induced-IsOpen-s_union =
-        let instance it = t in
-        λ S h. in_ex (⋃₀ (set_of λ v. IsOpenᵖ v ∧ᵖ f ⁻¹' v ∈ᵖ S)) (
-          in_and (t.is_open_s_union' (set_of λ v. IsOpenᵖ v ∧ᵖ f ⁻¹' v ∈ᵖ S) λ _. ◌⬝₀) (
-            in_eq (
-              fun_ext λ x.
-                propext
-                  (λ m.
-                      obtain
-                        {P = λ v. v ∈ set_of (λ (v : Set Y). IsOpenᵖ v ∧ᵖ f ⁻¹' v ∈ᵖ S) × f x ∈ v}
-                        (dec m) λ (v : Set Y) k. in_ex (f ⁻¹' v) (in_and (k.0 ⬝₁) k.1),
-                    λ m. obtain {P = λ w. w ∈ S × x ∈ w} (dec m) λ (w : Set X) k.
-                      obtain (h w k.0) λ v l. in_ex v (
-                        in_and (in_and l.0 (subst_law {p = ◌∈ᵖ S} (sym_law (in_eq l.1)) k.0))
-                          (subst_law {p = x ∈ᵖ◌} (sym_law (in_eq l.1)) k.1))))))
+  -- A set `s` is sequentially closed if for any converging sequence `x n` of elements of `s`, the
+  -- limit belongs to `s` as well. Note that the sequential closure of a set is not guaranteed to be
+  -- sequentially closed.
+  abbrev pub IsSeqClosed : Type 0
+  IsSeqClosed = El IsSeqClosedᵖ
 
-  -- Given `f : X → Y` and a topology on `Y`,
-  -- the induced topology on `X` is the collection of sets
-  -- that are preimages of some open set in `Y`.
-  -- This is the coarsest topology that makes `f` continuous.
-  abbrev pub induced {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} (f : X → Y) (t : TopologicalSpace Y)
-      → TopologicalSpace X
-  induced {Y} f t =
-      let instance it = t in
-      record {
-        IsOpen = λ s. ∃ᵖ λ (t : Set Y). Root.IsOpenᵖ t ∧ᵖ f ⁻¹' t ≡ᵖ s;
-        is_open_univ' = induced-IsOpen-univ f t;
-        is_open_inter' = unfold law in recode (induced-IsOpen-inter f t);
-        is_open_s_union' =
-            unfold law in recode ⦃b = Π_encodes ⦃a = λ _. →_encodes⦄⦄ (induced-IsOpen-s_union f t);
-      }
+pub mod IsSeqClosed where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} where
+    pub fold : (h : (x : ℕ → X) (p : X) → ((n : ℕ) → x n ∈ s) → Tendsto x at_top (𝓝 p) → p ∈ s)
+        → IsSeqClosed s
+    unfolding IsSeqClosedᵖ
+    fold h = enc ⦃d = Π_encodes ⦃a = λ _. Π_encodes ⦃a = λ _. →_encodes⦄⦄⦄ h
 
-pub mod Subtype where
-  instance abbrev pub topological_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃t : TopologicalSpace X⦄ {p : X → Ω}
-      → TopologicalSpace (Subtype p)
-  topological_space ⦃t⦄ = TopologicalSpace.induced (λ a. a.0) t
+    pub «unfold» : (h : IsSeqClosed s) (x : ℕ → X) (p : X)
+        → ((n : ℕ) → x n ∈ s)
+        → Tendsto x at_top (𝓝 p)
+        → p ∈ s
+    unfolding IsSeqClosedᵖ
+    «unfold» h = dec ⦃d = Π_encodes ⦃a = λ _. Π_encodes ⦃a = λ _. →_encodes⦄⦄⦄ h
 
-pub from Subtype use topological_space as Subtype-topological_space
+mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+    (f : X → Y) where
+  unfoldable pub SeqContinuousᵖ : Ω
+  SeqContinuousᵖ =
+      code_of ((x : ℕ → X) (p : X) → Tendsto x at_top (𝓝 p) → Tendsto (f ∘ x) at_top (𝓝 (f p)))
 
-pub mod TopologicalSpace where
-  mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} (f : X → Y) (t : TopologicalSpace X) where
-    pub coinduced-IsOpen-s_union : (s : Set (Set Y))
-        → ((t' : Set Y) → t' ∈ s → IsOpen⟬ t ⟭ (f ⁻¹' t'))
-        → IsOpen⟬ t ⟭ (f ⁻¹' ⋃₀ s)
-    unfolding mathlib.Topology.Defs.Basic.IsOpenᵖ Set Set.s_union ◌∈ᵖ◌
-    coinduced-IsOpen-s_union =
-        let instance it = t in
-        λ s h.
-          rw
-            (← fun_ext λ (x : X).
-              propext
-                (λ m.
-                    obtain
-                      {P = λ x'.
-                        x' ∈ set_of (λ (w : Set X). ∃ᵖ λ (v : Set Y). v ∈ᵖ s ∧ᵖ f ⁻¹' v ≡ᵖ w)
-                        × x ∈ x'}
-                      (dec m)
-                      λ (_ : Set X) k.
-                        obtain (out_ex k.0) λ v l.
-                          in_ex v (in_and (l ⬝₀) (subst_law {p = x ∈ᵖ◌} (sym_law (l ⬝₁)) k.1)),
-                  λ m.
-                    obtain {P = λ v. v ∈ s × f x ∈ v} (dec m)
-                      λ (v : Set Y) k. in_ex (f ⁻¹' v) (in_and (in_ex v (in_and k.0 in_refl)) k.1)))
-            (t.is_open_s_union' (set_of λ w. ∃ᵖ λ (v : Set Y). v ∈ᵖ s ∧ᵖ f ⁻¹' v ≡ᵖ w)
-              λ _ m. obtain (out_ex m) λ v k. subst_law {p = IsOpenᵖ} (k ⬝₁) (h v (k ⬝₀)))
+  -- A function between topological spaces is sequentially continuous if it commutes with limit of
+  -- convergent sequences.
+  abbrev pub SeqContinuous : Type 0
+  SeqContinuous = El SeqContinuousᵖ
 
-    -- Given `f : X → Y` and a topology on `X`,
-    -- the coinduced topology on `Y` is defined such that
-    -- `s : Set Y` is open if the preimage of `s` is open.
-    -- This is the finest topology that makes `f` continuous.
-    abbrev pub coinduced : TopologicalSpace Y
-    coinduced = record {
-      IsOpen = λ s. IsOpenᵖ⟬ t ⟭ (f ⁻¹' s);
-      is_open_univ' =
-          unfold mathlib.Topology.Defs.Basic.IsOpenᵖ Set Set.univ ◌∈ᵖ◌ in t.is_open_univ';
-      is_open_inter' =
-          unfold mathlib.Topology.Defs.Basic.IsOpenᵖ Set Set.inter ◌∈ᵖ◌ in
-          λ x x'. t.is_open_inter' (f ⁻¹' x) (f ⁻¹' x');
-      is_open_s_union' = coinduced-IsOpen-s_union;
-    }
+pub mod SeqContinuous {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄
+    ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
+  pub fold : (h : (x : ℕ → X) (p : X) → Tendsto x at_top (𝓝 p) → Tendsto (f ∘ x) at_top (𝓝 (f p)))
+      → SeqContinuous f
+  unfolding SeqContinuousᵖ
+  fold h = enc h
 
-pub mod WithTopology where
-  instance abbrev pub topological_space {ℓ} :
-      (X : Type ℓ) (t : TopologicalSpace X) → TopologicalSpace (WithTopology X t)
-  topological_space X t = TopologicalSpace.coinduced (to_topology t) t
+  pub «unfold» : (h : SeqContinuous f) (x : ℕ → X) (p : X)
+      → Tendsto x at_top (𝓝 p)
+      → Tendsto (f ∘ x) at_top (𝓝 (f p))
+  unfolding SeqContinuousᵖ
+  «unfold» h = dec h
 
-  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ (t : TopologicalSpace X) where
-    pub topology-eq-coinduced : topological_space X t ≡ TopologicalSpace.coinduced (to_topology t) t
-    topology-eq-coinduced = refl
+mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (s : Set X) where
+  unfoldable pub IsSeqCompactᵖ : Ω
+  IsSeqCompactᵖ = code_of (
+      (x : ℕ → X)
+      → El (∀ᵖ λ (n : ℕ). x n ∈ᵖ s)
+      → ∃ λ (a : X). a ∈ s × ∃ λ (φ : ℕ → ℕ). StrictMono φ × Tendsto (x ∘ φ) at_top (𝓝 a))
 
-    -- `WithTopology-of_topology` and `WithTopology.to_topology` as an equivalence.
-    unfoldable pub equiv : WithTopology X t ≃ X
-    equiv =
-        Equiv.mk (λ a. a.of_topology) (to_topology t) (in_all λ _. in_refl) (in_all λ _. in_refl)
+  -- A set `s` is sequentially compact if every sequence taking values in `s` has a
+  -- converging subsequence.
+  abbrev pub IsSeqCompact : Type 0
+  IsSeqCompact = El IsSeqCompactᵖ
 
-    pub equiv_apply : (s : WithTopology X t) → ⟦ equiv ⟧ s ≡ s.of_topology
-    unfolding DFunLike.coe equiv
-    equiv_apply s = refl
+pub mod IsSeqCompact where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} where
+    pub fold :
+        (h : (x : ℕ → X)
+          → ((n : ℕ) → x n ∈ s)
+          → ∃ λ (a : X). a ∈ s × ∃ λ (φ : ℕ → ℕ). StrictMono φ × Tendsto (x ∘ φ) at_top (𝓝 a))
+        → IsSeqCompact s
+    unfolding IsSeqCompactᵖ
+    fold h = enc ⦃d = Π_encodes ⦃a = λ _. →_encodes⦄⦄ h
 
-    pub equiv_symm_apply_of_topology :
-        (of_topology : X) → (⟦ Equiv.symm equiv ⟧ of_topology).of_topology ≡ of_topology
-    unfolding DFunLike.coe equiv
-    equiv_symm_apply_of_topology of_topology = refl
+    pub «unfold» : (h : IsSeqCompact s) (x : ℕ → X)
+        → ((n : ℕ) → x n ∈ s)
+        → ∃ λ (a : X). a ∈ s × ∃ λ (φ : ℕ → ℕ). StrictMono φ × Tendsto (x ∘ φ) at_top (𝓝 a)
+    unfolding IsSeqCompactᵖ
+    «unfold» h = dec ⦃d = Π_encodes ⦃a = λ _. →_encodes⦄⦄ h
 
-pub from WithTopology use topological_space as WithTopology-topological_space
+-- A space `X` is sequentially compact if every sequence in `X` has a
+-- converging subsequence.
+pub record SeqCompactSpace {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type 0 where
+  pub is_seq_compact_univ' : IsSeqCompact {X = X} Set.univ
 
--- We say that restrictions of the topology on `X` to sets from a family `S`
--- generates the original topology,
--- if either of the following equivalent conditions hold:
---
--- - a set which is relatively open in each `s ∈ S` is open;
--- - a set which is relatively closed in each `s ∈ S` is closed;
--- - for any topological space `Y`, a function `f : X → Y` is continuous
---   provided that it is continuous on each `s ∈ S`.
-pub record IsCoherentWith {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-    (S : Set (Set X)) : Type ℓ where
-  pub is_open_of_forall_induced' :
-      (u : Set X) → ((s : Set X) → s ∈ S → IsOpen ((λ (s : ↥ s). s.0) ⁻¹' u)) → IsOpen u
+abbrev pub SeqCompactSpaceᵖ {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Ω
+SeqCompactSpaceᵖ X = ⟪ SeqCompactSpace X ⟫
 
-abbrev pub IsCoherentWithᵖ {ℓ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (S : Set (Set X)) → Ω
-IsCoherentWithᵖ S = ⟪ IsCoherentWith S ⟫
-
-pub mod IsCoherentWith {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-    {S : Set (Set X)} where
-  instance abbrev pub encodes : Enc (IsCoherentWith S)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere : Mere (IsCoherentWith S)
-  mere = Root.mere λ x _ _. x
-
-  pub mk :
-      (is_open_of_forall_induced : (u : Set X)
-        → ((s : Set X) → s ∈ S → IsOpen ((λ (s : ↥ s). s.0) ⁻¹' u))
-        → IsOpen u)
-      → IsCoherentWith S
-  mk is_open_of_forall_induced = record { is_open_of_forall_induced' = is_open_of_forall_induced }
-
-  pub IsOpen-of_forall_induced : (h₁ : IsCoherentWith S) (u : Set X)
-      → ((s : Set X) → s ∈ S → IsOpen ((λ (s : ↥ s). s.0) ⁻¹' u))
-      → IsOpen u
-  IsOpen-of_forall_induced h₁ = h₁.is_open_of_forall_induced'
-
-pub from IsCoherentWith use encodes as IsCoherentWith-encodes, mere as IsCoherentWith-mere
-
--- A function `f : X → Y` between topological spaces is inducing if the topology on `X` is induced
--- by the topology on `Y` through `f`, meaning that a set `s : Set X` is open iff it is the preimage
--- under `f` of some open set `t : Set Y`.
-pub record IsInducing {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) : Type 0 where
-  -- The topology on the domain is equal to the induced topology.
-  pub eq_induced' : tX ≐ TopologicalSpace.induced f tY
-
-abbrev pub IsInducingᵖ {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-    (f : X → Y)
-    → Ω
-IsInducingᵖ f = ⟪ IsInducing f ⟫
-
-pub mod IsInducing {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} where
-  mod _ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
-    instance abbrev pub encodes : Enc (IsInducing f)
+pub mod SeqCompactSpace where
+  mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ where
+    instance abbrev pub encodes : Enc (SeqCompactSpace X)
     encodes = by_prf λ x _ _. x
 
-    pub mk : (eq_induced : tX ≐ TopologicalSpace.induced f tY) → IsInducing f
-    mk eq_induced = record { eq_induced' = eq_induced }
-
-  mod _ ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ where
-    pub eq-induced : {f : X → Y} (h : IsInducing f) → tX ≡ TopologicalSpace.induced f tY
-    eq-induced h = dec h.eq_induced'
-
-    pub iff : (f : X → Y) → IsInducing f ↔ tX ≡ TopologicalSpace.induced f tY
-    iff f = (λ h. out_eq h.eq_induced', λ e. mk (in_eq e))
-
-    pub intro : {f : X → Y} (eq_induced : tX ≡ TopologicalSpace.induced f tY) → IsInducing f
-    intro eq_induced = mk (in_eq eq_induced)
-
-pub from IsInducing use encodes as IsInducing-encodes
-
--- A function `f : X → Y` between topological spaces is coinducing if the topology on `Y` is
--- coinduced by the topology on `X` through `f`, meaning that a set `s : Set Y` is open iff its
--- preimage is open.
-pub record IsCoinducing {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) : Type 0 where
-  -- The topology on the codomain is equal to the coinduced topology.
-  pub eq_coinduced' : tY ≐ TopologicalSpace.coinduced f tX
-
-abbrev pub IsCoinducingᵖ {ℓ κ} :
-    {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (f : X → Y) → Ω
-IsCoinducingᵖ f = ⟪ IsCoinducing f ⟫
-
-pub mod IsCoinducing where
-  mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-      {f : X → Y} where
-    instance abbrev pub encodes : Enc (IsCoinducing f)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsCoinducing f)
+    instance pub mere : Mere (SeqCompactSpace X)
     mere = Root.mere λ x _ _. x
 
-    pub mk : (eq_coinduced : tY ≐ TopologicalSpace.coinduced f tX) → IsCoinducing f
-    mk eq_coinduced = record { eq_coinduced' = eq_coinduced }
+    pub mk : (is_seq_compact_univ : IsSeqCompact {X = X} Set.univ) → SeqCompactSpace X
+    mk is_seq_compact_univ = record { is_seq_compact_univ' = is_seq_compact_univ }
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ where
-    pub eq-coinduced : {f : X → Y} (h : IsCoinducing f) → tY ≡ TopologicalSpace.coinduced f tX
-    eq-coinduced h = dec h.eq_coinduced'
+  pub iff {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      → SeqCompactSpace X ↔ IsSeqCompact {X = X} Set.univ
+  iff X = (λ h. h.is_seq_compact_univ', mk)
 
-    pub iff' : (f : X → Y) → IsCoinducing f ↔ tY ≡ TopologicalSpace.coinduced f tX
-    iff' f = (λ h. out_eq h.eq_coinduced', λ e. mk (in_eq e))
+pub from SeqCompactSpace use encodes as SeqCompactSpace-encodes, mere as SeqCompactSpace-mere
 
-    pub intro : {f : X → Y} (eq_coinduced : tY ≡ TopologicalSpace.coinduced f tX) → IsCoinducing f
-    intro eq_coinduced = mk (in_eq eq_coinduced)
+pub mod IsSeqCompact where
+  pub univ {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : SeqCompactSpace X⦄
+      → IsSeqCompact {X = X} Set.univ
+  univ ⦃i⦄ = i.is_seq_compact_univ'
 
-pub from IsCoinducing use encodes as IsCoinducing-encodes, mere as IsCoinducing-mere
+-- A topological space is called a *Fréchet-Urysohn space*, if the sequential closure of any set is
+-- equal to its closure. Since one of the inclusions is trivial, we require only the non-trivial one
+-- in the definition.
+pub record FrechetUrysohnSpace {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type ℓ where
+  pub closure_subset_seq_closure' : (s : Set X) → closure s ⊆ seq_closure s
 
--- A function between topological spaces is an embedding if it is injective,
--- and for all `s : Set X`, `s` is open iff it is the preimage of an open set.
-pub record IsEmbedding {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) : Type 0 where
-  pub to_is_inducing' : IsInducing f
-  pub open to_is_inducing' use *
-  -- A topological embedding is injective.
-  pub injective' : Injective f
+abbrev pub FrechetUrysohnSpaceᵖ {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Ω
+FrechetUrysohnSpaceᵖ X = ⟪ FrechetUrysohnSpace X ⟫
 
-abbrev pub IsEmbeddingᵖ {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-    (f : X → Y)
-    → Ω
-IsEmbeddingᵖ f = ⟪ IsEmbedding f ⟫
-
-pub mod IsEmbedding {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} where
-  mod _ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
-    instance abbrev pub encodes : Enc (IsEmbedding f)
+pub mod FrechetUrysohnSpace where
+  mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ where
+    instance abbrev pub encodes : Enc (FrechetUrysohnSpace X)
     encodes = by_prf λ x _ _. x
 
-    pub mk : (to_is_inducing : IsInducing f) (injective : Injective f) → IsEmbedding f
-    mk to_is_inducing injective = record {
-      to_is_inducing' = to_is_inducing;
-      injective' = injective;
-    }
-
-  mod _ ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ where
-    pub iff : (f : X → Y) → IsEmbedding f ↔ IsInducing f × Injective f
-    iff f = (λ h. (h.to_is_inducing', h.injective'), λ p. mk p.0 p.1)
-
-    pub to_is_inducing : {f : X → Y} (h : IsEmbedding f) → IsInducing f
-    to_is_inducing h = h.to_is_inducing'
-
-    pub injective : {f : X → Y} (h : IsEmbedding f) → Injective f
-    injective h = h.injective'
-
-pub from IsEmbedding use encodes as IsEmbedding-encodes
-
--- An open embedding is an embedding with open range.
-pub record IsOpenEmbedding {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) : Type 0 where
-  pub to_is_embedding' : IsEmbedding f
-  pub open to_is_embedding' use *
-  -- The range of an open embedding is an open set.
-  pub is_open_range' : IsOpen (Set.range f)
-
-abbrev pub IsOpenEmbeddingᵖ {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-    (f : X → Y)
-    → Ω
-IsOpenEmbeddingᵖ f = ⟪ IsOpenEmbedding f ⟫
-
-pub mod IsOpenEmbedding {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} where
-  mod _ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
-    instance abbrev pub encodes : Enc (IsOpenEmbedding f)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsOpenEmbedding f)
+    instance pub mere : Mere (FrechetUrysohnSpace X)
     mere = Root.mere λ x _ _. x
 
-    pub mk :
-        (to_is_embedding : IsEmbedding f) (is_open_range : IsOpen (Set.range f)) → IsOpenEmbedding f
-    mk to_is_embedding is_open_range = record {
-      to_is_embedding' = to_is_embedding;
-      is_open_range' = is_open_range;
+    pub mk : (closure_subset_seq_closure : (s : Set X) → closure s ⊆ seq_closure s)
+        → FrechetUrysohnSpace X
+    mk closure_subset_seq_closure = record {
+      closure_subset_seq_closure' = closure_subset_seq_closure;
     }
 
-  mod _ ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ where
-    pub iff : (f : X → Y) → IsOpenEmbedding f ↔ IsEmbedding f × IsOpen (Set.range f)
-    iff f = (λ h. (h.to_is_embedding', h.is_open_range'), λ p. mk p.0 p.1)
+  pub closure-subset-seq_closure {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : FrechetUrysohnSpace X⦄ (s : Set X)
+      → closure s ⊆ seq_closure s
+  closure-subset-seq_closure ⦃i⦄ = i.closure_subset_seq_closure'
 
-    pub to_is_embedding : {f : X → Y} (h : IsOpenEmbedding f) → IsEmbedding f
-    to_is_embedding h = h.to_is_embedding'
+pub from FrechetUrysohnSpace use
+    encodes as FrechetUrysohnSpace-encodes, mere as FrechetUrysohnSpace-mere
 
-    pub IsOpen-range : {f : X → Y} (h : IsOpenEmbedding f) → IsOpen (Set.range f)
-    IsOpen-range h = h.is_open_range'
+-- A topological space is said to be a *sequential space* if any sequentially closed set in this
+-- space is closed. This condition is weaker than being a Fréchet-Urysohn space.
+pub record SequentialSpace {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type ℓ where
+  pub is_closed_of_seq' : (s : Set X) → IsSeqClosed s → IsClosed s
 
-pub from IsOpenEmbedding use encodes as IsOpenEmbedding-encodes, mere as IsOpenEmbedding-mere
+abbrev pub SequentialSpaceᵖ {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Ω
+SequentialSpaceᵖ X = ⟪ SequentialSpace X ⟫
 
--- A closed embedding is an embedding with closed image.
-pub record IsClosedEmbedding {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ}
-    ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (f : X → Y) : Type 0 where
-  pub to_is_embedding' : IsEmbedding f
-  pub open to_is_embedding' use *
-  -- The range of a closed embedding is a closed set.
-  pub is_closed_range' : IsClosed (Set.range f)
-
-abbrev pub IsClosedEmbeddingᵖ {ℓ κ} :
-    {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-    (f : X → Y)
-    → Ω
-IsClosedEmbeddingᵖ f = ⟪ IsClosedEmbedding f ⟫
-
-pub mod IsClosedEmbedding {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} where
-  mod _ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y} where
-    instance abbrev pub encodes : Enc (IsClosedEmbedding f)
+pub mod SequentialSpace where
+  mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ where
+    instance abbrev pub encodes : Enc (SequentialSpace X)
     encodes = by_prf λ x _ _. x
 
-    pub mk : (to_is_embedding : IsEmbedding f) (is_closed_range : IsClosed (Set.range f))
-        → IsClosedEmbedding f
-    mk to_is_embedding is_closed_range = record {
-      to_is_embedding' = to_is_embedding;
-      is_closed_range' = is_closed_range;
-    }
+    pub mk : (is_closed_of_seq : (s : Set X) → IsSeqClosed s → IsClosed s) → SequentialSpace X
+    mk is_closed_of_seq = record { is_closed_of_seq' = is_closed_of_seq }
 
-  mod _ ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ where
-    pub iff : (f : X → Y) → IsClosedEmbedding f ↔ IsEmbedding f × IsClosed (Set.range f)
-    iff f = (λ h. (h.to_is_embedding', h.is_closed_range'), λ p. mk p.0 p.1)
+  pub IsClosed-of_seq {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : SequentialSpace X⦄ (s : Set X)
+      → IsSeqClosed s
+      → IsClosed s
+  IsClosed-of_seq ⦃i⦄ s h = dec (enc i.is_closed_of_seq' ⬝ s ⬝ h)
 
-    pub to_is_embedding : {f : X → Y} (h : IsClosedEmbedding f) → IsEmbedding f
-    to_is_embedding h = h.to_is_embedding'
+pub from SequentialSpace use encodes as SequentialSpace-encodes
 
-    pub IsClosed-range : {f : X → Y} (h : IsClosedEmbedding f) → IsClosed (Set.range f)
-    IsClosed-range h = h.is_closed_range'
-
-pub from IsClosedEmbedding use encodes as IsClosedEmbedding-encodes
-
--- A function between topological spaces is a quotient map if it is surjective,
--- and for all `s : Set Y`, `s` is open iff its preimage is an open set.
-pub record IsQuotientMap {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄
-    ⦃tY : TopologicalSpace Y⦄ (f : X → Y) : Type 0 where
-  pub is_coinducing' : IsCoinducing f
-  pub surjective' : Surjective f
-
-abbrev pub IsQuotientMapᵖ {ℓ κ} :
-    {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (f : X → Y) → Ω
-IsQuotientMapᵖ f = ⟪ IsQuotientMap f ⟫
-
-pub mod IsQuotientMap where
-  mod _ {ℓ κ} {X : Type ℓ} {Y : Type κ} ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-      {f : X → Y} where
-    instance abbrev pub encodes : Enc (IsQuotientMap f)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsQuotientMap f)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : (is_coinducing : IsCoinducing f) (surjective : Surjective f) → IsQuotientMap f
-    mk is_coinducing surjective = record {
-      is_coinducing' = is_coinducing;
-      surjective' = surjective;
-    }
-
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ where
-    pub iff : (f : X → Y) → IsQuotientMap f ↔ IsCoinducing f × Surjective f
-    iff f = (λ h. (h.is_coinducing', h.surjective'), λ p. mk p.0 p.1)
-
-    pub is_coinducing : {f : X → Y} (h : IsQuotientMap f) → IsCoinducing f
-    is_coinducing h = h.is_coinducing'
-
-    pub surjective : {f : X → Y} (h : IsQuotientMap f) → Surjective f
-    surjective h = h.surjective'
-
-pub from IsQuotientMap use encodes as IsQuotientMap-encodes, mere as IsQuotientMap-mere
-
--- ── rulesets
-pub ruleset simps = (WithTopology.equiv_apply)
+pub mod IsSeqClosed where
+  -- In a sequential space, a sequentially closed set is closed.
+  pub is_closed {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃seqX : SequentialSpace X⦄ {s : Set X}
+      (hs : IsSeqClosed s)
+      → IsClosed s
+  is_closed hs = search SequentialSpace.IsClosed-of_seq

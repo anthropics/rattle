@@ -1,13 +1,11 @@
-error: this impl applies to some of the same types as `app::impl-Gives-for-Holder-Wide`
-  --> unsupported.rt:23:1
-   |
-23 | impl<T: Iterator<Item = u8>> Gives for Holder<T> {
-   | ^
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-error: this impl applies to some of the same types as `app::impl-Gives-for-Holder-T`
-  --> unsupported.rt:27:1
-   |
-27 | impl Gives for Holder<Wide> {
-   | ^
+load("//tests:defs.bzl", "program_test")
 
-found 2 errors
+program_test(
+    name = "large",
+    # Its types are too deep for a proof.
+    proved = False,
+    deps = ["//library/std"],
+)

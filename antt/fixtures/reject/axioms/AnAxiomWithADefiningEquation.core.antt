@@ -1,11 +1,12 @@
--- expect: reject [Parse]
+-- expect: reject [DuplicateDefinition] a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- crates/antt-text/src/lib.rs: an axiom is one whole declaration. An equation after it has no signature.
+-- docs/kernel/interface.md: a taken name is refused like anything else.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
 axiom a : ℕ
-a = zero
+
+axiom a : ℕ

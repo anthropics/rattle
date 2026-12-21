@@ -1,193 +1,311 @@
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2021 Heather Macbeth. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
+-- Authors: Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
--- # Constructing examples of manifolds over ℝ
+-- # Manifold structure on the sphere
 --
--- We introduce the necessary bits to be able to define manifolds modeled over ℝ^n, boundaryless or
--- with boundary or with corners. As a concrete example, we construct explicitly the manifold with
--- boundary structure on the real interval [x, y], and prove that its boundary is indeed {x, y}
--- whenever `x < y`. As a corollary, a product M × [x, y] with a manifold `M` without boundary has
--- boundary M × {x, y}.
+-- This file defines stereographic projection from the sphere in an inner product space `E`, and
+-- uses it to put an analytic manifold structure on the sphere.
 --
--- More specifically, we introduce
--- * `model_with_corners_euclidean_half_space n : ModelWithCorners ℝ (EuclideanSpace ℝ (Fin n))
---   (EuclideanHalfSpace n)` for the model space used to define `n`-dimensional real manifolds with
---   boundary
--- * `model_with_corners_euclidean_quadrant n : ModelWithCorners ℝ (EuclideanSpace ℝ (Fin n))
---   (EuclideanQuadrant n)` for the model space used to define `n`-dimensional real manifolds with
---   corners
+-- ## Main results
 --
--- ## Notation
+-- For a unit vector `v` in `E`, the definition `stereographic` gives the stereographic projection
+-- centered at `v`, an open partial homeomorphism from the sphere to `(ℝ ∙ₛ v) ᗮ` (the orthogonal
+-- complement of `v`).
 --
--- * `𝓡 n` is the identity model with corners on `EuclideanSpace ℝ (Fin n)`
--- * `𝓡∂ n` is `model_with_corners_euclidean_half_space n`.
+-- For finite-dimensional `E`, we then construct an analytic manifold structure on the sphere; the
+-- charts here are obtained by composing the open partial homeomorphisms `stereographic` with
+-- arbitrary isometries from `(ℝ ∙ₛ v) ᗮ` to Euclidean space.
 --
--- For instance, if a manifold `M` is boundaryless, smooth and modeled on
--- `EuclideanSpace ℝ (Fin m)`, and `N` is smooth with boundary modeled on `EuclideanHalfSpace n`,
--- and `f : M → N` is a smooth map, then the derivative of `f` can be written simply as mfderiv (𝓡
--- m) (𝓡∂ n) f.
+-- We prove two lemmas about C^n maps:
+-- * `ContMDiff.coe-sphere` states that the inclusion map from the sphere into `E` is analytic; this
+--   is a useful tool for constructing smooth maps *from* the sphere.
+-- * `ContMDiff.cod_restrict-sphere` states that a map from a manifold into the sphere is
+--   C^m if its lift to a map to `E` is C^m; this is a useful tool for constructing C^m maps
+--   *to* the sphere.
+--
+-- As an application we prove `ContMDiff.neg-sphere`, that the antipodal map is analytic.
+--
+-- Finally, we equip the `Circle` (defined in `mathlib.Analysis.Complex.Circle` to be the sphere in
+-- `ℂ` centered at 0 of radius 1) with the following structure:
+-- * a charted space with model space `EuclideanSpace ℝ (Fin 1)` (inherited from `sphere`)
+-- * an analytic Lie group with model with corners `𝓘 ℝ (EuclideanSpace ℝ (Fin 1))`
+--
+-- We furthermore show that `Circle.exp` (defined in `mathlib.Analysis.Complex.Circle` to be the
+-- natural map `λ t. exp (t * I)` from `ℝ` to `Circle`) is analytic.
 --
 -- ## Implementation notes
 --
--- The manifold structure on the interval [x, y] = `Set.Icc x y` requires the assumption `x < y` as
--- a class. We provide it as `Fact (x <ᵖ y)`.
+-- The model space for the charted space structure is `EuclideanSpace ℝ (Fin n)`, where `n` is a
+-- natural number satisfying the class assumption `Fact (finrank ℝ E ≡ n + 1)`. This may seem a
+-- little awkward, but it is designed to circumvent the problem that the literal expression for the
+-- dimension of the model space determines the type. If one used the naive expression
+-- `EuclideanSpace ℝ (Fin (finrank ℝ E - 1))` for the model space, then the sphere in `ℂ` would be a
+-- manifold with model space `EuclideanSpace ℝ (Fin (2 - 1))` but not with model space
+-- `EuclideanSpace ℝ (Fin 1)`.
 
 use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-use mathlib.Algebra.Order.ZeroLeOne.ZeroLeOneClass
+use mathlib.Algebra.CharZero.Defs.OfNat
+use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
+from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
+from mathlib.Algebra.Order.Group.Defs use neg-neg_of_pos
+use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right
+use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop
+from mathlib.Algebra.Order.Ring.Abs use sq-abs, sq-eq-sq_iff_abs-eq-abs
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff, ContDiffOn
-use mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn
-from mathlib.Analysis.Convex.Basic use Convex, Convexᵖ
-from mathlib.Analysis.Convex.Star use StarConvexᵖ
+from mathlib.Analysis.Calculus.ContDiff.Operations use cont_diff-mul, cont_diff-neg
+from mathlib.Analysis.Calculus.FDeriv.Defs use
+    HasFDerivAt, fderiv, fderiv_within, fderiv_within-univ
+from mathlib.Analysis.Complex.Basic use Complex-normed_field
+from mathlib.Analysis.Complex.Circle use
+    Circle, Circle-coded, Circle-comm_group, Circle-topological_space, Circle-unwrap-cast
+from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
 use mathlib.Analysis.InnerProductSpace.Basic.RcLike
-from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace
-from mathlib.Analysis.Normed.Lp.PiLp use
-    PiLp, PiLp-normed_add_comm_group, PiLp-normed_space, PiLp-topological_space
-from mathlib.Analysis.Normed.Lp.WithLp use WithLp-has_smul
-use mathlib.Analysis.Normed.Lp.WithLp.WithLp
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-continuous_inf, HasSolidNorm-to_topological_lattice
-from mathlib.Base.Encode use the
-from mathlib.Base.Real use Real
+from mathlib.Analysis.InnerProductSpace.Calculus use cont_diff-norm-sq
+from mathlib.Analysis.InnerProductSpace.LinearMap use inner_sl, inner_sl_apply_apply
+from mathlib.Analysis.InnerProductSpace.Orthogonal use ◌ᗮ
+from mathlib.Analysis.InnerProductSpace.PiL2 use
+    EuclideanSpace, PiLp-inner_product_space, finrank-EuclideanSpace-Fin
+use mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis
+use mathlib.Analysis.InnerProductSpace.PiL2.PiLp
+from mathlib.Analysis.InnerProductSpace.Projection.Basic use
+    Submodule-HasOrthogonalProjection-of_complete_space,
+    Submodule-has_orthogonal_projection_orthogonal
+from mathlib.Analysis.InnerProductSpace.Subspace use Submodule-inner_product_space
+use mathlib.Analysis.Normed.Field.UnitBall.Submonoid
+from mathlib.Analysis.Normed.Group.BallSphere use Set-Elem-involutive_neg_sphere, coe-neg-sphere
+from mathlib.Analysis.Normed.Lp.PiLp use PiLp-normed_add_comm_group, PiLp-topological_space
+from mathlib.Analysis.Normed.Module.Ball.Action use ne-neg_of_mem-unit-sphere
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometryEquiv, ◌≃ₗᵢ⟨◌⟩◌
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-RcLike-proper_space_submodule
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Real.Basic.Real
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+use mathlib.Basic.Logic.Basic.Fact
+from mathlib.Basic.Real.Star use Real-trivial_star
+use mathlib.Basic.SetLike.Basic.SetLike
 from mathlib.Data.ENat.Defs use ℕ∞
-use mathlib.Data.Set.Basic.SetCoe
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.Geometry.Manifold.Algebra.LieGroup use LieGroup
+use mathlib.Geometry.Manifold.Algebra.LieGroup.LieGroup
+from mathlib.Geometry.Manifold.Algebra.Monoid use ContMDiffAdd-to_is_manifold, cont_mdiff_add_self
+use mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffMul
 from mathlib.Geometry.Manifold.ChartedSpace use
-    ChartedSpace, ModelProd-topological_space, atlas, chart_at, prod_charted_space
+    ChartedSpace, ModelProd, ModelProd-topological_space, atlas, charted_space_self,
+    charted_space_self-prod, prod_charted_space
+from mathlib.Geometry.Manifold.ContMDiff.Defs use ContMDiff, ContMDiffOn
+use mathlib.Geometry.Manifold.Instances as Up
+from mathlib.Geometry.Manifold.Instances.Real use 𝓡
 from mathlib.Geometry.Manifold.IsManifold.Basic use
-    IsManifold, ModelWithCorners, cont_diff_groupoid, cont_diff_pregroupoid,
-    symm_trans_mem-cont_diff_groupoid, 𝓘
+    IsManifold, IsManifold-prod, ModelWithCorners, TangentSpace, TangentSpace-add_comm_group,
+    TangentSpace-coded, TangentSpace-has_module, TangentSpace-topological_space,
+    model_with_corners_self, model_with_corners_self-coe, model_with_corners_self-prod, 𝓘
 use mathlib.Geometry.Manifold.IsManifold.Basic.IsManifold
-from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use ext_chart_at
-from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary use
-    ModelWithCorners-boundaryless_manifold
-from mathlib.Geometry.Manifold.StructureGroupoid use mem-groupoid_of_Pregroupoid
+use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
+from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use
+    ext_chart_at, ext_chart_model-space_apply, written_in_ext_chart_at
+use mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiffAt
+from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiableAt
+from mathlib.Geometry.Manifold.MFDeriv.NormedSpace use mvfderiv
 from mathlib.Instances.Parts.Analysis use
-    basics, cancel_orders, decidables, extended_reals, fins, lattices, modules, normed_groups,
-    normed_products, order_topologies, ordered_rings, real_numbers, sets
-use mathlib.Logic.Equiv.Defs.Equiv
+    algebras, basics, complete_lattices, continuous_linear_maps, extended_naturals, fields,
+    inner_product_spaces, naturals, normed_products, ordered_rings, real_numbers, sets, submodules,
+    with_ends
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-span_singleton
+from mathlib.Logic.Equiv.PartialEquiv use PartialEquiv
 use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.LatticeIntervals use Set-Icc-order_bot_elem, Set-Icc-order_top_elem
 from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommGroup-to_add_cancel_comm_monoid,
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddLeftReflectLe-to_add_right_reflect_le,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_nat_cast,
-    AddSemigroup-to_add, AddZero-to_add, AddZeroClass-to_add_zero, CommSemiring-to_semiring,
-    Distrib-to_mul, Field-to_semifield, Fin-subsingleton_one, Function-has_smul,
-    HasDistribNeg-to_involutive_neg, MulZeroClass-to_mul, MulZeroClass-to_zero, Nat-mul_zero_class,
-    Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
-    NonUnitalNonAssocRing-to_has_distrib_neg, Pi-Function-has_module, Pi-add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_semiring, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, add-le_iff_nonpos_rightᵖ, add-le_of_le-sub_left,
-    add-sub_cancel_left, add_comm, add_nonneg, add_right_reflect_le_of_add_left_reflect_le,
-    is_left_cancel_add_of_add_left_reflect_le, is_right_cancel_add_of_add_right_reflect_le,
-    le-add-neg_iff_add-le, le-add-neg_iff_add-leᵖ, le-add_iff_nonneg_left, le-add_iff_nonneg_leftᵖ,
-    lt-sub_comm, lt-sub_iff_add-lt, mul_nonneg, mul_zero_class_of_semiring, sub-add_cancel,
-    sub-sub_cancel, sub_nonneg, sub_self, zero-lt-one, zero-lt-oneᵖ, #◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddGroup-to_subtraction_monoid,
+    AddMonoidHomClass-to_zero_hom_class, AddZero-to_add, AddZero-to_zero, Algebra-id,
+    CommGroup-to_group, DivisionRing-to_division_semiring, DivisionRing-to_ring, Field-to_comm_ring,
+    InvOneClass-to_inv, InvolutiveNeg-to_neg, IsScalarTower-to_smul_comm_class,
+    Monoid-to_mul_one_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulOne-to_mul, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NSMul-to_smul,
+    Nat-comm_semiring, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Pi-Function-has_module, Pi-add_comm_group,
+    Pi-smul', Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, Submodule, Submodule-add_comm_group, Submonoid-set_like, abs, abs-inv,
+    abs_of_pos, add-zero, conj_trivial, inv-mul-lt_iff₀', inv-mul_cancel₀, map-zero, mul-one,
+    mul-pow, mul-zero, neg-neg, one-ne-zero, one-pow, one-smul, smul-add, smul-smul, smul-zero, sq,
+    sub-eq-zero, sub-zero, sub_self, zero-add, zero-pow, #◌, #⟨◌⟩, ∣◌∣, ◌∘ₛₗ◌, ◌∙ₛ◌
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
-    InnerProductSpace-to_normed_space, IsRcLikeNormedField-encodes,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormedAddCommGroup, NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedSpace,
-    NormedSpace-to_locally_convex_space, PolynormableSpace-continuous_smul,
-    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-decidable_lt,
-    Real-densely_normed_field, Real-field, Real-normed_add_comm_group, Real-normed_field,
-    Real-semilattice_inf, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, is_normable_space,
-    is_rc_like_normed_field, polynormable_space_of_is_normable_space, ℝ, ℝ≥0∞, 𝟘ℝ
+    Complex-add_comm_group, Complex-coded, Complex-inner_product_space,
+    DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_normed_space,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
+    NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm, NormedAlgebra-to_algebra,
+    NormedAlgebra-to_normed_space, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedRing-to_ring, NormedRing-to_seminormed_ring, NormedSpace, RcLike-to_star_ring,
+    Real-add_comm_group, Real-densely_normed_field, Real-div_inv_monoid, Real-field,
+    Real-has_nat_cast, Real-normed_add_comm_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddGroup-to_add_group,
+    SeminormedAddGroup-to_norm, abs-norm, fact_one_le_two_ennreal, inner-add_right,
+    inner-eq-one_iff_of_norm-eq-one, inner-lt-one_iff_Real_of_norm-eq-one, inner-smul_left,
+    inner-smul_right, innerₛₗ, mem-sphere-zero_iff_norm, mem-sphere_iff_norm,
+    ne-zero_of_mem-unit-sphere, norm, norm-add-sq-eq-norm-sq-add-norm-sq_of_inner-eq-zero,
+    norm-add-sq_real, norm-eq_of_mem-sphere, norm-neg, norm-zero, ℂ, ℝ, 𝟘ℂ, ‖◌‖, ◌•ℝ◌, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    #', Coded, El, Fin, Subtype, Zero, ap, ap_proof, by_em, dec, eq-false, eq-true, fun_ext, iff_by,
-    in_all, in_eq, in_ex, in_refl, in_true, is_true, law, logic, max, min, obtain, of_eq-true,
-    or_elim, or_inl, or_inr, out_eq, out_false, out_or, propext, refl, subst, sym, ℕ, ℕ#, ↔-true,
-    ↔_mpr, ∀ᵖ, ⊤ᵖ, ⊥ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Coded, El, Fin, Subtype, ap, ap₂, dec, enc, fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_ex,
+    in_false, in_not, in_refl, in_true, law, obtain, out_eq, out_ex, out_false, refl, subst, sym, ℕ,
+    ℕ#, ⇑, ⇓, ∃, ∃ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌∣◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Fact, Finite-of_fintype, Inhabited, LinearOrder-to_max, LinearOrder-to_partial_order,
-    OrderBot-to_bot, OrderTop-to_top, SemilatticeInf-to_partial_order, Set, WithTop, and_self,
-    classical, dite-eq_left_of_eq-true, implies_true, inf-eq_left, inf_of_le_left, infer_instance,
-    ite-cond_congr, ite-eq_left, ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false,
-    le-inf_iff, le-inf_iffᵖ, le-max_iff, le-max_iffᵖ, le-sup_right, le_antisymm, le_of_lt,
-    le_of_ltᵖ, le_refl, lt-max_iff, lt_irrefl, lt_of_lt_of_le, lt_self_iff_false, max-eq_left,
-    min-eq_left, min-le_iff, min-le_iffᵖ, min-lt_iff, not-lt, or-true, set_of, sup-eq_left,
-    sup-le_iff, sup_of_le_left, ⊤, ⊥ₒ, if◌then◌else◌, ⋂◌, ◌⁻¹'◌, ◌∘◌, ⟮◌，◌⟯, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    ChainCompletePartialOrder-to_partial_order, Fact, Fin-fintype, Injective,
+    LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, Set-Unwrap-cast,
+    Set-wrap-cast, Surjective, WithTop, id, le-top, le_antisymm, le_refl, ne_of_gt, set_of, ⊤, ◌ᶜ,
+    ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    IsOpen, PseudoEMetricSpace-to_uniform_space, TopologicalSpace, closure, closure-Ici,
-    continuous-Subtype-val, frontier, interior, interior-i_inter_of_Finite
+    Continuous, ContinuousMap-fun_like-coe, ContinuousOn, IsOpenEmbedding, Subtype-t1_space,
+    TopologicalSpace, complete_of_proper, continuous-Subtype-val, sphere, ◌→L⟨◌⟩◌, ◌∘L◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.FieldSimp use in_field'
 from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Module use by_module
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Connected.LocallyPathConnected use LocallyPathConnectedSpace
-from mathlib.Topology.Connected.PathConnected use PathConnectedSpace
-use mathlib.Topology.Connected.PathConnected.IsPathConnected
-use mathlib.Topology.Defs.Basic.TopologicalSpace
-use mathlib.Topology.Maps.Basic.IsOpenMap
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Tactic.Linarith.Lemmas.Linarith
+use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
+use mathlib.Tactic.Positivity.Core.Positivity
+use mathlib.Topology.Constructions.SumProd.Prod
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-continuous_smul
+use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
 from mathlib.Topology.OpenPartialHomeomorph.Composition use ◌≫ₕ◌
 from mathlib.Topology.OpenPartialHomeomorph.Defs use
     OpenPartialHomeomorph, OpenPartialHomeomorph-coded, ⟦◌⟧ʰ
-from mathlib.Topology.Order.DenselyOrdered use closure-Ioi, interior-Ici
-from mathlib.Topology.Order.Lattice use TopologicalLattice-to_continuous_sup
 use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
 use std.Logic.Iff
-mod ContDiff where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff use const
-  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use comp
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use cont_diff_on
-  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff use add, neg
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-sub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add-const
-  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk, pi, update
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const
+pub mod Circle where
+  pub from mathlib.Analysis.Complex.Circle.Circle use
+      coe-inv, coe-inv-eq-conj, comm_group-inv-mem, comm_group-mul-mem-sphere, topological_space
+  unfoldable pub from mathlib.Analysis.Complex.Circle.Circle use exp, unwrap
+mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use conj_cle, conj_cle_apply, normed_algebra
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use exp-mul-I, norm-cos-add-sin-mul-I
+  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.Complex use ContDiff-exp
+  pub from mathlib.LinearAlgebra.Complex.FiniteDimensional.Complex use finrank-Real-Complex-Fact
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
+pub mod ContDiff where
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff use const, id
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use comp, comp-ContDiffOn
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use cont_diff_on, continuous, of_le
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff use add, inv, smul, sub
+  pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContDiff use cont_mdiff
+pub mod ContDiffOn where
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffOn use comp-inter
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use continuous_on, mono
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffOn use div, fun-smul
+  pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContDiffOn use cont_mdiff_on
+pub mod ContMDiff where
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiff use comp
+  pub from mathlib.Geometry.Manifold.ContMDiff.Constructions.ContMDiff use prod_map
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiff use
+      cont_mdiff_on, continuous, iff, iff_target, «unfold»
+mod ContMDiffOn where
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffOn use comp'
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use of_le
+pub mod Continuous where
+  pub from mathlib.Topology.Continuous.Continuous use comp
   pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-  pub from mathlib.Topology.Order.Lattice.Continuous use inf, sup
-  pub from mathlib.Topology.Order.OrderClosed.Continuous use max
-mod Convex where
-  pub from mathlib.Analysis.Convex.PathConnected.Convex use is_path_connected
-  pub from mathlib.Geometry.Manifold.IsManifold.Basic.Convex use Convex-IsRcLikeNormedField
-  pub from mathlib.Topology.Algebra.Module.LocallyConvex.Convex use locally_path_connected_space
-pub mod Fact where
-  pub from mathlib.Basic.Logic.Basic.Fact use mk, out
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_rng
+mod ContinuousLinearEquiv where
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContinuousLinearEquiv use cont_diff
+  pub from mathlib.Analysis.Calculus.FDeriv.Equiv.ContinuousLinearEquiv use has_fderiv_at
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      coe-coe, injective, map-zero
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      to_continuous_linear_map
+mod ContinuousLinearMap where
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContinuousLinearMap use cont_diff
+  pub from mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap use has_fderiv_at
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      coe-comp, comp-zero, map-add, map-smul, smul_right, zero-smul_right
+  unfoldable pub from mathlib.Geometry.Manifold.MFDeriv.NormedSpace.ContinuousLinearMap use
+      cast_source_tangent
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp, id
+pub mod ContinuousOn where
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use comp
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.Equiv use
+      to_partial_equiv, to_partial_equiv_of_image_eq
+mod Even where
+  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow_nonneg
+  pub from mathlib.Algebra.Ring.Parity.Even use two, two-mul
+pub mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasFDerivAt use inv
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use fderiv, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt use const
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt use smul
+mod HasStrictFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at
+  pub from mathlib.Analysis.InnerProductSpace.Calculus.HasStrictFDerivAt use norm-sq
+mod Homeomorph where
+  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
+      to_open_partial_homeomorph-source, to_open_partial_homeomorph-target
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use refl, symm
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
+      to_open_partial_homeomorph, to_open_partial_homeomorph_of_image_eq
+  unfoldable pub from mathlib.Topology.PartialHomeomorph.Defs.Homeomorph use
+      to_partial_homeomorph_of_image_eq
+pub mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use comp
 mod IsOpen where
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Order.OrderClosed.IsOpen use iio, ioi
+  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
+  pub from mathlib.Topology.Separation.Basic.IsOpen use compl-singleton
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use range-comp
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+mod LinearIsometryEquiv where
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.LinearIsometryEquiv use cont_diff
+  pub from mathlib.Analysis.Calculus.FDeriv.Equiv.LinearIsometryEquiv use has_fderiv_at
+  pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv use map-zero
+  unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv use
+      symm, to_continuous_linear_equiv, to_homeomorph, to_isometry_equiv, to_linear_isometry, trans
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
+      mk_continuous_of_exists_bound₂, mk_continuous₂
+  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
+      mk_continuous_of_exists_bound
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂'ₛₗ
+mod MDifferentiableAt where
+  pub from mathlib.Geometry.Manifold.MFDeriv.NormedSpace.MDifferentiableAt use mvfderiv
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-mod ModelWithCorners where
-  pub from mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners use Boundaryless, prod
-  pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners use
-      IsBoundaryPoint, IsInteriorPoint, boundary_of_boundaryless_left, compl-boundary
-  unfoldable pub from mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners use symm, to_fun'
-  unfoldable pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners use
-      IsBoundaryPointᵖ, IsInteriorPointᵖ, boundary, interior
+mod NormNum where
+  pub mod IsNat where
+    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
 
-  pub mod IsBoundaryPoint where
-    pub from mathlib.Geometry.Manifold.IsManifold.InteriorBoundary.ModelWithCorners.IsBoundaryPoint use
-        iff
+mod NormedAlgebra where
+  pub from mathlib.Analysis.Complex.Basic.NormedAlgebra use complex_to_real
+  pub from mathlib.Analysis.Normed.Module.Basic.NormedAlgebra use id
 
 mod OpenPartialHomeomorph where
+  pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use is_open_embedding
+  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
+      coe-to_partial_equiv_symm, map-target
   unfoldable pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
       extend
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use refl
   unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph use
       trans, trans'
   unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
@@ -199,933 +317,1451 @@ mod OpenPartialHomeomorph where
     unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage use
         restr
 
-mod PiLp where
-  pub from mathlib.Analysis.Calculus.ContDiff.WithLp.PiLp use ContDiff-of_lp, ContDiff-to_lp
-  pub from mathlib.Analysis.Normed.Lp.PiLp.PiLp use
-      Continuous-apply, Continuous-of_lp, Continuous-to_lp, IsOpenMap-apply, ext, zero_apply
+mod Real where
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner_comm, inner_self_eq-norm-sq
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs, norm-of_nat
+
+mod Root where
+  pub from mathlib.Prelude.Basic use id
 
 pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
-  pub from mathlib.Data.Set.CoeSort.Set use Elem
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Basic.Set use inter-univ, inter_self, mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use range-id
   pub from mathlib.Data.Set.Insert.Set use
-      mem-insert, mem-insert_iff, mem-insert_of_mem, mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_congr
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-of_pred, mem-preimage, mem-range, mem-sdiff, mem-univ, prod, range
-  pub from mathlib.Order.Interval.Set.Basic.Set use eq_endpoints_or-mem-Ioo_of_mem-Icc
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc, mem-Iccᵖ, mem-Ici, mem-Ioi, mem-Ioo
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ, insert, singleton
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Iio, Ioi
+      eq_of_mem-singleton, mem-singleton_iff, singleton-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-preimage, mem-univ, preimage
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, singleton, univ, wrap
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use cod_restrict
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
+      coe-smul_of_tower, neg-mem, neg-mem_iff
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use coe-subtype
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use range-subtype
+  pub from mathlib.Analysis.InnerProductSpace.Orthogonal.Submodule use
+      mem-orthogonal-singleton_iff_inner_left, mem-orthogonal-singleton_iff_inner_right, orthogonal
+  pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule use
+      coe-orthogonal_projection_onto_apply, orthogonal_projection_onto,
+      orthogonal_projection_onto-eq-zero_iff, orthogonal_projection_onto-mem_subspace_eq_self,
+      orthogonal_projection_onto-orthogonal_complement-singleton-eq-zero,
+      star_projection-add-star_projection-orthogonal, star_projection-unit-singleton
+  pub from mathlib.Analysis.InnerProductSpace.Projection.Submodule.Submodule use
+      orthogonal-orthogonal
+  pub from mathlib.Analysis.Normed.Group.Submodule.Submodule use normed_add_comm_group
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span-singleton_self, span-eq-span
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.Submodule use coe-subtype_l
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.Submodule use
+      subtype_l
 
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded, mk
-  pub from mathlib.Data.Set.Image.Subtype use range-val
-  pub from mathlib.Data.Subtype.Subtype use mk-eq-mk
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
   pub from mathlib.Topology.Defs.Induced.Subtype use topological_space
-
--- The half-space in ℝ^n, used to model manifolds with boundary. We only define it when
--- `1 ≤ n`, as the definition only makes sense in this case.
-abbrev pub EuclideanHalfSpace : (n : ℕ) ⦃nzn : NeZero n⦄ → Type 0
-EuclideanHalfSpace n = Subtype λ (x : EuclideanSpace ℝ (Fin n)). 𝟘 ≤ᵖ x.of_lp (#' 0)
-
-pub mod EuclideanHalfSpace where
-  abbrev pub coded : {n : ℕ} ⦃nzn : NeZero n⦄ → Coded (EuclideanHalfSpace n)
-  coded = Subtype.coded
-
-  instance abbrev pub topological_space :
-      (n : ℕ) ⦃nzn : NeZero n⦄ → TopologicalSpace (EuclideanHalfSpace n)
-  topological_space n = record {
-    IsOpen = TopologicalSpace.IsOpenᵖ;
-    is_open_univ' = Subtype.topological_space.is_open_univ';
-    is_open_inter' = Subtype.topological_space.is_open_inter';
-    is_open_s_union' = Subtype.topological_space.is_open_s_union';
-  }
-
-pub from EuclideanHalfSpace use topological_space as EuclideanHalfSpace-topological_space
-
--- The quadrant in ℝ^n, used to model manifolds with corners, made of all vectors with nonnegative
--- coordinates.
-abbrev pub EuclideanQuadrant : (n : ℕ) → Type 0
-EuclideanQuadrant n = Subtype λ (x : EuclideanSpace ℝ (Fin n)). ∀ᵖ λ (i : Fin n). 𝟘 ≤ᵖ x.of_lp i
-
-pub mod EuclideanQuadrant where
-  abbrev pub coded : {n : ℕ} → Coded (EuclideanQuadrant n)
-  coded = Subtype.coded
-
-  instance abbrev pub topological_space : (n : ℕ) → TopologicalSpace (EuclideanQuadrant n)
-  topological_space n = record {
-    IsOpen = TopologicalSpace.IsOpenᵖ;
-    is_open_univ' =
-        (Subtype.topological_space {p = λ x. ∀ᵖ λ (i : Fin n). 𝟘 ≤ᵖ x.of_lp i}).is_open_univ';
-    is_open_inter' =
-        (Subtype.topological_space {p = λ x. ∀ᵖ λ (i : Fin n). 𝟘 ≤ᵖ x.of_lp i}).is_open_inter';
-    is_open_s_union' =
-        (Subtype.topological_space {p = λ x. ∀ᵖ λ (i : Fin n). 𝟘 ≤ᵖ x.of_lp i}).is_open_s_union';
-  }
-
-pub from EuclideanQuadrant use topological_space as EuclideanQuadrant-topological_space
-
-pub mod EuclideanHalfSpace where
-  instance abbrev pub has_zero : {n : ℕ} ⦃nzn : NeZero n⦄ → Zero (EuclideanHalfSpace n)
-  has_zero = record { zero = (𝟘, unfold law in simp (WithLp.of_lp-zero (# 2)) (Std.le_refl 𝟘)) }
-
-pub from EuclideanHalfSpace use has_zero as EuclideanHalfSpace-has_zero
-
-pub mod EuclideanQuadrant where
-  instance abbrev pub has_zero : {n : ℕ} → Zero (EuclideanQuadrant n)
-  has_zero = record {
-    zero = (𝟘, unfold law in in_all (simp (WithLp.of_lp-zero (# 2)) λ _. Std.le_refl 𝟘));
-  }
-
-pub from EuclideanQuadrant use has_zero as EuclideanQuadrant-has_zero
-
-pub mod EuclideanHalfSpace where
-  instance abbrev pub inhabited : {n : ℕ} ⦃nzn : NeZero n⦄ → Inhabited (EuclideanHalfSpace n)
-  inhabited = record { default = 𝟘 }
-
-pub from EuclideanHalfSpace use inhabited as EuclideanHalfSpace-inhabited
-
-pub mod EuclideanQuadrant where
-  instance abbrev pub inhabited : {n : ℕ} → Inhabited (EuclideanQuadrant n)
-  inhabited = record { default = 𝟘 }
-
-  pub ext : {n : ℕ} (x y : EuclideanQuadrant n) (h : x.0 ≡ y.0) → x ≡ y
-  ext x y h = Subtype.ext h
-
-  pub ext_iff : {n : ℕ} {x y : EuclideanQuadrant n} → x ≡ y ↔ x.0 ≡ y.0
-  ext_iff {x} {y} = (ap λ z. z.0, ext x y)
-
-pub from EuclideanQuadrant use inhabited as EuclideanQuadrant-inhabited
-
-pub mod EuclideanHalfSpace where
-  mod _ {n : ℕ} ⦃nzn : NeZero n⦄ where
-    pub ext : (x y : EuclideanHalfSpace n) (h : x.0 ≡ y.0) → x ≡ y
-    ext x y h = Subtype.ext h
-
-    pub ext_iff : {x y : EuclideanHalfSpace n} → x ≡ y ↔ x.0 ≡ y.0
-    ext_iff {x} {y} = (ap λ z. z.0, ext x y)
-
-    pub convex : Convex ℝ (set_of λ (x : EuclideanSpace ℝ (Fin n)). 𝟘 ≤ᵖ x.of_lp (#' 0))
-    unfolding Convexᵖ Set StarConvexᵖ WithLp.equiv ◌∈ᵖ◌
-    convex = in_all λ x. in_all λ hx. in_all λ y. in_all λ hy. in_all λ a. in_all λ b.
-        in_all λ ha. in_all λ hb. in_all λ hab. add_nonneg (mul_nonneg ha hx) (mul_nonneg hb hy)
-
-pub mod EuclideanQuadrant where
-  pub convex :
-      {n : ℕ} → Convex ℝ (set_of λ (x : EuclideanSpace ℝ (Fin n)). ∀ᵖ λ (i : Fin n). 𝟘 ≤ᵖ x.of_lp i)
-  unfolding Convexᵖ Set StarConvexᵖ WithLp.equiv ◌∈ᵖ◌
-  convex = in_all λ x. in_all λ hx. in_all λ y. in_all λ hy. in_all λ a. in_all λ b. in_all λ ha.
-      in_all
-        λ hb. in_all λ hab. in_all λ i. add_nonneg (mul_nonneg ha (hx ⬝ i)) (mul_nonneg hb (hy ⬝ i))
-
-pub mod EuclideanHalfSpace where
-  instance pub path_connected_space :
-      {n : ℕ} ⦃nzn : NeZero n⦄ → PathConnectedSpace (EuclideanHalfSpace n)
-  unfolding Set Set.Nonemptyᵖ WithLp.equiv ◌∈ᵖ◌ ◌≤ᵖ◌
-  path_connected_space =
-      IsPathConnected.iff_PathConnectedSpace.0
-        (Convex.is_path_connected convex (in_ex 𝟘 (Std.le_refl {α = ℝ} 𝟘)))
-
-pub from EuclideanHalfSpace use path_connected_space as EuclideanHalfSpace-path_connected_space
-
-pub mod EuclideanQuadrant where
-  instance pub path_connected_space : {n : ℕ} → PathConnectedSpace (EuclideanQuadrant n)
-  unfolding Set Set.Nonemptyᵖ WithLp.equiv ◌∈ᵖ◌
-  path_connected_space =
-      IsPathConnected.iff_PathConnectedSpace.0
-        (Convex.is_path_connected convex (in_ex 𝟘 (in_all λ i. Std.le_refl {α = ℝ} 𝟘)))
-
-pub from EuclideanQuadrant use path_connected_space as EuclideanQuadrant-path_connected_space
-
-pub mod EuclideanHalfSpace where
-  instance pub locally_path_connected_space :
-      {n : ℕ} ⦃nzn : NeZero n⦄ → LocallyPathConnectedSpace (EuclideanHalfSpace n)
-  unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-  locally_path_connected_space = Convex.locally_path_connected_space _ convex
-
-pub from EuclideanHalfSpace use
-    locally_path_connected_space as EuclideanHalfSpace-locally_path_connected_space
-
-pub mod EuclideanQuadrant where
-  instance pub locally_path_connected_space :
-      {n : ℕ} → LocallyPathConnectedSpace (EuclideanQuadrant n)
-  unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-  locally_path_connected_space = Convex.locally_path_connected_space _ convex
-
-pub from EuclideanQuadrant use
-    locally_path_connected_space as EuclideanQuadrant-locally_path_connected_space
-
-pub range-EuclideanHalfSpace : (n : ℕ) ⦃nzn : NeZero n⦄
-    → Set.range (λ (a : Subtype λ (x : EuclideanSpace ℝ (Fin n)). 𝟘 ≤ᵖ x.of_lp (#' 0)). a.0)
-      ≡ set_of λ x. 𝟘 ≤ᵖ x.of_lp (#' 0)
-unfolding Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-range-EuclideanHalfSpace n = Subtype.range-val
-
-mod _ {n : ℕ} (p : ℝ≥0∞) (a : ℝ) (i : Fin n) where
-  pub interior-half_space :
-      interior (set_of λ (y : PiLp p λ (_ : Fin n). ℝ). a ≤ᵖ y.of_lp i) ≡ set_of λ y. a <ᵖ y.of_lp i
-  unfolding Set Set.Ici Set.Ioi ◌∈ᵖ◌
-  interior-half_space =
-      sym (
-        IsOpenMap.preimage-interior-eq-interior-preimage (PiLp.IsOpenMap-apply p _ i)
-          (PiLp.Continuous-apply p _ i) (Set.Ici a))
-      ∙ ap (λ s. (λ (y : PiLp p λ (_ : Fin n). ℝ). y.of_lp i) ⁻¹' s) interior-Ici
-
-  pub closure-half_space :
-      closure (set_of λ (y : PiLp p λ (_ : Fin n). ℝ). a ≤ᵖ y.of_lp i) ≡ set_of λ y. a ≤ᵖ y.of_lp i
-  unfolding Set Set.Ici ◌∈ᵖ◌
-  closure-half_space =
-      sym (
-        IsOpenMap.preimage-closure-eq-closure-preimage (PiLp.IsOpenMap-apply p _ i)
-          (PiLp.Continuous-apply p _ i) (Set.Ici a))
-      ∙ ap (λ s. (λ (y : PiLp p λ (_ : Fin n). ℝ). y.of_lp i) ⁻¹' s) (closure-Ici a)
-
-  pub closure_open_half_space :
-      closure (set_of λ (y : PiLp p λ (_ : Fin n). ℝ). a <ᵖ y.of_lp i) ≡ set_of λ y. a ≤ᵖ y.of_lp i
-  unfolding Set Set.Ici Set.Ioi ◌∈ᵖ◌
-  closure_open_half_space =
-      sym (
-        IsOpenMap.preimage-closure-eq-closure-preimage (PiLp.IsOpenMap-apply p _ i)
-          (PiLp.Continuous-apply p _ i) (Set.Ioi a))
-      ∙ ap (λ s. (λ (y : PiLp p λ (_ : Fin n). ℝ). y.of_lp i) ⁻¹' s) (closure-Ioi a)
-
-  pub frontier-half_space :
-      frontier (set_of λ (y : PiLp p λ (_ : Fin n). ℝ). a ≤ᵖ y.of_lp i) ≡ set_of λ y. a ≡ᵖ y.of_lp i
-  unfolding Set frontier ◌∈ᵖ◌
-  frontier-half_space =
-      rw (closure-half_space, interior-half_space)
-        (Set.ext λ y. Iff.trans (Set.mem-sdiff y) (λ h. in_eq (le_antisymm h.0 (not-lt.0 h.1)),
-          λ e.
-            let q : a ≡ y.of_lp i = out_eq e in
-            let r : a ≤ y.of_lp i = subst (λ z. a ≤ z) q (le_refl a) in
-            (r, λ l. let l' : a < y.of_lp i = l in lt_irrefl a (subst (λ z. a < z) (sym q) l'))))
-
-pub range-EuclideanQuadrant : (n : ℕ)
-    → Set.range
-        (λ (a : Subtype λ (x : EuclideanSpace ℝ (Fin n)). ∀ᵖ λ (i : Fin n). 𝟘 ≤ᵖ x.of_lp i). a.0)
-      ≡ set_of λ y. ∀ᵖ λ (i : Fin n). 𝟘 ≤ᵖ y.of_lp i
-unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-range-EuclideanQuadrant n = Subtype.range-val
-
-pub interior-EuclideanQuadrant : (n : ℕ) (p : ℝ≥0∞) (a : ℝ)
-    → interior (set_of λ (y : PiLp p λ (_ : Fin n). ℝ). ∀ᵖ λ (i : Fin n). a ≤ᵖ y.of_lp i)
-      ≡ set_of λ y. ∀ᵖ λ (i : Fin n). a <ᵖ y.of_lp i
-unfolding Set ◌∈ᵖ◌
-interior-EuclideanQuadrant n p a =
-    let h =
-      Set.ext {a = set_of λ y. ∀ᵖ λ (i : Fin n). a ≤ᵖ y.of_lp i}
-        {b = ⋂ λ (i : Fin n). (λ x. x.of_lp i) ⁻¹' Set.Ici a}
-        λ (_ : PiLp p λ (_ : Fin n). ℝ). simp (Set.mem-i_inter, Set.mem-Ici) (iff_by refl) in
-    let h' =
-      Set.ext {a = set_of λ y. ∀ᵖ λ (i : Fin n). a <ᵖ y.of_lp i}
-        {b = ⋂ λ (i : Fin n). (λ x. x.of_lp i) ⁻¹' Set.Ioi a}
-        λ (_ : PiLp p λ (_ : Fin n). ℝ). simp (Set.mem-i_inter, Set.mem-Ioi) (iff_by refl) in
-    rw (h, h', interior-i_inter_of_Finite)
-      (Set.i_inter_congr λ i.
-        rw
-          (← IsOpenMap.preimage-interior-eq-interior-preimage (PiLp.IsOpenMap-apply p (λ _. ℝ) i)
-              (PiLp.Continuous-apply p (λ _. ℝ) i),
-            interior-Ici))
-
-mod _ (n : ℕ) ⦃nzn : NeZero n⦄ where
-  pub model_with_corners_euclidean_half_space-zero-le-update : (x : EuclideanSpace ℝ (Fin n))
-      → 𝟘 ≤ Function.update x.of_lp (#' 0) (max (x.of_lp (#' 0)) 𝟘) (#' 0)
-  model_with_corners_euclidean_half_space-zero-le-update x =
-      simp (Function.update_self, le-max_iff, Std.le_refl, logic) tt
-
-  pub model_with_corners_euclidean_half_space-right_inv' : (x : EuclideanSpace ℝ (Fin n))
-      → x ∈ set_of (λ (x : EuclideanSpace ℝ (Fin n)). 𝟘 ≤ᵖ x.of_lp (#' 0))
-      → WithLp.to_lp (# 2) (Function.update x.of_lp (#' 0) (max (x.of_lp (#' 0)) 𝟘)) ≐ x
-  unfolding DFunLike.coe Set WithLp.equiv ◌∈ᵖ◌
-  model_with_corners_euclidean_half_space-right_inv' x hx = in_eq (
-      (Equiv.symm_apply_eq (WithLp.equiv (# 2) (Fin n → ℝ))).1
-        (Function.update-eq_iff.1 (max-eq_left hx, λ _ _. refl)))
-
-  -- Definition of the model with corners `(EuclideanSpace ℝ (Fin n), EuclideanHalfSpace n)`, used
-  -- as a model for manifolds with boundary.
-  unfoldable pub model_with_corners_euclidean_half_space :
-      ModelWithCorners ℝ (EuclideanSpace ℝ (Fin n)) (EuclideanHalfSpace n)
-  model_with_corners_euclidean_half_space = record {
-    to_partial_equiv = record {
-      to_fun = λ s. s.0;
-      inv_fun = λ x. (record { of_lp = Function.update x.of_lp (#' 0) (max (x.of_lp (#' 0)) 𝟘) },
-          model_with_corners_euclidean_half_space-zero-le-update x);
-      source = Set.univ;
-      target = set_of λ x. 𝟘 ≤ᵖ x.of_lp (#' 0);
-      map_source'' = unfold Set ◌∈ᵖ◌ in λ x _. x.1;
-      map_target'' = λ x _.
-          Set.mem-univ
-            (WithLp.to_lp (# 2) (Function.update x.of_lp (#' 0) (max (x.of_lp (#' 0)) 𝟘)),
-              model_with_corners_euclidean_half_space-zero-le-update x);
-      left_inv'' =
-          unfold Set ◌∈ᵖ◌ in
-          λ x _. in_eq (Subtype.ext (out_eq
-              (model_with_corners_euclidean_half_space-right_inv' x.0 x.1)));
-      right_inv'' = model_with_corners_euclidean_half_space-right_inv';
-    };
-    source_eq' = in_refl;
-    convex_range'' =
-        rw (dite-eq_left_of_eq-true {dc = classical} (is_true (is_rc_like_normed_field ℝ))) (
-          Convex.Convex-IsRcLikeNormedField ⦃h = is_rc_like_normed_field ℝ⦄
-            (rw (range-EuclideanHalfSpace n) EuclideanHalfSpace.convex));
-    nonempty_interior'' =
-        unfold Set Set.Nonemptyᵖ ◌∈ᵖ◌ in
-        rw (range-EuclideanHalfSpace n, interior-half_space (# 2) 𝟘 (#' 0))
-          (in_ex (WithLp.to_lp (# 2) λ _. 𝟙) (zero-lt-one ⦃h = NeZero.char_zero_one⦄));
-    continuous_to_fun' = continuous-Subtype-val;
-    continuous_inv_fun' =
-        Continuous.Subtype-mk
-          (Continuous.comp (PiLp.Continuous-to_lp (# 2) λ _. ℝ) (
-            Continuous.update (PiLp.Continuous-of_lp (# 2) λ _. ℝ) (#' 0)
-              (Continuous.max (PiLp.Continuous-apply (# 2) (λ _. ℝ) (#' 0)) Continuous.const)))
-          λ _. simp (Function.update_self, le-max_iff, Std.le_refl, logic) tt;
-  }
-
--- Definition of the model with corners `(EuclideanSpace ℝ (Fin n), EuclideanQuadrant n)`, used as a
--- model for manifolds with corners
-unfoldable pub model_with_corners_euclidean_quadrant :
-    (n : ℕ) → ModelWithCorners ℝ (EuclideanSpace ℝ (Fin n)) (EuclideanQuadrant n)
-model_with_corners_euclidean_quadrant n = record {
-  to_partial_equiv = record {
-    to_fun = λ s. s.0;
-    inv_fun = λ x. (record { of_lp = λ i. max (x.of_lp i) 𝟘 }, in_all λ i. le-sup_right);
-    source = Set.univ;
-    target = set_of λ x. ∀ᵖ λ i. 𝟘 ≤ᵖ x.of_lp i;
-    map_source'' = unfold Set ◌∈ᵖ◌ in λ x _. x.1;
-    map_target'' =
-        λ x _. Set.mem-univ (WithLp.to_lp (# 2) λ i. max (x.of_lp i) 𝟘, in_all λ i. le-sup_right);
-    left_inv'' =
-        λ x _. in_eq (EuclideanQuadrant.ext _ x (PiLp.ext λ i. simp (sup_of_le_left (x.1 ⬝ i))));
-    right_inv'' = unfold Set ◌∈ᵖ◌ in λ _ hx. in_eq (PiLp.ext λ i. simp (sup_of_le_left (hx ⬝ i)));
-  };
-  source_eq' = in_refl;
-  convex_range'' =
-      rw (dite-eq_left_of_eq-true {dc = classical} (is_true (is_rc_like_normed_field ℝ))) (
-        Convex.Convex-IsRcLikeNormedField ⦃h = is_rc_like_normed_field ℝ⦄
-          (rw (range-EuclideanQuadrant n) EuclideanQuadrant.convex));
-  nonempty_interior'' =
-      unfold Set Set.Nonemptyᵖ ◌∈ᵖ◌ in
-      rw (range-EuclideanQuadrant n, interior-EuclideanQuadrant n (# 2) 𝟘)
-        (in_ex (WithLp.to_lp (# 2) λ _. 𝟙)
-          (simp (the (zero-lt-oneᵖ {α = ℝ} ⦃h = NeZero.char_zero_one⦄), implies_true, logic) tt));
-  continuous_to_fun' = continuous-Subtype-val;
-  continuous_inv_fun' =
-      Continuous.Subtype-mk
-        (Continuous.comp (PiLp.Continuous-to_lp (# 2) λ _. ℝ) (
-          Continuous.pi
-            λ i. Continuous.max (PiLp.Continuous-apply (# 2) (λ _. ℝ) i) Continuous.const))
-        λ x. in_all λ i. le-sup_right;
-}
-
-abbrev pub 𝓡 : (n : ℕ) → ModelWithCorners ℝ (EuclideanSpace ℝ (Fin n)) (EuclideanSpace ℝ (Fin n))
-𝓡 n = 𝓘 ℝ (EuclideanSpace ℝ (Fin n))
-
-abbrev pub 𝓡∂ :
-    (n : ℕ) ⦃nzn : NeZero n⦄ → ModelWithCorners ℝ (EuclideanSpace ℝ (Fin n)) (EuclideanHalfSpace n)
-𝓡∂ n = model_with_corners_euclidean_half_space n
-
-pub model_with_corners_euclidean_half_space-to_fun :
-    (n : ℕ) ⦃nzn : NeZero n⦄ → ModelWithCorners.to_fun' (𝓡∂ n) ≡ λ s. s.0
-unfolding ModelWithCorners.to_fun' model_with_corners_euclidean_half_space
-model_with_corners_euclidean_half_space-to_fun n = refl
-
-pub model_with_corners_euclidean_half_space_apply :
-    (n : ℕ) ⦃nzn : NeZero n⦄ {p : EuclideanHalfSpace n} → ModelWithCorners.to_fun' (𝓡∂ n) p ≡ p.0
-unfolding ModelWithCorners.to_fun' model_with_corners_euclidean_half_space
-model_with_corners_euclidean_half_space_apply n = refl
-
-pub model_with_corners_euclidean_half_space_symm_apply :
-    {n : ℕ} ⦃nzn : NeZero n⦄ (x : EuclideanSpace ℝ (Fin n))
-    → (ModelWithCorners.symm (𝓡∂ n)).to_fun x
-      ≡ (WithLp.to_lp (# 2) (Function.update x.of_lp (#' 0) (max (x.of_lp (#' 0)) 𝟘)),
-          unfold law in simp (Function.update_self, le-max_iff, Std.le_refl, logic) tt)
-unfolding ModelWithCorners.symm PartialEquiv.symm model_with_corners_euclidean_half_space
-model_with_corners_euclidean_half_space_symm_apply x = refl
-
-pub model_with_corners_euclidean_half_space_symm_apply_of_le :
-    {n : ℕ} ⦃nzn : NeZero n⦄ {x : EuclideanSpace ℝ (Fin n)} (hx : 𝟘 ≤ x.of_lp (#' 0))
-    → (ModelWithCorners.symm (𝓡∂ n)).to_fun x ≡ (x, hx)
-unfolding ModelWithCorners.symm PartialEquiv.symm model_with_corners_euclidean_half_space
-model_with_corners_euclidean_half_space_symm_apply_of_le {x} hx =
-    ap_proof Subtype.mk (rw (sup_of_le_left hx, Function.update-eq_self (#' 0) x.of_lp))
-      (simp (Function.update_self, le-max_iffᵖ, Std.le_reflᵖ, or-true, logic) tt)
-
-pub model_with_corners_euclidean_half_space-zero :
-    {n : ℕ} ⦃nzn : NeZero n⦄ → ModelWithCorners.to_fun' (𝓡∂ n) 𝟘 ≡ 𝟘
-unfolding ModelWithCorners.to_fun' model_with_corners_euclidean_half_space
-model_with_corners_euclidean_half_space-zero = refl
-
-mod _ (n : ℕ) ⦃nzn : NeZero n⦄ where
-  pub range-model_with_corners_euclidean_half_space :
-      Set.range (ModelWithCorners.to_fun' (𝓡∂ n)) ≡ set_of λ y. 𝟘 ≤ᵖ y.of_lp (#' 0)
-  unfolding ModelWithCorners.to_fun' model_with_corners_euclidean_half_space
-  range-model_with_corners_euclidean_half_space = range-EuclideanHalfSpace n
-
-  pub interior-range-model_with_corners_euclidean_half_space :
-      interior (Set.range (ModelWithCorners.to_fun' (𝓡∂ n))) ≡ set_of λ y. 𝟘 <ᵖ y.of_lp (#' 0)
-  unfolding ModelWithCorners.to_fun' model_with_corners_euclidean_half_space
-  interior-range-model_with_corners_euclidean_half_space =
-      ap interior (range-EuclideanHalfSpace n) ∙ interior-half_space _ _ _
-
-  pub frontier-range-model_with_corners_euclidean_half_space :
-      frontier (Set.range (ModelWithCorners.to_fun' (𝓡∂ n))) ≡ set_of λ y. 𝟘 ≡ᵖ y.of_lp (#' 0)
-  unfolding ModelWithCorners.to_fun' model_with_corners_euclidean_half_space
-  frontier-range-model_with_corners_euclidean_half_space =
-      rw (range-EuclideanHalfSpace n) (frontier-half_space _ _ _)
-
-pub model_with_corners_euclidean_quadrant_apply : (n : ℕ) {p : EuclideanQuadrant n}
-    → ModelWithCorners.to_fun' (model_with_corners_euclidean_quadrant n) p ≡ p.0
-unfolding ModelWithCorners.to_fun' model_with_corners_euclidean_quadrant
-model_with_corners_euclidean_quadrant_apply n = refl
-
-pub model_with_corners_euclidean_quadrant_symm_apply : {n : ℕ} (x : EuclideanSpace ℝ (Fin n))
-    → (ModelWithCorners.symm (model_with_corners_euclidean_quadrant n)).to_fun x
-      ≡ (WithLp.to_lp (# 2) λ i. max (x.of_lp i) 𝟘, in_all λ i. le-sup_right)
-unfolding ModelWithCorners.symm PartialEquiv.symm model_with_corners_euclidean_quadrant
-model_with_corners_euclidean_quadrant_symm_apply x = refl
-
-pub model_with_corners_euclidean_quadrant_symm_apply_of_le :
-    {n : ℕ} {x : EuclideanSpace ℝ (Fin n)} (hx : El (∀ᵖ λ (i : Fin n). 𝟘 ≤ᵖ x.of_lp i))
-    → (ModelWithCorners.symm (model_with_corners_euclidean_quadrant n)).to_fun x ≡ (x, hx)
-unfolding ModelWithCorners.symm PartialEquiv.symm model_with_corners_euclidean_quadrant
-model_with_corners_euclidean_quadrant_symm_apply_of_le hx =
-    Subtype.ext (ap (WithLp.to_lp (# 2)) (fun_ext λ i. sup_of_le_left (hx ⬝ i)))
-
-mod _ (x y : ℝ) ⦃h : Fact (x <ᵖ y)⦄ where
-  pub icc_left_chart-min-mem-Icc :
-      (z : EuclideanHalfSpace 1) → min (z.0.of_lp (#' 0) + x) y ∈ Set.Icc x y
-  icc_left_chart-min-mem-Icc z =
-      Set.mem-Icc.1
-        (le-inf_iff.1 (linarith (over_field ℝ ⨾ z.1) (reify terms) found tt, le_of_lt (dec h.out')),
-          min-le_iff.1 (or_inr (Std.le_refl y)))
-
-  pub icc_left_chart-left_inv'-min-mem-Icc :
-      (x' : ↥ (Set.Icc x y)) → min (x'.0 - x + x) y ∈ Set.Icc x y
-  unfolding Set Set.Icc ◌∈ᵖ◌
-  icc_left_chart-left_inv'-min-mem-Icc x' =
-      simp (Set.mem-Icc, le-inf_iffᵖ,
-          le-add_iff_nonneg_leftᵖ
-            ⦃arrlα = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt ℝ
-              ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
-                ⦃arrlα = add_right_reflect_le_of_add_left_reflect_le ℝ
-                  ⦃alrlN = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt ℝ
-                    ⦃lcaN = AddLeftCancelMonoid.to_add_left_cancel_semigroup.to_is_left_cancel_add⦄⦄⦄⦄⦄
-            _,
-          eq-true
-            (⟮◌，◌⟯ {p = λ x. 𝟘 ≤ᵖ x.of_lp (#' 0)} (WithLp.to_lp (# 2) {V = Fin 1 → ℝ} λ _. x'.0 - x)
-              (sub_nonneg.1 (x'.1 ⬝₀))).1,
-          le_of_ltᵖ h.out', and_self, min-le_iffᵖ, Std.le_reflᵖ, or-true, logic)
-        tt
-
-  pub icc_left_chart-left_inv' : (x' : ↥ (Set.Icc x y))
-      → x' ∈ set_of (λ (z : ↥ (Set.Icc x y)). z.0 <ᵖ y)
-      → (min (x'.0 - x + x) y, icc_left_chart-left_inv'-min-mem-Icc x') ≐ x'
-  unfolding Set Set.Icc ◌∈ᵖ◌
-  icc_left_chart-left_inv' (z, hz) _ =
-      in_eq (SetCoe.ext (rw (sub-add_cancel z x) (inf_of_le_left (dec (hz ⬝₁)))))
-
-pub icc_left_chart-IsOpen-target :
-    (x y : ℝ) → IsOpen (set_of λ (z : EuclideanHalfSpace 1). z.0.of_lp (#' 0) <ᵖ y - x)
-unfolding Set Set.Iio ◌∈ᵖ◌
-icc_left_chart-IsOpen-target x y =
-    let this : IsOpen (set_of λ (z : ℝ). z <ᵖ y - x) = IsOpen.iio in
-    let this' : IsOpen (set_of λ (z : EuclideanSpace ℝ (Fin 1)). z.of_lp (#' 0) <ᵖ y - x) =
-      IsOpen.preimage (PiLp.Continuous-apply (# 2) (λ (_ : Fin 1). ℝ) (#' 0)) this in
-    IsOpen.preimage continuous-Subtype-val this'
-
--- The left chart for the topological space [x, y], defined on [x, y) and sending `x` to `𝟘` in
--- `EuclideanHalfSpace 1`.
-unfoldable pub icc_left_chart :
-    (x y : ℝ) ⦃h : Fact (x <ᵖ y)⦄ → OpenPartialHomeomorph (↥ (Set.Icc x y)) (EuclideanHalfSpace 1)
-icc_left_chart x y = record {
-  to_partial_homeomorph = record {
-    to_partial_equiv = record {
-      to_fun =
-          λ z. (record { of_lp = λ _. z.0 - x }, unfold Set Set.Icc ◌∈ᵖ◌ in sub_nonneg.1 (z.1 ⬝₀));
-      inv_fun = λ z. (min (z.0.of_lp (#' 0) + x) y, icc_left_chart-min-mem-Icc x y z);
-      source = set_of λ z. z.0 <ᵖ y;
-      target = set_of λ z. z.0.of_lp (#' 0) <ᵖ y - x;
-      map_source'' =
-          unfold Set ◌∈ᵖ◌ in
-          λ x' h.
-            let k : x'.0 < y = h in
-            let g : x'.0 - x < y - x = linarith (over_field ℝ ⨾ k) (reify terms) found tt in g;
-      map_target'' =
-          unfold Set ◌∈ᵖ◌ in
-          simp min-lt_iff λ _ hz. or_inl (linarith (over_field ℝ ⨾ hz) (reify terms) found tt);
-      left_inv'' = icc_left_chart-left_inv' x y;
-      right_inv'' =
-          unfold Set Set.Icc ◌∈ᵖ◌ in
-          λ (z, hz) h'z. in_eq (Subtype.mk-eq-mk.1 (
-              PiLp.ext λ i.
-                let A : x + z.of_lp (#' 0) ≤ y =
-                  linarith (over_field ℝ ⨾ h'z) (reify terms) found tt in
-                rw (Subsingleton.elim i (#' 0))
-                  (simp (add_comm (z.of_lp (#' 0)) x, inf_of_le_left A, add-sub_cancel_left _))));
-    };
-    continuous_on_to_fun' =
-        unfold Set Set.Icc ◌∈ᵖ◌ in
-        Continuous.continuous_on (
-          Continuous.Subtype-mk
-            (Continuous.comp' (PiLp.Continuous-to_lp (# 2) λ (_ : Fin 1). ℝ)
-              (Continuous.pi λ _. Continuous.fun-sub continuous-Subtype-val Continuous.const))
-            λ x. sub_nonneg.1 (x.1 ⬝₀));
-    continuous_on_inv_fun' = Continuous.continuous_on (
-        Continuous.Subtype-mk
-          (Continuous.inf
-            (Continuous.add-const
-              (Continuous.comp' (PiLp.Continuous-apply (# 2) (λ _. ℝ) (#' 0))
-                continuous-Subtype-val)
-              x)
-            Continuous.const)
-          λ z. icc_left_chart-min-mem-Icc x y z);
-  };
-  open_source' = unfold Set Set.Iio ◌∈ᵖ◌ in IsOpen.preimage continuous-Subtype-val IsOpen.iio;
-  open_target' = icc_left_chart-IsOpen-target x y;
-}
-
-pub icc_left_chart_apply : {x y : ℝ} ⦃hxy : Fact (x <ᵖ y)⦄ (z : ↥ (Set.Icc x y))
-    → ⟦ icc_left_chart x y ⟧ʰ z ≡ (WithLp.to_lp (# 2) λ _. z.0 - x,
-        unfold law in ↔_mpr sub_nonneg (simp Set.mem-Icc at z.1).0)
-unfolding icc_left_chart OpenPartialHomeomorph.to_fun'
-icc_left_chart_apply z = refl
-
-pub icc_left_chart_symm_apply : (x y : ℝ) ⦃h : Fact (x <ᵖ y)⦄ (z : EuclideanHalfSpace 1)
-    → ⟦ OpenPartialHomeomorph.symm (icc_left_chart x y) ⟧ʰ z
-      ≡ (min (z.0.of_lp (#' 0) + x) y, icc_left_chart-min-mem-Icc x y z)
-unfolding icc_left_chart OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.symm
-    PartialHomeomorph.symm
-icc_left_chart_symm_apply x y z = refl
-
-pub icc_left_chart_symm_apply_of_le-add-mem-Icc :
-    {x y : ℝ} {z : EuclideanHalfSpace 1} (hz : z.0.of_lp (#' 0) ≤ y - x)
-    → z.0.of_lp (#' 0) + x ∈ Set.Icc x y
-icc_left_chart_symm_apply_of_le-add-mem-Icc {z} hz =
-    simp (Set.mem-Icc,
-        le-add_iff_nonneg_left
-          ⦃arrlα = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt ℝ
-            ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
-              ⦃arrlα = add_right_reflect_le_of_add_left_reflect_le ℝ
-                ⦃alrlN = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt ℝ
-                  ⦃lcaN = Real.add_left_cancel_semigroup.to_is_left_cancel_add⦄⦄⦄⦄⦄
-          _,
-        ↔-true z.1, ← le-add-neg_iff_add-le, logic)
-      hz
-
-pub icc_left_chart_symm_apply_of_le :
-    {x y : ℝ} ⦃hxy : Fact (x <ᵖ y)⦄ {z : EuclideanHalfSpace 1} (hz : z.0.of_lp (#' 0) ≤ y - x)
-    → ⟦ OpenPartialHomeomorph.symm (icc_left_chart x y) ⟧ʰ z
-      ≡ (z.0.of_lp (#' 0) + x, icc_left_chart_symm_apply_of_le-add-mem-Icc {z = z} hz)
-unfolding icc_left_chart OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.symm
-    PartialHomeomorph.symm
-icc_left_chart_symm_apply_of_le hz =
-    Subtype.ext (inf-eq_left.1 (linarith (over_field ℝ ⨾ hz) (reify terms) found tt))
-
-pub mod Fact where
-  -- This instance is in no set of instances: bring it in by name.
-  instance pub Manifold-le_real : {x y : ℝ} ⦃hxy : Fact (x <ᵖ y)⦄ → Fact (x ≤ᵖ y)
-  Manifold-le_real {x} {y} = mk (le_of_lt (dec {P = x < y} out))
-
-pub from Fact use Manifold-le_real as Fact-Manifold-le_real
-
-mod _ {x y : ℝ} ⦃hxy : Fact (x <ᵖ y)⦄ where
-  pub icc_left_chart-extend-bot :
-      (OpenPartialHomeomorph.extend (icc_left_chart x y) (𝓡∂ 1)).to_fun ⊥ₒ ≡ 𝟘
-  unfolding icc_left_chart OpenPartialHomeomorph.extend PartialEquiv.trans PartialEquiv.trans'
-      model_with_corners_euclidean_half_space
-  icc_left_chart-extend-bot = (WithLp.to_lp-eq-zero _).1 (fun_ext λ _. sub_self x)
-
-  pub icc_left_chart-extend-zero : {p : ↥ (Set.Icc x y)}
-      → ((OpenPartialHomeomorph.extend (icc_left_chart x y) (𝓡∂ 1)).to_fun p).of_lp (#' 0) ≡ p.0 - x
-  unfolding icc_left_chart OpenPartialHomeomorph.extend PartialEquiv.trans PartialEquiv.trans'
-      model_with_corners_euclidean_half_space
-  icc_left_chart-extend-zero = refl
-
-  pub icc_left_chart-extend-interior-pos : {p : ↥ (Set.Icc x y)} (hp : x < p.0 × p.0 < y)
-      → 𝟘 < ((OpenPartialHomeomorph.extend (icc_left_chart x y) (𝓡∂ 1)).to_fun p).of_lp (#' 0)
-  unfolding icc_left_chart OpenPartialHomeomorph.extend PartialEquiv.trans PartialEquiv.trans'
-      model_with_corners_euclidean_half_space
-  icc_left_chart-extend-interior-pos hp = linarith (over_field ℝ ⨾ hp.0) (reify terms) found tt
-
-  pub icc_left_chart-extend-bot-mem-frontier :
-      (OpenPartialHomeomorph.extend (icc_left_chart x y) (𝓡∂ 1)).to_fun ⊥ₒ
-      ∈ frontier (Set.range (ModelWithCorners.to_fun' (𝓡∂ 1)))
-  icc_left_chart-extend-bot-mem-frontier =
-      rw (icc_left_chart-extend-bot, frontier-range-model_with_corners_euclidean_half_space 1)
-        (Set.mem-of_pred.1 (in_eq (sym (PiLp.zero_apply (λ _. Real) (#' 0)))))
-
-mod _ (x y : ℝ) ⦃h : Fact (x <ᵖ y)⦄ where
-  pub icc_right_chart-max-mem-Icc :
-      (z : EuclideanHalfSpace 1) → max (y - z.0.of_lp (#' 0)) x ∈ Set.Icc x y
-  icc_right_chart-max-mem-Icc z = Set.mem-Icc.1 (le-max_iff.1 (or_inr (Std.le_refl x)),
-      sup-le_iff.1 (linarith (over_field ℝ ⨾ z.1) (reify terms) found tt, le_of_lt (dec h.out')))
-
-  pub icc_right_chart-left_inv'-max-mem-Icc :
-      (x' : ↥ (Set.Icc x y)) → max (y - (y - x'.0)) x ∈ Set.Icc x y
-  unfolding Set Set.Icc ◌∈ᵖ◌
-  icc_right_chart-left_inv'-max-mem-Icc x' =
-      icc_right_chart-max-mem-Icc (WithLp.to_lp (# 2) λ _. y - x'.0, sub_nonneg.1 (x'.1 ⬝₁))
-
-  pub icc_right_chart-left_inv' : (x' : ↥ (Set.Icc x y))
-      → x' ∈ set_of (λ (z : ↥ (Set.Icc x y)). x <ᵖ z.0)
-      → (max (y - (y - x'.0)) x, icc_right_chart-left_inv'-max-mem-Icc x') ≐ x'
-  unfolding Set Set.Icc ◌∈ᵖ◌
-  icc_right_chart-left_inv' (z, hz) _ =
-      let e : y - (y - z) ≡ z = by_ring (reify terms) tt in
-      in_eq (SetCoe.ext (rw e (sup_of_le_left (dec (hz ⬝₀)))))
-
-  -- The right chart for the topological space [x, y], defined on (x, y] and sending `y` to `𝟘` in
-  -- `EuclideanHalfSpace 1`.
-  unfoldable pub icc_right_chart : OpenPartialHomeomorph (↥ (Set.Icc x y)) (EuclideanHalfSpace 1)
-  icc_right_chart = record {
+  unfoldable pub from mathlib.Data.Subtype.Subtype use map
+
+-- Auxiliary function for the construction of the reverse direction of the stereographic projection.
+-- This is a map from the orthogonal complement of a unit vector `v` in an inner product space `E`
+-- to `E`; we will later prove that it takes values in the unit sphere.
+--
+-- For most purposes, use `stereo_inv_fun`, not `stereo_inv_fun_aux`.
+unfoldable pub stereo_inv_fun_aux {ℓ} :
+    {E : Type ℓ} ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ (v w : E) → E
+stereo_inv_fun_aux v w = (‖ w ‖ ^ₙ 2 + # 4) ⁻¹ • (# 4 •ℝ w + (‖ w ‖ ^ₙ 2 - # 4) • v)
+
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃ipE : InnerProductSpace ℝ E⦄ where
+  -- ### Construction of the stereographic projection
+
+  -- Stereographic projection, forward direction. This is a map from an inner product space `E` to
+  -- the orthogonal complement of an element `v` of `E`. It is smooth away from the affine
+  -- hyperplane through `v` parallel to the orthogonal complement. It restricts on the sphere to the
+  -- stereographic projection.
+  unfoldable pub stereo_to_fun : (v x : E) → ↥ ((ℝ ∙ₛ v) ᗮ)
+  stereo_to_fun v x =
+      (# 2 / (𝟙 - ⟦ ⟦ inner_sl ℝ {E = E} ⟧ v ⟧ x))
+      • ⟦ Submodule.orthogonal_projection_onto ((ℝ ∙ₛ v) ᗮ) ⟧ x
+
+  pub stereo_to_fun_apply : {v : E} (x : E)
+      → stereo_to_fun v x
+        ≡ (# 2 / (𝟙 - ⟦ ⟦ inner_sl ℝ {E = E} ⟧ v ⟧ x))
+          • ⟦ Submodule.orthogonal_projection_onto ((ℝ ∙ₛ v) ᗮ) ⟧ x
+  unfolding stereo_to_fun
+  stereo_to_fun_apply x = refl
+
+pub mod ContDiffOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃ipE : InnerProductSpace ℝ E⦄ where
+    pub stereo_to_fun : {v : E} {n : WithTop ℕ∞}
+        → ContDiffOn ℝ n
+            (Up.Sphere.stereo_to_fun v)
+            (set_of λ x. ⟦ ⟦ inner_sl ℝ {E = E} ⟧ v ⟧ x ≢ᵖ 𝟙)
+    unfolding Up.Sphere.stereo_to_fun ◌∈ᵖ◌
+    stereo_to_fun {v} =
+        ContDiffOn.fun-smul
+          (ContDiffOn.div (ContDiff.cont_diff_on ContDiff.const)
+            (ContDiff.cont_diff_on (
+              ContDiff.sub ContDiff.const
+                (ContinuousLinearMap.cont_diff (⟦ inner_sl ℝ {E = E} ⟧ v))))
+            λ x h h'.
+              unfold Set in
+              let nh : ⟦ ⟦ inner_sl ℝ {E = E} ⟧ v ⟧ x ≢ 𝟙 = dec h in nh (sym (sub-eq-zero.0 h')))
+          (ContDiff.cont_diff_on (ContinuousLinearMap.cont_diff (
+            Submodule.orthogonal_projection_onto ((ℝ ∙ₛ v) ᗮ))))
+
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃ipE : InnerProductSpace ℝ E⦄ where
+  pub stereo_inv_fun_aux_apply : {v : E} (w : E)
+      → stereo_inv_fun_aux v w ≡ (‖ w ‖ ^ₙ 2 + # 4) ⁻¹ • (# 4 •ℝ w + (‖ w ‖ ^ₙ 2 - # 4) • v)
+  unfolding stereo_inv_fun_aux
+  stereo_inv_fun_aux_apply w = refl
+
+  pub stereo_inv_fun_aux-mem : {v : E} (hv : ‖ v ‖ ≡ 𝟙) {w : E} (hw : w ∈ (ℝ ∙ₛ v) ᗮ)
+      → stereo_inv_fun_aux v w ∈ sphere (𝟘 {α = E}) 𝟙
+  unfolding stereo_inv_fun_aux
+  stereo_inv_fun_aux-mem {v} hv {w} hw = mem-sphere-zero_iff_norm.1 g
+    where
+      h₁ : 𝟘 < ‖ w ‖ ^ₙ 2 + # 4
+      h₁ =
+          Right.add-pos_of_nonneg_of_pos (Even.pow_nonneg (Even.two-mul 1) ‖ w ‖)
+            (Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl)
+
+      hw' : ⟪ w ， v ⟫_⟨ ℝ ⟩ ≡ 𝟘
+      hw' = Submodule.mem-orthogonal-singleton_iff_inner_left.0 hw
+
+      rg : (x : ℝ)
+          → (# 4 * x) ^ₙ 2 + # 2 * (# 4 * ((x ^ₙ 2 - # 4) * 𝟘)) + (x ^ₙ 2 - # 4) ^ₙ 2
+            ≡ (x ^ₙ 2 + # 4) ^ₙ 2
+      rg = λ x. by_ring (reify terms) tt
+
+      na4 : ‖ # 4 •ℝ w ‖ ≡ # 4 * ‖ w ‖
+      na4 = norm-smul {α = ℝ} (# 4) w ∙ ap (λ (t : ℝ). t * ‖ w ‖) (Real.norm-of_nat 4)
+
+      ip : ⟪ # 4 •ℝ w ， (‖ w ‖ ^ₙ 2 - # 4) • v ⟫_⟨ ℝ ⟩ ≡ # 4 * ((‖ w ‖ ^ₙ 2 - # 4) * 𝟘)
+      ip =
+          inner-smul_left w ((‖ w ‖ ^ₙ 2 - # 4) • v) (# 4)
+          ∙ ap₂ (λ (a b : ℝ). a * b) (conj_trivial (# 4))
+              (inner-smul_right w v (‖ w ‖ ^ₙ 2 - # 4) ∙ ap (λ (t : ℝ). (‖ w ‖ ^ₙ 2 - # 4) * t) hw')
+
+      nb : ‖ (‖ w ‖ ^ₙ 2 - # 4) • v ‖ ^ₙ 2 ≡ (‖ w ‖ ^ₙ 2 - # 4) ^ₙ 2
+      nb =
+          ap (λ (t : ℝ). t ^ₙ 2)
+            (norm-smul (‖ w ‖ ^ₙ 2 - # 4) v
+              ∙ ap (λ (t : ℝ). ‖ (‖ w ‖ ^ₙ 2 - # 4) ‖ * t) hv
+              ∙ mul-one (‖ (‖ w ‖ ^ₙ 2 - # 4) ‖)
+              ∙ Real.norm-eq-abs (‖ w ‖ ^ₙ 2 - # 4))
+          ∙ sq-abs (‖ w ‖ ^ₙ 2 - # 4)
+
+      sq : ‖ # 4 •ℝ w + (‖ w ‖ ^ₙ 2 - # 4) • v ‖ ^ₙ 2 ≡ (‖ w ‖ ^ₙ 2 + # 4) ^ₙ 2
+      sq =
+          norm-add-sq_real (# 4 •ℝ w) ((‖ w ‖ ^ₙ 2 - # 4) • v)
+          ∙ ap₂ (λ (p q : ℝ). p ^ₙ 2 + # 2 * q + ‖ (‖ w ‖ ^ₙ 2 - # 4) • v ‖ ^ₙ 2) na4 ip
+          ∙ ap (λ (r : ℝ). (# 4 * ‖ w ‖) ^ₙ 2 + # 2 * (# 4 * ((‖ w ‖ ^ₙ 2 - # 4) * 𝟘)) + r) nb
+          ∙ rg ‖ w ‖
+
+      key : ‖ # 4 •ℝ w + (‖ w ‖ ^ₙ 2 - # 4) • v ‖ ≡ ‖ w ‖ ^ₙ 2 + # 4
+      key =
+          sym (abs-norm (# 4 •ℝ w + (‖ w ‖ ^ₙ 2 - # 4) • v))
+          ∙ (sq-eq-sq_iff_abs-eq-abs _ _).0 sq
+          ∙ abs_of_pos h₁
+
+      na : ‖ (‖ w ‖ ^ₙ 2 + # 4) ⁻¹ ‖ ≡ (‖ w ‖ ^ₙ 2 + # 4) ⁻¹
+      na =
+          Real.norm-eq-abs ((‖ w ‖ ^ₙ 2 + # 4) ⁻¹)
+          ∙ abs-inv (‖ w ‖ ^ₙ 2 + # 4)
+          ∙ ap (λ (t : ℝ). t ⁻¹) (abs_of_pos h₁)
+
+      g : ‖ (‖ w ‖ ^ₙ 2 + # 4) ⁻¹ • (# 4 •ℝ w + (‖ w ‖ ^ₙ 2 - # 4) • v) ‖ ≡ 𝟙
+      g =
+          norm-smul ((‖ w ‖ ^ₙ 2 + # 4) ⁻¹) (# 4 •ℝ w + (‖ w ‖ ^ₙ 2 - # 4) • v)
+          ∙ ap₂ (λ (a b : ℝ). a * b) na key
+          ∙ inv-mul_cancel₀ (ne_of_gt h₁)
+
+pub mod HasFDerivAt where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃ipE : InnerProductSpace ℝ E⦄ where
+    pub stereo_inv_fun_aux :
+        (v : E) → HasFDerivAt (Up.Sphere.stereo_inv_fun_aux v) (ContinuousLinearMap.id ℝ E) 𝟘
+    unfolding Up.Sphere.stereo_inv_fun_aux
+    stereo_inv_fun_aux v = cv_e dM (
+        HasFDerivAt.smul
+          (cv_r (ContinuousLinearMap.comp-zero _)
+            (HasFDerivAt.comp 𝟘 (HasFDerivAt.inv ne) (cv_r (add-zero _) (HasFDerivAt.add h₀ c4))))
+          (HasFDerivAt.add (HasFDerivAt.smul c4 (HasFDerivAt.id 𝟘))
+            (HasFDerivAt.smul (HasFDerivAt.sub h₀ c4) (HasFDerivAt.const v 𝟘))))
+      where
+        cv_r :
+            {f : E → ℝ} {a b : E →L⟨ ℝ ⟩ ℝ} (e : a ≡ b) (h : HasFDerivAt f a 𝟘) → HasFDerivAt f b 𝟘
+        cv_r {f} e h = subst (λ g. HasFDerivAt f g 𝟘) e h
+
+        cv_e :
+            {f : E → E} {a b : E →L⟨ ℝ ⟩ E} (e : a ≡ b) (h : HasFDerivAt f a 𝟘) → HasFDerivAt f b 𝟘
+        cv_e {f} e h = subst (λ g. HasFDerivAt f g 𝟘) e h
+
+        z2 : ◌≢◌ {A = ℕ} 2 0
+        z2 = omega nat_arith
+
+        n4 : #⟨ ℝ ⟩ 4 ≢ 𝟘
+        n4 = OfNat.of_nat-ne-zero 4
+
+        e4 : ‖ 𝟘 {α = E} ‖ ^ₙ 2 + # 4 ≡ # 4
+        e4 =
+            ap (λ (t : ℝ). t ^ₙ 2 + # 4) (norm-zero {E = E})
+            ∙ ap (λ (t : ℝ). t + # 4) (zero-pow z2)
+            ∙ zero-add (# 4)
+
+        c4 : HasFDerivAt (λ (_ : E). #⟨ ℝ ⟩ 4) (𝟘 {α = E →L⟨ ℝ ⟩ ℝ}) 𝟘
+        c4 = HasFDerivAt.const (# 4) 𝟘
+
+        h₀ : HasFDerivAt (λ (w : E). ‖ w ‖ ^ₙ 2) (𝟘 {α = E →L⟨ ℝ ⟩ ℝ}) 𝟘
+        h₀ =
+            cv_r
+              (ap (λ (a : E →L⟨ ℝ ⟩ ℝ). ℕ# 2 • a) (map-zero (inner_sl ℝ {E = E}))
+                ∙ smul-zero (ℕ# 2))
+              (HasStrictFDerivAt.has_fderiv_at (HasStrictFDerivAt.norm-sq 𝟘))
+
+        ne : ‖ 𝟘 {α = E} ‖ ^ₙ 2 + # 4 ≢ 𝟘
+        ne = λ e. n4 (sym e4 ∙ e)
+
+        dM :
+            (‖ 𝟘 {α = E} ‖ ^ₙ 2 + # 4) ⁻¹
+                • ((# 4 •ℝ ContinuousLinearMap.id ℝ E
+                      + ContinuousLinearMap.smul_right (𝟘 {α = E →L⟨ ℝ ⟩ ℝ}) (Root.id (𝟘 {α = E})))
+                    + ((‖ 𝟘 {α = E} ‖ ^ₙ 2 - # 4) • 𝟘 {α = E →L⟨ ℝ ⟩ E}
+                        + ContinuousLinearMap.smul_right (𝟘 {α = E →L⟨ ℝ ⟩ ℝ} - 𝟘) v))
+              + ContinuousLinearMap.smul_right
+                  (𝟘 {α = E →L⟨ ℝ ⟩ ℝ})
+                  (# 4 •ℝ 𝟘 {α = E} + (‖ 𝟘 {α = E} ‖ ^ₙ 2 - # 4) • v)
+            ≡ ContinuousLinearMap.id ℝ E
+        dM =
+            ap₂ (λ (a b : E →L⟨ ℝ ⟩ E). (‖ 𝟘 {α = E} ‖ ^ₙ 2 + # 4) ⁻¹ • a + b)
+              (ap₂ (λ (a b : E →L⟨ ℝ ⟩ E). a + b)
+                  (ap (λ (a : E →L⟨ ℝ ⟩ E). # 4 •ℝ ContinuousLinearMap.id ℝ E + a)
+                      ContinuousLinearMap.zero-smul_right
+                    ∙ add-zero (# 4 •ℝ ContinuousLinearMap.id ℝ E))
+                  (ap₂ (λ (a b : E →L⟨ ℝ ⟩ E). a + b) (smul-zero (‖ 𝟘 {α = E} ‖ ^ₙ 2 - # 4))
+                      (ap (λ (z : E →L⟨ ℝ ⟩ ℝ). ContinuousLinearMap.smul_right z v)
+                          (sub_self (𝟘 {α = E →L⟨ ℝ ⟩ ℝ}))
+                        ∙ ContinuousLinearMap.zero-smul_right)
+                    ∙ add-zero (𝟘 {α = E →L⟨ ℝ ⟩ E}))
+                ∙ add-zero (# 4 •ℝ ContinuousLinearMap.id ℝ E))
+              ContinuousLinearMap.zero-smul_right
+            ∙ add-zero ((‖ 𝟘 {α = E} ‖ ^ₙ 2 + # 4) ⁻¹ • (# 4 •ℝ ContinuousLinearMap.id ℝ E))
+            ∙ ap (λ (r : ℝ). r ⁻¹ • (# 4 •ℝ ContinuousLinearMap.id ℝ E)) e4
+            ∙ inv-smul-smul₀ n4 (ContinuousLinearMap.id ℝ E)
+
+pub mod ContinuousOn where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃ipE : InnerProductSpace ℝ E⦄ where
+    pub stereo_to_fun : {v : E}
+        → ContinuousOn (Up.Sphere.stereo_to_fun v) (set_of λ x. ⟦ ⟦ inner_sl ℝ {E = E} ⟧ v ⟧ x ≢ᵖ 𝟙)
+    stereo_to_fun =
+        ContDiffOn.continuous_on ⦃gF = Submodule.normed_add_comm_group _⦄ ⦃n𝕜F = _⦄
+          (ContDiffOn.stereo_to_fun {n = 𝟘})
+
+pub mod HasFDerivAt where
+  pub stereo_inv_fun_aux-comp-coe {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ (v : E)
+      → HasFDerivAt (Up.Sphere.stereo_inv_fun_aux v ∘ λ a. a.0) (Submodule.subtype_l ((ℝ ∙ₛ v) ᗮ)) 𝟘
+  unfolding ContinuousLinearMap.comp ContinuousLinearMap.id DFunLike.coe Submodule.subtype_l
+  stereo_inv_fun_aux-comp-coe v =
+      let K = (ℝ ∙ₛ v) ᗮ in
+      let s = Submodule.subtype_l K in
+      let z = 𝟘 in let h = stereo_inv_fun_aux v in comp z h (ContinuousLinearMap.has_fderiv_at s)
+
+pub mod ContDiff where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      {v : E} where
+    pub stereo_inv_fun_aux : {m : WithTop ℕ∞} → ContDiff ℝ m (Up.Sphere.stereo_inv_fun_aux v)
+    unfolding Up.Sphere.stereo_inv_fun_aux
+    stereo_inv_fun_aux =
+        ContDiff.of_le
+          (ContDiff.smul
+            (ContDiff.inv (ContDiff.add (cont_diff-norm-sq ℝ) ContDiff.const)
+              λ x e. linarith (over_field ℝ ⨾ sq_nonneg ‖ x ‖ ⨾ e) (reify terms) found tt)
+            (ContDiff.add (ContDiff.smul {𝕜' = ℝ} ContDiff.const ContDiff.id)
+              (ContDiff.smul (ContDiff.sub (cont_diff-norm-sq ℝ) ContDiff.const) ContDiff.const)))
+          le-top
+
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+    {v : E} where
+  mod _ (hv : ‖ v ‖ ≐ 𝟙) where
+    -- Stereographic projection, reverse direction. This is a map from the orthogonal complement of
+    -- a unit vector `v` in an inner product space `E` to the unit sphere in `E`.
+    unfoldable pub stereo_inv_fun : (w : ↥ ((ℝ ∙ₛ v) ᗮ)) → ↥ (sphere (𝟘 {α = E}) 𝟙)
+    stereo_inv_fun w = (stereo_inv_fun_aux v w.0, stereo_inv_fun_aux-mem (dec hv) w.1)
+
+    pub stereo_inv_fun_apply : (w : ↥ ((ℝ ∙ₛ v) ᗮ))
+        → (stereo_inv_fun w).0 ≡ (‖ w ‖ ^ₙ 2 + # 4) ⁻¹ • (# 4 •ℝ w.0 + (‖ w ‖ ^ₙ 2 - # 4) • v)
+    unfolding DFunLike.coe LinearMap.to_add_monoid_hom Submodule.subtype stereo_inv_fun
+        stereo_inv_fun_aux norm
+    stereo_inv_fun_apply w = refl
+
+    pub stereo_inv_fun-ne_north_pole : (w : ↥ ((ℝ ∙ₛ v) ᗮ))
+        → stereo_inv_fun w ≢ (v, unfold law in simp (mem-sphere_iff_norm, sub-zero _, out_eq hv))
+    unfolding stereo_inv_fun stereo_inv_fun_aux
+    stereo_inv_fun-ne_north_pole w e =
+        (inner-lt-one_iff_Real_of_norm-eq-one hn (out_eq hv)).0 g (ap (λ z. z.0) e)
+      where
+        hn : ‖ stereo_inv_fun_aux v w.0 ‖ ≡ 𝟙
+        hn =
+            ap (λ (z : E). ‖ z ‖) (sym (sub-zero (stereo_inv_fun_aux v w.0)))
+            ∙ mem-sphere_iff_norm.0 (stereo_inv_fun_aux-mem (out_eq hv) w.1)
+
+        hw : ⟪ v ， w.0 ⟫_⟨ ℝ ⟩ ≡ 𝟘
+        hw = Submodule.mem-orthogonal-singleton_iff_inner_right.0 w.1
+
+        hvv : ⟪ v ， v ⟫_⟨ ℝ ⟩ ≡ 𝟙
+        hvv = Real.inner_self_eq-norm-sq v ∙ ap (λ (t : ℝ). t ^ₙ 2) (out_eq hv) ∙ one-pow 2
+
+        hsq : 𝟘 ≤ ‖ w.0 ‖ ^ₙ 2
+        hsq = Even.pow_nonneg Even.two _
+
+        h4 : 𝟘 {α = ℝ} < # 4
+        h4 = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl
+
+        h8 : 𝟘 {α = ℝ} < # 8
+        h8 = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl
+
+        hc : 𝟘 < ‖ w.0 ‖ ^ₙ 2 + # 4
+        hc = Right.add-pos_of_nonneg_of_pos hsq h4
+
+        he : ‖ w.0 ‖ ^ₙ 2 - # 4 ≡ - # 8 + 𝟙 * (‖ w.0 ‖ ^ₙ 2 + # 4)
+        he = by_ring (reify terms) tt
+
+        h' : ‖ w.0 ‖ ^ₙ 2 - # 4 < 𝟙 * (‖ w.0 ‖ ^ₙ 2 + # 4)
+        h' =
+            subst (λ (t : ℝ). t < 𝟙 * (‖ w.0 ‖ ^ₙ 2 + # 4)) (sym he)
+              (Linarith.add-lt_of_neg_of_le (neg-neg_of_pos h8) (le_refl _))
+
+        g : ⟪ (‖ w.0 ‖ ^ₙ 2 + # 4) ⁻¹ • (# 4 •ℝ w.0 + (‖ w.0 ‖ ^ₙ 2 - # 4) • v) ， v ⟫_⟨ ℝ ⟩ < 𝟙
+        g =
+            subst (λ (t : ℝ). t < 𝟙)
+              (sym (
+                Real.inner_comm v _
+                ∙ inner-smul_right v _ _
+                ∙ ap (λ (t : ℝ). (‖ w.0 ‖ ^ₙ 2 + # 4) ⁻¹ * t)
+                    (inner-add_right v _ _
+                      ∙ ap₂ (λ (a b : ℝ). a + b)
+                          (inner-smul_right v w.0 _ ∙ ap (λ (t : ℝ). # 4 * t) hw ∙ mul-zero _)
+                          (inner-smul_right v v _
+                            ∙ ap (λ (t : ℝ). (‖ w.0 ‖ ^ₙ 2 - # 4) * t) hvv
+                            ∙ mul-one _)
+                      ∙ zero-add _)))
+              ((inv-mul-lt_iff₀' hc).1 h')
+
+    pub stereo_left_inv :
+        {x : ↥ (sphere (𝟘 {α = E}) 𝟙)} (hx : x.0 ≢ v) → stereo_inv_fun (stereo_to_fun v x.0) ≡ x
+    unfolding abs stereo_inv_fun stereo_inv_fun_aux
+    stereo_left_inv {x} hx = Subtype.ext (
+        fin2 {p = ⟦ Submodule.orthogonal_projection_onto ((ℝ ∙ₛ v) ᗮ) ⦃opK = _⦄ ⟧ x.0}
+          (ap (λ (t : ℝ). # 2 / (𝟙 - t)) (inner_sl_apply_apply ℝ v x.0))
+          (ap (λ (z : ↥ ((ℝ ∙ₛ v) ᗮ)). z.0) (stereo_to_fun_apply x.0)
+            ∙ Submodule.coe-smul_of_tower {S = ℝ} _
+                (⟦ Submodule.orthogonal_projection_onto ((ℝ ∙ₛ v) ᗮ) ⦃opK = _⦄ ⟧ x.0))
+          (sym (Submodule.star_projection-add-star_projection-orthogonal ⦃opK = _⦄ x.0)
+            ∙ ap₂ ◌+◌ (Submodule.star_projection-unit-singleton ℝ (out_eq hv) x.0)
+                (sym (Submodule.coe-orthogonal_projection_onto_apply ((ℝ ∙ₛ v) ᗮ) ⦃opU = _⦄ x.0))))
+      where
+        hvy : (y : ↥ ((ℝ ∙ₛ v) ᗮ)) → ⟪ v ， y.0 ⟫_⟨ ℝ ⟩ ≡ 𝟘
+        hvy y = Submodule.mem-orthogonal-singleton_iff_inner_right.0 y.1
+
+        hD : 𝟙 - ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ ≢ 𝟘
+        hD e = Linarith.lt_irrefl (
+            rw (← LinearCombination.eq_rearrange e) at (
+              (inner-lt-one_iff_Real_of_norm-eq-one (out_eq hv) (norm-eq_of_mem-sphere x)).1
+                (Ne.symm hx)))
+
+        mi : (s c q : ℝ) (y : E) → s • (# 4 •ℝ (c • y) + q • v) ≡ (s * q) • v + (s * (# 4 * c)) • y
+        mi s c q y = by_module ℝ (reify vectors) tt
+
+        sc : (a Q : ℝ) (hd : 𝟙 - a ≢ 𝟘) (hp : 𝟙 ≡ a ^ₙ 2 + Q)
+            → (((# 2 / (𝟙 - a)) ^ₙ 2 * Q + # 4) ⁻¹ * (# 4 * (# 2 / (𝟙 - a))) ≡ 𝟙)
+              × (((# 2 / (𝟙 - a)) ^ₙ 2 * Q + # 4) ⁻¹ * ((# 2 / (𝟙 - a)) ^ₙ 2 * Q - # 4) ≡ a)
+        sc a Q hd hp =
+            let h8 : # 8 ≢ 𝟘 {α = ℝ} = OfNat.of_nat-ne-zero 8 in
+            let h2 : # 2 ≢ 𝟘 {α = ℝ} = OfNat.of_nat-ne-zero 2 in
+            let hQ : Q ≡ 𝟙 - a ^ₙ 2 = ring_using (in_ring ℝ ⨾ (sym hp)) (reify terms) found tt in
+            let e1 : (# 2 / (𝟙 - a)) ^ₙ 2 * (𝟙 - a ^ₙ 2) + # 4 ≡ # 8 / (𝟙 - a) =
+              field_simp (in_field' ℝ ⨾ hd) (reify terms) found tt in
+            rw (hQ, e1) (field_simp (in_field' ℝ ⨾ hd ⨾ h8 ⨾ h2) (reify terms) found tt,
+                field_simp (in_field' ℝ ⨾ hd ⨾ h8 ⨾ h2) (reify terms) found tt)
+
+        fin :
+            (a c : ℝ) (y w : E) (hd : 𝟙 - a ≢ 𝟘) (hc : c ≡ # 2 / (𝟙 - a))
+            (hp : 𝟙 ≡ a ^ₙ 2 + ‖ y ‖ ^ₙ 2) (hw : w ≡ c • y)
+            → (‖ w ‖ ^ₙ 2 + # 4) ⁻¹ • (# 4 •ℝ w + (‖ w ‖ ^ₙ 2 - # 4) • v) ≡ a • v + y
+        fin a c y w hd hc hp hw =
+            let hN : ‖ w ‖ ^ₙ 2 ≡ c ^ₙ 2 * ‖ y ‖ ^ₙ 2 =
+              rw (hw, norm-smul c y, Real.norm-eq-abs c, mul-pow, sq-abs c) refl in
+            rw (hN, hw, mi, hc, (sc a (‖ y ‖ ^ₙ 2) hd hp).0, (sc a (‖ y ‖ ^ₙ 2) hd hp).1)
+              (ap (◌+◌ (a • v)) (one-smul ℝ y))
+
+        pyth : (y : E) (sp : x.0 ≡ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ • v + y) (hy : ⟪ v ， y ⟫_⟨ ℝ ⟩ ≡ 𝟘)
+            → 𝟙 ≡ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ ^ₙ 2 + ‖ y ‖ ^ₙ 2
+        pyth y sp hy =
+            let hvy' : ⟪ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ • v ， y ⟫_⟨ ℝ ⟩ ≡ 𝟘 =
+              rw (inner-smul_left v y ⟪ v ， x.0 ⟫_⟨ ℝ ⟩, hy) (mul-zero _) in
+            let h0 : ‖ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ • v + y ‖ * ‖ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ • v + y ‖
+                ≡ ‖ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ • v ‖ * ‖ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ • v ‖ + ‖ y ‖ * ‖ y ‖ =
+              norm-add-sq-eq-norm-sq-add-norm-sq_of_inner-eq-zero (⟪ v ， x.0 ⟫_⟨ ℝ ⟩ • v) y hvy' in
+            let hN : 𝟙 ≡ ∣ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ ∣ * ∣ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ ∣ + ‖ y ‖ * ‖ y ‖ =
+              rw (← sp, norm-eq_of_mem-sphere x, norm-smul ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ v, out_eq hv,
+                  mul-one (‖ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ ‖), mul-one (𝟙 {α = ℝ}),
+                  Real.norm-eq-abs ⟪ v ， x.0 ⟫_⟨ ℝ ⟩)
+                at h0 in
+            rw (← sq-abs ⟪ v ， x.0 ⟫_⟨ ℝ ⟩, sq (∣ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ ∣), sq (‖ y ‖)) hN
+
+        fin2 :
+            {c : ℝ} {p : ↥ ((ℝ ∙ₛ v) ᗮ)} {w : E} (hc : c ≡ # 2 / (𝟙 - ⟪ v ， x.0 ⟫_⟨ ℝ ⟩))
+            (hw : w ≡ c • p.0) (sp : x.0 ≡ ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ • v + p.0)
+            → stereo_inv_fun_aux v w ≡ x.0
+        fin2 {c} {p} {w} hc hw sp =
+            fin ⟪ v ， x.0 ⟫_⟨ ℝ ⟩ c p.0 w hD hc (pyth p.0 sp (hvy p)) hw ∙ sym sp
+
+    pub stereo_right_inv : (w : ↥ ((ℝ ∙ₛ v) ᗮ)) → stereo_to_fun v (stereo_inv_fun w).0 ≡ w
+    unfolding stereo_inv_fun stereo_inv_fun_aux stereo_to_fun
+    stereo_right_inv w =
+        let c = (‖ w.0 ‖ ^ₙ 2 + # 4) ⁻¹ in
+        let d = ‖ w.0 ‖ ^ₙ 2 - # 4 in
+        let x = # 4 •ℝ w.0 + d • v in
+        let P = Submodule.orthogonal_projection_onto ((ℝ ∙ₛ v) ᗮ) in
+        let f = ⟦ inner_sl ℝ {E = E} ⟧ v in
+        ap₂ (λ a b. (# 2 / (𝟙 - a)) • b)
+          (ContinuousLinearMap.map-smul f c x
+            ∙ ap (c •◌) (
+                ContinuousLinearMap.map-add f _ _
+                ∙ ap₂ ◌+◌
+                    (ContinuousLinearMap.map-smul f (# 4) w.0
+                      ∙ ap (◌•◌ {M = ℝ} (# 4)) (
+                          inner_sl_apply_apply ℝ v w.0
+                          ∙ Submodule.mem-orthogonal-singleton_iff_inner_right.0 w.1)
+                      ∙ smul-zero {M = ℝ} (# 4))
+                    (ContinuousLinearMap.map-smul f d v
+                      ∙ ap (d •◌) (inner_sl_apply_apply ℝ v v ∙ h₃)
+                      ∙ mul-one d)
+                ∙ zero-add d))
+          (ContinuousLinearMap.map-smul P c x
+            ∙ ap (c •◌) (
+                ContinuousLinearMap.map-add P _ _
+                ∙ ap₂ ◌+◌
+                    (ContinuousLinearMap.map-smul P (# 4) w.0
+                      ∙ ap (◌•◌ {M = ℝ} (# 4))
+                          (Submodule.orthogonal_projection_onto-mem_subspace_eq_self w))
+                    (ContinuousLinearMap.map-smul P d v
+                      ∙ ap (d •◌) (
+                          Submodule.orthogonal_projection_onto-orthogonal_complement-singleton-eq-zero
+                            v)
+                      ∙ smul-zero d)
+                ∙ add-zero _)
+            ∙ smul-smul c (# 4) w)
+        ∙ smul-smul {M = ℝ} _ _ w
+        ∙ ap (◌• w) (key _ (sq_nonneg ‖ w.0 ‖))
+        ∙ one-smul ℝ w
+      where
+        h₃ : ⟪ v ， v ⟫_⟨ ℝ ⟩ ≡ 𝟙
+        h₃ = rw (Real.inner_self_eq-norm-sq v, out_eq hv, one-pow 2)
+
+        key : (X : ℝ) → 𝟘 ≤ X → # 2 / (𝟙 - (X + # 4) ⁻¹ * (X - # 4)) * ((X + # 4) ⁻¹ * # 4) ≡ 𝟙
+        key X h =
+            let h4 : 𝟘 < # 4 = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl in
+            let h8 : # 8 ≢ 𝟘 =
+              ne_of_gt (Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl) in
+            let h2 : # 2 ≢ 𝟘 =
+              ne_of_gt (Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ refl) refl) in
+            field_simp (in_field' ℝ ⨾ ne_of_gt (Right.add-pos_of_nonneg_of_pos h h4) ⨾ h8 ⨾ h2)
+              (reify terms) found tt
+
+pub mod Continuous where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      {v : E} where
+    mod _ (hv : ‖ v ‖ ≐ 𝟙) where
+      pub stereo_inv_fun : Continuous (Up.Sphere.stereo_inv_fun {E = E} {v = v} hv)
+      unfolding Up.Sphere.stereo_inv_fun
+      stereo_inv_fun = Continuous.induced_rng.1 (
+          Continuous.comp
+            (ContDiff.continuous (ContDiff.stereo_inv_fun_aux {E = E} {v = v} {m = 𝟘}))
+            continuous-Subtype-val)
+
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃ipE : InnerProductSpace ℝ E⦄ where
+  -- Stereographic projection from the unit sphere in `E`, centered at a unit vector `v` in `E`;
+  -- this is the version as an open partial homeomorphism.
+  unfoldable pub stereographic :
+      {v : E} (hv : ‖ v ‖ ≐ 𝟙) → OpenPartialHomeomorph (↥ (sphere (𝟘 {α = E}) 𝟙)) (↥ ((ℝ ∙ₛ v) ᗮ))
+  stereographic {v} hv = record {
     to_partial_homeomorph = record {
       to_partial_equiv = record {
-        to_fun = λ z.
-            (record { of_lp = λ _. y - z.0 }, unfold Set Set.Icc ◌∈ᵖ◌ in sub_nonneg.1 (z.1 ⬝₁));
-        inv_fun = λ z. (max (y - z.0.of_lp (#' 0)) x, icc_right_chart-max-mem-Icc z);
-        source = set_of λ z. x <ᵖ z.0;
-        target = set_of λ z. z.0.of_lp (#' 0) <ᵖ y - x;
-        map_source'' =
-            unfold Set ◌∈ᵖ◌ in λ x' h. linarith (over_field ℝ ⨾ h) (reify terms) found tt;
+        to_fun = stereo_to_fun v ∘ λ s. s.0;
+        inv_fun = stereo_inv_fun hv;
+        source =
+            ｛ (v, simp (mem-sphere_iff_norm {E = E} {a = _}, sub-zero {G = E} _, out_eq hv)) ｝ˢ ᶜ;
+        target = Set.univ;
+        map_source'' = λ _ _. Set.mem-univ _;
         map_target'' =
             unfold Set ◌∈ᵖ◌ in
-            simp lt-max_iff λ _ hz. or_inl (linarith (over_field ℝ ⨾ hz) (reify terms) found tt);
-        left_inv'' = icc_right_chart-left_inv';
-        right_inv'' =
-            unfold Set Set.Icc ◌∈ᵖ◌ in
-            λ (z, hz) h'z. in_eq (Subtype.mk-eq-mk.1 (
-                PiLp.ext λ i.
-                  let A : x ≤ y - z.of_lp (#' 0) =
-                    linarith (over_field ℝ ⨾ h'z) (reify terms) found tt in
-                  rw (Subsingleton.elim i (#' 0)) (simp (sup_of_le_left A, sub-sub_cancel _))));
+            λ w _. in_all λ h.
+              in_false
+                (stereo_inv_fun-ne_north_pole {v = v} (dec hv) w (Set.eq_of_mem-singleton h));
+        left_inv'' =
+            unfold Set Set.singleton ◌∈ᵖ◌ in
+            λ _ hx. in_eq (stereo_left_inv (dec hv) λ h. out_false (hx ⬝ in_eq (Subtype.ext h)));
+        right_inv'' = λ w _. in_eq (stereo_right_inv (dec hv) w);
       };
       continuous_on_to_fun' =
-          unfold Set Set.Icc ◌∈ᵖ◌ in
-          Continuous.continuous_on (
-            Continuous.Subtype-mk
-              (Continuous.comp' (PiLp.Continuous-to_lp (# 2) λ (_ : Fin 1). ℝ)
-                (Continuous.pi λ _. Continuous.fun-sub Continuous.const continuous-Subtype-val))
-              λ x. sub_nonneg.1 (x.1 ⬝₁));
-      continuous_on_inv_fun' = Continuous.continuous_on (
-          Continuous.Subtype-mk
-            (Continuous.sup {g = λ _. x}
-              (Continuous.fun-sub {g = λ i. i.0.of_lp (#' 0)}
-                (Continuous.const {X = EuclideanHalfSpace 1})
-                (Continuous.comp' {f = λ i. i.0}
-                  (PiLp.Continuous-apply (# 2) (λ (_ : Fin 1). ℝ) (#' 0)) continuous-Subtype-val))
-              Continuous.const)
-            λ z. icc_right_chart-max-mem-Icc z);
+          unfold DFunLike.coe LinearMap.mk_continuous_of_exists_bound
+            LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂ LinearMap.mk₂'ₛₗ Set
+            Set.singleton inner_sl innerₛₗ ◌∈ᵖ◌ in
+          ContinuousOn.comp ⦃tγ = _⦄ {f = λ s. s.0} (ContinuousOn.stereo_to_fun {v = v})
+            (Continuous.continuous_on continuous-Subtype-val)
+            (MapsTo.fold λ w h. dec (
+              in_all λ x.
+                h
+                ⬝ in_eq (Subtype.ext (sym (
+                    (inner-eq-one_iff_of_norm-eq-one ⦃ip𝕜E = ipE⦄ {y = w.0} (dec hv)
+                        (rw (norm-eq_of_mem-sphere {r = 𝟙} w))).0
+                      (dec x))))));
+      continuous_on_inv_fun' = Continuous.continuous_on (Continuous.stereo_inv_fun (dec hv));
     };
-    open_source' = unfold Set Set.Ioi ◌∈ᵖ◌ in IsOpen.preimage continuous-Subtype-val IsOpen.ioi;
-    open_target' = icc_left_chart-IsOpen-target x y;
+    open_source' = IsOpen.compl-singleton;
+    open_target' = IsOpen.univ;
   }
 
-pub icc_right_chart_apply : {x y : ℝ} ⦃hxy : Fact (x <ᵖ y)⦄ (z : ↥ (Set.Icc x y))
-    → ⟦ icc_right_chart x y ⟧ʰ z ≡ (WithLp.to_lp (# 2) λ _. y - z.0,
-        unfold law in ↔_mpr sub_nonneg (simp Set.mem-Icc at z.1).1)
-unfolding icc_right_chart OpenPartialHomeomorph.to_fun'
-icc_right_chart_apply z = refl
+  pub stereographic_apply : {v : E} (hv : ‖ v ‖ ≐ 𝟙) (x : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      → ⟦ stereographic hv ⟧ʰ x
+        ≡ (# 2 / (𝟙 - ⟪ v ， x.0 ⟫_⟨ ℝ ⟩))
+          • ⟦ Submodule.orthogonal_projection_onto ((ℝ ∙ₛ v) ᗮ) ⟧ x.0
+  unfolding DFunLike.coe LinearMap.mk_continuous_of_exists_bound
+      LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂ LinearMap.mk₂'ₛₗ
+      OpenPartialHomeomorph.to_fun' inner_sl innerₛₗ stereo_to_fun stereographic
+  stereographic_apply hv x = refl
 
-pub icc_right_chart_symm_apply : (x y : ℝ) ⦃h : Fact (x <ᵖ y)⦄ (z : EuclideanHalfSpace 1)
-    → ⟦ OpenPartialHomeomorph.symm (icc_right_chart x y) ⟧ʰ z
-      ≡ (max (y - z.0.of_lp (#' 0)) x, icc_right_chart-max-mem-Icc x y z)
-unfolding icc_right_chart OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.symm
-    PartialHomeomorph.symm
-icc_right_chart_symm_apply x y z = refl
+  pub stereographic-source : {v : E} (hv : ‖ v ‖ ≐ 𝟙)
+      → (stereographic hv).source
+        ≡ ｛ (v, unfold law in simp (mem-sphere_iff_norm, sub-zero _, out_eq hv)) ｝ˢ ᶜ
+  unfolding stereographic
+  stereographic-source hv = refl
 
-pub icc_right_chart_symm_apply_of_le-sub-mem-Icc :
-    {x y : ℝ} {z : EuclideanHalfSpace 1} (hz : z.0.of_lp (#' 0) ≤ y - x)
-    → y - z.0.of_lp (#' 0) ∈ Set.Icc x y
-icc_right_chart_symm_apply_of_le-sub-mem-Icc {z} hz = of_eq-true (
-    simp (Set.mem-Iccᵖ, le-add-neg_iff_add-leᵖ, eq-true (add-le_of_le-sub_left hz),
-      add-le_iff_nonpos_rightᵖ
-        ⦃alrlα = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt ℝ
-          ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
-            ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
-        _,
-      Left.neg_nonpos_iffᵖ, eq-true z.1, and_self))
+  pub stereographic-target : {v : E} (hv : ‖ v ‖ ≐ 𝟙) → (stereographic hv).target ≡ Set.univ
+  unfolding stereographic
+  stereographic-target hv = refl
 
-mod _ {x y : ℝ} ⦃hxy : Fact (x <ᵖ y)⦄ where
-  pub icc_right_chart_symm_apply_of_le :
-      {z : EuclideanHalfSpace (ℕ# 1)} (hz : z.0.of_lp (#' {α = Fin (ℕ# 1)} 0) ≤ y - x)
-      → ⟦ OpenPartialHomeomorph.symm (icc_right_chart x y) ⟧ʰ z
-        ≡ (y - z.0.of_lp (#' {α = Fin (ℕ# 1)} 0),
-            icc_right_chart_symm_apply_of_le-sub-mem-Icc {z = z} hz)
-  unfolding icc_right_chart OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
-      PartialEquiv.symm PartialHomeomorph.symm
-  icc_right_chart_symm_apply_of_le hz =
-      Subtype.ext (sup-eq_left.1 (linarith (over_field ℝ ⨾ hz) (reify terms) found tt))
+  pub stereographic_apply_neg : (v : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      → ⟦ stereographic (in_eq (norm-eq_of_mem-sphere v)) ⟧ʰ (- v) ≡ 𝟘
+  unfolding OpenPartialHomeomorph.to_fun' Subtype.map stereo_to_fun stereographic
+  stereographic_apply_neg v =
+      let hp : ⟦ Submodule.orthogonal_projection_onto ((ℝ ∙ₛ v.0) ᗮ) ⟧ (- v.0) ≡ 𝟘 =
+        Submodule.orthogonal_projection_onto-eq-zero_iff.1 (
+          rw (Submodule.orthogonal-orthogonal (ℝ ∙ₛ v.0))
+            (Submodule.neg-mem (ℝ ∙ₛ v.0) (Submodule.mem-span-singleton_self v.0))) in
+      ap (◌•◌ {M = ℝ} _) hp ∙ smul-zero {M = ℝ} _
 
-  pub icc_right_chart-extend-top :
-      (OpenPartialHomeomorph.extend (icc_right_chart x y) (𝓡∂ 1)).to_fun ⊤ ≡ 𝟘
-  unfolding icc_right_chart OpenPartialHomeomorph.extend PartialEquiv.trans PartialEquiv.trans'
-      model_with_corners_euclidean_half_space
-  icc_right_chart-extend-top = (WithLp.to_lp-eq-zero _).1 (fun_ext λ _. sub_self y)
+  pub stereographic-neg_apply : (v : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      → ⟦ stereographic (in_eq (norm-eq_of_mem-sphere (- v))) ⟧ʰ v ≡ 𝟘
+  stereographic-neg_apply v = rw (neg-neg v) at (stereographic_apply_neg (- v))
 
-  pub icc_right_chart-extend-top-mem-frontier :
-      (OpenPartialHomeomorph.extend (icc_right_chart x y) (𝓡∂ 1)).to_fun ⊤
-      ∈ frontier (Set.range (ModelWithCorners.to_fun' (𝓡∂ 1)))
-  icc_right_chart-extend-top-mem-frontier =
-      rw (icc_right_chart-extend-top, frontier-range-model_with_corners_euclidean_half_space 1)
-        (Set.mem-of_pred.1 (in_eq (sym (PiLp.zero_apply (λ _. Real) (#' 0)))))
+  pub mod Surjective where
+    pub stereographic :
+        {v : E} (hv : ‖ v ‖ ≐ 𝟙) → Surjective ⟦ (Up.Sphere.stereographic {E = E}) hv ⟧ʰ
+    unfolding OpenPartialHomeomorph.to_fun' Up.Sphere.stereographic
+    stereographic hv =
+        PartialEquiv.Surjective-of_target-eq-univ
+          ((Up.Sphere.stereographic {E = E}) hv).to_partial_equiv refl
 
-pub icc_charted_space-chart_mem-atlas : (x y : ℝ) ⦃h : Fact (x <ᵖ y)⦄ (z : ↥ (Set.Icc x y))
-    → (if z.0 <ᵖ y then icc_left_chart x y else icc_right_chart x y)
-      ∈ ｛ icc_left_chart x y ， icc_right_chart x y ｝ˢ
-icc_charted_space-chart_mem-atlas x y z =
-    by_em (z.0 < y)
-      (λ h'. simp (ite-eq_left h', Set.mem-insert_iff, Set.mem-singleton_iff, logic) tt)
-      λ h'. simp (ite-eq_right h', Set.mem-insert_iff, Set.mem-singleton_iff, logic) tt
+  pub range-stereographic_symm : {v : E} (hv : ‖ v ‖ ≐ 𝟙) (hv' : v ∈ sphere 𝟘 𝟙)
+      → Set.range ⟦ OpenPartialHomeomorph.symm (stereographic hv) ⟧ʰ ≡ ｛ (v, hv') ｝ˢ ᶜ
+  unfolding OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.symm
+      PartialHomeomorph.symm Set Set.range stereographic ◌∈ᵖ◌ ◌≤ᵖ◌
+  range-stereographic_symm hv hv' =
+      le_antisymm
+        (dec (
+          Set.Subset.fold λ x a. obtain (out_ex a) λ y h. rw (← out_eq h) (
+            OpenPartialHomeomorph.map-target ⦃tY = Subtype.topological_space⦄ (stereographic hv)
+              (Set.mem-univ y))))
+        (PartialEquiv.target-subset-range
+          (OpenPartialHomeomorph.symm ⦃tY = _⦄ (stereographic hv)).to_partial_equiv)
 
--- Charted space structure on [x, y], using only two charts taking values in
--- `EuclideanHalfSpace 1`.
-instance abbrev pub icc_charted_space :
-    (x y : ℝ) ⦃h : Fact (x <ᵖ y)⦄ → ChartedSpace (EuclideanHalfSpace 1) (↥ (Set.Icc x y))
-icc_charted_space x y ⦃h⦄ = record {
-  atlas = ｛ icc_left_chart x y ， icc_right_chart x y ｝ˢ;
-  chart_at = λ z. if z.0 <ᵖ y then icc_left_chart x y else icc_right_chart x y;
-  mem_chart_source' =
-      unfold icc_left_chart icc_right_chart Set ◌∈ᵖ◌ in
-      λ z.
-        by_em (z.0 < y)
-          (λ h'.
-            simp
-              (ite-cond_congr {b = z.0 <ᵖ y} {c = ⊤ᵖ} {s = Real.decidable_lt z.0 y}
-                {x = icc_left_chart x y} {y = icc_right_chart x y} (eq-true h'))
-              h')
-          λ h'.
-            simp
-              (ite-cond_congr {b = z.0 <ᵖ y} {c = ⊥ᵖ} {s = Real.decidable_lt z.0 y}
-                {x = icc_left_chart x y} {y = icc_right_chart x y} (eq-false h'))
-              (lt_of_lt_of_le h.out' (simp (not-lt {α = ℝ} {a = _}) at h'));
-  chart_mem_atlas' = icc_charted_space-chart_mem-atlas x y;
-}
+  -- ### Charted space structure on the sphere
+  --
+  -- In this section we construct a charted space structure on the unit sphere in a
+  -- finite-dimensional real inner product space `E`; that is, we show that it is locally
+  -- homeomorphic to the Euclidean space of dimension one less than `E`.
+  --
+  -- The restriction to finite dimension is for convenience. The most natural `ChartedSpace`
+  -- structure for the sphere uses the stereographic projection from the antipodes of a point as the
+  -- canonical chart at this point. However, the codomain of the stereographic projection
+  -- constructed in the previous section is `(ℝ ∙ₛ v) ᗮ`, the orthogonal complement of the vector
+  -- `v` in `E` which is the "north pole" of the projection, so a priori these charts all have
+  -- different codomains.
+  --
+  -- So it is necessary to prove that these codomains are all continuously linearly equivalent to a
+  -- fixed normed space. This could be proved in general by a simple case of Gram-Schmidt
+  -- orthogonalization, but in the finite-dimensional case it follows more easily by
+  -- dimension-counting.
 
-mod _ {x y : ℝ} ⦃hxy : Fact (x <ᵖ y)⦄ where
-  pub Icc-charted_space_chart_at : {z : ↥ (Set.Icc x y)}
-      → chart_at (EuclideanHalfSpace 1) z
-        ≡ (if z.0 <ᵖ y then icc_left_chart x y else icc_right_chart x y)
-  Icc-charted_space_chart_at = refl
+  -- Variant of the stereographic projection, for the sphere in an `n + 1`-dimensional inner product
+  -- space `E`. This version has codomain the Euclidean space of dimension `n`, and is obtained by
+  -- composing the original stereographic projection (`stereographic`) with an arbitrary linear
+  -- isometry from `(ℝ ∙ₛ v) ᗮ` to the Euclidean space.
+  unfoldable pub stereographic' :
+      (n : ℕ) ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄ (v : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      → OpenPartialHomeomorph (↥ (sphere (𝟘 {α = E}) 𝟙)) (EuclideanSpace ℝ (Fin n))
+  stereographic' n v =
+      stereographic (in_eq (norm-eq_of_mem-sphere v))
+      ≫ₕ Homeomorph.to_open_partial_homeomorph (
+          LinearIsometryEquiv.to_homeomorph
+            (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+              (ne-zero_of_mem-unit-sphere v)).repr)
 
-  pub Icc-charted_space_chart_at_of_le-top :
-      {z : ↥ (Set.Icc x y)} (h : z.0 < y) → chart_at (EuclideanHalfSpace 1) z ≡ icc_left_chart x y
-  Icc-charted_space_chart_at_of_le-top h =
-      ite-eq_left_of_eq-true {dc = infer_instance} _ _ (propext (λ _. in_true, λ _. h))
+  pub stereographic'-source :
+      {n : ℕ} ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄ (v : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      → (stereographic' n v).source ≡ ｛ v ｝ˢ ᶜ
+  unfolding OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
+      OpenPartialHomeomorph.symm OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
+      PartialEquiv.symm PartialHomeomorph.symm Set Set.univ stereographic stereographic' ◌∈ᵖ◌
+  stereographic'-source v =
+      let S = stereographic (in_eq (norm-eq_of_mem-sphere v)) in
+      ap (λ t. S.source ∩ Set.preimage (λ a. ⟦ S ⟧ʰ a) t)
+        (Homeomorph.to_open_partial_homeomorph-source _)
+      ∙ Set.inter-univ S.source
 
-  pub Icc-charted_space_chart_at_of_top-le :
-      {z : ↥ (Set.Icc x y)} (h : y ≤ z.0) → chart_at (EuclideanHalfSpace 1) z ≡ icc_right_chart x y
-  Icc-charted_space_chart_at_of_top-le h =
-      ite-eq_right_of_eq-false {dc = infer_instance} _ _
-        (propext (λ a. absurd (not-lt.1 h a), λ b. absurd (out_false b)))
+  pub stereographic'-target :
+      {n : ℕ} ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄ (v : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      → (stereographic' n v).target ≡ Set.univ
+  unfolding OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
+      OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans' Set Set.univ stereographic
+      stereographic' ◌∈ᵖ◌
+  stereographic'-target v = simp (Homeomorph.to_open_partial_homeomorph-target, Set.inter_self)
 
-  pub Icc-IsBoundaryPoint-bot : ModelWithCorners.IsBoundaryPoint (𝓡∂ 1) {M = ↥ (Set.Icc x y)} ⊥ₒ
-  unfolding ext_chart_at
-  Icc-IsBoundaryPoint-bot = ModelWithCorners.IsBoundaryPoint.iff.1 (
-      rw (Icc-charted_space_chart_at_of_le-top (dec hxy.out'))
-        icc_left_chart-extend-bot-mem-frontier)
+pub mod IsOpenEmbedding where
+  pub stereographic_symm {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {v : E}
+      (hv : ‖ v ‖ ≐ 𝟙)
+      → IsOpenEmbedding ⟦ OpenPartialHomeomorph.symm (stereographic {v = v} hv) ⟧ʰ
+  unfolding OpenPartialHomeomorph.symm PartialEquiv.symm PartialHomeomorph.symm stereographic
+  stereographic_symm hv = OpenPartialHomeomorph.is_open_embedding _ refl
 
-  pub Icc-IsBoundaryPoint-top : ModelWithCorners.IsBoundaryPoint (𝓡∂ 1) {M = ↥ (Set.Icc x y)} ⊤
-  unfolding ModelWithCorners.IsBoundaryPointᵖ ext_chart_at
-  Icc-IsBoundaryPoint-top =
-      subst
-        (λ (c : OpenPartialHomeomorph (↥ (Set.Icc x y)) (EuclideanHalfSpace 1)).
-          (OpenPartialHomeomorph.extend c (model_with_corners_euclidean_half_space 1)).to_fun ⊤
-          ∈ frontier (Set.range (ModelWithCorners.to_fun'
-              (model_with_corners_euclidean_half_space 1))))
-        (sym (Icc-charted_space_chart_at_of_top-le {z = ⊤} (Std.le_refl y)))
-        icc_right_chart-extend-top-mem-frontier
+pub mod EuclideanSpace where
+  -- The unit sphere in an `n + 1`-dimensional inner product space `E` is a charted space
+  -- modeled on the Euclidean space of dimension `n`.
+  instance abbrev pub charted_space_sphere {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {n : ℕ}
+      ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄
+      → ChartedSpace (EuclideanSpace ℝ (Fin n)) (↥ (sphere (𝟘 {α = E}) 𝟙))
+  charted_space_sphere {E} {n} = record {
+    atlas = set_of λ f. ∃ᵖ λ (v : ↥ (sphere (𝟘 {α = E}) 𝟙)). f ≡ᵖ stereographic' n v;
+    chart_at = λ v. stereographic' n (- v);
+    mem_chart_source' =
+        unfold law in
+        λ v.
+          simp (stereographic'-source, Set.mem-compl_iff, Set.mem-singleton_iff)
+            (ne-neg_of_mem-unit-sphere ℝ v);
+    chart_mem_atlas' = unfold Set ◌∈ᵖ◌ in λ v. in_ex (- v) in_refl;
+  }
 
-  pub Icc-IsInteriorPoint-interior :
-      {p : ↥ (Set.Icc x y)} (hp : x < p.0 × p.0 < y) → ModelWithCorners.IsInteriorPoint (𝓡∂ 1) p
-  unfolding ModelWithCorners.IsInteriorPointᵖ ext_chart_at
-  Icc-IsInteriorPoint-interior {p} hp =
-      let I = model_with_corners_euclidean_half_space 1 in
-      let h =
-        subst (λ c. 𝟘 < ((OpenPartialHomeomorph.extend c I).to_fun p).of_lp (#' 0))
-          (sym (Icc-charted_space_chart_at_of_le-top {z = p} hp.1))
-          (icc_left_chart-extend-interior-pos hp) in
-      subst (λ s. El (◌∈ᵖ◌ ((ext_chart_at I p).to_fun p) s))
-        (sym (interior-range-model_with_corners_euclidean_half_space 1)) (Set.mem-of_pred.1 h)
+  instance abbrev pub charted_space_real_fin_elem_hadd_nat : (n : ℕ)
+      → ChartedSpace
+          (EuclideanSpace ℝ (Fin n))
+          (↥ (sphere (𝟘 {α = EuclideanSpace ℝ (Fin (n + 1))}) 𝟙))
+  charted_space_real_fin_elem_hadd_nat n =
+      charted_space_sphere
+        ⦃ipE = PiLp.inner_product_space (λ _. ℝ) ⦃ip𝕜f = λ _. RcLike.to_inner_product_space_real⦄⦄
+        ⦃hEn = Fact.mk (in_eq finrank-EuclideanSpace-Fin)⦄
 
-  pub boundary-Icc : ModelWithCorners.boundary (𝓡∂ 1) (↥ (Set.Icc x y)) ≡ ｛ ⊥ₒ ， ⊤ ｝ˢ
-  unfolding ModelWithCorners.boundary ModelWithCorners.interior Set Set.insert Set.singleton ◌∈ᵖ◌
-  boundary-Icc = Set.ext λ p.
-      or_elim (Set.eq_endpoints_or-mem-Ioo_of_mem-Icc p.1)
-        (λ hp.
-          let t : p ≡ ⊥ₒ = SetCoe.ext hp in
-          rw t (λ _. Set.mem-insert ⊥ₒ ｛ ⊤ ｝ˢ, λ _. Icc-IsBoundaryPoint-bot))
-        λ h.
-          or_elim h
-            (λ hp.
-              let t : p ≡ ⊤ ⦃topα = _⦄ = SetCoe.ext hp in
-              rw t (λ _. Set.mem-insert_of_mem {s = ｛ ⊤ ｝ˢ} (⊥ₒ ⦃botα = _⦄) in_refl,
-                λ _. Icc-IsBoundaryPoint-top))
-            λ hp.
-              let q = Set.mem-Ioo.0 hp in
-              (λ hb. absurd (
-                  (Set.mem-compl_iff
-                      (ModelWithCorners.boundary ⦃n𝕜E = _⦄
-                        (model_with_corners_euclidean_half_space 1) (↥ Set.Icc x y))
-                      p).0
-                    (subst (λ S. p ∈ S)
-                      (sym (ModelWithCorners.compl-boundary ⦃n𝕜E = _⦄ {M = Set.Elem (Set.Icc x y)}))
-                      (Icc-IsInteriorPoint-interior q))
-                    hb),
-                λ hm. absurd (
-                  or_elim (out_or hm)
-                    (λ e. (lt_self_iff_false x).0 (subst (λ z. x < z.0) (out_eq e) q.0))
-                    λ e. (lt_self_iff_false y).0 (subst (λ z. z.0 < y) (out_eq e) q.1)))
+pub from EuclideanSpace use
+    charted_space_sphere as EuclideanSpace-charted_space_sphere,
+    charted_space_real_fin_elem_hadd_nat as EuclideanSpace-charted_space_real_fin_elem_hadd_nat
 
--- A product M × [x,y] for `M` boundaryless has boundary M × {x, y}.
-pub boundary-product {ℓ κ μ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {H : Type κ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {x y : ℝ} ⦃hxy : Fact (x <ᵖ y)⦄
-    (I : ModelWithCorners ℝ E H) {M : Type μ} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ ⦃bouI : ModelWithCorners.Boundaryless I⦄
-    → ModelWithCorners.boundary (ModelWithCorners.prod I (𝓡∂ 1)) (M × ↥ (Set.Icc x y))
-      ≡ Set.prod Set.univ ｛ ⊥ₒ ， ⊤ ｝ˢ
-boundary-product {E} {H} {x} {y} I {M} =
-    rw
-      (ModelWithCorners.boundary_of_boundaryless_left {𝕜 = ℝ} {E = E} {H = H} {M = M}
-          {E' = EuclideanSpace ℝ (Fin 1)} {H' = EuclideanHalfSpace 1} {N = ↥ (Set.Icc x y)},
-        boundary-Icc {x = x} {y = y})
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃ipE : InnerProductSpace ℝ E⦄ where
+  pub sphere_ext_iff : (u v : ↥ (sphere (𝟘 {α = E}) 𝟙)) → u ≡ v ↔ ⟪ u.0 ， v.0 ⟫_⟨ ℝ ⟩ ≡ 𝟙
+  sphere_ext_iff u v = Iff.trans Subtype.ext_iff (
+      Iff.symm
+        (inner-eq-one_iff_of_norm-eq-one (norm-eq_of_mem-sphere u) (norm-eq_of_mem-sphere v)))
+
+  pub stereographic'_symm_apply :
+      {n : ℕ} ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄ (v : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      (x : EuclideanSpace ℝ (Fin n))
+      → (⟦ OpenPartialHomeomorph.symm (stereographic' n v) ⟧ʰ x).0
+        ≡ (‖ (⟦ LinearIsometryEquiv.symm
+                    (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                      (ne-zero_of_mem-unit-sphere v)).repr ⟧
+                  x).0 ‖
+                ^ₙ 2
+              + # 4) ⁻¹
+            • # 4
+            •ℝ (⟦ LinearIsometryEquiv.symm
+                  (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                    (ne-zero_of_mem-unit-sphere v)).repr ⟧
+                x).0
+          + (‖ (⟦ LinearIsometryEquiv.symm
+                    (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                      (ne-zero_of_mem-unit-sphere v)).repr ⟧
+                  x).0 ‖
+                ^ₙ 2
+              + # 4) ⁻¹
+            • (‖ (⟦ LinearIsometryEquiv.symm
+                      (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                        (ne-zero_of_mem-unit-sphere v)).repr ⟧
+                    x).0 ‖
+                  ^ₙ 2
+                - # 4)
+            • v.0
+  unfolding DFunLike.coe Equiv.to_partial_equiv_of_image_eq Homeomorph.symm
+      Homeomorph.to_open_partial_homeomorph Homeomorph.to_open_partial_homeomorph_of_image_eq
+      Homeomorph.to_partial_homeomorph_of_image_eq IsometryEquiv.to_homeomorph LinearEquiv.trans
+      LinearIsometryEquiv.symm LinearIsometryEquiv.to_homeomorph
+      LinearIsometryEquiv.to_isometry_equiv LinearIsometryEquiv.trans LinearMap.to_add_monoid_hom
+      OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
+      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
+      OpenPartialHomeomorph.trans' OrthonormalBasis.from_orthogonal_span_singleton
+      OrthonormalBasis.reindex PartialEquiv.IsImage.restr PartialEquiv.symm PartialEquiv.trans'
+      PartialHomeomorph.symm Submodule.subtype stereo_inv_fun stereo_inv_fun_aux stereographic
+      stereographic' ◌∈ᵖ◌
+  stereographic'_symm_apply v x = smul-add {M = ℝ} _ _ _
+
+-- ### Analytic manifold structure on the sphere
+
+pub mod EuclideanSpace where
+  -- The unit sphere in an `n + 1`-dimensional inner product space `E` is an analytic manifold,
+  -- modeled on the Euclidean space of dimension `n`.
+  instance pub is_manifold_sphere {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {n : ℕ}
+      ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄
+      → IsManifold (𝓡 n) ⊤ (↥ (sphere (𝟘 {α = E}) 𝟙))
+  unfolding DFunLike.coe Equiv.refl Homeomorph.to_open_partial_homeomorph
+      Homeomorph.to_open_partial_homeomorph_of_image_eq IsometryEquiv.to_homeomorph
+      LinearIsometryEquiv.symm LinearIsometryEquiv.to_homeomorph
+      LinearIsometryEquiv.to_isometry_equiv LinearMap.mk_continuous_of_exists_bound
+      LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂ LinearMap.mk₂'ₛₗ
+      ModelWithCorners.of_target_univ ModelWithCorners.symm ModelWithCorners.to_fun'
+      OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
+      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
+      OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr PartialEquiv.refl PartialEquiv.symm
+      PartialEquiv.trans' PartialHomeomorph.symm Set.Unwrapᵖ Set.singleton Set.wrap
+      Submodule.subtype Submodule.subtype_l inner_sl innerₛₗ model_with_corners_self stereo_inv_fun
+      stereographic stereographic' ◌∈ᵖ◌
+  is_manifold_sphere {E} {n} =
+      IsManifold.of_ContDiffOn (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) ⊤ (↥ (sphere (𝟘 {α = E}) 𝟙))
+        λ e e' he he'. obtain (mem_at e he) λ v p. obtain (mem_at e' he') λ v' p'.
+          let T =
+            λ (f f' : OpenPartialHomeomorph (↥ sphere (𝟘 {α = E}) 𝟙) (EuclideanSpace ℝ (Fin n))).
+              ContDiffOn ℝ ⊤
+                (ModelWithCorners.to_fun' (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))
+                  ∘ ⟦ OpenPartialHomeomorph.symm f ≫ₕ f' ⟧ʰ
+                  ∘ (ModelWithCorners.symm (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))).to_fun)
+                ((ModelWithCorners.symm (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))).to_fun
+                    ⁻¹' (OpenPartialHomeomorph.symm f ≫ₕ f').source
+                  ∩ Set.range (ModelWithCorners.to_fun' (𝓘 ℝ (EuclideanSpace ℝ (Fin n))))) in
+          subst (λ f. T f e') (sym p)
+            (subst (T (stereographic' n v)) (sym p')
+              let h =
+                  ContDiffOn.comp-inter
+                    (ContDiff.comp-ContDiffOn
+                      (LinearIsometryEquiv.cont_diff
+                        (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                          (ne-zero_of_mem-unit-sphere v')).repr)
+                      ContDiffOn.stereo_to_fun)
+                    (ContDiff.cont_diff_on (
+                      ContDiff.comp
+                        (ContDiff.comp ContDiff.stereo_inv_fun_aux
+                          (ContinuousLinearMap.cont_diff (Submodule.subtype_l ((ℝ ∙ₛ v.0) ᗮ))))
+                        (LinearIsometryEquiv.cont_diff (
+                          LinearIsometryEquiv.symm
+                            (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                              (ne-zero_of_mem-unit-sphere v)).repr)))) in
+                let h' = ContDiffOn.mono h (sub v v') in h')
+    where
+      mem_at : (f : OpenPartialHomeomorph (↥ sphere (𝟘 {α = E}) 𝟙) (EuclideanSpace ℝ (Fin n)))
+          → f ∈ atlas (EuclideanSpace ℝ (Fin n)) (↥ sphere (𝟘 {α = E}) 𝟙)
+          → ∃ λ (v : ↥ sphere (𝟘 {α = E}) 𝟙). f ≡ stereographic' n v
+      mem_at f h = dec h
+
+      key : (v v' : ↥ sphere (𝟘 {α = E}) 𝟙) (w : ↥ (ℝ ∙ₛ v.0) ᗮ)
+          → stereo_inv_fun (in_eq (norm-eq_of_mem-sphere v)) w ≢ v'
+          → ⟦ ⟦ inner_sl ℝ {E = E} ⟧ v'.0 ⟧ (stereo_inv_fun_aux v.0 w.0) ≢ 𝟙
+      key v v' w nq h = nq (
+          (sphere_ext_iff (stereo_inv_fun (in_eq (norm-eq_of_mem-sphere v)) w) v').1
+            (sym (Real.inner_comm (stereo_inv_fun_aux v.0 w.0) v'.0) ∙ h))
+
+      sub : (v v' : ↥ sphere (𝟘 {α = E}) 𝟙)
+          → ((ModelWithCorners.symm (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))).to_fun
+                ⁻¹' (OpenPartialHomeomorph.symm (stereographic' n v) ≫ₕ stereographic' n v').source)
+              ∩ Set.range (ModelWithCorners.to_fun' (𝓘 ℝ (EuclideanSpace ℝ (Fin n))))
+            ⊆ Set.univ
+              ∩ (((stereo_inv_fun_aux v.0 ∘ ⟦◌⟧ (Submodule.subtype_l ((ℝ ∙ₛ v.0) ᗮ)))
+                    ∘ ⟦◌⟧ (
+                        LinearIsometryEquiv.symm
+                          (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                            (ne-zero_of_mem-unit-sphere v)).repr))
+                  ⁻¹' set_of λ x. ⟦ ⟦ inner_sl ℝ {E = E} ⟧ v'.0 ⟧ x ≢ᵖ 𝟙)
+      sub v v' =
+          unfold DFunLike.coe Equiv.refl Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+            Homeomorph.to_open_partial_homeomorph Homeomorph.to_open_partial_homeomorph_of_image_eq
+            Homeomorph.to_partial_homeomorph_of_image_eq IsometryEquiv.to_homeomorph
+            LinearIsometryEquiv.symm LinearIsometryEquiv.to_homeomorph
+            LinearIsometryEquiv.to_isometry_equiv ModelWithCorners.of_target_univ
+            ModelWithCorners.symm ModelWithCorners.to_fun' OpenPartialHomeomorph.IsImage.restr
+            OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm
+            OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
+            PartialEquiv.IsImage.restr PartialEquiv.refl PartialEquiv.symm PartialEquiv.trans'
+            PartialHomeomorph.symm Set Set.Subsetᵖ Set.inter Set.singleton Set.univ
+            Submodule.subtype Submodule.subtype_l model_with_corners_self stereo_inv_fun
+            stereographic stereographic' ◌∈ᵖ◌ ◌≤ᵖ◌ in
+          in_all λ x. in_all λ hx. in_and in_true (
+            in_not λ h.
+              key v v'
+                (⟦◌⟧
+                  (LinearIsometryEquiv.symm
+                    (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                      (ne-zero_of_mem-unit-sphere v)).repr)
+                  x)
+                (λ q. out_false (hx ⬝₀ ⬝₁ ⬝₀ ⬝ in_eq q)) (out_eq h))
+
+pub from EuclideanSpace use is_manifold_sphere as EuclideanSpace-is_manifold_sphere
 
 pub mod Set where
   pub mod Elem where
-    -- The manifold structure on [x, y] is smooth.
-    instance pub is_manifold :
-        (x y : ℝ) ⦃hxy : Fact (x <ᵖ y)⦄ {n : WithTop ℕ∞} → IsManifold (𝓡∂ 1) n (↥ (Icc x y))
-    unfolding icc_left_chart icc_right_chart ModelWithCorners.symm ModelWithCorners.to_fun'
-        OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
-        OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
-        OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr PartialEquiv.symm
-        PartialEquiv.trans' PartialHomeomorph.symm cont_diff_groupoid cont_diff_pregroupoid
-        model_with_corners_euclidean_half_space
-    is_manifold x y {n} =
-        IsManifold.of_ContDiffOn ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃tH = _⦄
-          (model_with_corners_euclidean_half_space 1) n (↥ (Icc x y)) ⦃tM = _⦄ ⦃chaHM = _⦄
-          λ e e' he he'.
-            or_elim (C e he)
-              (λ p. or_elim (C e' he') (λ q. W p q (S (icc_left_chart x y))) λ q. W p q LRc)
-              λ p. or_elim (C e' he') (λ q. W p q RLc) λ q. W p q (S (icc_right_chart x y))
-      where
-        Ch : Type 0
-        Ch = OpenPartialHomeomorph (↥ Icc x y) (EuclideanHalfSpace 1)
+    instance pub is_manifold_real_euclidean :
+        (n : ℕ) → IsManifold (𝓡 n) ⊤ (↥ (sphere (𝟘 {α = EuclideanSpace ℝ (Fin (n + 1))}) 𝟙))
+    is_manifold_real_euclidean n =
+        EuclideanSpace.is_manifold_sphere ⦃ipE = _⦄
+          ⦃hEn = Fact.mk (in_eq finrank-EuclideanSpace-Fin)⦄
 
-        C : (f : Ch)
-            → f ∈ atlas (EuclideanHalfSpace 1) (↥ Icc x y)
-            → (f ≡ icc_left_chart x y) ∨₁ (f ≡ icc_right_chart x y)
-        C f h = dec unfold Set insert singleton ◌∈ᵖ◌ in h
+  from Elem use is_manifold_real_euclidean as Elem-is_manifold_real_euclidean
 
-        LR : (a u : ℝ) → u ≡ a → u < y - x → y - min (u + x) y ≡ - a + (y - x)
-        LR a u e h =
-            rw (e, min-eq_left (le_of_lt (lt-sub_iff_add-lt.0 (rw e at h))))
-              (by_ring (reify terms) tt)
+pub from Set.Elem use is_manifold_real_euclidean as Set-Elem-is_manifold_real_euclidean
 
-        RL : (a u : ℝ) → u ≡ a → u < y - x → max (y - u) x - x ≡ - a + (y - x)
-        RL a u e h =
-            rw (e, max-eq_left (le_of_lt (lt-sub_comm.0 (rw e at h)))) (by_ring (reify terms) tt)
+pub mod ContMDiff where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃ipE : InnerProductSpace ℝ E⦄ where
+    -- The inclusion map from the sphere in `E` to `E` is analytic.
+    pub coe-sphere : {m : WithTop ℕ∞} {n : ℕ} ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄
+        → ContMDiff (𝓡 n) (𝓘 ℝ E) m λ (a : Subtype λ (x : E). x ∈ᵖ sphere (𝟘 {α = E}) 𝟙). a.0
+    unfolding DFunLike.coe Equiv.refl Homeomorph.refl Homeomorph.to_open_partial_homeomorph
+        Homeomorph.to_open_partial_homeomorph_of_image_eq IsometryEquiv.to_homeomorph
+        LinearIsometryEquiv.symm LinearIsometryEquiv.to_homeomorph
+        LinearIsometryEquiv.to_isometry_equiv ModelWithCorners.of_target_univ
+        OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.extend OpenPartialHomeomorph.refl
+        OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm OpenPartialHomeomorph.trans
+        OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr PartialEquiv.refl PartialEquiv.restr
+        PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm
+        Submodule.subtype Submodule.subtype_l Subtype.map ext_chart_at model_with_corners_self
+        stereo_inv_fun stereographic stereographic'
+    coe-sphere {n} = (iff ⦃manI = IsManifold.of_top_with_top_enat⦄).1 (continuous-Subtype-val,
+        λ v _. ContDiff.cont_diff_on (
+          ContDiff.comp
+            (ContDiff.comp ContDiff.stereo_inv_fun_aux (
+              ContinuousLinearMap.cont_diff (Submodule.subtype_l (Submodule.orthogonal
+                (ℝ ∙ₛ (- v.0))))))
+            (LinearIsometryEquiv.cont_diff (
+              LinearIsometryEquiv.symm
+                (OrthonormalBasis.from_orthogonal_span_singleton n
+                  (ne-zero_of_mem-unit-sphere (- v))).repr))))
 
-        Z : (z : EuclideanSpace ℝ (Fin 1))
-            → z ∈ range (ModelWithCorners.to_fun' (model_with_corners_euclidean_half_space 1))
-            → 𝟘 ≤ z.of_lp (#' 0)
-        Z z h = obtain (mem-range.0 h) λ w hw. subst (λ v. 𝟘 ≤ v.of_lp (#' 0)) hw w.1
+    -- If a C^m function `f : M → E`, where `M` is some manifold, takes values in the
+    -- sphere, then it restricts to a C^m function from `M` to the sphere.
+    pub cod_restrict-sphere {κ μ ν} :
+        {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ {H : Type μ}
+        ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ν} ⦃cM : Coded M⦄
+        ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {m : WithTop ℕ∞}
+        {I : ModelWithCorners ℝ F H} ⦃manI : IsManifold I m M⦄ {n : ℕ}
+        ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄ {f : M → E} (hf : ContMDiff I (𝓘 ℝ E) m f)
+        (hf' : (x : M) → f x ∈ sphere (𝟘 {α = E}) 𝟙)
+        → ContMDiff I (𝓡 n) m (Set.cod_restrict f (sphere 𝟘 𝟙) hf')
+    unfolding DFunLike.coe Equiv.refl Homeomorph.to_open_partial_homeomorph
+        Homeomorph.to_open_partial_homeomorph_of_image_eq IsometryEquiv.to_homeomorph
+        LinearIsometryEquiv.to_homeomorph LinearIsometryEquiv.to_isometry_equiv
+        LinearMap.mk_continuous_of_exists_bound LinearMap.mk_continuous_of_exists_bound₂
+        LinearMap.mk_continuous₂ LinearMap.mk₂'ₛₗ ModelWithCorners.of_target_univ
+        OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.extend
+        OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm OpenPartialHomeomorph.trans
+        OpenPartialHomeomorph.trans' PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm
+        PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Set.cod_restrict Subtype.map
+        ext_chart_at inner_sl innerₛₗ model_with_corners_self stereographic stereographic' ◌∈ᵖ◌
+    cod_restrict-sphere {m} {I} {n} {f} hf hf' =
+        (iff_target ⦃manI' = IsManifold.of_top_with_top_enat⦄).1
+          (Continuous.induced_rng.1 (continuous hf),
+            λ v.
+              let u = - v in
+              let q : (ext_chart_at (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) v).source ≡ ｛ u ｝ˢ ᶜ =
+                ap (λ e. e.source) (PartialEquiv.trans_refl (stereographic' n u).to_partial_equiv)
+                ∙ stereographic'-source {n = n} u in
+              subst (ContMDiffOn I _ m _)
+                (Set.ext λ x.
+                  let p : ↥ (sphere (𝟘 {α = E}) 𝟙) = (f x, hf' x) in
+                  let h : ⟪ u.0 ， f x ⟫_⟨ ℝ ⟩ ≡ 𝟙 ↔ u.0 ≡ f x =
+                    inner-eq-one_iff_of_norm-eq-one (norm-eq_of_mem-sphere u)
+                      (rw (sub-zero (f x)) at (mem-sphere_iff_norm.0 (hf' x))) in
+                  (λ a.
+                      let a1 =
+                        ((Set.mem-inter_iff (f x) _ _).0
+                          (Set.mem-preimage.0 ((Set.mem-inter_iff x _ _).0 a).1)).0 in
+                      let na : ⟪ u.0 ， f x ⟫_⟨ ℝ ⟩ ≢ 𝟙 = unfold Set in dec a1 in
+                      Set.mem-preimage.1 (
+                        subst (λ s. p ∈ s) (sym q)
+                          ((Set.mem-compl_iff _ p).1
+                            λ e. na (h.1 (sym (Subtype.ext_iff.0 (Set.mem-singleton_iff.0 e)))))),
+                    λ c.
+                      let nx : ⟪ u.0 ， f x ⟫_⟨ ℝ ⟩ ≢ 𝟙 = λ k.
+                        (Set.mem-compl_iff _ p).0 (subst (λ s. p ∈ s) q (Set.mem-preimage.0 c))
+                          (Set.mem-singleton_iff.1 (Subtype.ext_iff.1 (sym (h.0 k)))) in
+                      (Set.mem-inter_iff x _ _).1 (Set.mem-univ x,
+                        Set.mem-preimage.1 (
+                          (Set.mem-inter_iff (f x) _ _).1
+                            (unfold Set in enc nx, Set.mem-preimage.1 (Set.mem-univ _))))))
+                (ContMDiffOn.comp'
+                  (ContMDiffOn.of_le
+                    (ContDiffOn.cont_mdiff_on (
+                      ContDiffOn.comp-inter ⦃n𝕜F = _⦄
+                        (ContDiff.cont_diff_on ⦃n𝕜E = _⦄ (
+                          LinearIsometryEquiv.cont_diff ⦃gE = _⦄ ⦃n𝕜E = _⦄
+                            (OrthonormalBasis.from_orthogonal_span_singleton n
+                              (ne-zero_of_mem-unit-sphere u)).repr))
+                        ContDiffOn.stereo_to_fun))
+                    le-top)
+                  (cont_mdiff_on hf)))
 
-        U : (z : EuclideanSpace ℝ (Fin 1)) (i : Fin 1)
-            → 𝟘 ≤ z.of_lp (#' 0)
-            → Function.update z.of_lp (#' 0) (max (z.of_lp (#' 0)) 𝟘) (#' 0) ≡ z.of_lp i
-        U z i h0 =
-            Function.update_self (#' 0) (max (z.of_lp (#' 0)) 𝟘) z.of_lp
-            ∙ max-eq_left h0
-            ∙ ap z.of_lp (Subsingleton.elim (#' 0) i)
+    -- The antipodal map is analytic.
+    pub neg-sphere : {m : WithTop ℕ∞} {n : ℕ} ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄
+        → ContMDiff (𝓡 n) (𝓡 n) m λ (x : ↥ (sphere (𝟘 {α = E}) 𝟙)). - x
+    unfolding Set.cod_restrict Subtype.map
+    neg-sphere =
+        cod_restrict-sphere
+          ⦃manI = IsManifold.of_top_with_top_enat ⦃manI = EuclideanSpace.is_manifold_sphere⦄⦄
+          (comp (ContDiff.cont_mdiff cont_diff-neg) coe-sphere)
+          λ x. mem-sphere-zero_iff_norm.1 (norm-neg x.0 ∙ norm-eq_of_mem-sphere x)
 
-        Mh :
-            let instance ip = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
-            ContDiff ℝ n λ (z : EuclideanSpace ℝ (Fin 1)).
-              WithLp.to_lp (# 2) {V = Fin 1 → ℝ} λ j. - z.of_lp j + (y - x)
-        Mh =
-            let instance ip = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
-            ContDiff.comp ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃gG = _⦄ ⦃n𝕜G = _⦄ PiLp.ContDiff-to_lp (
-              ContDiff.add ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃gF = _⦄ ⦃n𝕜F = _⦄
-                (ContDiff.neg ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃gF = _⦄ ⦃n𝕜F = _⦄ PiLp.ContDiff-of_lp)
-                (ContDiff.const ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃gF = _⦄ ⦃n𝕜F = _⦄))
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+    {n : ℕ} ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄ (v : ↥ (sphere (𝟘 {α = E}) 𝟙)) where
+  stereographic'-neg : ⟦ stereographic' n (- v) ⟧ʰ v ≡ 𝟘
+  unfolding DFunLike.coe Homeomorph.to_open_partial_homeomorph
+      Homeomorph.to_open_partial_homeomorph_of_image_eq IsometryEquiv.to_homeomorph
+      LinearIsometryEquiv.to_homeomorph LinearIsometryEquiv.to_isometry_equiv
+      OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
+      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
+      OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr PartialEquiv.symm PartialEquiv.trans'
+      PartialHomeomorph.symm Subtype.map stereographic'
+  stereographic'-neg =
+      (EmbeddingLike.map-eq-zero_iff {F = ↥ (ℝ ∙ₛ (- v).0) ᗮ ≃ₗᵢ⟨ ℝ ⟩ EuclideanSpace ℝ (Fin n)}
+          {f = (OrthonormalBasis.from_orthogonal_span_singleton n
+            (ne-zero_of_mem-unit-sphere (- v))).repr}).1
+        (stereographic-neg_apply v)
 
-        T : (a b : Ch) → Type 0
-        T a b =
-            let instance ip = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
-            ContDiffOn ℝ n
-              (ModelWithCorners.to_fun' (model_with_corners_euclidean_half_space 1)
-                ∘ ⟦ OpenPartialHomeomorph.symm a ≫ₕ b ⟧ʰ
-                ∘ (ModelWithCorners.symm (model_with_corners_euclidean_half_space 1)).to_fun)
-              ((ModelWithCorners.symm (model_with_corners_euclidean_half_space 1)).to_fun
-                  ⁻¹' (OpenPartialHomeomorph.symm a ≫ₕ b).source
-                ∩ range (ModelWithCorners.to_fun' (model_with_corners_euclidean_half_space 1)))
+  -- Consider the differential of the inclusion of the sphere in `E` at the point `v` as a
+  -- continuous linear map from `TangentSpace (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) v` to `E`. The range
+  -- of this map is the orthogonal complement of `v` in `E`.
+  pub range-mvfderiv-subtype_val :
+      LinearMap.range (mvfderiv (𝓡 n) (λ a. a.0) v).to_linear_map ≡ (ℝ ∙ₛ v.0) ᗮ
+  range-mvfderiv-subtype_val = rc ∙ fin'
+    where
+      w : ↥ sphere (𝟘 {α = E}) 𝟙
+      w = -◌ v
 
-        W : {a b e e' : Ch} → e ≡ a → e' ≡ b → T a b → T e e'
-        W {a} {e'} p q t = subst (λ f. T f e') (sym p) (subst (λ g. T a g) (sym q) t)
+      G : EuclideanSpace ℝ (Fin n) → E
+      G =
+          (stereo_inv_fun_aux w.0 ∘ λ (a : ↥ (ℝ ∙ₛ w.0) ᗮ). a.0)
+          ∘ ⟦ LinearIsometryEquiv.to_continuous_linear_equiv (
+              LinearIsometryEquiv.symm
+                (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                  (ne-zero_of_mem-unit-sphere w)).repr) ⟧
 
-        S : (a : Ch) → T a a
-        S a =
-            let instance ip = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
-            ((mem-groupoid_of_Pregroupoid ⦃tH = _⦄).0 (
-              symm_trans_mem-cont_diff_groupoid ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃tH = _⦄ ⦃tM = _⦄
-                {n = n} {I = model_with_corners_euclidean_half_space 1} a)).0
+      md :
+          MDifferentiableAt
+            (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))
+            (𝓘 ℝ E)
+            (λ (a : ↥ sphere (𝟘 {α = E}) 𝟙). a.0)
+            v
+      md =
+          ContMDiffAt.mdifferentiable_at (ContMDiff.unfold ContMDiff.coe-sphere v)
+            (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
 
-        LRc : T (icc_left_chart x y) (icc_right_chart x y)
-        LRc =
-            ContDiffOn.congr ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃gF = _⦄ ⦃n𝕜F = _⦄
-              (ContDiff.cont_diff_on ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃gF = _⦄ ⦃n𝕜F = _⦄ Mh)
-              λ z hz. PiLp.ext λ i.
-                let hz2 = (mem-inter_iff z _ _).0 hz in
-                let t = (mem-inter_iff _ _ _).0 (mem-preimage.0 hz2.0) in
-                let r : y
-                      - min (Function.update z.of_lp (#' 0) (max (z.of_lp (#' 0)) 𝟘) (#' 0) + x) y
-                    ≡ - z.of_lp i + (y - x) =
-                  LR (z.of_lp i) _ (U z i (Z z hz2.1)) unfold Set ◌∈ᵖ◌ in t.0 in
-                r
+      e1 :
+          written_in_ext_chart_at
+            (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))
+            (𝓘 ℝ E)
+            v
+            (λ (a : ↥ sphere (𝟘 {α = E}) 𝟙). a.0)
+          ≡ G
+      e1 = fun_ext λ a.
+          unfold ContinuousLinearMap.comp DFunLike.coe Equiv.refl Equiv.to_partial_equiv
+            Equiv.to_partial_equiv_of_image_eq Homeomorph.refl Homeomorph.to_open_partial_homeomorph
+            Homeomorph.to_open_partial_homeomorph_of_image_eq
+            Homeomorph.to_partial_homeomorph_of_image_eq IsometryEquiv.to_homeomorph
+            LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.symm
+            LinearIsometryEquiv.to_continuous_linear_equiv LinearIsometryEquiv.to_homeomorph
+            LinearIsometryEquiv.to_isometry_equiv LinearIsometryEquiv.to_linear_isometry
+            ModelWithCorners.of_target_univ ModelWithCorners.to_fun'
+            OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.extend
+            OpenPartialHomeomorph.refl OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm
+            OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
+            PartialEquiv.IsImage.restr PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm
+            PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Subtype.map ext_chart_at
+            model_with_corners_self stereo_inv_fun stereographic stereographic'
+            written_in_ext_chart_at in
+          refl
 
-        RLc : T (icc_right_chart x y) (icc_left_chart x y)
-        RLc =
-            ContDiffOn.congr ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃gF = _⦄ ⦃n𝕜F = _⦄
-              (ContDiff.cont_diff_on ⦃f𝕜 = _⦄ ⦃gE = _⦄ ⦃n𝕜E = _⦄ ⦃gF = _⦄ ⦃n𝕜F = _⦄ Mh)
-              λ z hz. PiLp.ext λ i.
-                let hz2 = (mem-inter_iff z _ _).0 hz in
-                let t = (mem-inter_iff _ _ _).0 (mem-preimage.0 hz2.0) in
-                let r : max (y - Function.update z.of_lp (#' 0) (max (z.of_lp (#' 0)) 𝟘) (#' 0)) x
-                      - x
-                    ≡ - z.of_lp i + (y - x) =
-                  RL (z.of_lp i) _ (U z i (Z z hz2.1)) unfold Set ◌∈ᵖ◌ in t.0 in
-                r
+      e2 : Set.range (ModelWithCorners.to_fun' (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))) ≡ Set.univ
+      e2 = rw (model_with_corners_self-coe ℝ (EuclideanSpace ℝ (Fin n))) Set.range-id
 
-  from Elem use is_manifold as Elem-is_manifold
+      e3a : (ext_chart_at (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) v).to_fun v ≡ ⟦ stereographic' n w ⟧ʰ v
+      e3a =
+          unfold ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
+            DFunLike.coe Equiv.refl Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+            Homeomorph.refl Homeomorph.to_open_partial_homeomorph
+            Homeomorph.to_open_partial_homeomorph_of_image_eq
+            Homeomorph.to_partial_homeomorph_of_image_eq IsometryEquiv.to_homeomorph
+            LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.symm
+            LinearIsometryEquiv.to_continuous_linear_equiv LinearIsometryEquiv.to_homeomorph
+            LinearIsometryEquiv.to_isometry_equiv LinearIsometryEquiv.to_linear_isometry
+            ModelWithCorners.of_target_univ ModelWithCorners.to_fun'
+            OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.extend
+            OpenPartialHomeomorph.refl OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm
+            OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
+            PartialEquiv.IsImage.restr PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm
+            PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Subtype.map ext_chart_at
+            model_with_corners_self stereo_inv_fun stereographic stereographic'
+            written_in_ext_chart_at in
+          refl
 
-pub from Set.Elem use is_manifold as Set-Elem-is_manifold
+      e3 : (ext_chart_at (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) v).to_fun v ≡ 𝟘
+      e3 = e3a ∙ stereographic'-neg
 
--- Register the manifold structure on `Set.Icc 𝟘 𝟙`. These are merely special cases of
--- `icc_charted_space` and `Set.Elem.is_manifold`.
+      z0 :
+          ⟦ LinearIsometryEquiv.to_continuous_linear_equiv (
+              LinearIsometryEquiv.symm
+                (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                  (ne-zero_of_mem-unit-sphere w)).repr) ⟧
+            𝟘
+          ≡ 𝟘
+      z0 = ContinuousLinearEquiv.map-zero _
 
-pub mod EuclideanHalfSpace where
-  instance abbrev pub charted_space : ChartedSpace (EuclideanHalfSpace 1) (↥ (Set.Icc 𝟘ℝ 𝟙))
-  charted_space =
-      icc_charted_space 𝟘 𝟙 ⦃h = ZeroLeOneClass.fact_zero_lt_one ⦃h = NeZero.char_zero_one⦄⦄
+      h1 :
+          HasFDerivAt
+            (stereo_inv_fun_aux w.0 ∘ λ (a : ↥ (ℝ ∙ₛ w.0) ᗮ). a.0)
+            (Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ))
+            (⟦ LinearIsometryEquiv.to_continuous_linear_equiv (
+                LinearIsometryEquiv.symm
+                  (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                    (ne-zero_of_mem-unit-sphere w)).repr) ⟧
+              𝟘)
+      h1 =
+          subst
+            (HasFDerivAt (stereo_inv_fun_aux w.0 ∘ λ (a : ↥ (ℝ ∙ₛ w.0) ᗮ). a.0)
+              (Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ)))
+            (sym z0) (HasFDerivAt.stereo_inv_fun_aux-comp-coe w.0)
 
-pub from EuclideanHalfSpace use charted_space as EuclideanHalfSpace-charted_space
+      hd :
+          HasFDerivAt G
+            (Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ)
+              ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+                LinearIsometryEquiv.to_continuous_linear_equiv (
+                  LinearIsometryEquiv.symm
+                    (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                      (ne-zero_of_mem-unit-sphere w)).repr)))
+            𝟘
+      hd = HasFDerivAt.comp 𝟘 h1 (ContinuousLinearEquiv.has_fderiv_at _)
 
-pub mod Set where
-  pub mod Elem where
-    instance pub is_manifold_real_euclidean_space_fin :
-        {n : WithTop ℕ∞} → IsManifold (𝓡∂ 1) n (↥ (Icc 𝟘ℝ 𝟙))
-    is_manifold_real_euclidean_space_fin = is_manifold 𝟘 𝟙 ⦃hxy = _⦄
+      chain :
+          fderiv_within ℝ
+            (written_in_ext_chart_at
+              (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))
+              (𝓘 ℝ E)
+              v
+              λ (a : ↥ sphere (𝟘 {α = E}) 𝟙). a.0)
+            (Set.range (ModelWithCorners.to_fun' (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))))
+            ((ext_chart_at (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) v).to_fun v)
+          ≡ Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ)
+            ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+              LinearIsometryEquiv.to_continuous_linear_equiv (
+                LinearIsometryEquiv.symm
+                  (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                    (ne-zero_of_mem-unit-sphere w)).repr))
+      chain =
+          ap₂
+            (λ F S.
+              fderiv_within ℝ F S ((ext_chart_at (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) v).to_fun v))
+            e1 e2
+          ∙ ap (fderiv_within ℝ G Set.univ) e3
+          ∙ fun_ext⁻ fderiv_within-univ 𝟘
+          ∙ HasFDerivAt.fderiv hd
 
-  from Elem use is_manifold_real_euclidean_space_fin as Elem-is_manifold_real_euclidean_space_fin
+      cn : w.0 ≡ - v.0
+      cn = coe-neg-sphere v
 
-pub from Set.Elem use
-    is_manifold_real_euclidean_space_fin as Set-Elem-is_manifold_real_euclidean_space_fin
+      e5 : ℝ ∙ₛ w.0 ≡ ℝ ∙ₛ v.0
+      e5 =
+          Submodule.span-eq-span
+            (Set.singleton-subset_iff.1 (
+              rw cn (
+                SetLike.mem-coe.1
+                  ((Submodule.neg-mem_iff (ℝ ∙ₛ v.0)).1 (Submodule.mem-span-singleton_self v.0)))))
+            (Set.singleton-subset_iff.1 (
+              rw cn (
+                SetLike.mem-coe.1 (
+                  (Submodule.neg-mem_iff (ℝ ∙ₛ (- v.0))).0
+                    (Submodule.mem-span-singleton_self (- v.0))))))
+
+      fin :
+          LinearMap.range (
+            ◌∘ₛₗ◌ {σ₁₃ = RingHom.id ℝ}
+              (Submodule.subtype ((ℝ ∙ₛ w.0) ᗮ))
+              (LinearIsometryEquiv.to_linear_equiv (
+                LinearIsometryEquiv.symm
+                  (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                    (ne-zero_of_mem-unit-sphere w)).repr)).to_linear_map)
+          ≡ (ℝ ∙ₛ v.0) ᗮ
+      fin =
+          LinearEquiv.range-comp
+            (LinearIsometryEquiv.to_linear_equiv (
+              LinearIsometryEquiv.symm
+                (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                  (ne-zero_of_mem-unit-sphere w)).repr))
+            (Submodule.subtype ((ℝ ∙ₛ w.0) ᗮ))
+          ∙ Submodule.range-subtype _
+          ∙ ap (λ K. K ᗮ) e5
+
+      eqm :
+          (Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ)
+            ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+              LinearIsometryEquiv.to_continuous_linear_equiv (
+                LinearIsometryEquiv.symm
+                  (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                    (ne-zero_of_mem-unit-sphere w)).repr))).to_linear_map
+          ≡ ◌∘ₛₗ◌ {σ₁₃ = RingHom.id ℝ}
+              (Submodule.subtype ((ℝ ∙ₛ w.0) ᗮ))
+              (LinearIsometryEquiv.to_linear_equiv (
+                LinearIsometryEquiv.symm
+                  (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                    (ne-zero_of_mem-unit-sphere w)).repr)).to_linear_map
+      eqm = LinearMap.ext λ x.
+          unfold ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
+            DFunLike.coe LinearIsometry.to_continuous_linear_map
+            LinearIsometryEquiv.to_continuous_linear_equiv LinearIsometryEquiv.to_linear_isometry
+            Submodule.subtype Submodule.subtype_l in
+          refl
+
+      fin' :
+          LinearMap.range
+            (Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ)
+              ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+                LinearIsometryEquiv.to_continuous_linear_equiv (
+                  LinearIsometryEquiv.symm
+                    (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                      (ne-zero_of_mem-unit-sphere w)).repr))).to_linear_map
+          ≡ (ℝ ∙ₛ v.0) ᗮ
+      fin' = ap LinearMap.range eqm ∙ fin
+
+      rc2 :
+          LinearMap.range
+            (ContinuousLinearMap.cast_source_tangent {a = 𝓘 ℝ (EuclideanSpace ℝ (Fin n))} {b = v} (
+              Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ)
+              ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+                LinearIsometryEquiv.to_continuous_linear_equiv (
+                  LinearIsometryEquiv.symm
+                    (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                      (ne-zero_of_mem-unit-sphere w)).repr)))).to_linear_map
+          ≡ LinearMap.range
+              (Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ)
+                ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+                  LinearIsometryEquiv.to_continuous_linear_equiv (
+                    LinearIsometryEquiv.symm
+                      (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                        (ne-zero_of_mem-unit-sphere w)).repr))).to_linear_map
+      rc2 = unfold ContinuousLinearMap.cast_source_tangent TangentSpace in refl
+
+      rc :
+          LinearMap.range
+            (mvfderiv
+              (𝓘 ℝ (EuclideanSpace ℝ (Fin n)))
+              (λ (a : ↥ sphere (𝟘 {α = E}) 𝟙). a.0)
+              v).to_linear_map
+          ≡ LinearMap.range
+              (Submodule.subtype_l ((ℝ ∙ₛ w.0) ᗮ)
+                ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+                  LinearIsometryEquiv.to_continuous_linear_equiv (
+                    LinearIsometryEquiv.symm
+                      (OrthonormalBasis.from_orthogonal_span_singleton {𝕜 = ℝ} n
+                        (ne-zero_of_mem-unit-sphere w)).repr))).to_linear_map
+      rc =
+          ap (λ f. LinearMap.range f.to_linear_map)
+            (MDifferentiableAt.mvfderiv md
+              ∙ ap
+                  (ContinuousLinearMap.cast_source_tangent {a = 𝓘 ℝ (EuclideanSpace ℝ (Fin n))}
+                    {b = v})
+                  chain)
+          ∙ rc2
+
+pub mod Injective where
+  -- Consider the differential of the inclusion of the sphere in `E` at the point `v` as a
+  -- continuous linear map from `TangentSpace (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) v` to `E`. This map
+  -- is injective.
+  pub mvfderiv-subtype_val-sphere {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {n : ℕ}
+      ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄ (v : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      → Injective ⟦ mvfderiv (𝓡 n) (λ a. a.0) v ⟧
+  mvfderiv-subtype_val-sphere {E} {n} v =
+      let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+      subst (λ f. Injective ⟦ f ⟧)
+        (sym (MDifferentiableAt.mvfderiv (
+            ContMDiffAt.mdifferentiable_at (ContMDiff.unfold (ContMDiff.coe-sphere {n = n}) v)
+              (WithTop.coe-ne-zero.1 (one-ne-zero ⦃h = NeZero.char_zero_one⦄)))))
+        let h =
+            subst (λ f. Injective ⟦ f ⟧)
+              (sym (
+                fun_ext⁻
+                  (ap₂
+                      (λ (g : EuclideanSpace ℝ (Fin n) → E) (s : Set (EuclideanSpace ℝ (Fin n))).
+                        fderiv_within ℝ g s)
+                      hw
+                      (ap Set.range (model_with_corners_self-coe ℝ (EuclideanSpace ℝ (Fin n)))
+                        ∙ Set.range-id)
+                    ∙ fderiv_within-univ)
+                  (X.to_fun v)
+                ∙ ap (fderiv ℝ F) (
+                    unfold OpenPartialHomeomorph.to_fun' in
+                    ap (λ e. e.to_fun v) he2 ∙ stereographic'-neg v)
+                ∙ HasFDerivAt.fderiv (
+                    HasFDerivAt.comp 𝟘
+                      (subst
+                        (HasFDerivAt (stereo_inv_fun_aux u ∘ λ (a : ↥ K). a.0)
+                          (Submodule.subtype_l K))
+                        (sym (LinearIsometryEquiv.map-zero Us))
+                        (HasFDerivAt.stereo_inv_fun_aux-comp-coe u))
+                      (LinearIsometryEquiv.has_fderiv_at Us))))
+              (subst Injective
+                (sym (
+                  ContinuousLinearMap.coe-comp (Submodule.subtype_l K) (
+                    ContinuousLinearEquiv.to_continuous_linear_map
+                      (LinearIsometryEquiv.to_continuous_linear_equiv Us))))
+                (comp
+                  (subst Injective (sym (Submodule.coe-subtype_l K ∙ Submodule.coe-subtype K))
+                    Subtype.val-Injective)
+                  (subst Injective
+                    (sym (ContinuousLinearEquiv.coe-coe
+                        (LinearIsometryEquiv.to_continuous_linear_equiv Us)))
+                    (ContinuousLinearEquiv.injective
+                      (LinearIsometryEquiv.to_continuous_linear_equiv Us))))) in
+          unfold ContinuousLinearMap.cast_source_tangent in h
+    where
+      w : ↥ sphere (𝟘 {α = E}) 𝟙
+      w = - v
+
+      u : E
+      u = w.0
+
+      K : Submodule ℝ E
+      K = (ℝ ∙ₛ u) ᗮ
+
+      Us : EuclideanSpace ℝ (Fin n) ≃ₗᵢ⟨ ℝ ⟩ ↥ K
+      Us =
+          LinearIsometryEquiv.symm
+            (OrthonormalBasis.from_orthogonal_span_singleton n (ne-zero_of_mem-unit-sphere w)).repr
+
+      F : EuclideanSpace ℝ (Fin n) → E
+      F = (stereo_inv_fun_aux u ∘ λ (a : ↥ K). a.0) ∘ ⟦ Us ⟧
+
+      W : EuclideanSpace ℝ (Fin n) → E
+      W =
+          let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+          written_in_ext_chart_at (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) (𝓘 ℝ E) v
+            λ (a : ↥ sphere (𝟘 {α = E}) 𝟙). a.0
+
+      X : PartialEquiv (↥ sphere (𝟘 {α = E}) 𝟙) (EuclideanSpace ℝ (Fin n))
+      X =
+          let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+          ext_chart_at (𝓘 ℝ (EuclideanSpace ℝ (Fin n))) v
+
+      he2 : X ≡ (stereographic' n w).to_partial_equiv
+      he2 =
+          unfold ModelWithCorners.of_target_univ OpenPartialHomeomorph.extend ext_chart_at
+            model_with_corners_self in
+          PartialEquiv.trans_refl (stereographic' n w).to_partial_equiv
+
+      hs : (y : E)
+          → stereo_inv_fun_aux u y
+            ≡ (‖ y ‖ ^ₙ 2 + # 4) ⁻¹ • # 4 •ℝ y + (‖ y ‖ ^ₙ 2 + # 4) ⁻¹ • (‖ y ‖ ^ₙ 2 - # 4) • u
+      hs y = unfold stereo_inv_fun_aux in smul-add {M = ℝ} _ _ _
+
+      hx1 : (x : EuclideanSpace ℝ (Fin n)) → W x ≡ ((PartialEquiv.symm X).to_fun x).0
+      hx1 x = unfold written_in_ext_chart_at in ext_chart_model-space_apply ℝ
+
+      hw : W ≡ F
+      hw = fun_ext λ x.
+          hx1 x
+          ∙ ap (λ e. ((PartialEquiv.symm e).to_fun x).0) he2
+          ∙ ap (λ (f : EuclideanSpace ℝ (Fin n) → ↥ sphere (𝟘 {α = E}) 𝟙). (f x).0)
+              (OpenPartialHomeomorph.coe-to_partial_equiv_symm (stereographic' n w))
+          ∙ stereographic'_symm_apply w x
+          ∙ sym (hs _)
+
+pub finrank-Real-Complex-Fact' : Fact (finrank ℝ ℂ ≡ᵖ 1 + 1)
+finrank-Real-Complex-Fact' = Complex.finrank-Real-Complex-Fact
+
+pub mod EuclideanSpace where
+  pub charted_space_sphere-chart_mem-atlas {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {n : ℕ}
+      ⦃hEn : Fact (finrank ℝ E ≡ᵖ n + 1)⦄ (v : ↥ (sphere (𝟘 {α = E}) 𝟙))
+      → El (∃ᵖ λ (v' : ↥ (sphere (𝟘 {α = E}) 𝟙)). stereographic' n (- v) ≡ᵖ stereographic' n v')
+  charted_space_sphere-chart_mem-atlas v = in_ex (- v) in_refl
+
+  pub charted_space_real_fin-circle_mem_sphere : (v : Circle) → (⇓ v).0 ∈ sphere 𝟘ℂ 𝟙
+  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
+  charted_space_real_fin-circle_mem_sphere v = (⇓ v).1
+
+  unfoldable abbrev pub charted_space_real_fin-cast :
+      (x : OpenPartialHomeomorph Circle (EuclideanSpace ℝ (Fin 1)))
+      → OpenPartialHomeomorph (↥ (sphere 𝟘ℂ 𝟙)) (EuclideanSpace ℝ (Fin 1))
+  unfolding Circle Set SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
+  charted_space_real_fin-cast x = x
+
+  unfoldable abbrev pub charted_space_real_fin-cast_to_circle :
+      (x : OpenPartialHomeomorph (↥ (sphere 𝟘ℂ 𝟙)) (EuclideanSpace ℝ (Fin 1)))
+      → OpenPartialHomeomorph Circle (EuclideanSpace ℝ (Fin 1))
+  unfolding Circle Set SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
+  charted_space_real_fin-cast_to_circle x = x
+
+  -- The unit circle in `ℂ` is a charted space modeled on `EuclideanSpace ℝ (Fin 1)`.  This
+  -- follows by definition from the corresponding result for `sphere`.
+  instance abbrev pub charted_space_real_fin : ChartedSpace (EuclideanSpace ℝ (Fin 1)) Circle
+  charted_space_real_fin = record {
+    atlas = ⇑ λ a.
+        ⇓
+          (set_of λ (f : OpenPartialHomeomorph (↥ sphere 𝟘ℂ 𝟙) (EuclideanSpace ℝ (Fin 1))).
+            ∃ᵖ λ (v : ↥ sphere 𝟘ℂ 𝟙). f ≡ᵖ stereographic' 1 ⦃hEn = finrank-Real-Complex-Fact'⦄ v)
+          (charted_space_real_fin-cast a);
+    chart_at = λ v. charted_space_real_fin-cast_to_circle (
+        stereographic' 1 ⦃hEn = finrank-Real-Complex-Fact'⦄
+          (- ((⇓ v).0, charted_space_real_fin-circle_mem_sphere v)));
+    mem_chart_source' =
+        unfold Circle Set SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
+        λ v.
+          simp (stereographic'-source, Set.mem-compl_iff, Set.mem-singleton_iff)
+            (ne-neg_of_mem-unit-sphere ℝ v);
+    chart_mem_atlas' =
+        unfold Circle Circle.unwrap charted_space_real_fin-cast
+          charted_space_real_fin-cast_to_circle Set.Unwrapᵖ Set.wrap SetLike.coe
+          Submonoid.unit_sphere ◌∈ᵖ◌ in
+        charted_space_sphere-chart_mem-atlas ⦃hEn = finrank-Real-Complex-Fact'⦄;
+  }
+
+pub from EuclideanSpace use charted_space_real_fin as EuclideanSpace-charted_space_real_fin
+
+pub mod Circle where
+  instance pub is_manifold : IsManifold (𝓡 1) ⊤ Circle
+  unfolding Circle EuclideanSpace.charted_space_real_fin-cast_to_circle Set Submonoid.unit_sphere
+      ◌∈ᵖ◌
+  is_manifold = EuclideanSpace.is_manifold_sphere ⦃hEn = finrank-Real-Complex-Fact'⦄
+
+  -- The unit circle in `ℂ` is an analytic Lie group.
+  instance pub lie_group : LieGroup (𝓡 1) ⊤ Circle
+  lie_group =
+      LieGroup.mk
+        ⦃to_cont_mdiff_mul = ContMDiffMul.mk ⦃mulG = _⦄
+          unfold Circle EuclideanSpace.charted_space_real_fin-cast_to_circle Set Set.cod_restrict
+              SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
+            ContMDiff.cod_restrict-sphere
+              ⦃tM = Prod.topological_space ⦃t₁ = topological_space⦄ ⦃t₂ = topological_space⦄⦄
+              ⦃chaHM = cs⦄
+              ⦃manI = IsManifold.prod Circle ⦃tM = topological_space⦄ ⦃manI = is_manifold⦄ Circle
+                ⦃tM' = topological_space⦄ ⦃manI' = is_manifold⦄⦄
+              ⦃hEn = finrank-Real-Complex-Fact'⦄ hf λ p. comm_group-mul-mem-sphere p.0 p.1⦄
+        unfold Circle EuclideanSpace.charted_space_real_fin-cast_to_circle Set Set.cod_restrict
+            SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
+          ContMDiff.cod_restrict-sphere ⦃tM = topological_space⦄ ⦃manI = is_manifold⦄
+            ⦃hEn = finrank-Real-Complex-Fact'⦄ hinv comm_group-inv-mem
+    where
+      cs :
+          let instance t = topological_space in
+          ChartedSpace
+            (ModelProd (EuclideanSpace ℝ (Fin 1)) (EuclideanSpace ℝ (Fin 1)))
+            (Circle × Circle)
+      cs = prod_charted_space (EuclideanSpace ℝ (Fin 1)) Circle (EuclideanSpace ℝ (Fin 1)) Circle
+
+      h₃ : ContDiff ℝ ⊤ λ (z : ℂ × ℂ). z.0 * z.1
+      h₃ = cont_diff-mul ⦃alg𝕜𝔸 = NormedAlgebra.complex_to_real ⦃algA = NormedAlgebra.id ℂ⦄⦄
+
+      h₂ :
+          ContMDiff
+            (ModelWithCorners.prod (𝓘 ℝ ℂ) (𝓘 ℝ ℂ))
+            ⦃chaHM = prod_charted_space ℂ ℂ ℂ ℂ⦄
+            (𝓘 ℝ ℂ)
+            ⊤
+            λ (z : ℂ × ℂ). z.0 * z.1
+      h₂ =
+          subst
+            (λ c.
+              ContMDiff (ModelWithCorners.prod (𝓘 ℝ ℂ) (𝓘 ℝ ℂ)) ⦃chaHM = c⦄ (𝓘 ℝ ℂ) ⊤
+                λ (z : ℂ × ℂ). z.0 * z.1)
+            (sym charted_space_self-prod)
+            (subst
+              (λ I.
+                ContMDiff I ⦃chaHM = charted_space_self (ℂ × ℂ)⦄ (𝓘 ℝ ℂ) ⊤ λ (z : ℂ × ℂ). z.0 * z.1)
+              model_with_corners_self-prod (ContDiff.cont_mdiff h₃))
+
+      hc :
+          let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+          ContMDiff (𝓘 ℝ (EuclideanSpace ℝ (Fin 1))) (𝓘 ℝ ℂ) ⊤ λ (z : Circle). (unwrap z).0
+      hc =
+          unfold Circle EuclideanSpace.charted_space_real_fin-cast_to_circle Set SetLike.coe
+            Submonoid.unit_sphere ◌∈ᵖ◌ in
+          ContMDiff.coe-sphere ⦃hEn = finrank-Real-Complex-Fact'⦄
+
+      h₁ :
+          let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+          let instance t = topological_space in
+          ContMDiff
+            (ModelWithCorners.prod
+              (𝓘 ℝ (EuclideanSpace ℝ (Fin 1)))
+              (𝓘 ℝ (EuclideanSpace ℝ (Fin 1))))
+            (ModelWithCorners.prod (𝓘 ℝ ℂ) (𝓘 ℝ ℂ))
+            ⦃chaH'M' = prod_charted_space ℂ ℂ ℂ ℂ⦄
+            ⊤
+            λ (p : Circle × Circle). ((unwrap p.0).0, (unwrap p.1).0)
+      h₁ = ContMDiff.prod_map hc hc
+
+      hf :
+          let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+          let instance t = topological_space in
+          ContMDiff
+            (ModelWithCorners.prod
+              (𝓘 ℝ (EuclideanSpace ℝ (Fin 1)))
+              (𝓘 ℝ (EuclideanSpace ℝ (Fin 1))))
+            (𝓘 ℝ ℂ)
+            ⊤
+            λ (p : Circle × Circle). (unwrap p.0).0 * (unwrap p.1).0
+      hf = ContMDiff.comp ⦃chaH'M' = prod_charted_space ℂ ℂ ℂ ℂ⦄ h₂ h₁
+
+      hinv :
+          let instance i = RcLike.to_inner_product_space_real {𝕜 = ℝ} in
+          ContMDiff (𝓘 ℝ (EuclideanSpace ℝ (Fin 1))) (𝓘 ℝ ℂ) ⊤ λ (z : Circle). (unwrap z).0 ⁻¹
+      hinv =
+          subst (ContMDiff (𝓘 ℝ (EuclideanSpace ℝ (Fin 1))) (𝓘 ℝ ℂ) ⊤)
+            (fun_ext λ z. Complex.conj_cle_apply (unwrap z).0 ∙ sym (coe-inv-eq-conj z) ∙ coe-inv z)
+            (ContMDiff.comp (ContDiff.cont_mdiff (ContinuousLinearEquiv.cont_diff Complex.conj_cle))
+              hc)
+
+pub from Circle use is_manifold as Circle-is_manifold, lie_group as Circle-lie_group
+
+pub mod ContMDiff where
+  -- The map `λ t. exp (t * I)` from `ℝ` to the unit circle in `ℂ` is analytic.
+  pub circle_exp : {m : WithTop ℕ∞} → ContMDiff (𝓘 ℝ ℝ) (𝓡 1) m ⟦ Circle.exp ⟧
+  unfolding Circle.exp Complex.mul DFunLike.coe Set.cod_restrict SetLike.coe Submonoid.unit_sphere
+      ◌∈ᵖ◌
+  circle_exp =
+      cod_restrict-sphere ⦃hEn = finrank-Real-Complex-Fact'⦄
+        (ContDiff.cont_mdiff (
+          ContDiff.comp (Complex.ContDiff-exp ⦃alg𝕜 = Complex.normed_algebra⦄)
+            (ContDiff.smul ContDiff.id ContDiff.const)))
+        λ x. mem-sphere-zero_iff_norm.1 (rw Complex.exp-mul-I (Complex.norm-cos-add-sin-mul-I x))
 
 -- ── rulesets
-pub ruleset simps = (interior-half_space, closure-half_space, frontier-half_space,
-    model_with_corners_euclidean_quadrant_apply, model_with_corners_euclidean_half_space_apply,
-    closure_open_half_space)
+pub ruleset simps = (stereographic-source, stereographic'-source, stereographic'-target,
+    stereographic_apply_neg, stereographic-neg_apply, stereographic-target,
+    range-stereographic_symm, stereo_inv_fun_aux_apply, stereo_inv_fun_apply, stereo_to_fun_apply)

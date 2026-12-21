@@ -2,62 +2,35 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Pool {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Carry
-pub from Rattle.simplify.crate.invariants.Pool.Carry {𝓁} use
-    pool-carry-agrees, pool-carry-hands_on, pool-carry-impl-Tables-root
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Carry {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid.specs.Grown use Sized
+from Rattle.mid.specs.Edges use edge_at
+from Rattle.mid.specs.Grown use block_row
+from Rattle.mid.specs.TheConstants use BLOCKS
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Pooling use Filled, Grows, Open, Partly
-from std.Bool use false
-from std.Path use ◌≡◌
+from Prim.Native.Nat use ◌*◌
+from Rattle.simplify.specs.Pooling use HandsOn, named
+from Rattle.simplify_theory.specs.Pooled use Serves
 
-abbrev pub pool-add_registers : goal.pool-add_registers-given {0}
-pool-add_registers = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at.
-          Sized now.out.old × (now.out.old.full ≡ false → Grows now.args.out.old now.out.old);
+abbrev pub pool-carry-agrees : goal.pool-carry-agrees-given {0}
+pool-carry-agrees = record {
+  loop-block = λ now.
+      loops.Ranged now.block-initial (λ at. now.block-initial ≤ now.block-end → at ≤ now.block-end)
+        now.block
+        λ block-at. (b : ℕ) → b < block-at → HandsOn now.f.now now.enters.now now.leaves.now b;
 }
 
-abbrev pub pool-block : goal.pool-block-given {0}
-pool-block = record {
-  loop-nth = λ now.
-      loops.Ranged now.nth-initial (λ at. now.nth-initial ≤ now.nth-end → at ≤ now.nth-end) now.nth
-        λ nth-at.
-          (nth-at ≤ now.insts.len)
-          × Sized now.out.old
-          × Open now.f.now now.out.old
-          × (now.out.old.full ≡ false
-              → Partly now.numbers.now now.f.now now.out-initial.old now.out.old now.insts nth-at
-                  now.first now.held);
-}
-
-abbrev pub pool-find_one : goal.pool-find_one-given {0}
-pool-find_one = record {
+abbrev pub pool-carry-hands_on : goal.pool-carry-hands_on-given {0}
+pool-carry-hands_on = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
+        λ k-at.
+          (j : ℕ)
+          → j < k-at
+          → Serves now.last
+              (named now.enters.now (edge_at now.f.now (block_row now.f.now now.block).term j));
 }
 
-abbrev pub pool-find_two : goal.pool-find_two-given {0}
-pool-find_two = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-}
-
-abbrev pub pool-write_by : goal.pool-write_by-given {0}
-pool-write_by = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at.
-          (b-at ≤ now.f.now.nblocks)
-          × Sized now.out.old
-          × Open now.f.now now.out.old
-          × (now.out.old.full ≡ false
-              → Filled now.numbers.now now.f.now now.enters.now now.leaves.now now.out-initial.old
-                  now.out.old b-at);
-}
+abbrev pub pool-carry-impl-Tables-root : goal.pool-carry-impl-Tables-root-given {0}
+pool-carry-impl-Tables-root = record { loop-step = λ now. now.at < 2 * BLOCKS }

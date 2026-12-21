@@ -1,1110 +1,574 @@
 -- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Johannes Hölzl, Yaël Dillies, David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Disjointness and complements
+-- # Making a sequence disjoint
 --
--- This file defines `Disjoint`, `Codisjoint`, and the `IsCompl` predicate.
+-- This file defines the way to make a sequence of sets - or, more generally, a map from a partially
+-- ordered type `ι` into a (generalized) Boolean algebra `α` - into a *pairwise disjoint* sequence
+-- with the same partial sups.
+--
+-- For a sequence `f : ℕ → α`, this new sequence will be `f 0`, `f 1 ∖ f 0`, `f 2 ∖ (f 0 ⊔ f 1)`, ….
+-- It is actually unique, as `disjointed_unique` shows.
 --
 -- ## Main declarations
 --
--- * `Disjoint x y`: two elements of a lattice are disjoint if their inf is the bottom element.
--- * `Codisjoint x y`: two elements of a lattice are codisjoint if their join is the top element.
--- * `IsCompl x y`: In a bounded lattice, predicate for "`x` is a complement of `y`". Note that in a
---   non-distributive lattice, an element can have several complements.
--- * `ComplementedLattice α`: Class stating that any element of a lattice has a complement.
+-- * `disjointed f`: The map sending `i` to `f i ∖ Finset.sup (Finset.Iio i) f`. We require the
+--   index type to be a `LocallyFiniteOrderBot` to ensure that the supremum is well defined.
+-- * `partial_sups-disjointed`: `disjointed f` has the same partial sups as `f`.
+-- * `Disjoint.disjointed`: The elements of `disjointed f` are pairwise disjoint.
+-- * `disjointed_unique`: `disjointed f` is the only pairwise disjoint sequence having the same
+--   partial sups as `f`.
+-- * `Fintype.sup-disjointed` (for finite `ι`) or `i_sup-disjointed` (for complete `α`):
+--   `disjointed f` has the same supremum as `f`. Limiting case of `partial_sups-disjointed`.
+-- * `Fintype.exists_disjointed-le`: for any finite family `f : ι → α`, there exists a pairwise
+--   disjoint family `g : ι → α` which is bounded above by `f` and has the same supremum. This is
+--   an analog of `disjointed` for arbitrary finite index types (but without any uniqueness).
+--
+-- We also provide set notation variants of some lemmas.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Core use Subsingleton
-use mathlib.Core.Core.Std
-from mathlib.Core.Data.Function use Injective
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le, Subtype-has_lt
-from mathlib.Core.Prelude use Inhabited, ⟮◌∶◌，◌⟯
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_lt as Nat-has_lt
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Core.Core use or_comm
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Prelude use Decidable, DecidableEq, Fin-decidable_eq, id, ◌⊆◌
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use
+    Finset, Finset-coded, Finset-partial_order, Finset-set_like, Finset-set_like-coe
+from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
+from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
+from mathlib.Data.Finset.SDiff use Finset-generalized_boolean_algebra
+from mathlib.Data.Fintype.Basic use Fin-fintype
+from mathlib.Data.Fintype.Defs use Fintype
+from mathlib.Data.Nat.Basic use Nat-partial_order, Nat-preorder
+from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
+from mathlib.Data.Set.Defs use
+    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff, set_of, ｛◌｝ˢ
+from mathlib.Data.Set.Operations use Set-has_compl, ◌⁻¹'◌
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
 from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Basic use Prod-partial_order, Subtype-partial_order
-from mathlib.Order.BoundedOrder.Basic use
-    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
-    OrderDual-bounded_order, OrderDual-order_bot, OrderDual-order_top, OrderTop, OrderTop-to_top,
-    Prod-bounded_order, Prod-order_bot, Prod-order_top, bot-le, bot_unique, eq-bot_iff, eq-top_iff,
-    le-bot_iff, le-top, top-le_iff, top_unique
-from mathlib.Order.BoundedOrder.Lattice use
-    bot-inf-eq, bot-sup-eq, inf-bot-eq, inf-eq-top_iff, inf-top-eq, sup-bot-eq, sup-eq-bot_iff,
-    sup-top-eq, top-inf-eq, top-sup-eq
+from mathlib.Logic.Function.Defs use ◌on◌
+from mathlib.Logic.Pairwise use Pairwise
+use mathlib.Order as Up
+from mathlib.Order.BooleanAlgebra.Basic use
+    BooleanAlgebra-to_generalized_boolean_algebra,
+    GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra,
+    GeneralizedBooleanAlgebra-to_order_bot, sdiff-eq, sdiff-eq_left
+from mathlib.Order.BooleanAlgebra.Defs use
+    BooleanAlgebra-to_compl, GeneralizedBooleanAlgebra,
+    GeneralizedBooleanAlgebra-to_distrib_lattice, GeneralizedBooleanAlgebra-to_sdiff
+from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
+from mathlib.Order.BoundedOrder.Basic use OrderBot, OrderBot-to_bot
+use mathlib.Order.BoundedOrder.Basic.IsMin
+from mathlib.Order.CompleteBooleanAlgebra use
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra, CompleteBooleanAlgebra,
+    CompleteBooleanAlgebra-to_boolean_algebra, CompleteBooleanAlgebra-to_complete_lattice,
+    compl-i_sup
+from mathlib.Order.CompleteLattice.Defs use
+    CompleteLattice-to_complete_semilattice_sup, CompleteSemilatticeSup-to_sup_set
+from mathlib.Order.ConditionallyCompleteLattice.Basic use
+    CompleteLattice-to_conditionally_complete_lattice
+from mathlib.Order.ConditionallyCompleteLattice.Defs use
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order
+from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrderInf-to_inf_set
 from mathlib.Order.Defs.Lattice use
-    DistribLattice, Lattice, SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order,
-    SemilatticeSup, inf-eq_right, inf-le-inf, inf-le_left, inf-le_of_left_le, inf-le_of_right_le,
-    inf-le_right, inf-sup_left, inf-sup_right, inf_assoc, inf_comm, inf_left_comm, inf_right_comm,
-    le-inf, le-sup_left, le-sup_of_le_left, le-sup_of_le_right, le-sup_right, le_of_inf-le-sup-le,
-    sup-eq_right, sup-inf_left, sup-inf_right, sup-le, sup-le-sup, sup_assoc, sup_comm,
-    sup_left_comm, sup_right_comm
+    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, sup-eq_right, sup_comm
+from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_decidable_eq
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, ge_of_eq, ge_trans, le_antisymm, le_of_eq, le_refl, le_rfl, le_trans,
-    lt_of_le_of_ne, lt_of_le_of_ne'
-from mathlib.Order.Lattice use OrderDual-lattice
-use mathlib.Order.Lattice.Injective
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.OrderDual use OrderDual, OrderDual-coded, OrderDual-partial_order, ◌ᵒᵈ
+    PartialOrder, Preorder, le_iff_lt-or-eq, le_rfl, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_lt
+from mathlib.Order.Defs.Prop use Pi-has_le
+use mathlib.Order.Defs.Prop.Pi
+from mathlib.Order.Disjoint use Disjoint, Disjointᵖ
+from mathlib.Order.Fin.Basic use Fin-linear_order
+from mathlib.Order.Heyting.Basic use
+    GeneralizedCoheytingAlgebra-to_lattice, GeneralizedCoheytingAlgebra-to_sdiff, sdiff-bot,
+    sdiff-le, sdiff-sdiff, sdiff-sup-sdiff_cancel, sdiff-sup_cancel, sdiff-sup_self, sdiff_self,
+    sup-sdiff_left_self
+from mathlib.Order.Hom.Basic use OrderHom-fun_like-coe
+use mathlib.Order.Hom.Basic.OrderHom
+from mathlib.Order.Interval.Finset.Defs use
+    LocallyFiniteOrder, LocallyFiniteOrder-to_locally_finite_order_bot, LocallyFiniteOrderBot
+from mathlib.Order.Interval.Finset.Fin use Fin-locally_finite_order_bot
+from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
+from mathlib.Order.Max use IsMax, IsMin
+from mathlib.Order.Monotone.Defs use Monotone
+from mathlib.Order.Nat use Nat-order_bot
+from mathlib.Order.Notation use ⊥ₒ, ◌ᶜ
+from mathlib.Order.PartialSups use
+    i_sup-eq-i_sup_of_partial_sups-eq-partial_sups, partial_sups, partial_sups-eq-bi_sup,
+    partial_sups_apply
+from mathlib.Order.SetNotation use i_inf, i_sup, ⋃∈, ⋂◌, ⋃◌, ⨅◌, ⨆◌
+from mathlib.Order.SuccPred.Basic use SuccOrder
+use mathlib.Order.SuccPred.Basic.Order
+from mathlib.Order.SuccPred.LinearLocallyFinite use LinearLocallyFiniteOrder-is_succ_archimedean
+use mathlib.Order.SuccPred.LinearLocallyFinite.LinearLocallyFiniteOrder
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Enc, Max, Mere, Min, Subtype, by_em, by_prf, code_of, dec, enc, encoded,
-    in_all, in_eq, in_ex, le_of_le_of_eq, mere, obtain, or_elim, or_inl, or_inr, recode, refl,
-    subst, sym, Π_reads, Ω, ∃, ∃ᵖ, ∥∥₁_map, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌,
-    ◌⬝◌, ⟪◌⟫
-from mathlib.Tactic.ToDual use le_of_le_of_eq''
-from std.Logic use ◌≢◌
+    Coded, El, Fin, Mere, ap, ap₂, by_em, fun_ext, in_all, in_exists, obtain, propext, refl, suc,
+    sym, zero, Ω, ℕ, ∀ᵖ, ∃, ∅, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌,
+    ◌⊔◌, ◌⬝◌, ⟦◌⟧
+from std.Equiv use ◌≃◌
 use std.Logic.Iff
-mod OrderDual where
-  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use bounded_order
-  pub from mathlib.Order.Lattice.OrderDual use lattice
-  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, to_dual·
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
-pub mod Prod where
-  pub from mathlib.Order.Basic.Prod use le_def
-pub mod Subsingleton where
-  pub from mathlib.Core.Core.Subsingleton use «elim»
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective, coe_inj
-  pub from mathlib.Order.Basic.Subtype use coe-le-coe, coe-lt-coe
-  pub from mathlib.Order.BoundedOrder.Basic.Subtype use bounded_order, mk-bot, order_bot, order_top
-  pub from mathlib.Order.Lattice.Subtype use semilattice_inf, semilattice_sup
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-mod _ {ℓ} {α : Type ℓ} ⦃oα : PartialOrder α⦄ where
-  unfoldable pub Disjointᵖ : ⦃oα' : OrderBot α⦄ → α → (b : α) → Ω
-  Disjointᵖ a b = code_of ((x : α) → x ≤ a → x ≤ b → x ≤ ⊥ₒ)
-
-  -- Two elements of a lattice are disjoint if their inf is the bottom element.
-  --   (This generalizes disjoint sets, viewed as members of the subset lattice.)
-  --
-  -- Note that we define this without reference to `⊓`, as this allows us to talk about orders where
-  -- the infimum is not unique, or where implementing an infimum operation would require additional
-  -- `Decidable` arguments.
-  abbrev pub Disjoint : ⦃oα' : OrderBot α⦄ → α → (b : α) → Type 0
-  Disjoint a b = El (Disjointᵖ a b)
-
-  unfoldable pub Codisjointᵖ : ⦃oα' : OrderTop α⦄ → α → (b : α) → Ω
-  Codisjointᵖ a b = code_of ((x : α) → a ≤ x → b ≤ x → ⊤ ≤ x)
-
-  -- Two elements of a lattice are codisjoint if their sup is the top element.
-  --
-  -- Note that we define this without reference to `⊔`, as this allows us to talk about orders where
-  -- the supremum is not unique, or where implementing a supremum operation would require additional
-  -- `Decidable` arguments.
-  abbrev pub Codisjoint : ⦃oα' : OrderTop α⦄ → α → (b : α) → Type 0
-  Codisjoint a b = El (Codisjointᵖ a b)
-
-pub mod Codisjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ where
-    pub fold : {a b : α} (h : (x : α) → a ≤ x → b ≤ x → ⊤ ≤ x) → Codisjoint a b
-    unfolding Codisjointᵖ
-    fold h = enc h
-
-    pub of_Subsingleton : ⦃ssα : Subsingleton α⦄ {a b : α} → Codisjoint a b
-    of_Subsingleton = fold λ x _ _. ge_of_eq (Subsingleton.elim x ⊤)
-
-    pub comm : {a b : α} → Codisjoint a b ↔ Codisjoint b a
-    unfolding Codisjointᵖ
-    comm = (sw, sw)
-      where
-        sw : {x y : α} → Codisjoint x y → Codisjoint y x
-        sw h = fold λ z hy hx. h ⬝ z ⬝ hx ⬝ hy
-
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
+  pub from mathlib.Core.Classical.Classical use prop_decidable
 pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ where
-    pub fold : {a b : α} (h : (x : α) → x ≤ a → x ≤ b → x ≤ ⊥ₒ) → Disjoint a b
-    unfolding Disjointᵖ
-    fold h = enc h
-
-    pub of_Subsingleton : ⦃ssα : Subsingleton α⦄ {a b : α} → Disjoint a b
-    unfolding Disjointᵖ
-    of_Subsingleton = in_all λ x. in_all λ h1. in_all λ h2. le_of_eq (Subsingleton.elim x ⊥ₒ)
-
-    pub comm : {a b : α} → Disjoint a b ↔ Disjoint b a
-    unfolding Disjointᵖ
-    comm = (sw, sw)
-      where
-        sw : {x y : α} → Disjoint x y → Disjoint y x
-        sw h = fold λ z hy hx. h ⬝ z ⬝ hx ⬝ hy
-
-    pub symm : {a b : α} → Disjoint a b → Disjoint b a
-    symm h = grind comm
-
-pub mod Codisjoint where
-  pub symm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b : α}
-      → Codisjoint a b
-      → Codisjoint b a
-  symm h = grind comm
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ where
-  instance pub symm_codisjoint : ⦃oα' : OrderTop α⦄ → Std.Symm (Codisjointᵖ {α = α})
-  symm_codisjoint = Std.Symm.mk λ a b. Codisjoint.symm
-
-  instance pub symm_disjoint : ⦃oα' : OrderBot α⦄ → Std.Symm (Disjointᵖ {α = α})
-  symm_disjoint = Std.Symm.mk λ a b. Disjoint.symm
-
-pub mod Disjoint where
-  pub bot_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a : α} → Disjoint ⊥ₒ a
-  unfolding Disjointᵖ
-  bot_left = in_all λ x. in_all λ h1. in_all λ h2. h1
-
-pub mod Codisjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a : α} where
-    pub top_left : Codisjoint ⊤ a
-    top_left = fold λ x h1 h2. h1
-
-    pub top_right : Codisjoint a ⊤
-    unfolding Codisjointᵖ
-    top_right = in_all λ x. in_all λ h1. in_all λ h2. h2
-
-pub mod Disjoint where
-  pub bot_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a : α} → Disjoint a ⊥ₒ
-  unfolding Disjointᵖ
-  bot_right = in_all λ x. in_all λ h1. in_all λ h2. h2
-
-pub mod Codisjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ where
-    pub «unfold» : {a b : α} (h : Codisjoint a b) (x : α) → a ≤ x → b ≤ x → ⊤ ≤ x
-    unfolding Codisjointᵖ
-    «unfold» h = dec h
-
-    pub mono : {a b c d : α} (h₁ : b ≤ a) (h₂ : d ≤ c) → Codisjoint b d → Codisjoint a c
-    mono h₁ h₂ h = fold λ x ha hc. «unfold» h x (ge_trans ha h₁) (ge_trans hc h₂)
-
-pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ where
-    pub «unfold» : {a b : α} (h : Disjoint a b) (x : α) → x ≤ a → x ≤ b → x ≤ ⊥ₒ
-    unfolding Disjointᵖ
-    «unfold» h = dec h
-
-    pub mono : {a b c d : α} (h₁ : a ≤ b) (h₂ : c ≤ d) → Disjoint b d → Disjoint a c
-    unfolding Disjointᵖ
-    mono h₁ h₂ h =
-        in_all λ x. in_all λ ha. in_all λ hc. «unfold» h x (le_trans ha h₁) (le_trans hc h₂)
-
-pub mod Codisjoint where
-  pub mono_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b c : α} (h : b ≤ a)
-      → Codisjoint b c
-      → Codisjoint a c
-  mono_left h h' = search (mono, le_rfl)
-
-pub mod Disjoint where
-  pub mono_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b c : α} (h : a ≤ b)
-      → Disjoint b c
-      → Disjoint a c
-  mono_left h h' = search (mono, le_rfl)
-
-pub mod Codisjoint where
-  pub mono_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b c : α} (h : c ≤ b)
-      → Codisjoint a c
-      → Codisjoint a b
-  mono_right h h' = search (mono, le_rfl)
-
-pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b : α} where
-    pub mono_right : {c : α} (h : b ≤ c) → Disjoint a c → Disjoint a b
-    mono_right h h' = search (mono, le_rfl)
-
-    pub out : (h : Disjoint a b) (x : α) → x ≤ a → x ≤ b → x ≡ ⊥ₒ
-    out h x h₁ h₂ = le-bot_iff.0 («unfold» h x h₁ h₂)
-
-pub mod Codisjoint where
-  pub out {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b : α}
-      (h : Codisjoint a b) (x : α)
-      → a ≤ x
-      → b ≤ x
-      → x ≡ ⊤
-  out h x h₁ h₂ = top-le_iff.0 («unfold» h x h₁ h₂)
-
-pub mod Disjoint where
-  pub self {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a : α}
-      → Disjoint a a ↔ a ≡ ⊥ₒ
-  self {a} =
-      (λ hd. bot_unique («unfold» hd a le_rfl le_rfl), λ e. fold λ x ha hc. le_of_le_of_eq ha e)
-
-pub mod Codisjoint where
-  pub self {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a : α}
-      → Codisjoint a a ↔ a ≡ ⊤
-  self {a} =
-      (λ hd. top_unique («unfold» hd a le_rfl le_rfl), λ e. fold λ x ha _. le_of_le_of_eq'' ha e)
-
-pub mod Disjoint where
-  pub eq-bot_of_self {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a : α}
-      → Disjoint a a
-      → a ≡ ⊥ₒ
-  eq-bot_of_self h = grind self
-
-pub mod Codisjoint where
-  pub eq-top_of_self {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a : α}
-      → Codisjoint a a
-      → a ≡ ⊤
-  eq-top_of_self h = grind self
-
-pub mod Disjoint where
-  pub ne {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b : α} (ha : a ≢ ⊥ₒ)
-      (hab : Disjoint a b)
-      → a ≢ b
-  ne ha hab = grind self
-
-pub mod Codisjoint where
-  pub ne {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b : α} (ha : a ≢ ⊤)
-      (hab : Codisjoint a b)
-      → a ≢ b
-  ne ha hab = grind self
-
-pub mod Disjoint where
-  pub eq-bot_of_le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b : α}
-      (hab : Disjoint a b) (h : a ≤ b)
-      → a ≡ ⊥ₒ
-  eq-bot_of_le {a} hab h = eq-bot_iff.1 («unfold» hab a le_rfl h)
-
-pub mod Codisjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ where
-    pub eq-top_of_le : {a b : α} (hab : Codisjoint a b) (h : b ≤ a) → a ≡ ⊤
-    eq-top_of_le {a} hab h = eq-top_iff.1 («unfold» hab a le_rfl h)
-
-    pub eq-top_of_ge : {a b : α} (hab : Codisjoint a b) → a ≤ b → b ≡ ⊤
-    eq-top_of_ge hab h = search (symm, eq-top_of_le)
-
-pub mod Disjoint where
-  pub eq-bot_of_ge {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b : α}
-      (hab : Disjoint a b)
-      → b ≤ a
-      → b ≡ ⊥ₒ
-  eq-bot_of_ge hab h = search (eq-bot_of_le, symm)
-
-pub mod Codisjoint where
-  pub eq_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b : α}
-      (hab : Codisjoint a b)
-      → a ≡ b ↔ a ≡ ⊤ × b ≡ ⊤
-  eq_iff hab = (λ e. let hb = self.0 (rw e at hab) in (e ∙ hb, hb), λ (p, q). p ∙ sym q)
-
-pub mod Disjoint where
-  pub eq_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b : α}
-      (hab : Disjoint a b)
-      → a ≡ b ↔ a ≡ ⊥ₒ × b ≡ ⊥ₒ
-  eq_iff hab = (λ e. let hb = self.0 (rw e at hab) in (e ∙ hb, hb), λ (p, q). p ∙ sym q)
-
-pub mod Codisjoint where
-  pub ne_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b : α}
-      (hab : Codisjoint a b)
-      → a ≢ b ↔ a ≢ ⊤ ∨₁ b ≢ ⊤
-  ne_iff {a} hab = (λ ne. by_em (a ≡ ⊥ₒ ⦃botα = _⦄) (λ p. or_inr λ q. ne (p ∙ sym q)) or_inl,
-      λ o e. or_elim o (λ n. n ((eq_iff hab).0 e).0) λ n. n ((eq_iff hab).0 e).1)
-
-pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b : α} where
-    pub ne_iff : (hab : Disjoint a b) → a ≢ b ↔ a ≢ ⊥ₒ ∨₁ b ≢ ⊥ₒ
-    ne_iff hab = (λ ne. by_em (a ≡ ⊥ₒ) (λ p. or_inr λ q. ne (p ∙ sym q)) or_inl,
-        λ o e. or_elim o (λ n. n ((eq_iff hab).0 e).0) λ n. n ((eq_iff hab).0 e).1)
-
-    pub of_le_iff_left_eq-bot : (h : a ≤ b) → Disjoint a b ↔ a ≡ ⊥ₒ
-    of_le_iff_left_eq-bot h = (λ d. eq-bot_of_le d h, λ e. rw e bot_left)
-
-pub mod Codisjoint where
-  pub bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ {a : α}
-      → Codisjoint a ⊥ₒ ↔ a ≡ ⊤
-  bot {a} =
-      (λ h. top_unique («unfold» h a le_rfl bot-le), λ e. fold λ x ha _. subst (λ y. y ≤ x) e ha)
-
-pub mod Disjoint where
-  pub top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ {a : α}
-      → Disjoint a ⊤ ↔ a ≡ ⊥ₒ
-  unfolding Disjointᵖ
-  top {α} {a} = (λ h. bot_unique («unfold» h a le_rfl le-top),
-      λ e. let f : (x : α) → x ≤ a → x ≤ ⊤ → x ≤ ⊥ₒ = λ x ha _. le_of_le_of_eq ha e in enc f)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ {a : α} where
-  pub bot-Codisjoint : Codisjoint ⊥ₒ a ↔ a ≡ ⊤
-  bot-Codisjoint = (λ h. top_unique (Codisjoint.unfold h a bot-le le_rfl),
-      λ e. Codisjoint.fold λ x _ ha. le_of_le_of_eq'' ha e)
-
-  pub top-Disjoint : Disjoint ⊤ a ↔ a ≡ ⊥ₒ
-  unfolding Disjointᵖ
-  top-Disjoint = (λ h. bot_unique (Disjoint.unfold h a le-top le_rfl),
-      λ e. let f : (x : α) → x ≤ ⊤ → x ≤ a → x ≤ ⊥ₒ = λ x _ ha. le_of_le_of_eq ha e in enc f)
-
-pub mod Codisjoint where
-  pub ne-bot_of_ne-top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ {a b : α}
-      (h : Codisjoint a b) (ha : a ≢ ⊤)
-      → b ≢ ⊥ₒ
-  ne-bot_of_ne-top h ha e = ha (bot.0 (rw e at h))
-
-pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub ne-top_of_ne-bot :
-        ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ {a b : α} (h : Disjoint a b) (ha : a ≢ ⊥ₒ)
-        → b ≢ ⊤
-    ne-top_of_ne-bot h ha e = ha (top.0 (rw e at h))
-
-    pub iff_inf-le : ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b : α} → Disjoint a b ↔ a ⊓ b ≤ ⊥ₒ
-    unfolding Disjointᵖ
-    iff_inf-le {a} {b} = (λ hd. «unfold» hd (a ⊓ b) inf-le_left inf-le_right,
-        λ h.
-          let f : (x : α) → x ≤ a → x ≤ b → x ≤ ⊥ₒ = λ x ha hb. le_trans (le-inf ha hb) h in enc f)
-
-pub mod Codisjoint where
-  pub iff_le-sup {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b : α}
-      → Codisjoint a b ↔ ⊤ ≤ a ⊔ b
-  unfolding Codisjointᵖ
-  iff_le-sup {α} {a} {b} = (λ hd. «unfold» hd (a ⊔ b) le-sup_left le-sup_right,
-      λ h. let f : (x : α) → a ≤ x → b ≤ x → ⊤ ≤ x = λ x ha hb. ge_trans (sup-le ha hb) h in enc f)
-
-pub mod Disjoint where
-  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b : α}
-      → Disjoint a b ↔ a ⊓ b ≡ ⊥ₒ
-  iff = simp (iff_inf-le, le-bot_iff) Iff.rfl
-
-pub mod Codisjoint where
-  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b : α}
-      → Codisjoint a b ↔ a ⊔ b ≡ ⊤
-  iff = simp (iff_le-sup, top-le_iff) Iff.rfl
-
-  pub Subtype_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {pr : α → Ω}
-      (Pinf : (s t : α) → El (pr s) → El (pr t) → El (pr (s ⊔ t))) (htop : El (pr ⊤))
-      {a b : Subtype pr}
-      → Codisjoint ⦃oα' = Subtype.order_top htop⦄ a b ↔ Codisjoint a.0 b.0
-  Subtype_iff Pinf htop =
-      Iff.trans (iff ⦃lα = Subtype.semilattice_sup Pinf⦄ ⦃oα = Subtype.order_top htop⦄)
-        (Iff.trans (Iff.symm Subtype.coe_inj) (Iff.symm iff))
-
-pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ where
-    pub Subtype_iff :
-        {pr : α → Ω} (Pinf : (s t : α) → El (pr s) → El (pr t) → El (pr (s ⊓ t)))
-        (hbot : El (pr ⊥ₒ)) {a b : Subtype pr}
-        → Disjoint ⦃oα' = Subtype.order_bot hbot⦄ a b ↔ Disjoint a.0 b.0
-    Subtype_iff Pinf hbot =
-        Iff.trans (iff ⦃lα = Subtype.semilattice_inf Pinf⦄ ⦃oα = Subtype.order_bot hbot⦄)
-          (Iff.trans (Iff.symm Subtype.coe_inj) (Iff.symm iff))
-
-    pub le-bot : {a b : α} → Disjoint a b → a ⊓ b ≤ ⊥ₒ
-    le-bot h = grind iff_inf-le
-
-pub mod Codisjoint where
-  pub top-le {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b : α}
-      → Codisjoint a b
-      → ⊤ ≤ a ⊔ b
-  top-le h = grind iff_le-sup
-
-pub mod Disjoint where
-  pub eq-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b : α}
-      → Disjoint a b
-      → a ⊓ b ≡ ⊥ₒ
-  eq-bot h = search (le-bot, bot_unique)
-
-pub mod Codisjoint where
-  pub eq-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b : α}
-      → Codisjoint a b
-      → a ⊔ b ≡ ⊤
-  eq-top h = search (top-le, top_unique)
-
-pub mod Disjoint where
-  pub assoc {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b c : α}
-      → Disjoint (a ⊓ b) c ↔ Disjoint a (b ⊓ c)
-  assoc {a} {b} {c} =
-      Iff.trans iff_inf-le (Iff.trans (rw (inf_assoc a b c) Iff.rfl) (Iff.symm iff_inf-le))
-
-pub mod Codisjoint where
-  pub assoc {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b c : α}
-      → Codisjoint (a ⊔ b) c ↔ Codisjoint a (b ⊔ c)
-  assoc {a} {b} {c} =
-      Iff.trans iff_le-sup (Iff.trans (rw (sup_assoc a b c) Iff.rfl) (Iff.symm iff_le-sup))
-
-pub mod Disjoint where
-  pub left_comm {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b c : α}
-      → Disjoint a (b ⊓ c) ↔ Disjoint b (a ⊓ c)
-  left_comm {a} {b} {c} =
-      Iff.trans iff_inf-le (Iff.trans (rw (inf_left_comm a b c) Iff.rfl) (Iff.symm iff_inf-le))
-
-pub mod Codisjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b c : α} where
-    pub left_comm : Codisjoint a (b ⊔ c) ↔ Codisjoint b (a ⊔ c)
-    left_comm =
-        Iff.trans iff_le-sup (Iff.trans (rw (sup_left_comm a b c) Iff.rfl) (Iff.symm iff_le-sup))
-
-    pub right_comm : Codisjoint (a ⊔ b) c ↔ Codisjoint (a ⊔ c) b
-    right_comm =
-        Iff.trans iff_le-sup (Iff.trans (rw (sup_right_comm a b c) Iff.rfl) (Iff.symm iff_le-sup))
-
-pub mod Disjoint where
-  pub right_comm {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b c : α}
-      → Disjoint (a ⊓ b) c ↔ Disjoint (a ⊓ c) b
-  right_comm {a} {b} {c} =
-      Iff.trans iff_inf-le (Iff.trans (rw (inf_right_comm a b c) Iff.rfl) (Iff.symm iff_inf-le))
-
-pub mod Codisjoint where
-  pub sup_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b : α} (c : α)
-      (h : Codisjoint a b)
-      → Codisjoint (a ⊔ c) b
-  sup_left c h = search (mono_left, le-sup_left)
-
-pub mod Disjoint where
-  pub inf_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b : α} (c : α)
-      (h : Disjoint a b)
-      → Disjoint (a ⊓ c) b
-  inf_left c h = search (mono_left, inf-le_left)
-
-pub mod Codisjoint where
-  pub sup_left' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b : α} (c : α)
-      (h : Codisjoint a b)
-      → Codisjoint (c ⊔ a) b
-  sup_left' c h = search (mono_left, le-sup_right)
-
-pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b : α} (c : α)
-      (h : Disjoint a b) where
-    pub inf_left' : Disjoint (c ⊓ a) b
-    inf_left' = search (mono_left, inf-le_right)
-
-    pub inf_right : Disjoint a (b ⊓ c)
-    inf_right = search (mono_right, inf-le_left)
-
-pub mod Codisjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b : α} (c : α)
-      (h : Codisjoint a b) where
-    pub sup_right : Codisjoint a (b ⊔ c)
-    sup_right = search (mono_right, le-sup_left)
-
-    pub sup_right' : Codisjoint a (c ⊔ b)
-    sup_right' = search (mono_right, le-sup_right)
-
-pub mod Disjoint where
-  pub inf_right' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b : α} (c : α)
-      (h : Disjoint a b)
-      → Disjoint a (c ⊓ b)
-  inf_right' c h = search (mono_right, inf-le_right)
-
-pub mod Codisjoint where
-  pub of_Codisjoint-sup_of_le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b c : α}
-      (h : Codisjoint (a ⊔ b) c) (hle : c ≤ a)
-      → Codisjoint a b
-  of_Codisjoint-sup_of_le h hle = grind (iff, eq-top_of_le, le-sup_of_le_left)
-
-pub mod Disjoint where
-  pub of_Disjoint-inf_of_le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b c : α}
-      (h : Disjoint (a ⊓ b) c) (hle : a ≤ c)
-      → Disjoint a b
-  of_Disjoint-inf_of_le h hle = grind (eq-bot_of_le, iff, inf-le_of_left_le)
-
-pub mod Codisjoint where
-  pub of_Codisjoint-sup_of_le' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄ {a b c : α}
-      (h : Codisjoint (a ⊔ b) c) (hle : c ≤ b)
-      → Codisjoint a b
-  of_Codisjoint-sup_of_le' h hle = grind (iff, eq-top_of_le, le-sup_of_le_right)
-
-pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub of_Disjoint-inf_of_le' :
-        ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {a b c : α} (h : Disjoint (a ⊓ b) c) (hle : b ≤ c)
-        → Disjoint a b
-    of_Disjoint-inf_of_le' h hle = grind (eq-bot_of_le, iff, inf-le_of_right_le)
-
-    pub right_lt-sup_of_left_ne-bot :
-        ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderBot α⦄ {a b : α} (h : Disjoint a b) (ha : a ≢ ⊥ₒ)
-        → b < a ⊔ b
-    right_lt-sup_of_left_ne-bot {a} h ha =
-        lt_of_le_of_ne le-sup_right
-          λ eq. ha (le-bot_iff.0 («unfold» h a le_rfl (sup-eq_right.0 (sym eq))))
-
-pub mod Codisjoint where
-  pub sup-lt_right_of_left_ne-bot {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ {a b : α}
-      (h : Codisjoint a b) (ha : a ≢ ⊤)
-      → a ⊓ b < b
-  sup-lt_right_of_left_ne-bot {a} h ha =
-      lt_of_le_of_ne' inf-le_right
-        λ eq. ha (top-le_iff.0 («unfold» h a le_rfl (inf-eq_right.0 (sym eq))))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ where
-  pub disjoint-sup_left :
-      ⦃oα : OrderBot α⦄ {a b c : α} → Disjoint (a ⊔ b) c ↔ Disjoint a c × Disjoint b c
-  disjoint-sup_left = simp (Disjoint.iff, sup-eq-bot_iff, inf-sup_right) Iff.rfl
-
-  pub codisjoint-inf_left :
-      ⦃oα : OrderTop α⦄ {a b c : α} → Codisjoint (a ⊓ b) c ↔ Codisjoint a c × Codisjoint b c
-  codisjoint-inf_left = simp (Codisjoint.iff, sup-inf_right, inf-eq-top_iff) Iff.rfl
-
-  pub codisjoint-inf_right :
-      ⦃oα : OrderTop α⦄ {a b c : α} → Codisjoint a (b ⊓ c) ↔ Codisjoint a b × Codisjoint a c
-  codisjoint-inf_right = simp (Codisjoint.iff, sup-inf_left, inf-eq-top_iff) Iff.rfl
-
-  pub disjoint-sup_right :
-      ⦃oα : OrderBot α⦄ {a b c : α} → Disjoint a (b ⊔ c) ↔ Disjoint a b × Disjoint a c
-  disjoint-sup_right = simp (sup-eq-bot_iff, Disjoint.iff, inf-sup_left) Iff.rfl
-
-pub mod Disjoint where
-  pub sup_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : OrderBot α⦄ {a b c : α}
-      (ha : Disjoint a c) (hb : Disjoint b c)
-      → Disjoint (a ⊔ b) c
-  sup_left ha hb = grind disjoint-sup_left
-
-pub mod Codisjoint where
-  pub inf_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : OrderTop α⦄ {a b c : α}
-      (ha : Codisjoint a c) (hb : Codisjoint b c)
-      → Codisjoint (a ⊓ b) c
-  inf_left ha hb = grind codisjoint-inf_left
-
-pub mod Disjoint where
-  pub sup_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : OrderBot α⦄ {a b c : α}
-      (hb : Disjoint a b) (hc : Disjoint a c)
-      → Disjoint a (b ⊔ c)
-  sup_right hb hc = grind disjoint-sup_right
-
-pub mod Codisjoint where
-  pub inf_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : OrderTop α⦄ {a b c : α}
-      (hb : Codisjoint a b) (hc : Codisjoint a c)
-      → Codisjoint a (b ⊓ c)
-  inf_right hb hc = grind codisjoint-inf_right
-
-pub mod Disjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : OrderBot α⦄ {a b c : α} where
-    pub left_le_of_le-sup_right : (h : a ≤ b ⊔ c) (hd : Disjoint a c) → a ≤ b
-    left_le_of_le-sup_right h hd =
-        le_of_inf-le-sup-le (le_trans (le-bot hd) bot-le) (sup-le h le-sup_right)
-
-    pub left_le_of_le-sup_left : (h : a ≤ c ⊔ b) (hd : Disjoint a c) → a ≤ b
-    left_le_of_le-sup_left h hd = grind (left_le_of_le-sup_right, sup_comm)
-
-pub mod Codisjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : OrderTop α⦄ {a b c : α} where
-    pub left_le_of_le-inf_right : (h : a ⊓ b ≤ c) (hd : Codisjoint b c) → a ≤ c
-    left_le_of_le-inf_right h hd =
-        le_of_inf-le-sup-le (le-inf h inf-le_right) (le_of_le_of_eq le-top (sym (eq-top (symm hd))))
-
-    pub left_le_of_le-inf_left : (h : b ⊓ a ≤ c) (hd : Codisjoint b c) → a ≤ c
-    left_le_of_le-inf_left h hd = left_le_of_le-inf_right (rw (inf_comm a b) h) hd
-
-pub mod Disjoint where
-  pub dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b : α}
-      → Disjoint a b
-      → Codisjoint (OrderDual.to_dual· a) (OrderDual.to_dual· b)
-  unfolding Codisjointᵖ DFunLike.coe Disjointᵖ Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
-  dual h = h
-
-pub mod Codisjoint where
-  pub dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b : α}
-      → Codisjoint a b
-      → Disjoint (OrderDual.to_dual· a) (OrderDual.to_dual· b)
-  unfolding Codisjointᵖ DFunLike.coe Disjointᵖ Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
-  dual h = h
-
-pub mod Disjoint where
-  pub to_dual_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderTop α⦄ {a b : α}
-      → Disjoint (OrderDual.to_dual· a) (OrderDual.to_dual· b) ↔ Codisjoint a b
-  unfolding Codisjointᵖ DFunLike.coe Disjointᵖ Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
-  to_dual_iff = Iff.rfl
-
-pub mod Codisjoint where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ where
-    pub to_dual_iff : ⦃oα' : OrderBot α⦄ {a b : α}
-        → Codisjoint (OrderDual.to_dual· a) (OrderDual.to_dual· b) ↔ Disjoint a b
-    unfolding Codisjointᵖ DFunLike.coe Disjointᵖ Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
-    to_dual_iff = Iff.rfl
-
-    pub of_dual_iff : ⦃oα' : OrderTop α⦄ {a b : α ᵒᵈ}
-        → Codisjoint (OrderDual.of_dual· a) (OrderDual.of_dual· b) ↔ Disjoint a b
-    unfolding Codisjointᵖ DFunLike.coe Disjointᵖ Equiv.refl OrderDual OrderDual.of_dual ◌≤ᵖ◌
-    of_dual_iff = Iff.rfl
-
-pub mod Disjoint where
-  pub of_dual_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ {a b : α ᵒᵈ}
-      → Disjoint (OrderDual.of_dual· a) (OrderDual.of_dual· b) ↔ Codisjoint a b
-  unfolding Codisjointᵖ DFunLike.coe Disjointᵖ Equiv.refl OrderDual OrderDual.of_dual ◌≤ᵖ◌
-  of_dual_iff = Iff.rfl
-
-pub mod Codisjoint where
-  pub le_of_Disjoint {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : BoundedOrder α⦄ {a b c : α}
-      (hab : Codisjoint a b) (hbc : Disjoint b c)
-      → c ≤ a
-  le_of_Disjoint {c} hab hbc =
-      rw (← top-inf-eq c, ← eq-top hab, inf-sup_right, Disjoint.eq-bot hbc, sup-bot-eq) inf-le_left
-
-pub mod Disjoint where
-  pub le_of_Codisjoint {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : BoundedOrder α⦄ {a b c : α}
-      (hab : Disjoint a b) (hbc : Codisjoint b c)
-      → a ≤ c
-  le_of_Codisjoint hab hbc =
-      le_of_inf-le-sup-le (le_trans (le-bot hab) bot-le)
-        (le_of_le_of_eq le-top (sym (Codisjoint.eq-top (Codisjoint.symm hbc))))
-
--- Two elements `x` and `y` are complements of each other if `x ⊔ y ≡ ⊤` and `x ⊓ y ≡ ⊥ₒ`.
-pub record IsCompl {ℓ} {α : Type ℓ} ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ (x y : α)
-    : Type 0 where
-  -- If `x` and `y` are to be complementary in an order, they should be disjoint.
-  pub disjoint' : Disjoint x y
-  -- If `x` and `y` are to be complementary in an order, they should be codisjoint.
-  pub codisjoint' : Codisjoint x y
-
-abbrev pub IsComplᵖ {ℓ} : {α : Type ℓ} ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ (x y : α) → Ω
-IsComplᵖ x y = ⟪ IsCompl x y ⟫
-
-pub mod IsCompl where
-  mod _ {ℓ} {α : Type ℓ} ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ {x y : α} where
-    instance abbrev pub encodes : Enc (IsCompl x y)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsCompl x y)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : (disjoint : Disjoint x y) (codisjoint : Codisjoint x y) → IsCompl x y
-    mk disjoint codisjoint = record { disjoint' = disjoint; codisjoint' = codisjoint }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ {x y : α}
-      (h : IsCompl x y) where
-    pub disjoint : Disjoint x y
-    disjoint = h.disjoint'
-
-    pub codisjoint : Codisjoint x y
-    codisjoint = h.codisjoint'
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃oα' : BoundedOrder α⦄ where
-    pub iff : {a b : α} → IsCompl a b ↔ Disjoint a b × Codisjoint a b
-    iff = grind (disjoint, codisjoint)
-
-    pub iff' : {a b : α} → IsCompl a b ↔ Codisjoint a b × Disjoint a b
-    iff' = grind (disjoint, codisjoint)
-
-    pub symm : {x y : α} (h : IsCompl x y) → IsCompl y x
-    symm h = search (Disjoint.symm, Codisjoint.symm)
-
-    pub comm : {x y : α} → IsCompl x y ↔ IsCompl y x
-    comm = search symm
-
-    pub dual : {x y : α} (h : IsCompl x y) → IsCompl (OrderDual.to_dual· x) (OrderDual.to_dual· y)
-    unfolding Codisjointᵖ DFunLike.coe Disjointᵖ Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
-    dual h = mk ⦃oα = _⦄ ⦃oα' = _⦄ (codisjoint ⦃oα = _⦄ ⦃oα' = _⦄ h) (disjoint ⦃oα = _⦄ ⦃oα' = _⦄ h)
-
-    pub of_dual :
-        {a b : α ᵒᵈ} (h : IsCompl a b) → IsCompl (OrderDual.of_dual· a) (OrderDual.of_dual· b)
-    unfolding Codisjointᵖ DFunLike.coe Disjointᵖ Equiv.refl OrderDual OrderDual.of_dual ◌≤ᵖ◌
-    of_dual h =
-        mk ⦃oα = _⦄ ⦃oα' = _⦄ (codisjoint ⦃oα = _⦄ ⦃oα' = _⦄ h) (disjoint ⦃oα = _⦄ ⦃oα' = _⦄ h)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ {x y : α} where
-    pub of_le : (h₁ : x ⊓ y ≤ ⊥ₒ) (h₂ : ⊤ ≤ x ⊔ y) → IsCompl x y
-    of_le h₁ h₂ = mk (Disjoint.iff_inf-le.1 h₁) (Codisjoint.iff_le-sup.1 h₂)
-
-    pub of_eq : (h₁ : x ⊓ y ≡ ⊥ₒ) (h₂ : x ⊔ y ≡ ⊤) → IsCompl x y
-    of_eq h₁ h₂ = mk (Disjoint.iff.1 h₁) (Codisjoint.iff.1 h₂)
-
-    pub inf-eq-bot : (h : IsCompl x y) → x ⊓ y ≡ ⊥ₒ
-    inf-eq-bot h = search (Disjoint.eq-bot, disjoint)
-
-    pub sup-eq-top : (h : IsCompl x y) → x ⊔ y ≡ ⊤
-    sup-eq-top h = search (Codisjoint.eq-top, codisjoint)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : BoundedOrder α⦄ where
-    pub inf_left_le_of_le-sup_right : {a b x y : α} (h : IsCompl x y) (hle : a ≤ b ⊔ y) → a ⊓ x ≤ b
-    inf_left_le_of_le-sup_right {a} {b} {x} {y} h hle = le_trans h2 inf-le_left
-      where
-        h1 : a ⊓ x ≤ (b ⊔ y) ⊓ x
-        h1 = inf-le-inf hle le_rfl
-
-        h2 : a ⊓ x ≤ b ⊓ x
-        h2 = rw (inf-sup_right b y x, inf-eq-bot (symm h), sup-bot-eq (b ⊓ x)) at h1
-
-    pub le-sup_right_iff_inf_left_le : {x y a b : α} (h : IsCompl x y) → a ≤ b ⊔ y ↔ a ⊓ x ≤ b
-    le-sup_right_iff_inf_left_le {x} {y} {a} {b} h = (inf_left_le_of_le-sup_right h,
-        λ k. subst (λ t. t ≤ b ⊔ y) (sym e) (sup-le-sup k inf-le_right))
-      where
-        e : a ≡ a ⊓ x ⊔ a ⊓ y
-        e = rw (← inf-sup_left a x y, sup-eq-top h, inf-top-eq a) refl
-
-    pub inf_left_eq-bot_iff : {x y z : α} (h : IsCompl y z) → x ⊓ y ≡ ⊥ₒ ↔ x ≤ z
-    inf_left_eq-bot_iff {x} {z} h =
-        Iff.trans (Iff.symm le-bot_iff) (Iff.trans (Iff.symm (le-sup_right_iff_inf_left_le h)) e)
-      where
-        e : x ≤ ⊥ₒ ⊔ z ↔ x ≤ z
-        e = rw (bot-sup-eq z) Iff.rfl
-
-    pub inf_right_eq-bot_iff : {x y z : α} (h : IsCompl y z) → x ⊓ z ≡ ⊥ₒ ↔ x ≤ y
-    inf_right_eq-bot_iff h = search (symm, inf_left_eq-bot_iff)
-
-    pub Disjoint-left_iff : {x y z : α} (h : IsCompl y z) → Disjoint x y ↔ x ≤ z
-    Disjoint-left_iff h = Iff.trans Disjoint.iff (inf_left_eq-bot_iff h)
-
-    pub Disjoint-right_iff : {x y z : α} (h : IsCompl y z) → Disjoint x z ↔ x ≤ y
-    Disjoint-right_iff h = search (symm, Disjoint-left_iff)
-
-    pub le_left_iff : {x y z : α} (h : IsCompl x y) → z ≤ x ↔ Disjoint z y
-    le_left_iff h = grind Disjoint-right_iff
-
-    pub le_right_iff : {x y z : α} (h : IsCompl x y) → z ≤ y ↔ Disjoint z x
-    le_right_iff h = search (symm, le_left_iff)
-
-    pub left_le_iff : {x y z : α} (h : IsCompl x y) → x ≤ z ↔ Codisjoint z y
-    left_le_iff h =
-        (λ hxz.
-            Codisjoint.fold
-              λ w hz hy. rw (← Codisjoint.eq-top (codisjoint h)) (sup-le (le_trans hxz hz) hy),
-          λ hc. Codisjoint.le_of_Disjoint hc (disjoint (symm h)))
-
-    pub right_le_iff : {x y z : α} (h : IsCompl x y) → y ≤ z ↔ Codisjoint z x
-    right_le_iff h = search (symm, left_le_iff)
-
-    pub antitone : {x y x' y' : α} (h : IsCompl x y) (h' : IsCompl x' y') (hx : x ≤ x') → y' ≤ y
-    antitone h h' hx = (right_le_iff h').1 (Codisjoint.mono_right hx (codisjoint (symm h)))
-
-    pub right_unique : {x y z : α} (hxy : IsCompl x y) (hxz : IsCompl x z) → y ≡ z
-    right_unique {x} hxy hxz =
-        le_antisymm (antitone hxz hxy (le_refl x)) (antitone hxy hxz (le_refl x))
-
-    pub left_unique : {x y z : α} (hxz : IsCompl x z) (hyz : IsCompl y z) → x ≡ y
-    left_unique hxz hyz = right_unique (symm hxz) (symm hyz)
-
-    pub sup-inf : {x y x' y' : α} (h : IsCompl x y) (h' : IsCompl x' y') → IsCompl (x ⊔ x') (y ⊓ y')
-    sup-inf {x} {y} {x'} {y'} h h' =
-        of_eq
-          (rw (inf-sup_right x, ← inf_assoc x, inf-eq-bot h, bot-inf-eq y', bot-sup-eq,
-            inf_left_comm x', inf-eq-bot h', inf-bot-eq y))
-          (rw (sup-inf_left {α = α}, sup_comm x, sup_assoc {α = α}, sup-eq-top {α = α} h,
-            sup-top-eq {α = α}, top-inf-eq {α = α}, sup_assoc {α = α}, sup_left_comm {α = α},
-            sup-eq-top {α = α} h', sup-top-eq {α = α}))
-
-    pub inf-sup : {x y x' y' : α} (h : IsCompl x y) (h' : IsCompl x' y') → IsCompl (x ⊓ x') (y ⊔ y')
-    inf-sup {x} {y} {x'} {y'} h h' =
-        of_eq
-          (rw (inf-sup_left {α = α}, inf_comm x, inf_assoc {α = α}, inf-eq-bot {α = α} h,
-            inf-bot-eq {α = α}, bot-sup-eq {α = α}, inf_assoc {α = α}, inf_left_comm {α = α},
-            inf-eq-bot {α = α} h', inf-bot-eq {α = α}))
-          (rw (sup-inf_right x, ← sup_assoc x, sup-eq-top h, top-sup-eq y', top-inf-eq,
-            sup_left_comm x', sup-eq-top h', sup-top-eq y))
-
-pub from IsCompl use encodes as IsCompl-encodes, mere as IsCompl-mere
-
-pub mod Prod where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : PartialOrder α⦄
-      ⦃oβ : PartialOrder β⦄ where
-    pub Codisjoint-iff : ⦃oα' : OrderTop α⦄ ⦃oβ' : OrderTop β⦄ {x y : α × β}
-        → Codisjoint x y ↔ Codisjoint x.0 y.0 × Codisjoint x.1 y.1
-    Codisjoint-iff =
-        (λ h.
-            (Codisjoint.fold λ a hx hy.
-                (le_def.0
-                  (Codisjoint.unfold h (a, ⊤) (le_def.1 (hx, le-top)) (le_def.1 (hy, le-top)))).0,
-              Codisjoint.fold λ b hx hy.
-                (le_def.0
-                  (Codisjoint.unfold h (⊤, b) (le_def.1 (le-top, hx)) (le_def.1 (le-top, hy)))).1),
-          λ (ha, hb). Codisjoint.fold λ z hza hzb.
-            le_def.1 (Codisjoint.unfold ha z.0 (le_def.0 hza).0 (le_def.0 hzb).0,
-              Codisjoint.unfold hb z.1 (le_def.0 hza).1 (le_def.0 hzb).1))
-
-    pub Disjoint-iff : ⦃oα' : OrderBot α⦄ ⦃oβ' : OrderBot β⦄ {x y : α × β}
-        → Disjoint x y ↔ Disjoint x.0 y.0 × Disjoint x.1 y.1
-    Disjoint-iff =
-        (λ h.
-            (Disjoint.fold λ a hx hy.
-                (le_def.0
-                  (Disjoint.unfold h (a, ⊥ₒ) (le_def.1 (hx, bot-le)) (le_def.1 (hy, bot-le)))).0,
-              Disjoint.fold λ b hx hy.
-                (le_def.0
-                  (Disjoint.unfold h (⊥ₒ, b) (le_def.1 (bot-le, hx)) (le_def.1 (bot-le, hy)))).1),
-          λ (ha, hb). Disjoint.fold λ z hza hzb.
-            le_def.1 (Disjoint.unfold ha z.0 (le_def.0 hza).0 (le_def.0 hzb).0,
-              Disjoint.unfold hb z.1 (le_def.0 hza).1 (le_def.0 hzb).1))
-
-    pub IsCompl-iff : ⦃oα' : BoundedOrder α⦄ ⦃oβ' : BoundedOrder β⦄ {x y : α × β}
-        → IsCompl x y ↔ IsCompl x.0 y.0 × IsCompl x.1 y.1
-    IsCompl-iff =
-        (λ h.
-            (record {
-              disjoint' = (Disjoint-iff.0 h.disjoint').0;
-              codisjoint' = (Codisjoint-iff.0 h.codisjoint').0;
-            },
-              record {
-                disjoint' = (Disjoint-iff.0 h.disjoint').1;
-                codisjoint' = (Codisjoint-iff.0 h.codisjoint').1;
-              }),
-          λ p. record {
-            disjoint' = Disjoint-iff.1 (p.0.disjoint', p.1.disjoint');
-            codisjoint' = Codisjoint-iff.1 (p.0.codisjoint', p.1.codisjoint');
-          })
-
-pub mod IsCompl where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ where
-    pub to_dual_iff :
-        {a b : α} → IsCompl (OrderDual.to_dual· a) (OrderDual.to_dual· b) ↔ IsCompl a b
-    to_dual_iff =
-        (λ h.
-            let e = of_dual h in
-            unfold DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual in e,
-          dual)
-
-    pub of_dual_iff :
-        {a b : α ᵒᵈ} → IsCompl (OrderDual.of_dual· a) (OrderDual.of_dual· b) ↔ IsCompl a b
-    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
-    of_dual_iff = (dual ⦃oα = _⦄, of_dual ⦃oα = _⦄)
-
-    pub top-bot : IsCompl (⊤ {α = α}) ⊥ₒ
-    top-bot = search (of_eq, top-sup-eq, inf-bot-eq)
-
-    pub bot-top : IsCompl (⊥ₒ {α = α}) ⊤
-    bot-top = search (of_eq, bot-inf-eq, sup-top-eq)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ {x : α} where
-  pub eq-top_of_IsCompl-bot : (h : IsCompl x ⊥ₒ) → x ≡ ⊤
-  eq-top_of_IsCompl-bot h = grind (IsCompl.sup-eq-top, sup-bot-eq)
-
-  pub eq-bot_of_IsCompl-top : (h : IsCompl x ⊤) → x ≡ ⊥ₒ
-  eq-bot_of_IsCompl-top h = sym (inf-top-eq x) ∙ IsCompl.inf-eq-bot h
-
-  pub eq-bot_of_top-IsCompl : (h : IsCompl ⊤ x) → x ≡ ⊥ₒ
-  eq-bot_of_top-IsCompl h = search (eq-bot_of_IsCompl-top, IsCompl.symm)
-
-  pub eq-top_of_bot-IsCompl : (h : IsCompl ⊥ₒ x) → x ≡ ⊤
-  eq-top_of_bot-IsCompl h = search (IsCompl.symm, eq-top_of_IsCompl-bot)
-
-mod _ {ℓ} {α : Type ℓ} ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ where
-  unfoldable pub IsComplementedᵖ : α → Ω
-  IsComplementedᵖ a = encoded (∃ λ (b : α). IsCompl a b)
-
-  -- An element is *complemented* if it has a complement.
-  abbrev pub IsComplemented : α → Type 0
-  IsComplemented a = El (IsComplementedᵖ a)
-
-pub mod IsComplemented where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ where
-    pub fold : {a : α} (h : ∃ λ (b : α). IsCompl a b) → IsComplemented a
-    unfolding IsComplementedᵖ
-    fold h = enc h
-
-    pub top : IsComplemented (⊤ {α = α})
-    top = fold (∣ (⊥ₒ, IsCompl.top-bot) ∣₁)
-
-    pub bot : IsComplemented (⊥ₒ {α = α})
-    bot = fold (∣ (⊤, IsCompl.bot-top) ∣₁)
-
-    pub «unfold» : {a : α} (h : IsComplemented a) → ∃ λ (b : α). IsCompl a b
-    unfolding IsComplementedᵖ
-    «unfold» h = dec h
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : BoundedOrder α⦄
-      {a b : α} where
-    pub sup : IsComplemented a → IsComplemented b → IsComplemented (a ⊔ b)
-    sup h₁ h₂ =
-        obtain («unfold» h₁)
-          λ a' ha. obtain («unfold» h₂) λ b' hb. fold (∣ (a' ⊓ b', IsCompl.sup-inf ha hb) ∣₁)
-
-    pub inf : IsComplemented a → IsComplemented b → IsComplemented (a ⊓ b)
-    inf h₁ h₂ =
-        obtain («unfold» h₁)
-          λ a' ha. obtain («unfold» h₂) λ b' hb. fold (∣ (a' ⊔ b', IsCompl.inf-sup ha hb) ∣₁)
-
--- A complemented bounded lattice is one where every element has a (not necessarily unique)
--- complement.
-pub record ComplementedLattice {ℓ} (α : Type ℓ) ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄
-    : Type ℓ where
-  -- In a `ComplementedLattice`, every element admits a complement.
-  pub exists_is_compl' : (a : α) → El (∃ᵖ λ (b : α). IsComplᵖ a b)
-
-abbrev pub ComplementedLatticeᵖ {ℓ} : (α : Type ℓ) ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ → Ω
-ComplementedLatticeᵖ α = ⟪ ComplementedLattice α ⟫
-
-pub mod ComplementedLattice where
-  mod _ {ℓ} {α : Type ℓ} ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ where
-    instance abbrev pub encodes : Enc (ComplementedLattice α)
-    encodes = by_prf λ x _ _. x
-
-    pub mk : (exists_is_compl : (a : α) → El (∃ᵖ λ (b : α). IsComplᵖ a b)) → ComplementedLattice α
-    mk exists_is_compl = record { exists_is_compl' = exists_is_compl }
-
-  pub intro {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄
-      (exists_is_compl : (a : α) → ∃ λ (b : α). IsCompl a b)
-      → ComplementedLattice α
-  intro exists_is_compl = mk (recode exists_is_compl)
-
-pub from ComplementedLattice use encodes as ComplementedLattice-encodes
-
-pub exists_IsCompl {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ ⦃i : ComplementedLattice α⦄
-    (a : α)
-    → ∃ λ (b : α). IsCompl a b
-exists_IsCompl ⦃i⦄ = recode i.exists_is_compl'
-
-pub mod ComplementedLattice where
-  pub iff {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄
-      → ComplementedLattice α ↔ ((a : α) → ∃ λ (b : α). IsCompl a b)
-  iff α = (λ c a. dec (c.exists_is_compl' a), λ f. mk λ a. enc (f a))
-
-pub mod Subsingleton where
-  pub complemented_lattice {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ ⦃ssα : Subsingleton α⦄
-      → ComplementedLattice α
-  complemented_lattice {α} =
-      ComplementedLattice.mk λ a.
-        enc {P = ∥ ((b : α) × IsCompl a b) ∥₁} (∣ (⊥ₒ, IsCompl.mk Disjoint.bot_right (cod a)) ∣₁)
-    where
-      cod : (a : α) → Codisjoint a ⊥ₒ
-      cod a = subst (Codisjoint a) (Subsingleton.elim _ ⊥ₒ) Codisjoint.top_right
-
-pub mod ComplementedLattice where
-  instance pub order_dual {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄
-      ⦃clα : ComplementedLattice α⦄
-      → ComplementedLattice (α ᵒᵈ)
-  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual
-  order_dual {α} ⦃lα⦄ ⦃oα⦄ =
-      mk ⦃lα = OrderDual.lattice α ⦃lα = lα⦄⦄ ⦃oα = OrderDual.bounded_order α ⦃leα = _⦄⦄
-        λ a. obtain (exists_IsCompl ⦃lα = lα⦄ a) λ b hb. in_ex b (enc (IsCompl.dual ⦃oα = _⦄ hb))
-
-pub from ComplementedLattice use order_dual as ComplementedLattice-order_dual
-
--- The sublattice of complemented elements.
-abbrev pub Complementeds {ℓ} : (α : Type ℓ) ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ → Type ℓ
-Complementeds α = Subtype λ (a : α). IsComplementedᵖ a
-
-pub mod Complementeds where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : BoundedOrder α⦄ where
-    abbrev pub coded : Coded (Complementeds α)
-    coded = Subtype.coded
-
-    pub coe-Injective : Injective λ (a : Subtype λ (a : α). IsComplementedᵖ a). a.0
-    coe-Injective = Subtype.coe-Injective
-
-    pub coe_inj : {a b : Complementeds α} → a.0 ≡ b.0 ↔ a ≡ b
-    coe_inj = Subtype.coe_inj
-
-    pub coe-le-coe : {a b : Complementeds α} → a.0 ≤ b.0 ↔ a ≤ b
-    coe-le-coe = Subtype.coe-le-coe
-
-    pub coe-lt-coe : {a b : Complementeds α} → a.0 < b.0 ↔ a < b
-    coe-lt-coe = Subtype.coe-lt-coe
-
-    instance abbrev pub bounded_order : BoundedOrder (Complementeds α)
-    bounded_order = Subtype.bounded_order IsComplemented.bot IsComplemented.top
-
-    pub coe-bot : (⊥ₒ {α = Complementeds α}).0 ≡ ⊥ₒ
-    coe-bot = refl
-
-    pub coe-top : (⊤ {α = Complementeds α}).0 ≡ ⊤
-    coe-top = refl
-
-    pub mk-top : ⟮ ⊤ ∶ (λ (a : α). IsComplementedᵖ a) ， IsComplemented.top ⟯ ≡ ⊤
-    mk-top = refl
-
-    pub mk-bot : ⟮ ⊥ₒ ∶ (λ (a : α). IsComplementedᵖ a) ， IsComplemented.bot ⟯ ≡ ⊥ₒ
-    mk-bot = simp Subtype.mk-bot
-
-    instance abbrev pub inhabited : Inhabited (Complementeds α)
-    inhabited = record { default = ⊥ₒ }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : BoundedOrder α⦄ where
-    instance abbrev pub has_max : Max (Complementeds α)
-    has_max = record { max = λ a b. (a.0 ⊔ b.0, IsComplemented.sup a.1 b.1) }
-
-    instance abbrev pub has_min : Min (Complementeds α)
-    has_min = record { min = λ a b. (a.0 ⊓ b.0, IsComplemented.inf a.1 b.1) }
-
-    pub coe-sup : (a b : Complementeds α) → (a ⊔ b).0 ≡ a.0 ⊔ b.0
-    coe-sup a b = refl
-
-    pub coe-inf : (a b : Complementeds α) → (a ⊓ b).0 ≡ a.0 ⊓ b.0
-    coe-inf a b = refl
-
-    pub mk-sup-mk : {a b : α} (ha : IsComplemented a) (hb : IsComplemented b)
-        → ⟮ a ∶ (λ a. IsComplementedᵖ a) ， ha ⟯ ⊔ (b, hb) ≡ (a ⊔ b, IsComplemented.sup ha hb)
-    mk-sup-mk ha hb = refl
-
-    pub mk-inf-mk : {a b : α} (ha : IsComplemented a) (hb : IsComplemented b)
-        → ⟮ a ∶ (λ a. IsComplementedᵖ a) ， ha ⟯ ⊓ (b, hb) ≡ (a ⊓ b, IsComplemented.inf ha hb)
-    mk-inf-mk ha hb = refl
-
-  mod _ {ℓ} {α : Type ℓ} ⦃lα : DistribLattice α⦄ ⦃oα : BoundedOrder α⦄ where
-    pub distrib_lattice-coe-le-coe :
-        (x y : Subtype λ (a : α). IsComplementedᵖ a) → x.0 ≤ y.0 ↔ x ≤ y
+  pub from mathlib.Order.BooleanAlgebra.Basic.Disjoint use sdiff_self_right
+  pub from mathlib.Order.Disjoint.Disjoint use iff, mono_left, symm
+
+pub mod Finset where
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use image-univ-equiv
+  pub from mathlib.Data.Finset.Card.Finset use card-cons, card-le-card
+  pub from mathlib.Data.Finset.Defs.Finset use ext, subset_iff
+  pub from mathlib.Data.Finset.Empty.Finset use coe-eq-empty
+  pub from mathlib.Data.Finset.Insert.Finset use induction
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
+      le-sup, sup'-eq-sup, sup-Set-eq-bi_union, sup-bot, sup-cons, sup-empty, sup-eq-i_sup,
+      sup-image, sup-inf_distrib_left, sup-insert, sup_congr
+  pub from mathlib.Data.Finset.Lattice.Union.Finset use sup-bi_union, sup-eq-bi_union
+  pub from mathlib.Data.Finset.Range.Finset use range
+  pub from mathlib.Data.Finset.Union.Finset use
+      bi_union, disji_union, disji_union-eq-bi_union, mem-bi_union
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.Order.Interval.Finset.Basic.Finset use
+      Iic-eq-cons-Iio, Ioc-eq-empty_of_le, not_mem-Iio_self
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, Iio, Ioc, coe-Iio, mem-Iic, mem-Iio
+  pub from mathlib.Order.Interval.Finset.SuccPred.Finset use
+      insert-Ioc_right_eq-Ioc-succ_of_not-IsMax
+  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup
+
+  pub mod Nonempty where
+    pub from mathlib.Order.Interval.Finset.Basic.Finset.Nonempty use iic
+
+pub mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin
+
+pub mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
+  pub from mathlib.Order.PartialSups.Monotone use partial_sups-eq
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_lt-succ, lt-succ_self, not-lt-zero
+  pub from mathlib.Data.Nat.Find.Nat use find, find-eq_iff
+  pub from mathlib.Order.Interval.Finset.Nat.Nat use range-succ-eq-Iic
+
+mod Pairwise where
+  pub from mathlib.Data.Set.Pairwise.Basic.Pairwise use Disjoint_on
+  pub from mathlib.Logic.Pairwise.Pairwise use fold, set_pairwise, «unfold»
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union_congr_Prop
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-preimage
+  pub from mathlib.Order.Interval.Set.Basic.Set use Iio-eq-empty_iff
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
+
+mod Succ where
+  pub from mathlib.Order.SuccPred.Archimedean.Succ use rec
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} where
+  -- The function mapping `i` to `f i ∖ Finset.sup (Finset.Iio i) f`. When `ι` is a partial order,
+  -- this is the unique function `g` having the same `partial_sups` as `f` and such that `g i` and
+  -- `g j` are disjoint whenever `i < j`.
+  unfoldable pub disjointed :
+      ⦃algα : GeneralizedBooleanAlgebra α⦄ ⦃oι : Preorder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄
+      (f : ι → α) (i : ι)
+      → α
+  disjointed f i = f i ∖ Finset.sup (Finset.Iio i) f
+
+  mod _ ⦃cι : Coded ι⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ ⦃oι : Preorder ι⦄
+      ⦃oι' : LocallyFiniteOrderBot ι⦄ where
+    pub disjointed_apply : (f : ι → α) (i : ι) → disjointed f i ≡ f i ∖ Finset.sup (Finset.Iio i) f
+    unfolding disjointed
+    disjointed_apply f i = refl
+
+    pub disjointed_of_IsMin : (f : ι → α) {i : ι} (hn : IsMin i) → disjointed f i ≡ f i
+    unfolding disjointed
+    disjointed_of_IsMin f {i} hn =
+        let this : Finset.Iio i ≡ ∅ =
+          Finset.coe-eq-empty.0 (rw (Finset.coe-Iio i) (Set.Iio-eq-empty_iff.1 hn)) in
+        ap (λ s. f i ∖ Finset.sup s f) this ∙ ap (f i ∖◌) Finset.sup-empty ∙ sdiff-bot
+
+    pub disjointed-bot : ⦃oι'' : OrderBot ι⦄ (f : ι → α) → disjointed f ⊥ₒ ≡ f ⊥ₒ
+    disjointed-bot f = search (disjointed_of_IsMin, IsMin.bot)
+
+    pub disjointed-le-id : disjointed ≤ id
+    unfolding disjointed ∀ᵖ ◌≤ᵖ◌
+    disjointed-le-id = in_all λ f. in_all λ i. sdiff-le {a = f i}
+
+    pub disjointed-le : (f : ι → α) → disjointed f ≤ f
     unfolding ◌≤ᵖ◌
-    distrib_lattice-coe-le-coe _ _ = Iff.rfl
+    disjointed-le f = disjointed-le-id ⬝ f
 
-    pub distrib_lattice-coe-lt-coe :
-        (x y : Subtype λ (a : α). IsComplementedᵖ a) → x.0 < y.0 ↔ x < y
-    unfolding ◌<ᵖ◌
-    distrib_lattice-coe-lt-coe _ _ = Iff.rfl
+pub mod Disjoint where
+  pub disjointed_of_lt {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
+      ⦃oι : Preorder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ (f : ι → α) {i j : ι} (h : i < j)
+      → Disjoint (Up.Disjointed.disjointed f i) (Up.Disjointed.disjointed f j)
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  disjointed_of_lt {α} f {i} {j} h = mono_left (disjointed-le f ⬝ i) (
+      rw (disjointed_apply f j)
+        (mono_left (Finset.le-sup {α = α} (Finset.mem-Iio.1 h)) sdiff_self_right))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : DistribLattice α⦄ ⦃oα : BoundedOrder α⦄ where
-    instance abbrev pub distrib_lattice : DistribLattice (Complementeds α)
-    distrib_lattice =
-        Injective.distrib_lattice (λ a. a.0) coe-Injective distrib_lattice-coe-le-coe
-          distrib_lattice-coe-lt-coe (λ a b. in_eq (coe-sup a b)) λ a b. in_eq (coe-inf a b)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+    ⦃algα : GeneralizedBooleanAlgebra α⦄ where
+  pub disjointed-eq_self :
+      ⦃oι : Preorder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ {f : ι → α} {i : ι}
+      (hf : (j : ι) → j < i → Disjoint (f j) (f i))
+      → disjointed f i ≡ f i
+  disjointed-eq_self {f} {i} hf = rw (disjointed_apply f i) (
+      sdiff-eq_left.1 (Disjoint.iff.1 (
+        rw (Finset.sup-inf_distrib_left,
+            Finset.sup_congr refl
+              λ j hj. Disjoint.iff.0 (Disjoint.symm (hf j (Finset.mem-Iio.0 hj))))
+          (Finset.sup-bot _))))
 
-    pub Disjoint-coe : {a b : Complementeds α} → Disjoint a.0 b.0 ↔ Disjoint a b
-    Disjoint-coe {a} {b} =
-        Iff.trans Disjoint.iff
-          (Iff.trans (rw (← coe-inf a b, ← coe-bot) coe_inj) (Iff.symm Disjoint.iff))
+  -- An induction principle for `disjointed`. To prove something about `disjointed f i`, it's
+  -- enough to prove it for `f i` and being able to extend through diffs.
+  pub disjointed_rec {μ} :
+      ⦃oι : Preorder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ {p : α → Type μ} ⦃mp : (a : α) → Mere (p a)⦄
+      {f : ι → α} (hdiff : (t : α) (i : ι) → p t → p (t ∖ f i)) {i : ι}
+      → p (f i)
+      → p (disjointed f i)
+  disjointed_rec {p} {f} hdiff {i} h = rw (disjointed_apply f i) (
+      Finset.induction {motive = λ s. p (f i ∖ Finset.sup s f)}
+        ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ (rw (Finset.sup-empty, sdiff-bot) h)
+        (λ a s _ ih. rw (Finset.sup-insert, sup_comm, ← sdiff-sdiff) (hdiff _ a ih)) (Finset.Iio i))
 
-    pub Codisjoint-coe : {a b : Complementeds α} → Codisjoint a.0 b.0 ↔ Codisjoint a b
-    Codisjoint-coe {a} {b} =
-        Iff.trans Codisjoint.iff
-          (Iff.trans (rw (← coe-sup a b, ← coe-top) coe_inj) (Iff.symm Codisjoint.iff))
+  pub partial_sups-disjointed : ⦃oι : PartialOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ (f : ι → α)
+      → partial_sups (disjointed f) ≡ partial_sups f
+  unfolding disjointed
+  partial_sups-disjointed f = OrderHom.ext _ _ (
+      fun_ext λ i.
+        partial_sups_apply (disjointed f) i
+        ∙ Finset.sup'-eq-sup _ (disjointed f)
+        ∙ go (suc (♯ (Finset.Iio i))) i (Nat.lt-succ_self _)
+        ∙ sym (Finset.sup'-eq-sup _ f)
+        ∙ sym (partial_sups_apply f i))
+    where
+      dι : DecidableEq ι
+      dι a b = Classical.prop_decidable (a ≡ᵖ b)
 
-    pub IsCompl-coe : {a b : Complementeds α} → IsCompl a.0 b.0 ↔ IsCompl a b
-    IsCompl-coe =
-        (λ h. record {
-          disjoint' = Disjoint-coe.0 h.disjoint';
-          codisjoint' = Codisjoint-coe.0 h.codisjoint';
-        },
-          λ h. record {
-            disjoint' = Disjoint-coe.1 h.disjoint';
-            codisjoint' = Codisjoint-coe.1 h.codisjoint';
-          })
+      hun : (i : ι) → Finset.bi_union ⦃dβ = dι⦄ (Finset.Iio i) Finset.Iic ≡ Finset.Iio i
+      hun i = Finset.ext λ r.
+          (λ h. obtain ((Finset.mem-bi_union ⦃dβ = dι⦄).0 h) λ a ha.
+              Finset.mem-Iio.1 (lt_of_le_of_lt (Finset.mem-Iic.0 ha.1) (Finset.mem-Iio.0 ha.0)),
+            λ hr. (Finset.mem-bi_union ⦃dβ = dι⦄).1 (∣ (r, (hr, Finset.mem-Iic.1 le_rfl)) ∣₁))
 
-    instance pub complemented_lattice : ComplementedLattice (Complementeds α)
-    complemented_lattice = ComplementedLattice.intro λ a.
-        ∥∥₁_map (IsComplemented.unfold a.1)
-          λ (b, h). ((b, IsComplemented.fold (∣ (a.0, IsCompl.symm h) ∣₁)), IsCompl-coe.0 h)
+      card_lt : (j i : ι) → j < i → ♯ (Finset.Iio j) < ♯ Finset.Iio i
+      card_lt j i hj =
+          let a : ♯ (Finset.Iio j) < ♯ (Finset.Iic j) =
+            rw (Finset.Iic-eq-cons-Iio j, Finset.card-cons Finset.not_mem-Iio_self)
+              (Nat.lt-succ_self _) in
+          lt_of_lt_of_le a (
+            Finset.card-le-card (
+              Finset.subset_iff.1
+                λ r hr. Finset.mem-Iio.1 (lt_of_le_of_lt (Finset.mem-Iic.0 hr) hj)))
 
-pub from Complementeds use
-    bounded_order as Complementeds-bounded_order, inhabited as Complementeds-inhabited,
-    has_max as Complementeds-has_max, has_min as Complementeds-has_min,
-    distrib_lattice as Complementeds-distrib_lattice,
-    complemented_lattice as Complementeds-complemented_lattice
+      go : (n : ℕ) (i : ι)
+          → ♯ (Finset.Iio i) < n
+          → Finset.sup (Finset.Iic i) (disjointed f) ≡ Finset.sup (Finset.Iic i) f
+      go zero i hi = absurd (Nat.not-lt-zero _ hi)
+      go (suc n) i hi =
+          rw (Finset.Iic-eq-cons-Iio i, Finset.sup-cons {f = disjointed f} Finset.not_mem-Iio_self,
+              Finset.sup-cons {f = f} Finset.not_mem-Iio_self,
+              sym (ap (λ t. Finset.sup t (disjointed f)) (hun i))
+                ∙ Finset.sup-bi_union ⦃dβ = dι⦄ (Finset.Iio i) Finset.Iic
+                ∙ Finset.sup_congr refl (λ j hj.
+                  go n j
+                    (lt_of_lt_of_le (card_lt j i (Finset.mem-Iio.0 hj)) (Nat.le_of_lt-succ hi)))
+                ∙ sym (Finset.sup-bi_union ⦃dβ = dι⦄ (Finset.Iio i) Finset.Iic)
+                ∙ ap (λ t. Finset.sup t f) (hun i))
+            (sdiff-sup_self (Finset.sup (Finset.Iio i) f) (f i))
+
+pub mod Fintype where
+  pub sup-disjointed {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
+      ⦃oι : PartialOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ ⦃ftι : Fintype ι⦄ (f : ι → α)
+      → Finset.sup Finset.univ (disjointed f) ≡ Finset.sup Finset.univ f
+  sup-disjointed {ι} f =
+      rw (← hun, Finset.sup-bi_union, Finset.sup-bi_union)
+        (Finset.sup_congr refl λ i _.
+          sym (Finset.sup'-eq-sup _ (disjointed f))
+          ∙ sym (partial_sups_apply (disjointed f) i)
+          ∙ ap (λ p. ⟦ p ⟧ i) (partial_sups-disjointed f)
+          ∙ partial_sups_apply f i
+          ∙ Finset.sup'-eq-sup _ f)
+    where
+      hun : Finset.bi_union ⦃dβ = Classical.dec_eq ι⦄ Finset.univ Finset.Iic ≡ Finset.univ
+      hun = Finset.ext λ r. (λ _. Finset.mem-univ r,
+          λ _.
+            (Finset.mem-bi_union ⦃dβ = _⦄).1
+              (∣ (r, (Finset.mem-univ r, Finset.mem-Iic.1 le_rfl)) ∣₁))
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+    ⦃algα : GeneralizedBooleanAlgebra α⦄ ⦃oι : PartialOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ where
+  pub disjointed-partial_sups : (f : ι → α) → disjointed ⟦ partial_sups f ⟧ ≡ disjointed f
+  unfolding disjointed
+  disjointed-partial_sups f =
+      fun_ext λ i. ap₂ ◌∖◌ (hi i) (hX i) ∙ rw (sup_comm (f i), sup-sdiff_left_self)
+    where
+      hps : (j : ι) → ⟦ partial_sups f ⟧ j ≡ Finset.sup (Finset.Iic j) f
+      hps j = partial_sups_apply f j ∙ Finset.sup'-eq-sup Finset.Nonempty.iic f
+
+      hX : (i : ι) → Finset.sup (Finset.Iio i) ⟦ partial_sups f ⟧ ≡ Finset.sup (Finset.Iio i) f
+      hX i =
+          let instance dι : DecidableEq ι = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
+          let hun : Finset.bi_union (Finset.Iio i) Finset.Iic ≡ Finset.Iio i = Finset.ext λ r.
+            (λ h. obtain (Finset.mem-bi_union.0 h) λ a ha.
+                Finset.mem-Iio.1 (lt_of_le_of_lt (Finset.mem-Iic.0 ha.1) (Finset.mem-Iio.0 ha.0)),
+              λ hr. Finset.mem-bi_union.1 (∣ (r, (hr, Finset.mem-Iic.1 le_rfl)) ∣₁)) in
+          Finset.sup_congr refl (λ j _. hps j)
+          ∙ sym (Finset.sup-bi_union (Finset.Iio i) Finset.Iic)
+          ∙ ap (λ t. Finset.sup t f) hun
+
+      hi : (i : ι) → ⟦ partial_sups f ⟧ i ≡ f i ⊔ Finset.sup (Finset.Iio i) f
+      hi i = hps i ∙ rw (Finset.Iic-eq-cons-Iio i, Finset.sup-cons Finset.not_mem-Iio_self)
+
+  -- `disjointed f` is the unique map `d : ι → α` such that `d` has the same partial sups as `f`,
+  -- and `d i` and `d j` are disjoint whenever `i < j`.
+  pub disjointed_unique :
+      {f d : ι → α} (hdisj : (i j : ι) → i < j → Disjoint (d i) (d j))
+      (hsups : partial_sups d ≡ partial_sups f)
+      → d ≡ disjointed f
+  disjointed_unique {f} {d} hdisj hsups =
+      rw (← disjointed-partial_sups f, ← hsups, disjointed-partial_sups d)
+        (fun_ext λ i. sym (disjointed-eq_self λ j. hdisj j i))
+
+pub bi_union-Iic-disjointed {ℓ κ} :
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : PartialOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ {α : Type κ}
+    ⦃cα : Coded α⦄ (f : ι → Set α) (n : ι)
+    → ⋃∈ (Finset.Iic n) (disjointed f) ≡ ⟦ partial_sups f ⟧ n
+unfolding Set.i_union i_sup
+bi_union-Iic-disjointed f n =
+    rw (← partial_sups-disjointed f, partial_sups-eq-bi_sup)
+      (ap Set.i_union (fun_ext λ i. Set.i_union_congr_Prop Finset.mem-Iic λ _. refl))
+
+pub bi_union-range-succ-disjointed {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : ℕ → Set α) (n : ℕ)
+    → ⋃∈ (Finset.range (n + 1)) (disjointed f) ≡ ⟦ partial_sups f ⟧ n
+bi_union-range-succ-disjointed f n = rw (Nat.range-succ-eq-Iic n, bi_union-Iic-disjointed f n)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+    ⦃algα : GeneralizedBooleanAlgebra α⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ where
+  -- `disjointed f` is the unique sequence that is pairwise disjoint and has the same partial sups
+  -- as `f`.
+  pub disjointed_unique' :
+      {f d : ι → α} (hdisj : Pairwise (Disjointᵖ on d)) (hsups : partial_sups d ≡ partial_sups f)
+      → d ≡ disjointed f
+  disjointed_unique' hdisj hsups =
+      disjointed_unique (λ i j hij. Pairwise.unfold hdisj i j (ne_of_lt hij)) hsups
+
+-- ### Linear orders
+
+pub mod Disjoint where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      ⦃algα : GeneralizedBooleanAlgebra α⦄ ⦃oι : LinearOrder ι⦄
+      ⦃oι' : LocallyFiniteOrderBot ι⦄ where
+    pub disjointed : (f : ι → α) → Pairwise (Disjointᵖ on Up.Disjointed.disjointed f)
+    disjointed f = grind (Disjoint.disjointed_of_lt, Pairwise.Disjoint_on)
+
+pub mod Finset where
+  pub disji_union-Iic-disjointed {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄
+      ⦃oι' : LocallyFiniteOrderBot ι⦄ ⦃dα : DecidableEq α⦄ (n : ι) (t : ι → Finset α)
+      → disji_union
+          (Iic n)
+          (disjointed t)
+          (unfold PairwiseDisjointᵖ in Pairwise.set_pairwise (Disjoint.disjointed t) ⟦ Iic n ⟧)
+        ≡ ⟦ partial_sups t ⟧ n
+  disji_union-Iic-disjointed n t = rw (← partial_sups-disjointed t, partial_sups_apply, sup'-eq-sup,
+      sup-eq-bi_union, disji_union-eq-bi_union)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+    ⦃algα : GeneralizedBooleanAlgebra α⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄
+    ⦃oι'' : SuccOrder ι⦄ where
+  pub disjointed-succ : (f : ι → α) {i : ι} (hi : ¬ IsMax i)
+      → disjointed f (Order.succ i) ≡ f (Order.succ i) ∖ ⟦ partial_sups f ⟧ i
+  disjointed-succ f hi = rw (disjointed_apply, partial_sups_apply, Finset.sup'-eq-sup,
+      Finset.ext λ m.
+        Iff.trans Finset.mem-Iio
+          (Iff.trans (Order.lt-succ_iff_of_not-IsMax hi) (Iff.symm Finset.mem-Iic)))
+
+pub mod Monotone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      ⦃algα : GeneralizedBooleanAlgebra α⦄ ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄
+      ⦃oι'' : SuccOrder ι⦄ where
+    pub disjointed-succ : {f : ι → α} (hf : Monotone f) {i : ι} (hn : ¬ IsMax i)
+        → disjointed f (Order.succ i) ≡ f (Order.succ i) ∖ f i
+    disjointed-succ {f} hf hn = rw (Up.Disjointed.disjointed-succ f hn, Monotone.partial_sups-eq hf)
+
+  -- Note this lemma does not require `¬ IsMax i`, unlike `Monotone.disjointed-succ`.
+  pub disjointed-succ-sup {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
+      ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ ⦃oι'' : SuccOrder ι⦄ {f : ι → α}
+      (hf : Monotone f) (i : ι)
+      → disjointed f (Order.succ i) ⊔ f i ≡ f (Order.succ i)
+  unfolding ∀ᵖ ◌≤ᵖ◌
+  disjointed-succ-sup {f} hf i =
+      by_em (IsMax i) (λ h. rw (Order.succ-eq_iff_IsMax.1 h) (sup-eq_right.1 (disjointed-le f ⬝ i)))
+        λ h.
+          let e : Finset.Iio (Order.succ i) ≡ Finset.Iic i = Finset.ext λ x.
+            Iff.trans Finset.mem-Iio (
+              Iff.trans (Order.lt-succ_iff_eq-or-lt_of_not-IsMax h)
+                (Iff.trans or_comm (Iff.symm (Iff.trans Finset.mem-Iic le_iff_lt-or-eq)))) in
+          rw (disjointed_apply, e, ← Finset.sup'-eq-sup Finset.Nonempty.iic f, ← partial_sups_apply,
+            partial_sups-eq hf, sdiff-sup_cancel (Monotone.unfold hf _ _ (Order.le-succ i)))
+
+pub sup-Ioc-disjointed_of_Monotone {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+    ⦃oι : LinearOrder ι⦄ ⦃oι' : LocallyFiniteOrder ι⦄ ⦃oι'' : OrderBot ι⦄ {f : ι → α}
+    (hf : Monotone f) {m n : ι} (hm : n ≤ m)
+    → Finset.sup (Finset.Ioc n m) (disjointed f) ≡ f m ∖ f n
+sup-Ioc-disjointed_of_Monotone {α} {ι} {f} hf {n} hm =
+    let instance ioι' = LinearLocallyFiniteOrder.succ_order ι in
+    Succ.rec {P = λ m _. Finset.sup (Finset.Ioc n m) (disjointed f) ≡ f m ∖ f n}
+      (simp
+        (Finset.Ioc-eq-empty_of_le (Std.le_refl n), Finset.sup-empty, sdiff_self {α = α} {a = _}))
+      (λ m hm ih.
+        by_em (IsMax m) (λ h'm. rw (Order.succ-eq_iff_IsMax.1 h'm) ih)
+          λ h'm.
+            rw (← Finset.insert-Ioc_right_eq-Ioc-succ_of_not-IsMax hm h'm,
+                Finset.sup-insert {α = α} {β = ι} {b = _}, Monotone.disjointed-succ hf h'm, ih)
+              (sdiff-sup-sdiff_cancel (Monotone.unfold hf m (Order.succ m) (Order.le-succ m))
+                (Monotone.unfold hf n m hm)))
+      hm
+
+pub bi_union-Ioc-disjointed_of_Monotone {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄
+    ⦃oι' : LocallyFiniteOrder ι⦄ ⦃oι'' : OrderBot ι⦄ {f : ι → Set α} (hf : Monotone f) {m n : ι}
+    (hm : n ≤ m)
+    → ⋃∈ (Finset.Ioc n m) (disjointed f) ≡ f m ∖ f n
+unfolding Finset.sup Set Set.i_union
+bi_union-Ioc-disjointed_of_Monotone hf hm =
+    rw (← sup-Ioc-disjointed_of_Monotone hf hm, Finset.sup-Set-eq-bi_union)
+
+-- ### Functions on an arbitrary fintype
+
+pub mod Fintype where
+  -- For any finite family of elements `f : ι → α`, we can find a pairwise-disjoint family `g`
+  -- bounded above by `f` and having the same supremum. This is non-canonical, depending on an
+  -- arbitrary choice of ordering of `ι`.
+  pub exists_disjointed-le {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+      ⦃ftι : Fintype ι⦄ (f : ι → α)
+      → ∃ λ (g : ι → α).
+        g ≤ f × (Finset.sup Finset.univ g ≡ Finset.sup Finset.univ f × Pairwise (Disjointᵖ on g))
+  exists_disjointed-le {α} {ι} f =
+      let R : ι ≃ Fin (card ι) = equiv_fin ι in
+      let f' : Fin (card ι) → α = λ x. f (⟦ Equiv.symm R ⟧ x) in
+      let e1 : Finset.sup Finset.univ (disjointed f')
+          ≡ Finset.sup Finset.univ (λ i. disjointed f' (⟦ R ⟧ i)) =
+        rw (Finset.image-univ-equiv R) at (Finset.sup-image Finset.univ ⟦ R ⟧ (disjointed f')) in
+      let e2 : Finset.sup Finset.univ f ≡ Finset.sup Finset.univ f' =
+        rw (Finset.image-univ-equiv ⦃dα = Classical.dec_eq ι⦄ (Equiv.symm R)) at
+          (Finset.sup-image ⦃dβ = Classical.dec_eq ι⦄ Finset.univ ⟦ Equiv.symm R ⟧ f) in
+      ∣ (λ i. disjointed f' (⟦ R ⟧ i),
+        (Pi.le_def.1 λ i.
+          let h : disjointed f' (⟦ R ⟧ i) ≤ f (⟦ Equiv.symm R ⟧ (⟦ R ⟧ i)) =
+            Pi.le_def.0 (disjointed-le f') (⟦ R ⟧ i) in
+          rw (Equiv.symm_apply_apply R i) at h,
+        (sym e1 ∙ sup-disjointed f' ∙ sym e2,
+        Pairwise.fold λ i j hij.
+          Pairwise.unfold (Disjoint.disjointed f') (⟦ R ⟧ i) (⟦ R ⟧ j)
+            (Injective.ne (Equiv.injective R) hij)))) ∣₁
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+    ⦃algα : CompleteBooleanAlgebra α⦄ where
+  -- ### Complete Boolean algebras
+
+  pub i_sup-disjointed : ⦃oι : PartialOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ (f : ι → α)
+      → ⨆ (λ (i : ι). disjointed f i) ≡ ⨆ f
+  i_sup-disjointed f =
+      search (partial_sups-disjointed, i_sup-eq-i_sup_of_partial_sups-eq-partial_sups)
+
+  pub disjointed-eq-inf-compl :
+      ⦃oι : Preorder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ (f : ι → α) (i : ι)
+      → disjointed f i ≡ f i ⊓ ⨅ λ (j : ι). ⨅ λ (_ : j < i). (f j) ᶜ
+  unfolding Finset.sup Set.range disjointed i_inf ◌<ᵖ◌
+  disjointed-eq-inf-compl f i =
+      simp (sdiff-eq {α = α} {x = f i} {y = mathlib.Order.SetNotation.⨆∈ (Finset.Iio i) f},
+          Finset.sup-eq-i_sup, compl-i_sup)
+        (ap (λ t. f i ⊓ t)
+          (ap i_inf (fun_ext λ j. ap (λ p. ⨅ λ (_ : El p). f j ᶜ) (propext Finset.mem-Iio))))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ where
+    -- ### Lemmas specific to set-valued functions
+
+    pub disjointed-subset :
+        ⦃oι : Preorder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ (f : ι → Set α) (i : ι)
+        → disjointed f i ⊆ f i
+    unfolding ◌≤ᵖ◌
+    disjointed-subset f i = disjointed-le f ⬝ i
+
+    pub i_union-disjointed : ⦃oι : PartialOrder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ {f : ι → Set α}
+        → ⋃ (λ (i : ι). disjointed f i) ≡ ⋃ f
+    unfolding Set.i_union i_sup
+    i_union-disjointed {f} = i_sup-disjointed f
+
+    pub disjointed-eq-inter-compl :
+        ⦃oι : Preorder ι⦄ ⦃oι' : LocallyFiniteOrderBot ι⦄ (f : ι → Set α) (i : ι)
+        → disjointed f i ≡ f i ∩ ⋂ λ (j : ι). ⋂ λ (_ : j < i). (f j) ᶜ
+    unfolding Set.i_inter i_inf
+    disjointed-eq-inter-compl f i = disjointed-eq-inf-compl f i
+
+  pub preimage-find-eq-disjointed :
+      (s : ℕ → Set α) (H : (x : α) → ∃ λ (n : ℕ). x ∈ s n)
+      ⦃ds : (x : α) (n : ℕ) → Decidable (x ∈ᵖ s n)⦄ (n : ℕ)
+      → (λ x. Nat.find (in_exists (H x))) ⁻¹' ｛ n ｝ˢ ≡ disjointed s n
+  preimage-find-eq-disjointed s H n = Set.ext λ x.
+      simp (Set.mem-preimage, Set.mem-singleton_iff, Nat.find-eq_iff, disjointed-eq-inter-compl,
+          Set.mem-inter_iff, Set.mem-i_inter, Set.mem-compl_iff)
+        Iff.rfl
+
+  pub preimage-find-eq-disjointed-set_of :
+      {p : α → ℕ → Ω} (H : (x : α) → ∃ λ (n : ℕ). El (p x n))
+      ⦃dp : (x : α) (n : ℕ) → Decidable (p x n)⦄ (n : ℕ)
+      → (λ (x : α). Nat.find (in_exists (H x))) ⁻¹' ｛ n ｝ˢ ≡ disjointed (λ k. set_of λ x. p x k) n
+  unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+  preimage-find-eq-disjointed-set_of {p} H n =
+      rw (disjointed-eq-inter-compl (λ k. set_of λ x. p x k) n) (
+        Set.ext λ x.
+          let e = Nat.find-eq_iff (in_exists (H x)) in
+          (λ h.
+              let a = e.0 (Set.mem-singleton_iff.0 (
+                  (Set.mem-preimage {f = λ x'. Nat.find (in_exists (H x'))}
+                      {s = mathlib.Data.Set.Defs.Set.has_singleton.singleton n}).0
+                    h)) in
+              (Set.mem-inter_iff x _ _).1 (a.0,
+                Set.mem-i_inter.1 λ j.
+                  Set.mem-i_inter.1
+                    λ hj. (Set.mem-compl_iff (set_of λ x''. p x'' j) x).1 (a.1 j hj)),
+            λ h.
+              let b = (Set.mem-inter_iff x _ _).0 h in
+              (Set.mem-preimage {f = λ x'. Nat.find (in_exists (H x'))}
+                  {s = mathlib.Data.Set.Defs.Set.has_singleton.singleton n}).1
+                (Set.mem-singleton_iff.1 (
+                  e.1 (b.0,
+                    λ k hk.
+                      (Set.mem-compl_iff (set_of λ x''. p x'' k) x).0
+                        (Set.mem-i_inter.0 (Set.mem-i_inter.0 b.1 k) hk))))))
+
+  -- ### Functions on `ℕ`
+  --
+  -- (See also `mathlib.Algebra.Order.Disjointed` for results with more algebra pre-requisites.)
+
+  pub disjointed-zero : ⦃algα : GeneralizedBooleanAlgebra α⦄ (f : ℕ → α) → disjointed f 0 ≡ f 0
+  disjointed-zero f = disjointed-bot _
 
 -- ── rulesets
-pub ruleset simps = (Disjoint.self, disjoint-sup_left, Codisjoint.self, codisjoint-inf_left,
-    Codisjoint.top_right, Disjoint.bot_left, IsCompl.to_dual_iff, Disjoint.bot_right,
-    Disjoint.to_dual_iff, Complementeds.coe_inj, Complementeds.Disjoint-coe,
-    Complementeds.Codisjoint-coe, Complementeds.IsCompl-coe, Codisjoint.bot, Codisjoint.Subtype_iff,
-    codisjoint-inf_right, Disjoint.top, Codisjoint.of_dual_iff, Codisjoint.top_left,
-    Codisjoint.of_Subsingleton, Disjoint.of_dual_iff, disjoint-sup_right, Codisjoint.to_dual_iff,
-    Disjoint.of_Subsingleton, IsCompl.of_dual_iff, bot-Codisjoint, top-Disjoint,
-    Disjoint.Subtype_iff)
-
-pub ruleset gcongr = (Codisjoint.mono, Disjoint.mono)
+pub ruleset simps = (partial_sups-disjointed, disjointed-bot, disjointed-zero)

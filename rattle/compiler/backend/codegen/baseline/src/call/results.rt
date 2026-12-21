@@ -1,198 +1,95 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a call gives back, at both ends.
+//! A call of a generic function by name.
 
-ghost { from Rattle.assembler.specs.Assembler use ForEach };
-ghost { from Rattle.assembler.specs.Labels use IsMade };
-ghost { from Rattle.mir.specs.Meaning use operand_of };
-ghost { from Rattle.x64_backend.specs.Bounds use height };
-ghost { from Rattle.x64_backend.specs.Emits use Adds, Emits };
-ghost { from Rattle.x64_backend.specs.Meaning use passing_from };
-ghost { from Rattle.x64_backend.specs.Results use StoreAt, StoreIfMore };
-ghost { use Rattle.x64_refinement.specs.Convention };
+ghost { from Rattle.limits.specs.TheConstants use MAX_OFFSET };
+ghost { from Rattle.mir.specs.Meaning use generic_arg_of, operand_of };
+ghost { from Rattle.x64_backend.specs.Emits use EmitsUsing };
+ghost { from Rattle.x64_backend.specs.Frames.Slots use first_argument };
 ghost { use Rattle.x64_refinement.specs.Internal.Call as spec };
-ghost { use Rattle.x64_refinement.specs.Internal.Frame };
 ghost { from RattleLemmas.Results use OnOk };
+ghost { from std.List use map };
 
-use crate::call::slots::result_register;
 use crate::codegen::Codegen;
-use crate::frame::{RESULT, Repr, at, plus};
-use crate::generic::SIZE;
 use crate::refusal::Refusal;
-use crate::signature::Passing;
-use assembler::Instruction::*;
-use assembler::Register::*;
-use assembler::Source::{Imm, Mem, Reg};
-use assembler::Xmm::Xmm0;
-use assembler::{Address, Condition, Label, Precision};
-use mir::{Local, Operand, TermIndex};
+use assembler::Register::Rax;
+use base::ItemId;
+use limits::MAX_OFFSET;
+use mir::{GenericArg, List, Local, Operand};
 
 impl<'a> Codegen<'a> {
-    pub(super) fn take_result(&mut self, local: Local, passing: Passing) -> Result<(), Refusal>
-        ensures {
-            OnOk result
-              (Emits self.old self.new (λ plan. spec.TakeResult plan local (passing_from passing)))
-        }
-    {
-        match passing {
-            Passing::Nothing => {}
-            Passing::Word => self.receive_word(local, 0)?,
-            Passing::TwoWords => {
-                self.receive_word(local, 0)?;
-                self.emit(Mov(Rax, Reg(Rdx)));
-                self.receive_word(local, 8)?;
-            }
-            Passing::ManyWords(count) => self.receive_words(local, count.min(7) as u32)?,
-            Passing::Float => {
-                self.emit(FromXmm(Precision::Double, Rax, Xmm0));
-                self.receive_word(local, 0)?;
-            }
-
-            // The callee wrote only a scalar's own bytes, so it isn't extended yet.
-            Passing::Address => {
-                let home = self.local_home(local)?;
-                if let Repr::Scalar(_) = home.repr {
-                    self.read(local, home.address)?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    pub(super) fn take_by_size(&mut self, local: Local) -> Result<(), Refusal>
-        ensures { OnOk result (Emits self.old self.new (λ plan. spec.TakeBySize plan local)) }
-    {
-        match self.local_home(local)?.repr {
-            Repr::Scalar(_) => self.receive_word(local, 0)?,
-            Repr::Open(term) => self.take_if_small(term, local)?,
-            other => self.take_result(local, Passing::of_result(other))?,
-        }
-        Ok(())
-    }
-
-    /// Even an empty buffer has room for a word.
-    fn take_if_small(&mut self, term: TermIndex, local: Local) -> Result<(), Refusal>
+    /// A scope's own types have no layout until run time, so it leaves passing them to the thunk.
+    pub fn call_site(
+        &mut self,
+        local: Local,
+        id: ItemId,
+        generic_args: List<'_, GenericArg>,
+        arguments: List<'_, Operand>,
+    ) -> Result<(), Refusal>
+        requires is_generic { generic_args ≡ first_argument generic_args ∷ drop 1 generic_args }
+        requires fits { 16 * length arguments ≤ MAX_OFFSET }
         ensures {
             OnOk result (
-              Emits self.old self.new (λ plan. spec.TakeBySizeAs plan (Frame.open_repr term) local))
+              EmitsUsing self.old self.new (λ plan.
+                spec.CallSite plan self.old.depth local id
+                  (map generic_arg_of generic_args)
+                  (map operand_of arguments)))
         }
     {
-        let done = self.asm.new_label();
-        let to_done = done.label();
-
-        self.load_table(R10, term)?;
-        self.emit(Mov(R10, Mem(at(R10, SIZE))));
-        self.jump_if(R10, Condition::Above, Imm(56), to_done);
-        let bytes = self.local_bytes(R11, local)?;
-        self.store(bytes, Rax);
-        self.store_while_more(bytes, to_done);
-        self.asm.bind(done);
+        if self.generics.are_of_scope() {
+            self.call_thunk(local, id, generic_args, arguments)?;
+            return Ok(());
+        }
+        self.call_by_signature(local, id, generic_args, arguments)?;
         Ok(())
     }
 
-    /// `r10` has the size, and the first word is stored.
-    fn store_while_more(&mut self, bytes: Address, done: Label)
-        requires { (height bytes ≡ 0) × IsMade self.old.asm done }
-        ensures { Adds self.old self.new (ForEach 6 (StoreIfMore bytes done)) }
-    {
-        for index in 0..6 {
-            let next = index + 1;
-            self.jump_if(R10, Condition::BelowOrEqual, Imm(8 * next as i32), done);
-            self.store(plus(bytes, 8 * next), result_register(next));
-        }
-    }
-
-    fn receive_words(&mut self, local: Local, count: u32) -> Result<(), Refusal>
-        requires { count ≤ 7 }
-        ensures {
-            OnOk result (Emits self.old self.new (λ plan. spec.ReceiveWords plan local count))
-        }
-    {
-        let bytes = self.local_bytes(R11, local)?;
-        self.store_words(bytes, count);
-        Ok(())
-    }
-
-    fn store_words(&mut self, bytes: Address, count: u32)
-        requires { (height bytes ≡ 0) × (count ≤ 7) }
-        ensures { Adds self.old self.new (ForEach count (StoreAt bytes)) }
-    {
-        for index in 0..count {
-            self.store(plus(bytes, 8 * index), result_register(index));
-        }
-    }
-
-    /// Stores `rax` as eight of a local's bytes.
-    pub fn receive_word(&mut self, local: Local, offset: u32) -> Result<(), Refusal>
-        requires { offset ≤ 8 }
-        ensures {
-            OnOk result (Emits self.old self.new (λ plan. spec.ReceiveWord plan local offset))
-        }
-    {
-        self.extend_if_scalar(self.local_home(local)?.repr);
-
-        let bytes = self.local_bytes(R11, local)?;
-        self.store(plus(bytes, offset), Rax);
-        Ok(())
-    }
-
-    pub fn return_value(&mut self, value: Operand) -> Result<(), Refusal>
-        ensures {
-            OnOk result (Emits self.old self.new (λ plan. spec.ReturnValue plan (operand_of value)))
-        }
-    {
-        self.put_result(self.result, value)?;
-        self.leave();
-        Ok(())
-    }
-
-    pub fn leave(&mut self)
-        ensures { Adds self.old self.new spec.Leave }
-    {
-        self.emit(Lea(Rsp, at(Rbp, 8)));
-        self.emit(Mov(Rbp, Mem(at(Rbp, 0))));
-        self.emit(Ret);
-    }
-
-    fn put_result(&mut self, passing: Passing, value: Operand) -> Result<(), Refusal>
+    fn call_thunk(
+        &mut self,
+        local: Local,
+        id: ItemId,
+        generic_args: List<'_, GenericArg>,
+        arguments: List<'_, Operand>,
+    ) -> Result<(), Refusal>
+        requires is_generic { generic_args ≡ first_argument generic_args ∷ drop 1 generic_args }
+        requires fits { 16 * length arguments ≤ MAX_OFFSET }
         ensures {
             OnOk result (
-              Emits self.old self.new
-                (λ plan. spec.PutResult plan (passing_from passing) (operand_of value)))
+              EmitsUsing self.old self.new (λ plan.
+                spec.CallThunk plan self.old.depth local id
+                  (map generic_arg_of generic_args)
+                  (map operand_of arguments)))
         }
     {
-        match passing {
-            Passing::Nothing => {}
-            Passing::Word => self.word_of(Rax, value, 0)?,
-            Passing::TwoWords => {
-                self.word_of(Rax, value, 0)?;
-                self.word_of(Rdx, value, 8)?;
-            }
-            Passing::ManyWords(count) => self.load_words(value, count.min(7) as u32)?,
-            Passing::Float => {
-                self.word_of(Rax, value, 0)?;
-                self.emit(ToXmm(Xmm0, Rax));
-            }
-            Passing::Address => {
-                self.emit(Mov(Rdi, Mem(RESULT)));
-                self.write(at(Rdi, 0), value)?;
-            }
-        }
+        self.load_site(Rax, id, generic_args)?;
+        self.call_through(local, arguments)?;
         Ok(())
     }
 
-    fn load_words(&mut self, value: Operand, count: u32) -> Result<(), Refusal>
-        requires { count ≤ 7 }
+    fn call_by_signature(
+        &mut self,
+        local: Local,
+        id: ItemId,
+        generic_args: List<'_, GenericArg>,
+        arguments: List<'_, Operand>,
+    ) -> Result<(), Refusal>
+        requires is_generic { generic_args ≡ first_argument generic_args ∷ drop 1 generic_args }
+        requires fits { 16 * length arguments ≤ MAX_OFFSET }
         ensures {
             OnOk result (
-              Emits self.old self.new λ plan. ForEach count λ index.
-                spec.WordOf plan (Convention.result_register index) (operand_of value) (8 * index))
+              EmitsUsing self.old self.new (λ plan.
+                spec.CallGeneric plan
+                  (plan.signatures id)
+                  self.old.depth local id
+                  (map generic_arg_of generic_args)
+                  (map operand_of arguments)))
         }
     {
-        for index in 0..count {
-            self.word_of(result_register(index), value, 8 * index)?;
-        }
+        let Some(signature) = self.signatures.get(id) else {
+            return Err(Refusal::MissingSignature);
+        };
+        self.call_generic(local, id, signature, generic_args, arguments)?;
         Ok(())
     }
 }

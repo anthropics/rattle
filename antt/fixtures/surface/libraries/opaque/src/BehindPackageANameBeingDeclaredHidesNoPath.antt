@@ -1,8 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module BehindPackageANameBeingDeclaredHidesNoPath of the library fixture `opaque` (its README.md). Behind `package.` the first name is a
--- library's, whatever is being declared: on the declaration's own `unfolding` line, after `unfold`, and in a term.
-opaque : Type 1
-unfolding package.opaque.Shown.sh
-opaque = unfold package.opaque.Shown.sh in package.opaque.Shown.sh
+-- Module Client of the library fixture `opaque` (its README.md): `contract echo` computes to a Π here, so `echo-meets` applies; neither
+-- `echo` nor `echo-meets` is looked into.
+from opaque.Base use ℕ, zero, suc, ◌≡◌, refl
+from opaque.Routine use echo, contract, echo-meets
+
+abbrev at-two : echo (suc (suc zero)) ≡ suc (suc zero)
+at-two = echo-meets (suc (suc zero))

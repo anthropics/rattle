@@ -3,2108 +3,1508 @@
 -- Authors: Johannes Hölzl, Yury Kudryashov, Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Maps of monoid algebras
+-- # Module structure on monoid algebras
 --
--- This file defines maps of monoid algebras along both the ring and monoid arguments.
+-- ## Main results
+--
+-- * `MonoidAlgebra.has_module`, `AddMonoidAlgebra.has_module`: lift a module structure to monoid
+--   algebras
+--
+-- ## Implementation notes
+--
+-- We do not state the equivalent of `DistribMulAction M (MonoidAlgebra S M)` for `AddMonoidAlgebra`
+-- because this library does not have the notion of distributive actions of additive groups.
 
-from mathlib.Algebra.BigOperators.Finsupp.Basic use map-finsupp_sum
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid
-from mathlib.Algebra.Group.Equiv.Defs use
-    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like, AddEquiv-equiv_like-coe,
-    AddEquivClass-add_monoid_hom_class, MulEquiv-coded, MulEquiv-equiv_like,
-    MulEquiv-equiv_like-coe, MulEquiv-mul_equiv_class, MulEquivClass-monoid_hom_class, ◌≃*◌, ◌≃+◌
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_comm_monoid
-from mathlib.Algebra.Group.Hom.Defs use
-    AddHom-add_hom_class, AddHom-coded, AddHom-fun_like, AddHom-fun_like-coe, AddHomClass,
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, MonoidHom-coded, MonoidHom-fun_like,
-    MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class,
-    MonoidHomClass-to_one_hom_class, MulHom-coded, MulHom-fun_like, MulHom-fun_like-coe,
-    MulHom-mul_hom_class, MulHomClass, OneHomClass, ZeroHomClass, map-add, map-mul, map-neg,
-    map-one, map-sub, map-zero, ◌→*◌, ◌→+◌, ◌→ₙ*◌, ◌→ₙ+◌
-use mathlib.Algebra.Group.Hom.Defs.AddHom
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Hom.Defs.MulHom
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower, Monoid-to_mul_action, SMulCommClass, SemigroupAction-to_smul, mul-smul_comm,
+    smul-mul_assoc, smul_assoc
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+use mathlib.Algebra.Group.Action.Defs.MulAction
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
+from mathlib.Algebra.Group.Basic use smul-ite
+from mathlib.Algebra.Group.Defs use Group, Group-to_div_inv_monoid
+from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid
+from mathlib.Algebra.Group.Equiv.Defs use ◌≃+◌
+from mathlib.Algebra.Group.Finsupp use Finsupp-add_monoid
+from mathlib.Algebra.Group.Hom.CompTypeclasses use
+    MonoidHom-CompTriple-id_comp, MonoidHom-CompTriple-is_id
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-mul, ◌→*◌, ◌→+◌
+use mathlib.Algebra.Group.Hom.Defs.ZeroHom
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass-to_add_zero, Monoid, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one
-from mathlib.Algebra.Group.Prod use Prod-add_monoid, Prod-monoid
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Additive, Additive-add, Additive-coded, Multiplicative, Multiplicative-coded,
-    Multiplicative-mul, of_add-to_add, of_mul-to_mul
-use mathlib.Algebra.Group.TypeTags.Basic.Additive
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one, MulOneClass,
+    mul-one
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul, mul_assoc
+from mathlib.Algebra.Group.TypeTags.Basic use Multiplicative
 use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
-from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, mul-zero, zero-mul
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_monoid_hom_class
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction, DistribSMul, SMulZeroClass, SMulZeroClass-to_smul, smul-zero
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+from mathlib.Algebra.GroupWithZero.Defs use mul-zero, zero-mul
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.End use smul_add_hom
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module,
+    Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort
 from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra, AddMonoidAlgebra-add_comm_group, AddMonoidAlgebra-add_comm_monoid,
-    AddMonoidAlgebra-coded, AddMonoidAlgebra-has_mul, AddMonoidAlgebra-non_assoc_semiring,
-    AddMonoidAlgebra-non_unital_non_assoc_semiring, AddMonoidAlgebra-semiring,
-    AddMonoidAlgebra-zero, MonoidAlgebra, MonoidAlgebra-add_comm_group,
-    MonoidAlgebra-add_comm_monoid, MonoidAlgebra-coded, MonoidAlgebra-has_mul,
-    MonoidAlgebra-non_assoc_semiring, MonoidAlgebra-non_unital_non_assoc_semiring,
-    MonoidAlgebra-one, MonoidAlgebra-semiring
+    AddMonoidAlgebra, AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-coded,
+    AddMonoidAlgebra-distrib_smul, AddMonoidAlgebra-has_mul, AddMonoidAlgebra-non_assoc_semiring,
+    AddMonoidAlgebra-semiring, AddMonoidAlgebra-smul_zero_class, MonoidAlgebra,
+    MonoidAlgebra-add_comm_monoid, MonoidAlgebra-coded, MonoidAlgebra-distrib_smul,
+    MonoidAlgebra-has_mul, MonoidAlgebra-non_assoc_semiring, MonoidAlgebra-semiring,
+    MonoidAlgebra-smul_zero_class
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
 from mathlib.Algebra.Ring.Defs use
-    Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_mul,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib, Ring,
-    Ring-to_add_comm_group, Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_non_assoc_semiring, add-mul, distrib_of_semiring, mul-add,
-    mul_zero_class_of_semiring
-from mathlib.Algebra.Ring.Equiv use
-    RingEquiv-coded, RingEquiv-equiv_like, RingEquiv-equiv_like-coe, RingEquiv-ring_equiv_class,
-    RingEquivClass-to_ring_hom_class, ◌≃+*◌
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use
-    NonUnitalRingHom-fun_like-coe, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
-    RingHom-ring_hom_class, RingHomClass-to_add_monoid_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, ◌→+*◌, ◌→ₙ+*◌
-use mathlib.Algebra.Ring.Hom.Defs.NonUnitalRingHom
+    CommSemiring, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class, Semiring,
+    Semiring-to_add_comm_monoid, mul_zero_one_class_of_semiring
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
-from mathlib.Core.ByCases use apply_ite
-from mathlib.Core.Classical use classical_eq
+from mathlib.Basic.Nontrivial.Defs use Nontrivial
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Core.Classical use classical_eq, classical_pred
 use mathlib.Core.Classical.Classical
-from mathlib.Core.Data.Function use Injective, Surjective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Core.Prelude use DecidableEq, if◌then◌else◌, ◌⊆◌
-from mathlib.Data.Finset.Defs use Finset, Finset-set_like-coe
-from mathlib.Data.Finsupp.Defs use Finsupp-coded, Finsupp-fun_like-coe, ◌→₀◌
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
-from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership, Set-has_subset_sign, set_of
-use mathlib.Data.Set.Operations.Set
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like, Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.EquivLike
+from mathlib.Core.Core use Subsingleton
+from mathlib.Core.Data.Function use Injectiveᵖ
+from mathlib.Core.Prelude use DecidableEq, dite, if◌then◌else◌, ◌∘◌, ◌⊆◌
+from mathlib.Core.SimpLemmas use ite_self
+from mathlib.Data.Finsupp.Defs use ◌→₀◌
+from mathlib.Data.Finsupp.SMul use
+    Finsupp-distrib_mul_action, Finsupp-faithful_smul, Finsupp-has_module,
+    Finsupp-module_is_torsion_free
+from mathlib.Data.Multiset.Defs use Multiset, Multiset-has_membership
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
+from mathlib.Data.Set.Defs use Set, ◌''◌
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.GroupTheory.GroupAction.Hom use DistribMulActionHom-fun_like-coe, ◌→+⟨◌⟩◌
+use mathlib.GroupTheory.GroupAction.Hom.DistribMulActionHom
+use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
+from mathlib.Instances.Parts.Data use
+    basics, complete_lattices, finsets, finsupps, linear_maps, modules, monoid_homs, semirings,
+    sets, submonoids, type_tags
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Order.BourbakiWitt use ChainCompletePartialOrder-to_partial_order
+from mathlib.Order.Defs.PartialOrder use le_trans
 from mathlib.Prelude.Base use
-    Add, Coded, El-encodes, El-mere, Mul, One, Quot-coded, SameCode-refl, Zero, ap, ap₂, dec,
-    fun_ext, fun_ext⁻, in_all, in_eq, in_ex, obtain, out_eq, out_ex, propext, recode, refl, sym,
-    Π_encodes, Σ_coded, ∀ᵖ, ∥∥₁_map, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∉◌, ◌∙◌, ◌≐◌,
-    ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    Add, Coded, Mul, Nonempty, One, Subtype, Zero, ap, ap₂, dec, enc, fun_ext, fun_ext⁻, in_all,
+    in_eq, in_refl, out_eq, refl, subst, suppose_not, sym, ∀ᵖ, 𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∉◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from std.Equiv use ◌≃◌
+use std.Logic.Iff
 mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use
-      apply_symm_apply, ext, symm_apply_apply, to_add_monoid_hom-comp-to_add_monoid_hom_symm,
-      to_add_monoid_hom_symm_comp-to_add_monoid_hom
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, trans
-  unfoldable pub from mathlib.Algebra.Group.Prod.AddEquiv use prod_comm
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use map-add'
+  pub from mathlib.Algebra.GroupWithZero.Action.TransferInstance.AddEquiv use distrib_mul_action
+  pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use
+      module-add-smul, module-zero-smul, module_is_torsion_free
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.AddEquiv use to_linear_equiv
+  unfoldable pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use linear_equiv
 pub mod AddMonoidAlgebra where
   pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      RingHom-ext, coeff-Injective, coeff-add, coeff-finsupp_sum, coeff-mul, coeff-sum,
-      curry_ring_equiv, curry_ring_equiv-single, curry_ring_equiv_symm_single, ext, mul_def,
-      of_coeff, of_coeff-Injective, single-add, single-zero
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use coeff_equiv, single
+      AddMonoidHom-ext, add_hom_ext', coeff-mul, distrib_smul, ext, of_coeff, single_add_hom_apply,
+      smul-single, smul_zero_class
+  pub from mathlib.Algebra.MonoidAlgebra.Lift.AddMonoidAlgebra use lift_nc, lift_nc-single
+  pub from mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra use coeff-map_domain
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
+      coeff_add_equiv, coeff_equiv, of, of', of_magma, single, single_add_hom
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.MapDomain.AddMonoidAlgebra use map_domain
+mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use
+      comp, ext, map-add', of_class, to_zero_hom-coe
+  unfoldable pub from mathlib.Algebra.Ring.Basic.AddMonoidHom use mul_left
+mod AddSubmonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use closure
+  pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use to_submonoid-closure
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use to_submonoid
 mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      apply_symm_apply, injective, mk, symm, symm_apply_apply, symm_symm
+  pub from mathlib.Algebra.Group.Action.TransferInstance.Equiv use faithful_smul, mul_action
+  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun, symm
+  unfoldable pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_equiv
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.Equiv use to_linear_equiv
   unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
 mod Finset where
+  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Filter.Finset use mem-filter
   unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Attach.Finset use attach
+  unfoldable pub from mathlib.Data.Finset.Disjoint.Finset use disj_union
   unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Finset.Image.Finset use map
+  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
+  unfoldable pub from mathlib.Data.Finset.Image.Finset use map, subtype
 mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
-      sum-add, sum-fun-zero, sum-map_range_index, sum_apply
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use
-      coe-add, map_range-add', map_range-add_monoid_hom, map_range-add_monoid_hom_apply
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum, sum-eq_1, sum-fun-zero
+  pub from mathlib.Algebra.Group.Finsupp.Finsupp use unique_add_equiv_apply
   pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      comap_domain-add_of_Injective, comap_domain-single, comap_domain-single_of_not_mem-range,
-      comap_domain-zero, map_domain-Injective, map_domain-add, map_domain-comap_domain,
-      map_domain-equiv_apply, map_domain-fun-comp, map_domain-id, map_domain-single, map_domain-sum,
-      map_domain-zero, sum-map_domain_index, sum-map_domain_index_inj
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      ext, map_range-Injective, map_range-Surjective, map_range-id, map_range-map_range,
-      map_range-zero, map_range_apply, range-map_range
-  pub from mathlib.Data.Finsupp.Single.Finsupp use map_range-single, single_apply
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+      dom_congr_apply, equiv_map_domain-single, map_domain, map_domain-fun-comp, map_domain-single
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
+  pub from mathlib.Data.Finsupp.SMul.Finsupp use
+      comap_distrib_mul_action, map_domain-smul, sum-smul_index'
+  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use coe-smul
+  pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use smul-sum
+  pub from mathlib.LinearAlgebra.Finsupp.Supported.Finsupp use
+      single-mem-span-single, supported-Equiv-Finsupp_symm_apply_coe-support-val,
+      supported-eq-span-single
+  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom, unique_add_equiv
   unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      comap_domain, equiv_map_domain, map_domain
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset, zip_with
-  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use comp, fold, «unfold»
-  pub from mathlib.Data.Set.Function.Injective use inj_on
+      dom_congr, equiv_map_domain, extend_domain, piecewise, restrict_support_equiv, subtype_domain
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range, on_finset
+  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single, unique_equiv
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lmap_domain, lsingle
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use dom_l_congr
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Supported.Finsupp use
+      supported, supported-Equiv-Finsupp
+mod Module where
+  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
+  unfoldable pub from mathlib.Algebra.Module.End.Module use to_add_monoid_end
 pub mod MonoidAlgebra where
   pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use
-      RingHom-ext, coeff-Injective, coeff-add, coeff-finsupp_sum, coeff-mul, coeff-sum,
-      curry_ring_equiv, curry_ring_equiv-single, curry_ring_equiv_symm_single, ext, mul_def,
-      of_coeff, of_coeff-Injective, single-add, single-zero
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use coeff_equiv, single
-mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use apply_symm_apply, symm_apply_apply
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm, to_monoid_hom, trans
-  unfoldable pub from mathlib.Algebra.Group.Prod.MulEquiv use prod_comm
+      AddMonoidHom-ext, add_hom_ext', coeff-mul, coeff_add_equiv_apply, distrib_smul, ext, of_apply,
+      of_coeff, single_add_hom_apply, smul-single, smul_zero_class, sum-coeff-single
+  pub from mathlib.Algebra.MonoidAlgebra.Lift.MonoidAlgebra use lift_nc, lift_nc-single
+  pub from mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra use coeff-map_domain
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use
+      coeff_add_equiv, coeff_equiv, of, single, single_add_hom
+  unfoldable pub from mathlib.Algebra.MonoidAlgebra.MapDomain.MonoidAlgebra use map_domain
+mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use id, id_apply
+  pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use map-mclosure
 mod Multiset where
+  pub from mathlib.Data.Multiset.AddSub.Multiset use add-zero
   unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use attach, of_list, pmap
+  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
   unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
   unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-mod Root where
-  pub from mathlib.Algebra.Group.Hom.Defs use map-one, map-zero, map-add, map-mul, map-neg, map-sub
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum
+
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use image-comp, image_congr
+  pub from mathlib.Logic.Equiv.Set.Set use mem-image-equiv
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, coded
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use sum-smul-mem
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add_comm_monoid, has_module
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, comap-equiv-eq-map_symm
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use map-span
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
+  unfoldable pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+
+mod Submonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Basic.Submonoid use closure
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.Submonoid use map
 
 pub mod MonoidAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} where
-    -- Given a function `f : M → N` between magmas, return the corresponding map R[M] → R[N]
-    -- obtained by summing the coefficients along each fiber of `f`.
-    unfoldable pub map_domain {μ} :
-        {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ (f : M → N) (x : MonoidAlgebra R M)
-        → MonoidAlgebra R N
-    map_domain f x = record { coeff = Finsupp.map_domain f x.coeff }
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃mS : Monoid S⦄ ⦃sR : Semiring R⦄ ⦃actSR : DistribMulAction S R⦄ where
+    -- ### Multiplicative monoids
 
-    pub coeff-map_domain {μ} :
-        ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ (f : M → N)
-        (x : MonoidAlgebra R M)
-        → (map_domain f x).coeff ≡ Finsupp.map_domain f x.coeff
-    unfolding Finsupp.map_domain map_domain
-    coeff-map_domain f x = refl
+    pub distrib_mul_action-one-smul : (b : MonoidAlgebra R M) → 𝟙 {α = S} • b ≐ b
+    unfolding Equiv.add_equiv coeff_add_equiv
+    distrib_mul_action-one-smul = (Equiv.mul_action S coeff_add_equiv.to_equiv).one_smul'
+
+    instance abbrev pub distrib_mul_action : DistribMulAction S (MonoidAlgebra R M)
+    distrib_mul_action = record {
+      to_mul_action = record {
+        to_semigroup_action = record {
+          to_smul = SMulZeroClass-to_smul;
+          mul_smul' =
+              unfold Equiv.add_equiv coeff_add_equiv in
+              (Equiv.mul_action S coeff_add_equiv.to_equiv).mul_smul';
+        };
+        one_smul' = distrib_mul_action-one-smul;
+      };
+      smul_zero' = smul_zero_class.smul_zero';
+      smul_add' = distrib_smul.smul_add';
+    }
+
+pub from MonoidAlgebra use distrib_mul_action as MonoidAlgebra-distrib_mul_action
 
 pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} where
-    -- Given a function `f : M → N` between magmas, return the corresponding map
-    -- `AddMonoidAlgebra R M → AddMonoidAlgebra R N` obtained by summing the coefficients along each
-    -- fiber of `f`.
-    unfoldable pub map_domain {μ} :
-        {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ (f : M → N) (x : AddMonoidAlgebra R M)
-        → AddMonoidAlgebra R N
-    map_domain f x = record { coeff = Finsupp.map_domain f x.coeff }
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    pub distrib_mul_action-one-smul :
+        ⦃mS : Monoid S⦄ ⦃sR : Semiring R⦄ ⦃actSR : DistribMulAction S R⦄ (b : AddMonoidAlgebra R M)
+        → 𝟙 {α = S} • b ≐ b
+    unfolding coeff_equiv
+    distrib_mul_action-one-smul b = in_eq (ap of_coeff (MulAction.one-smul {α = S} b.coeff))
 
-    pub coeff-map_domain {μ} :
-        ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ (f : M → N)
-        (x : AddMonoidAlgebra R M)
-        → (map_domain f x).coeff ≡ Finsupp.map_domain f x.coeff
-    unfolding map_domain Finsupp.map_domain
-    coeff-map_domain f x = refl
+    instance abbrev pub distrib_mul_action :
+        ⦃mS : Monoid S⦄ ⦃sR : Semiring R⦄ ⦃actSR : DistribMulAction S R⦄
+        → DistribMulAction S (AddMonoidAlgebra R M)
+    distrib_mul_action = record {
+      to_mul_action = record {
+        to_semigroup_action = record {
+          to_smul = SMulZeroClass-to_smul;
+          mul_smul' =
+              unfold coeff_add_equiv Equiv.add_equiv in
+              (Equiv.mul_action S (coeff_add_equiv {R = R} {M = M}).to_equiv).mul_smul';
+        };
+        one_smul' = distrib_mul_action-one-smul;
+      };
+      smul_zero' = (smul_zero_class {R = R} {M = M} {A = S}).smul_zero';
+      smul_add' = (distrib_smul {R = R} {M = M} {N = S}).smul_add';
+    }
 
-pub mod MonoidAlgebra where
-  pub map_domain-zero {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N)
-      → map_domain {R = R} f 𝟘 ≡ 𝟘
-  unfolding coeff_equiv
-  map_domain-zero f = ext (coeff-map_domain f 𝟘 ∙ Finsupp.map_domain-zero)
+    pub map_domain-vadd {ν} :
+        {N : Type ν} ⦃cN : Coded N⦄ ⦃mS : Monoid S⦄ ⦃sR : Semiring R⦄ ⦃actSR : DistribMulAction S R⦄
+        (f : M → N) (s : S) (x : AddMonoidAlgebra R M)
+        → map_domain f (s • x) ≡ s • map_domain f x
+    unfolding coeff_equiv map_domain
+    map_domain-vadd f s x = ext (coeff-map_domain f (s • x) ∙ Finsupp.map_domain-smul s x.coeff)
 
-pub mod AddMonoidAlgebra where
-  pub map_domain-zero {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N)
-      → map_domain {R = R} f 𝟘 ≡ 𝟘
-  unfolding map_domain coeff_equiv Finset.empty Finset.sum Finsupp.map_domain Finsupp.sum List.foldr
-      Multiset.foldr Multiset.map Multiset.sum Multiset.zero
-  map_domain-zero f = refl
-
-pub mod MonoidAlgebra where
-  pub map_domain-add {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (x y : MonoidAlgebra R M)
-      → map_domain f (x + y) ≡ map_domain f x + map_domain f y
-  unfolding Finsupp.zip_with coeff_equiv
-  map_domain-add f x y =
-      let h : (map_domain f (x + y)).coeff ≡ (map_domain f x + map_domain f y).coeff =
-        rw (coeff-map_domain f (x + y))
-          (Finsupp.map_domain-add ∙ sym (ap₂ ◌+◌ (coeff-map_domain f x) (coeff-map_domain f y))) in
-      ext h
-
-pub mod AddMonoidAlgebra where
-  pub map_domain-add {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (x y : AddMonoidAlgebra R M)
-      → map_domain f (x + y) ≡ map_domain f x + map_domain f y
-  unfolding coeff_equiv Finsupp.zip_with
-  map_domain-add f x y =
-      let h : (map_domain f (x + y)).coeff ≡ (map_domain f x + map_domain f y).coeff =
-        rw (coeff-map_domain f (x + y))
-          (Finsupp.map_domain-add ∙ sym (ap₂ ◌+◌ (coeff-map_domain f x) (coeff-map_domain f y))) in
-      ext h
+pub from AddMonoidAlgebra use distrib_mul_action as AddMonoidAlgebra-distrib_mul_action
 
 pub mod MonoidAlgebra where
-  pub map_domain-sum {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : M → N)
-      (x : MonoidAlgebra S M) (v : M → S → MonoidAlgebra R M)
-      → map_domain f (Finsupp.sum x.coeff v) ≡ Finsupp.sum x.coeff λ a b. map_domain f (v a b)
-  unfolding map_domain
-  map_domain-sum f x v =
-      ext (rw (coeff-map_domain, coeff-finsupp_sum, Finsupp.map_domain-sum, coeff-finsupp_sum))
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    pub map_domain-smul {ν} :
+        {N : Type ν} ⦃cN : Coded N⦄ ⦃mS : Monoid S⦄ ⦃sR : Semiring R⦄ ⦃actSR : DistribMulAction S R⦄
+        (f : M → N) (s : S) (x : MonoidAlgebra R M)
+        → map_domain f (s • x) ≡ s • map_domain f x
+    unfolding coeff_equiv map_domain
+    map_domain-smul f s x = ext (coeff-map_domain f (s • x) ∙ Finsupp.map_domain-smul s x.coeff)
 
-pub mod AddMonoidAlgebra where
-  pub map_domain-sum {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : M → N)
-      (x : AddMonoidAlgebra S M) (v : M → S → AddMonoidAlgebra R M)
-      → map_domain f (Finsupp.sum x.coeff v) ≡ Finsupp.sum x.coeff λ a b. map_domain f (v a b)
-  unfolding map_domain
-  map_domain-sum f x v =
-      ext (rw (coeff-map_domain, coeff-finsupp_sum, Finsupp.map_domain-sum, coeff-finsupp_sum))
+    instance abbrev pub has_module :
+        ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ → Module R (MonoidAlgebra S M)
+    has_module = record {
+      to_distrib_mul_action = distrib_mul_action;
+      add_smul' =
+          unfold Equiv.add_equiv coeff_add_equiv in
+          AddEquiv.module-add-smul R (coeff_add_equiv {R = S} {M = M});
+      zero_smul' =
+          unfold Equiv.add_equiv coeff_add_equiv in
+          AddEquiv.module-zero-smul R (coeff_add_equiv {R = S} {M = M});
+    }
 
-pub mod MonoidAlgebra where
-  pub map_domain-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ {f : M → N} {a : M} {r : R}
-      → map_domain f (single a r) ≡ single (f a) r
-  unfolding map_domain single
-  map_domain-single = search (ext, Finsupp.map_domain-single, Finsupp.ext)
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ {f : M → N} where
-    pub map_domain-single : {a : M} {r : R} → map_domain f (single a r) ≡ single (f a) r
-    unfolding map_domain single
-    map_domain-single = ext Finsupp.map_domain-single
-
-    pub map_domain-Injective : (hf : Injective f) → Injective (map_domain {R = R} f)
-    unfolding map_domain
-    map_domain-Injective hf =
-        Injective.comp of_coeff-Injective
-          (Injective.comp (Finsupp.map_domain-Injective hf) coeff-Injective)
-
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ where
-    pub map_domain-Injective : {f : M → N} (hf : Injective f) → Injective (map_domain {R = R} f)
-    unfolding map_domain
-    map_domain-Injective hf =
-        Injective.comp of_coeff-Injective
-          (Injective.comp (Finsupp.map_domain-Injective hf) coeff-Injective)
-
-    pub map_domain-one {ν} :
-        ⦃oneM : One M⦄ ⦃oneN : One N⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
-        ⦃ohF : OneHomClass F M N⦄ (f : F)
-        → map_domain {R = R} ⟦ f ⟧⟨ flF ⟩ 𝟙 ≡ 𝟙
-    map_domain-one f = map_domain-single ∙ ap (λ m. single m 𝟙) (Root.map-one f)
-
-pub mod AddMonoidAlgebra where
-  pub map_domain-one {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃zeroM : Zero M⦄ ⦃zeroN : Zero N⦄ {F : Type ν} ⦃cF : Coded F⦄
-      ⦃flF : FunLike F M N⦄ ⦃zhF : ZeroHomClass F M N⦄ (f : F)
-      → map_domain {R = R} ⟦ f ⟧⟨ flF ⟩ 𝟙 ≡ 𝟙
-  map_domain-one f = map_domain-single ∙ ap (λ m. single m 𝟙) (Root.map-zero f)
-
-pub mod MonoidAlgebra where
-  -- Given a map `f : R →+ S`, return the corresponding map `MonoidAlgebra R M → MonoidAlgebra S M`
-  -- obtained by mapping each coefficient along `f`.
-  unfoldable pub map {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (x : MonoidAlgebra R M)
-      → MonoidAlgebra S M
-  map f x = record { coeff = Finsupp.map_range ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) x.coeff }
-
-pub mod AddMonoidAlgebra where
-  -- Given a map `f : R →+ S`, return the corresponding map
-  -- `AddMonoidAlgebra R M → AddMonoidAlgebra S M` obtained by mapping each coefficient along `f`.
-  unfoldable pub map {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (x : AddMonoidAlgebra R M)
-      → AddMonoidAlgebra S M
-  map f x = record { coeff = Finsupp.map_range ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) x.coeff }
-
-pub mod MonoidAlgebra where
-  pub coeff-map {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (x : MonoidAlgebra R M)
-      → (map f x).coeff ≡ Finsupp.map_range ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) x.coeff
-  unfolding Finsupp.map_range map
-  coeff-map f x = refl
-
-pub mod AddMonoidAlgebra where
-  pub coeff-map {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (x : AddMonoidAlgebra R M)
-      → (map f x).coeff ≡ Finsupp.map_range ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) x.coeff
-  unfolding map Finsupp.map_range
-  coeff-map f x = refl
-
-pub mod MonoidAlgebra where
-  pub of_coeff-map_range {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (x : M →₀ R)
-      → of_coeff (Finsupp.map_range ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) x) ≡ map f (of_coeff x)
-  unfolding map
-  of_coeff-map_range f x = refl
+pub from MonoidAlgebra use has_module as MonoidAlgebra-has_module
 
 pub mod AddMonoidAlgebra where
   mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) where
-    pub of_coeff-map_range : (x : M →₀ R)
-        → of_coeff (Finsupp.map_range ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) x)
-          ≡ map f (of_coeff x)
-    unfolding map
-    of_coeff-map_range x = refl
-
-    pub map-zero : map {M = M} f 𝟘 ≡ 𝟘
-    unfolding map coeff_equiv
-    map-zero = ext Finsupp.map_range-zero
-
-pub mod MonoidAlgebra where
-  pub map-zero {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S)
-      → map {M = M} f 𝟘 ≡ 𝟘
-  unfolding map coeff_equiv
-  map-zero f = ext Finsupp.map_range-zero
-
-pub mod AddMonoidAlgebra where
-  pub map-add {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (x y : AddMonoidAlgebra R M)
-      → map f (x + y) ≡ map f x + map f y
-  unfolding map coeff_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset Finsupp.zip_with
-  map-add f x y = ext (Finsupp.ext λ a. Root.map-add f (⟦ x.coeff ⟧ a) (⟦ y.coeff ⟧ a))
-
-pub mod MonoidAlgebra where
-  pub map-add {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (x y : MonoidAlgebra R M)
-      → map f (x + y) ≡ map f x + map f y
-  unfolding Finsupp.map_range Finsupp.on_finset map coeff_equiv
-  map-add f x y = ext (Finsupp.map_range-add' x.coeff y.coeff)
-
-pub mod AddMonoidAlgebra where
-  pub map-sum {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (s : Finset ι)
-      (x : ι → AddMonoidAlgebra R M)
-      → map f (∑∈ s x) ≡ ∑∈ s λ i. map f (x i)
-  unfolding map
-  map-sum f s x = ext (
-      rw (coeff-sum, coeff-sum)
-        (sym (Finsupp.map_range-add_monoid_hom_apply f _)
-          ∙ Root.map-sum (Finsupp.map_range-add_monoid_hom f) _ s
-          ∙ ap (∑∈ s) (fun_ext λ i. Finsupp.map_range-add_monoid_hom_apply f _)))
-
-pub mod MonoidAlgebra where
-  pub map-sum {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (s : Finset ι)
-      (x : ι → MonoidAlgebra R M)
-      → map f (∑∈ s x) ≡ ∑∈ s λ i. map f (x i)
-  unfolding map
-  map-sum f s x = ext (
-      rw (coeff-sum, coeff-sum)
-        (sym (Finsupp.map_range-add_monoid_hom_apply f _)
-          ∙ Root.map-sum (Finsupp.map_range-add_monoid_hom f) _ s
-          ∙ ap (∑∈ s) (fun_ext λ i. Finsupp.map_range-add_monoid_hom_apply f _)))
-
-pub mod AddMonoidAlgebra where
-  pub map-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (r : R) (m : M)
-      → map f (single m r) ≡ single m (⟦ f ⟧ r)
-  unfolding map single
-  map-single f r m = ext Finsupp.map_range-single
-
-pub mod MonoidAlgebra where
-  pub map-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (r : R) (m : M)
-      → map f (single m r) ≡ single m (⟦ f ⟧ r)
-  unfolding map single
-  map-single f r m = ext Finsupp.map_range-single
-
-pub mod AddMonoidAlgebra where
-  pub map-id {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      (x : AddMonoidAlgebra R M)
-      → map (AddMonoidHom.id R) x ≡ x
-  unfolding map DFunLike.coe
-  map-id x = ext (Finsupp.map_range-id x.coeff)
-
-pub mod MonoidAlgebra where
-  pub map-id {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      (x : MonoidAlgebra R M)
-      → map (AddMonoidHom.id R) x ≡ x
-  unfolding DFunLike.coe map
-  map-id x = ext (Finsupp.map_range-id x.coeff)
-
-pub mod AddMonoidAlgebra where
-  pub map-map {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄ (f : S →+ T)
-      (g : R →+ S) (x : AddMonoidAlgebra R M)
-      → map f (map g x) ≡ map (AddMonoidHom.comp f g) x
-  unfolding map DFunLike.coe
-  map-map f g x = ext (
-      Finsupp.map_range-map_range ⟦ f ⟧ ⟦ g ⟧ (in_eq (AddMonoidHom.map-zero f))
-        (in_eq (AddMonoidHom.map-zero g)) x.coeff)
-
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    pub map-map {μ ν} :
-        {T : Type μ} ⦃cT : Coded T⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-        ⦃sT : Semiring T⦄ (f : S →+ T) (g : R →+ S) (x : MonoidAlgebra R M)
-        → map f (map g x) ≡ map (AddMonoidHom.comp f g) x
-    unfolding DFunLike.coe map
-    map-map f g x = ext (
-        Finsupp.map_range-map_range _ _ (in_eq (AddMonoidHom.map-zero f))
-          (in_eq (AddMonoidHom.map-zero g)) x.coeff)
-
-    pub range-map {μ} : {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S)
-        → Set.range (map {M = M} f) ≡ set_of λ x. ∀ᵖ λ (i : M). ⟦ x.coeff ⟧ i ∈ᵖ Set.range ⟦ f ⟧
-    unfolding map Set Set.range ◌∈ᵖ◌
-    range-map {M} f =
-        k
-        ∙ ap (λ (s : Set (M →₀ S)). set_of λ (x : MonoidAlgebra S M). x.coeff ∈ᵖ s)
-            (Finsupp.range-map_range ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)))
-      where
-        k :
-            Set.range (map f)
-            ≡ set_of λ (x : MonoidAlgebra S M).
-              x.coeff ∈ᵖ Set.range
-                (Finsupp.map_range {α = M} ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)))
-        k = fun_ext λ x.
-            propext
-              (λ h. obtain (out_ex h) λ y e. in_ex y.coeff (in_eq (ap (λ z. z.coeff) (out_eq e))),
-                λ h. obtain (out_ex h) λ c e. in_ex (of_coeff c) (in_eq (ext (out_eq e))))
-
-pub mod AddMonoidAlgebra where
-  pub range-map {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S)
-      → Set.range (map {M = M} f) ≡ set_of λ x. ∀ᵖ λ (i : M). ⟦ x.coeff ⟧ i ∈ᵖ Set.range ⟦ f ⟧
-  unfolding map Set Set.range ◌∈ᵖ◌
-  range-map {S} {M} f =
-      k
-      ∙ ap (λ (s : Set (M →₀ S)). set_of λ (x : AddMonoidAlgebra S M). x.coeff ∈ᵖ s)
-          (Finsupp.range-map_range ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)))
-    where
-      k :
-          Set.range (map f)
-          ≡ set_of λ (x : AddMonoidAlgebra S M).
-            x.coeff ∈ᵖ Set.range (Finsupp.map_range {α = M} ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)))
-      k = fun_ext λ x.
-          propext
-            (λ h. obtain (out_ex h) λ y e. in_ex y.coeff (in_eq (ap (λ z. z.coeff) (out_eq e))),
-              λ h. obtain (out_ex h) λ c e. in_ex (of_coeff c) (in_eq (ext (out_eq e))))
-
-pub mod MonoidAlgebra where
-  -- `map` of an injective function is injective.
-  pub map-Injective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (he : Injective ⟦ f ⟧)
-      → Injective (map {M = M} f)
-  unfolding map
-  map-Injective f he = Injective.fold λ a b e. ext (
-      Injective.unfold (Finsupp.map_range-Injective ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) he) _ _
-        (ap (λ z. z.coeff) e))
-
-pub mod AddMonoidAlgebra where
-  -- `map` of an injective function is injective.
-  pub map-Injective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (he : Injective ⟦ f ⟧)
-      → Injective (map {M = M} f)
-  unfolding map
-  map-Injective f he = Injective.fold λ a b e. ext (
-      Injective.unfold (Finsupp.map_range-Injective ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) he) _ _
-        (ap (λ z. z.coeff) e))
-
-pub mod MonoidAlgebra where
-  -- `map` of a surjective function is surjective.
-  pub map-Surjective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (he : Surjective ⟦ f ⟧)
-      → Surjective (map {M = M} f)
-  unfolding map
-  map-Surjective f he = Surjective.fold λ b.
-      ∥∥₁_map
-        (Surjective.unfold (Finsupp.map_range-Surjective ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) he)
-          b.coeff)
-        λ (a, h). (of_coeff a, ext h)
-
-pub mod AddMonoidAlgebra where
-  -- `map` of a surjective function is surjective.
-  pub map-Surjective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+ S) (he : Surjective ⟦ f ⟧)
-      → Surjective (map {M = M} f)
-  unfolding map
-  map-Surjective f he = Surjective.fold λ b.
-      ∥∥₁_map
-        (Surjective.unfold (Finsupp.map_range-Surjective ⟦ f ⟧ (in_eq (AddMonoidHom.map-zero f)) he)
-          b.coeff)
-        λ (g, h). (record { coeff = g }, ext h)
-
-pub mod MonoidAlgebra where
-  -- Pullback the coefficients of an element of `MonoidAlgebra R N` under an injective `f : M → N`.
-  --
-  -- Coefficients not in the range of `f` are dropped.
-  unfoldable pub comap_domain {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (hf : Injective f) (x : MonoidAlgebra R N)
-      → MonoidAlgebra R M
-  comap_domain f hf x = record { coeff = Finsupp.comap_domain f x.coeff (Injective.inj_on hf) }
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (hf : Injective f) (x : AddMonoidAlgebra R N) where
-    -- Pullback the coefficients of an element of `AddMonoidAlgebra R N` under an injective
-    -- `f : M → N`.
-    --
-    -- Coefficients not in the range of `f` are dropped.
-    unfoldable pub comap_domain : AddMonoidAlgebra R M
-    comap_domain = record { coeff = Finsupp.comap_domain f x.coeff (Injective.inj_on hf) }
-
-    pub coeff-comap_domain :
-        comap_domain.coeff ≡ Finsupp.comap_domain f x.coeff (Injective.inj_on hf)
-    unfolding comap_domain Finsupp.comap_domain
-    coeff-comap_domain = refl
-
-pub mod MonoidAlgebra where
-  pub coeff-comap_domain {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (hf : Injective f) (x : MonoidAlgebra R N)
-      → (comap_domain f hf x).coeff ≡ Finsupp.comap_domain f x.coeff (Injective.inj_on hf)
-  unfolding comap_domain
-  coeff-comap_domain f hf x = refl
-
-pub mod AddMonoidAlgebra where
-  pub comap_domain-zero {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (hf : Injective f)
-      → comap_domain {R = R} f hf 𝟘 ≡ 𝟘
-  unfolding coeff_equiv
-  comap_domain-zero f hf =
-      ext (coeff-comap_domain f hf 𝟘 ∙ Finsupp.comap_domain-zero f (Injective.inj_on hf))
-
-pub mod MonoidAlgebra where
-  pub comap_domain-zero {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (hf : Injective f)
-      → comap_domain {R = R} f hf 𝟘 ≡ 𝟘
-  unfolding coeff_equiv
-  comap_domain-zero f hf =
-      ext (coeff-comap_domain f hf 𝟘 ∙ Finsupp.comap_domain-zero f (Injective.inj_on hf))
-
-pub mod AddMonoidAlgebra where
-  pub comap_domain-add {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (hf : Injective f) (x y : AddMonoidAlgebra R N)
-      → comap_domain f hf (x + y) ≡ comap_domain f hf x + comap_domain f hf y
-  unfolding comap_domain coeff_equiv Finsupp.comap_domain Finsupp.zip_with
-  comap_domain-add f hf x y =
-      ext
-        (coeff-comap_domain f hf (x + y) ∙ Finsupp.comap_domain-add_of_Injective hf x.coeff y.coeff)
-
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ where
-    pub comap_domain-add : (f : M → N) (hf : Injective f) (x y : MonoidAlgebra R N)
-        → comap_domain f hf (x + y) ≡ comap_domain f hf x + comap_domain f hf y
-    unfolding comap_domain coeff_equiv
-    comap_domain-add f hf x y = ext (Finsupp.comap_domain-add_of_Injective hf x.coeff y.coeff)
-
-    pub comap_domain-single_of_not_mem-range :
-        {f : M → N} {r : R} {n : N} (hn : n ∉ Set.range f) (hf : Injective f)
-        → comap_domain f hf (single n r) ≡ 𝟘
-    unfolding Finsupp.single coeff_equiv single
-    comap_domain-single_of_not_mem-range {f} {r} {n} hn hf = ext (
-        coeff-comap_domain f hf (single n r)
-        ∙ Finsupp.comap_domain-single_of_not_mem-range hn r (Injective.inj_on hf))
-
-    -- `comap_domain` as an `AddMonoidHom`.
-    unfoldable pub comap_domain_add_monoid_hom :
-        (f : M → N) (hf : Injective f) → MonoidAlgebra R N →+ MonoidAlgebra R M
-    comap_domain_add_monoid_hom f hf = record {
-      to_zero_hom = record {
-        to_fun = comap_domain f hf;
-        map_zero'' = in_eq (simp comap_domain-zero);
-      };
-      map_add'' = λ _ _. in_eq (simp comap_domain-add);
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ where
+    instance abbrev pub has_module : Module R (AddMonoidAlgebra S M)
+    has_module = record {
+      to_distrib_mul_action = distrib_mul_action;
+      add_smul' =
+          unfold coeff_add_equiv Equiv.add_equiv in
+          AddEquiv.module-add-smul R (coeff_add_equiv {R = S} {M = M});
+      zero_smul' =
+          unfold coeff_add_equiv Equiv.add_equiv in
+          AddEquiv.module-zero-smul R (coeff_add_equiv {R = S} {M = M});
     }
 
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (hf : Injective f) where
-    -- `comap_domain` as an `AddMonoidHom`.
-    unfoldable pub comap_domain_add_monoid_hom : AddMonoidAlgebra R N →+ AddMonoidAlgebra R M
-    comap_domain_add_monoid_hom = record {
-      to_zero_hom = record {
-        to_fun = comap_domain f hf;
-        map_zero'' = in_eq (comap_domain-zero f hf);
-      };
-      map_add'' = dec (in_all λ x. in_all λ y. in_eq (comap_domain-add f hf x y));
-    }
+    instance pub is_torsion_free :
+        ⦃tfRS : Module.IsTorsionFree R S⦄ → Module.IsTorsionFree R (AddMonoidAlgebra S M)
+    unfolding coeff_add_equiv Equiv.add_equiv
+    is_torsion_free = AddEquiv.module_is_torsion_free R coeff_add_equiv
 
-    pub comap_domain_add_monoid_hom_apply :
-        (x : AddMonoidAlgebra R N) → ⟦ comap_domain_add_monoid_hom ⟧ x ≡ comap_domain f hf x
-    unfolding comap_domain_add_monoid_hom DFunLike.coe
-    comap_domain_add_monoid_hom_apply x = refl
+pub from AddMonoidAlgebra use
+    has_module as AddMonoidAlgebra-has_module, is_torsion_free as AddMonoidAlgebra-is_torsion_free
 
 pub mod MonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ (f : M → N) (hf : Injective f) where
-    pub comap_domain_add_monoid_hom_apply : (x : MonoidAlgebra R N)
-        → ⟦ comap_domain_add_monoid_hom {R = R} f hf ⟧ x ≡ comap_domain f hf x
-    unfolding DFunLike.coe comap_domain_add_monoid_hom
-    comap_domain_add_monoid_hom_apply x = refl
-
-    pub comap_domain-single-map : (m : M) (r : R) → comap_domain f hf (single (f m) r) ≡ single m r
-    unfolding single
-    comap_domain-single-map m r =
-        ext (coeff-comap_domain f hf _ ∙ Finsupp.comap_domain-single f m r _)
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ where
-    pub comap_domain-single-map : (f : M → N) (hf : Injective f) (m : M) (r : R)
-        → comap_domain f hf (single (f m) r) ≡ single m r
-    unfolding single
-    comap_domain-single-map f hf m r = ext (
-        coeff-comap_domain f hf (single (f m) r)
-        ∙ Finsupp.comap_domain-single f m r (Injective.inj_on hf))
-
-    pub map_domain-comap_domain :
-        {f : M → N} {x : AddMonoidAlgebra R N} (hx : ⟦ x.coeff.support ⟧ ⊆ Set.range f)
-        (hf : Injective f)
-        → map_domain f (comap_domain f hf x) ≡ x
-    unfolding comap_domain map_domain
-    map_domain-comap_domain {f} {x} hx hf = ext (Finsupp.map_domain-comap_domain f hf x.coeff hx)
-
-pub mod MonoidAlgebra where
-  pub map_domain-comap_domain {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ {f : M → N} {x : MonoidAlgebra R N} (hx : ⟦ x.coeff.support ⟧ ⊆ Set.range f)
-      (hf : Injective f)
-      → map_domain f (comap_domain f hf x) ≡ x
-  unfolding comap_domain map_domain
-  map_domain-comap_domain {f} {x} hx hf = ext (Finsupp.map_domain-comap_domain f hf x.coeff hx)
-
-  pub map_domain-mul {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄
-      ⦃flF : FunLike F M N⦄ ⦃mhF : MulHomClass F M N⦄ (f : F) (x y : MonoidAlgebra R M)
-      → map_domain ⟦ f ⟧⟨ flF ⟩ (x * y) ≡ map_domain ⟦ f ⟧⟨ flF ⟩ x * map_domain ⟦ f ⟧⟨ flF ⟩ y
-  map_domain-mul {R} {N} ⦃flF⦄ f x y =
-      simp (mul_def, map_domain-sum, map_domain-single, coeff-map_domain, inner, Root.map-mul f)
-        outer
-    where
-      inner : (m1 : N) (r1 : R)
-          → Finsupp.sum
-              (Finsupp.map_domain ⟦ f ⟧⟨ flF ⟩ y.coeff)
-              (λ m2 r2. single (m1 * m2) (r1 * r2))
-            ≡ Finsupp.sum y.coeff λ a r2. single (m1 * ⟦ f ⟧⟨ flF ⟩ a) (r1 * r2)
-      inner m1 r1 =
-          Finsupp.sum-map_domain_index (λ b. rw (mul-zero r1) (single-zero (m1 * b)))
-            λ b p q. rw (mul-add r1 p q) (single-add (m1 * b) (r1 * p) (r1 * q))
-
-      outer :
-          Finsupp.sum x.coeff
-            (λ a b. Finsupp.sum y.coeff λ a' b'. single (⟦ f ⟧⟨ flF ⟩ a * ⟦ f ⟧⟨ flF ⟩ a') (b * b'))
-          ≡ Finsupp.sum
-              (Finsupp.map_domain ⟦ f ⟧⟨ flF ⟩ x.coeff)
-              λ m1 r1. Finsupp.sum y.coeff λ a r2. single (m1 * ⟦ f ⟧⟨ flF ⟩ a) (r1 * r2)
-      outer = sym (
-          Finsupp.sum-map_domain_index
-            {h = λ m1 r1. Finsupp.sum y.coeff λ a r2. single (m1 * ⟦ f ⟧⟨ flF ⟩ a) (r1 * r2)}
-            (λ b.
-              ap (Finsupp.sum y.coeff) (
-                fun_ext λ a. fun_ext λ r2.
-                  ap (single (b * ⟦ f ⟧⟨ flF ⟩ a)) (zero-mul r2) ∙ single-zero (b * ⟦ f ⟧⟨ flF ⟩ a))
-              ∙ Finsupp.sum-fun-zero y.coeff)
-            λ b p q.
-              ap (Finsupp.sum y.coeff) (
-                fun_ext λ a. fun_ext λ r2.
-                  ap (single (b * ⟦ f ⟧⟨ flF ⟩ a)) (add-mul p q r2)
-                  ∙ single-add (b * ⟦ f ⟧⟨ flF ⟩ a) (p * r2) (q * r2))
-              ∙ Finsupp.sum-add)
-
-pub mod AddMonoidAlgebra where
-  pub map_domain-mul {ℓ κ μ ν} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄
-      ⦃flF : FunLike F M N⦄ ⦃ahF : AddHomClass F M N⦄ (f : F) (x y : AddMonoidAlgebra R M)
-      → map_domain ⟦ f ⟧⟨ flF ⟩ (x * y) ≡ map_domain ⟦ f ⟧⟨ flF ⟩ x * map_domain ⟦ f ⟧⟨ flF ⟩ y
-  map_domain-mul {R} {N} ⦃flF⦄ f x y =
-      simp (mul_def, map_domain-sum, map_domain-single, coeff-map_domain, inner, Root.map-add f)
-        outer
-    where
-      inner : (m1 : N) (r1 : R)
-          → Finsupp.sum
-              (Finsupp.map_domain ⟦ f ⟧⟨ flF ⟩ y.coeff)
-              (λ m2 r2. single (m1 + m2) (r1 * r2))
-            ≡ Finsupp.sum y.coeff λ a r2. single (m1 + ⟦ f ⟧⟨ flF ⟩ a) (r1 * r2)
-      inner m1 r1 =
-          Finsupp.sum-map_domain_index (λ b. rw (mul-zero r1) (single-zero (m1 + b)))
-            λ b p q. rw (mul-add r1 p q) (single-add (m1 + b) (r1 * p) (r1 * q))
-
-      outer :
-          Finsupp.sum x.coeff
-            (λ a b. Finsupp.sum y.coeff λ a' b'. single (⟦ f ⟧⟨ flF ⟩ a + ⟦ f ⟧⟨ flF ⟩ a') (b * b'))
-          ≡ Finsupp.sum
-              (Finsupp.map_domain ⟦ f ⟧⟨ flF ⟩ x.coeff)
-              λ m1 r1. Finsupp.sum y.coeff λ a r2. single (m1 + ⟦ f ⟧⟨ flF ⟩ a) (r1 * r2)
-      outer = sym (
-          Finsupp.sum-map_domain_index
-            (λ b.
-              ap (λ g. Finsupp.sum y.coeff g)
-                (fun_ext λ a. fun_ext λ r2.
-                  ap (single (b + ⟦ f ⟧⟨ flF ⟩ a)) (zero-mul {M₀ = R} r2)
-                  ∙ single-zero {R = R} (b + ⟦ f ⟧⟨ flF ⟩ a))
-              ∙ Finsupp.sum-fun-zero y.coeff)
-            λ b p q.
-              ap (λ g. Finsupp.sum y.coeff g)
-                (fun_ext λ a. fun_ext λ r2.
-                  ap (single (b + ⟦ f ⟧⟨ flF ⟩ a)) (add-mul {R = R} p q r2)
-                  ∙ single-add (b + ⟦ f ⟧⟨ flF ⟩ a) (p * r2) (q * r2))
-              ∙ Finsupp.sum-add {h₁ = λ a r2. single (b + ⟦ f ⟧⟨ flF ⟩ a) (p * r2)}
-                  {h₂ = λ a r2. single (b + ⟦ f ⟧⟨ flF ⟩ a) (q * r2)})
-
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (f : M →ₙ* N) where
-    -- If `f : G → H` is a multiplicative homomorphism between two monoids, then
-    -- `map_domain f` is a ring homomorphism between their monoid algebras.
-    unfoldable pub map_domain_non_unital_ring_hom : MonoidAlgebra R M →ₙ+* MonoidAlgebra R N
-    map_domain_non_unital_ring_hom = record {
-      to_mul_hom = record {
-        to_fun = map_domain ⟦ f ⟧;
-        map_mul'' = recode (map_domain-mul {R = R} {M = M} {N = N} f);
-      };
-      map_zero'' = in_eq (map_domain-zero ⟦ f ⟧);
-      map_add'' = recode (map_domain-add {R = R} ⟦ f ⟧);
-    }
-
-    pub map_domain_non_unital_ring_hom_apply :
-        (x : MonoidAlgebra R M) → ⟦ map_domain_non_unital_ring_hom ⟧ x ≡ map_domain ⟦ f ⟧ x
-    unfolding DFunLike.coe map_domain_non_unital_ring_hom
-    map_domain_non_unital_ring_hom_apply x = refl
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄ (f : M →ₙ+ N) where
-    -- If `f : G → H` is a multiplicative homomorphism between two additive monoids, then
-    -- `map_domain f` is a ring homomorphism between their additive monoid algebras.
-    unfoldable pub map_domain_non_unital_ring_hom : AddMonoidAlgebra R M →ₙ+* AddMonoidAlgebra R N
-    map_domain_non_unital_ring_hom = record {
-      to_mul_hom = record {
-        to_fun = map_domain ⟦ f ⟧;
-        map_mul'' = recode (map_domain-mul {R = R} {M = M} {N = N} f);
-      };
-      map_zero'' = in_eq (map_domain-zero ⟦ f ⟧);
-      map_add'' = λ x y. in_eq (map_domain-add ⟦ f ⟧ x y);
-    }
-
-    pub map_domain_non_unital_ring_hom_apply :
-        (x : AddMonoidAlgebra R M) → ⟦ map_domain_non_unital_ring_hom ⟧ x ≡ map_domain ⟦ f ⟧ x
-    unfolding map_domain_non_unital_ring_hom DFunLike.coe
-    map_domain_non_unital_ring_hom_apply x = refl
-
-pub mod MonoidAlgebra where
-  pub map_domain_non_unital_ring_hom-id {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄
-      → map_domain_non_unital_ring_hom R (MulHom.id M) ≡ NonUnitalRingHom.id (MonoidAlgebra R M)
-  unfolding DFunLike.coe
-  map_domain_non_unital_ring_hom-id = search (map_domain_non_unital_ring_hom_apply,
-      coeff-map_domain, ext, Finsupp.map_domain-id, Finsupp.ext, NonUnitalRingHom.ext)
-
-pub mod AddMonoidAlgebra where
-  pub map_domain_non_unital_ring_hom-id {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃addM : Add M⦄
-      → map_domain_non_unital_ring_hom R (AddHom.id M) ≡ NonUnitalRingHom.id (AddMonoidAlgebra R M)
-  unfolding DFunLike.coe
-  map_domain_non_unital_ring_hom-id {R} {M} = NonUnitalRingHom.ext λ x.
-      map_domain_non_unital_ring_hom_apply R (AddHom.id M) x
-      ∙ ext (coeff-map_domain _ x ∙ Finsupp.map_domain-id)
-
-pub mod MonoidAlgebra where
-  pub map_domain_non_unital_ring_hom-comp {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      {O : Type ν} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ ⦃mulO : Mul O⦄
-      (f : N →ₙ* O) (g : M →ₙ* N)
-      → map_domain_non_unital_ring_hom R (MulHom.comp f g)
-        ≡ NonUnitalRingHom.comp
-            (map_domain_non_unital_ring_hom R f)
-            (map_domain_non_unital_ring_hom R g)
-  unfolding DFunLike.coe map_domain map_domain_non_unital_ring_hom
-  map_domain_non_unital_ring_hom-comp f g =
-      NonUnitalRingHom.ext λ x. ext (Finsupp.map_domain-fun-comp ⟦ g ⟧ ⟦ f ⟧)
-
-pub mod AddMonoidAlgebra where
-  pub map_domain_non_unital_ring_hom-comp {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      {O : Type ν} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄ ⦃addO : Add O⦄
-      (f : N →ₙ+ O) (g : M →ₙ+ N)
-      → map_domain_non_unital_ring_hom R (AddHom.comp f g)
-        ≡ NonUnitalRingHom.comp
-            (map_domain_non_unital_ring_hom R f)
-            (map_domain_non_unital_ring_hom R g)
-  unfolding map_domain map_domain_non_unital_ring_hom DFunLike.coe
-  map_domain_non_unital_ring_hom-comp f g =
-      NonUnitalRingHom.ext λ x. ext (Finsupp.map_domain-fun-comp ⟦ g ⟧ ⟦ f ⟧)
-
-pub mod MonoidAlgebra where
-  -- Equivalent monoids have additively isomorphic monoid algebras.
-  --
-  -- `map_domain` as an `AddEquiv`.
-  unfoldable pub map_domain_add_equiv {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (e : M ≃ N)
-      → MonoidAlgebra R M ≃+ MonoidAlgebra R N
-  map_domain_add_equiv R {M} {N} e = record {
-    to_equiv =
-        Equiv.mk (map_domain ⟦ e ⟧) (map_domain ⟦ Equiv.symm e ⟧)
-          (in_all λ _. in_eq (ext (
-              Finsupp.ext λ _. simp (coeff-map_domain, Finsupp.map_domain-equiv_apply,
-                Equiv.symm_symm, Equiv.symm_apply_apply))))
-          (in_all λ _. in_eq (ext (
-              Finsupp.ext λ _. simp (coeff-map_domain, Finsupp.map_domain-equiv_apply,
-                Equiv.symm_symm, Equiv.apply_symm_apply))));
-    map_add'' = λ _ _. in_eq (ext (
-          Finsupp.ext λ _. simp (coeff-map_domain, coeff-add, Finsupp.map_domain-equiv_apply,
-            Finsupp.coe-add {ι = M} {M = R} _, Finsupp.coe-add {ι = N} {M = R} _)));
-  }
-
-pub mod AddMonoidAlgebra where
-  -- Equivalent additive monoids have additively isomorphic additive monoid algebras.
-  --
-  -- `map_domain` as an `AddEquiv`.
-  unfoldable pub map_domain_add_equiv {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄ (e : M ≃ N)
-      → AddMonoidAlgebra R M ≃+ AddMonoidAlgebra R N
-  unfolding DFunLike.coe
-  map_domain_add_equiv R e = record {
-    to_equiv =
-        Equiv.mk (map_domain ⟦ e ⟧) (map_domain ⟦ Equiv.symm e ⟧)
-          (in_all λ x. in_eq (ext (
-              rw (coeff-map_domain, coeff-map_domain)
-                (Finsupp.ext λ a.
-                  rw (Finsupp.map_domain-equiv_apply, Finsupp.map_domain-equiv_apply,
-                      Equiv.symm_apply_apply e a)
-                    refl))))
-          (in_all λ x. in_eq (ext (
-              rw (coeff-map_domain, coeff-map_domain)
-                (Finsupp.ext λ a.
-                  rw (Finsupp.map_domain-equiv_apply, Finsupp.map_domain-equiv_apply,
-                      Equiv.apply_symm_apply e a)
-                    refl))));
-    map_add'' = λ x y. in_eq (ext (
-          rw (coeff-map_domain, coeff-add, coeff-add, coeff-map_domain, coeff-map_domain)
-            (Finsupp.map_domain-add ⦃mM = _⦄)));
-  }
-
-pub mod MonoidAlgebra where
-  pub coeff-map_domain_add_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (e : M ≃ N) (x : MonoidAlgebra R M)
-      → (⟦ map_domain_add_equiv R e ⟧ x).coeff ≡ Finsupp.equiv_map_domain e x.coeff
-  unfolding DFunLike.coe Finsupp.equiv_map_domain map_domain_add_equiv
-  coeff-map_domain_add_equiv e x =
-      search (coeff-map_domain, Finsupp.map_domain-equiv_apply, Finsupp.ext)
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄ (e : M ≃ N) where
-    pub coeff-map_domain_add_equiv : (x : AddMonoidAlgebra R M)
-        → (⟦ map_domain_add_equiv R e ⟧ x).coeff ≡ Finsupp.equiv_map_domain e x.coeff
-    unfolding map_domain_add_equiv DFunLike.coe Finsupp.equiv_map_domain
-    coeff-map_domain_add_equiv x =
-        Finsupp.ext λ a. rw coeff-map_domain (Finsupp.map_domain-equiv_apply {f = e} x.coeff a)
-
-    pub map_domain_add_equiv-single :
-        (r : R) (m : M) → ⟦ map_domain_add_equiv R e ⟧ (single m r) ≡ single (⟦ e ⟧ m) r
-    unfolding map_domain map_domain_add_equiv single DFunLike.coe
-    map_domain_add_equiv-single r m = map_domain-single
-
-pub mod MonoidAlgebra where
-  pub map_domain_add_equiv-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (e : M ≃ N) (r : R) (m : M)
-      → ⟦ map_domain_add_equiv R e ⟧ (single m r) ≡ single (⟦ e ⟧ m) r
-  unfolding DFunLike.coe map_domain_add_equiv single
-  map_domain_add_equiv-single e r m = simp map_domain-single
-
-pub mod AddMonoidAlgebra where
-  pub symm_map_domain_add_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄ (e : M ≃ N)
-      → AddEquiv.symm (map_domain_add_equiv R e) ≡ map_domain_add_equiv R (Equiv.symm e)
-  unfolding AddEquiv.symm map_domain_add_equiv DFunLike.coe
-  symm_map_domain_add_equiv e = refl
-
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ}
-      ⦃cN : Coded N⦄ where
-    pub symm_map_domain_add_equiv : ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ (e : M ≃ N)
-        → AddEquiv.symm (map_domain_add_equiv R e) ≡ map_domain_add_equiv R (Equiv.symm e)
-    unfolding AddEquiv.symm DFunLike.coe map_domain_add_equiv
-    symm_map_domain_add_equiv e = refl
-
-    pub map_domain_add_equiv_trans {ν} :
-        {O : Type ν} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄ ⦃mulN : Mul N⦄ ⦃mulO : Mul O⦄
-        (e₁ : M ≃ N) (e₂ : N ≃ O)
-        → map_domain_add_equiv R (Equiv.trans e₁ e₂)
-          ≡ AddEquiv.trans (map_domain_add_equiv R e₁) (map_domain_add_equiv R e₂)
-    unfolding AddEquiv.trans DFunLike.coe Equiv.trans Finsupp.equiv_map_domain
-    map_domain_add_equiv_trans e₁ e₂ =
-        AddEquiv.ext λ _. ext (Finsupp.ext λ _. simp coeff-map_domain_add_equiv)
-
-pub mod AddMonoidAlgebra where
-  pub map_domain_add_equiv_trans {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      {O : Type ν} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃addM : Add M⦄ ⦃addN : Add N⦄ ⦃addO : Add O⦄
-      (e₁ : M ≃ N) (e₂ : N ≃ O)
-      → map_domain_add_equiv R (Equiv.trans e₁ e₂)
-        ≡ AddEquiv.trans (map_domain_add_equiv R e₁) (map_domain_add_equiv R e₂)
-  unfolding AddEquiv.trans DFunLike.coe Equiv.trans Finset.map Finsupp.equiv_map_domain
-  map_domain_add_equiv_trans e₁ e₂ = AddEquiv.ext λ x. ext (
-      rw (coeff-map_domain_add_equiv, coeff-map_domain_add_equiv, coeff-map_domain_add_equiv)
-        (Finsupp.ext λ y. refl))
-
-pub mod MonoidAlgebra where
-  -- Additively isomorphic rings have additively isomorphic monoid algebras.
-  --
-  -- `map` as an `AddEquiv`.
-  unfoldable pub map_add_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mulM : Mul M⦄ (e : R ≃+ S)
-      → MonoidAlgebra R M ≃+ MonoidAlgebra S M
-  map_add_equiv {R} {S} M e = record {
-    to_equiv =
-        Equiv.mk (map (AddMonoidHom.of_class e)) (map (AddMonoidHom.of_class (AddEquiv.symm e)))
-          (in_all λ _. in_eq (ext (
-              Finsupp.ext λ _.
-                simp (map-map, AddEquiv.to_add_monoid_hom_symm_comp-to_add_monoid_hom, map-id))))
-          (in_all λ _. in_eq (ext (
-              Finsupp.ext λ _.
-                simp (map-map, AddEquiv.to_add_monoid_hom-comp-to_add_monoid_hom_symm, map-id))));
-    map_add'' = recode (map-add {M = M} (AddMonoidHom.of_class {M = R} {N = S} e));
-  }
-
-pub mod AddMonoidAlgebra where
-  -- Additively isomorphic rings have additively isomorphic additive monoid algebras.
-  --
-  -- `map` as an `AddEquiv`.
-  unfoldable pub map_add_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃addM : Add M⦄ (e : R ≃+ S)
-      → AddMonoidAlgebra R M ≃+ AddMonoidAlgebra S M
-  map_add_equiv M e = record {
-    to_equiv =
-        Equiv.mk (map (AddMonoidHom.of_class e)) (map (AddMonoidHom.of_class (AddEquiv.symm e)))
-          (in_all λ x.
-            in_eq (rw (map-map, AddEquiv.to_add_monoid_hom_symm_comp-to_add_monoid_hom e, map-id)))
-          (in_all λ x.
-            in_eq (rw (map-map, AddEquiv.to_add_monoid_hom-comp-to_add_monoid_hom_symm e, map-id)));
-    map_add'' = λ x y. in_eq (map-add _ x y);
-  }
-
-pub mod MonoidAlgebra where
-  pub coeff-map_add_equiv {ℓ κ μ} :
+  instance pub is_torsion_free {ℓ κ μ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mulM : Mul M⦄ (e : R ≃+ S) (x : MonoidAlgebra R M)
-      (m : M)
-      → ⟦ (⟦ map_add_equiv M e ⟧ x).coeff ⟧ m ≡ ⟦ e ⟧ (⟦ x.coeff ⟧ m)
-  unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset map map_add_equiv
-  coeff-map_add_equiv e x m = refl
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄
+      → Module.IsTorsionFree R (MonoidAlgebra S M)
+  unfolding Equiv.add_equiv coeff_add_equiv
+  is_torsion_free {R} = AddEquiv.module_is_torsion_free R coeff_add_equiv
+
+  -- `MonoidAlgebra.coeff` as a linear equiv.
+  unfoldable pub coeff_linear_equiv {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      → MonoidAlgebra S M ≃ₗ⟨ R ⟩ (M →₀ S)
+  unfolding Equiv.add_equiv coeff_add_equiv
+  coeff_linear_equiv R = AddEquiv.linear_equiv R coeff_add_equiv
+
+pub from MonoidAlgebra use is_torsion_free as MonoidAlgebra-is_torsion_free
 
 pub mod AddMonoidAlgebra where
-  pub coeff-map_add_equiv {ℓ κ μ} :
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ where
+    -- The coefficient map of `AddMonoidAlgebra` as a linear equiv.
+    unfoldable pub coeff_linear_equiv : AddMonoidAlgebra S M ≃ₗ⟨ R ⟩ (M →₀ S)
+    unfolding coeff_add_equiv Equiv.add_equiv
+    coeff_linear_equiv = AddEquiv.linear_equiv R coeff_add_equiv
+
+    pub coeff_linear_equiv_symm_apply :
+        (a : M →₀ S) → ⟦ LinearEquiv.symm coeff_linear_equiv ⟧ a ≡ of_coeff a
+    unfolding AddEquiv.linear_equiv coeff_linear_equiv coeff_equiv DFunLike.coe
+    coeff_linear_equiv_symm_apply a = refl
+
+pub mod MonoidAlgebra where
+  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ where
+    pub coeff_linear_equiv_symm_apply :
+        (a : M →₀ S) → ⟦ LinearEquiv.symm (coeff_linear_equiv R {S = S} {M = M}) ⟧ a ≡ of_coeff a
+    unfolding AddEquiv.linear_equiv DFunLike.coe coeff_linear_equiv coeff_equiv
+    coeff_linear_equiv_symm_apply a = refl
+
+    pub coeff_linear_equiv_apply :
+        (a : MonoidAlgebra S M) → ⟦ coeff_linear_equiv R {S = S} {M = M} ⟧ a ≡ a.coeff
+    unfolding AddEquiv.linear_equiv DFunLike.coe coeff_linear_equiv coeff_equiv
+    coeff_linear_equiv_apply a = refl
+
+pub mod AddMonoidAlgebra where
+  pub coeff_linear_equiv_apply {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (a : AddMonoidAlgebra S M)
+      → ⟦ coeff_linear_equiv R {S = S} {M = M} ⟧ a ≡ a.coeff
+  unfolding AddEquiv.linear_equiv coeff_linear_equiv coeff_equiv DFunLike.coe
+  coeff_linear_equiv_apply R a = refl
+
+pub mod MonoidAlgebra where
+  -- `MonoidAlgebra.map_domain` as a linear map.
+  unfoldable pub map_domain_linear_map {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (f : M → N)
+      → MonoidAlgebra S M →ₗ⟨ R ⟩ MonoidAlgebra S N
+  map_domain_linear_map R S f =
+      (LinearEquiv.symm (coeff_linear_equiv R)).to_linear_map
+      ∘ₗ Finsupp.lmap_domain S R f
+      ∘ₗ (coeff_linear_equiv R).to_linear_map
+
+pub mod AddMonoidAlgebra where
+  -- `AddMonoidAlgebra.map_domain` as a linear map.
+  unfoldable pub map_domain_linear_map {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (f : M → N)
+      → AddMonoidAlgebra S M →ₗ⟨ R ⟩ AddMonoidAlgebra S N
+  map_domain_linear_map R S f =
+      (LinearEquiv.symm (coeff_linear_equiv R)).to_linear_map
+      ∘ₗ Finsupp.lmap_domain S R f
+      ∘ₗ (coeff_linear_equiv R).to_linear_map
+
+pub mod MonoidAlgebra where
+  pub coeff-map_domain_linear_map {ℓ κ μ ν} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃addM : Add M⦄ (e : R ≃+ S) (x : AddMonoidAlgebra R M)
-      (m : M)
-      → ⟦ (⟦ map_add_equiv M e ⟧ x).coeff ⟧ m ≡ ⟦ e ⟧ (⟦ x.coeff ⟧ m)
-  unfolding map map_add_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset
-  coeff-map_add_equiv e x m = refl
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (f : M → N) (x : MonoidAlgebra S M)
+      → (⟦ map_domain_linear_map R S f ⟧ x).coeff ≡ Finsupp.map_domain f x.coeff
+  unfolding AddEquiv.linear_equiv DFunLike.coe Finset.sum Finsupp.lmap_domain coeff_linear_equiv
+      map_domain_linear_map coeff_equiv Multiset.foldr Multiset.map Multiset.sum
+  coeff-map_domain_linear_map f x = refl
+
+pub mod AddMonoidAlgebra where
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃modRS : Module R S⦄ (f : M → N) where
+    pub coeff-map_domain_linear_map : (x : AddMonoidAlgebra S M)
+        → (⟦ map_domain_linear_map R S f ⟧ x).coeff ≡ Finsupp.map_domain f x.coeff
+    unfolding AddEquiv.linear_equiv coeff_linear_equiv map_domain_linear_map coeff_equiv
+        DFunLike.coe Finset.sum Finsupp.lmap_domain Multiset.foldr Multiset.map Multiset.sum
+    coeff-map_domain_linear_map x = refl
+
+    pub map_domain_linear_map-single :
+        (s : S) (m : M) → ⟦ map_domain_linear_map R S f ⟧ (single m s) ≡ single (f m) s
+    unfolding AddEquiv.linear_equiv coeff_linear_equiv map_domain_linear_map coeff_equiv single
+        DFunLike.coe Finsupp.lmap_domain Finsupp.single Function.update Pi.single ◌≡ᵖ◌
+    map_domain_linear_map-single s m =
+        rw (coeff_linear_equiv_apply R, Finsupp.map_domain-single, coeff_linear_equiv_symm_apply R)
 
 pub mod MonoidAlgebra where
-  pub map_add_equiv-single {ℓ κ μ} :
+  pub map_domain_linear_map-single {ℓ κ μ ν} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mulM : Mul M⦄ (e : R ≃+ S) (r : R) (m : M)
-      → ⟦ map_add_equiv M e ⟧ (single m r) ≡ single m (⟦ e ⟧ r)
-  unfolding DFunLike.coe map_add_equiv single
-  map_add_equiv-single e r m = simp map-single
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (f : M → N) (s : S) (m : M)
+      → ⟦ map_domain_linear_map R S f ⟧ (single m s) ≡ single (f m) s
+  unfolding DFunLike.coe Finsupp.lmap_domain map_domain_linear_map single
+  map_domain_linear_map-single f s m =
+      simp (coeff_linear_equiv_apply, coeff_linear_equiv_symm_apply, Finsupp.map_domain-single)
+
+  pub map_domain_linear_map-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
+      {N : Type ℓ₄} ⦃cN : Coded N⦄ {O : Type ℓ₅} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃modRS : Module R S⦄ (f : M → N) (g : N → O)
+      → map_domain_linear_map R S (g ∘ f)
+        ≡ map_domain_linear_map R S g ∘ₗ map_domain_linear_map R S f
+  unfolding AddEquiv.linear_equiv DFunLike.coe Finsupp.lmap_domain coeff_linear_equiv
+      map_domain_linear_map coeff_equiv
+  map_domain_linear_map-comp f g = LinearMap.ext λ x. ext (Finsupp.map_domain-fun-comp f g)
 
 pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃addM : Add M⦄ (e : R ≃+ S) where
-    pub map_add_equiv-single :
-        (r : R) (m : M) → ⟦ map_add_equiv M e ⟧ (single m r) ≡ single m (⟦ e ⟧ r)
-    unfolding map map_add_equiv single DFunLike.coe
-    map_add_equiv-single r m = map-single (AddMonoidHom.of_class e) r m
-
-    pub symm_map_add_equiv : AddEquiv.symm (map_add_equiv M e) ≡ map_add_equiv M (AddEquiv.symm e)
-    unfolding AddEquiv.symm map map_add_equiv DFunLike.coe
-    symm_map_add_equiv = refl
+  pub map_domain_linear_map-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
+      {N : Type ℓ₄} ⦃cN : Coded N⦄ {O : Type ℓ₅} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃modRS : Module R S⦄ (f : M → N) (g : N → O)
+      → map_domain_linear_map R S (g ∘ f)
+        ≡ map_domain_linear_map R S g ∘ₗ map_domain_linear_map R S f
+  unfolding AddEquiv.linear_equiv coeff_linear_equiv map_domain_linear_map coeff_equiv DFunLike.coe
+      Finsupp.lmap_domain
+  map_domain_linear_map-comp f g = LinearMap.ext λ x. ext (Finsupp.map_domain-fun-comp f g)
 
 pub mod MonoidAlgebra where
-  pub symm_map_add_equiv {ℓ κ μ} :
+  -- `MonoidAlgebra.map_domain` as a linear equiv.
+  unfoldable pub map_domain_linear_equiv {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (e : M ≃ N)
+      → MonoidAlgebra S M ≃ₗ⟨ R ⟩ MonoidAlgebra S N
+  map_domain_linear_equiv R S e =
+      coeff_linear_equiv R {S = S}
+      ≪≫ₗ (Finsupp.dom_l_congr e ≪≫ₗ LinearEquiv.symm (coeff_linear_equiv R))
+
+pub mod AddMonoidAlgebra where
+  -- `AddMonoidAlgebra.map_domain` as a linear equiv.
+  unfoldable pub map_domain_linear_equiv {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (e : M ≃ N)
+      → AddMonoidAlgebra S M ≃ₗ⟨ R ⟩ AddMonoidAlgebra S N
+  map_domain_linear_equiv R S e =
+      coeff_linear_equiv R {S = S}
+      ≪≫ₗ (Finsupp.dom_l_congr e ≪≫ₗ LinearEquiv.symm (coeff_linear_equiv R))
+
+  pub coeff-map_domain_linear_equiv {ℓ κ μ ν} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mulM : Mul M⦄ (e : R ≃+ S)
-      → AddEquiv.symm (map_add_equiv M e) ≡ map_add_equiv M (AddEquiv.symm e)
-  unfolding AddEquiv.symm DFunLike.coe map map_add_equiv
-  symm_map_add_equiv e = refl
-
-pub mod AddMonoidAlgebra where
-  pub map_add_equiv_trans {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄
-      ⦃addM : Add M⦄ (e₁ : R ≃+ S) (e₂ : S ≃+ T)
-      → map_add_equiv M (AddEquiv.trans e₁ e₂)
-        ≡ AddEquiv.trans (map_add_equiv M e₁) (map_add_equiv M e₂)
-  unfolding AddEquiv.trans DFunLike.coe Equiv.trans
-  map_add_equiv_trans e₁ e₂ =
-      AddEquiv.ext λ x.
-        ext (Finsupp.ext λ m. rw (coeff-map_add_equiv, coeff-map_add_equiv, coeff-map_add_equiv))
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (e : M ≃ N) (x : AddMonoidAlgebra S M)
+      → (⟦ map_domain_linear_equiv R S e ⟧ x).coeff ≡ Finsupp.equiv_map_domain e x.coeff
+  unfolding AddEquiv.linear_equiv AddEquiv.to_linear_equiv coeff_linear_equiv
+      map_domain_linear_equiv coeff_equiv DFunLike.coe Finsupp.dom_congr Finsupp.dom_l_congr
+      Finsupp.equiv_map_domain LinearEquiv.trans
+  coeff-map_domain_linear_equiv e x = refl
 
 pub mod MonoidAlgebra where
-  pub map_add_equiv_trans {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄
-      ⦃mulM : Mul M⦄ (e₁ : R ≃+ S) (e₂ : S ≃+ T)
-      → map_add_equiv M (AddEquiv.trans e₁ e₂)
-        ≡ AddEquiv.trans (map_add_equiv M e₁) (map_add_equiv M e₂)
-  unfolding AddEquiv.trans DFunLike.coe Equiv.trans
-  map_add_equiv_trans e₁ e₂ =
-      AddEquiv.ext λ x.
-        ext (Finsupp.ext λ m. rw (coeff-map_add_equiv, coeff-map_add_equiv, coeff-map_add_equiv))
-
-pub mod AddMonoidAlgebra where
-  pub map-mul {ℓ κ μ} :
+  pub coeff-map_domain_linear_equiv {ℓ κ μ ν} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃addM : Add M⦄ (f : R →+* S) (x y : AddMonoidAlgebra R M)
-      → map {S = S} (AddMonoidHom.of_class f) (x * y)
-        ≡ map (AddMonoidHom.of_class f) x * map (AddMonoidHom.of_class f) y
-  unfolding map single
-  map-mul {R} {S} {M} f x y = ext (
-      ap
-        (Finsupp.map_range ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧
-          (in_eq (AddMonoidHom.map-zero (AddMonoidHom.of_class {M = R} {N = S} f))))
-        lc
-      ∙ key
-      ∙ sym rc)
-    where
-      mm : (a b : R)
-          → ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ (a * b)
-            ≡ ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ a
-              * ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ b
-      mm a b = unfold DFunLike.coe in Root.map-mul f a b
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (e : M ≃ N) (x : MonoidAlgebra S M)
+      → (⟦ map_domain_linear_equiv R S e ⟧ x).coeff ≡ Finsupp.equiv_map_domain e x.coeff
+  unfolding AddEquiv.linear_equiv AddEquiv.to_linear_equiv DFunLike.coe Finsupp.dom_congr
+      Finsupp.dom_l_congr Finsupp.equiv_map_domain LinearEquiv.trans coeff_linear_equiv
+      map_domain_linear_equiv coeff_equiv
+  coeff-map_domain_linear_equiv e x = refl
 
-      lc :
-          (x * y).coeff
-          ≡ Finsupp.sum x.coeff
-              λ m₁ r₁. Finsupp.sum y.coeff λ m₂ r₂. Finsupp.single (m₁ + m₂) (r₁ * r₂)
-      lc = simp (mul_def x y, coeff-finsupp_sum) refl
-
-      key :
-          Finsupp.map_range
-            ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧
-            (in_eq (AddMonoidHom.map-zero (AddMonoidHom.of_class {M = R} {N = S} f)))
-            (Finsupp.sum x.coeff
-              λ m₁ r₁. Finsupp.sum y.coeff λ m₂ r₂. Finsupp.single (m₁ + m₂) (r₁ * r₂))
-          ≡ Finsupp.sum x.coeff λ m₁ r₁. Finsupp.sum y.coeff λ m₂ r₂. Finsupp.single (m₁ + m₂) (
-              ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ r₁
-              * ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ r₂)
-      key = Finsupp.ext λ a.
-          Finsupp.map_range_apply
-            {hf = in_eq (AddMonoidHom.map-zero (AddMonoidHom.of_class {M = R} {N = S} f))} {a = a}
-          ∙ simp (Finsupp.sum_apply, map-finsupp_sum (AddMonoidHom.of_class {M = R} {N = S} f),
-                Finsupp.single_apply ⦃daa' = Classical.prop_decidable _⦄,
-                apply_ite ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧,
-                AddMonoidHom.map-zero (AddMonoidHom.of_class {M = R} {N = S} f), mm)
-              refl
-
-      h0o : (m₁ : M)
-          → Finsupp.sum
-              (map (AddMonoidHom.of_class {M = R} {N = S} f) y).coeff
-              (λ m₂ r₂. single (m₁ + m₂) (𝟘 * r₂))
-            ≡ 𝟘
-      h0o m₁ =
-          ap (Finsupp.sum (map (AddMonoidHom.of_class {M = R} {N = S} f) y).coeff)
-            (fun_ext λ m₂. fun_ext λ r₂. ap (single (m₁ + m₂)) (zero-mul r₂) ∙ single-zero _)
-          ∙ Finsupp.sum-fun-zero _
-
-      inner : (m₁ : M) (r₁ : S)
-          → Finsupp.sum
-              (map (AddMonoidHom.of_class {M = R} {N = S} f) y).coeff
-              (λ m₂ r₂. single (m₁ + m₂) (r₁ * r₂))
-            ≡ Finsupp.sum y.coeff
-                λ m₂ r₂. single (m₁ + m₂) (r₁ * ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ r₂)
-      inner m₁ r₁ =
-          Finsupp.sum-map_range_index λ m₂. ap (single (m₁ + m₂)) (mul-zero r₁) ∙ single-zero _
-
-      ralg :
-          map (AddMonoidHom.of_class {M = R} {N = S} f) x
-            * map (AddMonoidHom.of_class {M = R} {N = S} f) y
-          ≡ Finsupp.sum x.coeff λ m₁ r₁. Finsupp.sum y.coeff λ m₂ r₂. single (m₁ + m₂) (
-              ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ r₁
-              * ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ r₂)
-      ralg =
-          mul_def _ _
-          ∙ Finsupp.sum-map_range_index h0o
-          ∙ ap (Finsupp.sum x.coeff) (
-              fun_ext λ m₁. fun_ext λ r₁. inner m₁ (⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ r₁))
-
-      rc :
-          (map (AddMonoidHom.of_class {M = R} {N = S} f) x
-            * map (AddMonoidHom.of_class {M = R} {N = S} f) y).coeff
-          ≡ Finsupp.sum x.coeff λ m₁ r₁. Finsupp.sum y.coeff λ m₂ r₂. Finsupp.single (m₁ + m₂) (
-              ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ r₁
-              * ⟦ AddMonoidHom.of_class {M = R} {N = S} f ⟧ r₂)
-      rc = ap (λ z. z.coeff) ralg ∙ simp coeff-finsupp_sum refl
-
-pub mod MonoidAlgebra where
-  pub map-mul {ℓ κ μ} :
+pub mod AddMonoidAlgebra where
+  pub map_domain_linear_equiv-single {ℓ κ μ ν} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mulM : Mul M⦄ (f : R →+* S) (x y : MonoidAlgebra R M)
-      → map {S = S} (AddMonoidHom.of_class f) (x * y)
-        ≡ map (AddMonoidHom.of_class f) x * map (AddMonoidHom.of_class f) y
-  unfolding map single
-  map-mul {R} {S} f x y =
-      let g = AddMonoidHom.of_class {N = S} f in
-      let φ = ⟦ g ⟧ in
-      let hf = AddMonoidHom.map-zero g in
-      let Y = (map g y).coeff in
-      let L =
-        Finsupp.sum x.coeff
-          λ m₁ r₁. Finsupp.sum y.coeff λ m₂ r₂. Finsupp.single (m₁ * m₂) (r₁ * r₂) in
-      let Rt =
-        Finsupp.sum x.coeff
-          λ m₁ r₁. Finsupp.sum y.coeff λ m₂ r₂. Finsupp.single (m₁ * m₂) (φ r₁ * φ r₂) in
-      let mm : (a b : R) → φ (a * b) ≡ φ a * φ b =
-        λ a b. unfold DFunLike.coe in Root.map-mul f a b in
-      let lc : (x * y).coeff ≡ L = simp (mul_def x y, coeff-finsupp_sum) refl in
-      let key : Finsupp.map_range φ (in_eq hf) L ≡ Rt = Finsupp.ext λ a.
-        Finsupp.map_range_apply {hf = in_eq hf} {g = L}
-        ∙ simp (Finsupp.sum_apply, map-finsupp_sum g,
-              Finsupp.single_apply ⦃daa' = Classical.prop_decidable _⦄, apply_ite φ, hf, mm)
-            refl in
-      let ralg : map g x * map g y
-          ≡ Finsupp.sum x.coeff
-              λ m₁ r₁. Finsupp.sum y.coeff λ m₂ r₂. single (m₁ * m₂) (φ r₁ * φ r₂) =
-        mul_def _ _
-        ∙ Finsupp.sum-map_range_index (λ m₁.
-          ap (Finsupp.sum Y)
-            (fun_ext λ m₂. fun_ext λ r₂. ap (single (m₁ * m₂)) (zero-mul r₂) ∙ single-zero _)
-          ∙ Finsupp.sum-fun-zero _)
-        ∙ ap (Finsupp.sum x.coeff) (
-            fun_ext λ m₁. fun_ext λ r₁.
-              Finsupp.sum-map_range_index
-                λ m₂. ap (single (m₁ * m₂)) (mul-zero (φ r₁)) ∙ single-zero _) in
-      let rc : (map g x * map g y).coeff ≡ Rt =
-        ap (λ z. z.coeff) ralg ∙ simp coeff-finsupp_sum refl in
-      ext (ap (Finsupp.map_range φ (in_eq hf)) lc ∙ key ∙ sym rc)
-
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (f : M →* N) where
-    -- If `f : G → H` is a multiplicative homomorphism between two monoids, then
-    -- `map_domain f` is a ring homomorphism between their monoid algebras.
-    unfoldable pub map_domain_ring_hom : MonoidAlgebra R M →+* MonoidAlgebra R N
-    map_domain_ring_hom = record {
-      to_monoid_hom = record {
-        to_one_hom = record { to_fun = map_domain ⟦ f ⟧; map_one'' = in_eq (map_domain-one f) };
-        map_mul'' = recode (map_domain-mul {R = R} {M = M} {N = N} f);
-      };
-      map_zero'' = in_eq (map_domain-zero ⟦ f ⟧);
-      map_add'' = recode (map_domain-add {R = R} ⟦ f ⟧);
-    }
-
-    pub map_domain_ring_hom_apply :
-        (x : MonoidAlgebra R M) → ⟦ map_domain_ring_hom ⟧ x ≡ map_domain ⟦ f ⟧ x
-    unfolding DFunLike.coe map_domain map_domain_ring_hom
-    map_domain_ring_hom_apply x = refl
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (f : M →+ N) where
-    -- If `f : G → H` is a multiplicative homomorphism between two additive monoids, then
-    -- `map_domain f` is a ring homomorphism between their additive monoid algebras.
-    unfoldable pub map_domain_ring_hom : AddMonoidAlgebra R M →+* AddMonoidAlgebra R N
-    map_domain_ring_hom = record {
-      to_monoid_hom = record {
-        to_one_hom = record { to_fun = map_domain ⟦ f ⟧; map_one'' = in_eq (map_domain-one f) };
-        map_mul'' = λ x y. in_eq (map_domain-mul f x y);
-      };
-      map_zero'' = in_eq (map_domain-zero ⟦ f ⟧);
-      map_add'' = λ x y. in_eq (map_domain-add _ x y);
-    }
-
-    pub map_domain_ring_hom_apply :
-        (x : AddMonoidAlgebra R M) → ⟦ map_domain_ring_hom ⟧ x ≡ map_domain ⟦ f ⟧ x
-    unfolding map_domain map_domain_ring_hom DFunLike.coe
-    map_domain_ring_hom_apply x = refl
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (e : M ≃ N) (s : S) (m : M)
+      → ⟦ map_domain_linear_equiv R S e ⟧ (single m s) ≡ single (⟦ e ⟧ m) s
+  unfolding AddEquiv.to_linear_equiv map_domain_linear_equiv single DFunLike.coe Finsupp.dom_l_congr
+  map_domain_linear_equiv-single {R} e s m = rw (LinearEquiv.trans_apply, LinearEquiv.trans_apply,
+      coeff_linear_equiv_apply R (single m s), Finsupp.dom_congr_apply,
+      Finsupp.equiv_map_domain-single e m s, coeff_linear_equiv_symm_apply R)
 
 pub mod MonoidAlgebra where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub RingHom-ext_iff {κ μ} :
-        {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-        ⦃moM : MulOneClass M⦄ ⦃sS : Semiring S⦄ {f g : MonoidAlgebra R M →+* S}
-        → f ≡ g
-          ↔ ((r : R) → ⟦ f ⟧ (single 𝟙 r) ≡ ⟦ g ⟧ (single 𝟙 r))
-            × ((m : M) → ⟦ f ⟧ (single m 𝟙) ≡ ⟦ g ⟧ (single m 𝟙))
-    RingHom-ext_iff =
-        (λ p. (λ r. ap (λ k. ⟦ k ⟧ (single 𝟙 r)) p, λ m. ap (λ k. ⟦ k ⟧ (single m 𝟙)) p),
-          λ h. RingHom-ext h.0 h.1)
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃modRS : Module R S⦄ (e : M ≃ N) where
+    pub map_domain_linear_equiv-single :
+        (s : S) (m : M) → ⟦ map_domain_linear_equiv R S e ⟧ (single m s) ≡ single (⟦ e ⟧ m) s
+    unfolding AddEquiv.to_linear_equiv DFunLike.coe Finsupp.dom_l_congr map_domain_linear_equiv
+        single
+    map_domain_linear_equiv-single s m = rw (LinearEquiv.trans_apply, LinearEquiv.trans_apply,
+        coeff_linear_equiv_apply R (single m s), Finsupp.dom_congr_apply,
+        Finsupp.equiv_map_domain-single e m s, coeff_linear_equiv_symm_apply R)
 
-    pub map_domain_ring_hom-id {κ} : {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄
-        → map_domain_ring_hom R (MonoidHom.id M) ≡ RingHom.id (MonoidAlgebra R M)
-    unfolding DFunLike.coe
-    map_domain_ring_hom-id {M} =
-        RingHom-ext (λ r. map_domain_ring_hom_apply R (MonoidHom.id M) _ ∙ map_domain-single)
-          λ m. map_domain_ring_hom_apply R (MonoidHom.id M) _ ∙ map_domain-single
+    pub symm_map_domain_linear_equiv :
+        LinearEquiv.symm (map_domain_linear_equiv R S e)
+        ≡ map_domain_linear_equiv R S (Equiv.symm e)
+    unfolding AddEquiv.to_linear_equiv DFunLike.coe Equiv.trans Finsupp.dom_congr
+        Finsupp.dom_l_congr Finsupp.equiv_map_domain LinearEquiv.trans map_domain_linear_equiv
+    symm_map_domain_linear_equiv = refl
 
 pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub map_domain_ring_hom-id : ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄
-        → map_domain_ring_hom R (AddMonoidHom.id M) ≡ RingHom.id (AddMonoidAlgebra R M)
-    unfolding DFunLike.coe
-    map_domain_ring_hom-id =
-        RingHom-ext (λ r. map_domain_ring_hom_apply R (AddMonoidHom.id M) _ ∙ map_domain-single)
-          λ m. map_domain_ring_hom_apply R (AddMonoidHom.id M) _ ∙ map_domain-single
-
-    pub map_domain_ring_hom-comp {μ ν} :
-        {N : Type μ} ⦃cN : Coded N⦄ {O : Type ν} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄
-        ⦃mN : AddMonoid N⦄ ⦃mO : AddMonoid O⦄ (f : N →+ O) (g : M →+ N)
-        → map_domain_ring_hom R (AddMonoidHom.comp f g)
-          ≡ RingHom.comp (map_domain_ring_hom R f) (map_domain_ring_hom R g)
-    unfolding DFunLike.coe
-    map_domain_ring_hom-comp f g = RingHom-ext (h 𝟘) λ m. h m 𝟙
-      where
-        h : (a : M) (r : R)
-            → ⟦ map_domain_ring_hom R (AddMonoidHom.comp f g) ⟧ (single a r)
-              ≡ ⟦ RingHom.comp (map_domain_ring_hom R f) (map_domain_ring_hom R g) ⟧ (single a r)
-        h a r =
-            rw (map_domain_ring_hom_apply R (AddMonoidHom.comp f g), map_domain-single,
-                map_domain_ring_hom_apply R g, map_domain-single, map_domain_ring_hom_apply R f,
-                map_domain-single)
-              refl
+  pub symm_map_domain_linear_equiv {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄
+      (e : M ≃ N)
+      → LinearEquiv.symm (map_domain_linear_equiv R S e)
+        ≡ map_domain_linear_equiv R S (Equiv.symm e)
+  unfolding AddEquiv.to_linear_equiv map_domain_linear_equiv DFunLike.coe Equiv.trans
+      Finsupp.dom_congr Finsupp.dom_l_congr Finsupp.equiv_map_domain LinearEquiv.trans
+  symm_map_domain_linear_equiv e = refl
 
 pub mod MonoidAlgebra where
-  pub map_domain_ring_hom-comp {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      {O : Type ν} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃mO : Monoid O⦄
-      (f : N →* O) (g : M →* N)
-      → map_domain_ring_hom R (MonoidHom.comp f g)
-        ≡ RingHom.comp (map_domain_ring_hom R f) (map_domain_ring_hom R g)
+  pub map_domain_linear_equiv_trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
+      {N : Type ℓ₄} ⦃cN : Coded N⦄ {O : Type ℓ₅} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃modRS : Module R S⦄ (e₁ : M ≃ N) (e₂ : N ≃ O)
+      → map_domain_linear_equiv R S (Equiv.trans e₁ e₂)
+        ≡ map_domain_linear_equiv R S e₁ ≪≫ₗ map_domain_linear_equiv R S e₂
+  unfolding AddEquiv.linear_equiv AddEquiv.to_linear_equiv DFunLike.coe Equiv.trans
+      Finsupp.dom_congr Finsupp.dom_l_congr Finsupp.equiv_map_domain LinearEquiv.trans
+      coeff_linear_equiv map_domain_linear_equiv coeff_equiv
+  map_domain_linear_equiv_trans e₁ e₂ = LinearEquiv.ext λ _. ext (Finsupp.ext λ _. refl)
+
+pub mod AddMonoidAlgebra where
+  pub map_domain_linear_equiv_trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
+      {N : Type ℓ₄} ⦃cN : Coded N⦄ {O : Type ℓ₅} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃modRS : Module R S⦄ (e₁ : M ≃ N) (e₂ : N ≃ O)
+      → map_domain_linear_equiv R S (Equiv.trans e₁ e₂)
+        ≡ map_domain_linear_equiv R S e₁ ≪≫ₗ map_domain_linear_equiv R S e₂
+  unfolding AddEquiv.linear_equiv AddEquiv.to_linear_equiv coeff_linear_equiv
+      map_domain_linear_equiv coeff_equiv DFunLike.coe Equiv.trans Finsupp.dom_congr
+      Finsupp.dom_l_congr Finsupp.equiv_map_domain LinearEquiv.trans
+  map_domain_linear_equiv_trans e₁ e₂ = LinearEquiv.ext λ _. ext (Finsupp.ext λ _. refl)
+
+pub mod MonoidAlgebra where
+  -- The trivial monoid algebra is the base ring.
+  unfoldable pub unique_linear_equiv {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ ⦃oneM : One M⦄ ⦃ssM : Subsingleton M⦄
+      → MonoidAlgebra S M ≃ₗ⟨ R ⟩ S
+  unique_linear_equiv R {S} M =
+      let x : MonoidAlgebra S M ≃+ S =
+        AddEquiv.trans coeff_add_equiv (Finsupp.unique_add_equiv 𝟙) in
+      record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = x.to_equiv.0;
+            map_add'' = λ a b. in_eq (AddEquiv.map-add' x a b);
+          };
+          map_smul'' =
+              unfold AddEquiv.trans DFunLike.coe Equiv.trans coeff_equiv in
+              enc
+                {P = (r : R) (x : MonoidAlgebra S M)
+                  → (AddEquiv.trans coeff_add_equiv (Finsupp.unique_add_equiv 𝟙)).to_equiv.0 (r • x)
+                    ≐ ⟦ RingHom.id R ⟧ r
+                      • (AddEquiv.trans coeff_add_equiv (Finsupp.unique_add_equiv 𝟙)).to_equiv.0 x}
+                λ _ _. in_eq (
+                  simp (coeff_add_equiv_apply, Finsupp.unique_add_equiv_apply, Finsupp.coe-smul _,
+                    RingHom.id_apply));
+        };
+        inv_fun = Equiv.inv_fun x.to_equiv;
+        left_inv' = equiv_left x.to_equiv;
+        right_inv' = equiv_right x.to_equiv;
+      }
+
+pub mod AddMonoidAlgebra where
+  -- The trivial monoid algebra is the base ring.
+  unfoldable pub unique_linear_equiv {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ ⦃zeroM : Zero M⦄
+      ⦃ssM : Subsingleton M⦄
+      → AddMonoidAlgebra S M ≃ₗ⟨ R ⟩ S
+  unique_linear_equiv R {S} M =
+      let e : AddMonoidAlgebra S M ≃+ S =
+        AddEquiv.trans coeff_add_equiv (Finsupp.unique_add_equiv 𝟘) in
+      record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = e.to_equiv.0;
+            map_add'' = λ a b. in_eq (AddEquiv.map-add' e a b);
+          };
+          map_smul'' =
+              unfold AddEquiv.trans coeff_add_equiv coeff_equiv DFunLike.coe Equiv.add_equiv
+                Equiv.trans Finsupp.map_range Finsupp.on_finset Finsupp.unique_add_equiv
+                Finsupp.unique_equiv in
+              enc
+                {P = (r : R) (x : AddMonoidAlgebra S M)
+                  → (AddEquiv.trans coeff_add_equiv (Finsupp.unique_add_equiv 𝟘)).to_equiv.0 (r • x)
+                    ≐ ⟦ RingHom.id R ⟧ r
+                      • (AddEquiv.trans coeff_add_equiv (Finsupp.unique_add_equiv 𝟘)).to_equiv.0 x}
+                λ r x. in_refl;
+        };
+        inv_fun = Equiv.inv_fun e.to_equiv;
+        left_inv' = equiv_left e.to_equiv;
+        right_inv' = equiv_right e.to_equiv;
+      }
+
+pub mod MonoidAlgebra where
+  pub unique_linear_equiv_apply {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ ⦃oneM : One M⦄ ⦃ssM : Subsingleton M⦄
+      (x : MonoidAlgebra S M)
+      → ⟦ unique_linear_equiv R {S = S} M ⟧ x ≡ ⟦ x.coeff ⟧ 𝟙
+  unfolding AddEquiv.trans DFunLike.coe Equiv.add_equiv Equiv.trans Finsupp.unique_add_equiv
+      Finsupp.unique_equiv unique_linear_equiv coeff_add_equiv coeff_equiv
+  unique_linear_equiv_apply R x = refl
+
+pub mod AddMonoidAlgebra where
+  pub unique_linear_equiv_apply {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ ⦃zeroM : Zero M⦄
+      ⦃ssM : Subsingleton M⦄ (x : AddMonoidAlgebra S M)
+      → ⟦ unique_linear_equiv R {S = S} M ⟧ x ≡ ⟦ x.coeff ⟧ 𝟘
+  unfolding AddEquiv.trans unique_linear_equiv coeff_add_equiv coeff_equiv DFunLike.coe
+      Equiv.add_equiv Equiv.trans Finsupp.unique_add_equiv Finsupp.unique_equiv
+  unique_linear_equiv_apply R x = refl
+
+pub mod MonoidAlgebra where
+  pub unique_linear_equiv_symm_apply {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ ⦃oneM : One M⦄ ⦃ssM : Subsingleton M⦄
+      (s : S)
+      → ⟦ LinearEquiv.symm (unique_linear_equiv R {S = S} M) ⟧ s ≡ single 𝟙 s
+  unfolding AddEquiv.trans DFunLike.coe Equiv.add_equiv Equiv.trans Finsupp.single
+      Finsupp.unique_add_equiv Finsupp.unique_equiv unique_linear_equiv coeff_add_equiv coeff_equiv
+      single
+  unique_linear_equiv_symm_apply R M s = refl
+
+pub mod AddMonoidAlgebra where
+  pub unique_linear_equiv_symm_apply {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ ⦃zeroM : Zero M⦄
+      ⦃ssM : Subsingleton M⦄ (s : S)
+      → ⟦ LinearEquiv.symm (unique_linear_equiv R {S = S} M) ⟧ s ≡ single 𝟘 s
+  unfolding AddEquiv.trans unique_linear_equiv coeff_add_equiv coeff_equiv single DFunLike.coe
+      Equiv.add_equiv Equiv.trans Finsupp.single Finsupp.unique_add_equiv Finsupp.unique_equiv
+  unique_linear_equiv_symm_apply R M s = refl
+
+pub mod MonoidAlgebra where
+  -- The `R`-submodule of all elements of S[M] supported on a subset `s` of `M`.
+  unfoldable pub supported {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M)
+      → Submodule R (MonoidAlgebra S M)
+  supported R S s = Submodule.comap (coeff_linear_equiv R).to_linear_map (Finsupp.supported S R s)
+
+pub mod AddMonoidAlgebra where
+  -- The `R`-submodule of all elements of S[M] supported on a subset `s` of `M`.
+  unfoldable pub supported {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M)
+      → Submodule R (AddMonoidAlgebra S M)
+  supported R S s = Submodule.comap (coeff_linear_equiv R).to_linear_map (Finsupp.supported S R s)
+
+pub mod MonoidAlgebra where
+  pub mem-supported {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ {s : Set M} {x : MonoidAlgebra S M}
+      → x ∈ supported R S s ↔ ⟦ x.coeff.support ⟧ ⊆ s
+  unfolding AddEquiv.linear_equiv DFunLike.coe Finsupp.supported coeff_linear_equiv supported
+      coeff_equiv Set.Subsetᵖ Set.Unwrapᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌
+  mem-supported = Iff.rfl
+
+pub mod AddMonoidAlgebra where
+  pub mem-supported {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ {s : Set M}
+      {x : AddMonoidAlgebra S M}
+      → x ∈ supported R S s ↔ ⟦ x.coeff.support ⟧ ⊆ s
+  unfolding AddEquiv.linear_equiv coeff_linear_equiv supported coeff_equiv DFunLike.coe
+      Finsupp.supported Set.Subsetᵖ Set.Unwrapᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌
+  mem-supported = Iff.rfl
+
+pub mod MonoidAlgebra where
+  pub mem-supported' {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ {s : Set M} {x : MonoidAlgebra S M}
+      → x ∈ supported R S s ↔ ((m : M) → m ∉ s → ⟦ x.coeff ⟧ m ≡ 𝟘)
+  unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
+  mem-supported' =
+      Iff.trans mem-supported
+        (λ h m hm. suppose_not λ n. hm (Set.Subset.unfold h m (Finsupp.mem-support_iff.1 n)),
+          λ h. dec (Set.Subset.fold λ m hm. suppose_not λ n. Finsupp.mem-support_iff.0 hm (h m n)))
+
+pub mod AddMonoidAlgebra where
+  pub mem-supported' {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ {s : Set M}
+      {x : AddMonoidAlgebra S M}
+      → x ∈ supported R S s ↔ ((m : M) → m ∉ s → ⟦ x.coeff ⟧ m ≡ 𝟘)
+  unfolding ◌≤ᵖ◌
+  mem-supported' =
+      Iff.trans mem-supported
+        (λ h m nm.
+            suppose_not
+              λ ne. nm (Set.Subset.unfold h m (Finset.mem-coe.1 (Finsupp.mem-support_iff.1 ne))),
+          λ h. dec (
+            Set.Subset.fold
+              λ m hm. suppose_not λ nm. Finsupp.mem-support_iff.0 (Finset.mem-coe.0 hm) (h m nm)))
+
+  pub supported-eq-map {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M)
+      → supported R S s
+        ≡ Submodule.map
+            (LinearEquiv.symm (coeff_linear_equiv R)).to_linear_map
+            (Finsupp.supported S R s)
+  unfolding supported
+  supported-eq-map R S s = Submodule.comap-equiv-eq-map_symm _ _
+
+pub mod MonoidAlgebra where
+  pub supported-eq-map {ℓ κ μ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M)
+      → supported R S s
+        ≡ Submodule.map
+            (LinearEquiv.symm (coeff_linear_equiv R)).to_linear_map
+            (Finsupp.supported S R s)
+  unfolding supported
+  supported-eq-map R S s = Submodule.comap-equiv-eq-map_symm _ _
+
+pub mod AddMonoidAlgebra where
+  pub supported-eq-span-single {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ (s : Set M)
+      → supported R R s ≡ Submodule.span R ((λ m. single m 𝟙) '' s)
+  unfolding single DFunLike.coe
+  supported-eq-span-single R s =
+      rw (supported-eq-map R R s, Finsupp.supported-eq-span-single R s, Submodule.map-span,
+          ← Set.image-comp)
+        (ap (Submodule.span R)
+          (Set.image_congr λ a _. coeff_linear_equiv_symm_apply R (Finsupp.single a 𝟙)))
+
+pub mod MonoidAlgebra where
+  pub supported-eq-span-single {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ (s : Set M)
+      → supported R R s ≡ Submodule.span R ((λ m. single m 𝟙) '' s)
   unfolding DFunLike.coe single
-  map_domain_ring_hom-comp {R} {M} f g = RingHom-ext (h 𝟙) λ m. h m 𝟙
-    where
-      h : (a : M) (r : R)
-          → ⟦ map_domain_ring_hom R (MonoidHom.comp f g) ⟧ (single a r)
-            ≡ ⟦ RingHom.comp (map_domain_ring_hom R f) (map_domain_ring_hom R g) ⟧ (single a r)
-      h a r =
-          rw (map_domain_ring_hom_apply R (MonoidHom.comp f g), map_domain-single,
-              map_domain_ring_hom_apply R g, map_domain-single, map_domain_ring_hom_apply R f,
-              map_domain-single)
-            refl
+  supported-eq-span-single R s =
+      rw (supported-eq-map R R s, Finsupp.supported-eq-span-single R s, Submodule.map-span,
+          ← Set.image-comp)
+        (ap (Submodule.span R)
+          (Set.image_congr λ a _. coeff_linear_equiv_symm_apply R (Finsupp.single a 𝟙)))
 
 pub mod AddMonoidAlgebra where
-  pub map-one {ℓ κ μ} :
+  pub supported_mono {ℓ κ μ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄ (f : R →+* S)
-      → map {M = M} (AddMonoidHom.of_class {M = R} {N = S} f) 𝟙 ≡ 𝟙
-  unfolding DFunLike.coe
-  map-one {R} f = map-single (AddMonoidHom.of_class f) 𝟙 𝟘 ∙ ap (single 𝟘) (Root.map-one {M = R} f)
-
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    pub map-one {μ} :
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄
-        (f : R →+* S)
-        → map {M = M} (AddMonoidHom.of_class {M = R} {N = S} f) 𝟙 ≡ 𝟙
-    map-one f =
-        map-single (AddMonoidHom.of_class f) 𝟙 𝟙
-        ∙ ap (single 𝟙) (fun_ext⁻ (AddMonoidHom.coe-of_class f) 𝟙 ∙ Root.map-one f)
-
-    -- The ring homomorphism of monoid algebras induced by a homomorphism of the base rings.
-    unfoldable pub map_ring_hom {μ} :
-        (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄
-        (f : R →+* S)
-        → MonoidAlgebra R M →+* MonoidAlgebra S M
-    map_ring_hom M f = record {
-      to_monoid_hom = record {
-        to_one_hom = record {
-          to_fun = map (AddMonoidHom.of_class f);
-          map_one'' = in_eq (map-one f);
-        };
-        map_mul'' = recode (map-mul {M = M} f);
-      };
-      map_zero'' = in_eq (map-zero (AddMonoidHom.of_class f));
-      map_add'' = recode (map-add {M = M} (AddMonoidHom.of_class {M = R} {N = S} f));
-    }
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    -- The ring homomorphism of additive monoid algebras induced by a homomorphism of the base
-    -- rings.
-    unfoldable pub map_ring_hom {μ} :
-        (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄
-        (f : R →+* S)
-        → AddMonoidAlgebra R M →+* AddMonoidAlgebra S M
-    map_ring_hom M f = record {
-      to_monoid_hom = record {
-        to_one_hom = record {
-          to_fun = map (AddMonoidHom.of_class f);
-          map_one'' = in_eq (map-one f);
-        };
-        map_mul'' = λ x y. in_eq (map-mul f x y);
-      };
-      map_zero'' = in_eq (map-zero (AddMonoidHom.of_class f));
-      map_add'' = λ x y. in_eq (map-add (AddMonoidHom.of_class f) x y);
-    }
-
-    pub coe-map_ring_hom {μ} :
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄
-        (f : R →+* S)
-        → ⟦ map_ring_hom M f ⟧ ≡ map (AddMonoidHom.of_class f)
-    unfolding map map_ring_hom DFunLike.coe
-    coe-map_ring_hom f = refl
-
-pub mod MonoidAlgebra where
-  pub coe-map_ring_hom {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄ (f : R →+* S)
-      → ⟦ map_ring_hom M f ⟧ ≡ map (AddMonoidHom.of_class f)
-  unfolding DFunLike.coe map map_ring_hom
-  coe-map_ring_hom f = refl
-
-pub mod AddMonoidAlgebra where
-  pub coeff-map_ring_hom {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄ (f : R →+* S)
-      (x : AddMonoidAlgebra R M) (m : M)
-      → ⟦ (⟦ map_ring_hom M f ⟧ x).coeff ⟧ m ≡ ⟦ f ⟧ (⟦ x.coeff ⟧ m)
-  unfolding map map_ring_hom DFunLike.coe Finsupp.map_range Finsupp.on_finset
-  coeff-map_ring_hom f x m = refl
-
-pub mod MonoidAlgebra where
-  pub coeff-map_ring_hom {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄ (f : R →+* S) (x : MonoidAlgebra R M)
-      (m : M)
-      → ⟦ (⟦ map_ring_hom M f ⟧ x).coeff ⟧ m ≡ ⟦ f ⟧ (⟦ x.coeff ⟧ m)
-  unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset map map_ring_hom
-  coeff-map_ring_hom f x m = refl
-
-pub mod AddMonoidAlgebra where
-  pub map_ring_hom-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄ (f : R →+* S) (a : M) (b : R)
-      → ⟦ map_ring_hom M f ⟧ (single a b) ≡ single a (⟦ f ⟧ b)
-  unfolding map map_ring_hom DFunLike.coe
-  map_ring_hom-single f a b = map-single _ b a
-
-pub mod MonoidAlgebra where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub map_ring_hom-single {κ μ} :
-        {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-        ⦃mM : Monoid M⦄ (f : R →+* S) (a : M) (b : R)
-        → ⟦ map_ring_hom M f ⟧ (single a b) ≡ single a (⟦ f ⟧ b)
-    unfolding DFunLike.coe map_ring_hom
-    map_ring_hom-single f a b = simp map-single
-
-    pub map_ring_hom-id {κ} : {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄
-        → map_ring_hom M (RingHom.id R) ≡ RingHom.id (MonoidAlgebra R M)
-    unfolding DFunLike.coe
-    map_ring_hom-id =
-        RingHom-ext (map_ring_hom-single (RingHom.id R) 𝟙)
-          λ m. map_ring_hom-single (RingHom.id R) m 𝟙
-
-pub mod AddMonoidAlgebra where
-  pub map_ring_hom-id {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄
-      → map_ring_hom M (RingHom.id R) ≡ RingHom.id (AddMonoidAlgebra R M)
-  unfolding DFunLike.coe
-  map_ring_hom-id {R} =
-      RingHom-ext (map_ring_hom-single (RingHom.id R) 𝟘) λ m. map_ring_hom-single (RingHom.id R) m 𝟙
-
-pub mod MonoidAlgebra where
-  pub map_ring_hom-comp {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄
-      ⦃mM : Monoid M⦄ (f : S →+* T) (g : R →+* S)
-      → map_ring_hom M (RingHom.comp f g) ≡ RingHom.comp (map_ring_hom M f) (map_ring_hom M g)
-  unfolding DFunLike.coe
-  map_ring_hom-comp {M} f g =
-      RingHom-ext
-        (λ r.
-          map_ring_hom-single (RingHom.comp f g) _ _
-          ∙ sym (ap (⟦ map_ring_hom M f ⟧) (map_ring_hom-single g _ _) ∙ map_ring_hom-single f _ _))
-        λ m.
-          map_ring_hom-single (RingHom.comp f g) _ _
-          ∙ sym (ap (⟦ map_ring_hom M f ⟧) (map_ring_hom-single g _ _) ∙ map_ring_hom-single f _ _)
-
-pub mod AddMonoidAlgebra where
-  pub map_ring_hom-comp {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄
-      ⦃mM : AddMonoid M⦄ (f : S →+* T) (g : R →+* S)
-      → map_ring_hom M (RingHom.comp f g) ≡ RingHom.comp (map_ring_hom M f) (map_ring_hom M g)
-  unfolding DFunLike.coe
-  map_ring_hom-comp {M} f g =
-      RingHom-ext
-        (λ r.
-          map_ring_hom-single (RingHom.comp f g) _ _
-          ∙ sym (ap (⟦ map_ring_hom M f ⟧) (map_ring_hom-single g _ _) ∙ map_ring_hom-single f _ _))
-        λ m.
-          map_ring_hom-single (RingHom.comp f g) _ _
-          ∙ sym (ap (⟦ map_ring_hom M f ⟧) (map_ring_hom-single g _ _) ∙ map_ring_hom-single f _ _)
-
-pub mod MonoidAlgebra where
-  pub map_ring_hom-comp-map_domain_ring_hom {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄
-      ⦃mN : Monoid N⦄ (f : R →+* S) (g : M →* N)
-      → RingHom.comp (map_ring_hom N f) (map_domain_ring_hom R g)
-        ≡ RingHom.comp (map_domain_ring_hom S g) (map_ring_hom M f)
-  unfolding DFunLike.coe
-  map_ring_hom-comp-map_domain_ring_hom {R} {S} {M} {N} f g = RingHom-ext (h 𝟙) λ m. h m 𝟙
-    where
-      h : (m : M) (r : R)
-          → ⟦ map_ring_hom N f ⟧ (⟦ map_domain_ring_hom R g ⟧ (single m r))
-            ≡ ⟦ map_domain_ring_hom S g ⟧ (⟦ map_ring_hom M f ⟧ (single m r))
-      h m r =
-          ap ⟦ map_ring_hom N f ⟧ (map_domain_ring_hom_apply R g _ ∙ map_domain-single)
-          ∙ map_ring_hom-single f _ _
-          ∙ sym (
-              ap ⟦ map_domain_ring_hom S g ⟧ (map_ring_hom-single f m r)
-              ∙ map_domain_ring_hom_apply S g _
-              ∙ map_domain-single)
-
-pub mod AddMonoidAlgebra where
-  pub map_ring_hom-comp-map_domain_ring_hom {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄
-      ⦃mN : AddMonoid N⦄ (f : R →+* S) (g : M →+ N)
-      → RingHom.comp (map_ring_hom N f) (map_domain_ring_hom R g)
-        ≡ RingHom.comp (map_domain_ring_hom S g) (map_ring_hom M f)
-  unfolding DFunLike.coe
-  map_ring_hom-comp-map_domain_ring_hom {R} {S} {M} {N} f g = RingHom-ext (h 𝟘) λ m. h m 𝟙
-    where
-      h : (m : M) (r : R)
-          → ⟦ map_ring_hom N f ⟧ (⟦ map_domain_ring_hom R g ⟧ (single m r))
-            ≡ ⟦ map_domain_ring_hom S g ⟧ (⟦ map_ring_hom M f ⟧ (single m r))
-      h m r =
-          ap ⟦ map_ring_hom N f ⟧ (map_domain_ring_hom_apply R g _ ∙ map_domain-single)
-          ∙ map_ring_hom-single f _ _
-          ∙ sym (
-              ap ⟦ map_domain_ring_hom S g ⟧ (map_ring_hom-single f m r)
-              ∙ map_domain_ring_hom_apply S g _
-              ∙ map_domain-single)
-
-pub mod MonoidAlgebra where
-  -- Isomorphic monoids have isomorphic monoid algebras.
-  unfoldable pub map_domain_ring_equiv {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (e : M ≃* N)
-      → MonoidAlgebra R M ≃+* MonoidAlgebra R N
-  unfolding DFunLike.coe
-  map_domain_ring_equiv R {M} {N} e =
-      RingEquiv.of_ring_hom (map_domain_ring_hom R (MonoidHom.of_class e))
-        (map_domain_ring_hom R (MonoidHom.of_class (MulEquiv.symm e)))
-        (in_eq (
-          RingHom-ext
-            (λ r.
-              simp
-                (map_domain_ring_hom_apply R (MonoidHom.of_class {M = N} {N = M} (MulEquiv.symm e))
-                    (single 𝟙 r),
-                  map_domain-single, Root.map-one (MulEquiv.symm e),
-                  map_domain_ring_hom_apply R (MonoidHom.of_class {M = M} {N = N} e) (single 𝟙 r),
-                  map_domain-single, Root.map-one e))
-            λ _. simp (map_domain_ring_hom_apply _, map_domain-single, map_domain_ring_hom_apply _,
-              MulEquiv.apply_symm_apply)))
-        (in_eq (
-          RingHom-ext
-            (λ r.
-              simp (map_domain_ring_hom_apply R (MonoidHom.of_class {M = M} {N = N} e) (single 𝟙 r),
-                map_domain-single, Root.map-one e,
-                map_domain_ring_hom_apply R (MonoidHom.of_class {M = N} {N = M} (MulEquiv.symm e))
-                  (single 𝟙 r),
-                map_domain-single, Root.map-one (MulEquiv.symm e)))
-            λ _. simp (map_domain_ring_hom_apply _, map_domain-single, map_domain_ring_hom_apply _,
-              MulEquiv.symm_apply_apply)))
-
-pub mod AddMonoidAlgebra where
-  -- Isomorphic monoids have isomorphic additive monoid algebras.
-  unfoldable pub map_domain_ring_equiv {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (e : M ≃+ N)
-      → AddMonoidAlgebra R M ≃+* AddMonoidAlgebra R N
-  map_domain_ring_equiv R e =
-      RingEquiv.of_ring_hom (map_domain_ring_hom R (AddMonoidHom.of_class e))
-        (map_domain_ring_hom R (AddMonoidHom.of_class (AddEquiv.symm e)))
-        (in_eq (
-          RingHom-ext
-            (λ r.
-              rw (RingHom.comp_apply, RingHom.id_apply)
-                (simp (map_domain_ring_hom_apply, map_domain-single, AddMonoidHom.coe-of_class,
-                    AddEquiv.apply_symm_apply)
-                  refl))
-            λ m.
-              rw (RingHom.comp_apply, RingHom.id_apply)
-                (simp (map_domain_ring_hom_apply, map_domain-single, AddMonoidHom.coe-of_class,
-                    AddEquiv.apply_symm_apply)
-                  refl)))
-        (in_eq (
-          RingHom-ext
-            (λ r.
-              rw (RingHom.comp_apply, RingHom.id_apply)
-                (simp (map_domain_ring_hom_apply, map_domain-single, AddMonoidHom.coe-of_class,
-                    AddEquiv.symm_apply_apply)
-                  refl))
-            λ m.
-              rw (RingHom.comp_apply, RingHom.id_apply)
-                (simp (map_domain_ring_hom_apply, map_domain-single, AddMonoidHom.coe-of_class,
-                    AddEquiv.symm_apply_apply)
-                  refl)))
-
-pub mod MonoidAlgebra where
-  pub coeff-map_domain_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (e : M ≃* N) (x : MonoidAlgebra R M)
-      → (⟦ map_domain_ring_equiv R e ⟧ x).coeff
-        ≡ Finsupp.equiv_map_domain (EquivLike.to_equiv e) x.coeff
-  unfolding DFunLike.coe EquivLike.to_equiv Finsupp.equiv_map_domain map_domain_add_equiv
-      map_domain_ring_equiv map_domain_ring_hom RingEquiv.of_ring_hom
-  coeff-map_domain_ring_equiv e x = coeff-map_domain_add_equiv (EquivLike.to_equiv e) x
-
-pub mod AddMonoidAlgebra where
-  pub coeff-map_domain_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (e : M ≃+ N)
-      (x : AddMonoidAlgebra R M)
-      → (⟦ map_domain_ring_equiv R e ⟧ x).coeff
-        ≡ Finsupp.equiv_map_domain (EquivLike.to_equiv e) x.coeff
-  unfolding map_domain map_domain_add_equiv map_domain_ring_equiv map_domain_ring_hom DFunLike.coe
-      EquivLike.to_equiv Finsupp.equiv_map_domain RingEquiv.of_ring_hom
-  coeff-map_domain_ring_equiv e x = coeff-map_domain_add_equiv (EquivLike.to_equiv e) x
-
-pub mod MonoidAlgebra where
-  pub map_domain_ring_equiv-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (e : M ≃* N) (r : R) (m : M)
-      → ⟦ map_domain_ring_equiv R e ⟧ (single m r) ≡ single (⟦ e ⟧ m) r
-  unfolding DFunLike.coe map_domain_ring_equiv RingEquiv.of_ring_hom
-  map_domain_ring_equiv-single e r m =
-      simp (RingEquiv.of_ring_hom_apply, map_domain_ring_hom_apply, map_domain-single) refl
-
-pub mod AddMonoidAlgebra where
-  pub map_domain_ring_equiv-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (e : M ≃+ N) (r : R) (m : M)
-      → ⟦ map_domain_ring_equiv R e ⟧ (single m r) ≡ single (⟦ e ⟧ m) r
-  unfolding map_domain map_domain_ring_equiv map_domain_ring_hom single DFunLike.coe
-      RingEquiv.of_ring_hom
-  map_domain_ring_equiv-single e r m = map_domain-single
-
-pub mod MonoidAlgebra where
-  pub to_ring_hom-map_domain_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (e : M ≃* N)
-      → RingEquiv.to_ring_hom (map_domain_ring_equiv R e)
-        ≡ map_domain_ring_hom R (MonoidHom.of_class e)
-  unfolding DFunLike.coe map_domain map_domain_ring_equiv map_domain_ring_hom MulEquiv.to_monoid_hom
-      RingEquiv.of_ring_hom RingEquiv.to_ring_hom
-  to_ring_hom-map_domain_ring_equiv e = refl
-
-pub mod AddMonoidAlgebra where
-  pub to_ring_hom-map_domain_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (e : M ≃+ N)
-      → RingEquiv.to_ring_hom (map_domain_ring_equiv R e)
-        ≡ map_domain_ring_hom R (AddMonoidHom.of_class e)
-  unfolding map_domain map_domain_ring_equiv map_domain_ring_hom DFunLike.coe MulEquiv.to_monoid_hom
-      RingEquiv.of_ring_hom RingEquiv.to_ring_hom
-  to_ring_hom-map_domain_ring_equiv e = refl
-
-pub mod MonoidAlgebra where
-  pub symm_map_domain_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (e : M ≃* N)
-      → RingEquiv.symm (map_domain_ring_equiv R e) ≡ map_domain_ring_equiv R (MulEquiv.symm e)
-  unfolding DFunLike.coe map_domain_ring_equiv MulEquiv.symm RingEquiv.of_ring_hom RingEquiv.symm
-  symm_map_domain_ring_equiv e = refl
-
-pub mod AddMonoidAlgebra where
-  pub symm_map_domain_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (e : M ≃+ N)
-      → RingEquiv.symm (map_domain_ring_equiv R e) ≡ map_domain_ring_equiv R (AddEquiv.symm e)
-  unfolding AddEquiv.symm map_domain_ring_equiv DFunLike.coe MulEquiv.symm RingEquiv.of_ring_hom
-      RingEquiv.symm
-  symm_map_domain_ring_equiv e = refl
-
-pub mod MonoidAlgebra where
-  pub map_domain_ring_equiv_trans {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      {O : Type ν} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃mO : Monoid O⦄
-      (e₁ : M ≃* N) (e₂ : N ≃* O)
-      → map_domain_ring_equiv R (MulEquiv.trans e₁ e₂)
-        ≡ RingEquiv.trans (map_domain_ring_equiv R e₁) (map_domain_ring_equiv R e₂)
-  unfolding DFunLike.coe Equiv.trans EquivLike.to_equiv Finset.map Finsupp.equiv_map_domain
-      MulEquiv.trans Multiset.map RingEquiv.trans
-  map_domain_ring_equiv_trans e₁ e₂ = RingEquiv.ext λ x. ext (
-      rw (coeff-map_domain_ring_equiv, coeff-map_domain_ring_equiv, coeff-map_domain_ring_equiv)
-        (Finsupp.ext λ b. refl))
-
-pub mod AddMonoidAlgebra where
-  pub map_domain_ring_equiv_trans {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      {O : Type ν} ⦃cO : Coded O⦄ ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄
-      ⦃mO : AddMonoid O⦄ (e₁ : M ≃+ N) (e₂ : N ≃+ O)
-      → map_domain_ring_equiv R (AddEquiv.trans e₁ e₂)
-        ≡ RingEquiv.trans (map_domain_ring_equiv R e₁) (map_domain_ring_equiv R e₂)
-  unfolding AddEquiv.trans DFunLike.coe Equiv.trans EquivLike.to_equiv Finset.map
-      Finsupp.equiv_map_domain MulEquiv.trans Multiset.map RingEquiv.trans
-  map_domain_ring_equiv_trans e₁ e₂ = RingEquiv.ext λ x. ext (
-      rw (coeff-map_domain_ring_equiv, coeff-map_domain_ring_equiv, coeff-map_domain_ring_equiv)
-        (Finsupp.ext λ b. refl))
-
-pub mod MonoidAlgebra where
-  -- Isomorphic rings have isomorphic monoid algebras.
-  unfoldable pub map_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄ (e : R ≃+* S)
-      → MonoidAlgebra R M ≃+* MonoidAlgebra S M
-  unfolding DFunLike.coe RingHomClass.to_ring_hom
-  map_ring_equiv {R} {S} M e =
-      RingEquiv.of_ring_hom (map_ring_hom M (RingHomClass.to_ring_hom e))
-        (map_ring_hom M (RingHomClass.to_ring_hom (RingEquiv.symm e)))
-        (in_eq (
-          RingHom-ext
-            (simp (RingHom.id_apply {α = MonoidAlgebra S M})
-              λ _. simp (map_ring_hom-single, RingEquiv.apply_symm_apply {R = R} {S = S}))
-            (simp RingHom.id_apply λ m.
-              simp
-                (map_ring_hom-single {R = S} {S = R} (RingHomClass.to_ring_hom (RingEquiv.symm e)) m
-                    𝟙,
-                  Root.map-one (RingEquiv.symm e),
-                  map_ring_hom-single {R = R} {S = S} (RingHomClass.to_ring_hom e) m 𝟙,
-                  Root.map-one e))))
-        (in_eq (
-          RingHom-ext
-            (simp (RingHom.id_apply {α = MonoidAlgebra R M})
-              λ _. simp (map_ring_hom-single, RingEquiv.symm_apply_apply))
-            (simp (RingHom.id_apply {α = MonoidAlgebra R M}) λ m.
-              simp (map_ring_hom-single {R = R} {S = S} (RingHomClass.to_ring_hom e) m 𝟙,
-                Root.map-one e,
-                map_ring_hom-single {R = S} {S = R} (RingHomClass.to_ring_hom (RingEquiv.symm e)) m
-                  𝟙,
-                Root.map-one (RingEquiv.symm e)))))
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
-    mod _ {μ} (M : Type μ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄
-        (e : R ≃+* S) where
-      pub map_ring_equiv-left_inv :
-          RingHom.comp
-            (map_ring_hom {R = R} M (RingHomClass.to_ring_hom e))
-            (map_ring_hom M (RingHomClass.to_ring_hom (RingEquiv.symm e)))
-          ≐ RingHom.id (AddMonoidAlgebra S M)
-      unfolding DFunLike.coe RingHomClass.to_ring_hom
-      map_ring_equiv-left_inv = in_eq (
-          RingHom-ext
-            (λ r.
-              grind only (map_ring_hom-single, map_ring_hom-single, RingEquiv.apply_symm_apply e r))
-            λ m.
-              grind only (map_ring_hom-single, map_ring_hom-single, RingEquiv.apply_symm_apply e 𝟙))
-
-      pub map_ring_equiv-right_inv :
-          RingHom.comp
-            (map_ring_hom {R = S} M (RingHomClass.to_ring_hom (RingEquiv.symm e)))
-            (map_ring_hom M (RingHomClass.to_ring_hom e))
-          ≐ RingHom.id (AddMonoidAlgebra R M)
-      unfolding DFunLike.coe RingHomClass.to_ring_hom
-      map_ring_equiv-right_inv = in_eq (
-          RingHom-ext
-            (λ r.
-              grind only (map_ring_hom-single, map_ring_hom-single, RingEquiv.symm_apply_apply e r))
-            λ m.
-              grind only (map_ring_hom-single, map_ring_hom-single, RingEquiv.symm_apply_apply e 𝟙))
-
-      -- Isomorphic rings have isomorphic additive monoid algebras.
-      unfoldable pub map_ring_equiv : AddMonoidAlgebra R M ≃+* AddMonoidAlgebra S M
-      map_ring_equiv =
-          RingEquiv.of_ring_hom (map_ring_hom M (RingHomClass.to_ring_hom e))
-            (map_ring_hom M (RingHomClass.to_ring_hom (RingEquiv.symm e))) map_ring_equiv-left_inv
-            map_ring_equiv-right_inv
-
-    pub coeff-map_ring_equiv {μ} :
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄
-        (e : R ≃+* S) (x : AddMonoidAlgebra R M) (m : M)
-        → ⟦ (⟦ map_ring_equiv M e ⟧ x).coeff ⟧ m ≡ ⟦ e ⟧ (⟦ x.coeff ⟧ m)
-    unfolding map_ring_equiv DFunLike.coe RingEquiv.of_ring_hom RingHomClass.to_ring_hom
-    coeff-map_ring_equiv e x m = coeff-map_ring_hom _ x m
-
-pub mod MonoidAlgebra where
-  pub coeff-map_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄ (e : R ≃+* S) (x : MonoidAlgebra R M)
-      (m : M)
-      → ⟦ (⟦ map_ring_equiv M e ⟧ x).coeff ⟧ m ≡ ⟦ e ⟧ (⟦ x.coeff ⟧ m)
-  unfolding DFunLike.coe map_ring_equiv RingEquiv.of_ring_hom RingHomClass.to_ring_hom
-  coeff-map_ring_equiv e x m = coeff-map_ring_hom _ x m
-
-pub mod AddMonoidAlgebra where
-  pub map_ring_equiv-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄ (e : R ≃+* S) (r : R) (m : M)
-      → ⟦ map_ring_equiv M e ⟧ (single m r) ≡ single m (⟦ e ⟧ r)
-  unfolding map map_ring_equiv map_ring_hom single DFunLike.coe RingEquiv.of_ring_hom
-      RingHomClass.to_ring_hom
-  map_ring_equiv-single e r m = map-single _ r m
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ {s t : Set M} (hst : s ⊆ t)
+      → supported R S s ≤ supported R S t
+  unfolding supported Finsupp.supported Set Set.Subsetᵖ Set.coded SetLike.coe ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  supported_mono {M} hst = in_all₂ λ x h. le_trans {α = Set M} h hst
 
 pub mod MonoidAlgebra where
   mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄ (e : R ≃+* S) where
-    pub map_ring_equiv-single :
-        (r : R) (m : M) → ⟦ map_ring_equiv M e ⟧ (single m r) ≡ single m (⟦ e ⟧ r)
-    unfolding DFunLike.coe map_ring_equiv RingEquiv.of_ring_hom RingHomClass.to_ring_hom
-    map_ring_equiv-single r m = map_ring_hom-single _ m r
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ where
+    pub supported_mono : {s t : Set M} (hst : s ⊆ t) → supported R S s ≤ supported R S t
+    unfolding ◌≤ᵖ◌
+    supported_mono hst =
+        in_all₂ λ x h. mem-supported.1 (le_trans {α = Set M} (mem-supported.0 h) hst)
 
-    pub to_ring_hom-map_ring_equiv :
-        RingEquiv.to_ring_hom (map_ring_equiv M e) ≡ map_ring_hom M (RingHomClass.to_ring_hom e)
-    unfolding DFunLike.coe map map_ring_equiv map_ring_hom MulEquiv.to_monoid_hom
-        RingEquiv.of_ring_hom RingEquiv.to_ring_hom
-    to_ring_hom-map_ring_equiv = refl
-
-pub mod AddMonoidAlgebra where
-  pub to_ring_hom-map_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄ (e : R ≃+* S)
-      → RingEquiv.to_ring_hom (map_ring_equiv M e) ≡ map_ring_hom M (RingHomClass.to_ring_hom e)
-  unfolding map map_ring_equiv map_ring_hom DFunLike.coe MulEquiv.to_monoid_hom
-      RingEquiv.of_ring_hom RingEquiv.to_ring_hom
-  to_ring_hom-map_ring_equiv e = refl
-
-pub mod MonoidAlgebra where
-  pub symm_map_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : Monoid M⦄ (e : R ≃+* S)
-      → RingEquiv.symm (map_ring_equiv M e) ≡ map_ring_equiv M (RingEquiv.symm e)
-  unfolding DFunLike.coe map_ring_equiv MulEquiv.symm RingEquiv.of_ring_hom RingEquiv.symm
-      RingHomClass.to_ring_hom
-  symm_map_ring_equiv e = refl
+    -- Interpret `Finsupp.restrict_support_equiv` as a linear equivalence between
+    -- `supported R S s` and `↥ s →₀ S`.
+    unfoldable pub supported-Equiv-Finsupp : (s : Set M) → ↥ (supported R S s) ≃ₗ⟨ R ⟩ (↥ s →₀ S)
+    unfolding AddEquiv.linear_equiv DFunLike.coe coeff_linear_equiv supported coeff_equiv Set
+        SetLike.coe ◌∈ᵖ◌
+    supported-Equiv-Finsupp s =
+        LinearEquiv.mk ⦃mM = Submodule.add_comm_monoid (supported R S s)⦄ ⦃mM₂ = _⦄
+          ⦃modRM = Submodule.has_module (supported R S s)⦄ ⦃modSM₂ = _⦄
+          (record {
+            to_add_hom = record { to_fun = λ x. (x.0.coeff, x.1); map_add'' = λ x y. in_eq refl };
+            map_smul'' = in_all₂ λ m x. in_eq refl;
+          })
+          (λ (x : ↥ Finsupp.supported S R s). (of_coeff x.0, x.1)) (in_all λ _. in_eq refl)
+          (in_all λ _. in_eq refl)
+        ≪≫ₗ Finsupp.supported-Equiv-Finsupp s
 
 pub mod AddMonoidAlgebra where
-  pub symm_map_ring_equiv {ℓ κ μ} :
+  -- Interpret `Finsupp.restrict_support_equiv` as a linear equivalence between
+  -- `supported R S s` and `↥ s →₀ S`.
+  unfoldable pub supported-Equiv-Finsupp {ℓ κ μ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddMonoid M⦄ (e : R ≃+* S)
-      → RingEquiv.symm (map_ring_equiv M e) ≡ map_ring_equiv M (RingEquiv.symm e)
-  unfolding map_ring_equiv DFunLike.coe MulEquiv.symm RingEquiv.of_ring_hom RingEquiv.symm
-      RingHomClass.to_ring_hom
-  symm_map_ring_equiv e = refl
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M)
+      → ↥ (supported R S s) ≃ₗ⟨ R ⟩ (↥ s →₀ S)
+  unfolding AddEquiv.linear_equiv coeff_linear_equiv supported coeff_equiv DFunLike.coe Set
+      SetLike.coe ◌∈ᵖ◌
+  supported-Equiv-Finsupp {R} {S} s =
+      LinearEquiv.mk ⦃mM = Submodule.add_comm_monoid (supported R S s)⦄
+        ⦃mM₂ = Submodule.add_comm_monoid (Finsupp.supported S R s)⦄
+        ⦃modRM = Submodule.has_module (supported R S s)⦄
+        ⦃modSM₂ = Submodule.has_module (Finsupp.supported S R s)⦄ ⦃rhipσ'σ = RingHomInvPair.ids⦄
+        (record {
+          to_add_hom = record { to_fun = λ x. (x.0.coeff, x.1); map_add'' = λ x y. in_eq refl };
+          map_smul'' = in_all₂ λ m x. in_eq refl;
+        })
+        (λ x. (of_coeff x.0, x.1)) (in_all λ x. in_eq refl) (in_all λ x. in_eq refl)
+      ≪≫ₗ Finsupp.supported-Equiv-Finsupp s
 
 pub mod MonoidAlgebra where
-  pub map_ring_equiv_trans {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄
-      ⦃mM : Monoid M⦄ (e₁ : R ≃+* S) (e₂ : S ≃+* T)
-      → map_ring_equiv M (RingEquiv.trans e₁ e₂)
-        ≡ RingEquiv.trans (map_ring_equiv M e₁) (map_ring_equiv M e₂)
-  unfolding DFunLike.coe Equiv.trans MulEquiv.trans RingEquiv.trans
-  map_ring_equiv_trans {M} e₁ e₂ = RingEquiv.ext λ x. ext (
-      Finsupp.ext λ m. rw (coeff-map_ring_equiv (RingEquiv.trans e₁ e₂) x m,
-        coeff-map_ring_equiv e₂ (⟦ map_ring_equiv M e₁ ⟧ x) m, coeff-map_ring_equiv e₁ x m))
+  pub supported-Equiv-Finsupp_apply_apply {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M) (x : ↥ (supported R S s))
+      (a : Subtype λ (x : M). x ∈ᵖ s)
+      → ⟦ ⟦ supported-Equiv-Finsupp {R = R} {S = S} s ⟧ x ⟧ a ≡ ⟦ x.0.coeff ⟧ a.0
+  unfolding DFunLike.coe Equiv.to_linear_equiv Finsupp.restrict_support_equiv Finsupp.subtype_domain
+      Finsupp.supported-Equiv-Finsupp LinearEquiv.trans supported-Equiv-Finsupp
+  supported-Equiv-Finsupp_apply_apply s x a = refl
+
+  unfoldable abbrev pub supported-Equiv-Finsupp_apply_support-val-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      ⦃sα₁ : Semiring α₁⦄ ⦃sα₂ : Semiring α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ {a : Set α₃}
+      {b : ↥ (supported α₁ α₂ a)}
+      (x : Multiset (
+        Subtype
+          λ (x : α₃). x ∈ᵖ Multiset.filter (◌∈ᵖ a) ⦃dp = classical_pred⦄ b.0.coeff.support.val))
+      → Multiset (↥ (Finset.filter (◌∈ᵖ a) ⦃dp = classical_pred⦄ b.0.coeff.support))
+  unfolding Finset.filter Set SetLike.coe ◌∈ᵖ◌
+  supported-Equiv-Finsupp_apply_support-val-cast x = x
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M)
+      (x : ↥ (supported R S s)) where
+    pub supported-Equiv-Finsupp_apply_support-val-mem_set :
+        (x' : ↥ (Finset.filter (◌∈ᵖ s) ⦃dp = classical_pred⦄ x.0.coeff.support)) → x'.0 ∈ s
+    supported-Equiv-Finsupp_apply_support-val-mem_set x' =
+        ((Finset.mem-filter ⦃dp = classical_pred⦄).0 x'.1).1
+
+    pub supported-Equiv-Finsupp_apply_support-val :
+        let instance is = classical_pred {α = M} {p = ◌∈ᵖ s} in
+        (⟦ supported-Equiv-Finsupp {R = R} {S = S} s ⟧ x).support.val
+        ≡ Multiset.map
+            (λ x'. (x'.0, supported-Equiv-Finsupp_apply_support-val-mem_set x'))
+            (supported-Equiv-Finsupp_apply_support-val-cast {b = x}
+              (Multiset.attach (Multiset.filter (◌∈ᵖ s) x.0.coeff.support.val)))
+    unfolding DFunLike.coe Equiv.to_linear_equiv Finset.attach Finset.filter Finset.map
+        Finset.subtype Finsupp.restrict_support_equiv Finsupp.subtype_domain
+        Finsupp.supported-Equiv-Finsupp LinearEquiv.trans supported-Equiv-Finsupp
+        supported-Equiv-Finsupp_apply_support-val-cast Multiset.attach Multiset.filter Multiset.map
+        Multiset.pmap
+    supported-Equiv-Finsupp_apply_support-val = refl
 
 pub mod AddMonoidAlgebra where
-  pub map_ring_equiv_trans {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {T : Type μ} ⦃cT : Coded T⦄
-      {M : Type ν} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄
-      ⦃mM : AddMonoid M⦄ (e₁ : R ≃+* S) (e₂ : S ≃+* T)
-      → map_ring_equiv M (RingEquiv.trans e₁ e₂)
-        ≡ RingEquiv.trans (map_ring_equiv M e₁) (map_ring_equiv M e₂)
-  unfolding DFunLike.coe Equiv.trans MulEquiv.trans RingEquiv.trans
-  map_ring_equiv_trans {M} e₁ e₂ = RingEquiv.ext λ x. ext (
-      Finsupp.ext λ m. rw (coeff-map_ring_equiv (RingEquiv.trans e₁ e₂) x m,
-        coeff-map_ring_equiv e₂ (⟦ map_ring_equiv M e₁ ⟧ x) m, coeff-map_ring_equiv e₁ x m))
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M) where
+    pub coeff-supported-Equiv-Finsupp_symm_apply_coe-support-val : (a : ↥ s →₀ S)
+        → (⟦ LinearEquiv.symm (supported-Equiv-Finsupp {R = R} {S = S} s) ⟧ a).0.coeff.support.val
+          ≡ Multiset.map (λ a. a.0) a.support.val
+    unfolding supported-Equiv-Finsupp DFunLike.coe Equiv.trans LinearEquiv.trans
+    coeff-supported-Equiv-Finsupp_symm_apply_coe-support-val a =
+        Finsupp.supported-Equiv-Finsupp_symm_apply_coe-support-val s a
+
+    pub supported-Equiv-Finsupp_apply_apply :
+        (x : ↥ (supported R S s)) (a : Subtype λ (x : M). x ∈ᵖ s)
+        → ⟦ ⟦ supported-Equiv-Finsupp {R = R} {S = S} s ⟧ x ⟧ a ≡ ⟦ x.0.coeff ⟧ a.0
+    unfolding supported-Equiv-Finsupp DFunLike.coe Equiv.to_linear_equiv
+        Finsupp.restrict_support_equiv Finsupp.subtype_domain Finsupp.supported-Equiv-Finsupp
+        LinearEquiv.trans
+    supported-Equiv-Finsupp_apply_apply x a = refl
+
+  unfoldable abbrev pub supported-Equiv-Finsupp_apply_support-val-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+      ⦃sα₁ : Semiring α₁⦄ ⦃sα₂ : Semiring α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄ {a : Set α₃}
+      {b : ↥ (supported α₁ α₂ a)}
+      (x : Multiset (
+        Subtype
+          λ (x : α₃). x ∈ᵖ Multiset.filter (◌∈ᵖ a) ⦃dp = classical_pred⦄ b.0.coeff.support.val))
+      → Multiset (↥ (Finset.filter (◌∈ᵖ a) ⦃dp = classical_pred⦄ b.0.coeff.support))
+  unfolding Finset.filter Set SetLike.coe ◌∈ᵖ◌
+  supported-Equiv-Finsupp_apply_support-val-cast x = x
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M)
+      (x : ↥ (supported R S s)) where
+    pub supported-Equiv-Finsupp_apply_support-val-mem_of_mem-filter :
+        (x' : ↥ (Finset.filter (◌∈ᵖ s) ⦃dp = classical_pred⦄ x.0.coeff.support)) → x'.0 ∈ s
+    supported-Equiv-Finsupp_apply_support-val-mem_of_mem-filter x' =
+        ((Finset.mem-filter ⦃dp = classical_pred⦄).0 x'.1).1
+
+    pub supported-Equiv-Finsupp_apply_support-val :
+        let instance is = classical_pred {α = M} {p = ◌∈ᵖ s} in
+        (⟦ supported-Equiv-Finsupp {R = R} {S = S} s ⟧ x).support.val
+        ≡ Multiset.map
+            (λ x'. (x'.0, supported-Equiv-Finsupp_apply_support-val-mem_of_mem-filter x'))
+            (supported-Equiv-Finsupp_apply_support-val-cast {b = x}
+              (Multiset.attach (Multiset.filter (◌∈ᵖ s) x.0.coeff.support.val)))
+    unfolding supported-Equiv-Finsupp supported-Equiv-Finsupp_apply_support-val-cast DFunLike.coe
+        Equiv.to_linear_equiv Finset.attach Finset.filter Finset.map Finset.subtype
+        Finsupp.restrict_support_equiv Finsupp.subtype_domain Finsupp.supported-Equiv-Finsupp
+        LinearEquiv.trans Multiset.attach Multiset.filter Multiset.map Multiset.pmap
+    supported-Equiv-Finsupp_apply_support-val = refl
 
 pub mod MonoidAlgebra where
-  -- Nested monoid algebras can be taken in an arbitrary order.
-  unfoldable pub comm_ring_equiv {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄
-      → MonoidAlgebra (MonoidAlgebra R M) N ≃+* MonoidAlgebra (MonoidAlgebra R N) M
-  comm_ring_equiv {R} {M} {N} = RingEquiv.trans (RingEquiv.symm curry_ring_equiv) (
-      RingEquiv.trans (map_domain_ring_equiv R (MulEquiv.prod_comm {M = N} {N = M}))
-        curry_ring_equiv)
+  pub coeff-supported-Equiv-Finsupp_symm_apply_coe-support-val {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M) (a : ↥ s →₀ S)
+      → (⟦ LinearEquiv.symm (supported-Equiv-Finsupp {R = R} {S = S} s) ⟧ a).0.coeff.support.val
+        ≡ Multiset.map (λ a. a.0) a.support.val
+  unfolding DFunLike.coe Embedding.subtype Equiv.to_linear_equiv Equiv.trans Finset.disj_union
+      Finset.empty Finset.map Finsupp.extend_domain Finsupp.piecewise Finsupp.restrict_support_equiv
+      Finsupp.supported-Equiv-Finsupp LinearEquiv.trans supported-Equiv-Finsupp Multiset.map
+      Multiset.of_list Multiset.zero
+  coeff-supported-Equiv-Finsupp_symm_apply_coe-support-val s a = Multiset.add-zero _
+
+pub mod AddMonoidAlgebra where
+  pub coeff-supported-Equiv-Finsupp_symm_apply_coe_apply {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M) (a : ↥ s →₀ S) (b : M)
+      → ⟦ (⟦ LinearEquiv.symm (supported-Equiv-Finsupp {R = R} {S = S} s) ⟧ a).0.coeff ⟧ b
+        ≡ dite (b ∈ᵖ s) ⦃h = classical_pred {p = ◌∈ᵖ s} b⦄ (λ h. ⟦ a ⟧ (b, h)) λ _. 𝟘
+  unfolding supported-Equiv-Finsupp DFunLike.coe Equiv.to_linear_equiv Equiv.trans
+      Finsupp.extend_domain Finsupp.piecewise Finsupp.restrict_support_equiv
+      Finsupp.supported-Equiv-Finsupp LinearEquiv.trans
+  coeff-supported-Equiv-Finsupp_symm_apply_coe_apply s a b = refl
+
+pub mod MonoidAlgebra where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    pub coeff-supported-Equiv-Finsupp_symm_apply_coe_apply :
+        ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃modRS : Module R S⦄ (s : Set M) (a : ↥ s →₀ S) (b : M)
+        → ⟦ (⟦ LinearEquiv.symm (supported-Equiv-Finsupp {R = R} {S = S} s) ⟧ a).0.coeff ⟧ b
+          ≡ dite (b ∈ᵖ s) ⦃h = classical_pred {p = ◌∈ᵖ s} b⦄ (λ h. ⟦ a ⟧ (b, h)) λ _. 𝟘
+    unfolding DFunLike.coe Equiv.to_linear_equiv Equiv.trans Finsupp.extend_domain Finsupp.piecewise
+        Finsupp.restrict_support_equiv Finsupp.supported-Equiv-Finsupp LinearEquiv.trans
+        supported-Equiv-Finsupp
+    coeff-supported-Equiv-Finsupp_symm_apply_coe_apply s a b = refl
+
+    instance pub faithful_smul :
+        ⦃sS : Semiring S⦄ ⦃smzRS : SMulZeroClass R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ ⦃neM : Nonempty M⦄
+        → FaithfulSMul R (MonoidAlgebra S M)
+    unfolding coeff_equiv
+    faithful_smul = Equiv.faithful_smul R coeff_equiv
+
+pub from MonoidAlgebra use faithful_smul as MonoidAlgebra-faithful_smul
+
+pub mod AddMonoidAlgebra where
+  instance pub faithful_smul {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃smzRS : SMulZeroClass R S⦄ ⦃fsmRS : FaithfulSMul R S⦄ ⦃neM : Nonempty M⦄
+      → FaithfulSMul R (AddMonoidAlgebra S M)
+  unfolding MonoidAlgebra.coeff_equiv coeff_equiv
+  faithful_smul {R} = Equiv.faithful_smul R coeff_equiv
+
+pub from AddMonoidAlgebra use faithful_smul as AddMonoidAlgebra-faithful_smul
+
+pub mod MonoidAlgebra where
+  -- The standard basis for a monoid algebra.
+  unfoldable pub basis {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (k : Type κ) ⦃ck : Coded k⦄ ⦃sk : Semiring k⦄
+      → Basis R k (MonoidAlgebra k R)
+  basis R k = record { repr = coeff_linear_equiv k }
+
+pub mod AddMonoidAlgebra where
+  -- The standard basis for an additive monoid algebra.
+  unfoldable pub basis {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (k : Type κ) ⦃ck : Coded k⦄ ⦃sk : Semiring k⦄
+      → Basis R k (AddMonoidAlgebra k R)
+  basis R k = record { repr = coeff_linear_equiv k }
+
+  pub basis_apply {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ (k : Type κ) ⦃ck : Coded k⦄ ⦃sk : Semiring k⦄ (r : R)
+      → ⟦ basis R k ⟧ᵇ r ≡ single r 𝟙
+  unfolding AddEquiv.linear_equiv basis coeff_linear_equiv coeff_equiv single DFunLike.coe
+  basis_apply k r = refl
+
+pub mod MonoidAlgebra where
+  pub basis_apply {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ (k : Type κ) ⦃ck : Coded k⦄ ⦃sk : Semiring k⦄ (r : R)
+      → ⟦ basis R k ⟧ᵇ r ≡ single r 𝟙
+  unfolding AddEquiv.linear_equiv DFunLike.coe basis coeff_linear_equiv coeff_equiv single
+  basis_apply k r = refl
+
+  -- This is not an instance as it conflicts with `distrib_mul_action` when `M ≡ k ˣ`.
+  abbrev pub comap_distrib_mul_action_self {ℓ κ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃sS : Semiring S⦄
+      → DistribMulAction G (MonoidAlgebra S G)
+  comap_distrib_mul_action_self {S} {G} =
+      let instance isS = Finsupp.comap_distrib_mul_action {α = G} {M = S} {G = G} in
+      AddEquiv.distrib_mul_action G (coeff_add_equiv)
+
+  pub single-mem-span-single {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃ntR : Nontrivial R⦄
+      {m : M} {s : Set M}
+      → single {R = R} m 𝟙 ∈ Submodule.span R {M = MonoidAlgebra R M} ((λ x. single x 𝟙) '' s)
+        ↔ m ∈ s
+  unfolding AddEquiv.linear_equiv DFunLike.coe coeff_linear_equiv coeff_equiv single Submodule.map
+      ◌∈ᵖ◌
+  single-mem-span-single {R} {M} {m} {s} =
+      let e = coeff_linear_equiv R {S = R} in
+      let p = Submodule.span R ((λ x. single x 𝟙) '' s) in
+      let k = Set.mem-image-equiv {f = LinearEquiv.to_equiv e} in
+      let h : Submodule.map e.to_linear_map p ≡ Submodule.span R ((λ x. Finsupp.single x 𝟙) '' s) =
+        Submodule.map-span {σ₁₂ = RingHom.id R} e.to_linear_map ((λ x. single x 𝟙) '' s)
+        ∙ ap (Submodule.span R)
+            (sym (Set.image-comp _ _ s) ∙ Set.image_congr λ a _. coeff_linear_equiv_apply R _) in
+      let f = Finsupp.single-mem-span-single R in
+      (λ x.
+          let y : Finsupp.single {M = R} m 𝟙 ∈ Submodule.map e.to_linear_map p = k.1 x in
+          f.0 (subst (λ q. Finsupp.single {M = R} m 𝟙 ∈ q) h y),
+        λ z.
+          let y : Finsupp.single {M = R} m 𝟙 ∈ Submodule.map e.to_linear_map p =
+            subst (λ q. Finsupp.single {M = R} m 𝟙 ∈ q) (sym h) (f.1 z) in
+          k.0 y)
+
+pub mod AddMonoidAlgebra where
+  pub single-mem-span-single {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃ntR : Nontrivial R⦄
+      {m : M} {s : Set M}
+      → single {R = R} m 𝟙 ∈ Submodule.span R {M = AddMonoidAlgebra R M} ((λ x. single x 𝟙) '' s)
+        ↔ m ∈ s
+  unfolding AddEquiv.linear_equiv coeff_linear_equiv coeff_equiv single DFunLike.coe Submodule.map
+  single-mem-span-single {R} {M} {m} {s} =
+      let E = coeff_linear_equiv R {S = R} {M = M} in
+      let S = Submodule.span R ((λ x. single x 𝟙) '' s) in
+      let x = Finsupp.single {M = R} m 𝟙 in
+      let h : x ∈ Submodule.map E.to_linear_map S ↔ m ∈ s =
+        subst (λ T. x ∈ T ↔ m ∈ s) (sym (Submodule.map-span E.to_linear_map _))
+          (rw (← Set.image-comp) (Finsupp.single-mem-span-single R)) in
+      Iff.trans (Iff.symm (SetLike.mem-coe {p = S})) (
+        Iff.trans (Iff.symm (Set.mem-image-equiv {f = LinearEquiv.to_equiv E}))
+          (Iff.trans (SetLike.mem-coe {p = Submodule.map E.to_linear_map S}) h))
+
+pub mod MonoidAlgebra where
+  -- `MonoidAlgebra.single` as a `DistribMulActionHom`.
+  unfoldable pub single_distrib_mul_action_hom {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃mR : Monoid R⦄ ⦃actRS : DistribMulAction R S⦄
+      → M
+      → S →+⟨ R ⟩ MonoidAlgebra S M
+  single_distrib_mul_action_hom {R} {S} {M} a =
+      let x : S →+ MonoidAlgebra S M = single_add_hom a in
+      record {
+        to_mul_action_hom = record {
+          to_fun = x.to_fun;
+          map_smul'' =
+              enc
+                {P = (S' : R) (m : S)
+                  → (single_add_hom {R = S} a).to_fun (S' • m)
+                    ≐ ⟦ MonoidHom.id R ⟧ S' • (single_add_hom a).to_fun m}
+                λ _ _. in_eq (
+                  simp (ZeroHom.to_fun-eq-coe {M = S} {N = MonoidAlgebra S M} _,
+                    AddMonoidHom.to_zero_hom-coe {M = S} {N = MonoidAlgebra S M} _,
+                    single_add_hom_apply, MonoidHom.id_apply,
+                    smul-single {R = S} {M = M} {A = R} _));
+        };
+        map_zero'' = in_eq (ZeroHom.map-zero' (single_add_hom a).to_zero_hom);
+        map_add'' = (single_add_hom a).map_add'';
+      }
+
+pub mod AddMonoidAlgebra where
+  -- `AddMonoidAlgebra.single` as a `DistribMulActionHom`.
+  unfoldable pub single_distrib_mul_action_hom {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃mR : Monoid R⦄ ⦃actRS : DistribMulAction R S⦄
+      → M
+      → S →+⟨ R ⟩ AddMonoidAlgebra S M
+  single_distrib_mul_action_hom {R} {S} {M} a =
+      let x : S →+ AddMonoidAlgebra S M = single_add_hom a in
+      record {
+        to_mul_action_hom = record {
+          to_fun = x.to_fun;
+          map_smul'' =
+              unfold single_add_hom DFunLike.coe in
+              enc
+                {P = (S' : R) (m : S)
+                  → (single_add_hom a).to_fun (S' • m)
+                    ≐ ⟦ MonoidHom.id R ⟧ S' • (single_add_hom a).to_fun m}
+                λ r m. in_eq (sym (smul-single r a m));
+        };
+        map_zero'' = in_eq (ZeroHom.map-zero' (single_add_hom a).to_zero_hom);
+        map_add'' = λ x y. in_eq (AddMonoidHom.map-add' (single_add_hom a) x y);
+      }
+
+pub mod MonoidAlgebra where
+  -- A copy of `Finsupp.DistribMulActionHom.ext'` for `MonoidAlgebra`.
+  pub DistribMulActionHom-ext' {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃mR : Monoid R⦄ ⦃mN : AddMonoid N⦄
+      ⦃actRN : DistribMulAction R N⦄ ⦃actRS : DistribMulAction R S⦄
+      {f g : MonoidAlgebra S M →+⟨ R ⟩ N}
+      (h : (a : M)
+        → DistribMulActionHom.comp {χ = MonoidHom.id R} f (single_distrib_mul_action_hom a)
+          ≡ DistribMulActionHom.comp g (single_distrib_mul_action_hom a))
+      → f ≡ g
+  unfolding DFunLike.coe single_distrib_mul_action_hom single_add_hom
+      MulActionSemiHomClass.to_mul_action_hom
+  DistribMulActionHom-ext' h =
+      DistribMulActionHom.to_add_monoid_hom_injective
+        (AddMonoidHom-ext λ a x. ap (λ k. ⟦ k ⟧ x) (h a))
+
+pub mod AddMonoidAlgebra where
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ ⦃sS : Semiring S⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃mR : Monoid R⦄
+      ⦃mN : AddMonoid N⦄ ⦃actRN : DistribMulAction R N⦄ ⦃actRS : DistribMulAction R S⦄
+      {f g : AddMonoidAlgebra S M →+⟨ R ⟩ N} where
+    -- A copy of `Finsupp.DistribMulActionHom.ext'` for `AddMonoidAlgebra`.
+    pub DistribMulActionHom-ext' :
+        (h : (a : M)
+          → DistribMulActionHom.comp {χ = MonoidHom.id R} f (single_distrib_mul_action_hom a)
+            ≡ DistribMulActionHom.comp g (single_distrib_mul_action_hom a))
+        → f ≡ g
+    unfolding single_distrib_mul_action_hom single_add_hom DFunLike.coe
+        MulActionSemiHomClass.to_mul_action_hom
+    DistribMulActionHom-ext' h =
+        DistribMulActionHom.to_add_monoid_hom_injective
+          (AddMonoidHom-ext λ a x. ap (λ k. ⟦ k ⟧ x) (h a))
+
+    pub DistribMulActionHom-ext'_iff : f ≡ g ↔ (
+        (a : M)
+        → DistribMulActionHom.comp {χ = MonoidHom.id R} f (single_distrib_mul_action_hom a)
+          ≡ DistribMulActionHom.comp g (single_distrib_mul_action_hom a))
+    DistribMulActionHom-ext'_iff = (λ h a. rw h refl, DistribMulActionHom-ext')
+
+pub mod MonoidAlgebra where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ where
+    pub DistribMulActionHom-ext'_iff {ν} :
+        {N : Type ν} ⦃cN : Coded N⦄ ⦃mR : Monoid R⦄ ⦃mN : AddMonoid N⦄
+        ⦃actRN : DistribMulAction R N⦄ ⦃actRS : DistribMulAction R S⦄
+        {f g : MonoidAlgebra S M →+⟨ R ⟩ N}
+        → f ≡ g ↔ (
+            (a : M)
+            → DistribMulActionHom.comp {χ = MonoidHom.id R} f (single_distrib_mul_action_hom a)
+              ≡ DistribMulActionHom.comp g (single_distrib_mul_action_hom a))
+    DistribMulActionHom-ext'_iff =
+        (λ p a. ap (λ h. DistribMulActionHom.comp h (single_distrib_mul_action_hom a)) p,
+          DistribMulActionHom-ext')
+
+    -- A copy of `Finsupp.lsingle` for `MonoidAlgebra`.
+    unfoldable pub lsingle :
+        ⦃sR : Semiring R⦄ ⦃modRS : Module R S⦄ → M → S →ₗ⟨ R ⟩ MonoidAlgebra S M
+    lsingle a =
+        (LinearEquiv.symm (coeff_linear_equiv R {S = S} {M = M})).to_linear_map ∘ₗ Finsupp.lsingle a
+
+pub mod AddMonoidAlgebra where
+  -- A copy of `Finsupp.lsingle` for `AddMonoidAlgebra`.
+  unfoldable pub lsingle {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃sR : Semiring R⦄ ⦃modRS : Module R S⦄
+      → M
+      → S →ₗ⟨ R ⟩ AddMonoidAlgebra S M
+  lsingle {R} {S} {M} a =
+      (LinearEquiv.symm (coeff_linear_equiv R {S = S} {M = M})).to_linear_map ∘ₗ Finsupp.lsingle a
+
+pub mod MonoidAlgebra where
+  pub lsingle_apply {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃sR : Semiring R⦄ ⦃modRS : Module R S⦄ (a : M) (b : S)
+      → ⟦ lsingle {R = R} {S = S} a ⟧ b ≡ single a b
+  unfolding AddEquiv.linear_equiv DFunLike.coe Finsupp.lsingle Finsupp.single Finsupp.single_add_hom
+      coeff_linear_equiv lsingle coeff_equiv single
+  lsingle_apply a b = refl
+
+pub mod AddMonoidAlgebra where
+  pub lsingle_apply {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃sR : Semiring R⦄ ⦃modRS : Module R S⦄ (a : M) (b : S)
+      → ⟦ lsingle {R = R} {S = S} a ⟧ b ≡ single a b
+  unfolding AddEquiv.linear_equiv coeff_linear_equiv lsingle coeff_equiv single DFunLike.coe
+      Finsupp.lsingle Finsupp.single Finsupp.single_add_hom
+  lsingle_apply a b = refl
+
+pub mod MonoidAlgebra where
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ ⦃sS : Semiring S⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄
+      ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ ⦃modRS : Module R S⦄
+      {f g : MonoidAlgebra S M →ₗ⟨ R ⟩ N} where
+    -- A copy of `Finsupp.lhom_ext'` for `MonoidAlgebra`.
+    pub lhom_ext' : (H : (x : M) → f ∘ₗ lsingle x ≡ g ∘ₗ lsingle x) → f ≡ g
+    unfolding AddEquiv.linear_equiv DFunLike.coe Finsupp.lsingle Finsupp.single
+        Finsupp.single_add_hom Injectiveᵖ LinearMap.to_add_monoid_hom coeff_linear_equiv lsingle
+        coeff_equiv single
+    lhom_ext' H = out_eq (
+        LinearMap.to_add_monoid_hom-Injective
+        ⬝ f
+        ⬝ g
+        ⬝ in_eq (AddMonoidHom-ext λ a. fun_ext⁻ (ap (λ h y. ⟦ h ⟧ y) (H a))))
+
+    pub lhom_ext'_iff : f ≡ g ↔ ((x : M) → f ∘ₗ lsingle x ≡ g ∘ₗ lsingle x)
+    lhom_ext'_iff = (λ h x. ap (λ k. k ∘ₗ lsingle x) h, lhom_ext')
+
+pub mod AddMonoidAlgebra where
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ ⦃sS : Semiring S⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄
+      ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ ⦃modRS : Module R S⦄
+      {f g : AddMonoidAlgebra S M →ₗ⟨ R ⟩ N} where
+    -- A copy of `Finsupp.lhom_ext'` for `AddMonoidAlgebra`.
+    pub lhom_ext' : (H : (x : M) → f ∘ₗ lsingle x ≡ g ∘ₗ lsingle x) → f ≡ g
+    unfolding AddEquiv.linear_equiv coeff_linear_equiv lsingle coeff_equiv single DFunLike.coe
+        Finsupp.lsingle Finsupp.single Finsupp.single_add_hom Injectiveᵖ LinearMap.to_add_monoid_hom
+    lhom_ext' H = out_eq (
+        LinearMap.to_add_monoid_hom-Injective
+        ⬝ f
+        ⬝ g
+        ⬝ in_eq (AddMonoidHom-ext λ a. fun_ext⁻ (ap (λ h y. ⟦ h ⟧ y) (H a))))
+
+    pub lhom_ext'_iff : f ≡ g ↔ ((x : M) → f ∘ₗ lsingle x ≡ g ∘ₗ lsingle x)
+    lhom_ext'_iff = (λ p x. ap (λ h. h ∘ₗ lsingle x) p, lhom_ext')
+
+pub mod MonoidAlgebra where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃moM : MulOneClass M⦄ where
+      pub smul_of : (m : M) (r : R) → r • ⟦ of R M ⟧ m ≡ single m r
+      smul_of m r = simp (of_apply, smul-single, mul-one {M = R})
+
+      -- The image of an element `m : M` in R[M] belongs to the submodule generated by
+      -- `s : Set M` if and only if `m ∈ s`.
+      pub of_mem-span_of_iff : ⦃ntR : Nontrivial R⦄ {s : Set M} {m : M}
+          → ⟦ of R M ⟧ m ∈ Submodule.span R (⟦ of R M ⟧ '' s) ↔ m ∈ s
+      unfolding DFunLike.coe of
+      of_mem-span_of_iff = single-mem-span-single
+
+      -- If the image of an element `m : M` in R[M] belongs to the submodule generated by the
+      -- closure of some `s : Set M` then `m ∈ Submonoid.closure s`.
+      pub mem-closure_of_mem-span-closure :
+          ⦃ntR : Nontrivial R⦄ {s : Set M} {m : M}
+          (h : ⟦ of R M ⟧ m ∈ Submodule.span R ⟦ Submonoid.closure (⟦ of R M ⟧ '' s) ⟧)
+          → m ∈ Submonoid.closure s
+      unfolding SetLike.coe Submonoid.map
+      mem-closure_of_mem-span-closure {s} h =
+          SetLike.mem-coe.0 (of_mem-span_of_iff.0 (rw (← MonoidHom.map-mclosure (of R M) s) at h))
+
+    pub lift_nc-smul {κ μ} :
+        {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+        ⦃moM : MulOneClass M⦄ (f : S →+* R) (g : M →* R) (c : S) (φ : MonoidAlgebra S M)
+        → ⟦ lift_nc {k = S} (AddMonoidHom.of_class f) ⟦ g ⟧ ⟧ (c • φ)
+          ≡ ⟦ f ⟧ c * ⟦ lift_nc {k = S} (AddMonoidHom.of_class f) ⟦ g ⟧ ⟧ φ
+    unfolding AddMonoidHom.mul_left DistribMulAction.to_add_monoid_end Module.to_add_monoid_end
+        smul_add_hom
+    lift_nc-smul {S} {M} f g c φ =
+        ap (λ h. ⟦ h ⟧ φ)
+          (add_hom_ext' {f = AddMonoidHom.comp L (⟦ smul_add_hom S (MonoidAlgebra S M) ⟧ c)}
+            {g = AddMonoidHom.comp (AddMonoidHom.mul_left (⟦ f ⟧ c)) L}
+            λ m. AddMonoidHom.ext λ r.
+              rw (single_add_hom_apply, smul-single, lift_nc-single, lift_nc-single, map-mul f c r,
+                  mul_assoc)
+                refl)
+      where
+        L : MonoidAlgebra S M →+ R
+        L = lift_nc (AddMonoidHom.of_class f) ⟦ g ⟧
+
+    -- #### Non-unital, non-associative algebra structure
+
+    instance pub is_scalar_tower_self {κ μ} :
+        (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sS : Semiring S⦄
+        ⦃dsmRS : DistribSMul R S⦄ ⦃mulM : Mul M⦄ ⦃stR : IsScalarTower R S S⦄
+        → IsScalarTower R (MonoidAlgebra S M) (MonoidAlgebra S M)
+    unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset coeff_equiv
+    is_scalar_tower_self S {M} = IsScalarTower.mk λ t a b. in_eq (ext (
+          Finsupp.ext λ m.
+            let instance d = classical_eq {α = M} in
+            let e0 : (t • a).coeff ≡ t • a.coeff = Finsupp.ext λ i. refl in
+            coeff-mul (t • a) b m
+            ∙ ap
+                (λ f.
+                  Finsupp.sum f λ i c. Finsupp.sum b.coeff λ j r. if i * j ≡ᵖ m then c * r else 𝟘)
+                e0
+            ∙ Finsupp.sum-smul_index' {R = R} (λ i.
+              ap (Finsupp.sum b.coeff) (
+                fun_ext
+                  λ j. fun_ext λ r. ap (λ z. if i * j ≡ᵖ m then z else 𝟘) (zero-mul r) ∙ ite_self 𝟘)
+              ∙ Finsupp.sum-fun-zero b.coeff)
+            ∙ ap (Finsupp.sum a.coeff) (
+                fun_ext λ i. fun_ext λ c.
+                  ap (Finsupp.sum b.coeff) (
+                    fun_ext λ j. fun_ext λ r.
+                      ap₂ (λ z w. if i * j ≡ᵖ m then z else w) (smul-mul_assoc t c r)
+                        (sym (smul-zero t))
+                      ∙ sym (smul-ite (i * j ≡ᵖ m) (c * r) 𝟘 t))
+                  ∙ sym (Finsupp.smul-sum {R = R}))
+            ∙ sym (Finsupp.smul-sum {R = R})
+            ∙ ap (t •◌) (sym (coeff-mul a b m))))
+
+pub from MonoidAlgebra use is_scalar_tower_self as MonoidAlgebra-is_scalar_tower_self
+
+pub mod AddMonoidAlgebra where
+  instance pub is_scalar_tower_self {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃dsmRS : DistribSMul R S⦄ ⦃addM : Add M⦄ ⦃stR : IsScalarTower R S S⦄
+      → IsScalarTower R (AddMonoidAlgebra S M) (AddMonoidAlgebra S M)
+  unfolding coeff_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset
+  is_scalar_tower_self {R} S {M} = IsScalarTower.mk λ t a b. in_eq (ext (
+        Finsupp.ext λ m.
+          let instance d = classical_eq {α = M} in
+          let e0 : (t • a).coeff ≡ t • a.coeff = Finsupp.ext λ i. refl in
+          coeff-mul (t • a) b m
+          ∙ ap
+              (λ f. Finsupp.sum f λ i c. Finsupp.sum b.coeff λ j r. if i + j ≡ᵖ m then c * r else 𝟘)
+              e0
+          ∙ Finsupp.sum-smul_index' {R = R} (λ i.
+            ap (Finsupp.sum b.coeff) (
+              fun_ext
+                λ j. fun_ext λ r. ap (λ z. if i + j ≡ᵖ m then z else 𝟘) (zero-mul r) ∙ ite_self 𝟘)
+            ∙ Finsupp.sum-fun-zero b.coeff)
+          ∙ ap (Finsupp.sum a.coeff) (
+              fun_ext λ i. fun_ext λ c.
+                ap (Finsupp.sum b.coeff) (
+                  fun_ext λ j. fun_ext λ r.
+                    ap₂ (λ z w. if i + j ≡ᵖ m then z else w) (smul-mul_assoc t c r)
+                      (sym (smul-zero t))
+                    ∙ sym (smul-ite (i + j ≡ᵖ m) (c * r) 𝟘 t))
+                ∙ sym (Finsupp.smul-sum {R = R}))
+          ∙ sym (Finsupp.smul-sum {R = R})
+          ∙ ap (t •◌) (sym (coeff-mul a b m))))
+
+pub from AddMonoidAlgebra use is_scalar_tower_self as AddMonoidAlgebra-is_scalar_tower_self
+
+pub mod MonoidAlgebra where
+  -- Note that if `S` is a `CommSemiring` then we have `SMulCommClass S S S` and so we can take
+  -- `R ≡ S` in the below. In other words, if the coefficients are commutative among themselves,
+  -- they also commute with the algebra multiplication.
+  instance pub smul_comm_class_self {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃dsmRS : DistribSMul R S⦄ ⦃mulM : Mul M⦄ ⦃scR : SMulCommClass R S S⦄
+      → SMulCommClass R (MonoidAlgebra S M) (MonoidAlgebra S M)
+  unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset coeff_equiv
+  smul_comm_class_self {R} S {M} = SMulCommClass.mk λ t a b. in_eq (ext (
+        Finsupp.ext λ m.
+          let instance d : DecidableEq M = λ _ _. Classical.prop_decidable _ in
+          let e1 : (x : MonoidAlgebra S M) (i : M) → ⟦ (t • x).coeff ⟧ i ≡ t • ⟦ x.coeff ⟧ i =
+            λ x i. refl in
+          let e0 : (t • b).coeff ≡ t • b.coeff = Finsupp.ext λ i. refl in
+          rw (e1 (a * b) m, coeff-mul a b m, coeff-mul a (t • b) m, e0)
+            (Finsupp.smul-sum {R = R}
+              ∙ ap (Finsupp.sum a.coeff) (
+                  fun_ext λ m1. fun_ext λ r1.
+                    Finsupp.smul-sum {R = R}
+                    ∙ ap (Finsupp.sum b.coeff) (
+                        fun_ext λ m2. fun_ext λ r2.
+                          smul-ite (m1 * m2 ≡ᵖ m) (r1 * r2) 𝟘 t
+                          ∙ ap₂ (λ x y. if (m1 * m2 ≡ᵖ m) then x else y)
+                              (sym (mul-smul_comm t r1 r2)) (smul-zero t))
+                    ∙ sym (
+                        Finsupp.sum-smul_index' {R = R} λ i.
+                          ap (λ x. if (m1 * i ≡ᵖ m) then x else 𝟘) (mul-zero r1) ∙ ite_self 𝟘)))))
+
+pub from MonoidAlgebra use smul_comm_class_self as MonoidAlgebra-smul_comm_class_self
 
 pub mod AddMonoidAlgebra where
   mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- Nested additive monoid algebras can be taken in an arbitrary order.
-    unfoldable pub comm_ring_equiv {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄
-        ⦃mN : AddMonoid N⦄
-        → AddMonoidAlgebra (AddMonoidAlgebra R M) N ≃+* AddMonoidAlgebra (AddMonoidAlgebra R N) M
-    comm_ring_equiv {M} {N} = RingEquiv.trans (RingEquiv.symm curry_ring_equiv) (
-        RingEquiv.trans (map_domain_ring_equiv R (AddEquiv.prod_comm {M = N} {N = M}))
-          curry_ring_equiv)
+    instance pub smul_comm_class_self {κ μ} :
+        (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sS : Semiring S⦄
+        ⦃dsmRS : DistribSMul R S⦄ ⦃addM : Add M⦄ ⦃scR : SMulCommClass R S S⦄
+        → SMulCommClass R (AddMonoidAlgebra S M) (AddMonoidAlgebra S M)
+    unfolding coeff_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset
+    smul_comm_class_self S {M} = SMulCommClass.mk λ t a b. in_eq (ext (
+          Finsupp.ext λ m.
+            let instance d : DecidableEq M = λ _ _. Classical.prop_decidable _ in
+            let e1 : (x : AddMonoidAlgebra S M) (i : M) → ⟦ (t • x).coeff ⟧ i ≡ t • ⟦ x.coeff ⟧ i =
+              λ x i. refl in
+            let e0 : (t • b).coeff ≡ t • b.coeff = Finsupp.ext λ i. refl in
+            rw (e1 (a * b) m, coeff-mul a b m, coeff-mul a (t • b) m, e0)
+              (Finsupp.smul-sum {R = R}
+                ∙ ap (Finsupp.sum a.coeff) (
+                    fun_ext λ m1. fun_ext λ r1.
+                      Finsupp.smul-sum {R = R}
+                      ∙ ap (Finsupp.sum b.coeff) (
+                          fun_ext λ m2. fun_ext λ r2.
+                            smul-ite (m1 + m2 ≡ᵖ m) (r1 * r2) 𝟘 t
+                            ∙ ap₂ (λ x y. if (m1 + m2 ≡ᵖ m) then x else y)
+                                (sym (mul-smul_comm t r1 r2)) (smul-zero t))
+                      ∙ sym (
+                          Finsupp.sum-smul_index' {R = R} λ i.
+                            ap (λ x. if (m1 + i ≡ᵖ m) then x else 𝟘) (mul-zero r1) ∙ ite_self 𝟘)))))
 
-    pub symm_comm_ring_equiv {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄
-        ⦃mN : AddMonoid N⦄
-        → RingEquiv.symm (comm_ring_equiv {M = M} {N = N}) ≡ comm_ring_equiv
-    unfolding AddEquiv.prod_comm AddEquiv.symm comm_ring_equiv map_domain_ring_equiv DFunLike.coe
-        Equiv.prod_comm Equiv.trans MulEquiv.symm MulEquiv.trans RingEquiv.of_ring_hom
-        RingEquiv.symm RingEquiv.trans
-    symm_comm_ring_equiv = refl
+    instance pub smul_comm_class_symm_self {κ μ} :
+        (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sS : Semiring S⦄
+        ⦃dsmRS : DistribSMul R S⦄ ⦃addM : Add M⦄ ⦃scS : SMulCommClass S R S⦄
+        → SMulCommClass (AddMonoidAlgebra S M) R (AddMonoidAlgebra S M)
+    smul_comm_class_symm_self S {M} =
+        SMulCommClass.symm R (AddMonoidAlgebra S M) (AddMonoidAlgebra S M)
+          ⦃scM = smul_comm_class_self S ⦃scR = SMulCommClass.symm S R S⦄⦄
 
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ where
-    pub symm_comm_ring_equiv :
-        RingEquiv.symm (comm_ring_equiv {R = R} {M = M} {N = N}) ≡ comm_ring_equiv
-    unfolding DFunLike.coe Equiv.prod_comm Equiv.trans comm_ring_equiv map_domain_ring_equiv
-        MulEquiv.prod_comm MulEquiv.symm MulEquiv.trans RingEquiv.of_ring_hom RingEquiv.symm
-        RingEquiv.trans
-    symm_comm_ring_equiv = refl
-
-    pub comm_ring_equiv-single-single : (m : M) (n : N) (r : R)
-        → ⟦ comm_ring_equiv {R = R} {M = N} {N = M} ⟧ (single m (single n r))
-          ≡ single n (single m r)
-    unfolding DFunLike.coe Equiv.prod_comm comm_ring_equiv single MulEquiv.prod_comm
-    comm_ring_equiv-single-single m n r =
-        rw (RingEquiv.trans_apply, RingEquiv.trans_apply, curry_ring_equiv_symm_single m n r,
-            map_domain_ring_equiv-single MulEquiv.prod_comm r (m, n), curry_ring_equiv-single n m r)
-          refl
-
-pub mod AddMonoidAlgebra where
-  pub comm_ring_equiv-single-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (m : M) (n : N) (r : R)
-      → ⟦ comm_ring_equiv {R = R} {M = N} {N = M} ⟧ (single m (single n r)) ≡ single n (single m r)
-  unfolding AddEquiv.prod_comm comm_ring_equiv single DFunLike.coe Equiv.prod_comm
-  comm_ring_equiv-single-single m n r =
-      rw (RingEquiv.trans_apply, RingEquiv.trans_apply, curry_ring_equiv_symm_single m n r,
-          map_domain_ring_equiv-single AddEquiv.prod_comm r (m, n), curry_ring_equiv-single n m r)
-        refl
+pub from AddMonoidAlgebra use
+    smul_comm_class_self as AddMonoidAlgebra-smul_comm_class_self,
+    smul_comm_class_symm_self as AddMonoidAlgebra-smul_comm_class_symm_self
 
 pub mod MonoidAlgebra where
-  pub comm_ring_equiv-single-one {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (m : M)
-      → ⟦ comm_ring_equiv {R = R} {M = N} {N = M} ⟧ (single m 𝟙) ≡ single 𝟙 (single m 𝟙)
-  comm_ring_equiv-single-one m = comm_ring_equiv-single-single _ _ _
+  instance pub smul_comm_class_symm_self {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃sS : Semiring S⦄ ⦃dsmRS : DistribSMul R S⦄ ⦃mulM : Mul M⦄ ⦃scS : SMulCommClass S R S⦄
+      → SMulCommClass (MonoidAlgebra S M) R (MonoidAlgebra S M)
+  smul_comm_class_symm_self {R} S {M} =
+      SMulCommClass.symm R (MonoidAlgebra S M) (MonoidAlgebra S M)
+        ⦃scM = smul_comm_class_self S ⦃scR = SMulCommClass.symm S R S⦄⦄
+
+  -- A submodule over `S` which is stable under scalar multiplication by elements of `M` is a
+  -- submodule over S[M]
+  unfoldable pub submodule_of_smul_mem {ℓ κ μ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sS : CommSemiring S⦄ ⦃mM : Monoid M⦄
+      {V : Type μ} ⦃cV : Coded V⦄ ⦃mV : AddCommMonoid V⦄ ⦃modSV : Module S V⦄
+      ⦃modSM : Module (MonoidAlgebra S M) V⦄ ⦃stS : IsScalarTower S (MonoidAlgebra S M) V⦄
+      (W : Submodule S V) (h : (g : M) (v : V) → v ∈ W → ⟦ of S M ⟧ g • v ∈ W)
+      → Submodule (MonoidAlgebra S M) V
+  unfolding SetLike.coe
+  submodule_of_smul_mem {S} {M} ⦃modSM⦄ ⦃stS⦄ W h = record {
+    to_add_submonoid = record {
+      to_add_subsemigroup = record { carrier = ⟦ W ⟧; add_mem'' = W.add_mem'' };
+      zero_mem'' = W.zero_mem'';
+    };
+    smul_mem'' =
+        unfold ◌∈ᵖ◌ in
+        in_all₂ λ f v. in_all λ hv.
+          rw (← sum-coeff-single f, Finsupp.sum-eq_1,
+              Finset.sum-smul {ι = M} ⦃modRM = modSM⦄ {f = _})
+            (simp (← smul_of) (
+              simp (smul_assoc ⦃stM = stS⦄ _) (
+                Submodule.sum-smul-mem W {t = f.coeff.support} {f = λ x. ⟦ of S M ⟧ x • v}
+                  ⟦ f.coeff ⟧ λ g _. h g v hv)));
+  }
+
+pub from MonoidAlgebra use smul_comm_class_symm_self as MonoidAlgebra-smul_comm_class_symm_self
 
 pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (m : M) where
-    pub comm_ring_equiv-single-zero :
-        ⟦ comm_ring_equiv {R = R} {M = N} {N = M} ⟧ (single m 𝟙) ≡ single 𝟘 (single m 𝟙)
-    comm_ring_equiv-single-zero = comm_ring_equiv-single-single _ _ _
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ where
+    -- ### Additive monoids
 
-    pub comm_ring_equiv-single-zero-single :
-        ⟦ comm_ring_equiv {R = R} {M = M} {N = N} ⟧ (single 𝟘 (single m 𝟙)) ≡ single m 𝟙
-    comm_ring_equiv-single-zero-single = comm_ring_equiv-single-single _ _ _
+    -- The image of an element `m : M` in R[M] belongs the submodule generated by
+    -- `s : Set M` if and only if `m ∈ s`.
+    pub of'_mem-span : ⦃ntR : Nontrivial R⦄ {m : M} {s : Set M}
+        → of' R M m ∈ Submodule.span R (of' R M '' s) ↔ m ∈ s
+    unfolding of' Set Submodule.span
+    of'_mem-span = simp single-mem-span-single Iff.rfl
 
-pub mod MonoidAlgebra where
-  pub comm_ring_equiv-single-one-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃sR : Semiring R⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (m : M)
-      → ⟦ comm_ring_equiv {R = R} {M = M} {N = N} ⟧ (single 𝟙 (single m 𝟙)) ≡ single m 𝟙
-  comm_ring_equiv-single-one-single m = comm_ring_equiv-single-single _ _ _
+    -- If the image of an element `m : M` in R[M] belongs the submodule generated by the closure of
+    -- some `s : Set M` then `m ∈ AddSubmonoid.closure s`.
+    pub mem-closure_of_mem-span-closure :
+        ⦃mM : AddMonoid M⦄ ⦃ntR : Nontrivial R⦄ {m : M} {s : Set M}
+        (h : of' R M m ∈ Submodule.span R ⟦ Submonoid.closure (of' R M '' s) ⟧)
+        → m ∈ AddSubmonoid.closure s
+    unfolding of of' of_magma AddSubmonoid.to_submonoid DFunLike.coe Multiplicative Submonoid.map
+        ◌∈ᵖ◌
+    mem-closure_of_mem-span-closure {m} {s} h =
+        let l = (mul_zero_one_class_of_semiring {α = AddMonoidAlgebra R M}).to_mul_one_class in
+        let f = of R M in
+        let t : ⟦ Multiplicative.of_add {α = M} ⟧ m
+            ∈ Submonoid.closure (⟦ Multiplicative.to_add {α = M} ⟧ ⁻¹' s) =
+          let e = MonoidHom.map-mclosure ⦃moN = l⦄ f s in dec (of'_mem-span.0 (rw (← e) at h)) in
+        dec (rw (← AddSubmonoid.to_submonoid-closure s) at t)
 
-pub mod AddMonoidAlgebra where
-  pub map-neg {ℓ κ μ} :
+  pub lift_nc-smul {ℓ κ μ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ (f : R →+ S) (x : AddMonoidAlgebra R M)
-      → map f (- x) ≡ - map f x
-  unfolding map coeff_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset
-  map-neg f x = ext (Finsupp.ext λ a. Root.map-neg f (⟦ x.coeff ⟧ a))
-
-pub mod MonoidAlgebra where
-  pub map-neg {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ (f : R →+ S) (x : MonoidAlgebra R M)
-      → map f (- x) ≡ - map f x
-  unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset map coeff_equiv
-  map-neg f x = ext (Finsupp.ext λ a. Root.map-neg f (⟦ x.coeff ⟧ a))
-
-pub mod AddMonoidAlgebra where
-  pub map-sub {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ (f : R →+ S) (x y : AddMonoidAlgebra R M)
-      → map f (x - y) ≡ map f x - map f y
-  unfolding map coeff_equiv DFunLike.coe Finsupp.map_range Finsupp.on_finset Finsupp.zip_with
-  map-sub {R} {S} f x y = ext (Finsupp.ext λ a. Root.map-sub {G = R} {H = S} {F = R →+ S} f _ _)
-
-pub mod MonoidAlgebra where
-  pub map-sub {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ (f : R →+ S) (x y : MonoidAlgebra R M)
-      → map f (x - y) ≡ map f x - map f y
-  unfolding DFunLike.coe Finsupp.map_range Finsupp.on_finset Finsupp.zip_with map coeff_equiv
-  map-sub {R} {S} f x y = ext (Finsupp.ext λ a. Root.map-sub {G = R} {H = S} {F = R →+ S} f _ _)
-
-pub mod AddMonoidAlgebra where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃addM : Add M⦄ where
-    -- #### Conversions between `AddMonoidAlgebra` and `MonoidAlgebra`
-
-    pub to_multiplicative-map-mul' : (x y : AddMonoidAlgebra R M)
-        → MonoidAlgebra.of_coeff (Finsupp.map_domain Multiplicative.of_add· (x * y).coeff)
-          ≐ MonoidAlgebra.of_coeff (Finsupp.map_domain Multiplicative.of_add· x.coeff)
-            * MonoidAlgebra.of_coeff (Finsupp.map_domain Multiplicative.of_add· y.coeff)
-    unfolding DFunLike.coe
-    to_multiplicative-map-mul' =
-        let iM = classical_eq {α = M} in
-        let dm : DecidableEq (Multiplicative M) = unfold Multiplicative in iM in
-        let j = Equiv.injective (Multiplicative.of_add {α = M}) in
-        λ x y. in_eq (MonoidAlgebra.ext (
-            Finsupp.ext λ a.
-              Finsupp.map_domain-equiv_apply {f = Multiplicative.of_add} (x * y).coeff a
-              ∙ coeff-mul ⦃dM = iM⦄ x y _
-              ∙ (unfold Multiplicative in refl)
-              ∙ ap (Finsupp.sum x.coeff) (
-                  fun_ext
-                    λ m₁. fun_ext λ r₁. sym (Finsupp.sum-map_domain_index_inj {s = y.coeff} j))
-              ∙ sym (Finsupp.sum-map_domain_index_inj {s = x.coeff} j)
-              ∙ sym (MonoidAlgebra.coeff-mul ⦃dM = dm⦄ _ _ a)))
-
-    -- The equivalence between `AddMonoidAlgebra` and `MonoidAlgebra` in terms of
-    -- `Multiplicative`
-    unfoldable pub to_multiplicative : AddMonoidAlgebra R M ≃+* MonoidAlgebra R (Multiplicative M)
-    unfolding coeff_equiv DFunLike.coe MonoidAlgebra.coeff_equiv Multiplicative
-    to_multiplicative = record {
-      to_equiv =
-          Equiv.mk (λ x. MonoidAlgebra.of_coeff (Finsupp.map_domain Multiplicative.of_add· x.coeff))
-            (λ x. of_coeff (Finsupp.map_domain Multiplicative.to_add· x.coeff))
-            (in_all λ _. in_eq (ext (Finsupp.ext λ _. simp Finsupp.map_domain-equiv_apply)))
-            (in_all λ _. in_eq (MonoidAlgebra.ext
-                (Finsupp.ext λ _. simp (Finsupp.map_domain-equiv_apply, of_add-to_add))));
-      map_mul'' = to_multiplicative-map-mul';
-      map_add'' = λ _ _. in_eq (simp Finsupp.map_domain-add);
-    }
-
-    pub coeff-to_multiplicative_apply : (x : AddMonoidAlgebra R M)
-        → (⟦ to_multiplicative ⟧ x).coeff ≡ Finsupp.map_domain Multiplicative.of_add· x.coeff
-    unfolding to_multiplicative DFunLike.coe Finsupp.map_domain Finsupp.sum
-    coeff-to_multiplicative_apply x = refl
-
-    pub coeff-to_multiplicative_symm_apply : (x : MonoidAlgebra R (Multiplicative M))
-        → (⟦ RingEquiv.symm to_multiplicative ⟧ x).coeff
-          ≡ Finsupp.map_domain Multiplicative.to_add· x.coeff
-    unfolding to_multiplicative DFunLike.coe Finset.sum Finsupp.map_domain Finsupp.sum MulEquiv.symm
-        Multiset.sum RingEquiv.symm
-    coeff-to_multiplicative_symm_apply x = refl
-
-  pub to_multiplicative-single {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃addM : Add M⦄
-      (m : M) (r : R)
-      → ⟦ to_multiplicative R M ⟧ (single m r) ≡ MonoidAlgebra.single (Multiplicative.of_add· m) r
-  unfolding to_multiplicative single DFunLike.coe Finset.sum Finsupp.map_domain Finsupp.single
-      Finsupp.sum MonoidAlgebra.single Multiset.foldr Multiset.sum
-  to_multiplicative-single m r = ap (λ c. record { coeff = c }) Finsupp.map_domain-single
-
-pub mod MonoidAlgebra where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mulM : Mul M⦄ where
-    -- The equivalence between `MonoidAlgebra` and `AddMonoidAlgebra` in terms of `Additive`
-    unfoldable pub to_additive : MonoidAlgebra R M ≃+* AddMonoidAlgebra R (Additive M)
-    unfolding Additive DFunLike.coe
-    to_additive = record {
-      to_equiv =
-          Equiv.mk (λ x. AddMonoidAlgebra.of_coeff (Finsupp.map_domain Additive.of_mul· x.coeff))
-            (λ x. of_coeff (Finsupp.map_domain Additive.to_mul· x.coeff))
-            (in_all λ _. in_eq (ext (Finsupp.ext λ _. simp Finsupp.map_domain-equiv_apply)))
-            (in_all λ _. in_eq (AddMonoidAlgebra.ext
-                (Finsupp.ext λ _. simp (Finsupp.map_domain-equiv_apply, of_mul-to_mul))));
-      map_mul'' =
-          let iM = classical_eq {α = M} in
-          let j = Equiv.injective (Additive.of_mul {α = M}) in
-          λ x y. in_eq (AddMonoidAlgebra.ext (
-              Finsupp.ext λ a.
-                Finsupp.map_domain-equiv_apply {f = Additive.of_mul} (x * y).coeff a
-                ∙ coeff-mul ⦃dM = iM⦄ x y _
-                ∙ ap (Finsupp.sum x.coeff) (
-                    fun_ext λ m₁. fun_ext λ r₁. sym (
-                      Finsupp.sum-map_domain_index_inj {s = y.coeff}
-                        {h = λ (m₂ : Additive M) (r₂ : R).
-                          if◌then◌else◌ (Additive.of_mul· m₁ + m₂ ≡ᵖ a) ⦃dc = iM _ _⦄ (r₁ * r₂) 𝟘}
-                        j))
-                ∙ sym (
-                    Finsupp.sum-map_domain_index_inj {s = x.coeff}
-                      {h = λ (m₁ : Additive M) (r₁ : R).
-                        Finsupp.sum (Finsupp.map_domain Additive.of_mul· y.coeff)
-                          λ (m₂ : Additive M) (r₂ : R).
-                            if◌then◌else◌ (m₁ + m₂ ≡ᵖ a) ⦃dc = iM _ _⦄ (r₁ * r₂) 𝟘}
-                      j)
-                ∙ sym (AddMonoidAlgebra.coeff-mul ⦃dM = iM⦄ _ _ a)));
-      map_add'' =
-          unfold AddMonoidAlgebra.coeff_equiv coeff_equiv in
-          λ _ _. in_eq (simp Finsupp.map_domain-add);
-    }
-
-    pub coeff-to_additive_apply : (x : MonoidAlgebra R M)
-        → (⟦ to_additive ⟧ x).coeff ≡ Finsupp.map_domain Additive.of_mul· x.coeff
-    unfolding DFunLike.coe Finsupp.map_domain Finsupp.sum to_additive
-    coeff-to_additive_apply x = refl
-
-    pub coeff-to_additive_symm_apply : (x : AddMonoidAlgebra R (Additive M))
-        → (⟦ RingEquiv.symm to_additive ⟧ x).coeff ≡ Finsupp.map_domain Additive.to_mul· x.coeff
-    unfolding DFunLike.coe Finset.sum Finsupp.map_domain Finsupp.sum to_additive MulEquiv.symm
-        Multiset.sum RingEquiv.symm
-    coeff-to_additive_symm_apply x = refl
-
-  pub to_additive-single {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mulM : Mul M⦄
-      (m : M) (r : R)
-      → ⟦ to_additive R M ⟧ (single m r) ≡ AddMonoidAlgebra.single (Additive.of_mul· m) r
-  unfolding AddMonoidAlgebra.single single
-  to_additive-single {R} {M} m r =
-      AddMonoidAlgebra.ext (coeff-to_additive_apply R M _ ∙ Finsupp.map_domain-single)
+      ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃azM : AddZeroClass M⦄ (f : S →+* R)
+      (g : Multiplicative M →* R) (c : S) (φ : AddMonoidAlgebra S M)
+      → ⟦ lift_nc {k = S} (AddMonoidHom.of_class f) ⟦ g ⟧ ⟧ (c • φ)
+        ≡ ⟦ f ⟧ c * ⟦ lift_nc {k = S} (AddMonoidHom.of_class f) ⟦ g ⟧ ⟧ φ
+  unfolding AddMonoidHom.mul_left DistribMulAction.to_add_monoid_end Module.to_add_monoid_end
+      smul_add_hom
+  lift_nc-smul {R} {S} {M} f g c φ =
+      let e : AddMonoidHom.comp (lift_nc (AddMonoidHom.of_class f) ⟦ g ⟧)
+            (⟦ smul_add_hom S (AddMonoidAlgebra S M) ⟧ c)
+          ≡ AddMonoidHom.comp (AddMonoidHom.mul_left (⟦ f ⟧ c))
+              (lift_nc (AddMonoidHom.of_class f) ⟦ g ⟧) =
+        add_hom_ext' λ m. AddMonoidHom.ext λ r. rw (single_add_hom_apply {R = S} {M = M} m r,
+          smul-single, lift_nc-single, lift_nc-single {k = S} {G = M} {R = R}, ← mul_assoc {G = R},
+          map-mul {M = S} {N = R} {F = S →+* R} f c r) in
+      ap (λ F. ⟦ F ⟧ φ) e
 
 -- ── rulesets
-pub ruleset simps = (AddMonoidAlgebra.map-map, AddMonoidAlgebra.map-id,
-    MonoidAlgebra.coeff-map_domain, MonoidAlgebra.map_domain-single, MonoidAlgebra.map_domain-zero,
-    MonoidAlgebra.map_domain_non_unital_ring_hom_apply,
-    MonoidAlgebra.map_domain_non_unital_ring_hom-comp, MonoidAlgebra.map-map, MonoidAlgebra.map-id,
-    MonoidAlgebra.coeff-map_add_equiv, AddMonoidAlgebra.coeff-map_domain,
-    AddMonoidAlgebra.map_domain-single, AddMonoidAlgebra.map-single, AddMonoidAlgebra.map-one,
-    AddMonoidAlgebra.map-mul, AddMonoidAlgebra.map-zero, AddMonoidAlgebra.map_ring_hom-single,
-    MonoidAlgebra.map-single, MonoidAlgebra.map-one, MonoidAlgebra.map-mul, MonoidAlgebra.map-zero,
-    MonoidAlgebra.map_ring_hom-single, AddMonoidAlgebra.coeff-comap_domain,
-    AddMonoidAlgebra.comap_domain-zero, AddMonoidAlgebra.comap_domain-add,
-    AddMonoidAlgebra.comap_domain_add_monoid_hom_apply, AddMonoidAlgebra.map_domain-zero,
-    MonoidAlgebra.coeff-map_domain_add_equiv, AddMonoidAlgebra.map_ring_equiv-single,
-    MonoidAlgebra.coeff-comap_domain, MonoidAlgebra.comap_domain-zero,
-    MonoidAlgebra.map_domain_non_unital_ring_hom-id, AddMonoidAlgebra.symm_map_domain_add_equiv,
-    MonoidAlgebra.comap_domain-add, MonoidAlgebra.map_domain-one,
-    MonoidAlgebra.map_domain_ring_hom_apply, MonoidAlgebra.coeff-to_additive_apply,
-    MonoidAlgebra.to_additive-single, AddMonoidAlgebra.symm_map_add_equiv,
-    MonoidAlgebra.map_domain_ring_equiv-single, MonoidAlgebra.comm_ring_equiv-single-single,
-    MonoidAlgebra.symm_map_domain_ring_equiv, AddMonoidAlgebra.map_domain-one,
-    AddMonoidAlgebra.map_domain_ring_hom_apply, AddMonoidAlgebra.symm_comm_ring_equiv,
-    AddMonoidAlgebra.map_domain_non_unital_ring_hom_apply,
-    AddMonoidAlgebra.map_domain_non_unital_ring_hom-comp, AddMonoidAlgebra.coeff-map_ring_hom,
-    AddMonoidAlgebra.coeff-map_ring_equiv, MonoidAlgebra.symm_map_domain_add_equiv,
-    AddMonoidAlgebra.map_domain_non_unital_ring_hom-id, AddMonoidAlgebra.map_domain_ring_hom-comp,
-    MonoidAlgebra.coeff-map_ring_hom, AddMonoidAlgebra.symm_map_domain_ring_equiv,
-    AddMonoidAlgebra.coeff-map_add_equiv, MonoidAlgebra.symm_comm_ring_equiv,
-    MonoidAlgebra.coeff-map_domain_ring_equiv, MonoidAlgebra.map_domain_ring_equiv_trans,
-    MonoidAlgebra.symm_map_ring_equiv, AddMonoidAlgebra.coeff-to_multiplicative_apply,
-    MonoidAlgebra.coeff-map_ring_equiv, MonoidAlgebra.map_domain_ring_hom-comp,
-    AddMonoidAlgebra.map_domain_add_equiv-single, MonoidAlgebra.map_add_equiv-single,
-    MonoidAlgebra.coeff-to_additive_symm_apply, AddMonoidAlgebra.symm_map_ring_equiv,
-    AddMonoidAlgebra.coeff-map_domain_add_equiv, AddMonoidAlgebra.coeff-map_domain_ring_equiv,
-    AddMonoidAlgebra.map_domain_ring_equiv_trans, MonoidAlgebra.comm_ring_equiv-single-one,
-    MonoidAlgebra.map_domain_add_equiv_trans, MonoidAlgebra.map_ring_hom-comp,
-    AddMonoidAlgebra.map_add_equiv-single, MonoidAlgebra.map_domain_add_equiv-single,
-    AddMonoidAlgebra.map_domain_ring_equiv-single, AddMonoidAlgebra.comm_ring_equiv-single-single,
-    AddMonoidAlgebra.comm_ring_equiv-single-zero, AddMonoidAlgebra.map_ring_hom-comp,
-    MonoidAlgebra.comap_domain-single_of_not_mem-range, AddMonoidAlgebra.map_domain_add_equiv_trans,
-    MonoidAlgebra.map_ring_hom-id, MonoidAlgebra.comap_domain-single-map, MonoidAlgebra.coeff-map,
-    AddMonoidAlgebra.to_multiplicative-single, MonoidAlgebra.map_ring_equiv_trans,
-    MonoidAlgebra.map_domain_ring_hom-id, AddMonoidAlgebra.comm_ring_equiv-single-zero-single,
-    AddMonoidAlgebra.map_add_equiv_trans, MonoidAlgebra.comap_domain_add_monoid_hom_apply,
-    MonoidAlgebra.comm_ring_equiv-single-one-single, MonoidAlgebra.map_ring_equiv-single,
-    AddMonoidAlgebra.coeff-to_multiplicative_symm_apply, AddMonoidAlgebra.comap_domain-single-map,
-    AddMonoidAlgebra.coeff-map, AddMonoidAlgebra.map_ring_hom-id, MonoidAlgebra.symm_map_add_equiv,
-    MonoidAlgebra.map_add_equiv_trans, AddMonoidAlgebra.map_ring_equiv_trans,
-    AddMonoidAlgebra.map_domain_ring_hom-id)
+pub ruleset simps = (MonoidAlgebra.symm_map_domain_linear_equiv,
+    MonoidAlgebra.map_domain_linear_equiv_trans, AddMonoidAlgebra.coeff_linear_equiv_symm_apply,
+    MonoidAlgebra.coeff_linear_equiv_symm_apply, MonoidAlgebra.unique_linear_equiv_symm_apply,
+    MonoidAlgebra.coeff_linear_equiv_apply, AddMonoidAlgebra.coeff_linear_equiv_apply,
+    AddMonoidAlgebra.map_domain_linear_equiv-single, AddMonoidAlgebra.basis_apply,
+    AddMonoidAlgebra.coeff-map_domain_linear_equiv, MonoidAlgebra.coeff-map_domain_linear_map,
+    AddMonoidAlgebra.symm_map_domain_linear_equiv, AddMonoidAlgebra.map_domain_linear_map-single,
+    MonoidAlgebra.supported-Equiv-Finsupp_apply_apply, MonoidAlgebra.basis_apply,
+    MonoidAlgebra.coeff-map_domain_linear_equiv, AddMonoidAlgebra.coeff-map_domain_linear_map,
+    MonoidAlgebra.supported-Equiv-Finsupp_apply_support-val,
+    AddMonoidAlgebra.coeff-supported-Equiv-Finsupp_symm_apply_coe-support-val,
+    AddMonoidAlgebra.supported-Equiv-Finsupp_apply_apply,
+    MonoidAlgebra.map_domain_linear_map-single,
+    AddMonoidAlgebra.supported-Equiv-Finsupp_apply_support-val, AddMonoidAlgebra.map_domain-vadd,
+    MonoidAlgebra.coeff-supported-Equiv-Finsupp_symm_apply_coe-support-val,
+    MonoidAlgebra.map_domain_linear_map-comp,
+    AddMonoidAlgebra.coeff-supported-Equiv-Finsupp_symm_apply_coe_apply,
+    MonoidAlgebra.map_domain-smul, MonoidAlgebra.coeff-supported-Equiv-Finsupp_symm_apply_coe_apply,
+    AddMonoidAlgebra.map_domain_linear_map-comp, MonoidAlgebra.unique_linear_equiv_apply,
+    MonoidAlgebra.lsingle_apply, AddMonoidAlgebra.map_domain_linear_equiv_trans,
+    AddMonoidAlgebra.unique_linear_equiv_apply, MonoidAlgebra.map_domain_linear_equiv-single,
+    AddMonoidAlgebra.unique_linear_equiv_symm_apply, AddMonoidAlgebra.lsingle_apply)
+
+pub ruleset gcongr = (AddMonoidAlgebra.supported_mono, MonoidAlgebra.supported_mono)
+
+pub ruleset grw_rules = (AddMonoidAlgebra.supported_mono, MonoidAlgebra.supported_mono)

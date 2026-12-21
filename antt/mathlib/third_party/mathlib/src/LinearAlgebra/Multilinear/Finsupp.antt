@@ -1,239 +1,277 @@
--- Copyright (c) 2025 Daniel Morrison. All rights reserved.
+-- Copyright (c) 2024 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Daniel Morrison
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Interactions between finitely-supported functions and multilinear maps
+-- # Interactions between (dependent) functions and multilinear maps
 --
 -- ## Main definitions
 --
--- * `MultilinearMap.free_finsupp_equiv` is an equivalence of multilinear maps over free modules
---   with finitely supported maps.
+-- * `MultilinearMap.pi_ext`, a multilinear version of `LinearMap.pi_ext`
+-- * `MultilinearMap.pi_family`, which satisfies
+--   `MultilinearMap.pi_family f x p ≡ f p (λ i. x i (p i))`.
+--
+--   This is useful because all the intermediate results are bundled:
+--
+--   - `MultilinearMap.pi_family f` is a `MultilinearMap` operating on functions `x`.
+--   - `MultilinearMap.pi_familyₗ` is a `LinearMap`, linear in the family of multilinear maps `f`.
 
-from mathlib.Algebra.Algebra.Defs use Algebra-id, IsScalarTower-right
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏◌, ∑◌
-from mathlib.Algebra.Group.Action.Defs use smul_comm_class_self
-from mathlib.Algebra.Group.Basic use ite-smul
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-add, map-zero
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid-to_monoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, MulZeroClass-to_smul_with_zero, SMulZeroClass-to_smul, zero-smul
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-coded, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-IsScalarTower-compatible_smul, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, LinearMap-semilinear_map_class,
-    SemilinearMapClass-to_mul_action_semi_hom_class
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
-    Distrib-right_distrib_class, Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, add-mul, distrib_of_semiring,
-    mul_zero_class_of_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Group.IsApply use add_apply, smul_apply, zero_apply
+from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-distrib_smul
+use mathlib.Algebra.Notation.Pi.Basic.Pi
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Prod
-from mathlib.Data.DFinsupp.Defs use DFinsupp-add_comm_monoid, DFinsupp-coded, Π₀◌
-from mathlib.Data.DFinsupp.Module use DFinsupp-has_module, DFinsupp-is_scalar_tower
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Finsupp.SMulWithZero use Finsupp-smul_with_zero
-from mathlib.Data.Finsupp.ToDFinsupp use finsupp_lequiv_dfinsupp
-from mathlib.Data.Fintype.Pi use Pi-fintype
-from mathlib.Data.Fintype.Prod use Prod-fintype
-from mathlib.Data.Nat.Cast.Defs use AddCommMonoidWithOne-to_add_monoid_with_one
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Data use basics, finsupps
-from mathlib.LinearAlgebra.DFinsupp use
-    DFinsupp-equiv_like_linear_equiv, LinearEquiv-add_hom_class, LinearEquiv-add_monoid_hom_class
-from mathlib.LinearAlgebra.Finsupp.LSum use
-    LinearMap-CompatibleSMul-finsupp_cod, LinearMap-CompatibleSMul-finsupp_dom
+from mathlib.Instances.Parts.Data use basics, class_codes, functions, modules, semirings
 from mathlib.LinearAlgebra.Multilinear.Basic use
-    MultilinearMap, MultilinearMap-add_comm_monoid, MultilinearMap-coded,
-    MultilinearMap-fun_like-coe, MultilinearMap-has_module
-use mathlib.LinearAlgebra.Multilinear.Basic.LinearMap
-from mathlib.Prelude.Base use Coded, ap, ap₂, refl, sym, 𝟘, ◌*◌, ◌+◌, ◌•◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+    MultilinearMap, MultilinearMap-add_comm_monoid, MultilinearMap-coded, MultilinearMap-fun_like,
+    MultilinearMap-fun_like-coe, MultilinearMap-has_add, MultilinearMap-has_module,
+    MultilinearMap-has_smul, MultilinearMap-has_zero, MultilinearMap-is_add_apply,
+    MultilinearMap-is_smul_apply, MultilinearMap-is_zero_apply
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommSemiring,
+    CommSemiring-to_comm_monoid, DistribMulAction, LinearMap-fun_like-coe, Module, Monoid,
+    Monoid-to_semigroup, Pi-add_comm_monoid, Pi-has_module, Pi-smul_comm_class,
+    RingHom-fun_like-coe, SMulCommClass, SMulZeroClass-to_smul, SemigroupAction-to_smul, Semiring,
+    ◌→ₗ⟨◌⟩◌
+from mathlib.Prelude.Base use
+    Coded, ap, ap₂, enc, fun_ext, fun_ext⁻, in_all₅, in_eq, nonempty_elim, obtain, or_elim, recode,
+    refl, sym, 𝟘, ◌+◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, EquivLike-to_fun_like, Fintype, Fintype-decidable_pi_fintype, Not-decidable,
-    Prod-decidable_eq, ite-eq_left, smul_of_mul, ◌→₀◌
-mod DFinsupp where
-  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single
-  pub from mathlib.Data.Finsupp.ToDFinsupp.DFinsupp use to_finsupp-single
+    Decidable-coded, DecidableEq, Finite, Fintype, Fintype-coded, Fintype-decidable_pi_fintype,
+    classical_eq, eq-or-ne
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
-  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod Finsupp where
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use induction_linear, single-add
-  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use smul-single
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single_apply
-  pub from mathlib.Data.Finsupp.ToDFinsupp.Finsupp use to_dfinsupp-single
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
-  unfoldable pub from mathlib.Data.Finsupp.ToDFinsupp.Finsupp use to_dfinsupp
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
-  pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearEquiv use
-      multilinear_map_congr_left, multilinear_map_congr_left_apply, multilinear_map_congr_right,
-      multilinear_map_congr_right_symm_apply
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use univ-sum-single
+mod LinearMap where
+  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearMap use comp_multilinear_map
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use proj, single
 pub mod MultilinearMap where
-  pub from mathlib.LinearAlgebra.Multilinear.DFinsupp.MultilinearMap use
-      free_dfinsupp_equiv, free_dfinsupp_equiv-single
+  pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use
+      ext, ext_iff, map-coord-zero, map-sum-Finset, map-update-add, map-update-smul
   unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use comp_linear_map
+mod Nonempty where
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+  pub from mathlib.Data.Fintype.Basic.Nonempty use fintype
 
 pub mod MultilinearMap where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {ι' : Type ℓ₂} ⦃cι' : Coded ι'⦄ {R : Type ℓ₃}
-      ⦃cR : Coded R⦄ where
-    mod _ {ℓ₄} {κ : ι → Type ℓ₄} ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
-        ⦃sR : CommSemiring R⦄ ⦃dR : DecidableEq R⦄ ⦃dι' : DecidableEq ι'⦄
-        ⦃ftκ : (i : ι) → Fintype (κ i)⦄ ⦃dκ : (i : ι) → DecidableEq (κ i)⦄ where
-      -- The linear equivalence of multilinear maps on free modules over `R` indexed by `λ i. κ i`
-      -- on the domain and `ι'` on the codomain and the finitely supported maps from
-      -- `((i : _) → κ i) × ι'` into `R`.
-      --
-      -- This is the `Finsupp` version of `MultilinearMap.free_dfinsupp_equiv`.
-      unfoldable pub free_finsupp_equiv :
-          ((((i : ι) → κ i) × ι') →₀ R) ≃ₗ⟨ R ⟩ MultilinearMap R (λ (i : ι). κ i →₀ R) (ι' →₀ R)
-      free_finsupp_equiv =
-          finsupp_lequiv_dfinsupp {ι = ((i : ι) → κ i) × ι'} R {M = R}
-          ≪≫ₗ free_dfinsupp_equiv {κ = κ} {R = R} {ι' = ι'}
-          ≪≫ₗ LinearEquiv.symm (
-              LinearEquiv.multilinear_map_congr_right R {ι = ι} {M₁ = λ i. Π₀ λ (_ : κ i). R}
-                (finsupp_lequiv_dfinsupp {ι = ι'} R {M = R}))
-          ≪≫ₗ LinearEquiv.multilinear_map_congr_left λ _. finsupp_lequiv_dfinsupp R
+  mod _ {ℓ₁} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ where
+    -- Two multilinear maps from finite families are equal if they agree on the generators.
+    --
+    -- This is a multilinear version of `LinearMap.pi_ext`.
+    pub pi_ext {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+        {M : (i : ι) → κ i → Type ℓ₄} ⦃cM : (i : ι) (a : κ i) → Coded (M i a)⦄ {N : Type ℓ₅}
+        ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄
+        ⦃mN : AddCommMonoid N⦄ ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄ ⦃modRN : Module R N⦄
+        ⦃finι : Finite ι⦄ ⦃finκ : (i : ι) → Finite (κ i)⦄ ⦃dκ : (i : ι) → DecidableEq (κ i)⦄
+        {f g : MultilinearMap R (λ (i : ι). (j : κ i) → M i j) N}
+        (h : (p : (i : ι) → κ i)
+          → comp_linear_map f (λ i. LinearMap.single R (M i) (p i))
+            ≡ comp_linear_map g λ i. LinearMap.single R (M i) (p i))
+        → f ≡ g
+    unfolding DFunLike.coe LinearMap.single comp_linear_map
+    pi_ext {κ} ⦃modRN⦄ {f} h =
+        let instance d = classical_eq {α = ι} in
+        ext λ x. nonempty_elim (Nonempty.fintype ι) λ i.
+          let instance a = i in
+          rw
+            (fun_ext λ j.
+                let instance b = Nonempty.some (Nonempty.fintype (κ j)) in
+                sym (Finset.univ-sum-single (x j)),
+              map-sum-Finset f, map-sum-Finset ⦃modRM₂ = modRN⦄ _)
+            (Finset.sum_congr refl λ p _. (simp ext_iff at (h p)) λ j. x j (p j))
 
-      pub free_finsupp_equiv_def : (f : (((i : ι) → κ i) × ι') →₀ R)
-          → DFunLike.coe free_finsupp_equiv f
-            ≡ DFunLike.coe {β = λ _. MultilinearMap R (λ (x : ι). κ x →₀ R) (ι' →₀ R)}
-                (LinearEquiv.multilinear_map_congr_left {R = R} {M₁ = λ x. κ x →₀ R} {M₂ = ι' →₀ R}
-                  λ (_ : ι). finsupp_lequiv_dfinsupp R)
-                (⟦ LinearEquiv.symm (
-                    LinearEquiv.multilinear_map_congr_right R {ι = ι} {M₁ = λ x. Π₀ λ (_ : κ x). R}
-                      (finsupp_lequiv_dfinsupp {ι = ι'} R {M = R})) ⟧
-                  (⟦ free_dfinsupp_equiv {κ = κ} {R = R} {ι' = ι'} ⟧
-                    (⟦ finsupp_lequiv_dfinsupp {ι = ((i : ι) → κ i) × ι'} R {M = R} ⟧ f)))
-      unfolding DFunLike.coe LinearEquiv.trans free_finsupp_equiv
-      free_finsupp_equiv_def f = refl
+    mod _ {ℓ₂ ℓ₃ ℓ₄} {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+        {M : (i : ι) → κ i → Type ℓ₄} ⦃cM : (i : ι) (a : κ i) → Coded (M i a)⦄ where
+      pub pi_ext_iff {ℓ₅} :
+          {N : Type ℓ₅} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄
+          ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄ ⦃mN : AddCommMonoid N⦄
+          ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄ ⦃modRN : Module R N⦄ ⦃finι : Finite ι⦄
+          ⦃finκ : (i : ι) → Finite (κ i)⦄ ⦃dκ : (i : ι) → DecidableEq (κ i)⦄
+          {f g : MultilinearMap R (λ (i : ι). (j : κ i) → M i j) N}
+          → f ≡ g ↔ (
+              (p : (i : ι) → κ i)
+              → comp_linear_map f (λ i. LinearMap.single R (M i) (p i))
+                ≡ comp_linear_map g λ i. LinearMap.single R (M i) (p i))
+      pi_ext_iff = (λ e _. rw e refl, pi_ext)
 
-      -- When `free_finsupp_equiv` is applied to a map with a single value the
-      -- resulting multilinear map sends inputs to a single value in the codomain, taking a product
-      -- over images from each component of the domain.
-      pub free_finsupp_equiv-single : (p : ((i : ι) → κ i) × ι') (r : R) (x : (i : ι) → κ i →₀ R)
-          → ⟦ DFunLike.coe {β = λ _. MultilinearMap R (λ (i : ι). κ i →₀ R) (ι' →₀ R)}
-                free_finsupp_equiv
-                (Finsupp.single p r) ⟧
+      -- Given a family of indices `κ` and a multilinear map `f p` for each way `p` to select one
+      -- index from each family, `pi_family f` maps a family of functions (one for each
+      -- domain `κ i`) into a function from each selection of indices (with domain `(i : _) → κ i`).
+      unfoldable pub pi_family {ℓ₅} :
+          {N : ((i : ι) → κ i) → Type ℓ₅} ⦃cN : (a : (i : ι) → κ i) → Coded (N a)⦄ ⦃sR : Semiring R⦄
+          ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄
+          ⦃mN : (p : (i : ι) → κ i) → AddCommMonoid (N p)⦄
+          ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄
+          ⦃modRN : (p : (i : ι) → κ i) → Module R (N p)⦄
+          (f : (p : (i : ι) → κ i) → MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+          → MultilinearMap R (λ (i : ι). (j : κ i) → M i j) ((t : (i : ι) → κ i) → N t)
+      pi_family f = record {
+        to_fun = λ x p. ⟦ f p ⟧ λ i. x i (p i);
+        map_update_add'' = λ dec m i x y. in_eq (
+            fun_ext λ p.
+              simp (λ (j : ι). Function.apply_update ⦃dι = dec⦄ (λ i m. m (p i)) m i (x + y) j,
+                  λ (j : ι). Function.apply_update ⦃dι = dec⦄ (λ i m. m (p i)) m i x j,
+                  λ (j : ι). Function.apply_update ⦃dι = dec⦄ (λ i m. m (p i)) m i y j)
+                (simp map-update-add));
+        map_update_smul'' = in_all₅ λ dec m i c x. in_eq (
+            fun_ext λ p.
+              simp (λ (j : ι). Function.apply_update ⦃dι = dec⦄ (λ i m. m (p i)) m i (c • x) j,
+                  λ (j : ι). Function.apply_update ⦃dι = dec⦄ (λ i m. m (p i)) m i x j)
+                (simp map-update-smul));
+      }
+
+    pub pi_family_apply {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+        {M : (i : ι) → κ i → Type ℓ₄} ⦃cM : (i : ι) (a : κ i) → Coded (M i a)⦄
+        {N : ((i : ι) → κ i) → Type ℓ₅} ⦃cN : (a : (i : ι) → κ i) → Coded (N a)⦄ ⦃sR : Semiring R⦄
+        ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄
+        ⦃mN : (p : (i : ι) → κ i) → AddCommMonoid (N p)⦄
+        ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄
+        ⦃modRN : (p : (i : ι) → κ i) → Module R (N p)⦄
+        (f : (p : (i : ι) → κ i) → MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+        (x : (i : ι) (j : κ i) → M i j) (p : (i : ι) → κ i)
+        → ⟦ pi_family {M = M} f ⟧ x p ≡ ⟦ f p ⟧ λ i. x i (p i)
+    unfolding DFunLike.coe pi_family
+    pi_family_apply f x p = refl
+
+    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅} {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+        {M : (i : ι) → κ i → Type ℓ₄} ⦃cM : (i : ι) (a : κ i) → Coded (M i a)⦄
+        {N : ((i : ι) → κ i) → Type ℓ₅} ⦃cN : (a : (i : ι) → κ i) → Coded (N a)⦄ ⦃sR : Semiring R⦄
+        ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄
+        ⦃mN : (p : (i : ι) → κ i) → AddCommMonoid (N p)⦄
+        ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄
+        ⦃modRN : (p : (i : ι) → κ i) → Module R (N p)⦄ ⦃ftι : Fintype ι⦄
+        ⦃dκ : (i : ι) → DecidableEq (κ i)⦄ where
+      -- When applied to a family of finitely-supported functions each supported on a single
+      -- element, `pi_family` is itself supported on a single element, with value equal to the
+      -- map `f` applied at that point.
+      pub pi_family-single :
+          (f : (p : (i : ι) → κ i) → MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+          (p : (i : ι) → κ i) (m : (i : ι) → M i (p i))
+          → ⟦ pi_family {M = M} f ⟧ (λ i. Pi.single (p i) (m i)) ≡ Pi.single p (⟦ f p ⟧ m)
+      unfolding DFunLike.coe pi_family
+      pi_family-single f p m = fun_ext λ q.
+          or_elim (eq-or-ne p q) (λ h. rw (← h) (simp Pi.single-eq_same))
+            λ hpq. rw (Pi.single-eq_of_ne' hpq) (
+              obtain (simp Function.ne_iff at hpq)
+                λ i hpqi. map-coord-zero (f q) i (Pi.single-eq_of_ne' {M = M i} hpqi (m i)))
+
+      -- When only one member of the family of multilinear maps is nonzero, the result consists only
+      -- of the component from that member.
+      pub pi_family-single_left_apply :
+          (p : (i : ι) → κ i) (f : MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+          (x : (i : ι) (j : κ i) → M i j)
+          → ⟦ pi_family {M = M}
+                (Pi.single {M = λ p. MultilinearMap R (λ (i : ι). M i (p i)) (N p)} p f) ⟧
               x
-            ≡ r • Finsupp.single p.1 (∏ λ (i : ι). ⟦ x i ⟧ (p.0 i))
-      unfolding DFunLike.coe Finsupp.to_dfinsupp LinearEquiv.trans LinearMap.comp_multilinear_map
-          free_finsupp_equiv comp_linear_map finsupp_lequiv_dfinsupp
-      free_finsupp_equiv-single p r x =
-          let congr_left =
-            LinearEquiv.multilinear_map_congr_left {R = R} {M₁ = λ x. κ x →₀ R} {M₂ = ι' →₀ R}
-              λ (_ : ι). finsupp_lequiv_dfinsupp R in
-          let to_dfinsupp = finsupp_lequiv_dfinsupp {ι = ι'} R {M = R} in
-          let rhs = r • Finsupp.single p.1 (∏ λ (i : ι). ⟦ x i ⟧ (p.0 i)) in
-          let D = λ (a b : ((i : ι) → κ i) × ι'). Prod.decidable_eq {β = ι'} a b in
-          let F = free_dfinsupp_equiv {R = R} {ι' = ι'} ⦃dκ = dκ⦄ in
-          coe 1 0
-            (i.
-              ⟦ ⟦ congr_left ⟧ (
-                  ⟦ LinearEquiv.symm (
-                      LinearEquiv.multilinear_map_congr_right R {ι = ι}
-                        {M₁ = λ x. Π₀ λ (_ : κ x). R} to_dfinsupp) ⟧
-                    (⟦ F ⟧ (Finsupp.to_dfinsupp-single ⦃dι = D⦄ p r i))) ⟧
-                x
-              ≡ rhs)
-            let free_map =
-                DFunLike.coe {β = λ _. MultilinearMap R (λ i. Π₀ λ (_ : κ i). R) (Π₀ λ (_ : ι'). R)}
-                  F (DFinsupp.single ⦃dι = D⦄ p r) in
-              coe 1 0
-                (i.
-                  ⟦ ⟦ congr_left ⟧ (
-                      LinearEquiv.multilinear_map_congr_right_symm_apply R to_dfinsupp free_map i) ⟧
-                    x
-                  ≡ rhs)
-                let of_dfinsupp = (LinearEquiv.symm to_dfinsupp).to_linear_map in
-                  coe 1 0
-                    (i.
-                      ⟦ LinearEquiv.multilinear_map_congr_left_apply {M₁ = λ x. κ x →₀ R}
-                          (λ _. finsupp_lequiv_dfinsupp R)
-                          (LinearMap.comp_multilinear_map of_dfinsupp free_map) i ⟧
-                        x
-                      ≡ rhs)
-                    (coe 1 0
-                      (i.
-                        ⟦ of_dfinsupp ⟧
-                          (free_dfinsupp_equiv-single p r (λ i. Finsupp.to_dfinsupp (x i)) i)
-                        ≡ rhs)
-                      let prod = ∏ λ (i : ι). ⟦ x i ⟧ (p.0 i) in
-                        coe 1 0
-                          (i.
-                            map-smul {Y = ι' →₀ R}
-                              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class
-                                {σ = RingHom.id R}⦄
-                              of_dfinsupp r (DFinsupp.single {β = λ _. R} p.1 prod) i
-                            ≡ rhs)
-                          (coe 1 0 (i. r • DFinsupp.to_finsupp-single p.1 prod i ≡ rhs) (
-                            coe 1 0 (i. Finsupp.smul-single r p.1 prod i ≡ rhs) (
-                              coe 1 0
-                                (i.
-                                  Finsupp.single p.1 (r * prod) ≡ Finsupp.smul-single r p.1 prod i)
-                                refl))))
+            ≡ Pi.single p (⟦ f ⟧ λ i. x i (p i))
+      pi_family-single_left_apply p f x = fun_ext λ p'.
+          or_elim (eq-or-ne p p') (λ h. rw (← h) (simp (pi_family_apply, Pi.single-eq_same)))
+            λ hp.
+              simp (pi_family_apply, Pi.single-eq_of_ne' hp, zero_apply _, Pi.single-eq_of_ne' hp)
 
-    pub free_finsupp_equiv_apply {ℓ₄} :
-        {κ : ι → Type ℓ₄} ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄
-        ⦃sR : CommSemiring R⦄ ⦃dR : DecidableEq R⦄ ⦃dι' : DecidableEq ι'⦄
-        ⦃ftκ : (i : ι) → Fintype (κ i)⦄ ⦃dκ : (i : ι) → DecidableEq (κ i)⦄ ⦃ftι' : Fintype ι'⦄
-        (f : (((i : ι) → κ i) × ι') →₀ R) (x : (i : ι) → κ i →₀ R)
-        → ⟦ ⟦ free_finsupp_equiv {κ = κ} ⟧ f ⟧ x
-          ≡ ∑ λ (p : ((i : ι) → κ i) × ι').
-            ⟦ f ⟧ p • Finsupp.single p.1 (∏ λ (i : ι). ⟦ x i ⟧ (p.0 i))
-    unfolding DFunLike.coe Finsupp.on_finset Finsupp.zip_with
-    free_finsupp_equiv_apply {κ} ⦃dι⦄ ⦃dκ⦄ f x =
-        let e = free_finsupp_equiv ⦃dκ = dκ⦄ in
-        let P = ((i : ι) → κ i) × ι' in
-        let q = λ (y : P). ∏ λ (i : ι). ⟦ x i ⟧ (y.0 i) in
-        let D = λ (a b : P). Prod.decidable_eq {α = (i : ι) → κ i} {β = ι'} a b in
-        Finsupp.induction_linear
-          {motive = λ f.
-            ⟦ ⟦ free_finsupp_equiv {κ = κ} ⟧ f ⟧ x
-            ≡ ∑ λ (p : P). ⟦ f ⟧ p • Finsupp.single p.1 (q p)}
-          f
-          (ap (λ g. ⟦ g ⟧ x)
-              (map-zero {M = P →₀ R} {N = MultilinearMap R (λ (i : ι). κ i →₀ R) (ι' →₀ R)} e)
-            ∙ sym (
-                Finset.sum_congr {s₁ = Finset.univ} refl
-                  (λ (p : P) _. zero-smul R (Finsupp.single p.1 (q p)))
-                ∙ Finset.sum-const-zero {ι = P} {M = ι' →₀ R} {s = Finset.univ}))
-          (λ f g hf hg.
-            ap (λ h. ⟦ h ⟧ x) (map-add {N = MultilinearMap R (λ (i : ι). κ i →₀ R) (ι' →₀ R)} e f g)
-            ∙ ap₂ ◌+◌ hf hg
-            ∙ sym (
-                Finset.sum-add_distrib {ι = P} {M = ι' →₀ R} {s = Finset.univ}
-                  {f = λ y. ⟦ f ⟧ y • Finsupp.single y.1 (q y)}
-                  {g = λ y. ⟦ g ⟧ y • Finsupp.single y.1 (q y)})
-            ∙ sym (
-                Finset.sum_congr refl λ (p : P) _.
-                  Finsupp.smul-single (⟦ f ⟧ p + ⟦ g ⟧ p) p.1 (q p)
-                  ∙ ap (Finsupp.single p.1) (add-mul (⟦ f ⟧ p) (⟦ g ⟧ p) (q p))
-                  ∙ Finsupp.single-add p.1 (⟦ f ⟧ p * q p) (⟦ g ⟧ p * q p)
-                  ∙ sym (
-                      ap₂ ◌+◌ (Finsupp.smul-single (⟦ f ⟧ p) p.1 (q p))
-                        (Finsupp.smul-single (⟦ g ⟧ p) p.1 (q p)))))
-          λ p r. simp (free_finsupp_equiv-single p r x, Finsupp.smul-single r p.1 (q p),
-            λ (y : P). Finsupp.single_apply {b = r} ⦃daa' = D p y⦄,
-            λ (y : P). ite-smul (p ≡ᵖ y) ⦃dp = D p y⦄ (Finsupp.single y.1 (q y)) r 𝟘,
-            λ (y : P). Finsupp.smul-single r y.1 (q y),
-            λ (y : P). zero-smul R (Finsupp.single y.1 (q y)),
-            Finset.sum-ite-eq ⦃dι = D⦄ Finset.univ p λ (y : P). Finsupp.single y.1 (r * q y),
-            ite-eq_left {h = Finset.decidable_mem ⦃h = D⦄ p Finset.univ} (Finset.mem-univ p)
-              {t = Finsupp.single p.1 (r * q p)} {e = 𝟘})
+    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅} {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+        {M : (i : ι) → κ i → Type ℓ₄} ⦃cM : (i : ι) (a : κ i) → Coded (M i a)⦄
+        {N : ((i : ι) → κ i) → Type ℓ₅} ⦃cN : (a : (i : ι) → κ i) → Coded (N a)⦄ ⦃sR : Semiring R⦄
+        ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄
+        ⦃mN : (p : (i : ι) → κ i) → AddCommMonoid (N p)⦄
+        ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄
+        ⦃modRN : (p : (i : ι) → κ i) → Module R (N p)⦄ where
+      pub pi_family-single_left :
+          ⦃ftι : Fintype ι⦄ ⦃dκ : (i : ι) → DecidableEq (κ i)⦄ (p : (i : ι) → κ i)
+          (f : MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+          → pi_family {M = M} (Pi.single p f)
+            ≡ LinearMap.comp_multilinear_map
+                (LinearMap.single R N p)
+                (comp_linear_map f λ i. LinearMap.proj (p i))
+      unfolding DFunLike.coe LinearMap.comp_multilinear_map LinearMap.proj LinearMap.single
+          comp_linear_map
+      pi_family-single_left p f = ext (pi_family-single_left_apply p f)
+
+      pub pi_family-comp_linear_map-lsingle :
+          ⦃ftι : Fintype ι⦄ ⦃dκ : (i : ι) → DecidableEq (κ i)⦄
+          (f : (p : (i : ι) → κ i) → MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+          (p : (i : ι) → κ i)
+          → comp_linear_map (pi_family f) (λ i. LinearMap.single R (M i) (p i))
+            ≡ LinearMap.comp_multilinear_map (LinearMap.single R N p) (f p)
+      unfolding DFunLike.coe LinearMap.comp_multilinear_map LinearMap.single comp_linear_map
+      pi_family-comp_linear_map-lsingle f p = ext λ x. pi_family-single f p x
+
+      pub pi_family-zero : pi_family {M = M} ⦃modRN = modRN⦄ 𝟘 ≡ 𝟘
+      unfolding DFunLike.coe
+      pi_family-zero = ext λ x. fun_ext λ q.
+          simp (pi_family_apply,
+              zero_apply {F = MultilinearMap R (λ i. M i (q i)) (N q)} {α = (i : ι) → M i (q i)}
+                {β = N q})
+            refl
+
+      pub pi_family-add :
+          (f g : (p : (i : ι) → κ i) → MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+          → pi_family {M = M} (f + g) ≡ pi_family f + pi_family g
+      unfolding DFunLike.coe
+      pi_family-add f g = ext λ x. fun_ext λ q.
+          pi_family_apply (f + g) x q
+          ∙ add_apply {α = (i : ι) → M i (q i)} (f q) (g q) _
+          ∙ sym (
+              fun_ext⁻
+                (add_apply {β = (p : (i : ι) → κ i) → N p} (pi_family f) (pi_family {M = M} g) x) q
+              ∙ ap₂ ◌+◌ (pi_family_apply f x q) (pi_family_apply g x q))
+
+    pub pi_family-smul {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄ {S : Type ℓ₃} ⦃cS : Coded S⦄ {R : Type ℓ₄}
+        ⦃cR : Coded R⦄ {M : (i : ι) → κ i → Type ℓ₅} ⦃cM : (i : ι) (a : κ i) → Coded (M i a)⦄
+        {N : ((i : ι) → κ i) → Type ℓ₆} ⦃cN : (a : (i : ι) → κ i) → Coded (N a)⦄ ⦃sR : Semiring R⦄
+        ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄
+        ⦃mN : (p : (i : ι) → κ i) → AddCommMonoid (N p)⦄
+        ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄
+        ⦃modRN : (p : (i : ι) → κ i) → Module R (N p)⦄ ⦃mS : Monoid S⦄
+        ⦃actSN : (p : (i : ι) → κ i) → DistribMulAction S (N p)⦄
+        ⦃scR : (p : (i : ι) → κ i) → SMulCommClass R S (N p)⦄ (s : S)
+        (f : (p : (i : ι) → κ i) → MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+        → pi_family {M = M} (s • f) ≡ s • pi_family f
+    unfolding DFunLike.coe
+    pi_family-smul {κ} {M} {N} s f = ext λ x. fun_ext λ q.
+        pi_family_apply (s • f) x q
+        ∙ smul_apply {α = (i : ι) → M i (q i)} (f q) s _
+        ∙ sym (
+            fun_ext⁻ (smul_apply {β = (p : (i : ι) → κ i) → N p} (pi_family {M = M} f) s x) q
+            ∙ ap (s •◌) (pi_family_apply f x q))
+
+    -- `pi_family` as a linear map.
+    unfoldable pub pi_familyₗ {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+        {M : (i : ι) → κ i → Type ℓ₄} ⦃cM : (i : ι) (a : κ i) → Coded (M i a)⦄
+        {N : ((i : ι) → κ i) → Type ℓ₅} ⦃cN : (a : (i : ι) → κ i) → Coded (N a)⦄
+        ⦃sR : CommSemiring R⦄ ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄
+        ⦃mN : (p : (i : ι) → κ i) → AddCommMonoid (N p)⦄
+        ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄
+        ⦃modRN : (p : (i : ι) → κ i) → Module R (N p)⦄
+        → ((p : (i : ι) → κ i) → MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+          →ₗ⟨ R ⟩ MultilinearMap R (λ (i : ι). (j : κ i) → M i j) ((t : (i : ι) → κ i) → N t)
+    pi_familyₗ {R} {M} ⦃modRN⦄ = record {
+      to_add_hom = record {
+        to_fun = pi_family;
+        map_add'' = recode (pi_family-add {M = M} ⦃modRN = modRN⦄);
+      };
+      map_smul'' = unfold DFunLike.coe in enc (pi_family-smul {S = R} {M = M} ⦃modRN = modRN⦄);
+    }
+
+    pub pi_familyₗ_apply {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {κ : ι → Type ℓ₂} ⦃cκ : (a : ι) → Coded (κ a)⦄ {R : Type ℓ₃} ⦃cR : Coded R⦄
+        {M : (i : ι) → κ i → Type ℓ₄} ⦃cM : (i : ι) (a : κ i) → Coded (M i a)⦄
+        {N : ((i : ι) → κ i) → Type ℓ₅} ⦃cN : (a : (i : ι) → κ i) → Coded (N a)⦄
+        ⦃sR : CommSemiring R⦄ ⦃mM : (i : ι) (k : κ i) → AddCommMonoid (M i k)⦄
+        ⦃mN : (p : (i : ι) → κ i) → AddCommMonoid (N p)⦄
+        ⦃modRM : (i : ι) (k : κ i) → Module R (M i k)⦄
+        ⦃modRN : (p : (i : ι) → κ i) → Module R (N p)⦄
+        (f : (p : (i : ι) → κ i) → MultilinearMap R (λ (i : ι). M i (p i)) (N p))
+        → ⟦ pi_familyₗ {M = M} ⦃modRN = modRN⦄ ⟧ f ≡ pi_family f
+    unfolding DFunLike.coe pi_familyₗ
+    pi_familyₗ_apply f = refl
 
 -- ── rulesets
-pub ruleset simps = (MultilinearMap.free_finsupp_equiv-single)
+pub ruleset simps = (MultilinearMap.pi_family_apply, MultilinearMap.pi_family-zero,
+    MultilinearMap.pi_family-add, MultilinearMap.pi_family-smul,
+    MultilinearMap.pi_family-single_left_apply, MultilinearMap.pi_family-single,
+    MultilinearMap.pi_familyₗ_apply, MultilinearMap.pi_family-comp_linear_map-lsingle)

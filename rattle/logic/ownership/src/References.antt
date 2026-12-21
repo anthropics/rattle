@@ -1,99 +1,123 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The models of scalars, pointers and references, and how a clause reads them.
+-- `Stored/Setting`, as one thread reads it.
 
-from Prim.Native.Nat use suc, ℕ
-from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use Concrete, scalar
-from RattleLanguage.Value use
-    BlockId, Pointer, Provenance, Value, bool, int, no_provenance, ptr, to_bits, to_block
-from RattleMemory.Memory use block_id
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use
-    Model, left_of, listed, nil, number, number_of, pair, right_of, unlisted
-from std.Bool use cond
-from std.List use List, map
-from std.Option use none, some
+mod Setting {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Algebra {𝓁} use Algebras
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources
+from RattleAssertions.Ghost {𝓁} use Registry, Table
+from RattleAssertions.Shares use Share
+from RattleDenotation.Program use Program
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Pointer
+from RattleMachine.History use View
+from RattleOwnership.Alive {𝓁} use Lifetimes
+from RattleOwnership.Formula {𝓁} use Formula, Interface, Subject
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, Subtype, a_mark, args, datum, fixed, nothing
+from RattleOwnership.Needs use Home, Mark
+from RattleOwnership.Observations {𝓁} use Notes
+from RattleOwnership.Shift {𝓁} use Alike, as_read, shift
+from RattleOwnership.Stored.Meaning {𝓁} use defined_in, definition_in
+from RattleOwnership.Stored.Setting {𝓁} use Phase, Site
+use RattleOwnership.Stored.Setting {𝓁} as stored
+from RattleOwnership.Values use IsValidTarget
+from RattleTriples.Memory {𝓁} use Machine
+from std.Bool use true, ◌&&◌, ◌||◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-abbrev pub reference : Concrete
-reference = scalar Ty.non_null
+abbrev pub OwnsAlike : Interface → (Name → Mark) → Name → Type (𝓁 + 1)
+OwnsAlike it mark T = (m : Model) (s : Subject) → Alike mark (definition_in it T m s)
 
--- A pointer's model is its address and its block, if it has one. It forgets a function or a table.
-abbrev pub block_model : Provenance → Model
-block_model (to_block id) = number (suc id)
-block_model _ = nil
+abbrev pub SharesAlike : Interface → (Name → Mark) → Name → Type (𝓁 + 1)
+SharesAlike it mark T =
+    (κ : Lifetime) (m : Model) (p : Pointer) → Alike mark ((defined_in it T).lent κ m p)
 
-abbrev pub pointer_model : Pointer → Model
-pointer_model p = pair (number p.address) (block_model p.provenance)
+-- A shared place stays a full borrow until someone looks into it. So here a `Sync` type is `Send` too.
+abbrev pub with_send : Mark → Mark
+with_send mark = record mark { is_send = mark.is_sync || mark.is_send }
 
-abbrev pub provenance_from : Model → Provenance
-provenance_from (number (suc id)) = to_block id
-provenance_from _ = no_provenance
+abbrev pub both_marks : Mark → Mark → Mark
+both_marks a b = record { is_send = a.is_send && b.is_send; is_sync = a.is_sync && b.is_sync }
 
-abbrev pub pointer_from : Model → Pointer
-pointer_from m = record {
-  address = number_of (left_of m);
-  provenance = provenance_from (right_of m);
-}
+pub record IsMarked (it : Interface) (mark : Name → Mark) : Type (𝓁 + 1) where
+  pub by_subtype : (U T : Name) → Subtype U T → mark U ≡ mark T
+  pub owned : (T : Name) → (mark T).is_send ≡ true → OwnsAlike it mark T
+  pub lent : (T : Name) → (mark T).is_sync ≡ true → SharesAlike it mark T
+  pub as_listed : (own : Mark) → mark (datum (a_mark own)) ≡ with_send own
+  pub of_args : (a b : Name) → mark (args a b) ≡ both_marks (mark a) (mark b)
+  pub of_fixed : (a : Name) → mark (fixed a) ≡ mark a
+  pub of_nothing : mark nothing ≡ record { is_send = true; is_sync = true }
+  pub sync_sends : (T : Name) → (mark T).is_sync ≡ true → (mark T).is_send ≡ true
 
-abbrev pub scalar_model : Value → Model
-scalar_model (bool b) = number (cond b 1 0)
-scalar_model (int _ (pos n)) = number n
-scalar_model (int ty n) = pair nil (number (to_bits ty n))
-scalar_model (Value.float _ bits) = number bits
-scalar_model (Value.maybe_nan _ (some bits)) = number bits
-scalar_model (Value.maybe_nan _ none) = pair nil nil
-scalar_model (ptr p) = pointer_model p
-scalar_model _ = nil
+pub record Setting ⦃R : Resources⦄ : Type (𝓁 + 2) where
+  pub interface : Interface
+  pub mark : Name → Mark
+  pub declarations : Declarations
+  pub valid_target : IsValidTarget declarations.target
+  -- The other bodies, which a crate knows only by their rows. See `the_program`.
+  pub code : Program
+  -- The rest is ghost state.
+  pub machine : Machine
+  pub lifetimes : Lifetimes
+  pub notes : Notes
+  pub cells : Table Model
+  pub algebras : Algebras
+  pub phases : Table Phase
+  pub loans : Registry (Lifetime × Formula × Site)
+  pub fractions : Registry (Lifetime × (Share → Formula) × View)
+  pub invariants : Registry (Formula × (View ⊎ (Lifetime × ℕ)))
+  pub predicates : Registry (Model → Type 𝓁)
+  pub laws : Registry ((A : Type 0) × (A → Formula) × (A → Formula))
+  pub marked : IsMarked interface mark
+  -- The thread that reads every formula.
+  pub home : Home
 
-abbrev pub HasBlock : Pointer → Type 0
-HasBlock p = (id : BlockId) × (block_id p ≡ some id)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  instance abbrev pub the_base : stored.Setting
+  the_base = record {
+    interface = S.interface;
+    mark = S.mark;
+    declarations = S.declarations;
+    valid_target = S.valid_target;
+    code = S.code;
+    machine = S.machine;
+    lifetimes = S.lifetimes;
+    notes = S.notes;
+    cells = S.cells;
+    algebras = S.algebras;
+    phases = S.phases;
+    loans = S.loans;
+    fractions = S.fractions;
+    invariants = S.invariants;
+    predicates = S.predicates;
+    laws = S.laws;
+  }
 
--- A `&mut`'s model is a ghost name and the value now.
-abbrev pub mut : ℕ → Model → Model
-mut γ x = pair (number γ) (pair x nil)
+  instance abbrev pub the_declarations : Declarations
+  the_declarations = S.declarations
 
-abbrev pub mut_name : Model → ℕ
-mut_name m = number_of (left_of m)
+  instance abbrev pub the_machine : Machine
+  the_machine = S.machine
 
-abbrev pub mut_now : Model → Model
-mut_now m = left_of (right_of m)
+  instance abbrev pub the_lifetimes : Lifetimes
+  the_lifetimes = S.lifetimes
 
-abbrev pub variant : ℕ → List Model → Model
-variant k fields = pair (number k) (listed fields)
+  instance abbrev pub the_notes : Notes
+  the_notes = S.notes
 
-abbrev pub variant_number : Model → ℕ
-variant_number m = number_of (left_of m)
+  abbrev pub here : Formula → Formula
+  here = shift S.mark S.home
 
-pub record RefValue (A : Type 0) : Type 0 where
-  pub now : A
+  abbrev pub kept : Formula → Formula
+  kept P = as_read P (here P)
 
--- What a `&mut` points to now, and what its lender gets back.
-pub record MutValue (A : Type 0) : Type 0 where
-  pub old : A
-  pub new : A
+  abbrev pub fractured_loan : Lifetime → (Share → Formula) → Assertion
+  fractured_loan x₀ x₁ = stored.fractured_loan x₀ λ x. kept (x₁ x)
 
-abbrev pub decode_mut : {A : Type 0} → (Ends → Model → A) → Ends → Model → MutValue A
-decode_mut decode π m = record { old = decode π (mut_now m); new = decode π (π (mut_name m)) }
-
-abbrev pub decode_list : {A : Type 0} → (Ends → Model → A) → Ends → Model → List A
-decode_list decode π m = map (decode π) (unlisted m)
-
--- `last`, cut or padded to the length of `now`.
-unfoldable pub as_long_as : (now last : Model) → Model
-as_long_as (pair _ rest) last = pair (left_of last) (as_long_as rest (right_of last))
-as_long_as (number _) _ = nil
-
--- A slice keeps its length, but nothing constrains a last value until its loan is over. So a clause
--- reads that at the current length, which changes nothing afterwards (`is_as_long`).
-abbrev pub decode_mut_slice : {A : Type 0} → (Ends → Model → A) → Ends → Model → MutValue (List A)
-decode_mut_slice decode π m = record {
-  old = decode_list decode π (mut_now m);
-  new = decode_list decode π (as_long_as (mut_now m) (π (mut_name m)));
-}
-
-abbrev pub numbers_of : Model → List ℕ
-numbers_of m = map number_of (unlisted m)
+  abbrev pub fractured : Lifetime → (Share → Formula) → Assertion
+  fractured x₀ x₁ = stored.fractured x₀ λ x. kept (x₁ x)

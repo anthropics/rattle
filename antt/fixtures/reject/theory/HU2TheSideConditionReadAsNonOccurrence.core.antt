@@ -1,17 +1,18 @@
--- expect: reject [BoundaryMismatch] claim
--- theory: HU2, 16.3
--- twin: accept/theory/HU2BothEndsAreTheLinesVariable.core.antt; broken: the face for the two ends is left out of P
+-- expect: reject [TypeMismatch] claim
+-- theory: HV1
+-- twin: accept/theory/HV1WithTwoTubesOfTwoBodies.core.antt; broken: the right side has another second tube
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-universe.md, 16.3 "A trap": Angiuli's App. B p. 164 prints the face for the
--- two ends with "(x # s, s′)". Read as "x does not occur" and taken as an unconditional equation,
--- at s = s' = x the face is left out of P, and the rule then states the claim below.
+-- docs/kernel/theory-universe.md, row HV1: every tube of a composition at V enters its value. t1 and t1' agree at
+-- y = r, so both compositions stand over one cap. Elsewhere they are two variables, so the two compositions, which
+-- differ on the second face alone, are not equal.
 
-claim {α} : (r r' : 𝕀) → (b : (x : 𝕀) → (z : 𝕀) → [z = x] → Type α) →
-  (m : hcom r r (Type α) [] (b r r *)) → Path (hcom r' r' (Type α) [] (b r' r' *))
-  (coe r r' (x. hcom x x (Type α) [] (b x x *)) m)
-  (box r' r' (b r' r' *) []
-    (hcom r' r' (b r' r' *) [r = r' ↦ v3. hcom r v3 (b r r *) [] (cap r r (b r r *) [] m)]
-      (hcom r r' (b r' r' *) []
-        (coe r r' (x2. b x2 x2 *) (hcom r r (b r r *) [] (cap r r (b r r *) [] m))))))
-claim = λ (r r' : 𝕀) b m. ⟨_⟩ coe r r' (x. hcom x x (Type α) [] (b x x *)) m
+claim : (A B : Type 0) (e : Equiv {0} A B) (x r s k : 𝕀) (t0 t1 : 𝕀 → V x A B e)
+  (t1' : (y : 𝕀) → Sub (V x A B e) [y = r ↦ t1 r])
+  (c : Sub (V x A B e) [k = 0 ∨ k = 1 ↦ [k = 0 ↦ t0 r | k = 1 ↦ t1 r]])
+  (P : V x A B e → Type 0)
+  → P (hcom r s (V x A B e) [k = 0 ↦ y. t0 y | k = 1 ↦ y. t1 y]
+        (out_s c))
+  → P (hcom r s (V x A B e) [k = 0 ↦ y. t0 y | k = 1 ↦ y. out_s (t1' y)]
+        (out_s c))
+claim = λ A B e (x r s k : 𝕀) t0 t1 t1' c P p. p

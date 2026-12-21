@@ -1,184 +1,123 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ContinuousWithinAt`.
+-- What the library has under `Convex`.
 
-pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Continuity.ContinuousWithinAt use
-    cfc, cfc-fun, cfc_nn_real, cfcₙ, cfcₙ-fun, cfcₙ_nn_real
-pub from mathlib.Analysis.Calculus.DSlope.ContinuousWithinAt use dslope_of_ne, of_dslope
-pub from mathlib.Analysis.InnerProductSpace.Continuous.ContinuousWithinAt use inner
-pub from mathlib.Analysis.Normed.Group.Continuity.ContinuousWithinAt use
-    enorm, nnnorm, nnnorm', norm, norm'
-pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousWithinAt use
-    clm-comp, clm_apply, continuous_linear_map_coprod
-pub from mathlib.Analysis.Oscillation.ContinuousWithinAt use oscillation_within-eq-zero
-pub from mathlib.Analysis.Real.Sqrt.ContinuousWithinAt use sqrt
-pub from mathlib.Analysis.SpecialFunctions.Arsinh.ContinuousWithinAt use arsinh
-pub from mathlib.Analysis.SpecialFunctions.Complex.Log.ContinuousWithinAt use clog
-pub from mathlib.Analysis.SpecialFunctions.Exp.ContinuousWithinAt use cexp, rexp
-pub from mathlib.Analysis.SpecialFunctions.Log.Base.ContinuousWithinAt use logb
-pub from mathlib.Analysis.SpecialFunctions.Log.Basic.ContinuousWithinAt use log
-pub from mathlib.Analysis.SpecialFunctions.Pow.Continuity.ContinuousWithinAt use
-    const-cpow, cpow, rpow, rpow-const
-pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse.ContinuousWithinAt use
-    arccos, arcsin
-pub from mathlib.Geometry.Euclidean.Inversion.Basic.ContinuousWithinAt use inversion
-pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContinuousWithinAt use iff_source, iff_sourceᵖ
-pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.ContinuousWithinAt use
-    ext_chart_at_symm_preimage-inter-range-EventuallyEqSet,
-    nhds_within-ext_chart_at_symm_preimage-inter-range
-pub from mathlib.Link.Analysis.ContinuousWithinAt use iff
-pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousCompMeasurePreserving.ContinuousWithinAt use
-    comp_measure_preserving_lp
-pub from mathlib.MeasureTheory.Integral.Bochner.Basic.ContinuousWithinAt use of_dominated
-pub from mathlib.MeasureTheory.Integral.Bochner.FundThmCalculus.ContinuousWithinAt use
-    integral-sub_linear_IsLittleO-ae
-pub from mathlib.MeasureTheory.Integral.SetToL1.DominatedConvergence.ContinuousWithinAt use
-    set_to_fun_of_dominated
-pub from mathlib.Topology.Algebra.Affine.ContinuousWithinAt use line_map
-pub from mathlib.Topology.Algebra.ConstMulAction.ContinuousWithinAt use
-    const-smul, const-smul_iff, const-smul_iffᵖ, const-smul_iff₀, const-vadd, const-vadd_iff,
-    const-vadd_iffᵖ, fun-const-smul, fun-const-vadd
-pub from mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt use
-    div', fun-div', fun-inv, fun-neg, fun-sub, inv, neg, sub
-pub from mathlib.Topology.Algebra.Group.Torsor.ContinuousWithinAt use sdiv, vsub
-pub from mathlib.Topology.Algebra.Group.ZPow.ContinuousWithinAt use fun-zpow, fun-zsmul, zpow, zsmul
-pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousWithinAt use
-    div, div-const, fun-inv₀, inv₀, zpow₀
-pub from mathlib.Topology.Algebra.Monoid.ContinuousWithinAt use fun-nsmul, fun-pow, nsmul, pow
-pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt use
-    add, add-const, const-add, const-mul, fun-add, fun-mul, mul, mul-const
-pub from mathlib.Topology.Algebra.MulAction.ContinuousWithinAt use fun-smul, fun-vadd, smul, vadd
-pub from mathlib.Topology.Algebra.Order.Group.ContinuousWithinAt use abs, mabs
-pub from mathlib.Topology.Algebra.Star.ContinuousWithinAt use star
-pub from mathlib.Topology.CompactOpen.ContinuousWithinAt use comp_cm
-pub from mathlib.Topology.ContinuousOn.ContinuousWithinAt use
-    Tendsto-nhds_within, Tendsto-nhds_within-image, comp, comp-inter, comp-inter_of_eq, comp_of_eq,
-    comp_of_mem-nhds_within-image, comp_of_mem-nhds_within-image_of_eq,
-    comp_of_preimage-mem-nhds_within, comp_of_preimage-mem-nhds_within_of_eq, compl_self, congr,
-    congr_Set, congr_mono, congr_of_EventuallyEq, congr_of_EventuallyEq-insert,
-    congr_of_EventuallyEq_of_mem, congr_of_insert, congr_of_mem, const, continuous_at, fin_cons,
-    fin_insert_nth, fin_snoc, fst, id, iff_ContinuousAt, iff_ContinuousAt-dom_restrict,
-    image-closure, insert, insert_self, inter, inter', matrix_vec_cons, mem-closure,
-    mem-closure-image, mono, mono_of_mem-nhds_within, of_not-AccPt, of_not_mem-closure, pi,
-    preimage-mem-nhds_within, preimage-mem-nhds_within', preimage-mem-nhds_within'', prod_iff,
-    prod_map, prod_mk, prod_of_discrete_left, prod_of_discrete_right, sdiff_iff, sdiff_self,
-    singleton, snd, tendsto, union, univ, univᵖ
-pub from mathlib.Topology.Defs.Filter use ContinuousWithinAt
-pub from mathlib.Topology.Defs.Filter.ContinuousWithinAt use fold, «unfold»
-pub from mathlib.Topology.Filter.ContinuousWithinAt use nhds
-pub from mathlib.Topology.Hom.ContinuousEval.ContinuousWithinAt use eval
-pub from mathlib.Topology.Hom.ContinuousEvalConst.ContinuousWithinAt use coe_fun, eval-const
-pub from mathlib.Topology.Instances.AddCircle.Defs.ContinuousWithinAt use
-    to_ico_div-Ici, to_ico_mod-Ici, to_ioc_div-Iic, to_ioc_mod-Iic
-pub from mathlib.Topology.Instances.ENat.ContinuousWithinAt use enat_sub
-pub from mathlib.Topology.Instances.EReal.Lemmas.ContinuousWithinAt use EReal-to_enn_real
-pub from mathlib.Topology.Order.Lattice.ContinuousWithinAt use
-    Finset-inf, Finset-inf', Finset-inf'_apply, Finset-inf_apply, Finset-sup, Finset-sup',
-    Finset-sup'_apply, Finset-sup_apply, inf, inf', sup, sup'
-pub from mathlib.Topology.Order.LeftRight.ContinuousWithinAt use
-    Iio_iff_Iic, Ioi_iff_Ici, iff_continuous_left'_right', iff_continuous_left_right,
-    inter-Iio_iff_Iic, inter-Ioi_iff_Ici
-pub from mathlib.Topology.Order.LeftRightLim.ContinuousWithinAt use
-    left_lim-Iic, left_lim-eq, right_lim-Ici, right_lim-eq
-pub from mathlib.Topology.Order.MonotoneContinuity.ContinuousWithinAt use
-    left_of_MonotoneOn_of_closure-image-mem-nhds_within, left_of_MonotoneOn_of_exists_between,
-    left_of_MonotoneOn_of_image-mem-nhds_within,
-    right_of_MonotoneOn_of_closure-image-mem-nhds_within, right_of_MonotoneOn_of_exists_between,
-    right_of_MonotoneOn_of_image-mem-nhds_within
-pub from mathlib.Topology.Order.OrderClosed.ContinuousWithinAt use
-    Icc_iff_Ici, Icc_iff_Iic, Ico_iff_Ici, Ico_iff_Iio, Ioc_iff_Iic, Ioc_iff_Ioi, Ioo_iff_Iio,
-    Ioo_iff_Ioi, closure-le
-pub from mathlib.Topology.Order.PartialSups.ContinuousWithinAt use partial_sups, partial_sups_apply
-pub from mathlib.Topology.Partial.ContinuousWithinAt use iff_PTendsto-res
-pub from mathlib.Topology.Piecewise.ContinuousWithinAt use update_same
-pub from mathlib.Topology.Semicontinuity.Basic.ContinuousWithinAt use
-    iff_lower_UpperSemicontinuousWithinAt, iff_lower_UpperSemicontinuousWithinAtᵖ,
-    lower_semicontinuous_within_at, upper_semicontinuous_within_at
-pub from mathlib.Topology.Semicontinuity.Hemicontinuity.ContinuousWithinAt use
-    lower_hemicontinuous_within_at, upper_hemicontinuous_within_at
-pub from mathlib.Topology.Separation.Basic.ContinuousWithinAt use
-    EqOn-const-closure, congr_Set', eq-const_of_mem-closure, insert', of_insert, sdiff-singleton,
-    update_of_ne
-pub from mathlib.Topology.UniformSpace.UniformApproximation.ContinuousWithinAt use
-    of_locally_uniform_approx_of_ContinuousWithinAt
-pub from mathlib.Topology.VectorBundle.ContinuousAlternatingMap.ContinuousWithinAt use
-    ContinuousAlternatingMap_bundle
-pub from mathlib.Topology.VectorBundle.Hom.ContinuousWithinAt use
-    clm_apply_of_in_coordinates, clm_bundle_apply, clm_bundle_apply₂, hom_bundle
-pub from mathlib.Topology.VectorBundle.Riemannian.ContinuousWithinAt use inner_bundle
+pub from mathlib.Algebra.Module.Defs.Convex use combo_eq-smul-sub-add, combo_self
+pub from mathlib.Analysis.Calculus.Darboux.Convex use
+    image-HasDerivWithinAt, image-deriv, image-deriv_within
+pub from mathlib.Analysis.Calculus.Deriv.MeanValue.Convex use
+    image-sub-le-mul-sub_of_deriv-le, image-sub-lt-mul-sub_of_deriv-lt,
+    mul-sub-le-image-sub_of_le-deriv, mul-sub-lt-image-sub_of_lt-deriv
+pub from mathlib.Analysis.Calculus.FDeriv.Symmetric.Convex use
+    IsLittleO-alternate_sum-square, second_derivative_within_at_symmetric,
+    second_derivative_within_at_symmetric_of_mem-interior, taylor_approx_two-segment
+pub from mathlib.Analysis.Calculus.MeanValue.Convex use
+    EqOn-of_fderiv_within-eq, IsLittleO-pow-succ, IsLittleO-pow-succ_real,
+    LipschitzOnWith-of_nnnorm-deriv-le, LipschitzOnWith-of_nnnorm-deriv_within-le,
+    LipschitzOnWith-of_nnnorm-fderiv-le, LipschitzOnWith-of_nnnorm-fderiv_within-le,
+    LipschitzOnWith-of_nnnorm-has_deriv_within-le, LipschitzOnWith-of_nnnorm-has_fderiv_within-le,
+    exists_nhds_within-LipschitzOnWith_of_HasFDerivWithinAt,
+    exists_nhds_within-LipschitzOnWith_of_HasFDerivWithinAt_of_nnnorm-lt,
+    is_const_of_fderiv_within-eq-zero, norm-image-sub-le_of_norm-deriv-le,
+    norm-image-sub-le_of_norm-deriv_within-le, norm-image-sub-le_of_norm-fderiv-le,
+    norm-image-sub-le_of_norm-fderiv-le', norm-image-sub-le_of_norm-fderiv_within-le,
+    norm-image-sub-le_of_norm-fderiv_within-le', norm-image-sub-le_of_norm-has_deriv_within-le,
+    norm-image-sub-le_of_norm-has_fderiv_within-le, norm-image-sub-le_of_norm-has_fderiv_within-le',
+    path_connected_space
+pub from mathlib.Analysis.Calculus.TangentCone.Real.Convex use span-tangent_cone_at
+pub from mathlib.Analysis.Complex.Convex.Convex use
+    half_space-im-ge, half_space-im-gt, half_space-im-le, half_space-im-lt, half_space-re-ge,
+    half_space-re-gt, half_space-re-le, half_space-re-lt
+pub from mathlib.Analysis.Convex.Basic use Convex
+pub from mathlib.Analysis.Convex.Basic.Convex use
+    IsLinear-image, IsLinear-preimage, List-sum, MapsTo-line_map, Multiset-sum, Set-combo_subset,
+    StarConvex-iff, add, add-half_self_eq_self, add-smul, add-smul-mem, add-smul-sub-mem,
+    affine-image, affine-preimage, affinity, empty, exists_mem-add-smul-eq, fold, half_space-ge,
+    half_space-gt, half_space-le, half_space-lt, hyperplane, i_inter, i_inter₂, icc, ici, ico,
+    iff_OrdConnected, iff_OrdConnectedᵖ, iff_Pairwise-pos, iff_add-mem, iff_div, iff_forall_pos,
+    iff_open_segment-subset, iff_pointwise_add-subset, iff_segment-subset, iic, iio, inter, ioc,
+    ioi, ioo, lift, line_map-mem, linear_image, linear_preimage, mem-smul_of_zero-mem, midpoint-mem,
+    neg, of_nonneg_surjective_algebra_map, open_segment, open_segment-subset, ord_connected, pi,
+    prod, s_inter, segment, segment-subset, semilinear_image, set_of_pred-const_imp, singleton,
+    smul, smul-mem_of_zero-mem, smul-preimage, star_convex, sub, subadditive_le, sum, translate,
+    translate_preimage_left, translate_preimage_right, u_icc, «unfold», univ, univᵖ, vadd, zero
+pub from mathlib.Analysis.Convex.Between.Convex use mem_of_Wbtw
+pub from mathlib.Analysis.Convex.Combination.Convex use
+    center_mass-mem, finsum-mem, iff_sum-mem, sum-mem
+pub from mathlib.Analysis.Convex.Contractible.Convex use contractible_space
+pub from mathlib.Analysis.Convex.DoublyStochasticMatrix.Convex use doubly_stochastic
+pub from mathlib.Analysis.Convex.Extreme.Convex use
+    mem-extreme_points_iff_Convex-sdiff, mem-extreme_points_iff_mem-sdiff-convex_hull-sdiff
+pub from mathlib.Analysis.Convex.Gauge.Convex use
+    LipschitzWith-gauge, UniformContinuous-gauge, lipschitz_gauge, set_of_pred-gauge-le
+pub from mathlib.Analysis.Convex.Hull.Convex use
+    Convex-remove_iff_not_mem-convex_hull_remove, convex_hull, convex_hull-eq,
+    convex_hull-subset_iff
+pub from mathlib.Analysis.Convex.Independent.Convex use ConvexIndependent-extreme_points
+pub from mathlib.Analysis.Convex.Integral.Convex use
+    Set-average-mem, Set-average-mem-closure, average-mem, average-mem-interior_of_Set, integral-mem
+pub from mathlib.Analysis.Convex.Intrinsic.Convex use
+    intrinsic_closure, open_segment-intrinsic_interior-intrinsic_closure-subset-intrinsic_interior
+pub from mathlib.Analysis.Convex.Join.Convex use convex_hull-union, convex_join
+pub from mathlib.Analysis.Convex.Measure.Convex use add_haar-frontier, null_measurable_set
+pub from mathlib.Analysis.Convex.PathConnected.Convex use
+    is_connected, is_path_connected, is_preconnected
+pub from mathlib.Analysis.Convex.Quasiconvex.Convex use
+    QuasiconcaveOn-of_Convex-ge, QuasiconcaveOn-restrict, QuasiconvexOn-of_Convex-le,
+    QuasiconvexOn-restrict
+pub from mathlib.Analysis.Convex.Radon.Convex use
+    helly_theorem, helly_theorem', helly_theorem_IsCompact, helly_theorem_IsCompact',
+    helly_theorem_Set, helly_theorem_Set', helly_theorem_Set-IsCompact,
+    helly_theorem_Set-IsCompact', radon_partition
+pub from mathlib.Analysis.Convex.Segment.Convex use
+    combo_le-max, mem-Icc, mem-Ico, mem-Ioc, mem-Ioo, min-le_combo
+pub from mathlib.Analysis.Convex.Strict.Convex use StrictConvex-of_IsOpen
+pub from mathlib.Analysis.Convex.Topology.Convex use
+    Ioo-subset_of_mem-closure, IsClosed-s_inter, Nontrivial-iff_Nonempty-interior,
+    add-smul-mem-interior, add-smul-mem-interior', add-smul-sub-mem-interior,
+    add-smul-sub-mem-interior', closed_convex_hull, closure,
+    closure-interior-eq-closure_of_Nonempty-interior,
+    closure-subset-image-homothety-interior_of_one-lt,
+    closure-subset-interior-image-homothety_of_one-lt, combo_closure-interior-mem-interior,
+    combo_closure-interior-subset-interior, combo_interior-closure-mem-interior,
+    combo_interior-closure-subset-interior, combo_interior_self_mem-interior,
+    combo_interior_self_subset-interior, combo_self_interior-mem-interior,
+    combo_self_interior-subset-interior, interior,
+    interior-closure-eq-interior_of_Nonempty-interior, nhds_within-inter-Iio-eq-nhds_lt,
+    nhds_within-inter-Ioi-eq-nhds_gt, nhds_within-sdiff-eq-nhds_gt, nhds_within-sdiff-eq-nhds_lt,
+    nhds_within-sdiff-eq-nhds_ne, open_segment-closure-interior-subset-interior,
+    open_segment-image-interior-closure-preimage-subset,
+    open_segment-interior-closure-subset-interior, open_segment-interior_self_subset-interior,
+    open_segment_self_interior-subset-interior, sdiff-singleton-Eventually-mem-nhds, strict_convex,
+    strict_convex', subset-interior-image-homothety_of_one-lt
+pub from mathlib.Analysis.LocallyConvex.AbsConvex.Convex use abs_convex_hull
+pub from mathlib.Analysis.LocallyConvex.WeakSpace.Convex use to_weak_space-closure
+pub from mathlib.Analysis.Normed.Affine.AddTorsorBases.Convex use
+    interior-Nonempty_iff_affine_span-eq-top
+pub from mathlib.Analysis.Normed.Affine.Convex.Convex use
+    exists_subset-interior-convex_hull-Finset_of_IsCompact
+pub from mathlib.Analysis.Normed.Module.Convex.Convex use
+    ball, closed_ball, closed_eball, cthickening, eball, thickening
+pub from mathlib.Analysis.RcLike.Lemmas.Convex use RcLike_iff_Convex_real
+pub from mathlib.Geometry.Manifold.IsManifold.Basic.Convex use Convex-IsRcLikeNormedField
+pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.Convex use combo_affine_apply
+pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondJensen.Convex use cond_exp-mem
+pub from mathlib.MeasureTheory.Integral.CurveIntegral.Poincare.Convex use
+    HasFDerivWithinAt-curve_integral-segment_of_HasFDerivWithinAt_symmetric,
+    curve_integral-segment-add-eq_of_HasFDerivWithinAt_symmetric, exists_forall_HasDerivWithinAt,
+    exists_forall_HasFDerivAt_of_fderiv_symmetric,
+    exists_forall_HasFDerivWithinAt_of_HasFDerivWithinAt_symmetric,
+    exists_forall_HasFDerivWithinAt_of_fderiv_within_symmetric
+pub from mathlib.MeasureTheory.Measure.Haar.OfBasis.Convex use parallelepiped
+pub from mathlib.Probability.Moments.IntegrableExpMul.Convex use integrable_exp_set
+pub from mathlib.Topology.Algebra.AsymptoticCone.Convex use
+    asymptotic_cone, smul-vadd-mem_of_IsClosed_of_mem-asymptotic_cone,
+    smul-vadd-mem_of_mem-nhds_of_mem-asymptotic_cone
+pub from mathlib.Topology.Algebra.Module.LocallyConvex.Convex use
+    Eventually-nhds_within-segment, locally_path_connected_space
+pub from mathlib.Topology.MetricSpace.Holder.Convex use
+    set_of_pred-HolderOnWith, set_of_pred-HolderWith
 
 -- ── rulesets
-pub ruleset fun_prop = (mathlib.Analysis.Normed.Group.Continuity.ContinuousWithinAt.enorm,
-    mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousWithinAt.clm-comp,
-    mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousWithinAt.clm_apply,
-    mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousWithinAt.continuous_linear_map_coprod,
-    mathlib.Topology.Algebra.Affine.ContinuousWithinAt.line_map,
-    mathlib.Topology.Algebra.ConstMulAction.ContinuousWithinAt.const-smul,
-    mathlib.Topology.Algebra.ConstMulAction.ContinuousWithinAt.const-vadd,
-    mathlib.Topology.Algebra.ConstMulAction.ContinuousWithinAt.fun-const-smul,
-    mathlib.Topology.Algebra.ConstMulAction.ContinuousWithinAt.fun-const-vadd,
-    mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt.div',
-    mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt.fun-div',
-    mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt.fun-inv,
-    mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt.fun-neg,
-    mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt.fun-sub,
-    mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt.inv,
-    mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt.neg,
-    mathlib.Topology.Algebra.Group.Defs.ContinuousWithinAt.sub,
-    mathlib.Topology.Algebra.Group.Torsor.ContinuousWithinAt.sdiv,
-    mathlib.Topology.Algebra.Group.Torsor.ContinuousWithinAt.vsub,
-    mathlib.Topology.Algebra.Group.ZPow.ContinuousWithinAt.fun-zpow,
-    mathlib.Topology.Algebra.Group.ZPow.ContinuousWithinAt.fun-zsmul,
-    mathlib.Topology.Algebra.Group.ZPow.ContinuousWithinAt.zpow,
-    mathlib.Topology.Algebra.Group.ZPow.ContinuousWithinAt.zsmul,
-    mathlib.Topology.Algebra.GroupWithZero.ContinuousWithinAt.fun-inv₀,
-    mathlib.Topology.Algebra.GroupWithZero.ContinuousWithinAt.inv₀,
-    mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt.add,
-    mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt.add-const,
-    mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt.const-add,
-    mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt.const-mul,
-    mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt.fun-add,
-    mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt.fun-mul,
-    mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt.mul,
-    mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt.mul-const,
-    mathlib.Topology.Algebra.Monoid.ContinuousWithinAt.fun-nsmul,
-    mathlib.Topology.Algebra.Monoid.ContinuousWithinAt.fun-pow,
-    mathlib.Topology.Algebra.Monoid.ContinuousWithinAt.nsmul,
-    mathlib.Topology.Algebra.Monoid.ContinuousWithinAt.pow,
-    mathlib.Topology.Algebra.MulAction.ContinuousWithinAt.fun-smul,
-    mathlib.Topology.Algebra.MulAction.ContinuousWithinAt.fun-vadd,
-    mathlib.Topology.Algebra.MulAction.ContinuousWithinAt.smul,
-    mathlib.Topology.Algebra.MulAction.ContinuousWithinAt.vadd,
-    mathlib.Topology.ContinuousOn.ContinuousWithinAt.const,
-    mathlib.Topology.Defs.Filter.ContinuousWithinAt,
-    mathlib.Topology.Instances.EReal.Lemmas.ContinuousWithinAt.EReal-to_enn_real,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.Finset-inf,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.Finset-inf',
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.Finset-inf'_apply,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.Finset-inf_apply,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.Finset-sup,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.Finset-sup',
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.Finset-sup'_apply,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.Finset-sup_apply,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.inf,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.inf',
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.sup,
-    mathlib.Topology.Order.Lattice.ContinuousWithinAt.sup')
-
-pub ruleset continuity =
-    (mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousWithinAt.clm_apply)
-
-pub ruleset simps = (mathlib.Topology.ContinuousOn.ContinuousWithinAt.compl_self,
-    mathlib.Topology.ContinuousOn.ContinuousWithinAt.insert_self,
-    mathlib.Topology.ContinuousOn.ContinuousWithinAt.sdiff_self,
-    mathlib.Topology.ContinuousOn.ContinuousWithinAt.singleton,
-    mathlib.Topology.Order.OrderClosed.ContinuousWithinAt.Icc_iff_Ici,
-    mathlib.Topology.Order.OrderClosed.ContinuousWithinAt.Icc_iff_Iic,
-    mathlib.Topology.Order.OrderClosed.ContinuousWithinAt.Ico_iff_Ici,
-    mathlib.Topology.Order.OrderClosed.ContinuousWithinAt.Ico_iff_Iio,
-    mathlib.Topology.Order.OrderClosed.ContinuousWithinAt.Ioc_iff_Iic,
-    mathlib.Topology.Order.OrderClosed.ContinuousWithinAt.Ioc_iff_Ioi,
-    mathlib.Topology.Order.OrderClosed.ContinuousWithinAt.Ioo_iff_Iio,
-    mathlib.Topology.Order.OrderClosed.ContinuousWithinAt.Ioo_iff_Ioi,
-    mathlib.Topology.Piecewise.ContinuousWithinAt.update_same)
+pub ruleset simps = (mathlib.Analysis.Convex.Basic.Convex.singleton)

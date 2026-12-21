@@ -2,27 +2,49 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Slots {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+mod Origins {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.borrowck.crate.given {𝓁} as goal
-from Rattle.borrowck.specs.Internal.Slots.Layout use AreLaid, IsCut
-from Rattle.borrowck.specs.Lemmas.OnMoves.Slots use AreCleared
+from Rattle.borrowck.specs.Ids.Rows use IsBelow
+from Rattle.borrowck.specs.Ids.Tables use Grows, KeepsOrigins
 use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length
-from std.Path use ◌≡◌
 
-abbrev pub moves-slots-impl-Layout-truncate : goal.moves-slots-impl-Layout-truncate-given {0}
-moves-slots-impl-Layout-truncate = record {
-  loop-slot = λ now.
-      loops.Ranged now.slot-initial (λ at. now.slot-initial ≤ now.slot-end → at ≤ now.slot-end)
-        now.slot
-        λ slot-at.
-          let all = now.self.old.by_place in
-          let before = now.fields_of-self-initial.by_place in
-          record {
-            places : length all ≡ length before;
-            laid : AreLaid all now.fields_of-self-initial.owners;
-            cleared : AreCleared all now.first slot-at;
-            cuts : (at : ℕ) → IsCut before at → IsCut all at;
-          };
+abbrev pub origins-impl-Tables-add_origins : goal.origins-impl-Tables-add_origins-given {0}
+origins-impl-Tables-add_origins = record {
+  loop-self = λ now.
+      loops.Ranged now.for-counter-initial
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ self-at. Grows now.self-initial.old now.self.old;
+}
+
+abbrev pub origins-impl-Tables-has_placeholder : goal.origins-impl-Tables-has_placeholder-given {0}
+origins-impl-Tables-has_placeholder = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+}
+
+abbrev pub origins-impl-Tables-hold_everywhere : goal.origins-impl-Tables-hold_everywhere-given {0}
+origins-impl-Tables-hold_everywhere = record {
+  loop-index = λ now. Grows now.self-initial.old now.self.old;
+}
+
+abbrev pub origins-impl-Tables-reaches_static : goal.origins-impl-Tables-reaches_static-given {0}
+origins-impl-Tables-reaches_static = record { loop-index = λ now. Unit }
+
+abbrev pub origins-impl-Tables-restart_count : goal.origins-impl-Tables-restart_count-given {0}
+origins-impl-Tables-restart_count = record {
+  loop-index = λ now. KeepsOrigins now.self-initial.old now.self.old;
+}
+
+abbrev pub origins-impl-Tables-search_backward : goal.origins-impl-Tables-search_backward-given {0}
+origins-impl-Tables-search_backward = record {
+  loop-next =
+      λ now. KeepsOrigins now.self-initial.old now.self.old × IsBelow now.next now.self.old.flows;
+}
+
+abbrev pub origins-impl-Tables-search_forward : goal.origins-impl-Tables-search_forward-given {0}
+origins-impl-Tables-search_forward = record {
+  loop-next =
+      λ now. KeepsOrigins now.self-initial.old now.self.old × IsBelow now.next now.self.old.flows;
 }

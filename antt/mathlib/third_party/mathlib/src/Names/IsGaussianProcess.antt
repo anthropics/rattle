@@ -1,19 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsGaussianProcess`.
+-- What the library has under `IsGδ`.
 
-pub from mathlib.Probability.BrownianMotion.Basic.IsGaussianProcess use
-    IsPreBrownianReal-of_covariance
-pub from mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Basic.IsGaussianProcess use
-    HasGaussianLaw-add, HasGaussianLaw-eval, HasGaussianLaw-fun-add, HasGaussianLaw-fun-sub,
-    HasGaussianLaw-fun-sum, HasGaussianLaw-increments, HasGaussianLaw-prod_mk, HasGaussianLaw-sub,
-    HasGaussianLaw-sum, aemeasurable, comp_left, comp_right, congr, is_probability_measure,
-    of_IsGaussianProcess, restrict, shift, smul
-pub from mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Def use IsGaussianProcess
-pub from mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Def.IsGaussianProcess use
-    encodes, has_gaussian_law, mere, mk
-pub from mathlib.Probability.Distributions.Gaussian.IsGaussianProcess.Independence.IsGaussianProcess use
-    IIndepFun-of_covariance-StrongDual, IIndepFun-of_covariance-eq-zero,
-    IIndepFun-of_covariance-inner, IndepFun-of_covariance-StrongDual,
-    IndepFun-of_covariance-eq-zero, IndepFun-of_covariance-inner
+pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsGδ use measurable_set
+pub from mathlib.NumberTheory.Transcendental.Liouville.Residual.IsGδ use set_of_pred-Liouville
+pub from mathlib.Topology.Baire.Lemmas.IsGδ use
+    BaireSpace-of_Dense, Dense-bi_union-interior_of_IsClosed, Dense-i_union-interior_of_IsClosed,
+    Dense-s_union-interior_of_IsClosed
+pub from mathlib.Topology.Baire.LocallyCompactRegular.IsGδ use
+    BaireSpace-of_T2Space-LocallyCompactSpace
+pub from mathlib.Topology.GDelta.Basic use IsGδ
+pub from mathlib.Topology.GDelta.Basic.IsGδ use
+    bi_inter, bi_inter_of_IsOpen, bi_union, empty, eq-i_inter_nat, fold, i_inter, i_inter_of_IsOpen,
+    i_union, iff_eq-i_inter_nat, inter, preimage, s_inter, s_union, «unfold», union, univ
+pub from mathlib.Topology.GDelta.MetrizableSpace.IsGδ use set_of_pred-ContinuousAt
+pub from mathlib.Topology.Instances.Irrational.IsGδ use set_of_pred-Irrational
+pub from mathlib.Topology.Separation.GDelta.IsGδ use compl-singleton, singleton
+
+-- ── rulesets
+pub ruleset simps =
+    (mathlib.Topology.GDelta.Basic.IsGδ.empty, mathlib.Topology.GDelta.Basic.IsGδ.univ)

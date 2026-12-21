@@ -1,22 +1,32 @@
-# 0. A `where` block shares its function's task
+# 1. Chains of `let`s
 
 *[The index](../slow-checks.md) has the looks and the words.*
 
-**Symptom.**
-A declaration with long `where` helpers is near the step limit, and no look says which helper is costly.
+But for the shape below there is mostly nothing to cure: what AnTT fills in shares its repeated parts.
+Only `let`s that each bind an `elim` cost the square of their number (K 775 at 20, 33,305 at 160).
+Sixteen `let`s that bind functions, each using the one before twice, take E 665, K 79 with the implicit arguments left out, and E 645, K 72 with them written (`E1Fun`; `E1Slow`, `E1Written` and `E1Clause` bind plain values).
+But where a comparison or an `unfold … in` has to compute such a chain on variables, it doubles, and 24 links meet the step limit: make the functions definitions, which stay shut.
+Blanks, indices and types that are carried across thousands of `let`s cost the square of their number: write the arguments, or cut the proof into lemmas.
+So does a chain of `∙` over a lemma with levels left out, if one has a bound: write the levels.
+A chain of some hundred `let`s with a tactic's call in each can cost the cube of its length, since each call is handed what stands before it (a known fault): name the hypothesis that the call needs, under `only` where the tactic takes it, or cut the proof into lemmas.
+If a chain does double, report it.
+In a dear declaration a note `large solution` names what took long to write out: write those arguments.
+`antt print` binds the repeated calls of a very long term by `let`s of its own.
 
-**Why.**
-The declaration and all its helpers are elaborated in one task, under one step limit, and the report has one figure for them all.
-To lift them saves nothing by itself: 8 and 32 helpers of eight uses of `trans` take E 1,403 and 5,165 under `where`, and E 1,536 and 5,976 at the top level; K is 70 and 238 against 167 and 623 (`E0Where`, `E0Section`).
+**One shape blows up: a function that grows from step to step (a known fault).**
+A rule's result type holds a λ or a record literal over its implicit arguments, and a chain of steps leaves them out:
 
-**Test and cure, in one act.**
-Lift the helpers, word for word, into a section over the variables that they use, and take look 1 again.
-It then shows which helper is costly: ask the questions of that one.
+```
+seq : {φ Φ : Tf} → Stmt φ → Stmt Φ → Stmt (λ Ψ. φ (Φ Ψ))   -- slow: antt writes each step's function out whole
 
-**Price.**
-K rises with each variable of the section that a helper does not use: 327 at 64 such variables.
-`antt report --no-cache` names those variables, under `block_parameters.unused`.
-A lifted helper is abstract, where a `where` helper unfolds with its function.
-With `g n = h n`, a `refl` that computes `g zero` is refused under `unfolding g`.
-It is admitted under `unfolding g h`, or with `unfolding h` under the signature of `g` (`E0Shut`).
-A helper that is a lemma, used for its statement, needs neither.
+abbrev cmp : Tf → Tf → Tf   -- (a) name the composite in the rule's type, once for the library
+cmp φ Φ = λ Ψ. φ (Φ Ψ)
+seq : {φ Φ : Tf} → Stmt φ → Stmt Φ → Stmt (cmp φ Φ)
+```
+
+The cost is the square of the number of steps, but it doubles with each step whose rule names a found function or a continuation twice, as `λ x. f (f x)` or a branch does: 25 such statements of a `do` block pass 3 GB.
+By (a) it is linear (0.1 s at 1,600 steps), or the square if a `let` binds each step; in a monad, name the composite of its bind, `abbrev bindw v u = λ k s. v (λ a t. u a k t) s`: 500 binds then take under a second.
+At a limit a note names the rules of this shape that are called most and, for a short rule of the same file, the `abbrev` to write.
+(b) Or state a lemma for each branch, or for each ten steps, with its function written or named by an `abbrev`.
+No help: `let v : Tf = _` in the type's place, or a stated goal alone.
+Proofs that go backward, with the function solved from the goal, are not hit.

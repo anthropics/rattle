@@ -1,106 +1,76 @@
--- Copyright (c) 2024 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2025 Monica Omar. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Monica Omar
 -- Modified by Anthropic, 2026-12-13
 --
--- # Star ordered ring structure on `ℤ`
---
--- This file shows that `ℤ` is a `StarOrderedRing`.
+-- # Pi-types of star-ordered rings
 
-from mathlib.Algebra.Arithmetic.Int use has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Even use Even
-from mathlib.Algebra.Group.Int.Defs use
-    Int-add_comm_group, Int-add_group, Int-add_monoid, Int-monoid
-from mathlib.Algebra.Group.Monoid use AddZero-to_add, NSMul-to_smul, mul-one, one-pow, sq
-from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoid-add_submonoid_class, AddSubmonoid-coded, AddSubmonoid-partial_order,
-    AddSubmonoid-set_like, nsmul-mem
-from mathlib.Algebra.Order.Group.Abs use abs-eq_self
-from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    Int-add_left_mono, is_left_cancel_add_of_add_left_reflect_le
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddGroup-add_left_reflect_le_of_add_left_mono, AddLeftMono-to_add_left_reflect_lt,
-    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use
-    AddGroup-exists_add_of_le, le_iff_exists_nonneg_add
-from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing-to_is_ordered_ring
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-use mathlib.Algebra.Order.Ring.Int.Nat
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_zero_class
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoid-set_like
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, mul-zero
+from mathlib.Algebra.Notation.Defs use star
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_mul, Pi-has_star
 from mathlib.Algebra.Order.Star.Basic use StarOrderedRing
 use mathlib.Algebra.Order.Star.Basic.StarOrderedRing
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring, Int-ring, Int-semiring
-from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
-from mathlib.Algebra.Star.Basic use Int-star_ring
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-from mathlib.Instances.Parts.Algebra use lattices, rings
+from mathlib.Algebra.Ring.Defs use
+    Distrib-to_mul, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
+    NonUnitalSemiring, NonUnitalSemiring-to_non_unital_non_assoc_semiring
+from mathlib.Algebra.Ring.Pi use Pi-non_unital_semiring
+from mathlib.Algebra.Star.Basic use
+    InvolutiveStar-to_star, StarAddMonoid-to_involutive_star, StarRing, StarRing-to_star_add_monoid
+from mathlib.Algebra.Star.Pi use Pi-star_ring
+use mathlib.Core.Classical.Exists
 from mathlib.Prelude.Base use
-    El-encodes, dec, decode, eq_comm, fun_ext, sym, ℕ, ℤ, ℤ_coded, ∥∥₁_congr, ◌*◌, ◌^ₙ◌, ◌^◌, ◌•◌,
-    ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use Int-lattice, SemilatticeInf-to_partial_order, le_antisymm
-use std.Logic.Iff
+    Coded, El-mere, ap, enc, fun_ext, fun_ext⁻, in_and, in_eq, in_ex, obtain, out_eq, Π_coded,
+    ∃_encodes, ∥∥₁_map, ≡_encodes, 𝟘, ◌*◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌⬝₀, ◌⬝₁
+from mathlib.Prelude.Basic use
+    Finite, PartialOrder, PartialOrder-to_preorder, Pi-partial_order, Preorder-to_le,
+    SetLike-has_membership
 mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use
-      closure, closure-le, subset-closure
-  pub from mathlib.Algebra.Order.Monoid.Submonoid.AddSubmonoid use mem_nonneg
-  unfoldable pub from mathlib.Algebra.Order.Monoid.Submonoid.AddSubmonoid use nonneg
-mod Even where
-  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow_nonneg
-  pub from mathlib.Algebra.Ring.Parity.Even use two
-pub mod Int where
-  pub from mathlib.Base.Int.Int use nat_abs
-
+  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use closure
+  pub from mathlib.Algebra.Group.Submonoid.Finite.AddSubmonoid use closure-pi
+  pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use mem-pi, pi
+pub mod Pi where
+  pub from mathlib.Order.Defs.Prop.Pi use le_def
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use range-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self, range
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Operations.Set use mem-pi, mem-range, mem-univ, range
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+pub mod Pi where
+  instance pub star_ordered_ring {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {A : ι → Type κ} ⦃cA : (a : ι) → Coded (A a)⦄
+      ⦃oA : (i : ι) → PartialOrder (A i)⦄ ⦃sA : (i : ι) → NonUnitalSemiring (A i)⦄
+      ⦃rA : (i : ι) → StarRing (A i)⦄ ⦃sorA : (i : ι) → StarOrderedRing (A i)⦄
+      → StarOrderedRing ((i : ι) → A i)
+  star_ordered_ring {ι} {A} ⦃sorA⦄ = StarOrderedRing.intro λ xa xy.
+      (λ h. ∣ (λ i. Exists.choose (((sorA i).le_iff' (xa i) (xy i)).0 (le_def.0 h i)),
+          ((M _).1 λ i. Exists.choose_spec (((sorA i).le_iff' (xa i) (xy i)).0 (le_def.0 h i)) ⬝₀,
+          fun_ext λ i.
+            out_eq (Exists.choose_spec (((sorA i).le_iff' (xa i) (xy i)).0 (le_def.0 h i)) ⬝₁))) ∣₁,
+        λ h. le_def.1 λ i.
+          ((sorA i).le_iff' (xa i) (xy i)).1
+            (obtain h λ p hp. in_ex (p i) (in_and ((M p).0 hp.0 i) (in_eq (fun_ext⁻ hp.1 i)))))
+    where
+      T :
+          AddSubmonoid.closure (Set.range λ (s : (i : ι) → A i). star s * s)
+          ≡ AddSubmonoid.pi Set.univ λ i. AddSubmonoid.closure (Set.range λ (s : A i). star s * s)
+      T =
+          ap AddSubmonoid.closure (
+            Set.ext λ x.
+              (λ h. Set.mem-pi.1 λ i _.
+                  Set.mem-range.1 (∥∥₁_map (Set.mem-range.0 h) λ (y, hy). (y i, fun_ext⁻ hy i)),
+                λ h. Set.mem-range.1 (
+                  ∣ (λ i. Exists.choose (enc (Set.mem-range.0 (Set.mem-pi.0 h i (Set.mem-univ i)))),
+                    fun_ext λ i. out_eq (Exists.choose_spec (enc (Set.mem-range.0
+                        (Set.mem-pi.0 h i (Set.mem-univ i)))))) ∣₁)))
+          ∙ AddSubmonoid.closure-pi λ i. Set.mem-range.1 (∣ (𝟘, mul-zero _) ∣₁)
 
-pub mod Int where
-  pub AddSubmonoid-closure-range-pow : {n : ℕ} (hn : Even n)
-      → AddSubmonoid.closure (Set.range λ (x : ℤ). x ^ n) ≡ AddSubmonoid.nonneg ℤ
-  unfolding AddSubmonoid.nonneg SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  AddSubmonoid-closure-range-pow {n} hn =
-      le_antisymm
-        ((AddSubmonoid.closure-le {M = ℤ} {S = AddSubmonoid.nonneg ℤ}).1
-          ((Set.range-subset_iff {α = ℤ}).1 (Even.pow_nonneg {R = ℤ} hn)))
-        (dec (
-          in_all₂ λ x hx.
-            let e : x ≡ nat_abs x • # 1 ^ n =
-              simp (one-pow {M = ℤ} _, Nat.cast-nat_abs {α = ℤ} _, mul-one {M = ℤ} _,
-                  eq_comm {a = x}, abs-eq_self {G = ℤ} {a = _})
-                (dec hx) in
-            rw e (
-              nsmul-mem {M = ℤ} {S = AddSubmonoid.closure (Set.range λ (x : ℤ). x ^ n)}
-                (dec (Set.Subset.unfold AddSubmonoid.subset-closure _ (Set.mem-range_self (# 1))))
-                (nat_abs x))))
+      M : (p : (i : ι) → A i)
+          → p ∈ AddSubmonoid.closure (Set.range λ (s : (i : ι) → A i). star s * s)
+            ↔ ((i : ι) → p i ∈ AddSubmonoid.closure (Set.range λ (s : A i). star s * s))
+      M p = (λ h i. (AddSubmonoid.mem-pi Set.univ).0 (rw T at h) i (Set.mem-univ i),
+          λ h. rw T ((AddSubmonoid.mem-pi Set.univ).1 λ i _. h i))
 
-  pub AddSubmonoid-closure-range-mul_self :
-      AddSubmonoid.closure (Set.range λ (x : ℤ). x * x) ≡ AddSubmonoid.nonneg ℤ
-  AddSubmonoid-closure-range-mul_self =
-      let e : (λ (x : ℤ). x * x) ≡ (λ (x : ℤ). x ^ₙ 2) = fun_ext λ x. sym (sq x) in
-      rw e (AddSubmonoid-closure-range-pow Even.two)
-
-  instance pub star_ordered_ring : StarOrderedRing ℤ
-  star_ordered_ring = StarOrderedRing.mk λ a b.
-      simp
-        (le_iff_exists_nonneg_add
-            ⦃alrlα = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt ℤ
-              ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
-                ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
-            {b = b},
-          eq_comm, AddSubmonoid-closure-range-mul_self, AddSubmonoid.mem_nonneg, decode, ∥∥₁_congr)
-        Iff.rfl
-
-pub from Int use star_ordered_ring as Int-star_ordered_ring
-
--- ── rulesets
-pub ruleset simps = (Int.AddSubmonoid-closure-range-pow, Int.AddSubmonoid-closure-range-mul_self)
+pub from Pi use star_ordered_ring as Pi-star_ordered_ring

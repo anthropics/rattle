@@ -1,15 +1,6 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! An unconfined crate has a static with each file's path. In proofs, its name must differ from
-//! that of `file::path`.
+load("//bazel:rules.bzl", "rattle_library")
 
-pub mod file {
-    pub fn path() -> u8 {
-        1
-    }
-}
-
-pub fn next() -> u8 {
-    file::path() + 1
-}
+rattle_library(name = "names")

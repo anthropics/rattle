@@ -3,12 +3,11 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Extension of a functor from `Set.Iic j` to `Set.Iic (Order.succ j)`
+-- # The functor from `Set.Iic j` deduced from a cocone
 --
--- Given a linearly ordered type `J` with `SuccOrder J`, `j : J` that is not maximal,
--- we define the extension of a functor `F : Set.Iic j ⥤ 𝒞` as a
--- functor `Set.Iic (Order.succ j) ⥤ 𝒞` when an object `X : C` and a morphism
--- `τ : F.obj (j, _) ⟶ X` is given.
+-- Given a functor `F : Set.Iio j ⥤ 𝒞` and `c : Cocone F`, we define
+-- an extension of `F` as a functor `Set.Iic j ⥤ 𝒞` for which
+-- the top element is mapped to `c.pt`.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
@@ -17,523 +16,417 @@ from mathlib.CategoryTheory.Category.Preorder use
 use mathlib.CategoryTheory.Comma.Arrow.Arrow
 from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl, eq_to_iso
 use mathlib.CategoryTheory.Functor.Basic.Functor
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 use mathlib.CategoryTheory.NatIso.NatIso
 use mathlib.Core.Data.Order.Lemmas.Std
 from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.Max use IsMax
-from mathlib.Order.SuccPred.Basic use SuccOrder
-use mathlib.Order.SuccPred.Basic.Order
+use mathlib.Order.Interval.Set.Defs.Set
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, in_eq, in_refl, law, out_not, refl, subst, sym, ⇑, ⇓, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    Coded, El, ap, ap₂, by_em, in_eq, in_refl, law, logic, or_elim, out_not, refl, subst, sym, ⇑, ⇓,
+    ¬ᵖ◌, ↥◌, ◌<ᵖ◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    LinearOrder, LinearOrder-to_decidable_le, LinearOrder-to_partial_order,
+    LinearOrder, LinearOrder-to_decidable_lt, LinearOrder-to_partial_order,
     SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-has_membership, Subtype-preorder, dite,
-    dite-eq_left, dite-eq_right, le_antisymm, le_refl, le_trans, not-le
+    dite-eq_left, dite-eq_right, le_antisymm, le_of_lt, le_refl, le_trans, lt-or-eq_of_le,
+    lt_irrefl, lt_of_le_of_lt, lt_self_iff_false, not-lt, ⟮◌，◌⟯
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, 𝟙ᶜ, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, Cocone, Cocone-coded, Functor-coded,
+    IsColimit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ,
+    ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 pub mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id, inv-hom-id_assoc
-mod Set where
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic
-  unfoldable pub from mathlib.Order.Interval.Set.InitialSeg.Set use initial_seg_iic_iic_of_le
+  pub from mathlib.CategoryTheory.Iso.Iso use hom-inv-id, inv-hom-id, inv-hom-id_assoc, symm
 
 pub mod SmallObject where
-  pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject use restriction_le
+  pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject use
+      cocone_of_le, restriction_lt
 
   pub mod SuccStruct where
     unfoldable pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject.SuccStruct use
-        arrow_map, arrow_succ
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use mk, property
+        arrow_map
 
 pub mod SmallObject where
   pub mod SuccStruct where
-    -- `SmallObject.SuccStruct.extend_to_succ`, on objects: it coincides with `F.obj` for `i ≤ j`,
-    -- and it sends `Order.succ j` to the given object `X`.
-    unfoldable pub extend_to_succ-obj {ℓ κ μ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
-        ⦃oJ' : SuccOrder J⦄ {j : J} (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) (X : C)
-        (i : ↥ (Set.Iic (Order.succ j)))
+    -- Auxiliary definition for `SmallObject.SuccStruct.of_cocone`.
+    unfoldable pub of_cocone-obj {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} (c : Cocone F) (i : J)
         → C
-    unfolding Set Set.Iic ◌∈ᵖ◌
-    extend_to_succ-obj {j} F X i = dite (i.0 ≤ᵖ j) (λ hij. F.obj (i.0, hij)) λ _. X
+    unfolding Set Set.Iio ◌∈ᵖ◌
+    of_cocone-obj {j} {F} c i = dite (i <ᵖ j) (λ hi. F.obj (i, hi)) λ _. c.pt
 
-    pub extend_to_succ-obj-eq {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) (X : C)
-        (i : ↥ (Set.Iic j))
-        → extend_to_succ-obj F X (i.0, unfold Set Set.Iic ◌∈ᵖ◌ in le_trans i.1 (Order.le-succ j))
-          ≡ F.obj i
-    unfolding Set.Iic Set.Unwrapᵖ extend_to_succ-obj ◌∈ᵖ◌ ◌≤ᵖ◌
-    extend_to_succ-obj-eq ⦃oJ⦄ {j} F X i =
-        dite-eq_left {h = oJ.to_decidable_le i.0 j} (Subtype.property i)
-
-    pub extend_to_succ-obj_iso-mem-Iic-succ {ℓ κ μ} :
-        {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J}
-        (i : ↥ (Set.Iic j))
-        → i.0 ∈ Set.Iic (Order.succ j)
-    unfolding Set Set.Iic ◌∈ᵖ◌
-    extend_to_succ-obj_iso-mem-Iic-succ {j} i = le_trans i.1 (Order.le-succ j)
-
-    -- The isomorphism `extend_to_succ-obj F X (i, _) ≅ F.obj i` when
-    -- `i : Set.Iic j`.
-    unfoldable pub extend_to_succ-obj_iso {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) (X : C)
-        (i : ↥ (Set.Iic j))
-        → extend_to_succ-obj F X (i.0, extend_to_succ-obj_iso-mem-Iic-succ {ℓ, κ, μ} i)
-          ≅⟨ 𝒞 ⟩ F.obj i
-    unfolding Set Set.Iic ◌∈ᵖ◌
-    extend_to_succ-obj_iso ⦃𝒞⦄ F X i = eq_to_iso 𝒞 (in_eq (extend_to_succ-obj-eq F X i))
-
-    pub extend_to_succ-obj-succ-eq-mem-Iic-succ {ℓ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J}
-        → Order.succ j ∈ Set.Iic (Order.succ j)
-    extend_to_succ-obj-succ-eq-mem-Iic-succ {j} = simp Set.mem-Iic (Std.le_refl (Order.succ j))
-
-    pub extend_to_succ-obj-succ-eq {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) (X : C)
-        → extend_to_succ-obj F X
-            (Order.succ j, unfold law in simp Set.mem-Iic (Std.le_refl (Order.succ j)))
-          ≡ X
-    unfolding Set.Iic extend_to_succ-obj ◌∈ᵖ◌
-    extend_to_succ-obj-succ-eq {j} hj F X =
-        dite-eq_right (simp Order.succ-le_iff_IsMaxᵖ hj) {t = λ hij. F.obj (Order.succ j, hij)}
-          {e = λ _. X}
-
-    -- The isomorphism `extend_to_succ-obj F X (Order.succ j, _) ≅ X`.
-    unfoldable pub extend_to_succ-obj_succ_iso {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) (X : C)
-        → extend_to_succ-obj F X (Order.succ j, extend_to_succ-obj-succ-eq-mem-Iic-succ) ≅⟨ 𝒞 ⟩ X
-    extend_to_succ-obj_succ_iso ⦃𝒞⦄ hj F X = eq_to_iso 𝒞 (in_eq (extend_to_succ-obj-succ-eq hj F X))
-
-    pub extend_to_succ-map-mem-Iic_self {ℓ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ {j : J} → j ∈ Set.Iic j
-    extend_to_succ-map-mem-Iic_self {j} = simp Set.mem-Iic (Std.le_refl j)
-
-    mod _ {ℓ κ μ} {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} where
-      pub extend_to_succ-map-mem-Iic_of_le :
-          (i₁ i₂ : J) (hi : i₁ ≤ i₂) (hi₂ : i₂ ≤ Order.succ j) → i₁ ∈ Set.Iic (Order.succ j)
-      unfolding Set Set.Iic ◌∈ᵖ◌
-      extend_to_succ-map-mem-Iic_of_le i₁ i₂ hi hi₂ = le_trans hi hi₂
-
-      pub extend_to_succ-map-mem-Iic :
-          (i₂ : J) (hi₂ : i₂ ≤ Order.succ j) → i₂ ∈ Set.Iic (Order.succ j)
-      unfolding Set Set.Iic ◌∈ᵖ◌
-      extend_to_succ-map-mem-Iic i₂ hi₂ = hi₂
-
-    -- `SmallObject.SuccStruct.extend_to_succ`, on morphisms.
-    unfoldable pub extend_to_succ-map {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) {X : C}
-        (τ : F.obj (j, extend_to_succ-map-mem-Iic_self) ⟶⟨ 𝒞 ⟩ X) (i₁ i₂ : J) (hi : i₁ ≤ i₂)
-        (hi₂ : i₂ ≤ Order.succ j)
-        → extend_to_succ-obj F X (i₁, extend_to_succ-map-mem-Iic_of_le {ℓ, κ, μ} i₁ i₂ hi hi₂)
-          ⟶⟨ 𝒞 ⟩ extend_to_succ-obj F X (i₂, extend_to_succ-map-mem-Iic {ℓ, κ, μ} i₂ hi₂)
-    unfolding Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌
-    extend_to_succ-map ⦃𝒞⦄ {J} {j} hj F {X} τ i₁ i₂ hi hi₂ =
-        dite (i₂ ≤ᵖ j) ⦃h = LinearOrder-to_decidable_le {α = J} i₂ j⦄
-          (λ h₁.
-            (extend_to_succ-obj_iso {j = j} F X (i₁, le_trans {a = i₁} hi h₁)).hom
-            ≫ F $₁ hom_of_le {x = (i₁, le_trans {a = i₁} hi h₁)} {y = (i₂, h₁)} hi
-            ≫ (extend_to_succ-obj_iso {j = j} F X (i₂, h₁)).inv)
-          λ h₁.
-            dite (i₁ ≤ᵖ j) ⦃h = LinearOrder-to_decidable_le {α = J} i₁ j⦄
-              (λ h₂.
-                (extend_to_succ-obj_iso {j = j} F X (i₁, h₂)).hom
-                ≫ F
-                  $₁ hom_of_le {x = (i₁, h₂)} {y = (j, extend_to_succ-map-mem-Iic_self {j = j})} h₂
-                ≫ τ
-                ≫ (extend_to_succ-obj_succ_iso hj F X).inv
-                ≫ eq_to_hom (𝒞 ˢᵗ)
-                    (in_eq (ap (extend_to_succ-obj F X) (Subtype.ext (e₁ (out_not h₁))))))
-              λ h₂. eq_to_hom (𝒞 ˢᵗ) (
-                in_eq (
-                  ap (extend_to_succ-obj F X) (
-                    Subtype.ext (
-                      le_antisymm {a = i₁} {b = Order.succ j} (le_trans {a = i₁} hi hi₂) (
-                        Order.succ-le_of_lt {a = j} {b = i₁}
-                          ((not-le {a = i₁} {b = j}).0 (out_not h₂)))
-                      ∙ e₁ (out_not h₁)))))
-      where
-        e₁ : ¬ i₂ ≤ j → Order.succ j ≡ i₂
-        e₁ n =
-            le_antisymm {a = Order.succ j} {b = i₂}
-              (Order.succ-le_of_lt {a = j} {b = i₂} ((not-le {a = i₂} {b = j}).0 n)) hi₂
+    pub of_cocone-obj_iso-mem-Iio {ℓ κ μ} :
+        {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ {j : J} (i : J) (hi : i < j)
+        → i ∈ Set.Iio j
+    unfolding Set Set.Iio ◌∈ᵖ◌
+    of_cocone-obj_iso-mem-Iio i hi = hi
 
     mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) {X : C} where
-      pub extend_to_succ-map-eq :
-          (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X) (i₁ i₂ : J)
-          (hi : i₁ ≤ i₂) (hi₂ : i₂ ≤ j)
-          → extend_to_succ-map hj F τ i₁ i₂ hi (le_trans hi₂ (Order.le-succ j))
-            ≡ (extend_to_succ-obj_iso F X (i₁, unfold Set Set.Iic ◌∈ᵖ◌ in le_trans hi hi₂)).hom
-              ≫ F $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
-              ≫ (extend_to_succ-obj_iso F X (i₂, unfold Set Set.Iic ◌∈ᵖ◌ in hi₂)).inv
-      unfolding extend_to_succ-map
-      extend_to_succ-map-eq τ i₁ i₂ hi hi₂ = dite-eq_left {h = oJ.to_decidable_le i₂ j} hi₂
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} (c : Cocone F) where
+      -- Auxiliary definition for `SmallObject.SuccStruct.of_cocone`.
+      unfoldable pub of_cocone-obj_iso : (i : J) (hi : i < j)
+          → of_cocone-obj c i ≅⟨ 𝒞 ⟩ F.obj (i, of_cocone-obj_iso-mem-Iio {ℓ, κ, μ} i hi)
+      unfolding Set Set.Iio of_cocone-obj ◌∈ᵖ◌
+      of_cocone-obj_iso i hi = eq_to_iso 𝒞 (
+          in_eq (
+            dite-eq_left {h = LinearOrder-to_decidable_lt i j} hi {t = λ hi. F.obj (i, hi)}
+              {e = λ _. c.pt}))
 
-      pub extend_to_succ-map_self_succ :
-          (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X)
-          → extend_to_succ-map hj F τ j (Order.succ j) (Order.le-succ j) (le_refl (Order.succ j))
-            ≡ (extend_to_succ-obj_iso F X (j, unfold law in simp Set.mem-Iic (Std.le_refl j))).hom
-              ≫ τ
-              ≫ (extend_to_succ-obj_succ_iso hj F X).inv
-      unfolding extend_to_succ-map
-      extend_to_succ-map_self_succ τ =
-          dite-eq_right {h = LinearOrder-to_decidable_le (Order.succ j) j}
-            (λ c. hj (Order.succ-le_iff_IsMax.0 c))
-          ∙ dite-eq_left {h = LinearOrder-to_decidable_le j j} (le_refl j)
-          ∙ gen (Functor.map-id F _) (eq_to_hom_refl _ in_refl)
+      -- Auxiliary definition for `SmallObject.SuccStruct.of_cocone`.
+      unfoldable pub of_cocone-obj_iso_pt : of_cocone-obj c j ≅⟨ 𝒞 ⟩ c.pt
+      unfolding Set Set.Iio of_cocone-obj ◌∈ᵖ◌
+      of_cocone-obj_iso_pt = eq_to_iso 𝒞 (
+          in_eq (
+            dite-eq_right {h = LinearOrder-to_decidable_lt j j} (simp (lt_self_iff_false, logic) tt)
+              {t = λ hi. F.obj (j, hi)} {e = λ _. c.pt}))
+
+      -- Auxiliary definition for `SmallObject.SuccStruct.of_cocone`.
+      unfoldable pub of_cocone-map :
+          (i₁ i₂ : J) (hi : i₁ ≤ i₂) (hi₂ : i₂ ≤ j) → of_cocone-obj c i₁ ⟶⟨ 𝒞 ⟩ of_cocone-obj c i₂
+      unfolding Set Set.Iio ◌∈ᵖ◌ ◌≤ᵖ◌
+      of_cocone-map i₁ i₂ hi hi₂ =
+          dite (i₂ <ᵖ j)
+            (λ h₂.
+              (of_cocone-obj_iso i₁ (lt_of_le_of_lt hi h₂)).hom
+              ≫ F $₁ hom_of_le {x = (i₁, lt_of_le_of_lt hi h₂)} {y = (i₂, h₂)} hi
+              ≫ (of_cocone-obj_iso i₂ h₂).inv)
+            λ h₂.
+              dite (i₁ <ᵖ j)
+                (λ h₁.
+                  (of_cocone-obj_iso i₁ h₁).hom
+                  ≫ (⇓ c.ι).app (i₁, h₁)
+                  ≫ (of_cocone-obj_iso_pt).inv
+                  ≫ eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (of_cocone-obj c) (sym (e hi₂ h₂)))))
+                λ h₁.
+                  eq_to_hom (𝒞 ˢᵗ)
+                    (in_eq (ap (of_cocone-obj c) (e (le_trans {α = J} hi hi₂) h₁ ∙ sym (e hi₂ h₂))))
         where
-          gen :
-              {P Q R S : C} {f : P ⟶⟨ 𝒞 ⟩ Q} {g : Q ⟶⟨ 𝒞 ⟩ Q} {t : Q ⟶⟨ 𝒞 ⟩ R} {u : R ⟶⟨ 𝒞 ⟩ S}
-              {e : S ⟶⟨ 𝒞 ⟩ S}
-              → g ≡ 𝟙⟨ 𝒞 ⟩ Q
-              → e ≡ 𝟙⟨ 𝒞 ⟩ S
-              → f ≫ g ≫ t ≫ u ≫ e ≡ f ≫ t ≫ u
-          gen {f = f} {t = t} {u = u} {e = e} a b = ap (f ≫◌) (
-              ap (◌≫ (t ≫ u ≫ e)) a
-              ∙ Category.id-comp _
-              ∙ ap (t ≫◌) (ap (u ≫◌) b ∙ Category.comp-id u))
+          e : {i : J} → i ≤ j → El (¬ᵖ (i <ᵖ j)) → i ≡ j
+          e a b = le_antisymm a (not-lt.0 (out_not b))
 
-    pub extend_to_succ-map-id {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) {X : C}
-        (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X) (i : J)
-        (hi : i ≤ Order.succ j)
-        → extend_to_succ-map hj F τ i i (le_refl i) hi
-          ≡ 𝟙⟨ 𝒞 ⟩ (extend_to_succ-obj F X (i, unfold Set Set.Iic ◌∈ᵖ◌ in le_trans (le_refl i) hi))
-    unfolding Set.Iic extend_to_succ-map ◌∈ᵖ◌ ◌≤ᵖ◌
-    extend_to_succ-map-id {J} {j} hj F {X} τ i hi =
-        let D = λ (a b : J). LinearOrder-to_decidable_le a b in
-        by_em (i ≤ j)
-          (λ h₁.
-            let I = extend_to_succ-obj_iso F X (i, h₁) in
-            extend_to_succ-map-eq hj F τ i i (le_refl i) h₁
-            ∙ ap (I.hom ≫◌) (ap (◌≫ I.inv) (Functor.map-id F _) ∙ Category.id-comp _)
-            ∙ Iso.hom-inv-id I)
-          λ h₁.
-            subst
-              (λ k.
-                ¬ k ≤ j
-                → (hk : k ≤ Order.succ j) → extend_to_succ-map hj F τ k k (le_refl k) hk ≡ 𝟙ᶜ _)
-              (le_antisymm (Order.succ-le_of_lt {α = J} (not-le.0 h₁)) hi)
-              (λ n _.
-                dite-eq_right {h = D _ _} n
-                ∙ dite-eq_right {h = D _ _} n
-                ∙ eq_to_hom_refl _ in_refl)
-              h₁ hi
-
-    pub extend_to_succ-map-comp {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) {X : C}
-        (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X) (i₁ i₂ i₃ : J)
-        (h₁₂ : i₁ ≤ i₂) (h₂₃ : i₂ ≤ i₃) (h : i₃ ≤ Order.succ j)
-        → extend_to_succ-map hj F τ i₁ i₃ (le_trans h₁₂ h₂₃) h
-          ≡ extend_to_succ-map hj F τ i₁ i₂ h₁₂ (le_trans h₂₃ h)
-            ≫ extend_to_succ-map hj F τ i₂ i₃ h₂₃ h
-    unfolding Order.succ Set.Iic extend_to_succ-map ◌∈ᵖ◌ ◌≤ᵖ◌
-    extend_to_succ-map-comp {C} ⦃𝒞⦄ {J} {j} hj F {X} τ i₁ i₂ i₃ h₁₂ h₂₃ h =
-        let D = λ (a b : J). LinearOrder-to_decidable_le a b in
-        let M = extend_to_succ-map hj F τ in
-        let E = extend_to_succ-map-eq hj F τ in
-        let I = extend_to_succ-obj_iso F X in
-        by_em (i₃ ≤ j)
-          (λ h₁.
-            E i₁ i₃ (le_trans {α = J} h₁₂ h₂₃) h₁
-            ∙ sym (H _ _ _ _ (I (i₂, le_trans {α = J} h₂₃ h₁)) _)
-            ∙ ap₂ ◌≫◌ (sym (E i₁ i₂ h₁₂ (le_trans {α = J} h₂₃ h₁))) (sym (E i₂ i₃ h₂₃ h₁)))
-          λ h₁.
-            subst
-              (λ k.
-                (q : i₂ ≤ k) (r : k ≤ Order.succ j)
-                → ¬ k ≤ j
-                → M i₁ k (le_trans {α = J} h₁₂ q) r
-                  ≡ M i₁ i₂ h₁₂ (le_trans {α = J} q r) ≫ M i₂ k q r)
-              (le_antisymm (Order.succ-le_of_lt ((not-le {α = J}).0 h₁)) h)
-              (λ q r n.
-                by_em (i₂ ≤ j)
-                  (λ h₂.
-                    dite-eq_right {h = D _ _} n
-                    ∙ dite-eq_left {h = D _ _} (le_trans {α = J} h₁₂ h₂)
-                    ∙ sym (H _ _ _ _ (I (i₂, h₂)) _)
-                    ∙ ap₂ ◌≫◌ (sym (E i₁ i₂ h₁₂ h₂))
-                        (sym (dite-eq_right {h = D _ _} n ∙ dite-eq_left {h = D _ _} h₂)))
-                  λ n₂.
-                    subst
-                      (λ m.
-                        (a : i₁ ≤ m) (b : m ≤ Order.succ j)
-                        → M i₁ (Order.succ j) (le_trans {α = J} a b) r
-                          ≡ M i₁ m a (le_trans {α = J} b r) ≫ M m (Order.succ j) b r)
-                      (sym (le_antisymm q (Order.succ-le_of_lt ((not-le {α = J}).0 n₂))))
-                      (λ a b. sym (
-                        ap (M i₁ _ a r ≫◌) (extend_to_succ-map-id hj F τ _ r) ∙ Category.comp-id _))
-                      h₁₂ q)
-              h₂₃ h h₁
-      where
-        H :
-            {U V W : C} {x y z : ↥ (Set.Iic j)} (p : x ≤ y) (q : y ≤ z) (r : x ≤ z)
-            (a : U ⟶⟨ 𝒞 ⟩ F.obj x) (e : V ≅⟨ 𝒞 ⟩ F.obj y) (w : F.obj z ⟶⟨ 𝒞 ⟩ W)
-            → (a ≫ F $₁ hom_of_le p ≫ e.inv) ≫ e.hom ≫ F $₁ hom_of_le q ≫ w
-              ≡ a ≫ F $₁ hom_of_le r ≫ w
-        H p q r a e w =
-            rw (Category.assoc, Category.assoc, Iso.inv-hom-id_assoc, ← Functor.map-comp_assoc,
-                hom_of_le-comp)
-              refl
-
-    pub extend_to_succ-le-of_hom {ℓ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J}
-        {i₁ i₂ : ↥ (Set.Iic (Order.succ j))} (f : i₁ ⟶ₛ i₂)
-        → i₁.0 ≤ i₂.0
+    pub of_cocone-le-of_hom {ℓ} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ {j₁ : J} {x j₂ : ↥ (Set.Iic j₁)}
+        (f : x ⟶ₛ j₂)
+        → x.0 ≤ j₂.0
     unfolding ◌≤ᵖ◌
-    extend_to_succ-le-of_hom {i₁} {i₂} f = le_of_hom (⇑ {F = i₁.0 ⟶ₛ i₂.0} (⇓ f))
-
-    pub extend_to_succ-map_comp {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) {X : C}
-        (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X)
-        (i₁ i₂ i₃ : ↥ (Set.Iic (Order.succ j))) (f : i₁ ⟶ₛ i₂) (g : i₂ ⟶ₛ i₃)
-        → extend_to_succ-map hj F τ i₁.0 i₃.0
-            (unfold ◌≤ᵖ◌ in
-              le_trans {c = i₃.0}
-                (le_of_hom (⇑ {F = i₁.0 ⟶ₛ i₂.0} (⇓ f)))
-                (le_of_hom (⇑ {F = i₂.0 ⟶ₛ i₃.0} (⇓ g))))
-            (unfold Set Set.Iic ◌∈ᵖ◌ in i₃.1)
-          ≐ extend_to_succ-map hj F τ i₁.0 i₂.0
-              (unfold ◌≤ᵖ◌ in le_of_hom (⇑ {F = i₁.0 ⟶ₛ i₂.0} (⇓ f)))
-              (unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                le_trans {b = i₃.0} (le_of_hom (⇑ {F = i₂.0 ⟶ₛ i₃.0} (⇓ g))) i₃.1)
-            ≫ extend_to_succ-map hj F τ i₂.0 i₃.0
-                (unfold ◌≤ᵖ◌ in le_of_hom (⇑ {F = i₂.0 ⟶ₛ i₃.0} (⇓ g)))
-                unfold Set Set.Iic ◌∈ᵖ◌ in i₃.1
-    unfolding Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌
-    extend_to_succ-map_comp hj F τ i₁ i₂ i₃ f g = in_eq (
-        extend_to_succ-map-comp hj F τ i₁.0 i₂.0 i₃.0 (le_of_hom (⇑ {F = i₁.0 ⟶ₛ i₂.0} (⇓ f)))
-          (le_of_hom (⇑ {F = i₂.0 ⟶ₛ i₃.0} (⇓ g))) i₃.1)
-
-    mod _ {ℓ κ μ} {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ where
-      pub extend_to_succ-val-le-succ :
-          ⦃oJ' : SuccOrder J⦄ {j : J} (i₂ : ↥ (Set.Iic (Order.succ j))) → i₂.0 ≤ Order.succ j
-      unfolding Set Set.Iic ◌∈ᵖ◌
-      extend_to_succ-val-le-succ i₂ = i₂.1
-
-      pub extend_to_succ_obj_iso-mem-Iic-succ :
-          ⦃oJ' : SuccOrder J⦄ {j : J} (i : J) (hi : i ≤ j) → i ∈ Set.Iic (Order.succ j)
-      unfolding Set Set.Iic ◌∈ᵖ◌
-      extend_to_succ_obj_iso-mem-Iic-succ {j} i hi = le_trans hi (Order.le-succ j)
-
-      pub extend_to_succ_obj_iso-mem-Iic : {j : J} (i : J) (hi : i ≤ j) → i ∈ Set.Iic j
-      unfolding Set Set.Iic ◌∈ᵖ◌
-      extend_to_succ_obj_iso-mem-Iic i hi = hi
+    of_cocone-le-of_hom {x} {j₂} f = le_of_hom (⇑ {F = x.0 ⟶ₛ j₂.0} (⇓ f))
 
     mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) {X : C} where
-      -- The extension to `Set.Iic (Order.succ j) ⥤ 𝒞` of a functor `F : Set.Iic j ⥤ 𝒞`,
-      -- when we specify a morphism `F.obj (j, _) ⟶ X`.
-      abbrev pub extend_to_succ : (τ : F.obj (j, extend_to_succ-map-mem-Iic_self) ⟶⟨ 𝒞 ⟩ X)
-          → ⌜ ↥ (Set.Iic (Order.succ j)) ⌝ₛ ⥤ 𝒞
-      extend_to_succ τ = record {
-        obj = extend_to_succ-obj F X;
-        map = λ i₁ i₂ f.
-            extend_to_succ-map hj F τ i₁.0 i₂.0 (extend_to_succ-le-of_hom f)
-              (extend_to_succ-val-le-succ {ℓ, κ, μ} i₂);
-        map_id' = unfold Set Set.Iic ◌∈ᵖ◌ in λ x. in_eq (extend_to_succ-map-id hj F τ x.0 x.1);
-        map_comp' = extend_to_succ-map_comp hj F τ;
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} (c : Cocone F) where
+      pub of_cocone-map-id :
+          (i : J) (hi : i ≤ j) → of_cocone-map c i i (le_refl i) hi ≡ 𝟙⟨ 𝒞 ⟩ (of_cocone-obj c i)
+      unfolding Set.Iio of_cocone-map ◌∈ᵖ◌
+      of_cocone-map-id i hi =
+          by_em (El (i <ᵖ j))
+            (λ h.
+              let H = of_cocone-obj_iso c i h in
+              dite-eq_left {h = LinearOrder-to_decidable_lt i j} h
+              ∙ ap (λ f. H.hom ≫ f ≫ H.inv) (Functor.map-id F (i, h))
+              ∙ ap (H.hom ≫◌) (Category.id-comp H.inv)
+              ∙ Iso.hom-inv-id H)
+            λ n.
+              dite-eq_right {h = LinearOrder-to_decidable_lt i j} n
+              ∙ dite-eq_right {h = LinearOrder-to_decidable_lt i j} n
+              ∙ eq_to_hom_refl (of_cocone-obj c i) in_refl
+
+      pub of_cocone-map-comp : (i₁ i₂ i₃ : J) (hi : i₁ ≤ i₂) (hi' : i₂ ≤ i₃) (hi₃ : i₃ ≤ j)
+          → of_cocone-map c i₁ i₃ (le_trans hi hi') hi₃
+            ≡ of_cocone-map c i₁ i₂ hi (le_trans hi' hi₃) ≫ of_cocone-map c i₂ i₃ hi' hi₃
+      unfolding of_cocone-map
+      of_cocone-map-comp i₁ i₂ i₃ hi hi' hi₃ =
+          or_elim (lt-or-eq_of_le hi)
+            (λ _.
+              or_elim (lt-or-eq_of_le hi')
+                (λ h.
+                  or_elim (lt-or-eq_of_le hi₃)
+                    (λ h3.
+                      L h3
+                      ∙ sym (
+                          ap₂ ◌≫◌ (L (lt_of_le_of_lt hi' h3)) (L h3)
+                          ∙ rw (Category.assoc, Category.assoc, Iso.inv-hom-id_assoc,
+                                ← Functor.map-comp_assoc, hom_of_le-comp)
+                              refl))
+                    λ e.
+                      subst (Q i₁ i₂) (sym e)
+                        (λ a b d.
+                          let k = rw e at h in
+                          R (lt_of_le_of_lt a k)
+                          ∙ sym (
+                              ap₂ ◌≫◌ (L k) (R k)
+                              ∙ rw (Category.assoc, Category.assoc, Iso.inv-hom-id_assoc,
+                                    Cocone.w_assoc)
+                                  refl))
+                        hi hi' hi₃)
+                λ e.
+                  subst (Q i₁ i₂) e
+                    (λ a b d. sym (ap (◌≫◌ _) (of_cocone-map-id i₂ d) ∙ Category.comp-id _)) hi hi'
+                    hi₃)
+            λ e.
+              subst (λ k. Q i₁ k i₃) e
+                (λ a b d. sym (
+                  ap (λ x. x ≫ of_cocone-map c i₁ i₃ b d)
+                    (of_cocone-map-id i₁ (le_trans {α = J} b d))
+                  ∙ Category.id-comp _))
+                hi hi' hi₃
+        where
+          Q : J → J → J → Type κ
+          Q x y z =
+              (a : x ≤ y) (b : y ≤ z) (d : z ≤ j)
+              → of_cocone-map c x z (le_trans {α = J} a b) d
+                ≡ of_cocone-map c x y a (le_trans {α = J} b d) ≫ of_cocone-map c y z b d
+
+          L : {x y : J} (h : y < j) {a : x ≤ y} {b : y ≤ j}
+              → of_cocone-map c x y a b
+                ≡ (of_cocone-obj_iso c x (lt_of_le_of_lt a h)).hom
+                  ≫ F $₁ hom_of_le a
+                  ≫ (of_cocone-obj_iso c y h).inv
+          L {y} h = dite-eq_left {h = LinearOrder-to_decidable_lt y j} h
+
+          R : {x : J} (h : x < j) {a : x ≤ j} {b : j ≤ j}
+              → of_cocone-map c x j a b
+                ≡ (of_cocone-obj_iso c x h).hom
+                  ≫ (⇓ c.ι).app (x, _)
+                  ≫ (of_cocone-obj_iso_pt c).inv
+                  ≫ eq_to_hom (𝒞 ˢᵗ) in_refl
+          R {x} h =
+              dite-eq_right {h = LinearOrder-to_decidable_lt j j} (lt_self_iff_false j).0
+              ∙ dite-eq_left {h = LinearOrder-to_decidable_lt x j} h
+
+      -- Given a functor `F : Set.Iio j ⥤ 𝒞` and a cocone `c : Cocone F`,
+      -- where `j : J` and `J` is linearly ordered, this is the functor
+      -- `Set.Iic j ⥤ 𝒞` which extends `F` and sends the top element to `c.pt`.
+      unfoldable pub of_cocone : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞
+      unfolding Set Set.Iic ◌∈ᵖ◌
+      of_cocone = record {
+        obj = λ i. of_cocone-obj c i.0;
+        map = λ x j' f. of_cocone-map c x.0 j'.0 (of_cocone-le-of_hom f) j'.1;
+        map_id' = unfold Set in λ i. in_eq (of_cocone-map-id i.0 i.1);
+        map_comp' =
+            unfold Set ◌≤ᵖ◌ in
+            λ x x' i₃ x'' x₃. in_eq (
+              of_cocone-map-comp x.0 x'.0 i₃.0 (le_of_hom (⇑ {F = x.0 ⟶ₛ x'.0} (⇓ x'')))
+                (le_of_hom (⇑ {F = x'.0 ⟶ₛ i₃.0} (⇓ x₃))) i₃.1);
       }
 
-      pub extend_to_succ_obj_eq :
-          (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X) (i : J)
-          (hi : i ≤ j)
-          → (extend_to_succ τ).obj (i, unfold Set Set.Iic ◌∈ᵖ◌ in le_trans hi (Order.le-succ j))
-            ≡ F.obj (i, unfold Set Set.Iic ◌∈ᵖ◌ in hi)
-      extend_to_succ_obj_eq τ i hi = extend_to_succ-obj-eq F X (Subtype.mk i _)
+      pub of_cocone-obj-eq : (i : J) (hi : i < j)
+          → of_cocone.obj (i, unfold Set Set.Iic ◌∈ᵖ◌ in le_of_lt hi)
+            ≡ F.obj (i, unfold Set Set.Iio ◌∈ᵖ◌ in hi)
+      unfolding of_cocone of_cocone-obj
+      of_cocone-obj-eq i hi = dite-eq_left {h = oJ.to_decidable_lt i j} hi
 
-      -- The isomorphism `(extend_to_succ hj F τ).obj (i, _) ≅ F.obj i` when
-      -- `i ≤ j`
-      unfoldable pub extend_to_succ_obj_iso :
-          (τ : F.obj (j, extend_to_succ-map-mem-Iic_self) ⟶⟨ 𝒞 ⟩ X) (i : J) (hi : i ≤ j)
-          → (extend_to_succ τ).obj (i, extend_to_succ_obj_iso-mem-Iic-succ {ℓ, κ, μ} i hi)
-            ≅⟨ 𝒞 ⟩ F.obj (i, extend_to_succ_obj_iso-mem-Iic {ℓ, κ, μ} i hi)
-      unfolding Set Set.Iic ◌∈ᵖ◌
-      extend_to_succ_obj_iso τ i hi = extend_to_succ-obj_iso F X (i, hi)
+    pub of_cocone_obj_iso-mem-Iic_of_lt {ℓ κ μ} :
+        {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ {j : J} (i : J) (hi : i < j)
+        → i ∈ Set.Iic j
+    unfolding Set Set.Iic ◌∈ᵖ◌
+    of_cocone_obj_iso-mem-Iic_of_lt i hi = le_of_lt hi
 
-      pub extend_to_succ_obj_succ_eq :
-          (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X)
-          → (extend_to_succ τ).obj
-              (Order.succ j, unfold law in simp Set.mem-Iic (Std.le_refl (Order.succ j)))
-            ≡ X
-      extend_to_succ_obj_succ_eq τ = extend_to_succ-obj-succ-eq hj F X
-
-      -- The isomorphism `(extend_to_succ hj F τ).obj (Order.succ j, _) ≅ X`.
-      unfoldable pub extend_to_succ_obj_succ_iso :
-          (τ : F.obj (j, extend_to_succ-map-mem-Iic_self) ⟶⟨ 𝒞 ⟩ X)
-          → (extend_to_succ τ).obj (Order.succ j, extend_to_succ-obj-succ-eq-mem-Iic-succ) ≅⟨ 𝒞 ⟩ X
-      extend_to_succ_obj_succ_iso τ = extend_to_succ-obj_succ_iso hj F X
-
-      pub extend_to_succ_obj_iso-hom_naturality :
-          (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X) (i₁ i₂ : J)
-          (hi : i₁ ≤ i₂) (hi₂ : i₂ ≤ j)
-          → extend_to_succ τ $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
-              ≫ (extend_to_succ_obj_iso τ i₂ hi₂).hom
-            ≡ (extend_to_succ_obj_iso τ i₁ (le_trans hi hi₂)).hom ≫ F $₁ hom_of_le unfold ◌≤ᵖ◌ in hi
-      unfolding extend_to_succ_obj_iso ◌≤ᵖ◌
-      extend_to_succ_obj_iso-hom_naturality τ i₁ i₂ hi hi₂ =
-          let I = extend_to_succ_obj_iso τ in
-          ap (◌≫ (I i₂ hi₂).hom) (extend_to_succ-map-eq hj F τ i₁ i₂ hi hi₂)
-          ∙ Category.assoc _ _ _
-          ∙ ap ((I i₁ (le_trans {α = J} hi hi₂)).hom ≫◌) (
-              Category.assoc _ _ _
-              ∙ ap (F $₁ hom_of_le hi ≫◌) (Iso.inv-hom-id (I i₂ hi₂))
-              ∙ Category.comp-id _)
-
-    pub extend_to_succ_obj_iso-hom_naturality_assoc {ℓ κ μ} :
+    -- The isomorphism `(of_cocone c).obj (i, _) ≅ F.obj (i, _)` when `i < j`.
+    unfoldable pub of_cocone_obj_iso {ℓ κ μ} :
         {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) {X : C}
-        (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X) (i₁ i₂ : J)
-        (hi : i₁ ≤ i₂) (hi₂ : i₂ ≤ j) {Z : C}
-        (h : F.obj (i₂, unfold Set Set.Iic ◌∈ᵖ◌ in hi₂) ⟶⟨ 𝒞 ⟩ Z)
-        → extend_to_succ hj F τ $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
-            ≫ (extend_to_succ_obj_iso hj F τ i₂ hi₂).hom
-            ≫ h
-          ≡ (extend_to_succ_obj_iso hj F τ i₁ (le_trans hi hi₂)).hom
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} (c : Cocone F) (i : J)
+        (hi : i < j)
+        → (of_cocone c).obj (i, of_cocone_obj_iso-mem-Iic_of_lt {ℓ, κ, μ} i hi)
+          ≅⟨ 𝒞 ⟩ F.obj (i, of_cocone-obj_iso-mem-Iio {ℓ, κ, μ} i hi)
+    unfolding Set Set.Iic of_cocone ◌∈ᵖ◌
+    of_cocone_obj_iso c i hi = of_cocone-obj_iso c i hi
+
+    pub of_cocone-obj-eq-pt-mem-Iic_self {ℓ} :
+        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ {j : J} → j ∈ Set.Iic j
+    of_cocone-obj-eq-pt-mem-Iic_self {j} = simp Set.mem-Iic (Std.le_refl j)
+
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} (c : Cocone F) where
+      pub of_cocone-obj-eq-pt :
+          (of_cocone c).obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ≡ c.pt
+      unfolding of_cocone of_cocone-obj
+      of_cocone-obj-eq-pt = dite-eq_right {h = oJ.to_decidable_lt j j} (lt_self_iff_false j).0
+
+      -- The isomorphism `(of_cocone c).obj (j, _) ≅ c.pt`.
+      unfoldable pub of_cocone_obj_iso_pt :
+          (of_cocone c).obj (j, of_cocone-obj-eq-pt-mem-Iic_self) ≅⟨ 𝒞 ⟩ c.pt
+      unfolding of_cocone
+      of_cocone_obj_iso_pt = of_cocone-obj_iso_pt c
+
+      pub of_cocone-map_to_top : (i : J) (hi : i < j)
+          → of_cocone c $₁ hom_of_le (unfold ◌≤ᵖ◌ in le_of_lt hi)
+            ≡ (of_cocone_obj_iso c i hi).hom
+              ≫ (⇓ c.ι).app (i, unfold Set Set.Iio ◌∈ᵖ◌ in hi)
+              ≫ of_cocone_obj_iso_pt.inv
+      unfolding of_cocone-map of_cocone_obj_iso of_cocone_obj_iso_pt
+      of_cocone-map_to_top i hi =
+          let O = of_cocone-obj_iso c in
+          let I = (of_cocone-obj_iso_pt c).inv in
+          let P = λ (h : i < j). (⇓ c.ι).app (i, h) in
+          let T = λ (h : i < j). (O i h).hom ≫ P h ≫ I ≫ eq_to_hom _ in_refl in
+          dite-eq_right (lt_irrefl j)
+            {t = λ h. (O i hi).hom ≫ (F $₁ hom_of_le (absurd (lt_irrefl j h))) ≫ (O j h).inv}
+            {e = λ _. dite (i <ᵖ j) T λ h. eq_to_hom _ (absurd (out_not h hi))}
+          ∙ dite-eq_left hi {t = T} {e = λ h. eq_to_hom _ (absurd (out_not h hi))}
+          ∙ ap ((O i hi).hom ≫◌)
+              (ap (P hi ≫◌) (ap (I ≫◌) (eq_to_hom_refl _ in_refl) ∙ Category.comp-id _))
+
+      pub of_cocone_map : (i₁ i₂ : J) (hi : i₁ ≤ i₂) (hi₂ : i₂ < j)
+          → of_cocone c $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
+            ≡ (of_cocone_obj_iso c i₁ (lt_of_le_of_lt hi hi₂)).hom
+              ≫ F $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
+              ≫ (of_cocone_obj_iso c i₂ hi₂).inv
+      unfolding of_cocone-map of_cocone_obj_iso
+      of_cocone_map i₁ i₂ hi hi₂ = dite-eq_left {h = LinearOrder-to_decidable_lt i₂ j} hi₂
+
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} (c : Cocone F) (i₁ i₂ : J)
+        (hi : i₁ ≤ i₂) (hi₂ : i₂ < j) where
+      pub of_cocone-map_assoc :
+          {Z : C} (h : (of_cocone c).obj (i₂, unfold Set Set.Iic ◌∈ᵖ◌ in le_of_lt hi₂) ⟶⟨ 𝒞 ⟩ Z)
+          → of_cocone c $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi) ≫ h
+            ≡ (of_cocone_obj_iso c i₁ (lt_of_le_of_lt hi hi₂)).hom
+              ≫ F $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
+              ≫ (of_cocone_obj_iso c i₂ hi₂).inv
+              ≫ h
+      of_cocone-map_assoc h =
+          Reassoc.eq-whisker' (of_cocone_map c i₁ i₂ hi hi₂) h
+          ∙ Category.assoc _ _ _
+          ∙ ap ((of_cocone_obj_iso c i₁ (lt_of_le_of_lt hi hi₂)).hom ≫◌) (Category.assoc _ _ _)
+
+      pub of_cocone_obj_iso-hom_naturality :
+          of_cocone c $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi) ≫ (of_cocone_obj_iso c i₂ hi₂).hom
+          ≡ (of_cocone_obj_iso c i₁ (lt_of_le_of_lt hi hi₂)).hom ≫ F $₁ hom_of_le unfold ◌≤ᵖ◌ in hi
+      of_cocone_obj_iso-hom_naturality =
+          ap (◌≫ (of_cocone_obj_iso c i₂ hi₂).hom) (of_cocone_map c i₁ i₂ hi hi₂)
+          ∙ k _ _ (of_cocone_obj_iso c i₂ hi₂)
+        where
+          k : {X Y Z W : C} (a : X ⟶⟨ 𝒞 ⟩ Y) (b : Y ⟶⟨ 𝒞 ⟩ Z) (e : W ≅⟨ 𝒞 ⟩ Z)
+              → (a ≫ b ≫ e.inv) ≫ e.hom ≡ a ≫ b
+          k a b e =
+              Category.assoc _ _ _
+              ∙ ap (a ≫◌) (Category.assoc _ _ _ ∙ ap (b ≫◌) (Iso.inv-hom-id e) ∙ Category.comp-id b)
+
+    pub of_cocone_obj_iso-hom_naturality_assoc {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} (c : Cocone F) (i₁ i₂ : J)
+        (hi : i₁ ≤ i₂) (hi₂ : i₂ < j) {Z : C}
+        (h : F.obj (i₂, unfold Set Set.Iio ◌∈ᵖ◌ in hi₂) ⟶⟨ 𝒞 ⟩ Z)
+        → of_cocone c $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi) ≫ (of_cocone_obj_iso c i₂ hi₂).hom ≫ h
+          ≡ (of_cocone_obj_iso c i₁ (lt_of_le_of_lt hi hi₂)).hom
             ≫ F $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
             ≫ h
-    extend_to_succ_obj_iso-hom_naturality_assoc hj F τ i₁ i₂ hi hi₂ h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (extend_to_succ_obj_iso-hom_naturality hj F τ i₁ i₂ hi hi₂) h
-        ∙ Category.assoc _ _ h
+    of_cocone_obj_iso-hom_naturality_assoc c i₁ i₂ hi hi₂ h =
+        sym (Category.assoc _ _ _)
+        ∙ Reassoc.eq-whisker' (of_cocone_obj_iso-hom_naturality c i₁ i₂ hi hi₂) h
+        ∙ Category.assoc _ _ _
+
+    pub restriction_lt_of_cocone_iso-cast_obj_iso-mem-Iic {ℓ κ μ} :
+        {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃oα₂ : LinearOrder α₂⦄ {a d : α₂} {h : d ∈ Set.Iio a}
+        → d ∈ Set.Iic a
+    unfolding Set Set.Iic Set.Iio ◌∈ᵖ◌
+    restriction_lt_of_cocone_iso-cast_obj_iso-mem-Iic {h} = le_of_lt h
+
+    unfoldable abbrev pub restriction_lt_of_cocone_iso-cast_obj_iso {ℓ κ μ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+        ⦃oα₂ : LinearOrder α₂⦄ {a : α₂} {b : ⌜ ↥ (Set.Iio a) ⌝ₛ ⥤ catα₁} {c : Cocone b} {d : α₂}
+        {h : d ∈ Set.Iio a}
+        (x : (of_cocone c).obj
+            (d, restriction_lt_of_cocone_iso-cast_obj_iso-mem-Iic {ℓ, κ, μ} {h = h})
+          ≅⟨ catα₁ ⟩ b.obj (d, h))
+        → (restriction_lt (of_cocone c) (le_refl a)).obj (d, h) ≅⟨ catα₁ ⟩ b.obj (d, h)
+    unfolding DFunLike.coe
+    restriction_lt_of_cocone_iso-cast_obj_iso x = x
+
+    -- The isomorphism expressing that `of_cocone c` extends the functor `F`
+    -- when `c : Cocone F`.
+    unfoldable pub restriction_lt_of_cocone_iso {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} (c : Cocone F)
+        → restriction_lt (of_cocone c) (le_refl j) ≅ᶠ F
+    unfolding DFunLike.coe Set Set.Iic Set.Iio ◌∈ᵖ◌ ◌≤ᵖ◌
+    restriction_lt_of_cocone_iso c =
+        NatIso.of_components
+          (λ x. restriction_lt_of_cocone_iso-cast_obj_iso {h = x.1} (of_cocone_obj_iso c x.0 x.1))
+          λ X Y f. in_eq (of_cocone_obj_iso-hom_naturality c X.0 Y.0 (⇓ f).lower.down Y.1)
 
 pub mod Iso where
-  pub cast_restriction_le-mem-Iic-succ {ℓ κ μ} :
-      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃oα₂ : LinearOrder α₂⦄ ⦃oα₂' : SuccOrder α₂⦄ {a₁ : α₂}
-      {a₅ : ↥ (Set.Iic a₁)}
-      → a₅.0 ∈ Set.Iic (Order.succ a₁)
-  unfolding Set Set.Iic ◌∈ᵖ◌
-  cast_restriction_le-mem-Iic-succ {a₁} {a₅} = le_trans a₅.1 (Order.le-succ a₁)
+  pub cast_iic-mem-Iic {ℓ κ μ} :
+      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃oα₂ : LinearOrder α₂⦄ {a : α₂} {d : ↥ (Set.Iio a)}
+      → d.0 ∈ Set.Iic a
+  unfolding Set Set.Iic Set.Iio ◌∈ᵖ◌
+  cast_iic-mem-Iic {d} = le_of_lt d.1
 
-  unfoldable abbrev pub cast_restriction_le {ℓ κ μ} :
+  unfoldable abbrev pub cast_iic {ℓ κ μ} :
       {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-      ⦃oα₂ : LinearOrder α₂⦄ ⦃oα₂' : SuccOrder α₂⦄ {a₁ : α₂} {h : ¬ IsMax a₁}
-      {a₂ : ⌜ ↥ (Set.Iic a₁) ⌝ₛ ⥤ catα₁} {a₃ : α₁}
-      {a₄ : a₂.obj (a₁, SmallObject.SuccStruct.extend_to_succ-map-mem-Iic_self) ⟶⟨ catα₁ ⟩ a₃}
-      {a₅ : ↥ (Set.Iic a₁)}
-      (x : (SmallObject.SuccStruct.extend_to_succ h a₂ a₄).obj
-          (a₅.0, cast_restriction_le-mem-Iic-succ {ℓ, κ, μ} {a₅ = a₅})
-        ≅⟨ catα₁ ⟩ a₂.obj (a₅.0, a₅.1))
-      → (SmallObject.restriction_le
-            (SmallObject.SuccStruct.extend_to_succ h a₂ a₄)
-            (Order.le-succ a₁)).obj
-          a₅
-        ≅⟨ catα₁ ⟩ a₂.obj a₅
-  unfolding DFunLike.coe Set.initial_seg_iic_iic_of_le
-  cast_restriction_le x = x
+      ⦃oα₂ : LinearOrder α₂⦄ {a : α₂} {b : ⌜ ↥ (Set.Iio a) ⌝ₛ ⥤ catα₁} {c : Cocone b}
+      {d : ↥ (Set.Iio a)}
+      (x : (SmallObject.SuccStruct.of_cocone c).obj (d.0, cast_iic-mem-Iic {ℓ, κ, μ} {d = d})
+        ≅⟨ catα₁ ⟩ b.obj (d.0, d.1))
+      → (SmallObject.restriction_lt (SmallObject.SuccStruct.of_cocone c) (le_refl a)).obj d
+        ≅⟨ catα₁ ⟩ b.obj d
+  unfolding DFunLike.coe
+  cast_iic x = x
 
 pub mod SmallObject where
   pub mod SuccStruct where
     mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) where
-      -- The isomorphism expressing that `extend_to_succ hj F τ` extends `F`.
-      unfoldable pub extend_to_succ_restriction_le_iso :
-          {X : C} (τ : F.obj (j, extend_to_succ-map-mem-Iic_self) ⟶⟨ 𝒞 ⟩ X)
-          → restriction_le (extend_to_succ hj F τ) (Order.le-succ j) ≅ᶠ F
-      unfolding DFunLike.coe Set Set.Iic Set.initial_seg_iic_iic_of_le ◌∈ᵖ◌ ◌≤ᵖ◌
-      extend_to_succ_restriction_le_iso {X} τ =
-          NatIso.of_components
-            (λ i.
-              Iso.cast_restriction_le {h = hj} {a₄ = τ} {a₅ = i}
-                (extend_to_succ_obj_iso hj F τ i.0 i.1))
-            λ X Y f.
-              in_eq (extend_to_succ_obj_iso-hom_naturality hj F τ X.0 Y.0 (⇓ f).lower.down Y.1)
+        ⦃oJ : LinearOrder J⦄ {j : J} {F : ⌜ ↥ (Set.Iio j) ⌝ₛ ⥤ 𝒞} where
+      pub restriction_lt_of_cocone_iso-inv-app : (c : Cocone F) (X : ↥ (Set.Iio j))
+          → (⇓ (restriction_lt_of_cocone_iso c).inv).app X
+            ≡ (Iso.cast_iic (of_cocone_obj_iso c X.0 unfold Set Set.Iio ◌∈ᵖ◌ in X.1)).inv
+      unfolding restriction_lt_of_cocone_iso restriction_lt_of_cocone_iso-cast_obj_iso
+      restriction_lt_of_cocone_iso-inv-app c X = refl
 
-      pub extend_to_succ_restriction_le_iso-hom-app :
-          {X₁ : C} (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X₁)
-          (X₂ : ↥ (Set.Iic j))
-          → (⇓ (extend_to_succ_restriction_le_iso τ).hom).app X₂
-            ≡ (Iso.cast_restriction_le {h = hj} {a₄ = τ} {a₅ = X₂}
-                (extend_to_succ_obj_iso hj F τ X₂.0 unfold Set Set.Iic ◌∈ᵖ◌ in X₂.1)).hom
-      unfolding extend_to_succ_restriction_le_iso
-      extend_to_succ_restriction_le_iso-hom-app τ X₂ = refl
+      pub restriction_lt_of_cocone_iso-hom-app : (c : Cocone F) (X : ↥ (Set.Iio j))
+          → (⇓ (restriction_lt_of_cocone_iso c).hom).app X
+            ≡ (Iso.cast_iic (of_cocone_obj_iso c X.0 unfold Set Set.Iio ◌∈ᵖ◌ in X.1)).hom
+      unfolding restriction_lt_of_cocone_iso restriction_lt_of_cocone_iso-cast_obj_iso
+      restriction_lt_of_cocone_iso-hom-app c X = refl
 
-      pub extend_to_succ_restriction_le_iso-inv-app :
-          {X₁ : C} (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X₁)
-          (X₂ : ↥ (Set.Iic j))
-          → (⇓ (extend_to_succ_restriction_le_iso τ).inv).app X₂
-            ≡ (Iso.cast_restriction_le {h = hj} {a₄ = τ} {a₅ = X₂}
-                (extend_to_succ_obj_iso hj F τ X₂.0 unfold Set Set.Iic ◌∈ᵖ◌ in X₂.1)).inv
-      unfolding extend_to_succ_restriction_le_iso
-      extend_to_succ_restriction_le_iso-inv-app τ X₂ = refl
+      -- If `c` is a colimit cocone, then so is
+      -- `SmallObject.cocone_of_le (of_cocone c) (le_refl j)`.
+      unfoldable pub is_colimit_cocone_of_le_of_cocone :
+          {c : Cocone F} (hc : IsColimit c) → IsColimit (cocone_of_le (of_cocone c) (le_refl j))
+      unfolding CategoryStruct-comp DFunLike.coe Set Set.Iic Set.Iio restriction_lt_of_cocone_iso
+          ◌∈ᵖ◌ ◌≤ᵖ◌
+      is_colimit_cocone_of_le_of_cocone {c} hc =
+          (IsColimit.precompose_inv_equiv (restriction_lt_of_cocone_iso c)
+              (cocone_of_le (of_cocone c) (le_refl j))).0
+            (IsColimit.of_iso_colimit hc (
+              Cocone.ext (Iso.symm (of_cocone_obj_iso_pt c)) λ (i, hi). in_eq (
+                (⇓ c.ι).app (i, hi) ≫ (of_cocone_obj_iso_pt c).inv
+                ≡⟨ sym (
+                    Iso.inv-hom-id_assoc (of_cocone_obj_iso c i (⟮◌，◌⟯ {p = ◌∈ᵖ Set.Iio j} i hi).1)
+                      _) ⟩
+                  (of_cocone_obj_iso c i (⟮◌，◌⟯ {p = ◌∈ᵖ Set.Iio j} i hi).1).inv
+                  ≫ (of_cocone_obj_iso c i hi).hom
+                  ≫ (⇓ c.ι).app (i, hi)
+                  ≫ (of_cocone_obj_iso_pt c).inv
+                ≡⟨ sym (λ k.
+                  (of_cocone_obj_iso c i (⟮◌，◌⟯ {p = ◌∈ᵖ Set.Iio j} i hi).1).inv
+                  ≫ of_cocone-map_to_top c i hi k) ⟩
+                  (of_cocone_obj_iso c i (⟮◌，◌⟯ {p = ◌∈ᵖ Set.Iio j} i hi).1).inv
+                  ≫ of_cocone c
+                    $₁ hom_of_le {x = (i, le_of_lt hi)} {y = (j, simp Set.mem-Iic (Std.le_refl j))}
+                        (le_of_lt hi) ∎)))
 
-      pub extend_to_succ_map :
-          {X : C} (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X)
-          (i₁ i₂ : J) (hi : i₁ ≤ i₂) (hi₂ : i₂ ≤ j)
-          → extend_to_succ hj F τ $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
-            ≡ (extend_to_succ_obj_iso hj F τ i₁ (le_trans hi hi₂)).hom
-              ≫ F $₁ hom_of_le (unfold ◌≤ᵖ◌ in hi)
-              ≫ (extend_to_succ_obj_iso hj F τ i₂ hi₂).inv
-      unfolding ◌≤ᵖ◌
-      extend_to_succ_map τ i₁ i₂ hi hi₂ =
-          (let ext_map = extend_to_succ hj F τ $₁ hom_of_le hi in
-            sym (Category.comp-id _)
-            ∙ sym λ i. ext_map ≫ Iso.hom-inv-id (extend_to_succ_obj_iso hj F τ i₂ hi₂) i)
-          ∙ extend_to_succ_obj_iso-hom_naturality_assoc hj F τ i₁ i₂ hi hi₂
-              (extend_to_succ_obj_iso hj F τ i₂ hi₂).inv
+      pub arrow_map-of_cocone : (c : Cocone F) (i₁ i₂ : J) (h₁₂ : i₁ ≤ i₂) (h₂ : i₂ < j)
+          → arrow_map (of_cocone c) i₁ i₂ h₁₂ (le_of_lt h₂)
+            ≡ Arrow.mk (
+                F
+                $₁ hom_of_le {x = (i₁, unfold Set Set.Iio ◌∈ᵖ◌ in lt_of_le_of_lt h₁₂ h₂)}
+                    {y = (i₂, unfold Set Set.Iio ◌∈ᵖ◌ in h₂)}
+                    unfold ◌≤ᵖ◌ in h₁₂)
+      unfolding Set of_cocone-obj_iso of_cocone_obj_iso arrow_map eq_to_iso ◌∈ᵖ◌
+      arrow_map-of_cocone c i₁ i₂ h₁₂ h₂ =
+          Arrow.ext (in_eq (of_cocone-obj-eq c i₁ (lt_of_le_of_lt h₁₂ h₂)))
+            (of_cocone-obj-eq c i₂ h₂) (of_cocone_map c i₁ i₂ h₁₂ h₂)
 
-      pub extend_to_succ-map-le-succ :
-          {X : C} (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X)
-          → extend_to_succ hj F τ $₁ hom_of_le (unfold ◌≤ᵖ◌ in Order.le-succ j)
-            ≡ (extend_to_succ_obj_iso hj F τ j (le_refl j)).hom
-              ≫ τ
-              ≫ (extend_to_succ_obj_succ_iso hj F τ).inv
-      unfolding extend_to_succ-obj_iso extend_to_succ-obj_succ_iso extend_to_succ_obj_iso
-          extend_to_succ_obj_succ_iso
-      extend_to_succ-map-le-succ τ = extend_to_succ-map_self_succ hj F τ
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃oJ : LinearOrder J⦄ ⦃oJ' : SuccOrder J⦄ {j : J} (hj : ¬ IsMax j)
-        (F : ⌜ ↥ (Set.Iic j) ⌝ₛ ⥤ 𝒞) {X : C} where
-      pub arrow_map-extend_to_succ :
-          (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X) (i₁ i₂ : J)
-          (hi : i₁ ≤ i₂) (hi₂ : i₂ ≤ j)
-          → arrow_map (extend_to_succ hj F τ) i₁ i₂ hi (le_trans hi₂ (Order.le-succ j))
-            ≡ arrow_map F i₁ i₂ hi hi₂
-      unfolding extend_to_succ-obj_iso extend_to_succ_obj_iso arrow_map eq_to_iso
-      arrow_map-extend_to_succ τ i₁ i₂ hi hi₂ =
-          ap Arrow.mk (extend_to_succ_map hj F τ i₁ i₂ hi hi₂)
-          ∙ Arrow.Arrow-mk-eq_to_hom-comp _
-              (in_eq (extend_to_succ-obj-eq F X (i₁, le_trans {α = J} hi hi₂)))
-          ∙ Arrow.Arrow-mk-comp-eq_to_hom _ (in_eq (sym (extend_to_succ-obj-eq F X (i₂, hi₂))))
-
-      pub arrow_succ-extend_to_succ :
-          (τ : F.obj (j, unfold law in simp Set.mem-Iic (Std.le_refl j)) ⟶⟨ 𝒞 ⟩ X)
-          → arrow_succ (extend_to_succ hj F τ) j (Order.lt-succ_of_not-IsMax hj) ≡ Arrow.mk τ
-      unfolding Order.succ extend_to_succ-obj_iso extend_to_succ-obj_succ_iso extend_to_succ_obj_iso
-          extend_to_succ_obj_succ_iso arrow_map arrow_succ eq_to_iso law ◌∈ᵖ◌ ◌≤ᵖ◌
-      arrow_succ-extend_to_succ τ =
-          ap Arrow.mk (extend_to_succ-map-le-succ hj F τ)
-          ∙ Arrow.Arrow-mk-eq_to_hom-comp _ (in_eq (extend_to_succ-obj-eq F X (j, le_refl j)))
-          ∙ Arrow.Arrow-mk-comp-eq_to_hom τ (in_eq (sym (extend_to_succ-obj-succ-eq hj F X)))
+      pub arrow_map-of_cocone_to_top : (c : Cocone F) (i : J) (hi : i < j)
+          → arrow_map (of_cocone c) i j (le_of_lt hi) (le_refl j)
+            ≡ Arrow.mk ((⇓ c.ι).app (i, unfold Set Set.Iio ◌∈ᵖ◌ in hi))
+      unfolding of_cocone-obj_iso of_cocone-obj_iso_pt of_cocone_obj_iso of_cocone_obj_iso_pt
+          arrow_map eq_to_iso ◌∈ᵖ◌
+      arrow_map-of_cocone_to_top c i hi =
+          ap Arrow.mk (of_cocone-map_to_top c i hi)
+          ∙ Arrow.ext (in_eq (of_cocone-obj-eq c i hi)) (of_cocone-obj-eq-pt c) refl
 
 -- ── rulesets
-pub ruleset simps = (SmallObject.SuccStruct.extend_to_succ-map-id,
-    SmallObject.SuccStruct.extend_to_succ_restriction_le_iso-hom-app,
-    SmallObject.SuccStruct.extend_to_succ_restriction_le_iso-inv-app)
+pub ruleset simps = (SmallObject.SuccStruct.restriction_lt_of_cocone_iso-inv-app,
+    SmallObject.SuccStruct.restriction_lt_of_cocone_iso-hom-app)

@@ -1,15 +1,8 @@
-{
- "functions": [
-  "weaken"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/f11-weaken/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub weaken : {n : ℕ} → Fin n → Fin (suc n)
+weaken fz = fz
+weaken (fs i) = fs (weaken i)

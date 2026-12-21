@@ -2,250 +2,410 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Long {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Pair {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌
+from Rattle.check_alloc.specs.Lemmas.Walking use All-taken, take_more
+from Rattle.equation.types use Pair
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.wide_low.types use Inst
-from Rattle.x64.types use Op-Type as Op, Xm, vector-Long as Long, vector-Whole as Whole
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.ids.types as ids-types
+use Rattle.wide_low.types as wide_low-types
+from Rattle.wide_low.types use Inst, Loc
 use Rattle.x64_double.crate.needs {𝓁} as goal
-from Rattle.x64_double.specs.Check use LongFound, NextHalf, view_of
-from Rattle.x64_double.specs.Lemmas.Spreading use adds_spread
+from Rattle.x64_double.specs.Check use plan_of, view_of
+from Rattle.x64_double.specs.Lemmas.Lines use
+    leads_add, leads_adopt, leads_drop, leads_held, leads_pair, leads_stores
+from Rattle.x64_double.specs.Lemmas.Stepping use did_none, did_then
 from Rattle.x64_double.specs.Lemmas.Walking use
-    adds_by, adds_with, after_terms, did_map, eached_by, extended_by, widened_by
-from Rattle.x64_double.specs.Terms use LoadFound, table_of
-from Rattle.x64_double_theory.specs.Doubled.Alone use Added, Each
-from Rattle.x64_double_theory.specs.Doubled.Lines use WidenedBy
+    after_terms, calls_in_line, calls_of, did_map, did_terms, flag_view, flagged_both, flagged_map,
+    not_true, pair_address, pair_havoc, pair_is, pair_move, plan_same, signs_pair, view_back,
+    view_forgot, view_terms, word_line, writes_snoc
+from Rattle.x64_double.specs.Terms use table_of
+from Rattle.x64_double_theory.specs.Doubled use Clobbered, Paired, Read, Writes, Wrote
+from Rattle.x64_double_theory.specs.Doubled.Views use View, set_after
+from Rattle.x64_double_theory.specs.Table use unknown
+from native.List use get_or, take
+from std.Bool use true≢false
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, subst
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub walk-long-adds_long-returns : goal.walk-long-adds_long-returns-goal
-unfolding view_of
-walk-long-adds_long-returns known = elim known.match-op.branch [
-  | inl way ↦ elim way.match-src.branch [
+pub walk-pair-advance-returns : goal.walk-pair-advance-returns-goal
+walk-pair-advance-returns known = elim known.if-x-x_end.branch [
+  | inl way ↦ elim way.if-drops.branch [
     | inl way_2 ↦
-        let x = way_2.in-Xmm.xmm in
-        bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is)
-            (eached_by known.args.tables.old known.args.tables.new
-                (Op.Vector way.in-Vector.by way.in-Vector.dst way.in-Vector.first (Xm.Xmm x))
-                (Inst.Op (Op.Long known.args.op)) way.in-Vector.dst.n way.in-Vector.first.n x.n
-                known.requires (let said = way_2.on_each.ensures.value in grind_qf)
-                λ q.
-                  rw (way.in-Vector.is, way_2.in-Xmm.is)
-                    (Added.long_vector way.in-Vector.by way.in-Vector.dst way.in-Vector.first x
-                      q.below q.each),
+        let same_0 = sym (
+          bridge.element_is known.args.before.now.insts known.args.at.x
+            way.element-before-insts.value wide_low-types.Nop way.element-before-insts.is) in
+        let x = known.args.at.x in
+        let l = known.args.at.l in
+        let sf = known.requires.2 in
+        let sg = known.requires.3 in
+        bridge.but way.element-before-insts.value (
+          simp (same_0, way.value-is, way_2.value-is, way_2.end-tables)
+            (record {
+              did =
+                  did_map _ _ _ _
+                    (λ a.
+                      leads_drop _ _ _ _ known.args.x_end known.args.l_end _
+                        (omega (sf.insts, known.requires.6)) (omega (sg.insts, known.requires.7)) _
+                        _ x l way.if-x-x_end.is a)
+                    (((simp (same_0, way.value-is, way_2.value-is, way_2.end-tables) at
+                        (bridge.beside way.element-before-insts.value way.drops.ensures.value.1)).0)
+                      way_2.if-drops.is);
+              x_from = omega;
+              l_from = omega;
+              x_in = omega way.if-x-x_end.is;
+              l_in = omega known.requires.5;
+              moved = λ b. omega;
+            },
               refl))
     | inr way_2 ↦ grind_qf
   ]
-  | inr (inl way) ↦ rw way.value-is (
-      eached_by known.args.tables.old known.args.tables.new
-        (Op.ShiftLanes way.in-Shift.op way.in-Shift.w way.in-Shift.dst way.in-Shift.src
-          way.in-Shift.count)
-        (Inst.Op (Op.Long known.args.op)) way.in-Shift.dst.n way.in-Shift.src.n way.in-Shift.src.n
-        known.requires way.on_each-in-Shift.ensures.value
-        λ q. rw way.in-Shift.is (
-          Added.long_shift way.in-Shift.op way.in-Shift.w way.in-Shift.dst way.in-Shift.src
-            way.in-Shift.count q.below q.each))
-  | inr (inr (inl way)) ↦ rw way.value-is (
-      eached_by known.args.tables.old known.args.tables.new
-        (Op.Pshufd way.in-Pshufd.dst way.in-Pshufd.src way.in-Pshufd.order)
-        (Inst.Op (Op.Long known.args.op)) way.in-Pshufd.dst.n way.in-Pshufd.src.n
-        way.in-Pshufd.src.n known.requires way.on_each-in-Pshufd.ensures.value
-        λ q. rw way.in-Pshufd.is (
-          Added.long_shuffle way.in-Pshufd.dst way.in-Pshufd.src way.in-Pshufd.order q.below
-            q.each))
-  | inr (inr (inr (inl way))) ↦ elim way.match-loaded_long.branch [
-    | inl way_2 ↦
-        let w = way_2.in-Some.field-0 in
-        let h =
-          subst (λ o. LongFound (view_of known.args.tables.old).table way.in-Load.src o)
-            way_2.in-Some.is way.loaded_long.ensures.value in
-        rw (way.value-is, way_2.value-is)
-          (adds_by known.args.tables.old known.args.tables.new (Inst.Op (Op.Long known.args.op))
-            way.in-Load.dst.n w.low w.high way_2.set_after.ensures.value
-            λ l.
-              rw way.in-Load.is
-                (Added.long_load way.in-Load.dst way.in-Load.src h.upper l h.next h.low h.high))
-    | inr way_2 ↦ grind_qf
-  ]
-  | inr (inr (inr (inr (inl way)))) ↦ elim way.if-high.branch [
-    | inl way_2 ↦ bridge.but (way.value-is 0) (
-        simp way.value-is
-          (adds_by known.args.tables.old known.args.tables.new (Inst.Op (Op.Long known.args.op))
-              way.in-Insert.dst.n way.after_of-old.result.low way.after_of-new.result.low
-              way_2.set_after-then-high.ensures.value
-              λ l.
-                rw (way.in-Insert.is, way_2.if-high.is, way.after_of-old.ensures.value,
-                    way.after_of-new.ensures.value)
-                  (Added.insert_high way.in-Insert.dst way.in-Insert.first way.in-Insert.src l),
-            refl))
-    | inr way_2 ↦ bridge.but (way.value-is 0) (
-        simp way.value-is
-          (adds_by known.args.tables.old known.args.tables.new (Inst.Op (Op.Long known.args.op))
-              way.in-Insert.dst.n way.after_of-new.result.low way.after_of-old.result.high
-              way_2.set_after-else-high.ensures.value
-              λ l.
-                rw (way.in-Insert.is, way_2.if-high.is, way.after_of-old.ensures.value,
-                    way.after_of-new.ensures.value)
-                  (Added.insert_low way.in-Insert.dst way.in-Insert.first way.in-Insert.src l),
-            refl))
-  ]
-  | inr (inr (inr (inr (inr (inl way))))) ↦ rw way.value-is (
-      adds_by known.args.tables.old known.args.tables.new (Inst.Op (Op.Long known.args.op))
-        way.in-Extract.dst.n way.after_of-high.result.high _ way.set_after-in-Extract.ensures.value
-        λ l.
-          rw (way.in-Extract.is, way.after_of-high.ensures.value)
-            (Added.extract way.in-Extract.dst way.in-Extract.src l))
-  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ rw way.value-is (
-      adds_by known.args.tables.old known.args.tables.new (Inst.Op (Op.Long known.args.op))
-        way.in-Vpermq.dst.n (record { low = way.word.result; high = way.word-in-Vpermq.result })
-        (record { low = way.word-in-Vpermq-2.result; high = way.word-in-Vpermq-3.result })
-        way.set_after-in-Vpermq.ensures.value
-        λ l.
-          rw (way.in-Vpermq.is, way.word.ensures.value, way.word-in-Vpermq.ensures.value,
-              way.word-in-Vpermq-2.ensures.value, way.word-in-Vpermq-3.ensures.value,
-              way.after_of-of.ensures.value)
-            (Added.permute way.in-Vpermq.dst way.in-Vpermq.src way.in-Vpermq.order l))
-  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ elim way.match-src-in-WidenFloats.branch [
-    | inl way_2 ↦
-        let x = way_2.in-Xmm-src.xmm in
-        let f : WidenedBy way.in-WidenFloats.dst x (Whole.Packed way_2.to_doubles-op.result)
-            (Long.WidenFloats way.in-WidenFloats.ints way.in-WidenFloats.dst (Xm.Xmm x)) =
-          rw way_2.to_doubles-op.ensures.value (WidenedBy.floats way.in-WidenFloats.ints) in
-        rw (way.value-is, way_2.value-is)
-          (extended_by known.args.tables.old known.args.tables.new _
-            (Inst.Op (Op.Long known.args.op)) way.in-WidenFloats.dst.n
-            way_2.after_of-of-in-Xmm.result.low known.requires way_2.extend.ensures.value
-            λ q.
-              rw (way.in-WidenFloats.is, way_2.in-Xmm-src.is)
-                (Added.extend way.in-WidenFloats.dst x f q.below
-                  (rw way_2.after_of-of-in-Xmm.ensures.value at q.first)
-                  (rw way_2.after_of-of-in-Xmm.ensures.value at q.second)))
-    | inr way_2 ↦ grind_qf
-  ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ elim way.match-src-in-Widen.branch [
-    | inl way_2 ↦ elim way_2.if-signed.branch [
-      | inl way_3 ↦
-          let x = way_2.in-Xmm-src-2.xmm in
-          rw (way.value-is, way_2.value-is)
-            (extended_by known.args.tables.old known.args.tables.new _
-              (Inst.Op (Op.Long known.args.op)) way.in-Widen.dst.n
-              way_2.after_of-of-in-Xmm-2.result.low known.requires
-              way_3.extend-then-signed.ensures.value
-              λ q.
-                rw (way.in-Widen.is, way_2.in-Xmm-src-2.is, way_3.if-signed.is)
-                  (Added.extend way.in-Widen.dst x (WidenedBy.lanes way.in-Widen.from) q.below
-                    (rw way_2.after_of-of-in-Xmm-2.ensures.value at q.first)
-                    (rw way_2.after_of-of-in-Xmm-2.ensures.value at q.second)))
-      | inr way_3 ↦
-          let x = way_2.in-Xmm-src-2.xmm in
-          rw (way.value-is, way_2.value-is)
-            (widened_by known.args.tables.old known.args.tables.new way.in-Widen.from
-              (Inst.Op (Op.Long known.args.op)) way.in-Widen.dst.n
-              way_2.after_of-of-in-Xmm-2.result.low known.requires way_3.widen.ensures.value
-              λ q.
-                rw (way.in-Widen.is, way_2.in-Xmm-src-2.is, way_3.if-signed.is)
-                  (Added.widen way.in-Widen.from way.in-Widen.dst x q.below
-                    (rw way_2.after_of-of-in-Xmm-2.ensures.value at q.first)
-                    (rw way_2.after_of-of-in-Xmm-2.ensures.value at q.second)))
-    ]
-    | inr way_2 ↦ grind_qf
-  ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦
-      elim way.match-broadcast_of.branch [
-        | inl way_2 ↦
-            rw (way.value-is, way_2.value-is)
-              (adds_spread known.args.tables.old way.borrow-broadcast_of.new known.args.tables.new
-                (Inst.Op (Op.Long known.args.op)) way.in-Broadcast.dst.n
-                way_2.in-Some-broadcast_of.field-0 way_2.in-Some-broadcast_of.field-0
-                way_2.in-Some-broadcast_of.field-0 way.in-Broadcast.w way.in-Broadcast.src
-                (rw way_2.in-Some-broadcast_of.is at way.broadcast_of.ensures.value)
-                way_2.set_after-in-Some.ensures.value
-                λ s l. rw way.in-Broadcast.is (
-                  Added.long_broadcast way.in-Broadcast.w way.in-Broadcast.dst way.in-Broadcast.src
-                    l s.made))
-        | inr way_2 ↦ grind_qf
-      ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦
-      elim way.match-grows.branch [
-        | inl way_2 ↦
-            let k = way.grows.ensures.value in
-            let of = way.after_of-of-in-Grow.ensures.value in
-            rw (way.value-is, way_2.value-is)
-              (adds_with known.args.tables.old known.args.tables.new way.borrow-grows.new
-                (Inst.Op (Op.Long known.args.op)) way.in-Grow.dst.n way_2.in-Some-grows.field-0.low
-                way_2.in-Some-grows.field-0.high known.requires k.0
-                way_2.set_after-in-Some-2.ensures.value
-                λ l. rw way.in-Grow.is (
-                  Added.grow way.in-Grow.signed way.in-Grow.from way.in-Grow.to way.in-Grow.dst
-                    way.in-Grow.src l (rw (way_2.in-Some-grows.is, of) at k.1)))
-        | inr way_2 ↦ grind_qf
-      ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦
-      elim way.match-src-in-Mix.branch [
-        | inl way_2 ↦
-            let x = way_2.in-Xmm-src-3.xmm in
-            let e₁ = way_2.fused-low.ensures.value in
-            let e₂ = way_2.fused-high.ensures.value in
-            let p =
-              rw (way_2.after_of-a.ensures.value, way_2.after_of-b.ensures.value,
-                  way_2.after_of-c.ensures.value)
-                at e₁.1 in
-            let q =
-              rw (way_2.after_of-a.ensures.value, way_2.after_of-b.ensures.value,
-                  way_2.after_of-c.ensures.value)
-                at e₂.1 in
-            rw (way.value-is, way_2.value-is)
-              (adds_with known.args.tables.old known.args.tables.new way_2.borrow-fused-in-Xmm.new
-                (Inst.Op (Op.Long known.args.op)) way.in-Mix.dst.n way_2.fused-low.result
-                way_2.fused-high.result known.requires e₂.0 way_2.set_after-in-Xmm.ensures.value
-                λ l.
-                  rw (way.in-Mix.is, way_2.in-Xmm-src-3.is)
-                    (Added.long_fma way.in-Mix.f way.in-Mix.dst way.in-Mix.first x l p q))
-        | inr way_2 ↦ grind_qf
-      ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way))))))))))) ↦ grind_qf
+  | inr way ↦ grind_qf
 ]
 
-pub walk-long-extend-returns : goal.walk-long-extend-returns-goal
-unfolding view_of
-walk-long-extend-returns known =
-    after_terms known.args.tables.old known.args.tables.new known.borrow-extend-2.new _
-      known.requires known.extend-high.ensures.value.0
-      (did_map _ _ _ _
-        (λ q. record {
-          low = known.extend-low.result;
-          high = known.extend-high.result;
-          middle = _;
-          table = _;
-          first = known.extend-low.ensures.value.1;
-          second = known.extend-high.ensures.value.1;
-          below = q.0;
-          is = q.1;
+pub walk-pair-body-returns : goal.walk-pair-body-returns-goal
+walk-pair-body-returns known =
+    let same_0 = sym (
+      bridge.element_is known.args.before.now.blocks known.args.b known.element-before-blocks.value
+        (record {
+          insts = record { first = 0; len = 0 };
+          term = wide_low-types.Jmp (record { id = 0 });
+          depth = 0;
         })
-        known.set_after.ensures.value)
+        known.element-before-blocks.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.after.now.blocks known.args.b known.element-after-blocks.value
+        (record {
+          insts = record { first = 0; len = 0 };
+          term = wide_low-types.Jmp (record { id = 0 });
+          depth = 0;
+        })
+        known.element-after-blocks.is) in
+    bridge.but known.element-before-blocks.value
+      (simp (same_0, same_1, known.x_end.is, known.l_end.is, known.end-tables) (grind_qf, refl))
 
-pub walk-long-loaded_long-returns : goal.walk-long-loaded_long-returns-goal
-unfolding view_of
-walk-long-loaded_long-returns known = elim known.match-next_half.branch [
-  | inl way ↦ elim way.match-loaded.branch [
-    | inl way_2 ↦ elim way_2.match-loaded-in-Some.branch [
-      | inl way_3 ↦
-          let t = table_of known.args.tables.now.terms in
-          rw (way.value-is, way_2.value-is, way_3.value-is)
+pub walk-pair-call-returns-then-in_line : goal.walk-pair-call-returns-then-in_line-goal
+walk-pair-call-returns-then-in_line known =
+    let same_0 = sym (
+      bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
+        (record {
+          params = record { first = 0; len = 0 };
+          results = record { first = 0; len = 0 };
+          in_line = bridge.no;
+          step = ids-types.None;
+        })
+        known.element-sigs-of.is) in
+    let f =
+      (simp same_0 at
+        (bridge.beside known.element-sigs-of.value known.read_sent.ensures.value)).0 in
+    let g = known.need-then-in_line.ensures.value in
+    let r = known.is_real.ensures.value.0 known.if-not-is_real.is in
+    bridge.but known.element-sigs-of.value (
+      simp same_0
+        (did_then _ _ _ _ _ _ f.did g.did λ a b.
+            rw (flag_view _ _ _ g, flag_view _ _ _ f)
+              (calls_in_line _ _ known.args.sigs.now known.args.callee known.requires.1 (λ e. r) a _
+                (let said = known.if-not-is_real.is in grind_qf)
+                ((simp same_0 at (
+                  bridge.beside known.element-sigs-of.value
+                    known.in_line_result-answer.ensures.value)).0)
+                (known.is_general.ensures.value b)),
+          refl))
+
+pub walk-pair-call-loop-n-init : goal.walk-pair-call-loop-n-init-goal
+walk-pair-call-loop-n-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = (known.read_sent.ensures.value.did.kept.ok,
+      did_none _ _ known.read_sent.ensures.value.did.kept.ok Clobbered.none_yet);
+}
+
+pub walk-pair-call-loop-n-preserved : goal.walk-pair-call-loop-n-preserved-goal
+walk-pair-call-loop-n-preserved known =
+    let n-loop = known.loop-n.invariant in
+    let n-holds = n-loop.holds in
+    loops.ranged_at (known.loop-n.n + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let w = known.write_both.ensures.value in
+          (w.kept.ok,
+            did_then _ _ _ _ _ _ n-holds.1 w λ a g.
+              let k = n-holds.1.kept in
+              let more : known.loop-n.n + 1 ≡ suc known.loop-n.n = omega in
+              rw (more, g.is)
+                (Clobbered.one_more a (rw k.old at g.below) (rw k.new at g.below_new) g.adds));
+    })
+
+pub walk-pair-call-returns : goal.walk-pair-call-returns-goal
+walk-pair-call-returns known =
+    let n-loop = known.loop-n.invariant in
+    let n-holds = n-loop.holds in
+    let n-stays = n-loop.stays in
+    let same_0 = sym (
+      bridge.element_is known.args.sigs.now.of known.args.callee.id known.element-sigs-of.value
+        (record {
+          params = record { first = 0; len = 0 };
+          results = record { first = 0; len = 0 };
+          in_line = bridge.no;
+          step = ids-types.None;
+        })
+        known.element-sigs-of.is) in
+    let f =
+      (simp (same_0, known.end-tables) at
+        (bridge.beside known.element-sigs-of.value known.read_sent.ensures.value)).0 in
+    let r = known.is_real.ensures.value.0 known.if-not-is_real.is in
+    let all : known.loop-n.n ≡ 32 = omega (known.loop-n-test.is, n-stays) in
+    bridge.but known.element-sigs-of.value (
+      simp (same_0, known.end-tables)
+        (did_then _ _ _ _ _ _ f.did
+            ((simp (same_0, known.end-tables) at
+                (bridge.beside known.element-sigs-of.value n-holds)).0
+              ).1
+            λ a k.
+              calls_of _ _ known.args.sigs.now known.args.callee known.requires.1 (λ e. r) a _
+                (let said = known.if-not-is_real.is in grind_qf)
+                (rw (all, view_back _ _ _ f, flag_view _ _ _ f) at k),
+          refl))
+
+pub walk-pair-havoc_or_pair-returns : goal.walk-pair-havoc_or_pair-returns-goal
+walk-pair-havoc_or_pair-returns known = elim known.match-insts.branch [
+  | inl way ↦ elim way.match-dst.branch [
+    | inl way_2 ↦
+        let same_0 = sym (
+          bridge.element_is known.args.before.now.insts known.args.at.x
+            known.element-before-insts.value wide_low-types.Nop known.element-before-insts.is) in
+        let x = known.args.at.x in
+        let l = known.args.at.l in
+        let sf = known.requires.2 in
+        let sg = known.requires.3 in
+        bridge.but known.element-before-insts.value (
+          simp (same_0, way.value-is, way_2.value-is)
             (record {
-              upper = way.in-Some.field-0;
-              next =
-                  subst (λ o. NextHalf known.args.at o) way.in-Some.is
-                    known.next_half.ensures.value;
-              low =
-                  subst (λ o. LoadFound t known.args.at o) way_2.in-Some-loaded.is
-                    way.loaded.ensures.value;
-              high =
-                  subst (λ o. LoadFound t way.in-Some.field-0 o) way_3.in-Some-loaded-2.is
-                    way_2.loaded-in-Some.ensures.value;
-            })
+              did =
+                  did_map _ _ _ _
+                    (λ a.
+                      leads_adopt _ _ _ _ known.args.x_end known.args.l_end _
+                        (omega (sf.insts, known.requires.6)) (omega (sg.insts, known.requires.7)) _
+                        _ x l way_2.in-Xmm.xmm known.requires.4
+                        (((simp (same_0, way.value-is, way_2.value-is) at
+                            (bridge.beside known.element-before-insts.value way.in-Havoc.is)).0)
+                          ∙ ap (λ d. Inst.Havoc d) way_2.in-Xmm.is)
+                        a.0 a.1)
+                    way_2.adopt.ensures.value;
+              x_from = omega;
+              l_from = omega;
+              x_in = omega known.requires.4;
+              l_in = omega known.requires.5;
+              moved = λ b. omega;
+            },
+              refl))
+    | inr way_2 ↦ grind_qf
+  ]
+  | inr way ↦ grind_qf
+]
+
+pub walk-pair-held_or_pair-returns-in-Some : goal.walk-pair-held_or_pair-returns-in-Some-goal
+unfolding view_of
+walk-pair-held_or_pair-returns-in-Some known =
+    let same_0 = sym (
+      bridge.element_is known.args.before.now.insts known.args.at.x known.element-before-insts.value
+        wide_low-types.Nop known.element-before-insts.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.after.now.insts known.args.at.l known.element-after-insts.value
+        wide_low-types.Nop known.element-after-insts.is) in
+    let t = known.args.tables.old in
+    let sf = known.requires.2 in
+    let sg = known.requires.3 in
+    let x = known.args.at.x in
+    let l = known.args.at.l in
+    bridge.but known.element-before-insts.value (
+      simp (same_0, same_1, known.end-tables)
+        (record {
+          did =
+              did_terms t known.borrow-note_held.new _ known.requires.0
+                known.note_held.ensures.value.0
+                (leads_held _ _ _ _ known.args.x_end known.args.l_end _
+                  (omega (sf.insts, known.requires.6)) (omega (sg.insts, known.requires.7)) _ _ x l
+                  known.in-Some.field-0.reg known.in-Some.field-0.bits known.requires.4
+                  known.requires.5
+                  (rw known.in-Some.is at (
+                    (simp (same_0, same_1, known.end-tables) at
+                      (bridge.beside known.element-before-insts.value
+                        known.same_const.ensures.value)).0)).0
+                  (rw known.in-Some.is at (
+                    (simp (same_0, same_1, known.end-tables) at
+                      (bridge.beside known.element-before-insts.value
+                        known.same_const.ensures.value)).0)).1
+                  (rw
+                    ((simp (same_0, same_1, known.end-tables) at
+                      (bridge.beside known.element-before-insts.value
+                        known.forget_loads.ensures.value.1)).0)
+                    at known.note_held.ensures.value.1)
+                  (view_terms t _));
+          x_from = omega;
+          l_from = omega;
+          x_in = omega known.requires.4;
+          l_in = omega known.requires.5;
+          moved = λ b. omega;
+        },
+          refl))
+
+pub walk-pair-no_drop-returns : goal.walk-pair-no_drop-returns-goal
+walk-pair-no_drop-returns known = elim known.if-l-l_end.branch [
+  | inl way ↦ elim way.if-adds.branch [
+    | inl way_2 ↦
+        let same_0 = sym (
+          bridge.element_is known.args.after.now.insts known.args.at.l way.element-after-insts.value
+            wide_low-types.Nop way.element-after-insts.is) in
+        let x = known.args.at.x in
+        let l = known.args.at.l in
+        let sf = known.requires.2 in
+        let sg = known.requires.3 in
+        bridge.but way.element-after-insts.value (
+          simp (same_0, way.value-is, way_2.value-is, way_2.end-tables)
+            (record {
+              did =
+                  did_map _ _ _ _
+                    (λ a.
+                      leads_add _ _ _ _ known.args.x_end known.args.l_end _
+                        (omega (sf.insts, known.requires.6)) (omega (sg.insts, known.requires.7)) _
+                        _ x l way.if-l-l_end.is a)
+                    (((simp (same_0, way.value-is, way_2.value-is, way_2.end-tables) at
+                        (bridge.beside way.element-after-insts.value way.adds.ensures.value.1)).0)
+                      way_2.if-adds.is);
+              x_from = omega;
+              l_from = omega;
+              x_in = omega known.requires.4;
+              l_in = omega way.if-l-l_end.is;
+              moved = λ b. omega;
+            },
+              refl))
+    | inr way_2 ↦ grind_qf
+  ]
+  | inr way ↦ grind_qf
+]
+
+abbrev pub blank : Pair
+blank = record { before = Loc.Gpr (record { n = 0 }); after = Loc.Gpr (record { n = 0 }) }
+
+pub walk-pair-ops_pair-loop-k-2-init : goal.walk-pair-ops_pair-loop-k-2-init-goal
+walk-pair-ops_pair-loop-k-2-init known =
+    let k-loop = known.loop-k.invariant in
+    let k-holds = k-loop.holds in
+    record {
+      starts = omega;
+      stays = grind_qf;
+      holds = (k-holds.0, did_none _ _ k-holds.0 λ room. Writes.done);
+    }
+
+pub walk-pair-ops_pair-loop-k-2-preserved : goal.walk-pair-ops_pair-loop-k-2-preserved-goal
+walk-pair-ops_pair-loop-k-2-preserved known =
+    let k-2-loop = known.loop-k-2.invariant in
+    let k-2-holds = k-2-loop.holds in
+    loops.ranged_at (known.loop-k-2.k + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let same_0 = sym (
+            bridge.element_is known.borrow-pair.new.writes known.loop-k-2.k
+              known.element-p-writes.value
+              (record {
+                before = wide_low-types.Gpr (record { n = 0 });
+                after = wide_low-types.Gpr (record { n = 0 });
+              })
+              known.element-p-writes.is) in
+          let p = known.borrow-pair.new in
+          let w =
+            (simp same_0 at
+              (bridge.beside known.element-p-writes.value known.write.ensures.value)).0 in
+          bridge.but known.element-p-writes.value (
+            simp same_0 ((w.kept.ok,
+                did_then _ _ _ _ _ _
+                  ((simp same_0 at (bridge.beside known.element-p-writes.value k-2-holds)).0).1 w
+                  λ a b room.
+                    rw
+                      (take_more p.writes blank known.loop-k-2.k
+                        (omega (known.loop-k-2-test.is, room)))
+                      (writes_snoc (a room) (
+                        rw
+                          (plan_same _ _
+                            ((simp same_0 at
+                                (bridge.beside known.element-p-writes.value k-2-holds)).0
+                              ).1.kept)
+                          at b))),
+              refl));
+    })
+
+pub walk-pair-ops_pair-returns : goal.walk-pair-ops_pair-returns-goal
+unfolding view_of
+walk-pair-ops_pair-returns known =
+    let k-loop = known.loop-k.invariant in
+    let k-holds = k-loop.holds in
+    let k-2-loop = known.loop-k-2.invariant in
+    let k-2-holds = k-2-loop.holds in
+    let k-2-stays = k-2-loop.stays in
+    let p = known.borrow-pair.new in
+    let beyond =
+      flagged_both _ _ _ _ _
+        ((simp known.end-tables at
+          (bridge.beside known.args.tables.new known.need.ensures.value)).0)
+        known.need-2.ensures.value in
+    let ready = flagged_both _ _ _ _ _ beyond known.need-3.ensures.value in
+    let read = ((simp known.end-tables at (bridge.beside known.args.tables.new k-holds)).0).1 in
+    let all = flagged_both _ _ _ _ _ ready read in
+    bridge.but known.args.tables.new (
+      simp known.end-tables
+        (did_then _ _ _ _ _ _ all.did
+            ((simp known.end-tables at (bridge.beside known.args.tables.new k-2-holds)).0).1
+            λ a w π.
+              let ok = known.pair.ensures.value.2 (rw a.0.1 tt) in
+              let end : known.loop-k-2.k ≡ p.nwrites = omega (known.loop-k-2-test.is, k-2-stays) in
+              let wrote =
+                coe 0 1
+                  (i.
+                    Writes (view_back _ _ _ all i) (flag_view _ _ _ all i) (take (end i) p.writes)
+                      (view_of known.loop-k-2.tables))
+                  (w ok.1) in
+              let reads =
+                All-taken
+                  (λ q. Read (plan_of known.args.tables.old) (view_of known.args.tables.old) q)
+                  p.reads blank p.nreads
+                  λ j h.
+                    coe 0 1
+                      (i.
+                        Read (view_back _ _ _ ready i) (flag_view _ _ _ ready i)
+                          (get_or p.reads j blank))
+                      (a.1 j (omega (known.loop-k-test.is, h))) in
+              Paired.op _ _ ok.0 (known.is_beyond.ensures.value (not_true _ a.0.0.0))
+                (known.is_beyond-2.ensures.value (not_true _ a.0.0.1)) reads wrote,
+          refl))
+
+pub walk-pair-other_ops-returns : goal.walk-pair-other_ops-returns-goal
+walk-pair-other_ops-returns known = elim known.match-before.branch [
+  | inl way ↦ elim way.match-op.branch [
+    | inl way_2 ↦ elim way_2.match-after.branch [
+      | inl way_3 ↦ elim way_3.match-other.branch [
+        | inl way_4 ↦
+            let f = way_4.need.ensures.value in
+            let g = way_4.need-in-Signs.ensures.value in
+            let h = way_4.need-in-Signs-2.ensures.value in
+            did_then _ _ _ _ _ _ (flagged_both _ _ _ _ _ f g).did h.did λ p q π.
+              rw (flag_view _ _ _ h, flag_view _ _ _ g, flag_view _ _ _ f)
+                (signs_pair _ π _ known.args.before known.args.after way_2.in-Signs.w
+                  way_4.in-Signs-other.w way_2.in-Signs.dst way_4.in-Signs-other.dst
+                  way_2.in-Signs.src way_4.in-Signs-other.src
+                  (rw (← way_2.in-Signs.is) way.in-Long.is)
+                  (rw (← way_4.in-Signs-other.is) way_3.in-Long-after.is)
+                  (let said = p.0 in grind_qf) p.1
+                  (rw (way_4.both_before.ensures.value, way_4.after_of.ensures.value,
+                      flag_view _ _ _ g, flag_view _ _ _ f)
+                    at (way_4.same_halves.ensures.value q)))
+        | inr way_4 ↦ grind_qf
+      ]
       | inr way_3 ↦ grind_qf
     ]
     | inr way_2 ↦ grind_qf
@@ -253,40 +413,202 @@ walk-long-loaded_long-returns known = elim known.match-next_half.branch [
   | inr way ↦ grind_qf
 ]
 
-pub walk-long-on_each-returns : goal.walk-long-on_each-returns-goal
-unfolding view_of
-walk-long-on_each-returns known =
-    let a = known.after_of-a.ensures.value in
-    let b = known.after_of-b.ensures.value in
-    after_terms known.args.tables.old known.args.tables.new known.borrow-pure-2.new _ known.requires
-      known.pure-high.ensures.value.0
-      (did_map _ _ _ _
-        (λ q. record {
-          low = known.pure-low.result;
-          high = known.pure-high.result;
-          table = _;
-          each =
-              Each.each (rw (a, b) at known.pure-low.ensures.value.1)
-                (rw (a, b) at known.pure-high.ensures.value.1);
-          below = q.0;
-          is = q.1;
-        })
-        known.set_after.ensures.value)
+pub walk-pair-pair_lines-returns-then-stores : goal.walk-pair-pair_lines-returns-then-stores-goal
+walk-pair-pair_lines-returns-then-stores known =
+    let same_0 = sym (
+      bridge.element_is known.args.before.now.insts known.args.at.x known.element-before-insts.value
+        wide_low-types.Nop known.element-before-insts.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.before.now.insts (known.args.at.x + 1)
+        known.element-before-insts-2.value wide_low-types.Nop known.element-before-insts-2.is) in
+    let same_2 = sym (
+      bridge.element_is known.args.after.now.insts known.args.at.l known.element-after-insts.value
+        wide_low-types.Nop known.element-after-insts.is) in
+    let t = known.args.tables.old in
+    let x = known.args.at.x in
+    let l = known.args.at.l in
+    let s =
+      ((simp (same_0, same_1, same_2, known.end-tables) at
+          (bridge.beside known.element-before-insts.value known.stores.ensures.value)).0)
+        known.if-stores.is in
+    let sf = known.requires.2 in
+    let sg = known.requires.3 in
+    bridge.but known.element-before-insts.value (
+      simp (same_0, same_1, same_2, known.end-tables)
+        (record {
+          did =
+              did_terms t known.borrow-forget_loads.new _ known.requires.0
+                ((simp (same_0, same_1, same_2, known.end-tables) at
+                  (bridge.beside known.element-before-insts.value
+                    known.forget_loads.ensures.value.0)).0)
+                (leads_stores _ _ _ _ known.args.x_end known.args.l_end _
+                  (omega (sf.insts, known.requires.6)) (omega (sg.insts, known.requires.7)) _ _ x l
+                  known.if-x-x_end.is known.requires.5 s
+                  (view_forgot t _ (
+                    (simp (same_0, same_1, same_2, known.end-tables) at
+                      (bridge.beside known.element-before-insts.value
+                        known.forget_loads.ensures.value.1)).0)));
+          x_from = omega;
+          l_from = omega;
+          x_in = omega known.if-x-x_end.is;
+          l_in = omega known.requires.5;
+          moved = λ b. omega;
+        },
+          refl))
 
-pub walk-long-widen-returns : goal.walk-long-widen-returns-goal
+pub walk-pair-pair_lines-returns : goal.walk-pair-pair_lines-returns-goal
+walk-pair-pair_lines-returns known =
+    let same_0 = sym (
+      bridge.element_is known.args.before.now.insts known.args.at.x known.element-before-insts.value
+        wide_low-types.Nop known.element-before-insts.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.after.now.insts known.args.at.l known.element-after-insts.value
+        wide_low-types.Nop known.element-after-insts.is) in
+    let t = known.borrow-paired.new in
+    let x = known.args.at.x in
+    let l = known.args.at.l in
+    let sf = known.requires.2 in
+    let sg = known.requires.3 in
+    let k =
+      (simp (same_0, same_1, known.end-tables) at
+        (bridge.beside known.element-before-insts.value known.paired.ensures.value.kept.ok)).0 in
+    bridge.but known.element-before-insts.value (
+      simp (same_0, same_1, known.end-tables)
+        (record {
+          did =
+              did_then _ _ _ _ _ _
+                ((simp (same_0, same_1, known.end-tables) at
+                  (bridge.beside known.element-before-insts.value known.paired.ensures.value)).0)
+                (did_terms t known.borrow-forget_loads-2.new _ k
+                  known.forget_loads-2.ensures.value.0
+                  (view_forgot t _ known.forget_loads-2.ensures.value.1))
+                λ p s.
+                  leads_pair _ _ _ _ known.args.x_end known.args.l_end _
+                    (omega (sf.insts, known.requires.6)) (omega (sg.insts, known.requires.7)) _ _ _
+                    x l known.requires.4 known.requires.5 p s;
+          x_from = omega;
+          l_from = omega;
+          x_in = omega known.requires.4;
+          l_in = omega known.requires.5;
+          moved = λ b. omega;
+        },
+          refl))
+
+pub walk-pair-paired-returns : goal.walk-pair-paired-returns-goal
+walk-pair-paired-returns known = elim known.match-before.branch [
+  | inl way ↦ elim way.match-after.branch [ inl way_2 ↦ grind usual | inr way_2 ↦ grind usual ]
+  | inr (inl way) ↦ elim way.match-after-in-Move.branch [
+    | inl way_2 ↦
+        let f = way_2.need-in-Move.ensures.value in
+        let g = way_2.need-in-Move-2.ensures.value in
+        did_then _ _ _ _ _ _ f.did g.did λ a b.
+          rw (flag_view _ _ _ g, flag_view _ _ _ f)
+            (pair_move _ _ _ way.in-Move.dst way_2.in-Move-after.dst way.in-Move.src
+              way_2.in-Move-after.src known.args.before known.args.after way.in-Move.is
+              way_2.in-Move-after.is (way_2.same_plain.ensures.value a)
+              (way_2.same_plain-in-Move.ensures.value b))
+    | inr way_2 ↦ grind usual
+  ]
+  | inr (inr (inl way)) ↦ elim way.match-after-in-Havoc.branch [
+    | inl way_2 ↦
+        let f = way_2.need-in-Havoc.ensures.value in
+        did_map _ _ _ _
+          (λ a. rw (flag_view _ _ _ f) (
+            pair_havoc _ _ _ way.in-Havoc.dst way_2.in-Havoc-after.dst known.args.before
+              known.args.after way.in-Havoc.is way_2.in-Havoc-after.is
+              (way_2.same_plain-in-Havoc.ensures.value a)))
+          f.did
+    | inr way_2 ↦ grind usual
+  ]
+  | inr (inr (inr (inl way))) ↦ elim way.match-after-in-Address.branch [
+    | inl way_2 ↦
+        let f = way_2.need-in-Address.ensures.value in
+        let g = way_2.need-in-Address-2.ensures.value in
+        did_then _ _ _ _ _ _ f.did g.did λ a b.
+          rw (flag_view _ _ _ g, flag_view _ _ _ f)
+            (pair_address _ _ _ way.in-Address.dst way_2.in-Address-after.dst way.in-Address.at
+              way_2.in-Address-after.at known.args.before known.args.after way.in-Address.is
+              way_2.in-Address-after.is a b)
+    | inr way_2 ↦ grind usual
+  ]
+  | inr (inr (inr (inr (inl way)))) ↦ elim way.match-after-in-Call.branch [
+    | inl way_2 ↦ grind usual
+    | inr way_2 ↦ grind usual
+  ]
+  | inr (inr (inr (inr (inr way)))) ↦ grind usual
+]
+
+pub walk-pair-read-returns : goal.walk-pair-read-returns-goal
+walk-pair-read-returns known = elim known.match-before.branch [
+  | inl way ↦ elim way.match-after.branch [
+    | inl way_2 ↦
+        let x = way.in-Xmm.xmm in
+        let l = way_2.in-Xmm-after.xmm in
+        let e = pair_is known.args.p _ _ way.in-Xmm.is way_2.in-Xmm-after.is in
+        flagged_map _ _ _ _
+          (λ ok. rw e (
+            Read.vectors x.n l.n (
+              rw (way_2.before_of-a.ensures.value, way_2.after_of-b.ensures.value) at
+                (way_2.same.ensures.value ok))))
+          way_2.need.ensures.value
+    | inr way_2 ↦ grind_qf
+  ]
+  | inr way ↦
+      flagged_map _ _ _ _
+        (λ ok.
+          let s = way.same_plain.ensures.value ok in
+          rw (pair_is known.args.p known.args.p.before known.args.p.before refl (sym s.0))
+            (Read.same known.args.p.before s.1))
+        way.need-in_default-2.ensures.value
+]
+
+pub walk-pair-word_pair-returns : goal.walk-pair-word_pair-returns-goal
 unfolding view_of
-walk-long-widen-returns known =
-    after_terms known.args.tables.old known.args.tables.new known.borrow-zip-2.new _ known.requires
-      known.zip-high.ensures.value.0
-      (did_map _ _ _ _
-        (λ q. record {
-          low = known.zip-low.result;
-          high = known.zip-high.result;
-          middle = _;
-          table = _;
-          first = known.zip-low.ensures.value.1;
-          second = known.zip-high.ensures.value.1;
-          below = q.0;
-          is = q.1;
+walk-pair-word_pair-returns known =
+    let v = known.once-value.result in
+    (λ e. absurd (true≢false e),
+      λ e.
+        did_then _ _ _ _ _ _ known.set_before.ensures.value known.set_after.ensures.value λ a b π.
+          word_line (plan_of known.args.tables.old) π (view_of known.args.tables.old) known.args.src
+            known.args.src2 known.in-Some.field-0
+            (rw known.in-Some.is at known.held-bits.ensures.value).0 known.args.dst known.args.dst2
+            v _ (omega known.if-n-n.is) (rw known.in-Some.is at known.held-bits.ensures.value).1
+            known.once-value.ensures.value a.0 (rw known.set_before.ensures.value.kept.new at b.0)
+            (b.1 ∙ ap (λ (σ : View). set_after σ known.args.dst2.n v unknown) a.1))
+
+pub walk-pair-write-returns : goal.walk-pair-write-returns-goal
+walk-pair-write-returns known = elim known.match-before.branch [
+  | inl way ↦ elim way.match-after.branch [
+    | inl way_2 ↦
+        let x = way.in-Xmm.xmm in
+        let l = way_2.in-Xmm-after.xmm in
+        let e = pair_is known.args.p _ _ way.in-Xmm.is way_2.in-Xmm-after.is in
+        did_map _ _ _ _ (λ g. rw (e, g.is) (Wrote.vectors x.n l.n g.below g.below_new g.adds))
+          way_2.write_both.ensures.value
+    | inr way_2 ↦ grind_qf
+  ]
+  | inr way ↦
+      did_map _ _ _ _
+        (λ ok.
+          let s = way.same_plain.ensures.value ok in
+          rw (pair_is known.args.p known.args.p.before known.args.p.before refl (sym s.0),
+              flag_view _ _ _ way.need-in_default.ensures.value)
+            (Wrote.same known.args.p.before s.1))
+        way.need-in_default.ensures.value.did
+]
+
+pub walk-pair-write_both-returns : goal.walk-pair-write_both-returns-goal
+unfolding view_of
+walk-pair-write_both-returns known =
+    let v = known.given-value.result in
+    after_terms known.args.tables.old known.args.tables.new known.borrow-given.new _ known.requires
+      known.given-value.ensures.value.0
+      (did_then _ _ _ _ _ _ known.set_before.ensures.value known.set_after.ensures.value λ a b.
+        record {
+          value = v;
+          table = table_of known.borrow-given.new;
+          adds = known.given-value.ensures.value.1;
+          below = a.0;
+          below_new = rw known.set_before.ensures.value.kept.new at b.0;
+          is = b.1 ∙ ap (λ (σ : View). set_after σ known.args.l.n v unknown) a.1;
         })
-        known.set_after.ensures.value)

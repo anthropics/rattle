@@ -1,4 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-pub use bottom::{Marked, wrap};
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "right",
+    deps = ["//tests/prover/diamond/bottom"],
+)

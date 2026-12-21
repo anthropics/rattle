@@ -1,96 +1,89 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The MIR of an `async fn`'s own steps. Local 0 points to the frame, and local 1 to the context.
-mod Lowering {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌-◌
-from RattleChecker.Steps {𝓁} use
-    Await, Housing, Kept, TaskStep, Variable, await, copied, find_again, in_slot, leave_frame,
-    passed_in, pointing, reside
-from RattleChecker.Tables {𝓁} use LocalUse, Tables, an_address, callee, info, mir_of_local
+-- The forms of a pinned variable and of a `&pin mut` in a local, which a future may keep.
+mod Pins {𝓁} where
+from Prim.Native.Nat use suc, ℕ
+from RattleChecker.Async.Sending {𝓁} use Namer, Sender, of_variants, sends_variants
+from RattleChecker.Meaning {𝓁} use picked
+from RattleChecker.Places.Outlines {𝓁} use
+    Naming, Outline, Outliner, at_pointer, if_included, in_value, is_included, named_datatype,
+    outline, part_name
+from RattleChecker.Tables {𝓁} use Scheme, TypeInfo, pin_fields, shows_pins
 from RattleChecker.Tests use nth
-use RattleLanguage.Syntax as Mir
-from std.Bool use true
+from RattleDescriptions.Callable {𝓁} use Regions
+from RattleDescriptions.DataType {𝓁} use is_pin_in
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Pointer, Value, ptr
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Name {𝓁} use args, concrete_of
+from RattleOwnership.Values use field_pointer
+from RattleTyping.Holders.Data {𝓁} use no_fields
+from RattleTyping.Holders.Pair {𝓁} use pair_form
+from RattleTyping.Holders.Part {𝓁} use part_form
+from RattleTyping.Holders.Pinned {𝓁} use as_pin_mut, pin_field_form, pinned_cell, pinned_part
+from RattleTyping.Holders.Reference {𝓁} use borrowing_form
+from RattleTyping.Holders.Shell {𝓁} use leaf_form
+from RattleTyping.Loans {𝓁} use Loans, behind, below
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 
-mod _ (P : Tables) where
-  abbrev pub slot_use : (slot : ℕ) → LocalUse
-  slot_use = nth an_address P.frame.slots
+mod _ ⦃D : Declarations⦄ (N : Naming) (part : Outliner) where
+  abbrev pub field_outline : Regions → Scheme → Pointer → (is_pin : Bool) → Outline
+  field_outline κ it p true = outline (pin_field_form (part_name N κ it) p)
+  field_outline κ it p false = part it.type (picked κ it) (at_pointer p)
 
-  abbrev pub whole_frame : Mir.Place
-  whole_frame = Mir.deref (Mir.copy 0) P.frame.mir
+  abbrev pub fields_outline :
+      Regions → List Scheme → (is_pin : ℕ → Bool) (address : ℕ → Pointer) → Outline
+  fields_outline _ [] _ _ = outline (leaf_form no_fields)
+  fields_outline κ (it ∷ rest) is_pin address = outline (
+      pair_form (field_outline κ it (address 0) (is_pin 0)).form
+        (fields_outline κ rest (λ i. is_pin (suc i)) λ i. address (suc i)).form)
 
-  -- Field 0 is the state.
-  abbrev pub slot_place : (slot : ℕ) → Mir.Place
-  slot_place slot = Mir.field_of whole_frame 0 (suc slot)
+  mod _ (type : ℕ) (κ : Regions) (p : Pointer) where
+    abbrev pub variants_outline : (each : (variant : ℕ) → Outline) → Outline
+    variants_outline each = outline (
+        part_form (pinned_part (named_datatype N type κ) p) {inner = λ k. (each k).cell}
+          (λ k. (each k).form) (pinned_cell (N.name type κ) p))
 
-  abbrev pub point_at : (local slot : ℕ) → Mir.Statement
-  point_at x slot = Mir.assign x (Mir.address_of (slot_place slot))
+    abbrev pub outline_showing : (is_apart : Bool) → Outline
+    outline_showing false = outline (leaf_form (pinned_cell (N.name type κ) p))
+    outline_showing true = variants_outline λ k.
+        fields_outline κ (nth [] (N.info type).variants k)
+          (is_pin_in (pin_fields (N.info type).pinning) k)
+          λ i. field_pointer (concrete_of (N.name type κ)) k i p
 
-  abbrev pub set_state : ℕ → Mir.Statement
-  set_state k = Mir.store (Mir.field_of whole_frame 0 0) (Mir.constant (Mir.Ty.int Mir.u32) k)
+    abbrev pub pinned_outline : Outline
+    pinned_outline = outline_showing (shows_pins (N.info type).pinning)
 
-  -- The cursor is a scratch local that points to a slot.
-  abbrev pub at_cursor : LocalUse → Mir.Place
-  at_cursor it = Mir.deref (Mir.copy P.frame.cursor) (mir_of_local P it)
+  abbrev pub projecting_outline : Lifetime → (type : ℕ) → Regions → Value → Outline
+  projecting_outline ϝ type κ (ptr p) =
+      let it = (N.info type).referent in
+      if_included (is_included ϝ (κ 0))
+        (outline (
+          borrowing_form (as_pin_mut (κ 0) (part_name N κ it) p)
+            (pinned_outline it.type (picked κ it) p).form))
+        (part type κ (in_value (ptr p)))
+  projecting_outline _ type κ other = part type κ (in_value other)
 
-  abbrev pub save_code : List Kept → (rest : Mir.Body) → Mir.Body
-  save_code [] rest = rest
-  save_code (pointing _ _ ∷ more) rest = save_code more rest
-  save_code (copied x slot ∷ more) rest =
-      Mir.seq (point_at P.frame.cursor slot)
-        (Mir.seq (Mir.store (at_cursor (slot_use slot)) (Mir.copy x)) (save_code more rest))
+-- ---- Sending them
 
-  abbrev pub restore_code : List Kept → (rest : Mir.Body) → Mir.Body
-  restore_code [] rest = rest
-  restore_code (pointing x slot ∷ more) rest = Mir.seq (point_at x slot) (restore_code more rest)
-  restore_code (copied x slot ∷ more) rest =
-      Mir.seq (point_at P.frame.cursor slot)
-        (Mir.seq (Mir.assign x (Mir.load (at_cursor (slot_use slot)))) (restore_code more rest))
+mod _ (info_of : ℕ → TypeInfo) where
+  abbrev pub sends_pinned : (part : Sender) (type : ℕ) → Loans → Bool
+  sends_pinned part type L =
+      part type true L
+      && cond (shows_pins (info_of type).pinning)
+          (sends_variants part true (info_of type).variants L) true
 
-  -- The last local has the result.
-  abbrev pub result_local : ℕ
-  result_local = P.local_count - 1
+  abbrev pub sends_projecting : (part : Sender) (type : ℕ) → Loans → Bool
+  sends_projecting part type L =
+      part type false L && sends_pinned part (info_of type).referent.type (below behind L)
 
-  -- `Pending` is variant 0 of `Poll`, and `Ready` is variant 1.
-  abbrev pub return_pending : Mir.Body
-  return_pending =
-      Mir.seq (Mir.assign result_local (Mir.construct (info P P.result.type).mir 0 []))
-        (Mir.seq (Mir.return (Mir.copy result_local)) Mir.skip)
+  abbrev pub with_fields : (part : Namer) → Namer
+  with_fields part type κ = args (part type κ) (of_variants part κ (info_of type).variants)
 
-  abbrev pub suspend_code : Await → Mir.Body
-  suspend_code a = save_code a.kept (Mir.seq (set_state a.state) return_pending)
-
-  abbrev pub unless_pending : Await → (rest : Mir.Body) → Mir.Body
-  unless_pending a rest = Mir.seq (Mir.assign P.frame.tag (Mir.variant_of (Mir.copy a.polled))) (
-      Mir.seq
-        (Mir.switch (Mir.copy P.frame.tag)
-          (Mir.arm [ 0 ] (suspend_code a) (Mir.otherwise Mir.skip)))
-        (Mir.seq (Mir.assign a.destination (Mir.extract (Mir.copy a.polled) 1 0)) rest))
-
-  abbrev pub poll_call : Await → Mir.Statement
-  poll_call a = Mir.call a.polled (callee P a.callee).name [ Mir.copy a.future, Mir.copy 1 ]
-
-  abbrev pub poll_code : Await → (rest : Mir.Body) → Mir.Body
-  poll_code a rest = Mir.seq (poll_call a) (unless_pending a rest)
-
-  -- What follows an `await`'s label.
-  abbrev pub resume_code : Await → (rest : Mir.Body) → Mir.Body
-  resume_code a rest = restore_code a.kept (poll_code a rest)
-
-  -- Only a resume enters this branch.
-  abbrev pub if_resumed : Await → Mir.Statement
-  if_resumed a =
-      Mir.Statement.cond (Mir.constant Mir.Ty.bool 0)
-        (Mir.seq (Mir.label a.state) (restore_code a.kept Mir.skip)) Mir.skip
-
-  abbrev pub reside_code : Variable → Housing → (rest : Mir.Body) → Mir.Body
-  reside_code x (in_slot slot) rest = Mir.seq (point_at x slot) rest
-  reside_code _ passed_in rest = rest
-
-  abbrev pub task_code : TaskStep → (rest : Mir.Body) → Mir.Body
-  task_code (reside it _) rest = reside_code it.variable it.housing rest
-  task_code (find_again x slot) rest = Mir.seq (point_at x slot) rest
-  task_code (await a _) rest = Mir.seq (if_resumed a) (poll_code a rest)
-  task_code (leave_frame true) rest = Mir.seq (set_state P.frame.finished) rest
-  task_code _ rest = rest
+  -- These forms add steps above `part`'s.
+  abbrev pub with_pinned_parts : (part : Namer) → Namer
+  with_pinned_parts part type κ =
+      let it = (info_of type).referent in
+      args (with_fields part type κ) (with_fields part it.type (picked κ it))

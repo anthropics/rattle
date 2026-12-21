@@ -1,21 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! A struct with a private field of an associated type, which `copies` copies.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
 
-pub trait Curve {
-    type Field: Copy;
-}
+from Prim.Native.Nat use ◌+◌
+from Rattle.markers.crate.given use measured-given
 
-pub struct Point<C: Curve> {
-    pub tag: u8,
-    coordinates: [Option<C::Field>; 2],
-}
-
-impl<C: Curve> Clone for Point<C> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<C: Curve> Copy for Point<C> {}
+abbrev pub measured {𝓁} : measured-given {𝓁, _}
+measured = record { loop-left = λ _. Unit {0}; loop-left-measure = λ it. it.left + it.targets }

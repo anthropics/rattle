@@ -2,8 +2,10 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc, ⊥, Susp, north, south, merid
+from fx.src use u
 
-abbrev pub u : Susp ⊥ → ℕ
-u north = zero
-u south = zero
-u (merid a i) = elim a [ ]
+cl-1 : Id ℕ (u north) zero
+cl-1 = refl
+
+cl-2 : Id ℕ (u south) zero
+cl-2 = refl

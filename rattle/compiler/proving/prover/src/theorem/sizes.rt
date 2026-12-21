@@ -1,165 +1,264 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! States each `NAME-size-type` and `NAME-size-settled-goal` that `Invariants.antt` answers, and says what a
-//! recursion lacks.
+//! Writes types and their definitions as the compiler resolved them, with no alias and each name in full.
 
-use super::remove_missing;
-use crate::Error;
-use crate::generated::skeletons::{header_of, levels_of};
-use crate::generated::{Debt, is_refused};
-use crate::headers::Headers;
-use crate::select::Selected;
-use antt::{Location, Module, Signature, Term};
-use goals::{
-    Plan, Planned, Reach, Use, settled_goal_of_function, settled_goal_of_type, type_of_size,
+use types::{
+    Access, DataRef, Definition, Field, FloatTy, Generics, Head, HeadRef, IntTy, Lifetime,
+    Parameter, Scalar, TypeRef,
 };
-use statements::{Selection, Terms};
-use types::{KindRef, OwnerRef};
 
-const HOW_TO_GIVE: &str =
-    "a size is a ℕ, from its generics and arguments, that falls at each such call\ndefine it in proofs/Invariants.antt, like this:\n";
-
-/// Skipped functions count too, since all of `Invariants.antt` is checked.
-#[never_panics]
-pub fn state_goals(plan: &Plan<'_>, headers: &Headers, given: &mut Module) {
-    for function in plan.functions().values() {
-        state_size(plan, headers, function, given);
-        let name = format!("{}-size-settled", function.name());
-        if plan.in_invariants.contains(&name)
-            && let Some(callee) = &plan.callee(function.id())
-            && let Ok((ty, body)) = settled_goal_of_function(callee)
-        {
-            given.set_signature(plan.signature_of(function.id()));
-            let location = headers.locations.get(&function.id()).copied();
-            given.define(&format!("{name}-goal"), ty, body, location);
-        }
-    }
-
-    given.set_signature(Signature::plain());
-    for item in plan.closed().all() {
-        if let KindRef::Type(data) = item.kind()
-            && let Some(name) = &plan.settled_name(data)
-        {
-            let (ty, body) = settled_goal_of_type(data);
-            let location = headers.locations.get(&data.id()).copied();
-            given.define(&format!("{name}-goal"), ty, body, location);
-        }
-    }
+#[derive(Drop)]
+enum Piece<'a> {
+    Text(&'static str),
+    Type(TypeRef<'a>),
 }
 
 #[never_panics]
-fn state_size(plan: &Plan<'_>, headers: &Headers, function: &Planned, given: &mut Module) {
-    let name = format!("{}-size", function.name());
-    if function.is_recursive()
-        && plan.in_invariants.contains(&name)
-        && let Some(callee) = &plan.callee(function.id())
-        && let Ok(ty) = type_of_size(callee)
-    {
-        given.set_signature(plan.signature_of(function.id()));
-        let location = headers.locations.get(&function.id()).copied();
-        given.define(&format!("{name}-type"), Term::UniverseOfBody, ty, location);
-    }
-}
-
-/// Derived methods share a location, so this goes by names. A function that the generator refuses is told
-/// that instead.
-#[never_panics]
-pub fn explain_missing(
-    mut errors: Vec<Error>,
-    plan: &Plan<'_>,
-    selected: &Selected<'_, '_>,
-    headers: &Headers,
-    debts: &[Debt],
-) -> Vec<Error> {
-    for it in &selected.functions {
-        let name = format!("{}-size", it.function.name());
-        if it.function.is_recursive()
-            && let Some(location) = headers.locations.get(&it.function.id()).copied()
-            && !is_refused(debts, location)
-        {
-            if remove_missing(&mut errors, "invariants", &name) {
-                errors.push(Error::NoRule(location, ask_for_size(plan, it.function)));
-            } else if remove_unsettled(&mut errors, location) {
-                let text = format!(
-                    "`{name}` may read a `&mut`'s last value; add `{name}-settled {{𝓁}} : given.{name}-settled-goal {{𝓁}} {name}` to Invariants.antt"
-                );
-                errors.push(Error::NoRule(location, text));
+pub(super) fn spell(whole: TypeRef<'_>) -> String {
+    let (mut text, mut pending) = (String::new(), vec![Piece::Type(whole)]);
+    while let Some(piece) = pending.pop() {
+        match piece {
+            Piece::Text(it) => text.push_str(it),
+            Piece::Type(ty) => {
+                let mut rest = start(ty, &mut text);
+                rest.reverse();
+                pending.append(&mut rest);
             }
         }
-    }
-    errors
-}
-
-#[never_panics]
-fn ask_for_size(plan: &Plan<'_>, function: &Planned) -> String {
-    let (name, mut listed, mut has_method) = (function.name(), Vec::new(), false);
-    let mut text = format!("`{name}` is recursive and has to end, so it needs a size\n");
-    for it in function.uses() {
-        if let Use::Calls(id, _, Reach::Cycle, _) = *it
-            && !listed.contains(&id)
-            && let (Some(planned), Some(callee)) = (plan.function(id), plan.callee(id))
-        {
-            listed.push(id);
-            has_method |= matches!(callee.function.owner(), OwnerRef::Impl(_));
-            if id == function.id() {
-                text.push_str("it may call itself\n");
-            } else {
-                let other = planned.name();
-                text.push_str(&format!("it may call `{other}`, which leads back to it\n"));
-            }
-        }
-    }
-
-    if has_method {
-        text.push_str("passing on an impl may count as calling any of its methods\n");
-    }
-    text.push_str(HOW_TO_GIVE);
-    text.push_str(&header_of("invariants"));
-    text.push_str(&format!("  use Rattle.{}.crate.given as given\n", plan.krate()));
-    let bound = levels_of(plan, function.id(), " ");
-    let levels = levels_of(plan, function.id(), ", ");
-    text.push_str(
-        &format!("  abbrev pub {name}-size {{{bound}}} : given.{name}-size-type {{{levels}}}"),
-    );
-    if let Some(parameters) = parameters_of_size(plan, function) {
-        text.push_str(&format!("\n  {name}-size{parameters} = .."));
     }
     text
 }
 
+/// With each variant's discriminant, and each field's name or number.
 #[never_panics]
-fn parameters_of_size(plan: &Plan<'_>, function: &Planned) -> Option<String> {
-    let (item, mut text) = (plan.closed().find(function.id())?, String::new());
-    let mut terms = Terms::new(item).ok()?;
-    let own = terms.scope.own();
-    for (name, _) in &terms.instantiate(item, &own, Selection::Plain).ok()? {
-        text.push_str(&format!(" {name}"));
+pub(super) fn spell_definition(data: DataRef<'_>) -> String {
+    let (repr, generics) = (repr_of(data.get()), generics_of(data.item().generics()));
+    let (path, mut variants) = (data.item().path().as_str(), Vec::new());
+    let mut discriminants = statements::discriminants(data).into_iter();
+    for (variant, fields) in data.variants_with_fields() {
+        let fields = fields_of(&fields);
+        variants.push(match discriminants.next() {
+            Some(value) if data.get().is_enum() => format!("{}{fields} = {value}", variant.name()),
+            _ => fields,
+        });
     }
-    for name in &plan.summary(function.id())?.parameters {
-        text.push_str(&format!(" {}", name.as_str()));
+
+    let variants = variants.join(", ");
+    if data.get().is_enum() {
+        format!("{repr}enum {path}{generics} {{ {variants} }}")
+    } else {
+        format!("{repr}struct {path}{generics}{variants}")
     }
-    Some(text)
 }
 
 #[never_panics]
-fn remove_unsettled(errors: &mut Vec<Error>, at: Location) -> bool {
-    let (count, mut kept) = (errors.len(), Vec::new());
-    for error in std::mem::take(errors) {
-        if !is_unsettled(&error, at) {
-            kept.push(error);
-        }
+fn repr_of(definition: &Definition) -> String {
+    let mut all = Vec::new();
+    match definition.tag() {
+        Some(tag) => all.push(String::from(scalar_name(Scalar::Int(tag)))),
+        None if definition.is_transparent() => all.push(String::from("transparent")),
+        None if definition.has_repr() => all.push(String::from("C")),
+        None => {}
     }
-    *errors = kept;
-    errors.len() < count
+    if definition.align() > 1 {
+        all.push(format!("align({})", definition.align()));
+    }
+    unless_empty("#[repr(", &all, ")] ")
 }
 
 #[never_panics]
-fn is_unsettled(error: &Error, at: Location) -> bool {
-    match error {
-        Error::Antt(antt::Error::Rejected { location, message }) => {
-            *location == at && message.contains("no_ends")
+fn generics_of(generics: &Generics) -> String {
+    let mut all = Vec::new();
+    for lifetime in 0..generics.lifetime_count() {
+        all.push(lifetime_name(generics, Lifetime::Declared(lifetime)));
+    }
+    for parameter in generics.parameters() {
+        if let Parameter::Type(name) | Parameter::Const(name) = parameter {
+            all.push(String::from(name.as_str()));
         }
-        _ => false,
+    }
+    unless_empty("<", &all, ">")
+}
+
+#[never_panics]
+fn fields_of(fields: &[(&Field, TypeRef<'_>)]) -> String {
+    let mut all = Vec::new();
+    for &(field, ty) in fields {
+        let pinning = if field.is_pinned() { "pin " } else { "" };
+        all.push(format!("{pinning}{}: {}", field.name(), spell(ty)));
+    }
+    unless_empty(" { ", &all, " }")
+}
+
+#[never_panics]
+fn unless_empty(opening: &str, all: &[String], closing: &str) -> String {
+    if all.is_empty() {
+        return String::new();
+    }
+    format!("{opening}{}{closing}", all.join(", "))
+}
+
+/// Writes what comes before the first child, and gives what follows.
+#[never_panics]
+fn start<'a>(ty: TypeRef<'a>, text: &mut String) -> Vec<Piece<'a>> {
+    let (lifetimes, mut children) = (lifetimes_of(ty), shown_children(ty));
+    match ty.head_ref() {
+        HeadRef::Plain(Head::Scalar(scalar)) => around(scalar_name(scalar), &[], "", "", text),
+        HeadRef::Plain(Head::Never) => around("!", &[], "", "", text),
+        HeadRef::Plain(Head::Number(number)) => around(&format!("{number}"), &[], "", "", text),
+        HeadRef::Plain(Head::Parameter(index)) => {
+            let name = parameter_name(ty.item().generics(), index);
+            around(name, &[], "", "", text)
+        }
+        HeadRef::Plain(Head::Reference(access)) => {
+            let opening = format!("&{lifetimes} {}", access_name(access));
+            around(&opening, &children, "", "", text)
+        }
+        HeadRef::Plain(Head::Pointer { is_mutable: true }) => around(
+            "*mut ", &children, "", "", text,
+        ),
+        HeadRef::Plain(Head::Pointer { .. }) => around("*const ", &children, "", "", text),
+        HeadRef::Plain(Head::Array) => around("[", &children, "; ", "]", text),
+        HeadRef::Plain(Head::Tuple) => around("(", &children, ", ", ",)", text),
+        HeadRef::Plain(Head::MaybeUninit) => around("MaybeUninit<", &children, "", ">", text),
+        HeadRef::Plain(Head::Dyn) => around(
+            &format!("dyn {lifetimes} + "),
+            &children,
+            " + ",
+            "",
+            text,
+        ),
+        HeadRef::Plain(Head::Function { .. }) => {
+            let parameters = children.split_off(children.len().min(1));
+            let mut rest = around("fn(", &parameters, ", ", ") -> ", text);
+            rest.append(&mut around("", &children, "", "", text));
+            rest
+        }
+        HeadRef::Named(it) => applied(it.item().path().as_str(), &lifetimes, &children, text),
+        HeadRef::Bound { of, .. } => applied(
+            of.item().path().as_str(),
+            &lifetimes,
+            &children,
+            text,
+        ),
+        // The verdict refuses the others, but where nothing owns them.
+        _ => around("_", &[], "", "", text),
+    }
+}
+
+#[never_panics]
+fn applied<'a>(
+    path: &str,
+    lifetimes: &str,
+    children: &[TypeRef<'a>],
+    text: &mut String,
+) -> Vec<Piece<'a>> {
+    match (lifetimes.is_empty(), children.is_empty()) {
+        (true, true) => around(path, children, "", "", text),
+        (false, false) => around(&format!("{path}<{lifetimes}, "), children, ", ", ">", text),
+        _ => around(&format!("{path}<{lifetimes}"), children, ", ", ">", text),
+    }
+}
+
+#[never_panics]
+fn around<'a>(
+    opening: &str,
+    children: &[TypeRef<'a>],
+    between: &'static str,
+    closing: &'static str,
+    text: &mut String,
+) -> Vec<Piece<'a>> {
+    text.push_str(opening);
+    let mut rest = Vec::new();
+    for &child in children {
+        if !rest.is_empty() {
+            rest.push(Piece::Text(between));
+        }
+        rest.push(Piece::Type(child));
+    }
+    rest.push(Piece::Text(closing));
+    rest
+}
+
+/// Source doesn't write a witness.
+#[never_panics]
+fn shown_children<'a>(ty: TypeRef<'a>) -> Vec<TypeRef<'a>> {
+    let mut shown = Vec::new();
+    for child in ty.children() {
+        if !matches!(
+            child.head(),
+            Head::Impl(_) | Head::BuiltIn(_) | Head::DynTable
+        ) {
+            shown.push(child);
+        }
+    }
+    shown
+}
+
+#[never_panics]
+fn lifetimes_of(ty: TypeRef<'_>) -> String {
+    let mut all = Vec::new();
+    for &lifetime in ty.lifetimes() {
+        all.push(lifetime_name(ty.item().generics(), lifetime));
+    }
+    all.join(", ")
+}
+
+/// An elided one gets its number.
+#[never_panics]
+fn lifetime_name(generics: &Generics, lifetime: Lifetime) -> String {
+    match lifetime {
+        Lifetime::Static => String::from("'static"),
+        Lifetime::Declared(index) => match generics.lifetimes().get(index as usize) {
+            Some(name) if name.as_str() != "_" =>
+                format!("'{}", name.as_str().trim_start_matches('\'')),
+            _ => format!("'{index}"),
+        },
+        _ => String::from("'_"),
+    }
+}
+
+#[never_panics]
+fn parameter_name(generics: &Generics, index: u32) -> &str {
+    match generics.parameters().get(index as usize) {
+        Some(Parameter::Type(name) | Parameter::Const(name)) => name.as_str(),
+        _ => "_",
+    }
+}
+
+#[never_panics]
+fn access_name(access: Access) -> &'static str {
+    match access {
+        Access::Shared => "",
+        Access::Unique => "mut ",
+        Access::Pinned => "pin mut ",
+        Access::Owning => "own ",
+        Access::OwningPinned => "own pin ",
+    }
+}
+
+#[never_panics]
+fn scalar_name(scalar: Scalar) -> &'static str {
+    match scalar {
+        Scalar::Unit => "()",
+        Scalar::Bool => "bool",
+        Scalar::Char => "char",
+        Scalar::Int(IntTy::U8) => "u8",
+        Scalar::Int(IntTy::U16) => "u16",
+        Scalar::Int(IntTy::U32) => "u32",
+        Scalar::Int(IntTy::U64) => "u64",
+        Scalar::Int(IntTy::U128) => "u128",
+        Scalar::Int(IntTy::Usize) => "usize",
+        Scalar::Int(IntTy::I8) => "i8",
+        Scalar::Int(IntTy::I16) => "i16",
+        Scalar::Int(IntTy::I32) => "i32",
+        Scalar::Int(IntTy::I64) => "i64",
+        Scalar::Int(IntTy::I128) => "i128",
+        Scalar::Int(IntTy::Isize) => "isize",
+        Scalar::Float(FloatTy::Binary32) => "f32",
+        Scalar::Float(FloatTy::Binary64) => "f64",
+        Scalar::MaybeNan(FloatTy::Binary32) => "MaybeNan<f32>",
+        Scalar::MaybeNan(FloatTy::Binary64) => "MaybeNan<f64>",
     }
 }

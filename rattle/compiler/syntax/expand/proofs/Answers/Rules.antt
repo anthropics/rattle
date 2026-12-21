@@ -2,24 +2,73 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rules {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Saved {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+from Rattle.encoding.specs.Lemmas.Rules use formats
 use Rattle.expansion.crate.needs {𝓁} as goal
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use common_steps
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from std.Path use refl
 
-pub rules-impl-Rule-compile-loop-index-preserved :
-    goal.rules-impl-Rule-compile-loop-index-preserved-goal
-rules-impl-Rule-compile-loop-index-preserved known = grind (usual, common_steps)
+pub saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode :
+    goal.saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-goal
+saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
 
-pub rules-impl-Rule-variables_of-loop-variable-preserved :
-    goal.rules-impl-Rule-variables_of-loop-variable-preserved-goal
-rules-impl-Rule-variables_of-loop-variable-preserved known =
-    let variable-loop = known.loop-variable.invariant in
-    let variable-steps : known.loop-variable.variable-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step variable-loop variable-steps grind_qf
+pub saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-2 :
+    goal.saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-2-goal
+saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-2 known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-3 :
+    goal.saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-3-goal
+saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-3 known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-4 :
+    goal.saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-4-goal
+saved-impl-Encode-for-SavedMacro-decode-returns-in_err-decode-4 known = grind formats
+
+pub saved-impl-Encode-for-SavedMacro-decode-returns :
+    goal.saved-impl-Encode-for-SavedMacro-decode-returns-goal
+saved-impl-Encode-for-SavedMacro-decode-returns known = grind formats
+
+pub saved-impl-Encode-for-SavedMacro-encode-returns :
+    goal.saved-impl-Encode-for-SavedMacro-encode-returns-goal
+saved-impl-Encode-for-SavedMacro-encode-returns known = grind formats
+
+pub saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode :
+    goal.saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-goal
+saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-2 :
+    goal.saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-2-goal
+saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-2 known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-3 :
+    goal.saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-3-goal
+saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-3 known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-4 :
+    goal.saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-4-goal
+saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-4 known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-5 :
+    goal.saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-5-goal
+saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-5 known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-6 :
+    goal.saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-6-goal
+saved-impl-Encode-for-SavedToken-decode-returns-in_err-decode-6 known = grind formats
+
+pub saved-impl-Encode-for-SavedToken-decode-returns :
+    goal.saved-impl-Encode-for-SavedToken-decode-returns-goal
+saved-impl-Encode-for-SavedToken-decode-returns known = grind formats
+
+pub saved-impl-Encode-for-SavedToken-encode-returns :
+    goal.saved-impl-Encode-for-SavedToken-encode-returns-goal
+saved-impl-Encode-for-SavedToken-encode-returns known = grind formats

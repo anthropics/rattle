@@ -1,34 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! `pub(in path)` names any module around the item.
+load("//tests:defs.bzl", "program_test")
 
-mod outer {
-    pub mod inner {
-        pub struct Made {
-            pub(in crate::outer) number: u8,
-        }
-
-        impl Made {
-            pub(in crate::outer) fn new() -> Made {
-                Made { number: own() }
-            }
-        }
-
-        pub(in crate::outer::inner) fn own() -> u8 {
-            1
-        }
-
-        pub(in super::super) fn everywhere() -> u8 {
-            2
-        }
-    }
-
-    pub fn number() -> u8 {
-        inner::Made::new().number
-    }
-}
-
-fn main() {
-    assert!(outer::number() == 1 && outer::inner::everywhere() == 2);
-}
+program_test(
+    name = "written_futures",
+    output = "expected.txt",
+    deps = [
+        "//library/std",
+        "//tests/dialect/written_futures/timers",
+    ],
+)

@@ -1,16 +1,17 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Module Where: a definition with a `where` block. The where-bound `dd` is part of `quad`'s
--- GROUP: editing dd's body changes quad's key (quad re-elaborates) and nothing else in the file;
--- `after`, which applies quad without unfolding it, is reusable across such an edit.
-from incr.Base use ℕ, one
-from incr.Defs use double
+# libraries/opaque: an abstract definition seen from another module
 
-abbrev quad : ℕ → ℕ
-quad n = dd n where
-  dd : ℕ → ℕ
-  dd m = double (double m)
+`docs/elaborator/s4-bidirectional-rules.md` §4.14. `Routine` declares `echo`, which is abstract as every definition is that has no mark, and is not `unfoldable`;
+a `contract`, which is an `abbrev`; and a proof `echo-meets` whose body unfolds `echo`. The three clients use it.
+(The folder keeps its name from the word `opaque`, which AnTT no longer has.)
 
-abbrev after : ℕ
-after = quad one
+| module | verdict | what it shows |
+|---|---|---|
+| `Base` | accept | `ℕ`, `◌≡◌`, `refl` |
+| `Routine` | accept | the declaring module: a name and a type for everybody, the body for the declarations that ask |
+| `Client` | accept | computes with the contract and uses the proof by its statement; `echo` and `echo-meets` stay shut |
+| `ClientLooksInside` | reject | `refl` at `echo zero ≡ zero`: to another module `echo zero` is stuck |
+| `ClientUnfolds` | reject | `unfolding echo`: `Routine` does not mark `echo` `unfoldable`, so only `Routine` and the modules below it may unfold it |
+| `Shown` | accept | `sh`, abstract and `unfoldable` |
+| `ANameBeingDeclaredHidesAPathOnItsLine` | reject | under `opaque : Type 1`, `unfolding opaque.Shown.sh`: the name that is being declared hides the library of its spelling |
+| `ANameBeingDeclaredHidesAPathAfterUnfold` | reject | the same after `unfold` |
+| `BehindPackageANameBeingDeclaredHidesNoPath` | accept | `package.opaque.Shown.sh` is read in both places, and in a term |

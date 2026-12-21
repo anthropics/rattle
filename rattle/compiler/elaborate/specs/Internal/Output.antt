@@ -1,147 +1,114 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a contract sees of a body that is being written.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.body.types use
-    builder-Level as Level, handle-Arguments as Arguments, handle-CalleeId as CalleeId,
-    handle-Extent as Extent, handle-Operands as Operands, handle-Types as Types,
-    handle-Variable as Variable, place-Place as Place, place-Step as Step,
-    statement-Callee as Callee, statement-Note as Note, statement-Operand as Operand,
-    statement-Rvalue as Rvalue, statement-Statement as Statement
-from Rattle.types.types use table-Ty as Ty
-from RattleGenerated.Prelude use ⊤
-from std.Bool use Bool, false
-from std.List use List, []
-from std.Path use ◌≡◌
+-- Which part of `perform` takes each task.
 
-pub record Counts : Type 0 where
-  pub opened : List Level
-  pub has_ended : Bool
-  pub points : ℕ
-  pub variables : ℕ
-  pub places : ℕ
-  pub operands : ℕ
-  pub types : ℕ
-  pub lifetimes : ℕ
-  pub callees : ℕ
-  -- How many entries its table has to have.
-  pub terms : ℕ
+from Prim.Native.Nat use ℕ
+from Rattle.elaborate.specs.Types.WalkTask use Task
+from Rattle.elaborate.types use walk-task-Task as Task-variants
 
-abbrev pub Grows : (old new : Counts) → Type 0
-Grows old new =
-    (old.points ≤ new.points)
-    × (old.variables ≤ new.variables)
-    × (old.places ≤ new.places)
-    × (old.operands ≤ new.operands)
-    × (old.types ≤ new.types)
-    × (old.lifetimes ≤ new.lifetimes)
-    × (old.callees ≤ new.callees)
-    × (old.terms ≤ new.terms)
-
-abbrev pub Adds : (old new : Counts) (opened : List Level) → Type 0
-Adds old new opened =
-    Grows old new
-    × (new.terms ≡ old.terms)
-    × (new.has_ended ≡ old.has_ended)
-    × (new.opened ≡ opened)
-
-abbrev pub AddsWithin : (old new : Counts) → Type 0
-AddsWithin old new = Adds old new old.opened
-
-abbrev pub IsUnused : Counts → Type 0
-IsUnused it = (it.opened ≡ []) × (it.has_ended ≡ false) × (it.terms ≡ 0)
-
-abbrev pub IsBelow : Extent → ℕ → Type 0
-IsBelow extent count = (extent.start ≤ extent.end) × (extent.end ≤ count)
-
-abbrev pub operand_variables : Operand → ℕ
-operand_variables (Operand.Copy x) = x.field-0 + 1
-operand_variables (Operand.Move x) = x.field-0 + 1
-operand_variables _ = 0
-
-abbrev pub operand_terms : Operand → ℕ
-operand_terms (Operand.Constant ty _) = ty.index + 1
-operand_terms _ = 0
-
--- Each of these says that the body has every handle in a value.
-mod _ (it : Counts) where
-  abbrev pub WroteVariable : Variable → Type 0
-  WroteVariable x = x.field-0 < it.variables
-
-  abbrev pub WrotePlace : Place → Type 0
-  WrotePlace x = x.field-0 < it.places
-
-  abbrev pub WroteType : Ty → Type 0
-  WroteType x = x.index < it.terms
-
-  abbrev pub WroteCalleeId : CalleeId → Type 0
-  WroteCalleeId x = x.field-0 < it.callees
-
-  abbrev pub WroteOperands : Operands → Type 0
-  WroteOperands x = IsBelow x.field-0 it.operands
-
-  abbrev pub WroteTypes : Types → Type 0
-  WroteTypes x = IsBelow x.field-0 it.types
-
-  abbrev pub WroteArguments : Arguments → Type 0
-  WroteArguments x = IsBelow x.lifetimes it.lifetimes × IsBelow x.terms it.types
-
-  abbrev pub WroteOperand : Operand → Type 0
-  WroteOperand x = (operand_variables x ≤ it.variables) × (operand_terms x ≤ it.terms)
-
-  abbrev pub WroteCallee : Callee → Type 0
-  WroteCallee (Callee.Function _ arguments) = WroteArguments arguments
-  WroteCallee (Callee.Method witness _ _ arguments) = WroteType witness × WroteArguments arguments
-  WroteCallee (Callee.DynMethod _ _ _ arguments) = WroteArguments arguments
-  WroteCallee (Callee.Indirect x) = WroteVariable x
-
-  abbrev pub WroteRvalue : Rvalue → Type 0
-  WroteRvalue (Rvalue.Operand a) = WroteOperand a
-  WroteRvalue (Rvalue.Read place) = WrotePlace place
-  WroteRvalue (Rvalue.Take place) = WrotePlace place
-  WroteRvalue (Rvalue.Borrow _ place) = WrotePlace place
-  WroteRvalue (Rvalue.Address place) = WrotePlace place
-  WroteRvalue (Rvalue.VariantOf place) = WrotePlace place
-  WroteRvalue (Rvalue.ConstValue ty) = WroteType ty
-  WroteRvalue (Rvalue.Unary _ a) = WroteOperand a
-  WroteRvalue (Rvalue.Binary _ a b) = WroteOperand a × WroteOperand b
-  WroteRvalue (Rvalue.Cast a) = WroteOperand a
-  WroteRvalue (Rvalue.Construct _ fields) = WroteOperands fields
-  WroteRvalue (Rvalue.Repeat a ty) = WroteOperand a × WroteType ty
-  WroteRvalue (Rvalue.ToSlice a ty) = WroteOperand a × WroteType ty
-  WroteRvalue (Rvalue.Reborrow place) = WrotePlace place
-  WroteRvalue (Rvalue.ToTable ty markers) = WroteType ty × WroteTypes markers
-  WroteRvalue (Rvalue.ToPointer callee) = WroteCalleeId callee
-  WroteRvalue _ = ⊤
-
-  abbrev pub WroteNote : Note → Type 0
-  WroteNote (Note.Mention place) = WrotePlace place
-  WroteNote (Note.Ascribe place _ ty) = WrotePlace place × WroteType ty
-  WroteNote (Note.Requires place ty) = WrotePlace place × WroteType ty
-  WroteNote (Note.Ends x) = WroteVariable x
-  WroteNote (Note.Freeze x place) = WroteVariable x × WrotePlace place
-  WroteNote (Note.Reserve x place) = WroteVariable x × WrotePlace place
-  WroteNote (Note.Find x) = WroteVariable x
-  WroteNote _ = ⊤
-
-  abbrev pub WroteStep : Step → Type 0
-  WroteStep (Step.Element index) = WroteVariable index
-  WroteStep _ = ⊤
-
-  abbrev pub WroteStatement : Statement → Type 0
-  WroteStatement (Statement.Assign x value) = WroteVariable x × WroteRvalue value
-  WroteStatement (Statement.Call x callee operands) =
-      WroteVariable x × WroteCalleeId callee × WroteOperands operands
-  WroteStatement (Statement.Write place value) = WrotePlace place × WroteOperand value
-  WroteStatement (Statement.Unpack place _) = WrotePlace place
-  WroteStatement (Statement.Replace place value ty) =
-      WrotePlace place × WroteOperand value × WroteType ty
-  WroteStatement (Statement.Drop place ty) = WrotePlace place × WroteType ty
-  WroteStatement (Statement.Return value) = WroteOperand value
-  WroteStatement (Statement.Note note) = WroteNote note
-  WroteStatement _ = ⊤
-
--- The level of an open `await`.
-abbrev pub in_await : Level
-in_await = Level.Await
+abbrev pub part_of : Task → ℕ
+part_of (Task-variants.Branch _ _ _ _ _) = 1
+part_of (Task-variants.Condition _ _) = 1
+part_of (Task-variants.LetCondition _ _ _) = 1
+part_of (Task-variants.GoOnIf _ _ _) = 1
+part_of (Task-variants.ReturnValue _ _) = 1
+part_of (Task-variants.Return _ _) = 1
+part_of (Task-variants.Scoped _ _) = 1
+part_of (Task-variants.Expr _ _) = 1
+part_of (Task-variants.DiscardUnlessWanted _ _) = 1
+part_of (Task-variants.Unpack _) = 1
+part_of Task-variants.ForgetName = 1
+part_of (Task-variants.Store _ _) = 1
+part_of (Task-variants.StoreLiteral _ _ _ _) = 1
+part_of (Task-variants.CompoundAssignment _ _ _ _) = 1
+part_of (Task-variants.ReserveTarget _ _ _ _ _) = 1
+part_of (Task-variants.Operand _) = 2
+part_of (Task-variants.LastOperand _) = 2
+part_of (Task-variants.Give _) = 2
+part_of Task-variants.Ignore = 2
+part_of (Task-variants.Pending _) = 2
+part_of (Task-variants.Consume _) = 2
+part_of (Task-variants.CopyLent _) = 2
+part_of (Task-variants.EndLoan _) = 2
+part_of (Task-variants.Borrowed _ _) = 2
+part_of (Task-variants.Deliver _) = 2
+part_of (Task-variants.Borrow _ _) = 2
+part_of (Task-variants.Address _ _) = 2
+part_of (Task-variants.Unary _ _) = 2
+part_of (Task-variants.RightOperand _ _ _) = 2
+part_of (Task-variants.Binary _ _ _) = 2
+part_of (Task-variants.BinaryOfBoth _ _) = 2
+part_of (Task-variants.CheckedBinary _ _ _) = 2
+part_of (Task-variants.Cast _) = 2
+part_of (Task-variants.Ascribed _ _ _) = 2
+part_of (Task-variants.Repeat _ _ _) = 2
+part_of (Task-variants.ToSlice _ _) = 2
+part_of (Task-variants.Literal _ _ _) = 2
+part_of (Task-variants.UpdateBase _ _ _) = 2
+part_of (Task-variants.Update _ _ _ _) = 2
+part_of (Task-variants.CallPointer _ _) = 3
+part_of (Task-variants.Arguments _ _) = 3
+part_of (Task-variants.Reserve _ _ _) = 3
+part_of (Task-variants.Packed _ _ _) = 3
+part_of (Task-variants.Pack _ _ _) = 3
+part_of (Task-variants.FinishCall _ _ _) = 3
+part_of (Task-variants.PushCall _ _ _ _) = 3
+part_of (Task-variants.CallNewClosure _ _ _) = 3
+part_of (Task-variants.CallWaiting _ _ _ _) = 3
+part_of (Task-variants.Await _ _) = 3
+part_of (Task-variants.Place _ _) = 4
+part_of (Task-variants.PlaceForFields _ _) = 4
+part_of (Task-variants.Field _ _) = 4
+part_of (Task-variants.Deref _) = 4
+part_of (Task-variants.Index _ _ _ _) = 4
+part_of (Task-variants.Element _ _) = 4
+part_of (Task-variants.CheckIndex _) = 4
+part_of (Task-variants.CheckRowsAgain _ _ _) = 4
+part_of (Task-variants.Thaw _ _) = 4
+part_of (Task-variants.Temporary _ _) = 4
+part_of (Task-variants.Holder _) = 4
+part_of (Task-variants.Opened _ _ _ _) = 4
+part_of (Task-variants.Unboxed _ _ _) = 4
+part_of (Task-variants.EmptyBox _ _ _) = 4
+part_of (Task-variants.NoteEmptied _ _ _) = 4
+part_of (Task-variants.Lend _ _) = 5
+part_of (Task-variants.LendArray _ _ _) = 5
+part_of (Task-variants.Subslice _ _ _ _) = 5
+part_of (Task-variants.Reborrow _ _ _) = 5
+part_of (Task-variants.ChooseArm _ _ _ _ _ _) = 6
+part_of (Task-variants.SwitchArms _ _ _) = 6
+part_of (Task-variants.KeepReachable _ _) = 6
+part_of (Task-variants.BindOrConsume _ _ _) = 6
+part_of (Task-variants.ArmBody _ _ _) = 6
+part_of (Task-variants.FinishRow _ _) = 6
+part_of (Task-variants.Turns _ _) = 6
+part_of (Task-variants.Groups _ _) = 6
+part_of (Task-variants.Probes _ _ _) = 6
+part_of (Task-variants.FollowAlternatives _ _ _ _ _) = 6
+part_of (Task-variants.Decision _ _) = 6
+part_of (Task-variants.Cases _ _) = 6
+part_of (Task-variants.TestOthers _ _ _ _) = 6
+part_of (Task-variants.Guard _ _) = 7
+part_of (Task-variants.GuardAndBind _ _) = 7
+part_of (Task-variants.GuardChoice _ _ _) = 7
+part_of (Task-variants.FinishGuard _ _ _ _) = 7
+part_of (Task-variants.SetVariables _) = 7
+part_of (Task-variants.RestoreChosen _) = 7
+part_of (Task-variants.RestoreWatched _) = 7
+part_of (Task-variants.Test _ _ _) = 8
+part_of (Task-variants.TestFields _ _ _ _ _) = 8
+part_of (Task-variants.TestElements _ _ _ _) = 8
+part_of (Task-variants.Compare _ _ _ _) = 8
+part_of (Task-variants.CallEquals _ _ _ _) = 8
+part_of (Task-variants.Alternatives _ _) = 8
+part_of (Task-variants.DeclareBindings _ _) = 8
+part_of (Task-variants.ReleaseBindingsLater _ _) = 8
+part_of (Task-variants.Bind _ _) = 8
+part_of (Task-variants.BindTested _ _ _) = 8
+part_of (Task-variants.BindVariable _ _ _ _) = 8
+part_of (Task-variants.BindFields _ _ _ _ _) = 8
+part_of (Task-variants.BindInPlace _ _ _ _) = 8
+part_of (Task-variants.BindApart _ _ _ _) = 8
+part_of (Task-variants.BindElements _ _ _) = 8
+part_of _ = 0

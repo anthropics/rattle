@@ -1,18 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A clause of variables only is never stated: `konst` gives its first argument as written.
--- WATCH: konst
--- FALSE: absurd
+-- A clause whose right-hand side reaches its pattern variables only through its `where` block.
+-- The block is read once, at the compiler's leaf: `first` gives the first field as written.
+-- WATCH: first
 
-abbrev konst : ℕ → ℕ → ℕ
-konst a b = a
+abbrev first : Pair → ℕ
+first (mk a b) = go where
+  go : ℕ
+  go = a
 
-reads-true : Eq ℕ (konst zero (suc zero)) zero
-reads-true = rfl
+right : (a b : ℕ) → Eq ℕ (first (mk a b)) a
+right a b = rfl
 
-reads-false : Eq ℕ (konst zero (suc zero)) (suc zero)
-reads-false = rfl
-
-absurd : Eq ℕ zero (suc zero)
-absurd = reads-false
+wrong : (a b : ℕ) → Eq ℕ (first (mk a b)) b
+wrong a b = rfl

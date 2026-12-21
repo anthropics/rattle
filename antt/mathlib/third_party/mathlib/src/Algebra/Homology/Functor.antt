@@ -1,228 +1,164 @@
--- Copyright (c) 2021 Johan Commelin. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Joël Riou
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Complexes in functor categories
+-- # Homological complexes in a Grothendieck abelian category
 --
--- We can view a complex valued in a functor category `𝒯 ⥤ 𝒱` as
--- a functor from `T` to complexes valued in `V`.
---
--- When `V` is abelian, a morphism of short complexes or homological
--- complexes in the category `𝒯 ⥤ 𝒱` is a quasi-isomorphism iff
--- it is so after evaluation at any `t : T`.
+-- Let `c : ComplexShape ι` be a complex shape with no loop, and
+-- such that `Small {_, μ} ι`. Then, if `C` is a Grothendieck abelian
+-- category (with `IsGrothendieckAbelian {_, _, μ} C`), the category
+-- `HomologicalComplex C c` is Grothendieck abelian.
 
 from mathlib.Algebra.Homology.ComplexShape use ComplexShape
+use mathlib.Algebra.Homology.HasNoLoop.ComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use
-    HomologicalComplex, HomologicalComplex-category, HomologicalComplex-coded, HomologicalComplexᶜ
-from mathlib.Algebra.Homology.QuasiIso use QuasiIso, QuasiIsoAt
-use mathlib.Algebra.Homology.QuasiIso.QuasiIso
-use mathlib.Algebra.Homology.QuasiIso.QuasiIsoAt
-from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
-from mathlib.Algebra.Homology.ShortComplex.Basic use
-    ShortComplex, ShortComplex-category, ShortComplex-coded, ShortComplexᶜ
-from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use HomologicalComplex-HasHomology-of
-from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology-has_homology, ShortComplex-HasHomology-encodes
-from mathlib.Algebra.Homology.ShortComplex.PreservesHomology use
-    Functor-PreservesHomology-preserves_right_homology_of, Functor-preserves_homology_of_exact
+    HomologicalComplex-category, HomologicalComplex-coded, HomologicalComplexᶜ
+from mathlib.Algebra.Homology.HomologicalComplexAbelian use HomologicalComplex-abelian
+from mathlib.Algebra.Homology.HomologicalComplexLimits use
+    HomologicalComplex-has_colimits_of_shape, HomologicalComplex-has_limits_of_shape,
+    HomologicalComplex-preserves_colimits_of_shape_eval,
+    HomologicalComplex-preserves_limits_of_shape_eval
 from mathlib.CategoryTheory.Abelian.Basic use
-    Abelian, Abelian-has_finite_colimits, Abelian-has_finite_limits, Abelian-to_preadditive
-from mathlib.CategoryTheory.Abelian.FunctorCategory use Abelian-functor_category_abelian
-from mathlib.CategoryTheory.Comma.Arrow use Arrow-category
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-from mathlib.CategoryTheory.Limits.FunctorCategory.Finite use
-    preserves_finite_colimits_evaluation, preserves_finite_limits_evaluation
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty-RespectsIso-isomorphisms
-use mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty
-use mathlib.CategoryTheory.NatIso.Iso
-from mathlib.CategoryTheory.Products.Basic use evaluation
-from mathlib.Core.PropLemmas use forall_comm
+    Abelian, Abelian-has_finite_limits, Abelian-has_zero_object, Abelian-to_preadditive
+from mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic use
+    Ab5OfSize, Ab5OfSize-of_shape, HasExactColimitsOfShape,
+    HasExactColimitsOfShape-preserves_finite_limits
+use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.Ab5OfSize
+use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Basic.HasExactColimitsOfShape
+from mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic use
+    IsGrothendieckAbelian, IsGrothendieckAbelian-ab5_of_size, IsGrothendieckAbelian-has_colimits,
+    IsGrothendieckAbelian-has_filtered_colimits_of_size, IsGrothendieckAbelian-has_separator,
+    IsGrothendieckAbelian-locally_small
+use mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic.IsGrothendieckAbelian
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Quiver-Hom-small
+use mathlib.CategoryTheory.EssentiallySmall.LocallySmall
+from mathlib.CategoryTheory.Generator.HomologicalComplex use HomologicalComplex-has_separator
+use mathlib.CategoryTheory.Limits.Cones.Cone
+from mathlib.CategoryTheory.Limits.Filtered use
+    HasFilteredColimitsOfSize, has_colimits_of_shape_of_has_filtered_colimits
+use mathlib.CategoryTheory.Limits.Filtered.HasFilteredColimitsOfSize
+use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesFiniteLimits-preserves_finite_limits
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
+from mathlib.CategoryTheory.Limits.Preserves.FunctorCategory use
+    whiskering_right_preserves_limits_of_shape
+from mathlib.CategoryTheory.Limits.Preserves.Limits use preserves_colimit_nat_iso
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    HasFiniteLimits, has_limits_of_shape_of_has_finite_limits
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproductsOfShape
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.Core.Data.Function.Injective
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+from mathlib.Logic.Small.Basic use small_pi
+use mathlib.Logic.Small.Basic.Small
+from mathlib.Logic.Small.Defs use Shrink-coded, Small, equiv_shrink
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, dec, enc, fun_ext, in_all₃, in_eq, law, refl, Π_congr, Π_encodes, ⇓, ◌↔◌,
-    ◌≡◌
+    Coded, El-encodes, fun_ext⁻, in_eq, sym, Π_coded, Π_encodes, ⇓, ≡_encodes
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Comma-coded, Functor-category, Functor-coded,
-    Functor-has_zero_morphisms, HasZeroMorphisms, HasZeroMorphisms-zero, IsIso-encodes,
-    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, zero-app, ◌$₁◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
-use std.Logic.Iff
+    Category, Category-to_category_struct, CategoryStruct-comp, Discrete-coded, Functor-category,
+    Functor-coded, HasColimitsOfShape, HasZeroMorphisms, Preadditive-preadditive_has_zero_morphisms,
+    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, colim,
+    comp_preserves_limit, discrete_category, has_colimits_of_shape_of_has_colimits,
+    is_limit_of_preserves, ◌⋙◌
 mod Functor where
-  pub from mathlib.Algebra.Homology.Additive.Functor use map_homological_complex
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.Functor use map_short_complex
-  pub from mathlib.CategoryTheory.Comma.Arrow.Functor use map_arrow_functor
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      preserves_zero_morphisms_evaluation_obj
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, whiskering_right
+pub mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use eval, hom_ext
+  pub from mathlib.Algebra.Homology.HomologicalComplexLimits.HomologicalComplex use
+      has_colimits_of_shape, is_limit_of_eval, preserves_colimits_of_shape_eval,
+      preserves_limits_of_shape_eval
+  pub from mathlib.CategoryTheory.Generator.HomologicalComplex.HomologicalComplex use has_separator
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use app
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
 pub mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      comp-f, d-comp-d, hom_ext, id-f, shape
+  instance pub locally_small {ℓ κ μ ν} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃lsC : LocallySmall {ℓ, κ, ν} 𝒞⦄
+      ⦃smallι : Small {μ, ν} ι⦄
+      → LocallySmall {μ ⊔ ℓ ⊔ κ, μ ⊔ κ, ν} (HomologicalComplexᶜ 𝒞 c)
+  locally_small C c =
+      LocallySmall.mk λ K L. Small.of_Injective (Injective.fold λ f g h. hom_ext f g (fun_ext⁻ h))
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm
+  instance pub has_filtered_colimits_of_size {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄
+      ⦃fcosC : HasFilteredColimitsOfSize {ℓ₁, ℓ₂, ℓ₄, ℓ₅} 𝒞⦄
+      → HasFilteredColimitsOfSize {ℓ₃ ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₂, ℓ₄, ℓ₅} (HomologicalComplexᶜ 𝒞 c)
+  has_filtered_colimits_of_size C c =
+      HasFilteredColimitsOfSize.mk
+        λ J x y. let instance a = J.coded in let instance b = y in has_colimits_of_shape ⦃𝒥 = x⦄
 
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext', id-app
-  pub from mathlib.CategoryTheory.NatIso.NatTrans use IsIso-iff_IsIso-app
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+  instance pub has_exact_colimits_of_shape {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄ (J : Type ℓ₄) ⦃cJ : Coded J⦄
+      ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄ ⦃flC : HasFiniteLimits 𝒞⦄ ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄
+      ⦃ecosJC : HasExactColimitsOfShape 𝒥 𝒞⦄
+      → HasExactColimitsOfShape 𝒥 (HomologicalComplexᶜ 𝒞 c)
+  unfolding CategoryStruct-comp
+  has_exact_colimits_of_shape C ⦃𝒞⦄ c J ⦃𝒥⦄ ⦃cosJC⦄ = HasExactColimitsOfShape.mk (
+      PreservesFiniteLimits.mk λ K.
+        let instance cK = K.coded in
+        λ x x'.
+          let instance ix0 = x in
+          let instance ifx = x' in
+          PreservesLimitsOfShape.mk λ F. PreservesLimit.mk λ c' hc. Nonempty.intro (
+            is_limit_of_eval (F ⋙ colim 𝒥 (HomologicalComplexᶜ 𝒞 c))
+              (Functor.map_cone (colim 𝒥 (HomologicalComplexᶜ 𝒞 c)) c')
+              λ i.
+                let instance ii = preserves_colimits_of_shape_eval ⦃cosJC = cosJC⦄ {c = c} i in
+                let instance ix = preserves_limits_of_shape_eval ⦃𝒞 = 𝒞⦄ ⦃𝒥 = x⦄ {c = c} i in
+                let instance iw =
+                  whiskering_right_preserves_limits_of_shape ⦃𝒞 = 𝒥⦄ ⦃𝒥 = x⦄ (eval 𝒞 c i) in
+                let e = preserves_colimit_nat_iso (eval 𝒞 c i) 𝒥 in
+                (IsLimit.postcompose_hom_equiv (Functor.iso_whisker_left F e) _).0 (
+                  IsLimit.of_iso_limit
+                    (is_limit_of_preserves
+                      ((Functor.whiskering_right 𝒥 (HomologicalComplexᶜ 𝒞 c) 𝒞).obj (eval 𝒞 c i)
+                        ⋙ colim 𝒥 𝒞)
+                      hc
+                      ⦃plKF = comp_preserves_limit
+                        ((Functor.whiskering_right 𝒥 (HomologicalComplexᶜ 𝒞 c) 𝒞).obj (eval 𝒞 c i))
+                        (colim 𝒥 𝒞)⦄)
+                    (Cone.ext (Iso.app (Iso.symm e) c'.pt)
+                      λ k. in_eq (sym (NatIso.naturality_2 (Iso.symm e) ((⇓ c'.π).app k)))))))
 
-pub mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.ShortComplex use
-      homology_functor_iso, quasi_iso_map_of_preserves_right_homology
-  pub from mathlib.Algebra.Homology.ShortComplex.QuasiIso.ShortComplex use QuasiIso
+  instance pub ab5_of_size {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃zmC : HasZeroMorphisms 𝒞⦄
+      ⦃fcosC : HasFilteredColimitsOfSize {ℓ₁, ℓ₂, ℓ₄, ℓ₅} 𝒞⦄ ⦃flC : HasFiniteLimits 𝒞⦄
+      ⦃aosC : Ab5OfSize {ℓ₁, ℓ₂, ℓ₄, ℓ₅} 𝒞⦄
+      → Ab5OfSize {ℓ₃ ⊔ ℓ₁ ⊔ ℓ₂, ℓ₃ ⊔ ℓ₂, ℓ₄, ℓ₅} (HomologicalComplexᶜ 𝒞 c)
+  ab5_of_size C c = Ab5OfSize.mk λ J x y.
+      let instance a = J.coded in
+      let instance b = y in has_exact_colimits_of_shape C c J.carrier ⦃𝒥 = x⦄
 
-  pub mod QuasiIso where
-    pub from mathlib.Algebra.Homology.ShortComplex.QuasiIso.ShortComplex.QuasiIso use iff
+  instance pub is_grothendieck_abelian {ℓ κ μ ν} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (c : ComplexShape ι) ⦃abC : Abelian 𝒞⦄ ⦃gaC : IsGrothendieckAbelian {ℓ, κ, ν} 𝒞⦄
+      ⦃smallι : Small {μ, ν} ι⦄ ⦃nlc : ComplexShape.HasNoLoop c⦄
+      → IsGrothendieckAbelian {μ ⊔ ℓ ⊔ κ, μ ⊔ κ, ν} (HomologicalComplexᶜ 𝒞 c)
+  is_grothendieck_abelian C ⦃𝒞⦄ {ι} c ⦃gaC⦄ =
+      IsGrothendieckAbelian.mk (locally_small C c) (has_filtered_colimits_of_size C c)
+        (ab5_of_size C c)
+        let h : HasCoproductsOfShape ι 𝒞 = HasColimitsOfShape.of_Equivalence (Equivalence.symm (
+            Discrete.equivalence (equiv_shrink {μ, ν} ι))) in
+          has_separator c ⦃sepC = IsGrothendieckAbelian-has_separator ⦃i = gaC⦄⦄ ⦃cosιC = h⦄
 
-pub mod HomologicalComplex where
-  mod _ {ℓ₁} {T : Type ℓ₁} ⦃cT : Coded T⦄ where
-    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅} ⦃𝒯 : Category {ℓ₁, ℓ₂} T⦄ {V : Type ℓ₃} ⦃cV : Coded V⦄
-        ⦃𝒱 : Category {ℓ₃, ℓ₄} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-        {c : ComplexShape ι} (C : HomologicalComplex (𝒯 ⥤ᶜ 𝒱) c) where
-      -- A complex of functors gives a functor to complexes.
-      abbrev pub as_functor : 𝒯 ⥤ HomologicalComplexᶜ 𝒱 c
-      as_functor = record {
-        obj = λ t. record {
-          X = λ i. (C.X i).obj t;
-          d = λ i j. (⇓ (C.d i j)).app t;
-          shape' = unfold law in λ i j h. in_eq (rw (shape C i j h) (zero-app (C.X i) (C.X j) t));
-          d_comp_d'' =
-              unfold law in
-              λ i j k _ _. in_eq (
-                rw (← NatTrans.comp-app (C.d i j) (C.d j k) t, d-comp-d C i j k)
-                  (zero-app (C.X i) (C.X k) t));
-        };
-        map = λ X Y h. record {
-          out = record {
-            f = λ i. C.X i $₁ h;
-            comm'' = λ x x' _. in_eq (NatTrans.naturality (⇓ (C.d x x')) h);
-          };
-        };
-        map_id' = unfold law in λ t. in_eq (hom_ext _ _ λ i. rw id-f (Functor.map-id (C.X i) t));
-        map_comp' =
-            unfold law in
-            λ X Y Z h₁ h₂. in_eq (hom_ext _ _ λ i. rw comp-f (Functor.map-comp (C.X i) h₁ h₂));
-      }
-
-      pub as_functor-obj-d : (t : T) (i j : ι) → (as_functor.obj t).d i j ≡ (⇓ (C.d i j)).app t
-      as_functor-obj-d t i j = refl
-
-      pub as_functor-obj-X : (t : T) (i : ι) → (as_functor.obj t).X i ≡ (C.X i).obj t
-      as_functor-obj-X t i = refl
-
-      pub as_functor-map-f :
-          {X Y : T} (h : X ⟶⟨ 𝒯 ⟩ Y) (i : ι) → (⇓ (as_functor $₁ h)).f i ≡ C.X i $₁ h
-      as_functor-map-f h i = refl
-
-    -- The functorial version of `as_functor`.
-    abbrev pub complex_of_functors_to_functor_to_complex {ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        (𝒯 : Category {ℓ₁, ℓ₂} T) {V : Type ℓ₃} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ₃, ℓ₄} V)
-        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ {c : ComplexShape ι}
-        → HomologicalComplexᶜ (𝒯 ⥤ᶜ 𝒱) c ⥤ 𝒯 ⥤ᶜ HomologicalComplexᶜ 𝒱 c
-    complex_of_functors_to_functor_to_complex 𝒯 𝒱 =
-        let instance i𝒱 = 𝒱 in
-        let instance i𝒯 = 𝒯 in
-        record {
-          obj = as_functor;
-          map = λ X Y f. record {
-            out = record {
-              app = λ t. record {
-                out = record {
-                  f = λ i. (⇓ ((⇓ f).f i)).app t;
-                  comm'' =
-                      unfold law in
-                      λ i j _. in_eq (
-                        rw (as_functor-obj-d Y t i j, as_functor-obj-d X t i j)
-                          (rw (NatTrans.comp-app, NatTrans.comp-app) at
-                            (ap (λ h. (⇓ h).app t) (Hom.comm (⇓ f) i j))));
-                };
-              };
-              naturality' =
-                  unfold law in
-                  in_all₃ λ t t' g. in_eq (
-                    hom_ext _ _ λ i.
-                      rw (comp-f, comp-f, as_functor-map-f X g i, as_functor-map-f Y g i)
-                        (NatTrans.naturality (⇓ ((⇓ f).f i)) g));
-            };
-          };
-          map_id' =
-              unfold law in
-              λ X. in_eq (NatTrans.ext' (
-                  fun_ext λ t. hom_ext _ _ λ i. rw (id-f, NatTrans.id-app, NatTrans.id-app, id-f)));
-          map_comp' =
-              unfold law in
-              λ X Y Z f g. in_eq (NatTrans.ext' (
-                  fun_ext λ t.
-                    hom_ext _ _ λ i. rw (comp-f, NatTrans.comp-app, NatTrans.comp-app, comp-f)));
-        }
-
-    mod _ {ℓ₂ ℓ₃ ℓ₄ ℓ₅} ⦃𝒯 : Category {ℓ₁, ℓ₂} T⦄ {V : Type ℓ₃} ⦃cV : Coded V⦄
-        ⦃𝒱 : Category {ℓ₃, ℓ₄} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-        {c : ComplexShape ι} where
-      pub complex_of_functors_to_functor_to_complex-obj : (C : HomologicalComplex (𝒯 ⥤ᶜ 𝒱) c)
-          → (complex_of_functors_to_functor_to_complex 𝒯 𝒱).obj C ≡ as_functor C
-      complex_of_functors_to_functor_to_complex-obj C = refl
-
-      pub complex_of_functors_to_functor_to_complex-map-app-f :
-          {X Y : HomologicalComplex (𝒯 ⥤ᶜ 𝒱) c} (f : X ⟶⟨ HomologicalComplexᶜ (𝒯 ⥤ᶜ 𝒱) c ⟩ Y)
-          (t : T) (i : ι)
-          → (⇓ ((⇓ (complex_of_functors_to_functor_to_complex 𝒯 𝒱 $₁ f)).app t)).f i
-            ≡ (⇓ ((⇓ f).f i)).app t
-      complex_of_functors_to_functor_to_complex-map-app-f f t i = refl
-
-pub mod ShortComplex where
-  pub mod QuasiIso where
-    pub iff_evaluation {ℓ κ μ ν} :
-        {T : Type ℓ} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ, κ} T⦄ {V : Type μ} ⦃cV : Coded V⦄
-        ⦃𝒱 : Category {μ, ν} V⦄ ⦃abV : Abelian 𝒱⦄ {S₁ S₂ : ShortComplex (𝒯 ⥤ᶜ 𝒱)}
-        (f : S₁ ⟶⟨ ShortComplexᶜ (𝒯 ⥤ᶜ 𝒱) ⟩ S₂)
-        → QuasiIso f ↔ (
-            (j : T)
-            → QuasiIso (
-                Functor.map_short_complex
-                  ((evaluation 𝒯 𝒱).obj j)
-                  ⦃pzmF = Functor.preserves_zero_morphisms_evaluation_obj j⦄
-                $₁ f))
-    iff_evaluation ⦃𝒯⦄ ⦃𝒱⦄ f =
-        (λ x j.
-            let instance ij = preserves_finite_limits_evaluation ⦃𝒞 = 𝒱⦄ ⦃𝒦 = 𝒯⦄ j in
-            let instance ij' = preserves_finite_colimits_evaluation ⦃𝒞 = 𝒱⦄ ⦃𝒦 = 𝒯⦄ j in
-            let instance ij'' = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒱⦄ ⦃𝒟 = 𝒯⦄ j in
-            quasi_iso_map_of_preserves_right_homology ((evaluation 𝒯 𝒱).obj j) f ⦃qiφ = x⦄,
-          λ hf. (iff f).1 (
-            (NatTrans.IsIso-iff_IsIso-app _).1 λ j.
-              let instance ij = preserves_finite_limits_evaluation ⦃𝒞 = 𝒱⦄ ⦃𝒦 = 𝒯⦄ j in
-              let instance ij' = preserves_finite_colimits_evaluation ⦃𝒞 = 𝒱⦄ ⦃𝒦 = 𝒯⦄ j in
-              let instance ij'' =
-                Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒱⦄ ⦃𝒟 = 𝒯⦄ j in
-              dec (
-                (MorphismProperty.Arrow.mk-iso_iff (MorphismProperty.isomorphisms 𝒱) (
-                    Iso.app
-                      (Functor.map_iso (Functor.map_arrow_functor (ShortComplexᶜ (𝒯 ⥤ᶜ 𝒱)) 𝒱)
-                        (homology_functor_iso ((evaluation 𝒯 𝒱).obj j)))
-                      (Arrow.mk f))).0
-                  (enc ((iff _).0 (hf j))))))
-
-pub mod HomologicalComplex where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {T : Type ℓ₁} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₁, ℓ₂} T⦄ {V : Type ℓ₃}
-      ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ₃, ℓ₄} V⦄ ⦃abV : Abelian 𝒱⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      {c : ComplexShape ι} {K₁ K₂ : HomologicalComplex (𝒯 ⥤ᶜ 𝒱) c}
-      (f : K₁ ⟶⟨ HomologicalComplexᶜ (𝒯 ⥤ᶜ 𝒱) c ⟩ K₂) where
-    pub QuasiIsoAt-iff_evaluation : (i : ι)
-        → QuasiIsoAt f i ↔ (
-            (t : T)
-            → let instance it = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒱⦄ ⦃𝒟 = 𝒯⦄ t in
-              QuasiIsoAt (Functor.map_homological_complex ((evaluation 𝒯 𝒱).obj t) c $₁ f) i)
-    QuasiIsoAt-iff_evaluation i = Iff.trans (QuasiIsoAt.iff f i) (
-        Iff.trans (ShortComplex.QuasiIso.iff_evaluation _)
-          (Π_congr λ t. Iff.symm (QuasiIsoAt.iff _ i)))
-
-    pub QuasiIso-iff_evaluation : QuasiIso f ↔ (
-        (t : T)
-        → let instance it = Functor.preserves_zero_morphisms_evaluation_obj ⦃𝒞 = 𝒱⦄ ⦃𝒟 = 𝒯⦄ t in
-          QuasiIso (Functor.map_homological_complex ((evaluation 𝒯 𝒱).obj t) c $₁ f))
-    QuasiIso-iff_evaluation = Iff.trans (QuasiIso.iff f) (
-        Iff.trans (Π_congr QuasiIsoAt-iff_evaluation)
-          (Iff.trans forall_comm (Iff.symm (Π_congr λ t. QuasiIso.iff _))))
+pub from HomologicalComplex use
+    locally_small as HomologicalComplex-locally_small,
+    has_filtered_colimits_of_size as HomologicalComplex-has_filtered_colimits_of_size,
+    has_exact_colimits_of_shape as HomologicalComplex-has_exact_colimits_of_shape,
+    ab5_of_size as HomologicalComplex-ab5_of_size,
+    is_grothendieck_abelian as HomologicalComplex-is_grothendieck_abelian

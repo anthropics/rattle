@@ -1,33 +1,50 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A NaN's exponent is all ones.
+-- The reference spec. Each operation rounds to binary64.
 
-from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌/◌, ◌^◌
-from Rattle.roots.specs use IsNan
-from RattleIeee.Bits use nan_bits, of_bits
-from RattleIeee.Float use Float, binary64, canonicalize, is_nan, nan
-from RattleSep.Proofs.Ieee.Bits use nan_bits_is
-from RattleSep.Proofs.Ieee.Numbers use and_l, eqb→eq
-from RattleTriples.Tests use T
-from native.Bits use bit_and-sub-one
-from native.Bool use eqb
-from std.Bool use false, not, true
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleIeee.Arithmetic use div, mul, sqrt, sub
+from RattleIeee.Compare use eq, le, lt
+from RattleIeee.Float use Float, binary64, fin, is_nan, with_sign
+from RattleIntegers.Integer use pos
+from std.Bool use cond, false, true
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
-still_nan : (x : Float) → is_nan x ≡ is_nan (canonicalize x)
-still_nan (nan _ _ _) = refl
-still_nan _ = refl
+abbrev pub zero : Float
+zero = fin false 0 (pos 0)
 
-pub nan_exponent : (value : Float) (bits : ℕ)
-    → canonicalize (of_bits binary64 bits) ≡ value
-    → IsNan value
-    → bit_and (bits / 2 ^ 52) 2047 ≡ 2047
-nan_exponent value bits e h =
-    let is_pattern : nan_bits binary64 bits ≡ true =
-      nan_bits_is binary64 bits ∙ still_nan (of_bits binary64 bits) ∙ ap is_nan e ∙ h in
-    let all_ones = eqb→eq (bits % 2 ^ 63 / 2 ^ 52) 2047 (
-      and_l (eqb (bits % 2 ^ 63 / 2 ^ 52) 2047) (not (eqb (bits % 2 ^ 52) 0))
-        (subst T (sym is_pattern) tt)) in
-    let field : bits / 2 ^ 52 % 2048 ≡ 2047 = omega in
-    bit_and-sub-one (bits / 2 ^ 52) 2048 omega refl ∙ field
+abbrev pub two : Float
+two = fin false 1 (pos 1)
+
+abbrev pub four : Float
+four = fin false 1 (pos 2)
+
+abbrev pub huge : Float
+huge = fin false 1 (pos 500)
+
+abbrev pub IsModerate : Float → Type 0
+IsModerate x = le (with_sign false x) huge ≡ true
+
+abbrev pub IsNonzero : Float → Type 0
+IsNonzero x = eq x zero ≡ false
+
+abbrev pub IsNan : Float → Type 0
+IsNan x = is_nan x ≡ true
+
+abbrev pub HasNoNan : Option Float → Type 0
+HasNoNan none = Unit
+HasNoNan (some x) = is_nan x ≡ false
+
+mod _ (a b c : Float) where
+  abbrev pub discriminant : Float
+  discriminant = sub binary64 (mul binary64 b b) (mul binary64 (mul binary64 four a) c)
+
+  abbrev pub numerator : Float
+  numerator = sub binary64 (sqrt binary64 discriminant) b
+
+  abbrev pub formula : Float
+  formula = div binary64 numerator (mul binary64 two a)
+
+  abbrev pub root : Option Float
+  root = cond (lt discriminant zero) none (some formula)

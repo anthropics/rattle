@@ -1,183 +1,205 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two numbers that have no bit in common, and the operations that keep them so.
-from Prim.Native.Nat use
-    bit_and, bit_or, bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.walk_rules.specs.Lemmas.Bits use and_assoc
-from RattleLemmas.Bits use count_leading_zeros, count_ones
-from RattleLemmas.Proofs.Bits.Counting use
-    count_leading_zeros_size, count_ones-two-pow-sub-one, count_ones_step
-from RattleLemmas.Proofs.Bits.Masks use bit_and_complement, bit_and_parts
-from RattleLemmas.Proofs.Numbers use
-    mul-add-div_of_lt, two-pow-add-sub, two-pow-add-sub-one, two-pow-sub-one-lt
-from native.Bits use
-    bin_ind, bit_and-div-two-pow, bit_and-two-pow-sub-one, bit_and-zero, bit_and_comm,
-    bit_and_comm as and_comm, bit_and_self, bit_and_step, bit_or-add-bit_and, bit_or-div-two-pow,
-    bit_or-eq-add, bit_or-lt-two-pow, bit_or-mod-two-pow, bit_xor-add-bit_and, bit_xor-div-two-pow,
-    bit_xor-mod-two-pow, mul-two-pow-bit_and, two-pow-pos, zero-bit_and
-from native.Decide use dec_lt
-from native.Nat use mod-eq_of_lt, pow-suc, zero-div
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- What it is for a Known to be true of a result, and the functions of known.rt that compute no
+-- operation: tight, either, both, within, low.
+from Prim.Native.Nat use bit_and, bit_or, max, min, ℕ, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.machine.specs.Sizes use size
+from Rattle.machine.types use Size
+from Rattle.mid.specs.Ops use bin, un
+from Rattle.mid.types use BinOp, UnOp
+from Rattle.walk_rules.specs.Lemmas.Transfer.Clear use
+    Clear, Clear-above, Clear-and_l, Clear-and_r, Clear-cut_l, Clear-filled, Clear-flip, Clear-or,
+    Clear-within, Clear-zero, and_split, below_flip, clear, flip
+from Rattle.walk_rules.specs.Words use at, low, one
+from Rattle.walk_theory.specs.Facts use Known, Meets
+from RattleLemmas.Bits use count_leading_zeros
+from RattleLemmas.Proofs.Numbers use div-le-div
+from RattleLemmas.Widths use Width, bits
+from RattleLemmas.Words use truncate
+from native.Bits use bit_and-two-pow-sub-one, two-pow-le-two-pow, two-pow-pos
+from native.Nat use div-add-mod', mod-eq_of_lt, mod-lt, mul-le-mul_right
+from std.Path use sym, ◌∙◌, ◌≡◌
 
--- A record, so that the two numbers can be inferred from a hypothesis.
-pub record Clear (x z : ℕ) : Type 0 where
-  pub apart : bit_and x z ≡ 0
+abbrev pub known : ℕ → ℕ → ℕ → Known
+known lo hi zeros = record { lo = lo; hi = hi; zeros = zeros }
 
-pub clear : {x z : ℕ} → bit_and x z ≡ 0 → Clear x z
-clear e = record { apart = e }
+pub meets : {lo hi zeros x : ℕ} → lo ≤ x → x ≤ hi → Clear x zeros → Meets (known lo hi zeros) x
+meets p q h = (p, q, h.apart)
 
--- `!z` on a word
-abbrev pub flip : ℕ → ℕ
-flip z = 2 ^ 64 - 1 - z
+pub between : {lo hi x : ℕ} → lo ≤ x → x ≤ hi → Meets (known lo hi 0) x
+between {lo} {hi} {x} p q = meets p q (Clear-zero x)
 
-pub Clear-comm : {x z : ℕ} → Clear x z → Clear z x
-Clear-comm {x} {z} h = clear (and_comm z x ∙ h.apart)
+pub zeros_of : (k : Known) {x : ℕ} → Meets k x → Clear x k.zeros
+zeros_of k h = clear h.2
 
-pub Clear-zero : (x : ℕ) → Clear x 0
-Clear-zero x = clear (bit_and-zero x)
+-- the greatest number of a width
+abbrev pub mask_of : Width → ℕ
+mask_of w = 2 ^ bits w - 1
 
--- ---- fewer bits on either side
-pub Clear-and_l : {x z : ℕ} (m : ℕ) → Clear x z → Clear x (bit_and z m)
-Clear-and_l {x} {z} m h = clear (sym (and_assoc x z m) ∙ rw h.apart (zero-bit_and m))
+abbrev pub Fits : Width → Known → Type 0
+Fits w k = k.hi ≤ mask_of w
 
-pub Clear-and_r : {x z : ℕ} (m : ℕ) → Clear x z → Clear x (bit_and m z)
-Clear-and_r {x} {z} m h = rw (and_comm m z) (Clear-and_l m h)
+abbrev pub Exact : Known → Type 0
+Exact k = k.lo ≡ k.hi
 
-pub Clear-cut_r : {x z : ℕ} (k : ℕ) → Clear x z → Clear x (z % 2 ^ k)
-Clear-cut_r {x} {z} k h = rw (← bit_and-two-pow-sub-one k z) (Clear-and_l (2 ^ k - 1) h)
+pub fitted : (w : Width) (k : Known) {x : ℕ} → Fits w k → Meets k x → x < 2 ^ bits w
+fitted w k fits h = omega (two-pow-pos (bits w), h.1)
 
-pub Clear-cut_l : {x z : ℕ} (k : ℕ) → Clear x z → Clear (x % 2 ^ k) z
-Clear-cut_l k h = Clear-comm (Clear-cut_r k (Clear-comm h))
+pub the_word : (k : Known) {x : ℕ} → Exact k → Meets k x → x ≡ k.lo
+the_word k exact h = omega (h.0, h.1)
 
--- ---- digit by digit
-Clear-halves : {x z : ℕ} → Clear x z → Clear (x / 2) (z / 2) × (min (x % 2) (z % 2) ≡ 0)
-Clear-halves {x} {z} h = omega (bit_and_step x z)
+-- ---- the relations
 
-Clear-whole : (x z : ℕ) → Clear (x / 2) (z / 2) → min (x % 2) (z % 2) ≡ 0 → Clear x z
-Clear-whole x z upper last = omega (bit_and_step x z)
+-- every word that meets k meets r
+abbrev pub Within : Known → Known → Type 0
+Within k r = (x : ℕ) → Meets k x → Meets r x
 
-no_digit : (x a b c : ℕ) → x ≤ 1 → c ≤ a + b → min x a ≡ 0 → min x b ≡ 0 → min x c ≡ 0
-no_digit x a b c p q r t = omega
+-- r is true of what f gives on words that meet a, or a and b
+abbrev pub Sound₁ : (ℕ → ℕ) → Known → Known → Type 0
+Sound₁ f a r = (x : ℕ) → Meets a x → Meets r (f x)
 
--- an operation on digits that sets none where both operands have none
-Clear-both : (f : ℕ → ℕ → ℕ)
-    → ((a b : ℕ) → f a b / 2 ≡ f (a / 2) (b / 2))
-    → ((a b : ℕ) → f a b % 2 ≤ a % 2 + b % 2)
-    → (x a b : ℕ) → Clear x a
-    → Clear x b
-    → Clear x (f a b)
-Clear-both f upper last =
-    bin_ind (λ (x : ℕ). (a b : ℕ) → Clear x a → Clear x b → Clear x (f a b))
-      (λ a b p q. clear (zero-bit_and (f a b)))
-      λ x ih a b p q.
-        let p' = Clear-halves p in
-        let q' = Clear-halves q in
-        Clear-whole x (f a b) (rw (upper a b) (ih (a / 2) (b / 2) p'.0 q'.0))
-          (no_digit (x % 2) (a % 2) (b % 2) (f a b % 2) omega (last a b) p'.1 q'.1)
+abbrev pub Sound₂ : (ℕ → ℕ → ℕ) → Known → Known → Known → Type 0
+Sound₂ f a b r = (x y : ℕ) → Meets a x → Meets b y → Meets r (f x y)
 
-pub Clear-or : {x a b : ℕ} → Clear x a → Clear x b → Clear x (bit_or a b)
-Clear-or {x} {a} {b} =
-    Clear-both bit_or (λ c d. bit_or-div-two-pow 1 c d)
-      (λ c d. omega (bit_or-mod-two-pow 1 c d, bit_or-add-bit_and (c % 2) (d % 2))) x a b
+-- A branch ends in a call of tight or range, whose result r holds of all that meets the parts k.
+pub tightened₁ : (f : ℕ → ℕ) (a k r : Known) → Sound₁ f a k → Within k r → Sound₁ f a r
+tightened₁ f a k r sound wide x p = wide (f x) (sound x p)
 
-pub Clear-xor : {x a b : ℕ} → Clear x a → Clear x b → Clear x (bit_xor a b)
-Clear-xor {x} {a} {b} =
-    Clear-both bit_xor (λ c d. bit_xor-div-two-pow 1 c d)
-      (λ c d. omega (bit_xor-mod-two-pow 1 c d, bit_xor-add-bit_and (c % 2) (d % 2))) x a b
+pub tightened₂ : (f : ℕ → ℕ → ℕ) (a b k r : Known) → Sound₂ f a b k → Within k r → Sound₂ f a b r
+tightened₂ f a b k r sound wide x y p q = wide (f x y) (sound x y p q)
 
-complement_halves : (k z : ℕ)
-    → z < 2 ^ suc k
-    → ((2 ^ suc k - 1 - z) / 2 ≡ 2 ^ k - 1 - z / 2) × ((2 ^ suc k - 1 - z) % 2 ≡ 1 - z % 2)
-complement_halves k z small = omega (pow-suc 2 k)
+-- bin and un first take the low bits of their operands
+pub bin_of_low : (s : Size) (o : BinOp) (lhs rhs a b r : Known)
+    → Sound₁ (low s) lhs a
+    → Sound₁ (low s) rhs b
+    → Sound₂ (bin o (size s)) a b r
+    → Sound₂ (at s o) lhs rhs r
+bin_of_low s o lhs rhs a b r left right sound x y p q =
+    sound (low s x) (low s y) (left x p) (right y q)
 
--- a number is its bits under a mask and its bits outside it
-pub and_split : (k x m : ℕ) → x < 2 ^ k → m < 2 ^ k → bit_and x m + bit_and x (2 ^ k - 1 - m) ≡ x
-and_split k x m p q =
-    omega only (bit_and_complement k m x q p, bit_and_comm x m, bit_and_comm x (2 ^ k - 1 - m))
+pub un_of_low : (s : Size) (o : UnOp) (src a r : Known)
+    → Sound₁ (low s) src a
+    → Sound₁ (un o (size s)) a r
+    → Sound₁ (one s o) src r
+un_of_low s o src a r first sound x p = sound (low s x) (first x p)
 
-pub Clear-flip : {x : ℕ} → x < 2 ^ 64 → Clear x (flip x)
-Clear-flip {x} word = omega (and_split 64 x x word word, bit_and_self x)
+-- Operands that are known exactly give one word.
+pub exact₁ : (f : ℕ → ℕ) (a r : Known) → Exact a → Meets r (f a.lo) → Sound₁ f a r
+exact₁ f a r e h x p = rw (the_word a e p) h
 
--- a word is at most the complement of what it is clear of
-pub below_flip : {x z : ℕ} → x < 2 ^ 64 → z < 2 ^ 64 → Clear x z → x ≤ flip z
-below_flip {x} {z} p q h = omega (bit_or-eq-add x z h.apart, bit_or-lt-two-pow 64 x z p q)
+pub exact₂ :
+    (f : ℕ → ℕ → ℕ) (a b r : Known) → Exact a → Exact b → Meets r (f a.lo b.lo) → Sound₂ f a b r
+exact₂ f a b r e e' h x y p q = rw (the_word a e p, the_word b e' q) h
 
--- and has no more bits set
-pub ones-flip : {x z : ℕ} → x < 2 ^ 64 → z < 2 ^ 64 → Clear x z → count_ones x ≤ count_ones (flip z)
-ones-flip {x} {z} p q h =
-    let inside : bit_and x (flip z) ≡ x = omega (and_split 64 x z p q) in
-    rw inside at (ones_and x (flip z))
-  where
-    ones_and : (a b : ℕ) → count_ones (bit_and a b) ≤ count_ones b
-    ones_and =
-        bin_ind (λ (a : ℕ). (b : ℕ) → count_ones (bit_and a b) ≤ count_ones b)
-          (λ b. rw (zero-bit_and b) (omega (count_ones-two-pow-sub-one 0)))
-          λ a ih b.
-            let last : bit_and a b % 2 ≤ b % 2 = omega (bit_and_step a b) in
-            rw (count_ones_step (bit_and a b), count_ones_step b, bit_and-div-two-pow 1 a b)
-              (omega (ih (b / 2)))
+-- ---- ANY, exactly, tight
 
--- no bit of z lies outside the bits of y
-pub Clear-within : {x y z : ℕ} → y < 2 ^ 64 → z < 2 ^ 64 → Clear z (flip y) → Clear x y → Clear x z
-Clear-within {x} {y} {z} p q inside h =
-    let kept : bit_and z y ≡ z = omega (and_split 64 z y q p) in rw kept at (Clear-and_r z h)
+pub exactly : {x : ℕ} → x < 2 ^ 64 → Meets (known x x (flip x)) x
+exactly word = meets omega omega (Clear-flip word)
 
--- ---- the bits above a number's own
-pub Clear-above : {x : ℕ} (m : ℕ) → m ≤ 64 → x < 2 ^ m → Clear x (flip (2 ^ m - 1))
-Clear-above {x} m small h =
-    let rest : 64 - m + m ≡ 64 = omega in
-    let above : flip (2 ^ m - 1) ≡ (2 ^ (64 - m) - 1) * 2 ^ m =
-      omega (rw rest at (two-pow-add-sub (64 - m) m), two-pow-pos m) in
-    rw above (Clear-comm (clear (mul-two-pow-bit_and m (2 ^ (64 - m) - 1) x h)))
+-- a word is at most `top`
+pub under_top :
+    (k : Known) {x : ℕ} → k.hi < 2 ^ 64 → k.zeros < 2 ^ 64 → Meets k x → x ≤ min k.hi (flip k.zeros)
+under_top k p q h = let below = h.1 in omega (below_flip omega q (zeros_of k h))
 
--- `u64::MAX >> leading_zeros(top)` has every bit that a number up to top has
-pub Clear-filled : {x top : ℕ}
-    → top < 2 ^ 64
-    → x ≤ top
-    → Clear x (flip ((2 ^ 64 - 1) / 2 ^ count_leading_zeros 64 top))
-Clear-filled {x} {top} word h =
-    let (m, sum, under, least) = count_leading_zeros_size 64 top word in
-    let z = count_leading_zeros 64 top in
-    let whole : m + z ≡ 64 = omega in
-    let parts : 2 ^ 64 - 1 ≡ (2 ^ m - 1) * 2 ^ z + (2 ^ z - 1) =
-      rw whole at (two-pow-add-sub-one m z) in
-    let filled : (2 ^ 64 - 1) / 2 ^ z ≡ 2 ^ m - 1 =
-      ap (λ (n : ℕ). n / 2 ^ z) parts
-      ∙ mul-add-div_of_lt (2 ^ m - 1) {base = 2 ^ z} (two-pow-sub-one-lt z) in
-    rw filled (Clear-above m omega omega)
+pub tight_exact : (k : Known) (top : ℕ)
+    → k.hi < 2 ^ 64
+    → k.zeros < 2 ^ 64
+    → top ≡ min k.hi (flip k.zeros)
+    → top ≤ k.lo
+    → Within k (known top top (flip top))
+tight_exact k top p q is met x h =
+    let same : top ≡ x = omega (under_top k p q h, h.0) in rw same (exactly (omega h.1))
 
--- ---- shifts
-pub Clear-shl : {x z : ℕ} (c : ℕ) → Clear x z → Clear (x * 2 ^ c) (z * 2 ^ c)
-Clear-shl {x} {z} c h =
-    let block = bit_and_parts c x z 0 0 (two-pow-pos c) (two-pow-pos c) in
-    let same : (n : ℕ) → n * 2 ^ c + 0 ≡ n * 2 ^ c = λ n. omega in
-    omega (rw (same x, same z, h.apart) at block)
+-- f has every bit that a number up to x has, as the result of `filled` does.
+abbrev pub Fills : ℕ → ℕ → Type 0
+Fills x f = (y : ℕ) → y ≤ x → Clear y (flip f)
 
-pub Clear-shr : {x z : ℕ} (c : ℕ) → Clear x z → Clear (x / 2 ^ c) (z / 2 ^ c)
-Clear-shr {x} {z} c h = clear (sym (bit_and-div-two-pow c x z) ∙ rw h.apart (zero-div (2 ^ c)))
+pub filled : {x : ℕ} → x < 2 ^ 64 → Fills x ((2 ^ 64 - 1) / 2 ^ count_leading_zeros 64 x)
+filled word y below = Clear-filled word below
 
--- ---- the run of set bits at the low end of z, as `z & !(z + 1)` gives it
-run : (k z : ℕ) → z + 1 < 2 ^ k → (j : ℕ) × (bit_and z (2 ^ k - 1 - (z + 1)) ≡ 2 ^ j - 1)
-run zero z h = absurd omega
-run (suc k) z h =
-    let power = pow-suc 2 k in
-    let c = complement_halves k (z + 1) h in
-    let step = rw (c.0, c.1) at (bit_and_step z (2 ^ suc k - 1 - (z + 1))) in
-    elim (dec_lt (z % 2) 1) [
-      | yes even ↦
-          let up : (z + 1) / 2 ≡ z / 2 = omega in
-          let none = and_split k (z / 2) (z / 2) omega omega in
-          (0, omega (rw up at step, bit_and_self (z / 2)))
-      | no odd ↦
-          let up : (z + 1) / 2 ≡ z / 2 + 1 = omega in
-          let (j, upper) = run k (z / 2) omega in
-          (suc j, omega (rw up at step, pow-suc 2 j, two-pow-pos j))
-    ]
+pub Filled-zero : Fills 0 0
+Filled-zero y below = Clear-above 0 omega omega
 
-pub low_run : {z : ℕ} → z < 2 ^ 64 → (j : ℕ) × (bit_and z (flip ((z + 1) % 2 ^ 64)) ≡ 2 ^ j - 1)
-low_run {z} word = elim (dec_lt (z + 1) (2 ^ 64)) [
-  | yes below ↦ rw (mod-eq_of_lt below) (run 64 z below)
-  | no all ↦
-      let wraps : flip ((z + 1) % 2 ^ 64) ≡ z = omega in (64, rw (wraps, bit_and_self z) omega)
-]
+pub tight_range : (k : Known) (top f : ℕ)
+    → k.hi < 2 ^ 64
+    → k.zeros < 2 ^ 64
+    → top ≡ min k.hi (flip k.zeros)
+    → Fills top f
+    → Within k (known k.lo top (bit_or k.zeros (flip f)))
+tight_range k top f p q is fills x h =
+    let below : x ≤ top = rw is (under_top k p q h) in
+    meets h.0 below (Clear-or (zeros_of k h) (fills x below))
+
+-- ---- either, both, within
+pub either_l :
+    (a b : Known) → Within a (known (min a.lo b.lo) (max a.hi b.hi) (bit_and a.zeros b.zeros))
+either_l a b x h = meets (omega h.0) (omega h.1) (Clear-and_l b.zeros (zeros_of a h))
+
+pub either_r :
+    (a b : Known) → Within b (known (min a.lo b.lo) (max a.hi b.hi) (bit_and a.zeros b.zeros))
+either_r a b x h = meets (omega h.0) (omega h.1) (Clear-and_r a.zeros (zeros_of b h))
+
+pub both : (a b : Known) (x : ℕ)
+    → Meets a x
+    → Meets b x
+    → Meets (known (max a.lo b.lo) (min a.hi b.hi) (bit_or a.zeros b.zeros)) x
+both a b x p q =
+    meets (omega (p.0, q.0)) (omega (p.1, q.1)) (Clear-or (zeros_of a p) (zeros_of b q))
+
+pub within : (inner outer : Known)
+    → inner.zeros < 2 ^ 64
+    → outer.zeros < 2 ^ 64
+    → outer.lo ≤ inner.lo
+    → inner.hi ≤ outer.hi
+    → bit_and outer.zeros (flip inner.zeros) ≡ 0
+    → Within inner outer
+within inner outer p q from to bits_in x h =
+    meets (omega h.0) (omega h.1) (Clear-within p q (clear bits_in) (zeros_of inner h))
+
+-- ---- low
+pub low_fits : (w : Width) (k : Known) → Fits w k → Sound₁ (truncate w) k k
+low_fits w k fits x h = rw (mod-eq_of_lt (fitted w k fits h)) h
+
+cut-zeros : (w : Width) (k : Known) {x : ℕ}
+    → bits w ≤ 64
+    → Meets k x
+    → Clear (truncate w x) (bit_or k.zeros (flip (mask_of w)))
+cut-zeros w k {x} small h =
+    Clear-or (Clear-cut_l (bits w) (zeros_of k h))
+      (Clear-above (bits w) small (mod-lt x (two-pow-pos (bits w))))
+
+pub low_any : (w : Width) (k : Known)
+    → bits w ≤ 64
+    → Sound₁ (truncate w) k (known 0 (mask_of w) (bit_or k.zeros (flip (mask_of w))))
+low_any w k small x h =
+    meets omega (omega (mod-lt x (two-pow-pos (bits w)))) (cut-zeros w k small h)
+
+-- the bits of a word above the width
+pub above_is :
+    (k : ℕ) {x : ℕ} → k ≤ 64 → x < 2 ^ 64 → bit_and x (flip (2 ^ k - 1)) ≡ x / 2 ^ k * 2 ^ k
+above_is k {x} small word =
+    let mask_word : 2 ^ k - 1 < 2 ^ 64 = omega (two-pow-le-two-pow _ _ small) in
+    omega (and_split 64 x (2 ^ k - 1) word mask_word, bit_and-two-pow-sub-one k x,
+      div-add-mod' x (2 ^ k))
+
+pub low_same_above : (w : Width) (k : Known)
+    → bits w ≤ 64
+    → k.hi < 2 ^ 64
+    → bit_and k.lo (flip (mask_of w)) ≡ bit_and k.hi (flip (mask_of w))
+    → Sound₁ (truncate w) k (
+        known
+          (bit_and k.lo (mask_of w))
+          (bit_and k.hi (mask_of w))
+          (bit_or k.zeros (flip (mask_of w))))
+low_same_above w k small word same x h =
+    let n = bits w in
+    let from = h.0 in
+    let to = h.1 in
+    let ends : k.lo / 2 ^ n * 2 ^ n ≡ k.hi / 2 ^ n * 2 ^ n =
+      sym (above_is n small omega) ∙ same ∙ above_is n small word in
+    let lower = mul-le-mul_right (2 ^ n) (div-le-div (2 ^ n) from) in
+    let upper = mul-le-mul_right (2 ^ n) (div-le-div (2 ^ n) to) in
+    rw (bit_and-two-pow-sub-one n k.lo, bit_and-two-pow-sub-one n k.hi)
+      (meets (omega (div-add-mod' k.lo (2 ^ n), div-add-mod' x (2 ^ n)))
+        (omega (div-add-mod' k.hi (2 ^ n), div-add-mod' x (2 ^ n))) (cut-zeros w k small h))

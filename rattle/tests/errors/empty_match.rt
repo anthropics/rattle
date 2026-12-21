@@ -1,49 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this variable may not have been assigned
+  --> empty_match.rt:11:5
+   |
+11 |     match it {}
+   |     ^^^^^^^^^^^
 
-// A `match` on a type with no values needs a value to be there. These have none.
+error: this variable may not have been assigned
+  --> empty_match.rt:16:5
+   |
+16 |     match it {
+   |     ^^^^^^^^^^
 
-#[derive(Clone, Copy)]
-enum Empty {}
+error: this variable may not have been assigned
+  --> empty_match.rt:23:5
+   |
+23 |     match *it {}
+   |     ^^^^^^^^^^^^
 
-fn no_arms() -> u8 {
-    let it: Empty;
-    match it {}
-}
+error: this variable may not have been assigned
+  --> empty_match.rt:28:16
+   |
+28 |     let read = || match pair.0 {};
+   |                ^^^^^^^^^^^^^^^^^^
 
-fn only_a_guard(holds: bool) -> u8 {
-    let it: Empty;
-    match it {
-        _ if holds => 1,
-    }
-}
+error: this variable may not have been assigned
+  --> empty_match.rt:34:5
+   |
+34 |     match pair {
+   |     ^^^^^^^^^^^^
 
-fn behind_a_reference() -> u8 {
-    let it: &Empty;
-    match *it {}
-}
-
-fn in_a_closure() -> u8 {
-    let pair: (Empty, u8);
-    let read = || match pair.0 {};
-    read()
-}
-
-fn beside_a_test() -> u8 {
-    let pair: (Empty, bool);
-    match pair {
-        (_, true) => 1,
-    }
-}
-
-// These have one, if they are ever called.
-
-fn given(it: Empty, by_reference: &Empty, pair: &mut (Empty, u8), first: u8) -> u8 {
-    match first {
-        0 => match it {},
-        1 => match *by_reference {},
-        _ => match pair.0 {},
-    }
-}
-
-fn main() {}
+found 5 errors

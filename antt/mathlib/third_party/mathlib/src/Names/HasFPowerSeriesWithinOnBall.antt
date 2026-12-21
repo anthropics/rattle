@@ -1,32 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `HasFPowerSeriesWithinOnBall`.
+-- What the library has under `HasFTaylorSeriesUpToOn`.
 
-pub from mathlib.Analysis.Analytic.Basic use HasFPowerSeriesWithinOnBall
-pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall use
-    ContinuousWithinAt-insert, HasSum-sub, IsBigO-image-sub-image-sub-deriv-principal,
-    Tendsto-partial_sum, Tendsto-partial_sum-prod, analytic_within_at, coeff-zero, comp-sub, congr,
-    congr', continuous_on, continuous_within_at, encodes, has_fpower_series_within_at, has_sum,
-    image-sub-sub-deriv-le, insert_self, insert_selfᵖ, mere, mk, mono, of_le, r-le, r-pos,
-    radius-pos, sum, tendsto_locally_uniformly_on, tendsto_locally_uniformly_on',
-    tendsto_uniformly_on, tendsto_uniformly_on', uniform_geometric_approx,
-    uniform_geometric_approx', unique, univ
-pub from mathlib.Analysis.Analytic.ChangeOrigin.HasFPowerSeriesWithinOnBall use
-    AnalyticWithinAt-of_mem, analytic_on, change_origin
-pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesWithinOnBall use
-    add, comp_continuous_linear_map, const-smul, neg, pi, pi_iff, prod, restrict_scalars, sub,
-    unshift
-pub from mathlib.Analysis.Analytic.IteratedFDeriv.HasFPowerSeriesWithinOnBall use
-    iterated_fderiv_within, iterated_fderiv_within-eq-sum,
-    iterated_fderiv_within-eq-sum_of_CompleteSpace, iterated_fderiv_within-eq-zero
-pub from mathlib.Analysis.Analytic.Within.HasFPowerSeriesWithinOnBall use
-    iff_exists_HasFPowerSeriesOnBall
-pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFPowerSeriesWithinOnBall use
-    HasSum-deriv_series_of_HasFDerivWithinAt, differentiable_on, fderiv_within, fderiv_within-eq,
-    fderiv_within_of_mem, fderiv_within_of_mem_of_AnalyticOn, has_fderiv_within_at
+pub from mathlib.Analysis.Calculus.ContDiff.Basic.HasFTaylorSeriesUpToOn use
+    ContinuousLinearMap-comp, comp-ContinuousAffineMap, comp_continuous_linear_map, prod_mk
+pub from mathlib.Analysis.Calculus.ContDiff.Defs.HasFTaylorSeriesUpToOn use
+    analytic_on, cont_diff_on
+pub from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use HasFTaylorSeriesUpToOn
+pub from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries.HasFTaylorSeriesUpToOn use
+    Eventually-HasFDerivAt, congr, congr_series, cont, continuous_on, differentiable_at,
+    differentiable_on, empty, encodes, eq-iterated_fderiv_within_of_UniqueDiffOn, fderiv_within,
+    has_fderiv_at, has_fderiv_within_at, intro, mk, mono, of_le, shift_of_succ, succ-Nat_iff_right,
+    succ_iff_left, succ_iff_right, top_iff, top_iff', top_iff_add, top_iff_right, univ_iff, zero-eq,
+    zero-eq', zero_iff
+pub from mathlib.Analysis.Calculus.ContDiff.FaaDiBruno.HasFTaylorSeriesUpToOn use comp
+pub from mathlib.Analysis.Calculus.ContDiff.Operations.HasFTaylorSeriesUpToOn use
+    add, pi, pi', restrict_scalars
+pub from mathlib.Analysis.Calculus.ContDiff.RcLike.HasFTaylorSeriesUpToOn use
+    exists_LipschitzOnWith, exists_LipschitzOnWith_of_nnnorm-lt, has_strict_fderiv_at
+pub from mathlib.Instances.Mere.Analysis.HasFTaylorSeriesUpToOn use mere
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall.insert_self,
-    mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall.insert_selfᵖ,
-    mathlib.Analysis.Analytic.Basic.HasFPowerSeriesWithinOnBall.univ)
+pub ruleset simps = (mathlib.Analysis.Calculus.ContDiff.FTaylorSeries.HasFTaylorSeriesUpToOn.empty,
+    mathlib.Analysis.Calculus.ContDiff.Operations.HasFTaylorSeriesUpToOn.pi')

@@ -1,35 +1,19 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-pub const ARE_ON: bool = cfg!(debug_assertions);
+//! Debug assertions are on here, and off in the crate below.
 
-pub fn count() -> u32 {
+fn count() -> u32 {
     let mut calls = 0;
-    debug_assert!({ calls += 1; false });
-    debug_assert_eq!({ calls += 10; 1 }, 2, "a message with {}", calls);
-    debug_assert_ne!({ calls += 100; 1 }, 1);
+    debug_assert!({ calls += 1; true });
+    debug_assert_eq!({ calls += 10; 1 }, 1, "a message with {}", calls);
+    debug_assert_ne!({ calls += 100; 1 }, 2);
     calls
 }
 
-#[cfg(debug_assertions)]
-pub fn mode() -> &'static str {
-    "debug"
-}
-
-#[cfg(not(debug_assertions))]
-pub fn mode() -> &'static str {
-    "release"
-}
-
-#[macro_export]
-macro_rules! counted {
-    () => {{
-        let mut calls = 0;
-        debug_assert!({ calls += 1; true });
-        calls
-    }};
-}
-
-pub fn counted_there() -> u32 {
-    counted!()
+fn main() {
+    println!("{} {}", cfg!(debug_assertions), count());
+    println!("{} {} {}", released::ARE_ON, released::count(), released::mode());
+    // A macro's assertion follows the crate that calls it.
+    println!("{} {}", released::counted!(), released::counted_there());
 }

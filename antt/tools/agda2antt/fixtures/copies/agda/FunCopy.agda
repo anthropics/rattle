@@ -1,59 +1,60 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A FUNCTION copied by a module application. 'Sem' has a hidden parameter okS and 'User', which
--- opens it through 'Defs', has an okS of its own, so the converter writes the hidden one explicit
--- in 'User''s copies of 'semOf' and 'twice', and then writes those clauses out (src/eta.rs).
-module FunCopy where
+-- Copies whose record argument is hidden or an instance argument, after a neighbor of the record's
+-- own type. In HH, VH and II the λ of the stored clause has the visibility of the next binder, so
+-- nothing in the clause shows that a parameter is left out.
+module HiddenRecord where
+
 open import Base
 
-record Str (okS : ℕ → Set) : Set where
-  constructor str
-  field pt : okS zero
-open Str
+record Box (X : Set) : Set where
+  constructor box
+  field get : X
 
-module Orig (N : Set) where
-  module Sem {okS : ℕ → Set} (M : Str okS) where
-    semOf : ℕ → okS zero
-    semOf _ = pt M
+module D (B : Set) where
+  module HH {a : Box (Box B → B)} {b : Box B} where
+    open Box b public
+  module VH (a : Box (Box B → B)) {b : Box B} where
+    open Box b public
+  module II ⦃ a : Box (Box B → B) ⦄ ⦃ b : Box B ⦄ where
+    open Box b public
+  module HI {a : Box (Box B → B)} ⦃ b : Box B ⦄ where
+    open Box b public
+  module Inst (a : Box (Box B → B)) where
+    open Box ⦃ ... ⦄ public
 
-    twice : ℕ → okS zero
-    twice n = semOf (suc n)
+module Re (n : ℕ) where
+  open D ℕ public
 
-module Defs (N : Set) where
-  open Orig N public
+one two : ℕ
+one = suc zero
+two = suc one
 
-  admOf : ℕ → ℕ
-  admOf n = suc n
+fa : Box (Box ℕ → ℕ)
+fa = box (λ _ → two)
 
-module User (N : Set) (okS : ℕ → Set) (M : Str okS) where
-  open Defs N
+b1 : Box ℕ
+b1 = box one
 
-  use : ℕ → okS zero
-  use n = Sem.semOf M n
+v1 v2 v3 v4 v5 : ℕ
+v1 = Re.HH.get {zero} {fa} {b1}
+v2 = Re.VH.get {zero} {fa} {b1}
+v3 = Re.II.get {zero} ⦃ fa ⦄ ⦃ b1 ⦄
+v4 = Re.HI.get {zero} {fa} ⦃ b1 ⦄
+v5 = Re.Inst.get {zero} {fa} ⦃ b1 ⦄
 
-  module S2 = Sem
+v1-is : v1 ≡ one
+v1-is = refl
 
-  use2 : {okS′ : ℕ → Set} → Str okS′ → ℕ → okS′ zero
-  use2 M′ n = S2.twice M′ (admOf n)
+v2-is : v2 ≡ one
+v2-is = refl
 
-Const : ℕ → Set
-Const _ = ℕ
+v3-is : v3 ≡ one
+v3-is = refl
 
-five seven : ℕ
-five  = suc (suc (suc (suc (suc zero))))
-seven = suc (suc five)
+v4-is : v4 ≡ one
+v4-is = refl
 
-module I = User Bool Const (str five)
-
--- the applying module's own structure
-use-it : I.use zero ≡ five
-use-it = refl
-
--- another structure, given where the copy's hidden okS stands
-use2-it : I.use2 {okS′ = Const} (str seven) zero ≡ seven
-use2-it = refl
-
--- a copy called directly: the instance holds 'str five', the call passes 'str seven'
-copy-it : I.S2.twice {okS = Const} (str seven) five ≡ seven
-copy-it = refl
+v5-is : v5 ≡ one
+v5-is = refl

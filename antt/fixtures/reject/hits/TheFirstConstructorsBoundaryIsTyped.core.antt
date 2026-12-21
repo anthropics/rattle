@@ -1,11 +1,13 @@
--- expect: reject [TypeMismatch] T
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The boundary of the first constructor is typed like that of any other.
+-- Two values made by constructors with dimensions are equal only when they are the same constructor at equal fields
+-- and dimensions (docs/kernel/hits.md "This stage"). p and q are two constructors with the same faces, at the same i.
 
-data B : Type 0 where
-  tt : B
-  ff : B
+data T : Type 0 where
+  base : T
+  p : (i : 𝕀) → T [i = 0 ↦ base | i = 1 ↦ base]
+  q : (i : 𝕀) → T [i = 0 ↦ base | i = 1 ↦ base]
 
-data T : B → Type 0 where
-  sq : (x : T tt) → (y : T ff) → (i : 𝕀) → T tt [i = 0 ↦ x | i = 1 ↦ y]
+bad : (i : 𝕀) → Path T (p i) (q i)
+bad = λ (i : 𝕀). ⟨_⟩ p i

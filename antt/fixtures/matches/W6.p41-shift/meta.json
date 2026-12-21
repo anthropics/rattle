@@ -1,17 +1,9 @@
-{
- "functions": [
-  "shift"
- ],
- "verdict": "refused",
- "derivation": "attack/walk6/p41-shift/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "none",
- "refusal": {
-  "variant": "IndexLeaf",
-  "words_of_walk6s_program": [
-   "IndexLeaf: 11.5 step 5: index leaf plus k n of a₁ : Tm (plus k n)"
-  ],
-  "fields": "not yet pinned",
-  "kind": "NotStructural",
-  "code": "match-index-of-the-recursion-is-neither-fixed-nor-a-variable"
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Tm, var, lam, app, shiftF
+
+abbrev pub shift : (k n : ℕ) → Tm (plus k n) → Tm (plus k (suc n))
+shift k n (var i) = var (shiftF k n i)
+shift k n (lam t) = lam (shift (suc k) n t)
+shift k n (app f a) = app (shift k n f) (shift k n a)

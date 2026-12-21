@@ -1,237 +1,351 @@
-// Modified by Anthropic, 2026-12-14
+-- Modified by Anthropic, 2026-12-14
 
-//! A macro sees a doc comment in its arguments as the attribute `#[doc = r".."]`, or as an inner one.
-//! So does a derive, in its type. Anywhere else, a doc comment is only a comment.
+-- How the rules for expressions and statements start.
+from Prim.Native.Nat use ℕ, ◌+◌
+use Rattle.syntax.specs.Internal.Productions as M
+from Rattle.syntax.specs.Internal.Steps use Mark, Nested
+from Rattle.syntax.specs.Internal.Tests use
+    at_block, at_block_like, at_clause, at_expression_end, at_item, at_literal, at_path,
+    at_plain_path, at_prove, at_range
+from Rattle.syntax.specs.Lemmas.Grammar.Depth.Steps use
+    Start, Tame, absent, after, braced_antt, close, comma, eat, expect, fail, group, hints,
+    item_text, keep, keep_word, macro_call, marked, nested, node, nothing, optional, optional_token,
+    separated, skip, skip_byte, skip_hints, token, until, while, with_next, ◌>>◌, ◌⇒◌, ◌∣◌
+from Rattle.syntax.specs.Lemmas.Grammar.Depth.Types use
+    alternative, annotation, binary, block_like, borrow_access, const_or_mut, expression, path,
+    pattern, result_type, segment, ty
+from Rattle.syntax.specs.Lookahead use
+    at, at_last_byte, at_list_end, at_word, closure_is_second, holds, non, second_is,
+    starts_braced_call, ◌and◌, ◌or◌
+from Rattle.syntax.specs.Operators use at_operator, at_second_comparison, precedence
+from Rattle.syntax.specs.TheConstants use
+    operator-ASSIGNMENT as ASSIGNMENT, operator-CAST as CAST, operator-COMPARISON as COMPARISON,
+    operator-PREFIX as PREFIX, operator-RANGE as RANGE
+from Rattle.syntax.types use
+    And, AndAnd, Arrow, Async, Await, Bang, Break, CloseBrace, CloseBracket, CloseFragment,
+    CloseParen, Colon, ColonColon, Comma, Const, Continue, Do, Dot, DotDot, Else, Eq, FatArrow, For,
+    Ghost, Identifier, If, In, Let, Lifetime, Loop, Match, Minus, Move, Mut, Number, OpenBlockLike,
+    OpenBrace, OpenBracket, OpenExpression, OpenParen, Or, OrOr, Pound, Question, Quoted, Return,
+    Semicolon, Star, Underscore, Unsafe, While, form-Form as Form, token-TokenKind as TokenKind
+from RattleLemmas.Tests use if◌then◌else◌, ◌==◌
+from RattleLemmas.Text use codes
+from native.Bool use leb
+from std.Bool use Bool, false, true
 
-use crate::Error;
-use crate::token::{Placed, Tokens, read, stays_joint};
-use crate::trace::Stamp;
-use std::collections::HashSet;
-use syntax::TokenKind::{
-    Bang, CloseBrace, CloseParen, Colon, Enum, FatArrow, OpenBrace, OpenBracket, OpenParen, Plus,
-    Pound, Question, Semicolon, Star, Struct,
-};
-use syntax::{Input, Kind, TokenBuf};
+pub condition : Tame Start.nests M.condition
+unfolding M.condition
+condition = binary ASSIGNMENT false
 
-/// For a call in the item's own text, whose arguments begin at `offset`. It may give `None` if they
-/// don't change.
-pub(crate) fn in_arguments(input: Input<'_>, offset: usize) -> Result<Option<TokenBuf>, Error> {
-    let text = input.as_str();
-    if !may_have_any(text) {
-        return Ok(None);
-    }
+pub no_suffix : Tame Start.waits M.no_suffix
+unfolding M.no_suffix
+no_suffix = at Dot or at Question or at OpenBracket or at OpenParen ⇒ fail ∣ nothing
 
-    let (mut list, mut end) = (Vec::new(), 0);
-    for (start, token) in read(input)? {
-        add_attributes(text, end, start, &mut list)?;
-        end = start.saturating_add(token.spelling().len());
-        list.push((start, token));
-    }
-    add_attributes(text, end, text.len(), &mut list)?;
+pub optional_operand :
+    (lowest : ℕ) (structs : Bool) → Tame Start.nests (M.optional_operand lowest structs)
+unfolding M.optional_operand
+optional_operand lowest structs =
+    at_expression_end or non (holds structs) and at OpenBrace ⇒ absent ∣ binary lowest structs
 
-    let (stamp, mut out) = (Stamp::in_item(offset), TokenBuf::new());
-    for (index, placed) in list.iter().enumerate() {
-        let (is_joint, (start, token)) = (
-            stays_joint(placed, list.get(index.saturating_add(1))),
-            placed,
-        );
-        out.push_traced(token, token.origin(), is_joint, stamp.at(*start));
-    }
-    Ok(Some(out))
-}
+pub range : (start : Mark) (structs : Bool) → Tame Start.reads (M.range start structs)
+unfolding M.range
+range start structs =
+    keep
+    >> optional_operand (RANGE + 1) structs
+    >> close start Form.Range
+    >> (at_operator ASSIGNMENT ⇒ fail ∣ nothing)
 
-/// For the calls and the types in a macro's rules. `written` has the tokens of their `text`.
-pub(crate) fn in_rules(text: &str, written: Vec<Placed>) -> Result<Vec<Placed>, Error> {
-    if !may_have_any(text) {
-        return Ok(written);
-    }
+pub operator : (start : Mark) (structs : Bool) → Tame Start.reads (M.operator start structs)
+unfolding M.operator
+operator start structs = with_next λ kind.
+    let tightness = precedence kind in
+    holds (leb CAST tightness) ⇒ skip >> ty >> close start Form.Cast >> no_suffix
+    ∣ holds (tightness == RANGE) ⇒ range start structs
+    ∣ keep
+      >> binary (if tightness == ASSIGNMENT then tightness else tightness + 1) structs
+      >> close start Form.Binary
+      >> (at_second_comparison tightness ⇒ fail ∣ nothing)
 
-    let tokens = Tokens::new(written, 0)?;
-    let (mut list, mut around) = (Vec::new(), Around::start(&tokens));
-    for (index, (start, token)) in tokens.all().iter().enumerate() {
-        if around.keeps_docs_before(index) {
-            let end = tokens.at(index.saturating_sub(1)).end;
-            add_attributes(text, end, *start, &mut list)?;
-        }
-        if index >= around.call.max(around.matcher) {
-            around.enter(&tokens, index);
-        }
-        list.push((*start, token.clone()));
-    }
-    Ok(list)
-}
+pub operators : (start : Mark) (lowest : ℕ) (structs : Bool)
+    → Tame Start.nests (M.operators start lowest structs)
+operators start lowest structs = while (at_operator lowest) (operator start structs)
 
-/// The index of the token after this one, past any doc comments.
-pub(crate) fn next_token(tokens: &Tokens, index: usize) -> usize {
-    let mut next = tokens.at(index.saturating_add(1));
-    loop {
-        let open = tokens.at(next.index + 1 + tokens.is(next.index + 1, Bang) as usize);
-        if next.kind != Kind::Plain(Pound) || tokens.spelling(open.index + 1) != "doc" {
-            return next.index;
-        }
-        next = tokens.at(open.after);
-    }
-}
+pub borrow : (structs : Bool) → Tame Start.reads (M.borrow structs)
+unfolding M.borrow
+borrow structs = marked λ start.
+    skip_byte
+    >> (at_word (codes "raw") and (second_is Const or second_is Mut)
+          ⇒ skip >> const_or_mut >> binary PREFIX structs >> close start Form.RawBorrow
+        ∣ borrow_access >> binary PREFIX structs >> close start Form.Borrow)
 
-/// Where the latest group of each kind ends, by the index of the token after it.
-#[derive(Drop)]
-struct Around {
-    call: usize,
-    /// Whatever else may turn out to be a call's arguments.
-    possible_call: usize,
-    /// A type's variants or fields, which a derive may read.
-    members: usize,
-    /// Whether a `struct` or an `enum` has begun, and not yet had its braces or its `;`.
-    is_in_type: bool,
-    matcher: usize,
-    /// A rule's body.
-    body: usize,
-    /// The rules of a macro that such a body defines.
-    definition: usize,
-    /// The name of each `$name:tt`.
-    trees: HashSet<String>,
-}
+pub prove : Tame Start.reads M.prove
+unfolding M.prove
+prove = node Form.GhostMacro (keep >> skip >> braced_antt)
 
-impl Around {
-    fn start(tokens: &Tokens) -> Self {
-        let mut trees = HashSet::new();
-        for index in 0..tokens.len() {
-            if tokens.is(index + 1, Colon) && tokens.spelling(index + 2) == "tt" {
-                trees.insert(String::from(tokens.spelling(index)));
-            }
-        }
-        Around {
-            call: 0,
-            possible_call: 0,
-            members: 0,
-            is_in_type: false,
-            matcher: 0,
-            body: 0,
-            definition: 0,
-            trees,
-        }
-    }
+pub expressions : (closer : TokenKind) → Tame Start.nests (M.expressions closer)
+expressions closer = separated expression closer
 
-    fn keeps_docs_before(&self, index: usize) -> bool {
-        index < self.call.max(self.possible_call).max(self.members) && index >= self.matcher
-    }
+pub expression_list : (closer : TokenKind) → Tame Start.reads (M.expression_list closer)
+unfolding M.expression_list
+expression_list closer = node Form.List (skip >> expressions closer >> expect closer)
 
-    /// Looks at the tree that this token starts.
-    fn enter(&mut self, tokens: &Tokens, index: usize) {
-        let (previous, after) = (index.saturating_sub(1), tokens.at(index).after);
-        let is_among_rules = index >= self.body || index < self.definition;
+pub field_value : Tame Start.reads M.field_value
+unfolding M.field_value
+field_value = marked λ start.
+    at Number ⇒ keep >> expect Colon >> expression >> close start Form.FieldValue
+    ∣ token Identifier >> (after Colon (expression >> close start Form.FieldValue) ∣ nothing)
 
-        if is_among_rules && may_precede_rule(tokens, previous) && tokens.is(after, FatArrow) {
-            self.matcher = after;
-        } else if tokens.is(previous, FatArrow) {
-            self.body = self.body.max(after);
-        } else if names_definition(tokens, previous) {
-            self.definition = self.definition.max(after);
-        } else if tokens.is(previous, Bang) {
-            self.call = after;
-        } else if self.may_write_bang(tokens, previous) {
-            self.possible_call = after;
-        }
+pub field_values : Tame Start.nests M.field_values
+field_values =
+    until (at_list_end CloseBrace or at DotDot) (hints >> field_value >> comma CloseBrace)
 
-        if index >= self.members {
-            self.follow_type(tokens, index);
-        }
-    }
+pub field_value_list : Tame Start.nests M.field_value_list
+unfolding M.field_value_list
+field_value_list = node Form.List field_values
 
-    fn follow_type(&mut self, tokens: &Tokens, index: usize) {
-        let tree = tokens.at(index);
-        match tree.kind {
-            Kind::Plain(Enum | Struct) if !is_variable(tokens, index) => self.is_in_type = true,
-            Kind::Plain(OpenBracket | OpenParen) if self.is_in_type => self.members = tree.after,
-            Kind::Plain(OpenBrace) if self.is_in_type => {
-                (self.members, self.is_in_type) = (tree.after, false);
-            }
-            Kind::Plain(CloseBrace | CloseParen | Semicolon) => self.is_in_type = false,
-            _ => {}
-        }
-    }
+struct_base : Tame Start.nests M.struct_base
+struct_base = at DotDot and second_is CloseBrace ⇒ expression ∣ optional DotDot expression
 
-    /// Whether what has been written may end in a `!`, after this token. An attribute that reaches no
-    /// macro after all is erased.
-    fn may_write_bang(&self, tokens: &Tokens, index: usize) -> bool {
-        match tokens.at(index).kind {
-            Kind::Plain(Plus | Question | Star) => true,
-            _ => is_variable(tokens, index) && self.trees.contains(tokens.spelling(index)),
-        }
-    }
-}
+pub path_expression : (structs : Bool) → Tame Start.reads (M.path_expression structs)
+unfolding M.path_expression
+path_expression structs = marked λ start.
+    path false
+    >> (macro_call start Form.Macro
+        ∣ holds structs and at OpenBrace
+          ⇒ skip
+            >> field_value_list
+            >> struct_base
+            >> expect CloseBrace
+            >> close start Form.StructLiteral
+        ∣ nothing)
 
-fn may_precede_rule(tokens: &Tokens, index: usize) -> bool {
-    matches!(
-        tokens.spelling(index),
-        "(" | "[" | "{" | ";" | ")" | "*" | "+" | "?"
-    ) || is_variable(tokens, index)
-}
+pub tuple : Tame Start.reads M.tuple
+unfolding M.tuple
+tuple = marked λ start.
+    expect OpenParen
+    >> (at CloseParen ⇒ expect CloseParen >> close start Form.Tuple
+        ∣ expression
+          >> (after CloseParen nothing
+              ∣ comma CloseParen
+                >> expressions CloseParen
+                >> expect CloseParen
+                >> close start Form.Tuple))
 
-fn is_variable(tokens: &Tokens, index: usize) -> bool {
-    tokens.is_dollar(index.saturating_sub(1))
-}
+pub array : Tame Start.reads M.array
+unfolding M.array
+array = marked λ start.
+    expect OpenBracket
+    >> (at CloseBracket ⇒ expect CloseBracket >> close start Form.Array
+        ∣ expression
+          >> (after Semicolon (expression >> expect CloseBracket >> close start Form.Repeat)
+              ∣ comma CloseBracket
+                >> expressions CloseBracket
+                >> expect CloseBracket
+                >> close start Form.Array))
 
-/// Whether this token ends a `macro_rules! name` or a `macro_rules! $name`.
-fn names_definition(tokens: &Tokens, index: usize) -> bool {
-    let distance = if is_variable(tokens, index) { 3 } else { 2 };
-    tokens.spelling(index.saturating_sub(distance)) == "macro_rules"
-}
+pub plain_parameter : Tame Start.nests M.plain_parameter
+unfolding M.plain_parameter
+plain_parameter = node Form.Parameter (alternative >> annotation)
 
-fn may_have_any(text: &str) -> bool {
-    text.contains('/') && (text.contains("///") || text.contains("//!") || text.contains("/*"))
-}
+pub closure_parameters : Tame Start.nests M.closure_parameters
+closure_parameters = until (at_list_end Or) (hints >> plain_parameter >> comma Or)
 
-/// Adds the tokens for the doc comments that lie between two tokens. Each is placed at its comment.
-fn add_attributes(text: &str, from: usize, to: usize, list: &mut Vec<Placed>) -> Result<(), Error> {
-    let mut rest = text.get(from..to).ok_or(Error::UnsupportedInput)?;
-    loop {
-        rest = rest.trim_start();
-        if !rest.starts_with("/") {
-            return Ok(());
-        }
+pub closure_parameter_list : Tame Start.reads M.closure_parameter_list
+unfolding M.closure_parameter_list
+closure_parameter_list =
+    node Form.List (after OrOr nothing ∣ expect Or >> closure_parameters >> expect Or)
 
-        let len = syntax::unit_len(rest.as_bytes());
-        if let Some(attribute) = &attribute_for(rest.get(..len).ok_or(Error::UnsupportedInput)?) {
-            for (_, token) in read(Input::source(attribute))? {
-                list.push((to.saturating_sub(rest.len()), token));
-            }
-        }
-        rest = rest.get(len..).ok_or(Error::UnsupportedInput)?;
-    }
-}
+pub clause : Tame Start.reads M.clause
+unfolding M.clause
+clause = node Form.Clause (
+    (at Ghost ⇒ keep >> absent >> token Identifier >> expect Colon
+      ∣ at For ⇒ keep >> absent >> token Quoted
+      ∣ keep >> optional_token Star >> optional_token Identifier)
+    >> braced_antt)
 
-/// It is `None` for a plain comment, such as one that starts with `////` or `/***`.
-fn attribute_for(comment: &str) -> Option<String> {
-    let (opener, rest) = (comment.get(..3)?, comment.get(3..)?);
-    let pound = match opener {
-        "//!" | "/*!" => "#!",
-        "///" if !rest.starts_with("/") => "#",
-        "/**" if !rest.starts_with("*") => "#",
-        _ => return None,
-    };
-    let inside = if opener.starts_with("//") {
-        rest.strip_suffix("\r").unwrap_or(rest)
-    } else {
-        rest.strip_suffix("*/")?
-    };
+pub clauses : Tame Start.nests M.clauses
+clauses = while at_clause clause
 
-    let (text, hashes) = (inside.replace("\r\n", "\n"), hashes_for(inside));
-    Some(format!("{pound}[doc = r{hashes}\"{text}\"{hashes}] "))
-}
+pub clause_list : Tame Start.nests M.clause_list
+unfolding M.clause_list
+clause_list = node Form.List clauses
 
-/// The fewest with which a raw string can hold this text.
-fn hashes_for(text: &str) -> String {
-    let (mut hashes, mut needed) = (String::new(), 0usize);
-    for &byte in text.as_bytes() {
-        needed = match byte {
-            b'"' => 1,
-            b'#' if needed > 0 => needed.saturating_add(1),
-            _ => 0,
-        };
-        if needed > hashes.len() {
-            hashes.push('#');
-        }
-    }
-    hashes
-}
+pub initializer : Tame Start.waits M.initializer
+unfolding M.initializer
+initializer = optional Eq expression
+
+pub else_block : Tame Start.nests M.else_block
+else_block = nested Nested.else_block
+
+pub let_statement : Tame Start.reads M.let_statement
+unfolding M.let_statement
+let_statement = node Form.LetStatement (
+    expect Let
+    >> pattern
+    >> annotation
+    >> initializer
+    >> optional Else else_block
+    >> expect Semicolon)
+
+pub semicolon : (start : Mark) → Tame Start.waits (M.semicolon start)
+unfolding M.semicolon
+semicolon start = after Semicolon (close start Form.Statement) ∣ nothing
+
+pub member : (start : Mark) → Tame Start.waits (M.member start)
+unfolding M.member
+member start =
+    after Await (close start Form.Await)
+    ∣ at Number ⇒ keep_word >> close start Form.FieldAccess
+    ∣ second_is OpenParen or second_is ColonColon
+      ⇒ segment false
+        >> (at OpenParen ⇒ expression_list CloseParen >> close start Form.MethodCall ∣ fail)
+    ∣ token Identifier >> close start Form.FieldAccess
+
+pub suffix : (start : Mark) → Tame Start.reads (M.suffix start)
+unfolding M.suffix
+suffix start =
+    after Dot (member start)
+    ∣ after Question (close start Form.Try)
+    ∣ after OpenBracket (expression >> expect CloseBracket >> close start Form.Index)
+    ∣ expression_list CloseParen >> close start Form.Call
+
+pub suffixes : (start : Mark) → Tame Start.nests (M.suffixes start)
+suffixes start = while (at OpenParen or at OpenBracket or at Question or at Dot) (suffix start)
+
+pub expression_end : (separator : TokenKind) → Tame Start.waits (M.expression_end separator)
+unfolding M.expression_end
+expression_end separator = non (at separator) and non (at_list_end CloseBrace) ⇒ fail ∣ nothing
+
+pub after_block_like :
+    (start : Mark) (separator : TokenKind) → Tame Start.nests (M.after_block_like start separator)
+unfolding M.after_block_like
+after_block_like start separator =
+    at Dot or at Question
+      ⇒ suffixes start >> operators start ASSIGNMENT true >> expression_end separator
+    ∣ nothing
+
+pub braced_call : Tame Start.reads M.braced_call
+unfolding M.braced_call
+braced_call = node Form.Macro (path false >> expect Bang >> group)
+
+pub statement : Tame Start.nests M.statement
+unfolding M.statement
+statement =
+    at Let ⇒ let_statement
+    ∣ at Semicolon ⇒ marked (λ start. close start Form.Tuple >> semicolon start)
+    ∣ at_item ⇒ node Form.ItemStatement item_text
+    ∣ at_block_like ⇒ marked
+        (λ start. block_like >> after_block_like start Semicolon >> semicolon start)
+    ∣ at_prove ⇒ marked (λ start. prove >> semicolon start)
+    ∣ at_plain_path and starts_braced_call
+      ⇒ marked (λ start. braced_call >> after_block_like start Semicolon >> semicolon start)
+    ∣ marked λ start. expression >> expression_end Semicolon >> semicolon start
+
+pub statements : Tame Start.nests M.statements
+statements = until (at_list_end CloseBrace) (hints >> statement)
+
+open_block : Tame Start.reads M.open_block
+open_block = at_block ⇒ skip ∣ fail
+
+pub block : Tame Start.reads M.block
+unfolding M.block
+block = node Form.Block (open_block >> statements >> expect CloseBrace)
+
+pub closure : (structs : Bool) → Tame Start.reads (M.closure structs)
+unfolding M.closure
+closure structs = node Form.Closure (
+    optional_token Move
+    >> closure_parameter_list
+    >> (at Arrow or at_clause ⇒ result_type >> clause_list >> block
+        ∣ absent >> absent >> binary ASSIGNMENT structs))
+
+pub hinted_closure : (structs : Bool) → Tame Start.reads (M.hinted_closure structs)
+hinted_closure structs = skip_hints true >> (at Or or at OrOr or at Move ⇒ closure structs ∣ fail)
+
+pub keyword_expression : (structs : Bool) → Tame Start.reads (M.keyword_expression structs)
+unfolding M.keyword_expression
+keyword_expression structs =
+    at Return ⇒ node Form.Return (skip >> optional_operand ASSIGNMENT true)
+    ∣ at Break
+      ⇒ node Form.Break (
+          skip
+          >> optional_token Lifetime
+          >> (non (holds structs) and at OpenBrace ⇒ absent ∣ optional_operand ASSIGNMENT true))
+    ∣ at Continue ⇒ node Form.Continue (skip >> optional_token Lifetime)
+    ∣ at Let ⇒ node Form.Let (skip >> pattern >> expect Eq >> binary COMPARISON structs)
+    ∣ at Async and closure_is_second ⇒ node Form.AsyncClosure (skip >> closure structs)
+    ∣ at Async ⇒ node Form.Async (skip >> optional_token Move >> clause_list >> block)
+    ∣ at Pound ⇒ hinted_closure structs
+    ∣ fail
+
+pub primary : (structs : Bool) → Tame Start.defers (M.primary structs)
+unfolding M.primary
+primary structs =
+    at_prove ⇒ prove
+    ∣ at_path ⇒ path_expression structs
+    ∣ at_literal or at Underscore ⇒ keep
+    ∣ at OpenParen ⇒ tuple
+    ∣ at OpenBracket ⇒ array
+    ∣ at_block_like ⇒ block_like
+    ∣ at Or or at OrOr or at Move ⇒ closure structs
+    ∣ after OpenExpression (expression >> expect CloseFragment)
+    ∣ keyword_expression structs
+
+pub unary : (structs : Bool) → Tame Start.defers (M.unary structs)
+unfolding M.unary
+unary structs =
+    at Minus or at Bang or at Star ⇒ node Form.Unary (keep >> binary PREFIX structs)
+    ∣ at And or at AndAnd ⇒ borrow structs
+    ∣ at_range ⇒ marked (λ start. absent >> range start structs)
+    ∣ marked λ start. primary structs >> suffixes start
+
+pub whole_body : Tame Start.reads M.whole_body
+unfolding M.whole_body
+whole_body = node Form.Block (
+    open_block
+    >> statements
+    >> (at CloseBrace and non at_last_byte ⇒ fail ∣ nothing)
+    >> expect CloseBrace)
+
+pub if_else : Tame Start.reads M.if_else
+unfolding M.if_else
+if_else =
+    node Form.If
+      (expect If >> condition >> block >> optional Else (at If or at_block ⇒ block_like ∣ fail))
+
+pub arm : Tame Start.nests M.arm
+unfolding M.arm
+arm = node Form.Arm (
+    pattern
+    >> optional If expression
+    >> expect FatArrow
+    >> (at_block_like ⇒ marked (λ body. block_like >> after_block_like body Comma)
+        ∣ expression >> expression_end Comma))
+
+pub arms : Tame Start.nests M.arms
+arms = until (at_list_end CloseBrace) (hints >> arm >> eat Comma)
+
+pub arm_list : Tame Start.reads M.arm_list
+unfolding M.arm_list
+arm_list = node Form.List (expect OpenBrace >> arms >> expect CloseBrace)
+
+pub labeled : Tame Start.reads M.labeled
+unfolding M.labeled
+labeled = marked λ start.
+    (at Lifetime ⇒ keep >> expect Colon ∣ absent)
+    >> (after Loop (block >> close start Form.Loop)
+        ∣ after While (condition >> block >> close start Form.While)
+        ∣ after For (pattern >> expect In >> condition >> block >> close start Form.For)
+        ∣ block >> close start Form.Labeled)
+
+pub any_block_like : Tame Start.reads M.any_block_like
+unfolding M.any_block_like
+any_block_like =
+    at_block ⇒ block
+    ∣ at If ⇒ if_else
+    ∣ at Match ⇒ node Form.Match (skip >> condition >> arm_list)
+    ∣ at Unsafe ⇒ node Form.Unsafe (skip >> block)
+    ∣ at Do
+      ⇒ node Form.DoFinally (skip >> block >> (at_word (codes "finally") ⇒ skip ∣ fail) >> block)
+    ∣ after OpenBlockLike (block_like >> expect CloseFragment)
+    ∣ at Const ⇒ node Form.ConstBlock (skip >> block)
+    ∣ labeled

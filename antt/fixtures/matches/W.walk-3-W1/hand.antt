@@ -1,14 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc
-
-abbrev pub plus·hand : ℕ → ℕ → ℕ
-plus·hand = λ x₁ x₂. (elim x₁ as (λ x'. (x₂' : ℕ) → ℕ)
-  [ zero ↦ λ n. n
-  | suc (m → H) ↦ λ n. suc (H n) ]) x₂
--- the clauses, stated of the hand-written term
-abbrev cl-0 : (n : ℕ) → Id ℕ (plus·hand zero n) n
-cl-0 n = refl
-abbrev cl-1 : (m n : ℕ) → Id ℕ (plus·hand (suc m) n) (suc (plus·hand m n))
-cl-1 m n = refl
+{
+ "functions": [
+  "plus"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "4.5",
+  "5.1 no index",
+  "9.3",
+  "9.4",
+  "11.3",
+  "11.4 ind",
+  "11.5 empty reach",
+  "11.6",
+  "11.8"
+ ],
+ "derivation": "Root x₁ , x₂ ⊢ ℕ: ind x₁ (the split variable; the call descends at column 1 with depth one and repeats at column 2), empty reach, no index so no equations, Δ₂ = x₂ bound again by position. zero: leaf n. suc (m → H): the call plus m n is served as H n. No step of section 7.",
+ "term_by": "a hand"
+}

@@ -1,65 +1,23 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+#![dialect(Rust)]
 
-# Don't regenerate an output with the compiler that it tests.
-program_test(
-    name = "digits",
-    srcs = ["digits.rt"],
-    output = "digits.stdout",
-    root = "digits.rt",
-    deps = ["//library/std"],
-)
+fn main() {
+    // Each side of 64 bits.
+    for n in [u64::MAX as u128, 1 << 64, u128::MAX] {
+        println!("{n} {n:x} {n:X} {n:o} {}", (n as i128).wrapping_neg());
+    }
+    println!("{} {:x} {}", i64::MIN, i64::MIN, i128::MIN);
 
-program_test(
-    name = "long_digits",
-    srcs = ["long_digits.rt"],
-    interpret = False,
-    output = "long_digits.stdout",
-    root = "long_digits.rt",
-    deps = ["//library/std"],
-)
+    // The ends of the range, exact products, and neighbors that are a tie away.
+    for x in [5e-324, f64::MIN_POSITIVE, f64::MAX, 0.5, 0.3, 1e22, 1e23, 9007199254740994.0] {
+        println!("{x:e} {:?}", x as f32);
+    }
 
-program_test(
-    name = "places",
-    srcs = ["places.rt"],
-    interpret = False,
-    output = "places.stdout",
-    root = "places.rt",
-    deps = ["//library/std"],
-)
+    // Ties, and then products that are too small and too large to estimate.
+    println!("{:.0} {:.0} {:.2} {:.2} {:.1}", 0.5, 1.5, 0.125, 0.375, 0.35);
+    println!("{:.2} {:.2} {:.25}", 1e-30, 1e22, 0.1);
 
-program_test(
-    name = "shortest",
-    srcs = ["shortest.rt"],
-    interpret = False,
-    output = "shortest.stdout",
-    root = "shortest.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "float_pieces",
-    srcs = ["float_pieces.rt"],
-    output = "float_pieces.stdout",
-    root = "float_pieces.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "integer_exponents",
-    srcs = ["integer_exponents.rt"],
-    output = "integer_exponents.stdout",
-    root = "integer_exponents.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "float_exponents",
-    srcs = ["float_exponents.rt"],
-    interpret = False,
-    output = "float_exponents.stdout",
-    root = "float_exponents.rt",
-    deps = ["//library/std"],
-)
+    println!("{:?} {:?}", "", "plain \"and\"\t\\ é'");
+}

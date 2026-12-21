@@ -1,135 +1,166 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the code finds whom a statement calls, for both readers.
+-- An object is made inside a chosen scope, and the builder's own is set back.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.Internal.Callees use Names
-from Rattle.flat.specs.Internal.Data use IsNumber
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Dereferencing.Addresses use spells_pointer
-from Rattle.flat.types use calls-Callee as Callees
-from Rattle.flat_rules.specs.Lemmas.Reading.Inside use inside_obeys, moves_inside
-from Rattle.flat_rules.specs.Lemmas.Reading.Tables use is_not_any, is_number, is_operand
-from Rattle.flat_rules.specs.Reading.Inside use inside
-from Rattle.flat_rules.specs.Reading.Known use Code, Follows, IsSettled, Run, reader_of
-from Rattle.flat_rules.specs.Reading.Moving use IsWithin, Made, Travels, nothing, taken_of
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Calls.Entries use c_callee_pointer
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Generic.Callees use named_by_whole_word
-from Rattle.o3_rules.specs.Lemmas.Reading.Following use knowing, learning, unless_fault
-from Rattle.o3_rules.specs.Lemmas.Reading.Invoking use named_at_once
-from Rattle.o3_rules.specs.Lemmas.Reading.Naming use is_of_code
-from Rattle.o3_rules.specs.Lemmas.Reading.Values.Accesses use image_is_read
-from Rattle.o3_rules.specs.Lemmas.Reading.Within use finds_less, finds_seeing
-from Rattle.o3_tracking.specs.Known use Known, Scope
-from Rattle.o3_tracking.specs.Reading.Builtins.Tables use FindsDescriptor, FindsSite, ReadsPointer
-from Rattle.o3_tracking.specs.Reading.Invoking use Reaches
-from Rattle.o3_tracking.specs.Reading.Reader use Shows, Taken
-from RattleDenotation.Expressions use read, read_callee, read_known
-from RattleDenotation.Intrinsics use as_c_callee
-from RattleLanguage.Options use traverse
-from RattleLanguage.Proofs.Options use bind_found
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Value use Pointer, ptr
-from RattleTables.Proofs.Lists use traverse_length
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Internal.Data use made_of, mark_of_object
+from Rattle.flat.specs.Internal.Fine use AreFine, Refines
+from Rattle.flat.specs.Internal.Invoking use AddsTemporary, IsInner
+use Rattle.flat.specs.Lemmas.Fine.Adding as Fine
+from Rattle.flat.specs.Lemmas.Fine.Adding use refines_then
+from Rattle.flat.specs.Lemmas.Fine.Entries use object_makes
+from Rattle.flat.specs.Lemmas.Fine.Refining use refines_alike
+from Rattle.flat.specs.Lemmas.Fine.Words use idle_after_one
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use appends_by, has_op, same_lists, writes_by
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use builds_both
+from Rattle.flat.specs.Lemmas.Tables.Binding use renumbered, still_aware
+use Rattle.flat.specs.Lemmas.Tables.Building
+from Rattle.flat.specs.Lemmas.Tables.Building use builds, follows_pushes, same_floats, same_values
+from Rattle.flat.specs.Open use AddsObject, Builds, count, marker
+from Rattle.flat.types use builder-Builder as Builder, data-Lowerer as Lowerer
+from Rattle.flat_ir.specs.Lemmas.Positions use op_found
+from Rattle.flat_ir.specs.Program use Encloses, directly, further, lasting
+from Rattle.flat_ir.specs.Words use pointing
+from Rattle.flat_ir.types use Kind, Room
+from Rattle.flat_rules.specs.Lemmas.Pointing use target_of-pointing
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
+    covers_itself, moves_less, moves_to, moves_when_ready
+from Rattle.flat_rules.specs.Lemmas.Reading.Objects use clear_may_put, inside_first, new_is_clear
+from Rattle.flat_rules.specs.Lemmas.Reading.Operations use moves_frame
+from Rattle.flat_rules.specs.Lemmas.Shadow use object_is_word
+from Rattle.flat_rules.specs.Lemmas.Words use number_in-pointing
+from Rattle.flat_rules.specs.Reading.Known use start_of
+from Rattle.flat_rules.specs.Reading.Moving use IsNew
+from Rattle.x64_refinement.specs.Convention use padded
+from RattleLists.Cases use unless_true
+from RattleLists.Elements use at_end, is_below
 from native.Bool use eqb
-from native.List use length
-from std.Bool use not
-from std.List use List, []
-from std.Logic use inl, inr
-from std.Option use Option, some, some-injective
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from native.List use get_elem?, length, length-append
+from std.Bool use false
+from std.List use List, [], append-nil, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (it : Run) (scope : Scope) where
-  pub reads_pointer : (made : Made) (from to : Code it) (source : Mir.Operand) (word : ℕ)
-      → IsWithin it made scope
-      → ((known : Known) (now : MirState) (pointer : Pointer)
-          → IsSettled it scope known now
-          → read it.context known.locals source ≡ some (ptr pointer)
-          → Travels it made from to known now nothing
-              (Shows (reader_of it) known now)
-              λ _ _ regs bytes.
-                IsNumber it now word (pointer.address % 2 ^ 64) regs bytes
-                × (mark : Option ℕ) × Follows it now regs mark pointer.provenance)
-      → ReadsPointer (inside it scope) (taken_of made) from to source word
-  reads_pointer _ _ _ source word within moves = record {
-    reads = λ known now tree pointer found (_, no_block). finds_seeing λ _ _ (settled, _) _.
-        let small =
-          (spells_pointer it pointer _ (image_is_read (reader_of it) source _ settled found)).0 in
-        let same : pointer.address % 2 ^ 64 ≡ pointer.address = omega only small in
-        finds_less
-          (moves_inside it scope tree within (λ _ _ shows _. shows)
-            λ _ same still. moves known now pointer (rw same at still) found)
-          (λ _ _ _ given. given)
-          λ _ _ _ (_, is_after). (tt, refl, tt,
-            λ regs _ _ (has, _, follows). (is_operand it regs word _ (rw same at has),
-              elim follows [
-                | inl is_public ↦ rw is_after is_public
-                | inr (id, _, is_block, _, _) ↦ absurd (no_block id is_block)
-              ]));
-  }
+pub is_object :
+    {objects : List Room} {outer inner : ℕ} → Encloses objects outer inner → inner < length objects
+is_object {objects} (directly found) = is_below objects _ found
+is_object (further _ last) = is_object last
 
-  pub names_plainly : {taken : Taken} {from : Code it} (id : Mir.FunctionId)
-      → Names it scope taken from from (Mir.function id []) (Callees.Function id 0)
-  names_plainly id _ _ next =
-      finds_less (named_at_once (Mir.function id []) next refl refl) (λ _ _ _ given. given)
-        λ called _ _ (found, _).
-          let same = some-injective _ called found in
-          ((called, 0), refl, rw (← same) (refl, refl),
-            λ _ _ _ _. (λ never. absurd (never refl),
-              Reaches.by_symbol (rw (← same) (refl, refl))
-                λ never. absurd (omega only (rw (← same) at never))))
+abbrev scoped : Builder → (scope : ℕ) → Builder
+scoped b scope = record b { scope = scope }
 
-  mod _ {taken : Taken} {from to : Code it} where
-    pub names_described : (name : Mir.FunctionRef) (word : ℕ)
-        → FindsDescriptor (inside it scope) taken from to name word
-        → Names it scope taken from to name (Callees.Descriptor word)
-    names_described _ word finds known now next =
-        finds_less (named_by_whole_word finds known now next) (λ _ _ _ given. given)
-          λ answer _ _ _. (answer, refl, tt,
-            λ regs _ _ (has, is_public). (λ _. is_number it regs word _ has,
-              Reaches.by_descriptor (refl, refl, rw (is_not_any it regs word _ has)) is_public))
+builds_scope : (b : Builder) (scope : ℕ) → Builds b (scoped b scope) (λ _. Unit) λ _. Unit
+builds_scope b scope =
+    let follows =
+      follows_pushes b (scoped b scope) [] (sym (append-nil b.ops))
+        (same_floats b (scoped b scope) refl) (λ _ _ found. found, λ _ _ found. found) in
+    builds follows (same_values follows (refl, refl)) λ whole _ was _.
+      (record {
+        is_numbered =
+            renumbered b (scoped b scope) refl (λ _. refl) (λ _ _ found. found, omega only) refl
+              (λ _. inl refl) was.is_numbered;
+        is_aware =
+            still_aware b (scoped b scope) whole refl (λ _ _ found. inl found)
+              (λ _ _ found. inl found) refl (λ _ _ it. it) was.is_aware.is_dead was.is_aware;
+      },
+        tt)
 
-    pub names_code : (source : Mir.Operand) (word : ℕ)
-        → ReadsPointer (inside it scope) taken from to source word
-        → Names it scope taken from to (Mir.indirect_c source) (Callees.Code word)
-    names_code source word code known now next points part Extra fits lasts settled given rest =
-        unless_fault (read_callee it.context known.locals (Mir.indirect_c source)) next
-          λ called found.
-            let (value, is_read, is_callee) =
-              bind_found (read it.context known.locals source) as_c_callee found in
-            let (origin, id, is_pointer, same) = c_callee_pointer value called is_callee in
-            finds_less
-              (code.reads known now (next called) _ (is_read ∙ ap some is_pointer)
-                (is_of_code origin id))
-              (λ _ _ _ _. tt)
-              (λ _ _ _ _. ((called, origin), refl, rw same,
-                λ regs _ _ (has, is_public). (λ _. is_number it regs word _ has,
-                  Reaches.by_pointer (refl, refl, rw (is_not_any it regs word _ has), rw same)
-                    (rw same is_public))))
-              points part Extra fits lasts settled given rest
+refines_scope : (b : Builder) (scope : ℕ) → AreFine b → Refines b (scoped b scope)
+refines_scope b scope fine =
+    refines_alike b _ (builds_scope b scope).follows (refl, fine.rooms) fine
 
-    pub names_generic : (id : Mir.FunctionId) (arguments : List Mir.GenericArg) (word : ℕ)
-        → 0 < length arguments
-        → FindsSite (inside it scope) taken from to id arguments word
-        → Names it scope taken from to (Mir.function id arguments) (Callees.Function id word)
-    names_generic id arguments word is_generic code known now next points part Extra fits lasts
-          settled given rest =
-        unless_fault (read_callee it.context known.locals (Mir.function id arguments)) next
-          λ called found.
-            let (values, have_values, same) =
-              bind_found (traverse (read_known it.context known.locals) arguments) _ found in
-            let is_callee : record { id = id; generic_args = values } ≡ called = cc only same in
-            let count = traverse_length _ arguments values have_values in
-            (code.finds known now (next called) values have_values).finds points part Extra fits
-              lasts settled given
-              λ address later is_later still _.
-                learning (not (eqb word 0))
-                  (λ regs _ (_, has). rw (is_not_any it regs word _ (has.0, has.1)))
-                  λ is_one.
-                    knowing _
-                      (λ regs _ (shows, has). (shows, (λ _. is_number it regs word _ (has.0, has.1),
-                        Reaches.by_symbol (rw (← is_callee) (refl, refl))
-                          λ _. (is_one, rw (← is_callee) has.2))))
-                      (rest (called, address) later is_later still
-                        (rw (← is_callee) (refl, grind_qf only (is_one, count, is_generic))))
+pub adds_object : (l : Lowerer) (b : Builder) (outer size result : ℕ)
+    → AddsObject (scoped l.b outer) b (padded size) 8 result
+    → AreFine l.b × (b.scope < 2 ^ 32) × (size ≤ 2 ^ 24)
+    → (outer ≡ lasting) ⊎ IsInner l outer
+    → AddsTemporary l (record l { b = scoped b l.b.scope }) outer b.scope size result
+adds_object l b outer size result added (fine, small, short) is_inner =
+    let object = b.scope in
+    let last = scoped b l.b.scope in
+    let longer : length b.objects ≡ suc object =
+      omega only (added.is_next, ap length added.adds, length-append l.b.objects [ _ ]) in
+    let room : get_elem? b.objects object
+        ≡ some (record { size = padded size; align = 8; outer = outer }) =
+      rw (added.adds, added.is_next.1) (at_end l.b.objects _) in
+    let early = refines_scope l.b outer fine in
+    let (made, side) =
+      object_makes _ b _ 8 result early.are_fine (small,
+          record {
+            is_inner = elim is_inner [
+              | inl lasts ↦ inr (omega only lasts)
+              | inr (inl (same, has_scope)) ↦ omega only (same, has_scope)
+              | inr (inr inside) ↦ inl (is_object inside)
+            ];
+            has_alignment = omega only;
+            divides = refl;
+            is_small = omega only short;
+            lasting = λ _. omega only;
+          })
+        added in
+    let late = refines_scope b l.b.scope made.are_fine in
+    let built =
+      builds_both
+        (builds_both (builds_scope l.b outer) (Building.builds_object _ b _ 8 result added))
+        (builds_scope b l.b.scope) in
+    let op = record (marker Kind.Frame object) { x = 1 } in
+    let position : count b ≡ suc (count l.b) =
+      omega only (ap length added.pushes, length-append l.b.ops [ op ]) in
+    record {
+      lists = same_lists l last l.words;
+      is_next = (added.is_next.1, longer);
+      room = room;
+      is_word = Fine.side_stays late side;
+      runs = record {
+        same_reach = rw added.keeps refl;
+        writes =
+            writes_by l last built (λ _. refines_then (refines_then early made) late,
+                idle_after_one l.b last op added.pushes
+                  (λ kind. cc only kind, λ kind. cc only kind))
+              (appends_by l.b last [ op ] added.pushes λ index own found.
+                let same : own ≡ op = grind_qf only found in
+                rw same ((λ never. cc only never, λ _ never. absurd (cc only never)),
+                  λ _ never. absurd (cc only never)))
+              ((rw added.keeps (omega only), rw added.keeps (omega only),
+                  omega only (longer, added.is_next)),
+                refl, rw added.keeps refl)
+              λ it ends _ known now.
+                let found =
+                  has_op (count l.b) op ends.is_end (rw added.pushes (at_end l.b.ops op))
+                    λ never. cc only never in
+                let later : eqb (count l.b) 0 ≡ false = unless_true _ λ first.
+                  let zero : count l.b ≡ 0 = grind_qf only first in
+                  cc only (rw zero at found, it.is_shaped.starts_with_any) in
+                let exists = ends.is_end.objects object _ room in
+                let earlier = (built.back it.program ends.is_end).objects in
+                let is_new : IsNew it (made_of l) (suc object) object = ((omega only added.is_next,
+                    omega only),
+                  elim is_inner [
+                    | inl lasts ↦ inl (_, exists, lasts)
+                    | inr (inl (same, _)) ↦ inr (inl (rw (← same) (directly exists)))
+                    | inr (inr inside) ↦
+                        inr (inl (further (inside_first earlier inside) (directly exists)))
+                  ]) in
+                moves_to it (ap some position) (
+                  moves_when_ready it λ ready.
+                    moves_less it (covers_itself it _ _) (λ _ _ _ _. tt)
+                      (λ _ _ next new _ changes _.
+                        let has_base = changes.same.0 ∙ changes.has_base in
+                        let small =
+                          (object_is_word it.is_running object _ exists ready.well_formed).1 in
+                        ((pointing (mark_of_object it now object)
+                              ((start_of it object + 0) % 2 ^ 64),
+                            rw (added.is_next.0, op_found it.program _ op found, has_base, later)
+                              (grind_qf only),
+                            number_in-pointing 8 ((start_of it object + 0) % 2 ^ 64) _
+                              ∙ ap some (omega only small),
+                            λ _ marked.
+                              target_of-pointing _ ((start_of it object + 0) % 2 ^ 64) ∙ marked),
+                          clear_may_put it ready.well_formed ready.is_settled object _ _ next new
+                            (new_is_clear it ready.well_formed ready.is_settled _ object
+                              ready.is_within is_new)
+                            (_, exists, omega only, omega only) has_base))
+                      (moves_frame it op found (suc object) (refl, refl) is_new));
+      };
+    }

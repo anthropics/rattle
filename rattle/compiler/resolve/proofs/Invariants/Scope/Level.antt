@@ -2,61 +2,41 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Level {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Lifetime {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    scope-level-binds_level-given, scope-level-impl-AnyLevels-add-given,
-    scope-level-impl-Levels-a-declare-given, scope-level-impl-Levels-a-evaluate-given,
-    scope-level-impl-Scope-a-is_at_any_levels-given,
-    scope-level-impl-Scope-a-refuse_further_levels-given, scope-level-logic_in-given
-from Rattle.types.specs.Ranges use HasAll
+    scope-lifetime-impl-Scope-a-bind_lifetimes-given, scope-lifetime-impl-Scope-a-find_free-given,
+    scope-lifetime-has_one_only_in_result-given, scope-lifetime-impl-Scope-a-bind_each-given
+from Rattle.resolve.specs.Scopes use Stays
 
-abbrev pub scope-level-binds_level : scope-level-binds_level-given {0}
-scope-level-binds_level = record {
+abbrev pub scope-lifetime-impl-Scope-a-bind_lifetimes :
+    scope-lifetime-impl-Scope-a-bind_lifetimes-given {0}
+scope-lifetime-impl-Scope-a-bind_lifetimes = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Stays now.self-initial.old now.self.old;
+}
+
+abbrev pub scope-lifetime-impl-Scope-a-find_free : scope-lifetime-impl-Scope-a-find_free-given {0}
+scope-lifetime-impl-Scope-a-find_free = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
 }
 
-abbrev pub scope-level-impl-AnyLevels-add : scope-level-impl-AnyLevels-add-given {0}
-scope-level-impl-AnyLevels-add = record { loop-parameter = λ now. Unit }
-
-abbrev pub scope-level-impl-Levels-a-declare : scope-level-impl-Levels-a-declare-given {0}
-scope-level-impl-Levels-a-declare = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-2-at. Unit;
+abbrev pub scope-lifetime-has_one_only_in_result : scope-lifetime-has_one_only_in_result-given {0}
+scope-lifetime-has_one_only_in_result = record {
+  loop-input =
+      λ now. loops.Counted now.input-iterator-initial now.input-iterator λ input-index. Unit;
+  loop-lifetime = λ now.
+      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
 }
 
-abbrev pub scope-level-impl-Levels-a-evaluate : scope-level-impl-Levels-a-evaluate-given {0}
-scope-level-impl-Levels-a-evaluate = record {
-  loop-left = λ now. Unit;
+abbrev pub scope-lifetime-impl-Scope-a-bind_each :
+    scope-lifetime-impl-Scope-a-bind_each-given {0}
+scope-lifetime-impl-Scope-a-bind_each = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub scope-level-impl-Scope-a-is_at_any_levels :
-    scope-level-impl-Scope-a-is_at_any_levels-given {0}
-scope-level-impl-Scope-a-is_at_any_levels = record {
-  loop-walk = λ now. HasAll now.types.now.table now.walk;
-}
-
-abbrev pub scope-level-impl-Scope-a-refuse_further_levels :
-    scope-level-impl-Scope-a-refuse_further_levels-given {0}
-scope-level-impl-Scope-a-refuse_further_levels = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub scope-level-logic_in : scope-level-logic_in-given {0}
-scope-level-logic_in = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+        now.index λ index-at. Stays now.self-initial.old now.self.old;
 }

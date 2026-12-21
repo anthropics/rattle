@@ -3,9 +3,8 @@
 
 //= invalid: a bound doesn't hold
 
-#[derive(Clone)]
-struct N;
-#[derive(Clone)]
-struct W(N);
-impl Copy for W {}
-fn main() -> u8 { 0 }
+fn g<T: Copy>() {}
+fn main() -> u8 {
+    g::<(u8, &mut u8)>();
+    0
+}

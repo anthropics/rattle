@@ -1,19 +1,35 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod proofs {𝓁} where
-pub mod Lists
-pub mod Snapshot
-pub mod Task
-pub mod Workers
-pub from Rattle.pool.crate.proofs.Snapshot {𝓁} use
-    snapshot-impl-Now-is_current-by_hand, snapshot-impl-Now-new-by_hand,
-    snapshot-impl-Snapshot-of-by_hand
-pub from Rattle.pool.crate.proofs.Task {𝓁} use
-    task-run_all, task-run_as_of, task-impl-Slot-K-T-U-into_output, task-run_known, task-make_slots,
-    task-collect_outputs, task-run_aside, task-run_aside_as_of, task-run_known_aside
-pub from Rattle.pool.crate.proofs.Workers {𝓁} use
-    queue-impl-Helper-new, queue-impl-Helper-run, queue-impl-Drop-for-Helper-drop,
-    workers-impl-Workers-start
-pub mod Answers
-pub from Rattle.goal_lemmas.specs.Bridge use usual as default_tactic
+-- Steps of the loops in `task.rt`.
+from Rattle.core.specs.Traits.Iterator use YieldsFirst
+from native.List use get_elem?, length
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, ◌≡◌
+
+pub item_after : {S T : Type 0} (f : S → T) (front : List S) (x : T) (rest : List T)
+    → get_elem? (map f front ++ (x ∷ rest)) (length front) ≡ some x
+item_after _ [] _ _ = refl
+item_after f (_ ∷ front) x rest = item_after f front x rest
+
+pub no_more : {T : Type 0} (xs : List T) → xs ++ [] ≡ xs
+no_more [] = refl
+no_more (x ∷ xs) = ap (λ rest. x ∷ rest) (no_more xs)
+
+pub map_pushed : {S T : Type 0} (f : S → T) (front : List S) (x : S) (rest : List T)
+    → map f (front ++ [ x ]) ++ rest ≡ map f front ++ (f x ∷ rest)
+map_pushed _ [] _ _ = refl
+map_pushed f (y ∷ front) x rest = ap (λ all. f y ∷ all) (map_pushed f front x rest)
+
+pub yielded_some : {T : Type 0} {before after : List T} {result : Option T} {x : T}
+    → result ≡ some x
+    → YieldsFirst before result after
+    → before ≡ x ∷ after
+yielded_some {before} {after} is steps = subst (λ r. YieldsFirst before r after) is steps
+
+pub yielded_none : {T : Type 0} {before after : List T} {result : Option T}
+    → result ≡ none
+    → YieldsFirst before result after
+    → before ≡ []
+yielded_none {before} {after} is steps = (subst (λ r. YieldsFirst before r after) is steps).0

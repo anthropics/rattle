@@ -1,375 +1,541 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! How far a call is unfolded before a walk looks at its parts (s4 §4.13). Every stage of its computation is the same value: a `Reading` picks
-//! the stage, and `Shown` holds it. `course` follows a value from call to call, `matches` and `left` ask about a function's own match,
-//! and `made` tells an author's definitions from generated ones.
+//! The calls through which a value computes (its way), and the one at which a reading stops and which it shows.
 
-mod course;
-mod left;
-mod made;
-mod matches;
-
-pub use made::Made;
-
+use super::{Made, Passed, Reading, Shown};
 use crate::Tc;
-use crate::matcher::Frame;
-use antt_values::value::ATOMS;
-use antt_values::{DefId, Held, Kind, Map, Node, Set, Tag, Tm, Val, View};
-use course::Course;
-use made::Names;
+use crate::matcher::{Frame, Way};
+use antt_values::{DefId, Kind, Levels, Tag, Val, View};
+use std::mem::discriminant;
 use std::rc::Rc;
 
-/// Once a call has taken more steps than this to read, the calls of its definition that have one text share one reading.
-const DEAR: u64 = 4096;
-
-/// Which form of a call a walk shows.
+/// A call of the way at which a reading may stop: any but a step of compiled code, or the holder of a sealed constant's body.
 #[derive(Clone, Copy)]
-pub(crate) struct Reading<'x> {
-    /// the definitions that the tactic's list names, whose calls are opened
-    pub opened: &'x [DefId],
-    /// only what fires is opened: a definition that just stands for something stays
-    pub held: bool,
-    /// a call stays only while its function's own match waits on an argument or lacks it, or while it is stuck under an elimination
-    pub computed: bool,
-    /// a call that fits a clause of its function reads as that clause's right side
-    pub by_clauses: bool,
-    /// for a round of `simp`, which is shown a stuck call under an eliminator too
-    pub round: bool,
+struct Link {
+    /// its index in `way.calls`
+    at: usize,
+    node: Val,
+    def: DefId,
+    made: Made,
+    /// the index in `way.over` of the innermost frame over it, and the number of frames over it, each argument counted
+    over: usize,
+    frames: usize,
+    /// the length of [`Course::told`] when it was met
+    told: usize,
 }
 
-/// What a walk shows of a value.
-#[derive(Clone)]
-pub(crate) struct Shown {
-    /// a head form, or a folded call with the frames that stand over it
-    pub v: Val,
-    /// the node of the call at the head of `v`, if that stays folded
-    pub call: Option<Val>,
-    /// the definitions of the text that were opened on the way to `v`, outermost first
-    pub through: Rc<[DefId]>,
-    /// a call was opened on the way
-    pub opened: bool,
-    /// with `computed` and `by_clauses`: the opened calls of the text and of `where` blocks that had nothing but arguments over them
-    pub passed: Rc<[Passed]>,
-    /// a reading with `computed` may show more
-    pub may_hide: bool,
-    /// without `computed`: the definition of the text whose call stays because it is stuck
-    pub kept: Option<DefId>,
-    /// without `computed`: something has fired on the way to `v`, a clause, or a call's own projection or path application
-    pub fired: bool,
-    /// `call` waits, under no eliminator: [`crate::walk::Here::stuck_call`] at an ordinary place
-    pub stuck: bool,
-    /// the number of calls on the way, by which [`Tc::shown`] charges
-    calls: u64,
-    /// the cases that were named on the way, to be named again when this answer is reused
-    names: Rc<[(Val, Val)]>,
-    /// the value whose reading has the rest of `through` and `passed`: a chain of clauses keeps each entry once
-    rest: Option<Val>,
+/// The way of a value, as far as a reading has followed it.
+pub(super) struct Course {
+    way: Rc<Way>,
+    /// the value, if `way` is the one that the matcher keeps for it
+    of: Option<Val>,
+    /// how many calls of the way have been read, and the head form once all have
+    read: usize,
+    end: Option<Val>,
+    links: Vec<Link>,
+    /// for each entry of `way.over`, of that frame and those outside it: whether one is an eliminator, and how many are not applications
+    marks: Vec<(bool, u32)>,
+    fired: bool,
+    /// a call that waits under an eliminator was opened
+    hides: bool,
+    /// calls that are charged besides those read: they lie beyond the link at which the reading stops
+    further: u64,
+    /// the definitions that are reported as opened
+    told: Vec<DefId>,
+    /// the link that is opened by a clause, and what it reads as
+    clause: Option<(usize, Val)>,
+    passed: Vec<Passed>,
 }
 
-/// A call that was opened on the way to the form that is shown.
-#[derive(Clone, Copy)]
-pub(crate) struct Passed {
-    pub call: Val,
-    /// it was read as a clause's right side
-    pub by_a_clause: bool,
-    /// how many of [`Shown::through`] came before it
-    pub through: usize,
+/// The index of the link at which a reading stops, and whether it waits. `None`: it goes to the end, or on from [`Course::clause`].
+pub(super) type Stop = Option<(usize, bool)>;
+
+/// What the way has come to, in the plain reading.
+#[derive(Clone, Copy, PartialEq)]
+enum Outcome {
+    Waits,
+    Fired,
+    AFunction,
+    /// the call only stands for the end, as an abbreviation does
+    StandsFor,
 }
 
-/// What readings keep for as long as a tactic runs.
-#[derive(Default)]
-pub struct Ways {
-    /// `Machine::moves` when the answers about values were found: they go stale when a blank is solved
-    moves: u32,
-    /// each [`Reading::opened`] so far, so that a key can name it by its number
-    lists: Vec<Vec<DefId>>,
-    /// by value and `key`: what is shown, and what a call reads as by its clause
-    shown: Map<(Val, u32), Shown>,
-    by_clauses: Map<(Val, u32), Option<Val>>,
-    /// the definitions of which a call took more than [`DEAR`] steps to read, and the first call of each text
-    dear: Set<DefId>,
-    texts: Map<(Tm, Val), Val>,
-    by_cases: Map<(DefId, Held), bool>,
-    matches: matches::Matches,
-    names: Names,
-    left: left::Left,
-    pub(crate) needs: crate::motive::needs::Last,
+fn no_way() -> Rc<Way> {
+    Rc::new(Way {
+        calls: Vec::new(),
+        over: vec![(Val::NONE, 0, 0)],
+        kept: 1,
+        end: None,
+        by_name: Default::default(),
+    })
 }
 
-impl Ways {
-    /// A walk begins: cases have only the names that it meets itself. What is given belongs to the walk that was under way.
-    pub(crate) fn anew(&mut self) -> Names {
-        std::mem::take(&mut self.names)
-    }
-
-    pub(crate) fn goes_on(&mut self, names: Names) {
-        self.names = names;
-    }
-
-    /// The number under which answers for this reading are kept. Stale answers are dropped first.
-    fn key(&mut self, moves: u32, how: Reading) -> u32 {
-        if std::mem::replace(&mut self.moves, moves) != moves {
-            self.shown.retain(|it, _| !it.0.meta());
-            self.by_clauses.retain(|it, _| !it.0.meta());
-            self.left.forgets();
-            self.matches.forgets();
-            self.texts.retain(|_, call| !call.meta());
-        }
-        let known = self.lists.iter().position(|it| it == how.opened);
-        let list = known.unwrap_or_else(|| {
-            self.lists.push(how.opened.to_vec());
-            self.lists.len() - 1
-        });
-        let marks = [how.held, how.computed, how.by_clauses, how.round];
-        (marks.into_iter()).fold(list as u32, |all, it| all << 1 | u32::from(it))
-    }
-}
-
-impl Tc<'_, '_> {
-    /// What the reading shows of `v`. If calls lie on the way it costs a step for each and one more, whether or not the answer was kept.
-    pub(crate) fn shown(&mut self, v: Val, how: Reading) -> Shown {
-        let it = self.read(v, how);
-        self.ways.names.met.clear();
-        self.spend(it.calls + u64::from(it.calls > 0));
-        it
-    }
-
-    /// The same without that charge.
-    pub(crate) fn read(&mut self, v: Val, how: Reading) -> Shown {
-        self.m.meter.probe();
-        let v = self.m.open(v);
-        let mut it = self.read_in_part(v, how);
-        let Some(mut next) = it.rest.take() else {
-            return it;
-        };
-        let (mut through, mut passed) = (it.through.to_vec(), it.passed.to_vec());
-        loop {
-            let key = (next, self.ways.key(self.m.moves(), how));
-            let known = self.ways.shown.get(&key).cloned();
-            let rest = known.unwrap_or_else(|| self.read_in_part(next, how));
-            passed.extend(rest.passed.iter().map(|it| Passed {
-                through: it.through + through.len(),
-                ..*it
-            }));
-            through.extend(&*rest.through);
-            let Some(further) = rest.rest else { break };
-            next = further;
-        }
-        (it.through, it.passed) = (through.into(), passed.into());
-        (self.m).holds_beside(size_of_val(&*it.through) + size_of_val(&*it.passed));
-        let key = (v, self.ways.key(self.m.moves(), how));
-        self.ways.shown.insert(key, it.clone());
-        it
-    }
-
-    /// The same, but for what [`Shown::rest`] has.
-    fn read_in_part(&mut self, v: Val, how: Reading) -> Shown {
-        self.m.meter.probe();
-        let v = self.m.open(v);
-        if !v.waits() {
-            return self.at_rest(v, how);
-        }
-        let key = (v, self.ways.key(self.m.moves(), how));
-        if let Some(known) = self.ways.shown.get(&key) {
-            self.ways.names.learns(&known.names);
-            return known.clone();
-        }
-        let named = self.ways.names.met.len();
-        let shares = how.computed && !how.round && self.m.kind(v) == Kind::Call;
-        let first = shares.then(|| self.first_of_its_text(v)).flatten();
-        let mut it = match first.filter(|&it| it != v) {
-            Some(first) => self.read_in_part(first, how),
-            None => {
-                let began = self.steps();
-                let mut course = Course::from(self, v, how);
-                let at = match how.computed {
-                    true => course.computed(self, v, how),
-                    false => course.plain(self, how),
-                };
-                let it = course.shown(self, how, at);
-                if shares
-                    && self.steps() - began > DEAR
-                    && self.ways.dear.insert(self.def_called(v))
-                {
-                    self.first_of_its_text(v);
-                }
-                it
-            }
-        };
-        it.names = self.ways.names.since(named);
-        let lists = size_of_val(&*it.through) + size_of_val(&*it.passed) + size_of_val(&*it.names);
-        (self.m).holds_beside(size_of::<((Val, u32), Shown)>() + lists);
-        self.ways.shown.insert(key, it.clone());
-        it
-    }
-
-    /// How many calls lie on the way of a stuck value that a call waits on. Reading it gives names to the cases on that way.
-    fn calls_on_the_way(&mut self, v: Val, how: Reading) -> u64 {
-        self.m.meter.probe();
-        let by_clauses = false;
-        self.read(v, Reading { by_clauses, ..how }).calls
-    }
-
-    /// For a call of a dear definition: the first call met that reads as the same term in the tactic's context, at the same levels.
-    fn first_of_its_text(&mut self, call: Val) -> Option<Val> {
-        let dear = self.ways.dear.contains(&self.def_called(call));
-        // (with a dimension or a face about, one text can have several values)
-        (dear && (call.flags() | self.cx.flags()) & ATOMS == 0).then_some(())?;
-        let text = (self.reading(self.cx, call)?, self.m.part(call, 0));
-        Some(*self.ways.texts.entry(text).or_insert(call))
-    }
-
-    /// The value with generated definitions unfolded, up to a head form or a call that an author wrote.
-    pub(crate) fn as_written(&mut self, mut v: Val) -> Shown {
-        loop {
-            v = self.fold(v);
-            match self.called(v).map(|d| self.made(d)) {
-                Some(Made::Text | Made::Where) => {
-                    let call = Some(self.head_of(v));
-                    return Shown {
-                        call,
-                        ..Shown::as_it_is(v)
-                    };
-                }
-                Some(_) => v = self.m.step(v),
-                None => return Shown::as_it_is(v),
-            }
-        }
-    }
-
-    /// The head form of `v`: the one that the reading shows, if it leaves no call, so that the parts keep their calls.
-    pub(crate) fn head_form(&mut self, v: Val, how: Reading) -> Val {
-        let shown = self.read_in_part(v, how);
-        match shown.call {
-            Some(_) => self.m.force(v),
-            None => shown.v,
-        }
-    }
-
-    /// Whether the call at the head of `v`, under no eliminator, takes a variable as an argument and is stuck on a field of it.
-    pub(crate) fn waits_on_a_field(&mut self, v: Val) -> bool {
-        let (call, end) = (self.head_of(v), self.m.force(v));
-        let stuck = end.stuck() && !self.m.is_eliminated(v);
-        let Some(s) = stuck.then(|| self.spine(end)).flatten() else {
-            return false;
-        };
-        let field = matches!(s.frames.first(), Some(Frame::Proj(_))) && s.head.tag() == Tag::Var;
-        field && (self.m.parts(call).from(1).iter()).any(|a| self.m.force(a) == s.head)
-    }
-
-    /// Which of the first 64 arguments after an eliminator's frame belong to a match on an indexed family, as bits: the proofs of its index equations,
-    /// which are `refl`, and the earlier arguments that such an equation names.
-    pub(crate) fn index_equations(&mut self, frame: Val, after: &[Frame]) -> u64 {
-        let args = after.iter().take(64);
-        let args = args.map_while(|it| {
-            if let Frame::App(a) = *it {
-                Some(a)
-            } else {
-                None
-            }
-        });
-        let mut all = 0;
-        for (a, k) in args.zip(0..) {
-            let a = self.fold(a);
-            all |= u64::from(self.is_refl(a)) << k;
-        }
-        if all == 0 {
-            return 0;
-        }
-        let ty = self.m.type_of(frame);
-        let ty = self.m.force(ty);
-        let mut text = (ty.tag() == Tag::Pi).then(|| self.m.text_in(ty));
-        for k in 0..64 - all.leading_zeros() {
-            let Some(Node::Pi(dom, cod)) = text.map(|t| self.m.node(t)) else {
-                break;
-            };
-            for j in 0..if all >> k & 1 == 1 { k } else { 0 } {
-                all |= u64::from(self.m.terms.mentions(dom, k - 1 - j, k - j)) << j;
-            }
-            text = Some(cod);
-        }
-        all
-    }
-
-    fn is_refl(&self, v: Val) -> bool {
-        let View::Con(c, _) = self.m.view(v) else {
-            return false;
-        };
-        let data = self.m.outer_id(self.m.con_ref(c).data.0).1;
-        self.looks.prim().is_some_and(|it| it.id.data == data)
-    }
-
-    /// What is shown of a head form. A constant at its head, which does not unfold, is treated as a call that can go no further: it is shown
-    /// where a stuck call would be, and else counts as opened.
-    fn at_rest(&mut self, v: Val, how: Reading) -> Shown {
-        let mut it = Shown::as_it_is(v);
-        let head = v.stuck().then(|| self.head_of(v));
-        let Some(head) = head.filter(|&it| self.m.kind(it) == Kind::Rigid) else {
-            return it;
-        };
-        let d = DefId(self.m.aux(head));
-        let (taken_apart, eliminated) = (self.is_taken_apart(v), self.m.is_eliminated(v));
-        let shows = match eliminated {
-            true => how.round || how.computed,
-            false => (taken_apart || how.held) && (how.computed || !how.opened.contains(&d)),
-        };
-        let told = (self.made(d) == Made::Text).then_some(d);
-        if shows {
-            (it.call, it.stuck) = (Some(head), taken_apart && !eliminated);
-            it.kept = told.filter(|_| it.stuck && !how.computed);
-        } else {
-            it.through = told.into_iter().collect();
-        }
-        (it.may_hide, it.calls) = ((shows || eliminated) && !how.computed, 1);
-        it
-    }
-
-    /// Whether the reading may open the call by a clause: not if it is listed, generated or of a `where` block.
-    pub(crate) fn reads_by_clauses(&mut self, call: Val, how: Reading) -> bool {
-        let d = self.def_called(call);
-        how.by_clauses && !how.opened.contains(&d) && self.made(d) == Made::Text
-    }
-
-    /// Whether the head form is a λ of any kind. A constant that lacks arguments is none.
-    pub(crate) fn is_a_function(&self, v: Val) -> bool {
-        use Kind::*;
-        matches!(
-            self.m.kind_of(v),
-            Some(Clo | Line | DimClo | Native | Delay | ExtLam)
-        )
-    }
-
-    /// Whether some frame over the head is no application.
-    fn is_taken_apart(&mut self, mut v: Val) -> bool {
-        while self.m.kind(v) == Kind::App {
-            v = self.m.below(v);
-        }
-        self.m.is_frame(v)
-    }
-
-    /// The definition at a node of kind `Call` or `Op`.
-    fn def_called(&self, call: Val) -> DefId {
-        DefId(self.m.aux(call))
-    }
-}
-
-impl Shown {
-    /// With no call shown or opened.
-    pub(crate) fn as_it_is(v: Val) -> Shown {
-        Shown {
-            v,
-            call: None,
-            through: Rc::new([]),
-            opened: false,
-            passed: Rc::new([]),
-            may_hide: false,
-            kept: None,
+impl Course {
+    /// Reads up to the first link. The computed reading builds a way of its own, since it may go on from what a call came to by itself.
+    pub fn from(tc: &mut Tc, v: Val, how: Reading) -> Course {
+        let mut it = Course {
+            way: no_way(),
+            of: (!how.computed).then_some(v),
+            read: 0,
+            end: None,
+            links: Vec::new(),
+            marks: vec![(false, 0)],
             fired: false,
-            stuck: false,
-            calls: 0,
-            names: Rc::new([]),
-            rest: None,
+            hides: false,
+            further: 0,
+            told: Vec::new(),
+            clause: None,
+            passed: Vec::new(),
+        };
+        it.goes_on(tc, (v, v), 0);
+        it
+    }
+
+    /// The next call, and the innermost frame over it; none at the end. `from` and `over` are for [`Tc::down`], on a way of its own.
+    fn next(&mut self, tc: &mut Tc, from: (Val, Val), over: usize) -> Option<(Val, usize)> {
+        match self.of {
+            Some(_) if self.read < self.way.calls.len() || self.way.end.is_some() => {}
+            Some(v) => {
+                // (dropped first, so that the matcher's way is not shared while it grows)
+                self.way = no_way();
+                self.way = tc.way(v, self.read + 1);
+            }
+            None => {
+                let way = Rc::get_mut(&mut self.way).expect("its own");
+                way.end = tc.down(way, from, over);
+            }
+        }
+        for &(frame, outer, _) in self.way.over[..self.way.kept].iter().skip(self.marks.len()) {
+            let (kind, (elim, others)) = (tc.m.kind(frame), self.marks[outer]);
+            let other = kind != Kind::App;
+            (self.marks).push((elim || kind == Kind::Elim, others + u32::from(other)));
+        }
+        let next = self.way.calls.get(self.read).copied();
+        self.end = self.way.end.filter(|_| next.is_none());
+        let (mut node, mut over) = next?;
+        self.read += 1;
+        // (a function that was projected or returned has its arguments over it as a frame: they join the call)
+        while let (frame, outer, 1..) = self.way.over[over]
+            && [tc.m.kind(frame), tc.m.kind(node)] == [Kind::App, Kind::Call]
+        {
+            (node, over) = (tc.m.apps(node, tc.m.parts(frame).from(1).iter()), outer);
+        }
+        Some((node, over))
+    }
+
+    /// Reads up to the next link, or to the end.
+    fn goes_on(&mut self, tc: &mut Tc, mut from: (Val, Val), mut over: usize) {
+        while let Some((node, under)) = self.next(tc, from, over) {
+            let def = tc.def_called(node);
+            let made = tc.made(def);
+            // (a sealed constant and the definition that holds its body are one call)
+            let sealed = Some(from.1).filter(|&it| it != node && it.tag() == Tag::Call);
+            let holds = sealed.is_some_and(|it| tc.holder(tc.def_called(it)) == Some(def));
+            over = under;
+            if made != Made::Step && !holds {
+                return self.links.push(Link {
+                    at: self.read - 1,
+                    node,
+                    def,
+                    made,
+                    over,
+                    frames: self.way.over[over].2,
+                    told: self.told.len(),
+                });
+            }
+            from = self.unfolded(tc, node, made);
         }
     }
+
+    /// What [`Course::next`] goes on from. The matcher's way needs nothing.
+    fn unfolded(&mut self, tc: &mut Tc, node: Val, made: Made) -> (Val, Val) {
+        if matches!(made, Made::Shared | Made::Step) {
+            tc.may_name_cases(node);
+        }
+        match self.of {
+            Some(_) => (Val::NONE, Val::NONE),
+            None => (tc.m.step(node), node),
+        }
+    }
+
+    /// Unfolds the last link, and reads on.
+    fn opens(&mut self, tc: &mut Tc) {
+        let last = self.links[self.links.len() - 1];
+        if matches!(last.made, Made::Text | Made::Shared) {
+            self.told.push(last.def);
+        }
+        let from = self.unfolded(tc, last.node, last.made);
+        self.goes_on(tc, from, last.over);
+    }
+
+    fn is_eliminated(&self, it: Link) -> bool {
+        self.marks[it.over].0
+    }
+
+    /// A frame other than an application stands over it.
+    fn is_taken_apart(&self, it: Link) -> bool {
+        self.marks[it.over] != (false, 0)
+    }
+
+    /// The frames from entry `inner` of `way.over` outward, short of entry `outer`.
+    fn between(&self, mut inner: usize, outer: usize) -> impl Iterator<Item = Val> {
+        let floor = self.way.over[outer].2;
+        std::iter::from_fn(move || {
+            let (frame, next, count) = self.way.over[inner];
+            inner = next;
+            (count > floor).then_some(frame)
+        })
+    }
+
+    /// Link `k` is by cases, its body has put an eliminator on one of its arguments, and that argument is stuck.
+    fn waits_on_an_argument(&mut self, tc: &mut Tc, k: usize, how: Reading) -> bool {
+        tc.m.meter.probe();
+        let (call, next) = (self.links[k], self.links[k + 1]);
+        let args = tc.m.parts(call.node).from(1);
+        let mut found = None;
+        for frame in self.between(next.over, call.over) {
+            if tc.m.kind(frame) == Kind::Elim {
+                let on = tc.m.below(frame);
+                found = found.or(args.iter().any(|a| tc.as_known(a) == on).then_some(on));
+            }
+        }
+        let Some(on) = found.filter(|_| tc.is_by_cases(call.node)) else {
+            return false;
+        };
+        let stuck = tc.m.force(on).stuck();
+        if stuck {
+            self.further = tc.calls_on_the_way(on, how).saturating_sub(1);
+        }
+        stuck
+    }
+
+    /// How many of the frames over the link are still the outermost frames of the end, each argument counted.
+    /// Eliminators are compared by their cases, projections by their labels, the others by kind alone.
+    fn standing(&self, tc: &mut Tc, link: Link, end: Val) -> usize {
+        let over = Vec::from_iter(self.between(link.over, 0));
+        let (mut v, mut args, mut count) = (end, 0, 0);
+        for &frame in over.iter().rev() {
+            let kind = tc.m.kind(frame);
+            if !(tc.m.is_frame(v) && tc.m.kind(v) == kind) {
+                break;
+            }
+            let mut more = 1;
+            match kind {
+                Kind::App => {
+                    let has = tc.m.parts(v).len() - 1 - args;
+                    more = tc.m.parts(frame).len() - 1;
+                    if has < more {
+                        return count + has;
+                    }
+                    args = if has > more { args + more } else { 0 };
+                }
+                Kind::Proj if tc.m.aux(v) != tc.m.aux(frame) => break,
+                Kind::Elim if !same_cases(tc, v, frame) => break,
+                _ => {}
+            }
+            count += more;
+            if args == 0 {
+                v = tc.m.below(v);
+            }
+        }
+        count
+    }
+
+    /// Beneath the frames over the link, the end takes apart what begins as a stuck argument of the link does: the same head, under
+    /// frames of the same kinds and labels. An argument is computed for this only if it may name that head.
+    fn ends_on_an_argument(&self, tc: &mut Tc, last: Link, end: Val) -> bool {
+        let Some(whole) = tc.spine(end) else {
+            return false;
+        };
+        let own = &whole.frames[..whole.frames.len().saturating_sub(last.frames)];
+        let Some(most) = own.iter().rposition(|it| !matches!(it, Frame::App(_))) else {
+            return false;
+        };
+        let begins = |tc: &mut Tc, a: Val| {
+            let Some(its) = Some(a).filter(|a| a.stuck()).and_then(|a| tc.spine(a)) else {
+                return false;
+            };
+            let constant = |tc: &mut Tc, v: Val| match tc.m.view(v) {
+                View::Rigid(d, ..) => Some((d.0, tc.m.levels_at(v))),
+                View::Blank(b, _) => Some((b.0, Levels(u32::MAX))),
+                _ => None,
+            };
+            let same = its.head == whole.head
+                || constant(tc, its.head).is_some_and(|it| constant(tc, whole.head) == Some(it));
+            same && its.frames.len() <= most
+                && its.frames.iter().zip(own).all(|both| match both {
+                    (Frame::Proj(a), Frame::Proj(b)) => a == b,
+                    (a, b) => discriminant(a) == discriminant(b),
+                })
+        };
+        let args = tc.m.parts(last.node).from(1);
+        let known = args.iter().any(|a| {
+            let a = tc.as_known(a);
+            begins(tc, a)
+        });
+        let may_name = |a: Val| whole.head.flags() & !a.flags() == 0 && a.waits();
+        known
+            || args.iter().filter(|&a| may_name(a)).any(|a| {
+                let a = tc.m.force(a);
+                begins(tc, a)
+            })
+    }
+
+    /// The plain reading, or with `held` the one that opens only what fires. Of the calls since the last one that fired, it shows the
+    /// last, unless the list names it; with `held`, the first that the list does not name.
+    pub fn plain(&mut self, tc: &mut Tc, how: Reading) -> Stop {
+        tc.m.meter.probe();
+        let mut waits = false;
+        while self.end.is_none() && !waits {
+            let k = self.links.len() - 1;
+            self.opens(tc);
+            let may = self.end.is_none() && self.may_be_shown(self.marks[self.links[k].over]);
+            waits = may && self.waits_on_an_argument(tc, k, how);
+        }
+        let constant = self.end.and_then(|end| self.over_a_constant(tc, end));
+        let outcome = match constant {
+            _ if waits => Outcome::Waits,
+            Some((false, 0)) => Outcome::StandsFor,
+            Some(_) => Outcome::Waits,
+            None => self.outcome(tc, how),
+        };
+        let (since, all) = self.candidates(tc, constant);
+        self.fired = outcome == Outcome::Fired || since > 0;
+        let listed = |k: usize| {
+            self.links
+                .get(k)
+                .is_some_and(|it| how.opened.contains(&it.def))
+        };
+        let shown = match outcome {
+            Outcome::Fired => None,
+            _ if how.held => all.iter().copied().find(|&k| !listed(k)),
+            Outcome::StandsFor => None,
+            _ => all.last().copied().filter(|&k| !listed(k)),
+        };
+        let waits = outcome == Outcome::Waits;
+        // (where none is shown, a round shows a call that waits under an eliminator, and other walks open it)
+        let mut later = since..self.links.len();
+        let beneath = later.find(|&k| waits && self.is_eliminated(self.links[k]));
+        match shown.or(beneath.filter(|_| how.round)) {
+            Some(at) if at < self.links.len() => return Some((at, waits)),
+            // (the constant at the end)
+            Some(_) => return None,
+            None => self.hides = beneath.is_some(),
+        }
+        while self.end.is_none() {
+            self.opens(tc);
+        }
+        if let Some(hidden) = beneath.filter(|_| all.is_empty()) {
+            self.told.truncate(self.links[hidden].told);
+        }
+        let mut all = 0..self.links.len();
+        self.clause = all.find_map(|k| Some((k, self.by_a_clause(tc, (k, self.end?), how)?)));
+        None
+    }
+
+    /// By the marks of a call: no eliminator stands over it, and no more frames other than applications than over the first link.
+    fn may_be_shown(&self, (eliminated, others): (bool, u32)) -> bool {
+        let first = self.links.first();
+        !eliminated && first.is_none_or(|it| others <= self.marks[it.over].1)
+    }
+
+    /// The link since which nothing has fired, and the calls from there on that may be shown; a constant at the end counts as one more
+    /// link. Something has fired between two such calls if a link lies between them, if the later has fewer eliminations over it, or if
+    /// the earlier is by cases.
+    fn candidates(&self, tc: &mut Tc, constant: Option<(bool, u32)>) -> (usize, Vec<usize>) {
+        let marks = self.links.iter().map(|it| self.marks[it.over]);
+        let marks = Vec::from_iter(marks.chain(constant));
+        let all =
+            (marks.into_iter().enumerate().rev()).filter(|it| it.0 == 0 || self.may_be_shown(it.1));
+        let (mut shown, mut later) = (Vec::new(), None);
+        for (k, (eliminated, others)) in all {
+            if let Some((next, fewer)) = later
+                && (next > k + 1 || fewer < others || tc.is_by_cases(self.links[k].node))
+            {
+                shown.reverse();
+                return (next, shown);
+            }
+            let case = self.links.get(k).is_some_and(|it| it.made == Made::Case);
+            shown.extend((!case && !eliminated).then_some(k));
+            later = Some((k, others));
+        }
+        shown.reverse();
+        (0, shown)
+    }
+
+    /// What the last link has come to.
+    fn outcome(&self, tc: &mut Tc, how: Reading) -> Outcome {
+        let (Some(end), Some(&last)) = (self.end, self.links.last()) else {
+            return Outcome::StandsFor;
+        };
+        let waits = |it| if it { Outcome::Waits } else { Outcome::Fired };
+        let (stuck, taken_apart) = (end.stuck(), self.is_taken_apart(last));
+        if tc.is_a_function(end) {
+            Outcome::AFunction
+        } else if stuck && taken_apart {
+            let stand = self.standing(tc, last, end) == last.frames;
+            waits(stand && (self.is_eliminated(last) || self.is_stuck_alone(tc, last, end)))
+        } else if stuck && tc.is_by_cases(last.node) && tc.is_taken_apart(end) {
+            waits(self.ends_on_an_argument(tc, last, end))
+        } else if !stuck && (taken_apart || how.held && tc.is_by_cases(last.node)) {
+            Outcome::Fired
+        } else {
+            Outcome::StandsFor
+        }
+    }
+
+    /// The link is stuck by itself, and the end has as many frames as its head form and those over the link together.
+    fn is_stuck_alone(&self, tc: &mut Tc, it: Link, end: Val) -> bool {
+        let alone = tc.m.force(it.node);
+        let frames = |tc: &mut Tc, v| tc.spine(v).map(|it| it.frames.len());
+        tc.is_stuck(alone) && frames(tc, alone).map(|n| n + it.frames) == frames(tc, end)
+    }
+
+    /// What link `k` reads as by a clause of its function, if the end of the whole value still holds a match of that.
+    fn by_a_clause(&self, tc: &mut Tc, (k, end): (usize, Val), how: Reading) -> Option<Val> {
+        tc.m.meter.probe();
+        let it = self.links[k];
+        let may = !self.is_eliminated(it) && tc.reads_by_clauses(it.node, how);
+        may.then_some(())?;
+        let key = (it.node, tc.ways.key(tc.m.moves(), how));
+        let known = tc.ways.by_clauses.get(&key).copied();
+        let fits = known.map_or_else(|| tc.clause_that_fits(it.node).is_some(), |it| it.is_some());
+        (fits && tc.keeps_a_match(it.node, end)).then_some(())?;
+        known.unwrap_or_else(|| {
+            let it = tc.by_its_clause(it.node, how);
+            tc.ways.by_clauses.insert(key, it);
+            it
+        })
+    }
+
+    /// If the end is stuck on a constant that does not unfold, and that is not the last link's own: the marks of the frames over it.
+    fn over_a_constant(&self, tc: &mut Tc, end: Val) -> Option<(bool, u32)> {
+        let head = end.stuck().then(|| tc.head_of(end))?;
+        let operation = |it: &Link| tc.m.kind(it.node) == Kind::Op && it.def.0 == tc.m.aux(head);
+        let link = self.links.last().is_some_and(operation);
+        (tc.m.kind(head) == Kind::Rigid && !link).then_some(())?;
+        let (mut frame, mut others) = (end, 0);
+        while frame != head {
+            others += u32::from(tc.m.kind(frame) != Kind::App);
+            frame = tc.m.below(frame);
+        }
+        Some((tc.m.is_eliminated(end), others))
+    }
+
+    /// The computed reading of `whole`. It stops at the first link that is stuck by itself under an elimination, or whose own match
+    /// waits and which the list does not name. The others are opened, by a clause where the reading allows it.
+    pub fn computed(&mut self, tc: &mut Tc, whole: Val, how: Reading) -> Stop {
+        tc.m.meter.probe();
+        let end = tc.m.force(whole);
+        let stuck = tc.is_stuck(end) && tc.is_taken_apart(end);
+        let may_stay = stuck || tc.is_a_function(end);
+        while self.end.is_none() {
+            let k = self.links.len() - 1;
+            let it = self.links[k];
+            let may = !how.opened.contains(&it.def) && matches!(it.made, Made::Text | Made::Where);
+            let taken_apart = self.is_taken_apart(it);
+            if taken_apart {
+                let alone = tc.m.force(it.node);
+                if stuck && tc.is_stuck(alone) {
+                    self.further = tc.calls_on_the_way(it.node, how).saturating_sub(1);
+                    return Some((k, true));
+                }
+            } else if may
+                && may_stay
+                && let Some(further) = tc.waits(it.node, how)
+            {
+                self.further = further;
+                return Some((k, true));
+            }
+            if taken_apart && (self.is_eliminated(it) || !how.by_clauses) {
+                // (the call is read by itself, and if it comes to no call the way goes on from there)
+                let by_clauses = false;
+                let alone = tc.read(it.node, Reading { by_clauses, ..how });
+                if alone.call.is_none() {
+                    let told = &mut self.told;
+                    let new = |d: &DefId| !told.contains(d);
+                    let new = Vec::from_iter(alone.through.iter().copied().filter(new));
+                    told.extend(new);
+                    self.goes_on(tc, (alone.v, alone.v), it.over);
+                    continue;
+                }
+            }
+            self.clause = self.by_a_clause(tc, (k, end), how).map(|it| (k, it));
+            if may && how.by_clauses && !taken_apart {
+                self.passed.push(Passed {
+                    call: tc.whole_at(&self.way, it.at),
+                    by_a_clause: self.clause.is_some(),
+                    through: it.told,
+                });
+            }
+            if self.clause.is_some() {
+                self.told.push(it.def);
+                break;
+            }
+            self.opens(tc);
+        }
+        None
+    }
+
+    /// What is shown where the reading has stopped.
+    pub fn shown(mut self, tc: &mut Tc, how: Reading, at: Stop) -> Shown {
+        tc.m.meter.probe();
+        if let Some((k, clause)) = self.clause {
+            let frames = self.between(self.links[k].over, 0);
+            let whole = frames.fold(clause, |v, frame| tc.m.replay(frame, v));
+            let whole = tc.m.open(whole);
+            let (goes_on, rest) = (whole.waits(), tc.read_in_part(whole, how));
+            if !goes_on {
+                self.told.extend(&*rest.through);
+            }
+            return Shown {
+                rest: goes_on.then_some(whole),
+                through: self.told.into(),
+                passed: self.passed.into(),
+                opened: true,
+                fired: true,
+                calls: rest.calls + self.read as u64,
+                ..rest
+            };
+        }
+        let Some((k, waits)) = at else {
+            let end = self.end.expect("the end");
+            let bare = match self.over_a_constant(tc, end).is_some() {
+                true => tc.at_rest(end, how),
+                false => Shown::as_it_is(end),
+            };
+            self.told.extend(&*bare.through);
+            return Shown {
+                through: self.told.into(),
+                opened: self.read > 0,
+                passed: self.passed.into(),
+                fired: self.fired,
+                may_hide: self.hides || bare.may_hide,
+                calls: self.read as u64 + bare.calls,
+                ..bare
+            };
+        };
+        let it = self.links[k];
+        let stuck = waits && !self.is_eliminated(it);
+        Shown {
+            v: tc.whole_at(&self.way, it.at),
+            call: Some(it.node),
+            through: self.told[..it.told].into(),
+            opened: it.at > 0,
+            passed: self.passed.into(),
+            may_hide: !how.computed,
+            kept: (stuck && !how.computed && it.made == Made::Text).then_some(it.def),
+            fired: self.fired,
+            calls: self.read as u64 + self.further,
+            names: [].into(),
+            rest: None,
+            stuck,
+        }
+    }
+}
+
+fn same_cases(tc: &mut Tc, a: Val, b: Val) -> bool {
+    let [a, b] = [a, b].map(|it| tc.m.open(tc.m.part(it, 1)));
+    a == b
 }

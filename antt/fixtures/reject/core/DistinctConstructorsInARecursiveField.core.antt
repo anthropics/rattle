@@ -1,18 +1,13 @@
 -- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Constructor values are equal when they are the SAME constructor at equal fields
--- (docs/kernel/core.md; on "Glued evaluation and type-directed
--- conversion"). leafA and leafB are different constructors of equal arity, and they stand in a
--- recursive field, where conversion compares constructor against constructor without computing
--- the field's type. node leafA ≡ node leafB would let the
--- eliminator prove Path Bool true false.
--- Twin: accept/core/DistinctConstructorsInARecursiveFieldTwin.core.antt.
+-- As DistinctConstructorsInARecursiveField with constructors that take a field: left t and right
+-- t agree in arity and in their field and differ in the constructor.
 
-data Tree : Type 0 where
-  leafA : Tree
-  leafB : Tree
-  node : Tree → Tree
+data Walk : Type 0 where
+  stop : Walk
+  left : Walk → Walk
+  right : Walk → Walk
 
-bad : Path Tree (node leafA) (node leafB)
-bad = ⟨_⟩ node leafA
+bad : Path Walk (left (left stop)) (left (right stop))
+bad = ⟨_⟩ left (left stop)

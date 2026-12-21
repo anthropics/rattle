@@ -1,46 +1,88 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- The words of an allocator's contract.
+//! An allocator's contract owns memory, so a client that is generic over one can't free a block twice.
 
-from Prim.Native.Nat use ℕ
-from Rattle.alloc.specs.Heap use allocation
-from Rattle.core.specs use rooms_at
-from RattleLanguage.Syntax use u8
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Pointer
-from RattleOwnership.Formula use fborrow, ftrue, ◌⋆◌
-pub from RattleOwnership.Formula use Formula
-from RattleOwnership.Formula.Binders use fgiven
-pub from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.References use HasBlock
-pub from RattleOwnership.References use pointer_from as pointer
-from RattleOwnership.Source use unsigned_source
-from RattleTypes.Carrying use IsCarried
-from std.List use [], ◌∷◌
-from std.Option use Option, none, some
+#![total]
 
-abbrev pub if_some {𝓁} : Option Pointer → (Pointer → Formula {𝓁}) → Formula {𝓁}
-if_some none _ = ftrue
-if_some (some start) holds = holds start
+use core::ptr::NonNull;
+use std::alloc;
 
--- A block's bytes, for this long. The empty lifetime is `'static`.
-abbrev pub lent {𝓁} : ⦃D : Declarations⦄ → Lifetime → Pointer → (size : ℕ) → Formula {𝓁}
-lent [] start size = rooms_at (unsigned_source u8).name start size
-lent (first ∷ rest) start size = fborrow (first ∷ rest) (rooms_at (unsigned_source u8).name start size)
+pub trait Allocator<level l> logic l {
+    /// How long its blocks are lent. An arena would take them back when this ends.
+    ghost life: { Self → specs.Lifetime };
+    /// What it takes to free a block, besides its bytes.
+    ghost may_free: { Self → specs.OfBlocks {l} };
 
-abbrev pub OfBlocks {𝓁} : Type (𝓁 + 1)
-OfBlocks = Declarations → (start : Pointer) (size : ℕ) → Formula {𝓁}
+    fn allocate(&self, size: usize) -> Option<NonNull<u8>>
+        requires { 0 < size }
+        ensures* { specs.if_some result (specs.block (life self.now) (may_free self.now) size) };
 
-abbrev pub block {𝓁} : ⦃D : Declarations⦄ → Lifetime → (may_free : OfBlocks {𝓁}) (size : ℕ) → Pointer → Formula {𝓁}
-block ⦃D⦄ life may_free size start = lent life start size ⋆ may_free D start size
+    unsafe fn deallocate(&self, start: NonNull<u8>, size: usize)
+        requires* { specs.block (life self.now) (may_free self.now) size (specs.pointer start-model) };
+}
 
--- A `dyn` loses nothing of such an allocator's blocks.
-abbrev pub AreCarried {𝓁} : {A : Type 0} (life : A → Lifetime) (may_free : A → OfBlocks {𝓁}) → Type 𝓁
-AreCarried {A} life may_free =
-    (D : Declarations) (it : A) (size : ℕ) (start : Pointer)
-    → IsCarried (block ⦃D = D⦄ (life it) (may_free it) size start)
+/// core's heap.
+#[derive(Clone, Copy)]
+pub struct Global;
 
-abbrev pub from_the_heap {𝓁} : OfBlocks {𝓁}
-from_the_heap D start size =
-    fgiven (HasBlock start) (allocation ⦃D = D⦄ (unsigned_source u8).name start size)
+impl Allocator for Global {
+    ghost life = { λ _. [] };
+    ghost may_free = { λ _. specs.from_the_heap };
+
+    fn allocate(&self, size: usize) -> Option<NonNull<u8>> {
+        Some(alloc::allocate(size))
+    }
+
+    unsafe fn deallocate(&self, start: NonNull<u8>, size: usize) {
+        unsafe { alloc::deallocate(start, size) }
+    }
+}
+
+impl<A: Allocator> Allocator for &A {
+    ghost life = { λ it. A-Allocator.life it.now };
+    ghost may_free = { λ it. A-Allocator.may_free it.now };
+
+    fn allocate(&self, size: usize) -> Option<NonNull<u8>> {
+        A::allocate(*self, size)
+    }
+
+    unsafe fn deallocate(&self, start: NonNull<u8>, size: usize) {
+        unsafe { A::deallocate(*self, start, size) }
+    }
+}
+
+/// Whether the allocator had room. The block is given back.
+pub fn has_room<A: Allocator>(allocator: &A, size: usize) -> bool
+    requires { 0 < size }
+{
+    let answer = allocator.allocate(size);
+    let Some(start) = answer else {
+        return false;
+    };
+    unsafe { allocator.deallocate(start, size) };
+    true
+}
+
+/// The same, through a table.
+#[partial]
+pub fn fits_in_dyn<level l>(heap: &dyn Allocator<l>, size: usize) -> bool
+    logic l
+    requires positive { 0 < size }
+    requires carried { specs.AreCarried {l} dyn-Allocator.life dyn-Allocator.may_free }
+{
+    let answer = heap.allocate(size);
+    let Some(start) = answer else {
+        return false;
+    };
+    unsafe { heap.deallocate(start, size) };
+    true
+}
+
+#[partial]
+pub fn fits_in_heap(size: usize) -> bool
+    requires { 0 < size }
+{
+    let heap = Global;
+    fits_in_dyn(&heap, size)
+}

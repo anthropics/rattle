@@ -1,25 +1,90 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What has happened to the unknowns so far.
+//! An inference as the driver holds it between passes.
 
-use super::Inference;
+ghost { from Rattle.types.specs.Closure.Closed use Knows };
 
-impl Inference {
-    pub fn change_count(&self) -> usize {
-        self.unknowns.change_count()
-    }
+use crate::proved::Inference;
+use crate::{Checkpoint, Head, Item, Table, Ty, UnknownKind};
+use base::SmallVec;
 
-    /// An unknown that was set, and one that this may have limited to numbers. It may also name
-    /// unknowns that didn't change. Only a `rewind` takes changes back, and then only its own.
-    pub fn change(&self, index: usize) -> Option<(u32, Option<u32>)> {
-        self.unknowns.change(&self.table, index)
-    }
+/// It has some methods of [`Inference`] that need no proof.
+#[derive(Drop)]
+pub struct CheckedInference {
+    pub inner: Inference,
+}
 
-    /// Points each unknown straight at its type. No earlier checkpoint may be used afterwards.
-    pub fn shorten_chains(&mut self)
-        ensures { self.new.table ≡ self.old.table }
+impl CheckedInference {
+    pub fn new() -> Self
+        ensures { (items : _) → Knows items result.inner.table }
     {
-        self.unknowns.shorten_chains(&self.table);
+        CheckedInference {
+            inner: Inference::new(),
+        }
+    }
+
+    #[inline(always)]
+    pub fn proved(&self) -> &Inference {
+        &self.inner
+    }
+
+    #[inline(always)]
+    pub fn proved_mut(&mut self) -> &mut Inference {
+        &mut self.inner
+    }
+
+    #[inline(always)]
+    pub fn clear(&mut self)
+        ensures { (items : _) → Knows items self.new.inner.table }
+    {
+        self.inner.clear();
+    }
+
+    #[inline(always)]
+    pub fn has_named_impls(&self) -> bool {
+        self.inner.has_named_impls()
+    }
+
+    #[inline(always)]
+    pub fn checkpoint(&self) -> Checkpoint {
+        self.inner.checkpoint()
+    }
+
+    #[inline(always)]
+    pub fn rewind(&mut self, to: Checkpoint) {
+        self.inner.rewind(to);
+    }
+
+    #[inline(always)]
+    pub fn count(&self) -> u32 {
+        self.inner.count()
+    }
+
+    #[inline(always)]
+    pub fn leaf(&mut self, head: Head) -> Ty {
+        self.inner.leaf(head)
+    }
+
+    #[inline(always)]
+    pub fn fresh(&mut self, kind: UnknownKind) -> Ty {
+        self.inner.fresh(kind)
+    }
+
+    #[inline(always)]
+    pub fn fresh_arguments(&mut self, item: &Item) -> SmallVec<Ty>
+        ensures { length result ≡ length item.now.generics.parameters }
+    {
+        self.inner.fresh_arguments(item)
+    }
+
+    #[inline(always)]
+    pub fn is_settled(&self) -> bool {
+        self.inner.is_settled()
+    }
+
+    #[inline(always)]
+    pub fn default_numbers(&mut self) {
+        self.inner.default_numbers();
     }
 }

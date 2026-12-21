@@ -1,710 +1,755 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The forms of a term: what it comes to as it computes, and its short form by η.
+//! The terms in sight, each at its type, with their parts.
+//!
+//! All are terms of one context, well typed and with no names of binders, so that two which are written alike are one node of the store.
 
 use super::Cc;
-use super::graph::{Id, Met, Place, Root, Shape};
-use super::shares::{Bound, SMALL};
-use antt_values::{Binder, Machine, Map, Node, Set, Tag, Tm, Val, View};
+use super::shares::Bound;
+use antt_values::{ConId, FIELDS, Labels, Lenv, Levels, Map, Name, Node, Set, Tag, Tm, Val, View};
 
-/// How many times in a row constructors are put in by the short try, and where each time may bring instances.
-const IN_A_ROW: u32 = 3;
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct Id(pub u32);
 
-/// How many times in a row they are put in where nothing waits for them, since a term may equal a constructor over itself.
-const UNASKED: u8 = 8;
-/// How far the openings of one term are followed before the next has its turn.
-const FOLLOWED: u32 = 64;
+impl Id {
+    /// in the place of a part that is still being read
+    pub const NONE: Id = Id(u32::MAX);
 
-#[derive(Clone, Default)]
-pub struct Forms {
-    /// of each term, how many times on the way to it constructors were put in for which nothing waited
-    unasked: Vec<u8>,
-    /// how far in the order of the terms each kind has come: openings, normal forms
-    done: [usize; 2],
-    /// terms of which a λ or a record value was kept back, since they were only applied or projected
-    kept_back: Set<Id>,
-    /// those that have come to stand whole since
-    due: Vec<Id>,
-    /// λs and record values that may be long forms, and the pairs of a long and a short form, with how many have been joined
-    long: Vec<Id>,
-    pub by_eta: Vec<[Id; 2]>,
-    pub joined_by_eta: usize,
-    /// the terms with constructors put in that have been looked at
-    tried: Set<Tm>,
-    /// those of them that were not computed yet, since that was broken off
-    unsettled: Set<Id>,
-    /// the terms that have computed to a constructor's application, a literal or a record value
-    built_by_computing: Set<Id>,
-    /// the terms that have gone on with the constructor for which they waited
-    went_on: Set<Id>,
-    /// of what was made of them, that for which they waited: if it waits for this again, its forms go on
-    made_for: Map<Id, Id>,
-    /// the terms that may yet do so, of the first so many in order
-    may_go_on: Vec<Id>,
-    listed: usize,
-    /// of a term, what was last made of it, or the field to which it was joined
-    pub went_to: Map<Id, Id>,
-    /// the calls whose head forms have been computed
-    forced: Set<Id>,
-    /// the calls that have been opened, each with what it came to
-    opened: Map<Id, Option<Id>>,
-    /// of a term whose head form is known, the terms for whose constructors it waits
-    waits_on: Map<Id, Vec<Id>>,
-}
-
-/// What took too long, which no try undoes.
-#[derive(Default)]
-pub struct InVain {
-    /// the terms whose evaluation was broken off, each with the steps that it had
-    broken_off: Map<Tm, u64>,
-    /// the values that were not read, and whether in normal form
-    unread: Set<(Val, bool)>,
-}
-
-/// What holds while constructors are put in once.
-#[derive(Default)]
-struct Pass {
-    /// what is written for a term, as a head or not
-    put: Map<(Id, bool), Tm>,
-    goes_on_by: Map<Id, Option<Id>>,
-    shows: Map<(Id, Id), bool>,
-    /// the classes of terms that have gone on, each with the class for which they waited
-    served: Set<[Id; 2]>,
-}
-
-impl Forms {
-    pub fn went_on(&self, n: Id) -> bool {
-        self.went_on.contains(&n)
+    pub fn ix(self) -> usize {
+        self.0 as usize
     }
+}
 
-    pub fn is_opened(&self, n: Id) -> bool {
-        self.opened
-            .get(&n)
-            .is_some_and(|it| it.is_some_and(|it| it != n))
-    }
+/// The steps for a type while the cheap means last.
+const AT_A_GLANCE: u64 = 2_000;
 
-    pub fn stands_whole(&mut self, n: Id) {
-        if self.kept_back.remove(&n) {
-            self.due.push(n);
+/// How a term is built of its parts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Shape {
+    /// a function and one argument
+    App,
+    Proj(Name),
+    Con(ConId),
+    Rec(Labels),
+    /// An eliminator at its parameters, motives and methods. The λs that bind what it hands over belong to the shape, which has stars for the others.
+    Cases(Tm),
+    /// no parts
+    Whole,
+}
+
+impl Shape {
+    /// Two words that terms share if they have one shape.
+    pub fn words(self, term: Tm) -> [u32; 2] {
+        match self {
+            Shape::App => [0, 0],
+            Shape::Proj(label) => [1, label.0],
+            Shape::Con(c) => [2, c.0],
+            Shape::Rec(labels) => [3, labels.0],
+            Shape::Cases(it) => [4, it.0],
+            Shape::Whole => [5, term.0],
         }
     }
 }
 
-/// Of an eliminator at a call: what it comes to at the call's head form. The forms on the way there are the call's own.
-fn past_a_match(m: &mut Machine, whole: Val) -> Option<Val> {
-    let (mut frames, mut v) = (Vec::new(), m.open(whole));
-    loop {
-        frames.push(v);
-        v = match m.view(v) {
-            View::App(on, _) | View::Proj(on, _) => m.open(on),
-            View::Elim(_, on, ..) => break Some(m.force(on)),
-            _ => break None,
-        };
+/// What is applied or projected, under all.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Root {
+    /// a definition that unfolds, or a native operation
+    Call,
+    Match,
+    Rigid,
+}
+
+/// Where a term stands, which gives the type of one that does not tell it.
+#[derive(Clone, Copy)]
+pub enum Place {
+    At(Val),
+    /// the argument of this function
+    ArgumentOf(Id),
+    /// the part of this number
+    PartOf(Id, u32),
+    /// applied or projected
+    Head,
+}
+
+#[derive(Clone)]
+pub struct Term {
+    pub term: Tm,
+    pub shape: Shape,
+    parts: [u32; 2],
+    /// its type follows from the term
+    pub tells: bool,
+    place: Place,
+    /// `NONE`: not asked yet; `DEAD`: not to be had
+    ty: Val,
+    val: Val,
+    /// the type of one that does not tell it, as a term in sight, once it was wanted
+    pub of: Option<Id>,
+    /// it stands as a side, an argument or a field
+    pub whole: bool,
+    /// its normal form, once that was read
+    pub normal: Option<Id>,
+    /// it was met in a type alone, and is not computed
+    aside: bool,
+    /// a definition may unfold in it
+    pub may_compute: bool,
+    /// The variables, as a term's mask has them, that it names where congruence does not reach; `None` if it has no such place.
+    pub hides: Option<u64>,
+    pub root: Root,
+}
+
+#[derive(Clone, Default)]
+pub struct Graph {
+    terms: Vec<Term>,
+    parts: Vec<Id>,
+    /// the first term of each spelling, and the others by their types
+    spelled: Map<Tm, Id>,
+    at_types: Map<(Tm, Id), Id>,
+    /// the types that were read, by their values
+    types: Map<Val, Id>,
+    /// of pairs of them, whether they convert
+    compared: Map<[Id; 2], bool>,
+    /// those whose normal forms are too long to read
+    pub too_long: Set<Id>,
+    /// pairs of terms that are built alike, at types that were not seen to be one
+    pub at_two_types: Vec<[Id; 2]>,
+    /// pairs of terms whose types took long to read, and these types
+    long_types: Vec<[Id; 2]>,
+    glanced_at: Set<[Id; 2]>,
+    /// the terms that may be computed, each after its parts
+    pub order: Vec<Id>,
+}
+
+impl std::ops::Index<Id> for Graph {
+    type Output = Term;
+
+    fn index(&self, n: Id) -> &Term {
+        &self.terms[n.ix()]
     }
-    .map(|on| (frames.into_iter().rev()).fold(on, |on, frame| m.replay(frame, on)))
+}
+
+impl std::ops::IndexMut<Id> for Graph {
+    fn index_mut(&mut self, n: Id) -> &mut Term {
+        &mut self.terms[n.ix()]
+    }
+}
+
+impl Graph {
+    pub fn ids(&self) -> impl Iterator<Item = Id> + use<> {
+        (0..self.terms.len() as u32).map(Id)
+    }
+
+    pub fn len(&self) -> usize {
+        self.terms.len()
+    }
+
+    pub fn parts(&self, n: Id) -> &[Id] {
+        let [from, to] = self[n].parts;
+        &self.parts[from as usize..to as usize]
+    }
+
+    /// Whether a term of this spelling is in sight.
+    pub fn has(&self, t: Tm) -> bool {
+        self.spelled.contains_key(&t)
+    }
+
+    /// A constructor's application, a literal or a record value.
+    pub fn is_built(&self, n: Id) -> bool {
+        matches!(self[n].shape, Shape::Con(_) | Shape::Rec(_)) || self.is_literal(n)
+    }
+
+    pub fn is_literal(&self, n: Id) -> bool {
+        self[n].shape == Shape::Whole && antt_values::Machine::is_literal(self[n].val)
+    }
+}
+
+/// How a term is taken in.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Met {
+    /// as it is written, or as far as it has been computed
+    Written,
+    /// it is a normal form, and so are its parts
+    Normal,
+    /// in a type
+    InAType,
 }
 
 impl Cc<'_, '_, '_> {
-    /// Runs `work` on this share, if some of it is left.
-    pub fn on_share<T>(&mut self, share: Bound, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        if self.shares.left(share) == 0 {
-            self.shares.met(share);
-            return None;
-        }
-        let from = self.tc.steps();
-        let done = work(self);
-        self.shares.took(share, self.tc.steps() - from);
-        Some(done)
+    /// The value, of this type, as it is written, with its calls folded.
+    pub fn written(&mut self, v: Val, ty: Val) -> Tm {
+        self.tc.normal(self.cx, v, ty, false).unwrap_or_else(|| {
+            let t = self.tc.m.quote_at(self.cx, v, ty);
+            self.tc.unnamed(t)
+        })
     }
 
-    /// One evaluation, which is broken off in the short try, or where patience has a bound. It must change nothing but values.
-    pub fn evaluation<T>(&mut self, n: Id, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
-        let small = self.shares.small.then_some(SMALL);
-        let Some(steps) = small.or(self.shares.patience) else {
-            return Some(work(self));
+    /// The same, taken into sight.
+    pub fn read(&mut self, v: Val, ty: Val) -> Id {
+        let named = self.tc.evaluated(self.cx, v, ty);
+        let named = named.unwrap_or_else(|| self.tc.m.quote_at(self.cx, v, ty));
+        let t = self.tc.unnamed(named);
+        self.named.extend((t != named).then_some([t, named]));
+        self.take(t, Place::At(ty), Met::Written)
+    }
+
+    /// Takes a term into sight, with its parts. It has to be well typed, and to have no names of binders.
+    pub fn take(&mut self, t: Tm, place: Place, met: Met) -> Id {
+        self.tc.m.meter.probe();
+        let mut open = match self.begin(t, place, met) {
+            Ok(known) => return known,
+            Err(new) => vec![(new, 0)],
         };
-        // (what has been broken off is not begun again on as little)
-        let t = self.s.graph[n].term;
-        let again = (self.in_vain.broken_off.get(&t)).is_none_or(|&at| steps > 2 * at);
-        let done = again.then(|| crate::tc::within(self, |cc| cc.tc, steps, work));
-        if let Some(None) = done {
-            self.in_vain.broken_off.insert(t, steps);
-        }
-        let done = done.flatten();
-        match (&done, small) {
-            (Some(_), _) => {}
-            (None, Some(_)) => self.shares.ran_out = true,
-            (None, None) => self.shares.lost_patience = true,
-        }
-        done
-    }
-
-    /// The terms from `before` on have come of `n`.
-    fn came_of(&mut self, n: Id, before: usize, unasked: u8) {
-        let all = &mut self.s.forms.unasked;
-        all.resize(before.max(all.len()), 0);
-        all.resize(self.s.graph.len(), all[n.ix()] + unasked);
-    }
-
-    /// Takes `v`, to which the term computes, into sight as one with it. `whole`: in normal form.
-    pub fn has_the_form(&mut self, n: Id, v: Val, whole: bool) -> Option<Id> {
-        if matches!(v.tag(), Tag::Lam | Tag::Rec) && !self.s.graph[n].whole {
-            self.s.forms.kept_back.insert(n);
-            return None;
-        }
-        // (a long form can wait for the means that come later, if there are such)
-        let waits = self.shares.small && !self.for_search;
-        let most = if waits { SMALL } else { Bound::OneForm.most() };
-        let ty = Some(self.ty(n)).filter(|&it| it != Val::DEAD);
-        let ty = ty.unwrap_or(Val::NONE);
-        let long = self.in_vain.unread.contains(&(v, whole));
-        let read = (!long).then(|| self.tc.normal_within(most, self.cx, (v, ty), whole));
-        let Some(t) = read.flatten() else {
-            if waits && !long {
-                self.shares.ran_out = true;
-            } else {
-                self.in_vain.unread.insert((v, whole));
-                self.shares.met(Bound::OneForm);
-            }
-            return None;
-        };
-        let place = if self.s.graph[n].whole {
-            Place::At(ty)
-        } else {
-            Place::Head
-        };
-        let met = if whole { Met::Normal } else { Met::Written };
-        let before = self.s.graph.len();
-        let form = self.take(t, place, met);
-        self.came_of(n, before, 0);
-        if self.s.graph.is_built(form) {
-            self.s.forms.built_by_computing.insert(n);
-        }
-        self.computes(n, form);
-        Some(form)
-    }
-
-    /// A term with constructors put in may compute with no call to open.
-    fn settles(&mut self, n: Id) -> Option<Id> {
-        self.s.forms.unsettled.contains(&n).then_some(())?;
-        let v = self.evaluation(n, |cc| {
-            let v = cc.val(n);
-            cc.tc.fold_calls(v)
-        })?;
-        let form = self.has_the_form(n, v, false);
-        if form.is_some() || !(self.shares.small && self.shares.ran_out) {
-            self.s.forms.unsettled.remove(&n);
-        }
-        form.filter(|&it| it != n)
-    }
-
-    /// Whether it is a call that lacks arguments, by the text of its definition.
-    fn lacks_arguments(&mut self, n: Id) -> bool {
-        let m = &mut *self.tc.m;
-        let (head, args) = m.terms.applied(self.s.graph[n].term);
-        let body = (m.terms.def(head)).and_then(|(d, _)| m.body_text(d, self.cx.held()));
-        body.is_some_and(|it| m.terms.lams(it).0 as usize > args.len())
-    }
-
-    /// Whether the term itself, and not only a part of it, may come to another.
-    fn computes_itself(&mut self, n: Id) -> bool {
-        let it = &self.s.graph[n];
-        if !it.may_compute
-            || it.normal == Some(n)
-            || matches!(it.shape, Shape::Con(_) | Shape::Rec(_))
-        {
-            return false;
-        }
-        if !it.whole && self.lacks_arguments(n) {
-            self.s.forms.kept_back.insert(n);
-            return false;
-        }
-        true
-    }
-
-    /// The next form of a call.
-    pub fn opens(&mut self, n: Id) -> Option<Id> {
-        if let Some(&known) = self.s.forms.opened.get(&n) {
-            return known;
-        }
-        if self.s.forms.unsettled.contains(&n) {
-            return self.settles(n);
-        }
-        self.computes_itself(n).then_some(())?;
-        let v = self.val(n);
-        self.tc.called(v)?;
-        let next = self.evaluation(n, |cc| {
-            let v = past_a_match(cc.tc.m, v).unwrap_or_else(|| cc.tc.unfolding(v));
-            cc.tc.fold_calls(v)
-        })?;
-        let form = self.has_the_form(n, next, false);
-        if form.is_some()
-            || !(self.s.forms.kept_back.contains(&n) || self.shares.small && self.shares.ran_out)
-        {
-            self.s.forms.opened.insert(n, form);
-        }
-        form
-    }
-
-    /// The head form of its value.
-    pub fn head_form(&mut self, n: Id) -> Option<Val> {
-        let v = self.val(n);
-        let head = self.evaluation(n, |cc| cc.tc.m.force(v))?;
-        self.s.forms.forced.insert(n);
-        Some(head)
-    }
-
-    /// Its head form, with the calls in its parts folded.
-    pub fn at_its_head(&mut self, n: Id) -> Option<Id> {
-        if self.s.forms.unsettled.contains(&n) {
-            return self.settles(n);
-        }
-        self.computes_itself(n).then_some(())?;
-        self.val(n).waits().then_some(())?;
-        let head = self.head_form(n)?;
-        self.has_the_form(n, head, false)
-    }
-
-    pub fn normalizes(&mut self, n: Id) -> Option<Id> {
-        if let known @ Some(_) = self.s.graph[n].normal {
-            return known;
-        }
-        (self.computes_itself(n) && !self.s.graph.too_long.contains(&n)).then_some(())?;
-        let opened = self.s.forms.opened.get(&n).copied().flatten();
-        if let Some(end) = opened.filter(|&it| !self.s.graph[it].may_compute) {
-            self.s.forms.waits_on.insert(n, Vec::new());
-            return Some(*self.s.graph[n].normal.insert(end));
-        }
-        let v = self.val(n);
-        let whole = matches!(self.s.graph[n].shape, Shape::Whole | Shape::Cases(_));
-        (whole || v.waits()).then_some(())?;
-        let head = self.head_form(n)?;
-        let form = self.has_the_form(n, head, true)?;
-        self.s.graph[n].normal = Some(form);
-        Some(form)
-    }
-
-    /// One kind of computing, for each term that has not had it, parts first, until the sides are joined or the share is spent.
-    fn each_term(&mut self, kind: usize, share: Bound) -> bool {
-        let mut followed = Vec::new();
         loop {
-            let next = self.s.graph.order.get(self.s.forms.done[kind]);
-            let Some((n, deep)) = followed.pop().or(next.map(|&it| (it, 0))) else {
-                return false;
+            let &(n, k) = open.last().expect("a term");
+            let done = if k < self.s.graph.parts(n).len() {
+                let (part, place) = self.part(n, k);
+                match self.begin(part, place, met) {
+                    Ok(known) => known,
+                    Err(new) => {
+                        open.push((new, 0));
+                        continue;
+                    }
+                }
+            } else {
+                self.end(n);
+                open.pop();
+                n
             };
-            let work = |cc: &mut Self| match kind {
-                0 => cc.opens(n),
-                _ => cc.normalizes(n),
+            let Some((above, k)) = open.last_mut() else {
+                return done;
             };
-            let (ran_out, before) = (self.shares.ran_out, self.s.graph.order.len());
-            match self.on_share(share, work) {
-                None => return false,
-                Some(None) if self.shares.ran_out && !ran_out => return false,
-                Some(Some(_)) if self.close() => return true,
-                Some(_) => self.s.forms.done[kind] += usize::from(deep == 0),
-            }
-            if kind == 0 && deep < FOLLOWED {
-                let new = self.s.graph.order[before..].iter().rev();
-                followed.extend(new.map(|&it| (it, deep + 1)));
-            }
-            for n in std::mem::take(&mut self.s.forms.due) {
-                self.s.graph.order.push(n);
-            }
+            let at = self.s.graph[*above].parts[0] as usize + *k;
+            self.s.graph.parts[at] = done;
+            *k += 1;
         }
     }
 
-    /// If two constructors of one type have been joined, the laws spare the normal forms. Whether the sides are joined.
-    fn two_constructors_clash(&mut self) -> bool {
-        let (s, m) = (&self.s, &*self.tc.m);
-        if s.laws.on || self.for_search || self.an_entry_waits() {
-            return false;
+    fn shape_of(&mut self, t: Tm) -> (Shape, usize) {
+        let m = &mut *self.tc.m;
+        match m.node(t) {
+            Node::App(f, args)
+                if let Node::Elim(d, .., shared, _) = m.node(f)
+                    && args.len() == shared as usize =>
+            {
+                let (terms, data) = (m.terms, m.data(d));
+                let star = m.out().mk(Node::Star);
+                let binds = (data.params.iter().map(|_| false))
+                    .chain(data.sorts.iter().map(|_| true))
+                    .chain(data.cons.iter().map(|it| !it.fields.is_empty()));
+                let kept = |(&it, binds)| {
+                    if binds && terms.lams(it).0 > 0 {
+                        it
+                    } else {
+                        star
+                    }
+                };
+                let args = Vec::from_iter(args.iter().zip(binds).map(kept));
+                let parts = args.iter().filter(|&&it| it == star).count();
+                (Shape::Cases(m.out().app(f, &args)), parts)
+            }
+            Node::App(..) => (Shape::App, 2),
+            Node::Proj(_, label) => (Shape::Proj(label), 1),
+            Node::Con(c, fields) => (Shape::Con(c), fields.len()),
+            Node::Rec(labels, fields) => (Shape::Rec(labels), fields.len()),
+            _ => (Shape::Whole, 0),
         }
-        let constructor = |&n: &Id| match s.graph[n].shape {
-            Shape::Con(c) => Some((m.con_ref(c).data, c)),
+    }
+
+    /// Of an eliminator at its cases, the place of part `k` among the arguments.
+    fn among_cases(&self, cases: Tm, k: usize) -> usize {
+        let terms = self.tc.m.terms;
+        let stars =
+            (terms.children(cases)[1..].iter().zip(0..)).filter(|it| terms.lams(*it.0).0 == 0);
+        stars.map(|it| it.1).nth(k).expect("a part")
+    }
+
+    fn part(&mut self, n: Id, k: usize) -> (Tm, Place) {
+        let (t, within) = (self.s.graph[n].term, Place::PartOf(n, k as u32));
+        let all = self.tc.m.terms.children(t);
+        match self.s.graph[n].shape {
+            Shape::App if k == 0 => (self.tc.app(all[0], &all[1..all.len() - 1]), Place::Head),
+            Shape::App => (
+                all[all.len() - 1],
+                Place::ArgumentOf(self.s.graph.parts(n)[0]),
+            ),
+            Shape::Proj(_) => (all[0], Place::Head),
+            Shape::Cases(cases) => (all[1 + self.among_cases(cases, k)], within),
+            _ => (all[k], within),
+        }
+    }
+
+    /// The term over other parts, all under `depth` more variables.
+    pub fn remade(&mut self, shape: Shape, parts: &[Tm], depth: u32) -> Tm {
+        match shape {
+            Shape::App => self.tc.app(parts[0], &parts[1..]),
+            Shape::Proj(label) => self.tc.mk(Node::Proj(parts[0], label)),
+            Shape::Con(c) => self.tc.mk(Node::Con(c, parts)),
+            Shape::Rec(labels) => self.tc.mk(Node::Rec(labels, parts)),
+            Shape::Cases(cases) => {
+                let (cases, mut parts) = (self.tc.m.shift(cases, depth), parts.iter());
+                let (terms, all) = (self.tc.m.terms, self.tc.m.terms.children(cases));
+                let put = |&it: &Tm| match terms.lams(it).0 {
+                    0 => *parts.next().expect("a part"),
+                    _ => it,
+                };
+                let args = Vec::from_iter(all[1..].iter().map(put));
+                self.tc.app(all[0], &args)
+            }
+            Shape::Whole => unreachable!("no parts"),
+        }
+    }
+
+    /// Whether the constructor builds one type alone.
+    fn has_one_type(&mut self, c: ConId) -> bool {
+        let (_, data, con, _) = self.tc.m.con_of(c);
+        data.levels == 0
+            && data.params.is_empty()
+            && data.sorts[con.sort as usize].indices.is_empty()
+    }
+
+    /// `Ok`: it is in sight. `Err`: it is new, and its parts are to be read.
+    fn begin(&mut self, t: Tm, place: Place, met: Met) -> Result<Id, Id> {
+        let tells = match self.tc.m.node(t) {
+            Node::Con(c, _) => self.has_one_type(c),
+            _ => self.tc.m.infers(t),
+        };
+        let (whole, mut ty, mut of) = (!matches!(place, Place::Head), Val::NONE, None);
+        let found = match self.s.graph.spelled.get(&t).copied() {
+            Some(first) if !tells => {
+                ty = self.type_at(place);
+                (self.ty(first) == ty).then_some(first).or_else(|| {
+                    of = self.type_in_sight(ty);
+                    let first = (self.type_of(first) == Some(of?)).then_some(first);
+                    first.or(self.s.graph.at_types.get(&(t, of?)).copied())
+                })
+            }
+            found => found,
+        };
+        if let Some(n) = found {
+            self.met_again(n, whole, met);
+            return Ok(n);
+        }
+        self.tc.spend(1);
+        let ((shape, parts), m) = (self.shape_of(t), &mut *self.tc.m);
+        let val = match m.node(t) {
+            Node::Nat(_) | Node::Big(_) | Node::Char(_) | Node::Str(_) => m.eval_in(self.cx.env, t),
+            _ => Val::NONE,
+        };
+        let graph = &mut self.s.graph;
+        let (n, from) = (Id(graph.len() as u32), graph.parts.len());
+        graph.parts.resize(from + parts, Id::NONE);
+        graph.terms.push(Term {
+            term: t,
+            shape,
+            parts: [from as u32, (from + parts) as u32],
+            tells,
+            place,
+            ty,
+            val,
+            of,
+            whole,
+            normal: (met == Met::Normal).then_some(n),
+            aside: met == Met::InAType,
+            may_compute: false,
+            hides: None,
+            root: Root::Rigid,
+        });
+        graph.spelled.entry(t).or_insert(n);
+        graph.at_types.extend(of.map(|of| ((t, of), n)));
+        self.s.classes.add(graph, n);
+        if parts > 0 {
+            return Err(n);
+        }
+        self.end(n);
+        Ok(n)
+    }
+
+    fn end(&mut self, n: Id) {
+        let (graph, m) = (&self.s.graph, &mut *self.tc.m);
+        let itself = match (graph[n].shape, m.node(graph[n].term)) {
+            (Shape::Whole, Node::Def(..)) => {
+                let it = m.eval_in(self.cx.env, graph[n].term);
+                it.waits() || m.is_operation(it)
+            }
+            (Shape::Whole, Node::Elim(..)) | (Shape::Cases(_), _) => true,
+            (Shape::Whole, _) => !m.terms.children(graph[n].term).is_empty(),
+            _ => false,
+        };
+        let may = itself || graph.parts(n).iter().any(|&it| graph[it].may_compute);
+        let own = match graph[n].shape {
+            Shape::Cases(it) => Some(m.terms.mask(it)),
+            Shape::Whole if !m.terms.children(graph[n].term).is_empty() => {
+                Some(m.terms.mask(graph[n].term))
+            }
             _ => None,
         };
-        let clash = |class: Id| {
-            let mut all = s.classes.built(class).iter().filter_map(constructor);
-            (all.next()).is_some_and(|first| all.any(|it| it.0 == first.0 && it != first))
+        let hidden = graph.parts(n).iter().filter_map(|&it| graph[it].hides);
+        let hides = hidden.chain(own).reduce(|a, b| a | b);
+        let root = match (graph[n].shape, m.node(graph[n].term)) {
+            (Shape::App | Shape::Proj(_), _) => graph[graph.parts(n)[0]].root,
+            (Shape::Cases(_), _) | (_, Node::Elim(..)) => Root::Match,
+            (_, Node::Def(..)) if itself => Root::Call,
+            _ => Root::Rigid,
         };
-        let mut seen = Set::default();
-        let classes = s.classes.met.iter().map(|&it| s.classes.root(it));
-        if !classes.filter(|&it| seen.insert(it)).any(clash) {
-            return false;
+        let it = &mut self.s.graph[n];
+        (it.may_compute, it.hides, it.root) = (may, hides, root);
+        self.s.classes.sign(&self.s.graph, n);
+        if !self.s.graph[n].aside {
+            self.s.graph.order.push(n);
         }
-        self.s.laws.on = true;
-        self.close()
+        self.notes_its_short_form(n);
     }
 
-    /// The three kinds of computing, in order, on what is left of their shares. Whether the sides are joined.
-    /// The terms of a new instance get them too.
-    pub fn computes_all(&mut self) -> bool {
-        loop {
-            let before = self.instances();
-            if self.computes_in_order() {
-                return true;
-            }
-            if before == self.instances() || self.shares.small && self.shares.ran_out {
-                return false;
-            }
+    fn met_again(&mut self, n: Id, whole: bool, met: Met) {
+        let graph = &mut self.s.graph;
+        if whole && !std::mem::replace(&mut graph[n].whole, true) && !graph[n].aside {
+            self.s.forms.stands_whole(n);
         }
-    }
-
-    fn computes_in_order(&mut self) -> bool {
-        let few = self.shares.small || self.an_entry_waits();
-        let rounds = if few { IN_A_ROW } else { u32::MAX };
-        for round in 0..=rounds {
-            let kinds = [Bound::FormsInBetween, Bound::NormalForms]
-                .into_iter()
-                .zip(0..);
-            for (share, kind) in kinds {
-                let share = if round == 0 {
-                    share
-                } else {
-                    Bound::ConstructorsPutIn
-                };
-                if self.seeks_instances() || self.each_term(kind, share) {
-                    return true;
-                }
-                if kind == 0 && self.shares.small && self.two_constructors_clash() {
-                    return true;
-                }
-                let starved = share == Bound::FormsInBetween && self.shares.left(share) == 0;
-                if starved && !self.shares.small && self.computes_the_near_sides() {
-                    return true;
-                }
-                if self.shares.small && self.shares.ran_out {
-                    return false;
-                }
-            }
-            if round == rounds || self.seeks_instances() {
-                break;
-            }
-            let Some(all) = self.on_share(Bound::ConstructorsPutIn, Self::may_go_on) else {
-                break;
-            };
-            self.folds_literals();
-            let hiding = |cc: &mut Self| cc.puts_in_hiding(&cc.s.graph.order.clone());
-            if !(self.puts_in(&all) || self.s.classes.waiting() > 0 || hiding(self)) {
-                break;
-            }
-            if self.close() {
-                return true;
-            }
-        }
-        self.close()
-    }
-
-    /// What is put in the place of a part: the first constructor's application, literal or record value of its class, unless it computes to one.
-    /// A constructor's application gives way to a literal alone, on which an operation waits.
-    pub fn put_for(&self, n: Id) -> Option<Id> {
-        let (graph, mut all) = (&self.s.graph, self.s.classes.built(n).iter().copied());
-        match graph[n].shape {
-            Shape::Con(_) => all.find(|&it| graph.is_literal(it)),
-            _ if graph.is_built(n) || self.s.forms.built_by_computing.contains(&n) => None,
-            _ => all.next(),
-        }
-    }
-
-    /// The term with these in place of its parts; not of one that is applied or projected.
-    fn put_in(&mut self, n: Id, done: &mut Map<(Id, bool), Tm>) -> Tm {
-        let (mut todo, before) = (vec![((n, true), None)], done.len());
-        while let Some((key, parts_done)) = todo.pop() {
-            let graph = &self.s.graph;
-            let keys = |it: Id| {
-                let head = matches!(graph[it].shape, Shape::App | Shape::Proj(_));
-                (graph.parts(it).iter().zip(0..)).map(move |(&part, k)| (part, head && k == 0))
-            };
-            if let Some(it) = parts_done {
-                let parts = Vec::from_iter(keys(it).map(|key| done[&key]));
-                let same = (keys(it).zip(&parts)).all(|(a, &b)| graph[a.0].term == b);
-                let t = match same {
-                    true => graph[it].term,
-                    false => self.remade(graph[it].shape, &parts, 0),
-                };
-                done.insert(key, t);
-            } else if !done.contains_key(&key) {
-                // (what is under way stands as it is, so that a term which equals a constructor over itself has an end)
-                done.insert(key, graph[key.0].term);
-                let it = self.put_for(key.0).filter(|_| !key.1).unwrap_or(key.0);
-                todo.push((key, Some(it)));
-                todo.extend(keys(it).map(|key| (key, None)));
-            }
-        }
-        self.tc.spend((done.len() - before) as u64 / 2);
-        done[&(n, true)]
-    }
-
-    /// The terms that may go on if constructors are put in, the goal's sides first. What does not compute may still show an instance.
-    fn may_go_on(&mut self) -> Vec<Id> {
-        let (any, graph, forms) = (self.an_entry_waits(), &self.s.graph, &mut self.s.forms);
-        let may =
-            |n: &&Id| graph[**n].root != Root::Rigid || matches!(graph[**n].shape, Shape::Proj(_));
-        (forms.may_go_on).extend(graph.order[forms.listed..].iter().filter(may));
-        forms.listed = graph.order.len();
-        (forms.may_go_on).retain(|n| !forms.went_on.contains(n));
-        let all = if any { &graph.order } else { &forms.may_go_on };
-        self.tc.spend(1 + all.len() as u64 / 8);
-        [&self.goal.sides[..], all].concat()
-    }
-
-    /// Reads fields off record values, and then puts constructors into those of these terms that are stuck. Whether that gave something new.
-    pub fn puts_in(&mut self, all: &[Id]) -> bool {
-        let read = all.iter().filter(|&&n| self.reads_the_field(n, true));
-        let mut gained = read.count() > 0;
-        if gained && self.close() {
-            return true;
-        }
-        let mut pass = Pass::default();
-        for &n in all {
-            let work = |cc: &mut Self| {
-                let made = cc.put_into(n, &mut pass)?;
-                if cc.goal.sides.contains(&n) {
-                    let patience = cc.shares.patience;
-                    cc.shares.patience = patience.map(|it| it.max(2 * SMALL));
-                    cc.at_its_head(made);
-                    cc.shares.patience = patience;
-                }
-                Some(made)
-            };
-            match self.on_share(Bound::ConstructorsPutIn, work) {
-                Some(Some(_)) if self.goal.sides.contains(&n) && self.close() => return true,
-                Some(made) => gained |= made.is_some(),
-                None => break,
-            }
-        }
-        gained
-    }
-
-    /// The terms for whose constructors it waits first; none if its head form has not been computed.
-    pub fn waits_on(&mut self, n: Id) -> Option<Vec<Id>> {
-        if let Some(known) = self.s.forms.waits_on.get(&n) {
-            return Some(known.clone());
-        }
-        (!self.s.forms.unsettled.contains(&n)).then_some(())?;
-        let v = self.val(n);
-        (!v.waits() || self.s.forms.forced.contains(&n)).then_some(())?;
-        let m = &mut *self.tc.m;
-        let mut v = m.force(v);
-        let all = loop {
-            m.tick();
-            v = match m.view(v) {
-                View::App(on, _) | View::Proj(on, _) | View::ExtApp(on, _) | View::OutS(on) => on,
-                View::Elim(_, on, ..) => break vec![m.open(on)],
-                View::Rigid(_, _, args) if m.is_operation(v) => {
-                    let args = args.iter().map(|it| m.open(it));
-                    break args
-                        .filter(|it| it.neutral() || it.tag() == Tag::Con)
-                        .collect();
-                }
-                _ => break Vec::new(),
-            };
-            v = m.open(v);
-        };
-        let (most, mut on) = (Bound::OneForm.most(), Vec::new());
-        for v in all {
-            if let Some(t) = (self.tc).normal_within(most, self.cx, (v, Val::NONE), false) {
-                let it = self.take(t, Place::At(Val::NONE), Met::Written);
-                self.s.forms.forced.extend(v.stuck().then_some(it));
-                on.push(it);
-            }
-        }
-        self.s.forms.waits_on.insert(n, on.clone());
-        Some(on)
-    }
-
-    /// Of the terms for which it waits, and for which these wait, the first for which something is put in.
-    fn goes_on_by(&mut self, n: Id, pass: &mut Pass) -> Option<Id> {
-        self.tc.m.deeper();
-        if let Some(&known) = pass.goes_on_by.get(&n) {
-            return known;
-        }
-        let on = self.waits_on(n).unwrap_or_default();
-        let at_once = on.iter().copied().find(|&it| self.put_for(it).is_some());
-        let by = at_once.or_else(|| on.into_iter().find_map(|it| self.goes_on_by(it, pass)));
-        pass.goes_on_by.insert(n, by);
-        by
-    }
-
-    /// Whether a part of the term is of this class.
-    fn shows(&mut self, n: Id, class: Id, pass: &mut Pass) -> bool {
-        let (s, before) = (&self.s, pass.shows.len());
         let mut todo = vec![(n, false)];
-        while let Some((it, parts_done)) = todo.pop() {
-            let mut parts = s.graph.parts(it).iter();
+        while let Some((n, parts_done)) = todo.pop() {
+            let it = &mut graph[n];
             if parts_done {
-                let shows =
-                    parts.any(|&it| s.classes.root(it) == class || pass.shows[&(it, class)]);
-                pass.shows.insert((it, class), shows);
-            } else if !pass.shows.contains_key(&(it, class)) {
-                todo.push((it, true));
+                graph.order.push(n);
+            } else if met == Met::Normal && it.normal.is_none() || met != Met::InAType && it.aside {
+                if met == Met::Normal {
+                    it.normal.get_or_insert(n);
+                }
+                todo.extend(std::mem::take(&mut it.aside).then_some((n, true)));
+                let parts = graph.parts(n).iter().rev().filter(|&&it| it != Id::NONE);
                 todo.extend(parts.map(|&it| (it, false)));
             }
         }
-        self.tc.spend((pass.shows.len() - before) as u64 / 2);
-        pass.shows[&(n, class)]
     }
 
-    /// The term with constructors put in, if it may compute so, is well typed and new.
-    fn put_into(&mut self, n: Id, pass: &mut Pass) -> Option<Id> {
-        let (any, it, forms) = (self.an_entry_waits(), &self.s.graph[n], &self.s.forms);
-        let has_parts = !self.s.graph.parts(n).is_empty();
-        let eliminates = matches!(it.shape, Shape::App | Shape::Proj(_)) && it.root != Root::Rigid;
-        (any && has_parts || eliminates).then_some(())?;
-        (!forms.went_on.contains(&n)).then_some(())?;
-        let known = forms.waits_on.contains_key(&n);
-        (any || !known || self.goes_on_by(n, pass).is_some()).then_some(())?;
-        let t = self.put_in(n, &mut pass.put);
-        (t != self.s.graph[n].term && !self.s.forms.tried.contains(&t)).then_some(())?;
-        (any || !self.lacks_arguments(n)).then_some(())?;
-        // Of the forms of one term that wait for one thing, the first that shows it is enough, and what was made for it goes on by its forms.
-        let mut waited = None;
-        if !any && self.waits_on(n).is_some() {
-            let by = self.goes_on_by(n, pass)?;
-            let had = self
-                .s
-                .forms
-                .made_for
-                .get(&n)
-                .filter(|_| !self.s.graph.is_built(by));
-            let classes = &self.s.classes;
-            let both = [n, by].map(|it| classes.root(it));
-            let again = had.is_some_and(|&it| classes.same(it, by)) || pass.served.contains(&both);
-            if again {
-                self.s.forms.went_on.insert(n);
+    /// Its value, with calls folded.
+    pub fn val(&mut self, n: Id) -> Val {
+        let mut todo = vec![n];
+        while let Some(&n) = todo.last() {
+            let graph = &self.s.graph;
+            let by_parts = !matches!(graph[n].shape, Shape::Whole | Shape::Cases(_));
+            let unread = graph.parts(n).contains(&Id::NONE);
+            let waits = |it: &&Id| graph[**it].val == Val::NONE;
+            let before = todo.len();
+            if graph[n].val == Val::NONE && by_parts && !unread {
+                todo.extend(graph.parts(n).iter().filter(waits));
             }
-            (!again && self.shows(n, both[1], pass)).then_some(())?;
-            waited = Some(both);
+            if todo.len() > before {
+                continue;
+            }
+            todo.pop();
+            if graph[n].val != Val::NONE {
+                continue;
+            }
+            let parts = || Vec::from_iter(graph.parts(n).iter().map(|&it| graph[it].val));
+            let m = &mut *self.tc.m;
+            let v = match graph[n].shape {
+                _ if unread || !by_parts => m.eval_in(self.cx.env, graph[n].term),
+                Shape::App => m.app(parts()[0], parts()[1]),
+                Shape::Proj(label) => m.proj(parts()[0], label),
+                Shape::Con(c) => m.con_value(c, &parts()),
+                Shape::Rec(labels) => m.record_value(labels, &parts()),
+                _ => unreachable!("by parts"),
+            };
+            self.s.graph[n].val = v;
         }
-        let in_sight = self.s.graph.has(t);
-        let often = self.s.forms.unasked.get(n.ix()) >= Some(&UNASKED);
-        (waited.is_some() || !often).then_some(())?;
-        let made = self.written_anew(n, t, waited.is_none().into())?;
-        if let Some(both) = waited {
-            pass.served.insert(both);
-            self.s.forms.went_on.insert(n);
-            self.s.forms.made_for.insert(made, both[1]);
+        self.s.graph[n].val
+    }
+
+    /// Its type; `DEAD` if there is none to be had.
+    pub fn ty(&mut self, n: Id) -> Val {
+        self.tc.m.meter.probe();
+        let mut todo = vec![n];
+        while let Some(&n) = todo.last() {
+            let it = &self.s.graph[n];
+            let on = match (it.tells, it.shape, it.place) {
+                (true, Shape::App | Shape::Proj(_), _) => Some(self.s.graph.parts(n)[0]),
+                (false, _, Place::ArgumentOf(it) | Place::PartOf(it, _)) => Some(it),
+                _ => None,
+            };
+            let waits = |on: &Id| *on != Id::NONE && self.s.graph[*on].ty == Val::NONE;
+            if it.ty != Val::NONE {
+                todo.pop();
+            } else if let Some(on) = on.filter(waits) {
+                todo.push(on);
+            } else {
+                let ty = if it.tells {
+                    self.told(n)
+                } else {
+                    self.type_at(it.place)
+                };
+                self.s.graph[n].ty = ty.some().unwrap_or(Val::DEAD);
+            }
         }
-        (!in_sight).then_some(made)
+        self.s.graph[n].ty
     }
 
-    /// The term with constructors put in, whether it waits for them or not.
-    pub fn put_into_any(&mut self, n: Id, done: &mut Map<(Id, bool), Tm>) -> Option<Id> {
-        (self.s.forms.unasked.get(n.ix()) < Some(&UNASKED)).then_some(())?;
-        let t = self.put_in(n, done);
-        (t != self.s.graph[n].term && !self.s.forms.tried.contains(&t)).then_some(())?;
-        self.written_anew(n, t, 1)
+    /// The type in head form, if it has this tag.
+    fn forced(&mut self, ty: Val) -> Val {
+        if ty == Val::DEAD {
+            ty
+        } else {
+            self.tc.m.force(ty)
+        }
     }
 
-    /// What the call was opened to.
-    pub fn opened(&self, n: Id) -> Option<Id> {
-        *self.s.forms.opened.get(&n)?
+    fn of_a_reference(&mut self, t: Tm) -> Option<Val> {
+        let m = &mut *self.tc.m;
+        let (ty, levels) = (m.type_of_reference(t)?, m.terms.levels_at(t)?);
+        Some(m.closed(Lenv::new(levels, self.cx.held()), ty))
     }
 
-    /// Takes `t`, which is `n` with equals for parts, into sight if it is well typed.
-    fn written_anew(&mut self, n: Id, t: Tm, unasked: u8) -> Option<Id> {
-        self.s.forms.tried.insert(t);
-        let (from, cx) = (self.tc.steps(), self.cx);
-        let at = (!self.tc.m.infers(t)).then(|| self.ty(n));
-        let in_sight = self.s.graph.has(t) && at.is_none();
-        let typed = self.on_share(Bound::KernelsLook, |cc| match at {
-            Some(ty) => ty != Val::DEAD && cc.tc.check(cx, t, ty).is_ok(),
-            None => in_sight || cc.tc.infer(cx, t).is_ok(),
+    /// The type of a term that tells it.
+    fn told(&mut self, n: Id) -> Val {
+        let (t, cx) = (self.s.graph[n].term, self.cx);
+        let parts = self.s.graph.parts(n).to_vec();
+        match self.s.graph[n].shape {
+            Shape::App if !parts.contains(&Id::NONE) => {
+                let pi = self.ty(parts[0]);
+                let pi = self.forced(pi);
+                if pi.tag() != Tag::Pi {
+                    return Val::DEAD;
+                }
+                let x = self.val(parts[1]);
+                self.tc.m.pi_cod(pi, x)
+            }
+            Shape::Proj(label) if !parts.contains(&Id::NONE) => {
+                let ty = self.ty(parts[0]);
+                let (ty, record) = (self.forced(ty), self.val(parts[0]));
+                self.tc
+                    .m
+                    .field_by_name(ty, record, label)
+                    .unwrap_or(Val::DEAD)
+            }
+            Shape::Con(c) => {
+                let (d, _, con, _) = self.tc.m.con_of(c);
+                let ty = self.tc.m.reference(Node::Data(d, con.sort, Levels::NONE));
+                self.tc.m.eval_in(cx.env, ty)
+            }
+            Shape::Cases(_) => self.along_the_cases(t, None),
+            _ if let Some(x) = self.tc.m.terms.var(t) => self.tc.m.type_at(cx, cx.depth - 1 - x),
+            _ => {
+                (self.of_a_reference(t).or_else(|| self.tc.infer(cx, t).ok())).unwrap_or(Val::DEAD)
+            }
+        }
+    }
+
+    /// The type of an eliminator at its cases, or of the argument of this number.
+    fn along_the_cases(&mut self, t: Tm, upto: Option<usize>) -> Val {
+        let all = self.tc.m.terms.children(t);
+        let (ty, m) = (
+            self.of_a_reference(all[0]).expect("an eliminator"),
+            &mut *self.tc.m,
+        );
+        let args = &all[1..1 + upto.unwrap_or(all.len() - 1)];
+        let args = Vec::from_iter(args.iter().map(|&it| m.later_in(self.cx.env, it)));
+        let args = m.run_of(&args);
+        m.along(ty, args, upto.is_some())
+    }
+
+    fn type_at(&mut self, place: Place) -> Val {
+        let ty = match place {
+            Place::At(ty) => ty,
+            Place::Head => Val::DEAD,
+            Place::ArgumentOf(f) => {
+                let pi = self.ty(f);
+                let pi = self.forced(pi);
+                if pi.tag() == Tag::Pi {
+                    self.tc.m.pi_dom(pi)
+                } else {
+                    Val::DEAD
+                }
+            }
+            Place::PartOf(n, k) => self.type_of_part(n, k as usize),
+        };
+        ty.some().unwrap_or(Val::DEAD)
+    }
+
+    /// The type that a constructor's application, a record value or an eliminator asks of its part.
+    pub fn type_of_part(&mut self, n: Id, k: usize) -> Val {
+        let t = self.s.graph[n].term;
+        if let Shape::Cases(cases) = self.s.graph[n].shape {
+            return self.along_the_cases(t, Some(self.among_cases(cases, k)));
+        }
+        let ty = self.ty(n);
+        let ty = self.forced(ty);
+        let which = match (self.s.graph[n].shape, self.tc.m.view(ty)) {
+            (Shape::Con(c), View::Data(..)) if self.tc.builds(c, ty) => self.tc.m.con_ref(c).at,
+            (Shape::Rec(labels), View::Record(..) | View::RecTy(..))
+                if self.tc.m.labels(ty) == labels =>
+            {
+                FIELDS
+            }
+            _ => return Val::DEAD,
+        };
+        let (env, fields) = (self.cx.env, self.tc.m.terms.children(t));
+        self.tc
+            .m
+            .entry_type(ty, which, k, |m, j| m.later_in(env, fields[j]))
+    }
+
+    /// The projection of a record value, taken into sight so that it joins others of its class. It is written as the field.
+    pub fn projected(&mut self, record: Id, k: usize) {
+        let Shape::Rec(labels) = self.s.graph[record].shape else {
+            unreachable!("a record value")
+        };
+        let label = self.tc.m.terms.labels(labels)[k];
+        self.comes_to(self.s.graph.parts(record)[k], Shape::Proj(label), &[record]);
+    }
+
+    /// A term that takes a λ or a record value apart, and computes to `form`. It is written as that, since the kernel infers no type at such a head.
+    pub fn comes_to(&mut self, form: Id, shape: Shape, parts: &[Id]) {
+        self.ty(form);
+        self.val(form);
+        let graph = &mut self.s.graph;
+        let (n, from) = (Id(graph.len() as u32), graph.parts.len() as u32);
+        graph.parts.extend(parts);
+        graph.terms.push(Term {
+            shape,
+            parts: [from, from + parts.len() as u32],
+            tells: true,
+            of: None,
+            normal: Some(n),
+            may_compute: false,
+            root: Root::Rigid,
+            ..graph[form].clone()
         });
-        // (the look is no part of the share)
-        let looked = self.tc.steps() - from;
-        self.shares.gives(Bound::ConstructorsPutIn, looked);
-        typed.filter(|&it| it)?;
-        let place = match self.s.graph[n].whole {
-            true => Place::At(at.unwrap_or(Val::NONE)),
-            false => Place::Head,
-        };
-        let before = self.s.graph.len();
-        let made = self.take(t, place, Met::Written);
-        self.came_of(n, before, unasked);
-        let (graph, new) = (&self.s.graph, self.s.graph.ids().skip(before));
-        let matches = |n: &Id| graph[*n].root == Root::Match && graph[*n].shape == Shape::App;
-        self.s.forms.unsettled.extend(new.filter(matches));
-        self.s.forms.went_to.insert(n, made);
-        self.settles(made);
-        Some(made)
+        self.s.classes.add(graph, n);
+        self.s.classes.sign(graph, n);
+        self.computes(n, form);
     }
 
-    /// Joins a projection to the field of a record value that equals what is projected: the first that gives something new, or each.
-    pub fn reads_the_field(&mut self, n: Id, first: bool) -> bool {
-        let Shape::Proj(label) = self.s.graph[n].shape else {
-            return false;
+    /// A type as it is written, taken into sight.
+    fn type_in_sight(&mut self, ty: Val) -> Option<Id> {
+        (ty != Val::DEAD).then_some(())?;
+        if let Some(&known) = self.s.graph.types.get(&ty) {
+            return Some(known);
+        }
+        let t = self.written(ty, Val::NONE);
+        let n = self.take(t, Place::At(Val::NONE), Met::InAType);
+        self.s.graph.types.insert(ty, n);
+        Some(n)
+    }
+
+    /// The type of a term that does not tell it, as a term in sight.
+    pub fn type_of(&mut self, n: Id) -> Option<Id> {
+        if self.s.graph[n].of.is_none() {
+            let ty = self.ty(n);
+            self.s.graph[n].of = Some(self.type_in_sight(ty)?);
+            self.s.classes.typed(&self.s.graph, n);
+        }
+        self.s.graph[n].of
+    }
+
+    /// The bound on the next type, and its steps.
+    fn for_a_type(&self, early: bool) -> (Bound, u64) {
+        let bound = self.shares.for_a_type();
+        let steps = match (early, self.for_search) {
+            (true, _) => AT_A_GLANCE,
+            (_, true) => Bound::ALaterType.most(),
+            _ => bound.most(),
         };
-        let (subject, mut gained) = (self.s.graph.parts(n)[0], false);
-        for r in self.s.classes.built(subject).to_vec() {
-            let Shape::Rec(labels) = self.s.graph[r].shape else {
-                continue;
-            };
-            let Some(k) = self
-                .tc
-                .m
-                .terms
-                .labels(labels)
-                .iter()
-                .position(|&it| it == label)
-            else {
-                continue;
-            };
-            let field = self.s.graph.parts(r)[k];
-            if !self.s.classes.same(field, n) {
-                self.projected(r, k);
-                self.s.forms.went_to.insert(n, field);
-                gained = true;
-                if first {
-                    break;
+        (bound, steps)
+    }
+
+    fn is_unread(&self, ty: Id) -> bool {
+        let graph = &self.s.graph;
+        graph[ty].may_compute && graph[ty].normal.is_none() && !graph.too_long.contains(&ty)
+    }
+
+    /// It counts as it is written.
+    fn stays_unread(&mut self, ty: Id) {
+        self.shares.a_type_in_vain(self.shares.for_a_type());
+        self.s.graph.too_long.insert(ty);
+    }
+
+    /// Takes what a type computes to into sight. None: `early`, and it is long.
+    fn computes_the_type(&mut self, ty: Id, early: bool) -> Option<()> {
+        if self.is_unread(ty) {
+            let (steps, v) = (self.for_a_type(early).1, self.val(ty));
+            match (self.tc).normal_within(steps, self.cx, (v, Val::NONE), true) {
+                Some(t) => {
+                    let n = self.take(t, Place::At(Val::NONE), Met::InAType);
+                    self.s.graph[ty].normal = Some(n);
+                    self.computes(ty, n);
+                }
+                None if early => return None,
+                None => self.stays_unread(ty),
+            }
+        }
+        Some(())
+    }
+
+    /// Whether two types in sight are seen to convert. None: `early`, and it takes long to see.
+    fn one_type(&mut self, both: [Id; 2], early: bool) -> Option<bool> {
+        if let Some(&known) = self.s.graph.compared.get(&both) {
+            return Some(known);
+        }
+        let unread = Vec::from_iter(both.into_iter().filter(|&it| self.is_unread(it)));
+        let one = if unread.is_empty() {
+            let [a, b] = both.map(|it| self.s.graph[it].normal.unwrap_or(it));
+            a == b
+        } else {
+            let ([a, b], depth) = (both.map(|it| self.val(it)), self.cx.depth as usize);
+            let steps = self.for_a_type(early).1;
+            let seen = self.tc.a_look(steps, |tc| tc.m.conv_ty(depth, a, b));
+            if seen.is_none() {
+                (!early).then_some(())?;
+                unread.into_iter().for_each(|it| self.stays_unread(it));
+            }
+            seen == Some(true)
+        };
+        if one {
+            self.computes(both[0], both[1]);
+        }
+        self.s.graph.compared.insert(both, one);
+        Some(one)
+    }
+
+    /// Reads the types of the terms that would be one if these were. Of two that do not convert, what they compute to comes into sight, for the
+    /// equations to join. What takes long waits until the cheap means are over. Whether there was any to read.
+    pub fn reads_types(&mut self) -> bool {
+        let early = !self.shares.reads_long_types;
+        let mut all = std::mem::take(&mut self.s.classes.untyped);
+        if !early {
+            all.append(&mut self.s.graph.long_types);
+        }
+        for &pair in &all {
+            if let [Some(a), Some(b)] = pair.map(|it| self.type_of(it))
+                && !self.s.classes.same(a, b)
+                && !(early && self.s.graph.glanced_at.contains(&[a, b]))
+            {
+                let read = |cc: &mut Self| match cc.one_type([a, b], early)? {
+                    true => Some(true),
+                    false => (cc.computes_the_type(a, early))
+                        .and(cc.computes_the_type(b, early))
+                        .map(|()| false),
+                };
+                match read(self) {
+                    Some(true) => {}
+                    Some(false) => {
+                        // (the equations may make them one once they are computed as other terms are)
+                        self.met_again(a, true, Met::Written);
+                        self.met_again(b, true, Met::Written);
+                        self.s.graph.at_two_types.push(pair);
+                    }
+                    None => {
+                        self.s.graph.glanced_at.insert([a, b]);
+                        self.s.graph.long_types.push(pair);
+                    }
                 }
             }
         }
-        gained
+        !all.is_empty()
     }
 
-    pub fn notes_its_short_form(&mut self, n: Id) {
-        let graph = &self.s.graph;
-        let projection = |it: &Id| matches!(graph[*it].shape, Shape::Proj(_));
-        let may = match graph[n].shape {
-            Shape::Rec(_) => !graph.parts(n).is_empty() && graph.parts(n).iter().all(projection),
-            _ => matches!(self.tc.m.node(graph[n].term), Node::Lam(Binder::Term, _)),
-        };
-        self.s.forms.long.extend(may.then_some(n));
-    }
-
-    fn short_form(&mut self, n: Id) -> Option<Id> {
-        let (graph, terms) = (&self.s.graph, self.tc.m.terms);
-        if let Shape::Rec(labels) = graph[n].shape {
-            let of = graph.parts(graph.parts(n)[0])[0];
-            let own =
-                |(&it, &l): (&Id, _)| graph[it].shape == Shape::Proj(l) && graph.parts(it)[0] == of;
-            (graph.parts(n).iter().zip(terms.labels(labels)).all(own)).then_some(())?;
-            return self.at_one_type(n, of).then_some(of);
-        }
-        let (binders, body) = terms.lams(graph[n].term);
-        let (head, args) = terms.applied(body);
-        let (front, last) = args.split_at(args.len().checked_sub(binders as usize)?);
-        let bound = |(&it, x): (&Tm, u32)| terms.var(it) == Some(x);
-        (last.iter().rev().zip(0..).all(bound)).then_some(())?;
-        let f = self.tc.app(head, front);
-        let depth = self.cx.depth;
-        let f = (self.tc.m).moved_by(f, [depth + binders, depth, depth], &|_, _| None)?;
-        Some(self.take(f, Place::At(Val::NONE), Met::Written))
-    }
-
-    /// Joins the long forms to their short forms. Whether there were any.
-    pub fn joins_by_eta(&mut self) -> bool {
-        while let Some(n) = self.s.forms.long.pop() {
-            let short = self.short_form(n);
-            self.s.forms.by_eta.extend(short.map(|it| [n, it]));
-        }
-        let forms = &mut self.s.forms;
-        let from = std::mem::replace(&mut forms.joined_by_eta, forms.by_eta.len());
-        for &[a, b] in &forms.by_eta[from..] {
-            self.s.classes.join(a, b, super::classes::Why::Computes);
-        }
-        from < forms.by_eta.len()
+    /// Whether the two stand at one type, whatever the equations say.
+    pub fn at_one_type(&mut self, a: Id, b: Id) -> bool {
+        let [a, b] = [a, b].map(|it| {
+            let ty = self.ty(it);
+            self.type_in_sight(ty)
+        });
+        a.zip(b)
+            .is_some_and(|(a, b)| a == b || self.one_type([a, b], false) == Some(true))
     }
 }

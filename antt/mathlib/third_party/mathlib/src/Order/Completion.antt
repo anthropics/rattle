@@ -1,531 +1,1137 @@
--- Copyright (c) 2025 Violeta Hernández Palacios. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Violeta Hernández Palacios
+-- Authors: Yaël Dillies, Wrenna Robson, Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # Dedekind-MacNeille completion
+-- # Formal concept analysis
 --
--- The Dedekind-MacNeille completion of a partial order is the smallest complete lattice into which
--- it embeds.
+-- This file defines concept lattices. A concept of a relation `r : α → β → Ω` is a pair of sets
+-- `s : Set α` and `t : Set β` such that `s` is the set of all `a : α` that are related to all
+-- elements of `t`, and `t` is the set of all `b : β` that are related to all elements of `s`.
 --
--- The theory of concept lattices allows for a simple construction. In fact, `DedekindCut α` is by
--- definition `Concept α α ◌≤ᵖ◌`. This means we don't need to reprove that this is a complete
--- lattice; instead, the file simply proves that any order embedding into another complete lattice
--- factors through it.
+-- Ordering the concepts of a relation `r` by inclusion on the first component gives rise to a
+-- *concept lattice*. Every concept lattice is complete and in fact every complete lattice arises as
+-- the concept lattice of its `≤`.
+--
+-- ## Implementation notes
+--
+-- Concept lattices are usually defined from a *context*, that is the triple `(α, β, r)`, but the
+-- type of `r` determines `α` and `β` already, so we do not define contexts as a separate object.
+--
+-- ## References
+--
+-- * [Davey, Priestley *Introduction to Lattices and Order*][davey_priestley]
+-- * [Birkhoff, Garrett *Lattice Theory*][birkhoff1940]
 --
 -- ## Tags
 --
--- Dedekind completion, Dedekind cut
+-- concept, formal concept analysis, intent, extent, object, attribute
 
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Batteries.Logic use congr_fun₂
+use mathlib.Basic.Logic.Basic.Not
 use mathlib.Core.Core.Std
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Ord.Basic use compare_of_less_and_eq
+use mathlib.Data.Set.Operations.LeftInvOn
 from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Embedding.Basic.Embedding
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Bounds.Basic use
-    lower_bounds-singleton, mem-lower_bounds, mem-upper_bounds, upper_bounds-singleton
-from mathlib.Order.Concept use
-    Concept, Concept-bounded_order, Concept-coded, Concept-complete_lattice, Concept-has_max,
-    Concept-has_min, Concept-partial_order, Concept-semilattice_inf, Concept-semilattice_sup,
-    lower_polar, upper_polar, upper_polar-le
-use mathlib.Order.Concept.Concept
+use mathlib.Logic.Function.Basic.LeftInverse
+use mathlib.Logic.Function.Defs.Function
+use mathlib.Order as Up
+use mathlib.Order.Basic.PartialOrder
+from mathlib.Order.Closure use ClosureOperator, ClosureOperator-fun_like-coe
+use mathlib.Order.Closure.LowerAdjoint
+use mathlib.Order.CompleteBooleanAlgebra as OrderCompleteBooleanAlgebra
+use mathlib.Order.CompleteBooleanAlgebra.CompleteDistribLattice
+use mathlib.Order.CompleteLattice.Defs.CompleteLattice
 use mathlib.Order.Defs.Unbundled.IsLowerSet
 use mathlib.Order.Defs.Unbundled.IsUpperSet
-use mathlib.Order.Defs.Unbundled.LowerSet
-use mathlib.Order.Heyting.Basic.LinearOrder
-use mathlib.Order.Hom.Basic.OrderEmbedding
-use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Disjoint.Codisjoint
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
+use mathlib.Order.Monotone.Defs.Antitone
 use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.RelIso.Basic.RelEmbedding
+use mathlib.Order.Monotone.Defs.StrictAnti
+use mathlib.Order.Monotone.Defs.StrictMono
 use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Order.UpperLower.CompleteLattice use LowerSet-linear_order
 from mathlib.Prelude.Base use
-    Coded, ap, dec, enc, eqv, iff_by, in_all, in_and, in_eq, in_ex, in_refl, law, obtain, out_eq,
-    out_ex, recode, refl, subst, sym, ↔_refl, ∃, ∃ᵖ, ∥∥₁_congr, ∥∥₁_map, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El, Le, Max, Min, ap, ap₂, by_em, codes, dec, enc, enc_iff, eqv, fun_ext, in_all, in_and,
+    in_eq, in_ex, in_left, in_refl, in_right, in_true, obtain, or_elim, out_eq, out_false, refl,
+    subst, sym, Ω, →_encodes, ∀ᵖ, ∃, ∅, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BiheytingAlgebra, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
-    CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteLattice-to_sup_set,
-    CompleteLinearOrder, CompleteSemilatticeInf-to_partial_order,
-    CompleteSemilatticeSup-to_partial_order, DecidableLe, DenselyOrdered, Embedding-fun_like-coe,
-    Equiv-equiv_like-coe, GeneralizedHeytingAlgebra-to_himp, GeneralizedHeytingAlgebra-to_lattice,
-    HeytingAlgebra-to_generalized_heyting_algebra, IsLowerSet, IsUpperSet, Lattice-inf, LeftInverse,
-    LinearOrder, LinearOrder-to_decidable_eq, LinearOrder-to_lattice, LinearOrder-to_partial_order,
-    LowerSet-coded, Monotone, OrderBot-to_bot, OrderEmbedding-fun_like-coe, OrderIso-fun_like-coe,
-    OrderTop-to_top, PartialOrder, Preorder, RelEmbedding-fun_like-coe, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, SemilatticeSup-sup, Set, Set-complete_atomic_boolean_algebra,
-    Set-has_le, Set-has_membership, and_congr, classical_rel, decidable_eq_of_decidable_le,
-    decidable_lt_of_decidable_le, forall_ge_iff_le, inf-eq-min_default, le-s_inf_iff, le-s_sup_iff,
-    le_antisymm, le_antisymm_iff, le_total, lower_bounds, lt_iff_le-not-ge, lt_of_le_of_lt,
-    lt_of_le_of_lt', lt_of_lt_of_le, max_default, min_default, not-and, not-le, not-not, not_exists,
-    s_inf, s_sup, s_sup-le-s_sup, s_sup-le_iff, sup-eq-max_default, total_of, upper_bounds, ◌''◌,
-    ◌↪o◌, ◌≃o◌, ◌⊂◌, ◌⊆◌, ｛◌｝ˢ
+    Antitone, BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Codisjoint,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, CompleteLattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order, Disjoint,
+    Equiv-equiv_like-coe, InfSet, Inhabited, Injective, IsCompl, IsGlb, IsGlbᵖ, IsGreatestᵖ,
+    IsLeastᵖ, IsLowerSet, IsLub, IsLubᵖ, IsStrictOrder-to_irrefl, IsStrictOrder-to_is_trans,
+    IsStrictTotalOrder, IsStrictTotalOrder-to_is_strict_order, IsStrictTotalOrder-to_trichotomous,
+    IsTrans, IsUpperSet, Lattice, LeftInvOn, LeftInverse, Monotone, Order-Frame-to_heyting_algebra,
+    OrderBot-to_bot, OrderDual, OrderDual-coded, OrderDual-complete_lattice,
+    OrderDual-partial_order, OrderDual-preorder, OrderTop-to_top, PartialOrder, Preorder,
+    RelIso-fun_like-coe, SemilatticeInf, SemilatticeInf-inf, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, SemilatticeSup, Set, Set-bounded_order,
+    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_empty_collection, Set-has_inter,
+    Set-has_le, Set-has_membership, Set-has_union, Set-order_top, StrictAnti, StrictMono, SupSet,
+    Surjective, eq-or-lt_of_le, forall_eq, forall₂_or_left, i_inf, i_inf-range, i_sup, irrefl,
+    is_trans_le, is_trans_lt, le-top, le_antisymm, le_trans, lower_bounds, lt_iff_le-not-ge, s_inf,
+    s_sup, set_of, ssubset_iff_subset-not-subset, trans, upper_bounds, ⊤, ⊥ₒ, ⋂∈, ⋂◌, ⋃◌, ◌ᵒᵈ, ◌ᶜ,
+    ◌∘◌, ◌≃o◌, ◌⊂◌, ◌⊆◌, ⨅◌, ⨆◌, ｛◌｝ˢ
 use std.Logic.Iff
-mod DenselyOrdered where
-  pub from mathlib.Order.Basic.DenselyOrdered use dense, mk
+mod GaloisConnection where
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-i_sup₂
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use
+      Monotone-l, fold, l-u-l-eq-l, le-u-l
+  unfoldable pub from mathlib.Order.Closure.GaloisConnection use closure_operator, lower_adjoint
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use comp, fold, «unfold»
+  pub from mathlib.Order.Lattice.Injective use semilattice_inf, semilattice_sup
+mod IsCompl where
+  pub from mathlib.Order.Disjoint.IsCompl use mk, symm
+  pub from mathlib.Order.Heyting.Basic.IsCompl use compl-eq
+mod OrderDual where
+  pub from mathlib.Order.CompleteLattice.Defs.OrderDual use complete_lattice
+  pub from mathlib.Order.OrderDual.OrderDual use
+      of_dual·, partial_order, preorder, to_dual-le-to_dual, to_dual-lt-to_dual, to_dual·
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use ssubset_iff_exists
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use forall_mem-imageᵖ, image-id', image_congr, image_mono
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem
-  pub from mathlib.Order.Interval.Set.Basic.Set use self_mem-Ici, self_mem-Iic
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici, mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_of_forall, subset-univ
+  pub from mathlib.Data.Set.Defs.Set use coded
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_inter-subset_of_mem
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_congr, i_inter₂_congr, subset-i_inter₂
+  pub from mathlib.Data.Set.Operations.Set use mem-range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter, union, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
+
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_forall_ne
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
--- The **Dedekind-MacNeille completion** of a partial order is the smallest complete lattice that
--- contains it. We define here the type of Dedekind cuts of `α` as the `Concept` lattice of the `≤`
--- relation of `α`.
---
--- For `A : DedekindCut α`, the sets `DedekindCut.left A` and `DedekindCut.right A` are related by
--- `upper_bounds (DedekindCut.left A) ≡ DedekindCut.right A` and
--- `lower_bounds (DedekindCut.right A) ≡ DedekindCut.left A`.
---
--- The theorem `DedekindCut.principal_embedding_trans_factor_embedding` proves that if `α` is a
--- partial order and `β` is a complete lattice, any embedding `α ↪o β` factors through
--- `DedekindCut α`.
-abbrev pub DedekindCut {ℓ} : (α : Type ℓ) ⦃oα : Preorder α⦄ → Type ℓ
-DedekindCut α = Concept α α ◌≤ᵖ◌
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → β → Ω) where
+  -- ### Lower and upper polars
 
-pub mod DedekindCut where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    abbrev pub coded : Coded (DedekindCut α)
-    coded = Concept.coded
+  -- The upper polar of `s : Set α` along a relation `r : α → β → Ω` is the set of all elements
+  -- which `r` relates to all elements of `s`.
+  unfoldable pub upper_polar : (s : Set α) → Set β
+  upper_polar s = set_of λ b. ∀ᵖ λ (a : α). a ∈ᵖ s →ᵖ r a b
 
-    instance abbrev pub partial_order : PartialOrder (DedekindCut α)
-    partial_order = Concept.partial_order
+  -- The lower polar of `t : Set β` along a relation `r : α → β → Ω` is the set of all elements
+  -- which `r` relates to all elements of `t`.
+  unfoldable pub lower_polar : (t : Set β) → Set α
+  lower_polar t = set_of λ a. ∀ᵖ λ (b : β). b ∈ᵖ t →ᵖ r a b
 
-  mod _ {ℓ} {α : Type ℓ} ⦃oα : Preorder α⦄ (A : DedekindCut α) where
-    -- The left set of a Dedekind cut. This is an alias for `extent`.
-    abbrev pub left : Set α
-    left = A.extent
+pub upper_polar-le {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} → upper_polar ◌≤ᵖ◌ s ≡ upper_bounds s
+unfolding upper_bounds upper_polar
+upper_polar-le = refl
 
-    -- The right set of a Dedekind cut. This is an alias for `intent`.
-    abbrev pub right : Set α
-    right = A.intent
+pub lower_polar-le {ℓ} :
+    {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃leβ : Le β⦄ {t : Set β} → lower_polar ◌≤ᵖ◌ t ≡ lower_bounds t
+unfolding lower_bounds lower_polar
+lower_polar-le = refl
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ ⦃oα : Preorder α⦄ {A B : DedekindCut α} where
-      -- See `DedekindCut.ext'` for a version using the right set instead.
-      pub ext : (h : left A ≡ left B) → A ≡ B
-      ext h = Concept.ext h
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  pub mem-upper_polar_iff :
+      {r : α → β → Ω} {s : Set α} {b : β} → b ∈ upper_polar r s ↔ ((a : α) → a ∈ s → El (r a b))
+  unfolding Set upper_polar ◌∈ᵖ◌
+  mem-upper_polar_iff = (dec, enc)
 
-      pub ext_iff : A ≡ B ↔ left A ≡ left B
-      ext_iff = (ap left, ext)
+  pub mem-lower_polar_iff :
+      {r : α → β → Ω} {t : Set β} {a : α} → a ∈ lower_polar r t ↔ ((b : β) → b ∈ t → El (r a b))
+  unfolding Set lower_polar ◌∈ᵖ◌
+  mem-lower_polar_iff = (dec, enc)
 
-      -- See `ext` for a version using the left set instead.
-      pub ext' : (h : right A ≡ right B) → A ≡ B
-      ext' h = Concept.ext' h
+  pub subset-upper_polar_iff_subset-lower_polar :
+      {r : α → β → Ω} {s : Set α} {t : Set β} → t ⊆ upper_polar r s ↔ s ⊆ lower_polar r t
+  unfolding ◌≤ᵖ◌
+  subset-upper_polar_iff_subset-lower_polar =
+      (λ h. dec (
+          Set.Subset.fold λ a ha.
+            mem-lower_polar_iff.1 λ b hb. mem-upper_polar_iff.0 (Set.Subset.unfold h b hb) a ha),
+        λ h. dec (
+          Set.Subset.fold λ b hb.
+            mem-upper_polar_iff.1 λ a ha. mem-lower_polar_iff.0 (Set.Subset.unfold h a ha) b hb))
 
-      pub left_subset_left_iff : left A ⊆ left B ↔ A ≤ B
-      left_subset_left_iff = Concept.extent-subset-extent_iff
+  pub gc-upper_polar-lower_polar : (r : α → β → Ω)
+      → GaloisConnection (OrderDual.to_dual· ∘ upper_polar r) (lower_polar r ∘ OrderDual.of_dual·)
+  unfolding DFunLike.coe Equiv.refl GaloisConnectionᵖ OrderDual OrderDual.of_dual OrderDual.to_dual
+      ◌≤ᵖ◌
+  gc-upper_polar-lower_polar r =
+      in_all₂ λ a b. enc_iff (subset-upper_polar_iff_subset-lower_polar {r = r} {s = a} {t = b})
 
-      pub left_ssubset_left_iff : left A ⊂ left B ↔ A < B
-      left_ssubset_left_iff = Concept.extent-ssubset-extent_iff
+  pub gc-lower_polar-upper_polar : (r : α → β → Ω)
+      → GaloisConnection (OrderDual.to_dual· ∘ lower_polar r) (upper_polar r ∘ OrderDual.of_dual·)
+  gc-lower_polar-upper_polar r = GaloisConnection.fold λ a b.
+      unfold DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌ in
+      Iff.symm subset-upper_polar_iff_subset-lower_polar
 
-      pub right_subset_right_iff : right A ⊆ right B ↔ B ≤ A
-      right_subset_right_iff = Concept.intent-subset-intent_iff
+  pub upper_polar-swap :
+      (r : α → β → Ω) (t : Set β) → upper_polar (Function.swap r) t ≡ lower_polar r t
+  unfolding lower_polar upper_polar
+  upper_polar-swap r t = refl
 
-      pub right_ssubset_right_iff : right A ⊂ right B ↔ B < A
-      right_ssubset_right_iff = Concept.intent-ssubset-intent_iff
+  pub lower_polar-swap :
+      (r : α → β → Ω) (s : Set α) → lower_polar (Function.swap r) s ≡ upper_polar r s
+  unfolding lower_polar upper_polar
+  lower_polar-swap r s = refl
 
-    mod _ ⦃oα : Preorder α⦄ (A : DedekindCut α) where
-      pub IsLowerSet-left : IsLowerSet (left A)
-      IsLowerSet-left = Concept.IsLowerSet-extent-le A
+  pub upper_polar-empty : (r : α → β → Ω) → upper_polar r ∅ ≡ Set.univ
+  unfolding Set ◌∈ᵖ◌
+  upper_polar-empty r = Set.eq-univ_of_forall λ x. mem-upper_polar_iff.1 λ a h. absurd (out_false h)
 
-      pub IsUpperSet-right : IsUpperSet (right A)
-      IsUpperSet-right = Concept.IsUpperSet-intent-le A
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : α → β → Ω) where
+  pub lower_polar-empty : lower_polar r ∅ ≡ Set.univ
+  unfolding lower_polar upper_polar
+  lower_polar-empty = upper_polar-empty _
 
-      pub upper_bounds_left : upper_bounds (left A) ≡ right A
-      unfolding upper_bounds upper_polar
-      upper_bounds_left = Concept.upper_polar-extent A
+  pub mem-upper_polar-singleton : {a : α} {b : β} → b ∈ upper_polar r ｛ a ｝ˢ ↔ El (r a b)
+  mem-upper_polar-singleton = Iff.trans mem-upper_polar_iff (
+      Iff.trans (λ h x e. h x (Set.mem-singleton_iff.1 e), λ h x e. h x (Set.mem-singleton_iff.0 e))
+        forall_eq)
 
-      pub lower_bounds_right : lower_bounds (right A) ≡ left A
-      unfolding lower_bounds lower_polar
-      lower_bounds_right = Concept.lower_polar-intent A
+  pub mem-lower_polar-singleton : {a : α} {b : β} → a ∈ lower_polar r ｛ b ｝ˢ ↔ El (r a b)
+  mem-lower_polar-singleton = Iff.trans mem-lower_polar_iff (
+      Iff.trans (λ h x e. h x (Set.mem-singleton_iff.1 e), λ h x e. h x (Set.mem-singleton_iff.0 e))
+        forall_eq)
 
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-        (hf : Monotone f) (A : DedekindCut α) where
-      pub image_left_subset-lower_bounds : f '' left A ⊆ lower_bounds (f '' right A)
-      unfolding Set Set.Subsetᵖ Set.image lower_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-      image_left_subset-lower_bounds = in_all₂ λ y hy. in_all₂ λ z hz. obtain (out_ex hy) λ x hx.
-          obtain (out_ex hz) λ w hw.
-            rw (← out_eq (hx ⬝₁), ← out_eq (hw ⬝₁))
-              (Monotone.unfold hf x w (Concept.rel-extent-intent {c = A} (hx ⬝₀) (hw ⬝₀)))
+  pub upper_polar-union :
+      (s₁ s₂ : Set α) → upper_polar r (s₁ ∪ s₂) ≡ upper_polar r s₁ ∩ upper_polar r s₂
+  unfolding Set Set.inter Set.union upper_polar ◌∈ᵖ◌
+  upper_polar-union s₁ s₂ = fun_ext λ x.
+      eqv (forall₂_or_left {r = λ a. El (r a x)} {p = λ a. El (a ∈ᵖ s₁)} {q = λ a. El (a ∈ᵖ s₂)})
 
-      pub image_right_subset-upper_bounds : f '' right A ⊆ upper_bounds (f '' left A)
-      unfolding Set Set.Subsetᵖ Set.image upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-      image_right_subset-upper_bounds = in_all₂ λ y hy. in_all₂ λ z hz. obtain (out_ex hy) λ x hx.
-          obtain (out_ex hz) λ w hw.
-            rw (← out_eq (hx ⬝₁), ← out_eq (hw ⬝₁))
-              (Monotone.unfold hf w x (Concept.rel-extent-intent {c = A} (hw ⬝₀) (hx ⬝₀)))
+pub lower_polar-union {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : α → β → Ω) (t₁ t₂ : Set β)
+    → lower_polar r (t₁ ∪ t₂) ≡ lower_polar r t₁ ∩ lower_polar r t₂
+unfolding lower_polar upper_polar
+lower_polar-union r t₁ t₂ = upper_polar-union (λ b a. r a b) t₁ t₂
 
-    mod _ ⦃oα : Preorder α⦄ where
-      pub principal-Iic-eq-extent :
-          (a : α) → Set.Iic a ≐ (Concept.of_object (λ (x₁ x₂ : α). x₁ ≤ᵖ x₂) a).extent
-      unfolding Set Set.Ici lower_polar upper_bounds upper_polar ◌∈ᵖ◌
-      principal-Iic-eq-extent a = in_eq (
-          Set.ext λ x. Iff.trans Set.mem-Iic (
-            rw Concept.extent-of_objects (
-              subst (λ s. x ≤ a ↔ x ∈ lower_polar (λ (x₁ x₂ : α). x₁ ≤ᵖ x₂) s)
-                (sym upper_bounds-singleton)
-                (Iff.symm (iff_by (eqv (forall_ge_iff_le {a = a} {b = x})))))))
+mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+  pub upper_polar-i_union {κ μ} :
+      {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄ (r : α → β → Ω) (f : ι → Set α)
+      → upper_polar r (⋃ f) ≡ ⋂ λ (i : ι). upper_polar r (f i)
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set.i_inter Set.i_union i_inf i_sup
+  upper_polar-i_union r f =
+      unfold Set in
+      GaloisConnection.l-i_sup ⦃lα = OrderCompleteBooleanAlgebra.Order.Frame-to_complete_lattice⦄
+        ⦃lβ = OrderDual.complete_lattice
+          ⦃lα = OrderCompleteBooleanAlgebra.Order.Frame-to_complete_lattice⦄⦄
+        (gc-upper_polar-lower_polar r)
 
-      -- Convert an element into its Dedekind cut (`Set.Iic a`, `Set.Ici a`). This map is
-      -- order-preserving, though it is injective only on partial orders.
-      unfoldable pub principal : α → DedekindCut α
-      principal a =
-          Concept.copy (Concept.of_object ◌≤ᵖ◌ a) (Set.Iic a) (Set.Ici a)
-            (principal-Iic-eq-extent a)
-            (in_eq (
-              Set.ext λ _.
-                simp
-                  (Set.mem-Ici, Concept.intent-of_objects, upper_polar-le, upper_bounds-singleton)
-                  ↔_refl))
+  pub lower_polar-i_union {κ μ} :
+      {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄ (r : α → β → Ω) (f : ι → Set β)
+      → lower_polar r (⋃ f) ≡ ⋂ λ (i : ι). lower_polar r (f i)
+  unfolding lower_polar upper_polar
+  lower_polar-i_union r f = upper_polar-i_union (λ b a. r a b) f
 
-      pub right_principal : (a : α) → right (principal a) ≡ Set.Ici a
-      unfolding Concept.copy principal
-      right_principal a = refl
+mod _ {ℓ₁} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ where
+  pub upper_polar-i_union₂ {ℓ₂ ℓ₃ ℓ₄} :
+      {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄ {κ : ι → Type ℓ₄}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ (r : α → β → Ω) (f : (i : ι) → κ i → Set α)
+      → upper_polar r (⋃ λ (i : ι). ⋃ (f i)) ≡ ⋂ λ (i : ι). ⋂ λ (j : κ i). upper_polar r (f i j)
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual Set Set.i_inter Set.i_union
+      i_inf i_sup
+  upper_polar-i_union₂ {α} {β} r f =
+      let g =
+        GaloisConnection.l-i_sup₂
+          ⦃lα = OrderCompleteBooleanAlgebra.Order.Coframe-to_complete_lattice
+            ⦃i = CompleteDistribLattice.to_coframe⦄⦄
+          ⦃lβ = OrderDual.complete_lattice
+            ⦃lα = OrderCompleteBooleanAlgebra.Order.Frame-to_complete_lattice⦄⦄
+          (gc-upper_polar-lower_polar r) in
+      ap ⟦ OrderDual.of_dual {α = Set β} ⟧ g
 
-      pub left_principal : (a : α) → left (principal a) ≡ Set.Iic a
-      unfolding Concept.copy principal
-      left_principal a = refl
+  pub lower_polar-i_union₂ {ℓ₂ ℓ₃ ℓ₄} :
+      {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄ {κ : ι → Type ℓ₄}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ (r : α → β → Ω) (f : (i : ι) → κ i → Set β)
+      → lower_polar r (⋃ λ (i : ι). ⋃ (f i)) ≡ ⋂ λ (i : ι). ⋂ λ (j : κ i). lower_polar r (f i j)
+  unfolding lower_polar upper_polar
+  lower_polar-i_union₂ r f = upper_polar-i_union₂ (λ b a. r a b) f
 
-      pub of_object-eq-principal : (a : α) → Concept.of_object ◌≤ᵖ◌ a ≡ principal a
-      unfolding principal
-      of_object-eq-principal a = sym (
-          Concept.copy-eq _ _ _ (principal-Iic-eq-extent a) (
-            in_eq (
-              Set.ext λ _.
-                simp
-                  (Set.mem-Ici, Concept.intent-of_objects, upper_polar-le, upper_bounds-singleton)
-                  ↔_refl)))
+pub subset-lower_polar-upper_polar {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : α → β → Ω) (s : Set α)
+    → s ⊆ lower_polar r (upper_polar r s)
+unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
+subset-lower_polar-upper_polar {β} r s =
+    GaloisConnection.le-u-l ⦃oα = _⦄ ⦃oβ = OrderDual.preorder (Set β) ⦃oα = _⦄⦄
+      (gc-upper_polar-lower_polar r) s
 
-      pub of_attribute-eq-principal : (a : α) → Concept.of_attribute ◌≤ᵖ◌ a ≡ principal a
-      unfolding Concept.copy principal lower_bounds lower_polar
-      of_attribute-eq-principal a =
-          ext (Concept.extent-of_attributes ◌≤ᵖ◌ ｛ a ｝ˢ ∙ lower_bounds-singleton)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : α → β → Ω) where
+  pub subset-upper_polar-lower_polar : (t : Set β) → t ⊆ upper_polar r (lower_polar r t)
+  unfolding lower_polar upper_polar
+  subset-upper_polar-lower_polar t = subset-lower_polar-upper_polar (λ b a. r a b) t
 
-      pub principal-le-principal : {a b : α} → principal a ≤ principal b ↔ a ≤ b
-      principal-le-principal {a} {b} =
-          rw (← of_object-eq-principal a, ← of_attribute-eq-principal b)
-            (Concept.of_object-le-of_attribute_iff {r = λ x₁ x₂. x₁ ≤ᵖ x₂} {a = a} {b = b})
+  pub upper_polar-lower_polar-upper_polar :
+      (s : Set α) → upper_polar r (lower_polar r (upper_polar r s)) ≡ upper_polar r s
+  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
+  upper_polar-lower_polar-upper_polar s =
+      let g =
+        GaloisConnection.l-u-l-eq-l
+          ⦃oα = OrderDual.partial_order (Set β)
+            ⦃oα = CompleteLattice.to_partial_order'
+              ⦃lα = OrderCompleteBooleanAlgebra.Order.Coframe-to_complete_lattice
+                ⦃i = CompleteDistribLattice.to_coframe⦄⦄⦄⦄
+          ⦃oβ = _⦄ (gc-upper_polar-lower_polar r) s in
+      ap ⟦ OrderDual.of_dual {α = Set β} ⟧ g
 
-      pub principal-le-principal-gcongr : {a₁ b : α} (a₂ : a₁ ≤ b) → principal a₁ ≤ principal b
-      principal-le-principal-gcongr a₂ = principal-le-principal.1 a₂
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : α → β → Ω) where
+  pub lower_polar-upper_polar-lower_polar :
+      (t : Set β) → lower_polar r (upper_polar r (lower_polar r t)) ≡ lower_polar r t
+  unfolding lower_polar upper_polar
+  lower_polar-upper_polar-lower_polar t = upper_polar-lower_polar-upper_polar (λ b a. r a b) t
 
-      pub principal-lt-principal : {a b : α} → principal a < principal b ↔ a < b
-      principal-lt-principal = Iff.trans lt_iff_le-not-ge (
-          Iff.trans (and_congr principal-le-principal (Iff.not principal-le-principal))
-            (Iff.symm lt_iff_le-not-ge))
+  pub upper_polar_anti : Antitone (upper_polar r)
+  upper_polar_anti =
+      let G = GaloisConnection.Monotone-l (gc-upper_polar-lower_polar r) in
+      Antitone.fold λ a b h.
+        let M = Monotone.unfold G a b h in
+        unfold DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌ in M
 
-      pub principal-lt-principal-gcongr : {a₁ b : α} (a₂ : a₁ < b) → principal a₁ < principal b
-      principal-lt-principal-gcongr a₂ = principal-lt-principal.1 a₂
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : α → β → Ω) where
+  pub lower_polar_anti : Antitone (lower_polar r)
+  unfolding lower_polar upper_polar
+  lower_polar_anti = upper_polar_anti λ b a. r a b
 
-      pub le-principal_iff : {a : α} {c : DedekindCut α} → c ≤ principal a ↔ a ∈ right c
-      unfolding Concept.copy principal Set Set.Ici ◌∈ᵖ◌ ◌≤ᵖ◌
-      le-principal_iff {a} {c} =
-          simp (← right_subset_right_iff) (λ h. Set.Subset.unfold h a (Set.self_mem-Ici {a = a}),
-            λ h. Set.Subset.fold λ y hy. IsUpperSet.unfold (IsUpperSet-right c) a y hy h)
+  pub lower_polar-upper_polar-Monotone : Monotone (lower_polar r ∘ upper_polar r)
+  lower_polar-upper_polar-Monotone =
+      Monotone.fold λ a b hab.
+        Antitone.unfold lower_polar_anti _ _ (Antitone.unfold (upper_polar_anti r) a b hab)
 
-      pub principal-le_iff : {a : α} {c : DedekindCut α} → principal a ≤ c ↔ a ∈ left c
-      unfolding Concept.copy principal Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌
-      principal-le_iff {a} {c} = (λ h. Set.Subset.unfold h a (Set.self_mem-Iic {a = a}),
-          λ h. Set.Subset.fold λ y hy. IsLowerSet.unfold (IsLowerSet-left c) a y hy h)
+  pub upper_polar-lower_polar-Monotone : Monotone (upper_polar r ∘ lower_polar r)
+  upper_polar-lower_polar-Monotone =
+      Monotone.fold λ a b hab.
+        Antitone.unfold (upper_polar_anti r) _ _ (Antitone.unfold lower_polar_anti a b hab)
 
-      instance abbrev pub decidable_le : DecidableLe (DedekindCut α)
-      decidable_le = classical_rel
+  -- The `extent_closure` of a set is the smallest extent containing it. See
+  -- `Order.IsExtent.lower_polar-upper_polar-subset` for this proof.
+  unfoldable pub extent_closure : ClosureOperator (Set α)
+  extent_closure = GaloisConnection.closure_operator (gc-upper_polar-lower_polar r)
 
-    mod _ ⦃oα : PartialOrder α⦄ where
-      pub principal_inj : {a b : α} → principal a ≡ principal b ↔ a ≡ b
-      principal_inj = Iff.trans le_antisymm_iff (
-          Iff.trans (and_congr principal-le-principal principal-le-principal)
-            (Iff.symm le_antisymm_iff))
+  pub extent_closure-IsClosed :
+      (x : Set α) → extent_closure.IsClosed x ≡ lower_polar r (upper_polar r x) ≡ᵖ x
+  unfolding DFunLike.coe Equiv.refl GaloisConnection.closure_operator GaloisConnection.lower_adjoint
+      LowerAdjoint.closure_operator OrderDual.of_dual OrderDual.to_dual extent_closure
+  extent_closure-IsClosed x = refl
 
-      -- `principal` as an `OrderEmbedding`.
-      unfoldable pub principal_embedding : α ↪o DedekindCut α
-      principal_embedding = record {
-        to_embedding = record {
-          to_fun = principal;
-          inj'' = Injective.fold λ x x'. principal_inj.0;
-        };
-        map_rel_iff'' = unfold DFunLike.coe in λ _ _. principal-le-principal;
+  pub extent_closure_apply : (x : Set α) → ⟦ extent_closure ⟧ x ≡ lower_polar r (upper_polar r x)
+  unfolding DFunLike.coe Equiv.refl GaloisConnection.closure_operator GaloisConnection.lower_adjoint
+      LowerAdjoint.closure_operator OrderDual.of_dual OrderDual.to_dual extent_closure
+  extent_closure_apply x = refl
+
+  -- The `intent_closure` of a set is the smallest intent containing it. See
+  -- `Order.IsIntent.upper_polar-lower_polar-subset` for this proof.
+  unfoldable pub intent_closure : ClosureOperator (Set β)
+  intent_closure = GaloisConnection.closure_operator (gc-lower_polar-upper_polar r)
+
+  pub intent_closure_apply : (x : Set β) → ⟦ intent_closure ⟧ x ≡ upper_polar r (lower_polar r x)
+  unfolding DFunLike.coe Equiv.refl GaloisConnection.closure_operator GaloisConnection.lower_adjoint
+      LowerAdjoint.closure_operator OrderDual.of_dual OrderDual.to_dual intent_closure
+  intent_closure_apply x = refl
+
+  pub intent_closure-IsClosed :
+      (x : Set β) → intent_closure.IsClosed x ≡ upper_polar r (lower_polar r x) ≡ᵖ x
+  unfolding DFunLike.coe Equiv.refl GaloisConnection.closure_operator GaloisConnection.lower_adjoint
+      LowerAdjoint.closure_operator OrderDual.of_dual OrderDual.to_dual intent_closure
+  intent_closure-IsClosed x = refl
+
+pub mod Order where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → β → Ω) (s : Set α) where
+    -- ### Intent and extent
+
+    unfoldable pub IsExtentᵖ : Ω
+    IsExtentᵖ = s ∈ᵖ Set.range (lower_polar r)
+
+    -- A set is an extent when either of the following equivalent definitions holds:
+    --
+    -- - The `lower_polar` of its `upper_polar` is itself.
+    -- - The set is the `lower_polar` of some other set.
+    --
+    -- The latter is used as a definition, but one can rewrite using the former via
+    -- `Order.IsExtent.eq`.
+    abbrev pub IsExtent : Type 0
+    IsExtent = El IsExtentᵖ
+
+  pub mod IsExtent where
+    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {r : α → β → Ω} {s : Set α} where
+      pub fold : (h : s ∈ Set.range (Up.Concept.lower_polar r)) → IsExtent r s
+      unfolding IsExtentᵖ
+      fold h = h
+
+      pub «unfold» : (h : IsExtent r s) → s ∈ Set.range (Up.Concept.lower_polar r)
+      unfolding IsExtentᵖ
+      «unfold» h = h
+
+    pub lower_polar {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} {t : Set β}
+        → IsExtent r (Up.Concept.lower_polar r t)
+    unfolding IsExtentᵖ
+    lower_polar {t} = Set.mem-range.1 (∣ (t, refl) ∣₁)
+
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} where
+      pub iff : {s : Set α} → IsExtent r s ↔ Up.Concept.lower_polar r (upper_polar r s) ≡ s
+      unfolding IsExtentᵖ
+      iff {s} =
+          (λ h.
+              obtain (Set.mem-range.0 h) λ t e. rw (← e) (lower_polar-upper_polar-lower_polar r t),
+            λ h. Set.mem-range.1 (∣ (upper_polar r s, h) ∣₁))
+
+      pub eq : {s : Set α} → IsExtent r s → Up.Concept.lower_polar r (upper_polar r s) ≡ s
+      eq h = iff.0 h
+
+      pub univ : IsExtent r Set.univ
+      unfolding Set.Unwrapᵖ Set.univ Up.Concept.lower_polar upper_polar ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      univ = iff.1 (
+          le_antisymm (le-top {α = Set α})
+            (dec (Set.Subset.fold λ x hx. in_all₂ λ b hb. hb ⬝ x ⬝ in_true)))
+
+      pub inter : {s s' : Set α} → IsExtent r s → IsExtent r s' → IsExtent r (s ∩ s')
+      inter h₁ h₂ = rw (← eq h₁, ← eq h₂, ← lower_polar-union) lower_polar
+
+    pub i_inter {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        {r : α → β → Ω} (f : ι → Set α) (hf : (i : ι) → IsExtent r (f i))
+        → IsExtent r (⋂ f)
+    i_inter f hf = rw (← Set.i_inter_congr λ i. eq (hf i), ← lower_polar-i_union) lower_polar
+
+    pub i_inter₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄
+        {κ : ι → Type ℓ₄} ⦃cκ : (a : ι) → Coded (κ a)⦄ {r : α → β → Ω} (f : (i : ι) → κ i → Set α)
+        (hf : (i : ι) (j : κ i) → IsExtent r (f i j))
+        → IsExtent r (⋂ λ (i : ι). ⋂ (f i))
+    i_inter₂ f hf = rw (← Set.i_inter₂_congr λ i j. eq (hf i j), ← lower_polar-i_union₂) lower_polar
+
+    pub lower_polar-upper_polar-subset {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} {s s' : Set α}
+        (h : IsExtent r s) (hs' : s' ⊆ s)
+        → Up.Concept.lower_polar r (upper_polar r s') ⊆ s
+    lower_polar-upper_polar-subset {r} {s} {s'} h hs' =
+        rw (← eq h) (Monotone.unfold (lower_polar-upper_polar-Monotone r) s' s hs')
+
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (r : α → β → Ω) (t : Set β) where
+    unfoldable pub IsIntentᵖ : Ω
+    IsIntentᵖ = t ∈ᵖ Set.range (upper_polar r)
+
+    -- A set is an intent when either of the following equivalent definitions holds:
+    --
+    -- - The `upper_polar` of its `lower_polar` is itself.
+    -- - The set is the `upper_polar` of some other set.
+    --
+    -- The latter is used as a definition, but one can rewrite using the former via
+    -- `Order.IsIntent.eq`.
+    abbrev pub IsIntent : Type 0
+    IsIntent = El IsIntentᵖ
+
+  pub mod IsIntent where
+    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {r : α → β → Ω} {t : Set β} where
+      pub fold : (h : t ∈ Set.range (Up.Concept.upper_polar r)) → IsIntent r t
+      unfolding IsIntentᵖ
+      fold h = h
+
+      pub «unfold» : (h : IsIntent r t) → t ∈ Set.range (Up.Concept.upper_polar r)
+      unfolding IsIntentᵖ
+      «unfold» h = h
+
+    pub upper_polar {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} {s : Set α}
+        → IsIntent r (Up.Concept.upper_polar r s)
+    unfolding IsIntentᵖ Set.Unwrapᵖ Set.range ◌∈ᵖ◌
+    upper_polar {s} = in_ex s in_refl
+
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} where
+      pub iff : {t : Set β} → IsIntent r t ↔ Up.Concept.upper_polar r (lower_polar r t) ≡ t
+      unfolding IsExtentᵖ IsIntentᵖ lower_polar Up.Concept.upper_polar
+      iff = IsExtent.iff
+
+      pub eq : {t : Set β} → IsIntent r t → Up.Concept.upper_polar r (lower_polar r t) ≡ t
+      eq h = iff.0 h
+
+      pub univ : IsIntent r Set.univ
+      unfolding IsExtentᵖ IsIntentᵖ lower_polar Up.Concept.upper_polar
+      univ = IsExtent.univ
+
+      pub inter : {t t' : Set β} → IsIntent r t → IsIntent r t' → IsIntent r (t ∩ t')
+      unfolding IsExtentᵖ IsIntentᵖ lower_polar Up.Concept.upper_polar
+      inter h₁ h₂ = IsExtent.inter h₁ h₂
+
+    pub i_inter {ℓ κ μ} :
+        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+        {r : α → β → Ω} (f : ι → Set β) (hf : (i : ι) → IsIntent r (f i))
+        → IsIntent r (⋂ f)
+    unfolding IsExtentᵖ IsIntentᵖ lower_polar Up.Concept.upper_polar
+    i_inter f hf = IsExtent.i_inter f hf
+
+    pub i_inter₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {β : Type ℓ₃} ⦃cβ : Coded β⦄
+        {κ : ι → Type ℓ₄} ⦃cκ : (a : ι) → Coded (κ a)⦄ {r : α → β → Ω} (f : (i : ι) → κ i → Set β)
+        (hf : (i : ι) (j : κ i) → IsIntent r (f i j))
+        → IsIntent r (⋂ λ (i : ι). ⋂ (f i))
+    unfolding IsExtentᵖ IsIntentᵖ lower_polar Up.Concept.upper_polar
+    i_inter₂ f hf = IsExtent.i_inter₂ f hf
+
+    pub upper_polar-lower_polar-subset {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} {t t' : Set β}
+        (h : IsIntent r t) (ht' : t' ⊆ t)
+        → Up.Concept.upper_polar r (lower_polar r t') ⊆ t
+    upper_polar-lower_polar-subset {r} {t} {t'} h ht' =
+        rw (← eq h) (Monotone.unfold (upper_polar-lower_polar-Monotone r) t' t ht')
+
+-- ### Concepts
+
+-- The formal concepts of a relation. A concept of `r : α → β → Ω` is a pair of sets `s`, `t`
+-- such that `s` is the set of all elements that are `r`-related to all of `t` and `t` is the set of
+-- all elements that are `r`-related to all of `s`.
+pub record Concept {ℓ κ} (α : Type ℓ) (β : Type κ) (r : α → β → Ω) : Type (ℓ ⊔ κ) where
+  -- The extent of a concept.
+  pub extent : Set α
+  -- The intent of a concept.
+  pub intent : Set β
+  -- The intent consists of all elements related to all elements of the extent.
+  pub upper_polar_extent' : upper_polar r extent ≐ intent
+  -- The extent consists of all elements related to all elements of the intent.
+  pub lower_polar_intent' : lower_polar r intent ≐ extent
+
+pub mod Concept where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} where
+    instance pub coded : Coded (Concept α β r)
+    coded = hlevel (codes, Set.coded)
+
+    pub upper_polar-extent : (s : Concept α β r) → upper_polar r s.extent ≡ s.intent
+    upper_polar-extent s = dec s.upper_polar_extent'
+
+    pub lower_polar-intent : (s : Concept α β r) → lower_polar r s.intent ≡ s.extent
+    lower_polar-intent s = dec s.lower_polar_intent'
+
+    -- See `Concept.ext'` for a version using the intent.
+    pub ext : {c d : Concept α β r} (h : c.extent ≡ d.extent) → c ≡ d
+    ext {c} {d} h =
+        subst
+          (λ (z : Set α × Set β).
+            (u' : upper_polar r z.0 ≐ z.1) (l : lower_polar r z.1 ≐ z.0)
+            → c ≡ record {
+              extent = z.0;
+              intent = z.1;
+              upper_polar_extent' = u';
+              lower_polar_intent' = l;
+            })
+          (ap₂ (λ a b. (a, b)) h
+            (sym (out_eq c.upper_polar_extent')
+              ∙ ap (upper_polar r) h
+              ∙ out_eq d.upper_polar_extent'))
+          (λ _ _. refl) d.upper_polar_extent' d.lower_polar_intent'
+
+    pub ext_iff : {c d : Concept α β r} → c ≡ d ↔ c.extent ≡ d.extent
+    ext_iff = (ap λ x. x.extent, ext)
+
+    -- See `ext` for a version using the extent.
+    pub ext' : {c d : Concept α β r} (h : c.intent ≡ d.intent) → c ≡ d
+    ext' {c} {d} h = ext (sym (lower_polar-intent c) ∙ ap (lower_polar r) h ∙ lower_polar-intent d)
+
+    pub extent-Injective : Injective λ (a : Concept α β r). a.extent
+    extent-Injective = Injective.fold λ a b. ext
+
+    pub intent-Injective : Injective λ (a : Concept α β r). a.intent
+    intent-Injective = Injective.fold λ a b. ext'
+
+    mod _ (c : Concept α β r) (e : Set α) (i : Set β) (he : e ≐ c.extent) (hi : i ≐ c.intent) where
+      -- Copy a concept.
+      unfoldable pub copy : Concept α β r
+      copy = record {
+        extent = e;
+        intent = i;
+        upper_polar_extent' = rw (out_eq he, out_eq hi) (in_eq (upper_polar-extent c));
+        lower_polar_intent' = rw (out_eq he, out_eq hi) (in_eq (lower_polar-intent c));
       }
 
-      pub principal_embedding_apply : (a : α) → ⟦ principal_embedding ⟧ a ≡ principal a
-      unfolding DFunLike.coe principal_embedding
-      principal_embedding_apply a = refl
+      pub extent-copy : copy.extent ≡ e
+      unfolding copy
+      extent-copy = refl
 
-      pub coe-principal_embedding : ⟦ principal_embedding ⟧ ≡ principal
-      unfolding DFunLike.coe principal_embedding
-      coe-principal_embedding = refl
+      pub intent-copy : copy.intent ≡ i
+      unfolding copy
+      intent-copy = refl
 
-    mod _ ⦃lα : CompleteLattice α⦄ (A : DedekindCut α) where
-      pub principal-s_sup_left : principal (s_sup (left A)) ≡ A
-      principal-s_sup_left = ext' (
-          right_principal (s_sup (left A))
-          ∙ Set.ext
-              (λ x. Iff.trans Set.mem-Ici (Iff.trans s_sup-le_iff (Iff.symm mem-upper_bounds)))
-          ∙ upper_bounds_left A)
+      pub copy-eq : copy ≡ c
+      copy-eq = ext (extent-copy ∙ out_eq he)
 
-      pub principal-s_inf_right : principal (s_inf (right A)) ≡ A
-      principal-s_inf_right = ext (
-          left_principal (s_inf (right A))
-          ∙ Set.ext
-              (λ x. Iff.trans Set.mem-Iic (Iff.trans le-s_inf_iff (Iff.symm mem-lower_bounds)))
-          ∙ lower_bounds_right A)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- Define a concept from an extent, by setting the intent to its upper polar.
+    unfoldable pub of_is_extent :
+        (r : α → β → Ω) (s : Set α) (hs : Order.IsExtent r s) → Concept α β r
+    of_is_extent r s hs = record {
+      extent = s;
+      intent = upper_polar r s;
+      upper_polar_extent' = in_refl;
+      lower_polar_intent' = in_eq (Order.IsExtent.eq hs);
+    }
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lα : CompleteLattice α⦄
-      ⦃oβ : PartialOrder β⦄ (f : β ↪o α) where
-    pub factor_embedding-s_sup-le_iff :
-        (a b : DedekindCut β) → s_sup (⟦ f ⟧ '' left a) ≤ s_sup (⟦ f ⟧ '' left b) ↔ a ≤ b
-    unfolding Set lower_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    factor_embedding-s_sup-le_iff A B =
-        (λ h. dec (
-            Set.Subset.fold λ x hx. simp (← lower_bounds_right) (
-              dec (
-                in_all₂ λ y hy. rw (← OrderEmbedding.le_iff_leᵖ f) (
-                  dec {P = (x : β) → x ∈ left A → ⟦ f ⟧ x ≤ ⟦ f ⟧ y}
-                    (rw Set.forall_mem-imageᵖ at (
-                      enc (
-                        (s_sup-le_iff {α = α}).0 (
-                          le-s_sup_iff.0 h (⟦ f ⟧ y) (
-                            Set.Subset.unfold
-                              (image_right_subset-upper_bounds (OrderEmbedding.monotone f) B)
-                              (⟦ f ⟧ y) (Set.mem-image_of_mem ⟦ f ⟧ (dec hy)))))))
-                    x hx)))),
-          λ h. s_sup-le-s_sup {α = α} (Set.image_mono (dec h)))
+    pub extent-of_is_extent :
+        (r : α → β → Ω) (s : Set α) (hs : Order.IsExtent r s) → (of_is_extent r s hs).extent ≡ s
+    unfolding of_is_extent
+    extent-of_is_extent r s hs = refl
 
-    -- Any order embedding `β ↪o α` into a complete lattice `α` factors through `DedekindCut β`.
+    pub intent-of_is_extent : (r : α → β → Ω) (s : Set α) (hs : Order.IsExtent r s)
+        → (of_is_extent r s hs).intent ≡ upper_polar r s
+    unfolding of_is_extent
+    intent-of_is_extent r s hs = refl
+
+    pub IsExtent-extent : {r : α → β → Ω} (c : Concept α β r) → Order.IsExtent r c.extent
+    IsExtent-extent c = rw (← lower_polar-intent c) Order.IsExtent.lower_polar
+
+    pub IsExtent-iff_exists_Concept :
+        {r : α → β → Ω} {s : Set α} → Order.IsExtent r s ↔ ∃ λ (c : Concept α β r). c.extent ≡ s
+    unfolding of_is_extent
+    IsExtent-iff_exists_Concept {r} {s} =
+        (λ h. ∣ (of_is_extent r s h, refl) ∣₁, λ h. obtain h λ c hc. rw (← hc) (IsExtent-extent c))
+
+    -- Define a concept from an intent, by setting the extent to its lower polar.
+    unfoldable pub of_is_intent :
+        (r : α → β → Ω) (t : Set β) (ht : Order.IsIntent r t) → Concept α β r
+    of_is_intent r t ht = record {
+      extent = lower_polar r t;
+      intent = t;
+      upper_polar_extent' = in_eq (Order.IsIntent.eq ht);
+      lower_polar_intent' = in_refl;
+    }
+
+    pub intent-of_is_intent :
+        (r : α → β → Ω) (t : Set β) (ht : Order.IsIntent r t) → (of_is_intent r t ht).intent ≡ t
+    unfolding of_is_intent
+    intent-of_is_intent r t ht = refl
+
+    pub extent-of_is_intent : (r : α → β → Ω) (t : Set β) (ht : Order.IsIntent r t)
+        → (of_is_intent r t ht).extent ≡ lower_polar r t
+    unfolding of_is_intent
+    extent-of_is_intent r t ht = refl
+
+    pub IsIntent-intent : {r : α → β → Ω} (c : Concept α β r) → Order.IsIntent r c.intent
+    IsIntent-intent c = rw (← upper_polar-extent c) Order.IsIntent.upper_polar
+
+    pub IsIntent-iff_exists_Concept :
+        {r : α → β → Ω} {t : Set β} → Order.IsIntent r t ↔ ∃ λ (c : Concept α β r). c.intent ≡ t
+    unfolding of_is_intent
+    IsIntent-iff_exists_Concept {r} {t} =
+        (λ h. ∣ (of_is_intent r t h, refl) ∣₁, λ h. obtain h λ c hc. rw (← hc) (IsIntent-intent c))
+
+    -- The concept generated from the upper polar of a set, i.e. the smallest concept containing the
+    -- set of objects `s`.
+    unfoldable pub of_objects : (r : α → β → Ω) (s : Set α) → Concept α β r
+    of_objects r s = of_is_intent r (upper_polar r s) Order.IsIntent.upper_polar
+
+    pub intent-of_objects : (r : α → β → Ω) (s : Set α) → (of_objects r s).intent ≡ upper_polar r s
+    unfolding of_is_intent of_objects
+    intent-of_objects r s = refl
+
+    pub extent-of_objects :
+        (r : α → β → Ω) (s : Set α) → (of_objects r s).extent ≡ lower_polar r (upper_polar r s)
+    unfolding of_is_intent of_objects
+    extent-of_objects r s = refl
+
+    -- The concept generated by a single object.
+    abbrev pub of_object : (r : α → β → Ω) → α → Concept α β r
+    of_object r a = of_objects r ｛ a ｝ˢ
+
+    pub of_objects-extent : {r : α → β → Ω} {c : Concept α β r} → of_objects r c.extent ≡ c
+    unfolding of_is_intent of_objects
+    of_objects-extent {c} = ext' (upper_polar-extent c)
+
+    pub extent-of_objects_of_IsExtent :
+        {r : α → β → Ω} {s : Set α} (hs : Order.IsExtent r s) → (of_objects r s).extent ≡ s
+    unfolding of_is_intent of_objects
+    extent-of_objects_of_IsExtent hs = Order.IsExtent.eq hs
+
+    pub LeftInverse-of_objects-extent : {r : α → β → Ω} → LeftInverse (of_objects r) λ a. a.extent
+    LeftInverse-of_objects-extent {r} = enc h
+      where
+        h : (c : Concept α β r) → of_objects r c.extent ≡ c
+        h c = of_objects-extent
+
+    pub LeftInvOn-extent-of_objects :
+        {r : α → β → Ω} → LeftInvOn (λ a. a.extent) (of_objects r) (set_of λ s. Order.IsExtentᵖ r s)
+    unfolding of_is_intent of_objects Set ◌∈ᵖ◌
+    LeftInvOn-extent-of_objects = LeftInvOn.fold λ x. Order.IsExtent.eq
+
+    pub Surjective-of_objects : {r : α → β → Ω} → Surjective (of_objects r)
+    Surjective-of_objects = LeftInverse.surjective LeftInverse-of_objects-extent
+
+    -- The concept generated from the lower polar of a set, i.e. the smallest concept whose set of
+    -- attributes is contained in `t`.
+    unfoldable pub of_attributes : (r : α → β → Ω) (t : Set β) → Concept α β r
+    of_attributes r t = of_is_extent r (lower_polar r t) Order.IsExtent.lower_polar
+
+    pub intent-of_attributes :
+        (r : α → β → Ω) (t : Set β) → (of_attributes r t).intent ≡ upper_polar r (lower_polar r t)
+    unfolding of_attributes of_is_extent
+    intent-of_attributes r t = refl
+
+    pub extent-of_attributes :
+        (r : α → β → Ω) (t : Set β) → (of_attributes r t).extent ≡ lower_polar r t
+    unfolding of_attributes of_is_extent
+    extent-of_attributes r t = refl
+
+    -- The concept generated by a single attribute.
+    abbrev pub of_attribute : (r : α → β → Ω) (b : β) → Concept α β r
+    of_attribute r b = of_attributes r ｛ b ｝ˢ
+
+    pub of_attributes-intent : {r : α → β → Ω} {c : Concept α β r} → of_attributes r c.intent ≡ c
+    unfolding of_attributes of_is_extent
+    of_attributes-intent {c} = Injective.unfold extent-Injective _ _ (lower_polar-intent c)
+
+    pub intent-of_attributes_of_IsIntent :
+        {r : α → β → Ω} {t : Set β} (hs : Order.IsIntent r t) → (of_attributes r t).intent ≡ t
+    unfolding of_attributes of_is_extent
+    intent-of_attributes_of_IsIntent hs = Order.IsIntent.eq hs
+
+    pub LeftInverse-of_attributes-extent :
+        {r : α → β → Ω} → LeftInverse (of_attributes r) λ a. a.intent
+    unfolding of_attributes of_is_extent
+    LeftInverse-of_attributes-extent =
+        dec (in_all λ c. in_eq (Injective.unfold extent-Injective _ c (lower_polar-intent c)))
+
+    pub LeftInvOn-of_objects-intent : {r : α → β → Ω}
+        → LeftInvOn (λ a. a.intent) (of_attributes r) (set_of λ s. Order.IsIntentᵖ r s)
+    unfolding of_attributes of_is_extent Set ◌∈ᵖ◌
+    LeftInvOn-of_objects-intent = LeftInvOn.fold λ x. Order.IsIntent.eq
+
+    pub Surjective-of_attributes : {r : α → β → Ω} → Surjective (of_attributes r)
+    Surjective-of_attributes = LeftInverse.surjective LeftInverse-of_attributes-extent
+
+    pub rel-extent-intent :
+        {r : α → β → Ω} {c : Concept α β r} {x : α} {y : β} (hx : x ∈ c.extent) (hy : y ∈ c.intent)
+        → El (r x y)
+    unfolding Set upper_polar ◌∈ᵖ◌
+    rel-extent-intent {c} {x} hx hy = (rw (← upper_polar-extent c) at hy) ⬝ x ⬝ hx
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {r' : α → α → Ω} {c' : Concept α α r'} where
+      -- Note that if `r'` is the `≤` relation, this theorem will often not be true!
+      pub Disjoint-extent-intent : ⦃irrr' : Std.Irrefl r'⦄ → Disjoint c'.extent c'.intent
+      Disjoint-extent-intent =
+          Set.Disjoint.iff_forall_ne.1
+            λ x hx y hy e. irrefl {r = r'} x (rel-extent-intent {c = c'} hx (rw e hy))
+
+      pub mem-extent_of_rel-extent :
+          ⦃transαr' : IsTrans α r'⦄ {x y : α} (hy : El (r' y x)) (hx : x ∈ c'.extent)
+          → y ∈ c'.extent
+      unfolding Set lower_polar ◌∈ᵖ◌
+      mem-extent_of_rel-extent hy hx =
+          rw (← lower_polar-intent c')
+            (in_all λ z. in_all λ hz. trans {r = r'} hy (rel-extent-intent {c = c'} hx hz))
+
+      pub mem-intent_of_intent-rel :
+          ⦃transαr' : IsTrans α r'⦄ {x y : α} (hy : El (r' x y)) (hx : x ∈ c'.intent)
+          → y ∈ c'.intent
+      unfolding Set upper_polar ◌∈ᵖ◌
+      mem-intent_of_intent-rel hy hx =
+          rw (← upper_polar-extent c')
+            (in_all λ z. in_all λ hz. trans {r = r'} (rel-extent-intent {c = c'} hz hx) hy)
+
+      pub Codisjoint-extent-intent :
+          ⦃trir' : Std.Trichotomous r'⦄ ⦃transαr' : IsTrans α r'⦄ → Codisjoint c'.extent c'.intent
+      unfolding Set Set.Subsetᵖ Set.union upper_polar ◌∈ᵖ◌ ◌≤ᵖ◌
+      Codisjoint-extent-intent = (Codisjoint.iff_le-sup {a = c'.extent} {b = c'.intent}).1 (
+          in_all₂ λ x _.
+            by_em (x ∈ c'.extent) (λ h. in_left h)
+              λ hx. in_right (
+                subst (λ s. x ∈ s) (upper_polar-extent c')
+                  (in_all₂ λ y hy.
+                    Not.imp_symm
+                      (Std.Trichotomous.trichotomous {r = r'} x y
+                        λ h. hx (mem-extent_of_rel-extent h hy))
+                      λ e. hx (subst (λ z. z ∈ c'.extent) (sym e) hy))))
+
+    instance abbrev pub partial_order {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} → PartialOrder (Concept α β r)
+    partial_order = PartialOrder.lift (λ a. a.extent) extent-Injective
+
+    mod _ {r' : α → α → Ω} ⦃stoαr' : IsStrictTotalOrder α r'⦄ (c' : Concept α α r') where
+      pub IsCompl-extent-intent : IsCompl c'.extent c'.intent
+      IsCompl-extent-intent =
+          IsCompl.mk (Disjoint-extent-intent {c' = c'}) (Codisjoint-extent-intent {c' = c'})
+
+      pub compl-extent : c'.extent ᶜ ≡ c'.intent
+      compl-extent = IsCompl.compl-eq IsCompl-extent-intent
+
+      pub compl-intent : c'.intent ᶜ ≡ c'.extent
+      compl-intent = IsCompl.compl-eq (IsCompl.symm IsCompl-extent-intent)
+
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} where
+      pub extent-subset-extent_iff : {c d : Concept α β r} → c.extent ⊆ d.extent ↔ c ≤ d
+      unfolding ◌≤ᵖ◌
+      extent-subset-extent_iff = Iff.rfl
+
+      pub extent-ssubset-extent_iff : {c d : Concept α β r} → c.extent ⊂ d.extent ↔ c < d
+      unfolding ◌<ᵖ◌
+      extent-ssubset-extent_iff = Iff.rfl
+
+      pub intent-subset-intent_iff : {c d : Concept α β r} → c.intent ⊆ d.intent ↔ d ≤ c
+      intent-subset-intent_iff {c} {d} =
+          (λ h. extent-subset-extent_iff.0 (
+              rw (← lower_polar-intent c, ← lower_polar-intent d)
+                (Antitone.unfold (lower_polar_anti r) c.intent d.intent h)),
+            λ h.
+              rw (← upper_polar-extent c, ← upper_polar-extent d)
+                (Antitone.unfold (upper_polar_anti r) d.extent c.extent
+                  (extent-subset-extent_iff.1 h)))
+
+      pub intent-ssubset-intent_iff : {c d : Concept α β r} → c.intent ⊂ d.intent ↔ d < c
+      intent-ssubset-intent_iff = Iff.trans ssubset_iff_subset-not-subset (
+          Iff.trans (Iff.and intent-subset-intent_iff (Iff.not intent-subset-intent_iff))
+            (Iff.symm lt_iff_le-not-ge))
+
+      pub StrictMono-extent : StrictMono λ (a : Concept α β r). a.extent
+      StrictMono-extent = StrictMono.fold λ a b. extent-ssubset-extent_iff.1
+
+      pub StrictAnti-intent : StrictAnti λ (a : Concept α β r). a.intent
+      StrictAnti-intent = StrictAnti.fold λ a b. intent-ssubset-intent_iff.1
+
+    pub IsLowerSet-extent-le : ⦃oα : Preorder α⦄ (c : Concept α α ◌≤ᵖ◌) → IsLowerSet c.extent
+    IsLowerSet-extent-le c = IsLowerSet.fold λ a b. mem-extent_of_rel-extent {c' = c}
+
+    pub IsUpperSet-intent-le : ⦃oα : Preorder α⦄ (c : Concept α α ◌≤ᵖ◌) → IsUpperSet c.intent
+    IsUpperSet-intent-le c = IsUpperSet.fold λ a b. mem-intent_of_intent-rel {c' = c}
+
+    pub IsLowerSet-extent-lt : ⦃oα : PartialOrder α⦄ (c : Concept α α ◌<ᵖ◌) → IsLowerSet c.extent
+    IsLowerSet-extent-lt c = IsLowerSet.fold λ a b h ha.
+        or_elim (eq-or-lt_of_le h) (λ e. subst (λ z. z ∈ c.extent) (sym e) ha)
+          λ l. mem-extent_of_rel-extent {c' = c} l ha
+
+    pub IsUpperSet-intent-lt : ⦃oα : PartialOrder α⦄ (c : Concept α α ◌<ᵖ◌) → IsUpperSet c.intent
+    IsUpperSet-intent-lt c = IsUpperSet.fold λ a b h ha.
+        or_elim (eq-or-lt_of_le h) (λ e. subst (λ z. z ∈ c.intent) e ha)
+          λ l. mem-intent_of_intent-rel {c' = c} l ha
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} where
+    instance abbrev pub has_max : Max (Concept α β r)
+    has_max = record {
+      max = λ c d.
+          of_is_intent r (c.intent ∩ d.intent)
+            (Order.IsIntent.inter (IsIntent-intent c) (IsIntent-intent d));
+    }
+
+    pub extent-max : (c d : Concept α β r) → (c ⊔ d).extent ≡ lower_polar r (c.intent ∩ d.intent)
+    unfolding of_is_intent
+    extent-max c d = refl
+
+    pub intent-max : (c d : Concept α β r) → (c ⊔ d).intent ≡ c.intent ∩ d.intent
+    unfolding of_is_intent
+    intent-max c d = refl
+
+    pub extent-sup : (c d : Concept α β r) → (c ⊔ d).extent ≡ lower_polar r (c.intent ∩ d.intent)
+    extent-sup c d = extent-max c d
+
+    pub intent-sup : (c d : Concept α β r) → (c ⊔ d).intent ≡ c.intent ∩ d.intent
+    intent-sup c d = intent-max c d
+
+    instance abbrev pub has_min : Min (Concept α β r)
+    has_min = record {
+      min = λ c d.
+          of_is_extent r (c.extent ∩ d.extent)
+            (Order.IsExtent.inter (IsExtent-extent c) (IsExtent-extent d));
+    }
+
+    pub intent-min : (c d : Concept α β r) → (c ⊓ d).intent ≡ upper_polar r (c.extent ∩ d.extent)
+    unfolding of_is_extent
+    intent-min c d = refl
+
+    pub extent-min : (c d : Concept α β r) → (c ⊓ d).extent ≡ c.extent ∩ d.extent
+    unfolding of_is_extent
+    extent-min c d = refl
+
+    pub extent-inf : (c d : Concept α β r) → (c ⊓ d).extent ≡ c.extent ∩ d.extent
+    extent-inf c d = extent-min c d
+
+    pub intent-inf : (c d : Concept α β r) → (c ⊓ d).intent ≡ upper_polar r (c.extent ∩ d.extent)
+    intent-inf c d = intent-min c d
+
+    pub semilattice_inf-extent-subset_iff : (x y : Concept α β r) → y.extent ⊆ x.extent ↔ y ≤ x
+    unfolding ◌≤ᵖ◌
+    semilattice_inf-extent-subset_iff _ _ = Iff.rfl
+
+    pub semilattice_inf-extent-ssubset_iff : (x y : Concept α β r) → y.extent ⊂ x.extent ↔ y < x
+    unfolding ◌<ᵖ◌
+    semilattice_inf-extent-ssubset_iff _ _ = Iff.rfl
+
+    pub semilattice_inf-map-inf : (a b : Concept α β r) → (a ⊓ b).extent ≐ a.extent ⊓ b.extent
+    unfolding of_is_extent
+    semilattice_inf-map-inf _ _ = in_refl
+
+    instance abbrev pub semilattice_inf : SemilatticeInf (Concept α β r)
+    semilattice_inf =
+        record (Injective.semilattice_inf (λ (a : Concept α β r). a.extent) extent-Injective
+          semilattice_inf-extent-subset_iff semilattice_inf-extent-ssubset_iff
+          semilattice_inf-map-inf) { to_partial_order = partial_order }
+
+    pub semilattice_sup-intent-le_iff : (x y : Concept α β r)
+        → (OrderDual.to_dual· ∘ λ a. a.intent) x ≤ (OrderDual.to_dual· ∘ λ a. a.intent) y ↔ x ≤ y
+    semilattice_sup-intent-le_iff _ _ =
+        simp (OrderDual.to_dual-le-to_dual, intent-subset-intent_iff) Iff.rfl
+
+    pub semilattice_sup-intent-lt_iff : (x y : Concept α β r)
+        → (OrderDual.to_dual· ∘ λ a. a.intent) x < (OrderDual.to_dual· ∘ λ a. a.intent) y ↔ x < y
+    semilattice_sup-intent-lt_iff _ _ =
+        simp (OrderDual.to_dual-lt-to_dual, intent-ssubset-intent_iff) Iff.rfl
+
+    pub semilattice_sup-map-sup : (a b : Concept α β r)
+        → (OrderDual.to_dual· ∘ λ a. a.intent) (a ⊔ b)
+          ≐ (OrderDual.to_dual· ∘ λ a. a.intent) a ⊔ (OrderDual.to_dual· ∘ λ a. a.intent) b
+    unfolding of_is_intent DFunLike.coe Equiv.refl OrderDual.to_dual
+    semilattice_sup-map-sup _ _ = in_refl
+
+    instance abbrev pub semilattice_sup : SemilatticeSup (Concept α β r)
+    semilattice_sup =
+        record (Injective.semilattice_sup (OrderDual.to_dual· ∘ λ (a : Concept α β r). a.intent)
+          (Injective.comp (Equiv.injective OrderDual.to_dual) intent-Injective)
+          semilattice_sup-intent-le_iff semilattice_sup-intent-lt_iff semilattice_sup-map-sup) {
+            to_partial_order = partial_order;
+          }
+
+    instance abbrev pub lattice : Lattice (Concept α β r)
+    lattice = record {
+      to_semilattice_sup = semilattice_sup;
+      inf = SemilatticeInf-inf;
+      inf_le_left' = semilattice_inf.inf_le_left';
+      inf_le_right' = semilattice_inf.inf_le_right';
+      le_inf' = semilattice_inf.le_inf';
+    }
+
+    pub of_objects-le_iff : {s : Set α} {c : Concept α β r} → of_objects r s ≤ c ↔ s ⊆ c.extent
+    unfolding of_is_intent of_objects
+    of_objects-le_iff {s} {c} =
+        Iff.trans (Iff.symm extent-subset-extent_iff)
+          (le_trans (subset-lower_polar-upper_polar r s),
+            Order.IsExtent.lower_polar-upper_polar-subset (IsExtent-extent c))
+
+    pub le-of_objects_of_extent-subset :
+        {s : Set α} {c : Concept α β r} (h : c.extent ⊆ s) → c ≤ of_objects r s
+    unfolding of_is_intent of_objects Set lower_polar
+    le-of_objects_of_extent-subset {c} h = extent-subset-extent_iff.0 (
+        rw (upper_polar-extent c, lower_polar-intent c) at
+          (Monotone.unfold (Antitone.comp (lower_polar_anti r) (upper_polar_anti r)) _ _ h))
+
+    pub le-of_attributes_iff :
+        {t : Set β} {c : Concept α β r} → c ≤ of_attributes r t ↔ t ⊆ c.intent
+    unfolding of_attributes of_is_extent
+    le-of_attributes_iff {t} {c} =
+        Iff.trans (Iff.symm intent-subset-intent_iff)
+          (le_trans (subset-upper_polar-lower_polar r t),
+            Order.IsIntent.upper_polar-lower_polar-subset (IsIntent-intent c))
+
+    pub of_attributes-le_of_intent-subset :
+        {t : Set β} {c : Concept α β r} (h : c.intent ⊆ t) → of_attributes r t ≤ c
+    of_attributes-le_of_intent-subset {t} {c} h = intent-subset-intent_iff.0 (
+        rw (intent-of_attributes r t) (
+          rw (lower_polar-intent c, upper_polar-extent c) at
+            (Monotone.unfold (Antitone.comp (upper_polar_anti r) (lower_polar_anti r)) _ _ h)))
+
+    pub of_object-le-of_attribute_iff :
+        {a : α} {b : β} → of_object r a ≤ of_attribute r b ↔ El (r a b)
+    of_object-le-of_attribute_iff {a} = Iff.trans le-of_attributes_iff (
+        Iff.trans Set.singleton-subset_iff
+          (rw (intent-of_objects r ｛ a ｝ˢ) (mem-upper_polar-singleton r)))
+
+    pub bounded_order-le-top : (a : Concept α β r) → a ≤ of_is_extent r Set.univ Order.IsExtent.univ
+    unfolding of_is_extent ◌≤ᵖ◌
+    bounded_order-le-top x = Set.subset-univ x.extent
+
+    instance abbrev pub bounded_order : BoundedOrder (Concept α β r)
+    bounded_order = record {
+      to_order_top = record {
+        to_top = record { top = of_is_extent r Set.univ Order.IsExtent.univ };
+        le_top' = bounded_order-le-top;
+      };
+      to_order_bot = record {
+        to_bot = record { bot = of_is_intent r Set.univ Order.IsIntent.univ };
+        bot_le' = unfold of_is_intent in λ x. intent-subset-intent_iff.0 (Set.subset-univ x.intent);
+      };
+    }
+
+    pub intent-top : (⊤ {α = Concept α β r}).intent ≡ upper_polar r Set.univ
+    unfolding of_is_extent
+    intent-top = refl
+
+    pub intent-bot : (⊥ₒ {α = Concept α β r}).intent ≡ Set.univ
+    unfolding of_is_intent
+    intent-bot = refl
+
+    pub extent-bot : (⊥ₒ {α = Concept α β r}).extent ≡ lower_polar r Set.univ
+    unfolding of_is_intent
+    extent-bot = refl
+
+    pub extent-top : (⊤ {α = Concept α β r}).extent ≡ Set.univ
+    unfolding of_is_extent
+    extent-top = refl
+
+    instance abbrev pub inf_set : InfSet (Concept α β r)
+    inf_set = record {
+      s_inf = λ S.
+          of_is_extent r (⋂∈ S λ (i : Concept α β r). i.extent)
+            (Order.IsExtent.i_inter₂ (λ c _. c.extent) λ c _. IsExtent-extent c);
+    }
+
+    pub extent-s_inf :
+        (S : Set (Concept α β r)) → (s_inf S).extent ≡ ⋂∈ S λ (i : Concept α β r). i.extent
+    unfolding of_is_extent
+    extent-s_inf S = refl
+
+    pub intent-s_inf : (S : Set (Concept α β r))
+        → (s_inf S).intent ≡ upper_polar r (⋂∈ S λ (i : Concept α β r). i.extent)
+    unfolding of_is_extent
+    intent-s_inf S = refl
+
+    instance abbrev pub sup_set : SupSet (Concept α β r)
+    sup_set = record {
+      s_sup = λ S.
+          of_is_intent r (⋂∈ S λ (i : Concept α β r). i.intent)
+            (Order.IsIntent.i_inter₂ (λ c _. c.intent) λ c _. IsIntent-intent c);
+    }
+
+    pub intent-s_sup :
+        (S : Set (Concept α β r)) → (s_sup S).intent ≡ ⋂∈ S λ (i : Concept α β r). i.intent
+    unfolding of_is_intent
+    intent-s_sup S = refl
+
+    pub extent-s_sup : (S : Set (Concept α β r))
+        → (s_sup S).extent ≡ lower_polar r (⋂∈ S λ (i : Concept α β r). i.intent)
+    unfolding of_is_intent
+    extent-s_sup S = refl
+
+    pub complete_lattice-IsLub-s_sup : (s : Set (Concept α β r)) → IsLub s (s_sup s)
+    unfolding of_is_intent IsLeastᵖ IsLubᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌
+    complete_lattice-IsLub-s_sup s =
+        in_and (in_all₂ λ x hc. intent-subset-intent_iff.0 (Set.bi_inter-subset_of_mem hc)) (
+          in_all₂ λ _ hc. intent-subset-intent_iff.0 (
+            Set.subset-i_inter₂ λ (a : Concept α β r) ha. intent-subset-intent_iff.1 (hc ⬝ a ⬝ ha)))
+
+    pub complete_lattice-IsGlb-s_inf : (s : Set (Concept α β r)) → IsGlb s (s_inf s)
+    unfolding of_is_extent IsGlbᵖ IsGreatestᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+    complete_lattice-IsGlb-s_inf s =
+        in_and (in_all λ x. in_all (Set.bi_inter-subset_of_mem {s = s})) (
+          in_all λ x. enc ⦃d = →_encodes⦄ (
+            Set.subset-i_inter₂ {ι = Concept α β r} {κ = ◌∈ s} {s = x.extent}
+              {t = λ a _. a.extent}))
+
+    -- One half of the **fundamental theorem of concept lattices**: every concept lattice is a
+    -- complete lattice.
     --
-    -- This map is defined so that
-    -- `factor_embedding f A ≡ s_sup (f '' left A)`. Although the construction
-    -- `factor_embedding f A ≡ s_inf (f '' right A)` would also work, these do
-    -- **not** in general give equal embeddings.
-    unfoldable pub factor_embedding : DedekindCut β ↪o α
-    factor_embedding =
-        OrderEmbedding.of_map_le_iff (λ A. s_sup (⟦ f ⟧ '' left A)) factor_embedding-s_sup-le_iff
+    -- See `DedekindCut.principal_iso` for the second half.
+    instance abbrev pub complete_lattice : CompleteLattice (Concept α β r)
+    complete_lattice = record {
+      to_lattice = lattice;
+      to_sup_set = sup_set;
+      is_lub_s_sup' = complete_lattice-IsLub-s_sup;
+      to_inf_set = inf_set;
+      is_glb_s_inf' = complete_lattice-IsGlb-s_inf;
+      to_bounded_order = bounded_order;
+    }
 
-    pub factor_embedding_apply :
-        (A : DedekindCut β) → ⟦ factor_embedding ⟧ A ≡ s_sup (⟦ f ⟧ '' left A)
-    unfolding DFunLike.coe factor_embedding OrderEmbedding.of_map_le_iff RelEmbedding.of_map_rel_iff
-    factor_embedding_apply A = refl
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {r : α → β → Ω} (f : ι → Concept α β r) where
+    pub extent-i_sup : (⨆ f).extent ≡ lower_polar r (⋂ λ (i : ι). (f i).intent)
+    unfolding Set.i_inter i_sup
+    extent-i_sup = extent-s_sup (Set.range f) ∙ ap (lower_polar r) i_inf-range
 
-    pub factor_embedding-principal : (x : β) → ⟦ factor_embedding ⟧ (principal x) ≡ ⟦ f ⟧ x
-    factor_embedding-principal x = rw (factor_embedding_apply (principal x)) (
-        le_antisymm
-          (s_sup-le_iff.1 λ b hb. obtain ((Set.mem-image _ _ b).0 hb) λ y (hy, e).
-            rw (← e)
-              ((OrderEmbedding.le_iff_le f).1 (Set.mem-Iic.0 unfold Concept.copy principal in hy)))
-          (le-s_sup_iff.1 λ y hy. mem-upper_bounds.0 hy (⟦ f ⟧ x) (
-            (Set.mem-image _ _ _).1
-              (∣ (x, (unfold Concept.copy principal in Set.self_mem-Iic, refl)) ∣₁))))
+    pub intent-i_sup : (⨆ f).intent ≡ ⋂ λ (i : ι). (f i).intent
+    unfolding Set.i_inter i_sup
+    intent-i_sup = intent-s_sup (Set.range f) ∙ i_inf-range
 
-    -- The Dedekind-MacNeille completion of a partial order is the smallest complete lattice
-    -- containing it, in the sense that any embedding into any complete lattice factors through it.
-    pub principal_embedding_trans_factor_embedding :
-        RelEmbedding.trans principal_embedding factor_embedding ≡ f
-    unfolding DFunLike.coe principal_embedding Embedding.trans RelEmbedding.trans
-    principal_embedding_trans_factor_embedding = RelEmbedding.ext factor_embedding-principal
+    pub extent-i_inf : (⨅ f).extent ≡ ⋂ λ (i : ι). (f i).extent
+    unfolding Set.i_inter i_inf
+    extent-i_inf = extent-s_inf (Set.range f) ∙ i_inf-range
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ where
-    pub principal_iso-right_inv : (x : DedekindCut α)
-        → principal_embedding.to_fun
-            (⟦ factor_embedding (RelIso.to_rel_embedding (OrderIso.refl α)) ⟧ x)
-          ≐ x
-    unfolding DFunLike.coe factor_embedding Equiv.refl OrderEmbedding.of_map_le_iff OrderIso.refl
-        RelEmbedding.of_map_rel_iff RelIso.refl
-    principal_iso-right_inv x =
-        in_eq (rw (principal_embedding_apply, Set.image-id', principal-s_sup_left))
+    pub intent-i_inf : (⨅ f).intent ≡ upper_polar r (⋂ λ (i : ι). (f i).extent)
+    unfolding Set.i_inter i_inf
+    intent-i_inf = intent-s_inf (Set.range f) ∙ ap (upper_polar r) i_inf-range
 
-    pub principal_iso-left_inv :
-        LeftInverse
-          ⟦ factor_embedding (RelIso.to_rel_embedding (OrderIso.refl α)) ⟧
-          principal_embedding.to_fun
-    unfolding DFunLike.coe principal_embedding Equiv.refl OrderIso.refl RelIso.refl
-    principal_iso-left_inv =
-        in_all λ x. in_eq (factor_embedding-principal (RelIso.to_rel_embedding (OrderIso.refl α)) x)
+  instance abbrev pub inhabited {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω}
+      → Inhabited (Concept α β r)
+  inhabited = record { default = ⊥ₒ }
 
-    -- `principal` as an `OrderIso`.
-    --
-    -- This provides the second half of the **fundamental theorem of concept lattices**: every
-    -- complete lattice is isomorphic to a concept lattice (its own Dedekind completion).
-    --
-    -- See `Concept.complete_lattice` for the first half.
-    unfoldable pub principal_iso : α ≃o DedekindCut α
-    principal_iso = record {
+  -- Swap the sets of a concept to make it a concept of the dual context.
+  unfoldable pub swap {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} {r : α → β → Ω} (c : Concept α β r) → Concept β α (Function.swap r)
+  swap c = record {
+    extent = c.intent;
+    intent = c.extent;
+    upper_polar_extent' = unfold lower_polar upper_polar in c.lower_polar_intent';
+    lower_polar_intent' = unfold lower_polar upper_polar in c.upper_polar_extent';
+  }
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω}
+      (c : Concept α β r) where
+    pub extent-swap : (swap c).extent ≡ c.intent
+    unfolding swap
+    extent-swap = refl
+
+    pub intent-swap : (swap c).intent ≡ c.extent
+    unfolding swap
+    intent-swap = refl
+
+    pub swap-swap : swap (swap c) ≡ c
+    unfolding swap
+    swap-swap = refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → β → Ω} where
+    pub swap-le-swap_iff : {c d : Concept α β r} → swap c ≤ swap d ↔ d ≤ c
+    unfolding swap
+    swap-le-swap_iff = Iff.trans (Iff.symm extent-subset-extent_iff) intent-subset-intent_iff
+
+    pub swap-lt-swap_iff : {c d : Concept α β r} → swap c < swap d ↔ d < c
+    unfolding swap
+    swap-lt-swap_iff = Iff.trans (Iff.symm extent-ssubset-extent_iff) intent-ssubset-intent_iff
+
+    -- The dual of a concept lattice is isomorphic to the concept lattice of the dual context.
+    unfoldable pub swap_equiv : (Concept α β r) ᵒᵈ ≃o Concept β α (Function.swap r)
+    unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual
+    swap_equiv = record {
       to_equiv =
-          Equiv.mk principal_embedding.to_fun
-            ⟦ factor_embedding (RelIso.to_rel_embedding (OrderIso.refl α)) ⟧ principal_iso-left_inv
-            (in_all principal_iso-right_inv);
-      map_rel_iff'' = unfold DFunLike.coe in principal_embedding.map_rel_iff'';
+          Equiv.mk (swap {r = r} ∘ OrderDual.of_dual·)
+            (OrderDual.to_dual· {α = Concept α β r} ∘ swap) (enc (swap-swap {r = r}))
+            (enc (swap-swap {r = Function.swap r}));
+      map_rel_iff'' =
+          unfold DFunLike.coe Equiv.refl OrderDual.of_dual ◌≤ᵖ◌ in λ a b. swap-le-swap_iff;
     }
 
-    pub principal_iso_apply : (a : α) → ⟦ principal_iso ⟧ a ≡ principal a
-    unfolding DFunLike.coe principal_embedding principal_iso
-    principal_iso_apply a = refl
+    pub swap_equiv_apply :
+        (a : (Concept α β r) ᵒᵈ) → ⟦ swap_equiv ⟧ a ≡ (swap ∘ OrderDual.of_dual·) a
+    unfolding swap_equiv DFunLike.coe
+    swap_equiv_apply a = refl
 
-  pub principal_iso_symm_apply {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ (A : DedekindCut α)
-      → ⟦ OrderIso.symm (principal_iso {α = α}) ⟧ A ≡ s_sup (left A)
-  unfolding DFunLike.coe principal_iso Embedding.refl Equiv.refl OrderIso.refl OrderIso.symm
-      RelIso.refl RelIso.symm
-  principal_iso_symm_apply A =
-      factor_embedding_apply _ A
-      ∙ ap s_sup (Set.image_congr (λ a _. Embedding.refl_apply _ a) ∙ Set.image-id' _)
+    pub swap_equiv_symm_apply : (a : Concept β α (Function.swap r))
+        → ⟦ RelIso.symm swap_equiv ⟧ a ≡ (OrderDual.to_dual· ∘ swap) a
+    unfolding swap_equiv DFunLike.coe RelIso.symm
+    swap_equiv_symm_apply a = refl
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
-    instance pub total_le : Std.Total λ (x₁ x₂ : DedekindCut α). x₁ ≤ᵖ x₂
-    unfolding SetLike.coe ◌≤ᵖ◌
-    total_le = Std.Total.mk λ x y. enc (
-        le_total (LowerSet.mk _ (Concept.IsLowerSet-extent-le x))
-          (LowerSet.mk _ (Concept.IsLowerSet-extent-le y)))
-
-    instance abbrev pub linear_order : LinearOrder (DedekindCut α)
-    linear_order = record {
-      to_partial_order = partial_order;
-      to_min = Concept.has_min;
-      to_max = Concept.has_max;
-      to_ord = record {
-        compare = λ a b.
-            compare_of_less_and_eq a b ⦃dα = decidable_eq_of_decidable_le⦄
-              ⦃dxy = decidable_lt_of_decidable_le a b⦄;
-      };
-      le_total' = unfold law in recode (total_of (◌≤ᵖ◌ {α = DedekindCut α}));
-      to_decidable_le = decidable_le;
-      to_decidable_eq = decidable_eq_of_decidable_le;
-      to_decidable_lt = decidable_lt_of_decidable_le;
-      min_def' = unfold min_default in λ x y. in_eq (congr_fun₂ inf-eq-min_default x y);
-      max_def' = unfold max_default in λ x y. in_eq (congr_fun₂ sup-eq-max_default x y);
-      compare_eq_compare_of_less_and_eq' = unfold law in λ _ _. in_refl;
-    }
-
-    -- Use `DedekindCut.lt_iff_exists'` for a version with `<` and `≤` swapped
-    pub lt_iff_exists :
-        {a b : DedekindCut α} → a < b ↔ ∃ λ (c : α). a < principal c × principal c ≤ b
-    lt_iff_exists =
-        (λ h.
-            ∥∥₁_map (Set.ssubset_iff_exists.0 (Concept.extent-ssubset-extent_iff.1 h)).1
-              λ (x, (hx, hn)).
-                (x, (not-le.0 λ q. hn (principal-le_iff.0 q), principal-le_iff.1 hx)),
-          λ p. obtain p λ c hc. lt_of_lt_of_le hc.0 hc.1)
-
-    -- Variant of `lt_iff_exists` with `<` and `≤` swapped
-    pub lt_iff_exists' :
-        {a b : DedekindCut α} → a < b ↔ ∃ λ (c : α). a ≤ principal c × principal c < b
-    lt_iff_exists' =
-        (λ h.
-            simp (le-principal_iff, ← not-le {a = _}, ∥∥₁_congr)
-              (Set.ssubset_iff_exists.0 (Concept.intent-ssubset-intent_iff.1 h)).1,
-          λ x. obtain x λ _ (hca, hcb). lt_of_le_of_lt hca hcb)
-
-    instance abbrev pub complete_linear_order : CompleteLinearOrder (DedekindCut α)
-    complete_linear_order = record {
-      to_complete_lattice = record C {
-        to_lattice = record {
-          to_semilattice_sup = record {
-            to_partial_order = L.to_partial_order;
-            sup = SemilatticeSup-sup;
-            le_sup_left' = unfold law in C.le_sup_left';
-            le_sup_right' = unfold law in C.le_sup_right';
-            sup_le' = unfold law in C.sup_le';
-          };
-          inf = Lattice-inf;
-          inf_le_left' = unfold law in C.inf_le_left';
-          inf_le_right' = unfold law in C.inf_le_right';
-          le_inf' = unfold law in C.le_inf';
-        };
-        is_lub_s_sup' = unfold law in C.is_lub_s_sup';
-        is_glb_s_inf' = unfold law in C.is_glb_s_inf';
-      };
-      to_himp = B.to_himp;
-      le_himp_iff' = unfold law in B.le_himp_iff';
-      to_compl = B.to_compl;
-      himp_bot' = unfold law in B.himp_bot';
-      to_sdiff = B.to_sdiff;
-      sdiff_le_iff' = unfold law in B.sdiff_le_iff';
-      to_hnot = B.to_hnot;
-      top_sdiff' = unfold law in B.top_sdiff';
-      to_ord = L.to_ord;
-      le_total' = unfold law in L.le_total';
-      to_decidable_le = L.to_decidable_le;
-      to_decidable_eq = L.to_decidable_eq;
-      to_decidable_lt = L.to_decidable_lt;
-      compare_eq_compare_of_less_and_eq' = unfold law in L.compare_eq_compare_of_less_and_eq';
-    }
-      where
-        C : CompleteLattice (DedekindCut α)
-        C = Concept.complete_lattice
-
-        B : BiheytingAlgebra (DedekindCut α)
-        B = LinearOrder.to_biheyting_algebra (DedekindCut α)
-
-        L : LinearOrder (DedekindCut α)
-        L = linear_order
-
-    instance pub densely_ordered : ⦃doα : DenselyOrdered α⦄ → DenselyOrdered (DedekindCut α)
-    densely_ordered = DenselyOrdered.mk λ a b h. obtain (lt_iff_exists.0 h) λ c p.
-        obtain (lt_iff_exists'.0 p.0) λ d q.
-          obtain (DenselyOrdered.dense d c (principal-lt-principal.0 q.1)) λ u' s.
-            in_ex (principal u') (
-              in_and (enc (lt_of_le_of_lt q.0 (principal-lt-principal.1 s.0)))
-                (enc (lt_of_le_of_lt' p.1 (principal-lt-principal.1 s.1))))
-
-    pub principal-lt_iff :
-        {a : α} {c : DedekindCut α} → principal a < c ↔ ∃ λ (b : α). b ∈ left c × a < b
-    unfolding Concept.copy principal Set Set.Iic Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    principal-lt_iff {a} {c} = Iff.trans (Iff.symm not-le) (Iff.trans (Iff.not Z) not-not)
-      where
-        Z : c ≤ principal a ↔ ¬ ∃ λ (b : α). b ∈ left c × a < b
-        Z = simp (not_exists, ← not-le, not-and, not-not) (iff_by refl)
-
-    pub principal-lt_iffᵖ :
-        {a : α} {c : DedekindCut α} → principal a <ᵖ c ≡ ∃ᵖ λ (b : α). b ∈ᵖ left c ∧ᵖ a <ᵖ b
-    principal-lt_iffᵖ {a} {c} = eqv (principal-lt_iff {a = a} {c = c})
-
-    pub lt-principal_iff :
-        {a : α} {c : DedekindCut α} → c < principal a ↔ ∃ λ (b : α). b ∈ right c × b < a
-    unfolding Concept.copy principal Set Set.Ici Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    lt-principal_iff {a} {c} = Iff.trans (Iff.symm not-le) (
-        Iff.trans
-          (Iff.not
-            (Iff.trans (Iff.symm (Concept.intent-subset-intent_iff {c = c} {d = principal a})) Z))
-          not-not)
-      where
-        Z : c.intent ⊆ (principal a).intent ↔ ¬ ∃ λ (b : α). b ∈ right c × b < a
-        Z = simp (not_exists, ← not-le, not-and, not-not) (iff_by refl)
-
-    pub lt-principal_iffᵖ :
-        {a : α} {c : DedekindCut α} → c <ᵖ principal a ≡ ∃ᵖ λ (b : α). b ∈ᵖ right c ∧ᵖ b <ᵖ a
-    lt-principal_iffᵖ {a} {c} = eqv (lt-principal_iff {a = a} {c = c})
-
-pub from DedekindCut use
-    partial_order as DedekindCut-partial_order, decidable_le as DedekindCut-decidable_le,
-    total_le as DedekindCut-total_le, linear_order as DedekindCut-linear_order,
-    complete_linear_order as DedekindCut-complete_linear_order,
-    densely_ordered as DedekindCut-densely_ordered
+pub from Concept use
+    coded as Concept-coded, partial_order as Concept-partial_order, has_max as Concept-has_max,
+    has_min as Concept-has_min, semilattice_inf as Concept-semilattice_inf,
+    semilattice_sup as Concept-semilattice_sup, lattice as Concept-lattice,
+    bounded_order as Concept-bounded_order, inf_set as Concept-inf_set, sup_set as Concept-sup_set,
+    complete_lattice as Concept-complete_lattice, inhabited as Concept-inhabited
 
 -- ── rulesets
-pub ruleset simps = (DedekindCut.of_object-eq-principal, DedekindCut.of_attribute-eq-principal,
-    DedekindCut.principal-le-principal, DedekindCut.principal_inj,
-    DedekindCut.principal-lt-principal, DedekindCut.coe-principal_embedding,
-    DedekindCut.lower_bounds_right, DedekindCut.principal_embedding_apply,
-    DedekindCut.right_principal, DedekindCut.upper_bounds_left, DedekindCut.principal-s_sup_left,
-    DedekindCut.factor_embedding-principal, DedekindCut.principal_iso_apply,
-    DedekindCut.left_principal, DedekindCut.principal-s_inf_right)
-
-pub ruleset gcongr =
-    (DedekindCut.principal-le-principal-gcongr, DedekindCut.principal-lt-principal-gcongr)
-
-pub ruleset grw_rules = (DedekindCut.principal-le-principal-gcongr)
+pub ruleset simps = (upper_polar-lower_polar-upper_polar, lower_polar-upper_polar-lower_polar,
+    upper_polar-union, lower_polar-union, Order.IsExtent.lower_polar, Concept.lower_polar-intent,
+    Concept.IsExtent-extent, Order.IsIntent.upper_polar, Concept.upper_polar-extent,
+    Concept.IsIntent-intent, Concept.extent-max, Concept.extent-ssubset-extent_iff,
+    Concept.IsLowerSet-extent-le, Order.IsExtent.univ, Order.IsIntent.univ,
+    Concept.extent-subset-extent_iff, Concept.intent-subset-intent_iff, Concept.intent-max,
+    mem-upper_polar-singleton, Concept.swap-swap, Concept.compl-intent, Concept.extent-s_inf,
+    Concept.extent-i_inf, Concept.IsUpperSet-intent-lt, Concept.le-of_attributes_iff,
+    Concept.swap-le-swap_iff, Concept.intent-ssubset-intent_iff, Concept.IsUpperSet-intent-le,
+    upper_polar-empty, lower_polar-empty, Concept.of_objects-le_iff, Concept.IsLowerSet-extent-lt,
+    Concept.intent-s_sup, Concept.intent-i_sup, Concept.swap-lt-swap_iff, extent_closure-IsClosed,
+    Concept.intent-min, Concept.intent-top, upper_polar-i_union, lower_polar-i_union,
+    Concept.of_objects-extent, extent_closure_apply, Concept.intent-of_attributes,
+    Concept.extent-s_sup, Concept.extent-i_sup, Concept.intent-bot, Concept.intent-s_inf,
+    Concept.extent-of_is_intent, Concept.swap_equiv_apply, Concept.compl-extent, upper_polar-le,
+    Concept.intent-of_objects, Concept.extent-bot, Concept.intent-of_is_extent, Concept.extent-swap,
+    Concept.swap_equiv_symm_apply, Concept.extent-min, mem-lower_polar-singleton,
+    intent_closure_apply, Concept.extent-top, intent_closure-IsClosed, Concept.extent-of_attributes,
+    Concept.intent-i_inf, Concept.of_attributes-intent, Concept.intent-swap, lower_polar-le,
+    Concept.extent-of_objects)

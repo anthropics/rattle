@@ -1,18 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.15: the right-hand side of a clause that matches is read twice. The form is lifted at the first
--- reading, at the clause compiler's leaf, and the check of the written clause finds the constant again.
+-- docs/elaborator/s4 §4.15: the form stands in the functions of a `mutual` block as in a function alone: in a clause, a signature, a `where` function and a clause that covers several cases.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  refl : Id A a a
 
 infixl 6 ◌+◌
 ◌+◌ : ℕ → ℕ → ℕ
@@ -22,64 +17,39 @@ suc m + n = suc (m + n)
 data D : ℕ → Type 0 where
   mk : (n : ℕ) → D n
 
-m : ℕ → ℕ
-m zero = zero
-m (suc n) = unfold ◌+◌ in (zero + n)
+mutual
+  p : (n : ℕ) → Id ℕ (zero + n) n
+  p zero = unfold ◌+◌ in refl
+  p (suc n) = let r = q n in unfold ◌+◌ in refl
+  q : (n : ℕ) → Id ℕ (zero + n) n
+  q zero = h
+    where
+      h : Id ℕ (zero + zero) zero
+      h = unfold ◌+◌ in refl
+  q (suc n) = let r = p n in unfold ◌+◌ in refl
 
-m-is : (n : ℕ) → m (suc n) ≡ n
-unfolding m ◌+◌
-m-is n = refl
+data C : Type 0 where
+  c0 c1 c2 c3 c4 c5 c6 c7 : C
 
-v : {k : ℕ} → D k → ℕ → ℕ
-v (mk k) zero = unfold ◌+◌ in (zero + k)
-v (mk k) (suc n) = unfold ◌+◌ in (k + n)
+-- (the last clause of `a` is read in more copies than the block's layer first has room for)
+mutual
+  a : C → C → C → ℕ → ℕ
+  a c0 c0 c0 zero = zero
+  a c0 c0 c0 (suc n) = b n
+  a x y z n = unfold ◌+◌ in zero + suc zero
+  b : ℕ → ℕ
+  b zero = zero
+  b (suc n) = a c0 c0 c0 n
 
-lamc : ℕ → ℕ → ℕ
-lamc zero = λ y. y
-lamc (suc n) = λ y. unfold ◌+◌ in (n + y)
+abbrev mutual
+  f : (n : ℕ) → (unfold ◌+◌ in D (zero + n)) → ℕ
+  f zero e = unfold ◌+◌ in zero + zero
+  f (suc n) e = g n n
+  g : ℕ → ℕ → ℕ
+  g zero zero = zero
+  g (suc n) zero = g n zero
+  g _ m = unfold ◌+◌ in zero + m
 
-w : ℕ → ℕ
-w zero = zero
-w (suc n) = unfold ◌+◌ in (zero + h n)
-  where
-    h : ℕ → ℕ
-    h x = x
-
-pc : (n : ℕ) → n ≡ n
-pc zero = refl
-pc (suc n) = λ i. unfold ◌+◌ in (zero + suc n)
-
--- another clause's pattern opens the argument
-opened : ℕ × ℕ → ℕ → ℕ
-opened (a, b) zero = a
-opened p (suc n) = unfold ◌+◌ in (zero + p.0)
-
--- an equation makes two arguments the parts of a third
-data Eq (p : ℕ × ℕ) : ℕ × ℕ → Type 0 where
-  same : Eq p p
-
-parts : (p : ℕ × ℕ) (x y : ℕ) → Eq p (x, y) → D (zero + x)
-parts p x y same = unfold ◌+◌ in mk x
-
--- an index opens the argument
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
-  fs : {n : ℕ} → Fin n → Fin (suc n)
-
-by_an_index : (p : ℕ × ℕ) → Fin p.0 → D (zero + p.0)
-by_an_index p fz = unfold ◌+◌ in mk p.0
-by_an_index p (fs i) = unfold ◌+◌ in mk p.0
-
--- the last clause is read in two cases before the second clause is read
-data Three : Type 0 where
-  a b c : Three
-
-after_copies : Three → Three → ℕ
-after_copies a a = zero
-after_copies b y = unfold ◌+◌ in (zero + zero)
-after_copies x y = unfold ◌+◌ in (zero + zero)
-
--- a case of an `elim` with no scrutinee binds what the form names
-in_a_case : ℕ → ℕ → ℕ
-in_a_case zero = elim [ zero ↦ zero | suc k ↦ unfold ◌+◌ in (k + zero) ]
-in_a_case (suc n) = elim [ zero ↦ n | suc k ↦ let c : ℕ = n in unfold ◌+◌ in (k + zero) ]
+computes : Id ℕ (f (suc (suc zero)) (unfold ◌+◌ in mk (suc (suc zero)))) (suc zero)
+unfolding ◌+◌
+computes = refl

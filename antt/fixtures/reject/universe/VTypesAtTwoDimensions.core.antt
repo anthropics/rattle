@@ -1,10 +1,26 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- V r A B e ≡ V r' A' B' e' needs r = r' first (docs/kernel/universe.md "V types"). V i A B e is
--- A at i = 0 whatever j is, and V j A B e is B at j = 1 whatever i is: at i = 0, j = 1 the
--- identification would give A ≡ B for arbitrary equivalent types.
--- Twin: accept/universe/VTypesAtTwoDimensionsTwin.core.antt.
+-- At i = 0 a V type is its A part (docs/kernel/universe.md "V types"), so two V types need equal A parts
+-- there, whatever their equivalences. By η every element of {} → {} and of One → {} is λ _. record {}, so
+-- fromUnit and fromOne have the same text, and B is the same. At i = 0 the types are {} → {} and One → {}.
 
-bad : (A B : Type 0) (e : Equiv {0} A B) (i j : 𝕀) → V i A B e → V j A B e
-bad = λ A B e (i j : 𝕀) t. t
+data One : Type 0 where
+  one : One
+
+fromUnit : Equiv {0} ({} → {}) {}
+fromUnit = record
+  { 0 = λ _. record {}
+  ; 1 = λ y. record
+      { 0 = record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} }
+      ; 1 = λ f. ⟨_⟩ record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} } } }
+
+fromOne : Equiv {0} (One → {}) {}
+fromOne = record
+  { 0 = λ _. record {}
+  ; 1 = λ y. record
+      { 0 = record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} }
+      ; 1 = λ f. ⟨_⟩ record { 0 = λ _. record {}; 1 = ⟨_⟩ record {} } } }
+
+bad : (i : 𝕀) → V i ({} → {}) {} fromUnit → V i (One → {}) {} fromOne
+bad = λ (i : 𝕀) t. t

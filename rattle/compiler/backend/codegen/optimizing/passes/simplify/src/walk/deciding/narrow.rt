@@ -1,48 +1,74 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An operation on one word as a line, and a word held below a number.
+//! Tests of two floats that are known to be numbers, which stand in one of three orders.
 
-ghost { from Rattle.mid.types use Operand };
-ghost { from Rattle.simplify.specs.Walk.Conditions use at_most };
-ghost {
-  from Rattle.simplify.specs.Walk.Told use Aimed, Holding, Live, Valued, WalkOk, out_of, word_of
-};
-ghost { from Rattle.simplify.types use walk-state-Dest as Dest };
-ghost { from Rattle.walk_rules.specs.Lemmas.Arms.Kit use Un as Un_ };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
+ghost { from Rattle.mid.types use FloatCond, Test-Type as Test };
+ghost { from Rattle.simplify.specs.Walk.Known use Says };
+ghost { from Rattle.simplify.specs.Walk.Table use KeysFit, Rows, Spans, Tabled };
+ghost { from Rattle.walk_theory.specs.Facts use Fact };
+ghost { from Rattle.walk_theory.specs.Leaves use Decides };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::values::known;
-use crate::walk::deciding::picked;
-use crate::walk::state::{Dest, Walk};
-use crate::walk::tables::value_table::Expr;
-use machine::{Size, Width};
-use mid::{Cond, Operand, Reg, Test, UnOp};
-use mid_func::operand::{imm, reg};
+use crate::values::known::Truth;
+use crate::walk::deciding::conditions::recorded;
+use crate::walk::tables::value_table::Table;
+use ids::Label;
+use machine::Float;
+use mid::{FloatCond, Reg, Test};
+use mid_flow::dom::Dom;
 
-/// The operation as one line.
-pub fn un(w: &mut Walk, dest: Dest, op: UnOp, s: Size, src: Reg) -> Operand
-    requires { WalkOk w.old × Aimed (out_of w.old) dest × Live (out_of w.old) (Operand.Reg src) }
+fn is_number(t: &Table, dom: &Dom, at: Label, f: Float, x: Reg) -> bool
+    requires { Tabled t.now × Spans dom.now t.now × (at.id < BLOCKS) × KeysFit t.now }
     ensures {
-        Valued w.old w.new dest
-          (Holding (Operand.Reg src))
-          (word_of (Un_ s op (Operand.Reg src)))
-          result
+        T result
+        → (fs : List Fact) → Rows dom.now t.now at fs
+        → Decides fs (Test.Float FloatCond.Eq f x x) true
     }
 {
-    let k = known::un(op, s, w.t.values.known_of(reg(src)));
-    w.value(dest, Expr::Un { op, s, src }, k)
+    let (cond, lhs, rhs) = (FloatCond::Eq, x, x);
+    match recorded(t, dom, at, Test::Float { cond, f, lhs, rhs }) {
+        Truth::Holds => true,
+        Truth::Fails | Truth::Unknown => false,
+    }
 }
 
-/// The operand where its low 32 bits are below `n`, and else `n`.
-pub fn at_most(w: &mut Walk, a: Operand, n: u64) -> Operand
-    requires { WalkOk w.old × Live (out_of w.old) a × (n < 2 ^ 32) }
-    ensures { Valued w.old w.new Dest.Fresh (Holding a) (word_of (at_most a n)) result }
+fn is_not_below(t: &Table, dom: &Dom, at: Label, f: Float, lhs: Reg, rhs: Reg) -> bool
+    requires { Tabled t.now × Spans dom.now t.now × (at.id < BLOCKS) × KeysFit t.now }
+    ensures {
+        T result
+        → (fs : List Fact) → Rows dom.now t.now at fs
+        → Decides fs (Test.Float FloatCond.Lt f lhs rhs) false
+    }
 {
-    let below = Test::Int {
-        cond: Cond::Ult,
-        w: Width::W32,
-        lhs: a,
-        rhs: imm(n),
+    let cond = FloatCond::Lt;
+    match recorded(t, dom, at, Test::Float { cond, f, lhs, rhs }) {
+        Truth::Fails => true,
+        Truth::Holds | Truth::Unknown => false,
+    }
+}
+
+/// A number that is not above another is at most that one, and equal to it if it is not below.
+pub fn by_order(t: &Table, dom: &Dom, at: Label, test: Test) -> Truth
+    requires { Tabled t.now × Spans dom.now t.now × (at.id < BLOCKS) × KeysFit t.now }
+    ensures { (fs : List Fact) → Rows dom.now t.now at fs → Says result (Decides fs test) }
+{
+    let Test::Float { cond, f, lhs, rhs } = test else {
+        return Truth::Unknown;
     };
-    picked::choose(w, below, a, imm(n))
+    if !is_not_below(t, dom, at, f, rhs, lhs) {
+        return Truth::Unknown;
+    }
+    if !is_number(t, dom, at, f, lhs) {
+        return Truth::Unknown;
+    }
+    if !is_number(t, dom, at, f, rhs) {
+        return Truth::Unknown;
+    }
+    match cond {
+        FloatCond::Le => Truth::Holds,
+        FloatCond::Eq if is_not_below(t, dom, at, f, lhs, rhs) => Truth::Holds,
+        _ => Truth::Unknown,
+    }
 }

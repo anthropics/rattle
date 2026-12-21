@@ -1,175 +1,111 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One call of a function whose code is loaded.
+-- What the processor holds while the frame is made, stands and is gone.
 
-from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.ids.types use Label
-from Rattle.o3_bytes.specs.Behaves use Behaves, IsShown
-from Rattle.o3_bytes.specs.Lines use Line, place_in
-from Rattle.o3_emission.specs.Internal.Measure use steps
-from Rattle.o3_emission.specs.Rewritten use
-    EachCall, IsTold, MayBeBare, Rewritten, SetsBase, position
-from Rattle.o3_emission.specs.Stances use Level, allows, base_register, is_raised
-from Rattle.o3_interface.specs.Compiled use X86, host_of, scene_of
-from Rattle.o3_interface.specs.Frame use Frame, Scene, is_spill, limit_of, space
-from Rattle.o3_interface.specs.Held use Held, memory_of
-from Rattle.o3_interface.specs.Names use Names
-from Rattle.wide_low.specs.Meaning use meaning
-from Rattle.wide_run.specs.Places use Places
-from Rattle.wide_run.specs.Run use Bytes, Floats, Fun, Mem, Space
-from Rattle.wide_x64_low.specs.Low use Code, Graph, LowEnd, LowInst
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.o3_emission.specs.Internal.Setup use
+    Setup, at_rest, body_rsp, entry_core, entry_rsp, frame, layout, limit_register, opened_rsp,
+    resting, scene, thread_register, tight
+from Rattle.o3_interface.specs.Boundary use IsAtEntry, entry_words, return_address
+from Rattle.o3_interface.specs.Frame use IsSane, core as core_in, is_spill, limit_of
+from Rattle.o3_interface.specs.Held use memory_of
+from Rattle.wide_run.specs.Places use Where, gpr, stack, vec
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.wide_x64_low.specs.Low use Regs
+from Rattle.x64.specs.Abi use callee_saved
 from Rattle.x64.specs.State use Core, rsp
-from Rattle.x64_asm.types use Item
-from Rattle.x64_layout_theory.specs.Agrees use Layout
-from Rattle.x64_layout_theory.specs.Laid use At, Each, Item_at, Laid
+from Rattle.x64_layout_theory.specs.Agrees use Agrees
 from Rattle.x86_processor.specs.Instruction use Registers
 from Rattle.x86_processor.specs.Internal use core_of
 from RattleFunction.Processor use Cpu
-from RattleLemmas.Memory use readable, unmapped, update, writable
-from RattleLemmas.Processor use at
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, not, true
-from std.List use List
+from RattleLemmas.Memory use load_bytes
+from RattleLemmas.Processor use IsWellFormed
+from std.Bool use false, true
+from std.List use map
 from std.Logic use ◌⊎◌
-from std.Option use some
 from std.Path use ◌≡◌
 
--- ## Registers that the convention gives a role
-
--- `r10` has the pointer or descriptor through which a call goes.
-abbrev pub target_register : ℕ
-target_register = 10
-
--- `r14` finds the thread's locals.
-abbrev pub thread_register : ℕ
-thread_register = 14
-
--- `r15` has the stack's limit.
-abbrev pub limit_register : ℕ
-limit_register = 15
-
--- ## The call
-
-mod _ {places : ℕ → Places} {function : Graph} {items : List Item} {size : ℕ}
-    (laid : Laid places function items size) where
-  -- The block whose label is item `i` takes at most this many steps before its first instruction.
-  pub record IsLight (block weight i : ℕ) : Type 0 where
-    pub code : Code
-    pub is_block : get_elem? function.blocks block ≡ some code
-    pub label : Label
-    pub has_label : Item_at items i (Item.Here label)
-    pub rest : At places function items laid.layout laid.home (suc i) code.0 code.1
-    pub is_light : steps rest ≤ weight
-
-  abbrev pub IsWeight : ℕ → Type 0
-  IsWeight weight = (block i : ℕ) → laid.home block ≡ some i → IsLight block weight i
-
-pub record Setup : Type 1 where
-  pub linked : Linked
-  pub x86 : X86 linked
-  pub names : Names
-  pub floats : Floats
-  pub places : ℕ → Places
-  pub function : Graph
-  pub constants : List ℕ
-  pub items : List Item
-  pub size : ℕ
-  pub lines : List Line
-  pub laid : Laid places function items size
-  pub rewritten : Rewritten names places function items size lines
-  pub address : (line : ℕ) → ℕ
-  pub label : ℕ → ℕ
-  pub pool : ℕ
-  pub behaves :
-      Behaves x86.machine x86.setting.image address label (place_in linked pool) lines constants
-  pub weight : ℕ
-  pub is_weight : IsWeight laid weight
-  pub start : Cpu Registers
-
 mod _ (it : Setup) where
-  abbrev pub low : Fun
-  low = meaning it.places it.function
+  -- The frame fits.
+  pub record Room : Type 0 where
+    pub entered : IsAtEntry (frame it)
+    pub sane : IsSane it.x86.setting it.start.bytes
+    pub is_deep : it.x86.setting.stack.start + 16 ≤ body_rsp it
+    pub is_above_limit : it.rewritten.is_checked ≡ true → limit_of it.x86.setting ≤ body_rsp it
+    pub has_top : body_rsp it + (layout it).top ≡ opened_rsp it
+    pub is_aligned : opened_rsp it % 16 ≡ 8
+    pub is_lowered : (layout it).lowered ≡ true → opened_rsp it + 8 ≤ entry_rsp it
 
-  abbrev pub scene : Scene
-  scene = scene_of (host_of it.x86) it.names it.floats (it.address 0) it.pool low
+  abbrev pub HasReturnAddress : Bytes → Type 0
+  HasReturnAddress bytes =
+      load_bytes bytes 8 (entry_rsp it) ≡ load_bytes it.start.bytes 8 (entry_rsp it)
 
-  abbrev pub layout : Layout
-  layout = it.laid.layout
+  abbrev pub HasSavedRsp : Bytes → Type 0
+  HasSavedRsp bytes = (layout it).lowered ≡ true → load_bytes bytes 8 (opened_rsp it) ≡ entry_rsp it
 
-  abbrev pub entry_core : Core
-  entry_core = core_of it.start
+  abbrev pub HasReserved : Core → Type 0
+  HasReserved core =
+      (core.gpr thread_register ≡ (entry_core it).gpr thread_register)
+      × (core.gpr limit_register ≡ (entry_core it).gpr limit_register)
 
-  -- The stack pointer at the entry, once it is lowered, and in the body.
-  abbrev pub entry_rsp : ℕ
-  entry_rsp = entry_core.gpr rsp
+  abbrev pub AreSaved : (registers : ℕ → ℕ) → Type 0
+  AreSaved registers = map registers callee_saved ≡ map (entry_core it).gpr callee_saved
 
-  abbrev pub opened_rsp : ℕ
-  opened_rsp = cond layout.lowered (entry_rsp / 64 * 64 - 8) entry_rsp
+  -- ## The prologue
 
-  abbrev pub body_rsp : ℕ
-  body_rsp = opened_rsp - layout.top
+  abbrev pub passed : Core → Where → ℕ
+  passed core (gpr number) = core.gpr number
+  passed core (vec number) = core.vec number % 2 ^ 64
+  passed core (stack index) = load_bytes core.mem 8 (entry_rsp it + 8 + 8 * index)
 
-  abbrev pub base : ℕ
-  base = body_rsp + 8 * layout.outgoing
+  pub record Opening (pointer : ℕ) (core : Core) : Type 0 where
+    pub fits : IsWellFormed core
+    pub has_rsp : core.gpr rsp ≡ pointer
+    pub saved : AreSaved core.gpr
+    pub has_words : map (passed core) (it.places it.function.id).params ≡ entry_words (frame it)
+    pub keeps_bytes : (address : ℕ)
+        → (address < it.x86.setting.stack.start) ⊎ (entry_rsp it ≤ address)
+        → core.mem address ≡ it.start.bytes address
+    pub has_saved_rsp : pointer ≤ opened_rsp it → HasSavedRsp core.mem
 
-  abbrev pub frame : Frame scene
-  frame = record { start = it.start; base = base }
+  -- ## The body
 
-  abbrev pub CodeAt : (i : ℕ) → List LowInst → LowEnd → Type 0
-  CodeAt = At it.places it.function it.items layout it.laid.home
+  pub record Tracks (registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (core : Core) : Type 0 where
+    pub room : Room
+    pub agrees :
+        Agrees (layout it) registers (memory_of (tight it) (resting it) bytes) (at_rest it core)
+    pub has_rsp : core.gpr rsp ≡ body_rsp it
+    pub reserved : HasReserved core
+    pub saved : AreSaved first
+    pub has_return_address : HasReturnAddress core.mem
+    pub has_saved_rsp : HasSavedRsp core.mem
 
-  abbrev pub measure : {lines : List LowInst} {end : LowEnd} (i : ℕ) → CodeAt i lines end → ℕ
-  measure i code = steps code + it.weight * (length it.items - i)
+  -- At a callee's first instruction. `core` is from before the call's own lines.
+  pub record Called (back : ℕ) (core : Core) (cpu : Cpu Registers) : Type 0 where
+    pub has_rsp : (core_of cpu).gpr rsp + 8 ≡ body_rsp it
+    pub returns_to : return_address (core_in (scene it) cpu) ≡ back
+    pub saved : map (core_of cpu).gpr callee_saved ≡ map core.gpr callee_saved
+    pub keeps_bytes : (address : ℕ) → body_rsp it ≤ address → cpu.bytes address ≡ core.mem address
 
-  abbrev pub AreMatched : List LowInst → Type 0
-  AreMatched = Each (EachCall λ callee. IsTold (it.names.callee callee) (it.places callee))
+  -- ## The epilogue
 
-  abbrev pub address_at : (item : ℕ) → ℕ
-  address_at item = it.address (position it.rewritten item)
+  pub record Unmade (registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (core : Core) : Type 0 where
+    pub room : Room
+    pub fits : IsWellFormed core
+    pub has_rsp : core.gpr rsp ≡ entry_rsp it
+    pub gprs :
+        (number : ℕ) → number < 32 → ¬ (number ≡ rsp) → core.gpr number ≡ registers.gpr number
+    pub xmms : (number : ℕ) → number < 32 → core.vec number ≡ registers.vec number
+    pub has_bytes :
+        (address : ℕ) → is_spill (frame it) address ≡ false → core.mem address ≡ bytes address
+    pub reserved : HasReserved core
+    pub saved : AreSaved first
+    pub has_return_address : HasReturnAddress core.mem
 
-  abbrev pub ShownAt : (address : ℕ) → Core → Cpu Registers → Type 0
-  ShownAt address core = IsShown it.x86.machine it.x86.setting.image (at address core)
-
-  -- Layout's theory has the stack pointer below the frame.
-  abbrev pub rsp_at : Level → ℕ
-  rsp_at Level.below = body_rsp
-  rsp_at Level.above = opened_rsp
-  rsp_at (Level.between height) = opened_rsp - (layout.top - height)
-
-  abbrev pub raised : Level → Core → Core
-  raised level core = record core { gpr = update core.gpr rsp (rsp_at level) }
-
-  pub record IsKnown (item : ℕ) (level : Level) : Type 0 where
-    pub is_allowed : allows (it.rewritten.known item).stance level ≡ true
-    pub may_be_bare : is_raised level ≡ true → MayBeBare it.function it.items it.size
-    pub is_above_limit :
-        (it.rewritten.known item).is_checked ≡ true → limit_of it.x86.setting ≤ body_rsp
-
-  abbrev pub HasBase : (item pointer : ℕ) → Type 0
-  HasBase item pointer =
-      (it.rewritten.known item).is_based ≡ true
-      → (pointer ≡ body_rsp + it.rewritten.base) ⊎ SetsBase it.items it.rewritten.base item
-
-  -- The processor is at this item, and shows the core but for the stack pointer.
-  pub record Stands (item : ℕ) (core : Core) (cpu : Cpu Registers) : Type 0 where
-    pub level : Level
-    pub is_known : IsKnown item level
-    pub has_base : HasBase item (core.gpr base_register)
-    pub is_shown : ShownAt (address_at item) (raised level core) cpu
-
-  -- Layout's theory hides the spills from Low's memory.
-  abbrev pub tight : Space
-  tight = record (space frame) { fixed = λ address. not (is_spill frame address) }
-
-  -- What may be accessed at any time.
-  abbrev pub resting : Held
-  resting address =
-      cond (tight.rom address) readable (cond (is_spill frame address) writable unmapped)
-
-  abbrev pub at_rest : Core → Core
-  at_rest core = record core { perm = resting }
-
-  abbrev pub seen : Held → Bytes → Mem
-  seen = memory_of (space frame)
+  -- At the first instruction of a tail call's callee. `core` is from before the call's own lines.
+  pub record Jumped (core : Core) (cpu : Cpu Registers) : Type 0 where
+    pub has_rsp : (core_of cpu).gpr rsp ≡ entry_rsp it
+    pub saved : map (core_of cpu).gpr callee_saved ≡ map core.gpr callee_saved
+    pub returns_to :
+        return_address (core_in (scene it) cpu) ≡ return_address (core_in (scene it) it.start)

@@ -1,31 +1,122 @@
-# Bootstrapping
+#!/bin/bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-The Rattle compiler is written in Rattle, so something else has to compile it first. We use AnTT for this, which means that you can build the whole toolchain from source without a prebuilt Rattle binary. See [building from source](../README.md#building-from-source) for the commands.
+# assemble.sh OUTPUT: compiles the MIR in this folder's module Whole, a `Source`, to an executable.
+#
+# The program has the statics that it reaches, or those whose ids are in the file `statics`, in order.
 
-## Stages
+set -euo pipefail
+shopt -s inherit_errexit
 
-`bootstrap.sh` runs a fixed schedule, similar to rustc's.
+here=$(dirname "$(realpath "$0")") output=$(realpath "$1")
+export imports=$here/imports
+source "$here/modules.sh"
+rm -f "$output"
 
-| Stage | Built by | Result |
-|---|---|---|
-| 0 | Cargo | AnTT |
-| 1 | AnTT | A slow compiler without the prover |
-| 2 | Stage 1 | The full compiler |
-| 3 | Stage 2 | A dev build, which is fast enough to run O3 |
-| 4 | Stage 3 | An O3 build |
-| 5 | Stage 4 | Another O3 build, which must match stage 4 byte for byte |
+# Hints for the backend, which checks them. Each round surveys the items that the last one found.
+survey() {
+  echo "$2" | evaluate "$1" 'List String' "${@:3}"
+  tr ';' '\n' < "$1" | grep -oE '(needs|code|stub|missing|constant|data|zeros|local) [^"]*[^" ]' > "$1.lines" || [ $? = 1 ]
+}
+survey_batch() { survey "Survey$1" "survey Whole [ $(paste -sd, "$1") ]" Whole; }
+export -f survey survey_batch
 
-For stage 1, AnTT runs a small Rattle compiler that is itself written in AnTT. [The reference front end](../reference/README.md) lowers source to MIR, and a simple backend in `backend/` turns that MIR into an executable. This backend is verified against [the same theorem](../compiler/backend/refinement/README.md) as the main compiler, and AnTT checks its proof directly. That theorem assumes that the reference's MIR never faults, which we don't prove.
+rm -f _* Survey* Entries* Piece* Count src/{StepSurvey,StepPiece,Entries}*
+sed -Ei '/Survey|Piece|Entries|Compiled/d' src/Lib.antt
+survey SurveyRuntime "survey_runtime"
+survey SurveyMain "first_need Whole" Whole
+[ ! -e statics ] || sed 's/^/needs static_item /' statics > SurveyStatics.lines
+: > seen
+for ((round = 1000; ; round++)); do
+  sed -n 's/^needs //p' Survey*.lines | sort -u | comm -23 - seen > new
+  [ -s new ] || break
+  count=$(wc -l < new)
+  echo "survey: $count items" >&2
+  sort -o seen seen new
+  lines=$(((count + JOBS - 1) / JOBS))
+  split --lines=$((lines < 40 ? 40 : lines > ${BATCH:=300} ? BATCH : lines)) new "_${round}_"
+  printf '%s\n' "_${round}_"* | each survey_batch
+done
 
-## Rechecking proofs
+# Each line has an item's kind, hash, size, alignment and count of pointers, and then the item.
+cat Survey*.lines | grep -v '^needs' | sort -u | sort -s -k2,2n > items
+if grep '^missing' items | cut -d' ' -f6- | sed 's/^/error: the program needs, and has no MIR or layout for, /' | grep . >&2; then exit 1; fi
+if cut -d' ' -f2 items | uniq -d | sed 's/^/error: two items have the hash /' | grep . >&2; then exit 1; fi
+grep '^stub' items | cut -d' ' -f6- > stubs || :
+echo "$(wc -l < stubs) functions aren't compiled, and overflow if they are called; $PWD/stubs lists them" >&2
 
-The `rattle` executable normally checks proofs itself, so a buggy compiler could accept a bad proof. For a program without `async`, assembly, or foreign code, you can instead [recheck its proofs](recheck/README.md) with AnTT alone and then compile it with the bootstrap backend.
+# Writes a module of entries for each batch, and the term for the hints.
+awk -v batch="$BATCH" -v bytes="${BATCH_BYTES:-300000}" '
+  function pages(size) { return (int(size / 4096) + 1) * 4096 }
+  function entries(low, high,   middle) {
+    if (low > high) return "no_entries"
+    middle = int((low + high) / 2)
+    return "(entry " entries(low, middle - 1) " " key[middle] " (at (" item[middle] ") " offset[middle] ") " entries(middle + 1, high) ")"
+  }
+  function batches(low, high,   middle) {
+    if (low == high) return term[low]
+    middle = int((low + high + 1) / 2)
+    return "(split " batches(low, middle - 1) " " first_key[middle] " " start[middle] " " batches(middle, high) ")"
+  }
+  function lay(section, cursor,   low, n, i, w, count) {
+    low = made + 1
+    for (i = 1; i <= lines[section] || made < low; ) {
+      start[++made] = cursor; count = 0
+      for (n = 0; n < batch && cursor - start[made] < bytes && i <= lines[section]; i++) {
+        split(line[section, i], w, " ")
+        key[++n] = w[2]; offset[n] = int((cursor + w[4] - 1) / w[4]) * w[4]
+        item[n] = substr(line[section, i], length(w[1] w[2] w[3] w[4] w[5]) + 6)
+        cursor += slot(w[3], w[4]); count += 24 * w[5]
+      }
+      first_key[made] = key[1]
+      print entries(1, n) > ("Entries" made); close("Entries" made)
+      term[made] = "(batch (record { start = " start[made] "; end = " cursor "; pointers = " count "; entries = λ _. Entries" made " }))"
+    }
+    return batches(low, made)
+  }
+  function slot(size, align,   room) { room = int((size + align + 14) / 16) * 16; return room < 16 ? 16 : room }
+  { section = $1 == "stub" ? "code" : $1; line[section, ++lines[section]] = $0; size[section] += slot($3, $4); pointers += 24 * $5 }
+  END {
+    rodata = 4096 + pages(pointers); text = rodata + pages(size["constant"]); data = text + pages(size["code"])
+    bss = data + pages(size["data"]); locals = bss + pages(size["zeros"]) + 4096
+    printf "record { sizes = record { pointers = %d; rodata = %d; text = %d; variables = %d; bss = %d; locals = %d };",
+      pointers, size["constant"], size["code"], size["data"], size["zeros"], size["local"]
+    printf " rodata = %s; text = %s;", lay("constant", rodata), lay("code", text)
+    printf " variables = %s; bss = %s; locals = %s }\n", lay("data", data), lay("zeros", bss), lay("local", locals)
+  }' items > Layout
+for entries in Entries*; do define "$entries" Entries < "$entries"; done
+define Layout Hints Entries* < Layout
+# The ids go in a search tree, which has to be given them out of order.
+[ -e statics ] && listed=$(cat statics) || listed=$(sed -n '/ static_item 2001$/d; s/.* static_item //p' items |
+  awk '{ print NR * 7919 % 10007, $1 }' | sort -n | cut -d' ' -f2)
+list $listed | define Statics 'List ℕ'
 
-## What is trusted
+# The theorem's other premise.
+printf '%s\n' 'from Build.Whole use value as Whole' 'from RattleLanguage.Target use x86_64' 'from std.Path use refl, ◌≡◌' \
+  'pub value : Whole.declarations.target ≡ x86_64' 'value = refl' > src/Target.antt
+grep -qx 'pub mod Target' src/Lib.antt || echo 'pub mod Target' >> src/Lib.antt
+"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB src/Target.antt > target.log 2>&1 || { cat target.log >&2; exit 1; }
 
-- AnTT and the Rust toolchain that builds it.
-- The reference front end, which is not verified.
-- The semantics of MIR and the model of x86 and Linux.
-- The shell scripts that drive the build.
+# The theorem, for the modules that the pieces are computed from, in the same cache.
+cp "$here/Compiled.antt" src
+echo 'pub mod Compiled' >> src/Lib.antt
+"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB src/Compiled.antt > proof.log 2>&1 || { cat proof.log >&2; exit 1; }
 
-The final `rattle` executable is not verified, since it statically links AnTT (written in Rust) and `bootstrap.sh` builds it without checking proofs. [BACKEND.md](BACKEND.md) has the precise theorem, the full trusted base and the backend's design.
+# The executable. The backend's theorem is about these pieces, in order, if each has a value.
+piece() {
+  echo "piece Whole Statics Layout $1" | evaluate "Piece$1" 'Option (List ℕ)' Whole Statics Layout
+  [ "$(grep -c '' "Piece$1")" = 1 ] && grep -qxE 'some (\[\]|\(([0-9]+ ∷ )+\[\]\))' "Piece$1" ||
+    { echo "error: piece $1 has no value" >&2; return 1; }
+}
+export -f piece
+echo "piece_count Layout" | evaluate Count ℕ Layout
+[ "$(grep -c '' Count)" = 1 ]
+grep -qxE "[0-9]+" Count
+echo "code: $(cat Count) pieces" >&2
+seq 0 $(($(cat Count) - 1)) | each piece
+for ((index = 0; index < $(cat Count); index++)); do
+  { grep -oE '[0-9]+' "Piece$index" || [ $? = 1 ]; } | xargs -r printf '%016X\n'
+done | sed -E 's/(..)(..)(..)(..)(..)(..)(..)(..)/\8\7\6\5\4\3\2\1/' | basenc --base16 --decode > executable
+chmod +x executable
+mv executable "$output"

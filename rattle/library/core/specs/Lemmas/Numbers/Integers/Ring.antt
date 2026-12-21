@@ -1,87 +1,125 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The integers that clauses speak of are a commutative ring.
+-- What the arithmetic of signed integers needs beyond linear arithmetic.
 
-from Prim.Native.Nat use ◌*◌, ◌+◌
-from RattleIntegers.Integer use neg_ℤ, negative_part, pos, positive_part, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
-from RattleIntegers.Proofs.Integer use
-    eq_of_parts, integers, negative_part-mul, negative_part-neg, positive_part-mul,
-    positive_part-neg
-from std.Path use ap, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Int use div_euclid, power, rem_euclid, signum
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleIntegers.Integer use
+    floor_div, magnitude, neg_ℤ, negative, negative_part, negsuc, pos, positive_part, ℤ, ◌%ℤ◌, ◌*ℤ◌,
+    ◌+ℤ◌, ◌-ℤ◌, ◌/ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Proofs.Integer use integers
+from native.Bits use two-pow-le-two-pow
+from native.Nat use
+    div-add-mod, div-eq_of_lt, div-mul-le_self, mul-add-div, mul-add-mod_self_left, mul-le-mul_left,
+    pow-succ', pow-zero
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- This subtracts nothing, so it can be multiplied out.
-+ℤ_parts : (a b : ℤ)
-    → positive_part (a +ℤ b) + negative_part a + negative_part b
-      ≡ negative_part (a +ℤ b) + positive_part a + positive_part b
-+ℤ_parts _ _ = omega integers
+-- ---- Powers
 
-ruleset products = (positive_part-mul, negative_part-mul, positive_part-neg, negative_part-neg)
+abbrev IsOdd : ℤ → ℕ → Type 0
+IsOdd a n = a <ℤ pos 0 × (n % 2 ≡ 1)
 
-pub +ℤ_comm : (a b : ℤ) → a +ℤ b ≡ b +ℤ a
-+ℤ_comm a b = eq_of_parts _ _ (omega only (+ℤ_parts a b, +ℤ_parts b a))
+pub power_is : (a : ℤ) (n : ℕ)
+    → (IsOdd a n × (power a n ≡ neg_ℤ (pos (magnitude a ^ n))))
+      ⊎ (¬ IsOdd a n × (power a n ≡ pos (magnitude a ^ n)))
+power_is a zero = inr (grind, ap pos (sym (pow-zero (magnitude a))))
+power_is (pos m) (suc n) =
+    elim (power_is (pos m) n) [
+      | inl odd ↦ absurd (grind integers)
+      | inr even ↦ inr (grind integers, ap (λ it. pos m *ℤ it) even.1 ∙ ap pos (sym (pow-succ' m n)))
+    ]
+power_is (negsuc m) (suc n) =
+    let next = pow-succ' (suc m) n in
+    elim (power_is (negsuc m) n) [
+      | inl odd ↦ inr (grind integers, ap (λ it. negsuc m *ℤ it) odd.1 ∙ grind integers)
+      | inr even ↦ inl (grind integers, ap (λ it. negsuc m *ℤ it) even.1 ∙ ap negative (sym next))
+    ]
 
-pub +ℤ_assoc : (a b c : ℤ) → (a +ℤ b) +ℤ c ≡ a +ℤ (b +ℤ c)
-+ℤ_assoc a b c =
-    eq_of_parts _ _
-      (omega only (+ℤ_parts a b, +ℤ_parts (a +ℤ b) c, +ℤ_parts b c, +ℤ_parts a (b +ℤ c)))
+-- ---- Division
 
-pub zero-+ℤ : (a : ℤ) → pos 0 +ℤ a ≡ a
-zero-+ℤ a = eq_of_parts _ _ (omega only (+ℤ_parts (pos 0) a))
+one_more : (m n : ℕ)
+    → 0 < n
+    → ((suc m % n ≡ 0) × (suc m / n ≡ suc (m / n)) × (suc (m % n) ≡ n))
+      ⊎ ((suc m % n ≡ suc (m % n)) × (suc m / n ≡ m / n))
+one_more m n positive =
+    let split : suc m ≡ n * (m / n) + suc (m % n) = let whole = div-add-mod m n in omega in
+    let quotient = ap (λ it. it / n) split ∙ mul-add-div positive (m / n) (suc (m % n)) in
+    let rest = ap (λ it. it % n) split ∙ mul-add-mod_self_left n (m / n) (suc (m % n)) in
+    grind
 
-pub +ℤ-zero : (a : ℤ) → a +ℤ pos 0 ≡ a
-+ℤ-zero a = +ℤ_comm a (pos 0) ∙ zero-+ℤ a
+halves : (m n : ℕ) → 2 * (m / suc (suc n)) ≤ m
+halves m n =
+    let whole = div-mul-le_self m (suc (suc n)) in
+    let more = mul-le-mul_left {m = 2} {n = suc (suc n)} (m / suc (suc n)) omega in
+    omega
 
-pub -ℤ_self : (a : ℤ) → a -ℤ a ≡ pos 0
--ℤ_self a =
-    eq_of_parts _ _ (omega only (+ℤ_parts a (neg_ℤ a), positive_part-neg a, negative_part-neg a))
+pub quotient_is : (a b : ℤ)
+    → ¬ (b ≡ pos 0)
+    → ((b ≡ pos 1) × (a /ℤ b ≡ a))
+      ⊎ ((b ≡ negsuc 0) × (a /ℤ b ≡ neg_ℤ a))
+      ⊎ (2 * magnitude (a /ℤ b) ≤ magnitude a)
+quotient_is _ (pos zero) nonzero = absurd (nonzero refl)
+quotient_is a (pos (suc zero)) _ = inl (refl, grind integers)
+quotient_is a (negsuc zero) _ = inr (inl (refl, grind integers))
+quotient_is (pos m) (pos (suc (suc n))) _ = inr (inr (halves m n))
+quotient_is (pos m) (negsuc (suc n)) _ = let half = halves m n in inr (inr (grind integers))
+quotient_is (negsuc m) (pos (suc (suc n))) _ =
+    let half = halves (suc m) n in inr (inr (grind integers))
+quotient_is (negsuc m) (negsuc (suc n)) _ = inr (inr (halves (suc m) n))
 
-pub neg_ℤ-neg_ℤ : (a : ℤ) → neg_ℤ (neg_ℤ a) ≡ a
-neg_ℤ-neg_ℤ _ = eq_of_parts _ _ (simp products omega)
+abbrev Euclid : ℤ → ℤ → Type 0
+Euclid a b =
+    (pos 0 ≤ℤ a %ℤ b × (div_euclid a b ≡ a /ℤ b) × (rem_euclid a b ≡ a %ℤ b))
+    ⊎ (a %ℤ b <ℤ pos 0
+        × (div_euclid a b ≡ a /ℤ b -ℤ signum b)
+        × (rem_euclid a b ≡ a %ℤ b +ℤ pos (magnitude b)))
 
-pub neg_ℤ-+ℤ : (a b : ℤ) → neg_ℤ (a +ℤ b) ≡ neg_ℤ a +ℤ neg_ℤ b
-neg_ℤ-+ℤ a b = eq_of_parts _ _ (
-    omega only (+ℤ_parts a b, +ℤ_parts (neg_ℤ a) (neg_ℤ b), positive_part-neg a,
-      negative_part-neg a, positive_part-neg b, negative_part-neg b, positive_part-neg (a +ℤ b),
-      negative_part-neg (a +ℤ b)))
+euclid : (a b : ℤ) → ¬ (b ≡ pos 0) → Euclid a b
+euclid _ (pos zero) nonzero = absurd (nonzero refl)
+euclid (pos _) (pos (suc _)) _ = inl (grind integers)
+euclid (pos _) (negsuc _) _ = inl (grind integers)
+euclid (negsuc m) (pos (suc n)) _ = let step = one_more m (suc n) omega in grind integers
+euclid (negsuc m) (negsuc n) _ = let step = one_more m (suc n) omega in grind integers
 
-pub *ℤ_comm : (a b : ℤ) → a *ℤ b ≡ b *ℤ a
-*ℤ_comm _ _ = eq_of_parts _ _ (simp products omega)
+pub div_euclid_is : (a b : ℤ)
+    → ¬ (b ≡ pos 0)
+    → (pos 0 ≤ℤ a %ℤ b × (div_euclid a b ≡ a /ℤ b))
+      ⊎ (a %ℤ b <ℤ pos 0 × (div_euclid a b ≡ a /ℤ b -ℤ signum b))
+div_euclid_is a b nonzero =
+    elim (euclid a b nonzero) [ inl it ↦ inl (it.0, it.1) | inr it ↦ inr (it.0, it.1) ]
 
-pub *ℤ_assoc : (a b c : ℤ) → (a *ℤ b) *ℤ c ≡ a *ℤ (b *ℤ c)
-*ℤ_assoc _ _ _ = eq_of_parts _ _ (simp products omega)
+pub rem_euclid_is : (a b : ℤ)
+    → ¬ (b ≡ pos 0)
+    → (pos 0 ≤ℤ a %ℤ b × (rem_euclid a b ≡ a %ℤ b))
+      ⊎ (a %ℤ b <ℤ pos 0 × (rem_euclid a b ≡ a %ℤ b +ℤ pos (magnitude b)))
+rem_euclid_is a b nonzero =
+    elim (euclid a b nonzero) [ inl it ↦ inl (it.0, it.2) | inr it ↦ inr (it.0, it.2) ]
 
-pub one-*ℤ : (a : ℤ) → pos 1 *ℤ a ≡ a
-one-*ℤ a = eq_of_parts _ _ (omega only (positive_part-mul (pos 1) a, negative_part-mul (pos 1) a))
+-- ---- Shifts
 
-pub *ℤ-one : (a : ℤ) → a *ℤ pos 1 ≡ a
-*ℤ-one a = *ℤ_comm a (pos 1) ∙ one-*ℤ a
+pub shifted_far : (enough n : ℕ) (a : ℤ)
+    → enough ≤ n
+    → positive_part a < 2 ^ enough
+    → negative_part a ≤ 2 ^ enough
+    → floor_div a (2 ^ enough) ≡ floor_div a (2 ^ n)
+shifted_far enough n (pos m) far fits _ =
+    let more = two-pow-le-two-pow enough n far in
+    let near : m < 2 ^ enough = omega in
+    let beyond : m < 2 ^ n = omega in
+    ap pos (div-eq_of_lt near ∙ sym (div-eq_of_lt beyond))
+shifted_far enough n (negsuc m) far _ fits =
+    let more = two-pow-le-two-pow enough n far in
+    let near : m < 2 ^ enough = omega in
+    let beyond : m < 2 ^ n = omega in
+    ap negsuc (div-eq_of_lt near ∙ sym (div-eq_of_lt beyond))
 
-pub zero-*ℤ : (a : ℤ) → pos 0 *ℤ a ≡ pos 0
-zero-*ℤ a = eq_of_parts _ _ (omega only (positive_part-mul (pos 0) a, negative_part-mul (pos 0) a))
+-- ---- Roots
 
-pub *ℤ-zero : (a : ℤ) → a *ℤ pos 0 ≡ pos 0
-*ℤ-zero a = *ℤ_comm a (pos 0) ∙ zero-*ℤ a
+pub within_square : (n : ℕ) → n ≤ n * n
+within_square zero = omega
+within_square (suc n) = let more = mul-le-mul_left {m = 1} {n = suc n} (suc n) omega in omega
 
-pub neg_ℤ-*ℤ : (a b : ℤ) → neg_ℤ a *ℤ b ≡ neg_ℤ (a *ℤ b)
-neg_ℤ-*ℤ _ _ = eq_of_parts _ _ (simp products omega)
-
-pub *ℤ-neg_ℤ : (a b : ℤ) → a *ℤ neg_ℤ b ≡ neg_ℤ (a *ℤ b)
-*ℤ-neg_ℤ _ _ = eq_of_parts _ _ (simp products omega)
-
-pub *ℤ-+ℤ : (a b c : ℤ) → a *ℤ (b +ℤ c) ≡ a *ℤ b +ℤ a *ℤ c
-*ℤ-+ℤ a b c =
-    let inner = +ℤ_parts b c in
-    eq_of_parts _ _ (
-      omega only (ap (positive_part a *◌) inner, ap (negative_part a *◌) inner,
-        +ℤ_parts (a *ℤ b) (a *ℤ c), positive_part-mul a (b +ℤ c), negative_part-mul a (b +ℤ c),
-        positive_part-mul a b, negative_part-mul a b, positive_part-mul a c, negative_part-mul a c))
-
-pub +ℤ-*ℤ : (a b c : ℤ) → (a +ℤ b) *ℤ c ≡ a *ℤ c +ℤ b *ℤ c
-+ℤ-*ℤ a b c = *ℤ_comm (a +ℤ b) c ∙ *ℤ-+ℤ c a b ∙ λ i. *ℤ_comm c a i +ℤ *ℤ_comm c b i
-
-pub *ℤ-sub : (a b c : ℤ) → a *ℤ (b -ℤ c) ≡ a *ℤ b -ℤ a *ℤ c
-*ℤ-sub a b c = *ℤ-+ℤ a b (neg_ℤ c) ∙ ap (a *ℤ b +ℤ◌) (*ℤ-neg_ℤ a c)
-
-pub -ℤ-*ℤ : (a b c : ℤ) → (a -ℤ b) *ℤ c ≡ a *ℤ c -ℤ b *ℤ c
--ℤ-*ℤ a b c = +ℤ-*ℤ a (neg_ℤ b) c ∙ ap (a *ℤ c +ℤ◌) (neg_ℤ-*ℤ b c)
+pub ruleset signed = (auto, within_square, power_is, quotient_is, div_euclid_is, rem_euclid_is)

@@ -1,421 +1,211 @@
--- Copyright (c) 2020 Yury G. Kudryashov. All rights reserved.
+-- Copyright (c) 2025 A Tucker. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury G. Kudryashov
+-- Authors: A Tucker
 -- Modified by Anthropic, 2026-12-13
 --
--- # Inverse function theorem, the "easy half"
+-- # Partial derivatives
 --
--- In this file we prove several versions of the following theorem.
--- Consider three functions `f : F → G`, `g : E → F`, and `h : E → G`, together with "candidate
--- derivatives" `f' : F →L⟨ 𝕜 ⟩ G`, `g' : E →L⟨ 𝕜 ⟩ F`, and `h' : E →L⟨ 𝕜 ⟩ G`. Suppose that
+-- Results in this file relate the partial derivatives of a bivariate function to its
+-- differentiability in the product space.
 --
--- - `f ∘ g ≡ h` in a neighborhood of `a`;
--- - `h` has derivative `h'` at `a`;
--- - `f` has derivative `f'` at `g a`;
--- - `g` is continuous at `a`;
--- - either `f'` has a right inverse `f' ⁻¹` and `g' ≡ f' ⁻¹ ∘ h'`,
---   or `f'` is a topological embedding and `h' ≡ f' ∘ g'`.
+-- ## Main statements
 --
--- Then `g` has derivative `g'` at `a`.
--- We prove these theorems for different differentiability predicates,
--- then specialize it to the cases when `f'` is a linear equivalence and/or `h ≡ id`.
+-- * `HasStrictFDerivAt.uncurry-coprod`: establishing strict differentiability at a point `u` in the
+--   product space, this requires that both partial derivatives exist in a neighborhood of `u` and
+--   be continuous at `u`.
 
-from mathlib.Analysis.Asymptotics.Tvs use IsBigOTvs
-use mathlib.Analysis.Asymptotics.Tvs.IsBigOTvs
-use mathlib.Analysis.Asymptotics.Tvs.IsLittleOTvs
-use mathlib.Analysis.Asymptotics.Tvs.IsThetaTvs
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    HasFDerivAt, HasFDerivAtFilter, HasFDerivAtFilter-encodes, HasFDerivAtᵖ, HasFDerivWithinAt,
-    HasFDerivWithinAtᵖ, HasStrictFDerivAt, HasStrictFDerivAtᵖ
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Prod
-use mathlib.Core.Prelude.Function
-use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
-use mathlib.Order.Filter.Defs.Filter
+from mathlib.Algebra.Module.Prod use Prod-has_module
+use mathlib.Analysis.Asymptotics.Basic.IsBigO
+from mathlib.Analysis.Asymptotics.Defs use ◌=o⟨◌⟩◌
+use mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt
+from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAtᵖ, HasFDerivWithinAtᵖ, HasStrictFDerivAt
+from mathlib.Analysis.Convex.Segment use left_mem-segment, right_mem-segment, ◌─⟨◌⟩◌
+from mathlib.Analysis.Normed.Group.Constructions use
+    Prod-seminormed_add_comm_group, Prod-to_norm, norm-fst-le, norm-snd-le
+use mathlib.Analysis.Normed.Module.Basic.NormedSpace
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_seminormed_add_comm_group
+use mathlib.Analysis.RcLike.Basic.IsRcLikeNormedField
+from mathlib.Base.Real use Real-coded
+from mathlib.Base.Steps use in_all₂
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Order.Filter.Prod.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
-    AddMonoid-to_add_zero_class, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommSemiring-to_semiring, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
-    Field-to_semifield, Module-to_distrib_mul_action, NegZeroClass-to_zero, RingHomInvPair-ids,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, map-sub
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
+    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_division_ring,
+    Field-to_semifield, Module-to_distrib_mul_action, Module-to_mul_action_with_zero,
+    Prod-add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
 from mathlib.Prelude.Analysis use
-    ContinuousENorm-to_enorm, ESeminormedAddMonoid-to_continuous_enorm,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
+    DenselyNormedField-to_normed_field, IsRcLikeNormedField, NontriviallyNormedField,
     NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
-    NormedSpace, NormedSpace-to_module, PolynormableSpace-continuous_smul,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
+    NormedField-to_field, NormedField-to_normed_comm_ring, NormedSpace, NormedSpace-to_module,
+    Prod-normed_space, RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-has_le,
+    Real-has_lt, Real-is_ordered_ring, Real-monoid, Real-normed_field, Real-partial_order,
+    Real-preorder, Real-semiring, Real-zero_le_one_class, RingHomIsometric-ids,
     SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_eseminormed_add_monoid,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, is_normable_space,
-    polynormable_space_of_is_normable_space
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
+    dist-eq-norm-sub, ℝ
 from mathlib.Prelude.Base use
-    Coded, Eqᵖ, U-mk, ap, dec, enc, in_eq, in_refl, out_eq, refl, sym, Π_encodes, Σ_coded,
-    ≡_encodes, -◌, ◌-◌, ◌∈ᵖ◌, ◌∈◌, ◌≡ᵖ◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use LeftInverse, Set, Set-has_membership, pure, pure⟨◌⟩, ◌∘◌
+    Coded, El-encodes, dec, fun_ext, subst, sym, Π_encodes, Σ_coded, ℚ_coded, ∃_encodes, ∨_encodes,
+    ≡_encodes, -◌, ◌+◌, ◌-◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Function-has_uncurry_base, Function-has_uncurry_induction, PartialOrder-to_preorder,
+    Preorder-to_le, Set, Set-has_le, Set-has_membership, le_of_lt, ↿◌, ◌⊆ᵖ◌
 from mathlib.Prelude.Topology use
-    ContinuousAt, ContinuousAtᵖ, ContinuousLinearMap-add_monoid_hom_class,
-    ContinuousLinearMap-coded, ContinuousLinearMap-continuous_map_class,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, EventuallyEqᵖ, Eventuallyᵖ,
-    Filter, Filter-has_pure, IsEmbedding, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalAddGroup-to_continuous_neg, Prod-topological_space,
-    PseudoMetricSpace-to_uniform_space, Tendsto, UniformSpace-to_topological_space, map-Continuous,
-    ∀ᶠ, ◌=ᶠ⟨◌⟩◌, ◌×ᶠ◌, ◌→L⟨◌⟩◌, ◌∘L◌, 𝓝◌, 𝓝⟨◌⟩
-from mathlib.Topology.Algebra.Module.Equiv.Basic use ◌≃L⟨◌⟩◌
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-use mathlib.Topology.Maps.Basic.IsEmbedding
-from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph, ⟦◌⟧ʰ
-use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
-mod ContinuousAt where
-  pub from mathlib.Topology.Constructions.SumProd.ContinuousAt use prod_map
-  pub from mathlib.Topology.Continuous.ContinuousAt use tendsto
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Asymptotics.Tvs.ContinuousLinearMap use IsBigOTvs-comp, IsThetaTvs-comp
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp, id
+    ContinuousAt, ContinuousAtᵖ, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe,
+    Filter, IsTopologicalAddGroup-to_continuous_add, Prod-topological_space,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Tendsto,
+    UniformSpace-to_topological_space, nhds-prod-eq, ∀ᶠ, ◌×ᶠ◌, ◌→L⟨◌⟩◌, 𝓝◌, 𝓝⟨◌⟩
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-topological_space
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+from mathlib.Topology.NhdsWithin use nhds_within-univ
+mod Convex where
+  pub from mathlib.Analysis.Calculus.MeanValue.Convex use
+      norm-image-sub-le_of_norm-has_fderiv_within-le'
+  pub from mathlib.Analysis.Convex.Basic.Convex use segment
 mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-  pub from mathlib.Order.Filter.Map.Eventually use pure
-  pub from mathlib.Topology.Neighborhoods.Eventually use self_of_nhds
-  pub from mathlib.Topology.NhdsWithin.Eventually use self_of_nhds_within
-mod EventuallyEq where
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use rfl
-  pub from mathlib.Order.Filter.Prod.EventuallyEq use prod_map
-  pub from mathlib.Topology.Constructions.SumProd.EventuallyEq use prod_map-nhds
-pub mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use id
-pub mod HasFDerivAtFilter where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAtFilter use
-      IsBigOTvs-sub, IsThetaTvs-sub
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.HasFDerivAtFilter use
-      is_little_otvs, of_is_little_otvs
-pub mod HasFDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt use id
+  pub from mathlib.Analysis.Normed.Module.Convex.Eventually use segment_of_prod-nhds_within
+  pub from mathlib.Order.Filter.Basic.Eventually use mono, mp, true
 pub mod HasStrictFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use id
-pub mod OpenPartialHomeomorph where
-  pub from mathlib.Topology.OpenPartialHomeomorph.Continuity.OpenPartialHomeomorph use
-      Eventually-RightInverse, continuous_at
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use symm
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.HasStrictFDerivAt use iff_IsLittleO
+pub mod IsLittleO where
+  pub from mathlib.Analysis.Asymptotics.Arith.IsLittleO use add
+  pub from mathlib.Analysis.Asymptotics.Basic.IsLittleO use trans_IsBigO
+  pub from mathlib.Analysis.Asymptotics.Defs.IsLittleO use iff
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use subset-univ
+  pub from mathlib.Data.Set.Defs.Set use univ
 mod Tendsto where
-  pub from mathlib.Order.Filter.Prod.Tendsto use prod_map
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use pure
-  pub from mathlib.Topology.Constructions.SumProd.Tendsto use prod_map-nhds
+  pub from mathlib.Order.Filter.Prod.Tendsto use prod_mk
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, eventually
 
-pub mod HasFDerivAtFilter where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-    of_comp_aux :
-        {g : E → F} {f : F → G} {h : E → G} {g' : E →L⟨ 𝕜 ⟩ F} {f' : F →L⟨ 𝕜 ⟩ G} {h' : E →L⟨ 𝕜 ⟩ G}
-        {lE : Filter (E × E)} {lF : Filter (F × F)} (hf_emb : IsEmbedding ⟦ f' ⟧)
-        (htendsto : Tendsto (Prod.map g g) lE lF) (hh : HasFDerivAtFilter h h' lE)
-        (hf : HasFDerivAtFilter f f' lF) (hcomp : Prod.map (f ∘ g) (f ∘ g) =ᶠ⟨ lE ⟩ Prod.map h h)
-        (ho : IsBigOTvs 𝕜 lE
-          (λ x. g x.0 - g x.1 - ⟦ g' ⟧ (x.0 - x.1))
-          λ x. ⟦ f' ⟧ (g x.0 - g x.1) - ⟦ h' ⟧ (x.0 - x.1))
-        → HasFDerivAtFilter g g' lE
-    unfolding EventuallyEqᵖ
-    of_comp_aux {g} {f'} hf_emb htendsto hh hf hcomp ho = of_is_little_otvs (
-        IsBigOTvs.trans_IsLittleOTvs ho (
-          IsLittleOTvs.triangle
-            (IsLittleOTvs.symm (
-              IsLittleOTvs.trans_IsBigOTvs
-                (IsLittleOTvs.congr' (IsLittleOTvs.comp-Tendsto (is_little_otvs hf) htendsto)
-                  (Eventually.mono hcomp
-                    λ x e. in_eq (ap (λ q. q.0 - q.1 - ⟦ f' ⟧ (g x.0 - g x.1)) (out_eq e)))
-                  EventuallyEq.rfl)
-                (IsBigOTvs.trans
-                  (IsBigOTvs.comp-Tendsto
-                    (IsThetaTvs.is_big_otvs (IsThetaTvs.symm
-                        (IsThetaTvs-sub hf (IsEmbedding.is_inducing hf_emb))))
-                    htendsto)
-                  (IsBigOTvs.congr' (IsBigOTvs-sub hh)
-                    (Eventually.mono hcomp λ x e. in_eq (ap (λ q. q.0 - q.1) (sym (out_eq e))))
-                    EventuallyEq.rfl))))
-            (is_little_otvs hh)))
-
-    -- ### Left inverse
-    --
-    -- In this section, we prove that `g` has derivative `f' ⁻¹ ∘ h'`
-    -- whenever `h ≡ f ∘ g` has derivative `h'` and `f' ⁻¹` is a left inverse to `f'`.
-
-    pub of_comp_of_LeftInverse :
-        {g : E → F} {f : F → G} {h : E → G} {f' : F →L⟨ 𝕜 ⟩ G} {h' : E →L⟨ 𝕜 ⟩ G}
-        {f'symm : G →L⟨ 𝕜 ⟩ F} {lE : Filter (E × E)} {lF : Filter (F × F)}
-        (hg : Tendsto (Prod.map g g) lE lF) (hf : HasFDerivAtFilter f f' lF)
-        (hh : HasFDerivAtFilter h h' lE) (hcomp : Prod.map (f ∘ g) (f ∘ g) =ᶠ⟨ lE ⟩ Prod.map h h)
-        (hf'symm : LeftInverse ⟦ f'symm ⟧ ⟦ f' ⟧)
-        → HasFDerivAtFilter g (f'symm ∘L h') lE
-    unfolding ContinuousLinearMap.comp DFunLike.coe
-    of_comp_of_LeftInverse {g} {f'} {h'} {f'symm} {lE} hg hf hh hcomp hf'symm =
-        of_comp_aux (IsEmbedding.of_LeftInverse hf'symm (map-Continuous f'symm) (map-Continuous f'))
-          hg hh hf hcomp
-          (IsBigOTvs.congr_left
-            (ContinuousLinearMap.IsBigOTvs-comp {l = lE}
-              {f = λ x. ⟦ f' ⟧ (g x.0 - g x.1) - ⟦ h' ⟧ (x.0 - x.1)} f'symm)
-            λ x. rw (map-sub {H = F} f'symm, out_eq (hf'symm ⬝ (g x.0 - g x.1))) refl)
-
-pub mod HasFDerivWithinAt where
-  pub of_comp_of_LeftInverse {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {g : E → F} {f : F → G} {h : E → G}
-      {f' : F →L⟨ 𝕜 ⟩ G} {h' : E →L⟨ 𝕜 ⟩ G} {f'symm : G →L⟨ 𝕜 ⟩ F} {a : E} {s : Set E} {t : Set F}
-      (hst : Tendsto g (𝓝⟨ s ⟩ a) (𝓝⟨ t ⟩ (g a))) (hf : HasFDerivWithinAt f f' t (g a))
-      (hh : HasFDerivWithinAt h h' s a) (hcomp : f ∘ g =ᶠ⟨ 𝓝⟨ s ⟩ a ⟩ h)
-      (hf'symm : LeftInverse ⟦ f'symm ⟧ ⟦ f' ⟧) (ha : a ∈ s)
-      → HasFDerivWithinAt g (f'symm ∘L h') s a
-  unfolding EventuallyEqᵖ Eventuallyᵖ HasFDerivWithinAtᵖ
-  of_comp_of_LeftInverse {E} ⦃cE⦄ {F} {g} {f} {h} {h'} {a} hst hf hh hcomp hf'symm ha = enc (
-      HasFDerivAtFilter.of_comp_of_LeftInverse {f = f} {h' = h'}
-        (Tendsto.prod_map {b = Filter.has_pure.pure (U-mk E cE) a} hst
-          (Tendsto.pure.1 ((Eventually.pure {p = λ x. Eqᵖ F (g x) (g a)}).1 in_refl)))
-        (dec hf) (dec hh)
-        (EventuallyEq.prod_map hcomp (
-          (Eventually.pure {p = λ x. Function.comp f g x ≡ᵖ h x}).1
-            (Eventually.self_of_nhds_within hcomp ha)))
-        hf'symm)
-
-pub mod HasFDerivAt where
-  pub of_comp_of_LeftInverse {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {g : E → F} {f : F → G} {h : E → G}
-      {f' : F →L⟨ 𝕜 ⟩ G} {h' : E →L⟨ 𝕜 ⟩ G} {f'symm : G →L⟨ 𝕜 ⟩ F} {a : E} (hgc : ContinuousAt g a)
-      (hf : HasFDerivAt f f' (g a)) (hh : HasFDerivAt h h' a) (hcomp : f ∘ g =ᶠ⟨ 𝓝 a ⟩ h)
-      (hf'symm : LeftInverse ⟦ f'symm ⟧ ⟦ f' ⟧)
-      → HasFDerivAt g (f'symm ∘L h') a
-  unfolding EventuallyEqᵖ HasFDerivAtᵖ
-  of_comp_of_LeftInverse {g} {f} {h} {f'} {h'} {a} hgc hf hh hcomp hf'symm =
-      let t = ContinuousAt.tendsto hgc in
-      let hf2 : HasFDerivAtFilter f f' (𝓝 (g a) ×ᶠ pure {f = λ α. Filter α.carrier} (g a)) =
-        dec hf in
-      let hh2 : HasFDerivAtFilter h h' (𝓝 a ×ᶠ pure {f = λ α. Filter α.carrier} a) = dec hh in
-      let tb = Tendsto.pure.1 (Eventually.pure.1 in_refl) in
-      let hc = Eventually.pure.1 (Eventually.self_of_nhds hcomp) in
-      enc (
-        HasFDerivAtFilter.of_comp_of_LeftInverse (Tendsto.prod_map t tb) hf2 hh2
-          (EventuallyEq.prod_map hcomp hc) hf'symm)
+pub mod IsLittleO where
+  -- Suppose that along `l : Filter α` each of `v w : α → E` tends to `u : E` and that along
+  -- `l ×ᶠ 𝓝⟨ s ⟩ u` the derivative of `f : α → E → F` tends to `φ : E →L⟨ 𝕜 ⟩ F`. Then the
+  -- difference between `f χ (v χ)` and `f χ (w χ)` is, to first order, `φ (v χ - w χ)`. This can be
+  -- useful where `χ : α` stands for a point (or a pair of points) in a space containing `E`, and
+  -- `v χ` or `w χ` is its projection (or both are projections).
+  pub sub-sub-fderiv {ℓ κ μ ν} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {u : E} {v w : α → E} {l : Filter α}
+      (hv : Tendsto v l (𝓝 u)) (hw : Tendsto w l (𝓝 u)) (s : Set E)
+      (seg : ∀ᶠ l λ χ. w χ ─⟨ ℝ ⟩ v χ ⊆ᵖ s) {f : α → E → F} {f' : α → E → E →L⟨ 𝕜 ⟩ F}
+      (df' : ∀ᶠ (l ×ᶠ 𝓝⟨ s ⟩ u) λ p. HasFDerivWithinAtᵖ (f p.0) (f' p.0 p.1) s p.1)
+      {φ : E →L⟨ 𝕜 ⟩ F} (cf' : Tendsto (↿ f') (l ×ᶠ 𝓝⟨ s ⟩ u) (𝓝 φ))
+      → (λ χ. f χ (v χ) - f χ (w χ) - ⟦ φ ⟧ (v χ - w χ)) =o⟨ l ⟩ λ χ. v χ - w χ
+  sub-sub-fderiv {α} {v} {w} {l} hv hw s seg {f} df' cf' = iff.1 λ ε hε.
+      Eventually.mp {f = l}
+        (Eventually.segment_of_prod-nhds_within hw hv
+          (simp (dist-eq-norm-sub _) at (Metric.Tendsto-nhds.0 cf' ε hε)) seg)
+        (Eventually.mp {f = l} (Eventually.segment_of_prod-nhds_within hw hv df' seg) (
+          Eventually.mono {f = l} seg λ (χ : α) sg. in_all₂ λ d c.
+            Convex.norm-image-sub-le_of_norm-has_fderiv_within-le'
+              (λ z hz. HasFDerivWithinAt.mono (d ⬝ z ⬝ hz) (dec sg))
+              (λ z hz. le_of_lt (dec (c ⬝ z ⬝ hz))) (Convex.segment (w χ) (v χ))
+              (left_mem-segment ℝ (w χ) (v χ)) (right_mem-segment ℝ (w χ) (v χ))))
 
 pub mod HasStrictFDerivAt where
-  pub of_comp_of_LeftInverse {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {g : E → F} {f : F → G} {h : E → G}
-      {f' : F →L⟨ 𝕜 ⟩ G} {h' : E →L⟨ 𝕜 ⟩ G} {f'symm : G →L⟨ 𝕜 ⟩ F} {a : E} (hgc : ContinuousAt g a)
-      (hf : HasStrictFDerivAt f f' (g a)) (hh : HasStrictFDerivAt h h' a)
-      (hcomp : f ∘ g =ᶠ⟨ 𝓝 a ⟩ h) (hf'symm : LeftInverse ⟦ f'symm ⟧ ⟦ f' ⟧)
-      → HasStrictFDerivAt g (f'symm ∘L h') a
-  unfolding ContinuousAtᵖ HasStrictFDerivAtᵖ
-  of_comp_of_LeftInverse {f} {h'} hgc hf hh hcomp hf'symm = enc (
-      HasFDerivAtFilter.of_comp_of_LeftInverse {f = f} {h' = h'} (Tendsto.prod_map-nhds hgc hgc)
-        (dec hf) (dec hh) (EventuallyEq.prod_map-nhds hcomp hcomp) hf'symm)
+  -- If bivariate `f : E₁ → E₂ → F` has partial derivatives `f₁` and `f₂` in a neighborhood of
+  -- `u : E₁ × E₂` and if they are continuous there then the uncurried function `↿ f` is strictly
+  -- differentiable at `u` with its derivative mapping `z` to `f₁ u.0 u.1 z.0 + f₂ u.0 u.1 z.1`.
+  pub uncurry-coprod {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E₁ : Type κ} ⦃cE₁ : Coded E₁⦄ {E₂ : Type μ} ⦃cE₂ : Coded E₂⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄
+      ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
+      {u : E₁ × E₂} {f : E₁ → E₂ → F} {f₁ : E₁ → E₂ → E₁ →L⟨ 𝕜 ⟩ F} {f₂ : E₁ → E₂ → E₂ →L⟨ 𝕜 ⟩ F}
+      (df₁ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ {𝕜 = 𝕜} (λ x. f x v.1) ((↿ f₁) v) v.0)
+      (df₂ : ∀ᶠ (𝓝 u) λ v. HasFDerivAtᵖ {𝕜 = 𝕜} (f v.0) ((↿ f₂) v) v.1)
+      (cf₁ : ContinuousAt {Y = E₁ →L⟨ 𝕜 ⟩ F} (↿ f₁) u)
+      (cf₂ : ContinuousAt {Y = E₂ →L⟨ 𝕜 ⟩ F} (↿ f₂) u)
+      → HasStrictFDerivAt {𝕜 = 𝕜} {F = F} (↿ f) (ContinuousLinearMap.coprod ((↿ f₁) u) ((↿ f₂) u)) u
+  uncurry-coprod {𝕜} {E₁} {E₂} {F} {u} {f} {f₁} {f₂} df₁ df₂ cf₁ cf₂ = iff_IsLittleO.1 (
+      subst (λ (g : (E₁ × E₂) × (E₁ × E₂) → F). g =o⟨ 𝓝 (u, u) ⟩ λ p. p.0 - p.1) (sym e)
+        (rw nhds-prod-eq (IsLittleO.add h₁ h₂)))
+    where
+      nu : 𝓝 u ≡ 𝓝 u.0 ×ᶠ 𝓝 u.1
+      nu = nhds-prod-eq
 
--- ### Embedding
---
--- In this section we show that `g` has derivative `g'`
--- provided that `h ≡ f ∘ g` has derivative `f' ∘ g'`, where `f'` is a topological embedding.
+      ab : (A B C L M : F) → A - B - (L + M) ≡ (C - B - L) + (A - C - M)
+      ab A B C L M = by_abel (reify vectors) tt
 
-pub mod HasFDerivAtFilter where
-  pub of_comp_of_IsEmbedding {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {g : E → F} {f : F → G} {h : E → G}
-      {g' : E →L⟨ 𝕜 ⟩ F} {f' : F →L⟨ 𝕜 ⟩ G} {lE : Filter (E × E)} {lF : Filter (F × F)}
-      (hg : Tendsto (Prod.map g g) lE lF) (hf : HasFDerivAtFilter f f' lF)
-      (hf' : IsEmbedding ⟦ f' ⟧) (hh : HasFDerivAtFilter h (f' ∘L g') lE)
-      (hcomp : Prod.map (f ∘ g) (f ∘ g) =ᶠ⟨ lE ⟩ Prod.map h h)
-      → HasFDerivAtFilter g g' lE
-  unfolding ContinuousLinearMap.comp DFunLike.coe
-  of_comp_of_IsEmbedding {g} {g'} {f'} hg hf hf' hh hcomp = of_comp_aux hf' hg hh hf hcomp (
-      IsBigOTvs.congr_right
-        (IsThetaTvs.is_big_otvs (IsThetaTvs.symm
-            (ContinuousLinearMap.IsThetaTvs-comp f' (IsEmbedding.is_inducing hf'))))
-        λ x. map-sub f' (g x.0 - g x.1) (⟦ g' ⟧ (x.0 - x.1)))
+      e :
+          ◌≡◌ {A = (E₁ × E₂) × (E₁ × E₂) → F}
+            (λ p.
+              ↿◌ f p.0
+              - ↿◌ f p.1
+              - ⟦ ContinuousLinearMap.coprod
+                    (↿◌ {γ = E₁ →L⟨ 𝕜 ⟩ F} f₁ u)
+                    (↿◌ {γ = E₂ →L⟨ 𝕜 ⟩ F} f₂ u) ⟧
+                  (p.0 - p.1))
+            λ p.
+              (f p.0.0 p.1.1 - f p.1.0 p.1.1 - ⟦ ↿◌ {γ = E₁ →L⟨ 𝕜 ⟩ F} f₁ u ⟧ (p.0.0 - p.1.0))
+              + (f p.0.0 p.0.1 - f p.0.0 p.1.1 - ⟦ ↿◌ {γ = E₂ →L⟨ 𝕜 ⟩ F} f₂ u ⟧ (p.0.1 - p.1.1))
+      e = fun_ext λ p. rw (ContinuousLinearMap.coprod_apply _ _ (p.0 - p.1)) (ab _ _ _ _ _)
 
-pub mod HasFDerivWithinAt where
-  pub of_comp_of_IsEmbedding {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {g : E → F} {f : F → G} {h : E → G}
-      {g' : E →L⟨ 𝕜 ⟩ F} {f' : F →L⟨ 𝕜 ⟩ G} {a : E} {s : Set E} {t : Set F}
-      (hg : Tendsto g (𝓝⟨ s ⟩ a) (𝓝⟨ t ⟩ (g a))) (hf : HasFDerivWithinAt f f' t (g a))
-      (hf' : IsEmbedding ⟦ f' ⟧) (hh : HasFDerivWithinAt h (f' ∘L g') s a)
-      (hcomp : f ∘ g =ᶠ⟨ 𝓝⟨ s ⟩ a ⟩ h) (ha : a ∈ s)
-      → HasFDerivWithinAt g g' s a
-  unfolding EventuallyEqᵖ Eventuallyᵖ Filter.copy HasFDerivWithinAtᵖ Set ◌∈ᵖ◌
-  of_comp_of_IsEmbedding {g} {f} {g'} {a} hg hf hf' hh hcomp ha = enc (
-      HasFDerivAtFilter.of_comp_of_IsEmbedding {f = f} {g' = g'}
-        (Tendsto.prod_map {b = pure⟨ Filter.has_pure ⟩ a} {d = pure⟨ Filter.has_pure ⟩ (g a)} hg
-          (simp Tendsto.pure in_refl))
-        (dec hf) hf' (dec hh)
-        (EventuallyEq.prod_map hcomp (Eventually.self_of_nhds_within hcomp ha)))
+      t₁ :
+          Tendsto
+            (λ (q : ((E₁ × E₂) × (E₁ × E₂)) × E₁). (q.1, q.0.1.1))
+            (((𝓝 u.0 ×ᶠ 𝓝 u.1) ×ᶠ (𝓝 u.0 ×ᶠ 𝓝 u.1)) ×ᶠ 𝓝 u.0)
+            (𝓝 u)
+      t₁ = rw nu (
+          Tendsto.prod_mk Filter.tendsto-snd
+            (Tendsto.comp Filter.tendsto-snd (Tendsto.comp Filter.tendsto-snd Filter.tendsto-fst)))
 
-pub mod HasFDerivAt where
-  pub of_comp_of_IsEmbedding {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {g : E → F} {f : F → G} {h : E → G}
-      {g' : E →L⟨ 𝕜 ⟩ F} {f' : F →L⟨ 𝕜 ⟩ G} {a : E} (hg : ContinuousAt g a)
-      (hf : HasFDerivAt f f' (g a)) (hf' : IsEmbedding ⟦ f' ⟧) (hh : HasFDerivAt h (f' ∘L g') a)
-      (hcomp : f ∘ g =ᶠ⟨ 𝓝 a ⟩ h)
-      → HasFDerivAt g g' a
-  unfolding EventuallyEqᵖ Eventuallyᵖ HasFDerivAtᵖ
-  of_comp_of_IsEmbedding {E} ⦃cE⦄ {F} {g} {f} {h} {g'} {a} hg hf hf' hh hcomp = enc (
-      HasFDerivAtFilter.of_comp_of_IsEmbedding {f = f} {g' = g'}
-        (Tendsto.prod_map {b = Filter.has_pure.pure (U-mk E cE) a} (ContinuousAt.tendsto hg)
-          (Tendsto.pure.1 ((Eventually.pure {p = λ x. Eqᵖ F (g x) (g a)}).1 in_refl)))
-        (dec hf) hf' (dec hh)
-        (EventuallyEq.prod_map hcomp (
-          (Eventually.pure {p = λ x. Function.comp f g x ≡ᵖ h x}).1
-            (Eventually.self_of_nhds hcomp))))
+      t₂ :
+          Tendsto
+            (λ (q : ((E₁ × E₂) × (E₁ × E₂)) × E₂). (q.0.0.0, q.1))
+            (((𝓝 u.0 ×ᶠ 𝓝 u.1) ×ᶠ (𝓝 u.0 ×ᶠ 𝓝 u.1)) ×ᶠ 𝓝 u.1)
+            (𝓝 u)
+      t₂ = rw nu (
+          Tendsto.prod_mk
+            (Tendsto.comp Filter.tendsto-fst (Tendsto.comp Filter.tendsto-fst Filter.tendsto-fst))
+            Filter.tendsto-snd)
 
-pub mod HasStrictFDerivAt where
-  pub of_comp_of_IsEmbedding {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {g : E → F} {f : F → G} {h : E → G}
-      {g' : E →L⟨ 𝕜 ⟩ F} {f' : F →L⟨ 𝕜 ⟩ G} {a : E} (hg : ContinuousAt g a)
-      (hf : HasStrictFDerivAt f f' (g a)) (hf' : IsEmbedding ⟦ f' ⟧)
-      (hh : HasStrictFDerivAt h (f' ∘L g') a) (hcomp : f ∘ g =ᶠ⟨ 𝓝 a ⟩ h)
-      → HasStrictFDerivAt g g' a
-  unfolding ContinuousAtᵖ HasStrictFDerivAtᵖ
-  of_comp_of_IsEmbedding {f} {g'} hg hf hf' hh hcomp = enc (
-      HasFDerivAtFilter.of_comp_of_IsEmbedding {f = f} {g' = g'} (ContinuousAt.prod_map hg hg)
-        (dec hf) hf' (dec hh) (EventuallyEq.prod_map-nhds hcomp hcomp))
+      h₁ :
+          (λ (p : (E₁ × E₂) × (E₁ × E₂)).
+            f p.0.0 p.1.1 - f p.1.0 p.1.1 - ⟦ ↿◌ {γ = E₁ →L⟨ 𝕜 ⟩ F} f₁ u ⟧ (p.0.0 - p.1.0))
+          =o⟨ 𝓝 u ×ᶠ 𝓝 u ⟩ λ p. p.0 - p.1
+      h₁ = rw nu (
+          IsLittleO.trans_IsBigO
+            (let instance r = IsRcLikeNormedField.rclike 𝕜 in
+              let instance nE = NormedSpace.restrict_scalars ℝ 𝕜 E₁ in
+              IsLittleO.sub-sub-fderiv (Tendsto.comp Filter.tendsto-fst Filter.tendsto-fst)
+                (Tendsto.comp Filter.tendsto-fst Filter.tendsto-snd) Set.univ
+                (Eventually.mono (Eventually.true _) λ _ _. Set.subset-univ _)
+                {f = λ p x. f x p.1.1} {f' = λ p x. f₁ x p.1.1}
+                (rw (nhds_within-univ u.0)
+                  (Eventually.mono (Tendsto.eventually t₁ df₁) λ _. HasFDerivWithinAt.univ.1))
+                (rw (nhds_within-univ u.0)
+                  (Tendsto.comp {g = ↿◌ f₁} (unfold ContinuousAtᵖ in cf₁) t₁)))
+            (IsBigO.of_le _ λ x. norm-fst-le (x.0 - x.1)))
 
--- ### Local left inverse (equivalence)
-
-pub mod HasFDerivAt where
-  -- If `f (g x) ≡ x` for `x` in some neighborhood of `a`, `g` is continuous at `a`,
-  -- and `f` has an invertible derivative `f'` at `g a`, then `g` has the derivative `f' ⁻¹` at `a`.
-  --
-  -- This is one of the easy parts of the inverse function theorem: it assumes that we already have
-  -- an inverse function.
-  pub of_local_LeftInverse {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {g : E → F} {f : F → E} {f' : F ≃L⟨ 𝕜 ⟩ E}
-      {a : E} (hg : ContinuousAt g a)
-      (hf : HasFDerivAt f (ContinuousLinearEquiv.to_continuous_linear_map f') (g a))
-      (hfg : ∀ᶠ (𝓝 a) λ y. f (g y) ≡ᵖ y)
-      → HasFDerivAt g
-          (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm f'))
-          a
-  unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
-      ContinuousLinearMap.id DFunLike.coe EventuallyEqᵖ
-  of_local_LeftInverse {f'} {a} hg hf hfg =
-      of_comp_of_LeftInverse
-        {f'symm = ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm f')} hg
-        hf (id a) hfg (enc (ContinuousLinearEquiv.symm_apply_apply f'))
-
-pub mod HasFDerivWithinAt where
-  -- If `f (g x) ≡ x` for `x` in a neighborhood of `a` within `s`,
-  -- `g` maps a neighborhood of `a` within `s` to a neighborhood of `g a` within `t`,
-  -- and `f` has an invertible derivative `f'` at `g a` within `t`,
-  -- then `g` has the derivative `f' ⁻¹` at `a` within `s`.
-  --
-  -- This is one of the easy parts of the inverse function theorem: it assumes that we already have
-  -- an inverse function.
-  pub of_local_LeftInverse {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {g : E → F} {f : F → E} {f' : F ≃L⟨ 𝕜 ⟩ E}
-      {a : E} {s : Set E} {t : Set F} (hg : Tendsto g (𝓝⟨ s ⟩ a) (𝓝⟨ t ⟩ (g a)))
-      (hf : HasFDerivWithinAt f (ContinuousLinearEquiv.to_continuous_linear_map f') t (g a))
-      (ha : a ∈ s) (hfg : ∀ᶠ (𝓝⟨ s ⟩ a) λ x. f (g x) ≡ᵖ x)
-      → HasFDerivWithinAt g
-          (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm f'))
-          s a
-  unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
-      ContinuousLinearMap.id DFunLike.coe EventuallyEqᵖ
-  of_local_LeftInverse {f'} {a} {s} hg hf ha hfg =
-      of_comp_of_LeftInverse
-        {f'symm = ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm f')} hg
-        hf (id a s) hfg (enc (ContinuousLinearEquiv.symm_apply_apply f')) ha
-
-pub mod HasStrictFDerivAt where
-  -- If `f (g y) ≡ y` for `y` in some neighborhood of `a`, `g` is continuous at `a`, and `f` has an
-  -- invertible derivative `f'` at `g a` in the strict sense, then `g` has the derivative `f' ⁻¹` at
-  -- `a` in the strict sense.
-  --
-  -- This is one of the easy parts of the inverse function theorem: it assumes that we already have
-  -- an inverse function.
-  pub of_local_LeftInverse {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {f' : E ≃L⟨ 𝕜 ⟩ F} {g : F → E}
-      {a : F} (hg : ContinuousAt g a)
-      (hf : HasStrictFDerivAt f (ContinuousLinearEquiv.to_continuous_linear_map f') (g a))
-      (hfg : ∀ᶠ (𝓝 a) λ y. f (g y) ≡ᵖ y)
-      → HasStrictFDerivAt g
-          (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm f'))
-          a
-  unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
-      ContinuousLinearMap.id DFunLike.coe EventuallyEqᵖ
-  of_local_LeftInverse {f'} {a} hg hf hfg =
-      of_comp_of_LeftInverse
-        {f'symm = ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm f')} hg
-        hf (id a) hfg (enc (ContinuousLinearEquiv.symm_apply_apply f'))
-
-pub mod OpenPartialHomeomorph where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : OpenPartialHomeomorph E F)
-      {f' : E ≃L⟨ 𝕜 ⟩ F} {a : F} (ha : a ∈ f.target) where
-    -- If `f` is an open partial homeomorphism defined on a neighborhood of
-    -- `OpenPartialHomeomorph.symm f a`, and `f` has an invertible derivative `f'` in the sense of
-    -- strict differentiability at `OpenPartialHomeomorph.symm f a`, then
-    -- `OpenPartialHomeomorph.symm f` has the derivative `f' ⁻¹` at `a`.
-    --
-    -- This is one of the easy parts of the inverse function theorem: it assumes that we already
-    -- have an inverse function.
-    pub HasStrictFDerivAt-symm :
-        (htff' : HasStrictFDerivAt
-          ⟦ f ⟧ʰ
-          (ContinuousLinearEquiv.to_continuous_linear_map f')
-          (⟦ symm f ⟧ʰ a))
-        → HasStrictFDerivAt
-            ⟦ symm f ⟧ʰ
-            (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm f'))
-            a
-    unfolding symm PartialEquiv.symm PartialHomeomorph.symm
-    HasStrictFDerivAt-symm htff' =
-        HasStrictFDerivAt.of_local_LeftInverse (continuous_at (symm f) ha) htff'
-          (Eventually-RightInverse f ha)
-
-    -- If `f` is an open partial homeomorphism defined on a neighborhood of
-    -- `OpenPartialHomeomorph.symm f a`, and `f` has an invertible derivative `f'` at
-    -- `OpenPartialHomeomorph.symm f a`, then `OpenPartialHomeomorph.symm f` has the derivative
-    -- `f' ⁻¹` at `a`.
-    --
-    -- This is one of the easy parts of the inverse function theorem: it assumes that we already
-    -- have an inverse function.
-    pub HasFDerivAt-symm :
-        (htff' : HasFDerivAt
-          ⟦ f ⟧ʰ
-          (ContinuousLinearEquiv.to_continuous_linear_map f')
-          (⟦ symm f ⟧ʰ a))
-        → HasFDerivAt
-            ⟦ symm f ⟧ʰ
-            (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm f'))
-            a
-    unfolding symm PartialEquiv.symm PartialHomeomorph.symm
-    HasFDerivAt-symm htff' =
-        HasFDerivAt.of_local_LeftInverse (continuous_at (symm f) ha) htff'
-          (Eventually-RightInverse f ha)
+      h₂ :
+          (λ (p : (E₁ × E₂) × (E₁ × E₂)).
+            f p.0.0 p.0.1 - f p.0.0 p.1.1 - ⟦ ↿◌ {γ = E₂ →L⟨ 𝕜 ⟩ F} f₂ u ⟧ (p.0.1 - p.1.1))
+          =o⟨ 𝓝 u ×ᶠ 𝓝 u ⟩ λ p. p.0 - p.1
+      h₂ = rw nu (
+          IsLittleO.trans_IsBigO
+            (let instance r = IsRcLikeNormedField.rclike 𝕜 in
+              let instance nE = NormedSpace.restrict_scalars ℝ 𝕜 E₂ in
+              IsLittleO.sub-sub-fderiv (Tendsto.comp Filter.tendsto-snd Filter.tendsto-fst)
+                (Tendsto.comp Filter.tendsto-snd Filter.tendsto-snd) Set.univ
+                (Eventually.mono (Eventually.true _) λ _ _. Set.subset-univ _) {f = λ p. f p.0.0}
+                {f' = λ p. f₂ p.0.0}
+                (rw (nhds_within-univ u.1)
+                  (Eventually.mono (Tendsto.eventually t₂ df₂) λ _. HasFDerivWithinAt.univ.1))
+                (rw (nhds_within-univ u.1)
+                  (Tendsto.comp {g = ↿◌ f₂} (unfold ContinuousAtᵖ in cf₂) t₂)))
+            (IsBigO.of_le _ λ x. norm-snd-le (x.0 - x.1)))

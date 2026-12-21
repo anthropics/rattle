@@ -1,45 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: computing this constant faulted: Overflow
+  --> waiting_constants.rs:21:1
+   |
+21 | const OVERFLOWS: u8 = FINE + 254;
+   | ^
 
-//! A constant that names such a function waits for its real type, and then runs like any other.
+error: computing this constant faulted: IndexOutOfRange
+  --> waiting_constants.rs:23:1
+   |
+23 | const OUT_OF_RANGE: &str = {
+   | ^
 
-fn numbers() -> impl Iterator<Item = u8> {
-    (0..3).map(|it: u8| it + 1)
-}
+error: computing this constant runs the destructor `app::impl-Drop-for-Loud::drop`, in `core::ops::impl-Drop-for-A-B::drop`
+  --> waiting_constants.rs:28:1
+   |
+28 | const DROPS: () = {
+   | ^
 
-struct Loud;
+error: computing this constant faulted: Overflow
+  --> waiting_constants.rs:34:1
+   |
+34 | const NEEDS_A_LAYOUT: u8 = {
+   | ^
 
-impl Drop for Loud {
-    fn drop(&mut self) {}
-}
+error: computing this constant makes a NaN, whose bits could differ at each use; make the NaN in a constant of its own
+  --> waiting_constants.rs:42:1
+   |
+42 | const NAN_BITS: u64 = {
+   | ^
 
-const FINE: u8 = {
-    let _make = numbers;
-    3
-};
-
-const OVERFLOWS: u8 = FINE + 254;
-
-const OUT_OF_RANGE: &str = {
-    let _make = numbers;
-    ["a", "b"][FINE as usize]
-};
-
-const DROPS: () = {
-    let _both = (numbers, Loud);
-};
-
-struct Slot<I, F: Fn() -> I>(F, Option<I>);
-
-const NEEDS_A_LAYOUT: u8 = {
-    let _slot = Slot(numbers, None);
-    FINE - 4
-};
-
-const ZERO: std::num::MaybeNan<f64> = 0.0;
-
-// Each use runs this body, though it gives a scalar.
-const NAN_BITS: u64 = {
-    let (_make, nan) = (numbers, ZERO / ZERO);
-    unsafe { *(&raw const nan as *const u64) }
-};
+found 5 errors

@@ -1,184 +1,152 @@
--- Copyright (c) 2021 Chris Hughes. All rights reserved.
+-- Copyright (c) 2022 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Junyan Xu, Jujian Zhang
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Artinian rings
+-- # Bézout rings
 --
--- A ring is said to be left (or right) Artinian if it is Artinian as a left (or right) module over
--- itself, or simply Artinian if it is both left and right Artinian.
---
--- ## Main definitions
---
--- * `IsArtinianRing R` (in `mathlib.RingTheory.Artinian.Defs`) is the proposition that `R` is a
---   left Artinian ring.
+-- A Bézout ring (Bezout ring) is a ring whose finitely generated ideals are principal. Notable
+-- examples include principal ideal rings, valuation rings, and the ring of algebraic integers.
 --
 -- ## Main results
---
--- * `IsArtinianRing.localization-Surjective`: the canonical homomorphism from a commutative
---   Artinian ring to any localization of itself is surjective.
---
--- * `IsArtinianRing.IsNilpotent-jacobson-bot`: the Jacobson radical of a commutative Artinian ring
---   is a nilpotent ideal.
---
--- ## References
---
--- * [M. F. Atiyah and I. G. Macdonald, *Introduction to commutative algebra*][atiyah-macdonald]
--- * [P. Samuel, *Algebraic Theory of Numbers*][samuel1967]
---
--- ## Tags
---
--- Artinian, artinian, Artinian ring, artinian ring
+-- - `IsBezout.iff_span-pair-IsPrincipal`: It suffices to verify every span {x, y} is principal.
+-- - `IsBezout.tfae`: For a Bézout domain, Noetherian ↔ PID ↔ UFD ↔ ACCP
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, IsScalarTower-right, algebra_map
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Operations use Submodule-has_pow
-from mathlib.Algebra.Algebra.Pi use Pi-algebra
-from mathlib.Algebra.Field.Defs use Field-to_semifield, Semifield-to_comm_semiring
-use mathlib.Algebra.Field.Equiv.MulEquiv
-from mathlib.Algebra.Field.IsField use IsField
-use mathlib.Algebra.Field.IsField.Field
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, Monoid-to_mul_action
-from mathlib.Algebra.Group.Hom.Defs use map-mul
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Monoid-to_npow, NPow-to_pow, mul-one, pow-succ
-from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul, mul_assoc
-from mathlib.Algebra.Group.Submonoid.Defs use
-    Submonoid, Submonoid-coded, Submonoid-one, Submonoid-set_like, Submonoid-set_like-sort,
-    Submonoid-submonoid_class, SubmonoidClass-has_pow
-use mathlib.Algebra.Group.Units.Basic.IsUnit
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent, IsReduced
-from mathlib.Algebra.GroupWithZero.Defs use
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, SemigroupWithZero-to_semigroup
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Semiring-to_module
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot
-use mathlib.Algebra.Module.Submodule.Lattice.Submodule
-from mathlib.Algebra.Module.Submodule.Pointwise use Submodule-pointwise_zero
-from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
+from mathlib.Algebra.Module.Defs use Semiring-to_module
+from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-coded
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring-to_semigroup_with_zero, Ring, Ring-to_add_group_with_one, Ring-to_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    distrib_of_semiring, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid_with_zero,
+    CommSemiring-to_semiring, IsDomain, Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring
 from mathlib.Algebra.Ring.Hom.Defs use
-    NonUnitalRingHomClass-to_mul_hom_class, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
-    RingHom-ring_hom_class, RingHomClass-to_non_unital_ring_hom_class
-from mathlib.Algebra.Ring.Pi use Pi-semiring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.GroupTheory.MonoidLocalization.Basic use Localization
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class, ◌→+*◌
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subtype
+from mathlib.Core.Wf use WellFounded-encodes
+use mathlib.Data.Set.Image.Set
+from mathlib.LinearAlgebra.Span.Defs use Submodule-IsPrincipal-mere
+use mathlib.Order.RelIso.Basic.RelEmbedding
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
-    Zero-coded, ap, dec, enc, fun_ext, in_and, obtain, obtain₂, out_and, propext, ×_encodes, ×_mere,
-    Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes,
-    ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, ↥◌, ◌*◌, ◌^◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Surjective, Unique-inhabited, default, s_inf, set_of, ⊥ₒ
-from mathlib.RingTheory.Artinian.Defs use IsArtinianRing
-from mathlib.RingTheory.Artinian.Module use IsArtinianRing-is_semiprimary_ring
-use mathlib.RingTheory.Artinian.Module.IsArtinian
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-encodes
-from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes
-from mathlib.RingTheory.Ideal.Quotient.Basic use Ideal-Quotient-field
-from mathlib.RingTheory.Ideal.Quotient.Defs use
-    Ideal-Quotient-comm_ring, Ideal-Quotient-semiring, Ideal-has_quotient
-from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-algebra_quotient
-use mathlib.RingTheory.Jacobson.Semiprimary.IsSemiprimaryRing
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing
-from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic use
-    IsLocalRing-maximal_ideal-is_maximal, IsLocalRing-unique_maximal_spectrum
-from mathlib.RingTheory.Localization.Defs use IsLocalization, Localization-is_localization
-use mathlib.RingTheory.Localization.Defs.IsLocalization
-from mathlib.RingTheory.Nilpotent.Lemmas use nilradical
-from mathlib.RingTheory.OreLocalization.Ring use
-    OreLocalization-algebra, OreLocalization-comm_semiring, OreLocalization-semiring
-from mathlib.RingTheory.Spectrum.Maximal.Defs use MaximalSpectrum, MaximalSpectrum-coded
+    Coded, El-coded, El-encodes, Subtype, U-coded, ap, dec, enc, iff_by, in_all, in_all₃, in_eq,
+    in_ex, in_exists, in_refl, obtain, out_eq, refl, sym, Π_encodes, Π_mere, Σ_coded, ∃_encodes,
+    ∃_imp, ≡_encodes, ◌<ᵖ◌, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Injectiveᵖ, Surjective, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.RingTheory.Ideal.Span use
+    IsPrincipalIdealRing, IsPrincipalIdealRing-encodes, IsPrincipalIdealRingᵖ
+from mathlib.RingTheory.Noetherian.Defs use
+    IsNoetherian-encodes, IsNoetherianRing, IsNoetherianRingᵖ
+use mathlib.RingTheory.Noetherian.Defs.IsNoetherian
+use mathlib.RingTheory.Noetherian.Defs.IsNoetherianRing
+from mathlib.RingTheory.PrincipalIdealDomain use
+    IsBezout, IsBezout-span_pair_is_principal, PrincipalIdealRing-to_unique_factorization_monoid
+use mathlib.RingTheory.PrincipalIdealDomain.IsPrincipalIdealRing
+use mathlib.RingTheory.PrincipalIdealDomain.PrincipalIdealRing
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
+    UniqueFactorizationMonoid, UniqueFactorizationMonoid-encodes, UniqueFactorizationMonoidᵖ,
+    WfDvdMonoid, WfDvdMonoidᵖ
+from std.List use [], ◌∷◌
+use std.Logic.Iff
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use radical, radical-eq-s_inf
-  pub from mathlib.RingTheory.Jacobson.Ideal.Ideal use jacobson-bot
-  unfoldable pub from mathlib.RingTheory.Jacobson.Ideal.Ideal use jacobson
-pub mod IsArtinianRing where
-  pub from mathlib.RingTheory.Artinian.Module.IsArtinianRing use IsPrime-iff_IsMaximal, equiv_pi
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold
-  pub from mathlib.RingTheory.Artinian.Module.Surjective use is_artinian_ring
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use map, map-span
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use span-singleton-lt-span-singleton
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fgᵖ
+pub mod IsBezout where
+  pub from mathlib.RingTheory.PrincipalIdealDomain.IsBezout use
+      IsPrincipal-of_Fg, gcd, mk, span-gcd, span_pair_is_principal
 
-pub mod IsArtinianRing where
-  pub IsNilpotent-jacobson-bot {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃arR : IsArtinianRing R⦄
-      → IsNilpotent (Ideal.jacobson {R = R} ⊥ₒ)
-  IsNilpotent-jacobson-bot = search (IsSemiprimaryRing.is_nilpotent, Ideal.jacobson-bot)
+mod List where
+  pub from mathlib.Data.List.Tfae.List use Tfae
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃arR : IsArtinianRing R⦄ where
-    pub jacobson-eq-radical : (I : Ideal R) → Ideal.jacobson I ≡ Ideal.radical I
-    unfolding Ideal.jacobson
-    jacobson-eq-radical I = rw (Ideal.radical-eq-s_inf I) (
-        ap (λ P. s_inf ⦃i = Submodule.inf_set⦄ (set_of P))
-          (fun_ext λ J.
-            propext
-              (λ h. in_and (out_and h).0 (enc ((IsPrime-iff_IsMaximal J).1 (dec (out_and h).1))),
-                λ h. in_and (out_and h).0 (enc ((IsPrime-iff_IsMaximal J).0 (dec (out_and h).1))))))
+  pub mod IsChain where
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
 
-    pub IsNilpotent-nilradical : IsNilpotent (nilradical R)
-    unfolding nilradical
-    IsNilpotent-nilradical = rw (← jacobson-eq-radical 𝟘) IsNilpotent-jacobson-bot
+  pub mod Tfae where
+    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
 
-  -- Commutative Artinian reduced local ring is a field.
-  pub IsField-of_IsReduced_of_IsLocalRing {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃arR : IsArtinianRing R⦄ ⦃redR : IsReduced R⦄
-      ⦃lrR : IsLocalRing R⦄
-      → IsField R
-  IsField-of_IsReduced_of_IsLocalRing R =
-      let d = (default {α = MaximalSpectrum R}).as_ideal in
-      MulEquiv.is_field (Field.to_is_field (R ⧸ d)) (
-        RingEquiv.to_mul_equiv (
-          RingEquiv.trans (AlgEquiv.to_ring_equiv (equiv_pi R))
-            (RingEquiv.pi_unique λ I. R ⧸ I.as_ideal)))
+mod Submodule where
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use IsPrincipal, span-insert
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃arR : IsArtinianRing R⦄ where
-    mod _ {κ} (S : Submonoid R) (L : Type κ) ⦃cL : Coded L⦄ ⦃sL : CommSemiring L⦄
-        ⦃algRL : Algebra R L⦄ ⦃locSL : IsLocalization S L⦄ where
-      -- Localizing an Artinian ring can only reduce the amount of elements.
-      pub localization-Surjective : Surjective ⟦ algebra_map R L ⟧
-      localization-Surjective = Surjective.fold λ r'.
-          obtain₂ (IsLocalization.exists_mk'-eq S r') λ r₁ s h. rw (← h) (
-            obtain {P = λ r₂. IsLocalization.mk' L 𝟙 s ≡ ⟦ algebra_map R L ⟧ r₂}
-              (obtain₂ (IsArtinian.exists_pow-succ-smul-dvd s.0 𝟙) λ (n : ℕ) r hr. ∣ (r,
-                rw (← IsLocalization.mk'-one {M = S} L r) (
-                  IsLocalization.mk'-eq_iff_eq.1 (
-                    rw (mul-one (𝟙 {α = ↥ S}).0,
-                      ← IsUnit.mul_left_cancel (IsLocalization.map_units L (s ^ n)) (
-                        simp map-mul at
-                          (ap ⟦ algebra_map R L ⟧ (rw (pow-succ, mul_assoc _) at hr))),
-                      map-mul)))) ∣₁)
-              λ (r₂ : R) h. ∣ (r₁ * r₂, rw (IsLocalization.mk'-eq-mul-mk'-one, map-mul, h)) ∣₁)
+  pub mod Fg where
+    pub from mathlib.RingTheory.Finiteness.Basic.Submodule.Fg use induction
 
-      pub localization_artinian : IsArtinianRing L
-      localization_artinian = Surjective.is_artinian_ring localization-Surjective
+  pub mod IsPrincipal where
+    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use intro, mk, principal
 
-    instance pub has_localization : (S : Submonoid R) → IsArtinianRing (Localization S)
-    has_localization S = localization_artinian S (Localization S)
+pub mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use «unfold»
 
-pub from IsArtinianRing use has_localization as IsArtinianRing-has_localization
+pub mod IsBezout where
+  pub iff_span-pair-IsPrincipal {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      → IsBezout R ↔ ((x y : R) → Submodule.IsPrincipal (Ideal.span ｛ x ， y ｝ˢ))
+  unfolding Ideal.Fgᵖ Submodule.Fgᵖ
+  iff_span-pair-IsPrincipal = (λ H. span_pair_is_principal ⦃bezR = H⦄,
+      λ H. mk (
+        Submodule.Fg.induction (λ x. Submodule.IsPrincipal.mk (in_ex x in_refl))
+          λ N₁ N₂ _ _ a.
+            let x = a in
+            obtain (Submodule.IsPrincipal.principal N₁ ⦃i = x⦄) λ x h. rw h λ a.
+              let x'' = a in
+              obtain (Submodule.IsPrincipal.principal N₂ ⦃i = x''⦄)
+                λ y h. rw (h, ← Submodule.span-insert) (H x y)))
+
+pub mod Surjective where
+  pub is_bezout {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+      (f : R →+* S) (hf : Surjective ⟦ f ⟧) ⦃bezR : IsBezout R⦄
+      → IsBezout S
+  is_bezout f hf = IsBezout.iff_span-pair-IsPrincipal.1 λ x y.
+      obtain (Surjective.unfold hf x) λ a ha. obtain (Surjective.unfold hf y) λ b hb.
+        Submodule.IsPrincipal.intro (
+          ∣ (⟦ f ⟧ (IsBezout.gcd a b),
+            rw (← ha, ← hb)
+              (sym
+                  (Ideal.map-span f ｛ a ， b ｝ˢ ∙ rw (Set.image-insert-eq, Set.image-singleton) refl)
+                ∙ ap (Ideal.map f) (sym (IsBezout.span-gcd a b))
+                ∙ Ideal.map-span f ｛ IsBezout.gcd a b ｝ˢ
+                ∙ rw Set.image-singleton refl)) ∣₁)
+
+pub mod IsBezout where
+  pub tfae {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃bezR : IsBezout R⦄ ⦃domR : IsDomain R⦄
+      → List.Tfae [ IsNoetherianRingᵖ R, IsPrincipalIdealRingᵖ R, UniqueFactorizationMonoidᵖ R,
+          WfDvdMonoidᵖ R ]
+  unfolding DFunLike.coe Ideal.Fgᵖ Injectiveᵖ List.get_last List.get_last_d Submodule.Fgᵖ ◌<ᵖ◌
+  tfae {R} =
+      let t₁ : IsNoetherianRing R → IsPrincipalIdealRing R =
+        λ x. IsPrincipalIdealRing.of_is_noetherian_ring_of_is_bezout ⦃nrR = x⦄ in
+      let t₂ : IsPrincipalIdealRing R → UniqueFactorizationMonoid R =
+        λ x. PrincipalIdealRing.to_unique_factorization_monoid ⦃pirR = x⦄ in
+      let t₃ : UniqueFactorizationMonoid R → WfDvdMonoid R = λ x. x.to_well_founded in
+      let t₄ : WfDvdMonoid R → IsNoetherianRing R = λ x. IsNoetherianRing.iff.1 (
+        IsNoetherian.iff_Fg-WellFounded.1 (
+          RelEmbedding.well_founded
+            (record {
+              to_embedding = record {
+                to_fun = g;
+                inj'' = in_all₃ λ x y e.
+                    in_eq (Subtype.ext (k x ∙ ap (λ z. Ideal.span ｛ z ｝ˢ) (out_eq e) ∙ sym (k y)));
+              };
+              map_rel_iff'' = λ a b.
+                  Iff.trans (Iff.symm Ideal.span-singleton-lt-span-singleton)
+                    (rw (← k a, ← k b) (iff_by refl));
+            })
+            x)) in
+      List.Tfae.of_cycle
+        (List.IsChain.cons_cons (in_all λ h. enc (t₁ (dec h))) (
+          List.IsChain.cons_cons (in_all λ h. enc (t₂ (dec h))) (
+            List.IsChain.cons_cons (in_all λ h. enc (t₃ (dec h)))
+              (List.IsChain.singleton (WfDvdMonoidᵖ R)))))
+        λ h. enc (t₄ (dec h))
+    where
+      g : Subtype (λ (N : Submodule R R). Submodule.Fgᵖ N) → R
+      g I = Classical.choose (enc
+            (Submodule.IsPrincipal.principal I.0 ⦃i = IsPrincipal-of_Fg I.0 I.1⦄))
+
+      k : (I : Subtype λ (N : Submodule R R). Submodule.Fgᵖ N) → I.0 ≡ Ideal.span ｛ g I ｝ˢ
+      k I = dec (Classical.choose_spec (in_exists (
+            ∃_imp (λ _. in_eq)
+              (Submodule.IsPrincipal.principal I.0 ⦃i = IsPrincipal-of_Fg I.0 I.1⦄))))

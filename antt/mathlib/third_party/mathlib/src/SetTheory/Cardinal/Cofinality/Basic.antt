@@ -1,338 +1,747 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2026 Violeta Hernández Palacios. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Floris van Doorn, Violeta Hernández Palacios
+-- Authors: Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cofinality of an order
+-- # Club sets and stationary sets
 --
--- This file contains the definition of the cofinality `Order.cof α` of an order. This is the
--- smallest cardinality of a cofinal subset.
+-- A subset of a well-ordered type `α` is called a **club set** when it is closed in the order
+-- topology and cofinal. If `α` has no maximum, then an equivalent condition is that `α` is closed
+-- and unbounded; hence the name.
+--
+-- A **stationary set** is a set which intersects all club sets.
+--
+-- ## Implementation notes
+--
+-- We spell out the closure property using `DirSupClosed`. For any type equipped with the
+-- Scott-Hausdorff topology (which includes well-orders with the order topology), `DirSupClosed s`
+-- and `IsClosed s` are equivalent predicates.
 
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Countable.Defs use Countable, Nat-countable
 from mathlib.Basic.IsEmpty.Basic use not-IsEmpty_iff
-from mathlib.Basic.IsEmpty.Defs use IsEmpty, IsEmpty-mere
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
 use mathlib.Core.Classical.Classical
-from mathlib.Core.Prelude use Nat-inhabited, nonempty_of_inhabited
-from mathlib.Core.PropLemmas use not_exists
-from mathlib.Data.Nat.Basic use Nat-linear_order, Nat-preorder
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use Set, Set-has_membership
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.Basic use Subtype-linear_order, Subtype-preorder
-from mathlib.Order.BoundedOrder.Basic use OrderTop, OrderTop-to_top
-use mathlib.Order.BoundedOrder.Basic.IsTop
-from mathlib.Order.Bounds.Defs use IsCofinal, IsCofinalᵖ
-from mathlib.Order.Cofinal use Subtype-inhabited, not-IsCofinal_iff
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_inf-le', ci_inf-mem, le-ci_inf_iff'
-from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
-    ConditionallyCompletePartialOrderInf-to_inf_set
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_partial_order, not-lt
-from mathlib.Order.Defs.PartialOrder use
-    Preorder, le_antisymm, le_iff_lt-or-eq, le_of_lt, le_trans, lt_of_le_of_lt
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection
-from mathlib.Order.Hom.Basic use ◌≃o◌
-from mathlib.Order.Max use IsTop, NoMaxOrder, NoTopOrder, no_top_order_of_no_max_order
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+from mathlib.Core.Wf use WellFounded-encodes
+from mathlib.Instances.Parts.Data use basics, class_codes, complete_lattices, naturals, sets
+use mathlib.Logic.Function.Defs.IsFixedPt
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+from mathlib.Order.Bounds.Basic use mem-lower_bounds, mem-upper_bounds
+use mathlib.Order.Bounds.Defs.IsLeast
+from mathlib.Order.Cofinal use not-IsCofinal_iff
+use mathlib.Order.Cofinal.BddAbove
+use mathlib.Order.ConditionallyCompleteLattice.Defs.ConditionallyCompleteLattice
+from mathlib.Order.DirSupClosed use DirSupClosed
+use mathlib.Order.DirSupClosed.DirSupClosed
+use mathlib.Order.Directed.DirectedOn
+use mathlib.Order.Disjoint.Disjoint
+from mathlib.Order.IsNormal use Order-IsNormal-encodes
+from mathlib.Order.Max use NoMaxOrder, NoMaxOrder-encodes, NoTopOrder-encodes, exists_gt
 use mathlib.Order.Max.NoTopOrder
-from mathlib.Order.Monotone.Defs use StrictMono
-from mathlib.Order.Nat use Nat-no_max_order
-from mathlib.Order.Notation use ⊤
-from mathlib.Order.SetNotation use ⋃₀◌, ⋃◌, ⨅◌
+from mathlib.Order.SuccPred.Nat use Nat-is_succ_archimedean, Nat-succ_add_order
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Subtype, dec, enc, fun_ext⁻, in_exists, le_of_le_of_eq, lt_of_eq_of_lt,
-    obtain, or_elim, or_inr, out_eq, out_ex, out_false, refl, subst, suppose_not, sym, ℕ, ∀ᵖ, ∃, ∃ᵖ,
-    ∃ᵖ_intro, ∥∥₁_map, 𝟘, 𝟙, ↥◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
-from mathlib.SetTheory.Cardinal.Defs use
-    Cardinal, Cardinal-coded, Cardinal-has_one, Cardinal-has_zero, ℵ₀, ♯ᶜ◌
+    Coded, El, Enc, Mere, Nonempty, by_em, by_prf, dec, enc, encoded, in_all, in_and, in_exists,
+    in_not, inl, inr, mere, obtain, or_elim, or_inl, or_inr, refl, subst, suc, suppose_not, sym,
+    zero, Ω, ℕ, ∀ᵖ, ∃, ∅, ∥∥₁_map, 𝟙, ↥◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    BddAbove, ChainCompletePartialOrder-to_partial_order, CompleteSemilatticeInf-to_partial_order,
+    ConditionallyCompleteLattice-to_sup_set, ConditionallyCompleteLinearOrder,
+    ConditionallyCompleteLinearOrder-to_linear_order,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Countable, Disjoint, Disjointᵖ,
+    IsCofinal, IsCofinalᵖ, IsEmpty, IsEmpty-encodes, IsLub, IsLubᵖ, LinearOrder,
+    LinearOrder-to_lattice, LinearOrder-to_partial_order, Nat-infinite, OrderBot-to_bot,
+    OrderIso-fun_like-coe, OrderTop, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set,
+    StrictMono, Subsingleton, Subtype-is_empty, True-inhabited, WellFoundedLt, bot_nonempty, i_sup,
+    is_preorder, lawful_order_lt', le-cs_sup, le-top, le_antisymm, le_of_Subsingleton, le_refl,
+    le_trans, lt-or-gt_of_ne, lt_of_le_of_lt, lt_of_le_of_ne', lt_of_lt_of_le, lt_of_lt_of_le',
+    lt_trans, ne_of_gt, nonempty_of_inhabited, not-le_of_gt, not-lt, not-lt_of_ge, not_existsᵖ,
+    not_forallᵖ, not_impᵖ, s_sup, set_of, top-le_iff, top_order_or_no_top_order, upper_bounds, ⊤,
+    ⋂₀◌, ⋂◌, ⋃₀◌, ⋃◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ⨆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ,
+    ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.SetTheory.Cardinal.Cofinality.Enum use IsRegularCardinalOrder
+from mathlib.SetTheory.Cardinal.Defs use Cardinal-coded, Cardinal-has_one, ℵ₀, ♯ᶜ◌
 from mathlib.SetTheory.Cardinal.Order use
-    Cardinal-conditionally_complete_linear_order_bot, Cardinal-linear_order, Cardinal-lt_wf
+    Cardinal-has_le, Cardinal-linear_order, Cardinal-partial_order
 from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod Cardinal where
   pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use
-      lift-i_inf, lt-one_iff, mk-Set-eq-one_iff, mk-image-le-lift, mk-le-aleph0,
-      mk-le-one_iff_Set-Subsingleton, mk-lt-aleph0_iff, mk-range-le, mk-range-le-lift, mk-singleton,
-      mk-univ, one-le_iff_ne-zero, one-lt-aleph0
-  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use
-      lift, lift-eq-id, mk, mk-eq-zero, mk-eq-zero_iff
-  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-le
-pub mod GaloisConnection where
-  pub from mathlib.Order.Cofinal.GaloisConnection use map-IsCofinal
-pub mod IsCofinal where
+      le-aleph0_iff_Set-Countable, le-one_iff_Subsingleton, mk-image-le, mk-range-le,
+      mk-range-le-lift, one-lt-aleph0
+  pub from mathlib.SetTheory.Cardinal.Cofinality.Enum.Cardinal use ord-cardinal_mk
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift, lift-eq-id, lift-uzero
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-lt
+  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use mk-Iio-lt
+  unfoldable pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use aleph0
+mod Function where
+  pub from mathlib.Dynamics.FixedPoints.Defs.Function use fixed_points, mem-fixed_points
+  pub from mathlib.Logic.Function.Iterate.Function use iterate-succ_apply'
+mod IsCofinal where
   pub from mathlib.Order.Bounds.Defs.IsCofinal use fold, «unfold»
-  pub from mathlib.Order.Cofinal.IsCofinal use empty_iff, image, singleton_iff, univ
+  pub from mathlib.Order.Cofinal.IsCofinal use
+      empty_iff, iff_top-mem, mono, nonempty, of_IsEmpty, top-mem, univ
+mod IsLub where
+  pub from mathlib.Order.Bounds.Basic.IsLub use exists_between, inter-Ici_of_mem, unique
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.IsLub use cs_sup
+  pub from mathlib.Order.ConditionallyCompleteLattice.Indexed.IsLub use ci_sup
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ, not-succ-le-zero
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod OrderIso where
-  pub from mathlib.Order.GaloisConnection.Basic.OrderIso use to_GaloisConnection
-  pub from mathlib.Order.Hom.Basic.OrderIso use symm
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use IsEmpty-coe-sort
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_union-range
-  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self
-  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.SetNotation.Set use s_union
-
-  pub mod Finite where
-    pub from mathlib.Order.Preorder.Finite.Set.Finite use exists_Subsingleton-IsCofinal
-
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use le_iff_le
-  pub from mathlib.Order.Monotone.Defs.StrictMono use monotone
-
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use mk
-  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
-  pub from mathlib.Order.Monotone.Defs.Subtype use StrictMono-coe
-
--- ### Cofinality of orders
 
 pub mod Order where
-  -- The cofinality of a preorder is the smallest cardinality of a cofinal subset.
-  unfoldable pub cof {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → Cardinal {ℓ}
-  cof α = ⨅ λ (s : Subtype λ (s : Set α). IsCofinalᵖ s). ♯ᶜ ↥ s.0
+  pub from mathlib.Order.IsNormal.Order use IsNormal
+  pub from mathlib.SetTheory.Cardinal.Cofinality.Basic.Order use
+      aleph0-le-cof, cof, cof-eq-one, cof-le, cof-lt-aleph0_iff, one-lt-cof, one-lt-cof_iff
+  pub from mathlib.SetTheory.Cardinal.Cofinality.Enum.Order use cof-eq-cardinal_mk, enum
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub cof-le : {s : Set α} (h : IsCofinal s) → cof α ≤ ♯ᶜ ↥ s
-    unfolding cof
-    cof-le {s} h =
-        ci_inf-le' (λ (t : Subtype λ (s : Set α). IsCofinalᵖ s). Cardinal.mk (↥ t.0)) (s, h)
+  pub mod IsNormal where
+    pub from mathlib.Order.IsNormal.Order.IsNormal use
+        DirSupClosed-range, i_sup-iterate-mem-fixed_points, map-IsLub, strict_mono
+    pub from mathlib.SetTheory.Cardinal.Cofinality.Enum.Order.IsNormal use enum_iff_DirSupClosed
 
-    pub le-lift-cof_iff {κ} : {c : Cardinal {ℓ ⊔ κ}}
-        → c ≤ Cardinal.lift {ℓ, κ} (cof α)
-          ↔ ((s : Set α) → IsCofinal s → c ≤ Cardinal.lift {ℓ, κ} (♯ᶜ ↥ s))
-    unfolding cof
-    le-lift-cof_iff =
-        rw Cardinal.lift-i_inf
-          (λ h s hs. le-ci_inf_iff'.0 h (Subtype.mk s hs), λ h. le-ci_inf_iff'.1 λ i. h i.0 i.1)
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use
+      eq-empty_iff_forall_not_mem, eq-empty_of_IsEmpty, inter-subset-inter_left, inter-univ,
+      mem-inter_iff, not-Nonempty-empty, not-Nonempty_iff_eq-empty, not-Nonempty_iff_eq-emptyᵖ,
+      subset-union_left, subset_def, univ-inter
+  pub from mathlib.Data.Set.Countable.Set use Countable, countable-insert
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
+  pub from mathlib.Data.Set.Image.Set use image-id', image_congr, range-Nonempty, range-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use
+      s_inter-insert, s_inter-range, s_inter-singleton, s_union-insert, s_union-range,
+      s_union-singleton, subset-s_union_of_mem
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter-subset
+  pub from mathlib.Data.Set.Operations.Set use
+      mem-image, mem-of_pred-eq, mem-preimage, mem-range, mem-range_self, range
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iio, mem-Ici, mem-Iio
+  pub from mathlib.Order.SetNotation.Set use mem-s_inter
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, inter
 
-    pub le-cof_iff : {c : Cardinal {ℓ}} → c ≤ cof α ↔ ((s : Set α) → IsCofinal s → c ≤ ♯ᶜ ↥ s)
-    le-cof_iff {c} = rw (Cardinal.lift-eq-id {ℓ}) at (le-lift-cof_iff {ℓ} {c = c})
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use range, singleton
 
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    -- Every well-order has a cofinal subset of cardinal `cof α`.
-    pub exists_cof-eq : ∃ λ (s : Set α). IsCofinal s × ♯ᶜ ↥ s ≡ cof α
-    unfolding cof Set.Unwrapᵖ Set.range ◌∈ᵖ◌
-    exists_cof-eq =
-        obtain (out_ex (ci_inf-mem λ s. Cardinal.mk (↥ s.0))) λ s hs. ∣ (s.0, (s.1, out_eq hs)) ∣₁
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Lattice.Disjoint.Set.Disjoint use s_union_left
 
-    pub cof-le-cardinal_mk : cof α ≤ ♯ᶜ α
-    cof-le-cardinal_mk = le_of_le_of_eq (cof-le IsCofinal.univ) Cardinal.mk-univ
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use mono
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub cof-eq-zero_iff : cof α ≡ 𝟘 ↔ IsEmpty α
-    cof-eq-zero_iff =
-        (λ h. obtain (exists_cof-eq α) λ s hp.
-            let he : Cardinal.mk (↥ s) ≡ 𝟘 = hp.1 ∙ h in
-            IsCofinal.empty_iff.0
-              (rw (← (Set.IsEmpty-coe-sort.0 (Cardinal.mk-eq-zero_iff.0 he))) hp.0),
-          λ he. obtain (exists_cof-eq α) λ s hp.
-            sym hp.1
-            ∙ Cardinal.mk-eq-zero (↥ s) ⦃empα = IsEmpty.mk λ x. out_false (enc he.false' ⬝ x.0)⦄)
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-    pub cof-eq-zero : ⦃h : IsEmpty α⦄ → cof α ≡ 𝟘
-    cof-eq-zero = grind cof-eq-zero_iff
+mod StrictMono where
+  pub from mathlib.Algebra.Order.SuccPred.Basic.StrictMono use of_lt-add-one
+  pub from mathlib.Order.Monotone.Basic.StrictMono use le_iff_le
+  pub from mathlib.Order.WellFounded.StrictMono use id-le, le_apply
 
-    pub cof-ne-zero_iff : cof α ≢ 𝟘 ↔ Nonempty α
-    cof-ne-zero_iff = Iff.trans (Iff.not cof-eq-zero_iff) not-IsEmpty_iff
+mod WellFoundedLt where
+  pub from mathlib.Order.ConditionallyCompleteLattice.Defs.WellFoundedLt use
+      conditionally_complete_linear_order_bot
+  pub from mathlib.Order.WellFounded.WellFoundedLt use to_order_bot
 
-    pub cof-ne-zero : ⦃h : Nonempty α⦄ → cof α ≢ 𝟘
-    cof-ne-zero = grind cof-ne-zero_iff
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-    pub cof-eq-one_iff : cof α ≡ 𝟙 ↔ ∃ λ (x : α). IsTop x
-    cof-eq-one_iff =
-        (λ h. obtain (exists_cof-eq α) λ s hs.
-            let hc = hs.0 in
-            let hk = hs.1 in
-            obtain (Cardinal.mk-Set-eq-one_iff.0 (hk ∙ h))
-              λ t e. ∣ (t, IsCofinal.singleton_iff.0 (subst IsCofinal e hc)) ∣₁,
-          λ ht. obtain ht λ t htop.
-            le_antisymm
-              (le_of_le_of_eq (cof-le (IsCofinal.singleton_iff.1 htop)) (Cardinal.mk-singleton t))
-              (Cardinal.one-le_iff_ne-zero.1 (cof-ne-zero_iff.1 (Nonempty.intro t))))
+-- ### Club sets
 
-    pub cof-eq-one : ⦃oα' : OrderTop α⦄ → cof α ≡ 𝟙
-    cof-eq-one = cof-eq-one_iff.1 (∣ (⊤, IsTop.top) ∣₁)
+-- A club set is a set that is closed under suprema and that is cofinal.
+pub record IsClub {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (s : Set α) : Type 0 where
+  -- Club sets are closed under suprema. If `α` is a well-order with the order topology, this
+  -- condition is equivalent to `IsClosed s`.
+  pub dir_sup_closed' : DirSupClosed s
+  -- Club sets are cofinal. If `α` has no maximum, this condition is equivalent to `¬ BddAbove s`.
+  -- See `not-BddAbove_iff_IsCofinal`.
+  pub is_cofinal' : IsCofinal s
 
-    pub cof-ne-one_iff : cof α ≢ 𝟙 ↔ NoTopOrder α
-    cof-ne-one_iff =
-        Iff.trans (Iff.not cof-eq-one_iff) (Iff.trans not_exists (Iff.symm NoTopOrder.iff))
+abbrev pub IsClubᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (s : Set α) → Ω
+IsClubᵖ s = ⟪ IsClub s ⟫
 
-    pub cof-ne-one : ⦃h : NoTopOrder α⦄ → cof α ≢ 𝟙
-    cof-ne-one = grind cof-ne-one_iff
-
-    pub cof-le-one_iff : ⦃neα : Nonempty α⦄ → cof α ≤ 𝟙 ↔ ∃ λ (x : α). IsTop x
-    cof-le-one_iff =
-        (λ h.
-            or_elim (le_iff_lt-or-eq.0 h) (λ l. absurd (cof-ne-zero (Cardinal.lt-one_iff.0 l)))
-              cof-eq-one_iff.0,
-          λ h. le_iff_lt-or-eq.1 (or_inr (cof-eq-one_iff.1 h)))
-
-    pub one-lt-cof_iff : ⦃neα : Nonempty α⦄ → 𝟙 < cof α ↔ NoTopOrder α
-    one-lt-cof_iff =
-        Iff.trans A
-          (Iff.trans (Iff.not cof-le-one_iff) (Iff.trans not_exists (Iff.symm NoTopOrder.iff)))
-      where
-        A : 𝟙 < cof α ↔ ¬ (cof α ≤ 𝟙)
-        A = (λ h l. not-lt.1 l h, λ h. suppose_not λ n. h (not-lt.0 n))
-
-    pub one-lt-cof : ⦃neα : Nonempty α⦄ ⦃h : NoTopOrder α⦄ → 𝟙 < cof α
-    one-lt-cof = grind one-lt-cof_iff
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub lift-cof_congr_of_StrictMono {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : LinearOrder β⦄ {f : α → β}
-        (hf : StrictMono f) (hf' : IsCofinal (Set.range f))
-        → Cardinal.lift {ℓ, κ} (cof α) ≡ Cardinal.lift {κ, ℓ} (cof β)
-    lift-cof_congr_of_StrictMono {f} hf hf' =
-        le_antisymm
-          (le-lift-cof_iff.1 λ s hs.
-            let H : (x : ↥ s) → ∥ ((y : α) × El (x.0 ≤ᵖ f y)) ∥₁ = λ x.
-              obtain (IsCofinal.unfold hf' x.0) λ y' (hy, hle).
-                obtain (Set.mem-range.0 hy) λ z e. ∣ (z, subst (λ t. x.0 ≤ t) (sym e) hle) ∣₁ in
-            let g : ↥ s → α = λ x.
-              Classical.choose
-                (∃ᵖ_intro α (λ y. x.0 ≤ᵖ f y) (λ y. El (x.0 ≤ᵖ f y)) (λ _ y. y) (H x)) in
-            let hg : (x : ↥ s) → x.0 ≤ f (g x) = λ x. Classical.choose_spec (in_exists (H x)) in
-            le_trans
-              (Cardinal.lift-le.1 (
-                cof-le {s = Set.range g} (
-                  IsCofinal.fold λ a. obtain (IsCofinal.unfold hf' (f a)) λ y' (hy, hb).
-                    obtain (Set.mem-range.0 hy) λ b e.
-                      obtain (IsCofinal.unfold hs (f b)) λ c (hc, hc').
-                        let x : ↥ s = (c, hc) in
-                        ∣ (g x, (Set.mem-range_self x,
-                          (StrictMono.le_iff_le hf).0 (
-                            le_trans (subst (λ t. f a ≤ t) (sym e) hb)
-                              (le_trans hc' (hg x))))) ∣₁)))
-              Cardinal.mk-range-le-lift)
-          (le-lift-cof_iff.1 λ s hs.
-            le_trans (Cardinal.lift-le.1 (cof-le (IsCofinal.image hs (StrictMono.monotone hf) hf')))
-              Cardinal.mk-image-le-lift)
-
-    pub cof_congr_of_StrictMono :
-        {γ : Type ℓ} ⦃cγ : Coded γ⦄ ⦃oα : LinearOrder α⦄ ⦃oγ : LinearOrder γ⦄ {f : α → γ}
-        (hf : StrictMono f) (hf' : IsCofinal (Set.range f))
-        → cof α ≡ cof γ
-    cof_congr_of_StrictMono hf hf' =
-        rw (Cardinal.lift-eq-id {ℓ}) at (lift-cof_congr_of_StrictMono hf hf')
-
+pub mod IsClub where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
-    pub cof-eq_of_IsCofinal : {s : Set α} (hs : IsCofinal s) → cof (↥ s) ≡ cof α
-    unfolding Set ◌∈ᵖ◌
-    cof-eq_of_IsCofinal hs = cof_congr_of_StrictMono (Subtype.StrictMono-coe _) (
-        rw Subtype.range-coe-Subtype
-          (IsCofinal.fold λ x. ∥∥₁_map (IsCofinal.unfold hs x) λ (y, (hy, hxy)). (y, (hy, hxy))))
+    instance abbrev pub encodes : {s : Set α} → Enc (IsClub s)
+    encodes = by_prf λ x _ _. x
 
-    pub cof-lt-aleph0_iff : cof α < ℵ₀ ↔ cof α ≤ 𝟙
-    unfolding Set.Finiteᵖ
-    cof-lt-aleph0_iff =
-        (λ h. obtain (exists_cof-eq α) λ s hp.
-            let hf = (Cardinal.mk-lt-aleph0_iff.0 (lt_of_eq_of_lt hp.1 h)).out in
-            obtain (Set.Finite.exists_Subsingleton-IsCofinal hf hp.0)
-              λ t ht. le_trans (cof-le ht.1) (Cardinal.mk-le-one_iff_Set-Subsingleton.1 ht.0),
-          λ h. lt_of_le_of_lt h Cardinal.one-lt-aleph0)
+    instance pub mere : {s : Set α} → Mere (IsClub s)
+    mere = Root.mere λ x _ _. x
 
-    pub aleph0-le-cof_iff : ℵ₀ ≤ cof α ↔ 𝟙 < cof α
-    aleph0-le-cof_iff =
-        Iff.trans (Iff.symm not-lt) (Iff.trans (Iff.not cof-lt-aleph0_iff) (Iff.symm A))
+    pub mk : {s : Set α} (dir_sup_closed : DirSupClosed s) (is_cofinal : IsCofinal s) → IsClub s
+    mk dir_sup_closed is_cofinal = record {
+      dir_sup_closed' = dir_sup_closed;
+      is_cofinal' = is_cofinal;
+    }
+
+    pub iff : (s : Set α) → IsClub s ↔ DirSupClosed s × IsCofinal s
+    iff s = (λ h. (h.dir_sup_closed', h.is_cofinal'),
+        λ h. record { dir_sup_closed' = h.0; is_cofinal' = h.1 })
+
+    pub dir_sup_closed : {s : Set α} (h : IsClub s) → DirSupClosed s
+    dir_sup_closed h = dec h.dir_sup_closed'
+
+    pub is_cofinal : {s : Set α} (h : IsClub s) → IsCofinal s
+    is_cofinal h = dec h.is_cofinal'
+
+    pub of_IsEmpty : ⦃empα : IsEmpty α⦄ {s : Set α} → IsClub s
+    of_IsEmpty = mk DirSupClosed.of_IsEmpty IsCofinal.of_IsEmpty
+
+    pub univ : IsClub (Set.univ {α = α})
+    univ = mk DirSupClosed.univ IsCofinal.univ
+
+    pub nonempty : ⦃neα : Nonempty α⦄ {s : Set α} (hs : IsClub s) → Set.Nonempty s
+    nonempty hs = IsCofinal.nonempty (is_cofinal hs)
+
+    pub empty_iff : IsClub {α = α} ∅ ↔ IsEmpty α
+    empty_iff = (λ h. IsCofinal.empty_iff.0 (is_cofinal h), λ e. of_IsEmpty ⦃empα = e⦄)
+
+    pub union : {s t : Set α} (hs : IsClub s) (ht : IsClub t) → IsClub (s ∪ t)
+    union hs ht =
+        mk (DirSupClosed.union (dir_sup_closed hs) (dir_sup_closed ht))
+          (IsCofinal.mono Set.subset-union_left (is_cofinal hs))
+
+    pub IsLub-mem :
+        {s t : Set α} {x : α} (hs : IsClub s) (ht : t ⊆ s) (ht₀ : Set.Nonempty t) (hx : IsLub t x)
+        → x ∈ s
+    IsLub-mem {t} {x} hs ht ht₀ hx =
+        DirSupClosed.unfold (dir_sup_closed hs) t ht ht₀ (DirectedOn.of_LinearOrder t) x hx
+
+    pub s_inter_of_OrderTop :
+        ⦃oα' : OrderTop α⦄ {s : Set (Set α)} (hs : (x : Set α) → x ∈ s → IsClub x) → IsClub (⋂₀ s)
+    s_inter_of_OrderTop hs = mk (DirSupClosed.s_inter λ x hx. dir_sup_closed (hs x hx)) (
+        IsCofinal.iff_top-mem.1
+          (Set.mem-s_inter.1 λ x hx. IsCofinal.top-mem (is_cofinal (hs x hx))))
+
+    pub i_inter_of_OrderTop {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oα' : OrderTop α⦄ {f : ι → Set α} (hs : (i : ι) → IsClub (f i))
+        → IsClub (⋂ f)
+    i_inter_of_OrderTop {f} hs =
+        rw (← Set.s_inter-range f)
+          (s_inter_of_OrderTop λ x hx. obtain (Set.mem-range.0 hx) λ i e. rw (← e) (hs i))
+
+    pub s_inter_of_cof-le-one :
+        {s : Set (Set α)} (hα : Order.cof α ≤ 𝟙) (hs : (x : Set α) → x ∈ s → IsClub x)
+        → IsClub (⋂₀ s)
+    s_inter_of_cof-le-one hα hs =
+        or_elim (IsEmpty.or-Nonempty α) (λ h. of_IsEmpty ⦃empα = h⦄)
+          λ h. elim (top_order_or_no_top_order α) [
+            | inl t ↦ s_inter_of_OrderTop ⦃oα' = t⦄ hs
+            | inr n ↦ absurd (not-le_of_gt (Order.one-lt-cof ⦃neα = h⦄ ⦃h = dec n⦄) hα)
+          ]
+
+    pub i_inter_of_cof-le-one {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → Set α} (hα : Order.cof α ≤ 𝟙)
+        (hs : (i : ι) → IsClub (f i))
+        → IsClub (⋂ f)
+    i_inter_of_cof-le-one {f} hα hs =
+        rw (← Set.s_inter-range f)
+          (s_inter_of_cof-le-one hα λ x hx. obtain (Set.mem-range.0 hx) λ i e. rw (← e) (hs i))
+
+    pub s_inter :
+        ⦃wflα : WellFoundedLt α⦄ {s : Set (Set α)} (hα : Order.cof α ≢ ℵ₀)
+        (hsα : ♯ᶜ ↥ s < Order.cof α) (hs : (x : Set α) → x ∈ s → IsClub x)
+        → IsClub (⋂₀ s)
+    s_inter {s} hα hsα hs =
+        or_elim (IsEmpty.or-Nonempty α) (λ e. of_IsEmpty ⦃empα = e⦄)
+          λ ne.
+            by_em (Order.cof α < ℵ₀) (λ h. s_inter_of_cof-le-one (Order.cof-lt-aleph0_iff.0 h) hs)
+              λ n.
+                by_em (ℵ₀ < Order.cof α) (λ h. go ⦃ne = ne⦄ h)
+                  λ n2. absurd (hα (le_antisymm (not-lt.0 n2) (not-lt.0 n)))
       where
-        A : 𝟙 < cof α ↔ ¬ (cof α ≤ 𝟙)
-        A = (λ h l. not-lt.1 l h, λ h. suppose_not λ n. h (not-lt.0 n))
+        cof' : (x : ↥ s) (b : α) → ∃ λ (y : α). El (y ∈ᵖ x.0 ∧ᵖ b ≤ᵖ y)
+        cof' x b =
+            ∥∥₁_map (IsCofinal.unfold (is_cofinal (hs x.0 x.1)) b) λ (y, hy). (y, in_and hy.0 hy.1)
 
-    pub aleph0-le-cof : ⦃neα : Nonempty α⦄ ⦃nmoα : NoMaxOrder α⦄ → ℵ₀ ≤ cof α
-    aleph0-le-cof = aleph0-le-cof_iff.1 one-lt-cof
+        F : (x : ↥ s) (b : α) → α
+        F x b = Classical.choose {p = λ y. y ∈ᵖ x.0 ∧ᵖ b ≤ᵖ y} (in_exists (cof' x b))
 
-    pub cof-eq-aleph0 : ⦃nmoα : NoMaxOrder α⦄ ⦃neα : Nonempty α⦄ ⦃cntα : Countable α⦄ → cof α ≡ ℵ₀
-    cof-eq-aleph0 =
-        le_antisymm (le_trans (cof-le-cardinal_mk α) Cardinal.mk-le-aleph0)
-          (aleph0-le-cof_iff.1 one-lt-cof)
+        hF : (x : ↥ s) (b : α) → El (F x b ∈ᵖ x.0 ∧ᵖ b ≤ᵖ F x b)
+        hF x b = Classical.choose_spec {p = λ y. y ∈ᵖ x.0 ∧ᵖ b ≤ᵖ y} (in_exists (cof' x b))
 
-  pub cof_nat : cof ℕ ≡ ℵ₀
-  cof_nat = cof-eq-aleph0
+        g : (step : α → α) (a : α) → ℕ → α
+        g step a zero = a
+        g step a (suc n) = step (g step a n)
 
-pub mod GaloisConnection where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub cof-le-lift {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {f : β → α} {g : α → β}
-        (h : GaloisConnection f g)
-        → Cardinal.lift {κ, ℓ} (Order.cof β) ≤ Cardinal.lift {ℓ, κ} (Order.cof α)
-    cof-le-lift h = Order.le-lift-cof_iff.1 λ s hs.
-        le_trans (Cardinal.lift-le.1 (Order.cof-le (map-IsCofinal h hs))) Cardinal.mk-image-le-lift
+        nc : {S : Set α} → ♯ᶜ ↥ S < Order.cof α → BddAbove S
+        nc h = BddAbove.of_not-IsCofinal λ hc. not-lt_of_ge (Order.cof-le hc) h
 
-    pub cof-le :
-        {γ : Type ℓ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oγ : Preorder γ⦄ {f : γ → α} {g : α → γ}
-        (h : GaloisConnection f g)
-        → Order.cof γ ≤ Order.cof α
-    cof-le h = rw (Cardinal.lift-eq-id {ℓ}) at (cof-le-lift h)
+        mem :
+            (step : α → α) (a y : α) (hy : IsLub (Set.range (g step a)) y)
+            (hst : (b : α) (x : ↥ s) → F x b ≤ step b)
+            → y ∈ ⋂₀ s
+        mem step a y hy hst = Set.mem-s_inter.1 λ t ht.
+            IsLub-mem {t = Set.range λ n. F (t, ht) (g step a n)} (hs t ht)
+              (Set.range-subset_iff.1 λ n. (hF (t, ht) (g step a n)) ⬝₀) (Set.range-Nonempty _)
+              unfold IsLubᵖ in
+                IsLeast.fold
+                  (mem-upper_bounds.1 λ z hz. obtain (Set.mem-range.0 hz) λ n e. rw (← e) (
+                      le_trans (hst (g step a n) (t, ht)) (
+                        mem-upper_bounds.0 (IsLeast.unfold unfold IsLubᵖ in hy).0 _
+                          (Set.mem-range_self (suc n)))),
+                    mem-lower_bounds.1 λ b hb.
+                      mem-lower_bounds.0 (IsLeast.unfold unfold IsLubᵖ in hy).1 b (
+                        mem-upper_bounds.1 λ z hz. obtain (Set.mem-range.0 hz) λ n e. rw (← e) (
+                          le_trans ((hF (t, ht) (g step a n)) ⬝₁)
+                            (mem-upper_bounds.0 hb _ (Set.mem-range_self n)))))
 
-pub mod OrderIso where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub lift-cof_congr {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ (f : α ≃o β)
-        → Cardinal.lift {ℓ, κ} (Order.cof α) ≡ Cardinal.lift {κ, ℓ} (Order.cof β)
-    lift-cof_congr f =
-        le_antisymm (GaloisConnection.cof-le-lift (to_GaloisConnection f))
-          (GaloisConnection.cof-le-lift (to_GaloisConnection (symm f)))
+        go : ⦃ne : Nonempty α⦄ (h : ℵ₀ < Order.cof α) → IsClub (⋂₀ s)
+        go h =
+            let instance ob =
+              WellFoundedLt.conditionally_complete_linear_order_bot α
+                ⦃i₂ = WellFoundedLt.to_order_bot α⦄ in
+            let step : α → α = λ b. s_sup (Set.range λ (x : ↥ s). F x b) in
+            mk (DirSupClosed.s_inter λ x hx. dir_sup_closed (hs x hx)) (
+              IsCofinal.fold λ a.
+                let hy : IsLub (Set.range (g step a)) (s_sup (Set.range (g step a))) =
+                  ConditionallyCompleteLattice.IsLub-cs_sup _ (Set.range-Nonempty _) (
+                    nc (
+                      lt_of_lt_of_le' h
+                        unfold Cardinal.aleph0 in
+                          rw (Cardinal.lift-uzero (♯ᶜ ↥ (Set.range (g step a)))) at
+                            (Cardinal.mk-range-le-lift {f = g step a}))) in
+                ∣ (s_sup (Set.range (g step a)),
+                  (mem step a _ hy λ b x.
+                    le-cs_sup (nc (lt_of_le_of_lt Cardinal.mk-range-le hsα)) (Set.mem-range_self x),
+                  mem-upper_bounds.0 (IsLeast.unfold unfold IsLubᵖ in hy).0 a
+                    (Set.mem-range_self {f = g step a} zero))) ∣₁)
 
-    pub cof_congr : {γ : Type ℓ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oγ : Preorder γ⦄ (f : α ≃o γ)
-        → Order.cof α ≡ Order.cof γ
-    cof_congr {γ} f =
-        sym (fun_ext⁻ Cardinal.lift-eq-id (Order.cof α))
-        ∙ lift-cof_congr f
-        ∙ fun_ext⁻ Cardinal.lift-eq-id (Order.cof γ)
+    pub i_inter {κ} :
+        ⦃wflα : WellFoundedLt α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → Set α} (hα : Order.cof α ≢ ℵ₀)
+        (hι : Cardinal.lift {κ, ℓ} (♯ᶜ ι) < Cardinal.lift {ℓ, κ} (Order.cof α))
+        (hf : (i : ι) → IsClub (f i))
+        → IsClub (⋂ f)
+    i_inter {f} hα hι hf = rw (← Set.s_inter-range f) (
+        s_inter hα (Cardinal.lift-lt.0 (lt_of_le_of_lt Cardinal.mk-range-le-lift hι))
+          λ x hx. obtain (Set.mem-range.0 hx) λ i e. rw (← e) (hf i))
 
-pub mod IsCofinal where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- If the union of `s` is cofinal and `s` is smaller than the cofinality, then `s` has a cofinal
-    -- member.
-    pub of_IsCofinal-s_union :
-        ⦃oα : LinearOrder α⦄ {s : Set (Set α)} (h₁ : IsCofinal (⋃₀ s)) (h₂ : ♯ᶜ ↥ s < Order.cof α)
-        → ∃ λ (x : Set α). x ∈ s × IsCofinal x
-    unfolding Set.Unwrapᵖ Set.s_union ◌∈ᵖ◌
-    of_IsCofinal-s_union {s} h₁ h₂ = suppose_not λ n.
-        let g : ↥ s → α = λ x. Classical.choose (in_exists (hx n x)) in
-        not-lt.1
-          (le_trans
-            (Order.cof-le {s = Set.range g} (
-              fold λ a. obtain (IsCofinal.unfold h₁ a) λ b hb.
-                let k : ∃ λ (t : Set α). (t ∈ s) × (b ∈ t) = dec hb.0 in
-                obtain k λ t htb. ∣ (g (t, htb.0), (Set.mem-range.1 (∣ ((t, htb.0), refl) ∣₁),
-                  le_trans hb.1 (
-                    le_of_lt
-                      (Classical.choose_spec (in_exists (hx n (t, htb.0))) ⬝ b ⬝ htb.1)))) ∣₁))
-            Cardinal.mk-range-le)
-          h₂
+    pub s_inter_of_Countable :
+        ⦃wflα : WellFoundedLt α⦄ {s : Set (Set α)} (hα : Order.cof α ≢ ℵ₀) (hsα : Set.Countable s)
+        (hs : (x : Set α) → x ∈ s → IsClub x)
+        → IsClub (⋂₀ s)
+    s_inter_of_Countable hα hsα hs =
+        or_elim (lt-or-gt_of_ne hα) (λ hα. s_inter_of_cof-le-one (Order.cof-lt-aleph0_iff.0 hα) hs)
+          λ hα.
+            s_inter (ne_of_gt hα) (lt_of_lt_of_le' hα (Cardinal.le-aleph0_iff_Set-Countable.1 hsα))
+              hs
+
+    pub i_inter_of_Countable {κ} :
+        ⦃wflα : WellFoundedLt α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {f : ι → Set α}
+        (hα : Order.cof α ≢ ℵ₀) (hf : (i : ι) → IsClub (f i))
+        → IsClub (⋂ f)
+    i_inter_of_Countable {f} hα hf = rw (← Set.s_inter-range f) (
+        s_inter_of_Countable hα (Set.Countable.range f)
+          λ x hx. obtain (Set.mem-range.0 hx) λ i e. rw (← e) (hf i))
+
+    pub inter :
+        ⦃wflα : WellFoundedLt α⦄ {s t : Set α} (hα : Order.cof α ≢ ℵ₀) (hs : IsClub s)
+        (ht : IsClub t)
+        → IsClub (s ∩ t)
+    inter {s} {t} hα hs ht =
+        rw (Set.s_inter-insert s, Set.s_inter-singleton t) at
+          (s_inter_of_Countable hα (Set.countable-insert.1 (Set.Countable.singleton t)) λ x hx.
+            or_elim (Set.mem-insert_iff.0 hx) (λ e. rw e hs) λ h. rw (Set.mem-singleton_iff.0 h) ht)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : ConditionallyCompleteLinearOrder α⦄ where
+    pub cs_sup-mem :
+        {s t : Set α} (hs : IsClub s) (ht : t ⊆ s) (ht₀ : Set.Nonempty t) (ht₁ : BddAbove t)
+        → s_sup t ∈ s
+    cs_sup-mem hs ht ht₀ ht₁ = IsLub-mem hs ht ht₀ (IsLub.cs_sup ht₀ ht₁)
+
+    pub ci_sup-mem {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃neι : Nonempty ι⦄ {f : ι → α} {s : Set α} (hs : IsClub s)
+        (ht : Set.range f ⊆ s) (ht' : BddAbove (Set.range f))
+        → ⨆ f ∈ s
+    unfolding i_sup
+    ci_sup-mem {f} hs ht ht' = cs_sup-mem hs ht (Set.range-Nonempty f) ht'
+
+pub from IsClub use encodes as IsClub-encodes, mere as IsClub-mere
+
+pub mod IsClub where
+  -- Club sets are closed under diagonal intersections.
+  pub diag {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃wflα : WellFoundedLt α⦄
+      ⦃rcoα : IsRegularCardinalOrder α⦄ {f : α → Set α} (hα : Order.cof α ≢ ℵ₀)
+      (hf : (a : α) → IsClub (f a))
+      → IsClub (set_of λ (a : α). ∀ᵖ λ (b : α). b <ᵖ a →ᵖ a ∈ᵖ f b)
+  unfolding Cardinal.aleph0 Nat.iterate upper_bounds
+  diag {α} {f} hα hf =
+      IsClub.mk
+        (DirSupClosed.fold λ t ht ht₀ _ a ha. rw Set.mem-of_pred-eq (
+          in_all λ b. in_all λ hb. obtain (IsLub.exists_between ha hb) λ c (hc, (hbc, _)).
+            IsClub.IsLub-mem (hf b)
+              (rw Set.subset_def (
+                in_all λ x. in_all λ hx.
+                  let hxx = (Set.mem-inter_iff x t (Set.Ici c)).0 hx in
+                  (rw Set.mem-of_pred-eq at ((rw Set.subset_def at ht) ⬝ x ⬝ hxx.0))
+                  ⬝ b
+                  ⬝ lt_of_lt_of_le hbc (Set.mem-Ici.0 hxx.1)))
+              (Set.Nonempty.fold
+                (∣ (c, (Set.mem-inter_iff c t (Set.Ici c)).1 (hc, Set.mem-Ici.1 (le_refl c))) ∣₁))
+              (IsLub.inter-Ici_of_mem ha hc)))
+        (IsCofinal.fold λ a.
+          by_em (Order.cof α < ℵ₀)
+            (λ h.
+              let ss : Subsingleton α =
+                Cardinal.le-one_iff_Subsingleton.0
+                  (subst (λ c. c ≤ 𝟙) Order.cof-eq-cardinal_mk (Order.cof-lt-aleph0_iff.0 h)) in
+              ∣ (a,
+                (rw Set.mem-of_pred-eq (
+                  in_all
+                    λ b. in_all λ hb. absurd (not-lt_of_ge (le_of_Subsingleton ⦃ssα = ss⦄) hb)),
+                le_refl a)) ∣₁)
+            λ n.
+              by_em (ℵ₀ < Order.cof α)
+                (λ h.
+                  let instance ne = Nonempty.intro a in
+                  let instance nm =
+                    (NoTopOrder.iff_NoMaxOrder α).0
+                      (Order.one-lt-cof_iff.0 (lt_trans Cardinal.one-lt-aleph0 h)) in
+                  let instance cc =
+                    WellFoundedLt.conditionally_complete_linear_order_bot α
+                      ⦃i₂ = WellFoundedLt.to_order_bot α⦄ in
+                  let hg : (b : α) → ∃ λ (c : α). El ((∀ᵖ λ y. y <ᵖ b →ᵖ c ∈ᵖ f y) ∧ᵖ b <ᵖ c) = λ b.
+                    obtain (exists_gt b) λ b' hb'.
+                      obtain
+                        (IsCofinal.unfold
+                          (IsClub.is_cofinal (
+                            IsClub.s_inter hα
+                              (lt_of_le_of_lt Cardinal.mk-image-le (
+                                subst (λ c. ♯ᶜ ↥ (Set.Iio b) < c) (sym Order.cof-eq-cardinal_mk)
+                                  (Cardinal.mk-Iio-lt b Cardinal.ord-cardinal_mk)))
+                              λ x hx.
+                                obtain ((Set.mem-image f (Set.Iio b) x).0 hx)
+                                  λ y (_, p). subst IsClub p (hf y)))
+                          b')
+                        λ c (hc, hbc). ∣ (c,
+                          in_and
+                            (in_all λ y. in_all λ hy. Set.mem-s_inter.0 hc (f y) (
+                              (Set.mem-image f (Set.Iio b) (f y)).1
+                                (∣ (y, (Set.mem-Iio.1 hy, refl)) ∣₁)))
+                            (lt_of_lt_of_le hb' hbc)) ∣₁ in
+                  let g : α → α = λ b. Classical.choose (in_exists (hg b)) in
+                  let G : ℕ → α = λ n. (g ^⟨ n ⟩) a in
+                  let hgm : StrictMono G = StrictMono.of_lt-add-one λ n _.
+                    subst (λ w. G n < w) (sym (Function.iterate-succ_apply' g n a))
+                      (Classical.choose_spec (in_exists (hg (G n))) ⬝₁) in
+                  let hg' = IsLub.ci_sup (
+                    BddAbove.of_not-IsCofinal λ hc. not-lt_of_ge (Order.cof-le hc) (
+                      lt_of_lt_of_le' h
+                        (subst (λ c. c ≤ ℵ₀) (Cardinal.lift-uzero _) Cardinal.mk-range-le-lift))) in
+                  ∣ (⨆ G,
+                    (rw Set.mem-of_pred-eq (
+                      in_all λ b. in_all λ hb.
+                        obtain (IsLub.exists_between hg' hb) λ c (hc, (hbc, _)).
+                          obtain (Set.mem-range.0 hc) λ n hn.
+                            IsClub.IsLub-mem (hf b)
+                              (rw Set.subset_def (
+                                in_all λ x. in_all λ hx.
+                                  let hxx =
+                                    (Set.mem-inter_iff x (Set.range G) (Set.Ici (G (suc n)))).0
+                                      hx in
+                                  obtain (Set.mem-range.0 hxx.0) λ m hm. rw (← hm) (
+                                    (elim m as (λ m. suc n ≤ m → El (G m ∈ᵖ f b)) [
+                                      | zero ↦ λ q. absurd (Nat.not-succ-le-zero n q)
+                                      | suc k ↦ λ q.
+                                          subst (λ w. El (w ∈ᵖ f b))
+                                            (sym (Function.iterate-succ_apply' g k a))
+                                            (Classical.choose_spec (in_exists (hg (G k))) ⬝₀
+                                              ⬝ b
+                                              ⬝ lt_of_lt_of_le (rw (← hn) at hbc) (
+                                                  (StrictMono.le_iff_le hgm).1
+                                                    (Nat.le_of_succ-le-succ q)))
+                                    ])
+                                      ((StrictMono.le_iff_le hgm).0
+                                        (rw (← hm) at (Set.mem-Ici.0 hxx.1))))))
+                              (Set.Nonempty.fold (
+                                ∣ (G (suc n),
+                                  (Set.mem-inter_iff (G (suc n)) (Set.range G)
+                                      (Set.Ici (G (suc n)))).1
+                                    (Set.mem-range.1 (∣ (suc n, refl) ∣₁),
+                                      Set.mem-Ici.1 (le_refl _))) ∣₁))
+                              (IsLub.inter-Ici_of_mem hg' (Set.mem-range.1 (∣ (suc n, refl) ∣₁)))),
+                    let ub : El (⨆ G ∈ᵖ set_of λ x. ∀ᵖ λ y. y ∈ᵖ Set.range G →ᵖ y ≤ᵖ x) =
+                        (IsLeast.unfold unfold IsLubᵖ in hg').0 in
+                      (rw Set.mem-of_pred-eq at ub) ⬝ a ⬝ (Set.mem-range).1 (∣ (0, refl) ∣₁))) ∣₁)
+                λ n2. absurd (hα (le_antisymm (not-lt.0 n2) (not-lt.0 n))))
+
+pub mod Order where
+  pub mod IsNormal where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃wflα : WellFoundedLt α⦄ where
+      pub IsClub-range : {f : α → α} (hf : IsNormal f) → IsClub (Set.range f)
+      IsClub-range {f} hf = IsClub.mk (DirSupClosed-range hf) (
+          IsCofinal.fold λ x.
+            ∣ (f x, (Set.mem-range.1 (∣ (x, refl) ∣₁), StrictMono.le_apply (strict_mono hf))) ∣₁)
+
+      pub IsClub-fixed_points :
+          {f : α → α} (hα : cof α ≢ ℵ₀) (hf : IsNormal f) → IsClub (Function.fixed_points f)
+      unfolding Nat.iterate Set.Subsetᵖ i_sup ◌≤ᵖ◌
+      IsClub-fixed_points {f} hα hf =
+          or_elim (IsEmpty.or-Nonempty α) (λ e. IsClub.of_IsEmpty ⦃empα = e⦄)
+            λ ne.
+              IsClub.mk
+                (DirSupClosed.fold λ d hd hd₀ _ a ha. Function.mem-fixed_points.1 (IsFixedPt.fold (
+                    IsLub.unique
+                      (rw
+                        (Set.image_congr λ x hx. IsFixedPt.unfold (Function.mem-fixed_points.0
+                              (Set.Subset.unfold hd x hx)),
+                          Set.image-id' d)
+                        at (map-IsLub hf ha hd₀))
+                      ha)))
+                (IsCofinal.fold λ a. elim (top_order_or_no_top_order α) [
+                  | inl ot ↦ tp ⦃ot = ot⦄ a
+                  | inr h ↦ nt ⦃ne = ne⦄ ⦃nm = (NoTopOrder.iff_NoMaxOrder α).0 (dec h)⦄ a
+                ])
+        where
+          tp : ⦃ot : OrderTop α⦄ (a : α) → ∃ λ (y : α). y ∈ Function.fixed_points f × a ≤ y
+          tp a = ∣ (⊤ ⦃topα = _⦄,
+              (Function.mem-fixed_points.1 (IsFixedPt.fold
+                  (top-le_iff.0 unfold ◌≤ᵖ◌ in StrictMono.id-le (strict_mono hf) ⬝ ⊤ ⦃topα = _⦄)),
+              le-top {α = α})) ∣₁
+
+          nt : ⦃ne : Nonempty α⦄ ⦃nm : NoMaxOrder α⦄ (a : α)
+              → ∃ λ (y : α). y ∈ Function.fixed_points f × a ≤ y
+          nt a =
+              let instance ob =
+                WellFoundedLt.conditionally_complete_linear_order_bot α
+                  ⦃i₂ = WellFoundedLt.to_order_bot α⦄ in
+              let b : BddAbove (Set.range λ (n : ℕ). (f ^⟨ n ⟩) a) = BddAbove.of_not-IsCofinal λ hc.
+                not-lt_of_ge (cof-le hc) (
+                  lt_of_lt_of_le' (lt_of_le_of_ne' aleph0-le-cof hα)
+                    unfold Cardinal.aleph0 in
+                      rw (Cardinal.lift-uzero (♯ᶜ (↥ (Set.range λ (n : ℕ). (f ^⟨ n ⟩) a)))) at
+                        (Cardinal.mk-range-le-lift {f = λ (n : ℕ). (f ^⟨ n ⟩) a})) in
+              ∣ (⨆ λ (n : ℕ). (f ^⟨ n ⟩) a, (i_sup-iterate-mem-fixed_points a hf b,
+                le-cs_sup b (Set.mem-range.1 (∣ (zero, refl) ∣₁)))) ∣₁
+
+      -- Club sets in regular cardinals correspond one to one with normal functions.
+      pub enum_iff_IsClub : ⦃rcoα : IsRegularCardinalOrder α⦄ {s : Set α} {hs : IsCofinal s}
+          → IsNormal ((λ a. a.0) ∘ ⟦ enum s hs ⟧) ↔ IsClub s
+      enum_iff_IsClub {hs} =
+          Iff.trans enum_iff_DirSupClosed (λ d. IsClub.mk d hs, λ c. c.dir_sup_closed')
+
+pub mod IsClub where
+  pub IsNormal-enum {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃wflα : WellFoundedLt α⦄
+      ⦃rcoα : IsRegularCardinalOrder α⦄ {s : Set α} (hs : IsClub s)
+      → Order.IsNormal ((λ a. a.0) ∘ ⟦ Order.enum s hs.is_cofinal' ⟧)
+  IsNormal-enum hs = Order.IsNormal.enum_iff_IsClub.1 hs
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+  -- ### Stationary sets
+
+  unfoldable pub IsStationaryᵖ : (s : Set α) → Ω
+  IsStationaryᵖ s = encoded ((t : Set α) → IsClub t → Set.Nonempty (s ∩ t))
+
+  -- A set is called stationary when it intersects all club sets.
+  abbrev pub IsStationary : (s : Set α) → Type 0
+  IsStationary s = El (IsStationaryᵖ s)
+
+  pub not-IsStationary_iff :
+      {s : Set α} → ¬ IsStationary s ↔ ∃ λ (t : Set α). IsClub t × Disjoint s t
+  unfolding IsStationaryᵖ
+  not-IsStationary_iff {s} =
+      (λ h. suppose_not λ n.
+          h
+            let g : (t : Set α) → IsClub t → Set.Nonempty (s ∩ t) = λ t c.
+                suppose_not
+                  λ ne. n (∣ (t, (c, Disjoint.iff.1 (Set.not-Nonempty_iff_eq-empty.0 ne))) ∣₁) in
+              enc g,
+        λ e h. obtain e λ t p.
+          Set.not-Nonempty_iff_eq-empty.1 (Disjoint.iff.0 p.1)
+            let u : (t : Set α) → IsClub t → Set.Nonempty (s ∩ t) = dec h in u t p.0)
+
+pub mod IsStationary where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+    pub fold : {s : Set α} (h : (t : Set α) → IsClub t → Set.Nonempty (s ∩ t)) → IsStationary s
+    unfolding IsStationaryᵖ
+    fold h = enc h
+
+    mod _ {s : Set α} where
+      pub «unfold» : (h : IsStationary s) (t : Set α) → IsClub t → Set.Nonempty (s ∩ t)
+      unfolding IsStationaryᵖ
+      «unfold» h = dec h
+
+      pub mono : {t : Set α} (hs : IsStationary s) (h : s ⊆ t) → IsStationary t
+      mono hs h =
+          fold λ u hu. Set.Nonempty.mono (Set.inter-subset-inter_left u h) («unfold» hs u hu)
+
+      pub mono-gcongr : {t : Set α} (h : s ⊆ t) (hs : IsStationary s) → IsStationary t
+      mono-gcongr h hs = mono hs h
+
+      pub nonempty : (hs : IsStationary s) → Set.Nonempty s
+      nonempty hs = rw (Set.inter-univ s) at («unfold» hs Set.univ IsClub.univ)
+
+  pub univ_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄
+      → IsStationary (Set.univ {α = α}) ↔ Nonempty α
+  univ_iff = (λ hs. obtain (Set.Nonempty.unfold (nonempty hs)) λ x _. Nonempty.intro x,
+      λ n. fold λ t ht. rw (Set.univ-inter t) (
+        suppose_not λ ne.
+          not-IsEmpty_iff.1 n (IsClub.empty_iff.0 (rw (Set.not-Nonempty_iff_eq-empty.0 ne) at ht))))
+
+  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃neα : Nonempty α⦄
+      → IsStationary (Set.univ {α = α})
+  univ ⦃neα⦄ = univ_iff.1 neα
+
+  pub of_not-IsCofinal-compl {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {s : Set α} (hs : ¬ IsCofinal (s ᶜ))
+      → IsStationary s
+  unfolding IsCofinalᵖ IsStationaryᵖ Set Set.Nonemptyᵖ Set.Unwrapᵖ Set.inter ◌∈ᵖ◌
+  of_not-IsCofinal-compl {s} hs = fold λ t ht. obtain (not-IsCofinal_iff.0 hs) λ a ha.
+      obtain (IsCofinal.unfold (IsClub.is_cofinal ht) a) λ b hbb.
+        by_em (b ∈ s) (λ hbs. Set.Nonempty.fold (∣ (b, in_and hbs hbb.0) ∣₁))
+          λ n. absurd (not-lt.1 hbb.1 (ha b (in_not λ x. n x)))
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+  pub not-IsStationary-empty : ¬ IsStationary {α = α} ∅
+  not-IsStationary-empty h =
+      Set.not-Nonempty-empty (rw (Set.inter-univ ∅) at (IsStationary.unfold h Set.univ IsClub.univ))
+
+  pub not-IsStationary_of_IsEmpty : ⦃empα : IsEmpty α⦄ {s : Set α} → ¬ IsStationary s
+  not-IsStationary_of_IsEmpty {s} = rw (Set.eq-empty_of_IsEmpty s) not-IsStationary-empty
+
+pub mod IsStationary where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+    pub s_union_iff_of_cof-le-one : {s : Set (Set α)} (hα : Order.cof α ≤ 𝟙)
+        → IsStationary (⋃₀ s) ↔ ∃ λ (x : Set α). x ∈ s × IsStationary x
+    s_union_iff_of_cof-le-one {s} hα =
+        (λ h. suppose_not λ n.
+            not-IsStationary_iff.1
+              (∣ (⋂ (F n), (IsClub.i_inter_of_cof-le-one hα λ i. (G n i).0,
+                Set.Disjoint.s_union_left.1 λ x hx.
+                  Disjoint.mono_right (Set.i_inter-subset (F n) (x, hx)) (G n (x, hx)).1)) ∣₁)
+              h,
+          λ h. obtain h λ x hx. mono hx.1 (Set.subset-s_union_of_mem hx.0))
       where
-        hx :
-            ¬ (∃ λ (x : Set α). (x ∈ s) × IsCofinal x)
-            → (x : ↥ s) → ∃ λ (b : α). El (∀ᵖ λ y. y ∈ᵖ x.0 →ᵖ y <ᵖ b)
-        hx n x =
-            ∥∥₁_map (not-IsCofinal_iff.0 λ c. n (∣ (x.0, (x.1, c)) ∣₁)) λ (b, hb). (b, in_all₂ hb)
+        C : (n : ¬ ∃ λ (x : Set α). x ∈ s × IsStationary x) (i : ↥ s)
+            → ∃ λ (t : Set α). El (IsClubᵖ t ∧ᵖ Disjointᵖ i.0 t)
+        C n i =
+            ∥∥₁_map (not-IsStationary_iff.0 λ z. n (∣ (i.0, (dec i.1, z)) ∣₁))
+              λ (t, c). (t, in_and (enc c.0) c.1)
 
-    -- If the union of the `ι`-indexed family `s` is cofinal and `ι` is smaller than the cofinality,
-    -- then `s` has a cofinal member.
-    pub of_IsCofinal-i_union :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oα : LinearOrder α⦄ {s : ι → Set α} (h₁ : IsCofinal (⋃ s))
-        (h₂ : ♯ᶜ ι < Order.cof α)
-        → ∃ λ (i : ι). IsCofinal (s i)
-    unfolding Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
-    of_IsCofinal-i_union {s} h₁ h₂ =
-        obtain
-          (of_IsCofinal-s_union (rw (← Set.s_union-range s) at h₁)
-            (lt_of_le_of_lt Cardinal.mk-range-le h₂))
-          λ t ht. let e : ∃ (λ i. s i ≡ t) = dec ht.0 in obtain e λ i ei. ∣ (i, rw ei ht.1) ∣₁
+        F : (n : ¬ ∃ λ (x : Set α). x ∈ s × IsStationary x) → ↥ s → Set α
+        F n i = Classical.choose (in_exists (C n i))
+
+        G : (n : ¬ ∃ λ (x : Set α). x ∈ s × IsStationary x) (i : ↥ s)
+            → IsClub (F n i) × Disjoint i.0 (F n i)
+        G n i = dec (Classical.choose_spec (in_exists (C n i)))
+
+    pub i_union_iff_of_cof-le-one {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → Set α} (hα : Order.cof α ≤ 𝟙)
+        → IsStationary (⋃ f) ↔ ∃ λ (i : ι). IsStationary (f i)
+    i_union_iff_of_cof-le-one {f} hα = rw (← Set.s_union-range f) (
+        Iff.trans (s_union_iff_of_cof-le-one hα)
+          (λ h. obtain h λ x hx. obtain (Set.mem-range.0 hx.0) λ i e. ∣ (i, rw e hx.1) ∣₁,
+            λ h. ∥∥₁_map h λ (i, hi). (f i, (Set.mem-range.1 (∣ (i, refl) ∣₁), hi))))
+
+    pub s_union_iff_of_OrderTop : ⦃oα' : OrderTop α⦄ {s : Set (Set α)}
+        → IsStationary (⋃₀ s) ↔ ∃ λ (x : Set α). x ∈ s × IsStationary x
+    s_union_iff_of_OrderTop = s_union_iff_of_cof-le-one (rw Order.cof-eq-one (Std.le_refl 𝟙))
+
+    pub i_union_iff_of_OrderTop {κ} : ⦃oα' : OrderTop α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → Set α}
+        → IsStationary (⋃ f) ↔ ∃ λ (i : ι). IsStationary (f i)
+    i_union_iff_of_OrderTop = i_union_iff_of_cof-le-one (rw Order.cof-eq-one (Std.le_refl 𝟙))
+
+pub mod IsClub where
+  pub is_stationary {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃wflα : WellFoundedLt α⦄ ⦃neα : Nonempty α⦄
+      {s : Set α} (hα : Order.cof α ≢ ℵ₀) (hs : IsClub s)
+      → IsStationary s
+  is_stationary hα hs = IsStationary.fold λ t ht. nonempty (inter hα hs ht)
+
+pub mod IsStationary where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃wflα : WellFoundedLt α⦄ where
+    pub s_union_iff : {s : Set (Set α)} (hα : Order.cof α ≢ ℵ₀) (hsα : ♯ᶜ ↥ s < Order.cof α)
+        → IsStationary (⋃₀ s) ↔ ∃ λ (x : Set α). x ∈ s × IsStationary x
+    s_union_iff {s} hα hsα =
+        (λ h. suppose_not λ n.
+            let h' : (x : Set α) → x ∈ s → ∃ λ (t : Set α). El (IsClubᵖ t ∧ᵖ Disjointᵖ x t) =
+              λ x hx.
+                ∥∥₁_map (not-IsStationary_iff.0 λ st. n (∣ (x, (hx, st)) ∣₁))
+                  λ p. (p.0, in_and (enc p.1.0) p.1.1) in
+            let c : ↥ s → Set α = λ y. Classical.choose (in_exists (h' y.0 (dec y.1))) in
+            let sp : (y : ↥ s) → El (IsClubᵖ (c y) ∧ᵖ Disjointᵖ y.0 (c y)) =
+              λ y. Classical.choose_spec (in_exists (h' y.0 (dec y.1))) in
+            not-IsStationary_iff.1
+              (∣ (⋂ c, (IsClub.i_inter hα (simp Cardinal.lift-eq-id hsα) λ y. dec (sp y ⬝₀),
+                Set.Disjoint.s_union_left.1
+                  λ x hx. Disjoint.mono_right (Set.i_inter-subset c (x, hx)) (sp (x, hx) ⬝₁))) ∣₁)
+              h,
+          λ x. obtain x λ _ (hxs, hx). mono hx (Set.subset-s_union_of_mem hxs))
+
+    pub i_union_iff {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → Set α} (hα : Order.cof α ≢ ℵ₀)
+        (hι : Cardinal.lift {κ, ℓ} (♯ᶜ ι) < Cardinal.lift {ℓ, κ} (Order.cof α))
+        → IsStationary (⋃ f) ↔ ∃ λ (i : ι). IsStationary (f i)
+    i_union_iff {f} hα hι = rw (← Set.s_union-range f) (
+        Iff.trans
+          (s_union_iff hα (Cardinal.lift-lt.0 (lt_of_le_of_lt Cardinal.mk-range-le-lift hι)))
+          (λ e.
+              obtain e
+                λ x p. obtain (Set.mem-range.0 p.0) λ i q. ∣ (i, subst IsStationary (sym q) p.1) ∣₁,
+            λ e. obtain e λ i h. ∣ (f i, (Set.mem-range.1 (∣ (i, refl) ∣₁), h)) ∣₁))
+
+    pub s_union_iff_of_Countable : {s : Set (Set α)} (hα : Order.cof α ≢ ℵ₀) (hsα : Set.Countable s)
+        → IsStationary (⋃₀ s) ↔ ∃ λ (x : Set α). x ∈ s × IsStationary x
+    s_union_iff_of_Countable hα hsα =
+        or_elim (lt-or-gt_of_ne hα) (λ hα. s_union_iff_of_cof-le-one (Order.cof-lt-aleph0_iff.0 hα))
+          λ hα.
+            s_union_iff (ne_of_gt hα)
+              (lt_of_lt_of_le' hα (Cardinal.le-aleph0_iff_Set-Countable.1 hsα))
+
+    pub i_union_iff_of_Countable {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {f : ι → Set α} (hα : Order.cof α ≢ ℵ₀)
+        → IsStationary (⋃ f) ↔ ∃ λ (i : ι). IsStationary (f i)
+    i_union_iff_of_Countable {f} hα = rw (← Set.s_union-range f) (
+        Iff.trans (s_union_iff_of_Countable hα (Set.Countable.range f))
+          (λ e.
+              obtain e
+                λ x p. obtain (Set.mem-range.0 p.0) λ i q. ∣ (i, subst IsStationary (sym q) p.1) ∣₁,
+            λ e. obtain e λ i h. ∣ (f i, (Set.mem-range.1 (∣ (i, refl) ∣₁), h)) ∣₁))
+
+    pub union_iff : {s t : Set α} (hα : Order.cof α ≢ ℵ₀)
+        → IsStationary (s ∪ t) ↔ IsStationary s ∨₁ IsStationary t
+    union_iff {s} {t} hα =
+        let h =
+          rw (Set.s_union-insert s, Set.s_union-singleton t) at
+            (s_union_iff_of_Countable {s = ｛ s ， t ｝ˢ} hα
+              (Set.countable-insert.1 (Set.Countable.singleton t))) in
+        Iff.trans h
+          (λ e. obtain e λ x p.
+              or_elim (Set.mem-insert_iff.0 p.0) (λ q. or_inl (subst IsStationary q p.1))
+                λ q. or_inr (subst IsStationary (Set.mem-singleton_iff.0 q) p.1),
+            λ o.
+              or_elim o (λ a. ∣ (s, (Set.mem-insert_iff.1 (or_inl refl), a)) ∣₁)
+                λ b. ∣ (t, (Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 refl)), b)) ∣₁)
+
+-- **Fodor's lemma**, or the **pressing down lemma**: if `α` has the order type of a regular
+-- cardinal, `s` is a stationary set, and `f : α → α` is a regressive function on `s`, there exists
+-- some stationary subset of `s` on which `f` is constant.
+pub exists_IsStationary-preimage-singleton {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ ⦃wflα : WellFoundedLt α⦄
+    ⦃rcoα : IsRegularCardinalOrder α⦄ {s : Set α} {f : α → α} (hα : Order.cof α ≢ ℵ₀)
+    (hs : IsStationary s) (hf : (x : α) → x ∈ s → f x < x)
+    → ∃ λ (a : α). IsStationary (s ∩ f ⁻¹' ｛ a ｝ˢ)
+unfolding IsStationaryᵖ Set ◌∈ᵖ◌
+exists_IsStationary-preimage-singleton {α} {s} {f} hα hs hf = suppose_not λ h.
+    let h_club =
+      simp (not_existsᵖ, not_forallᵖ, not_impᵖ, Set.not-Nonempty_iff_eq-emptyᵖ) at (enc h) in
+    let C : α → Set α = λ a. Classical.choose let x = h_club in x ⬝ a in
+    let hg : (a : α) → IsClub (C a) × s ∩ f ⁻¹' ｛ a ｝ˢ ∩ C a ≡ ∅ =
+      λ a. let c = Classical.choose_spec let x = h_club in x ⬝ a in (dec (c ⬝₀), dec (c ⬝₁)) in
+    let D : Set α = set_of λ (a : α). ∀ᵖ λ (b : α). b <ᵖ a →ᵖ a ∈ᵖ C b in
+    obtain (Set.Nonempty.unfold (IsStationary.unfold hs D (IsClub.diag hα λ b. (hg b).0))) λ a h'.
+      let (h1, h2) = (Set.mem-inter_iff a s D).0 h' in
+      Set.eq-empty_iff_forall_not_mem.0 (hg (f a)).1 a (
+        (Set.mem-inter_iff a (s ∩ f ⁻¹' ｛ f a ｝ˢ) (C (f a))).1
+          ((Set.mem-inter_iff a s (f ⁻¹' ｛ f a ｝ˢ)).1
+              (h1, (Set.mem-preimage {f = f} {s = ｛ f a ｝ˢ}).1 (Set.mem-singleton_iff.1 refl)),
+            h2 ⬝ f a ⬝ hf a h1))
 
 -- ── rulesets
-pub ruleset simps = (Order.cof-eq-zero, Order.cof-lt-aleph0_iff, Order.aleph0-le-cof_iff,
-    Order.cof-ne-zero, Order.one-lt-cof, Order.cof-eq-aleph0, Order.cof-ne-one, Order.cof-eq-one)
+pub ruleset simps = (IsClub.of_IsEmpty, IsClub.univ, IsStationary.univ, not-IsStationary-empty,
+    not-IsStationary_of_IsEmpty)
+
+pub ruleset gcongr = (IsStationary.mono-gcongr)

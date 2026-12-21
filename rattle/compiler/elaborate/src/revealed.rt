@@ -1,157 +1,145 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a function becomes once each returned `impl Trait` is its real type. Lowering and proofs take only that.
+//! Memory that is reused from one body to the next.
 
-ghost { from Rattle.body.specs.Ranges use CanStart, IsInRange };
-ghost { from RattleLemmas.Results use OnOk };
+ghost { from Rattle.elaborate.specs.Internal.Drafting use IsWhole };
 
+use crate::Elaborated;
+use crate::closures::shapes::Shape;
+use crate::context::answers::Answers;
+use crate::draft::Draft;
+use crate::emit::Emitter;
+use crate::emit::location::Locations;
 use crate::typed_body::Form;
-use crate::{Elaborated, TypedBody};
+use crate::writer::dyn_calls::DynCall;
+use crate::writer::Writer;
 use base::ItemId;
-use body::{Function, Ranged};
-use traits::Revealer;
-use types::{Head, Item, Items, Lifetime, Ty, Unrevealed, real_count};
+use body::Function;
+use types::Ty;
 
-impl Elaborated {
-    /// Whether it has a hidden type, its own or another function's.
-    pub fn hides(&self, items: &Items) -> bool {
-        self.bodies
-            .iter()
-            .any(|it| items.hides_in(it.1.function().table()))
-            || self
-                .items
-                .iter()
-                .any(|it| it.is_hidden() || items.hides_in(it.table()))
+/// Keep one for each thread.
+#[derive(Drop)]
+pub struct Scratch {
+    /// None before the first body, and while a context has it.
+    pub(crate) memory: Option<Box<Memory>>,
+    pub(crate) emitter: Emitter,
+    entries_per_spare: usize,
+}
+
+impl Scratch {
+    pub fn new() -> Self {
+        Scratch {
+            memory: None,
+            emitter: Emitter::new(),
+            entries_per_spare: limits::ENTRIES_PER_SPARE,
+        }
     }
 
-    /// The same, outside its closures, which no constant runs.
-    pub fn hides_outside_closures(&self, items: &Items) -> bool {
-        for (id, body) in &self.bodies {
-            if items.hides_in(body.function().table()) && self.closure_around(*id).is_none() {
-                return true;
-            }
-        }
-        false
+    /// The memory of a body with more than this many steps or types isn't reused.
+    pub fn entries_per_spare(&self) -> usize {
+        self.entries_per_spare
     }
 
-    /// What its own hidden types and their impls stand for. Each may still mention other functions'.
-    pub fn aliases(&self, items: &Items) -> Option<Vec<Item>> {
-        let mut all = Vec::new();
-        for real in self.items.get(..real_count(&self.items))? {
-            let ty = items.find(real.id())?;
-            all.push(ty.alias_for(ty, real.table(), real.only_field()?)?);
-            for (owner, witness) in items.witnesses_for(ty.id(), &self.real_witnesses) {
-                let alias = ty.alias_for(items.find(owner)?, real.table(), witness)?;
-                if !all.iter().any(|it: &Item| it.id() == alias.id()) {
-                    all.push(alias);
-                }
-            }
-        }
-        Some(all)
+    pub fn set_entries_per_spare(&mut self, count: usize) {
+        self.entries_per_spare = count;
     }
 
-    /// All the items of each closure and `async` block that the aliases lead to.
-    pub fn reached_by(&self, aliases: &[Item]) -> Vec<Item> {
-        let (mut reached, mut pending) = (Vec::new(), Vec::new());
-        for alias in aliases {
-            add_mentions(alias, &mut pending);
-        }
-        while let Some(id) = pending.pop() {
-            if let Some(closure) = self.closure_around(id)
-                && !reached.iter().any(|it: &Item| it.id() == closure.id())
+    /// Whether a name that a macro wrote is marked as such, which it is at first.
+    pub fn set_marks_names(&mut self, marks: bool) {
+        self.emitter.marks_names = marks;
+    }
+
+    /// From now on, operations have these locations.
+    pub fn set_locations(&mut self, all: Locations) {
+        let mut memory = match self.memory.take() {
+            Some(memory) => memory,
+            None => Box::new(Memory::new()),
+        };
+        memory.locations = all;
+        self.memory = Some(memory);
+    }
+
+    /// Takes back the memory of bodies that have been lowered.
+    pub fn recycle(&mut self, all: Elaborated) {
+        for (_, body) in all.bodies {
+            if let Form::Function(function) = body.into_form()
+                && entries_of(&function) <= self.entries_per_spare
+                && let Some(memory) = &mut self.memory
             {
-                self.add_parts(closure, &mut reached, &mut pending);
-            }
-        }
-        reached
-    }
-
-    /// Its own items that the revealer's have too become [`Self::exported`]. After an error it is of no use.
-    pub fn reveal(&mut self, revealer: &Revealer<'_>) -> Result<(), Unrevealed> {
-        for item in std::mem::replace(&mut self.items, Vec::new()) {
-            match revealer.items().find(item.id()) {
-                Some(known) if known.is_hidden() => {}
-                Some(known) => self.exported.push(known.clone()),
-                None => self.items.push(revealer.item(&item, Lifetime::Static)?),
-            }
-        }
-        for (id, body) in std::mem::replace(&mut self.bodies, Vec::new()) {
-            self.bodies.push((id, revealed(revealer, body)?));
-        }
-        self.real_witnesses.clear();
-        Ok(())
-    }
-
-    /// Puts the exported items back among [`Self::items`], as proofs take them.
-    pub fn list_exported(&mut self) {
-        self.items.extend_from_slice(&self.exported);
-    }
-
-    /// The struct of the closure that one of its items is a part of. A pointer to a `dyn` has only its impl.
-    fn closure_around(&self, id: ItemId) -> Option<&Item> {
-        let part = self.items.iter().find(|it| it.id() == id)?;
-        for item in &self.items {
-            if is_within(part, item)
-                && (item.is_dyn_call() || self.closures.iter().any(|it| it.0 == item.id()))
-            {
-                return Some(item);
-            }
-        }
-        None
-    }
-
-    fn add_parts(&self, closure: &Item, parts: &mut Vec<Item>, mentions: &mut Vec<ItemId>) {
-        for item in &self.items {
-            if is_within(item, closure) {
-                add_mentions(item, mentions);
-                parts.push(item.clone());
+                memory.writer.recycle(self.emitter.recycle(function));
             }
         }
     }
 }
 
-fn is_within(item: &Item, outer: &Item) -> bool {
-    match item.path().as_str().strip_prefix(outer.path().as_str()) {
-        Some(rest) => rest.is_empty() || rest.starts_with("::"),
-        None => false,
-    }
+fn entries_of(function: &Function) -> usize {
+    let steps = function.on_cancel().end().index();
+    steps.max(function.table().len()) as usize
 }
 
-fn add_mentions(item: &Item, ids: &mut Vec<ItemId>) {
-    let table = item.table();
-    for index in 0..table.len() {
-        if let Head::Named(id) | Head::Impl(id) = table.head_at(Ty::from_index(index)) {
-            ids.push(id);
-        }
-    }
+/// The part that a context borrows.
+#[derive(Drop)]
+pub(crate) struct Memory {
+    pub(crate) writer: Writer,
+    pub(crate) copies: Answers<Option<Ty>>,
+    pub(crate) drops: Answers<Option<Ty>>,
+    pub(crate) trivial: Answers<bool>,
+    /// How many lifetimes each closure's struct has, and what its impls of `Drop` and of the call traits see.
+    pub(crate) structs: Answers<u32>,
+    pub(crate) dropped: Answers<Shape>,
+    pub(crate) called: Answers<Shape>,
+    pub(crate) dyn_calls: Vec<DynCall>,
+    pub(crate) locations: Locations,
+    /// The id of `core::panicking::caller`.
+    pub(crate) caller: ItemId,
+    pub(crate) located_failure: ItemId,
+    drafts: Vec<Draft>,
 }
 
-fn revealed(revealer: &Revealer<'_>, body: TypedBody) -> Result<TypedBody, Unrevealed> {
-    if !revealer.items().hides_in(body.function().table()) {
-        return Ok(body);
+impl Memory {
+    pub fn new() -> Self {
+        Memory {
+            writer: Writer::new(),
+            copies: Answers::new(),
+            drops: Answers::new(),
+            trivial: Answers::new(),
+            structs: Answers::new(),
+            dropped: Answers::new(),
+            called: Answers::new(),
+            dyn_calls: Vec::new(),
+            locations: Locations::none(),
+            caller: types::location::caller_function(),
+            located_failure: types::location::located_failure(),
+            drafts: Vec::new(),
+        }
     }
 
-    let table = revealer.table(body.function().table(), Lifetime::Inferred)?;
-    match body.into_form() {
-        Form::Function(old) => {
-            let new = old.rewritten(&table);
-            check(&new)?;
-            Ok(TypedBody::of_function(new))
-        }
-        Form::Coroutine(old) => {
-            let new = old.rewritten(&table).ok_or(Unrevealed::IllFormed)?;
-            check(new.function())?;
-            Ok(TypedBody::of_coroutine(new))
+    pub fn forget_types(&mut self) {
+        self.copies.clear();
+        self.drops.clear();
+        self.trivial.clear();
+        self.structs.clear();
+        self.dropped.clear();
+        self.called.clear();
+        self.dyn_calls.clear();
+        self.writer.forget_shapes();
+    }
+
+    pub fn draft(&mut self) -> Draft
+        ensures typed { (result.terms ≡ 0) × (result.exprs ≡ 0) }
+        ensures closed { (result.depth ≡ 1) × IsWhole result }
+    {
+        match self.drafts.pop() {
+            Some(mut spare) => {
+                spare.clear();
+                spare
+            }
+            None => Draft::new(),
         }
     }
-}
 
-fn check(function: &Function) -> Result<(), Unrevealed>
-    ensures { OnOk result (IsInRange function.now × CanStart function.now) }
-{
-    match Ranged::new(function) {
-        Some(_) => Ok(()),
-        None => Err(Unrevealed::IllFormed),
+    pub fn recycle_draft(&mut self, draft: Draft) {
+        self.drafts.push(draft);
     }
 }

@@ -1,29 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a lifetime may not live long enough
+  --> lifetimes.rt:16:5
+   |
+16 |     Holder::<'static>(short);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
-// Each of these would check if the lifetime that it writes were ignored.
+error: a lifetime may not live long enough
+  --> lifetimes.rt:20:5
+   |
+20 |     Holder::<'static>::new(short);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-#[derive(Clone, Copy)]
-struct Holder<'a>(&'a u8);
+error: a lifetime may not live long enough
+  --> lifetimes.rt:24:9
+   |
+24 |     let Holder::<'static>(held) = short;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^
 
-impl<'a> Holder<'a> {
-    fn new(held: &'a u8) -> Self {
-        Self(held)
-    }
-}
+error: a lifetime may not live long enough
+  --> lifetimes.rt:28:5
+   |
+28 |     (|held: &'static u8| *held)(short);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn in_constructor(short: &u8) {
-    Holder::<'static>(short);
-}
-
-fn in_call(short: &u8) {
-    Holder::<'static>::new(short);
-}
-
-fn in_pattern(short: Holder<'_>) {
-    let Holder::<'static>(held) = short;
-}
-
-fn in_closure(short: &u8) {
-    (|held: &'static u8| *held)(short);
-}
+found 4 errors

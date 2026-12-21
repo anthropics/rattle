@@ -2,59 +2,63 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod RunTotal {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Stack {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.stack.crate.needs {𝓁} as goal
-from Rattle.stack.specs.Lemmas.Running use after_call, after_resume, after_tail, begins, ends
-from std.List use [], ◌∷◌
+from Rattle.stack.specs.Lemmas.Pushed use
+    has_no_first, is_nil, nothing_pushed, pops_first, pushed_last
+from Rattle.stack.specs.Stack use contents
+from std.List use []
 from std.Logic use inl, inr
+from std.Option use none as None
+from std.Path use sym, ◌∙◌, ◌≡◌
 
-pub machine-run_total-tasks-init : goal.machine-run_total-tasks-init-goal
-machine-run_total-tasks-init generics ghosts known =
-    rw known.new.ensures.value
-      (begins generics.M-Machine.contract known.args.machine.old known.args.task
-          known.requires.ready,
-        omega only known.requires.within)
+pub stack-impl-Stack-T-is_empty-returns : goal.stack-impl-Stack-T-is_empty-returns-goal
+unfolding contents
+stack-impl-Stack-T-is_empty-returns generics known =
+    let items = known.fields_of-self.items in
+    let first = known.fields_of-self.first in
+    (λ yes.
+        let none : first ≡ None = grind_qf in
+        rw (known.fields_of-self.is, is_nil items grind_qf, none),
+      λ empty.
+        let (no_items, below) = nothing_pushed items _ (sym known.fields_of-self.is ∙ empty) in
+        let none = has_no_first first below in grind_qf)
 
-pub machine-run_total-tasks-preserved-2 : goal.machine-run_total-tasks-preserved-2-goal
-machine-run_total-tasks-preserved-2 generics ghosts known =
-    let shrinks = rw known.in-Call.is at (known.start.ensures.shrinks known.requires.ends) in
-    rw known.push.ensures.value
-      (after_call generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ (
-          rw known.in-Call.is at (
-            after_tail generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _
-              known.tasks.invariant.0 known.start.ensures.goes)),
-        omega only (shrinks, known.tasks.invariant.1))
+pub stack-impl-Stack-T-new-returns : goal.stack-impl-Stack-T-new-returns-goal
+unfolding contents
+stack-impl-Stack-T-new-returns generics known = rw known.new.ensures.value
 
-pub machine-run_total-values-preserved : goal.machine-run_total-values-preserved-goal
-machine-run_total-values-preserved generics ghosts known =
-    let popped = rw known.in-Some.is at known.pop-waiting.ensures.value in
-    let shrinks =
-      rw known.in-Done-resume.is at (known.resume.ensures.shrinks known.requires.ends) in
-    let kept = rw popped at known.values.invariant.1 in
-    (rw known.in-Done-resume.is at (
-        after_resume generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _ _
-          (rw popped at known.values.invariant.0) known.resume.ensures.goes),
-      omega only (shrinks, kept))
+pub stack-impl-Stack-T-pop-returns : goal.stack-impl-Stack-T-pop-returns-goal
+unfolding contents
+stack-impl-Stack-T-pop-returns generics known =
+    let items =
+      bridge.popped known.fields_of-self.items known.pop.ensures.last known.pop.ensures.rest in
+    let kept = known.borrow-pop.new in
+    rw (known.end-self, known.fields_of-self.is, items)
+      (elim known.match-pop.branch [
+        | inl way ↦ rw (way.value-is, way.self-first-is, way.in-Some.is) (pushed_last kept _ _)
+        | inr way ↦
+            let empty : kept ≡ [] = is_nil kept (grind usual) in
+            rw (way.value-is, way.self-first-is, way.in-None.is, empty, way.take.ensures.value,
+                way.take.ensures.unnamed-2)
+              (pops_first known.fields_of-self.first)
+      ])
 
-pub machine-run_total-tasks-preserved-3 : goal.machine-run_total-tasks-preserved-3-goal
-machine-run_total-tasks-preserved-3 generics ghosts known =
-    let popped = rw known.in-Some.is at known.pop-waiting.ensures.value in
-    let started = rw known.in-Done.is at (known.start.ensures.shrinks known.requires.ends) in
-    let kept = rw popped at known.values.invariant.1 in
-    let shrinks = known.resume.ensures.shrinks known.requires.ends in
-    let runs =
-      after_resume generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _ _ _
-        (rw popped at known.values.invariant.0) known.resume.ensures.goes in
-    elim known.after-values.branch [
-      | inl it ↦
-          rw (it.frames-is, it.value-is) (rw it.in-Tail-resume.is at runs,
-              omega only
-                (rw it.in-Tail-resume.is at shrinks, started, kept, known.tasks.invariant.1))
-      | inr it ↦
-          rw (it.frames-is, it.value-is, it.push-in-Call.ensures.value)
-            (after_call generics.M-Machine.contract known.args.machine.old known.args.task _ _ _ _
-                (rw it.in-Call-resume.is at runs),
-              omega only
-                (rw it.in-Call-resume.is at shrinks, started, kept, known.tasks.invariant.1))
-    ]
+pub stack-impl-Stack-T-push-returns-then-is_none :
+    goal.stack-impl-Stack-T-push-returns-then-is_none-goal
+unfolding contents
+stack-impl-Stack-T-push-returns-then-is_none generics known =
+    let none : known.fields_of-self.first ≡ None = grind_qf in
+    rw (known.end-self, known.fields_of-self.is, known.replace.ensures.unnamed-2, none,
+      is_nil known.fields_of-self.items grind_qf)
+
+pub stack-impl-Stack-T-push-returns : goal.stack-impl-Stack-T-push-returns-goal
+unfolding contents
+stack-impl-Stack-T-push-returns generics known =
+    let same : known.if-is_empty.self-items ≡ known.fields_of-self.items = grind_qf in
+    rw known.end-self (
+      rw (known.push.ensures.value, same, known.fields_of-self.is)
+        (pushed_last known.fields_of-self.items _ _))

@@ -1,96 +1,90 @@
--- Copyright (c) 2025 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+-- Copyright (c) 2025 Lean FRO, LLC. or its affiliates. All Rights Reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
---
--- Support for the linear arithmetic module for `Grind.IntModule`.
 
-from mathlib.Algebra.Arithmetic.Int use
-    decidable_eq as Int-decidable_eq, lawful_beq as Int-lawful_beq
-from mathlib.Algebra.Arithmetic.Nat use lawful_beq as Nat-lawful_beq
-from mathlib.Base.Codes.Inductive use
-    first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
-from mathlib.Base.Data use Bool-coded, ℕ_coded
-from mathlib.Core.Core use LawfulBEq, ReflBEq, beq_iff_eq
-use mathlib.Core.Core.BEq
-use mathlib.Core.Core.LawfulBEq
-use mathlib.Core.Core.ReflBEq
-from mathlib.Core.Data.BEq use EquivBEq-to_refl_beq, equiv_beq_of_lawful_beq
-from mathlib.Core.Prelude use BEq, Nat-decidable_eq, beq_of_decidable_eq, ◌==◌
-from mathlib.Prelude.Base use
-    Bool, Coded, Prf, V⁰, ap, ap₂, enc, false, out_eq, refl, true, ℕ, ℤ, ℤ_coded, ≡_encodes, ◌∙◌,
-    ◌≡◌, ◌⬝₀, ◌⬝₁
-from std.Bool use ◌&&◌
-mod Bool where
-  pub from mathlib.Core.Data.Bool.Bool use false-ne-true
-  pub from mathlib.Core.SimpLemmas.Bool use and-eq-true
-
-mod Root where
-  pub mod Id where
-    pub from mathlib.Base.Codes.Inductive.Id use cong₃
+from mathlib.Core.Grind.Module.Basic use
+    Grind-AddCommGroup-to_add_comm_monoid, Grind-AddCommGroup-to_neg, Grind-AddCommGroup-to_sub,
+    Grind-AddCommMonoid-to_add, Grind-AddCommMonoid-to_zero
+from mathlib.Core.Prelude use HAdd, HAdd-hadd, has_hadd
+from mathlib.Prelude.Base use Coded, Le, Lt, propext, 𝟘, -◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+use std.Logic.Iff
 
 pub mod Grind where
-  pub mod Linarith where
-    abbrev pub Var : Type 0
-    Var = ℕ
+  pub from mathlib.Core.Grind.Module.Basic.Grind use AddCommGroup, AddCommMonoid
 
-    pub data Poly : Type 0 where
-      nil : Poly
-      add : ℤ → Var → Poly → Poly
+  pub mod AddCommGroup where
+    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommGroup use
+        neg-add_cancel, neg-neg, neg-zero, sub-add_cancel
 
-    pub mod Poly where
-      abbrev pub code : Poly → V⁰ {0}
-      code Poly.nil = ind_tag 0 ind_nil
-      code (Poly.add k v p) = ind_tag 1 (ind_pair (leaf k) (ind_pair (leaf v) (code p)))
+  pub mod AddCommMonoid where
+    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommMonoid use add_comm, zero-add
 
-      abbrev pub code_inj : (x y : Poly) → Prf (code x ≡ code y) → Id {0} Poly x y
-      code_inj Poly.nil Poly.nil _ = Id.refl
-      code_inj (Poly.add _ _ p) (Poly.add _ _ p') p'' =
-          Root.Id.cong₃ Poly.add (leaf_inj (first_of (untag p'')))
-            (leaf_inj (first_of (rest_of (untag p''))))
-            (code_inj p p' (rest_of (rest_of (untag p''))))
-      code_inj _ _ p = tags_apart p tt
+mod Std where
+  pub from mathlib.Core.Data.Order.Classes.Std use IsPreorder, LawfulOrderLt
+  pub from mathlib.Core.Data.Order.Lemmas.Std use lt_iff_le-and-not-ge
 
-      instance abbrev pub coded : Coded Poly
-      coded = record { code = code; inj = code_inj }
+pub mod Grind where
+  -- Addition is compatible with a preorder if `a ≤ b ↔ a + c ≤ b + c`.
+  pub record OrderedAdd {ℓ} (M : Type ℓ) ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
+      : Type ℓ where
+    -- `a + c ≤ b + c` iff `a ≤ b`.
+    pub add_le_left_iff' : (a b c : M) → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c
 
-      unfoldable pub has_beq-beq : (x y : Poly) → Bool
-      has_beq-beq Poly.nil Poly.nil = true
-      has_beq-beq Poly.nil (Poly.add _ _ _) = false
-      has_beq-beq (Poly.add _ _ _) Poly.nil = false
-      has_beq-beq (Poly.add k v p) (Poly.add b b' b'') = k == b && (v == b' && has_beq-beq p b'')
+  pub mod OrderedAdd where
+    pub mk {ℓ} :
+        {M : Type ℓ} ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
+        (add_le_left_iff : (a b c : M) → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c)
+        → OrderedAdd M
+    mk add_le_left_iff = record { add_le_left_iff' = add_le_left_iff }
 
-      instance abbrev pub has_beq : BEq Poly
-      has_beq = record { beq = has_beq-beq }
+    pub add-le_left_iff {ℓ} :
+        {M : Type ℓ} ⦃cM : Coded M⦄ ⦃haM : HAdd M M M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄
+        ⦃i : OrderedAdd M⦄ {a b : M} (c : M)
+        → a ≤ b ↔ HAdd-hadd {γ = M} a c ≤ HAdd-hadd b c
+    add-le_left_iff ⦃i⦄ {a} {b} c = i.add_le_left_iff' a b c
 
-      instance pub refl_beq : ReflBEq Poly
-      unfolding has_beq-beq
-      refl_beq =
-          ReflBEq.intro
-            (elim [ Poly.nil ↦ refl | Poly.add k v (_ → h) ↦ rw (BEq.refl k, BEq.refl v, h) ])
+    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃leM : Le M⦄ ⦃preM : Std.IsPreorder M⦄ where
+      mod _ ⦃mM : AddCommMonoid M⦄ ⦃oaM : OrderedAdd M⦄ where
+        add-le_right_iff : {a b : M} (c : M) → a ≤ b ↔ c + a ≤ c + b
+        add-le_right_iff {a} {b} c =
+            rw (AddCommMonoid.add_comm c a, AddCommMonoid.add_comm c b) (add-le_left_iff c)
 
-      instance pub lawful_beq : LawfulBEq Poly
-      unfolding has_beq-beq
-      lawful_beq = LawfulBEq.intro f
-        where
-          f : (x y : Poly) → x == y ≡ true → x ≡ y
-          f Poly.nil Poly.nil _ = refl
-          f Poly.nil (Poly.add k v p) h = absurd (Bool.false-ne-true h)
-          f (Poly.add k v p) Poly.nil h = absurd (Bool.false-ne-true h)
-          f (Poly.add k v p) (Poly.add k' v' p') h =
-              let s = rw (Bool.and-eq-true, Bool.and-eq-true) at (enc h) in
-              ap₂ (λ x y. Poly.add x y p) (beq_iff_eq.0 (out_eq (s ⬝₀)))
-                (beq_iff_eq.0 (out_eq (s ⬝₁ ⬝₀)))
-              ∙ ap (Poly.add k' v') (f p p' (out_eq (s ⬝₁ ⬝₁)))
+        pub add-le_left : {a b : M} (h : a ≤ b) (c : M) → a + c ≤ b + c
+        add-le_left h c = (add-le_left_iff c).0 h
 
-    from Poly use
-        coded as Poly-coded, has_beq as Poly-has_beq, refl_beq as Poly-refl_beq,
-        lawful_beq as Poly-lawful_beq
+        pub add-le_right : {a b : M} (c : M) (h : a ≤ b) → c + a ≤ c + b
+        add-le_right c h = (add-le_right_iff c).0 h
 
-  from Linarith.Poly use
-      coded as Linarith-Poly-coded, has_beq as Linarith-Poly-has_beq,
-      refl_beq as Linarith-Poly-refl_beq, lawful_beq as Linarith-Poly-lawful_beq
+        pub add-lt_left :
+            ⦃ltM : Lt M⦄ ⦃lolM : Std.LawfulOrderLt M⦄ {a b : M} (h : a < b) (c : M) → a + c < b + c
+        add-lt_left h c =
+            let h' = Std.lt_iff_le-and-not-ge.0 h in
+            Std.lt_iff_le-and-not-ge.1
+              ((add-le_left_iff c).0 h'.0, λ w. h'.1 ((add-le_left_iff c).1 w))
 
-pub from Grind.Linarith.Poly use
-    coded as Grind-Linarith-Poly-coded, has_beq as Grind-Linarith-Poly-has_beq,
-    refl_beq as Grind-Linarith-Poly-refl_beq, lawful_beq as Grind-Linarith-Poly-lawful_beq
+      mod _ ⦃gM : AddCommGroup M⦄ ⦃oaM : OrderedAdd M⦄ where
+        neg-le_iff : {a b : M} → - a ≤ b ↔ - b ≤ a
+        neg-le_iff {a} {b} =
+            let h1 : - a ≤ b ↔ 𝟘 ≤ b + a =
+              rw (← AddCommGroup.neg-add_cancel a) (add-le_left_iff a) in
+            let h2 : - b ≤ a ↔ 𝟘 ≤ a + b =
+              rw (← AddCommGroup.neg-add_cancel b) (add-le_left_iff b) in
+            Iff.trans h1 (rw (AddCommMonoid.add_comm b a) (Iff.symm h2))
+
+        le-neg_iff : {a b : M} → a ≤ - b ↔ b ≤ - a
+        le-neg_iff {a} {b} =
+            rw (AddCommGroup.neg-neg a, AddCommGroup.neg-neg b) at (neg-le_iff {a = - a} {b = - b})
+
+        pub neg_nonneg_iff : {a : M} → 𝟘 ≤ - a ↔ a ≤ 𝟘
+        neg_nonneg_iff {a} = rw (AddCommGroup.neg-zero {M = M}) at (le-neg_iff {a = 𝟘} {b = a})
+
+        pub sub_nonneg_iff : {a b : M} → 𝟘 ≤ a - b ↔ b ≤ a
+        sub_nonneg_iff {a} {b} =
+            rw (AddCommMonoid.zero-add b, AddCommGroup.sub-add_cancel) at
+              (add-le_left_iff {a = 𝟘} {b = a - b} b)
+
+        pub sub_nonneg_iffᵖ : {a b : M} → 𝟘 ≤ᵖ a - b ≡ b ≤ᵖ a
+        sub_nonneg_iffᵖ {a} {b} = propext (
+            rw (AddCommMonoid.zero-add b, AddCommGroup.sub-add_cancel) at
+              (add-le_left_iff {a = 𝟘} {b = a - b} b))

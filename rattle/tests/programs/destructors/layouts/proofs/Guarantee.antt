@@ -1,22 +1,18 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
+-- What each thread local owns.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
+use Rattle.layouts.types as types
+from Rattle.os.specs.Lemmas.Local use a_local
+from RattleDescriptions.ThreadLocal use ThreadLocalItem
 
-from Rattle.layouts.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
+abbrev pub FLAG {𝓁} : ThreadLocalItem {𝓁}
+FLAG = a_local (types.Flag-name) (types.FLAG-stage {𝓁})
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ _ _. Unit {0};
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
-}
-its_claim = refl
+abbrev pub PEEK {𝓁} : ThreadLocalItem {𝓁}
+PEEK = a_local (types.Peek-name) (types.PEEK-stage {𝓁})
+
+abbrev pub SHAPE {𝓁} : ThreadLocalItem {𝓁}
+SHAPE = a_local (types.Shape-name) (types.SHAPE-stage {𝓁})

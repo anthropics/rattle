@@ -1,11 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- part {5} φ * is Type 5 (docs/kernel/theory.md, row Δ1): the level argument goes under the λ over a proof, also in
--- a definition that has a level parameter of its own.
+-- Both sides are `f i`: a variable line applied at one dimension (docs/kernel/theory.md, J3).
+-- Twin of reject/cubical/ALineAppliedAtTwoDimensions.core.antt.
 
-part {u} : (φ : 𝔽) → [φ] → Type (u + 1)
-part = λ (φ : 𝔽). λ [φ]. Type u
-
-good {w} : Type w → (φ : 𝔽) → [φ] → Type 5 → part {5} φ *
-good = λ _ (φ : 𝔽). λ [φ]. λ X. X
+good : (A : Type 0) (f : (i : 𝕀) → A) (i j : 𝕀) → Path A (f i) (f i)
+good = λ A f (i j : 𝕀). ⟨_⟩ f i

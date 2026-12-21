@@ -1,166 +1,116 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `from_array`, `to_array` and `reinterpret` keep the bytes, at any type.
+-- Sums and differences that saturate.
 
-from Prim.Native.Nat use ℕ
-from Rattle.o3_lanes.specs.Bytes use KeepsBytes
-from Rattle.o3_rules.specs.Lemmas.Images.Typing use
-    below_itself, encoded_as_image, image_has_bytes, image_of_decoded, image_size
-from Rattle.o3_rules.specs.Lemmas.Values.Numbers use
-    holds_of_image, image_of_holds, image_of_typed, unless_none, when_true
-from Rattle.o3_tracking.specs.Homes use IsImage
-from Rattle.o3_tracking.specs.Reading.Vectors use CanFollow, CanOperate
-from Rattle.x64_refinement.specs.Convention use Holds
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Shapes use
-    array_of_vector, array_size, vector_layout, vector_of_array
-from Rattle.x64_refinement.specs.Lemmas.Values use value_size
-from RattleDenotation.Context use Context, concrete, type_layout
-from RattleDenotation.Expressions use Locals, read
-from RattleDenotation.Vectors use as_vector, just
-from RattleFunction.Processor use Encoding
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Layout use Layout, layout_of
-from RattleLanguage.Options use bind
-from RattleLanguage.Proofs.Copying use ignores_nans
-from RattleLanguage.Proofs.Information use BytesBelow
-from RattleLanguage.Proofs.Options use bind_found
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.o3_lanes.specs.Operators use Computes
+from Rattle.o3_tracking.specs.Numbers use int_type
+from RattleIntegers.Integer use magnitude, modulo, negsuc, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+from RattleIntegers.Proofs.Modulo use modulo-add, modulo-lt, modulo-sub
+from RattleLanguage.Operators use clamp
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Operand, Ty
-from RattleLanguage.Types use Concrete, Declarations, array_of, simd_of
-from RattleLanguage.Value use Value, Values, aggregate, has_nan
-from native.List use length
-from std.Bool use Bool, cond, false, true
-from std.Option use some, some-injective
-from std.Path use refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from RattleLanguage.Syntax use IntTy
+from RattleLanguage.Value use fits, to_bits
+from RattleLemmas.Lanes use saturate_signed
+from RattleLemmas.Widths use Width as W, bits
+from RattleLemmas.Words use sign_extend, truncate, twice, wrapping_add, wrapping_sub
+from native.Bits use two-pow-pos
+from std.Bool use false, true
+from std.Path use refl, ◌≡◌
 
-mod _ (declarations : Declarations) (image : Bytes) where
-  abbrev IsAt : Encoding
-  IsAt it place = it ≡ image place
+clamp_fits : (ty : IntTy) (n : ℤ) → fits ty (clamp ty n) ≡ true
+clamp_fits Mir.u8 _ = grind_qf
+clamp_fits _ _ = grind_qf
 
-  same_bytes : (old new : Value)
-      → IsImage declarations old image
-      → Holds declarations IsAt new (λ place. place)
-      → (other : Bytes) × IsImage declarations new other
-        × BytesBelow (value_size declarations new) other image
-  same_bytes _ new it holds =
-      let is_image = image_of_holds holds in
-      (holds.bytes, is_image,
-        λ i inside.
-          rw (holds.each i (omega only (inside, image_size declarations is_image)))
-            (below_itself _ (image_has_bytes declarations it i)))
+abbrev Clamps : Width → IntTy → (ℤ → ℤ → ℤ) → (ℕ → ℕ → ℕ) → Type 0
+Clamps w ty exact f =
+    (a b : ℤ)
+    → fits ty a ≡ true
+    → fits ty b ≡ true
+    → truncate (width w) (f (to_bits ty a) (to_bits ty b)) ≡ to_bits ty (clamp ty (exact a b))
 
-either_choice :
-    (declarations : Declarations) (ty : Concrete) (layout : Layout) (value : Value) (nans : ℕ)
-    (is_open : Bool)
-    → layout_of declarations ty ≡ some layout
-    → has_nan value ≡ is_open
-    → layout.encode (cond is_open nans 0) value ≡ layout.encode nans value
-either_choice _ _ _ _ _ true _ _ = refl
-either_choice declarations ty layout value nans false found has_none =
-    ignores_nans declarations ty layout found 0 nans value has_none
+abbrev near : (W → ℕ → ℕ → ℕ) → W → ℕ → ℕ → ℕ
+near f w x y =
+    saturate_signed w (f (twice w) (sign_extend w (twice w) x) (sign_extend w (twice w) y))
 
-mod _ (context : Context) (destination : Ty) (image : Bytes) where
-  abbrev declarations : Declarations
-  declarations = context.declarations
+sum : (w : Width)
+    → Clamps w (int_type w false) (λ a b. a +ℤ b) λ x y. min (x + y) (2 ^ bits (width w) - 1)
+sum Width.W8 _ _ a_fits b_fits = grind_qf only (a_fits, b_fits)
+sum _ _ _ a_fits b_fits = grind_qf only (a_fits, b_fits)
 
-  as_a_vector : (lane : Concrete) (count variant : ℕ) (values : Values)
-      → IsImage declarations (aggregate (array_of lane count) variant values) image
-      → KeepsBytes context destination
-          (aggregate (array_of lane count) variant values)
-          image
-          (aggregate (simd_of lane count) 0 values)
-  as_a_vector lane count variant values it typed =
-      let (_, made, _, _, _) = image_of_typed context _ destination typed in
-      let (_, _, same, laid_out) =
-        vector_layout declarations lane count made.layout made.has_layout in
-      let Goal = λ (own : Concrete).
-        IsImage declarations (aggregate (array_of own count) variant values) image
-        → (value_size declarations (aggregate (simd_of own count) 0 values)
-            ≡ value_size declarations (aggregate (array_of own count) variant values))
-          × ((other : Bytes) × IsImage declarations (aggregate (simd_of own count) 0 values) other
-              × BytesBelow (value_size declarations (aggregate (simd_of own count) 0 values)) other
-                  image) in
-      subst⁻¹ Goal same
-        (λ array. (sym (array_size laid_out array.layout array.has_layout),
-          same_bytes declarations image _ _ array
-            (vector_of_array laid_out variant values _ (holds_of_image array λ _ _. refl))))
-        it
+difference : (w : Width) → Clamps w (int_type w false) (λ a b. a -ℤ b) λ x y. x - y
+difference Width.W8 _ _ a_fits b_fits = grind_qf only (a_fits, b_fits)
+difference _ _ _ a_fits b_fits = grind_qf only (a_fits, b_fits)
 
-  as_an_array : (lane : Concrete) (count variant : ℕ) (values : Values)
-      → IsImage declarations (aggregate (simd_of lane count) variant values) image
-      → KeepsBytes context destination
-          (aggregate (simd_of lane count) variant values)
-          image
-          (aggregate (array_of lane count) 0 values)
-  as_an_array lane count variant values it typed =
-      let (bytes, made, _, _, _) = image_of_typed context _ destination typed in
-      let (_, _, same, laid_out) = vector_layout declarations lane count it.layout it.has_layout in
-      let Goal = λ (own : Concrete).
-        IsImage declarations (aggregate (simd_of own count) variant values) image
-        → IsImage declarations (aggregate (array_of own count) 0 values) bytes
-        → (value_size declarations (aggregate (array_of own count) 0 values)
-            ≡ value_size declarations (aggregate (simd_of own count) variant values))
-          × ((other : Bytes) × IsImage declarations (aggregate (array_of own count) 0 values) other
-              × BytesBelow (value_size declarations (aggregate (array_of own count) 0 values)) other
-                  image) in
-      subst⁻¹ Goal same
-        (λ vector array. (array_size laid_out array.layout array.has_layout,
-          same_bytes declarations image _ _ vector (
-            array_of_vector laid_out variant values _ array.layout array.has_layout
-              (holds_of_image vector λ _ _. refl))))
-        it made
+abbrev wide : Width → ℕ
+wide w = 2 ^ bits (twice (width w))
 
-  mod _ (locals : Locals) (source : Operand) where
-    abbrev Keeps : Value → Mir.VectorOp → Type 0
-    Keeps value = CanOperate context locals (KeepsBytes context destination value image) destination
+extended : (w : Width) (a : ℤ)
+    → fits (int_type w true) a ≡ true
+    → sign_extend (width w) (twice (width w)) (to_bits (int_type w true) a) ≡ modulo a (wide w)
+extended Width.W8 (pos _) a_fits = grind_qf only a_fits
+extended Width.W8 (negsuc _) a_fits = grind_qf only a_fits
+extended _ (pos _) a_fits = grind_qf only a_fits
+extended _ (negsuc _) a_fits = grind_qf only a_fits
 
-    pub from_array_keeps_bytes : (value : Value)
-        → read context locals source ≡ some value
-        → IsImage declarations value image
-        → Keeps value (Mir.from_array source)
-    from_array_keeps_bytes (aggregate (array_of lane count) variant values) found it =
-        (0, rw found (as_a_vector lane count variant values it))
-    from_array_keeps_bytes _ found _ = (0, rw found tt)
+nearest : (w : Width) (c : ℤ)
+    → magnitude c ≤ 2 ^ bits (width w)
+    → truncate (width w) (saturate_signed (width w) (modulo c (wide w)))
+      ≡ to_bits (int_type w true) (clamp (int_type w true) c)
+nearest Width.W8 (pos _) small = grind_qf only small
+nearest Width.W8 (negsuc _) small = grind_qf only small
+nearest _ (pos _) small = grind_qf only small
+nearest _ (negsuc _) small = grind_qf only small
 
-    pub to_array_keeps_bytes : (value : Value)
-        → read context locals source ≡ some value
-        → IsImage declarations value image
-        → Keeps value (Mir.to_array source)
-    to_array_keeps_bytes (aggregate (simd_of lane count) variant values) found it =
-        (0, rw found (as_an_array lane count variant values it))
-    to_array_keeps_bytes _ found _ = (0, rw found tt)
+are_small : (w : Width) (a b : ℤ)
+    → fits (int_type w true) a ≡ true
+    → fits (int_type w true) b ≡ true
+    → (magnitude (a +ℤ b) ≤ 2 ^ bits (width w)) × (magnitude (a -ℤ b) ≤ 2 ^ bits (width w))
+are_small Width.W8 _ _ a_fits b_fits = grind_qf only (a_fits, b_fits)
+are_small _ _ _ a_fits b_fits = grind_qf only (a_fits, b_fits)
 
-    pub reinterpret_keeps_bytes : (value : Value)
-        → read context locals source ≡ some value
-        → IsImage declarations value image
-        → Keeps value (Mir.reinterpret source)
-    reinterpret_keeps_bytes value found it =
-        let Follows = CanFollow (KeepsBytes context destination value image) in
-        let nans = cond (has_nan value) it.nans 0 in
-        (it.nans,
-          rw found (
-            unless_none Follows tt (as_vector value) _ λ vector _.
-              let from = Mir.simd vector.lane_type (length vector.values) in
-              unless_none Follows tt (type_layout context from) _ λ old has_old.
-                unless_none Follows tt (type_layout context destination) _ λ new has_new.
-                  unless_none Follows tt (bind (old.encode nans value) new.decode) _ λ result made.
-                    when_true Follows tt _ (just result) λ same_size _.
-                      let (old_type, _, old_layout) =
-                        bind_found (concrete context from) _ has_old in
-                      let (new_type, _, new_layout) =
-                        bind_found (concrete context destination) _ has_new in
-                      let (bytes, encodes, decodes) =
-                        bind_found (old.encode nans value) new.decode made in
-                      let (is_image, old_size) =
-                        encoded_as_image declarations old_type old old_layout value nans image it
-                          (rw encodes) in
-                      let same : bytes ≡ image = some-injective _ _ (
-                        sym encodes
-                        ∙ either_choice declarations old_type old value it.nans _ old_layout refl
-                        ∙ is_image) in
-                      let (other, has_other, new_size, below) =
-                        image_of_decoded declarations new_type new new_layout result bytes
-                          (λ i _. rw same (image_has_bytes declarations it i)) decodes in
-                      (grind_qf only (same_size, old_size, new_size), (other, has_other,
-                        rw (new_size, ← same) below))))
+signed_sum : (w : Width) → Clamps w (int_type w true) (λ a b. a +ℤ b) (near wrapping_add (width w))
+signed_sum w a b a_fits b_fits =
+    rw (extended w a a_fits, extended w b b_fits, ← (modulo-add (wide w) (two-pow-pos _) a b))
+      (nearest w (a +ℤ b) (are_small w a b a_fits b_fits).0)
+
+signed_difference :
+    (w : Width) → Clamps w (int_type w true) (λ a b. a -ℤ b) (near wrapping_sub (width w))
+signed_difference w a b a_fits b_fits =
+    let apart : modulo a (wide w) + wide w - modulo b (wide w)
+        ≡ modulo a (wide w) + (wide w - modulo b (wide w)) =
+      omega only (modulo-lt (wide w) (two-pow-pos _) b) in
+    rw
+      (extended w a a_fits, extended w b b_fits, apart, ← (modulo-sub (wide w) (two-pow-pos _) a b))
+      (nearest w (a -ℤ b) (are_small w a b a_fits b_fits).1)
+
+mod _ (w : Width) where
+  pub adds_clamped :
+      Computes w false (Mir.add Mir.saturating) λ x y. min (x + y) (2 ^ bits (width w) - 1)
+  adds_clamped a b a_fits b_fits = (clamp (int_type w false) (a +ℤ b), refl,
+      clamp_fits (int_type w false) (a +ℤ b), sum w a b a_fits b_fits)
+
+  pub subtracts_clamped : Computes w false (Mir.sub Mir.saturating) λ x y. x - y
+  subtracts_clamped a b a_fits b_fits = (clamp (int_type w false) (a -ℤ b), refl,
+      clamp_fits (int_type w false) (a -ℤ b), difference w a b a_fits b_fits)
+
+  pub adds_clamped_signed : Computes w true (Mir.add Mir.saturating) λ x y.
+      saturate_signed (width w) (
+        wrapping_add
+          (twice (width w))
+          (sign_extend (width w) (twice (width w)) x)
+          (sign_extend (width w) (twice (width w)) y))
+  adds_clamped_signed a b a_fits b_fits = (clamp (int_type w true) (a +ℤ b), refl,
+      clamp_fits (int_type w true) (a +ℤ b), signed_sum w a b a_fits b_fits)
+
+  pub subtracts_clamped_signed : Computes w true (Mir.sub Mir.saturating) λ x y.
+      saturate_signed (width w) (
+        wrapping_sub
+          (twice (width w))
+          (sign_extend (width w) (twice (width w)) x)
+          (sign_extend (width w) (twice (width w)) y))
+  subtracts_clamped_signed a b a_fits b_fits = (clamp (int_type w true) (a -ℤ b), refl,
+      clamp_fits (int_type w true) (a -ℤ b), signed_difference w a b a_fits b_fits)

@@ -1,516 +1,486 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Values as ranges of bytes, wherever those are kept.
+//! Vectors. One lives where any value of its size does, so it is read and written a word at a time.
 
-ghost { from Rattle.mid.specs.Meaning use operand };
-ghost { from Rattle.mid.types use Base, Index, Operand as Word };
+ghost { from Prim.Native.Nat use suc };
+ghost { from Rattle.mir.specs.Meaning use operand_of, rvalue_of, vector_op_of };
+ghost { from Rattle.mir.types use rvalue-Operand as Operand };
+ghost { from Rattle.o3_tracking.specs.Operations use bytes_in };
+ghost { from Rattle.to_mid.specs.Internal.Assigning use Declines };
 ghost {
   from Rattle.to_mid.specs.Internal.Existing use
-    Grows, Has, HasAddress, HasAnyWord, HasEachPart, HasPiece, HasRun, HasValue, HasWords,
-    IsAssignable, IsSound, Makes, MakesAddress, MakesLong, MakesRegister, MakesValue, largest_value
+    Has, HasEachPart, IsSet as IsSet_, IsSound, Knows, Makes, Stays, greatest, named_by
+};
+ghost { from Rattle.to_mid.specs.Internal.Inputs use inputs_in, lane_inputs };
+ghost { from Rattle.to_mid.specs.Internal.Shaped use lacked_by };
+ghost { from Rattle.to_mid.specs.Internal.Statements use LowersStatement, setting };
+ghost {
+  from Rattle.to_mid.specs.Internal.Words.Cooking use
+    HasPart, HasParts, HasRecipe, HasSide, HasSideFor, MakesPart
 };
 ghost {
-  from Rattle.to_mid.specs.Internal.Gathering use
-    Adds, CopiesApart, CopiesMemory, Extracts, Fills, FillsPieces, Gathers, IsOverlap, IsSlice,
-    IsSmall, ReadsMemory, ReadsPieces, WritesAll, WritesParts, in_registers, of_pieces, shifted_by
+  from Rattle.to_mid.specs.Internal.Words.Vectors use
+    IsLanesAt, IsLanesOf, IsSideFor, IsSideOf, Shows, YieldsWord, top_bits, width_in, width_of
 };
-ghost { from Rattle.to_mid.specs.Internal.Locals use IsSpilledNear };
 ghost {
-  from Rattle.to_mid.specs.Internal.Moves use
-    Assigns, AssignsApart, Joins, Reads, ReadsLong, ReadsWords, Spills, Stores, StoresApart,
-    StoresWhole
+  from Rattle.to_mid.specs.Internal.Words.Ways use
+    Chooses, ChoosesByBits, Cooks, FillsWords, IsWay, SetsParts, SetsScalar
 };
-ghost { from Rattle.to_mid.specs.Internal.Temporaries use Gives, count };
-ghost { from Rattle.to_mid.types use value-Source as Source };
+ghost { from Rattle.to_mid.types use vector-Side as Side };
+ghost { use RattleLanguage.Syntax as Mir };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from native.List use get_elem? as slice_get };
 
-use crate::builder::{Builder, Word, number, word};
-use crate::operator::long::{Long, long};
-use crate::place::address;
-use crate::scalar::{bytes_in, low_bytes, widest};
-use ids::{Class, Run};
+mod bits;
+mod casts;
+mod drawing;
+mod floats;
+mod folds;
+mod lanes;
+mod lookups;
+mod moves;
+mod shuffles;
+mod words;
+
+use self::lanes::Recipe;
+use self::words::Way;
+pub(crate) use self::words::line;
+use crate::builder::{Builder, Word};
+use crate::function::{Lowering, word_for};
+use crate::scalar::{Scalar, bytes_in};
+use crate::value::{self, Part, Value};
+use crate::{Declined, assign};
+use ids::Class;
+use layout::{Kind, Layouts};
 use machine::Width;
-use mid::{Addr, Base, BinOp, Index, Inst, Operand, Reg};
-use o3_graph::{EMPTY, between};
+use mir::{Local, Mask, Operand, Rvalue, Ty, VectorOp};
 
-/// A register with 1, 2, 4 or 8 of a value's bytes.
+const MOST_LANES: u64 = 64;
+
+/// The type of a vector whose lanes fit words.
 #[derive(Clone, Copy)]
-pub struct Piece {
-    pub offset: u32,
-    pub size: u32,
-    pub reg: Reg,
+pub(crate) struct Lanes {
+    kind: Scalar,
+    width: Width,
+    count: u32,
 }
 
-#[derive(Clone, Copy)]
-pub enum Source {
-    Bits(u64),
-    /// A run of `Builder::pieces`. Bytes outside them are uninitialized.
-    Pieces(Run),
-    Memory(Addr),
-}
-
-/// `size` bytes of a source, from `start` on.
-#[derive(Clone, Copy)]
-pub struct Value {
-    pub source: Source,
-    pub start: u32,
-    pub size: u32,
-}
-
-/// A value, and its offset in a larger one.
-pub type Part = (u32, Value);
-
-impl Value {
-    pub fn new(source: Source, size: u32) -> Value
-        ensures { result ≡ record { source = source; start = 0; size = size } }
+impl Lanes {
+    fn size(self) -> u32
+        requires { self.count ≤ 64 }
+        ensures { result ≡ self.count * bytes_in self.width }
     {
-        Value {
-            source,
-            start: 0,
-            size,
-        }
+        self.count * bytes_in(self.width)
     }
 
-    pub fn uninit(size: u32) -> Value
-        ensures { result ≡ of_pieces (record { first = 0; len = 0 }) 0 size }
+    fn fills_words(self) -> bool
+        requires { self.count ≤ 64 }
+        ensures { IsTrue result → FillsWords self }
     {
-        Value::new(Source::Pieces(EMPTY), size)
+        self.size() % 8 == 0
     }
 
-    pub fn slice(self, offset: u32, size: u32) -> Value
-        requires { self.start + offset < 2 ^ 32 }
-        ensures { IsSlice self offset size result }
+    fn holds_integers(self) -> bool {
+        matches!(self.kind, Scalar::Int(_))
+    }
+}
+
+/// An operand. A scalar stands for itself in each lane.
+#[derive(Clone, Copy)]
+pub(crate) enum Side {
+    Lanes(Value, Lanes),
+    Scalar(Word, Width),
+}
+
+impl Side {
+    fn width(self) -> Width
+        ensures { result ≡ width_in self }
     {
-        Value {
-            source: self.source,
-            start: self.start + offset,
-            size,
+        match self {
+            Side::Lanes(_, lanes) => lanes.width,
+            Side::Scalar(_, width) => width,
         }
     }
 }
 
-/// A size or an offset within a local.
-pub(crate) fn as_size(bytes: u64) -> u32
-    requires { bytes ≤ largest_value }
-    ensures { result ≡ bytes }
-{
-    bytes as u32
-}
-
-/// The start and the size of what two ranges share.
-fn overlap(start: u32, size: u32, other_start: u32, other_size: u32) -> (u32, u32)
-    requires { (start + size < 2 ^ 32) × (other_start + other_size < 2 ^ 32) }
-    ensures { IsOverlap start size other_start other_size result.0 result.1 }
-{
-    let first = start.max(other_start);
-    let end = (start + size).min(other_start + other_size);
-    (first, end.saturating_sub(first))
-}
-
-pub(crate) fn piece(out: &Builder, run: Run, index: u32) -> Piece
-    requires { HasRun out.now run × (index < run.len) }
-    ensures found { slice_get out.now.pieces (run.first + index) ≡ Some result }
-    ensures small { IsSmall result }
-    ensures exists { HasPiece out.now result }
-{
-    out.pieces[run.first as usize + index as usize]
-}
-
-/// A value whose bytes are those of these words, in order.
-pub(crate) fn from_words(out: &mut Builder, words: &[Word], size: u32) -> Value
+pub(crate) fn vector<level l>(pass: &mut Lowering<'_>, local: Local, op: VectorOp<'_>)
+where
+    l >= 1,
+    logic l
     requires {
-        HasWords out.old words.now
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (greatest named_by (inputs_in local op))
+        × (greatest (lacked_by pass.old.layouts.now) (inputs_in local op) ≡ 0)
+    }
+    ensures value { LowersStatement pass.old pass.new (Mir.vector local (vector_op_of op)) }
+    ensures exists { Stays pass.old pass.new }
+{
+    match op {
+        VectorOp::FromArray(source) => assign::copy_any(pass, local, source),
+        VectorOp::ToArray(source) => assign::copy_any(pass, local, source),
+        VectorOp::Reinterpret(source) => assign::copy_any(pass, local, source),
+        VectorOp::EachLane(rvalue) => each_lane(pass, local, rvalue, false),
+        VectorOp::AllOnesIf(test) => each_lane(pass, local, test, true),
+        VectorOp::Select(Mask::TopBits(mask), on_true, on_false) => {
+            select(pass, local, mask, on_true, on_false)
+        }
+        VectorOp::Select(Mask::SetBits(mask), on_true, on_false) => {
+            select_by_bits(pass, local, mask, on_true, on_false)
+        }
+        VectorOp::ToBitmask(source) => to_bitmask(pass, local, source),
+        VectorOp::LaneIndices => moves::lane_indices(pass, local),
+        VectorOp::Fold(op, start, source) => moves::fold(pass, local, op, start, source),
+        VectorOp::GetLane(source, index) => moves::get_lane(pass, local, source, index),
+        VectorOp::SetLane(source, index, value) => {
+            moves::set_lane(pass, local, source, index, value)
+        }
+        VectorOp::Shuffle(first, second, indices) => {
+            moves::shuffle(pass, local, first, second, indices)
+        }
+        VectorOp::Swizzle(block, table, indices) => {
+            moves::swizzle(pass, local, block, table, indices)
+        }
+        _ => decline(pass),
+    }
+}
+
+fn width_of(scalar: Scalar) -> Option<Width>
+    ensures { result ≡ width_of scalar }
+{
+    match scalar {
+        Scalar::Bool => Some(Width::W8),
+        Scalar::Int(int) => Some(int.width),
+        Scalar::Float(machine::Float::F32) => Some(Width::W32),
+        Scalar::Float(machine::Float::F64) => Some(Width::W64),
+        Scalar::Long(_) => None,
+    }
+}
+
+fn lanes_of(layouts: &Layouts<'_>, ty: Ty) -> Option<Lanes>
+    ensures { IfSome result (IsLanesOf layouts.now ty) }
+{
+    let shape = layouts.shape(ty)?;
+    let Kind::Simd(count) = layouts.kind(shape) else {
+        return None;
+    };
+    let Kind::Scalar(lane) = layouts.kind(layouts.element(shape)?) else {
+        return None;
+    };
+    let kind = Scalar::of(lane)?;
+    if count > MOST_LANES || matches!(lane, Ty::Bool | Ty::RawPointer | Ty::NonNull) {
+        return None;
+    }
+    Some(Lanes {
+        kind,
+        width: width_of(kind)?,
+        count: count as u32,
+    })
+}
+
+fn target_lanes(pass: &Lowering<'_>, local: Local) -> Option<Lanes>
+    requires { IsSet_ pass.now × Knows pass.now (suc local) }
+    ensures value { IfSome result (IsLanesAt pass.now (Operand.Copy local)) }
+    ensures few { IfSome result λ it. it.count ≤ 64 }
+{
+    lanes_of(pass.layouts, pass.local_type(local))
+}
+
+/// A vector with any number of lanes.
+fn vector_in(pass: &Lowering<'_>, operand: Operand) -> Option<(Value, Lanes)>
+    requires { IsSet_ pass.now × Knows pass.now (named_by operand) }
+    ensures value { IfSome result λ it. IsSideOf pass.now operand (Side.Lanes it.0 it.1) }
+    ensures exists { IfSome result λ it. HasSide pass.now.out (Side.Lanes it.0 it.1) }
+{
+    let Operand::Copy(local) = operand else {
+        return None;
+    };
+    let (lanes, home) = (
+        lanes_of(pass.layouts, pass.local_type(local))?,
+        pass.home(local),
+    );
+    if lanes.size() <= home.size {
+        Some((home, lanes))
+    } else {
+        None
+    }
+}
+
+fn side(pass: &Lowering<'_>, operand: Operand, count: u32) -> Option<Side>
+    requires { IsSet_ pass.now × Knows pass.now (named_by operand) }
+    ensures value { IfSome result (IsSideFor pass.now count operand) }
+    ensures exists { IfSome result (HasSideFor pass.now.out count) }
+{
+    match vector_in(pass, operand) {
+        Some((value, lanes)) if lanes.count == count => Some(Side::Lanes(value, lanes)),
+        Some(_) => None,
+        None => {
+            let width = width_of(pass.scalar_of(operand)?)?;
+            Some(Side::Scalar(word_for(operand), width))
+        }
+    }
+}
+
+fn decline(pass: &mut Lowering<'_>)
+    requires { IsSet_ pass.old }
+    ensures value { (setting pass.new ≡ setting pass.old) × Declines pass.old.out pass.new.out }
+    ensures exists { Stays pass.old pass.new }
+{
+    pass.out.declined = Some(Declined::Vector);
+}
+
+fn each_lane<level l>(pass: &mut Lowering<'_>, local: Local, rvalue: Rvalue<'_>, is_test: bool)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (greatest named_by (lane_inputs local rvalue))
+    }
+    ensures value {
+        LowersStatement pass.old pass.new
+          (Mir.vector local (cond is_test Mir.all_ones_if Mir.each_lane (rvalue_of rvalue)))
+    }
+    ensures exists { Stays pass.old pass.new }
+{
+    let Some(made) = target_lanes(pass, local) else {
+        return decline(pass);
+    };
+    let Some(recipe) = lanes::recipe(pass, rvalue, made.count) else {
+        return decline(pass);
+    };
+    let parts = cook(&mut pass.out, recipe, made, is_test);
+    set_parts(pass, local, &parts);
+}
+
+fn way_for(out: &Builder, recipe: Recipe, made: Lanes, is_test: bool) -> Option<Way>
+    requires { made.count ≤ 64 }
+    ensures { IfSome result (IsWay made recipe is_test) }
+{
+    if is_test {
+        words::for_test(recipe, made)
+    } else {
+        words::for_value(out, recipe, made)
+    }
+}
+
+fn cook(out: &mut Builder, recipe: Recipe, made: Lanes, is_test: bool) -> Vec<Part>
+    requires { HasRecipe out.old made.count recipe × IsSound out.old × (made.count ≤ 64) }
+    ensures value { Cooks out.old out.new made result recipe is_test }
+    ensures exists { HasParts out.old out.new result }
+{
+    match way_for(out, recipe, made, is_test) {
+        Some(way) => words::each_word(out, way, made),
+        None if floats::is_for_floats(recipe, made, is_test) => words::each_word(
+            out,
+            Way::Floats(recipe),
+            made,
+        ),
+        None => lanes::each_lane(out, recipe, made, is_test),
+    }
+}
+
+fn select<level l>(
+    pass: &mut Lowering<'_>,
+    local: Local,
+    mask: Operand,
+    on_true: Operand,
+    on_false: Operand,
+)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (named_by mask)
+        × Knows pass.old (named_by on_true)
+        × Knows pass.old (named_by on_false)
+    }
+    ensures value {
+        LowersStatement pass.old pass.new (
+          Mir.vector local (
+            Mir.VectorOp.select
+              (Mir.top_bits (operand_of mask))
+              (operand_of on_true)
+              (operand_of on_false)))
+    }
+    ensures exists { Stays pass.old pass.new }
+{
+    let Some(made) = target_lanes(pass, local) else {
+        return decline(pass);
+    };
+    let (Some(flags), Some(first), Some(second)) = (
+        side(pass, mask, made.count),
+        side(pass, on_true, made.count),
+        side(pass, on_false, made.count),
+    ) else {
+        return decline(pass);
+    };
+    if first.width() != made.width || second.width() != made.width {
+        return decline(pass);
+    }
+    let parts = choose(&mut pass.out, flags, first, second, made);
+    set_parts(pass, local, &parts);
+}
+
+fn choose(out: &mut Builder, flags: Side, first: Side, second: Side, made: Lanes) -> Vec<Part>
+    requires exist {
+        HasSideFor out.old made.count flags
+        × HasSideFor out.old made.count first
+        × HasSideFor out.old made.count second
         × IsSound out.old
-        × (length words.now ≤ 7)
-        × (size ≤ largest_value)
+        × (made.count ≤ 64)
     }
-    ensures value { Joins out.old out.new words.now size result }
-    ensures whole { (result.start ≡ 0) × (result.size ≡ size) }
-    ensures exists { MakesValue out.old out.new result }
+    requires widths { (width_in first ≡ made.width) × (width_in second ≡ made.width) }
+    ensures value { Chooses out.old out.new made result flags first second }
+    ensures exists { HasParts out.old out.new result }
 {
-    let first = out.pieces.len();
-    let mut offset: u32 = 0;
-
-    for &each in words {
-        let reg = any_register(out, each);
-        out.pieces.push(Piece {
-            offset,
-            size: 8,
-            reg,
-        });
-        offset += 8;
-    }
-    Value::new(Source::Pieces(between(first, out.pieces.len())), size)
-}
-
-fn any_register(out: &mut Builder, value: Word) -> Reg
-    requires { Has out.old value }
-    ensures value { Gives out.old out.new (Word.Reg result) λ regs. operand regs value }
-    ensures origin { (count out.old ≤ result.id) ⊎ (value ≡ Word.Reg result) }
-    ensures lists { out.new.pieces ≡ out.old.pieces }
-    ensures exists { MakesRegister out.old out.new result }
-{
-    match value {
-        Operand::Reg { reg } => reg,
-        Operand::Imm { .. } => out.copy(Class::Int, value),
-    }
-}
-
-/// A value of up to eight bytes as a word. A load goes straight to a register of this class.
-pub(crate) fn read(out: &mut Builder, value: Value, class: Class) -> Word
-    requires { HasValue out.old value }
-    ensures value { Reads out.old out.new value result }
-    ensures exists { Makes out.old out.new result }
-{
-    match value.source {
-        Source::Bits(_) if value.start >= 8 => number(0),
-        Source::Bits(bits) => number(bits >> (value.start * 8) & low_bytes(value.size)),
-        Source::Pieces(run) => read_pieces(out, run, value.start, value.size),
-        Source::Memory(address) => {
-            let start = address::advance(out, address, value.start as u64);
-            read_memory(out, start, value.size, class)
-        }
-    }
-}
-
-pub(crate) fn read_long(out: &mut Builder, value: Value) -> Long
-    requires { HasValue out.old value }
-    ensures value { ReadsLong out.old out.new value result }
-    ensures exists { MakesLong out.old out.new result }
-{
-    let low = read(out, value.slice(0, value.size.min(8)), Class::Int);
-    if value.size <= 8 {
-        return long(low, number(0));
-    }
-    let high = read(out, value.slice(8, value.size - 8), Class::Int);
-    long(low, high)
-}
-
-/// The words from the value's start on, as many as `total`.
-pub(crate) fn read_words(out: &mut Builder, value: Value, total: u32) -> Vec<Word>
-    requires { HasValue out.old value × (total ≤ 7) }
-    ensures value { ReadsWords out.old out.new value result × (length result ≡ total) }
-    ensures exists { Grows out.old out.new × HasWords out.new result }
-{
-    let mut words = Vec::new();
-    for index in 0..total {
-        let start = value.size.min(8 * index);
-        let part = value.slice(start, (value.size - start).min(8));
-        words.push(read(out, part, Class::Int));
-    }
-    words
-}
-
-fn read_pieces(out: &mut Builder, run: Run, start: u32, size: u32) -> Word
-    requires { HasRun out.old run × (start + size < 2 ^ 32) }
-    ensures value { ReadsPieces out.old out.new run start size run.len (Some result) }
-    ensures exists { Makes out.old out.new result }
-{
-    let mut joined = None;
-
-    for index in 0..run.len {
-        let piece = piece(out, run, index);
-        let (first, count) = overlap(start, size, piece.offset, piece.size);
-        if count > 0 {
-            let bytes = bytes_of(out, piece, first - piece.offset, count);
-            joined = Some(join(out, joined, first - start, bytes));
-        }
-    }
-    joined.unwrap_or(number(0))
-}
-
-fn bytes_of(out: &mut Builder, piece: Piece, skipped: u32, count: u32) -> Word
-    requires { HasPiece out.old piece × (skipped + count ≤ piece.size) }
-    ensures value { Extracts out.old out.new piece skipped count result }
-    ensures exists { Makes out.old out.new result }
-{
-    let shifted = shift_by_bytes(out, BinOp::Shr, word(piece.reg), skipped);
-
-    if skipped + count == piece.size {
-        shifted
-    } else if bytes_in(widest(count)) == count {
-        out.truncate(widest(count), shifted)
+    if flags.width() == made.width && made.fills_words() {
+        words::each_word(out, Way::Select(flags, first, second), made)
     } else {
-        out.whole(BinOp::And, shifted, number(low_bytes(count)))
+        lanes::select(out, flags, first, second, made)
     }
 }
 
-fn shift_by_bytes(out: &mut Builder, op: BinOp, value: Word, bytes: u32) -> Word
-    requires { Has out.old value }
-    ensures value { Gives out.old out.new result λ regs. shifted_by op (operand regs value) bytes }
-    ensures exists { Makes out.old out.new result }
+fn select_by_bits<level l>(
+    pass: &mut Lowering<'_>,
+    local: Local,
+    mask: Operand,
+    on_true: Operand,
+    on_false: Operand,
+)
+where
+    l >= 1,
+    logic l
+    requires {
+        IsSet_ pass.old
+        × Knows pass.old (suc local)
+        × Knows pass.old (named_by mask)
+        × Knows pass.old (named_by on_true)
+        × Knows pass.old (named_by on_false)
+    }
+    ensures value {
+        LowersStatement pass.old pass.new (
+          Mir.vector local (
+            Mir.VectorOp.select
+              (Mir.set_bits (operand_of mask))
+              (operand_of on_true)
+              (operand_of on_false)))
+    }
+    ensures exists { Stays pass.old pass.new }
 {
-    if bytes == 0 {
-        value
+    let Some(made) = target_lanes(pass, local) else {
+        return decline(pass);
+    };
+    let (Some(Side::Scalar(flags, own)), Some(first), Some(second)) = (
+        side(pass, mask, made.count),
+        side(pass, on_true, made.count),
+        side(pass, on_false, made.count),
+    ) else {
+        return decline(pass);
+    };
+    if first.width() != made.width || second.width() != made.width {
+        return decline(pass);
+    }
+    let parts = choose_by_bits(&mut pass.out, flags, own, first, second, made);
+    set_parts(pass, local, &parts);
+}
+
+fn choose_by_bits(
+    out: &mut Builder,
+    flags: Word,
+    own: Width,
+    first: Side,
+    second: Side,
+    made: Lanes,
+) -> Vec<Part>
+    requires exist {
+        Has out.old flags
+        × HasSideFor out.old made.count first
+        × HasSideFor out.old made.count second
+        × IsSound out.old
+        × (made.count ≤ 64)
+    }
+    requires widths { (width_in first ≡ made.width) × (width_in second ≡ made.width) }
+    ensures value { ChoosesByBits out.old out.new made result flags own first second }
+    ensures exists { HasParts out.old out.new result }
+{
+    if made.fills_words() {
+        words::each_word(out, Way::ByBits(flags, own, first, second), made)
     } else {
-        out.whole(op, value, number(8 * bytes as u64))
+        lanes::select_by_bits(out, flags, first, second, made)
     }
 }
 
-/// Adds bytes to a word, at an offset.
-fn join(out: &mut Builder, joined: Option<Word>, offset: u32, bytes: Word) -> Word
-    requires { Has out.old bytes × HasAnyWord out.old joined }
-    ensures value { Adds out.old out.new joined offset bytes result }
+fn to_bitmask<level l>(pass: &mut Lowering<'_>, local: Local, source: Operand)
+where
+    l >= 1,
+    logic l
+    requires { IsSet_ pass.old × Knows pass.old (suc local) × Knows pass.old (named_by source) }
+    ensures value {
+        LowersStatement pass.old pass.new (Mir.vector local (Mir.to_bitmask (operand_of source)))
+    }
+    ensures exists { Stays pass.old pass.new }
+{
+    let Some((value, lanes)) = vector_in(pass, source) else {
+        return decline(pass);
+    };
+    let bits = tops(&mut pass.out, value, lanes);
+    set_scalar(pass, local, bits);
+}
+
+fn tops(out: &mut Builder, value: Value, lanes: Lanes) -> Word
+    requires { HasSide out.old (Side.Lanes value lanes) }
+    ensures value {
+        YieldsWord out.old out.new result
+          (λ world regs. Shows world regs (Side.Lanes value lanes))
+          λ _. top_bits lanes.width lanes.count
+    }
     ensures exists { Makes out.old out.new result }
 {
-    let placed = shift_by_bytes(out, BinOp::Shl, bytes, offset);
-    match joined {
-        Some(others) => out.whole(BinOp::Or, others, placed),
-        None => placed,
-    }
-}
-
-fn read_memory(out: &mut Builder, start: Addr, size: u32, class: Class) -> Word
-    requires { HasAddress out.old start }
-    ensures value { ReadsMemory out.old out.new start size size (Some result) }
-    ensures exists { Makes out.old out.new result }
-{
-    if size == 4 || size == 8 {
-        return out.load(class, widest(size), start);
-    }
-
-    let mut joined = None;
-    let mut done: u32 = 0;
-    while done < size {
-        let width = widest(size - done);
-        let address = address::advance(out, start, done as u64);
-        let bytes = out.load(Class::Int, width, address);
-        joined = Some(join(out, joined, done, bytes));
-        done += bytes_in(width);
-    }
-    joined.unwrap_or(number(0))
-}
-
-pub(crate) fn write(out: &mut Builder, to: Addr, value: Value)
-    requires { HasAddress out.old to × HasValue out.old value }
-    ensures value { Stores out.old out.new to value }
-    ensures exists { Grows out.old out.new }
-{
-    match value.source {
-        Source::Bits(_) => write_by_words(out, to, value),
-        Source::Pieces(run) => write_pieces(out, to, run, value),
-        Source::Memory(address) => {
-            let from = address::advance(out, address, value.start as u64);
-            copy_memory(out, to, from, value.size);
-        }
-    }
-}
-
-/// No pointer reaches a local or a temporary, and only those are addressed from the area's start.
-fn copy_memory(out: &mut Builder, dst: Addr, src: Addr, len: u32)
-    requires { HasAddress out.old dst × HasAddress out.old src }
-    ensures value { CopiesMemory out.old out.new dst src len }
-    ensures exists { Grows out.old out.new }
-{
-    if is_same_place(dst, src) {
-        return;
-    }
-    let apart = matches!(dst.base, Base::Area) != matches!(src.base, Base::Area);
-    if len > 0 {
-        out.push(Inst::Copy {
-            dst,
-            src,
-            len,
-            apart,
-        });
-    }
-}
-
-/// Like `write`, to memory that the value has no part of.
-pub(crate) fn write_apart(out: &mut Builder, to: Addr, value: Value)
-    requires { HasAddress out.old to × HasValue out.old value }
-    ensures value { StoresApart out.old out.new to value }
-    ensures exists { Grows out.old out.new }
-{
-    let Source::Memory(address) = value.source else {
-        return write(out, to, value);
-    };
-    let from = address::advance(out, address, value.start as u64);
-    copy_apart(out, to, from, value.size);
-}
-
-fn copy_apart(out: &mut Builder, dst: Addr, src: Addr, len: u32)
-    requires { HasAddress out.old dst × HasAddress out.old src }
-    ensures value { CopiesApart out.old out.new dst src len }
-    ensures exists { Grows out.old out.new }
-{
-    if len > 0 {
-        out.push(Inst::Copy {
-            dst,
-            src,
-            len,
-            apart: true,
-        });
-    }
-}
-
-fn is_same_place(first: Addr, second: Addr) -> bool
-    ensures { IsTrue result → first ≡ second }
-{
-    let (Index::None, Index::None) = (first.index, second.index) else {
-        return false;
-    };
-    let same_base = match (first.base, second.base) {
-        (Base::Area, Base::Area) => true,
-        (Base::Reg { reg }, Base::Reg { reg: other }) => reg.id == other.id,
-        _ => false,
-    };
-    same_base && first.disp == second.disp
-}
-
-fn write_pieces(out: &mut Builder, to: Addr, run: Run, value: Value)
-    requires { HasAddress out.old to × HasValue out.old value × HasRun out.old run }
-    ensures value { value.source ≡ Source.Pieces run → WritesAll out.old out.new to value }
-    ensures exists { Grows out.old out.new }
-{
-    for index in 0..run.len {
-        let piece = piece(out, run, index);
-        let (first, count) = overlap(value.start, value.size, piece.offset, piece.size);
-        let offset = first - value.start;
-
-        let address = address::advance(out, to, offset as u64);
-        write_by_words(out, address, value.slice(offset, count));
-    }
-}
-
-fn write_by_words(out: &mut Builder, to: Addr, value: Value)
-    requires { HasAddress out.old to × HasValue out.old value }
-    ensures value { WritesAll out.old out.new to value }
-    ensures exists { Grows out.old out.new }
-{
-    let mut done: u32 = 0;
-    while done < value.size {
-        let width = widest(value.size - done);
-        let bytes = read(out, value.slice(done, bytes_in(width)), Class::Int);
-        let address = address::advance(out, to, done as u64);
-        out.store(width, address, bytes);
-        done += bytes_in(width);
-    }
-}
-
-/// Where a value is in memory, which may take a temporary.
-pub(crate) fn spill(out: &mut Builder, value: Value) -> Addr
-    requires { HasValue out.old value }
-    ensures value { Spills out.old out.new value result }
-    ensures area {
-        in_registers value ≡ true → (result.base ≡ Base.Area) × (result.index ≡ Index.None)
-    }
-    ensures near { IsSpilledNear value result }
-    ensures exists { MakesAddress out.old out.new result }
-{
-    if let Source::Memory(address) = value.source {
-        return address::advance(out, address, value.start as u64);
-    }
-
-    // A callee may be given the address, so it has to lie in the area.
-    let temporary = out.allocate(value.size.max(1) as u64);
-    if (value.size > 0) & (value.size <= 16) {
-        write_whole_words(out, temporary, value);
+    if lanes.holds_integers() && lanes.size() % 16 == 0 {
+        words::top_bits(out, value, lanes)
+    } else if lanes.holds_integers() && lanes.size() == 8 {
+        words::top_bits_of_word(out, value, lanes)
     } else {
-        write(out, temporary, value);
-    }
-    temporary
-}
-
-/// A call through a pointer loads a small value by whole words, which narrower stores would delay.
-fn write_whole_words(out: &mut Builder, to: Addr, value: Value)
-    requires { HasAddress out.old to × HasValue out.old value }
-    ensures value { StoresWhole out.old out.new to value }
-    ensures exists { Grows out.old out.new }
-{
-    let both = read_long(out, value);
-    let next = address::advance(out, to, 8);
-    out.store(Width::W64, to, both.low);
-    if value.size > 8 {
-        out.store(Width::W64, next, both.high);
+        lanes::bitmask(out, value, lanes)
     }
 }
 
-pub(crate) fn assign(out: &mut Builder, home: Value, value: Value)
-    requires { HasValue out.old home × HasValue out.old value × IsAssignable home }
-    ensures value { Assigns out.old out.new home [ (0, value) ] }
-    ensures exists { Grows out.old out.new }
+fn set_scalar(pass: &mut Lowering<'_>, local: Local, bits: Word)
+    requires { IsSet_ pass.old × Knows pass.old (suc local) × Has pass.old.out bits }
+    ensures value {
+        SetsScalar pass.old pass.new local bits
+        ⊎ ((setting pass.new ≡ setting pass.old) × Declines pass.old.out pass.new.out)
+    }
+    ensures exists { Stays pass.old pass.new }
 {
-    assign_parts(out, home, &[(0, value)]);
+    let size = pass.home(local).size;
+    if size > 8 {
+        return decline(pass);
+    }
+    let whole = part(&mut pass.out, Class::Int, 0, size, bits);
+    set_parts(pass, local, &[whole]);
 }
 
-/// Like `assign`, from memory that the home has no part of.
-pub(crate) fn assign_apart(out: &mut Builder, home: Value, value: Value)
-    requires { HasValue out.old home × HasValue out.old value × IsAssignable home }
-    ensures value { AssignsApart out.old out.new home value }
-    ensures exists { Grows out.old out.new }
+fn set_parts(pass: &mut Lowering<'_>, local: Local, parts: &[Part])
+    requires { IsSet_ pass.old × Knows pass.old (suc local) × HasEachPart pass.old.out parts.now }
+    ensures value { SetsParts pass.old pass.new local parts.now }
+    ensures exists { Stays pass.old pass.new }
 {
-    match home.source {
-        Source::Memory(start) => write_apart(out, start, value),
-        _ => assign(out, home, value),
-    }
+    let home = pass.home(local);
+    value::assign_parts(&mut pass.out, home, parts);
 }
 
-/// Replaces a local's value. Its bytes outside the parts become uninitialized.
-pub(crate) fn assign_parts(out: &mut Builder, home: Value, parts: &[Part])
-    requires { HasValue out.old home × HasEachPart out.old parts.now × IsAssignable home }
-    ensures value { Assigns out.old out.new home parts.now }
-    ensures exists { Grows out.old out.new }
+/// So many bytes of a word, in a register of their own.
+fn part(out: &mut Builder, class: Class, offset: u32, size: u32, bits: Word) -> Part
+    requires { Has out.old bits × IsSound out.old × (size ≤ 8) × (offset ≤ 512) }
+    ensures value { MakesPart out.old out.new offset size bits result }
+    ensures exists { HasPart out.old out.new result }
 {
-    match home.source {
-        Source::Bits(_) => unreachable!(),
-        Source::Pieces(run) => fill_pieces(out, run, parts),
-        Source::Memory(start) => write_parts(out, start, parts),
-    }
-}
-
-/// A word with no part is 0 in a short value, since a choice between two of those is then no branch.
-fn fill_pieces(out: &mut Builder, run: Run, parts: &[Part])
-    requires { HasRun out.old run × HasEachPart out.old parts.now }
-    ensures value { FillsPieces out.old out.new run parts.now run.len }
-    ensures exists { Grows out.old out.new }
-{
-    for index in 0..run.len {
-        fill(out, piece(out, run, index), parts, run.len > 2);
-    }
-}
-
-fn write_parts(out: &mut Builder, start: Addr, parts: &[Part])
-    requires { HasAddress out.old start × HasEachPart out.old parts.now }
-    ensures value { WritesParts out.old out.new start parts.now (length parts.now) }
-    ensures exists { Grows out.old out.new }
-{
-    for &(offset, value) in parts {
-        let address = address::advance(out, start, offset as u64);
-        write(out, address, value);
-    }
-}
-
-/// The parts' bytes that fall in the piece, if there are any.
-fn gather(out: &mut Builder, piece: Piece, parts: &[Part]) -> Option<Word>
-    requires { HasPiece out.old piece × HasEachPart out.old parts.now }
-    ensures value { Gathers out.old out.new piece parts.now (length parts.now) result }
-    ensures exists { Grows out.old out.new × HasAnyWord out.new result }
-{
-    let mut joined = None;
-
-    for &(offset, value) in parts {
-        let (first, count) = overlap(piece.offset, piece.size, offset, value.size);
-        if count > 0 {
-            let shared = value.slice(first - offset, count);
-            let bytes = read(out, shared, out.class_of(piece.reg));
-            joined = Some(join(out, joined, first - piece.offset, bytes));
-        }
-    }
-    joined
-}
-
-fn fill(out: &mut Builder, piece: Piece, parts: &[Part], may_be_blank: bool)
-    requires { HasPiece out.old piece × HasEachPart out.old parts.now }
-    ensures value { Fills out.old out.new piece parts.now }
-    ensures exists { Grows out.old out.new }
-{
-    match gather(out, piece, parts) {
-        Some(bytes) => out.set(piece.reg, bytes),
-        None if may_be_blank && piece.size == 8 => out.push(Inst::Havoc { dst: piece.reg }),
-        // Its high bits have to be zero, since it may be joined with a neighbor.
-        None => out.set(piece.reg, number(0)),
-    }
+    let own = crate::builder::word(out.copy(class, bits));
+    (offset, value::from_words(out, &[own], size))
 }

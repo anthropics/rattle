@@ -3,231 +3,255 @@
 -- Authors: Floris van Doorn
 -- Modified by Anthropic, 2026-12-13
 --
--- # Basic properties of `IsEmpty`
+-- # Types that are empty
 --
--- In this file we prove some basic properties about the class `IsEmpty`.
+-- In this file we define a class `IsEmpty`, which expresses that a type has no elements.
+--
+-- ## Main declaration
+--
+-- * `IsEmpty`: a class that expresses that a type is empty.
 
-from mathlib.Base.Std.Lifts use PLift, ULift
-from mathlib.Base.Std.Pairs use PSigma
-from mathlib.Basic.IsEmpty.Defs use IsEmpty, IsEmpty-encodes, IsEmpty-mere, IsEmptyᵖ
-from mathlib.Basic.Logic.Basic use not-and-or
-from mathlib.Basic.Nonempty use exists_true_iff_Nonempty
-use mathlib.Basic.Nonempty.Classical
-from mathlib.Core.Classical use not_forall
-from mathlib.Core.Core use PSum-coded, Sigma
+from mathlib.Core.Core use Quotient, Setoid, Sigma, Subsingleton, iff_false_intro
+use mathlib.Core.Core.Subsingleton
 from mathlib.Core.Data.Function use Surjective
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use PLift-coded
-from mathlib.Core.PropLemmas use not-or, not_exists
-from mathlib.Core.Wf use WellFounded
+from mathlib.Core.Prelude use PEmpty-coded
 from mathlib.Instances.Parts.Base use basics
-from mathlib.Logic.Function.Defs use Bijective
-use mathlib.Logic.Relator.Relator
 from mathlib.Prelude.Base use
-    Accᵖ, Coded, El, Nonempty, Nonemptyᵖ, Subtype, by_em, dec, eqv, fun_ext, is_false,
-    nonempty_elim, obtain, or_elim, or_inl, or_inr, out_false, Π_congr, Ω, ∀ᵖ, ∃, ∃_congr, ∃ᵖ,
-    ∥∥₁_map, ⊥ᵖ, ¬ᵖ◌, ◌↔◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡◌, ◌⊎◌
-use std.Logic.Iff
-pub mod Bijective where
-  pub from mathlib.Logic.Function.Defs.Bijective use fold
-pub mod Function where
-  pub from mathlib.Basic.IsEmpty.Defs.Function use is_empty
-  pub from mathlib.Logic.Function.Basic.Function use extend, extend_apply'
-pub mod IsEmpty where
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use «elim», forall_iff, iff, mk
-pub mod Nonempty where
+    Coded, El, Empty, Enc, Fin, Mere, Nonempty, PEmpty, Quot, Subtype, by_prf, dec, eqv, fun_ext,
+    in_all, in_eq, in_false, inl, inr, mere, obtain, out_false, prf, refl, suc, zero, Ω, ℕ, ∀ᵖ, ∃,
+    ⊤ᵖ, ⊥ᵖ, ◌↔◌, ◌≡◌, ◌⊎◌, ⟪◌⟫
+pub mod Empty where
+  pub from mathlib.Core.Core.Empty use «elim»
+pub mod False where
+  pub from mathlib.Base.Lemmas.False use «elim»
+pub mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use law, mk
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-lt-zero, zero-lt-succ
+mod Nonempty where
   pub from mathlib.Base.Exact.Aliases.Nonempty use «elim»
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use
-      plift, pprod, prod, psigma, psum, sigma, subtype, sum, ulift
-  pub from mathlib.Core.PropLemmas.Nonempty use prop
+pub mod PEmpty where
+  pub from mathlib.Core.Core.PEmpty use «elim»
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use out
+pub mod Quot where
+  pub from mathlib.Core.Core.Quot use exists_rep
 pub mod Surjective where
-  pub from mathlib.Basic.IsEmpty.Defs.Surjective use is_empty
-  pub from mathlib.Core.Data.Function.Surjective use fold
-pub mod WellFounded where
-  pub from mathlib.Core.Wf.WellFounded use intro
+  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub not-Nonempty_iff : ¬ Nonempty α ↔ IsEmpty α
-  not-Nonempty_iff = (λ h. IsEmpty.mk λ x. absurd (h (Nonempty.intro x)),
-      λ h1 h2. out_false (Nonempty.elim h2 (IsEmpty.elim h1)))
+-- `IsEmpty α` expresses that `α` is empty.
+pub record IsEmpty {ℓ} (α : Type ℓ) : Type ℓ where
+  pub false' : α → ⊥
 
-  pub not-Nonempty_iffᵖ : ¬ᵖ Nonemptyᵖ α ≡ IsEmptyᵖ α
-  not-Nonempty_iffᵖ = eqv not-Nonempty_iff
-
-  pub not-IsEmpty_iff : ¬ IsEmpty α ↔ Nonempty α
-  not-IsEmpty_iff = (λ h. by_em (Nonempty α) (λ x. x) λ n. absurd (h (not-Nonempty_iff.0 n)),
-      λ ne ie. nonempty_elim ne ie.false')
-
-  pub not-IsEmpty_iffᵖ : ¬ᵖ IsEmptyᵖ α ≡ Nonemptyᵖ α
-  not-IsEmpty_iffᵖ = eqv not-IsEmpty_iff
+abbrev pub IsEmptyᵖ {ℓ} : (α : Type ℓ) → Ω
+IsEmptyᵖ α = ⟪ IsEmpty α ⟫
 
 pub mod IsEmpty where
-  pub prop : {p : Ω} → IsEmpty (El p) ↔ ¬ El p
-  prop = grind (Nonempty.prop, not-Nonempty_iff)
+  pub enc {ℓ} : (α : Type ℓ) → IsEmpty α → El (IsEmptyᵖ α)
+  enc α = prf
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub pi {κ} : {π : α → Type κ} ⦃cπ : (a : α) → Coded (π a)⦄
-        → IsEmpty ((a : α) → π a) ↔ ∃ λ (a : α). IsEmpty (π a)
-    pi = Iff.trans (Iff.symm not-Nonempty_iff) (
-        Iff.trans (Iff.not Classical.Nonempty-pi)
-          (Iff.trans not_forall (∃_congr λ a. not-Nonempty_iff)))
+  pub dec {ℓ} : (α : Type ℓ) → El (IsEmptyᵖ α) → IsEmpty α
+  dec α = Prf.out λ x _ _. x
 
-    pub piᵖ {κ} : {π : α → Type κ} ⦃cπ : (a : α) → Coded (π a)⦄
-        → IsEmptyᵖ ((a : α) → π a) ≡ ∃ᵖ λ (a : α). IsEmptyᵖ (π a)
-    piᵖ ⦃cπ⦄ = eqv (pi ⦃cπ = cπ⦄)
+  instance abbrev pub encodes {ℓ} : {α : Type ℓ} → Enc (IsEmpty α)
+  encodes = by_prf λ x _ _. x
 
-    pub fun {κ} : {β : Type κ} ⦃cβ : Coded β⦄ → IsEmpty (α → β) ↔ Nonempty α × IsEmpty β
-    fun = Iff.trans pi (λ h. obtain h λ a e. (exists_true_iff_Nonempty.0 (∣ (a, tt) ∣₁), e),
-        λ p. ∥∥₁_map (exists_true_iff_Nonempty.1 p.0) λ (a, _). (a, p.1))
+  instance pub mere {ℓ} : {α : Type ℓ} → Mere (IsEmpty α)
+  mere = Root.mere λ x _ _. x
 
-pub mod Nonempty where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub fun : Nonempty (α → β) ↔ IsEmpty α ∨₁ Nonempty β
-    fun =
-        (λ n. nonempty_elim n λ f.
-            by_em (El (Nonemptyᵖ α))
-              (λ na. or_inr (nonempty_elim na λ a. exists_true_iff_Nonempty.0 (∣ (f a, tt) ∣₁)))
-              λ nn. or_inl (not-Nonempty_iff.0 nn),
-          λ h.
-            or_elim h
-              (λ e. exists_true_iff_Nonempty.0 (
-                ∣ (λ a. absurd (not-Nonempty_iff.1 e (exists_true_iff_Nonempty.0 (∣ (a, tt) ∣₁))),
-                  tt) ∣₁))
-              λ nb. nonempty_elim nb λ b. exists_true_iff_Nonempty.0 (∣ (λ _. b, tt) ∣₁))
+  pub mk {ℓ} : {α : Type ℓ} (false' : α → ⊥) → IsEmpty α
+  mk false' = record { false' = false' }
 
-    pub funᵖ : Nonemptyᵖ (α → β) ≡ IsEmptyᵖ α ∨ᵖ Nonemptyᵖ β
-    funᵖ = eqv fun
+pub from IsEmpty use encodes as IsEmpty-encodes, mere as IsEmpty-mere
 
 pub mod IsEmpty where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sigma {κ} : {E : α → Type κ} ⦃cE : (a : α) → Coded (E a)⦄
-        → IsEmpty (Sigma E) ↔ ((a : α) → IsEmpty (E a))
-    sigma =
-        Iff.trans (Iff.symm not-Nonempty_iff) (
-          Iff.trans (Iff.not Nonempty.sigma) (Iff.trans not_exists (Π_congr λ a. not-Nonempty_iff)))
+  pub false {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : IsEmpty α⦄ → α → ⊥
+  false ⦃i⦄ = i.false'
 
-    pub psigma {κ} : {E : α → Type κ} ⦃cE : (a : α) → Coded (E a)⦄
-        → IsEmpty (PSigma E) ↔ ((a : α) → IsEmpty (E a))
-    psigma =
-        Iff.trans (Iff.symm not-Nonempty_iff) (
-          Iff.trans (Iff.not Nonempty.psigma)
-            (Iff.trans not_exists (Π_congr λ a. not-Nonempty_iff)))
+pub mod Empty where
+  instance pub is_empty : IsEmpty Empty
+  is_empty = IsEmpty.mk Empty.elim
 
-    pub subtype : (p : α → Ω) → IsEmpty (Subtype p) ↔ ((x : α) → ¬ El (p x))
-    subtype p =
-        Iff.trans (Iff.symm not-Nonempty_iff) (Iff.trans (Iff.not Nonempty.subtype) not_exists)
+pub from Empty use is_empty as Empty-is_empty
 
-    pub subtypeᵖ : (p : α → Ω) → IsEmptyᵖ (Subtype p) ≡ ∀ᵖ λ (x : α). ¬ᵖ p x
-    subtypeᵖ p = eqv (subtype p)
+pub mod PEmpty where
+  instance pub is_empty {ℓ} : IsEmpty (PEmpty {ℓ})
+  is_empty = IsEmpty.mk (dec (in_all λ x. in_false (PEmpty.elim x)))
 
-    pub prod {κ} : {β : Type κ} ⦃cβ : Coded β⦄ → IsEmpty (α × β) ↔ IsEmpty α ∨₁ IsEmpty β
-    prod = Iff.trans (Iff.symm not-Nonempty_iff) (
-        Iff.trans (Iff.not Nonempty.prod)
-          (Iff.trans not-and-or (Iff.or not-Nonempty_iff not-Nonempty_iff)))
+pub from PEmpty use is_empty as PEmpty-is_empty
 
-    pub pprod {κ} : {β : Type κ} ⦃cβ : Coded β⦄ → IsEmpty (α × β) ↔ IsEmpty α ∨₁ IsEmpty β
-    pprod = Iff.trans (Iff.symm not-Nonempty_iff) (
-        Iff.trans (Iff.not Nonempty.pprod)
-          (Iff.trans not-and-or (Iff.or not-Nonempty_iff not-Nonempty_iff)))
+pub mod False where
+  instance pub is_empty : IsEmpty (El ⊥ᵖ)
+  is_empty = IsEmpty.mk (dec (in_all λ x. x))
 
-    pub sum {κ} : {β : Type κ} ⦃cβ : Coded β⦄ → IsEmpty (α ⊎ β) ↔ IsEmpty α × IsEmpty β
-    sum = Iff.trans (Iff.symm not-Nonempty_iff) (
-        Iff.trans (Iff.not Nonempty.sum)
-          (Iff.trans not-or (Iff.and not-Nonempty_iff not-Nonempty_iff)))
+pub from False use is_empty as False-is_empty
 
-    pub psum {κ} : {β : Type κ} ⦃cβ : Coded β⦄ → IsEmpty (α ⊎ β) ↔ IsEmpty α × IsEmpty β
-    psum = Iff.trans (Iff.symm not-Nonempty_iff) (
-        Iff.trans (Iff.not Nonempty.psum)
-          (Iff.trans not-or (Iff.and not-Nonempty_iff not-Nonempty_iff)))
+pub mod Fin where
+  instance pub is_empty : IsEmpty (Fin 0)
+  is_empty = IsEmpty.mk (dec (in_all λ n. in_false (Nat.not-lt-zero n.val (is_lt n))))
 
-    pub ulift {κ} : IsEmpty (ULift {κ, ℓ} α) ↔ IsEmpty α
-    ulift =
-        Iff.trans (Iff.symm not-Nonempty_iff) (Iff.trans (Iff.not Nonempty.ulift) not-Nonempty_iff)
+  instance pub is_empty' : IsEmpty (Fin zero)
+  is_empty' = is_empty
 
-    pub plift : IsEmpty (PLift α) ↔ IsEmpty α
-    plift =
-        Iff.trans (Iff.symm not-Nonempty_iff) (Iff.trans (Iff.not Nonempty.plift) not-Nonempty_iff)
-
-pub mod WellFounded where
-  pub of_IsEmpty {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃empα : IsEmpty α⦄ (r : α → α → Ω) → WellFounded r
-  of_IsEmpty ⦃empα⦄ r = intro (IsEmpty.elim empα {p = λ x. El (Accᵖ r x)})
-
-pub mod IsEmpty where
-  pub or-Nonempty {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → IsEmpty α ∨₁ Nonempty α
-  or-Nonempty α = by_em (IsEmpty α) or_inl λ h. or_inr (not-IsEmpty_iff.0 h)
-
-mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃h : Nonempty α⦄ where
-  pub not-IsEmpty_of_Nonempty : ¬ IsEmpty α
-  not-IsEmpty_of_Nonempty = grind not-IsEmpty_iff
-
-  pub not-IsEmpty_of_Nonemptyᵖ : IsEmptyᵖ α ≡ ⊥ᵖ
-  not-IsEmpty_of_Nonemptyᵖ = is_false not-IsEmpty_of_Nonempty
+pub from Fin use is_empty as Fin-is_empty, is_empty' as Fin-is_empty'
 
 pub mod Function where
-  pub extend_of_IsEmpty {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃empα : IsEmpty α⦄ (f : α → β) (g : α → γ) (h : β → γ)
-      → extend f g h ≡ h
-  extend_of_IsEmpty ⦃empα⦄ f g h =
-      fun_ext λ x. extend_apply' g h x λ e. obtain e λ a _. IsEmpty.elim empα a
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (R : α → β → Ω) where
-  pub LeftTotal-empty : ⦃empα : IsEmpty α⦄ → Relator.LeftTotal R
-  LeftTotal-empty =
-      Relator.LeftTotal.fold λ a. dec ((IsEmpty.forall_iff {p = λ a. El (∃ᵖ (R a))}).1 tt a)
-
-  pub LeftTotal-iff_IsEmpty_left : ⦃empβ : IsEmpty β⦄ → Relator.LeftTotal R ↔ IsEmpty α
-  LeftTotal-iff_IsEmpty_left ⦃empβ⦄ =
-      (λ t. IsEmpty.iff.1 λ a. obtain (Relator.LeftTotal.unfold t a) λ b _. IsEmpty.iff.0 empβ b,
-        λ e. Relator.LeftTotal.fold λ a. absurd (IsEmpty.iff.0 e a))
-
-  pub RightTotal-empty : ⦃empβ : IsEmpty β⦄ → Relator.RightTotal R
-  RightTotal-empty ⦃empβ⦄ = Relator.RightTotal.fold λ b. absurd (IsEmpty.iff.0 empβ b)
-
-  pub RightTotal-iff_IsEmpty_right : ⦃empα : IsEmpty α⦄ → Relator.RightTotal R ↔ IsEmpty β
-  RightTotal-iff_IsEmpty_right ⦃empα⦄ =
-      (λ t. IsEmpty.iff.1 λ b. obtain (Relator.RightTotal.unfold t b) λ a _. IsEmpty.iff.0 empα a,
-        λ e. Relator.RightTotal.fold λ b. absurd (IsEmpty.iff.0 e b))
-
-  pub BiTotal-empty : ⦃empα : IsEmpty α⦄ ⦃empβ : IsEmpty β⦄ → Relator.BiTotal R
-  BiTotal-empty = Relator.BiTotal.fold (LeftTotal-empty, RightTotal-empty)
-
-  pub BiTotal-iff_IsEmpty_right : ⦃empα : IsEmpty α⦄ → Relator.BiTotal R ↔ IsEmpty β
-  BiTotal-iff_IsEmpty_right = (λ t. (RightTotal-iff_IsEmpty_right).0 (Relator.BiTotal.unfold t).1,
-      λ e. Relator.BiTotal.fold (LeftTotal-empty, (RightTotal-iff_IsEmpty_right).1 e))
-
-  pub BiTotal-iff_IsEmpty_left : ⦃empβ : IsEmpty β⦄ → Relator.BiTotal R ↔ IsEmpty α
-  BiTotal-iff_IsEmpty_left = (λ t. (LeftTotal-iff_IsEmpty_left).0 (Relator.BiTotal.unfold t).0,
-      λ e. Relator.BiTotal.fold ((LeftTotal-iff_IsEmpty_left).1 e, RightTotal-empty))
+  pub is_empty {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empβ : IsEmpty β⦄ (f : α → β)
+      → IsEmpty α
+  is_empty f = IsEmpty.mk (dec (in_all λ x. in_false (IsEmpty.false (f x))))
 
 pub mod Surjective where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub of_IsEmpty : ⦃empβ : IsEmpty β⦄ (f : α → β) → Surjective f
-    of_IsEmpty ⦃empβ⦄ f = fold (IsEmpty.elim empβ {p = λ c. ∥ ((x' : α) × Path β (f x') c) ∥₁})
+  pub is_empty {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empα : IsEmpty α⦄ {f : α → β}
+      (hf : Surjective f)
+      → IsEmpty β
+  is_empty hf = IsEmpty.mk λ y. obtain (Surjective.unfold hf y) λ x _. IsEmpty.false x
 
-    pub iff_IsEmpty : ⦃empα : IsEmpty α⦄ (f : α → β) → Surjective f ↔ IsEmpty β
-    iff_IsEmpty f = search (of_IsEmpty, is_empty)
+pub mod Pi where
+  instance pub is_empty {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Type κ} ⦃cp : (a : α) → Coded (p a)⦄
+      ⦃empp : (x : α) → IsEmpty (p x)⦄ ⦃h : Nonempty α⦄
+      → IsEmpty ((x : α) → p x)
+  is_empty ⦃empp⦄ ⦃h⦄ = record {
+    false' = λ g. out_false (Nonempty.elim h λ x. in_false ((empp x).false' (g x)));
+  }
 
-pub mod Bijective where
-  pub of_IsEmpty {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) ⦃empβ : IsEmpty β⦄
-      → Bijective f
-  of_IsEmpty f =
-      fold (Injective.fold λ a. absurd (IsEmpty.iff.0 (Function.is_empty f) a),
-        Surjective.of_IsEmpty f)
+pub from Pi use is_empty as Pi-is_empty
 
-pub mod Function where
-  pub not-Surjective_of_IsEmpty_of_Nonempty {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empα : IsEmpty α⦄ ⦃neβ : Nonempty β⦄
-      (f : α → β)
-      → ¬ Surjective f
-  not-Surjective_of_IsEmpty_of_Nonempty f = search (not-IsEmpty_of_Nonempty, Surjective.is_empty)
+pub mod PProd where
+  instance pub is_empty_left {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empα : IsEmpty α⦄ → IsEmpty (α × β)
+  is_empty_left = Function.is_empty λ p. p.0
+
+  instance pub is_empty_right {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empβ : IsEmpty β⦄ → IsEmpty (α × β)
+  is_empty_right = Function.is_empty λ p. p.1
+
+pub from PProd use is_empty_left as PProd-is_empty_left, is_empty_right as PProd-is_empty_right
+
+pub mod Prod where
+  instance pub is_empty_left {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empα : IsEmpty α⦄ → IsEmpty (α × β)
+  is_empty_left = Function.is_empty λ p. p.0
+
+  instance pub is_empty_right {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empβ : IsEmpty β⦄ → IsEmpty (α × β)
+  is_empty_right = Function.is_empty λ p. p.1
+
+pub from Prod use is_empty_left as Prod-is_empty_left, is_empty_right as Prod-is_empty_right
+
+pub mod Quot where
+  instance pub is_empty {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃empα : IsEmpty α⦄ {r : α → α → Ω} → IsEmpty (Quot r)
+  is_empty = Surjective.is_empty (Surjective.fold exists_rep)
+
+pub from Quot use is_empty as Quot-is_empty
+
+pub mod Quotient where
+  instance pub is_empty {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃empα : IsEmpty α⦄ {s : Setoid α} → IsEmpty (Quotient s)
+  unfolding Quotient
+  is_empty = Quot.is_empty
+
+pub from Quotient use is_empty as Quotient-is_empty
+
+pub mod PSum where
+  instance pub is_empty {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃empα : IsEmpty α⦄ ⦃empβ : IsEmpty β⦄ → IsEmpty (α ⊎ β)
+  is_empty ⦃empα⦄ ⦃empβ⦄ = IsEmpty.mk λ x. elim x [ inl a ↦ empα.false' a | inr b ↦ empβ.false' b ]
+
+pub from PSum use is_empty as PSum-is_empty
+
+pub mod Sum where
+  instance pub is_empty {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃empα : IsEmpty α⦄ ⦃empβ : IsEmpty β⦄ → IsEmpty (α ⊎ β)
+  is_empty ⦃empα⦄ ⦃empβ⦄ = IsEmpty.mk λ x. elim x [ inl a ↦ empα.false' a | inr b ↦ empβ.false' b ]
+
+pub from Sum use is_empty as Sum-is_empty
+
+pub mod Subtype where
+  -- Subtypes of an empty type are empty.
+  instance pub is_empty {ℓ} : {α : Type ℓ} ⦃empα : IsEmpty α⦄ (p : α → Ω) → IsEmpty (Subtype p)
+  is_empty ⦃empα⦄ p = IsEmpty.mk λ x. empα.false' x.0
+
+  -- Subtypes by an all-false predicate are empty.
+  pub IsEmpty-of_false {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Ω} (hp : (a : α) → ¬ El (p a)) → IsEmpty (Subtype p)
+  IsEmpty-of_false hp = IsEmpty.mk λ x. absurd (hp x.0 x.1)
+
+  -- Subtypes by `⊥ᵖ` are empty.
+  instance pub is_empty_false {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → IsEmpty (Subtype λ (_ : α). ⊥ᵖ)
+  is_empty_false = IsEmpty-of_false λ _. out_false
+
+pub from Subtype use is_empty as Subtype-is_empty, is_empty_false as Subtype-is_empty_false
+
+pub mod Sigma where
+  instance pub is_empty_left {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃empα : IsEmpty α⦄ {E : α → Type κ} ⦃cE : (a : α) → Coded (E a)⦄
+      → IsEmpty (Sigma E)
+  is_empty_left {E} = Function.is_empty λ (s : Sigma E). s.fst
+
+  instance pub is_empty_fibers {ℓ κ} :
+      {α : Type ℓ} {E : α → Type κ} ⦃empE : (a : α) → IsEmpty (E a)⦄ → IsEmpty (Sigma E)
+  is_empty_fibers ⦃empE⦄ = IsEmpty.mk λ x. (empE x.fst).false' x.snd
+
+pub from Sigma use is_empty_left as Sigma-is_empty_left, is_empty_fibers as Sigma-is_empty_fibers
+
+-- Eliminate out of a type that `IsEmpty`.
+unfoldable pub is_empty_elim {ℓ κ} : {α : Type ℓ} ⦃empα : IsEmpty α⦄ {p : α → Type κ} (a : α) → p a
+is_empty_elim ⦃empα⦄ a = False.elim (in_false (empα.false' a))
+
+pub mod IsEmpty where
+  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → IsEmpty α ↔ (α → ⊥)
+  iff = (λ h. false ⦃i = h⦄, λ f. mk λ x. absurd (f x))
+
+  pub iffᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → IsEmptyᵖ α ≡ ∀ᵖ λ (_ : α). ⊥ᵖ
+  iffᵖ {α} = eqv (iff {α = α})
+
+  -- Eliminate out of a type that `IsEmpty`.
+  unfoldable pub «elim» {ℓ κ} : {α : Type ℓ} → IsEmpty α → {p : α → Type κ} (a : α) → p a
+  «elim» h {p} a = is_empty_elim ⦃empα = h⦄ {p = p} a
+
+  -- Non-dependent version of `«elim»`.
+  unfoldable pub elim' {ℓ κ} : {α : Type ℓ} {β : Type κ} (h : IsEmpty α) → α → β
+  elim' h a = False.elim (in_false (h.false' a))
+
+  pub prop_iff : {p : Ω} → IsEmpty (El p) ↔ ¬ El p
+  prop_iff = iff
+
+  pub forall_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃empα : IsEmpty α⦄ {p : α → Type κ} → ((a : α) → p a) ↔ Unit {0}
+  forall_iff {p} = (λ _. tt, λ _. is_empty_elim {p = p})
+
+  pub forall_iffᵖ {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃empα : IsEmpty α⦄ {p : α → Ω} → ∀ᵖ (λ (a : α). p a) ≡ ⊤ᵖ
+  forall_iffᵖ {p} = eqv (forall_iff {p = λ a. El (p a)})
+
+  pub exists_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃empα : IsEmpty α⦄ {p : α → Type κ} → ∃ (λ (a : α). p a) ↔ ⊥
+  exists_iff = grind (false, iff_false_intro)
+
+  instance pub subsingleton {ℓ} : {α : Type ℓ} ⦃empα : IsEmpty α⦄ → Subsingleton α
+  subsingleton {α} = Subsingleton.intro λ (a : α) (b : α). in_eq (is_empty_elim {p = λ _. a ≡ b} a)
+
+  pub congr_fun {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃empα : IsEmpty α⦄ (f g : α → β)
+      → f ≡ g
+  congr_fun f g = fun_ext λ a. absurd (false a)
+
+pub from IsEmpty use subsingleton as IsEmpty-subsingleton
+
+pub mod Fin where
+  -- `Fin k` is empty iff `k ≡ 0`.
+  pub IsEmpty-iff : {k : ℕ} → IsEmpty (Fin k) ↔ k ≡ 0
+  IsEmpty-iff {k = zero} = (λ _. refl, λ _. IsEmpty.mk λ x. absurd (Nat.not-lt-zero x.val (law x)))
+  IsEmpty-iff {k = suc k} = (λ h. absurd (IsEmpty.false ⦃i = h⦄ (mk 0 (Nat.zero-lt-succ k))),
+      λ e. absurd (Nat.succ-ne-zero k e))
 
 -- ── rulesets
-pub ruleset simps = (not-Nonempty_iff, not-Nonempty_iffᵖ, IsEmpty.psigma, LeftTotal-empty,
-    RightTotal-empty, BiTotal-empty, not-IsEmpty_iff, not-IsEmpty_iffᵖ, not-IsEmpty_of_Nonempty,
-    not-IsEmpty_of_Nonemptyᵖ, IsEmpty.plift, IsEmpty.sigma, IsEmpty.pprod, IsEmpty.pi, IsEmpty.piᵖ,
-    Nonempty.fun, Nonempty.funᵖ, IsEmpty.prop, IsEmpty.prod, IsEmpty.sum, IsEmpty.psum,
-    IsEmpty.ulift)
+pub ruleset simps = (Fin.IsEmpty-iff, IsEmpty.forall_iff, IsEmpty.forall_iffᵖ, IsEmpty.exists_iff)

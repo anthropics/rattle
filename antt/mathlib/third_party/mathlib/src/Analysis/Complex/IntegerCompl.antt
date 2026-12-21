@@ -1,122 +1,42 @@
--- Copyright (c) 2024 Chris Birkbeck. All rights reserved.
+-- Copyright (c) 2022 Yuyang Zhao. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Birkbeck
+-- Authors: Yuyang Zhao, Snir Broshi
 -- Modified by Anthropic, 2026-12-13
 --
--- # Integer Complement
+-- # Integral elements of ℂ
 --
--- We define the complement of the integers in the complex plane and give some basic lemmas about
--- it. We also show that the upper half plane embeds into the integer complement.
+-- This file proves that `Complex.I` is integral over any commutative ring `R` when `ℂ` is an
+-- `R`-algebra.
 
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zeroᵖ
-from mathlib.Algebra.Ring.Commute use sq-eq-sq_iff_eq-or-eq-neg
-from mathlib.Analysis.Complex.UpperHalfPlane.Basic use ℍ
-from mathlib.Instances.Parts.Analysis use
-    add_groups, basics, complex_numbers, groups_with_zero, monoid_homs, sets
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Basic.Complex.Basic use Complex-coded, Complex-ring, ℂ
 from mathlib.Prelude.Algebra use
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group, AddGroupWithOne-to_int_cast,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    DivisionSemiring-to_group_with_zero, Field-to_semifield, FloorRing-to_floor_semiring,
-    FloorSemiring-char_zero, Int-has_add, Int-has_nat_cast, Int-has_neg, Int-has_sub,
-    NegZeroClass-to_neg, Real-floor_ring, Ring-to_add_group_with_one, Ring-to_semiring,
-    Semifield-to_division_semiring, Semiring-to_monoid, add-sub_cancel_right, distrib_of_semiring,
-    div-eq-zero_iffᵖ, mul-eq-zeroᵖ, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
-    neg-eq-zeroᵖ, zero-div, zero-mul, zero-sub, ℤ↑, #◌, ◌→*₀◌
-from mathlib.Prelude.Analysis use
-    NormMulClass-to_no_zero_divisors, NormedCommRing-to_normed_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, Real-add_group, Real-field, Real-has_lt, Real-linear_order,
-    Real-nontrivial, Real-normed_field, Real-partial_order, Real-ring, ℂ, ℝ
-from mathlib.Prelude.Base use
-    dec, enc, in_all, in_eq, in_ex, is_false, logicᵖ, obtain, of_false, or_elim, out_eq, out_ex,
-    out_not, refl, sym, via, ℤ, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌^ₙ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use Set, not_iff_not, or_self, set_of, ◌ᶜ
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one,
+    Algebra, CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
+    Monoid-to_npow, MonoidHomClass-to_one_hom_class, MulOneClass-to_mul_one, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-has_of_nat, Nat-mul_zero_class,
+    Nat-ne_zero_succ, NonAssocSemiring-to_mul_zero_one_class, Polynomial-coded, Polynomial-has_add,
+    Polynomial-has_one, Polynomial-semiring, Ring-to_add_group_with_one, Ring-to_semiring,
+    RingHom-coded, RingHom-fun_like, RingHom-ring_hom_class, RingHomClass-to_monoid_hom_class,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, map-one, neg-add_cancel, two-ne-zero, 𝐗, 𝐂◌
+from mathlib.Prelude.Base use #', Coded, in_and, in_eq, in_ex, 𝟙, ◌+◌, ◌^ₙ◌
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral, IsIntegralᵖ
+use mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom
 pub mod Complex where
-  pub from mathlib.Basic.Complex.Basic.Complex use div-im
-mod Int where
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-add, cast-neg, cast-one, cast-sub, cast-zero
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-eq-zeroᵖ
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-eq_self_of_subset_left
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-pub mod UpperHalfPlane where
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use
-      im-ne-zeroᵖ, ne-int_cast, ne-zeroᵖ
-  unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use im
+  pub from mathlib.Basic.Complex.Basic.Complex use I, I-sq
+
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂-X-pow, eval₂-add, eval₂-one
+
+  pub mod Monic where
+    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use X-pow-add-C
 
 pub mod Complex where
-  -- The complement of the integers in `ℂ`
-  unfoldable pub integer_complement : Set ℂ
-  integer_complement = (Set.range ℤ↑) ᶜ
-
-  pub integer_complement-eq : integer_complement ≡ set_of λ z. ¬ᵖ ∃ᵖ λ (n : ℤ). ℤ↑ n ≡ᵖ z
-  unfolding integer_complement Set Set.range ◌∈ᵖ◌
-  integer_complement-eq = refl
-
-  pub mem-integer_complement_iff : {x : ℂ} → x ∈ integer_complement ↔ ¬ ∃ λ (n : ℤ). ℤ↑ n ≡ x
-  unfolding integer_complement Set Set.range ◌∈ᵖ◌
-  mem-integer_complement_iff = (dec, enc)
-
-pub mod UpperHalfPlane where
-  pub coe-mem-integer_complement : (z : ℍ) → z.coe' ∈ Complex.integer_complement
-  coe-mem-integer_complement z =
-      Complex.mem-integer_complement_iff.1 λ e. obtain e λ n hn. ne-int_cast z n (sym hn)
-
-pub mod Complex where
-  pub add-int_cast-mem-integer_complement :
-      {x : ℂ} (a : ℤ) → x + ℤ↑ a ∈ integer_complement ↔ x ∈ integer_complement
-  add-int_cast-mem-integer_complement a =
-      simp (mem-integer_complement_iff, not_iff_not)
-        (λ x.
-            obtain x
-              λ n hn. ∣ (n - a, simp (Int.cast-sub {R = ℂ} _, hn, add-sub_cancel_right _)) ∣₁,
-          λ x. obtain x λ n hn. ∣ (n + a, simp (Int.cast-add {R = ℂ} _, hn)) ∣₁)
-
-  pub integer_complement-ne-zero : {x : ℂ} (hx : x ∈ integer_complement) → x ≢ 𝟘
-  integer_complement-ne-zero hx hx' =
-      mem-integer_complement_iff.0 hx (∣ (# 0, Int.cast-zero ∙ sym hx') ∣₁)
-
-  pub integer_complement-add-ne-zero : {x : ℂ} (hx : x ∈ integer_complement) (a : ℤ) → x + ℤ↑ a ≢ 𝟘
-  integer_complement-add-ne-zero hx a =
-      grind (nat_arith, int_arith, integer_complement-ne-zero, add-int_cast-mem-integer_complement)
-
-  pub integer_complement-ne-one : {x : ℂ} (hx : x ∈ integer_complement) → x ≢ 𝟙
-  unfolding integer_complement Set.Unwrapᵖ Set.range ◌∈ᵖ◌
-  integer_complement-ne-one hx e = out_not hx (in_ex (# 1) (in_eq (Int.cast-one ∙ sym e)))
-
-  pub integer_complement-pow-two-ne-pow-two :
-      {x : ℂ} (hx : x ∈ integer_complement) (n : ℤ) → x ^ₙ 2 ≢ ℤ↑ n ^ₙ 2
-  integer_complement-pow-two-ne-pow-two hx n e =
-      let h1 = mem-integer_complement_iff.0 hx in
-      or_elim (sq-eq-sq_iff_eq-or-eq-neg.0 e) (λ a. h1 (∣ (n, sym a) ∣₁))
-        λ b. h1 (∣ (- n, Int.cast-neg n ∙ sym b) ∣₁)
-
-  pub UpperHalfPlane-inter-integer_complement :
-      set_of (λ z. 𝟘 <ᵖ z.im) ∩ integer_complement ≡ set_of λ z. 𝟘 <ᵖ z.im
-  unfolding integer_complement Set Set.Subsetᵖ ∀ᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  UpperHalfPlane-inter-integer_complement =
-      Set.inter-eq_self_of_subset_left
-        let f : (z : ℂ) → z ∈ set_of {α = ℂ} (λ w. 𝟘 <ᵖ w.im) → z ∈ integer_complement = λ z hz.
-            UpperHalfPlane.coe-mem-integer_complement (record { coe' = z; coe_im_pos' = hz }) in
-          enc f
-
-pub mod UpperHalfPlane where
-  pub Int-div-mem-integer_complement :
-      (z : ℍ) {n : ℤ} (hn : n ≢ # 0) → ℤ↑ n / z.coe' ∈ Complex.integer_complement
-  unfolding Complex.integer_complement Set Set.range im ◌∈ᵖ◌
-  Int-div-mem-integer_complement z {n} hn = in_all λ a. obtain (out_ex a) λ _ hm.
-      let this : (ℤ↑ n / z.coe').im ≢ 𝟘 = of_false (
-        simp (Complex.div-im, zero-mul {M₀ = ℝ} _, zero-div {G₀ = ℝ} _, zero-sub {G = ℝ} _,
-          neg-eq-zeroᵖ {α = ℝ} {a = _}, div-eq-zero_iffᵖ {G₀ = ℝ} {a = _},
-          mul-eq-zeroᵖ {M₀ = ℝ} {a = _}, Int.cast-eq-zeroᵖ {α = ℝ} {n = _}, is_false hn,
-          im-ne-zeroᵖ, or_self, map-eq-zeroᵖ {G₀ = ℂ} {M₀' = ℝ} {F = ℂ →*₀ ℝ} _, ne-zeroᵖ)) in
-      via this (simp (← out_eq hm, logicᵖ))
-
--- ── rulesets
-pub ruleset simps =
-    (Complex.add-int_cast-mem-integer_complement, UpperHalfPlane.coe-mem-integer_complement)
+  pub IsIntegral-I {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algR : Algebra R ℂ⦄ → IsIntegral R I
+  unfolding IsIntegralᵖ RingHom.IsIntegralElemᵖ
+  IsIntegral-I R = in_ex (𝐗 ^ₙ #' 2 + 𝐂 𝟙) (
+      in_and (Polynomial.Monic.X-pow-add-C _ two-ne-zero) (
+        in_eq (
+          simp (map-one, Polynomial.eval₂-add, Polynomial.eval₂-X-pow, I-sq, Polynomial.eval₂-one,
+            neg-add_cancel {G = ℂ} _))))

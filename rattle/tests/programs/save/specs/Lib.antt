@@ -1,35 +1,46 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- Each write goes to "out", and sends just what some earlier read of the input gave. It needn't write them all.
+//! Copies its input to the file `out`. It gives up after an error or a short write.
 
-from Prim.Native.Nat use ℕ
-pub from Rattle.std.specs.System.Files use Kept
-from Rattle.std.specs.System.Fs.Clauses use Ghost, IsClose, IsCreate, IsRead, IsStart, IsWrite
-from Rattle.std.specs.System.Io use bytes_read
-from Rattle.std.specs.Lemmas.Fs use Means
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Known use Session
-from RattleDescriptions.Io.Sessions use Log, history, no_calls, then_call
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ◌≡◌
+#![never_panics]
 
-pub data IsNext (earlier : Log) (call : Exchange) : (session : ℕ) → Type 0 where
-  starts : IsStart call → IsNext earlier call 1
-  reads : (size : ℕ) → IsRead 0 size call → IsNext earlier call 1
-  creates : IsCreate [ 111, 117, 116, 0 ] call → IsNext earlier call 2
-  writes : (descriptor : ℕ) (before later : List Exchange) (read : Exchange)
-      → (before ++ [ read ]) ++ later ≡ history 1 earlier
-      → IsWrite descriptor (bytes_read read) call
-      → IsNext earlier call 2
-  closes : (session descriptor : ℕ) → IsClose descriptor call → IsNext earlier call session
+use std::fs::File;
+use std::fs::logged::Logged;
+use std::io::{self, StdinSession};
 
-abbrev pub Saving : Log → Type 0
-Saving no_calls = Unit {0}
-Saving (then_call earlier session call) = Saving earlier × IsNext earlier call session
+fn copy(from: &mut StdinSession, to: &mut File) -> io::Result<bool>
+    requires claim { specs.IsClaim StdinSession-ghosts.allows × specs.IsClaim File-ghosts.allows }
+    requires ends { specs.AreEnds from.old to.old.session }
+{
+    let mut buffer = [0; 4096];
+    loop {
+        let count = from.read(&mut buffer)?;
+        if count == 0 {
+            return Ok(true);
+        }
+        let written = to.write(buffer.split_at(count).0)?;
+        if written < count {
+            return Ok(false);
+        }
+    }
+}
 
-abbrev pub IsClaim {κ} : Ghost {κ} → Type κ
-IsClaim ghost = Means ghost Saving
+fn save() -> io::Result<bool>
+    requires io { length io.old ≡ 0 }
+    always io { specs.Kept specs.Saving io.log }
+{
+    let mut from = io::stdin_session();
+    let mut to = File::create("out")?;
+    copy(&mut from, &mut to)
+}
 
-abbrev pub AreEnds : (from to : Session) → Type 0
-AreEnds from to = (from.id ≡ 1) × (to.id ≡ 2) × (to.run ≡ from.run)
+#[never_panics]
+fn main() -> u8
+    always io { specs.Kept specs.Saving io.log }
+{
+    match save() {
+        Ok(true) => 0,
+        _ => 1,
+    }
+}

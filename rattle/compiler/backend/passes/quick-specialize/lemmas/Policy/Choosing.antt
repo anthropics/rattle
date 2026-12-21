@@ -1,233 +1,260 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The ids in the ledger and in the choices stay in range.
+-- What the shopper remembers is there.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.specializer.specs.Internal.Building use callee_at
+from Rattle.specializer.specs.Internal.Codes use AreMeant, AreUsable, IsTemplate, scope_for
+from Rattle.specializer.specs.Internal.Core use Core, core, core_of, rest_of, store_in
+from Rattle.specializer.specs.Internal.Graph use Follows, Holds, Opens
 from Rattle.specializer.specs.Internal.Ids use
-    AreCalls, AreMarks, AreOffers, AreShares, HeadCalls, IsGraph, IsLink, IsOffer, NameOffers,
-    offer_in
-from Rattle.specializer.specs.Internal.Lists use grown
-from Rattle.specializer.specs.Internal.Terms.Ids use AreBelow, no_index
-from Rattle.specializer.specs.Lemmas.Lists use each_pushed, grown_length
-from Rattle.specializer.specs.Lemmas.Terms.Lists use found, in_at, old_or_grown
+    AreQuestions, HasNoBasket, HasNoQuestion, HoldsRecords, HoldsTerms, IsExplored, IsHead,
+    IsQuestion, MayGiveUp, SameQuestions, SameRecords, WantsExplored
+from Rattle.specializer.specs.Internal.Ready use ServesOpen
+from Rattle.specializer.specs.Internal.Results use Asks, Becomes, CanAsk, IsInstanceNode
+from Rattle.specializer.specs.Internal.Terms.Meaning use value_in
+from Rattle.specializer.specs.Internal.Terms.Table use graph_of
+from Rattle.specializer.specs.Lemmas.Inside use spelled_is_readable
+from Rattle.specializer.specs.Lemmas.Lists use each_left
+from Rattle.specializer.specs.Lemmas.Packing.Legible use legible
+from Rattle.specializer.specs.Lemmas.Sessions.Holding use with_own_bodies
+from Rattle.specializer.specs.Lemmas.Sessions.Lending use filed, indexed_by
+from Rattle.specializer.specs.Lemmas.Terms.Growing use long_graph
+from Rattle.specializer.specs.Lemmas.Terms.Lists use before_itself, found, no_shorter
+from Rattle.specializer.specs.Lemmas.Terms.Meanings use value_inside
+from Rattle.specializer.specs.Lemmas.Walk.Small.Setup use arguments_are_written, usable_is_meant
+from Rattle.specializer.specs.Types.Builder use Builder
+from Rattle.specializer.specs.Types.Graph use Graph
+from Rattle.specializer.specs.Types.PolicyExposedShopper use Shopper
+from Rattle.specializer.specs.Types.Specializer use Specializer
 from Rattle.specializer.types use
-    graph-Edge as Edge, graph-Plan as Plan, policy-ledger-Offer as Offer,
-    policy-ledger-Share as Share, policy-survey-Mark as Mark, targets-choices-Call as Call,
-    targets-choices-Choice as Choice
-from Rattle.std.specs.Collections.BinaryHeap use Takes
-from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-tail, All_weaken
-from RattleLemmas.Proofs.Sorting use All-permutation
-from RattleLemmas.Sorting use IsPermutation
+    code-Code as Code, graph-Record as Record, graph-Template as Template, lender-Lender as Lender,
+    policy-exposed-questions-Head as Head, policy-exposed-questions-Question as Question,
+    policy-exposed-shopper-Basket as Basket, terms-Node as Node
+from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
+from Rattle.specializer_passes.specs.Lemmas.Summing.Valued use leaves_are_valued
+from RattleDenotation.Program use Program
+from RattleLemmas.Options use IfSome, option_to_list
 from RattleLists.Cases use same_found
-from RattleLists.Elements use
-    at_below, at_end, found_in_take, front_or_end, or_is, same_or_set, short_take, still_at
-from native.Bridge use le_prop
-from native.List use get_elem?, get_elem? as slice_get, get_or, length, length-append, set, take
-from std.List use List, Perm, Permᴰ, [], ◌++◌, ◌∷◌
-from std.List.Permᴰ use symm as turned
-from std.Logic use inl, inr, ∥∥₁_elim, ◌⊎◌
-from std.Option use Option as Taken, none, some, some as Some
-from std.Path use sym, ◌∙◌, ◌≡◌
+from RattleLists.Elements use is_below
+from RattleLists.Members use in_back, last_is_in
+from RattleSpecializer.Code use Reading, by_itself
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_elem? as slice_get, length
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option as Maybe, none as None, some, some as Some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub resized : {A : Type 0} (items : List A) (count : ℕ) (value : A)
-    → length (grown (take count items) count value) ≡ count
-resized items count value =
-    omega only (grown_length value (take count items) count, short_take items count)
+-- ## The code of an instance
 
-pub below_more :
-    (ids : List ℕ) (count more : ℕ) → count ≤ more → AreBelow ids count → AreBelow ids more
-below_more _ _ _ more each id listed = omega only (more, each id listed)
+template_can_ask :
+    {it : Core} {program source : Program} {code : Code} {instance count id : ℕ} (values : List ℕ)
+    → Holds it program
+    → source.declarations ≡ program.declarations
+    → IsTemplate (store_in it) (graph_of it.terms) code count source id
+    → AreUsable source.declarations
+        (graph_of it.terms)
+        instance
+        (store_in it).lists
+        code count values
+    → CanAsk it.rest.store code (length it.terms.nodes)
+template_can_ask {it} {source = source} {code} {instance} {count} values held same template usable =
+    let graph = graph_of it.terms in
+    let scope = scope_for source.declarations count usable.arguments in
+    let reading : Reading = record {
+      value = value_in scope graph;
+      callee = callee_at scope graph;
+      name = λ _. some by_itself;
+      is_open = ltb 0 count;
+    } in
+    let (terms, starts) =
+      template.starts graph instance values usable (before_itself graph) held.table.is_graph in
+    let meant : AreMeant source.declarations scope graph (store_in it) code =
+      by_cases (eqb count 0) (λ p. rw p (template.closed_terms (grind_qf only p)))
+        λ p. rw p (usable_is_meant (store_in it) code values held.table.is_graph usable) in
+    let spelled =
+      (template.at usable.arguments terms reading starts
+        (rw same (arguments_are_written it.terms instance _ held.table usable.has_arguments))
+        (record { values = λ _ _ p. p; callees = λ _ _ _ p. p; is_open = refl }) meant).spelled in
+    record {
+      legible = legible (spelled_is_readable it.rest.store code spelled) held.stock;
+      rows =
+          leaves_are_valued (λ term. term < length it.terms.nodes) spelled.is_code.is_listing
+            λ term _ has. omega only (value_inside scope graph term has, long_graph it.terms);
+    }
 
-pub below_at : (ids : List ℕ) (index : ℕ) {id count : ℕ}
-    → AreBelow ids count
-    → slice_get ids index ≡ Some id
-    → id < count
-below_at ids index {id} each is = each id (in_at ids index (found ids index is))
+pub asks : {lender : Lender} (s : Specializer) → ServesOpen lender (core_of s) → Asks s.b s.graph
+asks s it = record {
+  indexed = indexed_by s it.serves;
+  each = λ id own node template (listed, is_usable) (has_node, has_template).
+      let held = it.serves.holds in
+      let values = (held.records id own listed).values is_usable in
+      let found = values.found in
+      let same_node = same_found found.has_node has_node in
+      let same : found.template ≡ template =
+        same_found (rw same_node at found.has_template) has_template in
+      let decoded = held.templates _ _ found.has_template found.is_decoded in
+      let (bodies, _, read) = with_own_bodies held in
+      let is_code = same_found decoded.has_code found.has_code in
+      (found.code, rw (← same) found.has_code,
+        template_can_ask _ held refl (rw (is_code, it.is_open) at (decoded.is_template bodies read))
+          (rw it.is_open at values.are_usable));
+}
 
-pub or_below : (ids slice : List ℕ) (index : ℕ) {count : ℕ}
-    → AreBelow ids count
-    → slice ≡ ids
-    → index < length slice
-    → get_or slice index 0 < count
-or_below ids slice index each same inside =
-    let (id, there) = at_below slice index inside in
-    rw (or_is slice index 0 there) (each id (rw (← same) (in_at slice index there)))
+mod _ {b : Builder} {g : Graph} (it : Asks b g) (id : ℕ) {own : Record}
+    (listed : slice_get g.records id ≡ Some own) where
+  pub instance_is_term : own.instance < length b.terms.nodes
+  instance_is_term = is_below b.terms.nodes _ (filed id it.indexed listed).has_function
 
--- ## The ledger
+  pub code_can_ask : {node : Node} {template : Template}
+      → own.is_usable ≡ true
+      → IsInstanceNode b.terms g id node
+      → slice_get g.templates node.payload ≡ Some template
+      → (code : Code) × (get_elem? g.codes template.code ≡ some code)
+        × CanAsk b.store code (length b.terms.nodes)
+  code_can_ask {node} {template} is_usable (_, there, looked_up) has_template =
+      let has_record = found g.records id listed in
+      it.each id own node template (has_record, is_usable)
+        ((rw (same_found there has_record) at looked_up) instance_is_term,
+          found g.templates _ has_template)
 
-pub offers_for_more : (offers : List Offer) (count more : ℕ)
-    → count ≤ more
-    → AreOffers offers count
-    → AreOffers offers more
-offers_for_more _ _ _ more each it listed =
-    let (instance, caller) = each it listed in (omega only (more, instance), caller)
+pub more_terms :
+    {old new : Core} → Follows old new → length old.terms.nodes ≤ length new.terms.nodes
+more_terms {old} {new} follows =
+    omega only (no_shorter follows.moves.terms.graph, long_graph old.terms, long_graph new.terms)
 
-pub offer_added : (offers : List Offer) (count : ℕ) (new : Offer)
-    → IsOffer count (length offers) new
-    → AreOffers offers count
-    → AreOffers (offers ++ [ new ]) count
-offer_added offers count new is each it listed =
-    let (instance, caller) = each_pushed _ offers each new is it listed in
-    (instance, λ is_set. omega only (caller is_set, length-append offers [ new ]))
+pub after_taking : {old : Core} (lender : Lender) (s : Specializer) (g : Graph)
+    → Becomes s.graph g (λ it. it)
+    → Opens lender old (core_of s) (λ _. Unit)
+    → Opens lender old (core (rest_of s) s.b.terms g) λ _. Unit
+after_taking {old} lender s _ same =
+    subst (λ it. Opens lender old it λ _. Unit) (sym (same (rest_of s) s.b.terms))
 
-abbrev Each : {A : Type 0} → (A → Type 0) → List A → Type 0
-Each {A} P xs = (at : ℕ) (other : A) → at < length xs → P (get_or xs at other)
+-- ## Later, there are more records and terms
 
-moved : {A : Type 0} (P : A → Type 0) {xs ys : List A} → Permᴰ xs ys → Each P xs → Each P ys
-moved P Permᴰ.nil all k d inside = all k d inside
-moved P (Permᴰ.cons same rest) all zero d _ = rw (← same) (all 0 d omega)
-moved P (Permᴰ.cons same rest) all (suc k) d inside =
-    moved P rest (λ j e within. all (suc j) e omega) k d omega
-moved P (Permᴰ.swap first second) all zero d _ = rw (← second) (all 1 d omega)
-moved P (Permᴰ.swap first second) all (suc zero) d _ = rw (← first) (all 0 d omega)
-moved P (Permᴰ.swap first second) all (suc (suc k)) d inside = all (suc (suc k)) d inside
-moved P (Permᴰ.trans first second) all k d inside = moved P second (moved P first all) k d inside
+still_head : {terms more : ℕ} (it : Head) → terms ≤ more → IsHead terms it → IsHead more it
+still_head (Head.Witness _) later is = omega only (later, is)
+still_head _ _ _ = tt
 
-still_name : (keys later : List ℕ) (count : ℕ)
-    → Perm later keys
-    → NameOffers keys count
-    → NameOffers later count
-still_name keys later count same each =
-    ∥∥₁_elim same (hlevel le_prop) λ it. moved (λ key. offer_in key < count) (turned it) each
+pub still_question :
+    {terms more : ℕ} {it : Question} → terms ≤ more → IsQuestion terms it → IsQuestion more it
+still_question {it = it} later is = record {
+  head = still_head it.head later is.head;
+  arguments = λ term listed. omega only (later, is.arguments term listed);
+  instance = omega only (later, is.instance);
+}
 
-pub key_added : (keys later : List ℕ) (key count more : ℕ)
-    → Perm later (key ∷ keys)
-    → (offer_in key ≡ count) × (more ≡ count + 1)
-    → NameOffers keys count
-    → NameOffers later more
-key_added keys later key count more same (names, is) each =
-    still_name (key ∷ keys) later more same all
-  where
-    all : NameOffers (key ∷ keys) more
-    all zero _ _ = omega only (names, is)
-    all (suc at) other inside = omega only (each at other (omega only inside), is)
+mod _ {old new : Shopper} where
+  pub records_stay : {records more : ℕ}
+      → SameRecords old new
+      → records ≤ more
+      → HoldsRecords old records
+      → HoldsRecords new more
+  records_stay {records} {more} same later it = record {
+    pending = rw same.pending λ id listed. omega only (later, it.pending id listed);
+    items = rw same.items λ id listed. omega only (later, it.items id listed);
+    are_marked = rw (same.items, same.paid) it.are_marked;
+    basket = rw same.basket (still_wanted old.basket it.basket);
+    have_basket = rw (same.basket, same.items) it.have_basket;
+  }
+    where
+      still_wanted : (basket : Maybe Basket)
+          → IfSome basket (λ (own : Basket). own.wanted < records)
+          → IfSome basket λ (own : Basket). own.wanted < more
+      still_wanted None _ = tt
+      still_wanted (Some _) is = omega only (later, is)
 
-pub key_taken : (keys later : List ℕ) (key count : ℕ)
-    → Perm (key ∷ later) keys
-    → NameOffers keys count
-    → offer_in key < count
-key_taken keys later key count same each = still_name keys (key ∷ later) count same each 0 0 omega
+  pub terms_stay : {terms more : ℕ}
+      → SameQuestions old new
+      → terms ≤ more
+      → HoldsTerms old terms
+      → HoldsTerms new more
+  terms_stay same later it = record {
+    questions = rw same.questions λ own listed. still_question later (it.questions own listed);
+    members = rw same.members λ own listed. still_question later (it.members own listed);
+  }
 
-pub keys_left : (keys later : List ℕ) (taken : Taken ℕ) (count : ℕ)
-    → Takes keys taken later
-    → NameOffers keys count
-    → NameOffers later count
-keys_left _ _ none _ (_, is) _ = rw is λ _ _ never. absurd (omega only never)
-keys_left keys later (some key) count same each = λ at other inside.
-    still_name keys (key ∷ later) count same each (suc at) other (omega only inside)
+pub holds_none : (new : Shopper) (records : ℕ) → HasNoBasket new → HoldsRecords new records
+holds_none _ _ (pending, items, basket) = record {
+  pending = rw pending λ _ never. absurd never;
+  items = rw items λ _ never. absurd never;
+  are_marked = rw items λ _ never. absurd never;
+  basket = rw basket tt;
+  have_basket = λ _. items;
+}
 
-pub shares_for_more : (shares : List Share) (count more : ℕ)
-    → count ≤ more
-    → AreShares shares count
-    → AreShares shares more
-shares_for_more _ _ _ more each it listed =
-    let (instance, buyer) = each it listed in
-    (omega only (more, instance), omega only (more, buyer))
+pub asks_nothing : (it : Shopper) (terms : ℕ) → HasNoQuestion it → HoldsTerms it terms
+asks_nothing _ _ (questions, members) = record {
+  questions = rw questions λ _ never. absurd never;
+  members = rw members λ _ never. absurd never;
+}
 
-pub share_at : (shares slice : List Share) (index : ℕ) (other : Share) {count : ℕ}
-    → AreShares shares count
-    → slice ≡ shares
-    → index < length slice
-    → let it = get_or slice index other in (it.instance < count) × (it.purchase.buyer < count)
-share_at _ slice index other each same inside =
-    let (it, there) = at_below slice index inside in
-    rw (or_is slice index other there) (each it (rw (← same) (in_at slice index there)))
+pub same_records : (it : Shopper) → SameRecords it it
+same_records _ = record { pending = refl; items = refl; paid = refl; basket = refl }
 
--- ## The survey
+pub same_questions : (it : Shopper) → SameQuestions it it
+same_questions _ = record { questions = refl; members = refl }
 
-pub leads_inside : (marks : List Mark) (id : ℕ) {it : Mark}
-    → AreMarks marks
-    → slice_get marks id ≡ Some it
-    → IsLink it.leader (length marks)
-leads_inside marks id {it} each is = each it (in_at marks id (found marks id is))
+pub records_twice : {a b c : Shopper} → SameRecords a b → SameRecords b c → SameRecords a c
+records_twice p q = record {
+  pending = q.pending ∙ p.pending;
+  items = q.items ∙ p.items;
+  paid = q.paid ∙ p.paid;
+  basket = q.basket ∙ p.basket;
+}
 
-pub calls_inside : (plans : List Plan) (edges : List Edge) (count id : ℕ) {it : Plan}
-    → IsGraph plans edges count
-    → slice_get plans id ≡ Some it
-    → it.edges.start + it.edges.len ≤ length edges
-calls_inside plans _ _ id {it} graph is = graph.1 it (in_at plans id (found plans id is))
+pub questions_twice : {a b c : Shopper} → SameQuestions a b → SameQuestions b c → SameQuestions a c
+questions_twice p q = record {
+  questions = q.questions ∙ p.questions;
+  members = q.members ∙ p.members;
+}
 
-pub calls_record : (plans : List Plan) (edges : List Edge) (count index : ℕ) {it : Edge}
-    → IsGraph plans edges count
-    → slice_get edges index ≡ Some it
-    → it.callee < count
-calls_record _ edges _ index {it} graph is =
-    (graph.2 it (in_at edges index (found edges index is))).0
+-- ## The callee that is wanted
 
--- ## Choices
+pub gives_up_later : {a b c : Maybe Basket} → MayGiveUp a b → MayGiveUp b c → MayGiveUp a c
+gives_up_later (inl p) (inl q) = inl (q ∙ p)
+gives_up_later (inr p) (inl q) = inr (q ∙ p)
+gives_up_later _ (inr q) = inr q
 
-mod _ (choices : List Choice) (calls : List Call) (heads : HeadCalls choices calls) where
-  pub head_kept : (id : ℕ) (old new : Choice)
-      → get_elem? choices id ≡ some old
-      → new.calls ≡ old.calls
-      → HeadCalls (set choices id new) calls
-  head_kept id old new was same other it found = elim (same_or_set choices id other new found) [
-    | inl (here, is) ↦ rw (here, ← is, same) (heads id old was)
-    | inr (_, there) ↦ heads other it there
-  ]
+pub wants_less : {old new : Maybe Basket} (records : List Record)
+    → MayGiveUp old new
+    → WantsExplored old records
+    → WantsExplored new records
+wants_less _ (inl same) it = rw same it
+wants_less _ (inr gone) _ = rw gone tt
 
-  pub head_dropped :
-      (id : ℕ) (new : Choice) → new.calls ≡ no_index → HeadCalls (set choices id new) calls
-  head_dropped id new unset other it found is_set = elim (same_or_set choices id other new found) [
-    | inl (_, is) ↦ absurd (is_set (rw (← is) unset))
-    | inr (_, there) ↦ heads other it there is_set
-  ]
+pub still_wants : {old new : Core} (basket : Maybe Basket)
+    → Follows old new
+    → WantsExplored basket old.records
+    → WantsExplored basket new.records
+still_wants None _ _ = tt
+still_wants (Some it) follows (own, listed, is) =
+    let (later, there, develops) = follows.moves.records it.wanted own listed in
+    (later, there, (develops.explored is).0)
 
-  pub head_added : (call : Call) (new : Choice)
-      → new.calls ≡ length calls
-      → HeadCalls (set choices call.callee new) (calls ++ [ call ])
-  head_added call new is_last id it found is_set =
-      elim (same_or_set choices call.callee id new found) [
-        | inl (here, is) ↦
-            rw (here, ← is, is_last) (omega only (length-append calls [ call ]),
-                λ other there. rw (same_found there (at_end calls call)))
-        | inr (_, was) ↦
-            let (below, own) = heads id it was is_set in
-            (omega only (below, length-append calls [ call ]),
-              λ other there. elim (front_or_end calls call it.calls there) [
-                | inl earlier ↦ own other earlier
-                | inr (beyond, _) ↦ absurd (omega only (below, beyond))
-              ])
-      ]
+pub wants_this : (basket : Maybe Basket) (records : List Record) (id : ℕ)
+    → IfSome basket (λ (own : Basket). own.wanted ≡ id)
+    → IsExplored records id
+    → WantsExplored basket records
+wants_this None _ _ _ _ = tt
+wants_this (Some _) _ _ same explored = rw same explored
 
-  pub heads_resized : (count : ℕ) (new : Choice)
-      → new.calls ≡ no_index
-      → HeadCalls (grown (take count choices) count new) calls
-  heads_resized count new unset id it found is_set =
-      elim (old_or_grown (take count choices) count id new found) [
-        | inl is ↦ absurd (is_set (rw is unset))
-        | inr was ↦ heads id it (found_in_take choices count id was).1 is_set
-      ]
+-- ## Taking a question
 
--- Only the callee of the last call may have started there.
-pub last_call_dropped : (choices : List Choice) (calls : List Call) (last : Call) (new : Choice)
-    → new.calls ≡ no_index
-    → HeadCalls choices (calls ++ [ last ])
-    → HeadCalls (set choices last.callee new) calls
-last_call_dropped choices calls last new unset heads id it found is_set =
-    elim (same_or_set choices last.callee id new found) [
-      | inl (_, is) ↦ absurd (is_set (rw (← is) unset))
-      | inr (differs, was) ↦
-          let (below, own) = heads id it was is_set in
-          let is_earlier : ¬ (it.calls ≡ length calls) =
-            λ is_last. differs (sym (own last (rw is_last (at_end calls last)))) in
-          (omega only (below, is_earlier, length-append calls [ last ]),
-            λ call there. own call (still_at calls [ last ] it.calls there))
-    ]
+mod _ {terms : ℕ} (old new : List Question) (each : AreQuestions old terms) where
+  pub took_last : (result : Maybe Question)
+      → old ≡ new ++ option_to_list result
+      → AreQuestions new terms × IfSome result (IsQuestion terms)
+  took_last None is = (each_left _ old each new [] is, tt)
+  took_last (Some last) is =
+      (each_left _ old each new [ last ] is, each last (rw is (last_is_in new last)))
 
-pub call_added : (calls : List Call) (count : ℕ) (new : Call)
-    → (new.caller < count) × (new.callee < count) × IsLink new.earlier (length calls)
-    → AreCalls calls count
-    → AreCalls (calls ++ [ new ]) count
-call_added calls _ new is each index it found = elim (front_or_end calls new index found) [
-  | inl was ↦ each index it was
-  | inr (is_last, same) ↦ rw (is_last, ← same) is
-]
-
-pub call_dropped : (calls : List Call) (count : ℕ) (last : Call)
-    → AreCalls (calls ++ [ last ]) count
-    → AreCalls calls count × (last.caller < count) × (last.callee < count)
-call_dropped calls _ last each =
-    let (caller, callee, _) = each (length calls) last (at_end calls last) in
-    (λ index it found. each index it (still_at calls [ last ] index found), caller, callee)
+  pub took_first : (result : Maybe Question)
+      → old ≡ option_to_list result ++ new
+      → AreQuestions new terms × IfSome result (IsQuestion terms)
+  took_first None is = (rw is at each, tt)
+  took_first (Some first) is = (λ it listed. each it (rw is (in_back [ first ] new it listed)),
+      each first (rw is (inl refl)))

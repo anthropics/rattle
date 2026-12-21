@@ -1,53 +1,39 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `{associated type}` has no visible field `0`
+  --> families.rs:33:26
+   |
+33 |     *giver(&1).give(1u8).0
+   |                          ^
 
-//! A returned type's generic associated types are as unknown as a parameter's.
+error: `{associated type}` doesn't implement `Send`
+  --> families.rs:37:5
+   |
+37 |     send(giver(&1).give(1u8));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-use std::rc::Rc;
+error: a borrowed value doesn't live long enough
+  --> families.rs:43:1
+   |
+43 | }
+   | ^
+note: the borrow is at families.rs:42:11
+   |
+42 |     giver(&local).give(1u8)
+   |           ^^^^^^
 
-trait Give {
-    type Of<T>;
+error: a lifetime may not live long enough
+  --> families.rs:46:17
+   |
+46 |     let given = giver(from).give(1u8);
+   |                 ^^^^^^^^^^^
 
-    fn give<T>(self, it: T) -> Self::Of<T>;
-}
+error: a borrowed value doesn't live long enough
+  --> families.rs:53:1
+   |
+53 | }
+   | ^
+note: the borrow is at families.rs:52:11
+   |
+52 |     later(&local).await
+   |           ^^^^^^
 
-impl<'a> Give for &'a u8 {
-    type Of<T> = (&'a u8, Rc<T>);
-
-    fn give<T>(self, it: T) -> Self::Of<T> {
-        (self, Rc::new(it))
-    }
-}
-
-fn giver(from: &u8) -> impl Give {
-    from
-}
-
-async fn later(from: &u8) -> impl Sized {
-    giver(from).give(1u8)
-}
-
-fn send(_: impl Send) {}
-
-fn looks_inside() -> u8 {
-    *giver(&1).give(1u8).0
-}
-
-fn sends_it() {
-    send(giver(&1).give(1u8));
-}
-
-fn returns_a_local() -> impl Sized {
-    let local = 1;
-    giver(&local).give(1u8)
-}
-
-fn captures_it(from: &u8) -> Box<dyn FnOnce()> {
-    let given = giver(from).give(1u8);
-    Box::new(move || drop(given))
-}
-
-async fn awaits_a_local() -> impl Sized {
-    let local = 1;
-    later(&local).await
-}
+found 5 errors

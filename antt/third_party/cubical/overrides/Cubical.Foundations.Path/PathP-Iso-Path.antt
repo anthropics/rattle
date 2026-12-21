@@ -1,30 +1,62 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌, join
-from cubical.Cubical.Foundations.Prelude use transport, transport_filler
-from cubical.Cubical.Foundations.Isomorphism use Iso
-from cubical.Cubical.Foundations.Transport use path_to_iso
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌, join, rev
+from cubical.Cubical.Foundations.GroupoidLaws use ◌⁻¹, double_comp_path_elim', sym_invo
+from cubical.Cubical.Foundations.Prelude use ◌∙◌, ◌∙∙◌∙∙◌, double_comp_path_filler, sym
 
--- Agda's round trips for fromPathP/toPathP (rightInv/leftInv below in Foundations.Path) are
--- built from ∧/∨/~ squares whose De Morgan equations the Cartesian fillers do not satisfy. The
--- isomorphism is instead the one INDUCED BY THE TYPE EQUALITY PathP A x y ≡ (transport A x ≡ y)
--- — PathP≡Path, written out here because it is declared later in this module: over i the type
--- PathP (λ j. A (i ∨ j)) (transport_filler A x i) y — through path_to_iso (transport both ways,
--- the round trips transportTransport⁻ / transport⁻Transport, all Cartesian). Deviation from
--- Agda, recorded: .fun/.inv are transport/transport⁻ along that line of types, not fromPathP /
--- toPathP on the nose (equal up to a path; HLevels and Data.Sigma.Properties consume the Iso
--- opaquely; the one dependent that used the definitional behavior, Homotopy.Loopspace's presplit —
--- Agda points its step-3 equivalence by an rCancel that needs this map to be fromPathP — has its own
--- override for that reason).
-abbrev pub PathP-Iso-Path {ℓ} :
-    (A : (i : 𝕀) → Type ℓ)
-    → (x : A 0) → (y : A 1)
-    → Iso {ℓ, ℓ}
-        (PathP {ℓ} A x y)
-        (◌≡◌ {ℓ} {A = A 1} (transport {ℓ} {A = A 0} {B = A 1} (λ i. A i) x) y)
-PathP-Iso-Path A x y =
-    path_to_iso {ℓ} {A = PathP {ℓ} A x y}
-      {B = ◌≡◌ {ℓ} {A = A 1} (transport {ℓ} {A = A 0} {B = A 1} (λ i. A i) x) y}
+-- Through the two universe-level equalities PathP≡doubleCompPathˡ/ʳ (repaired above) and
+-- GroupoidLaws' double_comp_path_elim', instead of Agda's De Morgan 2-cubes: coerce the square across the
+-- line of types, then reassociate the double composite into the stated ∙ form (or back).
+-- (this declaration precedes PathP≡doubleCompPathˡ/ʳ in the module, so the line of types is restated privately)
+abbrev PathP→comp_path_l-lineˡ {ℓ} :
+    {A : Type ℓ}
+    → {w : A} → {x : A} → {y : A} → {z : A} → (p : ◌≡◌ {ℓ} {A = A} w y) → (q : ◌≡◌ {ℓ} {A = A} w x)
+    → (r : ◌≡◌ {ℓ} {A = A} y z) → (s : ◌≡◌ {ℓ} {A = A} x z)
+    → ◌≡◌ {ℓ + 1} {A = Type ℓ} (PathP {ℓ} (λ i. ◌≡◌ {ℓ} {A = A} (p i) (s i)) q r) (
+        ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} y z}
+          (◌∙∙◌∙∙◌ {ℓ} {A = A} {x = y} {y = w} {z = x} {w = z}
+            (◌⁻¹ {ℓ} {A = A} {x = w} {y = y} p)
+            q
+            s)
+          r)
+PathP→comp_path_l-lineˡ {A = A} {w = w} {x = x} {y = y} {z = z} p q r s k =
+    PathP {ℓ} (λ i. ◌≡◌ {ℓ} {A = A} (join {A = A} (λ k'. p k') i k) (join {A = A} (λ k'. s k') i k))
+      (λ j.
+        hcom 0 1
+          (double_comp_path_filler {ℓ} {A = A} {x = y} {y = w} {z = x} {w = z}
+            (◌⁻¹ {ℓ} {A = A} {x = w} {y = y} p) q s k j)
+          [
+            | j = 0 ↦ m.
+                rev {A = ◌≡◌ {ℓ} {A = A} w y} (λ n. sym_invo {ℓ} {A = A} {x = w} {y = y} p n) m k
+            | j = 1 ↦ _. s k
+            | k = 0 ↦ _. q j
+            | k = 1 ↦ _.
+                ◌∙∙◌∙∙◌ {ℓ} {A = A} {x = y} {y = w} {z = x} {w = z}
+                  (◌⁻¹ {ℓ} {A = A} {x = w} {y = y} p) q s j
+          ])
+      r
+
+abbrev pub PathP→comp_path_l {ℓ} :
+    {A : Type ℓ}
+    → (a : A) → (b : A) → {c : A} → {d : A} → {p : ◌≡◌ {ℓ} {A = A} a c} → {q : ◌≡◌ {ℓ} {A = A} b d}
+    → {r : ◌≡◌ {ℓ} {A = A} a b} → {s : ◌≡◌ {ℓ} {A = A} c d}
+    → (x : PathP {ℓ} (λ i. ◌≡◌ {ℓ} {A = A} (p i) (q i)) r s)
+    → ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} c d}
+        (◌∙◌ {ℓ} {A = A} {x = c} {y = a} {z = d}
+          (sym {ℓ} {A = A} {x = a} {y = c} p)
+          (◌∙◌ {ℓ} {A = A} {x = a} {y = b} {z = d} r q))
+        s
+PathP→comp_path_l {A = A} a b {c = c} {d = d} {p = p} {q = q} {r = r} {s = s} x =
+    ◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} c d}
+      {x = ◌∙◌ {ℓ} {A = A} {x = c} {y = a} {z = d} (sym {ℓ} {A = A} {x = a} {y = c} p)
+        (◌∙◌ {ℓ} {A = A} {x = a} {y = b} {z = d} r q)}
+      {y = ◌∙∙◌∙∙◌ {ℓ} {A = A} {x = c} {y = a} {z = b} {w = d} (sym {ℓ} {A = A} {x = a} {y = c} p) r
+        q}
+      {z = s}
       (λ i.
-        PathP {ℓ} (λ j. join (λ k. A k) i j)
-          (transport_filler {ℓ} {A = A 0} {B = A 1} (λ i'. A i') x i) y)
+        rev {A = ◌≡◌ {ℓ} {A = A} c d}
+          (λ n.
+            double_comp_path_elim' {ℓ} {A = A} {w = c} {x = a} {y = b} {z = d}
+              (sym {ℓ} {A = A} {x = a} {y = c} p) r q n)
+          i)
+      (coe 0 1 (k. PathP→comp_path_l-lineˡ {ℓ} {A = A} {w = a} {x = b} {y = c} {z = d} p r s q k) x)

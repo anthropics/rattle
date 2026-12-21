@@ -1,187 +1,259 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A `main` that may have no effect. Memory that is already there isn't one.
---
---     fn main() -> u8 spec { λ run. total 0 (only (λ _. ⊥)) ⊤ run (λ r. r ≡ 7) } { let x = 7; *&x }
-mod Quiet {𝓁} where
+-- Showing that a program or a call doesn't keep to a limit, by one run of the machine.
+
 from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Crate {𝓁} use Crate, Implements, crate, declares, no_exports
-from RattleContracts.Forms.Header {0, 𝓁} use a_triple_that_only
-from RattleContracts.Main {𝓁} use
-    Executable, IsAdequate, guarantee_for, incorrect, is_granted, main_call, program_for
-from RattleContracts.Proofs.Spec {0, 𝓁} use EachMeetsItsSpec, by_conjuncts, by_specs, with_specs
-from RattleContracts.Spec {𝓁} use limited_to
-from RattleContracts.Steps {0, 𝓁} use implementing, leaving
-from RattleContracts.Theorem {𝓁} use FromExports, apart, no_more
-from RattleContractsTests.Effects.Log {𝓁} use logs_seven
-from RattleContractsTests.Effects.Straying use at_system_call, strays
-from RattleContractsTests.Specs.Library {𝓁} use by_id, seven, to_byte
-from RattleContractsTests.Specs.LibraryProof {𝓁} use result_in, result_out
-from RattleContractsTests.Support.Harness {𝓁} use
-    HasARun, executable, passes, plain_main, plain_proof
-from RattleContractsTests.Support.Targets use Chip, little64
-from RattleDenotation.Operations use
-    Builtin, Invocation, abort, on_memory, on_world, remap_pages, spawn, system_call, wait, wake
-from RattleIntegers.Integer use ℤ
-from RattleLanguage.MemoryOp use unmap_pages
-from RattleLanguage.Syntax use
-    Function, Rvalue, Ty, constant, copy, deref, heap_overflow, raw_pointer, return, skip, store,
-    u8, with_storage, ◌⨾◌ as ◌⨟◌
-from RattleLanguage.Value use Callee, Pointer, Value
-from RattleMachine.Machine use Starts, State, Steps, is_asleep, running
-from RattleMachine.Thread use Caller, Computation, Thread, at_node
+from RattleContractsTests.Support.Inside use depth_of
+from RattleContractsTests.Support.Stalling use next_call
+from RattleContractsTests.Support.Turns use
+    Continuing, at_top, beginning, begins_there, both_true, is_done, stopping, until_idle
+from RattleDenotation.Operations use Builtin, Invocation, call, system_call
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use bind
+from RattleLanguage.Value use Value
+from RattleMachine.Machine use Starts, State, Steps, first_step, is_asleep, no_steps
+from RattleMachine.Thread use Caller, Thread, at_node
 from RattleMachine.World use World
-from RattleMachineTests.Build use fn, ◌≔◌
+from RattleMachineTests.Deadlock use Point, at_script, state_at
+from RattleMachineTests.Run use
+    ScriptThread, callers_of, first_memory, live, thread_of, thread_present
+from RattleMachineTests.Script use Script, no_scripts, op_script, out_of_fuel, tree_of
 from RattleMemory.Memory use ThreadId
-from RattleOwnership.Formula {𝓁} use ftrue
-from RattleOwnership.Formula.Binders use ftruth
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use by_permission
-from RattleOwnership.Values use int_type
-from RattleSep.Places.Laws {𝓁} use points_room
-from RattleSep.Proofs.Fold use unless_it_panics
-from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
-from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Steps {𝓁} use returning
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Header {0, 𝓁} use Header, contract_at, header, read_off
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use give
-from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
-from RattleSpecs.Spec {𝓁} use totally
-from RattleTrees.Tree use op
-from RattleTriples.Fold use Allows, Fold, MayAbort, MayCall, allowing, partial_fold
-from RattleTriples.Measure use no_calls
-from RattleTriples.Permissions use usual_permissions
-from native.List use get_elem?
-from std.Bool use Bool, false, false≢true
+from RattleSep.Conclusion use
+    AreWithin, CallIsWithin, Guarantee, Guarantees, IsInside, IsWithin, Throughout, heirs_along,
+    thread_in
+from RattleTrees.Proofs.Tree use root-node
+from RattleTrees.Tree use op, ret, root
+from RattleTriples.Fold use Allows, Fold, counts_as
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length
+from std.Bool use Bool, false, false≢true, true, ◌&&◌
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, ∥∥₁_elim
-from std.Option use Option, some
-from std.Path use refl, ◌≡◌
+from std.Logic use inl, inr, ∥∥₁_elim
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub nothing : Builtin → Bool
-nothing _ = false
+abbrev pub IsBanned : Fold → Thread → Type 0
+IsBanned limit (at_node (op (inl o) _) _) = ¬ (Allows limit (counts_as o))
+IsBanned _ _ = ⊥
 
-abbrev main : Function
-main = fn [] (Ty.int u8) [ raw_pointer, Ty.int u8 ] λ slot x.
-    with_storage slot (Ty.int u8) (
-      store (deref (copy slot) (Ty.int u8)) (constant (Ty.int u8) 7)
-      ⨟ x ≔ Rvalue.load (deref (copy slot) (Ty.int u8))
-      ⨟ return (copy x)
-      ⨟ skip)
-    ⨟ skip
+not_within : (limit : Fold) (thread : Thread) → IsBanned limit thread → ¬ (IsWithin limit thread)
+not_within _ (at_node (op (inl _) _) _) banned = banned
+not_within _ _ never = absurd never
 
-abbrev main_header : Header
-main_header =
-    header (to_byte [] (Unit {0}) (λ _. []) λ _. ftrue)
-      [ a_triple_that_only (Unit {0}) (λ _ _. totally no_calls) (λ _ _ _. ⊥) (λ _ _. ftrue)
-          λ _ _ result. ftruth (result ≡ seven) ]
+abbrev pub unless : {A : Type 0} → Bool → Option A → Option A
+unless true _ = none
+unless false found = found
 
-pub data AppSpecs : Callee → Header → Type (𝓁 + 1) where
-  main_spec : AppSpecs (by_id 0) main_header
+abbrev pub Strays : Fold → Option ScriptThread → Type 0
+Strays limit (some it) = IsBanned limit (at_script it)
+Strays _ none = ⊥
 
-abbrev app : Crate
-app = crate (with_specs no_exports λ _. AppSpecs) [ (0, main) ]
+-- Where a thread stops.
+abbrev pub at_operation : (Builtin → Bool) → Thread → Bool
+at_operation test (at_node (op (inl o) _) _) = test o
+at_operation _ _ = false
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  main_meets : Implements main [] (row_of (contract_at main_header 0))
-  main_meets = implementing main [] (contract_at main_header 0) nothing_known refl refl λ _ τ t _ _.
-      do
-        p ← reserving "x" "block" refl
-        storing "x" refl itself
-        loading _ _ "x" refl itself
-        returning refl
-        releasing "x" "block" refl (mono (points_room _ _ _) itself)
-        leaving [] refl (result_in (λ result. result ≡ seven) seven refl)
+abbrev pub at_system_call : Thread → Bool
+at_system_call = at_operation (elim [ system_call _ _ ↦ true | _ ↦ false ])
 
-  app_meets : EachMeetsItsSpec AppSpecs app.functions
-  app_meets _ _ main_spec = by_conjuncts main [] main_header (λ _ _. main_meets, tt)
+abbrev pub at_call_of : (id : ℕ) → Thread → Bool
+at_call_of id (at_node (op (inr (call f _ _)) _) _) = eqb f.id id
+at_call_of _ _ = false
 
-app_proved : FromExports [] app
-app_proved R S _ =
-    by_specs ⦃R = R⦄ ⦃S = S⦄ no_exports (λ _. AppSpecs) app.functions λ _. app_meets ⦃R = R⦄ ⦃S = S⦄
+abbrev pub at_return : Thread → Bool
+at_return (at_node (ret _) _) = true
+at_return _ = false
 
--- The claim may exit and do any IO, so only the limit rules IO out.
-abbrev pub quiet : Chip → Executable
-quiet chip =
-    record (executable chip [ app ] 0 (int_type u8) (limited_to nothing (totally no_calls)).fold
-      λ result. result ≡ seven) { permissions = usual_permissions }
+-- Each thread in turn runs until it gets there.
+abbrev pub Stops : Type 0
+Stops = List (ThreadId × (Thread → Bool))
 
-pub does_nothing : (chip : Chip) → IsAdequate (quiet chip)
-does_nothing chip = passes (quiet chip) (record {
-  checks = refl;
-  proof = λ ⦃R⦄ ⦃S⦄ inside.
-      plain_proof inside refl (apart no_more app_proved, tt)
-        (plain_main {c = contract_at main_header 0}
-          (by_permission usual_permissions (row_of (contract_at main_header 0))
-            (declares inside.sees.0 (read_off main_spec 0 refl))
-            (is_granted (quiet chip) inside λ _ _. refl))
-          (λ _. (tt, (tt, nothing))) (λ _. refl)
-          (λ _. ((tt, tt), add_emp ⨾ mono itself (give λ _ never. absurd never)))
-          λ _. result_out λ result. result ≡ seven);
-})
+mod _ (program : Program) where
+  abbrev pub until_each : Stops → Continuing program
+  until_each [] = stopping program
+  until_each (stop ∷ rest) = until_idle program stop.1 stop.0 100 0 (until_each rest)
 
-it_runs : HasARun quiet
-it_runs = refl
+  abbrev pub awake_at : Point program → ThreadId → Option ScriptThread
+  awake_at (live threads w) u = unless (is_asleep w u) (get_elem? threads u)
+  awake_at _ _ = none
 
--- One thing that this says of the machine.
-abbrev pub NeverAsks : Executable → Type 0
-NeverAsks e =
-    (initial : State) (threads : List Thread) (w : World) (u : ThreadId) (name : String)
-    (operands : List Value) (next : ℤ → Computation) (callers : List Caller)
-    → Starts (program_for e) (main_call e) initial
-    → Steps (program_for e) initial (running threads w)
-    → is_asleep w u ≡ false
-    → ¬ (get_elem? threads u ≡ some (at_node (op (inl (system_call name operands)) next) callers))
+  is_awake : (threads : List ScriptThread) (w : World) (u : ThreadId) (it : ScriptThread)
+      → awake_at (live threads w) u ≡ some it
+      → (get_elem? (std.List.map thread_of threads) u ≡ some (at_script it))
+        × (is_asleep w u ≡ false)
+  is_awake threads w u it =
+      elim (is_asleep w u)
+        as (λ b.
+          unless b (get_elem? threads u) ≡ some it
+          → (get_elem? (std.List.map thread_of threads) u ≡ some (at_script it)) × (b ≡ false)) [
+            | true ↦ λ never. absurd (none-ne-some it never)
+            | false ↦ λ found. (thread_present threads u it found ∙ ap some (sym (at_top it)), refl)
+          ]
 
-pub never_asks : (chip : Chip) → NeverAsks (quiet chip)
-never_asks chip initial threads w u name operands _ _ starts steps awake found =
-    ∥∥₁_elim
-      (((does_nothing chip).keeps initial starts).within threads w steps u _ refl found awake)
-      hlevel
-      λ may. false≢true (unless_it_panics (guarantee_for (quiet chip)).fold name operands refl may)
+  outside_limit :
+      (limit : Fold) (these : ThreadId → Bool) (threads : List ScriptThread) (w : World)
+      (u : ThreadId) (found : Option ScriptThread)
+      → awake_at (live threads w) u ≡ found
+      → these u ≡ true
+      → Strays limit found
+      → ¬ (AreWithin limit these (std.List.map thread_of threads) w)
+  outside_limit _ _ _ _ _ none _ _ never = absurd never
+  outside_limit limit _ threads w u (some it) is among banned = λ within.
+      let (there, up) = is_awake threads w u it is in
+      ∥∥₁_elim (within u (at_script it) among there up) hlevel
+        (not_within limit (at_script it) banned)
 
--- ---- What else it bans
+  mod _ (main : Invocation) where
+    abbrev pub loads : Bool
+    loads = is_done (first_memory program (no_scripts program))
 
-mod _ (fold : Fold) where
-  abbrev Bans : Builtin → Type 0
-  Bans o = ¬ (Allows (allowing nothing fold) o)
+    abbrev pub after : Stops → Point program
+    after stops = (until_each stops (beginning program main)).0
 
-  no_spawn : (child : Invocation) (size : ℕ) → Bans (spawn child size)
-  no_spawn _ _ = false≢true
+    -- After these stops, thread u is about to do what the guarantee bans.
+    pub strays {κ} : (g : Guarantee {κ}) (stops : Stops) (u : ThreadId)
+        → loads ≡ true
+        → Strays g.fold (awake_at (after stops) u)
+        → ¬ (Guarantees program main g)
+    strays g stops u loaded found kept =
+        at_point (after stops) ((until_each stops (beginning program main)).1 tt) found
+      where
+        at_point : (point : Point program)
+            → Steps program (state_at program (beginning program main)) (state_at program point)
+            → ¬ (Strays g.fold (awake_at point u))
+        at_point (live threads w) steps banned =
+            outside_limit g.fold (λ _. true) threads w u _ refl refl banned
+              ((kept _ (begins_there program main loaded)).within _ w steps)
+        at_point _ _ never = never
 
-  no_heap_abort : Bans (abort heap_overflow)
-  no_heap_abort = false≢true
+  -- ---- Inside a call
 
-  nor_that_outcome : ¬ (MayAbort (allowing nothing fold) heap_overflow)
-  nor_that_outcome = false≢true
+  abbrev pub all_along : (State → Bool) → {a b : State} → Steps program a b → Bool
+  all_along test (no_steps state) = test state
+  all_along test {a} (first_step _ rest) = test a && all_along test rest
 
-  no_unmapping : (p : Pointer) (size : ℕ) → Bans (on_memory (unmap_pages p size))
-  no_unmapping _ _ = false≢true
+  abbrev pub after_first : (State → Bool) → {a b : State} → Steps program a b → Bool
+  after_first _ (no_steps _) = true
+  after_first test (first_step _ rest) = all_along test rest
 
-  no_remapping : (p : Pointer) (size new_size : ℕ) → Bans (on_world (remap_pages p size new_size))
-  no_remapping _ _ _ = false≢true
+  mod _ (P : State → Type 0) (test : State → Bool)
+      (sound : (state : State) → test state ≡ true → P state) where
+    everywhere :
+        {a b : State} (steps : Steps program a b) → all_along test steps ≡ true → Throughout P steps
+    everywhere (no_steps state) ok = sound state ok
+    everywhere {a} (first_step _ rest) ok =
+        let (here, later) = both_true (test a) (all_along test rest) ok in
+        (sound a here, everywhere rest later)
 
-  no_wait : (p : Pointer) (expected : ℕ) (timed : Bool) → Bans (on_world (wait p expected timed))
-  no_wait _ _ _ = false≢true
+    from_here : {a b : State} (steps : Steps program a b)
+        → P a
+        → after_first test steps ≡ true
+        → Throughout P steps
+    from_here (no_steps _) here _ = here
+    from_here (first_step _ rest) here ok = (here, everywhere rest ok)
 
-  no_wake : (address : ℕ) (count : Option ℕ) → Bans (on_world (wake address count))
-  no_wake _ _ = false≢true
+  abbrev pub is_deeper : ThreadId → (depth : ℕ) → State → Bool
+  is_deeper t depth state = ltb depth (depth_of (thread_in state t))
 
-  no_default_callee : ¬ (MayCall (allowing nothing fold) partial_fold)
-  no_default_callee may = no_heap_abort (may.0 (abort heap_overflow) tt)
+  still_inside : (t : ThreadId) (next : Caller) (callers : List Caller) (state : State)
+      → is_deeper t (length callers) state ≡ true
+      → IsInside t next callers state
+  still_inside t next callers state deeper v back =
+      let below = sym (ap (λ found. ltb (length callers) (depth_of found)) back) ∙ deeper in
+      grind only below
 
--- ---- A twin that logs
+  abbrev pub is_not_a_call : Script Value → Bool
+  is_not_a_call (op_script (inr _) _) = false
+  is_not_a_call (out_of_fuel _) = false
+  is_not_a_call _ = true
 
-pub logging_is_something : ¬ (IsAdequate (logs_seven 2 nothing little64))
-logging_is_something =
-    let e = logs_seven 2 nothing little64 in
-    incorrect e (
-      strays (program_for e) (main_call e) (guarantee_for e) [ (0, at_system_call) ] 0 refl
-        false≢true)
+  no_call_next : (script : Script Value) (callers : List Caller)
+      → is_not_a_call script ≡ true
+      → next_call (at_node (root (tree_of script)) callers) ≡ none
+  no_call_next (op_script (inr _) _) _ never = absurd (false≢true never)
+  no_call_next (out_of_fuel _) _ never = absurd (false≢true never)
+  no_call_next _ callers _ = ap (λ top. next_call (at_node top callers)) (root-node _)
+
+  -- Once this call has returned v, the caller's next step isn't a call, so it can't be this one.
+  abbrev pub moves_on : Option ScriptThread → Value → Bool
+  moves_on (some (op_script (inr _) next, _)) v = is_not_a_call (next v)
+  moves_on _ _ = true
+
+  abbrev pub depth_at : Option ScriptThread → ℕ
+  depth_at found = depth_of (bind found λ it. some (at_script it))
+
+  abbrev pub call_at : Option ScriptThread → Option Invocation
+  call_at (some (op_script (inr i) _, _)) = some i
+  call_at _ = none
+
+  mod _ (limit : Fold) (i : Invocation) (t u : ThreadId) where
+    -- Thread t makes the call, and before that returns its heir u is about to do what is banned.
+    pub record StraysBetween (a b : Point program)
+        (steps : Steps program (state_at program a) (state_at program b)) : Type 0 where
+      pub calls : call_at (awake_at a t) ≡ some i
+      pub once : (v : Value) → moves_on (awake_at a t) v ≡ true
+      pub inside : after_first (is_deeper t (depth_at (awake_at a t))) steps ≡ true
+      pub heir : heirs_along steps (eqb t) u ≡ true
+      pub banned : Strays limit (awake_at b u)
+
+    mod _ (initial : State) (within : CallIsWithin program limit i initial)
+        (threads later : List ScriptThread) (w v : World)
+        (earlier : Steps program initial (state_at program (live threads w)))
+        (steps : Steps program
+          (state_at program (live threads w))
+          (state_at program (live later v))) where
+      by_caller : (found : Option ScriptThread)
+          → awake_at (live threads w) t ≡ found
+          → call_at found ≡ some i
+          → ((x : Value) → moves_on found x ≡ true)
+          → after_first (is_deeper t (depth_at found)) steps ≡ true
+          → AreWithin limit (heirs_along steps (eqb t)) (std.List.map thread_of later) v
+      by_caller (some (op_script (inr j) next, callers)) is calls once inside =
+          let rest : Caller = λ x. tree_of (next x) in
+          let (there, up) = is_awake threads w t (op_script (inr j) next, callers) is in
+          let same = some-injective j i calls in
+          within _ _ w v t rest (callers_of callers) earlier
+            (there ∙ λ k. some (at_node (op (inr (same k)) rest) (callers_of callers))) up steps
+            (from_here (IsInside t rest (callers_of callers))
+              (is_deeper t (length (callers_of callers))) (still_inside t rest (callers_of callers))
+              steps
+              (λ x back. none-ne-some j (
+                sym (no_call_next (next x) (callers_of callers) (once x))
+                ∙ ap call_of (sym back ∙ there)))
+              inside)
+        where
+          call_of : Option Thread → Option Invocation
+          call_of found = bind found next_call
+      by_caller _ _ never _ _ = absurd (none-ne-some i never)
+
+    refutes : (initial : State) (a b : Point program)
+        → Steps program initial (state_at program a)
+        → (steps : Steps program (state_at program a) (state_at program b))
+        → StraysBetween a b steps
+        → ¬ (CallIsWithin program limit i initial)
+    refutes initial (live threads w) (live later v) earlier steps it within =
+        outside_limit limit (heirs_along steps (eqb t)) later v u _ refl it.heir it.banned (
+          by_caller initial within threads later w v earlier steps _ refl it.calls it.once
+            it.inside)
+    refutes _ (live _ _) _ _ _ it _ = it.banned
+    refutes _ _ _ _ _ it _ = none-ne-some i it.calls
+
+    mod _ (main : Invocation) (before inside : Stops) where
+      abbrev pub StraysInside : Type 0
+      StraysInside =
+          let later = until_each inside (after main before) in
+          StraysBetween (after main before) later.0 (later.1 tt)
+
+      pub strays_inside :
+          loads main ≡ true
+          → StraysInside
+          → ¬ (
+              (initial : State)
+              → Starts program main initial
+              → CallIsWithin program limit i initial)
+      strays_inside loaded found within =
+          let later = until_each inside (after main before) in
+          refutes _ (after main before) later.0 ((until_each before (beginning program main)).1 tt)
+            (later.1 tt) found (within _ (begins_there program main loaded))

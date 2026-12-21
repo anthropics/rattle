@@ -1,711 +1,695 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Opposite categories of cochain complexes
+-- # Bounded below cochain complexes
 --
--- We construct an equivalence of categories `CochainComplex.op_equivalence C`
--- between `(CochainComplex C ℤ) ᵒᵖ` and `CochainComplex (C ᵒᵖ) ℤ`, and we show
--- that two morphisms in `CochainComplex C ℤ` are homotopic iff they are
--- homotopic as morphisms in `CochainComplex (C ᵒᵖ) ℤ`.
+-- In this file, we consider the full subcategory `CochainComplex.Plus C`
+-- of `CochainComplex C ℤ` consisting of bounded below cochain complexes
+-- in a category `C`.
 
 from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
 from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.Basic use neg_inj
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, add-neg_cancel, neg-add_cancel,
-    neg-add_cancel_comm, sub-add_cancel
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, neg-add_rev, neg-neg
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHom-fun_like-coe
+from mathlib.Algebra.Group.Basic use add-sub_cancel
 from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
-from mathlib.Algebra.Group.Monoid use AddRightCancelMonoid-to_is_right_cancel_add
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, add_comm
+    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddSemigroup-to_add
+from mathlib.Algebra.Homology.Additive use HomologicalComplex-preadditive
+from mathlib.Algebra.Homology.Embedding.IsSupported use
+    HomologicalComplex-IsStrictlySupported-encodes
 from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplex, ChainComplexᶜ, CochainComplex, CochainComplexᶜ, HomologicalComplex-category,
-    HomologicalComplex-coded
-from mathlib.Algebra.Homology.Homotopy use
-    Homotopy, Homotopy-coded, d_next, d_next-eq, prev_d, prev_d-eq
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
-from mathlib.Base.Solve use atomₛ, by_cases_on, connectives
+    CochainComplex, CochainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded,
+    HomologicalComplexᶜ
+from mathlib.Algebra.Homology.HomologicalComplexLimits use
+    HomologicalComplex-has_colimits_of_shape, HomologicalComplex-has_limits_of_shape,
+    HomologicalComplex-preserves_colimit_eval, HomologicalComplex-preserves_limit_eval,
+    HomologicalComplex-preserves_limits_of_shape_eval
+from mathlib.Algebra.Homology.HomotopyCategory.Shift use
+    CochainComplex-has_shift, Functor-comm_shift_nat_trans_map_homological_complex
+from mathlib.Algebra.Homology.HomotopyCategory.ShiftSequence use
+    CochainComplex-is_compatible_with_shift_homological_complex
+from mathlib.Algebra.Homology.QuasiIso use
+    HomologicalComplex-has_two_out_of_three_property_quasi_iso,
+    HomologicalComplex-is_stable_under_retracts_quasi_iso, QuasiIso, QuasiIso-encodes, QuasiIsoᵖ
+from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
+    HomologicalComplex-HasHomology-encodes
+from mathlib.Algebra.Homology.ShortComplex.Homology use
+    CategoryWithHomology, ShortComplex-HasHomology-encodes
+from mathlib.Base.Steps use in_all₂
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom_naturality, eq_to_hom_refl, eq_to_hom_trans, eq_to_iso
-use mathlib.CategoryTheory.Equivalence.Equivalence
+from mathlib.CategoryTheory.FinCategory.Basic use FinCategory, FinCategory-fintype_obj
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Opposites use op_equiv
-use mathlib.CategoryTheory.Opposites.Quiver
-from mathlib.CategoryTheory.Preadditive.Opposite use Opposite-preadditive, op-add
-use mathlib.Core.Core.Eq
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Category use basics, categories, integers, rings
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+    preserves_monomorphisms_of_preserves_limits_of_shape,
+    reflects_monomorphisms_of_reflects_limits_of_shape
+from mathlib.CategoryTheory.Limits.Creates use
+    preserves_limit_of_shape_of_creates_limits_of_shape_and_has_limits_of_shape
+from mathlib.CategoryTheory.Limits.FullSubcategory use
+    creates_limits_of_shape_full_subcategory_inclusion,
+    has_colimits_of_shape_of_closed_under_colimits, has_limits_of_shape_of_closed_under_limits
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    ReflectsFiniteLimits-reflects, reflects_finite_limits_of_reflects_limits
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    HasFiniteColimits, HasFiniteLimits, fin_category_wide_pullback, fintype_walking_pair,
+    has_colimits_of_shape_of_has_finite_colimits, has_limits_of_shape_of_has_finite_limits
+use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteColimits
+use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteLimits
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use WalkingCospan
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.MorphismProperty.Composition use
+    MorphismProperty-has_two_out_of_three_property_inverse_image
+from mathlib.CategoryTheory.MorphismProperty.Retract use
+    MorphismProperty-is_stable_under_retracts_inverse_image
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.ObjectProperty.Shift use
+    ObjectProperty-comm_shift_ι, ObjectProperty-has_shift
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
+from mathlib.CategoryTheory.Preadditive.FunctorCategory use Quiver-Hom-has_add
+from mathlib.CategoryTheory.Shift.Basic use shift_functor
+from mathlib.CategoryTheory.Shift.CommShift use NatTrans-CommShift-comp
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Finset.BooleanAlgebra use Finset-bounded_order
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Instances.Parts.Category use basics, categories, finsets, integers, orders, rings
 from mathlib.Prelude.Base use
-    Coded, El, El-prop, ap, ap₂, dec, decode, fun_ext, in_all, in_eq, in_not, in_refl, law, logic,
-    out_eq, out_not, path_j, refl, subst, sym, ℤ, ⇓, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌,
-    ⟦◌⟧
-from mathlib.Prelude.Basic use Injective, forall_eq', ◌ᵒᵖ, ◌ᵒᵖ₀
+    Coded, El, ap, ap₂, dec, enc, eqv, fun_ext, iff_by, in_all₃, in_eq, in_ex, in_exists,
+    nonempty_elim, obtain, or_inl, or_inr, out_eq, out_ex, recode, refl, sym, ℤ, ⇑, ⇓, ∃, ∃ᵖ, -◌,
+    ◌+◌, ◌-◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
+from mathlib.Prelude.Basic use BoundedOrder-to_order_top, Finset, OrderTop-to_top, ⊤, ｛◌｝ᶠ
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, HasZeroMorphisms, HasZeroMorphisms-zero,
-    Preadditive, Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, comp-zero,
-    has_zero_morphisms_opposite, op-id, op-zero, unop-comp, zero-comp, 𝟙ᶜ, 𝟭, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
-    ◌ᵘⁿᵒᵖ₁, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
-from std.Equiv use ◌≃◌
+    Category, CategoryStruct-comp, CategoryStruct-id, FullSubcategoryᶜ, HasColimitsOfShape,
+    HasLimitsOfShape, HasZeroMorphisms, HasZeroMorphisms-zero, Mono, ObjectProperty-faithful_ι,
+    ObjectProperty-full_ι, Preadditive, Preadditive-full_subcategory,
+    Preadditive-preadditive_has_zero_morphisms, PreservesLimitsOfShape-preserves_limit,
+    SmallCategory, fully_faithful_reflects_limits, has_colimit_of_has_colimits_of_shape,
+    has_limit_comp_of_preserves_limit, has_limit_of_has_limits_of_shape, is_colimit_of_preserves,
+    is_limit_of_preserves, 𝟙ᶠ, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+
 pub mod CochainComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.CochainComplex use next, prev
+  pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex use
+      IsStrictlyGe, IsStrictlyGeᵖ, IsZero-of_IsStrictlyGe
 
-pub mod ComplexShape where
-  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use down, next, prev, up
-  pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape use Embedding
+  pub mod IsStrictlyGe where
+    pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex.IsStrictlyGe use
+        iff, of_ge, of_iso, shift
 
-  pub mod Embedding where
-    pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape.Embedding use IsRelIff
-    pub from mathlib.Algebra.Homology.Embedding.Restriction.ComplexShape.Embedding use
-        restriction_functor
+mod ComplexShape where
+  pub from mathlib.Algebra.Homology.ComplexShape.ComplexShape use up
+  pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape use embedding_up_int_ge
 
-    pub mod IsRelIff where
-      pub from mathlib.Algebra.Homology.Embedding.Basic.ComplexShape.Embedding.IsRelIff use mk
+mod Finset where
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
+  pub from mathlib.Data.Finset.Max.Finset use min', min'-le
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
+
+pub mod Functor where
+  pub from mathlib.Algebra.Homology.Additive.Functor use map_homological_complex
+  pub from mathlib.Algebra.Homology.Homotopy.Functor use
+      homotopy_equivalences-map_homological_complex-map
+  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.Functor use
+      comm_shift_map_cochain_complex, comm_shift_nat_trans_map_homological_complex
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use Mono-of_Mono-map, map_mono
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use FullyFaithful
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
+  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use CommShift
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left, whisker_right
+
+  pub mod CommShift where
+    pub from mathlib.CategoryTheory.Shift.CommShift.Functor.CommShift use comp
 
 mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      hom_ext, x_iso_of_eq-hom-comp-x_iso_of_eq-hom, x_iso_of_eq_rfl
-  pub from mathlib.Algebra.Homology.Opposite.HomologicalComplex use op_equivalence
+  pub from mathlib.Algebra.Homology.Embedding.IsSupported.HomologicalComplex use
+      map_is_strictly_supported
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use eval
+  pub from mathlib.Algebra.Homology.HomologicalComplexLimits.HomologicalComplex use
+      preserves_limit_eval, preserves_limits_of_shape_eval
+  pub from mathlib.Algebra.Homology.Homotopy.HomologicalComplex use homotopy_equivalences
+  pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use mem-quasi_iso_iffᵖ
   pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      Acyclic, ExactAt
-  unfoldable pub from mathlib.Algebra.Homology.Embedding.Restriction.HomologicalComplex use
-      restriction_map
-  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      comp, id, x_iso_of_eq
+      HasHomology, sc
+  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
+  unfoldable pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use quasi_iso
 
-  pub mod Acyclic where
-    pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.Acyclic use
-        fold, «unfold»
+mod IsZero where
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero use iff_id-eq-zero
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_src, eq_of_tgt
 
-  pub mod ExactAt where
-    pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.ExactAt use
-        iff'
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      ext, inverse_image_iffᵖ
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
+      HasTwoOutOfThreeProperty, has_two_out_of_three_property_inverse_image
+  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
+      IsStableUnderRetracts, is_stable_under_retracts_inverse_image
+  pub from mathlib.CategoryTheory.Shift.Localization.MorphismProperty use IsCompatibleWithShift
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      inverse_image
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use
-        iso_of_components
+  pub mod IsCompatibleWithShift where
+    pub from mathlib.CategoryTheory.Shift.Localization.MorphismProperty.IsCompatibleWithShift use
+        iff, mk
 
-mod Homotopy where
-  pub from mathlib.Algebra.Homology.Homotopy.Homotopy use coded, comm, ext, zero
+pub mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans use CommShift
+  unfoldable pub from mathlib.Algebra.Homology.Additive.NatTrans use map_homological_complex
 
-mod ShortComplex where
-  pub mod Exact where
-    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use unop_iff
+  pub mod CommShift where
+    pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans.CommShift use
+        comp, of_comp-Faithful, of_iso_inv, whisker_left
 
-pub mod ComplexShape where
-  pub embedding_up_int_down_int-rel :
-      (i₁ i₂ : ℤ) → El ((up ℤ).Rel i₁ i₂) → El ((down ℤ).Rel (- i₁) (- i₂))
-  embedding_up_int_down_int-rel _ =
-      simp (forall_eq', neg-add_rev {G = ℤ} _, neg-add_cancel_comm {G = ℤ} _, decode)
+mod ObjectProperty where
+  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
+      IsClosedUnderIsomorphisms
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+      IsClosedUnderColimitsOfShape
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+      FullSubcategory, fully_faithful_ι, hom_ext, hom_mk, lift, ι
+  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+      IsClosedUnderLimitsOfShape
+  pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty use
+      IsStableUnderShift, comm_shift_lift, comm_shift_lift_comp_ι_iso_hom
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+      colimits_of_shape
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+      lift_comp_ι_iso
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+      limits_of_shape
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty use shift
 
-  pub embedding_up_int_down_int-Injective-f : Injective λ (n : ℤ). - n
-  embedding_up_int_down_int-Injective-f = Injective.fold λ _ _. simp (neg_inj, logic) tt
+  pub mod FullSubcategory where
+    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
+        coded
 
-  -- The embedding of the complex shape `up ℤ` in `down ℤ` given by `λ n. - n`.
-  abbrev pub embedding_up_int_down_int : Embedding (up ℤ) (down ℤ)
-  embedding_up_int_down_int = record {
-    f = -◌;
-    injective_f' = embedding_up_int_down_int-Injective-f;
-    rel' = embedding_up_int_down_int-rel;
-  }
+  pub mod IsClosedUnderColimitsOfShape where
+    pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.IsClosedUnderColimitsOfShape use
+        mk
 
-  pub embedding_up_int_down_int-f : (n : ℤ) → embedding_up_int_down_int.f n ≡ - n
-  embedding_up_int_down_int-f n = refl
+  pub mod IsClosedUnderIsomorphisms where
+    pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
+        mk
 
-  instance pub is_rel_iff_int_embedding_up_int_down_int :
-      Embedding.IsRelIff embedding_up_int_down_int
-  is_rel_iff_int_embedding_up_int_down_int =
-      Embedding.IsRelIff.mk λ _ _ h. grind only (int_arith, connectives, h)
+  pub mod IsClosedUnderLimitsOfShape where
+    pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.IsClosedUnderLimitsOfShape use
+        mk
 
-  -- The embedding of the complex shape `down ℤ` in `up ℤ` given by `λ n. - n`.
-  unfoldable pub embedding_down_int_up_int : Embedding (down ℤ) (up ℤ)
-  embedding_down_int_up_int = record {
-    f = -◌;
-    injective_f' = Injective.fold λ _ _. simp (neg_inj {G = ℤ} {a = _}, logic) tt;
-    rel' = λ _ _ h. grind only (int_arith, connectives, h);
-  }
+  pub mod IsStableUnderShift where
+    pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.IsStableUnderShift use mk
 
-  pub embedding_down_int_up_int-f : (n : ℤ) → embedding_down_int_up_int.f n ≡ - n
-  unfolding embedding_down_int_up_int
-  embedding_down_int_up_int-f n = refl
-
-  instance pub is_rel_iff_int_embedding_down_int_up_int :
-      Embedding.IsRelIff embedding_down_int_up_int
-  unfolding embedding_down_int_up_int
-  is_rel_iff_int_embedding_down_int_up_int = Embedding.IsRelIff.mk λ _ _ h. grind int_arith
-
-pub from ComplexShape use
-    is_rel_iff_int_embedding_up_int_down_int as ComplexShape-is_rel_iff_int_embedding_up_int_down_int,
-    is_rel_iff_int_embedding_down_int_up_int as ComplexShape-is_rel_iff_int_embedding_down_int_up_int
-
-pub mod ChainComplex where
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ where
-    pub cochain_complex_equivalence-unit-iso_comm : (K : ChainComplex 𝒞 ℤ) (i j : ℤ)
-        → El ((ComplexShape.down ℤ).Rel i j)
-        → (HomologicalComplex.x_iso_of_eq K
-              unfold ComplexShape.embedding_down_int_up_int in in_eq (simp (neg-neg _))).hom
-            ≫ ((ComplexShape.Embedding.restriction_functor ComplexShape.embedding_up_int_down_int 𝒞
-                    ⋙ ComplexShape.Embedding.restriction_functor
-                        ComplexShape.embedding_down_int_up_int 𝒞).obj
-                  K).d
-                i j
-          ≐ ((𝟭 (ChainComplexᶜ 𝒞 ℤ)).obj K).d i j
-            ≫ (HomologicalComplex.x_iso_of_eq K
-                unfold ComplexShape.embedding_down_int_up_int in in_eq (simp (neg-neg _))).hom
-    unfolding ComplexShape.embedding_down_int_up_int HomologicalComplex.x_iso_of_eq eq_to_iso
-    cochain_complex_equivalence-unit-iso_comm K i j _ = in_eq (sym (
-          eq_to_hom_naturality {β = ℤ × ℤ} (λ b. K.d b.0 b.1)
-            (ap₂ (λ a b. (a, b)) (sym (neg-neg i)) (sym (neg-neg j)))))
-
-    pub cochain_complex_equivalence-naturality :
-        (X Y : ChainComplex 𝒞 ℤ) (f : X ⟶⟨ ChainComplexᶜ 𝒞 ℤ ⟩ Y)
-        → 𝟭 (ChainComplexᶜ 𝒞 ℤ) $₁ f
-            ≫ (HomologicalComplex.Hom.iso_of_components ⦃𝒱 = 𝒞⦄ {C₁ = (𝟭 (ChainComplexᶜ 𝒞 ℤ)).obj Y}
-                {C₂ = (ComplexShape.Embedding.restriction_functor
-                      ComplexShape.embedding_up_int_down_int 𝒞
-                    ⋙ ComplexShape.Embedding.restriction_functor
-                        ComplexShape.embedding_down_int_up_int 𝒞).obj
-                  Y}
-                (λ n.
-                  HomologicalComplex.x_iso_of_eq Y
-                    unfold ComplexShape.embedding_down_int_up_int in in_eq (simp (neg-neg _)))
-                (cochain_complex_equivalence-unit-iso_comm Y)).hom
-          ≐ (HomologicalComplex.Hom.iso_of_components ⦃𝒱 = 𝒞⦄ {C₁ = (𝟭 (ChainComplexᶜ 𝒞 ℤ)).obj X}
-              {C₂ = (ComplexShape.Embedding.restriction_functor
-                    ComplexShape.embedding_up_int_down_int 𝒞
-                  ⋙ ComplexShape.Embedding.restriction_functor
-                      ComplexShape.embedding_down_int_up_int 𝒞).obj
-                X}
-              (λ n.
-                HomologicalComplex.x_iso_of_eq X
-                  unfold ComplexShape.embedding_down_int_up_int in in_eq (simp (neg-neg _)))
-              (cochain_complex_equivalence-unit-iso_comm X)).hom
-            ≫ (ComplexShape.Embedding.restriction_functor ComplexShape.embedding_up_int_down_int 𝒞
-                ⋙ ComplexShape.Embedding.restriction_functor ComplexShape.embedding_down_int_up_int
-                    𝒞)
-              $₁ f
-    unfolding CategoryStruct-comp ComplexShape.embedding_down_int_up_int
-        HomologicalComplex.x_iso_of_eq HomologicalComplex.comp HomologicalComplex.restriction_map
-        eq_to_iso
-    cochain_complex_equivalence-naturality X Y f =
-        in_eq (HomologicalComplex.hom_ext _ _ λ i. eq_to_hom_naturality (⇓ f).f (sym (neg-neg i)))
-
-    pub cochain_complex_equivalence-counit_iso_comm : (K : CochainComplex 𝒞 ℤ) (i j : ℤ)
-        → El ((ComplexShape.up ℤ).Rel i j)
-        → (HomologicalComplex.x_iso_of_eq K
-              unfold ComplexShape.embedding_down_int_up_int in in_eq (simp (neg-neg _))).hom
-            ≫ ((𝟭 (CochainComplexᶜ 𝒞 ℤ)).obj K).d i j
-          ≐ ((ComplexShape.Embedding.restriction_functor ComplexShape.embedding_down_int_up_int 𝒞
-                  ⋙ ComplexShape.Embedding.restriction_functor
-                      ComplexShape.embedding_up_int_down_int 𝒞).obj
-                K).d
-              i j
-            ≫ (HomologicalComplex.x_iso_of_eq K
-                unfold ComplexShape.embedding_down_int_up_int in in_eq (simp (neg-neg _))).hom
-    unfolding ComplexShape.embedding_down_int_up_int HomologicalComplex.x_iso_of_eq eq_to_iso
-    cochain_complex_equivalence-counit_iso_comm K i j _ = in_eq (sym (
-          eq_to_hom_naturality {β = ℤ × ℤ} (λ b. K.d b.0 b.1)
-            (ap₂ (λ a b. (a, b)) (neg-neg i) (neg-neg j))))
-
-    pub cochain_complex_equivalence-counit_naturality :
-        (X Y : CochainComplex 𝒞 ℤ) (f : X ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Y)
-        → (ComplexShape.Embedding.restriction_functor ComplexShape.embedding_down_int_up_int 𝒞
-                ⋙ ComplexShape.Embedding.restriction_functor ComplexShape.embedding_up_int_down_int
-                    𝒞)
-              $₁ f
-            ≫ (HomologicalComplex.Hom.iso_of_components ⦃𝒱 = 𝒞⦄
-                {C₁ = (ComplexShape.Embedding.restriction_functor
-                      ComplexShape.embedding_down_int_up_int 𝒞
-                    ⋙ ComplexShape.Embedding.restriction_functor
-                        ComplexShape.embedding_up_int_down_int 𝒞).obj
-                  Y}
-                {C₂ = (𝟭 (CochainComplexᶜ 𝒞 ℤ)).obj Y}
-                (λ n.
-                  HomologicalComplex.x_iso_of_eq Y
-                    unfold ComplexShape.embedding_down_int_up_int in in_eq (simp (neg-neg _)))
-                (cochain_complex_equivalence-counit_iso_comm Y)).hom
-          ≐ (HomologicalComplex.Hom.iso_of_components ⦃𝒱 = 𝒞⦄
-              {C₁ = (ComplexShape.Embedding.restriction_functor
-                    ComplexShape.embedding_down_int_up_int 𝒞
-                  ⋙ ComplexShape.Embedding.restriction_functor
-                      ComplexShape.embedding_up_int_down_int 𝒞).obj
-                X}
-              {C₂ = (𝟭 (CochainComplexᶜ 𝒞 ℤ)).obj X}
-              (λ n.
-                HomologicalComplex.x_iso_of_eq X
-                  unfold ComplexShape.embedding_down_int_up_int in in_eq (simp (neg-neg _)))
-              (cochain_complex_equivalence-counit_iso_comm X)).hom
-            ≫ 𝟭 (CochainComplexᶜ 𝒞 ℤ) $₁ f
-    unfolding CategoryStruct-comp ComplexShape.embedding_down_int_up_int
-        HomologicalComplex.x_iso_of_eq HomologicalComplex.comp HomologicalComplex.restriction_map
-        eq_to_iso
-    cochain_complex_equivalence-counit_naturality X Y f =
-        in_eq (HomologicalComplex.hom_ext _ _ λ i. eq_to_hom_naturality (⇓ f).f (neg-neg i))
-
-    pub cochain_complex_equivalence-functor-unit_iso-comp : (X : ChainComplex 𝒞 ℤ)
-        → ComplexShape.Embedding.restriction_functor ComplexShape.embedding_up_int_down_int 𝒞
-              $₁ (⇓
-                    (NatIso.of_components {F = 𝟭 (ChainComplexᶜ 𝒞 ℤ)}
-                      {G = ComplexShape.Embedding.restriction_functor
-                          ComplexShape.embedding_up_int_down_int 𝒞
-                        ⋙ ComplexShape.Embedding.restriction_functor
-                            ComplexShape.embedding_down_int_up_int 𝒞}
-                      (λ K.
-                        HomologicalComplex.Hom.iso_of_components
-                          (λ n.
-                            HomologicalComplex.x_iso_of_eq K
-                              unfold ComplexShape.embedding_down_int_up_int in
-                                in_eq (simp (neg-neg _)))
-                          (cochain_complex_equivalence-unit-iso_comm K))
-                      cochain_complex_equivalence-naturality).hom).app
-                  X
-            ≫ (⇓
-                  (NatIso.of_components
-                    {F = ComplexShape.Embedding.restriction_functor
-                        ComplexShape.embedding_down_int_up_int 𝒞
-                      ⋙ ComplexShape.Embedding.restriction_functor
-                          ComplexShape.embedding_up_int_down_int 𝒞}
-                    {G = 𝟭 (CochainComplexᶜ 𝒞 ℤ)}
-                    (λ K.
-                      HomologicalComplex.Hom.iso_of_components
-                        (λ n.
-                          HomologicalComplex.x_iso_of_eq K
-                            unfold ComplexShape.embedding_down_int_up_int in
-                              in_eq (simp (neg-neg _)))
-                        (cochain_complex_equivalence-counit_iso_comm K))
-                    cochain_complex_equivalence-counit_naturality).hom).app
-                ((ComplexShape.Embedding.restriction_functor ComplexShape.embedding_up_int_down_int
-                    𝒞).obj
-                  X)
-          ≐ 𝟙⟨ CochainComplexᶜ 𝒞 ℤ ⟩ (
-              (ComplexShape.Embedding.restriction_functor ComplexShape.embedding_up_int_down_int
-                  𝒞).obj
-                X)
-    unfolding CategoryStruct-comp CategoryStruct-id HomologicalComplex.x_iso_of_eq
-        HomologicalComplex.comp HomologicalComplex.id HomologicalComplex.restriction_map eq_to_iso
-    cochain_complex_equivalence-functor-unit_iso-comp X =
-        in_eq (HomologicalComplex.hom_ext _ _ λ n. e _ _)
-      where
-        e : {A B : C} (p : A ≐ B) (q : B ≐ A) → eq_to_hom (𝒞 ˢᵗ) p ≫ eq_to_hom (𝒞 ˢᵗ) q ≡ 𝟙⟨ 𝒞 ⟩ A
-        e p q = eq_to_hom_trans p q ∙ eq_to_hom_refl _ (in_eq (out_eq p ∙ out_eq q))
-
-  -- The equivalence of categories `ChainComplex C ℤ ≌ CochainComplex C ℤ`.
-  abbrev pub cochain_complex_equivalence {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → ChainComplexᶜ 𝒞 ℤ ≌ CochainComplexᶜ 𝒞 ℤ
-  cochain_complex_equivalence {C} 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      record {
-        functor =
-            ComplexShape.Embedding.restriction_functor ComplexShape.embedding_up_int_down_int 𝒞;
-        inverse =
-            ComplexShape.Embedding.restriction_functor ComplexShape.embedding_down_int_up_int 𝒞;
-        unit_iso =
-            NatIso.of_components
-              (λ K.
-                HomologicalComplex.Hom.iso_of_components
-                  (λ n. HomologicalComplex.x_iso_of_eq K (
-                    in_eq (sym (
-                      ap (λ m. ComplexShape.embedding_up_int_down_int.f m)
-                        (ComplexShape.embedding_down_int_up_int-f n)
-                      ∙ ComplexShape.embedding_up_int_down_int-f (- n)
-                      ∙ neg-neg n))))
-                  (cochain_complex_equivalence-unit-iso_comm C K))
-              (cochain_complex_equivalence-naturality C);
-        counit_iso =
-            NatIso.of_components
-              (λ K.
-                HomologicalComplex.Hom.iso_of_components
-                  (λ n. HomologicalComplex.x_iso_of_eq K (
-                    in_eq (
-                      ap (λ m. ComplexShape.embedding_down_int_up_int.f m)
-                        (ComplexShape.embedding_up_int_down_int-f n)
-                      ∙ ComplexShape.embedding_down_int_up_int-f (- n)
-                      ∙ neg-neg n)))
-                  (cochain_complex_equivalence-counit_iso_comm C K))
-              (cochain_complex_equivalence-counit_naturality C);
-        functor_unit_iso_comp' = cochain_complex_equivalence-functor-unit_iso-comp C;
-      }
+  pub mod IsStableUnderShiftBy where
+    pub from mathlib.CategoryTheory.ObjectProperty.Shift.ObjectProperty.IsStableUnderShiftBy use mk
 
 pub mod CochainComplex where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- The equivalence of categories `(CochainComplex C ℤ) ᵒᵖ ≌ CochainComplex (C ᵒᵖ) ℤ`.
-    abbrev pub op_equivalence {κ} : (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
-        → let instance i𝒞 = 𝒞 in (CochainComplexᶜ 𝒞 ℤ) ᵒᵖᶜ ≌ CochainComplexᶜ (𝒞 ᵒᵖᶜ) ℤ
-    op_equivalence 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        Equivalence.trans (HomologicalComplex.op_equivalence 𝒞 (ComplexShape.up ℤ))
-          (ChainComplex.cochain_complex_equivalence (𝒞 ᵒᵖᶜ))
+  -- The property of cochain complexes that are bounded below.
+  unfoldable pub plus {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
+      → ObjectProperty ((CochainComplexᶜ 𝒞 ℤ) ˢᵗ)
+  plus 𝒞 K = ∃ᵖ λ (n : ℤ). IsStrictlyGeᵖ ⦃𝒞 = 𝒞⦄ K n
 
-    -- Given an homotopy between morphisms of cochain complexes indexed by `ℤ`,
-    -- this is the corresponding homotopy between morphisms of cochain complexes
-    -- in the opposite category.
-    unfoldable pub homotopy_op {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ}
-        {f g : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L} (h : Homotopy f g)
-        → Homotopy ((op_equivalence 𝒞).functor $₁ f ᵒᵖ₁) ((op_equivalence 𝒞).functor $₁ g ᵒᵖ₁)
-    homotopy_op ⦃𝒞⦄ {K} {L} {f} {g} h = record {
-      hom = λ p q. h.hom (- q) (- p) ᵒᵖ₁;
-      zero' = λ p q hpq. in_eq (
-          ap (λ x. x ᵒᵖ₁)
-            (Homotopy.zero h (- q) (- p)
-              λ e. hpq (in_eq let e' = out_eq e in omega (nat_arith, int_arith)))
-          ∙ op-zero _ _);
-      comm' =
-          unfold CategoryStruct-comp op_equiv HomologicalComplex.restriction_map in
-          λ n.
-            let e : (⇓ ((op_equivalence 𝒞).functor $₁ f ᵒᵖ₁)).f n ≡ ((⇓ f).f (- n)) ᵒᵖ₁ = refl in
-            let w1 : - (n + 𝟙) + 𝟙 ≡ - n = omega (nat_arith, int_arith) in
-            let w2 : - n + 𝟙 ≡ - (n - 𝟙) = omega (nat_arith, int_arith) in
-            let a = K.d (- n) (- (n - 𝟙)) ≫ h.hom (- (n - 𝟙)) (- n) in
-            let b = h.hom (- n) (- (n + 𝟙)) ≫ L.d (- (n + 𝟙)) (- n) in
-            let c = (⇓ g).f (- n) in
-            in_eq (
-              e
-              ∙ ap (λ x. x ᵒᵖ₁)
-                  (Homotopy.comm h (- n)
-                    ∙ ap₂ (λ x y. x + y + c) (d_next-eq h.hom (in_eq w2))
-                        (prev_d-eq h.hom (in_eq w1)))
-              ∙ op-add C (a + b) c
-              ∙ ap (λ x. x + c ᵒᵖ₁) (op-add C a b ∙ add_comm (a ᵒᵖ₁) (b ᵒᵖ₁))
-              ∙ sym (
-                  ap₂ (λ x y. x + y + (⇓ ((op_equivalence 𝒞).functor $₁ g ᵒᵖ₁)).f n)
-                    (d_next-eq (λ p q. h.hom (- q) (- p) ᵒᵖ₁) in_refl)
-                    (prev_d-eq (λ p q. h.hom (- q) (- p) ᵒᵖ₁) (in_eq (sub-add_cancel n 𝟙)))));
-    }
+  pub plus_iff {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      (K : CochainComplex 𝒞 ℤ)
+      → El (plus 𝒞 K) ↔ ∃ λ (n : ℤ). IsStrictlyGe K n
+  unfolding plus
+  plus_iff C K = (dec, enc)
 
-  pub homotopy_op-hom-eq-eq-embedding-f :
-      (p p' : ℤ) (hp : p + p' ≐ # 0) → p' ≐ ComplexShape.embedding_up_int_down_int.f p
-  homotopy_op-hom-eq-eq-embedding-f p p' hp = in_eq (omega only (int_arith, out_eq hp))
+  instance pub is_closed_under_isomorphisms_int_plus {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      → ObjectProperty.IsClosedUnderIsomorphisms (CochainComplexᶜ 𝒞 ℤ) (plus 𝒞)
+  unfolding plus
+  is_closed_under_isomorphisms_int_plus C =
+      ObjectProperty.IsClosedUnderIsomorphisms.mk
+        λ X Y e h. obtain (dec h) λ n hn. in_ex n (enc (IsStrictlyGe.of_iso e n ⦃sgKn = dec hn⦄))
 
-  pub homotopy_op-hom-eq-embedding-f-eq :
-      (q q' : ℤ) (hq : q + q' ≐ # 0) → ComplexShape.embedding_up_int_down_int.f q ≐ q'
-  homotopy_op-hom-eq-embedding-f-eq q q' hq = in_eq (omega only (int_arith, out_eq hq))
+  -- The full subcategory of `CochainComplex C ℤ` consisting of bounded below complexes.
+  abbrev pub Plus {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ → Type (ℓ ⊔ κ)
+  Plus 𝒞 = ObjectProperty.FullSubcategory (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞)
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      {K L : CochainComplex 𝒞 ℤ} {f g : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L} where
-    pub homotopy_op-hom-eq :
-        (h : Homotopy f g) (p q p' q' : ℤ) (hp : p + p' ≡ # 0) (hq : q + q' ≡ # 0)
-        → (homotopy_op h).hom p q
-          ≡ (HomologicalComplex.x_iso_of_eq L
-              (homotopy_op-hom-eq-eq-embedding-f p p' (in_eq hp))).hom ᵒᵖ₁
-            ≫ (h.hom q' p') ᵒᵖ₁
-            ≫ (HomologicalComplex.x_iso_of_eq K
-                (homotopy_op-hom-eq-embedding-f-eq q q' (in_eq hq))).hom ᵒᵖ₁
-    unfolding CategoryStruct-comp CategoryStruct-id homotopy_op Eq.mpr
-        HomologicalComplex.x_iso_of_eq eq_to_hom eq_to_iso
-    homotopy_op-hom-eq h p q p' q' hp hq =
-        let r = out_eq (homotopy_op-hom-eq-eq-embedding-f p p' (in_eq hp)) in
-        let s = out_eq (homotopy_op-hom-eq-embedding-f-eq q q' (in_eq hq)) in
-        w _ _ _ _ (sym r) s (in_eq (ap L.X r)) (in_eq (ap K.X s))
-      where
-        w : (a a' b b' : ℤ)
-            → a ≡ a'
-            → b ≡ b'
-            → (x : L.X a' ≐ L.X a) (y : K.X b ≐ K.X b')
-            → h.hom b a ᵒᵖ₁ ≡ (eq_to_hom (𝒞 ˢᵗ) x) ᵒᵖ₁ ≫ h.hom b' a' ᵒᵖ₁ ≫ (eq_to_hom (𝒞 ˢᵗ) y) ᵒᵖ₁
-        w a a' b b' r s =
-            subst
-              (λ t.
-                (x : L.X t ≐ L.X a) (y : K.X b ≐ K.X b')
-                → h.hom b a ᵒᵖ₁
-                  ≡ (eq_to_hom (𝒞 ˢᵗ) x) ᵒᵖ₁ ≫ h.hom b' t ᵒᵖ₁ ≫ (eq_to_hom (𝒞 ˢᵗ) y) ᵒᵖ₁)
-              r
-              (subst
-                (λ t.
-                  (x : L.X a ≐ L.X a) (y : K.X b ≐ K.X t)
-                  → h.hom b a ᵒᵖ₁
-                    ≡ (eq_to_hom (𝒞 ˢᵗ) x) ᵒᵖ₁ ≫ h.hom t a ᵒᵖ₁ ≫ (eq_to_hom (𝒞 ˢᵗ) y) ᵒᵖ₁)
-                s
-                λ x y. sym (
-                  ap₂ (λ u v. u ᵒᵖ₁ ≫ h.hom b a ᵒᵖ₁ ≫ v ᵒᵖ₁) (eq_to_hom_refl _ x)
-                    (eq_to_hom_refl _ y)
-                  ∙ Category.id-comp _
-                  ∙ Category.comp-id _))
+  abbrev pub Plusᶜ {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄
+      → Category {ℓ ⊔ κ, κ} (Plus 𝒞)
+  Plusᶜ 𝒞 = FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞)
 
-    pub homotopy_unop-op-comm :
-        (h : Homotopy ((op_equivalence 𝒞).functor $₁ f ᵒᵖ₁) ((op_equivalence 𝒞).functor $₁ g ᵒᵖ₁))
-        (n : ℤ)
-        → ((⇓ f).f n) ᵒᵖ₁
-          ≐ (⟦ d_next 𝒞 {C = K} {D = L} n ⟧ (λ p q.
-                (HomologicalComplex.x_iso_of_eq K unfold law in in_eq (simp (neg-neg _))).hom
-                ≫ (h.hom (- q) (- p)) ᵘⁿᵒᵖ₁
-                ≫ (HomologicalComplex.x_iso_of_eq L unfold law in in_eq (simp (neg-neg _))).hom)
-              + ⟦ prev_d 𝒞 {C = K} {D = L} n ⟧ (λ p q.
-                (HomologicalComplex.x_iso_of_eq K unfold law in in_eq (simp (neg-neg _))).hom
-                ≫ (h.hom (- q) (- p)) ᵘⁿᵒᵖ₁
-                ≫ (HomologicalComplex.x_iso_of_eq L unfold law in in_eq (simp (neg-neg _))).hom)
-              + (⇓ g).f n) ᵒᵖ₁
-    unfolding CategoryStruct-comp HomologicalComplex.restriction_map
-    homotopy_unop-op-comm h n =
-        let φ : (p q : ℤ) → K.X p ⟶⟨ 𝒞 ⟩ L.X q = λ p q.
-          (HomologicalComplex.x_iso_of_eq K (in_eq (sym (neg-neg p)))).hom
-          ≫ h.hom (- q) (- p) ᵘⁿᵒᵖ₁
-          ≫ (HomologicalComplex.x_iso_of_eq L (in_eq (neg-neg q))).hom in
-        let FL = (op_equivalence 𝒞).functor.obj (L ᵒᵖ₀) in
-        let FK = (op_equivalence 𝒞).functor.obj (K ᵒᵖ₀) in
-        let H : (p q p' q' : ℤ) (hp : p ≡ p') (hq : q ≡ q')
-            → h.hom p q
-              ≡ (HomologicalComplex.x_iso_of_eq L (in_eq (ap -◌ (sym hp)))).hom ᵒᵖ₁
-                ≫ h.hom p' q'
-                ≫ (HomologicalComplex.x_iso_of_eq K (in_eq (ap -◌ hq))).hom ᵒᵖ₁ =
-          λ p q p' q' hp hq.
-            path_j
-              (λ p' hp.
-                h.hom p q
-                ≡ (HomologicalComplex.x_iso_of_eq L (in_eq (ap -◌ (sym hp)))).hom ᵒᵖ₁
-                  ≫ h.hom p' q'
-                  ≫ (HomologicalComplex.x_iso_of_eq K (in_eq (ap -◌ hq))).hom ᵒᵖ₁)
-              (path_j
-                (λ q' hq.
-                  h.hom p q
-                  ≡ (HomologicalComplex.x_iso_of_eq L (in_eq (ap -◌ refl))).hom ᵒᵖ₁
-                    ≫ h.hom p q'
-                    ≫ (HomologicalComplex.x_iso_of_eq K (in_eq (ap -◌ hq))).hom ᵒᵖ₁)
-                (let rL : HomologicalComplex.x_iso_of_eq L (in_eq (ap -◌ refl)) ≡ _ =
-                    HomologicalComplex.x_iso_of_eq_rfl L (- p) in
-                  let rK : HomologicalComplex.x_iso_of_eq K (in_eq (ap -◌ refl)) ≡ _ =
-                    HomologicalComplex.x_iso_of_eq_rfl K (- q) in
-                  let a : (HomologicalComplex.x_iso_of_eq L (in_eq (ap -◌ refl))).hom ᵒᵖ₁
-                      ≡ 𝟙ᶜ (L.X (- p) ᵒᵖ₀) =
-                    ap (λ i. i.hom ᵒᵖ₁) rL
-                    ∙ ap ◌ᵒᵖ₁ (Iso.refl_hom (L.X (- p)))
-                    ∙ op-id {X = L.X (- p)} in
-                  let b : (HomologicalComplex.x_iso_of_eq K (in_eq (ap -◌ refl))).hom ᵒᵖ₁
-                      ≡ 𝟙ᶜ (K.X (- q) ᵒᵖ₀) =
-                    ap (λ i. i.hom ᵒᵖ₁) rK
-                    ∙ ap ◌ᵒᵖ₁ (Iso.refl_hom (K.X (- q)))
-                    ∙ op-id {X = K.X (- q)} in
-                  sym (
-                    ap₂ (λ x y. x ≫ h.hom p q ≫ y) a b
-                    ∙ Category.id-comp (h.hom p q ≫ 𝟙ᶜ (K.X (- q) ᵒᵖ₀))
-                    ∙ Category.comp-id (h.hom p q)))
-                hq)
-              hp in
-        let E1 : (m : ℤ)
-            → (⟦ prev_d (𝒞 ᵒᵖᶜ) {C = FL} {D = FK} m ⟧ h.hom) ᵘⁿᵒᵖ₁
-              ≡ ⟦ d_next 𝒞 {C = K} {D = L} (- m) ⟧ φ =
-          λ m.
-            let X : (h.hom m (m - 𝟙) ≫ FK.d (m - 𝟙) m) ᵘⁿᵒᵖ₁
-                ≡ K.d (- m) (- (m - 𝟙)) ≫ φ (- (m - 𝟙)) (- m) =
-              ap (λ t. (t ≫ FK.d (m - 𝟙) m) ᵘⁿᵒᵖ₁)
-                (H m (m - 𝟙) (- - m) (- - (m - 𝟙)) (sym (neg-neg m)) (sym (neg-neg (m - 𝟙))))
-              ∙ ap (λ z. K.d (- m) (- (m - 𝟙)) ≫ z) (Category.assoc _ _ _) in
-            ap ◌ᵘⁿᵒᵖ₁ (prev_d-eq h.hom (in_eq (omega int_arith)))
-            ∙ X
-            ∙ sym (d_next-eq φ (in_eq (omega int_arith))) in
-        let E2 : (m : ℤ)
-            → (⟦ d_next (𝒞 ᵒᵖᶜ) {C = FL} {D = FK} m ⟧ h.hom) ᵘⁿᵒᵖ₁
-              ≡ ⟦ prev_d 𝒞 {C = K} {D = L} (- m) ⟧ φ =
-          λ m.
-            let Y : (FL.d m (m + 𝟙) ≫ h.hom (m + 𝟙) m) ᵘⁿᵒᵖ₁
-                ≡ φ (- m) (- (m + 𝟙)) ≫ L.d (- (m + 𝟙)) (- m) =
-              ap (λ t. (FL.d m (m + 𝟙) ≫ t) ᵘⁿᵒᵖ₁)
-                (H (m + 𝟙) m (- - (m + 𝟙)) (- - m) (sym (neg-neg (m + 𝟙))) (sym (neg-neg m)))
-              ∙ ap (λ z. z ≫ L.d (- (m + 𝟙)) (- m)) (Category.assoc _ _ _) in
-            ap ◌ᵘⁿᵒᵖ₁ (d_next-eq h.hom in_refl) ∙ Y ∙ sym (prev_d-eq φ (in_eq (omega int_arith))) in
-        let Q : (m : ℤ)
-            → (⇓ f).f (- m) ᵒᵖ₁
-              ≡ (⟦ d_next 𝒞 {C = K} {D = L} (- m) ⟧ φ
-                  + ⟦ prev_d 𝒞 {C = K} {D = L} (- m) ⟧ φ
-                  + (⇓ g).f (- m)) ᵒᵖ₁ =
-          λ m.
-            Homotopy.comm h m
-            ∙ ap (◌+ ((⇓ g).f (- m) ᵒᵖ₁)) (
-                add_comm _ _
-                ∙ ap₂ ◌+◌ (sym (Quiver.Hom-op-unop _) ∙ ap ◌ᵒᵖ₁ (E1 m))
-                    (sym (Quiver.Hom-op-unop _) ∙ ap ◌ᵒᵖ₁ (E2 m)))
-            ∙ sym (ap (◌+ ((⇓ g).f (- m) ᵒᵖ₁)) (op-add C _ _))
-            ∙ sym (op-add C _ _) in
+  pub mod Plus where
+    abbrev pub coded {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
+        → Coded (Plus 𝒞)
+    coded = ObjectProperty.FullSubcategory.coded
+
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ where
+      -- The inclusion of the full subcategory of bounded below cochain complexes.
+      abbrev pub ι : CochainComplex.Plusᶜ 𝒞 ⥤ CochainComplexᶜ 𝒞 ℤ
+      ι = ObjectProperty.ι (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞)
+
+      -- The inclusion of the full subcategory of bounded below cochain complexes
+      -- is fully faithful.
+      unfoldable pub fully_faithful_ι : Functor.FullyFaithful ι
+      fully_faithful_ι =
+          ObjectProperty.fully_faithful_ι (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞)
+
+    instance pub is_closed_under_limits_of_shape_int_plus {ℓ κ μ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (J : Type μ)
+        ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃finJ : FinCategory J⦄ ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄
+        → ObjectProperty.IsClosedUnderLimitsOfShape (CochainComplexᶜ 𝒞 ℤ) (plus 𝒞) 𝒥
+    unfolding plus Finset.Nonemptyᵖ ObjectProperty.limits_of_shape ◌≤ᵖ◌
+    is_closed_under_limits_of_shape_int_plus C ⦃𝒞⦄ J =
+        ObjectProperty.IsClosedUnderLimitsOfShape.mk (
+          in_all₂ λ K a. nonempty_elim a λ p.
+            obtain {P = λ n. (j : J) → IsStrictlyGe (p.diag.obj j) n}
+              (let m : J → ℤ = λ j. Classical.choose (p.prop_diag_obj' j) in
+                let s : Finset ℤ = Finset.image m ⊤ ∪ ｛ # 0 ｝ᶠ in
+                let h : ∃ λ (x : ℤ). x ∈ s = ∣ (# 0,
+                  (Finset.mem-union {s = Finset.image m ⊤}).1
+                    (or_inr (Finset.mem-singleton.1 refl))) ∣₁ in
+                ∣ (Finset.min' s (in_exists h),
+                  λ j.
+                    IsStrictlyGe.of_ge (p.diag.obj j) _ (m j)
+                      (Finset.min'-le s (m j) (
+                        Finset.mem-union.1 (or_inl (Finset.mem-image.1
+                          (∣ (j, (Finset.mem-univ j, refl)) ∣₁)))))
+                      ⦃sgKq = dec (Classical.choose_spec (p.prop_diag_obj' j))⦄) ∣₁)
+              λ n hn. in_ex n (
+                enc (
+                  (IsStrictlyGe.iff K n).1 λ i hi. (IsZero.iff_id-eq-zero _).1 (
+                    IsLimit.hom_ext
+                      (is_limit_of_preserves (HomologicalComplex.eval 𝒞 (ComplexShape.up ℤ) i)
+                        p.is_limit
+                        ⦃plKF = HomologicalComplex.preserves_limit_eval p.diag
+                          ⦃limitFC = λ n.
+                            has_limit_comp_of_preserves_limit {K = p.diag}
+                              ⦃plKF = PreservesLimitsOfShape-preserves_limit
+                                ⦃i = HomologicalComplex.preserves_limits_of_shape_eval n⦄⦄⦄
+                          i⦄)
+                      λ j.
+                        IsZero.eq_of_tgt
+                          (IsZero-of_IsStrictlyGe (p.diag.obj j) n i hi ⦃sgKn = hn j⦄) _ _))))
+
+    instance pub is_closed_under_colimits_of_shape_int_plus {ℓ κ μ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ (J : Type μ)
+        ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃finJ : FinCategory J⦄ ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄
+        → ObjectProperty.IsClosedUnderColimitsOfShape (CochainComplexᶜ 𝒞 ℤ) (plus 𝒞) 𝒥
+    unfolding plus Finset.Nonemptyᵖ ObjectProperty.colimits_of_shape ◌≤ᵖ◌
+    is_closed_under_colimits_of_shape_int_plus C ⦃𝒞⦄ J =
+        ObjectProperty.IsClosedUnderColimitsOfShape.mk (
+          in_all₂ λ K a. nonempty_elim a λ p.
+            obtain {P = λ n. (j : J) → IsStrictlyGe (p.diag.obj j) n}
+              (let m : J → ℤ = λ j. Classical.choose (p.prop_diag_obj' j) in
+                let s : Finset ℤ = Finset.image m ⊤ ∪ ｛ # 0 ｝ᶠ in
+                let h : ∃ λ (x : ℤ). x ∈ s = ∣ (# 0,
+                  (Finset.mem-union {s = Finset.image m ⊤}).1
+                    (or_inr (Finset.mem-singleton.1 refl))) ∣₁ in
+                ∣ (Finset.min' s (in_exists h),
+                  λ j.
+                    IsStrictlyGe.of_ge (p.diag.obj j) _ (m j)
+                      (Finset.min'-le s (m j) (
+                        Finset.mem-union.1 (or_inl (Finset.mem-image.1
+                          (∣ (j, (Finset.mem-univ j, refl)) ∣₁)))))
+                      ⦃sgKq = dec (Classical.choose_spec (p.prop_diag_obj' j))⦄) ∣₁)
+              λ n hn. in_ex n (
+                enc (
+                  (IsStrictlyGe.iff K n).1 λ i hi. (IsZero.iff_id-eq-zero _).1 (
+                    IsColimit.hom_ext
+                      (is_colimit_of_preserves (HomologicalComplex.eval 𝒞 (ComplexShape.up ℤ) i)
+                        p.is_colimit)
+                      λ j.
+                        IsZero.eq_of_src
+                          (IsZero-of_IsStrictlyGe (p.diag.obj j) n i hi ⦃sgKn = hn j⦄) _ _))))
+
+    instance pub has_finite_limits {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃flC : HasFiniteLimits 𝒞⦄
+        → HasFiniteLimits (CochainComplex.Plusᶜ 𝒞)
+    has_finite_limits C ⦃𝒞⦄ = HasFiniteLimits.mk λ J 𝒥 f.
+        let instance cJ = J.coded in
+        let instance i = 𝒥 in
+        let instance g = f in has_limits_of_shape_of_closed_under_limits J.carrier (plus 𝒞)
+
+    instance pub has_finite_colimits {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃fcC : HasFiniteColimits 𝒞⦄
+        → HasFiniteColimits (CochainComplex.Plusᶜ 𝒞)
+    has_finite_colimits C ⦃𝒞⦄ = HasFiniteColimits.mk λ J.
+        let instance cJ = J.coded in
+        λ x y.
+          let instance a = x in
+          let instance b = y in has_colimits_of_shape_of_closed_under_colimits J.carrier (plus 𝒞)
+
+    pub Mono-iff {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃losC : HasLimitsOfShape ⌜ WalkingCospan ⌝ₛ 𝒞⦄ {X Y : Plus 𝒞}
+        (f : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y)
+        → Mono f ↔ Mono (⇓ f).hom
+    Mono-iff ⦃𝒞⦄ f = (λ x. Functor.map_mono (ι 𝒞) f ⦃monof = x⦄, Functor.Mono-of_Mono-map (ι 𝒞))
+
+    pub mono_int_hom_full_subcategory_plus {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃losC : HasLimitsOfShape ⌜ WalkingCospan ⌝ₛ 𝒞⦄ {X Y : Plus 𝒞}
+        (f : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+        → Mono (⇓ f).hom
+    mono_int_hom_full_subcategory_plus C f ⦃monof⦄ = (Mono-iff f).0 monof
+
+    mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+      -- The class of quasi-isomorphisms in the category of bounded
+      -- below cochain complexes.
+      unfoldable pub quasi_iso {κ} :
+          (𝒞 : Category {ℓ, κ} C) ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+          → MorphismProperty ((CochainComplex.Plusᶜ 𝒞) ˢᵗ)
+      quasi_iso 𝒞 =
+          MorphismProperty.inverse_image (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ)) (ι 𝒞)
+
+      pub quasi_iso_iff-has_homology {κ} :
+          ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃catC : CategoryWithHomology 𝒞⦄
+          (Y : Plus 𝒞) (i : ℤ)
+          → HomologicalComplex.HasHomology Y.obj i
+      quasi_iso_iff-has_homology ⦃catC⦄ Y i =
+          recode (catC.has_homology (HomologicalComplex.sc Y.obj i))
+
+    pub quasi_iso_iff {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃catC : CategoryWithHomology 𝒞⦄ {X Y : Plus 𝒞} (f : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y)
+        → El (quasi_iso 𝒞 X Y f)
+          ↔ QuasiIso
+              (⇓ f).hom
+              ⦃homK = quasi_iso_iff-has_homology X⦄
+              ⦃homL = quasi_iso_iff-has_homology Y⦄
+    unfolding quasi_iso HomologicalComplex.quasi_iso MorphismProperty.inverse_image
+    quasi_iso_iff C f = iff_by refl
+
+    instance pub has_two_out_of_three_property_quasi_iso {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃catC : CategoryWithHomology 𝒞⦄
+        → MorphismProperty.HasTwoOutOfThreeProperty (quasi_iso 𝒞)
+    unfolding quasi_iso
+    has_two_out_of_three_property_quasi_iso C =
+        MorphismProperty.has_two_out_of_three_property_inverse_image _ _
+
+    instance pub is_stable_under_retracts_quasi_iso {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃catC : CategoryWithHomology 𝒞⦄
+        → MorphismProperty.IsStableUnderRetracts (quasi_iso 𝒞)
+    unfolding quasi_iso
+    is_stable_under_retracts_quasi_iso C =
+        MorphismProperty.is_stable_under_retracts_inverse_image _ _
+
+    instance pub is_stable_under_shift_int_plus {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+        → ObjectProperty.IsStableUnderShift (CochainComplexᶜ 𝒞 ℤ) (plus 𝒞) ℤ
+    unfolding plus ObjectProperty.shift ◌≤ᵖ◌
+    is_stable_under_shift_int_plus C = ObjectProperty.IsStableUnderShift.mk λ n.
+        ObjectProperty.IsStableUnderShiftBy.mk (
+          in_all₂ λ K hk. obtain (out_ex hk) λ k h.
+            in_ex (k - n) (enc (IsStrictlyGe.shift K k ⦃sgKn = dec h⦄ n _ (add-sub_cancel n k))))
+
+    quasi_iso_iffᵖ {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃catC : CategoryWithHomology 𝒞⦄ {X Y : Plus 𝒞}
+        (f : X ⟶⟨ FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞) ⟩ Y)
+        → quasi_iso 𝒞 X Y f
+          ≡ QuasiIsoᵖ
+              (⇓ f).hom
+              ⦃homK = quasi_iso_iff-has_homology X⦄
+              ⦃homL = quasi_iso_iff-has_homology Y⦄
+    quasi_iso_iffᵖ C f = eqv (quasi_iso_iff C f)
+
+    instance pub is_compatible_with_shift_quasi_iso_int {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+        ⦃catC : CategoryWithHomology 𝒞⦄
+        → MorphismProperty.IsCompatibleWithShift (quasi_iso 𝒞) ℤ
+    is_compatible_with_shift_quasi_iso_int C ⦃𝒞⦄ = MorphismProperty.IsCompatibleWithShift.mk λ a.
         in_eq (
-          subst
-            (λ k.
-              (⇓ f).f k ᵒᵖ₁
-              ≡ (⟦ d_next 𝒞 {C = K} {D = L} k ⟧ φ
-                  + ⟦ prev_d 𝒞 {C = K} {D = L} k ⟧ φ
-                  + (⇓ g).f k) ᵒᵖ₁)
-            (neg-neg n) (Q (- n)))
+          MorphismProperty.ext _ _ λ _ _ f.
+            let this =
+              MorphismProperty.IsCompatibleWithShift.iff
+                (HomologicalComplex.quasi_iso 𝒞 (ComplexShape.up ℤ)) (⇓ f).hom a in
+            coe 1 0
+              (i.
+                El (
+                  (MorphismProperty.inverse_image_iffᵖ (quasi_iso 𝒞)
+                        (shift_functor
+                          (FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞)) a)
+                        f
+                      ∙ quasi_iso_iffᵖ C (
+                          shift_functor
+                            (FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞))
+                            a
+                          $₁ f))
+                    i)
+                ↔ El (quasi_iso_iffᵖ C f i))
+              (coe 0 1
+                (i.
+                  El (
+                    HomologicalComplex.mem-quasi_iso_iffᵖ
+                      (shift_functor (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) a $₁ (⇓ f).hom) i)
+                  ↔ El (HomologicalComplex.mem-quasi_iso_iffᵖ (⇓ f).hom i))
+                this))
 
-    -- The homotopy between two morphisms of cochain complexes indexed by `ℤ`
-    -- which correspond to an homotopy between morphisms of cochain complexes
-    -- in the opposite category.
-    unfoldable pub homotopy_unop :
-        (h : Homotopy ((op_equivalence 𝒞).functor $₁ f ᵒᵖ₁) ((op_equivalence 𝒞).functor $₁ g ᵒᵖ₁))
-        → Homotopy f g
-    homotopy_unop h = record {
-      hom = λ p q.
-          (HomologicalComplex.x_iso_of_eq K (in_eq (simp (neg-neg {G = ℤ} _)))).hom
-          ≫ h.hom (- q) (- p) ᵘⁿᵒᵖ₁
-          ≫ (HomologicalComplex.x_iso_of_eq L (in_eq (simp (neg-neg {G = ℤ} _)))).hom;
-      zero' = λ p q hpq. in_eq (
-          (HomologicalComplex.x_iso_of_eq K (in_eq (sym (neg-neg p)))).hom
-            ≫ (h.hom (- q) (- p)) ᵘⁿᵒᵖ₁
-            ≫ (HomologicalComplex.x_iso_of_eq L (in_eq (neg-neg q))).hom
-          ≡⟨ (λ i.
-              (HomologicalComplex.x_iso_of_eq K (in_eq (sym (neg-neg p)))).hom
-              ≫ (Homotopy.zero h (- q) (- p)
-                  (out_not (by_cases_on (in_not hpq) (reify atomₛ) (omega only int_arith))) i) ᵘⁿᵒᵖ₁
-              ≫ (HomologicalComplex.x_iso_of_eq L (in_eq (neg-neg q))).hom) ⟩
-            (HomologicalComplex.x_iso_of_eq K (in_eq (sym (neg-neg p)))).hom
-            ≫ (𝟘
-                {α = ((op_equivalence 𝒞).functor.obj (L ᵒᵖ₀)).X (- q)
-                  ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ ((op_equivalence 𝒞).functor.obj (K ᵒᵖ₀)).X (- p)}) ᵘⁿᵒᵖ₁
-            ≫ (HomologicalComplex.x_iso_of_eq L (in_eq (neg-neg q))).hom
-          ≡⟨ (λ i.
-              (HomologicalComplex.x_iso_of_eq K (in_eq (sym (neg-neg p)))).hom
-              ≫ zero-comp {f = (HomologicalComplex.x_iso_of_eq L (in_eq (neg-neg q))).hom}
-                  {Z = K.X (ComplexShape.embedding_up_int_down_int.f (- p))} i)
-            ∙ comp-zero ⟩
-            𝟘 {α = K.X p ⟶⟨ 𝒞 ⟩ L.X q} ∎);
-      comm' = λ n. in_eq (Injective.unfold Quiver.Hom-op_inj _ _ (dec (homotopy_unop-op-comm h n)));
-    }
+  from Plus use
+      is_closed_under_limits_of_shape_int_plus as Plus-is_closed_under_limits_of_shape_int_plus,
+      is_closed_under_colimits_of_shape_int_plus as Plus-is_closed_under_colimits_of_shape_int_plus,
+      has_finite_limits as Plus-has_finite_limits, has_finite_colimits as Plus-has_finite_colimits,
+      has_two_out_of_three_property_quasi_iso as Plus-has_two_out_of_three_property_quasi_iso,
+      is_stable_under_retracts_quasi_iso as Plus-is_stable_under_retracts_quasi_iso,
+      is_stable_under_shift_int_plus as Plus-is_stable_under_shift_int_plus,
+      is_compatible_with_shift_quasi_iso_int as Plus-is_compatible_with_shift_quasi_iso_int
 
-  pub homotopy_unop-hom-eq-eq-embedding-f :
-      (p p' : ℤ) (hp : p + p' ≐ # 0) → p ≐ ComplexShape.embedding_up_int_down_int.f p'
-  homotopy_unop-hom-eq-eq-embedding-f p p' hp = in_eq (omega only (int_arith, out_eq hp))
+pub from CochainComplex use
+    is_closed_under_isomorphisms_int_plus as CochainComplex-is_closed_under_isomorphisms_int_plus
+pub from CochainComplex.Plus use
+    is_closed_under_limits_of_shape_int_plus as CochainComplex-Plus-is_closed_under_limits_of_shape_int_plus,
+    is_closed_under_colimits_of_shape_int_plus as CochainComplex-Plus-is_closed_under_colimits_of_shape_int_plus,
+    has_finite_limits as CochainComplex-Plus-has_finite_limits,
+    has_finite_colimits as CochainComplex-Plus-has_finite_colimits,
+    has_two_out_of_three_property_quasi_iso as CochainComplex-Plus-has_two_out_of_three_property_quasi_iso,
+    is_stable_under_retracts_quasi_iso as CochainComplex-Plus-is_stable_under_retracts_quasi_iso,
+    is_stable_under_shift_int_plus as CochainComplex-Plus-is_stable_under_shift_int_plus,
+    is_compatible_with_shift_quasi_iso_int as CochainComplex-Plus-is_compatible_with_shift_quasi_iso_int
 
-  pub homotopy_unop-hom-eq-embedding-f-eq :
-      (q q' : ℤ) (hq : q + q' ≐ # 0) → ComplexShape.embedding_up_int_down_int.f q' ≐ q
-  homotopy_unop-hom-eq-embedding-f-eq q q' hq = in_eq (omega only (int_arith, out_eq hq))
+pub mod Functor where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      ⦃𝒟 : Category {κ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) where
+    mod _ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄
+        ⦃pzmF : PreservesZeroMorphisms F⦄ where
+      pub map_cochain_complex_plus-map-plus : (K : CochainComplex.Plus 𝒞)
+          → El (
+              CochainComplex.plus 𝒟
+                ((CochainComplex.Plus.ι 𝒞 ⋙ map_homological_complex F (ComplexShape.up ℤ)).obj K))
+      unfolding CochainComplex.plus
+      map_cochain_complex_plus-map-plus K = obtain (out_ex K.property') λ i hi. in_ex i (
+          enc (
+            HomologicalComplex.map_is_strictly_supported K.obj F
+              (ComplexShape.embedding_up_int_ge i) ⦃ssKe = dec hi⦄))
 
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ}
-        {f g : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L} where
-      pub homotopy_unop-hom-eq :
-          (h : Homotopy ((op_equivalence 𝒞).functor $₁ f ᵒᵖ₁) ((op_equivalence 𝒞).functor $₁ g ᵒᵖ₁))
-          (p q p' q' : ℤ) (hp : p + p' ≡ # 0) (hq : q + q' ≡ # 0)
-          → (homotopy_unop {f = f} {g = g} h).hom p q
-            ≡ (HomologicalComplex.x_iso_of_eq K
-                (homotopy_unop-hom-eq-eq-embedding-f p p' (in_eq hp))).hom
-              ≫ (h.hom q' p') ᵘⁿᵒᵖ₁
-              ≫ (HomologicalComplex.x_iso_of_eq L
-                  (homotopy_unop-hom-eq-embedding-f-eq q q' (in_eq hq))).hom
-      unfolding homotopy_unop ComplexShape.embedding_down_int_up_int
-      homotopy_unop-hom-eq h p q p' q' hp hq =
-          let e : p' ≡ - p = omega only (int_arith, hp) in
-          let e' : q' ≡ - q = omega only (int_arith, hq) in
-          let r : Path (ℤ × ℤ) (- p, - q) (p', q') = ap₂ (λ a b. (a, b)) (sym e) (sym e') in
-          subst
-            (λ w.
-              (hp : p + w.0 ≡ # 0) (hq : q + w.1 ≡ # 0)
-              → (homotopy_unop {f = f} {g = g} h).hom p q
-                ≡ (HomologicalComplex.x_iso_of_eq K
-                    (in_eq (omega only (int_arith, out_eq (in_eq hp))))).hom
-                  ≫ h.hom w.1 w.0 ᵘⁿᵒᵖ₁
-                  ≫ (HomologicalComplex.x_iso_of_eq L
-                      (in_eq (omega only (int_arith, out_eq (in_eq hq))))).hom)
-            r (λ _ _. refl) hp hq
+      -- The functor on categories of bounded below cochain complexes that
+      -- is induced by a functor (which preserves zero morphisms).
+      abbrev pub map_cochain_complex_plus : CochainComplex.Plusᶜ 𝒞 ⥤ CochainComplex.Plusᶜ 𝒟
+      map_cochain_complex_plus =
+          ObjectProperty.lift (CochainComplex.plus 𝒟)
+            (CochainComplex.Plus.ι 𝒞 ⋙ map_homological_complex F (ComplexShape.up ℤ))
+            map_cochain_complex_plus-map-plus
 
-      pub homotopy_op_equiv-left_inv : (h : Homotopy f g) → homotopy_unop (homotopy_op h) ≐ h
-      homotopy_op_equiv-left_inv h = in_eq (Homotopy.ext (fun_ext λ p. fun_ext (pt h p)))
-        where
-          gen :
-              {W X Y Z : C} (A : W ⟶⟨ 𝒞 ⟩ X) (C' : X ⟶⟨ 𝒞 ⟩ W) (H : W ⟶⟨ 𝒞 ⟩ Y) (B : Y ⟶⟨ 𝒞 ⟩ Z)
-              (D : Z ⟶⟨ 𝒞 ⟩ Y)
-              → A ≫ C' ≡ 𝟙⟨ 𝒞 ⟩ W
-              → B ≫ D ≡ 𝟙⟨ 𝒞 ⟩ Y
-              → A ≫ ((C' ≫ H) ≫ B) ≫ D ≡ H
-          gen A C' H B D hAC hBD = rw (Category.assoc (C' ≫ H) B D, hBD, Category.comp-id (C' ≫ H),
-              ← Category.assoc A C' H, hAC, Category.id-comp H)
+      pub map_cochain_complex_plus-map-hom :
+          {X Y : CochainComplex.Plus 𝒞} (f : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y)
+          → (⇓ (map_cochain_complex_plus $₁ f)).hom
+            ≡ map_homological_complex F (ComplexShape.up ℤ) $₁ (⇓ f).hom
+      map_cochain_complex_plus-map-hom f = refl
 
-          comb : (M : CochainComplex 𝒞 ℤ) (a b : ℤ) (x₁ : a ≐ b) (x₂ : b ≐ a)
-              → (HomologicalComplex.x_iso_of_eq M x₁).hom
-                  ≫ (HomologicalComplex.x_iso_of_eq M x₂).hom
-                ≡ 𝟙⟨ 𝒞 ⟩ (M.X a)
-          comb M a b x₁ x₂ =
-              let t : (HomologicalComplex.x_iso_of_eq M x₁).hom
-                    ≫ (HomologicalComplex.x_iso_of_eq M x₂).hom
-                  ≡ (HomologicalComplex.x_iso_of_eq M (in_eq (out_eq x₁ ∙ out_eq x₂))).hom =
-                HomologicalComplex.x_iso_of_eq-hom-comp-x_iso_of_eq-hom M x₁ x₂ in
-              let r : HomologicalComplex.x_iso_of_eq M (in_eq (out_eq x₁ ∙ out_eq x₂))
-                  ≡ Iso.refl 𝒞 (M.X a) =
-                HomologicalComplex.x_iso_of_eq_rfl M a in
-              t ∙ ap (λ i. i.hom) r
+      pub map_cochain_complex_plus-obj-obj : (X : CochainComplex.Plus 𝒞)
+          → (map_cochain_complex_plus.obj X).obj
+            ≡ (map_homological_complex F (ComplexShape.up ℤ)).obj X.obj
+      map_cochain_complex_plus-obj-obj X = refl
 
-          pt : (h : Homotopy f g) (p q : ℤ)
-              → (homotopy_unop {f = f} {g = g} (homotopy_op h)).hom p q ≡ h.hom p q
-          pt h p q =
-              let e₁ =
-                homotopy_unop-hom-eq (homotopy_op h) p q (- p) (- q) (omega int_arith)
-                  (omega int_arith) in
-              let e₂ = homotopy_op-hom-eq h (- q) (- p) q p (omega int_arith) (omega int_arith) in
-              grind only (e₁, e₂, unop-comp, gen, comb, El-prop)
+      -- The isomorphism between `map_cochain_complex_plus F ⋙ CochainComplex.Plus.ι D`
+      -- and `CochainComplex.Plus.ι C ⋙ map_homological_complex F _` when `F : 𝒞 ⥤ 𝒟`
+      -- is a functor which preserves zero morphisms
+      unfoldable pub map_cochain_complex_plus_comp_ι :
+          map_cochain_complex_plus ⋙ CochainComplex.Plus.ι 𝒟
+          ≅ᶠ CochainComplex.Plus.ι 𝒞 ⋙ map_homological_complex F (ComplexShape.up ℤ)
+      map_cochain_complex_plus_comp_ι =
+          Iso.refl
+            (FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (CochainComplex.plus 𝒞)
+              ⥤ᶜ HomologicalComplexᶜ 𝒟 (ComplexShape.up ℤ))
+            (map_cochain_complex_plus ⋙ CochainComplex.Plus.ι 𝒟)
 
-      pub homotopy_op_equiv-right_inv :
-          (h : Homotopy ((op_equivalence 𝒞).functor $₁ f ᵒᵖ₁) ((op_equivalence 𝒞).functor $₁ g ᵒᵖ₁))
-          → homotopy_op (homotopy_unop {f = f} {g = g} h) ≐ h
-      unfolding CategoryStruct-id HomologicalComplex.x_iso_of_eq eq_to_iso
-      homotopy_op_equiv-right_inv h = in_eq (Homotopy.ext (fun_ext λ p. fun_ext (s p)))
-        where
-          r : {X : C} (e : X ≐ X) → eq_to_hom (𝒞 ˢᵗ) e ≡ 𝟙ᶜ X
-          r e = eq_to_hom_refl _ e
+      pub map_cochain_complex_plus_comp_ι-hom-app : (X : CochainComplex.Plus 𝒞)
+          → (⇓ map_cochain_complex_plus_comp_ι.hom).app X
+            ≡ 𝟙⟨ CochainComplexᶜ 𝒟 ℤ ⟩ ((map_homological_complex F (ComplexShape.up ℤ)).obj X.obj)
+      unfolding CategoryStruct-id map_cochain_complex_plus_comp_ι
+      map_cochain_complex_plus_comp_ι-hom-app X = refl
 
-          w : {A B : C} (x : A ᵒᵖ₀ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ B ᵒᵖ₀) (e₁ e₃ : A ≐ A) (e₂ e₄ : B ≐ B)
-              → eq_to_hom (𝒞 ˢᵗ) e₁ ᵒᵖ₁
-                  ≫ (eq_to_hom (𝒞 ˢᵗ) e₂ ≫ x ᵘⁿᵒᵖ₁ ≫ eq_to_hom (𝒞 ˢᵗ) e₃) ᵒᵖ₁
-                  ≫ eq_to_hom (𝒞 ˢᵗ) e₄ ᵒᵖ₁
-                ≡ x
-          w x e₁ e₃ e₂ e₄ =
-              rw (r e₁, r e₂, r e₃, r e₄)
-                (simp (Quiver.Hom-op-unop, Category.id-comp, Category.comp-id) refl)
+      pub map_cochain_complex_plus_comp_ι-inv-app : (X : CochainComplex.Plus 𝒞)
+          → (⇓ map_cochain_complex_plus_comp_ι.inv).app X
+            ≡ 𝟙⟨ CochainComplexᶜ 𝒟 ℤ ⟩ ((map_homological_complex F (ComplexShape.up ℤ)).obj X.obj)
+      unfolding CategoryStruct-id map_cochain_complex_plus_comp_ι
+      map_cochain_complex_plus_comp_ι-inv-app X = refl
 
-          t :
-              {W : C ᵒᵖ} {X Y : C} {Z : C ᵒᵖ} {a : W ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y ᵒᵖ₀} {b : X ᵒᵖ₀ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z}
-              {x y : X ⟶⟨ 𝒞 ⟩ Y} (e : x ≡ y)
-              → a ≫ x ᵒᵖ₁ ≫ b ≡ a ≫ y ᵒᵖ₁ ≫ b
-          t {a = a} {b = b} e = ap (λ z. a ≫ z ᵒᵖ₁ ≫ b) e
+    mod _ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ ⦃addF : Additive F⦄ where
+      abbrev pub comm_shift_plus_map_cochain_complex_plus_int : CommShift map_cochain_complex_plus ℤ
+      comm_shift_plus_map_cochain_complex_plus_int =
+          ObjectProperty.comm_shift_lift (CochainComplex.plus 𝒟)
+            (CochainComplex.Plus.ι 𝒞 ⋙ map_homological_complex F (ComplexShape.up ℤ))
+            map_cochain_complex_plus-map-plus
+            ⦃csFA = CommShift.comp (CochainComplex.Plus.ι 𝒞)
+              (map_homological_complex F (ComplexShape.up ℤ))
+              ⦃csGA = comm_shift_map_cochain_complex F⦄⦄
 
-          s : (p q : ℤ) → (homotopy_op (homotopy_unop {f = f} {g = g} h)).hom p q ≡ h.hom p q
-          s p q =
-              homotopy_op-hom-eq (homotopy_unop {g = g} h) p q (- p) (- q) (add-neg_cancel p)
-                (add-neg_cancel q)
-              ∙ t (homotopy_unop-hom-eq h (- q) (- p) q p (neg-add_cancel q) (neg-add_cancel p))
-              ∙ w (h.hom p q) _ _ _ _
+      pub comm_shift_plus_cochain :
+          NatTrans.CommShift map_cochain_complex_plus_comp_ι.hom ℤ
+            ⦃csF₁A = CommShift.comp map_cochain_complex_plus
+              (CochainComplex.Plus.ι 𝒟)
+              ⦃csFA = comm_shift_plus_map_cochain_complex_plus_int⦄⦄
+            ⦃csF₂A = CommShift.comp
+              (CochainComplex.Plus.ι 𝒞)
+              (map_homological_complex F (ComplexShape.up ℤ))
+              ⦃csGA = comm_shift_map_cochain_complex F⦄⦄
+      unfolding CochainComplex.plus map_cochain_complex_plus_comp_ι ObjectProperty.lift_comp_ι_iso
+      comm_shift_plus_cochain =
+          ObjectProperty.comm_shift_lift_comp_ι_iso_hom _ _
+            (λ K. obtain (out_ex K.property') λ i hi. in_ex i (
+              enc (
+                HomologicalComplex.map_is_strictly_supported K.obj F
+                  (ComplexShape.embedding_up_int_ge i) ⦃ssKe = dec hi⦄)))
+            ⦃csFA = _⦄
 
-    -- Two morphisms of cochain complexes indexed by `ℤ` are homotopic iff they are homotopic after
-    -- the application of the functor
-    -- `(op_equivalence C).functor : (CochainComplex C ℤ) ᵒᵖ ⥤ CochainComplex (C ᵒᵖ) ℤ`.
-    unfoldable pub homotopy_op_equiv {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ}
-        {f g : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L}
-        → let instance i𝒞 = 𝒞 in
-          Homotopy f g
-          ≃ Homotopy ((op_equivalence 𝒞).functor $₁ f ᵒᵖ₁) ((op_equivalence 𝒞).functor $₁ g ᵒᵖ₁)
-    homotopy_op_equiv 𝒞 {K} {L} {f} {g} =
-        let instance i𝒞 = 𝒞 in
-        Equiv.mk ⦃cα = Homotopy.coded⦄ ⦃cβ = Homotopy.coded⦄ (λ h. homotopy_op h)
-          (λ h. homotopy_unop h) (in_all homotopy_op_equiv-left_inv)
-          (in_all (homotopy_op_equiv-right_inv {f = f} {g = g}))
+      pub homotopy_equivalences-map_cochain_complex_plus-map :
+          {K L : CochainComplex.Plus 𝒞} (f : K ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ L)
+          (hf : El
+            (HomologicalComplex.homotopy_equivalences 𝒞 (ComplexShape.up ℤ) K.obj L.obj (⇓ f).hom))
+          → El (
+              HomologicalComplex.homotopy_equivalences 𝒟
+                (ComplexShape.up ℤ)
+                (map_cochain_complex_plus.obj K).obj
+                (map_cochain_complex_plus.obj L).obj
+                (⇓ (map_cochain_complex_plus $₁ f)).hom)
+      homotopy_equivalences-map_cochain_complex_plus-map f hf =
+          homotopy_equivalences-map_homological_complex-map F (CochainComplex.Plus.ι 𝒞 $₁ f) hf
 
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {K : CochainComplex 𝒞 ℤ} where
-      pub ExactAt-op : {n : ℤ} (hK : HomologicalComplex.ExactAt K n) (m : ℤ) (hm : n + m ≡ # 0)
-          → HomologicalComplex.ExactAt ((op_equivalence 𝒞).functor.obj (K ᵒᵖ₀)) m
-      ExactAt-op {n} hK m hm =
-          let e : n ≡ - m = omega int_arith in
-          let e₁ : ComplexShape.prev (ComplexShape.up ℤ) (- m) ≡ - (m + 𝟙) =
-            prev ℤ (- m) ∙ omega (nat_arith, int_arith) in
-          let e₂ : ComplexShape.next (ComplexShape.up ℤ) (- m) ≡ - (m - 𝟙) =
-            next ℤ (- m) ∙ omega (nat_arith, int_arith) in
-          let h₀ =
-            (HomologicalComplex.ExactAt.iff' K (- (m + 𝟙)) (- m) (- (m - 𝟙)) e₁ e₂).0
-              (subst (HomologicalComplex.ExactAt K) e hK) in
-          (HomologicalComplex.ExactAt.iff' _ (m - 𝟙) m (m + 𝟙) (prev ℤ m) (next ℤ m)).1
-            ((ShortComplex.Exact.unop_iff _).0 h₀)
+pub mod NatTrans where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+      ⦃𝒟 : Category {κ, ν} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ where
+    -- The natural transformation
+    -- `Functor.map_cochain_complex_plus F₁ ⟶ Functor.map_cochain_complex_plus F₂` induced by a
+    -- natural transformation `F₁ ⟶ F₂`.
+    unfoldable pub map_cochain_complex_plus :
+        {F₁ F₂ : 𝒞 ⥤ 𝒟} ⦃addF₁ : Functor.Additive F₁⦄ ⦃addF₂ : Functor.Additive F₂⦄ (τ : F₁ ⟹ F₂)
+        → Functor.map_cochain_complex_plus F₁ ⟹ Functor.map_cochain_complex_plus F₂
+    unfolding CategoryStruct-comp
+    map_cochain_complex_plus τ = ⇑ (record {
+      app = λ K. ObjectProperty.hom_mk (
+          (⇓ (map_homological_complex τ (ComplexShape.up ℤ))).app
+            ((CochainComplex.Plus.ι 𝒞).obj K));
+      naturality' = in_all₃ λ X Y f. in_eq (
+          ObjectProperty.hom_ext _ (
+            out_eq (
+              (⇓ (map_homological_complex τ (ComplexShape.up ℤ))).naturality'
+              ⬝ _
+              ⬝ _
+              ⬝ (⇓ f).hom)));
+    })
 
-      pub Acyclic-op : (hK : HomologicalComplex.Acyclic K)
-          → HomologicalComplex.Acyclic ((op_equivalence 𝒞).functor.obj (K ᵒᵖ₀))
-      Acyclic-op hK =
-          HomologicalComplex.Acyclic.fold
-            λ n. ExactAt-op (HomologicalComplex.Acyclic.unfold hK (- n)) n (neg-add_cancel n)
+    pub map_cochain_complex_plus-app-hom :
+        {F₁ F₂ : 𝒞 ⥤ 𝒟} ⦃addF₁ : Functor.Additive F₁⦄ ⦃addF₂ : Functor.Additive F₂⦄ (τ : F₁ ⟹ F₂)
+        (K : CochainComplex.Plus 𝒞)
+        → (⇓ ((⇓ (map_cochain_complex_plus τ)).app K)).hom
+          ≡ (⇓ (map_homological_complex τ (ComplexShape.up ℤ))).app K.obj
+    unfolding map_cochain_complex_plus map_homological_complex
+    map_cochain_complex_plus-app-hom τ K = refl
+
+    pub map_cochain_complex_plus-add :
+        {F₁ F₂ : 𝒞 ⥤ 𝒟} ⦃addF₁ : Functor.Additive F₁⦄ ⦃addF₂ : Functor.Additive F₂⦄ (τ τ' : F₁ ⟹ F₂)
+        → map_cochain_complex_plus (τ + τ')
+          ≡ map_cochain_complex_plus τ + map_cochain_complex_plus τ'
+    unfolding map_cochain_complex_plus map_homological_complex
+    map_cochain_complex_plus-add τ τ' = refl
+
+    pub map_cochain_complex_plus-id : (F₁ : 𝒞 ⥤ 𝒟) ⦃addF₁ : Functor.Additive F₁⦄
+        → map_cochain_complex_plus (𝟙ᶠ F₁) ≡ 𝟙ᶠ (Functor.map_cochain_complex_plus F₁)
+    unfolding CategoryStruct-id HomologicalComplex.id map_cochain_complex_plus
+        map_homological_complex
+    map_cochain_complex_plus-id F₁ = refl
+
+    pub map_cochain_complex_plus-comp :
+        {F₁ F₂ F₃ : 𝒞 ⥤ 𝒟} ⦃addF₁ : Functor.Additive F₁⦄ ⦃addF₂ : Functor.Additive F₂⦄
+        ⦃addF₃ : Functor.Additive F₃⦄ (τ : F₁ ⟹ F₂) (τ' : F₂ ⟹ F₃)
+        → map_cochain_complex_plus (τ ≫ τ')
+          ≡ map_cochain_complex_plus τ ≫ map_cochain_complex_plus τ'
+    unfolding CategoryStruct-comp HomologicalComplex.comp map_cochain_complex_plus
+        map_homological_complex
+    map_cochain_complex_plus-comp τ τ' = refl
+
+    pub map_cochain_complex_plus-comp_assoc :
+        {F₁ F₂ F₃ : 𝒞 ⥤ 𝒟} ⦃addF₁ : Functor.Additive F₁⦄ ⦃addF₂ : Functor.Additive F₂⦄
+        ⦃addF₃ : Functor.Additive F₃⦄ (τ : F₁ ⟹ F₂) (τ' : F₂ ⟹ F₃)
+        {Z : CochainComplex.Plusᶜ 𝒞 ⥤ CochainComplex.Plusᶜ 𝒟}
+        (h : Functor.map_cochain_complex_plus F₃ ⟹ Z)
+        → map_cochain_complex_plus (τ ≫ τ') ≫ h
+          ≡ map_cochain_complex_plus τ ≫ map_cochain_complex_plus τ' ≫ h
+    map_cochain_complex_plus-comp_assoc τ τ' h =
+        Reassoc.eq-whisker' (map_cochain_complex_plus-comp τ τ') h
+        ∙ Category.assoc (map_cochain_complex_plus τ) (map_cochain_complex_plus τ') h
+
+    instance pub comm_shift_plus_map_cochain_complex_plus_int :
+        {F₁ F₂ : 𝒞 ⥤ 𝒟} ⦃addF₁ : Functor.Additive F₁⦄ ⦃addF₂ : Functor.Additive F₂⦄ (τ : F₁ ⟹ F₂)
+        → CommShift
+            (map_cochain_complex_plus τ)
+            ℤ
+            ⦃csF₁A = Functor.comm_shift_plus_map_cochain_complex_plus_int F₁⦄
+            ⦃csF₂A = Functor.comm_shift_plus_map_cochain_complex_plus_int F₂⦄
+    unfolding CategoryStruct-comp
+    comm_shift_plus_map_cochain_complex_plus_int {F₁} {F₂} τ =
+        let instance c1 = Functor.comm_shift_plus_map_cochain_complex_plus_int F₁ in
+        let instance c2 = Functor.comm_shift_plus_map_cochain_complex_plus_int F₂ in
+        let instance d1 = Functor.comm_shift_map_cochain_complex F₁ in
+        let instance d2 = Functor.comm_shift_map_cochain_complex F₂ in
+        let u = ComplexShape.up ℤ in
+        let H = HomologicalComplexᶜ 𝒟 u in
+        let s = map_homological_complex τ u in
+        let c = CochainComplex.Plus.ι 𝒞 in
+        let w = Functor.whisker_left c s in
+        let e₁ = Functor.map_cochain_complex_plus_comp_ι F₁ in
+        let e₂ = Functor.map_cochain_complex_plus_comp_ι F₂ in
+        let h : Functor.whisker_right (map_cochain_complex_plus τ) (CochainComplex.Plus.ι 𝒟)
+            ≡ e₁.hom ≫ w ≫ e₂.inv =
+          ext' (
+            fun_ext λ x.
+              let a = (⇓ s).app x.obj in
+              map_cochain_complex_plus-app-hom τ x
+              ∙ sym (
+                  ap₂ (λ p q. p ≫ a ≫ q) (Functor.map_cochain_complex_plus_comp_ι-hom-app F₁ x)
+                    (Functor.map_cochain_complex_plus_comp_ι-inv-app F₂ x)
+                  ∙ ap (𝟙⟨ H ⟩ _ ≫◌) (Category.comp-id a)
+                  ∙ Category.id-comp a)) in
+        CommShift.of_comp-Faithful (ObjectProperty.ι H (CochainComplex.plus 𝒟)) (
+          rw h (
+            CommShift.comp e₁.hom (w ≫ e₂.inv) ℤ ⦃csF₁A = _⦄ ⦃csF₂A = _⦄ ⦃csF₃A = _⦄
+              ⦃csτA = Functor.comm_shift_plus_cochain F₁⦄
+              ⦃csτ'A = CommShift.comp w e₂.inv ℤ
+                ⦃csF₁A = Functor.CommShift.comp c (Functor.map_homological_complex F₁ u)⦄
+                ⦃csF₂A = _⦄ ⦃csF₃A = _⦄
+                ⦃csτA = CommShift.whisker_left {F₁ = c} _ _ s ℤ
+                  ⦃csτ''A = Functor.comm_shift_nat_trans_map_homological_complex τ⦄⦄
+                ⦃csτ'A = CommShift.of_iso_inv e₂ ℤ ⦃csF₁A = _⦄ ⦃csF₂A = _⦄
+                  ⦃cseA = Functor.comm_shift_plus_cochain F₂⦄⦄⦄))
+
+pub from NatTrans use
+    comm_shift_plus_map_cochain_complex_plus_int as NatTrans-comm_shift_plus_map_cochain_complex_plus_int
 
 -- ── rulesets
-pub ruleset simps = (ComplexShape.embedding_down_int_up_int-f)
+pub ruleset simps = (NatTrans.map_cochain_complex_plus-app-hom,
+    Functor.map_cochain_complex_plus_comp_ι-hom-app,
+    Functor.map_cochain_complex_plus_comp_ι-inv-app, NatTrans.map_cochain_complex_plus-id,
+    NatTrans.map_cochain_complex_plus-add)
+
+pub ruleset unmarked = (CochainComplex.Plus.mono_int_hom_full_subcategory_plus,
+    Functor.comm_shift_plus_map_cochain_complex_plus_int, Functor.comm_shift_plus_cochain)

@@ -3,13 +3,10 @@
 
 #![dialect(Rust)]
 
-use core::future::{Future, ready};
-use core::task::{Context, Waker};
+fn multiply(a: i32, b: i32) -> i32 {
+    a * b
+}
 
 fn main() -> u8 {
-    let mut future = ready(());
-    let mut context = Context::from_waker(Waker::noop());
-    let _ = future.poll(&mut context);
-    let _ = future.poll(&mut context);
-    0
+    multiply(1 << 16, 1 << 15) as u8
 }

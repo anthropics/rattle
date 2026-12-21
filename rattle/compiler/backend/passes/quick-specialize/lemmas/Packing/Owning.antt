@@ -1,444 +1,270 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A value is given a local of its own: a new one, or one that an earlier value has done with.
+-- Places, from their pointers on.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use ty-Ty as Ty
-from Rattle.specializer.specs.Internal.Homes use CanLend, GivesHome, IsSpare, unused, usage_at
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mir.specs.Meaning use operand_of, project, ty_of
+from Rattle.mir.types use rvalue-Operand as Operand, rvalue-Projection as Projection, ty-Ty as Ty
+from Rattle.specializer.specs.Internal.Homes use IsRowAt, IsStoredAt
 from Rattle.specializer.specs.Internal.Packing use
-    GivesLocal, HasLocal, IsLaidOut, IsOwn, IsUnderWay, IsWriting, Job, Keeps, Lasts, Lends, State,
-    mark, packing_at, state
-from Rattle.specializer.specs.Internal.Terms.Steps use IsBefore, IsWrittenType, Writes, WritesAs
+    Goes, GoesOnTerms, HasBase, HasPlace, IsLaid, IsOperandFor, IsStepFor, IsUnderWay, Job, Lasts,
+    Mark, State, TellsFolded, WritesPlace, packing_at, state
+from Rattle.specializer.specs.Internal.Tables use instruction_of, op_of
+from Rattle.specializer.specs.Internal.Terms.Steps use IsWrittenType, Writes, WritesAs
 from Rattle.specializer.specs.Internal.Terms.Table use graph_of
-from Rattle.specializer.specs.Lemmas.Packing.Going use keeps_itself
-from Rattle.specializer.specs.Lemmas.Packing.Typing use
-    elsewhere, is_listed, keeps_terms, kept, lives_alike, local_is_typed, right_here, same_field,
-    shared_later, still_laid_out, still_local, still_owed, still_own, type_means, wrote_type
-from Rattle.specializer.specs.Lemmas.Prefixes use is_itself, is_longer
-from Rattle.specializer.specs.Lemmas.Sweep.Rows use row_count
+from Rattle.specializer.specs.Lemmas.Packing.Going use so, then
+from Rattle.specializer.specs.Lemmas.Packing.Typing use is_operand, type_means, typed
+from Rattle.specializer.specs.Lemmas.Sweep.Rows use row_at
 from Rattle.specializer.specs.Types.CodeStore use Store
 from Rattle.specializer.specs.Types.Terms use Terms
-from Rattle.specializer.types use code-Code as Code, pack-homes-Usage as Usage
+from Rattle.specializer.types use
+    code-Code as Code, code-Instruction as Instruction, pack-homes-Usage as Usage
+from Rattle.specializer_passes.specs.Lemmas.Packing.State use steps_by_address
 from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases
 use Rattle.specializer_passes.specs.Packing as New
-from Rattle.specializer_passes.specs.Packing use gives_value, no_home
-from RattleLanguage.Types use Concrete
-from RattleLists.Elements use at_end, front_or_end, is_below
-from RattleSpecializer.Meaning use at
-from native.Bool use eqb
-from native.List use get_elem?, get_elem?-eq-get_or, length, length-append, length-set, set
-from std.Bool use false≢true, true
+from Rattle.specializer_passes.specs.Packing use IsRowBy, Packing, new_context
+from RattleDenotation.Context use concrete
+from RattleLanguage.Options use is_some
+use RattleLanguage.Syntax as Mir
+use RattleSpecializer.Code as Theory
+from RattleSpecializer.Code use Op, is_address
+use RattleSpecializer.Meaning as Old
+from RattleSpecializer.Meaning use Frame, at
+from native.Bool use ltb
+from std.Bool use false, false≢true, true, true≢false
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
+from std.Option use none as None, none-ne-some, some as Some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev home_in : List Usage → (value : ℕ) → ℕ
-home_in values value = (usage_at values value).home
+abbrev pub WritesBase :
+    (old new : List Projection) → Instruction → Operand × Ty → (here : ℕ) → Packing → Type 0
+WritesBase old new row root here it =
+    (is_some (concrete (new_context it) (ty_of root.1)) ≡ true)
+    × (old ≡ []
+        → New.PointsTo it here row.a row.c
+            (project (Mir.deref (operand_of root.0) (ty_of root.1)) new))
 
-abbrev lent_in : List Usage → (value : ℕ) → ℕ
-lent_in values value = (usage_at values value).lends
+pub project_more : (place : Mir.Place) (steps : List Projection) (step : Projection)
+    → project place (steps ++ [ step ]) ≡ project (project place steps) [ step ]
+project_more _ [] _ = refl
+project_more _ (Projection.Further _ ∷ rest) step = project_more _ rest step
+project_more _ (Projection.Unaligned ∷ rest) step = project_more _ rest step
+project_more _ (Projection.Field _ _ ∷ rest) step = project_more _ rest step
+project_more _ (Projection.Element _ ∷ rest) step = project_more _ rest step
 
--- The value has the local now. Another may have stopped lending its own.
-record Houses (old new : List Usage) (value local term : ℕ) : Type 0 where
-  count : length new ≡ length old
-  folds : (other : ℕ) → (usage_at new other).is_folded ≡ (usage_at old other).is_folded
-  last : (other : ℕ) → (usage_at new other).last ≡ (usage_at old other).last
-  home : home_in new value ≡ local
-  lends : lent_in new value ≡ term
-  homes : (other : ℕ) → ¬ (other ≡ value) → home_in new other ≡ home_in old other
-  lenders : (other : ℕ)
-      → ¬ (other ≡ value)
-      → (lent_in new other ≡ no_home) ⊎ (lent_in new other ≡ lent_in old other)
+mod _ (it : Frame) where
+  base_of : {i : Theory.Instruction} {place : Mir.Place}
+      → Old.Steps it i place
+      → (base : Mir.Place) × Old.PointsTo it i.a i.c base
+  base_of (Old.to_field _ base) = (_, base)
+  base_of (Old.to_element _ base _) = (_, base)
+  base_of (Old.to_further _ base _) = (_, base)
 
-houses : (values : List Usage) (value local term : ℕ)
-    → value < length values
-    → Houses values
-        (set values value (record (usage_at values value) { home = local; lends = term }))
-        value local term
-houses values value local term inside =
-    let usage = usage_at values value in
-    let changed = record usage { home = local; lends = term } in
-    let found = get_elem?-eq-get_or values unused {n = value} inside in
-    let others = elsewhere values value usage changed found in
-    record {
-      count = length-set values value changed;
-      folds = same_field values value usage changed found (λ it. it.is_folded) refl;
-      last = same_field values value usage changed found (λ it. it.last) refl;
-      home = ap (λ (it : Usage). it.home) (right_here values value usage changed found);
-      lends = ap (λ (it : Usage). it.lends) (right_here values value usage changed found);
-      homes = λ other differs. ap (λ (it : Usage). it.home) (others other differs);
-      lenders = λ other differs. inr (ap (λ (it : Usage). it.lends) (others other differs));
-    }
+  reaches_value :
+      it.reading.is_open ≡ false
+      → (place : Mir.Place) (term : ℕ) → Old.Reaches it place term
+      → is_some (it.reading.value term) ≡ true
+  reaches_value _ _ _ (inl (_, value, _, _)) = ap is_some value
+  reaches_value closed_reading _ _ (inr (is_open, _, _)) =
+      absurd (true≢false (sym is_open ∙ closed_reading))
 
-mod _ (values : List Usage) (earlier : ℕ) (inside : earlier < length values) where
-  abbrev usage : Usage
-  usage = usage_at values earlier
+  abbrev pub IsAddressed : ℕ → Type 0
+  IsAddressed value =
+      (place : Mir.Place) × Old.Steps it (at it value) place × Old.Reaches it place (at it value).ty
 
-  abbrev taken : List Usage
-  taken = set values earlier (record usage { lends = no_home })
+  row_is_addressed : (value : ℕ) (op : Op)
+      → is_address op ≡ true
+      → (at it value).folds ≡ false
+      → IsRowBy it value op
+      → IsAddressed value
+  row_is_addressed _ Op.field _ _ (inr (_, _, (place, _, step, reaches, _))) =
+      (place, step, reaches)
+  row_is_addressed _ Op.element _ _ (inr (_, _, (place, _, step, reaches, _))) =
+      (place, step, reaches)
+  row_is_addressed _ Op.further _ _ (inr (_, _, (place, _, step, reaches, _))) =
+      (place, step, reaches)
+  row_is_addressed _ Op.field _ plain (inl folded) = absurd (true≢false (sym folded.1 ∙ plain))
+  row_is_addressed _ Op.element _ plain (inl folded) = absurd (true≢false (sym folded.1 ∙ plain))
+  row_is_addressed _ Op.further _ plain (inl folded) = absurd (true≢false (sym folded.1 ∙ plain))
+  row_is_addressed _ _ never _ _ = absurd (false≢true never)
 
-  is_taken : lent_in taken earlier ≡ no_home
-  is_taken =
-      ap (λ (it : Usage). it.lends)
-        (right_here values earlier usage _ (get_elem?-eq-get_or values unused {n = earlier} inside))
+mod _ {store : Store} {code : Code} (job : Job store code) where
+  pub is_in_body : (position : ℕ)
+      → ¬ ((at job.frame position).op ≡ Op.parameter)
+      → job.frame.parameter_count ≤ position
+  is_in_body position other =
+      by_cases (ltb position job.frame.parameter_count)
+        (λ p. absurd (other (job.is_frame.rows.parameters position (grind_qf only p)).0))
+        λ p. grind_qf only p
 
-  houses_after : {new : List Usage} {value local term : ℕ}
-      → Houses taken new value local term
-      → Houses values new value local term
-  houses_after it =
-      let changed = record usage { lends = no_home } in
-      let found = get_elem?-eq-get_or values unused {n = earlier} inside in
-      record {
-        count = it.count ∙ length-set values earlier changed;
-        folds = λ other.
-            it.folds other
-            ∙ same_field values earlier usage changed found (λ u. u.is_folded) refl other;
-        last = λ other.
-            it.last other ∙ same_field values earlier usage changed found (λ u. u.last) refl other;
-        home = it.home;
-        lends = it.lends;
-        homes = λ other differs.
-            it.homes other differs
-            ∙ same_field values earlier usage changed found (λ u. u.home) refl other;
-        lenders = λ other differs. elim (it.lenders other differs) [
-          | inl no_type ↦ inl no_type
-          | inr same ↦
-              by_cases (eqb other earlier)
-                (λ p.
-                  let is_it : other ≡ earlier = grind_qf only p in
-                  inl (same ∙ ap (lent_in taken) is_it ∙ is_taken))
-                λ p. inr (
-                  same
-                  ∙ ap (λ (u : Usage). u.lends)
-                      (elsewhere values earlier usage changed found other (grind_qf only p)))
-        ];
-      }
+  pub address_has_place : (value : ℕ) {row : Instruction}
+      → IsRowAt job.frame value row
+      → IsAddressed job.frame value
+      → HasPlace job.frame row
+  address_has_place _ is (place, step, reaches) = (rw is.is at (base_of job.frame step),
+      λ _. rw is.is at (reaches_value job.frame job.is_closed place _ reaches))
 
-gives_home : {old new : List Usage} {value local term : ℕ}
-    → Houses old new value local term
-    → home_in old value ≡ no_home
-    → (CanLend old → ¬ (local ≡ no_home))
-    → GivesHome old new value
-gives_home {old} {new} {value} it had_none real =
-    let housed =
-      λ (can : CanLend old) (p : home_in new value ≡ no_home). real can (sym it.home ∙ p) in
-    (record {
-      homes = λ other has p.
-          has (sym (it.homes other λ same. has (ap (home_in old) same ∙ had_none)) ∙ p);
-      lenders = λ can other lending.
-          by_cases (eqb other value)
-            (λ p. let same : other ≡ value = grind_qf only p in rw same (housed can))
-            λ p.
-              let differs : ¬ (other ≡ value) = grind_qf only p in
-              elim (it.lenders other differs) [
-                | inl no_type ↦ absurd (lending no_type)
-                | inr same ↦
-                    λ q. can other (λ r. lending (same ∙ r)) (sym (it.homes other differs) ∙ q)
-              ];
-    },
-      housed)
+  pub plain_address : (value : ℕ)
+      → is_address (at job.frame value).op ≡ true
+      → (at job.frame value).folds ≡ false
+      → IsAddressed job.frame value
+  plain_address value address plain = row_is_addressed job.frame value _ address plain (
+      job.is_frame.rows.each value
+        (is_in_body value λ p. false≢true (ap is_address (sym p) ∙ address)))
 
-pub gives_new : (values : List Usage) (value local term : ℕ)
-    → value < length values
-    → (usage_at values value).home ≡ no_home
-    → local + 1 < 2 ^ 32
-    → GivesHome values
-        (set values value (record (usage_at values value) { home = local; lends = term }))
-        value
-gives_new values value local term inside nowhere fits =
-    gives_home (houses values value local term inside) nowhere λ _ p. omega (p, fits)
+  pub folded_is_addressed : {value term : ℕ} {place : Mir.Place}
+      → Old.PointsTo job.frame value term place
+      → value < 2 ^ 31
+      → is_address (at job.frame value).op ≡ true
+      → IsAddressed job.frame value
+  folded_is_addressed (Old.by_folding {place} _ _ step reaches) _ _ = (place, step, reaches)
+  folded_is_addressed {value} (Old.by_pointer (Old.of_position _ plain) _) _ address =
+      plain_address value address plain
+  folded_is_addressed {value} (Old.by_pointer (Old.of_constant own _ found _) _) small _ =
+      let less : ltb value (2 ^ 31) ≡ true = grind_qf only small in
+      absurd (none-ne-some own (rw less at found))
 
-pub gives_spare : (values : List Usage) (value term earlier : ℕ)
-    → (usage_at values value).home ≡ no_home
-    → (value < length values) × (term + 1 < 2 ^ 32)
-    → IsSpare values value term earlier
-    → let local = (usage_at values earlier).home in
-      let taken = set values earlier (record (usage_at values earlier) { lends = no_home }) in
-      GivesHome values
-        (set taken value (record (usage_at taken value) { home = local; lends = term }))
-        value
-gives_spare values value term earlier nowhere (inside, small) spare =
-    let listed : earlier < length values = omega (inside, spare.is_earlier) in
-    let last =
-      houses (taken values earlier listed) value (home_in values earlier) term
-        (omega (inside, length-set values earlier _)) in
-    gives_home (houses_after values earlier listed last) nowhere
-      λ can. can earlier λ p. omega (p, spare.lends, small)
+  pointer_is_laid : {it : State} {now : Mark} {value term : ℕ} {place : Mir.Place}
+      → IsUnderWay job it now
+      → TellsFolded it.values value false
+      → Old.PointsTo job.frame value term place
+      → IsLaid job.frame term
+  pointer_is_laid _ _ (Old.by_pointer {ty} _ laid) = (ty, laid)
+  pointer_is_laid way kept (Old.by_folding {value} small folds step _) =
+      absurd (true≢false (sym (way.lives.folds value (steps_by_address step) folds) ∙ kept small))
 
-mod _ {store : Store} {code : Code} (job : Job store code) {old new : State} {value named : ℕ}
-    (local term : ℕ) (keeps : Keeps old new) (way : IsUnderWay job old (mark value named)) where
-  record Suits : Type 1 where
-    writing : IsWriting job new
-    longer : IsBefore old.locals new.locals
-    fits : length new.locals ≤ no_home
-    are_laid_out :
-        (index : ℕ) (ty : Ty) → get_elem? new.locals index ≡ some ty → IsLaidOut job new ty
-    gives : gives_value (at job.frame value).op ≡ true
-    had_none : home_in old.values value ≡ no_home
-    houses : Houses old.values new.values value local term
-    has_type : HasLocal job new local term
-    no_variable :
-        (local < code.parameter_count) ⊎ (code.parameter_count + code.variables.len ≤ local)
-    is_free : (other : ℕ)
-        → home_in old.values other ≡ local
-        → (other < value) × (job.last other < value) × (lent_in new.values other ≡ no_home)
+mod _ (store : Store) (values : List Usage) (row : Instruction) where
+  no_step : (op : Op) → IsStepFor store values row op None → is_address op ≡ false
+  no_step Op.field never = absurd (cc only never)
+  no_step Op.element (_, _, never) = absurd (cc only never)
+  no_step Op.further (_, _, never) = absurd (cc only never)
+  no_step _ _ = refl
 
-  mod _ (it : Suits) where
-    is_local : local < length new.locals
-    is_local = is_below new.locals local it.has_type.1
+  some_step : (op : Op) (step : Projection)
+      → IsStepFor store values row op (Some step)
+      → is_address op ≡ true
+  some_step Op.field _ _ = refl
+  some_step Op.element _ _ = refl
+  some_step Op.further _ _ = refl
+  some_step _ _ never = absurd (cc only never)
 
-    same_before : (other : ℕ) → other < value → home_in new.values other ≡ home_in old.values other
-    same_before other early = it.houses.homes other λ p. omega (p, early)
+mod _ {store : Store} {code : Code} (row : Instruction) (job : Job store code) {it : State}
+    {now : Mark} (way : IsUnderWay job it now) (final : State) (lasts : Lasts now.housed it final)
+    (here : ℕ) (early : here ≤ now.housed) where
+  stepped : (op : Op) (step : Projection) (base : Mir.Place)
+      → op_of row.op ≡ op
+      → IsStepFor store it.values row op (Some step)
+      → New.PointsTo (packing_at job final) here row.a row.c base
+      → (is_address op ≡ true)
+        × New.Steps (packing_at job final) here (instruction_of row) (project base [ step ])
+  stepped Op.field step _ own same points =
+      let is : step ≡ Projection.Field (row.b / 2 ^ 16) (row.b % 2 ^ 16) = cc only same in
+      rw is (refl, New.to_field own points)
+  stepped Op.element step _ own (index, given, same) points =
+      let is : step ≡ Projection.Element index = cc only same in
+      rw is (refl, New.to_element own points (is_operand job way final lasts here early given))
+  stepped Op.further step _ own (count, given, same) points =
+      let is : step ≡ Projection.Further count = cc only same in
+      rw is (refl, New.to_further own points (is_operand job way final lasts here early given))
+  stepped _ _ _ _ never _ = absurd (cc only never)
 
-    same_if_given : (other : ℕ)
-        → ¬ (home_in old.values other ≡ no_home)
-        → home_in new.values other ≡ home_in old.values other
-    same_if_given other given =
-        it.houses.homes other λ same. given (ap (home_in old.values) same ∙ it.had_none)
+mod _ {store : Store} {code : Code} {values : List Usage} {terms later : Terms}
+    (row : Instruction) where
+  pub base_is_pointer : (steps : List Projection) (pointer : Operand) (ty : Ty)
+      → TellsFolded values row.a false
+      → IsOperandFor store values row.a pointer
+      → WritesAs terms later row.c
+          (λ d. IsWrittenType d (graph_of later) later.output row.c (ty_of ty))
+      → Writes terms later
+      → GoesOnTerms store code values terms later
+          (λ it. HasBase it row)
+          (WritesBase steps steps row (pointer, ty))
+  base_is_pointer _ _ _ kept given writes_as writes graph locals here now =
+      so (typed row.c writes_as writes graph locals here now)
+        (λ job way (early, base).
+          (early, type_means job.frame row.c (pointer_is_laid job way kept base.1)))
+        λ job way (early, base) final lasts is.
+          let (_, (own, value, _, _, _)) = pointer_is_laid job way kept base.1 in
+          (ap is_some (is.is own value),
+            λ none_yet. rw none_yet (
+              New.by_pointer (λ small. lasts.folds row.a ∙ kept small)
+                (is_operand job way final lasts here early given) is))
 
-    is_own : IsOwn job new value
-    is_own = record {
-      gives = it.gives;
-      is_local = omega (it.houses.home, is_local);
-      no_variable = rw it.houses.home it.no_variable;
-      after_others = λ other same early.
-          (it.is_free other (sym (same_before other early) ∙ same ∙ it.houses.home)).1;
-    }
+  pub base_is_folded : (old new : List Projection) (root : Operand × Ty) (before : Instruction)
+      → TellsFolded values row.a true
+      → IsStoredAt store code row.a before
+      → GoesOnTerms store code values terms later
+          (λ it. HasPlace it before)
+          (WritesPlace old new before root)
+      → GoesOnTerms store code values terms later
+          (λ it. HasBase it row)
+          (WritesBase old new row root)
+  base_is_folded _ new root before (small, inside, folds) stored inner graph locals here now =
+      let there =
+        λ (job : Job store code) (way : IsUnderWay job (state terms graph values locals) now).
+          row_at job.is_frame row.a (omega (inside, way.count)) stored in
+      so (inner graph locals here now)
+        (λ job way (early, base). (early,
+          address_has_place job row.a (there job way)
+            (folded_is_addressed job base.1 small (way.lives.is_address row.a folds))))
+        λ job way _ final lasts (has, found). (has,
+          λ none_yet.
+            let is = (there job way).is in
+            let address : is_address (op_of before.op) ≡ true =
+              rw is at (way.lives.is_address row.a folds) in
+            New.by_folding small (lasts.folds row.a ∙ folds) (
+              subst
+                (λ i.
+                  New.Steps (packing_at job final) here i
+                    (project (Mir.deref (operand_of root.0) (ty_of root.1)) new))
+                (sym is) (rw address at (found none_yet))))
 
-    stays_own : (other : ℕ) → other < value → IsOwn job old other → IsOwn job new other
-    stays_own other early =
-        still_own job other (is_longer it.longer)
-          λ third below. same_before third (omega (below, early))
+  pub place_is_base : (old new : List Projection) (root : Operand × Ty)
+      → IsStepFor store values row (op_of row.op) None
+      → GoesOnTerms store code values terms later
+          (λ it. HasBase it row)
+          (WritesBase old new row root)
+      → GoesOnTerms store code values terms later
+          (λ it. HasPlace it row)
+          (WritesPlace old new row root)
+  place_is_base _ _ _ none_here base graph locals here now =
+      so (base graph locals here now) (λ _ _ (early, has). (early, has.0))
+        λ _ _ _ _ _ (has, found). (has, rw (no_step store values row _ none_here) found)
 
-    lends_now : Lends job new value term
-    lends_now = record {
-      own = is_own;
-      has_type = rw it.houses.home it.has_type;
-      is_latest = λ other same.
-          by_cases (eqb other value) (λ p. grind_qf only p)
-            λ p.
-              let before = it.houses.homes other (grind_qf only p) in
-              omega (it.is_free other (sym before ∙ same ∙ it.houses.home)).0;
-    }
-
-    still_lends : (other its : ℕ)
-        → other < value
-        → ¬ (lent_in new.values other ≡ no_home)
-        → Lends job old other its
-        → Lends job new other its
-    still_lends other its early lending lends =
-        let here = same_before other early in
-        record {
-          own = stays_own other early lends.own;
-          has_type = rw here (still_local job keeps way.writing it.longer _ its lends.has_type);
-          is_latest = λ third same.
-              by_cases (eqb third value)
-                (λ p.
-                  let is_value : third ≡ value = grind_qf only p in
-                  let there = ap (home_in new.values) is_value ∙ it.houses.home in
-                  absurd (lending (it.is_free other (sym here ∙ sym same ∙ there)).2))
-                λ p.
-                  lends.is_latest third
-                    (sym (it.houses.homes third (grind_qf only p)) ∙ same ∙ here);
-        }
-
-    is_under_way : IsUnderWay job new (mark (suc value) named)
-    is_under_way = record {
-      writing = it.writing;
-      count = it.houses.count ∙ way.count;
-      lives = lives_alike it.houses.folds refl way.lives;
-      each = λ other.
-          by_cases (eqb other value)
-            (λ p. let same : other ≡ value = grind_qf only p in rw same (inr (inr (omega, is_own))))
-            λ p.
-              let same = it.houses.homes other (grind_qf only p) in
-              elim (way.each other) [
-                | inl nowhere ↦ inl (same ∙ nowhere)
-                | inr (inl shared) ↦ inr (inl (shared_later job old new other same shared))
-                | inr (inr (early, own)) ↦ inr (inr (omega early, stays_own other early own))
-              ];
-      lasts = λ other. omega (way.lasts other, it.houses.last other);
-      lenders = λ other.
-          by_cases (eqb other value)
-            (λ p.
-              let same : other ≡ value = grind_qf only p in
-              rw (same, it.houses.lends) (inr (omega, lends_now)))
-            λ p.
-              by_cases (eqb (lent_in new.values other) no_home) (λ q. inl (grind_qf only q))
-                λ q.
-                  let lending : ¬ (lent_in new.values other ≡ no_home) = grind_qf only q in
-                  elim (it.houses.lenders other (grind_qf only p)) [
-                    | inl no_type ↦ inl no_type
-                    | inr same ↦ elim (way.lenders other) [
-                      | inl no_type ↦ inl (same ∙ no_type)
-                      | inr (early, lends) ↦ inr (omega early,
-                          subst (Lends job new other) (sym same)
-                            (still_lends other _ early lending lends))
-                    ]
-                  ];
-      parameters = λ index early.
-          let (home, has) = way.parameters index early in
-          (same_if_given index (λ p. omega (p, home, early, way.has_room.0, way.has_room.1)) ∙ home,
-            still_local job keeps way.writing it.longer index _ has);
-      variables = λ number other listed.
-          still_local job keeps way.writing it.longer _ other (way.variables number other listed);
-      has_room = (omega (way.has_room.0, is_longer it.longer), it.fits);
-      are_laid_out = it.are_laid_out;
-      owes = λ position id early calls is_named.
-          still_owed job keeps way.writing _ (way.owes position id early calls is_named);
-    }
-
-    is_given : {own : Concrete}
-        → job.frame.reading.value term ≡ some own
-        → IsUnderWay job new (mark (suc value) named)
-          × (value ≤ suc value)
-          × Lasts value old new
-          × ((final : State)
-              → Lasts (suc value) new final
-              → (local ≡ home_in final.values value)
-                × New.HasHome (packing_at job final) value (job.frame.reading.value term))
-    is_given meaning = (is_under_way, omega,
-        record {
-          output = (kept job keeps way.writing).2.writes.output;
-          locals = it.longer;
-          folds = it.houses.folds;
-          homes = λ other why. elim why [
-            | inl early ↦ same_before other early
-            | inr given ↦ same_if_given other given
-          ];
-        },
-        λ final stays.
-          let same = stays.homes value (inl omega) ∙ it.houses.home in
-          (sym same, (λ p. omega (p, same, is_local, it.fits),
-            inr (
-              rw same (
-                local_is_typed job final local term it.writing (stays.output, stays.locals) meaning
-                  it.has_type)))))
-
-pub gets_home :
-    {terms later : Terms} (values : List Usage) (locals : List Ty) (value term : ℕ) (ty : Ty)
-    → (usage_at values value).home ≡ no_home
-    → WritesAs terms later term (λ d. IsWrittenType d (graph_of later) later.output term (ty_of ty))
-    → Writes terms later
-    → length locals + 1 < 2 ^ 32
-    → GivesLocal terms later values
-        (set values value (record (usage_at values value) { home = length locals; lends = term }))
-        locals
-        (locals ++ [ ty ])
-        value term
-        (length locals)
-gets_home {later} values locals value term ty nowhere steps writes fits _ _ graph _ =
-    let local = length locals in
-    let more = set values value (record (usage_at values value) { home = local; lends = term }) in
-    let all = locals ++ [ ty ] in
-    let keeps = keeps_terms graph values more locals all steps writes in
-    record {
-      keeps = keeps;
-      at = λ job way ((old_type, (own, meaning, is, simple, laid)), gives).
-          let (writing, written) =
-            wrote_type job graph values more locals all term steps writes way.writing
-              (type_means job.frame term (old_type, (own, meaning, is, simple, laid))) in
-          is_given job local term keeps way
-            (record {
-              writing = writing;
-              longer = record { more = [ ty ]; is = refl };
-              fits = omega (fits, length-append locals [ ty ]);
-              are_laid_out = λ index other there. elim (front_or_end locals ty index there) [
-                | inl front ↦
-                    still_laid_out job keeps way.writing other (way.are_laid_out index other front)
-                | inr (_, same) ↦
-                    subst (IsLaidOut job (state later graph more all)) same
-                      (term, own, written, meaning, laid)
-              ];
-              gives = gives;
-              had_none = nowhere;
-              houses = houses values value local term (
-                  omega only (way.count, row_count job.is_frame,
-                    is_listed job.frame value λ idle. false≢true (rw idle at gives)));
-              has_type = (ty, at_end locals ty, written);
-              no_variable = inr way.has_room.0;
-              is_free = λ other same. absurd (elim (way.each other) [
-                | inl nowhere ↦ omega (nowhere, same, fits)
-                | inr (inl (_, within, is_home, _)) ↦ omega (within, is_home, same, way.has_room.0,
-                    job.is_frame.counts.0, job.is_frame.counts.1)
-                | inr (inr (_, its)) ↦ omega (its.is_local, same)
-              ]);
-            })
-            meaning;
-    }
-
-pub takes_home : (terms : Terms) (values : List Usage) (locals : List Ty) (value term earlier : ℕ)
-    → (usage_at values value).home ≡ no_home
-    → (value < length values) × (term + 1 < 2 ^ 32)
-    → IsSpare values value term earlier
-    → let local = (usage_at values earlier).home in
-      let taken = set values earlier (record (usage_at values earlier) { lends = no_home }) in
-      GivesLocal terms terms values
-        (set taken value (record (usage_at taken value) { home = local; lends = term }))
-        locals locals value term local
-takes_home terms values locals value term earlier nowhere (inside, small) spare _ _ graph _ =
-    let local = home_in values earlier in
-    let listed : earlier < length values = omega (inside, spare.is_earlier) in
-    let middle = taken values earlier listed in
-    let last = houses middle value local term (omega (inside, length-set values earlier _)) in
-    let housed = houses_after values earlier listed last in
-    let keeps : Keeps (state terms graph values locals) (state terms graph _ locals) = record {
-      changes = (keeps_itself (state terms graph values locals)).changes;
-    } in
-    record {
-      keeps = keeps;
-      at = λ job way ((_, (_, meaning, _, _, _)), gives).
-          let lends : Lends job (state terms graph values locals) earlier term =
-            elim (way.lenders earlier) [
-              | inl no_type ↦ absurd (omega (no_type, spare.lends, small))
-              | inr (_, it) ↦ rw spare.lends at it
-            ] in
-          let stops : (other : ℕ)
-              → other < value
-              → lent_in middle other ≡ no_home
-              → lent_in (set middle value _) other ≡ no_home =
-            λ other early no_type. elim (last.lenders other λ p. omega (p, early)) [
-              | inl none_now ↦ none_now
-              | inr same ↦ same ∙ no_type
-            ] in
-          is_given job local term keeps way
-            (record {
-              writing = record {
-                holds = way.writing.holds;
-                output = way.writing.output;
-                reads = way.writing.reads;
-              };
-              longer = is_itself locals;
-              fits = way.has_room.1;
-              are_laid_out = way.are_laid_out;
-              gives = gives;
-              had_none = nowhere;
-              houses = housed;
-              has_type = lends.has_type;
-              no_variable = lends.own.no_variable;
-              is_free = λ other same.
-                  let latest = lends.is_latest other same in
-                  let early : other < value = omega (latest, spare.is_earlier) in
-                  by_cases (eqb other earlier)
-                    (λ p.
-                      let is_it : other ≡ earlier = grind_qf only p in
-                      (early, rw is_it (omega (way.lasts earlier, spare.is_over)),
-                        stops other early
-                          (ap (lent_in middle) is_it ∙ is_taken values earlier listed)))
-                    λ p.
-                      let before : other < earlier = grind_qf only (p, latest) in
-                      (early, omega (lends.own.after_others other same before, spare.is_earlier),
-                        elim (housed.lenders other λ q. omega (q, early)) [
-                          | inl none_now ↦ none_now
-                          | inr alike ↦ elim (way.lenders other) [
-                            | inl no_type ↦ alike ∙ no_type
-                            | inr (_, its) ↦
-                                absurd (omega (before, its.is_latest earlier (sym same)))
-                          ]
-                        ]);
-            })
-            meaning;
-    }
+  pub place_is_step :
+      {last : Terms} (old new : List Projection) (root : Operand × Ty) (step : Projection)
+      → IsStepFor store values row (op_of row.op) (Some step)
+      → GoesOnTerms store code values terms later
+          (λ it. HasBase it row)
+          (WritesBase old new row root)
+      → (last ≡ later)
+        ⊎ ((ty : Ty) × WritesAs later last row.ty
+              (λ d. IsWrittenType d (graph_of last) last.output row.ty (ty_of ty))
+            × Writes later last)
+      → GoesOnTerms store code values terms last
+          (λ it. HasPlace it row)
+          (WritesPlace old (new ++ [ step ]) row root)
+  place_is_step {last} old new root step is_step base mention graph locals here now =
+      let first : Goes store code now now (state terms graph values locals)
+          (state later graph values locals) (λ it. (here ≤ now.housed) × HasPlace it row)
+          (WritesBase old new row root here) =
+        so (base graph locals here now) (λ _ _ (early, has). (early, has.0)) λ _ _ _ _ _ r. r in
+      let both : Goes store code now now (state terms graph values locals)
+          (state last graph values locals) (λ it. (here ≤ now.housed) × HasPlace it row)
+          (WritesBase old new row root here) =
+        elim mention [
+          | inl same ↦ rw same first
+          | inr (_, writes_as, writes) ↦
+              so
+                (then first (typed row.ty writes_as writes graph locals here now)
+                  λ _ _ (early, has) _. (early, has.1 (some_step store values row _ step is_step)))
+                (λ _ _ p. p) λ _ _ _ _ _ r. r.0
+        ] in
+      so both (λ _ _ p. p)
+        λ job way (early, _) final lasts (has, found). (has,
+          λ none_yet.
+            let (address, steps) =
+              stepped row job way final lasts here early _ step _ refl is_step (found none_yet) in
+            rw (address, project_more _ new step) steps)

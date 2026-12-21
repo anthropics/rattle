@@ -1,19 +1,29 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
-from cubical.Cubical.Data.Sigma.Properties use Σ-PathP
-from cubical.Cubical.Foundations.Path use slide_square
-from cubical.Cubical.Foundations.Pointed.Base use Pointed
-from cubical.Cubical.Foundations.Prelude use cong, sym
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌, join, rev, rev_f
+from cubical.Cubical.Data.Sigma.Base use ◌×'◌
+from cubical.Cubical.Data.Sigma.Properties use Σ_cong_equiv_snd, Σ-PathP
+from cubical.Cubical.Foundations.Path use comp_pathl_equiv
+from cubical.Cubical.Foundations.Prelude use ◌∙◌, cong
 from cubical.Cubical.Foundations.Structure use Typ
-from cubical.Cubical.Homotopy.Loopspace use Ω, C∙, B∙, c₀, a₀
+from cubical.Cubical.Foundations.Univalence use ua
+from cubical.Cubical.Homotopy.Loopspace use Ω, C∙, B∙, c₀, a₀, A∙, presplit, TwistedProduct
 
--- Agda's second component is slide_square (Section p) i (~ j): the slid square reversed in j
--- pointwise at each i. At i = 0 that is sym of the constant line at c₀ — c₀ in Agda, a stuck rev
--- here, so the pair does not start at a₀. The reversal is the same composition as rev's (the line
--- k ↦ slide_square (Section p) i k run backward from its k = 0 end c₀) with one more tube holding
--- the i = 0 side at c₀; at i = 1 that tube is absent and the term is sym p on the nose.
-abbrev pub move_point {ℓ} :
+-- LABEL: different equivalence, same statement (tools/agda2antt/README.md).
+-- What differs: the splitting equivalence's underlying family is -mp p : a₀ ≡ (b₀ , p), whose first
+-- component is sym (s p) where Agda's movePoint (sym p) has s (sym p) — different loops for an
+-- arbitrary Section s; the TYPE stated is Agda's. Agda's family transported along symInvo would
+-- type here for splitting alone, but would leave twisted∙ and splitting-typ without Agda's proofs;
+-- -mp serves all three.
+-- Agda's family is compPathlEquiv (movePoint _) with _ = sym p, an equivalence out of
+-- (b₀ , sym (sym p)) ≡ a₀ — (b₀ , p) ≡ a₀ by Agda's involutive ~, not here (rev (rev p)). -mp is
+-- movePoint's construction aimed at (b₀ , p) directly: first component sym (s p), second the square
+-- Section p i j re-laid by one composition (its i = 0 side cong π (s p) slid down to c₀ along
+-- join, its i = 1 side p and its j = 1 side c₀ held, its j = 0 side c₀ drawn out to π (sym (s p) i)
+-- along π of rev's own filler), so no reversal of p occurs.
+-- The rest is Agda's term; ua's arguments are spelled as Σ_cong_equiv_snd∙ (twisted∙, below) unfolds them,
+-- which keeps splitting-typ's comparison of the two cheap.
+abbrev splitting-mp {ℓ} :
     {B : Type ℓ}
     → {C : Type ℓ} → (b₀ : B) → (π : B → C)
     → (s : Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (C∙ {ℓ} {B = B} {C = C} b₀ π))
@@ -27,26 +37,67 @@ abbrev pub move_point {ℓ} :
               {y = (B∙ {ℓ} {B = B} {C = C} b₀ π).1} π
               (s p))
             p)
-    → (p : ◌≡◌ {ℓ} {A = C} (c₀ {ℓ} {B = B} {C = C} b₀ π) (π b₀))
+    → (p : Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (C∙ {ℓ} {B = B} {C = C} b₀ π)))
     → ◌≡◌ {ℓ} {A = (x : B) × ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
         (a₀ {ℓ} {B = B} {C = C} b₀ π)
-        (b₀, sym {ℓ} {A = C} {x = c₀ {ℓ} {B = B} {C = C} b₀ π} {y = π b₀} p)
-move_point {B = B} {C = C} b₀ π s section p =
-    Σ-PathP {ℓ, ℓ} {A = λ i. (B∙ {ℓ} {B = B} {C = C} b₀ π).0}
-      {B = λ i x. ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
-      {x = a₀ {ℓ} {B = B} {C = C} b₀ π}
-      {y = (b₀, sym {ℓ} {A = C} {x = c₀ {ℓ} {B = B} {C = C} b₀ π} {y = π b₀} p)}
+        (b₀, p)
+splitting-mp {B = B} {C = C} b₀ π s section p =
+    Σ-PathP {ℓ, ℓ} {A = λ i. B} {B = λ i x. ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
+      {x = a₀ {ℓ} {B = B} {C = C} b₀ π} {y = (b₀, p)}
       (
-        s p,
-        λ i j. hcom 0 1 (π b₀) [
-          | j = 0 ↦ k.
-              slide_square {ℓ} C (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)
-                (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)
-                (cong {ℓ, ℓ} {A = B} {B = λ x. C} {x = (B∙ {ℓ} {B = B} {C = C} b₀ π).1}
-                  {y = (B∙ {ℓ} {B = B} {C = C} b₀ π).1} π (s p))
-                (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1) p (λ i'. π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)
-                (section p) i k
+        λ i. rev {A = B} (λ k. s p k) i,
+        λ i j. hcom 0 1 (section p i j) [
+          | i = 0 ↦ m. join {A = C} (λ k. π (s p k)) j m
+          | i = 1 ↦ _. p j
+          | j = 0 ↦ m. π (rev_f {A = B} (λ k. s p k) i m)
           | j = 1 ↦ _. π b₀
-          | i = 0 ↦ _. π b₀
         ],
       )
+
+abbrev pub splitting {ℓ} :
+    {B : Type ℓ}
+    → {C : Type ℓ} → (b₀ : B) → (π : B → C)
+    → (s : Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (C∙ {ℓ} {B = B} {C = C} b₀ π))
+        → Typ {ℓ, ℓ} (λ x'. x') (Ω {ℓ} (B∙ {ℓ} {B = B} {C = C} b₀ π)))
+    → (section : (p : Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (C∙ {ℓ} {B = B} {C = C} b₀ π)))
+        → ◌≡◌ {ℓ}
+            {A = ◌≡◌ {ℓ} {A = C}
+              (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)
+              (π (B∙ {ℓ} {B = B} {C = C} b₀ π).1)}
+            (cong {ℓ, ℓ} {A = B} {B = λ x. C} {x = (B∙ {ℓ} {B = B} {C = C} b₀ π).1}
+              {y = (B∙ {ℓ} {B = B} {C = C} b₀ π).1} π
+              (s p))
+            p)
+    → ◌≡◌ {ℓ + 1} {A = Type ℓ} (Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (B∙ {ℓ} {B = B} {C = C} b₀ π))) (
+        ◌×'◌ {ℓ, ℓ}
+          (Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (C∙ {ℓ} {B = B} {C = C} b₀ π)))
+          (Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (A∙ {ℓ} {B = B} {C = C} b₀ π))))
+splitting {B = B} {C = C} b₀ π s section =
+    ◌∙◌ {ℓ + 1} {A = Type ℓ} {x = Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (B∙ {ℓ} {B = B} {C = C} b₀ π))}
+      {y = Typ {ℓ, ℓ} (λ x. x) (TwistedProduct {ℓ} {B = B} {C = C} b₀ π)}
+      {z = (a : Typ {ℓ, ℓ} (λ x. x) (Ω {ℓ} (C∙ {ℓ} {B = B} {C = C} b₀ π))) × ◌≡◌ {ℓ}
+          {A = (x : B) × ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
+          (a₀ {ℓ} {B = B} {C = C} b₀ π) (a₀ {ℓ} {B = B} {C = C} b₀ π)}
+      (λ i. Typ {ℓ, ℓ} (λ x. x) (presplit {ℓ} {B = B} {C = C} b₀ π i))
+      (ua {ℓ ⊔ ℓ}
+        {A = (x : PathP {ℓ} (λ i. (C∙ {ℓ} {B = B} {C = C} b₀ π).0) (C∙ {ℓ} {B = B} {C = C} b₀ π).1
+            (C∙ {ℓ} {B = B} {C = C} b₀ π).1)
+          × ◌≡◌ {ℓ} {A = (x : B) × ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)} (b₀, x)
+              (a₀ {ℓ} {B = B} {C = C} b₀ π)}
+        {B = (x : PathP {ℓ} (λ i. (C∙ {ℓ} {B = B} {C = C} b₀ π).0) (C∙ {ℓ} {B = B} {C = C} b₀ π).1
+            (C∙ {ℓ} {B = B} {C = C} b₀ π).1)
+          × ◌≡◌ {ℓ} {A = (x : B) × ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
+              (a₀ {ℓ} {B = B} {C = C} b₀ π) (a₀ {ℓ} {B = B} {C = C} b₀ π)}
+        (Σ_cong_equiv_snd {ℓ, ℓ, ℓ}
+          {A = PathP {ℓ} (λ i. (C∙ {ℓ} {B = B} {C = C} b₀ π).0) (C∙ {ℓ} {B = B} {C = C} b₀ π).1
+            (C∙ {ℓ} {B = B} {C = C} b₀ π).1}
+          (λ a.
+            ◌≡◌ {ℓ} {A = (x : B) × ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)} (b₀, a)
+              (a₀ {ℓ} {B = B} {C = C} b₀ π))
+          (λ a.
+            ◌≡◌ {ℓ} {A = (x : B) × ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
+              (a₀ {ℓ} {B = B} {C = C} b₀ π) (a₀ {ℓ} {B = B} {C = C} b₀ π))
+          (λ p.
+            comp_pathl_equiv {ℓ} {A = (x : B) × ◌≡◌ {ℓ} {A = C} (π x) (c₀ {ℓ} {B = B} {C = C} b₀ π)}
+              {x = a₀ {ℓ} {B = B} {C = C} b₀ π} {y = (b₀, p)} (a₀ {ℓ} {B = B} {C = C} b₀ π)
+              (splitting-mp {ℓ} {B = B} {C = C} b₀ π s section p))))

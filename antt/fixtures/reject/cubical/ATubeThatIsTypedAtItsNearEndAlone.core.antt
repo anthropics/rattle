@@ -1,8 +1,10 @@
--- expect: reject [CofibrationNotEntailed] row
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A tube is typed at a generic dimension (docs/kernel/theory.md, H1). This one covers only where k = 0, at the cap.
--- twin: accept/cubical/ATubeThatIsTypedAtItsNearEndAloneTwin.core.antt; broken: the split does not cover
+-- Of 𝕀, 𝔽 and [φ]: "what they classify has a grammar of its own and no other spelling: a dimension is `0`, `1` or a variable, a
+-- cofibration is built from those, cofibration variables and the connectives, a proof is `*`; no `let`, `the`, split or
+-- application stands for one" (docs/kernel/core.md).
+-- Twin (with i bare): `side` in accept/cubical/DimensionsCofibrationsAndProofsInTheirOwnGrammar.core.antt.
 
-row : (A : Type 0) (a : A) (i : 𝕀) → A
-row = λ A a (i : 𝕀). hcom 0 1 A [i = 0 ↦ k. [k = 0 ↦ a]] a
+bad : (A : Type 0) (a : A) (i : 𝕀) → [(the 𝕀 i) = 0] → A
+bad = λ A a (i : 𝕀). λ [i = 0]. a

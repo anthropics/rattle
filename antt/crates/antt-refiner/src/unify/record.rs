@@ -1,357 +1,385 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Blanks at record types, and at types with one element (s5 §5.2).
+//! Why a value is no solution: each offense is rigid, or can be pruned, or may yet go away (s5 §5.3, condition 3).
 
-use super::Spine;
-use super::solve::{extended, invert};
-use super::{A_LOOK, Compared};
-use crate::wait::{Mark, On, Role, Stage};
-use crate::{El, Res, told};
-use antt_tree::Place;
-use antt_tree::finding::{BlankOrigin, Thing};
-use antt_values::conv::Reads;
+use super::C;
+use super::solve::{Inverse, as_an_entry, at_variables};
+use crate::wait::{Role, Stage};
+use antt_tree::finding::Blocked;
+use antt_values::conv::{Judgment, On, Reads};
 use antt_values::cube::FIELDS;
-use antt_values::{
-    At, Binder, BlankId, Cx, Entry, Kind, Machine, Node, Open, Ren, Set, Tm, Val, View,
-};
-use std::iter::successors;
+use antt_values::hash::Set;
+use antt_values::{BlankId, Entry, Kind, Run, Tag, Val, View, Why};
 
-/// The term under a λ for each variable of `inner` beyond the first `depth`.
-fn abstracted(m: &mut Machine, inner: Cx, depth: u32, mut t: Tm) -> Tm {
-    let x = m.name("x");
-    for l in (depth..inner.depth).rev() {
-        let binder = match m.entry_at(inner, l) {
-            Entry::Dim => Binder::Dim,
-            Entry::Cof => Binder::Cof,
-            _ => Binder::Term,
-        };
-        t = m.out().lam(x, binder, t);
-    }
-    t
+/// So often a call is opened by a layer; then it goes to its head form.
+const LAYERS: u32 = 64;
+
+/// Whether conversion reads a place.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum At {
+    Unread,
+    NotFollowed,
+    /// read, but the blank itself may be dropped if it is all of a case, or of an argument of cases
+    InCases,
+    Read,
 }
 
-fn part_of(el: &mut El, from: BlankId, cx: Cx, ty: Val, what: BlankOrigin) -> crate::Out {
-    let (id, mut out) = el.blank_like(from, cx, ty, what, Role::Free);
-    let mut dead = el.m.row(from).dead().to_vec();
-    dead.retain(|&l| l < el.m.row(id).cx.depth);
-    if !dead.is_empty() {
-        el.m.prune(id, &dead);
-        out.val = el.m.peek(out.val);
-    }
-    out
+pub struct Found {
+    /// a variable, or the blank itself
+    pub rigid: Option<Option<u32>>,
+    pub prune: Vec<(BlankId, Vec<u32>)>,
+    /// blanks that lose all levels from one on
+    pub prune_from: Vec<(BlankId, u32)>,
+    pub why: Blocked,
+    pub occurs: bool,
+    /// a field is taken of it
+    pub projected: bool,
+    /// variables at places that are not followed
+    pub doubtful: Vec<Val>,
+    /// a repeated variable stands where no reading drops it
+    pub stays: bool,
+    seen: Set<(Val, At)>,
+    /// a value, its type if that is at hand, the depth, and how it is read
+    work: Vec<(Val, Val, u32, At)>,
 }
 
-/// The blank, under its applications, becomes a record of new blanks.
-pub fn split(el: &mut El, spine: &Spine) -> bool {
-    let (id, applied) = (spine.id, &spine.frames[..spine.applied]);
-    let plain =
-        |&f: &Val| el.m.kind(f) == Kind::App && el.m.parts(f).iter().all(|x| x != Val::STAR);
-    if el.role(id) != Role::Free || !applied.iter().all(plain) {
-        return false;
-    }
-    let args = applied.iter().map(|&f| el.m.parts(f).len() - 1).sum();
-    let (own, Some((cx, ty))) = (el.m.row(id).cx, extended(el.m, id, args)) else {
-        return false;
+pub fn scan(c: &mut C, j: Judgment, inverse: &Inverse, v: Val) -> Found {
+    let mut found = Found {
+        rigid: None,
+        prune: Vec::new(),
+        prune_from: Vec::new(),
+        why: Blocked::Scope,
+        occurs: false,
+        projected: false,
+        doubtful: Vec::new(),
+        stays: false,
+        seen: Set::default(),
+        work: Vec::new(),
     };
-    let ty = el.m.force(ty);
-    let Some((_, fields, labels)) = el.m.record_fields(ty) else {
-        return false;
-    };
-    let mut parts = Vec::<crate::Out>::new();
-    for k in 0..fields.len() {
-        let field = el.m.entry_type(ty, FIELDS, k, |_, j| parts[j].val);
-        let (from, name) = (told::blank(id), el.m.terms.labels(labels)[k]);
-        let what = BlankOrigin::Component {
-            from,
-            field: Thing::Bare(told::sym(name)),
-        };
-        let next = BlankId(el.m.blanks_made()[0]);
-        el.unifier.field_of.insert(next, (id, name));
-        parts.push(part_of(el, id, cx, field, what));
+    let ty = c.type_of_pair(j).unwrap_or(Val::NONE);
+    found.work.push((v, ty, j.cx.depth, At::Read));
+    while let Some(next) = found.work.pop().filter(|_| found.rigid.is_none()) {
+        let from = found.work.len();
+        found.value(c, inverse, next);
+        found.work[from..].reverse();
     }
-    let all = Vec::from_iter(parts.iter().map(|it| it.tm));
-    let record = el.mk(Node::Rec(labels, &all));
-    let tm = abstracted(el.m, cx, own.depth, record);
-    // (what takes the record names the blank, so that the way back reaches it)
-    let value = el.m.eval_in(own.env, tm);
-    let value = el.m.typed(value, el.m.row(id).ty);
-    el.m.solve(id, value, Some(At { tm, cx: own }));
-    el.unifier.split.push(id);
-    true
+    found
 }
 
-/// With nothing open, a blank that was split is written as the variable whose fields have solved it.
-pub fn contract(el: &mut El) {
-    for id in std::mem::take(&mut el.unifier.split).into_iter().rev() {
-        contract_one(el, id);
-    }
-}
-
-/// `contract` for what is told, whatever is open.
-pub fn contract_to_tell(el: &mut El) {
-    for id in std::mem::take(&mut el.unifier.split).into_iter().rev() {
-        el.unless_it_stops(|el| contract_one(el, id));
-    }
-    for id in (0..el.m.blanks_made()[0]).map(BlankId) {
-        if let Some(whole) = el.m.solution(id).and_then(|v| el.m.shown_for(v))
-            && let cx = el.m.row(id).cx
-            && let Ok(tm) = el.m.read(&Ren::own(cx), whole)
-        {
-            el.m.respell(id, At { tm, cx });
-        }
-    }
-}
-
-fn contract_one(el: &mut El, id: BlankId) {
-    let (cx, ty, value) = (
-        el.m.row(id).cx,
-        el.m.row(id).ty,
-        el.m.solution(id)
-            .expect("a split blank is solved by a record"),
-    );
-    // (a field that was given up has no reading)
-    if el.role(id) == Role::Free && el.m.read_at(&Ren::own(cx), value, ty, cx.depth).is_ok() {
-        let term = el.m.finished_term(id);
-        let tm = el.m.as_found(cx, term.tm, ty);
-        el.m.respell(id, At { tm, ..term });
-        if !matches!(el.m.node(tm), Node::Rec(..) | Node::Lam(..)) {
-            let whole = el.m.eval_in(term.cx.env, tm);
-            el.m.is_shown_as(value, whole);
-        }
-    }
-}
-
-/// The blank has been solved: so may the last field of a record have been.
-pub fn contract_above(el: &mut El, mut id: BlankId) {
-    while let Some(&(whole, _)) = el.unifier.field_of.get(&id) {
-        id = whole;
-        let value =
-            el.m.solution(id)
-                .expect("a split blank is solved by a record");
-        let Some(at) = el.unifier.split.iter().rposition(|&it| it == id) else {
+impl Found {
+    fn offends(&mut self, c: &C, inverse: &Inverse, x: Val, at: At) {
+        let (View::Var(l) | View::Dim(l) | View::CofVar(l)) = c.view(x) else {
+            self.occurs = true;
+            match at {
+                At::Unread => self.why = Blocked::OccursUnread,
+                At::InCases => self.why = Blocked::Occurs,
+                _ => self.rigid = Some(None),
+            }
             return;
         };
-        if el.m.open_in(value) != Open::Nothing {
+        match at {
+            _ if inverse.sees_some_of(c, l) => {
+                self.why = Blocked::NonLinear;
+                self.stays |= at >= At::InCases && inverse.has_no_place_for(l);
+            }
+            At::InCases | At::Read => self.rigid = Some(Some(l)),
+            At::NotFollowed if !self.doubtful.contains(&x) => self.doubtful.push(x),
+            _ => self.why = Blocked::ScopeUnread,
+        }
+    }
+
+    fn value(&mut self, c: &mut C, inverse: &Inverse, (v, ty, d, at): (Val, Val, u32, At)) {
+        let (mut v, mut layers) = (c.open(v), 0);
+        loop {
+            if !c.offends(&inverse.ren, v, d) || !self.seen.insert((v, at)) {
+                return;
+            }
+            if !v.waits() {
+                break;
+            }
+            if at >= At::InCases && !v.meta() && self.at_a_forced_place(c, inverse, v, d) {
+                return;
+            }
+            layers += 1;
+            let on = c.principal_of(v);
+            v = match c.offends(&inverse.ren, on, d) {
+                _ if layers > LAYERS => c.force(v),
+                false => c.on_its_head_form(v),
+                true => c.step(v),
+            };
+            v = c.open(v);
+        }
+        c.meter.walk(16);
+        let whole = at != At::InCases || c.blocker(v) == inverse.ren.occurs;
+        let at = if whole { at } else { At::Read };
+        let ty = c.force(ty);
+        let typed = |c: &C, kinds: &[Kind]| c.kind_of(ty).is_some_and(|it| kinds.contains(&it));
+        match c.view(v) {
+            _ if v.neutral() => {
+                let ty = c.type_of(v).some().or(ty.some());
+                let own = match ty.map(|ty| c.is_read(d, ty)) {
+                    Some(Reads::Yes) => At::Read,
+                    Some(Reads::One) if inverse.ren.elements => return,
+                    Some(Reads::One | Reads::AtMostOne) => At::Unread,
+                    Some(Reads::Open(b)) => {
+                        c.note(On::Blank(b));
+                        At::Unread
+                    }
+                    _ => At::NotFollowed,
+                };
+                self.neutral(c, inverse, v, d, at.min(own));
+            }
+            View::Dim(_) | View::CofVar(_) => self.offends(c, inverse, v, at),
+            View::Con(con, fields) => {
+                let which = match c.view(ty) {
+                    View::Data(of, ..) => Some(c.con_ref(con)).filter(|it| it.data == of),
+                    _ => None,
+                };
+                let which = which.map(|it| it.at);
+                self.entries(c, inverse, fields, ty, which, d, at);
+            }
+            View::Rec(_, fields) => {
+                let which = typed(c, &[Kind::RecTy, Kind::Record]).then_some(FIELDS);
+                self.entries(c, inverse, fields, ty, which, d, at);
+            }
+            View::Data(..) | View::Record(..) => self.arguments(c, inverse, v, d, at),
+            View::Pi(..)
+                if c.pi_dom(v) != Val::NONE && c.kind_of(c.cell(v)) != Some(Kind::ProofSort) =>
+            {
+                let dom = c.pi_dom(v);
+                self.work.push((dom, Val::NONE, d, at));
+                let x = c.read_variable(d, dom).1;
+                let cod = c.pi_cod(v, x);
+                self.work.push((cod, Val::NONE, d + 1, at));
+            }
+            View::RecTy(_, fields) => {
+                let mut earlier = Vec::new();
+                for (k, d) in (0..fields.len()).zip(d..) {
+                    let field = c.entry_type(v, FIELDS, k, |_, j| earlier[j]);
+                    self.work.push((field, Val::NONE, d, at));
+                    earlier.push(c.read_var(d, field));
+                }
+            }
+            View::Ext(n, ..) => {
+                let dims = c.run_of(&Vec::from_iter((d..d + n).map(Val::dim)));
+                let (family, faces) = (c.family(v, dims), c.boundary(v, dims));
+                self.work.push((family, Val::NONE, d + n, at));
+                for k in (0..faces.len()).step_by(2) {
+                    for s in c.clauses(faces.get(k)) {
+                        let [family, side] = [family, faces.get(k + 1)].map(|v| c.subst(v, s));
+                        let side = c.app(side, Val::STAR);
+                        self.work.push((side, family, d + n, at));
+                    }
+                }
+            }
+            View::Lam(..) | View::Function
+                if ty.tag() == Tag::Pi
+                    && !matches!(c.pi_dom(ty), dom if c.kind_of(dom) == Some(Kind::ProofSort)) =>
+            {
+                let dom = c.pi_dom(ty);
+                let x = c.read_variable(d, dom).1;
+                let (body, cod) = (c.app(v, x), c.pi_cod(ty, x));
+                self.work.push((body, cod, d + 1, at));
+            }
+            _ => self.not_followed(c, inverse, [v, ty], d, at),
+        }
+    }
+
+    /// A variable that is the argument at a forced place of a call stays, however the call is opened.
+    fn at_a_forced_place(&mut self, c: &mut C, inverse: &Inverse, v: Val, d: u32) -> bool {
+        c.meter.probe();
+        let View::Call(f, lv, args) = c.view(v) else {
+            return false;
+        };
+        let forced = c.forced_of(f, lv.held(), args.len());
+        let held = |&(k, x): &(usize, Val)| forced.places.has(k) && x.tag() == Tag::Var;
+        let all = Vec::from_iter((0..).zip(args.iter().map(|x| c.open(x))).filter(held));
+        let ty = if all.is_empty() {
+            Val::NONE
+        } else {
+            c.type_of(v)
+        };
+        if ty != Val::NONE && (forced.former || c.is_read(d, ty) == Reads::Yes) {
+            (all.into_iter()).for_each(|it| self.value(c, inverse, (it.1, Val::NONE, d, At::Read)));
+        }
+        self.rigid.is_some() || self.stays
+    }
+
+    fn not_followed(&mut self, c: &mut C, inverse: &Inverse, [v, ty]: [Val; 2], d: u32, at: At) {
+        let mut ren = inverse.ren.clone();
+        while let Err(stop) = c.read_at(&ren, v, ty, d) {
+            let path = Vec::from_iter(c.path(stop));
+            let last = *path.last().expect("what offends");
+            let whole = |c: &C, it| matches!(c.kind_of(it), Some(Kind::Blank | Kind::App));
+            let taken_apart = |&it: &Val| c.blocker(it) == ren.occurs && !whole(c, it);
+            if let (Why::Occurs, Some(it)) = (stop.why, path.into_iter().rfind(taken_apart)) {
+                self.projected |= c.kind(it) == Kind::Proj;
+                return (self.why, self.occurs) = (Blocked::Occurs, true);
+            }
+            match c.flexible(stop) {
+                Some(b) => return self.flexible(c, b, last),
+                None if stop.why == Why::Untyped => return self.why = Blocked::NotInvertible,
+                None => self.offends(c, inverse, last, at.min(At::NotFollowed)),
+            }
+            // (the value may hang on another variable than the first)
+            let (View::Var(_) | View::Dim(_) | View::CofVar(_)) = c.view(last) else {
+                return;
+            };
+            let to = ren.dst;
+            if c.send(&mut ren, last, to).is_some() {
+                return;
+            }
+            (ren.dst, ren.stamp) = (ren.dst + 1, c.stamp());
+        }
+    }
+
+    fn flexible(&mut self, c: &mut C, on: BlankId, offense: Val) {
+        c.note(On::Blank(on));
+        if let View::Blank(..) = c.view(offense) {
+            (self.why, self.occurs) = (Blocked::Occurs, true);
+        }
+    }
+
+    fn entries(
+        &mut self,
+        c: &mut C,
+        inverse: &Inverse,
+        all: Run,
+        of: Val,
+        which: Option<u32>,
+        d: u32,
+        at: At,
+    ) {
+        for (k, x) in all.iter().enumerate() {
+            if c.offends(&inverse.ren, x, d) {
+                let ty = which.map_or(Val::NONE, |which| {
+                    c.entry_type(of, which, k, |_, j| all.get(j))
+                });
+                self.work.push((x, ty, d, at));
+            }
+        }
+    }
+
+    fn arguments(&mut self, c: &mut C, inverse: &Inverse, v: Val, d: u32, at: At) {
+        let (ty, args) = c.function(v);
+        for (k, x) in args.iter().enumerate() {
+            if c.offends(&inverse.ren, x, d) {
+                let dom = c.along(ty, args.to(k), true);
+                self.work.push((x, dom, d, at));
+            }
+        }
+    }
+
+    /// A stuck value, whose type has been looked at.
+    fn neutral(&mut self, c: &mut C, inverse: &Inverse, v: Val, d: u32, at: At) {
+        if !c.offends(&inverse.ren, v, d) {
             return;
         }
-        el.unifier.split.remove(at);
-        contract_one(el, id);
-    }
-}
-
-/// The stuck term of which the record's first field that is read is a field, by η; as folded as it may be.
-fn source(m: &mut Machine, mut v: Val, mut ty: Val) -> Option<Val> {
-    let (mut depth, mut fields) = (crate::keys::OWN, 0);
-    loop {
-        (v, ty) = (m.open(v), m.force(ty));
-        match (m.view(ty), m.view(v)) {
-            (View::Pi(..), _) => {
-                let dom = m.pi_dom(ty);
-                let x = Some(m.variable(depth, dom).1).filter(|&x| x != Val::STAR)?;
-                (v, ty, depth) = (m.app(v, x), m.pi_cod(ty, x), depth + 1);
+        c.deeper();
+        let (own, on) = (inverse.ren.occurs, c.blocker(v));
+        match (c.view(v), on) {
+            (View::Blank(..), _) if on != own => self.another(c, inverse, v, d, at),
+            (View::Blank(..) | View::Var(_), _) => self.offends(c, inverse, v, at),
+            // (by η a field of the blank is a blank of its own)
+            (View::Proj(..), Some(_)) if on == own => {
+                (self.why, self.projected) = (Blocked::Occurs, true)
             }
-            (View::Ext(n, ..), _) => {
-                let dims = m.new_dims(depth, ty);
-                (v, ty, depth) = (m.ext_app(v, dims, ty), m.family(ty, dims), depth + n);
+            // (applied to terms it still occurs; applied to dimensions, a face of its solution may compute it away)
+            (View::App(below, _), Some(_)) if on == own => self.neutral(c, inverse, below, d, at),
+            (View::App(head, args) | View::ExtApp(head, args), Some(_))
+                if on != own
+                    && c.kind(head) == Kind::Blank
+                    && args.iter().all(|x| !c.offends(&inverse.ren, x, d)) =>
+            {
+                self.another(c, inverse, v, d, at)
             }
-            (View::RecTy(..) | View::Record(..), View::Rec(_, all)) => {
-                let read = |k| {
-                    let its = m.field_type(ty, v, k);
-                    let one = matches!(m.is_read(depth, its), Reads::One | Reads::AtMostOne);
-                    (!one).then(|| (all.get(k), its))
+            (_, Some(b)) => {
+                if let Err(stop) = c.read_back(&inverse.ren, v, d) {
+                    self.flexible(c, b, c.path(stop).last().expect("it"))
+                }
+            }
+            (View::App(below, _), _) => {
+                self.neutral(c, inverse, below, d, at);
+                let cases = super::cases::is_eliminated(c, below);
+                self.arguments(
+                    c,
+                    inverse,
+                    v,
+                    d,
+                    if cases { at.min(At::InCases) } else { at },
+                );
+            }
+            (View::Rigid(f, ..), _) => {
+                let at = at.min(if c.lacks_its_body(f) {
+                    At::NotFollowed
+                } else {
+                    At::Read
+                });
+                self.arguments(c, inverse, v, d, at)
+            }
+            (View::ExtApp(below, dims), _) => {
+                self.neutral(c, inverse, below, d, at);
+                dims.iter()
+                    .for_each(|r| self.work.push((r, Val::NONE, d, at)));
+            }
+            (View::Kan(Kind::StuckCoe | Kind::StuckTCoe), _) => {
+                let [from, line, x] = [0, 2, 3].map(|k| c.part(v, k));
+                let (at_a_point, start) = (c.app(line, Val::dim(d)), c.app(line, from));
+                let typed = c.kind(v) == Kind::StuckCoe;
+                self.work.push((at_a_point, Val::NONE, d + 1, at));
+                self.work
+                    .push((x, if typed { start } else { Val::NONE }, d, at));
+                let rest = c.parts(v).to(2).iter().chain(c.parts(v).from(4).iter());
+                self.work.extend(rest.map(|it| (it, Val::NONE, d, at)));
+            }
+            (View::Proj(below, _), _) => self.neutral(c, inverse, below, d, at),
+            (View::Elim(_, below, ..), _) => {
+                let on = if c.take_nothing([v, v]) {
+                    At::Unread
+                } else {
+                    at
                 };
-                ((v, ty), fields) = ((0..all.len()).find_map(read)?, fields + 1);
+                self.neutral(c, inverse, below, d, on);
+                let cases = c.elim_whole(v, 0);
+                self.arguments(c, inverse, cases, d, at.min(At::InCases));
             }
-            _ => {
-                let (mut of, mut left) = (v, fields);
-                while left > 0 && m.is_frame(of) {
-                    left -= u32::from(m.kind(of) == Kind::Proj);
-                    of = m.below(of);
-                }
-                if left == 0 && m.force(of).stuck() {
-                    return (m.open_in(of) == Open::Nothing).then_some(of);
-                }
-                v = m.step(Some(v).filter(|v| v.waits())?);
-            }
+            _ => self.not_followed(c, inverse, [v, Val::NONE], d, at),
         }
     }
-}
 
-/// At the end of a text, solves blanks whose types have one element at most, and says whether it did. `again`: in a second reading, only if a first one has gone that way.
-pub fn give_laws(el: &mut El, since: Mark, again: bool) -> Res<bool> {
-    let mut all = el.unifier.split.clone();
-    all.retain(|&id| !el.born_before(since, On::Blank(id)));
-    let older = |el: &mut El| el.open_now().iter().any(|&it| el.born_before(since, it));
-    let [gave, took] = el.unifier.gave.map(|it| it || !again);
-    let [back, beside] = [
-        gave && !all.is_empty(),
-        took && !el.unifier.calls.is_empty(),
-    ];
-    if !(back || beside) || older(el) {
-        return Ok(false);
-    }
-    Ok(back && the_way_back(el, since, all)? || beside && what_stood_beside(el, since)?)
-}
-
-fn left_to_holes(el: &mut El) -> Set<On> {
-    let theirs = (el.sketch).then(|| el.belonging_to_holes(Mark::default()));
-    Set::from_iter(theirs.into_iter().flatten().map(|it| it.0))
-}
-
-/// A free blank among a call's arguments takes the same argument of the call that it met, once nothing is open in that, if the types convert.
-fn what_stood_beside(el: &mut El, since: Mark) -> Res<bool> {
-    let (before, mut theirs, mut not) = (el.progress(), None, Set::default());
-    for (met, site) in std::mem::take(&mut el.unifier.calls) {
-        if el.m.open_in(met.a).max(el.m.open_in(met.b)) != Open::Terms {
-            continue;
+    /// The offense lies in the environment of another open blank, which `applied` applies.
+    fn another(&mut self, c: &mut C, inverse: &Inverse, applied: Val, d: u32, at: At) {
+        let v = c.principal_of(applied);
+        let (id, place) = (BlankId(c.aux(v)), c.place_of(v));
+        let (own, role) = (c.row(id).cx, c.host.role(id));
+        if role == Role::StandIn && c.host.stage() > Stage::Walk && c.host.narrow(id) {
+            return;
         }
-        let ([xs, ys], mut later) = ([met.a, met.b].map(|v| el.m.parts(v).from(1)), false);
-        for (k, [x, y]) in xs.iter().zip(ys.iter()).map(<[Val; 2]>::from).enumerate() {
-            for (a, b, of) in [(x, y, met.b), (y, x, met.a)] {
-                let a = a.meta().then(|| el.m.within(A_LOOK, |m| m.open(a)));
-                let Some((a, View::Blank(id, _))) = a.flatten().map(|a| (a, el.m.view(a))) else {
-                    continue;
-                };
-                let (on, depth, own) = (On::Blank(id), el.m.row(id).cx.depth, el.m.row(id).ty);
-                if el.role(id) == Role::Hole && el.is_older(since, on) {
-                    continue;
-                }
-                if el.m.open_in(b) != Open::Nothing {
-                    later = true;
-                    continue;
-                }
-                let one = |m: &mut Machine| m.is_read(depth, own) == Reads::AtMostOne;
-                if not.contains(&id)
-                    || el.role(id) != Role::Free
-                    || el.is_older(since, on)
-                    || el.m.within(A_LOOK, one) != Some(true)
-                    || theirs
-                        .get_or_insert_with(|| left_to_holes(el))
-                        .contains(&on)
-                {
-                    not.insert(id);
-                    continue;
-                }
-                let fits = |m: &mut Machine| {
-                    let (ty, (of, args)) = (m.type_of(a), m.function(of));
-                    let its = m.along(of, args.to(k), true);
-                    (its != Val::NONE && m.conv(met.depth as usize, Val::NONE, its, ty))
-                        .then_some(ty)
-                };
-                if let Some(ty @ Some(_)) = el.m.within(A_LOOK, fits) {
-                    el.compare_to_solve(super::Pair { ty, a, b, ..met }, site.clone())?;
-                    el.unifier.gave[1] |= !el.is_open(id);
-                }
-            }
-        }
-        el.unifier.calls.extend(later.then_some((met, site)));
-    }
-    Ok(el.progress() != before)
-}
-
-/// Past open fields: the record is the stuck term whose fields have solved all others. The oldest comes first, after those inside it;
-/// then the latest.
-fn the_way_back(el: &mut El, since: Mark, mut all: Vec<BlankId>) -> Res<bool> {
-    let (before, theirs) = (el.progress(), left_to_holes(el));
-    let latest = all.clone().into_iter().rev();
-    let outer = |id: &BlankId| Some(el.unifier.field_of.get(id)?.0);
-    all.sort_by_cached_key(|&id| (successors(Some(id), outer).last().map(|it| it.0), !id.0));
-    for id in all.into_iter().chain(latest) {
-        let (cx, ty, mut open) = (el.m.row(id).cx, el.m.row(id).ty, Vec::new());
-        let value = el.m.solution(id).expect("it is solved by a record");
-        el.m.meter.walk(1);
-        el.open_in_value(value, &mut open);
-        let law = |&on: &On| match on {
-            On::Blank(b) if el.role(b) == Role::Free && !el.is_older(since, on) => {
-                let (_, label) = *el.unifier.field_of.get(&b).filter(|it| it.0 == id)?;
-                let law = el.m.is_read(el.m.row(b).cx.depth, el.m.row(b).ty) == Reads::AtMostOne;
-                (law && !theirs.contains(&on)).then_some((b, label))
-            }
-            _ => None,
-        };
-        let laws = Option::<Vec<_>>::from_iter(open.iter().map(law)).unwrap_or_default();
-        if !laws.is_empty()
-            && el.m.read_at(&Ren::own(cx), value, ty, cx.depth).is_ok()
-            && let Some(whole) = source(el.m, value, ty)
-            && let Ok(tm) = el.m.read(&Ren::own(cx), whole)
-            && let Some(of) = el.m.type_of(whole).some()
-            && el.m.conv(cx.depth as usize, Val::NONE, of, ty)
-            && el.m.conv(cx.depth as usize, ty, value, whole)
+        let mut variables = Vec::new();
+        let mut pattern = at >= At::InCases && role == Role::Free && at_variables(c, applied, d);
+        if let Some(from) = c
+            .lacks_all_from(&inverse.ren, v)
+            .filter(|_| pattern && inverse.repeated.is_empty())
         {
-            for (b, label) in laws {
-                let tm = el.mk(Node::Proj(tm, label));
-                if el.is_open(b) && el.m.at_home(b, At { tm, cx }).is_some() {
-                    el.m.solve_by(b, At { tm, cx });
+            c.note(On::Blank(id));
+            return self.prune_from.push((id, from));
+        }
+        for l in c.unread(&inverse.ren, v) {
+            let (entry, x) = (c.entry_at(own, l), c.at_level(place, l));
+            let x = as_an_entry(c, x, Stage::Horizon);
+            match c.view(x) {
+                View::Var(level) | View::Dim(level) | View::CofVar(level) => {
+                    self.flexible(c, id, x);
+                    pattern &= entry == Entry::Var && !inverse.sees_some_of(c, level);
+                    variables.push(l);
                 }
-            }
-            if el.m.open_in(value) == Open::Nothing {
-                el.unifier.gave[0] = true;
-                el.unifier.split.retain(|&it| it != id);
-                el.m.respell(id, At { tm, cx });
-                el.m.is_shown_as(value, whole);
-                contract_above(el, id);
+                _ => self.work.push((x, Val::NONE, d, At::Unread)),
             }
         }
+        c.note(On::Blank(id));
+        if pattern && !variables.is_empty() {
+            self.prune.push((id, variables));
+        }
     }
-    el.settle().map(|()| el.progress() != before)
-}
-
-pub fn give_unit(el: &mut El, id: BlankId) {
-    let (cx, ty) = (el.m.row(id).cx, el.m.row(id).ty);
-    if el.is_open(id)
-        && matches!(el.role(id), Role::Free | Role::Instance)
-        && let Some(tm) = el.m.only_element(cx.depth, ty)
-    {
-        el.m.solve_by(id, At { tm, cx });
-        contract_above(el, id);
-    }
-}
-
-pub fn give_units(el: &mut El, from: u32) -> Res {
-    (from..el.m.blanks_made()[0]).for_each(|b| give_unit(el, BlankId(b)));
-    Ok(())
-}
-
-/// The blank at the head of a type becomes a product of new types, each over the components before it.
-pub fn refine_to_product(el: &mut El, ty: Val, parts: u32, at: Place) -> Res<bool> {
-    el.m.meter.probe();
-    let ty = el.m.force(ty);
-    let Some(spine) = Spine::of(el.m, ty).filter(|s| el.role(s.id) == Role::Free) else {
-        return Ok(false);
-    };
-    if spine.next(el.m) == Some(Kind::Proj) && split(el, &spine) {
-        return refine_to_product(el, ty, parts, at);
-    }
-    let (id, cx, sort) = (spine.id, el.m.row(spine.id).cx, el.m.row(spine.id).ty);
-    if !spine.frames.is_empty() || invert(el.m, &spine, u32::MAX / 2, Stage::Horizon).is_err() {
-        return Ok(false);
-    }
-    let Some(level) = el.m.force(sort).as_universe() else {
-        return Ok(false);
-    };
-    let (mut inner, mut fields, mut labels, mut all) =
-        (cx, Vec::new(), Vec::new(), el.m.level_nat(0));
-    for k in 0..parts {
-        let next = antt_tree::finding::Blank(el.m.blanks_made()[0]);
-        let l = el.level_blank(at, antt_tree::finding::LevelOrigin::UniverseOf(next));
-        let its = el.m.terms.level_scope(l) - 1;
-        el.inherit_age(On::Level(its), On::Blank(id));
-        let (from, part) = (told::blank(id), Thing::Position(k));
-        let out = part_of(
-            el,
-            id,
-            inner,
-            el.m.universe_at(l),
-            BlankOrigin::Refined { from, part },
-        );
-        el.tell_as(BlankId(next.0), at, BlankOrigin::Refined { from, part });
-        (inner, all) = (el.m.assume(inner, out.val).0, el.m.level_max(all, l));
-        fields.push(out.tm);
-        labels.push(el.m.out().position(k as usize));
-    }
-    let labels = el.m.out().labels(&labels);
-    let product = el.mk(Node::RecTy(labels, &fields));
-    el.m.solve_by(id, At { tm: product, cx });
-    Ok(!matches!(el.levels_equal(level, all), Compared::Differs(_)))
 }

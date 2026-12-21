@@ -1,15 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Vec, nil, cons
-
-mod _ (A : Type 0) where
-  abbrev pub vlen·hand : {n : ℕ} → Vec A n → ℕ
-  vlen·hand {n = n} x = (elim x as (λ y x'. (n° : ℕ) (q : Id ℕ y n°) → ℕ)
-    [ nil ↦ λ n° q. J ℕ zero (λ n₁ _. ℕ) zero n° q
-    | cons m a (t → h) ↦ λ n° q. J ℕ (suc m) (λ n₁ _. ℕ) (suc (h m refl)) n° q ]) n refl
-  -- the clauses, stated of the hand-written term
-  abbrev c-0 : Id ℕ (vlen·hand nil) zero
-  c-0 = refl
-  abbrev c-1 : (m : ℕ) (a : A) (t : Vec A m) → Id ℕ (vlen·hand (cons m a t)) (suc (vlen·hand t))
-  c-1 m a t = refl
+{
+ "functions": [
+  "vlen"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2 with a reach",
+  "3.9 (iv)",
+  "7.6 (w a copy, on the scrutinee's side)",
+  "7.6 block",
+  "7.9 J",
+  "9.4"
+ ],
+ "derivation": "ind node on x with reach n (copy n°); motive λ y x'. (n° : ℕ) (q : Id ℕ y n°) → ℕ. nil: Binder n° ≔ zero by J, Ξ = (). cons: state m, a, t, h, n°, q; Binder n° ≔ suc m by J, block {m} already before w, Ξ = (); rest = suc (h m refl).",
+ "term_by": "a hand",
+ "note": "The text gives the stated clauses c-0 and c-1 (names kept) but not the author's clauses; those are recovered from the tree and the statements. Bool is declared in the text but unused, so it is dropped from the Prelude. n is implicit; in stated and agree it is left to inference from the vector's type. Nothing stays in this term, though the run sits in the 'stays' folder."
+}

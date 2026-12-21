@@ -1,173 +1,312 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Waiting with a mutex unlocked.
+-- The dialect's locks each wrap one of std's.
 from RattleGenerated.Prelude use ThisTarget
-mod Condvar {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use covers_listed, implementing_listed, may_allocate
-from Rattle.core.specs.Threads.Guarded use guarded
-from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use
-    callee_floor, calls_down, passing_in, with_plain, the_partial
+mod DialectTails {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+use Rattle.core.contracts {𝓁} as core_contracts
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use calls_down, rewriting_latest, with_plain
 from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
 from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
-from Rattle.core.specs.Lemmas.Written use fact_of, implies, impossible, vacuous, with_clause
-use Rattle.os.contracts {𝓁} as os_contracts
-from Rattle.os.specs.Guarded use lock_at
-from Rattle.os.specs.Lemmas.Lock.Sharing {𝓁} use is_lock_twice
-from Rattle.os.specs.Lock.Whole use holding, is_lock, lock_field
-from Rattle.os.specs.Locking {𝓁} use acquires, to_acquire, to_drop
+from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use past_words
+from Rattle.core.specs.Lemmas.Objects.Tails.Cells {𝓁} use
+    is_tail, nth_field, struct_out, struct_shared, tail_made, wrapped_cell
+from Rattle.core.specs.Lemmas.Objects.Tails.Marks {𝓁} use cell_marks
+from Rattle.core.specs.Lemmas.Objects.Tails.References {𝓁} use ref_tail_in, ref_tail_out
+from Rattle.core.specs.Lemmas.Objects.Tails.Structs use IsStruct, is_struct
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use implementing_plain
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use the_row
 use Rattle.std.contracts {𝓁} as contracts
-use Rattle.std.crate.contracts {𝓁} as private_contracts
+use Rattle.std.crate.contracts {𝓁} as private
 use Rattle.std.crate.goals {𝓁} as goals
-from Rattle.std.crate.proofs.Concurrency.Sync.Mutex {𝓁} use callee_needs, may_acquire, never_true
-from Rattle.std.crate.proofs.Concurrency.Sync.Types {𝓁} use guard_type, is_guard
+from Rattle.std.crate.proofs.Concurrency.RwLock.Tails {𝓁} use rw_lock_cell, rw_lock_owns
+from Rattle.std.crate.proofs.Concurrency.RwLock.Types {𝓁} use RwLock, the_rw_lock
+from Rattle.std.crate.proofs.Concurrency.Sync.Mutex {𝓁} use the_mutex
+from Rattle.std.crate.proofs.Concurrency.Sync.Tails {𝓁} use mutex_cell, mutex_owns
+from Rattle.std.crate.proofs.Concurrency.Sync.Types {𝓁} use Mutex, Unleveled, applied_to
 use Rattle.std.crate.src
 use Rattle.std.mir
-from Rattle.std.specs.Concurrency.Mutex use Held, debt_for, guard_value, held_in, raw_level
+use Rattle.std.types {𝓁} as types
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Steps {𝓁, 𝓁} use by_spec, frees, leaving
-from RattleContracts.Witness {𝓁} use offers_enter
-from RattleDescriptions.Rows {𝓁} use calls_rows
-from RattleDescriptions.Use {𝓁} use partial_only
-from RattleLanguage.Value use ptr
-from RattleOwnership.Formula {𝓁} use ◌⋆◌
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use left_of, listed, number, pair, right_of
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from RattleContracts.Forms.Facts use by_fact
+from RattleContracts.Steps {𝓁, 𝓁} use leaving, with_laws
+from RattleDenotation.Coroutine use inside
+from RattleDescriptions.DataType {𝓁} use DataType, fields_use
+from RattleDescriptions.Pointers {𝓁} use droppable_dyn
+from RattleDescriptions.Rows {𝓁} use calls_rows, row_for_index
+from RattleDescriptions.Use {𝓁} use lower_rank
+from RattleGenerated.Logic.Types.Forms {𝓁} use only_named
+from RattleGenerated.Logic.Types.Rules {𝓁} use as_marker_rule, rule_use
+from RattleLanguage.Options use all
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use to_args
+from RattleOwnership.Builtin {𝓁} use Scalar
+from RattleOwnership.Meaning {𝓁} use shared
+from RattleOwnership.Model use left_of, nil, right_of
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use first_value, other_values, raw_pointer_type
-from RattleSep.Obtaining use learn
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Steps {𝓁} use assigning, calling, returning, rewriting
-from RattleSep.Statements.Symbolic use directly
+from RattleOwnership.Values use first_value
+from RattleSep.Places.Offsets {𝓁} use first_field
+from RattleSep.Places.Typing use declared_variants
+from RattleSep.Statements.Steps {𝓁} use returning, rewriting
 from RattleSpecs.Contract {𝓁} use the_logic
-use RattleSpecs.Forms.Picking {0, 𝓁} as small
-from RattleSpecs.Owing use owing_spec
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, first, itself, mono, same, second, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, choosing₁, first, itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, update, ◌>>=◌, ◌>>◌
 from RattleStatements.Proofs.Calls {𝓁} use known_by
-from RattleStatements.Proofs.Floors {𝓁} use same_floor
-from RattleStatements.Proofs.Rows {𝓁} use row_declared
-from RattleStatements.Use {𝓁} use calls_partially
-from RattleTypes.Lifetime use meet_right
-from RattleTypes.Observing use observed_possible
-from RattleTypes.Rules.Inclusion {𝓁} use included_twice
-from RattleTyping.Givens {𝓁} use use_among
-from std.Bool use false, true
+from RattleStatements.Proofs.DataType {𝓁} use owns_its_fields
+from RattleTriples.State.Bytes {𝓁} use shape
+from RattleTriples.Tests use T
+from RattleTypes.Lifetime use meet_left
+from RattleTyping.Givens use use_among
+from RattleTyping.Items {𝓁} use arguments_of
 from std.List use [], ◌∷◌
 from std.Option use none
-from std.Path use refl, sym, ◌≡◌
+from std.Path use refl, sym
 
-has_no_level : (it : Held) → (debt_for it).is_owed ≡ false → it.mutex ≡ 0
-has_no_level it = by_cases it.mutex
-  where
-    by_cases : (mutex : ℕ) → (debt_for (record it { mutex = mutex })).is_owed ≡ false → mutex ≡ 0
-    by_cases zero _ = refl
-    by_cases (suc _) e = let clash : true ≡ false = e in absurd (cc only clash)
+abbrev dialect_mutex : DataType
+dialect_mutex = contracts.lang-rust-sync-mutex-Mutex-type mir.lang-rust-sync-mutex-Mutex
+
+abbrev DialectMutex : Name → Name
+DialectMutex = types.lang-rust-sync-mutex-Mutex-name
+
+abbrev dialect_rw_lock : DataType
+dialect_rw_lock = contracts.lang-rust-sync-rw_lock-RwLock-type mir.lang-rust-sync-rw_lock-RwLock
+
+abbrev DialectRwLock : Name → Name
+DialectRwLock = types.lang-rust-sync-rw_lock-RwLock-name
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub sync-mutex-impl-MutexGuard-T-wait-by_hand : goals.sync-mutex-impl-MutexGuard-T-wait
-  sync-mutex-impl-MutexGuard-T-wait-by_hand G B g uses met _ =
-      let all = goals.sync-mutex-impl-MutexGuard-T-wait-uses in
+  pub lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail-by_hand :
+      goals.lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail
+  lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail-by_hand G B x uses _ _ =
+      let all =
+        goals.lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail-uses in
       let has = use_among G B.callees all uses in
-      let defines = has contracts.sync-mutex-MutexGuard-ownership refl in
-      let releases = os_contracts.lock-release-contract in
-      let release_rows = os_contracts.lock-release-rows in
-      let sleeps = private_contracts.sync-futex-wait-contract in
-      implementing_listed src.sync-mutex-impl-MutexGuard-T-wait [ concrete_of g.T.name ]
-        private_contracts.sync-mutex-impl-MutexGuard-T-wait-contract none B g
-        (known_by G B.callees all uses) refl refl
-        λ permitted (a, _) τ t during suits. do
-          let instance allocating = may_allocate B.wanted permitted refl
+      let K = known_by G B.callees all uses in
+      let new = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-contract in
+      let rows = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-rows in
+      let T = x.T.name in
+      let drop_id : ℕ = _ in
+      let its_drop = core_contracts.ops-Drop-drop-dyn {𝓁, 𝓁} S.declarations x.D-Drop in
+      let D = (droppable_dyn x.D-dyn drop_id its_drop).name in
+      let U = DialectMutex T in
+      let C = DialectMutex D in
+      let O = Scalar Ty.unit in
+      let defines = has (fields_use dialect_mutex) refl in
+      let owns = mutex_owns (the_mutex K (has contracts.sync-mutex-Mutex-ownership refl) refl) T in
+      let shape =
+        wrapped_cell (applied_to dialect_mutex.head) (mutex_cell K refl)
+          λ _. is_struct K refl refl in
+      let inside =
+        struct_out ⦃B = G.runtime.builtins⦄
+          (owns_its_fields dialect_mutex defines (arguments_of U)) in
+      implementing_plain src.lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail
+        [ concrete_of T, concrete_of D ]
+        contracts.lang-rust-sync-mutex-object-impl-FromSizedCell-Mutex-T-for-Mutex-D-tail-contract
+        none B x K refl refl
+        λ no_limit _ τ t _ suits. do
+          let instance unlimited = no_limit
           let instance calm = entered B t suits
-          let T = g.T.name
-          let κ = g.lifetime-0
-          let lasts =
-              ⊑_trans during (⊑_trans (meet_right (a.ghost.0 0) _) (fact_of met.0.satisfied))
-          let offers = passed_on B t (callee_floor B 1).measure suits
-          let m = left_of a.models
-          let held = held_in (right_of m)
-          let rest = other_values a.values
-          facts ← learn [ "pre" ] (second _ ⨾ observed_possible _)
-          let (is_unowed, is_partial, _, _) = facts.1
-          let not_total = never_true B.wanted.is_total (implies is_partial)
-          have [ "pre" ] [ "guard", "arguments" ] (first _)
-          z ← obtain "guard" ((is_guard defines κ T).unpacks m (first_value a.values))
-          rewriting 0 refl (sym z.4)
-          have [ "guard" ] [ "included", "value", "lock" ] itself
-          y ← obtain "lock" itself
-          let at_level = λ (mutex : ℕ). lock_at (raw_level mutex) z.0 z.2 y.0
-          let l = at_level 0
-          let P = guarded T z.0 z.1 z.3
-          have [ "lock" ] [ "lock", "holding" ] (
-              along (λ n. mean (is_lock (at_level n) P ⋆ holding (at_level n) P held.hold))
-                (has_no_level held is_unowed.lower))
-          have [ "value" ] [ "value" ] (choosing _ (left_of m) itself ⨾ same (mean P))
-          assigning refl
-          past_copies refl
-          have [ "included" ] [ "included", "longer" ] (included_twice _ _)
-          have [ "lock" ] [ "lock", "copy" ] (is_lock_twice l P)
-          _ ←
+          v ←
               invoking τ t
-                (row_declared G releases release_rows partial_only (record {})
-                  B.wanted (callee_floor B 1) (callee_floor B 1)
-                  (has (calls_rows partial_only releases release_rows) refl)
-                  (not_total, same_floor (callee_floor B 1)) tt tt (to_drop κ l P))
-                held.hold [ "longer", "copy", "value", "holding" ] "_" refl lasts tt
-                (calls_down B 1) itself
-          past_copies refl
-          _ ←
-              invoking τ t
-                (the_partial G B B.witnesses.during sleeps (record {})
-                  (has (calls_partially sleeps) refl) (implies is_partial) (tt, tt))
-                (passing_in (a.ghost.0 0)
-                  [ left_of (right_of a.models), left_of (right_of (right_of a.models)) ]
-                  [ first_value rest, first_value (other_values rest) ])
-                [ "arguments" ] "_" refl during (passed_on B t _ suits) (calls_down B 1)
-                (with_plain λ _. (tt, is_partial,
-                  covers_listed B.wanted permitted refl (λ it. it.lower) (λ _ _ it. it.lower), tt))
-          past_copies refl
-          have [ "included" ] [ "included", "longer" ] (included_twice _ _)
-          have [ "lock" ] [ "lock", "copy" ] (is_lock_twice l P)
-          let spec = acquires κ l P (callee_needs B).fold
-          let relock = os_contracts.lock-reacquire-contract
-          let rows = os_contracts.lock-reacquire-rows
-          let callee =
-              row_declared G relock rows partial_only (record {}) B.wanted
-                (callee_floor B 1) (callee_floor B 1)
-                (has (calls_rows partial_only relock rows) refl)
-                (not_total, same_floor (callee_floor B 1)) tt tt (to_acquire κ l P)
-          let me : small.Caller spec.contract = record {
-            picked = tt;
-            token = τ;
-            thread = t;
-            lasts = lasts;
-            suits =
-                may_acquire B.wanted (callee_floor B 1) t 0 offers (vacuous is_partial);
-          }
-          _ ←
-              calling (λ v. mean ((owing_spec spec).post me v))
-                [ "alive", "thread", "longer", "copy" ] "post" refl directly
-                (by_spec [ (raw_pointer_type, ptr l.pointer) ] callee me
-                  ⦃calm = frees (callee_needs B).fold t _ _
-                    (offers_enter (callee_needs B) t offers)⦄
-                  refl (calls_down B 1) (give refl))
-          have [ "post" ] [ "alive", "post" ] itself
-          hold ← obtain "post" itself
-          have [ "post" ] [ "thread", "value", "holding" ] itself
-          x ← obtain "value" itself
-          let numbers =
-              listed [ number 0, number (lock_field {𝓁} l 0).address, number hold.0, number hold.1 ]
-          have [ "included", "value", "lock", "holding" ] [ "guard" ] (
-              choosing _ (z.0, z.1, z.2, z.3, refl)
-                (mono itself (mono itself (choosing _ (y.0, refl) itself)))
-              ⨾ (is_guard defines κ T).packs (pair x numbers) (guard_value (guard_type T) z.2 z.3))
-          past_copies refl
+                (the_row G B new rows
+                  (record {
+                    U = only_named U;
+                    T = x.T;
+                    D = only_named D;
+                    C = only_named C;
+                    O = only_named O;
+                  })
+                  (has (calls_rows lower_rank new rows) refl) (tt, tt) (row_for_index tt))
+                tt [] "_" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
+          let rule = contracts.lang-rust-sync-mutex-Mutex-threads-rule
+          with_laws [] [ "tail" ] (
+              tail_made U T D C O nil v (has core_contracts.object-tail-Tail-ownership refl) refl
+                (is_tail U T C O shape refl λ m whole_value.
+                  inside m whole_value ⨾ first _ ⨾ owns _ (nth_field 0 whole_value))
+                (cell_marks (as_marker_rule rule) U T D C O (has (rule_use rule) refl) refl))
           returning refl
-          leaving [ "guard" ] refl
-              (choosing _ (pair x numbers) (with_clause λ _. refl))
+          leaving [ "tail" ] refl (choosing _ nil (with_plain λ _. tt))
+
+  pub lang-rust-sync-mutex-object-wrapped-by_hand : goals.lang-rust-sync-mutex-object-wrapped
+  lang-rust-sync-mutex-object-wrapped-by_hand G B x uses _ _ =
+      let all = goals.lang-rust-sync-mutex-object-wrapped-uses in
+      let has = use_among G B.callees all uses in
+      let K = known_by G B.callees all uses in
+      let tails = has core_contracts.object-tail-RefTail-ownership refl in
+      let defines = has (fields_use dialect_mutex) refl in
+      let callee = core_contracts.object-tail-cells-impl-RefTail-a-D-C-only_field-contract in
+      let rows = core_contracts.object-tail-cells-impl-RefTail-a-D-C-only_field-rows in
+      let D = x.D.name in
+      implementing_plain src.lang-rust-sync-mutex-object-wrapped [ concrete_of D ]
+        private.lang-rust-sync-mutex-object-wrapped-contract none B x K refl refl
+        λ no_limit (a, _) τ t during suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let κ = a.ghost.0 0
+          w ← obtain "pre" (
+              first _
+              ⨾ first _
+              ⨾ ref_tail_out tails κ D (DialectMutex D) (left_of a.models) (first_value a.values))
+          rewriting 0 refl (sym w.are)
+          (T, (tag, m, is_table)) ← obtain₁ "pre" itself
+          let p = w.address
+          let struct : IsStruct (concrete_of (DialectMutex T)) [ concrete_of (Mutex T Unleveled) ] =
+              is_struct K refl refl
+          let declared = K.has_types dialect_mutex.head.id _ refl
+          let variants = declared_variants declared (to_args [ concrete_of T ]) refl
+          have [ "pre" ] [ "table", "cell" ] itself
+          update [ "cell", "alive" ] [ "fields" ] (
+              struct_shared ⦃B = G.runtime.builtins⦄
+                (owns_its_fields dialect_mutex defines (arguments_of (DialectMutex T))) τ m p struct
+                variants (⊑_trans during (meet_left κ B.witnesses.during)))
+          is_place ← obtain "fields" itself
+          have [ "fields" ] [ "fields", "alive" ] itself
+          _ ←
+              invoking τ t
+                (the_row G B callee rows
+                  (record {
+                    lifetime-a = [];
+                    D = x.D;
+                    C = only_named (DialectMutex D);
+                    I = only_named (Mutex D Unleveled);
+                  })
+                  (has (calls_rows lower_rank callee rows) refl)
+                  (tt, (record { satisfied = by_fact ⊑_static }, tt)) (row_for_index tt))
+                (p, w.table) [] "known" refl ⊑_static (passed_on B t _ suits) (calls_down B 1)
+                itself
+          is_known ← obtain "known" itself
+          rewriting_latest refl is_known
+          past_words refl
+          returning refl
+          leaving [ "table", "fields" ] refl (
+              choosing _ nil (
+                choosing₁ _ (T, (tag, left_of (right_of m), is_table))
+                  (mono itself (
+                    first _
+                    ⨾ along (shared (Mutex T Unleveled) κ (left_of (right_of m)))
+                        (first_field is_place.has_layout variants declared refl p)))
+                ⨾ ref_tail_in tails κ D (Mutex D Unleveled) nil p w.table
+                ⨾ with_plain λ _. tt))
+
+  pub lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-by_hand :
+      goals.lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail
+  lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-by_hand G B x uses _
+        _ =
+      let all =
+        goals.lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-uses in
+      let has = use_among G B.callees all uses in
+      let K = known_by G B.callees all uses in
+      let new = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-contract in
+      let rows = core_contracts.object-tail-impl-Tail-U-T-D-C-O-new-rows in
+      let T = x.T.name in
+      let drop_id : ℕ = _ in
+      let its_drop = core_contracts.ops-Drop-drop-dyn {𝓁, 𝓁} S.declarations x.D-Drop in
+      let D = (droppable_dyn x.D-dyn drop_id its_drop).name in
+      let U = DialectRwLock T in
+      let C = DialectRwLock D in
+      let O = Scalar Ty.unit in
+      let defines = has (fields_use dialect_rw_lock) refl in
+      let owns =
+        rw_lock_owns (the_rw_lock K (has contracts.sync-rw_lock-RwLock-ownership refl) refl) T in
+      let shape =
+        wrapped_cell (applied_to dialect_rw_lock.head) (rw_lock_cell K refl)
+          λ _. is_struct K refl refl in
+      let inside =
+        struct_out ⦃B = G.runtime.builtins⦄
+          (owns_its_fields dialect_rw_lock defines (arguments_of U)) in
+      implementing_plain
+        src.lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail
+        [ concrete_of T, concrete_of D ]
+        contracts.lang-rust-sync-rw_lock-object-impl-FromSizedCell-RwLock-T-for-RwLock-D-tail-contract
+        none B x K refl refl
+        λ no_limit _ τ t _ suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          v ←
+              invoking τ t
+                (the_row G B new rows
+                  (record {
+                    U = only_named U;
+                    T = x.T;
+                    D = only_named D;
+                    C = only_named C;
+                    O = only_named O;
+                  })
+                  (has (calls_rows lower_rank new rows) refl) (tt, tt) (row_for_index tt))
+                tt [] "_" refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
+          let rule = contracts.lang-rust-sync-rw_lock-RwLock-threads-rule
+          with_laws [] [ "tail" ] (
+              tail_made U T D C O nil v (has core_contracts.object-tail-Tail-ownership refl) refl
+                (is_tail U T C O shape refl λ m whole_value.
+                  inside m whole_value ⨾ first _ ⨾ owns _ (nth_field 0 whole_value))
+                (cell_marks (as_marker_rule rule) U T D C O (has (rule_use rule) refl) refl))
+          returning refl
+          leaving [ "tail" ] refl (choosing _ nil (with_plain λ _. tt))
+
+  pub lang-rust-sync-rw_lock-object-wrapped-by_hand : goals.lang-rust-sync-rw_lock-object-wrapped
+  lang-rust-sync-rw_lock-object-wrapped-by_hand G B x uses _ _ =
+      let all = goals.lang-rust-sync-rw_lock-object-wrapped-uses in
+      let has = use_among G B.callees all uses in
+      let K = known_by G B.callees all uses in
+      let tails = has core_contracts.object-tail-RefTail-ownership refl in
+      let defines = has (fields_use dialect_rw_lock) refl in
+      let callee = core_contracts.object-tail-cells-impl-RefTail-a-D-C-only_field-contract in
+      let rows = core_contracts.object-tail-cells-impl-RefTail-a-D-C-only_field-rows in
+      let D = x.D.name in
+      implementing_plain src.lang-rust-sync-rw_lock-object-wrapped [ concrete_of D ]
+        private.lang-rust-sync-rw_lock-object-wrapped-contract none B x K refl refl
+        λ no_limit (a, _) τ t during suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let κ = a.ghost.0 0
+          w ← obtain "pre" (
+              first _
+              ⨾ first _
+              ⨾ ref_tail_out tails κ D (DialectRwLock D) (left_of a.models) (first_value a.values))
+          rewriting 0 refl (sym w.are)
+          (T, (tag, m, is_table)) ← obtain₁ "pre" itself
+          let p = w.address
+          let struct : IsStruct (concrete_of (DialectRwLock T))
+                [ concrete_of (RwLock T Unleveled) ] =
+              is_struct K refl refl
+          let declared = K.has_types dialect_rw_lock.head.id _ refl
+          let variants = declared_variants declared (to_args [ concrete_of T ]) refl
+          have [ "pre" ] [ "table", "cell" ] itself
+          update [ "cell", "alive" ] [ "fields" ] (
+              struct_shared ⦃B = G.runtime.builtins⦄
+                (owns_its_fields dialect_rw_lock defines (arguments_of (DialectRwLock T))) τ m p
+                struct variants (⊑_trans during (meet_left κ B.witnesses.during)))
+          is_place ← obtain "fields" itself
+          have [ "fields" ] [ "fields", "alive" ] itself
+          _ ←
+              invoking τ t
+                (the_row G B callee rows
+                  (record {
+                    lifetime-a = [];
+                    D = x.D;
+                    C = only_named (DialectRwLock D);
+                    I = only_named (RwLock D Unleveled);
+                  })
+                  (has (calls_rows lower_rank callee rows) refl)
+                  (tt, (record { satisfied = by_fact ⊑_static }, tt)) (row_for_index tt))
+                (p, w.table) [] "known" refl ⊑_static (passed_on B t _ suits) (calls_down B 1)
+                itself
+          is_known ← obtain "known" itself
+          rewriting_latest refl is_known
+          past_words refl
+          returning refl
+          leaving [ "table", "fields" ] refl (
+              choosing _ nil (
+                choosing₁ _ (T, (tag, left_of (right_of m), is_table))
+                  (mono itself (
+                    first _
+                    ⨾ along (shared (RwLock T Unleveled) κ (left_of (right_of m)))
+                        (first_field is_place.has_layout variants declared refl p)))
+                ⨾ ref_tail_in tails κ D (RwLock D Unleveled) nil p w.table
+                ⨾ with_plain λ _. tt))

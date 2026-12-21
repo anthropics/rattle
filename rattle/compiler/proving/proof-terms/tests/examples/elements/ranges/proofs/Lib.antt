@@ -1,11 +1,12 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from Rattle.ranges.crate.needs use at_any_index-returns-goal
-from native.List use get_elem?-eq-get_or, get_or-eq_default
+from Prim.Native.Nat use ℕ
+from native.List use get_elem?
+from std.List use List
+from std.Option use some
+from std.Path use ◌≡◌
+pub from native.List use get_or
 
-pub at_any_index-returns {𝓁} : at_any_index-returns-goal {𝓁}
-at_any_index-returns it = grind (get_elem?-eq-get_or it.args.bytes.now 0, get_or-eq_default)
+abbrev pub Each : {A : Type 0} → List A → (A → Type 0) → Type 0
+Each {A} all Holds = (index : ℕ) (item : A) → get_elem? all index ≡ some item → Holds item

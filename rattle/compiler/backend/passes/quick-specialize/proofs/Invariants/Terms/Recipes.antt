@@ -2,39 +2,52 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Recipes {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.mir.specs.Types.Items.ItemMethod use Method
-from Rattle.mir.types use ty-Ty as Ty
-from Rattle.specializer.contracts {𝓁} use terms-Terms-invariant-as-written
+mod Walk {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Thread
+pub mod SkipArms
+pub mod Rows
+pub mod Frame
+pub mod Calls
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+use Rattle.goal_lemmas.specs.LargeLoops as loops
 use Rattle.specializer.crate.given {𝓁} as goal
-from Rattle.specializer.specs.Internal.Terms.Reading use AddsVariants
-from Rattle.specializer.specs.Internal.Terms.Steps use IsPickedType
-from Rattle.specializer.specs.Lemmas.Terms.Recipes use PushingMethods
-from RattleSpecializer.Meaning use Each
-from std.List use List, ◌++◌
+from Rattle.specializer.specs.Internal.Nested.Resuming {𝓁} use IsUnderWay, spot, walking
+from Rattle.specializer.specs.Internal.Walking use IsSteady
+from Rattle.specializer.specs.Lemmas.Walk.Forgetting use IsForgetting
+from Rattle.specializer.specs.Lemmas.Walk.Small.Starting use HasParameters
+from Rattle.stack.specs.Machine use Finishes
 from std.Path use ◌≡◌
 
-abbrev pub terms-recipes-add_fields : goal.terms-recipes-add_fields-given {0}
-terms-recipes-add_fields = record {
-  loop-field = λ now.
-      (done : List Ty) × (added : List ℕ) × (now.args.fields ≡ done ++ now.field-iterator)
-      × (now.arguments.old ≡ now.args.arguments.old ++ added)
-      × Each (IsPickedType now.own.now) done added;
+abbrev pub walk-forget_assigned : goal.walk-forget_assigned-given {1}
+walk-forget_assigned = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at.
+          IsForgetting now.args.frame.now now.args.b.old now.b.old now.args.start
+            now.args.frame.now.len position-at;
 }
 
-abbrev pub terms-recipes-add_variants : goal.terms-recipes-add_variants-given {0}
-terms-recipes-add_variants = record {
-  loop-variant = λ now.
-      (done : List (List Ty)) × (now.args.written ≡ done ++ now.variant-iterator)
-      × AddsVariants now.own.now now.args.arguments.old now.arguments.old now.args.variants.old
-          now.variants.old done;
+abbrev pub walk-sequence : goal.walk-sequence-given {1}
+walk-sequence = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at.
+          let here = spot now.args.g.now now.frame.old now.b.old now.w.old in
+          IsUnderWay here position-at
+          × Finishes walking (spot now.args.g.now now.args.frame.old now.args.b.old now.args.w.old)
+              now.args.first here position-at
+          × (now.frame.old.len ≡ now.args.frame.old.len);
 }
 
-abbrev pub terms-recipes-push_methods : goal.terms-recipes-push_methods-given {0}
-terms-recipes-push_methods = record {
-  loop-method = λ now.
-      ((done : List Method) × (now.args.methods ≡ done ++ now.method-iterator)
-        × PushingMethods done now.args.terms.old now.terms.old)
-      × terms-Terms-invariant-as-written now.terms.old;
+abbrev pub walk-specialize : goal.walk-specialize-given {1}
+walk-specialize = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          HasParameters now.g.now now.frame now.b-initial.old now.w-initial.old now.index-end
+            now.b.old now.w.old index-at
+          × IsSteady now.b.old now.w.old now.frame now.code.now.instructions.len;
 }

@@ -1,47 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IIndepFun`.
+-- What the library has under `ISupIndep`.
 
-pub from mathlib.Probability.BorelCantelli.IIndepFun use
-    Indep-comap_natural_of_lt, cond_exp_natural_ae-eq_of_lt
-pub from mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence.IIndepFun use
-    HasGaussianLaw-add, HasGaussianLaw-fun-add, HasGaussianLaw-fun-sub, HasGaussianLaw-fun-sum,
-    HasGaussianLaw-sub, HasGaussianLaw-sum, has_gaussian_law
-pub from mathlib.Probability.HasLaw.IIndepFun use HasLaw-pi, iff_HasLaw-pi-pi
-pub from mathlib.Probability.Independence.Basic use IIndepFun
-pub from mathlib.Probability.Independence.Basic.IIndepFun use
-    IndepFun-Finset, IndepFun-Finset₀, IndepFun-Set, IndepFun-add-add, IndepFun-add-mul₀,
-    IndepFun-add_left, IndepFun-add_left₀, IndepFun-add_right, IndepFun-add_right₀,
-    IndepFun-div-div, IndepFun-div-div₀, IndepFun-div_left, IndepFun-div_left₀, IndepFun-div_right,
-    IndepFun-div_right₀, IndepFun-finset_prod_of_not_mem, IndepFun-finset_prod_of_not_mem₀,
-    IndepFun-finset_sum_of_not_mem, IndepFun-finset_sum_of_not_mem₀, IndepFun-mul-mul,
-    IndepFun-mul-mul₀, IndepFun-mul_left, IndepFun-mul_left₀, IndepFun-mul_right,
-    IndepFun-mul_right₀, IndepFun-prod-range-succ, IndepFun-prod-range-succ₀, IndepFun-prod_mk,
-    IndepFun-prod_mk-prod_mk, IndepFun-prod_mk-prod_mk₀, IndepFun-prod_mk₀, IndepFun-sub-div₀,
-    IndepFun-sub-sub, IndepFun-sub_left, IndepFun-sub_left₀, IndepFun-sub_right,
-    IndepFun-sub_right₀, IndepFun-sum-range-succ, IndepFun-sum-range-succ₀, comp, comp₀, cond,
-    congr, fold, i_indep, iff, iff_Finset, iff_IIndep, iff_map-fun-eq-pi-map,
-    iff_measure-inter-preimage-eq-mul, indep_fun, is_probability_measure, map-fun-eq-pi-map,
-    meas-bi_inter, meas-i_inter, measure-inter-preimage-eq-mul, of_Subsingleton, of_precomp, pi,
-    precomp, precomp_of_Bijective, restrict, «unfold»
-pub from mathlib.Probability.Independence.CharacteristicFunction.IIndepFun use
-    char_fun-map-finset_sum-eq-prod, char_fun-map-fun-finset_sum-eq-prod,
-    char_fun-map-fun-sum-eq-prod, char_fun-map-sum-eq-prod, char_fun_dual-map-finset_sum-eq-prod,
-    char_fun_dual-map-fun-finset_sum-eq-prod, char_fun_dual-map-fun-sum-eq-prod,
-    char_fun_dual-map-sum-eq-prod, iff_char_fun-pi, iff_char_fun_dual-pi, iff_char_fun_dual-pi'
-pub from mathlib.Probability.Independence.InfinitePi.IIndepFun use
-    HasLaw-infinite_pi, iff_HasLaw-Pi-infinite_pi, iff_map-fun-eq-infinite_pi-map,
-    iff_map-fun-eq-infinite_pi-map₀, iff_map-fun-eq-infinite_pi-map₀', infinite_pi,
-    map-fun-eq-infinite_pi-map, map-fun-eq-infinite_pi-map₀, map-fun-eq-infinite_pi-map₀', uncurry,
-    uncurry', uncurry-infinite_pi, uncurry-infinite_pi'
-pub from mathlib.Probability.Independence.Integration.IIndepFun use
-    integral-fun-prod-comp, integral-fun-prod-eq-prod-integral, integral-prod-comp,
-    integral-prod-eq-prod-integral
-pub from mathlib.Probability.Independence.Process.Basic.IIndepFun use
-    IIndepFun-process, IIndepFun-process₀, IndepFun-Set₀, process_congr
-pub from mathlib.Probability.Moments.Basic.IIndepFun use
-    Integrable-exp-mul-sum, cgf-sum, cgf-sum₀, mgf-sum, mgf-sum₀
+pub from mathlib.LinearAlgebra.DFinsupp.ISupIndep use
+    DFinsupp-lsum-Injective, dfinsupp_sum_add_hom-Injective, iff_DFinsupp-lsum-Injective,
+    iff_LinearIndependent_of_ne-zero, iff_dfinsupp_sum_add_hom-Injective,
+    iff_finset_sum-eq-zero_imp_eq-zero, iff_finset_sum-eq_imp_eq, iff_forall_DFinsupp,
+    linear_equiv_apply, linear_equiv_symm_apply, linear_independent, of_DFinsupp-lsum-Injective,
+    of_dfinsupp_sum_add_hom-Injective, of_dfinsupp_sum_add_hom-Injective'
+unfoldable pub from mathlib.LinearAlgebra.DFinsupp.ISupIndep use linear_equiv
+pub from mathlib.LinearAlgebra.Dimension.Finite.ISupIndep use
+    Subtype-ne-bot-le-finrank, Subtype-ne-bot-le-finrank_aux, Subtype-ne-bot-le-rank,
+    fintype_ne_bot_of_finite_dimensional
+pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.ISupIndep use range-lsingle
+pub from mathlib.Order.CompactlyGenerated.Basic.ISupIndep use
+    Disjoint-bi_sup-bi_sup, i_inf, iff_SupIndep, s_union_of_directed
+pub from mathlib.Order.SupIndep use ISupIndep
+pub from mathlib.Order.SupIndep.ISupIndep use
+    Disjoint-bi_sup, Disjoint-bi_sup-bi_sup', Fin-three, InjOn-i_inf, SSupIndep-range, comp, comp',
+    comp-coe_iff_SupIndep, def, def', def'', fold, iff_PairwiseDisjoint, iff_SupIndep-univ, inj_on,
+    injective, le_iff_eq_of_i_sup-eq-top, map-OrderIso, map-OrderIso_iff, mem_of_bi_sup-eq-top,
+    mono, ne-bot, of_coe-Iic-comp, pair, pairwise_disjoint, subsingleton, sup_indep, sup_indep',
+    sup_indep_univ, «unfold»
+unfoldable pub from mathlib.RingTheory.SimpleModule.Isotypic.ISupIndep use alg_equiv, ring_equiv
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Probability.Independence.Basic.IIndepFun.of_Subsingleton)
+pub ruleset simps = (mathlib.LinearAlgebra.DFinsupp.ISupIndep.linear_equiv_apply,
+    mathlib.Order.SupIndep.ISupIndep.subsingleton,
+    mathlib.Order.SupIndep.ISupIndep.map-OrderIso_iff, mathlib.Order.SupIndep.ISupIndep.ne-bot)

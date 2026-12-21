@@ -1,13 +1,10 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A `Cow`'s reference decides its owner.
+load("//tests:defs.bzl", "program_test")
 
-#![dialect(Rust)]
-
-use std::borrow::Cow;
-
-fn main() -> u8 {
-    let number = Cow::Borrowed(&1u32);
-    matches!(number, Cow::Owned(_)) as u8
-}
+program_test(
+    name = "bounded_defaults",
+    proved = False,
+    status = 15,
+)

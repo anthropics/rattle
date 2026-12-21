@@ -1,128 +1,136 @@
 -- Modified by Anthropic, 2026-12-13
 
--- A private part of cubical.Cubical.Hits.RPn.Base, which passes its names on. It stands apart since a module below cubical.Cubical.Hits.RPn.Base needs it.
-pub mod OplusStar
+-- cubical.Cubical.Hits.RPn.Base's `OplusStar`: the names of that namespace, written `OplusStar.◌⊕*◌`, `OplusStar.is_equivʳ`.
 from cubical.Agda.Builtin.Bool use Bool, false, true
 from cubical.Agda.Builtin.Cubical.Equiv use IsEquiv, equiv_fun, ◌≃◌
 from cubical.Cubical.Core.Everything use rev, ◌≡◌
-from cubical.Cubical.Data.Bool.Base use dichotomy_bool, not, ◌⊕◌
-from cubical.Cubical.Data.Bool.Properties use IsEquiv-⊕, IsSet-Bool, not≢const, ⊕_comm
-from cubical.Cubical.Data.Empty.Base use rec
-from cubical.Cubical.Data.Sigma.Properties use Σ≡Prop
-from cubical.Cubical.Data.Sum.Base use inl, inr, ◌⊎◌
-from cubical.Cubical.Foundations.Equiv use IsProp-IsEquiv
+from cubical.Cubical.Data.Bool.Base use ◌⊕◌
+from cubical.Cubical.Data.Bool.Properties use IsSet-Bool, ⊕_comm
+from cubical.Cubical.Foundations.Equiv use inv_eq, inv_equiv
 from cubical.Cubical.Foundations.Equiv.Base use id_equiv
-from cubical.Cubical.Foundations.Equiv.Properties use inv_eq≡→equiv_fun≡
+from cubical.Cubical.Foundations.HLevels use IsProp-Π2
 from cubical.Cubical.Foundations.Pointed.Base use pt
-from cubical.Cubical.Foundations.Prelude use IsContr, IsProp-IsContr, J, fun_ext, ◌∙◌
+from cubical.Cubical.Foundations.Prelude use IsContr, IsProp, J, fun_ext, subst
 from cubical.Cubical.Foundations.Sip use ◌≃[◌]'◌
 from cubical.Cubical.Foundations.Structure use Typ, TypeWithStr
-from cubical.Cubical.Hits.PropositionalTruncation.Base use ∣◌∣₁
+from cubical.Cubical.Foundations.Univalence use equiv_J
+from cubical.Cubical.Hits.PropositionalTruncation.Base use ∣◌∣₁, ∥◌∥₁
 use cubical.Cubical.Hits.PropositionalTruncation.Properties as PropTruncProperties
-from cubical.Cubical.Hits.PropositionalTruncation.Properties use rec as rec'
+from cubical.Cubical.Hits.RPn.Base.Defs use
+    IsContr-Bool-Pointed_equiv, IsContr-TwoEltPointed-equiv, TwoEltType₀
 from cubical.Cubical.Structures.Pointed use Pointed-sip, PointedEquivStr, PointedStructure
-from cubical.Cubical.Structures.TypeEqvTo use
-    PointedEqvTo, PointedEqvToEquivStr, PointedEqvToStructure, TypeEqvTo
+from cubical.Cubical.Structures.TypeEqvTo use PointedEqvToStructure
 
--- @generated TwoEltPointed₀
-abbrev pub TwoEltPointed₀ : Type 1
-TwoEltPointed₀ = PointedEqvTo Bool
+-- @generated ◌⊕*◌
+unfoldable pub ◌⊕*◌ : (X : TwoEltType₀) (x x' : Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X) → Bool
+unfolding IsContr-TwoEltPointed-equiv
+◌⊕*◌ X y z =
+    (inv_equiv (Typ (PointedEqvToStructure Bool) (Bool, (false, ∣◌∣₁ (id_equiv Bool))))
+        (Typ (PointedEqvToStructure Bool) (X.0, (y, X.1)))
+        (IsContr-TwoEltPointed-equiv (X.0, (y, X.1))).0.0).0
+      z
 
--- @generated TwoEltType₀
-abbrev pub TwoEltType₀ : Type 1
-TwoEltType₀ = TypeEqvTo Bool
+-- @generated is_equivʳ
+unfoldable pub is_equivʳ : (X : TwoEltType₀) (y : Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X)
+    → IsEquiv {A = Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X} {B = Bool} (◌⊕*◌ X y)
+unfolding ◌⊕*◌
+is_equivʳ X y =
+    (inv_equiv (Typ (PointedEqvToStructure Bool) (Bool, (false, ∣◌∣₁ (id_equiv Bool))))
+      (Typ (PointedEqvToStructure Bool) (X.0, (y, X.1)))
+      (IsContr-TwoEltPointed-equiv (X.0, (y, X.1))).0.0).1
 
--- @generated with_50
-unfoldable pub with_50 :
-    (x : PointedStructure Bool)
-    (e' : ◌≃◌ (Typ PointedStructure (Bool, false)) (Typ PointedStructure (Bool, x)))
-    (w : ◌⊎◌
-      (◌≡◌ {A = Bool} (e'.1.equiv_proof (not x)).0.0 true)
-      (◌≡◌ {A = Bool} (e'.1.equiv_proof (not x)).0.0 false))
-    (p : ◌≡◌ {A = Bool} (e'.0 false) x)
-    → ◌≡◌ {A = Bool} (e'.0 true) (not x)
-unfolding not
-with_50 x e' (inl q') p =
-    inv_eq≡→equiv_fun≡ {A = Typ PointedStructure (Bool, false)} {B = Typ PointedStructure (Bool, x)}
-      e' {a = true} {b = not x} q'
-with_50 x e' (inr q') p = rec {A = ◌≡◌ {A = Bool} (e'.0 true) (not x)} (
-    not≢const x (
-      ◌∙◌ {A = Typ PointedStructure (Bool, x)} {x = not x}
-        {y = equiv_fun {A = Typ PointedStructure (Bool, false)} {B = Typ PointedStructure (Bool, x)}
-          e' false}
-        {z = x}
-        (λ i'.
-          rev {A = Typ PointedStructure (Bool, x)}
+-- @generated equivʳ
+unfoldable pub equivʳ : (X : TwoEltType₀) (x : Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X)
+    → ◌≃◌ (Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X) Bool
+equivʳ X y = (◌⊕*◌ X y, is_equivʳ X y)
+
+-- @generated R₂
+unfoldable pub R₂ {ℓ'} :
+    (X : TwoEltType₀) (P : (A : Type 0) → (A → A → Bool) → Type ℓ')
+    (propP : (A : Type 0) (-⊕'- : A → A → Bool) → IsProp (P A -⊕'-)) (r : P Bool ◌⊕◌) (B : Type 0)
+    (x : ◌≃◌ B Bool) (x' x'' : B)
+    → Bool
+unfolding IsContr-Bool-Pointed_equiv Pointed-sip
+R₂ X P propP r A e' y =
+    inv_eq {A = Bool} {B = A}
+      (J {A = TypeWithStr PointedStructure} {x = (Bool, e'.0 y)}
+        (λ A∙ x. IsContr (◌≃[◌]'◌ PointedStructure (Bool, false) PointedEquivStr A∙))
+        (IsContr-Bool-Pointed_equiv (e'.0 y)) {y = (A, y)}
+        λ i'.
+          rev {A = (x : Type 0) × x}
             (λ k.
-              inv_eq≡→equiv_fun≡ {A = Typ PointedStructure (Bool, false)}
-                {B = Typ PointedStructure (Bool, x)} e' {a = false} {b = not x} q' k)
-            i')
-        p))
+              Pointed-sip (A, y) (Bool, e'.0 y) (e',
+                  λ x.
+                    equiv_fun {A = Typ PointedStructure (A, y)}
+                      {B = Typ PointedStructure (Bool, e'.0 y)} e' (pt (A, y)))
+                k)
+            i').0.0
 
--- @generated q
-unfoldable pub q :
-    (x : PointedStructure Bool)
-    (e' : ◌≃◌ (Typ PointedStructure (Bool, false)) (Typ PointedStructure (Bool, x)))
-    (p : PointedEquivStr (Bool, false) (Bool, x) e')
-    → ◌≡◌ {A = Bool} (e'.0 true) (not x)
-unfolding PointedEquivStr
-q x e' p = with_50 x e' (dichotomy_bool (e'.1.equiv_proof (not x)).0.0) p
+-- @generated R₁
+unfoldable pub R₁ {ℓ'} :
+    (X : TwoEltType₀) (P : (A : Type 0) → (A → A → Bool) → Type ℓ')
+    (propP : (A : Type 0) (-⊕'- : A → A → Bool) → IsProp (P A -⊕'-)) (r : P Bool ◌⊕◌)
+    (x : ∥◌∥₁ (◌≃◌ X.0 Bool)) (x' x'' : Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X)
+    → Bool
+unfolding IsContr-TwoEltPointed-equiv
+R₁ X P propP r ∣e∣ y =
+    inv_eq {A = Bool} {B = Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X}
+      (IsContr-TwoEltPointed-equiv (X.0, (y, ∣e∣))).0.0
 
--- @generated IsContr-Bool-Pointed_equiv
-unfoldable pub IsContr-Bool-Pointed_equiv : (x : PointedStructure Bool)
-    → IsContr (◌≃[◌]'◌ PointedStructure (Bool, false) PointedEquivStr (Bool, x))
-unfolding ◌≃[◌]'◌ PointedEquivStr IsEquiv-⊕
-IsContr-Bool-Pointed_equiv x = (self_0, self_1)
-  where
-    self_0 : ◌≃[◌]'◌ PointedStructure (Bool, false) PointedEquivStr (Bool, x)
-    self_0 = ((◌⊕◌ x, IsEquiv-⊕ x), ⊕_comm x false)
+-- @generated elim'
+-- OVERRIDE (hand-written: overrides/Cubical.Hits.RPn.Base.OplusStar/elim'.antt)
+-- Agda feeds r : P Bool _⊕_ to EquivJ as the base case at type P Bool (R₂ Bool (id_equiv Bool)):
+-- there R₂ Bool (id_equiv Bool) unfolds to _⊕_ on the nose (J along sym (Pointed-sip …) followed by
+-- transports that vanish on the closed type Bool). Here the J runs along rev of that path, whose
+-- first component is a formal composite of types, and the coercions through it stay. On closed
+-- booleans R₂ Bool (id_equiv Bool) still computes to _⊕_'s table (canonicity), so the two functions
+-- are equal by cases, and r is moved along that equation by subst before EquivJ; the rest is Agda's.
+elim'-table {ℓ'} :
+    (X : TwoEltType₀) (P : (A : Type 0) → (A → A → Bool) → Type ℓ')
+    (propP : (A : Type 0) (-⊕'- : A → A → Bool) → IsProp (P A -⊕'-)) (r : P Bool ◌⊕◌) (y z : Bool)
+    → ◌≡◌ {A = Bool} (◌⊕◌ y z) (R₂ X P propP r Bool (id_equiv Bool) y z)
+unfolding R₂
+elim'-table X P propP r true true = λ i. false
+elim'-table X P propP r true false = λ i. true
+elim'-table X P propP r false true = λ i. true
+elim'-table X P propP r false false = λ i. false
 
-    self_1 : (y : ◌≃[◌]'◌ PointedStructure (Bool, false) PointedEquivStr (Bool, x))
-        → ◌≡◌ {A = ◌≃[◌]'◌ PointedStructure (Bool, false) PointedEquivStr (Bool, x)} self_0 y
-    self_1 = λ (e', p).
-        Σ≡Prop {A = (x' : Bool → Bool) × IsEquiv {A = Bool} {B = Bool} x'}
-          {B = λ a. ◌≡◌ {A = Bool} (equiv_fun {A = Bool} {B = Bool} a false) x}
-          (λ e''. IsSet-Bool (equiv_fun {A = Bool} {B = Bool} e'' false) x)
-          {u = ((◌⊕◌ x, IsEquiv-⊕ x), ⊕_comm x false)} {v = (e', p)}
-          (Σ≡Prop {A = Bool → Bool} {B = IsEquiv {A = Bool} {B = Bool}}
-            (IsProp-IsEquiv {A = Bool} {B = Bool}) {u = (◌⊕◌ x, IsEquiv-⊕ x)} {v = e'}
-            (fun_ext {A = Bool} {B = λ x' x''. Bool} {f = ◌⊕◌ x} {g = e'.0} (elim [
-              | false ↦
-                  ◌∙◌ {A = Bool} {x = ◌⊕◌ x false} {y = ◌⊕◌ false x}
-                    {z = equiv_fun {A = Typ PointedStructure (Bool, false)}
-                      {B = Typ PointedStructure (Bool, x)} e' (pt (Bool, false))}
-                    (⊕_comm x false) λ i'. rev (λ k. p k) i'
-              | true ↦
-                  ◌∙◌ {A = Bool} {x = ◌⊕◌ x true} {y = ◌⊕◌ true x} {z = e'.0 true} (⊕_comm x true)
-                    λ i'. rev {A = Bool} (λ k. q x e' p k) i'
-            ])))
+unfoldable pub elim' {ℓ'} :
+    (X : TwoEltType₀) (P : (A : Type 0) → (A → A → Bool) → Type ℓ')
+    (propP : (A : Type 0) (-⊕'- : A → A → Bool) → IsProp (P A -⊕'-)) (x : P Bool ◌⊕◌)
+    → P (Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X) (◌⊕*◌ X)
+unfolding R₁ R₂ ◌⊕*◌ elim'-table
+elim' X P propP r =
+    PropTruncProperties.elim' {A = ◌≃◌ X.0 Bool}
+      (λ ∣e∣. P (Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X) (R₁ X P propP r ∣e∣))
+      (λ x. propP (Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X) (R₁ X P propP r x))
+      (equiv_J {A = X.0} {B = Bool} (λ A e'. P A (R₂ X P propP r A e'))
+        (subst {A = Bool → Bool → Bool} {x = ◌⊕◌} {y = R₂ X P propP r Bool (id_equiv Bool)}
+          (λ o. P Bool o) (λ i y z. elim'-table X P propP r y z i) r))
+      X.1
 
--- @generated IsContr-TwoEltPointed-equiv
-unfoldable pub IsContr-TwoEltPointed-equiv : (X∙ : TwoEltPointed₀)
-    → IsContr (
-        ◌≃[◌]'◌
-          (PointedEqvToStructure Bool)
-          (Bool, (false, ∣◌∣₁ (id_equiv Bool)))
-          (PointedEqvToEquivStr Bool)
-          X∙)
-unfolding ◌≃[◌]'◌ PointedEqvToEquivStr rec'
-IsContr-TwoEltPointed-equiv (X, (x, ∣e∣)) =
-    PropTruncProperties.rec {A = (x' : X → Bool) × IsEquiv {A = X} {B = Bool} x'}
-      {P = IsContr
-        ((f : (x' : Bool → X) × IsEquiv {A = Bool} {B = X} x') × ◌≡◌ {A = X} (f.0 false) x)}
-      (IsProp-IsContr
-        ((f : (x' : Bool → X) × IsEquiv {A = Bool} {B = X} x') × ◌≡◌ {A = X} (f.0 false) x))
-      (λ e'.
-        J {A = TypeWithStr PointedStructure} {x = (Bool, e'.0 (pt (X, x)))}
-          (λ X∙ x'. IsContr (◌≃[◌]'◌ PointedStructure (Bool, false) PointedEquivStr X∙))
-          (IsContr-Bool-Pointed_equiv (e'.0 (pt (X, x)))) {y = (X, x)}
-          λ i'.
-            rev {A = (x' : Type 0) × x'}
-              (λ k.
-                Pointed-sip (X, x) (Bool, e'.0 (pt (X, x))) (e',
-                    λ x'.
-                      equiv_fun {A = Typ PointedStructure (X, x)}
-                        {B = Typ PointedStructure (Bool, e'.0 (pt (X, x)))} e' (pt (X, x)))
-                  k)
-              i')
-      ∣e∣
+-- @generated comm
+unfoldable pub comm : (X : TwoEltType₀) (y z : Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X)
+    → ◌≡◌ {A = Bool} (◌⊕*◌ X y z) (◌⊕*◌ X z y)
+comm X =
+    elim' X (λ A -⊕'-. (x y : A) → ◌≡◌ {A = Bool} (-⊕'- x y) (-⊕'- y x))
+      (λ x x'.
+        IsProp-Π2 {A = x} {B = λ x''. x} (λ x'' x'''. ◌≡◌ {A = Bool} (x' x'' x''') (x' x''' x''))
+          λ x'' x'''. IsSet-Bool (x' x'' x''') (x' x''' x''))
+      ⊕_comm
+
+-- @generated is_equivˡ
+unfoldable pub is_equivˡ : (X : TwoEltType₀) (y : Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X)
+    → IsEquiv {A = Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X} {B = Bool} λ section. ◌⊕*◌ X section y
+is_equivˡ X y =
+    subst {A = Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X → Bool} {x = ◌⊕*◌ X y}
+      {y = λ section. ◌⊕*◌ X section y} (IsEquiv {A = Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X} {B = Bool})
+      (fun_ext {A = Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X} {B = λ x i'. Bool} {f = ◌⊕*◌ X y}
+        {g = λ x. ◌⊕*◌ X x y} (comm X y))
+      (is_equivʳ X y)
+
+-- @generated equivˡ
+unfoldable pub equivˡ : (X : TwoEltType₀) (x : Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X)
+    → ◌≃◌ (Typ (λ Y. ∥◌∥₁ (◌≃◌ Y Bool)) X) Bool
+unfolding ◌⊕*◌
+equivˡ X y = (λ section. ◌⊕*◌ X section y, is_equivˡ X y)

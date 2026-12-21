@@ -1,211 +1,191 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The vector's MIR. Its elements lie side by side in one block, which doubles when it is full.
-mod Code {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleContractsTests.Queue.Mir.Core use is_overaligned, no_room_if
-from RattleContractsTests.Queue.Mir.Ids use allocate_id, clone_trait, drop_trait, free_id
-from RattleContractsTests.Types.Vec.Interface {𝓁} use vec_type
-from RattleLanguage.Syntax use
-    Function, Generics, Local, Statement, add, align_of, binary, bool, call, cast, constant,
-    construct, copy, eq, extract, function, generic, gt, intrinsic, isize, known, load, loop, lt,
-    method, mul, named_term, non_null, offset, operand, raw_pointer, return, size_of, skip, store,
-    strict, sub, unit, usize, ◌⨾◌
-from RattleMachineTests.Build use at, generic_fn, over, word, ◌≔◌
-from std.List use [], ◌∷◌
+-- A library's vector. Its model is the list of its elements' models.
+--
+-- Its `clone` and `drop` end if each element's does. A client is proved for any floor and cost, and
+-- doesn't see what a vector owns, so it can't tell what these bodies do.
+mod Interface {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from RattleContracts.Crate {𝓁} use Exports, no_exports
+from RattleContracts.Opaque {𝓁} use Supports
+from RattleContracts.Witness {𝓁} use Covers, clone_contract, clones, drop_contract, drops
+from RattleContractsTests.Memory.Heap.Sleeping {𝓁} use sleeping_heap
+from RattleContractsTests.Queue.Mir.Ids use clone_trait, drop_trait
+from RattleContractsTests.Termination.Lists {𝓁} use EachElement
+from RattleLanguage.Syntax use Impl, TypeDefinition, default_repr, named_term, non_null, usize
+from RattleLanguage.Types use Concrete, Declarations, instance_of, next_arg, no_args
+from RattleLanguage.Value use Callee, Pointer, Value, ptr
+from RattleMachineTests.Build use over
+from RattleOwnership.Formula {𝓁} use Row, fown, fshared, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven, ftruth
+from RattleOwnership.Formula.Forms {𝓁} use fplace
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model, left_of, nil, number, pair, right_of
+from RattleOwnership.Name {𝓁} use Name, concrete_of, item
+from RattleOwnership.Needs use Dropping, Needs
+from RattleOwnership.References use reference
+from RattleOwnership.Values use a_usize, pointer_of, unit_type
+from RattleSep.Statements.Scalars use usize_type
+from RattleSpecs.Bounds {𝓁} use provided
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleTriples.Measure use Cost, Measure, ◌≺◌
+from RattleTriples.Tests use T
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ◌≡◌
 
--- Four private functions.
-abbrev pub element_id : ℕ
-element_id = 1406
+abbrev pub vec_type : ℕ
+vec_type = 1400
 
-abbrev pub allocate_array_id : ℕ
-allocate_array_id = 1407
+abbrev pub vec_new_id : ℕ
+vec_new_id = 1400
 
-abbrev pub make_room_id : ℕ
-make_room_id = 1408
+abbrev pub vec_push_id : ℕ
+vec_push_id = 1401
 
-abbrev pub to_vec_id : ℕ
-to_vec_id = 1409
+abbrev pub vec_len_id : ℕ
+vec_len_id = 1402
 
--- 0 = T, 1 = Vec<T>
-abbrev over_element : Generics
-over_element = over 1 [ named_term vec_type [ 0 ] ]
+abbrev pub vec_at_id : ℕ
+vec_at_id = 1403
 
--- 0 = T, 1 = T's witness, 2 = Vec<T>
-abbrev over_bound : Generics
-over_bound = over 2 [ named_term vec_type [ 0 ] ]
+-- Each is an impl, and its method.
+abbrev pub vec_clone_id : ℕ
+vec_clone_id = 1404
 
---     fn element<T>(start: NonNull<T>, index: usize) -> NonNull<T> { start.add(index) }
-abbrev pub element_code : Function
-element_code =
-    generic_fn (over 1 []) [ non_null, usize ] non_null [ usize, isize, non_null ]
-      λ start index bytes step result.
-        bytes ≔ size_of (generic 0)
-        ⨾ bytes ≔ binary (mul strict) usize (copy index) (copy bytes)
-        ⨾ step ≔ cast usize isize (copy bytes)
-        ⨾ result ≔ intrinsic offset [ copy start, copy step ]
-        ⨾ return (copy result)
-        ⨾ skip
+abbrev pub vec_drop_id : ℕ
+vec_drop_id = 1405
 
-abbrev advance : Local → Statement
-advance p = call p (function element_id [ known 0 ]) [ copy p, word 1 ]
+--     pub struct Vec<T> { buffer: NonNull<T>, capacity: usize, len: usize }
+abbrev pub vec_definition : TypeDefinition
+vec_definition = record {
+  generics = over 1 [];
+  variants = [ [ non_null, usize, usize ] ];
+  repr = default_repr;
+  hides_niche = false;
+}
 
-abbrev pub allocate_array_code : Function
-allocate_array_code =
-    generic_fn (over 1 []) [ usize ] non_null [ usize, bool, raw_pointer ] λ count bytes test block.
-      bytes ≔ align_of (generic 0)
-      ⨾ test ≔ is_overaligned bytes
-      ⨾ no_room_if test
-      ⨾ bytes ≔ size_of (generic 0)
-      ⨾ bytes ≔ binary (mul strict) usize (copy count) (copy bytes)
-      ⨾ call block (function allocate_id []) [ copy bytes ]
-      ⨾ return (copy block)
-      ⨾ skip
+-- Its arguments are T and T's own witness.
+abbrev pub impl_for_vec : (trait id : ℕ) → Impl
+impl_for_vec trait id = record {
+  trait = trait;
+  generics = over 2 [ named_term vec_type [ 0 ] ];
+  parts = [ 2 ];
+  constants = [];
+  methods = [ (id, [ 0, 1 ]) ];
+}
 
-abbrev pub vec_new_code : Function
-vec_new_code = generic_fn over_element [] (generic 1) [ non_null, generic 1 ] λ buffer vec.
-    call buffer (function allocate_array_id [ known 0 ]) [ word 0 ]
-    ⨾ vec ≔ construct (generic 1) 0 [ copy buffer, word 0, word 0 ]
-    ⨾ return (copy vec)
-    ⨾ skip
+abbrev pub vec_of : Concrete → Concrete
+vec_of c = instance_of vec_type (next_arg c no_args)
 
--- Past this many bytes or elements, a vector runs out of memory instead of growing.
-abbrev pub growth_limit : ℕ
-growth_limit = 0x20000000
+abbrev pub VecOf : Name → Name
+VecOf T = item (vec_of (concrete_of T)) vec_type T
 
---     fn make_room(self) -> Vec<T> {
---         if self.len < self.capacity { return self }
---         let new = allocate_array::<T>(2 * self.len + 1);
---         for each element { move it to new }
---         free(self.buffer);
---         Vec { buffer: new, capacity: 2 * self.len + 1, len: self.len }
---     }
-abbrev pub make_room_code : Function
-make_room_code =
-    generic_fn over_element [ generic 1 ] (generic 1)
-      [ non_null, usize, usize, bool, usize, non_null, non_null, non_null, usize, generic 0, unit ]
-      λ vec old capacity len test bytes new source target left moved nothing.
-        old ≔ extract (copy vec) 0 0
-        ⨾ capacity ≔ extract (copy vec) 0 1
-        ⨾ len ≔ extract (copy vec) 0 2
-        ⨾ test ≔ binary lt usize (copy len) (copy capacity)
-        ⨾ Statement.cond (copy test) (return (copy vec) ⨾ skip) skip
-        ⨾ test ≔ binary gt usize (copy len) (word growth_limit)
-        ⨾ no_room_if test
-        ⨾ bytes ≔ size_of (generic 0)
-        ⨾ test ≔ binary gt usize (copy bytes) (word growth_limit)
-        ⨾ no_room_if test
-        ⨾ bytes ≔ binary (mul strict) usize (copy len) (copy bytes)
-        ⨾ test ≔ binary gt usize (copy bytes) (word growth_limit)
-        ⨾ no_room_if test
-        ⨾ capacity ≔ binary (add strict) usize (copy len) (copy len)
-        ⨾ capacity ≔ binary (add strict) usize (copy capacity) (word 1)
-        ⨾ call new (function allocate_array_id [ known 0 ]) [ copy capacity ]
-        ⨾ source ≔ operand (copy old)
-        ⨾ target ≔ operand (copy new)
-        ⨾ left ≔ operand (copy len)
-        ⨾ loop (
-            test ≔ binary eq usize (copy left) (word 0)
-            ⨾ Statement.cond (copy test)
-                (call nothing (function free_id []) [ copy old, copy bytes ]
-                  ⨾ vec ≔ construct (generic 1) 0 [ copy new, copy capacity, copy len ]
-                  ⨾ return (copy vec)
-                  ⨾ skip)
-                skip
-            ⨾ moved ≔ load (at source (generic 0))
-            ⨾ store (at target (generic 0)) (copy moved)
-            ⨾ advance source
-            ⨾ advance target
-            ⨾ left ≔ binary (sub strict) usize (copy left) (word 1)
-            ⨾ skip)
-        ⨾ skip
+abbrev pub vec_callee : (id : ℕ) → Name → (witnesses : List Concrete) → Callee
+vec_callee id T witnesses = record { id = id; generic_args = concrete_of T ∷ witnesses }
 
-abbrev pub vec_push_code : Function
-vec_push_code =
-    generic_fn over_element [ non_null, generic 0 ] unit
-      [ generic 1, non_null, usize, usize, non_null ]
-      λ self value vec buffer capacity len slot.
-        vec ≔ load (at self (generic 1))
-        ⨾ call vec (function make_room_id [ known 0 ]) [ copy vec ]
-        ⨾ buffer ≔ extract (copy vec) 0 0
-        ⨾ capacity ≔ extract (copy vec) 0 1
-        ⨾ len ≔ extract (copy vec) 0 2
-        ⨾ call slot (function element_id [ known 0 ]) [ copy buffer, copy len ]
-        ⨾ store (at slot (generic 0)) (copy value)
-        ⨾ len ≔ binary (add strict) usize (copy len) (word 1)
-        ⨾ vec ≔ construct (generic 1) 0 [ copy buffer, copy capacity, copy len ]
-        ⨾ store (at self (generic 1)) (copy vec)
-        ⨾ return (constant unit 0)
-        ⨾ skip
+-- ---- Models
 
-abbrev pub vec_len_code : Function
-vec_len_code = generic_fn over_element [ non_null ] usize [ generic 1, usize ] λ self vec len.
-    vec ≔ load (at self (generic 1)) ⨾ len ≔ extract (copy vec) 0 2 ⨾ return (copy len) ⨾ skip
+abbrev pub len_plus : Model → (spare : ℕ) → ℕ
+len_plus (number _) spare = spare
+len_plus (pair _ rest) spare = suc (len_plus rest spare)
 
-abbrev pub vec_at_code : Function
-vec_at_code =
-    generic_fn over_element [ non_null, usize ] non_null [ generic 1, non_null ]
-      λ self index vec slot.
-        vec ≔ load (at self (generic 1))
-        ⨾ slot ≔ extract (copy vec) 0 0
-        ⨾ call slot (function element_id [ known 0 ]) [ copy slot, copy index ]
-        ⨾ return (copy slot)
-        ⨾ skip
+abbrev pub len_of : Model → ℕ
+len_of m = len_plus m 0
 
--- One body for `clone`.
-abbrev pub clone_by_loop : Function
-clone_by_loop =
-    generic_fn over_bound [ non_null ] (generic 2)
-      [ generic 2, non_null, usize, non_null, non_null, usize, bool, generic 0 ]
-      λ self vec source len new target left test element.
-        vec ≔ load (at self (generic 2))
-        ⨾ source ≔ extract (copy vec) 0 0
-        ⨾ len ≔ extract (copy vec) 0 2
-        ⨾ call new (function allocate_array_id [ known 0 ]) [ copy len ]
-        ⨾ target ≔ operand (copy new)
-        ⨾ left ≔ operand (copy len)
-        ⨾ loop (
-            test ≔ binary eq usize (copy left) (word 0)
-            ⨾ Statement.cond (copy test)
-                (vec ≔ construct (generic 2) 0 [ copy new, copy len, copy len ]
-                  ⨾ return (copy vec)
-                  ⨾ skip)
-                skip
-            ⨾ call element (method (known 1) clone_trait 0 []) [ copy source ]
-            ⨾ store (at target (generic 0)) (copy element)
-            ⨾ advance source
-            ⨾ advance target
-            ⨾ left ≔ binary (sub strict) usize (copy left) (word 1)
-            ⨾ skip)
-        ⨾ skip
+abbrev pub nth_of : Model → (index : ℕ) → Model
+nth_of m zero = left_of m
+nth_of m (suc index) = nth_of (right_of m) index
 
--- Another, after that loop has moved to the private function `to_vec`. Its calls go one deeper.
-abbrev pub clone_by_helper : Function
-clone_by_helper = generic_fn over_bound [ non_null ] (generic 2) [ generic 2 ] λ self vec.
-    call vec (function to_vec_id [ known 0, known 1 ]) [ copy self ] ⨾ return (copy vec) ⨾ skip
+abbrev pub with_last : (m last : Model) → Model
+with_last (number _) last = pair last nil
+with_last (pair x rest) last = pair x (with_last rest last)
 
-abbrev pub vec_drop_code : Function
-vec_drop_code =
-    generic_fn over_bound [ non_null ] unit
-      [ generic 2, non_null, usize, usize, non_null, usize, bool, unit ]
-      λ self vec buffer capacity bytes source left test nothing.
-        vec ≔ load (at self (generic 2))
-        ⨾ buffer ≔ extract (copy vec) 0 0
-        ⨾ capacity ≔ extract (copy vec) 0 1
-        ⨾ bytes ≔ size_of (generic 0)
-        ⨾ bytes ≔ binary (mul strict) usize (copy capacity) (copy bytes)
-        ⨾ source ≔ operand (copy buffer)
-        ⨾ left ≔ extract (copy vec) 0 2
-        ⨾ loop (
-            test ≔ binary eq usize (copy left) (word 0)
-            ⨾ Statement.cond (copy test)
-                (call nothing (function free_id []) [ copy buffer, copy bytes ]
-                  ⨾ return (constant unit 0)
-                  ⨾ skip)
-                skip
-            ⨾ call nothing (method (known 1) drop_trait 0 []) [ copy source ]
-            ⨾ advance source
-            ⨾ left ≔ binary (sub strict) usize (copy left) (word 1)
-            ⨾ skip)
-        ⨾ skip
+-- ---- What its functions need
+
+-- Total code that may take the allocator's lock, and doesn't panic.
+abbrev pub allocating : Measure → Needs
+allocating m = record sleeping_heap { fold = record sleeping_heap.fold { measure = some m } }
+
+pub allocating_below : {m n : Measure} → n ≺ m → Covers (allocating m) (allocating n)
+allocating_below less = record { fold = (tt, less); offers = λ _ h. h }
+
+-- A walk over the vector m may state `own`, if its call on an element x needs `element x`.
+pub record WalksVec (floor : Measure) (cost : Cost) (own : Needs) (element : Model → Needs)
+    (m : Model) : Type 0 where
+  pub callees : Needs
+  pub elements : EachElement (λ x. Covers callees (element x)) m
+  pub allocates : Covers callees (allocating floor)
+  pub supports : Supports cost own callees
+
+mod _ ⦃D : Declarations⦄ where
+  -- fn new() -> Vec<T>
+  abbrev pub vec_new_contract : Name → Needs → Contract
+  vec_new_contract T needs =
+      contract [] (vec_of (concrete_of T)) (Unit {0}) (λ _. []) (λ _. needs) (λ _. []) (λ _. ftrue)
+        λ _. fown (VecOf T) nil
+
+  -- fn push(&mut self, value: T), for a caller that has opened the reference
+  abbrev pub vec_push_contract : Name → Needs → Contract
+  vec_push_contract T needs =
+      contract [ reference, concrete_of T ] unit_type (Model × Model × Pointer × Value)
+        (λ g. [ ptr g.2, g.3 ]) (λ _. needs) (λ _. [])
+        (λ g. fplace (VecOf T) g.0 g.2 ⋆ fown T g.1 g.3)
+        λ g _. fplace (VecOf T) (with_last g.0 g.1) g.2
+
+  -- fn len(&self) -> usize
+  abbrev pub vec_len_contract : Name → Lifetime → Needs → Contract
+  vec_len_contract T κ needs =
+      contract [ reference ] usize_type (Model × Pointer) (λ g. [ ptr g.1 ]) (λ _. needs) (λ _. κ)
+        (λ g. fshared (VecOf T) κ g.0 g.1) λ g v. ftruth (v ≡ a_usize (len_of g.0))
+
+  -- fn at(&self, index: usize) -> &T
+  abbrev pub vec_at_contract : Name → Lifetime → Needs → Contract
+  vec_at_contract T κ needs =
+      contract [ reference, usize_type ] reference
+        ((m : Model) × Pointer × (index : ℕ) × index < len_of m) (λ g. [ ptr g.1, a_usize g.2 ])
+        (λ _. needs) (λ _. κ) (λ g. fshared (VecOf T) κ g.0 g.1)
+        λ g v. fgiven (v ≡ ptr (pointer_of v)) (fshared T κ (nth_of g.0 g.2) (pointer_of v))
+
+  pub data VecDeclares (floor : Measure) (cost : Cost) : Callee → Row → Type (𝓁 + 1) where
+    vec_new_declared : (T : Name)
+        → VecDeclares floor cost
+            (vec_callee vec_new_id T [])
+            (row_of (vec_new_contract T (allocating floor)))
+    vec_push_declared : (T : Name)
+        → VecDeclares floor cost
+            (vec_callee vec_push_id T [])
+            (row_of (vec_push_contract T (allocating floor)))
+    vec_len_declared : (T : Name) (κ : Lifetime)
+        → VecDeclares floor cost
+            (vec_callee vec_len_id T [])
+            (row_of (vec_len_contract T κ (allocating floor)))
+    vec_at_declared : (T : Name) (κ : Lifetime)
+        → VecDeclares floor cost
+            (vec_callee vec_at_id T [])
+            (row_of (vec_at_contract T κ (allocating floor)))
+    vec_clone_declared : (T : Name) (w : Concrete) (β : Lifetime) (element needs : Model → Needs)
+        → ((m : Model) → WalksVec floor cost (needs m) element m)
+        → VecDeclares floor cost
+            (vec_callee vec_clone_id T [ w ])
+            (provided [ clones w T β element ] (row_of (clone_contract (VecOf T) β needs)))
+    vec_drop_declared :
+        (T : Name) (w : Concrete) (β : Lifetime) (d : Dropping) (needs : Model → Needs)
+        → ((m : Model) → WalksVec floor cost (needs m) d.needs m)
+        → VecDeclares floor cost (vec_callee vec_drop_id T [ w ]) (
+            provided
+              [ drops w T β d ]
+              (row_of (drop_contract (VecOf T) β (record { needs = needs; ends = λ _. [] }))))
+
+abbrev pub vec_exports : (floor : Measure) → Cost → Exports
+vec_exports floor cost = record no_exports {
+  types = [ (vec_type, vec_definition) ];
+  impls = [
+    (vec_clone_id, impl_for_vec clone_trait vec_clone_id),
+    (vec_drop_id, impl_for_vec drop_trait vec_drop_id),
+  ];
+  specs = one_triple_each (VecDeclares floor cost);
+}

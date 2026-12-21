@@ -1,39 +1,41 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An associated type that takes lifetimes, as generic code sees it.
+-- When a call through a `dyn` ends. Its tag says so, and no type does.
+--
+-- The hidden code may have any measure, since it runs at a shallower depth than its caller.
 
-mod ByLifetimes {𝓁} where
-from RattleDescriptions.Callable {𝓁} use Regions
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Source {𝓁} use SourceType
-from native.List use get_or
-from std.List use List, []
-from std.Path use sym, ◌∙◌, ◌≡◌
+mod Ending {𝓁} where
+from RattleDenotation.Operations use abort
+from RattleDescriptions.Callable {𝓁} use Callable
+from RattleDescriptions.Calls use EndsBelow, Receiver, as_a_value, in_place, promise_for
+from RattleDescriptions.Generics.Promise use IsPromised, promising, terms_of
+from RattleDescriptions.Mode {𝓁} use Effects
+from RattleLanguage.Syntax use user_abort
+from RattleOwnership.Model use Model, left_of, nil
+from std.Logic use Lift
+from std.Option use none
 
--- Neither a clause nor MIR can see the lifetimes.
-pub record ByLifetimes : Type (𝓁 + 1) where
-  pub name : List Lifetime → Name
-  pub Value : Type 0
-  pub decode : Ends → Model → Value
-  pub erases : (one other : List Lifetime) → concrete_of (name one) ≡ concrete_of (name other)
+-- Opening a `dyn` reaches other values of its hidden type. So the promise about its calls covers each
+-- method of that type in every state, even its drop. A bound holds at every lock limit, so this does too.
+abbrev pub promise_when_opened : (tag : Model) → Model
+promise_when_opened tag =
+    promising (record (terms_of (promise_for as_a_value tag)) { level = 0 }) none
 
-abbrev pub at_lifetimes : ByLifetimes → List Lifetime → SourceType
-at_lifetimes T all = record { name = T.name all; Value = T.Value; decode = T.decode }
+abbrev pub unless_promised : (promise state : Model) → Effects → Effects
+unless_promised promise state allows (abort user_abort) =
+    ¬ (IsPromised promise state) × allows (abort user_abort)
+unless_promised _ _ allows other = allows other
 
-abbrev pub in_order : List Lifetime → Regions
-in_order all index = get_or all index []
+-- A promise about the methods that borrow `self` can't name a state.
+abbrev pub state_in : Receiver → (arguments : Model) → Model
+state_in as_a_value _ = nil
+state_in (in_place _) arguments = left_of arguments
 
--- What an impl gives.
-abbrev pub by_lifetimes : (T : Regions → SourceType)
-    → ((κ : Regions) → concrete_of (T κ).name ≡ concrete_of (T λ _. []).name)
-    → ByLifetimes
-by_lifetimes T erases = record {
-  name = λ all. (T (in_order all)).name;
-  Value = (T λ _. []).Value;
-  decode = (T λ _. []).decode;
-  erases = λ one other. erases (in_order one) ∙ sym (erases (in_order other));
+abbrev pub under_promise : (promise : Model) → Callable → Callable
+under_promise promise c = record c {
+  stated = λ g. record (c.stated g) {
+    IsTotal = λ this m. Lift {0, 𝓁} (EndsBelow promise (state_in c.receiver m) this);
+    Allows = λ this m. unless_promised promise (state_in c.receiver m) ((c.stated g).Allows this m);
+  };
 }

@@ -1,278 +1,247 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A reference to a vector is one to the array of its lanes, with the same model.
-mod Arrays {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Shares use Share, whole
-from RattleLanguage.Options use repeat
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use Concrete, array_of, scalar, simd_of
-from RattleLanguage.Value use Pointer, Value, aggregate, from_values
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut, Ref, Scalar
-from RattleOwnership.Builtin.Simd {𝓁} use Simd, lane_models
-from RattleOwnership.Formula {𝓁} use fpoints
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own, place, shared
-from RattleOwnership.Model use Model, listed
-from RattleOwnership.Name {𝓁} use Name, a_witness, concrete_of, datum
-from RattleOwnership.Place {𝓁} use out_of, points, remainder
-from RattleOwnership.References use mut_name, mut_now, scalar_model
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use Array, HasLength, element_at, fshared_places
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use FieldValues, IsPlace, field_pointer, pointer_of
-from RattleSep.Obtaining use learn
-from RattleSep.Place {𝓁} use each_field
-from RattleSep.Places.Fields {𝓁} use fields_points, points_fields
-from RattleSep.Places.Laws {𝓁} use points_join, points_place, points_split, points_typed
-from RattleSep.Places.Offsets {𝓁} use element_pointer
-from RattleSep.Places.Typing use array_variants, the_variant
-from RattleSep.Places.Vectors {𝓁} use array_as_vector, as_array_place, vector_as_array, with_type
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.Statements.Lanes {𝓁} use
-    are_items, is_vector, lane_list, vector_type, vector_variants
-from RattleSep.Typing use field_values
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assoc, assoc', assuming, comm, first, forget, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Mutable {𝓁} use mut_as, mut_close, mut_open, mut_shape
-from RattleTypes.Builtin.Niches {𝓁} use fractured_part, niche_of_readable, niche_place
-from RattleTypes.Builtin.Shared {𝓁} use read_close, read_open, readable, ref_in, ref_out, ref_twice
-from RattleTypes.Builtin.Simd {𝓁} use is_a_scalar, look_simd, simd_in, simd_out, simd_type
-from RattleTypes.Model use unlisted_listed
-from RattleTypes.Rules.Borrows {𝓁} use fractured_twice
-from RattleTypes.Rules.Ownership {𝓁} use pack_shared
-from RattleTypes.Slice {𝓁} use HasSlices
-from RattleTypes.Slice.Arrays {𝓁} use array_aligned, array_end, array_fits, shared_array
-from RattleTypes.Slice.Elements {𝓁} use first_element, later_element, next_element
-from RattleTyping.Rules.Vectors {𝓁} use scalar_array_in, scalar_array_out
-from native.List use length, length-map
-from std.List use [], map, ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+-- What a goal sees of an operation on vectors. A vector is the list of its lanes, and each lane
+-- does what `Scalars` says.
+mod Lanes {𝓁} where
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+use RattleIeee.Arithmetic as Arithmetic
+from RattleIeee.Float use Float, Format, binary64, canonicalize
+from RattleIntegers.Integer use ltb_ℤ, negsuc, pos, ℤ
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use BinaryOp, IntTy, Operand, Ty, UnaryOp, VectorOp, any_nan, strict
+from RattleLanguage.Target use Target, x86_64
+from RattleLanguage.Value use width
+from RattleOwnership.Model use nil
+from RattleOwnership.Slice.Masks use low_bits, select_lanes
+from RattleOwnership.Values use or_else, plain
+from RattleTypes.Slice.Masks use bitmask
+from RattleTyping.Scalars {𝓁} use
+    Conversion, Partial, Sort, ValueOf, arithmetic, cast_code, comparison, converted, decode_scalar,
+    floats, integers, naturals, on_one, provided, shifted, simply, sort_of, truncating
+from native.List use get_or, length, replicate
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], foldl, map, zip_with, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 
-same_lanes :
-    (c : Concrete) (v : Value) → lane_models (lane_list (with_type c v)) ≡ lane_models (lane_list v)
-same_lanes _ (aggregate _ _ _) = refl
-same_lanes _ _ = refl
+-- Each type is that of one lane. A mask's lanes are signed, and a swizzle's are unsigned.
+pub data LaneOp : Type 0 where
+  lanes_from_array lanes_to_array lanes_splat : Ty → LaneOp
+  lanes_unary : UnaryOp → Ty → LaneOp
+  lanes_cast : Conversion → (from to : Ty) → LaneOp
+  lanes_binary lanes_shift lanes_fold : BinaryOp → Ty → LaneOp
+  -- In the mode `any_nan`, where a NaN's bits are unknown.
+  lanes_float_unary : UnaryOp → Ty → LaneOp
+  lanes_float_binary lanes_float_fold : BinaryOp → Ty → LaneOp
+  lanes_mul_add : Ty → LaneOp
+  lanes_compare : BinaryOp → (ty mask : Ty) → LaneOp
+  lanes_to_bitmask : (mask : Ty) → LaneOp
+  lanes_select : (mask ty : Ty) → LaneOp
+  lanes_select_bits : Ty → LaneOp
+  lanes_swizzle : (ty index : Ty) → LaneOp
+  -- From two vectors of `each` lanes.
+  lanes_shuffle : (each : ℕ) (indices : List ℕ) → Ty → LaneOp
 
-mod _ ⦃R : Resources⦄ where
-  first_out : (P Q F : Assertion) → out_of (P ∗ Q) F ⊢ out_of P F
-  first_out P Q F =
-      assoc _ _ _ ⨾ mono itself (assuming _ _ _ (comm _ _ ⨾ assoc' _ _ _ ⨾ comm _ _ ⨾ applied _))
+abbrev pub lane_code : LaneOp → (operands : ℕ → Operand) → VectorOp
+lane_code (lanes_from_array _) a = Mir.from_array (a 0)
+lane_code (lanes_to_array _) a = Mir.to_array (a 0)
+lane_code (lanes_splat _) a = Mir.each_lane (Mir.operand (a 0))
+lane_code (lanes_unary op ty) a = Mir.each_lane (Mir.unary op ty (a 0))
+lane_code (lanes_cast how from to) a = Mir.each_lane (cast_code how from to (a 0))
+lane_code (lanes_binary op ty) a = Mir.each_lane (Mir.binary op ty (a 0) (a 1))
+lane_code (lanes_shift op ty) a = Mir.each_lane (Mir.binary op ty (a 0) (a 1))
+lane_code (lanes_fold op _) a = Mir.fold op (a 0) (a 1)
+lane_code (lanes_float_unary op ty) a = Mir.each_lane (Mir.unary op ty (a 0))
+lane_code (lanes_float_binary op ty) a = Mir.each_lane (Mir.binary op ty (a 0) (a 1))
+lane_code (lanes_float_fold op _) a = Mir.fold op (a 0) (a 1)
+lane_code (lanes_mul_add ty) a = Mir.each_lane (Mir.mul_add any_nan ty (a 0) (a 1) (a 2))
+lane_code (lanes_compare op ty _) a = Mir.all_ones_if (Mir.binary op ty (a 0) (a 1))
+lane_code (lanes_to_bitmask _) a = Mir.to_bitmask (a 0)
+lane_code (lanes_select _ _) a = VectorOp.select (Mir.top_bits (a 0)) (a 1) (a 2)
+lane_code (lanes_select_bits _) a = VectorOp.select (Mir.set_bits (a 0)) (a 1) (a 2)
+lane_code (lanes_swizzle _ _) a = Mir.swizzle none (a 0) (a 1)
+lane_code (lanes_shuffle _ indices _) a = Mir.shuffle (a 0) (a 1) indices
 
-  all_out : {P F : Assertion} → F ⊢ P → P ⊢ F → F ⊢ out_of P F
-  all_out forth back = alone ⨾ mono forth (assuming _ _ _ (second _ ⨾ back))
+pub data Packing : Type 0 where
+  by_itself in_vector in_array : Sort → Packing
+  -- A vector with a count of its own.
+  in_vector_of : (count : ℕ) → Sort → Packing
 
-  second_out : (P Q F : Assertion) → out_of (P ∗ Q) F ⊢ out_of Q F
-  second_out P Q F =
-      mono (comm _ _) (assuming _ _ _ (mono itself (comm Q P) ⨾ applied _)) ⨾ first_out Q P F
+abbrev pub ValueIn : Packing → Type 0
+ValueIn (by_itself s) = ValueOf s
+ValueIn (in_vector s) = List (ValueOf s)
+ValueIn (in_array s) = List (ValueOf s)
+ValueIn (in_vector_of _ s) = List (ValueOf s)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {κ : Lifetime} (τ : Token)
-    (live : τ.lifetime ⊑ κ) (lane : Ty) where
-  -- Scalars that lie side by side in a readable place are each shared.
-  each_shared :
-      (c : Concrete) (start : Pointer) (v : Value) (last : Share → Assertion) (count : ℕ)
-      (values : FieldValues (repeat count (scalar lane))) (address : ℕ → Pointer) (p : Pointer)
-      → let types = repeat count (scalar lane) in
-        ((i : ℕ) → i < count → address i ≡ element_at (Scalar lane) p i)
-        → ((r : Share)
-            → points c r start v
-              ⊢ out_of
-                  (each_field (λ i T. points T r (address i)) types values (last r))
-                  (points c r start v))
-        → readable c κ start v ∗ alive τ
-          ⇛ mean (
-              fshared_places
-                (Scalar lane)
-                κ p
-                (map scalar_model (from_values (field_values types values))))
-            ∗ alive τ
-  each_shared _ _ _ _ zero _ _ _ _ _ = entailed (mono forget itself)
-  each_shared c start v last (suc count) values address p each take = by do
-    begin [ "whole", "alive" ]
-    let T = Scalar lane
-    let here = each 0 omega ∙ first_element T p
-    have [ "whole" ] [ "whole", "again" ] (fractured_twice κ λ r. fpoints c r start v)
-    update [ "whole", "alive" ] [ "this", "alive" ] (
-        fractured_part {Φ = λ r. fpoints c r start v}
-          (λ (_ : Unit {0}) r. fpoints (scalar lane) r (address 0) values.0) (λ r. r) τ live
-          (record { split = λ r. points_split _ _ _ _; join = λ r. points_join _ _ _ _ _ })
-          λ r. choosing _ tt (take r ⨾ first_out _ _ _))
-    _ ← obtain "this" itself
-    have [ "this" ] [ "this", "copy" ]
-        (along (λ q. readable (scalar lane) κ q values.0) here ⨾ fractured_twice _ _)
-    update [ "copy", "alive" ] [ "niche", "alive" ]
-        (niche_of_readable (scalar lane) κ p values.0 τ live)
-    is_place ← learn [ "niche" ] (niche_place (scalar lane) κ p)
-    update [ "this" ] [ "this" ] (
-        entailed (choosing _ (values.0, refl) itself)
-        ▸ pack_shared emp B.scalars (scalar lane) (datum (a_witness (scalar lane))) κ
-            (scalar_model values.0) p is_place)
-    update [ "again", "alive" ] [ "rest", "alive" ] (
-        each_shared c start v last count values.1 (λ i. address (suc i)) (next_element T p)
-          (λ i below. each (suc i) (omega only below) ∙ later_element T p i)
-          λ r. take r ⨾ second_out _ _ _)
-    finish [ "this", "rest", "alive" ] (assoc' _ _ _)
+abbrev pub ValuesIn : List Packing → Type 0
+ValuesIn [] = Unit {0}
+ValuesIn (first ∷ rest) = ValueIn first × ValuesIn rest
 
-  mod _ (slices : HasSlices) {id : ℕ} (defines : Defines id simd_type) (count : ℕ) where
-    abbrev vector : Concrete
-    vector = vector_type lane count
+pub record LaneMeaning : Type 1 where
+  pub operands : List Packing
+  pub result : Packing
+  pub applied : ValuesIn operands → Partial (ValueIn result)
+  -- The part of the result that `applied` fixes.
+  pub seen : ValueIn result → ValueIn result
 
-    abbrev array : Concrete
-    array = array_of (scalar lane) count
+abbrev pub from_to : (operands : List Packing) (result : Packing)
+    → (ValuesIn operands → Partial (ValueIn result))
+    → LaneMeaning
+from_to operands result f = record {
+  operands = operands;
+  result = result;
+  applied = f;
+  seen = λ x. x;
+}
 
-    scalars_by_ref : (m : Model) (reference : Value)
-        → own (Ref κ (Simd id (vector_type lane count) (Scalar lane))) m reference ∗ alive τ
-          ⇛ own (Ref κ (Array (Scalar lane) count)) m reference ∗ alive τ
-    scalars_by_ref m reference = by do
-      begin [ "vector", "alive" ]
-      let T = Scalar lane
-      let p = pointer_of reference
-      have [ "vector" ] [ "vector" ] (ref_out κ (Simd id vector (Scalar lane)) m reference)
-      update [ "vector", "alive" ] [ "vector", "alive" ]
-          (look_simd defines vector (Scalar lane) τ m p live)
-      z ← obtain "vector" itself
-      let v = z.0
-      have [ "vector" ] [ "vector", "again" ] (fractured_twice κ λ r. fpoints vector r p v)
-      update [ "again", "alive" ] [ "both" ] (read_open emp τ vector p v live)
-      q ← obtain "both" itself
-      is ← learn [ "both" ] (second _ ⨾ points_place vector q p v)
-      typed ← learn [ "both" ] (second _ ⨾ points_typed vector q p v)
-      update [ "both" ] [ "alive" ] (read_close emp κ τ (fpoints vector q p v))
-      let it = are_items (vector_variants (scalar lane) count) typed
-      let at = as_array_place is
-      let variant = the_variant (array_variants (scalar lane) count) 0 refl
-      let values = field_values (repeat count (scalar lane)) it.fields
-      let models = map scalar_model (from_values values)
-      let is_v : aggregate vector 0 values ≡ v = it.is
-      update [ "vector", "alive" ] [ "array", "alive" ] (
-          each_shared vector p v (λ r. remainder array r p 0) count it.fields
-            (λ i. field_pointer array 0 i p) p
-            (λ i below. element_pointer at.valid_target at.has_layout i below p)
-            λ r.
-              all_out
-                (along (points vector r p) (sym is_v)
-                  ⨾ vector_as_array r (aggregate vector 0 values) is
-                  ⨾ points_fields r p variant it.fields)
-                (fields_points r p variant it.fields
-                  ⨾ array_as_vector r (aggregate array 0 values) is
-                  ⨾ along (points vector r p) is_v))
-      let same = unlisted_listed models
-      let counted : HasLength count (listed models) = (ap listed same,
-          ap length same ∙ length-map (from_values values) scalar_model ∙ it.counted)
-      update [ "array" ] [ "array" ] (
-          entailed (
-            along (λ all. mean (fshared_places T κ p all)) (sym same)
-            ⨾ give (counted, array_end T at, array_fits T at, array_aligned T at))
-          ▸ shared_array ⦃A = slices⦄ T count κ (listed models) p at)
-      finish [ "array", "alive" ] (
-          mono
-            (along (λ n. shared (Array T count) κ n p)
-                (ap (λ w. lane_models (lane_list w)) is_v ∙ z.1.1)
-              ⨾ ref_in κ (Array T count) m reference)
-            itself)
+-- ---- Which operators leave a goal about each lane
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (lane : Ty) (slices : HasSlices) {id : ℕ}
-    (defines : Defines id simd_type) (count : ℕ) where
-  abbrev as_vector : Concrete
-  as_vector = vector_type lane count
+abbrev pub binary_can_fail : BinaryOp → Sort → Bool
+binary_can_fail _ (floats ty) = not ty.is_maybe_nan
+binary_can_fail (Mir.add strict) _ = true
+binary_can_fail (Mir.sub strict) _ = true
+binary_can_fail (Mir.mul strict) _ = true
+binary_can_fail (Mir.div _) _ = true
+binary_can_fail (Mir.rem _) _ = true
+binary_can_fail (Mir.shl strict) _ = true
+binary_can_fail (Mir.shr strict) _ = true
+binary_can_fail _ _ = false
 
-  abbrev as_array : Concrete
-  as_array = array_of (scalar lane) count
+abbrev pub unary_can_fail : UnaryOp → Sort → Bool
+unary_can_fail Mir.neg (integers _) = true
+unary_can_fail (Mir.sqrt _) (floats ty) = not ty.is_maybe_nan
+unary_can_fail (Mir.to_whole _ _) (floats ty) = not ty.is_maybe_nan
+unary_can_fail _ _ = false
 
-  pub place_as_array : (m : Model) (p : Pointer)
-      → IsPlace as_vector p
-      → place (Simd id as_vector (Scalar lane)) m p ⊢ place (Array (Scalar lane) count) m p
-  place_as_array m p is = for_each λ v. by do
-    from [ "bytes", "value" ]
-    let w = with_type as_array v
-    lanes ← learn [ "value" ] (simd_out defines as_vector (Scalar lane) m v)
-    have [ "bytes" ] [ "bytes" ] (vector_as_array whole v is)
-    typed ← learn [ "bytes" ] (points_typed as_array whole p w)
-    have [] [ "array" ] (
-        scalar_array_in slices lane count w typed
-        ⨾ along (λ n. own (Array (Scalar lane) count) n w) (same_lanes as_array v ∙ lanes.1))
-    exact [ "bytes", "array" ] (choosing _ w itself)
+abbrev pub cast_can_fail : Conversion → (from : Sort) → Bool
+cast_can_fail truncating (floats _) = true
+cast_can_fail truncating _ = false
+cast_can_fail _ _ = true
 
-  pub place_as_vector : (m : Model) (p : Pointer)
-      → IsPlace as_vector p
-      → place (Array (Scalar lane) count) m p ⊢ place (Simd id as_vector (Scalar lane)) m p
-  place_as_vector m p is = for_each λ v. by do
-    from [ "bytes", "value" ]
-    let w = with_type as_vector v
-    lanes ← learn [ "value" ] (scalar_array_out slices lane count m v)
-    have [ "bytes" ] [ "bytes" ] (array_as_vector whole v is)
-    typed ← learn [ "bytes" ] (points_typed as_vector whole p w)
-    have [] [ "vector" ] (
-        simd_in defines as_vector (Scalar lane) m w
-          ((is_vector typed).counted, same_lanes as_vector v ∙ lanes, refl))
-    exact [ "bytes", "vector" ] (choosing _ w itself)
+-- ---- Meanings
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {κ : Lifetime} (τ : Token)
-    (live : τ.lifetime ⊑ κ) (slices : HasSlices) {id : ℕ} (defines : Defines id simd_type)
-    (count : ℕ) where
-  pub ref_as_array : (T : Name) (m : Model) (reference : Value)
-      → own (Ref κ (Simd id (simd_of (concrete_of T) count) T)) m reference ∗ alive τ
-        ⇛ own (Ref κ (Array T count)) m reference ∗ alive τ
-  ref_as_array T m reference = by do
-    begin [ "vector", "alive" ]
-    let c = simd_of (concrete_of T) count
-    let V = Simd id c T
-    have [ "vector" ] [ "vector", "again" ]
-        (ref_twice κ V m reference ⨾ mono itself (ref_out κ V m reference))
-    update [ "again", "alive" ] [ "again", "alive" ]
-        (look_simd defines c T τ m (pointer_of reference) live)
-    z ← obtain "again" itself
-    let (lane, is_scalar) = is_a_scalar T z.1.2
-    update [ "vector", "alive" ] [ "both" ] (
-        subst
-          (λ U.
-            own (Ref κ (Simd id (simd_of (concrete_of U) count) U)) m reference ∗ alive τ
-            ⇛ own (Ref κ (Array U count)) m reference ∗ alive τ)
-          is_scalar (scalars_by_ref τ live lane slices defines count m reference))
-    finish [ "both" ] itself
+abbrev pub int_in : Sort → IntTy
+int_in (naturals t _) = t
+int_in (integers t) = t
+int_in _ = Mir.u8
 
-  pub mut_as_array : (T : Name) (m : Model) (reference : Value)
-      → own (Mut κ (Simd id (simd_of (concrete_of T) count) T)) m reference ∗ alive τ
-        ⇛ own (Mut κ (Array T count)) m reference ∗ alive τ
-  mut_as_array T m reference = by do
-    begin [ "vector", "alive" ]
-    let c = simd_of (concrete_of T) count
-    let V = Simd id c T
-    let p = pointer_of reference
-    is_mut ← learn [ "vector" ] (mut_shape κ V m reference)
-    have [ "vector" ] [ "vector" ] (along (λ n. own (Mut κ V) n reference) is_mut)
-    update [ "vector", "alive" ] [ "opened", "place" ]
-        (mut_open emp τ V (mut_name m) (mut_now m) reference live)
-    is ← learn [ "place" ] (for_each λ v. first _ ⨾ points_place c whole p v)
-    is_lane ←
-        learn [ "place" ]
-          (for_each λ v. second _ ⨾ simd_out defines c T (mut_now m) v ⨾ for_each λ it. give it.2)
-    update [ "opened", "place" ] [ "vector", "alive" ]
-        (mut_close emp κ τ V (mut_name m) (mut_now m) reference)
-    have [ "vector" ] [ "vector" ] (along (λ n. own (Mut κ V) n reference) (sym is_mut))
-    let (lane, is_scalar) = is_a_scalar T is_lane
-    let both_ways =
-        subst
-          (λ U.
-            let own_type = simd_of (concrete_of U) count in
-            IsPlace own_type p
-            → (n : Model)
-            → (place (Simd id own_type U) n p ⊢ place (Array U count) n p)
-              × (place (Array U count) n p ⊢ place (Simd id own_type U) n p))
-          is_scalar
-          (λ at n. (place_as_array lane slices defines count n p at,
-            place_as_vector lane slices defines count n p at))
-          is
-    update [ "vector", "alive" ] [ "both" ] (
-        mut_as emp τ m reference V (Array T count) live (λ n. (both_ways n).0) λ n. (both_ways n).1)
-    finish [ "both" ] itself
+abbrev pub unsigned_sort : IntTy → Sort
+unsigned_sort t = naturals t (2 ^ width t)
+
+abbrev pub lane_at : (s : Sort) → List (ValueOf s) → (lane : ℕ) → ValueOf s
+lane_at s lanes i = get_or lanes i (decode_scalar s nil)
+
+abbrev pub format_in : Ty → Format
+format_in (Ty.float format) = format
+format_in _ = binary64
+
+abbrev pub on_one_float : Format → UnaryOp → Option (Float → Float)
+on_one_float format (Mir.sqrt any_nan) = some (Arithmetic.sqrt format)
+on_one_float format (Mir.to_whole any_nan way) = some (Arithmetic.to_whole way format)
+on_one_float _ _ = none
+
+abbrev pub on_two_floats : Format → BinaryOp → Option (Float → Float → Float)
+on_two_floats format (Mir.add any_nan) = some (Arithmetic.add format)
+on_two_floats format (Mir.sub any_nan) = some (Arithmetic.sub format)
+on_two_floats format (Mir.mul any_nan) = some (Arithmetic.mul format)
+on_two_floats format (Mir.div any_nan) = some (Arithmetic.div format)
+on_two_floats _ _ = none
+
+abbrev pub fused_lanes : Format → (a b c : List Float) → List Float
+fused_lanes format a b c =
+    zip_with (λ (f : Float → Float) z. f z) (zip_with (Arithmetic.mul_add format) a b) c
+
+abbrev pub signs_of : List ℤ → List Bool
+signs_of = map λ x. ltb_ℤ x (pos 0)
+
+mod _ (count : ℕ) where
+  abbrev pub InEachLane : (can_fail : Bool) → ((lane : ℕ) → Type 0) → Type 0
+  InEachLane can_fail Defined = cond can_fail ((i : ℕ) → i < count → Defined i) (Unit {0})
+
+  abbrev pub mapping :
+      (s to : Sort) (can_fail : Bool) → (ValueOf s → Partial (ValueOf to)) → LaneMeaning
+  mapping s to can_fail f = from_to [ in_vector s ] (in_vector to) λ a.
+      provided (InEachLane can_fail λ i. (f (lane_at s a.0 i)).Defined)
+        (map (λ x. (f x).result) a.0)
+
+  abbrev pub zipping :
+      (s to : Sort) (can_fail : Bool) → (ValueOf s → ValueOf s → Partial (ValueOf to)) → LaneMeaning
+  zipping s to can_fail f = from_to [ in_vector s, in_vector s ] (in_vector to) λ a.
+      provided (InEachLane can_fail λ i. (f (lane_at s a.0 i) (lane_at s a.1.0 i)).Defined)
+        (zip_with (λ x y. (f x y).result) a.0 a.1.0)
+
+  abbrev pub as_mask : Partial Bool → Partial ℤ
+  as_mask it = provided it.Defined (cond it.result (negsuc 0) (pos 0))
+
+  abbrev pub lane_meaning : Target → LaneOp → LaneMeaning
+  lane_meaning target =
+      let sort = sort_of target in
+      let mask_sort = λ (ty : Ty). integers (int_in (sort ty)) in
+      elim [
+        | lanes_from_array ty ↦ from_to [ in_array (sort ty) ] (in_vector (sort ty)) λ a. simply a.0
+        | lanes_to_array ty ↦ from_to [ in_vector (sort ty) ] (in_array (sort ty)) λ a. simply a.0
+        | lanes_splat ty ↦
+            from_to [ by_itself (sort ty) ] (in_vector (sort ty)) λ a. simply (replicate count a.0)
+        | lanes_unary op ty ↦ let s = sort ty in mapping s s (unary_can_fail op s) (on_one op s)
+        | lanes_cast how from to ↦
+            let s = sort from in
+            mapping s (sort to) (cast_can_fail how s) (converted how s (sort to))
+        | lanes_binary op ty ↦
+            let s = sort ty in zipping s s (binary_can_fail op s) (arithmetic op s)
+        | lanes_shift op ty ↦ let s = sort ty in zipping s s (binary_can_fail op s) (shifted op s s)
+        | lanes_fold op ty ↦
+            let s = sort ty in
+            from_to [ by_itself s, in_vector s ] (by_itself s)
+              λ a. simply (foldl (λ x y. (arithmetic op s x y).result) a.0 a.1.0)
+        | lanes_float_unary op ty ↦
+            let it = in_vector (floats (plain (format_in ty))) in
+            let f = or_else (λ x. x) (on_one_float (format_in ty) op) in
+            record (from_to [ it ] it λ a. simply (map f a.0)) { seen = map canonicalize }
+        | lanes_float_binary op ty ↦
+            let it = in_vector (floats (plain (format_in ty))) in
+            let f = or_else (λ x _. x) (on_two_floats (format_in ty) op) in
+            record (from_to [ it, it ] it λ a. simply (zip_with f a.0 a.1.0)) {
+              seen = map canonicalize;
+            }
+        | lanes_float_fold op ty ↦
+            let s = floats (plain (format_in ty)) in
+            let f = or_else (λ x _. x) (on_two_floats (format_in ty) op) in
+            record (from_to [ by_itself s, in_vector s ] (by_itself s)
+              λ a. simply (foldl f a.0 a.1.0)) { seen = canonicalize }
+        | lanes_mul_add ty ↦
+            let it = in_vector (floats (plain (format_in ty))) in
+            let f = fused_lanes (format_in ty) in
+            record (from_to [ it, it, it ] it λ a. simply (f a.0 a.1.0 a.1.1.0)) {
+              seen = map canonicalize;
+            }
+        | lanes_compare op ty mask ↦
+            zipping (sort ty) (mask_sort mask) false λ x y. as_mask (comparison op (sort ty) x y)
+        | lanes_to_bitmask mask ↦
+            from_to [ in_vector (mask_sort mask) ] (by_itself (unsigned_sort Mir.u64))
+              λ a. provided (count ≤ 64) (bitmask (signs_of a.0))
+        | lanes_select mask ty ↦
+            let it = in_vector (sort ty) in
+            from_to [ in_vector (mask_sort mask), it, it ] it
+              λ a. simply (select_lanes (signs_of a.0) a.1.0 a.1.1.0)
+        | lanes_select_bits ty ↦
+            let it = in_vector (sort ty) in
+            from_to [ by_itself (unsigned_sort Mir.u64), it, it ] it
+              λ a. provided (count ≤ 64) (select_lanes (low_bits count a.0) a.1.0 a.1.1.0)
+        | lanes_swizzle ty index ↦
+            let it = in_vector (unsigned_sort (int_in (sort ty))) in
+            from_to [ it, in_vector (unsigned_sort (int_in (sort index))) ] it
+              λ a. simply (map (λ i. get_or a.0 i 0) a.1.0)
+        | lanes_shuffle each indices ty ↦
+            let it = in_vector_of each (sort ty) in
+            from_to [ it, it ] (in_vector_of (length indices) (sort ty))
+              λ a. simply (map (lane_at (sort ty) (a.0 ++ a.1.0)) indices)
+      ]
+
+  -- If no lane is a word, it is the same on every target.
+  abbrev pub on_lanes : (op : LaneOp)
+      → let it = lane_meaning x86_64 op in ValuesIn it.operands → Partial (ValueIn it.result)
+  on_lanes op = (lane_meaning x86_64 op).applied
+
+  abbrev pub seen_of_lanes :
+      (op : LaneOp) → let A = ValueIn (lane_meaning x86_64 op).result in A → A
+  seen_of_lanes op = (lane_meaning x86_64 op).seen

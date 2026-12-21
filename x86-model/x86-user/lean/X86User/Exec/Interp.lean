@@ -2,277 +2,160 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Exec.Interp
-public import X86User.Exec.Compiled
+public import X86User.Exec.Stack
+public import X86User.Linux.Execve.Loaded
 
-/-! An executable form of the steps of a process. A `UserMachineAction` resolves all the
-nondeterminism of one step, and `next` checks it and computes the step. -/
+/-! One way to load a file. Searches for room go up if `mmapBase` is zero. Only what
+`Loaded` promises is mapped, and each page has the frame of the same number. -/
 
 @[expose] public section
-namespace X86.User
+namespace X86.User.Linux
 
-/-- An answer for each kind of request of an instruction. -/
-structure UserOracle where
-  number : Nat
-  flag : Bool
-  code : Option (List Byte)
-  register : Option U64
+/-- The inputs of this loader. -/
+structure LoaderChoices where
+  random : Bits 128
+  pid : U64
 
-/-- An answer for each kind of step in the kernel. -/
-structure KernelOracle (I : Interface) where
-  choice : (c : I.Choice) → Option (I.Answer c)
-  number : Nat
-  reply : (q : I.Request) → Option (I.Reply q)
-  pieces : Option (List BufferEntry)
-  junk : Bytes
+namespace Load
+variable (p : Image) (l : Option Image) (boot : Boot) (launch : Launch) (x : LoaderChoices)
 
-inductive UserMachineAction (lastCore : Nat) (I : Interface) (κ : Type)
-  | start (i : Nat) (j : Fin (lastCore + 1)) (system : SystemRegs) (hidden : HiddenRegs)
-  | execute (i : Nat) (x : UserOracle)
-  | pageFault (i : Nat) (cause : PageFaultCause)
-  | unpromised (i : Nat) (a : PAddr)
-  | loadUnknown (i : Nat) (free : Loc) (v : Nat)
-  | interrupt (i : Nat)
-  | signal (i : Nat)
-  | act (a : I.Act) (k : Nat) (hit : Loc)
-  | contest (i j : Nat) (a : PAddr)
-  | reread (i : Nat) (junk : Bytes)
-  | kernel (i : Nat) (x : KernelOracle I)
-  | exec (i : Nat) (y : NewImage κ)
-  | propagate (i k : Nat)
-  | repeatStore (i k : Nat)
-  | prefetch (i : Nat) (la : Nat)
-  | forget (i : Nat)
-  | stutter
+/-- A random shift of under 16 GiB. -/
+def slide : Nat := x.random.toNat % 2 ^ 22 * pageBytes
 
-variable {I : Interface} {κ : Type} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
-    (s : UserMachine I κ)
+def stackTop : Nat :=
+  if launch.fixedLayout then taskSize else taskSize - x.random.toNat / 2 ^ 64 % 2 ^ 22 * pageBytes
 
-/-- What `next` does not check: the registers the kernel supplies, what lies outside the space,
-and new programs. -/
-def UserMachineAction.Valid : UserMachineAction h.lastCore I κ → Prop
-  | .start i _ system hidden =>
-    ThreadMode h (K.hasTiles (s.seenBy K i).kernel i) system ∧ NothingPending hidden
-  | .unpromised i a => ∀ r d la acc k, s.threads.get i = .running r d (.ask (.translate la acc) k) →
-    K.MayReach (s.seenBy K i).kernel acc.kind la a
-  | .loadUnknown i free _ => ∀ a, a ∈ free → (s.seenBy K i).Unknown K a
-  | .exec i y => ∀ pins g x k, s.threads.get i = .inKernel pins (.ask (.exec g x) k) →
-    K.Loads (s.seenBy K i).kernel i g y
-  | _ => True
+/-- Zero if searches only go up. -/
+def mmapBase : Nat := if launch.fixedLayout then launch.fixedBase boot.settings else 0
 
-namespace Interp
-variable (i : Nat)
+def legacyBase : Nat :=
+  TASK_UNMAPPED_BASE / pageBytes + if launch.fixedLayout then 0 else x.random.toNat / 2 ^ 96
 
-def serve (e : MemEvent) : Option (Memory Nat) :=
-  X86.Interp.serveMemory h.cfg.profile s.mem (.thread i) 0 e
+/-- The first of `count` free pages: the highest below `down`, or else the lowest from `up`. -/
+def findRoom (taken : List PageRange) (down up count : Nat) : Nat :=
+  let free := fun first => taken.all (·.disjoint ⟨first, count⟩)
+  let below := (down :: taken.map (·.first)).filter fun stop =>
+    1 + count ≤ᵇ stop && stop ≤ᵇ down && free (stop - count)
+  let above := (up :: taken.map (·.stop)).filter fun first => up ≤ᵇ first && free first
+  if below.isEmpty then above.foldl min ((taken.map (·.stop)).foldl max up)
+  else below.foldl max 0 - count
 
-def answerPlatform (x : UserOracle) : (q : PlatformReq) → Option q.Ans
-  | .readMsr index => guardThen (h.admitsMsr index x.register) x.register
-  | _ => none
+def place (taken : List Image) (count : Nat) : Nat :=
+  findRoom (taken.map imageSpan) (mmapBase boot launch) (legacyBase launch x) count * pageBytes
 
-def answer (r : Regs) (x : UserOracle) : (q : Req) → Option (q.Ans × Regs × Memory Nat)
-  | .any bound => guardThen (x.number ≤ᵇ bound) (x.number, r, s.mem)
-  | .choice d => guardThen ((h.cfg.profile d).admits x.flag) (x.flag, r, s.mem)
-  | .translate la acc => some ((s.space K).translate la acc, r, s.mem)
-  | .fetch loc => do
-    pure (x.code, r, ← X86.Interp.serveFetch h.cfg.profile s.mem (.thread i) loc x.code x.number)
-  | .load loc => do
-    let v := Bits.ofNat (8 * loc.length) x.number
-    pure (v, r, ← serve h s i (.load (loc.place v)))
-  | .store kind bytes => do return ((), r, ← serve h s i (.store kind bytes))
-  | .rmw who loc f => do
-    let old := s.mem.contents.read (8 * loc.length) loc
-    let v := Bits.ofNat (8 * loc.length) x.number
-    let m ← serve h s i (.rmw who (loc.change old (f old)))
-    guardThen (v == old || s.holdsUnpinned (loc.place v)) (v, r, m)
-  | .fence f => do return ((), r, ← serve h s i (.fence f))
-  | .persist f => some ((), f r, s.mem)
-  | .changeTlb _ => some ((), r, s.mem)
-  | .platform q => do return (← answerPlatform h x q, r, s.mem)
-  | .readApic | .writeApic _ | .translatePhysical _ _ | .virt _ => none
+/-- Where a movable file starts, before it is aligned. -/
+def wanted (e : Elf) : Nat :=
+  if e.interpreter.isSome then ELF_ET_DYN_BASE + if launch.fixedLayout then 0 else slide x * 64
+  else place boot launch x [] ((e.stop - e.start) / pageBytes)
 
-def sample (r : Regs) (d : Bool) (x : SampleSource) (k : x.req.Ans → Prog Regs) (a : x.req.Ans) :
-    StepLabel I × UserMachine I κ :=
-  ((.progress i, some (.sample i x (x.value r a))), s.setThread i (.running r d (k a)))
+def program (f : File) (e : Elf) : Image :=
+  let start := wanted boot launch x e / e.maxAlignment * e.maxAlignment - e.skew f
+  ⟨f, e, if e.kind == .exec then 0 else start - e.start⟩
 
-def execute (saved : Regs) (d : Bool) (x : UserOracle) :
-    Prog Regs → Option (StepLabel I × UserMachine I κ)
-  | .ret r =>
-    let call := Thread.entering K i (syscallContext saved r) .syscall
-    some ((.commit i, none), s.setThread i (if r.inUserMode then .ready r.user else call))
-  | .exit (.raise e) =>
-    some ((if d then .delay i else .commit i, none),
-          s.setThread i (.entering K i saved.user (.fault e)))
-  | .exit _ => none
-  | .ask (.platform .clock) k => some (sample s i saved d .tsc k x.number)
-  | .ask (.platform .random) k => some (sample s i saved d .random k x.register)
-  | .ask q k => do
-    let y ← answer h K (s.seenBy K i) i saved x q
-    pure ((.progress i, none), { s.setThread i (.running y.2.1 d (k y.1)) with mem := y.2.2 })
+def interpreter : Option Image :=
+  if p.elf.interpreter.isNone then none
+  else (Elf.parseInterpreter launch.interpreter).map fun i =>
+    let start := place boot launch x [p] ((i.stop - i.start) / pageBytes)
+    ⟨launch.interpreter, i, if i.kind == .exec then 0 else start - i.start⟩
 
-def spawn (notice : Nat → I.Notice) (child : Thread I κ) :
-    (admitted : Option κ) → Bool × Option (Event I) × UserMachine I κ
-  | none => (false, none, s)
-  | some x =>
-    let j := s.threads.length
-    (true, some (.notice i (notice j)),
-      { s.setThread j child with kernel := x, mem := s.mem.setPrefetched (.thread j) [] })
+def vdsoCount : Nat := (boot.vdsoFile.map (pagesFor ·.image.size)).getD 0
 
-def fork (child : ForkChild I κ) (junk : Bytes) :
-    (admitted : Option κ) → Option (Bool × Option (Event I) × UserMachine I κ)
-  | none => some (false, none, s)
-  | some x =>
-    let j := s.threads.length
-    guardThen (junk.loc.all s.pinnedForWrite.contains)
-      (true, some (.notice i (child.notice (some j) s.kernel)),
-        s.afterFork K child j x (s.mem.contents.write junk))
+def vdso : Nat := place boot launch x (p :: l.toList) (vdsoCount boot)
 
-def answerKernel (x : KernelOracle I) :
-    (q : KernelReq I κ) → Option (q.Ans × Option (Event I) × UserMachine I κ)
-  | .choose y => do
-    let a ← x.choice y
-    guardThen (I.allows y a) (a, none, s)
-  | .getModify f => some (s.kernel, none, { s with kernel := f s.kernel })
-  | .scanNonzero f => some ((), none, { s with kernel := f (s.nonzero i) s.kernel })
-  | .pinRead buffer => some ((s.loc K buffer).map (s.memView i).get, none, s)
-  | .pinLoose buffer => some (s.input i x.junk [⟨buffer, s.loc K buffer, true⟩], none, s)
-  | .pin _ | .unpin _ => some ((), none, s)
-  | .peek buffer => some ((s.peek K i buffer, s.kernel), none, s)
-  | .load a f => do
-    let v := Bits.ofNat 32 x.number
-    let _ ← serve h s i (.load ((s.loc K (.word32 a .read)).place v))
-    pure (v, none, { s with kernel := f v s.kernel })
-  | .store a bytes => do
-    let loc := s.loc K (.forStore a bytes)
-    pure ((), none, { s with mem := ← serve h s i (.store .plain (loc.zip bytes)) })
-  | .rmw a f => do
-    let old := Bits.ofNat 32 x.number
-    let new := f (old, s.kernel)
-    let m ← serve h s i (.rmw .lock ((s.loc K (.word32 a .write)).change old new.1))
-    pure ((old, s.kernel), none, { s with kernel := new.2, mem := m })
-  | .drain => guardThen (s.mem.drained (.thread i)) ((), none, s)
-  | .drainOther thread => guardThen (s.drained thread) ((), none, s)
-  | .flushCode drops =>
-    guardThen (s.mem.drained (.thread i))
-      ((), none, { s with mem := dropPrefetched s.mem (drops s.kernel) })
-  | .block ready => guardThen (ready s.kernel) ((), none, s)
-  | .spawn notice admit child hold =>
-    some (spawn s i notice (.born child hold) (admit s.threads.length s.kernel))
-  | .fork child =>
-    if child.inModel then fork K s i child x.junk (child.join s.threads.length s.kernel)
-    else some (true, some (.notice i (child.notice none s.kernel)), s)
-  | .exec _ _ => none
-  | .notify what => some ((), some (.notice i what), s)
-  | .send q f => some ((), some (.request i q), { s with kernel := f s.kernel })
-  | .receive q admit ready =>
-    match x.reply q with
-    | none => guardThen (ready s.kernel) (none, none, s)
-    | some a =>
-      (admit a s.kernel).map fun y => (some a, some (.reply i q a), { s with kernel := y })
+def stack : Stack.Args :=
+  let described :=
+    [(AT_PHDR, p.base + p.elf.phdr), (AT_PHENT, Elf.phentsize), (AT_PHNUM, p.elf.phnum),
+     (AT_PAGESZ, pageBytes), (AT_BASE, (l.map (·.base)).getD 0), (AT_ENTRY, p.entry)]
+      ++ boot.vdsoFile.toList.map fun _ => (AT_SYSINFO_EHDR, vdso p l boot launch x)
+  { path := launch.path, args := launch.args, env := launch.env, random := x.random
+    auxv := described.map (fun y => (y.1, Bits.ofNat 64 y.2)) ++ launch.auxvOn boot.fsgsbase }
 
-def copyOut (pins : Pins) (pieces : List BufferEntry) :
-    (q : KernelReq I κ) → (q.Ans → KernelProg I κ UserRegs) → Option (UserMachine I κ)
-  | .store a bytes, k =>
-    let loc := s.loc K (.forStore a bytes)
-    let filled := loc ++ pins.written
-    guardThen (isCopy pieces && s.copyingTo i filled (loc.zip bytes) (pieces.flatMap (·.bytes)))
-      { s.setThread i (.inKernel { pins with written := filled } (k ())) with
-        mem := enqueueAll s.mem (.thread i) pieces }
-  | _, _ => none
+def segmentAt (a : Nat) : Option Elf.Segment :=
+  if p.base ≤ᵇ a then p.elf.segments.find? (·.contains (a - p.base)) else none
 
-def kernelStep (pins : Pins) (x : KernelOracle I) :
-    KernelProg I κ UserRegs → Option (Option (Event I) × UserMachine I κ)
-  | .ret u => some (none, s.setThread i (.ready u))
-  | .exit (.thread last) =>
-    let y := last s.kernel
-    guardThen (y.status.isSome || s.mem.drained (.thread i)) (y.notice.map (.notice i),
-      if y.status.isSome then { s with threads := [], status := y.status }
-      else { s.setThread i .absent with kernel := y.state })
-  | .exit (.fail _) | .exit .unmodelled => none
-  | .ask q k =>
-    match x.pieces with
-    | some pieces => do return (none, ← copyOut K s i pins pieces q k)
-    | none => do
-      let y ← answerKernel h K s i x q
-      pure (y.2.1, y.2.2.setThread i (.inKernel (q.pinsAfter (s.reach K) pins) (k y.1)))
+def mappingAt (page : Nat) : Option UserPage :=
+  (segmentAt p (page * pageBytes)).map fun g =>
+    ⟨page, g.readable, g.writable, g.executable, .normal⟩
 
-def next : UserMachineAction h.lastCore I κ → Option (StepLabel I × UserMachine I κ)
-  | .start i j system hidden =>
-    match s.threads.get i with
-    | .ready u =>
-      let r : Regs := ⟨u, system, hidden⟩
-      some ((.progress i, none),
-            s.setThread i (.running r (delayed := false) (isa (h.cfg.cpu j) r .instruction)))
-    | _ => none
-  | .execute i x =>
-    match s.threads.get i with
-    | .running saved d rest => execute h K s i saved d x rest
-    | _ => none
-  | .pageFault i cause =>
-    match s.threads.get i with
-    | .running r _ (.ask (.translate _ _) k) =>
-      some ((.delay i, none), s.setThread i (.running r (delayed := true) (k (.pageFault cause))))
-    | _ => none
-  | .unpromised i a =>
-    match s.threads.get i with
-    | .running r d (.ask (.translate _ _) k) =>
-      some ((.progress i, none), s.setThread i (.running r d (k (.ok a))))
-    | _ => none
-  | .loadUnknown i free number =>
-    match s.threads.get i with
-    | .running r d (.ask (.load loc) k) => do
-      let v := Bits.ofNat (8 * loc.length) number
-      let m ← serve h s i (.load (dropLoc free (loc.place v)))
-      pure ((.progress i, none), { s.setThread i (.running r d (k v)) with mem := m })
-    | _ => none
-  | .interrupt i =>
-    match s.threads.get i with
-    | .ready u => some ((.delay i, none), s.setThread i (.entering K i u .interrupt))
-    | _ => none
-  | .signal i =>
-    match s.threads.get i with
-    | .ready u =>
-      guardThen (K.signalPending (s.seenBy K i).kernel i)
-        ((.signal i, none), s.setThread i (.entering K i u .signal))
-    | _ => none
-  | .act a k hit => do
-    let y := K.effectOf s.kernel a
-    let x ← y.next[k]?
-    guardThen (s.status.isNone && s.accepts K a) ((.background, some (.act a)),
-      { s with
-        threads := s.threads.map (Thread.contest (hit.filter y.writes.loc.contains))
-        kernel := x, mem := s.mem.land (noticed := false) y.writes })
-  | .contest i j a =>
-    guardThen (i != j && (s.threads.get i).pinned.any (s.contests K j a))
-      ((.background, none), s.setThread i ((s.threads.get i).contest [a]))
-  | .reread i junk => do
-    let input := s.input i junk (s.threads.get i).pinned.reverse
-    pure ((.background, some (.request i (I.changed (← s.disturbed i) input))), s)
-  | .kernel i x =>
-    match s.threads.get i with
-    | .inKernel pins rest => do
-      let y ← kernelStep h K (s.seenBy K i) i pins x rest
-      guardThen (!s.mem.fenced (.thread i)) ((.progress i, y.1), y.2)
-    | _ => none
-  | .exec i y =>
-    match s.threads.get i with
-    | .inKernel pins (.ask (.exec _ notice) k) =>
-      guardThen (s.mem.drained (.thread i)) ((.progress i, some (.notice i notice)),
-        (s.afterExec i y).setThread i (.inKernel pins (k y.regs)))
-    | _ => none
-  | .propagate i k => do
-    let m ← X86.Interp.propagate h.cfg.profile s.mem (.thread i) k
-    pure ((.background, none), { s with mem := m })
-  | .repeatStore i k => do
-    let m ← X86.Interp.repeatStore h.cfg.profile s.mem (.thread i) k
-    pure ((.background, none), { s with mem := m })
-  | .prefetch i la => do
-    let a ← ((s.seenBy K i).space K).lookup .execute la
-    guardThen (h.cfg.profile.allows .staleCode)
-      ((.background, none), { s with mem := s.mem.addPrefetched (.thread i) a })
-  | .forget i =>
-    some ((.background, none), { s with mem := s.mem.setPrefetched (.thread i) [] })
-  | .stutter => some ((.background, none), s)
+def byteOf (a : Nat) : Byte := ((segmentAt p a).map (·.byte p.file (a - p.base))).getD 0#8
 
-end Interp
-end X86.User
+def rsp : Nat := (stack p l boot launch x).rsp (stackTop launch x)
+
+def stackLow : Nat :=
+  min (rsp p l boot launch x / pageBytes) (stackTop launch x / pageBytes - launch.mappedPages)
+
+def vdsoPages : PageRange :=
+  (boot.vdsoFile.map fun v => ⟨vdso p l boot launch x / pageBytes, pagesFor v.image.size⟩).getD
+    nowhere
+
+def pagesWith (promised library : PageRange) : PageMap :=
+  .ofFn fun page =>
+    if promised.contains page then some ⟨page, true, true, p.elf.executableStack, .normal⟩
+    else if library.contains page then some ⟨page, true, false, false, .normal⟩
+    else (mappingAt p page).or (l.bind (mappingAt · page))
+
+def pages : PageMap :=
+  pagesWith p l (.span (stackLow p l boot launch x) (stackTop launch x / pageBytes))
+    (vdsoPages p l boot launch x)
+
+def imageWith (main library : PageRange) : Contents := .ofFn fun a =>
+  if main.contains (a / pageBytes) then byteOf p a
+  else if library.contains (a / pageBytes) then
+    (boot.vdsoFile.map (·.image.get (a - library.first * pageBytes))).getD 0#8
+  else (l.map (byteOf · a)).getD 0#8
+
+def image : Contents := imageWith p l boot (imageSpan p) (vdsoPages p l boot launch x)
+
+def contents : Contents :=
+  let pieces := (stack p l boot launch x).pieces (stackTop launch x)
+  (image p l boot launch x).write (pieces.flatMap fun y => (List.range' y.1 y.2.length).zip y.2)
+
+def regs : UserRegs where
+  gpr := (Table.const 0#64).set .rsp (Bits.ofNat 64 (rsp p l boot launch x))
+  rip := Bits.ofNat 64 (l.getD p).entry
+  flags := .ofBits 0#64
+  systemFlags := .ofBits X86_EFLAGS_IF
+  cs := .flatCode64 (.ofBits USER_CS) ring3
+  ss := .flatData (.ofBits USER_DS) ring3
+  es := .null ring0
+  ds := .null ring0
+  fs := .null ring0
+  gs := .null ring0
+  vec := .const 0#512
+  mask := .const 0#64
+  x87 := .initial
+  mxcsr := .initial
+  tiles := .initial
+  pkru := 0#32
+  ssp := 0#64
+
+def processImage : ProcessImage where
+  program := p
+  interpreter := l
+  pages := pages p l boot launch x
+  frames := userPages
+  contents := contents p l boot launch x
+  regs := regs p l boot launch x
+  auxv := (stack p l boot launch x).fullAuxv (stackTop launch x)
+  stackTop := stackTop launch x
+  stackLow := stackLow p l boot launch x
+  brk := minBrk p + if launch.fixedLayout then 0 else pageBytes + slide x % brkShift
+  mmapBase := mmapBase boot launch
+  legacyBase := legacyBase launch x
+  vdso := vdsoPages p l boot launch x
+  vdsoEntries := boot.vdsoFile.toList.flatMap (·.entriesAt (vdso p l boot launch x))
+  pid := x.pid
+  altStackFlags := SS_DISABLE
+  xsaveSize := 512
+
+end Load
+
+def load (boot : Boot) (f : File) (launch : Launch) (x : LoaderChoices) :
+    Option (UserMachine interface State) :=
+  if loadable f launch && boot.settings.valid && isTaskId x.pid then
+    (Elf.parse f).map fun e =>
+      let p := Load.program boot launch x f e
+      (Load.processImage p (Load.interpreter p boot launch x) boot launch x).machine boot launch
+  else none
+
+end X86.User.Linux

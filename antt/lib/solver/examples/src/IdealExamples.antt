@@ -1,62 +1,111 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Calls of `combination` and `ideal`.
-from Prim.Native.Nat use suc, ℕ
-from solver.Algebra use Field, Ring
-from solver.Facts use found, ◌&◌
-from solver.Ideal use Ideals, combination, given, ideal, of_field, of_ring
-from solver.Ring use atoms
-from std.Logic use ◌≢◌
-from std.Path use ap₂, ◌≡◌
+-- Two carriers with instances: ℕ, whose instance unfolds, and ℚ, whose instance is shut.
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use ℕ
+use native.Nat as N
+from native.Numerals use add-one
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ
+use reals.Rational.RatLaws
+use solver.Laws
+use solver.RingLaws
+from solver_examples.Classes use CharZero, CommSemiring, Field
+from solver_examples.Rational use ℚ_ring, ℚ_semiring
+from std.Path use ap, refl, subst, sym, ◌∙◌
 
-mod _ {ℓ} {R : Type ℓ} (A : Ring R) where
-  infixl 65 ◌+◌ ◌-◌
-  infixl 70 ◌*◌
-  infixr 75 ◌^◌
-  open A use neg, ◌-◌
-  open A.semiring use 𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat
+instance abbrev pub ℕ_comm_semiring : CommSemiring ℕ
+ℕ_comm_semiring = record {
+  to_semiring = record {
+    to_non_unital = record {
+      to_add_comm_monoid = record {
+        to_add_monoid = record {
+          to_add_semigroup = record { to_add = record { add = Nat.◌+◌ }; add_assoc = N.add_assoc };
+          to_zero = record { zero = 0 };
+          zero_add = N.zero-add;
+          add_zero = N.add-zero;
+          nsmul = Nat.◌*◌;
+          nsmul_zero = N.zero-mul;
+          nsmul_succ = λ n a. omega;
+        };
+        add_comm = N.add_comm;
+      };
+      to_mul = record { mul = Nat.◌*◌ };
+      left_distrib = N.mul-add;
+      mul_zero = N.mul-zero;
+      mul_assoc = N.mul_assoc;
+    };
+    to_one = record { one = 1 };
+    mul_one = N.mul-one;
+    to_nat_cast = record { nat_cast = λ n. n };
+    nat_cast_zero = refl;
+    nat_cast_succ = λ n. refl;
+    npow = λ n x. x Nat.^ n;
+    npow_zero = N.pow-zero;
+    npow_succ = λ n x. ap (Nat.◌^◌ x) (add-one n) ∙ N.pow-suc x n;
+  };
+  mul_comm = N.mul_comm;
+}
 
-  instance abbrev of_a_ring : Ideals R
-  of_a_ring = of_ring A
+instance pub ℚ_field : Field ℚ
+ℚ_field = record {
+  to_comm_ring = record {
+    to_ring = record {
+      to_semiring = record {
+        to_non_unital = record {
+          to_add_comm_monoid = record {
+            to_add_monoid = record {
+              to_add_semigroup = record {
+                to_add = record { add = Q.◌+◌ };
+                add_assoc = RatLaws.add_assoc;
+              };
+              to_zero = record { zero = Q.𝟘 };
+              zero_add = Laws.zero-add ℚ_semiring;
+              add_zero = RatLaws.add-zero;
+              nsmul = λ n a. Q.nat n Q.* a;
+              nsmul_zero = Laws.zero-mul ℚ_semiring;
+              nsmul_succ = λ n a.
+                  ap (λ w. w Q.* a) (RatLaws.nat-add n 1)
+                  ∙ Laws.add-mul ℚ_semiring (Q.nat n) Q.𝟙 a
+                  ∙ ap (Q.◌+◌ (Q.nat n Q.* a)) (Laws.one-mul ℚ_semiring a);
+            };
+            add_comm = RatLaws.add_comm;
+          };
+          to_mul = record { mul = Q.◌*◌ };
+          left_distrib = RatLaws.mul-add;
+          mul_zero = ℚ_semiring.mul-zero;
+          mul_assoc = RatLaws.mul_assoc;
+        };
+        to_one = record { one = Q.𝟙 };
+        mul_one = RatLaws.mul-one;
+        to_nat_cast = record { nat_cast = Q.nat };
+        nat_cast_zero = refl;
+        nat_cast_succ = λ n. RatLaws.nat-add n 1;
+        npow = λ n x. x Q.^ n;
+        npow_zero = λ x. refl;
+        npow_succ = λ n x. ap (Q.◌^◌ x) (add-one n) ∙ ℚ_semiring.pow-suc x n;
+      };
+      to_neg = record { neg = Q.neg };
+      to_sub = record { sub = Q.◌-◌ };
+      sub_eq_add_neg = λ a b. refl;
+      neg_add_cancel = RingLaws.neg-add_cancel ℚ_ring;
+    };
+    mul_comm = RatLaws.mul_comm;
+  };
+  to_inv = record { inv = Q.inv };
+  to_div = record { div = Q.◌/◌ };
+  div_eq_mul_inv = λ a b. refl;
+  mul_inv_cancel = RatLaws.mul-inv;
+  inv_zero = RatLaws.inv-zero;
+  is_set = Q.ℚ_set;
+}
 
-  by_hand : (x y : R) → x + y ≡ nat 3 → x - y ≡ 𝟙 → nat 2 * x ≡ nat 4
-  by_hand x y h k = combination (ap₂ ◌+◌ h k) (reify atoms) tt
-
-  unit : (x y z : R) → x * y ≡ 𝟙 → x * z ≡ 𝟘 → z ≡ 𝟘
-  unit x y z h k = ideal (given R & h & k) (reify atoms) found tt
-
-  circle : (s c : R) → s ^ 2 + c ^ 2 ≡ 𝟙 → (c ^ 2 - s ^ 2) ^ 2 + (nat 2 * s * c) ^ 2 ≡ 𝟙
-  circle s c h = ideal (given R & h) (reify atoms) found tt
-
-  root : (w : R) → w ^ 2 + w + 𝟙 ≡ 𝟘 → w ^ 6 + w ^ 4 + w ^ 2 ≡ 𝟘
-  root w h = ideal (given R & h) (reify atoms) found tt
-
-  symmetric : (a b c : R) → a + b + c ≡ 𝟘 → a * b + b * c + c * a ≡ 𝟘 → a * b * c ≡ 𝟙 → a ^ 3 ≡ 𝟙
-  symmetric a b c h k l = ideal (given R & h & k & l) (reify atoms) found tt
-
-mod _ {ℓ} {R : Type ℓ} (F : Field R)
-    (char_zero : (n : ℕ) → F.ring.semiring.nat (suc n) ≢ F.ring.semiring.𝟘) where
-  infixl 65 ◌+◌ ◌-◌
-  infixl 70 ◌*◌ ◌/◌
-  infixr 75 ◌^◌
-  open F use ◌/◌
-  open F.ring use ◌-◌
-  open F.ring.semiring use 𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat, recip
-
-  instance abbrev of_a_field : Ideals R
-  of_a_field = of_field F char_zero
-
-  halve : (x y : R) → nat 2 * x + nat 3 * y ≡ nat 7 → x - y ≡ 𝟙 → x * y ≡ nat 2
-  halve x y h k = ideal (given R & h & k) (reify atoms) found tt
-
-  inverse : (x y : R) → x * recip x ≡ 𝟙 → y / x ≡ nat 2 → y ≡ x + x
-  inverse x y h k = ideal (given R & h & k) (reify atoms) found tt
-
-  four : (a b c d : R)
-      → a + b + c + d ≡ 𝟘
-      → a * b + b * c + c * d + d * a ≡ 𝟘
-      → a * b * c + b * c * d + c * d * a + d * a * b ≡ 𝟘
-      → a * b * c * d ≡ 𝟙
-      → (b + d) ^ 2 ≡ 𝟘
-  four a b c d h k l m = ideal (given R & h & k & l & m) (reify atoms) found tt
+instance pub ℚ_char_zero : CharZero ℚ ⦃i = ℚ_field.to_nat_cast⦄
+unfolding ℚ_field
+ℚ_char_zero = record {
+  cast_injective = λ m n e.
+      N.le_antisymm
+        (RatLaws.nat_reflects m n (subst (Q.◌≤◌ (Q.nat m)) e (RatLaws.nat_mono m m omega)))
+        (RatLaws.nat_reflects n m (subst (Q.◌≤◌ (Q.nat n)) (sym e) (RatLaws.nat_mono n n omega)));
+}

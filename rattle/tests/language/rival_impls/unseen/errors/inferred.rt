@@ -1,20 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a type here has `Soot`, which is private
+  --> inferred.rt:19:10
+   |
+19 |     wipe(LinkedList::new());
+   |          ^^^^^^^^^^^^^^^^^
 
-// Inference can't choose another crate's private type, even if only that type fits.
-
-#![dialect(Rust)]
-
-use second::Stains;
-use std::collections::LinkedList;
-
-fn wipe<Mark>(marks: LinkedList<Mark>) -> usize
-where
-    LinkedList<Mark>: Stains<u32>,
-{
-    marks.len()
-}
-
-fn main() {
-    wipe(LinkedList::new());
-}
+found 1 error

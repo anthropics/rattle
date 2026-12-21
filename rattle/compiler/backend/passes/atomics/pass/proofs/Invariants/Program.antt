@@ -2,46 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Program {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Rewrite {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.one_thread.specs.Pass use ArePlainCrates, ArePlainItems
+from Rattle.mir.specs.Meaning use ty_of
 use Rattle.plain_atomics.crate.given {𝓁} as goal
-from Rattle.plain_atomics.specs.Rewriting use AreAlone
-from native.List use length, take
-from std.List use ◌++◌
+from Rattle.plain_atomics.specs.Rewriting use HasPair
+from RattleOneThread.Plain use is_integer
+from std.Bool use true
 from std.Path use ◌≡◌
 
-abbrev pub program-are_alone : goal.program-are_alone-given {0}
-program-are_alone = record {
-  loop-named = λ now.
-      loops.Counted now.named-iterator-initial now.named-iterator
-        λ named-index. AreAlone (take named-index now.functions.now);
-}
-
-abbrev pub program-copy_declarations : goal.program-copy_declarations-given {0}
-program-copy_declarations = record {
-  loop-named = λ now.
-      loops.Counted now.named-iterator-initial now.named-iterator
-        λ named-index. now.copies ≡ take named-index now.items.now;
-}
-
-abbrev pub program-make_plain : goal.program-make_plain-given {0}
-program-make_plain = record {
-  loop-unit = λ now.
-      loops.Counted now.unit-iterator-initial now.unit-iterator
-        λ unit-index. ArePlainCrates (take unit-index now.units.now) now.plain;
-}
-
-abbrev pub program-plain_functions : goal.program-plain_functions-given {0}
-program-plain_functions = record {
-  loop-named = λ now.
-      loops.Counted now.named-iterator-initial now.named-iterator
-        λ named-index. ArePlainItems (take named-index now.functions.now) now.plain;
-}
-
-abbrev pub program-with_more : goal.program-with_more-given {0}
-program-with_more = record {
-  loop-variables = λ now. now.all ++ now.variables ≡ now.args.variables;
-  loop-variables-measure = λ now. length now.variables;
+abbrev pub rewrite-find_pair : goal.rewrite-find_pair-given {0}
+rewrite-find_pair = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at.
+          is_integer (ty_of now.ty) ≡ true
+          → (position : ℕ) → position + 1 < index-at
+          → ¬ HasPair now.tys.now now.ty position;
 }

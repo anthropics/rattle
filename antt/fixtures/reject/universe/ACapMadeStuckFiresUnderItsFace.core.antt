@@ -1,14 +1,16 @@
--- expect: reject [BoundaryMismatch] x
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- On the firing discipline (docs/soundness-ledger.md, I6, (F)).
--- Where the type a `cap` eliminates has computed, here under `j = 0`, the tubes it carries are
--- free: typing asks only that each be a line of types from the cap type, and end in the principal's
--- type. So two `cap`s on one principal, with different tubes, are both well typed there, and they
--- are not equal. The kernel's conversion does not read the tubes of a stuck `cap`, so it must never
--- meet the two stuck: under that face each has to fire first.
--- Here the first is made stuck, outside the hypothesis, bound by a `let`, and used under it.
--- Twin: accept/universe/ACapMadeStuckFiresUnderItsFaceTwin.core.antt
+-- The principal of the cap is a path in a composite type applied at j, and the path's end at j = 0 is a box over c.
+-- The cap stands in the type of a hypothesis bound above the face. Under j = 0, with r, s and φ still variables, it
+-- is c (docs/kernel/theory.md, row P7: cap(box(u, u₀)) = u₀). The claim reads it as d, another element of the same
+-- extent.
 
-x : (A B : Type 0) (Q1 Q2 : Path (Type 0) A B) (j : 𝕀) (t : hcom 0 1 (Type 0) [j = 0 ↦ z. Q1 @ z] A) → [j = 0] → Path A (cap 0 1 A [j = 0 ↦ z. Q1 @ z] t) (cap 0 1 A [j = 0 ↦ z. Q2 @ z] t)
-x = λ A B Q1 Q2 (j : 𝕀) t. let v : A = cap 0 1 A [j = 0 ↦ z. Q1 @ z] t in λ [j = 0]. ⟨_⟩ v
+claim : (r s j : 𝕀) (φ : 𝔽) (b : (z : 𝕀) → [z = r ∨ φ] → Type 0) (P : b r * → Type 0) (u : [φ] → b s *)
+  (c d : Sub (b r *) [φ ↦ coe s r (z. b z *) (u *)]) (w : hcom r s (Type 0) [φ ↦ z. b z *] (b r *))
+  (p : Path (hcom r s (Type 0) [φ ↦ z. b z *] (b r *))
+    (box r s (b r *) [φ ↦ (z. b z *) (u *)] (out_s c)) w)
+  → P (cap r s (b r *) [φ ↦ z. b z *]
+      (p @ j))
+  → [j = 0] → P (out_s d)
+claim = λ (r s j : 𝕀) (φ : 𝔽) b P u c d w p y. λ [j = 0]. y

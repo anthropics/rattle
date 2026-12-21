@@ -3,8 +3,10 @@
 
 #![dialect(Rust)]
 
+use core::ops::Index;
+
 fn index(bytes: &[u8], position: usize) -> u8 {
-    bytes[position]
+    *<[u8]>::index(bytes, position)
 }
 
 fn main() -> u8 {

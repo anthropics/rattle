@@ -1,145 +1,71 @@
--- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Deniz Aydin, Floris van Doorn, Mario Carneiro
--- Modified by Anthropic, 2026-12-13
---
--- # pow
+Apache License 2.0 (Apache)
+Apache License
+Version 2.0, January 2004
+http://www.apache.org/licenses/
 
-from mathlib.Algebra.Arithmetic.Int use
-    cases_on, has_add, has_le, has_lt, has_mul, has_nat_cast, has_neg, has_sub, has_zero_of_of_nat,
-    nat_pow, pow_at_neg_succ, ℤ#, -⟨◌+1⟩, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.IntLemmas use mul-ne-zero, nat_cast-add
-from mathlib.Algebra.Arithmetic.IntOrder use
-    le_of_lt, mul-pos, mul_nonneg, mul_nonneg_of_nonpos_of_nonpos, nat_cast_nonneg,
-    neg_succ-le-zero, of_nat-lt, one-ne-zero, one-pos, to_nat-mul, to_nat-one, to_nat_of_nonneg,
-    zero-lt-one
-from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_lt as Nat-has_lt, has_mul as Nat-has_mul,
-    has_sub as Nat-has_sub
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
-from mathlib.Core.Prelude use Nat-decidable_eq, Nat-has_mod, Nat-nat_pow, has_pow_nat, if◌then◌else◌
-from mathlib.Prelude.Base use
-    ap, refl, suc, sym, zero, ℕ, ℤ, ℤ_coded, 𝟘, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌∙◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤◌
-from mathlib.Solve.Int use int_arith
-mod Int where
-  pub from mathlib.Base.Int.Int use nat_abs, neg_of_nat, of_nat, to_nat
-  pub from mathlib.Base.Int.Laws.Int use
-      mul-one, mul-zero, mul_assoc, mul_comm, mul_left_comm, one-mul, pow-succ, pow-zero
-  unfoldable pub from mathlib.Base.Int.Int use computes
-  pub from mathlib.Base.Int.Facts.Int use neg-eq-neg-one-mul
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use mul-add-one, mul-zero, zero-add
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mod-add-div
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use pow-lt-pow_of_lt, two-pow-pred-add-two-pow-pred
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-pub nat_cast-pow : (m n : ℕ) → ↑ℤ (m ^ n) ≡ ↑ℤ m ^ n
-nat_cast-pow m n = simp mathlib.Base.Std.Thms.natives (native.Int.of_nat-pow m n)
+1. Definitions.
 
-pub neg_succ-pow : (m n : ℕ)
-    → -⟨ m +1⟩ ^ n ≡ (if n % 2 ≡ᵖ 0 then Int.of_nat (suc m ^ n) else Int.neg_of_nat (suc m ^ n))
-neg_succ-pow m n = pow_at_neg_succ m n
+"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
 
-pub pow-succ' : (b : ℤ) (e : ℕ) → b ^ (e + 1) ≡ b * b ^ e
-pow-succ' b e = rw (Int.pow-succ, Int.mul_comm)
+"Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.
 
-pub pow-add : (a : ℤ) (m n : ℕ) → a ^ (m + n) ≡ a ^ m * a ^ n
-pow-add a m n = simp mathlib.Base.Std.Thms.natives (native.Int.pow-add a m n)
+"Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, "control" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
 
-pub zero-pow : {n : ℕ} (h : n ≢ 0) → 𝟘 ^ n ≡ ℤ# 0
-zero-pow {n = zero} h = absurd (h refl)
-zero-pow {n = suc k} h = rw (Int.pow-succ, Int.mul-zero)
+"You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
 
-pub one-pow : {n : ℕ} → # 1 ^ n ≡ ℤ# 1
-one-pow {n = zero} = Int.pow-zero (# 1)
-one-pow {n = suc n'} = simp (Int.pow-succ, one-pow {n = n'}, Int.mul-one)
+"Source" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.
 
-pub mul-pow : {a b : ℤ} {n : ℕ} → (a * b) ^ n ≡ a ^ n * b ^ n
-mul-pow {n = zero} = rw (Int.pow-zero, Int.pow-zero, Int.pow-zero, Int.mul-one) refl
-mul-pow {a} {b} {n = suc n} =
-    rw (Int.pow-succ, Int.pow-succ, Int.pow-succ, mul-pow {a = a} {b = b} {n = n}, Int.mul_assoc,
-        Int.mul_assoc, Int.mul_left_comm (b ^ n))
-      refl
+"Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.
 
-pub pow-one : (a : ℤ) → a ^ₙ 1 ≡ a
-pow-one a = rw (Int.pow-succ a 0, Int.pow-zero, Int.one-mul)
+"Work" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).
 
-pub pow-mul : {a : ℤ} {n m : ℕ} → a ^ (n * m) ≡ (a ^ n) ^ m
-pow-mul {a} {m = zero} = rw (Nat.mul-zero, Int.pow-zero a, Int.pow-zero)
-pow-mul {a} {n} {m = suc m'} =
-    rw (Int.pow-succ (a ^ n) m', Nat.mul-add-one, pow-add, pow-mul {a = a} {n = n} {m = m'})
+"Derivative Works" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.
 
-pub pow-pos : {n : ℤ} {m : ℕ} → 𝟘 < n → 𝟘 < n ^ m
-pow-pos {m = zero} h = rw Int.pow-zero one-pos
-pow-pos {n} {m = suc m} h = rw Int.pow-succ (mul-pos (pow-pos {n = n} {m = m} h) h)
+"Contribution" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, "submitted" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as "Not a Contribution."
 
-pub pow_nonneg : {n : ℤ} {m : ℕ} → 𝟘 ≤ n → 𝟘 ≤ n ^ m
-pow_nonneg {n} {m} h = go m
-  where
-    go : (k : ℕ) → # 0 ≤ n ^ k
-    go zero = rw (Int.pow-zero n) (le_of_lt zero-lt-one)
-    go (suc k) = rw (Int.pow-succ n k) (mul_nonneg (go k) h)
+"Contributor" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.
 
-pub pow-ne-zero : {n : ℤ} {m : ℕ} → n ≢ 𝟘 → n ^ m ≢ 𝟘
-pow-ne-zero {n} {m} h = go m
-  where
-    go : (k : ℕ) → n ^ k ≢ # 0
-    go zero = rw (Int.pow-zero n) λ e. absurd (one-ne-zero e)
-    go (suc k) = rw (Int.pow-succ n k) (mul-ne-zero (go k) h)
+2. Grant of Copyright License.
 
-instance pub ne_zero_hpow_nat : {n : ℤ} {m : ℕ} ⦃nzn : NeZero n⦄ → NeZero (n ^ m)
-ne_zero_hpow_nat {n} = NeZero.mk (pow-ne-zero (NeZero.ne n))
+Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
 
-instance pub ne_zero_hpow : {n : ℤ} → NeZero (n ^ₙ 0)
-ne_zero_hpow = NeZero.mk ⦃zeroR = _⦄ λ e. one-ne-zero (rw Int.pow-zero at e)
+3. Grant of Patent License.
 
-pub two-pow-pred-sub-two-pow :
-    {w : ℕ} (h : 0 < w) → ↑ℤ (2 ^ (w - 1)) - ↑ℤ (2 ^ w) ≡ - ↑ℤ (2 ^ (w - 1))
-two-pow-pred-sub-two-pow h =
-    rw (← Nat.two-pow-pred-add-two-pow-pred h, nat_cast-add) (omega int_arith)
+Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed.
 
-pub two-pow-pred-sub-two-pow' : {w : ℕ} (h : 0 < w) → ℤ# 2 ^ (w - 1) - # 2 ^ w ≡ - # 2 ^ (w - 1)
-two-pow-pred-sub-two-pow' {w} h =
-    rw (← nat_cast-pow 2 (w - 1), ← nat_cast-pow 2 w) (two-pow-pred-sub-two-pow h)
+4. Redistribution.
 
-pub pow-lt-pow_of_lt : {a : ℤ} {b c : ℕ} (ha : # 1 < a) (hbc : b < c) → a ^ b < a ^ c
-pow-lt-pow_of_lt {a} ha hbc =
-    rw (← to_nat_of_nonneg {a = a} (omega int_arith), ← nat_cast-pow, ← nat_cast-pow)
-      (of_nat-lt.1 (Nat.pow-lt-pow_of_lt (omega int_arith) hbc))
+You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:
 
-pub nat_abs-pow : (n : ℤ) (k : ℕ) → Int.nat_abs (n ^ k) ≡ Int.nat_abs n ^ k
-nat_abs-pow n k = simp mathlib.Base.Std.Thms.natives (native.Int.nat_abs-pow n k)
+1. You must give any other recipients of the Work or Derivative Works a copy of this License; and
 
-pub to_nat-pow_of_nonneg : {x : ℤ} (h : 𝟘 ≤ x) (k : ℕ) → Int.to_nat (x ^ k) ≡ Int.to_nat x ^ k
-unfolding Nat.pow
-to_nat-pow_of_nonneg h zero = rw (Int.pow-zero, to_nat-one)
-to_nat-pow_of_nonneg {x} h (suc k') =
-    rw (Int.pow-succ x k', to_nat-mul (pow_nonneg {m = k'} h) h, to_nat-pow_of_nonneg h k')
+2. You must cause any modified files to carry prominent notices stating that You changed the files; and
 
-pub sq_nonneg : (m : ℤ) → 𝟘 ≤ m ^ₙ 2
-sq_nonneg m =
-    rw (Int.pow-succ m 1, pow-one)
-      (cases_on {motive = λ m. # 0 ≤ m * m} m (search (mul_nonneg, nat_cast_nonneg))
-        (search (mul_nonneg_of_nonpos_of_nonpos, neg_succ-le-zero)))
+3. You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and
 
-pub pow_nonneg_of_even : {m : ℤ} {n : ℕ} (h : n % 2 ≡ 0) → 𝟘 ≤ m ^ n
-pow_nonneg_of_even {m} {n} h =
-    rw (← Nat.mod-add-div n 2, h, Nat.zero-add, pow-mul) (pow_nonneg (sq_nonneg m))
+4. If the Work includes a "NOTICE" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.
 
-pub neg-pow : {m : ℤ} {n : ℕ} → (- m) ^ n ≡ (-# 1) ^ (n % 2) * m ^ n
-unfolding Int.computes
-neg-pow {m} {n} = rw (Int.neg-eq-neg-one-mul m, mul-pow) (ap (◌* m ^ n) e)
-  where
-    e : ◌≡◌ {A = ℤ} ((- # 1) ^ n) ((- # 1) ^ (n % 2))
-    e =
-        ap (λ k. (- # 1) ^ k) (sym (Nat.mod-add-div n 2))
-        ∙ pow-add (- # 1) (n % 2) (2 * (n / 2))
-        ∙ ap ((- # 1) ^ (n % 2) *◌) (pow-mul {a = - # 1} {n = 2} {m = n / 2} ∙ one-pow)
-        ∙ Int.mul-one _
+You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.
 
--- ── rulesets
-pub ruleset simps = (nat_abs-pow, nat_cast-pow, two-pow-pred-sub-two-pow, two-pow-pred-sub-two-pow')
+5. Submission of Contributions.
+
+Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.
+
+6. Trademarks.
+
+This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty.
+
+Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability.
+
+In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability.
+
+While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
+

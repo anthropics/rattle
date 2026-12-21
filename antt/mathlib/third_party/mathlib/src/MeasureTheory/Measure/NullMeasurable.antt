@@ -1,1000 +1,531 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Yury Kudryashov
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Null measurable sets and complete measures
+-- # Measures positive on nonempty opens
 --
--- ## Main definitions
---
--- ### Null measurable sets and functions
---
--- A set `s : Set α` is called *null measurable* (`NullMeasurableSet`) if it satisfies
--- any of the following equivalent conditions:
---
--- * there exists a measurable set `t` such that `s =ᵐˢ⟨ μ ⟩ t` (this is used as a definition);
--- * `to_measurable μ s =ᵐˢ⟨ μ ⟩ s`;
--- * there exists a measurable subset `t ⊆ s` such that `t =ᵐˢ⟨ μ ⟩ s` (in this case the latter
---   equality means that `μ (s ∖ t) ≡ 𝟘`);
--- * `s` can be represented as a union of a measurable set and a set of measure zero;
--- * `s` can be represented as a difference of a measurable set and a set of measure zero.
---
--- Null measurable sets form a σ-algebra that is registered as a `MeasurableSpace` instance on
--- `NullMeasurableSpace α μ`. We also say that `f : α → β` is
--- `NullMeasurable` if the preimage of a measurable set is a null measurable set.
--- In other words, `f : α → β` is null measurable if it is measurable as a function
--- `NullMeasurableSpace α μ → β`.
---
--- ### Complete measures
---
--- We say that a measure `μ` is complete w.r.t. the `MeasurableSpace α` σ-algebra (or the σ-algebra
--- is complete w.r.t. measure `μ`) if every set of measure zero is measurable. In this case all null
--- measurable sets and functions are measurable.
---
--- For each measure `μ`, we define `Measure.completion μ` to be the same measure
--- interpreted as a measure on `NullMeasurableSpace α μ` and prove that this is a
--- complete measure.
---
--- ## Implementation notes
---
--- We define `NullMeasurableSet` as measurability with respect to the σ-algebra of
--- `NullMeasurableSpace α μ`.
---
--- ## Tags
---
--- measurable, measure, null measurable, completion
+-- In this file we define a class for measures that are positive on nonempty opens, see
+-- `Measure.IsOpenPosMeasure`. Examples include (additive) Haar measures, as well as measures that
+-- have positive density with respect to a Haar measure. We also prove some basic facts about these
+-- measures.
 
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use Unwrap
-use mathlib.Basic.Countable.Defs.Nat
-from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid, ∞
-use mathlib.Basic.EnnReal.Operations.EnnReal
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.EnnReal.Basic use EnnReal-comm_semiring, ℝ≥0∞
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Ext.Prod
-use mathlib.Data.Fintype.BigOperators.Fintype
-from mathlib.Instances.Parts.Ring use basics, extended_reals, finsets, naturals, sets
-use mathlib.Logic.Function.Defs.Function
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    Prod-measurable_singleton_class, Prod-measurable_space
-from mathlib.MeasureTheory.MeasurableSpace.Defs use
-    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSingletonClass, MeasurableSpace,
-    Measurableᵖ, measurable_set-insertᵖ, measurable_set-singleton, MeasurableSetᵖ⟬◌⟭
-use mathlib.MeasureTheory.MeasurableSpace.Defs.Subsingleton
-from mathlib.MeasureTheory.MeasurableSpace.EventuallyMeasurable use
-    EventuallyMeasurable, EventuallyMeasurableSet, EventuallyMeasurableSetᵖ, EventuallyMeasurableᵖ,
-    eventually_measurable_singleton, eventually_measurable_space-MeasurableSet-i_union
-use mathlib.MeasureTheory.MeasurableSpace.EventuallyMeasurable.EventuallyMeasurable
-use mathlib.MeasureTheory.MeasurableSpace.EventuallyMeasurable.EventuallyMeasurableSet
+from mathlib.Basic.Real.Basic use Real-has_lt, Real-has_zero, Real-linear_order, ℝ
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Core.Data.NeZero.NeZero
+use mathlib.Data.Set.Image.Surjective
+from mathlib.Instances.Parts.Topology use
+    basics, complete_lattices, extended_reals, order_topologies, sets
 use mathlib.MeasureTheory.Measure as Up
-from mathlib.MeasureTheory.Measure.AeDisjoint use
-    AeDisjoint, AeDisjoint-std_symm, AeDisjointᵖ, exists_null_Pairwise-Disjoint-sdiff
-use mathlib.MeasureTheory.Measure.AeDisjoint.AeDisjoint
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use
-    AeMeasurable, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
-    Measure-outer_measure_class, exists_measurable_superset, measure-eq-extend,
-    measure-to_measurable, subset-to_measurable, to_measurable, to_measurable_def, Measure⟬◌⟭
-from mathlib.MeasureTheory.OuterMeasure.Ae use
-    ae, ae-eq-Set-compl, ae-eq-empty, ae-le-Set, countable_inter_filter_ae, measure_congr,
-    sdiff_null_ae-eq_self, ◌=ᵐˢᵖ⟨◌⟩◌, ◌=ᵐˢ⟨◌⟩◌, ◌=ᵐ⟨◌⟩◌
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-le-inter-add-sdiff, measure_mono
-from mathlib.MeasureTheory.OuterMeasure.Induced use extend-i_union
-from mathlib.MeasureTheory.OuterMeasure.Operations use OuterMeasure-partial_order
-from mathlib.Order.Disjointed use disjointed
+from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪◌
+from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
+from mathlib.MeasureTheory.Measure.Module use Measure-has_smul, Measure-has_zero
+use mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet
+from mathlib.MeasureTheory.Measure.Restrict use
+    ae-restrict_of_ae, ae-restrict_of_ae-restrict_of_subset, ae_imp_of_ae-restrict
+use mathlib.MeasureTheory.Measure.Restrict.MeasurableEmbedding
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, ae-eq-univ_iff_measure-eq
+from mathlib.MeasureTheory.Measure.Typeclasses.NullSingletonClass use NullSingletonClass
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
+    IsProbabilityMeasure, IsZeroOrProbabilityMeasure-to_is_finite_measure,
+    is_zero_or_probability_measure_of_probability, measure-univ
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty, measure_mono, measure_mono_null
+use mathlib.Order.BoundedOrder.Basic.Ne
 use mathlib.Order.Filter.Basic.EventuallyEq
-from mathlib.Order.Filter.CountableInter use CountableInterFilter
-from mathlib.Order.Filter.Defs use Filter
-from mathlib.Order.SymmDiff use symm_diff, ◌∆◌
+from mathlib.Order.Max use NoMaxOrder, NoMinOrder
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_add_monoid, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, add-le-add, add-zero, add_assoc, add_comm, add_right_comm,
-    ∑◌
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, Algebra-id, CommSemiring-to_semiring, Distrib-to_mul,
+    IsScalarTower-right, distrib_of_semiring, is_bot_zero_class, mul-ne-zero, nonpos_iff_eq-zero
 from mathlib.Prelude.Base use
-    Bool, Coded, El, El-reads, Enc, Mere, Wrap, ap, by_prf, code_of, dec, enc, eq_comm, eq_self,
-    false, iff_by, in_all, in_and, in_eq, in_ex, in_exists, insert, law, obtain, of_eq-true,
-    of_true, out_eq, recode, refl, subst, sym, true, Π_encodes, Π_reads, Ω, Ω_coded, ℕ, →_encodes,
-    ⇑, ⇓, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_congr, ∥∥₁_map, 𝟘, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟪◌⟫
+    Coded, Enc, Mere, Nonempty, by_prf, dec, enc, fun_ext, in_all, in_and, in_ex, in_true, mere,
+    obtain, out_and, out_eq, out_ex, out_false, suppose_not, sym, Ω, ℕ, ∃ᵖ, ∅, ⊤ᵖ, 𝟘, 𝟙, ◌<◌, ◌•◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Bool-countable, Bool-fintype, BooleanAlgebra-to_generalized_boolean_algebra,
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_lattice, Countable, Disjointᵖ, Finite-of_fintype,
-    Finite-to_countable, Finset, Fintype, HeytingAlgebra-to_order_bot, Inhabited,
-    Lattice-to_semilattice_sup, Order-Frame-to_heyting_algebra, Pairwise, Pairwiseᵖ,
-    PartialOrder-to_preorder, Preorder-to_le, Prop-partial_order, SemilatticeSup-to_max, Set,
-    Set-Unwrap-cast, Set-wrap-cast, Subsingleton, and-true, cond, default, dite-eq_left, imp_selfᵖ,
-    implies_true, le_antisymm, le_refl, le_trans, set_of, ⋂∈, ⋃∈, ⋂₀◌, ⋂◌, ⋃₀◌, ⋃◌, ◌on◌, ◌ᶜ, ◌⁻¹'◌,
-    ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ◌⊇◌, ｛◌｝ˢ
-from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-Fintype, tsum_congr
-from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
-    SummationFilter-le_at_top_unconditional
-from mathlib.Topology.Order.Real use EnnReal-topological_space
+    ChainCompletePartialOrder-to_partial_order, DenselyOrdered, EqOn, LinearOrder,
+    LinearOrder-to_partial_order, Nat-countable, SemilatticeInf-to_partial_order, Set, Surjective,
+    i_sup, le_of_eq, le_refl, lt_of_lt_of_le, ne_of_gt, not-lt, not-not, not_impᵖ, set_of,
+    smul_of_mul, ◌ᶜ, ◌⊆◌
+from mathlib.Prelude.Measure use
+    BorelSpace, BorelSpace-opens_measurable, MeasurableSpace, Measure, Measure-coded,
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, OpensMeasurableSpace,
+    ae-eq-empty, ae-eq-univ, ae_iff, ∀ᵐ, Measure⟬◌⟭, ◌=ᵐˢ⟨◌⟩◌, ◌=ᵐ⟨◌⟩◌
+from mathlib.Prelude.Topology use
+    Continuous, ContinuousAtᵖ, ContinuousOn, Dense, EventuallyEqᵖ, Filter-has_membership,
+    Ioo-subset-closure-interior, IsClosed, IsOpen, IsOpenEmbedding, OrderTopology,
+    Prod-topological_space, PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space,
+    PseudoEMetricSpace-to_weak_pseudo_emetric_space, PseudoMetricSpace,
+    PseudoMetricSpace-to_uniform_space, T2Space, Tendstoᵖ, TopologicalSpace,
+    UniformSpace-to_topological_space, WeakPseudoEMetricSpace-to_edist, ball, closed_ball,
+    closed_eball, closure, closure-eq-compl-interior-compl, eball, interior, interior-subset,
+    mem-interior_iff_mem-nhds, 𝓝◌
+use mathlib.Topology.Closure.Dense
+from mathlib.Topology.Compactness.SigmaCompact use IsSigmaCompact
+use mathlib.Topology.Compactness.SigmaCompact.IsSigmaCompact
+use mathlib.Topology.Constructions.SumProd.Tendsto
+use mathlib.Topology.ContinuousOn.ContinuousOn
+from mathlib.Topology.GDelta.Basic use IsMeager, IsNowhereDense
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.Order.DenselyOrdered use
+    Ico-subset-closure-interior, Ioc-subset-closure-interior, closure-interior-Icc
+use mathlib.Topology.Separation.Hausdorff.IsCompact
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use «unfold»
-mod Disjoint where
-  pub from mathlib.MeasureTheory.Measure.AeDisjoint.Disjoint use aedisjoint
-  pub from mathlib.Order.BooleanAlgebra.Basic.Disjoint use inf-sdiff
-  pub from mathlib.Order.Disjoint.Disjoint use mono
+pub mod Continuous where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use measurable
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use fold, «unfold»
+  pub from mathlib.Topology.Separation.Hausdorff.EqOn use of_subset-closure
 
 mod Filter where
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSetᵖ, EventuallySubsetᵖ
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
 
   pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use compl, symm, trans, union
-    pub from mathlib.Order.Filter.CountableInter.Filter.EventuallyEqSet use Countable-i_union
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use refl
 
-pub mod Finset where
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Finset use
-      MeasurableSet-bi_union, measurable_set
+pub mod IsClosed where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use measurable_set
+  pub from mathlib.Topology.Defs.Basic.IsClosed use IsOpen-compl
+  pub from mathlib.Topology.GDelta.Basic.IsClosed use IsNowhereDense-iff
+  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use diagonal
 
-pub mod Measurable where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use fold
-  pub from mathlib.MeasureTheory.MeasurableSpace.EventuallyMeasurable.Measurable use
-      comp-EventuallyMeasurable, eventually_measurable
+pub mod IsMeager where
+  pub from mathlib.Topology.GDelta.Basic.IsMeager use iff_Countable-union-IsNowhereDense
 
-pub mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use disjointed
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use
-      bi_inter, bi_union, compl, compl_iffᵖ, constᵖ, diff, empty, emptyᵖ, i_inter, i_union, insert,
-      inter, of_compl, s_inter, singleton, union, univᵖ
-  pub from mathlib.MeasureTheory.MeasurableSpace.EventuallyMeasurable.MeasurableSet use
-      eventually_measurable_set
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
+pub mod IsOpen where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.Topology.Closure.IsOpen use interior
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
+  pub from mathlib.Topology.Neighborhoods.IsOpen use iff_mem-nhds, mem-nhds
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use iio, ioi, ioo
+
+mod IsOpenEmbedding where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpenEmbedding use
+      measurable_embedding
+  pub from mathlib.Topology.Maps.Basic.IsOpenEmbedding use IsOpen-iff_image-IsOpen
 
 pub mod Measure where
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use coded, m-i_union, trimmed
+  pub from mathlib.MeasureTheory.Measure.Comap.Measure use comap
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use measure-univ-pos
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map_apply
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict
 
-mod OuterMeasure where
-  pub from mathlib.MeasureTheory.OuterMeasure.Defs.OuterMeasure use empty
-  pub from mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure use
-      trim, trim_anti_MeasurableSpace
+  pub mod AbsolutelyContinuous where
+    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+        of_le, «unfold»
 
-mod Pairwise where
-  pub from mathlib.Data.Set.Pairwise.Basic.Pairwise use on_Bool
-  pub from mathlib.Logic.Pairwise.Pairwise use fold, mono
+pub mod Metric where
+  pub from mathlib.Topology.EMetricSpace.Defs.Metric use
+      IsOpen-eball, eball-subset-closed_eball, mem-eball_self
+  pub from mathlib.Topology.MetricSpace.Defs.Metric use Subsingleton-closed_ball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      IsOpen-ball, Nonempty-ball, ball-subset-closed_ball
 
-pub mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-subset-inter, inter_comm, union-empty, union-inter_cancel_right, union_comm
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use coded, ext, univ
-  pub from mathlib.Data.Set.Insert.Set use
-      mem-singleton_iff, mem-singleton_iffᵖ, preimage-fst-singleton-eq-range
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      i_union-singleton-eq-range, s_union-eq-bi_union, union-eq-i_union
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-subset_comm, inter-union-sdiff, sdiff-sdiff_cancel_left, sdiff-subset,
-      sdiff-subset-sdiff_left, sdiff-subset_iff, union-compl_self, union-sdiff_right
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use not-Nonempty_iff_eq-empty, univ_nonempty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use subset-i_union
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-empty_iff, compl-univ_iff
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Iio, Ioc, Ioi, Ioo
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Unwrapᵖ, inter, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use diagonal, range
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union, s_union
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_left, singleton_leftᵖ
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use range
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Countable.Set.Finite use countable
-    pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Set.Finite use
-        MeasurableSet-bi_inter, MeasurableSet-bi_union, MeasurableSet-s_union, measurable_set
+  pub mod Ioo where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use eq-empty_iff
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
+    pub from mathlib.Data.Set.Image.Set.Nonempty use image
+    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use iio, ioi, ioo
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
+  pub mod Subsingleton where
+    pub from mathlib.MeasureTheory.Measure.Typeclasses.NullSingletonClass.Set.Subsingleton use
+        measure-zero
 
 mod Root where
-  pub from mathlib.Order.Disjointed use disjointed
-  pub from mathlib.Prelude.Base use insert, mere
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef use to_measurable
-
--- A type tag for `α` with `MeasurableSet` given by `NullMeasurableSet`.
-unfoldable pub NullMeasurableSpace {ℓ} :
-    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (μ : Measure α) → Type ℓ
-NullMeasurableSpace α μ = α
-
-pub mod NullMeasurableSpace where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α} {μ : Measure⟬ msα ⟭} where
-    instance unfoldable abbrev pub coded : Coded (NullMeasurableSpace α ⦃msα = msα⦄ μ)
-    unfolding NullMeasurableSpace
-    coded = cα
-
-    unfoldable abbrev pub wrap : (x : α) → NullMeasurableSpace α ⦃msα = msα⦄ μ
-    unfolding NullMeasurableSpace
-    wrap x = x
-
-  instance abbrev pub wrap-cast {ℓ} :
-      {α : Type ℓ} {cα : Coded α} {msα : MeasurableSpace α} {μ : Measure⟬◌⟭ ⦃cα = cα⦄ msα}
-      → Wrap (NullMeasurableSpace α ⦃cα = cα⦄ ⦃msα = msα⦄ μ)
-  wrap-cast {α} {cα} = record { Inner = α; fn = wrap ⦃cα = cα⦄ }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ where
-    instance abbrev pub inhabited :
-        ⦃h : Inhabited α⦄ {μ : Measure α} → Inhabited (NullMeasurableSpace α μ)
-    inhabited ⦃h⦄ = record { default = ⇑ (default ⦃i = h⦄) }
-
-    instance pub subsingleton :
-        ⦃h : Subsingleton α⦄ {μ : Measure α} → Subsingleton (NullMeasurableSpace α μ)
-    unfolding NullMeasurableSpace
-    subsingleton = search
-
-    pub measurable_space-MeasurableSet-i_union :
-        {μ : Measure α} (f : ℕ → Set (NullMeasurableSpace α μ))
-        → ((i : ℕ) → ∃ λ (t : Set α). MeasurableSet t × ⇑ (λ a. ⇓ (f i) (wrap a)) =ᵐˢ⟨ μ ⟩ t)
-        → El (∃ᵖ λ (t : Set α). MeasurableSetᵖ t ∧ᵖ ⇑ (λ a. ⇓ (⋃ f) (wrap a)) =ᵐˢᵖ⟨ μ ⟩ t)
-    unfolding NullMeasurableSpace Set
-    measurable_space-MeasurableSet-i_union {μ} =
-        let l = Measure.coded ⦃cα = cα⦄ in
-        eventually_measurable_space-MeasurableSet-i_union ⦃cα = cα⦄ m0 (ae ⦃cα = cα⦄ ⦃cF = l⦄ μ)
-          ⦃cifl = countable_inter_filter_ae ⦃cα = cα⦄ ⦃cF = _⦄ μ⦄
-
-    instance abbrev pub measurable_space :
-        {μ : Measure⟬ m0 ⟭} → MeasurableSpace (NullMeasurableSpace α μ)
-    measurable_space {μ} =
-        let l = Measure.coded ⦃cα = cα⦄ in
-        record {
-          MeasurableSet' = λ a. ∃ᵖ λ (t : Set α).
-              MeasurableSetᵖ t
-              ∧ᵖ ◌=ᵐˢᵖ⟨◌⟩◌ ⦃cα = cα⦄ ⦃cF = l⦄ (⇑ λ a'. ⇓ a (wrap ⦃cα = cα⦄ a')) μ t;
-          measurable_set_empty' =
-              unfold Filter.EventuallyEqSetᵖ MeasurableSetᵖ Set in
-              let l' = Measure.coded ⦃cα = cα⦄ in
-              in_ex ∅ (
-                in_and m0.measurable_set_empty'
-                  (EventuallyEq.refl ⦃cα = cα⦄ (ae ⦃cα = cα⦄ ⦃cF = l'⦄ μ) (◌∈ᵖ ∅ {α = Set α})));
-          measurable_set_compl' =
-              unfold NullMeasurableSpace Set in
-              let l' = Measure.coded ⦃cα = cα⦄ in
-              λ x x'.
-                obtain {P = λ t. MeasurableSet t × ◌=ᵐˢ⟨◌⟩◌ ⦃cα = cα⦄ ⦃cF = l'⦄ x μ t} (dec x')
-                  λ (t : Set α) (ht, hts). in_ex (t ᶜ) (
-                    in_and (MeasurableSet.compl ⦃cα = cα⦄ ht)
-                      (Filter.EventuallyEqSet.compl ⦃cα = cα⦄ hts));
-          measurable_set_i_union' =
-              unfold law in
-              let l' = Measure.coded ⦃cα = cα⦄ in
-              let instance cμ = coded ⦃cα = cα⦄ {μ = μ} in
-              recode ⦃b = Π_encodes ⦃a = λ _. →_encodes⦄⦄
-                (measurable_space-MeasurableSet-i_union {μ = μ});
-        }
-
-unfoldable pub from NullMeasurableSpace use coded as NullMeasurableSpace-coded
-pub from NullMeasurableSpace use
-    wrap-cast as NullMeasurableSpace-wrap-cast, inhabited as NullMeasurableSpace-inhabited,
-    subsingleton as NullMeasurableSpace-subsingleton,
-    measurable_space as NullMeasurableSpace-measurable_space
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (s : Set α) where
-  unfoldable pub NullMeasurableSetᵖ : (μ : Measure⟬ msα ⟭) → Ω
-  unfolding NullMeasurableSpace
-  NullMeasurableSetᵖ μ =
-      MeasurableSetᵖ⟬ NullMeasurableSpace.measurable_space ⦃cα = _⦄ ⦃m0 = msα⦄ {μ = μ} ⟭ s
-
-  -- A set is called `NullMeasurableSet` if it can be approximated by a measurable set up to
-  -- a set of null measure.
-  abbrev pub NullMeasurableSet : (μ : Measure α) → Type 0
-  NullMeasurableSet μ = El (NullMeasurableSetᵖ μ)
-
-pub mod NullMeasurableSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {s : Set α}
-      {μ : Measure⟬ msα ⟭} where
-    pub fold : (h : EventuallyMeasurableSet msα (ae μ) s) → NullMeasurableSet s μ
-    unfolding NullMeasurableSetᵖ EventuallyMeasurableSetᵖ Set
-    fold h = h
-
-    pub «unfold» : (h : NullMeasurableSet s μ) → EventuallyMeasurableSet msα (ae μ) s
-    unfolding NullMeasurableSetᵖ EventuallyMeasurableSetᵖ Set
-    «unfold» h = h
-
-pub mod MeasurableSet where
-  pub null_measurable_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {s : Set α}
-      (h : MeasurableSet s)
-      → NullMeasurableSet s μ
-  unfolding EventuallyMeasurableSetᵖ NullMeasurableSetᵖ Set
-  null_measurable_set ⦃cα⦄ ⦃m0⦄ {μ} h =
-      eventually_measurable_set ⦃cα = cα⦄ ⦃m = m0⦄
-        ⦃cifl = countable_inter_filter_ae ⦃cα = _⦄ ⦃cF = _⦄ μ⦄ h
-
-pub mod NullMeasurableSet where
-  pub bi_union {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄
-      {μ : Measure α} {f : ι → Set α} {s : Set ι} (hs : Set.Countable s)
-      (h : (b : ι) → b ∈ s → NullMeasurableSet (f b) μ)
-      → NullMeasurableSet (⋃∈ s f) μ
-  unfolding NullMeasurableSetᵖ
-  bi_union hs h = grind MeasurableSet.bi_union
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ where
-    pub iff_EventuallyMeasurableSet :
-        {μ : Measure α} (s : Set α) → NullMeasurableSet s μ ↔ EventuallyMeasurableSet m0 (ae μ) s
-    unfolding EventuallyMeasurableSetᵖ NullMeasurableSetᵖ Set
-    iff_EventuallyMeasurableSet s = Iff.rfl
-
-    pub empty : {μ : Measure α} → NullMeasurableSet ∅ μ
-    unfolding NullMeasurableSetᵖ
-    empty = of_true (simp MeasurableSet.emptyᵖ)
-
-    pub univ : {μ : Measure α} → NullMeasurableSet Set.univ μ
-    unfolding NullMeasurableSetᵖ
-    univ = of_true (simp MeasurableSet.univᵖ)
-
-    pub of_null : {μ : Measure α} {s : Set α} (h : ⟦ μ ⟧ s ≡ 𝟘) → NullMeasurableSet s μ
-    of_null {s} h = (iff_EventuallyMeasurableSet s).1 (
-        EventuallyMeasurableSet.congr
-          ((iff_EventuallyMeasurableSet ∅).0
-            (MeasurableSet.null_measurable_set MeasurableSet.empty))
-          (ae-eq-empty.1 h))
-
-    pub compl : {μ : Measure α} {s : Set α} (h : NullMeasurableSet s μ) → NullMeasurableSet (s ᶜ) μ
-    unfolding NullMeasurableSetᵖ NullMeasurableSpace Set
-    compl h = grind MeasurableSet.compl
-
-    pub of_compl :
-        {μ : Measure α} {s : Set α} (h : NullMeasurableSet (s ᶜ) μ) → NullMeasurableSet s μ
-    unfolding NullMeasurableSetᵖ NullMeasurableSpace Set
-    of_compl h = grind MeasurableSet.of_compl
-
-    pub compl_iff : {μ : Measure α} {s : Set α} → NullMeasurableSet (s ᶜ) μ ↔ NullMeasurableSet s μ
-    unfolding NullMeasurableSetᵖ
-    compl_iff = iff_by (simp MeasurableSet.compl_iffᵖ)
-
-    pub of_Subsingleton : ⦃ssα : Subsingleton α⦄ {μ : Measure α} {s : Set α} → NullMeasurableSet s μ
-    unfolding NullMeasurableSetᵖ
-    of_Subsingleton = of_true (simp Subsingleton.measurable_setᵖ)
-
-    pub congr : {μ : Measure α} {s t : Set α} (hs : NullMeasurableSet s μ) (h : s =ᵐˢ⟨ μ ⟩ t)
-        → NullMeasurableSet t μ
-    congr {s} {t} hs h = (iff_EventuallyMeasurableSet t).1 (
-        EventuallyMeasurableSet.congr ((iff_EventuallyMeasurableSet s).0 hs)
-          (Filter.EventuallyEqSet.symm h))
-
-    pub i_union {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α} {s : ι → Set α}
-        (h : (i : ι) → NullMeasurableSet (s i) μ)
-        → NullMeasurableSet (⋃ s) μ
-    unfolding NullMeasurableSetᵖ
-    i_union h = grind MeasurableSet.i_union
-
-    pub s_union :
-        {μ : Measure α} {s : Set (Set α)} (hs : Set.Countable s)
-        (h : (t : Set α) → t ∈ s → NullMeasurableSet t μ)
-        → NullMeasurableSet (⋃₀ s) μ
-    unfolding NullMeasurableSetᵖ
-    s_union hs h =
-        rw (Set.s_union-eq-bi_union ⦃cα = cα⦄)
-          (MeasurableSet.bi_union ⦃cα = cα⦄ ⦃cβ = Set.coded ⦃cα = cα⦄⦄ ⦃m = _⦄ hs h)
-
-    pub i_inter {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α} {f : ι → Set α}
-        (h : (i : ι) → NullMeasurableSet (f i) μ)
-        → NullMeasurableSet (⋂ f) μ
-    unfolding NullMeasurableSetᵖ
-    i_inter h = grind MeasurableSet.i_inter
-
-  pub bi_inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m0 : MeasurableSpace α⦄
-      {μ : Measure α} {f : β → Set α} {s : Set β} (hs : Set.Countable s)
-      (h : (b : β) → b ∈ s → NullMeasurableSet (f b) μ)
-      → NullMeasurableSet (⋂∈ s f) μ
-  unfolding NullMeasurableSetᵖ
-  bi_inter hs h = grind MeasurableSet.bi_inter
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ where
-    pub s_inter :
-        {μ : Measure α} {s : Set (Set α)} (hs : Set.Countable s)
-        (h : (t : Set α) → t ∈ s → NullMeasurableSet t μ)
-        → NullMeasurableSet (⋂₀ s) μ
-    unfolding NullMeasurableSetᵖ
-    s_inter hs h = grind MeasurableSet.s_inter
-
-    mod _ {μ : Measure α} {s t : Set α} (hs : NullMeasurableSet s μ) where
-      pub union : (ht : NullMeasurableSet t μ) → NullMeasurableSet (s ∪ t) μ
-      unfolding NullMeasurableSetᵖ
-      union ht = grind MeasurableSet.union
-
-      pub union_null : (ht : ⟦ μ ⟧ t ≡ 𝟘) → NullMeasurableSet (s ∪ t) μ
-      union_null ht = search (of_null, Up.NullMeasurable.NullMeasurableSet.union)
-
-      pub inter : (ht : NullMeasurableSet t μ) → NullMeasurableSet (s ∩ t) μ
-      unfolding NullMeasurableSetᵖ
-      inter ht = grind MeasurableSet.inter
-
-      pub diff : (ht : NullMeasurableSet t μ) → NullMeasurableSet (s ∖ t) μ
-      unfolding NullMeasurableSetᵖ
-      diff ht = grind MeasurableSet.diff
-
-    pub symm_diff :
-        {μ : Measure α} {s₁ s₂ : Set α} (h₁ : NullMeasurableSet s₁ μ) (h₂ : NullMeasurableSet s₂ μ)
-        → NullMeasurableSet (s₁ ∆ s₂) μ
-    unfolding mathlib.Order.SymmDiff.symm_diff
-    symm_diff h₁ h₂ = union (diff h₁ h₂) (diff h₂ h₁)
-
-    pub disjointed :
-        {μ : Measure α} {f : ℕ → Set α} (h : (i : ℕ) → NullMeasurableSet (f i) μ) (n : ℕ)
-        → NullMeasurableSet (Root.disjointed f n) μ
-    unfolding NullMeasurableSetᵖ NullMeasurableSpace
-    disjointed h n = MeasurableSet.disjointed ⦃cα = _⦄ ⦃mα = _⦄ h n
-
-    pub const : {μ : Measure α} (p : Ω) → NullMeasurableSet (set_of λ _. p) μ
-    unfolding NullMeasurableSetᵖ
-    const p = of_true (simp MeasurableSet.constᵖ)
-
-    instance pub measurable_singleton_class : ⦃msα : MeasurableSingletonClass α⦄ {μ : Measure α}
-        → MeasurableSingletonClass (NullMeasurableSpace α μ)
-    measurable_singleton_class {μ} =
-        let c : CountableInterFilter {α = α} (ae μ) = countable_inter_filter_ae μ in
-        unfold NullMeasurableSpace Set in
-        eventually_measurable_singleton ⦃cα = cα⦄ ⦃m = m0⦄ ⦃cifl = c⦄
-
-    pub insert :
-        {μ : Measure α} {s : Set α} ⦃msαμ : MeasurableSingletonClass (NullMeasurableSpace α μ)⦄
-        (hs : NullMeasurableSet s μ) (a : α)
-        → NullMeasurableSet (Root.insert a s) μ
-    unfolding NullMeasurableSetᵖ
-    insert hs a = grind MeasurableSet.insert
-
-    pub exists_measurable_superset-ae-eq : {μ : Measure α} {s : Set α} (h : NullMeasurableSet s μ)
-        → ∃ λ (t : Set α). t ⊇ s × (MeasurableSet t × t =ᵐˢ⟨ μ ⟩ s)
-    unfolding Filter.EventuallyEqSetᵖ Filter.EventuallySubsetᵖ MeasurableSetᵖ NullMeasurableSetᵖ Set
-    exists_measurable_superset-ae-eq {μ} {s} h =
-        let l = Measure.coded ⦃cα = cα⦄ ⦃msα = m0⦄ in
-        obtain {P = λ t. MeasurableSet ⦃msα = m0⦄ t × ◌=ᵐˢ⟨◌⟩◌ ⦃cα = cα⦄ ⦃cF = l⦄ s μ t} (dec h)
-          λ t (htm, hst).
-            let u =
-              mathlib.MeasureTheory.Measure.MeasureSpaceDef.to_measurable ⦃cα = cα⦄ ⦃msα = m0⦄ μ
-                (s ∖ t) in
-            ∣ (t ∪ u,
-              ((Set.sdiff-subset_iff ⦃cα = cα⦄).0
-                (subset-to_measurable ⦃cα = cα⦄ ⦃msα = m0⦄ μ (s ∖ t)),
-              (MeasurableSet.union ⦃cα = cα⦄ ⦃m = m0⦄ htm
-                (MeasurableSet.to_measurable ⦃cα = cα⦄ ⦃msα = m0⦄ μ (s ∖ t)),
-              rw (Set.union-empty ⦃cα = cα⦄ s) at (
-                Filter.EventuallyEqSet.union ⦃cα = cα⦄ (Filter.EventuallyEqSet.symm ⦃cα = cα⦄ hst) (
-                  (ae-eq-empty ⦃cα = cα⦄ ⦃cF = l⦄).1 (
-                    measure-to_measurable ⦃cα = cα⦄ ⦃msα = m0⦄ (s ∖ t)
-                    ∙ (ae-le-Set ⦃cα = cα⦄ ⦃cF = l⦄).0
-                        (EventuallyEq.le ⦃cα = cα⦄ ⦃cβ = Ω_coded⦄ hst))))))) ∣₁
-
-    pub to_measurable-ae-eq :
-        {μ : Measure α} {s : Set α} (h : NullMeasurableSet s μ) → Root.to_measurable μ s =ᵐˢ⟨ μ ⟩ s
-    to_measurable-ae-eq {μ} {s} h =
-        rw (to_measurable_def μ s, dite-eq_left (enc (exists_measurable_superset-ae-eq h)))
-          (Exists.choose_spec
-            (in_exists (∥∥₁_map (exists_measurable_superset-ae-eq h) λ (t, ht). (t, enc ht))) ⬝₁ ⬝₁)
-
-    pub compl-to_measurable-compl-ae-eq : {μ : Measure α} {s : Set α} (h : NullMeasurableSet s μ)
-        → (Root.to_measurable μ (s ᶜ)) ᶜ =ᵐˢ⟨ μ ⟩ s
-    compl-to_measurable-compl-ae-eq h = grind (compl, to_measurable-ae-eq, ae-eq-Set-compl)
-
-    pub exists_measurable_subset-ae-eq : {μ : Measure α} {s : Set α} (h : NullMeasurableSet s μ)
-        → ∃ λ (t : Set α). t ⊆ s × (MeasurableSet t × t =ᵐˢ⟨ μ ⟩ s)
-    exists_measurable_subset-ae-eq {μ} {s} h = ∣ ((Root.to_measurable μ (s ᶜ)) ᶜ,
-        (Set.compl-subset_comm.0 (subset-to_measurable μ (s ᶜ)),
-        (MeasurableSet.compl (MeasurableSet.to_measurable μ (s ᶜ)),
-        compl-to_measurable-compl-ae-eq h))) ∣₁
-
-pub from NullMeasurableSet use
-    measurable_singleton_class as NullMeasurableSet-measurable_singleton_class
-
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄
-    ⦃cntι : Countable ι⦄ {μ : Measure α} where
-  -- If `sᵢ` is a countable family of (null) measurable pairwise `μ`-a.e. disjoint sets, then there
-  -- exists a subordinate family `tᵢ ⊆ sᵢ` of measurable pairwise disjoint sets such that
-  -- `tᵢ =ᵐˢ⟨ μ ⟩ sᵢ`.
-  pub exists_subordinate_Pairwise-Disjoint :
-      {s : ι → Set α} (h : (i : ι) → NullMeasurableSet (s i) μ) (hd : Pairwise (AeDisjointᵖ μ on s))
-      → ∃ λ (t : ι → Set α).
-        ((i : ι) → t i ⊆ s i)
-        × (((i : ι) → s i =ᵐˢ⟨ μ ⟩ t i)
-            × (((i : ι) → MeasurableSet (t i)) × Pairwise (Disjointᵖ on t)))
-  exists_subordinate_Pairwise-Disjoint {s} h hd =
-      obtain (exists_null_Pairwise-Disjoint-sdiff hd) λ u hu. ∣ (λ i. T i ∖ u i,
-        (λ i. le_trans Set.sdiff-subset (P i).0,
-        (λ i.
-          Filter.EventuallyEqSet.trans (Filter.EventuallyEqSet.symm (P i).1.1)
-            (Filter.EventuallyEqSet.symm (sdiff_null_ae-eq_self (hu.1.0 i))),
-        (λ i. MeasurableSet.diff (P i).1.0 (hu.0 i),
-        Pairwise.mono hu.1.1 λ i j.
-          Disjoint.mono (Set.sdiff-subset-sdiff_left (P i).0)
-            (Set.sdiff-subset-sdiff_left (P j).0))))) ∣₁
-    where
-      Q : ι → Set α → Ω
-      Q i t = (t ⊆ᵖ s i) ∧ᵖ (MeasurableSetᵖ t ∧ᵖ Filter.EventuallyEqSetᵖ (ae μ) t (s i))
-
-      E : (i : ι) → ∃ λ (t : Set α). El (Q i t)
-      E i =
-          ∥∥₁_map (NullMeasurableSet.exists_measurable_subset-ae-eq (h i))
-            λ (x, hx). (x, in_and hx.0 (in_and hx.1.0 hx.1.1))
-
-      T : ι → Set α
-      T i = Classical.choose (in_exists (E i))
-
-      P : (i : ι) → T i ⊆ s i × (MeasurableSet (T i) × T i =ᵐˢ⟨ μ ⟩ s i)
-      P i = let c = Classical.choose_spec (in_exists (E i)) in (c ⬝₀, (c ⬝₁ ⬝₀, c ⬝₁ ⬝₁))
-
-  pub measure-i_union :
-      {f : ι → Set α} (hn : Pairwise (Disjointᵖ on f)) (h : (i : ι) → MeasurableSet (f i))
-      → ⟦ μ ⟧ (⋃ f) ≡ ∑' λ (i : ι). ⟦ μ ⟧ (f i)
-  unfolding DFunLike.coe
-  measure-i_union hn h =
-      rw (measure-eq-extend {μ = μ} (MeasurableSet.i_union h),
-          extend-i_union MeasurableSet.empty (OuterMeasure.empty μ.to_outer_measure)
-            (λ g. MeasurableSet.i_union) (λ g. Measure.m-i_union μ) hn h)
-        (tsum_congr λ i. sym (measure-eq-extend {μ = μ} (h i)))
-
-  pub measure-i_union₀ :
-      {f : ι → Set α} (hd : Pairwise (AeDisjointᵖ μ on f)) (h : (i : ι) → NullMeasurableSet (f i) μ)
-      → ⟦ μ ⟧ (⋃ f) ≡ ∑' λ (i : ι). ⟦ μ ⟧ (f i)
-  measure-i_union₀ hd h = obtain (exists_subordinate_Pairwise-Disjoint h hd) λ t p.
-      let (_, (ht_eq, (htm, htd))) = p in
-      measure_congr (Filter.EventuallyEqSet.Countable-i_union ht_eq)
-      ∙ measure-i_union htd htm
-      ∙ tsum_congr λ i. measure_congr (Filter.EventuallyEqSet.symm (ht_eq i))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} where
-  pub measure-union₀_aux :
-      {s t : Set α} (hs : NullMeasurableSet s μ) (ht : NullMeasurableSet t μ)
-      (hd : AeDisjoint μ s t)
-      → ⟦ μ ⟧ (s ∪ t) ≡ ⟦ μ ⟧ s + ⟦ μ ⟧ t
-  measure-union₀_aux {s} {t} hs ht hd =
-      let hp : Pairwise (Function.on_fun (AeDisjointᵖ μ) λ x. cond x s t) =
-        (Pairwise.on_Bool {r = AeDisjointᵖ μ}).1 hd in
-      rw (Set.union-eq-i_union, measure-i_union₀ hp hb, tsum-Fintype, Fintype.sum-Bool)
-    where
-      hb : (b : Bool) → NullMeasurableSet (cond b s t) μ
-      hb true = hs
-      hb false = ht
-
-  -- A null measurable set `t` is Carathéodory measurable: for any `s`, we have
-  -- `μ (s ∩ t) + μ (s ∖ t) ≡ μ s`.
-  pub measure-inter-add-sdiff₀ :
-      {t : Set α} (s : Set α) (ht : NullMeasurableSet t μ) → ⟦ μ ⟧ (s ∩ t) + ⟦ μ ⟧ (s ∖ t) ≡ ⟦ μ ⟧ s
-  measure-inter-add-sdiff₀ {t} s ht =
-      le_antisymm
-        (obtain (exists_measurable_superset μ s) λ s' p.
-          let (hsub, (hs'm, hs')) = p in
-          let hn = MeasurableSet.null_measurable_set hs'm in
-          le_trans
-            (add-le-add (measure_mono (Set.inter-subset-inter hsub (le_refl t)))
-              (measure_mono (Set.sdiff-subset-sdiff_left hsub)))
-            (rw
-              (← measure-union₀_aux (NullMeasurableSet.inter hn ht) (NullMeasurableSet.diff hn ht)
-                  (Disjoint.aedisjoint Disjoint.inf-sdiff),
-                Set.inter-union-sdiff, hs')
-              (le_refl _)))
-        (measure-le-inter-add-sdiff μ s t)
-
-  -- If `s` and `t` are null measurable sets of equal measure
-  -- and their intersection has finite measure,
-  -- then `s ∖ t` and `t ∖ s` have equal measures too.
-  pub measure-sdiff_symm :
-      {s t : Set α} (hs : NullMeasurableSet s μ) (ht : NullMeasurableSet t μ)
-      (h : ⟦ μ ⟧ s ≡ ⟦ μ ⟧ t) (hfin : ⟦ μ ⟧ (s ∩ t) ≢ ∞)
-      → ⟦ μ ⟧ (s ∖ t) ≡ ⟦ μ ⟧ (t ∖ s)
-  measure-sdiff_symm {s} {t} hs ht h hfin =
-      (EnnReal.add_right_inj hfin).0
-        (rw (measure-inter-add-sdiff₀ s ht, Set.inter_comm s t, measure-inter-add-sdiff₀ t hs, h))
-
-  pub measure-union-add-inter₀ : {t : Set α} (s : Set α) (ht : NullMeasurableSet t μ)
-      → ⟦ μ ⟧ (s ∪ t) + ⟦ μ ⟧ (s ∩ t) ≡ ⟦ μ ⟧ s + ⟦ μ ⟧ t
-  measure-union-add-inter₀ {t} s ht = rw (← measure-inter-add-sdiff₀ (s ∪ t) ht,
-      Set.union-inter_cancel_right, Set.union-sdiff_right, ← measure-inter-add-sdiff₀ s ht,
-      add_comm (⟦ μ ⟧ t + ⟦ μ ⟧ (s ∖ t)) (⟦ μ ⟧ (s ∩ t)),
-      ← add_assoc (⟦ μ ⟧ (s ∩ t)) (⟦ μ ⟧ t) (⟦ μ ⟧ (s ∖ t)),
-      add_right_comm (⟦ μ ⟧ (s ∩ t)) (⟦ μ ⟧ t) (⟦ μ ⟧ (s ∖ t)))
-
-  pub measure-union-add-inter₀' : {s : Set α} (hs : NullMeasurableSet s μ) (t : Set α)
-      → ⟦ μ ⟧ (s ∪ t) + ⟦ μ ⟧ (s ∩ t) ≡ ⟦ μ ⟧ s + ⟦ μ ⟧ t
-  measure-union-add-inter₀' {s} hs t =
-      rw (Set.union_comm s t, Set.inter_comm s t, measure-union-add-inter₀ t hs, add_comm (⟦ μ ⟧ t))
-
-  pub measure-union₀ : {s t : Set α} (ht : NullMeasurableSet t μ) (hd : AeDisjoint μ s t)
-      → ⟦ μ ⟧ (s ∪ t) ≡ ⟦ μ ⟧ s + ⟦ μ ⟧ t
-  unfolding AeDisjointᵖ
-  measure-union₀ {s} ht hd =
-      rw (← measure-union-add-inter₀ s ht, out_eq hd,
-        add-zero {M = mathlib.Basic.EnnReal.Basic.ℝ≥0∞})
-
-  pub measure-union₀' : {s t : Set α} (hs : NullMeasurableSet s μ) (hd : AeDisjoint μ s t)
-      → ⟦ μ ⟧ (s ∪ t) ≡ ⟦ μ ⟧ s + ⟦ μ ⟧ t
-  measure-union₀' hs hd = grind (measure-union₀, AeDisjoint.symm, Set.union_comm, add_comm)
-
-  pub measure-add-measure-compl₀ :
-      {s : Set α} (hs : NullMeasurableSet s μ) → ⟦ μ ⟧ s + ⟦ μ ⟧ (s ᶜ) ≡ ⟦ μ ⟧ Set.univ
-  measure-add-measure-compl₀ {s} hs =
-      sym (measure-union₀' hs AeDisjoint.compl_right) ∙ ap (λ t. ⟦ μ ⟧ t) (Set.union-compl_self s)
-
-  pub measure_of_measure-compl-eq-zero :
-      {s : Set α} (hs : ⟦ μ ⟧ (s ᶜ) ≡ 𝟘) → ⟦ μ ⟧ s ≡ ⟦ μ ⟧ Set.univ
-  measure_of_measure-compl-eq-zero hs =
-      rw (hs, add-zero {M = mathlib.Basic.EnnReal.Basic.ℝ≥0∞}) at
-        (measure-add-measure-compl₀ (NullMeasurableSet.of_compl (NullMeasurableSet.of_null hs)))
-
-pub mod NullMeasurableSet where
-  pub singleton {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α}
-      ⦃msαμ : MeasurableSingletonClass (NullMeasurableSpace α μ)⦄ (x : α)
-      → NullMeasurableSet ｛ x ｝ˢ μ
-  unfolding NullMeasurableSetᵖ NullMeasurableSpace
-  singleton x = grind measurable_set-singleton
-
-pub null_measurable_set-insert {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α}
-    ⦃msαμ : MeasurableSingletonClass (NullMeasurableSpace α μ)⦄ {a : α} {s : Set α}
-    → NullMeasurableSet (insert a s) μ ↔ NullMeasurableSet s μ
-unfolding NullMeasurableSetᵖ
-null_measurable_set-insert = iff_by (simp measurable_set-insertᵖ)
-
-pub mod NullMeasurableSet where
-  pub eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α}
-      ⦃msαμ : MeasurableSingletonClass (NullMeasurableSpace α μ)⦄ {a : α}
-      → NullMeasurableSet (set_of (◌≡ᵖ a)) μ
-  unfolding Set.singleton
-  eq {a} = singleton a
-
-pub mod Set where
-  pub mod Finite where
-    pub null_measurable_set {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {s : Set α}
-        ⦃msαμ : MeasurableSingletonClass (NullMeasurableSpace α μ)⦄ (hs : Finite s)
-        → NullMeasurableSet s μ
-    unfolding NullMeasurableSetᵖ
-    null_measurable_set hs = grind measurable_set
-
-pub mod Finset where
-  pub null_measurable_set {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α}
-      ⦃msαμ : MeasurableSingletonClass (NullMeasurableSpace α μ)⦄ (s : Finset α)
-      → NullMeasurableSet ⟦ s ⟧ μ
-  unfolding NullMeasurableSetᵖ NullMeasurableSpace
-  null_measurable_set {μ} s =
-      measurable_set ⦃cα = NullMeasurableSpace.coded ⦃cα = _⦄ {μ = μ}⦄ ⦃msα = _⦄ s
-
-pub mod Set where
-  pub mod Finite where
-    pub NullMeasurableSet-bi_union {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄
-        {μ : Measure α} {f : ι → Set α} {s : Set ι} (hs : Finite s)
-        (h : (b : ι) → b ∈ s → NullMeasurableSet (f b) μ)
-        → NullMeasurableSet (⋃∈ s f) μ
-    unfolding NullMeasurableSetᵖ
-    NullMeasurableSet-bi_union hs h = grind MeasurableSet-bi_union
-
-pub mod Finset where
-  pub NullMeasurableSet-bi_union {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄
-      {μ : Measure α} {f : ι → Set α} (s : Finset ι)
-      (h : (b : ι) → b ∈ s → NullMeasurableSet (f b) μ)
-      → NullMeasurableSet (⋃∈ s f) μ
-  unfolding NullMeasurableSetᵖ
-  NullMeasurableSet-bi_union s h = grind MeasurableSet-bi_union
-
-pub mod Set where
-  pub mod Finite where
-    pub NullMeasurableSet-s_union {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {s : Set (Set α)}
-        (hs : Finite s) (h : (t : Set α) → t ∈ s → NullMeasurableSet t μ)
-        → NullMeasurableSet (⋃₀ s) μ
-    unfolding NullMeasurableSetᵖ
-    NullMeasurableSet-s_union hs h = grind MeasurableSet-s_union
-
-    pub NullMeasurableSet-bi_inter {ℓ κ} :
-        {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄
-        {μ : Measure α} {f : ι → Set α} {s : Set ι} (hs : Finite s)
-        (h : (b : ι) → b ∈ s → NullMeasurableSet (f b) μ)
-        → NullMeasurableSet (⋂∈ s f) μ
-    unfolding NullMeasurableSetᵖ
-    NullMeasurableSet-bi_inter hs h = grind MeasurableSet-bi_inter
-
-pub mod Finset where
-  pub NullMeasurableSet-bi_inter {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄
-      {μ : Measure α} {f : ι → Set α} (s : Finset ι)
-      (h : (b : ι) → b ∈ s → NullMeasurableSet (f b) μ)
-      → NullMeasurableSet (⋂∈ s f) μ
-  unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  NullMeasurableSet-bi_inter s h = Set.Finite.NullMeasurableSet-bi_inter (Finite-to_set s) h
-
-pub mod Set where
-  pub mod Finite where
-    pub NullMeasurableSet-s_inter {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {s : Set (Set α)}
-        (hs : Finite s) (h : (t : Set α) → t ∈ s → NullMeasurableSet t μ)
-        → NullMeasurableSet (⋂₀ s) μ
-    NullMeasurableSet-s_inter hs h = search (NullMeasurableSet.s_inter, Finite.countable)
-
-pub mod NullMeasurableSet where
-  pub to_measurable {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {s : Set α}
-      → NullMeasurableSet (Root.to_measurable μ s) μ
-  to_measurable = search (MeasurableSet.null_measurable_set, MeasurableSet.to_measurable)
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} where
-  mod _ ⦃cβ : Coded β⦄ ⦃m0 : MeasurableSpace α⦄ ⦃msα : MeasurableSingletonClass α⦄
-      ⦃mβ : MeasurableSpace β⦄ ⦃msβ : MeasurableSingletonClass β⦄ where
-    pub measure-preimage-fst-singleton-eq-tsum : ⦃cntβ : Countable β⦄ (μ : Measure (α × β)) (x : α)
-        → ⟦ μ ⟧ ((λ a. a.0) ⁻¹' ｛ x ｝ˢ) ≡ ∑' λ (y : β). ⟦ μ ⟧ ｛ (x, y) ｝ˢ
-    measure-preimage-fst-singleton-eq-tsum μ x =
-        rw
-          (← measure-i_union {α = α × β} {μ = μ} {f = λ (y : β). ｛ (x, y) ｝ˢ}
-              (Pairwise.fold λ i j n.
-                Set.Disjoint.singleton_left.1 λ m. n (ap (λ p. p.1) (Set.mem-singleton_iff.0 m)))
-              λ _. MeasurableSet.singleton _,
-            Set.i_union-singleton-eq-range, Set.preimage-fst-singleton-eq-range)
-
-    pub measure-preimage-snd-singleton-eq-tsum : ⦃cntα : Countable α⦄ (μ : Measure (α × β)) (y : β)
-        → ⟦ μ ⟧ ((λ a. a.1) ⁻¹' ｛ y ｝ˢ) ≡ ∑' λ (x : α). ⟦ μ ⟧ ｛ (x, y) ｝ˢ
-    unfolding Pairwiseᵖ
-    measure-preimage-snd-singleton-eq-tsum μ y =
-        let e : (λ (a : α × β). a.1) ⁻¹' ｛ y ｝ˢ ≡ ⋃ λ (x : α). ｛ (x, y) ｝ˢ = Set.ext λ p.
-          simp (Set.mem-preimage, Set.mem-singleton_iff, eq_comm, Set.i_union-singleton-eq-range,
-              Set.mem-range, eq_comm, Prod.ext_iff, ∥∥₁_congr)
-            (λ hy. ∣ (p.0, (refl, hy)) ∣₁, λ q. obtain q λ x hx. hx.1) in
-        rw (e,
-          measure-i_union {α = α × β}
-            (of_eq-true (
-              simp
-                (λ (i j : α).
-                    Set.Disjoint.singleton_leftᵖ {α = α × β} {s = ｛ (j, y) ｝ˢ} {a = (i, y)},
-                  λ (i j : α). Set.mem-singleton_iffᵖ {α = α × β} {a = (i, y)} {b = (j, y)},
-                  λ (i j : α). Prod.ext_iffᵖ {x = (i, y)} {y = (j, y)}, eq_self y,
-                  λ (i j : α). and-true (i ≡ᵖ j), λ (i j : α). imp_selfᵖ {a = i ≢ᵖ j},
-                  implies_true α)))
-            λ i. MeasurableSet.singleton (i, y))
-
-    pub measure-preimage-fst-singleton-eq-sum : ⦃ftβ : Fintype β⦄ (μ : Measure (α × β)) (x : α)
-        → ⟦ μ ⟧ ((λ a. a.0) ⁻¹' ｛ x ｝ˢ) ≡ ∑ λ (y : β). ⟦ μ ⟧ ｛ (x, y) ｝ˢ
-    measure-preimage-fst-singleton-eq-sum μ x =
-        rw (measure-preimage-fst-singleton-eq-tsum μ x, tsum-Fintype)
-
-    pub measure-preimage-snd-singleton-eq-sum : ⦃ftα : Fintype α⦄ (μ : Measure (α × β)) (y : β)
-        → ⟦ μ ⟧ ((λ a. a.1) ⁻¹' ｛ y ｝ˢ) ≡ ∑ λ (x : α). ⟦ μ ⟧ ｛ (x, y) ｝ˢ
-    measure-preimage-snd-singleton-eq-sum μ y =
-        rw (measure-preimage-snd-singleton-eq-tsum μ y, tsum-Fintype)
-
-  mod _ ⦃m : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ (f : α → β) (μ : Measure α) where
-    unfoldable pub NullMeasurableᵖ : Ω
-    NullMeasurableᵖ = code_of ((s : Set β) → MeasurableSet s → NullMeasurableSet (f ⁻¹' s) μ)
-
-    -- A function `f : α → β` is null measurable if the preimage of a measurable set is a null
-    -- measurable set.
-    --
-    -- A similar notion is `AeMeasurable`. That notion is equivalent to `NullMeasurable` if
-    -- the σ-algebra on the codomain is countably generated, but stronger in general.
-    abbrev pub NullMeasurable : Type 0
-    NullMeasurable = El NullMeasurableᵖ
-
-pub mod NullMeasurable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ where
-    pub fold :
-        {f : α → β} {μ : Measure α}
-        (h : (s : Set β) → MeasurableSet s → NullMeasurableSet (f ⁻¹' s) μ)
-        → NullMeasurable f μ
-    unfolding NullMeasurableᵖ
-    fold h = enc h
-
-    pub iff_EventuallyMeasurable :
-        {μ : Measure α} (f : α → β) → NullMeasurable f μ ↔ EventuallyMeasurable m (ae μ) f
-    unfolding EventuallyMeasurableᵖ MeasurableSetᵖ Measurableᵖ NullMeasurableSetᵖ NullMeasurableᵖ
-        Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
-    iff_EventuallyMeasurable f = Iff.rfl
-
-pub mod Measurable where
-  pub null_measurable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ {f : α → β} {μ : Measure α} (h : Measurable f)
-      → NullMeasurable f μ
-  null_measurable {f} h = (NullMeasurable.iff_EventuallyMeasurable f).1 (eventually_measurable h)
-
-pub mod NullMeasurableSpace where
-  unfoldable abbrev pub unwrap {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α} {μ : Measure⟬ msα ⟭}
-      (x : NullMeasurableSpace α ⦃msα = msα⦄ μ)
-      → α
-  unfolding NullMeasurableSpace
-  unwrap x = x
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ {μ : Measure α} where
-    instance abbrev pub unwrap-cast : Unwrap (NullMeasurableSpace α μ)
-    unwrap-cast = record { Inner = α; fn = unwrap }
-
-pub from NullMeasurableSpace use unwrap-cast as NullMeasurableSpace-unwrap-cast
-
-pub mod NullMeasurable where
-  pub measurable' {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ {f : α → β} {μ : Measure α} (h : NullMeasurable f μ)
-      → Measurable λ (a : NullMeasurableSpace α μ). f (NullMeasurableSpace.unwrap a)
-  unfolding MeasurableSetᵖ Measurableᵖ NullMeasurableSetᵖ NullMeasurableᵖ
-  measurable' h = h
-
-pub mod Measurable where
-  pub comp-NullMeasurable {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-      ⦃m : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ ⦃msγ : MeasurableSpace γ⦄ {f : α → β}
-      {μ : Measure α} {g : β → γ} (hg : Measurable g) (hf : NullMeasurable f μ)
-      → NullMeasurable (g ∘ f) μ
-  comp-NullMeasurable {f} hg hf =
-      (NullMeasurable.iff_EventuallyMeasurable _).1
-        (Measurable.comp-EventuallyMeasurable hg ((NullMeasurable.iff_EventuallyMeasurable f).0 hf))
-
-pub mod NullMeasurable where
-  pub congr {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ {f : α → β} {μ : Measure α} {g : α → β} (hf : NullMeasurable f μ)
-      (hg : f =ᵐ⟨ μ ⟩ g)
-      → NullMeasurable g μ
-  congr {f} {g} hf hg =
-      (iff_EventuallyMeasurable g).1
-        (EventuallyMeasurable.congr ((iff_EventuallyMeasurable f).0 hf) (EventuallyEq.symm hg))
-
-pub mod AeMeasurable where
-  pub null_measurable {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ {μ : Measure α} {f : α → β} (h : AeMeasurable f μ)
-      → NullMeasurable f μ
-  null_measurable h =
-      obtain (AeMeasurable.unfold h)
-        λ g hg. NullMeasurable.congr (Measurable.null_measurable hg.0) (EventuallyEq.symm hg.1)
-
-pub mod NullMeasurable where
-  pub «unfold» {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ {f : α → β} {μ : Measure α} (h : NullMeasurable f μ) (s : Set β)
-      → MeasurableSet s
-      → NullMeasurableSet (f ⁻¹' s) μ
-  unfolding NullMeasurableᵖ
-  «unfold» h = dec h
-
-pub mod AeMeasurable where
-  pub NullMeasurableSet-preimage {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ {μ : Measure α} {f : α → β} {s : Set β} (hf : AeMeasurable f μ)
-      (hs : MeasurableSet s)
-      → NullMeasurableSet (f ⁻¹' s) μ
-  NullMeasurableSet-preimage {s} hf hs = NullMeasurable.unfold (null_measurable hf) s hs
+  pub from mathlib.Prelude.Base use mere
 
 pub mod Measure where
-  -- A measure is complete if every null set is also measurable. A null set is a subset of a
-  -- measurable set with measure `𝟘`. Since every measure is defined as a special case of an outer
-  -- measure, we can more simply state that a set `s` is null if `μ s ≡ 𝟘`.
-  pub record IsComplete {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α}
-      (μ : Measure⟬ msα ⟭) : Type ℓ where
-    pub out'' : let instance imsα = msα in (s : Set α) → ⟦ μ ⟧ s ≡ 𝟘 → MeasurableSet s
+  -- A measure is said to be `IsOpenPosMeasure` if it is positive on nonempty open sets.
+  pub record IsOpenPosMeasure {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      {m : MeasurableSpace X} (μ : Measure⟬ m ⟭) : Type ℓ where
+    pub open_pos' : (U : Set X) → IsOpen U → Set.Nonempty U → ⟦ μ ⟧ U ≢ 𝟘
 
-  abbrev pub IsCompleteᵖ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α} (μ : Measure⟬ msα ⟭) → Ω
-  IsCompleteᵖ μ = ⟪ IsComplete μ ⟫
+  abbrev pub IsOpenPosMeasureᵖ {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {m : MeasurableSpace X}
+      (μ : Measure⟬ m ⟭)
+      → Ω
+  IsOpenPosMeasureᵖ μ = ⟪ IsOpenPosMeasure μ ⟫
 
-  pub mod IsComplete where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      mod _ {msα : MeasurableSpace α} {μ : Measure⟬ msα ⟭} where
-        instance abbrev pub encodes : Enc (IsComplete μ)
+  pub mod IsOpenPosMeasure where
+    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+      mod _ {m : MeasurableSpace X} {μ : Measure⟬ m ⟭} where
+        instance abbrev pub encodes : Enc (IsOpenPosMeasure μ)
         encodes = by_prf λ x _ _. x
 
-        instance pub mere : Mere (IsComplete μ)
+        instance pub mere : Mere (IsOpenPosMeasure μ)
         mere = Root.mere λ x _ _. x
 
-        pub mk : (out' : let instance imsα = msα in (s : Set α) → ⟦ μ ⟧ s ≡ 𝟘 → MeasurableSet s)
-            → IsComplete μ
-        mk out' = record { out'' = out' }
+        pub mk :
+            (open_pos : (U : Set X) → IsOpen U → Set.Nonempty U → ⟦ μ ⟧ U ≢ 𝟘) → IsOpenPosMeasure μ
+        mk open_pos = record { open_pos' = open_pos }
 
-      pub out' : ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃i : IsComplete μ⦄ (s : Set α)
-          → ⟦ μ ⟧ s ≡ 𝟘
-          → MeasurableSet s
-      out' ⦃i⦄ = i.out''
+      pub IsOpen-pos : ⦃m : MeasurableSpace X⦄ {μ : Measure X} ⦃i : IsOpenPosMeasure μ⦄ (U : Set X)
+          → IsOpen U
+          → Set.Nonempty U
+          → ⟦ μ ⟧ U ≢ 𝟘
+      IsOpen-pos ⦃i⦄ U h₁ h₂ = dec (enc i.open_pos' ⬝ U ⬝ enc h₁ ⬝ enc h₂)
 
-      mod _ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} where
-        pub iff : IsComplete μ ↔ ((s : Set α) → ⟦ μ ⟧ s ≡ 𝟘 → MeasurableSet s)
-        iff = (λ h. out' ⦃i = h⦄, mk)
+  from IsOpenPosMeasure use encodes as IsOpenPosMeasure-encodes, mere as IsOpenPosMeasure-mere
 
-        pub out : (h : IsComplete μ) (s : Set α) → ⟦ μ ⟧ s ≡ 𝟘 → MeasurableSet s
-        out h s h' = search out'
+pub from Measure.IsOpenPosMeasure use
+    encodes as Measure-IsOpenPosMeasure-encodes, mere as Measure-IsOpenPosMeasure-mere
 
-  from IsComplete use encodes as IsComplete-encodes, mere as IsComplete-mere
+pub mod IsOpen where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+      (μ : Measure X) ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ {U : Set X} (hU : IsOpen U)
+      (hne : Set.Nonempty U) where
+    pub measure-ne-zero : ⟦ μ ⟧ U ≢ 𝟘
+    measure-ne-zero = search Measure.IsOpenPosMeasure.IsOpen-pos
 
-pub from Measure.IsComplete use
-    encodes as Measure-IsComplete-encodes, mere as Measure-IsComplete-mere
-
-pub mod MeasurableSet where
-  pub of_null {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {s : Set α}
-      ⦃comμ : Measure.IsComplete μ⦄ (hs : ⟦ μ ⟧ s ≡ 𝟘)
-      → MeasurableSet s
-  of_null hs = search Measure.IsComplete.out'
-
-pub mod NullMeasurableSet where
-  pub measurable_of_complete {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} {s : Set α}
-      (hs : NullMeasurableSet s μ) ⦃comμ : Measure.IsComplete μ⦄
-      → MeasurableSet s
-  unfolding Filter.EventuallyEqSetᵖ Filter.EventuallySubsetᵖ
-  measurable_of_complete {μ} {s} hs =
-      rw (← Set.sdiff-sdiff_cancel_left (subset-to_measurable μ s)) (
-        MeasurableSet.diff (MeasurableSet.to_measurable μ s)
-          (MeasurableSet.of_null (ae-le-Set.0 (EventuallyEq.le (to_measurable-ae-eq hs)))))
-
-pub mod NullMeasurable where
-  pub Measurable-of_complete {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m0 : MeasurableSpace α⦄
-      ⦃m1 : MeasurableSpace β⦄ {μ : Measure α} ⦃comμ : Measure.IsComplete μ⦄ {f : α → β}
-      (hf : NullMeasurable f μ)
-      → Measurable f
-  Measurable-of_complete hf =
-      Measurable.fold λ s hs. NullMeasurableSet.measurable_of_complete («unfold» hf s hs)
-
-pub mod Measurable where
-  pub congr_ae {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ {μ : Measure α} ⦃comμ : Measure.IsComplete μ⦄ {f g : α → β}
-      (hf : Measurable f) (hfg : f =ᵐ⟨ μ ⟩ g)
-      → Measurable g
-  congr_ae hf hfg =
-      search (NullMeasurable.Measurable-of_complete, null_measurable, NullMeasurable.congr)
+    pub measure-pos : 𝟘 < ⟦ μ ⟧ U
+    measure-pos = search (Up.OpenPos.IsOpen.measure-ne-zero, Ne.bot-lt)
 
 pub mod Measure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- Given a measure we can complete it to a (complete) measure on all null measurable sets.
-    unfoldable pub completion : {msα : MeasurableSpace α} (μ : Measure⟬ msα ⟭)
-        → Measure⟬ NullMeasurableSpace.measurable_space ⦃m0 = msα⦄ {μ = μ} ⟭
-    unfolding DFunLike.coe NullMeasurableSetᵖ ◌≤ᵖ◌
-    completion {msα} μ =
-        let l = NullMeasurableSpace.measurable_space ⦃cα = cα⦄ ⦃m0 = msα⦄ {μ = μ} in
-        record {
-          to_outer_measure = μ.to_outer_measure;
-          m_i_union' = λ _ hs hd. in_eq (
-              measure-i_union₀ ⦃cι = ℕ_coded⦄ ⦃cα = _⦄ ⦃m0 = msα⦄ ⦃cntι = Nat.countable⦄
-                (Pairwise.mono ⦃cα = ℕ_coded⦄ hd λ _ _. Disjoint.aedisjoint ⦃cα = _⦄ ⦃m = msα⦄) hs);
-          trim_le' =
-              subst (OuterMeasure.trim ⦃cα = _⦄ ⦃msα = l⦄ μ.to_outer_measure ≤◌)
-                (trimmed ⦃cα = cα⦄ ⦃msα = msα⦄ μ)
-                (OuterMeasure.trim_anti_MeasurableSpace ⦃cα = _⦄ μ.to_outer_measure
-                  {m1 = NullMeasurableSpace.measurable_space ⦃cα = cα⦄ ⦃m0 = msα⦄}
-                  (in_all λ _. in_all (MeasurableSet.null_measurable_set ⦃cα = _⦄ ⦃m0 = msα⦄)));
-        }
+  instance pub ne_zero {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄ (μ : Measure X)
+      ⦃neX : Nonempty X⦄ ⦃opmμ : IsOpenPosMeasure μ⦄
+      → NeZero μ
+  ne_zero μ = NeZero.mk (measure-univ-pos.0 (IsOpen.measure-pos μ IsOpen.univ Set.univ_nonempty))
 
-    instance pub completion-is_complete :
-        ⦃m : MeasurableSpace α⦄ (μ : Measure α) → IsComplete (completion μ)
-    unfolding completion NullMeasurableSetᵖ
-    completion-is_complete μ =
-        IsComplete.mk ⦃cα = _⦄ λ z hz. NullMeasurableSet.of_null ⦃cα = cα⦄ ⦃m0 = _⦄ hz
+pub from Measure use ne_zero as Measure-ne_zero
 
-    mod _ ⦃msα : MeasurableSpace α⦄ where
-      pub coe-completion :
-          (μ : Measure α) → ⟦ completion μ ⟧ ≡ λ x. ⟦ μ ⟧ (⇑ λ a. ⇓ x (NullMeasurableSpace.wrap a))
-      unfolding DFunLike.coe completion Set
-      coe-completion μ = refl
+pub mod IsOpen where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+      (μ : Measure X) ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ {U : Set X} (hU : IsOpen U) where
+    pub measure-pos_iff : 𝟘 < ⟦ μ ⟧ U ↔ Set.Nonempty U
+    measure-pos_iff =
+        (λ h. Set.Nonempty.iff_ne-empty.1 λ he. ne_of_gt h (rw he measure-empty), measure-pos μ hU)
 
-      pub completion_apply : (μ : Measure α) (s : Set α)
-          → ⟦ completion μ ⟧ (⇑ λ a. ⇓ s (NullMeasurableSpace.unwrap a)) ≡ ⟦ μ ⟧ s
-      unfolding completion NullMeasurableSpace NullMeasurableSpace.coded Set
-      completion_apply μ s = refl
+    pub measure-eq-zero_iff : ⟦ μ ⟧ U ≡ 𝟘 ↔ U ≡ ∅
+    measure-eq-zero_iff =
+        Iff.trans (Iff.symm (Iff.trans not-lt nonpos_iff_eq-zero))
+          (Iff.trans (Iff.not measure-pos_iff) Set.not-Nonempty_iff_eq-empty)
 
-      unfoldable abbrev pub ae-completion-cast :
-          {a : Measure α} (x : Filter α) → Filter (NullMeasurableSpace α a)
-      unfolding NullMeasurableSpace
-      ae-completion-cast x = x
+pub mod Measure where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+      (μ : Measure X) ⦃opmμ : IsOpenPosMeasure μ⦄ {s : Set X} where
+    pub measure-pos_of_Nonempty-interior : (h : Set.Nonempty (interior s)) → 𝟘 < ⟦ μ ⟧ s
+    measure-pos_of_Nonempty-interior h =
+        lt_of_lt_of_le (IsOpen.measure-pos μ IsOpen.interior h) (measure_mono interior-subset)
 
-      pub ae-completion : (μ : Measure α)
-          → ae {α = NullMeasurableSpace α μ} (completion μ) ≡ ae-completion-cast (ae μ)
-      unfolding completion ae
-      ae-completion μ = refl
+    pub measure-pos_of_mem-nhds : {x : X} (h : s ∈ 𝓝 x) → 𝟘 < ⟦ μ ⟧ s
+    unfolding Set.Nonemptyᵖ
+    measure-pos_of_mem-nhds {x} h =
+        measure-pos_of_Nonempty-interior (in_ex x ((mem-interior_iff_mem-nhds).1 h))
 
-pub from Measure use completion-is_complete as Measure-completion-is_complete
+  pub mod IsOpenPosMeasure where
+    pub smul {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+        (μ : Measure X) ⦃opmμ : IsOpenPosMeasure μ⦄ {c : ℝ≥0∞} (h : c ≢ 𝟘)
+        → IsOpenPosMeasure (c • μ)
+    unfolding DFunLike.coe
+    smul μ h = mk λ U hU hne. mul-ne-zero h (IsOpen.measure-ne-zero μ hU hne)
+
+  pub mod AbsolutelyContinuous where
+    pub is_open_pos_measure {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+        {μ ν : Measure X} ⦃opmμ : IsOpenPosMeasure μ⦄ (h : μ ≪ ν)
+        → IsOpenPosMeasure ν
+    is_open_pos_measure {X} {μ} {ν} h = IsOpenPosMeasure.mk go
+      where
+        go : (U : Set X) → IsOpen U → Set.Nonempty U → ⟦ ν ⟧ U ≢ 𝟘
+        go U ho hne h₀ =
+            IsOpen.measure-ne-zero μ ho hne (Measure.AbsolutelyContinuous.unfold h U h₀)
+
+pub mod Le where
+  pub le-is_open_pos_measure {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+      {μ ν : Measure X} ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ (h : μ ≤ ν)
+      → Measure.IsOpenPosMeasure ν
+  le-is_open_pos_measure h =
+      search (Measure.AbsolutelyContinuous.is_open_pos_measure, Measure.AbsolutelyContinuous.of_le)
+
+pub mod IsOpen where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+      {μ : Measure X} ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ {U : Set X} (hU : IsOpen U) where
+    pub measure-zero_iff_eq-empty : ⟦ μ ⟧ U ≡ 𝟘 ↔ U ≡ ∅
+    measure-zero_iff_eq-empty = simp measure-eq-zero_iff Iff.rfl
+
+    pub ae-eq-empty_iff_eq : U =ᵐˢ⟨ μ ⟩ ∅ ↔ U ≡ ∅
+    ae-eq-empty_iff_eq = Iff.trans ae-eq-empty measure-zero_iff_eq-empty
+
+    -- An open null set w.r.t. an `Measure.IsOpenPosMeasure` is empty.
+    pub eq-empty_of_measure-zero : (h₀ : ⟦ μ ⟧ U ≡ 𝟘) → U ≡ ∅
+    eq-empty_of_measure-zero h₀ = grind measure-eq-zero_iff
+
+pub mod IsClosed where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄ where
+    pub ae-eq-univ_iff_eq :
+        {μ : Measure X} ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ {F : Set X} (hF : IsClosed F)
+        → F =ᵐˢ⟨ μ ⟩ Set.univ ↔ F ≡ Set.univ
+    ae-eq-univ_iff_eq {μ} hF =
+        (λ h.
+            Set.compl-empty_iff.0
+              ((IsOpen.measure-eq-zero_iff μ (IsOpen-compl ⦃i = hF⦄)).0 (ae-eq-univ.0 h)),
+          λ h. rw h (Filter.EventuallyEqSet.refl _ _))
+
+    mod _ ⦃omX : OpensMeasurableSpace X⦄ {μ : Measure X} ⦃opmμ : Measure.IsOpenPosMeasure μ⦄
+        {F : Set X} where
+      pub measure-eq-univ_iff_eq :
+          ⦃fmμ : IsFiniteMeasure μ⦄ (hF : IsClosed F) → ⟦ μ ⟧ F ≡ ⟦ μ ⟧ Set.univ ↔ F ≡ Set.univ
+      measure-eq-univ_iff_eq hF =
+          Iff.trans
+            (Iff.symm (ae-eq-univ_iff_measure-eq (MeasurableSet.null_measurable_set
+                (measurable_set hF))))
+            (ae-eq-univ_iff_eq hF)
+
+      pub measure-eq-one_iff_eq-univ :
+          ⦃pmμ : IsProbabilityMeasure μ⦄ (hF : IsClosed F) → ⟦ μ ⟧ F ≡ 𝟙 ↔ F ≡ Set.univ
+      measure-eq-one_iff_eq-univ hF = rw (← measure-univ {μ = μ}) (measure-eq-univ_iff_eq hF)
+
+pub mod Measure where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+      {μ : Measure X} ⦃opmμ : IsOpenPosMeasure μ⦄ where
+    -- A null set has empty interior.
+    pub interior-eq-empty_of_null : {s : Set X} (hs : ⟦ μ ⟧ s ≡ 𝟘) → interior s ≡ ∅
+    interior-eq-empty_of_null hs =
+        search
+          (IsOpen.eq-empty_of_measure-zero, measure_mono_null, IsOpen.interior, interior-subset)
+
+    -- A property satisfied almost everywhere is satisfied on a dense subset.
+    pub Dense-of_ae : {p : X → Ω} (hp : ∀ᵐ μ λ (x : X). p x) → Dense (set_of p)
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+    Dense-of_ae hp = Dense.iff_closure-eq.1 (
+        rw closure-eq-compl-interior-compl
+          (Set.compl-univ_iff.1 (interior-eq-empty_of_null (ae_iff.0 hp))))
+
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃m : MeasurableSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃t2Y : T2Space Y⦄ {μ : Measure X}
+      ⦃opmμ : IsOpenPosMeasure μ⦄ where
+    -- If two functions are a.e. equal on an open set and are continuous on this set, then they are
+    -- equal on this set.
+    pub EqOn-IsOpen_of_ae-eq :
+        {U : Set X} {f g : X → Y} (h : f =ᵐ⟨ restrict μ U ⟩ g) (hU : IsOpen U)
+        (hf : ContinuousOn f U) (hg : ContinuousOn g U)
+        → EqOn f g U
+    unfolding ContinuousAtᵖ EventuallyEqᵖ Filter.map Set Set.diagonal Set.inter Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    EqOn-IsOpen_of_ae-eq {U} {f} {g} h hU hf hg =
+        let h' = ae_imp_of_ae-restrict h in
+        let this = (IsOpen.iff_mem-nhds {s = U ∩ set_of λ a. f a ≢ᵖ g a}).1 λ a ha.
+          Filter.inter-mem {f = 𝓝 a} {s = U} {t = set_of λ a. f a ≢ᵖ g a}
+            (IsOpen.mem-nhds {x = a} hU (ha ⬝₀))
+            let (ha, ha') = out_and ha in
+              Tendsto.prod_mk-nhds {x = f a} {y = g a} {f = 𝓝 a} {mx = f} {my = g}
+                (ContinuousOn.continuous_at {x = a} hf (IsOpen.mem-nhds {x = a} hU ha))
+                (ContinuousOn.continuous_at {x = a} hg (IsOpen.mem-nhds {x = a} hU ha))
+              ⬝ Set.diagonal Y ᶜ
+              ⬝ IsOpen.mem-nhds {x = (f a, g a)} (IsClosed.diagonal {X = Y}).is_open_compl' ha' in
+        let this' =
+          le_of_eq (IsOpen.eq-empty_of_measure-zero this (simp (ae_iff, not_impᵖ) at h')) in
+        EqOn.fold λ x hx.
+          (not-not {a = f x ≡ g x}).0 λ h. out_false (Set.Subset.unfold this' x (in_and hx (enc h)))
+
+    -- If two continuous functions are a.e. equal, then they are equal.
+    pub eq_of_ae-eq :
+        {f g : X → Y} (h : f =ᵐ⟨ μ ⟩ g) (hf : Continuous f) (hg : Continuous g) → f ≡ g
+    unfolding EventuallyEqᵖ Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
+    eq_of_ae-eq {f} {g} h hf hg = fun_ext λ x.
+        EqOn.unfold
+          (EqOn-IsOpen_of_ae-eq (ae-restrict_of_ae h) IsOpen.univ (Continuous.continuous_on hf)
+            (Continuous.continuous_on hg))
+          x in_true
+
+    pub EqOn-of_ae-eq :
+        {s : Set X} {f g : X → Y} (h : f =ᵐ⟨ restrict μ s ⟩ g) (hf : ContinuousOn f s)
+        (hg : ContinuousOn g s) (hU : s ⊆ closure (interior s))
+        → EqOn f g s
+    unfolding EventuallyEqᵖ
+    EqOn-of_ae-eq {f} {g} h hf hg hU =
+        EqOn.of_subset-closure
+          (EqOn-IsOpen_of_ae-eq (ae-restrict_of_ae-restrict_of_subset interior-subset h)
+            IsOpen.interior (ContinuousOn.mono hf interior-subset)
+            (ContinuousOn.mono hg interior-subset))
+          hf hg interior-subset hU
+
+pub mod Continuous where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+    pub ae-eq_iff_eq {κ} :
+        {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+        ⦃tY : TopologicalSpace Y⦄ ⦃t2Y : T2Space Y⦄ (μ : Measure X)
+        ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ {f g : X → Y} (hf : Continuous f) (hg : Continuous g)
+        → f =ᵐ⟨ μ ⟩ g ↔ f ≡ g
+    ae-eq_iff_eq μ hf hg = grind (Measure.eq_of_ae-eq, EventuallyEq.rfl)
+
+    pub IsOpenPosMeasure-map {κ} :
+        ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄ ⦃omX : OpensMeasurableSpace X⦄
+        {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄ ⦃msZ : MeasurableSpace Z⦄
+        ⦃borelZ : BorelSpace Z⦄ {μ : Measure X} ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ {f : X → Z}
+        (hf : Continuous f) (hf_surj : Surjective f)
+        → Measure.IsOpenPosMeasure (Measure.map f μ)
+    IsOpenPosMeasure-map {μ} {f} hf hf_surj = Measure.IsOpenPosMeasure.mk (dec (
+          in_all λ U. in_all₂ λ hUo hUne. enc {P = ⟦ Measure.map f μ ⟧ U ≢ 𝟘} (
+            rw (Measure.map_apply (measurable hf) (IsOpen.measurable_set hUo)) (
+              IsOpen.measure-ne-zero μ (IsOpen.preimage hf hUo)
+                ((Surjective.Nonempty-preimage hf_surj).1 hUne)))))
+
+pub mod Measure where
+  pub mod IsOpenPosMeasure where
+    pub comap {ℓ κ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃m : MeasurableSpace X⦄
+        ⦃borelX : BorelSpace X⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃tZ : TopologicalSpace Z⦄
+        ⦃mZ : MeasurableSpace Z⦄ ⦃borelZ : BorelSpace Z⦄ (μ : Measure Z) ⦃opmμ : IsOpenPosMeasure μ⦄
+        {f : X → Z} (hf : IsOpenEmbedding f)
+        → IsOpenPosMeasure (Measure.comap f μ)
+    comap {X} μ {f} hf = mk (dec (in_all λ U. in_all λ o. in_all λ n. enc (h U o n)))
+      where
+        h : (U : Set X) → IsOpen U → Set.Nonempty U → ⟦ Measure.comap f μ ⟧ U ≢ 𝟘
+        h U hU Une =
+            rw (MeasurableEmbedding.comap_apply (IsOpenEmbedding.measurable_embedding hf) μ U) (
+              IsOpen-pos _ ((IsOpenEmbedding.IsOpen-iff_image-IsOpen hf).0 hU)
+                (Set.Nonempty.image f Une))
+
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃oX : LinearOrder X⦄
+      ⦃otX : OrderTopology X⦄ ⦃m : MeasurableSpace X⦄ (μ : Measure X) where
+    pub measure-Ioi-pos :
+        ⦃nmoX : NoMaxOrder X⦄ ⦃opmμ : IsOpenPosMeasure μ⦄ (a : X) → 𝟘 < ⟦ μ ⟧ (Set.Ioi a)
+    measure-Ioi-pos a = search (IsOpen.measure-pos, IsOpen.ioi, Set.Nonempty.ioi)
+
+    pub measure-Iio-pos :
+        ⦃nmoX : NoMinOrder X⦄ ⦃opmμ : IsOpenPosMeasure μ⦄ (a : X) → 𝟘 < ⟦ μ ⟧ (Set.Iio a)
+    measure-Iio-pos a = search (IsOpen.measure-pos, IsOpen.iio, Set.Nonempty.iio)
+
+    pub measure-Ioo-pos : ⦃doX : DenselyOrdered X⦄ ⦃opmμ : IsOpenPosMeasure μ⦄ {a b : X}
+        → 𝟘 < ⟦ μ ⟧ (Set.Ioo a b) ↔ a < b
+    measure-Ioo-pos = Iff.trans (IsOpen.measure-pos_iff μ IsOpen.ioo) Set.Nonempty.ioo
+
+    pub measure-Ioo-eq-zero : ⦃doX : DenselyOrdered X⦄ ⦃opmμ : IsOpenPosMeasure μ⦄ {a b : X}
+        → ⟦ μ ⟧ (Set.Ioo a b) ≡ 𝟘 ↔ b ≤ a
+    measure-Ioo-eq-zero =
+        Iff.trans (IsOpen.measure-eq-zero_iff μ IsOpen.ioo) (Iff.trans Set.Ioo.eq-empty_iff not-lt)
+
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃oX : LinearOrder X⦄ ⦃otX : OrderTopology X⦄ ⦃m : MeasurableSpace X⦄ ⦃tY : TopologicalSpace Y⦄
+      ⦃t2Y : T2Space Y⦄ (μ : Measure X) where
+    pub EqOn-Ioo_of_ae-eq :
+        ⦃opmμ : IsOpenPosMeasure μ⦄ {a b : X} {f g : X → Y}
+        (hfg : f =ᵐ⟨ restrict μ (Set.Ioo a b) ⟩ g) (hf : ContinuousOn f (Set.Ioo a b))
+        (hg : ContinuousOn g (Set.Ioo a b))
+        → EqOn f g (Set.Ioo a b)
+    EqOn-Ioo_of_ae-eq hfg hf hg = search (EqOn-of_ae-eq, Ioo-subset-closure-interior)
+
+    pub EqOn-Ioc_of_ae-eq :
+        ⦃doX : DenselyOrdered X⦄ ⦃opmμ : IsOpenPosMeasure μ⦄ {a b : X} {f g : X → Y}
+        (hfg : f =ᵐ⟨ restrict μ (Set.Ioc a b) ⟩ g) (hf : ContinuousOn f (Set.Ioc a b))
+        (hg : ContinuousOn g (Set.Ioc a b))
+        → EqOn f g (Set.Ioc a b)
+    EqOn-Ioc_of_ae-eq hfg hf hg = search (EqOn-of_ae-eq, Ioc-subset-closure-interior)
+
+    pub EqOn-Ico_of_ae-eq :
+        ⦃doX : DenselyOrdered X⦄ ⦃opmμ : IsOpenPosMeasure μ⦄ {a b : X} {f g : X → Y}
+        (hfg : f =ᵐ⟨ restrict μ (Set.Ico a b) ⟩ g) (hf : ContinuousOn f (Set.Ico a b))
+        (hg : ContinuousOn g (Set.Ico a b))
+        → EqOn f g (Set.Ico a b)
+    EqOn-Ico_of_ae-eq hfg hf hg = search (EqOn-of_ae-eq, Ico-subset-closure-interior)
+
+    pub EqOn-Icc_of_ae-eq :
+        ⦃doX : DenselyOrdered X⦄ ⦃opmμ : IsOpenPosMeasure μ⦄ {a b : X} (hne : a ≢ b) {f g : X → Y}
+        (hfg : f =ᵐ⟨ restrict μ (Set.Icc a b) ⟩ g) (hf : ContinuousOn f (Set.Icc a b))
+        (hg : ContinuousOn g (Set.Icc a b))
+        → EqOn f g (Set.Icc a b)
+    EqOn-Icc_of_ae-eq hne hfg hf hg =
+        EqOn-of_ae-eq hfg hf hg (le_of_eq (sym (closure-interior-Icc hne)))
+
+pub mod Metric where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+    mod _ ⦃metX : PseudoMetricSpace X⦄ ⦃m : MeasurableSpace X⦄ (μ : Measure X)
+        ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ (x : X) {r : ℝ} (hr : 𝟘 < r) where
+      pub measure-ball-pos : 𝟘 < ⟦ μ ⟧ (ball x r)
+      measure-ball-pos = grind (IsOpen.measure-pos, Nonempty-ball, IsOpen-ball)
+
+      -- See also `Metric.measure-closed_ball-pos_iff`.
+      pub measure-closed_ball-pos : 𝟘 < ⟦ μ ⟧ (closed_ball x r)
+      measure-closed_ball-pos =
+          lt_of_lt_of_le measure-ball-pos (measure_mono ball-subset-closed_ball)
+
+    pub measure-closed_ball-pos_iff :
+        ⦃metX : MetricSpace X⦄ ⦃m : MeasurableSpace X⦄ (μ : Measure X)
+        ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ ⦃nsμ : NullSingletonClass μ⦄ {x : X} {r : ℝ}
+        → 𝟘 < ⟦ μ ⟧ (closed_ball x r) ↔ 𝟘 < r
+    measure-closed_ball-pos_iff μ {x} =
+        (λ h. suppose_not λ n.
+            not-lt.1 (le_refl 𝟘)
+              (rw (Set.Subsingleton.measure-zero (Subsingleton-closed_ball x (not-lt.0 n)) μ) at h),
+          measure-closed_ball-pos μ x)
+
+    mod _ ⦃metX : PseudoEMetricSpace X⦄ ⦃m : MeasurableSpace X⦄ (μ : Measure X)
+        ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ (x : X) {r : ℝ≥0∞} (hr : r ≢ 𝟘) where
+      pub measure-eball-pos : 𝟘 < ⟦ μ ⟧ (eball x r)
+      unfolding Set.Nonemptyᵖ ∃ᵖ
+      measure-eball-pos =
+          IsOpen.measure-pos μ IsOpen-eball (in_ex x (mem-eball_self (Ne.bot-lt hr)))
+
+      pub measure-closed_eball-pos : 𝟘 < ⟦ μ ⟧ (closed_eball x r)
+      measure-closed_eball-pos =
+          lt_of_lt_of_le measure-eball-pos (measure_mono eball-subset-closed_eball)
+
+-- ## Meager sets and measure zero
+-- In general, neither of meager and measure zero implies the other.
+-- - The set of Liouville numbers is a Lebesgue measure zero subset of ℝ, but is not meager.
+--   (In fact, its complement is meager. See `Real.Disjoint-residual-ae`.)
+--
+-- - The complement of the set of Liouville numbers in [0,1] is meager and has measure 1.
+--   For another counterexample, for all α ∈ (0,1), there is a generalized Cantor set C ⊆ [0,1]
+--   of measure `α`. Cantor sets are nowhere dense (hence meager). Taking a countable union of
+--   fat Cantor sets whose measure approaches 1 even yields a meager set of measure 1.
+--
+-- However, with respect to a measure which is positive on non-empty open sets, *closed* measure
+-- zero sets are nowhere dense and σ-compact measure zero sets in a Hausdorff space are meager.
+
+pub mod IsNowhereDense where
+  -- A *closed* measure zero subset is nowhere dense. (Closedness is required: for instance, the
+  -- rational numbers are countable (thus have measure zero), but are dense (hence not nowhere
+  -- dense).)
+  pub of_IsClosed_null {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄ {s : Set X}
+      {μ : Measure X} ⦃opmμ : Measure.IsOpenPosMeasure μ⦄ (h₁s : IsClosed s) (h₂s : ⟦ μ ⟧ s ≡ 𝟘)
+      → IsNowhereDense s
+  of_IsClosed_null h₁s h₂s = grind (Measure.interior-eq-empty_of_null, IsClosed.IsNowhereDense-iff)
+
+pub mod IsMeager where
+  -- A σ-compact measure zero subset is meager.
+  -- (More generally, every Fσ set of measure zero is meager.)
+  pub of_IsSigmaCompact_null {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃msX : MeasurableSpace X⦄
+      ⦃t2X : T2Space X⦄ {s : Set X} {μ : Measure X} ⦃opmμ : Measure.IsOpenPosMeasure μ⦄
+      (h₁s : IsSigmaCompact s) (h₂s : ⟦ μ ⟧ s ≡ 𝟘)
+      → IsMeager s
+  unfolding Set Set.i_union Set.range Set.s_union i_sup ◌∈ᵖ◌
+  of_IsSigmaCompact_null h₁s h₂s = obtain (IsSigmaCompact.unfold h₁s) λ K (hcompact, hcover).
+      let h' : (n : ℕ) → IsNowhereDense (K n) = λ n.
+        let this = measure_mono_null (rw (← hcover) (Set.subset-i_union K n)) h₂s in
+        IsNowhereDense.of_IsClosed_null (IsCompact.is_closed (hcompact n)) this in
+      iff_Countable-union-IsNowhereDense.1 (
+        ∣ (Set.range K, (λ _ x. obtain (out_ex x) λ n hn. rw (← out_eq hn) (h' n),
+          (Set.Countable.range K, le_of_eq (sym hcover)))) ∣₁)
 
 -- ── rulesets
-pub ruleset simps = (NullMeasurableSet.union, MeasurableSet.null_measurable_set,
-    NullMeasurableSet.diff, NullMeasurableSet.symm_diff, Measure.coe-completion,
-    NullMeasurableSet.inter, null_measurable_set-insert, NullMeasurableSet.compl_iff,
-    NullMeasurableSet.disjointed, Measure.ae-completion)
-
-pub ruleset measurability_of_measure_null_measurable =
-    (MeasurableSet.null_measurable_set, NullMeasurableSet.i_union, NullMeasurableSet.i_inter)
+pub ruleset simps = (Metric.measure-closed_ball-pos_iff)

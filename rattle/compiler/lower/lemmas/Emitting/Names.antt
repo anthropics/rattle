@@ -1,78 +1,162 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reading the table of intrinsics' names.
+-- A switch, arm by arm.
 
-from Prim.Native.String use String
-from Rattle.base.specs.Text use Text
-from Rattle.body.specs.Intrinsics use Intrinsic
-from Rattle.lower.specs.Lang use intrinsic_named, rows
-from Rattle.lower.specs.Lemmas.Lists use by_test
-from Rattle.std_lemmas.specs.Comparisons use bytes_eq
-from Rattle.std_lemmas.specs.Lemmas.Comparisons use Decides-bytes_eq
-from RattleLanguage.Options use all, any, find
-from RattleLanguage.Proofs.Options use All
-from RattleLemmas.Text use codes
-from RattleLists.Cases use unless_true
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], map, ◌∷◌
-from std.Logic use ◌≢◌
-from std.Option use Option, map as option_map, none as None, some as Some
-from std.Path use ap, refl, subst, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.body.specs.Lowering use single
+from Rattle.body.specs.Storage use within
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.types use
+    handle-Arm as Arm, place-Place as Place, statement-Statement as Statement, walk-Walk as Walk
+from Rattle.lower.specs.Internal.Emitting use FindsKey, Stays
+from Rattle.lower.specs.Internal.Scene use Scene, tables
+from Rattle.lower.specs.Internal.Walking use
+    AreNested, Defers, Enters, completed, followed_by, in_front, later_arms, lowering,
+    lowering_arms, lowering_one, switch_with, unwound
+from Rattle.lower.specs.Lemmas.Emitting.Walking use
+    defers_as, defers_later, defers_part, kept_walking
+from Rattle.lower.specs.Lemmas.Lists use bind_assoc
+from Rattle.lower.specs.Lemmas.Sequences use append_assoc, kept_fits
+from Rattle.lower.types use
+    emitter-Emitter as Emitter, emitter-Open as Open, emitter-Part as Part, emitter-Switch as Switch
+use Rattle.mir.specs.Bodies as mir_bodies
+from Rattle.mir.specs.Bodies use Body, append, body_of
+from Rattle.mir.specs.Types.BodyArm use Arm as mir-Arm
+from RattleLanguage.Options use bind
+use RattleLanguage.Syntax as Mir
+from RattleLemmas.Proofs.Lists.Parts use drop_next
+from RattleLists.Elements use is_below, or_is
+from native.List use drop, drop_of_length-le, get_elem?, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub found_in : List (Text × Intrinsic) → Text → Option Intrinsic
-found_in list name =
-    option_map (λ (row : Text × Intrinsic). row.1)
-      (find (λ (row : Text × Intrinsic). bytes_eq row.0 name) list)
+pub in_front-push : (lowered : List mir-Arm) (last : mir-Arm) (rest : Mir.Arms)
+    → in_front (lowered ++ [ last ]) rest
+      ≡ in_front lowered (Mir.arm last.keys (body_of last.body) rest)
+in_front-push [] _ _ = refl
+in_front-push (first ∷ others) last rest =
+    ap (Mir.arm first.keys (body_of first.body)) (in_front-push others last rest)
 
--- The right side computes where `text` is written out.
-pub named : {name text : Text} → name ≡ text → intrinsic_named name ≡ found_in rows text
-unfolding intrinsic_named
-named = ap intrinsic_named
+pub arms_in_front : (lowered : List mir-Arm) (last : Body)
+    → mir_bodies.arms_with body_of lowered last ≡ in_front lowered (Mir.otherwise (body_of last))
+arms_in_front [] _ = refl
+arms_in_front (first ∷ others) last =
+    ap (Mir.arm first.keys (body_of first.body)) (arms_in_front others last)
 
-abbrev pub names_of : List (String × Intrinsic) → List String
-names_of = map λ (row : String × Intrinsic). row.0
+abbrev remaining : Switch → Scene → Option Mir.Body
+remaining it s = bind (later_arms s it) λ rest. some (switch_with it rest)
 
-abbrev pub IsNoneOf : Text → List String → Type 0
-IsNoneOf name = All λ text. name ≢ codes text
+after_key :
+    (out more : Mir.Body) (arms : Option Mir.Arms) (whole : Mir.Arms → Option Mir.Body)
+    (own : Mir.Arms → Mir.Body)
+    → ((it : Mir.Arms) → whole it ≡ some (append more (own it)))
+    → followed_by (some out) (bind arms whole)
+      ≡ followed_by (some (append out more)) (bind arms λ it. some (own it))
+after_key _ _ none _ _ _ = refl
+after_key out more (some it) _ own same =
+    ap (followed_by (some out)) (same it) ∙ ap some (sym (append_assoc out more (own it)))
 
-abbrev is_among : List String → Text → Bool
-is_among texts name = any (λ text. bytes_eq name (codes text)) texts
+both_first : {A B C D : Type 0} (a : Option A) (b : Option B) (pair : A → B → C) (last : C → D)
+    → bind (bind a λ x. bind b λ y. some (pair x y)) (λ it. some (last it))
+      ≡ bind a λ x. bind b λ y. some (last (pair x y))
+both_first none _ _ _ = refl
+both_first (some _) none _ _ = refl
+both_first (some _) (some _) _ _ = refl
 
-is_not_among :
-    (name : Text) (texts : List String) → IsNoneOf name texts → is_among texts name ≡ false
-is_not_among _ [] _ = refl
-is_not_among name (text ∷ rest) (differs, others) =
-    let fails = unless_true _ λ same. differs ((Decides-bytes_eq name (codes text)).0 same) in
-    rw fails (is_not_among name rest others)
+mod _ (old new : Emitter) (before after : Walk Open) (it : Switch) where
+  abbrev arms : List Arm
+  arms = within old.function.function.now.tables.arms it.arms.field-0
 
-mod _ (holds : Option Intrinsic → Bool) (texts : List String) where
-  abbrev pub holds_of_others : List (Text × Intrinsic) → Bool
-  holds_of_others = all λ (row : Text × Intrinsic). is_among texts row.0 || holds (Some row.1)
+  pub defers_switch : (keyed : Emitter) (at : Place)
+      → FindsKey old keyed at it.key
+      → it.entered ≡ 0
+      → it.lowered ≡ []
+      → (AreNested keyed.function.function.now it.arms it.otherwise
+          → Defers keyed new before after
+              λ s. bind (later_arms s it) λ rest. some (switch_with it rest))
+      → AreNested old.function.function.now it.arms it.otherwise
+      → Defers old new before after λ s. lowering_one s (Statement.Switch at it.arms it.otherwise)
+  defers_switch keyed at (keeps, finds) first fresh defers nested =
+      let (walks, same) =
+        defers (
+          subst (λ (f : Function). AreNested f it.arms it.otherwise) (sym keeps.function) nested) in
+      (λ walking. walks (kept_walking keeps before walking),
+        λ s fits.
+          let (more, adds, switches) = finds s fits in
+          let all = lowering_arms s (within (tables s).arms it.arms.field-0) it.otherwise in
+          let own = λ (its : Mir.Arms). single (Mir.switch (Mir.copy it.key) its) in
+          let starts : (bind all λ its. some (own its)) ≡ remaining it s = rw (first, fresh) in
+          ap (λ out. unwound s before.open (followed_by out (lowering s before.rest.field-0)))
+            (after_key (body_of old.work.out) more all _ own switches
+              ∙ ap (λ out. followed_by (some out) (bind all λ its. some (own its))) (sym adds)
+              ∙ ap (followed_by (some (body_of keyed.work.out))) starts)
+          ∙ same s (kept_fits keeps s fits))
 
-  holds_in : (name : Text) (list : List (Text × Intrinsic))
-      → is_among texts name ≡ false
-      → holds None ≡ true
-      → holds_of_others list ≡ true
-      → holds (found_in list name) ≡ true
-  holds_in _ [] _ unknown _ = unknown
-  holds_in name (first ∷ rest) other unknown each =
-      let own : (is_among texts first.0 || holds (Some first.1)) ≡ true = grind_qf only each in
-      let later : holds_of_others rest ≡ true = grind_qf only each in
-      by_test (bytes_eq first.0 name)
-        (λ same.
-          let is_name = (Decides-bytes_eq first.0 name).0 same in
-          rw same (
-            rw other at
-              (subst (λ it. (is_among texts it || holds (Some first.1)) ≡ true) is_name own)))
-        λ differs. rw differs (holds_in name rest other unknown later)
+  pub defers_arm : (arm : Arm)
+      → get_elem? (within old.function.function.now.tables.arms it.arms.field-0) it.entered
+        ≡ Some arm
+      → Enters old new before after arm.body (Part.Arm arm (record it { entered = it.entered + 1 }))
+      → AreNested old.function.function.now it.arms it.otherwise
+      → Defers old new before after λ s. bind (later_arms s it) λ rest. some (switch_with it rest)
+  defers_arm arm found enters nested =
+      let inside = is_below arms it.entered {a = arm} found in
+      let is_next = or_is arms it.entered arm {a = arm} found in
+      let splits : drop it.entered arms ≡ arm ∷ drop (it.entered + 1) arms =
+        drop_next arms it.entered arm inside
+        ∙ ap (λ first. first ∷ drop (it.entered + 1) arms) is_next in
+      defers_as before after old new _ (remaining it)
+        (λ s fits.
+          ap (λ rest. bind (lowering_arms s rest it.otherwise) λ its. some (switch_with it its))
+            (rw fits.erasure.0 at splits)
+          ∙ both_first (lowering s arm.body.field-0)
+              (later_arms s (record it { entered = it.entered + 1 }))
+              (Mir.arm (within (tables s).keys arm.keys)) (switch_with it))
+        (defers_part enters (rw is_next at (nested.0 it.entered arm inside)) nested)
 
-  -- A test that each row passes, but for those with these names, holds for any other name.
-  pub otherwise : (name : Text)
-      → IsNoneOf name texts
-      → holds None ≡ true
-      → holds_of_others rows ≡ true
-      → holds (intrinsic_named name) ≡ true
-  otherwise name differs unknown each =
-      rw (named {name = name} refl)
-        (holds_in name rows (is_not_among name texts differs) unknown each)
+  pub defers_otherwise :
+      length (within old.function.function.now.tables.arms it.arms.field-0) ≤ it.entered
+      → Enters old new before after it.otherwise (Part.Otherwise it)
+      → AreNested old.function.function.now it.arms it.otherwise
+      → Defers old new before after λ s. bind (later_arms s it) λ rest. some (switch_with it rest)
+  defers_otherwise is_over enters nested =
+      defers_as before after old new _ (remaining it)
+        (λ s fits.
+          ap (λ rest. bind (lowering_arms s rest it.otherwise) λ its. some (switch_with it its))
+            (rw fits.erasure.0 at (drop_of_length-le arms {i = it.entered} is_over))
+          ∙ bind_assoc (lowering s it.otherwise.field-0) (λ last. some (Mir.otherwise last))
+              λ its. some (switch_with it its))
+        (defers_part enters nested.1 tt)
+
+  pub defers_after_arm :
+      (added : Emitter) (arm : Arm) (inner : Body) (keys : List ℕ) (lowered : List mir-Arm)
+      → keys ≡ within old.function.function.now.tables.keys arm.keys
+      → lowered ≡ it.lowered ++ [ record { keys = keys; body = inner } ]
+      → Stays old added
+      → (let longer = record it { lowered = lowered } in
+          AreNested added.function.function.now it.arms it.otherwise
+          → Defers added new before after
+              λ s. bind (later_arms s longer) λ rest. some (switch_with longer rest))
+      → AreNested old.function.function.now it.arms it.otherwise
+      → Defers old new before after λ s. completed s (Part.Arm arm it) (body_of inner)
+  defers_after_arm added arm inner keys lowered its_keys pushed stays defers nested =
+      let longer = record it { lowered = lowered } in
+      defers_as before after old new (remaining longer)
+        (λ s. completed s (Part.Arm arm it) (body_of inner))
+        (λ s fits.
+          let moved : (rest : Mir.Arms)
+              → in_front it.lowered (Mir.arm (within (tables s).keys arm.keys) (body_of inner) rest)
+                ≡ in_front lowered rest =
+            λ rest.
+              ap (λ its. in_front it.lowered (Mir.arm its (body_of inner) rest))
+                (sym (rw fits.erasure.0 at its_keys))
+              ∙ sym (in_front-push it.lowered (record { keys = keys; body = inner }) rest)
+              ∙ ap (λ its. in_front its rest) (sym pushed) in
+          λ i.
+            bind (later_arms s it)
+              λ rest. some (single (Mir.switch (Mir.copy it.key) (moved rest i))))
+        (defers_later before after old added new (remaining longer) stays (
+          defers (
+            subst (λ (f : Function). AreNested f it.arms it.otherwise) (sym stays.0.function)
+              nested)))

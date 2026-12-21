@@ -1,17 +1,18 @@
--- expect: reject [TypeMismatch] layer
--- message: expected type `T 0`, but this has type `T 1000000000000`
--- code: type-of-a-term layer
+-- expect: reject [BoundaryMismatch] off-the-face
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ACallWritesAnotherTowerThanTheLiteral, at 10^12: the call has `zero` where the match has determined the literal, and a call is typed as an
--- ordinary application (matches §9.7): `x : T 1000000000000` does not fit `T 0`. The cost does not grow with the numeral (§7.12).
--- twin: accept/ALiteralIsTheFormThatItAbbreviates.antt; its `layer`; broken: `zero` for `suc _` in the call
-from Prim.Native.Nat use ℕ, zero, suc
+-- The sum `p j + 2` is written once, off every face, and handed to `both` as `v`; the types of the two arguments after
+-- it name `v`. On j = 0 the point p j is 3, and there the sum is compared with another call, `2 + 3`. Both are 5: "A
+-- bound operation applied to literals unfolds to the extension's answer." (native numerals,
+-- "The three rules"). Off the face p j is no numeral, `◌+◌` recurses on it, and the sum is stuck: it is not 5
+-- (on j = 1 it is 9). So `λ _. 5` is no line from `p j + 2` to 5. What a call is on a face is not what it is off the
+-- face.
+-- accept/AnOperationOnAPathsPointAtBothEnds compares the same sum with numerals; here the other side is a call, with
+-- other arguments, on purpose.
+from Prim.Native.Nat use ℕ, ◌+◌
 
-data T : ℕ → Type 0 where
-  c : T 1000000000000
-  d : T 1000000000000 → T 1000000000000
+abbrev both : (j : 𝕀) (v : ℕ) → ([ j = 0 ] → (k : 𝕀) → ℕ [ k = 0 ↦ v | k = 1 ↦ v ]) → ((k : 𝕀) → ℕ [ k = 0 ↦ v | k = 1 ↦ 5 ]) → (k : 𝕀) → ℕ [ k = 0 ↦ v | k = 1 ↦ 5 ]
+both j v on-the-face everywhere = everywhere
 
-abbrev layer : (n : ℕ) → T n → ℕ
-layer n c = 0
-layer n (d x) = suc (layer zero x)
+abbrev off-the-face : (p : (i : 𝕀) → ℕ [ i = 0 ↦ 3 | i = 1 ↦ 7 ]) → (j : 𝕀) → (k : 𝕀) → ℕ [ k = 0 ↦ p j + 2 | k = 1 ↦ 5 ]
+off-the-face p j = both j (p j + 2) (λ _. 2 + 3) (λ _. 5)

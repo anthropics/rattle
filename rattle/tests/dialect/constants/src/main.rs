@@ -1,16 +1,10 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-mod blocks;
-mod functions;
-mod strings;
-mod tables;
-mod traits;
+//! Equal strings in a body share a static.
 
-fn main() {
-    blocks::check();
-    functions::check();
-    strings::check();
-    tables::check();
-    traits::check();
+pub fn check() {
+    let (first, other, again) = ("one", "two", "one");
+    assert!(first == again && first != other);
+    assert!(first.as_ptr() as usize == again.as_ptr() as usize);
 }

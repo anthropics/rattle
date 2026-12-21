@@ -1,55 +1,35 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Helpers that are given the greatest number, so that their clauses name no width.
+//! The arithmetic of unsigned integers.
 
-use super::each_signed;
-use crate::intrinsics::wrapping_mul;
+mod arithmetic;
+mod carrying;
+mod dividing;
+pub(super) mod logarithms;
+mod mixed;
+mod ones;
+mod places;
+mod powers;
+mod roots;
+mod shifts;
+mod unchecked;
 
-macro_rules! within {
-    ($($T:ident, $Unsigned:ident, $at:path, $least:literal, $width:expr, $most:expr;)*) => {$(
-        impl $T {
-            #[inline]
-            pub(crate) const fn can_divide(self, other: $T, most: $T) -> bool
-                requires { pos 0 <ℤ most × specs.int.Within most self }
-                ensures fits {
-                    specs.int.TrueIf result
-                      (¬ (other ≡ pos 0) × specs.int.Within most (specs.int.quotient self other))
-                }
-                ensures operands {
-                    specs.int.TrueIf result
-                      (¬ (other ≡ pos 0)
-                        × ¬ ((self ≡ specs.int.negated most -ℤ pos 1) × (other ≡ specs.int.negated (pos 1))))
-                }
-            {
-                other != 0 && (self >= -most || other != -1)
-            }
-
-            /// Itself or 0, with no branch, for a condition that is hard to predict.
-            #[inline]
-            pub(crate) const fn only_if(self, condition: bool) -> $T
-                ensures { result ≡ cond condition self (pos 0) }
-            {
-                wrapping_mul(self, condition as $T)
-            }
-
-            #[inline]
-            pub(crate) const fn or_end(exact: Option<$T>, is_negative: bool, most: $T) -> $T
-                requires { pos 0 ≤ℤ most }
-                ensures {
-                    result ≡ elim exact [
-                      | Some it ↦ it
-                      | None ↦ cond is_negative (specs.int.negated most -ℤ pos 1) most
-                    ]
-                }
-            {
-                match exact {
-                    Some(it) => it,
-                    None => if is_negative { -1 - most } else { most },
-                }
-            }
+/// Calls a macro with a row for each type: the signed type of its width, how a clause names that
+/// width, the least that it can be, and the width and half of it in code.
+macro_rules! each_unsigned {
+    ($rule:ident) => {
+        $rule! {
+            u8, i8, specs::Numbers::Int::At8, 8, 8, 4;
+            u16, i16, specs::Numbers::Int::At16, 16, 16, 8;
+            u32, i32, specs::Numbers::Int::At32, 32, 32, 16;
+            u64, i64, specs::Numbers::Int::At64, 64, 64, 32;
+            u128, i128, specs::Numbers::Int::At128, 128, 128, 64;
+            usize, isize, specs::Numbers::Int::AtWord, 32,
+                if !0usize == 0xffff_ffff { 32 } else { 64 },
+                if !0usize == 0xffff_ffff { 16 } else { 32 };
         }
-    )*};
+    };
 }
 
-each_signed!(within);
+use each_unsigned;

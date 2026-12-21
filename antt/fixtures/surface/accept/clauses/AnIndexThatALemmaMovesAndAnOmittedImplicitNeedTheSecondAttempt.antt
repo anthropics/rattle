@@ -1,33 +1,45 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- AnIndexThatALemmaMovesAndABlankNeedTheSecondAttempt with `a` implicit in the signature and left out of the call: an omitted implicit is a blank too.
+-- The call in the fourth clause leaves out an argument that it changes. The recursion on `n` must generalize it, since the hypothesis of that recursion is handed on
+-- (matches §11.8, 6, and §11.2a).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil  : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+record ⊤ : Type 0 where
 
-data NE (A : Type 0) : ℕ → Type 0 where
-  one  : A → NE A (suc zero)
-  more : {n : ℕ} → A → NE A (suc n) → NE A (suc (suc n))
+data V : ℕ → Type 0 where
+  nil : V zero
+  cons : {n : ℕ} → ℕ → V n → V (suc n)
 
-data R (a c : ℕ) (e : Id ℕ a c) : Type 0 where
-  rr : ℕ → R a c e
+abbrev Q : ℕ → ℕ → Type 0
+Q a zero = ⊤
+Q a (suc _) = V a
 
-abbrev add : ℕ → ℕ → ℕ
-add zero m = m
-add (suc n) m = suc (add n m)
+abbrev by_index : (a n : ℕ) → Q a n → (r : ℕ × ℕ) → Id ℕ r.0 zero → ℕ
+by_index a zero u r e = a
+by_index a (suc zero) nil r e = by_index a zero (record {}) r e
+by_index a (suc zero) (cons x v) r refl = by_index _ (suc zero) v r refl
+by_index a (suc (suc n)) u r e = zero
 
-congS : {x y : ℕ} → Id ℕ x y → Id ℕ (suc x) (suc y)
-congS refl = refl
+by_indices : Id ℕ (by_index (suc zero) (suc zero) (cons zero nil) (zero , zero) refl) zero
+by_indices = refl
 
-add0 : (k : ℕ) → Id ℕ k (add k zero)
-add0 zero = refl
-add0 (suc k) = congS (add0 k)
+data W : ℕ → Type 0 where
+  w0 : W zero
+  w : (b : ℕ) → ℕ → W (suc b)
 
-abbrev f : {a : ℕ} → (c : ℕ) → {e : Id ℕ a c} → NE ℕ (suc a) → R a c e
-f {a} c {e = refl} (one x) = rr x
-f {a} c {e = refl} (more {n = k} x xs) = let r : R k (add k zero) (add0 k) = f (add k zero) xs in rr x
+abbrev R : ℕ → ℕ → Type 0
+R a zero = ⊤
+R a (suc _) = W a
+
+abbrev solved : (a n : ℕ) → R a n → ℕ
+solved a zero u = a
+solved a (suc zero) w0 = zero
+solved a (suc zero) (w b zero) = solved a zero (record {})
+solved a (suc zero) (w b (suc m)) = solved _ (suc zero) (w (suc b) m)
+solved a (suc (suc n)) u = zero
+
+solves : Id ℕ (solved (suc zero) (suc zero) (w zero (suc zero))) (suc (suc zero))
+solves = refl

@@ -1,146 +1,201 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What Linux's table-driven code for external calls comes to for `write`.
+-- A static executable starts ready.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from RattleX86Thread.Instructions use IsSent
-from RattleX86Thread.Proofs.Calls.Returning use decode-callNumber, numbering, requests
-from RattleX86Thread.Proofs.Calls.Write.Buffer use source
-from RattleX86Thread.Setup use IsInherited, IsSettled
+mod Kernel
+from Kernel use inherits, keeps_filter, starts_settled
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLemmas.Memory use Permission, can_fetch, can_read, can_write
+from RattleX86Execution.Environment use permits, to_physical
+from RattleX86Thread.Proofs.Memory use IsPrivate-initial
+from RattleX86Thread.Setup use IsInherited, Outside, Process, Setup
+from RattleX86Thread.Thread use IsPlain, IsReady
 use X86.Base.Bits
-from X86.Base.Bits use Byte
-from X86.Base.Prelude use leb_iff
 use X86.Base.Table
-from X86.Init use Bool, List, [], eqNat, none, refl, some, true, ◌#◌, ◌++◌, ◌↔◌, ◌∷◌, ◌≡◌
-from X86.Proofs.Basics use eq_of_beq
-from X86.State.Regs use Gpr, UserRegs, eqGpr
-use X86.Std.List
-use X86.Std.Option
-from X86User.Abi.Limits use taskSize
-from X86User.Abi.Sysno use Sysno
-from X86User.Linux.Descriptors use State-notFound
-from X86User.Linux.External.AttrUses use CallView-uses
-from X86User.Linux.External.FdPromises use
-    FdInfo-lacks, FdNeed-refusal, FdNeed-takesPath, FdUse-closesOne, Param-fdRefusal, Param-goodFd,
-    Signature-fdPromises, Signature-success, Signature-transferPromises, State-goodFd,
-    keepingPromises
-from X86User.Linux.External.Marshal use
-    FdUse-around, FdUse-placing, Locking-drains, Marshalled, Param-buffer, Param-lacks,
-    Param-marshal, Param-needs, Param-nullable, Param-readsLate, Param-refusals, Raise-allows,
-    Result-allows, Result-refusable, Signature-admits, Signature-ask, Signature-invoke,
-    Signature-mayRaise, Signature-onFiles, Signature-onTable, Signature-perform, Signature-refusals,
-    argNat, attrsAround, demandUserStart, drainThenSend, external, keepingRule, marshalArg,
-    marshalIn, outputs, pinData, pinOutputs, wellFormedReply
-from X86User.Linux.External.OpenFiles use FileUse
-from X86User.Linux.External.Replies use replyRule
-use X86User.Linux.External.Rows
-from X86User.Linux.External.Rows use Signature-external, Signature-find
-use X86User.Linux.External.Signature
-from X86User.Linux.External.Signature use
-    FdNeed, FdUse, Locking, Param, Param-accepts, Param-truncate, Raise, Result, Signature
-from X86User.Linux.Interface use Arg, SyscallReply
-from X86User.Linux.Kernel use dispatch
-use X86User.Linux.Mm.Allocator
-from X86User.Linux.Mm.Freed use fillingFreed
-from X86User.Linux.Monad use M, forM, ofWord, orUnmodelled, syscallArgs, toWord
-from X86User.Linux.Return use syscallReturn
-from X86User.Linux.Signal.Pending use raiseOnSelf
-from X86User.Linux.State use Scope-alone, State
-from X86User.Linux.Syscalls use doSyscall
-from X86User.Machine.Interface use U64
-use X86User.Machine.KernelProg
-from X86User.Machine.KernelProg use KernelProg, KernelReq
-from X86User.Proofs.Basics use all_of_forall
+from X86.Init use Option, inl, inr, none, refl, some, true, ◌∈◌, ◌≡◌
+use X86.Proofs.Unfold
+from X86.State.Regs use UserRegs
+from X86.State.Translation use AccessKind
+use X86User.Abi.Elf
+from X86User.Abi.Elf use Elf, File, Image, Image-entry, Segment
+from X86User.Correct use Start
+from X86User.Linux.Execve.Loaded use
+    EntryRegs, Launch, Launch-InterpreterFor, ProcessImage, ProcessImage-Valid,
+    ProcessImage-machine, ProcessImage-state, State-pageIn, WellFormed
+use X86User.Linux.Host
+from X86User.Linux.Host use Host
+use X86User.Linux.State
+from X86User.Linux.State use Boot, PageMap-space, PageState, UserPage, UserPage-promised
+use X86User.Machine.AddressSpace
+from X86User.Machine.AddressSpace use Mapping-allows
+from X86User.Machine.UserConfig use UserConfig
+from X86User.Machine.UserMachine use Threads-get
+from native.Nat use zero-add
 from std.Path use ap
 
-abbrev pub row : Signature
-row = record {
-  call = Sysno.write;
-  result = Result.wide;
-  params = [ Signature.fd FdNeed.writable, Param.inCounted 2, Param.long ];
-  locks = Locking.always;
-  raises = [ Raise.sigpipe, Raise.sigxfsz ];
-  fds = FdUse.writes;
+pub record Grants (segment : Segment) (address : ℕ) (permission : Permission) : Type 0 where
+  pub contains : Elf.Segment-contains segment address ≡ true
+  pub readable : segment.readable ≡ true
+  pub writable : can_write permission ≡ true → segment.writable ≡ true
+  pub executable : can_fetch permission ≡ true → segment.executable ≡ true
+
+-- Each address in use lies in a segment that grants the use.
+abbrev pub Covers : Elf → (permissions : ℕ → Permission) (segment_of : ℕ → Segment) → Type 0
+Covers elf permissions segment_of =
+    (address : ℕ)
+    → can_read (permissions address) ≡ true
+    → (64 ≤ address × address < 2 ^ 47 - 64)
+      × (segment_of address ∈ elf.segments)
+      × Grants (segment_of address) address (permissions address)
+
+reads_if_permits : (kind : AccessKind) (permission : Permission)
+    → permits kind permission ≡ true
+    → can_read permission ≡ true
+reads_if_permits AccessKind.read Permission.unmapped permitted = permitted
+reads_if_permits _ Permission.unmapped permitted = permitted
+reads_if_permits _ _ _ = refl
+
+abbrev page_of : Segment → (frame : ℕ) → UserPage
+page_of segment frame = record {
+  frame = frame;
+  readable = segment.readable;
+  writable = segment.writable;
+  executable = segment.executable;
+  state = PageState.normal;
 }
 
-abbrev pub any_result : U64 → Bool
-any_result _ = true
+page_allows :
+    {segment : Segment} {address : ℕ} {permission : Permission} (frame : ℕ) (kind : AccessKind)
+    → Grants segment address permission
+    → permits kind permission ≡ true
+    → Mapping-allows (UserPage-promised (page_of segment frame)) kind ≡ true
+unfolding Mapping-allows UserPage-promised
+page_allows _ AccessKind.read grants _ = grants.readable
+page_allows _ AccessKind.write grants permitted = grants.writable permitted
+page_allows _ AccessKind.execute grants permitted = grants.executable permitted
+page_allows _ _ _ permitted = permitted
 
-abbrev pub arguments : (fd : U64) (text : List Byte) (size : ℕ) (count : U64) → List Marshalled
-arguments fd text size count = [
-  record { arg = Arg.value fd; out = none; maxResult = none },
-  record { arg = Arg.input text; out = none; maxResult = some size },
-  record { arg = Arg.value count; out = none; maxResult = none },
-]
+frame_in : ProcessImage → (page : ℕ) → ℕ
+frame_in image page = elim (Table.get image.pages page) [ none ↦ 0 | some it ↦ it.frame ]
 
-unfoldable pub result_of : SyscallReply → M U64
-result_of reply =
-    KernelProg.bind
-      (forM (raiseOnSelf 0 none)
-        (List.ofOption (Option.filter (Signature-mayRaise row []) reply.signal)))
-      λ _. KernelProg.ret reply.result
+mod _ {image : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
+    (valid : ProcessImage-Valid image boot file launch) (unmoved : image.program.base ≡ 0)
+    (permissions : ℕ → Permission) (segment_of : ℕ → Segment)
+    (covers : Covers image.program.elf permissions segment_of) where
+  page_at : (address : ℕ)
+      → can_read (permissions address) ≡ true
+      → (Table.get image.pages (address / 4096)
+          ≡ some (page_of (segment_of address) (frame_in image (address / 4096))))
+        × (Table.get image.contents (to_physical (frame_in image) address)
+            ≡ Elf.Segment-byte (segment_of address) file address)
+  unfolding frame_in to_physical
+  page_at address used =
+      let (_, listed, grants) = covers address used in
+      let (_, mapped, held, _) =
+        rw (unmoved, zero-add, valid.parsed.0) at
+          (valid.segments _ address listed grants.contains) in
+      rw mapped (refl, held)
 
-pub result_of_quiet :
-    (reply : SyscallReply) → reply.signal ≡ none → result_of reply ≡ KernelProg.ret reply.result
-unfolding result_of requests
-result_of_quiet _ quiet = rw quiet
+  is_mapped : (kind : AccessKind) (address : ℕ)
+      → permits kind (permissions address) ≡ true
+      → AddressSpace.lookup (PageMap-space image.pages) kind address
+        ≡ some (to_physical (frame_in image) address)
+  unfolding AddressSpace.lookup to_physical
+  is_mapped kind address permitted =
+      let used = reads_if_permits kind _ permitted in
+      rw (Table.get_ofFn, (page_at address used).0,
+          page_allows _ kind (covers address used).2 permitted)
+        unfold UserPage-promised in refl
 
-pub dispatch-write : (user : UserRegs)
-    → Table.get user.gpr Gpr.rax ≡ 1 # 64
-    → dispatch Allocator.any Scope-alone 0 user
-      ≡ KernelProg.bind
-          (toWord (KernelProg.bind (Signature-perform row 0 (syscallArgs user)) ofWord))
-          (syscallReturn 0 user)
-unfolding dispatch doSyscall external Signature-find Signature-external Signature.accepts
-    Signature.locking Signature.raising Signature.onFds Signature.fd Rows.transfers Param-accepts
-    Signature-perform syscallArgs orUnmodelled requests
-dispatch-write user call =
-    rw (decode-callNumber user Sysno.write call unfold numbering in refl, dispatch)
+  no_aliases :
+      WellFormed (ProcessImage-machine image boot launch)
+      → (one other : ℕ) → can_read (permissions one) ≡ true
+      → can_read (permissions other) ≡ true
+      → to_physical (frame_in image) one ≡ to_physical (frame_in image) other
+      → one ≡ other
+  unfolding ProcessImage-machine ProcessImage-state State-pageIn State.spaces to_physical
+  no_aliases well_formed one other used also same =
+      elim (well_formed.privateApart 0 0 _ _ _ _ (page_at one used).0 (page_at other also).0
+        (omega only same)) [
+          | inl (_, page) ↦ omega only (same, page)
+          | inr shared ↦ absurd (cc (rw Table.get_const at shared))
+        ]
 
-mod _ (fd start count : U64) (state : State) where
-  abbrev pub words : List U64
-  words = [ fd, start, count ]
+  abbrev first_setup : UserConfig → WellFormed (ProcessImage-machine image boot launch) → Setup
+  first_setup config well_formed = record {
+    config = config;
+    kernel = ProcessImage-state image boot launch;
+    is_settled = starts_settled image boot launch;
+    permissions = permissions;
+    frame_of = frame_in image;
+    in_user_space = λ address used. (covers address used).0;
+    no_aliases = λ one other written.
+        no_aliases well_formed one other (reads_if_permits AccessKind.write _ written);
+    is_mapped = unfold ProcessImage-state in is_mapped;
+  }
 
-  abbrev pub on_table : List Marshalled → M SyscallReply
-  on_table lent = Signature-onTable row 0 state words lent (drainThenSend 0 row any_result lent)
+starts_plain : {entry : ℕ} {user : UserRegs} → EntryRegs entry user → IsPlain user
+unfolding Unfold.all
+starts_plain entry = record {
+  is_64_bit = rw entry.cs;
+  null_segments = entry.«data».0;
+  copies_forward = rw entry.flags;
+  no_single_step = rw entry.systemFlags;
+  no_alignment_check = rw entry.systemFlags;
+  no_protection_key = entry.pkru;
+  has_default_floats = rw entry.floats.1;
+}
 
-  -- It reads the buffer, and then asks the world.
-  pub invoke-write :
-      Bits.toNat start ≤ taskSize
-      → Signature-invoke row 0 state words any_result (marshalArg words)
-        ≡ KernelProg.ask (KernelReq.pinLoose (source start (Bits.toNat count))) λ text.
-          KernelProg.bind (on_table (arguments fd (text ++ []) (Bits.toNat count) count)) result_of
-  unfolding Signature-invoke Signature-ask Signature-admits Signature-refusals Signature-mayRaise
-      Signature.fd Locking-drains Raise-allows Result-allows Result-refusable Param-readsLate
-      Param-truncate Param-nullable Param-marshal Param-buffer Param-refusals Param-lacks
-      Param-needs marshalArg marshalIn pinData pinOutputs outputs demandUserStart argNat attrsAround
-      CallView-uses keepingRule replyRule fillingFreed result_of requests
-  invoke-write low = rw ((leb_iff _ _).1 low)
+no_interpreter : (launch : Launch) (elf : Elf) (loaded : Option Image)
+    → Launch-InterpreterFor launch elf loaded
+    → elf.interpreter ≡ none
+    → loaded ≡ none
+no_interpreter _ _ none _ _ = refl
+no_interpreter _ _ (some _) named static = absurd (cc (rw static at named.0))
 
-  -- The table of descriptors promises nothing about an inherited one.
-  pub on_table_inherited : (lent : List Marshalled)
-      → IsSettled state
-      → IsInherited state (Bits.toNat fd)
-      → on_table lent ≡ drainThenSend 0 row any_result lent
-  unfolding Signature-onTable Signature-onFiles Signature-fdPromises Signature-transferPromises
-      Signature-success Signature.fd keepingPromises Param-fdRefusal Param-goodFd State-goodFd
-      State-notFound FdNeed-refusal FdNeed-takesPath FdInfo-lacks FdUse-around FdUse-placing
-      FdUse-closesOne argNat Table.get Table.const
-  on_table_inherited lent settled inherited =
-      let single : List.length state.tasks ≡ 1 = ap List.length settled.one_task in
-      let each = λ (uses : List FileUse). all_of_forall (λ _. true) uses λ _ _. refl in
-      rw (inherited.is_held, inherited.any_kind, inherited.any_access, single,
-          settled.opened_nothing, each)
-        grind_qf
-
-pub wellFormedReply-write : (fd count : U64) (text : List Byte) (size : ℕ) (reply : SyscallReply)
-    → wellFormedReply any_result (arguments fd text size count) reply ≡ true ↔ IsSent size reply
-unfolding wellFormedReply
-wellFormedReply-write fd count text size reply = with_outputs reply.outputs
-  where
-    with_outputs : (filled : List (List Byte))
-        → let it = record reply { outputs = filled } in
-          wellFormedReply any_result (arguments fd text size count) it ≡ true ↔ IsSent size it
-    with_outputs [] = grind_qf (leb_iff (Bits.toNat reply.result) size)
-    with_outputs more = grind_qf (eq_of_beq 0 (List.length more))
+pub starts_ready :
+    {host : Host} {world : Outside} {file : File} {launch : Launch} {start : Process} (elf : Elf)
+    (permissions : ℕ → Permission) (segment_of : ℕ → Segment)
+    → Start host world file launch start
+    → Elf.parse file ≡ some elf
+    → elf.interpreter ≡ none
+    → elf.kind ≡ Elf.Kind.exec
+    → Covers elf permissions segment_of
+    → (setup : Setup) × (user : UserRegs) × IsReady setup start user
+        (λ address. Bits.toNat (Elf.Segment-byte (segment_of address) file address))
+      × (setup.config ≡ host.config)
+      × (setup.permissions ≡ permissions)
+      × ((State.task setup.kernel 0).seccomp ≡ launch.seccomp)
+      × ((fd : ℕ) → fd ∈ launch.descriptors → fd < 2 ^ 31 → IsInherited setup.kernel fd)
+      × (user.rip ≡ Bits.ofNat 64 elf.entry)
+unfolding ProcessImage-machine Image-entry Threads-get
+starts_ready {host} {launch} elf permissions segment_of start parsed static fixed covered =
+    let boot = Host.boot host in
+    let (image, valid, is_image, well_formed) = start.machine in
+    let same : image.program.elf ≡ elf = cc (valid.parsed.1, parsed) in
+    let unmoved = valid.placed.1 (rw same fixed) in
+    let alone = no_interpreter launch elf _ (rw same at valid.interpreter) static in
+    let covers : Covers image.program.elf permissions segment_of = rw same covered in
+    let setup =
+      first_setup valid unmoved permissions segment_of covers host.config
+        (rw is_image at well_formed) in
+    let (is_private, sees) = IsPrivate-initial setup image.contents in
+    (setup, image.regs,
+      record {
+        is_alone = record {
+          is_running = rw is_image;
+          no_others =
+              rw is_image (elim [ zero ↦ λ other. absurd (other refl) | suc _ ↦ λ _. refl ]);
+          memory = rw is_image is_private;
+        };
+        kernel = rw is_image;
+        thread = rw is_image;
+        is_plain = starts_plain valid.regs;
+        shows =
+            rw (is_image, sees)
+              λ address used.
+                ap Bits.toNat (page_at valid unmoved permissions segment_of covers address used).1;
+      },
+      refl, refl, keeps_filter image boot launch, inherits image boot launch,
+      rw (valid.regs.rip, alone, unmoved, same, zero-add))

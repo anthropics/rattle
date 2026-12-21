@@ -1,7 +1,11 @@
-error: a `cfg` can't leave this out
- --> false_clause.rs:8:5
-  |
-8 |     #[cfg(test)]
-  |     ^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+macro_rules! hide {
+    () => {
+        #[cfg(unix)]
+        pub fn only_sometimes() {}
+    };
+}
+
+hide!();

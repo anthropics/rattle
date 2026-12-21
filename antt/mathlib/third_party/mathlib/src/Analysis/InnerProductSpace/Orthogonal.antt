@@ -3,951 +3,788 @@
 -- Authors: Zhouhang Zhou, Sébastien Gouëzel, Frédéric Dupuis
 -- Modified by Anthropic, 2026-12-13
 --
--- # Orthogonal complements of submodules
+-- # Orthonormal sets
 --
--- In this file, the `Submodule.orthogonal` complement of a submodule `K` is defined, and basic API
--- established. We make duplicates for `Submodule` and `ClosedSubmodule`.
--- Some of the more subtle results about the orthogonal complement are delayed to
--- `mathlib.Analysis.InnerProductSpace.Projection`.
+-- This file defines orthonormal sets in inner product spaces.
 --
--- See also `LinearMap.BilinForm.orthogonal` for orthogonality with respect to a general bilinear
--- form.
+-- ## Main results
 --
--- ## Notation
---
--- The orthogonal complement of a submodule `K` is denoted by `K ᗮ`.
---
--- The proposition that two submodules are orthogonal, `Submodule.IsOrtho`, is denoted by `U ⟂ V`.
--- Note this is not the same unicode symbol as `⊥ₒ`.
+-- - We define `Orthonormal`, a predicate on a function `v : ι → E`, and prove the existence of a
+--   maximal orthonormal set, `exists_maximal_Orthonormal`.
+-- - Bessel's inequality, `Orthonormal.tsum-inner-products-le`, states that given an orthonormal set
+--   `v` and a vector `x`, the sum of the norm-squares of the inner products `⟪ v i ， x ⟫_⟨ 𝕜 ⟩` is
+--   no more than the norm-square of `x`.
 
-use mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.InnerProductSpace.LinearMap use inner_sl
-from mathlib.Analysis.InnerProductSpace.Subspace use
-    OrthogonalFamily, OrthogonalFamilyᵖ, Submodule-inner_product_space
-from mathlib.Analysis.Normed.Group.Submodule use Submodule-seminormed_add_comm_group
-from mathlib.Analysis.Normed.Operator.LinearIsometry use
-    LinearIsometry-add_hom_class, LinearIsometry-coded, LinearIsometry-fun_like,
-    LinearIsometry-semilinear_isometry_class,
-    SemilinearIsometryClass-to_continuous_semilinear_map_class,
-    SemilinearIsometryClass-to_semilinear_map_class, ◌→ₗᵢ⟨◌⟩◌, ◌≃ₗᵢ⟨◌⟩◌
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Analysis.Normed.Operator.LinearIsometry use ◌→ₗᵢ⟨◌⟩◌, ◌≃ₗᵢ⟨◌⟩◌
 use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Analysis.Normed.Order.Lattice use HasSolidNorm-order_closed_topology
 use mathlib.Analysis.RcLike.Basic.RcLike
 from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Std
+use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Fin.VecNotation use ◌::ᵥ◌
+use mathlib.Data.Fin.VecNotation.Matrix
+use mathlib.Data.Fintype.Card.Fintype
 from mathlib.Instances.Parts.Analysis use
-    algebras, basics, class_codes, complete_lattices, continuous_linear_maps, fields,
-    inner_product_spaces, monoid_homs, order_duals, real_field, sets, submodules
+    basics, complete_lattices, continuous_linear_maps, direct_sums, domains, finiteness, finsets,
+    finsupps, metric_spaces, modules, monoid_homs, ordered_rings, readings, real_numbers, rings,
+    sets
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Lemmas use
+    basis_of_linear_independent_of_card_eq_finrank,
+    coe-basis_of_linear_independent_of_card_eq_finrank
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+use mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent
 use mathlib.Logic.Pairwise.Pairwise
-from mathlib.Order.BoundedOrder.Lattice use inf-top-eq, top-inf-eq
-use mathlib.Order.ConditionallyCompleteLattice.Basic.CompleteLattice
-use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection
-use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.ConditionallyCompleteLattice.Indexed.IsLub
+from mathlib.Order.Directed use Directed, DirectedOn
+use mathlib.Order.Directed.Directed
+use mathlib.Order.Directed.DirectedOn
+use mathlib.Order.Preorder.Chain.IsChain
+from mathlib.Order.Zorn use zorn_subset-Nonempty
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddMonoid-to_add, AddMonoid-to_zero,
-    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddZero-to_add,
-    AddZero-to_zero, Algebra-id, CommRing-to_ring, DivisionRing-to_ring, Field-to_comm_ring,
-    NegZeroClass-to_zero, NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule, add-zero, map-zero, mul-zero,
-    sub-eq-zero, ◌∙ₛ◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
+    AddZero-to_zero, DivisionRing-to_ring, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, Fin-has_of_nat, Monoid-to_mul_one_class, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, MulZeroOneClass-to_mul_zero_class,
+    Nat-has_add, Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocSemiring-to_mul_zero_one_class, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, Submodule-set_like, add-sub_cancel_right, algebra_map-coe-pow, conj,
+    map-one, map-sum, map-zero, mul_assoc, mul_boole, mul_comm, neg-eq-zero, neg-neg, one-ne-zero,
+    one-pow, pow_nonneg, sq-eq-sq₀, sub-add, sub_nonneg, two-mul, zero-le-one, ∑∈, #◌, ∑◌, ◌→ₗ⟨◌⟩◌,
+    ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_normed_space,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
-    NormedAddCommGroup-to_metric_space, NormedDivisionRing-to_normed_ring, NormedField-to_field,
-    NormedField-to_metric_space, RcLike, Real-comm_semiring, Real-normed_field, Real-rc_like,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space,
-    inner-add_right, inner-eq-zero_iff_forall_re-inner-smul_left, inner-eq-zero_symm, inner-re_symm,
-    inner-smul_left, inner-smul_right, inner-sub_left, inner-sub_right, inner-zero_right,
-    inner_self_eq-zero, innerₗ, innerₛₗ, ℝ, ⟪◌，◌⟫_⟨◌⟩
+    ContinuousENorm-to_enorm, DenselyNormedField-to_normed_field,
+    ESeminormedAddMonoid-to_continuous_enorm, EnnReal-has_one, InnerProductSpace,
+    InnerProductSpace-to_inner, InnerProductSpace-to_normed_space, NnReal-semiring,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_norm,
+    NormedField-to_normed_comm_ring, NormedSpace-to_module, RcLike, RcLike-to_densely_normed_field,
+    RcLike-to_normed_algebra, RcLike-to_star_ring, Real-has_nat_cast, Real-normed_add_comm_group,
+    SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_eseminormed_add_monoid, SeminormedAddGroup-to_nnnorm,
+    SeminormedAddGroup-to_norm, SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    inner, inner-conj_symm, inner-neg_left, inner-neg_right, inner-smul_left, inner-smul_right,
+    inner-sum, inner-zero_right, inner_self_eq-norm-sq_to_K, nnnorm, norm, norm-neg,
+    norm-sq-eq-re-inner, norm-sub-sq, norm-zero, norm_nonneg, of_real-norm, sum-inner, ℝ, ‖◌‖, ‖◌‖₊,
+    ‖◌‖ₑ, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    Bool, Coded, El, ap, ap₂, dec, enc, eqv, false, iff_by, in_all, in_all₄, in_all₅, in_eq,
-    in_refl, obtain, out_eq, refl, subst, sym, true, via, Ω, ⇑, ⇓, ∀ᵖ, ∀₂ᵖ, 𝟘, -◌, ↥◌, ◌+◌, ◌-◌,
-    ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Fin, Nonempty, Subtype, ap, ap₂, by_em, code_of, dec, enc, eqv, fun_ext, fun_ext⁻,
+    in_and, in_eq, in_ex, in_refl, obtain, or_elim, out_and, out_eq, out_ex, refl, subst,
+    suppose_not, sym, Ω, ℕ, ∀ᵖ, ∃, ∅, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌-◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌,
+    ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ConditionallyCompleteLattice-to_lattice, Disjoint, Lattice-to_semilattice_sup, Monotoneᵖ,
-    OrderBot-to_bot, OrderDual, OrderDual-semilattice_sup, OrderTop-to_top, Pairwise, Pairwiseᵖ,
-    PartialOrder-to_preorder, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, bot-le,
-    cond, eq-bot_iff, eq-top_iff, forall_eqᵖ, i_inf, i_sup, i_sup-le_iffᵖ, inf-eq_left, inf_comm,
-    le_antisymm, le_trans, s_sup, s_sup-le_iff, set_of, sup-le_iff, ⊤, ⊥ₒ, ⨅∈, ◌on◌, ◌ᵒᵈ, ⨅◌, ⨆◌,
-    ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    CompleteSpace, IsClosed, closure_minimal, separately_continuous_mul_of_continuous_mul
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Module.ClosedSubmodule use
-    ClosedSubmodule, ClosedSubmodule-coded, ClosedSubmodule-complete_lattice,
-    ClosedSubmodule-has_inf, ClosedSubmodule-has_max, ClosedSubmodule-inf_set,
-    ClosedSubmodule-order_bot, ClosedSubmodule-order_top, ClosedSubmodule-partial_order,
-    ClosedSubmodule-semilattice_inf, ClosedSubmodule-semilattice_sup, ClosedSubmodule-set_like,
-    ClosedSubmodule-set_like-sort, ClosedSubmodule-sup_set
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
-from mathlib.Topology.UniformSpace.Basic use Subtype-uniform_space
-from mathlib.Topology.UniformSpace.UniformEmbedding use IsClosed-complete_space_coe
+    BddAboveᵖ, ChainCompletePartialOrder-to_partial_order, DecidableEq, Equiv-equiv_like-coe,
+    Finset, Finset-inhabited_finset, Fintype, Injective, IsEmpty, Pairwise, Pairwiseᵖ, Set,
+    Set-Elem-is_empty, Subsingleton, Subtype-decidable_eq, classical, classical_eq, i_sup,
+    ite-eq_left, ite-eq_right, ite_congr, set_of, upper_bounds, if◌then◌else◌, ⋃₀◌, ⋃◌, ◌→₀◌, ◌∘◌,
+    ◌⊆ᵖ◌, ◌⊇◌, ⟮◌，◌⟯
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵖ, Summableᵘ, ∑'◌
+from mathlib.Topology.Algebra.InfiniteSum.Order use tsum-le_of_sum-le'
+use mathlib.Topology.Algebra.InfiniteSum.Order.HasSum
+from std.Equiv use ◌≃◌
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod ClosedSubmodule where
-  pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule use mk
-  pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.ClosedSubmodule use
-      complete_lattice, ext, mem-bot, mem-inf, partial_order, semilattice_inf, semilattice_sup
-mod Continuous where
-  pub from mathlib.Analysis.InnerProductSpace.Continuous.Continuous use inner
-  pub from mathlib.Topology.Continuous.Continuous use const, id'
-mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-s_sup, l-sup
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use Monotone-l, fold, le-u-l
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use i_inter
-  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsClosed use complete_space_coe
-mod LinearIsometry where
+mod Basis where
+  pub from mathlib.Analysis.Normed.Operator.LinearIsometry.Basis use ext_LinearIsometryEquiv
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use
+      equiv_apply, linear_combination-repr, map-equiv, reindex
+  unfoldable pub from mathlib.LinearAlgebra.Basis.Defs.Basis use equiv, map
+mod Eq where
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Eq use symm_inner
+  pub from mathlib.Core.Core.Eq use prop_intro
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, coe_trans, injective, refl, symm
+  pub from mathlib.Logic.Equiv.Set.Equiv use self_comp-of_injective_symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use forall_Fin-succᵖ
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
+      sum-ite-eq, sum-ite-eq', sum-ite-mem
+  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use inter_self
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
+mod Finsupp where
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum, sum-ite-eq
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Finsupp use inner-sum, sum-inner
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
+      apply_linear_combination, linear_combination, linear_combination_apply
+  pub from mathlib.LinearAlgebra.Finsupp.Supported.Finsupp use mem-supported', supported
+pub mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use coe-coe
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Analysis.InnerProductSpace.LinearMap.LinearEquiv use isometry_of_inner
+pub mod LinearIsometry where
   pub from mathlib.Analysis.InnerProductSpace.LinearMap.LinearIsometry use inner-map-map
-  unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
-      to_continuous_linear_map
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, mem-ker, mem-kerᵖ
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use of_class
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
-      mk_continuous_of_exists_bound₂, mk_continuous₂
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous_of_exists_bound
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂'ₛₗ
-mod OrderDual where
-  pub from mathlib.Order.CompleteLattice.Defs.OrderDual use complete_lattice
-  pub from mathlib.Order.Lattice.OrderDual use semilattice_sup
-  pub from mathlib.Order.OrderDual.OrderDual use preorder, unwrap, wrap
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iffᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use ext, partial_order, smul-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use
-      coe-i_inf, complete_lattice, eq-bot_iff, mem-bot, mem-i_inf, mem-i_infᵖ, mem-inf, mem-top
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
-      comap, comap-equiv-eq-map_symm, comap-map-eq_of_Injective, map, mem-comap, mem-map
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
-      mem-span-singleton, mem-span-singleton_self, span, span-eq-i_sup_of_singleton_spans, span-le
-  pub from mathlib.Topology.Algebra.Module.Basic.Submodule use le-topological_closure
-  pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.Submodule use closure-eq'
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.Submodule use subtypeₗᵢ
-  unfoldable pub from mathlib.LinearAlgebra.SesquilinearForm.Orthogonal.Submodule use
-      orthogonal_bilin
-  unfoldable pub from mathlib.Topology.Algebra.Module.Basic.Submodule use topological_closure
-  unfoldable pub from mathlib.Topology.Algebra.Module.ClosedSubmodule.Submodule use closure
-mod Subtype where
-  pub from mathlib.Core.Data.Subtype.Basic.Subtype use forall, forallᵖ
-  pub from mathlib.Data.Subtype.Subtype use prop
+pub mod LinearMap where
+  unfoldable pub from mathlib.Analysis.InnerProductSpace.LinearMap.LinearMap use isometry_of_inner
+mod Maximal where
+  pub from mathlib.Order.Defs.Unbundled.Maximal use «unfold»
+  pub from mathlib.Order.Minimal.Maximal use eq_of_ge
 
-pub mod Submodule where
+mod Set where
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_union-eq-i_union, subset-s_union_of_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+
+mod Subsingleton where
+  pub from mathlib.Core.Core.Subsingleton use «elim»
+  pub from mathlib.Logic.Pairwise.Subsingleton use pairwise
+
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use decidable_eq
+  pub from mathlib.Core.Data.Subtype.Basic.Subtype use forall
+
+mod Root where
+  pub from mathlib.Prelude.Analysis use inner-sum
+
+mod _ {ℓ κ μ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃rc𝕜 : RcLike 𝕜⦄
+    ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ} (v : ι → E) where
+  unfoldable pub Orthonormalᵖ : Ω
+  Orthonormalᵖ = code_of (((i : ι) → ‖ v i ‖ ≡ 𝟙) × Pairwise λ (i j : ι). ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘)
+
+  -- An orthonormal set of vectors in an `InnerProductSpace`
+  abbrev pub Orthonormal : Type 0
+  Orthonormal = El Orthonormalᵖ
+
+pub mod Orthonormal where
   mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (K : Submodule 𝕜 E) where
-    pub orthogonal-add_mem : (a b : E)
-        → a ∈ set_of (λ (v : E). ∀ᵖ λ (u : E). u ∈ᵖ K →ᵖ ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘)
-        → b ∈ set_of (λ (v : E). ∀ᵖ λ (u : E). u ∈ᵖ K →ᵖ ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘)
-        → a + b ∈ set_of λ (v : E). ∀ᵖ λ (u : E). u ∈ᵖ K →ᵖ ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘
-    unfolding Set ◌∈ᵖ◌
-    orthogonal-add_mem a b hx hy = in_all₂ λ u hu.
-        rw (inner-add_right {𝕜 = 𝕜} u a b, out_eq (hx ⬝ u ⬝ hu), out_eq (hy ⬝ u ⬝ hu),
-            add-zero {M = 𝕜} 𝟘)
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
+    pub fold {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ {v : ι → E}
+        (h : ((i : ι) → ‖ v i ‖ ≡ 𝟙) × Pairwise λ (i j : ι). ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘)
+        → Orthonormal 𝕜 v
+    unfolding Orthonormalᵖ
+    fold h = enc h
+
+    pub of_IsEmpty {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ (v : ι → E) → Orthonormal 𝕜 v
+    of_IsEmpty ⦃empι⦄ v = fold (IsEmpty.elim empι {p = λ x. ‖ v x ‖ ≡ 𝟙}, Subsingleton.pairwise)
+
+    pub vec_cons_iff : {n : ℕ} {v : E} {vs : Fin n → E}
+        → Orthonormal 𝕜 (v ::ᵥ vs)
+          ↔ ‖ v ‖ ≡ 𝟙 × (((i : Fin n) → ⟪ v ， vs i ⟫_⟨ 𝕜 ⟩ ≡ 𝟘) × Orthonormal 𝕜 vs)
+    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Orthonormalᵖ
+    vec_cons_iff {v} {vs} =
+        simp (Pairwise.Fin-succ_iff_of_IsSymmᵖ ⦃symmR = Eq.symm_inner (v ::ᵥ vs)⦄) (
+          simp Fin.forall_Fin-succᵖ
+            (λ a.
+                let (b, c) = out_and a in
+                let (d, e) = out_and b in let (f, g) = out_and c in (dec d, (dec f, in_and e g)),
+              λ (a, (b, c)).
+                let (d, e) = out_and c in in_and (in_and (in_eq a) d) (in_and (enc b) e)))
+
+    pub «unfold» {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ {v : ι → E} (h : Orthonormal 𝕜 v)
+        → ((i : ι) → ‖ v i ‖ ≡ 𝟙) × Pairwise λ (i j : ι). ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘
+    unfolding Orthonormalᵖ
+    «unfold» h = dec h
+
+    pub norm-eq-one {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ {v : ι → E} (h : Orthonormal 𝕜 v) (i : ι) → ‖ v i ‖ ≡ 𝟙
+    norm-eq-one h i = («unfold» h).0 i
+
+    pub nnnorm-eq-one {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ {v : ι → E} (h : Orthonormal 𝕜 v) (i : ι) → ‖ v i ‖₊ ≡ 𝟙
+    unfolding NnReal.mk NnReal.to_real nnnorm norm
+    nnnorm-eq-one h i = NnReal.coe_inj.0 (norm-eq-one h i)
+
+    pub enorm-eq-one {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ {v : ι → E} (h : Orthonormal 𝕜 v) (i : ι) → ‖ v i ‖ₑ ≡ 𝟙
+    enorm-eq-one h i = rw (← of_real-norm, norm-eq-one h i) EnnReal.of_real-one
+
+    pub inner-eq-zero {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ {v : ι → E} {i j : ι} (h : Orthonormal 𝕜 v) (hij : i ≢ j)
+        → ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ ≡ 𝟘
+    unfolding Pairwiseᵖ
+    inner-eq-zero {i} {j} h hij = out_eq ((«unfold» h).1 ⬝ i ⬝ j ⬝ enc hij)
+
+    -- If-then-else characterization of an indexed set of vectors being orthonormal. (Inner product
+    -- equals Kronecker delta.)
+    pub iff_ite {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {v : ι → E}
+        → Orthonormal 𝕜 v ↔ ((i j : ι) → ⟪ v i ， v j ⟫_⟨ 𝕜 ⟩ ≡ (if i ≡ᵖ j then 𝟙 else 𝟘))
+    iff_ite {v} =
+        (λ hv i j.
+            by_em (i ≡ j)
+              (λ e.
+                rw (ite-eq_left (in_eq e), ← e, inner_self_eq-norm-sq_to_K {𝕜 = 𝕜} {E = E},
+                    norm-eq-one hv i, map-one {M = ℝ} {N = 𝕜}, one-pow {M = 𝕜})
+                  refl)
+              λ n. rw (ite-eq_right λ e. n (out_eq e)) (inner-eq-zero hv n),
+          λ h.
+            fold
+              (λ i. (sq-eq-sq₀ (norm_nonneg (v i)) zero-le-one).0 (
+                  rw (norm-sq-eq-re-inner {𝕜 = 𝕜}, h i i, ite-eq_left in_refl, RcLike.one-re,
+                      one-pow {M = ℝ})
+                    refl),
+                Pairwise.fold λ i j n. in_eq (rw (h i j, ite-eq_right λ e. n (out_eq e)) refl)))
+
+    pub Subsingleton_iff {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ssι : Subsingleton ι⦄ {v : ι → E}
+        → Orthonormal 𝕜 v ↔ ((i : ι) → ‖ v i ‖ ≡ 𝟙)
+    Subsingleton_iff = (λ h. («unfold» h).0,
+        λ h. fold (h, Pairwise.fold λ i j n. absurd (n (Subsingleton.elim i j))))
+
+    pub Subsingleton_iffᵖ {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ssι : Subsingleton ι⦄ {v : ι → E}
+        → Orthonormalᵖ 𝕜 v ≡ ∀ᵖ λ (i : ι). ‖ v i ‖ ≡ᵖ 𝟙
+    Subsingleton_iffᵖ {v} = eqv (Subsingleton_iff {v = v})
+
+    -- If-then-else characterization of a set of vectors being orthonormal. (Inner product equals
+    -- Kronecker delta.)
+    pub Subtype_iff_ite : ⦃dE : DecidableEq E⦄ {s : Set E}
+        → Orthonormal 𝕜 (λ (a : Subtype λ (x : E). x ∈ᵖ s). a.0)
+          ↔ ((v : E) → v ∈ s → (w : E) → w ∈ s → ⟪ v ， w ⟫_⟨ 𝕜 ⟩ ≡ (if v ≡ᵖ w then 𝟙 else 𝟘))
+    Subtype_iff_ite {s} =
+        Iff.trans (iff_ite ⦃dι = Subtype.decidable_eq⦄)
+          (λ h a ha b hb. h (a, ha) (b, hb) ∙ ite_congr (q a ha b hb) (λ _. refl) λ _. refl,
+            λ h p r. h p.0 p.1 r.0 r.1 ∙ sym (ite_congr (q p.0 p.1 r.0 r.1) (λ _. refl) λ _. refl))
+      where
+        q : (a : E) (ha : El (a ∈ᵖ s)) (b : E) (hb : El (b ∈ᵖ s))
+            → (⟮◌，◌⟯ a ha ≡ᵖ ⟮◌，◌⟯ {p = ◌∈ᵖ s} b hb) ≡ (a ≡ᵖ b)
+        q a ha b hb =
+            Eq.prop_intro (λ e. in_eq (ap (λ x. x.0) (out_eq e)))
+              λ e. in_eq (
+                subst (λ y. (hy : El (y ∈ᵖ s)) → ⟮◌，◌⟯ a ha ≡ ⟮◌，◌⟯ y hy) (out_eq e) (λ _. refl) hb)
+
+    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ where
+      -- The inner product of a linear combination of a set of orthonormal vectors with one of those
+      -- vectors picks out the coefficient of that vector.
+      pub inner_right_Finsupp : {v : ι → E} (hv : Orthonormal 𝕜 v) (l : ι →₀ 𝕜) (i : ι)
+          → ⟪ v i ， ⟦ Finsupp.linear_combination 𝕜 v ⟧ l ⟫_⟨ 𝕜 ⟩ ≡ ⟦ l ⟧ i
+      inner_right_Finsupp {v} hv l i =
+          let instance iι = classical_eq {α = ι} in
+          ap (λ y. ⟪ v i ， y ⟫_⟨ 𝕜 ⟩) (Finsupp.linear_combination_apply 𝕜 l)
+          ∙ Finsupp.inner-sum {𝕜 = 𝕜} l (λ j a. a • v j) (v i)
+          ∙ ap (Finsupp.sum l) (
+              fun_ext λ j. fun_ext λ a.
+                inner-smul_right (v i) (v j) a
+                ∙ ap (a *◌) ((iff_ite {v = v}).0 hv i j)
+                ∙ mul_boole (i ≡ᵖ j) ⦃dP = classical⦄ a)
+          ∙ Finsupp.sum-ite-eq l i (λ _ a. a)
+          ∙ by_em (El (i ∈ᵖ l.support))
+              (λ h. ite-eq_left {h = Finset.decidable_mem i l.support} h {e = 𝟘})
+              λ n.
+                let z : ⟦ l ⟧ i ≡ 𝟘 =
+                  suppose_not λ ne. n ((Finsupp.mem-support_iff {f = l} {a = i}).1 ne) in
+                ite-eq_right {h = Finset.decidable_mem i l.support} n {t = ⟦ l ⟧ i} ∙ sym z
+
+      -- The inner product of a linear combination of a set of orthonormal vectors with one of those
+      -- vectors picks out the coefficient of that vector.
+      pub inner_right_sum :
+          {v : ι → E} (hv : Orthonormal 𝕜 v) (l : ι → 𝕜) {s : Finset ι} {i : ι} (hi : i ∈ s)
+          → ⟪ v i ， ∑∈ s (λ i. l i • v i) ⟫_⟨ 𝕜 ⟩ ≡ l i
+      inner_right_sum hv l {s} {i} hi =
+          let instance iι = classical_eq {α = ι} in
+          simp (Root.inner-sum {𝕜 = 𝕜} {E = E} {ι = ι}, inner-smul_right {𝕜 = 𝕜} {E = E},
+            λ (x : ι). (iff_ite).0 hv i x, λ (x : ι). mul_boole (i ≡ᵖ x) (l x),
+            Finset.sum-ite-eq {ι = ι} _, ite-eq_left hi)
+
+      -- The inner product of a linear combination of a set of orthonormal vectors with one of those
+      -- vectors picks out the coefficient of that vector.
+      pub inner_right_Fintype :
+          ⦃ftι : Fintype ι⦄ {v : ι → E} (hv : Orthonormal 𝕜 v) (l : ι → 𝕜) (i : ι)
+          → ⟪ v i ， ∑ (λ (i : ι). l i • v i) ⟫_⟨ 𝕜 ⟩ ≡ l i
+      inner_right_Fintype hv l i = inner_right_sum hv l (Finset.mem-univ i)
+
+      -- The inner product of a linear combination of a set of orthonormal vectors with one of those
+      -- vectors picks out the coefficient of that vector.
+      pub inner_left_Finsupp : {v : ι → E} (hv : Orthonormal 𝕜 v) (l : ι →₀ 𝕜) (i : ι)
+          → ⟪ ⟦ Finsupp.linear_combination 𝕜 v ⟧ l ， v i ⟫_⟨ 𝕜 ⟩ ≡ ⟦ conj 𝕜 ⟧ (⟦ l ⟧ i)
+      inner_left_Finsupp hv l i = grind (inner_right_Finsupp, inner-conj_symm)
+
+      -- The inner product of a linear combination of a set of orthonormal vectors with one of those
+      -- vectors picks out the coefficient of that vector.
+      pub inner_left_sum :
+          {v : ι → E} (hv : Orthonormal 𝕜 v) (l : ι → 𝕜) {s : Finset ι} {i : ι} (hi : i ∈ s)
+          → ⟪ ∑∈ s (λ i. l i • v i) ， v i ⟫_⟨ 𝕜 ⟩ ≡ ⟦ conj 𝕜 ⟧ (l i)
+      inner_left_sum {v} hv l {s} {i} hi =
+          let instance iι = classical_eq {α = ι} in
+          sum-inner {𝕜 = 𝕜} s (λ x. l x • v x) (v i)
+          ∙ Finset.sum_congr refl (λ x _.
+            inner-smul_left (v x) (v i) (l x)
+            ∙ ap (⟦ conj 𝕜 ⟧ (l x) *◌) ((iff_ite {v = v}).0 hv x i)
+            ∙ mul_boole (x ≡ᵖ i) ⦃dP = classical⦄ (⟦ conj 𝕜 ⟧ (l x)))
+          ∙ Finset.sum-ite-eq' s i (λ x. ⟦ conj 𝕜 ⟧ (l x))
+          ∙ ite-eq_left {h = Finset.decidable_mem i s} hi {α = 𝕜}
+
+      -- The inner product of a linear combination of a set of orthonormal vectors with one of those
+      -- vectors picks out the coefficient of that vector.
+      pub inner_left_Fintype :
+          ⦃ftι : Fintype ι⦄ {v : ι → E} (hv : Orthonormal 𝕜 v) (l : ι → 𝕜) (i : ι)
+          → ⟪ ∑ (λ (i : ι). l i • v i) ， v i ⟫_⟨ 𝕜 ⟩ ≡ ⟦ conj 𝕜 ⟧ (l i)
+      inner_left_Fintype hv l i = inner_left_sum hv l (Finset.mem-univ i)
+
+      -- The inner product of two linear combinations of a set of orthonormal vectors, expressed as
+      -- a sum over the first `Finsupp`.
+      pub inner-Finsupp-eq-sum_left : {v : ι → E} (hv : Orthonormal 𝕜 v) (l₁ l₂ : ι →₀ 𝕜)
+          → ⟪ ⟦ Finsupp.linear_combination 𝕜 v ⟧ l₁ ， ⟦ Finsupp.linear_combination 𝕜 v ⟧ l₂ ⟫_⟨ 𝕜 ⟩
+            ≡ Finsupp.sum l₁ λ i y. ⟦ conj 𝕜 ⟧ y * ⟦ l₂ ⟧ i
+      inner-Finsupp-eq-sum_left {v} hv l₁ l₂ =
+          ap (λ y. ⟪ y ， ⟦ Finsupp.linear_combination 𝕜 v ⟧ l₂ ⟫_⟨ 𝕜 ⟩)
+            (Finsupp.linear_combination_apply 𝕜 l₁)
+          ∙ Finsupp.sum-inner l₁ (λ i a. a • v i) _
+          ∙ ap (Finsupp.sum l₁) (
+              fun_ext λ i.
+                fun_ext λ a.
+                  inner-smul_left (v i) _ a ∙ ap (⟦ conj 𝕜 ⟧ a *◌) (inner_right_Finsupp hv l₂ i))
+
+      -- The inner product of two linear combinations of a set of orthonormal vectors, expressed as
+      -- a sum over the second `Finsupp`.
+      pub inner-Finsupp-eq-sum_right : {v : ι → E} (hv : Orthonormal 𝕜 v) (l₁ l₂ : ι →₀ 𝕜)
+          → ⟪ ⟦ Finsupp.linear_combination 𝕜 v ⟧ l₁ ， ⟦ Finsupp.linear_combination 𝕜 v ⟧ l₂ ⟫_⟨ 𝕜 ⟩
+            ≡ Finsupp.sum l₂ λ i y. ⟦ conj 𝕜 ⟧ (⟦ l₁ ⟧ i) * y
+      inner-Finsupp-eq-sum_right {v} hv l₁ l₂ =
+          ap (λ y. ⟪ ⟦ Finsupp.linear_combination 𝕜 v ⟧ l₁ ， y ⟫_⟨ 𝕜 ⟩)
+            (Finsupp.linear_combination_apply 𝕜 l₂)
+          ∙ Finsupp.inner-sum l₂ (λ i a. a • v i) _
+          ∙ ap (Finsupp.sum l₂) (
+              fun_ext λ i. fun_ext λ a.
+                inner-smul_right _ (v i) a ∙ ap (a *◌) (inner_left_Finsupp hv l₁ i) ∙ mul_comm a _)
+
+      -- The inner product of two linear combinations of a set of orthonormal vectors, expressed as
+      -- a sum.
+      pub inner-sum : {v : ι → E} (hv : Orthonormal 𝕜 v) (l₁ l₂ : ι → 𝕜) (s : Finset ι)
+          → ⟪ ∑∈ s (λ i. l₁ i • v i) ， ∑∈ s (λ i. l₂ i • v i) ⟫_⟨ 𝕜 ⟩
+            ≡ ∑∈ s λ i. ⟦ conj 𝕜 ⟧ (l₁ i) * l₂ i
+      inner-sum {v} hv l₁ l₂ s =
+          sum-inner s (λ i. l₁ i • v i) _
+          ∙ Finset.sum_congr refl λ i hi.
+            inner-smul_left (v i) _ (l₁ i) ∙ ap (⟦ conj 𝕜 ⟧ (l₁ i) *◌) (inner_right_sum hv l₂ hi)
+
+      -- The double sum of weighted inner products of pairs of vectors from an orthonormal sequence
+      -- is the sum of the weights.
+      pub inner_left_right_Finset :
+          {s : Finset ι} {v : ι → E} (hv : Orthonormal 𝕜 v) {a : ι → ι → 𝕜}
+          → ∑∈ s (λ i. ∑∈ s λ j. a i j • ⟪ v j ， v i ⟫_⟨ 𝕜 ⟩) ≡ ∑∈ s λ k. a k k
+      inner_left_right_Finset hv {a} =
+          let instance iι = classical_eq {α = ι} in
+          simp (λ (x x' : ι). (iff_ite).0 hv x' x,
+            λ (x x' : ι). mul_boole (x' ≡ᵖ x) ⦃dP = classical⦄ (a x x'),
+            Finset.sum-ite-eq' {ι = ι} {M = 𝕜} _, Finset.sum-ite-mem {ι = ι} {M = 𝕜} _,
+            Finset.inter_self {α = ι} _)
+
+      -- An orthonormal set is linearly independent.
+      pub linear_independent : {v : ι → E} (hv : Orthonormal 𝕜 v) → LinearIndependent 𝕜 v
+      unfolding DFunLike.coe
+      linear_independent {v} hv = LinearIndependent.iff.1 λ l hl.
+          Finsupp.ext
+            λ i. sym (inner_right_Finsupp hv l i) ∙ ap (inner 𝕜 (v i)) hl ∙ inner-zero_right (v i)
+
+      -- A subfamily of an orthonormal family (i.e., a composition with an injective map) is an
+      -- orthonormal family.
+      pub comp {ν} :
+          {ι' : Type ν} ⦃cι' : Coded ι'⦄ {v : ι → E} (hv : Orthonormal 𝕜 v) (f : ι' → ι)
+          (hf : Injective f)
+          → Orthonormal 𝕜 (v ∘ f)
+      unfolding Pairwiseᵖ
+      comp {ι'} {v} hv f hf =
+          let u = «unfold» hv in
+          let h : (i j : ι') → i ≢ j → El (inner 𝕜 (v (f i)) (v (f j)) ≡ᵖ 𝟘) = λ i j n.
+            let n' : f i ≢ f j = λ e. n (Injective.unfold hf i j e) in u.1 ⬝ f i ⬝ f j ⬝ enc n' in
+          fold (λ i. u.0 (f i), enc h)
+
+    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ {v : ι → E} where
+      -- An injective family `v : ι → E` is orthonormal if and only if `Subtype.val : (range v) → E`
+      -- is orthonormal.
+      pub Subtype-range : (hv : Injective v)
+          → Orthonormal 𝕜 (λ (a : Subtype λ (x : E). x ∈ᵖ Set.range v). a.0) ↔ Orthonormal 𝕜 v
+      unfolding DFunLike.coe Equiv.of_injective
+      Subtype-range hv =
+          (λ h. comp h ⟦ Equiv.of_injective v hv ⟧ (Equiv.injective (Equiv.of_injective v hv)),
+            λ h. rw (← Equiv.self_comp-of_injective_symm hv) (
+              comp h ⟦ Equiv.symm (Equiv.of_injective v hv) ⟧
+                (Equiv.injective (Equiv.symm (Equiv.of_injective v hv)))))
+
+      -- If `v : ι → E` is an orthonormal family, then `Subtype.val : (range v) → E` is an
+      -- orthonormal family.
+      pub to_subtype_range :
+          (hv : Orthonormal 𝕜 v) → Orthonormal 𝕜 λ (a : Subtype λ (x : E). x ∈ᵖ Set.range v). a.0
+      to_subtype_range hv =
+          (Subtype-range (LinearIndependent.injective (linear_independent hv))).1 hv
+
+      -- A linear combination of some subset of an orthonormal set is orthogonal to other members of
+      -- the set.
+      pub inner-Finsupp-eq-zero :
+          (hv : Orthonormal 𝕜 v) {s : Set ι} {i : ι} (hi : i ∉ s) {l : ι →₀ 𝕜}
+          (hl : l ∈ Finsupp.supported 𝕜 𝕜 s)
+          → ⟪ ⟦ Finsupp.linear_combination 𝕜 v ⟧ l ， v i ⟫_⟨ 𝕜 ⟩ ≡ 𝟘
+      inner-Finsupp-eq-zero hv {i} hi {l} hl =
+          inner_left_Finsupp hv l i
+          ∙ ap (λ z. ⟦ conj 𝕜 ⟧ z) ((Finsupp.mem-supported' 𝕜 l).0 hl i hi)
+          ∙ map-zero (conj 𝕜)
+
+      -- Given an orthonormal family, a second family of vectors is orthonormal if every vector
+      -- equals the corresponding vector in the original family or its negation.
+      pub Orthonormal-of_forall_eq-or-eq-neg :
+          {w : ι → E} (hv : Orthonormal 𝕜 v) (hw : (i : ι) → w i ≡ v i ∨₁ w i ≡ - v i)
+          → Orthonormal 𝕜 w
+      Orthonormal-of_forall_eq-or-eq-neg hv hw =
+          let (n, p) = «unfold» hv in
+          fold (λ i. or_elim (hw i) (λ a. rw a (n i)) λ a. rw (a, norm-neg (v i)) (n i),
+            Pairwise.fold λ i j ne.
+              let e = out_eq (Pairwise.unfold p i j ne) in
+              in_eq (
+                or_elim (hw i)
+                  (λ a.
+                    or_elim (hw j) (λ b. rw (a, b) e)
+                      λ b.
+                        ap₂ (λ x y. ⟪ x ， y ⟫_⟨ 𝕜 ⟩) a b
+                        ∙ inner-neg_right {𝕜 = 𝕜} (v i) (v j)
+                        ∙ neg-eq-zero.1 e)
+                  λ a.
+                    or_elim (hw j)
+                      (λ b.
+                        ap₂ (λ x y. ⟪ x ， y ⟫_⟨ 𝕜 ⟩) a b
+                        ∙ inner-neg_left {𝕜 = 𝕜} (v i) (v j)
+                        ∙ neg-eq-zero.1 e)
+                      λ b.
+                        ap₂ (λ x y. ⟪ x ， y ⟫_⟨ 𝕜 ⟩) a b
+                        ∙ inner-neg_left {𝕜 = 𝕜} (v i) (- v j)
+                        ∙ ap (λ t. - t) (inner-neg_right {𝕜 = 𝕜} (v i) (v j))
+                        ∙ neg-neg {G = 𝕜} _
+                        ∙ e))
+
+  pub empty {ℓ κ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
+      → Orthonormal 𝕜 λ (x : ↥ (∅ {α = Set E})). x.0
+  empty 𝕜 E = of_IsEmpty _
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
+    pub i_union_of_Directed {μ} :
+        {η : Type μ} ⦃cη : Coded η⦄ {s : η → Set E} (hs : Directed ◌⊆ᵖ◌ s)
+        (h : (i : η) → Orthonormal 𝕜 λ (x : ↥ (s i)). x.0)
+        → Orthonormal 𝕜 λ (x : ↥ ⋃ s). x.0
+    unfolding Set Set.i_union Set.range i_sup ◌∈ᵖ◌ ◌≤ᵖ◌
+    i_union_of_Directed {s} hs h =
+        let instance iE = classical_eq {α = E} in
+        Subtype_iff_ite.1 λ x a.
+          obtain {P = λ w. w ∈ Set.range s × x ∈ w} (dec a) λ (_ : Set E) (left, hxi).
+            obtain (out_ex left) λ i h''.
+              let hxi' = rw (← out_eq h'') at hxi in
+              λ y a. obtain {P = λ w. w ∈ Set.range s × y ∈ w} (dec a) λ (_ : Set E) (left', hyj).
+                obtain (out_ex left') λ j h₄.
+                  let hyj' = rw (← out_eq h₄) at hyj in
+                  obtain (Directed.unfold hs i j) λ k (hik, hjk).
+                    let h_orth = h k in
+                    Subtype_iff_ite.0 h_orth x (Set.Subset.unfold hik x hxi') y
+                      (Set.Subset.unfold hjk y hyj')
+
+    pub s_union_of_directed :
+        {s : Set (Set E)} (hs : DirectedOn ◌⊆ᵖ◌ s)
+        (h : (a : Set E) → a ∈ s → Orthonormal 𝕜 λ (x : ↥ a). x.0)
+        → Orthonormal 𝕜 λ (x : ↥ ⋃₀ s). x.0
+    s_union_of_directed hs h =
+        rw Set.s_union-eq-i_union
+          (i_union_of_Directed (DirectedOn.Directed-val hs) (Subtype.forall.1 h))
+
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+    ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
+  -- Given an orthonormal set `v` of vectors in `E`, there exists a maximal orthonormal set
+  -- containing it.
+  pub exists_maximal_Orthonormal :
+      {s : Set E} (hs : Orthonormal 𝕜 λ (a : Subtype λ (x : E). x ∈ᵖ s). a.0)
+      → ∃ λ (w : Set E).
+        w ⊇ s
+        × (Orthonormal 𝕜 (λ (a : Subtype λ (x : E). x ∈ᵖ w). a.0)
+            × ((u : Set E)
+                → u ⊇ w
+                → Orthonormal 𝕜 (λ (a : Subtype λ (x : E). x ∈ᵖ u). a.0)
+                → u ≡ w))
+  unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+  exists_maximal_Orthonormal {s} hs =
+      let this =
+        zorn_subset-Nonempty (set_of λ b. Orthonormalᵖ 𝕜 λ (a : Subtype λ (x : E). x ∈ᵖ b). a.0)
+          (λ c hc cc _. ∣ (⋃₀ c,
+            (Orthonormal.s_union_of_directed (IsChain.directed_on cc) (Set.Subset.unfold hc),
+            λ x. Set.subset-s_union_of_mem)) ∣₁)
+          s hs in
+      obtain this λ b hb.
+        ∣ (b, (hb.0, ((Maximal.unfold hb.1).0, λ _ hus hu. Maximal.eq_of_ge hb.1 hu hus))) ∣₁
+
+  mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃neι : Nonempty ι⦄ {v : ι → E}
+      (hv : Orthonormal 𝕜 v) (card_eq : Fintype.card ι ≐ finrank 𝕜 E) where
+    -- A family of orthonormal vectors with the correct cardinality forms a basis.
+    unfoldable pub basis_of_orthonormal_of_card_eq_finrank : Basis ι 𝕜 E
+    basis_of_orthonormal_of_card_eq_finrank =
+        basis_of_linear_independent_of_card_eq_finrank (Orthonormal.linear_independent hv) card_eq
+
+    pub coe-basis_of_orthonormal_of_card_eq_finrank :
+        ⟦ basis_of_orthonormal_of_card_eq_finrank ⟧ᵇ ≡ v
+    unfolding basis_of_orthonormal_of_card_eq_finrank
+    coe-basis_of_orthonormal_of_card_eq_finrank =
+        coe-basis_of_linear_independent_of_card_eq_finrank (Orthonormal.linear_independent hv)
+          card_eq
+
+pub mod Orthonormal where
+  pub ne-zero {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {v : ι → E} (hv : Orthonormal 𝕜 v) (i : ι)
+      → v i ≢ 𝟘
+  ne-zero {E} hv i e =
+      one-ne-zero ⦃h = NeZero.char_zero_one⦄
+        (sym ((«unfold» hv).0 i) ∙ ap (λ x. ‖ x ‖) e ∙ norm-zero {E = E})
+
+pub mod LinearIsometry where
+  -- A linear isometry preserves the property of being orthonormal.
+  pub Orthonormal-comp_iff {ℓ κ μ ν} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {E' : Type ν} ⦃cE' : Coded E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄
+      ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ {v : ι → E} (f : E →ₗᵢ⟨ 𝕜 ⟩ E')
+      → Orthonormal 𝕜 (⟦ f ⟧ ∘ v) ↔ Orthonormal 𝕜 v
+  Orthonormal-comp_iff f =
+      Iff.trans (Orthonormal.iff_ite ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄) (
+        simp (inner-map-map f)
+          (Iff.symm (Orthonormal.iff_ite ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄)))
+
+pub mod Orthonormal where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {E' : Type ν} ⦃cE' : Coded E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄
+      ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ where
+    -- A linear isometry preserves the property of being orthonormal.
+    pub comp-LinearIsometry :
+        {v : ι → E} (hv : Orthonormal 𝕜 v) (f : E →ₗᵢ⟨ 𝕜 ⟩ E') → Orthonormal 𝕜 (⟦ f ⟧ ∘ v)
+    comp-LinearIsometry hv f = (LinearIsometry.Orthonormal-comp_iff f).1 hv
+
+    -- A linear isometric equivalence preserves the property of being orthonormal.
+    pub comp-LinearIsometryEquiv :
+        {v : ι → E} (hv : Orthonormal 𝕜 v) (f : E ≃ₗᵢ⟨ 𝕜 ⟩ E') → Orthonormal 𝕜 (⟦ f ⟧ ∘ v)
+    comp-LinearIsometryEquiv hv f =
+        rw (← LinearIsometryEquiv.coe-to_linear_isometry f)
+          (comp-LinearIsometry hv (LinearIsometryEquiv.to_linear_isometry f))
+
+    -- A linear isometric equivalence, applied with `Basis.map`, preserves the property of being
+    -- orthonormal.
+    pub map_linear_isometry_equiv :
+        {v : Basis ι 𝕜 E} (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ) (f : E ≃ₗᵢ⟨ 𝕜 ⟩ E')
+        → Orthonormal 𝕜 ⟦ Basis.map v f.to_linear_equiv ⟧ᵇ
+    unfolding Basis.map DFunLike.coe Equiv.trans LinearEquiv.trans
+    map_linear_isometry_equiv hv f = comp-LinearIsometryEquiv hv f
+
+pub mod LinearMap where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {E' : Type ν} ⦃cE' : Coded E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄
+      ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ (f : E →ₗ⟨ 𝕜 ⟩ E') {v : Basis ι 𝕜 E}
+      (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ) (hf : Orthonormal 𝕜 (⟦ f ⟧ ∘ ⟦ v ⟧ᵇ)) where
+    -- A linear map that sends an orthonormal basis to orthonormal vectors is a linear isometry.
+    unfoldable pub isometry_of_orthonormal : E →ₗᵢ⟨ 𝕜 ⟩ E'
+    isometry_of_orthonormal = isometry_of_inner f λ x y.
+        rw (← Basis.linear_combination-repr v x, ← Basis.linear_combination-repr v y,
+            Finsupp.apply_linear_combination 𝕜 f ⟦ v ⟧ᵇ (⟦ v.repr ⟧ x),
+            Finsupp.apply_linear_combination _,
+            Orthonormal.inner-Finsupp-eq-sum_left hv (⟦ v.repr ⟧ x) (⟦ v.repr ⟧ y),
+            Orthonormal.inner-Finsupp-eq-sum_left hf)
           in_refl
 
-    pub orthogonal-smul_mem : El (
-        ∀₂ᵖ λ (c : 𝕜) (x : E).
-          x ∈ᵖ set_of (λ (v : E). ∀ᵖ λ (u : E). u ∈ᵖ K →ᵖ ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘)
-          →ᵖ c • x ∈ᵖ set_of λ (v : E). ∀ᵖ λ (u : E). u ∈ᵖ K →ᵖ ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘)
-    unfolding Set ◌∈ᵖ◌
-    orthogonal-smul_mem =
-        in_all₅ λ c x hx u hu. rw (inner-smul_right u x c, out_eq (hx ⬝ u ⬝ hu), mul-zero c) in_refl
+    pub coe-isometry_of_orthonormal : ⟦ isometry_of_orthonormal ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe isometry_of_orthonormal isometry_of_inner
+    coe-isometry_of_orthonormal = refl
 
-    -- The subspace of vectors orthogonal to a given subspace, denoted `K ᗮ`.
-    unfoldable pub orthogonal : Submodule 𝕜 E
-    orthogonal = record {
-      to_add_submonoid = record {
-        to_add_subsemigroup = record {
-          carrier = set_of λ v. ∀ᵖ λ (u : E). u ∈ᵖ K →ᵖ ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘;
-          add_mem'' = orthogonal-add_mem;
-        };
-        zero_mem'' = unfold Set ◌∈ᵖ◌ in in_all₂ λ x _. in_eq (inner-zero_right x);
-      };
-      smul_mem'' = orthogonal-smul_mem;
-    }
+    pub isometry_of_orthonormal-to_linear_map : isometry_of_orthonormal.to_linear_map ≡ f
+    unfolding isometry_of_orthonormal isometry_of_inner
+    isometry_of_orthonormal-to_linear_map = refl
 
-infixl 1024 ◌ᗮ
-abbrev pub ◌ᗮ {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (K : Submodule 𝕜 E)
-    → Submodule 𝕜 E
-◌ᗮ K = Submodule.orthogonal K
+pub mod LinearEquiv where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {E' : Type ν} ⦃cE' : Coded E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄
+      ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ (f : E ≃ₗ⟨ 𝕜 ⟩ E') {v : Basis ι 𝕜 E}
+      (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ) (hf : Orthonormal 𝕜 (⟦ f ⟧ ∘ ⟦ v ⟧ᵇ)) where
+    -- A linear equivalence that sends an orthonormal basis to orthonormal vectors is a linear
+    -- isometric equivalence.
+    unfoldable pub isometry_of_orthonormal : E ≃ₗᵢ⟨ 𝕜 ⟩ E'
+    isometry_of_orthonormal = isometry_of_inner f λ x y.
+        rw (← Basis.linear_combination-repr v x, ← Basis.linear_combination-repr v y, ← coe-coe f,
+            Finsupp.apply_linear_combination 𝕜 f.to_linear_map ⟦ v ⟧ᵇ (⟦ v.repr ⟧ x),
+            Finsupp.apply_linear_combination _,
+            Orthonormal.inner-Finsupp-eq-sum_left hv (⟦ v.repr ⟧ x) (⟦ v.repr ⟧ y),
+            Orthonormal.inner-Finsupp-eq-sum_left (rw (← coe-coe) at hf))
+          in_refl
 
-pub mod Submodule where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
-    -- `v ∈ K ᗮ` if and only if `⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` for all `u ∈ K`.
-    pub mem-orthogonal :
-        (K : Submodule 𝕜 E) (v : E) → v ∈ K ᗮ ↔ ((u : E) → u ∈ K → ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    unfolding Set.Unwrapᵖ SetLike.coe orthogonal ∀ᵖ ◌∈ᵖ◌
-    mem-orthogonal K v = (dec, enc)
+    pub coe-isometry_of_orthonormal : ⟦ isometry_of_orthonormal ⟧ ≡ ⟦ f ⟧
+    unfolding DFunLike.coe isometry_of_orthonormal isometry_of_inner
+    coe-isometry_of_orthonormal = refl
 
-    -- `v ∈ K ᗮ` if and only if `⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` for all `u ∈ K`.
-    -- Variation of `mem-orthogonal` with the inner product reversed.
-    pub mem-orthogonal' :
-        (K : Submodule 𝕜 E) (v : E) → v ∈ K ᗮ ↔ ((u : E) → u ∈ K → ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    mem-orthogonal' K v =
-        Iff.trans (mem-orthogonal K v) (λ h u hu. (inner-eq-zero_symm {E = E}).0 (h u hu),
-          λ h u hu. (inner-eq-zero_symm {E = E}).0 (h u hu))
+    pub isometry_of_orthonormal-to_linear_equiv : isometry_of_orthonormal.to_linear_equiv ≡ f
+    unfolding isometry_of_orthonormal isometry_of_inner
+    isometry_of_orthonormal-to_linear_equiv = refl
 
-    -- `v ∈ K ᗮ` if and only if `RcLike.re· ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` for all `u ∈ K`; it suffices to
-    -- check only the real part of the inner product is zero.
-    pub mem-orthogonal_iff_re-inner-eq-zero :
-        {K : Submodule 𝕜 E} {v : E} → v ∈ K ᗮ ↔ ((u : E) → u ∈ K → RcLike.re· ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    mem-orthogonal_iff_re-inner-eq-zero {K} {v} =
-        Iff.trans (mem-orthogonal K v) (λ h u hu. rw (h u hu, map-zero) refl,
-          λ h u hu.
-            (inner-eq-zero_iff_forall_re-inner-smul_left {E = E}).1
-              λ c. h (c • u) (smul-mem K c hu))
+pub mod Orthonormal where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type ℓ₃}
+      ⦃cι : Coded ι⦄ where
+    mod _ {ℓ₄ ℓ₅} {ι' : Type ℓ₄} ⦃cι' : Coded ι'⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+        ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ {v : Basis ι 𝕜 E}
+        (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ) {v' : Basis ι' 𝕜 E'} (hv' : Orthonormal 𝕜 ⟦ v' ⟧ᵇ)
+        (e : ι ≃ ι') where
+      -- A linear isometric equivalence that sends an orthonormal basis to a given orthonormal
+      -- basis.
+      unfoldable pub equiv : E ≃ₗᵢ⟨ 𝕜 ⟩ E'
+      equiv =
+          LinearEquiv.isometry_of_orthonormal (Basis.equiv v v' e) hv
+            let h : ⟦ Basis.equiv v v' e ⟧ ∘ ⟦ v ⟧ᵇ ≡ ⟦ v' ⟧ᵇ ∘ ⟦ e ⟧ =
+                fun_ext λ _. simp Basis.equiv_apply in
+              rw h (comp hv' ⟦ e ⟧ (Equiv.injective e))
 
-    -- `v ∈ K ᗮ` if and only if `RcLike.re· ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` for all `u ∈ K`; it suffices to
-    -- check only the real part of the inner product is zero. Variation of
-    -- `mem-orthogonal_iff_re-inner-eq-zero` with the inner product reversed.
-    pub mem-orthogonal_iff_re-inner-eq-zero' :
-        {K : Submodule 𝕜 E} {v : E} → v ∈ K ᗮ ↔ ((u : E) → u ∈ K → RcLike.re· ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    mem-orthogonal_iff_re-inner-eq-zero' {v} =
-        Iff.trans mem-orthogonal_iff_re-inner-eq-zero
-          (λ h u hu. rw (inner-re_symm v u) (h u hu), λ h u hu. rw (inner-re_symm u v) (h u hu))
+      pub equiv-to_linear_equiv : equiv.to_linear_equiv ≡ Basis.equiv v v' e
+      unfolding Basis.equiv LinearEquiv.isometry_of_orthonormal LinearEquiv.isometry_of_inner
+          LinearEquiv.trans equiv
+      equiv-to_linear_equiv = refl
 
-    -- A vector in `K` is orthogonal to one in `K ᗮ`.
-    pub inner_right_of_mem-orthogonal :
-        {K : Submodule 𝕜 E} {u v : E} (hu : u ∈ K) (hv : v ∈ K ᗮ) → ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘
-    inner_right_of_mem-orthogonal hu hv = grind mem-orthogonal
+    pub equiv_apply {ℓ₄ ℓ₅} :
+        {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄
+        ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ {ι' : Type ℓ₅} ⦃cι' : Coded ι'⦄ {v : Basis ι 𝕜 E}
+        (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ) {v' : Basis ι' 𝕜 E'} (hv' : Orthonormal 𝕜 ⟦ v' ⟧ᵇ) (e : ι ≃ ι')
+        (i : ι)
+        → ⟦ equiv hv hv' e ⟧ (⟦ v ⟧ᵇ i) ≡ ⟦ v' ⟧ᵇ (⟦ e ⟧ i)
+    unfolding Basis.equiv DFunLike.coe LinearEquiv.isometry_of_orthonormal
+        LinearEquiv.isometry_of_inner LinearEquiv.trans equiv
+    equiv_apply {v} hv {v'} hv' e i = Basis.equiv_apply v i v' e
 
-    -- A vector in `K ᗮ` is orthogonal to one in `K`.
-    pub inner_left_of_mem-orthogonal :
-        {K : Submodule 𝕜 E} {u v : E} (hu : u ∈ K) (hv : v ∈ K ᗮ) → ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘
-    inner_left_of_mem-orthogonal hu hv =
-        (inner-eq-zero_symm {E = E}).0 (inner_right_of_mem-orthogonal hu hv)
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      {ι' : Type ℓ₄} ⦃cι' : Coded ι'⦄ where
+    pub equiv_trans {ℓ₅ ℓ₆ ℓ₇} :
+        {ι'' : Type ℓ₅} ⦃cι'' : Coded ι''⦄ {E' : Type ℓ₆} ⦃cE' : Coded E'⦄
+        ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ {E'' : Type ℓ₇}
+        ⦃cE'' : Coded E''⦄ ⦃gE'' : SeminormedAddCommGroup E''⦄ ⦃ip𝕜E'' : InnerProductSpace 𝕜 E''⦄
+        {v : Basis ι 𝕜 E} (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ) {v' : Basis ι' 𝕜 E'}
+        (hv' : Orthonormal 𝕜 ⟦ v' ⟧ᵇ) (e : ι ≃ ι') {v'' : Basis ι'' 𝕜 E''}
+        (hv'' : Orthonormal 𝕜 ⟦ v'' ⟧ᵇ) (e' : ι' ≃ ι'')
+        → LinearIsometryEquiv.trans (equiv hv hv' e) (equiv hv' hv'' e')
+          ≡ equiv hv hv'' (Equiv.trans e e')
+    unfolding DFunLike.coe LinearEquiv.isometry_of_orthonormal LinearEquiv.trans
+        LinearIsometryEquiv.trans equiv
+    equiv_trans {v} hv hv' e {v''} hv'' e' = Basis.ext_LinearIsometryEquiv v λ i.
+        ap ⟦ equiv hv' hv'' e' ⟧ (equiv_apply hv hv' e i)
+        ∙ equiv_apply hv' hv'' e' (⟦ e ⟧ i)
+        ∙ sym (
+            equiv_apply hv hv'' (Equiv.trans e e') i
+            ∙ ap ⟦ v'' ⟧ᵇ (fun_ext⁻ (Equiv.coe_trans e e') i))
 
-    -- A vector is in `(𝕜 ∙ₛ u) ᗮ` iff it is orthogonal to `u`.
-    pub mem-orthogonal-singleton_iff_inner_right : {u v : E} → v ∈ (𝕜 ∙ₛ u) ᗮ ↔ ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘
-    mem-orthogonal-singleton_iff_inner_right {u} {v} =
-        (inner_right_of_mem-orthogonal (mem-span-singleton_self u),
-          λ hv. (mem-orthogonal (span 𝕜 ｛ u ｝ˢ) v).1 λ w hw.
-            obtain (mem-span-singleton.0 hw)
-              λ c e. rw (← e, inner-smul_left {𝕜 = 𝕜} {E = E}, hv, mul-zero {M₀ = 𝕜}))
+    pub map-equiv {ℓ₅} :
+        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄
+        ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ {v : Basis ι 𝕜 E} (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ)
+        {v' : Basis ι' 𝕜 E'} (hv' : Orthonormal 𝕜 ⟦ v' ⟧ᵇ) (e : ι ≃ ι')
+        → Basis.map v (equiv hv hv' e).to_linear_equiv ≡ Basis.reindex v' (Equiv.symm e)
+    unfolding Basis.equiv LinearEquiv.isometry_of_orthonormal LinearEquiv.isometry_of_inner
+        LinearEquiv.trans equiv
+    map-equiv {v} hv {v'} hv' e = Basis.map-equiv v v' e
 
-    -- A vector in `(𝕜 ∙ₛ u) ᗮ` is orthogonal to `u`.
-    pub mem-orthogonal-singleton_iff_inner_left : {u v : E} → v ∈ (𝕜 ∙ₛ u) ᗮ ↔ ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘
-    mem-orthogonal-singleton_iff_inner_left =
-        Iff.trans mem-orthogonal-singleton_iff_inner_right (inner-eq-zero_symm {E = E})
-
-    pub sub-mem-orthogonal_of_inner_left :
-        {K : Submodule 𝕜 E} {x y : E} (h : (v : ↥ K) → ⟪ x ， v.0 ⟫_⟨ 𝕜 ⟩ ≡ ⟪ y ， v.0 ⟫_⟨ 𝕜 ⟩)
-        → x - y ∈ K ᗮ
-    sub-mem-orthogonal_of_inner_left {K} {x} {y} h =
-        (mem-orthogonal' K (x - y)).1
-          λ u hu. rw (inner-sub_left {𝕜 = 𝕜} {E = E} x y u) (sub-eq-zero.1 (h (u, hu)))
-
-    pub sub-mem-orthogonal_of_inner_right :
-        {K : Submodule 𝕜 E} {x y : E} (h : (v : ↥ K) → ⟪ v.0 ， x ⟫_⟨ 𝕜 ⟩ ≡ ⟪ v.0 ， y ⟫_⟨ 𝕜 ⟩)
-        → x - y ∈ K ᗮ
-    sub-mem-orthogonal_of_inner_right {K} {x} {y} h =
-        (mem-orthogonal K (x - y)).1
-          λ u hu. rw (inner-sub_right {𝕜 = 𝕜} {E = E} u x y) (sub-eq-zero.1 (h (u, hu)))
-
-    -- `K` and `K ᗮ` have trivial intersection.
-    pub inf-orthogonal-eq-bot : (K : Submodule 𝕜 E) → K ⊓ K ᗮ ≡ ⊥ₒ
-    inf-orthogonal-eq-bot K =
-        (eq-bot_iff (K ⊓ K ᗮ)).1
-          λ x hx. inner_self_eq-zero.0 ((mem-orthogonal K x).0 (mem-inf.0 hx).1 x (mem-inf.0 hx).0)
-
-    -- `K` and `K ᗮ` have trivial intersection.
-    pub orthogonal-Disjoint : (K : Submodule 𝕜 E) → Disjoint K (K ᗮ)
-    orthogonal-Disjoint K = simp (inf-orthogonal-eq-bot, Disjoint.iff)
-
-    -- `K ᗮ` can be characterized as the intersection of the kernels of the operations of
-    -- inner product with each of the elements of `K`.
-    pub orthogonal-eq-inter : (K : Submodule 𝕜 E)
-        → K ᗮ ≡ ⨅ λ (v : ↥ K). LinearMap.ker (⟦ inner_sl 𝕜 {E = E} ⟧ v.0).to_linear_map
-    unfolding DFunLike.coe LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂ LinearMap.mk₂'ₛₗ inner_sl
-        innerₛₗ
-    orthogonal-eq-inter K =
-        ext λ x. simp (mem-i_inf, LinearMap.mem-ker, Subtype.forall) (mem-orthogonal K x)
-
-    -- The orthogonal complement of any submodule `K` is closed.
-    pub IsClosed-orthogonal : (K : Submodule 𝕜 E) → IsClosed ⟦ K ᗮ ⟧
-    IsClosed-orthogonal K = rw orthogonal-eq-inter (
-        via
-          (IsClosed.i_inter
-            λ (v' : ↥ K). ContinuousLinearMap.IsClosed-ker (⟦ inner_sl 𝕜 {E = E} ⟧ v'.0))
-          (simp coe-i_inf))
-
-    -- In a complete space, the orthogonal complement of any submodule `K` is complete.
-    instance pub orthogonal_complete_space :
-        (K : Submodule 𝕜 E) ⦃cplE : CompleteSpace E⦄ → CompleteSpace (↥ (K ᗮ))
-    unfolding Set Set.Unwrapᵖ SetLike.coe orthogonal ◌∈ᵖ◌
-    orthogonal_complete_space K = IsClosed.complete_space_coe ⦃hs = IsClosed-orthogonal K⦄
-
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ip𝕜F : InnerProductSpace 𝕜 F⦄ where
-    pub map-orthogonal : (K : Submodule 𝕜 E) (f : E →ₗᵢ⟨ 𝕜 ⟩ F)
-        → map f.to_linear_map (K ᗮ) ≡ (map f.to_linear_map K) ᗮ ⊓ LinearMap.range f.to_linear_map
-    unfolding DFunLike.coe
-    map-orthogonal K f = ext λ x.
-        (λ h. obtain (mem-map.0 h) λ y (hy, e).
-            mem-inf.1
-              ((mem-orthogonal _ x).1 λ u' hu. obtain (mem-map.0 hu) λ a (ha, ea).
-                  ap₂ (λ p q. ⟪ p ， q ⟫_⟨ 𝕜 ⟩) (sym ea) (sym e)
-                  ∙ LinearIsometry.inner-map-map f a y
-                  ∙ (mem-orthogonal K y).0 hy a ha,
-                LinearMap.mem-range.1 (∣ (y, e) ∣₁)),
-          λ h.
-            let (h1, h2) = mem-inf.0 h in
-            obtain (LinearMap.mem-range.0 h2) λ y e. mem-map.1 (
-              ∣ (y,
-                ((mem-orthogonal K y).1 λ u' hu.
-                  rw (← LinearIsometry.inner-map-map f u' y, e)
-                    ((mem-orthogonal _ x).0 h1 _ (mem-map.1 (∣ (u', (hu, refl)) ∣₁))),
-                e)) ∣₁))
-
-    pub map-orthogonal-equiv : (K : Submodule 𝕜 E) (f : E ≃ₗᵢ⟨ 𝕜 ⟩ F)
-        → map f.to_linear_map (K ᗮ) ≡ (map f.to_linear_map K) ᗮ
-    unfolding LinearIsometryEquiv.to_linear_isometry
-    map-orthogonal-equiv K f =
-        map-orthogonal K (LinearIsometryEquiv.to_linear_isometry f)
-        ∙ ap (◌⊓◌ (map f.to_linear_map K ᗮ)) (LinearEquiv.range f.to_linear_equiv)
-        ∙ inf-top-eq _
-
-    pub comap-orthogonal : (K : Submodule 𝕜 E) (f : F →ₗᵢ⟨ 𝕜 ⟩ E)
-        → comap f.to_linear_map ((K ⊓ LinearMap.range f.to_linear_map) ᗮ)
-          ≡ (comap f.to_linear_map K) ᗮ
-    unfolding DFunLike.coe
-    comap-orthogonal K f = ext λ x.
-        simp (mem-comap, mem-orthogonal, mem-inf, LinearMap.mem-range)
-          (λ h u' hu. sym (LinearIsometry.inner-map-map f u' x) ∙ h _ (hu, ∣ (u', refl) ∣₁),
-            λ h v' p. obtain p.1 λ u' e.
-              ap (λ z. ⟪ z ， ⟦ f ⟧ x ⟫_⟨ 𝕜 ⟩) (sym e)
-              ∙ LinearIsometry.inner-map-map f u' x
-              ∙ h u' (subst (λ z. z ∈ K) (sym e) p.0))
-
-    pub comap-orthogonal_of_le :
-        {K : Submodule 𝕜 E} {f : F →ₗᵢ⟨ 𝕜 ⟩ E} (h : K ≤ LinearMap.range f.to_linear_map)
-        → comap f.to_linear_map (K ᗮ) ≡ (comap f.to_linear_map K) ᗮ
-    comap-orthogonal_of_le {K} {f} h = rw (inf-eq_left.1 h) at (comap-orthogonal K f)
-
-  -- `orthogonal` gives a `GaloisConnection` between
-  -- `Submodule 𝕜 E` and its `OrderDual`.
-  pub orthogonal-gc {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
-      → GaloisConnection (λ (a : Submodule 𝕜 E). ⇑ (a ᗮ)) λ (a : (Submodule 𝕜 E) ᵒᵈ). (⇓ a) ᗮ
-  unfolding OrderDual Set SetLike.coe orthogonal ◌∈ᵖ◌ ◌≤ᵖ◌
-  orthogonal-gc 𝕜 E = GaloisConnection.fold ⦃oα = _⦄ ⦃oβ = _⦄ λ x y.
-      (λ h. in_all₄ λ a hv b hu. in_eq (inner_left_of_mem-orthogonal {K = x} hv (h ⬝ b ⬝ hu)),
-        λ h. in_all₄ λ a hv b hu. in_eq (inner_left_of_mem-orthogonal {K = y} hv (h ⬝ b ⬝ hu)))
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
-    -- `orthogonal` reverses the `≤` ordering of two
-    -- subspaces.
-    pub orthogonal-le : {K₁ K₂ : Submodule 𝕜 E} (h : K₁ ≤ K₂) → K₂ ᗮ ≤ K₁ ᗮ
-    unfolding ◌≤ᵖ◌
-    orthogonal-le {K₁} {K₂} h =
-        le_i λ x hx. (mem-orthogonal K₁ x).1 λ u' hu. (mem-orthogonal K₂ x).0 hx u' (le_e h u' hu)
-      where
-        le_i : {A B : Submodule 𝕜 E} → ((x : E) → x ∈ A → x ∈ B) → A ≤ B
-        le_i h' = in_all λ x. enc (h' x)
-
-        le_e : {A B : Submodule 𝕜 E} → A ≤ B → (x : E) → x ∈ A → x ∈ B
-        le_e h' x hx = dec {P = x ∈ _ → x ∈ _} (h' ⬝ x) hx
-
-    -- The map `λ K. K ᗮ ᗮ` preserves the `≤` ordering of two subspaces.
-    pub orthogonal-orthogonal_monotone : {K₁ K₂ : Submodule 𝕜 E} (h : K₁ ≤ K₂) → K₁ ᗮ ᗮ ≤ K₂ ᗮ ᗮ
-    orthogonal-orthogonal_monotone h = search orthogonal-le
-
-    -- `K` is contained in `K ᗮ ᗮ`.
-    pub le-orthogonal-orthogonal : (K : Submodule 𝕜 E) → K ≤ K ᗮ ᗮ
-    unfolding OrderDual
-    le-orthogonal-orthogonal K =
-        GaloisConnection.le-u-l ⦃oα = PartialOrder-to_preorder ⦃i = partial_order⦄⦄ ⦃oβ = _⦄
-          (orthogonal-gc 𝕜 E) K
-
-    -- The inf of two orthogonal subspaces equals the subspace orthogonal
-    -- to the sup.
-    pub inf-orthogonal : (K₁ K₂ : Submodule 𝕜 E) → K₁ ᗮ ⊓ K₂ ᗮ ≡ (K₁ ⊔ K₂) ᗮ
-    unfolding OrderDual
-    inf-orthogonal K₁ K₂ = sym (
-        GaloisConnection.l-sup
-          ⦃lα = Lattice-to_semilattice_sup
-            ⦃i = ConditionallyCompleteLattice-to_lattice
-              ⦃i = CompleteLattice.to_conditionally_complete_lattice ⦃lα = complete_lattice⦄⦄⦄⦄
-          ⦃lβ = Lattice-to_semilattice_sup
-            ⦃i = ConditionallyCompleteLattice-to_lattice
-              ⦃i = CompleteLattice.to_conditionally_complete_lattice
-                ⦃lα = OrderDual.complete_lattice ⦃lα = complete_lattice⦄⦄⦄⦄⦄
-          (orthogonal-gc 𝕜 E))
-
-    -- The inf of an indexed family of orthogonal subspaces equals the
-    -- subspace orthogonal to the sup.
-    pub i_inf-orthogonal {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ (K : ι → Submodule 𝕜 E) → ⨅ (λ (i : ι). (K i) ᗮ) ≡ (⨆ K) ᗮ
-    unfolding OrderDual Set i_inf i_sup
-    i_inf-orthogonal K =
-        let l = complete_lattice in
-        sym (
-          GaloisConnection.l-i_sup ⦃lα = l⦄ ⦃lβ = OrderDual.complete_lattice ⦃lα = l⦄⦄
-            (orthogonal-gc 𝕜 E))
-
-    -- The inf of a set of orthogonal subspaces equals the subspace orthogonal to the sup.
-    pub s_inf-orthogonal : (s : Set (Submodule 𝕜 E)) → ⨅∈ s ◌ᗮ ≡ (s_sup s) ᗮ
-    unfolding OrderDual Set i_inf i_sup
-    s_inf-orthogonal s =
-        let l = complete_lattice in
-        sym (
-          GaloisConnection.l-s_sup ⦃lα = l⦄ ⦃lβ = OrderDual.complete_lattice ⦃lα = l⦄⦄
-            (orthogonal-gc 𝕜 E))
-
-    pub top-orthogonal-eq-bot : (⊤ {α = Submodule 𝕜 E}) ᗮ ≡ ⊥ₒ
-    top-orthogonal-eq-bot = ext λ x.
-        (λ h. (mem-bot 𝕜).1 (inner_self_eq-zero.0 ((mem-orthogonal ⊤ x).0 h x mem-top)),
-          λ h.
-            let e : x ≡ 𝟘 = (mem-bot 𝕜).0 h in
-            (mem-orthogonal ⊤ x).1 λ u' _. rw e (inner-zero_right u'))
-
-    pub bot-orthogonal-eq-top : (⊥ₒ {α = Submodule 𝕜 E}) ᗮ ≡ ⊤
-    bot-orthogonal-eq-top =
-        eq-top_iff.1
-          (rw top-orthogonal-eq-bot at (le-orthogonal-orthogonal (⊤ {α = Submodule 𝕜 E})))
-
-    pub orthogonal-eq-top_iff : (K : Submodule 𝕜 E) → K ᗮ ≡ ⊤ ↔ K ≡ ⊥ₒ
-    orthogonal-eq-top_iff K =
-        (λ h. rw (h, inf_comm K ⊤, top-inf-eq K) at (Disjoint.eq-bot (orthogonal-Disjoint K)),
-          λ e. rw e bot-orthogonal-eq-top)
-
-    -- The closure of a submodule has the same orthogonal complement as the submodule itself.
-    pub orthogonal-closure : (K : Submodule 𝕜 E) → (topological_closure K) ᗮ ≡ K ᗮ
-    unfolding Set Set.Subsetᵖ SetLike.coe orthogonal topological_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-    orthogonal-closure K =
-        le_antisymm (orthogonal-le {K₁ = K} {K₂ = topological_closure K} (le-topological_closure K))
-          (dec (
-            in_all₄ λ x hx y hy.
-              closure_minimal (dec hx)
-                (IsClosed.eq (Continuous.inner Continuous.id' Continuous.const) Continuous.const)
-              ⬝ y
-              ⬝ hy))
-
-    pub orthogonal-closure' : (K : Submodule 𝕜 E) (x : E)
-        → ((y : E) → y ∈ K → ⟪ y ， x ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-          ↔ ((y : E) → y ∈ topological_closure K → ⟪ y ， x ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    orthogonal-closure' K x =
-        Iff.trans (Iff.symm (mem-orthogonal K x))
-          (rw (← orthogonal-closure K) (mem-orthogonal (topological_closure K) x))
-
-    pub OrthogonalFamily-self : (K : Submodule 𝕜 E)
-        → OrthogonalFamily 𝕜 (λ (b : Bool). ↥ (cond b K (K ᗮ))) λ b. subtypeₗᵢ (cond b K (K ᗮ))
-    unfolding DFunLike.coe OrthogonalFamilyᵖ Pairwiseᵖ subtype subtypeₗᵢ
-    OrthogonalFamily-self K = enc go
-      where
-        go : (i j : Bool)
-            → i ≢ j
-            → (v' : ↥ (cond i K (K ᗮ))) (w : ↥ (cond j K (K ᗮ)))
-            → ⟪ ⟦ subtypeₗᵢ (cond i K (K ᗮ)) ⟧ v' ， ⟦ subtypeₗᵢ (cond j K (K ᗮ)) ⟧ w ⟫_⟨ 𝕜 ⟩ ≡ 𝟘
-        go true true n v' w = absurd (n refl)
-        go true false n v' w = inner_right_of_mem-orthogonal (Subtype.prop v') (Subtype.prop w)
-        go false true n v' w = inner_left_of_mem-orthogonal (Subtype.prop w) (Subtype.prop v')
-        go false false n v' w = absurd (n refl)
-
-pub from Submodule use orthogonal_complete_space as Submodule-orthogonal_complete_space
-
-pub orthogonal_bilin-innerₗ {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-    (K : Submodule ℝ E)
-    → Submodule.orthogonal_bilin (innerₗ E) K ≡ K ᗮ
-unfolding DFunLike.coe LinearMap.mk₂'ₛₗ Submodule.orthogonal Submodule.orthogonal_bilin innerₗ
-    innerₛₗ
-orthogonal_bilin-innerₗ K = refl
-
-pub mod Submodule where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (U V : Submodule 𝕜 E) where
-    -- ### Orthogonality of submodules
-    --
-    -- In this section we define `Submodule.IsOrtho U V`, denoted as `U ⟂ V`.
-    --
-    -- The API roughly matches that of `Disjoint`.
-
-    unfoldable pub IsOrthoᵖ : Ω
-    IsOrthoᵖ = U ≤ᵖ V ᗮ
-
-    -- The proposition that two submodules are orthogonal, denoted as `U ⟂ V`.
-    abbrev pub IsOrtho : Type 0
-    IsOrtho = El IsOrthoᵖ
-
-  pub mod IsOrtho where
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {U V : Submodule 𝕜 E} where
-      pub fold : (h : U ≤ V ᗮ) → IsOrtho U V
-      unfolding IsOrthoᵖ
-      fold h = h
-
-      pub «unfold» : (h : IsOrtho U V) → U ≤ V ᗮ
-      unfolding IsOrthoᵖ
-      «unfold» h = h
-
-infix 50 ◌⟂◌
-abbrev pub ◌⟂◌ {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (U V : Submodule 𝕜 E)
-    → Type 0
-◌⟂◌ U V = Submodule.IsOrtho U V
-
-pub mod Submodule where
-  pub mod IsOrtho where
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
-      pub iff_le : {U V : Submodule 𝕜 E} → U ⟂ V ↔ U ≤ V ᗮ
-      unfolding IsOrthoᵖ
-      iff_le = grind
-
-      pub symm : {U V : Submodule 𝕜 E} (h : U ⟂ V) → V ⟂ U
-      unfolding IsOrthoᵖ orthogonal
-      symm h = grind (orthogonal-le, le-orthogonal-orthogonal, le_trans)
-
-      pub comm : {U V : Submodule 𝕜 E} → U ⟂ V ↔ V ⟂ U
-      comm = search symm
-
-infix 50 ◌⟂ᵖ◌
-abbrev pub ◌⟂ᵖ◌ {ℓ κ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (U V : Submodule 𝕜 E)
-    → Ω
-◌⟂ᵖ◌ U V = Submodule.IsOrthoᵖ U V
-
-pub mod Submodule where
-  instance pub symmetric_is_ortho {ℓ κ} :
+  pub equiv_refl {ℓ κ μ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
-      → Std.Symm (◌⟂ᵖ◌ {𝕜 = 𝕜} {E = E})
-  symmetric_is_ortho = Std.Symm.mk λ a b. IsOrtho.symm
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {v : Basis ι 𝕜 E} (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ)
+      → equiv hv hv (Equiv.refl ι) ≡ LinearIsometryEquiv.refl 𝕜 E
+  unfolding mathlib.Algebra.Module.Equiv.Defs.LinearEquiv.refl DFunLike.coe LinearIsometryEquiv.refl
+  equiv_refl {ι} {v} hv =
+      Basis.ext_LinearIsometryEquiv v λ i. rw (equiv_apply hv hv (Equiv.refl ι) i) refl
 
-  pub mod IsOrtho where
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
-      pub inner-eq : {U V : Submodule 𝕜 E} (h : U ⟂ V) {u v : E} (hu : u ∈ U) (hv : v ∈ V)
-          → ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘
-      unfolding IsOrthoᵖ ◌≤ᵖ◌
-      inner-eq {V} h {u} hu hv = inner_left_of_mem-orthogonal {K = V} hv (dec (h ⬝ u ⬝ enc hu))
+  pub equiv_symm {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      {ι' : Type ℓ₄} ⦃cι' : Coded ι'⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄
+      ⦃gE' : SeminormedAddCommGroup E'⦄ ⦃ip𝕜E' : InnerProductSpace 𝕜 E'⦄ {v : Basis ι 𝕜 E}
+      (hv : Orthonormal 𝕜 ⟦ v ⟧ᵇ) {v' : Basis ι' 𝕜 E'} (hv' : Orthonormal 𝕜 ⟦ v' ⟧ᵇ) (e : ι ≃ ι')
+      → LinearIsometryEquiv.symm (equiv hv hv' e) ≡ equiv hv' hv (Equiv.symm e)
+  equiv_symm hv {v'} hv' e = Basis.ext_LinearIsometryEquiv v' λ _.
+      Injective.unfold (LinearIsometryEquiv.injective (equiv hv hv' e)) _ _
+        (simp (LinearIsometryEquiv.apply_symm_apply, equiv_apply, Equiv.apply_symm_apply))
 
-      pub iff_inner-eq :
-          {U V : Submodule 𝕜 E} → U ⟂ V ↔ ((u : E) → u ∈ U → (v : E) → v ∈ V → ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-      unfolding Set SetLike.coe IsOrthoᵖ orthogonal ◌∈ᵖ◌ ◌≤ᵖ◌
-      iff_inner-eq = (λ h u hu v hv. (inner-eq-zero_symm {E = E}).0 (out_eq (h ⬝ u ⬝ hu ⬝ v ⬝ hv)),
-          λ h.
-            in_all₄ λ u hu v hv. in_eq ((inner-eq-zero_symm {E = E}).0 (h u (dec hu) v (dec hv))))
-
-      pub bot_left : {V : Submodule 𝕜 E} → ⊥ₒ ⟂ V
-      unfolding IsOrthoᵖ
-      bot_left = bot-le
-
-      pub bot_right : {U : Submodule 𝕜 E} → U ⟂ ⊥ₒ
-      bot_right = search (symm, bot_left)
-
-      pub mono_left : {U₁ U₂ V : Submodule 𝕜 E} (hU : U₂ ≤ U₁) (h : U₁ ⟂ V) → U₂ ⟂ V
-      unfolding IsOrthoᵖ orthogonal
-      mono_left hU h = grind le_trans
-
-      pub mono_right : {U V₁ V₂ : Submodule 𝕜 E} (hV : V₂ ≤ V₁) (h : U ⟂ V₁) → U ⟂ V₂
-      mono_right hV h = search (symm, mono_left)
-
-      pub mono : {U₁ V₁ U₂ V₂ : Submodule 𝕜 E} (hU : U₂ ≤ U₁) (hV : V₂ ≤ V₁) (h : U₁ ⟂ V₁) → U₂ ⟂ V₂
-      mono hU hV h = search (mono_left, mono_right)
-
-      pub self : {U : Submodule 𝕜 E} → U ⟂ U ↔ U ≡ ⊥ₒ
-      self {U} = (λ h. (eq-bot_iff U).1 λ x hx. inner_self_eq-zero.0 (inner-eq h hx hx),
-          λ e. rw e bot_left)
-
-      pub orthogonal_right : (U : Submodule 𝕜 E) → U ⟂ U ᗮ
-      unfolding IsOrthoᵖ
-      orthogonal_right U = grind le-orthogonal-orthogonal
-
-      pub orthogonal_left : (U : Submodule 𝕜 E) → U ᗮ ⟂ U
-      orthogonal_left U = search (orthogonal_right, symm)
-
-      pub le : {U V : Submodule 𝕜 E} (h : U ⟂ V) → U ≤ V ᗮ
-      unfolding IsOrthoᵖ
-      le h = search
-
-      pub ge : {U V : Submodule 𝕜 E} (h : U ⟂ V) → V ≤ U ᗮ
-      unfolding IsOrthoᵖ
-      ge h = grind symm
-
-      pub top_right : {U : Submodule 𝕜 E} → U ⟂ ⊤ ↔ U ≡ ⊥ₒ
-      top_right {U} = (λ h. (eq-bot_iff U).1 λ x hx. inner_self_eq-zero.0 (inner-eq h hx mem-top),
-          λ e. rw e bot_left)
-
-      pub top_left : {V : Submodule 𝕜 E} → ⊤ ⟂ V ↔ V ≡ ⊥ₒ
-      top_left = simp (comm, top_right) Iff.rfl
-
-      -- Orthogonal submodules are disjoint.
-      pub disjoint : {U V : Submodule 𝕜 E} (h : U ⟂ V) → Disjoint U V
-      disjoint {U} h = Disjoint.mono_right (iff_le.0 (symm h)) (orthogonal-Disjoint U)
-
-      pub sup_left : {U₁ U₂ V : Submodule 𝕜 E} → U₁ ⊔ U₂ ⟂ V ↔ U₁ ⟂ V × U₂ ⟂ V
-      unfolding IsOrthoᵖ
-      sup_left = (λ h. let k = sup-le_iff.0 h in (k.0, k.1), λ p. sup-le_iff.1 (p.0, p.1))
-
-      pub sup_right : {U V₁ V₂ : Submodule 𝕜 E} → U ⟂ V₁ ⊔ V₂ ↔ U ⟂ V₁ × U ⟂ V₂
-      sup_right = Iff.trans comm (Iff.trans sup_left (Iff.and comm comm))
-
-      pub s_sup_left : {U : Set (Submodule 𝕜 E)} {V : Submodule 𝕜 E}
-          → s_sup U ⟂ V ↔ ((Uᵢ : Submodule 𝕜 E) → Uᵢ ∈ U → Uᵢ ⟂ V)
-      unfolding IsOrthoᵖ ◌≤ᵖ◌
-      s_sup_left = (s_sup-le_iff.0, λ h. s_sup-le_iff.1 h)
-
-      pub s_sup_right : {U : Submodule 𝕜 E} {V : Set (Submodule 𝕜 E)}
-          → U ⟂ s_sup V ↔ ((Vᵢ : Submodule 𝕜 E) → Vᵢ ∈ V → U ⟂ Vᵢ)
-      s_sup_right =
-          Iff.trans comm (Iff.trans s_sup_left (λ h W w. comm.0 (h W w), λ h W w. comm.0 (h W w)))
-
-      pub i_sup_left {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ {U : ι → Submodule 𝕜 E} {V : Submodule 𝕜 E}
-          → ⨆ U ⟂ V ↔ ((i : ι) → U i ⟂ V)
-      unfolding IsOrthoᵖ
-      i_sup_left = iff_by (simp i_sup-le_iffᵖ)
-
-      pub i_sup_right {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ {U : Submodule 𝕜 E} {V : ι → Submodule 𝕜 E}
-          → U ⟂ ⨆ V ↔ ((i : ι) → U ⟂ V i)
-      i_sup_right = grind (i_sup_left, comm)
-
-  mem-orthogonal-singleton_iff_inner_leftᵖ {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {u v : E}
-      → v ∈ᵖ (𝕜 ∙ₛ u) ᗮ ≡ ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘
-  mem-orthogonal-singleton_iff_inner_leftᵖ ⦃ip𝕜E⦄ {u} {v} =
-      eqv (mem-orthogonal-singleton_iff_inner_left ⦃ip𝕜E = ip𝕜E⦄ {u = u} {v = v})
-
-  pub mod IsOrtho where
-    mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-      pub span :
-          ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {s t : Set E}
-          → Submodule.span 𝕜 s ⟂ Submodule.span 𝕜 t
-            ↔ ((u : E) → u ∈ s → (v : E) → v ∈ t → ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      span {s} {t} =
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃gE : SeminormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (x : E) {v : ι → E} where
+    -- Bessel's inequality for finite sums.
+    pub sum-inner-products-le :
+        {s : Finset ι} (hv : Orthonormal 𝕜 v) → ∑∈ s (λ i. ‖ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ ‖ ^ₙ 2) ≤ ‖ x ‖ ^ₙ 2
+    sum-inner-products-le {s} hv =
+        let h₃ : (z : 𝕜) → RcLike.re· (z * ⟦ conj 𝕜 ⟧ z) ≡ ‖ z ‖ ^ₙ 2 = λ z.
           rw
-            (span-eq-i_sup_of_singleton_spans {R = 𝕜} s, span-eq-i_sup_of_singleton_spans {R = 𝕜} t)
-            (simp (i_sup_left, i_sup_right, iff_le, span-le)
-              (iff_by (
-                simp (λ (i x : E). SetLike.mem-coeᵖ {p = (𝕜 ∙ₛ i) ᗮ} {x = x},
-                    mem-orthogonal-singleton_iff_inner_leftᵖ, Set.mem-singleton_iffᵖ, forall_eqᵖ)
-                  refl)))
+            (RcLike.mul-conj z, ← algebra_map-coe-pow {R = ℝ} {A = 𝕜} ‖ z ‖ 2, RcLike.of_real-re) in
+        let a1 : ⟪ x ， ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ • v i) ⟫_⟨ 𝕜 ⟩
+            ≡ ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ * ⟦ conj 𝕜 ⟧ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩) =
+          Root.inner-sum s _ x
+          ∙ Finset.sum_congr refl λ i _.
+            inner-smul_right x (v i) ⟪ v i ， x ⟫_⟨ 𝕜 ⟩
+            ∙ ap (⟪ v i ， x ⟫_⟨ 𝕜 ⟩ *◌) (sym (inner-conj_symm x (v i))) in
+        let a2 : ⟪ ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ • v i) ， ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ • v i) ⟫_⟨ 𝕜 ⟩
+            ≡ ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ * ⟦ conj 𝕜 ⟧ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩) =
+          Root.inner-sum {E = E} s _ _
+          ∙ Finset.sum_congr refl (λ i _.
+            sum-inner {E = E} s _ _
+            ∙ Finset.sum_congr refl λ j _.
+              inner-smul_left (v j) _ ⟪ v j ， x ⟫_⟨ 𝕜 ⟩
+              ∙ ap (⟦ conj 𝕜 ⟧ ⟪ v j ， x ⟫_⟨ 𝕜 ⟩ *◌)
+                  (inner-smul_right (v j) (v i) ⟪ v i ， x ⟫_⟨ 𝕜 ⟩)
+              ∙ sym (mul_assoc _ _ _))
+          ∙ inner_left_right_Finset {E = E} hv
+              {a = λ i j. ⟦ conj 𝕜 ⟧ ⟪ v j ， x ⟫_⟨ 𝕜 ⟩ * ⟪ v i ， x ⟫_⟨ 𝕜 ⟩}
+          ∙ Finset.sum_congr refl λ i _. mul_comm _ _ in
+        let r : RcLike.re· (∑∈ s λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ * ⟦ conj 𝕜 ⟧ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩)
+            ≡ ∑∈ s (λ i. ‖ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ ‖ ^ₙ 2) =
+          simp (map-sum, h₃) refl in
+        let k : # 2 * RcLike.re· ⟪ x ， ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ • v i) ⟫_⟨ 𝕜 ⟩
+              - ‖ ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ • v i) ‖ ^ₙ 2
+            ≡ ∑∈ s (λ i. ‖ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ ‖ ^ₙ 2) =
+          ap (λ t. # 2 * RcLike.re· ⟪ x ， ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ • v i) ⟫_⟨ 𝕜 ⟩ - t)
+            (norm-sq-eq-re-inner ⦃i = ip𝕜E⦄ _ ∙ ap RcLike.re· a2)
+          ∙ ap
+              (λ t.
+                # 2 * RcLike.re· t
+                - RcLike.re· (∑∈ s λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ * ⟦ conj 𝕜 ⟧ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩))
+              a1
+          ∙ ap (λ t. t - RcLike.re· (∑∈ s λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ * ⟦ conj 𝕜 ⟧ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩))
+              (two-mul {α = ℝ} _)
+          ∙ add-sub_cancel_right {G = ℝ} _ _
+          ∙ r in
+        let hbf : ‖ x - ∑∈ s (λ i. ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ • v i) ‖ ^ₙ 2
+            ≡ ‖ x ‖ ^ₙ 2 - ∑∈ s λ i. ‖ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ ‖ ^ₙ 2 =
+          norm-sub-sq {𝕜 = 𝕜} {E = E} x _ ∙ sub-add {α = ℝ} _ _ _ ∙ ap (λ t. ‖ x ‖ ^ₙ 2 - t) k in
+        (sub_nonneg {α = ℝ}).0 (subst (λ t. 𝟘 ≤ t) hbf (pow_nonneg (norm_nonneg {E = E} _) 2))
 
-      mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-          ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-          ⦃ip𝕜F : InnerProductSpace 𝕜 F⦄ where
-        pub map : (f : E →ₗᵢ⟨ 𝕜 ⟩ F) {U V : Submodule 𝕜 E} (h : U ⟂ V)
-            → Submodule.map (LinearMap.of_class {M₃ = F} {σ = RingHom.id 𝕜} f) U
-              ⟂ Submodule.map {σ₁₂ = RingHom.id 𝕜} (LinearMap.of_class f) V
-        unfolding DFunLike.coe LinearMap.of_class
-        map f h = iff_inner-eq.1 λ u' hu v' hv. obtain (mem-map.0 hu) λ a ha.
-            obtain (mem-map.0 hv) λ b hb.
-              rw (← ha.1, ← hb.1, LinearIsometry.inner-map-map f a b)
-                (iff_inner-eq.0 h a ha.0 b hb.0)
+    -- Bessel's inequality.
+    pub tsum-inner-products-le :
+        (hv : Orthonormal 𝕜 v) → ∑' (λ (i : ι). ‖ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ ‖ ^ₙ 2) ≤ ‖ x ‖ ^ₙ 2
+    tsum-inner-products-le hv =
+        tsum-le_of_sum-le' (pow_nonneg (norm_nonneg x) 2) λ s. sum-inner-products-le hv
 
-        pub comap : (f : E →ₗᵢ⟨ 𝕜 ⟩ F) {U V : Submodule 𝕜 F} (h : U ⟂ V)
-            → Submodule.comap (LinearMap.of_class {M = E} {σ = RingHom.id 𝕜} f) U
-              ⟂ Submodule.comap {σ₁₂ = RingHom.id 𝕜} (LinearMap.of_class f) V
-        unfolding DFunLike.coe LinearMap.of_class
-        comap f h =
-            let g = LinearMap.of_class {σ = RingHom.id 𝕜} f in
-            iff_inner-eq.1 λ u' hu v' hv.
-              rw (← LinearIsometry.inner-map-map f u' v')
-                (iff_inner-eq.0 h _ ((mem-comap {f = g}).0 hu) _ ((mem-comap {f = g}).0 hv))
-
-        pub map_iff : (f : E ≃ₗᵢ⟨ 𝕜 ⟩ F) {U V : Submodule 𝕜 E}
-            → Submodule.map (LinearIsometryEquiv.to_continuous_linear_equiv f).to_linear_map U
-                ⟂ Submodule.map (LinearIsometryEquiv.to_continuous_linear_equiv f).to_linear_map V
-              ↔ U ⟂ V
-        unfolding DFunLike.coe LinearIsometry.to_continuous_linear_map
-            LinearIsometryEquiv.to_continuous_linear_equiv LinearIsometryEquiv.to_linear_isometry
-            LinearMap.of_class
-        map_iff f {U} {V} =
-            let g = LinearIsometryEquiv.to_linear_isometry f in
-            let hf : (p : Submodule 𝕜 E)
-                → Submodule.comap (LinearMap.of_class {σ = RingHom.id 𝕜} g) (
-                    Submodule.map (LinearIsometryEquiv.to_continuous_linear_equiv f).to_linear_map
-                      p)
-                  ≡ p =
-              comap-map-eq_of_Injective (LinearIsometryEquiv.injective f) in
-            (λ h. rw (hf U, hf V) at (comap g h), map g)
-
-    pub comap_iff {ℓ κ μ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃ip𝕜F : InnerProductSpace 𝕜 F⦄ (f : E ≃ₗᵢ⟨ 𝕜 ⟩ F)
-        {U V : Submodule 𝕜 F}
-        → Submodule.comap (LinearIsometryEquiv.to_continuous_linear_equiv f).to_linear_map U
-            ⟂ Submodule.comap (LinearIsometryEquiv.to_continuous_linear_equiv f).to_linear_map V
-          ↔ U ⟂ V
-    unfolding IsometryEquiv.to_homeomorph LinearIsometry.to_continuous_linear_map
-        LinearIsometryEquiv.symm LinearIsometryEquiv.to_continuous_linear_equiv
-        LinearIsometryEquiv.to_homeomorph LinearIsometryEquiv.to_isometry_equiv
-        LinearIsometryEquiv.to_linear_isometry
-    comap_iff f {U} {V} =
-        let c = (LinearIsometryEquiv.to_continuous_linear_equiv f).to_linear_equiv in
-        rw (comap-equiv-eq-map_symm c U, comap-equiv-eq-map_symm c V)
-          (map_iff (LinearIsometryEquiv.symm f))
-
-pub from Submodule use symmetric_is_ortho as Submodule-symmetric_is_ortho
-
-pub mod OrthogonalFamily {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-    ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ {ι : Type μ}
-    ⦃cι : Coded ι⦄ where
-  pub iff_Pairwise : {V : ι → Submodule 𝕜 E}
-      → OrthogonalFamily 𝕜 (λ (i : ι). ↥ (V i)) (λ i. Submodule.subtypeₗᵢ (V i))
-        ↔ Pairwise (◌⟂ᵖ◌ on V)
-  unfolding DFunLike.coe OrthogonalFamilyᵖ Submodule.subtype Submodule.subtypeₗᵢ
-  iff_Pairwise =
-      (λ h. Pairwise.fold λ i j hij.
-          Submodule.IsOrtho.iff_inner-eq.1
-            λ u' hu v' hv. out_eq (Pairwise.unfold h i j hij ⬝ (u', hu) ⬝ (v', hv)),
-        λ h. Pairwise.fold λ i j hij. in_all₂ λ v' w'. in_eq (
-          Submodule.IsOrtho.iff_inner-eq.0 (Pairwise.unfold h i j hij) v'.0 (dec v'.1) w'.0
-            (dec w'.1)))
-
-  pub pairwise : {V : ι → Submodule 𝕜 E}
-      → OrthogonalFamily 𝕜 (λ (i : ι). ↥ (V i)) (λ i. Submodule.subtypeₗᵢ (V i))
-      → Pairwise (◌⟂ᵖ◌ on V)
-  pairwise h = iff_Pairwise.0 h
-
-  pub of_Pairwise : {V : ι → Submodule 𝕜 E}
-      → Pairwise (◌⟂ᵖ◌ on V)
-      → OrthogonalFamily 𝕜 (λ (i : ι). ↥ (V i)) λ i. Submodule.subtypeₗᵢ (V i)
-  of_Pairwise h = iff_Pairwise.1 h
-
-  -- Two submodules in an orthogonal family with different indices are orthogonal.
-  pub is_ortho :
-      {V : ι → Submodule 𝕜 E}
-      (hV : OrthogonalFamily 𝕜 (λ (i : ι). ↥ (V i)) λ i. Submodule.subtypeₗᵢ (V i)) {i j : ι}
-      (hij : i ≢ j)
-      → V i ⟂ V j
-  is_ortho hV {i} {j} hij = Pairwise.unfold (pairwise hV) i j hij
-
-pub mod ClosedSubmodule where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
-    -- The closed subspace of vectors orthogonal to a given subspace.
-    unfoldable pub orthogonal : (K : ClosedSubmodule 𝕜 E) → ClosedSubmodule 𝕜 E
-    orthogonal K = record {
-      to_submodule = K.to_submodule ᗮ;
-      is_closed'' = unfold SetLike.coe in Submodule.IsClosed-orthogonal K.to_submodule;
-    }
-
-    pub to_submodule-orthogonal-eq :
-        (K : ClosedSubmodule 𝕜 E) → (orthogonal K).to_submodule ≡ K.to_submodule ᗮ
-    unfolding orthogonal Submodule.orthogonal
-    to_submodule-orthogonal-eq K = refl
-
-    pub mem-orthogonal-to_submodule_iff :
-        (K : ClosedSubmodule 𝕜 E) (v : E) → v ∈ K.to_submodule ᗮ ↔ v ∈ orthogonal K
-    unfolding orthogonal SetLike.coe ◌∈ᵖ◌
-    mem-orthogonal-to_submodule_iff K v = Iff.rfl
-
-    -- `v ∈ K ᗮ` if and only if `⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` for all `u ∈ K`.
-    pub mem-orthogonal : (K : ClosedSubmodule 𝕜 E) (v : E)
-        → v ∈ orthogonal K ↔ ((u : E) → u ∈ K → ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    unfolding orthogonal Set SetLike.coe Submodule.orthogonal ◌∈ᵖ◌
-    mem-orthogonal K v = iff_by refl
-
-    -- `v ∈ K ᗮ` if and only if `⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` for all `u ∈ K`.
-    -- Variation of `mem-orthogonal` with the inner product reversed.
-    pub mem-orthogonal' : (K : ClosedSubmodule 𝕜 E) (v : E)
-        → v ∈ orthogonal K ↔ ((u : E) → u ∈ K → ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    unfolding orthogonal SetLike.coe ◌∈ᵖ◌
-    mem-orthogonal' K v = let L = Submodule.mem-orthogonal' K.to_submodule v in (L.0, λ h. L.1 h)
-
-    -- `v ∈ K ᗮ` if and only if `RcLike.re· ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` for all `u ∈ K`; it suffices to
-    -- check only the real part of the inner product is zero.
-    pub mem-orthogonal_iff_re-inner-eq-zero : {K : ClosedSubmodule 𝕜 E} {v : E}
-        → v ∈ orthogonal K ↔ ((u : E) → u ∈ K → RcLike.re· ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    unfolding orthogonal SetLike.coe ◌∈ᵖ◌
-    mem-orthogonal_iff_re-inner-eq-zero =
-        let L = Submodule.mem-orthogonal_iff_re-inner-eq-zero in (L.0, λ h. L.1 h)
-
-    -- `v ∈ K ᗮ` if and only if `RcLike.re· ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘` for all `u ∈ K`; it suffices to
-    -- check only the real part of the inner product is zero. Variation of
-    -- `mem-orthogonal_iff_re-inner-eq-zero` with the inner product reversed.
-    pub mem-orthogonal_iff_re-inner-eq-zero' : {K : ClosedSubmodule 𝕜 E} {v : E}
-        → v ∈ orthogonal K ↔ ((u : E) → u ∈ K → RcLike.re· ⟪ v ， u ⟫_⟨ 𝕜 ⟩ ≡ 𝟘)
-    unfolding orthogonal SetLike.coe ◌∈ᵖ◌
-    mem-orthogonal_iff_re-inner-eq-zero' =
-        let L = Submodule.mem-orthogonal_iff_re-inner-eq-zero' in (L.0, λ h. L.1 h)
-
-    pub sub-mem-orthogonal_of_inner_left :
-        {K : ClosedSubmodule 𝕜 E} {x y : E} (h : (v : ↥ K) → ⟪ x ， v.0 ⟫_⟨ 𝕜 ⟩ ≡ ⟪ y ， v.0 ⟫_⟨ 𝕜 ⟩)
-        → x - y ∈ orthogonal K
-    unfolding orthogonal SetLike.coe ◌∈ᵖ◌
-    sub-mem-orthogonal_of_inner_left h = Submodule.sub-mem-orthogonal_of_inner_left h
-
-    pub sub-mem-orthogonal_of_inner_right :
-        {K : ClosedSubmodule 𝕜 E} {x y : E} (h : (v : ↥ K) → ⟪ v.0 ， x ⟫_⟨ 𝕜 ⟩ ≡ ⟪ v.0 ， y ⟫_⟨ 𝕜 ⟩)
-        → x - y ∈ orthogonal K
-    unfolding orthogonal SetLike.coe ◌∈ᵖ◌
-    sub-mem-orthogonal_of_inner_right h = Submodule.sub-mem-orthogonal_of_inner_right h
-
-    mem-orthogonalᵖ : (K : ClosedSubmodule 𝕜 E) (v : E)
-        → v ∈ᵖ orthogonal K ≡ ∀ᵖ λ (u : E). u ∈ᵖ K →ᵖ ⟪ u ， v ⟫_⟨ 𝕜 ⟩ ≡ᵖ 𝟘
-    mem-orthogonalᵖ K v = eqv (mem-orthogonal K v)
-
-    -- `K` and `K ᗮ` have trivial intersection.
-    pub inf-orthogonal-eq-bot : (K : ClosedSubmodule 𝕜 E) → K ⊓ orthogonal K ≡ ⊥ₒ
-    unfolding ◌≤ᵖ◌
-    inf-orthogonal-eq-bot K =
-        eq-bot_iff.1
-          let h : (x : E) → x ∈ K ⊓ orthogonal K → x ∈ ⊥ₒ {α = ClosedSubmodule 𝕜 E} = λ x hx.
-              let p = mem-inf.0 hx in
-              mem-bot.1 (inner_self_eq-zero.0 ((mem-orthogonal K x).0 p.1 x p.0)) in
-            enc h
-
-    -- `K` and `K ᗮ` have trivial intersection.
-    pub orthogonal-Disjoint : (K : ClosedSubmodule 𝕜 E) → Disjoint K (orthogonal K)
-    orthogonal-Disjoint K = Disjoint.iff.1 (inf-orthogonal-eq-bot K)
-
-    -- `K ᗮ` can be characterized as the intersection of the kernels of the operations of
-    -- inner product with each of the elements of `K`.
-    pub orthogonal-eq-inter : (K : ClosedSubmodule 𝕜 E)
-        → (orthogonal K).to_submodule
-          ≡ ⨅ λ (v : ↥ K). LinearMap.ker (⟦ inner_sl 𝕜 {E = E} ⟧ v.0).to_linear_map
-    unfolding DFunLike.coe LinearMap.mk_continuous_of_exists_bound
-        LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂ LinearMap.mk₂'ₛₗ
-        Set.Unwrapᵖ SetLike.coe inner_sl innerₛₗ ∀ᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
-    orthogonal-eq-inter K = Submodule.ext λ _.
-        iff_by (simp (mem-orthogonalᵖ, Submodule.mem-i_infᵖ, LinearMap.mem-kerᵖ, Subtype.forallᵖ))
-
-  -- `orthogonal` gives a `GaloisConnection` between
-  -- `ClosedSubmodule 𝕜 E` and its `OrderDual`.
-  pub orthogonal-gc {ℓ κ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄
-      → GaloisConnection
-          (λ (a : ClosedSubmodule 𝕜 E). ⇑ (orthogonal a))
-          λ (a : (ClosedSubmodule 𝕜 E) ᵒᵈ). orthogonal (⇓ a)
-  unfolding orthogonal OrderDual Set SetLike.coe Submodule.orthogonal ◌∈ᵖ◌ ◌≤ᵖ◌
-  orthogonal-gc 𝕜 E = GaloisConnection.fold ⦃oα = _⦄ ⦃oβ = _⦄ λ x y.
-      (λ h. dec (
-          in_all₄ λ a hv b hu. in_eq (
-            Submodule.inner_left_of_mem-orthogonal {K = x.to_submodule} (dec hv)
-              (dec (h ⬝ b ⬝ hu)))),
-        λ h. dec (
-          in_all₄ λ a hv b hu. in_eq (
-            Submodule.inner_left_of_mem-orthogonal {K = y.to_submodule} (dec hv)
-              (dec (h ⬝ b ⬝ hu)))))
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ where
-    -- `orthogonal` reverses the `≤` ordering of two
-    -- subspaces.
-    pub orthogonal-le : {K₁ K₂ : ClosedSubmodule 𝕜 E} (h : K₁ ≤ K₂) → orthogonal K₂ ≤ orthogonal K₁
-    unfolding Monotoneᵖ ◌≤ᵖ◌
-    orthogonal-le {K₁} {K₂} h =
-        let m =
-          Monotone.unfold {β = OrderDual (ClosedSubmodule 𝕜 E)} ⦃oα = partial_order.to_preorder⦄
-            ⦃oβ = OrderDual.preorder (ClosedSubmodule 𝕜 E) ⦃oα = partial_order.to_preorder⦄⦄
-            {f = λ x. OrderDual.wrap (orthogonal x)}
-            (GaloisConnection.Monotone-l (orthogonal-gc 𝕜 E)) K₁ K₂ h in
-        unfold OrderDual in dec m
-
-    -- The map `λ K. orthogonal (orthogonal K)` preserves the `≤`
-    -- ordering of two subspaces.
-    pub orthogonal-orthogonal_monotone : {K₁ K₂ : ClosedSubmodule 𝕜 E} (h : K₁ ≤ K₂)
-        → orthogonal (orthogonal K₁) ≤ orthogonal (orthogonal K₂)
-    orthogonal-orthogonal_monotone h = orthogonal-le (orthogonal-le h)
-
-    -- The inf of two orthogonal subspaces equals the subspace orthogonal
-    -- to the sup.
-    pub inf-orthogonal :
-        (K₁ K₂ : ClosedSubmodule 𝕜 E) → orthogonal K₁ ⊓ orthogonal K₂ ≡ orthogonal (K₁ ⊔ K₂)
-    unfolding OrderDual
-    inf-orthogonal K₁ K₂ =
-        let l = semilattice_inf in
-        sym (
-          GaloisConnection.l-sup ⦃lα = semilattice_sup⦄
-            ⦃lβ = OrderDual.semilattice_sup (ClosedSubmodule 𝕜 E) ⦃h = l⦄⦄ (orthogonal-gc 𝕜 E))
-
-    -- The inf of an indexed family of orthogonal subspaces equals the
-    -- subspace orthogonal to the sup.
-    pub i_inf-orthogonal {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (K : ι → ClosedSubmodule 𝕜 E)
-        → ⨅ (λ (i : ι). orthogonal (K i)) ≡ orthogonal (⨆ K)
-    unfolding OrderDual Set i_inf i_sup
-    i_inf-orthogonal K =
-        let l = complete_lattice in
-        sym (
-          GaloisConnection.l-i_sup ⦃lα = l⦄ ⦃lβ = OrderDual.complete_lattice ⦃lα = l⦄⦄
-            (orthogonal-gc 𝕜 E))
-
-    -- The inf of a set of orthogonal subspaces equals the subspace orthogonal to the sup.
-    pub s_inf-orthogonal : (s : Set (ClosedSubmodule 𝕜 E)) → ⨅∈ s orthogonal ≡ orthogonal (s_sup s)
-    unfolding Set Set.range
-    s_inf-orthogonal s =
-        let e = GaloisConnection.l-s_sup (orthogonal-gc 𝕜 E) {s = s} in
-        unfold OrderDual i_inf i_sup in sym (ap OrderDual.unwrap e)
-
-    pub top-orthogonal-eq-bot : orthogonal {𝕜 = 𝕜} {E = E} ⊤ ≡ ⊥ₒ
-    unfolding orthogonal
-    top-orthogonal-eq-bot = search (Submodule.top-orthogonal-eq-bot, ext, Set.ext)
-
-    pub bot-orthogonal-eq-top : orthogonal {𝕜 = 𝕜} {E = E} ⊥ₒ ≡ ⊤
-    unfolding orthogonal
-    bot-orthogonal-eq-top = search (Submodule.bot-orthogonal-eq-top, ext, Set.ext)
-
-    pub orthogonal-eq-top_iff : (K : ClosedSubmodule 𝕜 E) → orthogonal K ≡ ⊤ ↔ K ≡ ⊥ₒ
-    orthogonal-eq-top_iff K =
-        (λ h.
-            let this : K ⊓ orthogonal K ≡ ⊥ₒ = Disjoint.eq-bot (orthogonal-Disjoint K) in
-            rw (h, inf_comm K ⊤, top-inf-eq K) at this,
-          λ a. rw a bot-orthogonal-eq-top)
-
-    -- The orthogonal complement of the closure of a submodule (as a `Submodule`) is equal to
-    -- the orthogonal complement.
-    pub orthogonal-closure : (K : Submodule 𝕜 E) → (Submodule.closure K).to_submodule ᗮ ≡ K ᗮ
-    unfolding Submodule.closure
-    orthogonal-closure K = Submodule.orthogonal-closure K
-
-    -- The orthogonal complement of the closure of a submodule (as a `ClosedSubmodule`) is equal to
-    -- the orthogonal complement.
-    pub orthogonal-closure' : (K : Submodule 𝕜 E)
-        → orthogonal (Submodule.closure K)
-          ≡ ClosedSubmodule.mk (K ᗮ) unfold SetLike.coe in Submodule.IsClosed-orthogonal K
-    unfolding orthogonal
-    orthogonal-closure' K = ext (ap (λ S. S.carrier) (orthogonal-closure K))
-
-    -- The orthogonal complement of the closure of a submodule (as a `ClosedSubmodule`) is equal to
-    -- the closure of the orthogonal complement.
-    pub orthogonal-closure'' :
-        (K : Submodule 𝕜 E) → orthogonal (Submodule.closure K) ≡ Submodule.closure (K ᗮ)
-    unfolding orthogonal Submodule.closure
-    orthogonal-closure'' K =
-        rw (Submodule.closure-eq' (Submodule.IsClosed-orthogonal K)) (orthogonal-closure' K)
+    -- The sum defined in Bessel's inequality is summable.
+    pub inner-products-Summable :
+        (hv : Orthonormal 𝕜 v) → Summableᵘ λ (i : ι). ‖ ⟪ v i ， x ⟫_⟨ 𝕜 ⟩ ‖ ^ₙ 2
+    unfolding BddAboveᵖ Set Set.Nonemptyᵖ Set.range Summableᵖ upper_bounds ◌∈ᵖ◌
+    inner-products-Summable hv = in_ex _ (
+        HasSum.of_IsLub_of_nonneg _ (λ b. pow_nonneg (norm_nonneg ⟪ v b ， x ⟫_⟨ 𝕜 ⟩) 2)
+          (IsLub.ci_sup (
+            in_ex (‖ x ‖ ^ₙ 2) (
+              in_all₂ λ _ a. obtain (out_ex a) λ s h. rw (← out_eq h) (sum-inner-products-le hv)))))
 
 -- ── rulesets
-pub ruleset simps = (ClosedSubmodule.mem-orthogonal-to_submodule_iff,
-    ClosedSubmodule.mem-orthogonal, Submodule.orthogonal-closure,
-    ClosedSubmodule.orthogonal-closure, Submodule.top-orthogonal-eq-bot,
-    Submodule.bot-orthogonal-eq-top, ClosedSubmodule.bot-orthogonal-eq-top,
-    Submodule.IsOrtho.map_iff, Submodule.IsOrtho.s_sup_left, Submodule.IsOrtho.s_sup_right,
-    Submodule.IsOrtho.bot_left, Submodule.IsOrtho.self, Submodule.IsOrtho.orthogonal_right,
-    Submodule.IsOrtho.comap_iff, Submodule.IsOrtho.orthogonal_left,
-    ClosedSubmodule.to_submodule-orthogonal-eq, Submodule.IsOrtho.i_sup_left,
-    Submodule.IsOrtho.i_sup_right, Submodule.IsOrtho.sup_left, Submodule.IsOrtho.top_right,
-    Submodule.IsOrtho.bot_right, Submodule.IsOrtho.sup_right, Submodule.IsOrtho.top_left,
-    ClosedSubmodule.orthogonal-eq-top_iff, Submodule.orthogonal-eq-top_iff, Submodule.IsOrtho.span,
-    orthogonal_bilin-innerₗ, ClosedSubmodule.top-orthogonal-eq-bot)
+pub ruleset simps = (LinearEquiv.coe-isometry_of_orthonormal, Orthonormal.equiv-to_linear_equiv,
+    Orthonormal.equiv_apply, Orthonormal.equiv_symm, Orthonormal.of_IsEmpty,
+    coe-basis_of_orthonormal_of_card_eq_finrank, Orthonormal.equiv_refl, Orthonormal.vec_cons_iff,
+    Orthonormal.equiv_trans, Orthonormal.Subsingleton_iff, Orthonormal.Subsingleton_iffᵖ,
+    LinearMap.coe-isometry_of_orthonormal)

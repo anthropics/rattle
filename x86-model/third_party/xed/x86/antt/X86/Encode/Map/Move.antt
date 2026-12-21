@@ -19,147 +19,103 @@
 --   limitations under the License.
 -- Modified by Anthropic, 2026-12-13
 -- Mirrors the Lean file of the same name.
--- Forms of data transfer.
+-- Forms of instructions on mask registers.
 --
 -- Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE).
-use X86.Base.Size.{Size, Size16Up, Size32Down, Size32Down-size, eqSize, eqSize16Up}
-use X86.Base.Size.Size16Up.{b16, b64}
+use X86.Base.Size.{Size, Size32Down}
+use X86.Base.Size.Size.{b16, b32, b64, b8}
 use X86.Base.Size.Size32Down.{b16, b32, b8}
-use X86.Config.Feature
-use X86.Config.Feature.{cmov, movbe, sse2}
-use X86.Decode.GeneralField.{halfOf}
+use X86.Config.Feature.{Feature, avx512bw, avx512cd, avx512dq, avx512f}
+use X86.Decode.DecodeM.TupleType.{full, fullMem}
 use X86.Decode.Head.MandatoryPrefix.{np, p66, pF2, pF3}
-use X86.Decode.Line.{When}
-use X86.Decode.Line.WBit.{w0, w1}
-use X86.Decode.Line.When.{
-  amd, digit, has, intel, mandatory, memory, noRep, noRex2, only64, register, w,
-}
-use X86.Encode.Field.{
-  addressSize, cond, dataSeg, fullImm, mem, memoryAt, moffs, nd, nf, opSize, opSize32or64,
-  opSizeOrByte, opcodeGpr, opcodeReg, reg, regGpr, regSource, rm, rmGpr, rmOperands, rmSource,
-  unsigned, vvvvGpr,
-}
-use X86.Encode.Form.{Form, map4, onlyIf, op, promoted, withApx}
-use X86.Encode.GeneralField.{wide}
+use X86.Decode.Line.{Encodings, WBit, evex, vex128, vex256, vexOrApx}
+use X86.Decode.Line.WBit.{size32, size64, w0, w1}
+use X86.Encode.Field.{imm8, length, maskReg, maskRm, mem, regGpr, rmGpr, vecReg, vecRm, vvvvMask}
+use X86.Encode.Form.{Form, vector}
 use X86.Encode.Operands.{Operands}
-use X86.Init.{List, [], none, some, ◌&&◌, ◌++◌, ◌==◌, ◌∷◌}
-use X86.State.Regs.{Gpr, eqGpr}
-use X86.State.Regs.Gpr.{rax}
-use X86.Syntax.General.{EnqcmdOp, Move, Sign}
-use X86.Syntax.General.CfcmovOperands.{select, toMem, toReg}
-use X86.Syntax.General.Move.{
-  bswap, cfcmovcc, cmovcc, cwd, enqcmd, lea, mov, movbeLoad, movbeStore, movdir64b, movdiri, movnti,
-  nop, ud2, xlat,
-}
-use X86.Syntax.Operand.{AddrOrigin, Cond, Ndd, RegImm, RegMem, RegMemImm, Scale, TwoOperands}
-use X86.Syntax.Operand.Reg.{low}
+use X86.Init.{List, Nat, [], ◌∷◌}
+use X86.Syntax.General.{Direction}
+use X86.Syntax.Simd.{MaskMove, MaskOp, Opmask}
+use X86.Syntax.Simd.MaskMove.{copy, fromGpr, fromMem, toGpr, toMem}
+use X86.Syntax.Simd.MaskOp.{kadd, kand, kandn, kor, kxnor, kxor}
 
--- The forms of MOV with a bare address or a register in the opcode.
-unfoldable pub shortMov : (sz : Size) → TwoOperands sz → List Form
-shortMov sz (TwoOperands.reg (low r) (RegMemImm.mem a)) =
-    onlyIf (r == rax) (op 0xA0 [ noRex2 ] [ opSizeOrByte sz, moffs a ])
-shortMov sz (TwoOperands.mem a (RegImm.reg (low r))) =
-    onlyIf (r == rax) (op 0xA2 [] [ opSizeOrByte sz, moffs a ])
-shortMov sz (TwoOperands.reg r (RegMemImm.imm v)) =
-    onlyIf (sz == Size.b8) (op 0xB0 [] [ opcodeReg r, unsigned v ])
-    ++ wide (λ s. op 0xB8 [] [ opSize s, opcodeReg r, unsigned v ]) sz
-shortMov _ _ = []
+-- The prefix and W give the size. `word` is the feature of the 16-bit form.
+unfoldable pub maskSizes :
+    (code : Nat) (e : List Feature → WBit → Encodings) (word : Feature) (x : List Operands)
+    → Size
+    → List Form
+maskSizes code e word x b8 = vector p66 code [ e [ avx512dq ] w0 ] x
+maskSizes code e word x b16 = vector np code [ e [ word ] w0 ] x
+maskSizes code e word x b32 = vector p66 code [ e [ avx512bw ] w1 ] x
+maskSizes code e word x b64 = vector np code [ e [ avx512bw ] w1 ] x
 
-unfoldable pub load : (sz : Size) → TwoOperands sz → List Form
-load sz (TwoOperands.reg dst src) = op 0x8A [] [ opSizeOrByte sz, reg dst, rmSource src ]
-load sz (TwoOperands.mem _ _) = []
+unfoldable pub maskGprSizes : (code : Nat) (x : List Operands) → Size → List Form
+maskGprSizes code x b8 = vector p66 code [ vexOrApx [ avx512dq ] w0 ] x
+maskGprSizes code x b16 = vector np code [ vexOrApx [ avx512f ] w0 ] x
+maskGprSizes code x b32 = vector pF2 code [ vexOrApx [ avx512bw ] size32 ] x
+maskGprSizes code x b64 = vector pF2 code [ vexOrApx [ avx512bw ] size64 ] x
 
-unfoldable pub movrs : (sz : Size) (x : List Operands) → List Form
-movrs sz x =
-    op 0x0F388A [ only64, noRep, has Feature.movrs ] x
-    ++ onlyIf (sz == Size.b8) (map4 0x048A [ only64, noRep, w w0, has Feature.movrs ] x)
-    ++ wide (λ _. map4 0x048A [ only64, noRep, has Feature.movrs ] x) sz
+-- KMOVB, KMOVW, KMOVD and KMOVQ.
+unfoldable pub kmov : MaskMove → Size → List Form
+kmov (copy dst src) = maskSizes 0x0F90 vexOrApx avx512f [ maskReg dst, maskRm src ]
+kmov (fromMem dst src) = maskSizes 0x0F90 vexOrApx avx512f [ maskReg dst, mem src ]
+kmov (toMem dst src) = maskSizes 0x0F91 vexOrApx avx512f [ mem dst, maskReg src ]
+kmov (fromGpr dst src) = maskGprSizes 0x0F92 [ maskReg dst, rmGpr src ]
+kmov (toGpr dst src) = maskGprSizes 0x0F93 [ regGpr dst, maskRm src ]
 
--- CBW, CWDE and CDQE.
-unfoldable pub extendRax : (sz : Size16Up) (dst : Gpr) (half : Size) → RegMem half → List Form
-extendRax sz dst half (RegMem.reg (low src)) =
-    onlyIf (half == Size32Down-size (halfOf sz) && dst == rax && src == rax)
-      (op 0x98 [] [ opSize sz ])
-extendRax sz dst _ _ = []
+unfoldable pub maskOp : MaskOp → List Operands → Size → List Form
+maskOp kadd = maskSizes 0x0F4A vex256 avx512dq  -- KADDB KADDW KADDD KADDQ
+maskOp kand = maskSizes 0x0F41 vex256 avx512f  -- KANDB KANDW KANDD KANDQ
+maskOp kandn = maskSizes 0x0F42 vex256 avx512f  -- KANDNB KANDNW KANDND KANDNQ
+maskOp kor = maskSizes 0x0F45 vex256 avx512f  -- KORB KORW KORD KORQ
+maskOp kxnor = maskSizes 0x0F46 vex256 avx512f  -- KXNORB KXNORW KXNORD KXNORQ
+maskOp kxor = maskSizes 0x0F47 vex256 avx512f  -- KXORB KXORW KXORD KXORQ
 
-unfoldable pub movsxd : (x : List Operands) → List Form
-movsxd x = op 0x63 [ only64, w w0, register ] x ++ op 0x63 [ intel, only64, w w0, memory ] x
+unfoldable pub kshift : (x : List Operands) → Direction → Size → List Form
+kshift x Direction.left b8 = vector p66 0x0F3A32 [ vex128 [ avx512dq ] w0 ] x  -- KSHIFTLB
+kshift x Direction.left b16 = vector p66 0x0F3A32 [ vex128 [ avx512f ] w1 ] x  -- KSHIFTLW
+kshift x Direction.left b32 = vector p66 0x0F3A33 [ vex128 [ avx512bw ] w0 ] x  -- KSHIFTLD
+kshift x Direction.left b64 = vector p66 0x0F3A33 [ vex128 [ avx512bw ] w1 ] x  -- KSHIFTLQ
+kshift x Direction.right b8 = vector p66 0x0F3A30 [ vex128 [ avx512dq ] w0 ] x  -- KSHIFTRB
+kshift x Direction.right b16 = vector p66 0x0F3A30 [ vex128 [ avx512f ] w1 ] x  -- KSHIFTRW
+kshift x Direction.right b32 = vector p66 0x0F3A31 [ vex128 [ avx512bw ] w0 ] x  -- KSHIFTRD
+kshift x Direction.right b64 = vector p66 0x0F3A31 [ vex128 [ avx512bw ] w1 ] x  -- KSHIFTRQ
 
--- MOVSXD from 32 bits. From memory AMD reads 32 bits at every operand size.
-unfoldable pub extendDouble : (x : List Operands) → Size16Up → List Form
-extendDouble x b16 = op 0x63 [ amd, only64, w w0, memory ] (opSize b16 ∷ x)
-extendDouble x sz =
-    onlyIf (sz == b64) (op 0x63 [ only64, w w1 ] x)
-    ++ op 0x63 [ amd, only64, w w0, memory ] (opSize sz ∷ x)
-    ++ movsxd (opSize sz ∷ x)
+unfoldable pub kunpck : (x : List Operands) → Size32Down → List Form
+kunpck x b8 = vector p66 0x0F4B [ vex256 [ avx512f ] w0 ] x  -- KUNPCKBW
+kunpck x b16 = vector np 0x0F4B [ vex256 [ avx512bw ] w0 ] x  -- KUNPCKWD
+kunpck x b32 = vector np 0x0F4B [ vex256 [ avx512bw ] w1 ] x  -- KUNPCKDQ
 
-unfoldable pub extend : (sz : Size16Up) (x : List Operands) → Sign → Size32Down → List Form
-extend sz x Sign.unsigned b8 = op 0x0FB6 [] (opSize sz ∷ x)  -- MOVZX
-extend sz x Sign.unsigned b16 = op 0x0FB7 [] (opSize sz ∷ x)  -- MOVZX
-extend sz x Sign.unsigned b32 = []
-extend sz x Sign.signed b8 = op 0x0FBE [] (opSize sz ∷ x)  -- MOVSX
-extend sz x Sign.signed b16 =  -- MOVSX MOVSXD
-    op 0x0FBF [] (opSize sz ∷ x) ++ onlyIf (sz == b16) (movsxd (opSize sz ∷ x))
-extend sz x Sign.signed b32 = extendDouble x sz
+unfoldable pub signsToMask : (x : List Operands) → Size → List Form
+signsToMask x b8 = vector pF3 0x0F3829 [ evex [ avx512bw ] w0 fullMem ] x  -- VPMOVB2M
+signsToMask x b16 = vector pF3 0x0F3829 [ evex [ avx512bw ] w1 fullMem ] x  -- VPMOVW2M
+signsToMask x b32 = vector pF3 0x0F3839 [ evex [ avx512dq ] w0 (full 4) ] x  -- VPMOVD2M
+signsToMask x b64 = vector pF3 0x0F3839 [ evex [ avx512dq ] w1 (full 8) ] x  -- VPMOVQ2M
 
--- The forms that apply when the operand is a register.
-unfoldable pub ifGpr : (forms : Gpr → List Form) {sz : Size} → RegMem sz → List Form
-ifGpr forms (RegMem.reg (low r)) = forms r
-ifGpr forms _ = []
+unfoldable pub maskToLanes : (x : List Operands) → Size → List Form
+maskToLanes x b8 = vector pF3 0x0F3828 [ evex [ avx512bw ] w0 fullMem ] x  -- VPMOVM2B
+maskToLanes x b16 = vector pF3 0x0F3828 [ evex [ avx512bw ] w1 fullMem ] x  -- VPMOVM2W
+maskToLanes x b32 = vector pF3 0x0F3838 [ evex [ avx512dq ] w0 (full 4) ] x  -- VPMOVM2D
+maskToLanes x b64 = vector pF3 0x0F3838 [ evex [ avx512dq ] w1 (full 8) ] x  -- VPMOVM2Q
 
-unfoldable pub promotedMove : (c : Cond) (sz : Size16Up) (x : List Operands) → List Form
-promotedMove c sz x = promoted 0x0440 [] (cond c ∷ opSize sz ∷ x)
-
--- With each width of displacement, these pad from 1 to 9 bytes, or to 2 in 16-bit code.
-unfoldable pub nops : (conditions : List When) → List Form
-nops conditions =
-    op 0x90 conditions []
-    ++ op 0x0F1F conditions [ memoryAt (AddrOrigin.regs (some rax) none) ]
-    ++ op 0x0F1F conditions
-        [ memoryAt (AddrOrigin.regs (some rax) (some (record { reg = rax; scale = Scale.x1 }))) ]
-
-unfoldable pub moveForms : Move → List Form
-moveForms (mov sz x) =
-    shortMov sz x
-    ++ op 0x88 [] [ opSizeOrByte sz, rmOperands regSource x ]
-    ++ load sz x
-    ++ op 0xC6 [ digit 0 ] [ opSizeOrByte sz, rmOperands fullImm x ]
-moveForms (Move.extend Sign.signed sz dst half src) =
-    extendRax sz dst (Size32Down-size half) src ++ extend sz [ regGpr dst, rm src ] Sign.signed half
-moveForms (Move.extend Sign.unsigned sz dst half src) =
-    extend sz [ regGpr dst, rm src ] Sign.unsigned half
-moveForms (cwd sz) = op 0x99 [] [ opSize sz ]  -- CWD CDQ CQO
-moveForms (Move.movrs sz dst src) = movrs sz [ opSizeOrByte sz, reg dst, mem src ]
-moveForms (movbeLoad sz dst src) =
-    op 0x0F38F0 [ noRep, has movbe, memory ] [ opSize sz, regGpr dst, rm src ]
-    ++ map4 0x0460 [ noRep, has movbe ] [ opSize sz, regGpr dst, rm src ]
-    ++ ifGpr (λ r. map4 0x0461 [ noRep, has movbe ] [ opSize sz, regGpr r, rmGpr dst ]) src
-moveForms (movbeStore sz dst src) =
-    let parts : List Operands = [ opSize sz, regGpr src, mem dst ] in
-    op 0x0F38F1 [ noRep, has movbe, memory ] parts ++ map4 0x0461 [ noRep, has movbe ] parts
-moveForms (bswap sz dst) = op 0x0FC8 [] [ opSize sz, opcodeGpr dst ]
-moveForms (xlat s asz) = op 0xD7 [] [ dataSeg s, addressSize asz ]
-moveForms (lea sz dst src) = op 0x8D [] [ opSize sz, regGpr dst, mem src ]
-moveForms (cmovcc c sz (Ndd.inPlace dst) src) =
-    op 0x0F40 [ has cmov ] [ cond c, opSize sz, regGpr dst, rm src ]
-moveForms (cmovcc c sz (Ndd.into dst other) src) =
-    promotedMove c sz [ regGpr other, nd, vvvvGpr dst, rm src ]
-moveForms (cfcmovcc c sz (toReg dst src)) =
-    promotedMove c sz [ regGpr dst, rm src ]
-    ++ ifGpr (λ r. promotedMove c sz [ regGpr r, nf, rmGpr dst ]) src
-moveForms (cfcmovcc c sz (toMem dst src)) = promotedMove c sz [ regGpr src, nf, mem dst ]
-moveForms (cfcmovcc c sz (select dst other src)) =
-    promotedMove c sz [ regGpr other, nd, nf, vvvvGpr dst, rm src ]
-moveForms (movnti sz dst src) =
-    op 0x0FC3 [ mandatory np, has sse2 ] [ opSize32or64 sz, mem dst, regGpr src ]
-moveForms (movdiri sz dst src) =
-    withApx 0x0F38F9 0x04F9 [ mandatory np, has Feature.movdiri ]
-      [ opSize32or64 sz, mem dst, regGpr src ]
-moveForms (movdir64b dst src) =
-    withApx 0x0F38F8 0x04F8 [ mandatory p66, has Feature.movdir64b ] [ regGpr dst, mem src ]
-moveForms (enqcmd EnqcmdOp.enqcmd dst src) =
-    withApx 0x0F38F8 0x04F8 [ mandatory pF2, memory, has Feature.enqcmd ] [ regGpr dst, mem src ]
-moveForms (enqcmd EnqcmdOp.enqcmds dst src) =
-    withApx 0x0F38F8 0x04F8 [ mandatory pF3, memory, has Feature.enqcmd ] [ regGpr dst, mem src ]
-moveForms nop = nops [] ++ nops [ mandatory p66 ]
-moveForms ud2 = op 0x0F0B [] []
+unfoldable pub opmaskForms : Opmask → List Form
+opmaskForms (Opmask.kmov sz x) = kmov x sz
+opmaskForms (Opmask.binary o sz dst left right) =
+    maskOp o [ maskReg dst, vvvvMask left, maskRm right ] sz
+opmaskForms (Opmask.knot sz dst src) =  -- KNOTB KNOTW KNOTD KNOTQ
+    maskSizes 0x0F44 vex128 avx512f [ maskReg dst, maskRm src ] sz
+opmaskForms (Opmask.kshift o sz dst src count) = kshift [ maskReg dst, maskRm src, imm8 count ] o sz
+opmaskForms (Opmask.kunpck half dst high low) =
+    kunpck [ maskReg dst, vvvvMask high, maskRm low ] half
+opmaskForms (Opmask.ktest sz left right) =  -- KTESTB KTESTW KTESTD KTESTQ
+    maskSizes 0x0F99 vex128 avx512dq [ maskReg left, maskRm right ] sz
+opmaskForms (Opmask.kortest sz left right) =  -- KORTESTB KORTESTW KORTESTD KORTESTQ
+    maskSizes 0x0F98 vex128 avx512f [ maskReg left, maskRm right ] sz
+opmaskForms (Opmask.signsToMask lane l dst src) =
+    signsToMask [ length l, maskReg dst, vecRm src ] lane
+opmaskForms (Opmask.maskToLanes lane l dst src) =
+    maskToLanes [ length l, vecReg dst, maskRm src ] lane
+opmaskForms (Opmask.vpbroadcastmb2q l dst src) =
+    vector pF3 0x0F382A [ evex [ avx512cd ] w1 fullMem ] [ length l, vecReg dst, maskRm src ]
+opmaskForms (Opmask.vpbroadcastmw2d l dst src) =
+    vector pF3 0x0F383A [ evex [ avx512cd ] w0 fullMem ] [ length l, vecReg dst, maskRm src ]

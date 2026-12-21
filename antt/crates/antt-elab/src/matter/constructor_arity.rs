@@ -1,243 +1,260 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `ConstructorArity`: a constructor has another number of arguments, or a binder of another number of names, than its declaration gives it.
+//! `ConstructorOfWrongType`: a constructor is checked against a type that it does not build.
 
-use super::matches::{Entry, Of};
-use super::{NamedItem, Quoted, Worded, Wording};
-use crate::span::Span;
+use super::matches::Of;
+use super::reason::Reason;
+use super::{NamedItem, ShownTerm, Worded, Wording};
 
 shaped! {
 /// What is found.
-pub enum Finding in ConstructorArity {
-    /// In a face of a constructor's boundary an earlier constructor of the declaration has another number of arguments than one for each explicit field and then one for each dimension.
-    InAFace = "arguments-of-a-constructor-in-a-face" {
-        constructor: NamedItem,
-        /// how many explicit fields it has
-        fields: usize,
-        /// how many dimensions it has
-        dimensions: usize,
-        /// how many arguments are written
-        given: usize,
-    },
-    /// In a face, at an infinitary field `(ȳ : B̄) → X ē` of an earlier constructor, the λs bind more names than the field has arguments.
-    InfinitaryFieldBindsTooMany = "infinitary-field-binds-too-many" {
-        constructor: NamedItem,
-        /// which of the constructor's fields, from 1
-        nth_field: usize,
-        /// how many arguments the field has
-        arguments: usize,
-        /// how many names the λs there bind, one inside the other
-        bound: usize,
-    },
-    /// A constructor's pattern writes, without braces, another number of patterns than the constructor has explicit fields and dimensions (the matches specification, 4.6).
-    MatchConstructorArity = "match-constructor-arity" {
-        of: Box<Of>,
-        /// the pattern's constructor
+pub enum Finding in ConstructorOfWrongType {
+    /// A constructor is checked against something that is no data type.
+    AtNoDataType = "constructor-at-no-data-type" {
         constructor: Box<NamedItem>,
-        /// how many patterns are written after the constructor, without braces
-        written: u32,
-        /// how many explicit fields it has
-        fields: u32,
-        /// how many dimensions it has: a pattern writes one for each, after the fields'
-        dimensions: u32,
+        of: Owners,
+        /// the whole type, as it stood before its binders were peeled
+        expected: ShownTerm,
+        /// binders of the expected type were peeled for the constructor's missing fields: it is what the type ends in that is no data type
+        beneath_binders: bool,
+        /// the expected type is a path's, and the constructor is `Prim.refl`
+        refl_at_a_path: bool,
+        reason: Reason,
     },
-    /// `(r → h)` names the hypothesis of a field that is not recursive, and so has none (the matches specification, 12.4).
-    MatchHypothesisOfNoRecursiveField = "match-hypothesis-of-no-recursive-field" {
-        of: Box<Of>,
-        /// the name `h`
-        named: Box<NamedItem>,
-        /// the field `r`
-        field: Box<Entry>,
-    },
-    /// `{z = p}` or `⦃z = p⦄` in a constructor's pattern names an implicit field that the constructor has not (the matches specification, 4.6).
-    MatchNoSuchImplicitField = "match-no-such-implicit-field" {
-        of: Box<Of>,
-        /// the pattern's constructor
+    /// A constructor is checked against a data type that does not declare it.
+    OfAnotherDataType = "constructor-of-another-data-type" {
         constructor: Box<NamedItem>,
-        /// the name as it is written
-        name: Quoted,
-        /// where the name is written
-        name_at: Span,
-        /// the implicit fields that the constructor has, in order
-        implicit_fields: Vec<NamedItem>,
+        of: Owners,
+        /// one of those data types is spelled like the expected one, and is another
+        of_the_same_spelling: bool,
+        /// the whole type, as it stood before its binders were peeled
+        expected: ShownTerm,
+        ends_in: Option<Box<EndsIn>>,
+        reason: Reason,
     },
-    /// `{z = p}` or `⦃z = p⦄` in a constructor's pattern stands before or after the place that the field `z` has in the constructor's type, among the patterns of the explicit fields (the matches specification,
-    /// 4.6).
-    MatchImplicitFieldNamedOutOfOrder = "match-implicit-field-named-out-of-order" {
+    /// A pattern's constructor is none of the constructors of the data type that is matched on (the matches specification, 4.6, 18.7).
+    MatchWrongConstructor = "match-wrong-constructor" {
         of: Box<Of>,
-        /// the pattern's constructor
-        constructor: Box<NamedItem>,
-        /// the name as it is written
-        name: Quoted,
-        /// where the name is written
-        name_at: Span,
-        /// on which side of its place it stands
-        stands: OutOfOrder,
+        /// what scope checking found for the pattern's name: none is the type's
+        candidates: Vec<NamedItem>,
+        /// the data type that is matched on
+        data_type: Box<NamedItem>,
+        /// the constructors that the type has, in the declaration's order
+        constructors: Vec<NamedItem>,
+        /// the type that is matched on, and those to which the candidates belong (boxed: a finding has a largest size)
+        types: Box<TheTwoTypes>,
     },
 }
 }
 
 shaped! {
-/// On which side of its place `{z = p}` or `⦃z = p⦄` stands.
-pub enum OutOfOrder {
-    /// the field comes later in the constructor's type: after an explicit field for which no pattern is written yet
-    TooEarly,
-    /// the field comes earlier in the constructor's type than the patterns before the name reach
-    TooLate,
-    /// too early, and the field is an instance field, written in `⦃ ⦄`
-    InstanceTooEarly,
-    /// too late, likewise
-    InstanceTooLate,
+/// Of a pattern's constructor that is none of the type's: the type that is matched on, and the data types to which the candidates do belong.
+pub struct TheTwoTypes {
+    /// the type that is matched on, as the text has it
+    pub matched_at: ShownTerm,
+    /// it is written otherwise than by the data type's bare name: so the sentence quotes it
+    pub quoted: bool,
+    /// the data types to which the candidates belong, by their names, each once; none where none was admitted
+    pub belong_to: Vec<NamedItem>,
+    /// one of those is another data type that is spelled as the one that is matched on
+    pub spelled_alike: bool,
+    /// what of the quoted type's names the text cannot write
+    pub reason: Reason,
 }
+}
+
+shaped! {
+/// The data types that declare the candidates of a constructor's name, in the order of their whole names; none, if none of them is admitted.
+pub struct Owners(pub Vec<NamedItem>);
+}
+
+shaped! {
+/// Binders of the expected type were peeled for the constructor's missing fields.
+pub struct EndsIn {
+    /// the data type that the expected type ends in, where its declaration can be read
+    pub data_type: Option<NamedItem>,
+    /// the expected type is a path's, and the constructor is `Prim.refl`
+    pub refl_at_a_path: bool,
+}
+}
+
+const THE_REFL_OF_PATHS: &str = "bring in the `refl` of paths with a `use` line, from the module that has `◌≡◌`, or write the path from `a` to `a` as `λ i. a`";
+
+impl Worded for Owners {
+    /// "`X` / `Y`"
+    fn word(&self, to: &mut Wording) {
+        to.words("`")
+            .list(&self.0, "` / `", |to, owner| {
+                to.name(owner);
+            })
+            .words("`");
+    }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
         match self {
-            Finding::InAFace {
+            Finding::AtNoDataType {
                 constructor,
-                fields,
-                dimensions,
-                ..
+                of,
+                expected,
+                beneath_binders,
+                refl_at_a_path,
+                reason,
             } => {
-                to.words("in a face, `")
-                    .name(constructor)
-                    .words("` takes exactly ")
-                    .number(*fields as u64);
-                match dimensions {
-                    0 => to.words(" argument(s), one per explicit field"),
-                    _ => to
-                        .words(" argument(s), one per explicit field, and then its ")
-                        .number(*dimensions as u64)
-                        .words(" dimension(s)"),
-                };
-            }
-            Finding::InfinitaryFieldBindsTooMany {
-                constructor,
-                nth_field,
-                arguments,
-                ..
-            } => {
-                to.words("in this face, `")
-                    .name(constructor)
-                    .words("`'s infinitary field ")
-                    .number(*nth_field as u64)
-                    .words(" binds at most its ")
-                    .number(*arguments as u64)
-                    .words(" argument(s)");
-            }
-            Finding::MatchConstructorArity {
-                constructor,
-                written,
-                fields,
-                dimensions,
-                ..
-            } => {
-                to.words("`").name(constructor).words("` has ");
-                match fields {
-                    0 => to.words("no explicit field"),
-                    1 => to.words("one explicit field"),
-                    _ => to.number(u64::from(*fields)).words(" explicit fields"),
-                };
-                match dimensions {
-                    0 => &mut *to,
-                    1 => to.words(" and one dimension"),
-                    _ => to
-                        .words(" and ")
-                        .number(u64::from(*dimensions))
-                        .words(" dimensions"),
-                };
-                to.words(", and this pattern writes ")
-                    .number(u64::from(*written))
-                    .advice();
-                let expected = &(fields + dimensions);
-                match expected {
-                    0 => to.words("write `").name(constructor).words("` alone"),
-                    1 => to
-                        .words("write one pattern after `")
-                        .name(constructor)
-                        .words("`"),
-                    _ => to
-                        .words("write ")
-                        .number(u64::from(*expected))
-                        .words(" patterns after `")
-                        .name(constructor)
-                        .words("`"),
-                };
-            }
-            Finding::MatchHypothesisOfNoRecursiveField { named, field, .. } => {
-                to.words("`")
-                    .name(named)
-                    .words("` names the hypothesis of ")
-                    .clause(&**field)
-                    .words(", which is no recursive field: its type does not end in the type that is matched on")
-                    .advice()
-                    .words("write the field's pattern alone");
-            }
-            Finding::MatchImplicitFieldNamedOutOfOrder {
-                constructor,
-                name,
-                stands,
-                ..
-            } => {
-                use OutOfOrder::{InstanceTooEarly, InstanceTooLate, TooLate};
-                let instance = matches!(stands, InstanceTooEarly | InstanceTooLate);
-                if matches!(stands, TooLate | InstanceTooLate) {
-                    to.words("`")
-                        .braced_quoted_given(name, instance)
-                        .words("` is written too late: constructor `")
-                        .name(constructor)
-                        .words("`'s implicit `")
-                        .braced_quoted(name, instance)
-                        .words("` comes earlier in its type than the patterns before this one reach (implicit arguments are matched by name in the type's order)")
-                        .advice()
-                        .words("move `")
-                        .braced_quoted_given(name, instance)
-                        .words("` left");
-                } else {
-                    to.words("constructor `")
-                        .name(constructor)
-                        .words("` has no implicit argument `")
-                        .braced_quoted(name, instance)
-                        .words("` before its next explicit argument (implicit arguments are matched by name in the type's order)")
-                        .advice()
-                        .words("move `")
-                        .braced_quoted_given(name, instance)
-                        .words("` right, behind the patterns for the explicit arguments that come before it in the type of `")
-                        .name(constructor)
-                        .words("`");
+                to.words("`").name(constructor).words("`, a constructor");
+                if !of.0.is_empty() {
+                    to.words(" of ").clause(of);
+                }
+                to.words(", is checked against `")
+                    .term(expected)
+                    .words(match beneath_binders {
+                        true => "`, which does not end in a data type",
+                        false => "`, which is not a data type",
+                    })
+                    .clause(reason);
+                if *refl_at_a_path {
+                    to.advice().words(THE_REFL_OF_PATHS);
                 }
             }
-            Finding::MatchNoSuchImplicitField {
+            Finding::OfAnotherDataType {
                 constructor,
-                name,
-                implicit_fields,
-                ..
+                of,
+                of_the_same_spelling,
+                expected,
+                ends_in,
+                reason,
             } => {
                 to.words("`")
                     .name(constructor)
-                    .words("` has no implicit field called `")
-                    .quoted(name)
-                    .words("`");
-                if implicit_fields.is_empty() {
-                    to.words(": it has no implicit field at all")
-                        .advice()
-                        .words("take the pattern for `")
-                        .quoted(name)
-                        .words("` out");
-                } else {
-                    to.advice().words("name one of its implicit fields: ").list(
-                        implicit_fields,
-                        ", ",
-                        |to, field| {
-                            match field.is_instance() {
-                                true => to.words("`").braced(field),
-                                false => to.words("`").name(field),
+                    .words("` is not a constructor of ");
+                match ends_in.as_deref() {
+                    Some(EndsIn {
+                        data_type: Some(data),
+                        ..
+                    }) => {
+                        to.words("`")
+                            .name(data)
+                            .words("`, the data type that the expected type `");
+                    }
+                    Some(EndsIn {
+                        data_type: None, ..
+                    }) => {
+                        to.words("the data type that the expected type `");
+                    }
+                    None => {
+                        to.words("`");
+                    }
+                }
+                to.term(expected).words(match ends_in {
+                    Some(_) => "` ends in",
+                    None => "`",
+                });
+                match of_the_same_spelling {
+                    // (this clause names the owner, and stands where the reason's first clause would)
+                    true => {
+                        to.words(" — the `")
+                            .name(constructor)
+                            .words("` in scope at this point is the constructor of ")
+                            .clause(of)
+                            .words(", a DIFFERENT data type of the same spelling; bring the intended type's constructors into scope (`from M use …, ")
+                            .name_in_a_list(constructor)
+                            .words("`) or qualify them");
+                        reason.word_on(to);
+                    }
+                    false => {
+                        if !of.0.is_empty() {
+                            to.words(": it is a constructor of ").clause(of);
+                        }
+                        to.clause(reason);
+                        if ends_in.as_ref().is_some_and(|e| e.refl_at_a_path) {
+                            to.advice().words(THE_REFL_OF_PATHS);
+                        }
+                    }
+                }
+            }
+            Finding::MatchWrongConstructor {
+                candidates,
+                data_type,
+                constructors,
+                types,
+                ..
+            } => {
+                let TheTwoTypes {
+                    matched_at,
+                    quoted,
+                    belong_to,
+                    spelled_alike,
+                    reason,
+                } = &**types;
+                let ticked = |to: &mut Wording, c: &NamedItem| {
+                    to.words("`").name(c).words("`");
+                };
+                match &candidates[..] {
+                    // (the name belongs to a data type that was not admitted, and to nothing else)
+                    [] => {
+                        to.words("this pattern's name stands for no constructor that is admitted, and so for none of `");
+                    }
+                    [only] => {
+                        to.words("this pattern's constructor ");
+                        ticked(to, only);
+                        to.words(" is no constructor of `");
+                    }
+                    many => {
+                        // (each spelling once: two constructors of one spelling are told apart by the types to which they belong, below)
+                        let spellings: Vec<&NamedItem> = (many.iter().enumerate())
+                            .filter(|(k, c)| many[..*k].iter().all(|d| d.spelled() != c.spelled()))
+                            .map(|(_, c)| c)
+                            .collect();
+                        match &spellings[..] {
+                            [only] => {
+                                to.words("this pattern's name may stand for several constructors ");
+                                ticked(to, only);
+                                to.words(", and none of them is a constructor of `");
                             }
-                            .words("`");
-                        },
-                    );
+                            several => {
+                                to.words("none of ")
+                                    .list(several, ", ", |to, c| ticked(to, c))
+                                    .words(", which this pattern's name may stand for, is a constructor of `");
+                            }
+                        }
+                    }
+                }
+                to.name(data_type)
+                    .words("`, the type that is matched on here");
+                if *quoted {
+                    to.words(" (`").term(matched_at).words("`)");
+                }
+                if !belong_to.is_empty() {
+                    to.words(match candidates.len() {
+                        1 => ": it belongs to ",
+                        _ => ": they belong to ",
+                    })
+                    .list(belong_to, " / ", ticked);
+                }
+                // (or the sentence reads "no constructor of `Dec` …: it belongs to `Dec`")
+                if *spelled_alike {
+                    to.words(", a DIFFERENT data type that is spelled alike (the prelude's, or another module's): the constructor that is in scope under this name is that one's");
+                }
+                to.clause(reason).advice();
+                // (a long declaration's constructors are not all told: the first few show what is meant)
+                const TOLD: usize = 8;
+                match &constructors[..] {
+                    [] => {
+                        to.words("write a variable or `_`: the type has no constructor");
+                    }
+                    all => {
+                        to.words("write one of its constructors (").list(
+                            &all[..all.len().min(TOLD)],
+                            ", ",
+                            ticked,
+                        );
+                        if all.len() > TOLD {
+                            to.words(", …");
+                        }
+                        to.words("), a variable or `_`");
+                    }
                 }
             }
         }
@@ -245,13 +262,10 @@ impl Worded for Finding {
 }
 
 impl Finding {
-    /// The match that this finding refuses, if it is one of the refusals of the compiler of matches ([`super::Matter::of_a_match`]).
+    /// The match that this finding refuses, if the compiler of matches made it ([`super::Matter::of_a_match`]).
     pub(super) fn of_a_match(&self) -> Option<&Of> {
         match self {
-            Finding::MatchConstructorArity { of, .. }
-            | Finding::MatchHypothesisOfNoRecursiveField { of, .. }
-            | Finding::MatchImplicitFieldNamedOutOfOrder { of, .. }
-            | Finding::MatchNoSuchImplicitField { of, .. } => Some(of),
+            Finding::MatchWrongConstructor { of, .. } => Some(of),
             _ => None,
         }
     }

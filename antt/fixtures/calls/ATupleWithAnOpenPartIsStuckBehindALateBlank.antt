@@ -1,7 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Likewise, of accept/clauses/AfterAnOpenPartThatMayLackItsTypeNoLaterPartIsAskedOf.
+-- A twin (tools/call-twins, mode S) of a right text of an earlier attack. The first argument, `mk zero tt`, is stuck behind a blank that later text
+-- decides; the pattern has `mk (suc a) y`. The second argument's type hangs on the first: the call's `tt : Un` meets the hypothesis's `d1 : D2`. The
+-- second attempt admits the function. On the way the first computes an eliminator of one declaration on a constructor of another.
 data ZZ0 : Type 0 where
   zz0c : ZZ0
   zz1c : ZZ0
@@ -29,29 +31,37 @@ data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
+data Un : Type 0 where
+  tt : Un
+
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
 dd : ℕ → ℕ
 dd n = n
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+data D2 : Type 0 where
+  d0 : D2
+  d1 : D2
 
-abbrev H : ℕ → Type 0
-H zero = ℕ
-H (suc m) = ℕ
+abbrev T : ℕ → Type 0
+T zero = Un
+T (suc n) = D2
 
-abbrev G : (n : ℕ) → F n → Type 0
-G zero w = ℕ
-G (suc n) w = H w
+abbrev R : (n : ℕ) → T n → Type 0
+R zero tt = ℕ
+R (suc n) v = ℕ
 
 data P : Type 0 where
-  mk : ℕ → P
+  mk : (n : ℕ) → T n → P
 
-abbrev f : P → ((n : ℕ) × (w : F n) × G n w) → ℕ → ℕ
-f (mk a) (zero , w , c) zero = zero
-f (mk a) (zero , w , c) (suc k) = zero
-f (mk a) (suc q , u , v) zero = zero
-f (mk a) (suc q , u , v) (suc k) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzm : ZZ0 = _ in zzsq {b = zzm} (let z0 : ℕ = unfold dd in zero in let h : ℕ → ℕ = λ x. _ in let r : ℕ = f (mk a) (zzidw zzm (zero , h , zero)) k in let e : Eq (ℕ → ℕ) h (λ x. zero) = rfl in r) zzrf
+abbrev pn : P → ℕ
+pn (mk n g) = n
+
+abbrev f : (p : P) → (q : T (pn p)) → R (pn p) q → ℕ → ℕ
+f (mk zero g) q u zero = zero
+f (mk zero g) q u (suc k) = zero
+f (mk (suc a) y) d0 u zero = zero
+f (mk (suc a) y) d1 u zero = zero
+f (mk (suc a) y) d0 u (suc k) = zero
+f (mk (suc a) y) d1 u (suc k) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzm : ZZ0 = _ in zzsq {b = zzm} (f (zzidw zzm (mk zero tt)) tt zero k) zzrf

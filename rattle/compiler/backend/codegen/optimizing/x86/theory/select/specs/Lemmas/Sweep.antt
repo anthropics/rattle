@@ -1,561 +1,423 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The flags' sweep keeps a function's meaning: a dropped comparison changes nothing that the lines
--- after it read.
-pub mod Agreeing
-from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
-from Rattle.selected.specs.Lemmas.Fit use
-    after_call-Fit, any_Fit, both-fit, get-Fit, op-Fit, put-Fit, receive_all_Fit
-from Rattle.selected.specs.Selected use Fit
-from Rattle.wide_low.specs.Graph use either, jcc, jmp, ret, table, trap
-use Rattle.wide_low.specs.Meaning as Low
-from Rattle.wide_low.specs.Meaning use
-    above, core, finish, from_core, get, goto, holds_bits, put, put_both, restored, state, step,
-    word_in
-from Rattle.wide_low.types use Inst, Loc
-from Rattle.wide_run.specs.Calls use Calls
-from Rattle.wide_run.specs.Lemmas.Follows use Follows as Tracks, refines
-from Rattle.wide_run.specs.Lemmas.Lagging use
-    Goal, Phase, Replies, calls, moves as goes, no_pauses, returns
-from Rattle.wide_run.specs.Places use Places
-from Rattle.wide_run.specs.Run use
-    Act, AreBytes, AreWords, Around, Bytes, Fresh, Fun, Junk, Mem, call, go, grant, refill,
-    ret as back, stuck, ◌⊑◌
-use Rattle.wide_x64_low.specs.Low as LowX
-from Rattle.wide_x64_low.specs.Low use Code, Graph, LowEnd, LowInst, Regs
-from Rattle.x64.specs.Abi use callee_saved
+-- States that agree on the flags that are read.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌^◌
+from Rattle.machine.specs.Sizes use size
+from Rattle.machine.types use Vreg
+from Rattle.wide_low.specs.Lemmas.Spreads use loads-alike, stores-flags, stores-only
+from Rattle.wide_low.specs.Meaning use above, get, put, put_both, word_in
+from Rattle.wide_low.types use Loc
+use Rattle.wide_run.specs.Places as SystemV
+from Rattle.wide_run.specs.Places use Where
+from Rattle.wide_run.specs.Run use go
+from Rattle.wide_x64_low.specs.Low use Regs
+from Rattle.x64.specs.Bitwise use rotated, shift_flags, three_flags
 from Rattle.x64.specs.Flags use Flags, holds
-from Rattle.x64.specs.Meaning use exec_op
+from Rattle.x64.specs.Meaning use exec_op, meaning as row
+from Rattle.x64.specs.Places use Dst, Micro, Result, Src, put as put_of
 from Rattle.x64.specs.State use Core
-from Rattle.x64.types use Cond, Op-Type as Op
-from Rattle.x64_select_theory.specs.Chip use chip
-from Rattle.x64_select_theory.specs.Lemmas.Sweep.Agreeing use
-    Agree-left, Agree-less, Agree-refl, Agree-right, Agree-trans, Says_both, above_flags,
-    exec_Agree, get-Flags, holds-Agree, put-flags, put_Keeps, with_flags, words_Flags
+from Rattle.x64.specs.Values use carry
+from Rattle.x64.specs.Vectors use longer
+from Rattle.x64.types use AluOp, Cond, Op-Type as Op, ShiftOp, ThreeOp, UnaryOp, vector-Long as Long
 from Rattle.x64_select_theory.specs.Swept use
-    Agree, Answered, Covers, Follows, Goes, Hands, Known, Leaves, Reads, Replaces, Says, Swept,
-    Walk, done, end_reads, gone, op_reads, read_by, reads_to, same, swap, unknown
-from RattleLanguage.Options use ◌>>=◌
-from RattleLemmas.Instructions use gives
-from RattleLemmas.Memory use update
-from RattleLemmas.Processor use set_flags
-from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb
-from native.Bits use two-pow-pos
-from native.Bool use eqb
-from native.List use get_elem?
-from native.Nat use mod-lt
+    Agree, Covers, Known, Reads, Says, added, alu_reads, compared, constant, copied, held, in_reg,
+    most, op_reads, raised, read_by, same, subtracted, tested, unknown
+from RattleLanguage.Options use only_if, ◌>>=◌
+from RattleLemmas.Instructions use
+    address_of, counted, gives, gpr as in_gpr, lane_addresses, literal, mask as in_mask, mem,
+    perform, read, read_all, spread, to_counted, to_gpr, to_mask, to_mem, to_spread, to_vec,
+    to_whole, vec as in_xmm, whole, write, write_all
+from RattleLemmas.Memory use allowed, can_write, store_bytes
+from RattleLemmas.Processor use set_flags, set_gpr, set_mask, set_mem, set_vec, set_whole, store
+from RattleLemmas.Tests use Passes
+from RattleLemmas.Widths use Width, of_bool, w8
+from RattleLemmas.Words use low_part
+from native.Bool use ltb
+from native.List use get_or
 from std.Bool use Bool, cond, false, true, ◌||◌
 from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, ap₂, refl, ◌∙◌, ◌≡◌
 
-mod _ (π : ℕ → Places) (L L' : Graph) (s : Swept L L') where
-  -- the lines of the sweep's own block, at the point of the first's, and the flags that it has
-  -- there
-  abbrev Onward : LowEnd → Known → Reads → Type 0
-  Onward e k n =
-      Covers n (end_reads e) × ((x : ℕ) → Goes e x → Leaves e k (s.entry x) × Hands e n (s.needs x))
+-- ---- flags that agree
+pub Agree-refl : (n : Reads) (f : Flags) → Agree n f f
+Agree-refl n f = (λ h. refl, λ h. refl, λ h. refl, λ h. refl, λ h. refl)
 
-  abbrev Fits : Regs → Mem → Type 0
-  Fits t m = Fit t × AreBytes m.at
+pub Agree-less : (a b : Reads) (f g : Flags) → Covers a b → Agree a f g → Agree b f g
+Agree-less a b f g c e =
+    (λ h. e.0 (c.0 h), λ h. e.1 (c.1 h), λ h. e.2 (c.2 h), λ h. e.3 (c.3 h), λ h. e.4 (c.3 h))
 
-  abbrev Point : LowEnd → Known → List LowInst → List LowInst → Regs → Flags → Type 0
-  Point e k ls ls' t g =
-      (k' : Known) × (n : Reads) × Walk n k ls ls' k'
-      × Onward e k' n
-      × Agree (reads_to n ls) t.flags g
-      × Says k (with_flags t g)
+or_left : (x y : Bool) → Passes x → Passes (x || y)
+or_left true y t = tt
+or_left false y t = absurd t
 
-  abbrev Together : LowX.State → LowX.State → Mem → Type 0
-  Together u v m =
-      (g : Flags) × (k : Known) × (ls' : List LowInst) × (v ≡ state (ls', u.end)
-          (with_flags u.regs g) u.first)
-      × Point u.end k u.lines ls' u.regs g
-      × Fits u.regs m
+or_right : (x y : Bool) → Passes y → Passes (x || y)
+or_right true y t = tt
+or_right false y t = t
 
-  mod _ (X : Calls) (Q : Goal LowX.State) where
-    abbrev F : Fun
-    F = Low.meaning π L'
+pub Covers-left : (a b : Reads) → Covers (most a b) a
+Covers-left a b = (or_left _ _, or_left _ _, or_left _ _, or_left _ _)
 
-    abbrev Reply : Act LowX.State → Mem → LowX.State → Type 0
-    Reply stuck m v = Unit {0}
-    Reply (go k m') m v =
-        ((z : Junk) (v' : LowX.State)
-          → Together (k z) v' m'
-          → Replies X F Q (Phase.before true) v' m')
-        → Replies X F Q (Phase.before false) v m
-    Reply (call g ws k) m v =
-        (need : X.Need g ws m)
-        → ((rs : List ℕ) (at : Bytes) (w : Around) (z : Junk) (v' : LowX.State)
-            → AreWords rs
-            → AreBytes at
-            → X.Gives g ws m need rs at w
-            → Together (k rs z) v' (refill m at w)
-            → Replies X F Q (Phase.answered rs at w) v' (refill m at w))
-        → Replies X F Q (Phase.before false) v m
-    Reply (back rs) m v = Q.Returned rs m → Replies X F Q (Phase.before false) v m
+pub Covers-right : (a b : Reads) → Covers (most a b) b
+Covers-right a b = (or_right a.carry _, or_right a.zero _, or_right a.sign _, or_right a.rest _)
 
-    -- what the block l asks at its start
-    abbrev Asks : ℕ → Regs → Flags → Mem → Type 0
-    Asks l t g m = Says (s.entry l) (with_flags t g) × Agree (s.needs l) t.flags g × Fits t m
+-- all that is read of the first and of the second
+pub Agree-left : (a b : Reads) (f g : Flags) → Agree (most a b) f g → Agree a f g
+Agree-left a b f g = Agree-less (most a b) a f g (Covers-left a b)
 
-    -- the block l, on both sides
-    reach : (l : ℕ) (c : Code) (t : Regs) (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → get_elem? L.blocks l ≡ some c
-        → Asks l t g m
-        → (c' : Code) × (get_elem? L'.blocks l ≡ some c')
-          × Together (state c t first) (state c' (with_flags t g) first) m
-    reach l c t g first m q says =
-        let b = s.block l c.0 c.1 q in
-        ((b.0, c.1), b.3, (g, s.entry l, b.0, refl,
-          (b.1, b.2, b.4, (b.6, b.7), Agree-less _ _ t.flags g b.5 says.1, says.0), says.2))
+pub Agree-right : (a b : Reads) (f g : Flags) → Agree (most a b) f g → Agree b f g
+Agree-right a b f g = Agree-less (most a b) b f g (Covers-right a b)
 
-    -- an end that goes to the block l on both sides, with the same words
-    to_block : (e : LowEnd) (l : ℕ) (t : Regs) (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → Asks l t g m
-        → ((c' : Code)
-            → get_elem? L'.blocks l ≡ some c'
-            → step π L' [] e (with_flags t g) first m ≡ go (λ z. state c' (with_flags t g) first) m)
-        → (o : Option Code) → get_elem? L.blocks l ≡ o
-        → Reply
-            (elim o as (λ (x : Option Code). Act LowX.State) [
-              | none ↦ stuck
-              | some c ↦ go (λ z. state c t first) m
-            ])
-            m
-            (state ([], e) (with_flags t g) first)
-    to_block e l t g first m says land none q = tt
-    to_block e l t g first m says land (some c) q = λ onward.
-        let r = reach l c t g first m q says in
-        goes {s = state ([], e) (with_flags t g) first} {m = m}
-          (λ z. state r.0 (with_flags t g) first) m (land r.0 r.1) λ z. onward (λ n. 0) _ r.2
+-- a condition turns on what it reads
+pub holds-Agree : (k : Cond) (f g : Flags) → Agree (read_by k) f g → holds k f ≡ holds k g
+unfolding holds
+holds-Agree Cond.O f g e = rw (e.3 tt)
+holds-Agree Cond.No f g e = rw (e.3 tt)
+holds-Agree Cond.B f g e = rw (e.0 tt)
+holds-Agree Cond.Ae f g e = rw (e.0 tt)
+holds-Agree Cond.E f g e = rw (e.1 tt)
+holds-Agree Cond.Ne f g e = rw (e.1 tt)
+holds-Agree Cond.Be f g e = rw (e.0 tt, e.1 tt)
+holds-Agree Cond.A f g e = rw (e.0 tt, e.1 tt)
+holds-Agree Cond.S f g e = rw (e.2 tt)
+holds-Agree Cond.Ns f g e = rw (e.2 tt)
+holds-Agree Cond.P f g e = rw (e.4 tt)
+holds-Agree Cond.Np f g e = rw (e.4 tt)
+holds-Agree Cond.L f g e = rw (e.2 tt, e.3 tt)
+holds-Agree Cond.Ge f g e = rw (e.2 tt, e.3 tt)
+holds-Agree Cond.Le f g e = rw (e.1 tt, e.2 tt, e.3 tt)
+holds-Agree Cond.G f g e = rw (e.1 tt, e.2 tt, e.3 tt)
 
-    look : (l : ℕ) (c' : Code) (ρ : Junk → Regs) (first : ℕ → ℕ) (m : Mem)
-        → get_elem? L'.blocks l ≡ some c'
-        → goto π L' ρ first m (some l) ≡ go (λ z. state c' (ρ z) first) m
-    look l c' ρ first m q =
-        ap
-          (λ (o : Option Code). elim o as (λ (x : Option Code). Act LowX.State) [
-            | none ↦ stuck
-            | some d ↦ go (λ z. state d (ρ z) first) m
-          ])
-          q
+-- a shift keeps what it does not set
+rotated-Agree : (n : Reads) (c o : Option Bool) (f g : Flags)
+    → Agree n f g
+    → Agree n (rotated f c o) (rotated g c o)
+rotated-Agree n c o f g e = (λ h. refl, e.1, e.2, λ h. refl, e.4)
 
-    -- a branch on what the flags say
-    branches : (e : LowEnd) (a b : ℕ) (t : Regs) (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → ((x : ℕ) → ((x ≡ a) ⊎ (x ≡ b)) → Asks x t g m)
-        → (o : Option Bool)
-        → ((c' : Code) (l : ℕ) (x : Bool)
-            → o ≡ some x
-            → l ≡ cond x a b
-            → get_elem? L'.blocks l ≡ some c'
-            → step π L' [] e (with_flags t g) first m ≡ go (λ z. state c' (with_flags t g) first) m)
-        → Reply
-            (goto π L (λ z. t) first m (o >>= λ x. some (cond x a b)))
-            m
-            (state ([], e) (with_flags t g) first)
-    branches e a b t g first m lv none land = tt
-    branches e a b t g first m lv (some true) land =
-        to_block e a t g first m (lv a (inl refl)) (λ c' q. land c' a true refl refl q)
-          (get_elem? L.blocks a) refl
-    branches e a b t g first m lv (some false) land =
-        to_block e b t g first m (lv b (inr refl)) (λ c' q. land c' b false refl refl q)
-          (get_elem? L.blocks b) refl
+shift_Agree : (n : Reads) (op : ShiftOp) (w : Width) (a c : ℕ) (f g : Flags)
+    → Agree n f g
+    → Agree n (shift_flags op w a c f) (shift_flags op w a c g)
+unfolding shift_flags
+shift_Agree n op w a zero f g e = e
+shift_Agree n ShiftOp.Rol w a (suc k) f g e = rotated-Agree n _ _ f g e
+shift_Agree n ShiftOp.Shl w a (suc k) f g e = Agree-refl n _
+shift_Agree n ShiftOp.Shr w a (suc k) f g e = Agree-refl n _
+shift_Agree n ShiftOp.Sar w a (suc k) f g e = Agree-refl n _
 
-    cond_goes : (x : Bool) (a b : ℕ) → (cond x a b ≡ a) ⊎ (cond x a b ≡ b)
-    cond_goes true a b = inl refl
-    cond_goes false a b = inr refl
+-- two answers of a row: both faults, or the same numbers and flags that agree
+abbrev Related : Reads → Result → Result → Type 0
+Related n none none = Unit {0}
+Related n none (some b) = ⊥
+Related n (some a) none = ⊥
+Related n (some a) (some b) = (a.0 ≡ b.0) × Agree n a.1 b.1
 
-    either_to : (c d : Cond) (a b : ℕ) (t : Regs) (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → ((x : ℕ) → ((x ≡ a) ⊎ (x ≡ b)) → Asks x t g m)
-        → Agree (read_by c) t.flags g
-        → Agree (read_by d) t.flags g
-        → (oc : Option Bool) → holds c t.flags ≡ oc
-        → (od : Option Bool) → holds d t.flags ≡ od
-        → Reply
-            (goto π L (λ z. t) first m (oc >>= λ x. od >>= λ y. some (cond (x || y) a b)))
-            m
-            (state ([], either c d a b) (with_flags t g) first)
-    unfolding finish step
-    either_to c d a b t g first m lv ac ad none ec od ed = tt
-    either_to c d a b t g first m lv ac ad (some x) ec none ed = tt
-    either_to c d a b t g first m lv ac ad (some x) ec (some y) ed =
-        to_block (either c d a b) (cond (x || y) a b) t g first m (lv _ (cond_goes (x || y) a b))
-          (λ c' q.
-            rw (← holds-Agree c t.flags g ac, ec, ← holds-Agree d t.flags g ad, ed)
-              (look _ c' (λ z. with_flags t g) first m q))
-          (get_elem? L.blocks (cond (x || y) a b)) refl
+Related-same : (n : Reads) (r : Result) → Related n r r
+Related-same n none = tt
+Related-same n (some a) = (refl, Agree-refl n a.1)
 
-    -- what the jump by a table leaves
-    abbrev tabled : Regs → ℕ → ℕ → Junk → Regs
-    tabled t b₀ t₀ z = record {
-      gpr = update (update t.gpr b₀ (z 0 % 2 ^ 64)) t₀ (z 1 % 2 ^ 64);
-      vec = t.vec;
-      high = t.high;
-      mask = t.mask;
-      flags = LowX.any_flags z;
-      ins = t.ins;
-      outs = t.outs;
-    }
+-- a row that answers by a condition and leaves the flags
+by_condition : (n : Reads) (f g : Flags) (w : Bool → List ℕ) (o : Option Bool)
+    → Agree n f g
+    → Related n (o >>= λ t. some (w t, f)) (o >>= λ t. some (w t, g))
+by_condition n f g w none e = tt
+by_condition n f g w (some t) e = (refl, e)
 
-    tabled-Fit : (t : Regs) (b₀ t₀ : ℕ) (z : Junk) → Fit t → Fit (tabled t b₀ t₀ z)
-    tabled-Fit t b₀ t₀ z f =
-        let u =
-          put-Fit (put-Fit f (Loc.Gpr record { n = b₀ }) _ (mod-lt (z 0) (two-pow-pos 64)))
-            (Loc.Gpr record { n = t₀ }) _ (mod-lt (z 1) (two-pow-pos 64)) in
-        record {
-          general = u.general;
-          vector = u.vector;
-          arguments = u.arguments;
-          outgoing = u.outgoing;
-        }
+carry_Agree : (op : AluOp) (f g : Flags) → Agree (alu_reads op) f g → carry op f ≡ carry op g
+carry_Agree AluOp.Add f g e = refl
+carry_Agree AluOp.Or f g e = refl
+carry_Agree AluOp.And f g e = refl
+carry_Agree AluOp.Sub f g e = refl
+carry_Agree AluOp.Xor f g e = refl
+carry_Agree AluOp.Cmp f g e = refl
+carry_Agree AluOp.Adc f g e = rw (e.0 tt)
+carry_Agree AluOp.Sbb f g e = rw (e.0 tt)
 
-    table_land :
-        (i b₀ t₀ : ℕ) (ls : List ℕ) (k : Known) (t : Regs) (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        (l : ℕ)
-        → ((x : ℕ) → Goes (table i b₀ t₀ ls) x → Leaves (table i b₀ t₀ ls) k (s.entry x))
-        → Fits t m
-        → get_elem? ls (t.gpr i) ≡ some l
-        → (o : Option Code) → get_elem? L.blocks l ≡ o
-        → Reply
-            (elim o as (λ (x : Option Code). Act LowX.State) [
-              | none ↦ stuck
-              | some c ↦ go (λ z. state c (tabled t b₀ t₀ z) first) m
-            ])
-            m
-            (state ([], table i b₀ t₀ ls) (with_flags t g) first)
-    unfolding finish step
-    table_land i b₀ t₀ ls k t g first m l lv fit e none q = tt
-    table_land i b₀ t₀ ls k t g first m l lv fit e (some c) q = λ onward.
-        let b = s.block l c.0 c.1 q in
-        goes {s = state ([], table i b₀ t₀ ls) (with_flags t g) first} {m = m}
-          (λ z. state (b.0, c.1) (tabled t b₀ t₀ z) first) m
-          (ap (goto π L' (tabled t b₀ t₀) first m) e
-            ∙ look l (b.0, c.1) (tabled t b₀ t₀) first m b.3)
-          λ z. onward z _ (LowX.any_flags z, s.entry l, b.0, refl,
-            (b.1, b.2, b.4, (b.6, b.7), Agree-refl _ _, rw (lv l (t.gpr i, e)) tt),
-            (tabled-Fit t b₀ t₀ z fit.0, fit.1))
+-- a load or a store that stops where the address runs out
+fetched_agree : (v : ℕ) (b : Bool) (n : Reads) (f g : Flags)
+    → Agree n f g
+    → Related n (only_if b v >>= λ a. gives a f) (only_if b v >>= λ a. gives a g)
+fetched_agree v true n f g e = (refl, e)
+fetched_agree v false n f g e = tt
 
-    table_to :
-        (i b₀ t₀ : ℕ) (ls : List ℕ) (k : Known) (t : Regs) (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → ((x : ℕ) → Goes (table i b₀ t₀ ls) x → Leaves (table i b₀ t₀ ls) k (s.entry x))
-        → Fits t m
-        → (o : Option ℕ) → get_elem? ls (t.gpr i) ≡ o
-        → Reply
-            (goto π L (tabled t b₀ t₀) first m o)
-            m
-            (state ([], table i b₀ t₀ ls) (with_flags t g) first)
-    table_to i b₀ t₀ ls k t g first m lv fit none e = tt
-    table_to i b₀ t₀ ls k t g first m lv fit (some l) e =
-        table_land i b₀ t₀ ls k t g first m l lv fit e (get_elem? L.blocks l) refl
+pub run_Agree : (op : Op) (n : Reads) (vs : List ℕ) (f g : Flags)
+    → Agree (op_reads op n) f g
+    → Related n ((row op).run vs f) ((row op).run vs g)
+unfolding row three_flags longer
+run_Agree (Op.Mov s d p) n vs f g e = (refl, e)
+run_Agree (Op.Const d v) n vs f g e = (refl, e)
+run_Agree (Op.Store w m r) n vs f g e = (refl, e)
+run_Agree (Op.StoreImm m i) n vs f g e = (refl, e)
+run_Agree (Op.Movzx w d p) n vs f g e = (refl, e)
+run_Agree (Op.Movsx w s d p) n vs f g e = (refl, e)
+run_Agree (Op.Movsxd d p) n vs f g e = (refl, e)
+run_Agree (Op.Lea s d m) n vs f g e = (refl, e)
+run_Agree (Op.Prefetch m) n vs f g e = (refl, e)
+run_Agree (Op.Alu op w d p) n vs f g e =
+    rw (carry_Agree op f g e) (Related-same n ((row (Op.Alu op w d p)).run vs g))
+run_Agree (Op.AluTo op w p r) n vs f g e =
+    rw (carry_Agree op f g e) (Related-same n ((row (Op.AluTo op w p r)).run vs g))
+run_Agree (Op.AluImm op p i) n vs f g e =
+    rw (carry_Agree op f g e) (Related-same n ((row (Op.AluImm op p i)).run vs g))
+run_Agree (Op.Test w p r) n vs f g e = Related-same n ((row (Op.Test w p r)).run vs f)
+run_Agree (Op.Imul s d p) n vs f g e = Related-same n ((row (Op.Imul s d p)).run vs f)
+run_Agree (Op.ImulImm s d p z) n vs f g e = Related-same n ((row (Op.ImulImm s d p z)).run vs f)
+run_Agree (Op.Wide op s p) n vs f g e = Related-same n ((row (Op.Wide op s p)).run vs f)
+run_Agree (Op.Cdq s) n vs f g e = (refl, e)
+run_Agree (Op.Bits op s d p) n vs f g e = Related-same n ((row (Op.Bits op s d p)).run vs f)
+run_Agree (Op.Three ThreeOp.Andn s d p b) n vs f g e =
+    Related-same n ((row (Op.Three ThreeOp.Andn s d p b)).run vs f)
+run_Agree (Op.Three ThreeOp.Pdep s d p b) n vs f g e = (refl, e)
+run_Agree (Op.Three ThreeOp.Pext s d p b) n vs f g e = (refl, e)
+run_Agree (Op.Three ThreeOp.Shlx s d p b) n vs f g e = (refl, e)
+run_Agree (Op.Three ThreeOp.Shrx s d p b) n vs f g e = (refl, e)
+run_Agree (Op.Three ThreeOp.Sarx s d p b) n vs f g e = (refl, e)
+run_Agree (Op.Rorx s d p c) n vs f g e = (refl, e)
+run_Agree (Op.Mulx s h l p) n vs f g e = (refl, e)
+run_Agree (Op.FloatLoad t d m) n vs f g e = (refl, e)
+run_Agree (Op.FloatStore t m x) n vs f g e = (refl, e)
+run_Agree (Op.Movaps d x) n vs f g e = (refl, e)
+run_Agree (Op.VecLoad d m) n vs f g e =
+    fetched_agree (get_or vs 1 0) (ltb (get_or vs 0 0 + 16) (2 ^ 64)) n f g e
+run_Agree (Op.VecStore m x) n vs f g e =
+    fetched_agree (get_or vs 1 0) (ltb (get_or vs 0 0 + 16) (2 ^ 64)) n f g e
+run_Agree (Op.ToXmm s d r) n vs f g e = (refl, e)
+run_Agree (Op.FromXmm s d x) n vs f g e = (refl, e)
+run_Agree (Op.FloatArith op t d x p) n vs f g e = (refl, e)
+run_Agree (Op.Fma t d x p) n vs f g e = (refl, e)
+run_Agree (Op.MixLanes t d x p) n vs f g e = (refl, e)
+run_Agree (Op.Ucomis t x p) n vs f g e = Related-same n ((row (Op.Ucomis t x p)).run vs f)
+run_Agree (Op.IntToFloat t s d x p) n vs f g e = (refl, e)
+run_Agree (Op.FloatToInt t s d p) n vs f g e = (refl, e)
+run_Agree (Op.FloatToFloat t d x p) n vs f g e = (refl, e)
+run_Agree (Op.Unary UnaryOp.Not w p) n vs f g e = (refl, e)
+run_Agree (Op.Unary UnaryOp.Neg w p) n vs f g e =
+    Related-same n ((row (Op.Unary UnaryOp.Neg w p)).run vs f)
+run_Agree (Op.Unary UnaryOp.Swap w p) n vs f g e = (refl, e)
+run_Agree (Op.Unary UnaryOp.Inc w p) n vs f g e =
+    (refl, (e.0, λ h. refl, λ h. refl, λ h. refl, λ h. refl))
+run_Agree (Op.Unary UnaryOp.Dec w p) n vs f g e =
+    (refl, (e.0, λ h. refl, λ h. refl, λ h. refl, λ h. refl))
+run_Agree (Op.Shift op s p c) n vs f g e = (refl, shift_Agree n op _ _ _ f g e)
+run_Agree (Op.ShiftCl op s p) n vs f g e = (refl, shift_Agree n op _ _ _ f g e)
+run_Agree (Op.Set k p) n vs f g e = rw (holds-Agree k f g (Agree-left (read_by k) n f g e)) (
+    by_condition n f g (λ t. [ put_of w8 (get_or vs 0 0) (of_bool t) ]) (holds k g)
+      (Agree-right (read_by k) n f g e))
+run_Agree (Op.Cmov k s d p) n vs f g e = rw (holds-Agree k f g (Agree-left (read_by k) n f g e)) (
+    by_condition n f g (λ t. [ low_part (size s) (cond t (get_or vs 1 0) (get_or vs 0 0)) ])
+      (holds k g) (Agree-right (read_by k) n f g e))
+run_Agree (Op.Vector by d x p) n vs f g e = (refl, e)
+run_Agree (Op.ShiftLanes op l d x count) n vs f g e = (refl, e)
+run_Agree (Op.Pshufd d x order) n vs f g e = (refl, e)
+run_Agree (Op.Signs l d x) n vs f g e = (refl, e)
+run_Agree (Op.TestImm p i) n vs f g e = Related-same n ((row (Op.TestImm p i)).run vs f)
+run_Agree (Op.Bit op s d r) n vs f g e = Related-same n ((row (Op.Bit op s d r)).run vs f)
+run_Agree (Op.Long (Long.Vector by d x p)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Load d m)) n vs f g e =
+    fetched_agree (get_or vs 1 0) (ltb (get_or vs 0 0 + 32) (2 ^ 64)) n f g e
+run_Agree (Op.Long (Long.Store m x)) n vs f g e =
+    fetched_agree (get_or vs 1 0) (ltb (get_or vs 0 0 + 32) (2 ^ 64)) n f g e
+run_Agree (Op.Long (Long.Move d x)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Shift o w d x c)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Pshufd d x c)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Insert d x y up)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Extract d x)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Signs w d x)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Mix t d x p)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Vpermq d x c)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.WidenFloats i d x)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Widen s w d x)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Broadcast w d p)) n vs f g e = (refl, e)
+run_Agree (Op.Long (Long.Grow s u v d x)) n vs f g e = (refl, e)
 
-    ret_to : (k : Known) (t : Regs) (g : Flags) (first : ℕ → ℕ) (m : Mem) (b : Bool)
-        → restored t.gpr first callee_saved ≡ b
-        → Reply
-            (cond b (back (map (word_in t t.ins) (π L.id).results)) stuck)
-            m
-            (state ([], ret) (with_flags t g) first)
-    unfolding finish step
-    ret_to k t g first m true e = λ q.
-        returns {s = state ([], ret) (with_flags t g) first} {m = m}
-          (map (word_in t t.ins) (π L.id).results)
-          (rw (e, s.id, words_Flags t g t.ins (π L.id).results)) q
-    ret_to k t g first m false e = tt
+-- the same core but for the flags
+read-Flags : (c : Core) (h : Flags) (p : Src) → read (set_flags c h) p ≡ read c p
+read-Flags c h (in_gpr r) = refl
+read-Flags c h (in_xmm x) = refl
+read-Flags c h (in_mask k) = refl
+read-Flags c h (whole x n) = refl
+read-Flags c h (mem m n) = refl
+read-Flags c h (counted m r) = refl
+read-Flags c h (spread s) =
+    loads-alike (set_flags c h) c refl refl s.size (lane_addresses c.gpr c s)
+read-Flags c h (address_of m) = refl
+read-Flags c h (literal n) = refl
 
-    closing : (e : LowEnd) (k : Known) (n : Reads) (t : Regs) (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → Onward e k n
-        → Agree n t.flags g
-        → Says k (with_flags t g)
-        → Fits t m
-        → Reply (finish π L e t first m) m (state ([], e) (with_flags t g) first)
-    unfolding finish step
-    closing (jmp l) k n t g first m lv ag says fit =
-        to_block (jmp l) l t g first m
-          ((lv.1 l refl).0 _ says, Agree-less _ _ _ g (lv.1 l refl).1 ag, fit)
-          (λ c' q. look l c' (λ z. with_flags t g) first m q) (get_elem? L.blocks l) refl
-    closing (jcc c a b) k n t g first m lv ag says fit =
-        branches (jcc c a b) a b t g first m
-          (λ x h. ((lv.1 x h).0 _ says, Agree-less _ _ _ g (lv.1 x h).1 ag, fit)) (holds c t.flags)
-          λ c' l x e f q.
-            rw (← holds-Agree c t.flags g (Agree-less _ _ _ g lv.0 ag), e, ← f)
-              (look l c' (λ z. with_flags t g) first m q)
-    closing (either c d a b) k n t g first m lv ag says fit =
-        let both = Agree-less _ _ _ g lv.0 ag in
-        either_to c d a b t g first m
-          (λ x h. ((lv.1 x h).0 _ says, Agree-less _ _ _ g (lv.1 x h).1 ag, fit))
-          (Agree-left (read_by c) (read_by d) _ g both)
-          (Agree-right (read_by c) (read_by d) _ g both) (holds c t.flags) refl (holds d t.flags)
-          refl
-    closing (table i b₀ t₀ ls) k n t g first m lv ag says fit =
-        table_to i b₀ t₀ ls k t g first m (λ x h. (lv.1 x h).0) fit (get_elem? ls (t.gpr i)) refl
-    closing ret k n t g first m lv ag says fit =
-        ret_to k t g first m (restored t.gpr first callee_saved) refl
-    closing trap k n t g first m lv ag says fit = tt
+read_all_Flags :
+    (c : Core) (h : Flags) (ps : List Src) → read_all (set_flags c h) ps ≡ read_all c ps
+read_all_Flags c h [] = refl
+read_all_Flags c h (p ∷ ps) = rw (read-Flags c h p, read_all_Flags c h ps)
 
-    op_same :
-        (e : LowEnd) (k k₁ k' : Known) {ls ls' : List LowInst} {n : Reads} (op : Op) (t : Regs)
-        (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → Follows k (Inst.Op op) k₁
-        → Walk n k₁ ls ls' k'
-        → Onward e k' n
-        → Agree (op_reads op (reads_to n ls)) t.flags g
-        → Says k (with_flags t g)
-        → Fits t m
-        → (o : Option Core) → exec_op op (core t m) ≡ o
-        → Reply
-            (elim o as (λ (x : Option Core). Act LowX.State) [
-              | none ↦ stuck
-              | some c ↦ go (λ z. state (ls, e) (from_core t c) first) (refill m c.mem m.world)
-            ])
-            m
-            (state (Inst.Op op ∷ ls', e) (with_flags t g) first)
-    unfolding step
-    op_same e k k₁ k' op t g first m f w lv ag says fit none q = tt
-    op_same e k k₁ k' {ls' = ls'} op t g first m f w lv ag says fit (some c) q = λ onward.
-        let x = exec_Agree op _ (core t m) c g ag q in
-        let ran : exec_op op (core (with_flags t g) m) ≡ some (set_flags c x.0.flags) =
-          x.1 ∙ ap some x.2 in
-        goes {s = state (Inst.Op op ∷ ls', e) (with_flags t g) first} {m = m}
-          (λ z. state (ls', e) (with_flags (from_core t c) x.0.flags) first)
-          (refill m c.mem m.world)
-          (ap
-            (λ (o : Option Core). elim o as (λ (y : Option Core). Act LowX.State) [
-              | none ↦ stuck
-              | some d ↦
-                  go (λ z. state (ls', e) (from_core (with_flags t g) d) first)
-                    (refill m d.mem m.world)
-            ])
-            ran)
-          λ z.
-            onward (λ n. 0) _ (x.0.flags, _, ls', refl,
-                (_, _, w, lv, x.3, f (with_flags t g) m _ says ran),
-                op-Fit chip op t m c fit.0 fit.1 q)
+store-flags : (c d : Core) (h : Flags) (n x v : ℕ)
+    → store c n x v ≡ some d
+    → (store (set_flags c h) n x v ≡ some (set_flags d h)) × (d.flags ≡ c.flags)
+store-flags c d h n x v e = go (allowed can_write c.perm n x) e
+  where
+    go : (b : Bool)
+        → only_if b (set_mem c (store_bytes c.mem n x v)) ≡ some d
+        → (only_if b (set_mem (set_flags c h) (store_bytes c.mem n x v)) ≡ some (set_flags d h))
+          × (d.flags ≡ c.flags)
+    go true e =
+        let same : set_mem c (store_bytes c.mem n x v) ≡ d = some-injective _ _ e in
+        rw (← same) (refl, refl)
+    go false e = absurd (none-ne-some _ e)
 
-    op_gone :
-        (e : LowEnd) (k k' : Known) {ls ls' : List LowInst} {n : Reads} (op : Op) (t : Regs)
-        (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → Answered k op (reads_to n ls)
-        → Walk n k ls ls' k'
-        → Onward e k' n
-        → Agree (op_reads op (reads_to n ls)) t.flags g
-        → Says k (with_flags t g)
-        → Fits t m
-        → (o : Option Core) → exec_op op (core t m) ≡ o
-        → Reply
-            (elim o as (λ (x : Option Core). Act LowX.State) [
-              | none ↦ stuck
-              | some c ↦ go (λ z. state (ls, e) (from_core t c) first) (refill m c.mem m.world)
-            ])
-            m
-            (state (Inst.Nop ∷ ls', e) (with_flags t g) first)
-    unfolding step
-    op_gone e k k' op t g first m a w lv ag says fit none q = tt
-    op_gone e k k' {ls = ls} {ls' = ls'} op t g first m a w lv ag says fit (some c) q = λ onward.
-        let x = exec_Agree op _ (core t m) c g ag q in
-        let ans = a (with_flags t g) m x.0 fit.0.general says x.1 in
-        let gpr_same : c.gpr ≡ t.gpr = sym (ap (λ (d : Core). d.gpr) x.2) ∙ ans.0 in
-        let xmm_same : c.vec ≡ t.vec = sym (ap (λ (d : Core). d.vec) x.2) ∙ ans.1.0 in
-        let high_same : c.high ≡ t.high = sym (ap (λ (d : Core). d.high) x.2) ∙ ans.1.1 in
-        let mask-same : c.mask ≡ t.mask = sym (ap (λ (d : Core). d.mask) x.2) ∙ ans.1.2 in
-        let mem_same : c.mem ≡ m.at = sym (ap (λ (d : Core). d.mem) x.2) ∙ ans.2 in
-        let regs_same : with_flags (from_core t c) g ≡ with_flags t g = λ i. record {
-          gpr = gpr_same i;
-          vec = xmm_same i;
-          high = high_same i;
-          mask = mask-same i;
-          flags = g;
-          ins = t.ins;
-          outs = t.outs;
-        } in
-        let stays : refill m c.mem m.world ≡ m = ap (λ (b : Bytes). refill m b m.world) mem_same in
-        goes {s = state (Inst.Nop ∷ ls', e) (with_flags t g) first} {m = m}
-          (λ z. state (ls', e) (with_flags t g) first) m refl
-          λ z.
-            subst
-              (λ (n : Mem).
-                Replies X F Q (Phase.before true) (state (ls', e) (with_flags t g) first) n)
-              stays
-              (onward (λ n. 0) _ (g, _, ls',
-                  ap (λ (r : Regs). state (ls', e) r first) (sym regs_same),
-                  (_, _, w, lv, Agree-trans _ _ _ g x.3 ans.3, rw regs_same says),
-                  op-Fit chip op t m c fit.0 fit.1 q))
+-- a write touches no flag
+write-flags : (a : ℕ → ℕ) (p : Dst) (v : ℕ) (c d : Core) (h : Flags)
+    → write a c p v ≡ some d
+    → (write a (set_flags c h) p v ≡ some (set_flags d h)) × (d.flags ≡ c.flags)
+write-flags a (to_gpr r) v c d h e =
+    let same : set_gpr c r v ≡ d = some-injective _ _ e in rw (← same) (refl, refl)
+write-flags a (to_vec x) v c d h e =
+    let same : set_vec c x v ≡ d = some-injective _ _ e in rw (← same) (refl, refl)
+write-flags a (to_whole x) v c d h e =
+    let same : set_whole c x v ≡ d = some-injective _ _ e in rw (← same) (refl, refl)
+write-flags a (to_mask k) v c d h e =
+    let same : set_mask c k v ≡ d = some-injective _ _ e in rw (← same) (refl, refl)
+write-flags a (to_mem m n) v c d h e = store-flags c d h n _ v e
+write-flags a (to_counted m r) v c d h e = store-flags c d h (a r) _ v e
+write-flags a (to_spread s) v c d h e = (stores-flags s.size (lane_addresses a c s) v c d h e,
+    ap (λ (x : Core). x.flags) (stores-only s.size (lane_addresses a c s) v c d e))
 
-    op_swap :
-        (e : LowEnd) (k k' : Known) {ls ls' : List LowInst} {n : Reads} (op op' : Op) (t : Regs)
-        (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → Replaces op op' (reads_to n ls)
-        → Walk n unknown ls ls' k'
-        → Onward e k' n
-        → Agree (op_reads op (reads_to n ls)) t.flags g
-        → Fits t m
-        → (o : Option Core) → exec_op op (core t m) ≡ o
-        → Reply
-            (elim o as (λ (x : Option Core). Act LowX.State) [
-              | none ↦ stuck
-              | some c ↦ go (λ z. state (ls, e) (from_core t c) first) (refill m c.mem m.world)
-            ])
-            m
-            (state (Inst.Op op' ∷ ls', e) (with_flags t g) first)
-    unfolding step
-    op_swap e k k' op op' t g first m a w lv ag fit none q = tt
-    op_swap e k k' {ls' = ls'} op op' t g first m a w lv ag fit (some c) q = λ onward.
-        let x = exec_Agree op _ (core t m) c g ag q in
-        let y = a (with_flags t g) m (set_flags c x.0.flags) (x.1 ∙ ap some x.2) in
-        goes {s = state (Inst.Op op' ∷ ls', e) (with_flags t g) first} {m = m}
-          (λ z. state (ls', e) (with_flags (from_core t c) y.0) first) (refill m c.mem m.world)
-          (ap
-            (λ (o : Option Core). elim o as (λ (u : Option Core). Act LowX.State) [
-              | none ↦ stuck
-              | some d ↦
-                  go (λ z. state (ls', e) (from_core (with_flags t g) d) first)
-                    (refill m d.mem m.world)
-            ])
-            y.1)
-          λ z.
-            onward (λ n. 0) _ (y.0, unknown, ls', refl,
-                (_, _, w, lv, Agree-trans _ _ _ y.0 x.3 y.2, tt),
-                op-Fit chip op t m c fit.0 fit.1 q)
+write_then :
+    (a : ℕ → ℕ) (p : Dst) (ps : List Dst) (v : ℕ) (vs : List ℕ) (c d : Core) (h : Flags)
+    (o : Option Core)
+    → write a c p v ≡ o
+    → ((c₁ : Core)
+        → write_all a ps vs c₁ ≡ some d
+        → (write_all a ps vs (set_flags c₁ h) ≡ some (set_flags d h)) × (d.flags ≡ c₁.flags))
+    → (o >>= write_all a ps vs) ≡ some d
+    → ((write a (set_flags c h) p v >>= write_all a ps vs) ≡ some (set_flags d h))
+      × (d.flags ≡ c.flags)
+write_then a p ps v vs c d h none q next e = absurd (none-ne-some _ e)
+write_then a p ps v vs c d h (some c₁) q next e =
+    let one = write-flags a p v c c₁ h q in
+    let rest = next c₁ e in (rw one.0 rest.0, rest.1 ∙ one.1)
 
-    Move-same :
-        (e : LowEnd) (k k₁ k' : Known) {ls ls' : List LowInst} {n : Reads} (d x : Loc) (t : Regs)
-        (g : Flags) (first : ℕ → ℕ) (m : Mem)
-        → Follows k (Inst.Move d x) k₁
-        → Walk n k₁ ls ls' k'
-        → Onward e k' n
-        → Agree (reads_to n ls) t.flags g
-        → Says k (with_flags t g)
-        → Fits t m
-        → (b : Bool) → eqb (holds_bits d) (holds_bits x) ≡ b
-        → Reply
-            (cond b (go (λ z. state (ls, e) (put_both t d (get t x) (above t x)) first) m) stuck)
-            m
-            (state (Inst.Move d x ∷ ls', e) (with_flags t g) first)
-    unfolding step
-    Move-same e k k₁ k' d x t g first m f w lv ag says fit false q = tt
-    Move-same e k k₁ k' {ls' = ls'} d x t g first m f w lv ag says fit true q = λ onward.
-        goes {s = state (Inst.Move d x ∷ ls', e) (with_flags t g) first} {m = m}
-          (λ z. state (ls', e) (with_flags (put_both t d (get t x) (above t x)) g) first) m
-          (rw (q, get-Flags t g x, above_flags t g x, put-flags t g d (get t x) (above t x)))
-          λ z.
-            onward (λ n. 0) _ (g, _, ls', refl, (_, _, w, lv, rw (put_Keeps t d _ _) ag,
-                  subst (Says k₁) (put-flags t g d (get t x) (above t x)) (
-                    Says_both k₁ (with_flags t g) d (get t x) (above t x) (
-                      subst (λ (n : ℕ). Says k₁ (put (with_flags t g) d n)) (get-Flags t g x)
-                        (f _ says)))),
-                (both-fit fit.0 d (get t x) (above t x)
-                  (rw (eq_of_Passes-eqb (holds_bits d) (holds_bits x) (rw q tt)) (get-Fit fit.0 x)),
-                fit.1))
+write_all_flags : (a : ℕ → ℕ) (ps : List Dst) (vs : List ℕ) (c d : Core) (h : Flags)
+    → write_all a ps vs c ≡ some d
+    → (write_all a ps vs (set_flags c h) ≡ some (set_flags d h)) × (d.flags ≡ c.flags)
+write_all_flags a [] vs c d h e =
+    let same : c ≡ d = some-injective _ _ e in rw (← same) (refl, refl)
+write_all_flags a (p ∷ ps) [] c d h e = absurd (none-ne-some _ e)
+write_all_flags a (p ∷ ps) (v ∷ vs) c d h e =
+    write_then a p ps v vs c d h (write a c p v) refl (λ c₁ q. write_all_flags a ps vs c₁ d h q) e
 
-    advance :
-        (e : LowEnd) {k k' : Known} {ls ls' : List LowInst} {n : Reads} (t : Regs) (g : Flags)
-        (first : ℕ → ℕ) (m : Mem)
-        → Walk n k ls ls' k'
-        → Onward e k' n
-        → Agree (reads_to n ls) t.flags g
-        → Says k (with_flags t g)
-        → Fits t m
-        → Reply (step π L ls e t first m) m (state (ls', e) (with_flags t g) first)
-    unfolding step Low.after_call Low.clobber
-    advance e t g first m done lv ag says fit = closing e _ _ t g first m lv ag says fit
-    advance e t g first m (same {k = k} {k₁ = k₁} {k' = k'} {ls' = ys} Inst.Nop f w) lv ag says
-          fit =
-        λ onward.
-          goes (λ z. state (ys, e) (with_flags t g) first) m refl
-            λ z. onward (λ n. 0) _ (g, k₁, ys, refl, (k', _, w, lv, ag, f _ says), fit)
-    advance e t g first m (same {k = k} {k₁ = k₁} {k' = k'} (Inst.Op op) f w) lv ag says fit =
-        op_same e k k₁ k' op t g first m f w lv ag says fit (exec_op op (core t m)) refl
-    advance e t g first m (same {k = k} {k₁ = k₁} {k' = k'} (Inst.Move d x) f w) lv ag says fit =
-        Move-same e k k₁ k' d x t g first m f w lv ag says fit (eqb (holds_bits d) (holds_bits x))
-          refl
-    advance e t g first m (same {k₁ = k₁} {k' = k'} {ls = xs} {ls' = ys} (Inst.Call c) f w) lv ag
-          says fit =
-        λ need onward.
-          calls {s = state (Inst.Call c ∷ ys, e) (with_flags t g) first} {m = m} c.id
-            (map (word_in t t.outs) (π c.id).params)
-            (λ ws z.
-              state (ys, e) (Low.receive_all (Low.after_call (π c.id) t z) (π c.id).results ws)
-                first)
-            (ap
-              (λ (ws : List ℕ). call c.id ws λ ws' z.
-                state (ys, e) (Low.receive_all (Low.after_call (π c.id) t z) (π c.id).results ws')
-                  first)
-              (words_Flags t g t.outs (π c.id).params))
-            need
-            λ rs at world z words bytes gives.
-              onward rs at world z _ words bytes gives
-                ((Low.receive_all (Low.after_call (π c.id) t z) (π c.id).results rs).flags, k₁, ys,
-                  refl, (k', _, w, lv, Agree-refl _ _, rw f tt),
-                  (receive_all_Fit (after_call-Fit (π c.id) fit.0 z) (π c.id).results rs words,
-                  bytes))
-    advance e t g first m (same {k₁ = k₁} {k' = k'} {ls' = ys} (Inst.Havoc d) f w) lv ag says fit =
-        λ onward.
-          goes
-            (λ z. state (ys, e) (put_both (with_flags t g) d (z 0 % 2 ^ holds_bits d) (z 1)) first)
-            m refl
-            λ z. onward z _ (g, k₁, ys,
-              ap (λ (r : Regs). state (ys, e) r first)
-                (put-flags t g d (z 0 % 2 ^ holds_bits d) (z 1)),
-              (k', _, w, lv, rw (put_Keeps t d (z 0 % 2 ^ holds_bits d) (z 1)) ag,
-                subst (Says k₁) (put-flags t g d (z 0 % 2 ^ holds_bits d) (z 1))
-                  (Says_both k₁ (with_flags t g) d (z 0 % 2 ^ holds_bits d) (z 1) (f _ _ says))),
-              (both-fit fit.0 d _ (z 1) (mod-lt (z 0) (two-pow-pos (holds_bits d))), fit.1))
-    advance e t g first m (same {k₁ = k₁} {k' = k'} {ls' = ys} (Inst.Address d at) f w) lv ag says
-          fit =
-        λ onward.
-          let v = m.space.symbol at % 2 ^ 64 in
-          goes (λ z. state (ys, e) (put (with_flags t g) (Loc.Gpr d) v) first) m refl
-            λ z. onward z _ (g, k₁, ys,
-              ap (λ (r : Regs). state (ys, e) r first) (put-flags t g (Loc.Gpr d) v 0), (k', _, w,
-                lv, rw (put_Keeps t (Loc.Gpr d) v 0) ag,
-                rw (← put-flags t g (Loc.Gpr d) v 0) (f _ _ says)),
-              (put-Fit fit.0 (Loc.Gpr d) v (mod-lt _ (two-pow-pos 64)), fit.1))
-    advance e t g first m (gone {k = k} {k' = k'} op a w) lv ag says fit =
-        op_gone e k k' op t g first m a w lv ag says fit (exec_op op (core t m)) refl
-    advance e t g first m (swap {k = k} {k' = k'} op op' a w) lv ag says fit =
-        op_swap e k k' op op' t g first m a w lv ag fit (exec_op op (core t m)) refl
+-- an operation on flags that agree: the same but for the flags, which agree as far as is read after
+-- it the answers of a row, written
+written : (μ : Micro) (n : Reads) (c d : Core) (g : Flags) (r₁ r₂ : Result)
+    → Related n r₁ r₂
+    → (r₁ >>= λ r. write_all c.gpr μ.writes r.0 (set_flags c r.1)) ≡ some d
+    → (d' : Core) × ((r₂ >>= λ r. write_all c.gpr μ.writes r.0 (set_flags c r.1)) ≡ some d')
+      × (d' ≡ set_flags d d'.flags)
+      × Agree n d.flags d'.flags
+written μ n c d g none none rel e = absurd (none-ne-some _ e)
+written μ n c d g (some a) (some b) rel e =
+    let w = write_all_flags c.gpr μ.writes a.0 (set_flags c a.1) d b.1 e in
+    (set_flags d b.1, rw (← rel.0) w.0, refl, rw w.1 rel.1)
+written μ n c d g none (some b) rel e = elim rel [ ]
+written μ n c d g (some a) none rel e = elim rel [ ]
 
-    reply : (u v : LowX.State) (m : Mem) → Together u v m → Reply ((Low.meaning π L).act u m) m v
-    reply u v m r = rw r.3 (advance u.end u.regs r.0 u.first m r.4.2 r.4.3 r.4.4 r.4.5 r.5)
+perform-Agree : (μ : Micro) (n : Reads) (c d : Core) (g : Flags)
+    → ((vs : List ℕ) → Related n (μ.run vs c.flags) (μ.run vs g))
+    → perform μ c ≡ some d
+    → (d' : Core) × (perform μ (set_flags c g) ≡ some d')
+      × (d' ≡ set_flags d d'.flags)
+      × Agree n d.flags d'.flags
+unfolding perform
+perform-Agree μ n c d g rel e = rw (read_all_Flags c g μ.reads) (by (read_all c μ.reads) e)
+  where
+    by : (o : Option (List ℕ))
+        → (o >>= λ vs. μ.run vs c.flags >>= λ r. write_all c.gpr μ.writes r.0 (set_flags c r.1))
+          ≡ some d
+        → (d' : Core) × ((o >>= λ vs.
+              μ.run vs g >>= λ r. write_all c.gpr μ.writes r.0 (set_flags c r.1))
+            ≡ some d')
+          × (d' ≡ set_flags d d'.flags)
+          × Agree n d.flags d'.flags
+    by none e = absurd (none-ne-some _ e)
+    by (some vs) e = written μ n c d g (μ.run vs c.flags) (μ.run vs g) (rel vs) e
 
-    followed : Tracks (Low.meaning π L) F (no_pauses _) Together X Q
-    followed = record {
-      on_go = λ u v m m' k r e onward.
-          subst (λ (a : Act LowX.State). Reply a m v) e (reply u v m r) onward;
-      on_call = λ u v m g ws k r e need onward.
-          subst (λ (a : Act LowX.State). Reply a m v) e (reply u v m r) need onward;
-      on_ret = λ u v m rs r e q. subst (λ (a : Act LowX.State). Reply a m v) e (reply u v m r) q;
-    }
+-- an operation on flags that agree: the same but for the flags, which agree as far as is read after
+-- it
+pub exec_Agree : (op : Op) (n : Reads) (c d : Core) (g : Flags)
+    → Agree (op_reads op n) c.flags g
+    → exec_op op c ≡ some d
+    → (d' : Core) × (exec_op op (set_flags c g) ≡ some d')
+      × (d' ≡ set_flags d d'.flags)
+      × Agree n d.flags d'.flags
+exec_Agree op n c d g e q = perform-Agree (row op) n c d g (λ vs. run_Agree op n vs c.flags g e) q
 
-  same_start :
-      (base : ℕ) (ws : List ℕ) (y : Junk) → Low.initial π L' base ws y ≡ Low.initial π L base ws y
-  unfolding Low.initial
-  same_start base ws y = rw (s.id, s.outgoing)
+abbrev pub with_flags : Regs → Flags → Regs
+with_flags t g = record {
+  gpr = t.gpr;
+  vec = t.vec;
+  high = t.high;
+  mask = t.mask;
+  flags = g;
+  ins = t.ins;
+  outs = t.outs;
+}
 
-  initial-Fit : (base : ℕ) (ws : List ℕ) (y : Junk) → AreWords ws → Fit (Low.initial π L base ws y)
-  unfolding Low.initial
-  initial-Fit base ws y words =
-      receive_all_Fit
-        (put-Fit (any_Fit LowX.x64 y) (Loc.Gpr record { n = 4 }) _ (mod-lt _ (two-pow-pos 64)))
-        (π L.id).params ws words
+-- flags that agree as far as one side says, and as far as the other
+pub Agree-trans : (n : Reads) (f g h : Flags) → Agree n f g → Agree n g h → Agree n f h
+Agree-trans n f g h a b = (λ x. a.0 x ∙ b.0 x, λ x. a.1 x ∙ b.1 x, λ x. a.2 x ∙ b.2 x,
+    λ x. a.3 x ∙ b.3 x, λ x. a.4 x ∙ b.4 x)
 
-  starts : (base : ℕ) (ws : List ℕ) (m : Mem) (at : Bytes) (y : Junk)
-      → AreWords ws
-      → Fresh m base L.area at
-      → (z : Junk) × Together
-          ((Low.meaning π L).enter base ws z)
-          ((Low.meaning π L').enter base ws y)
-          (grant m base L.area at)
-  starts base ws m at y words fresh = (y, ((Low.initial π L base ws y).flags, unknown, [],
-      ap (λ (r : Regs). state ([], jmp 0) r r.gpr) (same_start base ws y), (unknown, s.needs 0,
-        done, ((λ h. absurd h, λ h. absurd h, λ h. absurd h, λ h. absurd h),
-          λ x e. (λ t u. rw (e, s.first) tt, rw e (λ h. h, λ h. h, λ h. h, λ h. h))),
-        Agree-refl _ _, tt),
-      (initial-Fit base ws y words, fresh.bytes)))
+pub get-Flags : (t : Regs) (g : Flags) (s : Loc) → get (with_flags t g) s ≡ get t s
+get-Flags t g (Loc.Gpr r) = refl
+get-Flags t g (Loc.Xmm x) = refl
+get-Flags t g (Loc.In k) = refl
+get-Flags t g (Loc.Out k) = refl
 
-pub Swept-refines :
-    (π : ℕ → Places) (L L' : Graph) → Swept L L' → Low.meaning π L ⊑ Low.meaning π L'
-Swept-refines π L L' s =
-    refines (Low.meaning π L) (Low.meaning π L') (no_pauses _) (Together π L L' s) s.area
-      (λ X Q. followed π L L' s X Q) (starts π L L' s)
+pub above_flags : (t : Regs) (g : Flags) (s : Loc) → above (with_flags t g) s ≡ above t s
+above_flags t g (Loc.Gpr r) = refl
+above_flags t g (Loc.Xmm x) = refl
+above_flags t g (Loc.In k) = refl
+above_flags t g (Loc.Out k) = refl
+
+pub put-flags : (t : Regs) (g : Flags) (d : Loc) (v u : ℕ)
+    → put_both (with_flags t g) d v u ≡ with_flags (put_both t d v u) g
+put-flags t g (Loc.Gpr r) v u = refl
+put-flags t g (Loc.Xmm x) v u = refl
+put-flags t g (Loc.In k) v u = refl
+put-flags t g (Loc.Out k) v u = refl
+
+pub put_Keeps : (t : Regs) (d : Loc) (v u : ℕ) → (put_both t d v u).flags ≡ t.flags
+put_Keeps t (Loc.Gpr r) v u = refl
+put_Keeps t (Loc.Xmm x) v u = refl
+put_Keeps t (Loc.In k) v u = refl
+put_Keeps t (Loc.Out k) v u = refl
+
+-- what is known names no vector register
+says_vectors : (k : Known) (t : Regs) (x : Vreg) (v u : ℕ)
+    → Says k (put t (Loc.Xmm x) v)
+    → Says k (put_both t (Loc.Xmm x) v u)
+says_vectors unknown t x v u s = s
+says_vectors (compared w a (in_reg b)) t x v u s = s
+says_vectors (compared w a (constant n)) t x v u s = s
+says_vectors (tested w r wholly written) t x v u s = s
+says_vectors (copied a b) t x v u s = s
+says_vectors (subtracted w r a b) t x v u s = s
+says_vectors (added w r a b) t x v u s = s
+says_vectors (held r) t x v u s = s
+says_vectors (raised r z) t x v u s = s
+
+pub Says_both :
+    (k : Known) (t : Regs) (d : Loc) (v u : ℕ) → Says k (put t d v) → Says k (put_both t d v u)
+Says_both k t (Loc.Gpr r) v u s = s
+Says_both k t (Loc.Xmm x) v u s = says_vectors k t x v u s
+Says_both k t (Loc.In j) v u s = s
+Says_both k t (Loc.Out j) v u s = s
+
+word_Flags : (t : Regs) (g : Flags) (cells : ℕ → ℕ) (p : Where)
+    → word_in (with_flags t g) cells p ≡ word_in t cells p
+word_Flags t g cells (SystemV.gpr r) = refl
+word_Flags t g cells (SystemV.vec x) = refl
+word_Flags t g cells (SystemV.stack k) = refl
+
+pub words_Flags : (t : Regs) (g : Flags) (cells : ℕ → ℕ) (ps : List Where)
+    → map (word_in (with_flags t g) cells) ps ≡ map (word_in t cells) ps
+words_Flags t g cells [] = refl
+words_Flags t g cells (p ∷ ps) =
+    ap₂ (λ (x : ℕ) (xs : List ℕ). x ∷ xs) (word_Flags t g cells p) (words_Flags t g cells ps)

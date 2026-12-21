@@ -1,24 +1,14 @@
 -- expect: accept
+-- nf: four
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module Data.Nat of the library fixture `basic` (docs/packaging.md §1–§2): a data type, an
--- operator with its fixity, and a private helper that importers cannot see.
-pub mod Double
+-- Module Data.Nat.Double: imports its sibling `Data.Nat` (module name = path below src/),
+-- unqualified names through `using`, the rest qualified; the imported operator keeps its fixity.
+use basic.Data.Nat
+from basic.Data.Nat use ℕ, ◌+◌
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+abbrev pub double : ℕ → ℕ
+double n = n + n
 
-pub ℕ-isSet : IsSet ℕ
-ℕ-isSet = hlevel
-
-infixl 6 ◌+◌
-abbrev pub ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-abbrev step : ℕ → ℕ
-step n = suc n
-
-abbrev pub two : ℕ
-two = step (step zero)
+abbrev four : ℕ
+four = double Nat.two

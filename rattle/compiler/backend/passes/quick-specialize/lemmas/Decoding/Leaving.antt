@@ -1,560 +1,632 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Statements that leave or do nothing, storage, and one statement after another.
+-- A body is read inside a block, a loop or a storage.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.specializer.specs.Internal.Building use
-    AddsNoLeaf, AddsOwn, Does, Exits, IfSound, IsDated, IsOpenAt, KeepsKnowledge, Sees, Touches,
-    row_of, state_of, variable_of
-from Rattle.specializer.specs.Internal.Decoding use Claim, IsFit, IsRead, Step
+    AddsNoLeaf, AddsOwn, Advances, DoesIf, Forgets, IfSound, IsBlockAt, IsSound, KeepsKnowledge,
+    Sees, nothing_stored, row_of, state_of, variable_of
+from Rattle.specializer.specs.Internal.Decoding use
+    Advanced, AreFair, IsAfterRow, IsOrderly, Serves, Stay, Step
 from Rattle.specializer.specs.Internal.Nested.Reading use Reads, ReadsAll
-from Rattle.specializer.specs.Internal.Scoping use AppendsOwn, MovesExits
+from Rattle.specializer.specs.Internal.Scoping use DropsOrEnds
 from Rattle.specializer.specs.Internal.Tables use HasFlags, instruction_of, tables_of
-from Rattle.specializer.specs.Lemmas.Building use seen_before
-from Rattle.specializer.specs.Lemmas.Decoding.Nesting use can_direct, seen_in
-from Rattle.specializer.specs.Lemmas.Decoding.Operands use
-    does_nothing, known_row, may_read, none_passed, plain_row, unit_is_fair
-from Rattle.specializer.specs.Lemmas.Decoding.Pushing use CanPush, pushed
+from Rattle.specializer.specs.Internal.Terms.Meaning use Scope
+from Rattle.specializer.specs.Lemmas.Building use
+    advances_then, forgets_down_to, forgets_no_variable, seen_before
+from Rattle.specializer.specs.Lemmas.Decoding.Operands use known_row, plain_row
+from Rattle.specializer.specs.Lemmas.Decoding.Pushing use CanPush, lasts_as, pushed
 from Rattle.specializer.specs.Lemmas.Decoding.Steps use
-    advanced, advanced_then, dated_as_known, did, knowing, known_after, noted, served_before,
-    small_targets, step_then, step_to
-from Rattle.specializer.specs.Lemmas.Decoding.Watching use from_the_end
-from Rattle.specializer.specs.Lemmas.Prefixes use is_itself
+    AreKnown, advanced_then, known_after, notes_nothing, served_before, still_after, still_dated,
+    still_orderly
+from Rattle.specializer.specs.Lemmas.Walk.Nesting use opener_is_open
 from Rattle.specializer.specs.Types.Builder use Builder
 from Rattle.specializer.specs.Types.DecodeDecoder use Decoder
 from Rattle.specializer.types use
-    builder-Variable as Variable, code-Instruction as Instruction, code-Op as Kind
-from Rattle.specializer_rules.specs.Building use GoesOn, Lasts, Scene, State, is_lasting
-from Rattle.specializer_rules.specs.Decoded use ReadsOperand, ReadsStatement
+    builder-Variable as Own-Variable, code-Instruction as Instruction, code-Op as Kind
+from Rattle.specializer_rules.specs.Alike use has_place, reads_term
+from Rattle.specializer_rules.specs.Building use
+    Foresees, IsOpenAt, Scene, World, can_be_read, has_list, is_target, no_index
+from Rattle.specializer_rules.specs.Decoded use ReadsBody
 from Rattle.specializer_rules.specs.Decoding use
-    Accepts, Ahead, Assigned, Assigns, AssignsIn, Behind, IsTypeTerm, Visit, at_the_end, then,
-    via_exit, via_leaf, via_storage
+    Assigned, Assigns, AssignsIn, via_block, via_leaf, via_loop
+from Rattle.specializer_rules.specs.Finished use operands_in
 from Rattle.specializer_rules.specs.Following use Side
-from Rattle.specializer_rules.specs.Lemmas.Building.Reading use typed
-from Rattle.specializer_rules.specs.Lemmas.Building.Rows use row_stopped, unreachable_here
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Leaving use
-    aborted, at_last, before_rest, exited, faulted, first_of, never_ends, past_label, returned,
-    still_accepts
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Nesting use read_storage, storage_scene
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Points use
-    at_next, one_then, row_at_end, stands_still
-from Rattle.specializer_rules.specs.Lemmas.Decoding.Statements use has_read, reading, starting
+from Rattle.specializer_rules.specs.Lemmas.Building.Ending use still_known
+from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use foreseen, foresees_lasting
+from Rattle.specializer_rules.specs.Lemmas.Building.Listing use op_is_inside, row_end
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Leaving use never_ends
+from Rattle.specializer_rules.specs.Lemmas.Decoding.Nesting use
+    block_scene, loop_scene, read_block, read_loop
 use Rattle.specializer_rules.specs.Lemmas.Scoping
-from Rattle.specializer_rules.specs.Moves use Begins, Sets, Stopped
-from RattleDenotation.Denotation use Flow
+from Rattle.specializer_rules.specs.Moves use Closed, opener, with_row
+from Rattle.specializer_rules.specs.Open use row
+from Rattle.specializer_rules.specs.Scoping use IsFree, IsScoping
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use skip, ◌⨾◌
-from RattleLists.Elements use mapped_at
-from RattleLists.Members use in_at
-from RattleLists.Naming use with_value
-from RattleMirOptimizer.Proofs.Hiding.Laws use hides_at, hides_fault
-from RattleMirOptimizer.Proofs.Locals.Simulation use run_single
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code
+from RattleLanguage.Types use Declarations
+from RattleLists.Elements use mapped_at, mapped_from
+from RattleLists.Ends use length_next
+from RattleLists.Members use in_front, in_front_or_last, last_is_in
 use RattleSpecializer.Code as Theory
-from RattleSpecializer.Meaning use AreAmong, Ready, also, at
-from RattleTrees.Proofs.Tree use fault-bind
-from RattleTrees.Tree use ◌>>=◌
+from RattleSpecializer.Meaning use AreAmong
+from RattleTables.Table use IsIn
 from native.List use get_elem?, length, length-map
-from std.Bool use false, false≢true, true
-from std.List use List, [], reverse, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none, none-ne-some, some
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], map-append, reverse, reverse-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, none-ne-some, some, some-injective
 from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
--- ## A visit is made of its parts
+-- ## Another floor, and other targets
 
-abbrev pub visit_of :
-    {Index : Type 0} → Side → Assigned → List Assigned → (Index → Flow → Code Flow) → Visit Index
-visit_of source watched around rest = record {
-  old = source;
-  watched = watched;
-  around = around;
-  rest = rest;
+mod _ (b : Builder) (d : Decoder) (floor loops : ℕ) (targets : List ℕ) where
+  abbrev floored : Builder
+  floored = record b { floor = floor }
+
+  abbrev aimed : Decoder
+  aimed = record d { loops = loops; targets = targets }
+
+  pub reframed : {declarations : Declarations} {site : ℕ}
+      → IsOrderly b d declarations site
+      → IsAfterRow b floor
+      → ((target : ℕ) → IsIn target targets → IsOpenAt (state_of b).out target × (target < 2 ^ 32))
+      → IsOrderly floored aimed declarations site
+  reframed it is_after are_open = record {
+    sound = record {
+      table = it.sound.table;
+      stocked = it.sound.stocked;
+      built = it.sound.built;
+      has_flags = it.sound.has_flags;
+      listed = it.sound.listed;
+    };
+    dated = it.dated;
+    floor = is_after;
+    first_list = it.first_list;
+    are_open = are_open;
+    inside = it.inside;
+    counted = it.counted;
+    uses = elim it.uses [
+      | inl over ↦ inl over
+      | inr uses ↦ inr (record { rows = uses.rows; variables = uses.variables; held = uses.held })
+    ];
+    scoping = record {
+      earlier = it.scoping.earlier;
+      bases = it.scoping.bases;
+      near = it.scoping.near;
+      scoped = it.scoping.scoped;
+      recalls = record { variables = it.scoping.recalls.variables; held = it.scoping.recalls.held };
+    };
+    rows = λ own listed.
+        let known = it.rows own listed in
+        record {
+          call = known.call;
+          other = known.other;
+          address = known.address;
+          valued = known.valued;
+        };
+    removable = it.removable;
+    callees = it.callees;
+    sites = it.sites;
+    started = it.started;
+    covered = it.covered;
+  }
+
+  pub served_as_before :
+      {declarations : Declarations} {scope : Scope} {world : World} {source : Side}
+      {watched : Assigned}
+      → Serves floored aimed declarations scope world source watched
+      → Serves b d declarations scope world source watched
+  served_as_before it = record {
+    is_source = it.is_source;
+    arguments = it.arguments;
+    means = it.means;
+    in_scope = it.in_scope;
+    is_open = it.is_open;
+    own = it.own;
+    types = it.types;
+    callees = it.callees;
+    calls = it.calls;
+    watches = it.watches;
+    is_supported = it.is_supported;
+  }
+
+mod _ {declarations : Declarations} {site : ℕ} where
+  -- The body has been read with one more target.
+  pub unnested :
+      {a opened last : Builder} {x y : Decoder} (inner_floor inner_loops position floor loops : ℕ)
+      (left : List ℕ)
+      → Advanced declarations site a opened x x
+      → Advanced declarations site
+          (record opened { floor = inner_floor })
+          last
+          (record x { loops = inner_loops; targets = x.targets ++ [ position ] })
+          y
+      → (floor ≡ a.floor) × (left ≡ x.targets)
+      → Advanced declarations site a
+          (record last { floor = floor })
+          x
+          (record y { loops = loops; targets = left })
+  unnested {opened = opened} {last} {x} {y} inner_floor _ position floor loops left first inner
+        (same_floor, same_targets) =
+      let it = inner.advances in
+      let after_opener = still_after (record opened { floor = inner_floor }) last opened.floor it in
+      advanced_then first (record {
+        orderly =
+            reframed last y floor loops left inner.orderly
+              (rw (same_floor, ← first.advances.floor) (after_opener first.orderly.floor))
+              λ target listed. inner.orderly.are_open target (
+                rw inner.notes.same.1
+                  (in_front x.targets [ position ] target (rw same_targets at listed)));
+        advances = record {
+          terms = it.terms;
+          own = it.own;
+          store = it.store;
+          instructions = it.instructions;
+          lasts =
+              lasts_as (state_of opened) (state_of (record last { floor = floor }))
+                (refl, refl, refl, refl) (refl, refl, refl, refl) it.lasts;
+          types = it.types;
+          opens = it.opens;
+          floor = same_floor ∙ sym first.advances.floor;
+          first_list = it.first_list;
+        };
+        notes = record {
+          same = (inner.notes.same.0, same_targets);
+          is_supported = inner.notes.is_supported;
+          sleeps = inner.notes.sleeps;
+          asks = inner.notes.asks;
+          mentioned = inner.notes.mentioned;
+          sites = inner.notes.sites;
+          types = inner.notes.types;
+          late = inner.notes.late;
+        };
+        trail = inner.trail;
+        count = inner.count;
+        frees = inner.frees;
+      })
+
+  pub targets_are_inside : {b : Builder} {d : Decoder}
+      → IsOrderly b d declarations site
+      → (target : ℕ) → IsIn target d.targets
+      → target < length b.out
+  targets_are_inside {b} orderly target listed =
+      let is = (orderly.are_open target listed).0.is_one in
+      rw (length-map b.out instruction_of) at
+        (op_is_inside (state_of b).out target λ never. false≢true (rw never at is))
+
+  -- What was learned since `a` may be forgotten.
+  pub cut : {a b : Builder} {x y : Decoder} (c : Builder) (below : ℕ)
+      → Advanced declarations site a b x y
+      → IsSound declarations c × Advances b c below
+      → ((target : ℕ) → IsIn target y.targets → target < below)
+      → AreKnown c y
+      → KeepsKnowledge b c ⊎ Forgets b c (length a.trail)
+      → IsScoping (state_of c) × Stay IsFree a c
+      → Advanced declarations site a c x y
+  cut {a} {b} c below first (sound, advances) are_below known knows (scoping, frees) =
+      let (count, trail, shorter) : (length c.variables ≡ length b.variables)
+          × (length a.trail ≤ length c.trail)
+          × (length c.trail ≤ length b.trail) =
+        elim knows [
+          | inl keeps ↦
+              (ap length keeps.variables, rw keeps.trail first.trail, rw keeps.trail omega)
+          | inr forgets ↦
+              let down = forgets_down_to b c (length a.trail) forgets first.trail in
+              (forgets_no_variable b c (length a.trail) forgets, omega only down,
+                omega only (down, first.trail))
+        ] in
+      let dated = still_dated b c advances (was_known knows) first.orderly.dated in
+      record {
+        orderly =
+            still_orderly c below first.orderly (sound, advances) are_below (dated, known) scoping;
+        advances = advances_then 0 (omega only, omega only) (inr shorter) first.advances advances;
+        notes = first.notes;
+        trail = trail;
+        count = count ∙ first.count;
+        frees = frees;
+      }
+    where
+      by_value : (value : ℕ) → (value ≡ no_index) ⊎ ¬ (value ≡ no_index)
+      by_value _ = grind_qf only
+
+      was_known :
+          KeepsKnowledge b c ⊎ Forgets b c (length a.trail)
+          → (number : ℕ) (entry : Own-Variable) → get_elem? c.variables number ≡ some entry
+          → (entry.value ≡ no_index) ⊎ (get_elem? b.variables number ≡ some entry)
+      was_known (inl keeps) _ _ found = inr (rw keeps.variables at found)
+      was_known (inr forgets) number entry found = elim (by_value entry.value) [
+        | inl unknown ↦ inl unknown
+        | inr is_known ↦
+            let (was, _, _) =
+              still_known (state_of b) (state_of c) (length a.trail)
+                (forgets.variables, forgets.trail) number (variable_of entry)
+                (mapped_at variable_of c.variables number found) is_known in
+            let (own, there, same) = mapped_from variable_of b.variables number was in
+            let is : own ≡ entry =
+              λ i. record { ty = (same i).ty; value = (same i).value; since = (same i).since } in
+            inr (rw is at there)
+      ]
+
+-- ## Rows that direct control
+
+abbrev pub directs : Theory.Op → Bool
+directs Theory.block = true
+directs Theory.loop = true
+directs Theory.end_loop = true
+directs Theory.end_storage = true
+directs Theory.switch = true
+directs Theory.return = true
+directs (Theory.abort _) = true
+directs Theory.unreachable = true
+directs _ = false
+
+abbrev IsBare : Theory.Op → Type 0
+IsBare op =
+    (has_list op ≡ false)
+    × (can_be_read op ≡ false)
+    × (reads_term op ≡ false)
+    × (has_place op ≡ false)
+    × ¬ (op ≡ Theory.exit)
+    × ¬ (op ≡ Theory.end_block)
+
+is_bare : (op : Theory.Op) → directs op ≡ true → IsBare op
+is_bare Theory.block _ = (refl, refl, refl, refl, λ p. cc only p, λ p. cc only p)
+is_bare Theory.loop _ = (refl, refl, refl, refl, λ p. cc only p, λ p. cc only p)
+is_bare Theory.end_loop _ = (refl, refl, refl, refl, λ p. cc only p, λ p. cc only p)
+is_bare Theory.end_storage _ = (refl, refl, refl, refl, λ p. cc only p, λ p. cc only p)
+is_bare Theory.switch _ = (refl, refl, refl, refl, λ p. cc only p, λ p. cc only p)
+is_bare Theory.return _ = (refl, refl, refl, refl, λ p. cc only p, λ p. cc only p)
+is_bare (Theory.abort _) _ = (refl, refl, refl, refl, λ p. cc only p, λ p. cc only p)
+is_bare Theory.unreachable _ = (refl, refl, refl, refl, λ p. cc only p, λ p. cc only p)
+is_bare _ never = absurd (false≢true never)
+
+pub can_direct : (b : Builder) (d : Decoder) (it : Instruction) (values : List ℕ)
+    → let own = instruction_of it in
+      HasFlags it × (own.folds ≡ false) × (is_target own.op ≡ true → it.b ≡ no_index)
+      → (directs own.op ≡ true) × (operands_in (tables_of b.store) own ≡ values)
+      → AreFair b d values
+      → CanPush b d it
+can_direct b d it values (has_flags, kept, unlinked) (kind, operands) fair =
+    let own = instruction_of it in
+    let (no_list, no_value, no_term, no_place, no_exit, no_end) = is_bare own.op kind in
+    record {
+      has_flags = has_flags;
+      is_plain = (no_exit, no_end);
+      unlinked = unlinked;
+      lists_last = λ never. absurd (false≢true (sym no_list ∙ never));
+      fair =
+          plain_row b d it values (no_list, operands)
+            (λ never. absurd (false≢true (sym no_value ∙ never)),
+              elim [
+                | inl never ↦ absurd (false≢true (sym no_term ∙ never))
+                | inr (inl never) ↦ absurd (false≢true (sym no_place ∙ never))
+                | inr (inr never) ↦ absurd (false≢true (rw never at kind))
+              ])
+            λ value listed. (fair value listed).0;
+      known = known_row b d own (no_list, kept);
+      removable = λ never. absurd (false≢true (rw never at kind));
+      reads =
+          (Scoping.reads_values _ (tables_of b.store) own
+              λ value listed. (fair value (rw operands at listed)).1,
+            λ never. absurd (false≢true (sym no_place ∙ never)));
+    }
+
+mod _ {watched before after : Assigned} {around : List Assigned} {body : Mir.Body} where
+  in_block :
+      AssignsIn watched around before (Mir.block body) after
+      → Assigns watched (after ∷ around) before body after
+  in_block (via_block it) = it
+  in_block (via_leaf never _ _) = absurd (false≢true (sym never))
+
+  in_loop :
+      AssignsIn watched around before (Mir.loop body) after
+      → (head : Assigned) × Assigns watched (head ∷ around) head body head × AreAmong head before
+  in_loop (via_loop it among) = (_, it, among)
+  in_loop (via_leaf never _ _) = absurd (false≢true (sym never))
+
+pub seen_in :
+    {declarations : Declarations} {scope : Scope} {scene : Scene} {b : Builder} (inner : Scene)
+    (other : Builder)
+    → Sees declarations scope scene b
+    → (inner.world ≡ scene.world) × (other.terms ≡ b.terms)
+    → Foresees inner (state_of other)
+    → Sees declarations scope inner other
+seen_in _ _ sees (world, terms) foresees = record {
+  same_program = rw world sees.same_program;
+  is_world = rw world sees.is_world;
+  reads = rw (world, terms) sees.reads;
+  foresees = foresees;
 }
 
-mod _ (scene : Scene) (labels : List ℕ) (old new : State) (s : Mir.Statement) where
-  abbrev InParts : Side → Assigned → Type 1
-  InParts source watched =
-      (around : List Assigned) (rest : scene.Index → Flow → Code Flow) (ready : Ready)
-      (before after : Assigned)
-      → let visit = visit_of source watched around rest in
-        Accepts scene visit labels
-        → AssignsIn watched around before s after
-        → Begins scene old new ready (Ahead scene visit before (s ⨾ skip))
-        → GoesOn scene old new ready (Behind scene visit after)
+labels_inside : (b : Builder) (targets : List ℕ)
+    → reverse (targets ++ [ length b.out ]) ≡ length (state_of b).out ∷ reverse targets
+labels_inside b targets =
+    rw (length-map b.out instruction_of) (reverse-append targets [ length b.out ])
 
-  pub by_parts : (source : Side) (watched : Assigned)
-      → InParts source watched
-      → ReadsStatement scene source watched labels old new s
-  by_parts _ _ reads visit ready before after (is_old, is_watched, accepts) assigns =
-      subst₂ InParts (sym is_old) (sym is_watched) reads visit.around visit.rest ready before after
-        accepts (rw is_watched assigns)
+-- ## Blocks
 
--- ## Nothing is written
-
-pub declined : (b : Builder) (d : Decoder) (P : Claim)
-    → Step Unit Unit b b d (record d { is_supported = false }) P
-declined b d _ =
-    step_to
-      (noted b (record d { is_supported = false })
-        (record {
-          same = (refl, refl);
-          is_supported = λ never. absurd (false≢true never);
-          sleeps = λ p. p;
-          asks = λ p. p;
-          mentioned = is_itself d.mentioned;
-          sites = is_itself d.sites;
-          types = λ _ p. p;
-          late = λ _ p. p;
-        })
-        (refl, refl) refl)
-      (λ _ _ _ _. tt) (λ _ _ _ _ _. tt)
-      λ _ _ _ setup _ _. absurd (false≢true setup.serves.is_supported)
-
-pub declined_read : (b : Builder) (d : Decoder) (P : Claim)
-    → let later = record d { is_supported = false } in
-      Step Unit (IsRead b b later (2 ^ 31)) b b d later P
-declined_read b d P =
-    step_to (declined b d P) (λ _ _ _ _. tt)
-      (λ _ _ (_, moved) _ _. ((λ _ it _. it, λ _ it. it), unit_is_fair moved.orderly))
-      λ _ _ _ _ _ it. it
-
-pub reads_label :
-    (b : Builder) (d : Decoder) (n : ℕ) → Step Unit Unit b b d d (Reads d.targets (Mir.label n))
-reads_label b d n =
-    step_to (does_nothing b d) (λ _ _ _ _. tt) (λ _ _ _ _ _. tt)
-      λ scene _ _ setup _ _ visit _ before after (_, _, accepts) assigns begins.
-        let world = setup.sees.is_world in
-        stands_still scene world visit.old accepts.is_source
-          (past_label scene world visit _ accepts before after n (among assigns) begins.0)
-  where
-    among : {watched before after : Assigned} {around : List Assigned}
-        → AssignsIn watched around before (Mir.label n) after
-        → AreAmong after before
-    among (via_leaf _ _ it) = it
-
--- ## Leaving
-
-pub reads_exit : (old new : Builder) (d : Decoder) (depth target : ℕ)
-    → (depth < length d.targets)
-      × (get_elem? d.targets (length d.targets - depth - 1) ≡ some target)
-    → Exits old new target
-    → IfSound old (IsOpenAt old target) (AddsOwn old new [] [])
-      × IfSound old (IsOpenAt old target) (AddsNoLeaf old new)
-      × Unit {1}
-    → KeepsKnowledge old new × MovesExits old new target
-    → Step Unit Unit old new d d (Reads d.targets (Mir.exit depth))
-reads_exit old new d depth target (inside, found) exits (adds, no_leaf, _) (keeps, shape) = record {
-  at = λ declarations _ orderly _.
-      let is_open = (orderly.are_open target (in_at d.targets _ found)).0 in
-      let (sound, advances, leaves, _) = exits.at declarations orderly.sound is_open in
-      let added = adds declarations orderly.sound is_open in
-      let (known, _) =
-        known_after none [] [] orderly advances
-          (added, no_leaf declarations orderly.sound is_open, tt)
-          (λ it never. absurd (none-ne-some it never)) λ _ never. absurd never in
-      let (moves, stored) = shape declarations orderly.sound is_open in
-      let frees = λ (value : ℕ).
-        Scoping.free_lasts _ _ none moves advances.lasts.rows value
-          λ block never. absurd (none-ne-some block never) in
-      let recalls = orderly.scoping.recalls in
-      (advanced new _ orderly (sound, advances) (small_targets orderly)
-          (dated_as_known old new advances keeps.variables orderly.dated, known)
-          (Scoping.rearranged (state_of old) (state_of new) none (moves, advances.lasts.rows)
-              added.tables.0
-              (record {
-                variables = λ number entry there small.
-                    frees entry.value
-                      (recalls.variables number entry (rw keeps.variables at there) small);
-                held =
-                    λ small. rw stored (frees old.stored.value (recalls.held (rw stored at small)));
-              })
-              orderly.scoping,
-            frees)
-          (rw keeps.trail omega, ap length keeps.variables),
-        tt,
-        λ scope scene _ _ sees _ visit ready before _ (_, _, accepts) assigns begins.
-          never_ends scene sees.is_world visit _ accepts _ (
-            exited scene sees.is_world visit _ accepts ready before depth target
-              (leaves scope scene sees) ((from_the_end d.targets depth inside).0 found)
-              (among visit.around assigns) begins));
-}
-  where
-    among : {watched before after : Assigned} (around : List Assigned)
-        → AssignsIn watched around before (Mir.exit depth) after
-        → (there : Assigned) → get_elem? around depth ≡ some there
-        → AreAmong there before
-    among _ (via_exit it) = it
-    among _ (via_leaf never _ _) = absurd (false≢true (sym never))
-
-abbrev Stops : Instruction → Claim
-Stops it scene _ _ old new =
-    Stopped scene old new × (at scene.world.frame (length old.out) ≡ instruction_of it) × Unit {1}
-
-mod _ (old : Builder) (d : Decoder) (it : Instruction) where
-  abbrev stopped : Builder
-  stopped = record old { out = old.out ++ [ it ]; is_reachable = false }
-
-  stops :
-      (is_lasting (instruction_of it).op ≡ true) × ¬ ((instruction_of it).op ≡ Theory.loop)
-      → Step (CanPush old d it) Unit old stopped d d (Stops it)
-  stops kind =
-      step_to (pushed old d it old.stored false (inl refl)) (λ _ _ _ can. can) (λ _ _ _ _ _. tt)
-        λ scene _ _ setup _ (expects, is, _).
-          (subst (Stopped scene (state_of old)) (sym is)
-              (row_stopped scene setup.sees.is_world (state_of old) _ expects kind.0),
-            row_at_end scene.world (state_of old) _ expects kind, tt)
-
-  pub reads_abort : (kind : Mir.AbortKind)
-      → let own = instruction_of it in
-        HasFlags it × (own.op ≡ Theory.abort kind) × (own.folds ≡ false)
-        → Step Unit Unit old stopped d d (Reads d.targets (Mir.abort kind))
-  reads_abort kind (has_flags, is, kept) =
-      step_to (stops (rw is refl, λ never. cc only (never, is)))
-        (λ _ _ _ _.
-          can_direct old d it [] (has_flags, kept, λ never. absurd (false≢true (rw is at never)))
-            (rw is refl, rw is refl) λ _ never. absurd never)
-        (λ _ _ _ _ _. tt)
-        λ scene _ _ setup _ (halts, is_row, _) visit ready before _ (_, _, accepts) _ begins.
-          never_ends scene setup.sees.is_world visit _ accepts _ (
-            aborted scene setup.sees.is_world visit _ accepts halts _ is_row ready before kind
-              (is, kept) begins)
-
-mod _ (old : Builder) (d : Decoder) where
-  abbrev fault_row : Instruction
-  fault_row = row_of Kind.Unreachable 0 0 0 0 0
-
-  pub reads_unreachable :
-      Step Unit Unit old
-        (record old { out = old.out ++ [ fault_row ]; is_reachable = false })
-        d d
-        (Reads d.targets Mir.unreachable)
-  reads_unreachable =
-      step_to (stops old d fault_row (refl, λ never. cc only never))
-        (λ _ _ _ _.
-          can_direct old d fault_row [] (inl refl, refl, λ never. absurd (false≢true never))
-            (refl, refl) λ _ never. absurd never)
-        (λ _ _ _ _ _. tt)
-        λ scene _ _ setup _ (halts, is_row, _) visit ready _ _ (_, _, accepts) _ begins.
-          never_ends scene setup.sees.is_world visit _ accepts _ (
-            faulted scene setup.sees.is_world visit _ accepts halts _ is_row ready _ (refl, refl)
-              begins
-              λ i _ _ _ _ (m, _, is).
-                hides_at refl
-                  (is
-                    ∙ ap (λ code. code >>= visit.rest i)
-                        (run_single visit.old.context visit.old.types Mir.unreachable m)
-                    ∙ fault-bind (visit.rest i))
-                  hides_fault)
-
-pub reads_return : {old middle : Builder} {d later : Decoder} (a : Mir.Operand) (value : ℕ)
-    → Step Unit
-        (IsRead old middle later value)
-        old middle d later
-        (λ scene source _ first second. ReadsOperand scene source first second a value)
-    → middle.is_reachable ≡ old.is_reachable
-    → let it = row_of Kind.Return 1 0 value 0 0 in
-      Step Unit Unit old
-        (record middle { out = middle.out ++ [ it ]; is_reachable = false })
-        d later
-        (Reads d.targets (Mir.return a))
-reads_return {middle = middle} {later = later} a value read alive =
-    let it = row_of Kind.Return 1 0 value 0 0 in
-    step_then (CanPush middle later it) read (stops middle later it (refl, λ never. cc only never))
-      (λ _ _ _ _ (_, fair).
-        (can_direct middle later it [ value ] (inl refl, refl, λ never. absurd (false≢true never))
-            (refl, refl) λ _. elim [ inl same ↦ rw same fair | inr never ↦ absurd never ],
-          λ _ _. tt))
-      λ scene source watched setup reads (halts, is_row, _).
-        by_parts scene _ _ _ (Mir.return a) source watched
-          λ around rest ready before _ accepts _ begins.
-            let world = setup.sees.is_world in
-            let own = accepts.is_source in
-            let visit = visit_of source watched around rest in
-            let first = starting scene world source own ready before (Mir.return a) rest in
-            let point = reading scene world source own first [ a ] in
-            let here =
-              has_read scene world source own first rest (Mir.return a)
-                (record {
-                  under_way = begins.0;
-                  is_reachable = begins.1;
-                  at_hand = λ _ never. absurd never;
-                })
-                (λ _ _. refl) λ _. refl in
-            let one =
-              reads begins.0.marked point here (may_read scene source point a value λ _ p. p.1) in
-            one_then scene world source own one.goes_on (
-              never_ends scene world visit _ accepts _ (
-                returned scene world visit _ accepts halts _ is_row _ a (refl, refl, one.found)
-                  (at_next scene world source own one (alive ∙ begins.1), λ _ _. refl, tt)
-                  λ _ p. p.1))
-
--- ## One statement after another
-
-abbrev pub ReadsUpTo : List ℕ → (whole rest : Mir.Body) → Claim
-ReadsUpTo targets whole rest scene source watched old new =
-    (visit : Visit scene.Index) (ready : Ready) (before after : Assigned)
-    → (visit.old ≡ source) × (visit.watched ≡ watched) × Accepts scene visit (reverse targets)
-    → Assigns watched visit.around before whole after
-    → Begins scene old new ready (Ahead scene visit before whole)
-    → (middle : Assigned) × Assigns watched visit.around middle rest after
-      × GoesOn scene old new ready (Ahead scene visit middle rest)
-
-pub reads_none : (b : Builder) (d : Decoder) (body : Mir.Body)
-    → Step Unit Unit b b d d (ReadsUpTo d.targets body body)
-reads_none b d _ =
-    step_to (does_nothing b d) (λ _ _ _ _. tt) (λ _ _ _ _ _. tt)
-      λ scene _ _ setup _ _ visit _ before _ (_, _, accepts) assigns begins. (before, assigns,
-        stands_still scene setup.sees.is_world visit.old accepts.is_source begins.0)
-
-mod _ {old middle : Builder} {d later : Decoder} {whole : Mir.Body} where
-  pub reads_one_more :
-      {new : Builder} {last : Decoder} {Q : Type 0} (s : Mir.Statement) (rest : Mir.Body)
-      → Step Unit Unit old middle d later (ReadsUpTo d.targets whole (s ⨾ rest))
-      → (old.is_reachable ≡ true → middle.is_reachable ≡ true)
-      → Step Q Unit middle new later last (Reads later.targets s)
-      → Q
-      → Step Unit Unit old new d last (ReadsUpTo d.targets whole rest)
-  reads_one_more s rest so_far alive next needs =
-      step_then _
-        (knowing (later.targets ≡ d.targets) so_far λ _ _ (_, moved) _ _. moved.notes.same.1) next
-        (λ _ _ _ _ _. (needs, λ _ _. tt))
-        λ scene _ _ setup earlier reads visit ready before after is_of assigns begins.
-          let world = setup.sees.is_world in
-          let (is_old, is_watched, accepts) = is_of in
-          let (first, targets) = earlier begins.0.marked in
-          let (sure, left, one) = first visit ready before after is_of assigns begins in
-          let (between, in_first, in_rest) = parts left in
-          (between, in_rest,
-            one_then scene world visit.old accepts.is_source one (
-              reads (before_rest scene world visit _ accepts rest) one.more sure between
-                (is_old, is_watched, rw targets (still_accepts scene world visit _ accepts rest))
-                in_first (first_of scene world visit _ accepts sure s rest one.under_way,
-                  alive begins.1, tt)))
-    where
-      parts : {watched before after : Assigned} {around : List Assigned}
-          → Assigns watched around before (s ⨾ rest) after
-          → (between : Assigned) × AssignsIn watched around before s between
-            × Assigns watched around between rest after
-      parts (then first others) = (_, first, others)
-
-  pub reads_the_rest : {new : Builder} {last : Decoder} (rest : Mir.Body)
-      → Step Unit Unit old middle d later (ReadsUpTo d.targets whole rest)
-      → middle.is_reachable ≡ true
-      → Step Unit Unit middle new later last (ReadsAll later.targets rest)
-      → Step Unit Unit old new d last (ReadsAll d.targets whole)
-  reads_the_rest _ so_far alive next =
-      step_then _
-        (knowing (later.targets ≡ d.targets) so_far λ _ _ (_, moved) _ _. moved.notes.same.1) next
-        (λ _ _ _ _ _. (tt, λ _ _. tt))
-        λ scene _ _ setup earlier reads visit ready before after is_of assigns begins.
-          let (is_old, is_watched, accepts) = is_of in
-          let (first, targets) = earlier begins.0.marked in
-          let (sure, left, one) = first visit ready before after is_of assigns begins in
-          one_then scene setup.sees.is_world visit.old accepts.is_source one (
-            reads visit one.more sure after (is_old, is_watched, rw targets accepts) left
-              (one.under_way, alive, tt))
-
-  pub reads_to_the_end :
-      Step Unit Unit old middle d later (ReadsUpTo d.targets whole skip)
-      → Step Unit Unit old middle d later (ReadsAll d.targets whole)
-  reads_to_the_end so_far =
-      step_to so_far (λ _ _ _ _. tt) (λ _ _ _ _ _. tt)
-        λ scene _ _ setup _ reads visit ready before after is_of assigns begins.
-          let (sure, left, one) = reads visit ready before after is_of assigns begins in
-          record {
-            more = one.more;
-            among = one.among;
-            under_way =
-                at_last scene setup.sees.is_world visit _ is_of.2 sure after (among left)
-                  one.under_way;
-            earlier = one.earlier;
-          }
-    where
-      among : {watched before after : Assigned} {around : List Assigned}
-          → Assigns watched around before skip after
-          → AreAmong after before
-      among (at_the_end it) = it
-
-  pub reads_until_it_stops : (rest : Mir.Body)
-      → Step Unit Unit old middle d later (ReadsUpTo d.targets whole rest)
-      → middle.is_reachable ≡ false
-      → Step Unit Unit old middle d later (ReadsAll d.targets whole)
-  reads_until_it_stops _ so_far over =
-      step_to so_far (λ _ _ _ _. tt) (λ _ _ _ _ _. tt)
-        λ scene _ _ setup _ reads visit ready before after is_of assigns begins.
-          let (_, _, one) = reads visit ready before after is_of assigns begins in
-          record {
-            more = one.more;
-            among = one.among;
-            under_way = unreachable_here scene setup.sees.is_world _ over one.under_way;
-            earlier = one.earlier;
-          }
-
--- ## Storage
-
-mod _ (old : Builder) (d noted_d : Decoder) (pointer : ℕ) (entry : Variable) (ty : Mir.Ty)
-    (term : ℕ) (body : Mir.Body) where
+mod _ (old : Builder) (d : Decoder) (body : Mir.Body) where
   abbrev position : ℕ
   position = length old.out
 
-  abbrev storage_row : Instruction
-  storage_row = row_of Kind.Storage 64 entry.ty 0 0 term
-
-  abbrev end_row : Instruction
-  end_row = row_of Kind.EndStorage 16 0 0 0 position
+  abbrev block_row : Instruction
+  block_row = row_of Kind.Block 64 4294967295 (length old.trail) 4294967295 0
 
   abbrev opened : Builder
-  opened = record old { out = old.out ++ [ storage_row ] }
+  opened = record old { out = old.out ++ [ block_row ] }
 
-  pub reads_storage : (middle last : Builder) (later : Decoder)
-      → get_elem? old.variables pointer ≡ some entry
-      → Step Unit
-          (IsFit old noted_d term)
-          old old d noted_d
-          (λ scene source _ _ _. IsTypeTerm scene.world source ty term × Unit {1})
-      → Does opened middle (λ scene first second. Sets scene first second pointer position)
-      → (AddsOwn opened middle [ position ] []
-          × AddsNoLeaf opened middle
-          × AppendsOwn opened middle [ position ] [])
-        × (IsDated opened → IsDated middle)
-        × Touches opened middle (λ other. other ≡ pointer)
-        × (middle.is_reachable ≡ opened.is_reachable)
-        × Unit {1}
-      → Step Unit Unit middle last noted_d later (ReadsAll noted_d.targets body)
-      → Step Unit Unit old
-          (record last { out = last.out ++ [ end_row ] })
-          d later
-          (Reads d.targets (Mir.with_storage pointer ty body))
-  reads_storage middle last later found is_typed sets (adds, dated, touches, alive, _) inner =
+  abbrev inside : Decoder
+  inside = record d { targets = d.targets ++ [ position ] }
+
+  pub reads_block : (last new : Builder) (later : Decoder) (left : List ℕ)
+      → position < 2 ^ 32
+      → Step Unit Unit opened last inside later (ReadsAll inside.targets body)
+      → left ≡ d.targets
+      → DoesIf
+          (IsBlockAt last position)
+          last new position
+          (λ scene first second. Closed scene first second position)
+      → IfSound last (IsBlockAt last position) (AddsOwn last new [] [])
+        × IfSound last (IsBlockAt last position) (AddsNoLeaf last new)
+        × DropsOrEnds last new position
+      → Step Unit Unit old new d
+          (record later { targets = left })
+          (Reads d.targets (Mir.block body))
+  reads_block last new later left is_small inner same_targets closes (adds, no_leaf, shape) =
       record {
         at = λ declarations site orderly _.
             let size = length-map old.out instruction_of in
-            let own = instruction_of storage_row in
-            let listed = mapped_at variable_of old.variables pointer found in
-            let (first, fits, has_type) = is_typed.at declarations site orderly tt in
-            with_value
-              ((pushed old noted_d storage_row old.stored old.is_reachable (inl refl)).at
-                declarations site first.orderly
-                (record {
-                  has_flags = inl refl;
-                  is_plain = (λ never. cc only never, λ never. cc only never);
-                  unlinked = λ never. absurd (false≢true never);
-                  lists_last = λ never. absurd (false≢true never);
-                  fair = elim first.orderly.uses [
-                    | inl over ↦ inl over
-                    | inr uses ↦
-                        plain_row old noted_d storage_row [] (refl, refl)
-                          (λ _. (uses.variables pointer _ listed).0, λ _. fits)
-                          λ _ never. absurd never
-                  ];
-                  known = known_row old noted_d own (refl, refl);
-                  removable = λ never. absurd (cc only never);
-                  reads = (Scoping.reads_nothing _ (tables_of old.store) own refl,
-                      λ never. absurd (false≢true never));
-                }))
-              λ (second, was_pushed, pushes).
-                with_value
-                  ((did noted_d none [ position ] [] sets adds (inl dated)
-                      (touches.trail, touches.count)).at
-                    declarations site second.orderly (tt, none_passed opened noted_d,
-                      λ _. elim [
-                        | inl same ↦
-                            rw same (was_pushed.there refl, λ _. was_pushed.free (refl, refl))
-                        | inr never ↦ absurd never
-                      ]))
-                  λ (third, _, assigns_it).
-                    let (fourth, _, reads) = inner.at declarations site third.orderly tt in
-                    with_value
-                      ((pushed last later end_row last.stored last.is_reachable (inl refl)).at
-                        declarations site fourth.orderly
-                        (can_direct last later end_row []
-                          (inl refl, refl, λ never. absurd (false≢true never)) (refl, refl)
-                          λ _ never. absurd never))
-                      λ (fifth, _, ends).
-                        let inside = advanced_then third fourth in
-                        (advanced_then first (advanced_then second (advanced_then inside fifth)),
-                          tt,
-                          λ scope scene source watched sees serves visit ready before after
-                              (is_old, is_watched, accepts) assigns begins.
-                            let marked = begins.0.marked in
-                            let world = sees.is_world in
-                            let served = rw (← is_old, ← is_watched) at serves in
-                            let at_last =
-                              seen_before (omega only (marked, inside.trail),
-                                  omega only (marked, inside.trail))
-                                fifth.advances sees in
-                            let at_middle =
-                              seen_before (omega only (marked, third.trail),
-                                  omega only (marked, inside.trail))
-                                fourth.advances at_last in
-                            let at_opened =
-                              seen_before (marked, omega only (marked, third.trail)) third.advances
-                                at_middle in
-                            let at_start = seen_before (marked, marked) second.advances at_opened in
-                            let served_last =
-                              served_before fourth.orderly (refl, fifth.advances.terms.graph)
-                                fifth.notes served in
-                            let served_opened =
-                              served_before second.orderly
-                                (inside.advances.own, inside.advances.terms.graph) inside.notes
-                                served_last in
-                            let served_middle =
-                              served_before third.orderly
-                                (fourth.advances.own, fourth.advances.terms.graph) fourth.notes
-                                served_last in
-                            let (is_term, _) =
-                              has_type scope scene visit.old visit.watched at_start (
-                                served_before first.orderly (refl, second.advances.terms.graph)
-                                  second.notes served_opened) in
-                            let (written, is_type) = typed world term is_term.1 in
-                            let (expects, is_opened, _) =
-                              pushes scope scene visit.old visit.watched at_opened served_opened in
-                            let (expects_end, is_closed, _) =
-                              ends scope scene visit.old visit.watched sees served in
-                            let (sure, in_body, among) =
-                              in_storage {after = after} (rw is_watched assigns) in
-                            let within =
-                              storage_scene scene world visit _ accepts (state_of old) own ready
-                                before sure after pointer ty written body in
-                            let seen = λ (b : Builder) (it : Sees declarations scope scene b).
-                              seen_in within b it (refl, refl)
-                                (record {
-                                  expects = it.foresees.expects;
-                                  untouched = it.foresees.untouched;
-                                }) in
-                            subst
-                              (λ state.
-                                GoesOn scene (state_of old) state ready (Behind scene visit after))
-                              (sym (is_closed ∙ rw size refl))
-                              (read_storage scene world visit _ accepts (state_of old) own ready
-                                before sure after pointer ty written body (state_of middle)
-                                (state_of last) begins (in_body, among) (refl, refl,
-                                  at_start.foresees.expects.variables pointer _ listed, is_term,
-                                  is_type)
-                                (expects, rw size expects_end,
-                                  subst (λ state. Lasts state (state_of last)) is_opened
-                                    inside.advances.lasts)
-                                (subst₂
-                                    (λ state value.
-                                      Sets within state (state_of middle) pointer value)
-                                    is_opened (sym size)
-                                    (assigns_it scope within visit.old visit.watched
-                                      (seen middle at_middle) served_middle),
-                                  alive ∙ begins.1, tt)
-                                (subst
-                                  (λ targets.
-                                    ReadsAll targets body within visit.old visit.watched
-                                      (state_of middle) (state_of last))
-                                  first.notes.same.1
-                                  (reads scope within visit.old visit.watched (seen last at_last)
-                                    served_last))));
+            let rows : (state_of opened).out ≡ (state_of old).out ++ [ instruction_of block_row ] =
+              map-append instruction_of old.out [ block_row ] in
+            let (first, _, _) =
+              (pushed old d block_row old.stored old.is_reachable (inl refl)).at declarations site
+                orderly
+                (can_direct old d block_row [] (inl refl, refl, λ _. refl) (refl, refl)
+                  λ _ never. absurd never) in
+            let entered =
+              reframed opened d opened.floor d.loops inside.targets first.orderly
+                first.orderly.floor
+                λ target listed. elim (in_front_or_last d.targets position target listed) [
+                  | inl outer ↦ first.orderly.are_open target outer
+                  | inr own ↦
+                      rw own
+                        (rw (rows, ← size) (opener_is_open (state_of old).out _ refl), is_small)
+                ] in
+            let (second, _, reads) = inner.at declarations site entered tt in
+            let same_floor : last.floor ≡ old.floor = second.advances.floor in
+            let so_far =
+              unnested old.floor d.loops position last.floor later.loops left first second
+                (same_floor, same_targets) in
+            let is_open =
+              (second.orderly.are_open position
+                (rw second.notes.same.1 (last_is_in d.targets position))).0 in
+            let at_first : row (state_of opened).out position ≡ instruction_of block_row =
+              rw (rows, ← size) (row_end (state_of old).out _) in
+            let (is_block, mark) : ((row (state_of last).out position).op ≡ Theory.block)
+                × ((row (state_of last).out position).a ≡ length old.trail) =
+              elim (second.advances.lasts.blocks position (rw at_first refl)).1 [
+                | inl (p, q) ↦ (p, q ∙ rw at_first refl)
+                | inr gone ↦ absurd (false≢true (rw gone at is_open.is_one))
+              ] in
+            let sound = second.orderly.sound in
+            let (closed, advances, shuts, _) = closes.at declarations sound (is_open, is_block) in
+            let added = adds declarations sound (is_open, is_block) in
+            let (known, _) =
+              known_after none [] [] so_far.orderly advances
+                (added, no_leaf declarations sound (is_open, is_block), tt)
+                (λ it never. absurd (none-ne-some it never)) λ _ never. absurd never in
+            let recalls = so_far.orderly.scoping.recalls in
+            let third : Advanced declarations site old new d (record later { targets = left }) =
+              elim (shape declarations sound (is_open, is_block)) [
+                | inl ((moves, stored), keeps) ↦
+                    let frees = λ (value : ℕ).
+                      Scoping.free_lasts _ _ none moves advances.lasts.rows value
+                        λ block never. absurd (none-ne-some block never) in
+                    cut new position so_far (closed, advances)
+                      (rw same_targets (targets_are_inside orderly)) known (inl keeps)
+                      (Scoping.rearranged (state_of last) (state_of new) none
+                          (moves, advances.lasts.rows) added.tables.0
+                          (record {
+                            variables = λ number entry found small. frees entry.value (
+                                recalls.variables number entry (rw keeps.variables at found) small);
+                            held = λ small.
+                                rw stored
+                                  (frees last.stored.value (recalls.held (rw stored at small)));
+                          })
+                          so_far.orderly.scoping,
+                        λ value free. frees value (so_far.frees value free))
+                | inr (moves, forgets, stored) ↦
+                    let frees = λ (value : ℕ) (free : IsFree (state_of old).out value).
+                      Scoping.free_lasts _ _ (some position) moves advances.lasts.rows value
+                        (λ block is. omega only (free.0.0, size, some-injective position block is))
+                        (so_far.frees value free) in
+                    let since : Forgets last new (length old.trail) = rw mark at forgets in
+                    cut new position so_far (closed, advances)
+                      (rw same_targets (targets_are_inside orderly)) known (inr since)
+                      (Scoping.rearranged (state_of last) (state_of new) (some position)
+                          (moves, advances.lasts.rows) added.tables.0
+                          (record {
+                            variables = λ number entry found small.
+                                let untouched =
+                                  still_known (state_of last) (state_of new) (length old.trail)
+                                    (since.variables, since.trail) number entry found
+                                    λ never. omega only (never, small) in
+                                let (was, _, _) =
+                                  so_far.advances.lasts.untouched (length old.trail) number entry
+                                    (omega only, so_far.trail) untouched in
+                                frees entry.value
+                                  (orderly.scoping.recalls.variables number entry was small);
+                            held = rw stored λ never. absurd (omega only never);
+                          })
+                          so_far.orderly.scoping,
+                        frees)
+              ] in
+            (third, tt,
+              λ scope scene source watched sees serves visit ready before after
+                  (is_old, is_watched, accepts) assigns begins.
+                let marked = begins.0.marked in
+                let world = sees.is_world in
+                let at_last =
+                  seen_before (omega only (marked, so_far.trail), omega only (marked, third.trail))
+                    advances sees in
+                let at_start =
+                  seen_before (marked, omega only (marked, third.trail)) third.advances sees in
+                let within =
+                  block_scene scene world visit _ accepts (state_of old) (state_of last) ready
+                    before after body in
+                let ahead =
+                  foresees_lasting scene within (state_of last) (refl, refl)
+                    at_last.foresees.expects in
+                let is_opened : state_of opened
+                    ≡ with_row (state_of old) (opener Theory.block no_index (length old.trail)) =
+                  λ i. record (state_of opened) { out = rows i } in
+                let served = served_as_before last later last.floor later.loops left (
+                  served_before so_far.orderly (advances.own, advances.terms.graph)
+                    (notes_nothing _) serves) in
+                read_block scene world visit _ accepts (state_of old) (state_of last) ready before
+                  after body (state_of new) begins (in_block (rw is_watched assigns))
+                  (same_floor, rw size mark, so_far.advances.lasts) (at_start.foresees,
+                    subst (Foresees within) is_opened
+                      (foreseen (omega only, so_far.trail) second.advances.lasts ahead))
+                  (subst₂
+                    (λ labels state.
+                      ReadsBody within visit.old visit.watched labels state (state_of last) body)
+                    (labels_inside old d.targets) is_opened
+                    (reads scope within visit.old visit.watched
+                      (seen_in within last at_last (refl, refl) ahead)
+                      (rw (is_old, is_watched) served)))
+                  (rw size (shuts scope scene sees)));
       }
-    where
-      in_storage : {watched before after : Assigned} {around : List Assigned}
-          → AssignsIn watched around before (Mir.with_storage pointer ty body) after
-          → (sure : Assigned) × Assigns watched around sure body after
-            × AreAmong sure (also pointer before)
-      in_storage (via_storage it among) = (_, it, among)
-      in_storage (via_leaf never _ _) = absurd (false≢true (sym never))
+
+-- ## Loops
+
+mod _ (old : Builder) (d : Decoder) (body : Mir.Body) (floor inner_loops : ℕ) where
+  abbrev head : ℕ
+  head = length old.out
+
+  abbrev loop_row : Instruction
+  loop_row = row_of Kind.Loop 64 0 0 4294967295 0
+
+  abbrev end_row : Instruction
+  end_row = row_of Kind.EndLoop 16 0 0 0 head
+
+  abbrev begun : Builder
+  begun = record old { out = old.out ++ [ loop_row ]; stored = nothing_stored }
+
+  abbrev turning : Builder
+  turning = record begun { floor = floor }
+
+  abbrev looping : Decoder
+  looping = record d { loops = inner_loops; targets = d.targets ++ [ head ] }
+
+  pub reads_loop : (last : Builder) (later : Decoder) (left : List ℕ) (loops : ℕ)
+      → (head < 2 ^ 32) × (floor ≡ length begun.out)
+      → Step Unit Unit turning last looping later (ReadsAll looping.targets body)
+      → left ≡ d.targets
+      → Step Unit Unit old
+          (record last { out = last.out ++ [ end_row ]; is_reachable = false; floor = old.floor })
+          d
+          (record later { loops = loops; targets = left })
+          (Reads d.targets (Mir.loop body))
+  reads_loop last later left loops (is_small, is_floor) inner same_targets = record {
+    at = λ declarations site orderly _.
+        let size = length-map old.out instruction_of in
+        let rows : (state_of begun).out ≡ (state_of old).out ++ [ instruction_of loop_row ] =
+          map-append instruction_of old.out [ loop_row ] in
+        let longer = length_next old.out loop_row in
+        let (first, _, _) =
+          (pushed old d loop_row nothing_stored old.is_reachable (inr refl)).at declarations site
+            orderly
+            (can_direct old d loop_row [] (inl refl, refl, λ _. refl) (refl, refl)
+              λ _ never. absurd never) in
+        let entered =
+          reframed begun d floor inner_loops looping.targets first.orderly
+            (inr (head, omega only (is_floor, longer), omega only longer,
+              rw (rows, ← size, row_end (state_of old).out _) refl))
+            λ target listed. elim (in_front_or_last d.targets head target listed) [
+              | inl outer ↦ first.orderly.are_open target outer
+              | inr own ↦
+                  rw own (rw (rows, ← size) (opener_is_open (state_of old).out _ refl), is_small)
+            ] in
+        let (second, _, reads) = inner.at declarations site entered tt in
+        let low = record last { floor = old.floor } in
+        let after_all = record later { loops = loops; targets = left } in
+        let so_far =
+          unnested floor inner_loops head old.floor loops left first second (refl, same_targets) in
+        let new = record low { out = last.out ++ [ end_row ]; is_reachable = false } in
+        let (third, _, _) =
+          (pushed low after_all end_row low.stored false (inl refl)).at declarations site
+            so_far.orderly
+            (can_direct low after_all end_row []
+              (inl refl, refl, λ never. absurd (false≢true never)) (refl, refl)
+              λ _ never. absurd never) in
+        let whole = advanced_then so_far third in
+        (whole, tt,
+          λ scope scene source watched sees serves visit ready before after
+              (is_old, is_watched, accepts) assigns begins.
+            let marked = begins.0.marked in
+            let world = sees.is_world in
+            let (sure, turn, among) = in_loop {after = after} (rw is_watched assigns) in
+            let at_low =
+              seen_before (omega only (marked, so_far.trail), omega only (marked, whole.trail))
+                third.advances sees in
+            let at_start =
+              seen_before (marked, omega only (marked, whole.trail)) whole.advances sees in
+            let at_last : Foresees scene (state_of last) = record {
+              expects = record {
+                rows = at_low.foresees.expects.rows;
+                variables = at_low.foresees.expects.variables;
+                store = at_low.foresees.expects.store;
+              };
+              untouched = at_low.foresees.untouched;
+            } in
+            let within =
+              loop_scene scene world visit _ accepts (state_of old) (state_of turning)
+                (state_of last) ready before sure body in
+            let ahead =
+              foresees_lasting scene within (state_of last) (refl, refl) at_last.expects in
+            let served = served_as_before last later old.floor loops left (
+              served_before so_far.orderly (third.advances.own, third.advances.terms.graph)
+                third.notes serves) in
+            never_ends scene world visit _ accepts _ (
+              read_loop scene world visit _ accepts (state_of old) (state_of turning)
+                (state_of last) ready before sure body (state_of new) begins (turn, among)
+                (record {
+                  out = rows;
+                  same = (refl, refl);
+                  floor = elim orderly.floor [
+                    | inl early ↦ omega only early
+                    | inr (_, is, below, _) ↦ omega only (is, below, is_floor, longer)
+                  ];
+                  is_reachable = begins.1;
+                  held = refl;
+                },
+                  record {
+                    out = rw size (map-append instruction_of last.out [ end_row ]);
+                    same = (refl, refl);
+                    is_over = refl;
+                  })
+                (second.advances.floor,
+                  λ number entry found is_known late.
+                    let (own, there, same) = mapped_from variable_of old.variables number found in
+                    let since : own.since ≡ entry.since = λ i. (same i).since in
+                    let value : own.value ≡ entry.value = λ i. (same i).value in
+                    absurd (elim (orderly.dated number own there (rw value is_known)) [
+                      | inl early ↦ omega only (early, since, late, is_floor, longer)
+                      | inr (_, is, below, _) ↦
+                          omega only (is, below, since, late, is_floor, longer)
+                    ]),
+                  second.advances.lasts)
+                ((at_start.foresees,
+                    foreseen (omega only, so_far.trail) second.advances.lasts ahead),
+                  (at_last, sees.foresees.expects))
+                (subst
+                  (λ labels.
+                    ReadsBody within visit.old visit.watched labels (state_of turning)
+                      (state_of last) body)
+                  (labels_inside old d.targets)
+                  (reads scope within visit.old visit.watched
+                    (seen_in within last at_low (refl, refl) ahead)
+                    (rw (is_old, is_watched) served)))));
+  }

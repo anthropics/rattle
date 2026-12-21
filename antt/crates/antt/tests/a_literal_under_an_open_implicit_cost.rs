@@ -1,76 +1,36 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard: a record literal whose fields take apart a variable at a type that computes from the call's implicit costs about what it costs with the
-//! implicit written.
+//! A ceiling on the stack that a cell of a written list takes. A list is a nest of constructor applications as deep as it is long, and
+//! the elaborator holds frames for each. A front end may write a static array as such a list,
+//! of up to 140,000 cells, which 1,024 MiB hold at 7,669 bytes a cell; and its build has larger frames than antt's own release build.
+//! A cell took 4,737 bytes in the tests' profile.
+#![cfg(target_os = "linux")] // measured on x86-64 Linux
 
-use antt_elab::session::{CheckOptions, Status, check_file_with};
+use antt_elab::session::{CheckOptions, check_file_with};
 
-const TEXT: &str = "data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data ⊤ : Type 0 where
-  tt : ⊤
-
-abbrev Tup : ℕ → Type 0
-Tup zero = ⊤
-Tup (suc n) = ℕ × Tup n
-
-data Is (a : ℕ) : ℕ → Type 0 where
-  is : Is a a
-
-data Kind (n : ℕ) : Type 0 where
-  kind : Kind n
-
-abbrev id : ℕ → ℕ
-id zero = zero
-id (suc n) = suc (id n)
-
-record Valued (n : ℕ) : Type 0 where
-  at : Tup n → ℕ
-LAWS
-abbrev lawful : {n : ℕ} → (Y : Valued n) → ((κs : Tup n) → Is (Y.at κs) (Y.at κs)) → Kind n
-lawful Y _ = kind
-
-abbrev keep : (a : ℕ) → Is (id a) (id a) → ℕ → ℕ
-keep a _ b = b
-
-omitted : Kind SIZE
-omitted = lawful LITERAL (λ κs. is)
-
-given : Kind SIZE
-given = lawful {n = SIZE} LITERAL (λ κs. is)
-";
+const STACK: usize = 64 << 20;
+const BYTES_A_CELL: usize = 5_120;
 
 #[test]
-fn the_implicit_left_out_costs_little() {
-    let law = |i| format!("  law{i} : (κs : Tup n) → Is (id (at κs)) (id (at κs)) → ℕ\n");
-    let field = |i| {
-        let down = ".1".repeat(i);
-        format!(" ; law{i} = λ κs e. keep κs.1.0 e κs{down}.0")
-    };
-    let fields: String = (0..12).map(field).collect();
-    let text = TEXT
-        .replace("LAWS", &(0..12).map(law).collect::<String>())
-        .replace(
-            "LITERAL",
-            &format!("(record {{ at = λ κs. κs.1.0{fields} }})"),
-        )
-        .replace(
-            "SIZE",
-            &format!("{}zero{}", "(suc ".repeat(13), ")".repeat(13)),
-        );
-    let [omitted, given] = antt_terms::with_large_stack(move |stack| {
-        let checked = check_file_with(&text, CheckOptions::on(stack));
-        ["omitted", "given"].map(|name| {
-            let it = (checked.decls.iter().find(|d| d.name == name)).expect("declared");
-            assert_eq!(it.status, Status::Admitted, "{it:?}");
-            it.steps.elaboration
-        })
-    });
-    assert!(
-        2 * omitted < 3 * given,
-        "{omitted} steps, and {given} with the implicit written"
+fn a_cell_of_a_list_takes_under_five_kibibytes_of_stack() {
+    let cells = STACK / BYTES_A_CELL;
+    let list = "cons zero (".repeat(cells) + "nil" + &")".repeat(cells);
+    let src = format!(
+        "data ℕ : Type 0 where\n  zero : ℕ\n\ndata List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\n\
+         w : List ℕ\nw = {list}\n"
     );
+    let refused = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(move || {
+            let stack = antt_terms::StackBudget::at_thread_entry(STACK);
+            let checked = check_file_with(&src, CheckOptions::on(stack));
+            assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+            let w = (checked.decls.iter().find(|d| d.name == "w")).expect("the declaration");
+            w.errors.first().map(|e| e.kind.name())
+        })
+        .expect("a thread")
+        .join()
+        .expect("the check answers");
+    assert_eq!(refused, None, "one of the frames of a cell has grown");
 }

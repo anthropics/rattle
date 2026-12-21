@@ -1,12 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: it is defined twice
+//= invalid: an item can't stand here
 
-#[global_allocator]
-static ONE: std::alloc::Heap = std::alloc::Heap;
-
-#[global_allocator]
-static TWO: std::alloc::Heap = std::alloc::Heap;
-
-fn main() -> u8 { 0 }
+unsafe extern "Rattle" { safe fn f() {} }

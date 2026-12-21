@@ -1,200 +1,203 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Quotients and remainders of lanes by a number. `simplify` turns each quotient line into
-//! products.
+//! Stores of the words of long items wait for the last of them, so that the loads between come
+//! first.
 
-ghost { from Rattle.lower_wordwise.specs.Lemmas.Dividing use signed_lane };
-ghost { from Rattle.machine.specs.Sizes use size, width };
-ghost { from Rattle.mid.specs.Ops use bin, div };
-ghost { from Rattle.mid.types use BinOp, Operand };
-ghost { from Rattle.vector.specs.Lanes.Divided use Divides, Holds, Negated, Signed as SignedBy };
+ghost { from Rattle.vector.specs.Groups use Held };
 ghost {
-  from Rattle.vector.specs.Groups use AtMost, Held, Ready as IsReady, Shaped, Wrote, group_of
+  from Rattle.vector.specs.Turns.Moment use
+    Awaits, Did, Gets, Keeps, Knows, Placed, Set, Stored, scene_of
 };
-ghost { from Rattle.vector.specs.Turns.Moment use Pure, Set, Stays, turns, value_of };
-ghost { from Rattle.vector_theory.specs.Carries use Carries };
-ghost { from RattleLemmas.Widths use bits };
-ghost { from RattleLemmas.Words use truncate as cut };
-ghost { from std.Option use some };
+ghost { from Rattle.vector.specs.Parts use part_of };
+ghost { from Rattle.vector.specs.Turns.Ranged use Spaced, stride_of };
+ghost { from Rattle.vector.specs.View use len_of };
+ghost { from Rattle.vector.types use ranges-parts-Part as Part };
+ghost { from RattleLemmas.Options use IfSome };
 
 use crate::body::Body;
-use crate::groups::{Emitter, Group, each, is_wider, vector};
-use crate::widths::signed;
-use machine::{Size, Width};
-use mid::{BinOp, DivOp, LaneSet, Operand, VectorOp};
-use mid_func::lanes;
-use mid_func::operand::imm;
-use support::word;
+use crate::groups::Group;
+use crate::ranges::parts::{Waiting, is_free, is_whole, place_of, with_part};
+use crate::rows::spaced::store_field;
+use machine::Width;
+use mid::{Addr, Inst};
 
-/// Whether lanes of this width are no wider than 16 bits.
-fn is_short(w: Width) -> bool
-    ensures { result ≡ true → bits (width w) ≤ 16 }
-{
-    !is_wider(w, Width::W16)
-}
-
-/// Whether the operand is a number that lanes of 16 bits hold with its sign.
-fn is_small(s: Size, rhs: Operand) -> bool
-    ensures { result ≡ true → (n : ℕ) → rhs ≡ Operand.Imm n → cut (size s) n ≤ 32767 }
-{
-    match rhs {
-        Operand::Imm { bits } => word::low(word::width_of(s), bits) <= 0x7fff,
-        Operand::Reg { .. } => false,
-    }
-}
-
-/// The lanes in which a number is divided. It is at most `most`, lanes of `holds` have it with its
-/// sign, and `need` says how much of the result is read.
-pub fn width_for(op: DivOp, s: Size, most: u64, holds: Width, need: Width, rhs: Operand) -> Width
-    ensures { Holds op s most holds rhs result }
-{
-    match op {
-        DivOp::Div | DivOp::Rem if most <= 0xffff => Width::W16,
-        DivOp::Div | DivOp::Rem if most <= 0xffff_ffff => Width::W32,
-        DivOp::SignedDiv | DivOp::SignedRem
-            if is_short(holds) && is_short(need) && is_small(s, rhs) => { Width::W16 }
-        _ => word::width_of(s),
-    }
-}
-
-/// Whether `simplify` can turn a quotient of these lanes into products. At 32 bits it needs
-/// `MulWide`.
-fn has_products(set: &LaneSet, w: Width) -> bool {
-    match w {
-        Width::W16 => lanes::has(set, each(BinOp::MulHigh), w),
-        Width::W32 => lanes::has(set, vector(VectorOp::MulWide), w),
-        Width::W8 | Width::W64 => false,
-    }
-}
-
-/// Whether lanes of this width may be divided by `d`.
-fn can_divide(set: &LaneSet, w: Width, d: u64) -> bool
-    ensures { result ≡ true → (0 < d) × (d < 2 ^ bits (width w)) }
-{
-    has_products(set, w) && 0 < d && d <= word::mask(w)
-}
-
-/// The quotients of unsigned lanes that are at most `most`. In lanes of 16 bits that may take one
-/// product: the upper half of a product with a little more than the reciprocal, whose excess stays
-/// below one. Otherwise `simplify` takes the line, and it knows the width alone.
-fn quotients(e: &mut Emitter, a: Group, most: u64, d: u64) -> Group
-    requires { IsReady e.old × Held e.old a }
+/// The stores from the row on that fill the first words of its item, if no other store lies among
+/// them and a load does.
+fn item_of(b: &Body, row: usize, addr: Addr) -> Option<Waiting>
+    requires { Set b.now × (row < len_of b.now.f.now b.now.t.now) }
     ensures {
-        Shaped e.new result a.w
-        × Wrote e.old e.new (λ φ ρ ρ'. (f : ℕ → ℕ)
-            → AtMost e.old.turns f most
-            → Carries e.old.turns ρ (group_of a) f
-            → Carries e.old.turns ρ' (group_of result) (λ j. cut (width a.w) (f j) / d))
+        IfSome result
+          λ x. (x.row ≡ row) × (length x.parts ≡ 4) × ((i : ℕ) → part_of x i ≡ Option.none)
     }
 {
-    if a.w == Width::W16 && most <= 0xffff && 1 < d && d <= 0xffff {
-        for shift in 0..16 {
-            let scale = 1u64 << (16 + shift);
-            let by = scale / d + 1;
-            if by <= 0xffff && most * (by * d - scale) < scale {
-                let upper = e.with(each(BinOp::MulHigh), a, by);
-                return e.shift(VectorOp::Shr, upper, shift);
+    let mut x = Waiting {
+        row,
+        w: Width::W64,
+        all: 0,
+        low: b.p.ranges.first_store(b.f, b.t, row, addr.disp),
+        parts: [None; 4],
+    };
+    let (mut places, mut loads, mut waits) = (0u32, false, false);
+    for later in row..b.t.len() {
+        match b.t.row(b.f, later) {
+            Inst::Load { .. } => loads = true,
+            Inst::Store { addr: at, .. } => {
+                let place = place_of(at, x);
+                if place >= 4 || !b.p.ranges.is_along(later, row) {
+                    break;
+                }
+                places |= 1 << place;
+                waits |= loads;
+            }
+            _ => {}
+        }
+    }
+    x.all = places.count_ones() as usize;
+    if waits && places & places.wrapping_add(1) == 0 {
+        Some(x)
+    } else {
+        None
+    }
+}
+
+/// The lanes that the row stores.
+fn lanes_of(x: Waiting, row: usize) -> Option<Group>
+    requires { length x.parts ≡ 4 }
+    ensures {
+        IfSome result
+          λ g. (i : ℕ) × (p : Part) × (part_of x i ≡ Option.some p) × (p.row ≡ row) × (g ≡ p.lanes)
+    }
+{
+    for i in 0..4 {
+        if let Some(part) = x.parts[i] {
+            if part.row == row {
+                return Some(part.lanes);
             }
         }
     }
-    e.need(can_divide(e.set, a.w, d));
-    e.with(vector(VectorOp::Quotient), a, d)
+    None
 }
 
-/// Each lane, or its negative where the mask is set.
-fn negated_by(e: &mut Emitter, mask: Group, a: Group) -> Group
-    requires { IsReady e.old × Held e.old a × Shaped e.old mask a.w }
+/// Makes the store of the row, if it is one.
+fn put(b: &mut Body, x: Waiting, row: usize, end: usize)
+    requires {
+        Set b.old
+        × (row < len_of b.old.f.now b.old.t.now)
+        × Awaits b.old (Option.some x)
+        × (b.old.waiting ≡ Option.none)
+    }
     ensures {
-        Shaped e.new result a.w
-        × Wrote e.old e.new
-            (λ φ ρ ρ'. Negated e.old.turns ρ ρ' (group_of result) (group_of mask) (group_of a) a.w)
+        Keeps b.old b.new
+        × Did b.old b.new
+            (λ σ μ ρ m.
+              Knows σ μ b.old.groups ρ
+              × Stored σ μ Option.none row ρ m
+              × ((i : ℕ) (p : Part) → part_of x i ≡ Option.some p → Placed σ μ x i p end ρ))
+            (λ σ μ m ρ' m'. Stored σ μ Option.none (row + 1) ρ' m')
     }
 {
-    let flipped = e.wordwise(each(BinOp::Xor), a, mask);
-    e.wordwise(each(BinOp::Sub), flipped, mask)
-}
-
-/// The quotients of signed lanes by a positive number, by their magnitudes.
-fn signed_quotients(e: &mut Emitter, a: Group, d: u64) -> Group
-    requires { IsReady e.old × Held e.old a }
-    ensures {
-        Shaped e.new result a.w
-        × Wrote e.old e.new (λ φ ρ ρ'. (f : ℕ → ℕ)
-            → Carries e.old.turns ρ (group_of a) f
-            → Carries e.old.turns ρ'
-                (group_of result)
-                (λ j. signed_lane (width a.w) (cut (width a.w) (f j)) d))
-        × (e.new.ok ≡ true → SignedBy a.w d)
-    }
-{
-    e.need(d <= word::mask(a.w) / 2);
-    let signs = e.shift(VectorOp::Sar, a, word::bits(a.w) as u64 - 1);
-    let magnitudes = negated_by(e, signs, a);
-    let whole = quotients(e, magnitudes, u64::MAX, d);
-    negated_by(e, signs, whole)
-}
-
-/// What is left of `a` past `quotient` times `d`.
-fn remainders(e: &mut Emitter, a: Group, quotient: Group, d: u64) -> Group
-    requires { IsReady e.old × Held e.old a × Shaped e.old quotient a.w }
-    ensures {
-        Shaped e.new result a.w
-        × Wrote e.old e.new (λ φ ρ ρ'. (f g : ℕ → ℕ)
-            → Carries e.old.turns ρ (group_of a) f
-            → Carries e.old.turns ρ (group_of quotient) g
-            → Carries e.old.turns ρ' (group_of result) (λ j.
-              bin BinOp.Sub (width a.w) (cut (width a.w) (f j)) (cut (width a.w) (g j * d))))
-    }
-{
-    let by = e.splat(imm(d), a.w);
-    let whole = e.product(quotient, by, u64::MAX);
-    e.wordwise(each(BinOp::Sub), a, whole)
-}
-
-/// Each lane of `a`, divided by `d` as the operation says.
-fn divided(e: &mut Emitter, op: DivOp, a: Group, most: u64, d: u64) -> Group
-    requires { IsReady e.old × Held e.old a }
-    ensures { Shaped e.new result a.w × Divides e.old e.new op a most result d }
-{
-    match op {
-        DivOp::Div => quotients(e, a, most, d),
-        DivOp::SignedDiv => signed_quotients(e, a, d),
-        DivOp::Rem => {
-            let whole = quotients(e, a, most, d);
-            remainders(e, a, whole, d)
-        }
-        DivOp::SignedRem => {
-            let whole = signed_quotients(e, a, d);
-            remainders(e, a, whole, d)
-        }
-    }
-}
-
-/// The row's division, which works in lanes if it is by a number.
-pub fn divide(b: &mut Body, op: DivOp, s: Size, lhs: Operand, rhs: Operand, need: Width) -> Group
-    requires { Set b.old }
-    ensures {
-        Held b.new.e result
-        × Pure b.old b.new (λ σ μ ρ ρ'.
-          Stays σ μ ρ lhs
-          → (v : ℕ → ℕ)
-          → ((j : ℕ)
-              → j < turns σ
-              → div op
-                  (size s)
-                  (cut (size s) (value_of σ μ lhs j))
-                  (cut (size s) (value_of σ μ rhs j))
-                ≡ some (v j))
-          → Carries (turns σ) ρ' (group_of result) v)
-    }
-{
-    let most = b.most(lhs);
-    let holds = signed::signed_fit(b.f, b.t, &b.p.bounds, word::width_of(s), lhs, lhs);
-    let a = b.value(lhs, width_for(op, s, most, holds, need, rhs));
-    let Operand::Imm { bits } = rhs else {
-        b.e.need(false);
-        return a;
+    let Inst::Store { addr, .. } = b.t.row(b.f, row) else {
+        return;
     };
-    divided(&mut b.e, op, a, most, word::low(word::width_of(s), bits))
+    let Some(lanes) = lanes_of(x, row) else {
+        return b.e.need(false);
+    };
+    if !b.p.ranges.is_spaced(row) {
+        return b.e.need(false);
+    }
+    store_field(b, row, addr, lanes);
+}
+
+/// Makes the stores that wait, in the order of their rows.
+fn flush(b: &mut Body, x: Waiting, end: usize)
+    requires {
+        Set b.old
+        × (end ≤ len_of b.old.f.now b.old.t.now)
+        × (x.row ≤ end)
+        × Awaits b.old (Option.some x)
+        × (b.old.waiting ≡ Option.none)
+    }
+    ensures {
+        Keeps b.old b.new
+        × Did b.old b.new
+            (λ σ μ ρ m. Knows σ μ b.old.groups ρ × Stored σ μ (Option.some x) end ρ m)
+            (λ σ μ m ρ' m'. Stored σ μ Option.none end ρ' m')
+    }
+{
+    for row in x.row..end {
+        put(b, x, row, end);
+    }
+}
+
+/// Places the store in its item, and stores the item if that was the last of it.
+fn park(b: &mut Body, row: usize, addr: Addr, lanes: Group, x: Waiting)
+    requires {
+        Set b.old
+        × (row < len_of b.old.f.now b.old.t.now)
+        × Held b.old.e lanes
+        × Awaits b.old (Option.some x)
+        × (b.old.waiting ≡ Option.none)
+    }
+    ensures {
+        Set b.new
+        × (scene_of b.new ≡ scene_of b.old)
+        × (b.new.groups ≡ b.old.groups)
+        × (b.new.tips ≡ b.old.tips)
+        × (b.new.sums ≡ b.old.sums)
+        × Did b.old b.new
+            (λ σ μ ρ m.
+              Knows σ μ b.old.groups ρ
+              × Stored σ μ (Option.some x) row ρ m
+              × Gets σ μ row addr lanes ρ)
+            (λ σ μ m ρ' m'. Stored σ μ b.new.waiting (row + 1) ρ' m')
+    }
+{
+    let place = place_of(addr, x);
+    if lanes.w != x.w
+        || x.row > row
+        || place >= x.all
+        || place >= 4
+        || !b.p.ranges.is_along(row, x.row)
+        || !is_free(x, place)
+    {
+        return b.e.need(false);
+    }
+    let now = with_part(x, place, row, lanes);
+    if !is_whole(now) {
+        b.waiting = Some(now);
+        return;
+    }
+    flush(b, now, row + 1);
+}
+
+pub fn store(b: &mut Body, row: usize, addr: Addr, lanes: Group)
+    requires {
+        Set b.old
+        × (row < len_of b.old.f.now b.old.t.now)
+        × Held b.old.e lanes
+        × Spaced (stride_of b.old.p.now.ranges row)
+    }
+    ensures {
+        Set b.new
+        × (scene_of b.new ≡ scene_of b.old)
+        × (b.new.groups ≡ b.old.groups)
+        × (b.new.tips ≡ b.old.tips)
+        × (b.new.sums ≡ b.old.sums)
+        × Did b.old b.new
+            (λ σ μ ρ m.
+              Knows σ μ b.old.groups ρ
+              × Stored σ μ b.old.waiting row ρ m
+              × Gets σ μ row addr lanes ρ)
+            (λ σ μ m ρ' m'. Stored σ μ b.new.waiting (row + 1) ρ' m')
+    }
+{
+    let Some(x) = b.waiting else {
+        let Some(first) = item_of(b, row, addr) else {
+            return store_field(b, row, addr, lanes);
+        };
+        return park(b, row, addr, lanes, first);
+    };
+    b.waiting = None;
+    park(b, row, addr, lanes, x);
 }

@@ -1,233 +1,170 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Sink {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.blocks.crate.needs {𝓁} use
-    sink-impl-Cursor-put-invariant_of-self-goal, sink-impl-Cursor-put-returns-clause-bits-goal,
-    sink-impl-Cursor-put_pairs-pairs-init-goal, sink-impl-Cursor-put_pairs-pairs-preserved-goal,
-    sink-impl-Cursor-put_turns-cast-self-goal, sink-impl-Cursor-put_turns-invariant_of-self-goal,
-    sink-impl-Cursor-put_turns-overflow_add-result-goal,
-    sink-impl-Cursor-put_turns-returns-clause-inside-goal,
-    sink-impl-Cursor-put_turns-returns-clause-bits-goal,
-    sink-impl-Cursor-put_turns-returns-clause-coded-goal,
-    sink-impl-Cursor-put_turns-returns-clause-room-goal, sink-impl-Sink-a-new-returns-goal,
-    sink-impl-Sink-a-drain-returns-clause-same-goal,
-    sink-impl-Sink-a-drain-returns-clause-place-goal,
-    sink-impl-Sink-a-rewind-returns-clause-bits-goal, sink-impl-Sink-a-put-returns-goal,
-    sink-impl-Sink-a-align-returns-goal, sink-impl-Sink-a-put_bytes-returns-goal,
-    sink-impl-Sink-a-put_tokens-tokens-preserved-goal, sink-impl-Sink-a-finish-returns-goal
-from Rattle.blocks.crate.needs {𝓁} use sink-impl-Cursor-put-at-cast-self as AtStore
-from Rattle.blocks.crate.needs {𝓁} use sink-impl-Cursor-put_turns-at-cast-self as AtTurns
-from Rattle.blocks.crate.proofs.HeaderLaws use and_and
-from Rattle.blocks.crate.proofs.SinkLaws use
-    All-append, All-cons, all_bits-append, at_the_end, bytes_moved, cut_back, drained,
-    length-stream, nothing_written, one_and_more, rest_fits, says_both, says_itself, stream_more,
-    two_more, two_parts, word_stored, written_more
-from Rattle.blocks.crate.proofs.WideSpells use Wrote, by_turns
-from Rattle.blocks.specs use
-    All, Filling, IsCoded, IsToken, Says, Stream, all_bits, and, bits, lsb, stream, token_bits,
-    written
+-- The bits in a sink, wherever they are kept.
+
+from Rattle.blocks.specs use All, Filling, IsPlace, Says, all_bits, and, at, stream
+from Rattle.blocks.specs.Sink use written
+from Rattle.format.specs.Bits use bits, lsb
+from Rattle.format.specs.Bytes use little_endian
 from Rattle.lemmas.specs.Base use
-    [], ap, append-nil, append_assoc, bit_and, drop, drop-take, drop_all, get_or-drop, inl, inr,
-    length, lengths, refl, subst, sym, take, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌∙◌, ◌∷◌, ◌≡◌, ◌≤◌
-from Rattle.lemmas.specs.Ops use ops
+    List, [], ap, append_assoc, ap₂, bit_or, drop, drop-append-le, drop_at, get_elem?, joined_lt,
+    length, lengths, placed, read_at, refl, shr_lt, some, subst, suc, sym, take, take-append-drop,
+    take-append-le, take-take, take_read, zero, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌∙◌, ◌∷◌,
+    ◌≡◌, ◌≤◌
+from Rattle.lemmas.specs.BitLaws use
+    bits-append, length-bits, length-lsb, lsb-append, lsb_joined, take_bytes
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, take-little_endian
+from Rattle.lemmas.specs.Paste use paste, take-paste_part
 
-joined : (k : AtStore)
-    → let c = k.args.self.old in
-      Says k.word.result k.count.result (lsb c.count c.word ++ lsb k.args.n k.args.value)
-      × (bit_and k.count.result 56 ≡ k.count.result / 8 * 8)
-joined k =
-    (rw (k.word.is, k.count.is)
-        (says_both (says_itself k.ranges.self-invariant.fits) (says_itself k.requires.fits) omega),
-      grind ops)
+-- ---- words
 
-pub sink-impl-Cursor-put-invariant_of-self : sink-impl-Cursor-put-invariant_of-self-goal
-sink-impl-Cursor-put-invariant_of-self k = record {
-  few = omega;
-  fits = rest_fits _ _ _ _ (joined k).0 (joined k).1;
+pub says_joined : {low n high k : ℕ} {p q : List ℕ}
+    → Says low n p
+    → Says high k q
+    → Says (high * 2 ^ n + low) (n + k) (p ++ q)
+says_joined {low} {n} {high} {k} a b = record {
+  fits =
+      subst (λ m. high * 2 ^ n + low < 2 ^ m) {x = k + n} omega
+        (joined_lt low high n k a.fits b.fits);
+  is = lsb_joined low high n k a.fits ∙ ap₂ (λ (x y : List ℕ). x ++ y) a.is b.is;
 }
 
-pub sink-impl-Cursor-put-returns-clause-bits : sink-impl-Cursor-put-returns-clause-bits-goal
-sink-impl-Cursor-put-returns-clause-bits k =
-    let j = joined k.at-cast-self in
-    rw (k.end-self, k.end-buffer, k.store64.ensures.value, written_more)
-      (word_stored _ _ _ _ j.0 j.1 _ _ k.requires.room.0 omega)
+pub says_both : {low high n k : ℕ} {p q : List ℕ}
+    → Says low n p
+    → Says high k q
+    → n + k ≤ 64
+    → Says (bit_or low (high * 2 ^ n % 2 ^ 64)) (n + k) (p ++ q)
+says_both {low} {high} {n} {k} a b room =
+    rw (placed low high n k 64 a.fits b.fits omega) (says_joined a b)
 
-pub sink-impl-Cursor-put_pairs-pairs-init : sink-impl-Cursor-put_pairs-pairs-init-goal
-sink-impl-Cursor-put_pairs-pairs-init k = grind (ops, drop_all)
+pub says_itself : {value n : ℕ} → value < 2 ^ n → Says value n (lsb n value)
+says_itself fits = record { fits = fits; is = refl }
 
-pub sink-impl-Cursor-put_pairs-pairs-preserved : sink-impl-Cursor-put_pairs-pairs-preserved-goal
-sink-impl-Cursor-put_pairs-pairs-preserved k =
-    let f = token_bits k.args.s.now.near.now k.args.s.now.far.now in
-    let P = IsCoded k.args.s.now.near.now k.args.s.now.far.now in
-    let a = k.element-tokens.value in
-    let b = k.element-tokens-2.value in
-    let low = k.spell-low.ensures.says omega in
-    let high = k.spell-high.ensures.says omega in
-    let done = drop k.args.from (take k.pairs.i k.args.tokens.now) in
-    let more =
-      two_more k.args.tokens.now k.args.from k.pairs.i k.i.result a b k.element-tokens.is
-        k.element-tokens-2.is omega k.i.is in
-    (omega, omega,
-      rw (more, all_bits-append f done [ a, b ], append-nil (f b), k.put.ensures.bits,
-          k.pairs.invariant.2, (says_both low.0 high.0 omega).is)
-        (simp append_assoc),
-      rw more (
-        All-append P done [ a, b ] k.pairs.invariant.3
-          (All-cons P a [ b ] low.1 (All-cons P b [] high.1 λ i h. absurd omega))))
+mod _ (word count shift : ℕ) (all : List ℕ) (says : Says word count all)
+    (whole : shift ≡ count / 8 * 8) where
+  pub rest_fits : word / 2 ^ shift < 2 ^ (count % 8)
+  rest_fits = shr_lt (count % 8) shift (subst (λ m. word < 2 ^ m) {x = count} omega says.fits)
 
-turned : (k : AtTurns)
-    → let s = k.args.s.now in
-      let c = k.args.self.old in
-      Wrote s.near.now s.far.now
-        (drop k.args.from k.args.tokens.now)
-        (written k.args.buffer.old c.at c.word c.count)
-        (k.put_wide-done.result, k.borrow-put_wide-2.new, k.borrow-put_wide.new)
-turned k =
-    let c = k.ranges.self-invariant in
-    let shaped : All IsToken (drop k.args.from k.args.tokens.now) =
-      λ i h. rw get_or-drop (k.requires.shaped (k.args.from + i) (omega lengths)) in
-    subst (Wrote _ _ _ _) (sym (rw k.split_at.ensures.rest at k.put_wide-done.ensures.value)) (
-      by_turns _ _ _ _ (k.ranges.s-invariant.wide k.requires.wide) _ shaped _ _ 0 _ _
-        (omega, (k.requires.room.0, c.fits, c.few), sym (append-nil _), λ i h. absurd omega))
+  pub word_stored : (buffer : List ℕ) (at : ℕ)
+      → at + 8 ≤ length buffer
+      → count ≤ 64
+      → written
+          (paste at buffer (little_endian 8 word))
+          (at + count / 8)
+          (word / 2 ^ shift)
+          (count % 8)
+        ≡ bits (take at buffer) ++ all
+  unfolding written
+  word_stored buffer at room few =
+      let rest = lsb (count % 8) (word / 2 ^ shift) in
+      ap (λ (l : List ℕ). l ++ rest)
+        (ap bits (take-paste_part at buffer (little_endian 8 word) room (count / 8) omega)
+          ∙ bits-append (take at buffer) (take (count / 8) (little_endian 8 word))
+          ∙ ap (λ (l : List ℕ). bits (take at buffer) ++ l)
+              (ap bits (take-little_endian (count / 8) 8 word omega)
+                ∙ bits-little_endian (count / 8) word
+                ∙ ap (λ m. lsb m word) (sym whole)))
+      ∙ append_assoc (bits (take at buffer)) (lsb shift word) rest
+      ∙ ap (λ (l : List ℕ). bits (take at buffer) ++ l)
+          (lsb-append shift (count % 8) word ∙ ap (λ m. lsb m word) {y = count} omega ∙ says.is)
 
-pub sink-impl-Cursor-put_turns-cast-self : sink-impl-Cursor-put_turns-cast-self-goal
-sink-impl-Cursor-put_turns-cast-self k = grind (ops, (turned k).1)
+pub written_more : (buffer : List ℕ) (at word count : ℕ) (more : List ℕ)
+    → written buffer at word count ++ more ≡ bits (take at buffer) ++ (lsb count word ++ more)
+unfolding written
+written_more buffer at word count = append_assoc (bits (take at buffer)) (lsb count word)
 
-pub sink-impl-Cursor-put_turns-invariant_of-self : sink-impl-Cursor-put_turns-invariant_of-self-goal
-sink-impl-Cursor-put_turns-invariant_of-self k = grind (ops, (turned k.at-cast-self).1)
+-- ---- streams
 
-pub sink-impl-Cursor-put_turns-overflow_add-result :
-    sink-impl-Cursor-put_turns-overflow_add-result-goal
-sink-impl-Cursor-put_turns-overflow_add-result k = omega (lengths, (turned k.at-cast-self).0)
+mod _ (out : Filling) where
+  pub bytes_moved : (new : Filling) (moved later : List ℕ)
+      → (new.last ≡ out.last) × (new.bytes ≡ out.bytes ++ moved)
+      → stream new later ≡ stream out (bits moved ++ later)
+  bytes_moved new moved later is = λ i. record {
+    last = is.0 i;
+    bits =
+        (ap (λ (l : List ℕ). l ++ later) (ap bits is.1 ∙ bits-append out.bytes moved)
+            ∙ append_assoc (bits out.bytes) (bits moved) later)
+          i;
+  }
 
-pub sink-impl-Cursor-put_turns-returns-clause-inside :
-    sink-impl-Cursor-put_turns-returns-clause-inside-goal
-sink-impl-Cursor-put_turns-returns-clause-inside k = omega (lengths, (turned k.at-cast-self).0)
+  -- with the buffer's bytes in `out`
+  pub drained : (new : Filling) (buffer : List ℕ) (at word count : ℕ)
+      → (new.last ≡ out.last) × (new.bytes ≡ out.bytes ++ take at buffer)
+      → stream out (written buffer at word count) ≡ stream new (lsb count word)
+  unfolding written
+  drained new buffer at word count is = sym (bytes_moved new (take at buffer) (lsb count word) is)
 
-pub sink-impl-Cursor-put_turns-returns-clause-bits :
-    sink-impl-Cursor-put_turns-returns-clause-bits-goal
-sink-impl-Cursor-put_turns-returns-clause-bits k =
-    rw (drop-take, k.end-self, k.end-buffer) (grind (ops, (turned k.at-cast-self).2))
+  pub length-stream :
+      (word count : ℕ) → length (stream out (lsb count word)).bits ≡ length out.bytes * 8 + count
+  length-stream word count = omega (lengths, length-bits out.bytes, length-lsb count word)
 
-pub sink-impl-Cursor-put_turns-returns-clause-coded :
-    sink-impl-Cursor-put_turns-returns-clause-coded-goal
-sink-impl-Cursor-put_turns-returns-clause-coded k = rw drop-take (turned k.at-cast-self).3
+  pub at_the_end :
+      (word count : ℕ) → IsPlace (stream out (lsb count word)).bits (length out.bytes) word count
+  at_the_end word count = (omega (length-stream word count),
+      drop_at (bits out.bytes) (lsb count word) (length out.bytes * 8)
+        (omega (length-bits out.bytes)))
 
-pub sink-impl-Cursor-put_turns-returns-clause-room :
-    sink-impl-Cursor-put_turns-returns-clause-room-goal
-sink-impl-Cursor-put_turns-returns-clause-room k = grind (ops, (turned k.at-cast-self).1)
+  pub cut_back : (at : ℕ) (later : List ℕ)
+      → at ≤ length out.bytes
+      → bits (take at out.bytes) ≡ take (at * 8) (stream out later).bits
+  cut_back at later h =
+      sym (take_bytes out.bytes at)
+      ∙ sym (take-append-le (at * 8) (bits out.bytes) later (omega (length-bits out.bytes)))
 
-pub sink-impl-Sink-a-new-returns : sink-impl-Sink-a-new-returns-goal
-sink-impl-Sink-a-new-returns k = grind (ops, drop_all, nothing_written)
+  pub stream_more : (later more : List ℕ) → stream out (later ++ more) ≡ and (stream out later) more
+  stream_more later more =
+      λ i. record { last = out.last; bits = sym (append_assoc (bits out.bytes) later more) i }
 
-pub sink-impl-Sink-a-drain-returns-clause-same : sink-impl-Sink-a-drain-returns-clause-same-goal
-sink-impl-Sink-a-drain-returns-clause-same k =
-    let f = k.fields_of-self in
-    let c = f.cursor in
-    let new = k.borrow-extend.new in
-    let old = f.is ∙ drained f.out new f.buffer c.at c.word c.count (cc, cc) in
-    k.end-self ∙ ap (stream new) (nothing_written f.buffer c.word c.count) ∙ sym old
+pub nothing_written :
+    (buffer : List ℕ) (word count : ℕ) → written buffer 0 word count ≡ lsb count word
+unfolding written
+nothing_written buffer word count = refl
 
-pub sink-impl-Sink-a-drain-returns-clause-place : sink-impl-Sink-a-drain-returns-clause-place-goal
-sink-impl-Sink-a-drain-returns-clause-place k =
-    let f = k.fields_of-self in
-    let c = f.cursor in
-    let new = k.borrow-extend.new in
-    let old = f.is ∙ drained f.out new f.buffer c.at c.word c.count (cc, cc) in
-    rw (old, k.len.ensures.value) (at_the_end new c.word c.count)
+-- ---- items
 
-pub sink-impl-Sink-a-rewind-returns-clause-bits : sink-impl-Sink-a-rewind-returns-clause-bits-goal
-sink-impl-Sink-a-rewind-returns-clause-bits k =
-    let f = k.fields_of-self in
-    let c = f.cursor in
-    let new = k.borrow-extend.new in
-    let old = f.is ∙ drained f.out new f.buffer c.at c.word c.count (cc, cc) in
-    let fits : k.args.place.at ≤ length new.bytes =
-      omega (ap (λ (x : Stream). length x.bits) old, length-stream new c.word c.count) in
-    rw (old, k.end-self, k.truncate.ensures.value.1, nothing_written,
-      cut_back new k.args.place.at (lsb c.count c.word) fits)
+pub all_bits-append :
+    (f : ℕ → List ℕ) (xs ys : List ℕ) → all_bits f (xs ++ ys) ≡ all_bits f xs ++ all_bits f ys
+all_bits-append f [] ys = refl
+all_bits-append f (x ∷ xs) ys =
+    ap (λ (l : List ℕ). f x ++ l) (all_bits-append f xs ys)
+    ∙ sym (append_assoc (f x) (all_bits f xs) (all_bits f ys))
 
-pub sink-impl-Sink-a-put-returns : sink-impl-Sink-a-put-returns-goal
-sink-impl-Sink-a-put-returns k =
-    let f = k.fields_of-self in
-    let c = f.cursor in
-    let new = k.borrow-make_room.new in
-    let at = k.make_room-at.result in
-    let all : Filling = record { last = f.out.last; bytes = f.out.bytes ++ take c.at f.buffer } in
-    k.end-self
-    ∙ ap (stream new) cc
-    ∙ stream_more new (written f.buffer at c.word c.count) (lsb k.args.n k.args.value)
-    ∙ ap (λ x. and x (lsb k.args.n k.args.value))
-        (drained new all f.buffer at c.word c.count (cc, cc)
-          ∙ sym (f.is ∙ drained f.out all f.buffer c.at c.word c.count (refl, refl)))
+pub All-cons : (P : ℕ → Type 0) (x : ℕ) (xs : List ℕ) → P x → All P xs → All P (x ∷ xs)
+All-cons P x xs p a zero h = p
+All-cons P x xs p a (suc i) h = a i omega
 
-pub sink-impl-Sink-a-align-returns : sink-impl-Sink-a-align-returns-goal
-sink-impl-Sink-a-align-returns k =
-    let f = k.fields_of-self in
-    let c = f.cursor in
-    let new : Filling = record { last = f.out.last; bytes = f.out.bytes ++ take c.at f.buffer } in
-    let old = f.is ∙ drained f.out new f.buffer c.at c.word c.count (refl, refl) in
-    let pad : (8 - c.count) % 8 ≡ (8 - length k.args.self.old.bits % 8) % 8 =
-      omega (ap (λ (x : Stream). length x.bits) old, length-stream new c.word c.count) in
-    k.put.ensures.value ∙ ap (λ n. and k.args.self.old (lsb n 0)) pad
+pub All-append : (P : ℕ → Type 0) (xs ys : List ℕ) → All P xs → All P ys → All P (xs ++ ys)
+All-append P [] ys a b = b
+All-append P (x ∷ xs) ys a b =
+    All-cons P x (xs ++ ys) (a 0 omega) (All-append P xs ys (λ i h. a (suc i) omega) b)
 
-pub sink-impl-Sink-a-put_bytes-returns : sink-impl-Sink-a-put_bytes-returns-goal
-sink-impl-Sink-a-put_bytes-returns k =
-    let f = k.fields_of-self in
-    let c = f.cursor in
-    let new = k.borrow-extend.new in
-    let old = f.is ∙ drained f.out new f.buffer c.at c.word c.count (cc, cc) in
-    let none : c.count ≡ 0 =
-      omega (ap (λ (x : Stream). length x.bits) old, length-stream new c.word c.count) in
-    rw (old, k.end-self, nothing_written, none)
-      (bytes_moved new _ k.args.bytes.now [] k.extend-2.ensures.value
-        ∙ ap (stream new) (append-nil (bits k.args.bytes.now))
-        ∙ stream_more new [] (bits k.args.bytes.now))
+pub two_more : (xs : List ℕ) (from i n a b : ℕ)
+    → get_elem? xs i ≡ some a
+    → get_elem? xs (i + 1) ≡ some b
+    → from ≤ i
+    → n ≡ i + 2
+    → drop from (take n xs) ≡ drop from (take i xs) ++ [ a, b ]
+two_more xs from i n a b first second h next =
+    ap (drop from) (
+      take_read xs (i + 1) n b second omega
+      ∙ ap (λ (l : List ℕ). l ++ [ b ]) (take_read xs i (i + 1) a first refl)
+      ∙ append_assoc (take i xs) [ a ] [ b ])
+    ∙ drop-append-le from (take i xs) [ a, b ] (omega (lengths, (read_at xs i a a first).0))
 
-pub sink-impl-Sink-a-put_tokens-tokens-preserved : sink-impl-Sink-a-put_tokens-tokens-preserved-goal
-sink-impl-Sink-a-put_tokens-tokens-preserved k =
-    let f = k.fields_of-self-2 in
-    let g = token_bits k.args.s.now.near.now k.args.s.now.far.now in
-    let P = IsCoded k.args.s.now.near.now k.args.s.now.far.now in
-    let a = k.element-tokens.value in
-    let said = k.spell-bits.ensures.says omega in
-    let done = take k.tokens.i k.args.tokens.now in
-    let last = k.if-is_wide-2 in
-    let rest = drop (k.tokens.i + 1) (take last.i k.args.tokens.now) in
-    let first = k.put_pairs-i.ensures in
-    let both : (written last.self-buffer last.self-cursor.at last.self-cursor.word
-            last.self-cursor.count
-          ≡ written f.buffer f.cursor.at f.cursor.word f.cursor.count ++ all_bits g rest)
-        × All P rest =
-      elim last.branch [
-        | inl b ↦
-            rw (b.i-is, two_parts _ _ k.put_pairs-i.result _ omega, all_bits-append, ← append_assoc)
-              (cc, All-append P _ _ first.coded b.put_turns-i.ensures.coded)
-        | inr b ↦ rw b.i-is (cc, first.coded)
-      ] in
-    let more = one_and_more k.args.tokens.now k.tokens.i last.i a k.element-tokens.is grind in
-    let pairs =
-      stream_more f.out (written f.buffer f.cursor.at f.cursor.word f.cursor.count)
-        (all_bits g rest)
-      ∙ ap (λ x. and x (all_bits g rest)) (sym f.is) in
-    (ap (stream f.out) both.0
-        ∙ and_and k.args.self.old k.tokens.self _ (all_bits g done) (all_bits g (a ∷ rest))
-            k.tokens.invariant.0
-            (and_and k.tokens.self k.borrow-put.new _ (g a) (all_bits g rest)
-              (k.put.ensures.value ∙ ap (and k.tokens.self) said.0.is) pairs)
-        ∙ ap (and k.args.self.old) (sym (ap (all_bits g) more ∙ all_bits-append g done (a ∷ rest))),
-      subst (All P) (sym more)
-        (All-append P done (a ∷ rest) k.tokens.invariant.1 (All-cons P a rest said.1 both.1)),
-      grind)
+pub one_and_more : (xs : List ℕ) (i n a : ℕ)
+    → get_elem? xs i ≡ some a
+    → i + 1 ≤ n
+    → take n xs ≡ take i xs ++ a ∷ drop (i + 1) (take n xs)
+one_and_more xs i n a first h =
+    let rest = drop (i + 1) (take n xs) in
+    sym (take-append-drop (i + 1) (take n xs))
+    ∙ ap (λ (l : List ℕ). l ++ rest)
+        (take-take (i + 1) n xs h ∙ take_read xs i (i + 1) a first refl)
+    ∙ append_assoc (take i xs) [ a ] rest
 
-pub sink-impl-Sink-a-finish-returns : sink-impl-Sink-a-finish-returns-goal
-sink-impl-Sink-a-finish-returns k =
-    let f = k.fields_of-self in
-    let c = f.cursor in
-    let new = k.borrow-extend.new in
-    let old = f.is ∙ drained f.out new f.buffer c.at c.word c.count (cc, cc) in
-    let none : c.count ≡ 0 =
-      omega (ap (λ (x : Stream). length x.bits) old, length-stream new c.word c.count) in
-    (new.bytes, rw old k.finish.ensures.value, rw (old, none) (sym (append-nil _)))
+pub two_parts : (xs : List ℕ) (from middle n : ℕ)
+    → (from ≤ middle) × (middle ≤ n) × (n ≤ length xs)
+    → drop from (take n xs) ≡ drop from (take middle xs) ++ drop middle (take n xs)
+two_parts xs from middle n h = rw (← drop-append-le from (take middle xs) _ (omega lengths),
+    ← take-take middle n xs h.1, take-append-drop)

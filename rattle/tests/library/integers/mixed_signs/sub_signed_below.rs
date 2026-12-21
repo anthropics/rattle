@@ -2,5 +2,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
 fn main() {
-    let _ = 0usize.strict_sub_signed(1);
+    let _ = (i32::MAX - 1).strict_sub_unsigned(u32::MAX);
 }

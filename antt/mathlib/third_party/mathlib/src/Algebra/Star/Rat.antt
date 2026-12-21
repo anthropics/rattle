@@ -1,82 +1,98 @@
--- Copyright (c) 2024 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2020 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # \*-ring structure on `ℚ` and `ℚ≥0`.
+-- # The \*-ring structure on suitable quotients of a \*-ring.
 
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.Field.Defs use
-    DivisionRing, DivisionRing-to_rat_cast, DivisionRing-to_ring, DivisionSemiring,
-    DivisionSemiring-to_nn_rat_cast, DivisionSemiring-to_semiring
-from mathlib.Algebra.Field.Opposite use MulOpposite-division_ring, MulOpposite-division_semiring
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid
-from mathlib.Algebra.Notation.Defs use star
-from mathlib.Algebra.Opposites use
-    MulOpposite, MulOpposite-coded, MulOpposite-has_add, MulOpposite-has_mul, ◌ᵐᵒᵖ
-from mathlib.Algebra.Ring.Defs use
+from mathlib.Algebra.RingQuot use RingQuot, RingQuot-coded, RingQuot-semiring
+use mathlib.Logic.Function.Basic.Involutive
+from mathlib.Prelude.Algebra use
+    AddCommMonoid-to_add_monoid, Distrib-to_add, Distrib-to_mul, InvolutiveStar-to_star,
     NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_non_assoc_ring, Ring-to_semiring
-from mathlib.Algebra.Ring.Equiv use
-    RingEquiv-coded, RingEquiv-equiv_like, RingEquiv-ring_equiv_class, ◌≃+*◌
-from mathlib.Algebra.Ring.Rat use Rat-comm_semiring
-from mathlib.Algebra.Star.Basic use
-    InvolutiveStar-to_star, StarAddMonoid-to_involutive_star, StarRing, StarRing-to_star_add_monoid,
-    TrivialStar, star_ring_equiv, star_ring_of_comm
-use mathlib.Algebra.Star.Basic.TrivialStar
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
-from mathlib.Data.Rat.Cast.Defs use map-nnrat_cast, map-rat_cast
-from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0, ℚ≥0↑
-from mathlib.Instances.Parts.Algebra use hom_classes, semirings
-from mathlib.Prelude.Base use Coded, ap, refl, sym, ℚ_coded, ◌∙◌, ◌≡◌
-mod MulOpposite where
-  pub from mathlib.Algebra.Field.Opposite.MulOpposite use unop-nnrat_cast, unop-rat_cast
-  pub from mathlib.Algebra.Opposites.MulOpposite use unop
+    NonUnitalNonAssocSemiring-to_distrib, Semiring, Semiring-to_non_assoc_semiring,
+    StarAddMonoid-to_involutive_star, StarMul-to_involutive_star, StarRing,
+    StarRing-to_star_add_monoid, StarRing-to_star_mul, star, star-add, star-mul, star-star
+from mathlib.Prelude.Base use
+    Coded, El, El-mere, ap, in_eq, law, out_eq, quot_ind, refl, Ω, ≡_mere, ◌*◌, ◌+◌, ◌≡◌
+mod Quot where
+  pub from mathlib.Base.Quot.Quot use mk
+  unfoldable pub from mathlib.Data.Quot.Quot use map
 
-pub mod Rat where
-  instance abbrev pub star_ring : StarRing ℚ
-  star_ring = star_ring_of_comm
+pub mod RingQuot where
+  pub from mathlib.Algebra.RingQuot.RingQuot use Rel, Relᵖ, add-quot, mk, mul-quot
 
-pub from Rat use star_ring as Rat-star_ring
+  pub mod Rel where
+    pub from mathlib.Algebra.RingQuot.RingQuot.Rel use
+        add_left, add_leftᴰ, mul_left, mul_leftᴰ, mul_right, mul_rightᴰ, of, ofᴰ, «open»
 
-pub mod NnRat where
-  instance abbrev pub star_ring : StarRing ℚ≥0
-  star_ring = star_ring_of_comm
+mod Root where
+  pub from mathlib.Prelude.Algebra use star
 
-pub from NnRat use star_ring as NnRat-star_ring
+pub mod RingQuot where
+  pub mod Rel where
+    pub star {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (r : R → R → Ω) ⦃rR : StarRing R⦄
+        (hr : (a b : R) → El (r a b) → El (r (Root.star a) (Root.star b))) {a b : R} (h : Rel r a b)
+        → Rel r (Root.star a) (Root.star b)
+    star r hr h = RingQuot.Rel.open h λ d. elim d as (λ a b _. Rel r (Root.star a) (Root.star b)) [
+      | ofᴰ x y h ↦ of (hr x y h)
+      | add_leftᴰ a b c (_ → h) ↦ rw (star-add a c, star-add b c) (add_left h)
+      | mul_leftᴰ a _ c (_ → h) ↦ rw (star-mul a c, star-mul) (mul_right h)
+      | mul_rightᴰ a b _ (_ → h) ↦ rw (star-mul a b, star-mul) (mul_left h)
+    ]
 
-pub mod Rat where
-  instance pub trivial_star : TrivialStar ℚ
-  trivial_star = TrivialStar.intro λ r. refl
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    mod _ (r : R → R → Ω) ⦃rR : StarRing R⦄
+        (hr : (a b : R) → El (r a b) → El (r (star a) (star b))) where
+      unfoldable pub star' : RingQuot r → RingQuot r
+      star' a = record { to_quot = Quot.map star (λ _ _. Rel.star r hr) a.to_quot }
 
-pub from Rat use trivial_star as Rat-trivial_star
+      pub star'-quot : {a : R} → star' (mk (Quot.mk (Relᵖ r) a)) ≡ mk (Quot.mk (Relᵖ r) (star a))
+      unfolding Quot.map star'
+      star'-quot = refl
 
-pub mod NnRat where
-  instance pub trivial_star : TrivialStar ℚ≥0
-  trivial_star = TrivialStar.intro λ r. refl
-
-pub from NnRat use trivial_star as NnRat-trivial_star
-
-pub star-nnrat_cast {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : DivisionSemiring R⦄ ⦃rR : StarRing R⦄ (q : ℚ≥0)
-    → star (ℚ≥0↑ {R = R} q) ≡ ℚ≥0↑ q
-unfolding DFunLike.coe MulOpposite star_ring_equiv
-star-nnrat_cast {R} q =
-    let e = refl in
-    sym e
-    ∙ ap MulOpposite.unop (map-nnrat_cast {F = R ≃+* R ᵐᵒᵖ} {α = R} star_ring_equiv q)
-    ∙ MulOpposite.unop-nnrat_cast q
-
-pub star-rat_cast {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : DivisionRing R⦄ ⦃rR' : StarRing R⦄ (r : ℚ)
-    → star (ℚ↑ {R = R} r) ≡ ℚ↑ r
-unfolding DFunLike.coe MulOpposite star_ring_equiv
-star-rat_cast {R} r =
-    let e = refl in
-    sym e
-    ∙ ap MulOpposite.unop (map-rat_cast {F = R ≃+* R ᵐᵒᵖ} {α = R} star_ring_equiv r)
-    ∙ MulOpposite.unop-rat_cast r
-
--- ── rulesets
-pub ruleset simps = (star-rat_cast, star-nnrat_cast)
+    -- Transfer a `StarRing` structure through a quotient, if the quotient is invariant to `star`
+    abbrev pub star_ring :
+        ⦃rR : StarRing R⦄ (r : R → R → Ω) (hr : (a b : R) → El (r a b) → El (r (star a) (star b)))
+        → StarRing (RingQuot r)
+    star_ring ⦃rR⦄ r hr = record {
+      to_star_mul = record {
+        to_involutive_star = record {
+          to_star = record { star = star' r hr };
+          star_involutive' =
+              unfold Quot.map star' in
+              Involutive.fold λ x.
+                quot_ind {β = λ to_quot. star' r hr (star' r hr (mk to_quot)) ≡ mk to_quot}
+                  (λ _. simp star-star) x.to_quot;
+        };
+        star_mul' =
+            unfold law in
+            λ x y. in_eq (
+              quot_ind {β = λ a. star' r hr (mk a * y) ≡ star' r hr y * star' r hr (mk a)}
+                (λ a.
+                  quot_ind
+                    {β = λ b.
+                      star' r hr (mk (Quot.mk (Relᵖ r) a) * mk b)
+                      ≡ star' r hr (mk b) * star' r hr (mk (Quot.mk (Relᵖ r) a))}
+                    (λ b.
+                      simp (mul-quot r, star'-quot)
+                        (ap (λ z. mk (Quot.mk (Relᵖ r) z)) (out_eq (rR.to_star_mul.star_mul' a b))))
+                    y.to_quot)
+                x.to_quot);
+      };
+      star_add' =
+          unfold law in
+          λ x y. in_eq (
+            quot_ind {β = λ a. star' r hr (mk a + y) ≡ star' r hr (mk a) + star' r hr y}
+              (λ a.
+                quot_ind
+                  {β = λ b.
+                    star' r hr (mk (Quot.mk (Relᵖ r) a) + mk b)
+                    ≡ star' r hr (mk (Quot.mk (Relᵖ r) a)) + star' r hr (mk b)}
+                  (λ b.
+                    simp (add-quot r, star'-quot)
+                      (ap (λ z. mk (Quot.mk (Relᵖ r) z)) (out_eq (rR.star_add' a b))))
+                  y.to_quot)
+              x.to_quot);
+    }

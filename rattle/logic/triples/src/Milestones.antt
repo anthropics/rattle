@@ -1,111 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a loop may wait for, and its excuse for going round again.
---
--- At the top of each round a waiter hears some milestones that have been reached. To go round again
--- it names one that it didn't hear. That is the loop's own milestone, or one that some thread spent
--- a credit on. Anyone may draw a credit, but a loop counts only those below a bound, so the excuses
--- run out.
+-- The wake-ups that a thread can owe, and what it can wait for, as data.
 
-mod Milestones {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌∗◌
-from RattleAssertions.Derived {𝓁} use never, ◌or◌
-from RattleAssertions.Ghost {𝓁} use supply, variable
-from RattleAssertions.Quantifiers use exists, truth
-from RattleAssertions.Shares use Share, whole
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from RattleMachine.History use View
 from RattleMemory.Memory use ThreadId
-from RattleTriples.Memory {𝓁} use Machine, all_joined, has_retired, obligations
-from RattleTriples.Obligations use
-    IsAwaitable, IsSole, MayAwait, Milestone, News, Obligation, Patience, Tells, are_joined,
-    is_kept, is_leaving, is_noticed, is_visible, no_milestone, owner_of, parting
-from std.Bool use true
 from std.List use List, [], ◌∷◌
-from std.Option use none, some
+from std.Logic use ◌⊎◌
+from std.Option use Option, some
 from std.Path use ◌≡◌
 
--- Why a loop may wait for m.
-pub data Source (own : Patience) (m : Milestone) : Type 0 where
-  its_own : ⦃awaitable : IsAwaitable m⦄ → own.0 ≡ m → Source own m
-  paid_for : ⦃awaitable : IsAwaitable m⦄ (credit : ℕ) → credit < own.1 → Source own m
-  first_sight :
-      (credit : ℕ) (paid : Milestone) → credit < own.1 → is_noticed credit paid ≡ m → Source own m
+-- One use of a word as a futex. A thread sleeps on it only below the level of all that it owes.
+pub record Futex : Type 0 where
+  pub address : ℕ
+  pub level : ℕ
+  -- Its place in a queue of futexes that share a level.
+  pub place : ℕ
+  -- The name of a promise that may be slept on without costing a credit.
+  pub sole : Option ℕ
+  -- Any other promise costs a credit that is numbered below this, so a sleeper outlasts finitely many.
+  pub credits : ℕ
 
-pub record Excuse (own : Patience) (news : News) : Type 0 where
-  pub milestone : Milestone
-  pub source : Source own milestone
-  pub unheard : ¬ (Tells news milestone)
-  pub owes : List Obligation
-  pub allowed : MayAwait owes milestone
+-- A promise to wake a futex's sleepers.
+pub record Obligation : Type 0 where
+  pub name : ℕ
+  pub futex : Futex
 
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  -- The right to make one milestone public.
-  unfoldable pub credit : ℕ → Assertion
-  credit i = variable M.credits i whole none
+-- How far a promise has got.
+pub data Stage : Type 0 where
+  -- Nobody counts on a quiet promise, so it can be withdrawn.
+  quiet awaited : Stage
+  -- It will be kept by a wake from a thread that has seen this view.
+  due : View → Stage
+  -- It will be owed for ever, so its thread has to end the program.
+  forsaken : Stage
+  -- It wakes nobody, and is owed until its thread ends.
+  parting : Stage
 
-  -- Credit i was spent on m, so any loop may wait for m.
-  unfoldable pub posted : ℕ → Milestone → Assertion
-  posted i m = exists λ q. variable M.credits i q (some m)
+abbrev pub IsBelow : (level : ℕ) → List Obligation → Type 0
+IsBelow level [] = Unit {0}
+IsBelow level (o ∷ rest) = (level < o.futex.level) × IsBelow level rest
 
-  abbrev pub public : (credits : ℕ) → Milestone → Assertion
-  public credits m = exists λ (z : (i : ℕ) × i < credits). posted z.0 m
+-- These two count through all pairs of numbers.
+abbrev pub next_pair : ℕ × ℕ → ℕ × ℕ
+next_pair p = elim p.1 [ zero ↦ (0, suc p.0) | suc left ↦ (suc p.0, left) ]
 
-  -- The credits that haven't been handed out. Code can draw on it between steps.
-  abbrev pub mint : Assertion
-  mint = exists (supply M.credits none)
+abbrev pub pair_at : ℕ → ℕ × ℕ
+pair_at zero = (0, 0)
+pair_at (suc i) = next_pair (pair_at i)
 
-  -- Its thread owes o until it ends. This can be copied.
-  unfoldable pub farewell : Obligation → Assertion
-  farewell o = exists λ q. variable M.promises o.name q (some (o.futex, parting))
+-- An obligation's name says whose it is, so threads can't pass it round forever.
+unfoldable pub owner_of : (name : ℕ) → ThreadId
+owner_of name = (pair_at name).0
 
-  -- No thread owes this, and none ever will. It was kept, or else it was never made.
-  abbrev pub written_off : Obligation → Assertion
-  written_off o = exists λ i. M.retired.entry i (record { lower = o })
-
-  -- Nobody can wait for a farewell, so it counts as kept.
-  unfoldable pub gone : Obligation → Assertion
-  gone o = written_off o or farewell o
-
-  -- The thread can never again show that it owes nothing, so it is bound to end.
-  abbrev pub leaving : ThreadId → Assertion
-  leaving t = exists λ (z : (o : Obligation) × (owner_of o.name ≡ t)). farewell z.0
-
-  -- A thread ends with no debt, or has retired and owes only its farewell.
-  abbrev pub may_end : ThreadId → Assertion
-  may_end me = obligations me [] or exists λ o. obligations me [ o ] ∗ has_retired me
-
+-- Something that happens sooner or later on a fair run, and then stays so.
+pub data Milestone : Type 0 where
+  is_kept : Obligation → Milestone
   -- No access passes over a write that is numbered below this.
-  unfoldable pub visible : ℕ → Assertion
-  visible zero = emp
-  visible (suc n) = exists λ (z : (i : ℕ) × Share × n ≤ i). variable M.horizons z.0 z.1 true
+  is_visible : ℕ → Milestone
+  -- The waiter has heard that this credit was spent on that milestone.
+  is_noticed : (credit : ℕ) → Milestone → Milestone
+  -- Only adequacy hears that a thread is bound to end, or that the ledger has every share.
+  is_leaving : ThreadId → Milestone
+  are_joined : Milestone
+  -- This one never happens. It is the own milestone of a loop that counts only on credits.
+  no_milestone : Milestone
 
-  abbrev pub reached : Milestone → Assertion
-  reached (is_kept o) = gone o
-  reached (is_visible n) = visible n
-  reached (is_noticed i m) = posted i m
-  reached (is_leaving t) = leaving t
-  reached are_joined = all_joined
-  reached no_milestone = never
+-- The milestones that a waiter has heard of.
+abbrev pub News : Type 0
+News = List Milestone
 
-  abbrev pub heard : News → Assertion
-  heard [] = emp
-  heard (m ∷ rest) = reached m ∗ heard rest
+abbrev pub Tells : News → Milestone → Type 0
+Tells [] m = ⊥
+Tells (head ∷ rest) m = (head ≡ m) ⊎ Tells rest m
 
-  abbrev pub payment : {own : Patience} {m : Milestone} → Source own m → Assertion
-  payment (its_own _) = emp
-  payment {m} (paid_for i _) = posted i m
-  payment (first_sight i paid _ _) = posted i paid
+-- The order on locks.
+abbrev pub Precedes : Futex → Futex → Type 0
+Precedes f g = (f.level < g.level) ⊎ ((f.level ≡ g.level) × f.place < g.place)
 
-  -- An excuse, and then P. The thread shows what it owes, and gets that back.
-  abbrev pub excused : ThreadId → (own : Patience) → News → Assertion → Assertion
-  excused me own news P = exists λ (z : Excuse own news).
-      payment z.source ∗ obligations me z.owes ∗ (obligations me z.owes -∗ P)
+abbrev pub PrecedesAll : Futex → List Obligation → Type 0
+PrecedesAll f [] = Unit {0}
+PrecedesAll f (o ∷ rest) = Precedes f o.futex × PrecedesAll f rest
 
-  -- P, on a thread that shows that it owes nothing.
-  abbrev pub free : ThreadId → Assertion → Assertion
-  free me P = obligations me [] ∗ (obligations me [] -∗ P)
+-- A sleeper outlasts at most one such promise, so a thread can make them forever.
+abbrev pub IsSole : Obligation → Type 0
+IsSole o = o.futex.sole ≡ some o.name
 
-  -- Why a thread may sleep on a promise.
-  abbrev pub receipt : Obligation → Assertion
-  receipt o = public o.futex.credits (is_kept o) or truth (IsSole o)
+abbrev pub MayAwait : (owes : List Obligation) → Milestone → Type 0
+MayAwait owes (is_kept o) = PrecedesAll o.futex owes
+MayAwait owes no_milestone = ⊥
+MayAwait owes _ = Unit {0}
+
+-- A credit may never be spent, so nobody can wait to notice it.
+abbrev pub IsAwaitable : Milestone → Type 0
+IsAwaitable (is_noticed _ _) = ⊥
+IsAwaitable (is_leaving _) = ⊥
+IsAwaitable are_joined = ⊥
+IsAwaitable _ = Unit {0}
+
+-- What a loop waits for: its own milestone, and those that the credits below a bound paid for.
+abbrev pub Patience : Type 0
+Patience = Milestone × ℕ

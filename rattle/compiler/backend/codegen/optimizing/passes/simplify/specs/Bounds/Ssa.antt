@@ -1,89 +1,96 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What building SSA form keeps of its tables: bounds alone. check_rename decides the rest.
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.ids.types use Run
+-- What the clean-up of the control flow keeps of the tables that it writes: bounds and no more.
+-- check_reshape decides the rest.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.ids.types use Label
+from Rattle.mid.specs.Edges use case_count, no_case
 from Rattle.mid.specs.Grown use Sized
-from Rattle.mid.specs.TheConstants use BLOCKS, REGS
-from Rattle.mid.types use Func
-from Rattle.mid_flow.specs.Entries use EntriesFound
-from Rattle.mid_flow.types use live-Live as Live
-from Rattle.simplify.specs.Kept use Good
-from Rattle.simplify.specs.TheConstants use ssa-ROWS as ROWS, ssa-roles-PHIS as PHIS
-from Rattle.simplify.specs.View use Analyzed
+from Rattle.mid.specs.Shape use Within
+from Rattle.mid.specs.TheConstants use BLOCKS, LISTS
+from Rattle.mid.types use Func, Otherwise, Term
+from Rattle.mid_flow.specs.Walk use id_at
+from Rattle.mid_flow.types use graph-Graph as Graph
+from Rattle.simplify.specs.Kept use with_cases
 from Rattle.simplify.types use
-    analyses-Analyses as Analyses, link-Link as Link, ssa-Listed as Listed, ssa-Mark as Mark,
-    ssa-Phi as Phi, ssa-Tables as Tables, ssa-Undo as Undo, ssa-roles-Roles as Roles
-from native.Bool use eqb
+    cleanup-tidy-Apart as Apart, cleanup-tidy-Names as Names, cleanup-tidy-Tables as Tables
 from native.List use get_or, length
-from std.Bool use Bool, cond, false
-from std.List use List, [], ◌∷◌
+from std.Bool use false
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- a link to one of the first n rows, or the end of the list
-abbrev pub link_in : Link → ℕ → Type 0
-link_in Link.End n = Unit {0}
-link_in (Link.Row r) n = r < n
+-- an edge of a function of n blocks: to a block that is not the entry
+abbrev pub Goes : ℕ → Label → Type 0
+Goes n l = (0 < l.id) × (l.id < n)
 
-abbrev pub listed_at : Tables → ℕ → Listed
-listed_at t i = get_or t.listed i (record { next = Link.End; block = record { id = 0 } })
+abbrev pub ElseGoes : ℕ → Otherwise → Type 0
+ElseGoes n Otherwise.Stuck = Unit {0}
+ElseGoes n (Otherwise.Goto l) = Goes n l
 
-abbrev pub phi_at : Tables → ℕ → Phi
-phi_at t i =
-    get_or t.phis i (record { next = Link.End; old = record { id = 0 }; reg = record { id = 0 } })
+-- each row of the table of cases is an edge
+abbrev pub CasesGo : ℕ → Func → Type 0
+CasesGo n g = (i : ℕ) → i < g.ncases → Goes n (get_or g.cases i no_case).to
 
-abbrev pub undo_at : Tables → ℕ → Undo
-undo_at t i = get_or t.log i (record { old = record { id = 0 }; was = record { id = 0 } })
+-- an end of f, with what it names
+abbrev pub Short : Func → Term → Type 0
+Short f (Term.Jump l) = Goes f.nblocks l
+Short f (Term.Branch t a b) = Goes f.nblocks a × Goes f.nblocks b
+Short f (Term.Switch r cases o) =
+    Within cases f.ncases
+    × ElseGoes f.nblocks o
+    × ((i : ℕ)
+        → cases.first ≤ i
+        → i < cases.first + cases.len
+        → Goes f.nblocks (get_or f.cases i no_case).to)
+Short f (Term.Return v) = Within v f.noperands
+Short f Term.Stuck = Unit {0}
 
--- whether a mark was set by id, and how many marks of a list were not
-abbrev pub by_id : Mark → ℕ → Bool
-by_id Mark.None id = false
-by_id (Mark.By x) id = eqb x id
+-- a shortened end: n blocks, its cases among the first c rows, its values among the first m rows of
+-- the operands
+abbrev pub TermOk : ℕ → ℕ → ℕ → Term → Type 0
+TermOk n c m (Term.Jump l) = Goes n l
+TermOk n c m (Term.Branch t a b) = Goes n a × Goes n b
+TermOk n c m (Term.Switch r cases o) = ElseGoes n o × ((cases.len ≡ 0) ⊎ Within cases c)
+TermOk n c m (Term.Return v) = Within v m
+TermOk n c m Term.Stuck = Unit {0}
 
-abbrev pub unmarked : List Mark → ℕ → ℕ
-unmarked [] id = 0
-unmarked (m ∷ ms) id = cond (by_id m id) (unmarked ms id) (suc (unmarked ms id))
+-- what shortening leaves of the spare function: it has room while the cases of f do
+pub record Made (f g g' : Func) (from t : Term) : Type 0 where
+  pub sized : Sized g'
+  pub whole : g'.full ≡ false
+  pub same : g' ≡ with_cases g g'.cases g'.ncases
+  pub cases : CasesGo f.nblocks g'
+  pub term : TermOk f.nblocks g'.ncases f.noperands t
+  pub count : g.ncases + case_count t ≤ g'.ncases
+  pub most : g'.ncases ≤ g.ncases + case_count from
 
--- each list goes down the rows of its table, so it ends; nb blocks and nr registers of the source,
--- nw lists of writers
-pub record Lists (t : Tables) (nb nr nw : ℕ) : Type 0 where
-  pub nlisted : t.nlisted ≤ ROWS
-  pub nphis : t.nphis ≤ PHIS
-  pub nlog : t.nlog ≤ ROWS
-  pub listed :
-      (i : ℕ) → i < t.nlisted → link_in (listed_at t i).next i × ((listed_at t i).block.id < nb)
-  pub frontier : (b : ℕ) → b < nb → link_in (get_or t.frontier b Link.End) t.nlisted
-  pub writers : (x : ℕ) → x < nw → link_in (get_or t.writers x Link.End) t.nlisted
-  pub phis : (i : ℕ)
-      → i < t.nphis
-      → link_in (phi_at t i).next i × ((phi_at t i).old.id < nr) × ((phi_at t i).reg.id < REGS)
-  pub phis_of : (b : ℕ) → b < nb → link_in (get_or t.phis_of b Link.End) t.nphis
-  pub log : (i : ℕ) → i < t.nlog → (undo_at t i).old.id < nr
-  pub queued_long : length t.queued ≡ BLOCKS
-  pub queue_long : length t.queue ≡ BLOCKS
+abbrev pub ApartOk : Func → Apart → Type 0
+ApartOk f Apart.None = Unit {0}
+ApartOk f (Apart.One c) = (i : ℕ) × (i < f.ncases) × (c ≡ get_or f.cases i no_case)
+ApartOk f Apart.Others = Unit {0}
 
--- the queues of the walk are as they were
-abbrev pub QueuesStay : Tables → Tables → Type 0
-QueuesStay t t' = (t'.queued ≡ t.queued) × (t'.queue ≡ t.queue)
+-- the rows of a graph's order are blocks
+abbrev pub Listed : ℕ → Graph → Type 0
+Listed n g = (g.norder ≤ BLOCKS) × ((i : ℕ) → i < g.norder → id_at g.order i < n) × (n ≤ BLOCKS)
 
--- each number names one of nr registers
-abbrev pub Named : Live → ℕ → Type 0
-Named l nr =
-    (l.count ≤ REGS)
-    × (length l.numbered ≡ REGS)
-    × ((x : ℕ) → x < l.count → (get_or l.numbered x record { id = 0 }).id < nr)
+-- what the tables hold after shortening: c rows of cases
+pub record Shortened (f : Func) (t : Names) (c : ℕ) : Type 0 where
+  pub terms : (b : ℕ) → b < f.nblocks → TermOk f.nblocks c f.noperands (get_or t.terms b Term.Stuck)
+  pub cases : (i : ℕ) → i < c → Goes f.nblocks (get_or t.cases i no_case).to
+  pub few : c ≤ LISTS
 
--- what every step of the renaming walk keeps
-pub record Renaming (f out : Func) (a : Analyses) (t : Tables) (ro : Roles) : Type 0 where
-  pub good : Good f
-  pub sized : Sized out
-  pub analyzed : Analyzed a f
-  pub live : EntriesFound a.live a.graph f
-  pub lists : Lists t f.nblocks f.nregs a.live.count
-  pub roles : length ro.of ≡ REGS
+-- the tables of ends and cases have their full length, and each block has a new name that is a
+-- block
+abbrev pub Renames : Names → Type 0
+Renames t =
+    (length t.terms ≡ BLOCKS)
+    × (length t.cases ≡ LISTS)
+    × ((b : ℕ) → b < BLOCKS → (get_or t.renamed b record { id = 0 }).id < BLOCKS)
 
--- a run of the results of f holds registers of f
-abbrev pub ResultsBelow : Func → Run → Type 0
-ResultsBelow f r =
-    (k : ℕ) → k < r.len → (get_or f.results (r.first + k) record { id = 0 }).id < f.nregs
+abbrev pub TidySized : Tables → Type 0
+TidySized t = Renames t.names × (length t.moved ≡ BLOCKS)
+
+-- the graph of the shortened function, with the terminators that it was made from
+abbrev pub ShortGraph : Graph → Names → Type 0
+ShortGraph g t = (f : Func) × (c : ℕ) × Shortened f t c × Listed f.nblocks g

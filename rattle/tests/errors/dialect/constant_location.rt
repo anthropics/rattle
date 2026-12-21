@@ -1,18 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: only a `const fn` can be called here, and no thread local can be used
+  --> constant_location.rt:12:14
+   |
+12 |     matches!(caller(), Location::At(..))
+   |              ^^^^^^^^
 
-//! A constant can't see a location, which would differ if each use ran its body again.
+error: only a `const fn` can be called here, and no thread local can be used
+  --> constant_location.rt:17:29
+   |
+17 |     const { (String::new(), caller()) }
+   |                             ^^^^^^^^
 
-#![dialect(Rust)]
-
-use core::panicking::{Location, caller};
-
-#[track_caller]
-const fn is_placed() -> bool {
-    matches!(caller(), Location::At(..))
-}
-
-#[track_caller]
-fn placed() -> (String, Location) {
-    const { (String::new(), caller()) }
-}
+found 2 errors

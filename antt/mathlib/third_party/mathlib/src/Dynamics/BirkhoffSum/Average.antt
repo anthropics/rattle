@@ -1,203 +1,196 @@
 -- Copyright (c) 2023 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Lua Viana Reis, Oliver Butterley
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Birkhoff average
+-- # Birkhoff sums
 --
--- In this file we define `birkhoff_average R f g n x` to be (1/n) ∑_{k=0}^{n-1} g(fᵏ(x)), where
--- `f : α → α` is a self-map on some type `α`, `g : α → M` is a function from `α` to a module over a
--- division semiring `R`, and `R` is used to formalize division by `n` as scalar multiplication by
--- `(ℕ↑ {R = R} n) ⁻¹`.
+-- In this file we define `birkhoff_sum f g n x` to be the sum
+-- `∑∈ (Finset.range n) λ k. g ((f ^⟨ k ⟩) x)`. This sum (more precisely, the corresponding average
+-- (1/n) times `birkhoff_sum f g n x`) appears in various ergodic theorems saying that these
+-- averages converge to the "space average" `⨍∂ μ λ x. g x` in some sense.
 --
--- While we need an auxiliary division semiring `R` to define `birkhoff_average`,
--- the definition does not depend on the choice of `R`,
--- see `birkhoff_average_congr_ring`.
+-- See also `birkhoff_average` defined in `mathlib.Dynamics.BirkhoffSum.Average`.
 
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-from mathlib.Algebra.GroupWithZero.Action.Units use inv-smul-smul₀
-from mathlib.Algebra.Module.Basic use map-inv-nat_cast-smul
 from mathlib.Base.Codes use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Batteries.Logic use funext₂
-from mathlib.Dynamics.BirkhoffSum.Basic use
-    birkhoff_sum, birkhoff_sum-comp_apply, birkhoff_sum-one, birkhoff_sum-zero,
-    birkhoff_sum_apply_sub-birkhoff_sum, birkhoff_sum_of_comp-eq, map-birkhoff_sum
-from mathlib.Instances.Parts.Algebra use fields, modules, monoid_homs
+from mathlib.Instances.Parts.Data use add_groups, functions
+from mathlib.Logic.Function.Conjugate use Semiconjᵖ
 from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Logic.Function.Iterate.Nat
 from mathlib.Prelude.Algebra use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoidHomClass, AddZero-to_zero,
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid, DivisionSemiring,
-    DivisionSemiring-to_semiring, Function-has_smul, InvOneClass-to_inv, Module,
-    Monoid-to_semigroup, MonoidWithZero-to_monoid, NegZeroClass-to_neg, Pi-has_add, Pi-has_neg,
-    Pi-has_sub, Pi-has_zero, SMulZeroClass-to_smul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    inv-mul_cancel₀, inv-one, mul-smul, one-smul, smul-add, smul-neg, smul-sub, smul-zero, ℕ↑
-from mathlib.Prelude.Base use Coded, ap, fun_ext, refl, sym, ℕ, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌≡◌
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoidHomClass, AddZero-to_zero, NSMul-to_smul,
+    Nat-add_comm_semigroup, Nat-has_add, NegZeroClass-to_neg, Pi-add_monoid, SubNegMonoid-to_sub,
+    add_comm, map-sum, sub-add, sub-add_comm, sub-eq_iff_eq-add, ∑∈
+from mathlib.Prelude.Base use
+    Coded, ap, fun_ext, fun_ext⁻, out_eq, refl, sym, ℕ, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌∙◌, ◌≡◌, ◌⬝◌
 from mathlib.Prelude.Basic use FunLike, IsFixedPt, ◌∘◌, ⟦◌⟧⟨◌⟩
-from std.Logic use ◌≢◌
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-add_distrib, sum-const, sum-range-add, sum-range-one, sum-range-succ, sum-range-succ',
+      sum_congr
   pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      sum-neg_distrib, sum-sub_distrib
-pub mod IsFixedPt where
-  pub from mathlib.Dynamics.BirkhoffSum.Basic.IsFixedPt use birkhoff_sum-eq
-mod Nat where
-  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+      sum-neg_distrib, sum-range-zero, sum-sub_distrib
+  pub from mathlib.Data.Finset.Card.Finset use card-range
+  pub from mathlib.Data.Finset.Range.Finset use range
 
-mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {α : Type κ} where
-  -- The average value of `g` on the first `n` points of the orbit of `x` under `f`, i.e. the
-  -- Birkhoff sum `∑∈ (Finset.range n) λ k. g ((f ^⟨ k ⟩) x)` divided by `n`.
-  --
-  -- This average appears in many ergodic theorems which say that
-  -- `(λ n. birkhoff_average R f g n x)` converges to the "space average" `⨍∂ μ λ x. g x` as n → ∞.
-  --
-  -- We use an auxiliary `DivisionSemiring R` to define division by `n`.
-  -- However, the definition does not depend on the choice of `R`,
-  -- see `birkhoff_average_congr_ring`.
-  unfoldable pub birkhoff_average {μ} :
-      {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : DivisionSemiring R⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃modRM : Module R M⦄ (f : α → α) (g : α → M) (n : ℕ) (x : α)
-      → M
-  birkhoff_average f g n x = (ℕ↑ {R = R} n) ⁻¹ • birkhoff_sum f g n x
+mod Function where
+  pub from mathlib.Logic.Function.Iterate.Function use iterate-add_apply, iterate_invariant
+  unfoldable pub from mathlib.Logic.Function.Conjugate.Function use Commuteᵖ
 
-  mod _ {μ} ⦃cα : Coded α⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : DivisionSemiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (f : α → α) (g : α → M) where
-    pub birkhoff_average-zero_apply : (x : α) → birkhoff_average f g 0 x ≡ 𝟘
-    unfolding birkhoff_average
-    birkhoff_average-zero_apply x = rw (birkhoff_sum-zero f g) (smul-zero (ℕ↑ {R = R} 0 ⁻¹))
-
-    pub birkhoff_average-zero : birkhoff_average f g 0 ≡ 𝟘
-    birkhoff_average-zero = fun_ext birkhoff_average-zero_apply
-
-    pub birkhoff_average-one_apply : (x : α) → birkhoff_average f g 1 x ≡ g x
-    unfolding birkhoff_average
-    birkhoff_average-one_apply x =
-        rw (birkhoff_sum-one f g, Nat.cast-one {R = R}, inv-one {G = R}, one-smul R) refl
-
-    pub birkhoff_average-one : birkhoff_average f g 1 ≡ g
-    birkhoff_average-one = fun_ext birkhoff_average-one_apply
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} (R : Type ℓ₁) ⦃cR : Coded R⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {M : Type ℓ₃}
-    ⦃cM : Coded M⦄ ⦃sR : DivisionSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-    (S : Type ℓ₄) ⦃cS : Coded S⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ {N : Type ℓ₆} ⦃cN : Coded N⦄
-    ⦃sS : DivisionSemiring S⦄ ⦃mN : AddCommMonoid N⦄ ⦃modSN : Module S N⦄ ⦃flF : FunLike F M N⦄
-    ⦃amhF : AddMonoidHomClass F M N⦄ (g' : F) (f : α → α) (g : α → M) (n : ℕ) where
-  pub map-birkhoff_average : (x : α)
-      → ⟦ g' ⟧⟨ flF ⟩ (birkhoff_average R f g n x) ≡ birkhoff_average S f (⟦ g' ⟧⟨ flF ⟩ ∘ g) n x
-  unfolding birkhoff_average
-  map-birkhoff_average x =
-      map-inv-nat_cast-smul g' R S n (birkhoff_sum f g n x)
-      ∙ ap (ℕ↑ {R = S} n ⁻¹ •◌) (map-birkhoff_sum g' f g n x)
-
-  pub map-comp-birkhoff_average :
-      ⟦ g' ⟧⟨ flF ⟩ ∘ birkhoff_average R f g n ≡ birkhoff_average S f (⟦ g' ⟧⟨ flF ⟩ ∘ g) n
-  map-comp-birkhoff_average = fun_ext map-birkhoff_average
+  pub mod Commute where
+    pub from mathlib.Logic.Function.Iterate.Function.Commute use iterate_self
 
 pub mod IsFixedPt where
-  pub birkhoff_average-eq {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {α : Type κ} ⦃cα : Coded α⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃sR : DivisionSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {f : α → α} {x : α}
-      (h : IsFixedPt f x) (g : α → M) {n : ℕ} (hn : ℕ↑ {R = R} n ≢ 𝟘)
-      → birkhoff_average R f g n x ≡ g x
-  unfolding birkhoff_average
-  birkhoff_average-eq R {x} h g {n} hn =
-      rw (birkhoff_sum-eq h g n, ← Nat.cast-smul-eq-nsmul R n (g x), inv-smul-smul₀ hn)
+  pub from mathlib.Dynamics.FixedPoints.Basic.IsFixedPt use iterate
+  pub from mathlib.Logic.Function.Defs.IsFixedPt use eq
 
-mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {α : Type κ} ⦃cα : Coded α⦄ {M : Type μ} ⦃cM : Coded M⦄
-    ⦃sR : DivisionSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
-  pub birkhoff_average_apply_congr_ring {ν} :
-      (S : Type ν) ⦃cS : Coded S⦄ ⦃sS : DivisionSemiring S⦄ ⦃modSM : Module S M⦄ (f : α → α)
-      (g : α → M) (n : ℕ) (x : α)
-      → birkhoff_average R f g n x ≡ birkhoff_average S f g n x
-  unfolding DFunLike.coe
-  birkhoff_average_apply_congr_ring S f g n x = map-birkhoff_average R S (AddMonoidHom.id M) f g n x
+-- The sum of values of `g` on the first `n` points of the orbit of `x` under `f`.
+unfoldable pub birkhoff_sum {ℓ κ} :
+    {α : Type ℓ} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (f : α → α) (g : α → M) (n : ℕ)
+    (x : α)
+    → M
+birkhoff_sum f g n x = ∑∈ (Finset.range n) λ k. g ((f ^⟨ k ⟩) x)
 
-  pub birkhoff_average_congr_ring {ν} :
-      (S : Type ν) ⦃cS : Coded S⦄ ⦃sS : DivisionSemiring S⦄ ⦃modSM : Module S M⦄
-      → birkhoff_average R {α = α} {M = M} ≡ birkhoff_average S
-  birkhoff_average_congr_ring S =
-      fun_ext λ f. fun_ext λ g. fun_ext λ n. fun_ext (birkhoff_average_apply_congr_ring S f g n)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+    (f : α → α) (g : α → M) where
+  pub birkhoff_sum-zero_apply : (x : α) → birkhoff_sum f g 0 x ≡ 𝟘
+  unfolding birkhoff_sum
+  birkhoff_sum-zero_apply x = Finset.sum-range-zero _
 
-  pub birkhoff_average-comp_apply : (f : α → α) (g : α → M) (n : ℕ) (x : α)
-      → birkhoff_average R f (g ∘ f) n x ≡ birkhoff_average R f g n (f x)
-  unfolding birkhoff_average
-  birkhoff_average-comp_apply f g n x = rw (birkhoff_sum-comp_apply f g n x) refl
+  pub birkhoff_sum-zero : birkhoff_sum f g 0 ≡ 𝟘
+  birkhoff_sum-zero = fun_ext birkhoff_sum-zero_apply
 
-  pub birkhoff_average-comp : (f : α → α) (g : α → M) (n : ℕ)
-      → birkhoff_average R f (g ∘ f) n ≡ birkhoff_average R f g n ∘ f
-  birkhoff_average-comp f g n = fun_ext (birkhoff_average-comp_apply f g n)
+  pub birkhoff_sum-one_apply : (x : α) → birkhoff_sum f g 1 x ≡ g x
+  unfolding Nat.iterate birkhoff_sum
+  birkhoff_sum-one_apply x = Finset.sum-range-one _
 
-  pub birkhoff_average-add_apply : {f : α → α} {g g' : α → M} (n : ℕ) (x : α)
-      → birkhoff_average R f (g + g') n x ≡ birkhoff_average R f g n x + birkhoff_average R f g' n x
-  unfolding birkhoff_average birkhoff_sum
-  birkhoff_average-add_apply n x =
-      ap (ℕ↑ {R = R} n ⁻¹ •◌) Finset.sum-add_distrib ∙ smul-add (ℕ↑ {R = R} n ⁻¹) _ _
+  pub birkhoff_sum-one : birkhoff_sum f g 1 ≡ g
+  birkhoff_sum-one = fun_ext birkhoff_sum-one_apply
 
-  pub birkhoff_average-add : {f : α → α} {g g' : α → M}
-      → birkhoff_average R f (g + g') ≡ birkhoff_average R f g + birkhoff_average R f g'
-  birkhoff_average-add = funext₂ birkhoff_average-add_apply
+  pub birkhoff_sum-succ_apply :
+      (n : ℕ) (x : α) → birkhoff_sum f g (n + 1) x ≡ birkhoff_sum f g n x + g ((f ^⟨ n ⟩) x)
+  unfolding birkhoff_sum
+  birkhoff_sum-succ_apply n x = Finset.sum-range-succ _ n
 
-  -- If a function `g` is invariant under a function `f` (i.e., `g ∘ f ≡ g`), then the Birkhoff
-  -- average of `g` over `f` for `n` iterations is equal to `g x` at every point `x`.
-  -- Requires that `0 < n`.
-  pub birkhoff_average_apply_of_comp-eq :
-      {f : α → α} {g : α → M} (h : g ∘ f ≡ g) {n : ℕ} (hn : ℕ↑ {R = R} n ≢ 𝟘) (x : α)
-      → birkhoff_average R f g n x ≡ g x
-  unfolding birkhoff_average
-  birkhoff_average_apply_of_comp-eq {g} h {n} hn x = rw (birkhoff_sum_of_comp-eq h n,
-      ← Nat.cast-smul-eq-nsmul R n (g x), ← mul-smul {α = R} {β = M}, inv-mul_cancel₀ hn,
-      one-smul R)
+  pub birkhoff_sum-succ : (n : ℕ) → birkhoff_sum f g (n + 1) ≡ birkhoff_sum f g n + g ∘ f ^⟨ n ⟩
+  birkhoff_sum-succ n = fun_ext (birkhoff_sum-succ_apply n)
 
-  -- If a function `g` is invariant under a function `f` (i.e., `g ∘ f ≡ g`), then the Birkhoff
-  -- average of `g` over `f` for `n` iterations is equal to `g`. Requires that `0 < n`.
-  pub birkhoff_average_of_comp-eq :
-      {f : α → α} {g : α → M} (h : g ∘ f ≡ g) {n : ℕ} (hn : ℕ↑ {R = R} n ≢ 𝟘)
-      → birkhoff_average R f g n ≡ g
-  birkhoff_average_of_comp-eq h hn = fun_ext (birkhoff_average_apply_of_comp-eq h hn)
+  pub birkhoff_sum-succ_apply' :
+      (n : ℕ) (x : α) → birkhoff_sum f g (n + 1) x ≡ g x + birkhoff_sum f g n (f x)
+  unfolding Nat.iterate birkhoff_sum
+  birkhoff_sum-succ_apply' n x = Finset.sum-range-succ' _ n ∙ add_comm _ _
 
-mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {α : Type κ} ⦃cα : Coded α⦄ {M : Type μ} ⦃cM : Coded M⦄
-    ⦃sR : DivisionSemiring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-  pub birkhoff_average-neg_apply : {f : α → α} {g : α → M} (n : ℕ) (x : α)
-      → birkhoff_average R f (- g) n x ≡ - birkhoff_average R f g n x
-  unfolding birkhoff_average birkhoff_sum
-  birkhoff_average-neg_apply n x =
-      ap (ℕ↑ {R = R} n ⁻¹ •◌) (Finset.sum-neg_distrib _) ∙ smul-neg (ℕ↑ {R = R} n ⁻¹) _
+  pub birkhoff_sum-succ' : (n : ℕ) → birkhoff_sum f g (n + 1) ≡ g + birkhoff_sum f g n ∘ f
+  birkhoff_sum-succ' n = fun_ext (birkhoff_sum-succ_apply' n)
 
-  pub birkhoff_average-neg :
-      {f : α → α} {g : α → M} → birkhoff_average R f (- g) ≡ - birkhoff_average R f g
-  birkhoff_average-neg = funext₂ birkhoff_average-neg_apply
+  pub birkhoff_sum-add_apply : (g' : α → M) (n : ℕ) (x : α)
+      → birkhoff_sum f (g + g') n x ≡ birkhoff_sum f g n x + birkhoff_sum f g' n x
+  unfolding birkhoff_sum
+  birkhoff_sum-add_apply g' n x = Finset.sum-add_distrib
 
-  pub birkhoff_average-sub_apply : {f : α → α} {g g' : α → M} (n : ℕ) (x : α)
-      → birkhoff_average R f (g - g') n x ≡ birkhoff_average R f g n x - birkhoff_average R f g' n x
-  unfolding birkhoff_average birkhoff_sum
-  birkhoff_average-sub_apply n x =
-      ap (ℕ↑ {R = R} n ⁻¹ •◌) (Finset.sum-sub_distrib _ _) ∙ smul-sub (ℕ↑ {R = R} n ⁻¹) _ _
+  pub birkhoff_sum-add :
+      (g' : α → M) → birkhoff_sum f (g + g') ≡ birkhoff_sum f g + birkhoff_sum f g'
+  birkhoff_sum-add g' = funext₂ (birkhoff_sum-add_apply g')
 
-  pub birkhoff_average-sub : {f : α → α} {g g' : α → M}
-      → birkhoff_average R f (g - g') ≡ birkhoff_average R f g - birkhoff_average R f g'
-  birkhoff_average-sub = funext₂ birkhoff_average-sub_apply
+  pub birkhoff_sum-add_right_apply : (m n : ℕ) (x : α)
+      → birkhoff_sum f g (m + n) x ≡ birkhoff_sum f g m x + birkhoff_sum f g n ((f ^⟨ m ⟩) x)
+  unfolding birkhoff_sum
+  birkhoff_sum-add_right_apply m n x = rw Finset.sum-range-add (
+      ap (◌+◌ _) (
+        Finset.sum_congr refl
+          λ k _. ap g (ap (λ j. (f ^⟨ j ⟩) x) (add_comm m k) ∙ Function.iterate-add_apply f k m x)))
 
-  -- Birkhoff average is "almost invariant" under `f`:
-  -- the difference between `birkhoff_average R f g n (f x)` and `birkhoff_average R f g n x`
-  -- is equal to `(ℕ↑ n) ⁻¹ • (g ((f ^⟨ n ⟩) x) - g x)`.
-  pub birkhoff_average_apply_sub-birkhoff_average : (f : α → α) (g : α → M) (n : ℕ) (x : α)
-      → birkhoff_average R f g n (f x) - birkhoff_average R f g n x
-        ≡ (ℕ↑ {R = R} n) ⁻¹ • (g ((f ^⟨ n ⟩) x) - g x)
-  unfolding birkhoff_average
-  birkhoff_average_apply_sub-birkhoff_average f g n x =
-      sym (smul-sub (ℕ↑ {R = R} n ⁻¹) (birkhoff_sum f g n (f x)) (birkhoff_sum f g n x))
-      ∙ ap (ℕ↑ {R = R} n ⁻¹ •◌) (birkhoff_sum_apply_sub-birkhoff_sum f g n x)
+  pub birkhoff_sum-add_right :
+      (m n : ℕ) → birkhoff_sum f g (m + n) ≡ birkhoff_sum f g m + birkhoff_sum f g n ∘ f ^⟨ m ⟩
+  birkhoff_sum-add_right m n = fun_ext (birkhoff_sum-add_right_apply m n)
 
-  -- Birkhoff average is "almost invariant" under `f`:
-  -- the difference between `birkhoff_average R f g n ∘ f` and `birkhoff_average R f g n`
-  -- is equal to `(ℕ↑ n) ⁻¹ • (g ∘ f ^⟨ n ⟩ - g)`.
-  pub birkhoff_average-comp-sub-birkhoff_average : (f : α → α) (g : α → M) (n : ℕ)
-      → birkhoff_average R f g n ∘ f - birkhoff_average R f g n
-        ≡ (ℕ↑ {R = R} n) ⁻¹ • (g ∘ f ^⟨ n ⟩ - g)
-  birkhoff_average-comp-sub-birkhoff_average f g n =
-      fun_ext (birkhoff_average_apply_sub-birkhoff_average f g n)
+pub mod IsFixedPt where
+  pub birkhoff_sum-eq {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ {f : α → α}
+      {x : α} (h : IsFixedPt f x) (g : α → M) (n : ℕ)
+      → birkhoff_sum f g n x ≡ n • g x
+  unfolding birkhoff_sum
+  birkhoff_sum-eq {x} h g n =
+      Finset.sum_congr refl (λ k _. ap g (eq (iterate h k)))
+      ∙ Finset.sum-const (g x)
+      ∙ ap (λ c. c • g x) (Finset.card-range n)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ where
+  mod _ {μ ν} {F : Type μ} ⦃cF : Coded F⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄
+      ⦃flF : FunLike F M N⦄ ⦃amhF : AddMonoidHomClass F M N⦄ (g' : F) (f : α → α) (g : α → M)
+      (n : ℕ) where
+    pub map-birkhoff_sum :
+        (x : α) → ⟦ g' ⟧⟨ flF ⟩ (birkhoff_sum f g n x) ≡ birkhoff_sum f (⟦ g' ⟧⟨ flF ⟩ ∘ g) n x
+    unfolding birkhoff_sum
+    map-birkhoff_sum x = map-sum g' _ _
+
+    pub map-comp-birkhoff_sum :
+        ⟦ g' ⟧⟨ flF ⟩ ∘ birkhoff_sum f g n ≡ birkhoff_sum f (⟦ g' ⟧⟨ flF ⟩ ∘ g) n
+    map-comp-birkhoff_sum = fun_ext map-birkhoff_sum
+
+  pub birkhoff_sum-comp_apply : (f : α → α) (g : α → M) (n : ℕ) (x : α)
+      → birkhoff_sum f (g ∘ f) n x ≡ birkhoff_sum f g n (f x)
+  unfolding Function.Commuteᵖ Semiconjᵖ birkhoff_sum
+  birkhoff_sum-comp_apply f g n x =
+      Finset.sum_congr refl λ k _. ap g (sym (out_eq (Function.Commute.iterate_self f k ⬝ x)))
+
+  pub birkhoff_sum-comp :
+      (f : α → α) (g : α → M) (n : ℕ) → birkhoff_sum f (g ∘ f) n ≡ birkhoff_sum f g n ∘ f
+  birkhoff_sum-comp f g n = fun_ext (birkhoff_sum-comp_apply f g n)
+
+  -- If a function `φ` is invariant under a function `f` (i.e., `φ ∘ f ≡ φ`), then the Birkhoff sum
+  -- of `φ` over `f` for `n` iterations is equal to `n • φ x` at every point `x`.
+  pub birkhoff_sum_apply_of_comp-eq :
+      {f : α → α} {φ : α → M} (h : φ ∘ f ≡ φ) (n : ℕ) (x : α) → birkhoff_sum f φ n x ≡ n • φ x
+  unfolding birkhoff_sum
+  birkhoff_sum_apply_of_comp-eq {φ} h n x =
+      Finset.sum_congr refl (λ k _. fun_ext⁻ (Function.iterate_invariant h k) x)
+      ∙ Finset.sum-const (φ x)
+      ∙ ap (λ c. c • φ x) (Finset.card-range n)
+
+  -- If a function `φ` is invariant under a function `f` (i.e., `φ ∘ f ≡ φ`), then the Birkhoff sum
+  -- of `φ` over `f` for `n` iterations is equal to `n • φ`.
+  pub birkhoff_sum_of_comp-eq :
+      {f : α → α} {φ : α → M} (h : φ ∘ f ≡ φ) (n : ℕ) → birkhoff_sum f φ n ≡ n • φ
+  birkhoff_sum_of_comp-eq h n = fun_ext (birkhoff_sum_apply_of_comp-eq h n)
+
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄
+    (f : α → α) (g : α → G) where
+  pub birkhoff_sum-neg_apply : (n : ℕ) (x : α) → birkhoff_sum f (- g) n x ≡ - birkhoff_sum f g n x
+  unfolding birkhoff_sum
+  birkhoff_sum-neg_apply n x = Finset.sum-neg_distrib λ k. g ((f ^⟨ k ⟩) x)
+
+  pub birkhoff_sum-neg : birkhoff_sum f (- g) ≡ - birkhoff_sum f g
+  birkhoff_sum-neg = funext₂ birkhoff_sum-neg_apply
+
+  pub birkhoff_sum-sub_apply : (g' : α → G) (n : ℕ) (x : α)
+      → birkhoff_sum f (g - g') n x ≡ birkhoff_sum f g n x - birkhoff_sum f g' n x
+  unfolding birkhoff_sum
+  birkhoff_sum-sub_apply g' n x =
+      Finset.sum-sub_distrib (λ k. g ((f ^⟨ k ⟩) x)) λ k. g' ((f ^⟨ k ⟩) x)
+
+  pub birkhoff_sum-sub :
+      (g' : α → G) → birkhoff_sum f (g - g') ≡ birkhoff_sum f g - birkhoff_sum f g'
+  birkhoff_sum-sub g' = funext₂ (birkhoff_sum-sub_apply g')
+
+  -- Birkhoff sum is "almost invariant" under `f`:
+  -- the difference between `birkhoff_sum f g n (f x)` and `birkhoff_sum f g n x`
+  -- is equal to `g ((f ^⟨ n ⟩) x) - g x`.
+  pub birkhoff_sum_apply_sub-birkhoff_sum :
+      (n : ℕ) (x : α) → birkhoff_sum f g n (f x) - birkhoff_sum f g n x ≡ g ((f ^⟨ n ⟩) x) - g x
+  birkhoff_sum_apply_sub-birkhoff_sum n x =
+      rw (← sub-eq_iff_eq-add.1 (birkhoff_sum-succ_apply f g n x),
+        ← sub-eq_iff_eq-add.1 (birkhoff_sum-succ_apply' f g n x), ← sub-add {α = G},
+        ← sub-add {α = G}, sub-add_comm {α = G})
+
+  -- Birkhoff sum is "almost invariant" under `f`:
+  -- the difference between `birkhoff_sum f g n ∘ f` and `birkhoff_sum f g n`
+  -- is equal to `g ∘ f ^⟨ n ⟩ - g`.
+  pub birkhoff_sum-comp-sub-birkhoff_sum :
+      (n : ℕ) → birkhoff_sum f g n ∘ f - birkhoff_sum f g n ≡ g ∘ f ^⟨ n ⟩ - g
+  birkhoff_sum-comp-sub-birkhoff_sum n = fun_ext (birkhoff_sum_apply_sub-birkhoff_sum n)
 
 -- ── rulesets
-pub ruleset simps = (birkhoff_average-zero, birkhoff_average-one)
+pub ruleset simps = (birkhoff_sum-zero, birkhoff_sum-one)

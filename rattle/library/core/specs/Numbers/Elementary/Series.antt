@@ -1,118 +1,57 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `nearest/series.rt` and `nearest/unwind.rt` say.
-
-from Prim.Native.Nat use max, min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Numbers.Elementary.Functions use cosh, exp_m1, sinh
-from Rattle.core.specs.Numbers.Elementary.Marks use IsExponent, IsPositive, digits, place, twos
-from Rattle.core.specs.Numbers.Limbs use AreLimbs, Replaces, limb_weight, number
-from RattleFloats.Support.Numbers use eqb, leb, ltb
-from RattleFloats.Value use signed
-from native.List use length
-from reals.Analysis.Exp use exp
-from reals.Analysis.Trig use cos, sin
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+-- How far off `log` and `powi` are, which round at each step. One rounding is off by a part `unit_error` at most.
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use suc
+from Rattle.core.specs.Numbers.Elementary.Functions use ln
+from RattleFloats.Rounds use real
+from RattleFloats.Value use IsFinite, unit_error, val
+from RattleIeee.Float use Float, Format, binary32, binary64, emax
+from RattleIntegers.Integer use magnitude, negsuc, pos, ℤ
+from reals.Dedekind.Real use ℝ_field
 use reals.Field.CompleteField as R
-from reals.Field.CompleteField use rat, whole
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ℚ
-from std.Bool use Bool, cond, false, true
-from std.List use List
-from std.Option use Option, none, some
+from reals.Rational.Rat use abs, inv, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌-◌, ◌//◌, ◌<◌, ◌^◌, ◌≤◌
 from std.Path use ◌≡◌
 
-pub data Series : Type 0 where
-  One Exp ExpM1 Sinh Cosh Sin Cos NegCos : Series
+-- It is off by 3.3 such parts at most. Both sides are multiplied by the base's logarithm.
+abbrev pub NearLog : Format → (x base result : Float) → Type 0
+NearLog f x base result =
+    let error = R.◌-◌ (R.◌*◌ (real result) (ln (val base))) (ln (val x)) in
+    𝟘 < val x
+    → 𝟘 < val base
+    → ¬ (val base ≡ 𝟙)
+    → IsFinite result
+      × R.◌≤◌ (R.abs error) (R.◌*◌ (R.rat (33 // 10 * unit_error f)) (R.abs (ln (val x))))
 
-abbrev pub sum_at : Series → ℝ → ℝ
-sum_at One _ = R.𝟙
-sum_at Exp t = exp t
-sum_at ExpM1 t = exp_m1 t
-sum_at Sinh t = sinh t
-sum_at Cosh t = cosh t
-sum_at Sin t = sin t
-sum_at Cos t = cos t
-sum_at NegCos t = R.neg (cos t)
+abbrev pub NearLog64 : (x base result : Float) → Type 0
+NearLog64 = NearLog binary64
 
-abbrev pub has : Series → (k : ℕ) → Bool
-has One k = eqb k 0
-has Exp _ = true
-has ExpM1 k = cond (eqb k 0) false true
-has Sinh k = eqb (k % 2) 1
-has Sin k = eqb (k % 2) 1
-has _ k = eqb (k % 2) 0
+abbrev pub NearLog32 : (x base result : Float) → Type 0
+NearLog32 = NearLog binary32
 
-abbrev pub subtracts : Series → (k : ℕ) → Bool
-subtracts Sin k = leb 2 (k % 4)
-subtracts Cos k = leb 2 (k % 4)
-subtracts NegCos k = ltb (k % 4) 2
-subtracts _ _ = false
+abbrev pub whole_power : ℚ → ℤ → ℚ
+whole_power x (pos n) = x ^ n
+whole_power x (negsuc n) = inv (x ^ suc n)
 
-abbrev pub coefficient : Series → (k : ℕ) → ℚ
-coefficient it k = cond (has it k) (signed (subtracts it k) Q.𝟙) Q.𝟘
+-- 2 ^ 1021, or 2 ^ 125 at 32 bits.
+abbrev pub great : Format → ℚ
+great f = nat (Nat.◌^◌ 2 (Nat.◌-◌ (emax f) 2))
 
--- A series times a mark.
-abbrev pub Side : Type 0
-Side = Series × ℕ
+abbrev pub IsModerate : Format → ℚ → Type 0
+IsModerate f value = abs value ≤ great f × 𝟙 ≤ great f * abs value
 
-abbrev pub AreMarks : (t left right : ℕ) → Type 0
-AreMarks t left right = IsExponent t × IsPositive left × IsPositive right
+-- The nth power is off by little more than |n| + 1 such parts, if it is well within the normal floats.
+abbrev pub NearPower : Format → (x : Float) (n : ℤ) (result : Float) → Type 0
+NearPower f x n result =
+    let value = whole_power (val x) n in
+    let drift = nat (suc (magnitude n)) * unit_error f in
+    drift ≤ 1 // 2
+    → IsModerate f value
+    → IsFinite result × (𝟙 - drift) * abs (val result - value) ≤ drift * abs value
 
-abbrev pub side_at : (t : ℕ) → Side → ℝ
-side_at t it = R.◌*◌ (rat (place it.1)) (sum_at it.0 (rat (place t)))
+abbrev pub NearPower64 : (x : Float) (n : ℤ) (result : Float) → Type 0
+NearPower64 = NearPower binary64
 
-unfoldable pub excess : (t : ℕ) (left right : Side) → ℝ
-excess t left right = R.◌-◌ (side_at t left) (side_at t right)
-
-unfoldable pub HasSign : (is_positive : Bool) → ℝ → Type 0
-HasSign true x = ¬ (R.◌≤◌ x R.𝟘)
-HasSign false x = ¬ (R.◌≤◌ R.𝟘 x)
-
-abbrev pub MayHaveSign : Option Bool → ℝ → Type 0
-MayHaveSign none _ = Unit
-MayHaveSign (some it) x = HasSign it x
-
--- That many limbs tell x from 0.
-unfoldable pub IsApart : (limbs : ℕ) → ℝ → Type 0
-IsApart limbs x = ¬ (R.◌≤±◌ (R.◌*◌ (whole (limb_weight (limbs - 68))) x) R.𝟙)
-
-unfoldable pub IsSure : Bool → (limbs : ℕ) → ℝ → Type 0
-IsSure true _ x = HasSign true x
-IsSure false limbs x = 68 ≤ limbs → R.◌≤◌ (R.◌*◌ (whole (limb_weight (limbs - 68))) x) R.𝟙
-
--- ---- Numbers with a sign
-
-abbrev pub with_sign : (is_negative : Bool) (held : ℕ) → ℚ
-with_sign false held = nat held
-with_sign true held = Q.neg (Q.◌+◌ (nat held) Q.𝟙)
-
-abbrev pub highest : (t left right : ℕ) → ℕ
-highest t left right = max (twos left) (twos right) + 3 * 2 ^ (twos t - 1022) + 110
-
-abbrev pub Weighs : Option ((ℕ × ℕ) × (ℕ × ℕ)) → (limbs t left right : ℕ) → Type 0
-Weighs none limbs t left right = limbs * 64 < highest t left right
-Weighs (some it) limbs t left right =
-    (highest t left right ≤ limbs * 64 + min (twos left) (twos right))
-    × ((it.0 ≡ (digits left, limbs * 64 + twos left - highest t left right))
-        × (it.1 ≡ (digits right, limbs * 64 + twos right - highest t left right)))
-
-abbrev pub amount : (weight : ℕ × ℕ) → ℕ
-amount weight = weight.0 * 2 ^ weight.1
-
-abbrev pub HasRoom : List ℕ → (weight : ℕ × ℕ) → Type 0
-HasRoom limbs weight =
-    AreLimbs limbs
-    × (weight.1 ≤ 64 * length limbs)
-    × (number limbs + amount weight < limb_weight (length limbs))
-
-pub record Adds (old : List ℕ) (was_negative : Bool) (it : Series) (k : ℕ) (is_opposite : Bool)
-    (weight : ℕ × ℕ) (new : List ℕ) (is_negative : Bool) : Type 0 where
-  pub room : Replaces old new
-  pub size : number new ≤ number old + amount weight
-  pub sum :
-      with_sign is_negative (number new)
-      ≡ Q.◌+◌
-          (with_sign was_negative (number old))
-          (Q.◌*◌ (signed is_opposite (coefficient it k)) (nat (amount weight)))
+abbrev pub NearPower32 : (x : Float) (n : ℤ) (result : Float) → Type 0
+NearPower32 = NearPower binary32

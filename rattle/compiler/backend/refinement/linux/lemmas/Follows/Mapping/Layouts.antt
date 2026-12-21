@@ -1,441 +1,467 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The five ways in which the process's pages change.
+-- The pages of a process that has just been loaded.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.linux.specs.Lemmas.Follows.Mapping.Windows use Opens
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Layouts use by_cases, contains_is
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Stack use
+    floor_is_below, floor_is_high, is_mapped, pointer_is_below_top, starts_below_pointer
 from Rattle.linux.specs.Lemmas.Follows.Space use
-    Growth, HasVdso, IsLayout, IsPlaced, IsUnclaimed, Layout, Loading, Reservations, frame_for,
-    fresh_is_not_read_only, is_read_only, pages_of, stack_page, writable_is_not_read_only
-from Rattle.x86_processor.specs.Lemmas.User.Matches use has_right
-from RattleLanguage.Bytes use in_range
+    AreMovable, Growth, HasVdso, IsLayout, IsLoading, IsPlaced, IsUnclaimed, Layout, Loading,
+    Reservations, frame_for, growth_of, is_read_only, layout_of, lookup_by_frame, pages_of
+from Rattle.x86_processor.specs.Instruction use is_code, physical
+from Rattle.x86_processor.specs.Lemmas.User.Matches use MemoryMatches, both_empty, has_right
+from RattleLanguage.Bytes use Range, end_of, in_range, range
 from RattleLanguage.Options use is_some
+from RattleLists.Cases use unless_true
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use Holds
+from RattleThreads.Machine use code_bytes
+from X86.Base.Bits use Byte, ofNat, toNat
 use X86.Base.Table
+from X86.Init use eqBits, ◌∈◌
+use X86.Machine.Memory
 from X86.State.Translation use AccessKind
+use X86.Std.BitVec
+use X86.Std.List
+use X86User.Abi.Elf
+from X86User.Abi.Elf use
+    File, Image-contains, Segment, Segment-byte, Segment-contains, Segment-pageEnd,
+    Segment-pageStart
+from X86User.Abi.Sysno use clock_gettime
+from X86User.Linux.Execve.Loaded use
+    Launch, Launch-stackPages, ProcessImage, ProcessImage-HasVdso, ProcessImage-MappedAs,
+    ProcessImage-Valid, ProcessImage-byteAt, ProcessImage-machine, ProcessImage-rsp,
+    ProcessImage-state, State-pageIn, WellFormed
 use X86User.Linux.Mm.PageRange
-from X86User.Linux.Mm.Pages use mappingOf, readWrite
-from X86User.Linux.State use PageRange, PageState, UserPage
-from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from native.Bool use leb, ltb
-from std.Bool use Bool, cond, false, not, true, true≢false, ◌&&◌, ◌||◌
-from std.List use []
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from X86User.Linux.Mm.PageRange use nowhere, pagesFor
+use X86User.Linux.State
+from X86User.Linux.State use Boot, PageMap, UserPage, UserPage-promised, Vdso
+from X86User.Machine.AddressSpace use Mapping-allows
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌, ◌||◌
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub by_cases : {A : Type 0} (test : Bool) → (test ≡ true → A) → (test ≡ false → A) → A
-by_cases true on _ = on refl
-by_cases false _ off = off refl
+abbrev pub InSegment : Loading → (ram : ℕ → ℕ) → Elf.Image → (address : ℕ) → Type 0
+InSegment loading ram program address =
+    (segment : Segment) × (offset : ℕ) × segment ∈ program.elf.segments
+    × (Segment-contains segment offset ≡ true)
+    × (program.base + offset ≡ address)
+    × (toNat (Segment-byte segment program.file offset) ≡ ram address)
+    × (segment.readable ≡ true)
+    × (loading.is_writable address ≡ true → segment.writable ≡ true)
+    × (is_code loading.image address ≡ true → segment.executable ≡ true)
 
--- Only the entries of these pages change, and perhaps the next frame.
-pub record Rewrites (part : PageRange) (entry : ℕ → Option UserPage) (old new : Layout)
+-- A byte that Linux puts on the first stack.
+pub record OnStack (loading : Loading) (ram : ℕ → ℕ) (loaded : ProcessImage) (address : ℕ)
     : Type 0 where
-  pub same_vdso : new.vdso ≡ old.vdso
-  pub pages : (page : ℕ)
-      → Table.get new.pages page
-        ≡ cond (PageRange.contains part page) (entry page) (Table.get old.pages page)
-  pub exact : (page : ℕ)
-      → PageRange.contains part page ≡ false
-      → Table.get new.exact page ≡ Table.get old.exact page
+  pub is_inside : ProcessImage-rsp loaded ≤ address × address < loaded.stackTop
+  pub has_byte :
+      (byte : Byte) → ProcessImage-byteAt loaded address ≡ some byte → toNat byte ≡ ram address
+  pub is_data : is_code loading.image address ≡ false
 
-keeps_vdso : {loading : Loading} {part : PageRange} {entry : ℕ → Option UserPage} {old new : Layout}
-    → HasVdso loading old
-    → Rewrites part entry old new
-    → ((page : ℕ)
-        → PageRange.contains part page ≡ true
-        → is_read_only (Table.get old.pages page) ≡ false)
-    → HasVdso loading new
-keeps_vdso was change is_apart = record {
-  has_room = rw change.same_vdso was.has_room;
-  has_pages = λ page inside. grind_qf only (was.has_pages page (rw change.same_vdso at inside),
-      change.pages page, change.exact page, is_apart page);
-  has_clock = rw change.same_vdso was.has_clock;
+-- A byte of the vDSO, which the process only reads too.
+pub record InVdso (loading : Loading) (ram : ℕ → ℕ) (loaded : ProcessImage) (address : ℕ)
+    : Type 0 where
+  pub is_inside : PageRange.contains loaded.vdso (address / 4096) ≡ true
+  pub is_mapped : ProcessImage-MappedAs loaded address false false
+  pub has_byte :
+      (byte : Byte) → ProcessImage-byteAt loaded address ≡ some byte → toNat byte ≡ ram address
+  pub is_only_read : (loading.is_writable address ≡ false) × (is_code loading.image address ≡ false)
+
+-- What Linux keeps for the stack below the first stack pointer.
+abbrev pub room_in : ProcessImage → Boot → Launch → Range
+room_in loaded boot launch =
+    let floor = loaded.stackTop - (Launch-stackPages launch boot.settings + boot.guard) * 4096 in
+    range floor (ProcessImage-rsp loaded - floor)
+
+pub room_ends_at_pointer : {loaded : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
+    → ProcessImage-Valid loaded boot file launch
+    → end_of (room_in loaded boot launch) ≡ ProcessImage-rsp loaded
+room_ends_at_pointer valid = omega (floor_is_below valid)
+
+-- The part of it that Linux has mapped.
+abbrev pub first_mapped : Loading → ProcessImage → (address : ℕ) → Bool
+first_mapped loading loaded address =
+    in_range loading.stack_room address && leb (loaded.stackLow * 4096) address
+
+-- What the linker proves of its file, wherever Linux puts it. `ram` is the middle machine's first memory.
+pub record IsLoadedAs (loading : Loading) (ram : ℕ → ℕ) (loaded : ProcessImage) (boot : Boot)
+    (launch : Launch) : Type 0 where
+  pub is_loading : IsLoading loading
+  pub has_image : Holds ram (code_bytes loading.image)
+  pub has_place : (address : ℕ)
+      → loading.is_loaded address ≡ true
+      → InSegment loading ram loaded.program address
+        ⊎ OnStack loading ram loaded address
+        ⊎ InVdso loading ram loaded address
+  pub has_clock : (address : ℕ)
+      → loading.clock.is_entry address ≡ true
+      → (PageRange.contains loaded.vdso (address / 4096) ≡ true)
+        × (List.lookup (ofNat 64 address) loaded.vdsoEntries ≡ some clock_gettime)
+        × loading.clock.returns_to + 4096 < 2 ^ 47
+  pub has_limit : loading.stack_limit ≡ toNat launch.stackLimit
+  pub has_room : loading.stack_room ≡ room_in loaded boot launch
+  pub room_has_bytes : (address : ℕ) (byte : Byte)
+      → in_range loading.stack_room address ≡ true
+      → ProcessImage-byteAt loaded address ≡ some byte
+      → toNat byte ≡ ram address
+
+abbrev pub frame_at : PageMap → (page : ℕ) → ℕ
+frame_at pages page = elim (Table.get pages page) [ some entry ↦ entry.frame | none ↦ 0 ]
+
+-- The highest page below the limit that passes the test.
+highest : (test : ℕ → Bool) (limit : ℕ) → ℕ
+highest _ zero = 0
+highest test (suc page) = cond (test page) page (highest test page)
+
+highest_passes : (test : ℕ → Bool) (limit page : ℕ)
+    → page < limit
+    → test page ≡ true
+    → test (highest test limit) ≡ true
+unfolding highest
+highest_passes _ zero _ below _ = absurd omega
+highest_passes test (suc last) page below passes = grind_qf (highest_passes test last page)
+
+pub page_with : PageMap → (frame : ℕ) → ℕ
+page_with pages frame =
+    highest (λ page. is_some (Table.get pages page) && eqb (frame_at pages page) frame) (2 ^ 35)
+
+page_with_finds : (pages : PageMap) (page : ℕ)
+    → page < 2 ^ 35
+    → is_some (Table.get pages page) ≡ true
+    → let found = page_with pages (frame_at pages page) in
+      is_some (Table.get pages found) && eqb (frame_at pages found) (frame_at pages page) ≡ true
+unfolding page_with
+page_with_finds pages page below exists =
+    highest_passes
+      (λ other. is_some (Table.get pages other) && eqb (frame_at pages other) (frame_at pages page))
+      (2 ^ 35) page below (grind_qf only exists)
+
+abbrev pub first_reservations : ProcessImage → Reservations
+first_reservations image = record {
+  holder = λ _. none;
+  frame_of = frame_at image.pages;
+  page_of = page_with image.pages;
+  first_spare = image.frames;
 }
 
-mod _ (loading : Loading) {part : PageRange} {entry : ℕ → Option UserPage} {old new : Layout}
-    {window : ℕ → Bool} (change : Rewrites part entry old new) where
-  pub opens_only_part :
-      ((page : ℕ) → PageRange.contains part page ≡ true → is_read_only (entry page) ≡ false)
-      → ((address : ℕ)
-          → PageRange.contains part (address / 4096) ≡ true
-          → (loading.is_loaded address ≡ false) × (window address ≡ true))
-      → Opens loading old new window
-  opens_only_part is_writable is_window kind page _ found =
-      by_cases (PageRange.contains part page)
-        (λ inside. inr (grind_qf only (inside, change.pages page, is_writable page inside),
-          λ address same. is_window address (rw same inside)))
-        λ outside. inl (grind_qf only (found, outside, change.pages page))
+entry_of :
+    (found : Option UserPage) → is_some found ≡ true → (entry : UserPage) × (found ≡ some entry)
+entry_of (some entry) _ = (entry, refl)
+entry_of none never = absurd (false≢true never)
 
-  pub opens_no_part :
-      ((kind : AccessKind) (page : ℕ) → frame_for kind (entry page) ≡ none)
-      → Opens loading old new window
-  opens_no_part is_closed kind page _ found =
-      inl (grind_qf only (found, is_closed kind page, change.pages page))
+vdso_is_read_only : (image : ProcessImage) (boot : Boot) (vdso : Option Vdso)
+    → ProcessImage-HasVdso image boot vdso
+    → (page : ℕ) → PageRange.contains image.vdso page ≡ true
+    → is_read_only (Table.get image.pages page) ≡ true
+unfolding PageRange.contains PageRange.disjoint nowhere pagesFor
+vdso_is_read_only image _ none facts page inside =
+    let empty : PageRange.contains nowhere page ≡ true =
+      subst (λ it. PageRange.contains it page ≡ true) facts.1 inside in
+    absurd (grind_qf only empty)
+vdso_is_read_only image _ (some vdso) (first, facts) page inside =
+    let cases : (page < first) ⊎ (first ≤ page) = omega in
+    elim cases [
+      | inl below ↦ ap is_read_only (facts.«data» page (grind_qf only inside) below).1
+      | inr above ↦
+          let same : page ≡ (first * 4096 + (page - first) * 4096) / 4096 = omega in
+          ap (λ it. is_read_only (Table.get image.pages it)) same
+          ∙ ap is_read_only
+              (facts.image ((page - first) * 4096)
+                (grind_qf only (inside, above, facts.pages.1))).0.1
+    ]
 
-pub record IsFree (layout : Layout) (part : PageRange) : Type 0 where
-  pub in_bounds : 0 < part.first × part.first + part.count < 2 ^ 35
-  pub is_empty :
-      (page : ℕ) → PageRange.contains part page ≡ true → Table.get layout.pages page ≡ none
-
-abbrev pub with_reserved : Reservations → (slot next_frame : ℕ) → PageRange → Reservations
-with_reserved old slot next_frame part = record {
-  holder = λ page. cond (PageRange.contains part page) (some slot) (old.holder page);
-  frame_of = λ page.
-      cond (PageRange.contains part page) (next_frame + page - part.first) (old.frame_of page);
-  page_of =
-      λ frame. cond (leb next_frame frame) (part.first + frame - next_frame) (old.page_of frame);
-  first_spare = next_frame + part.count;
-}
-
-abbrev pub with_released : Reservations → PageRange → Reservations
-with_released old part = record old {
-  holder = λ page. cond (PageRange.contains part page) none (old.holder page);
-}
-
-pub contains_is : (part : PageRange) (page : ℕ)
-    → PageRange.contains part page ≡ leb part.first page && ltb page (part.first + part.count)
-unfolding PageRange.contains
-contains_is _ _ = grind_qf
-
-pub is_an_entry : (kind : AccessKind) (found : Option UserPage) {frame : ℕ}
-    → frame_for kind found ≡ some frame
-    → is_some found ≡ true
-unfolding frame_for
-is_an_entry _ (some _) _ = refl
-is_an_entry _ none same = absurd (none-ne-some _ same)
-
-pub absent_grants_nothing : (kind : AccessKind) → frame_for kind none ≡ none
-unfolding frame_for
-absent_grants_nothing _ = refl
-
-pub reserved_grants_nothing : (kind : AccessKind) (frame : ℕ)
-    → frame_for kind (some (mappingOf readWrite frame PageState.inTransition)) ≡ none
-unfolding x86_user-specs-Proofs-Unfold-all frame_for
-reserved_grants_nothing AccessKind.read _ = refl
-reserved_grants_nothing AccessKind.write _ = refl
-reserved_grants_nothing AccessKind.execute _ = refl
-reserved_grants_nothing _ _ = refl
-
-mapping_grants : (frame : ℕ)
-    → (frame_for AccessKind.read (some (mappingOf readWrite frame PageState.normal)) ≡ some frame)
-      × (frame_for AccessKind.write (some (mappingOf readWrite frame PageState.normal))
-          ≡ some frame)
-unfolding x86_user-specs-Proofs-Unfold-all frame_for
-mapping_grants _ = (refl, refl)
-
-stack_grants : (frame : ℕ) (executable : Bool)
-    → (frame_for AccessKind.read (some (stack_page frame executable)) ≡ some frame)
-      × (frame_for AccessKind.write (some (stack_page frame executable)) ≡ some frame)
-unfolding x86_user-specs-Proofs-Unfold-all frame_for
-stack_grants _ _ = (refl, refl)
-
-mod _ {loading : Loading} {old : Layout} {reserved : Reservations} {mapped : ℕ → Bool}
-    {has_stack : Bool} {growth : Growth}
-    (it : IsLayout loading old reserved mapped has_stack growth) where
-  pub has_entry : (address : ℕ)
-      → loading.is_loaded address || mapped address ≡ true
-      → is_some (Table.get old.pages (address / 4096)) ≡ true
-  has_entry address found = is_an_entry AccessKind.read _ (it.rights AccessKind.read address found)
-
-  pub mapped_is_writable : (address : ℕ)
-      → mapped address ≡ true
-      → is_read_only (Table.get old.pages (address / 4096)) ≡ false
-  mapped_is_writable address found =
-      writable_is_not_read_only _ (it.rights AccessKind.write address (grind_qf only found))
-
-  same_rights : (other : Reservations) (kind : AccessKind) (address : ℕ)
-      → has_right (pages_of loading other mapped) kind address ≡ true
-      → has_right (pages_of loading reserved mapped) kind address ≡ true
-  same_rights _ AccessKind.read _ granted = granted
-  same_rights _ _ _ granted = granted
-
-  pub with_growth : (other : Growth)
-      → (has_stack ≡ false → other ≡ growth)
-      → IsLayout loading old reserved mapped has_stack other
-  with_growth _ same = record {
-    is_loading = it.is_loading;
-    is_apart = it.is_apart;
-    present = it.present;
-    rights = it.rights;
-    held = it.held;
-    spare_is_early = it.spare_is_early;
-    unclaimed = λ first. rw (same first) (it.unclaimed first);
-    is_low = it.is_low;
-    has_vdso = it.has_vdso;
+mod _ {image : ProcessImage} {boot : Boot} {file : File} {launch : Launch} {loading : Loading}
+    {ram : ℕ → ℕ} (valid : ProcessImage-Valid image boot file launch)
+    (formed : WellFormed (ProcessImage-machine image boot launch))
+    (loaded : IsLoadedAs loading ram image boot launch) (has_room : boot.vdsoStack + 8 ≤ 4096) where
+  abbrev the_layout : Layout
+  the_layout = record {
+    pages = image.pages;
+    next_frame = image.frames + image.stackLow;
+    exact = (ProcessImage-state image boot launch).rightsExact;
+    vdso = record { pages = image.vdso; entries = image.vdsoEntries; stack = boot.vdsoStack };
+    immovable = [
+      record { first = image.frames; count = image.stackLow },
+      record { first = 0; count = image.frames },
+    ];
+    stack_frames = [
+      record { first = 0; count = image.frames },
+      record { first = image.frames; count = image.stackLow },
+    ];
   }
 
-  mod _ (was : IsUnclaimed loading old reserved mapped growth) where
-    pub after_growing : {new : Layout} (grown : Growth)
-        → loading.stack_room.start / 4096 ≤ grown.low × grown.low < growth.low
-        → Rewrites
-            (PageRange.span grown.low growth.low)
-            (λ page. some (stack_page (reserved.first_spare + page) was.executable))
-            old new
-        → (grown.loaded ≡ growth.loaded)
-          × (grown.set_aside ≡ growth.set_aside)
-          × (new.next_frame ≡ old.next_frame)
-        → (grown.maybe_mapped ≡ []) × (grown.remapping ≡ [])
-        → IsLayout loading new reserved mapped has_stack grown
-    after_growing {new} grown inside change frames is_sure =
-        let entry = λ (page : ℕ). rw contains_is at (change.pages page) in
-        record {
-          is_loading = it.is_loading;
-          is_apart = it.is_apart;
-          present = it.present;
-          rights = λ kind address granted.
-              let had = it.rights kind address granted in
-              grind_qf only (had, is_an_entry kind _ had, inside, entry (address / 4096),
-                was.free (address / 4096));
-          held = λ page is_held. absurd (true≢false (sym is_held ∙ was.none_held page));
-          spare_is_early = rw frames.2 it.spare_is_early;
-          unclaimed = λ _. record {
-            first_low = was.first_low;
-            executable = was.executable;
-            is_mapped = was.is_mapped;
-            bounds = omega (inside, was.bounds);
-            first_page = (was.first_page.0,
-                grind_qf only (was.first_page.1, was.bounds, entry was.first_low),
-                rw frames.0 was.first_page.2);
-            gained = λ page above. grind_qf only (above, inside, entry page, was.gained page);
-            free = λ page below. grind_qf only (below, inside, entry page, was.free page);
-            frames = rw (frames.1, frames.2) was.frames;
-            is_sure = is_sure;
-            none_held = was.none_held;
-          };
-          is_low =
-              λ page exists. grind_qf only (exists, entry page, it.is_low page, was.bounds, inside);
-          has_vdso =
-              keeps_vdso it.has_vdso change
-                λ page found. grind_qf only (rw contains_is at found, inside, was.free page);
-        }
+  is_bounded : (page : ℕ)
+      → is_some (Table.get image.pages page) ≡ true
+      → 0 < page × page + 1 < 2 ^ 35 × frame_at image.pages page < image.frames
+  unfolding ProcessImage-machine ProcessImage-state State-pageIn State.spaces PageRange.valid
+  is_bounded page exists =
+      let (entry, found) = entry_of _ exists in
+      let facts = formed.pages 0 page entry found in
+      (grind_qf only facts.0, valid.low page (rw found),
+        grind_qf only (valid.unused.0 page entry found, found))
 
-    abbrev pub with_gained : Reservations
-    with_gained = record reserved {
-      frame_of = λ page.
-          cond (leb growth.low page && ltb page was.first_low) (reserved.first_spare + page)
-            (reserved.frame_of page);
-      page_of = λ frame.
-          cond (leb reserved.first_spare frame) (frame - reserved.first_spare)
-            (reserved.page_of frame);
-      first_spare = old.next_frame;
-    }
+  are_apart : (a b : ℕ)
+      → is_some (Table.get image.pages a) ≡ true
+      → is_some (Table.get image.pages b) ≡ true
+      → frame_at image.pages a ≡ frame_at image.pages b
+      → a ≡ b
+  unfolding ProcessImage-machine ProcessImage-state State-pageIn State.spaces
+  are_apart a b has_a has_b same =
+      let (left, at_a) = entry_of _ has_a in
+      let (right, at_b) = entry_of _ has_b in
+      elim (formed.privateApart 0 0 a b left right at_a at_b (grind_qf only (at_a, at_b, same))) [
+        | inl both ↦ both.1
+        | inr is_shared ↦ absurd (false≢true (sym (Table.get_const false left.frame) ∙ is_shared))
+      ]
 
-    pub not_gained : (address : ℕ)
-        → loading.is_loaded address || mapped address ≡ true
-        → leb growth.low (address / 4096) && ltb (address / 4096) was.first_low ≡ false
-    not_gained address found = grind_qf only (it.rights AccessKind.read address found,
-        (it.present address found).0.2, was.gained (address / 4096),
-        stack_grants (reserved.first_spare + address / 4096) was.executable)
+  abbrev is_present : (address : ℕ) → Bool
+  is_present address = loading.is_loaded address || first_mapped loading image address
 
-    mod _ (in_part : ℕ → Bool)
-        (is_above : (address : ℕ)
-          → in_part address ≡ true
-          → (in_range loading.stack_room address ≡ true) × growth.low ≤ address / 4096) where
-      pub is_gained : (address : ℕ)
-          → in_part address ≡ true
-          → mapped address ≡ false
-          → growth.low ≤ address / 4096 × address / 4096 < was.first_low
-      is_gained address inside absent =
-          grind_qf only (absent, is_above address inside, was.is_mapped address)
+  room_is_apart :
+      (address : ℕ) → first_mapped loading image address ≡ true → loading.is_loaded address ≡ false
+  room_is_apart address inside =
+      let bounds = rw loaded.has_room at inside in
+      unless_true _ λ found. elim (loaded.has_place address found) [
+        | inl facts ↦
+            grind_qf only (bounds, facts.4, (valid.segments facts.0 facts.1 facts.2 facts.3).3)
+        | inr (inl facts) ↦ grind_qf only (bounds, facts.is_inside, floor_is_below valid)
+        | inr (inr facts) ↦
+            let on_stack =
+              valid.stack address (grind_qf only bounds)
+                (grind_qf only (bounds, floor_is_below valid, pointer_is_below_top valid)) in
+            false≢true (ap is_read_only (sym on_stack.1 ∙ facts.is_mapped.1))
+      ]
 
-      claimed_is_apart : (address : ℕ) → in_part address ≡ true → loading.is_loaded address ≡ false
-      claimed_is_apart address inside =
-          grind_qf only (it.is_apart address, is_gained address inside, not_gained address)
+  -- Linux has mapped this byte of the stack or of the vDSO.
+  record IsGiven (address : ℕ) : Type 0 where
+    writable : Bool
+    executable : Bool
+    is_mapped : ProcessImage-MappedAs image address writable executable
+    may_write :
+        loading.is_writable address || first_mapped loading image address ≡ true → writable ≡ true
+    has_byte :
+        (byte : Byte) → ProcessImage-byteAt image address ≡ some byte → toNat byte ≡ ram address
+    is_data : is_code loading.image address ≡ false
 
-      -- The process takes part of what the stack has.
-      pub after_claiming : IsLayout loading old with_gained in_part true growth
-      after_claiming = record {
-        is_loading = it.is_loading;
-        is_apart = claimed_is_apart;
-        present = λ address found.
-            by_cases (loading.is_loaded address || mapped address)
-              (λ before.
+  has_place : (address : ℕ)
+      → is_present address ≡ true
+      → InSegment loading ram image.program address ⊎ IsGiven address
+  has_place address found =
+      by_cases (first_mapped loading image address)
+        (λ inside.
+          let bounds = rw loaded.has_room at inside in
+          let is_low : address < image.stackTop =
+            grind_qf only (bounds, floor_is_below valid, pointer_is_below_top valid) in
+          inr (record {
+            writable = true;
+            executable = image.program.elf.executableStack;
+            may_write = λ _. refl;
+            is_mapped = valid.stack address (grind_qf only bounds) is_low;
+            has_byte = λ byte. loaded.room_has_bytes address byte (grind_qf only inside);
+            is_data =
                 grind_qf only
-                  (it.present address before, not_gained address before, it.spare_is_early))
-              λ before.
-                let inside : in_part address ≡ true = grind_qf only (found, before) in
-                let bounds = is_gained address inside (grind_qf only before) in
-                grind_qf only (bounds, is_above address inside, was.bounds, was.frames.1,
-                  was.none_held (address / 4096));
-        rights = λ kind address granted. grind_qf only (granted, it.rights kind address,
-            not_gained address, is_gained address, was.gained (address / 4096),
-            stack_grants (reserved.first_spare + address / 4096) was.executable,
-            it.is_loading.image_is_constant address, it.is_loading.writable_is_loaded address);
-        held = λ page is_held. absurd (true≢false (sym is_held ∙ was.none_held page));
-        spare_is_early = omega;
-        unclaimed = λ never. absurd (true≢false never);
-        is_low = it.is_low;
-        has_vdso = it.has_vdso;
+                  (room_is_apart address inside, loaded.is_loading.image_is_constant address);
+          }))
+        λ outside. elim (loaded.has_place address (grind_qf only (found, outside))) [
+          | inl facts ↦ inl facts
+          | inr (inl facts) ↦ inr (record {
+            writable = true;
+            executable = image.program.elf.executableStack;
+            may_write = λ _. refl;
+            is_mapped = is_mapped valid address facts.is_inside;
+            has_byte = facts.has_byte;
+            is_data = facts.is_data;
+          })
+          | inr (inr facts) ↦ inr (record {
+            writable = false;
+            executable = false;
+            is_mapped = facts.is_mapped;
+            may_write = λ never. grind_qf only (never, outside, facts.is_only_read.0);
+            has_byte = facts.has_byte;
+            is_data = facts.is_only_read.1;
+          })
+        ]
+
+  has_entry : (address : ℕ)
+      → is_present address ≡ true
+      → is_some (Table.get image.pages (address / 4096)) ≡ true
+  has_entry address found = elim (has_place address found) [
+    | inl facts ↦
+        subst (λ it. is_some (Table.get image.pages (it / 4096)) ≡ true) facts.4
+          (ap is_some (valid.segments facts.0 facts.1 facts.2 facts.3).1)
+    | inr facts ↦ ap is_some facts.is_mapped.1
+  ]
+
+  is_placed : (address : ℕ)
+      → is_present address ≡ true
+      → IsPlaced (first_reservations image) (address / 4096)
+  is_placed address found =
+      let exists = has_entry address found in
+      let bounds = is_bounded (address / 4096) exists in
+      let searched = page_with_finds image.pages (address / 4096) (omega bounds.1) exists in
+      (bounds.0, bounds.1, bounds.2,
+        are_apart (page_with image.pages (frame_at image.pages (address / 4096))) (address / 4096)
+          (grind_qf only searched) exists (grind_qf only searched))
+
+  has_rights : (kind : AccessKind) (address : ℕ)
+      → has_right
+          (pages_of loading (first_reservations image) (first_mapped loading image))
+          kind address
+        ≡ true
+      → frame_for kind (Table.get image.pages (address / 4096))
+        ≡ some (frame_at image.pages (address / 4096))
+  unfolding frame_for UserPage-promised Mapping-allows
+  has_rights kind address granted =
+      let found : is_present address ≡ true = grind_qf only (granted,
+        loaded.is_loading.writable_is_loaded address,
+        loaded.is_loading.image_is_constant address) in
+      elim (has_place address found) [
+        | inl facts ↦
+            let outside : first_mapped loading image address ≡ false =
+              grind_qf only (facts.4, (valid.segments facts.0 facts.1 facts.2 facts.3).3) in
+            let entry =
+              ap (λ it. Table.get image.pages (it / 4096)) (sym facts.4)
+              ∙ (valid.segments facts.0 facts.1 facts.2 facts.3).1 in
+            rw entry (grind_qf only (granted, outside, facts.6, facts.7, facts.8))
+        | inr facts ↦ rw facts.is_mapped.1 (grind_qf only (granted, facts.is_data, facts.may_write))
+      ]
+
+  abbrev first_growth : Growth
+  first_growth = record {
+    low = image.stackLow;
+    loaded = record { first = 0; count = image.frames };
+    set_aside = [ record { first = image.frames; count = image.stackLow } ];
+    maybe_mapped = [];
+    remapping = [];
+  }
+
+  is_unclaimed :
+      IsUnclaimed loading the_layout
+        (first_reservations image)
+        (first_mapped loading image)
+        first_growth
+  is_unclaimed =
+      let same : image.stackLow * 4096 / 4096 ≡ image.stackLow = omega in
+      let (frame, found) = rw same at (
+        valid.stack (image.stackLow * 4096) omega
+          (omega only (starts_below_pointer valid, pointer_is_below_top valid))) in
+      let bounds = is_bounded image.stackLow (ap is_some found) in
+      record {
+        first_low = image.stackLow;
+        executable = image.program.elf.executableStack;
+        is_mapped = λ _. refl;
+        bounds = (omega, bounds.1, rw loaded.has_room (floor_is_high valid));
+        first_page = (frame, found, rw contains_is (grind_qf only (rw found at bounds.2)));
+        gained = λ _ never. absurd omega;
+        free = λ page inside.
+            grind_qf only (rw loaded.has_room at inside, valid.stackRoom page, valid.stackSize.0);
+        frames = (refl, refl);
+        is_sure = (refl, refl);
+        none_held = λ _. refl;
       }
 
-  mod _ {new : Layout} (slot : ℕ) {part : PageRange} (free : IsFree old part)
-      (change : Rewrites part
-        (λ page.
-          some (mappingOf readWrite (old.next_frame + page - part.first) PageState.inTransition))
-        old new)
-      (more_frames : old.next_frame + part.count ≤ new.next_frame) where
-    abbrev after : Reservations
-    after = with_reserved reserved slot old.next_frame part
+  is_inexact : (page : ℕ)
+      → PageRange.contains image.vdso page ≡ true
+      → is_read_only (Table.get image.pages page) ≡ true
+      → Table.get the_layout.exact page ≡ false
+  unfolding ProcessImage-state Table.get Table.ofFn
+  is_inexact page inside read_only = grind_qf only (read_only, valid.vdsoApart page inside)
 
-    pub is_elsewhere : (page : ℕ)
-        → is_some (Table.get old.pages page) ≡ true
-        → PageRange.contains part page ≡ false
-    is_elsewhere page exists = grind_qf only (exists, free.is_empty page)
+  has_vdso : HasVdso loading the_layout
+  has_vdso = record {
+    has_room = has_room;
+    has_pages = λ page inside.
+        let read_only = vdso_is_read_only image boot boot.vdsoFile valid.vdso page inside in
+        let bounds = is_bounded page (grind_qf only read_only) in
+        (read_only, is_inexact page inside read_only, (bounds.0, bounds.1));
+    has_clock = loaded.has_clock;
+  }
 
-    stays_placed : (page : ℕ)
-        → PageRange.contains part page ≡ false
-        → IsPlaced reserved page
-        → IsPlaced after page
-    stays_placed page outside was = (was.0, was.1,
-        grind_qf only (outside, was.2, it.spare_is_early),
-        grind_qf only (outside, was.2, was.3, it.spare_is_early))
+  the_layout_holds :
+      IsLayout loading the_layout
+        (first_reservations image)
+        (first_mapped loading image)
+        false first_growth
+  the_layout_holds = record {
+    is_loading = loaded.is_loading;
+    is_apart = room_is_apart;
+    present = λ address found. (is_placed address found, refl);
+    rights = has_rights;
+    held = λ _ never. absurd (false≢true never);
+    spare_is_early = omega;
+    unclaimed = λ _. is_unclaimed;
+    is_low = λ page exists. let it = is_bounded page exists in (it.0, it.1);
+    has_vdso = has_vdso;
+  }
 
-    is_placed : (page : ℕ) → PageRange.contains part page ≡ true → IsPlaced after page
-    is_placed page inside =
-        let bounds : part.first ≤ page × page < part.first + part.count =
-          grind_qf only (inside, contains_is part page) in
-        (omega (bounds.0, free.in_bounds.0), omega (bounds.1, free.in_bounds.1),
-          grind_qf only (inside, bounds.0, bounds.1), grind_qf only (inside, bounds.0))
+  pub first_layout :
+      IsLayout loading
+        (layout_of (ProcessImage-state image boot launch))
+        (first_reservations image)
+        (first_mapped loading image)
+        false
+        (growth_of (ProcessImage-state image boot launch).mm)
+  unfolding ProcessImage-state
+  first_layout = the_layout_holds
 
-    pub after_reserving : {other : Growth}
-        → has_stack ≡ true
-        → IsLayout loading new
-            (with_reserved reserved slot old.next_frame part)
-            mapped has_stack other
-    after_reserving claimed = record {
-      is_loading = it.is_loading;
-      is_apart = it.is_apart;
-      present = λ address found.
-          let outside = is_elsewhere _ (has_entry address found) in
-          (stays_placed _ outside (it.present address found).0,
-            grind_qf only (outside, (it.present address found).1));
-      rights = λ kind address granted.
-          let was = it.rights kind address (same_rights after kind address granted) in
-          grind_qf only
-            (was, is_elsewhere _ (is_an_entry kind _ was), change.pages (address / 4096));
-      held = λ page is_held.
-          by_cases (PageRange.contains part page)
-            (λ inside. (is_placed page inside, grind_qf only (inside, change.pages page)))
-            λ outside.
-              let was = it.held page (grind_qf only (outside, is_held)) in
-              (stays_placed page outside was.0, grind_qf only (outside, was.1, change.pages page));
-      spare_is_early = omega more_frames;
-      unclaimed = λ never. absurd (true≢false (sym claimed ∙ never));
-      is_low = λ page exists.
-          grind_qf only
-            (exists, change.pages page, contains_is part page, free.in_bounds, it.is_low page);
-      has_vdso =
-          keeps_vdso it.has_vdso change λ page inside. ap is_read_only (free.is_empty page inside);
-    }
+  pub first_movable : (stack : Range)
+      → AreMovable
+          (layout_of (ProcessImage-state image boot launch))
+          (first_reservations image)
+          (first_mapped loading image)
+          false stack
+  unfolding ProcessImage-state PageRange.contains
+  first_movable _ = record {
+    are_early = λ _ fixed. grind_qf only fixed;
+    stack_is_fixed = λ _ found. grind_qf only found;
+    each = λ _ never. absurd (false≢true never);
+  }
 
-  mod _ {new : Layout} {part : PageRange} {entry : ℕ → Option UserPage}
-      (change : Rewrites part entry old new) (no_fewer : old.next_frame ≤ new.next_frame)
-      (in_part : ℕ → Bool)
-      (is_part : (address : ℕ) → in_part address ≡ PageRange.contains part (address / 4096)) where
-    mod _
-        (is_held : (page : ℕ)
-          → PageRange.contains part page ≡ true
-          → is_some (reserved.holder page) ≡ true)
-        (is_ready : (page : ℕ)
-          → PageRange.contains part page ≡ true
-          → entry page ≡ some (mappingOf readWrite (reserved.frame_of page) PageState.normal)) where
-      pub was_absent : (address : ℕ)
-          → in_part address ≡ true
-          → loading.is_loaded address || mapped address ≡ false
-      was_absent address inside =
-          grind_qf only (is_held (address / 4096) (sym (is_part address) ∙ inside),
-            λ (found : loading.is_loaded address || mapped address ≡ true).
-              (it.present address found).1)
+  has_bytes : (address : ℕ)
+      → is_present address ≡ true
+      → toNat (Table.get image.contents (physical (frame_at image.pages) address)) ≡ ram address
+  unfolding ProcessImage-byteAt
+  has_bytes address found = elim (has_place address found) [
+    | inl facts ↦
+        let placed = valid.segments facts.0 facts.1 facts.2 facts.3 in
+        let here : Table.get image.contents
+              (physical (frame_at image.pages) (image.program.base + facts.1))
+            ≡ Segment-byte facts.0 image.program.file facts.1 =
+          rw placed.1 placed.2 in
+        ap (λ it. toNat (Table.get image.contents (physical (frame_at image.pages) it)))
+          (sym facts.4)
+        ∙ ap toNat here
+        ∙ facts.5
+    | inr facts ↦ facts.has_byte _ (
+        rw (
+          lookup_by_frame image.pages AccessKind.read address _
+            (has_rights AccessKind.read address found)))
+  ]
 
-      promised_rights : (kind : AccessKind) (address : ℕ)
-          → has_right
-              (pages_of loading (with_released reserved part) λ a. in_part a || mapped a)
-              kind address
-            ≡ true
-          → frame_for kind (Table.get new.pages (address / 4096))
-            ≡ some (reserved.frame_of (address / 4096))
-      promised_rights kind address granted = grind_qf only (granted, it.rights kind address,
-          is_part address, change.pages (address / 4096), is_ready (address / 4096),
-          mapping_grants (reserved.frame_of (address / 4096)), was_absent address,
-          it.is_loading.image_is_constant address)
-
-      pub after_promising : {other : Growth}
-          → has_stack ≡ true
-          → IsLayout loading new
-              (with_released reserved part)
-              (λ address. in_part address || mapped address)
-              has_stack other
-      after_promising claimed = record {
-        is_loading = it.is_loading;
-        is_apart = λ address found. grind_qf only (found, it.is_apart address, was_absent address);
-        present = λ address found.
-            by_cases (PageRange.contains part (address / 4096))
-              (λ inside. ((it.held _ (is_held _ inside)).0, grind_qf only inside))
-              λ outside.
-                let was = it.present address (grind_qf only (found, outside, is_part address)) in
-                (was.0, grind_qf only (outside, was.1));
-        rights = promised_rights;
-        held = λ page still_held.
-            let was = it.held page (grind_qf only still_held) in
-            (was.0, grind_qf only (still_held, was.1, change.pages page));
-        spare_is_early = omega (no_fewer, it.spare_is_early);
-        unclaimed = λ never. absurd (true≢false (sym claimed ∙ never));
-        is_low = λ page exists.
-            by_cases (PageRange.contains part page)
-              (λ inside.
-                let placed = (it.held page (is_held page inside)).0 in (placed.0, placed.1))
-              λ outside. it.is_low page (grind_qf only (exists, outside, change.pages page));
-        has_vdso = keeps_vdso it.has_vdso change λ page inside.
-            ap is_read_only (it.held page (is_held page inside)).1
-            ∙ fresh_is_not_read_only (reserved.frame_of page) PageState.inTransition;
-      }
-
-    mod _
-        (is_own : (address : ℕ)
-          → in_part address ≡ true
-          → (loading.is_loaded address ≡ false)
-            × (is_read_only (Table.get old.pages (address / 4096)) ≡ false)
-            × (is_some (reserved.holder (address / 4096)) ≡ false))
-        (is_gone : (page : ℕ)
-          → is_some (entry page) ≡ true
-          → is_some (Table.get old.pages page) ≡ true)
-        (claimed : has_stack ≡ true) where
-      is_ours : (page : ℕ)
-          → PageRange.contains part page ≡ true
-          → (is_read_only (Table.get old.pages page) ≡ false)
-            × (is_some (reserved.holder page) ≡ false)
-      is_ours page inside =
-          let same : page * 4096 / 4096 ≡ page = omega in
-          let own =
-            is_own (page * 4096)
-              (is_part (page * 4096) ∙ ap (PageRange.contains part) same ∙ inside) in
-          (rw same at own.1, rw same at own.2)
-
-      remaining_rights : (kind : AccessKind) (address : ℕ)
-          → has_right (pages_of loading reserved λ a. not (in_part a) && mapped a) kind address
-            ≡ true
-          → frame_for kind (Table.get new.pages (address / 4096))
-            ≡ some (reserved.frame_of (address / 4096))
-      remaining_rights kind address granted = grind_qf only (granted, it.rights kind address,
-          is_part address, change.pages (address / 4096), is_own address, it.is_apart address,
-          it.is_loading.image_is_constant address, it.is_loading.writable_is_loaded address)
-
-      pub after_unmapping : {other : Growth}
-          → IsLayout loading new reserved
-              (λ address. not (in_part address) && mapped address)
-              has_stack other
-      after_unmapping = record {
-        is_loading = it.is_loading;
-        is_apart = λ address found. grind_qf only (found, it.is_apart address);
-        present = λ address found. it.present address (grind_qf only found);
-        rights = remaining_rights;
-        held = λ page is_held.
-            let was = it.held page is_held in
-            (was.0, grind_qf only (is_held, was.1, change.pages page, is_ours page));
-        spare_is_early = omega (no_fewer, it.spare_is_early);
-        unclaimed = λ never. absurd (true≢false (sym claimed ∙ never));
-        is_low =
-            λ page exists. it.is_low page (grind_qf only (exists, is_gone page, change.pages page));
-        has_vdso = keeps_vdso it.has_vdso change λ page inside. (is_ours page inside).0;
-      }
+  pub first_memory : (seat : ℕ → Option ThreadId)
+      → ((a b : ℕ) (id : ThreadId) → seat a ≡ some id → seat b ≡ some id → a ≡ b)
+      → MemoryMatches
+          (pages_of loading (first_reservations image) (first_mapped loading image))
+          seat
+          (Memory.initial image.contents)
+          (record { ram = ram; buffers = λ _. [] })
+  unfolding ProcessImage-machine ProcessImage-state Memory.initial Table.const Table.get
+  first_memory _ one_seat = record {
+    ram = has_bytes;
+    has_image = loaded.has_image;
+    copies = λ _ _ member. elim member [ ];
+    one_seat = one_seat;
+    buffers = λ _ _ _. both_empty;
+    drained = λ _ _ _ _. refl;
+    free_slots = λ _ _. refl;
+    devices = λ _. refl;
+    unseated = λ _ _. refl;
+    spare_frames = λ place spare.
+        ap toNat (valid.unused.1 place (grind_qf only spare)) ∙ BitVec.toNat_ofNat 8 0;
+  }

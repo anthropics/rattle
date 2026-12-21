@@ -1,71 +1,77 @@
--- Copyright (c) 2025 Lean FRO, LLC. All rights reserved.
+-- Copyright (c) 2019 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Johannes Hölzl, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Rational approximations to square roots of naturals
+-- # Square root on rational numbers
 --
--- This file defines `Nat.rat_sqrt x prec`, a rational approximation of the square root of a
--- natural number `x` to within `𝟙 / prec`, and proves the basic bounds it satisfies.
---
--- See also `mathlib.Analysis.Rat.NatSqrt.Real` for comparisons with the real square root.
+-- This file defines the square root function on rational numbers `Rat.sqrt`
+-- and proves several theorems about it.
 
-from mathlib.Algebra.Arithmetic.Rat use has_add, has_div, has_le, has_lt, has_mul, has_nat_cast, ℚ
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Field.Rat use Rat-division_ring, Rat-field
-from mathlib.Algebra.Order.Ring.Rat use Rat-is_strict_ordered_ring
-from mathlib.Algebra.Order.Ring.Unbundled.Rat use
-    Rat-add_left_mono, Rat-linear_order, Rat-partial_order, Rat-preorder
-from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_group_with_zero, Rat-semiring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Rat use ℚ_coded
-from mathlib.Data.Rat.Defs use Rat-comm_monoid
+from mathlib.Algebra.Arithmetic.Rat use decidable_eq, ℚ
+from mathlib.Algebra.Group.Even use IsSquare, IsSquareᵖ
+from mathlib.Algebra.Order.Ring.Abs use abs-mul-abs_self
+from mathlib.Base.Rat use mk_rat
+from mathlib.Instances.Parts.Data use basics, rationals
 from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_monoid_with_one, CommGroupWithZero-to_division_comm_monoid,
-    CommMonoid-to_monoid, Distrib-right_distrib_class, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    IsStrictOrderedRing-to_zero_le_one_class, Monoid-to_mul_one_class, Monoid-to_npow,
-    MulOne-to_mul, MulOneClass-to_mul_one, MulPosReflectLe-to_mul_pos_reflect_lt,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero, NPow-to_pow,
-    Nat-has_lt, Nat-has_mul, Nat-monoid, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_group_with_one,
-    Semifield-to_division_semiring, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    add-mul, distrib_of_semiring, div-le_iff₀, div-mul_cancel₀, div-pow, div_nonneg,
-    mul-lt-mul_iff_of_pos_right, mul-pow, mul_zero_class_of_semiring, pow-pos, ℕ↑, #◌
-from mathlib.Prelude.Base use El-encodes, via, ℕ, 𝟘, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌≤◌
-from mathlib.Prelude.Basic use Nat-partial_order, PartialOrder-to_preorder, ne_of_gt
-pub mod Nat where
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
+    CommRing-to_ring, Nat-has_of_nat, Ring-to_add_group_with_one, abs, ℕ↑, ℤ↑, #◌, ∣◌∣
+from mathlib.Prelude.Base use
+    #', decode, eq_comm, iff_by, obtain, refl, ℕ, ℤ, ∃, ∥∥₁_congr, ◌*◌, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use DecidablePred, decidable_of_iff'
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.Sqrt.Int use sqrt, sqrt-eq, sqrt-nat_cast, sqrt_nonneg
+mod Nat where
   pub from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-ltᵖ, cast-pos', cast_nonneg'
-  pub from mathlib.Data.Nat.Sqrt.Nat use lt-succ-sqrt', sqrt-le'
+  pub from mathlib.Data.Nat.Sqrt.Nat use sqrt-eq, sqrt-one
+pub mod Rat where
+  pub from mathlib.Algebra.Arithmetic.RatLemmas use den-int_cast, div_int-of_nat, num-int_cast
+  pub from mathlib.Algebra.Order.Ring.Unbundled.Rat.Rat use abs_def, mk_rat_nonneg
+  pub from mathlib.Base.Rat.Rat use den, num
+  pub from mathlib.Core.Data.Dyadic.Basic.Rat use mk_rat-one
+  pub from mathlib.Data.Rat.Lemmas.Rat use mul_self_den, mul_self_num
 
-pub mod Nat where
-  -- Approximate the square root of a natural number as a rational number, to within `𝟙 / prec`.
-  unfoldable pub rat_sqrt : (x prec : ℕ) → ℚ
-  rat_sqrt x prec = ℕ↑ (sqrt (x * prec ^ₙ 2)) / ℕ↑ prec
+pub mod Rat where
+  -- Square root function on rational numbers, defined by taking the (integer) square root of the
+  -- numerator and the square root (on natural numbers) of the denominator.
+  unfoldable pub sqrt : (q : ℚ) → ℚ
+  sqrt q = mk_rat (Int.sqrt (num q)) (Nat.sqrt (den q))
 
-  pub rat_sqrt_nonneg : (x prec : ℕ) → 𝟘 ≤ rat_sqrt x prec
-  unfolding rat_sqrt
-  rat_sqrt_nonneg x prec = div_nonneg (cast_nonneg' _) (cast_nonneg' _)
+  pub sqrt-eq : (q : ℚ) → sqrt (q * q) ≡ ∣ q ∣
+  unfolding sqrt abs
+  sqrt-eq q =
+      rw (sqrt, mul_self_num, mul_self_den, Int.sqrt-eq, Nat.sqrt-eq, abs_def q, div_int-of_nat)
 
-  pub rat_sqrt-sq-le : (x : ℕ) {prec : ℕ} (h : 0 < prec) → rat_sqrt x prec ^ₙ 2 ≤ ℕ↑ x
-  unfolding rat_sqrt
-  rat_sqrt-sq-le x h = rw div-pow (
-      (div-le_iff₀ (pow-pos ((cast-pos' ⦃h = NeZero.char_zero_one⦄).1 h) 2)).1
-        (rw (← cast-pow, ← cast-pow, ← cast-mul) (cast-le.1 (sqrt-le' _))))
+  pub exists_mul_self : (x : ℚ) → ∃ (λ (q : ℚ). q * q ≡ x) ↔ sqrt x * sqrt x ≡ x
+  unfolding abs
+  exists_mul_self x =
+      (λ h. obtain h λ n hn. rw (← hn, sqrt-eq, abs-mul-abs_self), λ h. ∣ (sqrt x, h) ∣₁)
 
-  pub lt-rat_sqrt-add-inv-prec-sq :
-      (x : ℕ) {prec : ℕ} (h : 0 < prec) → ℕ↑ x < (rat_sqrt x prec + # 1 / ℕ↑ prec) ^ₙ 2
-  unfolding rat_sqrt
-  lt-rat_sqrt-add-inv-prec-sq x {prec} h =
-      let hp : ℕ↑ {R = ℚ} prec ≢ 𝟘 = simp (cast_inj {R = ℚ} {m = _}) (ne_of_gt h) in
-      (mul-lt-mul_iff_of_pos_right (pow-pos ((cast-pos' ⦃h = NeZero.char_zero_one⦄).1 h) 2)).0 (
-        rw (← mul-pow {M = ℚ} _, add-mul {R = ℚ} _, div-mul_cancel₀ _ hp, div-mul_cancel₀ _ hp)
-          (via (lt-succ-sqrt' (x * prec ^ₙ 2)) (
-            simp (← cast-pow {α = ℚ} _ 2, ← cast-mul {α = ℚ} x _, ← cast-add {R = ℚ} _ 1,
-              cast-ltᵖ {α = ℚ}))))
+  pub sqrt_nonneg : (q : ℚ) → # 0 ≤ sqrt q
+  unfolding sqrt
+  sqrt_nonneg q = mk_rat_nonneg (Int.sqrt_nonneg _) _
+
+  pub decidable_pred_is_square-IsSquare-iff : (m : ℚ) → IsSquare m ↔ sqrt m * sqrt m ≐ m
+  unfolding IsSquareᵖ
+  decidable_pred_is_square-IsSquare-iff m =
+      simp (← exists_mul_self, decode, ∥∥₁_congr) (simp (eq_comm, ∥∥₁_congr) (iff_by refl))
+
+  -- `IsSquare` can be decided on `ℚ` by checking against the square root.
+  instance abbrev pub decidable_pred_is_square : DecidablePred (IsSquareᵖ {α = ℚ})
+  decidable_pred_is_square m =
+      decidable_of_iff' (sqrt m * sqrt m ≡ᵖ m) (decidable_pred_is_square-IsSquare-iff m)
+
+  pub sqrt-int_cast : (z : ℤ) → sqrt (ℤ↑ z) ≡ ℤ↑ (Int.sqrt z)
+  unfolding sqrt
+  sqrt-int_cast z = rw (sqrt, num-int_cast, den-int_cast, Nat.sqrt-one, mk_rat-one)
+
+  pub sqrt-nat_cast : (n : ℕ) → sqrt (ℕ↑ n) ≡ ℕ↑ (Nat.sqrt n)
+  sqrt-nat_cast n = rw (← Int.cast-nat_cast n, sqrt-int_cast, Int.sqrt-nat_cast, Int.cast-nat_cast)
+
+  pub sqrt-of_nat : (n : ℕ) → sqrt (ℕ↑ n) ≡ ℕ↑ (Nat.sqrt (#' n))
+  sqrt-of_nat n = sqrt-nat_cast _
+
+pub from Rat use decidable_pred_is_square as Rat-decidable_pred_is_square
+
+-- ── rulesets
+pub ruleset simps = (Rat.sqrt-int_cast, Rat.sqrt-nat_cast, Rat.sqrt-of_nat)

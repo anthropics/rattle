@@ -1,36 +1,95 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Faults of the facade that would change what a term means, or leave a stale result.
+//! What an author's import may do to a snippet.
 
-use antt_facade::Fields;
 use antt_facade::Files;
-use antt_facade::Level;
 use antt_facade::Module;
-use antt_facade::Packer;
 use antt_facade::Path;
 use antt_facade::Project;
-use antt_facade::Report;
-use antt_facade::Signature;
 use antt_facade::Term;
 
-const LOGIC: &str = "from Prim.Native.Nat use ℕ, ◌+◌
-pub data Two : Type 0 where
-  left : Two
-  right : Two
-pub data Bytes : Type 0 where
-  end : Bytes
-  more : ℕ → Bytes → Bytes
-pub data Found : Type 0 where
-  nothing : Found
-  found : Bytes → Found
-abbrev pub Same : ℕ → ℕ → Type 0
-Same a b = Id ℕ a b
-pub same : {a : ℕ} → Same a a
-same = refl
+const PRELUDE: &str = "pub from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+
 abbrev pub one : ℕ
 one = 1
 ";
+
+const SPECS: &str = "pub from Prim.Native.Nat use ℕ, ◌≤◌
+
+pub data Light : Type 0 where
+  red : Light
+  green : Light
+
+abbrev pub seven : ℕ
+seven = 7
+
+abbrev pub Any : ℕ → Type 0
+Any _ = Unit
+
+infix 4 ◌≈◌
+abbrev pub ◌≈◌ : ℕ → ℕ → Type 0
+◌≈◌ _ _ = Unit
+
+infix 4 ◌≤◌+◌
+abbrev pub ◌≤◌+◌ : ℕ → ℕ → ℕ → Type 0
+◌≤◌+◌ _ _ _ = Unit
+
+pub record Limit (A : Type 0) : Type 0 where
+  pub most : ℕ
+
+abbrev pub Fits : ⦃limit : Limit ℕ⦄ → ℕ → Type 0
+Fits ⦃limit⦄ n = n ≈ limit.most
+
+instance pub small : Limit ℕ
+small = record { most = 5 }
+
+instance pub large : Limit ℕ
+large = record { most = 9 }
+
+instance pub of_pair : {A : Type 0} → Limit (A × A)
+of_pair = record { most = 2 }
+
+instance pub at_level {u} : Unit {u}
+at_level = tt
+";
+
+const LEVELS: &str = "mod Levels {ℓ} where
+
+pub data Boxed : Type ℓ where
+  red : Boxed
+
+abbrev pub Has : Type ℓ → Type 0
+Has _ = Unit
+
+infix 4 ◌≈◌
+abbrev pub ◌≈◌ : Type ℓ → Type ℓ → Type 0
+◌≈◌ _ _ = Unit
+";
+
+const TERMS: &str = "from Prim.Native.Nat use ℕ, ◌≤◌
+mod Terms {ℓ} (A : Type ℓ) (most : ℕ) where
+
+abbrev pub limit : ℕ
+limit = most
+
+abbrev pub Given : Type ℓ
+Given = A
+
+abbrev pub Holds : A → Type 0
+Holds _ = Unit
+
+abbrev pub Within : (n : ℕ) → n ≤ most → Type 0
+Within _ _ = Unit
+
+infix 4 ◌≈◌
+abbrev pub ◌≈◌ : A → A → Type 0
+◌≈◌ _ _ = Unit
+";
+
+const SNIPPET: u32 = 7;
+const IMPORT: u32 = 8;
+const OTHER_SNIPPET: u32 = 9;
 
 fn path(name: &str) -> Path {
     let mut path = Path::default();
@@ -38,346 +97,317 @@ fn path(name: &str) -> Path {
     path
 }
 
-fn global(module: &str, item: &str) -> Term {
-    Term::global(path(module), item)
-}
-
-fn natural() -> Term {
-    global("Prim.Native.Nat", "ℕ")
-}
-
-fn applied(head: Term, arguments: impl IntoIterator<Item = Term>) -> Term {
-    arguments.into_iter().fold(head, Term::apply)
-}
-
-fn add_file(project: &mut Project, library: &str, text: &str) {
-    let mut files = Files::default();
-    files.add("Lib.antt", text, 1000);
-    project.add_files(&path(library), files);
-}
-
-/// The module is `Own`, between the logic and an author's file.
-fn project_of(module: Module, file: &str) -> Project {
-    let mut project = Project::default();
-    add_file(&mut project, "Logic", LOGIC);
-    add_file(&mut project, "Other", "from Prim.Native.Nat use ℕ\nabbrev pub one : ℕ\none = 2\n");
-    project.add_module(&path("Own"), module);
-    add_file(&mut project, "User", file);
-    project
-}
-
-/// A test's checks share a cache.
-fn check(project: Project, test: &str) -> Report {
-    let cache = std::env::temp_dir().join(format!("antt-facade-{}-faults-{test}", std::process::id()));
-    antt_facade::check(project, cache.to_str().unwrap(), 2)
-}
-
-fn fingerprint(define: impl FnOnce(&mut Module)) -> u64 {
+/// Checks that `text` is a type, given `T x : Type 0`, under a generic that is also called `T`. The name `later` is withheld.
+fn check(text: &str, import: impl FnOnce(&mut Module)) -> Result<(), (u32, String)> {
     let mut module = Module::default();
-    define(&mut module);
-    module.fingerprint().word(0)
+    module.open(path("Prelude"));
+    module.use_module(path("Specs"));
+
+    let (mut ty, mut body) = (Term::Universe(0), Term::snippet(text, 4, SNIPPET, ""));
+    for name in ["x", "T", "T.1"] {
+        ty = Term::pi(name, Term::Universe(0), ty);
+        body = Term::lambda(name, body);
+    }
+    module.define("It", ty, body, false, 0);
+    module.withhold(SNIPPET, "later");
+    import(&mut module);
+
+    let mut project = Project::default();
+    for (id, name, text) in [
+        (1, "Prelude", PRELUDE),
+        (2, "Specs", SPECS),
+        (3, "Levels", LEVELS),
+        (4, "Terms", TERMS),
+    ] {
+        let mut files = Files::default();
+        files.add("Lib.antt", text, id);
+        project.add_files(&path(name), files);
+    }
+    project.add_module(&path("Own"), module);
+
+    let (process, thread) = (std::process::id(), std::thread::current().id());
+    let cache = std::env::temp_dir().join(format!("antt-imports-{process}-{thread:?}"));
+    let report = antt_facade::check(project, cache.to_str().unwrap(), 2);
+    if report.is_accepted() {
+        return Ok(());
+    }
+    let error = report.error(0);
+    Err((error.location_id(), error.message().to_string()))
 }
 
-#[test]
-fn a_fingerprint_has_each_part_of_a_definition() {
-    let sum = |last| applied(natural(), [Term::Number(2), Term::Number(1), Term::Number(last)]);
-    let text = |text, column, id, level| Term::snippet(text, column, id, level);
-    let both = |first, second| Term::pair(text("a", 0, first, ""), text("b", 0, second, ""));
-    let plain = |ty: Term, body: Term| fingerprint(|it| it.define("x", ty, body, false, 0));
-    let all = [
-        plain(natural(), sum(1)),
-        plain(natural(), sum(2)),
-        plain(natural(), sum(3)),
-        plain(sum(1), natural()),
-        plain(sum(2), natural()),
-        plain(natural(), text("1", 0, 5, "")),
-        plain(natural(), text("2", 0, 5, "")),
-        plain(natural(), text("1", 1, 5, "")),
-        plain(natural(), text("1", 0, 5, "l")),
-        plain(natural(), both(5, 6)),
-        plain(natural(), both(6, 5)),
-        fingerprint(|it| it.define("y", natural(), sum(1), false, 0)),
-        fingerprint(|it| it.define("x", natural(), sum(1), true, 0)),
-        fingerprint(|it| {
-            let mut signature = Signature::above(Level::number(0));
-            signature.allow_empty();
-            it.set_signature(signature);
-            it.define("x", natural(), sum(1), false, 0);
-            it.set_signature(Signature::above(Level::number(0)));
-        }),
-    ];
-    let distinct = std::collections::BTreeSet::from(all);
-    assert_eq!(distinct.len(), all.len(), "{all:?}");
+fn with_lines(lines: &[&str], text: &str) -> Result<(), (u32, String)> {
+    with_generics("", lines, text)
 }
 
-/// So many nodes don't fit the narrower indices.
-#[test]
-fn a_term_with_many_nodes_has_its_value() {
-    for count in [300, 70_000] {
-        let mut level = Vec::from_iter((0..count).map(Term::Number));
-        while level.len() > 1 {
-            let mut rest = level.into_iter();
-            let mut next = Vec::new();
-            while let Some(first) = rest.next() {
-                next.push(match rest.next() {
-                    Some(second) => applied(global("Prim.Native.Nat", "◌+◌"), [first, second]),
-                    None => first,
-                });
-            }
-            level = next;
+fn with_generics(generics: &str, lines: &[&str], text: &str) -> Result<(), (u32, String)> {
+    check(text, |module| {
+        for (location_id, line) in (IMPORT..).zip(lines) {
+            module.import_line(SNIPPET, line, generics, location_id);
         }
-        let expected = Term::Number(count * (count - 1) / 2);
-        let mut module = Module::default();
-        let claim = applied(global("Logic", "Same"), [level.remove(0), expected]);
-        module.define("sum", claim, global("Logic", "same"), true, 0);
-        assert!(check(project_of(module, ""), "many").is_accepted(), "{count}");
+    })
+}
+
+fn with_items(items: &str, text: &str) -> Result<(), (u32, String)> {
+    with_lines(&[&format!("from Specs use {items}")], text)
+}
+
+fn with_module(from: &str, name: &str, text: &str) -> Result<(), (u32, String)> {
+    with_lines(&[&format!("use {from} as {name}")], text)
+}
+
+#[track_caller]
+fn assert_refused(result: Result<(), (u32, String)>, at: u32, words: &str) {
+    let (location_id, message) = result.unwrap_err();
+    assert!(message.contains(words), "{message}");
+    assert_eq!(location_id, at, "{message}");
+}
+
+#[test]
+fn it_brings_items_and_modules() {
+    with_items("Any as Fine, red, seven, ◌≈◌, ◌≤◌", "Fine seven × one ≈ 2").unwrap();
+    with_module("Prelude", "own", "Specs.Any own.one").unwrap();
+    with_items("Any as any?", "any? one").unwrap();
+}
+
+#[test]
+fn it_brings_an_instance() {
+    with_items("Fits, small", "Fits one").unwrap();
+    with_items("Fits, at_level, of_pair, small", "Fits one").unwrap();
+
+    assert_refused(with_items("Fits", "Fits one"), SNIPPET, "no instance");
+    for items in ["Fits, large, small", "Fits, large, small as x"] {
+        assert_refused(with_items(items, "Fits one"), SNIPPET, "two instances");
     }
 }
 
 #[test]
-fn a_sent_word_keeps_its_last_character() {
-    let whole = fingerprint(|it| it.define("x", Term::variable("a'"), Term::variable("a"), false, 0));
-    let sent = fingerprint(|it| {
-        let mut terms = Packer::of(it);
-        for name in ["a'", "a"] {
-            terms.variable(name);
-            terms.finish();
-        }
-        it.define_sent("x", &mut terms, false, 0);
+fn an_instance_serves_no_other_snippet() {
+    let result = check("Fits one", |module| {
+        module.import_line(SNIPPET, "from Specs use Fits, small", "", IMPORT);
+        let body = Term::snippet("Specs.Fits one", 4, OTHER_SNIPPET, "");
+        let body = Term::apply(Term::global(path("Own"), "It"), body);
+        module.define("Later", Term::Universe(0), body, false, 0);
     });
-    assert_eq!(whole, sent);
+    assert_refused(result, OTHER_SNIPPET, "no instance");
 }
 
 #[test]
-fn cases_import_the_module_of_their_constructors() {
-    let mut cases = Fields::default();
-    cases.push("left", Term::Number(0));
-    cases.push("right", Term::Number(1));
-    let mut types = Module::default();
-    types.define("T", Term::Universe(0), Term::pi("_", global("Logic", "Two"), natural()), false, 0);
-    let mut module = Module::default();
-    module.define("f", global("Types", "T"), Term::cases(path("Logic"), cases), false, 0);
+fn it_gives_levels_to_a_module() {
+    let items = "from Levels {(0 ⊔ 0) + 1} use Has, ◌≈◌";
+    with_lines(&[items], "Has (Type 0) × Type 0 ≈ Type 0").unwrap();
+    with_lines(&[items], "Has (Type 1)").unwrap_err();
 
-    let mut project = Project::default();
-    add_file(&mut project, "Logic", LOGIC);
-    project.add_module(&path("Types"), types);
-    project.add_module(&path("Own"), module);
-    assert!(check(project, "cases").is_accepted());
+    let module = "use Levels {1} as at_one";
+    with_lines(&[module, module], "at_one.Has (Type 0)").unwrap();
+    with_lines(&[module], "at_one.Has (Type 1)").unwrap_err();
 }
 
 #[test]
-fn a_level_has_its_name_in_one_text() {
-    let is_accepted = |second| {
-        let mut module = Module::default();
-        module.take_level();
-        let text = |id, level| Term::snippet("Type l", 0, id, level);
-        let both = Term::pi("_", text(1, "l"), text(2, second));
-        module.define("T", Term::UniverseAboveLevel(1), both, false, 0);
-        check(project_of(module, ""), "level").is_accepted()
-    };
-    assert!(is_accepted("l"));
-    assert!(!is_accepted(""));
+fn it_gives_terms_to_a_module() {
+    let items = "from Terms ℕ (one + 1) use Within, ◌≈◌";
+    with_lines(&[items], "(n : ℕ) (it : n ≤ 2) → Within n it × n ≈ n").unwrap();
+    with_lines(&[items], "(n : ℕ) (it : n ≤ 3) → Within n it").unwrap_err();
+
+    let module = "\n  use Terms {0} T\n    Specs.seven as at_T\n";
+    with_generics("T.1", &[module], "(a : at_T.Given) → at_T.Holds a").unwrap();
+
+    let chain = ["from Terms ℕ 5 use limit", "from Terms ℕ limit use Within"];
+    with_lines(&chain, "(n : ℕ) (it : n ≤ 5) → Within n it").unwrap();
 }
 
 #[test]
-fn only_bytes_are_computed() {
-    let computed = |number| {
-        let mut module = Module::default();
-        let list = applied(global("Logic", "more"), [Term::Number(number), global("Logic", "end")]);
-        let code = Term::apply(global("Logic", "found"), list);
-        module.define("code", global("Logic", "Found"), code, false, 0);
-        let mut project = project_of(module, "");
-        project.compute(&path("Own"), "code");
-        check(project, "bytes").computed(0).to_vec()
-    };
-    assert_eq!(computed(255), [255]);
-    assert!(computed(256).is_empty());
+fn nothing_captures_a_name_in_its_terms() {
+    let holds = ["from Terms «T» 0 use Given, Holds"];
+    with_generics("T.1", &holds, "let T = ℕ in (a : Given) → Holds a").unwrap();
+    with_generics("T.1", &holds, "(a : T) → Holds a").unwrap_err();
+
+    assert_refused(with_lines(&holds, "Given"), IMPORT, "not in scope");
+    assert_refused(with_generics("T.2", &holds, "Given"), SNIPPET, "isn't in scope");
+
+    // The snippet has a variable `x`, and `later` is withheld from it.
+    let hidden = ["from Specs use seven as x, seven as later", "from Terms ℕ (x + later) use Within"];
+    with_lines(&hidden, "(n : ℕ) (it : n ≤ 14) → Within n it").unwrap();
+
+    // These don't use it.
+    with_lines(&holds, "(Holds : ℕ) → Holds ≤ 1 {- Holds -}").unwrap();
+    with_lines(&["from Terms T 0 use Holds as x"], "x").unwrap();
 }
 
-/// The module is divided, so its root has only lines that pass items on.
 #[test]
-fn an_edit_of_what_is_passed_on_is_seen() {
-    let is_accepted = |from, kept: &str| {
-        let mut module = Module::default();
-        module.pass_on(path(from), "one");
-        for index in 0..256 {
-            module.define(&format!("n{index}"), natural(), Term::Number(1), false, index);
+fn its_terms_keep_their_columns() {
+    let line = "\n  -- é\n  from\n    Terms ℕ (do ℕ.suc\n                  3) use Within\n";
+    with_lines(&[line], "(n : ℕ) (it : n ≤ 4) → Within n it").unwrap();
+}
+
+#[test]
+fn a_snippet_does_not_choose_its_terms() {
+    let text = "(n : ℕ) (it : n ≤ 3) → Within n it";
+    for line in [
+        "from Terms ℕ _ use Within",
+        "from Terms ℕ (let it : ℕ = _ in it) use Within",
+        "from Terms ℕ use Within",
+        "from Terms ℕ Prim.search use Within",
+    ] {
+        assert!(with_lines(&[line], text).is_err(), "{line}");
+    }
+
+    let proving = "from Terms ℕ (let it : one ≤ one = cc in 0) use limit";
+    assert_refused(with_lines(&[proving], "limit ≤ 1"), IMPORT, "`cc`");
+
+    let result = with_lines(&["from Specs 1 use Any"], "Any 1");
+    assert_refused(result, IMPORT, "takes no terms");
+}
+
+#[test]
+fn a_name_at_given_levels_has_no_second_meaning() {
+    for lines in [
+        ["from Levels {1} use Has", "from Levels {2} use Has"],
+        ["from Levels {1} use Has", "from Levels use Has"],
+        ["from Levels {1} use red", "from Specs use red"],
+        ["from Levels {1} use ◌≈◌", "from Specs use ◌≈◌"],
+        ["from Levels {1} use Has", "use Specs as Has"],
+        ["use Levels {1} as it", "use Levels {2} as it"],
+    ] {
+        for lines in [lines, [lines[1], lines[0]]] {
+            let result = with_lines(&lines, "Unit");
+            assert_refused(result, IMPORT + 1, "already has a meaning");
         }
-        module.define(kept, natural(), Term::Number(1), false, 0);
-        let file = "from Logic use Same, same\nfrom Own use kept, one\nx : Same one kept\nx = same\n";
-        check(project_of(module, file), "passed").is_accepted()
-    };
-    assert!(is_accepted("Logic", "kept"));
-    assert!(!is_accepted("Other", "kept"));
-    assert!(is_accepted("Logic", "kept"));
-    assert!(!is_accepted("Logic", "gone"));
-}
-
-#[test]
-fn a_divided_module_passes_on_only_what_there_is() {
-    let mut module = Module::default();
-    module.pass_on(path("Logic"), "absent");
-    for index in 0..256 {
-        module.define(&format!("n{index}"), natural(), Term::Number(1), false, index);
     }
-    assert!(!check(project_of(module, ""), "absent").is_accepted());
-}
-
-/// One definition moves to a piece for its level, and the other stays.
-#[test]
-fn an_edit_of_what_an_exported_module_keeps_is_seen() {
-    let is_accepted = |number| {
-        let mut module = Module::default();
-        module.take_level();
-        let claim = applied(global("Logic", "Same"), [Term::Number(number), Term::Number(1)]);
-        module.define("kept", claim, global("Logic", "same"), true, 0);
-        module.set_signature(Signature::above(Level::number(1)));
-        module.define("moved", natural(), Term::Number(0), false, 1);
-        let mut project = project_of(module, "");
-        project.export(&path("Own"));
-        check(project, "kept").is_accepted()
-    };
-    assert!(is_accepted(1));
-    assert!(!is_accepted(2));
 }
 
 #[test]
-fn the_logics_level_has_the_number_zero() {
-    let is_accepted = |number| {
-        let mut level = Level::blank();
-        level.raise_to_logic(0);
-        let mut module = Module::default();
-        module.take_level();
-        let claim = applied(global("Logic", "Same"), [Term::LevelNumber(level), Term::Number(number)]);
-        module.define("it", claim, global("Logic", "same"), true, 0);
-        check(project_of(module, ""), "zero").is_accepted()
-    };
-    assert!(is_accepted(0));
-    assert!(!is_accepted(1));
-}
+fn it_is_one_plain_line() {
+    let names = antt_facade::names_in_import("\n  from A.«b» {m + 1, 0} use\n    c, -- d\n");
+    assert_eq!((names.count(), names.get(0), names.get(2)), (3, "A.b", "m"));
 
-/// From 256 values on, it is checked in layers.
-fn exported_module(count: u32, wrong: &[u32]) -> Module {
-    let mut module = Module::default();
-    for index in 0..count {
-        let (value, ty) = (format!("value{index}-it"), format!("type{index}-it"));
-        let body = if wrong.contains(&index) { global("Logic", "Two") } else { natural() };
-        module.define(&value, global("Crate.Own", &ty), Term::Number(index.into()), false, index);
-        module.define(&ty, Term::Universe(0), body, wrong.contains(&index), index);
+    for text in [
+        "",
+        "pub from A use b",
+        "unfoldable pub from A use b",
+        "use A\nuse B",
+        "from A use *",
+        "from A from B use *",
+        "from A use B.c",
+        "use A.{B.{c}}",
+        "from A-b use c",
+        "from A {_} use b",
+        "from A .. use b",
+        "mod A",
+    ] {
+        assert_eq!(antt_facade::names_in_import(text).count(), 0, "{text}");
     }
-    module
 }
 
-fn check_exported(count: u32, wrong: &[u32]) -> Report {
+#[test]
+fn it_changes_no_meaning() {
+    for items in [
+        "seven as one",
+        "seven as n, Any as n",
+        "seven as Specs",
+        "Any as IsProp",
+        "seven as result",
+        "seven as result?",
+        "Any as one◌",
+        "Any as ¬◌",
+        "◌≤◌+◌",
+    ] {
+        assert_refused(with_items(items, "Unit"), IMPORT, "already has a meaning");
+    }
+    for name in ["Specs", "one", "Unit"] {
+        let result = with_module("Prelude", name, "Unit");
+        assert_refused(result, IMPORT, "already has a meaning");
+    }
+}
+
+#[test]
+fn a_refusal_says_what_has_the_name() {
+    for (items, words) in [
+        ("seven as one", "from the prelude"),
+        ("seven as Specs", "as a module"),
+        ("seven as Own", "as a library"),
+        ("◌≈◌ as ◌+◌", "import its module"),
+        ("seven as n-1", "import it `as n_1`"),
+    ] {
+        assert_refused(with_items(items, "Unit"), IMPORT, words);
+    }
+}
+
+#[test]
+fn it_hides_no_library() {
+    with_module("Prelude", "Prelude", "Unit").unwrap();
+    for name in ["Prelude", "Own", "Prim"] {
+        let result = with_module("Specs", name, "Unit");
+        assert_refused(result, IMPORT, "already has a meaning");
+        let result = with_items(&format!("seven as {name}"), "Unit");
+        assert_refused(result, IMPORT, "already has a meaning");
+    }
+}
+
+#[test]
+fn a_raw_name_is_refused() {
+    let result = check("(«r#type» : ℕ) → «r#type» ≤ 1", |_| {});
+    assert_refused(result, SNIPPET, "rename it");
+}
+
+#[test]
+fn nor_does_a_variable() {
+    check("(Prim : ℕ) → (Own : ℕ × ℕ) → Prim ≤ Own.0", |_| {}).unwrap();
+    for text in ["(Prim : ℕ × ℕ) → Prim.0 ≤ 1", "(«Prim» : ℕ × ℕ) → Prim.0 ≤ 1"] {
+        assert_refused(check(text, |_| {}), SNIPPET, "rename this variable");
+    }
+}
+
+#[test]
+fn it_passes_for_nothing_else() {
+    assert_refused(with_items("seven as n-1", "Unit"), IMPORT, "mixes words");
+    assert_refused(with_items("red as stop", "Unit"), IMPORT, "declared name");
+    assert_refused(with_items("red as x", "Unit"), IMPORT, "declared name");
+}
+
+#[test]
+fn a_name_of_the_source_hides_it() {
+    with_items("seven as x", "x").unwrap();
+    with_items("Any as x◌", "x").unwrap();
+    let result = with_items("Any, seven as later", "Any later");
+    assert_refused(result, SNIPPET, "not in scope");
+}
+
+#[test]
+fn a_missing_name_is_reported_at_the_import() {
+    assert_refused(with_items("eight", "Unit"), IMPORT, "doesn't export");
+    assert_refused(with_module("Specs.No", "no", "Unit"), IMPORT, "Specs.No");
+    assert_refused(with_module("Prim", "p", "Unit"), IMPORT, "can't import");
+}
+
+/// Checks a file and a generated module, above a library that passes on part of an indirect one.
+fn accepts_above_indirect(file: &str, imported: &str) -> bool {
     let mut project = Project::default();
-    add_file(&mut project, "Logic", LOGIC);
-    project.add_module(&path("Crate.Own"), exported_module(count, wrong));
-    project.export(&path("Crate.Own"));
-    check(project, &format!("exported-{count}-{}", wrong.len()))
-}
+    for (name, text) in [("Low", SPECS), ("Own", file)] {
+        let mut files = Files::default();
+        files.add("Lib.antt", text, 1);
+        project.add_files(&path(name), files);
 
-#[test]
-fn errors_in_layers_read_as_in_the_whole_module() {
-    let words = |count| {
-        let report = check_exported(count, &[3, 50]);
-        Vec::from_iter((0..report.error_count()).map(|it| report.error(it).message().to_string()))
-    };
-    assert_eq!(words(600).len(), 2);
-    assert_eq!(words(600), words(60));
-}
-
-#[test]
-fn a_text_finds_each_item_of_a_layered_module() {
-    let below = check_exported(600, &[]);
-    for (text, is_imported) in [("Own.value8-it", false), ("it", true)] {
-        let mut module = Module::default();
-        let cited = |item| global("Crate.Own", item);
-        module.define("cited", cited("type7-it"), cited("value7-it"), false, 0);
-        module.define("written", natural(), Term::snippet(text, 0, 1, ""), false, 2);
-        if is_imported {
-            module.import_line(1, "from Crate.Own use value8-it as it", "", 3);
-        } else {
-            module.use_module(path("Crate.Own"));
+        if name == "Low" {
+            let mut passing = Module::default();
+            passing.pass_on(path("Low"), "Light");
+            project.add_module(&path("Middle"), passing);
+            project.mark_indirect(&path("Low"));
         }
-        let mut project = Project::default();
-        project.add_interface(below.interface());
-        project.add_module(&path("Upper"), module);
-        assert!(check(project, "finds").is_accepted(), "{text}");
     }
-}
 
-fn exported(count: u32) -> Vec<u8> {
-    let numbers = (0..count).map(|it| format!("abbrev pub n{it} : ℕ\nn{it} = 7\n"));
-    let mut project = Project::default();
-    add_file(&mut project, "A", &format!("from Prim.Native.Nat use ℕ\n{}", String::from_iter(numbers)));
-    project.export(&path("A"));
-    check(project, &format!("exported-{count}")).interface().to_vec()
-}
+    let mut module = Module::default();
+    let body = Term::snippet("Light", 4, SNIPPET, "");
+    module.define("It", Term::Universe(0), body, false, 0);
+    module.import_line(SNIPPET, &format!("from {imported} use Light"), "", IMPORT);
+    project.add_module(&path("Top"), module);
 
-/// Whether a check that imports nothing of it takes the stored interface.
-fn is_taken(records: &[u8], rest: &[u8], checksum: &[u8], test: &str) -> bool {
-    let file = std::env::temp_dir().join(format!("antt-facade-{}-faults-{test}.stored", std::process::id()));
-    std::fs::write(&file, rest).unwrap();
-    let mut project = Project::default();
-    project.add_stored_interface(records, file.to_str().unwrap(), 0, rest.len() as u64, checksum, true, false);
-    add_file(&mut project, "B", "");
-    check(project, test).is_accepted()
+    let cache = std::env::temp_dir().join(format!("antt-indirect-{}", std::process::id()));
+    antt_facade::check(project, cache.to_str().unwrap(), 2).is_accepted()
 }
 
 #[test]
-fn damage_is_found_where_nothing_is_read() {
-    let interface = exported(2000);
-    let (records, rest) = interface.split_at(antt_facade::records_length(&interface));
-    assert!(rest.len() > 1 << 18 && is_taken(records, rest, &rest[..16], "unread"));
-
-    let mut damaged = rest.to_vec();
-    damaged[rest.len() / 2] ^= 1;
-    assert!(!is_taken(records, &damaged, &rest[..16], "unread"));
-}
-
-#[test]
-fn an_interface_and_its_records_are_whole() {
-    let interface = exported(1);
-    let (records, rest) = interface.split_at(antt_facade::records_length(&interface));
-    assert!(is_taken(records, rest, &rest[..16], "whole"));
-    assert!(!is_taken(&records[..records.len() - 1], rest, &rest[..16], "whole"));
-    assert!(!is_taken(&[records, b"junk\n"].concat(), rest, &rest[..16], "whole"));
-
-    // The last 32 bytes are its hash.
-    let (before, hash) = rest.split_at(rest.len() - 32);
-    for kept in 32..before.len() {
-        assert!(!is_taken(records, &[&before[..kept], hash].concat(), &rest[..16], "whole"), "{kept}");
-    }
-}
-
-fn folder(name: &str, files: &[(&str, &str)]) -> String {
-    let folder = std::env::temp_dir().join(format!("antt-facade-{}-faults-{name}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    for (file, text) in files {
-        std::fs::write(folder.join(file), text).unwrap();
-    }
-    folder.to_str().unwrap().to_string()
-}
-
-#[test]
-fn a_renamed_file_is_another_text() {
-    let logic = folder("renamed", &[("Lib.antt", "pub mod Child\n"), ("Child.antt", "")]);
-    let with_logic = || {
-        let mut project = Project::default();
-        project.add_folder("Logic", &logic);
-        project
-    };
-    let mut whole = with_logic();
-    whole.check_whole("Logic");
-    assert!(check(whole, "checked").is_accepted());
-
-    let is_accepted = |step| {
-        let mut project = with_logic();
-        project.add_cache(&folder("checked", &[]));
-        add_file(&mut project, "User", "from Logic.Child use\n");
-        check(project, step).is_accepted()
-    };
-    assert!(is_accepted("before"));
-    std::fs::rename(format!("{logic}/Child.antt"), format!("{logic}/Chile.antt")).unwrap();
-    assert!(!is_accepted("after"));
+fn it_names_no_indirect_library() {
+    assert!(accepts_above_indirect("from Middle use Light\n", "Middle"));
+    assert!(!accepts_above_indirect("from Low use Light\n", "Middle"));
+    assert!(!accepts_above_indirect("from Middle use Light\n", "Low"));
 }

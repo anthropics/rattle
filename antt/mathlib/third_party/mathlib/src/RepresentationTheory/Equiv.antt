@@ -1,996 +1,706 @@
--- Copyright (c) 2026 Yunzhou Xie. All rights reserved.
+-- Copyright (c) 2022 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Edison Xie
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- ## Main purpose
+-- # `FdRep k G` is the category of finite-dimensional `k`-linear representations of `G`.
 --
--- This file is a preliminary file for the isomorphisms in `Rep`; we build all the isomorphisms at
--- the level of representations.
+-- If `V : FdRep k G`, its underlying type comes equipped with a `k`-module structure and is
+-- finite-dimensional over `k`. Also `FdRep.ρ V` gives the homomorphism `G →* (V →ₗ⟨ k ⟩ V)`.
+--
+-- Conversely, given a homomorphism `ρ : G →* (V →ₗ⟨ k ⟩ V)`,
+-- you can construct the bundled representation as `Rep.of ρ`.
+--
+-- We prove Schur's Lemma: the dimension of the `Hom`-space between two irreducible representation
+-- is `0` if they are not isomorphic, and `1` if they are.
+-- This is the content of `FdRep.finrank-hom-Simple-Simple`
+--
+-- We verify that `FdRep k G` is a `k`-linear monoidal category, and rigid when `G` is a group.
+--
+-- `FdRep k G` has all finite limits.
+--
+-- ## Implementation notes
+--
+-- We define `FdRep R G` for any ring `R` and monoid `G`,
+-- as the category of finitely generated `R`-linear representations of `G`.
+--
+-- The main case of interest is when `R ≡ k` is a field and `G` is a group,
+-- and this is reflected in the documentation.
 
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+from mathlib.Algebra.Category.FgModuleCat.Basic use
+    FgModuleCat, FgModuleCat-finite_hom, FgModuleCat-is_monoidal_module_cat_is_fg, FgModuleCatᶜ
+use mathlib.Algebra.Category.FgModuleCat.Basic.FgModuleCat
+from mathlib.Algebra.Category.FgModuleCat.Colimits use
+    FgModuleCat-has_finite_colimits, FgModuleCat-preserves_finite_colimits_module_cat
+from mathlib.Algebra.Category.FgModuleCat.Limits use
+    FgModuleCat-has_finite_limits, FgModuleCat-has_limits_of_shape,
+    FgModuleCat-preserves_finite_limits_module_cat
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-is_add_comm_group,
+    ModuleCat-is_module, ModuleCat-linear, ↟◌, ↥ᴹ◌
+from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+    concrete_category as ModuleCat-concrete_category,
+    concrete_category-coe as ModuleCat-concrete_category-coe
+from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic use ModuleCat-monoidal_category
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
 from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    MonoidAlgebra, MonoidAlgebra-add_comm_monoid, MonoidAlgebra-coded, MonoidAlgebra-semiring
-from mathlib.Algebra.MonoidAlgebra.Module use MonoidAlgebra-has_module
-from mathlib.Base.Codes use ℕ_coded
+from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use fun_like-coe as LinearMap-fun_like-coe
+from mathlib.Algebra.Module.Projective use Module-Projective-of_free
+use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
+use mathlib.Algebra.Ring.Defs.CommRing
+use mathlib.Algebra.Ring.Equiv.RingEquiv
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Prod.Prod
-use mathlib.Core.Prelude.List
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Finsupp.SMulWithZero use Finsupp-is_scalar_tower
-from mathlib.LinearAlgebra.DirectSum.Finsupp use
-    finsupp_tensor_finsupp', finsupp_tensor_finsupp'-single-tmul-single,
-    finsupp_tensor_finsupp'_symm_single-eq-single-one-tmul
+from mathlib.CategoryTheory.Action.Basic use
+    Action, Action-category, Action-coded, Action-has_forget_to_v, Actionᶜ
+from mathlib.CategoryTheory.Action.Limits use
+    Action-has_limits_of_shape, Action-has_zero_morphisms, Action-linear, Action-preadditive
+from mathlib.CategoryTheory.Action.Monoidal use Action-monoidal_category
+from mathlib.CategoryTheory.Adjunction.Basic use
+    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
+from mathlib.CategoryTheory.Adjunction.Limits use
+    Functor-preserves_colimits_of_size, Functor-preserves_limits_of_size
+from mathlib.CategoryTheory.ConcreteCategory.Forget use
+    HasForget₂, ObjectProperty-FullSubcategory-has_forget₂, forget₂_faithful, forget₂⟨◌⟩, forget⟨◌⟩
+use mathlib.CategoryTheory.Conj.Iso
+from mathlib.CategoryTheory.Endomorphism use End-coded, End-has_mul, End-monoid
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesColimits-preserves_finite_colimits, PreservesFiniteColimits, PreservesFiniteLimits,
+    PreservesLimits-preserves_finite_limits, comp_preserves_finite_colimits,
+    comp_preserves_finite_limits
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use WalkingParallelPair-fin_category
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasKernels, has_kernels_of_has_equalizers
+from mathlib.CategoryTheory.Linear.Basic use Linear-full_subcategory, Linear-hom_module
+from mathlib.CategoryTheory.Monoidal.Category use ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌
+from mathlib.CategoryTheory.Monoidal.Subcategory use
+    ObjectProperty-IsMonoidal-to_tensor_le, ObjectProperty-full_monoidal_subcategory
+from mathlib.CategoryTheory.Preadditive.Schur use finrank-hom-Simple-Simple
+from mathlib.CategoryTheory.Simple use Simple
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.Instances.Parts.Limits use basics, class_codes, direct_sums, module_categories
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.LinearAlgebra.Contraction use dual_tensor_hom, dual_tensor_hom_equiv
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use
+    FiniteDimensional, FiniteDimensional-finite_dimensional_self
+use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.Finite.Matrix use Module-Finite-linear_map
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_comm_semigroup,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_one, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul,
-    CommMonoid-to_monoid, CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
-    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, Fin-has_of_nat, Finsupp-add_comm_monoid, IsScalarTower-left,
-    IsScalarTower-to_smul_comm_class, LinearEquiv-equiv_like, LinearMap-add_comm_monoid,
-    LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module, Module, Module-End-semiring,
-    Module-to_distrib_mul_action, Monoid, Monoid-to_mul_action, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
-    MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class,
-    MulAction, MulAction-to_semigroup_action, MulOne-to_mul, MulOne-to_one, MulOneClass,
-    MulOneClass-to_mul_one, MulZeroOneClass-to_mul_one_class, Nat-ne_zero_succ,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Pi-Function-has_module, Pi-add_comm_monoid, Pi-mul_action, RingHom-fun_like-coe,
-    RingHomCompTriple-ids, RingHomInvPair-ids, SMulZeroClass-to_smul, SemigroupAction-to_smul,
-    Semiring, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, TensorProduct, TensorProduct-add_comm_monoid,
-    TensorProduct-coded, TensorProduct-has_module, TensorProduct-left_module, distrib_of_semiring,
-    map-mul, map-one, mul-one, one-smul, smul_comm_class_self, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌,
-    ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ⟦◌⟧ʳ
-from mathlib.Prelude.Base use
-    #', Coded, El, El-encodes, El-mere, Fin, ap, ap_left, ap₂, by_em, fun_ext, fun_ext⁻, in_all,
-    in_eq, in_refl, refl, suppose_not, sym, Π_coded, Π_encodes, Σ_coded, ≡_mere, 𝟘, 𝟙, ◌*◌, ◌•◌,
-    ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, EquivLike-to_fun_like, Fin-coded, Fin-unique, Finset-decidable_mem,
-    Finset-set_like, Finsupp-coded, Finsupp-fun_like-coe, Finsupp-has_zero, SetLike-has_membership,
-    Subsingleton, ite-eq_left, ite-eq_right, unique_elim, ◌→₀◌, ◌∘◌, （◌，◌）
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul_comm_class, CommMonoid-to_monoid,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_semiring, Distrib-to_add, DistribMulAction-to_distrib_smul,
+    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid,
+    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    Group, Group-to_div_inv_monoid, LinearMap-add_comm_group, LinearMap-add_comm_monoid,
+    LinearMap-coded, LinearMap-fun_like, LinearMap-has_add, LinearMap-has_module, Module,
+    Module-End-has_mul, Module-End-semiring, Module-Finite-encodes, Module-to_distrib_mul_action,
+    Monoid, Monoid-to_mul_one_class, MonoidHom-fun_like-coe,
+    MonoidWithZeroHomClass-to_monoid_hom_class, MulOne-to_mul, MulOneClass-to_mul_one,
+    MulZeroOneClass-to_mul_one_class, NonAssocSemiring-to_mul_zero_one_class, Ring,
+    Ring-to_add_comm_group, Ring-to_semiring, RingEquiv-coded, RingEquiv-equiv_like,
+    RingEquiv-ring_equiv_class, RingEquivClass-to_ring_hom_class, RingHom-fun_like-coe,
+    RingHomClass-to_monoid_with_zero_hom_class, RingHomInvPair-ids, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, TensorProduct-add_comm_monoid, TensorProduct-coded,
+    TensorProduct-has_module, distrib_of_semiring, mul_zero_one_class_of_semiring,
+    smul_comm_class_self, ◌→*◌, ◌→ₗ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌, ◌⊗⟨◌⟩◌
+from mathlib.Prelude.Base use Coded, Nonemptyᵖ, in_all, in_eq, in_refl, refl, ⇓, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use EquivLike-to_fun_like, ifᶜ◌then◌else◌
+from mathlib.Prelude.Category use
+    Category, Category-to_category_struct, CategoryStruct-comp, ConcreteCategory-of_hom,
+    FullSubcategoryᶜ, Functor-IsEquivalence-faithful, Functor-IsEquivalence-full,
+    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
+    ObjectProperty-FullSubcategory-has_zero_morphisms, ObjectProperty-faithful_ι,
+    ObjectProperty-full_ι, Preadditive-full_subcategory, Preadditive-hom_group,
+    Preadditive-preadditive_has_zero_morphisms, Preadditive-semiring_end, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, types, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≅⟨◌⟩◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌
 from mathlib.RepresentationTheory.Basic use Representation
-from mathlib.RepresentationTheory.Intertwining use
-    Representation-Equiv-equiv_like-coe, Representation-IntertwiningMap-add_comm_monoid,
-    Representation-IntertwiningMap-coded, Representation-IntertwiningMap-fun_like-coe,
-    Representation-IntertwiningMap-has_module
-from mathlib.SolverAdapter.Module use by_semimodule
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Vectors use vectors
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
-mod AddEquiv where
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.AddEquiv use arrow_congr
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, trans
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.AddEquiv use to_linear_equiv
-  unfoldable pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use linear_equiv
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
-      sum, sum-ite-eq', sum-single_index, sum_apply
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use induction_linear
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      curry-single, dom_congr_apply, equiv_map_domain-single, uncurry, uncurry-single
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext, mem-support_iff
-  pub from mathlib.Data.Finsupp.Single.Finsupp use
-      map_range-single, single, single-zero, single_apply
-  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use
-      curry_linear_equiv, curry_linear_equiv_apply, curry_linear_equiv_symm_apply, lhom_ext',
-      map_range-linear_equiv, map_range-linear_equiv_apply, map_range-linear_equiv_symm,
-      map_range-linear_map, map_range-linear_map_apply
-  pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use dom_l_congr_apply, dom_l_congr_symm
-  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
-      linear_combination, linear_combination-single
-  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom, unique_add_equiv
-  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use dom_congr
-  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use unique_equiv
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LSum.Finsupp use dom_l_congr, lift, llift, lsum
+from mathlib.RepresentationTheory.Rep.Basic use
+    Rep, Rep-V, Rep-V-coded, Rep-add_comm_group_hom, Rep-category, Rep-coded, Rep-concrete_category,
+    Rep-h_v1, Rep-h_v2, Rep-is_equivalence_action_to_rep, Rep-module_hom, Rep-ρ, Repᶜ, ↥ᴿ◌
+use mathlib.RepresentationTheory.Rep.Basic.Rep
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
+from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule-is_noetherian, is_simple_module
+
+mod Action where
+  pub from mathlib.CategoryTheory.Action.Basic.Action use
+      HomSubtype, category, coded, concrete_category, forget, has_forget_to_v, hom_fun_like,
+      inv-hom-hom_assoc
+  pub from mathlib.CategoryTheory.Action.Limits.Action use forget₂_additive, forget₂_linear
+  unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action use mk_iso
+
+  pub mod Functor where
+    pub from mathlib.CategoryTheory.Action.Limits.Action.Functor use
+        preserves_finite_colimits_map_action, preserves_finite_limits_map_action
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use comm
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Action.Basic.Functor use
+      faithful_action_map_action, full_action_map_action, map_action
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, map-Injective
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  unfoldable pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use map_linear_map
+  unfoldable pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use map_add_hom
+
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use comp
+
+  pub mod Full where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use comp
+
+mod InducedCategory where
+  pub from mathlib.CategoryTheory.Endomorphism.InducedCategory use end_equiv'
+  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use hom_mk, hom_mk'
+  unfoldable pub from mathlib.CategoryTheory.Endomorphism.InducedCategory use end_equiv
+  unfoldable pub from mathlib.CategoryTheory.Preadditive.Basic.InducedCategory use hom_add_equiv
+
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      coe-coe, map-zero, symm, symm_symm, symm_trans_apply, trans_apply
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
+  pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use conj
+  unfoldable pub from mathlib.Algebra.Category.FgModuleCat.Basic.LinearEquiv use
+      to_fg_module_cat_iso
   unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_bijective, of_injective, of_left_inverse, of_top
+
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      comp_apply, ext, ext_ring, map-add, map-zero, restrict_scalars_apply
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearMap use ring_lmap_equiv_self
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compl₂, compr₂ₛₗ, flip, lcompₛₗ, llcomp, mk₂, mk₂', mk₂'ₛₗ
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, fun_like
+  unfoldable pub from mathlib.Algebra.Category.FgModuleCat.Basic.LinearMap use cast_to_fg_module_cat
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
 
 mod Module where
-  pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use one_apply
+  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+  pub from mathlib.LinearAlgebra.Dual.Defs.Module use Dual
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
-mod MonoidAlgebra where
-  pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use ext, of_coeff, of_coeff-single
-  pub from mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra use
-      coeff_linear_equiv_apply, coeff_linear_equiv_symm_apply, lhom_ext', lsingle_apply,
-      map_domain_linear_equiv-single
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use
-      coeff_add_equiv, coeff_equiv, single
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.MonoidAlgebra use
-      coeff_linear_equiv, lsingle, map_domain_linear_equiv, unique_linear_equiv
+  pub mod Finite where
+    pub from mathlib.LinearAlgebra.FreeModule.Finite.Matrix.Module.Finite use linear_map
+    pub from mathlib.RingTheory.TensorProduct.Finite.Module.Finite use tensor_product
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
+mod ModuleCat where
+  pub from mathlib.Algebra.Category.FgModuleCat.Basic.ModuleCat use is_fg
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+      carrier_coded, concrete_category, hom_coded, hom_ext_iff, module_category, of
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+      carrier-unwrap, carrier-wrap, end_ring_equiv, end_ring_equiv-cast
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+  pub mod Hom where
+    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
 
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+pub mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, of_class
 
-pub mod Representation where
-  pub from mathlib.RepresentationTheory.Basic.Representation use
-      diagonal, finsupp, finsupp-single, free, left_regular, of_mul_action, of_mul_action-single,
-      tprod, tprod_apply, trivial_apply
-  pub from mathlib.RepresentationTheory.Intertwining.Representation use Equiv, IntertwiningMap
-  unfoldable pub from mathlib.RepresentationTheory.Basic.Representation use trivial
+mod ObjectProperty where
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
 
-  pub mod Equiv where
-    pub from mathlib.RepresentationTheory.Intertwining.Representation.Equiv use coe_symm
-    unfoldable pub from mathlib.RepresentationTheory.Intertwining.Representation.Equiv use mk, symm
+  pub mod FullSubcategory where
+    pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory use
+        concrete_category
+    pub from mathlib.CategoryTheory.ConcreteCategory.Forget.ObjectProperty.FullSubcategory use
+        has_forget₂
+
+mod Representation where
+  pub from mathlib.RepresentationTheory.Basic.Representation use dual, dual_tensor_hom_comm, lin_hom
+  pub from mathlib.RepresentationTheory.Intertwining.Representation use IntertwiningMap
 
   pub mod IntertwiningMap where
     pub from mathlib.RepresentationTheory.Intertwining.Representation.IntertwiningMap use
-        coe-to_linear_map, ext, is_intertwining
+        is_intertwining'
 
-mod TensorProduct where
-  pub from mathlib.LinearAlgebra.DirectSum.Finsupp.TensorProduct use
-      finsupp_left_apply_tmul, finsupp_left_symm_apply_single, finsupp_right,
-      finsupp_right-tmul-single, finsupp_right_apply_tmul, finsupp_right_symm_apply_single
-  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use curry_apply, ext'
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul-add, tmul-zero, zero-tmul
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use
-      congr_symm_tmul, congr_tmul, map-tmul
-  unfoldable pub from mathlib.LinearAlgebra.DirectSum.Finsupp.TensorProduct use finsupp_left
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use congr, map
-
-  pub mod AlgebraTensorModule where
-    pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        curry-Injective, curry_apply
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        curry
+mod TypeCat where
+  pub mod Fun where
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use concrete_category, fun_like-coe
 
 mod Root where
-  pub mod Equiv where
-    pub from mathlib.Logic.Equiv.Defs.Equiv use fun_unique, fun_unique_apply, symm
-    pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm, prod_comm_apply, prod_comm_symm
+  pub from mathlib.CategoryTheory.Preadditive.Schur use finrank-hom-Simple-Simple
 
-pub mod Representation where
-  -- If there exists `G`-action on a trivial monoid `H` then the induced representation
-  -- on k[H] is equivalent to the trivial representation.
-  unfoldable pub of_mul_action_subsingleton_equiv_trivial {ℓ κ μ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃mG : Monoid G⦄
-      (H : Type μ) ⦃cH : Coded H⦄ ⦃ssH : Subsingleton H⦄ ⦃moH : MulOneClass H⦄
-      ⦃actGH : MulAction G H⦄
-      → Equiv (of_mul_action k G H) (trivial k G k)
-  unfolding mathlib.Logic.Equiv.Defs.Equiv.trans AddEquiv.linear_equiv AddEquiv.trans DFunLike.coe
-      Finsupp.lsingle Finsupp.single_add_hom Finsupp.unique_add_equiv Finsupp.unique_equiv
-      MonoidAlgebra.coeff_equiv MonoidAlgebra.coeff_linear_equiv MonoidAlgebra.lsingle
-      MonoidAlgebra.single MonoidAlgebra.unique_linear_equiv trivial
-  of_mul_action_subsingleton_equiv_trivial k G H =
-      Equiv.mk (MonoidAlgebra.unique_linear_equiv k H) λ g. in_eq (
-        MonoidAlgebra.lhom_ext'
-          λ a. LinearMap.ext_ring (simp (of_mul_action-single, Subsingleton.elim (g • a) a)))
+-- The category of finitely generated `R`-linear representations of a monoid `G`.
+--
+-- Note that `R` can be any ring,
+-- but the main case of interest is when `R ≡ k` is a field and `G` is a group.
+abbrev pub FdRep {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) ⦃rR : Ring R⦄ ⦃mG : Monoid G⦄ → Type ((ℓ + 1) ⊔ κ)
+FdRep R G = Action (FullSubcategoryᶜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ (ModuleCat.is_fg {ℓ, ℓ} R)) G
 
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄
-      ⦃mG : Monoid G⦄ (H : Type μ) ⦃cH : Coded H⦄ ⦃ssH : Subsingleton H⦄ ⦃moH : MulOneClass H⦄
-      ⦃actGH : MulAction G H⦄ where
-    pub of_mul_action_subsingleton_equiv_trivial_apply : (f : MonoidAlgebra k H)
-        → ⟦ (of_mul_action_subsingleton_equiv_trivial k G H).to_linear_map ⟧ f ≡ ⟦ f.coeff ⟧ 𝟙
-    unfolding mathlib.Algebra.Group.TransferInstance.Equiv.add_equiv
-        mathlib.Logic.Equiv.Defs.Equiv.trans AddEquiv.trans DFunLike.coe Finsupp.unique_add_equiv
-        Finsupp.unique_equiv MonoidAlgebra.coeff_add_equiv MonoidAlgebra.coeff_equiv
-        MonoidAlgebra.unique_linear_equiv of_mul_action_subsingleton_equiv_trivial Equiv.mk
-    of_mul_action_subsingleton_equiv_trivial_apply f = refl
+abbrev pub FdRepᶜ {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃rR : Ring R⦄ ⦃mG : Monoid G⦄
+    → Category {(ℓ + 1) ⊔ κ, ℓ} (FdRep R G)
+FdRepᶜ R G = Actionᶜ (FgModuleCatᶜ {ℓ, ℓ} R) G
 
-    pub of_mul_action_subsingleton_equiv_trivial_symm_apply : (r : k)
-        → ⟦ (Equiv.symm (of_mul_action_subsingleton_equiv_trivial k G H)).to_linear_map ⟧ r
-          ≡ MonoidAlgebra.single 𝟙 r
-    unfolding mathlib.Algebra.Group.TransferInstance.Equiv.add_equiv
-        mathlib.Logic.Equiv.Defs.Equiv.trans AddEquiv.trans DFunLike.coe Finsupp.unique_add_equiv
-        Finsupp.unique_equiv MonoidAlgebra.coeff_add_equiv MonoidAlgebra.coeff_equiv
-        MonoidAlgebra.single MonoidAlgebra.unique_linear_equiv
-        of_mul_action_subsingleton_equiv_trivial Equiv.mk Equiv.symm
-    of_mul_action_subsingleton_equiv_trivial_symm_apply r = refl
+pub mod FdRep where
+  abbrev pub coded {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : Ring R⦄ ⦃mG : Monoid G⦄
+      → Coded (FdRep R G)
+  coded = Action.coded
 
-  -- The equivalence of representations between `(Fin 1 → G) →₀ k` and `G →₀ k`.
-  unfoldable pub diagonal_one_equiv_left_regular {ℓ κ} :
-      (k : Type ℓ) ⦃ck : Coded k⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄ ⦃mG : Monoid G⦄
-      → Equiv (diagonal k G 1) (left_regular k G)
-  unfolding AddEquiv.linear_equiv DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom
-      MonoidAlgebra.coeff_equiv MonoidAlgebra.coeff_linear_equiv MonoidAlgebra.lsingle
-      MonoidAlgebra.single
-  diagonal_one_equiv_left_regular k G =
-      Equiv.mk (MonoidAlgebra.map_domain_linear_equiv k k (Root.Equiv.fun_unique (Fin 1) G)) λ _.
-        in_eq (
-          MonoidAlgebra.lhom_ext' λ _. LinearMap.ext_ring (MonoidAlgebra.ext (
-              Finsupp.ext λ _. simp (of_mul_action-single,
-                MonoidAlgebra.map_domain_linear_equiv-single, Root.Equiv.fun_unique_apply))))
+  -- All hom spaces are finite dimensional.
+  instance pub finite_dimensional_hom {ℓ κ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃fk : Field k⦄ ⦃mG : Monoid G⦄
+      (V W : FdRep k G)
+      → FiniteDimensional k (V ⟶⟨ FdRepᶜ k G ⟩ W)
+  unfolding AddMonoidHom.mk' DFunLike.coe Functor.map_add_hom Functor.map_linear_map
+  finite_dimensional_hom {k} {G} V W =
+      let c = ObjectProperty.FullSubcategory.concrete_category (ModuleCat.is_fg {ℓ, ℓ} k) in
+      let s =
+        Action.has_forget_to_v {ℓ + 1, ℓ, κ, ℓ, ℓ} (FgModuleCat {ℓ, ℓ} k) G {CV = λ X. ↥ᴹ X.obj}
+          ⦃conVFV = c⦄ in
+      let F = forget₂⟨ s ⟩ in
+      FiniteDimensional.of_Injective
+        (Functor.map_linear_map k F
+          ⦃linRF = Action.forget₂_linear {FV = λ X Y. ↥ᴹ X.obj →ₗ⟨ k ⟩ ↥ᴹ Y.obj}
+            {CV = λ X. ↥ᴹ X.obj} ⦃conVFV = c⦄⦄
+          ⦃addF = Action.forget₂_additive {FV = λ X Y. ↥ᴹ X.obj →ₗ⟨ k ⟩ ↥ᴹ Y.obj}
+            {CV = λ X. ↥ᴹ X.obj} ⦃conVFV = c⦄⦄
+          {X = V} {Y = W})
+        (Functor.map-Injective F
+          ⦃faiF = forget₂_faithful ⦃flFC = _⦄ ⦃conCFC = _⦄ ⦃conDFD = _⦄ ⦃forCD = s⦄⦄)
 
-  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃sk : Semiring k⦄
+  -- The monoid homomorphism corresponding to the action of `G` onto `V : FdRep R G`.
+  unfoldable pub ρ {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄ (V : FdRep R G)
+      → G →* FgModuleCat.Carrier V.V' →ₗ⟨ R ⟩ FgModuleCat.Carrier V.V'
+  ρ {R} V = MonoidHom.comp (RingEquiv.to_monoid_hom (ModuleCat.end_ring_equiv V.V'.obj)) (
+      MonoidHom.comp
+        (MulEquiv.to_monoid_hom
+          (InducedCategory.end_equiv' ⌜ ModuleCat {ℓ, ℓ} R ⌝ {F = λ a. a.obj}))
+        V.ρ)
+
+  pub end_ring_equiv_symm_comp-ρ {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
+      (V : FdRep R G)
+      → MonoidHom.comp
+          (MonoidHom.of_class (RingEquiv.symm (ModuleCat.end_ring_equiv V.V'.obj)))
+          (ρ V)
+        ≡ MonoidHom.comp (MulEquiv.to_monoid_hom (InducedCategory.end_equiv' ⌜ ModuleCat R ⌝)) V.ρ
+  unfolding DFunLike.coe ρ ModuleCat.end_ring_equiv ModuleCat.end_ring_equiv-cast MulEquiv.symm
+      MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom
+  end_ring_equiv_symm_comp-ρ V = refl
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄
       ⦃mG : Monoid G⦄ where
-    pub diagonal_one_equiv_left_regular_apply_single : (f : Fin 1 → G) (r : k)
-        → ⟦ diagonal_one_equiv_left_regular k G ⟧ (MonoidAlgebra.single f r)
-          ≡ MonoidAlgebra.single (f (#' 0)) r
-    unfolding DFunLike.coe diagonal_one_equiv_left_regular Equiv.mk
-    diagonal_one_equiv_left_regular_apply_single f r =
-        rw (MonoidAlgebra.map_domain_linear_equiv-single,
-            mathlib.Logic.Equiv.Defs.Equiv.fun_unique_apply)
-          refl
+    pub end_ring_equiv-comp-ρ : (V : FdRep R G)
+        → MonoidHom.comp (MonoidHom.of_class (ModuleCat.end_ring_equiv V.V'.obj)) (
+            MonoidHom.comp
+              (MulEquiv.to_monoid_hom (InducedCategory.end_equiv' ⌜ ModuleCat R ⌝))
+              V.ρ)
+          ≡ ρ V
+    unfolding DFunLike.coe ρ MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+    end_ring_equiv-comp-ρ V = refl
 
-    pub diagonal_one_equiv_left_regular_symm_apply_single : (g : G) (r : k)
-        → ⟦ Equiv.symm (diagonal_one_equiv_left_regular k G) ⟧ (MonoidAlgebra.single g r)
-          ≡ MonoidAlgebra.single (unique_elim g) r
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.trans AddEquiv.to_linear_equiv DFunLike.coe
-        Finsupp.dom_congr Finsupp.dom_l_congr LinearEquiv.trans
-        MonoidAlgebra.map_domain_linear_equiv diagonal_one_equiv_left_regular Equiv.mk Equiv.symm
-    diagonal_one_equiv_left_regular_symm_apply_single g r =
-        simp (MonoidAlgebra.map_domain_linear_equiv-single,
-          mathlib.Logic.Equiv.Defs.Equiv.fun_unique_symm_apply)
+    pub hom-hom_action_ρ :
+        (V : FdRep R G) (g : G) → ModuleCat.Hom.hom (⇓ (⇓ (⟦ V.ρ ⟧ g).as_hom).hom) ≡ ⟦ ρ V ⟧ g
+    unfolding DFunLike.coe Equiv.trans ρ InducedCategory.end_equiv ModuleCat.end_ring_equiv
+        MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+    hom-hom_action_ρ V g = refl
 
-  mod _ {ℓ κ μ} {G : Type ℓ} ⦃cG : Coded G⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄
-      ⦃mV : AddCommMonoid V⦄ {k : Type μ} ⦃ck : Coded k⦄ ⦃sk : CommSemiring k⦄ ⦃modkV : Module k V⦄
-      (σ : Representation k G V) where
-    -- Every `f : α → V` can induce an intertwining map between (α →₀ k[G]) and `V`.
-    unfoldable pub free_lift {ν} :
-        {α : Type ν} ⦃cα : Coded α⦄ (f : α → V) → IntertwiningMap (free k G α) σ
-    free_lift {α} f = record {
-      to_linear_map =
-          Finsupp.linear_combination k (λ (x : α × G). ⟦ σ ⟧ʳ x.1 (f x.0))
-          ∘ₗ (LinearEquiv.symm (Finsupp.curry_linear_equiv {α = α} {β = G} k {M = k})).to_linear_map
-          ∘ₗ Finsupp.map_range-linear_map
-              (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map;
-      is_intertwining'' =
-          unfold AddEquiv.linear_equiv DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom
-            MonoidAlgebra.coeff_equiv MonoidAlgebra.coeff_linear_equiv MonoidAlgebra.lsingle
-            MonoidAlgebra.single in
-          in_all λ g.
-            let L =
-              Finsupp.linear_combination k (λ (x : α × G). ⟦ σ ⟧ʳ x.1 (f x.0))
-              ∘ₗ (LinearEquiv.symm (Finsupp.curry_linear_equiv k)).to_linear_map
-              ∘ₗ Finsupp.map_range-linear_map (MonoidAlgebra.coeff_linear_equiv k).to_linear_map in
-            let h : (a : α) (y : G)
-                → ⟦ L ⟧ (Finsupp.single a (MonoidAlgebra.single y 𝟙)) ≡ ⟦ σ ⟧ʳ y (f a) =
-              λ a y.
-                ap (λ v. ⟦ Finsupp.linear_combination k (λ (x : α × G). ⟦ σ ⟧ʳ x.1 (f x.0)) ⟧ v)
-                  (Finsupp.curry_linear_equiv_symm_apply k _
-                    ∙ ap Finsupp.uncurry (
-                        Finsupp.map_range-linear_map_apply
-                          (MonoidAlgebra.coeff_linear_equiv k).to_linear_map
-                          (Finsupp.single a (MonoidAlgebra.single y 𝟙))
-                        ∙ Finsupp.map_range-single
-                            {hf = in_eq (
-                              LinearMap.map-zero
-                                (MonoidAlgebra.coeff_linear_equiv k).to_linear_map)})
-                    ∙ Finsupp.uncurry-single a y 𝟙)
-                ∙ Finsupp.linear_combination-single k 𝟙 (a, y)
-                ∙ one-smul k _ in
-            in_eq (
-              Finsupp.lhom_ext' λ a. MonoidAlgebra.lhom_ext' λ x. LinearMap.ext_ring (
-                ap (λ v. ⟦ L ⟧ v)
-                  (finsupp-single (left_regular k G) g a (MonoidAlgebra.single x 𝟙)
-                    ∙ ap (Finsupp.single a) (of_mul_action-single {k = k} g x 𝟙))
-                ∙ h a (g * x)
-                ∙ ap (λ T. ⟦ T ⟧ (f a)) (map-mul {N = V →ₗ⟨ k ⟩ V} σ g x)
-                ∙ sym (ap (λ v. ⟦ σ ⟧ʳ g v) (h a x))));
-    }
+    -- The underlying `LinearEquiv` of an isomorphism of representations.
+    unfoldable pub iso_to_linear_equiv : {V W : FdRep R G} (i : V ≅⟨ FdRepᶜ R G ⟩ W)
+        → FgModuleCat.Carrier V.V' ≃ₗ⟨ R ⟩ FgModuleCat.Carrier W.V'
+    iso_to_linear_equiv i = FgModuleCat.iso_to_linear_equiv (
+        Functor.map_iso
+          (Action.forget (FullSubcategoryᶜ ⌜ ModuleCat {ℓ, ℓ} R ⌝ (ModuleCat.is_fg {ℓ, ℓ} R)) G) i)
 
-    pub free_lift-to_linear_map {ν} : {α : Type ν} ⦃cα : Coded α⦄ (f : α → V)
-        → (free_lift f).to_linear_map
-          ≡ Finsupp.linear_combination k (λ (x : α × G). ⟦ σ ⟧ʳ x.1 (f x.0))
-            ∘ₗ (LinearEquiv.symm (Finsupp.curry_linear_equiv k)).to_linear_map
-            ∘ₗ Finsupp.map_range-linear_map (MonoidAlgebra.coeff_linear_equiv k).to_linear_map
-    unfolding free_lift
-    free_lift-to_linear_map f = refl
+  pub Iso-conj-ρ {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
+      {V W : FdRep R G} (i : V ≅⟨ FdRepᶜ R G ⟩ W) (g : G)
+      → ⟦ ρ W ⟧ g ≡ ⟦ LinearEquiv.conj (iso_to_linear_equiv i) ⟧ (⟦ ρ V ⟧ g)
+  unfolding DFunLike.coe Equiv.trans iso_to_linear_equiv ρ InducedCategory.end_equiv
+      ModuleCat.end_ring_equiv MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+  Iso-conj-ρ {R} {G} {V} i g =
+      rw (← FgModuleCat.Iso.conj-hom-eq-conj R (Functor.map_iso (Action.forget _ G) i) (⟦ V.ρ ⟧ g))
+        (simp (Iso.conj_apply_as_hom, ← ModuleCat.hom_ext_iff)
+          (grind only (Action.Hom.comm (⇓ i.hom) g, Action.inv-hom-hom_assoc i)))
 
-    pub free_lift-single-single {ν} :
-        {α : Type ν} ⦃cα : Coded α⦄ (i : α) (g : G) (r : k) (f : α → V)
-        → ⟦ free_lift f ⟧ (Finsupp.single i (MonoidAlgebra.single g r)) ≡ r • ⟦ σ ⟧ʳ g (f i)
-    unfolding DFunLike.coe MonoidAlgebra.single
-    free_lift-single-single {α} i g r f =
-        simp (← IntertwiningMap.coe-to_linear_map (free k G α) σ (free_lift f),
-            free_lift-to_linear_map f, Finsupp.map_range-linear_map_apply, Finsupp.map_range-single)
-          (simp (MonoidAlgebra.coeff_linear_equiv_apply k (MonoidAlgebra.single g r),
-              Finsupp.curry_linear_equiv_symm_apply k (Finsupp.single i (Finsupp.single g r)),
-              Finsupp.uncurry-single, Finsupp.linear_combination-single {α = α × G} k r (i, g))
-            refl)
+pub from FdRep use finite_dimensional_hom as FdRep-finite_dimensional_hom
 
-    -- Equiv between the intertwining map module `(α →₀ G →₀ k) → V` and the function space `α → V`.
-    unfoldable pub free_lift_l_equiv {ν} :
-        (α : Type ν) ⦃cα : Coded α⦄ → IntertwiningMap (free k G α) σ ≃ₗ⟨ k ⟩ (α → V)
-    free_lift_l_equiv α = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = λ f i. ⟦ f ⟧ (Finsupp.single i (MonoidAlgebra.single 𝟙 𝟙));
-          map_add'' = unfold DFunLike.coe in λ _ _. in_refl;
-        };
-        map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = free_lift;
-      left_inv' =
-          unfold AddEquiv.linear_equiv DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom
-            MonoidAlgebra.coeff_equiv MonoidAlgebra.coeff_linear_equiv MonoidAlgebra.lsingle
-            MonoidAlgebra.single in
-          in_all λ f. in_eq (IntertwiningMap.ext (
-              Finsupp.lhom_ext' λ a. MonoidAlgebra.lhom_ext' λ x. LinearMap.ext_ring (
-                _
-                ≡⟨ ap_left ⟦◌⟧ (
-                    ap {B = k →ₗ⟨ k ⟩ V} (◌∘ₗ MonoidAlgebra.lsingle x) (
-                      ap {B = MonoidAlgebra k G →ₗ⟨ k ⟩ V}
-                        (λ (x : (α →₀ MonoidAlgebra k G) →ₗ⟨ k ⟩ V). x ∘ₗ Finsupp.lsingle a)
-                        {x = (free_lift λ (i : α).
-                          ⟦ f ⟧ (Finsupp.single i (MonoidAlgebra.single 𝟙 𝟙))).to_linear_map}
-                        {y = Finsupp.linear_combination k
-                            (λ (x : α × G). ⟦ f ⟧ (Finsupp.single x.0 (MonoidAlgebra.single x.1 𝟙)))
-                          ∘ₗ (LinearEquiv.symm
-                              (Finsupp.curry_linear_equiv {α = α} {β = G} k {M = k})).to_linear_map
-                          ∘ₗ Finsupp.map_range-linear_map
-                              (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map}
-                        (free_lift-to_linear_map _
-                          ∙ ap {B = (α →₀ MonoidAlgebra k G) →ₗ⟨ k ⟩ V}
-                              (λ (x : ((α × G) →₀ k) →ₗ⟨ k ⟩ V).
-                                x
-                                ∘ₗ (LinearEquiv.symm (
-                                    Finsupp.curry_linear_equiv {α = α} {β = G} k
-                                      {M = k})).to_linear_map
-                                ∘ₗ Finsupp.map_range-linear_map
-                                    (MonoidAlgebra.coeff_linear_equiv k {S = k}
-                                      {M = G}).to_linear_map)
-                              {x = Finsupp.linear_combination k λ x.
-                                ⟦ σ ⟧ʳ x.1 (⟦ f ⟧ (Finsupp.single x.0 (MonoidAlgebra.single 𝟙 𝟙)))}
-                              {y = Finsupp.linear_combination k
-                                λ x. ⟦ f ⟧ (Finsupp.single x.0 (MonoidAlgebra.single x.1 𝟙))}
-                              (ap (Finsupp.linear_combination k) (
-                                fun_ext λ _.
-                                  sym (IntertwiningMap.is_intertwining _ σ f _ _)
-                                  ∙ ap ⟦ f ⟧ (
-                                      finsupp-single _ _ _ _
-                                      ∙ ap (Finsupp.single _) (
-                                          of_mul_action-single _ 𝟙 𝟙
-                                          ∙ ap_left MonoidAlgebra.single (mul-one _)))))))) ⟩
-                  ⟦ Finsupp.linear_combination k
-                      (λ (x : α × G). ⟦ f ⟧ (Finsupp.single x.0 (MonoidAlgebra.single x.1 𝟙))) ⟧
-                    ((⟦ LinearEquiv.symm (Finsupp.curry_linear_equiv {α = α} {β = G} k {M = k}) ⟧
-                        ∘ ⟦ Finsupp.map_range-linear_map {α = α}
-                            (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map ⟧)
-                      (Finsupp.single a (MonoidAlgebra.single x 𝟙)))
-                ≡⟨ (λ i.
-                    ⟦ Finsupp.linear_combination k
-                        (λ (x : α × G). ⟦ f ⟧ (Finsupp.single x.0 (MonoidAlgebra.single x.1 𝟙))) ⟧
-                      ((⟦ LinearEquiv.symm (Finsupp.curry_linear_equiv {α = α} {β = G} k {M = k}) ⟧
-                            (⟦ Finsupp.map_range-linear_map {α = α}
-                                (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map ⟧
-                              (Finsupp.single a (MonoidAlgebra.single x 𝟙)))
-                          ≡⟨ (λ i.
-                              ⟦ LinearEquiv.symm
-                                  (Finsupp.curry_linear_equiv {α = α} {β = G} k {M = k}) ⟧
-                                ((Finsupp.map_range-linear_map_apply
-                                      (MonoidAlgebra.coeff_linear_equiv k {S = k}
-                                        {M = G}).to_linear_map
-                                      (Finsupp.single a (MonoidAlgebra.single {R = k} x 𝟙))
-                                    ∙ Finsupp.map_range-single {M = MonoidAlgebra k G} {N = G →₀ k}
-                                        {f = ⟦ MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G} ⟧}
-                                        {hf = in_eq (
-                                          LinearMap.map-zero
-                                            (MonoidAlgebra.coeff_linear_equiv k {S = k}
-                                              {M = G}).to_linear_map)}
-                                        {a = a} {b = MonoidAlgebra.single x 𝟙}
-                                    ∙ ap (Finsupp.single {M = G →₀ k} a) (
-                                        MonoidAlgebra.coeff_linear_equiv_apply k
-                                          (MonoidAlgebra.single {R = k} x 𝟙)))
-                                  i)) ⟩
-                            ⟦ LinearEquiv.symm
-                                (Finsupp.curry_linear_equiv {α = α} {β = G} k {M = k}) ⟧
-                              (Finsupp.single a (Finsupp.single {M = k} x 𝟙))
-                          ≡⟨ Finsupp.curry_linear_equiv_symm_apply k
-                              (Finsupp.single a (Finsupp.single x 𝟙)) ⟩
-                            Finsupp.uncurry (Finsupp.single a (Finsupp.single x 𝟙))
-                          ≡⟨ Finsupp.uncurry-single a x 𝟙 ⟩ Finsupp.single {M = k} （ a ， x ） 𝟙 ∎)
-                        i))
-                  ∙ Finsupp.linear_combination-single k
-                      {v = λ x. ⟦ f ⟧ (Finsupp.single x.0 (MonoidAlgebra.single x.1 𝟙))} 𝟙 （ a ， x ）
-                  ∙ one-smul k _ ⟩
-                  _ ∎)));
-      right_inv' =
-          unfold DFunLike.coe MonoidAlgebra.single in
-          in_all λ f. in_eq (
-            fun_ext λ i.
-              simp (← IntertwiningMap.coe-to_linear_map (free k G α) σ (free_lift f),
-                  free_lift-to_linear_map f, Finsupp.map_range-linear_map_apply,
-                  Finsupp.map_range-single
-                    {f = ⟦ (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map ⟧}
-                    {hf = in_eq (
-                      LinearMap.map-zero
-                        (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map)})
-                (simp
-                  (MonoidAlgebra.coeff_linear_equiv_apply k
-                      (MonoidAlgebra.single {R = k} {M = G} 𝟙 𝟙),
-                    Finsupp.curry_linear_equiv_symm_apply k
-                      (Finsupp.single i (Finsupp.single {M = k} (𝟙 {α = G}) 𝟙)),
-                    Finsupp.uncurry-single,
-                    Finsupp.linear_combination-single {α = α × G} {M = V} k (𝟙 {α = k})
-                      (i, 𝟙 {α = G}))
-                  (simp (map-one σ, Module.End.one_apply {R = k} (f i), one-smul k (f i)) refl)));
-    }
+pub mod MonoidHom where
+  unfoldable abbrev pub cast_rep_to_module_cat_end {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : CommRing α₁⦄ ⦃mα₂ : Monoid α₂⦄
+      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄
+      (x : Representation α₁ α₂ α₃)
+      → α₂ →* ↥ᴹ (ModuleCat.of α₁ α₃) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ α₃)
+  unfolding ModuleCat-carrier
+  cast_rep_to_module_cat_end x = x
 
-    pub free_lift_l_equiv_apply {ν} :
-        (α : Type ν) ⦃cα : Coded α⦄ (f : IntertwiningMap (free k G α) σ) (i : α)
-        → ⟦ free_lift_l_equiv α ⟧ f i ≡ ⟦ f ⟧ (Finsupp.single i (MonoidAlgebra.single 𝟙 𝟙))
-    unfolding DFunLike.coe free_lift_l_equiv
-    free_lift_l_equiv_apply α f i = refl
+pub mod FdRep where
+  -- Lift an unbundled representation to `FdRep`.
+  abbrev pub of {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄ {V : Type ℓ}
+      ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄ ⦃finRV : Module.Finite R V⦄
+      (ρ : Representation R G V)
+      → FdRep R G
+  of {R} {V} ρ = record {
+    V' = FgModuleCat.of R V;
+    ρ =
+        MonoidHom.comp
+          (MulEquiv.to_monoid_hom (MulEquiv.symm
+              (InducedCategory.end_equiv' ⌜ ModuleCat {ℓ, ℓ} R ⌝ {F = λ a. a.obj})))
+          (MonoidHom.comp
+            (RingEquiv.to_monoid_hom (RingEquiv.symm (ModuleCat.end_ring_equiv (ModuleCat.of R V))))
+            (MonoidHom.cast_rep_to_module_cat_end ρ));
+  }
 
-    pub free_lift_l_equiv_symm_apply {ν} : (α : Type ν) ⦃cα : Coded α⦄ (f : α → V)
-        → ⟦ LinearEquiv.symm (free_lift_l_equiv α) ⟧ f ≡ free_lift f
-    unfolding DFunLike.coe free_lift_l_equiv
-    free_lift_l_equiv_symm_apply α f = refl
+  pub of_ρ {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
+      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+      ⦃finRV : Module.Finite R V⦄ (ρ : Representation R G V)
+      → (of ρ).ρ
+        ≡ MonoidHom.comp
+            (MulEquiv.to_monoid_hom (MulEquiv.symm (InducedCategory.end_equiv' ⌜ ModuleCat R ⌝)))
+            (MonoidHom.comp
+              (RingEquiv.to_monoid_hom (RingEquiv.symm (ModuleCat.end_ring_equiv
+                  (ModuleCat.of R V))))
+              (MonoidHom.cast_rep_to_module_cat_end ρ))
+  of_ρ ρ = refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {G : Type ℓ₁} ⦃cG : Coded G⦄ {V : Type ℓ₂} ⦃cV : Coded V⦄ {W : Type ℓ₃}
-      ⦃cW : Coded W⦄ ⦃mG : Monoid G⦄ ⦃mV : AddCommMonoid V⦄ ⦃mW : AddCommMonoid W⦄ {k : Type ℓ₄}
-      ⦃ck : Coded k⦄ ⦃sk : CommSemiring k⦄ ⦃modkV : Module k V⦄ ⦃modkW : Module k W⦄
-      (σ : Representation k G V) (ρ : Representation k G W) where
-    -- Equiv between representations induced by linear equiv between `(α →₀ V) ⊗⟨ k ⟩ W` and
-    -- `α →₀ (V ⊗⟨ k ⟩ W)`.
-    unfoldable pub finsupp_tensor_left {ℓ₅} : (α : Type ℓ₅) ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄
-        → Equiv (tprod (finsupp σ α) ρ) (finsupp (tprod σ ρ) α)
-    unfolding DFunLike.coe Finsupp.lsingle Finsupp.single_add_hom LinearMap.compl₂
-        LinearMap.compr₂ₛₗ LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂
-        LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-        TensorProduct.AlgebraTensorModule.curry TensorProduct.curry TensorProduct.finsupp_left
-        TensorProduct.lcurry TensorProduct.lift-equiv TensorProduct.mk
-    finsupp_tensor_left α = Equiv.mk (TensorProduct.finsupp_left k k V W α) λ g. in_eq (
-        Injective.unfold
-          (TensorProduct.AlgebraTensorModule.curry-Injective {R = k} {A = k} {M = α →₀ V} {N = W}
-            {P = α →₀ TensorProduct k V W})
-          _ _
-          (Finsupp.lhom_ext' {R = k} {R₂ = k}
-            λ i. LinearMap.ext {R = k} {S = k} λ v. LinearMap.ext {R = k} {S = k} λ w. key g i v w))
-      where
-        sz : (x : α) (n : W) → Finsupp.single x (𝟘 {α = V} ⊗ₜ⟨ k ⟩ n) ≡ 𝟘
-        sz x n = rw (TensorProduct.zero-tmul V n, Finsupp.single-zero x)
+  unfoldable abbrev pub of_ρ'-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃rα₁ : CommRing α₁⦄ ⦃mα₂ : Monoid α₂⦄
+      {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄
+      ⦃finα₁α₃ : Module.Finite α₁ α₃⦄ {a : α₂ →* α₃ →ₗ⟨ α₁ ⟩ α₃} (x : α₂ →* α₃ →ₗ⟨ α₁ ⟩ α₃)
+      → α₂ →* FgModuleCat.Carrier (of a).V' →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier (of a).V'
+  unfolding ModuleCat-carrier
+  of_ρ'-cast x = x
 
-        key : (g : G) (i : α) (v : V) (w : W)
-            → ⟦ (TensorProduct.finsupp_left k k V W α).to_linear_map ⟧
-                (⟦ ⟦ tprod (finsupp σ α) ρ ⟧ g ⟧ (Finsupp.single i v ⊗ₜ⟨ k ⟩ w))
-              ≡ ⟦ ⟦ finsupp (tprod σ ρ) α ⟧ g ⟧ (
-                  ⟦ (TensorProduct.finsupp_left k k V W α).to_linear_map ⟧
-                    (Finsupp.single i v ⊗ₜ⟨ k ⟩ w))
-        key g i v w =
-            simp (tprod_apply, TensorProduct.map-tmul, finsupp-single,
-                TensorProduct.finsupp_left_apply_tmul, Finsupp.sum-single_index, sz)
-              refl
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄
+      ⦃mG : Monoid G⦄ where
+    -- This lemma is about `FdRep.ρ`, instead of the action's `ρ`.
+    pub of_ρ' :
+        {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃modRV : Module R V⦄
+        ⦃finRV : Module.Finite R V⦄ (ρ : G →* V →ₗ⟨ R ⟩ V)
+        → FdRep.ρ (of ρ) ≡ of_ρ'-cast {a = ρ} ρ
+    unfolding DFunLike.coe Equiv.trans of_ρ'-cast FdRep.ρ InducedCategory.end_equiv
+        LinearMap.cast_to_module_cat_of ModuleCat.end_ring_equiv ModuleCat.end_ring_equiv-cast
+        MonoidHom.cast_rep_to_module_cat_end MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm
+        RingEquiv.to_ring_hom
+    of_ρ' ρ = refl
 
-    pub finsupp_tensor_left_apply_tmul {ℓ₅} :
-        {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (f : α →₀ V) (w : W)
-        → ⟦ finsupp_tensor_left α ⟧ (f ⊗ₜ⟨ k ⟩ w)
-          ≡ Finsupp.sum f λ i v. Finsupp.single i (v ⊗ₜ⟨ k ⟩ w)
-    unfolding DFunLike.coe finsupp_tensor_left Equiv.mk
-    finsupp_tensor_left_apply_tmul f w = simp TensorProduct.finsupp_left_apply_tmul
+    pub has_forget₂-forget-comp :
+        let instance crR = ModuleCat.hom_coded {ℓ, ℓ} {R = R} in
+        let instance crR' = ModuleCat.carrier_coded {ℓ, ℓ} {R = R} in
+        let instance i =
+          ObjectProperty.FullSubcategory.concrete_category
+            ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄
+            (ModuleCat.is_fg {ℓ, ℓ} R) in
+        (Functor.map_action
+              forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂
+                ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄
+                (ModuleCat.is_fg {ℓ, ℓ} R) ⟩
+              G
+            ⋙ Rep.action_to_rep {ℓ, κ, ℓ} R G)
+          ⋙ Rep.forget {ℓ, κ, ℓ} R G
+        ≐ forget⟨ Action.concrete_category {ℓ + 1, ℓ, κ, ℓ, ℓ}
+            (FgModuleCat {ℓ, ℓ} R)
+            G
+            {FV = λ X Y. ↥ᴹ X.obj →ₗ⟨ R ⟩ ↥ᴹ Y.obj}
+            {CV = λ X. ↥ᴹ X.obj}
+            {flFV = λ _ _. LinearMap.fun_like} ⟩
+    unfolding DFunLike.coe Rep-V
+    has_forget₂-forget-comp = in_refl
 
-    pub finsupp_tensor_left_apply_tmul_apply {ℓ₅} :
-        {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (f : α →₀ V) (w : W) (i : α)
-        → ⟦ ⟦ finsupp_tensor_left α ⟧ (f ⊗ₜ⟨ k ⟩ w) ⟧ i ≡ ⟦ f ⟧ i ⊗ₜ⟨ k ⟩ w
-    finsupp_tensor_left_apply_tmul_apply {α} f w i =
-        rw (finsupp_tensor_left_apply_tmul f w,
-            Finsupp.sum_apply {α = α} {β = α} {M = V} {N = V ⊗⟨ k ⟩ W})
-          (simp Finsupp.single_apply (
-            rw (Finsupp.sum-ite-eq' f i λ _ v. v ⊗ₜ⟨ k ⟩ w) (
-              by_em (El (i ∈ᵖ f.support)) (λ h. rw (ite-eq_left h {α = V ⊗⟨ k ⟩ W}) refl)
-                λ n.
-                  let e : ⟦ f ⟧ i ≡ 𝟘 = suppose_not λ h. n (Finsupp.mem-support_iff.1 h) in
-                  rw (ite-eq_right n {α = V ⊗⟨ k ⟩ W}, e, TensorProduct.zero-tmul V w) refl)))
-
-    pub finsupp_tensor_left_symm_apply_single {ℓ₅} :
-        {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (i : α) (v : V) (w : W)
-        → ⟦ Equiv.symm (finsupp_tensor_left α) ⟧ (Finsupp.single i (v ⊗ₜ⟨ k ⟩ w))
-          ≡ Finsupp.single i v ⊗ₜ⟨ k ⟩ w
-    unfolding DFunLike.coe finsupp_tensor_left Equiv.mk Equiv.symm
-    finsupp_tensor_left_symm_apply_single i v w = simp TensorProduct.finsupp_left_symm_apply_single
-
-    -- Equiv between representations induced by linear equiv between `V ⊗⟨ k ⟩ (α →₀ W)` and
-    -- `α →₀ (V ⊗⟨ k ⟩ W)`.
-    unfoldable pub finsupp_tensor_right {ℓ₅} : (α : Type ℓ₅) ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄
-        → Equiv (tprod σ (finsupp ρ α)) (finsupp (tprod σ ρ) α)
-    finsupp_tensor_right α =
-        let e = TensorProduct.finsupp_right k k V W α in
-        Equiv.mk e λ g. in_eq (
-          TensorProduct.ext' λ x y.
-            LinearMap.comp_apply _ _ _
-            ∙ Finsupp.induction_linear
-                {motive = λ y.
-                  ⟦ e.to_linear_map ⟧ (⟦ ⟦ tprod σ (finsupp ρ α) ⟧ g ⟧ (x ⊗ₜ⟨ k ⟩ y))
-                  ≡ ⟦ ⟦ finsupp (tprod σ ρ) α ⟧ g ⟧ (⟦ e.to_linear_map ⟧ (x ⊗ₜ⟨ k ⟩ y))}
-                y (simp (TensorProduct.tmul-zero, LinearMap.map-zero) refl)
-                (λ f₁ f₂ h₁ h₂. simp (TensorProduct.tmul-add, LinearMap.map-add, h₁, h₂) refl)
-                (λ a w. rw (tprod_apply σ (finsupp ρ α) g, TensorProduct.map-tmul,
-                  finsupp-single ρ g a w, LinearEquiv.coe-coe,
-                  TensorProduct.finsupp_right-tmul-single, TensorProduct.finsupp_right-tmul-single,
-                  finsupp-single (tprod σ ρ) g a, tprod_apply σ ρ g, TensorProduct.map-tmul))
-            ∙ sym (LinearMap.comp_apply _ _ _))
-
-    pub finsupp_tensor_right_apply_tmul {ℓ₅} :
-        {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (v : V) (f : α →₀ W)
-        → ⟦ finsupp_tensor_right α ⟧ (v ⊗ₜ⟨ k ⟩ f)
-          ≡ Finsupp.sum f λ i w. Finsupp.single i (v ⊗ₜ⟨ k ⟩ w)
-    unfolding DFunLike.coe finsupp_tensor_right Equiv.mk
-    finsupp_tensor_right_apply_tmul v f = simp TensorProduct.finsupp_right_apply_tmul
-
-    pub finsupp_tensor_right_apply_tmul_apply {ℓ₅} :
-        {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (v : V) (f : α →₀ W) (i : α)
-        → ⟦ ⟦ finsupp_tensor_right α ⟧ (v ⊗ₜ⟨ k ⟩ f) ⟧ i ≡ v ⊗ₜ⟨ k ⟩ ⟦ f ⟧ i
-    finsupp_tensor_right_apply_tmul_apply {α} v f i =
-        rw (finsupp_tensor_right_apply_tmul v f,
-            Finsupp.sum_apply {α = α} {β = α} {M = W} {N = V ⊗⟨ k ⟩ W})
-          (simp Finsupp.single_apply (
-            rw (Finsupp.sum-ite-eq' f i λ _ x. v ⊗ₜ⟨ k ⟩ x) (
-              by_em (El (i ∈ᵖ f.support)) (λ h. rw (ite-eq_left h {α = V ⊗⟨ k ⟩ W}) refl)
-                λ n.
-                  let e : ⟦ f ⟧ i ≡ 𝟘 = suppose_not λ h. n (Finsupp.mem-support_iff.1 h) in
-                  rw (ite-eq_right n {α = V ⊗⟨ k ⟩ W}, e, TensorProduct.tmul-zero W v) refl)))
-
-    pub finsupp_tensor_right_symm_apply_single {ℓ₅} :
-        {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (i : α) (v : V) (w : W)
-        → ⟦ Equiv.symm (finsupp_tensor_right α) ⟧ (Finsupp.single i (v ⊗ₜ⟨ k ⟩ w))
-          ≡ v ⊗ₜ⟨ k ⟩ Finsupp.single i w
-    unfolding DFunLike.coe finsupp_tensor_right Equiv.mk Equiv.symm
-    finsupp_tensor_right_symm_apply_single i v w =
-        simp TensorProduct.finsupp_right_symm_apply_single
-
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ {k : Type κ} ⦃ck : Coded k⦄
-      ⦃sk : CommSemiring k⦄ where
-    left_regular_tensor_trivial_iso_free-coeff-single {μ} :
-        {M : Type μ} ⦃cM : Coded M⦄ (y : M) (r : k)
-        → (MonoidAlgebra.single {R = k} y r).coeff ≡ Finsupp.single y r
-    left_regular_tensor_trivial_iso_free-coeff-single y r = unfold MonoidAlgebra.single in refl
-
-    pub left_regular_tensor_trivial_iso_free-is_intertwining {μ} :
-        (α : Type μ) ⦃cα : Coded α⦄ (g : G)
-        → (TensorProduct.congr
-                (MonoidAlgebra.coeff_linear_equiv k)
-                (MonoidAlgebra.coeff_linear_equiv k)
-              ≪≫ₗ finsupp_tensor_finsupp' k G α
-              ≪≫ₗ Finsupp.dom_l_congr (Root.Equiv.prod_comm G α)
-              ≪≫ₗ Finsupp.curry_linear_equiv k
-              ≪≫ₗ Finsupp.map_range-linear_equiv (LinearEquiv.symm
-                  (MonoidAlgebra.coeff_linear_equiv k))).to_linear_map
-            ∘ₗ ⟦ tprod (left_regular k G) (trivial k G (MonoidAlgebra k α)) ⟧ g
-          ≐ ⟦ free k G α ⟧ g
-            ∘ₗ (TensorProduct.congr
-                  (MonoidAlgebra.coeff_linear_equiv k)
-                  (MonoidAlgebra.coeff_linear_equiv k)
-                ≪≫ₗ finsupp_tensor_finsupp' k G α
-                ≪≫ₗ Finsupp.dom_l_congr (Root.Equiv.prod_comm G α)
-                ≪≫ₗ Finsupp.curry_linear_equiv k
-                ≪≫ₗ Finsupp.map_range-linear_equiv (LinearEquiv.symm
-                    (MonoidAlgebra.coeff_linear_equiv k))).to_linear_map
-    left_regular_tensor_trivial_iso_free-is_intertwining α g = in_eq (
-        Injective.unfold TensorProduct.AlgebraTensorModule.curry-Injective _ _ (
-          MonoidAlgebra.lhom_ext' λ x. LinearMap.ext_ring (
-            MonoidAlgebra.lhom_ext' λ a. LinearMap.ext_ring (
-              ext2 _ x a
-              ∙ LinearMap.comp_apply _ _ _
-              ∙ ap (DFunLike.coe ⦃i = _⦄ _) (hT x a)
-              ∙ hE (g * x) a
-              ∙ sym (
-                  LinearMap.comp_apply (⟦ free k G α ⟧ g) _ _
-                  ∙ ap (λ z. ⟦ ⟦ free k G α ⟧ g ⟧ z) (hE x a)
-                  ∙ hF x a)
-              ∙ sym (ext2 _ x a)))))
-      where
-        ext2 :
-            (f : MonoidAlgebra k G ⊗⟨ k ⟩ MonoidAlgebra k α →ₗ⟨ k ⟩ (α →₀ MonoidAlgebra k G))
-            (y : G) (b : α)
-            → ⟦ ⟦ TensorProduct.AlgebraTensorModule.curry f ∘ₗ MonoidAlgebra.lsingle y ⟧ 𝟙
-                  ∘ₗ MonoidAlgebra.lsingle b ⟧
-                𝟙
-              ≡ ⟦ f ⟧ (MonoidAlgebra.single y 𝟙 ⊗ₜ⟨ k ⟩ MonoidAlgebra.single b 𝟙)
-        ext2 f y b =
-            LinearMap.comp_apply _ (MonoidAlgebra.lsingle b) 𝟙
-            ∙ ap (DFunLike.coe ⦃i = _⦄ _) (MonoidAlgebra.lsingle_apply b 𝟙)
-            ∙ ap (λ L. ⟦ L ⟧ (MonoidAlgebra.single b 𝟙))
-                (LinearMap.comp_apply _ (MonoidAlgebra.lsingle y) 𝟙
-                  ∙ ap (DFunLike.coe ⦃i = _⦄ _) (MonoidAlgebra.lsingle_apply y 𝟙)
-                  ∙ TensorProduct.AlgebraTensorModule.curry_apply f _)
-            ∙ TensorProduct.curry_apply _ _ _
-            ∙ LinearMap.restrict_scalars_apply k ⦃csmM = _⦄ f _
-
-        hT : (y : G) (b : α)
-            → ⟦ ⟦ tprod (left_regular k G) (trivial k G (MonoidAlgebra k α)) ⟧ g ⟧
-                (MonoidAlgebra.single y 𝟙 ⊗ₜ⟨ k ⟩ MonoidAlgebra.single b 𝟙)
-              ≡ MonoidAlgebra.single (g * y) 𝟙 ⊗ₜ⟨ k ⟩ MonoidAlgebra.single b 𝟙
-        hT y b = rw (tprod_apply, TensorProduct.map-tmul, of_mul_action-single, trivial_apply)
-
-        hF : (y : G) (b : α)
-            → ⟦ ⟦ free k G α ⟧ g ⟧ (Finsupp.single b (MonoidAlgebra.single y 𝟙))
-              ≡ Finsupp.single b (MonoidAlgebra.single (g * y) 𝟙)
-        hF y b = finsupp-single _ g b _ ∙ ap (Finsupp.single b) (of_mul_action-single g y 𝟙)
-
-        fwd :
-            {x0 : MonoidAlgebra k G ⊗⟨ k ⟩ MonoidAlgebra k α} {x1 : (G →₀ k) ⊗⟨ k ⟩ (α →₀ k)}
-            {x2 : (G × α) →₀ k} {x3 : (α × G) →₀ k} {x4 : α →₀ G →₀ k} {x5 : α →₀ MonoidAlgebra k G}
-            (e1 : (MonoidAlgebra k G ⊗⟨ k ⟩ MonoidAlgebra k α) ≃ₗ⟨ k ⟩ ((G →₀ k) ⊗⟨ k ⟩ (α →₀ k)))
-            (e2 : ((G →₀ k) ⊗⟨ k ⟩ (α →₀ k)) ≃ₗ⟨ k ⟩ ((G × α) →₀ k))
-            (e3 : ((G × α) →₀ k) ≃ₗ⟨ k ⟩ ((α × G) →₀ k)) (e4 : ((α × G) →₀ k) ≃ₗ⟨ k ⟩ (α →₀ G →₀ k))
-            (e5 : (α →₀ G →₀ k) ≃ₗ⟨ k ⟩ (α →₀ MonoidAlgebra k G))
-            → ⟦ e1 ⟧ x0 ≡ x1
-            → ⟦ e2 ⟧ x1 ≡ x2
-            → ⟦ e3 ⟧ x2 ≡ x3
-            → ⟦ e4 ⟧ x3 ≡ x4
-            → ⟦ e5 ⟧ x4 ≡ x5
-            → ⟦ (e1 ≪≫ₗ e2 ≪≫ₗ e3 ≪≫ₗ e4 ≪≫ₗ e5).to_linear_map ⟧ x0 ≡ x5
-        fwd e1 e2 e3 e4 e5 h1 h2 h3 h4 h5 =
-            simp (LinearEquiv.coe-coe, LinearEquiv.trans_apply, h1, h2, h3, h4, h5)
-
-        s1 : (y : G) (b : α)
-            → ⟦ TensorProduct.congr
-                  (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})
-                  (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = α}) ⟧
-                (MonoidAlgebra.single {R = k} y 𝟙 ⊗ₜ⟨ k ⟩ MonoidAlgebra.single {R = k} b 𝟙)
-              ≡ Finsupp.single y 𝟙 ⊗ₜ⟨ k ⟩ Finsupp.single b 𝟙
-        s1 y b = simp (TensorProduct.congr_tmul, MonoidAlgebra.coeff_linear_equiv_apply k,
-            left_regular_tensor_trivial_iso_free-coeff-single)
-
-        s2 : (y : G) (b : α)
-            → ⟦ finsupp_tensor_finsupp' k G α ⟧
-                (Finsupp.single {M = k} y 𝟙 ⊗ₜ⟨ k ⟩ Finsupp.single {M = k} b 𝟙)
-              ≡ Finsupp.single (y, b) 𝟙
-        s2 y b =
-            finsupp_tensor_finsupp'-single-tmul-single k G α y b 𝟙 𝟙
-            ∙ ap (Finsupp.single (y, b)) (mul-one 𝟙)
-
-        s3 : (y : G) (b : α)
-            → ⟦ Finsupp.dom_l_congr {M = k} {R = k} (Root.Equiv.prod_comm G α) ⟧
-                (Finsupp.single {α = G × α} {M = k} (y, b) 𝟙)
-              ≡ Finsupp.single (b, y) 𝟙
-        s3 y b =
-            rw (Finsupp.dom_l_congr_apply, Finsupp.dom_congr_apply, Finsupp.equiv_map_domain-single,
-                Root.Equiv.prod_comm_apply)
-              refl
-
-        s4 : (y : G) (b : α)
-            → ⟦ Finsupp.curry_linear_equiv {α = α} {β = G} k {M = k} ⟧
-                (Finsupp.single {α = α × G} {M = k} (b, y) 𝟙)
-              ≡ Finsupp.single b (Finsupp.single y 𝟙)
-        s4 y b = Finsupp.curry_linear_equiv_apply k _ ∙ Finsupp.curry-single _ _
-
-        s5 : (y : G) (b : α)
-            → ⟦ Finsupp.map_range-linear_equiv {α = α}
-                  (LinearEquiv.symm (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})) ⟧
-                (Finsupp.single b (Finsupp.single {M = k} y 𝟙))
-              ≡ Finsupp.single b (MonoidAlgebra.single y 𝟙)
-        s5 y b = rw (Finsupp.map_range-linear_equiv_apply, Finsupp.map_range-single,
-            MonoidAlgebra.coeff_linear_equiv_symm_apply, MonoidAlgebra.of_coeff-single y 𝟙)
-
-        hE : (y : G) (b : α)
-            → ⟦ (TensorProduct.congr
-                    (MonoidAlgebra.coeff_linear_equiv k)
-                    (MonoidAlgebra.coeff_linear_equiv k)
-                  ≪≫ₗ finsupp_tensor_finsupp' k G α
-                  ≪≫ₗ Finsupp.dom_l_congr (Root.Equiv.prod_comm G α)
-                  ≪≫ₗ Finsupp.curry_linear_equiv k
-                  ≪≫ₗ Finsupp.map_range-linear_equiv (LinearEquiv.symm
-                      (MonoidAlgebra.coeff_linear_equiv k))).to_linear_map ⟧
-                (MonoidAlgebra.single y 𝟙 ⊗ₜ⟨ k ⟩ MonoidAlgebra.single b 𝟙)
-              ≡ Finsupp.single b (MonoidAlgebra.single y 𝟙)
-        hE y b = fwd _ _ _ _ _ (s1 y b) (s2 y b) (s3 y b) (s4 y b) (s5 y b)
-
-    -- Equiv between representations induced by linear equiv between `(G →₀ k) ⊗⟨ k ⟩ (α →₀ k)` and
-    -- `α →₀ G →₀ k`.
-    unfoldable pub left_regular_tensor_trivial_iso_free {μ} : (α : Type μ) ⦃cα : Coded α⦄
-        → Equiv (tprod (left_regular k G) (trivial k G (MonoidAlgebra k α))) (free k G α)
-    left_regular_tensor_trivial_iso_free α =
-        Equiv.mk
-          (TensorProduct.congr (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})
-              (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = α})
-            ≪≫ₗ finsupp_tensor_finsupp' k G α
-            ≪≫ₗ Finsupp.dom_l_congr (Root.Equiv.prod_comm G α)
-            ≪≫ₗ Finsupp.curry_linear_equiv k
-            ≪≫ₗ Finsupp.map_range-linear_equiv (LinearEquiv.symm
-                (MonoidAlgebra.coeff_linear_equiv k)))
-          (left_regular_tensor_trivial_iso_free-is_intertwining α)
-
-    pub left_regular_tensor_trivial_iso_free_apply_single-tmul-single {μ} :
-        {α : Type μ} ⦃cα : Coded α⦄ (g : G) (i : α) (r s : k)
-        → ⟦ left_regular_tensor_trivial_iso_free α ⟧
-            (MonoidAlgebra.single g r ⊗ₜ⟨ k ⟩ MonoidAlgebra.single i s)
-          ≡ Finsupp.single i (MonoidAlgebra.single g (r * s))
-    unfolding mathlib.Logic.Equiv.Prod.Equiv.prod_comm mathlib.Logic.Equiv.Defs.Equiv.refl
-        AddCon.lift AddCon.lift_on AddCon.mk' AddEquiv.to_linear_equiv DFunLike.coe
-        Finsupp.dom_l_congr FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
-        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearEquiv.of_linear_map LinearEquiv.trans
-        LinearMap.compl₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂ LinearMap.mk₂'
-        LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl
-        MonoidAlgebra.single Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right
-        Nat.sub Quotient.lift_on' Quotient.mk left_regular_tensor_trivial_iso_free Equiv.mk
-        TensorProduct.congr TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux
-        TensorProduct.map TensorProduct.mk TensorProduct.tmul
-    left_regular_tensor_trivial_iso_free_apply_single-tmul-single g i r s =
-        let coeff_symm = LinearEquiv.symm (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}) in
-        grind only (MonoidAlgebra.coeff_linear_equiv_apply k,
-          finsupp_tensor_finsupp'-single-tmul-single, Finsupp.dom_congr_apply,
-          Finsupp.equiv_map_domain-single, Finsupp.curry_linear_equiv_apply k, Finsupp.curry-single,
-          Finsupp.map_range-linear_equiv_apply,
-          Finsupp.map_range-single {M = ◌→₀◌ G k} {f = DFunLike.coe coeff_symm}
-              {hf = in_eq (LinearEquiv.map-zero coeff_symm)}
-            ∙ ap (Finsupp.single i) (MonoidAlgebra.coeff_linear_equiv_symm_apply k _))
-
-    pub left_regular_tensor_trivial_iso_free_symm_apply_single-single {μ} :
-        {α : Type μ} ⦃cα : Coded α⦄ (i : α) (g : G) (r : k)
-        → ⟦ Equiv.symm (left_regular_tensor_trivial_iso_free α) ⟧
-            (Finsupp.single i (MonoidAlgebra.single g r))
-          ≡ MonoidAlgebra.single g 𝟙 ⊗ₜ⟨ k ⟩ MonoidAlgebra.single i r
-    unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
-        left_regular_tensor_trivial_iso_free Equiv.mk
-    left_regular_tensor_trivial_iso_free_symm_apply_single-single {α} i g r =
-        sym (fun_ext⁻ (Equiv.coe_symm (left_regular_tensor_trivial_iso_free α)) _)
-        ∙ bwd _ _ _ _ _ t5 t4 t3 t2 t1
-      where
-        c : (MonoidAlgebra.single g r).coeff ≡ Finsupp.single g r
-        c = unfold MonoidAlgebra.single in refl
-
-        p : Prod.swap (i, g) ≡ (g, i)
-        p = refl
-
-        o1 : MonoidAlgebra.of_coeff (Finsupp.single g 𝟙) ≡ MonoidAlgebra.single g (𝟙 {α = k})
-        o1 = unfold MonoidAlgebra.single in refl
-
-        o2 : MonoidAlgebra.of_coeff (Finsupp.single i r) ≡ MonoidAlgebra.single i r
-        o2 = unfold MonoidAlgebra.single in refl
-
-        bwd :
-            {x0 : MonoidAlgebra k G ⊗⟨ k ⟩ MonoidAlgebra k α} {x1 : (G →₀ k) ⊗⟨ k ⟩ (α →₀ k)}
-            {x2 : (G × α) →₀ k} {x3 : (α × G) →₀ k} {x4 : α →₀ G →₀ k} {x5 : α →₀ MonoidAlgebra k G}
-            (e1 : (MonoidAlgebra k G ⊗⟨ k ⟩ MonoidAlgebra k α) ≃ₗ⟨ k ⟩ ((G →₀ k) ⊗⟨ k ⟩ (α →₀ k)))
-            (e2 : ((G →₀ k) ⊗⟨ k ⟩ (α →₀ k)) ≃ₗ⟨ k ⟩ ((G × α) →₀ k))
-            (e3 : ((G × α) →₀ k) ≃ₗ⟨ k ⟩ ((α × G) →₀ k)) (e4 : ((α × G) →₀ k) ≃ₗ⟨ k ⟩ (α →₀ G →₀ k))
-            (e5 : (α →₀ G →₀ k) ≃ₗ⟨ k ⟩ (α →₀ MonoidAlgebra k G))
-            → ⟦ LinearEquiv.symm e5 ⟧ x5 ≡ x4
-            → ⟦ LinearEquiv.symm e4 ⟧ x4 ≡ x3
-            → ⟦ LinearEquiv.symm e3 ⟧ x3 ≡ x2
-            → ⟦ LinearEquiv.symm e2 ⟧ x2 ≡ x1
-            → ⟦ LinearEquiv.symm e1 ⟧ x1 ≡ x0
-            → ⟦ LinearEquiv.symm (e1 ≪≫ₗ e2 ≪≫ₗ e3 ≪≫ₗ e4 ≪≫ₗ e5) ⟧ x5 ≡ x0
-        bwd e1 e2 e3 e4 e5 q5 q4 q3 q2 q1 =
-            LinearEquiv.symm_trans_apply _
-            ∙ ap (λ z. ⟦ LinearEquiv.symm (e1 ≪≫ₗ e2 ≪≫ₗ e3 ≪≫ₗ e4) ⟧ z) q5
-            ∙ LinearEquiv.symm_trans_apply _
-            ∙ ap (λ z. ⟦ LinearEquiv.symm (e1 ≪≫ₗ e2 ≪≫ₗ e3) ⟧ z) q4
-            ∙ LinearEquiv.symm_trans_apply _
-            ∙ ap (λ z. ⟦ LinearEquiv.symm (e1 ≪≫ₗ e2) ⟧ z) q3
-            ∙ LinearEquiv.symm_trans_apply _
-            ∙ ap (λ z. ⟦ LinearEquiv.symm e1 ⟧ z) q2
-            ∙ q1
-
-        t5 :
-            ⟦ LinearEquiv.symm (
-                Finsupp.map_range-linear_equiv {α = α}
-                  (LinearEquiv.symm (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}))) ⟧
-              (Finsupp.single i (MonoidAlgebra.single g r))
-            ≡ Finsupp.single i (Finsupp.single g r)
-        t5 =
-            ap (λ e. ⟦ e ⟧ (Finsupp.single i (MonoidAlgebra.single g r)))
-              (Finsupp.map_range-linear_equiv_symm {α = α}
-                (LinearEquiv.symm (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})))
-            ∙ ap
-                (λ e.
-                  ⟦ Finsupp.map_range-linear_equiv {α = α} e ⟧
-                    (Finsupp.single i (MonoidAlgebra.single g r)))
-                (LinearEquiv.symm_symm (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}))
-            ∙ Finsupp.map_range-linear_equiv_apply {α = α}
-                (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})
-                (Finsupp.single i (MonoidAlgebra.single g r))
-            ∙ Finsupp.map_range-single {f = ⟦ MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G} ⟧}
-                {hf = in_eq (LinearEquiv.map-zero
-                    (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}))}
-                {a = i} {b = MonoidAlgebra.single g r}
-            ∙ ap (Finsupp.single i)
-                (MonoidAlgebra.coeff_linear_equiv_apply k (MonoidAlgebra.single g r) ∙ c)
-
-        t4 :
-            ⟦ LinearEquiv.symm (Finsupp.curry_linear_equiv {α = α} {β = G} k {M = k}) ⟧
-              (Finsupp.single i (Finsupp.single g r))
-            ≡ Finsupp.single {α = α × G} (i, g) r
-        t4 = Finsupp.curry_linear_equiv_symm_apply k _ ∙ Finsupp.uncurry-single i g r
-
-        t3 :
-            ⟦ LinearEquiv.symm (Finsupp.dom_l_congr {M = k} {R = k} (Root.Equiv.prod_comm G α)) ⟧
-              (Finsupp.single {α = α × G} (i, g) r)
-            ≡ Finsupp.single {α = G × α} (g, i) r
-        t3 =
-            ap (λ e. ⟦ e ⟧ (Finsupp.single {α = α × G} (i, g) r))
-              (Finsupp.dom_l_congr_symm {M = k} {R = k} (Root.Equiv.prod_comm G α))
-            ∙ Finsupp.dom_l_congr_apply {M = k} {R = k} (Root.Equiv.symm (Root.Equiv.prod_comm G α))
-                (Finsupp.single {α = α × G} (i, g) r)
-            ∙ Finsupp.dom_congr_apply (Root.Equiv.symm (Root.Equiv.prod_comm G α))
-                (Finsupp.single {α = α × G} (i, g) r)
-            ∙ Finsupp.equiv_map_domain-single (Root.Equiv.symm (Root.Equiv.prod_comm G α)) (i, g) r
-            ∙ rw (Root.Equiv.prod_comm_symm G α, Root.Equiv.prod_comm_apply (i, g), p) refl
-
-        t2 :
-            ⟦ LinearEquiv.symm (finsupp_tensor_finsupp' k G α) ⟧
-              (Finsupp.single {α = G × α} (g, i) r)
-            ≡ Finsupp.single g 𝟙 ⊗ₜ⟨ k ⟩ Finsupp.single i r
-        t2 = finsupp_tensor_finsupp'_symm_single-eq-single-one-tmul k G α (g, i) r
-
-        t1 :
-            ⟦ LinearEquiv.symm (
-                TensorProduct.congr
-                  (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})
-                  (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = α})) ⟧
-              (Finsupp.single {M = k} g 𝟙 ⊗ₜ⟨ k ⟩ Finsupp.single {M = k} i r)
-            ≡ MonoidAlgebra.single g 𝟙 ⊗ₜ⟨ k ⟩ MonoidAlgebra.single i r
-        t1 =
-            TensorProduct.congr_symm_tmul (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})
-              (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = α}) (Finsupp.single g 𝟙)
-              (Finsupp.single i r)
-            ∙ ap₂ (λ a b. a ⊗ₜ⟨ k ⟩ b)
-                (MonoidAlgebra.coeff_linear_equiv_symm_apply k {S = k} {M = G} (Finsupp.single g 𝟙)
-                  ∙ o1)
-                (MonoidAlgebra.coeff_linear_equiv_symm_apply k {S = k} {M = α} (Finsupp.single i r)
-                  ∙ o2)
-
-  mod _ {ℓ κ μ} {G : Type ℓ} ⦃cG : Coded G⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃mG : Monoid G⦄
-      ⦃mV : AddCommMonoid V⦄ {k : Type μ} ⦃ck : Coded k⦄ ⦃sk : CommSemiring k⦄ ⦃modkV : Module k V⦄
-      (σ : Representation k G V) where
-    pub left_regular_map_equiv-is_intertwining' : (v : V) (g : G)
-        → (⟦ Finsupp.llift V k k G ⟧ (λ g. ⟦ σ ⟧ʳ g v)
-              ∘ₗ (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map)
-            ∘ₗ ⟦ left_regular k G ⟧ g
-          ≐ ⟦ σ ⟧ g
-            ∘ₗ ⟦ Finsupp.llift V k k G ⟧ (λ g. ⟦ σ ⟧ʳ g v)
-            ∘ₗ (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
-        AddEquiv.arrow_congr AddEquiv.linear_equiv AddEquiv.symm AddEquiv.trans DFunLike.coe
-        Finsupp.lift Finsupp.llift Finsupp.lsingle Finsupp.lsum Finsupp.single_add_hom
-        LinearMap.ring_lmap_equiv_self LinearMap.smul_right MonoidAlgebra.coeff_equiv
-        MonoidAlgebra.coeff_linear_equiv MonoidAlgebra.lsingle MonoidAlgebra.single
-    left_regular_map_equiv-is_intertwining' v = λ g. in_eq (
-        MonoidAlgebra.lhom_ext' λ g'. LinearMap.ext_ring (
-          simp (of_mul_action-single {k = k} g g' 𝟙,
-            Finsupp.sum-single_index {M = k} {N = V} {a = g * g'} {b = 𝟙}
-              {h = λ x r. r • ⟦ σ ⟧ʳ x v} (by_semimodule k (reify vectors) tt),
-            map-mul {N = V →ₗ⟨ k ⟩ V} σ g g', one-smul k (⟦ σ ⟧ʳ g (⟦ σ ⟧ʳ g' v)),
-            Finsupp.sum-single_index {M = k} {N = V} {a = g'} {b = 𝟙} {h = λ x r. r • ⟦ σ ⟧ʳ x v}
-              (by_semimodule k (reify vectors) tt),
-            one-smul k (⟦ σ ⟧ʳ g' v))))
-
-    pub left_regular_map_equiv-left_inv : (x : IntertwiningMap (left_regular k G) σ)
-        → record {
-          to_linear_map =
-              ⟦ Finsupp.llift V k k G ⟧ (λ g. ⟦ σ ⟧ʳ g (
-                ⟦ LinearEquiv.symm (Finsupp.llift V k k G) ⟧
-                  (x.to_linear_map
-                    ∘ₗ (LinearEquiv.symm (MonoidAlgebra.coeff_linear_equiv k)).to_linear_map)
-                  𝟙))
-              ∘ₗ (MonoidAlgebra.coeff_linear_equiv k).to_linear_map;
-          is_intertwining'' = in_all (left_regular_map_equiv-is_intertwining' (
-                ⟦ LinearEquiv.symm (Finsupp.llift V k k G) ⟧
-                  (x.to_linear_map
-                    ∘ₗ (LinearEquiv.symm (MonoidAlgebra.coeff_linear_equiv k)).to_linear_map)
-                  𝟙));
+    instance abbrev pub has_forget₂ :
+        let instance i =
+          ObjectProperty.FullSubcategory.concrete_category ⦃conCFC = ModuleCat.concrete_category R⦄
+            (ModuleCat.is_fg {ℓ, ℓ} R) in
+        HasForget₂
+          (FdRepᶜ R G)
+          (Action.HomSubtype (FgModuleCat R) G (λ X Y. ↥ᴹ X.obj →ₗ⟨ R ⟩ ↥ᴹ Y.obj) λ X. ↥ᴹ X.obj)
+          (λ X. ↥ᴹ X.V'.obj)
+          ⦃flFC = _⦄
+          ⦃conCFC = Action.concrete_category
+            (FgModuleCat R)
+            G
+            {FV = λ X Y. ↥ᴹ X.obj →ₗ⟨ R ⟩ ↥ᴹ Y.obj}
+            {CV = λ X. ↥ᴹ X.obj}
+            {flFV = λ _ _. LinearMap.fun_like}⦄
+          (Repᶜ R G)
+          (λ (A B : Rep {ℓ, κ, ℓ} R G). Representation.IntertwiningMap (Rep-ρ A) (Rep-ρ B))
+          ⦃cFD = Rep.hom_coded⦄
+          ↥ᴿ◌
+          ⦃flFD = Rep.hom_fun_like⦄
+    has_forget₂ =
+        let instance crR = ModuleCat.hom_coded {ℓ, ℓ} {R = R} in
+        let instance crR' = ModuleCat.carrier_coded {ℓ, ℓ} {R = R} in
+        record {
+          forget₂ =
+              Functor.map_action
+                forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂
+                  ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄ (ModuleCat.is_fg {ℓ, ℓ} R) ⟩
+                G
+              ⋙ Rep.action_to_rep R G;
+          forget_comp' = has_forget₂-forget-comp;
         }
-          ≐ x
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
-        AddEquiv.arrow_congr AddEquiv.linear_equiv AddEquiv.symm AddEquiv.trans DFunLike.coe
-        Finsupp.lift Finsupp.llift Finsupp.lsingle Finsupp.lsum Finsupp.single_add_hom
-        LinearMap.ring_lmap_equiv_self LinearMap.smul_right MonoidAlgebra.coeff_equiv
-        MonoidAlgebra.coeff_linear_equiv MonoidAlgebra.lsingle MonoidAlgebra.single
-    left_regular_map_equiv-left_inv x = in_eq (IntertwiningMap.ext (
-          MonoidAlgebra.lhom_ext' λ y. LinearMap.ext_ring (
-            simp (← IntertwiningMap.is_intertwining, of_mul_action-single, mul-one {M = G},
-              Finsupp.sum-single_index {M = k} {a = y}
-                {h = λ z r. r • ⟦ x ⟧ (MonoidAlgebra.single z 𝟙)}
-                (by_semimodule k (reify vectors) tt),
-              one-smul))))
 
-    pub left_regular_map_equiv-right_inv : (v : V)
-        → ⟦ LinearEquiv.symm (Finsupp.llift V k k G) ⟧
-            ((⟦ Finsupp.llift V k k G ⟧ (λ g. ⟦ σ ⟧ʳ g v)
-                ∘ₗ (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map)
-              ∘ₗ (LinearEquiv.symm
-                  (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})).to_linear_map)
-            𝟙
-          ≐ v
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
-        AddEquiv.arrow_congr AddEquiv.symm AddEquiv.trans DFunLike.coe Finsupp.lift Finsupp.llift
-        Finsupp.lsingle Finsupp.lsum Finsupp.single_add_hom LinearMap.ring_lmap_equiv_self
-        LinearMap.smul_right MonoidAlgebra.single
-    left_regular_map_equiv-right_inv v = in_eq (
-        simp (MonoidAlgebra.coeff_linear_equiv_symm_apply k {S = k} {M = G} (Finsupp.single 𝟙 𝟙),
-          MonoidAlgebra.coeff_linear_equiv_apply k (MonoidAlgebra.single {R = k} {M = G} 𝟙 𝟙),
-          Finsupp.sum-single_index {M = k} {a = 𝟙} {b = 𝟙} {h = λ x r. r • ⟦ σ ⟧ʳ x v}
-            (by_semimodule k (reify vectors) tt),
-          map-one {M = G} {N = V →ₗ⟨ k ⟩ V} σ, one-smul k v))
+  unfoldable abbrev pub forget₂-ρ-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
+      ⦃mα₂ : Monoid α₂⦄ {a : FdRep α₁ α₂}
+      (x : α₂ →* FgModuleCat.Carrier a.V' →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier a.V')
+      → Representation α₁ α₂ (↥ᴿ ((forget₂⟨ has_forget₂ ⟩).obj a))
+  unfolding Rep-V
+  forget₂-ρ-cast x = x
 
-    -- The linear equiv between the hom module
-    -- `Representation.IntertwiningMap (left_regular k G) σ` and `V` itself.
-    unfoldable pub left_regular_map_equiv : IntertwiningMap (left_regular k G) σ ≃ₗ⟨ k ⟩ V
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.trans AddEquiv.arrow_congr AddEquiv.symm AddEquiv.trans
-        DFunLike.coe Finsupp.lift Finsupp.llift Finsupp.lsum LinearMap.ring_lmap_equiv_self
-    left_regular_map_equiv = record {
-      to_linear_map = record {
-        to_add_hom = record {
-          to_fun = λ f.
-              ⟦ LinearEquiv.symm (Finsupp.llift V k k G) ⟧
-                (f.to_linear_map
-                  ∘ₗ (LinearEquiv.symm
-                      (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G})).to_linear_map)
-                𝟙;
-          map_add'' = λ _ _. in_refl;
-        };
-        map_smul'' = in_all₂ λ _ _. in_refl;
-      };
-      inv_fun = λ v. record {
-        to_linear_map =
-            ⟦ Finsupp.llift V k k G ⟧ (λ g. ⟦ σ ⟧ʳ g v)
-            ∘ₗ (MonoidAlgebra.coeff_linear_equiv k {S = k} {M = G}).to_linear_map;
-        is_intertwining'' = in_all (left_regular_map_equiv-is_intertwining' v);
-      };
-      left_inv' = in_all left_regular_map_equiv-left_inv;
-      right_inv' = in_all left_regular_map_equiv-right_inv;
-    }
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄
+      ⦃mG : Monoid G⦄ where
+    pub forget₂-ρ : (V : FdRep R G) → Rep-ρ ((forget₂⟨ has_forget₂ ⟩).obj V) ≡ forget₂-ρ-cast (ρ V)
+    unfolding DFunLike.coe Equiv.trans ρ InducedCategory.end_equiv MulEquiv.to_monoid_hom Rep.ρ-cast
+    forget₂-ρ V = refl
 
-    pub left_regular_map_equiv_symm_apply_to_fun : (v : V) (x : MonoidAlgebra k G)
-        → ⟦ ⟦ LinearEquiv.symm left_regular_map_equiv ⟧ v ⟧ x
-          ≡ Finsupp.sum x.coeff λ x r. r • ⟦ σ ⟧ʳ x v
-    unfolding mathlib.Algebra.Group.TransferInstance.Equiv.add_equiv
-        mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
-        AddEquiv.arrow_congr AddEquiv.linear_equiv AddEquiv.symm AddEquiv.trans DFunLike.coe
-        Finsupp.lift Finsupp.llift Finsupp.lsum LinearMap.ring_lmap_equiv_self LinearMap.smul_right
-        MonoidAlgebra.coeff_add_equiv MonoidAlgebra.coeff_equiv MonoidAlgebra.coeff_linear_equiv
-        left_regular_map_equiv
-    left_regular_map_equiv_symm_apply_to_fun v x = refl
+    instance pub preserves_finite_limits_rep_forget₂ :
+        ⦃nrR : IsNoetherianRing R⦄ → PreservesFiniteLimits forget₂⟨ has_forget₂ {R = R} {G = G} ⟩
+    preserves_finite_limits_rep_forget₂ =
+        let F =
+          forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂
+            ⦃conCFC = ModuleCat.concrete_category R⦄ (ModuleCat.is_fg R) ⟩ in
+        comp_preserves_finite_limits (Functor.map_action F G) (Rep.action_to_rep R G)
+          ⦃pflF = Action.Functor.preserves_finite_limits_map_action F G⦄
 
-    pub left_regular_map_equiv_apply : (f : IntertwiningMap (left_regular k G) σ)
-        → ⟦ left_regular_map_equiv ⟧ f ≡ ⟦ f ⟧ (MonoidAlgebra.single 𝟙 𝟙)
-    unfolding mathlib.Algebra.Group.TransferInstance.Equiv.add_equiv
-        mathlib.Logic.Equiv.Defs.Equiv.refl mathlib.Logic.Equiv.Defs.Equiv.trans
-        AddEquiv.arrow_congr AddEquiv.linear_equiv AddEquiv.symm AddEquiv.trans DFunLike.coe
-        Finsupp.lift Finsupp.llift Finsupp.lsingle Finsupp.lsum Finsupp.single_add_hom
-        LinearMap.ring_lmap_equiv_self MonoidAlgebra.coeff_add_equiv MonoidAlgebra.coeff_equiv
-        MonoidAlgebra.coeff_linear_equiv MonoidAlgebra.single left_regular_map_equiv
-    left_regular_map_equiv_apply f = refl
+  instance pub preserves_finite_colimits_rep_forget₂ {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
+      → PreservesFiniteColimits forget₂⟨ has_forget₂ {R = R} {G = G} ⟩
+  preserves_finite_colimits_rep_forget₂ {R} {G} =
+      let F =
+        forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂ ⦃conCFC = ModuleCat.concrete_category R⦄
+          (ModuleCat.is_fg R) ⟩ in
+      comp_preserves_finite_colimits (Functor.map_action F G) (Rep.action_to_rep R G)
+        ⦃pfcF = Action.Functor.preserves_finite_colimits_map_action F G⦄
 
-    pub left_regular_map_equiv_symm_single : (g : G) (v : V)
-        → ⟦ ⟦ LinearEquiv.symm left_regular_map_equiv ⟧ v ⟧ (MonoidAlgebra.single g 𝟙) ≡ ⟦ σ ⟧ʳ g v
-    unfolding MonoidAlgebra.single
-    left_regular_map_equiv_symm_single g v =
-        left_regular_map_equiv_symm_apply_to_fun v (MonoidAlgebra.single g 𝟙)
-        ∙ Finsupp.sum-single_index {a = g} {b = 𝟙} {h = λ x r. r • ⟦ σ ⟧ʳ x v}
-            (by_semimodule k (reify vectors) tt)
-        ∙ one-smul k (⟦ σ ⟧ʳ g v)
+  instance pub has_kernels {ℓ κ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃fk : Field k⦄ ⦃mG : Monoid G⦄
+      → HasKernels (FdRepᶜ k G)
+  has_kernels = has_kernels_of_has_equalizers _
+
+  -- Schur's Lemma: the dimension of the `Hom`-space between two irreducible representation is `0`
+  -- if they are not isomorphic, and `1` if they are.
+  pub finrank-hom-Simple-Simple {ℓ κ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃fk : Field k⦄ ⦃mG : Monoid G⦄
+      ⦃ack : IsAlgClosed k⦄ (V W : FdRep k G) ⦃simV : Simple (FdRepᶜ k G) V⦄
+      ⦃simW : Simple (FdRepᶜ k G) W⦄
+      → finrank k (V ⟶⟨ FdRepᶜ k G ⟩ W) ≡ (ifᶜ Nonemptyᵖ (V ≅⟨ FdRepᶜ k G ⟩ W) then 1 else 0)
+  finrank-hom-Simple-Simple V W = Root.finrank-hom-Simple-Simple _ _ _
+
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} where
+    unfoldable abbrev pub forget₂_hom_linear_equiv-cast :
+        ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a b : FdRep α₁ α₂}
+        (x : ↥ᴿ ((forget₂⟨ has_forget₂ ⟩).obj a) →ₗ⟨ α₁ ⟩ ↥ᴿ ((forget₂⟨ has_forget₂ ⟩).obj b))
+        → ↥ᴹ a.V'.obj →ₗ⟨ α₁ ⟩ ↥ᴹ b.V'.obj
+    unfolding Rep-V
+    forget₂_hom_linear_equiv-cast x = x
+
+    unfoldable abbrev pub forget₂_hom_linear_equiv-cast_of_hom :
+        ⦃rα₁ : CommRing α₁⦄ ⦃mα₂ : Monoid α₂⦄ {a b : FdRep α₁ α₂}
+        (x : ModuleCat.of α₁ (↥ᴹ a.V'.obj) ⟶ ModuleCat.of α₁ (↥ᴹ b.V'.obj))
+        → a.V'.obj ⟶ b.V'.obj
+    unfolding ModuleCat-carrier
+    forget₂_hom_linear_equiv-cast_of_hom x = x
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄
+      ⦃mG : Monoid G⦄ where
+    -- The forgetful functor to `Rep k G` preserves hom-sets and their vector space structure.
+    unfoldable pub forget₂_hom_linear_equiv : (X Y : FdRep R G)
+        → ((forget₂⟨ has_forget₂ ⟩).obj X ⟶⟨ Rep.category ⟩ (forget₂⟨ has_forget₂ ⟩).obj Y)
+          ≃ₗ⟨ R ⟩ (X ⟶⟨ Action.category ⟩ Y)
+    unfolding CategoryStruct-comp DFunLike.coe ModuleCat.end_ring_equiv MulEquiv.to_monoid_hom
+        RingEquiv.to_ring_hom
+    forget₂_hom_linear_equiv X Y =
+        let instance crR = ModuleCat.hom_coded {ℓ, ℓ} {R = R} in
+        let instance crR' = ModuleCat.carrier_coded {ℓ, ℓ} {R = R} in
+        record {
+          to_linear_map = record {
+            to_add_hom = record {
+              to_fun = λ f. record {
+                out = record {
+                  hom = InducedCategory.hom_mk' {F = λ a. a.obj} (
+                      forget₂_hom_linear_equiv-cast_of_hom {a = X} {b = Y} (
+                        ↟ (
+                          forget₂_hom_linear_equiv-cast {a = X} {b = Y}
+                            (Rep.Hom.hom (⇓ f)).to_linear_map)));
+                  comm' =
+                      unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier
+                        ModuleCat.end_ring_equiv MulEquiv.to_monoid_hom Rep-V
+                        RingEquiv.to_ring_hom in
+                      in_all λ g. in_eq (
+                        FgModuleCat.hom_ext ⦃cR = cR⦄ ⦃rR = rR.to_ring⦄ (
+                          Representation.IntertwiningMap.is_intertwining' ⦃cA = cR⦄ ⦃cG = cG⦄
+                            ⦃cV = _⦄ ⦃cW = _⦄ ⦃sA = _⦄ ⦃mV = _⦄ ⦃mW = _⦄ ⦃modAV = _⦄ ⦃modAW = _⦄
+                            (Rep.Hom.hom ⦃ck = cR⦄ ⦃cG = cG⦄ ⦃sk = _⦄ (
+                              ⇓
+                                ⦃d = Quiver.Hom-unwrap-cast
+                                  ⦃cV = Rep.coded {ℓ, κ, ℓ} ⦃ck = cR⦄ ⦃cG = cG⦄
+                                    ⦃sk = (CommRing.to_comm_semiring ⦃s = rR⦄).to_semiring⦄⦄⦄
+                                f))
+                            g));
+                };
+              };
+              map_add'' = unfold ModuleCat-carrier Rep-V in λ _ _. in_refl;
+            };
+            map_smul'' =
+                unfold InducedCategory.hom_add_equiv ModuleCat-carrier Rep-V in
+                in_all₂ λ _ _. in_refl;
+          };
+          inv_fun = λ f. Rep.of_hom (record {
+            to_linear_map = ModuleCat.Hom.hom (⇓ (
+                  forget₂⟨ ObjectProperty.FullSubcategory.has_forget₂
+                    ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄ (ModuleCat.is_fg {ℓ, ℓ} R) ⟩
+                  $₁ (⇓ f).hom));
+            is_intertwining'' =
+                in_all
+                  let instance crR = ModuleCat.hom_coded {ℓ, ℓ} {R = R} in
+                    let instance crR' = ModuleCat.carrier_coded {ℓ, ℓ} {R = R} in
+                    let F =
+                      forget⟨ ObjectProperty.FullSubcategory.concrete_category
+                        ⦃conCFC = ModuleCat.concrete_category {ℓ, ℓ} R⦄
+                        (ModuleCat.is_fg {ℓ, ℓ} R) ⟩ in
+                    λ g. in_eq (
+                      LinearMap.ext λ x i.
+                        ⟦◌⟧
+                          ⦃d = TypeCat.Fun.fun_like-coe ⦃cX = (F.obj X.V').coded⦄
+                            ⦃cY = (F.obj Y.V').coded⦄⦄
+                          ((TypeCat.Fun.concrete_category {ℓ}).hom (F.obj X.V') (F.obj Y.V')
+                            (Functor.congr_map F (Action.Hom.comm (⇓ f) g) i))
+                          x);
+          });
+          left_inv' = unfold ModuleCat-carrier Rep-V in in_all λ _. in_refl;
+          right_inv' = unfold ModuleCat-carrier Rep-V in in_all λ _. in_refl;
+        }
+
+    instance pub full_rep_forget₂ : Functor.Full forget₂⟨ has_forget₂ {R = R} {G = G} ⟩
+    full_rep_forget₂ =
+        let P = ObjectProperty.ι _ (ModuleCat.is_fg {ℓ, ℓ} R) in
+        Functor.Full.comp (Functor.map_action P G) (Rep.action_to_rep R G)
+          ⦃fullF = Functor.full_action_map_action P G⦄
+
+  instance pub faithful_rep_forget₂ {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃rR : CommRing R⦄ ⦃mG : Monoid G⦄
+      → Functor.Faithful forget₂⟨ has_forget₂ {R = R} {G = G} ⟩
+  faithful_rep_forget₂ {R} {G} =
+      let P = ObjectProperty.ι _ (ModuleCat.is_fg {ℓ, ℓ} R) in
+      Functor.Faithful.comp (Functor.map_action P G) (Rep.action_to_rep R G)
+        ⦃faiF = Functor.faithful_action_map_action P G⦄
+
+  unfoldable abbrev pub dual_tensor_iso_lin_hom_aux-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
+      ⦃fα₁ : Field α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄
+      ⦃h : FiniteDimensional α₁ α₃⦄ {a : Representation α₁ α₂ α₃} {b : FdRep α₁ α₂}
+      (x : Module.Dual α₁ α₃ ⊗⟨ α₁ ⟩ FgModuleCat.Carrier b.V'
+        ≃ₗ⟨ α₁ ⟩ (α₃ →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier b.V'))
+      → ↥ᴹ (of (Representation.dual a)).V'.obj ⊗⟨ α₁ ⟩ ↥ᴹ b.V'.obj
+        ≃ₗ⟨ α₁ ⟩ (α₃ →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier b.V')
+  unfolding ModuleCat-carrier
+  dual_tensor_iso_lin_hom_aux-cast x = x
+
+  mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} where
+    pub dual_tensor_iso_lin_hom_aux-finite :
+        (V : Type ℓ) ⦃cV : Coded V⦄ ⦃fk : Field k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄
+        ⦃modkV : Module k V⦄ ⦃fdkV : FiniteDimensional k V⦄ (W : FdRep k G)
+        → Module.Finite k (V →ₗ⟨ k ⟩ FgModuleCat.Carrier W.V')
+    dual_tensor_iso_lin_hom_aux-finite V W =
+        Module.Finite.linear_map k k V (FgModuleCat.Carrier W.V')
+          ⦃finSN = FgModuleCat.Carrier.finite k W.V'⦄
+
+    -- Auxiliary definition for `FdRep.dual_tensor_iso_lin_hom`.
+    unfoldable pub dual_tensor_iso_lin_hom_aux :
+        ⦃cG : Coded G⦄ {V : Type ℓ} ⦃cV : Coded V⦄ ⦃fk : Field k⦄ ⦃gG : Group G⦄
+        ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃fdkV : FiniteDimensional k V⦄
+        (ρV : Representation k G V) (W : FdRep k G)
+        → (of (Representation.dual ρV) ⊗ᶜ⟨ ⌜ FdRepᶜ k G ⌝ᵐ ⟩ W).V'
+          ≅ (of ⦃finRV = dual_tensor_iso_lin_hom_aux-finite V W⦄
+              (Representation.lin_hom ρV (ρ W))).V'
+    dual_tensor_iso_lin_hom_aux {V} ⦃fk⦄ ⦃gG⦄ ⦃gV⦄ ⦃fdkV⦄ ρV W =
+        let instance iW = FgModuleCat.Carrier.finite k W.V' in
+        LinearEquiv.to_fg_module_cat_iso
+          ⦃finRV = Module.Finite.tensor_product k _ _
+            ⦃hM = FgModuleCat.Carrier.finite k (of (Representation.dual ρV)).V'⦄ ⦃hN = iW⦄⦄
+          (dual_tensor_iso_lin_hom_aux-cast ⦃fα₁ = fk⦄ ⦃gα₂ = gG⦄ ⦃gα₃ = gV⦄ ⦃h = fdkV⦄ {a = ρV}
+            {b = W} (dual_tensor_hom_equiv k V (FgModuleCat.Carrier W.V')))
+
+  -- When `V` and `W` are finite-dimensional representations of a group `G`, the isomorphism
+  -- `dual_tensor_hom_equiv k V W` of vector spaces induces an isomorphism of representations.
+  unfoldable pub dual_tensor_iso_lin_hom {ℓ κ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type ℓ} ⦃cV : Coded V⦄
+      ⦃fk : Field k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+      ⦃fdkV : FiniteDimensional k V⦄ (ρV : Representation k G V) (W : FdRep k G)
+      → of (Representation.dual ρV) ⊗ᶜ⟨ ⌜ FdRepᶜ k G ⌝ᵐ ⟩ W
+        ≅⟨ FdRepᶜ k G ⟩
+          of ⦃finRV = dual_tensor_iso_lin_hom_aux-finite V W⦄ (Representation.lin_hom ρV (ρ W))
+  unfolding CategoryStruct-comp DFunLike.coe Equiv.trans dual_tensor_iso_lin_hom_aux
+      dual_tensor_iso_lin_hom_aux-cast ρ InducedCategory.end_equiv LinearEquiv.of_bijective
+      LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top
+      LinearEquiv.to_fg_module_cat_iso LinearEquiv.trans LinearMap.cast_to_fg_module_cat
+      LinearMap.cast_to_module_cat_of LinearMap.cod_restrict ModuleCat-carrier
+      ModuleCat.carrier-unwrap ModuleCat.carrier-wrap ModuleCat.end_ring_equiv
+      ModuleCat.end_ring_equiv-cast MonoidHom.cast_rep_to_module_cat_end MulEquiv.symm
+      MulEquiv.to_monoid_hom RingEquiv.symm RingEquiv.to_ring_hom Submodule.subtype
+      dual_tensor_hom_equiv
+  dual_tensor_iso_lin_hom {k} ⦃ck⦄ {G} ⦃cG⦄ ⦃cV⦄ ⦃fk⦄ ⦃gG⦄ ⦃gV⦄ ⦃modkV⦄ ⦃fdkV⦄ ρV W =
+      Action.mk_iso ⦃cV = _⦄ ⦃𝒱 = _⦄ {G = G} ⦃cG = cG⦄ ⦃mG = _⦄
+        (dual_tensor_iso_lin_hom_aux ⦃ck = ck⦄ ⦃cG = cG⦄ ⦃cV = cV⦄ ⦃fk = fk⦄ ⦃gG = gG⦄ ⦃gV = gV⦄
+          ⦃modkV = modkV⦄ ⦃fdkV = fdkV⦄ ρV W)
+        λ g. in_eq (
+          FgModuleCat.hom_ext ⦃cR = ck⦄ (
+            Representation.dual_tensor_hom_comm ⦃ck = ck⦄ ⦃cG = cG⦄ ⦃cV = cV⦄
+              ⦃cW = FgModuleCat.Carrier.coded {R = k} ⦃cR = ck⦄ {M = W.V'}⦄ ⦃mV = _⦄ ⦃modkV = _⦄
+              ⦃mW = _⦄ ⦃modkW = _⦄ ρV (ρ ⦃cR = ck⦄ W) g))
+
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} where
+    pub dual_tensor_iso_lin_hom-hom-hom-cast-finite :
+        (α₃ : Type ℓ) ⦃cα₃ : Coded α₃⦄ ⦃fα₁ : Field α₁⦄ ⦃gα₂ : Group α₂⦄ ⦃gα₃ : AddCommGroup α₃⦄
+        ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃h : FiniteDimensional α₁ α₃⦄ (b : FdRep α₁ α₂)
+        → Module.Finite α₁ (α₃ →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier b.V')
+    dual_tensor_iso_lin_hom-hom-hom-cast-finite α₃ b =
+        Module.Finite.linear_map α₁ α₁ α₃ (FgModuleCat.Carrier b.V')
+          ⦃finSN = FgModuleCat.Carrier.finite α₁ b.V'⦄
+
+    unfoldable abbrev pub dual_tensor_iso_lin_hom-hom-hom-cast :
+        ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ ⦃fα₁ : Field α₁⦄ ⦃gα₂ : Group α₂⦄
+        ⦃gα₃ : AddCommGroup α₃⦄ ⦃modα₁α₃ : Module α₁ α₃⦄ ⦃h : FiniteDimensional α₁ α₃⦄
+        {a : Representation α₁ α₂ α₃} {b : FdRep α₁ α₂}
+        (x : Module.Dual α₁ α₃ ⊗⟨ α₁ ⟩ FgModuleCat.Carrier b.V'
+          →ₗ⟨ α₁ ⟩ α₃
+          →ₗ⟨ α₁ ⟩ FgModuleCat.Carrier b.V')
+        → let instance ib = dual_tensor_iso_lin_hom-hom-hom-cast-finite α₃ b in
+          ↥ᴹ (of (Representation.dual a) ⊗ᶜ⟨ ⌜ FdRepᶜ α₁ α₂ ⌝ᵐ ⟩ b).V'.obj
+          →ₗ⟨ α₁ ⟩ ↥ᴹ (of (Representation.lin_hom a (ρ b))).V'.obj
+    unfolding ModuleCat-carrier
+    dual_tensor_iso_lin_hom-hom-hom-cast x = x
+
+  pub dual_tensor_iso_lin_hom-hom-hom {ℓ κ} :
+      {k : Type ℓ} ⦃ck : Coded k⦄ {G : Type κ} ⦃cG : Coded G⦄ {V : Type ℓ} ⦃cV : Coded V⦄
+      ⦃fk : Field k⦄ ⦃gG : Group G⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+      ⦃fdkV : FiniteDimensional k V⦄ (ρV : Representation k G V) (W : FdRep k G)
+      → (⇓ (dual_tensor_iso_lin_hom ρV W).hom).hom
+        ≡ ConcreteCategory-of_hom
+            (FgModuleCatᶜ k)
+            {FC = λ X Y. ↥ᴹ X.obj →ₗ⟨ k ⟩ ↥ᴹ Y.obj}
+            (λ X. ↥ᴹ X.obj)
+            {f = λ _ _. LinearMap.fun_like}
+            ⦃i = ObjectProperty.FullSubcategory.concrete_category (ModuleCat.is_fg k)⦄
+            (dual_tensor_iso_lin_hom-hom-hom-cast {a = ρV} {b = W}
+              (dual_tensor_hom k V (FgModuleCat.Carrier W.V')))
+  unfolding Action.mk_iso DFunLike.coe dual_tensor_iso_lin_hom dual_tensor_iso_lin_hom-hom-hom-cast
+      dual_tensor_iso_lin_hom_aux dual_tensor_iso_lin_hom_aux-cast LinearEquiv.of_bijective
+      LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top
+      LinearEquiv.to_fg_module_cat_iso LinearEquiv.trans LinearMap.cast_to_fg_module_cat
+      LinearMap.cod_restrict Submodule.subtype dual_tensor_hom_equiv
+  dual_tensor_iso_lin_hom-hom-hom ρV W = refl
+
+pub from FdRep use
+    has_forget₂ as FdRep-has_forget₂,
+    preserves_finite_limits_rep_forget₂ as FdRep-preserves_finite_limits_rep_forget₂,
+    preserves_finite_colimits_rep_forget₂ as FdRep-preserves_finite_colimits_rep_forget₂,
+    has_kernels as FdRep-has_kernels, full_rep_forget₂ as FdRep-full_rep_forget₂,
+    faithful_rep_forget₂ as FdRep-faithful_rep_forget₂
 
 -- ── rulesets
-pub ruleset simps = (Representation.left_regular_map_equiv_symm_apply_to_fun,
-    Representation.left_regular_map_equiv_apply,
-    Representation.finsupp_tensor_left_symm_apply_single,
-    Representation.of_mul_action_subsingleton_equiv_trivial_apply,
-    Representation.free_lift-to_linear_map, Representation.free_lift_l_equiv_apply,
-    Representation.finsupp_tensor_right_symm_apply_single,
-    Representation.finsupp_tensor_left_apply_tmul_apply,
-    Representation.left_regular_tensor_trivial_iso_free_apply_single-tmul-single,
-    Representation.diagonal_one_equiv_left_regular_apply_single,
-    Representation.left_regular_tensor_trivial_iso_free_symm_apply_single-single,
-    Representation.free_lift_l_equiv_symm_apply,
-    Representation.diagonal_one_equiv_left_regular_symm_apply_single,
-    Representation.finsupp_tensor_right_apply_tmul_apply,
-    Representation.of_mul_action_subsingleton_equiv_trivial_symm_apply,
-    Representation.free_lift-single-single)
+pub ruleset simps = (FdRep.hom-hom_action_ρ, FdRep.of_ρ', FdRep.end_ring_equiv_symm_comp-ρ,
+    FdRep.dual_tensor_iso_lin_hom-hom-hom)

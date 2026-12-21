@@ -1,483 +1,290 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `getxattrat` and `setxattrat` read a header, and then go on as a call with seven words does.
+-- Which of a call's rows Linux takes, given its arguments.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌^◌
-from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult, Never, asked_for, entering
-from Rattle.linux.specs.Lemmas.Follows.Follows use Stay, Then, Wp
-from Rattle.linux.specs.Lemmas.Follows.Futex.Faults use wp_fail_if_faults
-from Rattle.linux.specs.Lemmas.Follows.Group use calm
-from Rattle.linux.specs.Lemmas.Follows.Rules use
-    own_task, unchanged, wp_bind, wp_demand, wp_request, wp_same
-from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup, allocator_of
-from Rattle.linux.specs.Lemmas.Follows.Table use clear
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Ask use knows_part, model_row, part_of
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Choice use as_numbers, found_by_stricter
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use
-    AreWithin, buffer_for, guards_sent, has_room, kind_for, names_fit
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Invoke use IsRow, invokes
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Passing use word_in
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Perform use performs, splits_result
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Phases use Caller, enters_phase
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Pieces use has_field
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Pointers use
-    checks_each, must_fault, no_bad_pointer
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Rows use Serves, ServesWith, call_for
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use truncated
-from Rattle.linux.specs.Lemmas.Listed use
-    after_header, attribute_at, find_attribute, find_spread, if_asked, spread_words, word_from
-from Rattle.linux.specs.Lemmas.Operands use
-    Operand, as_passed, find_transfer, has_its_forms, if_valid, is_lendable, itself, may_ask,
-    operands_from, operands_of, resolved, transfer_with, wide
-from Rattle.linux.specs.Observe use numbers
-from Rattle.x86_processor.specs.Instruction use Registers
-from RattleLanguage.Bytes use range
-from RattleLanguage.Options use all, only_if
-from RattleLinux.Proofs use
-    attribute_row, by_attribute, call_of, call_table, indirect_call, kinds_of, room_in
-from RattleLists.Cases use both_true, both_true as and_right, by_test
-from RattleMemory.Memory use ThreadId
-from RattleThreads.Buffers use no_patch, seen_by
-from RattleThreads.Kernel use Transfer, bytes_in, finds_transfer, sent_from, transfers
-from RattleThreads.Machine use by_kernel, entered, gathers, holding, in_kernel
-from RattleThreads.Runs use stays, then_steps
-from RattleX86Words.Proofs.Words use toNat-shr, word_arithmetic
-from X86.Base.Bits use Byte, ofNat, toNat
-from X86.Init use eqBits, ◌==◌
-from X86.State.Regs use UserRegs
-from X86.State.Translation use AccessKind
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌-◌, ◌^◌, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use is_null_word, listed
+use RattleCallTable.Linux.External.Signature as Listed
+from RattleLemmas.Proofs.Tests use and_of_both
+from RattleLinux.SystemCalls use starts_with
+from RattleLists.Cases use both_true, both_true as and_right
+from RattleX86Words.Proofs.Equality use beq_by_number
+from RattleX86Words.Proofs.Words use toNat-and, word_arithmetic
+use X86.Base.Bits
+from X86.Base.Bits use ofNat, toNat
+from X86.Init use eqBits, eqNat, ~~~◌, ◌&&&◌, ◌==◌, ◌∈◌
+from X86.Proofs.Basics use by_cases
 use X86.Std.BitVec
-from X86.Std.BitVec use toNat_lt, ◌>>>◌
 use X86.Std.List
-use X86User.Abi.Sysno
 from X86User.Abi.Sysno use Sysno, eqSysno
-from X86User.Linux.External.Marshal use
-    Result-allows, Signature-invoke, Signature-words, State-argMustFault, argNat, external,
-    marshalArg
 from X86User.Linux.External.Rows use Signature-external, Signature-find
-from X86User.Linux.External.Signature use
-    FdUse, Locking, Param, Param-accepts, Param-truncate, Result, Signature, accepts
-from X86User.Linux.External.Special use xattrAt
-from X86User.Linux.Mm.Allocator use Allocator
-from X86User.Linux.Mm.UserCopy use copyFromUser
-from X86User.Linux.Monad use pinRead, syscallArgs, u64At
-from X86User.Linux.State use Scope-alone
-from X86User.Linux.Syscalls use doSyscall
-from X86User.Machine.AddressSpace use Buffer
+from X86User.Linux.External.Signature use Param, Param-accepts, Signature, accepts
 from X86User.Machine.Interface use U64
-from X86User.Machine.KernelProg use KernelReq
-from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from native.Bool use eqb, ltb
-from native.List use get_or
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from native.Bits use zero-bit_and
+from native.Bool use eqb
+from native.List use drop
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], map, ◌∷◌
-use std.Option
-from std.Option use none-ne-some, some, some-injective
-from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev its_call : (fills : Bool) → Sysno
-its_call fills = cond fills Sysno.getxattrat Sysno.setxattrat
+abbrev pub low_half : U64 → ℕ
+low_half word = toNat word % 2 ^ 32
 
-abbrev in_model : (fills : Bool) → Signature
-in_model fills =
-    Option.get_or (Signature-find (its_call fills) [])
-      (model_row Sysno.read Result.wide [] Locking.always [] FdUse.keeps)
+pub is_low_half : (word : U64) → Bits.field word 0 32 ≡ low_half word
+unfolding word_arithmetic Bits.field
+is_low_half _ = omega
 
--- ## A transfer says what its header was
+abbrev half_fits : ℕ → Param → Bool
+half_fits n (Param.const value) = eqb n value
+half_fits n (Param.flags mask) = eqb (bit_and n (2 ^ 32 - 1 - mask % 2 ^ 32)) 0
+half_fits _ _ = true
 
-was_found : (word : ℕ → ℕ) (passes is_valid : Bool) (own wants : Transfer)
-    → if_asked word passes (only_if is_valid own) ≡ some wants
-    → (passes ≡ true) × (is_valid ≡ true) × (after_header word own ≡ wants)
-was_found _ true true _ wants same = (refl, refl, some-injective _ wants same)
-was_found _ _ _ _ wants never = absurd (none-ne-some wants never)
+abbrev word_fits : U64 → Param → Bool
+word_fits word Param.null = eqb (toNat word) 0
+word_fits word param = half_fits (low_half word) param
 
-abbrev fields_in : (fills : Bool) → Transfer → ℕ × ℕ × ℕ
-fields_in true it =
-    ((get_or it.filled 0 (range 0 0)).start, get_or it.arguments 2 0, get_or it.arguments 3 0)
-fields_in false it =
-    ((get_or it.sent 3 (range 0 0)).start, get_or it.arguments 3 0, get_or it.arguments 4 0)
+abbrev pub is_sized : Param → Bool
+is_sized param = elim (listed param) [ Listed.Param.outSizedBy _ ↦ true | _ ↦ false ]
 
-mod _ (word own bytes : ℕ → ℕ) where
-  abbrev spread_transfer : (fills : Bool) → Transfer
-  spread_transfer fills =
-      let row = attribute_row fills in
-      transfer_with itself row.name (operands_of itself row own bytes)
+-- What decides whether a row takes an argument.
+abbrev test_in : Param → Param
+test_in (Param.checked _ it) = test_in it
+test_in (Param.const value) = Param.const value
+test_in (Param.flags mask) = Param.flags mask
+test_in Param.null = Param.null
+test_in _ = Param.int
 
-  was_spread : (fills : Bool) (wants : Transfer)
-      → find_spread word fills own bytes ≡ some wants
-      → (may_ask (attribute_row fills) own ≡ true)
-        × (after_header word (spread_transfer fills) ≡ wants)
-  was_spread fills wants found =
-      let row = attribute_row fills in
-      let is_valid =
-        all (is_lendable itself) (operands_of itself row own bytes)
-        && (call_of row).accepts (sent_from bytes (spread_transfer fills)) in
-      let it = was_found word (may_ask row own) is_valid (spread_transfer fills) wants found in
-      (it.0, it.2)
+abbrev tests_of : Signature → List Param
+tests_of row = map test_in row.params
 
-  has_fields : (fills : Bool)
-      → fields_in fills (after_header word (spread_transfer fills))
-        ≡ (own 4, own 5 % 2 ^ 32, own 6 % 2 ^ 32)
-  has_fields true = refl
-  has_fields false =
-      by_test (eqb (own 4) 0)
-        (λ is_null.
-          let is_zero : 0 ≡ own 4 = grind_qf only is_null in
-          rw is_null (ap {B = ℕ × ℕ × ℕ} (λ it. (it, own 5 % 2 ^ 32, own 6 % 2 ^ 32)) is_zero))
-        λ not_null. rw not_null
+-- The same for MIR's copy of a row.
+abbrev pub test_for : Listed.Param → Param
+test_for (Listed.Param.const value) = Param.const value
+test_for (Listed.Param.flags mask) = Param.flags mask
+test_for Listed.Param.null = Param.null
+test_for (Listed.Param.outSizedBy index) = Param.outSizedBy index
+test_for _ = Param.int
 
-mod _ (word : ℕ → ℕ) (fills : Bool) (wants : Transfer) where
-  abbrev Finds : (bytes : ℕ → ℕ) → Type 0
-  Finds bytes = find_attribute word fills bytes ≡ some wants
+-- A null address would fit an earlier row.
+abbrev pub number_fits : (low whole : ℕ) → Param → Bool
+number_fits _ whole Param.null = eqb whole 0
+number_fits _ whole (Param.outSizedBy _) = not (eqb whole 0)
+number_fits low _ param = half_fits low param
 
-  abbrev words_in : (bytes : ℕ → ℕ) (index : ℕ) → ℕ
-  words_in bytes = spread_words word (attribute_at bytes (word 4))
+of_half : (word : U64) (mask : ℕ)
+    → (toNat (Bits.slice word 0 32) ≡ low_half word)
+      × (toNat (~~~ ofNat 32 mask) ≡ 2 ^ 32 - 1 - mask % 2 ^ 32)
+      × (toNat (ofNat 32 0) ≡ 0)
+unfolding word_arithmetic ~~~◌
+of_half _ _ = (omega, omega, refl)
 
-  pub has_attribute_name : (bytes : ℕ → ℕ) → Finds bytes → (attribute_row fills).name ≡ wants.name
-  has_attribute_name bytes found i =
-      ((was_spread word (words_in bytes) bytes fills wants found).1 i).name
+pub as_numbers :
+    (word : U64) (param : Param) → Param-accepts word param ≡ word_fits word (test_in param)
+unfolding Param-accepts
+as_numbers word Param.null = is_null_word word
+as_numbers word (Param.const _) = grind_qf only (is_low_half word)
+as_numbers word (Param.flags mask) =
+    let others = Bits.slice word 0 32 &&& ~~~ ofNat 32 mask in
+    let (half, rest, none) = of_half word mask in
+    beq_by_number toNat others (ofNat 32 0) (BitVec.ext others (ofNat 32 0)) ∙ λ i.
+    eqb ((toNat-and (Bits.slice word 0 32) (~~~ ofNat 32 mask) ∙ λ j. bit_and (half j) (rest j)) i)
+      (none i)
+as_numbers word (Param.checked _ it) = as_numbers word it
+as_numbers _ _ = refl
 
-  sends_header : (bytes : ℕ → ℕ) → Finds bytes → AreWithin [ range (word 4) 16 ] wants.sent
-  sends_header bytes found =
-      subst (λ (own : Transfer). AreWithin [ range (word 4) 16 ] own.sent)
-        (was_spread word (words_in bytes) bytes fills wants found).1
-        λ _ inside. grind_qf only inside
+abbrev pub all_pass : List Param → List U64 → Bool
+all_pass params given = List.all (List.zip params given) λ it. word_fits it.1 it.0
 
-  same_header : (first second : ℕ → ℕ)
-      → Finds first
-      → Finds second
-      → attribute_at first (word 4) ≡ attribute_at second (word 4)
-  same_header first second before after =
-      let shown = λ (bytes : ℕ → ℕ) (found : Finds bytes).
-        ap (fields_in fills) (sym (was_spread word (words_in bytes) bytes fills wants found).1)
-        ∙ has_fields word (words_in bytes) bytes fills in
-      let same = sym (shown first before) ∙ shown second after in
-      let low : words_in first 5 % 2 ^ 32 ≡ words_in second 5 % 2 ^ 32 = λ i. (same i).1 in
-      let high : words_in first 6 % 2 ^ 32 ≡ words_in second 6 % 2 ^ 32 = λ i. (same i).2 in
-      let both : words_in first 5 ≡ words_in second 5 = omega only (low, high) in
-      λ i. ((same i).0, both i)
+abbrev pub all_fit : List Param → List U64 → Bool
+all_fit params given =
+    List.all (List.zip params given) λ it. number_fits (low_half it.1) (toNat it.1) it.0
 
--- ## The call with seven words
+fit_passes : (params : List Param) (given : List U64)
+    → all_fit params given ≡ true
+    → all_pass params given ≡ true
+fit_passes (Param.null ∷ params) (_ ∷ given) do_fit =
+    grind_qf only (do_fit, fit_passes params given)
+fit_passes (_ ∷ params) (_ ∷ given) do_fit = grind_qf only (do_fit, fit_passes params given)
+fit_passes _ _ _ = refl
 
-mod _ (word : ℕ → U64) where
-  abbrev seven_words : List U64
-  seven_words = map word [ 0, 1, 2, 3, 4, 5, 6 ]
+abbrev has_size : Param → Bool
+has_size (Param.outSizedBy _) = true
+has_size _ = false
 
-  abbrev given_for : (fills : Bool) → List U64
-  given_for fills = Signature-words (in_model fills) seven_words
+abbrev is_null : Param → Bool
+is_null Param.null = true
+is_null _ = false
 
-  by_computing :
-      (Signature-find Sysno.setxattrat seven_words ≡ some (in_model false))
-      × (List.find? (λ (own : Signature). own.call == Sysno.getxattrat) Signature-external
-          ≡ some (in_model true))
-      × (accepts (in_model true) Sysno.getxattrat seven_words
-          ≡ (Param-accepts (word 6) (Param.const 0) && true))
-  unfolding x86_user-specs-Proofs-Unfold-all
-  by_computing = (refl, refl, refl)
+-- Among their first few arguments, the other row has a null where ours has an address.
+abbrev clashes : (count : ℕ) (ours other : List Param) → Bool
+clashes (suc count) (own ∷ ours) (param ∷ other) =
+    has_size own && is_null param || clashes count ours other
+clashes _ _ _ = false
 
-  is_found : (fills : Bool)
-      → may_ask (attribute_row fills) (λ i. toNat (word i)) ≡ true
-      → Signature-find (its_call fills) seven_words ≡ some (in_model fills)
-  unfolding Signature-find accepts
-  is_found false _ = by_computing.0
-  is_found true passes =
-      let has_no_flags : Param-accepts (word 6) (Param.const 0) ≡ true =
-        grind_qf only (passes, as_numbers (word 6) (Param.const 0)) in
-      found_by_stricter (λ (own : Signature). own.call == Sysno.getxattrat)
-        (λ own. accepts own Sysno.getxattrat seven_words) (in_model true) Signature-external
-        (λ own e'. (both_true (own.call == Sysno.getxattrat) _ e').0)
-        (λ _. by_computing.2 ∙ ap (◌&& true) has_no_flags) by_computing.1
+not_both : (word : U64) (own param : Param)
+    → (number_fits (low_half word) (toNat word) own ≡ true) × (word_fits word param ≡ true)
+    → has_size own && is_null param ≡ false
+not_both _ (Param.outSizedBy _) Param.null both = grind_qf only both
+not_both _ _ _ _ = refl
 
-  abbrev has_rooms : (fills : Bool) → Bool
-  has_rooms fills = all (has_room (given_for fills)) (in_model fills).params
+no_clash : (count : ℕ) (ours other : List Param) (given : List U64)
+    → count ≤ List.length given
+    → all_fit ours given ≡ true
+    → all_pass other given ≡ true
+    → clashes count ours other ≡ false
+no_clash zero _ _ _ _ _ _ = refl
+no_clash (suc _) _ _ [] never _ _ = absurd (omega only never)
+no_clash (suc count) (own ∷ ours) (param ∷ other) (word ∷ given) enough do_fit do_pass =
+    grind_qf only (do_fit, do_pass, not_both word own param,
+      no_clash count ours other given (omega only enough))
+no_clash _ _ _ _ _ _ _ = refl
 
-  the_rooms :
-      (has_rooms false ≡ true)
-      × (has_rooms true ≡ (ltb 0 (toNat (Param-truncate (word 5) Param.int)) && true))
-  unfolding x86_user-specs-Proofs-Unfold-all
-  the_rooms = (refl, refl)
+each_as_numbers : (params : List Param) (given : List U64)
+    → List.all (List.zip params given) (λ it. Param-accepts it.1 it.0)
+      ≡ all_pass (map test_in params) given
+each_as_numbers (param ∷ params) (word ∷ given) i =
+    as_numbers word param i && each_as_numbers params given i
+each_as_numbers _ _ _ = true
 
-  has_its_rooms : (fills : Bool)
-      → may_ask (attribute_row fills) (λ i. toNat (word i)) ≡ true
-      → has_rooms fills ≡ true
-  has_its_rooms false _ = the_rooms.0
-  has_its_rooms true passes = the_rooms.1 ∙ grind_qf only (passes, truncated (word 5))
+all_as_numbers : (row : Signature) (call : Sysno) (given : List U64)
+    → accepts row call given ≡ (row.call == call && all_pass (tests_of row) given)
+unfolding accepts
+all_as_numbers row call given i = row.call == call && each_as_numbers row.params given i
 
-  mod _ (old : ℕ → ℕ) where
-    abbrev with_null : (fills is_null : Bool) → List (Operand U64)
-    with_null fills is_null =
-        let one =
-          λ (i : ℕ). get_or (as_passed toNat (attribute_row fills) word old) i (wide (word i)) in
-        let value = cond (not fills && is_null) (wide (word 4)) (one 4) in
-        [ one 0, one 1, one 2, one 3, value, one 5, one 6 ]
+abbrev suits : (command : List ℕ) → List Param → Bool
+suits (first ∷ command) (param ∷ params) = half_fits first param && suits command params
+suits _ _ = true
 
-    abbrev operands_for : (fills : Bool) → List (Operand U64)
-    operands_for fills = with_null fills (eqb (toNat (word 4)) 0)
+half_of_fit : (word : U64) (param : Param)
+    → word_fits word param ≡ true
+    → half_fits (low_half word) param ≡ true
+half_of_fit _ Param.null _ = refl
+half_of_fit _ _ does_fit = does_fit
 
-    abbrev as_marshaled : (fills : Bool) → List (Operand U64)
-    as_marshaled fills = map (resolved toNat) (
-        operands_from toNat word old (argNat (given_for fills)) 0
-          (map (kind_for 128) (in_model fills).params))
+fit_suits : (command : List ℕ) (params : List Param) (given : List U64)
+    → starts_with command (map low_half given) ≡ true
+    → all_pass params given ≡ true
+    → suits command params ≡ true
+fit_suits (first ∷ command) (param ∷ params) (word ∷ given) starts do_fit =
+    let same : low_half word ≡ first = grind_qf only starts in
+    let here =
+      rw same at (half_of_fit word param ((both_true _ (all_pass params given) do_fit).0)) in
+    and_of_both (half_fits first param) _ here (
+      fit_suits command params given (grind_qf only starts)
+        ((and_right (word_fits word param) _ do_fit).1))
+fit_suits (_ ∷ _) (_ ∷ _) [] never _ = cc only never
+fit_suits _ _ _ _ _ = refl
 
-    abbrev with_size : (fills : Bool) (size : ℕ) → List (Operand U64)
-    with_size fills size =
-        map (resolved toNat)
-          (operands_from toNat word old (λ _. size) 0 (kinds_of (attribute_row fills)))
+later_suit : (index : ℕ) (command : List ℕ) (params : List Param) (given : List U64)
+    → starts_with command (drop index (map low_half given)) ≡ true
+    → all_pass params given ≡ true
+    → suits command (drop index params) ≡ true
+later_suit zero command params given starts do_fit = fit_suits command params given starts do_fit
+later_suit (suc index) command (param ∷ params) (word ∷ given) starts do_fit =
+    later_suit index command params given starts ((and_right (word_fits word param) _ do_fit).1)
+later_suit (suc _) (_ ∷ _) (_ ∷ _) [] never _ = cc only never
+later_suit (suc _) (_ ∷ _) [] _ _ _ = refl
+later_suit _ _ _ _ _ _ = refl
 
-    same_operands : (fills : Bool) → operands_for fills ≡ as_marshaled fills
-    unfolding x86_user-specs-Proofs-Unfold-all
-    same_operands true = ap (with_size true) (sym (truncated (word 5)))
-    same_operands false = ap (with_size false) (sym (truncated (word 5)))
+pub found_by_stricter : {A : Type 0} (loose strict : A → Bool) (it : A) (items : List A)
+    → ((other : A) → strict other ≡ true → loose other ≡ true)
+    → (loose it ≡ true → strict it ≡ true)
+    → List.find? loose items ≡ some it
+    → List.find? strict items ≡ some it
+found_by_stricter _ _ _ [] _ _ never = never
+found_by_stricter loose strict it (first ∷ rest) implies passes found =
+    grind_qf only
+      (found, passes, implies first, found_by_stricter loose strict it rest implies passes)
 
-    has_no_name : (fills : Bool) → names_fit word old 0 (in_model fills).params ≡ true
-    unfolding x86_user-specs-Proofs-Unfold-all
-    has_no_name true = refl
-    has_no_name false = refl
+-- The model's row tests nothing here, or the same as MIR's.
+abbrev is_implied : (ours theirs : Param) → Bool
+is_implied (Param.const own) (Param.const other) = eqb own other
+is_implied (Param.flags own) (Param.flags other) = eqb own other
+is_implied Param.null Param.null = true
+is_implied _ Param.int = true
+is_implied _ _ = false
 
-    same_transfer : (fills : Bool)
-        → if_valid toNat (attribute_row fills) old (operands_for fills)
-          ≡ find_transfer itself (attribute_row fills) (λ i. toNat (word i)) old
-    same_transfer true = refl
-    same_transfer false =
-        by_test (eqb (toNat (word 4)) 0) (λ is_null. rw is_null) λ not_null. rw not_null
+abbrev are_implied : (ours theirs : List Param) → Bool
+are_implied (own ∷ ours) (other ∷ theirs) = is_implied own other && are_implied ours theirs
+are_implied _ theirs = List.isEmpty theirs
 
-    is_row : (fills is_null : Bool)
-        → with_null fills is_null ≡ as_marshaled fills
-        → has_rooms fills ≡ true
-        → IsRow
-            (attribute_row fills)
-            (in_model fills)
-            word
-            (given_for fills)
-            old
-            (with_null fills is_null)
-    unfolding x86_user-specs-Proofs-Unfold-all call_table
-    is_row false true same rooms = record {
-      has_name = refl;
-      is_traced = (refl, refl);
-      is_listed = (indirect_call (by_attribute false), refl);
-      has_kinds = refl;
-      has_operands = same;
-      are_known = refl;
-      have_room = rooms;
-      has_no_list = refl;
-      in_model = refl;
-      are_shown = refl;
-      same_paths = refl;
-      is_paired = refl;
-      finds_sizes = refl;
-      polls_first = refl;
-      is_received = refl;
-      counts_the_first = refl;
-      is_bounded = refl;
-      has_limit = refl;
-      sends_no_signal = refl;
-      has_verbs = refl;
-      has_places = refl;
-      is_as_given = refl;
-      returns_replaced = refl;
-      removes = refl;
-    }
-    is_row fills _ same rooms = record {
-      has_name = refl;
-      is_traced = (refl, refl);
-      is_listed = (indirect_call (by_attribute fills), refl);
-      has_kinds = refl;
-      has_operands = same;
-      are_known = refl;
-      have_room = rooms;
-      has_no_list = refl;
-      in_model = refl;
-      are_shown = refl;
-      same_paths = refl;
-      is_paired = refl;
-      finds_sizes = refl;
-      polls_first = refl;
-      is_received = refl;
-      counts_the_first = refl;
-      is_bounded = refl;
-      has_limit = refl;
-      sends_no_signal = refl;
-      has_verbs = refl;
-      has_places = refl;
-      is_as_given = refl;
-      returns_replaced = refl;
-      removes = refl;
-    }
+still_fits : (word : U64) (own other : Param)
+    → is_implied own other ≡ true
+    → word_fits word own ≡ true
+    → word_fits word other ≡ true
+still_fits _ (Param.flags own) (Param.flags other) same holds =
+    let is_it : own ≡ other = grind_qf only same in rw is_it at holds
+still_fits _ (Param.const _) _ same holds = grind_qf only (same, holds)
+still_fits _ _ Param.int _ _ = refl
+still_fits _ _ _ same holds = grind_qf only (same, holds)
 
-mod _ (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers) (fills : Bool) where
-  abbrev with_pins : Transfer → List Buffer → Stay setup
-  with_pins wants pins =
-      record (entering setup id (in_kernel registers (transfers wants) entered)) { pins = pins }
+still_pass : (ours theirs : List Param) (given : List U64)
+    → are_implied ours theirs ≡ true
+    → all_pass ours given ≡ true
+    → all_pass theirs given ≡ true
+still_pass (own ∷ ours) (other ∷ theirs) (word ∷ given) same holds =
+    grind_qf only (same, holds, still_fits word own other, still_pass ours theirs given)
+still_pass [] (_ ∷ _) _ never _ = absurd (false≢true never)
+still_pass _ _ _ _ _ = refl
 
-  abbrev caller : Transfer → Caller
-  caller wants = record {
-    slot = slot;
-    id = id;
-    registers = registers;
-    wants = wants;
-    pins = [];
-    duty = clear;
-  }
+mod _ {A : Type 0} (loose is_last : A → Bool) where
+  abbrev up_to_last : List A → List A
+  up_to_last [] = []
+  up_to_last (first ∷ rest) =
+      cond (loose first) (first ∷ cond (is_last first) [] (up_to_last rest)) (up_to_last rest)
 
-  mod _ (word : ℕ → U64) (pins : List Buffer) (now : Scene setup) where
-    abbrev Starts : Transfer → Type 0
-    Starts wants =
-        let given = given_for word fills in
-        let it = in_model fills in
-        Sees slot (with_pins wants pins).local now
-        → (List.any (List.zip it.params given) (State-argMustFault now.kernel given) ≡ false)
-          × Then slot (with_pins wants pins) now now.kernel now.events (
-              Wp slot (HasResult slot registers (transfers wants)) Never (
-                Signature-invoke it slot now.kernel given
-                  (λ result. Result-allows given result it.result) (marshalArg given)))
+  found_by_then : (strict : A → Bool) (items : List A)
+      → ((it : A) → strict it ≡ true → loose it ≡ true)
+      → ((it : A) → loose it ≡ true → is_last it ≡ true → strict it ≡ true)
+      → List.any (up_to_last items) is_last ≡ true
+      → (it : A) × (List.find? strict items ≡ some it) × (it ∈ up_to_last items)
+  found_by_then _ [] _ _ never = absurd (false≢true never)
+  found_by_then strict (first ∷ rest) implies stops ends =
+      by_cases (strict first) (λ here. (first, rw here, rw (implies first here) ◌∈◌.head))
+        λ passed.
+          by_cases (loose first)
+            (λ listed.
+              let goes_on : is_last first ≡ false = grind_qf only (passed, stops first listed) in
+              let it = found_by_then strict rest implies stops (rw (listed, goes_on) at ends) in
+              (it.0, rw passed it.1, rw (listed, goes_on) (◌∈◌.tail it.2)))
+            λ skipped.
+              let it = found_by_then strict rest implies stops (rw skipped at ends) in
+              (it.0, rw passed it.1, rw skipped it.2)
 
-    starts : (held : ℕ → ℕ) (asked : Transfer)
-        → find_spread held fills (λ i. toNat (word i)) (seen_by now.process.memory id) ≡ some asked
-        → Starts asked
-    starts held asked found =
-        let old = seen_by now.process.memory id in
-        let row = attribute_row fills in
-        let given = given_for word fills in
-        let operands = operands_for word old fills in
-        let own = transfer_with toNat row.name operands in
-        let wants = after_header held own in
-        let passes = may_ask row λ i. toNat (word i) in
-        let are_filled = all (is_lendable toNat) operands in
-        let paths_end = (call_of row).accepts (sent_from old own) in
-        let (was_passed, is_valid, is_asked) =
-          was_found held passes (are_filled && paths_end) own asked
-            (ap (if_asked held passes) (same_transfer word old fills) ∙ found) in
-        let it =
-          is_row word old fills (eqb (toNat (word 4)) 0) (same_operands word old fills)
-            (has_its_rooms word fills was_passed) in
-        let have_bytes = (both_true are_filled paths_end is_valid).0 in
-        subst Starts is_asked λ sees.
-          (ap (λ each. List.any each (State-argMustFault now.kernel given)) it.is_paired
-              ∙ checks_each word given old (room_in row) now.kernel 0 (in_model fills).params
-                  it.are_known it.have_room
-                  (ap (all (is_lendable toNat)) (sym it.has_operands) ∙ have_bytes)
-                  (ap (λ each. List.any each (must_fault now.kernel)) (sym it.has_operands)
-                    ∙ no_bad_pointer setup (caller wants) sees operands have_bytes
-                        (λ _ inside. grind_qf only inside) λ _ inside. inside),
-            (_,
-            enters_phase setup (caller wants) entered calm false no_patch sees
-              (holding (sent_from old wants)) calm (part_of wants.filled old) pins now.process.trace
-              now.events
-              (λ is_own. then_steps id sees.scene.is_running (by_kernel is_own gathers) stays)
-              sees.scene.ordinary sees.scene.trace (λ _. refl) sees.scene.ledger sees.knows.mood
-              (knows_part wants.filled old) λ _ _ holds. holds,
-            invokes setup slot id registers it [ range (held 4) 16 ] pins now sees have_bytes
-              (has_no_name word old fills)
-              ((λ i. (sym it.has_kinds i).0 (sent_from old own))
-                ∙ has_its_forms row (sent_from old own)
-                    ((and_right are_filled paths_end is_valid).1))))
+mod _ (call : Sysno) (index : ℕ) (command : List ℕ) (ours : List Param) where
+  abbrev is_candidate : Signature → Bool
+  is_candidate row =
+      row.call == call
+      && (suits command (drop index (tests_of row)) && not (clashes 6 ours (tests_of row)))
 
--- ## Reading the header
+  abbrev pub takes_ours : Signature → Bool
+  takes_ours row = are_implied ours (tests_of row)
 
-abbrev with_header : (word : ℕ → U64) (header : List Byte) (index : ℕ) → U64
-with_header word header index =
-    get_or [ word 0, word 1, word 2, word 3, u64At header 0, u64At header 8 ] index
-      (u64At header 8 >>> 32)
+  -- The rows that Linux may take for arguments that fit ours.
+  abbrev pub candidates : List Signature
+  candidates = up_to_last is_candidate takes_ours Signature-external
 
-abbrev words_of : (header : List Byte) → ℕ × ℕ
-words_of header = (toNat (u64At header 0), toNat (u64At header 8))
-
-are_spread : (word : ℕ → U64) (header : List Byte) (index : ℕ)
-    → toNat (with_header word header index)
-      ≡ spread_words (λ i. toNat (word i)) (words_of header) index
-are_spread _ header (suc (suc (suc (suc (suc (suc _)))))) = toNat-shr (u64At header 8) 32
-are_spread _ _ _ = refl
-
-has_words : (memory : ℕ → ℕ) (start : ℕ) (header : List Byte)
-    → numbers header ≡ bytes_in memory start 16
-    → words_of header ≡ attribute_at memory start
-has_words memory start header same =
-    let is_first : start ≡ start + 0 = omega in
-    let value =
-      ap (word_from memory) is_first
-      ∙ (has_field {size = 16} memory start header 0 8 same refl).0 in
-    let both : toNat (u64At header 8) ≡ word_from memory (start + 8) % 2 ^ 64 =
-      omega only
-        ((has_field {size = 16} memory start header 8 0 same refl).0, toNat_lt (u64At header 8)) in
-    λ i. (sym value i, both i)
-
-sixteen : (toNat (ofNat 64 16) ≡ 16) × ((ofNat 64 16 == ofNat 64 16) ≡ true)
-unfolding word_arithmetic
-sixteen = (refl, refl)
-
-is_sixteen : (word : U64) → eqb (toNat word) 16 ≡ true → (word == ofNat 64 16) ≡ true
-is_sixteen word same =
-    ap (λ (it : U64). it == ofNat 64 16)
-      (BitVec.ext word (ofNat 64 16) (grind_qf only (same, sixteen.0)))
-    ∙ sixteen.1
-
-is_passed_on : {allocator : Allocator} (fills : Bool) (slot : ℕ) (context : UserRegs)
-    → let word = word_in context in
-      doSyscall allocator Scope-alone slot context (call_for (attribute_row fills))
-      ≡ xattrAt slot (its_call fills) (word 4) (word 5) (map word [ 0, 1, 2, 3, 4, 5 ])
-unfolding doSyscall syscallArgs Sysno.decode Sysno.numbers
-is_passed_on true _ _ = refl
-is_passed_on false _ _ = refl
-
-pub serves_attribute :
-    (fills : Bool) (setup : Setup) (slot : ℕ) (id : ThreadId) (registers : Registers)
-    (context : UserRegs) (wants : Transfer)
-    → let held = λ (i : ℕ). toNat (word_in context i) in
-      eqb (held 5) 16 ≡ true
-      → (bytes : ℕ → ℕ) × (find_attribute held fills bytes ≡ some wants)
-      → asked_for setup registers ≡ some (finds_transfer (find_attribute held fills))
-      → Serves setup slot id registers
-          (transfers wants)
-          (doSyscall (allocator_of setup) Scope-alone slot context (call_for (attribute_row fills)))
-unfolding xattrAt copyFromUser pinRead
-serves_attribute fills setup slot id registers context wants has_size (bytes, found) asks =
-    let word = word_in context in
-    let held = λ (i : ℕ). toNat (word i) in
-    let buffer = buffer_for AccessKind.read (word 4) 16 in
-    let stay = with_pins setup slot id registers fills wants [ buffer ] in
-    let guards =
-      guards_sent setup (caller setup slot id registers fills wants) (word 4) 16
-        (sends_header held fills wants bytes found) in
-    let memory = λ (now : Scene setup). seen_by now.process.memory id in
-    let finds = λ (now : Scene setup) (sees : Sees slot stay.local now).
-      (sees.sound id).is_found registers wants _ (own_task sees refl) asks (memory now)
-        λ _ _. refl in
-    let goes_on : (first : Scene setup)
-        → Sees slot stay.local first
-        → (header : List Byte) → numbers header ≡ bytes_in (memory first) (held 4) 16
-        → ServesWith [ buffer ] setup slot id registers (transfers wants)
-            (external slot (its_call fills) (seven_words (with_header word header))) =
-      λ first saw header was_read.
-        let own = with_header word header in
-        let still : (now : Scene setup)
-            → Sees slot stay.local now
-            → find_spread held fills (λ i. toNat (own i)) (memory now) ≡ some wants =
-          λ now sees.
-            ap (λ each. find_spread held fills each (memory now))
-              (fun_ext (are_spread word header)
-                ∙ ap (spread_words held) (
-                    has_words (memory first) (held 4) header was_read
-                    ∙ same_header held fills wants (memory first) (memory now) (finds first saw)
-                        (finds now sees)))
-            ∙ finds now sees in
-        let passes =
-          (was_spread held (λ i. toNat (own i)) (memory first) fills wants (still first saw)).0 in
-        performs {stay = stay}
-          (λ result _.
-            splits_result {slot = slot} (HasResult slot registers (transfers wants)) result)
-          (its_call fills) (seven_words own) (given_for own fills) (in_model fills)
-          (is_found own fills passes) refl
-          λ now sees.
-            starts setup slot id registers fills own [ buffer ] now held wants (still now sees)
-              sees in
-    wp_same _ (is_passed_on fills slot context) (
-      wp_bind _ _ (
-        wp_demand _ (is_sixteen (word 5) has_size) (
-          wp_bind _ _ (
-            wp_bind _ _ (
-              wp_fail_if_faults buffer guards (
-                wp_request (KernelReq.pinRead buffer) (guards,
-                  λ now sees header was_read.
-                    (_, unchanged {stay = stay} sees, goes_on now sees header was_read))))))))
+  pub takes_a_row : (given : List U64)
+      → 6 ≤ List.length given
+      → List.any candidates takes_ours ≡ true
+      → starts_with command (drop index (map low_half given)) ≡ true
+      → all_fit ours given ≡ true
+      → (row : Signature) × (Signature-find call given ≡ some row) × (row ∈ candidates)
+  unfolding Signature-find
+  takes_a_row given enough ends starts do_fit =
+      let both = λ (other : Signature) (accepted : accepts other call given ≡ true).
+        sym (all_as_numbers other call given) ∙ accepted in
+      found_by_then is_candidate takes_ours (λ it. accepts it call given) Signature-external
+        (λ other accepted.
+          let do_pass = (and_right (other.call == call) _ (both other accepted)).1 in
+          and_of_both (other.call == call) _
+            ((both_true _ (all_pass (tests_of other) given) (both other accepted)).0)
+            (and_of_both _ _ (later_suit index command (tests_of other) given starts do_pass)
+              (ap not (no_clash 6 ours (tests_of other) given enough do_fit do_pass))))
+        (λ other is_one is_last.
+          all_as_numbers other call given
+          ∙ and_of_both (other.call == call) _ ((both_true (other.call == call) _ is_one).0)
+              (still_pass ours (tests_of other) given is_last (fit_passes ours given do_fit)))
+        ends

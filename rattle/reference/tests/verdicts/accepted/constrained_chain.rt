@@ -3,9 +3,14 @@
 
 //= valid
 
-trait B {
-    type X;
+struct W<T>(T);
+impl W<u8> {
+    fn f() {}
 }
-trait A {}
-impl<V, U: B<X = V>, T: B<X = U>> A for T {}
+impl W<u16> {
+    fn f() {}
+}
+impl<T> W<T> {
+    fn g() {}
+}
 fn main() -> u8 { 0 }

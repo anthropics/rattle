@@ -1,243 +1,140 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where each convention puts each word of a call.
+//! Makes `extern "C" fn` pointers point to code.
 //!
-//! | Value | Rattle | C |
-//! | --- | --- | --- |
-//! | A float | A float register, or else the next word | A float register, or else the stack |
-//! | Up to 16 bytes | The next one or two words | Registers of its classes, or else all on the stack |
-//! | More | Its address, in the next word | A copy on the stack |
-//! | A result of up to 56 bytes | `rax`, `rdx`, `rcx`, `rsi`, `rdi`, `r8` and `r9` | As a larger one, past 16 bytes |
-//! | A larger result | Its address, in `r11` | Its address, as a first argument and in `rax` |
+//! In MIR, one is the address of a constant that has an ordinary pointer to the function. Source can
+//! make no other ordinary pointer to such a function, so that is how those constants are found.
 
-use crate::classes::{Class, Value};
+use crate::{adapter_id, definitions};
+use base::ItemId;
 use foreign::{Crossing, Role};
-use layout::{Concrete, Environment, Types};
-use mir::{Generics, Ty};
+use object::{
+    Batch, Code, Contents, Data, Declaration, Definition, Object, Pointer, Relocation, Symbol,
+    foreign_id,
+};
+use std::collections::HashMap;
 
-pub const WORD_REGISTERS: u8 = 6;
-
-pub const FLOAT_REGISTERS: u8 = 8;
-
-/// Registers are numbered in the order that they are handed out.
-#[derive(Clone, Copy)]
-pub enum Slot {
-    Word(u8),
-    Float(u8),
-    /// This many bytes into the arguments on the stack.
-    Stack(u64),
-}
-
-/// One word of a value, or the whole of a large one.
-#[derive(Clone, Copy)]
-pub struct Piece {
-    pub(crate) value: Value,
-    pub(crate) ours: Slot,
-    pub(crate) theirs: Slot,
-}
-
-#[derive(Drop)]
-pub struct Plan {
-    pub(crate) arguments: Pieces,
-    /// It is empty for a large result.
-    pub(crate) results: Pieces,
-    pub(crate) returned: Value,
-}
-
-impl Plan {
-    #[partial]
-    pub fn new(types: &mut Types<'_>, crossing: &Crossing) -> Option<Plan> {
-        let (parameters, returned) = values(types, crossing)?;
-
-        let (mut arguments, mut results) = (Pieces::new(), Pieces::new());
-        if returned.is_large() {
-            arguments.theirs.next_word();
-        } else {
-            results.add(returned);
-        }
-
-        for index in 0..parameters.len() {
-            if index == 0 && matches!(crossing.role(), Role::CallOfPointer) {
-                arguments.ours.next_word();
-                continue;
-            }
-            arguments.add(parameters[index]);
-            if parameters[index].starts_slice {
-                arguments.add(Value::word());
-            }
-        }
-        Some(Plan {
-            arguments,
-            results,
-            returned,
-        })
+/// Each object also gets these imports.
+pub fn redirect(
+    objects: &[Object],
+    crossings: &[Crossing],
+    imports: &[Declaration],
+) -> Vec<Object> {
+    let (targets, mut redirected) = (Targets::new(objects, crossings), Vec::new());
+    for object in objects {
+        redirected.push(targets.object(object, imports));
     }
+    redirected
 }
 
-/// The parameters and the result. Only a slice's elements can depend on a generic argument, and they
-/// don't matter, so any arguments will do.
-#[partial]
-fn values(types: &mut Types<'_>, crossing: &Crossing) -> Option<(Vec<Value>, Value)> {
-    let header = crossing.header().get();
-    let generic_args = vec![Concrete::scalar(Ty::Unit); header.generics.parameter_count as usize];
-    let environment = instantiate(types, &header.generics, &generic_args)?;
-
-    let mut parameters = Vec::new();
-    for ty in header.parameters.clone() {
-        let value = if crossing.is_slice(parameters.len()) {
-            Value {
-                starts_slice: true,
-                ..Value::word()
-            }
-        } else {
-            Value::of(types, environment.resolve(ty).ok()?)?
-        };
-        parameters.push(value);
-    }
-    Some((
-        parameters,
-        Value::of(types, environment.resolve(header.result).ok()?)?,
-    ))
-}
-
-#[partial]
-fn instantiate(
-    types: &mut Types<'_>,
-    generics: &Generics<'_>,
-    arguments: &[Concrete],
-) -> Option<Environment> {
-    if types.owns_all(arguments) {
-        types.instantiate(generics, arguments).ok()
-    } else {
-        None
+/// The code that C is to call for a function.
+fn code_of(crossing: &Crossing) -> Option<ItemId> {
+    match crossing.role() {
+        Role::Entry => Some(adapter_id(crossing)),
+        Role::Import => Some(foreign_id(crossing.symbol()?.as_str())),
+        Role::ShimImport | Role::CallOfPointer | Role::ThreadEnd => None,
     }
 }
 
 #[derive(Drop)]
-pub struct Pieces {
-    all: Vec<Piece>,
-    ours: Slots,
-    theirs: Slots,
+struct Targets {
+    by_constant: HashMap<ItemId, ItemId>,
 }
 
-impl Pieces {
-    fn new() -> Pieces {
-        Pieces {
-            all: Vec::new(),
-            ours: Slots::new(),
-            theirs: Slots::new(),
+impl Targets {
+    fn new(objects: &[Object], crossings: &[Crossing]) -> Targets {
+        let (mut by_function, mut by_constant) = (HashMap::new(), HashMap::new());
+        'functions: for crossing in crossings {
+            if let Some(code) = code_of(crossing) {
+                by_function.insert(crossing.function(), code);
+            }
+        }
+
+        'constants: for definition in definitions(objects) {
+            if let Symbol::Static(constant) = definition.symbol()
+                && let [pointer] = definition.contents().pointers()
+                && let Symbol::Descriptors(function) = pointer.target()
+                && let Some(&code) = by_function.get(&function)
+            {
+                by_constant.insert(constant, code);
+            }
+        }
+        Targets { by_constant }
+    }
+
+    fn find(&self, symbol: Symbol) -> Option<Symbol> {
+        match symbol {
+            Symbol::Static(id) => Some(Symbol::Function(*self.by_constant.get(&id)?)),
+            _ => None,
         }
     }
 
-    pub fn as_slice(&self) -> &[Piece] {
-        &self.all
-    }
-
-    /// In our convention, and in C's. They saturate.
-    pub fn stack_bytes(&self) -> (u64, u64) {
-        (self.ours.stack, self.theirs.stack)
-    }
-
-    fn add(&mut self, value: Value) {
-        if value.size == 0 {
-            return;
-        }
-
-        let on_stack = value.is_large() || !self.theirs.has_registers(value.classes);
-        if on_stack && value.align == 16 {
-            self.theirs.stack = aligned(self.theirs.stack);
-        }
-
-        if value.is_large() {
-            let (ours, theirs) = (self.ours.next_word(), self.theirs.next_stack(value.size));
-            return self.all.push(Piece {
-                value,
-                ours,
-                theirs,
+    fn object(&self, object: &Object, added: &[Declaration]) -> Object {
+        let mut batches = Vec::new();
+        for batch in object.batches() {
+            batches.push(if self.changes(batch) {
+                self.batch(batch)
+            } else {
+                batch.clone()
             });
         }
-
-        self.add_word(value, value.classes.0, on_stack);
-        if value.size > 8 {
-            self.add_word(value, value.classes.1, on_stack);
-        }
+        let mut imports = object.imports().to_vec();
+        imports.append(&mut added.to_vec());
+        Object::from_batches(batches, imports)
     }
 
-    fn add_word(&mut self, value: Value, class: Class, on_stack: bool) {
-        let ours = if value.is_float {
-            self.ours.next_float()
-        } else {
-            self.ours.next_word()
-        };
-        let theirs = match class {
-            _ if on_stack => self.theirs.next_stack(8),
-            Class::Integer => self.theirs.next_word(),
-            Class::Float => self.theirs.next_float(),
-            Class::Padding => return,
-        };
-        self.all.push(Piece {
-            value,
-            ours,
-            theirs,
-        });
-    }
-}
-
-/// How many slots of each kind are taken.
-#[derive(Clone, Copy)]
-struct Slots {
-    words: u8,
-    floats: u8,
-    stack: u64,
-}
-
-impl Slots {
-    fn new() -> Slots {
-        Slots {
-            words: 0,
-            floats: 0,
-            stack: 0,
-        }
-    }
-
-    fn has_registers(mut self, classes: (Class, Class)) -> bool {
-        for class in [classes.0, classes.1] {
-            match class {
-                Class::Integer => self.words = self.words.saturating_add(1),
-                Class::Float => self.floats = self.floats.saturating_add(1),
-                Class::Padding => {}
+    fn changes(&self, batch: &Batch) -> bool {
+        'definitions: for definition in batch.definitions() {
+            'code: for relocation in definition.contents().relocations() {
+                if self.find(relocation.target()).is_some() {
+                    return true;
+                }
+            }
+            'data: for pointer in definition.contents().pointers() {
+                if self.find(pointer.target()).is_some() {
+                    return true;
+                }
             }
         }
-        self.words <= WORD_REGISTERS && self.floats <= FLOAT_REGISTERS
+        false
     }
 
-    fn next_float(&mut self) -> Slot {
-        let index = self.floats;
-        if index >= FLOAT_REGISTERS {
-            return self.next_word();
+    fn batch(&self, batch: &Batch) -> Batch {
+        let mut all = Vec::new();
+        for definition in batch.definitions() {
+            all.push(match self.contents(definition.contents()) {
+                Some(contents) => Definition::new(definition.declaration().clone(), contents),
+                None => definition.clone(),
+            });
         }
-        self.floats = index + 1;
-        Slot::Float(index)
+        Batch::new(all)
     }
 
-    fn next_word(&mut self) -> Slot {
-        let index = self.words;
-        if index >= WORD_REGISTERS {
-            return self.next_stack(8);
+    fn contents(&self, contents: &Contents) -> Option<Contents> {
+        match contents {
+            Contents::Code(code) => Some(Contents::Code(self.code(code)?)),
+            Contents::Constant(data) => Some(Contents::Constant(self.data(data))),
+            Contents::Variable(data) => Some(Contents::Variable(self.data(data))),
+            _ => None,
         }
-        self.words = index + 1;
-        Slot::Word(index)
     }
 
-    fn next_stack(&mut self, size: u64) -> Slot {
-        let offset = self.stack;
-        self.stack = offset.saturating_add(size.saturating_add(7) & !7);
-        Slot::Stack(offset)
+    fn code(&self, code: &Code) -> Option<Code> {
+        let mut relocations = Vec::new();
+        for old in code.relocations() {
+            let target = self.find(old.target()).unwrap_or(old.target());
+            relocations.push(Relocation::new(old.offset(), old.field(), target));
+        }
+        Code::checked(code.bytes(), relocations)
     }
-}
 
-/// Rounds up to the stack's alignment.
-pub fn aligned(bytes: u64) -> u64 {
-    bytes.saturating_add(15) & !15
+    fn data(&self, data: &Data) -> Data {
+        let mut pointers = Vec::new();
+        for old in data.pointers() {
+            let target = self.find(old.target()).unwrap_or(old.target());
+            pointers.push(Pointer::new(old.offset(), target, old.addend()));
+        }
+        Data::from_rope(data.bytes().clone(), pointers, data.align())
+    }
 }

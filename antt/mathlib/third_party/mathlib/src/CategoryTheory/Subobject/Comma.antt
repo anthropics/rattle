@@ -1,540 +1,338 @@
--- Copyright (c) 2022 Markus Himmel. All rights reserved.
+-- Copyright (c) 2020 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Markus Himmel
+-- Authors: Bhavik Mehta, Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Subobjects in the category of structured arrows
+-- # Factoring through subobjects
 --
--- We compute the subobjects of an object `A` in the category `StructuredArrow S T` for `T : 𝒞 ⥤ 𝒟`
--- and `S : D` as a subtype of the subobjects of `A.right`. We deduce that `StructuredArrow S T` is
--- well-powered if `C` is.
---
--- ## Main declarations
--- * `StructuredArrow.subobject_equiv`: the order-equivalence between `Subobject A` and a subtype of
---   `Subobject A.right`.
---
--- ## Implementation notes
--- Our computation requires that `C` has finite limits and `T` preserves finite limits.
---
--- We also provide the dual results. As usual, we use `Subobject (𝒞 ᵒᵖᶜ) (A ᵒᵖ₀)` for the quotient
--- objects of `A`.
+-- The predicate `h : Subobject.Factors P f`, for `P : Subobject Y` and `f : X ⟶ Y` asserts the
+-- existence of some morphism from X to the underlying object of P making the obvious diagram
+-- commute.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Algebra.Group.Basic use add-sub_cancel_left
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, add-sub_cancel_right
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_sub
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.CategoryTheory.Category.Basic use eq-whisker
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Basic.Comma
-use mathlib.CategoryTheory.Comma.Basic.CommaMorphism
-from mathlib.CategoryTheory.Comma.LocallySmall use
-    CostructuredArrow-locally_small, StructuredArrow-locally_small
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow,
-    StructuredArrow-category, StructuredArrowᶜ
-from mathlib.CategoryTheory.EpiMono use op_mono_of_epi, unop_epi_of_mono
-from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Opposite-locally_small
-from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
-    preserves_epimorphisms_of_preserves_colimits_of_shape,
-    preserves_monomorphisms_of_preserves_limits_of_shape
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteColimits, PreservesFiniteColimits-preserves_finite_colimits,
-    PreservesFiniteLimits, PreservesFiniteLimits-preserves_finite_limits
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteLimits, fin_category_wide_pullback, fin_category_wide_pushout,
-    fintype_walking_pair, has_colimits_of_shape_wide_pushout_shape,
-    has_finite_wide_pullbacks_of_has_finite_limits, has_finite_wide_pushouts_of_has_finite_limits,
-    has_limits_of_shape_wide_pullback_shape
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
-    WidePullbackShape-category, WidePushoutShape-category
-use mathlib.CategoryTheory.Opposites.Iso
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
+from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Overᶜ
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.IsomorphismClasses use IsIsomorphicᵖ, is_isomorphic_setoid
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
 from mathlib.CategoryTheory.Subobject.Basic use
     Subobject, Subobject-arrow_mono, Subobject-partial_order
-use mathlib.CategoryTheory.Subobject.Basic.Subobject
-from mathlib.CategoryTheory.Subobject.WellPowered use WellPowered, small_subobject
-use mathlib.CategoryTheory.Subobject.WellPowered.WellPowered
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Basic use small_subtype
-from mathlib.Logic.Small.Defs use Small-encodes
-use mathlib.Logic.Small.Defs.Small
+from mathlib.CategoryTheory.Subobject.MonoOver use MonoOver, MonoOverᶜ
+use mathlib.Core.Classical.Classical
+from mathlib.Instances.Parts.Algebra use add_groups, basics, orders
 from mathlib.Prelude.Base use
-    Coded, Subtype, ap, dec, enc, in_all, in_eq, is_set, mere, out_eq, refl, sym, Π_mere, ⇓, ∃, ∃ᵖ,
-    ≡_mere, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Finite-of_fintype, Opposite-coded, Quotient-coded, ◌ᵒᵖ, ◌ᵒᵖ₀, ◌≃o◌
+    Coded, El, ap, code_of, dec, dec_iff, enc, enc_iff, in_eq, in_ex, nonempty_elim, obtain, out_eq,
+    out_ex, propext, refl, sym, Ω, ↔_mp, ⇓, ∃, ∃_reads, ∃ᵖ, ≡_reads, 𝟘, -◌, ◌+◌, ◌-◌, ◌↔ᵖ◌, ◌↔◌,
+    ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use Quotient-coded, Setoid-r
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-to_quiver, Comma-coded, Discrete-coded, Functor-map, Mono, Mono-encodes,
-    ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    WalkingPair-coded, cancel_Epi, cancel_Mono, discrete_category, unop-comp, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
-    ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, Category-to_category_struct, Comma-coded, Discrete-coded, FullSubcategoryᶜ,
+    HasZeroMorphisms, HasZeroMorphisms-zero, Mono, ObjectProperty-FullSubcategory-category,
+    ObjectProperty-FullSubcategory-coded, Preadditive, Preadditive-hom_group, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, cancel_Mono, discrete_category, zero-comp, 𝟙ᶜ, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶ₛ◌,
+    ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 use std.Logic.Iff
+pub mod MonoOver where
+  pub from mathlib.CategoryTheory.Subobject.MonoOver.MonoOver use arrow, forget, mk
 
-pub mod CostructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
-      epi_hom_mk, hom, hom-eq_iff, hom_ext, hom_mk, mk, proj
-  pub from mathlib.CategoryTheory.Limits.Comma.CostructuredArrow use epi_left_of_epi
-  unfoldable pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
-      iso_mk
+mod ObjectProperty where
+  pub mod FullSubcategory where
+    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
+        category
+
+mod Over where
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use w
+  pub from mathlib.CategoryTheory.Subobject.MonoOver.Over use is_mono
 
   pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow.Hom use left
+    pub from mathlib.CategoryTheory.Comma.Over.Basic.Over.Hom use left
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_epi, map_mono
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-
-mod Quiver where
-  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-unop-op, Hom-unop_inj
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unop
+mod Quot where
+  pub from mathlib.Base.Lemmas.Quot use induction_on
 
 mod Quotient where
+  pub from mathlib.Data.Quot.Quotient use ind'
   unfoldable pub from mathlib.Core.Core.Quotient use mk
   unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-pub mod StructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use
-      ext, hom, hom_mk, iso_mk, iso_mk-hom_right, mk, mono_hom_mk, proj, w
-  pub from mathlib.CategoryTheory.Limits.Comma.StructuredArrow use mono_right_of_mono
+pub mod Subobject where
+  pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use
+      eq_of_comp-arrow-eq, le_of_comm, mk, of_le, of_le-arrow, representative_iso, underlying,
+      underlying_iso, underlying_iso-arrow
+  unfoldable pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use arrow, representative
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow.Hom use right
+pub mod MonoOver where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (P : MonoOver 𝒞 Y)
+      (f : X ⟶⟨ 𝒞 ⟩ Y) where
+    unfoldable pub Factorsᵖ : Ω
+    Factorsᵖ = code_of (∃ λ (g : X ⟶⟨ 𝒞 ⟩ P.obj.left). g ≫ arrow P ≡ f)
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Order.Basic.Subtype use coe-le-coe
+    -- When `f : X ⟶ Y` and `P : MonoOver Y`,
+    -- `Factors P f` expresses that there exists a factorization of `f` through `P`.
+    -- Given `h : Factors P f`, you can recover the morphism as `MonoOver.factor_thru P f h`.
+    abbrev pub Factors : Type 0
+    Factors = El Factorsᵖ
 
-pub mod StructuredArrow where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ where
-    mod _ ⦃flC : HasFiniteLimits 𝒞⦄ {S : D} {T : 𝒞 ⥤ 𝒟} ⦃pflT : PreservesFiniteLimits T⦄
-        {A : StructuredArrow S T} where
-      -- Every subobject of a structured arrow can be projected to a subobject of the underlying
-      -- object.
-      unfoldable pub project_subobject : Subobject (StructuredArrowᶜ S T) A → Subobject 𝒞 A.right
-      unfolding CategoryStruct-comp
-      project_subobject a =
-          Subobject.lift {X = A}
-            (λ _ f hf. Subobject.mk (Hom.right f) ⦃monof = mono_right_of_mono f ⦃monof = dec hf⦄⦄)
-            (λ P _ f g hf.
-              let instance ihf = mono_right_of_mono f ⦃monof = hf⦄ in
-              λ hg.
-                let instance ihg = mono_right_of_mono g ⦃monof = hg⦄ in
-                λ i hi. in_eq (
-                  Subobject.mk-eq-mk_of_comm (Hom.right f) (Hom.right g)
-                    (Functor.map_iso (proj S T) i) (ap Hom.right hi)))
-            a
+  pub mod Factors where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      mod _ {X Y : C} {P : MonoOver 𝒞 Y} {f : X ⟶⟨ 𝒞 ⟩ Y} where
+        pub fold : (h : ∃ λ (g : X ⟶⟨ 𝒞 ⟩ P.obj.left). g ≫ arrow P ≡ f) → Factors P f
+        unfolding Factorsᵖ
+        fold h = enc h
 
-      pub project_subobject-mk :
-          {P : StructuredArrow S T} (f : P ⟶⟨ StructuredArrowᶜ S T ⟩ A) ⦃monof : Mono f⦄
-          → project_subobject (Subobject.mk f)
-            ≡ Subobject.mk (Hom.right f) ⦃monof = mono_right_of_mono f⦄
-      unfolding Quotient.lift_on' Quotient.mk project_subobject Subobject.lift
-      project_subobject-mk f = refl
+        pub «unfold» : (h : Factors P f) → ∃ λ (g : X ⟶⟨ 𝒞 ⟩ P.obj.left). g ≫ arrow P ≡ f
+        unfolding Factorsᵖ
+        «unfold» h = dec h
 
-      pub project_subobject-factors : (P : Subobject (StructuredArrowᶜ S T) A)
-          → ∃ λ (q : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj (project_subobject P))).
-            q ≫ T $₁ Subobject.arrow (project_subobject P) ≡ hom A
-      unfolding Quotient.lift_on' Quotient.mk project_subobject Subobject.lift
-      project_subobject-factors P =
-          Subobject.ind (λ P. ∃ λ q. q ≫ T $₁ Subobject.arrow (project_subobject P) ≡ hom A)
-            (λ B f i.
-              let instance m = mono_right_of_mono f ⦃monof = i⦄ in
-              ∣ (B.hom ≫ T $₁ (Subobject.underlying_iso (Hom.right f)).inv,
-                Category.assoc B.hom _ _
-                  ∙ ap (λ g. B.hom ≫ g)
-                      (sym (Functor.map-comp T _ _)
-                        ∙ ap (λ g. T $₁ g) (Subobject.underlying_iso-arrow (Hom.right f)))
-                  ∙ w f) ∣₁)
-            P
+      pub congr : {X : C} {f g : MonoOver 𝒞 X} {Y : C} (h : Y ⟶⟨ 𝒞 ⟩ X) (e : f ≅⟨ MonoOverᶜ 𝒞 X ⟩ g)
+          → Factors f h ↔ Factors g h
+      congr {X} {f} {g} {Y} h e =
+          (λ x. obtain («unfold» x) λ (u : Y ⟶⟨ 𝒞 ⟩ f.obj.left) hu.
+              fold
+                (∣ (u ≫ Over.Hom.left (forget 𝒞 X $₁ e.hom), simp (Category.assoc, Over.w, hu)) ∣₁),
+            λ x. obtain («unfold» x) λ (u : Y ⟶⟨ 𝒞 ⟩ g.obj.left) hu.
+              fold
+                (∣ (u ≫ Over.Hom.left (forget 𝒞 X $₁ e.inv), simp (Category.assoc, Over.w, hu)) ∣₁))
 
-    -- A subobject of the underlying object of a structured arrow can be lifted to a subobject of
-    -- the structured arrow, provided that there is a morphism making the subobject into a
-    -- structured arrow.
-    unfoldable pub lift_subobject :
-        {S : D} {T : 𝒞 ⥤ 𝒟} {A : StructuredArrow S T} (P : Subobject 𝒞 A.right)
-        {q : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj P)}
-        (hq : q ≫ T $₁ Subobject.arrow P ≐ hom A)
-        → Subobject (StructuredArrowᶜ S T) A
-    lift_subobject {A} P {q} hq =
-        Subobject.mk {X = A} {A = mk q} (hom_mk (Subobject.arrow P) hq)
-          ⦃monof = mono_hom_mk (Subobject.arrow P) hq⦄
+  -- `factor_thru P f h` provides a factorization of `f : X ⟶ Y` through some
+  -- `P : MonoOver Y`, given the evidence `h : Factors P f` that such a factorization exists.
+  unfoldable pub factor_thru {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (P : MonoOver 𝒞 Y)
+      (f : X ⟶⟨ 𝒞 ⟩ Y) (h : Factors P f)
+      → X ⟶⟨ 𝒞 ⟩ P.obj.left
+  unfolding Factorsᵖ
+  factor_thru P f h = Classical.choose h
 
-    -- Projecting and then lifting a subobject recovers the original subobject, because there is at
-    -- most one morphism making the projected subobject into a structured arrow.
-    pub lift-project_subobject :
-        ⦃flC : HasFiniteLimits 𝒞⦄ {S : D} {T : 𝒞 ⥤ 𝒟} ⦃pflT : PreservesFiniteLimits T⦄
-        {A : StructuredArrow S T} (P : Subobject (StructuredArrowᶜ S T) A)
-        {q : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj (project_subobject P))}
-        (hq : q ≫ T $₁ Subobject.arrow (project_subobject P) ≐ hom A)
-        → lift_subobject (project_subobject P) hq ≡ P
-    unfolding Quotient.lift_on' Quotient.mk lift_subobject project_subobject Subobject.lift
-    lift-project_subobject {S} {T} {A} P {q} hq =
-        Subobject.ind
-          (λ (P' : Subobject (StructuredArrowᶜ S T) A).
-            (q' : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj (project_subobject P')))
-            (hq' : q' ≫ T $₁ Subobject.arrow (project_subobject P') ≡ hom A)
-            → lift_subobject (project_subobject P') (in_eq hq') ≡ P')
-          ⦃mp = λ a.
-            Π_mere
-              ⦃a = λ x.
-                Π_mere
-                  ⦃a = λ y. ≡_mere {A = Subobject (StructuredArrowᶜ S T) A} ⦃c = Subobject.coded⦄⦄⦄⦄
-          go P q (out_eq hq)
+pub mod Subobject where
+  pub mod Factors where
+    pub wd {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        (a b : MonoOver 𝒞 Y)
+        → Setoid-r ⦃i = is_isomorphic_setoid (MonoOverᶜ 𝒞 Y)⦄ a b
+        → MonoOver.Factorsᵖ a f ≐ MonoOver.Factorsᵖ b f
+    unfolding IsIsomorphicᵖ
+    wd ⦃𝒞⦄ {Y} f P Q a = nonempty_elim a λ h. in_eq (propext (g h.hom, g h.inv))
       where
-        go : (B : StructuredArrow S T) (f : B ⟶⟨ StructuredArrowᶜ S T ⟩ A) (i : Mono f)
-            → let instance i' = i in
-              (q' : S
-                ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj (project_subobject (Subobject.mk f))))
-              (hq' : q' ≫ T $₁ Subobject.arrow (project_subobject (Subobject.mk f)) ≡ hom A)
-              → lift_subobject (project_subobject (Subobject.mk f)) (in_eq hq') ≡ Subobject.mk f
-        go B f i q' hq' =
-            let instance i' = i in
-            let g = Hom.right f in
-            let instance r = mono_right_of_mono f in
-            let instance tm = Functor.map_mono T g in
-            let w : q' ≫ T $₁ (Subobject.underlying_iso g).hom ≡ hom B = (cancel_Mono (T $₁ g)).0 (
-              Category.assoc _ _ _
-              ∙ ap (q' ≫◌) (
-                  sym (Functor.map-comp T _ g)
-                  ∙ ap (T $₁◌) (Subobject.underlying_iso-hom-comp-eq-mk g))
-              ∙ hq'
-              ∙ sym (StructuredArrow.w f)) in
-            let instance m =
-              mono_hom_mk {S = S} {T = T} {A = mk q'} {B = A} (Subobject.arrow (Subobject.mk g))
-                (in_eq hq') in
-            Subobject.mk-eq-mk_of_comm (hom_mk (Subobject.arrow (Subobject.mk g)) (in_eq hq')) f
-              (iso_mk (Subobject.underlying_iso g) (in_eq w))
-              (ext _ _ (
-                ap (◌≫ g) (iso_mk-hom_right _ (in_eq w))
-                ∙ Subobject.underlying_iso-hom-comp-eq-mk g))
+        g : {P Q : MonoOver 𝒞 Y}
+            → P ⟶⟨ FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y) ⟩ Q
+            → MonoOver.Factors P f
+            → MonoOver.Factors Q f
+        g k a = obtain (MonoOver.Factors.unfold a) λ i w.
+            MonoOver.Factors.fold
+              (∣ (i ≫ Over.Hom.left (⇓ k).hom, rw (Category.assoc, Over.w (⇓ k).hom, w)) ∣₁)
 
-    -- If `A : S ⟶ T.obj B` is a structured arrow for `S : D` and `T : 𝒞 ⥤ 𝒟`, then we can
-    -- explicitly describe the subobjects of `A` as the subobjects `P` of `B` in `C` for which
-    -- `StructuredArrow.hom A` factors through the image of `P` under `T`.
-    unfoldable pub subobject_equiv :
-        ⦃flC : HasFiniteLimits 𝒞⦄ {S : D} {T : 𝒞 ⥤ 𝒟} ⦃pflT : PreservesFiniteLimits T⦄
-        (A : StructuredArrow S T)
-        → Subobject (StructuredArrowᶜ S T) A
-          ≃o Subtype λ (P : Subobject 𝒞 A.right).
-            ∃ᵖ λ (q : S ⟶⟨ 𝒟 ⟩ T.obj ((Subobject.underlying 𝒞).obj P)).
-              q ≫ T $₁ Subobject.arrow P ≡ᵖ hom A
-    unfolding lift_subobject
-    subobject_equiv {S} {T} A = record {
-      to_equiv =
-          Equiv.mk
-            (λ P. (project_subobject {S = S} {A = A} P,
-              enc (project_subobject-factors {S = S} {A = A} P)))
-            (λ P. lift_subobject {A = A} P.0 (Exists.choose_spec P.1))
-            (in_all λ x. in_eq (
-              lift-project_subobject x
-                (dec (Exists.choose_spec (enc (project_subobject-factors {S = S} {A = A} x))))))
-            (in_all λ P.
-              let a = Subobject.arrow P.0 in
-              let e = Exists.choose_spec P.1 in
-              in_eq (Subtype.ext (
-                project_subobject-mk {S = S}
-                  (hom_mk ⦃𝒞 = 𝒞⦄ ⦃𝒟 = 𝒟⦄
-                    {f = mk {Y = (Subobject.underlying 𝒞 {X = A.right}).obj P.0}
-                      (Exists.choose P.1)}
-                    {f' = A} a e)
-                  ⦃monof = mono_hom_mk {S = S} a (dec e)⦄
-                ∙ Subobject.mk-arrow P.0)));
-      map_rel_iff'' =
-          unfold CategoryStruct-comp DFunLike.coe Quotient.lift_on' Quotient.mk project_subobject
-            Subobject.lift in
-          λ a b.
-            let go : (a b : Subobject (StructuredArrowᶜ S T) A)
-                → project_subobject a ≤ project_subobject b ↔ a ≤ b =
-              Subobject.ind₂ (λ a b. project_subobject a ≤ project_subobject b ↔ a ≤ b)
-                λ P Q f g hf hg.
-                  let instance m1 = hf in
-                  let instance m2 = hg in
-                  let instance r1 = mono_right_of_mono f in
-                  let instance r2 = mono_right_of_mono g in
-                  (λ h.
-                      Subobject.mk-le-mk_of_comm
-                        (hom_mk (Subobject.of_mk_le_mk _ _ h) (
-                          in_eq (
-                            (cancel_Mono (T $₁ Hom.right g) ⦃monof = Functor.map_mono T _⦄).0 (
-                              Category.assoc _ _ _
-                              ∙ ap (◌≫◌ (hom P)) (
-                                  sym (Functor.map-comp T _ _)
-                                  ∙ ap (Functor-map T) (Subobject.of_mk_le_mk-comp h))
-                              ∙ w f
-                              ∙ sym (w g)))))
-                        (ext _ _ (Subobject.of_mk_le_mk-comp h)),
-                    λ h.
-                      Subobject.mk-le-mk_of_comm (Hom.right (Subobject.of_mk_le_mk _ _ h))
-                        (ap Hom.right (Subobject.of_mk_le_mk-comp h))) in
-            Iff.trans (Iff.symm (Subtype.coe-le-coe ⦃cα = Subobject.coded⦄)) (go a b);
-    }
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    unfoldable pub Factorsᵖ : {X Y : C} (P : Subobject 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y) → Ω
+    Factorsᵖ P f = Quotient.lift_on' ⦃s₁ = _⦄ P (λ P. MonoOver.Factorsᵖ P f) (Factors.wd f)
 
-  -- If `C` is well-powered and complete and `T` preserves limits, then `StructuredArrow S T` is
-  -- well-powered.
-  instance pub well_powered_structured_arrow {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃lsC : LocallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
-      ⦃wpC : WellPowered {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄ ⦃flC : HasFiniteLimits 𝒞⦄ {S : D} {T : 𝒞 ⥤ 𝒟}
-      ⦃pflT : PreservesFiniteLimits T⦄
-      → WellPowered {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} (StructuredArrowᶜ S T)
-  well_powered_structured_arrow = WellPowered.mk (dec
-        (in_all λ X. enc ⦃d = Small.encodes⦄ (Small.map {_, _, ℓ₅} (subobject_equiv X).to_equiv)))
+    -- When `f : X ⟶ Y` and `P : Subobject Y`, `Factors P f` expresses that there exists a
+    -- factorization of `f` through `P`. Given `h : Factors P f`, you can recover the
+    -- morphism as `Subobject.factor_thru P f h`.
+    abbrev pub Factors : {X Y : C} (P : Subobject 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y) → Type 0
+    Factors P f = El (Factorsᵖ P f)
 
-pub from StructuredArrow use
-    well_powered_structured_arrow as StructuredArrow-well_powered_structured_arrow
+    pub mk-Factors_iff : {X Y Z : C} (f : Y ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄ (g : Z ⟶⟨ 𝒞 ⟩ X)
+        → Factors (mk f) g ↔ MonoOver.Factors (MonoOver.mk f) g
+    unfolding MonoOver.Factorsᵖ Quotient.lift_on' Quotient.mk Factorsᵖ ∃ᵖ
+    mk-Factors_iff f g = Iff.rfl
 
-pub mod CostructuredArrow where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ where
-    -- Every quotient of a costructured arrow can be projected to a quotient of the underlying
-    -- object.
-    unfoldable pub project_quotient :
-        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
-        {A : CostructuredArrow S T}
-        → Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀)
-        → Subobject (𝒞 ᵒᵖᶜ) (A.left ᵒᵖ₀)
-    unfolding CategoryStruct-comp Iso.op Iso.unop
-    project_quotient {S} {T} {A} a =
-        Subobject.lift {X = A ᵒᵖ₀}
-          (λ _ f hf.
-            Subobject.mk (Hom.left {T = T} (f ᵘⁿᵒᵖ₁) ᵒᵖ₁)
-              ⦃monof = op_mono_of_epi (Hom.left (f ᵘⁿᵒᵖ₁))
-                ⦃epif = epi_left_of_epi (f ᵘⁿᵒᵖ₁) ⦃epif = unop_epi_of_mono f ⦃monof = dec hf⦄⦄⦄⦄)
-          (λ P Q f g hf hg i hi.
-            let instance a₁ = unop_epi_of_mono f ⦃monof = hf⦄ in
-            let instance b₁ = epi_left_of_epi (f ᵘⁿᵒᵖ₁) in
-            let instance c₁ = unop_epi_of_mono g ⦃monof = hg⦄ in
-            let instance d₁ = epi_left_of_epi (g ᵘⁿᵒᵖ₁) in
-            in_eq (
-              Subobject.mk-eq-mk_of_comm _ _ (Iso.op (Functor.map_iso (proj S T) (Iso.unop i)))
-                (Injective.unfold Quiver.Hom-unop_inj _ _ (ap (λ h. Hom.left (h ᵘⁿᵒᵖ₁)) hi))))
-          a
+    pub mk-Factors_self : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Factors (mk f) f
+    unfolding MonoOver.Factorsᵖ Quotient.lift_on' Quotient.mk Factorsᵖ
+    mk-Factors_self {X} f = in_ex (𝟙⟨ 𝒞 ⟩ X) (in_eq (Category.id-comp f))
 
-    pub project_quotient-mk-mono :
-        {S : 𝒞 ⥤ 𝒟} {T : D} ⦃fcC : HasFiniteColimits 𝒞⦄ ⦃pfcS : PreservesFiniteColimits S⦄
-        {A : CostructuredArrow S T} {P : (CostructuredArrow S T) ᵒᵖ}
-        (f : P ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀) ⦃monof : Mono f⦄
-        → Mono ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁)
-    project_quotient-mk-mono f =
-        op_mono_of_epi (Hom.left (f ᵘⁿᵒᵖ₁))
-          ⦃epif = epi_left_of_epi (f ᵘⁿᵒᵖ₁) ⦃epif = unop_epi_of_mono f⦄⦄
+  pub mod Factors where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub iff : {X Y : C} (P : Subobject 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y)
+          → Factors P f ↔ MonoOver.Factors ((representative 𝒞).obj P) f
+      unfolding Quotient.lift_on' Quotient.mk Factorsᵖ representative ∃ᵖ
+      iff P f = dec_iff (
+          Quot.induction_on
+            {motive = λ q. Factorsᵖ q f ↔ᵖ MonoOver.Factorsᵖ ((representative 𝒞).obj q) f} P
+            λ a. enc_iff (MonoOver.Factors.congr f (Iso.symm (representative_iso a))))
 
-    pub project_quotient-mk :
-        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
-        {A : CostructuredArrow S T} {P : (CostructuredArrow S T) ᵒᵖ}
-        (f : P ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀) ⦃monof : Mono f⦄
-        → project_quotient (Subobject.mk f)
-          ≡ Subobject.mk ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁) ⦃monof = project_quotient-mk-mono f⦄
-    unfolding project_quotient Quotient.lift_on' Quotient.mk Subobject.lift
-    project_quotient-mk f = refl
+      pub self : {X : C} (P : Subobject 𝒞 X) → Factors P (arrow P)
+      unfolding arrow
+      self P = (iff P (arrow P)).1 (MonoOver.Factors.fold (∣ (𝟙ᶜ _, Category.id-comp _) ∣₁))
 
-    pub project_quotient-factors :
-        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
-        {A : CostructuredArrow S T} (P : Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀))
-        → ∃ λ (q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj (project_quotient P)).unop ⟶⟨ 𝒟 ⟩ T).
-          S $₁ (Subobject.arrow (project_quotient P)) ᵘⁿᵒᵖ₁ ≫ q ≡ hom A
-    unfolding project_quotient Iso.unop Quotient.lift_on' Quotient.mk Subobject.lift
-    project_quotient-factors {S} {A} P =
-        Subobject.ind (λ P. ∃ λ q. S $₁ Subobject.arrow (project_quotient P) ᵘⁿᵒᵖ₁ ≫ q ≡ hom A)
-          (λ B f i.
-            let instance i0 = i in
-            let instance e1 = unop_epi_of_mono f in
-            let instance e2 = epi_left_of_epi (f ᵘⁿᵒᵖ₁) in
-            ∣ (S $₁ (Iso.unop (Subobject.underlying_iso (Hom.left (f ᵘⁿᵒᵖ₁) ᵒᵖ₁))).inv ≫ hom B.unop,
-              sym (Category.assoc _ _ _)
-                ∙ ap (◌≫ hom B.unop) (
-                    sym (Functor.map-comp S _ _)
-                    ∙ ap (Functor-map S)
-                        (sym unop-comp ∙ ap ◌ᵘⁿᵒᵖ₁ (Subobject.underlying_iso-arrow _)))
-                ∙ CommaMorphism.w (⇓ (f ᵘⁿᵒᵖ₁))
-                ∙ Category.comp-id _) ∣₁)
-          P
+      pub comp-arrow : {X Y : C} {P : Subobject 𝒞 Y} (f : X ⟶⟨ 𝒞 ⟩ (underlying 𝒞).obj P)
+          → Factors P (f ≫ arrow P)
+      unfolding arrow
+      comp-arrow {P} f = (iff P (f ≫ arrow P)).1 (MonoOver.Factors.fold (∣ (f, refl) ∣₁))
 
-    -- A quotient of the underlying object of a costructured arrow can be lifted to a quotient of
-    -- the costructured arrow, provided that there is a morphism making the quotient into a
-    -- costructured arrow.
-    unfoldable pub lift_quotient :
-        {S : 𝒞 ⥤ 𝒟} {T : D} {A : CostructuredArrow S T} (P : Subobject (𝒞 ᵒᵖᶜ) (A.left ᵒᵖ₀))
-        {q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj P).unop ⟶⟨ 𝒟 ⟩ T}
-        (hq : S $₁ (Subobject.arrow P) ᵘⁿᵒᵖ₁ ≫ q ≐ hom A)
-        → Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀)
-    lift_quotient {A} P {q} hq =
-        Subobject.mk
-          ((hom_mk {f = A} {f' = mk q} ((Subobject.arrow {X = A.left ᵒᵖ₀} P) ᵘⁿᵒᵖ₁) hq) ᵒᵖ₁)
-          ⦃monof = op_mono_of_epi (hom_mk ((Subobject.arrow {X = A.left ᵒᵖ₀} P) ᵘⁿᵒᵖ₁) hq)
-            ⦃epif = epi_hom_mk ((Subobject.arrow {X = A.left ᵒᵖ₀} P) ᵘⁿᵒᵖ₁) hq
-              ⦃h = unop_epi_of_mono (Subobject.arrow {X = A.left ᵒᵖ₀} P)⦄⦄⦄
+      pub of_Factors_right :
+          {X Y Z : C} {P : Subobject 𝒞 Z} (f : X ⟶⟨ 𝒞 ⟩ Y) {g : Y ⟶⟨ 𝒞 ⟩ Z} (h : Factors P g)
+          → Factors P (f ≫ g)
+      unfolding MonoOver.Factorsᵖ Quotient.lift_on' Quotient.mk Factorsᵖ
+      of_Factors_right {Z} {P} f {g} h =
+          Quotient.ind'
+            {s₁ = is_isomorphic_setoid (ObjectProperty.FullSubcategory.category (Over.is_mono 𝒞 Z))}
+            {p = λ Q. Factors Q g → Factors Q (f ≫ g)}
+            (λ a e.
+              obtain (out_ex e)
+                λ k hk. in_ex (f ≫ k) (in_eq (Category.assoc f k _ ∙ ap (f ≫◌) (out_eq hk))))
+            P h
 
-    -- Technical lemma for `CostructuredArrow.lift-project_quotient`.
-    pub unop_left_comp-underlying_iso-hom-unop :
-        {S : 𝒞 ⥤ 𝒟} {T : D} {A : CostructuredArrow S T} {P : (CostructuredArrow S T) ᵒᵖ}
-        (f : P ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀) ⦃monof : Mono ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁)⦄
-        → Hom.left (f ᵘⁿᵒᵖ₁) ≫ (Subobject.underlying_iso ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁)).hom ᵘⁿᵒᵖ₁
-          ≡ (Subobject.arrow (Subobject.mk ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁))) ᵘⁿᵒᵖ₁
-    unop_left_comp-underlying_iso-hom-unop f =
-        ap (λ k. k ≫ ((Subobject.underlying_iso (Hom.left (f ᵘⁿᵒᵖ₁) ᵒᵖ₁)).hom ᵘⁿᵒᵖ₁))
-          (sym (Quiver.Hom-unop-op (Hom.left (f ᵘⁿᵒᵖ₁))))
-        ∙ sym unop-comp
-        ∙ ap Quiver.Hom-unop (Subobject.underlying_iso-hom-comp-eq-mk (Hom.left (f ᵘⁿᵒᵖ₁) ᵒᵖ₁))
+    pub zero {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C}
+        {P : Subobject 𝒞 Y}
+        → Factors {X = X} P 𝟘
+    zero {P} = (Factors.iff P 𝟘).1 (MonoOver.Factors.fold (∣ (𝟘, zero-comp) ∣₁))
 
-    -- Projecting and then lifting a quotient recovers the original quotient, because there is at
-    -- most one morphism making the projected quotient into a costructured arrow.
-    pub lift-project_quotient :
-        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
-        {A : CostructuredArrow S T} (P : Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀))
-        {q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj (project_quotient P)).unop ⟶⟨ 𝒟 ⟩ T}
-        (hq : S $₁ (Subobject.arrow (project_quotient P)) ᵘⁿᵒᵖ₁ ≫ q ≐ hom A)
-        → lift_quotient (project_quotient P) hq ≡ P
-    unfolding CategoryStruct-comp Comma.iso_mk lift_quotient project_quotient iso_mk Iso.op Iso.unop
-        Quotient.lift_on' Quotient.mk Subobject.lift
-    lift-project_quotient {S} {T} {A} P {q} hq =
-        Subobject.ind
-          (λ P'.
-            (q' : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj (project_quotient P')).unop ⟶⟨ 𝒟 ⟩ T)
-            (hq' : S $₁ Subobject.arrow {X = A.left ᵒᵖ₀} (project_quotient P') ᵘⁿᵒᵖ₁ ≫ q' ≡ hom A)
-            → lift_quotient (project_quotient P') (in_eq hq') ≡ P')
-          ⦃mp = λ a. mere λ u v i q' hq'.
-            is_set (Subobject (CostructuredArrowᶜ S T ᵒᵖᶜ) (A ᵒᵖ₀)) ⦃c = Subobject.coded⦄ _ _
-              (u q' hq') (v q' hq') i⦄
-          (λ B f i q' hq'.
-            let instance i' = i in
-            let instance e1 = unop_epi_of_mono f in
-            let instance e2 = epi_left_of_epi (f ᵘⁿᵒᵖ₁) in
-            let instance e3 =
-              unop_epi_of_mono (Subobject.arrow (project_quotient (Subobject.mk f))) in
-            let m =
-              hom_mk (Subobject.arrow {X = A.left ᵒᵖ₀} (project_quotient (Subobject.mk f)) ᵘⁿᵒᵖ₁)
-                (in_eq hq') in
-            let instance e4 =
-              epi_hom_mk {A = A} {B = mk q'}
-                (Subobject.arrow {X = A.left ᵒᵖ₀} (project_quotient (Subobject.mk f)) ᵘⁿᵒᵖ₁)
-                (enc hq') in
-            let instance e5 = Functor.map_epi S (Hom.left (f ᵘⁿᵒᵖ₁)) in
-            Subobject.mk-eq-mk_of_comm (m ᵒᵖ₁) f
-              (Iso.op (
-                iso_mk (Iso.unop (Subobject.underlying_iso (Hom.left (f ᵘⁿᵒᵖ₁) ᵒᵖ₁))) (
-                  in_eq (
-                    (cancel_Epi (S $₁ Hom.left (f ᵘⁿᵒᵖ₁))).0 (
-                      sym (Category.assoc _ _ _)
-                      ∙ ap (◌≫ q') (
-                          sym (Functor.map-comp S _ _)
-                          ∙ ap (S $₁◌) (unop_left_comp-underlying_iso-hom-unop f))
-                      ∙ hq'
-                      ∙ sym
-                          let g : (A ᵒᵖ₀).unop ⟶⟨ CostructuredArrowᶜ S T ⟩ B.unop = f ᵘⁿᵒᵖ₁ in
-                            CommaMorphism.w (⇓ g) ∙ Category.comp-id _)))))
-              (Injective.unfold Quiver.Hom-unop_inj _ _
-                ((hom-eq_iff _ _).1 (unop_left_comp-underlying_iso-hom-unop f))))
-          P q (out_eq hq)
+    pub of_le {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {Y Z : C} {P Q : Subobject 𝒞 Y}
+        (f : Z ⟶⟨ 𝒞 ⟩ Y) (h : P ≤ Q)
+        → Factors P f
+        → Factors Q f
+    unfolding MonoOver.Factorsᵖ arrow
+    of_le {P} {Q} f h h' = (iff Q f).1 (
+        obtain (out_ex ((iff P f).0 h')) λ u hu. in_ex (u ≫ Subobject.of_le P Q h) (
+          in_eq (
+            Category.assoc u (Subobject.of_le P Q h) (arrow Q)
+            ∙ ap (u ≫◌) (of_le-arrow h)
+            ∙ out_eq hu)))
 
-    -- Technical lemma for `CostructuredArrow.quotient_equiv`.
-    pub unop_left_comp-of_mk_le_mk-unop :
-        {S : 𝒞 ⥤ 𝒟} {T : D} {A : CostructuredArrow S T} {P Q : (CostructuredArrow S T) ᵒᵖ}
-        {f : P ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀}
-        {g : Q ⟶⟨ (CostructuredArrowᶜ S T) ᵒᵖᶜ ⟩ A ᵒᵖ₀} ⦃monof : Mono ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁)⦄
-        ⦃monog : Mono ((Hom.left (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁)⦄
-        (h : Subobject.mk ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁) ≤ Subobject.mk ((Hom.left (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁))
-        → Hom.left (g ᵘⁿᵒᵖ₁)
-            ≫ (Subobject.of_mk_le_mk ((Hom.left (f ᵘⁿᵒᵖ₁)) ᵒᵖ₁) ((Hom.left (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁) h) ᵘⁿᵒᵖ₁
-          ≡ Hom.left (f ᵘⁿᵒᵖ₁)
-    unop_left_comp-of_mk_le_mk-unop {g} h =
-        rw (← unop-comp {g = (Hom.left (g ᵘⁿᵒᵖ₁)) ᵒᵖ₁}) (simp Subobject.of_mk_le_mk-comp)
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    -- `factor_thru P f h` provides a factorization of `f : X ⟶ Y` through some
+    -- `P : Subobject Y`, given the evidence `h : Factors P f` that such a factorization
+    -- exists.
+    unfoldable pub factor_thru : {X Y : C} (P : Subobject 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y) (h : Factors P f)
+        → X ⟶⟨ 𝒞 ⟩ (underlying 𝒞).obj P
+    unfolding MonoOver.Factorsᵖ
+    factor_thru P f h = Classical.choose (↔_mp (Factors.iff _ _) h)
 
-    pub quotient_equiv-lift_quotient_w :
-        {S : 𝒞 ⥤ 𝒟} {T : D} (A : CostructuredArrow S T)
-        (P : Subtype λ (P : Subobject (𝒞 ᵒᵖᶜ) (A.left ᵒᵖ₀)).
-          ∃ᵖ λ (q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ) {X = A.left ᵒᵖ₀}).obj P).unop ⟶⟨ 𝒟 ⟩ T).
-            S $₁ (Subobject.arrow {X = A.left ᵒᵖ₀} P) ᵘⁿᵒᵖ₁ ≫ q ≡ᵖ hom A)
-        → S $₁ (Subobject.arrow {X = A.left ᵒᵖ₀} P.0) ᵘⁿᵒᵖ₁ ≫ Exists.choose P.1 ≐ hom A
-    quotient_equiv-lift_quotient_w A P = Exists.choose_spec P.1
+    pub factor_thru-arrow : {X Y : C} (P : Subobject 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y) (h : Factors P f)
+        → factor_thru P f h ≫ arrow P ≡ f
+    unfolding MonoOver.Factorsᵖ factor_thru arrow
+    factor_thru-arrow P f h = out_eq (Classical.choose_spec ((Factors.iff P f).0 h))
 
-    -- If `A : S.obj B ⟶ T` is a costructured arrow for `S : 𝒞 ⥤ 𝒟` and `T : D`, then we can
-    -- explicitly describe the quotients of `A` as the quotients `P` of `B` in `C` for which
-    -- `CostructuredArrow.hom A` factors through the image of `P` under `S`.
-    unfoldable pub quotient_equiv :
-        ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D} ⦃pfcS : PreservesFiniteColimits S⦄
-        (A : CostructuredArrow S T)
-        → Subobject ((CostructuredArrowᶜ S T) ᵒᵖᶜ) (A ᵒᵖ₀)
-          ≃o Subtype λ (P : Subobject (𝒞 ᵒᵖᶜ) (A.left ᵒᵖ₀)).
-            ∃ᵖ λ (q : S.obj ((Subobject.underlying (𝒞 ᵒᵖᶜ)).obj P).unop ⟶⟨ 𝒟 ⟩ T).
-              S $₁ (Subobject.arrow P) ᵘⁿᵒᵖ₁ ≫ q ≡ᵖ hom A
-    unfolding lift_quotient
-    quotient_equiv {S} {T} A = record {
-      to_equiv =
-          Equiv.mk
-            (λ P. (project_quotient {T = T} {A = A} P,
-              enc (project_quotient-factors {T = T} {A = A} P)))
-            (λ P. lift_quotient {A = A} P.0 (quotient_equiv-lift_quotient_w A P))
-            (in_all λ x. in_eq (
-              lift-project_quotient x (
-                quotient_equiv-lift_quotient_w A (project_quotient {T = T} {A = A} x,
-                  enc (project_quotient-factors {T = T} {A = A} x)))))
-            (in_all λ P.
-              let a = Subobject.arrow {X = A.left ᵒᵖ₀} P.0 in
-              let e = Exists.choose_spec P.1 in
-              let m =
-                hom_mk ⦃𝒟 = 𝒟⦄ {f = A}
-                  {f' = mk {Y = ((Subobject.underlying (𝒞 ᵒᵖᶜ) {X = A.left ᵒᵖ₀}).obj P.0).unop}
-                    (Exists.choose P.1)}
-                  (a ᵘⁿᵒᵖ₁) e in
-              in_eq (Subtype.ext (
-                project_quotient-mk {T = T} (m ᵒᵖ₁)
-                  ⦃monof = op_mono_of_epi m
-                    ⦃epif = epi_hom_mk {T = T} (a ᵘⁿᵒᵖ₁) (dec e) ⦃h = unop_epi_of_mono a⦄⦄⦄
-                ∙ Subobject.mk-arrow {X = A.left ᵒᵖ₀} P.0)));
-      map_rel_iff'' =
-          unfold CategoryStruct-comp project_quotient DFunLike.coe Quotient.lift_on' Quotient.mk
-            Subobject.lift in
-          λ a b.
-            let go : (a b : Subobject (CostructuredArrowᶜ S T ᵒᵖᶜ) (A ᵒᵖ₀))
-                → project_quotient a ≤ project_quotient b ↔ a ≤ b =
-              Subobject.ind₂ (λ a b. project_quotient a ≤ project_quotient b ↔ a ≤ b)
-                λ P Q f g hf hg.
-                  let instance m1 = hf in
-                  let instance m2 = hg in
-                  let instance e1 = unop_epi_of_mono f in
-                  let instance e2 = epi_left_of_epi (f ᵘⁿᵒᵖ₁) in
-                  let instance e3 = unop_epi_of_mono g in
-                  let instance e4 = epi_left_of_epi (g ᵘⁿᵒᵖ₁) in
-                  let fu : A ⟶⟨ CostructuredArrowᶜ S T ⟩ P.unop = f ᵘⁿᵒᵖ₁ in
-                  let gu : A ⟶⟨ CostructuredArrowᶜ S T ⟩ Q.unop = g ᵘⁿᵒᵖ₁ in
-                  (λ h.
-                      Subobject.mk-le-mk_of_comm
-                        ((hom_mk (Subobject.of_mk_le_mk _ _ h ᵘⁿᵒᵖ₁) (
-                          in_eq (
-                            (cancel_Epi (S $₁ Hom.left (g ᵘⁿᵒᵖ₁)) ⦃epif = Functor.map_epi S _⦄).0 (
-                              sym (Functor.map-comp_assoc S _ _ _)
-                              ∙ ap (λ x. S $₁ x ≫ hom P.unop)
-                                  (unop_left_comp-of_mk_le_mk-unop {f = f} {g = g} h)
-                              ∙ CommaMorphism.w (⇓ fu)
-                              ∙ Category.comp-id _
-                              ∙ sym (Category.comp-id _)
-                              ∙ sym (CommaMorphism.w (⇓ gu)))))) ᵒᵖ₁)
-                        (Injective.unfold Quiver.Hom-unop_inj _ _
-                          (hom_ext _ _ (unop_left_comp-of_mk_le_mk-unop {f = f} {g = g} h))),
-                    λ h.
-                      Subobject.mk-le-mk_of_comm (Hom.left (Subobject.of_mk_le_mk f g h ᵘⁿᵒᵖ₁) ᵒᵖ₁)
-                        (Injective.unfold Quiver.Hom-unop_inj _ _ (
-                          ap (λ x. Hom.left (x ᵘⁿᵒᵖ₁))
-                            (Subobject.of_mk_le_mk-comp ⦃monog = hg⦄ h)))) in
-            Iff.trans (Iff.symm (Subtype.coe-le-coe ⦃cα = Subobject.coded⦄)) (go a b);
-    }
+    pub factor_thru-arrow_assoc :
+        {X Y : C} (P : Subobject 𝒞 Y) (f : X ⟶⟨ 𝒞 ⟩ Y) (h₁ : Factors P f) {Z : C} (h₂ : Y ⟶⟨ 𝒞 ⟩ Z)
+        → factor_thru P f h₁ ≫ arrow P ≫ h₂ ≡ f ≫ h₂
+    factor_thru-arrow_assoc P f h₁ h₂ =
+        sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (factor_thru-arrow P f h₁) h₂
 
-  -- If `C` is well-copowered and cocomplete and `S` preserves colimits, then
-  -- `CostructuredArrow S T` is well-copowered.
-  instance pub well_copowered_costructured_arrow {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ ⦃lsC : LocallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
-      ⦃wpC : WellPowered {ℓ₁, ℓ₂, ℓ₅} (𝒞 ᵒᵖᶜ)⦄ ⦃fcC : HasFiniteColimits 𝒞⦄ {S : 𝒞 ⥤ 𝒟} {T : D}
-      ⦃pfcS : PreservesFiniteColimits S⦄
-      → WellPowered {ℓ₁ ⊔ ℓ₄, ℓ₂, ℓ₅} ((CostructuredArrowᶜ S T) ᵒᵖᶜ)
-  well_copowered_costructured_arrow = WellPowered.mk λ X. Small.map (quotient_equiv X.unop).to_equiv
+    pub factor_thru_self : {X : C} (P : Subobject 𝒞 X) (h : Factors P (arrow P))
+        → factor_thru P (arrow P) h ≡ 𝟙⟨ 𝒞 ⟩ ((underlying 𝒞).obj P)
+    factor_thru_self P h = eq_of_comp-arrow-eq (rw (factor_thru-arrow, Category.id-comp) refl)
 
-pub from CostructuredArrow use
-    well_copowered_costructured_arrow as CostructuredArrow-well_copowered_costructured_arrow
+    pub factor_thru-mk_self : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+        → factor_thru (mk f) f (mk-Factors_self f) ≡ (underlying_iso f).inv
+    factor_thru-mk_self f = eq_of_comp-arrow-eq (rw (factor_thru-arrow, underlying_iso-arrow) refl)
+
+    pub factor_thru-comp-arrow :
+        {X Y : C} {P : Subobject 𝒞 Y} (f : X ⟶⟨ 𝒞 ⟩ (underlying 𝒞).obj P)
+        (h : Factors P (f ≫ arrow P))
+        → factor_thru P (f ≫ arrow P) h ≡ f
+    factor_thru-comp-arrow {P} f h = eq_of_comp-arrow-eq (factor_thru-arrow P _ h)
+
+    pub factor_thru-eq-zero :
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C} {P : Subobject 𝒞 Y} {f : X ⟶⟨ 𝒞 ⟩ Y} {h : Factors P f}
+        → factor_thru P f h ≡ 𝟘 ↔ f ≡ 𝟘
+    factor_thru-eq-zero {P} {f} {h} =
+        (λ w. sym (factor_thru-arrow P f h) ∙ eq-whisker w (arrow P) ∙ zero-comp,
+          λ w. eq_of_comp-arrow-eq (factor_thru-arrow P f h ∙ w ∙ sym zero-comp))
+
+    pub factor_thru_right :
+        {X Y Z : C} {P : Subobject 𝒞 Z} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) (h : Factors P g)
+        → f ≫ factor_thru P g h ≡ factor_thru P (f ≫ g) (Factors.of_Factors_right f h)
+    factor_thru_right {P} f g h =
+        (cancel_Mono (arrow P)).0 (rw (Category.assoc, factor_thru-arrow, factor_thru-arrow) refl)
+
+    pub factor_thru-zero :
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ {X Y : C} {P : Subobject 𝒞 Y} (h : Factors {X = X} P 𝟘)
+        → factor_thru P 𝟘 h ≡ 𝟘
+    factor_thru-zero h = simp factor_thru-eq-zero
+
+    pub factor_thru-of_le :
+        {Y Z : C} {P Q : Subobject 𝒞 Y} {f : Z ⟶⟨ 𝒞 ⟩ Y} (h : P ≤ Q) (w : Factors P f)
+        → factor_thru Q f (Factors.of_le f h w) ≡ factor_thru P f w ≫ of_le P Q h
+    factor_thru-of_le h w =
+        eq_of_comp-arrow-eq
+          (rw (factor_thru-arrow, Category.assoc, of_le-arrow h, factor_thru-arrow) refl)
+
+    pub le_of_Factors : {Y : C} {P Q : Subobject 𝒞 Y} (h : Factors Q (arrow P)) → P ≤ Q
+    le_of_Factors {P} {Q} h =
+        le_of_comm (factor_thru Q (arrow P) h) (factor_thru-arrow Q (arrow P) h)
+
+    -- Given two subobjects `P Q : Subobject Y`, if `P` factors through `Q`, then there is a
+    -- morphism of subobjects from `P` to `Q`.
+    unfoldable pub hom_of_factors : {Y : C} {P Q : Subobject 𝒞 Y} (h : Factors Q (arrow P)) → P ⟶ₛ Q
+    hom_of_factors h = hom_of_le (le_of_Factors h)
+
+  pub mod Factors where
+    pub add {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+        {P : Subobject 𝒞 Y} (f g : X ⟶⟨ 𝒞 ⟩ Y) (wf : Factors P f) (wg : Factors P g)
+        → Factors P (f + g)
+    unfolding arrow
+    add {P} f g wf wg = (iff P (f + g)).1 (
+        MonoOver.Factors.fold (
+          ∣ (factor_thru P f wf + factor_thru P g wg,
+            rw (Preadditive.add-comp, factor_thru-arrow, factor_thru-arrow)) ∣₁))
+
+  pub factor_thru-add {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+      {P : Subobject 𝒞 Y} (f g : X ⟶⟨ 𝒞 ⟩ Y) (w : Factors P (f + g)) (wf : Factors P f)
+      (wg : Factors P g)
+      → factor_thru P (f + g) w ≡ factor_thru P f wf + factor_thru P g wg
+  factor_thru-add f g w wf wg =
+      eq_of_comp-arrow-eq
+        (rw (factor_thru-arrow, Preadditive.add-comp, factor_thru-arrow, factor_thru-arrow) refl)
+
+  pub mod Factors where
+    pub left_of_Factors-add {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+        {P : Subobject 𝒞 Y} (f g : X ⟶⟨ 𝒞 ⟩ Y) (w : Factors P (f + g)) (wg : Factors P g)
+        → Factors P f
+    unfolding arrow
+    left_of_Factors-add {P} f g w wg = (iff P f).1 (
+        MonoOver.Factors.fold (
+          ∣ (factor_thru P (f + g) w - factor_thru P g wg,
+            rw (Preadditive.sub-comp, factor_thru-arrow, factor_thru-arrow,
+              add-sub_cancel_right f g)) ∣₁))
+
+  pub factor_thru-add-sub-factor_thru_right {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+      {P : Subobject 𝒞 Y} (f g : X ⟶⟨ 𝒞 ⟩ Y) (w : Factors P (f + g)) (wg : Factors P g)
+      → factor_thru P (f + g) w - factor_thru P g wg
+        ≡ factor_thru P f (Factors.left_of_Factors-add f g w wg)
+  factor_thru-add-sub-factor_thru_right f g w wg = eq_of_comp-arrow-eq (
+      rw (Preadditive.sub-comp, factor_thru-arrow, factor_thru-arrow, factor_thru-arrow,
+          add-sub_cancel_right)
+        refl)
+
+  pub mod Factors where
+    pub right_of_Factors-add {ℓ κ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+        {P : Subobject 𝒞 Y} (f g : X ⟶⟨ 𝒞 ⟩ Y) (w : Factors P (f + g)) (wf : Factors P f)
+        → Factors P g
+    unfolding arrow
+    right_of_Factors-add {P} f g w wf = (iff P g).1 (
+        MonoOver.Factors.fold (
+          ∣ (factor_thru P (f + g) w - factor_thru P f wf,
+            rw (Preadditive.sub-comp, factor_thru-arrow, factor_thru-arrow,
+              add-sub_cancel_left f g)) ∣₁))
+
+  pub factor_thru-add-sub-factor_thru_left {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {X Y : C}
+      {P : Subobject 𝒞 Y} (f g : X ⟶⟨ 𝒞 ⟩ Y) (w : Factors P (f + g)) (wf : Factors P f)
+      → factor_thru P (f + g) w - factor_thru P f wf
+        ≡ factor_thru P g (Factors.right_of_Factors-add f g w wf)
+  factor_thru-add-sub-factor_thru_left f g w wf = eq_of_comp-arrow-eq (
+      rw (Preadditive.sub-comp, factor_thru-arrow, factor_thru-arrow, factor_thru-arrow,
+          add-sub_cancel_left)
+        refl)
 
 -- ── rulesets
-pub ruleset simps = (CostructuredArrow.unop_left_comp-underlying_iso-hom-unop,
-    StructuredArrow.project_subobject-mk, CostructuredArrow.project_quotient-mk)
+pub ruleset simps = (Subobject.factor_thru-arrow, Subobject.factor_thru_self,
+    Subobject.factor_thru-comp-arrow, Subobject.factor_thru-arrow_assoc,
+    Subobject.factor_thru-add-sub-factor_thru_right, Subobject.mk-Factors_iff,
+    Subobject.factor_thru-add-sub-factor_thru_left, Subobject.factor_thru-eq-zero,
+    Subobject.factor_thru-zero, Subobject.factor_thru-mk_self)

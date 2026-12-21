@@ -1,526 +1,1313 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Yury Kudryashov
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Additional lemmas about sum types
+-- # Finite intervals in a disjoint union
+--
+-- This file provides the `LocallyFiniteOrder` instance for the disjoint sum and linear sum of two
+-- orders and calculates the cardinality of their finite intervals.
 
-from mathlib.Core.Core use PSum-coded, Sum-decidable_eq, cast-eq, imp_selfᵖ
-from mathlib.Core.Data.Function use
-    Injective, Injectiveᵖ, LeftInverse, RightInverse, Surjective, Surjectiveᵖ
-use mathlib.Core.Data.Option.Basic.Option
-from mathlib.Core.Data.Sum.Basic use Sum-LiftRel-mere
-from mathlib.Core.Prelude use DecidableEq, cast, ◌∘◌
-from mathlib.Core.PropLemmas use and-and-and_commᵖ
-from mathlib.Core.SimpLemmas use not-andᵖ
-use mathlib.Core.SimpLemmas.Bool
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Logic.Function.Defs use Bijective, Bijectiveᵖ
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Finset.Defs use Finset-has_subset_sign
+from mathlib.Instances.Parts.Order use basics, orders
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Order.Interval.Finset.Defs use
+    LocallyFiniteOrder, LocallyFiniteOrderBot, LocallyFiniteOrderTop
+from mathlib.Order.Lex use
+    Lex, Lex-coded, of_lex, of_lex-to_lex, of_lex·, to_lex, to_lex-of_lex, to_lex_symm_eq, to_lex·,
+    ◌⊕ₗ◌
+from mathlib.Order.Sum.Order use Sum-Lex-preorder, Sum-preorder
 from mathlib.Prelude.Base use
-    Coded, El, Mere, ap, dec, enc, eqv, false, fun_ext, fun_ext⁻, iff_by, in_all, in_and, in_eq,
-    in_ex, in_left, in_refl, in_right, logicᵖ, obtain, of_true, or_elim, out_and, out_eq, path_j,
-    refl, subst, sym, true, Ω, ∃, ∃ᵖ, ∃₂, ∥∥₁_map, ◌→ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌,
-    ◌⬝◌, ⟨◌⟩
-from std.Logic use ◌≢◌
+    Coded, El, ap, fun_ext⁻, inl, inr, law, no_confusion_of_nat, obtain, obtain₂, obtain₃, or_elim,
+    or_inl, or_inr, out_false, refl, subst, sym, witness₂, witness₃, Ω, ∃₂, ∃₃, ∅, ◌<ᵖ◌, ◌<◌, ◌↔◌,
+    ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌
+from mathlib.Prelude.Basic use
+    Equiv-equiv_like, EquivLike-to_fun_like, Finset, Finset-coded, Finset-has_empty_collection,
+    Finset-partial_order, Finset-set_like, Fintype, Preorder, SetLike-has_membership, le_of_lt,
+    not-and-or, not_forall, not_imp, ◌∘◌, ◌⊆◌
 use std.Logic.Iff
-pub mod Bijective where
-  pub from mathlib.Logic.Function.Basic.Bijective use injective, surjective
-  pub from mathlib.Logic.Function.Defs.Bijective use fold
-mod Function where
-  pub from mathlib.Core.Core.Function use comp_apply
-  pub from mathlib.Logic.Function.Basic.Function use
-      rec_update, update, update-comp-eq_of_Injective, update-comp-eq_of_forall_ne, update-eq_iff,
-      update_apply_of_Injective, update_of_ne, update_self
-pub mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use comp, fold, ne, «unfold»
-  pub from mathlib.Logic.Function.Basic.Injective use of_comp
-pub mod PSum where
-  pub from mathlib.Base.Std.Types.PSum use inl, inr
-  pub from mathlib.Core.Core.PSum use inl-at, inr-at
+mod Equiv where
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm_apply_apply
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+
+pub mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, not_mem-empty
+  pub from mathlib.Data.Finset.Image.Finset use
+      map-eq-empty, map-map, map-subset-map, mem-map, mem-map', mem-map-equiv, mem-map-mk,
+      mem-map_of_mem
+  pub from mathlib.Data.Finset.Sum.Finset use
+      disj_sum, disj_sum-eq-empty, disj_sum_mono, empty-disj_sum, inl-mem-disj_sum,
+      inr-mem-disj_sum, mem-disj_sum
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use
+      mem-Icc, mem-Ici, mem-Ico, mem-Iic, mem-Iio, mem-Ioc, mem-Ioi, mem-Ioo
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Finset.Image.Finset use map
+  unfoldable pub from mathlib.Order.Interval.Finset.Defs.Finset use
+      Icc, Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use iff_ne-empty
+
+  pub mod Subset where
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use rfl
+
+mod Multiset where
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
 pub mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inl-con, inr, inr-con
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at, rec
-  pub from mathlib.Core.Data.Sum.Basic.Sum use
-      LiftRel, is_left-inl, is_left-inr, is_right-inl, is_right-inr, not-LiftRel-inl-inr,
-      not-LiftRel-inr-inl
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use
-      get_left-eq_iff, get_right-eq_iff, inl-ne-inr, inr-ne-inl, is_right-eq-falseᵖ, swap-swap
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use
-      «elim», get_left, get_left?, get_right, get_right?, is_left, is_right, map, swap
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use inl-at, inl-inj, inr-at
+  pub from mathlib.Core.Data.Sum.Basic.Sum use Lex, elim_inl, elim_inr
+  pub from mathlib.Core.Data.Sum.Lemmas.Sum use inl-ne-inr, inr-ne-inl
+  pub from mathlib.Data.Sum.Basic.Sum use inr-Injective
+  pub from mathlib.Order.Sum.Order.Sum use
+      inl-le-inl_iff, inl-lt-inl_iff, inlₗ, inr-le-inr_iff, inr-lt-inr_iff, inrₗ, not-inl-le-inr,
+      not-inl-lt-inr, not-inr-le-inl, not-inr-lt-inl
+  unfoldable pub from mathlib.Core.Core.Sum use ctor_idx
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
 
-  pub mod LiftRel where
-    pub from mathlib.Core.Data.Sum.Basic.Sum.LiftRel use inl, inl-inl, inr, inr-inr, «unfold»
+  pub mod Lex where
+    pub from mathlib.Core.Data.Sum.Basic.Sum.Lex use inl-inl, inr-inl, inr-inr, sep
+    pub from mathlib.Order.Sum.Order.Sum.Lex use
+        inl-le-inl_iff, inl-le-inr, inl-lt-inl_iff, inl-lt-inr, inr-le-inr_iff, inr-lt-inr_iff,
+        not-inr-le-inl, not-inr-lt-inl, to_lex-le-to_lex, to_lex-lt-to_lex
 
-pub mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
+pub mod Finset where
+  -- Lifts maps `α₁ → β₁ → Finset γ₁` and `α₂ → β₂ → Finset γ₂` to a map
+  -- `α₁ ⊎ α₂ → β₁ ⊎ β₂ → Finset (γ₁ ⊎ γ₂)`.
+  unfoldable pub sum_lift₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {α₁ : Type ℓ₁} {α₂ : Type ℓ₂} {β₁ : Type ℓ₃} {β₂ : Type ℓ₄} {γ₁ : Type ℓ₅} ⦃cγ₁ : Coded γ₁⦄
+      {γ₂ : Type ℓ₆} ⦃cγ₂ : Coded γ₂⦄ (f : α₁ → β₁ → Finset γ₁) (g : α₂ → β₂ → Finset γ₂)
+      (x : α₁ ⊎ α₂) (y : β₁ ⊎ β₂)
+      → Finset (γ₁ ⊎ γ₂)
+  sum_lift₂ f g x y = elim x [
+    | Sum.inl a ↦ elim y [ Sum.inl b ↦ map Embedding.inl (f a b) | Sum.inr _ ↦ ∅ ]
+    | Sum.inr a ↦ elim y [ Sum.inl _ ↦ ∅ | Sum.inr val ↦ map Embedding.inr (g a val) ]
+  ]
 
-pub not-is_left-and-is_right {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x : α ⊎ β}
-    → ¬ (Sum.is_left x ≡ true × Sum.is_right x ≡ true)
-not-is_left-and-is_right =
-    of_true (simp (Sum.is_right-eq-falseᵖ, Bool.not-eq-true, not-andᵖ, imp_selfᵖ))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄
+      {β₁ : Type ℓ₃} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type ℓ₄} ⦃cβ₂ : Coded β₂⦄ {γ₁ : Type ℓ₅}
+      ⦃cγ₁ : Coded γ₁⦄ {γ₂ : Type ℓ₆} ⦃cγ₂ : Coded γ₂⦄ where
+    pub mem-sum_lift₂ :
+        {f : α₁ → β₁ → Finset γ₁} {g : α₂ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂}
+        {c : γ₁ ⊎ γ₂}
+        → c ∈ sum_lift₂ f g a b
+          ↔ ∃₃ (λ (a₁ : α₁) (b₁ : β₁) (c₁ : γ₁).
+            a ≡ Sum.inl a₁ × (b ≡ Sum.inl b₁ × (c ≡ Sum.inl c₁ × c₁ ∈ f a₁ b₁)))
+            ∨₁ ∃₃ λ (a₂ : α₂) (b₂ : β₂) (c₂ : γ₂).
+              a ≡ Sum.inr a₂ × (b ≡ Sum.inr b₂ × (c ≡ Sum.inr c₂ × c₂ ∈ g a₂ b₂))
+    unfolding DFunLike.coe Embedding.inl Embedding.inr sum_lift₂
+    mem-sum_lift₂ {f} {g} {a} {b} {c} = (fw a b,
+        λ h.
+          or_elim h
+            (λ e. obtain e λ x e. obtain e λ y e.
+              obtain e λ z p. rw (p.0, p.1.0, p.1.1.0) (mem-map_of_mem Embedding.inl p.1.1.1))
+            λ e. obtain e λ x e. obtain e λ y e.
+              obtain e λ z p. rw (p.0, p.1.0, p.1.1.0) (mem-map_of_mem Embedding.inr p.1.1.1))
+      where
+        fw : (a : α₁ ⊎ α₂) (b : β₁ ⊎ β₂)
+            → c ∈ sum_lift₂ f g a b
+            → ∃₃ (λ (a₁ : α₁) (b₁ : β₁) (c₁ : γ₁).
+              a ≡ Sum.inl a₁ × (b ≡ Sum.inl b₁ × (c ≡ Sum.inl c₁ × c₁ ∈ f a₁ b₁)))
+              ∨₁ ∃₃ λ (a₂ : α₂) (b₂ : β₂) (c₂ : γ₂).
+                a ≡ Sum.inr a₂ × (b ≡ Sum.inr b₂ × (c ≡ Sum.inr c₂ × c₂ ∈ g a₂ b₂))
+        fw (Sum.inl x) (Sum.inl y) h =
+            obtain (mem-map.0 h)
+              λ z hz. or_inl (∣ (x, ∣ (y, ∣ (z, (refl, (refl, (sym hz.1, hz.0)))) ∣₁) ∣₁) ∣₁)
+        fw (Sum.inl x) (Sum.inr y) h = absurd (not_mem-empty c h)
+        fw (Sum.inr x) (Sum.inl y) h = absurd (not_mem-empty c h)
+        fw (Sum.inr x) (Sum.inr y) h =
+            obtain (mem-map.0 h)
+              λ z hz. or_inr (∣ (x, ∣ (y, ∣ (z, (refl, (refl, (sym hz.1, hz.0)))) ∣₁) ∣₁) ∣₁)
+
+    pub inl-mem-sum_lift₂ :
+        {f : α₁ → β₁ → Finset γ₁} {g : α₂ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂} {c₁ : γ₁}
+        → Sum.inl-at {β = γ₂} c₁ ∈ sum_lift₂ f g a b
+          ↔ ∃₂ λ (a₁ : α₁) (b₁ : β₁). a ≡ Sum.inl a₁ × (b ≡ Sum.inl b₁ × c₁ ∈ f a₁ b₁)
+    inl-mem-sum_lift₂ {c₁} =
+        (λ h.
+            or_elim (mem-sum_lift₂.0 h)
+              (λ e. obtain e λ a1 e1. obtain e1 λ b1 e2.
+                obtain e2 λ _ hh. witness₂ a1 b1 (hh.0, (hh.1.0, rw (ap l hh.1.1.0) hh.1.1.1)))
+              λ e.
+                obtain e
+                  λ _ e1. obtain e1 λ _ e2. obtain e2 λ _ hh. absurd (Sum.inl-ne-inr hh.1.1.0),
+          λ e. obtain₂ e λ a1 b1 hh.
+            mem-sum_lift₂.1 (or_inl (witness₂ a1 b1 (∣ (c₁, (hh.0, (hh.1.0, (refl, hh.1.1)))) ∣₁))))
+      where
+        l : γ₁ ⊎ γ₂ → γ₁
+        l (Sum.inl y) = y
+        l (Sum.inr _) = c₁
+
+    pub inr-mem-sum_lift₂ :
+        {f : α₁ → β₁ → Finset γ₁} {g : α₂ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂} {c₂ : γ₂}
+        → Sum.inr-at {α = γ₁} c₂ ∈ sum_lift₂ f g a b
+          ↔ ∃₂ λ (a₂ : α₂) (b₂ : β₂). a ≡ Sum.inr a₂ × (b ≡ Sum.inr b₂ × c₂ ∈ g a₂ b₂)
+    inr-mem-sum_lift₂ {c₂} =
+        (λ h.
+            or_elim (mem-sum_lift₂.0 h)
+              (λ e.
+                obtain e
+                  λ _ e1. obtain e1 λ _ e2. obtain e2 λ _ hh. absurd (Sum.inr-ne-inl hh.1.1.0))
+              λ e. obtain e λ a2 e1. obtain e1 λ b2 e2.
+                obtain e2 λ _ hh. witness₂ a2 b2 (hh.0, (hh.1.0, rw (ap l hh.1.1.0) hh.1.1.1)),
+          λ e. obtain₂ e λ a2 b2 hh.
+            mem-sum_lift₂.1 (or_inr (witness₂ a2 b2 (∣ (c₂, (hh.0, (hh.1.0, (refl, hh.1.1)))) ∣₁))))
+      where
+        l : γ₁ ⊎ γ₂ → γ₂
+        l (Sum.inl _) = c₂
+        l (Sum.inr y) = y
+
+    pub sum_lift₂-eq-empty :
+        {f : α₁ → β₁ → Finset γ₁} {g : α₂ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂}
+        → sum_lift₂ f g a b ≡ ∅
+          ↔ ((a₁ : α₁) (b₁ : β₁) → a ≡ Sum.inl a₁ → b ≡ Sum.inl b₁ → f a₁ b₁ ≡ ∅)
+            × ((a₂ : α₂) (b₂ : β₂) → a ≡ Sum.inr a₂ → b ≡ Sum.inr b₂ → g a₂ b₂ ≡ ∅)
+    unfolding sum_lift₂
+    sum_lift₂-eq-empty {a = Sum.inl x} {b = Sum.inl y} =
+        (λ h.
+            (λ a₁ b₁ p q.
+                rw (← ap (λ s. elim s [ Sum.inl z ↦ z | Sum.inr _ ↦ x ]) p,
+                    ← ap (λ s. elim s [ Sum.inl z ↦ z | Sum.inr _ ↦ y ]) q)
+                  (map-eq-empty.0 h),
+              λ a₂ b₂ p q. absurd (Sum.inl-ne-inr p)),
+          λ h. map-eq-empty.1 (h.0 x y refl refl))
+    sum_lift₂-eq-empty {a = Sum.inl x} {b = Sum.inr y} =
+        (λ _. (λ a₁ b₁ p q. absurd (Sum.inr-ne-inl q), λ a₂ b₂ p q. absurd (Sum.inl-ne-inr p)),
+          λ _. refl)
+    sum_lift₂-eq-empty {a = Sum.inr x} {b = Sum.inl y} =
+        (λ _. (λ a₁ b₁ p q. absurd (Sum.inr-ne-inl p), λ a₂ b₂ p q. absurd (Sum.inl-ne-inr q)),
+          λ _. refl)
+    sum_lift₂-eq-empty {a = Sum.inr x} {b = Sum.inr y} =
+        (λ h. (λ a₁ b₁ p q. absurd (Sum.inr-ne-inl p),
+            λ a₂ b₂ p q.
+              rw (← ap (λ s. elim s [ Sum.inl _ ↦ x | Sum.inr z ↦ z ]) p,
+                  ← ap (λ s. elim s [ Sum.inl _ ↦ y | Sum.inr z ↦ z ]) q)
+                (map-eq-empty.0 h)),
+          λ h. map-eq-empty.1 (h.1 x y refl refl))
+
+    pub sum_lift₂-Nonempty :
+        {f : α₁ → β₁ → Finset γ₁} {g : α₂ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂}
+        → Nonempty (sum_lift₂ f g a b)
+          ↔ ∃₂ (λ (a₁ : α₁) (b₁ : β₁). a ≡ Sum.inl a₁ × (b ≡ Sum.inl b₁ × Nonempty (f a₁ b₁)))
+            ∨₁ ∃₂ λ (a₂ : α₂) (b₂ : β₂). a ≡ Sum.inr a₂ × (b ≡ Sum.inr b₂ × Nonempty (g a₂ b₂))
+    sum_lift₂-Nonempty =
+        simp (Nonempty.iff_ne-empty, sum_lift₂-eq-empty, not-and-or, not_imp, not_forall, Iff.trunc,
+            Iff.or)
+          Iff.rfl
+
+    pub sum_lift₂_mono :
+        {f₁ g₁ : α₁ → β₁ → Finset γ₁} {f₂ g₂ : α₂ → β₂ → Finset γ₂}
+        (h₁ : (a : α₁) (b : β₁) → f₁ a b ⊆ g₁ a b) (h₂ : (a : α₂) (b : β₂) → f₂ a b ⊆ g₂ a b)
+        (a : α₁ ⊎ α₂) (b : β₁ ⊎ β₂)
+        → sum_lift₂ f₁ f₂ a b ⊆ sum_lift₂ g₁ g₂ a b
+    unfolding sum_lift₂
+    sum_lift₂_mono h₁ h₂ (Sum.inl x) (Sum.inl y) = map-subset-map.1 (h₁ x y)
+    sum_lift₂_mono h₁ h₂ (Sum.inl x) (Sum.inr y) = Subset.rfl
+    sum_lift₂_mono h₁ h₂ (Sum.inr x) (Sum.inl y) = Subset.rfl
+    sum_lift₂_mono h₁ h₂ (Sum.inr x) (Sum.inr y) = map-subset-map.1 (h₂ x y)
+
+  -- Lifts maps `α₁ → β₁ → Finset γ₁`, `α₂ → β₂ → Finset γ₂`, `α₁ → β₂ → Finset γ₁`,
+  -- `α₁ → β₂ → Finset γ₂` to a map `α₁ ⊎ α₂ → β₁ ⊎ β₂ → Finset (γ₁ ⊎ γ₂)`.
+  unfoldable pub sum_lex_lift {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {α₁ : Type ℓ₁} {α₂ : Type ℓ₂} {β₁ : Type ℓ₃} {β₂ : Type ℓ₄} {γ₁ : Type ℓ₅} ⦃cγ₁ : Coded γ₁⦄
+      {γ₂ : Type ℓ₆} ⦃cγ₂ : Coded γ₂⦄ (f₁ : α₁ → β₁ → Finset γ₁) (f₂ : α₂ → β₂ → Finset γ₂)
+      (g₁ : α₁ → β₂ → Finset γ₁) (g₂ : α₁ → β₂ → Finset γ₂)
+      → α₁ ⊎ α₂
+      → β₁ ⊎ β₂
+      → Finset (γ₁ ⊎ γ₂)
+  sum_lex_lift f₁ f₂ g₁ g₂ a b = elim a [
+    | Sum.inl a ↦ elim b [
+      | Sum.inl b ↦ map Embedding.inl (f₁ a b)
+      | Sum.inr b ↦ disj_sum (g₁ a b) (g₂ a b)
+    ]
+    | Sum.inr a ↦ elim b [
+      | Sum.inl _ ↦ ∅
+      | Sum.inr b ↦ map (record { to_fun = Sum.inr; inj'' = Sum.inr-Injective }) (f₂ a b)
+    ]
+  ]
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄
+      {β₁ : Type ℓ₃} ⦃cβ₁ : Coded β₁⦄ {β₂ : Type ℓ₄} ⦃cβ₂ : Coded β₂⦄ {γ₁ : Type ℓ₅}
+      ⦃cγ₁ : Coded γ₁⦄ {γ₂ : Type ℓ₆} ⦃cγ₂ : Coded γ₂⦄ where
+    mod _ (f₁ : α₁ → β₁ → Finset γ₁) (f₂ : α₂ → β₂ → Finset γ₂) (g₁ : α₁ → β₂ → Finset γ₁)
+        (g₂ : α₁ → β₂ → Finset γ₂) where
+      pub sum_lex_lift-inl-inl : (a : α₁) (b : β₁)
+          → sum_lex_lift f₁ f₂ g₁ g₂ (Sum.inl a) (Sum.inl b) ≡ map Embedding.inl (f₁ a b)
+      unfolding sum_lex_lift
+      sum_lex_lift-inl-inl a b = refl
+
+      pub sum_lex_lift-inl-inr : (a : α₁) (b : β₂)
+          → sum_lex_lift f₁ f₂ g₁ g₂ (Sum.inl a) (Sum.inr b) ≡ disj_sum (g₁ a b) (g₂ a b)
+      unfolding sum_lex_lift
+      sum_lex_lift-inl-inr a b = refl
+
+      pub sum_lex_lift-inr-inl :
+          (a : α₂) (b : β₁) → sum_lex_lift f₁ f₂ g₁ g₂ (Sum.inr a) (Sum.inl b) ≡ ∅
+      unfolding sum_lex_lift
+      sum_lex_lift-inr-inl a b = refl
+
+      pub sum_lex_lift-inr-inr : (a : α₂) (b : β₂)
+          → sum_lex_lift f₁ f₂ g₁ g₂ (Sum.inr a) (Sum.inr b)
+            ≡ map (Embedding.mk Sum.inr Sum.inr-Injective) (f₂ a b)
+      unfolding sum_lex_lift
+      sum_lex_lift-inr-inr a b = refl
+
+    pub mem-sum_lex_lift :
+        {f₁ : α₁ → β₁ → Finset γ₁} {f₂ : α₂ → β₂ → Finset γ₂} {g₁ : α₁ → β₂ → Finset γ₁}
+        {g₂ : α₁ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂} {c : γ₁ ⊎ γ₂}
+        → c ∈ sum_lex_lift f₁ f₂ g₁ g₂ a b
+          ↔ ∃₃ (λ (a₁ : α₁) (b₁ : β₁) (c₁ : γ₁).
+            a ≡ Sum.inl a₁ × (b ≡ Sum.inl b₁ × (c ≡ Sum.inl c₁ × c₁ ∈ f₁ a₁ b₁)))
+            ∨₁ ∃₃ (λ (a₁ : α₁) (b₂ : β₂) (c₁ : γ₁).
+              a ≡ Sum.inl a₁ × (b ≡ Sum.inr b₂ × (c ≡ Sum.inl c₁ × c₁ ∈ g₁ a₁ b₂)))
+            ∨₁ ∃₃ (λ (a₁ : α₁) (b₂ : β₂) (c₂ : γ₂).
+              a ≡ Sum.inl a₁ × (b ≡ Sum.inr b₂ × (c ≡ Sum.inr c₂ × c₂ ∈ g₂ a₁ b₂)))
+            ∨₁ ∃₃ λ (a₂ : α₂) (b₂ : β₂) (c₂ : γ₂).
+              a ≡ Sum.inr a₂ × (b ≡ Sum.inr b₂ × (c ≡ Sum.inr c₂ × c₂ ∈ f₂ a₂ b₂))
+    unfolding DFunLike.coe Embedding.inl sum_lex_lift
+    mem-sum_lex_lift {f₁} {f₂} {g₁} {g₂} {a} {b} {c} = (M a b,
+        λ h.
+          or_elim h
+            (λ h.
+              obtain₃ h
+                λ a1 b1 c1 (ea, (eb, (ec, hc))). rw (ea, eb, ec) (mem-map_of_mem Embedding.inl hc))
+            λ h.
+              or_elim h
+                (λ h.
+                  obtain₃ h
+                    λ a1 b1 c1 (ea, (eb, (ec, hc))). rw (ea, eb, ec) (inl-mem-disj_sum.1 hc))
+                λ h.
+                  or_elim h
+                    (λ h.
+                      obtain₃ h
+                        λ a1 b1 c1 (ea, (eb, (ec, hc))). rw (ea, eb, ec) (inr-mem-disj_sum.1 hc))
+                    λ h. obtain₃ h λ a1 b1 c1 (ea, (eb, (ec, hc))).
+                      rw (ea, eb, ec)
+                        (mem-map_of_mem (record { to_fun = Sum.inr; inj'' = Sum.inr-Injective })
+                          hc))
+      where
+        M : (x : α₁ ⊎ α₂) (y : β₁ ⊎ β₂)
+            → c ∈ sum_lex_lift f₁ f₂ g₁ g₂ x y
+            → ∃₃ (λ (a₁ : α₁) (b₁ : β₁) (c₁ : γ₁).
+              x ≡ Sum.inl a₁ × (y ≡ Sum.inl b₁ × (c ≡ Sum.inl c₁ × c₁ ∈ f₁ a₁ b₁)))
+              ∨₁ ∃₃ (λ (a₁ : α₁) (b₂ : β₂) (c₁ : γ₁).
+                x ≡ Sum.inl a₁ × (y ≡ Sum.inr b₂ × (c ≡ Sum.inl c₁ × c₁ ∈ g₁ a₁ b₂)))
+              ∨₁ ∃₃ (λ (a₁ : α₁) (b₂ : β₂) (c₂ : γ₂).
+                x ≡ Sum.inl a₁ × (y ≡ Sum.inr b₂ × (c ≡ Sum.inr c₂ × c₂ ∈ g₂ a₁ b₂)))
+              ∨₁ ∃₃ λ (a₂ : α₂) (b₂ : β₂) (c₂ : γ₂).
+                x ≡ Sum.inr a₂ × (y ≡ Sum.inr b₂ × (c ≡ Sum.inr c₂ × c₂ ∈ f₂ a₂ b₂))
+        M (Sum.inl x) (Sum.inl y) h =
+            obtain (mem-map.0 h) λ z (hz, e). or_inl (witness₃ x y z (refl, (refl, (sym e, hz))))
+        M (Sum.inl x) (Sum.inr y) h =
+            or_elim (mem-disj_sum.0 h)
+              (λ h.
+                obtain h λ z (hz, e). or_inr (or_inl (witness₃ x y z (refl, (refl, (sym e, hz))))))
+              λ h.
+                obtain h
+                  λ z (hz, e). or_inr (or_inr (or_inl (witness₃ x y z (refl, (refl, (sym e, hz))))))
+        M (Sum.inr x) (Sum.inl y) h = absurd (not_mem-empty c h)
+        M (Sum.inr x) (Sum.inr y) h =
+            obtain (mem-map.0 h)
+              λ z (hz, e). or_inr (or_inr (or_inr (witness₃ x y z (refl, (refl, (sym e, hz))))))
+
+    pub inl-mem-sum_lex_lift :
+        {f₁ : α₁ → β₁ → Finset γ₁} {f₂ : α₂ → β₂ → Finset γ₂} {g₁ : α₁ → β₂ → Finset γ₁}
+        {g₂ : α₁ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂} {c₁ : γ₁}
+        → Sum.inl-at {β = γ₂} c₁ ∈ sum_lex_lift f₁ f₂ g₁ g₂ a b
+          ↔ ∃₂ (λ (a₁ : α₁) (b₁ : β₁). a ≡ Sum.inl a₁ × (b ≡ Sum.inl b₁ × c₁ ∈ f₁ a₁ b₁))
+            ∨₁ ∃₂ λ (a₁ : α₁) (b₂ : β₂). a ≡ Sum.inl a₁ × (b ≡ Sum.inr b₂ × c₁ ∈ g₁ a₁ b₂)
+    inl-mem-sum_lex_lift {c₁} =
+        (λ h.
+            or_elim (mem-sum_lex_lift.0 h)
+              (λ e. obtain e λ a1 e1. obtain e1 λ b1 e2.
+                obtain e2
+                  λ _ hh. or_inl (witness₂ a1 b1 (hh.0, (hh.1.0, rw (ap l hh.1.1.0) hh.1.1.1))))
+              λ r.
+                or_elim r
+                  (λ e. obtain e λ a1 e1. obtain e1 λ b1 e2.
+                    obtain e2
+                      λ _ hh. or_inr (witness₂ a1 b1 (hh.0, (hh.1.0, rw (ap l hh.1.1.0) hh.1.1.1))))
+                  λ r.
+                    or_elim r
+                      (λ e. obtain e λ _ e1.
+                        obtain e1 λ _ e2. obtain e2 λ _ hh. absurd (Sum.inl-ne-inr hh.1.1.0))
+                      λ e. obtain e λ _ e1.
+                        obtain e1 λ _ e2. obtain e2 λ _ hh. absurd (Sum.inl-ne-inr hh.1.1.0),
+          λ e.
+            or_elim e
+              (λ e. obtain₂ e λ a1 b1 hh. mem-sum_lex_lift.1 (or_inl
+                  (witness₂ a1 b1 (∣ (c₁, (hh.0, (hh.1.0, (refl, hh.1.1)))) ∣₁))))
+              λ e. obtain₂ e λ a1 b2 hh. mem-sum_lex_lift.1 (or_inr (or_inl
+                  (witness₂ a1 b2 (∣ (c₁, (hh.0, (hh.1.0, (refl, hh.1.1)))) ∣₁)))))
+      where
+        l : γ₁ ⊎ γ₂ → γ₁
+        l (Sum.inl y) = y
+        l (Sum.inr _) = c₁
+
+    pub inr-mem-sum_lex_lift :
+        {f₁ : α₁ → β₁ → Finset γ₁} {f₂ : α₂ → β₂ → Finset γ₂} {g₁ : α₁ → β₂ → Finset γ₁}
+        {g₂ : α₁ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂} {c₂ : γ₂}
+        → Sum.inr-at {α = γ₁} c₂ ∈ sum_lex_lift f₁ f₂ g₁ g₂ a b
+          ↔ ∃₂ (λ (a₁ : α₁) (b₂ : β₂). a ≡ Sum.inl a₁ × (b ≡ Sum.inr b₂ × c₂ ∈ g₂ a₁ b₂))
+            ∨₁ ∃₂ λ (a₂ : α₂) (b₂ : β₂). a ≡ Sum.inr a₂ × (b ≡ Sum.inr b₂ × c₂ ∈ f₂ a₂ b₂)
+    inr-mem-sum_lex_lift {c₂} =
+        (λ h.
+            or_elim (mem-sum_lex_lift.0 h)
+              (λ e.
+                obtain e
+                  λ _ e1. obtain e1 λ _ e2. obtain e2 λ _ hh. absurd (Sum.inr-ne-inl hh.1.1.0))
+              λ r.
+                or_elim r
+                  (λ e.
+                    obtain e
+                      λ _ e1. obtain e1 λ _ e2. obtain e2 λ _ hh. absurd (Sum.inr-ne-inl hh.1.1.0))
+                  λ r.
+                    or_elim r
+                      (λ e. obtain e λ a1 e1. obtain e1 λ b2 e2. obtain e2 λ _ hh.
+                        or_inl (witness₂ a1 b2 (hh.0, (hh.1.0, rw (ap l hh.1.1.0) hh.1.1.1))))
+                      λ e. obtain e λ a2 e1. obtain e1 λ b2 e2. obtain e2 λ _ hh.
+                        or_inr (witness₂ a2 b2 (hh.0, (hh.1.0, rw (ap l hh.1.1.0) hh.1.1.1))),
+          λ e.
+            or_elim e
+              (λ e. obtain₂ e λ a1 b2 hh. mem-sum_lex_lift.1 (or_inr (or_inr (or_inl
+                  (witness₂ a1 b2 (∣ (c₂, (hh.0, (hh.1.0, (refl, hh.1.1)))) ∣₁))))))
+              λ e. obtain₂ e λ a2 b2 hh. mem-sum_lex_lift.1 (or_inr (or_inr (or_inr
+                  (witness₂ a2 b2 (∣ (c₂, (hh.0, (hh.1.0, (refl, hh.1.1)))) ∣₁))))))
+      where
+        l : γ₁ ⊎ γ₂ → γ₂
+        l (Sum.inl _) = c₂
+        l (Sum.inr y) = y
+
+    pub sum_lex_lift_mono :
+        {f₁ f₁' : α₁ → β₁ → Finset γ₁} {f₂ f₂' : α₂ → β₂ → Finset γ₂} {g₁ g₁' : α₁ → β₂ → Finset γ₁}
+        {g₂ g₂' : α₁ → β₂ → Finset γ₂} (hf₁ : (a : α₁) (b : β₁) → f₁ a b ⊆ f₁' a b)
+        (hf₂ : (a : α₂) (b : β₂) → f₂ a b ⊆ f₂' a b) (hg₁ : (a : α₁) (b : β₂) → g₁ a b ⊆ g₁' a b)
+        (hg₂ : (a : α₁) (b : β₂) → g₂ a b ⊆ g₂' a b) (a : α₁ ⊎ α₂) (b : β₁ ⊎ β₂)
+        → sum_lex_lift f₁ f₂ g₁ g₂ a b ⊆ sum_lex_lift f₁' f₂' g₁' g₂' a b
+    unfolding sum_lex_lift
+    sum_lex_lift_mono hf₁ hf₂ hg₁ hg₂ (Sum.inl x) (Sum.inl y) = map-subset-map.1 (hf₁ x y)
+    sum_lex_lift_mono hf₁ hf₂ hg₁ hg₂ (Sum.inl x) (Sum.inr y) = disj_sum_mono (hg₁ x y) (hg₂ x y)
+    sum_lex_lift_mono hf₁ hf₂ hg₁ hg₂ (Sum.inr x) (Sum.inl y) = Subset.rfl
+    sum_lex_lift_mono hf₁ hf₂ hg₁ hg₂ (Sum.inr x) (Sum.inr y) = map-subset-map.1 (hf₂ x y)
+
+    pub sum_lex_lift-eq-empty :
+        {f₁ : α₁ → β₁ → Finset γ₁} {f₂ : α₂ → β₂ → Finset γ₂} {g₁ : α₁ → β₂ → Finset γ₁}
+        {g₂ : α₁ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂}
+        → sum_lex_lift f₁ f₂ g₁ g₂ a b ≡ ∅
+          ↔ ((a₁ : α₁) (b₁ : β₁) → a ≡ Sum.inl a₁ → b ≡ Sum.inl b₁ → f₁ a₁ b₁ ≡ ∅)
+            × (((a₁ : α₁) (b₂ : β₂) → a ≡ Sum.inl a₁ → b ≡ Sum.inr b₂ → g₁ a₁ b₂ ≡ ∅ × g₂ a₁ b₂ ≡ ∅)
+                × ((a₂ : α₂) (b₂ : β₂) → a ≡ Sum.inr a₂ → b ≡ Sum.inr b₂ → f₂ a₂ b₂ ≡ ∅))
+    unfolding sum_lex_lift Sum.ctor_idx
+    sum_lex_lift-eq-empty {a = Sum.inl x} {b = Sum.inl y} =
+        (λ h. (λ _ _ ea eb. rw (← Sum.inl-inj ea, ← Sum.inl-inj eb) (map-eq-empty.0 h),
+            (λ _ _ _ e. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)),
+            λ _ _ e _. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)))),
+          λ p. map-eq-empty.1 (p.0 x y refl refl))
+    sum_lex_lift-eq-empty {a = Sum.inl x} {b = Sum.inr y} =
+        (λ h. (λ _ _ _ e. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)),
+            (λ _ _ ea eb.
+              rw (← Sum.inl-inj ea, ← Injective.unfold Sum.inr-Injective _ _ eb)
+                (disj_sum-eq-empty.0 h),
+            λ _ _ e _. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)))),
+          λ p. disj_sum-eq-empty.1 (p.1.0 x y refl refl))
+    sum_lex_lift-eq-empty {a = Sum.inr x} {b = Sum.inl y} =
+        (λ h. (λ _ _ e _. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)),
+            (λ _ _ e _. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)),
+            λ _ _ _ e. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)))),
+          λ p. refl)
+    sum_lex_lift-eq-empty {a = Sum.inr x} {b = Sum.inr y} =
+        (λ h. (λ _ _ e _. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)),
+            (λ _ _ e _. absurd (out_false (no_confusion_of_nat Sum.ctor_idx e)),
+            λ _ _ ea eb.
+              rw (← Injective.unfold Sum.inr-Injective _ _ ea,
+                  ← Injective.unfold Sum.inr-Injective _ _ eb)
+                (map-eq-empty.0 h))),
+          λ p. map-eq-empty.1 (p.1.1 x y refl refl))
+
+    pub sum_lex_lift-Nonempty :
+        {f₁ : α₁ → β₁ → Finset γ₁} {f₂ : α₂ → β₂ → Finset γ₂} {g₁ : α₁ → β₂ → Finset γ₁}
+        {g₂ : α₁ → β₂ → Finset γ₂} {a : α₁ ⊎ α₂} {b : β₁ ⊎ β₂}
+        → Nonempty (sum_lex_lift f₁ f₂ g₁ g₂ a b)
+          ↔ ∃₂ (λ (a₁ : α₁) (b₁ : β₁). a ≡ Sum.inl a₁ × (b ≡ Sum.inl b₁ × Nonempty (f₁ a₁ b₁)))
+            ∨₁ ∃₂ (λ (a₁ : α₁) (b₂ : β₂).
+              a ≡ Sum.inl a₁ × (b ≡ Sum.inr b₂ × (Nonempty (g₁ a₁ b₂) ∨₁ Nonempty (g₂ a₁ b₂))))
+            ∨₁ ∃₂ λ (a₂ : α₂) (b₂ : β₂). a ≡ Sum.inr a₂ × (b ≡ Sum.inr b₂ × Nonempty (f₂ a₂ b₂))
+    sum_lex_lift-Nonempty =
+        simp (Nonempty.iff_ne-empty, sum_lex_lift-eq-empty, not-and-or, not_imp, not_forall,
+            Iff.trunc, Iff.or)
+          Iff.rfl
 
 pub mod Sum where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub elim_swap {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → γ} {g : β → γ} → Sum.elim f g ∘ swap ≡ Sum.elim g f
-    unfolding swap
-    elim_swap {f} {g} = fun_ext k
-      where
-        k : (t : β ⊎ α) → Sum.elim f g (swap t) ≡ Sum.elim g f t
-        k (inl b) = refl
-        k (inr a) = refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+      ⦃oβ : Preorder β⦄ where
+    mod _ ⦃oα' : LocallyFiniteOrder α⦄ ⦃oβ' : LocallyFiniteOrder β⦄ where
+      -- ### Disjoint sum of orders
 
-    pub exists_sum {μ ν} :
-        {γ : α ⊎ β → Type μ} ⦃cγ : (a : α ⊎ β) → Coded (γ a)⦄ (p : ((ab : α ⊎ β) → γ ab) → Type ν)
-        ⦃mp : (a : (ab : α ⊎ β) → γ ab) → Mere (p a)⦄
-        → ∃ (λ (fab : (ab : α ⊎ β) → γ ab). p fab)
-          ↔ ∃₂ λ (fa : (val : α) → γ (inl val)) (fb : (val : β) → γ (inr val)).
-            p λ t. elim t as γ [ inl val ↦ fa val | inr val ↦ fb val ]
-    exists_sum {γ} p =
-        (λ e.
-            obtain e λ fab h.
-              ∣ (λ a. fab (inl a), ∣ (λ b. fab (inr b), subst p (fun_ext (q fab)) h) ∣₁) ∣₁,
-          λ e. obtain e λ fa e2. obtain e2 λ fb h. ∣ (_, h) ∣₁)
-      where
-        q : (fab : (ab : α ⊎ β) → γ ab) (t : α ⊎ β)
-            → fab t ≡ elim t as γ [ inl val ↦ fab (inl val) | inr val ↦ fab (inr val) ]
-        q fab (inl a) = refl
-        q fab (inr b) = refl
-
-    pub inl-Injective : Injective (inl-at {α = α} {β = β})
-    unfolding Injectiveᵖ Sum.elim
-    inl-Injective =
-        let h : (a₁ a₂ : α) → inl-at {β = β} a₁ ≡ inl-at a₂ → a₁ ≡ a₂ =
-          λ a b. ap (Sum.elim (λ y. y) λ _. a) in
-        enc h
-
-    pub inr-Injective : Injective (inr-at {α = α} {β = β})
-    unfolding Injectiveᵖ Sum.elim
-    inr-Injective =
-        let h : (a₁ a₂ : β) → inr-at {α = α} a₁ ≡ inr-at a₂ → a₁ ≡ a₂ =
-          λ a b. ap (Sum.elim (λ _. a) λ y. y) in
-        enc h
-
-    pub sum_rec_congr {μ} :
-        (P : α ⊎ β → Type μ) ⦃cP : (a : α ⊎ β) → Coded (P a)⦄ (f : (i : α) → P (inl i))
-        (g : (i : β) → P (inr i)) {x y : α ⊎ β} (h : x ≡ y)
-        → elim x as P [ inl i ↦ f i | inr i ↦ g i ]
-          ≡ cast (in_eq (ap (λ a. ⟨ P a ⟩) (sym h))) (elim y as P [ inl i ↦ f i | inr i ↦ g i ])
-    sum_rec_congr P f g {x} h =
-        path_j
-          (λ z e.
-            (elim x as P [ inl i ↦ f i | inr i ↦ g i ])
-            ≡ cast (in_eq (ap (λ a. ⟨ P a ⟩) (sym e))) (elim z as P [ inl i ↦ f i | inr i ↦ g i ]))
-          (sym
-            (cast-eq (in_eq (ap (λ a. ⟨ P a ⟩) refl)) (elim x as P [ inl i ↦ f i | inr i ↦ g i ])))
-          h
-
-    pub eq_left_iff_get_left-eq :
-        {x : α ⊎ β} {a : α} → x ≡ inl a ↔ ∃ λ (h : is_left x ≐ true). get_left x h ≡ a
-    eq_left_iff_get_left-eq {x} =
-        (λ e.
-            let h : is_left x ≡ true = rw e is_left-inl in
-            ∣ (in_eq h, (get_left-eq_iff (in_eq h)).1 e) ∣₁,
-          λ e. obtain e λ h. (get_left-eq_iff h).0)
-
-    pub eq_right_iff_get_right-eq :
-        {x : α ⊎ β} {b : β} → x ≡ inr b ↔ ∃ λ (h : is_right x ≐ true). get_right x h ≡ b
-    eq_right_iff_get_right-eq {x} =
-        (λ e.
-            let h : is_right x ≡ true = rw e is_right-inr in
-            ∣ (in_eq h, (get_right-eq_iff (in_eq h)).1 e) ∣₁,
-          λ e. obtain e λ h. (get_right-eq_iff h).0)
-
-    pub get_left-eq-get_left? :
-        {x : α ⊎ β} (h₁ : is_left x ≐ true) (h₂ : Option.is_some (get_left? x) ≐ true)
-        → get_left x h₁ ≡ Option.get (get_left? x) h₂
-    unfolding get_left get_left?
-    get_left-eq-get_left? {x = inl a} h₁ h₂ = refl
-    get_left-eq-get_left? {x = inr b} h₁ h₂ = cc (rw is_left-inr at (out_eq h₁))
-
-    pub get_right-eq-get_right? :
-        {x : α ⊎ β} (h₁ : is_right x ≐ true) (h₂ : Option.is_some (get_right? x) ≐ true)
-        → get_right x h₁ ≡ Option.get (get_right? x) h₂
-    unfolding get_right get_right?
-    get_right-eq-get_right? {x = inr a} h₁ h₂ = refl
-    get_right-eq-get_right? {x = inl b} h₁ h₂ = cc (rw is_right-inl at (out_eq h₁))
-
-    pub is_some-get_left?_iff_is_left :
-        {x : α ⊎ β} → Option.is_some (get_left? x) ≡ true ↔ is_left x ≡ true
-    unfolding get_left? is_left
-    is_some-get_left?_iff_is_left {x = inl a} = Iff.rfl
-    is_some-get_left?_iff_is_left {x = inr a} = Iff.rfl
-
-    pub is_some-get_right?_iff_is_right :
-        {x : α ⊎ β} → Option.is_some (get_right? x) ≡ true ↔ is_right x ≡ true
-    unfolding get_right? is_right
-    is_some-get_right?_iff_is_right {x = inl a} = Iff.rfl
-    is_some-get_right?_iff_is_right {x = inr a} = Iff.rfl
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ where
-      pub update_elim_inl :
-          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α → γ} {g : β → γ} {i : α} {x : γ}
-          → Function.update (Sum.elim f g) (inl i) x ≡ Sum.elim (Function.update f i x) g
-      unfolding Sum.elim
-      update_elim_inl {f} {g} {i} {x} =
-          Function.update-eq_iff.1 (sym (Function.update_self i x f), k)
+      instance abbrev pub locally_finite_order : LocallyFiniteOrder (α ⊎ β)
+      locally_finite_order = record {
+        finset_icc = Finset.sum_lift₂ Finset.Icc Finset.Icc;
+        finset_ico = Finset.sum_lift₂ Finset.Ico Finset.Ico;
+        finset_ioc = Finset.sum_lift₂ Finset.Ioc Finset.Ioc;
+        finset_ioo = Finset.sum_lift₂ Finset.Ioo Finset.Ioo;
+        finset_mem_Icc' =
+            unfold law in
+            gen ◌≤ᵖ◌ ◌≤ᵖ◌ (λ a b h. h) (λ a b h. h)
+              (λ a b x.
+                Iff.trans Finset.mem-Icc
+                  (Iff.and (Iff.symm inl-le-inl_iff) (Iff.symm inl-le-inl_iff)))
+              λ a b x.
+                Iff.trans Finset.mem-Icc
+                  (Iff.and (Iff.symm inr-le-inr_iff) (Iff.symm inr-le-inr_iff));
+        finset_mem_Ico' =
+            unfold law in
+            gen ◌≤ᵖ◌ ◌<ᵖ◌ (λ a b h. h) (λ a b. le_of_lt)
+              (λ a b x.
+                Iff.trans Finset.mem-Ico
+                  (Iff.and (Iff.symm inl-le-inl_iff) (Iff.symm inl-lt-inl_iff)))
+              λ a b x.
+                Iff.trans Finset.mem-Ico
+                  (Iff.and (Iff.symm inr-le-inr_iff) (Iff.symm inr-lt-inr_iff));
+        finset_mem_Ioc' =
+            unfold law in
+            gen ◌<ᵖ◌ ◌≤ᵖ◌ (λ a b. le_of_lt) (λ a b h. h)
+              (λ a b x.
+                Iff.trans Finset.mem-Ioc
+                  (Iff.and (Iff.symm inl-lt-inl_iff) (Iff.symm inl-le-inl_iff)))
+              λ a b x.
+                Iff.trans Finset.mem-Ioc
+                  (Iff.and (Iff.symm inr-lt-inr_iff) (Iff.symm inr-le-inr_iff));
+        finset_mem_Ioo' =
+            unfold law in
+            gen ◌<ᵖ◌ ◌<ᵖ◌ (λ a b. le_of_lt) (λ a b. le_of_lt)
+              (λ a b x.
+                Iff.trans Finset.mem-Ioo
+                  (Iff.and (Iff.symm inl-lt-inl_iff) (Iff.symm inl-lt-inl_iff)))
+              λ a b x.
+                Iff.trans Finset.mem-Ioo
+                  (Iff.and (Iff.symm inr-lt-inr_iff) (Iff.symm inr-lt-inr_iff));
+      }
         where
-          k : (t : α ⊎ β) → t ≢ inl i → Sum.elim f g t ≡ Sum.elim (Function.update f i x) g t
-          k (inl j) n = sym (Function.update_of_ne (λ e. n (ap inl e)) x f)
-          k (inr j) n = refl
+          bk : {f : α → α → Finset α} {g : β → β → Finset β} (R S : α ⊎ β → α ⊎ β → Ω)
+              → ((a b : α ⊎ β) → El (R a b) → a ≤ b)
+              → ((a b : α ⊎ β) → El (S a b) → a ≤ b)
+              → ((a b x : α)
+                  → x ∈ f a b ↔ (El (R (Sum.inl a) (Sum.inl x)) × El (S (Sum.inl x) (Sum.inl b))))
+              → ((a b x : β)
+                  → x ∈ g a b ↔ (El (R (Sum.inr a) (Sum.inr x)) × El (S (Sum.inr x) (Sum.inr b))))
+              → (a b x : α ⊎ β) → El (R a x) × El (S x b)
+              → x ∈ Finset.sum_lift₂ f g a b
+          bk R S hR hS hl hr (Sum.inl a) (Sum.inl b) (Sum.inl x) h =
+              Finset.inl-mem-sum_lift₂.1 (witness₂ a b (refl, (refl, (hl a b x).1 h)))
+          bk R S hR hS hl hr (Sum.inl a) (Sum.inl b) (Sum.inr x) h =
+              absurd (not-inl-le-inr (hR _ _ h.0))
+          bk R S hR hS hl hr (Sum.inl a) (Sum.inr b) (Sum.inl x) h =
+              absurd (not-inl-le-inr (hS _ _ h.1))
+          bk R S hR hS hl hr (Sum.inl a) (Sum.inr b) (Sum.inr x) h =
+              absurd (not-inl-le-inr (hR _ _ h.0))
+          bk R S hR hS hl hr (Sum.inr a) (Sum.inl b) (Sum.inl x) h =
+              absurd (not-inr-le-inl (hR _ _ h.0))
+          bk R S hR hS hl hr (Sum.inr a) (Sum.inl b) (Sum.inr x) h =
+              absurd (not-inr-le-inl (hS _ _ h.1))
+          bk R S hR hS hl hr (Sum.inr a) (Sum.inr b) (Sum.inl x) h =
+              absurd (not-inr-le-inl (hR _ _ h.0))
+          bk R S hR hS hl hr (Sum.inr a) (Sum.inr b) (Sum.inr x) h =
+              Finset.inr-mem-sum_lift₂.1 (witness₂ a b (refl, (refl, (hr a b x).1 h)))
 
-      pub update_elim_inr :
-          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α → γ} {g : β → γ} {i : β} {x : γ}
-          → Function.update (Sum.elim f g) (inr i) x ≡ Sum.elim f (Function.update g i x)
-      unfolding Sum.elim
-      update_elim_inr {f} {g} {i} {x} =
-          Function.update-eq_iff.1 (sym (Function.update_self i x g), k)
+          gen : {f : α → α → Finset α} {g : β → β → Finset β} (R S : α ⊎ β → α ⊎ β → Ω)
+              → ((a b : α ⊎ β) → El (R a b) → a ≤ b)
+              → ((a b : α ⊎ β) → El (S a b) → a ≤ b)
+              → ((a b x : α)
+                  → x ∈ f a b ↔ (El (R (Sum.inl a) (Sum.inl x)) × El (S (Sum.inl x) (Sum.inl b))))
+              → ((a b x : β)
+                  → x ∈ g a b ↔ (El (R (Sum.inr a) (Sum.inr x)) × El (S (Sum.inr x) (Sum.inr b))))
+              → (a b x : α ⊎ β) → x ∈ Finset.sum_lift₂ f g a b ↔ (El (R a x) × El (S x b))
+          gen R S hR hS hl hr a b x =
+              (λ h.
+                  or_elim (Finset.mem-sum_lift₂.0 h)
+                    (λ h. obtain h λ a₁ h.
+                      obtain h
+                        λ b₁ h. obtain h λ c₁ (p, (q, (r, m))). rw (p, q, r) ((hl a₁ b₁ c₁).0 m))
+                    λ h. obtain h λ a₁ h.
+                      obtain h
+                        λ b₁ h. obtain h λ c₁ (p, (q, (r, m))). rw (p, q, r) ((hr a₁ b₁ c₁).0 m),
+                bk R S hR hS hl hr a b x)
+
+      pub Icc-inl-inl : (a₁ a₂ : α)
+          → Finset.Icc (inl-at {β = β} a₁) (Sum.inl a₂)
+            ≡ Finset.map Embedding.inl (Finset.Icc a₁ a₂)
+      unfolding Finset.sum_lift₂ Finset.Icc
+      Icc-inl-inl a₁ a₂ = refl
+
+      pub Ico-inl-inl : (a₁ a₂ : α)
+          → Finset.Ico (inl-at {β = β} a₁) (Sum.inl a₂)
+            ≡ Finset.map Embedding.inl (Finset.Ico a₁ a₂)
+      unfolding Finset.sum_lift₂ Finset.Ico
+      Ico-inl-inl a₁ a₂ = refl
+
+      pub Ioc-inl-inl : (a₁ a₂ : α)
+          → Finset.Ioc (inl-at {β = β} a₁) (Sum.inl a₂)
+            ≡ Finset.map Embedding.inl (Finset.Ioc a₁ a₂)
+      unfolding Finset.sum_lift₂ Finset.Ioc
+      Ioc-inl-inl a₁ a₂ = refl
+
+      pub Ioo-inl-inl : (a₁ a₂ : α)
+          → Finset.Ioo (inl-at {β = β} a₁) (Sum.inl a₂)
+            ≡ Finset.map Embedding.inl (Finset.Ioo a₁ a₂)
+      unfolding Finset.sum_lift₂ Finset.Ioo
+      Ioo-inl-inl a₁ a₂ = refl
+
+      pub Icc-inl-inr : (a₁ : α) (b₂ : β) → Finset.Icc (inl-at a₁) (Sum.inr b₂) ≡ ∅
+      unfolding Finset.sum_lift₂ Finset.Icc
+      Icc-inl-inr a₁ b₂ = refl
+
+      pub Ico-inl-inr : (a₁ : α) (b₂ : β) → Finset.Ico (inl-at a₁) (Sum.inr b₂) ≡ ∅
+      unfolding Finset.sum_lift₂ Finset.Ico
+      Ico-inl-inr a₁ b₂ = refl
+
+      pub Ioc-inl-inr : (a₁ : α) (b₂ : β) → Finset.Ioc (inl-at a₁) (Sum.inr b₂) ≡ ∅
+      unfolding Finset.sum_lift₂ Finset.Ioc
+      Ioc-inl-inr a₁ b₂ = refl
+
+      pub Ioo-inl-inr : (a₁ : α) (b₂ : β) → Finset.Ioo (inl-at a₁) (Sum.inr b₂) ≡ ∅
+      unfolding Finset.sum_lift₂ Finset.Ioo
+      Ioo-inl-inr a₁ b₂ = refl
+
+      pub Icc-inr-inl : (a₂ : α) (b₁ : β) → Finset.Icc (inr-at b₁) (Sum.inl a₂) ≡ ∅
+      unfolding Finset.sum_lift₂ Finset.Icc
+      Icc-inr-inl a₂ b₁ = refl
+
+      pub Ico-inr-inl : (a₂ : α) (b₁ : β) → Finset.Ico (inr-at b₁) (Sum.inl a₂) ≡ ∅
+      unfolding Finset.sum_lift₂ Finset.Ico
+      Ico-inr-inl a₂ b₁ = refl
+
+      pub Ioc-inr-inl : (a₂ : α) (b₁ : β) → Finset.Ioc (inr-at b₁) (Sum.inl a₂) ≡ ∅
+      unfolding Finset.sum_lift₂ Finset.Ioc
+      Ioc-inr-inl a₂ b₁ = refl
+
+      pub Ioo-inr-inl : (a₂ : α) (b₁ : β) → Finset.Ioo (inr-at b₁) (Sum.inl a₂) ≡ ∅
+      unfolding Finset.sum_lift₂ Finset.Ioo
+      Ioo-inr-inl a₂ b₁ = refl
+
+      pub Icc-inr-inr : (b₁ b₂ : β)
+          → Finset.Icc (inr-at {α = α} b₁) (Sum.inr b₂)
+            ≡ Finset.map Embedding.inr (Finset.Icc b₁ b₂)
+      unfolding Finset.sum_lift₂ Finset.Icc
+      Icc-inr-inr b₁ b₂ = refl
+
+      pub Ico-inr-inr : (b₁ b₂ : β)
+          → Finset.Ico (inr-at {α = α} b₁) (Sum.inr b₂)
+            ≡ Finset.map Embedding.inr (Finset.Ico b₁ b₂)
+      unfolding Finset.sum_lift₂ Finset.Ico
+      Ico-inr-inr b₁ b₂ = refl
+
+      pub Ioc-inr-inr : (b₁ b₂ : β)
+          → Finset.Ioc (inr-at {α = α} b₁) (Sum.inr b₂)
+            ≡ Finset.map Embedding.inr (Finset.Ioc b₁ b₂)
+      unfolding Finset.sum_lift₂ Finset.Ioc
+      Ioc-inr-inr b₁ b₂ = refl
+
+      pub Ioo-inr-inr : (b₁ b₂ : β)
+          → Finset.Ioo (inr-at {α = α} b₁) (Sum.inr b₂)
+            ≡ Finset.map Embedding.inr (Finset.Ioo b₁ b₂)
+      unfolding Finset.sum_lift₂ Finset.Ioo
+      Ioo-inr-inr b₁ b₂ = refl
+
+    mod _ ⦃oα' : LocallyFiniteOrderBot α⦄ ⦃oβ' : LocallyFiniteOrderBot β⦄ where
+      instance abbrev pub locally_finite_order_bot : LocallyFiniteOrderBot (α ⊎ β)
+      locally_finite_order_bot = record {
+        finset_iio =
+            Sum.elim (λ x. Finset.map Embedding.inl (Finset.Iio x))
+              λ x. Finset.map Embedding.inr (Finset.Iio x);
+        finset_iic =
+            Sum.elim (λ x. Finset.map Embedding.inl (Finset.Iic x))
+              λ x. Finset.map Embedding.inr (Finset.Iic x);
+        finset_mem_Iic' = ic;
+        finset_mem_Iio' = io;
+      }
         where
-          k : (t : α ⊎ β) → t ≢ inr i → Sum.elim f g t ≡ Sum.elim f (Function.update g i x) t
-          k (inl j) n = refl
-          k (inr j) n = sym (Function.update_of_ne (λ e. n (ap inr e)) x g)
+          ic : (a x : α ⊎ β)
+              → x ∈ Sum.elim {γ = Finset (α ⊎ β)}
+                    (λ x. Finset.map Embedding.inl (Finset.Iic x))
+                    (λ x. Finset.map Embedding.inr (Finset.Iic x))
+                    a
+                ↔ x ≤ a
+          ic (Sum.inl a) (Sum.inl x) = rw elim_inl (
+              Iff.trans
+                (rw Embedding.inl_apply at
+                  (Finset.mem-map' (Embedding.inl {β = β}) {a = x} {s = Finset.Iic a}))
+                (Iff.trans Finset.mem-Iic (Iff.symm inl-le-inl_iff)))
+          ic (Sum.inl a) (Sum.inr x) =
+              rw elim_inl
+                (λ h.
+                    obtain (Finset.mem-map.0 h)
+                      λ y hy. absurd (inl-ne-inr (rw Embedding.inl_apply at hy.1)),
+                  λ h. absurd (not-inr-le-inl h))
+          ic (Sum.inr a) (Sum.inl x) =
+              rw elim_inr
+                (λ h.
+                    obtain (Finset.mem-map.0 h)
+                      λ y hy. absurd (inr-ne-inl (rw Embedding.inr_apply at hy.1)),
+                  λ h. absurd (not-inl-le-inr h))
+          ic (Sum.inr a) (Sum.inr x) = rw elim_inr (
+              Iff.trans
+                (rw Embedding.inr_apply at
+                  (Finset.mem-map' (Embedding.inr {α = α}) {a = x} {s = Finset.Iic a}))
+                (Iff.trans Finset.mem-Iic (Iff.symm inr-le-inr_iff)))
 
-      pub update-inl-comp-inl :
-          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {x : γ}
-          → Function.update f (inl i) x ∘ inl ≡ Function.update (f ∘ inl) i x
-      update-inl-comp-inl {f} {i} {x} = Function.update-comp-eq_of_Injective f inl-Injective i x
+          io : (a x : α ⊎ β)
+              → x ∈ Sum.elim {γ = Finset (α ⊎ β)}
+                    (λ x. Finset.map Embedding.inl (Finset.Iio x))
+                    (λ x. Finset.map Embedding.inr (Finset.Iio x))
+                    a
+                ↔ x < a
+          io (Sum.inl a) (Sum.inl x) = rw elim_inl (
+              Iff.trans
+                (rw Embedding.inl_apply at
+                  (Finset.mem-map' (Embedding.inl {β = β}) {a = x} {s = Finset.Iio a}))
+                (Iff.trans Finset.mem-Iio (Iff.symm inl-lt-inl_iff)))
+          io (Sum.inl a) (Sum.inr x) =
+              rw elim_inl
+                (λ h.
+                    obtain (Finset.mem-map.0 h)
+                      λ y hy. absurd (inl-ne-inr (rw Embedding.inl_apply at hy.1)),
+                  λ h. absurd (not-inr-lt-inl h))
+          io (Sum.inr a) (Sum.inl x) =
+              rw elim_inr
+                (λ h.
+                    obtain (Finset.mem-map.0 h)
+                      λ y hy. absurd (inr-ne-inl (rw Embedding.inr_apply at hy.1)),
+                  λ h. absurd (not-inl-lt-inr h))
+          io (Sum.inr a) (Sum.inr x) = rw elim_inr (
+              Iff.trans
+                (rw Embedding.inr_apply at
+                  (Finset.mem-map' (Embedding.inr {α = α}) {a = x} {s = Finset.Iio a}))
+                (Iff.trans Finset.mem-Iio (Iff.symm inr-lt-inr_iff)))
 
-      pub update-inl_apply_inl :
-          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i j : α} {x : γ}
-          → Function.update f (inl i) x (inl j) ≡ Function.update (f ∘ inl) i x j
-      update-inl_apply_inl {f} {i} {j} {x} =
-          Function.update_apply_of_Injective f inl-Injective i x j
+      pub Iic-inl :
+          (a : α) → Finset.Iic (inl-at {β = β} a) ≡ Finset.map Embedding.inl (Finset.Iic a)
+      unfolding Finset.Iic Sum.elim
+      Iic-inl a = refl
 
-      pub update-inl-comp-inr : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {x : γ}
-          → Function.update f (inl i) x ∘ inr-at ≡ f ∘ inr
-      update-inl-comp-inr {f} {x} = Function.update-comp-eq_of_forall_ne f x λ _. inr-ne-inl
+      pub Iic-inr :
+          (b : β) → Finset.Iic (inr-at {α = α} b) ≡ Finset.map Embedding.inr (Finset.Iic b)
+      unfolding Finset.Iic Sum.elim
+      Iic-inr b = refl
 
-      pub update-inl_apply_inr : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {j : β} {x : γ}
-          → Function.update f (inl i) x (inr j) ≡ f (inr j)
-      update-inl_apply_inr = search (inr-ne-inl, Function.update_of_ne)
+      pub Iio-inl :
+          (a : α) → Finset.Iio (inl-at {β = β} a) ≡ Finset.map Embedding.inl (Finset.Iio a)
+      unfolding Finset.Iio Sum.elim
+      Iio-inl a = refl
 
-      pub update-inr-comp-inl : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : β} {x : γ}
-          → Function.update f (inr i) x ∘ inl-at ≡ f ∘ inl
-      update-inr-comp-inl {f} {x} = Function.update-comp-eq_of_forall_ne f x λ _. inl-ne-inr
+      pub Iio-inr :
+          (b : β) → Finset.Iio (inr-at {α = α} b) ≡ Finset.map Embedding.inr (Finset.Iio b)
+      unfolding Finset.Iio Sum.elim
+      Iio-inr b = refl
 
-      pub update-inr_apply_inl : ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : α} {j : β} {x : γ}
-          → Function.update f (inr j) x (inl i) ≡ f (inl i)
-      update-inr_apply_inl = search (inl-ne-inr, Function.update_of_ne)
-
-      pub update-inr-comp-inr :
-          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i : β} {x : γ}
-          → Function.update f (inr i) x ∘ inr ≡ Function.update (f ∘ inr) i x
-      update-inr-comp-inr {f} {i} {x} = Function.update-comp-eq_of_Injective f inr-Injective i x
-
-      pub update-inr_apply_inr :
-          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : α ⊎ β → γ} {i j : β} {x : γ}
-          → Function.update f (inr i) x (inr j) ≡ Function.update (f ∘ inr) i x j
-      update-inr_apply_inr = grind (update-inr-comp-inr, Function.comp_apply)
-
-    mod _ {μ} {γ : α ⊎ β → Type μ} ⦃cγ : (a : α ⊎ β) → Coded (γ a)⦄ where
-      pub update-inl_apply_inl' :
-          ⦃dα : DecidableEq α⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : (i : α ⊎ β) → γ i} {i : α}
-          {x : γ (inl i)} (j : α)
-          → Function.update f (inl i) x (inl j) ≡ Function.update (λ j. f (inl j)) i x j
-      update-inl_apply_inl' {f} {i} {x} j = Function.update_apply_of_Injective f inl-Injective i x j
-
-      pub update-inr_apply_inr' :
-          ⦃dβ : DecidableEq β⦄ ⦃dαβ : DecidableEq (α ⊎ β)⦄ {f : (i : α ⊎ β) → γ i} {i : β}
-          {x : γ (inr i)} (j : β)
-          → Function.update f (inr i) x (inr j) ≡ Function.update (λ j. f (inr j)) i x j
-      update-inr_apply_inr' {f} {i} {x} j = Function.update_apply_of_Injective f inr-Injective i x j
-
-      pub rec_update_left :
-          ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : (a : α) → γ (inl a))
-          (g : (b : β) → γ (inr b)) (a : α) (x : γ (inl a))
-          → (λ t. elim t as γ [ inl a' ↦ Function.update f a x a' | inr b ↦ g b ])
-            ≡ Function.update (λ (t : α ⊎ β). elim t as γ [ inl a ↦ f a | inr b ↦ g b ]) (inl a) x
-      rec_update_left f g a x =
-          Function.rec_update inl-Injective (λ f'. rec {motive = γ} f' g) (λ _ _. refl) h2 f a x
+    mod _ ⦃oα' : LocallyFiniteOrderTop α⦄ ⦃oβ' : LocallyFiniteOrderTop β⦄ where
+      instance abbrev pub locally_finite_order_top : LocallyFiniteOrderTop (α ⊎ β)
+      locally_finite_order_top = record {
+        finset_ioi =
+            Sum.elim (λ x. Finset.map Embedding.inl (Finset.Ioi x))
+              λ x. Finset.map Embedding.inr (Finset.Ioi x);
+        finset_ici =
+            Sum.elim (λ x. Finset.map Embedding.inl (Finset.Ici x))
+              λ x. Finset.map Embedding.inr (Finset.Ici x);
+        finset_mem_Ici' = ici;
+        finset_mem_Ioi' = ioi;
+      }
         where
-          h2 : (f₁ f₂ : (i : α) → γ (inl-at i)) (k : α ⊎ β)
-              → ((i : α) → inl-at i ≢ k)
-              → rec {motive = γ} f₁ g k ≡ rec {motive = γ} f₂ g k
-          h2 f₁ f₂ (inl-con a) n = absurd (n a refl)
-          h2 f₁ f₂ (inr-con b) n = refl
+          ml : {s : Finset α} {x : α}
+              → inl-at {β = β} x ∈ Finset.map (Embedding.inl {β = β}) s ↔ x ∈ s
+          ml {x = x} =
+              (λ h. obtain (Finset.mem-map.0 h) λ b p.
+                  rw (← ap (λ z. elim z [ inl c ↦ c | inr _ ↦ b ]) (rw Embedding.inl_apply at p.1))
+                    p.0,
+                λ h. Finset.mem-map.1 (∣ (x, (h, Embedding.inl_apply x)) ∣₁))
 
-      pub rec_update_right :
-          ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : (a : α) → γ (inl a))
-          (g : (b : β) → γ (inr b)) (b : β) (x : γ (inr b))
-          → (λ t. elim t as γ [ inl a ↦ f a | inr b' ↦ Function.update g b x b' ])
-            ≡ Function.update (λ (t : α ⊎ β). elim t as γ [ inl a ↦ f a | inr b ↦ g b ]) (inr b) x
-      rec_update_right f g b x =
-          Function.rec_update inr-Injective (rec {motive = γ} f) (λ _ _. refl) h2 g b x
-        where
-          h2 : (g₁ g₂ : (i : β) → γ (inr-at i)) (k : α ⊎ β)
-              → ((i : β) → inr-at i ≢ k)
-              → rec {motive = γ} f g₁ k ≡ rec {motive = γ} f g₂ k
-          h2 g₁ g₂ (inr-con a) n = absurd (n a refl)
-          h2 g₁ g₂ (inl-con b) n = refl
+          mr : {s : Finset β} {x : β}
+              → inr-at {α = α} x ∈ Finset.map (Embedding.inr {α = α}) s ↔ x ∈ s
+          mr {x = x} =
+              (λ h. obtain (Finset.mem-map.0 h) λ b p.
+                  rw (← ap (λ z. elim z [ inl _ ↦ b | inr c ↦ c ]) (rw Embedding.inr_apply at p.1))
+                    p.0,
+                λ h. Finset.mem-map.1 (∣ (x, (h, Embedding.inr_apply x)) ∣₁))
 
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ (f : α → γ)
-        (g : β → γ) where
-      pub elim_update_left : (a : α) (x : γ)
-          → Sum.elim (Function.update f a x) g ≡ Function.update (Sum.elim f g) (inl a) x
-      unfolding Sum.elim
-      elim_update_left a x = rec_update_left f g a x
+          ici : (a x : α ⊎ β)
+              → x ∈ Sum.elim {γ = Finset (α ⊎ β)}
+                    (λ x. Finset.map Embedding.inl (Finset.Ici x))
+                    (λ x. Finset.map Embedding.inr (Finset.Ici x))
+                    a
+                ↔ a ≤ x
+          ici (inl a) (inl x) =
+              rw elim_inl (Iff.trans ml (Iff.trans Finset.mem-Ici (Iff.symm inl-le-inl_iff)))
+          ici (inl a) (inr x) =
+              rw elim_inl
+                (λ h.
+                    obtain (Finset.mem-map.0 h)
+                      λ y p. absurd (inl-ne-inr (rw Embedding.inl_apply at p.1)),
+                  λ h. absurd (not-inl-le-inr h))
+          ici (inr a) (inl x) =
+              rw elim_inr
+                (λ h.
+                    obtain (Finset.mem-map.0 h)
+                      λ y p. absurd (inr-ne-inl (rw Embedding.inr_apply at p.1)),
+                  λ h. absurd (not-inr-le-inl h))
+          ici (inr a) (inr x) =
+              rw elim_inr (Iff.trans mr (Iff.trans Finset.mem-Ici (Iff.symm inr-le-inr_iff)))
 
-      pub elim_update_right : (b : β) (x : γ)
-          → Sum.elim f (Function.update g b x) ≡ Function.update (Sum.elim f g) (inr b) x
-      unfolding Sum.elim
-      elim_update_right b x = rec_update_right f g b x
+          ioi : (a x : α ⊎ β)
+              → x ∈ Sum.elim {γ = Finset (α ⊎ β)}
+                    (λ x. Finset.map Embedding.inl (Finset.Ioi x))
+                    (λ x. Finset.map Embedding.inr (Finset.Ioi x))
+                    a
+                ↔ a < x
+          ioi (inl a) (inl x) =
+              rw elim_inl (Iff.trans ml (Iff.trans Finset.mem-Ioi (Iff.symm inl-lt-inl_iff)))
+          ioi (inl a) (inr x) =
+              rw elim_inl
+                (λ h.
+                    obtain (Finset.mem-map.0 h)
+                      λ y p. absurd (inl-ne-inr (rw Embedding.inl_apply at p.1)),
+                  λ h. absurd (not-inl-lt-inr h))
+          ioi (inr a) (inl x) =
+              rw elim_inr
+                (λ h.
+                    obtain (Finset.mem-map.0 h)
+                      λ y p. absurd (inr-ne-inl (rw Embedding.inr_apply at p.1)),
+                  λ h. absurd (not-inr-lt-inl h))
+          ioi (inr a) (inr x) =
+              rw elim_inr (Iff.trans mr (Iff.trans Finset.mem-Ioi (Iff.symm inr-lt-inr_iff)))
 
-    pub swap-LeftInverse : LeftInverse (swap {α = α} {β = β}) swap
-    swap-LeftInverse = of_true (simp (swap-swap, logicᵖ))
+      pub Ici-inl :
+          (a : α) → Finset.Ici (inl-at {β = β} a) ≡ Finset.map Embedding.inl (Finset.Ici a)
+      unfolding Finset.Ici Sum.elim
+      Ici-inl a = refl
 
-    pub swap-RightInverse : RightInverse (swap {α = α} {β = β}) swap
-    swap-RightInverse = of_true (simp (swap-swap, logicᵖ))
+      pub Ici-inr :
+          (b : β) → Finset.Ici (inr-at {α = α} b) ≡ Finset.map Embedding.inr (Finset.Ici b)
+      unfolding Finset.Ici Sum.elim
+      Ici-inr b = refl
 
-  pub mod LiftRel where
-    pub iff {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : Type μ} ⦃cβ : Coded β⦄
-        {δ : Type ν} ⦃cδ : Coded δ⦄ (r : α → γ → Ω) (s : β → δ → Ω) (a : α ⊎ β) (b : γ ⊎ δ)
-        → LiftRel r s a b
-          ↔ ∃₂ (λ (a' : α) (c : γ). El (r a' c) × (a ≡ Sum.inl a' × b ≡ Sum.inl c))
-            ∨₁ ∃₂ λ (b' : β) (d : δ). El (s b' d) × (a ≡ Sum.inr b' × b ≡ Sum.inr d)
-    iff r s a b =
-        (λ h. dec (
-            Sum.LiftRel.unfold r s a b h.out
-              (λ a b.
-                (∃ᵖ λ a'. ∃ᵖ λ c. r a' c ∧ᵖ (a ≡ᵖ inl-at a' ∧ᵖ b ≡ᵖ inl-at c))
-                ∨ᵖ ∃ᵖ λ b'. ∃ᵖ λ d. s b' d ∧ᵖ (a ≡ᵖ inr-at b' ∧ᵖ b ≡ᵖ inr-at d))
-              (λ a c h. in_left (in_ex a (in_ex c (in_and h (in_and in_refl in_refl)))))
-              λ b d h. in_right (in_ex b (in_ex d (in_and h (in_and in_refl in_refl))))),
-          λ h.
-            or_elim h (λ e. obtain e λ a' e2. obtain e2 λ c t. rw (t.1.0, t.1.1) (inl t.0))
-              λ e. obtain e λ b' e2. obtain e2 λ d t. rw (t.1.0, t.1.1) (inr t.0))
+      pub Ioi-inl :
+          (a : α) → Finset.Ioi (inl-at {β = β} a) ≡ Finset.map Embedding.inl (Finset.Ioi a)
+      unfolding Finset.Ioi Sum.elim
+      Ioi-inl a = refl
 
-    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-        ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ {r : α → γ → Ω} {s : β → δ → Ω} where
-      pub is_left_congr :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h : LiftRel r s x y) → is_left x ≡ true ↔ is_left y ≡ true
-      unfolding is_left
-      is_left_congr {x} {y} h =
-          let q =
-            Sum.LiftRel.unfold r s x y h.out
-              (λ a b.
-                (is_left a ≡ᵖ true →ᵖ is_left b ≡ᵖ true)
-                ∧ᵖ (is_left b ≡ᵖ true →ᵖ is_left a ≡ᵖ true))
-              (λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e))
-              λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e) in
-          (λ e. out_eq ((out_and q).0 ⬝ in_eq e), λ e. out_eq ((out_and q).1 ⬝ in_eq e))
+      pub Ioi-inr :
+          (b : β) → Finset.Ioi (inr-at {α = α} b) ≡ Finset.map Embedding.inr (Finset.Ioi b)
+      unfolding Finset.Ioi Sum.elim
+      Ioi-inr b = refl
 
-      pub is_right_congr :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h : LiftRel r s x y) → is_right x ≡ true ↔ is_right y ≡ true
-      unfolding is_right
-      is_right_congr {x} {y} h =
-          let q =
-            Sum.LiftRel.unfold r s x y h.out
-              (λ a b.
-                (is_right a ≡ᵖ true →ᵖ is_right b ≡ᵖ true)
-                ∧ᵖ (is_right b ≡ᵖ true →ᵖ is_right a ≡ᵖ true))
-              (λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e))
-              λ _ _ _. in_and (in_all λ e. e) (in_all λ e. e) in
-          (λ e. out_eq ((out_and q).0 ⬝ in_eq e), λ e. out_eq ((out_and q).1 ⬝ in_eq e))
+  pub mod Lex where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+        ⦃oβ : Preorder β⦄ where
+      mod _ ⦃oα' : LocallyFiniteOrder α⦄ ⦃oβ' : LocallyFiniteOrder β⦄
+          ⦃oα'' : LocallyFiniteOrderTop α⦄ ⦃oβ'' : LocallyFiniteOrderBot β⦄ where
+        -- ### Lexicographical sum of orders
 
-      pub is_left_left : {x : α ⊎ β} {c : γ} (h : LiftRel r s x (Sum.inl c)) → is_left x ≡ true
-      unfolding is_left
-      is_left_left {x} {c} h = out_eq (
-          Sum.LiftRel.unfold r s x (inl-at c) h.out
-            (λ a b. (is_left b ≡ᵖ true) →ᵖ (is_left a ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
-            (λ _ _ _. in_all λ e. e)
-          ⬝ in_refl)
+        instance abbrev pub locally_finite_order : LocallyFiniteOrder (α ⊕ₗ β)
+        locally_finite_order = record {
+          finset_icc = λ a b. Finset.map (Equiv.to_embedding to_lex) (
+              Finset.sum_lex_lift Finset.Icc Finset.Icc (λ a _. Finset.Ici a) (λ _. Finset.Iic)
+                (of_lex· a) (of_lex· b));
+          finset_ico = λ a b. Finset.map (Equiv.to_embedding to_lex) (
+              Finset.sum_lex_lift Finset.Ico Finset.Ico (λ a _. Finset.Ici a) (λ _. Finset.Iio)
+                (of_lex· a) (of_lex· b));
+          finset_ioc = λ a b. Finset.map (Equiv.to_embedding to_lex) (
+              Finset.sum_lex_lift Finset.Ioc Finset.Ioc (λ a _. Finset.Ioi a) (λ _. Finset.Iic)
+                (of_lex· a) (of_lex· b));
+          finset_ioo = λ a b. Finset.map (Equiv.to_embedding to_lex) (
+              Finset.sum_lex_lift Finset.Ioo Finset.Ioo (λ a _. Finset.Ioi a) (λ _. Finset.Iio)
+                (of_lex· a) (of_lex· b));
+          finset_mem_Icc' =
+              unfold law in
+              λ a b x. Iff.trans Finset.mem-map-equiv (
+                rw (to_lex_symm_eq {α = α ⊎ β}) (
+                  rw (to_lex-of_lex a, to_lex-of_lex b, to_lex-of_lex x) at
+                    (go Finset.Icc Finset.Icc (λ a _. Finset.Ici a) (λ _. Finset.Iic) (λ u v. u ≤ v)
+                      (λ u v. u ≤ v) (λ a b x. simp (Finset.mem-Icc, inl-le-inl_iff) Iff.rfl)
+                      (λ a x b. simp (Finset.mem-Ici, inl-le-inl_iff) Iff.rfl)
+                      (λ a b x. simp (Finset.mem-Iic, inr-le-inr_iff) Iff.rfl)
+                      (λ a b x. simp (Finset.mem-Icc, inr-le-inr_iff) Iff.rfl)
+                      (λ _ _. not-inr-le-inl) (λ _ _. not-inr-le-inl) inl-le-inr inl-le-inr
+                      (of_lex· a) (of_lex· b) (of_lex· x))));
+          finset_mem_Ico' =
+              unfold law in
+              λ a b x. Iff.trans Finset.mem-map-equiv (
+                rw (to_lex_symm_eq {α = α ⊎ β}) (
+                  rw (to_lex-of_lex a, to_lex-of_lex b, to_lex-of_lex x) at
+                    (go Finset.Ico Finset.Ico (λ a _. Finset.Ici a) (λ _. Finset.Iio) (λ u v. u ≤ v)
+                      (λ u v. u < v)
+                      (λ a b x. simp (Finset.mem-Ico, inl-le-inl_iff, inl-lt-inl_iff) Iff.rfl)
+                      (λ a x b. simp (Finset.mem-Ici, inl-le-inl_iff) Iff.rfl)
+                      (λ a b x. simp (Finset.mem-Iio, inr-lt-inr_iff) Iff.rfl)
+                      (λ a b x. simp (Finset.mem-Ico, inr-le-inr_iff, inr-lt-inr_iff) Iff.rfl)
+                      (λ _ _. not-inr-le-inl) (λ _ _. not-inr-lt-inl) inl-le-inr inl-lt-inr
+                      (of_lex· a) (of_lex· b) (of_lex· x))));
+          finset_mem_Ioc' =
+              unfold law in
+              λ a b x. Iff.trans Finset.mem-map-equiv (
+                rw (to_lex_symm_eq {α = α ⊎ β}) (
+                  rw (to_lex-of_lex a, to_lex-of_lex b, to_lex-of_lex x) at
+                    (go Finset.Ioc Finset.Ioc (λ a _. Finset.Ioi a) (λ _. Finset.Iic) (λ u v. u < v)
+                      (λ u v. u ≤ v)
+                      (λ a b x. simp (Finset.mem-Ioc, inl-le-inl_iff, inl-lt-inl_iff) Iff.rfl)
+                      (λ a x b. simp (Finset.mem-Ioi, inl-lt-inl_iff) Iff.rfl)
+                      (λ a b x. simp (Finset.mem-Iic, inr-le-inr_iff) Iff.rfl)
+                      (λ a b x. simp (Finset.mem-Ioc, inr-le-inr_iff, inr-lt-inr_iff) Iff.rfl)
+                      (λ _ _. not-inr-lt-inl) (λ _ _. not-inr-le-inl) inl-lt-inr inl-le-inr
+                      (of_lex· a) (of_lex· b) (of_lex· x))));
+          finset_mem_Ioo' =
+              unfold law in
+              λ a b x. Iff.trans Finset.mem-map-equiv (
+                rw (to_lex_symm_eq {α = α ⊎ β}) (
+                  rw (to_lex-of_lex a, to_lex-of_lex b, to_lex-of_lex x) at
+                    (go Finset.Ioo Finset.Ioo (λ a _. Finset.Ioi a) (λ _. Finset.Iio) (λ u v. u < v)
+                      (λ u v. u < v) (λ a b x. simp (Finset.mem-Ioo, inl-lt-inl_iff) Iff.rfl)
+                      (λ a x b. simp (Finset.mem-Ioi, inl-lt-inl_iff) Iff.rfl)
+                      (λ a b x. simp (Finset.mem-Iio, inr-lt-inr_iff) Iff.rfl)
+                      (λ a b x. simp (Finset.mem-Ioo, inr-lt-inr_iff) Iff.rfl)
+                      (λ _ _. not-inr-lt-inl) (λ _ _. not-inr-lt-inl) inl-lt-inr inl-lt-inr
+                      (of_lex· a) (of_lex· b) (of_lex· x))));
+        }
+          where
+            nl :
+                {s : Finset α} {y : β} → inr-at {α = α} y ∈ Finset.map (Embedding.inl {β = β}) s → ⊥
+            nl h =
+                obtain ((Finset.mem-map {f = Embedding.inl {β = β}}).0 h)
+                  λ z (_, e). inl-ne-inr (sym (Embedding.inl_apply z) ∙ e)
 
-      pub is_left_right : {y : γ ⊎ δ} {a : α} (h : LiftRel r s (Sum.inl a) y) → is_left y ≡ true
-      unfolding is_left
-      is_left_right {y} {a} h = out_eq (
-          Sum.LiftRel.unfold r s (inl-at a) y h.out
-            (λ a b. (is_left a ≡ᵖ true) →ᵖ (is_left b ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
-            (λ _ _ _. in_all λ e. e)
-          ⬝ in_refl)
+            nr : {s : Finset β} {y : α}
+                → inl-at {β = β} y
+                  ∈ Finset.map {α = β} {β = α ⊎ β} (Embedding.mk (inr-at {α = α}) inr-Injective) s
+                → ⊥
+            nr h =
+                obtain ((Finset.mem-map {f = Embedding.mk (inr-at {α = α}) inr-Injective}).0 h)
+                  λ z (_, e). inl-ne-inr (sym
+                      (sym (fun_ext⁻ (Embedding.coe_fn-mk (inr-at {α = α}) inr-Injective) z) ∙ e))
 
-      pub is_right_left : {x : α ⊎ β} {d : δ} (h : LiftRel r s x (Sum.inr d)) → is_right x ≡ true
-      unfolding is_right
-      is_right_left {x} {d} h = out_eq (
-          Sum.LiftRel.unfold r s x (inr-at d) h.out
-            (λ a b. (is_right b ≡ᵖ true) →ᵖ (is_right a ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
-            (λ _ _ _. in_all λ e. e)
-          ⬝ in_refl)
+            go :
+                (f : α → α → Finset α) (g : β → β → Finset β) (k : α → β → Finset α)
+                (l : α → β → Finset β) (P Q : α ⊕ₗ β → α ⊕ₗ β → Type 0)
+                → ((a b x : α)
+                    → x ∈ f a b
+                      ↔ P (to_lex· (inl-at {β = β} a)) (to_lex· (inl-at {β = β} x))
+                        × Q (to_lex· (inl-at {β = β} x)) (to_lex· (inl-at {β = β} b)))
+                → ((a x : α) (b : β)
+                    → x ∈ k a b ↔ P (to_lex· (inl-at {β = β} a)) (to_lex· (inl-at {β = β} x)))
+                → ((a : α) (b x : β)
+                    → x ∈ l a b ↔ Q (to_lex· (inr-at {α = α} x)) (to_lex· (inr-at {α = α} b)))
+                → ((a b x : β)
+                    → x ∈ g a b
+                      ↔ P (to_lex· (inr-at {α = α} a)) (to_lex· (inr-at {α = α} x))
+                        × Q (to_lex· (inr-at {α = α} x)) (to_lex· (inr-at {α = α} b)))
+                → ((a : β) (x : α)
+                    → P (to_lex· (inr-at {α = α} a)) (to_lex· (inl-at {β = β} x))
+                    → ⊥)
+                → ((x : β) (b : α)
+                    → Q (to_lex· (inr-at {α = α} x)) (to_lex· (inl-at {β = β} b))
+                    → ⊥)
+                → ((a : α) (x : β) → P (to_lex· (inl-at {β = β} a)) (to_lex· (inr-at {α = α} x)))
+                → ((x : α) (b : β) → Q (to_lex· (inl-at {β = β} x)) (to_lex· (inr-at {α = α} b)))
+                → (a b x : α ⊎ β)
+                → x ∈ Finset.sum_lex_lift f g k l a b
+                  ↔ P (to_lex· a) (to_lex· x) × Q (to_lex· x) (to_lex· b)
+            go f g k l P Q h i j m u v p q (Sum.inl a) (Sum.inl b) (Sum.inl x) =
+                rw (Finset.sum_lex_lift-inl-inl f) (
+                  Iff.trans
+                    (rw (Embedding.inl_apply x) at
+                      (Finset.mem-map' (Embedding.inl {β = β}) {a = x} {s = f a b}))
+                    (h a b x))
+            go f g k l P Q h i j m u v p q (Sum.inl a) (Sum.inl b) (Sum.inr x) =
+                rw (Finset.sum_lex_lift-inl-inl f) (λ e. absurd (nl e), λ e. absurd (v x b e.1))
+            go f g k l P Q h i j m u v p q (Sum.inl a) (Sum.inr b) (Sum.inl x) =
+                rw (Finset.sum_lex_lift-inl-inr f)
+                  (simp Finset.inl-mem-disj_sum (λ e. ((i a x b).0 e, q x b), λ e. (i a x b).1 e.0))
+            go f g k l P Q h i j m u v p q (Sum.inl a) (Sum.inr b) (Sum.inr x) =
+                rw (Finset.sum_lex_lift-inl-inr f)
+                  (simp Finset.inr-mem-disj_sum (λ e. (p a x, (j a b x).0 e), λ e. (j a b x).1 e.1))
+            go f g k l P Q h i j m u v p q (Sum.inr a) (Sum.inl b) (Sum.inl x) =
+                rw (Finset.sum_lex_lift-inr-inl f)
+                  (λ e. absurd (Finset.not_mem-empty _ e), λ e. absurd (u a x e.0))
+            go f g k l P Q h i j m u v p q (Sum.inr a) (Sum.inl b) (Sum.inr x) =
+                rw (Finset.sum_lex_lift-inr-inl f)
+                  (λ e. absurd (Finset.not_mem-empty _ e), λ e. absurd (v x b e.1))
+            go f g k l P Q h i j m u v p q (Sum.inr a) (Sum.inr b) (Sum.inl x) =
+                rw (Finset.sum_lex_lift-inr-inr f) (λ e. absurd (nr e), λ e. absurd (u a x e.0))
+            go f g k l P Q h i j m u v p q (Sum.inr a) (Sum.inr b) (Sum.inr x) =
+                rw (Finset.sum_lex_lift-inr-inr f) (
+                  Iff.trans
+                    (rw (fun_ext⁻ (Embedding.coe_fn-mk (inr-at {α = α}) inr-Injective) x) at (
+                      Finset.mem-map' {α = β} {β = α ⊎ β}
+                        (Embedding.mk (inr-at {α = α}) inr-Injective) {a = x} {s = g a b}))
+                    (m a b x))
 
-      pub is_right_right : {y : γ ⊎ δ} {b : β} (h : LiftRel r s (Sum.inr b) y) → is_right y ≡ true
-      unfolding is_right
-      is_right_right {y} {b} h = out_eq (
-          Sum.LiftRel.unfold r s (inr-at b) y h.out
-            (λ a b. (is_right a ≡ᵖ true) →ᵖ (is_right b ≡ᵖ true)) (λ _ _ _. in_all λ e. e)
-            (λ _ _ _. in_all λ e. e)
-          ⬝ in_refl)
+        pub Icc-inl-inl : (a₁ a₂ : α)
+            → Finset.Icc (inlₗ a₁) (inlₗ a₂)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inl (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Icc a₁ a₂)
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Icc of_lex to_lex
+        Icc-inl-inl a₁ a₂ = rw (← Finset.map-map) refl
 
-      pub exists_of_is_left_left :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_left x ≡ true)
-          → ∃₂ λ (a : α) (c : γ). El (r a c) × (x ≡ Sum.inl a × y ≡ Sum.inl c)
-      unfolding is_left
-      exists_of_is_left_left {x} {y} h₁ h₂ = go x y h₁ h₂
-        where
-          go : (x' : α ⊎ β) (y' : γ ⊎ δ)
-              → LiftRel r s x' y'
-              → is_left x' ≡ true
-              → ∃ λ a. ∃ λ c. El (r a c) × (x' ≡ Sum.inl a × y' ≡ Sum.inl c)
-          go (Sum.inl a) (Sum.inl c) h _ = ∣ (a, ∣ (c, (inl-inl.0 h, (refl, refl))) ∣₁) ∣₁
-          go (Sum.inl a) (Sum.inr d) h _ = absurd (not-LiftRel-inl-inr h)
-          go (Sum.inr b) y' h e = absurd (subst (λ t. elim t [ false ↦ Unit | true ↦ ⊥ ]) e tt)
+        pub Ico-inl-inl : (a₁ a₂ : α)
+            → Finset.Ico (inlₗ a₁) (inlₗ a₂)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inl (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Ico a₁ a₂)
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ico of_lex to_lex
+        Ico-inl-inl a₁ a₂ = rw (← Finset.map-map) refl
 
-      pub exists_of_is_left_right :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_left y ≡ true)
-          → ∃₂ λ (a : α) (c : γ). El (r a c) × (x ≡ Sum.inl a × y ≡ Sum.inl c)
-      exists_of_is_left_right h₁ h₂ = grind (is_left_congr, exists_of_is_left_left)
+        pub Ioc-inl-inl : (a₁ a₂ : α)
+            → Finset.Ioc (inlₗ a₁) (inlₗ a₂)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inl (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Ioc a₁ a₂)
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ioc of_lex to_lex
+        Ioc-inl-inl a₁ a₂ = rw (← Finset.map-map) refl
 
-      pub exists_of_is_right_left :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_right x ≡ true)
-          → ∃₂ λ (b : β) (d : δ). El (s b d) × (x ≡ Sum.inr b × y ≡ Sum.inr d)
-      unfolding is_right
-      exists_of_is_right_left {x} {y} h₁ h₂ = go x y h₁ h₂
-        where
-          go : (x' : α ⊎ β) (y' : γ ⊎ δ)
-              → LiftRel r s x' y'
-              → is_right x' ≡ true
-              → ∃ λ b. ∃ λ d. El (s b d) × (x' ≡ Sum.inr b × y' ≡ Sum.inr d)
-          go (Sum.inr b) (Sum.inr d) h _ = ∣ (b, ∣ (d, (inr-inr.0 h, (refl, refl))) ∣₁) ∣₁
-          go (Sum.inr b) (Sum.inl c) h _ = absurd (not-LiftRel-inr-inl h)
-          go (Sum.inl a) y' h e = absurd (subst (λ t. elim t [ false ↦ Unit | true ↦ ⊥ ]) e tt)
+        pub Ioo-inl-inl : (a₁ a₂ : α)
+            → Finset.Ioo (inlₗ a₁) (inlₗ a₂)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inl (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Ioo a₁ a₂)
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ioo of_lex to_lex
+        Ioo-inl-inl a₁ a₂ = rw (← Finset.map-map) refl
 
-      pub exists_of_is_right_right :
-          {x : α ⊎ β} {y : γ ⊎ δ} (h₁ : LiftRel r s x y) (h₂ : is_right y ≡ true)
-          → ∃₂ λ (b : β) (d : δ). El (s b d) × (x ≡ Sum.inr b × y ≡ Sum.inr d)
-      exists_of_is_right_right h₁ h₂ = grind (is_right_congr, exists_of_is_right_left)
+        pub Icc-inl-inr : (a : α) (b : β)
+            → Finset.Icc (inlₗ a) (inrₗ b)
+              ≡ Finset.map
+                  (Equiv.to_embedding to_lex)
+                  (Finset.disj_sum (Finset.Ici a) (Finset.Iic b))
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Icc of_lex to_lex
+        Icc-inl-inr a b = refl
 
-pub mod Injective where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sum_elim {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → γ} {g : β → γ}
-        (hf : Injective f) (hg : Injective g) (hfg : (a : α) (b : β) → f a ≢ g b)
-        → Injective (Sum.elim f g)
-    unfolding Injectiveᵖ Sum.elim
-    sum_elim {β} {f} {g} hf hg hfg =
-        let h : (a₁ a₂ : α ⊎ β) → Sum.elim f g a₁ ≡ Sum.elim f g a₂ → a₁ ≡ a₂ = go in enc h
-      where
-        go : (a b : α ⊎ β) → Sum.elim f g a ≡ Sum.elim f g b → a ≡ b
-        go (Sum.inl-con x) (Sum.inl-con y) h = ap Sum.inl-at (Injective.unfold hf x y h)
-        go (Sum.inl-con x) (Sum.inr-con y) h = absurd (hfg x y h)
-        go (Sum.inr-con x) (Sum.inl-con y) h = absurd (hfg y x (sym h))
-        go (Sum.inr-con x) (Sum.inr-con y) h = ap Sum.inr-at (Injective.unfold hg x y h)
+        pub Ico-inl-inr : (a : α) (b : β)
+            → Finset.Ico (inlₗ a) (inrₗ b)
+              ≡ Finset.map
+                  (Equiv.to_embedding to_lex)
+                  (Finset.disj_sum (Finset.Ici a) (Finset.Iio b))
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ico of_lex to_lex
+        Ico-inl-inr a b = refl
 
-    pub sum_map {κ μ ν} :
-        {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄ {β' : Type ν} ⦃cβ' : Coded β'⦄
-        {f : α → β} {g : α' → β'} (hf : Injective f) (hg : Injective g)
-        → Injective (Sum.map f g)
-    unfolding Sum.map
-    sum_map hf hg =
-        sum_elim (comp Sum.inl-Injective hf) (comp Sum.inr-Injective hg) λ a b. Sum.inl-ne-inr
+        pub Ioc-inl-inr : (a : α) (b : β)
+            → Finset.Ioc (inlₗ a) (inrₗ b)
+              ≡ Finset.map
+                  (Equiv.to_embedding to_lex)
+                  (Finset.disj_sum (Finset.Ioi a) (Finset.Iic b))
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ioc of_lex to_lex
+        Ioc-inl-inr a b = refl
 
-pub mod Surjective where
-  pub sum_map {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      {β' : Type ν} ⦃cβ' : Coded β'⦄ {f : α → β} {g : α' → β'} (hf : Surjective f)
-      (hg : Surjective g)
-      → Surjective (Sum.map f g)
-  unfolding Sum.map
-  sum_map {β} {β'} {f} {g} hf hg = fold go
-    where
-      go : (b : β ⊎ β') → ∃ λ a. Sum.map f g a ≡ b
-      go (Sum.inl y) = ∥∥₁_map (Surjective.unfold hf y) λ (x', hx). (Sum.inl x', ap Sum.inl-at hx)
-      go (Sum.inr y) = ∥∥₁_map (Surjective.unfold hg y) λ (x', hx). (Sum.inr x', ap Sum.inr-at hx)
+        pub Ioo-inl-inr : (a : α) (b : β)
+            → Finset.Ioo (inlₗ a) (inrₗ b)
+              ≡ Finset.map
+                  (Equiv.to_embedding to_lex)
+                  (Finset.disj_sum (Finset.Ioi a) (Finset.Iio b))
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ioo of_lex to_lex
+        Ioo-inl-inr a b = refl
 
-pub mod Bijective where
-  pub sum_map {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} ⦃cα' : Coded α'⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      {β' : Type ν} ⦃cβ' : Coded β'⦄ {f : α → β} {g : α' → β'} (hf : Bijective f) (hg : Bijective g)
-      → Bijective (Sum.map f g)
-  sum_map hf hg = fold (Injective.sum_map (injective hf) (injective hg),
-      Surjective.sum_map (surjective hf) (surjective hg))
+        pub Icc-inr-inl : (a : α) (b : β) → Finset.Icc (inrₗ b) (inlₗ a) ≡ ∅
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Icc Finset.empty Finset.map
+            Multiset.map Multiset.zero of_lex to_lex
+        Icc-inr-inl a b = refl
 
-pub mod Sum where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-      ⦃cγ : Coded γ⦄ where
-    mod _ {f : α → γ} where
-      pub elim_Injective : {g : β → γ}
-          → Injective (Sum.elim f g) ↔ Injective f × (Injective g × ((a : α) (b : β) → f a ≢ g b))
-      unfolding Sum.elim
-      elim_Injective =
-          (λ h. (Injective.comp h inl-Injective, (Injective.comp h inr-Injective,
-              λ a b. Injective.ne h inl-ne-inr)),
-            λ (hf, (hg, hfg)). Injective.sum_elim hf hg hfg)
+        pub Ico-inr-inl : (a : α) (b : β) → Finset.Ico (inrₗ b) (inlₗ a) ≡ ∅
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ico Finset.empty Finset.map
+            Multiset.map Multiset.zero of_lex to_lex
+        Ico-inr-inl a b = refl
 
-      pub elim_Injective' : Injective (Sum.elim {β = β} f)
-      unfolding Sum.elim
-      elim_Injective' = Injective.fold λ g₁ g₂ hg. fun_ext λ b. fun_ext⁻ hg (inr-at b)
+        pub Ioc-inr-inl : (a : α) (b : β) → Finset.Ioc (inrₗ b) (inlₗ a) ≡ ∅
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ioc Finset.empty Finset.map
+            Multiset.map Multiset.zero of_lex to_lex
+        Ioc-inr-inl a b = refl
 
-    mod _ {ν} {δ : Type ν} ⦃cδ : Coded δ⦄ {f : α → γ} {g : β → δ} where
-      pub map-Injective : Injective (map f g) ↔ Injective f × Injective g
-      unfolding map
-      map-Injective =
-          (λ h. (Injective.of_comp {f = inl-at} (Injective.comp h inl-Injective),
-              Injective.of_comp {f = inr-at} (Injective.comp h inr-Injective)),
-            λ (hf, hg). Injective.sum_map hf hg)
+        pub Ioo-inr-inl : (a : α) (b : β) → Finset.Ioo (inrₗ b) (inlₗ a) ≡ ∅
+        unfolding DFunLike.coe Equiv.refl Finset.sum_lex_lift Finset.Ioo Finset.empty Finset.map
+            Multiset.map Multiset.zero of_lex to_lex
+        Ioo-inr-inl a b = refl
 
-      map-Injectiveᵖ : Injectiveᵖ (map f g) ≡ Injectiveᵖ f ∧ᵖ Injectiveᵖ g
-      map-Injectiveᵖ = eqv map-Injective
+        pub Icc-inr-inr : (b₁ b₂ : β)
+            → Finset.Icc (inrₗ b₁) (inrₗ b₂)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inr (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Icc b₁ b₂)
+        unfolding DFunLike.coe Embedding.inr Equiv.refl Finset.sum_lex_lift Finset.Icc of_lex to_lex
+        Icc-inr-inr b₁ b₂ = rw (← Finset.map-map) refl
 
-      pub map-Surjective : Surjective (map f g) ↔ Surjective f × Surjective g
-      unfolding map
-      map-Surjective =
-          (λ h. (Surjective.fold λ c. obtain (Surjective.unfold h (inl c)) (l c),
-              Surjective.fold λ d. obtain (Surjective.unfold h (inr d)) (m d)),
-            λ (hf, hg). Surjective.sum_map hf hg)
-        where
-          l : (c : γ) (z : α ⊎ β) → map f g z ≡ inl c → ∃ λ a. f a ≡ c
-          l c (inl a) e = ∣ (a, Injective.unfold inl-Injective _ _ e) ∣₁
-          l c (inr b) e = absurd (subst (λ t. elim t [ inl _ ↦ ⊥ | inr _ ↦ Unit ]) e tt)
+        pub Ico-inr-inr : (b₁ b₂ : β)
+            → Finset.Ico (inrₗ b₁) (inrₗ b₂)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inr (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Ico b₁ b₂)
+        unfolding DFunLike.coe Embedding.inr Equiv.refl Finset.sum_lex_lift Finset.Ico of_lex to_lex
+        Ico-inr-inr b₁ b₂ = rw (← Finset.map-map) refl
 
-          m : (d : δ) (z : α ⊎ β) → map f g z ≡ inr d → ∃ λ b. g b ≡ d
-          m d (inr b) e = ∣ (b, Injective.unfold inr-Injective _ _ e) ∣₁
-          m d (inl a) e = absurd (subst (λ t. elim t [ inl _ ↦ Unit | inr _ ↦ ⊥ ]) e tt)
+        pub Ioc-inr-inr : (b₁ b₂ : β)
+            → Finset.Ioc (inrₗ b₁) (inrₗ b₂)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inr (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Ioc b₁ b₂)
+        unfolding DFunLike.coe Embedding.inr Equiv.refl Finset.sum_lex_lift Finset.Ioc of_lex to_lex
+        Ioc-inr-inr b₁ b₂ = rw (← Finset.map-map) refl
 
-      map-Surjectiveᵖ : Surjectiveᵖ (map f g) ≡ Surjectiveᵖ f ∧ᵖ Surjectiveᵖ g
-      map-Surjectiveᵖ = eqv map-Surjective
+        pub Ioo-inr-inr : (b₁ b₂ : β)
+            → Finset.Ioo (inrₗ b₁) (inrₗ b₂)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inr (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Ioo b₁ b₂)
+        unfolding DFunLike.coe Embedding.inr Equiv.refl Finset.sum_lex_lift Finset.Ioo of_lex to_lex
+        Ioo-inr-inr b₁ b₂ = rw (← Finset.map-map) refl
 
-      pub map-Bijective : Bijective (map f g) ↔ Bijective f × Bijective g
-      unfolding Bijectiveᵖ Injectiveᵖ map Surjectiveᵖ
-      map-Bijective = iff_by (simp (and-and-and_commᵖ, map-Surjectiveᵖ, map-Injectiveᵖ))
+      mod _ ⦃ftα : Fintype α⦄ ⦃oα' : LocallyFiniteOrderBot α⦄ ⦃oβ' : LocallyFiniteOrderBot β⦄ where
+        instance abbrev pub locally_finite_order_bot : LocallyFiniteOrderBot (α ⊕ₗ β)
+        locally_finite_order_bot = record {
+          finset_iio =
+              Sum.elim {γ = Finset (α ⊕ₗ β)}
+                (λ (x : α).
+                  Finset.map (Embedding.trans Embedding.inl (Equiv.to_embedding to_lex))
+                    (Finset.Iio x))
+                (λ (x : β).
+                  Finset.map (Equiv.to_embedding to_lex)
+                    (Finset.disj_sum Finset.univ (Finset.Iio x)))
+              ∘ of_lex·;
+          finset_iic =
+              Sum.elim {γ = Finset (α ⊕ₗ β)}
+                (λ (x : α).
+                  Finset.map (Embedding.trans Embedding.inl (Equiv.to_embedding to_lex))
+                    (Finset.Iic x))
+                (λ (x : β).
+                  Finset.map (Equiv.to_embedding to_lex)
+                    (Finset.disj_sum Finset.univ (Finset.Iic x)))
+              ∘ of_lex·;
+          finset_mem_Iic' =
+              unfold mathlib.Order.Lex.Lex DFunLike.coe Embedding.inl Embedding.trans Equiv.refl
+                Sum.elim of_lex to_lex in
+              λ a x.
+                Iff.trans
+                  (go Finset.Iic Finset.Iic ◌≤ᵖ◌ ◌≤ᵖ◌ (λ y z. Finset.mem-Iic)
+                    (λ y z. Finset.mem-Iic) (λ s z. Finset.mem-map-mk Sum.inl Embedding.inl.inj'')
+                    (λ s z h. obtain (Finset.mem-map.0 h) λ y hy. subst code hy.1 tt)
+                    (λ t z. Finset.mem-map-equiv {f = to_lex}) a x)
+                  (Iff.symm to_lex-le-to_lex);
+          finset_mem_Iio' =
+              unfold mathlib.Order.Lex.Lex DFunLike.coe Embedding.inl Embedding.trans Equiv.refl
+                Sum.elim of_lex to_lex in
+              λ a x.
+                Iff.trans
+                  (go Finset.Iio Finset.Iio ◌<ᵖ◌ ◌<ᵖ◌ (λ y z. Finset.mem-Iio)
+                    (λ y z. Finset.mem-Iio) (λ s z. Finset.mem-map-mk Sum.inl Embedding.inl.inj'')
+                    (λ s z h. obtain (Finset.mem-map.0 h) λ y hy. subst code hy.1 tt)
+                    (λ t z. Finset.mem-map-equiv {f = to_lex {α = α ⊎ β}}) a x)
+                  (Iff.symm to_lex-lt-to_lex);
+        }
+          where
+            code : α ⊎ β → Type 0
+            code (Sum.inl _) = Unit
+            code (Sum.inr _) = ⊥
 
-pub mod Sum3 {ℓ κ μ} {α : Type ℓ} {β : Type κ} {γ : Type μ} where
-  -- ### Ternary sum
-  --
-  -- Abbreviations for the maps from the summands to `α ⊎ β ⊎ γ`.
+            go : (F : α → Finset α) (G : β → Finset β) (r : α → α → Ω) (s : β → β → Ω)
+                → ((y z : α) → z ∈ F y ↔ El (r z y))
+                → ((y z : β) → z ∈ G y ↔ El (s z y))
+                → ((u : Finset α) (z : α)
+                    → to_lex· (inl-at {β = β} z)
+                        ∈ Finset.map
+                            (Embedding.trans Embedding.inl
+                              (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                            u
+                      ↔ z ∈ u)
+                → ((u : Finset α) (z : β)
+                    → to_lex· (inr-at {α = α} z)
+                      ∈ Finset.map
+                          (Embedding.trans Embedding.inl (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                          u
+                    → ⊥)
+                → ((t : Finset (α ⊎ β)) (z : α ⊎ β)
+                    → to_lex· z ∈ Finset.map (Equiv.to_embedding (to_lex {α = α ⊎ β})) t ↔ z ∈ t)
+                → (a x : α ⊎ β)
+                → to_lex· x
+                    ∈ Sum.elim {γ = Finset (α ⊕ₗ β)}
+                        (λ (y : α).
+                          Finset.map
+                            (Embedding.trans Embedding.inl
+                              (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                            (F y))
+                        (λ (y : β).
+                          Finset.map
+                            (Equiv.to_embedding (to_lex {α = α ⊎ β}))
+                            (Finset.disj_sum Finset.univ (G y)))
+                        a
+                  ↔ Lex r s x a
+            go F G r s hF hG m₁ m₂ m₃ (Sum.inl a) (Sum.inl x) =
+                rw elim_inl (Iff.trans (m₁ _ x) (Iff.trans (hF a x) (Iff.symm inl-inl)))
+            go F G r s hF hG m₁ m₂ m₃ (Sum.inl a) (Sum.inr x) =
+                rw elim_inl (λ h. absurd (m₂ _ x h), λ h. absurd (inr-inl h))
+            go F G r s hF hG m₁ m₂ m₃ (Sum.inr a) (Sum.inl x) = rw elim_inr (
+                Iff.trans (m₃ _ _)
+                  (Iff.trans Finset.inl-mem-disj_sum (λ _. sep x a, λ _. Finset.mem-univ x)))
+            go F G r s hF hG m₁ m₂ m₃ (Sum.inr a) (Sum.inr x) = rw elim_inr (
+                Iff.trans (m₃ _ _)
+                  (Iff.trans Finset.inr-mem-disj_sum (Iff.trans (hG a x) (Iff.symm inr-inr))))
 
-  -- The map from the first summand into a ternary sum.
-  abbrev pub in₀ : α → α ⊎ β ⊎ γ
-  in₀ a = Sum.inl a
+        pub Iic-inl : (a : α)
+            → Finset.Iic (inlₗ a)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inl (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Iic a)
+        unfolding DFunLike.coe Equiv.refl Finset.Iic Sum.elim of_lex to_lex
+        Iic-inl a = refl
 
-  -- The map from the second summand into a ternary sum.
-  abbrev pub in₁ : (b : β) → α ⊎ β ⊎ γ
-  in₁ b = Sum.inr (Sum.inl b)
+        pub Iic-inr : (b : β)
+            → Finset.Iic (inrₗ b)
+              ≡ Finset.map
+                  (Equiv.to_embedding (to_lex {α = α ⊎ β}))
+                  (Finset.disj_sum Finset.univ (Finset.Iic b))
+        unfolding DFunLike.coe Equiv.refl Finset.Iic Sum.elim of_lex to_lex
+        Iic-inr b = refl
 
-  -- The map from the third summand into a ternary sum.
-  abbrev pub in₂ : (c : γ) → α ⊎ β ⊎ γ
-  in₂ c = Sum.inr (Sum.inr c)
+        pub Iio-inl : (a : α)
+            → Finset.Iio (inlₗ a)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inl (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Iio a)
+        unfolding DFunLike.coe Equiv.refl Finset.Iio Sum.elim of_lex to_lex
+        Iio-inl a = refl
 
-pub mod PSum where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- ### PSum
+        pub Iio-inr : (b : β)
+            → Finset.Iio (inrₗ b)
+              ≡ Finset.map
+                  (Equiv.to_embedding (to_lex {α = α ⊎ β}))
+                  (Finset.disj_sum Finset.univ (Finset.Iio b))
+        unfolding DFunLike.coe Equiv.refl Finset.Iio Sum.elim of_lex to_lex
+        Iio-inr b = refl
 
-    pub inl-Injective : Injective (inl-at {α = α} {β = β})
-    inl-Injective = Injective.fold λ a b. ap λ t. elim t [ inl x ↦ x | inr _ ↦ a ]
+      mod _ ⦃oα' : LocallyFiniteOrderTop α⦄ ⦃ftβ : Fintype β⦄ ⦃oβ' : LocallyFiniteOrderTop β⦄ where
+        instance abbrev pub locally_finite_order_top : LocallyFiniteOrderTop (α ⊕ₗ β)
+        locally_finite_order_top = record {
+          finset_ioi = fo;
+          finset_ici = fi;
+          finset_mem_Ici' =
+              unfold law in
+              λ a x. rw (← to_lex-of_lex a, ← to_lex-of_lex x) (gi (of_lex· a) (of_lex· x));
+          finset_mem_Ioi' =
+              unfold law in
+              λ a x. rw (← to_lex-of_lex a, ← to_lex-of_lex x) (go (of_lex· a) (of_lex· x));
+        }
+          where
+            fi : α ⊕ₗ β → Finset (α ⊕ₗ β)
+            fi =
+                Sum.elim
+                  (λ x.
+                    Finset.map (Equiv.to_embedding to_lex)
+                      (Finset.disj_sum (Finset.Ici x) Finset.univ))
+                  (λ x.
+                    Finset.map (Embedding.trans Embedding.inr (Equiv.to_embedding to_lex))
+                      (Finset.Ici x))
+                ∘ of_lex·
 
-    pub inr-Injective : Injective (inr-at {α = α} {β = β})
-    inr-Injective = Injective.fold λ a b. ap λ t. elim t [ inl _ ↦ a | inr x ↦ x ]
+            fo : α ⊕ₗ β → Finset (α ⊕ₗ β)
+            fo =
+                Sum.elim
+                  (λ x.
+                    Finset.map (Equiv.to_embedding to_lex)
+                      (Finset.disj_sum (Finset.Ioi x) Finset.univ))
+                  (λ x.
+                    Finset.map (Embedding.trans Embedding.inr (Equiv.to_embedding to_lex))
+                      (Finset.Ioi x))
+                ∘ of_lex·
+
+            gi : (a x : α ⊎ β) → to_lex· x ∈ fi (to_lex· a) ↔ to_lex· a ≤ to_lex· x
+            gi (Sum.inl a) (Sum.inl x) =
+                simp (of_lex-to_lex, elim_inl, Finset.mem-map-equiv, Equiv.symm_apply_apply to_lex,
+                    Finset.inl-mem-disj_sum, Finset.mem-Ici, inl-le-inl_iff)
+                  Iff.rfl
+            gi (Sum.inl a) (Sum.inr x) =
+                simp (of_lex-to_lex, elim_inl, Finset.mem-map-equiv, Equiv.symm_apply_apply to_lex,
+                    Finset.inr-mem-disj_sum)
+                  (λ _. inl-le-inr a x, λ _. Finset.mem-univ x)
+            gi (Sum.inr a) (Sum.inl x) =
+                simp (of_lex-to_lex, elim_inr, ← Finset.map-map, Finset.mem-map-equiv,
+                    Equiv.symm_apply_apply to_lex, ← Finset.empty-disj_sum, Finset.inl-mem-disj_sum)
+                  (λ h. absurd (Finset.not_mem-empty x h), λ h. absurd (not-inr-le-inl h))
+            gi (Sum.inr a) (Sum.inr x) =
+                simp (of_lex-to_lex, elim_inr, ← Finset.map-map, Finset.mem-map-equiv,
+                    Equiv.symm_apply_apply to_lex, ← Finset.empty-disj_sum, Finset.inr-mem-disj_sum,
+                    Finset.mem-Ici, inr-le-inr_iff)
+                  Iff.rfl
+
+            go : (a x : α ⊎ β) → to_lex· x ∈ fo (to_lex· a) ↔ to_lex· a < to_lex· x
+            go (Sum.inl a) (Sum.inl x) =
+                simp (of_lex-to_lex, elim_inl, Finset.mem-map-equiv, Equiv.symm_apply_apply to_lex,
+                    Finset.inl-mem-disj_sum, Finset.mem-Ioi, inl-lt-inl_iff)
+                  Iff.rfl
+            go (Sum.inl a) (Sum.inr x) =
+                simp (of_lex-to_lex, elim_inl, Finset.mem-map-equiv, Equiv.symm_apply_apply to_lex,
+                    Finset.inr-mem-disj_sum)
+                  (λ _. inl-lt-inr a x, λ _. Finset.mem-univ x)
+            go (Sum.inr a) (Sum.inl x) =
+                simp (of_lex-to_lex, elim_inr, ← Finset.map-map, Finset.mem-map-equiv,
+                    Equiv.symm_apply_apply to_lex, ← Finset.empty-disj_sum, Finset.inl-mem-disj_sum)
+                  (λ h. absurd (Finset.not_mem-empty x h), λ h. absurd (not-inr-lt-inl h))
+            go (Sum.inr a) (Sum.inr x) =
+                simp (of_lex-to_lex, elim_inr, ← Finset.map-map, Finset.mem-map-equiv,
+                    Equiv.symm_apply_apply to_lex, ← Finset.empty-disj_sum, Finset.inr-mem-disj_sum,
+                    Finset.mem-Ioi, inr-lt-inr_iff)
+                  Iff.rfl
+
+        pub Ici-inl : (a : α)
+            → Finset.Ici (inlₗ a)
+              ≡ Finset.map
+                  (Equiv.to_embedding (to_lex {α = α ⊎ β}))
+                  (Finset.disj_sum (Finset.Ici a) Finset.univ)
+        unfolding DFunLike.coe Equiv.refl Finset.Ici Sum.elim of_lex to_lex
+        Ici-inl a = refl
+
+        pub Ici-inr : (b : β)
+            → Finset.Ici (inrₗ b)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inr (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Ici b)
+        unfolding DFunLike.coe Equiv.refl Finset.Ici Sum.elim of_lex to_lex
+        Ici-inr b = refl
+
+        pub Ioi-inl : (a : α)
+            → Finset.Ioi (inlₗ a)
+              ≡ Finset.map
+                  (Equiv.to_embedding (to_lex {α = α ⊎ β}))
+                  (Finset.disj_sum (Finset.Ioi a) Finset.univ)
+        unfolding DFunLike.coe Equiv.refl Finset.Ioi Sum.elim of_lex to_lex
+        Ioi-inl a = refl
+
+        pub Ioi-inr : (b : β)
+            → Finset.Ioi (inrₗ b)
+              ≡ Finset.map
+                  (Embedding.trans Embedding.inr (Equiv.to_embedding (to_lex {α = α ⊎ β})))
+                  (Finset.Ioi b)
+        unfolding DFunLike.coe Equiv.refl Finset.Ioi Sum.elim of_lex to_lex
+        Ioi-inr b = refl
+
+  from Lex use
+      locally_finite_order as Lex-locally_finite_order,
+      locally_finite_order_bot as Lex-locally_finite_order_bot,
+      locally_finite_order_top as Lex-locally_finite_order_top
+
+pub from Sum use
+    locally_finite_order as Sum-locally_finite_order,
+    locally_finite_order_bot as Sum-locally_finite_order_bot,
+    locally_finite_order_top as Sum-locally_finite_order_top
+pub from Sum.Lex use
+    locally_finite_order as Sum-Lex-locally_finite_order,
+    locally_finite_order_bot as Sum-Lex-locally_finite_order_bot,
+    locally_finite_order_top as Sum-Lex-locally_finite_order_top
 
 -- ── rulesets
-pub ruleset simps = (Sum.elim_Injective, Sum.swap-RightInverse, Sum.update-inr-comp-inl,
-    Sum.map-Injective, Sum.map-Surjective, Sum.map-Bijective, Sum.is_some-get_left?_iff_is_left,
-    Sum.update-inr_apply_inr', Sum.update-inl_apply_inl', Sum.rec_update_left, Sum.elim_swap,
-    Sum.is_some-get_right?_iff_is_right, Sum.elim_Injective', Sum.rec_update_right,
-    Sum.update-inl-comp-inl, Sum.update-inl_apply_inl, Sum.swap-LeftInverse, Sum.update_elim_inr,
-    Sum.update-inl-comp-inr, Sum.update_elim_inl, Sum.update-inr-comp-inr, Sum.update-inr_apply_inr,
-    Sum.elim_update_right, Sum.elim_update_left)
+pub ruleset simps = (Sum.Lex.Ioc-inr-inl, Finset.sum_lex_lift-inl-inr, Finset.sum_lex_lift-inr-inl,
+    Sum.Ico-inr-inl, Sum.Ioc-inl-inr, Sum.Lex.Ico-inr-inl, Sum.Lex.Ioc-inl-inr, Sum.Lex.Ico-inl-inr,
+    Sum.Lex.Icc-inr-inl, Sum.Ioc-inr-inl, Sum.Ico-inl-inr, Finset.sum_lex_lift-inl-inl,
+    Sum.Icc-inl-inr, Sum.Lex.Ioo-inr-inl, Sum.Lex.Ioo-inl-inr, Sum.Icc-inr-inl,
+    Finset.sum_lex_lift-inr-inr, Sum.Ioo-inl-inr, Sum.Lex.Icc-inl-inr, Sum.Ioo-inr-inl)

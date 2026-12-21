@@ -2,618 +2,751 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Propagate {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Computing
-pub mod Turns
-pub mod Lanes
-pub mod Lending
-pub mod Kept
-pub mod Unnamed
-pub mod Rvalues
-pub mod Rebuilding
-pub mod Propagate
-pub mod Places
-pub mod Facts
-pub mod Elements
-pub mod Bodies
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+mod Bodies {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod ImplPropagatorStatements
+pub mod ImplPropagatorStatement
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from Rattle.mir.specs.Bodies use statement_of
-from Rattle.mir.specs.Meaning use operand_of, place_of, rvalue_of, ty_of
-from Rattle.mir.types use ty-Ty as Ty
+from Rattle.mir.specs.Bodies use body_of, statement_of
+from Rattle.mir.specs.Meaning use operand_of, ty_of
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.crate.proofs.Borrows {𝓁} use ended_at, granted
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use
-    after_assignment, after_statement, lists_more, place_whole
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Taming use tame_after_one
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use
-    type_more, typed_after_assignment, typed_after_one
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Writing use writes_both, writes_nothing
-from Rattle.mir_optimizer.specs.Lemmas.Lists use listed_at, mapped_at
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Exits use exiting_steps
+from Rattle.mir_optimizer.crate.proofs.Borrows {𝓁} use ended_at
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use after_written, branch_is_scoped, in_arms
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Taming use
+    branch_is_tame, tame_after, tame_arms, tame_around
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use branch_is_typed, typed_after
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Writing use takes_arm, writes_around
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Branches use
+    arm_count, common_branch, known_branch, no_arms, open_branch, own_test
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Exits use
+    exited_block, left_block, looping, plain_block
 from Rattle.mir_optimizer.specs.Lemmas.Locals.Foreseeing use
-    adds_nothing, both_among, last_among, one_among
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Holding use still_within
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Knowledge use claims_one
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Naming use names_own, own_place, own_rvalue
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Propagation use
-    assigning, defining_leaf, keeping, plain_leaf, settled
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Readiness use lists_first
-from Rattle.mir_optimizer.specs.Propagating.Facts use facts_of, forget_all, place_at
-from Rattle.mir_optimizer.specs.Propagating.Knowledge use seen, types_of
-from Rattle.mir_optimizer.specs.Propagating.Propagation use Records, Steps, facts_at, kept_at, state
-from Rattle.mir_optimizer.specs.Terms use IsTypeBelow
-from Rattle.mir_optimizer.specs.Traversal.Scoping use below
-from Rattle.mir_optimizer.specs.Traversal.Writing use text
-from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateFactsEvent use Event
-from Rattle.mir_optimizer.specs.Types.Propagating.PassesPropagateRvaluesKnowledge use Knowledge
-from Rattle.mir_optimizer.types use passes-propagate-facts-Fact as Recorded-variants
-from RattleDenotation.Coroutine use append
-from RattleLanguage.Syntax use assign, constant, copy, deref, exit, operand, skip, store, ◌⨾◌
-from RattleLemmas.Options use IfSome
-from RattleLemmas.Proofs.Rules use bounds, common_steps
-from RattleMirOptimizer.Propagate use
-    InArm, Simplifies, equals, of_no_change, of_rebuilt_store, of_store, with_key, without_key,
-    yields_equal
+    added_among, adds_instead, adds_later, adds_nothing, adds_one
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Holding use still_within, typed_around
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Naming use names_own
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Propagating use
+    arm_added, did_inside, goes_with_rest, no_arm_left, ready_in_target
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Propagation use storing_steps
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Readiness use
+    lists_dropped, lists_joined, lists_nothing, lists_taken, of_taken, ready_later, scoped_around
+from Rattle.mir_optimizer.specs.Propagating.Knowledge use Stands, room
+from Rattle.mir_optimizer.specs.Propagating.Propagation use
+    ArmsDone, Foresees, Forgets, Inside, Steps, arms_left, held_by, state
+from Rattle.mir_optimizer.specs.Steps.Propagating use at, at_head, names_of, run_of, state_at, steps
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use IsTyped
+from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped
+from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
+from Rattle.mir_optimizer.specs.Traversal.Writing use new_branch, text, texts
+from Rattle.stack.specs.Lemmas.Contracts use
+    goes_borrowed, goes_lifted, goes_on_borrowed, goes_on_lifted
+from Rattle.stack.specs.Machine use lifted
+from RattleLanguage.Syntax use block, copy, loop, skip, with_storage, ◌⨾◌
+from native.List use drop, length, take
 from std.Bool use false, true
-from std.List use List, [], ◌∷◌
+from std.List use [], append-nil, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, none as None, some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-pub passes-propagate-assume_key-returns-else-only_key-clause-learns :
-    goal.passes-propagate-assume_key-returns-else-only_key-clause-learns-goal
-passes-propagate-assume_key-returns-else-only_key-clause-learns known =
-    bridge.but known.args.knowledge.new (
-      simp known.end-knowledge
-        (record { later = []; same = refl; in_arm = λ _ _. without_key _; holds = refl }, refl))
+pub passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-resume-close-requires :
+    goal.passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-resume-close-requires-goal
+passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-resume-close-requires known =
+    let it = known.requires.awaits.1.lower _ _ known.requires.returned.1.lower in
+    (known.args.self.old.terms.old, it.before, _, it.was)
 
-pub passes-propagate-assume_key-returns-then-not-is_key-clause-learns :
-    goal.passes-propagate-assume_key-returns-then-not-is_key-clause-learns-goal
-passes-propagate-assume_key-returns-then-not-is_key-clause-learns known =
-    bridge.but known.args.knowledge.new (
-      simp known.end-knowledge
-        (record { later = []; same = refl; in_arm = λ _ _. without_key _; holds = refl }, refl))
-
-pub passes-propagate-assume_key-returns-clause-learns :
-    goal.passes-propagate-assume_key-returns-clause-learns-goal
-passes-propagate-assume_key-returns-clause-learns known =
-    let k = seen known.args.knowledge.old in
-    let x = known.args.test.0 in
-    let ty = ty_of known.item-ty.result in
-    let passes : known.is_key.result ≡ true = grind_qf in
-    rw (ended_at known.args.knowledge known.end-knowledge) (record {
-      later = [
-        record {
-          local = x;
-          is_assignment = false;
-          fact = Recorded-variants.Value known.constant-value.result;
-          previous = known.push.ensures.events.0.0;
-          was_unnamed = known.push.ensures.events.0.1;
-        },
-      ];
-      same = ap (λ it. record k { facts = it }) known.push.ensures.events.1;
-      holds = refl;
-      in_arm = λ bits selects.
-          subst
-            (λ a.
-              InArm (types_of k) bits (facts_of k.facts) (copy x)
-                ((x, equals a) ∷ facts_of k.facts))
-            (sym (
-              known.constant-value.ensures.value
-              ∙ ap (constant ty)
-                  ((rw known.in-Some.is at known.only_key-key.ensures.value) bits selects)))
-            (with_key x ty (mapped_at ty_of k.types x known.item-ty.ensures.value)
-              (known.is_key.ensures.value passes));
-    })
-
-pub passes-propagate-bits_of-returns : goal.passes-propagate-bits_of-returns-goal
-passes-propagate-bits_of-returns known = elim known.match-constant.branch [
-  | inl way ↦
-      bridge.but (way.value-is 0) (
-        simp way.value-is ((ty_of way.in-Constant.field-0, ap operand_of way.in-Constant.is), refl))
-  | inr way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        ((ty_of way.in-WideConstant.field-0, ap operand_of way.in-WideConstant.is), refl))
-]
-
-pub passes-propagate-forget-is_unnamed-requires :
-    goal.passes-propagate-forget-is_unnamed-requires-goal
-passes-propagate-forget-is_unnamed-requires known =
-    rw known.locals.invariant.count
-      (lists_first _ (rw known.in-Some.is at known.next.ensures.value.lower)
-        known.locals.invariant.left).0
-
-pub passes-propagate-forget-push-requires : goal.passes-propagate-forget-push-requires-goal
-passes-propagate-forget-push-requires known =
-    (rw known.locals.invariant.count
-        (lists_first _ (rw known.in-Some.is at known.next.ensures.value.lower)
-          known.locals.invariant.left).0,
-      tt)
-
-pub passes-propagate-forget-locals-preserved : goal.passes-propagate-forget-locals-preserved-goal
-passes-propagate-forget-locals-preserved known = elim known.if-not-is_unnamed.branch [
-  | inl way ↦
-      let (later, events, same) = known.locals.invariant.learns in
-      let (previous, pushed) = way.push.ensures.events in
-      let event : Event = record {
-        local = known.in-Some.field-0;
-        is_assignment = true;
-        fact = Recorded-variants.Unknown;
-        previous = previous.0;
-        was_unnamed = previous.1;
+pub passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-resume-returns :
+    goal.passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-resume-returns-goal
+passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-resume-returns known = record {
+  goes =
+      let new = record known.args.self.old {
+        propagator.old = known.borrow-close-2.new;
+        out.old = known.borrow-close.new;
       } in
-      bridge.but (way.facts-is 0) (
-        simp way.facts-is
-          (record {
-            count = way.push.ensures.count ∙ known.locals.invariant.count;
-            left =
-                (lists_first _ (rw known.in-Some.is at known.next.ensures.value.lower)
-                  known.locals.invariant.left).1;
-            learns = (event ∷ later, pushed ∙ ap (λ (it : List Event). event ∷ it) events,
-                ap (λ it. forget_all known.borrow-next.new (facts_of it)) pushed
-                  ∙ ap (λ it. forget_all it (facts_of known.locals.facts.events))
-                      (sym (rw known.in-Some.is at known.next.ensures.value.lower))
-                  ∙ same);
-            typed = λ count h. rw pushed (tt, known.locals.invariant.typed count h);
-          },
-            refl))
-  | inr way ↦ grind_qf
-]
-
-pub passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-learns :
-    goal.passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-learns-goal
-passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-learns known =
-    let s = state known.args.self.old known.args.terms.old in
-    let own =
-      names_own known.args.self.old.knowledge.types
-        (assign known.args.target (rvalue_of known.args.rvalue)) known.requires.names in
-    let (e, writes, learns) = known.compute-fact.ensures.written in
-    let terms = known.args.terms.new in
-    let last = state known.args.self.new terms in
-    (_, writes,
-      assigning s last terms known.args.target known.compute-fact.result _ e own
-        (subst
-          (λ (it : Knowledge).
-            Records known.args.target known.compute-fact.result
-              (record s { knowledge = seen it; terms = terms }) last)
-          known.compute-fact.ensures.same (known.record.ensures.learns terms))
-        λ context h.
-          let it = learns context h in
-          ((known.known_value-value.ensures.learns context it.0).0, it.1))
-
-pub passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-tame :
-    goal.passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-tame-goal
-passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-tame known =
-    tame_after_one _ _ _ known.compute-fact.ensures.written.1 tt
-
-pub passes-propagate-impl-Propagator-assign-returns-then-is_local-clause-learns :
-    goal.passes-propagate-impl-Propagator-assign-returns-then-is_local-clause-learns-goal
-passes-propagate-impl-Propagator-assign-returns-then-is_local-clause-learns known =
-    granted (rw known.in-Some.is at known.known_value-value.ensures) λ fact-0.
-      let s = state known.args.self.old known.args.terms.old in
-      let own =
-        names_own known.args.self.old.knowledge.types
-          (assign known.args.target (rvalue_of known.args.rvalue)) known.requires.names in
-      rw (ended_at known.args.out known.end-out, ended_at known.args.terms known.end-terms,
-          ended_at known.args.self known.end-self)
-        ((skip, writes_nothing (text known.args.out.old),
-          keeping s known.borrow-known_value-2.new _ _ λ context h.
-            let (earlier, it) = fact-0.learns context h in
-            (earlier,
-              λ word _. of_no_change known.args.target (own_rvalue _ _ own.0.1 own.1 it.replaced) (
-                subst (λ a. Simplifies context (facts_at s) it.middle (operand a))
-                  (known.is_local.ensures.value known.if-is_local.is) (it.simplified word)))))
-
-pub passes-propagate-impl-Propagator-assign-returns-then-is_local-clause-notes :
-    goal.passes-propagate-impl-Propagator-assign-returns-then-is_local-clause-notes-goal
-passes-propagate-impl-Propagator-assign-returns-then-is_local-clause-notes known =
-    bridge.but known.args.out.new (
-      simp (known.end-out, known.end-terms, known.end-self)
-        (λ targets _. adds_nothing targets _, refl))
-
-pub passes-propagate-impl-Propagator-assign-returns-clause-learns :
-    goal.passes-propagate-impl-Propagator-assign-returns-clause-learns-goal
-passes-propagate-impl-Propagator-assign-returns-clause-learns known =
-    let s = state known.args.self.old known.args.terms.old in
-    let terms = known.borrow-known_value-2.new in
-    bridge.but known.args.terms.new (
-      simp known.end-terms ((_, known.copy.ensures.value,
-          assigning s (state known.args.self.new terms) terms known.args.target
-            (Recorded-variants.Value known.in-Some.field-0) _ _
-            (names_own known.args.self.old.knowledge.types
-              (assign known.args.target (rvalue_of known.args.rvalue)) known.requires.names)
-            (known.record-2.ensures.learns terms)
-            λ context h.
-              let (earlier, it) =
-                (rw known.in-Some.is at known.known_value-value.ensures).learns context h in
-              (earlier, (it, claims_one s.knowledge _ refl (yields_equal _)))),
-        refl))
-
-pub passes-propagate-impl-Propagator-assign-returns-clause-scope :
-    goal.passes-propagate-impl-Propagator-assign-returns-clause-scope-goal
-passes-propagate-impl-Propagator-assign-returns-clause-scope known =
-    bridge.but known.args.terms.new (
-      simp known.end-terms
-        ((record {
-          is_ready = known.record-2.ensures.ready.is_ready;
-          same_room = known.record-2.ensures.ready.same_room;
-        },
-            after_assignment _ known.args.target (operand (operand_of known.in-Some.field-0))
-              (text known.args.out.old) known.copy.ensures.value
-              (((rw known.in-Some.is at known.known_value-value.ensures).names, tt), tt)
-              known.requires.names.0.0),
-          refl))
-
-pub passes-propagate-impl-Propagator-assign-returns-clause-tame :
-    goal.passes-propagate-impl-Propagator-assign-returns-clause-tame-goal
-passes-propagate-impl-Propagator-assign-returns-clause-tame known =
-    bridge.but known.args.terms.new
-      (simp known.end-terms (tame_after_one _ _ _ known.copy.ensures.value tt, refl))
-
-pub passes-propagate-impl-Propagator-assign-returns-clause-typed :
-    goal.passes-propagate-impl-Propagator-assign-returns-clause-typed-goal
-passes-propagate-impl-Propagator-assign-returns-clause-typed known =
-    granted (rw known.in-Some.is at known.known_value-value.ensures) λ fact-0.
-      rw (ended_at known.args.terms known.end-terms) λ count more.
-        let (facts, (_, locals)) =
-          (known.requires.typed count
-            (still_within known.known_value-value.ensures.items more)).0 in
-        let (scratch, value) = fact-0.typed count more in
-        (known.record-2.ensures.typed count (facts, (scratch, locals)) value,
-          typed_after_assignment count known.args.target
-            (operand (operand_of known.in-Some.field-0)) (text known.args.out.old)
-            known.copy.ensures.value value)
-
-pub passes-propagate-impl-Propagator-exit-returns-clause-learns :
-    goal.passes-propagate-impl-Propagator-exit-returns-clause-learns-goal
-passes-propagate-impl-Propagator-exit-returns-clause-learns known =
-    rw (ended_at known.args.self known.end-self) λ terms. (_, known.push.ensures.value,
-      rw known.put.ensures.value (
-        exiting_steps (state known.args.self.old terms) known.args.depth known.from_end-level.result
-          known.first_exit-fresh.result (kept_at known.after_exit-kept.result)
-          known.from_end-level.ensures.value known.first_exit-fresh.ensures.value
-          known.after_exit-kept.ensures.holds
-          λ other given. known.after_exit-kept.ensures.less other λ same.
-            sym (
-              listed_at known.args.self.old.is_exited known.from_end-level.result false
-                known.item.ensures.value)
-            ∙ given same))
-
-pub passes-propagate-impl-Propagator-exit-returns-clause-scope :
-    goal.passes-propagate-impl-Propagator-exit-returns-clause-scope-goal
-passes-propagate-impl-Propagator-exit-returns-clause-scope known = bridge.but known.args.self.new (
-    simp known.end-self
-      ((record {
-        is_ready = record {
-          is_sized = known.requires.ready.is_sized;
-          assigned = known.requires.ready.assigned;
-          counters = known.requires.ready.counters;
-          kept = known.after_exit-kept.ensures.names;
-        };
-        same_room = refl;
-      },
-          after_statement _ (exit known.args.depth) (text known.args.out.old)
-            known.push.ensures.value ((tt, tt), tt)),
-        refl))
-
-pub passes-propagate-impl-Propagator-exit-returns-clause-tame :
-    goal.passes-propagate-impl-Propagator-exit-returns-clause-tame-goal
-passes-propagate-impl-Propagator-exit-returns-clause-tame known =
-    bridge.but known.args.self.new (
-      simp known.end-self (tame_after_one _ _ _ known.push.ensures.value known.requires.tame, refl))
-
-pub passes-propagate-impl-Propagator-exit-returns-clause-notes :
-    goal.passes-propagate-impl-Propagator-exit-returns-clause-notes-goal
-passes-propagate-impl-Propagator-exit-returns-clause-notes known =
-    bridge.but known.args.self.new (simp known.end-self (λ targets _. adds_nothing targets _, refl))
-
-pub passes-propagate-impl-Propagator-exit-returns-clause-typed :
-    goal.passes-propagate-impl-Propagator-exit-returns-clause-typed-goal
-passes-propagate-impl-Propagator-exit-returns-clause-typed known = bridge.but known.args.self.new (
-    simp known.end-self
-      (λ count state. (state,
-          typed_after_one count (exit known.args.depth) (text known.args.out.old)
-            known.push.ensures.value (tt, tt)),
-        refl))
-
-pub passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-learns :
-    goal.passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-learns-goal
-passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-learns known =
-    rw (ended_at known.args.self known.end-self) λ terms.
-      let k = known.borrow-map_leaf.new in
-      let (same, (written, writes, mapped)) = known.map_leaf.ensures.learns k refl in
-      let at_start =
-        λ (it : Knowledge). state (record known.args.self.old { knowledge = it }) terms in
-      let effect = known.effect_of-effect.result in
-      let no_target : effect.0 ≡ None = grind_qf only known.in-None.is in
-      (written, writes,
-        subst
-          (λ it.
-            Steps (at_start it) (settled (at_start k)) effect.1
-              (statement_of known.args.leaf ⨾ skip) written)
-          same
-          (plain_leaf (at_start k) effect no_target mapped (known.effect_of-effect.ensures.value,
-            rw same (
-              names_own known.args.self.old.knowledge.types (statement_of known.args.leaf)
-                known.requires.names))))
-
-pub passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-notes :
-    goal.passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-notes-goal
-passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-notes known =
-    bridge.but known.args.self.new (simp known.end-self (λ targets _. adds_nothing targets _, refl))
-
-pub passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-typed :
-    goal.passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-typed-goal
-passes-propagate-impl-Propagator-leaf-returns-else-effect-clause-typed known =
-    rw (ended_at known.args.self known.end-self) λ count ((facts, (scratch, locals)), own).
-      let same = (known.map_leaf.ensures.learns known.borrow-map_leaf.new refl).0 in
-      ((rw same facts, (scratch, rw same locals)),
-        (known.map_leaf.ensures.typed count count (refl, rw same facts)).1 own)
-
-pub passes-propagate-impl-Propagator-leaf-returns-clause-learns :
-    goal.passes-propagate-impl-Propagator-leaf-returns-clause-learns-goal
-passes-propagate-impl-Propagator-leaf-returns-clause-learns known = λ terms.
-    let k = known.borrow-map_leaf.new in
-    let (same, (written, writes, mapped)) = known.map_leaf.ensures.learns k refl in
-    let at_start =
-      λ (it : Knowledge). state (record known.args.self.old { knowledge = it }) terms in
-    let last = state known.args.self.new terms in
-    (written, writes,
-      subst (λ it. Steps (at_start it) last true (statement_of known.args.leaf ⨾ skip) written) same
-        (defining_leaf (at_start k) last known.effect_of-effect.result known.in-Some.field-0
-          known.in-Some.is (known.record.ensures.learns terms) mapped
-          (known.effect_of-effect.ensures.value,
-            rw same (
-              names_own known.args.self.old.knowledge.types (statement_of known.args.leaf)
-                known.requires.names))))
-
-pub passes-propagate-impl-Propagator-leaf-returns-clause-typed :
-    goal.passes-propagate-impl-Propagator-leaf-returns-clause-typed-goal
-passes-propagate-impl-Propagator-leaf-returns-clause-typed known =
-    λ count ((facts, (scratch, locals)), own).
-      let same = (known.map_leaf.ensures.learns known.borrow-map_leaf.new refl).0 in
-      (known.record.ensures.typed count (rw same facts, (scratch, rw same locals)) tt,
-        (known.map_leaf.ensures.typed count count (refl, rw same facts)).1 own)
-
-pub passes-propagate-impl-Propagator-record-returns-clause-ready :
-    goal.passes-propagate-impl-Propagator-record-returns-clause-ready-goal
-passes-propagate-impl-Propagator-record-returns-clause-ready known = grind (usual, common_steps)
-
-pub passes-propagate-impl-Propagator-simple-returns-clause-learns :
-    goal.passes-propagate-impl-Propagator-simple-returns-clause-learns-goal
-passes-propagate-impl-Propagator-simple-returns-clause-learns known =
-    elim known.after-match-statement.branch [
-      | inl way ↦ grind_qf
-      | inr (inl way) ↦ grind_qf
-      | inr (inr (inl way)) ↦
-          rw (ended_at known.args.terms way.end-terms, way.value-is)
-            (rw way.in-Exit.is (way.exit.ensures.learns known.args.terms.old))
-      | inr (inr (inr (inl way))) ↦
-          rw (way.end-terms, way.value-is, way.in-Vector.is, way.in-FromArray.is)
-            (way.from_array.ensures.learns known.args.terms.old)
-      | inr (inr (inr (inr (inl way)))) ↦
-          rw (way.end-terms, way.value-is, way.in-Vector.is, way.in-ShuffleBy.is)
-            (way.shuffle_by.ensures.learns known.args.terms.old)
-      | inr (inr (inr (inr (inr (inl way))))) ↦ grind_qf
-      | inr (inr (inr (inr (inr (inr way))))) ↦
-          rw (ended_at known.args.terms way.end-terms, way.value-is)
-            (way.leaf.ensures.learns known.args.terms.old)
-    ]
-
-pub passes-propagate-impl-Propagator-simple-returns-clause-typed :
-    goal.passes-propagate-impl-Propagator-simple-returns-clause-typed-goal
-passes-propagate-impl-Propagator-simple-returns-clause-typed known =
-    elim known.after-match-statement.branch [
-      | inl way ↦ grind_qf
-      | inr (inl way) ↦ grind_qf
-      | inr (inr (inl way)) ↦
-          rw (ended_at known.args.terms way.end-terms)
-            λ count more. way.exit.ensures.typed count (known.requires.typed count more).0
-      | inr (inr (inr (inl way))) ↦ rw way.end-terms λ count more.
-          let (held, own) = known.requires.typed count more in
-          way.from_array.ensures.typed count
-            (held, (rw (way.in-Vector.is, way.in-FromArray.is) at own).0)
-      | inr (inr (inr (inr (inl way)))) ↦ rw way.end-terms λ count more.
-          let (held, own) = known.requires.typed count more in
-          way.shuffle_by.ensures.typed count
-            (held, (rw (way.in-Vector.is, way.in-ShuffleBy.is) at own).0)
-      | inr (inr (inr (inr (inr (inl way))))) ↦
-          rw (ended_at known.args.terms way.end-terms) λ count more.
-            let (held, own) = known.requires.typed count more in
-            way.lanewise.ensures.typed count (held, (rw way.in-Vector.is at own).0)
-      | inr (inr (inr (inr (inr (inr way))))) ↦
-          rw (ended_at known.args.terms way.end-terms) λ count more.
-            let (held, own) = known.requires.typed count more in
-            way.leaf.ensures.typed count (held, own.0)
-    ]
-
-some_type_more : {fewer count : ℕ}
-    → fewer ≤ count
-    → (found : Option Ty) → IfSome found (IsTypeBelow fewer)
-    → IfSome found (IsTypeBelow count)
-some_type_more _ None _ = tt
-some_type_more more (Some ty) below = type_more more (ty_of ty) below
-
-pub passes-propagate-impl-Propagator-store-returns-clause-learns :
-    goal.passes-propagate-impl-Propagator-store-returns-clause-learns-goal
-passes-propagate-impl-Propagator-store-returns-clause-learns known =
-    let value = operand_of known.stored.result in
-    let s = state known.args.self.old known.args.terms.old in
-    let old = store (place_of known.args.place.now) (operand_of known.args.value) in
-    let own = names_own known.args.self.old.knowledge.types old known.requires.names in
-    let last = store (place_at known.borrow-place.new.place) value ⨾ skip in
-    let (first, wrote, rebuilds) = known.rebuild.ensures.written in
-    rw (ended_at known.args.self known.end-self) (
-      (append first last,
-        writes_both _ first last wrote
-          (rw known.as_place.ensures.value at known.push.ensures.value),
-        keeping s known.args.terms.new _ _ λ context h.
-          let (earlier, moves) = known.place.ensures.learns context h in
-          let found = own_place _ _ own.0.1 moves.replaced in
-          let replaced = known.stored.ensures.learns own.0.0 in
-          ((known.type_to_rebuild-wanted.ensures.learns context earlier).0,
-            λ _ _. elim rebuilds [
-              | inl nothing ↦ rw nothing (of_store found moves.composed replaced)
-              | inr (x, ty, variant, fields, is_copy, has_type, built, written) ↦
-                  rw (written, is_copy)
-                    (of_rebuilt_store x ty variant fields found moves.composed
-                      (rw is_copy at replaced) has_type built)
-            ])))
-
-pub passes-propagate-impl-Propagator-store-returns-clause-scope :
-    goal.passes-propagate-impl-Propagator-store-returns-clause-scope-goal
-passes-propagate-impl-Propagator-store-returns-clause-scope known =
-    let place = known.borrow-place.new.place in
-    let (pointer, steps) = known.place.ensures.names in
-    let start = deref (operand_of place.pointer) (ty_of place.ty) in
-    rw (ended_at known.args.self known.end-self) (
-      (record {
-        is_ready = record {
-          is_sized = known.requires.ready.is_sized;
-          assigned = known.requires.ready.assigned;
-          counters = known.requires.ready.counters;
-          kept = known.requires.ready.kept;
-        };
-        same_room = refl;
-      },
-        λ scoped.
-          after_statement _ (store (place_at place) (operand_of known.stored.result))
-            (text known.borrow-rebuild.new)
-            (rw known.as_place.ensures.value at known.push.ensures.value)
-            (((known.stored.ensures.names, place_whole _ start place.steps (pointer, tt) steps),
-                tt),
-              tt)
-            (known.rebuild.ensures.scope scoped)))
-
-pub passes-propagate-impl-Propagator-store-returns-clause-tame :
-    goal.passes-propagate-impl-Propagator-store-returns-clause-tame-goal
-passes-propagate-impl-Propagator-store-returns-clause-tame known =
-    rw (ended_at known.args.self known.end-self)
-      λ tame. tame_after_one _ _ _ known.push.ensures.value tt (known.rebuild.ensures.tame _ tame)
-
-pub passes-propagate-impl-Propagator-store-returns-clause-notes :
-    goal.passes-propagate-impl-Propagator-store-returns-clause-notes-goal
-passes-propagate-impl-Propagator-store-returns-clause-notes known = search bounds
-
-pub passes-propagate-impl-Propagator-store-returns-clause-typed :
-    goal.passes-propagate-impl-Propagator-store-returns-clause-typed-goal
-passes-propagate-impl-Propagator-store-returns-clause-typed known =
-    rw (ended_at known.args.self known.end-self) λ count more.
-      let since = still_within known.place.ensures.items more in
-      let (state, (_, value)) =
-        known.requires.typed count
-          (still_within known.type_to_rebuild-wanted.ensures.items since) in
-      let scratch = known.place.ensures.typed count more in
-      ((state.0, (scratch, state.1.1)),
-        λ typed.
-          typed_after_one count
-            (store (place_at known.borrow-place.new.place) (operand_of known.stored.result))
-            (text known.borrow-rebuild.new)
-            (rw known.as_place.ensures.value at known.push.ensures.value)
-            ((scratch.0, known.stored.ensures.typed count state.0 value), tt)
-            (known.rebuild.ensures.typed count (state.0,
-                some_type_more since known.type_to_rebuild-wanted.result
-                  known.type_to_rebuild-wanted.ensures.has)
-              typed))
-
-pub passes-propagate-impl-Visitor-for-Targets-statement-returns :
-    goal.passes-propagate-impl-Visitor-for-Targets-statement-returns-goal
-passes-propagate-impl-Visitor-for-Targets-statement-returns known = record {
-  shows = elim known.after-match-target_of.branch [
-    | inl way ↦ bridge.but known.args.self.new (
-        simp (known.end-self, way.self-locals-is)
-          (λ w (count, listed).
-              let (before, own) = last_among w.1 _ _ (
-                rw
-                  ((simp (known.end-self, way.self-locals-is) at
-                    (bridge.beside known.args.self.new way.push.ensures.items)).0)
-                  at listed) in
-              ((count, before), ((rw way.in-Some.is at known.target_of.ensures).assigns w.1).1 own),
-            refl))
-    | inr way ↦
-        let plain-0 = rw way.in-None.is at known.target_of.ensures in
-        rw (ended_at known.args.self known.end-self, way.self-locals-is) (grind common_steps)
-  ];
-  keeps = elim known.after-match-target_of.branch [
-    | inl way ↦ bridge.but known.args.self.new (
-        simp (known.end-self, way.self-locals-is)
-          (λ targets given before.
-              rw
-                ((simp (known.end-self, way.self-locals-is) at
-                  (bridge.beside known.args.self.new way.push.ensures.items)).0)
-                (both_among targets _ _ before (
-                  one_among targets _
-                    (((rw way.in-Some.is at known.target_of.ensures).assigns targets).0 given))),
-            refl))
-    | inr way ↦ grind_qf
-  ];
-  meets = elim known.after-match-target_of.branch [
-    | inl way ↦
-        let it = known.args.self.old in
-        bridge.but known.args.self.new (
-          simp (known.end-self, way.self-locals-is)
-            ((rw
-                  ((simp (known.end-self, way.self-locals-is) at
-                    (bridge.beside known.args.self.new way.push.ensures.items)).0)
-                  (lists_more (below it.count) it.locals way.in-Some.field-0 known.requires.sound (
-                    (rw way.in-Some.is at known.target_of.ensures).names it.count
-                      known.requires.names)),
-                λ _ allowed. allowed),
-              refl))
-    | inr way ↦ grind_qf
-  ];
-  reads = elim known.after-match-target_of.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ];
+      rw (ended_at known.args.self known.end-self) (
+        goes_on_borrowed run_of names_of (lifted steps) _ known.args.self.old _ new _ refl (
+          goes_on_lifted steps _ _ _ _ _ λ how.
+            let it = how.awaits _ _ how.returned in
+            rw known.followed_by.ensures.value (
+              goes_with_rest how.old how.task known.args.frame.1 it.before it.statement (run_of new)
+                known.close.result it.ready it.joins
+                (known.close.ensures.value _ it.before _ it.was))));
+  shrinks = grind_qf;
 }
 
-pub passes-propagate-recall-push-requires : goal.passes-propagate-recall-push-requires-goal
-passes-propagate-recall-push-requires known =
-    (known.requires.0, ((rw known.in-Some.is at known.requires.1) _).0)
+pub passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-start-returns :
+    goal.passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-start-returns-goal
+passes-propagate-bodies-impl-Machine-Body-b-for-Propagation-x-t-start-returns known = record {
+  goes =
+      let new = record known.args.self.old {
+        propagator.old = known.borrow-statements-2.new;
+        terms.old = known.borrow-statements-3.new;
+        out.old = known.borrow-statements.new;
+      } in
+      rw (ended_at known.args.self known.end-self) (
+        goes_borrowed run_of names_of (lifted steps) known.args.self.old _ new _ refl
+          (goes_lifted steps _ _ _ _ known.statements.ensures.value));
+  shrinks = grind_qf;
+}
 
-pub passes-propagate-recall-returns-clause-learns :
-    goal.passes-propagate-recall-returns-clause-learns-goal
-passes-propagate-recall-returns-clause-learns known = elim known.after-match-value.branch [
-  | inl way ↦
-      let (previous, pushed) = way.push.ensures.events in
-      let fact = Recorded-variants.Value way.in-Some.field-0 in
-      rw way.in-Some.is (record {
-        later = [
-          record {
-            local = known.args.tested;
-            is_assignment = false;
-            fact = fact;
-            previous = previous.0;
-            was_unnamed = previous.1;
-          },
-        ];
-        events = pushed;
-        facts = ap facts_of pushed;
-      })
-  | inr way ↦ grind usual
+pub passes-propagate-bodies-impl-Propagator-block-returns :
+    goal.passes-propagate-bodies-impl-Propagator-block-returns-goal
+passes-propagate-bodies-impl-Propagator-block-returns known = bridge.but known.args.self.new (
+    simp known.end-self
+      (λ terms it.
+          rw
+            ((simp known.end-self at
+              (bridge.beside known.args.self.new known.push.ensures.items)).0)
+            (ready_in_target known.args.self.old terms (body_of known.args.inner) it,
+              λ _ _ did. record {
+                inner = body_of known.args.inner;
+                same = refl;
+                opened = known.args.out.new;
+                opens =
+                    (simp known.end-self at
+                      (bridge.beside known.args.self.new known.open-outside.ensures.value)).0;
+                did = did;
+              }),
+        refl))
+
+pub passes-propagate-bodies-impl-Propagator-branch-returns-else-test :
+    goal.passes-propagate-bodies-impl-Propagator-branch-returns-else-test-goal
+passes-propagate-bodies-impl-Propagator-branch-returns-else-test known =
+    bridge.but known.args.out.new (
+      simp (known.end-out, known.end-self)
+        (λ terms it.
+            let s = state known.args.self.old terms in
+            let whole = statement_of known.args.statement.now in
+            let branch = known.of-branch.result in
+            let bits = known.bits_of.result in
+            rw known.taken.ensures.value
+              (record {
+                ready = it.ready;
+                names =
+                    of_taken (IsScoped (room known.args.self.old.knowledge)) branch bits tt
+                      (in_arms _ known.of-branch.ensures.value it.names.1);
+                tame =
+                    of_taken (IsTame (length known.args.self.old.is_exited)) branch bits tt
+                      (tame_arms _ known.of-branch.ensures.value it.tame.0);
+                typed = λ count more.
+                    let (held, own) = it.typed count more in
+                    (held,
+                      of_taken (IsTyped count) branch bits tt
+                        (in_arms _ known.of-branch.ensures.value own.1));
+              },
+                λ _ _ did. record {
+                  learns = (did.learns.0, did.learns.1,
+                      known_branch known.bits_of.ensures.value.0 bits known.of-branch.ensures.value
+                        (subst₂ (λ a. Stands s.knowledge (operand_of a)) known.test.ensures.value
+                          known.bits_of.ensures.value.1
+                          ((simp (known.end-out, known.end-self) at
+                            (bridge.beside known.args.out.new known.value-test.ensures.learns)).0)
+                          (own_test _ known.of-branch.ensures.value
+                            (names_own s.knowledge.types whole it.names.0)))
+                        did.learns.2);
+                  items = did.items;
+                  scope = did.scope;
+                  tame = did.tame;
+                  notes = λ targets given. did.notes targets (
+                      of_taken (Foresees targets) branch bits tt
+                        (in_arms _ known.of-branch.ensures.value given.1));
+                  typed = did.typed;
+                }),
+          refl))
+
+pub passes-propagate-bodies-impl-Propagator-branch-next_arm-requires :
+    goal.passes-propagate-bodies-impl-Propagator-branch-next_arm-requires-goal
+passes-propagate-bodies-impl-Propagator-branch-next_arm-requires known =
+    let (terms, it) = known.requires.ready in
+    let s = state known.args.self.old terms in
+    let whole = statement_of known.args.statement.now in
+    (terms, at known.args.self.old terms known.args.out.old, whole,
+      rw known.new-2.ensures.value (record {
+        branch = known.of-branch.ensures.value;
+        replaced =
+            subst₂ (λ a b. Stands s.knowledge (operand_of a) (operand_of b))
+              known.test.ensures.value known.in-Copy.is known.value-test.ensures.learns
+              (own_test _ known.of-branch.ensures.value
+                (names_own s.knowledge.types whole it.names.0));
+        tested = rw known.in-Copy.is at known.value-test.ensures.names;
+        kind = known.is_cond.ensures.value;
+        done = [];
+        all = ap arms_left known.copy.ensures.value;
+        same = known.no_arms.ensures.same;
+        count = ap length known.no_arms.ensures.empty;
+        learns = rw (known.no_arms.ensures.empty, known.new.ensures.value) (no_arms s _);
+        items = (refl, omega only);
+        ready = record { is_ready = it.ready; same_room = refl };
+        left = rw known.copy.ensures.value (in_arms _ known.of-branch.ensures.value it.names.1);
+        joined = rw known.new.ensures.value (lists_nothing _);
+        closed = tt;
+        scope = rw known.no_arms.ensures.empty tt;
+        tame_left =
+            rw known.copy.ensures.value (tame_arms _ known.of-branch.ensures.value it.tame.0);
+        tame = rw known.no_arms.ensures.empty tt;
+        notes = λ targets given. (adds_nothing targets _, rw known.copy.ensures.value given);
+        typed = λ count more.
+            let (held, own) = it.typed count more in
+            (held, (rw known.copy.ensures.value (in_arms _ known.of-branch.ensures.value own.1),
+              rw known.no_arms.ensures.empty tt));
+      }))
+
+pub passes-propagate-bodies-impl-Propagator-branch-returns :
+    goal.passes-propagate-bodies-impl-Propagator-branch-returns-goal
+passes-propagate-bodies-impl-Propagator-branch-returns known = λ terms it.
+    let s = state known.args.self.old terms in
+    let whole = statement_of known.args.statement.now in
+    known.next_arm.ensures.value terms (at known.args.self.old terms known.args.out.old) whole (
+      rw known.new-2.ensures.value (record {
+        branch = known.of-branch.ensures.value;
+        replaced =
+            subst₂ (λ a b. Stands s.knowledge (operand_of a) (operand_of b))
+              known.test.ensures.value known.in-Copy.is known.value-test.ensures.learns
+              (own_test _ known.of-branch.ensures.value
+                (names_own s.knowledge.types whole it.names.0));
+        tested = rw known.in-Copy.is at known.value-test.ensures.names;
+        kind = known.is_cond.ensures.value;
+        done = [];
+        all = ap arms_left known.copy.ensures.value;
+        same = known.no_arms.ensures.same;
+        count = ap length known.no_arms.ensures.empty;
+        learns = rw (known.no_arms.ensures.empty, known.new.ensures.value) (no_arms s _);
+        items = (refl, omega only);
+        ready = record { is_ready = it.ready; same_room = refl };
+        left = rw known.copy.ensures.value (in_arms _ known.of-branch.ensures.value it.names.1);
+        joined = rw known.new.ensures.value (lists_nothing _);
+        closed = tt;
+        scope = rw known.no_arms.ensures.empty tt;
+        tame_left =
+            rw known.copy.ensures.value (tame_arms _ known.of-branch.ensures.value it.tame.0);
+        tame = rw known.no_arms.ensures.empty tt;
+        notes = λ targets given. (adds_nothing targets _, rw known.copy.ensures.value given);
+        typed = λ count more.
+            let (held, own) = it.typed count more in
+            (held, (rw known.copy.ensures.value (in_arms _ known.of-branch.ensures.value own.1),
+              rw known.no_arms.ensures.empty tt));
+      }))
+
+pub passes-propagate-bodies-impl-Propagator-close-next_arm-requires :
+    goal.passes-propagate-bodies-impl-Propagator-close-next_arm-requires-goal
+passes-propagate-bodies-impl-Propagator-close-next_arm-requires known =
+    let (terms, first, code, was) =
+      rw (known.in-Arm.is, ← known.deref_mut-arms.ensures.value) at known.requires in
+    rw known.deref_mut-arms.ensures.unnamed-2
+      ((terms, first, was.whole, known.end_arm.ensures.value terms first code was))
+
+pub passes-propagate-bodies-impl-Propagator-close-returns :
+    goal.passes-propagate-bodies-impl-Propagator-close-returns-goal
+passes-propagate-bodies-impl-Propagator-close-returns known = elim known.match-closing.branch [
+  | inl way ↦ grind_qf
+  | inr (inl way) ↦ bridge.but known.args.self.new (
+      simp (way.end-self, way.closing-is, way.value-is, way.closing-is_full-is)
+        (rw way.in-Storage.is λ terms first code was.
+            let ty = ty_of way.in-Storage.field-2 in
+            let around = with_storage way.in-Storage.field-1 ty in
+            let (written, wrote, inside) = was.did.learns in
+            let outer = ap body_of was.opens.1 in
+            let closes = way.close_storage.ensures.value in
+            rw (← was.same) (record {
+              learns = (_,
+                  writes_around (λ body. around body ⨾ skip) written (was.opens.0, outer) wrote
+                    closes,
+                  storing_steps (state_at first) (state was.recorded first.terms)
+                    way.in-Storage.field-1 ty was.records inside);
+              items = was.did.items;
+              scope = (ready_later was.stays was.did.scope.0,
+                  scoped_around _ around first.out was.opened known.args.out.old known.args.out.new
+                    way.in-Storage.field-0 was.opens closes
+                    (rw was.stays.same_room at was.did.scope.1) λ it. (was.ready.names.0, it));
+              tame =
+                  tame_around _ around _ outer closes
+                    (rw was.depth at (was.did.tame (rw was.opens.0 tt)));
+              notes = λ targets given.
+                  adds_later targets (adds_one targets _ was.assigned given.0)
+                    (was.did.notes targets given.1);
+              typed = λ count more.
+                  let own = (was.ready.typed count (still_within was.did.items more)).1 in
+                  let (held, within) = was.did.typed count more in
+                  (held,
+                    typed_around count around first.out was.opened known.args.out.old
+                      known.args.out.new way.in-Storage.field-0 was.opens closes within
+                      λ it. (own.0, it));
+            }),
+          refl))
+  | inr (inr (inl way)) ↦ grind_qf
+  | inr (inr (inr (inl way))) ↦ bridge.but (way.closing-is 0) (
+      simp (way.closing-is, way.value-is, way.closing-is_full-is)
+        (rw way.in-Loop.is (way.end_loop.ensures.value known.args.goes_on), refl))
+  | inr (inr (inr (inr way))) ↦ rw way.value-is (
+      rw (way.in-Arm.is, ← way.deref_mut-arms.ensures.value)
+        λ terms first code was. rw (← was.same) (
+          way.next_arm.ensures.value terms first was.whole
+            let said = way.end_arm.ensures.value terms first code was in grind_qf))
 ]
 
-pub passes-propagate-targets_in-returns-clause-names :
-    goal.passes-propagate-targets_in-returns-clause-names-goal
-passes-propagate-targets_in-returns-clause-names known =
-    let last = known.borrow-visit.new in
-    let ((same, _), seen) =
-      known.visit.ensures.shows (last.count, last.locals) (refl, λ _ it. it) in
-    rw (known.replace.ensures.value, same) known.visit.ensures.meets.0
+pub passes-propagate-bodies-impl-Propagator-end_arm-returns :
+    goal.passes-propagate-bodies-impl-Propagator-end_arm-returns-goal
+passes-propagate-bodies-impl-Propagator-end_arm-returns known = bridge.but known.args.arms.new (
+    simp (known.end-arms, known.end-self)
+      (λ terms first code was.
+          arm_added first code known.args.outside known.args.value known.args.arms.old
+            (at known.args.self.old terms known.args.out.old) known.args.goes_on was
+            (record known.args.arms.old {
+              join = known.borrow-add.new;
+              written = known.borrow-close_arm.new;
+            })
+            known.borrow-restore.new known.args.out.new
+            ((simp (known.end-arms, known.end-self) at
+              (bridge.beside known.args.arms.new known.add.ensures.value)).0)
+            ((simp (known.end-arms, known.end-self) at
+              (bridge.beside known.args.arms.new known.restore.ensures.events)).0)
+            ((simp (known.end-arms, known.end-self) at
+              (bridge.beside known.args.arms.new known.restore.ensures.count)).0)
+            ((simp (known.end-arms, known.end-self) at
+              (bridge.beside known.args.arms.new known.restore.ensures.typed)).0)
+            ((simp (known.end-arms, known.end-self) at
+              (bridge.beside known.args.arms.new known.close_arm.ensures.arms)).0)
+            ((simp (known.end-arms, known.end-self) at
+              (bridge.beside known.args.arms.new known.close_arm.ensures.outer)).0),
+        refl))
 
-pub passes-propagate-targets_in-returns-clause-all :
-    goal.passes-propagate-targets_in-returns-clause-all-goal
-passes-propagate-targets_in-returns-clause-all known =
-    let last = known.borrow-visit.new in
-    let ((same, _), seen) =
-      known.visit.ensures.shows (last.count, last.locals) (refl, λ _ it. it) in
-    rw known.replace.ensures.value seen
+pub passes-propagate-bodies-impl-Propagator-end_block-returns-then-not-is_exited :
+    goal.passes-propagate-bodies-impl-Propagator-end_block-returns-then-not-is_exited-goal
+passes-propagate-bodies-impl-Propagator-end_block-returns-then-not-is_exited known =
+    rw (ended_at known.args.self known.end-self) λ terms first _ was.
+      let old = at first.self first.terms was.opened in
+      let it =
+        did_inside old was.inner (at known.args.self.old terms known.args.out.old)
+          known.args.goes_on was.did known.borrow-leave_target.new
+          known.leave_target-is_exited.result known.leave_target-is_exited.ensures.value in
+      let s = state_at first in
+      let last = state known.borrow-leave_target.new terms in
+      let (written, wrote, inside) = it.learns in
+      let opens = was.opens in
+      let ready = it.scope.0 in
+      let is_plain : known.leave_target-is_exited.result ≡ false =
+        grind_qf only known.if-not-is_exited.is in
+      rw (← was.same) (record {
+        learns = (_,
+            writes_around (λ body. block body ⨾ skip) written (opens.inner, ap body_of opens.outer)
+              wrote known.close_block.ensures.value,
+            plain_block (
+              subst
+                (λ flag.
+                  Steps (record s { exited = s.exited ++ [ false ] })
+                    (record last { exited = last.exited ++ [ flag ] }) known.args.goes_on was.inner
+                    written)
+                is_plain it.steps));
+        items = it.items;
+        scope = (ready,
+            scoped_around _ block first.out was.opened known.args.out.old known.args.out.new
+              known.args.outside.body (opens.inner, opens.outer) known.close_block.ensures.value
+              it.scope.1 λ own. ((tt, tt), own));
+        tame =
+            tame_around _ block _ (ap body_of opens.outer) known.close_block.ensures.value
+              (it.tame (rw opens.inner tt));
+        notes = λ targets given. it.notes targets given.1;
+        typed = λ count more.
+            let (held, within) = it.typed count more in
+            (held,
+              typed_around count block first.out was.opened known.args.out.old known.args.out.new
+                known.args.outside.body (opens.inner, opens.outer) known.close_block.ensures.value
+                within λ own. (tt, own));
+      })
 
-pub passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-typed :
-    goal.passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-typed-goal
-passes-propagate-impl-Propagator-assign-returns-else-known_value-clause-typed known = grind_qf
+pub passes-propagate-bodies-impl-Propagator-end_block-returns-then-is_fresh :
+    goal.passes-propagate-bodies-impl-Propagator-end_block-returns-then-is_fresh-goal
+passes-propagate-bodies-impl-Propagator-end_block-returns-then-is_fresh known =
+    rw (ended_at known.args.self known.end-self) λ terms first _ was.
+      let old = at first.self first.terms was.opened in
+      let it =
+        did_inside old was.inner (at known.args.self.old terms known.args.out.old)
+          known.args.goes_on was.did known.borrow-leave_target.new
+          known.leave_target-is_exited.result known.leave_target-is_exited.ensures.value in
+      let (written, wrote, inside) = it.learns in
+      let opens = was.opens in
+      let ready = it.scope.0 in
+      rw (← was.same) (record {
+        learns = (_,
+            writes_around (λ body. block body ⨾ skip) written (opens.inner, ap body_of opens.outer)
+              wrote known.close_block.ensures.value,
+            left_block _ it.steps (grind_qf only known.if-not-goes_on.is)
+              (rw (← known.len.ensures.value) (known.is_fresh.ensures.value known.if-is_fresh.is)));
+        items = it.items;
+        scope = (ready,
+            scoped_around _ block first.out was.opened known.args.out.old known.args.out.new
+              known.args.outside.body (opens.inner, opens.outer) known.close_block.ensures.value
+              it.scope.1 λ own. ((tt, tt), own));
+        tame =
+            tame_around _ block _ (ap body_of opens.outer) known.close_block.ensures.value
+              (it.tame (rw opens.inner tt));
+        notes = λ targets given. it.notes targets given.1;
+        typed = λ count more.
+            let (held, within) = it.typed count more in
+            (held,
+              typed_around count block first.out was.opened known.args.out.old known.args.out.new
+                known.args.outside.body (opens.inner, opens.outer) known.close_block.ensures.value
+                within λ own. (tt, own));
+      })
 
-pub passes-propagate-impl-Propagator-body-returns-clause-typed :
-    goal.passes-propagate-impl-Propagator-body-returns-clause-typed-goal
-passes-propagate-impl-Propagator-body-returns-clause-typed known =
-    λ count more. let typed = known.run.ensures.value.1.lower.typed count in grind
+pub passes-propagate-bodies-impl-Propagator-end_block-forget-requires :
+    goal.passes-propagate-bodies-impl-Propagator-end_block-forget-requires-goal
+passes-propagate-bodies-impl-Propagator-end_block-forget-requires known =
+    let (terms, first, _, was) = known.requires in
+    let old = at first.self first.terms was.opened in
+    let it =
+      did_inside old was.inner (at known.args.self.old terms known.args.out.old) known.args.goes_on
+        was.did known.borrow-leave_target.new known.leave_target-is_exited.result
+        known.leave_target-is_exited.ensures.value in
+    let ready = it.scope.0 in
+    rw (known.restore.ensures.count, ready.is_ready.is_sized, known.since.ensures.value)
+      (lists_dropped _ known.args.outside.assignments _ ready.is_ready.assigned)
+
+pub passes-propagate-bodies-impl-Propagator-end_block-returns :
+    goal.passes-propagate-bodies-impl-Propagator-end_block-returns-goal
+passes-propagate-bodies-impl-Propagator-end_block-returns known =
+    rw known.end-self λ terms first _ was.
+      let old = at first.self first.terms was.opened in
+      let it =
+        did_inside old was.inner (at known.args.self.old terms known.args.out.old)
+          known.args.goes_on was.did known.borrow-leave_target.new
+          known.leave_target-is_exited.result known.leave_target-is_exited.ensures.value in
+      let s = state_at first in
+      let last = state known.borrow-leave_target.new terms in
+      let (written, wrote, inside) = it.learns in
+      let opens = was.opens in
+      let ready = it.scope.0 in
+      let is_exited : known.leave_target-is_exited.result ≡ true =
+        grind_qf only known.if-not-is_exited.is in
+      let restored =
+        known.restore.ensures.events inside.by.follows.later s.knowledge.facts
+          inside.by.follows.events (sym was.opens.mark) in
+      rw (← was.same) (record {
+        learns = (_,
+            writes_around (λ body. block body ⨾ skip) written (opens.inner, ap body_of opens.outer)
+              wrote known.close_block.ensures.value,
+            exited_block
+              (subst (λ flag. Inside s last known.args.goes_on flag was.inner written) is_exited
+                inside)
+              known.borrow-forget.new.events known.borrow-regain.new.events
+              (held_by known.at_end-kept.result)
+              (subst₂ (λ a. Forgets a known.borrow-forget.new.events) restored
+                (known.since.ensures.value
+                  ∙ ap (λ start. drop start last.assigned) was.opens.assignments)
+                known.forget.ensures.learns)
+              known.regain.ensures.learns
+              (rw (← known.len-2.ensures.value) known.at_end-kept.ensures.less)
+              known.at_end-kept.ensures.holds);
+        items = it.items;
+        scope =
+            (record {
+              is_ready = record {
+                is_sized =
+                    known.regain.ensures.count ∙ known.forget.ensures.count
+                    ∙ known.restore.ensures.count ∙ ready.is_ready.is_sized;
+                assigned = ready.is_ready.assigned;
+                counters = ready.is_ready.counters;
+                kept = ready.is_ready.kept;
+              };
+              same_room = ready.same_room;
+            },
+              scoped_around _ block first.out was.opened known.args.out.old known.args.out.new
+                known.args.outside.body (opens.inner, opens.outer) known.close_block.ensures.value
+                it.scope.1 λ own. ((tt, tt), own));
+        tame =
+            tame_around _ block _ (ap body_of opens.outer) known.close_block.ensures.value
+              (it.tame (rw opens.inner tt));
+        notes = λ targets given. it.notes targets given.1;
+        typed = λ count more.
+            let ((facts, scratch), within) = it.typed count more in
+            ((known.regain.ensures.typed count
+                  (known.forget.ensures.typed count (known.restore.ensures.typed count facts)),
+                scratch),
+              typed_around count block first.out was.opened known.args.out.old known.args.out.new
+                known.args.outside.body (opens.inner, opens.outer) known.close_block.ensures.value
+                within λ own. (tt, own));
+      })
+
+pub passes-propagate-bodies-impl-Propagator-end_branch-write_branch-requires-clause-count :
+    goal.passes-propagate-bodies-impl-Propagator-end_branch-write_branch-requires-clause-count-goal
+passes-propagate-bodies-impl-Propagator-end_branch-write_branch-requires-clause-count known =
+    let (terms, first, whole, it) = known.requires.arms in
+    let is_all = sym (append-nil it.done) ∙ (rw known.requires.last at it.all) in
+    rw known.take-written.ensures.taken
+      (it.count ∙ ap length is_all ∙ arm_count known.args.arms.old.original)
+
+pub passes-propagate-bodies-impl-Propagator-end_branch-returns :
+    goal.passes-propagate-bodies-impl-Propagator-end_branch-returns-goal
+passes-propagate-bodies-impl-Propagator-end_branch-returns known =
+    rw (ended_at known.args.arms known.end-arms, ended_at known.args.self known.end-self)
+      λ terms first whole it.
+        let is_all = sym (append-nil it.done) ∙ (rw known.requires.last at it.all) in
+        let arms = known.args.arms.old in
+        let last = state known.args.self.old terms in
+        let new = texts arms.written in
+        let test = copy arms.test.0 in
+        let written = new_branch test arms.original new in
+        let writes =
+          rw (it.same, known.take-written.ensures.taken) at known.write_branch.ensures.value in
+        record {
+          learns = (written, writes,
+              open_branch arms.test.0 known.borrow-recall.new.events known.borrow-forget.new.events
+                it.branch it.replaced
+                (subst₂ (λ a b. ArmsDone (state_at first) last (arms.test.0, a) arms.join b new)
+                  it.kind is_all it.learns)
+                known.recall.ensures.learns
+                (subst (Forgets known.borrow-recall.new.events known.borrow-forget.new.events)
+                  known.since.ensures.value known.forget.ensures.learns));
+          items = it.items;
+          scope =
+              (record {
+                is_ready = record {
+                  is_sized =
+                      known.forget.ensures.count ∙ known.recall.ensures.count
+                      ∙ it.ready.is_ready.is_sized;
+                  assigned = it.ready.is_ready.assigned;
+                  counters = it.ready.is_ready.counters;
+                  kept = it.ready.is_ready.kept;
+                };
+                same_room = it.ready.same_room;
+              },
+                after_written _ written (text first.out) writes
+                  (branch_is_scoped _ test arms.original new it.tested it.scope));
+          tame = tame_after _ _ _ writes (branch_is_tame _ _ arms.original _ it.tame);
+          notes = λ targets given. (it.notes targets (in_arms _ it.branch given.1)).0;
+          typed = λ count more.
+              let ((facts, scratch), (_, done)) = it.typed count more in
+              ((known.forget.ensures.typed count (known.recall.ensures.typed count facts), scratch),
+                typed_after count written (text first.out) writes
+                  (branch_is_typed count test arms.original new tt done));
+        }
+
+pub passes-propagate-bodies-impl-Propagator-end_loop-returns :
+    goal.passes-propagate-bodies-impl-Propagator-end_loop-returns-goal
+passes-propagate-bodies-impl-Propagator-end_loop-returns known = bridge.but known.args.self.new (
+    simp known.end-self
+      (λ goes_on terms first _ was.
+          let old = at (at_head first.self was.facts) first.terms was.opened in
+          let it =
+            did_inside old was.inner (at known.args.self.old terms known.args.out.old) goes_on
+              was.did known.borrow-leave_target.new known.leave_target.result
+              ((simp known.end-self at
+                (bridge.beside known.args.self.new known.leave_target.ensures.value)).0) in
+          let s = state_at first in
+          let last = state known.borrow-leave_target.new terms in
+          let (written, wrote, inside) = it.learns in
+          let opens = was.opens in
+          let ready = it.scope.0 in
+          let targets = known.args.targets.now in
+          let events = was.facts.events in
+          let assigned =
+            known.extend.ensures.value
+            ∙ ap (λ list. list ++ targets)
+                (known.truncate.ensures.value
+                  ∙ ap (λ start. take start last.assigned) was.opens.assignments) in
+          rw (← was.same) (record {
+            learns = (_,
+                writes_around (λ body. loop body ⨾ skip) written
+                  (opens.inner, ap body_of opens.outer) wrote known.close_loop.ensures.value,
+                rw
+                  (known.restore.ensures.events inside.by.follows.later events
+                    inside.by.follows.events (sym was.opens.mark))
+                  (looping s last events targets known.borrow-extend.new terms was.forgets inside
+                    (λ _ h. (h, added_among targets (it.notes targets was.all))) assigned));
+            items = it.items;
+            scope =
+                (record {
+                  is_ready = record {
+                    is_sized = known.restore.ensures.count ∙ ready.is_ready.is_sized;
+                    assigned =
+                        rw (known.extend.ensures.value, known.truncate.ensures.value)
+                          (lists_joined _ _ targets
+                            (lists_taken _ known.args.outside.assignments _ ready.is_ready.assigned)
+                            (rw ready.same_room was.names));
+                    counters = ready.is_ready.counters;
+                    kept = ready.is_ready.kept;
+                  };
+                  same_room = ready.same_room;
+                },
+                  scoped_around _ loop first.out was.opened known.args.out.old known.args.out.new
+                    known.args.outside.body (opens.inner, opens.outer)
+                    known.close_loop.ensures.value it.scope.1 λ own. ((tt, tt), own));
+            tame =
+                tame_around _ loop _ (ap body_of opens.outer) known.close_loop.ensures.value
+                  (it.tame (rw opens.inner tt));
+            notes = λ others given.
+                adds_instead others first.self.assigned inside.by.more _ inside.by.follows.assigned
+                  assigned (was.only others given.1);
+            typed = λ count more.
+                let ((facts, scratch), within) = it.typed count more in
+                ((known.restore.ensures.typed count facts, scratch),
+                  typed_around count loop first.out was.opened known.args.out.old known.args.out.new
+                    known.args.outside.body (opens.inner, opens.outer)
+                    known.close_loop.ensures.value within λ own. (tt, own));
+          }),
+        refl))
+
+pub passes-propagate-bodies-impl-Propagator-next_arm-returns-else-next_arm :
+    goal.passes-propagate-bodies-impl-Propagator-next_arm-returns-else-next_arm-goal
+passes-propagate-bodies-impl-Propagator-next_arm-returns-else-next_arm known =
+    let left =
+      no_arm_left known.deref_mut-arms.result.old.left
+        (rw known.in-None.is at known.next_arm-arm.ensures).first in
+    let same : known.deref_mut-arms-else-next_arm.result.old ≡ known.args.arms =
+      simp (known.deref_mut-arms-else-next_arm.ensures.value,
+          (rw known.in-None.is at known.next_arm-arm.ensures).others, left.0)
+        let said = known.deref_mut-arms.ensures.value in grind_qf in
+    rw (← same) known.end_branch.ensures.value
+
+pub passes-propagate-bodies-impl-Propagator-next_arm-returns :
+    goal.passes-propagate-bodies-impl-Propagator-next_arm-returns-goal
+passes-propagate-bodies-impl-Propagator-next_arm-returns known =
+    bridge.but known.deref_mut-arms.result.new (
+      simp (known.end-value, known.end-self)
+        (rw (← known.deref_mut-arms.ensures.value) λ terms first whole it.
+            let takes =
+              takes_arm known.deref_mut-arms.result.old.left
+                (rw known.in-Some.is at known.next_arm-arm.ensures).first
+                (rw known.in-Some.is at known.next_arm-arm.ensures).others in
+            let (is_sized, same_room) =
+              (simp (known.end-value, known.end-self) at
+                (bridge.beside known.deref_mut-arms.result.new
+                  known.assume_key-value.ensures.sized)).0 in
+            (record {
+              ready = record {
+                is_sized = is_sized;
+                assigned = rw same_room it.ready.is_ready.assigned;
+                counters = rw same_room it.ready.is_ready.counters;
+                kept = rw same_room it.ready.is_ready.kept;
+              };
+              names = rw (same_room, it.ready.same_room) (rw takes at it.left).0;
+              tame = rw it.learns.by.follows.depth (rw takes at it.tame_left).0;
+              typed = λ count more.
+                  let ((facts, (scratch, locals)), (left, _)) = it.typed count more in
+                  ((((simp (known.end-value, known.end-self) at
+                          (bridge.beside known.deref_mut-arms.result.new
+                            known.assume_key-value.ensures.typed)).0)
+                        count facts,
+                      (scratch,
+                      rw
+                        ((simp (known.end-value, known.end-self) at
+                          (bridge.beside known.deref_mut-arms.result.new
+                            known.assume_key-value.ensures.locals)).0)
+                        locals)),
+                    (rw takes at left).0);
+            },
+              λ _ _ did. record {
+                whole = whole;
+                same = refl;
+                before = at known.args.self.old terms known.args.out.old;
+                earlier = known.deref_mut-arms.result.old.left;
+                so_far = let said = it in grind_qf;
+                arm = known.in-Some.field-0;
+                is_first = (rw known.in-Some.is at known.next_arm-arm.ensures).first;
+                others =
+                    let said = (rw known.in-Some.is at known.next_arm-arm.ensures).others in
+                    grind_qf;
+                opened = known.args.out.new;
+                opens =
+                    (simp (known.end-value, known.end-self) at
+                      (bridge.beside known.deref_mut-arms.result.new
+                        known.open-outside.ensures.value)).0;
+                assumed = known.borrow-assume_key.new;
+                assumes = rw known.deref-arms.ensures.value at (
+                    (simp (known.end-value, known.end-self) at
+                      (bridge.beside known.deref_mut-arms.result.new
+                        known.assume_key-value.ensures.learns)).0);
+                closed =
+                    (simp (known.end-value, known.end-self) at
+                      (bridge.beside known.deref_mut-arms.result.new
+                        known.assume_key-value.ensures.closed)).0;
+                same_room = same_room;
+                did = did;
+              }),
+          refl))
+
+pub passes-propagate-bodies-impl-Propagator-repeat-returns :
+    goal.passes-propagate-bodies-impl-Propagator-repeat-returns-goal
+passes-propagate-bodies-impl-Propagator-repeat-returns known =
+    rw (ended_at known.args.self known.end-self) λ terms it.
+      let facts = known.borrow-forget.new in
+      rw known.push.ensures.items
+        (ready_in_target (at_head known.args.self.old facts) terms (body_of known.args.inner)
+            (record {
+              ready = record {
+                is_sized = known.forget.ensures.count ∙ it.ready.is_sized;
+                assigned = it.ready.assigned;
+                counters = it.ready.counters;
+                kept = it.ready.kept;
+              };
+              names = it.names;
+              tame = it.tame;
+              typed = λ count more.
+                  let ((held, scratch), own) = it.typed count more in
+                  ((known.forget.ensures.typed count held, scratch), own);
+            }),
+          λ _ _ did. record {
+            inner = body_of known.args.inner;
+            same = refl;
+            names = rw known.len.ensures.value at known.targets_in-targets.ensures.names;
+            all = rw known.clone.ensures.value at known.targets_in-targets.ensures.all;
+            only = rw known.clone.ensures.value at known.targets_in-targets.ensures.only;
+            facts = facts;
+            forgets =
+                subst (Forgets known.args.self.old.knowledge.facts.events facts.events)
+                  known.since.ensures.value known.forget.ensures.learns;
+            opened = known.args.out.new;
+            opens = known.open-outside.ensures.value;
+            did = did;
+          })
+
+pub passes-propagate-bodies-impl-Propagator-storage-returns :
+    goal.passes-propagate-bodies-impl-Propagator-storage-returns-goal
+passes-propagate-bodies-impl-Propagator-storage-returns known = λ terms it.
+    let ready = known.record.ensures.ready in
+    (record {
+      ready = ready.is_ready;
+      names = rw ready.same_room it.names.1;
+      tame = rw known.record.ensures.depth it.tame.0;
+      typed = λ count more.
+          let (held, own) = it.typed count more in
+          (known.record.ensures.typed count held own.0, own.1);
+    },
+      λ _ _ did. record {
+        inner = body_of known.args.inner;
+        same = refl;
+        ready = it;
+        recorded = known.args.self.new;
+        records = known.record.ensures.learns terms;
+        stays = ready;
+        assigned = known.record.ensures.assigned;
+        depth = known.record.ensures.depth;
+        opened = known.args.out.new;
+        opens = (known.open-outer.ensures.inner, known.open-outer.ensures.outer);
+        did = did;
+      })
+
+pub passes-propagate-bodies-impl-Propagator-branch-returns-in-Some :
+    goal.passes-propagate-bodies-impl-Propagator-branch-returns-in-Some-goal
+passes-propagate-bodies-impl-Propagator-branch-returns-in-Some known =
+    rw (ended_at known.args.out known.end-out, ended_at known.args.self known.end-self)
+      λ terms it.
+        let (is_switch, (rest, arms, others)) =
+          rw known.in-Some.is at known.common_arm.ensures.value in
+        (record {
+          ready = it.ready;
+          names = (rw arms at (in_arms _ known.of-branch.ensures.value it.names.1)).0;
+          tame = (rw arms at (tame_arms _ known.of-branch.ensures.value it.tame.0)).0;
+          typed = λ count more.
+              let (held, own) = it.typed count more in
+              (held, (rw arms at (in_arms _ known.of-branch.ensures.value own.1)).0);
+        },
+          λ _ _ did. record {
+            learns = (did.learns.0, did.learns.1,
+                common_branch known.of-branch.ensures.value is_switch (rw arms (inl refl, others))
+                  did.learns.2);
+            items = did.items;
+            scope = did.scope;
+            tame = did.tame;
+            notes = λ targets given.
+                did.notes targets (rw arms at (in_arms _ known.of-branch.ensures.value given.1)).0;
+            typed = did.typed;
+          })

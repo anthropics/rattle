@@ -3,105 +3,79 @@
 -- Authors: Chris Hughes, Johannes Hölzl, Kim Morrison, Jens Wagemaker
 -- Modified by Anthropic, 2026-12-13
 --
--- # Evaluating polynomials and scalar multiplication
+-- # Evaluation of polynomials in subrings
 --
 -- ## Main results
--- * `Polynomial.eval₂-smul`, `Polynomial.eval-smul`, `Polynomial.map-smul`,
---   `PolynomialModule.comp-smul`: the functions preserve scalar multiplication
--- * `Polynomial.leval`: `Polynomial.eval` as linear map
+--
+-- * `Polynomial.mem-map-range_s`, `Polynomial.mem-map-range`: the range of
+--   `Polynomial.map_ring_hom f` consists of polynomials with coefficients in the range of `f`
 
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower, Monoid-to_mul_action, SemigroupAction-to_smul, one-smul, smul-eq-mul,
-    smul-one-mul, smul-one-smul, smul_assoc
-from mathlib.Algebra.Group.Hom.Defs use map-mul, map-zero
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_one
-from mathlib.Algebra.Group.Semigroup use mul_assoc
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass, SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Defs use SemigroupWithZero-to_semigroup, zero-mul
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Polynomial.Basic use ◌[X]
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Monoid use Monoid-to_npow, NPow-to_pow
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
+from mathlib.Algebra.Polynomial.Basic use
+    Polynomial-coded, Polynomial-has_mul, Polynomial-ring, Polynomial-semiring, 𝐗, ◌[X], 𝐂◌
 from mathlib.Algebra.Ring.Defs use
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    Semiring, Semiring-to_add_comm_monoid
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
+    Ring, Ring-to_non_assoc_ring, Ring-to_semiring, Semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
+from mathlib.Algebra.Ring.Subring.Defs use Subring-set_like
+use mathlib.Algebra.Ring.Subring.Defs.Subring
+from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring-set_like
 from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Nat.Basic use Nat-preorder
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.Instances.Parts.Ring use encodings, linear_maps, modules, polynomials, semirings
-from mathlib.Order.Defs.PartialOrder use lt_of_le_of_lt
-from mathlib.Prelude.Base use Coded, ap, in_eq, refl, sym, 𝟙, ◌*◌, ◌^◌, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+from mathlib.Prelude.Base use
+    Coded, El-encodes, El-mere, ap, fun_ext⁻, obtain, sym, Π_encodes, ℕ, ∃, ∥∥₁_map, ∥∥₁_mere,
+    ≡_encodes, ◌*◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Finsupp-fun_like-coe, SetLike-has_membership, not_forall
+use std.Logic.Iff
 pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use C-mul', coeff-smul, smul-eq-C-mul
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use nat_degree-smul-le
-  pub from mathlib.Algebra.Polynomial.Degree.Support.Polynomial use sum-over-range'
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
+  pub from mathlib.Algebra.Polynomial.Degree.Support.Polynomial use as_sum-range-C-mul-X-pow
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-map
   pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      eval-add, eval-eq_1, eval₂-eq-sum, eval₂-id
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use comp, eval, eval₂, map
+      coe-map_ring_hom, map-C, map-X, map-mul, map-pow, map_ring_hom
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use mem-range
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use mem-range_s
+  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use range
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
+mod Subsemiring where
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use sum-mem
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy
 
 pub mod Polynomial where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub eval₂-smul {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (g : R →+* S) (p : R [X])
-        (x : S) {s : R}
-        → eval₂ g x (s • p) ≡ ⟦ g ⟧ s * eval₂ g x p
-    eval₂-smul {S} g p x {s} =
-        rw (eval₂-eq-sum, eval₂-eq-sum,
-            sum-over-range' {R = R} {S = S} _ (λ n. rw (map-zero g, zero-mul (x ^ n))) _
-              (lt_of_le_of_lt (nat_degree-smul-le s p) (Nat.lt-succ_self (nat_degree p))),
-            sum-over-range' {R = R} {S = S} p (λ n. rw (map-zero g, zero-mul (x ^ n))) _
-              (Nat.lt-succ_self (nat_degree p)),
-            Finset.mul-sum {ι = Prim.Native.Nat.ℕ} {R = S})
-          (Finset.sum_congr refl λ n _. rw (coeff-smul, smul-eq-mul {α = S},
-            map-mul {M = R} {N = S} {F = R →+* S}, mul_assoc {G = S}))
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ where
+    mod _ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ (f : R →+* S) {p : S [X]} where
+      pub mem-map-range_s :
+          p ∈ RingHom.range_s (map_ring_hom f) ↔ ((n : ℕ) → ⟦ coeff p ⟧ n ∈ RingHom.range_s f)
+      mem-map-range_s =
+          (λ h n. RingHom.mem-range_s.1 (
+              obtain (RingHom.mem-range_s.0 h) λ q hq. ∣ (⟦ coeff q ⟧ n,
+                sym (coeff-map f n)
+                  ∙ ap (λ r. ⟦ coeff r ⟧ n) (sym (fun_ext⁻ (coe-map_ring_hom f) q) ∙ hq)) ∣₁),
+            λ h. rw (as_sum-range-C-mul-X-pow p) (
+              Subsemiring.sum-mem (RingHom.range_s (map_ring_hom f)) λ i _.
+                obtain (RingHom.mem-range_s.0 (h i)) λ c hc. RingHom.mem-range_s.1 (
+                  ∣ (𝐂 c * 𝐗 ^ i,
+                    rw (coe-map_ring_hom f, map-mul {R = R} {S = S} {p = 𝐂 c} {q = 𝐗 ^ i} f,
+                      map-C {R = R} {S = S} {a = c} f, hc, map-pow f,
+                      map-X {R = R} {S = S} f)) ∣₁)))
 
-    pub eval-smul {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃smzSR : SMulZeroClass S R⦄
-        ⦃stS : IsScalarTower S R R⦄ (s : S) (p : R [X]) (x : R)
-        → eval x (s • p) ≡ s • eval x p
-    eval-smul s p x = rw (← smul-one-smul R s p, eval-eq_1 x ((s • 𝟙) • p), eval₂-smul,
-        RingHom.id_apply, smul-one-mul _, eval₂-id)
+      pub not_mem-map-range_s :
+          p ∉ RingHom.range_s (map_ring_hom f) ↔ ∃ λ (n : ℕ). ⟦ coeff p ⟧ n ∉ RingHom.range_s f
+      not_mem-map-range_s = Iff.trans (Iff.not mem-map-range_s) not_forall
 
-    -- `Polynomial.eval` as linear map
-    unfoldable pub leval : ⦃sR : Semiring R⦄ (r : R) → R [X] →ₗ⟨ R ⟩ R
-    leval r = record {
-      to_add_hom = record { to_fun = λ f. eval r f; map_add'' = λ x x'. in_eq eval-add };
-      map_smul'' = unfold DFunLike.coe in in_all₂ λ c f. in_eq (eval-smul c f r);
-    }
+    mod _ ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ (f : R →+* S) {p : S [X]} where
+      pub mem-map-range :
+          p ∈ RingHom.range (map_ring_hom f) ↔ ((n : ℕ) → ⟦ coeff p ⟧ n ∈ RingHom.range f)
+      mem-map-range = Iff.trans RingHom.mem-range (
+          Iff.trans (Iff.symm RingHom.mem-range_s) (
+            Iff.trans (mem-map-range_s f) (λ h n. RingHom.mem-range.1 (RingHom.mem-range_s.0 (h n)),
+              λ h n. RingHom.mem-range_s.1 (RingHom.mem-range.0 (h n)))))
 
-    pub leval_apply : ⦃sR : Semiring R⦄ (r : R) (f : R [X]) → ⟦ leval r ⟧ f ≡ eval r f
-    unfolding DFunLike.coe leval eval eval₂
-    leval_apply r f = refl
-
-    pub smul-comp {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃smzSR : SMulZeroClass S R⦄
-        ⦃stS : IsScalarTower S R R⦄ (s : S) (p q : R [X])
-        → comp (s • p) q ≡ s • comp p q
-    unfolding comp
-    smul-comp s p q =
-        let e : s • p ≡ (s • 𝟙 {α = R}) • p = sym (smul-one-smul R s p) in
-        rw (e, eval₂-smul C p q)
-          (sym (smul-eq-C-mul (s • 𝟙))
-            ∙ smul_assoc s (𝟙 {α = R}) (eval₂ C q p)
-            ∙ ap (s •◌) (one-smul R (eval₂ C q p)))
-
-    pub map-smul {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ {p : R [X]} (f : R →+* S)
-        (r : R)
-        → map f (r • p) ≡ ⟦ f ⟧ r • map f p
-    unfolding map
-    map-smul f r = rw (eval₂-smul, RingHom.comp_apply, C-mul')
-
--- ── rulesets
-pub ruleset simps = (Polynomial.eval₂-smul, Polynomial.smul-comp, Polynomial.eval-smul,
-    Polynomial.map-smul, Polynomial.leval_apply)
+      pub not_mem-map-range :
+          p ∉ RingHom.range (map_ring_hom f) ↔ ∃ λ (n : ℕ). ⟦ coeff p ⟧ n ∉ RingHom.range f
+      unfolding RingHom.range RingHom.range_s Subring.copy Subsemiring.copy ◌∈ᵖ◌
+      not_mem-map-range =
+          let L = not_mem-map-range_s f in
+          (λ a. ∥∥₁_map (L.0 a) λ (n, h). (n, h), λ b. L.1 (∥∥₁_map b λ (n, h). (n, h)))

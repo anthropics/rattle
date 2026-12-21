@@ -1,23 +1,19 @@
--- expect: reject [TypeMismatch] h
--- message: expected type `ℕ`, but this has type `Type 1`
+-- expect: reject [TypeMismatch] all
+-- message: expected type `?0 a l p → Bool`, but this has type `A`
+-- message: here `?0` is the implicit argument {A} of `all`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `go` is in order, but only the second attempt compiles it: its calls decrease on the second argument, and the leftmost order splits the first
--- (matches §4.10). What is wrong is `bad`. The first attempt ends at `go`'s call, before it reaches `bad`; the second compiles `go` and is
--- refused at `bad`.
--- The later refusal is reported, since that attempt compiled the function at whose call the first ended, and
--- the note gives the first.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- An ordinary slip: `a` for `p`. The call leaves `{A}` out. A recursive call is read as any application is (matches §13.6; §11.8: "Nothing is chosen
+-- by a comparison"), so what stands for `{A}` is still open when `a` is read, and the refusal shows it, and says which implicit it is. antt says the
+-- same of this slip at a call of ANOTHER function, `other p (a ∷ l) = all a l`.
+data Bool : Type 0 where
+  true false : Bool
 
-abbrev h : ℕ → ℕ → ℕ
-h a b = go a b
-  where
-    go : ℕ → ℕ → ℕ
-    go zero zero = zero
-    go zero (suc m) = suc m
-    go (suc n) zero = suc n
-    go (suc n) (suc m) = go (suc (suc n)) m
-    bad : ℕ → ℕ
-    bad x = Type 0
+infixr 20 ◌∷◌
+data List (A : Type 0) : Type 0 where
+  [] : List A
+  ◌∷◌ : A → List A → List A
+
+all : {A : Type 0} → (A → Bool) → List A → Bool
+all p [] = true
+all p (a ∷ l) = all a l

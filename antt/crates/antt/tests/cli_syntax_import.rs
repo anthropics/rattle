@@ -1,80 +1,58 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The command line on a file that imports syntax. The `antt` binary registers
-//! no plug-in, so it can neither check nor format such a file: both say so at the import, in the same
-//! words, and `fmt` leaves the file as it is. (What happens WITH a plug-in is tested in process, with
-//! a toy: `antt-elab`'s `tests/plugin.rs`.)
+//! What a refusal shows of a type that computes to a quoted text (spec §7.2), through the built binary.
 
 mod common;
 
+use std::path::PathBuf;
 use std::process::Command;
 
-const SRC: &str = "from   Rattle.hello.copy_in use syntax ⟦◌⟧, function\n\nabbrev pub lemma :   P ⟦len⟧ ⟦*src (⟧\nlemma = function\n";
-
-const WORDS: &str = "1:8: Parse: module `Rattle.hello.copy_in`: this import brings syntax, which only a plug-in's module exports, and no plug-in is registered for `Rattle` here";
-
-/// A fresh directory with `SRC` in it as `Proof.antt`, removed on drop.
-struct Dir(std::path::PathBuf);
-
-impl Dir {
-    fn new(tag: &str) -> Dir {
-        let dir = option_env!("CARGO_TARGET_TMPDIR")
-            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
-            .join(format!("antt-syntax-import-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("a directory");
-        common::scratch_project(&dir);
-        common::write(dir.join("Proof.antt"), SRC).expect("a file");
-        Dir(dir)
-    }
-
-    fn antt(&self, args: &[&str]) -> (Option<i32>, String, String) {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", self.0.join("cache"))
-            .current_dir(&self.0)
-            .args(args)
-            .output()
-            .expect("antt runs");
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
-    }
+/// What `antt check` prints of `text`, below a type `Why` that holds a text, on one line.
+fn check(tag: &str, text: &str) -> String {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("texts-in-types-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("made");
+    let project = r#"{ "name": "t", "src": ".", "native-extensions": ["nat", "char", "string"] }"#;
+    std::fs::write(dir.join("antt-project.json"), project).expect("written");
+    let head = "from Prim.Native.Nat use ℕ, zero, suc\nfrom Prim.Native.String use String\n\ndata Why (s : String) (A : Type 0) : Type 0 where\n\n";
+    std::fs::write(dir.join("Lib.antt"), format!("{head}{text}")).expect("written");
+    let out = Command::new(common::antt_program())
+        .args(["check", "--no-cache"])
+        .arg(dir.join("Lib.antt"))
+        .output()
+        .expect("antt runs");
+    let _ = std::fs::remove_dir_all(&dir);
+    let printed = String::from_utf8_lossy(&out.stdout);
+    printed.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
+/// In a mismatch, beside a type that is open or not, and where an instance argument is not filled.
 #[test]
-fn check_says_that_no_plugin_is_registered() {
-    let dir = Dir::new("check");
-    let (code, out, err) = dir.antt(&["check", "Proof.antt"]);
-    assert_eq!(code, Some(1), "{out}\n{err}");
-    // (the lexer says it, at the first use: nobody here knows where that ends)
-    assert!(out.contains(&format!("Proof.antt:{WORDS}")), "{out}\n{err}");
+fn the_text_is_quoted_whole() {
+    let why = format!(
+        "Why \"{}.\" ℕ",
+        "no sum of the hypotheses gives it ".repeat(8)
+    );
+    let out = check(
+        "whole",
+        &format!(
+            "abbrev Passes : ℕ → Type 0\nPasses zero = Unit {{0}}\nPasses (suc n) = {why}\n\nby : (n : ℕ) → ⦃t : Passes n⦄ → ℕ\nby n = 0\n\n\
+             open_level : Passes 1\nopen_level = tt\n\nclosed : Unit {{0}} → Passes 1\nclosed u = u\n\nlooked_up : ℕ\nlooked_up = by 1\n"
+        ),
+    );
+    assert_eq!(out.matches(&format!("`{why}`")).count(), 3, "{out}");
 }
 
+/// Two sides that share a text are still told by the place where they differ.
 #[test]
-fn fmt_refuses_in_the_same_words_and_leaves_the_file() {
-    let dir = Dir::new("fmt");
-    for args in [
-        &["fmt", "Proof.antt"][..],
-        &["fmt", "--check", "Proof.antt"],
-        &["fmt", "--stdout", "Proof.antt"],
-    ] {
-        let (code, out, err) = dir.antt(args);
-        assert_eq!(code, Some(1), "{args:?}: {out}\n{err}");
-        assert_eq!(out, "", "{args:?}");
-        assert!(
-            err.starts_with(&format!("Proof.antt:{WORDS}")),
-            "{args:?}: {err}"
-        );
-        let now = std::fs::read_to_string(dir.0.join("Proof.antt")).expect("still there");
-        assert_eq!(now, SRC, "{args:?}");
-    }
+fn a_shared_text_does_not_hide_the_place() {
+    let long = ["ℕ"; 30].join(" × ");
+    let out = check(
+        "shared",
+        &format!(
+            "abbrev At : ℕ → Type 0\nAt zero = Why \"tag\" ℕ\nAt (suc n) = Why \"tag\" ({long})\n\nt : At 0 → At 1\nt x = x\n"
+        ),
+    );
+    assert!(out.contains("differ only where one has"), "{out}");
 }

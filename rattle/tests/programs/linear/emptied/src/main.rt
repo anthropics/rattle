@@ -1,31 +1,11 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A map and a list of linear values end once they are empty.
+struct Linear(u8);
 
-use std::collections::{HashMap, LinkedList};
+fn boxed(it: Linear) { let _ = Box::leak(Box::new(it)); }
+fn raw(it: Linear) { let _ = Box::into_raw(Box::new(it)); }
+fn listed(all: Vec<Linear>) { let _ = all.leak(); }
+fn parts(all: Vec<Linear>) { let _ = all.into_parts(); }
 
-struct Ticket(u8);
-
-fn end(ticket: Option<Ticket>) -> u8 {
-    match ticket {
-        Some(Ticket(number)) => number,
-        None => 0,
-    }
-}
-
-fn main() -> u8 {
-    let mut list = LinkedList::new();
-    list.push_back(Ticket(3));
-    let first = end(list.pop_front());
-    list.destroy_empty();
-
-    let mut map = HashMap::new();
-    end(map.insert(1u8, Ticket(4)));
-    let second = end(map.remove(&1));
-    if !map.is_empty() {
-        abort();
-    }
-    map.destroy_empty();
-    first ^ second
-}
+fn main() {}

@@ -1,59 +1,107 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checks that each function of the last crate has just the error that a one-word comment above it names,
-//! or none. Each argument is `NAME=FOLDER`, and depends on all those before it.
+//! Checks each function of a crate, for `cases/`.
 
 #![targets("x86_64-linux")]
-#![total(derives)]
 
-use crate_loader::rest_of_line;
-use pool::Pool;
-use typeck_tests::{Checked, check_functions};
+use base::{ItemId, Span};
+use crate_loader::Crate;
+use expecting::ExpectInItems;
+use resolve::{BodyScope, Definitions, Resolved};
+use std::time::Instant;
+use syntax::{Function, ItemKind, parse_body};
+use traits::{Impls, Solver};
+use types::Inference;
+
+#[derive(Drop)]
+pub struct Checked {
+    pub file: usize,
+    pub span: Span,
+    /// Each as `Debug` prints it.
+    pub errors: Vec<String>,
+    pub nanoseconds: u128,
+}
 
 #[unconfined]
-fn main() {
-    let (krate, dependencies) = crate_loader::from_arguments(0).expect("there is a crate");
-    let files = krate.parse();
-    let sources = krate.sources(&files);
-    let resolved = krate.resolve(&Pool::new(1), &sources, &dependencies);
+pub fn check_functions(krate: &Crate, resolved: &Resolved<'_>) -> Vec<Checked> {
+    let definitions = &resolved.definitions;
+    let impls = Impls::new(definitions.items());
+    let mut buffers = Buffers {
+        inference: Inference::new(),
+        scratch: typeck::Scratch::new(),
+    };
 
-    let mut passes = true;
-    let functions = check_functions(&krate, &resolved);
-    for function in &functions {
-        if !is_as_expected(krate.text(function.file), function) {
-            passes = false;
+    let mut all = Vec::new();
+    for location in &resolved.locations {
+        if let ItemKind::Function(function) = location.item.kind()
+            && has_body(definitions, location.id)
+        {
+            let text = krate.text(location.file);
+            let (errors, nanoseconds) = check(
+                definitions,
+                &impls,
+                &mut buffers,
+                location.id,
+                text,
+                function,
+            );
+            all.push(Checked {
+                file: location.file,
+                span: location.item.span(),
+                errors,
+                nanoseconds,
+            });
         }
     }
-    println!("{}: {} functions", krate.name(), functions.len());
-    assert!(passes);
+    all
+}
+
+#[derive(Drop)]
+struct Buffers {
+    inference: Inference,
+    scratch: typeck::Scratch,
+}
+
+fn has_body(definitions: &Definitions, id: ItemId) -> bool {
+    matches!(definitions.items().get(id).kind(), types::ItemKind::Function(it) if it.has_body())
 }
 
 #[unconfined]
-fn is_as_expected(text: &str, function: &Checked) -> bool {
-    let expected = named_above(text, function.span.start() as usize).unwrap_or("");
-    let found = match function.errors.first() {
-        Some(error) => before(before(error.as_str(), "("), " "),
-        None => "",
+fn check(
+    definitions: &Definitions,
+    impls: &Impls,
+    buffers: &mut Buffers,
+    id: ItemId,
+    text: &str,
+    function: Function<'_>,
+) -> (Vec<String>, u128) {
+    let written = function.body().expect("the function has a body");
+    let body = parse_body(written.as_str()).expect("the body parses");
+    let items = definitions.items();
+
+    let start = Instant::now();
+    buffers.inference.clear();
+    let scope = BodyScope::new(definitions, id, &mut buffers.inference.inner).expect(
+        "the item is there",
+    );
+    let Some(solver) = Solver::new(items, impls, &mut buffers.inference, id) else {
+        panic!("the items are closed");
     };
-    if found == expected && function.errors.len() <= 1 {
-        return true;
+    let (_, found) = typeck::check(
+        scope,
+        &solver,
+        &mut buffers.inference,
+        &mut buffers.scratch,
+        syntax::Input::source(text),
+        function,
+        body.block(),
+    );
+    let nanoseconds = start.elapsed().as_nanos();
+
+    let mut errors = Vec::new();
+    for (_, error) in found.as_slice() {
+        errors.push(format!("{error:?}"));
     }
-
-    println!("{}", rest_of_line(text, function.span));
-    println!("    expected [{expected}], found {:?}", function.errors);
-    false
-}
-
-fn named_above(text: &str, start: usize) -> Option<&str> {
-    let (_, line) = text.get(..start)?.trim_end().rsplit_once("\n")?;
-    let word = line.trim_start().strip_prefix("// ")?;
-    if word.contains(" ") { None } else { Some(word) }
-}
-
-fn before<'a>(text: &'a str, separator: &str) -> &'a str {
-    match text.split_once(separator) {
-        Some((first, _)) => first,
-        None => text,
-    }
+    (errors, nanoseconds)
 }

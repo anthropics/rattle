@@ -1,12 +1,9 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= undecided: a macro in a body names a variable of that body
+//= undecided: a module has two macros of one name
 
-fn x() -> u8 { 50 }
+macro_rules! m { () => { 1 }; }
+macro_rules! m { () => { 2 }; }
 
-fn main() -> u8 {
-    let x = || 70u8;
-    macro_rules! call { () => { x() } }
-    call!()
-}
+fn main() -> u8 { m!() }

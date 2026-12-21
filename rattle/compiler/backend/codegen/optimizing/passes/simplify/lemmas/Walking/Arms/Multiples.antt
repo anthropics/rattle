@@ -1,362 +1,624 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Why a product by the partner of a divisor's odd part, turned, is small just for the multiples.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+-- Why a test for overflow of walk/deciding/cheaper.rt reads as the test that it replaces.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.machine.specs.Sizes use size, width
 from Rattle.machine.types use Size, Width
-from Rattle.mid.specs.Meaning use operand
-from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.specs.Meaning use Regs, operand, test
+from Rattle.mid.specs.Ops use bin, compare, un
 from Rattle.mid.types use
-    BinOp, Cond, DivOp, Func, Inst, Operand, Reg-Type as Reg, Test-Type as Test
+    BinOp, Cond, DivOp, Func, Inst, Operand, Reg-Type as Reg, Test-Type as Test, UnOp
 from Rattle.simplify.specs.Lemmas.Walking.Arms.Cheaper use differ-true, join_told
-from Rattle.simplify.specs.Lemmas.Walking.Arms.Overflow use Bool-same, scoped
 from Rattle.simplify.specs.Lemmas.Walking.Division.Rows use row-over
-from Rattle.simplify.specs.Lemmas.Walking.Steps.Reading use Resolved-tells, def_Live
+from Rattle.simplify.specs.Lemmas.Walking.Steps.Reading use
+    Known-Tells, Resolved-tells, def_Live, def_Shown, is_Makes
 from Rattle.simplify.specs.Lemmas.Walking.Tests.Picking.Flags use Respelled-same
 from Rattle.simplify.specs.Lemmas.Walking.Tests.Picking.Lines use
     Emits-Valued, Emits-carry, Emits-fewer
-from Rattle.simplify.specs.Lemmas.Walking.Tests.Proposing use Emits-then
-from Rattle.simplify.specs.Walk.Conditions use KeptTest, LiveTest
-from Rattle.simplify.specs.Walk.Conditions.Cheaper use Made
-from Rattle.simplify.specs.Walk.Conditions.Multiples use AsksRest, Undoes, under_quotient
+from Rattle.simplify.specs.Lemmas.Walking.Tests.Proposing use Emits-start
+from Rattle.simplify.specs.Lemmas.Walking.Tests.Waying use not_nop
+from Rattle.simplify.specs.Lemmas.Walking.Words.Arming.Bin use turned
+from Rattle.simplify.specs.Walk.Conditions use KeptTest, LiveTest, TestHas
+from Rattle.simplify.specs.Walk.Conditions.Cheaper use Bounds, Complements, Divides, Made, Quotient
+from Rattle.simplify.specs.Walk.Known use k_of
 from Rattle.simplify.specs.Walk.Lookup use Emits
+from Rattle.simplify.specs.Walk.Reading use Commutes
 from Rattle.simplify.specs.Walk.Table use Finds, fact_of
 from Rattle.simplify.specs.Walk.Told use
-    Both, Live, Speaks, Valued, WalkOk, dom_of, out_of, table_of, values_of, word_of
-from Rattle.simplify.specs.Walk.Values use DefIs, Resolved
+    Both, Has, Knows, Live, Speaks, ToldAt, Valued, WalkOk, dom_of, out_of, table_of, values_of,
+    word_of
+from Rattle.simplify.specs.Walk.Values use DefIs, KnownIs, Resolved
 from Rattle.simplify.types use
-    walk-deciding-multiples-Asked as Asked, walk-deciding-multiples-Parts as Parts,
-    walk-state-Dest as Dest, walk-state-Walk as Walk, walk-tables-value_table-Key as Key,
-    walk-tables-values-Values as Values
-from Rattle.simplify_theory.specs.Uses use inputs, of_test
+    values-known-Known as Known, walk-deciding-cheaper-Bounded as Bounded, walk-state-Dest as Dest,
+    walk-state-Walk as Walk, walk-tables-value_table-Key as Key, walk-tables-values-Values as Values
+from Rattle.simplify_theory.specs.Uses use All, inputs, of_test
 from Rattle.support.specs.Support use width_of
-from Rattle.walk_rules.specs.Lemmas.Arith use P, P_pos, at_low_l, low-lt
+from Rattle.walk_rules.specs.Lemmas.Arith use P, P_pos, low-lt
 from Rattle.walk_rules.specs.Lemmas.Arms.Kit use On
 from Rattle.walk_rules.specs.Lemmas.Arms.Tests use plain_word
-from Rattle.walk_rules.specs.Lemmas.Divide use rem_some
-from Rattle.walk_rules.specs.Lemmas.Products use mod_times, mul_is, times_mod
-from Rattle.walk_rules.specs.Lemmas.Shifts use count-number
-from Rattle.walk_rules.specs.Lemmas.Tests use tests, tests-negated
-from Rattle.walk_rules.specs.Words use at, low
-from Rattle.walk_theory.specs.Facts use Holds
+from Rattle.walk_rules.specs.Lemmas.Divide use div-some
+from Rattle.walk_rules.specs.Lemmas.Gives use Makes-Un
+from Rattle.walk_rules.specs.Lemmas.Products use mul_is
+from Rattle.walk_rules.specs.Lemmas.Tests use negated, tests, tests-negated, tests-swapped
+from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Fits, fitted
+from Rattle.walk_rules.specs.Words use at, low, one
+from Rattle.walk_theory.specs.Facts use Fact, Holds, Names, is
 from Rattle.walk_theory.specs.Leaves use Under
 from Rattle.walk_theory.specs.Lemmas.Walks use All-split
+from Rattle.walk_theory.specs.Walked use NotIn
+from Rattle.wide_run.specs.Run use Mem
 from RattleLemmas.Proofs.Tests use Passes-leb, eq_of_Passes-eqb, le_of_Passes-leb, true_of_Passes
 from RattleLemmas.Tests use Passes, differ
 from RattleLemmas.Widths use bits
 from RattleLemmas.Words use truncate
-from native.Bits use two-pow-pos
 from native.Bool use eqb, leb, ltb
 from native.Decide use dec_lt
 from native.List use length
 from native.Nat use
-    add-mul, add-mul-mod_self_right, div-add-mod', div-le_self, div-lt_iff_lt-mul, div-one,
-    le-div_iff_mul-le, mod-eq_of_lt, mod-lt, mod-one, mul-div_cancel, mul-le-mul_left,
-    mul-le-mul_right, mul-mod_left, mul-one, mul_assoc, mul_comm, pow-add
-from std.Bool use Bool, cond, false, not, true
-from std.List use [], ◌∷◌
+    add-mod_right, div-add-mod', div-eq_of_lt, div-le_self, le-div_iff_mul-le, mod-eq_of_lt, mod-lt,
+    mul-le-mul_left, mul-le-mul_right
+from std.Bool use Bool, cond, false, not, true, true≢false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- a product by the one is undone by the other
-undone : (n a b x : ℕ) → a * b % n ≡ 1 → x < n → (x * a % n * b) % n ≡ x
-undone n a b x one small =
-    mod_times (x * a) b n
-    ∙ ap (λ (k : ℕ). k % n) (mul_assoc x a b)
-    ∙ sym (times_mod x (a * b) n)
-    ∙ ap (λ (k : ℕ). x * k % n) one
-    ∙ ap (λ (k : ℕ). k % n) (mul-one x)
-    ∙ mod-eq_of_lt small
+-- ---- the two bounds of one test
+pub Bool-same : (x y : Bool) → (x ≡ true → y ≡ true) → (y ≡ true → x ≡ true) → x ≡ y
+Bool-same true true p q = refl
+Bool-same false false p q = refl
+Bool-same true false p q = absurd (true≢false (sym (p refl)))
+Bool-same false true p q = absurd (true≢false (sym (q refl)))
 
-mod _ (n k r odd undo x : ℕ) (whole : k * r ≡ n) (some_k : 0 < k) (some_odd : 0 < odd)
-    (one : odd * undo % n ≡ 1) (small : x < n) where
-  abbrev y : ℕ
-  y = x * undo % n
+pub le_same : (a b c d : ℕ) → (a ≤ b → c ≤ d) → (c ≤ d → a ≤ b) → leb a b ≡ leb c d
+le_same a b c d p q =
+    Bool-same _ _ (λ e. true_of_Passes _ (Passes-leb c d (p (le_of_Passes-leb a b (rw e tt)))))
+      λ e. true_of_Passes _ (Passes-leb a b (q (le_of_Passes-leb c d (rw e tt))))
 
-  abbrev z : ℕ
-  z = y % k * r + y / k
-
-  some_by : 0 < odd * k
-  some_by = let up = mul-le-mul_left odd some_k in omega (up, mul-one odd)
-
-  pub multiple_is_small : x % (odd * k) ≡ 0 → z ≤ (n - 1) / (odd * k)
-  multiple_is_small none =
-      let q = x / (odd * k) in
-      let parts = div-add-mod' x (odd * k) in
-      let turned : q * (odd * k) ≡ q * k * odd =
-        ap (λ (i : ℕ). q * i) (mul_comm odd k) ∙ sym (mul_assoc q k odd) in
-      let is_x : x ≡ q * k * odd = omega in
-      let under = mul-le-mul_left (q * k) some_odd in
-      let fits : q * k < n = omega (under, mul-one (q * k)) in
-      let kept : q * k * odd % n ≡ x = ap (λ (i : ℕ). i % n) (sym is_x) ∙ mod-eq_of_lt small in
-      let is_y : y ≡ q * k =
-        ap (λ (i : ℕ). i * undo % n) (sym kept) ∙ undone n odd undo (q * k) one fits in
-      let is_z : z ≡ 0 * r + q = rw (is_y, mul-mod_left q k, mul-div_cancel q some_k) refl in
-      let most : q ≤ (n - 1) / (odd * k) = (le-div_iff_mul-le some_by).1 omega in omega
-
-  pub small_is_multiple : z ≤ (n - 1) / (odd * k) → x % (odd * k) ≡ 0
-  small_is_multiple most =
-      let fits : z * (odd * k) ≤ n - 1 = (le-div_iff_mul-le some_by).0 most in
-      let turned : z * (odd * k) ≡ z * k * odd =
-        ap (λ (i : ℕ). z * i) (mul_comm odd k) ∙ sym (mul_assoc z k odd) in
-      let under = mul-le-mul_left (z * k) some_odd in
-      let short : z * k < n = omega (under, mul-one (z * k)) in
-      let even : y % k ≡ 0 = elim (dec_lt 0 (y % k)) [
-        | yes some ↦
-            let once = mul-le-mul_right r some in
-            let past : r ≤ z = omega in absurd (omega (mul-le-mul_right k past, mul_comm r k))
-        | no none ↦ omega
-      ] in
-      let is_z : z ≡ y / k = rw even omega in
-      let parts = div-add-mod' y k in
-      let is_y : y ≡ z * k = rw is_z omega in
-      let back : odd * undo ≡ undo * odd = mul_comm odd undo in
-      let again = undone n undo odd x (rw (← back) one) small in
-      let product : y * odd ≡ z * (odd * k) = ap (λ (i : ℕ). i * odd) is_y ∙ sym turned in
-      let is_x : x ≡ z * (odd * k) =
-        sym again ∙ ap (λ (i : ℕ). i % n) product ∙ mod-eq_of_lt omega in
-      ap (λ (i : ℕ). i % (odd * k)) is_x ∙ mul-mod_left z (odd * k)
-
-  pub tells_multiple : eqb (x % (odd * k)) 0 ≡ leb z ((n - 1) / (odd * k))
-  tells_multiple =
-      Bool-same _ _
-        (λ e.
-          true_of_Passes _ (Passes-leb _ _ (multiple_is_small (eq_of_Passes-eqb _ _ (rw e tt)))))
-        λ e. rw (small_is_multiple (le_of_Passes-leb _ _ (rw e tt))) refl
-
--- the low digit goes to the top
-turned_parts : (k r y : ℕ) → 0 < k → y < k * r → (y * r + y / k) % (k * r) ≡ y % k * r + y / k
-turned_parts k r y some small =
-    let parts = div-add-mod' y k in
-    let spread : y * r ≡ y / k * (k * r) + y % k * r =
-      ap (λ (i : ℕ). i * r) (sym parts)
-      ∙ add-mul (y / k * k) (y % k) r
-      ∙ ap (λ (i : ℕ). i + y % k * r) (mul_assoc (y / k) k r) in
-    let high : y / k < r = (div-lt_iff_lt-mul some).1 (rw (mul_comm r k) small) in
-    let digit : y % k + 1 ≤ k = let it = mod-lt y some in omega in
-    let top = mul-le-mul_right r digit in
-    let fits : y % k * r + y / k < k * r = omega (add-mul (y % k) 1 r) in
-    let same : y * r + y / k ≡ y % k * r + y / k + y / k * (k * r) = omega in
-    ap (λ (i : ℕ). i % (k * r)) same
-    ∙ add-mul-mod_self_right (y % k * r + y / k) (y / k) (k * r)
-    ∙ mod-eq_of_lt fits
-
-powers : (s : Size) (k : ℕ) → k < bits (size s) → 2 ^ k * 2 ^ (bits (size s) - k) ≡ P s
-powers s k below =
-    let all : k + (bits (size s) - k) ≡ bits (size s) = omega in
-    sym (pow-add 2 k (bits (size s) - k)) ∙ ap (λ (i : ℕ). 2 ^ i) all
-
-turn_is : (s : Size) (y k : ℕ)
-    → y < P s
-    → 0 < k
-    → k < bits (size s)
-    → at s BinOp.Rol y (bits (size s) - k) ≡ y % 2 ^ k * 2 ^ (bits (size s) - k) + y / 2 ^ k
-unfolding bin
-turn_is s y k word some below =
-    let c = count-number s (bits (size s) - k) omega in
-    let own : low s y ≡ y = mod-eq_of_lt word in
-    let back : bits (size s) - (bits (size s) - k) ≡ k = omega in
-    let whole = powers s k below in
-    let parts = turned_parts (2 ^ k) (2 ^ (bits (size s) - k)) y (two-pow-pos k) (rw whole word) in
-    rw (c, own, back) (rw whole at parts)
-
-turn_fits : (s : Size) (a b : ℕ) → at s BinOp.Rol a b < P s
-unfolding bin
-turn_fits s a b = mod-lt _ (P_pos s)
-
-word_test : (s : Size) (a b : ℕ) → a < P s → b < P s → tests Cond.Ule (width_of s) a b ≡ leb a b
-unfolding compare
-word_test Size.S32 a b p q = rw (mod-eq_of_lt p, mod-eq_of_lt q) refl
-word_test Size.S64 a b p q = rw (mod-eq_of_lt p, mod-eq_of_lt q) refl
-
-either_way : (is_not e : Bool) (u : Width) (a b : ℕ)
-    → e ≡ tests Cond.Ule u a b
-    → differ is_not e ≡ tests (cond is_not Cond.Ugt Cond.Ule) u a b
-either_way true e u a b same = differ-true _ ∙ ap not same ∙ sym (tests-negated Cond.Ule u a b)
-either_way false e u a b same = plain_word _ ∙ same
-
-some_odd : (s : Size) (by : ℕ) (p : Parts) → Undoes s by p → 0 < p.odd
-some_odd s by p it = elim (dec_lt 0 p.odd) [
-  | yes some ↦ some
-  | no none ↦ let nil : p.odd ≡ 0 = omega in let one = rw nil at it.2 in absurd omega
+-- a is at most the complement of b just where their sum does not wrap
+sum_core : (n a b : ℕ) → a < n → b < n → leb a (n - 1 - b) ≡ leb a ((a + b) % n)
+sum_core n a b p q = elim (dec_lt (a + b) n) [
+  | yes small ↦ rw (mod-eq_of_lt small) (le_same _ _ _ _ (λ h. omega) λ h. omega)
+  | no large ↦
+      let e : a + b ≡ (a + b - n) + n = omega in
+      let r : (a + b) % n ≡ a + b - n =
+        ap (λ (x : ℕ). x % n) e ∙ add-mod_right (a + b - n) n ∙ mod-eq_of_lt omega in
+      rw r (le_same _ _ _ _ (λ h. omega) λ h. omega)
 ]
 
-pub some_divisor : (s : Size) (by : ℕ) (p : Parts) → Undoes s by p → 0 < by
-some_divisor s by p it =
-    let up = mul-le-mul_left p.odd (two-pow-pos p.twos) in
-    omega (up, mul-one p.odd, some_odd s by p it, it.1)
+sum_at : (s : Size) (x y : ℕ)
+    → compare Cond.Ule (size s) (low s x) (low s (one s UnOp.Not y))
+      ≡ compare Cond.Uge (size s) (low s (at s BinOp.Add x y)) (low s x)
+unfolding compare bin un
+sum_at s x y =
+    let a = low s x in
+    let b = low s y in
+    let pos = P_pos s in
+    let pb = low-lt s y in
+    let c₁ : low s (2 ^ bits (size s) - 1 - b) ≡ 2 ^ bits (size s) - 1 - b = mod-eq_of_lt omega in
+    let c₂ : low s ((a + b) % 2 ^ bits (size s)) ≡ (a + b) % 2 ^ bits (size s) =
+      mod-eq_of_lt (mod-lt _ pos) in
+    rw (c₁, c₂) (sum_core (2 ^ bits (size s)) a b (low-lt s x) pb)
 
--- what the lines give is at most the greatest quotient just for a multiple
-reads_multiple : (q : Asked) (p : Parts) (a z : ℕ)
-    → Undoes q.s q.by p
-    → z < P q.s
-    → (let y = low q.s a * p.undo % P q.s in
-        z ≡ y % 2 ^ p.twos * 2 ^ (bits (size q.s) - p.twos) + y / 2 ^ p.twos)
-    → differ q.is_not (eqb (low q.s a % q.by) 0)
-      ≡ tests (cond q.is_not Cond.Ugt Cond.Ule) (width_of q.s) z ((P q.s - 1) / q.by)
-reads_multiple q p a z it word is_z =
-    let most : (P q.s - 1) / q.by < P q.s = omega (div-le_self (P q.s - 1) q.by, P_pos q.s) in
-    let core =
-      tells_multiple (P q.s) (2 ^ p.twos) (2 ^ (bits (size q.s) - p.twos)) p.odd p.undo (low q.s a)
-        (powers q.s p.twos it.0) (two-pow-pos p.twos) (some_odd q.s q.by p it) it.2
-        (low-lt q.s a) in
-    either_way q.is_not _ _ _ _ ((rw (it.1, ← is_z) at core) ∙ sym (word_test q.s z _ word most))
+sum_word : (s : Size) (x y : ℕ)
+    → tests Cond.Ule (width_of s) x (one s UnOp.Not y)
+      ≡ tests Cond.Uge (width_of s) (at s BinOp.Add x y) x
+sum_word Size.S32 x y = sum_at Size.S32 x y
+sum_word Size.S64 x y = sum_at Size.S64 x y
 
-product_is : (s : Size) (a undo : ℕ) → at s BinOp.Mul a undo ≡ low s a * undo % P s
-product_is s a undo = sym (at_low_l s BinOp.Mul a undo) ∙ mul_is s (low s a) undo
+-- by the outcome that is wanted, a test or its opposite
+pub turned_test : (above : Bool) (c y n : Cond) (u v : Width) (p q a b : ℕ)
+    → n ≡ negated y
+    → c ≡ cond above n y
+    → tests Cond.Ule u p q ≡ tests y v a b
+    → differ above (tests Cond.Ule u p q) ≡ tests c v a b
+turned_test true c y n u v p q a b o e same =
+    differ-true _ ∙ ap not same ∙ rw (e, o) (sym (tests-negated y v a b))
+turned_test false c y n u v p q a b o e same = plain_word _ ∙ rw e same
 
-most_fits : (s : Size) (by : ℕ) → (P s - 1) / by < 2 ^ 64
-most_fits Size.S32 by = omega (div-le_self (P Size.S32 - 1) by)
-most_fits Size.S64 by = omega (div-le_self (P Size.S64 - 1) by)
+-- ---- what a check leaves
+pub Bounds-ugt : (t : Test) (c : Cond) (u : Width) (l r : Operand)
+    → t ≡ Test.Int c u l r
+    → c ≡ Cond.Ugt
+    → Bounds t (record { w = u; a = l; most = r; above = true })
+Bounds-ugt t c u l r e f =
+    rw (e, f) (inl (refl, refl),
+        λ ρ. tests-negated Cond.Ule u (operand ρ l) (operand ρ r) ∙ sym (differ-true _))
 
-mod _ (w w₁ : Walk) (t : Test) (q : Asked) (p : Parts) (x : Operand) (asks : AsksRest w t q)
-    (it : Undoes q.s q.by p)
-    (V : Valued w w₁ Dest.Fresh
-      (Both q.a (Operand.Imm p.undo))
-      (word_of (On q.s BinOp.Mul q.a (Operand.Imm p.undo)))
-      x) where
-  first : Emits w w₁ (of_test t []) [ x, q.a ]
-  first =
-      Emits-carry w w₁ (of_test t []) [ q.a ] [ q.a ] [ x ]
-        (Emits-Valued w w₁ _ _ x [ q.a ] V
-          (λ area ρ m. (On q.s BinOp.Mul q.a (Operand.Imm p.undo) ρ, refl))
-          λ fs sc told h. (h.0, it.3))
-        (asks.0, tt) λ fs sc told hb. let a = (asks.1 fs sc told hb).0 in ((a, tt), (a, tt))
+pub Bounds-uge : (t : Test) (c : Cond) (u : Width) (l r : Operand)
+    → t ≡ Test.Int c u l r
+    → c ≡ Cond.Uge
+    → Bounds t (record { w = u; a = r; most = l; above = false })
+Bounds-uge t c u l r e f =
+    rw (e, f) (inr (refl, refl),
+        λ ρ. tests-swapped Cond.Ule u (operand ρ l) (operand ρ r) ∙ sym (plain_word _))
 
-  pub kept_alone : LiveTest (out_of w) t → KeptTest w w₁ t t
-  kept_alone live = Respelled-same w w₁ t live (Emits-fewer w w₁ (of_test t []) _ first)
+pub Bounds-ult : (t : Test) (c : Cond) (u : Width) (l r : Operand)
+    → t ≡ Test.Int c u l r
+    → c ≡ Cond.Ult
+    → Bounds t (record { w = u; a = r; most = l; above = true })
+Bounds-ult t c u l r e f =
+    rw (e, f) (inr (refl, refl),
+        λ ρ.
+          tests-swapped Cond.Ugt u (operand ρ l) (operand ρ r)
+          ∙ tests-negated Cond.Ule u (operand ρ r) (operand ρ l)
+          ∙ sym (differ-true _))
 
-  pub kept_odd :
-      p.twos ≡ 0
-      → Made (out_of w₁) (values_of w₁) x BinOp.Mul q.s q.a (Operand.Imm p.undo)
-      → KeptTest w w₁ t (under_quotient q x)
-  kept_odd none made = record {
-    ok = first.ok;
-    stepped = first.stepped;
-    indexes = (first.indexes.0, (tt, tt));
-    held = λ whole fs sc told pre.
-        let e = first.gave whole fs sc told pre in
-        (e.0, (e.1.0, (most_fits q.s q.by, tt)),
-          λ area ρ ρ' ε m u₁.
-            let u₀ : Under fs area ρ ρ' ε m =
-              (u₁.0, (All-split (Holds area ρ ρ' ε m) e.0.facts fs u₁.1).1) in
-            let a = operand ρ' q.a in
-            let A = made _ _ e.0.told.knows e.1.0 area ρ ρ' ε m u₁ ∙ product_is q.s a p.undo in
-            let y = low q.s a * p.undo % P q.s in
-            let one : 2 ^ p.twos ≡ 1 = rw none refl in
-            (asks.1 fs sc told pre).1 area ρ ρ' ε m u₀
-            ∙ reads_multiple q p a (operand ρ' x) it (rw A (mod-lt _ (P_pos q.s)))
-                (rw (one, mod-one y, div-one y) (A ∙ omega))
-            ∙ sym (plain_word _));
-  }
+pub Bounds-sides : (P : Operand → Type 0) (t : Test) (b : Bounded)
+    → Bounds t b
+    → All P (of_test t [])
+    → P b.a × P b.most
+Bounds-sides P t b h p = elim h.0 [
+  | inl e ↦ (rw e.0 p.0, rw e.1 p.1.0)
+  | inr e ↦ (rw e.0 p.1.0, rw e.1 p.0)
+]
 
-  mod _ (w₂ : Walk) (r : Operand) (n : ℕ) (count : n ≡ bits (size q.s) - p.twos)
-      (short : n < 2 ^ 64)
-      (U : Valued w₁ w₂ Dest.Fresh
-        (Both x (Operand.Imm n))
-        (word_of (On q.s BinOp.Rol x (Operand.Imm n)))
-        r) where
-    both : Emits w w₂ (of_test t []) [ r, x, q.a ]
-    both =
-        Emits-then w w₁ w₂ (of_test t []) [ x, q.a ] x (Operand.Imm n) r _ first U
-          λ sc h. (h.0, short)
-
-    pub kept_both : LiveTest (out_of w) t → KeptTest w w₂ t t
-    kept_both live = Respelled-same w w₂ t live (Emits-fewer w w₂ (of_test t []) _ both)
-
-    pub kept_even :
-        0 < p.twos
-        → Made (out_of w₂) (values_of w₂) x BinOp.Mul q.s q.a (Operand.Imm p.undo)
-        → Made (out_of w₂) (values_of w₂) r BinOp.Rol q.s x (Operand.Imm n)
-        → KeptTest w w₂ t (under_quotient q r)
-    kept_even some made turned = record {
-      ok = both.ok;
-      stepped = both.stepped;
-      indexes = (both.indexes.0, (tt, tt));
-      held = λ whole fs sc told pre.
-          let e = both.gave whole fs sc told pre in
-          let K = e.0.told.knows in
-          (e.0, (e.1.0, (most_fits q.s q.by, tt)),
-            λ area ρ ρ' ε m u₁.
-              let u₀ : Under fs area ρ ρ' ε m =
-                (u₁.0, (All-split (Holds area ρ ρ' ε m) e.0.facts fs u₁.1).1) in
-              let a = operand ρ' q.a in
-              let A = made _ _ K e.1.1.0 area ρ ρ' ε m u₁ ∙ product_is q.s a p.undo in
-              let y = low q.s a * p.undo % P q.s in
-              let R : operand ρ' r ≡ at q.s BinOp.Rol y (bits (size q.s) - p.twos) =
-                rw (← A, ← count) (turned _ _ K e.1.0 area ρ ρ' ε m u₁) in
-              let Z = R ∙ turn_is q.s y p.twos (mod-lt _ (P_pos q.s)) some it.0 in
-              (asks.1 fs sc told pre).1 area ρ ρ' ε m u₀
-              ∙ reads_multiple q p a (operand ρ' r) it (rw R (turn_fits q.s _ _)) Z
-              ∙ sym (plain_word _));
-    }
-
-pub bits_of : (s : Size) (u : Width) → u ≡ width_of s → bits (width u) ≡ bits (size s)
-bits_of Size.S32 u e = rw e refl
-bits_of Size.S64 u e = rw e refl
-
-pub count_fits : (s : Size) (n k : ℕ) → n ≡ bits (size s) → n - k < 2 ^ 64
-count_fits Size.S32 n k e = omega
-count_fits Size.S64 n k e = omega
-
-pub made_in_order :
-    (out : Func) (v : Values) (x l a p : Operand) (op : BinOp) (s : Size) (n : ℕ) (d : Reg)
-    → DefIs (Inst.Bin op s d l (Operand.Imm n)) out v x
+pub made_of : (out : Func) (v : Values) (x l r a b p q : Operand) (op : BinOp) (s : Size) (d : Reg)
+    → DefIs (Inst.Bin op s d l r) out v x
     → Resolved p v l
-    → p ≡ a
-    → Made out v x op s a (Operand.Imm n)
-made_in_order out v x l a p op s n d def res same fs sc k hx area ρ ρ' ε m under =
-    let J = join_told fs sc out v x l (Operand.Imm n) op s d k hx def in
-    let e = (Resolved-tells fs sc out v l p k J.0 res).1 area ρ ρ' ε m under in
-    J.2 area ρ ρ' ε m under ∙ rw (e, same) refl
+    → Resolved q v r
+    → ((p ≡ a) × (q ≡ b)) ⊎ ((p ≡ b) × (q ≡ a))
+    → Commutes op
+    → Made out v x op s a b
+made_of out v x l r a b p q op s d def rp rq pair turn fs sc k hx area ρ ρ' ε m under =
+    let J = join_told fs sc out v x l r op s d k hx def in
+    let e₁ = (Resolved-tells fs sc out v l p k J.0 rp).1 area ρ ρ' ε m under in
+    let e₂ = (Resolved-tells fs sc out v r q k J.1 rq).1 area ρ ρ' ε m under in
+    J.2 area ρ ρ' ε m under
+    ∙ rw (e₁, e₂)
+        (elim pair [
+          | inl h ↦ rw (h.0, h.1) refl
+          | inr h ↦ rw (h.0, h.1) (turned fs s op b a turn area ρ ρ' ε m under)
+        ])
 
-rest_has : (sc : ℕ → Bool) (out : Func) (v : Values) (x b : Operand) (s : Size) (d g : Reg)
-    → DefIs (Inst.Div DivOp.Rem s d (Operand.Reg g) b) out v x
-    → Speaks sc (fact_of (Key.Divided DivOp.Rem s (Operand.Reg g) b) x)
-    → Passes (sc g.id)
-rest_has sc out v (Operand.Reg e) b s d g def says = scoped _ λ none. (says g.id none).1.0 refl
-rest_has sc out v (Operand.Imm n) b s d g def says =
+pub not_told :
+    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (x : Operand) (s : Size) (d r : Reg)
+    → Knows fs sc out v
+    → Has sc x
+    → DefIs (Inst.Un UnOp.Not s d r) out v x
+    → Has sc (Operand.Reg r)
+      × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+          → Under fs area ρ ρ' ε m
+          → operand ρ' x ≡ one s UnOp.Not (ρ' r.id))
+not_told fs sc out v (Operand.Imm n) s d r k has e = absurd (not_nop (Inst.Un UnOp.Not s d r) tt e)
+not_told fs sc out v (Operand.Reg q) s d r k has e =
+    let sh = def_Shown fs sc out v q (Inst.Un UnOp.Not s d r) k has e tt in
+    (sh.1.0,
+      λ area ρ ρ' ε m under.
+        is_Makes area ρ ρ' ε m q.id d.id _ _ (Makes-Un UnOp.Not s d r) (sh.0 area ρ ρ' ε m under))
+
+-- lines, and what the tables told before them and tell after them read the two tests alike
+pub kept_by : (w w' : Walk) (t t' : Test)
+    → Emits w w' (of_test t []) (of_test t' [])
+    → ((fs : List Fact) (sc : ℕ → Bool)
+        → ToldAt fs sc w
+        → TestHas sc t
+        → (gs : List Fact) (sd : ℕ → Bool) → Knows (gs ++ fs) sd (out_of w') (values_of w')
+        → TestHas sd t'
+        → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
+        → Under (gs ++ fs) area ρ ρ' ε m
+        → test ρ' t ≡ test ρ' t')
+    → KeptTest w w' t t'
+kept_by w w' t t' E reads = record {
+  ok = E.ok;
+  stepped = E.stepped;
+  indexes = E.indexes;
+  held = λ whole fs sc told pre.
+      let e = E.gave whole fs sc told pre in
+      (e.0, e.1,
+        λ area ρ ρ' ε m under.
+          reads fs sc told pre _ _ e.0.told.knows e.1 area ρ ρ' ε m
+            (under.0, (All-split (Holds area ρ ρ' ε m) e.0.facts fs under.1).1) under
+          ∙ sym (plain_word _));
+}
+
+-- lines that came to nothing
+pub kept_unmade : (w w' : Walk) (t : Test) (a o q : Operand) (f : Regs → ℕ)
+    → LiveTest (out_of w) t
+    → Valued w w' Dest.Fresh (Both a o) (word_of f) q
+    → ((fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w → TestHas sc t → Has sc a × Has sc o)
+    → KeptTest w w' t t
+kept_unmade w w' t a o q f live V need = Respelled-same w w' t live (
+    Emits-fewer w w' (of_test t []) [ q ]
+      (Emits-Valued w w' _ _ q (of_test t []) V (λ area ρ m. (f ρ, refl)) need))
+
+-- ---- by the sum
+pub sum_Has : (w : Walk) (t : Test) (b : Bounded) (s : Size) (o : Operand)
+    → Bounds t b
+    → Complements (out_of w) (values_of w) b.most s o
+    → (fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w
+    → TestHas sc t
+    → Has sc b.a × Has sc o
+sum_Has w t b s o bd cp fs sc told hb =
+    let H = Bounds-sides (Has sc) t b bd hb in
+    (H.0,
+      rw cp.2 (not_told fs sc (out_of w) (values_of w) b.most s cp.0 cp.1 told.knows H.1 cp.3).0)
+
+pub kept_sum : (w w' : Walk) (t : Test) (b : Bounded) (s : Size) (o q : Operand) (c : Cond)
+    → LiveTest (out_of w) t
+    → Bounds t b
+    → Complements (out_of w) (values_of w) b.most s o
+    → width_of s ≡ b.w
+    → c ≡ cond b.above Cond.Ult Cond.Uge
+    → Valued w w' Dest.Fresh (Both b.a o) (word_of (On s BinOp.Add b.a o)) q
+    → Made (out_of w') (values_of w') q BinOp.Add s b.a o
+    → KeptTest w w' t (Test.Int c b.w q b.a)
+kept_sum w w' t b s o q c live bd cp ws cs V made =
+    let base = of_test t [] in
+    let d = cp.0 in
+    let r = cp.1 in
+    let eo = cp.2 in
+    let def = cp.3 in
+    let E =
+      Emits-Valued w w' _ _ q base V (λ area ρ m. (On s BinOp.Add b.a o ρ, refl))
+        (sum_Has w t b s o bd cp) in
+    kept_by w w' t _
+      (Emits-carry w w' base base [ b.a ] [ q ] E
+        ((Bounds-sides (Live (out_of w)) t b bd live).0, tt)
+        λ fs sc told hb. (hb, ((Bounds-sides (Has sc) t b bd hb).0, tt)))
+      λ fs sc told pre gs sd k ht area ρ ρ' ε m u₀ u₁.
+        let H = Bounds-sides (Has sc) t b bd pre in
+        let N : operand ρ' b.most ≡ one s UnOp.Not (operand ρ' o) = rw eo (
+          (not_told fs sc (out_of w) (values_of w) b.most s d r told.knows H.1 def).1 area ρ ρ' ε m
+            u₀) in
+        let A : operand ρ' q ≡ at s BinOp.Add (operand ρ' b.a) (operand ρ' o) =
+          made _ _ k ht.0 area ρ ρ' ε m u₁ in
+        let same : tests Cond.Ule b.w (operand ρ' b.a) (operand ρ' b.most)
+            ≡ tests Cond.Uge b.w (operand ρ' q) (operand ρ' b.a) =
+          rw (← ws, N, A) (sum_word s _ _) in
+        bd.1 ρ'
+        ∙ turned_test b.above c Cond.Uge Cond.Ult b.w b.w (operand ρ' b.a) (operand ρ' b.most)
+            (operand ρ' q) (operand ρ' b.a) refl cs same
+
+-- ---- by the next word
+next_core : (a : ℕ)
+    → a < 18446744073709551616
+    → leb a 18446744073709551614 ≡ not (eqb ((a + 1) % 18446744073709551616) 0)
+next_core a p = elim (dec_lt a 18446744073709551615) [
+  | yes small ↦
+      let r : (a + 1) % 18446744073709551616 ≡ suc a = omega in
+      let some : eqb (suc a) 0 ≡ false = grind_qf in
+      rw (r, some) (true_of_Passes _ (Passes-leb a 18446744073709551614 omega))
+  | no large ↦ let e : a ≡ 18446744073709551615 = omega in rw e refl
+]
+
+next_word : (x : ℕ)
+    → tests Cond.Ule Width.W64 x 18446744073709551614
+      ≡ tests Cond.Ne Width.W64 (at Size.S64 BinOp.Add x 1) 0
+unfolding compare bin
+next_word x =
+    let a = low Size.S64 x in
+    let cut : low Size.S64 ((a + 1) % 18446744073709551616) ≡ (a + 1) % 18446744073709551616 =
+      omega in
+    next_core a (low-lt Size.S64 x) ∙ ap (λ (y : ℕ). not (eqb y 0)) (sym cut)
+
+pub next_Has : (w : Walk) (t : Test) (b : Bounded)
+    → Bounds t b
+    → (fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w
+    → TestHas sc t
+    → Has sc b.a × Has sc (Operand.Imm 1)
+next_Has w t b bd fs sc told hb = ((Bounds-sides (Has sc) t b bd hb).0, omega)
+
+pub kept_next : (w w' : Walk) (t : Test) (b : Bounded) (q : Operand) (c : Cond)
+    → Bounds t b
+    → b.w ≡ Width.W64
+    → b.most ≡ Operand.Imm 18446744073709551614
+    → c ≡ cond b.above Cond.Eq Cond.Ne
+    → Valued w w' Dest.Fresh
+        (Both b.a (Operand.Imm 1))
+        (word_of (On Size.S64 BinOp.Add b.a (Operand.Imm 1)))
+        q
+    → Made (out_of w') (values_of w') q BinOp.Add Size.S64 b.a (Operand.Imm 1)
+    → KeptTest w w' t (Test.Int c Width.W64 q (Operand.Imm 0))
+kept_next w w' t b q c bd wide most cs V made =
+    let base = of_test t [] in
+    let o = Operand.Imm 1 in
+    let E =
+      Emits-Valued w w' _ _ q base V (λ area ρ m. (On Size.S64 BinOp.Add b.a o ρ, refl))
+        (next_Has w t b bd) in
+    kept_by w w' t _
+      (Emits-carry w w' base base [ Operand.Imm 0 ] [ q ] E (tt, tt)
+        λ fs sc told hb. (hb, (omega, tt)))
+      λ fs sc told pre gs sd k ht area ρ ρ' ε m u₀ u₁.
+        let A : operand ρ' q ≡ at Size.S64 BinOp.Add (operand ρ' b.a) 1 =
+          made _ _ k ht.0 area ρ ρ' ε m u₁ in
+        let same : tests Cond.Ule b.w (operand ρ' b.a) (operand ρ' b.most)
+            ≡ tests Cond.Ne Width.W64 (operand ρ' q) 0 =
+          rw (wide, most, A) (next_word _) in
+        bd.1 ρ'
+        ∙ turned_test b.above c Cond.Ne Cond.Eq b.w Width.W64 (operand ρ' b.a) (operand ρ' b.most)
+            (operand ρ' q) 0 refl cs same
+
+-- ---- under a quotient
+-- the product of two words is below the square of the word's size, and so its upper half is a word
+upper_small : (a d : ℕ)
+    → a < 18446744073709551616
+    → d < 18446744073709551616
+    → a * d / 18446744073709551616 < 18446744073709551616
+upper_small a d p q =
+    let most : a * d ≤ a * 18446744073709551616 = mul-le-mul_left a omega in
+    let split = div-add-mod' (a * d) 18446744073709551616 in omega
+
+upper_word : (x y : ℕ)
+    → 0 < low Size.S64 y
+    → tests Cond.Ule Width.W64 x (18446744073709551615 / low Size.S64 y)
+      ≡ tests Cond.Eq Width.W64 (at Size.S64 BinOp.MulHigh x y) 0
+unfolding compare bin
+upper_word x y pos =
+    let a = low Size.S64 x in
+    let d = low Size.S64 y in
+    let pa = low-lt Size.S64 x in
+    let pd = low-lt Size.S64 y in
+    let q = 18446744073709551615 / d in
+    let qs : q ≤ 18446744073709551615 = div-le_self _ d in
+    let h = a * d / 18446744073709551616 in
+    let hs = upper_small a d pa pd in
+    let c₁ : low Size.S64 q ≡ q = mod-eq_of_lt omega in
+    let c₂ : low Size.S64 h ≡ h = mod-eq_of_lt hs in
+    rw (c₁, c₂)
+      (Bool-same _ _
+        (λ e.
+          let up : a * d ≤ 18446744073709551615 =
+            (le-div_iff_mul-le pos).0 (le_of_Passes-leb a q (rw e tt)) in
+          let none : h ≡ 0 = div-eq_of_lt omega in rw none refl)
+        λ e.
+          let none : h ≡ 0 = eq_of_Passes-eqb h 0 (rw e tt) in
+          let split = div-add-mod' (a * d) 18446744073709551616 in
+          let big : 0 < 18446744073709551616 = omega in
+          let rest = mod-lt (a * d) big in
+          let up : a * d ≤ 18446744073709551615 = omega in
+          true_of_Passes _ (Passes-leb a q ((le-div_iff_mul-le pos).1 up)))
+
+small_low : (s : Size) (d : ℕ) → d < 4294967296 → low s d ≡ d
+small_low Size.S32 d p = mod-eq_of_lt p
+small_low Size.S64 d p = mod-eq_of_lt omega
+
+product_word : (u : Width) (s : Size) (a d n : ℕ)
+    → a < 2 ^ bits (width u)
+    → a < 4294967296
+    → d < 4294967296
+    → 0 < low s d
+    → n < 2 ^ bits (width u)
+    → n < 18446744073709551616
+    → tests Cond.Ule u a (n / low s d) ≡ tests Cond.Ule Width.W64 (at Size.S64 BinOp.Mul a d) n
+unfolding compare
+product_word u s a d n pu pa pd pos pn pw =
+    let e₀ = small_low s d pd in
+    let pos' : 0 < d = rw e₀ at pos in
+    let qs : n / d ≤ n = div-le_self n d in
+    let c₁ : truncate (width u) a ≡ a = mod-eq_of_lt pu in
+    let c₂ : truncate (width u) (n / d) ≡ n / d = mod-eq_of_lt omega in
+    let most : a * d ≤ 4294967296 * d = mul-le-mul_right d omega in
+    let small : a * d < 18446744073709551616 = omega in
+    let c₃ : at Size.S64 BinOp.Mul a d ≡ a * d = mul_is Size.S64 a d ∙ mod-eq_of_lt small in
+    let c₄ : truncate (width Width.W64) (a * d) ≡ a * d = mod-eq_of_lt small in
+    let c₅ : truncate (width Width.W64) n ≡ n = mod-eq_of_lt pw in
+    rw (e₀, c₁, c₂, c₃, c₄, c₅)
+      (le_same _ _ _ _ (le-div_iff_mul-le pos').0 (le-div_iff_mul-le pos').1)
+
+-- ---- what a division tells
+div_reg : (out : Func) (v : Values) (x a b : Operand) (s : Size) (d : Reg)
+    → DefIs (Inst.Div DivOp.Div s d a b) out v x
+    → (e : Reg) × (x ≡ Operand.Reg e)
+div_reg out v (Operand.Reg e) a b s d def = (e, refl)
+div_reg out v (Operand.Imm n) a b s d def =
     absurd (subst (λ (i : Inst). Passes (ltb 0 (length (inputs i)))) def tt)
 
-zero_test : (is_not : Bool) (u : Width) (x : ℕ)
-    → x < 2 ^ bits (width u)
-    → tests (cond is_not Cond.Ne Cond.Eq) u x 0 ≡ differ is_not (eqb x 0)
-unfolding compare
-zero_test true u x fits =
-    let nil : truncate (width u) 0 ≡ 0 = mod-eq_of_lt (two-pow-pos _) in
-    rw (mod-eq_of_lt fits, nil) (sym (differ-true _))
-zero_test false u x fits =
-    let nil : truncate (width u) 0 ≡ 0 = mod-eq_of_lt (two-pow-pos _) in
-    rw (mod-eq_of_lt fits, nil) (sym (plain_word _))
+-- a register that a fact names is in the scope of the fact
+pub scoped : (b : Bool) → (¬ Passes b → ⊥) → Passes b
+scoped true f = tt
+scoped false f = absurd (f λ x. x)
 
-pub asks_rest : (w : Walk) (q : Asked) (u : Width) (x found : Operand) (n : ℕ) (d g : Reg)
-    → q.a ≡ Operand.Reg g
+rhs_has : (sc : ℕ → Bool) (x : ℕ) (s : Size) (e d : Reg) (a b : Operand)
+    → b ≡ Operand.Reg d
+    → Speaks sc (is x (Inst.Div DivOp.Div s e a b))
+    → Passes (sc d.id)
+rhs_has sc x s e d a b is_d says = scoped _ λ out.
+    let n : NotIn d.id b = (says d.id out).1.1.0 in
+    let n' : NotIn d.id (Operand.Reg d) = rw is_d at n in n' refl
+
+lhs_has : (sc : ℕ → Bool) (x : ℕ) (s : Size) (e d : Reg) (b : Operand)
+    → Speaks sc (is x (Inst.Div DivOp.Div s e (Operand.Reg d) b))
+    → Passes (sc d.id)
+lhs_has sc x s e d b says = scoped _ λ out. (says d.id out).1.0 refl
+
+-- the word of a dividend that is known
+known_word :
+    (fs : List Fact) (sc : ℕ → Bool) (out : Func) (v : Values) (x : ℕ) (s : Size) (e : Reg)
+    (o b r : Operand) (n : ℕ)
+    → Knows fs sc out v
+    → Speaks sc (is x (Inst.Div DivOp.Div s e o b))
+    → Resolved r v o
+    → r ≡ Operand.Imm n
+    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
+    → operand ρ' o ≡ n
+known_word fs sc out v x s e (Operand.Imm k) b r n told says res is_n area ρ ρ' ε m under =
+    ap (operand ρ') (sym res ∙ is_n)
+known_word fs sc out v x s e (Operand.Reg d) b r n told says res is_n area ρ ρ' ε m under =
+    (Resolved-tells fs sc out v (Operand.Reg d) r told (lhs_has sc x s e d b says) res).1 area ρ ρ'
+      ε m under
+    ∙ ap (operand ρ') is_n
+
+pub quotient_of : (w : Walk) (x o by r q : Operand) (s : Size) (k n : ℕ)
+    → Divides (out_of w) (values_of w) x s o by
+    → Finds (dom_of w) (table_of w) (Key.Divided DivOp.Div s o by) w.block (Option.some q)
+    → q ≡ x
+    → (e : Reg) × (by ≡ Operand.Reg e)
+    → Resolved r (values_of w) o
+    → r ≡ Operand.Imm k
+    → n ≡ low s k
+    → Quotient w x n s by
+quotient_of w x o by r q s k n dv finds same reg res is_k low_k fs sc told hx =
+    let X = div_reg (out_of w) (values_of w) x o by s dv.0 dv.1 in
+    let says₀ : Speaks sc (fact_of (Key.Divided DivOp.Div s o by) q) =
+      rw (finds.2, finds.3) at (told.spoken finds.0 finds.1 finds.4).0 in
+    let says : Speaks sc (is X.0.id (Inst.Div DivOp.Div s X.0 o by)) = rw (same, X.1) at says₀ in
+    let R = row-over fs sc w DivOp.Div s o by q told finds in
+    (rw reg.1 (rhs_has sc X.0.id s X.0 reg.0 o by reg.1 says),
+      λ area ρ ρ' ε m under.
+        let S = div-some s _ _ _ (R.1 area ρ ρ' ε m under) in
+        let W =
+          known_word fs sc _ _ X.0.id s X.0 o by r k told.knows says res is_k area ρ ρ' ε m under in
+        (S.0,
+          ap (operand ρ') (sym same)
+            ∙ S.1
+            ∙ ap (λ (z : ℕ). low s z / low s (operand ρ' by)) W
+            ∙ ap (λ (z : ℕ). z / low s (operand ρ' by)) (sym low_k)))
+
+pub Divides-Live : (w : Walk) (t : Test) (b : Bounded) (s : Size) (o by : Operand)
     → WalkOk w
-    → Live (out_of w) x
-    → DefIs (Inst.Div DivOp.Rem q.s d q.a (Operand.Imm n)) (out_of w) (values_of w) x
-    → Finds
-        (dom_of w)
-        (table_of w)
-        (Key.Divided DivOp.Rem q.s q.a (Operand.Imm n))
-        w.block
-        (Option.some found)
-    → found ≡ x
-    → q.by ≡ low q.s n
-    → q.by < 2 ^ bits (width u)
-    → AsksRest w (Test.Int (cond q.is_not Cond.Ne Cond.Eq) u x (Operand.Imm 0)) q
-asks_rest w q u x found n d g is_reg ok live def finds same is_by fits =
-    ((def_Live (out_of w) (values_of w) _ x ok.readable live def).0,
-      λ fs sc told pre.
-        let says : Speaks sc (fact_of (Key.Divided DivOp.Rem q.s q.a (Operand.Imm n)) found) =
-          rw (finds.2, finds.3) at (told.spoken finds.0 finds.1 finds.4).0 in
-        (rw is_reg (
-            rest_has sc (out_of w) (values_of w) x (Operand.Imm n) q.s d g (rw is_reg at def)
-              (rw (same, is_reg) at says)),
-          λ area ρ ρ' ε m under.
-            let R = row-over fs sc w DivOp.Rem q.s q.a (Operand.Imm n) found told finds in
-            let S = rem_some q.s _ _ _ (R.1 area ρ ρ' ε m under) in
-            let is : operand ρ' x ≡ low q.s (operand ρ' q.a) % q.by = rw (← same, is_by) S.1 in
-            let some : 0 < q.by = rw is_by S.0 in
-            let rest = mod-lt (low q.s (operand ρ' q.a)) some in
-            rw (← is) (zero_test q.is_not u (operand ρ' x) omega)))
+    → LiveTest (out_of w) t
+    → Bounds t b
+    → Divides (out_of w) (values_of w) b.most s o by
+    → Live (out_of w) by
+Divides-Live w t b s o by ok live bd dv =
+    (def_Live (out_of w) (values_of w) _ b.most ok.readable
+      (Bounds-sides (Live (out_of w)) t b bd live).1 dv.1).1.0
+
+-- the low bits at a size, as word::low gives them at that size's width
+pub low_word :
+    (s : Size) (u : Width) (k n : ℕ) → u ≡ width_of s → n ≡ k % 2 ^ bits (width u) → n ≡ low s k
+low_word Size.S32 u k n e f = rw e at f
+low_word Size.S64 u k n e f = rw e at f
+
+-- only a division of 64 bits gives the largest word
+pub quotient_max : (w : Walk) (x by : Operand) (s : Size) (k n : ℕ)
+    → n ≡ low s k
+    → n ≡ 18446744073709551615
+    → Quotient w x n s by
+    → Quotient w x 18446744073709551615 Size.S64 by
+quotient_max w x by Size.S32 k n e f Q = let small = low-lt Size.S32 k in absurd omega
+quotient_max w x by Size.S64 k n e f Q = rw f at Q
+
+pub Quotient-Has : (w : Walk) (t : Test) (b : Bounded) (n : ℕ) (s : Size) (by : Operand)
+    → Bounds t b
+    → Quotient w b.most n s by
+    → (fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w
+    → TestHas sc t
+    → Has sc b.a × Has sc by
+Quotient-Has w t b n s by bd Q fs sc told hb =
+    let H = Bounds-sides (Has sc) t b bd hb in (H.0, (Q fs sc told H.1).0)
+
+-- what the tables tell of the size of an operand
+abbrev pub Fitting : Walk → Operand → Width → Type 0
+Fitting w x u =
+    (fs : List Fact) (sc : ℕ → Bool)
+    → ToldAt fs sc w
+    → Has sc x
+    → (area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem) → Under fs area ρ ρ' ε m
+    → operand ρ' x < 2 ^ bits (width u)
+
+pub Fitting-of : (w : Walk) (x : Operand) (k : Known) (u : Width)
+    → KnownIs k (values_of w) x
+    → Fits (width u) (k_of k)
+    → Fitting w x u
+Fitting-of w x k u known fits fs sc told has area ρ ρ' ε m under =
+    fitted (width u) (k_of k) fits
+      (Known-Tells fs sc (out_of w) (values_of w) x k told.knows has known area ρ ρ' ε m under)
+
+pub kept_half : (w w' : Walk) (t : Test) (b : Bounded) (by q : Operand) (c : Cond)
+    → Bounds t b
+    → b.w ≡ Width.W64
+    → Quotient w b.most 18446744073709551615 Size.S64 by
+    → c ≡ cond b.above Cond.Ne Cond.Eq
+    → Valued w w' Dest.Fresh (Both b.a by) (word_of (On Size.S64 BinOp.MulHigh b.a by)) q
+    → Made (out_of w') (values_of w') q BinOp.MulHigh Size.S64 b.a by
+    → KeptTest w w' t (Test.Int c Width.W64 q (Operand.Imm 0))
+kept_half w w' t b by q c bd ws Q cs V made =
+    let base = of_test t [] in
+    let E =
+      Emits-Valued w w' _ _ q base V (λ area ρ m. (On Size.S64 BinOp.MulHigh b.a by ρ, refl))
+        (Quotient-Has w t b 18446744073709551615 Size.S64 by bd Q) in
+    kept_by w w' t _
+      (Emits-carry w w' base base [ Operand.Imm 0 ] [ q ] E (tt, tt)
+        λ fs sc told hb. (hb, (omega, tt)))
+      λ fs sc told pre gs sd k ht area ρ ρ' ε m u₀ u₁.
+        let H = Bounds-sides (Has sc) t b bd pre in
+        let R = (Q fs sc told H.1).1 area ρ ρ' ε m u₀ in
+        let A : operand ρ' q ≡ at Size.S64 BinOp.MulHigh (operand ρ' b.a) (operand ρ' by) =
+          made _ _ k ht.0 area ρ ρ' ε m u₁ in
+        let same : tests Cond.Ule b.w (operand ρ' b.a) (operand ρ' b.most)
+            ≡ tests Cond.Eq Width.W64 (operand ρ' q) 0 =
+          rw (ws, R.1, A) (upper_word (operand ρ' b.a) (operand ρ' by) R.0) in
+        bd.1 ρ'
+        ∙ turned_test b.above c Cond.Eq Cond.Ne b.w Width.W64 (operand ρ' b.a) (operand ρ' b.most)
+            (operand ρ' q) 0 refl cs same
+
+pub kept_number : (w : Walk) (above : Bool) (high a : Operand) (n : ℕ) (d : Reg)
+    → WalkOk w
+    → Live (out_of w) high
+    → DefIs (Inst.Bin BinOp.MulHigh Size.S64 d a (Operand.Imm n)) (out_of w) (values_of w) high
+    → 0 < n
+    → KeptTest w w (Test.Int (cond above Cond.Ne Cond.Eq) Width.W64 high (Operand.Imm 0)) (
+        Test.Int
+          (cond above Cond.Ugt Cond.Ule)
+          Width.W64 a
+          (Operand.Imm (18446744073709551615 / n)))
+kept_number w above high a n d ok live def pos =
+    let most = 18446744073709551615 / n in
+    let small : most ≤ 18446744073709551615 = div-le_self _ n in
+    let told_of = λ (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w) (has : Has sc high).
+      join_told fs sc (out_of w) (values_of w) high a (Operand.Imm n) BinOp.MulHigh Size.S64 d
+        told.knows has def in
+    kept_by w w _ _
+      (Emits-carry w w [ high, Operand.Imm 0 ] [] [ a, Operand.Imm most ] []
+        (Emits-start w [] [] ok tt λ sc h. tt)
+        ((def_Live (out_of w) (values_of w) _ high ok.readable live def).0, (tt, tt))
+        λ fs sc told hb. (tt, ((told_of fs sc told hb.0).0, (omega only small, tt))))
+      λ fs sc told pre gs sd k ht area ρ ρ' ε m u₀ u₁.
+        let J = told_of fs sc told pre.0 in
+        let whole : low Size.S64 n ≡ n = mod-eq_of_lt J.1 in
+        let same : tests Cond.Eq Width.W64 (operand ρ' high) 0
+            ≡ tests Cond.Ule Width.W64 (operand ρ' a) most =
+          ap (λ h. tests Cond.Eq Width.W64 h 0) (J.2 area ρ ρ' ε m u₀)
+          ∙ sym (upper_word (operand ρ' a) n (omega only (whole, pos)))
+          ∙ ap (λ k. tests Cond.Ule Width.W64 (operand ρ' a) (18446744073709551615 / k)) whole in
+        either above (operand ρ' high) (operand ρ' a) most same
+  where
+    either : (above : Bool) (h x most : ℕ)
+        → tests Cond.Eq Width.W64 h 0 ≡ tests Cond.Ule Width.W64 x most
+        → tests (cond above Cond.Ne Cond.Eq) Width.W64 h 0
+          ≡ tests (cond above Cond.Ugt Cond.Ule) Width.W64 x most
+    either false h x most same = same
+    either true h x most same =
+        tests-negated Cond.Eq Width.W64 h 0
+        ∙ ap not same
+        ∙ sym (tests-negated Cond.Ule Width.W64 x most)
+
+pub kept_product :
+    (w w' : Walk) (t : Test) (b : Bounded) (by q : Operand) (c : Cond) (n : ℕ) (s : Size)
+    → Bounds t b
+    → Fitting w b.a b.w
+    → Fitting w b.a Width.W32
+    → Fitting w by Width.W32
+    → n < 2 ^ bits (width b.w)
+    → n < 18446744073709551616
+    → Quotient w b.most n s by
+    → c ≡ cond b.above Cond.Ugt Cond.Ule
+    → Valued w w' Dest.Fresh (Both b.a by) (word_of (On Size.S64 BinOp.Mul b.a by)) q
+    → Made (out_of w') (values_of w') q BinOp.Mul Size.S64 b.a by
+    → KeptTest w w' t (Test.Int c Width.W64 q (Operand.Imm n))
+kept_product w w' t b by q c n s bd fa fb fd pn pw Q cs V made =
+    let base = of_test t [] in
+    let E =
+      Emits-Valued w w' _ _ q base V (λ area ρ m. (On Size.S64 BinOp.Mul b.a by ρ, refl))
+        (Quotient-Has w t b n s by bd Q) in
+    kept_by w w' t _
+      (Emits-carry w w' base base [ Operand.Imm n ] [ q ] E (tt, tt)
+        λ fs sc told hb. (hb, (pw, tt)))
+      λ fs sc told pre gs sd k ht area ρ ρ' ε m u₀ u₁.
+        let H = Bounds-sides (Has sc) t b bd pre in
+        let Y = Q fs sc told H.1 in
+        let R = Y.1 area ρ ρ' ε m u₀ in
+        let A : operand ρ' q ≡ at Size.S64 BinOp.Mul (operand ρ' b.a) (operand ρ' by) =
+          made _ _ k ht.0 area ρ ρ' ε m u₁ in
+        let same : tests Cond.Ule b.w (operand ρ' b.a) (operand ρ' b.most)
+            ≡ tests Cond.Ule Width.W64 (operand ρ' q) n =
+          rw (R.1, A)
+            (product_word b.w s (operand ρ' b.a) (operand ρ' by) n
+              (fa fs sc told H.0 area ρ ρ' ε m u₀) (fb fs sc told H.0 area ρ ρ' ε m u₀)
+              (fd fs sc told Y.0 area ρ ρ' ε m u₀) R.0 pn pw) in
+        bd.1 ρ'
+        ∙ turned_test b.above c Cond.Ule Cond.Ugt b.w Width.W64 (operand ρ' b.a) (operand ρ' b.most)
+            (operand ρ' q) n refl cs same

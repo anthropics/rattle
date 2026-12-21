@@ -1,523 +1,309 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the functions for a call write.
+-- What the functions that write a call's operations add, and those that read tables.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Calls use
-    ForEach, IsNext, by_size, one_word, ops_from, passing_of, returning_of, taken_of, wanted,
-    word_in
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Internal.Aggregates use AimsAt
 from Rattle.flat.specs.Internal.Data use
-    Goes, Holds, IsFit, IsFree, IsNumber, IsThere, IsUnder, IsWord, KeepsLists, Lowers, NoVariable,
-    Points, Runs, Writes, made_of, making, mark_for, mark_of_object, word_at
-from Rattle.flat.specs.Internal.Fine use IsSide, MayFollow
-from Rattle.flat.specs.Internal.Lines use coming_in, going_out
-from Rattle.flat.specs.Internal.Types use IsType, is_float
-from Rattle.flat.specs.Open use count
-from Rattle.flat.specs.Ready use IsFormOf
-from Rattle.flat.types use
-    calls-Callee as Callees, calls-Callee as Written-Callee, calls-Slots as Slots,
-    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Data-Type
-from Rattle.flat_ir.specs.Meaning use value
-from Rattle.flat_ir.specs.Program use Encloses, key_of, lasting, op_at
-from Rattle.flat_ir.specs.Words use Word
+    Goes, IsAddress, IsNumber, IsWord, Leads, Lowers, NoVariable, Runs, Writes, made_of
+from Rattle.flat.specs.Internal.Fine use IsConstant
+from Rattle.flat.specs.Open use IsAimedAt, count
+from Rattle.flat.specs.View use program_of
+from Rattle.flat.types use data-Lowerer as Lowerer, fold-Address as Address
+use Rattle.flat_ir.specs.Meaning
+from Rattle.flat_ir.specs.Program use jump, kind_at, nothing, parameter_keys, symbol_at
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Holding use Stands
-from Rattle.flat_rules.specs.Reading.Avoiding use Avoids
-from Rattle.flat_rules.specs.Reading.Data use Regs, memory
-from Rattle.flat_rules.specs.Reading.Keys use slot_key
-from Rattle.flat_rules.specs.Reading.Known use
-    IsInside, IsKept, IsSettled, Run, base, reader_of, start_of, stored, this
-from Rattle.flat_rules.specs.Reading.Lines use action_of
-from Rattle.flat_rules.specs.Reading.Moving use Facts, IsNew, IsWithin, Made
-from Rattle.flat_rules.specs.Reading.Staging use
-    AgreeEach, Agrees, AreStaged, Argument, IsCallAt, IsLendable, IsOld, IsPrivate, IsStaged,
-    room_for
-from Rattle.limits.specs.TheConstants use MAX_FIXED_VALUE_BYTES
-use Rattle.o3_interface.specs.Lowered
+from Rattle.flat_rules.specs.Reading.Inside use inside
+from Rattle.flat_rules.specs.Reading.Known use Run, operand, reader_of
+from Rattle.flat_rules.specs.Reading.Lines use AreAt, AreFound, GoFirst, IsLine
+use Rattle.flat_rules.specs.Reading.Moving
+from Rattle.flat_rules.specs.Reading.Moving use IsWithin, Moves, taken_of
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_interface.specs.Names use Action, to_descriptor, to_pointer, to_symbol
-from Rattle.o3_tracking.specs.Activation use setting
-from Rattle.o3_tracking.specs.Homes use IsImage
-from Rattle.o3_tracking.specs.Known use Known, Scope, lending, with_loans, without
-from Rattle.o3_tracking.specs.Reading.Invoking use Reaches, waiting
-from Rattle.o3_tracking.specs.Reading.Reader use IsLater, Shows
-from Rattle.o3_tracking.specs.Reading.Statements use At
-from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, AreApartFrom, AreHidden, Loans
-from Rattle.o3_tracking.specs.Words use IsAboveCallee
+from Rattle.o3_interface.specs.Names use to_symbol
+from Rattle.o3_tracking.specs.Known use Known, Scope
+from Rattle.o3_tracking.specs.Reading.Builtins.Finding use
+    FindsWord, LoadsFilled, RaisesTwo, ReadsCache, StopsIf
+from Rattle.o3_tracking.specs.Reading.Builtins.Tables use
+    FindsDescriptor, FindsSlot, FindsTable, FindsWitness, HasShortcut, IsAsked, IsOwnTable,
+    Measurement, MeasuresFrom, ReadsPointer, Starts, TrustsLayout, offset_of
+from Rattle.o3_tracking.specs.Reading.Calling use AreWholeOrNone, SendsEach
+from Rattle.o3_tracking.specs.Reading.Reader use IsMore, Taken
+from Rattle.o3_tracking.specs.Reading.Within use Finds
 from Rattle.object.types use symbol-Symbol as Symbol, symbol-Symbol as Symbols
-from Rattle.wide_run.specs.Run use Bytes
-from Rattle.x64_backend.specs.Meaning use passing_from
-from Rattle.x64_backend.types use signature-Passing as Passing
-use Rattle.x64_refinement.specs.Convention
-from Rattle.x64_refinement.specs.Convention use
-    Taken, after_argument, after_arguments, by_address, next_slot, none_taken, padded, take_next,
-    type_of
-from Rattle.x64_refinement.specs.Linking use signature_in
-use RattleDenotation.Operations
-from RattleFunction.Agreement use IsWellFormed
-from RattleFunction.Processor use function
-use RattleLanguage.Bytes as Mir
-from RattleLanguage.Bytes use range
-from RattleLanguage.Options use only_if
-from RattleLanguage.Syntax use Local
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Callee, Value
+from RattleIntegers.Integer use ℤ
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Value use to_function
+from RattleLemmas.Words use displace
 from RattleMachine.Thread use Computation
+from RattleTables.Requests use Home, Request
 from RattleTables.Table use IsIn
-from RattleTrees.Tree use trigger, ◌>>=◌
 from native.Bool use eqb
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, not, true
+from native.List use get_or, length
+from std.Bool use cond, true
 from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inr, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
--- ## Objects for the call
+-- Only these operations and symbols are new.
+pub record Pushed (old new : Lowerer) (ops : List Op) (symbols : List Symbol) : Type 0 where
+  pub is : new ≡ record old { b.ops = old.b.ops ++ ops; b.symbols = old.b.symbols ++ symbols }
 
-abbrev pub made_in : Lowerer → (scope : ℕ) → Made
-made_in l scope = record (made_of l) { scope = scope }
+abbrev pub word_register : (index : ℕ) → ℕ
+word_register index = get_or [ 7, 6, 2, 1, 8, 9 ] index 0
 
-abbrev pub HasScope : Lowerer → Type 0
-HasScope l = (l.b.scope < length l.b.objects) ⊎ (2 ^ 32 - 2 ≤ l.b.scope)
+abbrev pub going_out : (register value : ℕ) → Op
+going_out register value = record nothing { kind = Kind.Outgoing; x = register; a = value }
 
-abbrev pub IsInner : Lowerer → (scope : ℕ) → Type 0
-IsInner l scope = ((scope ≡ l.b.scope) × HasScope l) ⊎ Encloses l.b.objects l.b.scope scope
+abbrev pub coming_in : (register class : ℕ) → Op
+coming_in register class = record nothing { kind = Kind.Incoming; x = register; class = class }
 
-mod _ (old new : Lowerer) (outer inner : ℕ) where
-  -- At most one object is made, and then its scope is the inner one.
-  abbrev pub Nests : (bound : ℕ) → Type 0
-  Nests bound =
-      ((inner ≡ outer) × (bound ≡ 0))
-      ⊎ ((inner ≡ length old.b.objects)
-          × (bound ≡ suc inner)
-          × (bound ≤ length new.b.objects)
-          × Encloses new.b.objects outer inner)
+abbrev pub in_order : (first : ℕ) (values : List ℕ) → List Op
+in_order _ [] = []
+in_order first (value ∷ rest) = going_out (word_register first) value ∷ in_order (suc first) rest
 
-  pub record AddsTemporary (size result : ℕ) : Type 1 where
-    pub lists : KeepsLists old new
-    pub is_next : (inner ≡ length old.b.objects) × (length new.b.objects ≡ suc inner)
-    pub room :
-        get_elem? new.b.objects inner
-        ≡ some (record { size = padded size; align = 8; outer = outer })
+abbrev pub routine_ops : Lowerer → (arguments : List ℕ) (rarity : ℕ) → List Op
+routine_ops l arguments rarity =
+    in_order 0 arguments
+    ++ [ record nothing { kind = Kind.Call; c = length l.b.symbols; d = rarity }, coming_in 0 8 ]
+
+abbrev pub unless_any : (value : ℕ) → Option ℕ
+unless_any value = cond (eqb value 0) none (some value)
+
+abbrev pub AreWords : Lowerer → (values : List ℕ) → Type 0
+AreWords l values = (value : ℕ) → IsIn value values → IsWord l value
+
+-- The words go in the first registers, and the result comes in `rax`.
+pub record CallsRoutine (it : Run) (from to : ℕ) (symbol : Symbol) (arguments : List ℕ) (result : ℕ)
+    : Type 1 where
+  pub number : ℕ
+  pub row : it.call.scene.names.callee number ≡ jump (to_symbol symbol) 0
+  pub written :
+      (call : Op) × AreAt it.program from (in_order 0 arguments ++ [ call, coming_in 0 8 ])
+      × ((call.kind ≡ Kind.Call) × (call.x ≡ 0) × (call.c < 2 ^ 32))
+      × (symbol_at it.program call.c ≡ symbol)
+      × (to ≡ from + length arguments + 2)
+  pub is_last : result + 1 ≡ to
+  pub starts : ¬ (kind_at it.program from ≡ Kind.Loop)
+  pub plain_line :
+      IsLine it from to number
+        (λ regs words. GoFirst it arguments regs words × (length words ≡ length (parameter_keys 0)))
+        (λ results now.
+          Meaning.number it.program it.placement now 8 result ≡ some (get_or results 0 0))
+        (AreFound it arguments)
+  pub line :
+      IsLine it from to number
+        (λ regs words.
+          (numbers : List ℕ) × SendsEach (reader_of it) (map unless_any arguments) regs numbers
+          × (rest : List ℕ) × (words ≡ numbers ++ rest)
+          × (length words ≡ 16))
+        (λ results now.
+          Meaning.number it.program it.placement now 8 result ≡ some (get_or results 0 0))
+        (AreWholeOrNone (reader_of it) (map unless_any arguments))
+
+pub record WritesRoutine (old new : Lowerer) (symbol : Symbol) (arguments : List ℕ) (result : ℕ)
+    : Type 1 where
+  pub keeps : new ≡ record old { b.ops = new.b.ops; b.symbols = new.b.symbols }
+  pub writes :
+      Writes old new NoVariable
+        λ it. CallsRoutine it (count old.b) (count new.b) symbol arguments result
+  pub is_word : IsWord new result
+
+-- ## Words of tables
+
+abbrev pub taken_by : Lowerer → Taken
+taken_by l = taken_of (made_of l)
+
+abbrev pub here : Lowerer → Option ℕ
+here l = some (count l.b)
+
+-- Binding a label would leave the last operation alone.
+abbrev pub EndsStraight : Lowerer → Type 0
+EndsStraight l = ¬ (kind_at (program_of l.b) (count l.b - 1) ≡ Kind.Jump)
+
+abbrev pub slots_of : Run → Mir.FunctionId → ℕ
+slots_of it id = it.call.scene.linked.address (Symbols.Shortcut id)
+
+mod _ (old new : Lowerer) where
+  -- The code finds a word, within a statement of any scope.
+  pub record LooksUp (result : ℕ) (Deed : Run → Scope → Type 1) : Type 1 where
+    pub keeps : new ≡ record old { b = new.b }
     pub is_word : IsWord new result
-    pub runs : Runs old new NoVariable λ it known now.
-        Goes old new it known now
-          (making (suc inner))
-          (λ _ _. Unit)
-          (IsFree it now result (mark_of_object it now inner) (start_of it inner) (padded size))
+    pub same_reach : new.b.is_reached ≡ old.b.is_reached
+    pub writes :
+        Writes old new NoVariable
+          λ it. (scope : Scope) → IsWithin it (made_of old) scope → Deed it scope
 
-  abbrev pub MakesTemporary : (size result : ℕ) → Type 1
-  MakesTemporary size result =
-      Lowers old new (size ≤ MAX_FIXED_VALUE_BYTES → IsInner old outer → AddsTemporary size result)
-
--- ## One argument
-
--- Each operation takes the next slot of its kind.
-abbrev pub AreInSlots : (before : Taken) → List Op → (after : Taken) → Type 0
-AreInSlots before [] after = after ≡ before
-AreInSlots before (first ∷ rest) after =
-    (is_float : Bool) × (key_of first ≡ slot_key (next_slot (wanted is_float) before))
-    × AreInSlots (take_next (wanted is_float) before) rest after
-
-abbrev pub Suits : Passing → Data-Type → Type 0
-Suits way ty = (way ≡ Passing.Address) ⊎ (way ≡ passing_of ty) ⊎ (way ≡ one_word ty)
-
-abbrev pub SuitsResult : Passing → Data-Type → Type 0
-SuitsResult way ty = (way ≡ Passing.Address) ⊎ (way ≡ returning_of ty) ⊎ (way ≡ by_size ty)
-
--- A callee may read a value that is in memory where it is.
-abbrev pub MayStay : (it : Run) → MirState → Made → Datum → (address : ℕ) → Type 0
-MayStay it now made own address =
-    (own.ty.form ≡ Form.Memory) × ¬ (own.at ≡ 2 ^ 32 - 1)
-    → IsOld it made address own.ty.size
-      × (address < 2 ^ 63
-          → IsAboveCallee (this it) now (λ _. 0) (range address (padded own.ty.size)))
-
-abbrev pub HasLow : (it : Run) → MirState → (index size : ℕ) → Mir.Bytes → Facts
-HasLow it now index size image regs _ =
-    (own : Word) × (value it.program it.placement regs.state index ≡ some own)
-    × ((i : ℕ) → (i < size) × (i < 8) → Stands (this it) regs.hiding now (image i) (own i))
-
-abbrev pub IsFirst : (it : Run) → MirState → Made → Passing → (index size : ℕ) → Mir.Bytes → Facts
-IsFirst it now made Passing.Address index size image regs bytes =
-    (mark : Option ℕ) × (address : ℕ) × Points it now index mark address regs bytes
-    × IsUnder it now mark address size image regs bytes
-    × IsPrivate it now mark address size
-    × IsOld it made address size
-IsFirst it now _ _ index size image regs bytes = HasLow it now index size image regs bytes
-
-abbrev pub is_float_word : Passing → Data-Type → Bool
-is_float_word Passing.Address _ = false
-is_float_word _ ty = is_float ty.form
-
-abbrev pub takes_as_is : (slot : Op) → Passing → Bool
-takes_as_is _ Passing.Address = true
-takes_as_is slot _ = eqb slot.class 16
-
-abbrev pub IsArgument : Lowerer → Datum → Passing → Type 0
-IsArgument l own way = IsType own.ty × IsThere l own × Suits way own.ty
-
-mod _ (old new : Lowerer) where
-  abbrev pub FindsFirst : (outer inner : ℕ) → Passing → Datum → (result : ℕ) → Type 1
-  FindsFirst outer inner way own result = Lowers old new (
-      IsArgument old own way × ¬ (way ≡ Passing.Nothing) × IsInner old outer
-      → KeepsLists old new
-        × IsSide new.b (is_float_word way own.ty) result
-        × (bound : ℕ) × Nests old new outer inner bound
+  abbrev pub FindsEntry : (table : ℕ) (offset : ℤ) (result : Address) → Type 1
+  FindsEntry table offset result = Lowers old new (
+      IsWord old table
+      → (new ≡ record old { b = new.b })
+        × IsAddress new result
         × Runs old new NoVariable λ it known now.
-          (address : ℕ) (image : Mir.Bytes)
-          → MayStay it now (made_in old outer) own address
-          → Goes old new it known now (making bound) (Holds it now old own address image)
-              (IsFirst it now (made_in new inner) way result own.ty.size image))
+          (start : ℕ)
+          → Goes old new it known now Moving.nothing (IsNumber it now table start)
+              (Leads it now result none (displace start offset)))
 
-  abbrev pub ChangesSide : (word : ℕ) → Data-Type → (suits : Bool) (result : ℕ) → Type 1
-  ChangesSide word ty suits result = Lowers old new (
-      (suits ≡ true → (new ≡ old) × (result ≡ word))
-      × (suits ≡ false
-          → IsType ty × IsSide old.b (is_float ty.form) word
-          → KeepsLists old new
-            × IsWord new result
-            × Runs old new NoVariable λ it known now.
-              (image : Mir.Bytes)
-              → Goes old new it known now (making 0) (HasLow it now word ty.size image)
-                  (HasLow it now result ty.size image)))
+  abbrev pub LoadsWord : (table : ℕ) (offset : ℤ) (result : ℕ) → Type 1
+  LoadsWord table offset result = Lowers old new (
+      IsWord old table
+      → ¬ (IsConstant new.b result)
+        × LooksUp result λ it scope.
+          LoadsFilled (inside it scope) (taken_by old) (here old) (here new) table offset result)
 
-  pub record IsRenewed (word result : ℕ) : Type 1 where
-    pub lists : KeepsLists old new
-    pub side : IsWord new result
-    pub runs : Runs old new NoVariable λ it known now. (size : ℕ) (image : Mir.Bytes)
-        → Goes old new it known now
-            (making 0)
-            (HasLow it now word size image)
-            (HasLow it now result size image)
+  abbrev pub ReadsSlot : (table : ℕ) (offset : ℤ) (result : ℕ) → Type 1
+  ReadsSlot table offset result = Lowers old new (
+      IsWord old table
+      → ¬ (IsConstant new.b result)
+        × LooksUp result λ it scope.
+          ReadsCache (inside it scope) (taken_by old) (here old) (here new) table offset result)
 
-  abbrev pub Renews : (word result : ℕ) → Type 1
-  Renews word result = Lowers old new (IsWord old word → IsRenewed word result)
+  -- The same, with no word to show for it.
+  pub record Checks (Deed : Run → Scope → Type 1) : Type 1 where
+    pub keeps : new ≡ record old { b = new.b }
+    pub is_reached : new.b.is_reached ≡ true
+    pub writes :
+        Writes old new NoVariable
+          λ it. (scope : Scope) → IsWithin it (made_of old) scope → Deed it scope
 
-  abbrev pub FindsSecond : Passing → Datum → (result : ℕ) → Type 1
-  FindsSecond way own result = Lowers old new (
-      (way ≡ Passing.TwoWords
-        → IsWord old (word_at old own 1)
-        → IsRenewed (word_at old own 1) result)
-      × (¬ (way ≡ Passing.TwoWords) → new ≡ old))
+  abbrev pub CanTest : (word : ℕ) → Type 0
+  CanTest word = IsWord old word × ¬ (IsConstant old.b word) × (old.b.is_reached ≡ true)
 
-  abbrev pub PassesSecond : (before after : Slots) → Passing → (word : ℕ) → Type 0
-  PassesSecond before after Passing.TwoWords word =
-      (slot : Op) × IsNext before after Kind.Outgoing false slot
-      × (new ≡ record old { outgoing = old.outgoing ++ [ record slot { a = word } ] })
-  PassesSecond before after _ _ = (new ≡ old) × (after ≡ before)
+  -- The code jumps to the label unless the word is this number.
+  pub record Tests (word n done : ℕ) : Type 1 where
+    pub keeps : new ≡ record old { b = new.b }
+    pub is_new : (done ≡ length old.b.targets) × (done < length new.b.targets)
+    pub is_reached : new.b.is_reached ≡ true
+    pub is_aimed_at : IsAimedAt new.b done
+    pub writes : Writes old new NoVariable λ it.
+        (known : Known) (now : MirState) (seen : ℕ) (there : Option ℕ)
+        → AimsAt new it.program done there
+        → Moves it
+            (made_of old)
+            (cond (eqb seen n) (here new) there)
+            known now Moving.nothing
+            (IsNumber it now word seen)
+            λ _ _ _ _. Unit
 
-  abbrev pub MayGo : List Op → Type 0
-  MayGo ops = (op : Op) → IsIn op ops → (op.kind ≡ Kind.Outgoing) × MayFollow new.b op
+  abbrev pub StartsTest : (word n done : ℕ) → Type 1
+  StartsTest word n done = n < 2 ^ 64 → Lowers old new (CanTest word → Tests word n done)
 
-  pub record Stages (before after : Slots) (outer inner : ℕ) (way : Passing) (own : Datum)
-      : Type 1 where
-    pub ops : List Op
-    pub outgoing : new.outgoing ≡ old.outgoing ++ ops
-    pub lists : (new.fields ≡ old.fields) × (new.arguments ≡ old.arguments)
-    pub takes : taken_of after ≡ after_argument (passing_from way) (taken_of before)
-    pub in_slots : AreInSlots (taken_of before) ops (taken_of after)
-    pub are_few : after.stack < 2 ^ 28
-    pub bound : ℕ
-    pub nests : Nests old new outer inner bound
-    pub may_go : MayGo ops
-    pub runs : Runs old new NoVariable λ it known now. (address : ℕ) (image : Mir.Bytes)
-        → MayStay it now (made_in old outer) own address
-        → Goes old new it known now (making bound) (Holds it now old own address image) (
-            IsStaged it now
-              (made_in new inner)
-              (passing_from way)
-              own.ty.size image
-              (taken_of before)
-              ops)
+  abbrev pub OverflowsIf : (word n : ℕ) → Type 1
+  OverflowsIf word n =
+      n < 2 ^ 64
+      → Lowers old new (
+          CanTest word
+          → Checks
+              λ it scope. StopsIf (inside it scope) (taken_by old) (here old) (here new) word n)
 
-  abbrev pub PassesOne : (before after : Slots) (outer inner : ℕ) → Passing → Datum → Type 1
-  PassesOne before after outer inner way own = Lowers old new (
-      IsArgument old own way × (before.stack < 2 ^ 28) × IsInner old outer
-      → Stages before after outer inner way own)
+  abbrev pub FillsSlots : Mir.FunctionId → Type 1
+  FillsSlots id = Lowers old new (
+      old.b.is_reached ≡ true
+      → Checks λ it scope.
+        (known : Known) (now : MirState) (tree : Computation)
+        → it.call.site.callee.id ≡ id
+        → HasShortcut (inside it scope) × Starts (inside it scope) tree
+        → Finds (inside it scope) (taken_by old) (here old) (here new) known now tree (λ _ _. Unit)
+            (λ (_ : Unit {0}). tree)
+            (λ _ later. IsOwnTable (inside it scope) (slots_of it id) later.tables.view)
+            λ _ _ _ _. Unit)
 
--- ## All of them
+  abbrev pub LoadsSlot : Mir.FunctionId → (offset : ℤ) (result : ℕ) → Type 1
+  LoadsSlot id offset result = Lowers old new (
+      ¬ (IsConstant new.b result)
+      × LooksUp result λ it scope.
+        (home : Home) (request : Request)
+        → it.table ≡ some (slots_of it id)
+        → IsAsked (inside it scope) home request × (offset ≡ offset_of (inside it scope) home)
+        → FindsSlot (inside it scope) (taken_by old) (here old) (here new) request result)
 
-abbrev pub way_for : (by_descriptor : Bool) → Datum × Passing → Passing
-way_for by_descriptor argument = cond by_descriptor (one_word argument.0.ty) argument.1
+  -- A function that isn't generic has a descriptor in the executable, if the program points to it.
+  abbrev pub PointsToPlain : Mir.FunctionId → (result : ℕ) → Type 1
+  PointsToPlain id result = Lowers old new (
+      LooksUp result λ it scope.
+        it.call.scene.host.linking.IsConstant (
+          to_function (it.call.scene.linked.address (Symbols.Descriptors id) + 8)
+            (record { id = id; generic_args = [] }))
+        → FindsDescriptor (inside it scope) (taken_by old) (here old) (here new)
+            (Mir.function id []) result)
 
-abbrev pub ways_for : (by_descriptor : Bool) → List (Datum × Passing) → List Convention.Passing
-ways_for by_descriptor = map λ argument. passing_from (way_for by_descriptor argument)
+  -- Earlier code has read the pointer to the whole.
+  abbrev pub FindsPart : (whole index result : ℕ) → Type 1
+  FindsPart whole index result = Lowers old new (
+      IsWord old whole × (old.b.is_reached ≡ true)
+      → LooksUp result λ it scope.
+        (taken : Taken) (from : Option ℕ) (source : Mir.Operand)
+        → IsMore (inside it scope) taken (taken_by old)
+        → ReadsPointer (inside it scope) taken from (here old) source whole
+        → FindsTable (inside it scope) taken from (here new) (Mir.table_part source index) result)
 
-abbrev pub described : (by_descriptor : Bool) (image : (index : ℕ) → Mir.Bytes) (first : ℕ)
-    → List (Datum × Passing)
-    → List Argument
-described _ _ _ [] = []
-described by_descriptor image first (argument ∷ rest) =
-    record {
-      way = passing_from (way_for by_descriptor argument);
-      size = argument.0.ty.size;
-      image = image first;
-    }
-    ∷ described by_descriptor image (suc first) rest
+  abbrev pub Raises : (exponent result : ℕ) → Type 1
+  Raises exponent result = Lowers old new (
+      IsWord old exponent
+      → LooksUp result λ it scope.
+        RaisesTwo (inside it scope) (taken_by old) (here old) (here new) exponent result)
 
-mod _ (it : Run) (now : MirState) (l : Lowerer) (address : (index : ℕ) → ℕ) where
-  abbrev pub MayAllStay : Type 0
-  MayAllStay = ForEach l.arguments λ index own _. MayStay it now (made_of l) own (address index)
+  abbrev pub TestsEquality : (first second result : ℕ) → Type 1
+  TestsEquality first second result = Lowers old new (
+      IsWord old first × IsWord old second
+      → LooksUp result λ it scope.
+        (known : Known) (now : MirState) (tree : Computation) (a b : ℕ)
+        → FindsWord (inside it scope) (taken_by old) (here old) (here new) known now tree
+            (λ regs _.
+              ((operand it regs first ≡ a) × a < 2 ^ 64)
+              × ((operand it regs second ≡ b) × b < 2 ^ 64))
+            result λ n _. n ≡ cond (eqb a b) 1 0)
 
-  abbrev pub HoldEach : (image : (index : ℕ) → Mir.Bytes) → Facts
-  HoldEach image regs bytes =
-      ForEach l.arguments λ index own _. Holds it now l own (address index) (image index) regs bytes
+  -- Earlier code has found the vtable.
+  abbrev pub FindsWitnessIn : (table result : ℕ) → Type 1
+  FindsWitnessIn table result = Lowers old new (
+      IsWord old table × (old.b.is_reached ≡ true)
+      → LooksUp result λ it scope.
+        (taken : Taken) (from : Option ℕ) (source : Mir.Operand)
+        → IsMore (inside it scope) taken (taken_by old)
+        → FindsTable (inside it scope) taken from (here old) (Mir.from_table source) table
+        → FindsWitness (inside it scope) taken from (here new) (Mir.from_table source) result)
 
-abbrev pub AreArguments : Lowerer → (by_descriptor : Bool) → Type 0
-AreArguments l by_descriptor =
-    ForEach l.arguments
-      λ _ own way. IsType own.ty × IsThere l own × (by_descriptor ≡ false → Suits way own.ty)
+  -- Earlier code has found the type's table.
+  abbrev pub Measures : (table : ℕ) → Measurement → (result : ℕ) → Type 1
+  Measures table which result = Lowers old new (
+      IsWord old table × (old.b.is_reached ≡ true)
+      → LooksUp result λ it scope.
+        (taken : Taken) (from : Option ℕ) (source : Mir.GenericArg)
+        → IsMore (inside it scope) taken (taken_by old)
+        → TrustsLayout (inside it scope) taken from (here old) source table
+        → MeasuresFrom (inside it scope) taken from (here new) source which result)
 
-mod _ (old new : Lowerer) where
-  pub record StagesAll (by_descriptor : Bool) (done : List (Datum × Passing)) (inner : ℕ)
-      : Type 1 where
-    pub fields : new.fields ≡ old.fields
-    pub is_inner : IsInner new inner
-    pub may_go : MayGo old new new.outgoing
-    pub taken : Taken
-    pub in_slots : AreInSlots none_taken new.outgoing taken
-    pub runs : Runs old new NoVariable λ it known now. (address : ℕ → ℕ) (image : ℕ → Mir.Bytes)
-        → MayAllStay it now old address
-        → Goes old new it known now
-            (making (length new.b.objects))
-            (HoldEach it now old address image)
-            λ regs bytes.
-              HoldEach it now old address image regs bytes
-              × AreStaged it now
-                  (made_in new inner)
-                  (described by_descriptor image 0 done)
-                  none_taken new.outgoing regs bytes
+  -- The same for the type whose table is a part of this one.
+  abbrev pub MeasuresPart : (whole index : ℕ) → Measurement → (result : ℕ) → Type 1
+  MeasuresPart whole index which result = Lowers old new (
+      IsWord old whole × (old.b.is_reached ≡ true)
+      → LooksUp result λ it scope.
+        (taken : Taken) (from : Option ℕ) (source : Mir.Operand)
+        → IsMore (inside it scope) taken (taken_by old)
+        → ReadsPointer (inside it scope) taken from (here old) source whole
+        → MeasuresFrom (inside it scope) taken from (here new) (Mir.table_part source index) which
+            result)
 
-  pub record IsStaging (by_descriptor : Bool) (done : List (Datum × Passing)) (slots : Slots)
-      (inner : ℕ) : Type 1 where
-    pub taken : taken_of slots ≡ after_arguments (ways_for by_descriptor done) none_taken
-    pub are_few : slots.stack < 2 ^ 28
-    pub all : StagesAll by_descriptor done inner
-    pub has_taken : all.taken ≡ taken_of slots
+  -- Earlier code has found the vtable.
+  abbrev pub FindsMethod : (table index result : ℕ) → Type 1
+  FindsMethod table index result = Lowers old new (
+      IsWord old table × (old.b.is_reached ≡ true)
+      → LooksUp result λ it scope.
+        (taken : Taken) (from : Option ℕ) (source : Mir.GenericArg) (trait : Mir.TraitId)
+        → ((term : Mir.TermIndex) → ¬ (source ≡ Mir.known term))
+        → IsMore (inside it scope) taken (taken_by old)
+        → FindsTable (inside it scope) taken from (here old) source table
+        → FindsDescriptor (inside it scope) taken from (here new) (Mir.method source trait index [])
+            result)
 
-  abbrev pub PassesAll : (by_descriptor : Bool) (inner : ℕ) → Type 1
-  PassesAll by_descriptor inner = Lowers old new (
-      AreArguments old by_descriptor × HasScope old
-      → (new.arguments ≡ []) × StagesAll by_descriptor old.arguments inner)
-
-  -- ## The result's place
-
-  abbrev pub IsGiven : Data-Type → (room : ℕ) → Type 0
-  IsGiven ty room = (ty.form ≡ Form.Memory) × ¬ (room ≡ 0)
-
-  abbrev pub IsNextRoom : (outer : ℕ) → Type 0
-  IsNextRoom outer = (outer ≡ old.inner) × ((outer ≡ lasting) ⊎ (new.inner ≡ length old.b.objects))
-
-  -- Unless the place is given, it is a new object.
-  abbrev pub FindsPlace : (scope : ℕ) → Data-Type → Passing → (room result : ℕ) → Type 1
-  FindsPlace scope ty way room result = Lowers old new (
-      IsType ty × IsInner old scope
-      → (((¬ (way ≡ Passing.Address)) ⊎ IsGiven ty room) × (new ≡ old) × (result ≡ room))
-        ⊎ ((way ≡ Passing.Address)
-            × ¬ (IsGiven ty room)
-            × (outer : ℕ) × ((outer ≡ scope) ⊎ IsNextRoom outer)
-            × (ty.form ≡ Form.Memory → IsNextRoom outer)
-            × AddsTemporary old new outer (length old.b.objects) ty.size result))
-
--- ## The call
-
-abbrev pub pointer_of : Written-Callee → ℕ
-pointer_of (Callees.Function _ descriptor) = descriptor
-pointer_of (Callees.Code code) = code
-pointer_of (Callees.Descriptor descriptor) = descriptor
-
-abbrev pub action_for : Written-Callee → Action
-action_for (Callees.Function id _) = to_symbol (Symbols.Function id)
-action_for (Callees.Code _) = to_pointer
-action_for (Callees.Descriptor _) = to_descriptor
-
-abbrev pub kind_of : Written-Callee → ℕ
-kind_of (Callees.Function _ _) = 0
-kind_of (Callees.Code _) = 1
-kind_of (Callees.Descriptor _) = 2
-
-abbrev pub symbols_for : Written-Callee → List Symbol
-symbols_for (Callees.Function id _) = [ Symbols.Function id ]
-symbols_for _ = []
-
-abbrev pub symbol_of : Lowerer → Written-Callee → ℕ
-symbol_of l (Callees.Function _ _) = length l.b.symbols
-symbol_of _ _ = 0
-
-abbrev pub is_by_descriptor : Written-Callee → Bool
-is_by_descriptor (Callees.Descriptor _) = true
-is_by_descriptor _ = false
-
-abbrev pub results_for : Passing → List Op
-results_for Passing.Float = [ coming_in 16 16 ]
-results_for Passing.Word = [ coming_in 0 8 ]
-results_for Passing.TwoWords = [ coming_in 0 8, coming_in 2 8 ]
-results_for (Passing.ManyWords count) = ops_from word_in 0 count
-results_for _ = []
-
-abbrev pub answer_for : Passing → (position place : ℕ) → ℕ
-answer_for Passing.Nothing _ place = place
-answer_for Passing.Address _ place = place
-answer_for _ position _ = position
-
-abbrev pub place_op : Passing → (place : ℕ) → List Op
-place_op Passing.Address place = [ going_out 11 place ]
-place_op _ _ = []
-
-abbrev pub front_for : Passing → (place pointer : ℕ) → List Op
-front_for way place pointer = place_op way place ++ cond (eqb pointer 0) [] [ going_out 10 pointer ]
-
-abbrev pub IsComing : Lowerer → Passing → (word : ℕ) → Type 0
-IsComing l Passing.Float word = (word < 2 ^ 32) × IsSide l.b true word
-IsComing l Passing.Word word = (word < 2 ^ 32) × IsWord l word
-IsComing l Passing.TwoWords word = (word + 1 < 2 ^ 32) × IsWord l word × IsWord l (word + 1)
-IsComing l (Passing.ManyWords count) word =
-    (word + count ≤ 2 ^ 32) × ((index : ℕ) → index < count → IsWord l (word + index))
-IsComing _ _ _ = Unit
-
-abbrev pub AreNumbered : Passing → (word : ℕ) → Type 0
-AreNumbered Passing.TwoWords word = word + 1 < 2 ^ 32
-AreNumbered (Passing.ManyWords count) word = word + count ≤ 2 ^ 32
-AreNumbered _ _ = Unit
-
-pub record Lifted (Fact : Type 0) : Type 1 where
-  pub holds : Fact
-
-mod _ (old new : Lowerer) (callee : Written-Callee) where
-  pub record IsSent (way : Passing) (place result : ℕ) : Type 1 where
-    pub keeps : new ≡ record old { b.ops = new.b.ops; b.symbols = new.b.symbols }
-    pub call : Op
-    pub ends :
-        count new.b
-        ≡ suc (count old.b + length (front_for way place (pointer_of callee) ++ old.outgoing))
-          + length (results_for way)
-    pub answer : result ≡ answer_for way (count new.b - length (results_for way)) place
-    pub are_there : IsComing new way result
-    pub writes : Writes old new NoVariable λ it. Lifted (
-        IsCallAt it.program
-          (count old.b)
-          (front_for way place (pointer_of callee) ++ old.outgoing)
-          call
-          (results_for way)
-        × (action_of it.program call ≡ action_for callee))
-
-  abbrev pub Sends : Passing → (place result : ℕ) → Type 1
-  Sends way place result =
-      IsFit old.b
-      → (way ≡ Passing.Address → IsWord old place) × IsWord old (pointer_of callee)
-      → MayGo old old old.outgoing × ((taken : Taken) × AreInSlots none_taken old.outgoing taken)
-      → IsSent way place result
-
-  mod _ (it : Run) (ty : Data-Type) (way : Passing) (room : ℕ) (result : Datum) where
-    -- What MIR calls, and with what.
-    pub record Asked (now : MirState) : Type 0 where
-      pub called : Callee
-      pub returned : Concrete
-      pub entry : ℕ
-      pub values : List Value
-      pub address : (index : ℕ) → ℕ
-      pub image : (index : ℕ) → Mir.Bytes
-      pub pointer : ℕ
-      pub signature :
-          let expected =
-            signature_in
-              (this it).scene.host.linking
-              (setting (this it))
-              (function called returned entry)
-              values in
-          AgreeEach expected.parameters (described (is_by_descriptor callee) image 0 old.arguments)
-          × Agrees expected.result (passing_from way) ty.size
-      pub has_count : length values ≡ length old.arguments
-      pub have_forms : ForEach old.arguments λ index own _.
-          (found : Value) × (get_elem? values index ≡ some found)
-          × IsImage (setting (this it)).program.declarations found (image index)
-          × IsFormOf (setting (this it)).program.declarations (type_of found) own.ty
-      pub has_form : IsFormOf (setting (this it)).program.declarations returned ty
-      pub may_stay : MayAllStay it now old address
-
-    -- The room is the variable's, so the code may fill it after the call.
-    pub record IsHome (known : Known) (target : Local) (mark : Option ℕ) (place : ℕ) : Type 0 where
-      pub home : it.home target ≡ stored (memory room)
-      pub apart : AreApartFrom known.loans target
-      pub is_it :
-          let object = (op_at it.program room).c in
-          (mark ≡ only_if (it.placement.is_hidden object) object) × (place ≡ start_of it object)
-      pub fits : IsInside it (range place ty.size) (op_at it.program room).c
-      pub is_free :
-          (made : Made) (scope : Scope) (other : Known) (later : MirState) (any_bytes : Bytes)
-          (regs : Regs) (bytes : Bytes)
-          → IsWithin it made scope × IsSettled it scope other later
-          → IsWellFormed (setting it.call) later.memory any_bytes
-          → regs.state.base ≡ base it
-          → IsFree it later room mark place ty.size regs bytes
-
-    -- The callee may write the result here.
-    pub record IsRoom (known : Known) (now : MirState) (target : Local) (mark : Option ℕ)
-        (place : ℕ) : Type 0 where
-      pub is_lendable : IsLendable it now mark place ty.size
-      pub is_old : IsOld it (made_of old) place (padded ty.size)
-      pub avoids : Avoids it known (room_for by_address place ty.size) (without known target).locals
-      pub is_home : ¬ (way ≡ Passing.Address) → IsHome known target mark place
-
-    abbrev pub IsWhere : (place address : ℕ) → Type 0
-    IsWhere place address =
-        ty.form ≡ Form.Memory
-        → (¬ (room ≡ 0) × (address ≡ place))
-          ⊎ ((room ≡ 0)
-              × (object : ℕ) × IsNew it (made_of old) (length new.b.objects) object
-              × IsKept it (mark_for new) object
-              × IsInside it (range (start_of it object) (padded ty.size)) object
-              × (address ≡ start_of it object))
-
-    pub record Delivers : Type 1 where
-      pub runs :
-          (scope : Scope) (target : Local) (fewer : Loans) (known : Known) (now : MirState)
-          (points : Lowered.Points (this it).mid) (First : Facts) (asked : Asked now)
-          (mark : Option ℕ) (place : ℕ) (next : Value → Computation)
-          → IsWithin it (made_of old) scope × IsSettled it scope known now
-          → (scope.owned target ≡ none) × AreAmong fewer known.loans × AreHidden fewer
-          → (IsGiven old new ty room → IsRoom (with_loans known fewer) now target mark place)
-          → ((regs : Regs) (bytes : Bytes)
-              → First regs bytes
-              → Shows (reader_of it) known now regs bytes
-                × HoldEach it now old asked.address asked.image regs bytes
-                × (¬ (pointer_of callee ≡ 0)
-                    → IsNumber it now (pointer_of callee) asked.pointer regs bytes)
-                × (IsGiven old new ty room → Points it now room mark place regs bytes)
-                × Reaches
-                    (this it)
-                    now
-                    (action_for callee)
-                    (not (eqb (pointer_of callee) 0))
-                    asked.pointer asked.called asked.entry)
-          -- MIR faults on a result of another form.
-          → ((own : Value) (later : MirState) (code : Option ℕ) (Then : Facts)
-              → (IsFormOf (setting (this it)).program.declarations (type_of own) ty
-                  → At (reader_of it) points (next own) later code Then)
-              → At (reader_of it) points (next own) later code Then)
-          → ((own : Value) (address : ℕ) (image : Mir.Bytes) (later : MirState)
-              → IsImage (setting (this it)).program.declarations own image × IsWhere place address
-              → IsLater (reader_of it) known now (waiting known fewer target) later
-                × IsSettled it (lending scope fewer) (waiting known fewer target) later
-              → At (reader_of it) points (next own) later (some (count new.b)) λ regs bytes.
-                Shows (reader_of it) (waiting known fewer target) later regs bytes
-                × Holds it later new result address image regs bytes)
-          → At
-              (reader_of it)
-              points
-              (trigger (inr (Operations.call asked.called asked.values asked.returned)) >>= next)
-              now
-              (some (count old.b))
-              First
-
-  abbrev pub WritesCall : Data-Type → Passing → (room : ℕ) (result : Datum) → Type 1
-  WritesCall ty way room result = Lowers old new (
-      IsType ty × SuitsResult way ty × AreArguments old (is_by_descriptor callee) × HasScope old
-      → IsWord old (pointer_of callee) × IsWord old room
-      → ((new.fields ≡ old.fields) × (new.arguments ≡ []))
-        × ((result.ty ≡ ty) × IsThere new result)
-        × (new.b.is_reached ≡ old.b.is_reached)
-        × Writes old new NoVariable λ it. Delivers it ty way room result)
+  -- The same in a part of the table.
+  abbrev pub FindsMethodOfPart : (whole part index result : ℕ) → Type 1
+  FindsMethodOfPart whole part index result = Lowers old new (
+      IsWord old whole × (old.b.is_reached ≡ true)
+      → LooksUp result λ it scope.
+        (taken : Taken) (from : Option ℕ) (source : Mir.Operand) (trait : Mir.TraitId)
+        → IsMore (inside it scope) taken (taken_by old)
+        → ReadsPointer (inside it scope) taken from (here old) source whole
+        → FindsDescriptor (inside it scope) taken from (here new)
+            (Mir.method (Mir.table_part source part) trait index []) result)

@@ -1,22 +1,29 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module Does: a `do` block. No token of `ran` spells `◌>>=◌` or `◌>>◌`: it depends on them through the
--- sugar alone (docs/elaborator/s2-lexing-layout-mixfix.md §2.3 "`do`"). Its constant path states what the block
--- computes to, so it reads both bodies: an edit to either must re-elaborate it. `aside` uses neither.
-from incr.Base use ℕ, suc, one, two, Path
+-- Module Eliminates: `elim` on imported data types: as a function, on a scrutinee, with a stated motive, with a named
+-- induction hypothesis. The cases are matched to the declaration's constructors and fields.
+from incr.Base use ℕ, zero, suc, ◌+◌, Bit, flip, Path
+from incr.Shapes use Pair, pair, Vec, nil, cons, Ring, at, round
 
-abbrev ◌>>=◌ : ℕ → (ℕ → ℕ) → ℕ
-◌>>=◌ m f = f m
+abbrev pred : ℕ → ℕ
+pred = elim [ zero ↦ zero | suc n ↦ n ]
 
-abbrev ◌>>◌ : ℕ → ℕ → ℕ
-◌>>◌ m n = n
+abbrev unflip : Bit → Bit
+unflip = elim [ zero ↦ zero | flip b ↦ b ]
 
-abbrev ran : Path ℕ two (do
-  x ← one
-  two
-  suc x)
-ran = λ i. two
+abbrev sum : Pair ℕ ℕ → ℕ
+sum p = elim p [ pair a b ↦ a + b ]
 
-abbrev aside : ℕ
-aside = suc two
+abbrev twice : ℕ → ℕ
+twice n = elim n as (λ x. ℕ) [ zero ↦ zero | suc (m → ih) ↦ suc (suc ih) ]
+
+abbrev total : {n : ℕ} → Vec ℕ n → ℕ
+total = elim [ nil ↦ zero | cons a (v → ih) ↦ a + ih ]
+
+abbrev pred-suc : (n : ℕ) → Path ℕ (pred (suc n)) n
+pred-suc n = λ i. n
+
+abbrev still : Ring → Ring
+still at = at
+still (round i) = round i

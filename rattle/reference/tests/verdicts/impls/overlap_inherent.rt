@@ -1,13 +1,15 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: two impls overlap
+//= undecided: a bound stays undecided
 
-struct W<T>(T);
-impl W<u8> {
-    fn f() {}
+trait B {
+    type X;
 }
-impl<T> W<T> {
-    fn f() {}
+impl B for u8 {
+    type X = bool;
 }
+trait A {}
+impl A for bool {}
+impl A for <u8 as B>::X {}
 fn main() -> u8 { 0 }

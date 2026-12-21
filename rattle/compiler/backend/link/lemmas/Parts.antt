@@ -1,88 +1,82 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The parts of consecutive items join.
+-- Each symbol that the linker looks up is in its layout.
 
-from Rattle.base.specs.Text use Bytes
-from Rattle.link.specs.Internal.Contents use IsContentsOf
-from Rattle.link.specs.Internal.Parts use AreParts, Joins, Writes, bytes_in
-from Rattle.link.specs.Lemmas.Contents use IsContentsOf-append, IsContentsOf-nil
-from Rattle.link.specs.Lemmas.References use all_ok_iff
+from Rattle.link.specs.Internal.Layout use HasAddress, IsLayoutOf, IsPlaced, Provides, find
+from Rattle.link.specs.Internal.References use IsKnownBy
+from Rattle.link.specs.Lemmas.Addresses use has_entry, padding_is_small
+from Rattle.link.specs.Lemmas.Lists use All-flat_map_iff
+from Rattle.link.specs.Link use declared_symbols, definitions_of, footprint, is_from_runtime
 from Rattle.link.specs.Types.Layout use Layout
-from Rattle.link.types use
-    Data, Pointers, Rodata, Text, parts-Parts as Parts, section-Section as Section
-from Rattle.object.specs.Object use Definition
-from Rattle.object.specs.Rope use joined
-from RattleGenerated.Prelude use Err, Ok, Result
+from Rattle.object.specs.Object use Definition, Object, symbol_of
+from Rattle.object.types use Marker, Runtime, Static, symbol-Symbol as Symbol
 from RattleLemmas.Lists use flat_map
-from RattleLemmas.Proofs.Quantifiers use All-head, All-tail
-from RattleLemmas.Quantifiers use All, AllZip
-from RattleLemmas.Results use IfOk, IsOk
-from std.List use List, [], ◌∷◌
-from std.Logic use ◌↔◌
-from std.Path use refl
+from RattleLemmas.Options use IsSome
+from RattleLemmas.Proofs.Lists.Sums use get_or-le-sum_by
+from RattleLemmas.Proofs.Quantifiers use All-Contains, All-append, All-map
+from RattleLemmas.Quantifiers use All, Contains
+from std.Bool use false, true
+from std.List use List, map
+from std.Path use refl, ◌≡◌
 
-mod _ {X E : Type 0} {layout : Layout} (CanWrite : X → Type 0)
-    (definitions : X → List Definition) where
-  abbrev AreWritten : List X → List (Result Parts E) → Type 0
-  AreWritten = AllZip λ x outcome. Writes layout (CanWrite x) (definitions x) outcome
+pub all_are_placed : {layout : Layout} {definitions : List Definition}
+    → IsLayoutOf layout definitions
+    → All (IsPlaced layout) definitions
+all_are_placed {definitions} is_layout k d inside = record {
+  is_found = rw (has_entry is_layout k d inside).1 refl;
+  fits = omega only (is_layout.can_lay_out.fits,
+      get_or-le-sum_by (λ it. footprint it.contents) definitions k d inside);
+  padding = padding_is_small is_layout k d inside;
+}
 
-  are_ok : (xs : List X) (all : List (Result Parts E))
-      → AreWritten xs all
-      → AllZip (λ x outcome. IsOk outcome ↔ CanWrite x) xs all
-  are_ok [] [] _ = tt
-  are_ok (_ ∷ xs) (_ ∷ all) each = (each.0.ok, are_ok xs all each.1)
-  are_ok _ _ each = absurd each
+pub placed_has_address :
+    (layout : Layout) (symbol : Symbol) → IsSome (find layout symbol) → HasAddress layout symbol
+placed_has_address _ (Marker _) _ = tt
+placed_has_address _ _ found = found
 
-  all_written_iff : (xs : List X) (all : List (Result Parts E))
-      → AreWritten xs all
-      → All IsOk all ↔ All CanWrite xs
-  all_written_iff xs all each = all_ok_iff CanWrite xs all (are_ok xs all each)
+pub batches_are_placed :
+    {layout : Layout} (objects : List Object) (object : Object) (batches : List (List Definition))
+    → IsLayoutOf layout (definitions_of objects)
+    → Contains objects object
+    → flat_map (λ batch. batch) batches ≡ object.definitions
+    → All (All (IsPlaced layout)) batches
+batches_are_placed {layout} objects object batches is_layout (k, inside, found) same =
+    let placed =
+      (All-flat_map_iff (IsPlaced layout) (λ it. it.definitions) objects).0
+        (all_are_placed is_layout) in
+    (All-flat_map_iff (IsPlaced layout) (λ batch. batch) batches).0
+      (rw (same, ← found) (placed k object inside))
 
-  section_joins : (section : Section) (runs : Parts → List Bytes)
-      → ((some : List Definition) (it : Parts)
-          → AreParts layout some it
-          → IsContentsOf layout section some (joined (runs it)))
-      → (xs : List X) (all : List (Result Parts E)) → AreWritten xs all
-      → All IsOk all
-      → IsContentsOf layout section (flat_map definitions xs) (flat_map (bytes_in runs) all)
-  section_joins _ _ _ [] [] _ _ = IsContentsOf-nil
-  section_joins section runs part (x ∷ xs) (Ok it ∷ all) each ok =
-      IsContentsOf-append (part (definitions x) it each.0.parts)
-        (section_joins section runs part xs all each.1 (All-tail IsOk (Ok it) all ok))
-  section_joins _ _ _ (_ ∷ _) (Err error ∷ all) _ ok =
-      absurd (cc only (All-head IsOk (Err error) all ok))
-  section_joins _ _ _ _ _ each _ = absurd each
+mod _ {layout : Layout} {object : Object} (placed : All (IsPlaced layout) object.definitions)
+    (has_imports : All (Provides layout) object.imports) where
+  abbrev IsFound : Symbol → Type 0
+  IsFound symbol = IsSome (find layout symbol)
 
-  parts_join : (xs : List X) (all : List (Result Parts E)) (it : Parts)
-      → AreWritten xs all
-      → All IsOk all
-      → Joins all it
-      → AreParts layout (flat_map definitions xs) it
-  parts_join xs all it each ok joins = record {
-    pointers =
-        rw joins.pointers
-          (section_joins Pointers (λ part. part.pointers) (λ _ _ are. are.pointers) xs all each ok);
-    rodata =
-        rw joins.rodata
-          (section_joins Rodata (λ part. part.rodata) (λ _ _ are. are.rodata) xs all each ok);
-    text =
-        rw joins.text (section_joins Text (λ part. part.text) (λ _ _ are. are.text) xs all each ok);
-    variables =
-        rw joins.variables
-          (section_joins Data (λ part. part.variables) (λ _ _ are. are.variables) xs all each ok);
-  }
+  declared_are_found : All IsFound (declared_symbols object)
+  declared_are_found =
+      All-append IsFound (map symbol_of object.definitions) (map (λ it. it.symbol) object.imports)
+        (All-map IsFound symbol_of object.definitions λ k d inside. (placed k d inside).is_found)
+        (All-map IsFound (λ it. it.symbol) object.imports
+          λ k d inside. grind_qf only (has_imports k d inside))
 
-  pub joined_writes : (xs : List X) (all : List (Result Parts E)) (outcome : Result Parts E)
-      → AreWritten xs all
-      → (IsOk outcome ↔ All IsOk all)
-      → IfOk outcome (Joins all)
-      → Writes layout (All CanWrite xs) (flat_map definitions xs) outcome
-  joined_writes xs all (Ok it) each ok joins = record {
-    ok = (λ is. (all_written_iff xs all each).0 (ok.0 is), λ _. refl);
-    parts = parts_join xs all it each (ok.0 refl) joins;
-  }
-  joined_writes xs all (Err _) each ok _ = record {
-    ok = (λ is. absurd (cc only is), λ can. ok.1 ((all_written_iff xs all each).1 can));
-    parts = tt;
-  }
+  pub known_has_address : (symbol : Symbol)
+      → IsKnownBy layout (Contains (declared_symbols object)) symbol
+      → HasAddress layout symbol
+  known_has_address (Marker _) _ = tt
+  known_has_address (Runtime _) found = found
+  known_has_address (Static id) known =
+      (elim (is_from_runtime (Static id))
+          as (λ test.
+            elim test [
+              | true ↦ IsFound (Static id)
+              | false ↦ Contains (declared_symbols object) (Static id)
+            ]
+            → IsFound (Static id)) [
+              | true ↦ λ found. found
+              | false ↦
+                  All-Contains IsFound (declared_symbols object) (Static id) declared_are_found
+            ])
+        known
+  known_has_address symbol declared =
+      All-Contains IsFound (declared_symbols object) symbol declared_are_found declared

@@ -2,215 +2,69 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod IsLeftAlone {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod LastUse {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Code.Reading use frame_in
-from Rattle.flat.specs.Lemmas.Readers.Code.Rows use row_at
-from Rattle.flat.specs.Lemmas.Readers.Code.Uses use
-    about_noting, last_is_inside, spared_further, surveys_more
+from Rattle.flat.specs.Internal.Code.Entries use GoesOn
+from Rattle.flat.specs.Internal.Code.Reading use both
+from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Fitting use is_or
+from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Sizing use keeps_with_uses, use_is_row
+from Rattle.flat.specs.Lemmas.Readers.Code.Uses use finds_last_use
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.LargeLoops as loops
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl
 
-pub from_code-loans-is_left_alone-last_use-last-requires-clause-exist :
-    goal.from_code-loans-is_left_alone-last_use-last-requires-clause-exist-goal
-from_code-loans-is_left_alone-last_use-last-requires-clause-exist known = grind_qf
+pub from_code-loans-last_use-note_all_uses-requires :
+    goal.from_code-loans-last_use-note_all_uses-requires-goal
+from_code-loans-last_use-note_all_uses-requires known = grind_qf
 
-pub from_code-loans-is_left_alone-last_use-last-requires-clause-inside :
-    goal.from_code-loans-is_left_alone-last_use-last-requires-clause-inside-goal
-from_code-loans-is_left_alone-last_use-last-requires-clause-inside known = grind_qf
-
-pub from_code-loans-is_left_alone-returns-then-last-position-clause-meaning :
-    goal.from_code-loans-is_left_alone-returns-then-last-position-clause-meaning-goal
-from_code-loans-is_left_alone-returns-then-last-position-clause-meaning known =
+pub from_code-loans-last_use-returns-clause-meaning :
+    goal.from_code-loans-last_use-returns-clause-meaning-goal
+from_code-loans-last_use-returns-clause-meaning known =
+    let found =
+      is_or known.if-is_empty.r.own.last_uses known.args.value 0 known.item.ensures.value in
+    let old = both known.args.r.old known.args.s.now in
     bridge.but known.args.r.new (
       simp known.end-r
-        (surveys_more
-            ((simp known.end-r at
-              (bridge.beside known.args.r.new known.last_use-last.ensures.meaning)).0)
-            λ _ _ _ _ never. absurd (cc only never),
+        (elim (known).if-is_empty.branch [
+          | inl v11 ↦
+              finds_last_use old _ _ _ (rw v11.r-is v11.note_all_uses.ensures.keeps) found
+                λ source about. inr (rw v11.r-is (v11.note_all_uses.ensures.notes source about))
+          | inr v11 ↦ finds_last_use old _ _ _ (rw v11.r-is) found λ _ _. inl (rw v11.r-is,
+              grind_qf only
+                ((simp known.end-r at
+                    (bridge.beside known.args.r.new known.is_empty.ensures.value)).0,
+                  v11.if-is_empty.is))
+        ],
           refl))
 
-pub from_code-loans-is_left_alone-returns-then-last-position-clause-exists :
-    goal.from_code-loans-is_left_alone-returns-then-last-position-clause-exists-goal
-from_code-loans-is_left_alone-returns-then-last-position-clause-exists known =
+pub from_code-loans-last_use-returns-clause-exists :
+    goal.from_code-loans-last_use-returns-clause-exists-goal
+from_code-loans-last_use-returns-clause-exists known =
+    let stays : GoesOn known.args.r.old known.args.r.old = grind_qf only known.requires.exist in
     bridge.but known.args.r.new (
       simp known.end-r
-        ((simp known.end-r at
-            (bridge.beside known.args.r.new known.last_use-last.ensures.exists)).0,
+        (elim (known).if-is_empty.branch [
+          | inl v11 ↦ rw (v11.r-is, v11.note_all_uses.ensures.keeps) stays
+          | inr v11 ↦ rw v11.r-is stays
+        ],
           refl))
 
-pub from_code-loans-is_left_alone-returns-then-last-position-clause-same :
-    goal.from_code-loans-is_left_alone-returns-then-last-position-clause-same-goal
-from_code-loans-is_left_alone-returns-then-last-position-clause-same known =
+pub from_code-loans-last_use-returns-clause-same :
+    goal.from_code-loans-last_use-returns-clause-same-goal
+from_code-loans-last_use-returns-clause-same known =
+    let fit = known.requires.inside.0 in
+    let uses = known.if-is_empty.r.own.last_uses in
     bridge.but known.args.r.new (
       simp known.end-r
-        ((simp known.end-r at
-            (bridge.beside known.args.r.new known.last_use-last.ensures.same.0)).0,
+        (elim (known).if-is_empty.branch [
+          | inl v11 ↦
+              let noted = v11.note_all_uses.ensures.same.1 in
+              (rw (v11.r-is, v11.note_all_uses.ensures.keeps)
+                  (keeps_with_uses known.args.r.old known.args.s.now _ fit noted),
+                use_is_row uses known.args.value (rw v11.r-is noted) known.item.ensures.value)
+          | inr v11 ↦ (rw v11.r-is ((fit, (refl, refl)), refl, refl),
+              use_is_row uses known.args.value (rw v11.r-is fit.0.1.uses) known.item.ensures.value)
+        ],
           refl))
-
-pub from_code-loans-is_left_alone-at-it-requires :
-    goal.from_code-loans-is_left_alone-at-it-requires-goal
-from_code-loans-is_left_alone-at-it-requires known =
-    let (((fit, same), _, _), within) = known.last_use-last.ensures.same in
-    (fit.0.0, rw same.1 (omega only (within, known.loop-later-test.is)))
-
-pub from_code-loans-is_left_alone-returns-in-Loop-clause-meaning :
-    goal.from_code-loans-is_left_alone-returns-in-Loop-clause-meaning-goal
-from_code-loans-is_left_alone-returns-in-Loop-clause-meaning known = bridge.but known.args.r.new (
-    simp known.end-r
-      (surveys_more
-          ((simp known.end-r at
-            (bridge.beside known.args.r.new known.last_use-last.ensures.meaning)).0)
-          λ _ _ _ _ never. absurd (cc only never),
-        refl))
-
-pub from_code-loans-is_left_alone-returns-in-Loop-clause-exists :
-    goal.from_code-loans-is_left_alone-returns-in-Loop-clause-exists-goal
-from_code-loans-is_left_alone-returns-in-Loop-clause-exists known = bridge.but known.args.r.new (
-    simp known.end-r
-      ((simp known.end-r at (bridge.beside known.args.r.new known.last_use-last.ensures.exists)).0,
-        refl))
-
-pub from_code-loans-is_left_alone-returns-in-Loop-clause-same :
-    goal.from_code-loans-is_left_alone-returns-in-Loop-clause-same-goal
-from_code-loans-is_left_alone-returns-in-Loop-clause-same known = bridge.but known.args.r.new (
-    simp known.end-r
-      ((simp known.end-r at (bridge.beside known.args.r.new known.last_use-last.ensures.same.0)).0,
-        refl))
-
-pub from_code-loans-is_left_alone-returns-then-is_shared-clause-meaning :
-    goal.from_code-loans-is_left_alone-returns-then-is_shared-clause-meaning-goal
-from_code-loans-is_left_alone-returns-then-is_shared-clause-meaning known =
-    bridge.but known.args.r.new (
-      simp known.end-r
-        (surveys_more
-            ((simp known.end-r at
-              (bridge.beside known.args.r.new known.last_use-last.ensures.meaning)).0)
-            λ _ _ _ _ never. absurd (cc only never),
-          refl))
-
-pub from_code-loans-is_left_alone-returns-then-is_shared-clause-exists :
-    goal.from_code-loans-is_left_alone-returns-then-is_shared-clause-exists-goal
-from_code-loans-is_left_alone-returns-then-is_shared-clause-exists known =
-    bridge.but known.args.r.new (
-      simp known.end-r
-        ((simp known.end-r at
-            (bridge.beside known.args.r.new known.last_use-last.ensures.exists)).0,
-          refl))
-
-pub from_code-loans-is_left_alone-returns-then-is_shared-clause-same :
-    goal.from_code-loans-is_left_alone-returns-then-is_shared-clause-same-goal
-from_code-loans-is_left_alone-returns-then-is_shared-clause-same known =
-    bridge.but known.args.r.new (
-      simp known.end-r
-        ((simp known.end-r at
-            (bridge.beside known.args.r.new known.last_use-last.ensures.same.0)).0,
-          refl))
-
-pub from_code-loans-is_left_alone-returns-then-eq-clause-meaning :
-    goal.from_code-loans-is_left_alone-returns-then-eq-clause-meaning-goal
-from_code-loans-is_left_alone-returns-then-eq-clause-meaning known = bridge.but known.args.r.new (
-    simp known.end-r
-      (surveys_more
-          ((simp known.end-r at
-            (bridge.beside known.args.r.new known.last_use-last.ensures.meaning)).0)
-          λ _ _ _ _ never. absurd (cc only never),
-        refl))
-
-pub from_code-loans-is_left_alone-returns-then-eq-clause-exists :
-    goal.from_code-loans-is_left_alone-returns-then-eq-clause-exists-goal
-from_code-loans-is_left_alone-returns-then-eq-clause-exists known = bridge.but known.args.r.new (
-    simp known.end-r
-      ((simp known.end-r at (bridge.beside known.args.r.new known.last_use-last.ensures.exists)).0,
-        refl))
-
-pub from_code-loans-is_left_alone-returns-then-eq-clause-same :
-    goal.from_code-loans-is_left_alone-returns-then-eq-clause-same-goal
-from_code-loans-is_left_alone-returns-then-eq-clause-same known = bridge.but known.args.r.new (
-    simp known.end-r
-      ((simp known.end-r at (bridge.beside known.args.r.new known.last_use-last.ensures.same.0)).0,
-        refl))
-
-pub from_code-loans-is_left_alone-loop-later-preserved :
-    goal.from_code-loans-is_left_alone-loop-later-preserved-goal
-from_code-loans-is_left_alone-loop-later-preserved known = elim known.match-op.branch [
-  | inl way ↦
-      let later-loop = known.loop-later.invariant in
-      let later-holds = later-loop.holds in
-      let later-starts = later-loop.starts in
-      let later-stays = later-loop.stays in
-      loops.ranged_at (known.loop-later.later + 1) grind_qf
-        (record { starts = omega; stays = grind_qf; holds = grind_qf })
-  | inr (inl way) ↦ elim way.not-then-not-is_shared.branch [
-    | inl way_2 ↦
-        let later-loop = known.loop-later.invariant in
-        let later-holds = later-loop.holds in
-        let later-starts = later-loop.starts in
-        let later-stays = later-loop.stays in
-        loops.ranged_at (known.loop-later.later + 1) grind_qf
-          (record { starts = omega; stays = grind_qf; holds = grind_qf })
-    | inr way_2 ↦
-        let later-loop = known.loop-later.invariant in
-        let later-holds = later-loop.holds in
-        let later-starts = later-loop.starts in
-        let later-stays = later-loop.stays in
-        loops.ranged_at (known.loop-later.later + 1) grind_qf
-          (record { starts = omega; stays = grind_qf; holds = grind_qf })
-  ]
-  | inr (inr way) ↦
-      let later-loop = known.loop-later.invariant in
-      let later-holds = later-loop.holds in
-      let later-starts = later-loop.starts in
-      let later-stays = later-loop.stays in
-      loops.ranged_at (known.loop-later.later + 1) grind_qf (record {
-        starts = omega;
-        stays = grind_qf;
-        holds = λ source about inside.
-            let keeps = known.last_use-last.ensures.meaning.keeps in
-            let row =
-              row_at (about_noting about known.borrow-last_use.new.own.last_uses)
-                known.loop-later.later known.at-it.result
-                (grind_qf only (inside, known.loop-later-test.is))
-                (rw keeps at known.at-it.ensures.meaning) in
-            spared_further source known.args.r.old _ _ _ _ (later-holds source about inside) row
-              (grind_qf only way.in_default.is);
-      })
-]
-
-pub from_code-loans-is_left_alone-returns-clause-meaning :
-    goal.from_code-loans-is_left_alone-returns-clause-meaning-goal
-from_code-loans-is_left_alone-returns-clause-meaning known =
-    let later-loop = known.loop-later.invariant in
-    let later-holds = later-loop.holds in
-    bridge.but known.args.r.new (
-      simp known.end-r
-        (surveys_more
-            ((simp known.end-r at
-              (bridge.beside known.args.r.new known.last_use-last.ensures.meaning)).0)
-            λ source about found inside _.
-              let last = found inside in
-              let spared =
-                ((simp known.end-r at (bridge.beside known.args.r.new later-holds)).0) source about
-                  (rw last (last_is_inside (frame_in source) _)) in
-              let reached = known.loop-later-test.is in
-              (λ position range. (spared position (grind_qf only (range, last, reached))).0,
-                λ position range. (spared position (grind_qf only (range, last, reached))).1),
-          refl))
-
-pub from_code-loans-is_left_alone-returns-clause-exists :
-    goal.from_code-loans-is_left_alone-returns-clause-exists-goal
-from_code-loans-is_left_alone-returns-clause-exists known = bridge.but known.args.r.new (
-    simp known.end-r
-      ((simp known.end-r at (bridge.beside known.args.r.new known.last_use-last.ensures.exists)).0,
-        refl))
-
-pub from_code-loans-is_left_alone-returns-clause-same :
-    goal.from_code-loans-is_left_alone-returns-clause-same-goal
-from_code-loans-is_left_alone-returns-clause-same known = bridge.but known.args.r.new (
-    simp known.end-r
-      ((simp known.end-r at (bridge.beside known.args.r.new known.last_use-last.ensures.same.0)).0,
-        refl))

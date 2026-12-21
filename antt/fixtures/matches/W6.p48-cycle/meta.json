@@ -1,13 +1,7 @@
-{
- "functions": [
-  "cyc"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.4 cycle",
-  "4.8 absurd clause",
-  "5.1"
- ],
- "derivation": "attack/walk6/p48-cycle/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub cyc : {n : ℕ} → Id ℕ n (suc n) → ⊥
+cyc p = elim p [ ]

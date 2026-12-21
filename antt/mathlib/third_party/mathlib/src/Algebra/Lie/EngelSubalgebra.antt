@@ -1,450 +1,1906 @@
--- Copyright (c) 2024 Johan Commelin. All rights reserved.
+-- Copyright (c) 2024 Scott Carnahan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
+-- Authors: Scott Carnahan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Engel subalgebras
+-- # Extensions of Lie algebras
 --
--- This file defines Engel subalgebras of a Lie algebra and provides basic related properties.
+-- This file defines extensions of Lie algebras, given by short exact sequences of Lie algebra
+-- homomorphisms. They are implemented in two ways: `LieAlgebra.IsExtension` is a class taking two
+-- homomorphisms as parameters, and `LieAlgebra.Extension` is a structure that includes the middle
+-- Lie algebra.
 --
--- The Engel subalgebra `LieSubalgebra.engel R x` consists of
--- all `y : L` such that `(ad R L x) ^ n` kills `y` for some `n`.
+-- Because our sign convention for differentials is opposite that of Chevalley-Eilenberg, there is a
+-- change of signs in the "action" part of the Lie bracket.
 --
--- ## Main results
+-- ## Main definitions
+-- * `LieAlgebra.IsExtension`: A class characterizing an extension of Lie algebras.
+-- * `LieAlgebra.Extension`: A bundled structure giving an extension of Lie algebras.
+-- * `LieAlgebra.IsExtension.extension`: A function that builds the bundled structure from the
+--   class.
+-- * `LieAlgebra.OfTwoCocycle`: The Lie algebra built from a direct product, but whose bracket
+--   product is sheared by a 2-cocycle.
+-- * `LieAlgebra.Extension.of_two_cocycle`: The Lie algebra extension constructed from a 2-cocycle.
+-- * `LieAlgebra.Extension.ring_module_of`: Given an extension whose kernel is abelian, we obtain a
+--   Lie action of the target on the kernel.
+-- * `LieAlgebra.Extension.two_cocycle_of`: The 2-cocycle attached to an extension with a linear
+--   section.
+-- * `LieAlgebra.Extension.one_cochain_of_two_splitting`: A 1-cochain attached to a pair of linear
+--   sections of an extension.
 --
--- Engel subalgebras are self-normalizing (`LieSubalgebra.normalizer-engel`), and minimal ones are
--- nilpotent, hence Cartan subalgebras.
---
--- * `LieSubalgebra.normalizer-eq_self_of_engel-le`:
---   Lie subalgebras containing an Engel subalgebra are self-normalizing,
---   provided the ambient Lie algebra is Artinian.
--- * `LieSubalgebra.IsNilpotent-of_forall_le-engel`:
---   A Lie subalgebra of a Noetherian Lie algebra is nilpotent
---   if it is contained in the Engel subalgebra of all its elements.
+-- ## References
+-- * [Chevalley, Eilenberg, *Cohomology Theory of Lie Groups and Lie
+--   Algebras*][chevalley_eilenberg_1948]
+-- * [N. Bourbaki, *Lie Groups and Lie Algebras, Chapters 1--3*][bourbaki1975]
 
-from mathlib.Algebra.Algebra.Basic use Module-End-algebra
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-use mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, smul_comm_class_self
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, sub-zero
+use mathlib.Algebra.Exact.Basic.Function
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower, IsScalarTower-left, MulAction-to_semigroup_action, SMulCommClass,
+    SemigroupAction-to_smul, smul_comm_class_self
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+from mathlib.Algebra.Group.Basic use
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-sub-add_comm, eq-sub_iff_add-eq,
+    neg-eq_iff_eq-neg, sub-eq-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, add-sub_cancel_right, sub-add_cancel, sub_self
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-zero
+    InvolutiveNeg-to_neg, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg,
+    SubtractionMonoid-to_sub_neg_monoid
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_zero_hom_class, map-add, map-neg, map-sub, map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_npow, NPow-to_pow, nsmul-zero,
-    pow-one, pow-succ, pow-succ', pow-zero
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroupClass-to_neg_mem_class, neg-mem_iff
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_semigroup,
+    NSMul-to_smul, add-zero, zero-add
+from mathlib.Algebra.Group.Prod use Prod-add_comm_group
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddCommSemigroup-to_add_semigroup,
+    AddSemigroup-to_add
+from mathlib.Algebra.Group.Subgroup.Defs use
+    AddSubgroupClass-sub, AddSubgroupClass-to_add_comm_group,
+    AddSubgroupClass-to_add_submonoid_class
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
 from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoid-set_like, AddSubmonoidClass-to_add_comm_monoid
-use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid
-from mathlib.Algebra.Group.Subsemigroup.Defs use AddSubsemigroup-set_like
-use mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup
+    AddSubmonoidClass-to_zero_mem_class, ZeroMemClass, ZeroMemClass-zero
 from mathlib.Algebra.GroupWithZero.Action.Defs use
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    MulActionWithZero-to_smul_with_zero, zero-smul
-use mathlib.Algebra.GroupWithZero.Basic.IsNilpotent
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul, smul-sub, smul-zero
+use mathlib.Algebra.Lie as Up
+from mathlib.Algebra.Lie.Abelian use
+    IsLieAbelian, IsTrivial-lie-zero, lie-abelian_iff_equiv-lie-abelian
 from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieHom-add_monoid_hom_class, LieRing, lie-zero, lie_self, lie_skew, zero-lie
-use mathlib.Algebra.Lie.Nilpotent.LieRing
-from mathlib.Algebra.Lie.OfAssociative use
-    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
-use mathlib.Algebra.Lie.OfAssociative.LieModule
+    LieAlgebra, LieAlgebra-coded, LieEquiv-add_hom_class, LieEquiv-add_monoid_hom_class,
+    LieEquiv-coded, LieEquiv-equiv_like, LieEquiv-linear_equiv_class, LieEquiv-semilinear_map_class,
+    LieHom-add_hom_class, LieHom-add_monoid_hom_class, LieHom-linear_map_class, LieModule, LieRing,
+    LieRing-coded, LieRing-to_bracket, LieRingModule, add-lie, is_lie_tower, leibniz_lie, lie-add,
+    lie-lie, lie-smul, lie-sub, lie-zero, lie_self, lie_skew, smul-lie, sub-lie, zero-lie,
+    ◌→ₗ⁅⁆⟨◌⟩◌, ◌≃ₗ⁅⁆⟨◌⟩◌
+use mathlib.Algebra.Lie.Basic.LieEquiv
+use mathlib.Algebra.Lie.Basic.LieRing
+from mathlib.Algebra.Lie.Cochain use
+    LieModule-Cohomology-fun_like_subtype_linear, LieModule-Cohomology-fun_like_subtype_linear-coe,
+    LieModule-Cohomology-linear_map_class_subtype_linear
+from mathlib.Algebra.Lie.Ideal use LieIdeal, LieIdeal-lie_algebra, LieIdeal-lie_ring
+use mathlib.Algebra.Lie.Ideal.LieIdeal
 from mathlib.Algebra.Lie.Subalgebra use
-    LieSubalgebra, LieSubalgebra-add_subgroup_class, LieSubalgebra-coded,
-    LieSubalgebra-complete_lattice, LieSubalgebra-has_top, LieSubalgebra-is_noetherian_subtype_mem,
-    LieSubalgebra-lie_algebra, LieSubalgebra-lie_ring, LieSubalgebra-module_subtype_mem,
-    LieSubalgebra-partial_order, LieSubalgebra-set_like, LieSubalgebra-set_like-coe,
+    LieSubalgebra-add_subgroup_class, LieSubalgebra-coded, LieSubalgebra-has_top,
+    LieSubalgebra-module_subtype_mem, LieSubalgebra-set_like, LieSubalgebra-set_like-coe,
     LieSubalgebra-set_like-sort
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action, Module-to_mul_action_with_zero
+use mathlib.Algebra.Lie.Subalgebra.LieSubalgebra
+from mathlib.Algebra.Lie.Submodule use
+    LieSubmodule-add_subgroup_class, LieSubmodule-coded, LieSubmodule-has_bot,
+    LieSubmodule-lie_module, LieSubmodule-lie_ring_module_subtype_mem, LieSubmodule-set_like,
+    LieSubmodule-set_like-sort, LieSubmodule-smul_mem_class
+use mathlib.Algebra.Lie.Submodule.LieSubmodule
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.SemilinearEquivClass
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_group, LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module,
-    LinearMap-has_smul, LinearMap-has_sub
-from mathlib.Algebra.Module.LinearMap.End use Module-End-has_one, Module-End-monoid, Module-End-ring
+    LinearMap-IsScalarTower-compatible_smul, LinearMap-add_comm_group, LinearMap-add_comm_monoid,
+    LinearMap-add_hom_class, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
+    LinearMap-fun_like-coe, LinearMap-has_add, LinearMap-has_module, LinearMap-semilinear_map_class,
+    SemilinearMapClass-distrib_mul_action_semi_hom_class, SemilinearMapClass-to_add_hom_class,
+    SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMapClass
+use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
+from mathlib.Algebra.Module.Prod use Prod-has_module
 from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module,
-    Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-complete_lattice, Submodule-order_top
+    Submodule-add_comm_monoid, Submodule-add_subgroup_class, Submodule-coded, Submodule-has_module,
+    Submodule-set_like, Submodule-set_like-sort
+use mathlib.Algebra.Module.Submodule.Defs.Submodule
 from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
-from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing-to_is_ordered_ring
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomSurjective-ids
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids, RingHomSurjective-ids
 from mathlib.Algebra.Ring.Defs use
     CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, Ring-to_semiring, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, distrib_of_semiring
+    CommSemiring-to_semiring, Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    distrib_of_semiring
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Instances.Parts.Ring use basics, extended_naturals, lie_algebras, naturals, sets
-use mathlib.Order.Disjoint.Codisjoint
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
-use mathlib.Order.Hom.Basic.OrderHom
-use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+use mathlib.Basic.FunLike.Equiv.EquivLike
+use mathlib.Core.Classical.Exists
+from mathlib.Core.Data.Function use RightInverseᵖ
+use mathlib.Core.Data.Function.HasRightInverse
+use mathlib.Core.Data.Function.Injective
+from mathlib.Data.Nat.Cast.Defs use AddCommMonoidWithOne-to_add_monoid_with_one
+from mathlib.GroupTheory.GroupAction.Hom use
+    DistribMulActionSemiHomClass-to_add_monoid_hom_class, map-smul
+from mathlib.Instances.Parts.Ring use basics, direct_sums, equivs, lie_algebras, sets
+use mathlib.Logic.Function.Basic.LeftInverse
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, enc, fun_ext, in_all, obtain, or_elim, refl, subst, suc, sym, zero,
-    ℕ, ∀ᵖ, ∃, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌,
-    ⟦◌⟧
+    Coded, El, El-prop, Enc, Mere, U, ap, ap_left, ap₂, back, by_fields, by_prf, codes, dec, enc,
+    eq_comm, eq_self, fun_ext⁻, in_all, in_eq, in_ex, in_exists, in_refl, law, logic, obtain,
+    out_eq, out_ex, refl, sym, Ω, ℕ, ↔_mpr, ∃ᵖ, 𝟘, -◌, ↥◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌,
+    ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, Codisjoint, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
-    Lattice-to_semilattice_sup, OrderHom-fun_like-coe, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeSup-to_max, eq-top_iff, i_sup, i_sup-pos, le-sup_of_le_left, le-sup_of_le_right,
-    le-top, le_antisymm, le_total, nonempty_of_inhabited, smul_of_mul, sup-eq_right, ⊤, ⋂◌
-from mathlib.RingTheory.Artinian.Defs use IsArtinian
-from mathlib.RingTheory.Noetherian.Defs use IsNoetherian, monotone_stabilizes_iff_IsNoetherian
-from mathlib.Solve.Omega use nat_arith
+    EquivLike-to_embedding_like, EquivLike-to_fun_like, HasRightInverseᵖ, Injective, LeftInverse,
+    Set, Surjective, smul_of_mul, true-and, ⊤, ⊥ₒ, ◌∘◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Module use by_module
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Syntax use 𝐕
+from mathlib.SolverAdapter.Vectors use vectors
+from std.Equiv use ◌≃◌
+from std.List use [], ◌∷◌
 use std.Logic.Iff
-mod LieAlgebra where
-  pub from mathlib.Algebra.Lie.Engel.LieAlgebra use IsNilpotent-iff_forall
-  pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad-pow-lie, ad_apply
-  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad
-pub mod LieSubalgebra where
-  pub from mathlib.Algebra.Lie.Normalizer.LieSubalgebra use
-      le-normalizer, mem-normalizer_iff, normalizer
-  pub from mathlib.Algebra.Lie.OfAssociative.LieSubalgebra use coe-ad-pow
-  pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use
-      is_noetherian_subtype_mem, mem-to_submodule
+mod AddEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use mk
+  pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use «module»
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+mod Equiv where
+  pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_comm_group
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      apply_symm_apply, congr_arg, injective, mk, symm, symm_apply_apply, symm_apply_eq
+  pub from mathlib.Logic.Equiv.Set.Equiv use
+      apply_of_injective_symm, of_injective, of_injective_apply
+pub mod LieAlgebra where
+  pub from mathlib.Algebra.Lie.Basic.LieAlgebra use coded
+pub mod LieHom where
+  pub from mathlib.Algebra.Lie.Basic.LieHom use coded, coe-mk, map-lie
+  pub from mathlib.Algebra.Lie.Ideal.LieHom use ker-eq-bot, mem-ker, range-eq-top
+  pub from mathlib.Algebra.Lie.Subalgebra.LieHom use coe-range
+  unfoldable pub from mathlib.Algebra.Lie.Basic.LieHom use inverse
+  unfoldable pub from mathlib.Algebra.Lie.Ideal.LieHom use ker
+  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieHom use range
+
+mod LieModule where
+  pub from mathlib.Algebra.Lie.Basic.LieModule use intro
+
+  pub mod Cohomology where
+    pub from mathlib.Algebra.Lie.Cochain.LieModule.Cohomology use
+        OneCochain, d₁₂, d₁₂_apply_coe_apply_apply, d₂₃, d₂₃_apply, mem-two_cochain_iff,
+        mem-two_cocycle_iff, two_cochain_skew
+    unfoldable pub from mathlib.Algebra.Lie.Cochain.LieModule.Cohomology use
+        two_cochain, two_cocycle
+
+mod LinearEquiv where
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_eq
+
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, mem-ker
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use coe-restrict_apply, restrict
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range
-  pub from mathlib.RingTheory.Artinian.Module.LinearMap use Eventually-Codisjoint-ker-pow-range-pow
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      add_apply, ext, map-smul, map-smul_of_tower, sub_apply
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use mem-ker
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compr₂_apply
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compr₂
 
-mod Module where
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
-
-  pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use
-        mul_apply, one_apply, pow-map-zero_of_le
-    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use
-        max_gen_eigenspace, mem-max_gen_eigenspace
-    unfoldable pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use gen_eigenspace
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le-add_right
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
+mod Prod where
+  pub from mathlib.Algebra.Notation.Prod.Prod use mk-eq-zero
+  pub from mathlib.Core.Core.Prod use mk-inj_eq
+  pub from mathlib.Core.Ext.Prod use ext
 
 mod Set where
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_congr_Prop
-  pub from mathlib.Data.Set.Operations.Set use mem-range, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add_comm_group, coe-zero, mem-to_add_submonoid
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype, subtype_apply
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, map-le_iff_le-comap, mem-comap
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-subtype-top
+mod SetLike where
+  pub from mathlib.Basic.SetLike.Basic.SetLike use mem-coe
+  pub from mathlib.GroupTheory.GroupAction.SubMulAction.SetLike use mk-smul_of_tower_mk
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
 
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
 
-pub mod LieSubalgebra where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    -- The Engel subalgebra `engel R x` consists of all `y : L` such that
-    -- `(ad R L x) ^ n` kills `y` for some `n`.
-    --
-    -- Engel subalgebras are self-normalizing (`LieSubalgebra.normalizer-engel`),
-    -- and minimal ones are nilpotent, hence Cartan subalgebras.
-    unfoldable pub engel : (x : L) → LieSubalgebra R L
-    engel x = record {
-      to_submodule = Module.End.max_gen_eigenspace (⟦ LieAlgebra.ad R L ⟧ x) 𝟘;
-      lie_mem'' = λ a b ha hb. obtain ((e a).0 ha) λ m hm. obtain ((e b).0 hb) λ n hn.
-          (e ⁅ a ， b ⁆).1 (
-            ∣ (m + n,
-              rw (LieAlgebra.ad-pow-lie R x a b (m + n)) (
-                Finset.sum-eq-zero λ ij hij.
-                  by_em (m ≤ ij.0)
-                    (λ h.
-                      rw (Module.End.pow-map-zero_of_le h hm) (
-                        ap (rL.nsmul (Nat.choose (m + n) ij.0)) (zero-lie {L = L} _)
-                        ∙ nsmul-zero _))
-                    λ h'.
-                      rw
-                        (Module.End.pow-map-zero_of_le {R = R} {M = L} {m = b} {k = n} {l = ij.1}
-                          (grind (nat_arith, HasAntidiagonal.mem-antidiagonal.0 hij, h')) hn)
-                        (ap (rL.nsmul (Nat.choose (m + n) ij.0)) (lie-zero {L = L} _)
-                          ∙ nsmul-zero _))) ∣₁);
+mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use fold
+  pub from mathlib.Logic.Function.Basic.Surjective use has_right_inverse
+
+mod ZeroMemClass where
+  pub from mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass use zero
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+  pub mod LieEquiv where
+    pub from mathlib.Algebra.Lie.Basic.LieEquiv use
+        refl, symm, linear_equiv_class, apply_symm_apply, to_linear_equiv
+
+pub mod LieAlgebra where
+  -- A sequence of two Lie algebra homomorphisms is an extension if it is short exact.
+  pub record IsExtension {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄
+      {L : Type μ} ⦃cL : Coded L⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄
+      ⦃algRM : LieAlgebra R M⦄ (i : N →ₗ⁅⁆⟨ R ⟩ L) (p : L →ₗ⁅⁆⟨ R ⟩ M) : Type 0 where
+    pub ker_eq_bot' : LieHom.ker i ≐ ⊥ₒ
+    pub range_eq_top' : LieHom.range p ≐ ⊤
+    pub exact' : LieHom.range i ≐ LieIdeal.to_lie_subalgebra R L (LieHom.ker p)
+
+  abbrev pub IsExtensionᵖ {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄ {L : Type μ} ⦃cL : Coded L⦄
+      {M : Type ν} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+      ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄ ⦃algRM : LieAlgebra R M⦄
+      (i : N →ₗ⁅⁆⟨ R ⟩ L) (p : L →ₗ⁅⁆⟨ R ⟩ M)
+      → Ω
+  IsExtensionᵖ i p = ⟪ IsExtension i p ⟫
+
+  pub mod IsExtension where
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄ {L : Type μ}
+        ⦃cL : Coded L⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ where
+      instance abbrev pub encodes : {i : N →ₗ⁅⁆⟨ R ⟩ L} {p : L →ₗ⁅⁆⟨ R ⟩ M} → Enc (IsExtension i p)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : {i : N →ₗ⁅⁆⟨ R ⟩ L} {p : L →ₗ⁅⁆⟨ R ⟩ M} → Mere (IsExtension i p)
+      mere = Root.mere λ x _ _. x
+
+      pub ker-eq-bot :
+          {i : N →ₗ⁅⁆⟨ R ⟩ L} (p : L →ₗ⁅⁆⟨ R ⟩ M) ⦃extip : IsExtension i p⦄ → LieHom.ker i ≡ ⊥ₒ
+      ker-eq-bot p ⦃extip⦄ = out_eq extip.ker_eq_bot'
+
+      pub range-eq-top :
+          (i : N →ₗ⁅⁆⟨ R ⟩ L) {p : L →ₗ⁅⁆⟨ R ⟩ M} ⦃extip : IsExtension i p⦄ → LieHom.range p ≡ ⊤
+      range-eq-top i ⦃extip⦄ = out_eq extip.range_eq_top'
+
+      pub exact : {i : N →ₗ⁅⁆⟨ R ⟩ L} {p : L →ₗ⁅⁆⟨ R ⟩ M} ⦃extip : IsExtension i p⦄
+          → LieHom.range i ≡ LieIdeal.to_lie_subalgebra R L (LieHom.ker p)
+      exact ⦃extip⦄ = out_eq extip.exact'
+
+      pub intro :
+          {i : N →ₗ⁅⁆⟨ R ⟩ L} {p : L →ₗ⁅⁆⟨ R ⟩ M} (ker_eq_bot : LieHom.ker i ≡ ⊥ₒ)
+          (range_eq_top : LieHom.range p ≡ ⊤)
+          (exact : LieHom.range i ≡ LieIdeal.to_lie_subalgebra R L (LieHom.ker p))
+          → IsExtension i p
+      intro ker_eq_bot range_eq_top exact = record {
+        ker_eq_bot' = in_eq ker_eq_bot;
+        range_eq_top' = in_eq range_eq_top;
+        exact' = in_eq exact;
+      }
+
+    pub mk {ℓ κ μ ν} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄ {L : Type μ} ⦃cL : Coded L⦄
+        {M : Type ν} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+        ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄ ⦃algRM : LieAlgebra R M⦄
+        {i : N →ₗ⁅⁆⟨ R ⟩ L} {p : L →ₗ⁅⁆⟨ R ⟩ M} (ker_eq_bot : LieHom.ker i ≐ ⊥ₒ)
+        (range_eq_top : LieHom.range p ≐ ⊤)
+        (exact : LieHom.range i ≐ LieIdeal.to_lie_subalgebra R L (LieHom.ker p))
+        → IsExtension i p
+    mk ker_eq_bot range_eq_top exact = record {
+      ker_eq_bot' = ker_eq_bot;
+      range_eq_top' = range_eq_top;
+      exact' = exact;
     }
-      where
-        e : (z : L)
-            → z ∈ (Module.End.max_gen_eigenspace (⟦ LieAlgebra.ad R L ⟧ x) 𝟘).carrier
-              ↔ ∃ λ (k : ℕ). ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ k ⟧ z ≡ 𝟘
-        e z =
-            subst
-              (λ f.
-                z ∈ (Module.End.max_gen_eigenspace (⟦ LieAlgebra.ad R L ⟧ x) 𝟘).carrier
-                ↔ ∃ λ (k : ℕ). ⟦ f ^ k ⟧ z ≡ 𝟘)
-              (ap (◌-◌ (⟦ LieAlgebra.ad R L ⟧ x)) (zero-smul R 𝟙) ∙ sub-zero _)
-              (Iff.trans AddSubsemigroup.mem-carrier (
-                Iff.trans AddSubmonoid.mem-to_subsemigroup (
-                  Iff.trans (Submodule.mem-to_add_submonoid _ z)
-                    (Module.End.mem-max_gen_eigenspace _ 𝟘 z))))
 
-    pub engel-carrier : (x : L)
-        → ⟦ engel x ⟧
-          ≡ ⋂ λ (s : Submodule R L).
-            ⋂ λ (_ : El (∀ᵖ λ (a : ℕ). LinearMap.ker (⟦ LieAlgebra.ad R L ⟧ x ^ a) ≤ᵖ s)). ⟦ s ⟧
-    unfolding DFunLike.coe engel Module.End.gen_eigenspace Set.Unwrapᵖ SetLike.coe i_sup ◌∈ᵖ◌
-    engel-carrier x i = ⋂ λ (s : Submodule R L).
-        Set.i_inter_congr_Prop {f₁ = λ _. ⟦ s ⟧}
-          (subst
-            (λ f.
-              El (∀ᵖ λ (t : Submodule R L). t ∈ᵖ Set.range f →ᵖ t ≤ᵖ s)
-              ↔ El (∀ᵖ λ (a : ℕ). LinearMap.ker (⟦ LieAlgebra.ad R L ⟧ x ^ a) ≤ᵖ s))
-            (fun_ext λ l. sym (
-              i_sup-pos {f = λ _. LinearMap.ker ((⟦ LieAlgebra.ad R L ⟧ x - 𝟘 {α = R} • 𝟙) ^ l)}
-                (le-top {a = ℕ↑ {R = ℕ∞} l})
-              ∙ ap (λ f. LinearMap.ker (f ^ l))
-                  (ap (λ y. ⟦ LieAlgebra.ad R L ⟧ x - y) (zero-smul R 𝟙) ∙ sub-zero _)))
-            (h (λ l. LinearMap.ker (⟦ LieAlgebra.ad R L ⟧ x ^ l)) s))
-          (λ _. refl) i
-      where
-        h : (g : ℕ → Submodule R L) (s : Submodule R L)
-            → El (∀ᵖ λ (t : Submodule R L). t ∈ᵖ Set.range g →ᵖ t ≤ᵖ s)
-              ↔ El (∀ᵖ λ (a : ℕ). g a ≤ᵖ s)
-        h g s = (λ k. in_all λ a. k ⬝ g a ⬝ Set.mem-range.1 (∣ (a, refl) ∣₁),
-            λ k.
-              in_all₂ λ t m. obtain (Set.mem-range.0 m) λ a e. subst (λ y. El (y ≤ᵖ s)) e (k ⬝ a))
+  from IsExtension use encodes as IsExtension-encodes, mere as IsExtension-mere
 
-    pub mem-engel_iff : (x y : L) → y ∈ engel x ↔ ∃ λ (n : ℕ). ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ n ⟧ y ≡ 𝟘
-    unfolding engel SetLike.coe ◌∈ᵖ◌
-    mem-engel_iff x y =
-        let q : ⟦ LieAlgebra.ad R L ⟧ x - ◌•◌ {M = R} 𝟘 𝟙 ≡ ⟦ LieAlgebra.ad R L ⟧ x =
-          ap (◌-◌ (⟦ LieAlgebra.ad R L ⟧ x)) (zero-smul R 𝟙) ∙ sub-zero (⟦ LieAlgebra.ad R L ⟧ x) in
-        subst (λ f. y ∈ engel x ↔ ∃ λ (n : ℕ). ⟦ f ^ n ⟧ y ≡ 𝟘) q
-          (Module.End.mem-max_gen_eigenspace (⟦ LieAlgebra.ad R L ⟧ x) 𝟘 y)
+pub from LieAlgebra.IsExtension use
+    encodes as LieAlgebra-IsExtension-encodes, mere as LieAlgebra-IsExtension-mere
 
-    pub self_mem-engel : (x : L) → x ∈ engel x
-    unfolding DFunLike.coe LieAlgebra.ad LieModule.to_end
-    self_mem-engel x =
-        (mem-engel_iff x x).1 (∣ (1, rw (pow-one (⟦ LieAlgebra.ad R L ⟧ x)) (lie_self x)) ∣₁)
+pub mod LieHom where
+  pub range-eq-ker_iff {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄ {L : Type μ} ⦃cL : Coded L⦄
+      {M : Type ν} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+      ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄ ⦃algRM : LieAlgebra R M⦄
+      (i : N →ₗ⁅⁆⟨ R ⟩ L) (p : L →ₗ⁅⁆⟨ R ⟩ M)
+      → range i ≡ LieIdeal.to_lie_subalgebra R L (ker p) ↔ Function.Exact ⟦ i ⟧ ⟦ p ⟧
+  unfolding LieIdeal.to_lie_subalgebra SetLike.coe
+  range-eq-ker_iff {R} {L} i p =
+      (λ e.
+          Function.Exact.fold
+            λ y. Iff.trans (Iff.symm mem-ker) (Iff.trans (Iff.symm (k y)) (rw (← e) (r y))),
+        λ h. sym (
+          LieSubalgebra.ext (LieIdeal.to_lie_subalgebra R L (ker p)) (range i) λ x.
+            Iff.trans (k x)
+              (Iff.trans mem-ker (Iff.trans (Function.Exact.unfold h x) (Iff.symm (r x))))))
+    where
+      k : (x : L) → x ∈ LieIdeal.to_lie_subalgebra R L (ker p) ↔ x ∈ ker p
+      k x = Iff.trans (Iff.symm SetLike.mem-coe) SetLike.mem-coe
 
-    pub engel-zero : engel 𝟘 ≡ ⊤
-    unfolding DFunLike.coe ◌≤ᵖ◌
-    engel-zero = eq-top_iff.1 (dec (
-          in_all₂ λ x _. (mem-engel_iff 𝟘 x).1 (
-            ∣ (1,
-              ap (λ f. ⟦ f ⟧ x)
-                (pow-one (⟦ LieAlgebra.ad R L ⟧ 𝟘) ∙ map-zero {M = L} (LieAlgebra.ad R L))) ∣₁)))
+      r : (x : L) → x ∈ range i ↔ x ∈ Set.range ⟦ i ⟧
+      r x = rw (← coe-range i) (Iff.symm SetLike.mem-coe)
 
-    -- Engel subalgebras are self-normalizing.
-    -- See `LieSubalgebra.normalizer-eq_self_of_engel-le` for a proof that Lie-subalgebras
-    -- containing an Engel subalgebra are also self-normalizing,
-    -- provided that the ambient Lie algebra is Artinian.
-    pub normalizer-engel : (x : L) → normalizer (engel x) ≡ engel x
-    unfolding DFunLike.coe LieAlgebra.ad LieModule.to_end ◌≤ᵖ◌
-    normalizer-engel x =
-        le_antisymm
-          (dec (
-            in_all₂ λ y hy.
-              obtain
-                ((mem-engel_iff x _).0 (
-                  neg-mem_iff.0 (
-                    rw (← lie_skew) at ((mem-normalizer_iff _ y).0 (dec hy) x (self_mem-engel x)))))
-                λ n hn.
-                  (mem-engel_iff x y).1 (∣ (n + 1, rw (pow-succ {M = Module.End R L}) hn) ∣₁)))
-          (le-normalizer _)
+pub mod LieAlgebra where
+  pub mod IsExtension where
+    -- The equivalence from the kernel of the projection.
+    unfoldable pub ker-Equiv-range {ℓ κ μ ν} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄ {L : Type μ} ⦃cL : Coded L⦄
+        {M : Type ν} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+        ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄ ⦃algRM : LieAlgebra R M⦄
+        (i : N →ₗ⁅⁆⟨ R ⟩ L) (p : L →ₗ⁅⁆⟨ R ⟩ M) ⦃extip : IsExtension i p⦄
+        → ↥ (LieHom.ker p) ≃ₗ⟨ R ⟩ ↥ (LieHom.range i)
+    unfolding LieHom.ker LieIdeal.comap LieIdeal.to_lie_subalgebra LinearMap.ker SetLike.coe ◌∈ᵖ◌
+    ker-Equiv-range {R} {L} i p ⦃extip⦄ =
+        LinearEquiv.of_eq (LieIdeal.to_lie_subalgebra R L (LieHom.ker p)).to_submodule
+          (LieHom.range i).to_submodule (in_eq (simp (exact ⦃extip = extip⦄)))
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    -- A Lie-subalgebra of an Artinian Lie algebra is self-normalizing
-    -- if it contains an Engel subalgebra.
-    -- See `normalizer-engel` for a proof that Engel subalgebras are self-normalizing,
-    -- avoiding the Artinian condition.
-    pub normalizer-eq_self_of_engel-le :
-        ⦃artRL : IsArtinian R L⦄ (H : LieSubalgebra R L) (x : L) (h : engel R x ≤ H)
-        → normalizer H ≡ H
-    normalizer-eq_self_of_engel-le H x h = le_antisymm main (le-normalizer H)
-      where
-        le_l : (A B : LieSubalgebra R L) → A ≤ B → (y : L) → y ∈ A → y ∈ B
-        le_l A B e y hy = let f : (z : L) → z ∈ A → z ∈ B = dec unfold ◌≤ᵖ◌ in e in f y hy
+  -- The type of all Lie extensions of `M` by `N`. That is, short exact sequences of `R`-Lie algebra
+  -- homomorphisms 0 → N → L → M → 0 where `R`, `M`, and `N` are fixed.
+  pub record Extension {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (N : Type κ) ⦃cN : Coded N⦄
+      (M : Type μ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄
+      ⦃rM : LieRing M⦄ ⦃algRM : LieAlgebra R M⦄ : Type (ℓ ⊔ κ ⊔ μ ⊔ (ν + 1)) where
+    -- The middle object in the sequence.
+    pub L : U {ν}
+    -- `L` is a Lie ring.
+    pub inst_lie_ring : LieRing L.carrier
+    -- `L` is a Lie algebra over `R`.
+    pub inst_lie_algebra : let instance i = inst_lie_ring in LieAlgebra R L.carrier
+    -- The inclusion homomorphism `N →ₗ⁅⁆⟨ R ⟩ L`
+    pub incl :
+        let instance i = inst_lie_ring in let instance j = inst_lie_algebra in N →ₗ⁅⁆⟨ R ⟩ L.carrier
+    -- The projection homomorphism `L →ₗ⁅⁆⟨ R ⟩ M`
+    pub proj :
+        let instance i = inst_lie_ring in let instance j = inst_lie_algebra in L.carrier →ₗ⁅⁆⟨ R ⟩ M
+    pub IsExtension' :
+        let instance i = inst_lie_ring in
+        let instance j = inst_lie_algebra in IsExtension ⦃cL = L.coded⦄ incl proj
 
-        to_s : (A B : LieSubalgebra R L) → A ≤ B → A.to_submodule ≤ B.to_submodule
-        to_s A B e =
-            let f : (y : L) → y ∈ A.to_submodule → y ∈ B.to_submodule =
-              λ y hy. (mem-to_submodule B).1 (le_l A B e y ((mem-to_submodule A).0 hy)) in
-            unfold ◌≤ᵖ◌ in enc f
+  pub mod Extension where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ where
+      instance pub coded {ν} : Coded (Extension {ℓ, κ, μ, ν} R N M)
+      coded = hlevel (codes, LieRing.coded, LieAlgebra.coded, LieHom.coded)
 
-        of_s : (A B : LieSubalgebra R L) → A.to_submodule ≤ B.to_submodule → A ≤ B
-        of_s A B e =
-            let g : (z : L) → z ∈ A.to_submodule → z ∈ B.to_submodule = dec unfold ◌≤ᵖ◌ in e in
-            let f : (y : L) → y ∈ A → y ∈ B =
-              λ y hy. (mem-to_submodule B).0 (g y ((mem-to_submodule A).1 hy)) in
-            unfold ◌≤ᵖ◌ in enc f
+      pub is_extension {ν} : (e : Extension {ℓ, κ, μ, ν} R N M)
+          → LieAlgebra.IsExtension ⦃cL = e.L.coded⦄ ⦃rL = _⦄ ⦃algRL = _⦄ e.incl e.proj
+      is_extension e = e.IsExtension'
 
-        le_n : (A B : Submodule R (↥ (normalizer H).to_submodule))
-            → ((y : ↥ (normalizer H).to_submodule) → y ∈ A → y ∈ B)
-            → A ≤ B
-        le_n A B f = unfold ◌≤ᵖ◌ in enc f
+      abbrev pub L-lie_ring {ν} : (E : Extension {ℓ, μ, κ, ν} R M N) → LieRing E.L.carrier
+      L-lie_ring E = E.inst_lie_ring
 
-        hx : x ∈ H
-        hx = le_l _ _ h x (self_mem-engel R x)
+  from Extension use coded as Extension-coded
 
-        aux₁ : (n : L) → n ∈ normalizer H → ⁅ x ， n ⁆ ∈ H
-        aux₁ n hn = neg-mem_iff.0 (rw (← lie_skew n x) at ((mem-normalizer_iff H n).0 hn x hx))
+  abbrev pub has_l {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄
+      ⦃algRM : LieAlgebra R M⦄ (E : Extension {ℓ, μ, κ, ν} R M N)
+      → LieAlgebra R E.L.carrier ⦃rL = Extension.L-lie_ring E⦄
+  has_l E = E.inst_lie_algebra
 
-        ad_a : (n : L) → ⟦ ⟦ LieAlgebra.ad R L ⟧ x ⟧ n ≡ ⁅ x ， n ⁆
-        ad_a n = LieAlgebra.ad_apply R L x n
+  pub mod IsExtension where
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {N : Type κ} ⦃cN : Coded N⦄ {L : Type μ}
+        ⦃cL : Coded L⦄ {M : Type ν} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ ⦃rN : LieRing N⦄ ⦃algRN : LieAlgebra R N⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ {i : N →ₗ⁅⁆⟨ R ⟩ L} {p : L →ₗ⁅⁆⟨ R ⟩ M} (h : IsExtension i p) where
+      -- The bundled `Extension` corresponding to `IsExtension`
+      abbrev pub extension : Extension {ℓ, κ, ν, μ} R N M
+      extension = record {
+        L = ⟨ L ⟩;
+        inst_lie_ring = rL;
+        inst_lie_algebra = algRL;
+        incl = i;
+        proj = p;
+        IsExtension' = h;
+      }
 
-        aux₂ : (n : L)
-            → n ∈ (normalizer H).to_submodule
-            → ⟦ ⟦ LieAlgebra.ad R L ⟧ x ⟧ n ∈ (normalizer H).to_submodule
-        aux₂ n hn = rw (ad_a n) (
-            (mem-to_submodule _).1
-              (le_l _ _ (le-normalizer H) _ (aux₁ n ((mem-to_submodule _).0 hn))))
+      pub extension-proj : extension.proj ≡ p
+      extension-proj = search
 
-        dx : Module.End R (↥ (normalizer H).to_submodule)
-        dx = LinearMap.restrict (⟦ LieAlgebra.ad R L ⟧ x) aux₂
+      pub extension-incl : extension.incl ≡ i
+      extension-incl = search
 
-        dxv : (w : ↥ (normalizer H).to_submodule) → (⟦ dx ⟧ w).0 ≡ ⁅ x ， w.0 ⁆
-        dxv w = LinearMap.coe-restrict_apply aux₂ w ∙ ad_a w.0
+      pub extension-L : extension.L ≡ ⟨ L ⟩
+      extension-L = search
 
-        pow_s :
-            (k : ℕ) (z : ↥ (normalizer H).to_submodule) → ⟦ dx ^ (k + 1) ⟧ z ≡ ⟦ dx ⟧ (⟦ dx ^ k ⟧ z)
-        pow_s k z =
-            ap (λ (f : Module.End R (↥ (normalizer H).to_submodule)). ⟦ f ⟧ z) (pow-succ' dx k)
-            ∙ Module.End.mul_apply dx (dx ^ k) z
+      pub extension-inst_lie_ring : extension.inst_lie_ring ≡ rL
+      extension-inst_lie_ring = search
 
-        ad_s : (k : ℕ) (v : L)
-            → ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ (k + 1) ⟧ v ≡ ⁅ x ， ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ k ⟧ v ⁆
-        ad_s k v =
-            ap (λ (f : Module.End R L). ⟦ f ⟧ v) (pow-succ' (⟦ LieAlgebra.ad R L ⟧ x) k)
-            ∙ Module.End.mul_apply _ _ v
-            ∙ ad_a _
+      pub extension-inst_lie_algebra : extension.inst_lie_algebra ≡ algRL
+      extension-inst_lie_algebra = search
 
-        pow_dx : (m : ℕ) (y : ↥ (normalizer H).to_submodule)
-            → (⟦ dx ^ m ⟧ y).0 ≡ ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ m ⟧ y.0
-        pow_dx zero y =
-            ap (λ (f : Module.End R (↥ (normalizer H).to_submodule)). (⟦ f ⟧ y).0) (pow-zero dx)
-            ∙ ap (λ (w : ↥ (normalizer H).to_submodule). w.0) (Module.End.one_apply y)
-            ∙ sym (
-                ap (λ (f : Module.End R L). ⟦ f ⟧ y.0) (pow-zero (⟦ LieAlgebra.ad R L ⟧ x))
-                ∙ Module.End.one_apply y.0)
-        pow_dx (suc m) y =
-            ap (λ (w : ↥ (normalizer H).to_submodule). w.0) (pow_s m y)
-            ∙ dxv _
-            ∙ ap (λ t. ⁅ x ， t ⁆) (pow_dx m y)
-            ∙ sym (ad_s m y.0)
+    -- A surjective Lie algebra homomorphism yields an extension.
+    pub of_Surjective {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ (f : L →ₗ⁅⁆⟨ R ⟩ M) (hf : Surjective ⟦ f ⟧)
+        → IsExtension (LieIdeal.incl (LieHom.ker f)) f
+    of_Surjective f hf = record {
+      ker_eq_bot' = in_eq (LieIdeal.ker-incl _);
+      range_eq_top' = in_eq ((LieHom.range-eq-top f).1 hf);
+      exact' = in_eq (LieIdeal.incl-range _);
+    }
 
-        sub_apply : (y : ↥ (normalizer H).to_submodule)
-            → ⟦ Submodule.subtype (normalizer H).to_submodule ⟧ y ≡ y.0
-        sub_apply y = Submodule.subtype_apply y
+  pub mod Extension where
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ (E : Extension {ℓ, μ, κ, ν} R M L) where
+      pub incl_apply_mem-ker : (x : M)
+          → let instance iE = E.inst_lie_ring in
+            let instance iE' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in ⟦ E.incl ⟧ x ∈ LieHom.ker E.proj
+      incl_apply_mem-ker x =
+          let instance a = E.inst_lie_ring in
+          let instance b = E.inst_lie_algebra in
+          let instance c = E.L.coded in
+          LieHom.mem-ker.1 (
+            Function.Exact.apply_apply_eq-zero
+              ((LieHom.range-eq-ker_iff E.incl E.proj).0
+                (LieAlgebra.IsExtension.exact ⦃extip = E.IsExtension'⦄))
+              x)
 
-        ker0v : (m : ℕ) (y : ↥ (normalizer H).to_submodule)
-            → y ∈ LinearMap.ker (dx ^ m)
-            → (⟦ dx ^ m ⟧ y).0 ≡ 𝟘
-        ker0v m y hy =
-            ap (λ (w : ↥ (normalizer H).to_submodule). w.0) (LinearMap.mem-ker.0 hy)
-            ∙ Submodule.coe-zero {p = (normalizer H).to_submodule}
+      pub proj-incl : (x : M) → ⟦ E.proj ⟧ (⟦ E.incl ⟧ x) ≡ 𝟘
+      proj-incl x = grind (Up.Extension.LieAlgebra.Extension.incl_apply_mem-ker, LieHom.mem-ker)
 
-        mem_range : (m : ℕ) (y : ↥ (normalizer H).to_submodule)
-            → y ∈ LinearMap.range (dx ^ m)
-            → ∃ λ (z : ↥ (normalizer H).to_submodule). ⟦ dx ^ m ⟧ z ≡ y
-        mem_range m y hy = LinearMap.mem-range.0 hy
+      pub incl-Injective : Injective ⟦ E.incl ⟧
+      incl-Injective =
+          let instance code₁ = E.L.coded in
+          (LieHom.ker-eq-bot ⦃cL' = E.L.coded⦄ ⦃rL' = E.inst_lie_ring⦄ ⦃algRL' = E.inst_lie_algebra⦄
+              E.incl).0
+            (LieAlgebra.IsExtension.ker-eq-bot ⦃rL = E.inst_lie_ring⦄ ⦃algRL = E.inst_lie_algebra⦄
+              E.proj ⦃extip = is_extension E⦄)
 
-        mem_e :
-            (y : L) (m : ℕ) → ⟦ ⟦ LieAlgebra.ad R L ⟧ x ^ m ⟧ y ≡ 𝟘 → y ∈ (engel R x).to_submodule
-        mem_e y m e = (mem-to_submodule (engel R x)).1 ((mem-engel_iff R x y).1 (∣ (m, e) ∣₁))
+      pub proj-Surjective : Surjective ⟦ E.proj ⟧
+      proj-Surjective =
+          let instance code₁ = E.L.coded in
+          (LieHom.range-eq-top ⦃cL = E.L.coded⦄ ⦃rL = E.inst_lie_ring⦄ ⦃algRL = E.inst_lie_algebra⦄
+              E.proj).0
+            (LieAlgebra.IsExtension.range-eq-top ⦃rL = E.inst_lie_ring⦄ ⦃algRL = E.inst_lie_algebra⦄
+              E.incl ⦃extip = is_extension E⦄)
 
-        kE : (k : ℕ)
-            → LinearMap.ker (dx ^ (k + 1))
-              ≤ Submodule.comap
-                  (Submodule.subtype (normalizer H).to_submodule)
-                  (engel R x).to_submodule
-        kE k = le_n _ _ λ y hy.
-            Submodule.mem-comap.1
-              (rw (sub_apply y) (mem_e y.0 (k + 1) (sym (pow_dx (k + 1) y) ∙ ker0v (k + 1) y hy)))
+  -- A one-field structure giving a type synonym for a direct product. We use this to describe an
+  -- alternative Lie algebra structure on the product, where the bracket is shifted by a 2-cocycle.
+  pub record OfTwoCocycle {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄
+      {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      (c : ↥ (LieModule.Cohomology.two_cocycle R L M)) : Type (κ ⊔ μ) where
+    -- The underlying type.
+    pub carrier : L × M
 
-        rH : (k : ℕ)
-            → LinearMap.range (dx ^ (k + 1))
-              ≤ Submodule.comap (Submodule.subtype (normalizer H).to_submodule) H.to_submodule
-        rH k = le_n _ _ λ y hy. obtain (mem_range (k + 1) y hy) λ z hz. Submodule.mem-comap.1 (
-            rw (sub_apply y, ← hz, pow_s k z, dxv _)
-              ((mem-to_submodule H).1
-                (aux₁ _ ((mem-to_submodule _).0 (SetLike.coe-mem (⟦ dx ^ k ⟧ z))))))
+  pub mod OfTwoCocycle where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+        ⦃lmR : LieModule R L M⦄ {c : ↥ (LieModule.Cohomology.two_cocycle R L M)} where
+      instance abbrev pub coded : Coded (OfTwoCocycle c)
+      coded = by_fields _ (λ s. s.carrier) (λ t. record { carrier = t }) λ _. Id.refl
 
-        hK : (k : ℕ)
-            → LinearMap.ker (dx ^ (k + 1))
-              ≤ Submodule.comap
-                  (Submodule.subtype (normalizer H).to_submodule)
-                  ((engel R x).to_submodule ⊔ H.to_submodule)
-        hK k = Submodule.map-le_iff_le-comap.0 (le-sup_of_le_left (Submodule.map-le_iff_le-comap.1
-              (kE k)))
+      abbrev pub mk : (carrier : L × M) → OfTwoCocycle c
+      mk carrier = record { carrier = carrier }
 
-        hR : (k : ℕ)
-            → LinearMap.range (dx ^ (k + 1))
-              ≤ Submodule.comap
-                  (Submodule.subtype (normalizer H).to_submodule)
-                  ((engel R x).to_submodule ⊔ H.to_submodule)
-        hR k = Submodule.map-le_iff_le-comap.0 (le-sup_of_le_right (
-            Submodule.map-le_iff_le-comap.1 (rH k)))
+  from OfTwoCocycle use coded as OfTwoCocycle-coded
 
-        fromk : (k : ℕ)
-            → Codisjoint (LinearMap.ker (dx ^ (k + 1))) (LinearMap.range (dx ^ (k + 1)))
-            → (normalizer H).to_submodule ≤ (engel R x).to_submodule ⊔ H.to_submodule
-        fromk k hc =
-            subst (λ (s : Submodule R L). s ≤ (engel R x).to_submodule ⊔ H.to_submodule)
-              (Submodule.map-subtype-top (normalizer H).to_submodule)
-              (Submodule.map-le_iff_le-comap.1 (Codisjoint.unfold hc _ (hK k) (hR k)))
+  -- An equivalence between the direct product and the corresponding one-field structure. This is
+  -- used to transfer the additive and scalar-multiple structure on the direct product to the type
+  -- synonym.
+  unfoldable pub of_prod {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      (c : ↥ (LieModule.Cohomology.two_cocycle R L M))
+      → L × M ≃ OfTwoCocycle c
+  of_prod c = Equiv.mk OfTwoCocycle.mk (λ a. a.carrier) (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-        sub_n : (normalizer H).to_submodule ≤ (engel R x).to_submodule ⊔ H.to_submodule
-        sub_n =
-            obtain
-              (Eventually.at_top.0 (
-                LinearMap.Eventually-Codisjoint-ker-pow-range-pow
-                  ⦃gM = Submodule.add_comm_group (normalizer H).to_submodule⦄
-                  ⦃artRM = mathlib.RingTheory.Artinian.Module.is_artinian_submodule'
-                    (normalizer H).to_submodule⦄
-                  dx))
-              λ k hk. fromk k (hk (k + 1) (Nat.le-add_right k 1))
+  pub mod OfTwoCocycle where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+        ⦃lmR : LieModule R L M⦄ where
+      instance abbrev pub add_comm_group :
+          (c : ↥ (LieModule.Cohomology.two_cocycle R L M)) → AddCommGroup (OfTwoCocycle c)
+      add_comm_group c = Equiv.add_comm_group (Equiv.symm (of_prod c))
 
-        main : normalizer H ≤ H
-        main = of_s _ _ (
-            subst (λ (s : Submodule R L). (normalizer H).to_submodule ≤ s)
-              (sup-eq_right.1 (to_s _ _ h)) sub_n)
+      pub has_module-map_add :
+          (c : ↥ (LieModule.Cohomology.two_cocycle R L M)) (x y : OfTwoCocycle c)
+          → (Equiv.symm (of_prod c)).0 (x + y)
+            ≐ (Equiv.symm (of_prod c)).0 x + (Equiv.symm (of_prod c)).0 y
+      unfolding of_prod
+      has_module-map_add c _ _ = in_refl
 
-    -- A Lie subalgebra of a Noetherian Lie algebra is nilpotent
-    -- if it is contained in the Engel subalgebra of all its elements.
-    pub IsNilpotent-of_forall_le-engel :
-        ⦃noeRL : IsNoetherian R L⦄ (H : LieSubalgebra R L) (h : (x : L) → x ∈ H → H ≤ engel R x)
-        → LieRing.IsNilpotent (↥ H)
-    unfolding DFunLike.coe ◌≤ᵖ◌
-    IsNilpotent-of_forall_le-engel H h = (LieAlgebra.IsNilpotent-iff_forall {R = R}).1 λ x.
-        obtain
-          (monotone_stabilizes_iff_IsNoetherian.1 (is_noetherian_subtype_mem R L H) (record {
-            to_fun = λ n. LinearMap.ker (⟦ LieAlgebra.ad R (↥ H) ⟧ x ^ n);
-            monotone'' = Monotone.fold λ m n hmn. in_all₂ λ y hy.
-                LinearMap.mem-ker.1 (Module.End.pow-map-zero_of_le hmn (LinearMap.mem-ker.0 hy));
-          }))
-          λ n hn. IsNilpotent.fold (
-            ∣ (n,
-              LinearMap.ext λ y. Subtype.ext (
-                rw (coe-ad-pow R L H x y n) (
-                  obtain ((mem-engel_iff _ _ _).0 (h x.0 x.1 ⬝ y.0 ⬝ y.1)) λ m hm.
-                    or_elim (le_total m n) (λ hmn. Module.End.pow-map-zero_of_le hmn hm)
-                      λ hmn.
-                        let this : (k : ℕ)
-                            → ⟦ ⟦ LieAlgebra.ad R L ⟧ x.0 ^ k ⟧ y.0 ≡ 𝟘
-                              ↔ y ∈ ⟦ OrderHom.mk
-                                    (λ (n : ℕ). LinearMap.ker (⟦ LieAlgebra.ad R (↥ H) ⟧ x ^ n))
-                                    (Monotone.fold λ m n hmn. in_all₂ λ y hy. LinearMap.mem-ker.1 (
-                                      Module.End.pow-map-zero_of_le hmn (LinearMap.mem-ker.0 hy))) ⟧
-                                  k =
-                          λ _. simp (LinearMap.mem-ker, Subtype.ext_iff, coe-ad-pow) Iff.rfl in
-                        (this n).1 (rw (← hn m hmn) at ((this m).0 hm))))) ∣₁)
+      instance abbrev pub has_module :
+          (c : ↥ (LieModule.Cohomology.two_cocycle R L M)) → Module R (OfTwoCocycle c)
+      has_module c = AddEquiv.module R (AddEquiv.mk (Equiv.symm (of_prod c)) (has_module-map_add c))
+
+  from OfTwoCocycle use
+      add_comm_group as OfTwoCocycle-add_comm_group, has_module as OfTwoCocycle-has_module
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      (c : ↥ (LieModule.Cohomology.two_cocycle R L M)) where
+    pub of_zero : ⟦ of_prod c ⟧ 𝟘 ≡ 𝟘
+    unfolding DFunLike.coe of_prod
+    of_zero = refl
+
+    pub of_add : (x y : L × M) → ⟦ of_prod c ⟧ (x + y) ≡ ⟦ of_prod c ⟧ x + ⟦ of_prod c ⟧ y
+    unfolding DFunLike.coe of_prod
+    of_add x y = refl
+
+    pub of_smul : (r : R) (x : L × M) → ⟦ of_prod c ⟧ (r • x) ≡ r • ⟦ of_prod c ⟧ x
+    unfolding DFunLike.coe of_prod
+    of_smul r x = refl
+
+    pub of_symm_zero : ⟦ Equiv.symm (of_prod c) ⟧ 𝟘 ≡ 𝟘
+    unfolding DFunLike.coe of_prod
+    of_symm_zero = refl
+
+    pub of_symm_add : (x y : OfTwoCocycle c)
+        → ⟦ Equiv.symm (of_prod c) ⟧ (x + y)
+          ≡ ⟦ Equiv.symm (of_prod c) ⟧ x + ⟦ Equiv.symm (of_prod c) ⟧ y
+    unfolding DFunLike.coe of_prod
+    of_symm_add x y = refl
+
+    pub of_symm_smul : (r : R) (x : OfTwoCocycle c)
+        → ⟦ Equiv.symm (of_prod c) ⟧ (r • x) ≡ r • ⟦ Equiv.symm (of_prod c) ⟧ x
+    unfolding DFunLike.coe of_prod
+    of_symm_smul r x = refl
+
+    pub of_nsmul : (n : ℕ) (x : L × M) → ⟦ of_prod c ⟧ (n • x) ≡ n • ⟦ of_prod c ⟧ x
+    unfolding DFunLike.coe of_prod
+    of_nsmul n x = refl
+
+    pub of_symm_nsmul : (n : ℕ) (x : OfTwoCocycle c)
+        → ⟦ Equiv.symm (of_prod c) ⟧ (n • x) ≡ n • ⟦ Equiv.symm (of_prod c) ⟧ x
+    unfolding DFunLike.coe of_prod
+    of_symm_nsmul n x = refl
+
+  pub mod OfTwoCocycle where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+        ⦃lmR : LieModule R L M⦄ (c : ↥ (LieModule.Cohomology.two_cocycle R L M)) where
+      pub lie_ring-add-lie : (x y z : OfTwoCocycle c)
+          → ⟦ of_prod c ⟧
+              (⁅ (⟦ Equiv.symm (of_prod c) ⟧ (x + y)).0 ， (⟦ Equiv.symm (of_prod c) ⟧ z).0 ⁆,
+                ⟦ c.0.0 ⟧₂ (⟦ Equiv.symm (of_prod c) ⟧ (x + y)).0 (⟦ Equiv.symm (of_prod c) ⟧ z).0
+                  + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ (x + y)).0 ， (⟦ Equiv.symm (of_prod c) ⟧ z).1 ⁆
+                  - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ z).0 ， (⟦ Equiv.symm (of_prod c) ⟧ (x + y)).1 ⁆)
+            ≐ ⟦ of_prod c ⟧
+                (⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ z).0 ⁆,
+                  ⟦ c.0.0 ⟧₂ (⟦ Equiv.symm (of_prod c) ⟧ x).0 (⟦ Equiv.symm (of_prod c) ⟧ z).0
+                    + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ z).1 ⁆
+                    - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ z).0 ， (⟦ Equiv.symm (of_prod c) ⟧ x).1 ⁆)
+              + ⟦ of_prod c ⟧
+                  (⁅ (⟦ Equiv.symm (of_prod c) ⟧ y).0 ， (⟦ Equiv.symm (of_prod c) ⟧ z).0 ⁆,
+                    ⟦ c.0.0 ⟧₂ (⟦ Equiv.symm (of_prod c) ⟧ y).0 (⟦ Equiv.symm (of_prod c) ⟧ z).0
+                      + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ y).0 ， (⟦ Equiv.symm (of_prod c) ⟧ z).1 ⁆
+                      - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ z).0 ， (⟦ Equiv.symm (of_prod c) ⟧ y).1 ⁆)
+      unfolding DFunLike.coe of_prod
+      lie_ring-add-lie x y z =
+          in_eq
+            let e = Equiv.symm (of_prod c) in
+              let a = (⟦ e ⟧ z).0 in
+              let b = (⟦ e ⟧ z).1 in
+              let f = (⟦ e ⟧ x).0 in
+              let g = (⟦ e ⟧ y).0 in
+              let i = ⁅ f ， b ⁆ in
+              let j = ⁅ g ， b ⁆ in
+              let m = ⁅ a ， (⟦ e ⟧ x).1 ⁆ in
+              let n = ⁅ a ， (⟦ e ⟧ y).1 ⁆ in
+              let p = ⟦ ⟦ c.0 ⟧ f ⟧ a in
+              let q = ⟦ ⟦ c.0 ⟧ g ⟧ a in
+              let h : p + q + (i + j) - (m + n) ≡ p + i - m + (q + j - n) =
+                by_abel (reify vectors) tt in
+              Equiv.congr_arg {f = of_prod c} (
+                Prod.ext (add-lie f g a) (
+                  ap₂ ◌-◌
+                    (ap₂ ◌+◌
+                      (ap {A = L →ₗ⟨ R ⟩ M} (λ t. ⟦ t ⟧ a) (map-add c.0.0 f g)
+                        ∙ LinearMap.add_apply (⟦ c.0.0 ⟧ f) (⟦ c.0.0 ⟧ g) a)
+                      (add-lie f g b))
+                    (lie-add a (⟦ e ⟧ x).1 (⟦ e ⟧ y).1)
+                  ∙ h))
+
+      pub lie_ring-lie-add : (x y z : OfTwoCocycle c)
+          → ⟦ of_prod c ⟧
+              (⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ (y + z)).0 ⁆,
+                ⟦ c.0.0 ⟧₂ (⟦ Equiv.symm (of_prod c) ⟧ x).0 (⟦ Equiv.symm (of_prod c) ⟧ (y + z)).0
+                  + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ (y + z)).1 ⁆
+                  - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ (y + z)).0 ， (⟦ Equiv.symm (of_prod c) ⟧ x).1 ⁆)
+            ≐ ⟦ of_prod c ⟧
+                (⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ y).0 ⁆,
+                  ⟦ c.0.0 ⟧₂ (⟦ Equiv.symm (of_prod c) ⟧ x).0 (⟦ Equiv.symm (of_prod c) ⟧ y).0
+                    + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ y).1 ⁆
+                    - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ y).0 ， (⟦ Equiv.symm (of_prod c) ⟧ x).1 ⁆)
+              + ⟦ of_prod c ⟧
+                  (⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ z).0 ⁆,
+                    ⟦ c.0.0 ⟧₂ (⟦ Equiv.symm (of_prod c) ⟧ x).0 (⟦ Equiv.symm (of_prod c) ⟧ z).0
+                      + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ z).1 ⁆
+                      - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ z).0 ， (⟦ Equiv.symm (of_prod c) ⟧ x).1 ⁆)
+      unfolding DFunLike.coe of_prod
+      lie_ring-lie-add x y z =
+          in_eq
+            let e = Equiv.symm (of_prod c) in
+              let s₁ = (⟦ e ⟧ x).0 in
+              let s₂ = (⟦ e ⟧ x).1 in
+              let s₃ = (⟦ e ⟧ y).0 in
+              let br_xy = ⁅ s₁ ， (⟦ e ⟧ y).1 ⁆ in
+              let br_yx = ⁅ s₃ ， s₂ ⁆ in
+              let s₆ = (⟦ e ⟧ z).0 in
+              let br_xz = ⁅ s₁ ， (⟦ e ⟧ z).1 ⁆ in
+              let br_zx = ⁅ s₆ ， s₂ ⁆ in
+              Equiv.congr_arg {f = of_prod c} (
+                Prod.ext (lie-add s₁ s₃ s₆)
+                  let f = ⟦ c.0 ⟧ s₁ in
+                    let a : ⟦ f ⟧ s₃ + ⟦ f ⟧ s₆ + (br_xy + br_xz) - (br_yx + br_zx)
+                        ≡ ⟦ f ⟧ s₃ + br_xy - br_yx + (⟦ f ⟧ s₆ + br_xz - br_zx) =
+                      by_abel (reify vectors) tt in
+                    ap₂ ◌-◌ (ap₂ ◌+◌ (map-add f s₃ s₆) (lie-add s₁ _ _)) (add-lie s₃ s₆ s₂) ∙ a)
+
+    instance abbrev pub lie_ring {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+        (c : ↥ (LieModule.Cohomology.two_cocycle R L M))
+        → LieRing (OfTwoCocycle c)
+    lie_ring {R} {L} {M} c = record {
+      to_add_comm_group = add_comm_group c;
+      to_bracket = record {
+        bracket = λ x y.
+            ⟦ of_prod c ⟧ (⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ y).0 ⁆,
+              ⟦ c.0.0 ⟧₂ (⟦ Equiv.symm (of_prod c) ⟧ x).0 (⟦ Equiv.symm (of_prod c) ⟧ y).0
+                + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ y).1 ⁆
+                - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ y).0 ， (⟦ Equiv.symm (of_prod c) ⟧ x).1 ⁆);
+      };
+      add_lie' = lie_ring-add-lie c;
+      lie_add' = lie_ring-lie-add c;
+      lie_self' =
+          unfold LieModule.Cohomology.two_cochain Set SetLike.coe ◌∈ᵖ◌ in
+          λ x.
+            rw (← of_zero, out_eq (c.0.1 ⬝ (⟦ Equiv.symm (of_prod c) ⟧ x).0))
+              (in_eq (Equiv.congr_arg (
+                  simp
+                    (lie_self {L = L}, zero-add {M = M} _, sub_self {G = M}, Prod.mk-eq-zero, logic)
+                    tt)));
+      leibniz_lie' =
+          unfold DFunLike.coe of_prod in
+          λ x y z.
+            let hc : (a b d : L)
+                → ⟦ c.0.0 ⟧₂ a (⁅ b ， d ⁆)
+                  ≡ - (
+                      ⁅ a ， ⟦ c.0.0 ⟧₂ b d ⁆
+                      - ⁅ b ， ⟦ c.0.0 ⟧₂ a d ⁆
+                      + ⁅ d ， ⟦ c.0.0 ⟧₂ a b ⁆
+                      - ⟦ c.0.0 ⟧₂ (⁅ a ， b ⁆) d
+                      + - ⟦ c.0.0 ⟧₂ b (⁅ a ， d ⁆)) =
+              λ a b d.
+                let e : ⟦ ⟦ LieModule.Cohomology.d₂₃ R L M ⟧₂ c.0 a ⟧₂ b d ≡ 𝟘 =
+                  ap (λ t. ⟦ ⟦ t ⟧ a ⟧₂ b d)
+                    ((LieModule.Cohomology.mem-two_cocycle_iff _ _ _ _).0 c.1) in
+                neg-eq_iff_eq-neg.0 (
+                  rw (zero-add {M = M} _) at (
+                    eq-sub_iff_add-eq.0 (
+                      rw (← LieModule.Cohomology.two_cochain_skew c.0 b (⁅ a ， d ⁆),
+                          ← LieModule.Cohomology.two_cochain_skew c.0 a (⁅ b ， d ⁆))
+                        at (sym e ∙ LieModule.Cohomology.d₂₃_apply R L M c.0 a b d)))) in
+            let k1 : (a b d : L) → ⁅ a ， (⁅ b ， d ⁆) ⁆ ≡ ⁅ (⁅ a ， b ⁆) ， d ⁆ + ⁅ b ， (⁅ a ， d ⁆) ⁆ =
+              λ a b d. rw (lie-lie {L = L} {M = L} a b d, sub-add_cancel) in
+            let k2 : (a b d : L) (m n p : M)
+                → ⟦ c.0.0 ⟧₂ a (⁅ b ， d ⁆)
+                    + ⁅ a ， ⟦ c.0.0 ⟧₂ b d + ⁅ b ， p ⁆ - ⁅ d ， n ⁆ ⁆
+                    - ⁅ (⁅ b ， d ⁆) ， m ⁆
+                  ≡ (⟦ c.0.0 ⟧₂ (⁅ a ， b ⁆) d
+                      + ⁅ (⁅ a ， b ⁆) ， p ⁆
+                      - ⁅ d ， ⟦ c.0.0 ⟧₂ a b + ⁅ a ， n ⁆ - ⁅ b ， m ⁆ ⁆)
+                    + (⟦ c.0.0 ⟧₂ b (⁅ a ， d ⁆)
+                        + ⁅ b ， ⟦ c.0.0 ⟧₂ a d + ⁅ a ， p ⁆ - ⁅ d ， m ⁆ ⁆
+                        - ⁅ (⁅ a ， d ⁆) ， n ⁆) =
+              λ a b d m n p.
+                rw (hc a b d, lie-sub a (⟦ c.0.0 ⟧₂ b d + ⁅ b ， p ⁆) (⁅ d ， n ⁆),
+                    lie-add a (⟦ c.0.0 ⟧₂ b d) (⁅ b ， p ⁆), lie-lie b d m, lie-lie a b p,
+                    lie-sub d (⟦ c.0.0 ⟧₂ a b + ⁅ a ， n ⁆) (⁅ b ， m ⁆),
+                    lie-add d (⟦ c.0.0 ⟧₂ a b) (⁅ a ， n ⁆),
+                    lie-sub b (⟦ c.0.0 ⟧₂ a d + ⁅ a ， p ⁆) (⁅ d ， m ⁆),
+                    lie-add b (⟦ c.0.0 ⟧₂ a d) (⁅ a ， p ⁆), lie-lie a d n)
+                  (by_abel (reify vectors) tt) in
+            let key : (a b d : L) (m n p : M)
+                → ◌≡◌ {A = L × M} (⁅ a ， (⁅ b ， d ⁆) ⁆,
+                      ⟦ c.0.0 ⟧₂ a (⁅ b ， d ⁆)
+                        + ⁅ a ， ⟦ c.0.0 ⟧₂ b d + ⁅ b ， p ⁆ - ⁅ d ， n ⁆ ⁆
+                        - ⁅ (⁅ b ， d ⁆) ， m ⁆)
+                    (⁅ (⁅ a ， b ⁆) ， d ⁆ + ⁅ b ， (⁅ a ， d ⁆) ⁆,
+                      (⟦ c.0.0 ⟧₂ (⁅ a ， b ⁆) d
+                          + ⁅ (⁅ a ， b ⁆) ， p ⁆
+                          - ⁅ d ， ⟦ c.0.0 ⟧₂ a b + ⁅ a ， n ⁆ - ⁅ b ， m ⁆ ⁆)
+                        + (⟦ c.0.0 ⟧₂ b (⁅ a ， d ⁆)
+                            + ⁅ b ， ⟦ c.0.0 ⟧₂ a d + ⁅ a ， p ⁆ - ⁅ d ， m ⁆ ⁆
+                            - ⁅ (⁅ a ， d ⁆) ， n ⁆)) =
+              λ a b d m n p. ap₂ (λ u v. (u, v)) (k1 a b d) (k2 a b d m n p) in
+            in_eq (Equiv.congr_arg {f = of_prod c} (key _ _ _ _ _ _) ∙ of_add c _ _);
+    }
+
+  from OfTwoCocycle use lie_ring as OfTwoCocycle-lie_ring
+
+  pub bracket-OfTwoCocycle {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      {c : ↥ (LieModule.Cohomology.two_cocycle R L M)} (x y : OfTwoCocycle c)
+      → ⁅ x ， y ⁆
+        ≡ ⟦ of_prod c ⟧ (⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ y).0 ⁆,
+            ⟦ c.0.0 ⟧₂ (⟦ Equiv.symm (of_prod c) ⟧ x).0 (⟦ Equiv.symm (of_prod c) ⟧ y).0
+              + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧ y).1 ⁆
+              - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ y).0 ， (⟦ Equiv.symm (of_prod c) ⟧ x).1 ⁆)
+  bracket-OfTwoCocycle x y = refl
+
+  instance abbrev pub of_two_cocycle {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      (c : ↥ (LieModule.Cohomology.two_cocycle R L M))
+      → LieAlgebra R (OfTwoCocycle c)
+  of_two_cocycle {R} {M} c = record {
+    to_module = OfTwoCocycle.has_module c;
+    lie_smul' =
+        unfold DFunLike.coe of_prod in
+        λ r x y.
+          in_eq
+            let e = Equiv.symm (of_prod c) in
+              let a = (⟦ e ⟧ x).0 in
+              let b = (⟦ e ⟧ x).1 in
+              let u = (⟦ e ⟧ y).0 in
+              let d : (p q : M) → r • (p + q) ≡ r • p + r • q =
+                λ p q. by_module R (reify vectors) tt in
+              let s : (p q : M) → r • (p - q) ≡ r • p - r • q =
+                λ p q. by_module R (reify vectors) tt in
+              Equiv.congr_arg {f = of_prod c} (
+                grind only (lie-smul r a u,
+                  map-smul {Y = M}
+                    ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                    (⟦ c.0 ⟧ a) r u,
+                  lie-smul r a (⟦ e ⟧ y).1, d, smul-lie r u b, s));
+  }
+
+  pub mod LieEquiv where
+    -- An equivalence of extended Lie algebras induced by translation by a coboundary.
+    unfoldable pub of_coboundary {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+        (c c' : ↥ (LieModule.Cohomology.two_cocycle R L M))
+        (x : LieModule.Cohomology.OneCochain R L M)
+        (h : c'.0 ≐ c.0 + ⟦ LieModule.Cohomology.d₁₂ R L M ⟧ x)
+        → OfTwoCocycle c ≃ₗ⁅⁆⟨ R ⟩ OfTwoCocycle c'
+    of_coboundary {R} {L} {M} c c' x h = record {
+      to_lie_hom = record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = λ y. ⟦ of_prod c' ⟧ ((⟦ Equiv.symm (of_prod c) ⟧ y).0,
+                (⟦ Equiv.symm (of_prod c) ⟧ y).1 - ⟦ x ⟧ (⟦ Equiv.symm (of_prod c) ⟧ y).0);
+            map_add'' =
+                unfold DFunLike.coe of_prod in
+                λ x' x''.
+                  let s₁ = (⟦ Equiv.symm (of_prod c) ⟧ x').0 in
+                  let s₂ = (⟦ Equiv.symm (of_prod c) ⟧ x').1 in
+                  let xa = ⟦ x ⟧ s₁ in
+                  let s₄ = (⟦ Equiv.symm (of_prod c) ⟧ x'').0 in
+                  let l_sum = s₁ + s₄ in
+                  let s₆ = (⟦ Equiv.symm (of_prod c) ⟧ x'').1 in
+                  let m_sum = s₂ + s₆ in
+                  let xb = ⟦ x ⟧ s₄ in
+                  let rhs = s₂ - xa + (s₆ - xb) in
+                  coe 1 0
+                    (i.
+                      ⟦ of_prod c' ⟧ (l_sum, m_sum - map-add {N = M} x s₁ s₄ i)
+                      ≐ ⟦ of_prod c' ⟧ (l_sum, rhs))
+                    (in_eq (
+                      (EmbeddingLike.apply_eq_iff_eq {α = L × M} {β = OfTwoCocycle c'} (of_prod c')
+                          {x = (l_sum, m_sum - (xa + xb))} {y = (l_sum, rhs)}).1
+                        (dec (
+                          Eq.mpr⁰ (Prod.mk-inj_eq _ _ _ _ ∙ ap_left ◌∧ᵖ◌ (eq_self _) ∙ true-and _) (
+                            in_eq (
+                              by_abel ([], [], [ s₂, s₆, xa, xb ],
+                                  𝐕.vsub (𝐕.vadd (𝐕.vec 0) (𝐕.vec 1)) (𝐕.vadd (𝐕.vec 2) (𝐕.vec 3)),
+                                  𝐕.vadd (𝐕.vsub (𝐕.vec 0) (𝐕.vec 2)) (𝐕.vsub (𝐕.vec 1) (𝐕.vec 3)),
+                                  refl, refl)
+                                tt))))));
+          };
+          map_smul'' =
+              unfold DFunLike.coe of_prod in
+              enc
+                {P = (m : R) (x' : OfTwoCocycle c)
+                  → ⟦ of_prod c' ⟧ ((⟦ Equiv.symm (of_prod c) ⟧ (m • x')).0,
+                      (⟦ Equiv.symm (of_prod c) ⟧ (m • x')).1
+                        - ⟦ x ⟧ (⟦ Equiv.symm (of_prod c) ⟧ (m • x')).0)
+                    ≐ ⟦ RingHom.id R ⟧ m
+                      • ⟦ of_prod c' ⟧ ((⟦ Equiv.symm (of_prod c) ⟧ x').0,
+                          (⟦ Equiv.symm (of_prod c) ⟧ x').1
+                            - ⟦ x ⟧ (⟦ Equiv.symm (of_prod c) ⟧ x').0)}
+                λ m x'. in_eq (
+                  grind only
+                    (map-smul {Y = M}
+                        ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                        x m (⟦ Equiv.symm (of_prod c) ⟧ x').0,
+                      smul-sub m (⟦ Equiv.symm (of_prod c) ⟧ x').1
+                        (⟦ x ⟧ (⟦ Equiv.symm (of_prod c) ⟧ x').0)));
+        };
+        map_lie'' =
+            unfold DFunLike.coe of_prod in
+            let sc : (a b : ↥ LieModule.Cohomology.two_cochain R L M) → (a + b).0 ≡ a.0 + b.0 =
+              λ a b. Submodule.coe-add a b in
+            let e1 : (u v : L)
+                → ⟦ c'.0.0 ⟧₂ u v
+                  ≡ ⟦ c.0.0 ⟧₂ u v + ⟦ (⟦ LieModule.Cohomology.d₁₂ R L M ⟧ x).0 ⟧₂ u v =
+              λ u v.
+                ap {A = ↥ LieModule.Cohomology.two_cochain R L M} (λ t. ⟦ t.0 ⟧₂ u v) (out_eq h)
+                ∙ ap {A = L →ₗ⟨ R ⟩ L →ₗ⟨ R ⟩ M} (λ t. ⟦ t ⟧₂ u v)
+                    (sc c.0 (⟦ LieModule.Cohomology.d₁₂ R L M ⟧ x))
+                ∙ ap {A = L →ₗ⟨ R ⟩ M} (λ t. ⟦ t ⟧ v)
+                    (LinearMap.add_apply c.0.0 (⟦ LieModule.Cohomology.d₁₂ R L M ⟧ x).0 u)
+                ∙ LinearMap.add_apply (⟦ c.0.0 ⟧ u) (⟦ (⟦ LieModule.Cohomology.d₁₂ R L M ⟧ x).0 ⟧ u)
+                    v in
+            let q' : (u v : L) (m n : M)
+                → ⟦ c.0.0 ⟧₂ u v + ⁅ u ， n ⁆ - ⁅ v ， m ⁆ - ⟦ x ⟧ ⁅ u ， v ⁆
+                  ≡ ⟦ c.0.0 ⟧₂ u v
+                    + ⟦ (⟦ LieModule.Cohomology.d₁₂ R L M ⟧ x).0 ⟧₂ u v
+                    + (⁅ u ， n ⁆ - ⁅ u ， ⟦ x ⟧ v ⁆)
+                    - (⁅ v ， m ⁆ - ⁅ v ， ⟦ x ⟧ u ⁆) =
+              λ u v m n.
+                rw (LieModule.Cohomology.d₁₂_apply_coe_apply_apply R L M x u v)
+                  (by_abel (reify vectors) tt) in
+            let q : (u v : L) (m n : M)
+                → ⟦ c.0.0 ⟧₂ u v + ⁅ u ， n ⁆ - ⁅ v ， m ⁆ - ⟦ x ⟧ ⁅ u ， v ⁆
+                  ≡ ⟦ c'.0.0 ⟧₂ u v + ⁅ u ， n - ⟦ x ⟧ v ⁆ - ⁅ v ， m - ⟦ x ⟧ u ⁆ =
+              λ u v m n.
+                q' u v m n
+                ∙ sym
+                    (ap₂ ◌-◌ (ap₂ ◌+◌ (e1 u v) (lie-sub u n (⟦ x ⟧ v))) (lie-sub v m (⟦ x ⟧ u))) in
+            λ x' y. in_eq (
+              Equiv.congr_arg {f = of_prod c'} (
+                Prod.ext {α = L} {β = M} refl (
+                  q (⟦ Equiv.symm (of_prod c) ⟧ x').0 (⟦ Equiv.symm (of_prod c) ⟧ y).0
+                    (⟦ Equiv.symm (of_prod c) ⟧ x').1 (⟦ Equiv.symm (of_prod c) ⟧ y).1)));
+      };
+      inv_fun = λ z. ⟦ of_prod c ⟧ ((⟦ Equiv.symm (of_prod c') ⟧ z).0,
+          (⟦ Equiv.symm (of_prod c') ⟧ z).1 + ⟦ x ⟧ (⟦ Equiv.symm (of_prod c') ⟧ z).0);
+      left_inv' = in_all λ y. in_eq (
+          grind only
+            (Equiv.symm_apply_apply (of_prod c') ((⟦ Equiv.symm (of_prod c) ⟧ y).0,
+                (⟦ Equiv.symm (of_prod c) ⟧ y).1 - ⟦ x ⟧ (⟦ Equiv.symm (of_prod c) ⟧ y).0),
+              sub-add_cancel (⟦ Equiv.symm (of_prod c) ⟧ y).1
+                (⟦ x ⟧ (⟦ Equiv.symm (of_prod c) ⟧ y).0),
+              Equiv.apply_symm_apply (of_prod c) y));
+      right_inv' = in_all λ z. in_eq (
+          grind only
+            (Equiv.symm_apply_apply (of_prod c) ((⟦ Equiv.symm (of_prod c') ⟧ z).0,
+                (⟦ Equiv.symm (of_prod c') ⟧ z).1 + ⟦ x ⟧ (⟦ Equiv.symm (of_prod c') ⟧ z).0),
+              add-sub_cancel_right (⟦ Equiv.symm (of_prod c') ⟧ z).1
+                (⟦ x ⟧ (⟦ Equiv.symm (of_prod c') ⟧ z).0),
+              Equiv.apply_symm_apply (of_prod c') z));
+    }
+
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
+        ⦃lmR : LieModule R L M⦄ (c c' : ↥ (LieModule.Cohomology.two_cocycle R L M))
+        (x : LieModule.Cohomology.OneCochain R L M)
+        (h : c'.0 ≐ c.0 + ⟦ LieModule.Cohomology.d₁₂ R L M ⟧ x) where
+      pub of_coboundary-to_fun : (y : OfTwoCocycle c)
+          → ⟦ of_coboundary c c' x h ⟧ y
+            ≡ ⟦ of_prod c' ⟧ ((⟦ Equiv.symm (of_prod c) ⟧ y).0,
+                (⟦ Equiv.symm (of_prod c) ⟧ y).1 - ⟦ x ⟧ (⟦ Equiv.symm (of_prod c) ⟧ y).0)
+      unfolding DFunLike.coe of_coboundary
+      of_coboundary-to_fun y = refl
+
+      pub of_coboundary-inv_fun : (z : OfTwoCocycle c')
+          → (of_coboundary c c' x h).inv_fun z
+            ≡ ⟦ of_prod c ⟧ ((⟦ Equiv.symm (of_prod c') ⟧ z).0,
+                (⟦ Equiv.symm (of_prod c') ⟧ z).1 + ⟦ x ⟧ (⟦ Equiv.symm (of_prod c') ⟧ z).0)
+      unfolding of_coboundary
+      of_coboundary-inv_fun z = refl
+
+  pub mod Extension where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ where
+      mod _ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+          (c : ↥ (LieModule.Cohomology.two_cocycle R L M)) where
+        pub of_two_cocycle-map-add' :
+            (x x' : M) → ⟦ of_prod c ⟧ (𝟘, x + x') ≐ ⟦ of_prod c ⟧ (𝟘, x) + ⟦ of_prod c ⟧ (𝟘, x')
+        unfolding DFunLike.coe of_prod
+        of_two_cocycle-map-add' _ _ = in_eq (grind only (add-zero {M = L} _))
+
+        pub of_two_cocycle-map-smul' : (x : R) (x' : M)
+            → ⟦ of_prod c ⟧ (𝟘, x • x') ≐ ⟦ RingHom.id R ⟧ x • ⟦ of_prod c ⟧ (𝟘, x')
+        unfolding DFunLike.coe of_prod
+        of_two_cocycle-map-smul' _ _ = in_eq (grind only (smul-zero {M = R} {A = L} _))
+
+      mod _ ⦃laM : IsLieAbelian M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+          (c : ↥ (LieModule.Cohomology.two_cocycle R L M)) where
+        pub of_two_cocycle-map-lie' : (x x' : M)
+            → ⟦ of_prod c ⟧ (𝟘, ⁅ x ， x' ⁆) ≐ ⁅ ⟦ of_prod c ⟧ (𝟘, x) ， ⟦ of_prod c ⟧ (𝟘, x') ⁆
+        unfolding DFunLike.coe
+        of_two_cocycle-map-lie' x x' = in_eq (
+            grind only (IsTrivial-lie-zero M M x x', Equiv.symm_apply_apply, lie_self,
+              map-zero
+                ⦃zhF = (SemilinearMapClass.distrib_mul_action_semi_hom_class {M = L}
+                  {M₃ = L →ₗ⟨ R ⟩ M} (↥ LieModule.Cohomology.two_cochain R L M)
+                  {σ = RingHom.id R}).to_zero_hom_class⦄,
+              zero-lie, add-zero {M = M} _, sub_self))
+
+        -- The extension of Lie algebras defined by a 2-cocycle.
+        abbrev pub of_two_cocycle : Extension {ℓ, μ, κ, κ ⊔ μ} R M L
+        of_two_cocycle = record {
+          L = ⟨ OfTwoCocycle c ⟩;
+          inst_lie_ring = OfTwoCocycle.lie_ring c;
+          inst_lie_algebra = LieAlgebra.of_two_cocycle c;
+          incl = record {
+            to_linear_map = record {
+              to_add_hom = record {
+                to_fun = λ x. ⟦ of_prod c ⟧ (𝟘, x);
+                map_add'' = of_two_cocycle-map-add' c;
+              };
+              map_smul'' = enc (of_two_cocycle-map-smul' c);
+            };
+            map_lie'' = of_two_cocycle-map-lie';
+          };
+          proj = record {
+            to_linear_map = record {
+              to_add_hom = record {
+                to_fun = λ x. (⟦ Equiv.symm (of_prod c) ⟧ x).0;
+                map_add'' = unfold DFunLike.coe of_prod in λ _ _. in_refl;
+              };
+              map_smul'' =
+                  unfold DFunLike.coe of_prod in
+                  enc
+                    {P = (x : R) (x' : OfTwoCocycle c)
+                      → (⟦ Equiv.symm (of_prod c) ⟧ (x • x')).0
+                        ≐ ⟦ RingHom.id R ⟧ x • (⟦ Equiv.symm (of_prod c) ⟧ x').0}
+                    λ _ _. in_refl;
+            };
+            map_lie'' = unfold DFunLike.coe in λ _ _. in_eq (grind only Equiv.symm_apply_apply);
+          };
+          IsExtension' = record {
+            ker_eq_bot' =
+                unfold law in
+                in_eq (
+                  (LieHom.ker-eq-bot _).1 (
+                    Injective.fold λ x y e.
+                      let K =
+                        LieHom.coe-mk (λ z. ⟦ of_prod c ⟧ (𝟘, z))
+                          (λ a b. of_two_cocycle-map-add' c a b)
+                          (in_all₂ λ r a. of_two_cocycle-map-smul' c r a)
+                          λ a b. of_two_cocycle-map-lie' a b in
+                      ap (λ p. p.1)
+                        (Injective.unfold (Equiv.injective (of_prod c)) _ _
+                          (sym (fun_ext⁻ K x) ∙ e ∙ fun_ext⁻ K y))));
+            range_eq_top' =
+                unfold DFunLike.coe of_prod in
+                in_eq (
+                  (LieHom.range-eq-top (record {
+                    to_linear_map = record {
+                      to_add_hom = record {
+                        to_fun = λ x. (⟦ Equiv.symm (of_prod c) ⟧ x).0;
+                        map_add'' = λ _ _. in_refl;
+                      };
+                      map_smul'' = in_all₂ λ _ _. in_refl;
+                    };
+                    map_lie'' = λ x x'. in_eq (
+                        ap (λ a. a.0)
+                          {y = (⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧
+                              x').0 ⁆,
+                            ⟦ ⟦ c.0 ⟧ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ⟧
+                                (⟦ Equiv.symm (of_prod c) ⟧ x').0
+                              + ⁅ (⟦ Equiv.symm (of_prod c) ⟧ x).0 ， (⟦ Equiv.symm (of_prod c) ⟧
+                                  x').1 ⁆
+                              - ⁅ (⟦ Equiv.symm (of_prod c) ⟧ x').0 ， (⟦ Equiv.symm (of_prod c) ⟧
+                                  x).1 ⁆)}
+                          (Equiv.symm_apply_apply (of_prod c) _));
+                  })).1
+                    (Surjective.fold λ x. ∣ (⟦ of_prod c ⟧ (x, 𝟘),
+                      ap (λ a. a.0) (Equiv.symm_apply_apply (of_prod c) (x, 𝟘))) ∣₁));
+            exact' =
+                unfold DFunLike.coe of_prod LieHom.ker LieHom.range LieIdeal.comap
+                  LieIdeal.to_lie_subalgebra LinearMap.range Set Set.range Set.singleton SetLike.coe
+                  Submodule.copy ◌∈ᵖ◌ in
+                in_eq (
+                  LieSubalgebra.ext _ _ λ x.
+                    (λ hx. obtain (out_ex hx) λ _ h. rw (← out_eq h) in_refl,
+                      λ hx.
+                        let this = hx in
+                        in_ex (⟦ Equiv.symm (of_prod c) ⟧ x).1 (rw (← out_eq this) in_refl)));
+          };
+        }
+
+        -- The Lie algebra isomorphism given by the type synonym.
+        unfoldable pub of_alg : OfTwoCocycle c ≃ₗ⁅⁆⟨ R ⟩ of_two_cocycle.L.carrier
+        of_alg = Root.LieEquiv.refl
+
+        pub bracket : (x y : of_two_cocycle.L.carrier)
+            → ⁅ x ， y ⁆
+              ≡ ⟦ of_alg ⟧ ⁅ ⟦ Root.LieEquiv.symm of_alg ⟧ x ， ⟦ Root.LieEquiv.symm of_alg ⟧ y ⁆
+        unfolding DFunLike.coe of_alg mathlib.Algebra.Lie.Basic.LieEquiv.refl
+            mathlib.Algebra.Lie.Basic.LieEquiv.symm LieHom.inverse LinearEquiv.refl
+        bracket x y = refl
+
+        pub of_two_cocycle-incl_apply : (x : M) → ⟦ of_two_cocycle.incl ⟧ x ≡ OfTwoCocycle.mk (𝟘, x)
+        unfolding DFunLike.coe of_prod
+        of_two_cocycle-incl_apply x = refl
+
+        pub of_two_cocycle-proj_apply :
+            (x : of_two_cocycle.L.carrier) → ⟦ of_two_cocycle.proj ⟧ x ≡ x.carrier.0
+        unfolding DFunLike.coe of_prod
+        of_two_cocycle-proj_apply x = refl
+
+      pub lie-incl-mem-ker {ν} : {E : Extension {ℓ, μ, κ, ν} R M L} (x : E.L.carrier) (y : M)
+          → let instance iE' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            let instance i = L-lie_ring E in ⁅ x ， ⟦ E.incl ⟧ y ⁆ ∈ LieHom.ker E.proj
+      lie-incl-mem-ker {E} x y =
+          let instance iE = E.inst_lie_ring in
+          let instance iE' = E.inst_lie_algebra in
+          let instance cE = E.L.coded in
+          LieHom.mem-ker.1 (rw (LieHom.map-lie, proj-incl, lie-zero {L = L} _))
+
+      pub to_ker-map-smul' {ν} : (E : Extension {ℓ, μ, κ, ν} R M L)
+          → let instance iE = E.inst_lie_ring in
+            let instance iE' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            (x : R) (x' : M)
+            → ⟮ ⟦ E.incl ⟧ (x • x') ∶ (◌∈ᵖ LieHom.ker E.proj) ， incl_apply_mem-ker E (x • x') ⟯
+              ≐ ⟦ RingHom.id R ⟧ x • (⟦ E.incl ⟧ x', incl_apply_mem-ker E x')
+      unfolding DFunLike.coe
+      to_ker-map-smul' E =
+          let instance cE = E.L.coded in
+          let instance iE'' = L-lie_ring E in
+          let instance iE₃ = has_l E in
+          λ x x'.
+            in_eq
+              let e =
+                  map-smul
+                    ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                    E.incl x x' in
+                λ i. (e i, rw (back e i) (incl_apply_mem-ker E (x • x')))
+
+      -- The Lie algebra isomorphism from the kernel of an extension to the kernel of the
+      -- projection.
+      unfoldable pub to_ker {ν} : (E : Extension {ℓ, μ, κ, ν} R M L)
+          → let instance iE = E.inst_lie_ring in
+            let instance iE' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in M ≃ₗ⁅⁆⟨ R ⟩ ↥ (LieHom.ker E.proj)
+      unfolding LieAlgebra.IsExtension.ker-Equiv-range LieHom.ker LieHom.range LieIdeal.comap
+          LinearEquiv.of_eq LinearMap.ker LinearMap.range Set Set.range Submodule.copy
+      to_ker E =
+          let instance iE = E.inst_lie_ring in
+          let instance iE' = E.inst_lie_algebra in
+          let instance cE = E.L.coded in
+          let instance iE'' = is_extension E in
+          let of_injective₁ = Equiv.of_injective ⟦ E.incl ⟧ (incl-Injective E) in
+          let symm₁ = Equiv.symm of_injective₁ in
+          let ker_to_range = ⟦ LieAlgebra.IsExtension.ker-Equiv-range E.incl E.proj ⟧ in
+          record {
+            to_lie_hom = record {
+              to_linear_map = record {
+                to_add_hom = record {
+                  to_fun = λ m. (⟦ E.incl ⟧ m, incl_apply_mem-ker E m);
+                  map_add'' = λ x x'. in_eq (Subtype.ext (map-add E.incl x x'));
+                };
+                map_smul'' = enc (to_ker-map-smul' E);
+              };
+              map_lie'' = λ _ _. in_eq (Subtype.ext (simp (← LieHom.map-lie)));
+            };
+            inv_fun = ⟦ symm₁ ⟧ ∘ ker_to_range;
+            left_inv' = in_all λ x. in_eq (
+                (Equiv.symm_apply_eq of_injective₁).1
+                  (sym (Equiv.of_injective_apply ⟦ E.incl ⟧ (incl-Injective E) x)));
+            right_inv' = in_all λ x. in_eq (Subtype.ext
+                  (Equiv.apply_of_injective_symm (incl-Injective E) (ker_to_range x)));
+          }
+
+      pub lie-to_ker_apply {ν} : (E : Extension {ℓ, μ, κ, ν} R M L) (x : M) (y : E.L.carrier)
+          → let instance iE = L-lie_ring E in
+            let instance cE = E.L.coded in ⁅ y ， (⟦ to_ker E ⟧ x).0 ⁆ ≡ ⁅ y ， ⟦ E.incl ⟧ x ⁆
+      unfolding DFunLike.coe to_ker
+      lie-to_ker_apply E x y = refl
+
+      pub is_lie_abelian_ker_proj-zero_mem_class {ν} : (E : Extension {ℓ, μ, κ, ν} R M L)
+          → let instance iE' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            let instance i = L-lie_ring E in ZeroMemClass (LieIdeal R E.L.carrier) E.L.carrier
+      is_lie_abelian_ker_proj-zero_mem_class E =
+          let instance cE = E.L.coded in
+          let instance iE = L-lie_ring E in AddSubmonoidClass-to_zero_mem_class
+
+      pub is_lie_abelian_ker_proj {ν} : ⦃laM : IsLieAbelian M⦄ (E : Extension {ℓ, μ, κ, ν} R M L)
+          → let instance iE = E.inst_lie_ring in
+            let instance iE' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            IsLieAbelian
+              (↥ (LieHom.ker E.proj))
+              ⦃zeroL = ZeroMemClass.zero ⦃hA = is_lie_abelian_ker_proj-zero_mem_class E⦄
+                (LieHom.ker E.proj)⦄
+      is_lie_abelian_ker_proj ⦃laM⦄ E =
+          let instance iE = E.inst_lie_ring in
+          let instance iE' = E.inst_lie_algebra in
+          let instance cE = E.L.coded in
+          (lie-abelian_iff_equiv-lie-abelian (Root.LieEquiv.symm (to_ker E))).1 laM
+
+      pub ring_module_of-exists_RightInverse {ν} : (E : Extension {ℓ, μ, κ, ν} R M L)
+          → El (∃ᵖ λ (finv : L → E.L.carrier). RightInverseᵖ finv ⟦ E.proj ⟧)
+      unfolding HasRightInverseᵖ
+      ring_module_of-exists_RightInverse E =
+          Surjective.has_right_inverse ⦃cα = E.L.coded⦄ (proj-Surjective E)
+
+    -- Given an extension of `L` by `M` whose kernel `M` is abelian, the kernel `M` gets an
+    -- `L`-module structure. We do not make this an instance, because we may have to work with more
+    -- than one extension.
+    abbrev pub ring_module_of {ℓ κ μ ν} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ ⦃laM : IsLieAbelian M⦄ (E : Extension {ℓ, μ, κ, ν} R M L)
+        → LieRingModule L M
+    ring_module_of {R} {L} {M} ⦃algRM⦄ E =
+        let instance i = E.inst_lie_ring in
+        let instance j = E.inst_lie_algebra in
+        let instance c = E.L.coded in
+        let k = to_ker E in
+        let t = ⟦ k ⟧ in
+        let K = ↥ LieHom.ker E.proj in
+        let s = Exists.choose (ring_module_of-exists_RightInverse E) in
+        record {
+          to_bracket = record { bracket = λ x y. ⟦ Root.LieEquiv.symm k ⟧ ⁅ s x ， t y ⁆ };
+          add_lie' =
+              unfold HasRightInverseᵖ in
+              let instance iE = E.inst_lie_ring in
+              let instance iE' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              let instance iE'' = L-lie_ring E in
+              λ x y m.
+                let h = Surjective.has_right_inverse (proj-Surjective E) in
+                let sp : (z : L) → ⟦ E.proj ⟧ (Exists.choose h z) ≡ z =
+                  λ z. out_eq (Exists.choose_spec h ⬝ z) in
+                rw
+                  (← map-add
+                      ⦃ahF = (SemilinearEquivClass.semilinear_map_class
+                        (↥ LieHom.ker E.proj ≃ₗ⁅⁆⟨ R ⟩ M)
+                        ⦃s = Root.LieEquiv.linear_equiv_class {L₁ = ↥ LieHom.ker E.proj}
+                          ⦃algRL₂ = algRM⦄⦄).to_add_hom_class⦄,
+                    ← add-lie {L = E.L.carrier} {M = ↥ LieHom.ker E.proj} _)
+                  (in_eq
+                    let km = ⟦ to_ker E ⟧ m in
+                      let lhs_bracket = ⁅ Exists.choose h (x + y) ， km ⁆ in
+                      let rhs_bracket = ⁅ Exists.choose h x + Exists.choose h y ， km ⁆ in
+                      (eq_comm {a = ⟦ Root.LieEquiv.symm (to_ker E) ⟧ lhs_bracket}
+                          {b = ⟦ Root.LieEquiv.symm (to_ker E) ⟧ rhs_bracket}).1
+                        (↔_mpr (EquivLike.apply_eq_iff_eq _) (
+                          simp (← sub-eq-zero {a = rhs_bracket} {b = lhs_bracket}) (
+                            rw (← sub-lie {L = E.L.carrier} {M = ↥ LieHom.ker E.proj} _) (
+                              IsTrivial-lie-zero (↥ LieHom.ker E.proj) (↥ LieHom.ker E.proj)
+                                ⦃triLM = is_lie_abelian_ker_proj E⦄
+                                (Exists.choose h x + Exists.choose h y - Exists.choose h (x + y),
+                                  simp (LieHom.mem-ker, map-sub, map-add, sp x, sp y, sp (x + y),
+                                    sub_self {G = L}))
+                                km)))));
+          lie_add' = λ x m n. in_eq (
+              rw (map-add {F = M ≃ₗ⁅⁆⟨ R ⟩ K} k m n, lie-add (s x) (t m) (t n),
+                map-add {F = K ≃ₗ⁅⁆⟨ R ⟩ M} (Root.LieEquiv.symm k)));
+          leibniz_lie' =
+              unfold HasRightInverseᵖ in
+              λ x y m.
+                let instance iE = E.inst_lie_ring in
+                let instance iE' = E.inst_lie_algebra in
+                let instance cE = E.L.coded in
+                let instance ab = is_lie_abelian_ker_proj E in
+                let p = λ (f : L → E.L.carrier). RightInverseᵖ f ⟦ E.proj ⟧ in
+                let h = Surjective.has_right_inverse (proj-Surjective E) in
+                let c = Exists.choose {p = p} (h) in
+                let hs : (u : L) → ⟦ E.proj ⟧ (c u) ≡ u =
+                  λ u. out_eq (Exists.choose_spec {p = p} (dec h) ⬝ u) in
+                let T = to_ker E in
+                let S = Root.LieEquiv.symm T in
+                let a = ⁅ c x ， c y ⁆ in
+                let b = c ⁅ x ， y ⁆ in
+                let n = ⟦ T ⟧ m in
+                let σ = RingHom.id R in
+                in_eq (
+                  ap ⟦ S ⟧ (
+                    ap (⁅◌，◌⁆ (c x)) (Root.LieEquiv.apply_symm_apply T _)
+                    ∙ leibniz_lie (c x) (c y) n
+                    ∙ ap₂ ◌+◌
+                        (sub-eq-zero.0 (
+                          sym (sub-lie a b n)
+                          ∙ IsTrivial-lie-zero (↥ (LieHom.ker E.proj)) (↥ (LieHom.ker E.proj))
+                              (a - b,
+                                LieHom.mem-ker.1 (
+                                  map-sub
+                                    ⦃amhF = DistribMulActionSemiHomClass-to_add_monoid_hom_class
+                                      {M = R} {N = R} {φ = ⟦ σ ⟧}⦄
+                                    E.proj a b
+                                  ∙ sub-eq-zero.1 (
+                                      LieHom.map-lie E.proj (c x) (c y)
+                                      ∙ ap₂ ⁅◌，◌⁆ (hs x) (hs y)
+                                      ∙ sym (hs ⁅ x ， y ⁆))))
+                              n))
+                        (ap (⁅◌，◌⁆ (c y)) (sym (Root.LieEquiv.apply_symm_apply T _))))
+                  ∙ map-add
+                      ⦃ahF = SemilinearMapClass-to_add_hom_class {R = R} {S = R} {σ = σ}
+                        ⦃i = SemilinearEquivClass.semilinear_map_class _ {σ = σ} {σ' = σ}⦄⦄
+                      S _ _);
+        }
+
+    pub ring_module_of-bracket {ℓ κ μ ν} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ ⦃laM : IsLieAbelian M⦄ (E : Extension {ℓ, μ, κ, ν} R M L) (x : L)
+        (y : M)
+        → let instance iE = E.inst_lie_ring in
+          let instance iE' = E.inst_lie_algebra in
+          let instance cE = E.L.coded in
+          let instance m = ring_module_of E in
+          ⁅ x ， y ⁆
+          ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧
+              ⁅ Exists.choose {p = λ finv. RightInverseᵖ finv ⟦ E.proj ⟧}
+                (unfold HasRightInverseᵖ in Surjective.has_right_inverse (proj-Surjective E))
+                x ， ⟦ to_ker E ⟧ y ⁆
+    ring_module_of-bracket E x y = refl
+
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ where
+      mod _ {ν} ⦃laM : IsLieAbelian M⦄ (E : Extension {ℓ, μ, κ, ν} R M L) where
+        pub ring_module_of-bracket-proj : (y : M) (z : E.L.carrier)
+            → let instance iE = E.inst_lie_ring in
+              let instance iE' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              let instance m = ring_module_of E in
+              ⁅ ⟦ E.proj ⟧ z ， y ⁆ ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧ ⁅ z ， ⟦ to_ker E ⟧ y ⁆
+        unfolding HasRightInverseᵖ
+        ring_module_of-bracket-proj y z =
+            let instance iE = E.inst_lie_ring in
+            let instance iE' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            let c = Exists.choose (Surjective.has_right_inverse (proj-Surjective E)) in
+            let T = to_ker E in
+            ring_module_of-bracket E (⟦ E.proj ⟧ z) y
+            ∙ ap ⟦ mathlib.Algebra.Lie.Basic.LieEquiv.symm T ⟧ (
+                sub-eq-zero.0 (
+                  sym (sub-lie (c (⟦ E.proj ⟧ z)) z (⟦ T ⟧ y))
+                  ∙ key (c (⟦ E.proj ⟧ z)) z (hs (⟦ E.proj ⟧ z)) (⟦ T ⟧ y)))
+          where
+            hs :
+                let instance iE = E.inst_lie_ring in
+                let instance iE' = E.inst_lie_algebra in
+                let instance cE = E.L.coded in
+                (u : L)
+                → ⟦ E.proj ⟧ (Exists.choose (Surjective.has_right_inverse (proj-Surjective E)) u)
+                  ≡ u
+            hs =
+                let instance iE = E.inst_lie_ring in
+                let instance iE' = E.inst_lie_algebra in
+                let instance cE = E.L.coded in
+                λ u. out_eq (
+                  Exists.choose_spec {p = λ f. RightInverseᵖ f ⟦ E.proj ⟧}
+                    (dec (Surjective.has_right_inverse (proj-Surjective E)))
+                  ⬝ u)
+
+            key :
+                let instance iE = E.inst_lie_ring in
+                let instance iE' = E.inst_lie_algebra in
+                let instance cE = E.L.coded in
+                (a b : E.L.carrier)
+                → ⟦ E.proj ⟧ a ≡ ⟦ E.proj ⟧ b
+                → (k : ↥ (LieHom.ker E.proj)) → (⁅ (a - b) ， k ⁆) ≡ 𝟘
+            key =
+                let instance iE = E.inst_lie_ring in
+                let instance iE' = E.inst_lie_algebra in
+                let instance cE = E.L.coded in
+                let instance ab = is_lie_abelian_ker_proj E in
+                λ a b h.
+                  IsTrivial-lie-zero (↥ (LieHom.ker E.proj)) (↥ (LieHom.ker E.proj))
+                    (a - b, LieHom.mem-ker.1 (map-sub E.proj a b ∙ sub-eq-zero.1 h))
+
+        -- Given an extension of `L` by `M` whose kernel `M` is abelian, the kernel `M` gets an
+        -- `R`-linear `L`-module structure. We do not make this an instance, because we may have to
+        -- work with more than one extension.
+        pub lie_module_of : LieModule R L M ⦃modLM = ring_module_of E⦄
+        lie_module_of =
+            let instance iE = E.inst_lie_ring in
+            let instance iE' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            let instance m = ring_module_of E in
+            let k = to_ker E in
+            let B = ring_module_of-bracket E in
+            let P = HasRightInverse.unfold (Surjective.has_right_inverse (proj-Surjective E)) in
+            let s = Exists.choose (in_exists P) in
+            let hs : (y : L) → ⟦ E.proj ⟧ (s y) ≡ y = dec (Exists.choose_spec (in_exists P)) in
+            let S = Root.LieEquiv.symm k in
+            let e : (t : R) (x : L) (n : M) → ⁅ s (t • x) ， ⟦ k ⟧ n ⁆ ≡ ⁅ t • s x ， ⟦ k ⟧ n ⁆ =
+              λ t x n. sub-eq-zero.0 (
+                rw (← sub-lie (s (t • x)) (t • s x) (⟦ k ⟧ n)) (
+                  IsTrivial-lie-zero (↥ LieHom.ker E.proj) (↥ LieHom.ker E.proj)
+                    ⦃triLM = is_lie_abelian_ker_proj E⦄ (s (t • x) - t • s x,
+                      LieHom.mem-ker.1 (
+                        rw (map-sub E.proj (s (t • x)) (t • s x),
+                            LinearMapClass.map-smul E.proj t (s x), hs (t • x), hs x)
+                          (sub_self (t • x))))
+                    (⟦ k ⟧ n))) in
+            LieModule.intro
+              (λ t x n.
+                B (t • x) n
+                ∙ ap ⟦ S ⟧ (e t x n ∙ smul-lie t (s x) (⟦ k ⟧ n))
+                ∙ LinearMapClass.map-smul S t _
+                ∙ ap (t •◌) (sym (B x n)))
+              λ t x n.
+                B x (t • n)
+                ∙ ap (λ v. ⟦ S ⟧ ⁅ s x ， v ⁆) (LinearMapClass.map-smul k t n)
+                ∙ ap ⟦ S ⟧ (lie-smul t (s x) (⟦ k ⟧ n))
+                ∙ LinearMapClass.map-smul S t _
+                ∙ ap (t •◌) (sym (B x n))
+
+        pub to_ker-bracket :
+            (x : let instance iE = E.inst_lie_ring in
+              let instance iE' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in ↥ (LieHom.ker E.proj))
+            (y : L)
+            → let instance iE = E.inst_lie_ring in
+              let instance iE' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              let instance m = ring_module_of E in
+              ⟦ to_ker E ⟧ ⁅ y ， ⟦ Root.LieEquiv.symm (to_ker E) ⟧ x ⁆
+              ≡ ⁅ Exists.choose {p = λ finv. RightInverseᵖ finv ⟦ E.proj ⟧}
+                  (unfold HasRightInverseᵖ in Surjective.has_right_inverse (proj-Surjective E))
+                  y ， x ⁆
+        to_ker-bracket x y = simp Root.LieEquiv.apply_symm_apply refl
+
+        pub lie_apply_proj_of_LeftInverse-eq :
+            {s : let instance iE = L-lie_ring E in
+              let instance m = (has_l E).to_module in L →ₗ⟨ R ⟩ E.L.carrier}
+            (hs : LeftInverse ⟦ E.proj ⟧ ⟦ s ⟧) (x : E.L.carrier)
+            (y : let instance iE = E.inst_lie_ring in
+              let instance iE' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in ↥ (LieHom.ker E.proj))
+            → let instance iE = E.inst_lie_ring in
+              let instance iE' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in ⁅ ⟦ s ⟧ (⟦ E.proj ⟧ x) ， y ⁆ ≡ ⁅ x ， y ⁆
+        lie_apply_proj_of_LeftInverse-eq {s} hs x y =
+            let instance iE' = E.inst_lie_ring in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            sub-eq-zero.0 (
+              rw (← sub-lie {L = E.L.carrier} {M = ↥ (LieHom.ker E.proj)} _) (
+                IsTrivial-lie-zero (↥ (LieHom.ker E.proj)) (↥ (LieHom.ker E.proj))
+                  ⦃triLM = is_lie_abelian_ker_proj E⦄ (⟦ s ⟧ (⟦ E.proj ⟧ x) - x,
+                    simp (LieHom.mem-ker, map-sub,
+                      LeftInverse.eq {g = ⟦ E.proj ⟧} {f = ⟦ s ⟧} hs (⟦ E.proj ⟧ x),
+                      sub_self {G = L}))
+                  y))
+
+      mod _ {ν} (E : Extension {ℓ, μ, κ, ν} R M L) where
+        pub two_cocycle_aux-lie-sub-mem-ker :
+            {s : let instance iE = L-lie_ring E in
+              ◌→ₗ⟨◌⟩◌ L R E.L.carrier ⦃modRN = (has_l E).to_module⦄}
+            (hs : LeftInverse ⟦ E.proj ⟧ ⟦ s ⟧) (x y : L)
+            → let instance iE = L-lie_ring E in
+              let instance iE'' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              ⁅ ⟦ s ⟧ x ， ⟦ s ⟧ y ⁆ - ⟦ s ⟧ ⁅ x ， y ⁆ ∈ LieHom.ker E.proj
+        two_cocycle_aux-lie-sub-mem-ker hs x y =
+            let instance cE = E.L.coded in
+            simp (LieHom.mem-ker, map-sub, LieHom.map-lie,
+              LeftInverse.eq {α = L} {β = E.L.carrier} {g = ⟦ E.proj ⟧} hs, sub_self {G = L})
+
+        pub two_cocycle_of-coe-coe-smul_comm_class :
+            let instance iE' = E.inst_lie_ring in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in SMulCommClass R R (↥ (LieHom.ker E.proj))
+        two_cocycle_of-coe-coe-smul_comm_class =
+            let instance iE' = E.inst_lie_ring in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in smul_comm_class_self R (↥ (LieHom.ker E.proj))
+
+        -- A preparatory function for making a 2-cocycle from a linear splitting of an extension.
+        abbrev pub two_cocycle_aux :
+            {s : let instance iE = L-lie_ring E in
+              ◌→ₗ⟨◌⟩◌ L R E.L.carrier ⦃modRN = (has_l E).to_module⦄}
+            (hs : LeftInverse ⟦ E.proj ⟧ ⟦ s ⟧)
+            → let instance iE = L-lie_ring E in
+              let instance iE'' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              let instance i = two_cocycle_of-coe-coe-smul_comm_class in
+              L →ₗ⟨ R ⟩ L →ₗ⟨ R ⟩ ↥ (LieHom.ker E.proj)
+        two_cocycle_aux {s} hs = record {
+          to_add_hom = record {
+            to_fun = λ x.
+                let instance iE = L-lie_ring E in
+                let instance cE = E.L.coded in
+                record {
+                  to_add_hom = record {
+                    to_fun = λ y. (⁅ ⟦ s ⟧ x ， ⟦ s ⟧ y ⁆ - ⟦ s ⟧ ⁅ x ， y ⁆,
+                        two_cocycle_aux-lie-sub-mem-ker {s = s} hs x y);
+                    map_add'' =
+                        unfold law in
+                        λ x' x''.
+                          let instance iE' = E.inst_lie_ring in
+                          let instance iA = E.inst_lie_algebra in
+                          in_eq (Subtype.ext (
+                            rw
+                              (LieSubmodule.coe-add _ (⁅ ⟦ s ⟧ x ， ⟦ s ⟧ x' ⁆ - ⟦ s ⟧ ⁅ x ， x' ⁆,
+                                    two_cocycle_aux-lie-sub-mem-ker {s = s} hs x x')
+                                  (⁅ ⟦ s ⟧ x ， ⟦ s ⟧ x'' ⁆ - ⟦ s ⟧ ⁅ x ， x'' ⁆,
+                                    two_cocycle_aux-lie-sub-mem-ker {s = s} hs x x''),
+                                map-add s x' x'', lie-add (⟦ s ⟧ x) (⟦ s ⟧ x') (⟦ s ⟧ x''),
+                                lie-add x x' x'', map-add s ⁅ x ， x' ⁆ ⁅ x ， x'' ⁆)
+                              (by_abel (reify vectors) tt)));
+                  };
+                  map_smul'' =
+                      unfold law in
+                      in_all₂ λ x' x''.
+                        let instance iE' = E.inst_lie_ring in
+                        let instance iA = E.inst_lie_algebra in
+                        in_eq (Subtype.ext (
+                          rw (LinearMap.map-smul s x' x'', lie-smul x' (⟦ s ⟧ x) (⟦ s ⟧ x''),
+                              lie-smul x' x x'', LinearMap.map-smul s x' ⁅ x ， x'' ⁆,
+                              ← smul-sub {A = E.L.carrier} x' ⁅ ⟦ s ⟧ x ， ⟦ s ⟧ x'' ⁆
+                                (⟦ s ⟧ ⁅ x ， x'' ⁆))
+                            (simp RingHom.id_apply)));
+                };
+            map_add'' =
+                unfold DFunLike.coe in
+                λ x y.
+                  let instance iE = L-lie_ring E in
+                  let instance iE' = E.inst_lie_ring in
+                  let instance iE'' = E.inst_lie_algebra in
+                  let instance cE = E.L.coded in
+                  in_eq (
+                    LinearMap.ext ⦃mM₃ = _⦄ ⦃modSM₃ = _⦄ λ z. Subtype.ext (
+                      rw (map-add {M = L} {N = E.L.carrier} s x y,
+                          add-lie (⟦ s ⟧ x) (⟦ s ⟧ y) (⟦ s ⟧ z), add-lie x y z,
+                          map-add {M = L} {N = E.L.carrier} s (⁅ x ， z ⁆) (⁅ y ， z ⁆))
+                        (by_abel (reify vectors) tt)));
+          };
+          map_smul'' =
+              unfold DFunLike.coe in
+              in_all₂ λ x x'.
+                let instance cE = E.L.coded in
+                let instance iE = L-lie_ring E in
+                let instance iE' = has_l E in
+                in_eq (
+                  LinearMap.ext ⦃mM₃ = _⦄ ⦃modSM₃ = _⦄ λ z. Subtype.ext (
+                    grind only (LinearMap.map-smul s x x', smul-lie x (⟦ s ⟧ x') (⟦ s ⟧ z),
+                      smul-lie x x' z, LinearMap.map-smul s x ⁅ x' ， z ⁆, El-prop,
+                      sym (smul-sub x _ _))));
+        }
+
+    -- The 2-cocycle attached to an extension with a linear section.
+    unfoldable pub two_cocycle_of {ℓ κ μ ν} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ ⦃laM : IsLieAbelian M⦄ (E : Extension {ℓ, μ, κ, ν} R M L)
+        {s : let instance iE = L-lie_ring E in
+          ◌→ₗ⟨◌⟩◌ L R E.L.carrier ⦃modRN = (has_l E).to_module⦄}
+        (hs : LeftInverse ⟦ E.proj ⟧ ⟦ s ⟧)
+        → ↥ (LieModule.Cohomology.two_cocycle R L M ⦃modLM = _⦄ ⦃lmR = lie_module_of E⦄)
+    unfolding DFunLike.coe HasRightInverseᵖ mathlib.Algebra.Lie.Basic.LieEquiv.to_linear_equiv
+        LieModule.Cohomology.two_cocycle LinearMap.compr₂ LinearMap.restrict_scalars RightInverseᵖ
+    two_cocycle_of {R} {L} {M} E {s} hs =
+        let instance iE = L-lie_ring E in
+        let instance iE' = E.inst_lie_ring in
+        let instance iE'' = E.inst_lie_algebra in
+        let instance cE = E.L.coded in
+        let a = two_cocycle_aux E {s = s} hs in
+        let k = to_ker E in
+        let e = Root.LieEquiv.symm k in
+        let g = (Root.LieEquiv.to_linear_equiv e).to_linear_map in
+        let c = LinearMap.compr₂ a g in
+        let B : L → L → ↥ LieHom.ker E.proj = λ u v. ⟦ ⟦ a ⟧ u ⟧ v in
+        let h : (x : L) → B x x ≡ 𝟘 = λ x.
+          unfold DFunLike.coe in
+          (LieSubmodule.mk-eq-zero (LieHom.ker E.proj) _).1
+            (rw (lie_self (⟦ s ⟧ x), lie_self x) (sub-eq-zero.1 (sym (map-zero {M = L} s)))) in
+        let pr : c ∈ LieModule.Cohomology.two_cochain R L M =
+          (LieModule.Cohomology.mem-two_cochain_iff).1 λ x.
+            LinearMap.compr₂_apply a g x x
+            ∙ ap ⟦ g ⟧ (h x)
+            ∙ map-zero {M = ↥ (LieHom.ker E.proj)} {N = M} g in
+        let v = ⟮◌，◌⟯ {p = ◌∈ᵖ LieModule.Cohomology.two_cochain R L M} c pr in
+        let h1 : (u w : L) → ⟦ ⟦ v ⟧ u ⟧ w ≡ ⟦ e ⟧ (B u w) = λ u w.
+          unfold DFunLike.coe mathlib.Algebra.Lie.Basic.LieEquiv.to_linear_equiv LinearMap.compr₂
+            LinearMap.restrict_scalars in
+          refl in
+        ((c, pr),
+          let instance iE = E.inst_lie_ring in
+            let instance im = ring_module_of E in
+            let hh =
+              Exists.choose {α = L → E.L.carrier} {p = λ f. RightInverseᵖ f ⟦ E.proj ⟧}
+                unfold HasRightInverseᵖ in Surjective.has_right_inverse (proj-Surjective E) in
+            let sp : (u : L) → ⟦ E.proj ⟧ (hh u) ≡ u =
+              LeftInverse.eq {β = E.L.carrier} {g = ⟦ E.proj ⟧} {f = hh}
+                unfold RightInverseᵖ in
+                  Exists.choose_spec {p = λ f. RightInverseᵖ f ⟦ E.proj ⟧} (
+                    in_exists (
+                      HasRightInverse.unfold {f = ⟦ E.proj ⟧}
+                        (Surjective.has_right_inverse (proj-Surjective E)))) in
+            let h2 : (u : L) (w : ↥ LieHom.ker E.proj) → ⁅ u ， ⟦ e ⟧ w ⁆ ≡ ⟦ e ⟧ ⁅ ⟦ s ⟧ u ， w ⁆ =
+              λ u w.
+                ap (λ t. ⟦ e ⟧ ⁅ hh u ， t ⁆) (Root.LieEquiv.apply_symm_apply k w)
+                ∙ ap ⟦ e ⟧ (
+                    sym (
+                      ap (λ t. ⁅ ⟦ s ⟧ t ， w ⁆) (sym (sp u))
+                      ∙ lie_apply_proj_of_LeftInverse-eq E {s = s} hs (hh u) w)) in
+            let ms = map-sub {F = ↥ LieHom.ker E.proj ≃ₗ⁅⁆⟨ R ⟩ M} e in
+            let ma = map-add {F = ↥ LieHom.ker E.proj ≃ₗ⁅⁆⟨ R ⟩ M} e in
+            let W : L → L → L → ↥ LieHom.ker E.proj = λ x y z.
+              ⁅ ⟦ s ⟧ x ， B y z ⁆
+              - ⁅ ⟦ s ⟧ y ， B x z ⁆
+              + ⁅ ⟦ s ⟧ z ， B x y ⁆
+              - B ⁅ x ， y ⁆ z
+              + B ⁅ x ， z ⁆ y
+              - B ⁅ y ， z ⁆ x in
+            let wcalc : (x y z : L)
+                → ⁅ ⟦ s ⟧ x ， ⁅ ⟦ s ⟧ y ， ⟦ s ⟧ z ⁆ - ⟦ s ⟧ ⁅ y ， z ⁆ ⁆
+                    - ⁅ ⟦ s ⟧ y ， ⁅ ⟦ s ⟧ x ， ⟦ s ⟧ z ⁆ - ⟦ s ⟧ ⁅ x ， z ⁆ ⁆
+                    + ⁅ ⟦ s ⟧ z ， ⁅ ⟦ s ⟧ x ， ⟦ s ⟧ y ⁆ - ⟦ s ⟧ ⁅ x ， y ⁆ ⁆
+                    - (⁅ ⟦ s ⟧ ⁅ x ， y ⁆ ， ⟦ s ⟧ z ⁆ - ⟦ s ⟧ ⁅ ⁅ x ， y ⁆ ， z ⁆)
+                    + (⁅ ⟦ s ⟧ ⁅ x ， z ⁆ ， ⟦ s ⟧ y ⁆ - ⟦ s ⟧ ⁅ ⁅ x ， z ⁆ ， y ⁆)
+                    - (⁅ ⟦ s ⟧ ⁅ y ， z ⁆ ， ⟦ s ⟧ x ⁆ - ⟦ s ⟧ ⁅ ⁅ y ， z ⁆ ， x ⁆)
+                  ≡ 𝟘 =
+              λ x y z.
+                rw (lie-sub (⟦ s ⟧ x) ⁅ ⟦ s ⟧ y ， ⟦ s ⟧ z ⁆ (⟦ s ⟧ ⁅ y ， z ⁆),
+                    lie-sub (⟦ s ⟧ y) ⁅ ⟦ s ⟧ x ， ⟦ s ⟧ z ⁆ (⟦ s ⟧ ⁅ x ， z ⁆),
+                    lie-sub (⟦ s ⟧ z) ⁅ ⟦ s ⟧ x ， ⟦ s ⟧ y ⁆ (⟦ s ⟧ ⁅ x ， y ⁆),
+                    ← lie_skew (⟦ s ⟧ z) ⁅ ⟦ s ⟧ x ， ⟦ s ⟧ y ⁆,
+                    lie-lie (⟦ s ⟧ x) (⟦ s ⟧ y) (⟦ s ⟧ z), ← lie_skew (⟦ s ⟧ ⁅ y ， z ⁆) (⟦ s ⟧ x),
+                    ← lie_skew (⟦ s ⟧ ⁅ x ， z ⁆) (⟦ s ⟧ y), ← lie_skew (⟦ s ⟧ ⁅ x ， y ⁆) (⟦ s ⟧ z),
+                    lie-lie x y z, ← lie_skew ⁅ x ， z ⁆ y, ← lie_skew ⁅ y ， z ⁆ x,
+                    map-sub s ⁅ x ， ⁅ y ， z ⁆ ⁆ ⁅ y ， ⁅ x ， z ⁆ ⁆, map-neg s ⁅ y ， ⁅ x ， z ⁆ ⁆,
+                    map-neg s ⁅ x ， ⁅ y ， z ⁆ ⁆)
+                  (by_abel (reify vectors) tt) in
+            let wz : (x y z : L) → W x y z ≡ 𝟘 =
+              λ x y z. Subtype.ext ((unfold DFunLike.coe in refl) ∙ wcalc x y z ∙ refl) in
+            let expw : (x y z : L)
+                → ⟦ e ⟧ (W x y z)
+                  ≡ ⁅ x ， ⟦ e ⟧ (B y z) ⁆
+                    - ⁅ y ， ⟦ e ⟧ (B x z) ⁆
+                    + ⁅ z ， ⟦ e ⟧ (B x y) ⁆
+                    - ⟦ e ⟧ (B ⁅ x ， y ⁆ z)
+                    + ⟦ e ⟧ (B ⁅ x ， z ⁆ y)
+                    - ⟦ e ⟧ (B ⁅ y ， z ⁆ x) =
+              λ x y z.
+                let a1 = ⁅ ⟦ s ⟧ x ， B y z ⁆ in
+                let a2 = ⁅ ⟦ s ⟧ y ， B x z ⁆ in
+                let a3 = ⁅ ⟦ s ⟧ z ， B x y ⁆ in
+                let a4 = B ⁅ x ， y ⁆ z in
+                let a5 = B ⁅ x ， z ⁆ y in
+                let a6 = B ⁅ y ， z ⁆ x in
+                ms (a1 - a2 + a3 - a4 + a5) a6
+                ∙ ap (λ t. t - ⟦ e ⟧ a6)
+                    (ma (a1 - a2 + a3 - a4) a5
+                      ∙ ap (λ t. t + ⟦ e ⟧ a5)
+                          (ms (a1 - a2 + a3) a4
+                            ∙ ap (λ t. t - ⟦ e ⟧ a4)
+                                (ma (a1 - a2) a3
+                                  ∙ ap₂ ◌+◌
+                                      (ms a1 a2 ∙ ap₂ ◌-◌ (sym (h2 x (B y z))) (sym (h2 y (B x z))))
+                                      (sym (h2 z (B x y)))))) in
+            unfold LieModule.Cohomology.two_cocycle in
+            LinearMap.mem-ker.1 (
+              LinearMap.ext λ x. LinearMap.ext λ y. LinearMap.ext λ z.
+                LieModule.Cohomology.d₂₃_apply R L M ⦃modLM = _⦄ ⦃lmR = _⦄ _ x y z
+                ∙ ap₂ ◌-◌
+                    (ap₂ ◌+◌
+                      (ap₂ ◌-◌
+                        (ap₂ ◌+◌
+                          (ap₂ ◌-◌ (ap (λ t. ⁅ x ， t ⁆) (h1 y z)) (ap (λ t. ⁅ y ， t ⁆) (h1 x z)))
+                          (ap (λ t. ⁅ z ， t ⁆) (h1 x y)))
+                        (h1 ⁅ x ， y ⁆ z))
+                      (h1 ⁅ x ， z ⁆ y))
+                    (h1 ⁅ y ， z ⁆ x)
+                ∙ sym (expw x y z)
+                ∙ ap ⟦ e ⟧ (wz x y z)
+                ∙ map-zero {M = ↥ LieHom.ker E.proj} {N = M} {F = ↥ LieHom.ker E.proj ≃ₗ⁅⁆⟨ R ⟩ M} e
+                ∙ sym unfold DFunLike.coe in refl))
+
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃rM : LieRing M⦄
+        ⦃algRM : LieAlgebra R M⦄ where
+      pub two_cocycle_of-coe-coe-is_scalar_tower {ν} : (E : Extension {ℓ, μ, κ, ν} R M L)
+          → let instance iE' = E.inst_lie_ring in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in IsScalarTower R R (↥ (LieHom.ker E.proj))
+      two_cocycle_of-coe-coe-is_scalar_tower E =
+          let instance iE' = E.inst_lie_ring in
+          let instance iE'' = E.inst_lie_algebra in
+          let instance cE = E.L.coded in IsScalarTower.left R
+
+      pub two_cocycle_of-coe-coe {ν} :
+          ⦃laM : IsLieAbelian M⦄ (E : Extension {ℓ, μ, κ, ν} R M L)
+          {s : let instance iE = L-lie_ring E in let instance iA = has_l E in L →ₗ⟨ R ⟩ E.L.carrier}
+          (hs : LeftInverse ⟦ E.proj ⟧ ⟦ s ⟧)
+          → let instance iE = L-lie_ring E in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            (two_cocycle_of E hs).0.0
+            ≡ LinearMap.compr₂ ⦃scR = two_cocycle_of-coe-coe-smul_comm_class E⦄
+                ⦃stR' = two_cocycle_of-coe-coe-is_scalar_tower E⦄
+                (two_cocycle_aux E hs)
+                (Root.LieEquiv.to_linear_equiv (Root.LieEquiv.symm (to_ker E))).to_linear_map
+      unfolding two_cocycle_of LinearMap.compr₂
+      two_cocycle_of-coe-coe E hs = refl
+
+      mod _ {ν} (E : Extension {ℓ, μ, κ, ν} R M L)
+          {s₁ s₂ : let instance iE = L-lie_ring E in
+            ◌→ₗ⟨◌⟩◌ L R E.L.carrier ⦃modRN = (has_l E).to_module⦄}
+          (hs₁ : LeftInverse ⟦ E.proj ⟧ ⟦ s₁ ⟧) (hs₂ : LeftInverse ⟦ E.proj ⟧ ⟦ s₂ ⟧) where
+        pub one_cochain_of_two_splitting-proj-sub-eq-zero :
+            (x : L) → let instance iE = L-lie_ring E in ⟦ E.proj ⟧ (⟦ s₁ ⟧ x - ⟦ s₂ ⟧ x) ≐ 𝟘
+        one_cochain_of_two_splitting-proj-sub-eq-zero x =
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            rw map-sub (in_eq (sub-eq-zero.1 (rw (out_eq (hs₁ ⬝ x), out_eq (hs₂ ⬝ x)))))
+
+        pub one_cochain_of_two_splitting-sub-mem-ker : (x : L)
+            → let instance iE = L-lie_ring E in
+              let instance iE'' = E.inst_lie_algebra in
+              let instance cE = E.L.coded in ⟦ s₁ ⟧ x - ⟦ s₂ ⟧ x ∈ LieHom.ker E.proj
+        one_cochain_of_two_splitting-sub-mem-ker x =
+            let instance iE' = E.inst_lie_ring in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            LieHom.mem-ker.1 (rw map-sub (sub-eq-zero.1 (rw (out_eq (hs₁ ⬝ x), out_eq (hs₂ ⬝ x)))))
+
+        pub one_cochain_of_two_splitting-map-smul' :
+            let instance iE = L-lie_ring E in
+            let instance iE' = E.inst_lie_ring in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            (x : R) (x' : L)
+            → ⟦ Root.LieEquiv.symm (to_ker E) ⟧ (⟦ s₁ ⟧ (x • x') - ⟦ s₂ ⟧ (x • x'),
+                (LieHom.mem-ker {f = E.proj}).1
+                  (out_eq (one_cochain_of_two_splitting-proj-sub-eq-zero (x • x'))))
+              ≐ ⟦ RingHom.id R ⟧ x
+                • ⟦ Root.LieEquiv.symm (to_ker E) ⟧ (⟦ s₁ ⟧ x' - ⟦ s₂ ⟧ x',
+                    (LieHom.mem-ker {f = E.proj} {x = ⟦ s₁ ⟧ x' - ⟦ s₂ ⟧ x'}).1
+                      (out_eq (one_cochain_of_two_splitting-proj-sub-eq-zero x')))
+        unfolding DFunLike.coe
+        one_cochain_of_two_splitting-map-smul' =
+            let instance iE = L-lie_ring E in
+            let instance iE' = has_l E in
+            let instance iE'' = E.inst_lie_ring in
+            let instance iE₃ = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            let instance cE' = LieIdeal.coded {R = R} {L = E.L.carrier} in
+            let instance iE₄ =
+              (SemilinearMapClass.distrib_mul_action_semi_hom_class {M = E.L.carrier} {M₃ = L}
+                (E.L.carrier →ₗ⁅⁆⟨ R ⟩ L) {σ = RingHom.id R}).to_add_monoid_hom_class in
+            let m = λ (y : L).
+              (LieHom.mem-ker {x = ⟦ s₁ ⟧ y - ⟦ s₂ ⟧ y}).1
+                (out_eq (one_cochain_of_two_splitting-proj-sub-eq-zero y)) in
+            λ x x'. in_eq (
+              rw
+                (← map-smul
+                    ⦃mahF = (SemilinearEquivClass.semilinear_map_class
+                      (↥ (LieHom.ker E.proj) ≃ₗ⁅⁆⟨ R ⟩ M)
+                      ⦃s = mathlib.Algebra.Lie.Basic.LieEquiv.linear_equiv_class
+                        {L₁ = ↥ (LieHom.ker E.proj)}
+                        ⦃algRL₂ = algRM⦄⦄).to_mul_action_semi_hom_class⦄,
+                  SetLike.mk-smul_of_tower_mk {M = R} {N = R} {α = E.L.carrier} (LieHom.ker E.proj)
+                    x (⟦ s₁ ⟧ x' - ⟦ s₂ ⟧ x') (m x'))
+                (ap (λ v. ⟦ Root.LieEquiv.symm (to_ker E) ⟧ v)
+                  (Subtype.ext (
+                    rw (LinearMap.map-smul_of_tower s₁ x x', LinearMap.map-smul_of_tower s₂ x x',
+                      smul-sub {M = R} {A = E.L.carrier} _)))))
+
+        -- The 1-cochain attached to a pair of splittings of an extension.
+        unfoldable pub one_cochain_of_two_splitting : LieModule.Cohomology.OneCochain R L M
+        one_cochain_of_two_splitting =
+            let instance iE = L-lie_ring E in
+            let instance iE' = E.inst_lie_ring in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            let k = Root.LieEquiv.symm (to_ker E) in
+            record {
+              to_add_hom = record {
+                to_fun = λ x. ⟦ k ⟧ (⟦ s₁ ⟧ x - ⟦ s₂ ⟧ x,
+                    LieHom.mem-ker.1 (
+                      rw (map-sub E.proj) (
+                        sub-eq-zero.1 (
+                          LeftInverse.eq {g = ⟦ E.proj ⟧} {f = ⟦ s₁ ⟧} hs₁ x
+                          ∙ sym (LeftInverse.eq {g = ⟦ E.proj ⟧} {f = ⟦ s₂ ⟧} hs₂ x)))));
+                map_add'' = λ x y. in_eq (
+                    ap ⟦ k ⟧ (
+                      Subtype.ext (
+                        rw (map-add {N = E.L.carrier} s₁ x y, map-add {N = E.L.carrier} s₂ x y)
+                          (add-sub-add_comm _ _ _ _)))
+                    ∙ map-add k _ _);
+              };
+              map_smul'' = in_all λ x. in_all (one_cochain_of_two_splitting-map-smul' x);
+            }
+
+      pub one_cochain_of_two_splitting_apply {ν} :
+          (E : Extension {ℓ, μ, κ, ν} R M L)
+          {s₁ s₂ : let instance iE = L-lie_ring E in
+            let instance iA = has_l E in L →ₗ⟨ R ⟩ E.L.carrier}
+          (hs₁ : LeftInverse ⟦ E.proj ⟧ ⟦ s₁ ⟧) (hs₂ : LeftInverse ⟦ E.proj ⟧ ⟦ s₂ ⟧) (x : L)
+          → let instance iE = L-lie_ring E in
+            let instance iE'' = E.inst_lie_algebra in
+            let instance cE = E.L.coded in
+            ⟦ one_cochain_of_two_splitting E hs₁ hs₂ ⟧ x
+            ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧
+                (⟦ s₁ ⟧ x - ⟦ s₂ ⟧ x, one_cochain_of_two_splitting-sub-mem-ker E hs₁ hs₂ x)
+      unfolding one_cochain_of_two_splitting to_ker
+      one_cochain_of_two_splitting_apply E hs₁ hs₂ x = refl
+
+      pub d₁₂-one_cochain_of_two_splitting {ν} :
+          ⦃laM : IsLieAbelian M⦄ (E : Extension {ℓ, μ, κ, ν} R M L)
+          {s₁ s₂ : let instance iE = L-lie_ring E in
+            let instance iA = has_l E in L →ₗ⟨ R ⟩ E.L.carrier}
+          (hs₁ : LeftInverse ⟦ E.proj ⟧ ⟦ s₁ ⟧) (hs₂ : LeftInverse ⟦ E.proj ⟧ ⟦ s₂ ⟧)
+          → ⟦ LieModule.Cohomology.d₁₂ R L M ⦃modLM = _⦄ ⦃lmR = lie_module_of E⦄ ⟧
+              (one_cochain_of_two_splitting E hs₁ hs₂)
+            ≡ (two_cocycle_of E hs₁).0 - (two_cocycle_of E hs₂).0
+      d₁₂-one_cochain_of_two_splitting E {s₁} {s₂} hs₁ hs₂ =
+          let instance iE = E.inst_lie_ring in
+          let instance iA = E.inst_lie_algebra in
+          let instance cE = E.L.coded in
+          let w : L → ↥ LieHom.ker E.proj =
+            λ z. (⟦ s₁ ⟧ z - ⟦ s₂ ⟧ z, one_cochain_of_two_splitting-sub-mem-ker E hs₁ hs₂ z) in
+          Subtype.ext (
+            (LinearMap.ext λ x.
+              (LinearMap.ext λ y.
+                LieModule.Cohomology.d₁₂_apply_coe_apply_apply R L M ⦃modLM = _⦄ ⦃lmR = _⦄
+                  (one_cochain_of_two_splitting E hs₁ hs₂) x y
+                ∙ ap₂ ◌-◌
+                    (ap₂ ◌-◌ (brq ⟦ s₁ ⟧ h₁ x _ _ (one_cochain_of_two_splitting_apply E hs₁ hs₂ y))
+                      (brq ⟦ s₂ ⟧ h₂ y _ _ (one_cochain_of_two_splitting_apply E hs₁ hs₂ x)))
+                    (one_cochain_of_two_splitting_apply E hs₁ hs₂ ⁅ x ， y ⁆)
+                ∙ fin (Root.LieEquiv.symm (to_ker E)) ⁅ ⟦ s₁ ⟧ x ， w y ⁆ ⁅ ⟦ s₂ ⟧ y ， w x ⁆
+                    (w ⁅ x ， y ⁆) (⟦ ⟦ two_cocycle_aux E hs₁ ⟧ x ⟧ y)
+                    (⟦ ⟦ two_cocycle_aux E hs₂ ⟧ x ⟧ y)
+                    (Subtype.ext
+                      unfold DFunLike.coe in
+                        alg (⟦ s₁ ⟧ x) (⟦ s₂ ⟧ x) (⟦ s₁ ⟧ y) (⟦ s₂ ⟧ y) (⟦ s₁ ⟧ ⁅ x ， y ⁆)
+                          (⟦ s₂ ⟧ ⁅ x ， y ⁆))
+                ∙ sym (ap₂ ◌-◌ (rc₁ x y) (rc₂ x y))
+                ∙ sym (
+                    LinearMap.sub_apply (⟦ (two_cocycle_of E hs₁).0.0 ⟧ x)
+                      (⟦ (two_cocycle_of E hs₂).0.0 ⟧ x) y))
+              ∙ sym (LinearMap.sub_apply (two_cocycle_of E hs₁).0.0 (two_cocycle_of E hs₂).0.0 x))
+            ∙ sym (AddSubgroupClass.coe-sub (two_cocycle_of E hs₁).0 (two_cocycle_of E hs₂).0))
+        where
+          h₁ :
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in (z : L) → ⟦ E.proj ⟧ (⟦ s₁ ⟧ z) ≡ z
+          h₁ z =
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in LeftInverse.eq {g = ⟦ E.proj ⟧} hs₁ z
+
+          h₂ :
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in (z : L) → ⟦ E.proj ⟧ (⟦ s₂ ⟧ z) ≡ z
+          h₂ z =
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in LeftInverse.eq {g = ⟦ E.proj ⟧} hs₂ z
+
+          cv :
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              (k : ↥ LieHom.ker E.proj)
+              → ⟦ (Root.LieEquiv.to_linear_equiv (Root.LieEquiv.symm (to_ker E))).to_linear_map ⟧ k
+                ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧ k
+          cv k =
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              unfold DFunLike.coe mathlib.Algebra.Lie.Basic.LieEquiv.to_linear_equiv in refl
+
+          rc₁ :
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              (x y : L)
+              → ⟦ ⟦ (two_cocycle_of E hs₁).0.0 ⟧ x ⟧ y
+                ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧ (⟦ ⟦ two_cocycle_aux E hs₁ ⟧ x ⟧ y)
+          rc₁ x y =
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              ap (λ t. ⟦ ⟦ t ⟧ x ⟧ y) (two_cocycle_of-coe-coe E hs₁)
+              ∙ LinearMap.compr₂_apply (two_cocycle_aux E hs₁)
+                  (Root.LieEquiv.to_linear_equiv (Root.LieEquiv.symm (to_ker E))).to_linear_map x y
+              ∙ cv _
+
+          rc₂ :
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              (x y : L)
+              → ⟦ ⟦ (two_cocycle_of E hs₂).0.0 ⟧ x ⟧ y
+                ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧ (⟦ ⟦ two_cocycle_aux E hs₂ ⟧ x ⟧ y)
+          rc₂ x y =
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              ap (λ t. ⟦ ⟦ t ⟧ x ⟧ y) (two_cocycle_of-coe-coe E hs₂)
+              ∙ LinearMap.compr₂_apply (two_cocycle_aux E hs₂)
+                  (Root.LieEquiv.to_linear_equiv (Root.LieEquiv.symm (to_ker E))).to_linear_map x y
+              ∙ cv _
+
+          br :
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              let instance mo = ring_module_of E in
+              (t : L → E.L.carrier) (h : (z : L) → ⟦ E.proj ⟧ (t z) ≡ z) (x : L) (m : M)
+              → ⁅ x ， m ⁆ ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧ ⁅ t x ， ⟦ to_ker E ⟧ m ⁆
+          br t h x m =
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              let instance mo = ring_module_of E in
+              ap (λ u. ⁅ u ， m ⁆) (sym (h x)) ∙ ring_module_of-bracket-proj E m (t x)
+
+          brq :
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              let instance mo = ring_module_of E in
+              (t : L → E.L.carrier) (h : (z : L) → ⟦ E.proj ⟧ (t z) ≡ z) (x : L) (m : M)
+              (k : ↥ LieHom.ker E.proj)
+              → m ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧ k
+              → ⁅ x ， m ⁆ ≡ ⟦ Root.LieEquiv.symm (to_ker E) ⟧ ⁅ t x ， k ⁆
+          brq t h x m k p =
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              let instance mo = ring_module_of E in
+              ap (λ u. ⁅ x ， u ⁆) p
+              ∙ br t h x (⟦ Root.LieEquiv.symm (to_ker E) ⟧ k)
+              ∙ ap (λ u. ⟦ Root.LieEquiv.symm (to_ker E) ⟧ ⁅ t x ， u ⁆)
+                  (Root.LieEquiv.apply_symm_apply (to_ker E) k)
+
+          alg : {G : Type ν} ⦃cG : Coded G⦄ ⦃rG : LieRing G⦄ (a₁ a₂ b₁ b₂ c₁ c₂ : G)
+              → ⁅ a₁ ， b₁ - b₂ ⁆ - ⁅ b₂ ， a₁ - a₂ ⁆ - (c₁ - c₂)
+                ≡ ⁅ a₁ ， b₁ ⁆ - c₁ - (⁅ a₂ ， b₂ ⁆ - c₂)
+          alg a₁ a₂ b₁ b₂ c₁ c₂ =
+              rw (lie-sub a₁ b₁ b₂, lie-sub b₂ a₁ a₂, ← lie_skew b₂ a₁, ← lie_skew b₂ a₂)
+                (by_abel (reify vectors) tt)
+
+          fin :
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              (e : ↥ LieHom.ker E.proj ≃ₗ⁅⁆⟨ R ⟩ M) (u v w p q : ↥ LieHom.ker E.proj)
+              → u - v - w ≡ p - q
+              → ⟦ e ⟧ u - ⟦ e ⟧ v - ⟦ e ⟧ w ≡ ⟦ e ⟧ p - ⟦ e ⟧ q
+          fin e u v w p q h =
+              let instance iE = E.inst_lie_ring in
+              let instance iA = E.inst_lie_algebra in
+              let instance cE = E.L.coded in
+              sym (rw (map-sub {H = M} e u v) at (map-sub {H = M} e (u - v) w))
+              ∙ ap ⟦ e ⟧ h
+              ∙ map-sub e p q
+
+pub from LieAlgebra.Extension use coded as LieAlgebra-Extension-coded
+pub from LieAlgebra.OfTwoCocycle use
+    coded as LieAlgebra-OfTwoCocycle-coded,
+    add_comm_group as LieAlgebra-OfTwoCocycle-add_comm_group,
+    has_module as LieAlgebra-OfTwoCocycle-has_module, lie_ring as LieAlgebra-OfTwoCocycle-lie_ring
+pub from LieAlgebra use of_two_cocycle as LieAlgebra-of_two_cocycle
 
 -- ── rulesets
-pub ruleset simps =
-    (LieSubalgebra.engel-zero, LieSubalgebra.engel-carrier, LieSubalgebra.normalizer-engel)
+pub ruleset simps = (LieAlgebra.of_add, LieAlgebra.of_zero, LieAlgebra.of_nsmul,
+    LieAlgebra.of_symm_zero, LieAlgebra.LieEquiv.of_coboundary-to_fun, LieAlgebra.of_symm_add,
+    LieAlgebra.Extension.lie-to_ker_apply, LieAlgebra.of_symm_smul, LieAlgebra.Extension.proj-incl,
+    LieAlgebra.LieEquiv.of_coboundary-inv_fun, LieAlgebra.Extension.of_two_cocycle-incl_apply,
+    LieAlgebra.Extension.two_cocycle_of-coe-coe, LieAlgebra.of_smul,
+    LieAlgebra.Extension.one_cochain_of_two_splitting_apply, LieAlgebra.of_symm_nsmul,
+    LieAlgebra.Extension.of_two_cocycle-proj_apply)
+
+pub ruleset unmarked = (LieAlgebra.Extension.L-lie_ring, LieAlgebra.has_l,
+    LieAlgebra.Extension.is_lie_abelian_ker_proj)

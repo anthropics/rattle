@@ -1,15 +1,16 @@
--- expect: reject [BoundaryMismatch] g
--- code: match-face-not-met g
+-- expect: reject [CannotInfer] E
+-- message: this clause's body is not yet determined — it mentions ?0 (`_`)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The face is checked at the cube that the equation's step has bound again, where the last argument has two binders. The refusal gives the tuple's names to the newer one alone.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data F : ℕ → Type 0 where
-  b : (k : ℕ) → F k
-  p : (k : ℕ) (i : 𝕀) → F k [ i = 0 ↦ b k | i = 1 ↦ b k ]
+-- The `loop` case's faces must meet the `base` case, which would decide its blank. But `E base = _` decides nothing by itself: each leaf is closed
+-- before the tree goes on, from its own text and the function's type (matches §9.7).
+data Bool : Type 0 where
+  true false : Bool
 
-abbrev g : (n : ℕ) → F n → ℕ × ℕ → ℕ × ℕ
-g n (b u) y = y
-g n (p u i) (c, d) = (d, c)
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+
+abbrev E : S¹ → Type 0
+E base = _
+E (loop i) = Bool

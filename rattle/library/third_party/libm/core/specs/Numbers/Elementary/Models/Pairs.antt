@@ -1,173 +1,343 @@
--- origin: FreeBSD /usr/src/lib/msun/src/e_logf.c
---
--- Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
---
--- ====================================================
--- Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
---
--- Developed at SunPro, a Sun Microsystems, Inc. business.
--- Permission to use, copy, modify, and distribute this
--- software is freely granted, provided that this notice
--- is preserved.
--- ====================================================
--- Modified by Anthropic, 2026-12-14
+// origin: FreeBSD /usr/src/lib/msun/src/e_logf.c
+//
+// Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
+//
+// ====================================================
+// Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+//
+// Developed at SunPro, a Sun Microsystems, Inc. business.
+// Permission to use, copy, modify, and distribute this
+// software is freely granted, provided that this notice
+// is preserved.
+// ====================================================
+// Modified by Anthropic, 2026-12-14
 
--- What `pairs.rt`, `usual.rt` and `edges.rt`, in `lanes`, compute in one lane.
-from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Numbers.Elementary.Lanes use Relation
-from Rattle.core.specs.Numbers.Elementary.Models.Floats use Each, abs, flag, from_bits, mul_add
-from Rattle.core.specs.Numbers.Elementary.Models.Four use lane
-from Rattle.core.specs.Numbers.Simd use f32, u32
-from RattleIeee.Bits use of_bits, to_bits
-from RattleIeee.Float use Float, binary32, canonicalize, neg
-from RattleIntegers.Integer use ℤ
-pub from native.Bits use test_bit
-from std.Bool use Bool, cond, not, true, ◌||◌
-from std.List use List
-from std.Path use ◌≡◌
+//! The exponentials and logarithms of a vector of `f32`s.
+//!
+//! A table would be read one lane at a time, and an `f64` would take two lanes, so these use neither. Each scales its
+//! function until nearly all of it is a line times a square plus a constant. One or two exact steps give that as a pair
+//! of floats, and the other terms are too small for their roundings to matter.
 
-abbrev pub AreRight : (count : ℕ) → Relation → (x values : List Float) (sure : List ℤ) → Type 0
-AreRight count Holds x values sure =
-    Each count λ i. flag sure i ≡ true → Holds (lane x i) (lane values i)
+use super::floats::{Bits, Flags, Floats, bits, floats};
+use crate::simd::{LaneCount, SupportedLaneCount};
 
-abbrev pub AreRightAt : (count : ℕ) → Relation → (x values : List Float) (bits : ℕ) → Type 0
-AreRightAt count Holds x values bits =
-    Each count λ i. test_bit bits i ≡ true → Holds (lane x i) (lane values i)
+ghost { from Rattle.core.specs.Numbers.Elementary.Models.Floats use Each, flag };
+ghost { from Rattle.core.specs.Numbers.Elementary.Models.Four use real, word };
+ghost { from Rattle.core.specs.Numbers.Elementary.Models.Pairs use AreRight, Where };
 
-abbrev pub Test : Type 0
-Test = Float → Bool
+/// Results, and the lanes in which they are surely right.
+#[derive(Clone, Copy)]
+pub(crate) struct Guess<const N: usize>
+where
+    LaneCount<N>: SupportedLaneCount,
+{
+    pub(super) values: Floats<N>,
+    pub(super) sure: Flags<N>,
+}
 
-abbrev pub AreOnly : (count : ℕ) (test : Test) (x : List Float) (flags : List ℤ) → Type 0
-AreOnly count test x flags = Each count λ i. flag flags i ≡ true → test (lane x i) ≡ true
+/// It stands for `high + low`.
+#[derive(Clone, Copy)]
+struct Pair<const N: usize>
+where
+    LaneCount<N>: SupportedLaneCount,
+{
+    high: Floats<N>,
+    low: Floats<N>,
+}
 
-abbrev pub Where : (test : Test) → Relation → Relation
-Where test Holds x result = test x ≡ true → Holds x result
+/// `a * b + c`, where the result less `c` is a float.
+#[inline(always)]
+fn mul_add_exactly<const N: usize>(a: Floats<N>, b: Floats<N>, c: Floats<N>) -> Pair<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        Each N λ i.
+            (real result.high.lanes i, real result.low.lanes i)
+            ≡ specs.pairs_model.mul_add_exactly (real a.lanes i) (real b.lanes i) (real c.lanes i)
+    }
+{
+    let high = a.mul_add(b, c);
+    Pair {
+        high,
+        low: a.mul_add(b, c - high),
+    }
+}
 
-infixl 65 ◌+◌ ◌-◌
-infixl 70 ◌*◌ ◌/◌
-abbrev pub ◌+◌ : Float → Float → Float
-◌+◌ = f32.add
+/// `a + b * x + c * x^2`.
+#[inline(always)]
+fn quadratic<const N: usize>(x: Floats<N>, a: f32, b: f32, c: f32) -> Floats<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures { Each N λ i. real result.lanes i ≡ specs.pairs_model.quadratic (real x.lanes i) a b c }
+{
+    x.mul_add(x.mul_add(floats(c), floats(b)), floats(a))
+}
 
-abbrev pub ◌-◌ : Float → Float → Float
-◌-◌ = f32.sub
+#[inline(always)]
+fn cubic<const N: usize>(x: Floats<N>, a: f32, b: f32, c: f32, d: f32) -> Floats<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures { Each N λ i. real result.lanes i ≡ specs.pairs_model.cubic (real x.lanes i) a b c d }
+{
+    x.mul_add(quadratic(x, b, c, d), floats(a))
+}
 
-abbrev pub ◌*◌ : Float → Float → Float
-◌*◌ = f32.mul
+/// `x * (factor + more) + low`, with the most and the least that `more` may be. If both round alike, so does the value.
+#[inline(always)]
+fn bracketed<const N: usize>(
+    x: Floats<N>,
+    factor: Floats<N>,
+    least: f32,
+    most: f32,
+    low: Floats<N>,
+) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        Each N λ i.
+            (real result.values.lanes i, flag result.sure.lanes i)
+            ≡ specs.pairs_model.bracketed (real x.lanes i) (real factor.lanes i) least most (real low.lanes i)
+    }
+{
+    let values = x.mul_add(factor, x.mul_add(floats(most), low));
+    let others = x.mul_add(factor, x.mul_add(floats(least), low));
+    Guess {
+        values,
+        sure: values.equals(others),
+    }
+}
 
-abbrev pub ◌/◌ : Float → Float → Float
-◌/◌ = f32.div
+/// Adding 2^-80 keeps an argument from being subnormal, since multiplying such a number is very slow.
+#[inline(always)]
+fn nudged<const N: usize>(x: Floats<N>) -> Floats<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures { Each N λ i. real result.lanes i ≡ specs.pairs_model.nudged (real x.lanes i) }
+{
+    x + floats(8.271806e-25)
+}
 
--- A literal, by its bits.
-abbrev pub lit : ℕ → Float
-lit = of_bits binary32
+/// Adding this, 1.5 * 2^23 + 128, rounds to a whole number. The low bits are then the exponent of twice its power of two.
+const BIASED: f32 = 12583040.0;
 
-abbrev pub Pair : Type 0
-Pair = Float × Float
+/// The polynomial for e^r is in `line`, which is `START + r / STEP`.
+const START: f32 = 0.7042072;
+const STEP: f32 = 2.2848337;
 
-abbrev pub Guess : Type 0
-Guess = Float × Bool
+#[inline(always)]
+pub(super) fn exp<const N: usize>(x: Floats<N>) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        AreRight N (Where specs.pairs_model.usual_exp (specs.one_lane.exp specs.lanes.binary32)) x.lanes
+            result.values.lanes result.sure.lanes
+    }
+{
+    let (x, shift) = (nudged(x), floats(BIASED));
+    let shifted = x.mul_add(floats(1.442695), shift);
+    let twos = shifted - shift;
+    let rest = twos.mul_add(floats(-0.6931472), x);
 
-abbrev pub mul_add_exactly : (a b c : Float) → Pair
-mul_add_exactly a b c = let high = mul_add a b c in (high, mul_add a b (c - high))
+    let (line, back) = line_at(rest, 0.43766862);
+    let lost = twos.mul_add(floats(1.9046542e-9), back.mul_add(floats(STEP), rest));
+    doubled(small_exp(line, back, lost), shifted.to_bits())
+}
 
-abbrev pub quadratic : (x a b c : Float) → Float
-quadratic x a b c = mul_add x (mul_add x (canonicalize c) (canonicalize b)) (canonicalize a)
+#[inline(always)]
+pub(super) fn exp2<const N: usize>(x: Floats<N>) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        AreRight N (Where specs.pairs_model.usual_exp2 (specs.one_lane.exp2 specs.lanes.binary32)) x.lanes
+            result.values.lanes result.sure.lanes
+    }
+{
+    let (x, shift) = (nudged(x), floats(BIASED));
+    let shifted = x + shift;
+    let rest = x - (shifted - shift);
 
-abbrev pub cubic : (x a b c d : Float) → Float
-cubic x a b c d = mul_add x (quadratic x b c d) (canonicalize a)
+    // In octaves, `STEP` takes two floats.
+    let (line, back) = line_at(rest, 0.30336878);
+    let octaves = back.mul_add(floats(3.2963183), rest);
+    let lost = octaves.mul_add(floats(0.6931472), back * floats(-6.109372e-8));
+    doubled(small_exp(line, back, lost), shifted.to_bits())
+}
 
-abbrev pub bracketed : (x factor least most low : Float) → Guess
-bracketed x factor least most low =
-    let values = mul_add x factor (mul_add x (canonicalize most) low) in
-    (values, f32.eq values (mul_add x factor (mul_add x (canonicalize least) low)))
+/// `START + rest * rate`, and exactly how far back `START` is from that float.
+#[inline(always)]
+fn line_at<const N: usize>(rest: Floats<N>, rate: f32) -> (Floats<N>, Floats<N>)
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        Each N λ i.
+            (real result.0.lanes i, real result.1.lanes i) ≡ specs.pairs_model.line_at (real rest.lanes i) rate
+    }
+{
+    let start = floats(START);
+    let line = rest.mul_add(floats(rate), start);
+    (line, start - line)
+}
 
-abbrev pub nudged : Float → Float
-nudged x = x + lit 0x17800000
+/// Half of e^r, where r is `lost - back * STEP`. A cubic is within 2^-14 of that. Its two factors meet only in the last
+/// operation, which multiplies them exactly.
+#[inline(always)]
+fn small_exp<const N: usize>(line: Floats<N>, back: Floats<N>, lost: Floats<N>) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        Each N λ i.
+            (real result.values.lanes i, flag result.sure.lanes i)
+            ≡ specs.pairs_model.small_exp (real line.lanes i) (real back.lanes i) (real lost.lanes i)
+    }
+{
+    let moved = line - floats(0.39717132);
+    let factor = mul_add_exactly(moved, moved, floats(0.6156954));
 
--- ---- Exponentials
+    // What the cubic leaves has four roots. As a quotient, it needs a term less than as a product.
+    let side = back.mul_add(back, floats(-0.011550507));
+    let roots = side.mul_add(side, floats(-6.932439e-5));
+    let later = roots / cubic(line, 2.3440611, -0.86871296, 0.03579232, 0.011841597);
 
-abbrev pub usual_exp : Test
-usual_exp x = f32.le (abs (canonicalize x)) (lit 0x42ab0000)
+    // The fit is a little high, so this is already the upper end of the error's range.
+    let most = line.mul_add(factor.high.mul_add(lost, factor.low), later);
+    let values = line.mul_add(factor.high, most);
+    Guess {
+        values,
+        sure: values.equals(line.mul_add(factor.high, most - floats(6.55e-11))),
+    }
+}
 
-abbrev pub usual_exp2 : Test
-usual_exp2 x = f32.le (abs (canonicalize x)) (lit 0x42f60000)
+/// `power * 2^k`, where the low bits of `exponent` are `k + 127`.
+#[inline(always)]
+fn doubled<const N: usize>(power: Guess<N>, exponent: Bits<N>) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        Each N λ i.
+            (real result.values.lanes i, flag result.sure.lanes i)
+            ≡ specs.pairs_model.doubled (real power.values.lanes i, flag power.sure.lanes i) (word exponent.lanes i)
+    }
+{
+    Guess {
+        values: power.values * Floats::from_bits(exponent << bits(23)),
+        sure: power.sure,
+    }
+}
 
-abbrev pub line_at : (rest rate : Float) → Float × Float
-line_at rest rate =
-    let line = mul_add rest (canonicalize rate) (lit 0x3f3446ec) in (line, lit 0x3f3446ec - line)
+#[inline(always)]
+pub(super) fn ln<const N: usize>(x: Floats<N>) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        AreRight N (Where specs.pairs_model.usual_logarithm (specs.one_lane.ln specs.lanes.binary32)) x.lanes
+            result.values.lanes result.sure.lanes
+    }
+{
+    logarithm(x.to_bits(), 1.0, -0.67598355, 1.2044335e-8, 1.2106526e-8)
+}
 
-unfoldable pub small_exp : (line back lost : Float) → Guess
-small_exp line back lost =
-    let moved = line - lit 0x3ecb5a0a in
-    let factor = mul_add_exactly moved moved (lit 0x3f1d9e37) in
-    let side = mul_add back back (lit 0xbc3d3e56) in
-    let later =
-      mul_add side side (lit 0xb8916240)
-      / cubic line (lit 0x40160519) (lit 0xbf5e63f9) (lit 0x3d129af8) (lit 0x3c420342) in
-    let most = mul_add line (mul_add factor.0 lost factor.1) later in
-    let values = mul_add line factor.0 most in
-    (values, f32.eq values (mul_add line factor.0 (most - lit 0x2e900939)))
+#[inline(always)]
+pub(super) fn log2<const N: usize>(x: Floats<N>) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        AreRight N (Where specs.pairs_model.usual_logarithm (specs.one_lane.log2 specs.lanes.binary32)) x.lanes
+            result.values.lanes result.sure.lanes
+    }
+{
+    logarithm(
+        x.to_bits(),
+        0.6931472,
+        -0.97523814,
+        4.9114778e-8,
+        4.9204502e-8,
+    )
+}
 
-abbrev pub biased : Float
-biased = lit 0x4b400080
+#[inline(always)]
+pub(super) fn log10<const N: usize>(x: Floats<N>) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        AreRight N (Where specs.pairs_model.usual_logarithm (specs.one_lane.log10 specs.lanes.binary32)) x.lanes
+            result.values.lanes result.sure.lanes
+    }
+{
+    logarithm(
+        x.to_bits(),
+        2.3025851,
+        -0.29357594,
+        2.2921949e-8,
+        2.2948958e-8,
+    )
+}
 
--- Each of these two gives `shifted` and the guess that is to be doubled.
-abbrev pub exp : Float → Float × Guess
-exp x =
-    let shifted = mul_add (nudged x) (lit 0x3fb8aa3b) biased in
-    let twos = shifted - biased in
-    let rest = mul_add twos (lit 0xbf317218) (nudged x) in
-    let it = line_at rest (lit 0x3ee0161a) in
-    (shifted,
-      small_exp it.0 it.1 (mul_add twos (lit 0x3102e308) (mul_add it.1 (lit 0x40123ab7) rest)))
+/// The bits of the square root of a half.
+const FIRST: u32 = 0x3f35_04f3;
 
-abbrev pub exp2 : Float → Float × Guess
-exp2 x =
-    let shifted = nudged x + biased in
-    let rest = nudged x - (shifted - biased) in
-    let it = line_at rest (lit 0x3e9b5327) in
-    let octaves = mul_add it.1 (lit 0x4052f6e1) rest in
-    (shifted, small_exp it.0 it.1 (mul_add octaves (lit 0x3f317218) (it.1 * lit 0xb38332a1)))
+const FIRST_TO_ONE: u32 = 0x3f80_0000 - FIRST;
 
-abbrev pub doubled : (power : Guess) (exponent : ℕ) → Guess
-doubled power exponent = (power.0 * from_bits (u32.shl exponent 23), power.1)
+/// The logarithm of the number with these bits. `factor` undoes the scale of `wide_ln`, and divides by `ln_base`. Its
+/// low part is given as a range that is wide enough to cover the pair's error.
+#[inline(always)]
+fn logarithm<const N: usize>(
+    x: Bits<N>,
+    ln_base: f32,
+    factor: f32,
+    least: f32,
+    most: f32,
+) -> Guess<N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        Each N λ i.
+            (real result.values.lanes i, flag result.sure.lanes i)
+            ≡ specs.pairs_model.logarithm (word x.lanes i) ln_base factor least most
+    }
+{
+    // `twos` is the exponent plus 1.5 * 2^23, where the low bits are a whole number.
+    let shifted = x + bits(FIRST_TO_ONE);
+    let twos = Floats::from_bits((shifted >> bits(23)) + bits(0x4b3f_ff81));
+    let whole = twos.mul_add(floats(-1.0253906), floats(12902400.0));
+    let m = Floats::from_bits((shifted & bits(0x7f_ffff)) + bits(FIRST));
 
-abbrev pub saturated : (x least most : Float) → Guess
-saturated x least most =
-    let vanishes = f32.le x (canonicalize least) in
-    (cond vanishes (lit 0) (x + lit 0x7f800000), vanishes || not (f32.le x (canonicalize most)))
+    let (Pair { high, low }, lost) = wide_ln(whole, m, ln_base);
+    let factor = floats(factor);
+    bracketed(high, factor, least, most, low.mul_add(factor, lost))
+}
 
--- ---- Logarithms
+/// `whole - 525 / 512 * log2(m)`, and what it lacks for the rounding of s, which is `(1 - m) / (1 + m)`. That part isn't
+/// scaled, and is divided by `ln_base`. At this scale, `(s^2 + 2.958652) * s` is within a part in 2^14 of the series.
+#[inline(always)]
+fn wide_ln<const N: usize>(whole: Floats<N>, m: Floats<N>, ln_base: f32) -> (Pair<N>, Floats<N>)
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures {
+        Each N λ i.
+            ((real result.0.high.lanes i, real result.0.low.lanes i), real result.1.lanes i)
+            ≡ specs.pairs_model.wide_ln (real whole.lanes i) (real m.lanes i) ln_base
+    }
+{
+    let one = floats(1.0);
+    let gap = one - m;
+    let s = gap / (m + one);
 
-abbrev pub usual_logarithm : Test
-usual_logarithm x = u32.lt (u32.add (to_bits binary32 x) 0xff800000) 0x7f000000
+    // The quotient's remainder, times the slope.
+    let remainder = s.mul_add(gap, s.mul_add(floats(-2.0), gap));
+    let lost = remainder / s.mul_add(floats(ln_base), floats(-ln_base));
 
-unfoldable pub wide_ln : (whole m ln_base : Float) → Pair × Float
-wide_ln whole m ln_base =
-    let gap = lit 0x3f800000 - m in
-    let s = gap / (m + lit 0x3f800000) in
-    let remainder = mul_add s gap (mul_add s (lit 0xc0000000) gap) in
-    let lost = remainder / mul_add s (canonicalize ln_base) (canonicalize (neg ln_base)) in
-    let inner = mul_add_exactly s s (lit 0x403d5a8e) in
-    let outer = mul_add_exactly s inner.0 whole in
-    let moved = mul_add s s (lit 0x36c32586) in
-    let later =
-      mul_add moved
-        (cubic moved (lit 0xbc61edb6) (lit 0x3f177b7c) (lit 0x3ed82469) (lit 0x3eb29a18)) inner.1 in
-    ((outer.0, mul_add s later outer.1), lost)
+    let inner = mul_add_exactly(s, s, floats(2.958652));
+    let outer = mul_add_exactly(s, inner.high, whole);
 
-abbrev pub scaled : Pair × Float → (factor least most : Float) → Guess
-scaled x factor least most =
-    bracketed x.0.0 (canonicalize factor) least most (mul_add x.0.1 (canonicalize factor) x.1)
-
-abbrev pub logarithm : (x : ℕ) (ln_base factor least most : Float) → Guess
-logarithm x ln_base factor least most =
-    let shifted = u32.add x 0x4afb0d in
-    let twos = from_bits (u32.add (u32.shr shifted 23) 0x4b3fff81) in
-    let m = from_bits (u32.add (u32.and shifted 0x7fffff) 0x3f3504f3) in
-    scaled (wide_ln (mul_add twos (lit 0xbf834000) (lit 0x4b44e000)) m ln_base) factor least most
-
--- ---- Angles
-
-abbrev pub usual_wave : Test
-usual_wave x = f32.le (abs (canonicalize x)) (lit 0x513a43b7)
+    // Moving the square gives the later terms a constant one, which is what 2.958652 lacks.
+    let moved = s.mul_add(s, floats(5.815821e-6));
+    let later = moved.mul_add(
+        cubic(moved, -0.013789585, 0.591728, 0.4221528, 0.3488319),
+        inner.low,
+    );
+    let pair = Pair {
+        high: outer.high,
+        low: s.mul_add(later, outer.low),
+    };
+    (pair, lost)
+}

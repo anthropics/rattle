@@ -1,264 +1,381 @@
--- Copyright (c) 2026 Etienne Marion. All rights reserved.
+-- Copyright (c) 2025 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Etienne Marion
+-- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Indistinguishability of processes
+-- # Stochastic processes satisfying the Kolmogorov condition
 --
--- In this library, `E`-valued stochastic processes over a probability space `Ω` and indexed by a
--- type `ι` are represented as a family of `E`-valued random variables `X : ι → Ω → E` rather than
--- as an `ι → E`-valued random variable, following the convention on paper.
+-- A stochastic process `X : T → Ω → E` on an index space `T` and a measurable space `Ω` with
+-- measure `P` is said to satisfy the Kolmogorov condition with exponents `p, q` and constant `M` if
+-- for all s, t ∈ T, the pair `(X s, X t)` is measurable for the Borel sigma-algebra on `E × E` and
+-- the following condition holds: `∫⁻∂ P (λ ω. edist (X s ω) (X t ω) ^ p) ≤ M * edist s t ^ q`.
 --
--- Two stochastic processes are said to be *indistinguishable* if they are almost everywhere equal
--- as `ι → E`-valued random variable, i.e. `(λ ω t. X t ω) =ᵐ⟨ P ⟩ (λ ω t. Y t ω)`. This spelling
--- creates a lot of friction when manipulating indistinguishable processes.
+-- This condition is the main assumption of the Kolmogorov-Chentsov theorem, which gives the
+-- existence of a continuous modification of the process.
 --
--- In this file we introduce a predicate `Indistinguishable P X Y`, which states that
--- `∀ᵐ P λ ω. ∀ᵖ λ t. X t ω ≡ᵖ Y t ω`.
+-- The measurability condition on pairs ensures that the distance `edist (X s ω) (X t ω)` is
+-- measurable in `ω` for fixed `s, t`. In a space with second-countable topology, the measurability
+-- of pairs can be obtained from measurability of each `X t`.
+--
+-- ## Main definitions
+--
+-- * `IsKolmogorovProcess`: property of being a stochastic process that satisfies
+--   the Kolmogorov condition.
+-- * `IsAeKolmogorovProcess`: a stochastic process satisfies `IsAeKolmogorovProcess` if it is
+--   a modification of a process satisfying the Kolmogorov condition.
+--
+-- ## Main statements
+--
+-- * `IsKolmogorovProcess.mk_of_SecondCountableTopology`: in a space with second-countable topology,
+--   a process is a Kolmogorov process if each `X t` is measurable and the Kolmogorov condition
+--   holds.
 
-from mathlib.Base.Steps use in_all₂
+from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow
+use mathlib.Analysis.SpecialFunctions.Pow.NnReal.EnnReal
 use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Data use basics, function_rings
-use mathlib.Order.Defs.Unbundled.IsTrans
+from mathlib.Instances.Parts.Topology use basics, extended_real_line, metric_spaces, orders
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+from mathlib.MeasureTheory.Function.SpecialFunctions.Basic use EnnReal-has_measurable_pow
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use StronglyMeasurable
+use mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Continuous
+use mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+    lintegral-eq-zero_iff', lintegral_congr_ae, ∫⁻∂
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use Prod-measurable_space, measurable-fst
 use mathlib.Order.Filter.Basic.Eventually
-from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ
+use mathlib.Order.Filter.Basic.EventuallyEq
 use mathlib.Order.Filter.Defs.Filter
-from mathlib.Prelude.Algebra use Function-has_smul, Function-has_vadd, Pi-vadd'
+from mathlib.Prelude.Algebra use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, CommSemiring-to_semiring, Distrib-to_mul, Pi-has_zero,
+    distrib_of_semiring, is_bot_zero_class, mul-zero, mul_zero_class_of_semiring, nonpos_iff_eq-zero
+from mathlib.Prelude.Analysis use
+    EnnReal-comm_semiring, Real-has_lt, Real-has_zero, Real-preorder, ℝ, ℝ≥0, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Add, Coded, Div, El, Inv, Mul, Neg, SMul, Sub, VAdd, dec, enc, eq-true, fun_ext, funext_iff,
-    in_all, in_eq, in_refl, is_false, out_eq, out_false, sym, Ω, ∀ᵖ, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌,
-    ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌⬝◌
-from mathlib.Prelude.Basic use IsTrans, Set, Set-has_membership, set_of, （◌，◌）
+    Coded, El, Enc, Mere, ap₂, by_prf, dec, enc, encoded, eq-true, in_all, in_eq, is_true, logicᵖ,
+    out_eq, refl, sym, via, Ω, ∀ᵖ, ∃, 𝟘, ◌*◌, ◌<◌, ◌^◌, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌,
+    ◌≤≡⟨◌⟩◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+from mathlib.Prelude.Basic use Set, and-false, and-true, le_rfl, lt_asymmᵖ, or-false
 from mathlib.Prelude.Measure use
-    MeasurableSpace, Measure, Measure-coded, Measure-fun_like, Measure-outer_measure_class, ae, ∀ᵐ,
-    ∀ᵐᵖ, Measure⟬◌⟭, ◌=ᵐ⟨◌⟩◌
+    AeMeasurable, BorelSpace, BorelSpace-opens_measurable, EnnReal-borel_space,
+    EnnReal-measurable_space, Measurable, MeasurableSpace, MeasurableSpace-coded,
+    MeasurableSpace-partial_order, Measure, Measure-coded, Measure-fun_like,
+    Measure-outer_measure_class, Prod-borel_space, Real-measurable_space, ae, borel,
+    prod-le-borel-prod, second_countable_topology_either_of_right, ∀ᵐ, Measure⟬◌⟭, ◌=ᵐᵖ⟨◌⟩◌, ◌=ᵐ⟨◌⟩◌
+from mathlib.Prelude.Topology use
+    EventuallyEqᵖ, Eventuallyᵖ, MetrizableSpace-to_pseudo_metrizable_space, Prod-topological_space,
+    PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space, SecondCountableTopology, edist
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_semiring
+from mathlib.Topology.Instances.EnnReal.Lemmas use continuous-edist
+mod AeMeasurable where
+  pub from mathlib.MeasureTheory.Group.Arithmetic.AeMeasurable use pow-const
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use fold
+mod Measurable where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use mono
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use prod_mk
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod _ {ℓ κ μ} {ι : Type ℓ} {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} {mΩ : MeasurableSpace Ω₀}
-    (P : Measure⟬ mΩ ⟭) (X Y : ι → Ω₀ → E) where
-  unfoldable pub Indistinguishableᵖ : Ω
-  Indistinguishableᵖ = ∀ᵐᵖ P λ (ω : Ω₀). ∀ᵖ λ (t : ι). X t ω ≡ᵖ Y t ω
+-- A stochastic process `X : T → Ω → E` on an index space `T` and a measurable space `Ω` with
+-- measure `P` is said to satisfy the Kolmogorov condition with exponents `p, q` and constant `M` if
+-- for all s, t ∈ T, the pair `(X s, X t)` is measurable for the Borel sigma-algebra on `E × E` and
+-- the following condition holds: `∫⁻∂ P (λ ω. edist (X s ω) (X t ω) ^ p) ≤ M * edist s t ^ q`.
+pub record IsKolmogorovProcess {ℓ κ μ} {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄
+    {E : Type μ} ⦃cE : Coded E⦄ ⦃metT : PseudoEMetricSpace T⦄ {mΩ : MeasurableSpace Ω₀}
+    ⦃metE : PseudoEMetricSpace E⦄ (X : T → Ω₀ → E) (P : Measure⟬ mΩ ⟭) (p q : ℝ) (M : ℝ≥0)
+    : Type ℓ where
+  pub measurable_pair' : (s t : T) → Measurable ⦃msα = mΩ⦄ ⦃msβ = borel (E × E)⦄ λ ω. (X s ω, X t ω)
+  pub kolmogorov_condition' :
+      (s t : T) → ∫⁻∂ P (λ ω. edist (X s ω) (X t ω) ^ p) ≤ ↑ℝ≥0∞ M * edist s t ^ q
+  pub p_pos' : 𝟘 < p
+  pub q_pos' : 𝟘 < q
 
-  -- Two processes are indistinguishable if almost surely they agree everywhere.
-  abbrev pub Indistinguishable : Type 0
-  Indistinguishable = El Indistinguishableᵖ
+abbrev pub IsKolmogorovProcessᵖ {ℓ κ μ} :
+    {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+    ⦃metT : PseudoEMetricSpace T⦄ {mΩ : MeasurableSpace Ω₀} ⦃metE : PseudoEMetricSpace E⦄
+    (X : T → Ω₀ → E) (P : Measure⟬ mΩ ⟭) (p q : ℝ) (M : ℝ≥0)
+    → Ω
+IsKolmogorovProcessᵖ X P p q M = ⟪ IsKolmogorovProcess X P p q M ⟫
 
-pub mod Indistinguishable where
-  mod _ {ℓ κ μ} {ι : Type ℓ} {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} {mΩ : MeasurableSpace Ω₀}
-      {P : Measure⟬ mΩ ⟭} {X Y : ι → Ω₀ → E} where
-    pub fold : (h : ∀ᵐ P λ (ω : Ω₀). ∀ᵖ λ (t : ι). X t ω ≡ᵖ Y t ω) → Indistinguishable P X Y
-    unfolding Indistinguishableᵖ
-    fold h = h
+pub mod IsKolmogorovProcess where
+  mod _ {ℓ κ μ} {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ}
+      ⦃cE : Coded E⦄ ⦃metT : PseudoEMetricSpace T⦄ where
+    mod _ {mΩ : MeasurableSpace Ω₀} ⦃metE : PseudoEMetricSpace E⦄ {X : T → Ω₀ → E}
+        {P : Measure⟬ mΩ ⟭} {p q : ℝ} {M : ℝ≥0} where
+      instance abbrev pub encodes : Enc (IsKolmogorovProcess X P p q M)
+      encodes = by_prf λ x _ _. x
 
-    pub «unfold» : (h : Indistinguishable P X Y) → ∀ᵐ P λ (ω : Ω₀). ∀ᵖ λ (t : ι). X t ω ≡ᵖ Y t ω
-    unfolding Indistinguishableᵖ
-    «unfold» h = h
+      instance pub mere : Mere (IsKolmogorovProcess X P p q M)
+      mere = Root.mere λ x _ _. x
 
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ where
-    pub refl : (P : Measure Ω₀) (X : ι → Ω₀ → E) → Indistinguishable P X X
-    unfolding Indistinguishableᵖ
-    refl P X = Eventually.of_forall λ _. in_all λ _. in_refl
+      pub mk :
+          (measurable_pair : (s t : T)
+            → Measurable ⦃msα = mΩ⦄ ⦃msβ = borel (E × E)⦄ λ ω. (X s ω, X t ω))
+          (kolmogorov_condition : (s t : T)
+            → ∫⁻∂ P (λ ω. edist (X s ω) (X t ω) ^ p) ≤ ↑ℝ≥0∞ M * edist s t ^ q)
+          (p_pos : 𝟘 < p) (q_pos : 𝟘 < q)
+          → IsKolmogorovProcess X P p q M
+      mk measurable_pair kolmogorov_condition p_pos q_pos = record {
+        measurable_pair' = measurable_pair;
+        kolmogorov_condition' = kolmogorov_condition;
+        p_pos' = p_pos;
+        q_pos' = q_pos;
+      }
 
-    pub rfl : {P : Measure Ω₀} {X : ι → Ω₀ → E} → Indistinguishable P X X
-    rfl = refl _ _
+    mod _ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄ {X : T → Ω₀ → E} {P : Measure Ω₀}
+        {p q : ℝ} {M : ℝ≥0} (h : IsKolmogorovProcess X P p q M) where
+      pub measurable_pair : (s t : T) → Measurable ⦃msβ = borel (E × E)⦄ λ (ω : Ω₀). (X s ω, X t ω)
+      measurable_pair = h.measurable_pair'
 
-    pub symm :
-        {P : Measure Ω₀} {X Y : ι → Ω₀ → E} (h : Indistinguishable P X Y) → Indistinguishable P Y X
-    unfolding Eventuallyᵖ Indistinguishableᵖ Set ◌∈ᵖ◌
-    symm {P} {X} {Y} h =
-        Filter.mp_mem {α = Ω₀} {f = ae P} {s = set_of λ x. ∀ᵖ λ (t : ι). X t x ≡ᵖ Y t x} h (
-          Filter.univ-mem' {α = Ω₀} {f = ae P}
-            λ _. in_all₂ λ h t. in_eq {A = E} (sym (dec (h ⬝ t))))
+      pub kolmogorov_condition :
+          (s t : T) → ∫⁻∂ P (λ ω. edist (X s ω) (X t ω) ^ p) ≤ ↑ℝ≥0∞ M * edist s t ^ q
+      kolmogorov_condition = h.kolmogorov_condition'
 
-    pub trans :
-        {P : Measure Ω₀} {X Y Z : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Y Z)
-        → Indistinguishable P X Z
-    unfolding Eventuallyᵖ Indistinguishableᵖ
-    trans {X} {Y} {Z} h1 h2 = Filter.mp_mem h2 (
-        Filter.mp_mem h1 (
-          Filter.univ-mem' λ ω.
-            unfold Set ◌∈ᵖ◌ in
-            in_all λ h. in_all λ t. in_all λ t'. in_eq (
-              Classical.by_contradiction λ h'. out_false (
-                rw (← eq-true {p = X t' ω ≡ᵖ Z t' ω} (in_eq (out_eq (◌⬝◌ h t') ∙ dec (◌⬝◌ t t'))),
-                    is_false h')
-                  at (enc (tt {0}))))))
+  mod _ {ℓ κ μ} {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ}
+      ⦃cE : Coded E⦄ ⦃metT : PseudoEMetricSpace T⦄ {mΩ : MeasurableSpace Ω₀}
+      ⦃metE : PseudoEMetricSpace E⦄ {X : T → Ω₀ → E} {P : Measure⟬ mΩ ⟭} {p q : ℝ} {M : ℝ≥0}
+      (h : IsKolmogorovProcess X P p q M) where
+    pub p-pos : 𝟘 < p
+    p-pos = h.p_pos'
 
-    instance pub is_trans_forall_forall :
-        {P : Measure Ω₀} → IsTrans (ι → Ω₀ → E) λ x₁ x₂. Indistinguishableᵖ P x₁ x₂
-    is_trans_forall_forall = IsTrans.mk λ _ _ _. trans
+    pub q-pos : 𝟘 < q
+    q-pos = h.q_pos'
 
-    pub fun-comp {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E}
-        (h : Indistinguishable P X Y) (f : E → F)
-        → Indistinguishable P (λ (t : ι) (ω : Ω₀). f (X t ω)) λ t ω. f (Y t ω)
-    unfolding Eventuallyᵖ Indistinguishableᵖ
-    fun-comp {X} {Y} h f = Filter.mp_mem h (
-        Filter.univ-mem' λ ω.
-          unfold Set ◌∈ᵖ◌ in in_all₂ λ h t. rw (out_eq (◌⬝◌ {p = λ t. X t ω ≡ᵖ Y t ω} h t)) in_refl)
+pub from IsKolmogorovProcess use
+    encodes as IsKolmogorovProcess-encodes, mere as IsKolmogorovProcess-mere
 
-  pub fun-comp₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {Ω₀ : Type ℓ₂} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      ⦃mΩ : MeasurableSpace Ω₀⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄
-      {P : Measure Ω₀} {X Y : ι → Ω₀ → E} {Z T : ι → Ω₀ → F} (h1 : Indistinguishable P X Y)
-      (h2 : Indistinguishable P Z T) (f : E → F → G)
-      → Indistinguishable P (λ (t : ι) (ω : Ω₀). f (X t ω) (Z t ω)) λ t ω. f (Y t ω) (T t ω)
-  unfolding Eventuallyᵖ Indistinguishableᵖ
-  fun-comp₂ {X} {Y} {Z} {T} h1 h2 f = Filter.mp_mem h2 (
-      Filter.mp_mem h1 (
-        Filter.univ-mem' λ ω.
-          unfold Set ◌∈ᵖ◌ in
-          in_all λ h1. in_all λ h2. in_all λ t. rw (out_eq (◌⬝◌ h1 t), out_eq (◌⬝◌ h2 t)) in_refl))
+mod _ {ℓ κ μ} {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+    ⦃metT : PseudoEMetricSpace T⦄ {mΩ : MeasurableSpace Ω₀} ⦃metE : PseudoEMetricSpace E⦄
+    (X : T → Ω₀ → E) (P : Measure⟬ mΩ ⟭) (p q : ℝ) (M : ℝ≥0) where
+  unfoldable pub IsAeKolmogorovProcessᵖ : Ω
+  IsAeKolmogorovProcessᵖ =
+      encoded (∃ λ (Y : T → Ω₀ → E). IsKolmogorovProcess Y P p q M × ((t : T) → X t =ᵐ⟨ P ⟩ Y t))
 
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ where
-    pub neg : ⦃negE : Neg E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} (h : Indistinguishable P X Y)
-        → Indistinguishable P (- X) (- Y)
-    neg h = fun-comp h -◌
+  -- Property of being a modification of a stochastic process that satisfies the Kolmogorov
+  -- condition (`IsKolmogorovProcess`).
+  abbrev pub IsAeKolmogorovProcess : Type 0
+  IsAeKolmogorovProcess = El IsAeKolmogorovProcessᵖ
 
-    pub inv : ⦃invE : Inv E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} (h : Indistinguishable P X Y)
-        → Indistinguishable P (X ⁻¹) (Y ⁻¹)
-    inv h = fun-comp h ◌⁻¹
+pub mod IsAeKolmogorovProcess where
+  mod _ {ℓ κ μ} {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ}
+      ⦃cE : Coded E⦄ ⦃metT : PseudoEMetricSpace T⦄ {mΩ : MeasurableSpace Ω₀}
+      ⦃metE : PseudoEMetricSpace E⦄ {X : T → Ω₀ → E} {P : Measure⟬ mΩ ⟭} {p q : ℝ} {M : ℝ≥0} where
+    pub «unfold» : (h : IsAeKolmogorovProcess X P p q M)
+        → ∃ λ (Y : T → Ω₀ → E). IsKolmogorovProcess Y P p q M × ((t : T) → X t =ᵐ⟨ P ⟩ Y t)
+    unfolding IsAeKolmogorovProcessᵖ
+    «unfold» h = dec h
 
-    pub fun-inv : ⦃invE : Inv E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} (h : Indistinguishable P X Y)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). (X i j) ⁻¹) λ i j. (Y i j) ⁻¹
-    fun-inv h = inv h
+    pub fold :
+        (h : ∃ λ (Y : T → Ω₀ → E). IsKolmogorovProcess Y P p q M × ((t : T) → X t =ᵐ⟨ P ⟩ Y t))
+        → IsAeKolmogorovProcess X P p q M
+    unfolding IsAeKolmogorovProcessᵖ
+    fold h = enc h
 
-    pub fun-neg : ⦃negE : Neg E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} (h : Indistinguishable P X Y)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). - X i j) λ i j. - Y i j
-    fun-neg h = neg h
+pub mod IsKolmogorovProcess where
+  pub is_ae_kolmogorov_process {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsKolmogorovProcess X P p q M)
+      → IsAeKolmogorovProcess X P p q M
+  is_ae_kolmogorov_process {X} hX =
+      IsAeKolmogorovProcess.fold (∣ (X, (hX, λ t. EventuallyEq.refl _ (X t))) ∣₁)
 
-    pub mul :
-        ⦃mulE : Mul E⦄ {P : Measure Ω₀} {X Y Z T : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (X * Z) (Y * T)
-    mul h1 h2 = fun-comp₂ h1 h2 ◌*◌
+pub mod IsAeKolmogorovProcess where
+  mod _ {ℓ κ μ} {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ}
+      ⦃cE : Coded E⦄ ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+      ⦃metE : PseudoEMetricSpace E⦄ {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} where
+    -- A process with the property `IsKolmogorovProcess` such that
+    -- `(t : _) → X t =ᵐ⟨ P ⟩ mk X h t`.
+    unfoldable pub mk : (X : T → Ω₀ → E) (h : IsAeKolmogorovProcess X P p q M) → T → Ω₀ → E
+    unfolding IsAeKolmogorovProcessᵖ
+    mk X h a b = Classical.choose h a b
 
-    pub add :
-        ⦃addE : Add E⦄ {P : Measure Ω₀} {X Y Z T : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (X + Z) (Y + T)
-    add h1 h2 = fun-comp₂ h1 h2 ◌+◌
+    pub IsKolmogorovProcess-mk : {X : T → Ω₀ → E} (h : IsAeKolmogorovProcess X P p q M)
+        → IsKolmogorovProcess (mk X h) P p q M
+    unfolding mk IsAeKolmogorovProcessᵖ
+    IsKolmogorovProcess-mk {X} h = dec (
+        Classical.choose_spec {p = λ Y. IsKolmogorovProcessᵖ Y P p q M ∧ᵖ ∀ᵖ λ t. X t =ᵐᵖ⟨ P ⟩ Y t}
+          (dec h) ⬝₀)
 
-    pub fun-add :
-        ⦃addE : Add E⦄ {P : Measure Ω₀} {X Y Z T : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). X i j + Z i j) λ i j. Y i j + T i j
-    fun-add h1 h2 = add h1 h2
+    pub ae-eq-mk :
+        {X : T → Ω₀ → E} (h : IsAeKolmogorovProcess X P p q M) (t : T) → X t =ᵐ⟨ P ⟩ mk X h t
+    unfolding mk IsAeKolmogorovProcessᵖ
+    ae-eq-mk {X} h t = dec (
+        Classical.choose_spec {p = λ Y. IsKolmogorovProcessᵖ Y P p q M ∧ᵖ ∀ᵖ λ t. X t =ᵐᵖ⟨ P ⟩ Y t}
+          (dec h) ⬝₁
+        ⬝ t)
 
-    pub fun-mul :
-        ⦃mulE : Mul E⦄ {P : Measure Ω₀} {X Y Z T : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). X i j * Z i j) λ i j. Y i j * T i j
-    fun-mul h1 h2 = mul h1 h2
+  mod _ {ℓ κ μ} {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ}
+      ⦃cE : Coded E⦄ ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄
+      ⦃metE : PseudoEMetricSpace E⦄ {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} where
+    pub kolmogorov_condition : (hX : IsAeKolmogorovProcess X P p q M) (s t : T)
+        → ∫⁻∂ P (λ ω. edist (X s ω) (X t ω) ^ p) ≤ ↑ℝ≥0∞ M * edist s t ^ q
+    unfolding EventuallyEqᵖ Eventuallyᵖ
+    kolmogorov_condition hX s t =
+        let H : (λ ω. edist (X s ω) (X t ω) ^ p)
+            =ᵐ⟨ P ⟩ λ ω. edist (mk X hX s ω) (mk X hX t ω) ^ p =
+          Eventually.mp (ae-eq-mk hX t) (
+            Eventually.mono (ae-eq-mk hX s)
+              λ _ h₁. in_all λ h₂. rw (out_eq h₁) (in_eq (rw (out_eq h₂)))) in
+        rw (lintegral_congr_ae H)
+          (IsKolmogorovProcess.kolmogorov_condition (IsKolmogorovProcess-mk hX) s t)
 
-    pub sub :
-        ⦃subE : Sub E⦄ {P : Measure Ω₀} {X Y Z T : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (X - Z) (Y - T)
-    sub h1 h2 = fun-comp₂ h1 h2 ◌-◌
+    pub p-pos : (hX : IsAeKolmogorovProcess X P p q M) → 𝟘 < p
+    p-pos hX = (IsKolmogorovProcess-mk hX).p_pos'
 
-    pub fun-sub :
-        ⦃subE : Sub E⦄ {P : Measure Ω₀} {X Y Z T : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). X i j - Z i j) λ i j. Y i j - T i j
-    fun-sub h1 h2 = sub h1 h2
+    pub q-pos : (hX : IsAeKolmogorovProcess X P p q M) → 𝟘 < q
+    q-pos hX = (IsKolmogorovProcess-mk hX).q_pos'
 
-    pub div :
-        ⦃divE : Div E⦄ {P : Measure Ω₀} {X Y Z T : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (X / Z) (Y / T)
-    div h1 h2 = fun-comp₂ h1 h2 ◌/◌
+    pub congr :
+        {Y : T → Ω₀ → E} (hX : IsAeKolmogorovProcess X P p q M) (h : (t : T) → X t =ᵐ⟨ P ⟩ Y t)
+        → IsAeKolmogorovProcess Y P p q M
+    congr hX h = fold (
+        ∣ (mk X hX, (IsKolmogorovProcess-mk hX,
+          λ t.
+            unfold EventuallyEqᵖ Eventuallyᵖ in
+            Filter.mp_mem (ae-eq-mk hX t) (
+              Filter.mp_mem (h t) (
+                Filter.univ-mem' λ ω.
+                  unfold Set ◌∈ᵖ◌ in
+                  in_all λ hY. in_all λ hX'. in_eq (sym (out_eq hY) ∙ out_eq hX'))))) ∣₁)
 
-    pub fun-div :
-        ⦃divE : Div E⦄ {P : Measure Ω₀} {X Y Z T : ι → Ω₀ → E} (h1 : Indistinguishable P X Y)
-        (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). X i j / Z i j) λ i j. Y i j / T i j
-    fun-div h1 h2 = div h1 h2
+pub mod IsKolmogorovProcess where
+  pub StronglyMeasurable-edist {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsKolmogorovProcess X P p q M)
+      {s t : T}
+      → StronglyMeasurable λ (ω : Ω₀). edist (X s ω) (X t ω)
+  StronglyMeasurable-edist {Ω₀} {E} hX {s} {t} =
+      let instance b = BorelSpace.mk {α = E × E} ⦃msα = borel (E × E)⦄ (in_eq refl) in
+      StronglyMeasurable.comp-Measurable ⦃msα = _⦄
+        (Continuous.strongly_measurable ⦃msα = _⦄ continuous-edist) (measurable_pair hX s t)
 
-    pub smul {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃smulFE : SMul F E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E}
-        {Z T : ι → Ω₀ → F} (h1 : Indistinguishable P X Y) (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (Z • X) (T • Y)
-    smul h1 h2 = fun-comp₂ h2 h1 ◌•◌
+pub mod IsAeKolmogorovProcess where
+  pub AeStronglyMeasurable-edist {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsAeKolmogorovProcess X P p q M)
+      {s t : T}
+      → AeStronglyMeasurable (λ ω. edist (X s ω) (X t ω)) P
+  unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+  AeStronglyMeasurable-edist {Ω₀} {P} {X} hX {s} {t} = AeStronglyMeasurable.fold (
+      ∣ (λ ω. edist (mk X hX s ω) (mk X hX t ω),
+        (IsKolmogorovProcess.StronglyMeasurable-edist (IsKolmogorovProcess-mk hX),
+        Filter.mp_mem {f = ae P} (ae-eq-mk hX s) (
+          Filter.mp_mem {f = ae P} (ae-eq-mk hX t) (
+            Filter.univ-mem' {f = ae P}
+              λ ω. in_all λ h2. in_all λ h1. in_eq (ap₂ edist (out_eq h1) (out_eq h2)))))) ∣₁)
 
-    pub vadd {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃vaddFE : VAdd F E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E}
-        {Z T : ι → Ω₀ → F} (h1 : Indistinguishable P X Y) (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (Z +ᵥ X) (T +ᵥ Y)
-    vadd h1 h2 = fun-comp₂ h2 h1 ◌+ᵥ◌
+pub mod IsKolmogorovProcess where
+  pub Measurable-edist {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsKolmogorovProcess X P p q M)
+      {s t : T}
+      → Measurable λ (ω : Ω₀). edist (X s ω) (X t ω)
+  Measurable-edist hX = StronglyMeasurable.measurable (StronglyMeasurable-edist hX)
 
-    pub fun-vadd {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃vaddFE : VAdd F E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E}
-        {Z T : ι → Ω₀ → F} (h1 : Indistinguishable P X Y) (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). Z i j +ᵥ X i j) λ i j. T i j +ᵥ Y i j
-    fun-vadd h1 h2 = vadd h1 h2
+pub mod IsAeKolmogorovProcess where
+  pub AeMeasurable-edist {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsAeKolmogorovProcess X P p q M)
+      {s t : T}
+      → AeMeasurable (λ ω. edist (X s ω) (X t ω)) P
+  AeMeasurable-edist hX = AeStronglyMeasurable.aemeasurable (AeStronglyMeasurable-edist hX)
 
-    pub fun-smul {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃smulFE : SMul F E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E}
-        {Z T : ι → Ω₀ → F} (h1 : Indistinguishable P X Y) (h2 : Indistinguishable P Z T)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). Z i j • X i j) λ i j. T i j • Y i j
-    fun-smul h1 h2 = smul h1 h2
+pub mod IsKolmogorovProcess where
+  pub measurable {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀}
+      {X : T → Ω₀ → E} (hX : IsKolmogorovProcess X P p q M) (s : T)
+      → Measurable (X s)
+  measurable {Ω₀} hX s =
+      Measurable.comp ⦃mβ = _⦄ (Measurable.mono {ma' = _} measurable-fst prod-le-borel-prod le_rfl)
+        (measurable_pair hX s s)
 
-    pub const-vadd {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃vaddFE : VAdd F E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} {c : F}
-        (h : Indistinguishable P X Y)
-        → Indistinguishable P (c +ᵥ X) (c +ᵥ Y)
-    const-vadd {c} h = fun-comp h (c +ᵥ◌)
+pub mod IsAeKolmogorovProcess where
+  pub aemeasurable {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀}
+      {X : T → Ω₀ → E} (hX : IsAeKolmogorovProcess X P p q M) (s : T)
+      → AeMeasurable (X s) P
+  aemeasurable {X} hX s = AeMeasurable.fold (
+      ∣ (mk X hX s, (IsKolmogorovProcess.measurable (IsKolmogorovProcess-mk hX) s,
+        ae-eq-mk hX s)) ∣₁)
 
-    pub fun-const-vadd {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃vaddFE : VAdd F E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} {c : F}
-        (h : Indistinguishable P X Y)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). c +ᵥ X i j) λ i j. c +ᵥ Y i j
-    fun-const-vadd {F} h = const-vadd {F = F} h
+pub mod IsKolmogorovProcess where
+  pub mk_of_SecondCountableTopology {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ ⦃sctE : SecondCountableTopology E⦄ {p q : ℝ}
+      {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} (h_meas : (s : T) → Measurable (X s))
+      (h_kol : (s t : T) → ∫⁻∂ P (λ ω. edist (X s ω) (X t ω) ^ p) ≤ ↑ℝ≥0∞ M * edist s t ^ q)
+      (hp : 𝟘 < p) (hq : 𝟘 < q)
+      → IsKolmogorovProcess X P p q M
+  mk_of_SecondCountableTopology {Ω₀} {E} h_meas h_kol hp hq =
+      mk
+        (λ s t.
+          rw (← BorelSpace.measurable_eq {α = E × E}) (Measurable.prod_mk (h_meas s) (h_meas t)))
+        h_kol hp hq
 
-    pub const-smul {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃smulFE : SMul F E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} {c : F}
-        (h : Indistinguishable P X Y)
-        → Indistinguishable P (c • X) (c • Y)
-    const-smul {c} h = fun-comp h (c •◌)
+pub mod IsAeKolmogorovProcess where
+  pub edist-eq-zero {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsAeKolmogorovProcess X P p q M)
+      {s t : T} (h : edist s t ≡ 𝟘)
+      → ∀ᵐ P λ (ω : Ω₀). edist (X s ω) (X t ω) ≡ᵖ 𝟘
+  unfolding EventuallyEqᵖ Eventuallyᵖ
+  edist-eq-zero {Ω₀} {p} {M} {P} {X} hX {s} {t} h =
+      let this : (λ (ω : Ω₀). edist (X s ω) (X t ω) ^ p) =ᵐ⟨ P ⟩ 𝟘 =
+        (lintegral-eq-zero_iff' (AeMeasurable.pow-const (AeMeasurable-edist hX) p)).0 (
+          nonpos_iff_eq-zero.0 (
+            rw (h, EnnReal.zero-rpow_of_pos (q-pos hX), mul-zero (↑ℝ≥0∞ M)) at
+              (kolmogorov_condition hX s t))) in
+      Eventually.mono this λ _ hω.
+        simp (EnnReal.rpow-eq-zero_iffᵖ, is_true (p-pos hX), and-true, lt_asymmᵖ (p-pos hX),
+            and-false, or-false)
+          at hω
 
-    pub fun-const-smul {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃smulFE : SMul F E⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} {c : F}
-        (h : Indistinguishable P X Y)
-        → Indistinguishable P (λ (i : ι) (j : Ω₀). c • X i j) λ i j. c • Y i j
-    fun-const-smul {F} h = const-smul {F = F} h
+pub mod IsKolmogorovProcess where
+  pub edist-eq-zero {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {M : ℝ≥0} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsKolmogorovProcess X P p q M)
+      {s t : T} (h : edist s t ≡ 𝟘)
+      → ∀ᵐ P λ (ω : Ω₀). edist (X s ω) (X t ω) ≡ᵖ 𝟘
+  edist-eq-zero hX h = IsAeKolmogorovProcess.edist-eq-zero (is_ae_kolmogorov_process hX) h
 
-    pub prod_mk {ν} :
-        {F : Type ν} ⦃cF : Coded F⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E} {Z T : ι → Ω₀ → F}
-        (h1 : Indistinguishable P X Y) (h2 : Indistinguishable P Z T)
-        → Indistinguishable {E = E × F} P (λ (t : ι) (ω : Ω₀). (X t ω, Z t ω)) λ t ω. (Y t ω, T t ω)
-    prod_mk h1 h2 = fun-comp₂ h1 h2 （◌，◌）
+pub mod IsAeKolmogorovProcess where
+  pub edist-eq-zero_of_const-eq-zero {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsAeKolmogorovProcess X P p q 𝟘) (s t : T)
+      → ∀ᵐ P λ (ω : Ω₀). edist (X s ω) (X t ω) ≡ᵖ 𝟘
+  unfolding EventuallyEqᵖ
+  edist-eq-zero_of_const-eq-zero {Ω₀} {p} {q} {P} {X} hX s t =
+      let this : (λ (ω : Ω₀). edist (X s ω) (X t ω) ^ p) =ᵐ⟨ P ⟩ 𝟘 =
+        (lintegral-eq-zero_iff' (AeMeasurable.pow-const (AeMeasurable-edist hX) p)).0 (
+          nonpos_iff_eq-zero.0 (
+            _
+            ≤≡⟨ kolmogorov_condition hX s t ⟩ 𝟘 * edist s t ^ q
+            ≡⟨ by_semiring ⦃md = mathlib.SolverAdapter.Plain.by_default⦄ (reify terms) tt ⟩ 𝟘 ∎)) in
+      Eventually.mono this λ _ hω.
+        via hω (simp (EnnReal.rpow-eq-zero_iffᵖ, eq-true (p-pos hX), lt_asymmᵖ (p-pos hX), logicᵖ))
 
-    pub ae-eq : {P : Measure Ω₀} {X Y : ι → Ω₀ → E} (h : Indistinguishable P X Y)
-        → ◌=ᵐ⟨◌⟩◌ {β = ι → E} (λ ω t. X t ω) P λ ω t. Y t ω
-    unfolding EventuallyEqᵖ Eventuallyᵖ Indistinguishableᵖ
-    ae-eq h =
-        Filter.mp_mem h
-          (Filter.univ-mem' λ _. unfold Set ◌∈ᵖ◌ in in_all λ h. in_eq (fun_ext (dec h)))
-
-    pub ae-eq-eval :
-        {P : Measure Ω₀} {X Y : ι → Ω₀ → E} (h : Indistinguishable P X Y) (t : ι) → X t =ᵐ⟨ P ⟩ Y t
-    unfolding EventuallyEqᵖ Eventuallyᵖ Indistinguishableᵖ
-    ae-eq-eval h t = Filter.mp_mem h (Filter.univ-mem' λ ω. unfold Set ◌∈ᵖ◌ in in_all λ h. ◌⬝◌ h t)
-
-pub from Indistinguishable use is_trans_forall_forall as Indistinguishable-is_trans_forall_forall
-
-pub mod EventuallyEq where
-  pub indist {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃mΩ : MeasurableSpace Ω₀⦄ {P : Measure Ω₀} {X Y : ι → Ω₀ → E}
-      (h : ◌=ᵐ⟨◌⟩◌ {β = ι → E} (λ (ω : Ω₀) t. X t ω) P λ ω t. Y t ω)
-      → Indistinguishable P X Y
-  unfolding EventuallyEqᵖ Indistinguishableᵖ
-  indist {ι} {X} {Y} h =
-      Eventually.mono h
-        λ ω h. enc ((funext_iff {α = ι} {f = λ t. X t ω} {g = λ t. Y t ω}).0 (dec h))
-
--- ── rulesets
-pub ruleset gcongr = (Indistinguishable.neg, Indistinguishable.sub, Indistinguishable.const-vadd,
-    Indistinguishable.const-smul, Indistinguishable.mul, Indistinguishable.smul,
-    Indistinguishable.inv, Indistinguishable.vadd, Indistinguishable.add, Indistinguishable.div)
-
-pub ruleset simps = (Indistinguishable.refl)
+pub mod IsKolmogorovProcess where
+  pub edist-eq-zero_of_const-eq-zero {ℓ κ μ} :
+      {T : Type ℓ} ⦃cT : Coded T⦄ {Ω₀ : Type κ} ⦃cΩ₀ : Coded Ω₀⦄ {E : Type μ} ⦃cE : Coded E⦄
+      ⦃metT : PseudoEMetricSpace T⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃metE : PseudoEMetricSpace E⦄
+      {p q : ℝ} {P : Measure Ω₀} {X : T → Ω₀ → E} (hX : IsKolmogorovProcess X P p q 𝟘) (s t : T)
+      → ∀ᵐ P λ (ω : Ω₀). edist (X s ω) (X t ω) ≡ᵖ 𝟘
+  edist-eq-zero_of_const-eq-zero hX s t =
+      IsAeKolmogorovProcess.edist-eq-zero_of_const-eq-zero (is_ae_kolmogorov_process hX) s t

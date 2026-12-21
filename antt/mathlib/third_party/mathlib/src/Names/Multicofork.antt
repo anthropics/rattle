@@ -1,47 +1,64 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Multicofork`.
+-- What the library has under `MulticospanIndex`.
 
-pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.Multicofork use
-    map, map-pt, map-ι-app
-unfoldable pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.Multicofork use
-    is_colimit_map_equiv, is_colimit_map_of_preserves
-pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use Multicofork
-pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use
-    coded, condition, condition_assoc, ext_hom-hom, ext_inv-hom, fst-app_right, iso_of_π-hom-hom,
-    iso_of_π-inv-hom, of_linear_order, of_sigma_cofork, of_sigma_cofork-pt,
-    of_sigma_cofork-ι-app_left, of_sigma_cofork-π, of_π, of_π-pt, of_π-ι-app, sigma_condition,
-    sigma_condition_assoc, snd-app_right, snd-app_right_assoc, to_linear_order, to_sigma_cofork,
-    to_sigma_cofork-pt, to_sigma_cofork-π, π-comp-hom, π-comp-hom_assoc, π-eq-app_right
-unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use
-    ext, is_colimit_to_linear_order, iso_of_π, π
-pub mod IsColimit where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.IsColimit use
-      fac, fac_assoc, hom_ext, mk-desc
-  pub from mathlib.CategoryTheory.Limits.Shapes.MultiequalizerPullback.Multicofork.IsColimit use
-      is_pushout, is_pushout-multicofork, is_pushout-multicofork-π-eq-inl,
-      is_pushout-multicofork-π-eq-inr
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.IsColimit use
-      desc, mk
+pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MulticospanIndex use
+    map, map-fst, map-snd, map_left, map_right, multicospan_map_iso-hom-app,
+    multicospan_map_iso-inv-app
+unfoldable pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MulticospanIndex use
+    multicospan_map_iso
+pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use MulticospanIndex
+pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex use
+    coded, fst_pi_map, fst_pi_map-π, fst_pi_map-π_assoc, fst_pi_map_of_is_limit-proj,
+    fst_pi_map_of_is_limit-proj_assoc, multicospan, multicospan-map-fst, multicospan-map-snd,
+    multicospan-obj_left, multicospan-obj_right, multifork_equiv_pi_fork,
+    multifork_equiv_pi_fork-counit_iso-hom-app-hom, multifork_equiv_pi_fork-counit_iso-inv-app-hom,
+    multifork_equiv_pi_fork-functor-map-hom, multifork_equiv_pi_fork-functor-obj-pt,
+    multifork_equiv_pi_fork-functor-obj-π-app, multifork_equiv_pi_fork-inverse-map-hom,
+    multifork_equiv_pi_fork-inverse-obj-pt, multifork_equiv_pi_fork-inverse-obj-π-app,
+    multifork_equiv_pi_fork-unit_iso-hom-app-hom, multifork_equiv_pi_fork-unit_iso-inv-app-hom,
+    multifork_equiv_pi_fork_of_is_limit, multifork_equiv_pi_fork_of_is_limit-counit_iso,
+    multifork_equiv_pi_fork_of_is_limit-functor, multifork_equiv_pi_fork_of_is_limit-inverse,
+    multifork_equiv_pi_fork_of_is_limit-unit_iso, multifork_of_parallel_homs_equiv_fork,
+    multifork_of_parallel_homs_equiv_fork-functor-obj-ι,
+    multifork_of_parallel_homs_equiv_fork-inverse-obj-ι, of_parallel_homs, of_parallel_homs-fst,
+    of_parallel_homs-snd, of_parallel_homs_left, of_parallel_homs_right, of_pi_fork_functor,
+    of_pi_fork_functor-map-hom, of_pi_fork_functor-obj, parallel_pair_diagram,
+    parallel_pair_diagram-map, parallel_pair_diagram-obj, parallel_pair_diagram_of_is_limit,
+    parallel_pair_diagram_of_is_limit-map, parallel_pair_diagram_of_is_limit-obj, snd_pi_map,
+    snd_pi_map-π, snd_pi_map-π_assoc, snd_pi_map_of_is_limit-proj,
+    snd_pi_map_of_is_limit-proj_assoc, to_pi_fork_functor, to_pi_fork_functor-map-hom,
+    to_pi_fork_functor-obj
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex use
+    fst_pi_map_of_is_limit, snd_pi_map_of_is_limit
+pub from mathlib.CategoryTheory.Limits.Types.Multiequalizer.MulticospanIndex use
+    Sections, sections_equiv_apply_coe, sections_equiv_symm_apply_val
+unfoldable pub from mathlib.CategoryTheory.Limits.Types.Multiequalizer.MulticospanIndex use
+    sections_equiv
+pub mod Sections where
+  pub from mathlib.CategoryTheory.Limits.Types.Multiequalizer.MulticospanIndex.Sections use
+      coded, ext, ext_iff, property
 
 -- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.IsColimit.fac,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.IsColimit.fac_assoc,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.IsColimit.mk-desc,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.condition,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.condition_assoc,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.ext_hom-hom,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.ext_inv-hom,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.fst-app_right,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.iso_of_π-hom-hom,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.iso_of_π-inv-hom,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.of_sigma_cofork-π,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.sigma_condition,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.sigma_condition_assoc,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.to_sigma_cofork-π,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.π-comp-hom,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.π-comp-hom_assoc,
-    mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.π-eq-app_right,
-    mathlib.CategoryTheory.Limits.Shapes.MultiequalizerPullback.Multicofork.IsColimit.is_pushout-multicofork-π-eq-inl,
-    mathlib.CategoryTheory.Limits.Shapes.MultiequalizerPullback.Multicofork.IsColimit.is_pushout-multicofork-π-eq-inr)
+pub ruleset simps =
+    (mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MulticospanIndex.multicospan_map_iso-hom-app,
+      mathlib.CategoryTheory.Limits.Preserves.Shapes.Multiequalizer.MulticospanIndex.multicospan_map_iso-inv-app,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.fst_pi_map-π,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.fst_pi_map-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.fst_pi_map_of_is_limit-proj,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.fst_pi_map_of_is_limit-proj_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.multifork_equiv_pi_fork-counit_iso-hom-app-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.multifork_equiv_pi_fork-counit_iso-inv-app-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.multifork_equiv_pi_fork-functor-obj-π-app,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.multifork_equiv_pi_fork-inverse-obj-π-app,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.multifork_equiv_pi_fork-unit_iso-hom-app-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.multifork_equiv_pi_fork-unit_iso-inv-app-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.multifork_of_parallel_homs_equiv_fork-functor-obj-ι,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.multifork_of_parallel_homs_equiv_fork-inverse-obj-ι,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.snd_pi_map-π,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.snd_pi_map-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.snd_pi_map_of_is_limit-proj,
+      mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex.snd_pi_map_of_is_limit-proj_assoc,
+      mathlib.CategoryTheory.Limits.Types.Multiequalizer.MulticospanIndex.sections_equiv_apply_coe,
+      mathlib.CategoryTheory.Limits.Types.Multiequalizer.MulticospanIndex.sections_equiv_symm_apply_val)

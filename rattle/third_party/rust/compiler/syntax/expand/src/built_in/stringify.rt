@@ -1,97 +1,293 @@
 // Modified by Anthropic, 2026-12-14
 
-//! `stringify!`
+//! Reads a format string, such as `"{name}: {:>8.2}"`.
 
-use super::push_string;
 use crate::Error;
-use crate::fragment::Value;
-use crate::token::{Tokens, starts_word};
-use syntax::{Kind, Origin, TokenBuf, TokenKind};
+use std::collections::HashSet;
 
-/// It stands for a whole fragment next to a token.
-const FRAGMENT: &str = "";
+/// Text, and then each hole with the text that follows it.
+#[derive(Drop)]
+pub(super) struct Template {
+    pub(super) start: String,
+    pub(super) holes: Vec<(Hole, String)>,
+}
 
-/// A literal with the values' tokens, and mostly one space where they were written apart. A macro's
-/// rules count as having a space after each token but a `{`, a `}` and a `)`.
-pub(super) fn write(values: &[Value<'_>]) -> Result<TokenBuf, Error> {
-    let mut tokens = TokenBuf::new();
-    for value in values {
-        value.write(&mut tokens)?;
+impl Template {
+    /// Whether it names an argument more than once.
+    pub(super) fn repeats_name(&self) -> bool {
+        let mut names = HashSet::new();
+        for (hole, _) in &self.holes {
+            for name in hole.names().into_iter().flatten() {
+                if !names.insert(name) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+#[derive(Drop)]
+pub(super) enum Argument {
+    Position(usize),
+    Name(String),
+}
+
+#[derive(Drop)]
+pub(super) enum Count {
+    Written(u16),
+    From(Argument),
+}
+
+#[derive(Drop)]
+pub(super) struct Hole {
+    pub(super) argument: Argument,
+    /// The fill, and a variant of `fmt::Alignment`.
+    pub(super) alignment: Option<(char, &'static str)>,
+    pub(super) has_plus: bool,
+    pub(super) is_alternate: bool,
+    pub(super) has_zero: bool,
+    pub(super) width: Option<Count>,
+    pub(super) precision: Option<Count>,
+    /// The methods of `fmt::Arguments` that show the argument.
+    pub(super) method: &'static str,
+}
+
+impl Hole {
+    /// Whether an argument gives its width or precision.
+    pub(super) fn reads_count(&self) -> bool {
+        matches!(self.width, Some(Count::From(_))) || matches!(self.precision, Some(Count::From(_)))
     }
 
-    let (mut text, mut previous, mut is_joint) = (String::new(), FRAGMENT, true);
-    // A closing brace has a space before it if its opening one has one after it.
-    let mut spaced_braces = Vec::new();
-    let list = Tokens::of(tokens.input())?;
-    for (index, (_, token)) in list.all().iter().enumerate() {
-        let next = match token.kind() {
-            Kind::Plain(_) => token.spelling(),
-            _ => FRAGMENT,
+    fn names(&self) -> [Option<&str>; 3] {
+        [
+            name_of(&self.argument),
+            name_in(&self.width),
+            name_in(&self.precision),
+        ]
+    }
+}
+
+fn name_of(argument: &Argument) -> Option<&str> {
+    match argument {
+        Argument::Name(name) => Some(name.as_str()),
+        Argument::Position(_) => None,
+    }
+}
+
+fn name_in(count: &Option<Count>) -> Option<&str> {
+    match count {
+        Some(Count::From(argument)) => name_of(argument),
+        _ => None,
+    }
+}
+
+pub(super) fn read(text: &str, is_in_rs: bool) -> Result<Template, Error> {
+    let mut reader = Reader {
+        rest: text,
+        is_in_rs,
+        next_position: 0,
+    };
+    let (start, mut holes) = (reader.text()?, Vec::new());
+    while reader.eat("{") {
+        holes.push((reader.hole()?, reader.text()?));
+    }
+    Ok(Template { start, holes })
+}
+
+#[derive(Clone, Copy)]
+struct Reader<'a> {
+    rest: &'a str,
+    is_in_rs: bool,
+    /// The argument of the next `{}`.
+    next_position: usize,
+}
+
+impl<'a> Reader<'a> {
+    /// Reads up to the next hole.
+    fn text(&mut self) -> Result<String, Error> {
+        let mut text = String::new();
+        loop {
+            if self.eat("{{") {
+                text.push('{');
+            } else if self.eat("}}") {
+                text.push('}');
+            } else if self.rest.starts_with("{") {
+                return Ok(text);
+            } else {
+                match self.next() {
+                    Some('}') => return Err(Error::MalformedFormat),
+                    Some(character) => text.push(character),
+                    None => return Ok(text),
+                }
+            }
+        }
+    }
+
+    /// Reads what follows a `{`.
+    fn hole(&mut self) -> Result<Hole, Error> {
+        let written = self.argument()?;
+        self.rest = self.rest.trim_start();
+        let has_options = self.eat(":");
+        if !has_options && !self.rest.starts_with("}") {
+            return Err(Error::MalformedFormat);
+        }
+
+        let alignment = if has_options { self.alignment() } else { None };
+        let has_plus = !self.eat("-") && self.eat("+");
+        let is_alternate = self.eat("#");
+        let has_zero = !self.rest.starts_with("0$") && self.eat("0");
+        let width = self.count()?;
+        let precision = if self.eat(".*") {
+            Some(Count::From(self.next_argument()))
+        } else if self.eat(".") {
+            self.count()?
+        } else {
+            None
         };
-        let has_space = match (token.kind(), next) {
-            (Kind::Close, _) | (_, ")" | "]") => false,
-            (_, "}") => spaced_braces.pop() == Some(true) && previous != "{",
-            _ => (!is_joint && !is_tight(previous, next)) || would_join(&text, next),
+        let method = self.method()?;
+
+        self.rest = self.rest.trim_start();
+        if !self.eat("}") {
+            return Err(Error::MalformedFormat);
+        }
+        let argument = match written {
+            Some(argument) => argument,
+            None => self.next_argument(),
         };
-
-        if has_space {
-            text.push(' ');
-        }
-        if matches!(token.origin(), Origin::Crate(_)) {
-            text.push('$');
-        }
-        text.push_str(next);
-        if next == "{" {
-            spaced_braces.push(!token.is_joint());
-        }
-        // The last `.` of a `...` isn't one that joins names.
-        previous = if list.ends_pair(index) { ".." } else { next };
-        is_joint = token.is_joint() || matches!(token.kind(), Kind::Open(_));
+        Ok(Hole {
+            argument,
+            alignment,
+            has_plus,
+            is_alternate,
+            has_zero,
+            width,
+            precision,
+            method,
+        })
     }
 
-    let mut out = TokenBuf::new();
-    push_string(&text, &mut out)?;
-    Ok(out)
-}
-
-/// Whether no space goes between two tokens, however they were written.
-fn is_tight(before: &str, after: &str) -> bool {
-    match (before, after) {
-        ("(" | "[", _) | ("#", "[") | ("Self" | "fn" | "pub", "(") => true,
-        (".", _) => !is_punctuation(after),
-        (_, "." | "," | ";") => !is_punctuation(before),
-        (_, "(") => {
-            let kind = kind_of(before);
-            kind == TokenKind::Identifier || kind.is_name_in_rs(before)
+    fn argument(&mut self) -> Result<Option<Argument>, Error> {
+        if let Some(position) = self.number()? {
+            return Ok(Some(Argument::Position(position as usize)));
         }
-        ("$", _) => starts_word(first_byte(after)) && kind_of(after) != TokenKind::Quoted,
-        _ => false,
+        match self.word() {
+            "" => Ok(None),
+            "_" => Err(Error::MalformedFormat),
+            name => Ok(Some(Argument::Name(spelled(name, self.is_in_rs)))),
+        }
+    }
+
+    fn next_argument(&mut self) -> Argument {
+        let position = self.next_position;
+        self.next_position = position.saturating_add(1);
+        Argument::Position(position)
+    }
+
+    fn alignment(&mut self) -> Option<(char, &'static str)> {
+        let mut ahead = *self;
+        let fill = ahead.next()?;
+        if let Some(side) = ahead.side() {
+            *self = ahead;
+            return Some((fill, side));
+        }
+        Some((' ', self.side()?))
+    }
+
+    fn side(&mut self) -> Option<&'static str> {
+        if self.eat("<") {
+            Some("Left")
+        } else if self.eat("^") {
+            Some("Center")
+        } else if self.eat(">") {
+            Some("Right")
+        } else {
+            None
+        }
+    }
+
+    /// `8`, `1$` or `name$`.
+    fn count(&mut self) -> Result<Option<Count>, Error> {
+        let mut ahead = *self;
+        if let Some(argument) = ahead.argument()?
+            && ahead.eat("$")
+        {
+            *self = ahead;
+            return Ok(Some(Count::From(argument)));
+        }
+        Ok(match self.number()? {
+            Some(count) => Some(Count::Written(count)),
+            None => None,
+        })
+    }
+
+    fn method(&mut self) -> Result<&'static str, Error> {
+        let word = self.word();
+        Ok(match (word, self.eat("?")) {
+            ("", false) => "display",
+            ("", true) => "debug",
+            ("b", false) => "binary",
+            ("o", false) => "octal",
+            ("x", false) => "lower_hex",
+            ("X", false) => "upper_hex",
+            ("x", true) => "in_lower_hex().debug",
+            ("X", true) => "in_upper_hex().debug",
+            ("e", false) => "lower_exp",
+            ("E", false) => "upper_exp",
+            ("p", false) => "pointer",
+            _ => return Err(Error::MalformedFormat),
+        })
+    }
+
+    fn number(&mut self) -> Result<Option<u16>, Error> {
+        let length = self
+            .rest
+            .bytes()
+            .take_while(|it| it.is_ascii_digit())
+            .count();
+        match self.take(length) {
+            "" => Ok(None),
+            digits => Ok(Some(digits.parse().map_err(|_| Error::MalformedFormat)?)),
+        }
+    }
+
+    fn word(&mut self) -> &'a str {
+        let length = self
+            .rest
+            .bytes()
+            .take_while(|it| it.is_ascii_alphanumeric() || *it == b'_')
+            .count();
+        self.take(length)
+    }
+
+    fn next(&mut self) -> Option<char> {
+        let first = self.rest.chars().next()?;
+        self.take(first.len_utf8());
+        Some(first)
+    }
+
+    fn eat(&mut self, prefix: &str) -> bool {
+        let is_next = self.rest.starts_with(prefix);
+        if is_next {
+            self.take(prefix.len());
+        }
+        is_next
+    }
+
+    fn take(&mut self, length: usize) -> &'a str {
+        let taken = self.rest.get(..length).unwrap_or("");
+        self.rest = self.rest.get(length..).unwrap_or("");
+        taken
     }
 }
 
-fn is_punctuation(token: &str) -> bool {
-    let first = first_byte(token);
-    first.is_ascii_punctuation()
-        && !matches!(
-            first,
-            b'_' | b'"' | b'\'' | b'(' | b')' | b'[' | b']' | b'{' | b'}'
-        )
-}
-
-/// Whether they would read as one word.
-fn would_join(before: &str, after: &str) -> bool {
-    let last = before.as_bytes().last().copied().unwrap_or(0);
-    is_in_word(last) && is_in_word(first_byte(after))
-}
-
-fn is_in_word(byte: u8) -> bool {
-    starts_word(byte) || byte.is_ascii_digit()
-}
-
-fn first_byte(token: &str) -> u8 {
-    token.as_bytes().first().copied().unwrap_or(0)
-}
-
-fn kind_of(token: &str) -> TokenKind {
-    syntax::first_token(token.as_bytes()).0
+/// `{type}` stands for `r#type`.
+fn spelled(name: &str, is_in_rs: bool) -> String {
+    let raw = format!("r#{name}");
+    let is_name = is_in_rs && syntax::first_token(name.as_bytes()).0.is_name_in_rs(name);
+    if !is_name && syntax::first_token(raw.as_bytes()).1 == raw.len() {
+        raw
+    } else {
+        String::from(name)
+    }
 }

@@ -1,229 +1,181 @@
 -- Modified by Anthropic, 2026-12-14
 
--- Which candidate meets a goal, and what an associated type is. The rule is `choose`.
+-- Paths and calls.
 
-from RattleReference.Names.Items use Generics, Items, an_alias, held_fuel, item, no_item
-from RattleReference.Names.Queries use auto_traits, bound_behind, is_among, member, trait_of
+from RattleReference.Names.Externs use stage_of
+from RattleReference.Names.Items use
+    Id, a_constant, a_function, a_static, attribute, bare, item, lang, own_arguments
+from RattleReference.Names.Queries use callable_traits, parameter_types, result_of
 from RattleReference.Prelude use
-    Bool, List, Option, Result, [], all, any, attempt, distinct, done, false, filter, filter_map,
-    find, for_each, get, get_or, invalid, is_empty, is_some, length, lift, map, modify, no_fuel,
-    none, not, only_if, position, pure, require, skip, some, spells, starting_from, suc, take, true,
-    try_flat_map, try_map, undecided, unwrap_or, when, zero, ℕ, if◌then◌else◌, ◌&&◌, ◌++◌, ◌+◌, ◌<◌,
-    ◌>>=◌, ◌>>◌, ◌∷◌
-from RattleReference.Traits.Candidates use
-    Candidate, candidates, demand, normalize, normalize_bound, postpone
-from RattleReference.Traits.Environments use
-    Fact, ParamEnv, Witness, about, as_facts, built_in, by_impl, declared_of, given, requirements,
-    subject, with_supertraits
-from RattleReference.Traits.Rivals use check_rivals, reopened
-from RattleReference.Traits.Unification use
-    Infer, Inference, has_unknown, no_inference, resolve, unify
+    Bool, List, Option, Text, [], any, attempt, count_from, expect, false, filter, first_some,
+    internal_error, invalid, is_some, length, lift, map, nested, none, not, numbered, pure, require,
+    skip, some, sort_by_key, spells, try_map, undecided, unwrap_or, when, zip, ℕ, if◌then◌else◌,
+    ◌&&◌, ◌++◌, ◌==◌, ◌>>=◌, ◌>>◌, ◌||◌, ◌∷◌
+from RattleReference.Traits use ParamEnv, resolve
 from RattleReference.Types use
-    Bound, Ty, closure_ty, coroutine_ty, equation, fold, function_ty, has_head, is_unknown, leaf,
-    mentions, node, of_dyn, of_hole, of_projection, of_trait, of_unknown, parts, same, shape,
-    substitute, unit
+    Ty, closure_ty, fold, function_ty, head, implements, is_unknown, of_closure, of_function,
+    of_parameter, of_projection, of_reference, shape, substitute, tuple_fields, tuple_of, usize
+from RattleReference.Typing.Literals use is_unsized
+from RattleReference.Typing.Tree use
+    Expr, Operation, apply, binding, by_value, call, call_value, closure, cons, const_parameter,
+    construct, construction, fraction, literal, local, operation, static, to_many, to_pointer,
+    to_raw, type_of, wild, written
+mod Calls (env : ParamEnv) (here : Id) where
+from RattleReference.Names.Lookups env.items here use
+    Meaning, a_constructor, a_const_parameter, a_member, an_item
+from RattleReference.Typing.Coercions env use autoderef, coerce, dyn_behind, owner
+from RattleReference.Typing.Fields env here use positional_fields, variant_of
+from RattleReference.Typing.Members env here use
+    Instance, associated_item, method_of, receiver_of, with_arguments, with_unknowns, with_written
+from RattleReference.Typing.Rules env use
+    Checker, Expectation, Rule, associated, bounds_of, equate, expecting, function_type, has_type,
+    instantiate, known, known_type, needs, new_number, sequence, solver, suppose, unknown
 
-abbrev take_pending : Infer (List Bound)
-take_pending = do state ← get; modify λ it. record it { pending = [] }; pure state.pending
+abbrev names_self : Ty → Bool
+names_self = fold λ top below. elim top [
+  | of_parameter number ↦ number == 0
+  | of_projection _ ↦ false
+  | _ ↦ any (λ it. it) below
+]
 
--- Gives what the action would do, and leaves no trace.
-abbrev probe : {A : Type 0} → Infer A → Infer (Option (A × Inference))
-probe action = do attempt (starting_from (← get) action)
+abbrev signature : Instance → Rule Ty
+signature callee = elim callee.definition.kind [
+  | a_function f ↦ do
+    needs (bounds_of callee.definition.id callee.arguments)
+    let others = skip (if f.has_self then 1 else 0) (parameter_types callee.definition)
+    let at = λ (τ : Ty). instantiate (substitute callee.arguments τ)
+    when (any is_unsized callee.arguments && any names_self (f.result ∷ others))
+        (undecided "a method of a `dyn` names `Self` again")
+    parameters ← sequence ((if f.has_self then [ receiver_of callee ] else []) ++ map at others)
+    result ← at (result_of callee.definition f)
+    pure (function_type callee.definition.is_unsafe parameters result)
+  | _ ↦ invalid "not a function"
+]
 
-abbrev blank_unknowns : Ty → Ty
-blank_unknowns =
-    fold λ top below. elim top [ of_unknown _ _ ↦ leaf of_hole | other ↦ shape other below ]
+pub record Argument : Type 0 where
+  pub is_closure : Bool
+  pub checker : Checker
 
-abbrev trait_goal : Items → Bound → Bound
-trait_goal items (equation projection _) = bound_behind items projection
-trait_goal _ goal = goal
-
--- One goal. Those `above` are waiting for it, and `recur` is `solve_pending` with less fuel.
-mod _ (env : ParamEnv) (above : List Bound) (recur : (above : List Bound) → Infer Unit) where
-  -- Solves only the goals that the action demands.
-  abbrev solve_nested : {A : Type 0} (waiting : List Bound) → Infer A → Infer A
-  solve_nested waiting action = do
-    others ← take_pending
-    result ← action
-    recur waiting
-    modify λ it. record it { pending = others ++ it.pending }
-    pure result
-
-  abbrev normalize_facts : List Fact → Infer (List Fact)
-  normalize_facts facts = try_map facts λ fact. do
-    bound ← solve_nested above (normalize_bound env fact.bound)
-    pure (record fact { bound = (← resolve bound) })
-
-  abbrev declared_for : (goal : Bound) → Infer (List Fact)
-  declared_for goal = do
-    let is_relevant = λ (it : Fact). has_head (of_trait (trait_of env.items it.bound).id) goal
-    normalize_facts (filter is_relevant (← declared_of env.items (subject goal)))
-
-  -- What follows from each candidate that may hold. There is no verdict if an impl's bounds can each
-  -- hold, but disagree about an unknown.
-  abbrev winnow : Bound → List Candidate → Infer (List (Witness × Inference))
-  winnow goal rank = try_flat_map rank λ candidate. do
-    let waiting : List Bound = blank_unknowns goal ∷ above
-    let one_by_one = candidate >> take_pending >>= λ needs. for_each needs λ need. do
-      require (is_some (← probe (solve_nested waiting (postpone need)))) "a bound doesn't hold"
-    elim (← probe (solve_nested waiting candidate)) [
-      | some outcome ↦ pure [ outcome ]
-      | none ↦ do
-        when (has_unknown goal)
-            do when (is_some (← probe one_by_one)) (undecided "an impl's bounds fail only together")
-        pure []
+-- What the parameters would be if the result were as expected. For `Box::new` that may be a `dyn`.
+abbrev expected_inputs : (parameters : List Ty) (result : Ty) → Expectation → Rule (List Ty)
+expected_inputs parameters result (has_type wanted) = do
+  τ ← known wanted
+  σ ← known result
+  inputs ← suppose do
+    elim (if is_unknown σ || is_some (dyn_behind σ) then none else dyn_behind τ) [
+      | some object ↦ equate σ (shape (head σ) [ object ])
+      | none ↦ equate τ σ
     ]
+    solver (try_map parameters resolve)
+  pure (unwrap_or inputs parameters)
+expected_inputs parameters _ _ = pure parameters
 
-  abbrev answers : Bound → List Candidate → Infer (List Bound)
-  answers goal rank = do
-    solved ← try_map (← winnow goal rank) λ (_, after). starting_from after (resolve goal)
-    pure (distinct same (map (λ it. it.0) solved))
+abbrev pass_one : Argument → (parameter input : Ty) → Rule Expr
+pass_one argument parameter input = do
+  value ← argument.checker (expecting input)
+  passed ← coerce (if is_unsized input then parameter else input) value
+  equate (type_of passed) parameter >> pure passed
 
-  -- The first rank with a candidate that may hold decides. If it has several, the goal has to wait.
-  abbrev choose : Bound → List (List Candidate) → Infer (Option Witness)
-  choose _ [] = invalid "a bound doesn't hold"
-  choose goal (rank ∷ lower) = winnow goal rank >>= elim [
-    | [] ↦ choose goal lower
-    | [ (why, after) ] ↦ modify (λ _. after) >> pure (some why)
-    | _ ↦ pure none
-  ]
+-- Closures are checked after the other arguments.
+abbrev pass : List Argument → (parameters : List Ty) (result : Ty) → Expectation → Rule (List Expr)
+pass arguments parameters result expected = do
+  require (length arguments == length parameters) "the wrong number of arguments"
+  let types = zip parameters (← expected_inputs parameters result expected)
+  let pass_those = λ (is_due : Argument → Bool).
+      try_map (filter (λ it. is_due it.0.1) (zip (numbered arguments) types))
+        λ ((n, argument), (parameter, input)). do
+          pure {A = ℕ × Expr} (n, (← pass_one argument parameter input))
+  others ← pass_those λ it. not it.is_closure
+  closures ← pass_those λ it. it.is_closure
+  pure (map (λ it. it.1) (sort_by_key (λ it. [ it.0 ]) (others ++ closures)))
 
-  abbrev select_anew : Bound → Infer (Option Witness)
-  select_anew goal = do
-    declared ← declared_for goal
-    when (env.looks_for_rivals && has_unknown goal) (check_rivals env goal (answers goal) declared)
-    chosen ← choose goal (candidates env goal declared)
-    solved ← resolve goal
-    for_each (filter_map (λ it. it) [ chosen ]) λ why.
-        modify λ it. record it { selected = record { bound = solved; witness = why } ∷ it.selected }
-    pure chosen
+-- The `first` operands are already checked, and stand for `skipped` of the parameters.
+abbrev call_with : Operation → Ty → (first : List Expr) (skipped : ℕ) → List Argument → Checker
+call_with how (function_ty _ parameters result) first skipped arguments expected = do
+  others ← pass arguments (skip skipped (tuple_fields parameters)) result expected
+  pure (operation result how (first ++ others))
+call_with _ _ _ _ _ _ = internal_error "a callee has no signature"
 
-  -- A goal waits while its `Self` may be any type. One that needs itself holds only if the cycle
-  -- is all of auto traits.
-  abbrev select : Bound → Infer (Option Witness)
-  select bound = do
-    goal ← resolve bound
-    let is_auto = λ (it : Bound). is_among auto_traits (trait_of env.items it)
-    let cycle = position (same (blank_unknowns goal)) above
-    if is_unknown (subject goal) then pure none else elim cycle [
-      | some start ↦
-          if all is_auto (take (start + 1) above) then pure (some built_in)
-          else if has_unknown goal then pure none
-          else undecided "a bound needs itself"
-      | none ↦ get >>= λ state. elim (find (λ (it : Fact). same it.bound goal) state.selected) [
-        | some it ↦ pure (some it.witness)
-        | none ↦ select_anew goal
-      ]
+abbrev pub call_method : Expr → Text → (own : List Ty) → List Argument → Checker
+call_method value name own arguments expected = do
+  (method, receiver) ← method_of value name
+  with_written own method
+  τ ← signature method
+  call_with (call method.definition.id method.arguments) τ [ receiver ] 1 arguments expected
+
+abbrev by_trait : Id → Ty → List Argument → Rule (Option Id × Ty)
+by_trait trait τ arguments = do
+  parameters ← try_map arguments λ _. unknown
+  result ← associated "Output" (implements trait [ τ, tuple_of parameters ])
+  pure (some trait, function_type false parameters result)
+
+-- The trait by which a type is called, if it needs one, and its signature.
+abbrev callable : Ty → List Argument → Rule (Option (Option Id × Ty))
+callable (closure_ty _ parameters result _) _ =
+    pure (some (none, function_ty false parameters result))
+callable τ arguments = elim (head τ) [
+  | of_function _ ↦ pure (some (none, τ))
+  | of_reference _ ↦ pure none
+  | _ ↦
+      first_some (map (lang env.items) callable_traits)
+        λ trait. attempt (by_trait trait τ arguments)
+]
+
+-- `stage(&raw const NAME)` is a literal.
+abbrev as_stage : Expr → Rule Expr
+as_stage (apply τ _ (cons (apply _ (written to_raw) (cons (apply _ (static id) _) _)) _)) = do
+  pure (literal τ (fraction false (← lift (stage_of env.items (item env.items id))) 1))
+as_stage _ = invalid "only a thread local has a stage"
+
+abbrev pub call_to : (callee : Expr) → List Argument → Checker
+call_to (apply τ (to_pointer id types) _) arguments expected =
+    let is_stage = spells "stage" (unwrap_or (attribute (item env.items id) "intrinsic") []) in
+    call_with (call id types) τ [] 0 arguments expected >>= (if is_stage then as_stage else pure)
+call_to callee arguments expected = do
+  found ← autoderef callee λ place. do
+    elim (← callable (← known_type place) arguments) [
+      | some (trait, τ) ↦ do
+        pure (some (← call_with (call_value trait) τ [ owner place ] 0 arguments expected))
+      | none ↦ pure none
     ]
+  expect "not a function" found
 
-  -- A projection that is only assumed is a type of its own.
-  abbrev value_by : Witness → (projection : Ty) → Infer Ty
-  value_by (by_impl id arguments) (node (of_projection declared) _) =
-      elim (unwrap_or (member env.items id (item env.items declared).name) no_item).kind [
-        | an_alias (some τ) ↦ normalize env (substitute arguments τ)
-        | _ ↦ invalid "an impl lacks a member"
-      ]
-  value_by built_in projection = pure (elim (subject projection) [
-    | function_ty _ _ result ↦ result
-    | closure_ty _ _ result _ ↦ result
-    | coroutine_ty _ output _ ↦ output
-    | _ ↦ projection
-  ])
-  value_by _ projection = pure projection
+abbrev item_value : Instance → Rule Expr
+item_value record { definition = named; arguments = types } = elim named.kind [
+  | a_static τ _ ↦ do pure (operation (← instantiate τ) (static named.id) [])
+  | a_constant τ _ ↦ do
+    needs (bounds_of named.id types)
+    pure (operation (← instantiate (substitute types τ)) (call named.id types) [])
+  | _ ↦ do
+    pure (operation (← signature (with_arguments types named)) (to_pointer named.id types) [])
+]
 
-  -- An assumed equation comes first.
-  abbrev project : Witness → (projection : Ty) → Infer Ty
-  project why projection = do
-    let facts = env.assumptions ++ (← declared_for (bound_behind env.items projection))
-    let assumed : List Ty =
-        filter_map
-          (λ fact. elim fact.bound [
-            | equation left value ↦ only_if (same left projection) value
-            | _ ↦ none
-          ])
-          facts
-    elim (distinct same assumed) [
-      | [] ↦ value_by why projection
-      | [ value ] ↦ normalize env value
-      | _ ↦ undecided "an associated type is given twice"
-    ]
+-- `Some` is `|x| Some(x)`.
+abbrev constructor_function : (which : ℕ) → Ty → Rule Expr
+constructor_function which τ = do
+  types ← positional_fields τ which
+  variables ← try_map types λ σ. do pure {A = Ty × ℕ} (σ, (← new_number))
+  let parameters = map (λ (it : Ty × ℕ). binding it.0 it.1 by_value (wild it.0)) variables
+  let body = construction τ which (map (λ (it : Ty × ℕ). local it.0 it.1) variables)
+  let arguments = function_type false types τ ∷ own_arguments (item env.items here)
+  let type = shape (of_closure (nested here (← new_number))) arguments
+  pure (closure type false none (to_many parameters) body)
 
-  -- Replaces a goal with what it needs, or gives it back if it has to wait.
-  abbrev try_goal : Bound → Infer (List Bound)
-  try_goal goal = do
-    let bound = trait_goal env.items goal
-    let is_open = any has_unknown (skip 1 (parts bound)) && not (is_empty env.assumptions)
-    when (env.looks_for_rivals && is_open) (probe (reopened bound >>= select) >> done)
-    elim (← select bound) [
-      | none ↦ pure [ goal ]
-      | some why ↦ elim goal [
-        | equation projection value ↦ do unify value (← resolve projection >>= project why); pure []
-        | _ ↦ pure []
-      ]
-    ]
+abbrev pub path_value : Meaning → Rule Expr
+path_value (an_item id types) =
+    with_unknowns (with_arguments types (item env.items id)) >>= item_value
+path_value (a_const_parameter it) = pure (operation usize (const_parameter it) [])
+path_value (a_member τ name own) = do
+  found ← associated_item (← instantiate τ >>= known) name
+  with_written own found >> item_value found
+path_value (a_constructor τ which _) = variant_of τ which >>= λ declared. elim declared.form [
+  | bare ↦ do pure (construction (← instantiate τ) which [])
+  | _ ↦ instantiate τ >>= constructor_function which
+]
 
-mod _ (env : ParamEnv) where
-  abbrev solve_within : (depth : ℕ) (above : List Bound) → Infer Unit
-  solve_within zero _ = no_fuel
-  solve_within (suc depth) above = do
-    goals ← take_pending
-    stuck ← try_flat_map goals (try_goal env above (solve_within depth))
-    modify λ it. record it { pending = stuck ++ it.pending }
-    when (length stuck < length goals) (solve_within depth above)
-
-  -- Works on the pending goals until each that is left has to wait.
-  abbrev pub solve_pending : Infer Unit
-  solve_pending = solve_within (held_fuel env.items) []
-
-  abbrev pub may_hold : Bound → Infer Bool
-  may_hold bound = do pure (is_some (← probe (take_pending >> demand env bound >> solve_pending)))
-
-  abbrev normalize_assumptions : List Fact → Infer (List Fact)
-  normalize_assumptions = normalize_facts env [] (solve_within (held_fuel env.items))
-
-  abbrev pub assumed_of : Ty → Infer (List Bound)
-  assumed_of τ = do
-    declared ← declared_of env.items τ >>= normalize_assumptions
-    pure (distinct same (map (λ it. it.bound) (about τ env.assumptions ++ declared)))
-
-  -- The rest are for types with no unknowns.
-
-  abbrev decide : {A : Type 0} → Infer A → Result A
-  decide action = do
-    (result, state) ← starting_from no_inference action
-    if is_empty state.pending then pure result else undecided "a bound stays undecided"
-
-  abbrev pub normalize_fully : Ty → Result Ty
-  normalize_fully τ =
-      if mentions (elim [ of_projection _ ↦ true | of_dyn ↦ true | _ ↦ false ]) τ
-      then decide do result ← normalize env τ; solve_pending; resolve result
-      else pure τ
-
-  abbrev pub holds : Bound → Result Bool
-  holds bound = do pure (is_some (← attempt (decide (demand env bound >> solve_pending))))
-
-  abbrev pub witness : Bound → Result Witness
-  witness bound = decide do
-    elim (← select env [] (solve_within (held_fuel env.items)) (← lift (normalize_fully bound))) [
-      | some (by_impl id arguments) ↦ do pure (by_impl id (← try_map arguments resolve))
-      | some other ↦ pure other
-      | none ↦ undecided "a bound stays undecided"
-    ]
-
-abbrev assuming : Items → List Fact → ParamEnv
-assuming items facts = record {
-  items = items;
-  assumptions = facts;
-  looks_for_rivals = false;
-  is_known_valid = false;
-  closures = [];
-}
-
--- A trait's members may also assume its requirements.
-abbrev pub param_env : Items → Generics → Result ParamEnv
-param_env items generics = do
-  let is_in_trait = any (λ it. spells "Self" it.name) generics.parameters
-  let required = if is_in_trait then requirements items (get_or generics.bounds 0 unit) else []
-  facts ← with_supertraits items (held_fuel items) (as_facts given generics.bounds ++ required)
-  let as_written = assuming items facts
-  pure (assuming items (← decide as_written (normalize_assumptions as_written facts)))
+abbrev pub call_path : Meaning → List Argument → Checker
+call_path (a_constructor type which is_through_type) arguments expected = do
+  τ ← instantiate type
+  fields ← pass arguments (← positional_fields τ which) τ expected
+  pure (operation τ (construct which (count_from 0 (length fields)) (not is_through_type)) fields)
+call_path other arguments expected = do call_to (← path_value other) arguments expected

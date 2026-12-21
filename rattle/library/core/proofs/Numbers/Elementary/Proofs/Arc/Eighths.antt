@@ -1,152 +1,109 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where a side is 0 or infinite, the ordinary `atan2` gives the nearest float.
-
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.ArcOfPoints use IsAngle-atan2
-use Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Marks as Marks
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Roots use is_positive, rounds_opposite
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Settled use Settled, settled_by
-use Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Turns as Turns
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Top use by_signs
-from Rattle.core.specs.Lemmas.Numbers.Elementary.ArcLaws use angle_by_steep_slope, atan-zero
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use size_pos
-from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use two_parts
-use Rattle.core.specs.Numbers.Elementary as It
+-- A small angle as a number and a part of it more, and what that leaves of a quarter turn.
+from Prim.Native.Nat use ℕ, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Basics use
+    In, of_abs, rat-minus, rat_in, to_abs
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Edges use Gives
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Arc.Steps use plain
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Sine.Code use plain_claim
+use Rattle.core.crate.proofs.Numbers.Elementary.Tracked.Sized as Sized
+from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use
+    quarter_first, quarter_second, two_parts
 from Rattle.core.specs.Numbers.Elementary use signed
-use Rattle.core.specs.Numbers.Elementary.Angles as Angles
-from Rattle.core.specs.Numbers.Elementary.Marks use IsPositive
-use Rattle.core.specs.Numbers.Elementary.Models.ArcEstimate as ArcEstimate
-use Rattle.core.specs.Numbers.Elementary.Models.Double as D
-use Rattle.core.specs.Numbers.Elementary.Models.Estimate as Estimate
+from Rattle.core.specs.Numbers.Elementary.Models.Arc use complement
 use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from Rattle.core.specs.Numbers.Elementary.Roots use mark_of
-use RattleFloats.Ieee as F
-from RattleFloats.Proofs.FloatOps use val-zero
-from RattleFloats.Proofs.Real use rat_pos, ≤_refl
-from RattleFloats.Rounds use Rounds, bit, round_rat
-use RattleFloats.Solve.Rat as S
-from RattleFloats.Solve.Real use alike, atom, follows, lin, of_≡, ring, to_≡, ◌&◌
-use RattleFloats.Value as V
+use RattleFloats.Code as C
+from RattleFloats.Code use done
+from RattleFloats.Proofs.ErrorFree use Good
+from RattleFloats.Proofs.Real use rat-add, rat-mul, total
+from RattleFloats.Proofs.Results use add_rounds, mul_add_rounds
+from RattleFloats.Proofs.Tracking use accurate
+from RattleFloats.Proofs.Using use good_at
+from RattleFloats.Rounds use bit, real
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
+use RattleFloats.Solve.Real as S
+from RattleFloats.Tracking use Atom, Claim, Setting, Step, accepts, look, run, tests
 from RattleFloats.Value use val
-from RattleIeee.Float use Float, binary64, fin, inf, nan
-from RattleIntegers.Integer use ℤ
-from reals.Analysis.Pi use π
+from RattleIeee.Float use Float, binary64
+from reals.Analysis.Pi use π/2
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use
-    In, neg, rat, whole, 𝟘, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌-◌ as ◌-ℝ◌, ◌≤±◌, ◌≤◌ as ◌≤ℝ◌
-from reals.Field.Size use abs-≤
+from reals.Field.CompleteField use rat, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌
+from reals.Field.Size use ◌≺◌
 from reals.Rational.Dec use T
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌//◌, ◌<◌ as ◌<ℚ◌, ◌≤◌ as ◌≤ℚ◌
+from reals.Rational.Rat use ◌//◌
+from reals.Solver.Poly use con, var, ⊖, ◌⊕◌, ◌⊗◌
+from reals.Solver.Ring use eval
 from std.Bool use Bool, false, true
-from std.Logic use inr
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
--- Every number that the ordinary function may round lies between those two.
-of_eighths : (n lo : ℕ)
-    → In
-        (rat (lo // (2 ^ 58)) +ℝ rat (n // (2 ^ 56)))
-        (rat ((lo + 8 * n + 1) // (2 ^ 58)) -ℝ rat (n // (2 ^ 56)))
-        (rat (n // 4) *ℝ π)
-      × In (rat (2 // 3)) (whole (2 ^ 56) *ℝ rat (n // (2 ^ 56))) (rat (n // 4) *ℝ π)
-    → round_rat binary64 (lo // (2 ^ 58)) ≡ round_rat binary64 ((lo + 8 * n + 1) // (2 ^ 58))
-    → (s : Bool) → Settled (It.eighths s n)
-unfolding Rounds
-of_eighths n lo known same = by_sign
-  where
-    v : ℝ
-    v = rat (n // 4) *ℝ π
+abbrev pub unscaled : (atoms : ℕ) → Setting
+unscaled atoms = record { ranges = []; rules = []; rounds = 0; given = atoms; small = bit 75 }
 
-    rounds : (w : ℝ)
-        → w -ℝ v ≤± rat (bit 56) *ℝ v
-        → Rounds binary64 w (round_rat binary64 (lo // (2 ^ 58)))
-    rounds w close k = k (lo // (2 ^ 58), (lo + 8 * n + 1) // (2 ^ 58),
-        lin (known & close) (reify atom) unfold follows in tt,
-        lin (known & close) (reify atom) unfold follows in tt, refl, sym same)
+-- With this part of it more, t is nearly the angle.
+abbrev pub Grows : (t φ : ℝ) → Float → Type 0
+Grows t φ g = Good g × In (val g) (1 // 20) × t + t * real g - φ ≤± rat (bit 56) * φ
 
-    by_sign : (s : Bool) → Settled (It.near (signed s v))
-    by_sign false =
-        settled_by v _ (λ it. lin (known & it) (reify atom) unfold follows in tt)
-          λ w close. rounds w (
-            lin (close & abs-≤ v v (lin known (reify atom) unfold follows in tt)) (reify atom)
-              unfold follows in tt)
-    by_sign true =
-        settled_by (neg v) _ (λ it. lin (known & it) (reify atom) unfold follows in tt)
-          λ w close.
-            let close = close & abs-≤ (neg v) v (lin known (reify atom) unfold follows in tt) in
-            subst (λ x. Rounds binary64 x (F.neg (round_rat binary64 (lo // (2 ^ 58)))))
-              {x = neg (neg w)} (ring (reify atom) unfold alike in tt)
-              (rounds_opposite _ _
-                (λ it. lin (known & close & it) (reify atom) unfold follows in tt)
-                (rounds (neg w) (lin close (reify atom) unfold follows in tt)))
+mod _ (x g : Float) (t φ : ℝ) (X : Good x) (grows : Grows t φ g) where
+  either_way :
+      (s : Bool) → real x ≡ signed s t → real x + real x * real g - signed s φ ≤± rat (bit 56) * φ
+  either_way false is =
+      S.lin (S.of_≡ is & S.multiple (real g) (S.of_≡ is) & grows.2) (reify atom)
+        unfold follows in tt
+  either_way true is =
+      S.lin (S.of_≡ is & S.multiple (real g) (S.of_≡ is) & grows.2) (reify atom)
+        unfold follows in tt
 
-one_eighth : (s : Bool) → Settled (It.eighths s 1)
-one_eighth =
-    of_eighths 1 226375608064910084 (lin two_parts (reify atom) unfold follows in tt)
-      unfold Q.computes round_rat in refl
+  pub gives_grown : (s : Bool) → real x ≡ signed s t → 𝟘 ≺ t → Gives s φ (Ops.mul_add x g x)
+  gives_grown s is P = (_, mul_add_rounds binary64 x g X.0 grows.0.0 x X.0,
+      S.lin (grows.2 & P & rat_in _ _ grows.1 ✕ total _ _ P) (reify atom) unfold follows in tt,
+      simp (rat-add, rat-mul) (S.lin (either_way s is) (reify atom) unfold follows in tt))
 
-two_eighths : (s : Bool) → Settled (It.eighths s 2)
-two_eighths =
-    of_eighths 2 452751216129820169 (lin two_parts (reify atom) unfold follows in tt)
-      unfold Q.computes round_rat in refl
+abbrev code : List Step
+code =
+    (C.lit 0x3ff921fb54442d18 λ first. C.neg 0 λ less. C.fast_sum [] first less λ it.
+        C.lit 0x3c91a62633145c07 λ second. C.add it.1 second λ low. C.fused less 1 low λ _. done)
+      2
 
-three_eighths : (s : Bool) → Settled (It.eighths s 3)
-three_eighths =
-    of_eighths 3 679126824194730254 (lin two_parts (reify atom) unfold follows in tt)
-      unfold Q.computes round_rat in refl
+abbrev atoms : List Atom
+atoms = [ plain (1 // 2), plain (1 // 20) ]
 
-four_eighths : (s : Bool) → Settled (It.eighths s 4)
-four_eighths =
-    of_eighths 4 905502432259640339 (lin two_parts (reify atom) unfold follows in tt)
-      unfold Q.computes round_rat in refl
+abbrev claims : List Claim
+claims =
+    [ plain_claim (var 4 ⊕ var 8)
+        (con quarter_first ⊕ con quarter_second ⊕ ⊖ (var 0 ⊕ var 0 ⊗ var 1)) (26 // (2 ^ 63)) ]
 
-upright : (s t : Bool) (m : ℕ) (e d : ℤ)
-    → It.eighths s 2 ≡ It.near (Angles.atan2 (val (fin s (suc m) e)) (val (fin t 0 d)))
-upright s t m e d =
-    let a = val (fin false (suc m) e) in
-    let positive = size_pos m e in
-    let right =
-      angle_by_steep_slope _ _ _ 𝟘
-        (IsAngle-atan2 a Q.𝟘 (S.lin positive (reify atom) unfold follows in tt)
-          (S.lin tt (reify atom) unfold follows in tt) (inr positive))
-        (rat_pos a positive) (≤_refl 𝟘) (ring (reify atom) unfold alike in tt) in
-    let split : V.signed s a ≡ val (fin s (suc m) e) = unfold val in refl in
-    let is =
-      by_signs s false a Q.𝟘 positive (S.lin tt (reify atom) unfold follows in tt)
-      ∙ ap₂ Angles.atan2 split (sym (val-zero t d)) in
-    ap It.near (
-      ap (signed s) {x = rat (2 // 4) *ℝ π} {y = Angles.atan2 a Q.𝟘}
-        (to_≡ (lin (of_≡ right & of_≡ atan-zero) (reify atom) unfold follows in tt))
-      ∙ is)
+passes : T (accepts (unscaled 2) atoms [ var 0, var 1 ] code claims)
+passes = unfold tests in tt
 
-mod _ (P : It.Outcome → Type 0) (exact : P It.a_nan × ((s : Bool) → P (It.zero_of s)))
-    (eighths : (s : Bool)
-      → P (It.eighths s 1) × P (It.eighths s 2) × P (It.eighths s 3) × P (It.eighths s 4)) where
-  pub special_angles : (y x : Float)
-      → T (F.fits binary64 y) × T (F.fits binary64 x)
-      → ¬ (IsPositive (mark_of y) × IsPositive (mark_of x))
-      → P (It.atan2 y x)
-  special_angles (nan _ _ _) _ _ _ = exact.0
-  special_angles (inf _) (nan _ _ _) _ _ = exact.0
-  special_angles (inf s) (inf false) _ _ = (eighths s).0
-  special_angles (inf s) (inf true) _ _ = (eighths s).2
-  special_angles (inf s) (fin _ _ _) _ _ = (eighths s).1
-  special_angles (fin _ _ _) (nan _ _ _) _ _ = exact.0
-  special_angles (fin s _ _) (inf false) _ _ = exact.1 s
-  special_angles (fin s _ _) (inf true) _ _ = (eighths s).3
-  special_angles (fin s zero _) (fin false _ _) _ _ = exact.1 s
-  special_angles (fin s zero _) (fin true _ _) _ _ = (eighths s).3
-  special_angles (fin s (suc m) e) (fin t zero d) _ _ = subst P (upright s t m e d) (eighths s).1
-  special_angles (fin s (suc m) e) (fin t (suc n) d) own special =
-      absurd (special (is_positive s m e own.0, is_positive t n d own.1))
-
-pub atan2_by_guess : (y x : Float)
-    → T (F.fits binary64 y) × T (F.fits binary64 x)
-    → ¬ (IsPositive (mark_of y) × IsPositive (mark_of x))
-    → Settled (It.atan2 y x)
-atan2_by_guess =
-    special_angles Settled (λ _ h. h, λ _ _ h. h)
-      λ s. (one_eighth s, two_eighths s, three_eighths s, four_eighths s)
+-- The angle θ may be a little off from that of x.
+pub gives_complement : (x g : Float) (t φ : ℝ)
+    → Good x
+    → Grows t φ g
+    → (s : Bool) → real x ≡ signed s t
+    → In (val x) (1 // 2)
+    → (θ : ℝ) → θ - signed s φ ≤± rat (100 // (2 ^ 63)) - rat (bit 56) * φ
+    → Gives false (π/2 - θ) (complement x g)
+unfolding complement run look eval
+gives_complement x g t φ X grows s is half θ close =
+    let (all, (sum, _)) =
+      accurate (unscaled 2) atoms [ var 0, var 1 ] code claims passes [] [ val x, val g ] [ x, g ]
+        tt refl (Sized.plain [] _ _ (lin half (reify atom) unfold follows in tt) (to_abs _ _ half),
+          (Sized.plain [] _ _ (lin half (reify atom) unfold follows in tt) (to_abs _ _ grows.1),
+          tt))
+        tt ((X, refl), ((grows.0, refl), tt)) (refl, tt) in
+    let facts =
+      (simp (rat-add, rat-mul, rat-minus) at (rat_in _ _ (of_abs _ _ sum)))
+      & either_way x g t φ X grows s is
+      & close
+      & two_parts
+      & rat_in _ _ half
+      & rat_in _ _ half ✕ rat_in _ _ grows.1 in
+    (_,
+      add_rounds binary64 _ _ (good_at (run code [ x, g ]) 4 all).0
+        (good_at (run code [ x, g ]) 8 all).0,
+      S.lin facts (reify atom) unfold follows in tt,
+      simp rat-add (S.lin facts (reify atom) unfold follows in tt))

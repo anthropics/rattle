@@ -1,10 +1,8 @@
--- expect: reject [IllSorted] bad
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- 𝕀, 𝔽 and [φ] are binder sorts, not types (docs/kernel/core.md): what they classify has a grammar of its own,
--- "and none can be `let`-bound (`let` and `the` take a type or pretype `K`)".
--- Here: a dimension variable under `the`.
--- Twin: accept/cubical/ProofVariableLetBoundTwin.core.antt.
+-- What 𝔽 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
+-- types"). Here the first part of a disjunction is `the 𝔽 ⊥`. It would evaluate to one, so nothing but that grammar refuses it.
 
-bad : 𝕀 → Type 1
-bad = λ (i : 𝕀). the 𝕀 i
+t : (A : Type 0) (a : A) (i : 𝕀) → [the 𝔽 ⊥ ∨ i = 0] → A
+t = λ A a (i : 𝕀). λ [the 𝔽 ⊥ ∨ i = 0]. a

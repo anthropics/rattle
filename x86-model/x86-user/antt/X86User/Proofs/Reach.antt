@@ -1,182 +1,67 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Promised buffers are within reach of the kernel, and the stack grows when it is first used.
-use X86.Base.Address.{PAddr, pageBytes}
+-- Memory that holds the pieces of a valid request is an `Initial` stack.
 use X86.Base.Bits
-use X86.Base.Prelude.{compareNat, leb_iff, ◌<ᵇ◌, ◌≤ᵇ◌}
-use X86.Base.Table
+use X86.Base.Bits.{Bits, Byte}
+use X86.Base.Prelude.{compareNat, ltb_iff, ◌<ᵇ◌}
 use X86.Init.{
-  List, Nat, [], addNat, divNat, eqBits, eqList, eqNat, false, modNat, mulNat, none, refl, some,
-  subNat, suc, true, zero, if◌then◌else◌, ◌!=◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌,
+  List, Nat, [], addNat, eqBits, eqNat, false, modNat, ne_of_beq_false, refl, subNat, true, !◌, ◌#◌,
+  ◌%◌, ◌==◌, ◌^◌, ◌∈◌, ◌∷◌, ◌≡◌,
 }
-use X86.Proofs.Basics.{and_left, and_right, by_option, map_congr_left}
-use X86.State.Translation.{AccessKind}
+use X86.Std.BitVec
 use X86.Std.List
-use X86.Std.Option
-use X86User.Abi.Elf
-use X86User.Abi.Limits.{gibPages, taskSize}
-use X86User.Linux.Execve.Loaded.{
-  Launch, Launch-mappedPages, Launch-stackPages, Launch-valid, ProcessImage, ProcessImage-Valid,
-  ProcessImage-state, loadable,
-}
-use X86User.Linux.Mm.PageRange
-use X86User.Linux.Mm.PageRange.{pageOf, pagesFor}
-use X86User.Linux.Mm.Pages.{
-  MmState-clearBelowStack, MmState-isStack, MmState-loadedOrGained, MmState-mayGrowTo,
-  MmState-stackFloor, MmState-surelyFree, MmState-surelyUnmapped,
-}
-use X86User.Linux.Mm.Stack.{MmState-gainedPage, MmState-mustGrowTo, MmState-unreached, extendStack}
-use X86User.Linux.Settings
-use X86User.Linux.State.{Boot, MainStack-limitPages, MmState, PageMap-space}
-use X86User.Machine.AddressSpace
-use X86User.Machine.AddressSpace.{Buffer, Buffer-accessible, Buffer-addresses, Buffer-loc}
-use X86User.Machine.Interface.{Interface, U64}
-use X86User.Machine.Kernel
-use X86User.Machine.Kernel.{Kernel}
-use X86User.Machine.Pins.{Buffer-pin, Pin-intact}
-use X86User.Machine.UserMachine.{Pin}
-use X86User.Proofs.Basics.{all_of_forall, all_of_mem, and_false, mem_map_of_mem}
-use X86User.Proofs.Load.{roomy}
-use std.Path.{sym, ◌∙◌}
+use X86User.Exec.Stack
+use X86User.Linux.Execve.Stack as Abi
+use X86User.Linux.Execve.Stack.{ByteView, ByteView-Contains}
+use X86User.Proofs.Basics.{all_of_mem, any_of_mem, filter_none, forall_mem_cons, mem_of_contains}
 
-module _ {I : Interface} {κ : Type 0} (K : Kernel I κ) (x : κ) where
-  pub Kernel-lookup_reach : (kind : AccessKind) (la : Nat) {a : PAddr}
-      → AddressSpace.lookup (K.space x) kind la ≡ some a
-      → AddressSpace.lookup (Kernel.reach K x) kind la ≡ some a
-  unfolding AddressSpace.lookup Kernel.reach
-  Kernel-lookup_reach kind la found =
-      by_option (Table.get (K.space x) (la / pageBytes)) (λ e. absurd (cc (rw e at found)))
-        λ m e. rw (Table.get_ofFn, e) (rw e at found)
+abbrev pub reserved : List (Bits 64)
+reserved = [ 0 # 64, 15 # 64, 25 # 64, 31 # 64 ]
 
-  pub Kernel-reach_eq : K.ahead x ≡ Table.const none → Kernel.reach K x ≡ K.space x
-  unfolding Kernel.reach
-  Kernel-reach_eq empty = Table.ext _ _ λ page. rw (Table.get_ofFn, empty, Table.get_const) grind_qf
+pub extras_length : (l : Abi.Layout) → List.length (Abi.Layout-randomAndPlatform l) ≡ 23
+unfolding Abi.Layout-randomAndPlatform Abi.cStrings Abi.platformName Bits.toBytes
+extras_length l = refl
 
-  module _ (b : Buffer) (ok : Buffer-accessible b (K.space x) ≡ true) where
-    pub Kernel-addresses_reach :
-        Buffer-addresses b (Kernel.reach K x) ≡ Buffer-addresses b (K.space x)
-    unfolding Buffer-addresses Buffer-accessible
-    Kernel-addresses_reach = map_congr_left _ _ _ λ la member.
-        let here =
-          all_of_mem Option.isSome (mem_map_of_mem (AddressSpace.lookup (K.space x) b.kind) member)
-            ok in
-        by_option (AddressSpace.lookup (K.space x) b.kind la) (λ e. absurd (cc (rw e at here)))
-          λ a found. Kernel-lookup_reach b.kind la found ∙ sym found
+module _ (q : Stack.Args) (top : Nat) (valid : Stack.Args-valid q top ≡ true) where
+  checks :
+      (List.all (Stack.Args-strings q) (λ s. ! List.contains s (0 # 8)) ≡ true)
+      × (List.all q.auxv (λ x. ! List.contains reserved x.0) ≡ true)
+      × ((0 <ᵇ Stack.Args-rsp q top) ≡ true)
+      × ((top <ᵇ 2 ^ 64) ≡ true)
+  unfolding Stack.Args-valid
+  checks = grind_qf
 
-    pub Kernel-accessible_reach : Buffer-accessible b (Kernel.reach K x) ≡ true
-    unfolding Buffer-accessible
-    Kernel-accessible_reach = rw Kernel-addresses_reach ok
+  unused :
+      (key : Bits 64) → key ∈ reserved → (x : Bits 64 × Bits 64) → x ∈ q.auxv → (x.0 == key) ≡ false
+  unused key member x inside =
+      grind_qf (all_of_mem _ inside checks.1, any_of_mem (λ y. x.0 == y) member)
 
-    pub Kernel-loc_reach : Buffer-loc b (Kernel.reach K x) ≡ Buffer-loc b (K.space x)
-    unfolding Buffer-loc
-    Kernel-loc_reach = rw Kernel-addresses_reach
-
-    pub Kernel-pin_reach : Buffer-pin b (Kernel.reach K x) ≡ Buffer-pin b (K.space x)
-    unfolding Buffer-pin
-    Kernel-pin_reach = rw Kernel-loc_reach
-
-  pub Kernel-intact_reach :
-      (p : Pin) → Pin-intact p (K.space x) ≡ true → Pin-intact p (Kernel.reach K x) ≡ true
-  unfolding Pin-intact
-  Kernel-intact_reach p ok =
-      let granted = and_left _ _ ok in
-      rw (Kernel-accessible_reach p.buffer granted, Kernel-loc_reach p.buffer granted)
-        (and_right _ _ ok)
-
-  pub Kernel-all_intact_reach : (pins : List Pin)
-      → List.all pins (λ p. Pin-intact p (K.space x)) ≡ true
-      → List.all pins (λ p. Pin-intact p (Kernel.reach K x)) ≡ true
-  Kernel-all_intact_reach pins ok =
-      all_of_forall _ pins
-        λ p member. Kernel-intact_reach p (all_of_mem (λ p. Pin-intact p (K.space x)) member ok)
-
-pub MmState-mayGrowTo_mapped : (x : MmState) (page : Nat)
-    → Option.isSome (Table.get x.pages page) ≡ true
-    → MmState-mayGrowTo x page ≡ false
-unfolding MmState-mayGrowTo
-MmState-mayGrowTo_mapped x page mapped =
-    by_option (Table.get x.pages page) (λ e. absurd (cc (rw e at mapped))) λ m e. rw e
-
-first_mapped : (x : MmState) (a : U64) (kind : AccessKind) (size : Nat)
-    → Buffer-accessible (record { start = a; size = size; kind = kind }) (PageMap-space x.pages)
-      ≡ true
-    → (size != 0 && MmState-mayGrowTo x (pageOf a)) ≡ false
-unfolding Buffer-accessible Buffer-addresses AddressSpace.lookup MmState-mayGrowTo
-first_mapped x a kind zero ok = refl
-first_mapped x a kind (suc size) ok =
-    by_option (Table.get x.pages (pageOf a)) (λ e. absurd (cc (rw (Table.get_ofFn, e) at ok)))
-      λ m e. rw e (and_false _)
-
-pub MmState-reached : (x : MmState) (b : Buffer)
-    → Buffer-accessible b (PageMap-space x.pages) ≡ true
-    → MmState-unreached x b ≡ false
-unfolding MmState-unreached
-MmState-reached x b = first_mapped x b.start b.kind b.size
-
-foldl_le : (n : Nat) (f : Nat → Nat → Nat)
-    → ((most q : Nat) → most ≤ n → f most q ≤ n)
-    → (ends : List Nat) (most : Nat) → most ≤ n
-    → List.foldl f most ends ≤ n
-foldl_le n f step [] most low = low
-foldl_le n f step (q ∷ ends) most low = foldl_le n f step ends (f most q) (step most q low)
-
-pub MmState-stackFloor_le : (x : MmState) (n : Nat)
-    → ((q : Nat) → q < x.stack.low → Option.isSome (Table.get x.pages q) ≡ true → q < n)
-    → MmState-stackFloor x ≤ n
-unfolding MmState-stackFloor
-MmState-stackFloor_le x n below =
-    foldl_le n
-      (λ floor q.
-        if floor ≤ᵇ q && q <ᵇ x.stack.low && Option.isSome (Table.get x.pages q)
-        then q + 1
-        else floor)
-      (λ most q low. grind_qf (below q)) ((x.stack.low - 1) ∷ x.runEnds) 0 omega
-
--- Growing adds the pages from `page` up, with the rights of the lowest, and keeps the others.
-pub extendStack_pages : (x : MmState) (page : Nat)
-    → MmState-mayGrowTo x page ≡ true
-    → (k : Nat)
-    → Table.get (extendStack page x).pages k
-      ≡ (if page ≤ᵇ k && k <ᵇ x.stack.low then MmState-gainedPage x k else Table.get x.pages k)
-unfolding extendStack PageRange.cover Table.cover Table.get
-extendStack_pages x page may k = rw may grind_qf
-
--- A new program can grow its stack to any page within `stackPages`.
-pub ProcessImage-Valid-mustGrowTo :
-    {y : ProcessImage} {boot : Boot} {f : Elf.File} {launch : Launch}
-    (v : ProcessImage-Valid y boot f launch) (page : Nat)
-    → y.stackTop / pageBytes ≤ page + Launch-stackPages launch boot.settings
-    → page < y.stackLow
-    → MmState-mustGrowTo (ProcessImage-state y boot launch).mm page ≡ true
-unfolding ProcessImage-state
-ProcessImage-Valid-mustGrowTo {y} {boot} {launch} v page inside low =
-    let x = (ProcessImage-state y boot launch).mm in
-    let floor =
-      MmState-stackFloor_le x (page - boot.guard)
-        λ q lower mapped. omega (v.stackRoom q mapped lower) in
-    let free : Table.get y.pages page ≡ none =
-      by_option (Table.get y.pages page) (λ e. e)
-        λ m e. absurd (omega (v.stackRoom page (rw e) low)) in
-    let limit : Launch-stackPages launch boot.settings ≤ Bits.toNat launch.stackLimit / 4096 =
-      unfold Launch-stackPages in omega in
-    let some : 0 < Launch-mappedPages launch =
-      unfold loadable Launch-valid Launch-mappedPages in grind_qf v.loads in
-    let back : y.stackLow * 4096 / pageBytes ≡ y.stackLow = omega in
-    let top = rw back at (v.stack (y.stackLow * 4096) omega (omega v.stackSize)).1 in
-    let loaded = v.unused.0 _ _ top in
-    let lowest : boot.lowestPage ≤ 2 ^ 18 = unfold Settings.valid gibPages in grind_qf v.settings in
-    let (aligned, _, mapped, _, _) = v.stackSize in
-    let high = v.stackHigh in
-    let room = (roomy boot launch v.settings).0 in
-    let below = v.low y.stackLow (rw top) in
-    let own : MmState-isStack x y.stackLow ≡ true =
-      unfold MmState-isStack MmState-loadedOrGained PageRange.contains pagesFor in
-      rw top (grind_qf only (loaded, some, mapped, aligned)) in
-    let gap : MmState-stackFloor x + boot.guard ≤ page = unfold taskSize in omega in
-    let may : MmState-mayGrowTo x page ≡ true =
-      unfold MmState-mayGrowTo MainStack-limitPages PageRange.valid pagesFor taskSize in
-      rw free (grind_qf only (gap, low, below, some, mapped, aligned, limit, inside, high, room)) in
-    unfold MmState-mustGrowTo MmState-surelyFree MmState-surelyUnmapped MmState-clearBelowStack
-      MainStack-limitPages PageRange.contains pagesFor taskSize in
-    rw (may, own, free, (leb_iff _ _).1 gap)
-      (grind_qf only (low, below, aligned, limit, inside, high, room, lowest))
+  pub Args-initial : (read : ByteView)
+      → ((p : Nat × List Byte) → p ∈ Stack.Args-pieces q top → ByteView-Contains read p.0 p.1)
+      → Abi.Initial read
+          (Bits.ofNat 64 (Stack.Args-rsp q top))
+          q.path q.args q.env
+          (Stack.Args-fullAuxv q top)
+  unfolding Stack.Args-pieces Stack.Args-argBlock Stack.Args-strings Stack.Args-layout
+      Stack.Args-rsp Stack.Args-fullAuxv BitVec.ofNat BitVec.toNat
+  Args-initial read stored =
+      let room = (ltb_iff 0 (Stack.Args-rsp q top)).0 checks.2 in
+      let small = (ltb_iff top (2 ^ 64)).0 checks.3 in
+      let rsp : Stack.Args-rsp q top % 2 ^ 64 ≡ Stack.Args-rsp q top = omega in
+      let nonzero = λ (key : Bits 64). ne_of_beq_false key (0 # 64) in
+      (Stack.Args-layout q top,
+        record {
+          aligned = omega;
+          holdsArgBlock = rw rsp (stored _ ◌∈◌.head);
+          holdsExtras = stored _ (◌∈◌.tail ◌∈◌.head);
+          holdsStrings = stored _ (◌∈◌.tail (◌∈◌.tail ◌∈◌.head));
+          argBlockFirst = omega;
+          stringsLast = omega extras_length;
+          noZeroByte = λ s member. grind_qf (all_of_mem _ member checks.0);
+          noZeroKey = forall_mem_cons (nonzero _ refl) (
+              forall_mem_cons (nonzero _ refl)
+                (forall_mem_cons (nonzero _ refl) λ x m. nonzero _ (unused _ ◌∈◌.head x m)));
+          platform = rw (filter_none _ _ (unused _ (mem_of_contains _ (15 # 64) refl)));
+          random = rw (filter_none _ _ (unused _ (mem_of_contains _ (25 # 64) refl)));
+          execfn = rw (filter_none _ _ (unused _ (mem_of_contains _ (31 # 64) refl)));
+        })

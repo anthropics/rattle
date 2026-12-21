@@ -1,74 +1,107 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The constants of the exponentials.
+//! The factors of a polynomial.
 
-use crate::fit::fit;
-use crate::fixed::{exact, ratio};
-use crate::functions::{exp, exp2, ln, ln_2, two_to};
-use crate::listing::{file, heading, numbers};
+use crate::fixed::{Wide, exact};
 
-pub fn print() {
-    print_wide();
-    print_octave();
-    print_single();
+/// A polynomial whose last coefficient is 1.
+pub struct Monic {
+    /// The other coefficients, from the constant on.
+    others: Vec<Wide>,
 }
 
-fn print_wide() {
-    let (one, ln_2) = (exact(1.0), ln_2());
-    let step = ln_2.over(128);
-    file("exp.rt");
-    numbers("PER_STEP", &[(one / step).nearest()]);
-    numbers("STEP_BACK", &(-step).pair());
-
-    let natural = fit(|r| exp(r) - one - r, step.over(2), &[2, 3, 4, 5]);
-    numbers("SECOND to FIFTH", &natural);
-    let binary = fit(|r| exp2(r) - one - r * ln_2, ratio(1, 256), &[2, 3, 4, 5]);
-    numbers("exp2_near", &binary);
-
-    file("tables/exp.rt");
-    heading("POWERS");
-    for j in 0..128 {
-        let exponent = ln_2 * ratio(j, 128);
-        let start = exp(exponent).nearest();
-        let offset = (exponent - ln(exact(start))).nearest();
-        println!("    [{:#018x}, {:#018x}],", start.to_bits() - ((j as u64) << 45), offset.to_bits());
+impl Monic {
+    /// It divides them all by the last.
+    pub fn new(coefficients: &[f64]) -> Monic {
+        let degree = coefficients.len() - 1;
+        let mut others = Vec::new();
+        for at in 0..degree {
+            others.push(exact(coefficients[at]) / exact(coefficients[degree]));
+        }
+        Monic { others }
     }
-}
 
-fn print_octave() {
-    let (ln_2, center) = (ln_2(), ratio(23, 16));
-    let (log2_e, square) = (exact(1.0) / ln_2, ln_2 * ln_2);
-    file("narrow/exp.rt");
-    numbers("exp", &[log2_e.nearest()]);
-
-    file("narrow/octave.rt");
-    numbers(
-        "raised",
-        &[
-            (exact(3.0) / square).nearest(),
-            (exact(8.0) / square / ln_2).nearest(),
-        ],
-    );
-
-    let last = exact(((square * square).over(24) * exp2(log2_e - center)).nearest());
-    let (mut factors, mut lifts) = (Vec::new(), Vec::new());
-    for j in 0..32 {
-        factors.push((last * exp2(ratio(j, 32) + ratio(1, 64))).nearest());
-        lifts.push((two_to(29) + exact(126.0) + center - ratio(j, 32)).nearest());
+    /// The quotient by `x - point`, and the remainder, which is the value at the point.
+    fn divided(&self, point: Wide) -> (Monic, Wide) {
+        let degree = self.others.len() - 1;
+        let (mut others, mut value) = (vec![exact(0.0); degree], point + self.others[degree]);
+        for at in (0..degree).rev() {
+            others[at] = value;
+            value = value * point + self.others[at];
+        }
+        (Monic { others }, value)
     }
-    numbers("factors", &factors);
-    numbers("lifts", &lifts);
-}
 
-fn print_single() {
-    let (ln_2, margin) = (ln_2(), exact(11.0) * two_to(-35));
-    file("tables/narrow_exp.rt");
-    heading("POWERS");
-    for j in 0..512 {
-        let power = exp(ln_2 * ratio(j, 512));
-        let start = power.nearest() as f32;
-        let offset = (power / exact(start as f64) - exact(1.0) + margin).nearest() as f32;
-        println!("    [{:#010x}, {:#010x}],", start.to_bits() - ((j as u32) << 14), offset.to_bits());
+    /// The root that Newton's method reaches from 0, and the other factor.
+    pub fn least_root(&self) -> (Wide, Monic) {
+        let mut root = exact(0.0);
+        for _ in 0..40 {
+            let (quotient, value) = self.divided(root);
+            root = root - value / quotient.divided(root).1;
+        }
+        (root, self.divided(root).0)
+    }
+
+    /// The quotient by `x^2 + p * x + q`, and the remainder's two coefficients.
+    fn divided_by_quadratic(&self, p: Wide, q: Wide) -> (Monic, Wide, Wide) {
+        let degree = self.others.len() - 2;
+        let mut others = vec![exact(0.0); degree];
+        let (mut linear, mut constant) = (self.others[degree + 1] - p, self.others[degree] - q);
+        for at in (0..degree).rev() {
+            others[at] = linear;
+            linear = constant - p * others[at];
+            constant = self.others[at] - q * others[at];
+        }
+        (Monic { others }, constant, linear)
+    }
+
+    /// The a and b of the factor `(x + a)^2 + b` that Bairstow's method reaches from these, and the other factor.
+    pub fn quadratic_near(&self, a: f64, b: f64) -> ([f64; 2], Monic) {
+        let (mut p, mut q) = (exact(a) + exact(a), exact(a) * exact(a) + exact(b));
+        for _ in 0..40 {
+            let (quotient, constant, linear) = self.divided_by_quadratic(p, q);
+            let (_, low, high) = quotient.divided_by_quadratic(p, q);
+            let moved = low - p * high;
+            let determinant = moved * low + q * high * high;
+            p = p + (linear * low - constant * high) / determinant;
+            q = q + (constant * moved + linear * q * high) / determinant;
+        }
+
+        let a = p.over(2);
+        (
+            [a.nearest(), (q - a * a).nearest()],
+            self.divided_by_quadratic(p, q).0,
+        )
+    }
+
+    /// All the coefficients of the multiple that has this last one.
+    pub fn times(&self, last: f64) -> Vec<f64> {
+        let mut coefficients = Vec::new();
+        for at in 0..self.others.len() {
+            coefficients.push((self.others[at] * exact(last)).nearest());
+        }
+        coefficients.push(last);
+        coefficients
+    }
+
+    /// The coefficients but for the last, in powers of `x + a`.
+    pub fn moved(&self, a: Wide) -> Vec<Wide> {
+        let (mut rest, first) = self.divided(-a);
+        let mut moved = vec![first];
+        while !rest.others.is_empty() {
+            let (quotient, next) = rest.divided(-a);
+            moved.push(next);
+            rest = quotient;
+        }
+        moved
+    }
+
+    /// The a, b, c and d that make a quartic `(y^2 + b)^2 + y * c + d`, where y is `x + a`.
+    pub fn adapted(&self) -> [f64; 4] {
+        let a = self.others[3].over(4);
+        let moved = self.moved(a);
+        let b = moved[2].over(2);
+        [a, b, moved[1], moved[0] - b * b].map(|it| it.nearest())
     }
 }

@@ -2,24 +2,21 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Locals {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.link.crate.given {𝓁} as goal
-from Rattle.link.specs.Link use local_ids
-from RattleLemmas.Lists use flat_map
-from native.List use take
-from std.Path use ◌≡◌
+from Rattle.link.specs.Internal.Parts use Joins
+from RattleLemmas.Quantifiers use All
+from RattleLemmas.Results use IsOk
+from native.List use length
 
-abbrev pub locals-in_batch : goal.locals-in_batch-given {0}
-locals-in_batch = record {
-  loop-definition = λ now.
-      loops.Counted now.definition-iterator-initial now.definition-iterator
-        λ definition-index. now.out ≡ local_ids (take definition-index now.batch.now);
-}
-
-abbrev pub locals-in_batches : goal.locals-in_batches-given {0}
-locals-in_batches = record {
-  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
-      now.out ≡ local_ids (flat_map (λ batch. batch.now) (take batch-index now.batches.now));
+abbrev pub parts-impl-Parts-joined : goal.parts-impl-Parts-joined-given {0}
+parts-impl-Parts-joined = record {
+  loop-result = λ now.
+      loops.Yielded now.result-iterator-initial now.result-iterator λ result-yielded. record {
+        ok : All IsOk result-yielded;
+        joins : Joins result-yielded now.all;
+      };
+  loop-result-measure = λ now. length now.result-iterator;
 }

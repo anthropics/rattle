@@ -1,214 +1,338 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where a coroutine's variables are: whether in the frame, and at which field.
+-- The flags that a test picks all lie on one variable's list.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-use Rattle.body.specs.Coroutines as plan
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from Rattle.body.specs.Erasure use LangItems
+from Rattle.body.specs.Lemmas.Built use all_at, built_parts, has_at_found
+from Rattle.body.specs.Lemmas.Paths use flag_is_position, root_is_stored, same_place_is_same_handle
 use Rattle.body.specs.Lowering as Lower
 from Rattle.body.specs.Lowering use Convention
-from Rattle.body.specs.Meaning use home_of, numbers
-from Rattle.body.specs.Storage use slot_of
+from Rattle.body.specs.Meaning use declaration_of, numbers
+from Rattle.body.specs.Moves use is_payload, is_within, same_place
+from Rattle.body.specs.Storage use Stored, is_flagged
 use Rattle.body.specs.Syntax
-from Rattle.body.types use
-    function-Declaration as Declaration, function-Home as Home, handle-Variable as Variable
-from Rattle.lower.specs.Internal.Framing use HaveLocals, lives_in_frame, planned, slots_of
-from Rattle.lower.specs.Internal.Scene use Fits, Scene, lang, tables, typed
-from Rattle.lower.specs.Lemmas.Emitting.Plans use Framed, plan_in, planned_function
-from Rattle.lower.specs.Lemmas.Emitting.Scenes use counts, is_declared
-from Rattle.lower.specs.Lemmas.Lists use by_test, found_at
-from Rattle.lower.types use emitter-Emitter as Emitter, emitter-frame-Frame as Frame
-from RattleLanguage.Options use any, bind
-use RattleLanguage.Syntax as Mir
-from RattleLemmas.Proofs.Quantifiers use All-append, All-cons, All-nil, All_weaken
+from Rattle.body.specs.Syntax use deref, element, field, payload, root_of, variable
+from Rattle.body.types use handle-Variable as Variable, place-Entry as Entry, place-Place as Place
+from Rattle.lower.specs.Internal.Emitting use reached
+from Rattle.lower.specs.Internal.Scene use
+    FlagsNoElement, Scene, flags_rooted_at, lang, number, place, tables, typed
+from Rattle.lower.specs.Lemmas.Lists use by_test
+from Rattle.lower.types use emitter-flags-Reach as Reach
+from RattleLanguage.Options use any
+from RattleLemmas.Lists use filter
+from RattleLemmas.Proofs.Quantifiers use All-head, All-tail
+from RattleLemmas.Proofs.Tests use eqb_of_eq, not-eqb_of_ne
 from RattleLemmas.Quantifiers use All
-from RattleLists.Cases use not_none, same_some
+from RattleLemmas.Tests use IsTrue
+from RattleLists.Cases use both_true, not_none, same_some
+from RattleLists.Elements use is_below, or_is
 from native.Bool use eqb
-from native.List use
-    get_elem?, get_elem? as slice_get, get_elem?-eq-none, get_or, get_or-map_of_lt, length,
-    length-map
+from native.List use get_elem?, length, length-map
 from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, map-append, map-map, ◌++◌, ◌∷◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use ◌≢◌
-from std.Option use
-    Option, Option as prelude-Option, map as prelude-option_map, none as None, some, some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none as None, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- Homes
+same_place_root : (a b : Syntax.Place) → IsTrue (same_place a b) → root_of a ≡ root_of b
+same_place_root (variable _) (variable _) same = grind_qf
+same_place_root (deref a _) (deref b _) same = same_place_root a b same
+same_place_root (field a _ _) (field b _ _) same = same_place_root a b (both_true _ _ same).1
+same_place_root (payload a _ _ _) (payload b _ _ _) same =
+    same_place_root a b (both_true _ _ same).1
+same_place_root _ _ never = absurd cc
+
+payload_root : (whole : Syntax.Place) (variant : ℕ) (part : Syntax.Place)
+    → IsTrue (is_payload whole variant part)
+    → root_of whole ≡ root_of part
+payload_root whole _ (payload base _ _ _) passes =
+    same_place_root whole base (both_true _ _ passes).0
+payload_root _ _ _ never = absurd cc
+
+within_root : (test : Syntax.Place → Bool) (root : ℕ)
+    → ((it : Syntax.Place) → IsTrue (test it) → root ≡ root_of it)
+    → (part : Syntax.Place) → IsTrue (is_within test part)
+    → root ≡ root_of part
+within_root test root each (field whole index ty) passes =
+    grind_qf (each (field whole index ty), within_root test root each whole)
+within_root test root each (deref owner ty) passes =
+    grind_qf (each (deref owner ty), within_root test root each owner)
+within_root _ _ each (variable x) passes = each (variable x) passes
+within_root _ _ each (payload base variant index ty) passes =
+    each (payload base variant index ty) passes
+within_root _ _ each (element base index ty) passes = each (element base index ty) passes
+
+reached_root : (reach : Reach) (from part : Syntax.Place)
+    → IsTrue (reached reach from part)
+    → root_of from ≡ root_of part
+reached_root Reach.Exactly from = same_place_root from
+reached_root Reach.WithParts from = within_root (same_place from) _ (same_place_root from)
+reached_root (Reach.FieldsOf variant) from =
+    within_root (is_payload from variant) _ (payload_root from variant)
+
+abbrev is_rooted_at : Stored → (root : ℕ) → Place → Bool
+is_rooted_at it root at = elim (get_elem? it.places at.field-0) [
+  | Some entry ↦ eqb entry.root.field-0 root
+  | None ↦ false
+]
+
+-- One flag: it is picked from the variable's list exactly if the test picks it.
+one_flag : (first flag : ℕ) (picks : ℕ → Bool) (passes is_there : Bool) (others : List ℕ)
+    → picks flag ≡ passes
+    → (IsTrue passes → IsTrue is_there)
+    → map (first +◌) (filter picks (cond is_there [ flag ] [] ++ others))
+      ≡ cond passes [ first + flag ] [] ++ map (first +◌) (filter picks others)
+one_flag _ _ _ true true _ same _ = rw same
+one_flag _ _ _ false true _ same _ = rw same
+one_flag _ _ _ true false _ _ rooted = absurd (cc (rooted refl))
+one_flag _ _ _ false false _ _ _ = refl
+
+mod _ (its : LangItems) (f : Syntax.Function) (convention : Convention)
+    (typed_place : Place → Syntax.Place) (test : Syntax.Place → Bool) where
+  abbrev picked_from : (flag : ℕ) → List Place → List ℕ
+  picked_from flag places = Lower.flags_from its f convention flag (map typed_place places) test
+
+  picked_are_rooted :
+      (it : Stored) (root first : ℕ) (picks : ℕ → Bool) (flag : ℕ) (rest : List Place)
+      → ((index : ℕ) (at : Place)
+          → get_elem? rest index ≡ Some at
+          → (picks (index + flag) ≡ test (typed_place at))
+            × (IsTrue (test (typed_place at)) → IsTrue (is_rooted_at it root at)))
+      → picked_from (first + flag) rest
+        ≡ map (first +◌) (filter picks (flags_rooted_at it root flag rest))
+  picked_are_rooted _ _ _ _ _ [] _ = refl
+  picked_are_rooted it root first picks flag (at ∷ rest) each =
+      let (is_picked, is_rooted) = each 0 at refl in
+      let here : flag ≡ 0 + flag = omega in
+      let next : first + flag + 1 ≡ first + (flag + 1) = omega in
+      let later = picked_are_rooted it root first picks (flag + 1) rest λ index other found.
+        let same : index + (flag + 1) ≡ suc index + flag = omega in
+        let (a, b) = each (suc index) other found in (ap picks same ∙ a, b) in
+      ap (cond (test (typed_place at)) [ first + flag ] [] ++◌)
+        (ap (λ from. picked_from from rest) next ∙ later)
+      ∙ sym (
+          one_flag first flag picks (test (typed_place at)) (is_rooted_at it root at)
+            (flags_rooted_at it root (flag + 1) rest) (ap picks here ∙ is_picked) is_rooted)
+
+  picked_by_root : (it : Stored) (root first flag : ℕ) (rest : List Place)
+      → ((index : ℕ) (at : Place)
+          → get_elem? rest index ≡ Some at
+          → test (typed_place at) ≡ is_rooted_at it root at)
+      → picked_from (first + flag) rest ≡ map (first +◌) (flags_rooted_at it root flag rest)
+  picked_by_root _ _ _ _ [] _ = refl
+  picked_by_root it root first flag (at ∷ rest) each =
+      let next : first + flag + 1 ≡ first + (flag + 1) = omega in
+      let later = picked_by_root it root first (flag + 1) rest λ index. each (suc index) in
+      rw (each 0 at refl, next, later)
+        (by_test (is_rooted_at it root at) (λ is. rw is refl) λ is_not. rw is_not refl)
+
+  none_picked : (flag : ℕ) (rest : List Place)
+      → ((index : ℕ) (at : Place) → get_elem? rest index ≡ Some at → test (typed_place at) ≡ false)
+      → picked_from flag rest ≡ []
+  none_picked _ [] _ = refl
+  none_picked flag (at ∷ rest) each =
+      rw (each 0 at refl) (none_picked (flag + 1) rest λ index. each (suc index))
+
+  one_picked : (flag : ℕ) (rest : List Place) (only : ℕ) (picked : Place)
+      → get_elem? rest only ≡ Some picked
+      → IsTrue (test (typed_place picked))
+      → ((index : ℕ) (at : Place)
+          → get_elem? rest index ≡ Some at
+          → index ≢ only
+          → test (typed_place at) ≡ false)
+      → picked_from flag rest ≡ [ flag + only ]
+  one_picked _ [] _ picked found _ _ = absurd (not_none {a = picked} found)
+  one_picked flag (at ∷ rest) zero picked found passes others =
+      let same : flag + 0 ≡ flag = omega in
+      rw (same_some {a = at} {b = picked} found, passes, same)
+        (ap (flag ∷◌) (
+          none_picked (flag + 1) rest
+            λ index other is_there. others (suc index) other is_there omega))
+  one_picked flag (at ∷ rest) (suc only) picked found passes others =
+      let same : flag + suc only ≡ flag + 1 + only = omega in
+      rw (others 0 at refl omega, same)
+        (one_picked (flag + 1) rest only picked found passes
+          λ index other is_there differs. others (suc index) other is_there omega)
+
+not_rooted : (it : Stored) (root flag : ℕ) (rest : List Place) (index : ℕ) (at : Place)
+    → flags_rooted_at it root flag rest ≡ []
+    → get_elem? rest index ≡ Some at
+    → is_rooted_at it root at ≡ false
+not_rooted _ _ _ [] _ at _ never = absurd (not_none {a = at} never)
+not_rooted it root flag (first ∷ rest) index at none found =
+    by_test (is_rooted_at it root first) (λ is. absurd (cc only (rw is at none)))
+      λ is_not.
+        elim index as (λ index. get_elem? (first ∷ rest) index ≡ Some at → _) [
+          | zero ↦ λ here. rw (← same_some {a = first} {b = at} here) is_not
+          | suc earlier ↦ not_rooted it root (flag + 1) rest earlier at (rw is_not at none)
+        ]
+          found
+
+none_is : (root : ℕ) (xs : List Variable)
+    → All (λ (x : Variable). eqb root x.field-0 ≡ false) xs
+    → any (eqb root) (numbers xs) ≡ false
+none_is _ [] _ = refl
+none_is root (x ∷ rest) each =
+    let Differs = λ (other : Variable). eqb root other.field-0 ≡ false in
+    rw (All-head Differs x rest each) (none_is root rest (All-tail Differs x rest each))
 
 mod _ (s : Scene) where
-  mod _ (x : ℕ) (declared : Declaration)
-      (found : slice_get (tables s).declarations x ≡ Some declared) where
-    pub lives_there : declared.home ≡ Home.InFrame → lives_in_frame (typed s) x ≡ true
-    lives_there home = rw (is_declared s x declared found, home)
+  abbrev pub reaches_flag : Reach → Place → ℕ → Bool
+  reaches_flag reach at flag = elim (get_elem? (tables s).flagged flag) [
+    | Some flagged ↦ reached reach (place s at) (place s flagged)
+    | _ ↦ false
+  ]
 
-    pub lives_elsewhere : declared.home ≢ Home.InFrame → lives_in_frame (typed s) x ≡ false
-    lives_elsewhere other = rw (is_declared s x declared found) (by_home declared.home other)
-      where
-        by_home : (home : Home)
-            → home ≢ Home.InFrame
-            → elim (home_of home) [ Syntax.in_frame ↦ true | _ ↦ false ] ≡ false
-        by_home Home.InFrame never = absurd (never refl)
-        by_home _ _ = refl
+  pub flags_are_stored : (test : Syntax.Place → Bool)
+      → Lower.flags (lang s) (typed s) s.convention test
+        ≡ Lower.flags_from
+            (lang s)
+            (typed s)
+            s.convention
+            (length (tables s).declarations)
+            (map (place s) (tables s).flagged)
+            test
+  unfolding typed
+  flags_are_stored test =
+      ap
+        (λ first.
+          Lower.flags_from (lang s) (typed s) s.convention first (map (place s) (tables s).flagged)
+            test)
+        (length-map (tables s).declarations (declaration_of (number s) (tables s)))
 
-  pub flag_lives_elsewhere :
-      (x : ℕ) → length (tables s).declarations ≤ x → lives_in_frame (typed s) x ≡ false
-  flag_lives_elsewhere x later =
-      rw (get_elem?-eq-none (typed s).variables {n = x} (omega ((counts s).0)))
+  pub flagged_is_stored : (flag : ℕ) (at : Place)
+      → get_elem? (tables s).flagged flag ≡ Some at
+      → (entry : Entry) × (get_elem? (tables s).places at.field-0 ≡ Some entry)
+  flagged_is_stored flag at found =
+      let parts = built_parts (tables s) s.function.body s.function.is_built in
+      let (entry, is_there, _) =
+        has_at_found (tables s).places at.field-0 _
+          (all_at (is_flagged (tables s)) (tables s).flagged flag at parts.flagged found) in
+      (entry, is_there)
 
-pub by_home : {A : Type 0} (f : Syntax.Function) (x : ℕ) (there elsewhere : A)
-    → elim (Syntax.home_of f x) [ some Syntax.in_frame ↦ there | _ ↦ elsewhere ]
-      ≡ cond (lives_in_frame f x) there elsewhere
-by_home {A} f x there elsewhere = at (Syntax.home_of f x)
-  where
-    at : (home : Option Syntax.Home)
-        → elim home [ some Syntax.in_frame ↦ there | _ ↦ elsewhere ]
-          ≡ cond (elim home [ some Syntax.in_frame ↦ true | _ ↦ false ]) there elsewhere
-    at (some Syntax.in_frame) = refl
-    at _ = refl
+  pub have_no_flags : (xs : List Variable)
+      → All (λ (x : Variable). flags_rooted_at (tables s) x.field-0 0 (tables s).flagged ≡ []) xs
+      → Lower.flags_of (lang s) (typed s) s.convention (numbers xs) ≡ []
+  have_no_flags xs each =
+      let test = λ (at : Syntax.Place). any (eqb (root_of at)) (numbers xs) in
+      flags_are_stored test
+      ∙ none_picked (lang s) (typed s) s.convention (place s) test _ (tables s).flagged
+          λ flag at found.
+            let (entry, is_there) = flagged_is_stored flag at found in
+            rw
+              (root_is_stored (number s) (tables s) s.function.body s.function.is_built at entry
+                is_there)
+              (none_is entry.root.field-0 xs λ index x inside.
+                rw is_there at (
+                  not_rooted (tables s) _ 0 (tables s).flagged flag at (each index x inside) found))
 
--- Fields
+  pub flags_are_rooted : (reach : Reach) (at : Place) (entry : Entry)
+      → get_elem? (tables s).places at.field-0 ≡ Some entry
+      → Lower.flags (lang s) (typed s) s.convention (reached reach (place s at))
+        ≡ map
+            (λ flag. length (tables s).declarations + flag)
+            (filter
+              (reaches_flag reach at)
+              (flags_rooted_at (tables s) entry.root.field-0 0 (tables s).flagged))
+  flags_are_rooted reach at entry found =
+      let root = root_is_stored (number s) (tables s) s.function.body s.function.is_built in
+      let test = reached reach (place s at) in
+      let first = length (tables s).declarations in
+      let start : first ≡ first + 0 = omega in
+      flags_are_stored test
+      ∙ ap
+          (λ from.
+            picked_from (lang s) (typed s) s.convention (place s) test from (tables s).flagged)
+          start
+      ∙ picked_are_rooted (lang s) (typed s) s.convention (place s) test (tables s)
+          entry.root.field-0 first (reaches_flag reach at) 0 (tables s).flagged
+          λ flag flagged is_flagged.
+            let same : flag + 0 ≡ flag = omega in
+            let (its, is_there) = flagged_is_stored flag flagged is_flagged in
+            (rw (same, is_flagged) refl,
+              λ passes. rw is_there (
+                eqb_of_eq its.root.field-0 entry.root.field-0 (
+                  sym (root flagged its is_there)
+                  ∙ sym (reached_root reach (place s at) (place s flagged) passes)
+                  ∙ root at entry found)))
 
-abbrev pub alone : List ℕ → List (List ℕ)
-alone = map λ y. [ y ]
+  pub flags_of_root : (root : ℕ)
+      → Lower.flags (lang s) (typed s) s.convention (λ it. eqb (root_of it) root)
+        ≡ map
+            (length (tables s).declarations +◌)
+            (flags_rooted_at (tables s) root 0 (tables s).flagged)
+  flags_of_root root =
+      let test = λ (it : Syntax.Place). eqb (root_of it) root in
+      let first = length (tables s).declarations in
+      let start : first ≡ first + 0 = omega in
+      flags_are_stored test
+      ∙ ap
+          (λ from.
+            picked_from (lang s) (typed s) s.convention (place s) test from (tables s).flagged)
+          start
+      ∙ picked_by_root (lang s) (typed s) s.convention (place s) test (tables s) root first 0
+          (tables s).flagged
+          λ flag flagged is_flagged.
+            let (its, is_there) = flagged_is_stored flag flagged is_flagged in
+            rw (is_there,
+                root_is_stored (number s) (tables s) s.function.body s.function.is_built flagged its
+                  is_there)
+              refl
 
-slot_is_position : (slots : List (List Variable)) (x : Variable) (slot : ℕ)
-    → slot_of slots x ≡ Some slot
-    → plan.position x.field-0 (map numbers slots) ≡ some slot
-slot_is_position [] _ slot never = absurd (not_none {a = slot} never)
-slot_is_position (first ∷ rest) x slot found =
-    by_test (any (λ (y : Variable). eqb x.field-0 y.field-0) first)
-      (λ here.
-        rw (any_mapped first, here) (ap some (same_some {a = 0} {b = slot} (rw here at found))))
-      λ later.
-        rw (any_mapped first, later)
-          (further (slot_is_position rest x) (slot_of rest x) refl (rw later at found))
-  where
-    any_mapped : (xs : List Variable)
-        → any (eqb x.field-0) (numbers xs) ≡ any (λ (y : Variable). eqb x.field-0 y.field-0) xs
-    any_mapped [] = refl
-    any_mapped (_ ∷ others) = rw (any_mapped others)
+  pub flag_of_place : (at : Place) (entry : Entry)
+      → FlagsNoElement (number s) (tables s)
+      → get_elem? (tables s).places at.field-0 ≡ Some entry
+      → Lower.flags (lang s) (typed s) s.convention (reached Reach.Exactly (place s at))
+        ≡ elim entry.flag [ Some flag ↦ [ length (tables s).declarations + flag ] | _ ↦ [] ]
+  flag_of_place at entry plain found = flags_are_stored test ∙ by_flag entry.flag refl
+    where
+      test : Syntax.Place → Bool
+      test = same_place (place s at)
 
-    further : {position : Option ℕ}
-        → ((at : ℕ) → slot_of rest x ≡ Some at → position ≡ some at)
-        → (its : prelude-Option ℕ) → slot_of rest x ≡ its
-        → prelude-option_map (λ at. at + 1) its ≡ Some slot
-        → bind position (λ index. some (index + 1)) ≡ some slot
-    further _ None _ never = absurd (not_none {a = slot} never)
-    further later (Some at) is next = rw (later at is) (ap some (same_some {b = slot} next))
+      by_handle : (flag : ℕ) (other : Place)
+          → get_elem? (tables s).flagged flag ≡ Some other
+          → test (place s other) ≡ eqb at.field-0 other.field-0
+      by_handle flag other is_flagged =
+          let (its, is_there) = flagged_is_stored flag other is_flagged in
+          same_place_is_same_handle (number s) (tables s) s.function.body s.function.is_built at
+            other (is_below (tables s).places at.field-0 {a = entry} found)
+            (is_below (tables s).places other.field-0 {a = its} is_there)
+            (rw (← or_is (tables s).flagged flag other {a = other} is_flagged)
+              (plain flag other (is_below (tables s).flagged flag {a = other} is_flagged)))
 
-pub field_is_found :
-    {A B : Type 0} (members : A → List Variable) (ty : A → B) (fields : List Variable)
-    (shared : List A) (x : Variable) (slot : ℕ)
-    → slot_of (map (λ y. [ y ]) fields ++ map members shared) x ≡ Some slot
-    → plan.position x.field-0 (
-        alone (numbers fields)
-        ++ map (λ (it : B × List ℕ). it.1) (map (λ it. (ty it, numbers (members it))) shared))
-      ≡ some slot
-field_is_found members _ fields shared x slot found =
-    rw (map-map, map-map)
-      (rw (map-append, map-map, map-map) at
-        (slot_is_position (map (λ y. [ y ]) fields ++ map members shared) x slot found))
+      others_fail : (flag : ℕ) (other : Place)
+          → get_elem? (tables s).flagged flag ≡ Some other
+          → entry.flag ≢ Some flag
+          → test (place s other) ≡ false
+      others_fail flag other is_flagged differs =
+          by_handle flag other is_flagged
+          ∙ not-eqb_of_ne at.field-0 other.field-0 λ same. differs (
+              (flag_is_position (number s) (tables s) s.function.body s.function.is_built at entry
+                  flag found).1
+                (is_flagged ∙ λ i. Some (record { field-0 = sym same i })))
 
-seconds : {A B C : Type 0} {first : A → B} {second : A → C} (all : List A)
-    → map (λ (it : B × C). it.1) (map (λ it. (first it, second it)) all) ≡ map second all
-seconds [] = refl
-seconds {second = second} (it ∷ rest) = ap (λ later. second it ∷ later) (seconds rest)
-
-field_in : (items : LangItems) (c : Syntax.Coroutine) (x index count : ℕ) (slots : List (List ℕ))
-    → plan.position x (plan.slots items c) ≡ some index
-    → plan.slots items c ≡ slots
-    → c.function.parameter_count ≡ count
-    → plan.field_for items c x
-      ≡ some (plan.frame_field items c (plan.field_of count slots index + 1))
-field_in _ _ _ _ _ _ found same counted = rw (← same, ← counted, found)
-
-pub field_at : {s : Scene} {it : Emitter} {frame : Frame}
-    → Framed s it frame
-    → (x index count : ℕ) → (planned s it).function.parameter_count ≡ count
-    → plan.position x (
-        alone (numbers frame.fields) ++ map (λ slot. slot.1) (plan_in s frame.coroutine.now).shared)
-      ≡ some index
-    → plan.field_for (lang s) (planned s it) x
-      ≡ some (
-          plan.frame_field (lang s) (planned s it) (plan.field_of count (slots_of frame) index + 1))
-field_at {s} {it} {frame} its x index count counted found =
-    let c = plan_in s frame.coroutine.now in
-    let shared = frame.coroutine.now.shared in
-    let fields : plan.slots (lang s) c
-        ≡ alone (numbers frame.fields) ++ map (λ slot. slot.1) c.shared =
-      ap (λ xs. alone xs ++ map (λ slot. slot.1) c.shared) (sym its.fields) in
-    let same : plan.slots (lang s) c ≡ slots_of frame =
-      fields ∙ ap (λ later. alone (numbers frame.fields) ++ later) (seconds shared) in
-    let slots : plan.slots (lang s) (planned s it) ≡ plan.slots (lang s) c =
-      ap (plan.slots (lang s)) its.is_plan in
-    field_in (lang s) (planned s it) x index count (slots_of frame)
-      (ap (plan.position x) (slots ∙ fields) ∙ found) (slots ∙ same) counted
-
-pub in_a_field : (fields : List Variable) (later : List (List ℕ)) (slot : ℕ) (other : Variable)
-    → slot < length fields
-    → get_or (alone (numbers fields) ++ later) slot [] ≡ [ (get_or fields slot other).field-0 ]
-in_a_field [] _ _ _ never = absurd omega
-in_a_field (_ ∷ _) _ zero _ _ = refl
-in_a_field (_ ∷ rest) later (suc slot) other inside = in_a_field rest later slot other omega
-
-pub past_the_fields : (fields : List Variable) (later : List (List ℕ)) (slot index : ℕ)
-    → slot ≡ length fields + index
-    → get_or (alone (numbers fields) ++ later) slot [] ≡ get_or later index []
-past_the_fields [] later slot index is =
-    let same : slot ≡ index = omega in ap (λ it. get_or later it []) same
-past_the_fields (_ ∷ _) _ zero _ never = absurd omega
-past_the_fields (_ ∷ rest) later (suc slot) index is = past_the_fields rest later slot index omega
-
-pub local_in_locals : {s : Scene} {it : Emitter}
-    → Fits s it
-    → (x : ℕ) (ty : Mir.Ty)
-    → slice_get (Lower.local_types (lang s) (typed s) s.convention) x ≡ Some ty
-    → get_elem? (plan.locals (lang s) (planned s it)) x ≡ some ty
-local_in_locals fits x ty found = rw (planned_function fits) (found_at _ x ty found)
-
--- Flags are numbered after the variables.
-
-abbrev IsBetween : (first count x : ℕ) → Type 0
-IsBetween first count x = (first ≤ x) × (x < first + count)
-
-flags_between :
-    (its : LangItems) (f : Syntax.Function) (convention : Convention) (test : Syntax.Place → Bool)
-    (first : ℕ) (places : List Syntax.Place)
-    → All (IsBetween first (length places)) (Lower.flags_from its f convention first places test)
-flags_between _ _ _ _ _ [] = All-nil _
-flags_between its f convention test first (place ∷ rest) =
-    let Between = IsBetween first (length (place ∷ rest)) in
-    let later =
-      All_weaken (IsBetween (first + 1) (length rest)) Between (λ _ (above, below). (omega, omega))
-        _ (flags_between its f convention test (first + 1) rest) in
-    by_test (test place) (λ passes. rw passes (All-cons Between first _ (omega, omega) later))
-      λ fails. rw fails later
-
-abbrev pub IsFlag : Scene → Variable → Type 0
-IsFlag s x =
-    (length (tables s).declarations ≤ x.field-0)
-    × (x.field-0 < length (tables s).declarations + length (tables s).flagged)
-
-pub are_flags : (s : Scene) (flags : List Variable) (xs : List ℕ)
-    → numbers flags ≡ Lower.flags_of (lang s) (typed s) s.convention xs
-    → All (IsFlag s) flags
-are_flags s flags xs same index default inside =
-    let (above, below) =
-      subst (All (IsBetween (length (typed s).variables) (length (typed s).flagged))) (sym same)
-        (flags_between (lang s) (typed s) s.convention _ _ _) index default.field-0
-        (omega (length-map flags λ (x : Variable). x.field-0)) in
-    let at =
-      get_or-map_of_lt flags default default.field-0 index (λ (x : Variable). x.field-0) inside in
-    (omega ((counts s).0, at), omega ((counts s).0, (counts s).1, at))
-
-pub with_their_flags : (s : Scene) (xs flags : List Variable)
-    → All (λ (x : Variable). x.field-0 < length (tables s).declarations) xs
-    → All (IsFlag s) flags
-    → HaveLocals s (xs ++ flags)
-with_their_flags s xs flags declared are =
-    All-append
-      (λ (x : Variable). x.field-0 < length (tables s).declarations + length (tables s).flagged) xs
-      flags (λ index default inside. omega (declared index default inside))
-      λ index default inside. (are index default inside).1
+      by_flag : (its : Option ℕ)
+          → entry.flag ≡ its
+          → picked_from
+              (lang s)
+              (typed s)
+              s.convention
+              (place s)
+              test
+              (length (tables s).declarations)
+              (tables s).flagged
+            ≡ elim entry.flag [ Some flag ↦ [ length (tables s).declarations + flag ] | _ ↦ [] ]
+      by_flag None has_none = rw has_none (
+          none_picked (lang s) (typed s) s.convention (place s) test _ (tables s).flagged
+            λ flag other is_flagged. others_fail flag other is_flagged cc)
+      by_flag (Some only) has_one =
+          let is_flagged =
+            (flag_is_position (number s) (tables s) s.function.body s.function.is_built at entry
+                only found).0
+              has_one in
+          rw has_one (
+            one_picked (lang s) (typed s) s.convention (place s) test _ (tables s).flagged only at
+              is_flagged (by_handle only at is_flagged ∙ eqb_of_eq at.field-0 at.field-0 refl)
+              λ flag other is_there differs. others_fail flag other is_there λ same. differs cc)

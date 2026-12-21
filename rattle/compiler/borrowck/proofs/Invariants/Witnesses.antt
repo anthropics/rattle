@@ -2,53 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Witnesses {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Values
-pub mod Unconditional
-pub mod Reading
-pub mod Range
-pub mod Promises
-pub mod Meeting
-pub mod Lasting
-pub mod Instances
-pub mod Headers
-pub mod General
-pub mod Evidence
-pub mod Declared
-pub mod BuiltIn
-pub mod Bounds
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+mod Bounds {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.borrowck.crate.given {𝓁} as goal
-from Rattle.borrowck.specs.Ids.Tables use Grows, world
-from Rattle.borrowck.specs.Internal.Known.Roles use AllFix
-from Rattle.types.specs.Checks.Kinds use part_shows
-from std.Option use some as Some
-from std.Path use ◌≡◌
+from Rattle.borrowck.specs.Ids.Tables use Grows
+from Rattle.borrowck.specs.Internal.Terms.Bounds use IsBounding
+from Rattle.borrowck.specs.Internal.Terms.Outcomes use Refills
+use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub witnesses-copy_opened : goal.witnesses-copy_opened-given {0}
-witnesses-copy_opened = record {
-  loop-rest = λ now.
-      Grows now.relations-initial.old.tables now.relations.old.tables
-      × (now.rest.end ≡ now.rest-initial.end);
+abbrev pub witnesses-bounds-impl-Bounding-a-read_quickly :
+    goal.witnesses-bounds-impl-Bounding-a-read_quickly-given {0}
+witnesses-bounds-impl-Bounding-a-read_quickly = record {
+  loop-next = λ now.
+      loops.Ranged now.next-initial (λ at. now.next-initial ≤ now.next-end → at ≤ now.next-end)
+        now.next
+        λ next-at.
+          Refills now.args.self.arguments.start now.relations-initial.old.tables
+            now.relations.old.tables
+          × IsBounding now.scope.now now.relations.old.tables
+              (record now.args.self { next = next-at });
 }
 
-abbrev pub witnesses-fixed_in : goal.witnesses-fixed_in-given {0}
-witnesses-fixed_in = record {
-  loop-rest = λ now.
-      let old = now.relations-initial.old.tables in
-      record {
-        grows : Grows old now.relations.old.tables;
-        end : now.rest.end ≡ now.rest-initial.end;
-        start : now.rest-initial.start ≤ now.rest.start;
-        fixes :
-            (outer inner : ℕ)
-            → part_shows (world old) outer now.supertrait ≡ Some inner
-            → AllFix (world old) old.rows outer now.rest-initial.start now.rest-initial.end
-            → AllFix (world old) old.rows inner now.start old.arguments
-            → AllFix (world old) now.relations.old.tables.rows inner now.start
-                now.relations.old.tables.arguments;
-      };
+abbrev pub witnesses-bounds-impl-Opened-a-note_implied :
+    goal.witnesses-bounds-impl-Opened-a-note_implied-given {0}
+witnesses-bounds-impl-Opened-a-note_implied = record {
+  loop-bound = λ now.
+      loops.Counted now.bound-iterator-initial now.bound-iterator
+        λ bound-index. Grows now.relations-initial.old.tables now.relations.old.tables;
 }
-
-abbrev pub witnesses-type_as_shown : goal.witnesses-type_as_shown-given {0}
-witnesses-type_as_shown = record { loop-fixed = λ now. now.fixed.end ≡ now.fixed-initial.end }

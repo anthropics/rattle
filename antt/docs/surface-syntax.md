@@ -1,564 +1,613 @@
-# AnTT surface syntax
+# Editor tooling and formatter
 
-*AnTT's elaborator (`elaborator/s1-pipeline.md` names its crates) reads this language and lowers it to the kernel's core. §1 is a page of examples; §2 has the rules that need words; §3 has what is deliberately absent, and eight settled questions. "elaborator §4.13" means `elaborator/s4-…`, and "matches §11.3" means `elaborator/matches/s11.md`. Names follow one convention (types UpperCamelCase, constructors and all else snake case).*
+*What is built, then the design, two requirements on it, and a formatter with the two decisions it needs (ragged, not column-aligned; the OCaml separator convention).*
 
-**The design** is roughly a minimal Agda with some rough edges sanded off. A match needs no auxiliary definition, since `elim` is an expression, and there is no `with`. Keywords have no ASCII alternatives. Σ-types are flat, n-ary and anonymous, with components `.0`, `.1`, `.2`. Declared records are nominal; a record type with no name is structural (§2.2). `data` is recursive and `record` is not. Separators are OCaml's: an optional leading `|`, an optional trailing `;` (§2.1). Cases are written `pattern ↦ body`, so that `→` inside a pattern means only "names its induction hypothesis" (`suc (n → ih)`, redtt's form).
+## What exists
 
-## 1. The examples
+`antt lsp` was built, as this plan says, ahead of the elaborator; the
+server now answers for both of AnTT's file formats:
 
-Assumed from a small library, all definable in this surface (§1.6 defines the path ones): `ap`, `sym`, `◌∙◌`, `refl`, `data ◌⊎◌` with `inl`/`inr`, and `+_assoc` proved like `+_comm`; `IsSet` and `data ⊥` are the prelude's (`elaborator/s1-pipeline.md` §1.4).
+- **`antt lsp`** (`crates/antt-lsp`) speaks LSP over stdio from the one binary: full-text
+  document sync, diagnostics published on every open, change and reload (the file's errors, goals and
+  warnings, each at its position, with its kind; of a core file, the first error), semantic tokens, hover, go-to-definition and
+  whole-document formatting.
+  A document is analyzed again when its own text changes, or when it is saved with no edit since it was opened or last saved: that save is the explicit reload.
+  Saving a document that has unsaved edits analyzes it again only when a file it read has changed on disk since the last edit, or one of the files named below has come or gone, because each edit was analyzed when it arrived.
+  Such an analysis records types only for the declaration that was edited. A hover or jump in another declaration analyzes the document again for that one, and the last such analysis is kept. While what the cache does not hold takes long, all types are recorded at once. In the other declarations the labels of records and `open` lines are colored by their place, and a `_` that binds is not colored.
+  The server keeps what the last analyzed document imports loaded, so the next analysis of that document elaborates its own text alone. The price is memory: between edits it holds what a check of the file needs at its peak, some gigabytes over a large library, and up to twice that before it loads anew. It reads the imported files again first, and loads anew if one has changed, if a `mod` line of the document has changed, or if the text no longer reaches a module that it reached, or reaches one that has no cached file. `ImportChanged`, below, may name a file at which only an earlier text of the document looked. A cached file that is damaged or removed meanwhile is not made again until then. The elaborations of one `antt info` share their imports in the same way. Under `ulimit -v` or `ulimit -d` nothing is kept.
+  The server watches no files: when the editor sends it a message, and at most once a second (a save does not wait out the second), it checks whether the files that the open documents' imports were read from still hold what the analysis read.
+  For the files that do not, it adds informational diagnostics (`ImportChanged`) to the document, saying that what the editor shows for the document may be out of date.
+  The diagnostic is on a `use` path that names that module; the modules that only other modules import share one entry at the top of the document. So does a changed module on the way from the library's root to the document.
+  At the same moments it asks what the project file says of each open document. Where that is no longer what the analysis was told, the document gets an informational diagnostic of the same sense at its top (`ProjectChanged`): other libraries, `"mounts"`, `"native-extensions"` or `"axioms"`, a text that cannot be read, a project file that has gone, or one that has come, nearer to the document or where there was none. The file, and those of the libraries that it mounts, are read and parsed each time. (Which project file is a document's: the nearest above it; where there is none, the nearest in or above the working directory that the editor starts the server in, if one of its libraries holds the document.) White space, and a key that AnTT does not read, are no change.
+  Placed in the same way are the diagnostics for a module that the imports reach and that is not wholly admitted, for which the file is not accepted: `ImportHasErrors`, an error, or `ImportHasHoles`, informational, where declarations with holes are all that is not admitted.
+  A document that was refused because no `mod` line names its file is told in the same way (`ImportChanged`) when a module on the way from its library's root to it has changed: one of them lacked the line.
+  It also checks whether a file has come or gone at a place where the analysis looked for a module's file, since it looked. Such a module goes in the entry at the top.
+  A failure of the tool's own is shown in the editor too. For each panic that the front end caught and went on from (`Analysis::caught`) the document gets a warning at its top (`Caught`). A panic while a notification is handled, which has no request to answer with an error, is sent as `window/showMessage`. (A panic while a document is analyzed has always been that document's one diagnostic, of the kind `Internal`.)
+  Each module's file is read and hashed at every one of these checks. Of a mounted interface the sum at its end is compared, and a change goes in the entry at the top.
+  The server knows nothing about the language: its answers come from a front end
+  implementing the dependency-free traits in `crates/antt-ide` (`FrontEnd::analyze(path, text) →
+  Analysis`: tokens, definition sites, hover texts, diagnostics, all in byte offsets, and
+  `FrontEnd::format` — the server does the protocol's UTF-16 positions and token encoding).
+  Messages are `serde_json` values against the specification's shapes ("Dependencies" below).
+  **`antt info FILE:LINE:COL`** (`--json` for a program) is the same question from the command
+  line — the token there, its type, where it is defined, the file's diagnostics — answered from
+  the same front ends, as the plan's "two front doors" asks. (Without `--json`: the diagnostics at that position, up to three errors or warnings from elsewhere, and a count of the rest.) It exits 0 whatever diagnostics
+  it found. When it could not look at the file at all it exits 3 where a limit was met, as when the process's limits refuse
+  its session, and 2 where the file is no module of a library; the JSON's `refused` then says why. (Under a limit too low for AnTT's working thread there is no JSON: standard error says why.)
+  `antt tokens` does the same; of a file that is no module it still lists the tokens, colored by the text alone.
+  **`antt info FILE:LINE:COL-LINE:COL`** asks for the type of a chosen term: the stretch of the file from the first position up to, and not including, the second. The answer is about the term that the stretch holds whole, if every token of the stretch lies in it, so that white space, parentheses and comments around a term may be chosen with it; or else about the smallest term that holds the stretch, as for `f a` in `f a b`, which is no term of its own. The first line says which, in the form in which it can be asked again: ``T.antt:9:18-9:26: the term `idf zero` ``, and then `type:` as at a position. Where the term that the answer is about is one token, a name for the most part, the answer has the token's kind and where it is defined, as at a position. (A keyword, the numeral of `Type 0`, a module's name on a `use` line and a `_` that binds are no terms: such a stretch answers for the term around it, or with none.) With `--json` the answer has the keys of an answer at a position, with `line` and `column` where the term begins, `token` null and no definitions unless the term is one token, no `fillings`, and one more key, `term_ends`, with the `line` and `column` just past the term; `hover.span` has the term's bytes. Where no term that AnTT elaborated holds the stretch, as over two declarations, in a declaration that was refused before AnTT came to the stretch, or in a core-format file, the first line says so, `hover` is null and `term_ends` is not there. The file's diagnostics follow, as at a position. In Rust: `antt_ide::Analysis::type_of`, `antt_lsp::info::info_of_a_stretch`. The key is a new one, and no reader of form 3 misreads the answer for it, so `version` stays.
+  Errors in the file do not change the status, because the file's diagnostics are part of the answer to a question about a position, not a failure to answer it.
+  The command whose exit status says whether a file checks is `antt check`.
+  At a projection `.f` it is the declaration of the field, of the record that is the type of the term before it, wherever elaboration reached the projection; the hover is the field's signature as written, with the projection's type at that use beneath it. A tuple's `.0`, and a label of a record type with no name, have no declaration to lead to; at a declared record's numbered field it leads to the field. The dot belongs to the projection.
+  At a field's name in a record term, `record { f = e }`, it is the declaration of the field too, of the declared record that the term is checked against, wherever elaboration reached the term; the hover is the field's signature as written, and beneath it the type that the field's value is checked against, also where that value is refused. That type is computed to its head: under `p : Claim` it is what `Claim` unfolds to, where `Claim` unfolds there, and what stands inside it stays folded. A label after a value that is refused has its type too, with `?N` for that value. Every label of a term that lacks a field has the signature alone.
+  At a constructor's name that several data types declare, or that several imports bring in, "where it is defined" lists every one of them: the file's own first, then by the modules' names, the built-in ones last, and within a file by position.
+  **`antt tokens FILE`** answers that question for the whole file, from one analysis, as one JSON object (for a program that shows a file with its colors, types and links). `tokens` lists in source order every token that the editor would color in an edited declaration (a name that the checker resolved, a field's name in a record term, the name on a `mod` line whose child is there, the name behind `as` on a `use` line that brings a module, a `_` that binds a variable, where elaboration reached it, a keyword, a numeral, a quoted text, a projection, a hole, a comment; not punctuation, the word `package`, an operator on a fixity line, a `_` that stands for a term or behind `mod`, the name before the `=` in `f {x = e}` or `f ⦃x = e⦄`, or a name that was not resolved (one that a refused `use` line was to bring is a `definition`, and leads to that line); nor yet a `_` in a case of an `elim`, or in a clause of a function that matches on a constructor or a tuple). Each is an object with the keys that `antt info --json` gives for its position (`line`, `column`, `token` with its `kind`, `text` and byte `span`, `hover`, `definitions`), asked at the token's first character. `kind` is one of `keyword`, `comment`, `numeral`, `string`, `variable`, `binder`, `definition`, `constructor`, `data-type`, `record`, `field`, `projection`, `level`, `dimension`, `cofibration`, `hole`, `operator-part`, `module`, `ruleset`. `hover` is null, or has `at` (line and column), `span` (bytes), `declared`, `instantiated`, `context`, `doc` (always null from AnTT's own front ends), `cut` and `names`. A diagnostic has `start`, `end`, `severity`, `kind` and `message`, and `related` where its message speaks of other places. Inside `hover`, `names` says where the names in the shown types lead (in `antt info --json` too). It holds two lists, `names.declared` for the string `declared` and `names.instantiated` for the string `instantiated`. Each lists, in its text's order, the names in that text that have a binding site, a row of six numbers for each: `[start, end, file, line, column, end_column]`.
+    - `start` and `end` say where the name stands in its text: byte offsets, from 0, into the UTF-8 of that JSON string's value, half-open.
+    - `file` says which file the binding site is in: a place, from 0, in the list `files` at the top level of the same answer. `files` belongs to that one answer, and a place in it means nothing outside it. It lists each file that some row of the answer names, once, and nothing else: a file that only a token's `definitions` name is not in it. An entry is the very string that a token's definition in that file carries as `file`: a path, `prelude:` and the name of a text that is compiled into AnTT, or `built:` and the name of a module that a host built (both below). Nothing else stands there. The list `files_in` beside it says at the same place which of the three an entry is ("What a site lies in", below).
+    - `line`, `column` and `end_column` say where the name is written in that file, and mean what they mean in a token's `definitions`: the line, from 1; the column of the name's first character and the column just past its last, from 1, in characters. A character is a Unicode code point: not a byte, and not a UTF-16 unit. The three are `null` if the file could not be read, or if it is a module that a host built, which is no file (below). `end_column` alone is `null` for a site that ends on a later line than it starts on: no name of AnTT's text does, but a place that a host's plug-in gives may (below).
+    - A name has one row: what a printed type names is settled, where a name in the source may still have several candidates.
+    - A name with no binding site has no row, so a word with no row may still be a name. Among them: a variable that the type itself binds, a field's label, a level's name, a variable that no written name binds, a metavariable, and the kernel's own `Fiber`, `IsContr` and `Equiv`.
 
-### 1.1 Natural numbers — clauses, `elim`, a match on an intermediate value, a mutual pair
+    The lists are filled for a type that AnTT printed, which is `instantiated`, and `declared` at a variable with no written type or at a position that is not on a name. There a definition, a data type, a record type and a constructor lead to their declarations, and a variable of the context leads to the name that binds it. The lists for a text as written (a signature or an annotation) and for a goal are empty. The declaring file's own tokens give the names in a text as written.
+    A type that AnTT prints and that is longer than the display's cap (below) is given with parts that it has at several places bound once, `let t1 : _ = e in …`, if it is then whole within the bounds in force.
+    Inside `hover`, `cut.declared` and `cut.instantiated` say whether that text is whole: `null` if it is, and else the bound that stopped it, so that the text is only the beginning of its type. The text itself does not say so. It stops at the edge of a character, which may be inside a name, and may end in a space; the names' rows stop with it, and a name that is not whole has no row. A type that takes AnTT more than sixteen steps for each byte of its bound to read back is not printed at all (a part that the type shares is read once, so a type can be far longer than its bound and still be shown, cut): the text is then the sentence "(this type is not shown: writing it out takes too many steps. …)", whole, so its `cut` is `null`, and it has no names. (`version` stays: the sentence says in words what it is, as "(a pretype)" does.) The bounds:
+    - `"display"`: the display's cap of 4,096 bytes on a type that AnTT prints, which holds for the editor and for `antt info`. So for a type that is still longer `antt info --json` gives less than `antt tokens` does at that token. (A signature or an annotation as written is under no cap of AnTT's: it is as long as it is written.)
+    - `"type"`: 16 MiB a type. `antt tokens` prints each type whole, since its reader is a program, within this bound and the next, which stand against terms that print exponentially. A type is also cut so at a native literal whose text is longer than 65,536 bytes: a mark that says how large it is ends the text.
+    - `"answer"`: 256 MiB for all the types that AnTT prints for one answer of `antt tokens`.
+    - `"caller"`: `antt tokens --type-limit BYTES` (4096 or more) sets a bound of the caller's own on every `declared` and `instantiated` but a hole's, a text as written among them. It shapes the size of the answer and nothing else.
+
+    A type stops at the smallest of the bounds in force, though never before the display's cap; of two that are equal, `cut` names the one that stands first in this list. Where a person reads the text (the editor's hover, `antt info` without `--json`) a cut text ends in the words `…[cut: the text would exceed the display's cap]`; those words stay as they are. In a text that joins several readings with ` ∣ `, each reading is printed under the bounds, `cut` speaks of the last, and an earlier reading that is cut ends in those words; the caller's bound then holds for the joined text as a whole. A hole's hover is a display text in every answer: its goal (`declared`) and each line of its `context` are shown as `antt check` shows them: whole up to 16,384 bytes, and else in part, with words of their own that say so; `cut` does not speak of them.
+    `version`, at the top level of the answers of `antt tokens` and of `antt info --json FILE:LINE:COL`, is 3. It goes up when a reader of the form before could misread the answer, so a reader can refuse a number that it does not know. Form 2 has no `cut`, stops every type at the display's cap, and ends a cut text in the words above. An answer with no `version` has no `files`, `names` or `end_column` either.
+  **What was caught**. `"caught"`, at the top level of the answers of `antt tokens` and of `antt info --json FILE:LINE:COL`, lists every panic of AnTT's own that the analysis caught, and went on from: an array, always there, empty where nothing was caught. Each entry has the `"module"`, the `"declaration"` (as a text writes its name), which run of it stopped (`"during"`, as in `antt report`: `elaborator/s7-report-and-formatter.md` §7.1), and the panic's words (`"what"`). This is the road on which types are recorded for the editor, so `"recording"` is met here and nowhere else among AnTT's commands: the declaration's words are then made again and nothing is recorded, and of an `open` that is accepted so, nothing else tells. Without `--json`, `antt info FILE:LINE:COL` says it in lines at the end of its answer. A test that analyzes texts can fail on it. It tells of what that analysis elaborated: nothing of a module that came from the cache. The key is one more, and no reader of form 3 misreads the answer for it, so `version` stays.
+  A name declared in the prelude, in `Prim.Axiom` or in `Prim.Derive`, whose texts are compiled into AnTT and are not files on disk, is placed in that text, by `antt tokens` and `antt info` alike: its definition's `file` is `prelude:Prim.antt`, `prelude:Axiom.antt` or `prelude:Derive.antt` (the file names under `crates/antt-elab/prelude/`), with the line and column there, and `antt info`'s text form prints `defined at: prelude:Prim.antt:42:12`. The module's name on a `use` line (`use Prim.Axiom`) is placed at that text's first line and column, as an imported file's is, with `end_column` equal to `column`: there that empty place stands for the file as a whole. A name declared in a native extension's module, whose text is compiled in with the extension, is placed in that text likewise, under the module's name, such as `prelude:Prim.Native.Nat` (the texts lie under `crates/antt-native/modules/`), and so is the module's name on a `use` line. (Not yet the name of a child module, `use Prim.Native.Nat.add`: that path has no token, and `antt info` there leads to the parent from `Prim.Native.Nat`, and nowhere from `add`.) The kernel's own `Fiber`, `IsContr` and `Equiv` are declared in no text and have no place. The language server gives no place for any of these, since an editor has no file to open.
+  A name declared in a module that a host handed to antt as data (`antt_elab::plugin::PluginModule::built`) is declared in no file. If the host's plug-in names a place for it in a file of its own (`Plugin::place`), that is its place. If not, its definition's `file` is `built:` and the module's name, `line`, `column` and `end_column` are `null`, and one more key, `item`, holds the item's whole name, such as `lib.M.x`; a constructor's stands behind its data type's, `lib.M.List.[]`. The module's name on a `use` line has the same `file` and no `item`. In Rust that is `antt_ide::DefSite::Built`. `session::print_modules` gives such a module's print, whose places say where it declares each whole name. What hover shows as `declared` of such an item is `(Module) name : T`, with the type as the kernel admitted it, which under a `mod _` block begins with the block's parameters. Under `names`, a row keeps its six numbers, so a name inside a hover's text leads to the module alone. The key `item` stands in no site that had a place before, and no reader of form 3 misreads the answer for it, so `version` stays. `antt info`'s text form prints `defined at: lib.M.x, in the built module lib.M`, and for the module's name `defined at: the built module lib.M`.
+  **What a site lies in, as data**. `file` is one string for a person to read, and a program need not take it apart. Each site, in `definitions` and under `made_from`, has the key `in`: `"file"`, and `file` is the path, whole; `"prelude"`, a text that is compiled into AnTT; or `"built"`, a module that a host built. The last two have one more key, `name`, with the text's or the module's name and nothing before it: `Prim.antt`, `Prim.Native.Nat`, `lib.M`. So a file whose path begins `prelude:` is told from a text of that name, and the two have an entry each in `files`. At the top level `files_in` is as long as `files`, and its entry at a place has the `in`, and the `name` if there is one, of the entry of `files` at that place. The keys are new ones, and no reader of form 3 misreads the answer for them, so `version` stays.
+  **The name on a `mod` line** is a token of kind `module` where the child can be had, and leads to the child as a whole, as a module's name on a `use` line does: to the first line and column of the child's file, with `end_column` equal to `column`. The check reads nothing of the child, so AnTT asks the resolver where it lies when the check is over. A plug-in's child lies where the plug-in places the module as a whole (`Plugin::place` at `Placed::Nowhere`); where that is nowhere, a child that the plug-in builds is given as `built:` and its name, and a child that is a text has its color and no definition. A line whose child is not there is refused, and its name has no token. Nor has the name of a child that is there and cannot be read, such as a file that is not UTF-8, though its line stands. The name has no hover. In the editor, go-to-definition on the name opens the child's file.
+  **What a glob brings.** A glob, `from a.b use *`, is one token, its path as it is written (`a.b`; in a list, `b.*`; behind `package.`, what follows that), of kind `module`, and leads to the module as a whole. It writes none of the names that it brings, so its row has one more key, `brings`: a list with an object `{"name", "kind", "definitions", "unfoldable"}` for each name. `name` is the name as a text writes it. `kind` is the kind of a token at which a text writes that name. `definitions` is the list of sites that such a token has, in the same form: several for a constructor's name that several data types share, the first line and column of its file for a module, and none for a name that has no place. The list is in the order of the names' UTF-8 bytes. Where the module passes on an item and a module under one name, each has an object, the item's first. The list holds what the glob brought into this file: the rows that the scope checker noted as it read the glob. So a name that the file names itself, by a declaration, a leaf or a `mod` line, is not in it, since that covers the glob's; nor is a module that a leaf brings, under whatever name. What two globs bring stands under both. The list goes by the other module's table as that module's check left it, not by what was admitted: a name whose declaration was rejected there keeps its row, so it is in the list, and the glob's token carries the error `ImportHasErrors`, as a leaf's module does. What that table lacks, the list lacks. A glob that brings nothing has the empty list. Only a glob that was read to its end has the key. The reading of a header ends at the first refusal that stops the file (a plain `use` of a missing name or module mostly does not: `primer.md` §2.4), and the globs are read last, in written order: so a glob that is refused has no `brings`, nor has one that stands behind it, nor any glob of a header that is stopped by a line which is no glob, while a glob that was read before the refusal keeps its own. (A glob that was not read has no token either.) A row that is no glob's never has the key. The sites' files are not entered in `files`, as those of a token's `definitions` are not. The key is one more, and no reader of form 3 misreads the answer for it, so `version` stays. `antt info`'s text form has a line for each name: ``brings: definition `one`, defined at /home/me/p/src/F/B.antt:7:12``, with each place as a line `defined at:` prints it, or ``brings: keyword `rw`, which has no place``. A glob that brings nothing has the one line `brings: nothing`. In Rust that is `antt_ide::Analysis::brings`. An analysis that wraps AnTT's has to pass it on: by the trait's default it answers nothing. The language server does not show it.
+  **What comes unfoldable through a glob, and what a glob joins.** `unfoldable` in an entry is true or false: whether this glob passes on, with the name, the right to unfold what it means. It does not say whether the thing unfolds. The line's own mark does not tell it: a leaf that is marked `unfoldable` is refused where it has no such right to pass on, but a glob so marked passes the right on where a row of the other module's table has it, and refuses nothing (`packaging.md` §1.1). So the key is false in every entry of a glob that is not marked `unfoldable`. Under one that is, it is true for a definition that the other module declares `unfoldable` or passes on by an `unfoldable pub from` line, and for an `abbrev` with no `unfolding` line that the other module declares. (Such an `abbrev` unfolds everywhere, whatever a `use` line says.) It is false for every other definition, also one, an `abbrev` too, that the other module passes on by a `pub from` line without the word; for an axiom, a type, a constructor and whatever else has no body; and for a module. (An entry with several sites is of constructors that share a name. It would say true only if the glob passed the right on for each.)
+  The glob's row has a second key, `joins`, a list in the same form and order: the names that the glob does not bring because a leaf of the file brings the very same item or module under the same name. Such a leaf and the glob make one row of the file's table, with the marks of both (`packaging.md` §1.1), so the leaf's own line does not tell what the file passes on. In `joins` too, `unfoldable` is this glob's part alone, not what the row has in the end. A glob with no mark is listed as joining such a leaf too, though it adds nothing to the row. What else covers a glob's name is in neither list: a declaration, a `mod` line, a leaf that brings another thing under that name, a leaf that brings the module under another name. What two globs bring stands under `brings` of both, each with its own `unfoldable`, and under `joins` of neither; a leaf that brings it stands under `joins` of both. Both keys are what the scope checker noted as it read the glob, as `brings` is. `joins` is `[]` for a glob that joins nothing, and stands exactly where `brings` stands. Both are additions, so `version` stays.
+  *The rule for a reader*, for what stands under `brings` or `joins` of some glob. It goes by the thing, not by the name, and one name may mean several things: an item and a module, which `kind` tells apart, or constructors that share the name, of which each site in `definitions` is one. Take the lines that have the thing under that name: each glob of the file with it in one of its two lists, each leaf that brings it and, for a module that is the file's own child, its `mod` line. Everyone can name the thing through the file if one of those lines is marked `pub`; otherwise only the modules below the file can. Whoever can name it so may unfold it if one of those leaves is marked `unfoldable` or one of those globs' entries says `"unfoldable": true`.
+  In `antt info`'s text form a name that the glob passes on unfoldable has that at the end of its line, ``brings:      definition `one`, defined at …, passed on unfoldable``. Each name that is joined has a line of the same form, ``joins leaf:  definition `two`, defined at …``, and a glob that joins nothing has no such line. In Rust these are `antt_ide::Brought::unfoldable` and `antt_ide::Analysis::joins`, which an analysis that wraps AnTT's has to pass on as it passes `brings` on.
+  **A reader in Rust**. Each closed set of words in these answers has its reader beside its writer in `antt_lsp::info`, for a program that reads an answer in another process than wrote it: `kind_named` is the inverse of `kind_name` (a token's `kind`, to `antt_ide::TokenKind`), `cut_named` of `cut_name` (`cut.declared`, `cut.instantiated`, to `antt_ide::Cut`), `severity_named` of `severity_name` (a diagnostic's `severity`, to `antt_ide::Severity`), and `Home::read(in, file, name)` gives `Home::File(path)`, `Home::Prelude(name)` or `Home::Built(module)`. Each answers `None` for a word that no answer writes. `Home::read` answers `None` too if no answer writes those three together: a file with a `name`, anything else without one, or a `file` that is not what AnTT writes for that `name`. There is no reader of a whole answer.
+  `version`, `file`, `files`, `files_in`, `diagnostics`, `refused` and `caught` stand once. There are no fillings (below), which cost far more than an analysis. It takes `--no-cache`, `--step-limit N`, `--type-limit BYTES` (above) and `--allow-native-ext EXT,…`, and its exit status is that of `antt info` at a position.
+  **Under a host's own resolver.** A program that embeds AnTT and finds modules in its own way, in a project that it composes in memory or with plug-ins, gets the same analysis from `antt_elab::ide::Surface::with_resolver(find)`. `Surface::under(options)` takes the options of the host's own check, and `past_holes()` does what `--allow-holes` does, as in AnTT's commands. `Surface::analysis` has the holes' goals as data (`goals()`, `report::goal_json`; under `parts`, what `CheckOptions::parts_of_the_goal` asks for) and the names to offer at a place (`names_at`). `Surface::split` gives the edit that matches on a variable at a hole, and `Surface::refine` the edit that replaces `{! e !}` by `e`, or by `e` applied to holes, or an empty hole by a `λ`, a tuple or a record. `Surface::normal_form` computes a term of the text, or one that the user types, which is read at a hole, or at the end of the `mod _` block around the place, or of the text. It unfolds what a check unfolds at that place and leaves proofs as they stand, unless `session::Computing` asks for more. `Surface::solve` fills empty holes with what AnTT puts for a `_` there, and `Surface::constraints` lists those terms, the comparisons that wait and the blanks that stay open. `Surface::auto` fills a hole with what `search` finds. `Surface::helper` gives a signature of `h` for `{! h a b !}`, and `Surface::contents` the members of a module, a type or a record value. Under `Surface::keeping_the_session` an analysis also finds the names in a term or message that it shows and where they lead (`names_shown`, `names_quoted`), the signature of an item (`items_at`, then `declared`), and the head of a term's type (`head_of_the_type`). `Surface::types_within` has types recorded for one stretch alone, with their computed forms (`computed_type`), and the other declarations taken from, and written to, the cache's records. After `Surface::show_implicits(true)` the terms in goals, hovers, messages and normal forms show their implicit arguments and levels. `find` is asked at each analysis which module the text at the path is and how its imports are found. It has the shape of `session::resolver_for`, which is what `Surface` goes by where no host says otherwise; from that answer on the code is the same. The path is passed on to `find` unread, and need not name a file. Such a `Surface` goes to `antt_lsp::info::info`, `antt_lsp::info::write_tokens` and `antt_lsp::run` as `antt`'s own does, and `antt_lsp::info::write_tokens_of` writes `antt tokens`' object from an analysis that is already made. A host some of whose texts are no files on disk calls `write_tokens_reading` in its place and hands it a function from a path to the text there: a place in such a text is then an `antt_ide::DefSite::OtherFile` under whatever path the host gives it, with its line and columns counted in the host's text. A host that makes a text from something of its own says what a declaration in it was made from by `antt_ide::Analysis::made_from`, in an analysis that wraps AnTT's: the token at the declaration's name then has one more key, `made_from`, with one site in the form of a definition's. It is no binding site, so it is not among `definitions`. AnTT's own front ends never say it, and the key stands nowhere else. A program that lexes AnTT's text itself (`antt_elab::token::lex`) gets the color that a token has by its lexical kind alone from `antt_elab::ide::lexical_kind`: a text that lexes but is no module of a library is colored by those and its comments alone. A name declared in a plug-in's module is placed where its plug-in says (`Plugin::place`: a file and the bytes in it, or nowhere), whether the module was elaborated or loaded from the cache. As the trait has it, a module that is a text lies in the file that the host's resolver stated for it, at the same bytes, and what a plug-in built lies nowhere (the plug-in is asked in its own terms, by its handle for what it built, or for a stretch that its author wrote with the bytes of that). The formatter has the resolver's plug-ins. What such an analysis leaves to its host: `changed_files` names the imported modules that are files, and neither a project file nor a plug-in's module, so a server that stays is not told when what those rest on has changed.
+  **What antt filled in.** A *blank* is a written `_`, or an implicit or instance argument that the text omits (level arguments, and an implicit argument at a record type with no field, are not covered). `antt info FILE:LINE:COL` at a `_` answers for that blank; at the name that heads an application, or at an operator between its operands, for the arguments omitted there; at a declaration's name, in its signature, at the start of a clause or after `data` or `record`, for the whole declaration. `antt info FILE` answers for every blank of the file and prints nothing else. Of a declaration whose elaboration did not end (it ran into a limit, or was refused before its text was elaborated) only the written `_` are listed, as `unadmitted`: what it omits is not known.
+  The text has one line for each blank, `FILE:L:C: {x} of \`f\` is \`TEXT\`` (`⦃x⦄` for an instance argument) or `FILE:L:C: \`_\` is \`TEXT\``, or `… has no text (REASON): …`; `L:C` is where to ask for that blank (for one that has no place of its own, its declaration's name). Then come the edits that write the texts into the file, one line each.
+  With `--json` the answer is under `"fillings"` (`null` at a position in a core-format file or one that was not analyzed). With no position, `antt info --json FILE` refuses a core-format file; for a file that is no module, `"stopped"` says why. The keys:
+  - `"blanks"`: for each blank its `"kind"` (`underscore`, `implicit`, which an instance argument is too, or `field` for a constructor's implicit field), `"ask_at"` (`{"line", "column"}`, from 1, a column counts characters), `"span"` (the `_` or the application, in bytes, half-open), for an omitted argument its `"head"` and `"argument"`, and either `"text"` or `"reason"` with `"message"` (for `refused` also `"refusal"`, AnTT's own words);
+  - `"edits"`: each an `"offset"` in bytes of the file as it is, how many bytes to `"delete"` there and what to `"insert"`, by rising offset, none overlapping another (`"at"` is the offset as a line and column). Nothing ties an edit to a blank: they are promised only together;
+  - `"elaborations"`: how many times the file was elaborated for the answer;
+  - `"caught"`: every panic of AnTT's own that those elaborations caught and went on from, as at the top level of `antt report`; always there. All but the first elaborate an edited text: a check of AnTT's that fails there has failed. One bug is met again in each elaboration, so it stands there as often. Without `--json` it is said on standard error, in words of its own;
+  - `"stopped"`: `null`, or why nothing could be said of the file (an error stopped it before or between declarations: lexical, layout, parse or scope; or a session could not be opened; or a limit was met outside any declaration); there are then no blanks and no edits, and `antt info FILE`, with no position, exits 2 for an error in the text.
+  Besides the texts, the edits hold what the texts need: parentheses round a head that is itself an argument, and `◌⊕◌ {A = …} (a) (b)` for `a ⊕ b`, since operator form takes no braces. A name that the file does not bring in is written by its whole path. Asked at a place in a declaration, AnTT takes the other declarations from the cache's records where it can, on trust as `antt check` does, and writes none. Which spelling is tried first goes by what the file declares, names and sees, and by what was filled in, not by what else its imports hold. No edit adds a `use` line: it would reach declarations that are not admitted and the file's child modules, which are not compared.
+  **The promise:** all the edits of one answer, made together, give a text that this antt, under the same limits, elaborates as before: the same status for each declaration and the same kernel items (the same terms up to sharing, binders' names, ascriptions, a `let`'s value in place of its variable, with or without its own `let`s put in, the body of an ascribed λ in place of its call, the term that a `use` or `open` line of the file gives in place of the definition that AnTT makes of it, a term in place of a system that has it in each row other than `[ ]`, or, where it is itself a row, in its row at that face, the order of an equation's sides, `⊤` or `⊥` in place of one that says so, and whether an argument stands inside a `let`; auxiliary definitions that AnTT numbers are compared in order). AnTT does not argue this: before it answers, it makes the edits in memory, elaborates the result and compares. A text that does not come back the same is tried in another spelling (its own implicit arguments written; a name behind a qualifier of the file's header, a constructor also behind its data type, or else by its whole path; last, as a goal at the blank would show it), then declined. The qualifier is read from the same list of the header's spellings that printed terms use, so it may stand for a module that passes the item on. Nothing is promised of some edits of an answer without the others, nor of a text typed by hand without its edits. **Names are checked besides:** some text AnTT checks and then keeps out of every kernel item (the type written at a λ's binder, an argument of a recursive call that the induction hypothesis does not take, a `where`-bound function's signature, among others), so the comparison cannot see what a text written there means. Therefore, in the edited file, each name of a declared thing in an inserted text must resolve to the declaration that AnTT's solution named, each variable of the blank's context to the binder by which AnTT knew that variable when it made the blank's metavariable, and every name of the unedited text to what it resolved to before; else the name is qualified, or the text is tried as a goal would show it, or the blank is declined (`name`). A variable is written by the name that the text at the blank has for it (a clause may call an argument otherwise than its signature does), and the blank is declined if the variable has none there. The commonest case is an implicit argument of the signature that the clause does not bind: in `t : {X : Type 0} → X → X`, `t x = idf x`, the `{A}` of `idf` is `X`, which the clause cannot write. Bind it, `t {X = X} x = idf x`, and ask again. A blank that gets no text says nothing against the file. `antt info` takes no `--allow-holes`: nothing is promised of a check under it. With `--allow-native-ext`, every elaboration behind the answer runs under the same extensions, and the promise is of a check with them. The edited text may want `antt fmt`, and its new texts omit implicit arguments of their own.
+
+  | reason | the blank has no text because | what to do |
+  |---|---|---|
+  | `place` | the syntax has no place for it there; the message says which case | nothing: leave it omitted |
+  | `name` | its solution uses something that cannot be named there: a variable without a name or shadowed, a generated definition, an item that is private, or whose whole path is refused there | name or rename the variable where that can be done (an implicit argument or field: bind it among the patterns), or bring the item in by a `use` line, and ask again |
+  | `form` | its solution contains a form for which no spelling came back the same; the message says which | nothing |
+  | `long` | as text it is over 4,096 bytes | nothing |
+  | `unadmitted` | its declaration does not check without `--allow-holes`, so there is nothing to compare an edit with | mend the declaration; if it ran into the step limit, raise `--step-limit` |
+  | `unsolved` | AnTT left it unsolved there, though the declaration checks (it elaborates some text more than once) | nothing |
+  | `limit` | a resource limit was met in filling in the solution, in writing it as text or in elaborating the edited text; the message says which | raise `--step-limit`; if it is the stack, nothing |
+  | `refused` | with the text written the file no longer checks | nothing; the file as it stands is not in doubt |
+  | `differs` | with the text written, alone or with the answer's other texts, the file does not elaborate as before | nothing |
+  | `budget` | the answer's trial elaborations ran out before it was settled | ask at its `ask_at`, if more was asked for |
+
+  An answer costs one elaboration of the file if nothing is tried, two for one blank in its first spelling, and at most about forty (one to begin with, at most 32 of edited text, at most 8 to close). Nothing is elaborated for a position that is neither a `_` nor a name. `antt check` and `antt report` compute none of this, and nothing of it is stored.
+  `antt info` takes `--step-limit N`, as `antt check` does, for every elaboration of the answer: a blank of a declaration that runs into the default limit can be shown only under a limit at which the declaration checks.
+  (The code: `antt_elab::fillings`.)
+  The session of `antt info` has a term arena of the size of `antt check`'s: 2²⁹ nodes, or under an address-space limit what fits a quarter of the limit.
+  Under any limit below about `ulimit -v 80400000` it is therefore smaller than 2²⁹, and a file whose imports need more is refused with "term arena is full".
+  The refusal names the table of the arena that filled and how many entries it has room for.
+  The refusal shows at the declaration that fills the arena or, when it fills outside any declaration (a core-format file's terms, an import's cache file), in one diagnostic at the top of the document that begins "this file's analysis stopped", for which `antt info` and `antt tokens` exit 3: a limit kept them from looking.
+  Its text names `--arena-nodes`, which `antt info` and `antt lsp` do not take, so these commands add what does help: a higher limit when the arena is a quarter of one, `antt check --arena-nodes N` with N above 536870912 when it is 2²⁹.
+  The step limit's and the memory limit's own sentences name no flag. These commands put `antt check`'s flag after a refusal that quotes one, as `antt check` does. Such a message, and any other that names `--step-limit` or `--memory-limit`, gets one note of the same kind: `antt lsp` takes neither flag and `antt info` only `--step-limit`, and `antt check` with the flag checks the file under a larger limit.
+  **`antt nf FILE NAME`** computes NAME's value, but not the proofs in it, which can be far longer than the text that gives them: their calls are left as they stand, and a note says so. A proof is a value of a type that is a proposition by its shape: a data type whose indices tell its constructors and their data apart (`⊥`, `m ≤ n`, a type with one constructor and no data), a truncation `∥ A ∥₁`, a path with both ends given in a set that is built of plain data and of types with hub and spokes over a circle that isn't shut (`std.Quot`, `std.SetTrunc`), and functions into and records of these. What takes a proof apart still computes. `--proofs` computes the proofs too. So does AnTT where the print with calls meets a limit, names what the file cannot write or does not check there, if computing gives a better print (if the print with calls is whole and at most 1 MiB, within a 64th of the step limit, or twice that print's steps if more), and where a print of over 16 KiB computes, within the same steps, to a shorter one that checks. The elaborator computes the value, and the kernel confirms that NAME equals it before it is printed; a beginning of a longer print is not confirmed, and says so.
+  **`antt search` and `antt around` do not exist**. ripgrep over the sources and `antt info FILE:LINE:COL` do the work (`docs/primer.md` §3).
+  **`antt report FILE.antt`** is the
+  check of a surface file as ONE JSON document on stdout, in the shapes of
+  `docs/elaborator/s7-report-and-formatter.md` §7.1–§7.2 (built;
+  `crates/antt-elab/src/report.rs` holds the data and both renderings) — verdict; one entry per
+  declaration with kind, how far its signature got, status (`skipped` with
+  `depends_on_unadmitted` for one that only mentions something unadmitted), the KERNEL's view of it (`kernel` and `depends_on`, below), its cost in
+  steps (elaboration, kernel check, generated definitions) and counters (metavariables created and
+  solved, wall-clock microseconds), located errors, goals (structured context entries with their
+  kind, the assumed cofibration, the type as a `Shown` record — `glued`, and `normal` where the unfolded form reads otherwise —,
+  the boundary face by face, the probe), obligations (origin, closed type, the blocked constraints with §7.2's `stuck`
+  reason, the `decided_by` edit) and notes (a note with `"kind": "waiting-term"` says what a `?N` that the
+  declaration's report shows stands for, at that term's own span; it begins `?N stands for `: s7 §7.2 has its form, which a program may rely on; a note with `"kind": "waited-for"` comes after it, where what that term waits for has a place in the declaration, and stands there); counters summed over the file; what stopped it if
+  anything; the modules its imports reached (each with `name`, `file` (null when not read from a file), `library` (the name of the dependency library the module belongs to, or null when it belongs to the file's own library), `verdict`, `holes`, `stopped` and `declaration_reports` — the module's own stop error and its declarations' errors, notes and undetermined implicits, of which `antt check` only counts most notes (s7 §7.1, §7.2) —, and `kernel_checked` — false for a module whose kernel items were admitted on trust from the cache: all of them from its checked artifact, or those of its unchanged groups installed from its record pack while it was re-elaborated, `packaging.md` §4.3a; or that is not admitted in full, which a module with an axiom, or with a hole that stands in under `--allow-holes`, is not: true says that this run's kernel checked and admitted ALL of the module's declarations, so whether a module passed is its `verdict`: go by that, in a run that passes; each of the file's own declarations carries `reused` and `kernel_checked` likewise: true where this run's kernel checked and admitted it; the file itself is never in this list: go by the top-level `verdict`) — so a program gets everything `antt check` prints without
+  parsing its text (`check`'s text is rendered from the same values).
+  **`kernel` and `depends_on`**: each of the file's own declarations carries the content hashes of what the kernel holds for it (`kernel`, null where the kernel holds nothing for it) and the kernel names of every other admitted item its terms name directly (`depends_on`). What each field holds, what a name in the list can be, and what a consumer may and may not rely on: `docs/elaborator/s7-report-and-formatter.md` §7.1a.
+  Not yet: `imports` with
+  hashes, `lowering`, an error's `first_difference`, a goal's full syntactic-path `id` (it is
+  `<declaration>/?<k>`) and `mentions`, the info tree of §7.3 and `explain`; `notes`,
+  `stopped`, `modules` and the status `unsolved` are this build's additions to §7.1. Some sixty
+  fixtures carry a `.report.json` golden beside them pinning the shape
+  (`crates/antt/tests/report.rs`).
+- **The surface front end** (`crates/antt-elab/src/ide.rs`, over the session of
+  `crates/antt-elab/src/session.rs`) claims plain `.antt` files; coloring and navigation come
+  from what the scope checker knows (§3.3 of `docs/elaborator/`: "available after phase 4
+  even when elaboration fails"), types and declaration diagnostics from elaborating the file
+  through the kernel (`session::try_check_with`):
+  - *diagnostics*: the first lexical, layout or parse error of each item, at its position (what cannot be read is put aside: a probe's contents, a right side, the rest of a block, an item, or else all from that item on; a hole stands for it where there is room, and the rest is analyzed; unused `use` leaves, and some errors that may come from the gap alone, are then not shown); every declaration group's scope error (the file goes on after each; a refused anonymous-module header or `mutual` block rejects that block's declarations — the error on one, a note on the rest — and the file goes on too); and, from
+    elaboration through the kernel (`session::try_check_with`), every rejected declaration's
+    located errors and every hole's goal (`⊢ T`, under its boundary if it has one; severity Information), and warnings (`Unsolved`, `UnusedUse`, `CoveredName`; a variable spelled like a constructor, or nearly so, of which `antt check` warns, is a `Note`, severity Information); an error, or a
+    filled hole's "does not fit", whose message says where each `?N` it shows was introduced, or
+    where a written `_` got its value, carries those places as LSP `relatedInformation` (the
+    report's `related`, s7 §7.2): the editor lists them under it, each a link to its place
+    — `antt info --json` gives the same places under a diagnostic's `related`, each with
+    `start`, `end` and `message`;
+  - *semantic tokens*: reserved words, the marks `pattern` and `instance`, numerals, quoted texts, holes and comments by kind; each identifier by
+    its resolution-table row — binder, bound variable (interval and cofibration variables told
+    apart where the binder's form or written type says so, not under a `λ` or in a clause), definition, constructor, sort, record, field, level, hole, module, set of lemmas, tactic (colored as a keyword); and the `←` of a `do` line and every name part of a
+    mixfix application or operator-form left-hand side as *operator part* (all parts of one
+    application share that color); an unresolved identifier gets no token, unless a refused `use` line was to bring it;
+  - *go-to-definition*: the binding site from the resolution table for every resolved name, local and
+    pattern variables included, and from every part of a mixfix application to the operator's
+    declaration (the stated requirement below); every candidate for an overloaded constructor;
+  - *hover*: the signature *as written* of the declaration a name resolves to — `◌+◌ : ℕ → ℕ → ℕ`
+    from the `+` of `m + n`, `[[◌]] : ℕ → ℕ` from either bracket of `[[ t ]]`, `suc : ℕ → ℕ`,
+    `List {ℓ} (A : Type ℓ) : Type ℓ`, a `where`-bound function's — with, behind it in a comment, each head around the declaration that binds
+    what the signature may mention, as written, the outermost first, and `…` for inner ones past 4,096 bytes: `keep : A → A -- under mod _ (A : Type 0)` for what a
+    `mod _` block declares, `nil : Vec A zero -- under data Vec (A : Type 0) : ℕ → Type 0` for a constructor or a field of a type
+    that has parameters (so a signature's line is text that AnTT reads, inside its block; the module in brackets before an imported name, `(lib.M) keep : …`, is a label) — or a bound variable's
+    annotation as written (`m : ℕ` from `(m n : ℕ) →`, `i : 𝕀` for a line or tube binder); for the
+    name of a set of lemmas, which has no type, its declaration as written (`ruleset S = (a, b)`; `antt info`
+    calls the token a `ruleset`, as it does a bundle's, `unfolding K = (f, g)`, and puts `declared:` where it has `type:` for other names); for a module's name its `mod … where` line, if it has one (`declared:` too); and
+    beneath it, where elaboration reached the occurrence, the elaborated type *at this use* in
+    its context (`Type 0 → ℕ → ℕ` under `id {ℓ} : (A : Type ℓ) → A → A` at `id {0} ℕ zero`;
+    the type of an unannotated pattern or λ variable, at its uses) — both the declared type and
+    the type under the current substitution. It names the `let`s of its context as a goal does, and at a binder those above it, and also a term that is the definition of one. Where a definition, a variable or an operator heads an application,
+    an implicit or instance argument is filled in as it was given or solved, and is no argument of the type that is shown;
+    and each explicit argument stands for its binder in the types after it. So a lemma `lit< : {m n : ℕ} → T (ltb m n) → m < n`
+    shows `T (ltb 2 3) → 2 < 3` in `lit< tt`, which is what the lemma proves there. What is not applied yet stays as it
+    is declared. A constructor that heads an application shows no type at that use. A variable with no written type shows its own type, at its binder and at each use but the `i` of a face `i = 0` (were a use
+    to show what its place expects, `y`, bound at `Out b`, could read `Out a`), and beneath it its type at that use, or what its place
+    expects, if that reads otherwise. A `_` that binds shows the type of what it binds: under a λ, in a Π or a Σ, in a clause that matches nothing, on a `do` line, among a declaration's parameters; not yet in a case of an `elim`, nor in a clause of a function that matches on a constructor or a tuple. A term that is read once for each case of a catch-all clause, or for each branch of a face, shows each of its types, joined by ` ∣ `. A comment shows nothing, whatever term stands around it. Where a dimension, a
+    cofibration or a proof stands among the arguments, in a section `(◌+ 1)`, and where an argument of the application is refused,
+    what is shown is the name's type before any argument, with implicit binders written like explicit ones;
+  - *formatting*: `antt fmt`'s canonical layout, as one whole-document edit; nothing where the text does not parse, and an error that says why for any other refusal, as where it imports syntax.
+
+  What still waits (§7.3's info tree proper): the
+  choice among an overloaded constructor's candidates, the context in a hole's diagnostic (it
+  carries the boundary and `⊢ T`; the hover and `antt check` show the context), and types at occurrences inside
+  declarations the elaborator does not reach (after its first error in that declaration). Also not yet: recovery inside a declaration —
+  after its first scope error nothing past it in that declaration is resolved.
+- **The core-format front end** (`crates/antt-text/src/ide.rs`) claims `.core.antt` files — the
+  core format's extension, kernel fixtures included — and the surface front end every other
+  `.antt`, so the two claims are disjoint by extension alone: tokens from the lexer classified by how the scopes resolved
+  each identifier (definition, constructor, sort, record, projection, level, hole, bound
+  variable) plus comments; the checker's first error at the offending term; go-to-definition and
+  hover — the declared type — for top-level names, from the session's record of where each was
+  declared; a constructor is known there by its sort, `X.c` (hover says `ℕ.suc : ℕ → ℕ`, and
+  `.suc` written after `ℕ` is colored and resolved as the constructor), always, since that is
+  the spelling that stays unique when constructors of different declarations share a name
+  (`kernel/signatures.md` "Names"). No local variables' sites, no formatter (the core format has no canonical layout; `antt fmt` refuses a core file, with exit status 1).
+  Each analysis of a core file checks it on the server's pool of threads (`parallelism.md`, stage
+  two), one pool for the server's life — the one long-lived process, where threads started once
+  serve every edit.
+- **Dependencies.** The server takes one third-party crate of the root `Cargo.toml`'s
+  allowlist: `serde_json`, which `crates/antt`, `crates/antt-elab` and `crates/antt-formats` use too — LSP is JSON-RPC, and
+  reading and writing JSON is the one thing the server cannot reasonably do by hand. What
+  builds with it is `serde_core`, `itoa`,
+  `zmij` and `memchr` (the workspace `Cargo.lock` also lists `serde`, `serde_derive`, `syn`,
+  `quote`, `proc-macro2` and `unicode-ident` — version pins `serde_json` and `serde_core` declare
+  under a never-true `cfg`, never compiled).
+  Not taken: `lsp-types`
+  (typed structs for every protocol message) and `lsp-server` (a crossbeam message loop) — the
+  server answers six kinds of message, each built as a `json!` literal that mirrors the
+  specification's text (3.17) and is checked by a scripted-session test against what VS Code
+  sends; `lsp-types` is large and versions its field names with the protocol, and `lsp-server`
+  adds threads the single-threaded loop does not need. If the server
+  grows to most of the protocol — workspace edits, code actions, incremental sync — revisit:
+  typed messages start paying for themselves around there. The traits of `antt-ide` carry no JSON, and
+  the dependency check of `antt-terms` (antt-appendvec only) is untouched.
+- **The VS Code extension** is dropped for now, so the server has no client of ours. Its TextMate grammar stays:
+  `editors/antt.tmLanguage.json`, which `tools/words/words.py` writes from the surface lexer's words.
+  `editors/tree-sitter/` has a tree-sitter grammar for editors that load one; its README says how to build it.
+- **`tools/tidy/tidy.py`** drops needless brackets, shortens constructor names and merges `use` lines. It puts back any file whose kernel terms or verdict would change, but checks the named files alone: run `antt check src` after it. It goes when AnTT tidies by itself.
+
+## Checking a library (as built)
+
+`antt check FILE` and the language server check one file: the session reads the file's imports,
+transitively, elaborates each imported module once in dependency order, then the file
+(`session::try_check_path`). A gate that does that for every file of a library elaborates a module
+once per file that reaches it — the cubical port's prelude-like modules twenty-odd times over.
+`antt check DIR` (the directory holding an `antt-project.json`, or the project file itself, for its library and all that it mounts; or
+the source root of one library of the project file above it (where none stands above it, of the working directory's), for that library with what its modules reach of the others, or a folder below such a root, for the modules in it (a report then has the key `"folder"`); any other
+directory is refused, exit 2, with the libraries to choose from; exit 1 when something in a module is refused, 3 when
+only a limit or a bug in AnTT is in the way, 2 when a library's source root is missing
+or holds no module, or its files cannot be listed), the
+library gate and the port gate instead check **a whole library in one session**: the two gates each library in one of
+its own (`session::check_library`), `antt check DIR` all the libraries of the project, or the one that DIR is the source root of, in one
+(`session::check_project`). Every `.antt` file under a library's `src/` that the `mod` lines make a
+module (packaging.md §2.2) is a root of ONE import
+graph, and every module of that graph is read, parsed and elaborated exactly once — or, when its
+checked artifact is still valid, loaded from it instead (packaging.md §4.3a) — dependencies before
+dependents, into one kernel session. Holes are counted; `--goals` also prints the goals of the modules under DIR. What keeps it honest:
+
+- *Visibility is per module, unchanged.* Each module is scope-checked by its own scoper whose
+  importable modules are exactly the ones its own `use` lines name or a whole path of its text leads to (`lib.D.k`), plus the prelude — the same
+  rule the single-file path applies to an import's imports. A sibling the session happens to hold
+  that the module does not import is in the kernel and out of the module's scope: a reference to it, bare
+  or behind the module's last name alone (`D.k`), is the same `Scope` error, word for word, as when
+  the file is checked alone (antt-elab `tests::modules`, the sibling test).
+- *Verdicts are the per-file ones.* The same declarations reach the same kernel front door in an
+  order that respects every module's imports; kernel names carry the module's name, so
+  same-named declarations of two siblings coexist. `crates/antt/tests/library_session_oracle.rs`
+  checks it on the library itself — every module's one-session report equals its per-file report,
+  declaration by declaration and message by message — and antt-elab's module tests do the same on
+  an in-memory library with a diamond, a rejected declaration, a module that stops, a cycle and
+  two siblings declaring one name. Two things differ and are meant to: (1) on an import CYCLE,
+  which has no dependency order, the one session reports the cycle at whichever import closes it
+  first, where each module checked alone is the one told its partner "has errors", and a module
+  importing INTO the cycle sees that chain nested the other way round — every one of them stops
+  either way; (2) what a host builds by its own calls is ordered by those calls, not by the import graph.
+  Of two definitions of different modules, conversion unfolds first the one whose module has the greater number, which comes from the import graph beneath the module; in one module it goes by the order of the text.
+  The cache holds the order of the numbers that an elaboration went by.
+  So a file alone, its directory, a run over the cache and one without it take the same steps and solve an implicit to the same term (but for files that a host lends). At the edge of the stack, or at a chain of 4,095 imports, which stops the check, one road can stop where another passes. If the names of two modules give the same number in that order, the check stops and names them (over a cache, once a module that is checked reaches both): rename one, and empty the cache folder, since `antt-core` passes the files that the stopped run left.
+  What can still move a cost, or a verdict at a limit: `slow-checks/5-order-known-limit.md`.
+  A declaration group INSTALLED from its record (`packaging.md` "Record packs"), or a module LOADED whole, carries the step counts and solved terms of the session that elaborated it.
+  It is not checked again: a loaded module's items and an installed group's are both admitted on trust, and `antt report` marks installed declarations `"reused": true` and `"kernel_checked": false`.
+  BOUND NAMES are pinned. A declaration's items and report hold
+  names taken from what it read: a constructor's field names in a compiled match, an import's
+  binder in a solved implicit or in a goal. The content hashes do not see them, so, unpinned,
+  they would be those of the run that recorded the declaration, after the import had renamed them
+  (shown on short texts). The hashes to which the cache holds what it keeps cover them.
+  `antt report` also gives an `"origin"` for the reported file (elaborated this run; every declaration installed from the cache, not re-elaborated; some installed and the rest elaborated; or stopped before any declaration) and for each module (those, or loaded from the cache), and counts the reused declarations of each; `"elaborated_this_run"` beside each `"origin"`, the file's and each module's, is true exactly when that origin is "elaborated this run" (s7 §7.1 says what false means for trust).
+  A reused declaration's step counts are the recording run's; `antt report --no-cache` measures a module in a run of its own.
+  ORDER is pinned too: among a group's reads is the order of the imported modules whose numbers its elaboration went by,
+  and a cached file has its groups' such reads in its head (`packaging.md`, "Loading": `--@ stands`).
+  The read names every definition that conversion chose between, so it holds the order of two
+  definitions of one module as well, imported or the group's own.
+- *A file under `src/` that is no module.* A file under `src/` whose path is no
+  usable module name (`Foo.Bar.antt` — a `.` inside a segment; `Prim.antt`; a first segment that
+  is the name of the file's own library, `src/mathlib/X.antt` in `mathlib`; not
+  the name of another library that its library reaches) is reported as such and checked as nothing, as the gates always
+  refused it; `antt check` on that FILE alone refuses it at its top and checks nothing of it
+  (`NoModule`, exit status 2). A file that no chain of `mod` lines reaches from the
+  library's root, `src/Lib.antt`, is no module either and is treated the same; what is printed gives the line to add. `antt check` of a project's folder checks
+  its library and EVERY library that it mounts, at any remove, each as
+  itself, dependencies before dependents.
+- *A library that is checked by itself has its own session, which also elaborates (or loads) what the library uses of its dependencies.* (So a host and the port gate check one. `antt check` of a project's folder checks all the libraries of the project in ONE session, and a module comes in once for the whole run.) A
+  library with declared dependencies (packaging.md §2.2, built) imports their modules
+  as `<key>.<Module>`, by the library's key under `mounts`; its session loads what its imports reach of them, once each, under
+  the library's own name (kernel names included), dependencies first like any import — so checking
+  port/seplogic elaborates the port/collections modules it uses again, inside its own session, unless
+  their checked artifacts are valid (packaging.md §4.3a: a warm check loads them; and since
+  artifact format 13, a module has ONE artifact whichever session meets it, so the
+  artifacts port/collections' own check wrote serve port/seplogic's session too).
+  Those modules' reports are marked as the
+  dependency's: listed when they fail (so an import that "has errors" can be followed), summed in
+  one count, and left out of the dependent's totals. They count in its verdict (see
+  packaging.md §2.2). The sessions still share nothing, so the port gate checks each library
+  NAME once (from the project file of the tree holding its sources), each on its own kernel thread; its
+  wall time is its largest library's, dependencies included.
+- *Modules of ONE library side by side (from `-j 2` on; `antt check DIR`, and what a FILE's imports reach).* They
+  are walked on threads, into the one session (`parallelism.md`, "Modules side by side").
+  What is said of the library is what `-j 1` says, with the exceptions listed there.
+  Idle threads check the bodies of a long file's abstract definitions.
+
+If standard error is a terminal, one line there says how far a check has come: `[12/740] 35 s, checking lib.M (9 s) and 7 more`.
+It gives the modules that are done out of those expected so far, the step's seconds, the oldest unfinished module with its own seconds, and how many more have begun.
+It is erased before the results are printed.
+A pipe, a file or a background job never gets it, nor does a terminal under `ulimit -v`, when `CI` or `ANTT_CACHE_DEBUG` is set, or when `TERM` is `dumb` or unset.
+
+Measured once (release): `antt check port/cubical` (27 modules) 0.84 s
+against 1.88 s for the 27 files one by one; a math library (15 modules, 1,477 declarations)
+0.62 s against 2.21 s; `lib` (14 modules) 0.38 s against 2.31 s. The gates in the dev profile:
+library gate 3.96 → 0.67 s, port gate 5.61 → 2.75 s.
+
+## `antt interface`, for a build in steps
+
+`antt interface DIR FILE` checks what `antt check DIR` checks (of a project's folder, its own library), and writes into FILE what those modules show. DIR may be a folder below a source root. A FILE whose name ends in `.antt` or `antt-project.json` is refused. It prints nothing of axioms or the cache, and takes no `--no-cache`: give it an empty `ANTT_CACHE_DIR`.
+`src/a/b.iantt` of a library `L` stands for the module `L.a.b` and all below it, if a `mod` line names that module and it has no file, and `"mounts"` takes the interface of a library in place of its folder.
+An interface leaves out a library that is mounted at a child of one of its modules: mount that library again, at the same path, in each project above.
+A body of those modules is left out, unless it opens by unfolding names that they show or names of other modules than theirs. (An `abbrev` with an `unfolding` line, or an `unfold … in`, over a name of those modules opens above only if each interface on the way shows the name as `unfoldable`.) An edit of such a body does not move the file, unless the edit changes its `unfolding` line, or the axioms or native extensions under it, or makes it name, or cease to name, a module that comes as an interface, or an interface that was read holds a part of its module. A check, `antt nf` or `antt print --standalone` that needs a body that was left out ends with exit status 3; a check's verdict is then `body-not-handed`. All steps of a build need one antt executable and one `--step-limit`.
+
+Over an interface, definitions may unfold in another order than over their sources. So a text can get another term there, and a proof may want an implicit argument written. The spellings of a statement mostly convert. With an `unfold … in` they may not, so a text can pass on one road alone; and a statement that rests on a tactic's call, or on an instance or an implicit argument that is filled in beside such a form, an axiom's too, can mean something else.
+A check takes interfaces only when it is told to. `--interfaces` takes them on trust, as `antt interface` does.
+Interfaces that are not of one build can then prove ⊥ together: two versions of a library under one name, the file of a step that was not run again after an interface below it changed, a file that was left over from an earlier build, or one text that lies under the roots of two steps and means something else in each.
+`--recheck-links DIR` refuses such a mix of interfaces, but not each step that was not run again after a change in a folder below it, or in a mount. Each step also writes FILE`.record`: what it read, checked and wrote. A link in the place of either file is replaced, so a folder of records that it led to keeps the old record. Copy the records into one folder DIR that holds nothing else. Put an interface or a record in place by a rename, never by copying over the old file: a step or a check that runs meanwhile may read a mix. The interfaces are taken if the records show one step for each root, module and named block, each file that was read written by one of them, no step below itself, and the same `mod` line and mount for a module in all steps on which the check rests, and in its own texts.
+An axiom is accepted by its name, so `--recheck-links` also holds it to its text. A record lists each source file that its step read, and so changes with each edit of those files. Suppose the check accepts an axiom that is not built in, and an interface stands for something in the axiom's library or in a library that it depends on. Then each file read by a step that read a text of those libraries, or by a step below such a step, must be the file at hand, or else the file as read by the step that checked it. If there is neither, mount the file's folder or copy that step's record. (Honest builds can be refused so, for one where project files differ by a mount that no step named, or where a step over a warm cache has listed a file that it opened for nothing. Such a check reads all texts beneath the axiom, and records are some nine times larger.) In a check of one file, or in a host's, an allowed name that is in no library counts as a name in the file's own library, so take it off the list. A step that was not run again after an edit under its own root or in its project file goes unnoticed if no other step and not this check has read the new text. The verdict is then about the older text, or about no state of the sources. A project file is compared only through its library's root text, which the step read, and which is at hand or in its own step's record. A file that was absent at a step, and the project file of a library that it didn't read, are not compared. This list may not be whole. And equal texts can still give an axiom two readings, one over sources and one over interfaces, by what AnTT fills in, in or beneath its statement (a tactic's term, an instance, an implicit argument, the constant of an `unfold … in`). The link does not see that. An interface that is written over a warm cache can still differ in its bytes from one written cold, and the link then refuses. To be safe, keep such axioms in a small library of their own, and mount its folder, and those beneath it, in each step. `antt type`, `antt nf` and `antt print` refuse no axiom, and hold to their texts only those that the project file names.
+Under either option a module is refused if the text above it doesn't list it, also where a part of an interface brings it. An interface file for such a module is not read. `antt interface` refuses a folder below a source root that holds such a file, or an interface file of a module that has a text. A file left over below a module with no text is still read. It can get a build refused or, under `--interfaces`, a name of the old module accepted: delete the file. A build can also be refused if a folder's step read the text of a module which got its own step later: run a module's step before the step of a folder that reads its text. When a lower step of a library is run again in place, the old interface file of a step above it is read too, and can get the build refused: move that file aside first. Where two steps show one module with different children, a child is `pub` only if both list it: run both steps again.
+The editor, `antt info` and `antt tokens` take those that are mounted, on trust (the editor may not notice that one was written again); the formatter reads no operators from one, and refuses a file that uses them. In the other commands a line on standard error counts the interfaces, `"interfaces"` in a report's `"trust"` lists them, and both say whether the links were rechecked. Such a report is never clean.
+A check reads of an interface what it needs, and finds damage there alone; `--recheck-links`, the editor and `antt print` of a whole file hold the whole interface to its sum.
+`antt print --json FILE.iantt` says what an interface holds, and by which names.
+What comes as an interface counts as a dependency does: its axioms and native extensions matter where a text that is checked rests on them, and the rest was its own step's to accept.
+A host that runs the steps itself can hand on interfaces of the modules that its plug-ins make (`crates/antt-elab/src/interface.rs`, A HOST).
+A module is a text in the steps above its own, or an interface in all of them: where a step had the one and another the other, the check is refused if both show an abstract definition of it. An interface that names a module which the text above it does not list is refused too.
+
+## A project's check as JSON (as built)
+
+**`antt report DIR`** gives what `antt check DIR` says, as one JSON document on standard output. DIR is what `antt check` takes: a project's folder, the source root of one library, a folder below it, or the project file itself. It takes the flags of `antt check DIR` but `--goals`, `-j` too, and checks in the same way. The numbers, the verdict and the exit status of the two commands are one tally, made once (`tally` in `crates/antt-cli/src/lib.rs`), which one says in words and the other as data.
+
+**A run with no document.** If standard output is empty, go by the exit status and pass standard error on. That is so where no check could begin: there is no project file, it cannot be read, or DIR is no project's folder, no library's source root and no folder below one (2); the session could not be opened (3, or 2). (A project whose libraries all lack their source roots does have a document: `not_checked` says so of each, and the status is 2.) It is also so where antt ends at once: at the process's memory limit, where the system refuses it memory, or where the term arena fills and the refusal names no declaration, as happens on threads (3); and after a panic that nothing caught.
+
+**Orders.** `libraries` is in the order of the check, dependencies first. `modules` is in the session's order, dependencies before dependents. The document is the same for every `-j` but for `seconds`, `arena` and, over a cache, what tells how much of it was opened (`parallelism.md`, "The exceptions", has these and one more); and for a run in which the term arena fills. Whether a run over a cache gives the order of a run without one is not promised. `on_trust_by_module` goes by the modules' names, and a list of `declared` by the text. No order is promised for any other list of names.
+
+**Paths.** `project`, `src` and every `file` are as the session has them. Give an absolute DIR and they are absolute; with a relative DIR they can be of either form. (`read_at` follows the cache directory.)
+
+**At the top.**
+- `antt`: `version` and `kernel_build`, as in a file's report. `project`: the project file. `only`: the one library that was asked for, or null. `folder`, only where DIR lies below a source root: that folder.
+- `verdict`: one of the eleven words that `antt help` lists, the worst over every module that the session read (but for the axioms of a module that a file only passes on whole); but where that would be a word that begins with `accepted` and a library or a file was not checked, it is `no-module`. `exit_status`: 0, 1, 2 or 3; 0 if and only if `verdict` is an `accepted`. Else it is no function of `verdict`: a file that is no module makes it 1, and a library of which nothing was checked makes it 2.
+- `seconds`: the wall clock. `started_over`: whether the check began again, because a cached file that it had left unopened could not be loaded, because a declaration came upon an item or a name of such a file that had not been loaded, because an import cycle was met late, because a module that it took unread had lost one that it rests on, or because a module whose text is unchanged came out otherwise than the cache had recorded.
+- `limits`, always there: `steps`, `parts_of_very_large_terms`, `memory_bytes`, `arena_nodes`, and `process_memory_bytes` (null: none).
+- `arena`, always there: how full the session's term arena is when the check is over. For the node table and the three tables of runs (`nodes`, `args`, `fields`, `level_args`), the `entries` that it holds and the `room` that was reserved for it. A table that fills refuses what was being added ("the session's term arena is full"), and the run ends with exit status 3; `--arena-nodes N` sizes them all. A table that refused a declaration can show room left, since the room is asked for before anything is written.
+- `sums`, the closing line: `libraries`, `modules`, `admitted`, `not_admitted`, `modules_with_errors`, `modules_at_a_limit`, `modules_stopped_early`, `modules_with_errors_among_dependencies`, `modules_at_a_limit_among_dependencies`, `modules_over_axioms_not_accepted`, `files_that_are_no_modules`, `libraries_unchecked` (those with no source root or no module; not `"not-listed"` or `"not-reached"`). A module that itself met a limit, and in which nothing else is wrong, is counted `at_a_limit` and not `with_errors`; the two together are the modules that are not accepted, but for those refused over an axiom alone (`modules_over_axioms_not_accepted`). `modules_stopped_early` counts those of either sort. The sums are not the entries counted by their words: a module that only waits on a limit has that limit's word as its `verdict`, and is counted in `modules_with_errors` (and `modules_only_waiting`), since it met none itself.
+- `caught`, and `axioms`, `axioms_reached` and `axioms_not_accepted` where there is one: as in a file's report; `axioms` is of the libraries that were asked for, which in a whole project are all but its outside dependencies; `axioms_only_in_dependencies` has what those alone declare or rest on. `cache_write_failure`: null, or why the run could not save what it made.
+- `declared`, only under `--declared`, which parses each text again, cached or not: a map from a module's name to a list of names. It has the modules that the check was asked for: not one that is only imported, an interface's or an outside dependency's, though `own_modules` can name those. A list has each signature, data type, constructor (as `T.c`), record, ruleset, set of instances, bundle and named block of the text, also in `mod _`, `mutual` and named blocks (there as `X.f`), admitted or not, without `« »`. Fields, `where` functions and what a `mod`, `use` or `open` line brings are not listed; `counts` counts the definitions that AnTT makes for such lines. Null: the module could not be loaded, or its text does not parse.
+
+**`libraries`**, an entry for each library that was asked for:
+- `name`, `src`.
+- `not_checked`: null; or `"no-source-root"`, `"no-module"`, `"not-listed"` (its files could not be listed: `why` has the words), `"not-reached"` (it stands after one that could not be listed).
+- `files_that_are_no_modules`: `file` and `why` for each.
+- `own_modules`, `reached_modules`: names. The second are the modules of other libraries that its own reach. Each has its entry in the top `modules`.
+- `sums`, the library's line, or null where `not_checked` says why: `modules` (as many as `own_modules`), `modules_with_errors`, `modules_at_a_limit` (apart from those, as on the closing line), `modules_with_only_internal_errors` and `modules_only_waiting` (both among `modules_with_errors`), `modules_stopped_early`, `modules_with_holes` (those accepted with holes, so 0 without `--allow-holes`), `modules_loaded`, `admitted`, `admitted_by_signature`, `not_admitted`, `kernel_items_on_trust`, `installed_declarations`, `installed_in_modules`, `modules_unopened`, `kernel_items_unopened`, and `dependencies` with `modules` (as many as `reached_modules`), `loaded`, `not_admitted_in_full`, `with_holes`. `kernel_items_on_trust`, `modules_unopened` and `kernel_items_unopened` count the reached modules too.
+- Over a library's own modules that were elaborated, `not_admitted` is `rejected` + `with_holes` + `undetermined` − `admitted_by_signature`, summed over their `counts`. So it moves with `--allow-holes`. An axiom and an error outside any declaration are in neither `admitted` nor `not_admitted`, and of a module that stopped, some or all declarations are in no count.
+
+**`modules`**, an entry for each module that the session read, once. It has the keys of an entry of `modules` in a file's report (`elaborator/s7-report-and-formatter.md` §7.1), with three differences. `library` is never null: in a project's session every module states its library. Every note has its `kind`, one of the 23 that the next section lists, where a file's report names ten. A note that `antt check` labels a warning has `warning`, true. As there, a long `message` can be cut in its middle, and then has `abridged`. As there, whether a module passed is its `verdict`: `kernel_checked` is false also for a module with an axiom or with a hole that stands in. It has these keys more:
+- `came`: a word for the sentence of `origin`: `"loaded"`, `"elaborated"`, `"installed"`, `"partly-installed"` or `"stopped-before-any-declaration"`.
+- `counts`, the module's own line: `admitted`, `rejected`, `with_holes`, `admitted_by_signature`, `undetermined`, `axioms`, `errors_outside`.
+- `kernel_items`: how many the file of a module that was taken from the cache holds; else null. `opened`: false for a module that was left unopened.
+- `checked_file`: what the run made of the module's file in the cache. `found`: `"not-found"`, `"held"` (with `reads_asked`: how many of the file's recorded reads the run asked again, all of which still held), `"stands-as-judged"` (the run did not visit the module: packaging.md §4.3a, "The record of what was judged") or `"passed-over"` (with `why`, a diagnostic's words, which are no promise). `read_at`: where it was read, or null. `wrote`: `"nothing"`, `"a-checked-file"`, `"a-checked-file-in-part"` (the module was not admitted whole, and its file holds what was admitted and states what was not), `"a-source-only-mark"` or `"could-not-write"`, the last two with `wrote_why`: what became of the module's own check. `file_written`: whether the run wrote at the module's place in the cache's own directory at all. It is true also for a module that was loaded from its file, where the run brought the file's line on the libraries that it reaches up to date, or an earlier attempt of the same run had written the file. It is false beside `"a-source-only-mark"` where the run left the place as it was: an earlier run left a mark for this very source whose reason begins `RoundTrip` (as after a failed load), the run left a file for other limits or options, the mark could not be written, or another process has put a checked file there meanwhile; beside `"a-checked-file-in-part"` where the very bytes lay there already; and where the file went to the module's second place (packaging.md §4.3a, "The second place"). `in_part`: whether the module's file in this run, written or taken, is that of a module that was not admitted whole. `over_a_file_in_part`: whether the file, whole or not, rests on such a file at any remove: some module that it imports, names by a path or looked at has one, or has a file of which the same is true.
+- `leads_to`: the whole names of the modules that its `use` paths begin with and of those that the paths of its text lead to, as far as they could be loaded. (In Rust: `LibraryChecked::imports`.)
+- `steps`: null for a module that was taken from the cache. Else `elaboration`, `kernel` and `generated`, summed over its declarations, and `largest_task` with the largest `elaboration` and `kernel`.
+
+**`trust`** is made by the function that makes a file's (but for the definitions with holes in `assumed`, which are told by the reports' rows: a module with a hole may stand as judged, unopened, and the kernel's list knows only what was opened): `clean`, `assumed`, `native_extensions`, and where they have something to say `elaboration_from_cache`, `plugins`, `interfaces`, `limits`, `native_extensions_by_the_project_file`, `native_operations`, `native_answers`, `native_warnings`. In place of a file's `on_trust` and `on_trust_elsewhere` it has `on_trust_by_module`: for each module of which the session holds items that no kernel of this run checked, the `module` and how many `items` (`session::on_trust_of`). It has two keys more. `cached_with_natives`, in a run that enabled an extension: the modules that came from the cache and name an extension's module themselves (or, of an interface's modules, reach one). `opened_for_nothing`, only where there is one: the modules that the run opened and then did not need; they have no entry in `modules` and no part in the verdict, but their items are in `on_trust_by_module`.
+
+## A checked file as JSON (as built)
+
+**`antt print --json [-j N] FILE.oantt…|FILE.iantt…|DIR…`** gives modules' checked files, out of the cache, and interfaces as data. It reads them with AnTT's own reader, so a script need not decode the format, and a new format does not break it. Nothing is loaded or checked.
+
+**The shape.** It takes any number of files whose names end in `.oantt` or `.iantt`, and folders (any other name is a usage error: exit status 2, no line), and prints one JSON object on one line for each file, for a single file too. An interface has a line for each module of which it holds a part, by name. The files come in the order given. Of a folder it takes every `.oantt` file in it or below it, by path, and passes over the record packs, which it knows by their first line. It works on up to N threads (default: the CPUs, at most 8; never more than 64), and the lines and their order are the same for every N. A reader that goes away (`… | head`) is no failure: nothing more is written, and the run goes on through its files, so that the exit status is the one that it would have had. A host that links antt-elab gets the same object, less `antt`, `file` and `root`, from `artifact::Header::json`, which stays public.
+
+**What is refused.** No file is half-read. A file that is refused has in its place a line with three keys, `file`, `refused` (why, in words) and `format` (a number or null), and the same words go to standard error. The run goes on, and ends with exit status 2; otherwise the status is 0.
+- It refuses by the format's number and by damage alone: the digest over the file, the content hash over the list of what is shown, the stated number of reads, an entry that is not of its kind's form, a place that is a ticket with no handle.
+- It never refuses by the build. A file that another build of the same format wrote is read, with `written_by_this_build` false. There is one exception: the reports on the holes line and the axioms line are in the writing build's own form, and the notes line names kinds of note and of declaration, so a file that has some can be refused where the writing build's form or kinds differ from this one's.
+- `format` in a refused line is the number that the file itself states. Another number than this build's means another format. This build's number means damage, or the exception above. Null means that the file is no checked file, or could not be read.
+- A source-only mark has no checksum. It is four lines, so one that was cut short, or that has a line more or fewer, is refused; a byte that was changed inside a line is not seen.
+- A record pack that is named itself is refused with `"kind": "record-pack"`. A folder that holds no `.oantt` file is refused in one line, without that key. So is a folder below the one that was named, if it cannot be listed: it costs what lies in it, and no other file. (A folder that holds record packs alone gives no line, and status 0.)
+- At the process's memory limit (`--process-memory`) antt ends at once with exit status 3, after the lines that it had written.
+
+**What is promised.** The keys below are meant to stay across formats: a new format adds keys. Every list is in the file's own order, entry for entry: nothing is sorted, merged or dropped, and what stands twice is given twice. What that order is goes with the format. Four things are handed on as the file has them and are no promise inside: `interface`, `why`, each `message`, and each `report`.
+
+**Nothing of the header is left out.** `Header::json` takes the parsed header apart with every field named, so a new line does not compile until somebody says what the object gives of it. It also refuses a file with a line that the table below lacks. The table is `artifact::LINE_KEYS`, and `crates/antt/tests/cli_print_json.rs` checks the files that AnTT writes, the table and this page against each other.
+
+| The line | Its key | |
+|---|---|---|
+| `--@ antt-checked` | `format` | and `kind` |
+| `--@ seal` | `seal` | |
+| `--@ antt-source-only` | `format` | and `kind` |
+| `--@ kernel` | `kernel` | and `kernel_parts`, `written_by_this_build` |
+| `--@ module` | `module` |  |
+| `--@ library` | `library` |  |
+| `--@ source` | `source` |  |
+| `--@ why` | `why` |  |
+| `--@ part` | `part` | and `kind` |
+| `--@ content` | `content` |  |
+| `--@ exports` | `tables` |  |
+| `--@ shows` | `sections` | its `shows`; the list itself is the key `shows` |
+| `--@ import` | `imports` |  |
+| `--@ saw` | `saw` |  |
+| `--@ stands` | `stands` |  |
+| `--@ written` | `written` |  |
+| `--@ passes` | `passes` |  |
+| `--@ applies` | `applies` |  |
+| `--@ covers` | `covers` |  |
+| `--@ reaches` | `reaches` |  |
+| `--@ unowned` | `unowned` |  |
+| `--@ over-parts` | `over_parts` |  |
+| `--@ imports-written` | `imports_written` |  |
+| `--@ not-had` | `not_had` |  |
+| `--@ asked` | `asked` |  |
+| `--@ declarations` | `declarations` |  |
+| `--@ limits` | `made_under` |  |
+| `--@ natives` | `natives` |  |
+| `--@ walked` | `walked` |  |
+| `--@ paths` | `paths` |  |
+| `--@ unused` | `unused_use` |  |
+| `--@ warnings` | `header_warnings` |  |
+| `--@ tactics` | `tactic_calls` | null where the line is absent |
+| `--@ handles` | `handles` |  |
+| `--@ holes` | `holes` |  |
+| `--@ axioms` | `axioms` |  |
+| `--@ rests-on` | `rests_on` |  |
+| `--@ skipped` | `skipped_declarations` | only in the file of a module that was not admitted whole; `[]` where the line is absent |
+| `--@ refused` | `refused_declarations` | the same (not `refused`, which is the key of a line for a file that could not be read) |
+| `--@ notes` | `notes` |  |
+| `--@ reads` | `reads` | and `sections`' `reads` |
+| `--@ items` | `items` |  |
+| `--@ directory` | `sections` | its `directory` |
+| `--@ head` | `head` |  |
+| `--@ interface` | `interface` |  |
+| `--@ digest` | `digest` |  |
+| `--@ body` | `sections` | the sum of its `items`, `shows` and `reads` |
+
+**The keys.**
+- `antt`: `version` and `kernel_build` of the antt that printed the line. `file`: the file, as it was given or found. (A name that is no UTF-8, which a walk can meet and the command line refuses, is shown with a mark in place of each bad byte.)
+- `format`: the format's number. `kind`: `"module"`, `"part"` or `"source-only"`.
+- `kernel`: the line as it stands. `kernel_parts`: the same taken apart, `format`, `version`, `src` (the stamp of AnTT's sources) and `bid` (the executable's build id, or null); null where the line is not of that form. `written_by_this_build`: whether a run of this very executable would take the file on that count.
+- `source`: `sha256:` and the hash of the module's text, or, for a module that a plug-in supplies, of its text and of what else the plug-in said of it (where a host has added native extensions, either hash also covers what they state); null in a part, which is of no text. `why`: a source-only mark's reason. A mark has `antt`, `file`, `format`, `kind`, `kernel`, `kernel_parts`, `written_by_this_build`, `source` and `why`, and no other key: it states no more.
+- `module`, `library`: whole names. `root`, only in an interface's lines: the module that the interface stands for. `part`: null, or a number whose bits say which `mod` lines above the module are not `pub`, from the library's root down.
+- `content`: the content hash. `tables`: the hashes of the module's own table, `pub` (its `pub` rows) and `all`; null in a part. All three begin `sha256:`. They and `source` are given as the file has them. AnTT makes them in its own way (of a text: SHA-256 over the text's length, as eight bytes with the least first, and then the text), so they are for comparing, not for making again.
+- `imports`, `saw`: for each line the `module`, by its whole name, and `tables` with `pub` and `all`, each a hash or null.
+- `stands`: rows of modules' whole names. A row has the modules by whose numbers in the unfolding order one group's elaboration went, the least first; the file is taken again only while they stand in that order.
+- `written`: for each line the `item`, `how` (`"by-that-name"`, `"out-of-reach"` or `"through"`) and, for the last, the `text`. The file does not say whether `item` is a whole name or a path down from a qualifier. An item that is out of reach has `applying`: the paths to it that give arguments, each a `module`, the `names` behind it, and what it `gives` (below).
+- `asked`: what the check asked of the project and of its host, each with `kind`, `name` and `answer`: what a path `"means"` among the mounts (a path, or null), which library is `"mounted"` at a child, by which path a whole name is `"written"`, what it comes to `"below"` a mount on its way (a whole name, or null), whether a mount has `"covered"` it at some place of its library, whether the host has `"given"` the module a child of that name (any child, if `name` is null), and whether the project lets a path begin with the name of a variable (`"begins"`).
+- `passes`: `spelling`, `name`, `pub` and `module`, which says whether `name` is a module's. `covers`: each `text` `Q.x`, with `pub`, in which a member of the item `Q` covers the `x` of the module `Q`.
+- `applies`: the keys of `passes` for a row whose line gives arguments, and `gives`: the number of the module's level parameters, a colon, and `=` for terms, or the levels with `;` between them, each a number and then `,k+n` for each parameter, `1,0+1` for the first parameter plus one.
+- `reaches`: first segments of names, not modules' names. `imports_written`: the modules with which the `use` paths begin, in the order of the source, each once, the built-in ones left out, each as a path from a library on (`lib.A.Sub` for `from Sub use x` in `lib.A`), and after them what the `paths` led to; or null. A path that goes through rows has two dots and the module's own name behind it, `lib.C.AA.Sub..lib.A.Sub`. `not_had`: written likewise, the modules to which a path led and that could not be had. `natives`: extensions' names.
+- `unowned`: whether some read was found to be nobody's, or the reads were not all recorded: the file is then never judged by other files alone. `over_parts`: whether the module reached, where the file was written, a module that came as a part. `declarations`, `items`: numbers.
+- `made_under`: the limits of a run that elaborated the module, one entry or several: `steps`, `memory_bytes`, `memory_bytes_alone` (its check met that budget, or in a step of a build that of a module beneath did, so the file serves no larger one) and `arena_nodes`.
+- A place, `span`, has one key: `bytes`, which is `[start, end]`, a range of the module's source; or `handle`, a number, which is a host's own handle for what it built. It is the report's `Span` without `file`, `start` and `end`: lines and columns want the source, of which the file has only the hash. `[0, 0]` can mean no place.
+- `walked`: the modules that the reading of the text's names led to: `module`, `span` (the first name that did) and `by`: `"name"` if a name led into the module, `"item"` if it only declares an item that was named. `paths`: `written` (the dotted name as the author spelled it, which is no module's name; `M._` for `from M use`), `span` and `rooted` (it is written behind `package`). An entry may also be what a name stands for where it begins at a qualifier that a line took through a row (`lib.C.AA.Sub.x` for `AA.Sub.x` after `use lib.C.AA`): nobody spelled that, its `span` is that name's, and `rooted` is true. `unused_use`: places. `header_warnings`: what else the module's header is warned of, as in a file's report but for the words: `kind` (today `CoveredName` alone), `span`, and for that kind `spelling`, `module` and `names`, and, where it is another module's table that gives the name to both, `through`, that module, and `rooted`: `spelling` is then a path of the text, which may stand in a declaration, and `rooted` says whether it is written behind `package`. `handles`: numbers.
+- `holes` (also each refused definition that stands by its signature under `--allow-holes`, with no goals): `name`, `kind`, `span`, `goals` (each goal with its `name` or null and its `span`) and `report`. `axioms`: `name`, `kind`, `span` and `report`. A declaration's `name` is its own, not whole (the module's name and a dot before it give the whole), and its `kind` is one of `definition`, `data`, `record`, `lifted`, `ruleset`, `none`. A `report` is the declaration's whole entry on the line, as the file has it, in the writing build's own form: with it nothing of the two lines is left out.
+- `tactic_calls`: `declaration`, `tactic`, `in_an_abstract_body` and `span` (s7 §7.1b).
+- `holds`: the module's declarations that the file has, in a part those that were carried: `name`, `kind` and `pub`, the mark on the declaration. Constructors and fields come with their types and are not listed, nor is the code that AnTT makes of a `where` or `mutual` block. A name with an `@` is one that AnTT made for a `mod`, `use` or `open` line.
+- `names`: the rows of the module's table, but for constructors, with the keys of `passes`. Unlike `passes` it has the module's own declarations, rulesets, and names that come from an applied module. A child that a `mod` line declares is no row. A part has the `pub` rows if its module can be named through the interface, else none.
+- `rests_on`: the axioms that the module's kernel items rest on, each with the `module` that declares it and its `name`.
+- `skipped_declarations`: `name`, `kind`, `span`, `depends_on_unadmitted` and `report`. `refused_declarations`: names; one with a hole is among them where the run did not allow holes.
+- `notes`: for each declaration that has some, `name`, `kind`, `span` and `notes`, each with `span`, `kind` and `message`. A note's `kind` is one of 23 words, a closed list: `internal`, `large-solution`, `solved-late`, `probe-not-judged`, `implicit-binders`, `variable-like-a-constructor`, `waiting-term`, `waited-for`, `with-its-block`, `not-checked`, `pattern-read`, `never-holds`, `unfolds-nothing`, `elim-on-a-term`, `which-run-is-told`, `no-types-recorded`, `signature-not-admitted`, `unfolding-help`, `tactic`, `tactic-read-by-others`, `tactic-chose-data`, `tactic-idle-entry`, `cases-not-checked`.
+- `seal`: a SHA-256 of all that the file says, in hexadecimal.
+- `head`, `digest`: the two checksums as written; they begin `xxh64:`.
+- `interface`: the interface line's object, as the file has it.
+- `sections`: lengths in bytes, by name. `header`, `items`, `shows` and `reads` add up to the file's length. `items` is all of the body but the two lists: what the file holds of the module's kernel items, however a format lays that out. A later format may add names, for parts of these four: since format 45 `directory` is the length of the last part of `items`, in which the file says of each kernel item where its bytes begin and which other items it needs (a part has its index there). `items_sha256`, a key beside `sections`: `sha256:` and the SHA-256 of the bytes of `items`, as `sha256sum` makes it. The kernel items themselves are not given (`antt print FILE.oantt` lists them), nor a part's clusters.
+- `shows`: what the module shows its readers. `reads`: what its check read of other modules, each with its `owner`, a module's whole name or null; null in place of the list where the writer did not have them all.
+
+**An entry of `shows` or `reads`** has its `kind`, one of fourteen words, a closed list, and then the keys of that kind. A `hash` is 64 hex digits with nothing before them, and is there only where there is a hash.
+
+| `kind` | What it is an entry of | What was read of it |
+|---|---|---|
+| `scope`, `interface`, `body`, `brought`, `instances`, `entails` | `name` (for `instances` empty, or the number of a `mod _` block) | `hash` |
+| `con-shared` | `sort`, `constructor` | `hash` |
+| `named` | `view` (`"pub"` or `"all"`), `spelling` (empty: what the view passes on, all together; `.`: what its module takes; `X f`: the name `f` of the named block `X`) | `hash`, or null where the view said nothing |
+| `rests-on` | `name` | `hash` of the axioms that the item is or rests on, or null where there is none (`shows` has no entry with null) |
+| `name-taken`, `module-named`, `header-brings`, `begins-a-path` | `name` (for `module-named` a first segment, not a module's name) | `answer`: true or false |
+| `standing` | `names`: a list; one name in `shows` | in `shows`, `place`: the definition's place among the module's; in `reads` nothing |
+
+A checked file holds no `brought`, `header-brings`, `begins-a-path`, `instances` or `entails` entry today: only record packs do.
+
+## What an editor needs
+
+What a VS Code extension needs; it need not be fancy:
+- Syntax highlighting (somewhat nontrivial because of mixfix declarations)
+- Go to definition
+- An easy way to see the type of any given term
+
+## The design
+
+A thin client; everything real lives in the `antt` binary.
+
+**One server, two front doors.** `antt lsp` speaks LSP over stdio from the same binary that checks files, and every query it answers — tokens, definition site, type at a position, goals — is also a command-line/JSON query (`antt info file:line:col`), because agents will mostly use the latter and people the former. The VS Code side is then a `package.json`, a small TextMate grammar and on the order of a hundred lines of TypeScript that launch the binary — nothing maintained twice.
+
+**Highlighting.** Mixfix names are exactly what a regular-expression grammar cannot color, so — as Agda does — the checker colors the file: LSP *semantic tokens* emitted after scope checking (keyword, bound variable, definition, constructor, data type, field, level, interval, cofibration, hole, and "operator part" for each piece of a mixfix name), with a minimal TextMate grammar underneath for comments, keywords and literals so that a file is not gray before the server answers. The scope checker already has all of this; the cost is keeping token spans, which error messages want anyway (`kernel/interface.md`: errors carry the offending subterm; the front end maps it to a position).
+
+**Go to definition.** The scope checker's resolution table — every identifier occurrence mapped to its binding site, including local binders, constructors, fields and names from other files — answers `textDocument/definition` directly, and could give find-references (not built). *As built with imports:* a definition in an imported module answers with that module's file and position, and hover shows its signature as written there, marked `(Module.Name)`. Every analysis of a file reads the modules its imports reach from DISK (not from open buffers). An analysis checks over the checked-module cache of `packaging.md` §4.3a as `antt check FILE` does (`antt info --no-cache` turns it off): an import whose artifact is still valid is loaded by need, its items admitted on trust, and what is elaborated is cached; of the file itself the language server and `antt info` at a place elaborate, as a rule, the declaration that is edited or asked about, take the others from the file's records where those hold, and write none (`antt tokens` elaborates the whole file, since records carry no hover entries; a host that asks for the types of one stretch alone, or for a normal form, reads and writes the records). What hover shows of a module's names, the file being edited included, comes from one function whether the module was elaborated or loaded (`declared_signatures`; the built-in prelude's and `Prim.Axiom`'s too): a signature, a data or record head, a constructor and a field as written, read off the module's syntax (a loaded module is lexed and parsed for it, nothing elaborated; only a loaded module that a name of the file leads into, by a row of the resolution table or by a projection or a record term's label: parsing all of them was a quarter of the analysis of a small file over 109 modules). An editor's session records what the imports it elaborates READ, as `antt check` does, so the artifact it writes for one is the file a check writes, reads listed: after an edit below that module a later check still loads it when nothing it read has changed. Those cases apart, an editor's session leaves every record pack alone: it installs nothing from one and writes none. A long-lived server of one build and commands of another share the directory and replace each other's artifacts (a path does not carry the build): that costs time, never a verdict.
+
+**Type of any term.** An *info tree* in Lean's sense: for every elaborated node, its source span, context, term and type (inferred or expected). Hover returns the type of the smallest enclosing node at the cursor, pretty-printed in that node's context (normal form on request), and for a hole the goal with its boundary face by face — the same record the elaborator's JSON report is built from, so there is one source of truth. This is the one piece with a memory cost (a map over every node); at the box sizes noted in `parallelism.md` it is affordable, and it can be dropped per file outside an editor session. (*As built:* a flattened info tree — every node the elaborator checked or synthesized, in the declaration that is edited or asked about, records its span and its type printed in its context, and hover anywhere answers with the smallest enclosing node; hovering a NAME shows its declared signature and its type at that use; hovering a BINDER that has no written annotation shows the variable's type, which is what a use of it shows (a λ's binder, so also the name before the `←` of a `do` block's statement; a `let`'s name; a definition's argument; a name that a clause's pattern or an `elim`'s case binds; a path's dimension that a λ or a clause binds), and an annotated one shows its annotation; hovering any part of a mixfix application (`[[` or `]]` of `[[ t ]]`) shows the operator's signature and its type at that use, the same from every part; a parenthesis hovers as the term it encloses; hovering a hole shows its goal exactly as the report has it — the context one binder per line, what is assumed there, the boundary to extend face by face, the type; hovering the name of a tactic at the head of a call (`rw`, `rw⁻¹`, `simp`; elaborator §4.13) shows what the call found — its motive printed in the goal's context, its occurrences numbered in the order the search met them with where each sits and which definitions were unfolded to reach it, and the steps the search spent; at `simp`, how many rounds the call made and which entries of its list were used, a set's members in the set's place, written as a list (elaborator §4.13, "What a call of `simp` used", which also says when that list cannot simply be written in the call); an undetermined implicit is a warning diagnostic carrying its `decided_by` edit. The types are noted in the run, under the editor only, and read back and printed after it, on a meter of their own, with all that was solved filled in; so the editor refuses nothing that `antt check` admits, but at the edge of a limit: a run that takes notes may count other steps. Where that printing stops, at a resource limit or on an internal invariant of AnTT's, the declaration (or `mutual` block) keeps its verdict, shows no types, and a note says why, but for an `open`, which is reported only when it fails. Not yet: the node's elaborated term and context, child ranges. Only a host can ask for a normal form: `Surface::normal_form`.)
+
+**When.** The honest dependency is the surface syntax: mixfix parsing, implicits and the info tree proper belong to the elaborator. But a first version against today's core text format is small and useful for reviewing fixtures now — semantic tokens from the existing scope checker, go-to-definition from its resolution table, hover types from the checker's spans — so the `antt lsp` skeleton and the extension are built early and grow with the elaborator rather than arriving after it.
+
+## A stated requirement
+
+Hovering any part of a mixfix definition gives the type: with `[[_]]` defined, hovering either `[[` or `]]` in `[[ t ]]` shows the type. Likewise go to definition.
+
+How the plan meets it: every operator part of a mixfix application (`[[` and `]]` in `[[ t ]]`) is mapped to the *application node* in the info tree, so hovering any part shows both the operator's *declared* type and its type *under the current substitution*, i.e. instantiated at this use site's parameters and implicits; and to the operator's definition in the resolution table, so go-to-definition from any part lands on the definition of `[[◌]]` — identically for each part; the semantic-token pass already knows which tokens are parts of which mixfix name.
+
+## The formatter
+
+A formatter for an Agda-like language has to choose between
+```
+ f : Nat -> Nat
+ f (suc n) = ...
+ f (zero) = ...
+```
+or
+```
+f : Nat -> Nat
+f (suc n) = ...
+f (zero)  = ...
+```
+
+The plan: gofmt-like in spirit — **one canonical output with zero options**; `antt fmt` in the same binary, on the elaborator's parser with comments kept in the syntax tree; format-on-save from the extension; the gate checks that files are formatted. Two properties are tested rather than hoped: formatting never changes the parse (which matters with a layout rule) but for needless parentheses, the joining of binders and the form of `use` lines, and it is idempotent. (A known fault: joining can change a type that calls a tactic which another module has renamed.) Layout is by indentation only — no column arithmetic past the left margin, so Unicode glyph widths never matter. (A line holds 100 code points.)
+
+On the question the two snippets pose — ragged versus column-aligned `=` across clauses — the answer is **ragged: no vertical alignment of `=`, `:` or `↦` across lines** (reviewers read diffs, and alignment turns a one-clause edit into an n-line whitespace diff — ormolu's reason for never aligning; with Unicode-heavy code alignment depends on glyph widths a formatter cannot know; and since `elim` is the one matching form, case tables are short blocks where a ragged `↦` reads fine).
+
+This also has syntax implications: there are places where it must be decided whether or not there is a trailing separator. The rule is the OCaml convention recorded in `surface-syntax.md` §2.1 — an optional leading `|` before the first `elim` case or face, an optional trailing `;` (or `,`) after the last record field, tuple component or import — with the formatter writing the optional separator in the multi-line form (but for tuples and imports, which it fills) and omitting it in the single-line form:
 
 ```
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-infixl 6 ◌+◌
-◌+◌ : ℕ → ℕ → ℕ                    -- no mark, so abstract (§2.1):  zero + n  is stuck everywhere but in the body of a
-zero  + n = n                      --   declaration that has  unfolding ◌+◌  under its signature, and under  unfold ◌+◌ in
-suc m + n = suc (m + n)            -- clauses are sugar for elim (§2.3); the call  m + n  is m's hypothesis at n
-
-pred : ℕ → ℕ
-pred = elim [ zero ↦ zero | suc n ↦ n ]                    -- elim as a λ: checked against (x : ℕ) → ℕ
-
-+_idr : (m : ℕ) → m + zero ≡ m                             -- the statement is read with nothing unfolded,
-unfolding ◌+◌                                              --   the body with ◌+◌ unfolded: the first goal is  zero ≡ zero
-+_idr = elim [ zero ↦ refl | suc (m → h) ↦ ap suc h ]      -- (m → h) names the induction hypothesis h
-
-+-suc : (m n : ℕ) → m + suc n ≡ suc (m + n)
-unfolding ◌+◌
-+-suc = elim [ zero ↦ λ n. refl | suc (m → h) ↦ λ n. ap suc (h n) ]
-
-+_comm : (m n : ℕ) → m + n ≡ n + m
-unfolding ◌+◌
-+_comm m n = elim m as (λ x. x + n ≡ n + x)   -- elim on a scrutinee. The motive is written: with none the goal is taken
-  [ zero        ↦ sym (+_idr n)     --   as it stands and does not follow m.  goal here: n ≡ n + zero
-  | suc (k → h) ↦ ap suc h ∙ sym (+-suc n k) ]   -- h : k + n ≡ n + k;  goal: suc (k + n) ≡ n + suc k
-
-data Bool : Type 0 where
-  true false : Bool
-
-infix 5 ◌≤?◌
-◌≤?◌ : ℕ → ℕ → Bool
-zero  ≤? n     = true
-suc m ≤? zero  = false
-suc m ≤? suc n = m ≤? n            -- split on the first argument, then (under suc) on the second
-
-decide_≤ : (m n : ℕ) → (m ≤? n ≡ true) ⊎ (m ≤? n ≡ false)
-decide_≤ m n = elim (m ≤? n) as (λ b. (b ≡ true) ⊎ (b ≡ false))   -- the no-with showcase: Agda needs  with m ≤? n  or the
-  [ true ↦ inl refl                --   inspect idiom here. The motive is written because the scrutinee is no variable:
-  | false ↦ inr refl ]             --   without  as  the goal is left as it is (§2.3, rule 2). Nothing is unfolded.
-
-mutual                             -- one block = one kernel signature with two sorts, one eliminator family
-  data Even : ℕ → Type 0 where
-    ezero : Even zero
-    esuc  : {n : ℕ} → Odd n → Even (suc n)
-  data Odd : ℕ → Type 0 where
-    osuc  : {n : ℕ} → Even n → Odd (suc n)
-
-mutual
-  depth_e : {n : ℕ} → Even n → ℕ
-  depth_e ezero    = zero
-  depth_e (esuc o) = suc (depth_o o) -- a sibling call on a recursive field is that field's hypothesis
-  depth_o : {n : ℕ} → Odd n → ℕ
-  depth_o (osuc e) = suc (depth_e e)
-```
-`+_comm` compiles to `λ m n. elim_ℕ (λ x. x + n ≡ n + x) (sym (+_idr n)) (λ k h. ap suc h ∙ sym (+-suc n k)) m`, which `antt print` shows as core text; the kernel is asked that both clauses of `◌+◌` hold by `refl`.
-
-### 1.2 Lists
-
-```
-infixr 5 ◌∷◌ ◌++◌
-data List {ℓ} (A : Type ℓ) : Type ℓ where       -- {ℓ}: level parameters, right after the name (§2.2)
-  []  : List A
-  ◌∷◌ : A → List A → List A
-
-map {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → List A → List B
-map f []       = []
-map f (x ∷ xs) = f x ∷ map f xs    -- f sits left of the split position: a fixed parameter of the motive
-
-◌++◌ {ℓ} : {A : Type ℓ} → List A → List A → List A
-[]       ++ ys = ys
-(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
-
-map-++ {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs ys : List A)
-       → map f (xs ++ ys) ≡ map f xs ++ map f ys
-unfolding map ◌++◌                             -- one line for all that the body computes with, under the whole signature
-map-++ f = elim
-  [ []           ↦ λ ys. refl                  -- both sides compute to  map f ys
-  | x ∷ (xs → h) ↦ λ ys. ap (f x ∷◌) (h ys) ]  -- h : (ys : List A) → map f (xs ++ ys) ≡ map f xs ++ map f ys
-
-length {ℓ} : {A : Type ℓ} → List A → ℕ
-length = elim [ [] ↦ zero | _ ∷ (_ → n) ↦ suc n ]          -- a hypothesis for an unnamed field
+elim [
+  | zero ↦ zero
+  | suc (n → h) ↦ h
+]
+record {
+  ε = zero;
+  assoc = +_assoc;
+}
 ```
 
-### 1.3 Vectors — the motive rule doing an auxiliary definition's work
-
-```
-data Vec {ℓ} (A : Type ℓ) : ℕ → Type ℓ where     -- left of the colon: parameters; right: indices
-  []  : Vec A zero
-  ◌∷◌ : {n : ℕ} → A → Vec A n → Vec A (suc n)    -- a constructor implicit: a real field, determined by the target
-
-vhead {ℓ} : {A : Type ℓ} {n : ℕ} → Vec A (suc n) → A
-vhead (x ∷ xs) = x                 -- each split states an equation for the index, here with  suc n :
-                                   --   the [] case would need zero = suc n and is impossible (omitted);
-                                   --   the ∷ case solves the field's index as n.  antt print  shows the equation (§2.3, Q4)
-vtail {ℓ} : {A : Type ℓ} {n : ℕ} → Vec A (suc n) → Vec A n
-vtail (x ∷ xs) = xs
-
-infixr 5 ◌++ᵥ◌
-◌++ᵥ◌ {ℓ} : {A : Type ℓ} {m n : ℕ} → Vec A m → Vec A n → Vec A (m + n)
-unfolding ◌+◌                       -- the signature only mentions ◌+◌; the clauses' goals compute with it
-[]       ++ᵥ ys = ys                -- the index m IS a variable: its index equation solves it,
-(x ∷ xs) ++ᵥ ys = x ∷ (xs ++ᵥ ys)   --   as zero and as suc of the field's index; the [] case's goal is
-                                   --   Vec A (zero + n), i.e. Vec A n by computation — nothing to transport by hand.
-                                   --   (A SIGNATURE that has to compute with ◌+◌ is refused while ◌+◌ is abstract, except under  unfold ◌+◌ in …:
-                                   --   in  vhead ((x ∷ xs) ++ᵥ ys) ≡ x  the index  suc m + n  has to be a suc. A library
-                                   --   that states such things writes  abbrev ◌+◌ : … , and no line then names ◌+◌.)
-
-vfilter_len {ℓ} : {A : Type ℓ} {n : ℕ} (p : A → Bool) (xs : Vec A n) → (k : ℕ) × Vec A k
-vfilter_len {A = A} p v = elim v as (λ _ _. (k : ℕ) × Vec A k)   -- the motive is written: n, the index, is a variable in
-  [ []           ↦ (zero , [])                                  --   scope, which a local elim does not solve
-  | x ∷ (xs → r) ↦ elim (p x)      -- match on p x mid-definition; the goal does not mention it, so the
-      [ true  ↦ (suc r.0 , x ∷ r.1)          -- motive need not be written (§2.3, rule 2)
-      | false ↦ r ] ]
-
-vlast {ℓ} : {A : Type ℓ} {n : ℕ} → Vec A (suc n) → A
-vlast {A} (x ∷ xs) = go x xs  where  -- go is lifted to a top-level definition of its own over the clause's
-  go : {k : ℕ} → A → Vec A k → A     --   variables that it needs, vlast.@where.go (§2.1); the call  go y ys  IS a hypothesis (§2.3);
-  go x []       = x                  --   {A} binds the signature's implicit by name so the where block can use it.
-  go x (y ∷ ys) = go y ys            --   (Agda's direct  vlast (x ∷ y ∷ ys) = vlast (y ∷ ys)  is accepted too: the
-                                     --   call is the outer match's hypothesis for its field, one constructor deep,
-                                     --   §2.3 — as built.)
-```
-
-### 1.4 Higher inductive types — the circle and the set quotient
-
-```
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]   -- a path constructor: its dimensions, then its boundary
-                                                        --   as a system; equivalently  loop : base ≡ base  (§1.6)
-data ∥◌∥₋₁ {ℓ} (A : Type ℓ) : Type ℓ where                   -- (the prelude has this as
-  inc    : A → ∥ A ∥₋₁                                          --   ∥◌∥₁ / ∣◌∣₁ / squash₁, cubical Agda's names;
-  squash : (x y : ∥ A ∥₋₁) → x ≡ y                              --   elaborator/s1-pipeline.md §1.4)
-
-infix 7 ◌/◌
-data ◌/◌ {ℓ} (A : Type ℓ) (R : A → A → Type ℓ) : Type ℓ where   -- the set quotient: the relation
-  cls   : A → A / R                                              --   part (cls, eq) plus hub-and-spokes
-  eq    : (a b : A) → R a b → cls a ≡ cls b                       --   truncation over S¹ (hub, spoke)
-  hub   : (S¹ → A / R) → A / R
-  spoke : (s : S¹) (f : S¹ → A / R) → hub f ≡ f s
-
-loop² : S¹ → S¹
-loop² = elim
-  [ base   ↦ base
-  | loop i ↦ (loop ∙ loop) i ]      -- a path case binds its dimension; the body is checked against
-                                    --   S¹ [ i = 0 ↦ base | i = 1 ↦ base ] — loop's boundary read through
-                                    --   the base case. No  unfolding ◌∙◌ : the ends of  loop ∙ loop  are read
-                                    --   off its type,  base ≡ base
-rec_S¹ {ℓ} : {B : Type ℓ} (b : B) (l : b ≡ b) → S¹ → B
-rec_S¹ b l = elim [ base ↦ b | loop i ↦ l i ]
-
-mod _ {ℓ} {A B : Type ℓ} {R : A → A → Type ℓ} (setB : IsSet B) where   -- an anonymous parametrized block (Q2)
-
-  -- the everyday recursor into a set takes two methods; this is its definition, with the hub and spoke
-  -- cases discharged by library definitions written once (rec_hub, and rec_spoke by S¹-elimination using setB):
-  rec_quot : (f : A → B) → ((a b : A) → R a b → f a ≡ f b) → A / R → B
-  rec_quot f resp = elim
-    [ cls a              ↦ f a
-    | eq a b r i         ↦ resp a b r i          -- against  B [ i = 0 ↦ f a | i = 1 ↦ f b ]
-    | hub (g → gᴮ)       ↦ rec_hub (A / R) setB g gᴮ   -- g : S¹ → A / R;  gᴮ : S¹ → B  is its (infinitary) hypothesis
-    | spoke s (g → gᴮ) i ↦ rec_spoke (A / R) setB s g gᴮ i ]   -- against  B [ i = 0 ↦ rec_hub (A / R) setB g gᴮ | i = 1 ↦ gᴮ s ]
-
-  -- rec_hub T setB g gᴮ = gᴮ base,   rec_spoke T setB s g gᴮ : rec_hub T setB g gᴮ ≡ gᴮ s   (library: lib/src/HubSpoke.antt;
-  --                                     std.Quot has this type as Quot R, with mk for cls and lift for rec_quot)
-```
-
-### 1.5 Records (nominal), record types with no name, and Σ-types by `×`
-
-```
-record Monoid {ℓ} (A : Type ℓ) : Type ℓ where    -- nominal; fields directly under where; non-recursive
-  infixl 7 ◌·◌                                  -- a fixity among the fields, in force for all of them (and for names an `open` brings in)
-  ε     : A
-  ◌·◌   : A → A → A
-  assoc : (x y z : A) → (x · y) · z ≡ x · (y · z)
-  idl   : (x : A) → ε · x ≡ x
-  idr   : (x : A) → x · ε ≡ x
-
-+_monoid : Monoid ℕ
-unfolding ◌+◌                                   -- for idl, whose  refl  is checked against  zero + x ≡ x
-+_monoid = record { ε = zero ; ◌·◌ = ◌+◌ ; assoc = +_assoc ; idl = λ x. refl ; idr = +_idr }
-
-mconcat {ℓ} : {A : Type ℓ} → Monoid A → List A → A
-mconcat M = elim [ [] ↦ M.ε | x ∷ (xs → r) ↦ M.◌·◌ x r ]   -- the projection  M.ε ; a projected
-                                                               --   operator is used prefix (no  x M.· r)
-
-mod _ {ℓ} {A : Type ℓ} (M : Monoid A) where  -- open: the listed fields of the VALUE M as names of this
-  open M use ◌·◌, ε as unit  --   block — ◌·◌ infixl 7 as the record body declared, ε renamed —, each use
-
-  msquare : A → A  --   the projection from M:  x · x · unit  is exactly
-  msquare x = x · x · unit  --   M.◌·◌ (M.◌·◌ x x) M.ε; the list is mandatory (no glob)
-
-record Iso {ℓ} (A B : Type ℓ) : Type ℓ where
-  fun  : A → B
-  inv  : B → A
-  rinv : (b : B) → fun (inv b) ≡ b
-  linv : (a : A) → inv (fun a) ≡ a
-
-not : Bool → Bool
-not = elim [ true ↦ false | false ↦ true ]
-
-not-not : (b : Bool) → not (not b) ≡ b
-unfolding not
-not-not = elim [ true ↦ refl | false ↦ refl ]
-
-not_iso : Iso Bool Bool
-not_iso = record { fun = not ; inv = not ; rinv = not-not ; linv = not-not }
-
-iso_comp {ℓ} : {A B C : Type ℓ} → Iso A B → Iso B C → Iso A C
-iso_comp f g = record
-  { fun  = λ a. g.fun (f.fun a)
-  ; inv  = λ c. f.inv (g.inv c)
-  ; rinv = λ c. ap g.fun (f.rinv (g.inv c)) ∙ g.rinv c
-  ; linv = λ a. ap f.inv (g.linv (f.fun a)) ∙ f.linv a }
-
--- Σ-types: built-in binder notation, positional projections .0 .1 .2, flat.
--- The three names below are marked  abbrev  and so unfold everywhere (§2.1). Each only names a Σ-shape, which its
--- users build by tuples and take apart by projections, in signatures too (center's has  e.0), where nothing else unfolds.
-abbrev Fiber {ℓ} : {A B : Type ℓ} → (A → B) → B → Type ℓ
-Fiber {A} f b = (a : A) × f a ≡ b                     -- × parses as infixr 2, looser than ≡
-
-abbrev IsContr {ℓ} : Type ℓ → Type ℓ
-IsContr A = (c : A) × ((x : A) → x ≡ c)           -- contraction toward the center, as the kernel's universe.md
-
-infix 1 ◌≃◌
-abbrev ◌≃◌ {ℓ} : Type ℓ → Type ℓ → Type ℓ
-A ≃ B = (f : A → B) × ((b : B) → IsContr (Fiber f b))   -- the shape the kernel expects of a V type's equivalence
-                                                  -- (lib/src/Equiv.antt states Fiber, ◌≃◌ and Iso over TWO levels,
-                                                  --  landing at ℓ ⊔ ℓ' as cubical Agda's do; this is their
-                                                  --  one-level instance, which is all a V type takes)
-
-fwd {ℓ} : {A B : Type ℓ} → A ≃ B → A → B
-fwd e = e.0                                      -- never by binder name: (a : A) × B a  and  (x : A) × B x  are
-                                                  --   the same type
-center {ℓ} : {A B : Type ℓ} → (e : A ≃ B) → (b : B) → Fiber e.0 b
-center e b = (e.1 b).0                            -- a projection binds tighter than application
-
-swap {ℓ} : {A B : Type ℓ} → A × B → B × A
-swap (a , b) = (b , a)                            -- tuple literal; tuple patterns are irrefutable (η), not a match
-
-triple : ℕ × ℕ × ℕ                                -- ONE flat three-field type: p.2 exists, p.1.1 does not;
-triple = (zero , zero , suc zero)                 --   ℕ × (ℕ × ℕ) is the nested pair — equivalent, different type
-
--- iso_to_equiv {ℓ} : {A B : Type ℓ} → Iso A B → A ≃ B     library (the usual proof); where it unfolds,  (iso_to_equiv i).0 = i.fun
-```
-
-### 1.6 Cubical proofs, with the spelling crib
-
-```
--- the crib (Cartesian: no ~ ∧ ∨ on 𝕀; coe/hcom take two endpoints; V rather than Glue)
-𝕀   0   1                                   -- the interval and its endpoints          (cubical Agda: I, i0, i1)
-i = 0    i = j    φ ∧ ψ    φ ∨ ψ    ∀ i. φ   -- cofibrations; a variable for one is bound as (φ : 𝔽)
-(i j : 𝕀) → A [ i = 0 ↦ a | j = 1 ↦ b ]    -- extension type: paths, squares, cubes with any partial boundary
-(i : 𝕀) → A [ ]                             -- …with no boundary: the TYPE of lines in A (abstraction and application as for paths)
-(i : 𝕀) → A                                 -- a function from the interval: a pretype (fine as the type of a definition or an argument; in no universe, no coe or hcom, no record or data field)
-[ φ ] → A                                   -- partial elements (brackets free-standing) (Partial, PartialP; the proof is never named — a λ at this type binds A's first argument, and so does a name on a clause's left; such a function's clause takes names alone, and matches in its body (matches §3.8); in a call nothing is written for it)
-[ i = 0 ↦ a | i = 1 ↦ b ]                   -- a system                                 (λ { (i = i0) → a ; … })
-[ ]                                         -- the empty system: what stands, as a term or a type, for whatever is written under faces or hypotheses that can never hold together (kernel/cubical.md "Dead positions")
-A [ φ ↦ u ]      in_s a      out_s t         -- cubical subtype; antt inserts in_s and out_s, a text cannot write them   (inS, outS)
-λ i. e     p i                              -- the ordinary λ and application serve for paths too (§2.4)
-coe r s (i. A) a                            -- coercion along i.A from r to s           (transp, endpoints only)
-fcoe r s (i. X p e) a    tcoe r s (i. X p) a -- what coe computes to at a data type X with indices: between the indices e, and along the parameters p. antt prints them; one rarely writes them
-hcom r s a [ φ ↦ j. u ]                     -- composition: cap first, each face binds its j   (hcomp)
-com r s (i. A) a [ φ ↦ j. u ]               -- heterogeneous composition
-V r A B e      vin r a b      vproj r v e   -- univalence                              (Glue, glue, unglue)
-hcom r s A [ φ ↦ j. B ]                     -- …at cap A : Type ℓ this IS a type (composition in the universe), and may be written where a type is
-([ φ ↦ u ], a)      cap v                   -- …its elements: a pair of the sides and the cap, checked against that type; cap is a name of Prim, not a keyword
-rw L t         rw⁻¹ L t                    -- rewrite the goal along the equations of L, found arguments and motives (§2.5)     (subst with the motive written; Lean's rw)
-rw L at h                                  -- h at its type rewritten along the equations of L (§2.5)     (Lean's rw … at h)
-simp L t       simp L at h                 -- the same by all the equations of L together, anywhere, until none applies (§2.5)     (Lean's simp only […])
-search L       search L depth 7 fits 2000 parts 0  -- a proof by the lemmas of L applied backward; after the list, options: a word and a numeral
-omega only L   grind only L   search only L       -- by the goal, what it binds, and L: the hypotheses are kept out (§2.5)     (Mathlib's linarith only […])
-
--- library definitions, not keywords. The first two are marked  abbrev  and so unfold everywhere (§2.1): a signature
--- that applies a path, a path constructor's type and every  λ i. …  checked against  a ≡ b  have to see the extension type.
--- The others are abstract here (lib/ marks more of them  abbrev ). Their ends still compute, because their types state them:  (p ∙ q) 0  is  a.
-abbrev PathP {ℓ} : (A : 𝕀 → Type ℓ) → A 0 → A 1 → Type ℓ
-PathP A a b = (i : 𝕀) → A i [ i = 0 ↦ a | i = 1 ↦ b ]
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = PathP (λ _. A) a b         -- an implicit given by name; a path constructor's  base ≡ base
-                                             --   is literally (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ i. a
-
-ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-ap f p = λ i. f (p i)
-
-fun_ext {ℓ ℓ'} : {A : Type ℓ} {B : A → Type ℓ'} {f g : (x : A) → B x} → ((x : A) → f x ≡ g x) → f ≡ g
-fun_ext h = λ i x. h x i            -- f, g are inferable: they occur as  f x  (a pattern) in h's type
-
-sym {ℓ} : {A : Type ℓ} {a b : A} → a ≡ b → b ≡ a
-sym {a = a} p = λ i. hcom 0 1 a [ i = 0 ↦ j. p j | i = 1 ↦ j. a ]     -- by composition: cap a, faces p and a
-
-sym' {ℓ} : {A : Type ℓ} {a b : A} → a ≡ b → b ≡ a
-sym' {a = a} p = coe 0 1 (i. p i ≡ a) refl                             -- by coercion of refl along i. (p i ≡ a)
-
-infixr 30 ◌∙◌
-◌∙◌ {ℓ} : {A : Type ℓ} {a b c : A} → a ≡ b → b ≡ c → a ≡ c
-◌∙◌ {a = a} p q = λ i. hcom 0 1 (p i) [ i = 0 ↦ j. a | i = 1 ↦ j. q j ]
-
-transport {ℓ} : {A B : Type ℓ} → A ≡ B → A → B        -- this ≡ is at Type ℓ, so it lives in Type (ℓ + 1)
-transport p a = coe 0 1 (i. p i) a
-
-ua {ℓ} : {A B : Type ℓ} → A ≃ B → A ≡ B
-ua {A = A} {B = B} e = λ i. V i A B e
-
-not_by_transport : transport (ua (iso_to_equiv not_iso)) true ≡ false
-unfolding transport ua iso_to_equiv not_iso not        -- the abstract definitions that the computation below goes through
-not_by_transport = refl
-  -- definitional HERE: coe 0 1 (ua e) a computes to coe 0 1 (_. B) (e.0 a) (the kernel adopts redtt's filler for
-  -- coe at V, universe.md), coe at the closed data type Bool is the identity, and (iso_to_equiv not_iso).0 true is
-  -- not true, i.e. false. At a general B only the PATH  ua-β e a : transport (ua e) a ≡ e.0 a,
-  -- ua-β e a = λ i. coe i 1 (_. B) (e.0 a), under  unfolding transport ua , is available — as in redtt (cool/ua-beta.red)
-  -- and cubical Agda.
-```
-
-## 2. The rules that need words
-
-### 2.1 Lexical structure, layout, files
-
-- **Unicode only, one spelling per token**: `→ λ × ≡ ↦ ⊔ 𝕀`; no `->`, `\`, `forall`. `=` defines, `:` types, `.` ends a λ's binders (`λ x y. t`).
-- **Names and mixfix as in Agda, but for the mark of a place**: a name is any run of non-space characters other than `( ) { } ⦃ ⦄ . ; , @ " « »` (a character that cannot be seen, or that is laid out from right to left, is an error anywhere in a file: elaborator §2.1); `◌` marks argument places (`◌+◌`, `if◌then◌else◌`, `[[◌]]`; a `_` in a name marks nothing, so `max_len` is a plain name), and as in Agda each part between them must itself be a name — `◌in◌`, `◌↦◌` or `x◌1`, with a reserved word or a numeral as a part, is refused at that part (elaborator §2.1); `infixl 6 ◌+◌` / `infixr` / `infix` declare fixity, and — a sanded edge — using an operator with no fixity declaration in scope is an error, unless its name neither begins nor ends with `◌`, as `[[◌]]`. `[` and `]` are name characters (so `[[◌]]` and the constructor `[]` are names); the brackets of systems, `elim` and lists are the *free-standing* tokens `[` `|` `]`, which is why the examples space them (Q8). `[ a, b ]` is `a ∷ b ∷ []`, in terms and patterns, by the `◌∷◌` and `[]` in scope (elaborator §2.3). A section is the operator's name less the outer `◌`s that it fills, and leaves the others open, `(x +◌)` or `(◌+ x)`. An escaped reserved word is a name, `«in»` (not `deriving`, `_` or `?`), and so is an escaped number, `«0»` (`primer-language.md` §4.1). Hover and go-to-definition work from any part of a mixfix application (tooling.md).
-- **Layout is Agda's offside rule**: `where`, `data … where`, `record … where`, `mutual` and `do` open blocks; no brace-and-semicolon alternative, but that a `;` may part two statements of a `do` block.
-  `elim [ … | … ]` cases may share a line.
-  Comments `--` and `{- -}`.
-  No pragmas, no options: `{-# … #-}` is a comment.
-- **Separators, the OCaml convention**: `|` separates the cases of an `elim` and the faces of a system, with an optional *leading* `|` before the first; `;` separates record fields — and `,` tuple components, a list's items, the items of a `from` line's list and those of `open`'s — with an optional *trailing* separator after the last. The formatter (100 columns; elaborator §7.5) writes the optional separator in the multi-line form, so that every line has the same shape (`| pat ↦ body`, `field = e;`) with the closing bracket on its own line and appending or reordering is a one-line diff (a `from` or `open` list and a tuple of bare names are filled, several names to a line), and omits it on one line (`elim [ zero ↦ zero | suc n ↦ n ]`, `record { ε = zero; assoc = +_assoc }`). Considered and not made the default: `elim` and `record` as layout keywords like Agda's `λ where` (no brackets or separators in the multi-line form), because that puts the offside rule inside expressions. §1's examples are not yet in the formatter's layout.
-- **`do`** (elaborator §2.2 (5), §2.3) opens a block of statements and is sugar for whatever `◌>>=◌` and `◌>>◌` are in scope where the block stands, at whatever types they have; a `⦃x⦄` of theirs is looked up as at any use.
-  `x ← e` then REST is `◌>>=◌ e (λ x. REST)`, with `x` one binder of a λ; `e` then REST is `◌>>◌ e REST`; `let x = e` then REST is `let x = e in REST`; the last statement is an expression and stands for itself.
-  Nothing is inserted and no constructor is matched.
-  The block ends at a line left of its statements, at the closer or a `,` `|` of the bracket around it, or at a `where`, `in` or `=` that begins a line at its column.
-  A `;` stands between two statements of the innermost open block, as a new line at its column does, so a block may stand on one line, `do v ← f x ; claim v`, and an inner block there takes the rest; only directly in the braces of `record { … }` or `record r { … }` is the `;` the record's, and ends the block (elaborator §2.2 (6)).
-  `←` stays a name everywhere but at the top level of a statement, and in `(← t)`, alone in its bracket, which is refused as an action where `←` is also a name in scope.
-  **A nested action** `(← t)` in a statement stands for what `t` gives (Lean 4's): `f (← t)` is `x ← t` just before that statement, and then `f x`. The actions of a statement run before it, from left to right, one inside another first, whatever the statement then does with them. An action is lifted out of applications and operators, brackets, tuples, lists, implicit arguments, a record's values, both sides of `A → B` and `A × B`, and the scrutinee of an `elim`. So nothing guards it: in `P → f (← t)` it runs whether or not `P` holds. Anywhere else it is refused: under anything that binds or assumes (a `λ`, a `let … in`, a binder `(x : A) →` or `(x : A) ×`, a case, a line, a face), as another keyword's argument, in a tactic's call, in a pattern, outside a `do`. There write `x ← t` as a statement, or a `do` block. *What AnTT refuses and Lean lifts*: Lean names the binders that refuse (`fun`, a `match` alternative, `let rec`, a `let` that takes arguments) and lifts through everything else. AnTT also refuses under the binder of `(x : A) → B` or `(x : A) × B`, where Lean lifts in silence over `∀ x,` and `(x : A) →`; under a face, a tube, a line or `unfold … in`, which Lean has not; as the argument of a keyword other than `elim` (`coe`, `hcom`, `com`), or of `V`, `vin` or `vproj`; in the type of a `let` statement or of a binder; in a hole; in a tactic's call. *The other way round*: Lean refuses an action in a branch of a pure `if`; AnTT has no `if`, and a user's `if◌then◌else◌` is an operator like any other, which is lifted through. As a tactic's list, `rw (← e) t`, the form keeps its meaning: the equation backward.
-  An error in what the sugar makes is reported at its statement.
-- **A λ, a `let`, an `unfold … in` or a `do` block may end an application or an operator sequence** without parentheses, reaching as far right as it can (elaborator §2.3): `m >>= λ a. f a >>= λ b. g a b`, `after λ r. e`, `coe 0 1 (i. A) λ x. e`. As any other argument it is parenthesized, `map (λ x. x) xs`, also in an operator's inner place, `if (λ n. n) then a else b`. There a `do` block needs none if the operator's next part begins a line left of its statements and right of those of a block around it.
-- **Numerals** (Q1 below is superseded): a numeral at term level is checked, never synthesized, and means what the type expected says: that many successors of zero (700,000 at most, and near that bound the stack can end first) at a data type shaped like the natural numbers, a native extension's literal at the type bound to it (`docs/elaborator/s4-bidirectional-rules.md` §4.5). The one other literal is a **quoted text** `"…"`, read likewise at the type expected: a native extension's literal at `Prim.Native.String`'s `String`, or, for one character, at `Prim.Native.Char`'s `Char`, and refused anywhere else; it ends on its line, and its escapes are Rust's, but for the backslash before a line break (elaborator §2.1). Numerals also occur in `Type 0`, level expressions, the endpoints `0 1` and projections `.0 .1`. A numeral is written in decimal, or as in Rust as a byte, `b'a'`, or in hexadecimal, octal or binary, `0x1f`, `0o37`, `0b1_1111`, with one `_` between two digits where that helps, `1_000` (elaborator §2.1).
-- **Files and modules, the minimum** (the whole account is docs/packaging.md §1, and libraries and the project file are its §2). Visibility is Rust's: things are private to a module and all the modules below that module by default and you can write `pub` to make them public.
-  A library's root module is `src/Lib.antt` and is named as the library. Every other file is a module only because its parent's header says so: "Have `mod` and `pub mod` in the parent, like in Rust".
-  A file begins with its header, the `use` and `mod` lines and perhaps its own `mod … where` line, which stand above its first declaration; below it stand only `use` lines that apply a module, or stand in a named block or begin at one, and `from` lines in `mod _`.
-  `mod X (Γ) where`, with declarations indented below it, is a section whose names are written behind `X` from its end on (packaging.md §1.1).
-  `from lib.Data.Nat use ℕ, ◌+◌ as ◌⊕◌` brings each name of the list into the module, the second under another name. `from` is a word only where it begins such a line. Lists do not nest, but a name may be a path through modules (`from lib.Data use Nat.ℕ, List.List`).
-  `use lib.Data.Nat` brings the one name `Nat`, through which the module's `pub` names are written `Nat.◌+◌`; after `use lib.Data.Nat as N` they are written `N.◌+◌`. A name in a `from` line's list is an item, and a line that begins with `use` names a module.
-  `from c.Set.Basic use *`, a glob, brings every `pub` item of a module below the file's own, and the modules that it passes on by `pub use`, but not its `mod` children, and is refused for any other module; what the file names itself covers what a glob brings, but for a `use` line that gives terms.
-  There is no `hiding` and no `open` of a MODULE (`open` exists only for a record value and under a record's field, §2.2); nor `self`, `super` or `crate`. A path's first name is read in the scope of the module that writes it, among its `mod` children and the names that its `use` lines bring, and then among the libraries, one's own and the declared dependencies (each at the path where a host mounts it, if one does), and `Prim`; behind `package.` among these alone (`packaging.md` §1.2). The prelude, the built-in module `Prim`, is open in every file with no line.
-  `pub` takes no path and stands in front of a signature, `data`, `record`, `ruleset`, `unfolding K = …`, a record's field and the `open` line under it (§2.2), `mod`, `use` and `from`; on the last two it passes a name on to whoever can name this module.
-  A data type's constructors are as public as the type; a record's fields are marked one by one (§2.2).
-  A constructor can also be written behind the name of its data type, `ℕ.zero` or `Nat.ℕ.zero`, in a term and in a pattern, whether or not a `use` line brings it. A definition that is derived for the type, `ℕ.Below`, gives way to a constructor of its name and takes a prime, `W.Below'`.
-  A module has one thing under one name, but for constructors of two types that are not of one `mutual` block: a declaration spelled like a name that a `use` or `mod` line names is refused, unless in a `where` block or where both are constructors, which then share the name (not beside a `pub from` line); `as` renames.
-  But a name and a module that `use` lines bring may share a spelling: after `use Data.List` and `from Data.List use List`, `List A` is the type, `List.nil` its constructor and `List.map` the module's function. Behind the shared name the type's members come first and cover the module's names, which are still written `package.lib.Data.List.x`; a longer path, `List.Sub.f`, goes to the module. So may a definition and a `mod` child of its module.
-    Beside these there are anonymous parametrized blocks `mod _ (Γ) where` (§1.4), whose telescope the elaborator prepends to each definition inside (so from inside the block a name that the block declares is written WITHOUT those parameters, at a recursive call too, and from outside with them: `elaborator/s4` §4.12; by its module's whole path it is written with them inside the block too) — the same lifting a `where` block gets (each `where` definition becomes a top-level definition of its own over those of the clause's variables that it needs, which no text can name and which is printed as `f.@where.go`). A header line `mod M {ℓ} (Γ) where` in `M.antt`, with no indented body, makes the whole file such a block, and `from M {ℓ} t̄ use f` applies such a module, while `from M .. use f` gives the file the parameters of `M` (docs/packaging.md §1.1). Nothing else of Agda's module system (Q2).
-- **Unfolding** (the rules are `elaborator/s4` §4.14): a definition is abstract unless it is marked. After `f : A` and its clauses `f x` is stuck, in the rest of `f`'s own file too, and two calls are equal when their arguments are. A declaration that needs the clauses says `unfolding f g …` on a line of its own, directly under its signature. Its body is then read with those definitions unfolded. Its signature is read with nothing unfolded, whatever the line says. `unfold f g … in e` (`elaborator/s4` §4.15) is the expression `e` read with those definitions unfolded, wherever a type is expected for it, in a signature too, but not in a block's parameters, nor round the result of a recursive call; it reaches as far right as a `let`'s body, and it equals `e` only where they unfold. What is so defined equals its own body only where `f` unfolds, and to unfold a definition is to unfold what its own line names. `abbrev f : A` unfolds everywhere: it is for what a signature has to compute with (`◌≡◌`, `PathP`, a type-valued function). On a line its name is idle, since it unfolds already, and a note says that it can go. An abbreviation that has an `unfolding` line of its own unfolds only where all that its line names does, so to name it on a line does something. `unfoldable pub f : A` lets whoever can name `f` unfold it; without `unfoldable` only `f`'s module and the modules below it may, and where `pub from M use f` passes `f` on, that line begins `unfoldable pub`, or those who get `f` through it cannot unfold it. The marks stand in the order `pattern unfoldable abbrev pub`, or `axiom pub` (§2.2); `instance` stands before them all, and not with `pattern`. On a `mutual` block of functions `unfoldable` and `abbrev` stand on the block and the line stands first inside it. A line first in a `mod _` block is added to the line of each definition inside that is no `abbrev`. A `data`, a `record` and what they generate take neither of those two and compute everywhere. A `where`-bound function takes no mark but `instance`, and unfolds what its enclosing definition unfolds. After Gratzer, Sterling, Angiuli, Coquand and Birkedal, "Controlling unfolding in type theory", whose default this is.
-- **Imported syntax**: `from Host.code use syntax ⟦◌⟧, function` brings, beside ordinary names, a pair of delimiters that encloses text of ANOTHER language: `lemma : P ⟦len⟧ ⟦*src⟧`. The module is supplied by a plug-in of the program that embeds AnTT, which also builds the term that each use stands for (elaborated and kernel-checked like written text) and formats its body. Three rules: the item marked `syntax` stands in the list of a `from` line, so in the file's header; the pair is no term (`map ⟦◌⟧ xs` is refused); a body ends at the closer that the plug-in says: unless it says otherwise at the matching one, the pair counted wherever it stands. From the opener to that closer the text is the plug-in's: nothing there is a comment or a quoted text of AnTT's, so `--`, `{-` and `"` are the other language's to use. `syntax ⟦◌⟧ as ⟪◌⟫` picks other delimiters. A word may stand before the pair, and the pair may then be brackets of AnTT's: `from R use syntax quote {◌}` brings `quote { … }`. (But `quote {-x}` is refused: `{-` is one token, which opens a comment, so no `{` stands there. So too `{!`. `quote { -x }` is fine.) In a file that brings it in, nothing else is called `quote`, escaped or not; `M.quote` and `r.quote` pass. The brackets and the word are special only in a file that marks them. Plain `antt` has no plug-in and refuses such a file at the `use` line, `antt fmt` included.
-
-### 2.2 Declarations
-
-- A definition is a mandatory signature then `f = e` or clauses. **Level parameters**, each perhaps with a lower bound (`{h ≥ 1}`, `{ℓ (h ≥ ℓ + 1)}`: elaborator §4.11), are the brace group right after the name, before the colon — `id {ℓ} : …`, `map {ℓ ℓ'} : {A : Type ℓ} … → …` as in every example of §1, the same place `data`, `record` and `mod _` take theirs (`List {ℓ} (A : Type ℓ)`) and the core text format's spelling; they are schematic parameters of the declaration, not binders of the type — instantiated positionally when needed, all or none and with commas, `id {1}`, `map {0, 1}` — not Agda's `∀ {ℓ} →`, because the kernel has no `Level` type to bind (levels are prenex and schematic); levels are otherwise solved by equations, and what a `data` or `record` holds decides its `Type _`. `Type ℓ`, `ℓ + 1`, `ℓ ⊔ ℓ'`; no bare `Type`, no `Setω`.
-- **`axiom f : T`** (*a hole not intended to be filled in*) declares a name with a type and no definition. The type is checked as any signature is; it stands on its own, so a hole or an undetermined `_` in it makes no axiom; and it lies in some `Type ℓ` (a pretype is refused). Nothing unfolds the name: `f x` is stuck everywhere, two calls are equal when their arguments are, and to whoever uses it an axiom is an abstract definition that nobody can unfold. In its own module and those below it, its name on an `unfolding` line or in an `unfold … in` is idle and draws a note; elsewhere it is refused there, as an abstract definition's is. In a list of `rw` or `simp` (§2.5) an axiom that states an equation is a lemma; one that is a function and states none has no calls to open, and serves only to prove a side condition. The word is a mark and stands where `abbrev` would, `axiom pub f {ℓ} : T`; it goes with neither `abbrev` nor `unfoldable`, and the signature takes no clauses and no `unfolding` line. The word is reserved: a text that used it as a name writes `«axiom»`, which is the same name. An axiom stands at a file's top level or in a `mod _` block, whose parameters then lead its type; not in a `mutual` block, a `where` block, a `data` or a `record`. An axiom is not proved. Its status is `axiom`. A check of something that declares one or rests on one says at best `accepted:with-axioms`, never `accepted`, and `antt check` and `antt report` list those axioms, from the cache too. An imported module's axiom on which nothing that was checked rests does not count. The project file or a flag must name the axioms that do count, or the check is refused. What only a few declarations assume is better taken as a parameter, `mod _ (h : A) where`. Excluded middle and choice are the built-in axioms `Prim.Axiom.lem` and `Prim.Axiom.ac`.
-- `data`: parameters left of the colon are uniform; everything right of it is an index (the kernel has no non-uniform parameters, so Agda's distinction is enforced, not inferred). Either may be implicit or an instance argument. Constructor types are ordinary Π-types that must fit the signature grammar — a field's type either does not mention the types being declared, or is `X ē` / `(ȳ : B̄) → X ē` with `B̄` free of them; anything else is the front end's `NotStrictlyPositive` or `NotASignature` error naming the position (there is no positivity checker to outwit). In particular a *nested* occurrence, the type being declared inside another type former as in `node : A → List (Rose A) → Rose A`, is refused (`kernel/signatures.md` R5), with a kind of its own, `NestedRecursion`: such an occurrence may well be strictly positive, and what AnTT lacks is a form for it. When that type former is itself a data type, as `List` is, the way to write it is to declare the collection as a second `data` declaration in one `mutual` block with the type (laid out as §1.1's `Even`/`Odd`, both with the same parameters and universe): `Forest A` with constructors `fnil : Forest A` and `fcons : Rose A → Forest A → Forest A`, and `node : A → Forest A → Rose A` (Kovács's own way round: thesis §4.1, p. 46). After the block `List (Rose A)` is an ordinary type, so the conversions `Forest A → List (Rose A)` and back are clause functions the user writes, their round trips proved by induction; `Forest A` is equivalent to `List (Rose A)`, not judgmentally equal, so a list lemma is restated for `Forest` or carried across by the conversion. Only a collection of the types being declared needs this: a list of a type declared earlier (`List ℕ`) is an ordinary field. A pair or a record around the type, as in `one : A × Tree A → Tree A`, needs no second declaration: give the constructor one field per component, `one : A → Tree A → Tree A`; a function that takes the pair or the record is then an ordinary definition after it (`one' p = one p.0 p.1`). A parameter applied to the type, as in `inn : F (Mu F) → Mu F`, has no rewrite of either kind: whether the occurrence is strictly positive depends on `F`. A path constructor lists its dimensions and a boundary system on its target (§1.4), i.e. its type ends in an extension type — several dimensions allowed, faces over them whose left side is one equation (both endpoints, one side, a diagonal, `[ ]` for none; no compound face), each face a recursive field or an earlier constructor over its fields and, if it has dimensions, its dimension terms (the torus: `surf : (i j : 𝕀) → T² [ i = 0 ↦ q j | i = 1 ↦ q j | j = 0 ↦ p i | j = 1 ↦ p i ]`), or an `hcom` of such terms (RP²'s `square`, whose far side `sym line` is written out as `hcom 0 1 point [ i = 0 ↦ k. line k | i = 1 ↦ k. point ]` — a face is a term of the kernel's closed boundary grammar, `kernel/hits.md`, and an applied definition is refused there, with the composite to write; faces that unfold definitions are not offered, and nobody has asked for them), or a `λ` over an infinitary field's arguments around such a term, or, between indices of a family, an `fcoe` along the family around one; for one dimension with both endpoints, `x ≡ y` there is the same type (at an indexed family write the family: `Path (F n) x y`). Constructors may be used unapplied (`loop ∙ loop`, `map (x ∷◌)`): the elaborator η-expands them over every field from the first missing one on, implicit ones too, a path constructor to `λ j. loop j` checked against an extension type whose endpoints come from the goal; its arguments cannot depend on `j` or on a missing field, and with one dimension it has just its declared faces. Overloaded constructor names resolve by the type checked against. `mutual` groups data declarations into one kernel signature and clause-defined functions into one tupled recursion (§2.3).
-- `record` (nominal, non-recursive): parameters, fields (possibly none — the empty record is a unit type with η), later fields may mention earlier ones, η definitional; a field's label is a name or a numeral, `pub 0 : N`, as Rust's tuple struct numbers its fields (`v.0` projects it; a later field mentions it in marks, `ok : P «0»`; any field's line may give the later fields a name for it in place of its label, `pub 0 as a : N`; where the labels are just `0`, `1`, …, two or more, a tuple `(a , b)` is a value too, being sugar for `record { 0 = a ; 1 = b }`, but a tuple pattern does not take it apart); construction only by `record { f = e ; … }`, but for that tuple, and from another value by Agda's `record r { f = e }`, where a label gives the field that `r.label` reads, so that `record r { f.g = e }` is `record r { f = record r.f { g = e } }`; projection `r.f` behind a value's name and `(g x).f` behind a term in parentheses or a use of a plug-in's syntax, one atom: `h r.f` is `h (r.f)`; `Monoid.ε` (no space, behind the record's name: a qualified name) is the projection *function*. A path ends at its first value: `M.d.f` is `(M.d).f`, but where `M` has a module `d` it is that module's `f`. A field is private unless it is marked, `pub f : T`, as in a Rust struct. Outside the record's module and the modules below it a private field cannot be projected, opened or named, and `record { … }` can neither make a value of a record that has one nor, as a pattern with no `..`, take one apart. No `constructor` keyword, no copatterns (Q3). **`open`** for one record VALUE: `open t use f, g as h, k.{x, y}` — `t` any term whose type can be inferred and is a record type (`M`, `𝓜.is_monoid`, `MonoidOps-of ◌*◌ 𝟙`), the list mandatory and non-empty (there is no glob open, no `hiding`), a group `k.{x, y}` naming fields of `t.k`, and `k.x` one — brings the listed fields of THAT value into scope as block-scoped names, each carrying the fixity the record's body declared for the field (also under `as`) unless the block declares one for the name itself: a use of an opened name is the projection from the opened value (`x · y` under `open M use ◌·◌` is exactly `M.◌·◌ x y`, so the operator is written infix with the body's fixity where the written projection is prefix only); no kernel or typing rule changes — the check the `open` itself makes is that `t` elaborates, under the block's parameters, to a value of a record type that has the fields (so a wrong or misspelled value is reported at the `open`, used or not, under its first item's name; where the `open` makes a definition of a term, what the elaborator refuses of it is reported under that definition's name, and what the scope checker refuses, a misspelled name say, under the first item's); each use is then checked as the application it is. Where `t` is more than a variable or a definition with `.f` projections (a name that an earlier `open` brought counts as more), the `open` itself makes the definition that one would otherwise write by hand: `t` is scoped and elaborated ONCE, where the `open` stands, before the `open`'s own names are bound, and is admitted as a private definition that unfolds everywhere, closed over the block's parameters, under a name that no text can write (`◌·◌.@generated`, after the first opened name). A use of an opened name is the projection from that definition. So whatever is bound later under the spelling of a name of `t` (a clause's variable, a `λ`'s, a `let`'s, a `where` function) does not capture it. An implicit argument or a blank `_` that `t` leaves undetermined is refused at the `open` (not so for a name, or a name with projections, outside a `where` block: there each use solves such an implicit anew, a known fault), and so is an instance argument left out where `t` is a name, or a name with projections; a hole cannot stand in `t` (a `Parse` error). `t`'s type is inferred: a record literal or a bare `λ` is `CannotInfer`, and is named in a definition first. Opened names must be fresh as a declaration at that point would be, with the one exception named below (in the block, and from a `mod _` body also in the blocks its declarations join — so an opened name never hides a constructor or definition further out in the file (in a `where` block it may, as a function of the block may), while it may hide a name of the prelude and, as a declaration may not, one that a `use` line brought; a clash is an error, resolved with `as`), may not be spelled like a variable in scope there (it would hide them everywhere below), are shadowed by later binders as any name is, take effect from where the `open` stands (above it, in its block, a name so spelled is refused, unless a binder or a nearer block has it, and but for a record's body), leave with the block (a `mod _` body's opened names do not join the enclosing block with its definitions) and are no names of the module, so no other module can name them; `open` stands among the declarations at the top level of a file and inside `mod _` bodies, and in a `where` block, where the value is typed under the clause's patterns before the text below the line is parsed, a name from an earlier `open` counts as its projection, and any other term is made a function of the block; not in a `mutual` block; and it takes no `pub`. An `open` that is refused is reported once, and what uses its names below is skipped; a name that was refused for a clash keeps its other meaning there. §1.5 shows it. Underneath this is the kernel entry `add_record` beside `add_data` — the existing telescope rules plus a name with its own identity.
-  **`open` under a field**: `open p use *` or `pub open p use *` stands directly under a field `p`, whose type computes to a declared record where the record is declared. Where the record of `c` has no field `x`, `c.x` is `c.p.x`, and so on down; the kernel gets the long path. That holds in the record's module and the modules below it, and everywhere if the line is `pub`, which asks for a `pub` field. A field that is named like a field further down is refused at the declaration, whoever can see that one; an opened field named like an opened field further down is not, and the nearest is meant. Literals, patterns and `R.x` look through nothing; the list of an `open t use …` and the labels of `record t { x = e }` do, as `t.x` does. Several fields may be opened; two that lead to fields of one name, or to one record that has a field, are refused.
-  **What such a line brings**: in the types of the fields below `open p use *`, `x` is `p.x`, an operator with its fixity, unless that would move the reading of a name or of an operator's part that is in scope or bound below (what several `*` bring comes together, as one block's names do); before a dot a module of that name comes first, and `(x).f` is the field's. With a list, `open p use x, y`, the names are bound there, hide what is so named outside the record as a field does, and alone come through, at `c.x` too. `y as z` makes `c.z` mean `c.p.y`, and `k.{a}` makes `c.a` mean `c.p.k.a`; a fixity line of the body may name a listed name, and goes with it.
-- **Σ by `×`** (ruled): `(a : A) × (b : B a) × C a b` is one flat structural record type with fields `0, 1, 2` (binder names are surface-only, hence α-equivalence); tuples `(x , y , z)`, projections `p.0`; tuple patterns in λ/`let` binders, clauses and `elim` cases (there beneath the case's constructor only) are irrefutable (the record's η; in binders, sugar for projections, their components names, `_` or tuples — a constructor's name there is refused, since it would only bind a variable, and so in `(x → h)`); in clauses and `elim` cases a tuple's components are patterns in turn — a constructor (or a constructor-spelled name) there is matched, and for generalization and recursive calls the components of an argument count as arguments, so a function on a pair is its curried self (`elaborator/matches/` §8.1 as built). Record types with named fields and no name are the next item (Q7).
-- **A record type with no name**: `record { x : A ; y : B x }` is a type: the kernel's structural record type with those labels. A later field's type may mention an earlier field by its label. The fields are parted by `;`, and a trailing one is allowed. A value is `record { x = a ; y = b }`, with exactly the type's fields, in any order; `t.x` projects. Two such types are equal if they have the same labels in the same order, with equal types; η is definitional; the level is the greatest of the fields'. `record {}` is the type with no field and also its one value: where a type is read or a universe is expected it is the type, and where nothing is expected it is refused. **`×` is sugar for it** ("`(x : A) × B x` will stay sugar for `record { 0: A, 1: B x }`"): a numeral is a label, in plain digits; `A × B` and `record { 0 : A ; 1 : B }` are one type; a tuple is the value with the labels `0`, `1`, …; `.k` projects by the label `k`. So a tuple, and a tuple pattern, fit no such type with other labels, or with these in another order. A later field mentions one whose label is a numeral in marks: `record { 0 : A ; 1 : B «0» }` is `(x : A) × B x`. `LABEL as NAME : A` parts the label from the name by which the later fields mention the field. A field's type is a type like another: no implicit binder, no `pub`, no fixity line. No type is inferred for a value. **Its pattern**: `record { x = p ; y = q }` stands after a `λ` (bare: `λ record { x = a ; y = b }. e`), before a `←`, in a `let`, and inside a tuple pattern or another such pattern. It names every field, each once, in any order, or it ends in `..`, which is `_` at each field that it does not name (`record { x = p ; .. }`); each part is a name, `_`, a tuple pattern or a record's pattern, and is bound to the projection by its label. It cannot fail. At a type that is not yet known it waits for whatever decides the type, and says nothing of it itself. In a clause and beneath a case's constructor it stands where a tuple pattern may, and its parts are patterns in turn. **A pattern with its type**: after a `λ` and before a `←`, a tuple pattern or a record's pattern may state its type, in parentheses: `λ ((x , y) : A × B). e`, `λ (record { x = a } : T). e`. The type is held to the function's domain as a named binder's is, and may determine it; it stands under none of the pattern's names. **Its `open`** is the one above, `open t use x, y as z`. Such a type declares no fixity, so an opened operator has the fixity that the block declares for the name, if it does. A `×` type's component is opened by its number: `open p use 0, 1 as b` brings `«0»` and `b`. **The pattern at a declared record** goes by the same rules, with two refusals more: where a field of the record is private and cannot be named, the pattern is refused unless its `..` leaves that field out; and at a field that takes implicit arguments only `_` stands, since a name that a pattern binds would take them as explicit ones.
-- **Implicit arguments** `{x : A} →` are inferred at each use where the signature determines them — each occurs in pattern position (whole, or by each of its fields) in a later explicit argument's type, the result type or the type of an implicit that occurs so whole, or its type has one value up to η (a record type whose fields, if any, all have such types, or a function into one), found once at the declaration (elaborator §4.11) — and are given explicitly **by name**, `f {A = ℕ}`; in binders and patterns `{n}` puns the name (`sym {a = a} p`, `◌∷◌ {n} x xs`) and is never a level. An **instance argument** `⦃x : A⦄ →` needs nothing to determine it, and is given, matched and bound in its own brackets, `f ⦃x = e⦄`. Left out, it is the one fit in scope: a variable that `⦃ ⦄` binds, or a definition marked `instance` (`instance m : Monoid ℕ`, also in a `where` block; `let instance m = e in t`; from another module, brought by a `use` line). No fit, or two that are not equal, is refused, but at a type with just one value, where it is that value (elaborator §4.11a). No `variable`. `let x : A = e in t` (type optional when `e` synthesizes); holes `?`, `?name` (a name that is not all digits), `{! e !}` do not stop the check of their declaration, and what uses it is checked only under `--allow-holes`; `_` asks for a forced solution, also as a level and where a type is written; `?12 x y` and, as a level, `?ℓ3`, as a goal prints what is not yet decided, are read as `_`. There is no ascription form (Agda has none; a typed `let` or a helper with a signature serves). Which definitions unfold where is §2.1, "Unfolding".
-
-### 2.3 `elim`, clauses, and how the motive is found
-
-Clauses and `elim` expressions are compiled by the compiler of matches. Its rules are `elaborator/matches/`. Its `README.md` has them on a page, each section says what it refuses, and §18.3 has each refusal's code. The kernel has eliminators only, and it checks every term that is emitted.
-
-**Forms.** There are three forms of `elim`:
-
-- `elim [ c p̄ ↦ e | … ]`, as a λ.
-- `elim e [ … ]`, on a scrutinee.
-- `elim e as P [ … ]`, with the motive given. This form states its own type, `P ē e`, and so may stand where none is expected, as in `(elim n as (λ x. ℕ → ℕ) [ … ]) m`, and AnTT prints an eliminator so.
-
-For a `mutual` family there are two ways to write the motive (matches §12.1):
-
-- ONE motive is the scrutinee's type's. Then the cases are that type's alone, and nothing is computed at the other types of the block.
-- There is one motive for each type of the block, in declaration order, `as P Q`. Then there is one case for each constructor of each type, or a catch-all covers it.
-
-A wrong number of motives is the elaborator's to refuse.
-
-A case pattern is a constructor over its explicit fields, in order, a `pattern abbrev` over its arguments, or, after the first case, a name or `_`; an implicit field may be matched by name, `{z = p}`, and an instance field by `⦃z = p⦄` (matches §4.6). Each field is one of the following:
-
-- a variable, not spelled like the function that is being defined (in a clause's patterns too);
-- `_`;
-- `(x → ih)`, naming the hypothesis of a recursive field of the case's own constructor (for an infinitary field `(h → ihh)`, `ihh : (y : B) → P (h y)`);
-- a tuple pattern or a record's pattern;
-- a nested constructor pattern or `pattern abbrev` (matches §12.5).
-
-`(x → _)` is read as `x`. With a motive written, `ih` is the kernel's hypothesis. With one motive at a `mutual` family, a name on a field of another type is refused. With no motive written, `ih` stands for this `elim` applied to the field (for an infinitary field, to its value at each argument). With a motive or without, that field is a variable or `_`; without, its type must end in the scrutinee's own type (matches §12.4). A path constructor's dimensions follow its fields (`squash (x → hx) (y → hy) i ↦ …`, matches §4.6). At its faces the case must agree with its neighbors (matches §14). Cases may come in any order.
-
-**The motive.** Write `G` for the goal.
-
-1. *As a λ*, `G` must have the head form `{z̄} → (x : T) → B`, with `T` a data type. The form opens the leading implicits itself, and it is compiled alike wherever it stands. A `⦃y⦄` or a `[ φ ] →` in front of `x` is bound first, outside the form, with the implicits before it. All that is in scope is fixed: nothing in it is solved, split or bound again (matches §12.2). With no expected type, the form is refused.
-2. *On a scrutinee* with no motive, `elim e [ … ]` is rule 1 at `T → G`, with `e` for its variable. An implicit argument that comes next in the signature is bound in front of the `elim`, so the cases neither bind nor refine it. The indices of `e`'s type solve fields and refute cases. **The goal is not refined**, however: `G` stands in every case as it stands outside, whether or not it names `e` (matches §12.3). Where the goal must follow `e`, use the λ form, `as`, or clauses. Where `e` is a named variable, that name is out of reach in the cases, but for a recursive call that descends on it where no case names a hypothesis (matches §12.1). Applied at once, `elim e [ … ] h`, the expression has no type to be checked against, so there the motive must be given. Not applied, it needs none where a type is written, if a case decides its level.
-3. *With `as P`*, this is the kernel's rule. Every constructor has a case, or a catch-all covers it, and the scrutinee's indices state no equation (matches §12.1).
-
-**Index equations.** Rules 1 and 2, a nested pattern, and every split of a clause tree state an equation for each index. The motive binds the indices, the scrutinee, the equations, and then all that stands after the scrutinee. Nothing before it is bound again (matches §5).
-
-The equations are taken left to right. Each is taken by the first step that applies:
-
-1. a type with one element, or a record at a place that is already opened;
-2. conflict or cycle;
-3. solution of a constructor's forced field;
-4. solution of a variable;
-5. injectivity;
-6. a record, field by field.
-
-Otherwise the match is refused, and nothing is retried (matches §7), but for a path constructor's equations, which are taken again in front of its dimensions (matches §14.2). A step is never deletion (matches §7.10). A variable is solved by a term over what is declared before it (matches §7.6), and over a later argument only as matches §7.6a allows. Where that is refused, declare the later argument first; where the recursion varies that argument, take the equation as a variable and match `refl` in a helper with no recursion. A case whose equations conflict is impossible and omitted. A case under a stuck equation is refused (matches §12.2).
-
-**Clauses are sugar.** A clause's pattern names no induction hypothesis. `(x → ih)` stands in the cases of an `elim` only; in a clause it is a `Scope` error. A clause writes the recursive call in its body, and a `where`-bound function that needs its result is passed it.
-
-`f p̄₁ = e₁; …` is compiled to a tree of splits. At each node the leftmost open column that qualifies is taken. It is split where every remaining clause has a constructor pattern there, and opened where some clause has a tuple or a record's pattern and the rest such a pattern, a variable or `_` (matches §4.5).
-
-**Catch-all clauses**. Where no place has a constructor in every remaining clause, the first remaining clause's leftmost constructor pattern is taken, and a clause with a name or `_` there goes to every case. The first clause that matches takes a case (matches §4.4). So a catch-all stands for one copy of itself in each case that no clause above it takes; its body is checked in each, and each copy holds by `refl`. A clause that covers no case is refused. So is a catch-all that is spelled like a constructor of the matched type that is hidden or not imported. Any case of an `elim` but the first may be `x ↦ e` or `_ ↦ e`, by the same rule.
-
-There is one order of matching, with no search and no second attempt (matches §4.10). A case that no clause reaches, and that its own equations do not refute, is a missing case. To close it, write the absurd clause `f … y = elim y [ ]` (matches §4.8). After compiling, the kernel is asked that each written clause, or each copy of a catch-all, holds by `refl` (`elaborator/s6-what-the-kernel-is-asked.md`).
-
-**Recursive calls.** The kernel has no recursion, and it checks a body with its own name out of scope. Recursion is therefore a node of its own, placed by the calls' text (matches §11.3).
-
-A call is read by its TEXT against the clause's patterns, and at first no value is read (matches §11.2). At an argument's place:
-
-- the call *descends* if what it writes is, constructor for constructor, a proper part of the pattern through recursive fields;
-- it *repeats* if it writes `_` or a hole, leaves an implicit argument out, or writes the pattern again.
-
-Where that refuses the recursion, it is tried again. A blank that unification forces is read as if it were written, unless its value hangs on a variable bound outside the function or on a definition that does not unfold there (matches §11.2a). And a call may write the matched constructor again around its recursive fields' own variables (matches §11.3).
-
-A node stands on a variable at which every call not yet served descends or repeats, and at which one call descends.
-
-- **One constructor deep.** Where the tree splits the node's variable there, and every call that the node serves is one constructor deep, the node is the split itself, with its hypotheses.
-- **Deeper.** Otherwise the node goes through the type's course-of-values `Below`. That is derived for a type with no path constructor, if no type of its `mutual` block has one (matches §11.4). So `half (suc (suc n)) = suc (half n)` and `fib` are written as they read.
-- **Path constructors.** At a type with a path constructor, only calls one constructor deep are served (matches §11.10).
-
-Nodes nest. In `f x zero = zero ; f zero (suc n) = f zero n ; f (suc m) (suc n) = plus (f m (suc n)) (f (suc m) n)` the inner node is on an earlier column (matches §11, worked example 1).
-
-A node generalizes the earlier arguments from the earliest one that a call varies or that an index names (matches §11.5). A blank does not count as varying its argument, unless it is read as written (above). So a call that varies an argument before all that the node generalizes, and leaves it unwritten, is refused where that reading fails: write the argument (matches §11.5, §11.8).
-
-Two more rules on what counts as a call (matches §11.1):
-
-- A call writes no level arguments, or else the function's own.
-- An operator section of the function being defined, such as `(n +◌)`, is a call that leaves its open places out.
-
-Any other occurrence of `f` in its body is refused (`NotStructural`). In `f = elim [ … ]` no call of `f` can descend, so write clauses or name the hypothesis (matches §12.6). The functions of a `mutual` block are compiled together, as one tupled recursion (matches §11.9). So `even`/`odd` on ℕ are written as clauses.
-
-### 2.4 Cubical spellings and the differences from cubical Agda
-
-One λ and one application serve every binder sort: checked against a path, line or extension type `λ i. e` is interval abstraction, against `[ φ ] → A` a partial element — the expected type gives the binder its sort and the core term records it; a separate `⟨i⟩ t`/`p @ i` (cubicaltt's; cooltt, redtt, cctt have one λ) would only help infer unannotated λs, which the elaborator refuses. So a path or a cube is applied like a function, `p i`, `s i j`, `p i x`, and AnTT prints it so (the core text format keeps `e @ r`). The language has no use for the character `@`, and refuses it outside a comment, a quoted text or a byte, `b'@'`. A name that AnTT made holds it, `f.@where.g`, and no text can write one. A name, `@` and a digit with no space between them, `n@1`, is the mark that AnTT prints on a variable which a nearer name of its spelling hides, where it has no other way to write it: it is refused in words of its own. `PathP`, `Path`, `◌≡◌`, `refl`, `transport`, `ua` are library definitions over the one extension-type former (§1.6); the prelude has `Path` too. **Implicit endpoints are determined**: unifying `?a ≡ ?b` against a path type compares the endpoint components under the faces of the path type's *own bound* dimension, which after substituting that dimension is a total constraint in the metavariable's context — a forced solution; the elaborator's "a constraint under a face never solves a metavariable" concerns faces of dimensions in the metavariable's context (elaborator §5.3 has the precise form). A system directly after a term is restriction — `(ī : 𝕀) → A [ sys ]` is always the extension type (any number of dimensions, any faces over them including a diagonal `i = j` or none, `[ ]` — the boundary-less cube, which is the TYPE of lines: `(ī : 𝕀) → A` with no system after it is a pretype (the crib, §1.6), and one passes between the two by a λ; a face may not mention a dimension bound outside the telescope — for that write the cubical subtype under the binder, `(i : 𝕀) → (A [ j = 0 ↦ u ])`), any other `A [ sys ]` the cubical subtype — and standing alone it is a partial element (parenthesize to pass one as an argument); a tube face always binds its dimension, `i = 0 ↦ j. u`, cap before tube; `hcom` is checkable only (its type comes from the goal or a typed `let`; but see the crib, §1.6, for one that stands as a type); `in_s`/`out_s` cannot be written: they are inserted where a subtype meets its base, as a face's proof is where a partial element is used under its face, and neither insertion is reported. **Deliberate differences from cubical Agda:** `0 1` for `i0 i1`; no `~ ∧ ∨`, so `sym` is by `hcom` or `coe`; `coe r s`/`hcom r s` with two endpoints for `transp`/`hcomp` (Agda's `transp` goes `0→1` with a cofibration on which the line is constant); V and `ua e = λ i. V i A B e` for `Glue`; faces `i = 0` rather than `(i = i0)`; systems in `[ … | … ]` rather than pattern λs; path constructors by dimensions-and-boundary or, for one dimension, `≡` (at an indexed family, with the family written).
-
-**`fcoe` and `tcoe`** (the rules: elaborator §4.8). At a data type `X` with indices `coe r s (i. X p e) a` computes to `fcoe r s (i. X p' e') (tcoe r s (i. X p) a)`, and an `fcoe` is a value: so goals and normal forms show the two, and AnTT reads what it shows. Both are reserved words and are written in the shape of `coe`. The line of an `fcoe` is `X` at parameters that do not vary and at its indices. In a path constructor's face an element of the type being declared is moved by `fcoe`: `coe` and `tcoe` are refused around it. The line of a `tcoe` is `X` at its parameters alone, which is no type; the indices of `a`, which the kernel's form carries, are not written: AnTT reads them off the type that it synthesizes for `a`. Where the text of `a` does not fix that type AnTT prints it in a `let`, `tcoe r s (i. X p) (let x : X p[r/i] e = a in x)`.
-
-### 2.5 Tactics: `rw`, `simp`, `search`, `grw`, `cc`, `omega`, `grind`, `grind_qf`, `hlevel`, `assumption`, `reify`, `first_of`
-
-A tactic is an item of a module that stands for code of the elaborator. Its name is followed by the atoms of one of its shapes, a fixed number for each (`search`, `cc`, `omega`, `grind`, `grind_qf`, `hlevel`, `assumption` and `reify` have a shape with none); the call is checked against the goal it stands at and elaborated to an ordinary kernel term (elaborator §4.13). The name is a name like any other, and no word is reserved for it: `Prim` exports `rw`, `rw⁻¹`, `simp`, `search`, `grw`, `cc`, `omega`, `grind`, `grind_qf`, `hlevel`, `assumption`, `reify`, `first_of`, and also `cap` (the cap of an element of a composite type), `V`, `vin`, `vproj`, `in_s` and `out_s`, so they are in scope in every file, `from Prim use rw as rewrite` and `Prim.rw` work, a definition, binder or constructor of yours so spelled shadows them, and a field may be so called (`x.rw`, `R.rw`). A tactic is no term: it cannot be named by itself, passed or applied in part. (`search`, `cc`, `omega`, `grind`, `grind_qf`, `hlevel`, `assumption` or `reify` by itself is a call with no list, not the tactic's name.) The first is the rewrite along paths:
-
-    total_mono : (f g : ℕ →ᶠ ℕ) → g ≤ᶠ f → total g ≤ total f
-    total_mono f g h = rw⁻¹ (total-tsub-add f g h) (le-add_left (total g) (total (f ∸ᶠ g)))
-
-    +_comm (suc k) n = rw (+_comm k n) (sym (+-suc n k))        -- goal: suc k + n ≡ n + suc k;  after the rewrite: suc (n + k) ≡ n + suc k
-    +_comm (suc k) n = rw (+-suc, +_comm k n) refl              -- the same by a list: +-suc's arguments are found in the goal
-
-    law : (L : IsComm A op) (x y : A) → f (op x y) ≡ f (op y x)
-    law L x y = rw (op_comm, L) refl                            -- L fills op_comm's law record, which fixes the operation that its side is about
-
-    lower : P (k + zero) → P k
-    lower h = rw +-zero at h                                    -- +-zero is §1.1's +_idr
-
-**The list.** `L` is one entry or a tuple of entries. An entry whose type ends in a path, under whatever arguments it still takes, is an *equation*. The equations are applied once each, in the order written, each to what the one before has left: `rw (e₁, e₂) t` is `rw e₁ (rw e₂ t)`. But an equation that has filled an argument of an earlier one, as a given, is not applied as well. `← e` at the head of an entry takes `e` right to left (elsewhere `←` is a name, but `(← t)`, alone in its bracket, is a nested action, §2.1, and the name is written `(«←» t)` there). `rw⁻¹ L t` takes every equation of `L` the other way. An entry that takes no further argument is also a *given* (below). The bare name of a definition that is neither has its stuck calls *opened* too (below). A function that is no equation, a lemma's bare name or any other term, is a *rule* for the search for a side condition (but for a constructor's bare name, which is a known fault; below); a note names one that proves nothing and fills nothing, unless it unfolds where the call stands.
-
-**One equation.** `rw e t` checked against `G`, with `e : (x̄ : …) → a ≡ b` ending in a homogeneous path at a Kan type `A`. Each argument of `e` that is not written is a blank, as if `_` stood there, but for this: a side condition that is left off is looked for, and a written `_` is not (below). The first part of `G`, outermost and leftmost, that is an instance of `a` settles the blanks that `a` mentions. If other parts of `G` are instances that differ from it, the rewrite goes on with the first, and a note on the declaration says how many there are (beside a refusal or a hole, or where others read a value): write the arguments to choose another. A blank whose type is a declared record (a law record or a bundle: the goal shows its fields, never the record) is filled before that search, and one that `a` does not mention (a side condition) after it, by the first *given* in the list whose type fits. A side condition that is then still open is looked for among the hypotheses, as `simp` looks for one, if it is an argument that the entry's text leaves off and nothing else in the equation's type depends on it; a `_` that is written is not. The list's rules are tried after the hypotheses: `rw (l, pos-suc)`, with `pos-suc` a lemma; a constructor is written with its blank, `pos-suc _` (a known fault). Then every position of `G` **as it computes** that is judgmentally equal to `a` at type `A` is an occurrence (all of them, outermost); the motive `M = λ (x : A). G[x / occurrences]` must be a well-typed family (where it is not, the occurrences that another term's type ties to `a` are left, with a note, and the call is refused if none remains); `t` is checked against `M b`; the result is the kernel's `coe 1 0 (i. M (e i)) t`, written as a call of the prelude's private `coerced`, whose type `M a` is `G` judgmentally. Taken the other way, `b` is abstracted, `t` is checked against `M a`, and the result is `coe 0 1`: it is `subst M e t` with the motive found rather than written.
-
-**Where it looks.** At `G` with every definition opened that unfolds there (§2.1, "Unfolding": an `abbrev`, and what the declaration's `unfolding` line names) and every eliminator and projection fired that can fire. In the first `+_comm` line, whose declaration has `unfolding ◌+◌` under its signature, the displayed goal does not contain `k + n` at all; `suc k + n` computes to `suc (k + n)`, which does. With `quadruple n = double (double n)` and `double m = m + m`, under `unfolding quadruple double` the goal `quadruple n ≡ k` shows `n + n`, twice. A call of a definition that does not unfold there (`quadruple (n + zero)` with no line), and a call whose own eliminator is stuck (`n + n`, stuck on `n`), stays a call, and its arguments are the positions inside it. What that eliminator waits on, where the definition computes it from its arguments (`g n m = elim (n + m) […]`: `g a b` shows no `a + b`), is seen by `rw` with all arguments written, else only if nothing else is found, or if the list names the definition, which opens the call (where the definition does not unfold it cannot be opened, and a note or the refusal says so unless it proves a side condition); so it is with what stands in a stuck eliminator's cases, and with a call that has taken one step and is stuck again (`max (suc m) n`), which is opened if one of its clauses has fired, unless a stuck term is written in its arguments alone; and a call that is still a function hides its body in the same way (with `plus2 a = λ b. (a + zero) + b`, `Q (plus2 a)` shows no `a + zero`). In those four respects two goals that convert may still rewrite differently. In the goal that is left, what was opened on the way to a rewritten place stays open: after a rewrite under `Le m n`, an `abbrev`, the goal shows what `Le m n` stands for, and a later equation about `Le` has to fit that form, which it does not where a match in `Le` has fired. Searching the whole normal form and folding it back for display comes at a price that many goals cannot pay.
-
-**A hypothesis.** `rw L at h` is `h` with its type rewritten by the same rule. It states its own type, so it can stand under an unannotated `let`.
-
-**No last term.** `rw L` and `rw⁻¹ L` close what is left by the constant path, where it is a path whose two ends are equal, and are refused, showing it, where it is not. What stands after the list is taken for `t`, unless it ends the call. Among arguments the call stands in parentheses: `f (rw e) x`.
-
-`rw L t`, `rw⁻¹ L t`, `rw L` and `rw⁻¹ L` are checked only: under an unannotated `let` there is no goal, and a typed `let` is the remedy; as an argument whose type a LATER argument decides, the call waits for that argument. The motive the form finds is shown on hover over the tactic's name with its occurrences numbered; a hole in `t` shows the rewritten goal. Dimension and cofibration terms are not positions, nor are the boundary a path application carries, and a constructor's parameters; nothing in the context is generalized (a hypothesis `v : T (n + zero)` that must follow `n + zero` goes into the goal first, as for `elim` in §2.3 — through a typed `let`, since the form needs its goal: `let r : (v : T (n + zero)) → … = rw e (λ v. …) in r v`).
-
-Refused, each with its own error kind: no instance, or no occurrence; an ill-typed motive (shown, with the kernel's complaint located in it); an argument that neither the goal, nor the list, nor (if it is left off) a hypothesis, nor the look-up of a `⦃x⦄` settles, a side that is a bare variable (`← +-zero`: every part of the goal fits it), or a goal still mentioning an unsolved metavariable; an entry that is not a homogeneous path where one is needed (a `PathP` over a line that varies, `Prim.Id`); a pretype goal.
-
-Not in this version, on purpose: occurrence selection, an instance that names a variable bound inside the goal (that is for `simp`), `↔`. Its result is a kernel coercion and computes as one: Cartesian `coe` has no regularity, so a rewrite along a path that happens to be `refl` does not vanish on closed terms — at an indexed family a formal coercion remains (`cast_v zero nil` with `cast_v n v = rw (+-zero n) v` is not `nil` by `refl`), exactly as for the `subst` it abbreviates. The price is search: a closed `a` (`suc zero ≡ m`) is looked for everywhere in what the goal computes to; an open one everywhere but inside subterms that cannot hold it (where the context binds a dimension or a cofibration, a position with free variables is searched whatever they are, since beneath a face a term over other variables can be `a`; and where a face makes `a` itself closed — `p i` under `i = 1` — everything under that face is searched). The residue, stated: a system is searched on its minimal clause cover, so of two differently written but equal systems the occurrences found may be numbered differently; and this version has limits around the stuck cubical operations, each reported rather than silent — a `box` (the pair `([ φ ↦ u ], a)` of §1.6) is not searched inside, a position whose type the search cannot derive there is searched inside but not tested itself, and an occurrence beneath a stuck `vproj`, `cap` or total-space coercion (`tcoe`) is refused as `NotYetSupported` (elaborator §4.13 lists them).
-
-**`simp`.** `simp L t` rewrites the goal by all the equations of `L` together, wherever one has an instance, and goes on until none has; `t` is checked against what is left. `simp L at h` does the same to the type of `h`. `simp L`, with no last term, closes what is left as `rw L` does.
-
-    s3 : f (k + suc (n + zero)) ≡ f (suc (k + n))
-    s3 = simp (+-suc, +-zero) refl                              -- several places, several rounds, in whatever order the list is written
-
-    s6 : P (λ n. n) → P (λ n. n + zero)
-    s6 h = simp +-zero h                                        -- under a binder: the instance names the bound n
-
-    s16 : f ((c + a) + b) ≡ f (b + (a + c))
-    s16 = simp (+_assoc, +_comm, +_left_comm) refl              -- both sides are sorted
-
-The list is `rw`'s: equations with or without their arguments, `← e`, givens, names of definitions to open. It looks where `rw` looks, but inside no record that stands whole, and in cases and fired calls only where its own rounds fail; at terms only (a type that stands as an argument is one), innermost first; at each position the first equation that has an instance is taken, the unmarked ones before those marked `←`. An argument of an equation that the instance does not show (a side condition) is filled by a given of that type (here a function is a given too, such as `hf : Injective f`), or by the look-up if it stands in `⦃ ⦄`, or by `refl` where its two ends compute alike, or by `simp` itself with the same list. If nothing after it depends on it, it is also searched for: a hypothesis of its type, listed or not, proves it; so does an instance of a hypothesis that is a function, or of a lemma of the list or of its sets that ends in no path (`≤_refl` for `k ≤ k`), whose own premises are proved in the same way, at most three lemmas deep; and a function type is entered. An equation that only permutes its variables (commutativity) is applied only where that makes the term smaller in a fixed order, so it ends. Where a rewritten place would leave something beside it ill-typed (`P (n + zero) v` with `v : W (n + zero)`), that place is left alone, the rest is rewritten, and a note says so. With a last term nothing is tried at the end: where `x ≡ x` is left, write `simp L refl` or `simp L`.
-
-**`↔` lemmas**. An entry that ends in a pair of converse functions, `(A → B) × (B → A)`, which is what the libraries' `A ↔ B` stands for, is an equation between two types: `simp` puts `B` for an instance of `A`, and `← e` puts `A` for `B`. No path need lie between the two, so it is applied only where a function can be carried through: at the goal itself, at the codomain of a function type, at its domain if the codomain does not mention the variable, and at a field's type of a record type `×` if no later field's type mentions the field, or at its last fields read as a pair; and so on inward, through what `¬`, `↔` and any other definition that unfolds there stand for. A place is tried before its parts. An argument of anything else (`∥ A ∥₁`, `Dec A`, `F A`) is such a place only if the list holds a congruence for it, `(X ↔ Y) → (F X ↔ F Y)`. Arguments, side conditions, permutations and loops are treated as for a path. The term is made of `let`s, λs, record values, projections and the lemma's two halves. A list that held such a lemma only to prove a side condition now rewrites by it too.
-
-    mem : ((x : α) → x ∈ s → x ≡ a ⊎ x ∈ t) → (x : α) → x ∈ s → x ∈ insert a t
-    mem h = simp mem-insert h                                   -- with mem-insert : x ∈ insert a t ↔ (x ≡ a ⊎ x ∈ t)
-
-**Named sets.** `ruleset nat_laws = (+-zero, +-suc, ← lemma, other_laws)`, at the top level of a file or of a `mod _` block (one with parameters must hold something else too), names a list of lemmas. Each entry is the bare name of a declared lemma or of a constructor (perhaps marked `←`), of a definition to open, or of another set. A set is a named list and nothing more: nothing is asked of a lemma there. The name takes `pub` (its members must then be `pub` too) and is brought in by a `use` line like any other name. It stands as an entry of the list of any tactic's call, `simp (nat_laws, h) t`, for its members in their order, and the call does what it would do with them written there. It is no term, and takes no `←`.
-
-Refused: a list none of whose equations can be applied in the goal (the message says why of each that looked fitting); an equation whose side to be found is a bare variable; a pretype goal. Three kinds of list that go on for ever are refused early, and the equations named: a list whose equations undo one another within eight rounds, and, by a rule of thumb, a list with an equation that puts back the very term that it has rewritten, three rounds running, or that fits its own result eight rounds running. Others that go on for ever end at the call's own ceiling of 10,000,000 steps, which a higher `--step-limit` does not raise, and the refusal names those of the last round. Not in this version: rewriting by a path at type positions. The rule is elaborator §4.13.
-
-**`search L`** proves the goal that it stands at by applying lemmas backward (elaborator §4.13). The goal is closed by a hypothesis or a listed term of its type, or by `refl`. Otherwise a hypothesis that is a function, or a lemma of `L` or of a set that `L` names, is applied if it proves an instance of the goal, and its own premises are proved in the same way, at most five lemmas deep unless the call says otherwise (`search L depth 7`). A function type is entered: its argument becomes a hypothesis. The shallowest proof is found first, with the exceptions below. The hypotheses count whether or not they are listed, unless the call begins with `only` (below). They are the variables that can be written where the call stands, and those that `⦃ ⦄` binds, also unwritten or as `_` (elaborator §4.11a), the last bound in the text first: a variable bound as `_`, an implicit argument that the text does not bind, the scrutinee of an `elim` inside its cases where writing it is refused (`ScrutineeInCase`), a clause's induction hypothesis and the function under definition are none, so `search` writes no recursive call; nor is a `where`-bound function, which is no variable. `simp`'s side conditions go by the same list. Nothing outside the context and the list is looked at but the instances in scope, for a lemma's `⦃x⦄`, nothing is rewritten but as a late rule (a goal that nothing else proves is rewritten by the entries that end in a path, as `simp` rewrites, an entry marked `←` from right to left, and what is left is proved in the same way; a deeper proof without rewriting is taken before a shallower one with it), and an argument of a lemma that its conclusion does not show and on which a premise depends, such as transitivity's middle term, is taken from a hypothesis or a listed term that proves a premise which shows it, or, in a later attempt, from `refl` at such a premise, if both its ends are constructors' applications or it is a field of a record that is being built. Until the argument is known no lemma is tried at such a premise. Such a proof is looked for only where the search without it has found nothing: a deeper proof without it, if that search finds one, is taken before a shallower one with it. Late searches also try the fields of records, prove a record by its fields and a path by congruence closure, look for an empty type, and ask `omega` and `grind` if the list holds `arith`: `primer-tactics.md` has them in order. Where no proof is found the call is refused (`NoProofFound`), and the refusal says whether a bound was met and which lemmas fit the goal. There is no `Prop`: the term is the first proof found, and a goal that is data is proved like any other. In a signature a note shows the term, since others read it there.
-
-    le-two : (k : ℕ) → k ≤ suc (suc k)
-    le-two k = search (≤_step, ≤_refl)
-
-**`search`** with no list is the same by the hypotheses alone. The bare name is a call at the end of a clause, among arguments, and in parentheses. Elsewhere an item that stands after the name is taken for its list, unless it is the word `only` before a list, an option's word before its numeral (`search depth 7`) or a part of an operator that comes after an operand, as the `∙` of `search ∙ p`. Among arguments a call with a list, a word or an option stands in parentheses: `f (search L) x`.
-
-    climb : (P : ℕ → Type 0) (step : (n : ℕ) → P n → P (suc n)) (base : P zero) → P (suc (suc zero))
-    climb P step base = search
-
-**`grw L t`**, or **`grw L`**, rewrites the goal `R a b` by lemmas that end in a relation which need be no path (elaborator §4.13). The list holds the *rules* to rewrite by, `h : S x y` or `← h`, taken in order, each once; the *congruences* that the walk may go under, `Rᵢ a b → R (f … a …) (f … b …)`, whose premise may stand under binders or run the other way; `R`'s *transitivity*; and its *reflexivity*, for a congruence that varies several arguments. They are told apart by the shape of their types, and any of them may come from a named set: a rule that a set holds is taken where the set's name stands. `h` puts `y` for an instance of `x` at a covariant place of the goal's left side or a contravariant place of its right side, and `← h` puts `x` for `y` at the others. `t` is checked against what is left; `grw L`, with no `t`, closes what is left by the listed reflexivity.
-
-    step : d ∗ upd (a ∗ e) ⊢ c                                  -- with ab : a ⊢ b
-    step = grw (via, mono_l, mono_r, upd_mono, ab) rest           -- rest : d ∗ upd (b ∗ e) ⊢ c
-
-**`cc L`**, or **`cc`**, proves the goal `a ≡ b` from equations by congruence closure (elaborator §4.13). The equations are the entries of `L`, each a path with its explicit arguments written, and the hypotheses that are paths; if those do not do, the fields of hypotheses that are records, and then the laws of constructors (`primer-tactics.md`). They are taken in any order and either way round, so the list needs no `←` and no thought about what comes first. (Where a type depends on what is rewritten, the kernel may refuse the proof that is read off, and an equation that is true and not needed can be the cause: elaborator §4.13.) `x ≡ y` gives `f x ≡ f y`, under applications, constructors, pairs and record values, and projections. A term and what it computes to count as one, and so does each form on the way, as one definition after another is opened. A lemma wants its explicit arguments written (`cc +-zero` is refused: write `+-zero a`); an implicit argument that is left open is found in the terms of the goal and of the other equations. After an equation has been used `cc` computes again where that has put a constructor's application, a numeral, a record value or an applied λ into a term (elaborator §4.13). A goal `(x : A) → B` is entered, with `x` for a hypothesis. In a term it does not go under a binder, or into a type that is no application (`List A` is one, `A → B` and `A × B` are not): `rw` and `simp` do. Equations that make two constructors equal prove any goal that lies in a universe, `⊥` too.
-
-    join : f (g a c) ≡ f (g b d)                                -- with p : b ≡ a, q : c ≡ d
-    join = cc (q, p)                                            -- or `cc`, if p and q are hypotheses
-
-**`omega L`**, or **`omega`**, proves an order or an equation between native numbers, or `⊥`, by linear arithmetic (elaborator §4.13). `L` holds any facts that are no hypotheses. The hypotheses in reach are read without being listed. A goal that is a record, a pair or a function of such statements is proved part by part.
-
-    grows : i + i + 2 ≤ n + n                                   -- with h : i < n
-    grows = omega
-
-**`grind L`** proves a goal by arithmetic, equations, cases and lemmas in one search, **`grind_qf L`** does so from facts alone, **`hlevel L`** proves `IsProp T`, `IsSet T` or `Discrete T` by the structure of `T`, **`assumption L`** proves a goal by its parts from what is at hand, and **`first_of (c₁, …, cₙ)`** makes the next call where one is refused. `primer-tactics.md` has all five.
-
-**`only`** before the list keeps the hypotheses out of a call: `grind_qf only (s.test, e)` reads its goal, what the goal binds, and its list, and `grind_qf only` has no list. It is a word at that place alone. `rw`, `simp`, `grw`, `reify` and `first_of` do not take it.
-
-**`reify L`** finds the expressions for a proof by reflection. That page has it too.
-
-## 3. Absent on purpose, and the settled questions
-
-**Absent:** `with`, `rewrite` (Agda's, which abstracts in the context and matches on `refl`; the `rw` form of §2.5 is a checked term former and not that), λs that match a constructor, other than `elim`, simultaneous abstraction over several terms (nest `elim`s); `variable`; `constructor`, copatterns, records-as-modules; coinduction (no kernel change, and M-types go in a library), sized types; irrelevance and `Prop`; `postulate` blocks (an axiom is declared by itself, `axiom f : T`: §2.2); `abstract` blocks (every definition is abstract unless it is marked: §2.1, "Unfolding"); pragmas, options, `BUILTIN`, literal overloading that a user can extend (a numeral's meaning is fixed by the expected type, §2.1); Agda's `syntax` and `pattern` declarations (a `pattern abbrev` names a pattern); reflection, macros, idiom brackets; `~ ∧ ∨` on the interval and `Glue`; ASCII alternates; a termination checker to persuade (recursion exists only as the translation in §2.3, whose output the kernel checks).
-
-**Q1–Q8, settled:**
-- **Q1.** No numeric literals at term level for now; numeral sugar for the one structurally-recognized ℕ type when a fixture needs it; kernel arithmetic stays a separate, later decision. *(Superseded: numerals are check-only; they go by the expected type's shape, at every type of that shape and not at one; §2.1 "Numerals".)*
-- **Q2.** Anonymous parametrized blocks `mod _ (Γ) where` are kept — the only module feature beyond `import` (docs/packaging.md §1) and `private`. *(Those two are now `use`, `from`, `mod` and `pub`, and a whole file may be a block that a `use` line applies: §2.1 "Files and modules".)*
-- **Q3.** Records have no `constructor` line and no copatterns: construction by literal (also from another value), use by `r.f` — and by `open r use …` for block-scoped field names with their fixities (§2.2 "record"); no glob `open` but `open p use *` under a field (§2.2), none for modules.
-- **Q4.** When an index is not a variable (`vhead (x ∷ xs) = x`) the elaborator inserts and solves the index equation automatically as in §2.3, "Index equations"; `antt print` shows them in the compiled term.
-- **Q5.** Deferred to the elaborator's second stage, with the first version saying so in its error messages: mutual recursion over one type without hand-tupling (built, `elaborator/matches/` §11.9), and constructor patterns on fields of indexed type (built too). (Course-of-values recursion — `fib`, via the derived `Below` — is built, `elaborator/matches/` §11.7; at indexed families too.)
-- **Q6.** A missing `elim` case is an error; write `c p̄ ↦ ?` for a hole.
-- **Q7.** No anonymous named-field record types (`→ record { x : A ; y : B x }`) in the surface; `×` and declared `record`s only. *(Reversed: the surface has anonymous records, and `(x : A) × B x` stays sugar for `record { 0: A, 1: B x }`: §2.2, "A record type with no name".)*
-- **Q8.** `[` and `]` are name characters as in Agda (`[[◌]]`, `[]` are names); systems, `elim` and lists use free-standing `[ | ]`, and a tightly written `[i = 0 ↦ a]` gets a pointed lexical error.
+Built as `antt fmt` (`crates/antt-elab/src/fmt.rs`); the canonical form in full, with its width of 100 columns, and the tested guarantees (parse-stability, idempotence, one layout), are `elaborator/s7-report-and-formatter.md` §7.5. It writes through a link, by the fixities of the project in which it is run: in a tree that you did not write it can so change what a file outside says, so use `--check` there.
+
+## `antt check --no-advice`
+
+For a FILE of many attempts, most of which are refused. `antt check` and `antt report` then skip the further runs that add words to FILE's refusals, probes and open blanks: the trial runs for an `unfolding` line, a tactic's advice, what two sides compute to, what would fit a blank, and the look for a missing name. Verdicts, kinds and places are the same. FILE's records are neither read nor written, so all of it is elaborated again.
+
+## `antt check --allow-holes` (as built)
+
+There are `antt check` and `antt check --allow-holes`.
+The flag goes on
+`antt check FILE`, `antt check DIR` (every module of the libraries it checks) and `antt report
+FILE|DIR`; not on core files, which have no holes. Without it nothing changes. With it, a definition
+whose signature checks but whose body has holes (`?`, `?name`, `{! e !}`; no undetermined
+implicit but one that waits for a hole) is admitted by its signature as a definition with no body, so that everything after it —
+importing modules included — is elaborated and checked; it keeps status `has-holes` and its goals
+(`docs/elaborator/s5-metavariables.md` §5.7). A definition whose body is refused or leaves an implicit undetermined mostly stands by its signature too, and stays refused (`primer.md` §2.2 has the exceptions). The WHOLE declaration is opaque, not the
+hole: a function defined by clauses with a hole in one clause computes on none of them, and a
+record value with a hole in one field has no projections that reduce. `antt check` then prints the usual error
+lines and, for a project, "M module(s) (… with holes)". Goal blocks are printed only for the file
+NAMED on the command line, or under `--goals` for the modules under DIR, one per hole; any other module has its
+holes COUNTED on its summary line instead (their goals are not worked out; a host chooses by `CheckOptions::shows_goals`) — "… N with holes (K holes; admitted by their signatures:
+--allow-holes)", and for an import "module `M` (imported) has K holes in N declaration(s) …; `antt check
+--allow-holes FILE` shows them" (one line between them where more than three imports have holes: s7 §7.2) — because a tree of erased proofs has thousands of holes and the goals being worked on are one
+file's, which checking that file shows (bare `name = ?` aside: s7 §7.2) and `antt report` lists in full; `antt report` adds `assumed` and
+`depends_on_holes` per declaration (every hole that stands under it, at any remove; also a definition whose body was refused and which stands by its signature: `depends_on_refused` lists those), `holes: {declarations, goals}` on the file and on each module,
+the verdict `accepted:with-holes`, and in its top-level `trust` the names of every definition of the session so admitted (s7 §7.1). Exit status: 0 when the verdict is `accepted`, `accepted:with-axioms` (`antt check` then ends with a line for each axiom that what was checked declares or rests on, the summary line of a file or module that declares some counts them, `, 2 axioms`, and `antt report` has them under `axioms`) or
+`accepted:with-holes`; 3, "could not tell", when it is `out-of-memory`, `out-of-stack`, `memory-limit`, `step-limit` or `body-not-handed`, or
+`rejected:elaborator-bug`, where only an internal error in AnTT rejected or stopped anything; 2 when it is `no-module` (the file is no module of a library and was not checked; but 1 for a project that holds such a file); 1 otherwise (`rejected:user`: an error; an undetermined
+implicit; a hole in a signature; a stop for an error in the text; an axiom that is not accepted, below) — plain `antt check` on the same tree exits 1, which is the
+finishing line. One caveat for
+whoever fills the holes afterward: a dependent admitted under the flag keeps a valid kernel
+term for any body written later, but its SOURCE, re-elaborated against the filled tree, can come
+back `unsolved` where the elaborator had inferred an implicit through the assumed definition's
+apparent injectivity (`lemma _` resolved because `lemma` was opaque, and the filled `lemma` unfolds there, as an `abbrev` does) — an implicit to write,
+never a wrong admission. It can also be refused: an `unfolding` line or an instance over a hole is held to some of its rules only once the hole is filled. `antt lsp`, `antt tokens` and `antt info` at a position always analyze as under this flag. What `antt info` says it filled in goes by a check without it.
+
+## `--allow-axioms` and the key `"axioms"` (as built)
+
+A check accepts only the axioms that are named, each by its whole name as the report's `axioms` has it: in the list `"axioms": ["lib.M.f"]` at the top of the checked project's `antt-project.json`, or by `--allow-axioms NAME,…` on `antt check` and `antt report`. A run has what either names; no dependency's project file is asked; for a core file the flag alone counts.
+A file or a library that declares an axiom, or rests on one, that is not named is refused: the verdict is `rejected:user`, the exit status 1, and `antt check` ends with a line of the kind `AxiomNotAccepted` for each such axiom. The report has them under `axioms_not_accepted`, at its top and, for a DIR, in the entry of each module that was asked for. Every declaration keeps its status, and the cache is used and written as if all were accepted.
+To import a module that declares or uses an axiom costs nothing where nothing that is checked rests on the axiom. A file rests on each item that it passes on by a `use` line marked `pub`, through a glob too, but not on what a module, a block or a set holds that it passes on whole (a host's check above a stale step may miss one: `soundness-record.md`, row C104; and a link into the project that goes while the check runs makes its library count as outside: row E291).
+A check of a whole project checks its library and all that it mounts. But a mounted library whose sources lie outside the project's folder, both as written and on disk, is an outside dependency: its axioms count only where one of the project's own libraries rests on them. A note names the others, and the report has them under `axioms_only_in_dependencies`. To hold such a library in full, check its own folder. The language server shows the refusal as an error in a surface file, by the project file's list.
+
+## `--allow-native-ext` (as built — the flag, the registry and the trait; `nat`)
+
+There is a flag `--allow-native-ext ext1,ext2,...`, and the `--help` text shows all available extension names.
+The flag goes on `antt check FILE|DIR`, `print`, `nf`, `type` and
+`report`, anywhere among the arguments, with a comma-separated list of extension names: `antt check
+--allow-native-ext nat,list FILE`. Every name must be one this build offers — `antt help` (or `--help`)
+lists them under the flag, one line each with what it makes native and what it requires — and an extension's
+requirements must be named with it: `list` alone is refused with `"list" requires "nat"; name it too
+(nat,list)`, so that the flag as written, with the project file's list (below), is the whole of what the run trusts. An unknown name, a name given
+twice, an empty list or the flag given twice is a usage error (exit 2) that says which.
+
+What `nat` does: a file may write
+`from Prim.Native.Nat use ℕ, ◌+◌, …`. The module is ordinary checked AnTT that ships with the
+extension, under the names of `std.Nat`:
+`ℕ` with `zero` and `suc`, `std.Nat`'s numbers, operations and types (`one two three pred + * - / % ^ min max ≤ < ∣ Fin`), the three-way `compare` into `Ordering`, and `divmod`.
+A file that also holds a unary `ℕ` renames at the `use` line: `from Prim.Native.Nat use ℕ as ℕᴺ, suc as sucᴺ, …`.
+A numeral checked against this `ℕ` is a native literal, a closed constructor term of it evaluates to
+one, and fifteen operations (`+ * - / % ^ min max compare bit_and bit_or bit_xor shift_left shift_right log2`) take the native answer on literals and are stuck on anything else, where their clauses are lemmas in child modules: `use Prim.Native.Nat.add`, then `add.suc`; those of the six on binary digits stand in the module itself, as `bit_and-bitwise`.
+Nothing is opened by default, and a file that neither names the module nor calls `omega`, `grind` or `grind_qf` gets the verdicts of the theory and the
+normal forms it gets without the flag, in the same number of steps. Where neither the flag nor the
+project file enables the extension the import is refused, naming both.
+
+What `char` and `string` do (`--allow-native-ext nat,char,string`): a file may write
+`from Prim.Native.Char use Char, …` and `from Prim.Native.String use String, [], ◌∷◌, ◌++◌, len, …`. A `Char` is a Unicode scalar value, a number with a proof; a `String` is a list of `Char`s by its two constructors. A quoted text checked against either is a literal, held as UTF-8, a closed constructor term evaluates to
+one, and eight operations (`len_utf8`; `++ len count compare char_at slice find`, with Rust's meanings: a length and a position count bytes) take Rust's answer at literals and are stuck on anything else, where their clauses are lemmas (`use Prim.Native.String.len`, then `len.cons`; `len_utf8_def`).
+
+`antt report`'s `trust` lists the extensions enabled, the definitions computed natively, and the kernel items in
+whose checks an extension answered. `antt check`'s
+summary line, for a surface file and for each library of a project, names the extensions enabled and says in how
+many of the kernel items the session admitted native code answered in the check, imports included (on
+a library's line, of the items of that library's modules and of those that they reach, since one session
+holds all the libraries). A check that failed and the elaborator's own work are not counted. Nor is an item admitted on trust
+from the cache, which has no check in the session: the line says so, and counts the cached modules that name an extension's module. `list` is still a
+name only. The cache works under the flag. `antt info` and
+`antt tokens` take the flag too. The project file can enable extensions too, for every command on the project and for the language
+server, which takes no such flag: `"native-extensions": ["nat"]` at its top. The flag on the command line and
+that list, as written, together name every extension that a run trusts; the summary line says which of the two enabled each (the flag, where both name it),
+and so does a diagnostic at the top of a document in an editor (information, kind `NativeCode`).

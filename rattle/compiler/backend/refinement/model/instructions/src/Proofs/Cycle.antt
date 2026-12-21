@@ -1,168 +1,245 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rules for a whole cycle: fetching an instruction, and running it.
+-- A cycle leads to running the instruction that the code encodes.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from RattleLemmas.Processor use Core, State
-from RattleX86Execution.Environment use
-    CanFaultAfterStores, CanPage, Environment, IsPaging, OnlyPages, SavingWp, Wp, context_of
-from RattleX86Execution.Proofs.Representation use Represents_is_user
-from RattleX86Execution.Proofs.Rules use
-    CanFault_of_stores, Wp-Yields, Wp-bind, Wp_of_same_tree, Wp_weaken
-from RattleX86Execution.Proofs.Saving use saving_wp-bind
-from RattleX86Execution.Proofs.Trees use
-    TreeWp-ask, TreeWp-bind, TreeWp-raise, TreeWp-ret, TreeWp_weaken
-from RattleX86Execution.Representation use
-    ExecutesRestartably, MayLeaveFlags, Meaning, Represents, View, without_memory
-from RattleX86Execution.Trees use TreeWp, saving_wp
-from RattleX86Execution.User use IsEnabled, IsUserState
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌^◌
+from RattleLemmas.Memory use can_fetch
+from RattleX86Execution.Environment use Environment, HasBytes, context_of, permits, place_of
+from RattleX86Execution.Proofs.Addresses use
+    Yields-checkLass, Yields-linearAddress, Yields-programAccess, wrap-b64
+from RattleX86Execution.Proofs.Places use can_read_of_permits
+from RattleX86Execution.Proofs.User use IsUserState-addressWidth, IsUserState_of_fixed
+from RattleX86Execution.Proofs.Yields use Yields-regs, bind_of_Yields
+from RattleX86Execution.User use IsFlat, IsUserState, Yields, fixed_part, user_access, with_rip
 from RattleX86Instructions.Cycle use
-    IsAt, TreeLeadsTo, after_fetch, arrives, fetches, pages, translates
-from RattleX86Instructions.Proofs.Checks use Yields-singleStep, run_untracked
-from RattleX86Instructions.Proofs.Fetching use LeadsTo-instructionCycle, fixed_part-after_fetch
-from RattleX86Instructions.Proofs.Vectors.Units use CanEnter_of_enabled
-from RattleX86Instructions.Vectors use enables_unit
-from X86.Base.Address use Contents
-from X86.Base.Bits use Bits, toNat
-from X86.Cycle use instructionCycle, singleStep
-from X86.Init use false, some, true, ◌≡◌
-from X86.Insn.ExecUnit use Instr-unit
-from X86.Insn.Instr use dispatch, run
+    IsAt, IsCode, LeadsTo, TreeLeadsTo, after_fetch, arrives, fetches, pages, translates
+from RattleX86Instructions.Proofs.Checks use
+    Yields-beforeFetch, Yields-dialectOf, watchingAccesses_unwatched
+from RattleX86Words.Lists use Every
+from RattleX86Words.Proofs.Addresses use canonical_of_low
+from RattleX86Words.Proofs.Equality use beq_of_eq
+from RattleX86Words.Proofs.Lists use Every-cons
+from RattleX86Words.Proofs.Words use toNat-add-ofNat_of_lt
+from X86.Base.Address use Bytes, Bytes-loc, Contents, PAddr
+from X86.Base.Bits use Bits, Byte, toNat
+use X86.Base.Table
+from X86.Cycle use
+    Instr-runWithTraps, Instr-runWithTrapsAs, cycleWith, cycleWithin, instructionCycle, runFetched,
+    singleStep
+from X86.Decode.Parser use Parser
+from X86.Fetch use fetch, nextByte, within
+from X86.Init use
+    Bool, List, [], eqBits, eqList, false, refl, some, true, if◌then◌else◌, ◌#◌, ◌&&◌, ◌++◌, ◌∷◌,
+    ◌≡◌
+from X86.Insn.Instr use run
+use X86.Machine.Prog
 from X86.Machine.Prog use Prog
+from X86.Proofs.Encode.Feed use Parser-feed
+from X86.Sem.Access use fetchCode, locateCode
+from X86.Sem.Physical use aligned, translate
 use X86.Sem.Sem
-from X86.Sem.Sem use Sem, ◌>>=◌, ◌>>◌
-from X86.State.Interrupt use Exception
-from X86.State.Regs use Regs
+from X86.Sem.Sem use Sem, pure, ◌>>=◌, ◌>>◌
+from X86.State.Regs use Regs, Seg
+from X86.State.Translation use Access-isShadow, Access-isUser, AccessKind, Translation
+from X86.Std.BitVec use add, ext
+from X86.Std.List use length, map
 from X86.Syntax.Instr use Instr
-from X86.Syntax.Operand use Encoding
-from std.Path use ◌∙◌
+from std.Path use ap, sym, ◌∙◌
 
--- ## Skipping the fetch
+-- ## The rules of `LeadsTo`
 
-mod _ {env : Environment} {memory : Contents} (can_page : CanPage env memory) {A : Type 0}
-    {rest : Prog A} where
-  pub TreeWp-TreeLeadsTo : {Then : A → Contents → Type 0} {tree : Prog A}
-      → TreeLeadsTo env memory rest tree
-      → TreeWp env.space (λ fault last. IsPaging env last fault) rest memory Then
-      → TreeWp env.space (λ fault last. IsPaging env last fault) tree memory Then
-  TreeWp-TreeLeadsTo (arrives same) holds = rw same holds
-  TreeWp-TreeLeadsTo (pages permitted may_page) _ =
-      TreeWp-raise (IsPaging.paged_out permitted (can_page.out may_page))
-  TreeWp-TreeLeadsTo (translates allowed later) holds =
-      TreeWp-ask allowed λ found fits. TreeWp-TreeLeadsTo (later found fits) holds
-  TreeWp-TreeLeadsTo (fetches allowed later) holds =
-      TreeWp-ask allowed λ _ same. rw (← same) (TreeWp-TreeLeadsTo later holds)
+mod _ {env : Environment} {memory : Contents} where
+  pub TreeLeadsTo-bind :
+      {A B : Type 0} {result : A} {second : A → Prog B} {rest : Prog B} {first : Prog A}
+      → TreeLeadsTo env memory (Prog.ret result) first
+      → TreeLeadsTo env memory rest (second result)
+      → TreeLeadsTo env memory rest (Prog.bind first second)
+  unfolding Prog.bind
+  TreeLeadsTo-bind (arrives returns) goes_on = rw returns goes_on
+  TreeLeadsTo-bind (pages permitted may_page) _ = pages permitted may_page
+  TreeLeadsTo-bind {second} (translates allowed later) goes_on =
+      translates allowed λ found fits. TreeLeadsTo-bind {second = second} (later found fits) goes_on
+  TreeLeadsTo-bind {second} (fetches allowed later) goes_on =
+      fetches allowed (TreeLeadsTo-bind {second = second} later goes_on)
 
-  mod _ (Faults : Exception → Regs → Contents → Type 0) (saved : Regs)
-      (only_pages : OnlyPages env Faults saved) (Then : A → Regs → Contents → Type 0)
-      (holds : saving_wp env.space Faults Then rest saved memory) where
-    saving_wp-TreeLeadsTo : {tree : Prog A}
-        → TreeLeadsTo env memory rest tree
-        → saving_wp env.space Faults Then tree saved memory
-    saving_wp-TreeLeadsTo (arrives same) = rw same holds
-    saving_wp-TreeLeadsTo (pages permitted may_page) =
-        only_pages.1 _ memory (IsPaging.paged_out permitted (can_page.out may_page))
-    saving_wp-TreeLeadsTo (translates allowed later) =
-        (allowed, λ found fits. saving_wp-TreeLeadsTo (later found fits))
-    saving_wp-TreeLeadsTo (fetches allowed later) =
-        (allowed, λ _ same. rw (← same) (saving_wp-TreeLeadsTo later))
+  pub TreeLeadsTo-translate : (address : Bits 64) (kind : AccessKind)
+      → permits kind (env.permissions (toNat address)) ≡ true
+      → TreeLeadsTo env memory
+          (Prog.ret (place_of env (toNat address)))
+          (translate address (user_access kind))
+  unfolding translate Prog.request Prog.bind Access-isUser Access-isShadow
+  TreeLeadsTo-translate address kind permitted =
+      let (_, is_low) = env.in_user_space _ (can_read_of_permits kind _ permitted) in
+      let may =
+        env.translatable address kind (canonical_of_low address omega env.start) permitted in
+      rw (wrap-b64 address) (
+        translates (refl, grind_qf only permitted, may)
+          (elim [
+            | Translation.ok _ ↦
+                λ says. arrives (ap Prog.ret (env.translates address kind _ says permitted))
+            | Translation.pageFault _ ↦
+                λ says. pages permitted (env.translates address kind _ says permitted)
+            | Translation.unmodelled ↦ λ says. absurd (env.translates address kind _ says)
+          ]))
 
--- ## Cycles
+  mod _ {A : Type 0} {regs : Regs} where
+    pub LeadsTo_refl : {action : Sem A} → LeadsTo env memory action regs action regs
+    LeadsTo_refl = record { out = arrives refl }
 
-mod _ {env : Environment} {regs : Regs} {memory : Contents} {instruction : Instr} {end : ℕ} where
-  pub Wp-instructionCycle :
-      {view : View} {encoding : Encoding} {meaning : Meaning view.isa} {core : Core view.isa}
-      {pc : ℕ} {after : State view.isa}
-      (executes : ExecutesRestartably view encoding meaning instruction)
-      → enables_unit encoding (Instr-unit instruction) ≡ true
-      → IsEnabled env.start encoding
-      → Represents view env core pc regs memory
-      → CanFaultAfterStores env (executes.overwrites.is_written (without_memory core)) memory
-      → MayLeaveFlags view env (view.forget executes.is_lost core.flags)
-      → IsAt env regs memory instruction end
-      → meaning end core ≡ some after
-      → after.pc < 2 ^ 47
-      → Wp env instructionCycle regs memory λ _. Represents view env after.core after.pc
-  unfolding dispatch
-  Wp-instructionCycle {view} {encoding} {core} {after} executes has_unit is_enabled represents
-        can_fault may_leave is_at succeeds is_low =
-      let is_user = Represents_is_user represents in
-      let (next, is_end, leads) = LeadsTo-instructionCycle is_user is_at in
-      let fetched : Represents view env core end (after_fetch regs next) memory =
-        assumption (fixed_part-after_fetch is_user next ∙ represents.same_fixed) in
-      let runs : Wp env (run instruction) (after_fetch regs next) memory
-          (λ _. Represents view env after.core after.pc) =
-        Wp_of_same_tree {other = dispatch instruction}
-          (run_untracked {context = context_of env} env.is_user instruction (after_fetch regs next))
-          (Wp-bind (
-            CanEnter_of_enabled encoding _ has_unit fetched is_enabled _ (
-              executes.out env is_enabled core end _ memory after fetched can_fault may_leave
-                succeeds is_low))) in
-      let retires : Wp env (do run instruction; singleStep instruction regs) (after_fetch regs next)
-          memory (λ _. Represents view env after.core after.pc) =
-        Wp-bind (
-          Wp_weaken runs λ _ _ _ last.
-            Wp-Yields
-              (Yields-singleStep instruction is_user (Represents_is_user last).no_single_step)
-              last) in
-      record {
-        out = TreeWp-TreeLeadsTo (CanFault_of_stores can_fault).can_page leads.out retires.out;
-      }
+    pub LeadsTo-lift : {tree : Prog A} {result : A}
+        → TreeLeadsTo env memory (Prog.ret result) tree
+        → LeadsTo env memory (Sem.lift tree) regs (pure result) regs
+    unfolding Sem.lift pure
+    LeadsTo-lift returns = record { out = TreeLeadsTo-bind returns (arrives refl) }
 
-  pub SavingWp-instructionCycle :
-      {Faults : Exception → Regs → Contents → Type 0} {saved : Regs}
-      {Then : Unit → Regs → Regs → Contents → Type 0}
+    mod _ {B : Type 0} {first : Sem A} {result : A} {second : A → Sem B} {rest : Sem B}
+        {after : Regs} where
+      pub LeadsTo-bind : {between : Regs}
+          → LeadsTo env memory first regs (pure result) between
+          → LeadsTo env memory (second result) between rest after
+          → LeadsTo env memory (◌>>=◌ first second) regs rest after
+      unfolding ◌>>=◌ pure
+      LeadsTo-bind returns goes_on = record { out = TreeLeadsTo-bind returns.out goes_on.out }
+
+      pub LeadsTo-Yields :
+          Yields (context_of env) regs first result
+          → LeadsTo env memory (second result) regs rest after
+          → LeadsTo env memory (◌>>=◌ first second) regs rest after
+      LeadsTo-Yields yields goes_on = record { out = rw (bind_of_Yields yields second) goes_on.out }
+
+-- ## Fetching moves only the instruction pointer
+
+mod _ {regs : Regs} (is_user : IsUserState regs) (next : Bits 64) where
+  unfolding fixed_part
+
+  pub fixed_part-after_fetch : fixed_part (after_fetch regs next) ≡ fixed_part regs
+  fixed_part-after_fetch = rw (← is_user.no_interrupt_shadow)
+
+  pub IsUserState-after_fetch : IsUserState (after_fetch regs next)
+  IsUserState-after_fetch =
+      IsUserState_of_fixed (after_fetch regs next) fixed_part-after_fetch is_user
+
+  IsUserState-with_rip : IsUserState (with_rip regs next)
+  IsUserState-with_rip = IsUserState_of_fixed {old = regs} (with_rip regs next) refl is_user
+
+mod _ {env : Environment} {memory : Contents} where
+  -- With each byte the model fetches the earlier ones of its 8-byte block again, and starts over if
+  -- they have changed. These haven't.
+  abbrev IsCurrent : Bytes → Type 0
+  IsCurrent held =
+      Every (Bytes-loc held) env.space.IsExecutable
+      × (map (Table.get memory) (Bytes-loc held) ≡ map (λ it. it.1) held)
+
+  IsCurrent-nil : IsCurrent []
+  unfolding Bytes-loc
+  IsCurrent-nil = (λ _ listed. elim listed [ ], refl)
+
+  IsCurrent-cons : (place : PAddr) (held : Bytes)
+      → env.space.IsExecutable place
+      → IsCurrent held
+      → IsCurrent ((place, Table.get memory place) ∷ held)
+  unfolding Bytes-loc
+  IsCurrent-cons place held is_code (are_code, same) =
+      (Every-cons {P = env.space.IsExecutable} is_code are_code, rw same)
+
+  IsCurrent_in_block : (starts_block : Bool) (held : Bytes)
+      → IsCurrent held
+      → IsCurrent (if starts_block then [] else held)
+  IsCurrent_in_block true _ _ = IsCurrent-nil
+  IsCurrent_in_block false _ is_current = is_current
+
+  mod _ {regs : Regs} (is_user : IsUserState regs)
+      (may_run : can_fetch (env.permissions (toNat regs.rip)) ≡ true) where
+    abbrev place : PAddr
+    place = place_of env (toNat regs.rip)
+
+    rip_is_low : toNat regs.rip + 1 < 2 ^ 47
+    rip_is_low = omega (env.in_user_space _ (can_read_of_permits AccessKind.execute _ may_run))
+
+    LeadsTo-locateCode : LeadsTo env memory (locateCode regs.rip) regs (pure place) regs
+    unfolding locateCode
+    LeadsTo-locateCode =
+        LeadsTo-Yields (Yields-linearAddress is_user IsFlat.cs regs.rip 1 _ (omega rip_is_low)) (
+          LeadsTo-Yields (Yields-checkLass is_user Seg.cs regs.rip 1 _ (omega rip_is_low)) (
+            LeadsTo-Yields (Yields-programAccess is_user _)
+              (LeadsTo-lift (TreeLeadsTo-translate regs.rip AccessKind.execute may_run))))
+
+    LeadsTo-nextByte : (held : Bytes)
+        → IsCurrent held
+        → (more : Bytes) × IsCurrent more
+          × LeadsTo env memory
+              (nextByte held)
+              regs
+              (pure (some (Table.get memory place, more)))
+              (with_rip regs (add regs.rip (1 # 64)))
+    unfolding nextByte
+    LeadsTo-nextByte held is_current =
+        let block : Bytes = if aligned place 8 then [] else held in
+        let earlier = IsCurrent_in_block (aligned place 8) held is_current in
+        let with_new = IsCurrent-cons place block (env.executable _ may_run) earlier in
+        ((place, Table.get memory place) ∷ block, with_new,
+          LeadsTo-Yields Yields-regs (
+            LeadsTo-bind LeadsTo-locateCode
+              unfold fetchCode Bytes-loc ◌>>=◌ pure Sem.ask Sem.lift Sem.modifyRegs Prog.request
+                  Prog.bind in
+                record { out = fetches with_new.0 (arrives (rw (beq_of_eq _ _ earlier.1))) }))
+
+  mod _ {bytes : ℕ → ℕ} (has_bytes : HasBytes env bytes memory) {instruction : Instr} where
+    LeadsTo-fetch : (parser : Parser Instr) (code seen : List Byte) (held : Bytes) (regs : Regs)
+        → IsUserState regs
+        → IsCurrent held
+        → IsCode env bytes (toNat regs.rip) code
+        → Parser-feed parser code ≡ some (instruction, [])
+        → (next : Bits 64) × (toNat next ≡ toNat regs.rip + length code)
+          × LeadsTo env memory
+              (fetch (λ _ _. true) seen held parser)
+              regs
+              (pure (some instruction))
+              (with_rip regs next)
+    unfolding Parser-feed fetch within
+    LeadsTo-fetch (Parser.ret result) code _ _ regs _ _ _ decodes =
+        let same : (result ≡ instruction) × (code ≡ []) = grind_qf only decodes in
+        (regs.rip, rw same.1 omega, rw same.0 LeadsTo_refl)
+    LeadsTo-fetch (Parser.next parser) (byte ∷ code) seen held regs is_user is_current is_code
+          decodes =
+        let may_run : can_fetch (env.permissions (toNat regs.rip)) ≡ true =
+          grind_qf only (is_code 0 byte refl) in
+        let finds : Table.get memory (place_of env (toNat regs.rip)) ≡ byte = ext _ _ (
+          grind_qf only (is_code 0 byte refl,
+            has_bytes.out _ (can_read_of_permits AccessKind.execute _ may_run))) in
+        let second = add regs.rip (1 # 64) in
+        let advances = toNat-add-ofNat_of_lt regs.rip 1 (omega (rip_is_low is_user may_run)) in
+        let (more, still_current, takes_byte) = LeadsTo-nextByte is_user may_run held is_current in
+        let (next, ends, takes_rest) =
+          LeadsTo-fetch (parser byte) code (seen ++ [ byte ]) more (with_rip regs second)
+            (IsUserState-with_rip is_user second) still_current
+            (λ index other listed. grind_qf only (advances, is_code (suc index) other listed))
+            decodes in
+        (next, omega, LeadsTo-bind takes_byte (rw finds takes_rest))
+    LeadsTo-fetch _ _ _ _ _ _ _ _ decodes = absurd (grind_qf only decodes)
+
+  pub LeadsTo-instructionCycle : {regs : Regs} {instruction : Instr} {end : ℕ}
       → IsUserState regs
-      → CanPage env memory
       → IsAt env regs memory instruction end
-      → OnlyPages env Faults saved
-      → ((next : Bits 64)
-          → toNat next ≡ end
-          → SavingWp env Faults
-              (run instruction)
-              saved
-              (after_fetch regs next)
-              memory
-              λ _ left after last. (after.systemFlags.tf ≡ false) × Then tt left after last)
-      → SavingWp env Faults instructionCycle saved regs memory Then
-  unfolding ◌>>=◌
-  SavingWp-instructionCycle {Faults} {saved} {Then} is_user can_page is_at only_pages runs =
-      let (next, is_end, leads) = LeadsTo-instructionCycle is_user is_at in
-      let Retired = λ (it : Unit {0} × Regs) (left : Regs). Then tt left it.1 in
-      let retires =
-        saving_wp-bind env.space Faults
-          (λ (it : Unit {0} × Regs) left last. (it.1.systemFlags.tf ≡ false) × Retired it left last)
-          Retired (λ it. singleStep instruction regs (context_of env) it.1)
-          (λ it _ _ ran.
-            rw
-              (Yields-singleStep {context = context_of env} {regs = it.1} instruction is_user
-                ran.0).out
-              ran.1)
-          (run instruction (context_of env) (after_fetch regs next)) saved memory
-          (runs next is_end).out in
-      record {
-        out = saving_wp-TreeLeadsTo can_page Faults saved only_pages Retired retires leads.out;
-      }
-
--- ## The tree that the machine runs
-
-mod _ {env : Environment} {action : Sem Unit} {memory : Contents} where
-  unfolding Sem.run
-
-  pub TreeWp-run : {Then : Regs → Contents → Type 0}
-      → Wp env action env.start memory (λ _. Then)
-      → TreeWp env.space
-          (λ fault last. IsPaging env last fault)
-          (Sem.run action env.cpu env.start)
-          memory Then
-  TreeWp-run holds = TreeWp-bind (TreeWp_weaken holds.out λ _ _. TreeWp-ret)
-
-  pub saving_wp-run :
-      {Faults : Exception → Regs → Contents → Type 0} {saved : Regs}
-      {Then : Regs → Regs → Contents → Type 0}
-      → SavingWp env Faults action saved env.start memory (λ _ left after. Then after left)
-      → saving_wp env.space Faults Then (Sem.run action env.cpu env.start) saved memory
-  saving_wp-run {Faults} {saved} {Then} holds =
-      saving_wp-bind env.space Faults (λ it. Then it.1) Then (λ it. Prog.ret it.1)
-        (λ _ _ _ ended. ended) (action (context_of env) env.start) saved memory holds.out
+      → (next : Bits 64) × (toNat next ≡ end)
+        × LeadsTo env memory instructionCycle regs
+            (do run instruction; singleStep instruction regs)
+            (after_fetch regs next)
+  unfolding instructionCycle cycleWithin cycleWith
+  LeadsTo-instructionCycle {regs} is_user is_at =
+      let (next, ends, takes_code) =
+        LeadsTo-fetch is_at.has_bytes _ is_at.bytes [] [] regs is_user IsCurrent-nil is_at.is_code
+          (is_at.decodes.out (regs.cr4.osxsave && regs.xcr0.apx)) in
+      let no_wrapping = IsUserState-addressWidth (IsUserState-with_rip is_user next) in
+      let unwatched =
+        watchingAccesses_unwatched {context = context_of env}
+          (IsUserState-after_fetch is_user next) in
+      (next, ends ∙ sym is_at.ends,
+        LeadsTo-Yields Yields-regs (
+          LeadsTo-Yields (Yields-beforeFetch is_user) (
+            LeadsTo-Yields (Yields-dialectOf is_user) (
+              LeadsTo-bind takes_code
+                unfold runFetched Instr-runWithTraps Instr-runWithTrapsAs ◌>>=◌ Sem.modifyRegs
+                    Prog.bind in
+                  record { out = arrives (simp (no_wrapping, wrap-b64, unwatched)) }))))

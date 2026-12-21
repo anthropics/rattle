@@ -1,12 +1,8 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "derivation": "11.5: the cube has no face, and is bound again in the reach.",
- "term_by": "none",
- "remedy": {
-  "what": "none named",
-  "argument_to_move": null
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, S¹, pt, loop
+
+abbrev pub f : (i : 𝕀) → ℕ → S¹
+f i zero = loop i
+f i (suc n) = f 0 n

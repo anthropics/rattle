@@ -1,30 +1,19 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The symbol": it stands as the argument of a function over 𝔽, and equality of cofibrations is entailment both ways,
--- with a symbol as an atom. `same` is reflexivity at a cofibration argument.
+-- docs/kernel/sealed.md, departure 2: a symbol is an atom of 𝔽, so it may be a tube's face and a system's, as a cofibration variable may.
+-- Under the symbol the composition is its tube, and the system its component.
 
 symbol υa
 
 δa : Type 1
 δa = Type 0
 
-symbol υb
+tube : (A : Type 0) (a : A) → [Υ υa] → Path A (hcom 0 1 A [Υ υa ↦ z. a] a) a
+tube = λ A a. λ [Υ υa]. ⟨_⟩ a
 
-δb : Type 1
-δb = Type 0
+system : (A : Type 0) (a : A) → [Υ υa] → Path A [Υ υa ↦ a] a
+system = λ A a. λ [Υ υa]. ⟨_⟩ a
 
-same : (k : (α : 𝔽) → Type 0) → k (Υ υa) → k (Υ υa)
-same = λ k x. x
-
-unit : (k : (α : 𝔽) → Type 0) → k (Υ υa ∧ ⊤) → k (Υ υa)
-unit = λ k x. x
-
-comm : (k : (α : 𝔽) → Type 0) → k (Υ υa ∧ Υ υb) → k (Υ υb ∧ Υ υa)
-comm = λ k x. x
-
-absorb : (k : (α : 𝔽) → Type 0) → k (Υ υa ∨ (Υ υa ∧ Υ υb)) → k (Υ υa)
-absorb = λ k x. x
-
-proof : [Υ υa ∧ Υ υb] → ([Υ υb] → Type 0) → Type 0
-proof = λ [Υ υa ∧ Υ υb]. λ u. u *
+cases : (A : Type 0) (a : A) (i : 𝕀) → [Υ υa ∨ i = 0] → A
+cases = λ A a (i : 𝕀). λ [Υ υa ∨ i = 0]. [Υ υa ↦ a | i = 0 ↦ a]

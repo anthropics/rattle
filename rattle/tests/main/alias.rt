@@ -1,8 +1,12 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-type Status = u8;
+fn half(number: u32) -> Result<u32, u32> {
+    if number % 2 == 0 { Ok(number / 2) } else { Err(number) }
+}
 
-fn main() -> Status {
-    7
+#[unconfined]
+fn main() -> Result<(), u32> {
+    half(half(6)?)?;
+    Ok(())
 }

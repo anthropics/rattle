@@ -1,10 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, E2, c2, apQ, ncQ, the
-abbrev pub dg·hand : (p : ℕ × ℕ) → E2 p → ℕ
-dg·hand p x = (elim x as (λ y x'. Id (ℕ × ℕ) y p → ℕ)
-  [ c2 m ↦ λ q. J (ℕ × ℕ) (m , m) (λ p' _. ℕ) m p q ]) refl
--- the clauses, stated of the hand-written term
-abbrev cl : (a : ℕ) → Id ℕ (dg·hand (a , a) (c2 a)) a
-cl a = refl
+{
+ "functions": [
+  "dg"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "7.0 Binder is asked at a record type",
+  "7.6 scrutinee's side, at a record type",
+  "7.6 block",
+  "7.9 J",
+  "8.3",
+  "9.3",
+  "9.4"
+ ],
+ "derivation": "split x at p , x ⊢ ℕ (Δ₂ empty); case c2 m: q : (m , m) ≗ p: the place holds a tuple: Field no; Binder: u IS p; the block m is left out; p ≔ (m , m) by J, Ξ empty; leaf m.",
+ "term_by": "a hand"
+}
